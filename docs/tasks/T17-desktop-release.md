@@ -51,4 +51,6 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 ## 결정 기록
 
+- **업데이트 배포처 = 공개 GitHub 저장소**(사용자 결정, 2026-12-10). 이 저장소는 비공개로 두고, 설치 파일과 업데이트 메타(latest.yml 등)만 별도 공개 저장소(예: `uma-releases`)의 Releases에 올린다. electron-updater provider는 `github`(owner/repo 설정값), 설정 하나로 generic URL로 바꿀 수 있게 둔다. 올리기는 CI에서 공개 저장소 쓰기 권한 토큰(Actions 비밀값)으로 하고, 토큰은 커밋하지 않는다. 공개 저장소 생성과 토큰 등록은 사용자가 한다.
+
 - (작업 중 기록)
