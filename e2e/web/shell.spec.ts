@@ -96,8 +96,10 @@ test.describe('웹판 셸', () => {
     const input = page.getByRole('combobox', { name: undefined }).last();
     await expect(page.getByRole('dialog', { name: '명령 팔레트' })).toBeVisible();
     await input.fill('ㅅㅈ'); // 초성: 설정
-    await expect(page.getByRole('option', { name: /설정/ })).toBeVisible();
-    await page.keyboard.press('Enter');
+    // 초성 검색은 다른 명령(예: 영수증 ㅇㅅㅈ)도 함께 찾으므로 항목을 골라 실행한다
+    const target = page.getByRole('option', { name: /설정/ });
+    await expect(target).toBeVisible();
+    await target.click();
     await expect(page).toHaveURL(/#\/settings$/);
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
