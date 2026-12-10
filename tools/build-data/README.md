@@ -96,8 +96,9 @@
 
 - 시트 변환(`src/future/sheet.ts`): 수입원 시트마다 계산기에 더하는 열이 달라(예: GⅠ 미션은 쥬얼만) 그 표(`DATED_SHEETS`)를 그대로 옮긴다. 팀레(매주)·서클(매월)·월초 상점(매월)은 행 간격을 검사해 반복 규칙으로, 데일리 쥬얼팩은 30일 주기 규칙으로 바꾼다. 챔미·말오스 보상은 수식의 vlookup 범위로 표(구·신)를 고른다.
 - 일본 공지(`src/future/news.ts`): 공식 사이트가 쓰는 공지 API(`/api/ajax/pr_info_index`·`pr_info_detail`)의 JSON을 쓴다. 공지의 `from/to`는 게시 기간이라 이벤트 기간은 본문에서 읽는다. 반년 대전 레이스 일정 공지(「12月～5月対戦レースイベント」)는 대회 여러 개로 나눈다. 카드 이름은 `[칭호]이름`이 도감과 맞을 때만 한국어로 바꾸고, 못 바꾸면 원문을 남긴다.
+- 픽업 대상(`src/future/banner-map.ts`): 시트 픽업 약칭("스틸인러브+쓰굴비")을 출시일 창(시작일 ±2일)·능력 접두어·자모 이름 비교로 도감 id에 맞춘다. 틀리거나 못 찾은 것은 `sources/future/banner-targets.json`(근거 칸, id null = 대상 아님)에 적는다. 매핑률·미매핑 목록은 빌드 경고와 `future/banners.json` meta.notes.
 - 공식 사이트는 게임 공지를 약 4개월(2026-08 중순 이후)만 남겨 둔다. 그보다 오래된 일정은 시트 수입원이 채운다.
-- 대조 테스트: `test/future-parity.test.ts`(시트 계산기 탭 32개 픽업·기간 합계), `test/future-news.test.ts`(실제 공지 표본).
+- 대조 테스트: `test/future-parity.test.ts`(시트 계산기 탭 32개 픽업·기간 합계), `test/future-news.test.ts`(실제 공지 표본), `test/future-banner-map.test.ts`(약칭 매핑).
 
 ## 육성 이벤트 한국어 수집 (인벤, T01b)
 
