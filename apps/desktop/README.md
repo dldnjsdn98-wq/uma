@@ -1,12 +1,18 @@
 # @uma/desktop
 
-Electron + electron-vite. `src/main`(창·파일·알림 IPC), `src/preload`(`window.umaDesktop` 다리), `src/renderer`(`@uma/app` 부트스트랩).
+Electron + electron-vite. `src/main`(창·앱 자원·파일·알림·폴더·업데이트·충돌 기록), `src/preload`(`window.umaDesktop` 다리), `src/renderer`(`@uma/app` 부트스트랩).
 
 ```bash
-pnpm dev:desktop        # 개발 실행
-pnpm build:desktop      # out/ 빌드(설치본은 T17)
+pnpm dev:desktop                         # 개발 실행
+pnpm build:desktop                       # out/ 빌드
+pnpm --filter @uma/desktop dist          # 설치본(release/). 현재 OS용, --win/--mac/--linux로 고름
+pnpm --filter @uma/desktop icon          # build/icon.svg → build/icon.png
 ```
 
-- 보안: `contextIsolation`·`sandbox` 켬, `nodeIntegration` 끔, CSP, 외부 링크는 기본 브라우저, 앱 밖 이동 차단, 단일 인스턴스.
+- **앱 자원**: 배포본은 `out/renderer`를 `app://bundle/`에서 서빙한다(`src/main/bundle-path.ts`). `data/`·`assets/`는 상대 경로라 그대로 fetch된다. root 밖 경로는 404.
+- **보안**: `contextIsolation`·`sandbox` 켬, `nodeIntegration` 끔, CSP, 외부 링크는 기본 브라우저, 앱 밖 이동 차단, 단일 인스턴스. IPC는 앱 화면 메인 프레임에서 온 요청만 받는다. 앱에 든 `.txt`(글꼴 라이선스)는 preload 없는 앱 안 새 창으로 연다.
+- **폴더**: 기본 데이터 폴더는 `<appData>/uma-gongbang`(개발 실행은 `uma-gongbang-dev`). 설정 파일 `desktop-config.json`은 늘 기본 폴더에 있다. 데이터 폴더를 바꾸면 다음 시작 때 복사해 옮기고 원본은 남긴다. 로그·충돌 덤프는 `<데이터>/logs`(밖으로 보내지 않음).
+- **업데이트**: electron-updater. 배포처는 공개 저장소 Releases(`UMA_RELEASE_OWNER`/`UMA_RELEASE_REPO`, 기본 `dldnjsdn98-wq/uma-releases`), `UMA_UPDATE_URL`을 주면 generic. 채널은 안정(latest)·베타(beta, 사전 릴리스). 메타가 아직 없으면 "최신"으로 처리한다.
+- **릴리스**: `v1.2.3`·`v1.2.3-beta.1` 태그를 push하면 `.github/workflows/release.yml`이 Windows NSIS·macOS dmg·Linux AppImage를 만들어 올린다.
 - 리눅스에서 root로 실행하면 Chromium 샌드박스가 거부한다: `pnpm exec electron-vite dev --noSandbox`(컨테이너 개발용).
-- 워크스페이스 패키지는 devDependencies에 둔다(빌드에 묶이도록. dependencies에 넣으면 외부 모듈로 남아 실행 시 .ts를 못 읽음).
+- 워크스페이스 패키지와 electron-updater는 devDependencies에 둔다(main 빌드에 묶여 설치본에 node_modules가 필요 없다).

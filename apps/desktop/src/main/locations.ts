@@ -1,0 +1,88 @@
+import { cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { basename, isAbsolute, join, relative, resolve } from 'node:path';
+import { CONFIG_FILE, type DesktopConfig } from './config.ts';
+
+/**
+ * 데이터 폴더 위치. 사용자가 고른 폴더는 다음 시작 때(Chromium이 저장소를 열기 전) 옮긴다.
+ * 원래 폴더는 지우지 않는다(옮기다 실패해도 데이터가 남게).
+ */
+
+/** 앱 데이터 폴더 표식. 이 파일이 있는 폴더는 비어 있지 않아도 데이터 폴더로 고를 수 있다. */
+export const DATA_MARKER = '.uma-gongbang-data';
+
+/** 옮길 때 빼는 것: 실행 중 잠금 파일, 설정 파일(늘 기본 폴더에 있다) */
+const SKIP = new Set(['SingletonLock', 'SingletonSocket', 'SingletonCookie', CONFIG_FILE]);
+
+const inside = (parent: string, child: string) => {
+  const r = relative(resolve(parent), resolve(child));
+  return r === '' || (!r.startsWith('..') && !isAbsolute(r));
+};
+
+export type DataTargetCheck = 'ok' | 'same' | 'nested' | 'not-empty' | 'not-absolute';
+
+/** 새 데이터 폴더로 쓸 수 있는지. 비었거나 없는 폴더, 또는 예전에 쓰던 데이터 폴더만 된다. */
+export function checkDataTarget(target: string, current: string): DataTargetCheck {
+  if (!isAbsolute(target)) return 'not-absolute';
+  if (resolve(target) === resolve(current)) return 'same';
+  if (inside(current, target) || inside(target, current)) return 'nested';
+  if (!existsSync(target)) return 'ok';
+  if (existsSync(join(target, DATA_MARKER))) return 'ok';
+  return readdirSync(target).length === 0 ? 'ok' : 'not-empty';
+}
+
+export interface ResolvedData {
+  dataDir: string;
+  /** 바뀐 설정(저장 필요 여부는 changed) */
+  config: DesktopConfig;
+  changed: boolean;
+  /** 이번 시작에 옮긴 결과 */
+  moved?: { from: string; to: string; copied: boolean };
+  error?: string;
+}
+
+/** 시작 때 한 번: 옮길 폴더가 있으면 옮기고, 쓸 데이터 폴더를 정한다. */
+export function resolveDataDir(baseDir: string, cfg: DesktopConfig): ResolvedData {
+  const current = cfg.dataDir ?? baseDir;
+  const pending = cfg.pendingDataDir;
+  if (!pending) return { dataDir: current, config: cfg, changed: false };
+
+  const next: DesktopConfig = { ...cfg };
+  delete next.pendingDataDir;
+  const check = checkDataTarget(pending, current);
+  if (check !== 'ok') {
+    return {
+      dataDir: current,
+      config: next,
+      changed: true,
+      ...(check === 'same' ? {} : { error: `데이터 폴더를 옮기지 못함(${check}): ${pending}` }),
+    };
+  }
+  try {
+    const reuse = existsSync(join(pending, DATA_MARKER));
+    if (!reuse) {
+      mkdirSync(pending, { recursive: true });
+      if (existsSync(current)) {
+        cpSync(current, pending, {
+          recursive: true,
+          filter: (src) => !SKIP.has(basename(src)),
+        });
+      }
+    }
+    writeFileSync(join(pending, DATA_MARKER), '');
+    if (resolve(pending) === resolve(baseDir)) delete next.dataDir;
+    else next.dataDir = pending;
+    return {
+      dataDir: pending,
+      config: next,
+      changed: true,
+      moved: { from: current, to: pending, copied: !reuse },
+    };
+  } catch (e) {
+    return {
+      dataDir: current,
+      config: next,
+      changed: true,
+      error: `데이터 폴더를 옮기지 못함: ${(e as Error).message}`,
+    };
+  }
+}
