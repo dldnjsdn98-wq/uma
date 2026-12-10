@@ -50,3 +50,31 @@ test('두 번째 실행부터 템플릿(.bin)을 다시 받지 않는다(새로�
   await runOnce();
   expect(bins.filter((u) => u.includes('orb-cards'))).toHaveLength(1);
 });
+
+test('보유목록 JSON: 가져와 반영하고 같은 형식으로 내보낸다', async ({ page }) => {
+  // 파일 저장 대화상자 대신 다운로드 경로로(collection-backup.spec과 같은 방식)
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showSaveFilePicker', { value: undefined });
+  });
+  await page.goto('./#/import/json');
+  const json = JSON.stringify({
+    kind: 'owned-from-screenshots',
+    cards: ['100101', '100302'],
+    supports: [],
+  });
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: '파일 열기' }).click();
+  await (
+    await chooser
+  ).setFiles({ name: 'owned.json', mimeType: 'application/json', buffer: Buffer.from(json) });
+  await page.getByRole('button', { name: '반영', exact: true }).click();
+  await expect(page.getByText('2종 반영됨')).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: '내보내기' }).click();
+  const file = await download;
+  const chunks: Buffer[] = [];
+  for await (const c of await file.createReadStream()) chunks.push(c as Buffer);
+  const out = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  expect(out).toMatchObject({ kind: 'owned-from-screenshots' });
+  expect(out.cards).toEqual(expect.arrayContaining(['100101', '100302']));
+});

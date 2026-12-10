@@ -14,3 +14,4 @@ export * from './manifest';
 export * from './training-events';
 export * from './overrides';
 export * from './limit-break';
+export * from './future';

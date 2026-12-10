@@ -76,7 +76,7 @@ function SkillLinks({
 }
 
 export function SkillDrawer({ row, index, race, pace, onClose, onSelect }: SkillDrawerProps) {
-  const courseKey = race.competition?.courseKey ?? null;
+  const courseKey = race.courseKey;
   const loaded = useLoaded(row?.id, courseKey);
   if (!row) return null;
   const s = row.entry;

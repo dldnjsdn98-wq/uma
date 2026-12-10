@@ -1,19 +1,16 @@
 import { useSignal } from '@preact/signals';
+import { kstDate } from '@uma/core';
+import { ownership } from '@uma/feature-collection/selectors';
 import { intents, usePlatform } from '@uma/runtime';
 import { Badge, Button, HelpIcon, Panel, toast } from '@uma/ui';
 import { catalog } from './catalog.ts';
 import { m } from './messages.ts';
 import {
+  ownershipToJson,
   parseOwnershipJson,
   type OwnershipJson,
   type OwnershipJsonError,
 } from './ownership-json.ts';
-
-/**
- * 보유목록 내보내기는 보유 selector(T02 `@uma/feature-collection/selectors`)가 병합되면 연결한다.
- * 그 전까지 버튼을 숨긴다(ownership-json.ts의 ownershipToJson(ownership.all()), 테스트 있음).
- */
-export const EXPORT_ENABLED = false;
 
 function errorText(e: OwnershipJsonError): string {
   const t = m.json.errors[e.code];
@@ -32,6 +29,17 @@ export function JsonImport() {
     const r = parseOwnershipJson(await file.text(), catalog.value.ownership);
     parsed.value = r.ok ? r.value : null;
     error.value = r.ok ? null : errorText(r.error);
+  };
+
+  /** 보유목록 내보내기(IMP-02 개선): 같은 형식이라 다시 가져올 수 있다 */
+  const exportJson = async () => {
+    const all = ownership.all();
+    const r = await platform.files.save({
+      suggestedName: `보유목록-${kstDate()}.json`,
+      data: new Blob([ownershipToJson(all)], { type: 'application/json' }),
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+    });
+    if (r.saved) toast.success(m.json.exported(all.cards.size, all.ssr.size));
   };
 
   const applyJson = async () => {
@@ -65,7 +73,9 @@ export function JsonImport() {
         <Button icon="upload" onClick={open} disabled={!catalog.value}>
           {m.json.open}
         </Button>
-        {EXPORT_ENABLED && <Button icon="download">{m.json.export}</Button>}
+        <Button icon="download" onClick={exportJson}>
+          {m.json.export}
+        </Button>
       </div>
       {error.value && (
         <p class="uma-field__error" role="alert">

@@ -13,6 +13,11 @@ export interface DrawerProps {
   footer?: ComponentChildren;
   /** 제목 옆 요소(배지 등) */
   titleExtra?: ComponentChildren;
+  /**
+   * 넓은 화면(1024px 이상)에서 본문 옆에 붙는 패널로 띄운다: 본문(.uma-shell-main) 폭을 줄여
+   * 목록을 가리지 않는다. 좁은 화면에서는 기본처럼 겹쳐 뜬다. 기본 false
+   */
+  docked?: boolean;
 }
 
 /**
@@ -25,7 +30,10 @@ export function Drawer(props: DrawerProps) {
   return createPortal(<DrawerInner {...props} />, document.body);
 }
 
-function DrawerInner({ onClose, title, children, footer, titleExtra }: DrawerProps) {
+const DOCKED_ATTR = 'data-drawer-docked';
+let dockedCount = 0;
+
+function DrawerInner({ onClose, title, children, footer, titleExtra, docked }: DrawerProps) {
   const id = useId();
   const panel = useRef<HTMLElement>(null);
   const closeRef = useRef(onClose);
@@ -43,12 +51,21 @@ function DrawerInner({ onClose, title, children, footer, titleExtra }: DrawerPro
     };
   }, []);
 
+  useLayoutEffect(() => {
+    if (!docked) return;
+    // 열린 docked 드로어가 하나라도 있으면 본문 폭을 줄인다(html 속성 → CSS)
+    if (dockedCount++ === 0) document.documentElement.setAttribute(DOCKED_ATTR, '');
+    return () => {
+      if (--dockedCount === 0) document.documentElement.removeAttribute(DOCKED_ATTR);
+    };
+  }, [docked]);
+
   return (
     <>
       <div class="uma-drawer-scrim" onClick={onClose} aria-hidden="true" />
       <aside
         ref={panel}
-        class="uma-drawer"
+        class={`uma-drawer${docked ? ' uma-drawer--docked' : ''}`}
         role="dialog"
         aria-labelledby={`${id}-title`}
         tabIndex={-1}

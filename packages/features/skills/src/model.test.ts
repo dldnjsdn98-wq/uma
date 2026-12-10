@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildSkillIndex } from '@uma/domain/skills';
+import { buildGoalProfile } from '@uma/domain/goal';
+import type { Goal } from '@uma/schema/goal';
 import type { Competition, SkillIndexFile } from '@uma/schema/data';
 import {
   activeRace,
@@ -94,6 +96,62 @@ describe('대회 선택', () => {
     expect(custom.competition).toBeNull();
     expect(custom.context).toMatchObject({ turn: 2, trackId: null });
     expect(custom.context.rules.policy).toBeNull();
+  });
+});
+
+describe('현재 목표(T06) 연동', () => {
+  const goal = (competitionId: string, pace: Goal['pace']): Goal => ({
+    id: `g-${competitionId}`,
+    name: `목표 ${competitionId}`,
+    target: { kind: 'competition', competitionId },
+    pace,
+    runnerCardId: null,
+    adjustments: { required: [], excluded: [], weights: {} },
+    balance: null,
+    valuator: 'auto',
+    createdAt: '',
+    updatedAt: '',
+  });
+  const left = [
+    ...comps,
+    comp('left', '2027-01-10', '2027-01-16', { turn: 2, courseKey: '10101' }),
+  ];
+  const profile = (id: string, pace: Goal['pace']) =>
+    buildGoalProfile(goal(id, pace), {
+      skills: index.all,
+      details: new Map(),
+      competitions: left,
+      course: null,
+      margins: null,
+    });
+
+  it('목표가 있으면 화면의 임시 선택 대신 목표의 대회·각질로 판정한다', () => {
+    const race = activeRace(
+      prefs({ raceId: 'a', pace: '2' }),
+      left,
+      '2026-11-15',
+      profile('left', '4'),
+    )!;
+    expect(race.goal?.name).toBe('목표 left');
+    expect(race.competition?.id).toBe('left');
+    expect(race.pace).toBe('4');
+    expect(race.courseKey).toBe('10101');
+    expect(race.context.turn).toBe(2);
+  });
+
+  it('목표를 바꾸면 판정이 바로 바뀐다(GOAL 완료 기준 4)', () => {
+    const verdict = (g: ReturnType<typeof profile>, id: string) => {
+      const race = activeRace(prefs(), left, '2026-11-15', g)!;
+      return buildRows(index, race, prefs()).find((r) => r.id === id)!.judgement.verdict;
+    };
+    const rightTurn = profile('a', '2');
+    const leftTurn = profile('left', '2');
+    expect(verdict(rightTurn, '1')).toBe('ok');
+    expect(verdict(rightTurn, '2')).toBe('ng');
+    expect(verdict(leftTurn, '1')).toBe('ng');
+    expect(verdict(leftTurn, '2')).toBe('ok');
+    // 목표가 없으면 다시 임시 선택
+    expect(activeRace(prefs({ raceId: 'a' }), left, '2026-11-15', null)!.goal).toBeNull();
   });
 });
 

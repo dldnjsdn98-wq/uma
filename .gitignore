@@ -12,3 +12,4 @@ playwright-report/
 .env.*
 # 원본 개인정보는 절대 커밋하지 않는다
 data/private/
+shots/

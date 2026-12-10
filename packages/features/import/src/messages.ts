@@ -63,7 +63,8 @@ export const m = {
     title: 'JSON 가져오기·내보내기',
     open: '파일 열기',
     export: '내보내기',
-    exported: '내보냄',
+    exported: (cards: number, supports: number) =>
+      `육성 ${cards}종 · SSR 서포트 ${supports}종 내보냄`,
     help: 'owned-from-screenshots 형식. id가 하나라도 틀리면 전체를 거부해요',
     summary: (cards: number, supports: number) => `육성 ${cards}종 · SSR 서포트 ${supports}종`,
     errors: {

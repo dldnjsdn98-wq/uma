@@ -8,6 +8,7 @@
     "./intents": "./intents.ts",
     "./feature": "./feature.ts",
     "./storage": "./storage.ts",
+    "./goal": "./goal.ts",
     "./data": "./data/index.ts",
     "./data/*": "./data/*.ts"
   },

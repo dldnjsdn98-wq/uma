@@ -1,0 +1,67 @@
+/* 배치만(색·선·글꼴은 @uma/ui 컴포넌트가 맡는다, docs/05 10장) */
+.future-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-4);
+}
+.future-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-3);
+}
+.future-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: var(--uma-space-3);
+}
+.future-subhead {
+  margin: var(--uma-space-2) 0 0;
+}
+.future-cell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
+.future-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--uma-space-1);
+}
+.future-dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--uma-space-2) var(--uma-space-4);
+  margin: 0;
+}
+.future-dl dd {
+  margin: 0;
+}
+.future-cal__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--uma-space-1);
+}
+.future-cal__dow {
+  text-align: center;
+}
+.future-cal__day {
+  min-height: 5.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--uma-space-1);
+  overflow: hidden;
+}
+.future-cal__item {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .future-cal__day {
+    min-height: 3.5rem;
+  }
+}

@@ -1,0 +1,48 @@
+import { expect, test } from '@playwright/test';
+
+test.describe('목표', () => {
+  test('목표를 만들면 상단 칩·핵심 스킬이 보이고, 바꾸면 스킬 도감 판정이 바로 바뀐다', async ({
+    page,
+  }) => {
+    await page.goto('./#/goal');
+    await expect(page.getByRole('heading', { level: 1, name: '목표' })).toBeVisible();
+
+    // 1) 11월 챔미(한신 2200, 우회전) 선행
+    await page.getByRole('button', { name: '새 목표' }).first().click();
+    const dialog = page.getByRole('dialog', { name: '새 목표' });
+    await dialog.getByLabel('대회').selectOption('cm39'); // 11월 챔미 CLASSIC;
+    await dialog.getByLabel('이름').fill('한신');
+    await dialog.getByRole('button', { name: '저장' }).click();
+    await expect(page.getByTestId('goal-chip')).toContainText('한신, 선행');
+    await expect(page.getByTestId('goal-summary')).toContainText('2200m');
+    await expect(page.getByRole('table', { name: '핵심 스킬' })).toBeVisible();
+
+    // 왜 이 등급인가
+    await page.getByRole('table', { name: '핵심 스킬' }).locator('tbody tr').first().click();
+    await expect(page.getByTestId('why-drawer')).toContainText(/마신/);
+    await page.keyboard.press('Escape');
+
+    // 2) 좌회전 코스 목표(레이스: 도쿄 잔디 2400)
+    await page.getByRole('button', { name: '새 목표' }).first().click();
+    const d2 = page.getByRole('dialog', { name: '새 목표' });
+    await d2.getByRole('radio', { name: '레이스' }).click();
+    await d2.getByLabel('경기장').selectOption('10006'); // 도쿄
+    await d2.getByLabel('코스').selectOption('10606'); // 잔디 2400m
+    await d2.getByLabel('이름').fill('도쿄');
+    await d2.getByRole('button', { name: '저장' }).click();
+    await expect(page.getByTestId('goal-chip')).toContainText('도쿄');
+
+    // 스킬 도감: 목표의 조건으로 판정(좌회전 → 시계(우) 방향◎ 불일치)
+    await page.goto('./#/skills');
+    await expect(page.getByTestId('race-summary')).toContainText('도쿄');
+    await page.getByRole('searchbox', { name: '스킬 검색' }).fill('시계(우) 방향◎');
+    const row = page.locator('.uma-table tbody tr[data-row]').first();
+    await expect(row).toContainText('불일치');
+
+    // 상단 칩으로 첫 목표로 전환 → 같은 행이 바로 적합으로
+    await page.getByTestId('goal-chip').click();
+    await page.getByRole('menuitemradio', { name: '한신' }).click();
+    await expect(page.getByTestId('race-summary')).toContainText('한신');
+    await expect(row).not.toContainText('불일치');
+  });
+});

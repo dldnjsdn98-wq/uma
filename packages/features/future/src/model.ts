@@ -1,0 +1,374 @@
+/**
+ * 화면용 계산 조립(순수): 데이터 + 저장된 계획 + 오버라이드 → 수입·잔액·확률.
+ * 계산 자체는 @uma/domain(income·gacha·future-plan)에 있고 여기서는 엮기만 한다.
+ */
+import type {
+  CoursesIndex,
+  FutureBannersFile,
+  FutureEvent,
+  FutureEventsFile,
+  FutureIncomeFile,
+  GachaRulesFile,
+  IncomeItem,
+  KrJpOffsetModel,
+  Resources,
+} from '@uma/schema/data';
+import { findCourse } from '@uma/data';
+import { makeKrEstimator } from '@uma/data/server-date';
+import type { GoalTarget } from '@uma/schema/goal';
+import {
+  addDays,
+  expandIncome,
+  futureDateResolver,
+  type DateResolver,
+  type IncomeEntry,
+  type IncomeState,
+} from '@uma/domain/income';
+import {
+  EMPTY_PLAN,
+  projectBalances,
+  summarizePlan,
+  type BannerPlan,
+  type BannerProjection,
+  type PlanBanner,
+  type PlanSummary,
+  type ProjectionOptions,
+} from '@uma/domain/future-plan';
+import { copiesNeeded, exactModel, successProbability, type GachaModel } from '@uma/domain/gacha';
+import type { FutureOverride, FuturePlan } from './store.ts';
+
+export interface FutureData {
+  income: FutureIncomeFile;
+  banners: FutureBannersFile;
+  events: FutureEventsFile;
+  gachaRules: GachaRulesFile;
+  offset: KrJpOffsetModel;
+}
+
+export const incomeState = (p: FuturePlan): IncomeState => ({
+  ranks: p.ranks,
+  pass: p.pass,
+  purchases: p.purchases,
+  monthlyShop: p.monthlyShop,
+});
+
+export function dateResolver(data: FutureData): DateResolver {
+  return futureDateResolver(makeKrEstimator(data.offset));
+}
+
+/** 오버라이드 반영: 숨김 제외 + 사용자 수입 항목 추가 */
+export function incomeWithOverrides(
+  data: FutureData,
+  overrides: readonly FutureOverride[],
+): FutureIncomeFile {
+  const hidden = new Set(overrides.flatMap((o) => (o.kind === 'hide' ? [o.target] : [])));
+  const custom: IncomeItem[] = overrides.flatMap((o) =>
+    o.kind === 'income'
+      ? [
+          {
+            id: o.id,
+            category: 'misc' as const,
+            name: o.name,
+            dates: { krDate: o.date, krEstimated: null, jpDate: null },
+            reward: { kind: 'fixed' as const, value: o.reward },
+            note: '사용자 추가',
+          },
+        ]
+      : [],
+  );
+  return {
+    ...data.income,
+    items: [...data.income.items.filter((i) => !hidden.has(i.id)), ...custom],
+  };
+}
+
+export function planBanners(
+  data: FutureData,
+  overrides: readonly FutureOverride[],
+  resolve: DateResolver,
+): PlanBanner[] {
+  const hidden = new Set(overrides.flatMap((o) => (o.kind === 'hide' ? [o.target] : [])));
+  const fromData = data.banners.items.flatMap((b) => {
+    if (hidden.has(b.id)) return [];
+    const { date, estimated } = resolve(b.dates);
+    if (!date) return [];
+    return [
+      {
+        id: b.id,
+        name: b.name,
+        start: date,
+        end: b.endKr,
+        estimated,
+        freePulls: b.freePulls,
+        kind: b.kind,
+      },
+    ];
+  });
+  const custom = overrides.flatMap((o) =>
+    o.kind === 'banner'
+      ? [
+          {
+            id: o.id,
+            name: o.name,
+            start: o.start,
+            end: o.end,
+            estimated: false,
+            freePulls: o.freePulls,
+            kind: o.bannerKind,
+          },
+        ]
+      : [],
+  );
+  return [...fromData, ...custom].sort(
+    (a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id),
+  );
+}
+
+/** 계산 기대값 모드: 말 1장, 서포트 풀돌(5장) 기대 횟수 × 1회 비용 */
+export function expectedJewels(
+  p: FuturePlan,
+  rules: GachaRulesFile,
+  model: GachaModel = exactModel,
+) {
+  if (p.expectedMode === 'simple') return p.simpleExpected;
+  const m = (pool: 'chara' | 'support', k: number) =>
+    Math.round(model.distribution(rules.pools[pool], k).mean) * rules.pullCost;
+  return { chara: m('chara', 1), support: m('support', rules.pools.support.maxCopies) };
+}
+
+export interface PlanView {
+  base: string;
+  horizon: string;
+  banners: PlanBanner[];
+  upcoming: PlanBanner[];
+  entries: IncomeEntry[];
+  projections: BannerProjection[];
+  summary: PlanSummary;
+  options: ProjectionOptions;
+  plans: Record<string, BannerPlan>;
+}
+
+export function buildPlanView(
+  data: FutureData,
+  plan: FuturePlan,
+  overrides: readonly FutureOverride[],
+  today: string,
+): PlanView {
+  const base = plan.base ?? today;
+  const resolve = dateResolver(data);
+  const banners = planBanners(data, overrides, resolve);
+  const upcoming = banners.filter((b) => b.start > base);
+  // 기본 계획 끝: 1년(픽업 일정은 그보다 길게 들어 있다)
+  const horizon = plan.horizon && plan.horizon > base ? plan.horizon : addDays(base, 365);
+  const income = incomeWithOverrides(data, overrides);
+  const entries = expandIncome(
+    income,
+    incomeState(plan),
+    { from: base, to: addDays(horizon, 1) },
+    resolve,
+  );
+  const options: ProjectionOptions = {
+    expectedJewels: expectedJewels(plan, data.gachaRules),
+    pullCost: data.gachaRules.pullCost,
+    shardsPerStone: data.gachaRules.shardsPerStone,
+  };
+  const plans: Record<string, BannerPlan> = {};
+  for (const b of upcoming) plans[b.id] = { ...EMPTY_PLAN, pool: b.kind, ...plan.plans[b.id] };
+  const shown = upcoming.filter((b) => b.start <= horizon);
+  const projections = projectBalances(base, plan.holdings, shown, plans, entries, options);
+  const summary = summarizePlan(base, plan.holdings, projections, entries, horizon);
+  return { base, horizon, banners, upcoming: shown, entries, projections, summary, options, plans };
+}
+
+export interface BannerOdds {
+  pool: 'chara' | 'support';
+  pulls: number;
+  copies: number;
+  /** 1장 확보 확률 */
+  one: number;
+  /** 목표 장수(서포트 목표 돌파) 확보 확률 */
+  target: number;
+}
+
+/**
+ * 계획대로 뽑을 때 확률(FUT-04 요약). 잔액이 모자라면 가진 만큼만 쓴다.
+ * 말+서포트는 쥬얼을 풀별 기대값 비율로 나눈다(티켓은 각 풀, 무료 연차는 서포트 쪽).
+ */
+export function bannerOdds(
+  b: PlanBanner,
+  plan: BannerPlan,
+  p: BannerProjection,
+  rules: GachaRulesFile,
+  o: ProjectionOptions,
+  model: GachaModel = exactModel,
+): BannerOdds[] {
+  if (!plan.pull) return [];
+  const jewels = Math.max(0, Math.min(p.spend.jewels, p.available.jewels));
+  const charT = Math.max(0, Math.min(plan.useCharTickets, p.available.charTickets));
+  const supT = Math.max(0, Math.min(plan.useSupportTickets, p.available.supportTickets));
+  const needC = Math.max(0, o.expectedJewels.chara - plan.useCharTickets * o.pullCost);
+  const needS = Math.max(0, o.expectedJewels.support - plan.useSupportTickets * o.pullCost);
+  const share =
+    plan.pool === 'both'
+      ? needC + needS > 0
+        ? needC / (needC + needS)
+        : 0.5
+      : plan.pool === 'chara'
+        ? 1
+        : 0;
+  const out: BannerOdds[] = [];
+  const add = (pool: 'chara' | 'support', jw: number, tickets: number, free: number) => {
+    const copies =
+      pool === 'chara'
+        ? 1
+        : copiesNeeded({
+            pool,
+            owned: false,
+            targetLimitBreak: plan.targetLimitBreak,
+            stones: plan.useStones,
+          });
+    const pulls = Math.floor(jw / rules.pullCost) + tickets + free;
+    const rule = rules.pools[pool];
+    out.push({
+      pool,
+      pulls,
+      copies,
+      one: successProbability(model.distribution(rule, 1), pulls),
+      target: copies === 0 ? 1 : successProbability(model.distribution(rule, copies), pulls),
+    });
+  };
+  if (plan.pool !== 'support')
+    add('chara', jewels * share, charT, plan.pool === 'chara' ? b.freePulls : 0);
+  if (plan.pool !== 'chara') add('support', jewels * (1 - share), supT, b.freePulls);
+  return out;
+}
+
+/** 시나리오(FUT-07) */
+export type ScenarioId = 'current' | 'pass' | 'pack' | 'noPull' | `skip:${string}`;
+export interface Scenario {
+  id: ScenarioId;
+  label: string;
+  final: Resources;
+  shortBanners: number;
+  odds: { bannerId: string; one: number }[];
+}
+
+export function buildScenarios(
+  data: FutureData,
+  plan: FuturePlan,
+  overrides: readonly FutureOverride[],
+  today: string,
+  labels: {
+    current: string;
+    pass: (premium: boolean) => string;
+    pack: (on: boolean) => string;
+    noPull: string;
+    skip: (name: string) => string;
+  },
+): Scenario[] {
+  const variants: { id: ScenarioId; label: string; plan: FuturePlan }[] = [
+    { id: 'current', label: labels.current, plan },
+    {
+      id: 'pass',
+      label: labels.pass(plan.pass !== 'premium'),
+      plan: { ...plan, pass: plan.pass === 'premium' ? 'normal' : 'premium' },
+    },
+    {
+      id: 'pack',
+      label: labels.pack(!plan.purchases.dailyPack),
+      plan: {
+        ...plan,
+        purchases: {
+          ...plan.purchases,
+          dailyPack: !plan.purchases.dailyPack,
+          dailyPackDate: plan.purchases.dailyPackDate ?? addDays(plan.base ?? today, 1),
+        },
+      },
+    },
+    {
+      id: 'noPull',
+      label: labels.noPull,
+      plan: {
+        ...plan,
+        plans: Object.fromEntries(
+          Object.entries(plan.plans).map(([k, v]) => [k, { ...v, pull: false }]),
+        ),
+      },
+    },
+  ];
+  const view = buildPlanView(data, plan, overrides, today);
+  for (const b of view.upcoming) {
+    if (!view.plans[b.id]?.pull) continue;
+    variants.push({
+      id: `skip:${b.id}`,
+      label: labels.skip(b.name),
+      plan: {
+        ...plan,
+        plans: { ...plan.plans, [b.id]: { ...view.plans[b.id]!, pull: false, extraJewels: 0 } },
+      },
+    });
+  }
+  return variants.map((v) => {
+    const pv = v.id === 'current' ? view : buildPlanView(data, v.plan, overrides, today);
+    return {
+      id: v.id,
+      label: v.label,
+      final: pv.summary.final,
+      shortBanners: pv.summary.shortBanners,
+      odds: pv.projections.flatMap((p) => {
+        const b = pv.upcoming.find((x) => x.id === p.bannerId)!;
+        const odds = bannerOdds(b, pv.plans[b.id]!, p, data.gachaRules, pv.options);
+        return odds.length ? [{ bannerId: b.id, one: Math.min(...odds.map((x) => x.one)) }] : [];
+      }),
+    };
+  });
+}
+
+/** 이벤트 미래시 항목의 한국 날짜 */
+export function eventDate(
+  e: FutureEvent,
+  resolve: DateResolver,
+): { date: string | null; estimated: boolean } {
+  return resolve(e.dates);
+}
+
+/** 한국 종료일 예상: 일본 기간(일) 그대로 */
+export const eventEnd = (start: string | null, e: FutureEvent): string | null =>
+  start && e.durationDays !== null ? addDays(start, e.durationDays) : null;
+
+/** 픽업 기간과 겹치는가 */
+export const overlaps = (
+  aStart: string,
+  aEnd: string | null,
+  bStart: string,
+  bEnd: string | null,
+): boolean => aStart <= (bEnd ?? bStart) && bStart <= (aEnd ?? aStart);
+
+/**
+ * 미래 대회 → 목표 대상(GoalTarget, T06 goal.setActive). 경기장 이름·거리·마장으로 코스를 찾으면
+ * 레이스 목표(courseKey), 못 찾으면 직접 입력(경기장 미확인). 코스 정보가 없으면 null.
+ */
+export function goalTargetFor(
+  e: Pick<FutureEvent, 'course'>,
+  courses: CoursesIndex,
+): GoalTarget | null {
+  const c = e.course;
+  if (!c || c.distance == null) return null;
+  const ground = c.ground === 'dirt' ? 2 : 1;
+  const track = c.trackName ? courses.tracks.find((t) => t.name === c.trackName) : undefined;
+  const hit = track
+    ? findCourse(courses, { trackId: track.trackId, distance: c.distance, ground })
+    : null;
+  if (hit) return { kind: 'race', courseKey: hit.courseKey, season: 0, weather: 0, condition: 0 };
+  return {
+    kind: 'custom',
+    ground,
+    distance: Math.min(4000, Math.max(100, c.distance)),
+    trackId: track ? Number(track.trackId) : 0,
+    turn: 0,
+    season: 0,
+    weather: 0,
+    condition: 0,
+    banned: [],
+  };
+}

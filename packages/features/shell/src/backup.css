@@ -1,0 +1,11 @@
+/* 백업 섹션 배치만 */
+.shell-backup__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
+.shell-backup__checks {
+  display: grid;
+  gap: var(--uma-space-2);
+}

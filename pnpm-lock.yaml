@@ -144,9 +144,18 @@ importers:
       '@uma/core':
         specifier: workspace:*
         version: link:../core
+      '@uma/feature-collection':
+        specifier: workspace:*
+        version: link:../features/collection
       '@uma/feature-example':
         specifier: workspace:*
         version: link:../features/_example
+      '@uma/feature-future':
+        specifier: workspace:*
+        version: link:../features/future
+      '@uma/feature-goal':
+        specifier: workspace:*
+        version: link:../features/goal
       '@uma/feature-import':
         specifier: workspace:*
         version: link:../features/import
@@ -250,6 +259,119 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/features/collection:
+    dependencies:
+      '@preact/signals':
+        specifier: ^2.11.4
+        version: 2.12.0(preact@10.29.8)
+      '@uma/assets':
+        specifier: workspace:*
+        version: link:../../assets
+      '@uma/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@uma/data':
+        specifier: workspace:*
+        version: link:../../data
+      '@uma/feature-shell':
+        specifier: workspace:*
+        version: link:../shell
+      '@uma/runtime':
+        specifier: workspace:*
+        version: link:../../runtime
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../../schema
+      '@uma/storage':
+        specifier: workspace:*
+        version: link:../../storage
+      '@uma/ui':
+        specifier: workspace:*
+        version: link:../../ui
+      preact:
+        specifier: ^10.29.8
+        version: 10.29.8
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@uma/platform':
+        specifier: workspace:*
+        version: link:../../platform
+
+  packages/features/future:
+    dependencies:
+      '@preact/signals':
+        specifier: ^2.11.4
+        version: 2.12.0(preact@10.29.8)
+      '@uma/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@uma/data':
+        specifier: workspace:*
+        version: link:../../data
+      '@uma/domain':
+        specifier: workspace:*
+        version: link:../../domain
+      '@uma/runtime':
+        specifier: workspace:*
+        version: link:../../runtime
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../../schema
+      '@uma/storage':
+        specifier: workspace:*
+        version: link:../../storage
+      '@uma/ui':
+        specifier: workspace:*
+        version: link:../../ui
+      preact:
+        specifier: ^10.29.8
+        version: 10.29.8
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/features/goal:
+    dependencies:
+      '@preact/signals':
+        specifier: ^2.11.4
+        version: 2.12.0(preact@10.29.8)
+      '@uma/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@uma/data':
+        specifier: workspace:*
+        version: link:../../data
+      '@uma/domain':
+        specifier: workspace:*
+        version: link:../../domain
+      '@uma/runtime':
+        specifier: workspace:*
+        version: link:../../runtime
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../../schema
+      '@uma/storage':
+        specifier: workspace:*
+        version: link:../../storage
+      '@uma/ui':
+        specifier: workspace:*
+        version: link:../../ui
+      preact:
+        specifier: ^10.29.8
+        version: 10.29.8
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.7
+        version: 22.20.7
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
   packages/features/import:
     dependencies:
       '@preact/signals':
@@ -264,6 +386,9 @@ importers:
       '@uma/data':
         specifier: workspace:*
         version: link:../../data
+      '@uma/feature-collection':
+        specifier: workspace:*
+        version: link:../collection
       '@uma/runtime':
         specifier: workspace:*
         version: link:../../runtime
@@ -396,6 +521,9 @@ importers:
       '@uma/domain':
         specifier: workspace:*
         version: link:../../domain
+      '@uma/feature-goal':
+        specifier: workspace:*
+        version: link:../goal
       '@uma/feature-shell':
         specifier: workspace:*
         version: link:../shell
@@ -493,6 +621,9 @@ importers:
       '@uma/schema':
         specifier: workspace:*
         version: link:../schema
+      fflate:
+        specifier: ^0.8.4
+        version: 0.8.4
       idb:
         specifier: ^8.0.4
         version: 8.0.4
@@ -570,9 +701,15 @@ importers:
       '@uma/data':
         specifier: workspace:*
         version: link:../../packages/data
+      '@uma/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@uma/schema':
         specifier: workspace:*
         version: link:../../packages/schema
+      fflate:
+        specifier: 0.8.2
+        version: 0.8.2
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -2198,6 +2335,12 @@ packages:
     peerDependenciesMeta:
       picomatch:
         optional: true
+
+  fflate@0.8.2:
+    resolution: {integrity: sha512-cPJU47OaAoCbg0pBvzsgpTPhmhqI5eJjh/JIu8tPj5q+T7iLvW/JAYUqmE7KOB4R1ZyEhzBaIQpQpardBF5z8A==}
+
+  fflate@0.8.4:
+    resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
 
   file-entry-cache@11.1.5:
     resolution: {integrity: sha512-+PFTHITI08JIGhnNpGNI8T8inUpgZfk3GNEqfT9R2zZV2iFXg3CvqzSl/uEhs7TSGujYRELEANyDvS8Fj7+S7Q==}
@@ -5134,6 +5277,10 @@ snapshots:
   fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:
       picomatch: 4.0.7
+
+  fflate@0.8.2: {}
+
+  fflate@0.8.4: {}
 
   file-entry-cache@11.1.5:
     dependencies:

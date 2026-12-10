@@ -1,0 +1,194 @@
+/**
+ * 실제 데이터(packages/data/generated)로 확인하는 목표 프로필 테스트.
+ * - 완료 기준 1: 한신 2200(cm39)에서 수집 데이터 평가기 순위 = 현행 마신차 순위
+ * - 휴리스틱 평가기가 수집값과 같은 방향인지(순위 상관)
+ * - 데이터 없는 샘플 3코스가 합리적인지(검토표는 docs/tasks/T06-goal-heuristic-review.md)
+ */
+import { beforeAll, describe, expect, it } from 'vitest';
+import { createDataClient } from '@uma/data';
+import { readFromDirectory } from '@uma/data/node';
+import {
+  buildGoalProfile,
+  createHeuristicValuator,
+  createMarginsValuator,
+  valuationOf,
+} from '@uma/domain/goal';
+import type { MarginsFile } from '@uma/schema/data';
+import type { Goal, GoalProfile } from '@uma/schema/goal';
+import { goalData, setDataClient, loadBase } from './data.ts';
+
+const goal = (
+  competitionId: string,
+  pace: Goal['pace'],
+  valuator: Goal['valuator'] = 'auto',
+): Goal => ({
+  id: `g-${competitionId}-${pace}`,
+  name: competitionId,
+  target: { kind: 'competition', competitionId },
+  pace,
+  runnerCardId: null,
+  adjustments: { required: [], excluded: [], weights: {} },
+  balance: null,
+  valuator,
+  createdAt: '',
+  updatedAt: '',
+});
+
+const client = createDataClient({ fetchJson: readFromDirectory() });
+let margins: MarginsFile;
+
+beforeAll(async () => {
+  setDataClient(client);
+  margins = (await client.margins('10906'))!;
+});
+
+const rank = (xs: readonly number[]) => {
+  const idx = xs.map((v, i) => [v, i] as const).sort((a, b) => a[0] - b[0]);
+  const r = new Array<number>(xs.length);
+  idx.forEach(([, i], k) => (r[i] = k));
+  return r;
+};
+const spearman = (a: readonly number[], b: readonly number[]) => {
+  const ra = rank(a);
+  const rb = rank(b);
+  const n = a.length;
+  const mean = (n - 1) / 2;
+  let num = 0;
+  let da = 0;
+  let db = 0;
+  for (let i = 0; i < n; i++) {
+    num += (ra[i]! - mean) * (rb[i]! - mean);
+    da += (ra[i]! - mean) ** 2;
+    db += (rb[i]! - mean) ** 2;
+  }
+  return num / Math.sqrt(da * db);
+};
+
+const STYLES = [
+  ['1', '1'],
+  ['2', '2'],
+  ['3', '3'],
+  ['4', '4'],
+] as const;
+
+describe('완료 기준 1: 한신 2200 수집 데이터 순위', () => {
+  it.each(STYLES)('각질 %s: 수집 평가기 순위 = 마신차 순위', async (style, pace) => {
+    const data = await goalData(goal('cm39', pace));
+    expect(data.margins?.courseKey).toBe('10906');
+    const valuator = createMarginsValuator(margins);
+    const rows = margins.items.filter((r) => r.style === style);
+    const base = await loadBase();
+    const p = buildGoalProfile(goal('cm39', pace), data)!;
+    const ctx = {
+      course: p.course,
+      pace: Number(pace) as 1 | 2 | 3 | 4,
+      recovery: p.recovery,
+      judgement: {
+        verdict: 'ok' as const,
+        reason: 'static-match' as const,
+        matches: 0,
+        unknownKeys: [],
+      },
+      zones: [],
+      effects: { speed: 0, current: 0, accel: 0, stat: 0, minorStat: 0, healPct: 0, position: 0 },
+    };
+    const values = rows.map((r) => {
+      // 스킬 인덱스에 없는 수집 행(미출시 등)도 순위 비교에 넣는다
+      const s = base.index.byId(r.skillId) ?? {
+        id: r.skillId,
+        name: '',
+        rarity: 1,
+        inherited: false,
+      };
+      return { id: r.skillId, v: valuator.value({ ...s, detail: null }, ctx)!.value };
+    });
+    const byValuator = [...values]
+      .sort((a, b) => b.v - a.v || Number(a.id) - Number(b.id))
+      .map((x) => x.id);
+    const byMargins = [...rows]
+      .sort((a, b) => b.lengths - a.lengths || Number(a.skillId) - Number(b.skillId))
+      .map((r) => r.skillId);
+    expect(byValuator).toEqual(byMargins);
+  });
+
+  it.each(STYLES)(
+    '각질 %s: 목표 프로필 안에서도 수집값 스킬끼리의 순서가 마신차 순서와 같다',
+    async (style, pace) => {
+      const p = buildGoalProfile(goal('cm39', pace), await goalData(goal('cm39', pace)))!;
+      expect(p.valuator.id).toBe('margins+heuristic');
+      const measured = p.skills.filter((s) => s.confidence === 'measured' && s.rank != null);
+      expect(measured.length).toBeGreaterThan(300);
+      const lengths = new Map(
+        margins.items.filter((r) => r.style === style).map((r) => [r.skillId, r.lengths]),
+      );
+      const order = measured.map((s) => s.skillId);
+      const expected = [...order].sort(
+        (a, b) => lengths.get(b)! - lengths.get(a)! || Number(a) - Number(b),
+      );
+      expect(order).toEqual(expected);
+      for (const s of measured) expect(s.value).toBeCloseTo(lengths.get(s.skillId)!, 6);
+    },
+  );
+});
+
+describe('휴리스틱 평가기', () => {
+  it.each(STYLES)('각질 %s: 한신 2200 수집값과 순위 상관 0.5 이상', async (style, pace) => {
+    const p = buildGoalProfile(
+      goal('cm39', pace, 'heuristic'),
+      await goalData(goal('cm39', pace)),
+    )!;
+    expect(p.valuator.id).toBe('heuristic');
+    const pairs = margins.items
+      .filter((r) => r.style === style)
+      .map((r) => [valuationOf(p, r.skillId), r.lengths] as const)
+      .filter(([v]) => v?.suitable);
+    expect(pairs.length).toBeGreaterThan(300);
+    const rho = spearman(
+      pairs.map(([v]) => v!.value),
+      pairs.map(([, l]) => l),
+    );
+    expect(rho).toBeGreaterThan(0.5);
+  });
+});
+
+describe('데이터 없는 코스(휴리스틱 기본값) 샘플', () => {
+  const profiles: Record<string, GoalProfile> = {};
+  beforeAll(async () => {
+    for (const [id, pace] of [
+      ['cm41', '1'],
+      ['cm42', '2'],
+      ['cm43', '3'],
+    ] as const)
+      profiles[id] = buildGoalProfile(goal(id, pace), await goalData(goal(id, pace)))!;
+  });
+
+  it('수집값이 없어 휴리스틱으로 계산하고 코스 형상은 실제 데이터', () => {
+    for (const p of Object.values(profiles)) {
+      expect(p.valuator.measured).toBe(false);
+      expect(p.course.estimated).toBe(false);
+      expect(p.skills.filter((s) => s.grade === 'core').length).toBeGreaterThan(5);
+    }
+  });
+
+  it('단거리는 회복이 필요 없고 장거리는 필요하다', () => {
+    expect(profiles.cm41!.recovery.requiredPct).toBe(0);
+    expect(profiles.cm43!.recovery.requiredPct).toBeGreaterThan(0);
+    const coreHeal = (p: GoalProfile) =>
+      p.skills.filter(
+        (s) => (s.grade === 'core' || s.grade === 'nice') && s.category === 'recovery',
+      ).length;
+    expect(coreHeal(profiles.cm43!)).toBeGreaterThan(coreHeal(profiles.cm41!));
+  });
+
+  it('다른 거리 전용 스킬은 불일치로 빠진다', async () => {
+    const base = await loadBase();
+    const p = profiles.cm41!; // 1200m 단거리
+    const longOnly = base.index.all.find(
+      (s) =>
+        s.conditionGroups.length === 1 &&
+        s.conditionGroups[0]!.condition.trim() === 'distance_type==4',
+    );
+    if (longOnly) expect(valuationOf(p, longOnly.id)!.grade).toBe('none');
+    expect(createHeuristicValuator().measured).toBe(false);
+  });
+});
