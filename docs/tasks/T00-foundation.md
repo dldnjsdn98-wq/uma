@@ -24,6 +24,7 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - `packages/storage` 골격: idb 래퍼, 기능별 StoreDefinition 등록, 스키마 버전·마이그레이션 체인, BackupSlice 수집기 인터페이스
 - `packages/ui` 디자인 시스템: 디자인 토큰(색·간격·타이포·다크 모드), Button, Dialog(포커스 트랩·ESC), Toast 큐(타이머 겹침 버그 없음), Tooltip/HelpIcon, Tabs, Table, Picker(검색·키보드), Pagination, EmptyState, ProgressBar
 - `features/shell`: 레이아웃(사이드/상단 내비, 현재 목표 표시 자리), 해시 라우터(새로고침 유지), FeatureModule 등록표, intent 버스, `requires`에 따른 웹판 메뉴 숨김, 설정 화면(미출시 포함 등)
+- 반응형 레이아웃: 폰 세로 화면(안드로이드 앱 오버레이·화면, T19)에서도 쓰이도록 ui 컴포넌트를 작은 화면 기준으로도 설계
 - 샘플 기능 패키지 1개(`features/_example`)로 계약 사용법을 보여 준다
 
 ## 만들 위치
