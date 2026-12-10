@@ -192,7 +192,9 @@ class ScreenCaptureService : Service() {
             val px = IntArray(FrameGate.SIG * FrameGate.SIG)
             small.getPixels(px, 0, FrameGate.SIG, 0, 0, FrameGate.SIG, FrameGate.SIG)
             small.recycle()
-            if (!g.offer(now, FrameGate.signature(px, FrameGate.SIG, FrameGate.SIG))) return
+            val sig = FrameGate.signature(px, FrameGate.SIG, FrameGate.SIG)
+            CaptureSession.count(FrameGate.isBlack(sig), w, h)
+            if (!g.offer(now, sig)) return
             val frame = if (rowPx == w) bmp else Bitmap.createBitmap(bmp, 0, 0, w, h)
             val out = ByteArrayOutputStream(64 * 1024)
             frame.compress(if (opts.png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, opts.quality, out)

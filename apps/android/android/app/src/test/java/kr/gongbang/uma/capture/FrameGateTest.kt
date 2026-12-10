@@ -45,6 +45,14 @@ class FrameGateTest {
     }
 
     @Test
+    fun `검은 단색 프레임을 가려낸다`() {
+        assertTrue(FrameGate.isBlack(IntArray(256)))
+        assertTrue(FrameGate.isBlack(IntArray(256) { 3 }))
+        assertFalse(FrameGate.isBlack(IntArray(256) { if (it % 2 == 0) 0 else 40 }))
+        assertFalse(FrameGate.isBlack(IntArray(256) { 180 }))
+    }
+
+    @Test
     fun `캡처 크기는 짧은 변 기준으로 줄이고 짝수로 맞춘다`() {
         assertEquals(720 to 1560, FrameGate.scaledSize(1080, 2340, 720))
         assertEquals(1560 to 720, FrameGate.scaledSize(2340, 1080, 720)) // 가로

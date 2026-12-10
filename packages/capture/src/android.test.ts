@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { bytesToBase64 } from '@uma/core';
 import type { RgbaPixels } from '@uma/schema/capture';
+import { selectProfile } from '@uma/vision';
 import { androidFrameSource, type AndroidEncodedFrame, type AndroidFramePort } from './android.ts';
+import { loadPhoneProfiles, loadScreenProfiles } from './profiles.ts';
 
 const px = (w: number, h: number): RgbaPixels => ({
   width: w,
@@ -104,5 +106,30 @@ describe('androidFrameSource', () => {
     for await (const f of src.frames()) out.push(f.at);
     expect(out).toEqual([300]);
     expect(ended).toHaveBeenCalledWith('error');
+  });
+});
+
+describe('폰 화면 프로필 틀', () => {
+  it('형식이 맞고, 폰 해상도마다 가장 가까운 비율 프로필을 고른다', () => {
+    const all = [...loadScreenProfiles(), ...loadPhoneProfiles()];
+    const pick = (w: number, h: number) => selectProfile(all, w, h)?.id ?? null;
+    expect(loadPhoneProfiles().map((p) => p.id)).toEqual([
+      'phone-18x9',
+      'phone-20x9',
+      'phone-21x9',
+    ]);
+    expect(pick(1080, 1920)).toBe('portrait-9x16');
+    expect(pick(1080, 2160)).toBe('phone-18x9');
+    expect(pick(1080, 2340)).toBe('portrait-tall');
+    expect(pick(1080, 2400)).toBe('phone-20x9');
+    expect(pick(1080, 2520)).toBe('phone-21x9');
+    // 축소 프레임(720폭)도 비율이 같으면 같은 프로필
+    expect(pick(720, 1600)).toBe('phone-20x9');
+    for (const p of loadPhoneProfiles())
+      expect(p.screens.map((s) => s.kind)).toEqual(
+        loadScreenProfiles()
+          .find((x) => x.id === 'portrait-tall')!
+          .screens.map((s) => s.kind),
+      );
   });
 });

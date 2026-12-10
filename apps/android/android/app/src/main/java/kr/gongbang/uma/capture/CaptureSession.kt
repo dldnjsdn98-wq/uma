@@ -17,6 +17,18 @@ object CaptureSession {
     @Volatile
     internal var pending: Boolean = false
 
+    /** 점검용 통계(본 프레임 수·검은 프레임 수·마지막 크기). 그림은 남기지 않는다 */
+    data class Stats(val frames: Int, val black: Int, val width: Int, val height: Int)
+
+    @Volatile
+    var stats = Stats(0, 0, 0, 0)
+        private set
+
+    internal fun count(black: Boolean, width: Int, height: Int) {
+        val s = stats
+        stats = Stats(s.frames + 1, s.black + if (black) 1 else 0, width, height)
+    }
+
     private val endListeners = CopyOnWriteArraySet<(String) -> Unit>()
 
     fun addEndListener(l: (String) -> Unit) {
@@ -29,6 +41,7 @@ object CaptureSession {
 
     internal fun starting() {
         mailbox.reset()
+        stats = Stats(0, 0, 0, 0)
         pending = true
     }
 

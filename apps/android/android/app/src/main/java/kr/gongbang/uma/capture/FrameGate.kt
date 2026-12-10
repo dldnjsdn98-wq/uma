@@ -74,6 +74,22 @@ class FrameGate(fps: Double, private val threshold: Double, private val keepAliv
             return out
         }
 
+        /**
+         * 거의 단색 검정인지(평균 밝기 < 10, 표준편차 < 4). 게임이 캡처를 막으면(FLAG_SECURE) 프레임이 검게 온다.
+         */
+        fun isBlack(sig: IntArray): Boolean {
+            if (sig.isEmpty()) return true
+            var s = 0.0
+            var s2 = 0.0
+            for (v in sig) {
+                s += v
+                s2 += v.toDouble() * v
+            }
+            val mean = s / sig.size
+            val std = Math.sqrt(max(0.0, s2 / sig.size - mean * mean))
+            return mean < 10 && std < 4
+        }
+
         /** 서명 차이: 칸별 밝기 차 평균(0~255) */
         fun distance(a: IntArray, b: IntArray): Double {
             if (a.size != b.size || a.isEmpty()) return 255.0

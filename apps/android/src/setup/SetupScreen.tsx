@@ -1,8 +1,11 @@
 import type { ComponentChildren } from 'preact';
 import { useCallback, useEffect, useState } from 'preact/hooks';
-import type { AndroidBridge, AndroidPermissionStatus, Platform } from '@uma/platform';
+import {
+  ANDROID_CAPTURE_DEFAULTS,
+  type AndroidBridge,
+  type AndroidPermissionStatus,
+} from '@uma/platform';
 import { Badge, Button, HelpIcon, PageHeader } from '@uma/ui';
-import { checkFrame } from './frame-check.ts';
 import { M } from './messages.ts';
 import './setup.css';
 
@@ -35,70 +38,68 @@ function Allow(props: { ok: boolean; onAllow: () => void }) {
   );
 }
 
-type CaptureResult =
-  | { state: 'idle' | 'testing' | 'canceled' | 'none' }
-  | { state: 'ok' | 'black'; width: number; height: number };
+type CaptureState =
+  | { state: 'idle' | 'canceled' | 'none' | 'running' }
+  | { state: 'done'; frames: number; black: number; width: number; height: number };
 
-/** 첫 프레임 하나를 받아 검은 화면인지 본다(프레임은 32×32로 줄여 밝기만 읽고 바로 버린다) */
-async function testCapture(platform: Platform): Promise<CaptureResult> {
-  const src = await platform.capture?.start(undefined, { label: '점검' });
-  if (!src) return { state: 'canceled' };
-  const timer = setTimeout(() => src.stop(), 8000);
-  try {
-    for await (const f of src.frames()) {
-      const canvas = new OffscreenCanvas(32, 32);
-      const ctx = canvas.getContext('2d')!;
-      if ('close' in f.pixels) {
-        ctx.drawImage(f.pixels as unknown as ImageBitmap, 0, 0, 32, 32);
-        f.pixels.close();
-      }
-      const { black } = checkFrame(ctx.getImageData(0, 0, 32, 32));
-      return { state: black ? 'black' : 'ok', width: f.width, height: f.height };
-    }
-    return { state: 'none' };
-  } finally {
-    clearTimeout(timer);
-    src.stop();
-  }
-}
-
-function CaptureRow({ platform }: { platform: Platform }) {
-  const [r, setR] = useState<CaptureResult>({ state: 'idle' });
-  const run = async () => {
-    setR({ state: 'testing' });
+/**
+ * 캡처 점검(완료 기준 1): [시험]으로 캡처를 켜고, 게임으로 가서 몇 초 뒤 돌아와 [확인]을 누른다.
+ * 네이티브가 본 프레임 수와 거의 검은 프레임 수만 센다(그림은 남기지 않음). 검은 프레임이 있으면 게임이 캡처를 막는 것.
+ */
+function CaptureRow({ bridge }: { bridge: AndroidBridge }) {
+  const [r, setR] = useState<CaptureState>({ state: 'idle' });
+  const [busy, setBusy] = useState(false);
+  const start = async () => {
+    setBusy(true);
     try {
-      setR(await testCapture(platform));
+      const { started } = await bridge.capture.start(ANDROID_CAPTURE_DEFAULTS);
+      setR({ state: started ? 'running' : 'canceled' });
     } catch {
       setR({ state: 'none' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const finish = async () => {
+    setBusy(true);
+    try {
+      const s = await bridge.capture.stats();
+      await bridge.capture.stop();
+      setR(s.frames === 0 ? { state: 'none' } : { state: 'done', ...s });
+    } finally {
+      setBusy(false);
     }
   };
   return (
     <Row label={M.capture} help={M.captureHelp}>
-      {r.state === 'ok' && (
+      {r.state === 'done' && r.black === 0 && (
         <Badge tone="ok" icon="check">
-          {M.captureOk(r.width, r.height)}
+          {M.captureOk(r.width, r.height, r.frames)}
         </Badge>
       )}
-      {r.state === 'black' && (
+      {r.state === 'done' && r.black > 0 && (
         <Badge tone="danger" icon="warning" title={M.captureBlackHelp}>
-          {M.captureBlack}
+          {M.captureBlack(r.black, r.frames)}
         </Badge>
       )}
+      {r.state === 'running' && <Badge tone="accent">{M.captureRunning}</Badge>}
       {r.state === 'none' && <Badge tone="warn">{M.captureNone}</Badge>}
       {r.state === 'canceled' && <Badge>{M.captureCanceled}</Badge>}
-      <Button size="sm" loading={r.state === 'testing'} onClick={run}>
-        {r.state === 'testing' ? M.testing : M.test}
-      </Button>
+      {r.state === 'running' ? (
+        <Button size="sm" variant="primary" loading={busy} onClick={finish}>
+          {M.check}
+        </Button>
+      ) : (
+        <Button size="sm" loading={busy} onClick={start}>
+          {M.test}
+        </Button>
+      )}
     </Row>
   );
 }
 
-export function SetupScreen(props: {
-  bridge: AndroidBridge;
-  platform: Platform;
-  onDone: () => void;
-}) {
-  const { bridge, platform } = props;
+export function SetupScreen(props: { bridge: AndroidBridge; onDone: () => void }) {
+  const { bridge } = props;
   const [perm, setPerm] = useState<AndroidPermissionStatus | null>(null);
   const [bubble, setBubble] = useState(false);
 
@@ -148,7 +149,7 @@ export function SetupScreen(props: {
               onAllow={act(() => bridge.device.requestBatteryUnrestricted())}
             />
           </Row>
-          <CaptureRow platform={platform} />
+          <CaptureRow bridge={bridge} />
           <Row label={M.bubble} help={M.overlayHelp}>
             <Button
               size="sm"

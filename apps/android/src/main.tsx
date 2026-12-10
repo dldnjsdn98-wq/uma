@@ -5,12 +5,7 @@
  */
 import { render } from 'preact';
 import { bootstrap } from '@uma/app';
-import {
-  createAndroidPlatform,
-  createWebPlatform,
-  type AndroidBridge,
-  type Platform,
-} from '@uma/platform';
+import { createAndroidPlatform, createWebPlatform, type AndroidBridge } from '@uma/platform';
 import { DEFAULT_THEME_ID, getTheme, installFonts, installTheme } from '@uma/ui';
 import '@uma/ui/styles.css';
 import { createNativeBridge, isNativeAndroid } from './native.ts';
@@ -37,7 +32,7 @@ const markSeen = () => {
   }
 };
 
-function showSetup(bridge: AndroidBridge, platform: Platform): Promise<void> {
+function showSetup(bridge: AndroidBridge): Promise<void> {
   installTheme(getTheme(DEFAULT_THEME_ID));
   installFonts();
   return new Promise((resolve) => {
@@ -47,7 +42,7 @@ function showSetup(bridge: AndroidBridge, platform: Platform): Promise<void> {
       if (location.hash === SETUP_HASH) history.replaceState(null, '', '#/');
       resolve();
     };
-    render(<SetupScreen bridge={bridge} platform={platform} onDone={done} />, root);
+    render(<SetupScreen bridge={bridge} onDone={done} />, root);
   });
 }
 
@@ -69,8 +64,7 @@ async function main() {
   });
 
   const perm = await bridge.device.permissions();
-  if (location.hash === SETUP_HASH || !seen() || needsSetup(perm))
-    await showSetup(bridge, platform);
+  if (location.hash === SETUP_HASH || !seen() || needsSetup(perm)) await showSetup(bridge);
   await bootstrap({ root, platform });
 }
 

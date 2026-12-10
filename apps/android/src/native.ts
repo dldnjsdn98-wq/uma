@@ -12,6 +12,7 @@ interface ScreenCapturePlugin {
   nextFrame(req: { afterSeq: number; timeoutMs: number }): Promise<{ frame?: AndroidEncodedFrame }>;
   stop(): Promise<void>;
   isRunning(): Promise<{ running: boolean }>;
+  stats(): Promise<{ frames: number; black: number; width: number; height: number }>;
   addListener(ev: 'ended', cb: (e: { reason: EndReason }) => void): Promise<PluginListenerHandle>;
 }
 
@@ -77,6 +78,7 @@ export async function createNativeBridge(): Promise<AndroidBridge> {
       nextFrame: async (req) => (await ScreenCapture.nextFrame(req)).frame ?? null,
       stop: () => ScreenCapture.stop(),
       isRunning: async () => (await ScreenCapture.isRunning()).running,
+      stats: () => ScreenCapture.stats(),
       onEnded: (cb) =>
         listen<{ reason: EndReason }>(
           (h) => ScreenCapture.addListener('ended', h),

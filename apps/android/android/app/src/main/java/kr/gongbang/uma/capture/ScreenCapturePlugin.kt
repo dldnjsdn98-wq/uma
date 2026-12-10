@@ -101,6 +101,14 @@ class ScreenCapturePlugin : Plugin() {
     }
 
     @PluginMethod
+    fun stats(call: PluginCall) {
+        val s = CaptureSession.stats
+        call.resolve(
+            JSObject().put("frames", s.frames).put("black", s.black).put("width", s.width).put("height", s.height),
+        )
+    }
+
+    @PluginMethod
     fun isRunning(call: PluginCall) {
         call.resolve(JSObject().put("running", CaptureSession.running))
     }

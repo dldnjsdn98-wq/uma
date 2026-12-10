@@ -27,6 +27,7 @@ function fakeBridge(over: { started?: boolean } = {}) {
       }),
       stop: vi.fn(async () => {}),
       isRunning: vi.fn(async () => true),
+      stats: vi.fn(async () => ({ frames: 0, black: 0, width: 0, height: 0 })),
       onEnded: vi.fn((cb: (r: 'stopped' | 'ended' | 'error') => void) => {
         ended = cb;
         return () => (ended = null);
