@@ -154,7 +154,10 @@ export interface CoverageReport {
 
 export interface FactorDeckResult extends DeckSearchResult {
   candidates: readonly DeckCandidate[];
+  /** 계산에 쓴 스킬 가치(고정 가중치 모드면 현행 점수) */
   skills: readonly DeckSkill[];
+  /** 목표 기반 덱 대상(가중치 모드와 상관없이 같음): 핵심·필수 표시 */
+  targets: readonly GoalDeckSkill[];
   coverage: CoverageReport;
 }
 
@@ -247,6 +250,7 @@ export function designFactorDeck(input: DesignInput, profile: GoalProfile): Fact
     ...result,
     candidates,
     skills,
+    targets,
     coverage: coverageReport(result, candidates, targets, input.trainee ?? null),
   };
 }

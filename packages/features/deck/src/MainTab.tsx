@@ -58,6 +58,7 @@ export function MainTab({ ctx }: { ctx: DesignContext }) {
       <div class="deck-main">
         {state.mainDeck.map((id, i) => (
           <div key={i} class="deck-main__slot">
+            <span class="uma-muted">{m.main.slot(i)}</span>
             {id ? (
               <ImageCard
                 src={assetUrl('supports', id, 72, ASSET_BASE)}

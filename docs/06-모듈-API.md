@@ -171,8 +171,8 @@
 | `domain/event-rules` | `eventRules({ banned, banPolicy }) => EventRules`, `NO_RULES`, `isBanned(skill, rules)`, `banPolicyForbidsDebuff(policy)`(임시: 정책 이름), `classifyHarm(detail) => 'debuff'\|'penalty'\|null`, `normalizeRuleName` | T05 | 구현 |
 | `domain/skills` | `buildSkillIndex(index, details?) => SkillIndex { all, byId, family, upper, lower, bySupport }`(항목에 `kind`·`harm`·`searchKey`), `families(items)`, `skillKind`, 문장화 `describeEffect`·`describeDuration`·`describeCondition`·`describeSkillGroups`·`conditionKeyLabel`, 정렬 `sortSkills(list, sort)`·`compareRecommended`·`guideNames` | T05 | 구현 |
 | `domain/goal` | `buildGoalProfile(goal, data: GoalData, { valuator? }) => GoalProfile \| null`(판정 → 발동 구간 → 평가기 × 가중치 → 순위 → 등급 → 균형 규칙), `valuationOf(profile, id)`, `skillsByGrade`, `resolveTarget`, `targetCourseKey`, `unobtainableReason`, `toPace` / 평가기 `SkillValuator { id, label, measured, value(skill, ctx) => { value(마신 환산), confidence } \| null }`·`createMarginsValuator(margins)`·`createHeuristicValuator()`·`chainValuators(...)`(앞에서부터 값을 낸 것, `valueWithSource`)·`HEURISTIC`·`analyzeEffects`·`skillCategory`·`isLateAccel`·`conditionFitness`·`recoveryValue` / 코스 `analyzeCourse(course \| null, race)`·`phaseSpans`·`statProfile`·`estimateRecovery(distance, pace, stats?)`·`REFERENCE_STATS` / 구간 `conditionZones`·`skillZones`·`mergeSpans`·`intersectSpans`·`spanLength`·`ZONE_KEYS` / 균형 `evaluateBalance({ skillIds?, aptitudes?, factorStars? }, profile, rules?) => { ok, rules: RuleResult[], value(체감 적용 점수 합, 비교용·실제 마신 아님), rawValue }`·`defaultBalanceRules`·`boostFromStars`·`aptitudeWithFactors`(DOM-02, T09가 grades로 옮길 예정)·`GRADE_A` | T06 | 구현 |
-| `domain/support-perf` | `levelOf(rarity, limitBreak)`, `effectAt(card, level)`, `relativePerformance(...)` | T07 | 계획 |
-| `domain/deck` | `designFactorDeck(input, profile) => DeckResult`, `balancedDeck(...)` | T07 | 계획 |
+| `domain/support-perf` | `stepOf(rarity, lb, basis)`(R·SR 풀돌, SSR 미입력 0돌, `'max'`면 4), `levelOf(table, rarity, lb, basis)`, `effectAt(card, metric, step)`, `effectAtLevel`, `peerMaxima(cards)`(같은 등급·유형 풀돌 최댓값), `relativePerformance(card, step, maxima)`·`performanceScores`, `PERF_GROUPS`(hint·pt·training), 타입 `PerfCard`·`PerfBasis`(`'mine'\|'max'`)·`LimitBreakStep` | T07 | 구현 |
+| `domain/deck` | `designFactorDeck(input, profile) => FactorDeckResult`(slots 6칸·카드별 gains·`coverage { targets[{ skillId, grade, must, status: deck\|body\|owned\|rental\|inherit, cards }], covered, ratio, byStatus }`·`targets`), `balancedDeck(candidates, skills, opts)`(현행 다중 시작 탐욕 일반화: 대여 1칸, 같은 유형 1/(1+0.35n), 고정 카드, 경로 계수, 같은 분야 체감, 스탯 보정), `buildCandidates`, `goalSkillValues`·`DECK_CORE`, `fixedSkillValues`·`fixedScore`·`LEGACY_WEIGHTS`(현행 1000/60/40), `coverageReport`, `extraCandidates`(DECK-09), `acquisition`·`mainDeckWarnings`·`factorBenefit`(DECK-05·10), `supportSkills`, `BALANCED_WEIGHTS` | T07 | 구현 |
 | `domain/affinity` | `buildAffinityIndex(data)`, `baseAffinity(tree)` | T09 | 계획 |
 | `domain/lineage` | 트리 유틸, `evaluateTree(tree, profile)`, `validateOwnership(tree)` | T09 | 계획 |
 | `domain/lineage-search` | `searchLineage(input, { budgetMs, onProgress })` | T09 | 계획 |
@@ -196,7 +196,7 @@
 | `factors.addIndividual` | `{ images?: MediaId[], factors?: FactorEntry[], source }` | `{ individualId }` | factors | 구현(타입) |
 | `receipts.openWithImages` | `{ images: MediaId[], returnTo? }` | `{ composite?: MediaId }` | receipts | 구현(타입) |
 | `skillBudget.importCandidates` | `{ hints: { skillId, hintLv }[] }` | `void` | skill-budget | 구현(타입) |
-| `deck.designFor` | `{ cardId, targetSkills?: string[] }` | `void` | deck | 구현(타입) |
+| `deck.designFor` | `{ cardId, targetSkills?: string[] }` | `void` | deck | 구현(T07). 인자작 대상 = cardId, targetSkills는 필수로 설계, 직접 고정한 카드는 비우고 `#/deck`으로 이동 |
 
 ## 5. 공개 시그널·selector (읽기 전용)
 

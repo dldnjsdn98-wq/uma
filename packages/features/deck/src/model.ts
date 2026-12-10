@@ -14,7 +14,7 @@ import {
   type FactorDeckResult,
   type OwnershipLookup,
 } from '@uma/domain/deck';
-import type { GoalProfile, SkillValuation } from '@uma/schema/goal';
+import type { GoalProfile, SkillGrade, SkillValuation } from '@uma/schema/goal';
 import type { DeckData } from './data.ts';
 import type { DeckState } from './store.ts';
 
@@ -113,12 +113,13 @@ export const deckCardIds = (d: Pick<Design, 'slots'>) =>
 export interface CompareRow {
   skillId: string;
   valuation: SkillValuation;
+  /** 덱 기준 등급: 필수 / 핵심(흰 인자 대상 안 상위) / 있으면 좋음 / 불필요 */
+  grade: SkillGrade;
   benefit: FactorBenefit;
   factor: readonly AcquireRoute[];
   main: readonly AcquireRoute[];
   required: boolean;
   bookmarked: boolean;
-  excluded: boolean;
 }
 
 const BENEFIT_ORDER: Record<FactorBenefit, number> = {
@@ -127,14 +128,15 @@ const BENEFIT_ORDER: Record<FactorBenefit, number> = {
   fixed: 2,
   'no-route': 3,
 };
+const GRADE_ORDER: Record<SkillGrade, number> = { required: 0, core: 1, nice: 2, none: 3 };
 
 /**
  * 인자 비교(DECK-10): 목표에 맞는 흰 인자 후보 스킬마다 인자작 경로·본육성 경로·이득.
- * scope: 추천 후보(적합 + 등급 있음 또는 덮어쓰기) / 전체(적합)
+ * scope: 추천 후보(덱 대상 = 가치가 있거나 필수) / 전체(적합한 흰 인자 대상)
  */
 export function compareRows(
   ctx: Pick<DesignContext, 'data' | 'profile' | 'state'>,
-  design: Pick<Design, 'slots' | 'trainee' | 'mustSkills' | 'bookmarkSkills'>,
+  design: Pick<Design, 'slots' | 'trainee' | 'mustSkills' | 'bookmarkSkills' | 'targets'>,
   scope: 'priority' | 'all',
 ): CompareRow[] {
   const { catalog, index } = ctx.data;
@@ -144,29 +146,28 @@ export function compareRows(
     design.trainee,
   );
   const main = mainRoutes(ctx);
-  const excluded = new Set(ctx.state.excluded);
+  const targets = new Map(design.targets.map((t) => [t.id, t]));
+  const gradeOf = (id: string): SkillGrade => {
+    const t = targets.get(id);
+    return !t ? 'none' : t.must ? 'required' : t.core ? 'core' : t.value > 0 ? 'nice' : 'none';
+  };
   return ctx.profile.skills
     .filter((v) => v.suitable && eligible(v.skillId))
-    .filter(
-      (v) =>
-        scope === 'all' ||
-        v.grade !== 'none' ||
-        design.mustSkills.has(v.skillId) ||
-        design.bookmarkSkills.has(v.skillId),
-    )
+    .filter((v) => scope === 'all' || targets.has(v.skillId))
     .map((v) => ({
       skillId: v.skillId,
       valuation: v,
+      grade: gradeOf(v.skillId),
       benefit: factorBenefit(v.skillId, factor, main, index),
       factor: factor.get(v.skillId) ?? [],
       main: main.get(v.skillId) ?? [],
       required: design.mustSkills.has(v.skillId),
       bookmarked: design.bookmarkSkills.has(v.skillId),
-      excluded: excluded.has(v.skillId),
     }))
     .sort(
       (a, b) =>
         BENEFIT_ORDER[a.benefit] - BENEFIT_ORDER[b.benefit] ||
+        GRADE_ORDER[a.grade] - GRADE_ORDER[b.grade] ||
         b.valuation.score - a.valuation.score ||
         a.skillId.localeCompare(b.skillId),
     );

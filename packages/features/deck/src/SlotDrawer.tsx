@@ -105,13 +105,13 @@ export function SlotDrawer({ ctx, design, cardId, onClose }: Props) {
             limitBreak={row?.step ?? candidate?.step ?? null}
           />
           <dl class="deck-dl">
-            <dt>{m.drawer.level(0).replace('0돌', '돌파')}</dt>
+            <dt>{m.drawer.lb}</dt>
             <dd>{m.drawer.level(row?.step ?? candidate?.step ?? 4)}</dd>
             <dt>{m.types[support.type]}</dt>
             <dd>{['R', 'SR', 'SSR'][support.rarity - 1]}</dd>
             {row && (
               <>
-                <dt>{m.drawer.total}</dt>
+                <dt>{m.drawer.why}</dt>
                 <dd>{m.reason[row.reason]}</dd>
               </>
             )}

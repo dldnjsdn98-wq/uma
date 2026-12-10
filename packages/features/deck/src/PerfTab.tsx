@@ -27,9 +27,18 @@ const METRICS = PERF_GROUP_KEYS.flatMap((g) => PERF_GROUPS[g]);
 type StepChoice = 'mine' | '0' | '1' | '2' | '3' | '4';
 
 /** 성능 비교(DECK-12): 두 카드를 내 돌파 또는 지정 돌파에서 비교 */
-export function PerfTab({ ctx }: { ctx: DesignContext }) {
+export function PerfTab({
+  ctx,
+  initial = [],
+}: {
+  ctx: DesignContext;
+  initial?: readonly string[];
+}) {
   const { data } = ctx;
-  const [ids, setIds] = useState<[string | null, string | null]>([null, null]);
+  const [ids, setIds] = useState<[string | null, string | null]>([
+    initial[0] ?? null,
+    initial[1] ?? null,
+  ]);
   const [choice, setChoice] = useState<StepChoice>('mine');
 
   const { cards, maxima, options } = useMemo(() => {
@@ -88,18 +97,20 @@ export function PerfTab({ ctx }: { ctx: DesignContext }) {
             />
           </div>
         ))}
-        <Select
-          label={m.perf.level}
-          value={choice}
-          onChange={setChoice}
-          options={[
-            { value: 'mine', label: m.perf.mine },
-            ...([0, 1, 2, 3, 4] as const).map((s) => ({
-              value: String(s) as StepChoice,
-              label: m.perf.step(s),
-            })),
-          ]}
-        />
+        <div class="deck-select">
+          <Select
+            label={m.perf.level}
+            value={choice}
+            onChange={setChoice}
+            options={[
+              { value: 'mine', label: m.perf.mine },
+              ...([0, 1, 2, 3, 4] as const).map((s) => ({
+                value: String(s) as StepChoice,
+                label: m.perf.step(s),
+              })),
+            ]}
+          />
+        </div>
       </div>
       {picked.length === 0 ? (
         <p class="uma-muted">{m.perf.pick}</p>

@@ -223,9 +223,9 @@ export function FactorTab({ ctx, design }: Props) {
           <ul class="deck-lines">
             {design.extra.map((x) => (
               <li key={x.cardId} class="deck-line">
-                <button type="button" class="deck-link" onClick={() => setSelected(x.cardId)}>
+                <Button size="sm" variant="ghost" onClick={() => setSelected(x.cardId)}>
                   {supportLabel(x.cardId)}
-                </button>
+                </Button>
                 {!x.owned && <Badge>{m.slot.unowned}</Badge>}
                 <span class="deck-chips">
                   {x.gains.slice(0, 5).map((g) => (
@@ -274,9 +274,9 @@ function MissingLine({
       </Badge>
       <span class="deck-chips">
         {t.cards.slice(0, 3).map((c) => (
-          <button key={c.cardId} type="button" class="deck-link" onClick={() => onPick(c.cardId)}>
+          <Button key={c.cardId} size="sm" variant="ghost" onClick={() => onPick(c.cardId)}>
             {supportLabel(c.cardId)}
-          </button>
+          </Button>
         ))}
         {t.cards.length > 3 && <span class="uma-muted">+{t.cards.length - 3}</span>}
       </span>

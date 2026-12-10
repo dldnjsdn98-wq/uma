@@ -82,6 +82,8 @@ export const m = {
     overlap: '다른 카드와 겹치는 스킬',
     parts: '점수',
     total: '가중 합계',
+    lb: '돌파',
+    why: '고른 이유',
     sameType: (n: number, mul: number) => `같은 유형 ${n}장, 성능 ×${mul.toFixed(2)}`,
     lock: '이 칸에 고정',
     unlock: '고정 해제',

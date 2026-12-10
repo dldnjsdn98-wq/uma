@@ -12,7 +12,7 @@ import { loadDeckData, type DeckData } from './data.ts';
 import { FactorTab } from './FactorTab.tsx';
 import { MainTab } from './MainTab.tsx';
 import { m } from './messages.ts';
-import { computeDesign, type DesignContext } from './model.ts';
+import { computeDesign, deckCardIds, type DesignContext } from './model.ts';
 import { PerfTab } from './PerfTab.tsx';
 import './deck.css';
 
@@ -134,7 +134,7 @@ export default function DeckPage(_: FeaturePageProps) {
         {tab === 'factor' && <FactorTab ctx={ctx} design={design} />}
         {tab === 'main' && <MainTab ctx={ctx} />}
         {tab === 'compare' && <CompareTab ctx={ctx} design={design} />}
-        {tab === 'perf' && <PerfTab ctx={ctx} />}
+        {tab === 'perf' && <PerfTab ctx={ctx} initial={deckCardIds(design).slice(0, 2)} />}
       </Tabs>
     </>
   );

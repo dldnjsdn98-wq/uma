@@ -47,6 +47,9 @@
   gap: var(--uma-space-1);
 }
 .deck-slot__badges {
+  position: absolute;
+  top: var(--uma-space-1);
+  left: var(--uma-space-1);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -82,4 +85,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.deck-select {
+  flex: 0 0 10rem;
 }

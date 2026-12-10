@@ -85,9 +85,7 @@ export function CompareTab({ ctx, design }: { ctx: DesignContext; design: Design
       key: 'grade',
       header: m.compare.col.grade,
       cell: (r) => (
-        <Badge tone={r.valuation.grade === 'required' ? 'accent' : 'neutral'}>
-          {m.grades[r.valuation.grade]}
-        </Badge>
+        <Badge tone={r.grade === 'required' ? 'accent' : 'neutral'}>{m.grades[r.grade]}</Badge>
       ),
     },
     {
