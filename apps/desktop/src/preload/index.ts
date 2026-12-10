@@ -1,10 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import {
-  BRIDGE_ARG,
-  IPC,
-  type BridgeWatchedFile,
-  type DesktopBridge,
-} from '@uma/platform/bridge';
+import { BRIDGE_ARG, IPC, type BridgeWatchedFile, type DesktopBridge } from '@uma/platform/bridge';
 import type { UpdateStatus } from '@uma/platform';
 
 /** main이 additionalArguments로 넘긴 값(sandbox preload는 app을 못 쓴다) */
