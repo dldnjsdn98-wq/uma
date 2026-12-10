@@ -54,8 +54,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      # 안드로이드 SDK(라이선스 동의·경로). 필요한 platform·build-tools는 Gradle이 받는다
-      - uses: android-actions/setup-android@v3
+      # 안드로이드 SDK는 ubuntu-latest 러너에 깔린 것(ANDROID_HOME, 라이선스 동의됨)을 쓰고, 빠진 platform·build-tools는 Gradle이 받는다.
+      # android-actions/setup-android@v3는 러너의 sdkmanager --licenses 단계에서 실패해 쓰지 않는다(2026-12-10).
       - uses: gradle/actions/setup-gradle@v4
 
       - run: pnpm install --frozen-lockfile
