@@ -1,0 +1,67 @@
+/**
+ * 보유 selector(DOM-07). 다른 기능은 `@uma/feature-collection/selectors`로만 읽는다(읽기 전용).
+ * 시그널을 읽으므로 computed·컴포넌트 안에서 부르면 보유가 바뀔 때 다시 계산된다.
+ */
+import { computed } from '@preact/signals';
+import type { LimitBreak } from '@uma/schema';
+import { persisted } from '@uma/runtime';
+import { collectionData, loadCollectionData } from './data.ts';
+import { levelOf, SSR } from './ownership.ts';
+import { ownershipStore } from './store.ts';
+
+const store = persisted(ownershipStore);
+const cardSet = computed(() => new Set(store.value.value.ownedCards));
+const ssrMap = computed(
+  () =>
+    new Map<string, LimitBreak>(store.value.value.ownedSupports.map((s) => [s.id, s.limitBreak])),
+);
+
+export interface OwnershipSnapshot {
+  /** 보유한 육성 카드 id */
+  cards: ReadonlySet<string>;
+  /** 보유한 SSR 서포트 id → 돌파(null = 미입력). R·SR은 들어 있지 않다(항상 보유) */
+  ssr: ReadonlyMap<string, LimitBreak>;
+}
+
+function rarityOf(id: string): number | undefined {
+  const d = collectionData.value;
+  if (!d) {
+    void loadCollectionData().catch(() => undefined);
+    return undefined;
+  }
+  return d.catalog.support(id)?.rarity;
+}
+
+export const ownership = {
+  /** 저장된 보유 목록과 카탈로그를 모두 불러왔는지 */
+  ready: computed(() => store.loaded.value && collectionData.value !== null),
+  /** 육성 카드 보유 */
+  hasCard(id: string): boolean {
+    return cardSet.value.has(String(id));
+  },
+  /** 서포트 보유: R·SR은 항상 true, SSR은 체크한 것만 */
+  hasSupport(id: string): boolean {
+    const r = rarityOf(String(id));
+    return (r !== undefined && r < SSR) || ssrMap.value.has(String(id));
+  },
+  /** 서포트 돌파: 미보유 undefined, SSR 미입력 null, R·SR은 4(풀돌 가정) */
+  supportLB(id: string): LimitBreak | undefined {
+    const key = String(id);
+    const r = rarityOf(key);
+    if (r !== undefined && r < SSR) return 4;
+    return ssrMap.value.has(key) ? ssrMap.value.get(key)! : undefined;
+  },
+  /** 계산용 레벨 상한: 미보유·모르는 카드 undefined, SSR 미입력은 0돌 레벨 */
+  level(id: string): number | undefined {
+    const key = String(id);
+    const d = collectionData.value;
+    const r = rarityOf(key);
+    if (!d || r === undefined) return undefined;
+    const lb = ownership.supportLB(key);
+    return lb === undefined ? undefined : levelOf(r, lb, d.limitBreak);
+  },
+  /** 보유 전체 */
+  all(): OwnershipSnapshot {
+    return { cards: cardSet.value, ssr: ssrMap.value };
+  },
+};

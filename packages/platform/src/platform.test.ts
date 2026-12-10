@@ -52,6 +52,9 @@ describe('데스크톱 구현', () => {
         lastModified: 1,
       },
     ]),
+    backupFolderWrite: vi.fn(async () => {}),
+    backupFolderList: vi.fn(async () => [{ name: 'a.zip', modifiedAt: 1 }]),
+    backupFolderRemove: vi.fn(async () => {}),
     notify: vi.fn(async () => true),
     setTitle: vi.fn(),
     setAlwaysOnTop: vi.fn(async () => {}),
@@ -87,6 +90,19 @@ describe('데스크톱 구현', () => {
     const [f] = await p.files.open();
     expect(f).toBeInstanceOf(File);
     expect(await f!.text()).toBe('hi');
+  });
+  it('백업 폴더: backupFolder 능력, 데이터는 ArrayBuffer로', async () => {
+    expect(p.has('backupFolder')).toBe(true);
+    await p.backupFolder!.write('b.zip', new Blob(['x']));
+    const req = (bridge.backupFolderWrite as ReturnType<typeof vi.fn>).mock.calls[0]![0];
+    expect(req.name).toBe('b.zip');
+    expect(req.data).toBeInstanceOf(ArrayBuffer);
+    expect(await p.backupFolder!.list()).toEqual([{ name: 'a.zip', modifiedAt: 1 }]);
+  });
+  it('웹판에는 백업 폴더가 없다', () => {
+    const web = createWebPlatform();
+    expect(web.has('backupFolder')).toBe(false);
+    expect(web.backupFolder).toBeUndefined();
   });
   it('정보', () => {
     expect(p.kind).toBe('desktop');

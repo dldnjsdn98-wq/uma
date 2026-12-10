@@ -144,6 +144,9 @@ importers:
       '@uma/core':
         specifier: workspace:*
         version: link:../core
+      '@uma/feature-collection':
+        specifier: workspace:*
+        version: link:../features/collection
       '@uma/feature-example':
         specifier: workspace:*
         version: link:../features/_example
@@ -246,6 +249,46 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+
+  packages/features/collection:
+    dependencies:
+      '@preact/signals':
+        specifier: ^2.11.4
+        version: 2.12.0(preact@10.29.8)
+      '@uma/assets':
+        specifier: workspace:*
+        version: link:../../assets
+      '@uma/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@uma/data':
+        specifier: workspace:*
+        version: link:../../data
+      '@uma/feature-shell':
+        specifier: workspace:*
+        version: link:../shell
+      '@uma/runtime':
+        specifier: workspace:*
+        version: link:../../runtime
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../../schema
+      '@uma/storage':
+        specifier: workspace:*
+        version: link:../../storage
+      '@uma/ui':
+        specifier: workspace:*
+        version: link:../../ui
+      preact:
+        specifier: ^10.29.8
+        version: 10.29.8
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@uma/platform':
+        specifier: workspace:*
+        version: link:../../platform
 
   packages/features/import:
     dependencies:
@@ -457,6 +500,9 @@ importers:
       '@uma/schema':
         specifier: workspace:*
         version: link:../schema
+      fflate:
+        specifier: ^0.8.4
+        version: 0.8.4
       idb:
         specifier: ^8.0.4
         version: 8.0.4
@@ -2162,6 +2208,9 @@ packages:
     peerDependenciesMeta:
       picomatch:
         optional: true
+
+  fflate@0.8.4:
+    resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
 
   file-entry-cache@11.1.5:
     resolution: {integrity: sha512-+PFTHITI08JIGhnNpGNI8T8inUpgZfk3GNEqfT9R2zZV2iFXg3CvqzSl/uEhs7TSGujYRELEANyDvS8Fj7+S7Q==}
@@ -5098,6 +5147,8 @@ snapshots:
   fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:
       picomatch: 4.0.7
+
+  fflate@0.8.4: {}
 
   file-entry-cache@11.1.5:
     dependencies:
