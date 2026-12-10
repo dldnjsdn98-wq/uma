@@ -3,7 +3,6 @@ import { cssVar } from './names.ts';
 export * from './names.ts';
 export { defineTheme, themeToCss, installTheme, type ThemeDefinition } from './theme.ts';
 export { THEMES, DEFAULT_THEME_ID, getTheme, racecourse } from './themes/index.ts';
-export { FONTS, installFonts, type FontRegistration } from './fonts.ts';
 
 /**
  * 코드에서 쓰는 토큰 참조(의미 이름). 예: SVG fill `color.accent`.

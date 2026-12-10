@@ -81,10 +81,35 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 3. **T01과 이름 맞추기**: 루트 `pnpm build:data`는 `@uma/tool-build-data` 패키지의 `build` 스크립트를 부른다. `tools/build-data/package.json`, `packages/data/package.json`은 이름만 있는 빈 파일이고, `packages/schema/package.json`은 `./data`, `./data/*` exports와 zod 의존성을 미리 열어 뒀다. T01이 이 이름을 그대로 쓰면 충돌이 없다.
 
 4. ~~UI 스타일 확정~~ → 해결: 사용자가 확정했다(2026-12-10). 바꾸기 쉬운 구조는 아래 결정 기록에 있다.
-5. **글꼴 번들**: 05 문서는 SUIT Variable(OFL)을 정했지만, 폰트 파일 배포는 T01이 확인한다. 그때까지 토큰은 SUIT → Pretendard → 시스템 폰트 순서로 두고 파일은 넣지 않았다. 그래서 캡처는 시스템 대체 글꼴로 보인다.
+5. ~~글꼴 번들~~ → 해결: SUIT 원본 woff2 + LICENSE를 넣었다(T01 통합).
 6. **Table 가상 스크롤**: 05 문서 4·7장이 요구하지만, 행이 많은 실제 데이터가 아직 없어서 이번에는 넣지 않았다. 처음 필요한 작업(T02 보유·T05 스킬)에서 `Table`에 추가할지 정해 주세요.
 
 ## 결정 기록
+
+### T01 통합(main ed2d347, 2026-12-10)
+
+- **충돌 해결**
+  - `packages/schema/package.json`: T00 것을 살렸다(`./data` exports·zod는 이미 있었다).
+  - `packages/data`·`tools/build-data` package.json: T01의 exports·scripts·의존성을 살리고 T00의 `typecheck`·tsconfig를 더했다.
+  - docs 04·06: 양쪽 내용을 모두 살렸다.
+  - T01 패키지의 vitest(3.x)와 zod는 워크스페이스 버전(vitest 5, zod 4.6)으로 맞췄다. T01 테스트 전부가 vitest 5에서 통과한다.
+- **루트 스크립트·CI**: `build:data`·`check:data`(`pnpm --filter ./tools/build-data`), `golden:check`(`tools/golden`)를 추가했다. CI `check` 잡에 데이터 검사와 golden 검사 단계를 추가했다. workspace는 이미 `packages/*`·`packages/features/*`·`tools/*`를 포함하고 있었다.
+- **의존 규칙**: `no-legacy`에서 `tools/golden → legacy/`만 예외로 했다(기준값 생성 전용). `lint:deps` 범위를 `tools/`까지 넓혔다(lint-tests 위반 예시는 제외).
+- **T01 코드 lint**: `tools/build-data`·`tools/golden`은 형식이 정해지지 않은 원본 JSON을 다루는 CLI라 `no-explicit-any`·`no-console`을 끈다. 그 밖에 2건을 고쳤다.
+  - `packages/data/src/client.ts`: strict `noImplicitOverride`에 맞춰 `override` 추가
+  - `tools/build-data/src/collect/http.ts`: 다시 던지는 오류에 `cause` 보존
+  - 나머지 T01 TS 파일은 Prettier 서식만 바뀌었다.
+- **생성 데이터 보호**: `packages/data/generated`·`fixtures/`·`tools/build-data/{sources,overrides}`·`packages/assets/{manifest.json,images,vision}`는 Prettier 대상에서 뺐다. 서식이 바뀌면 해시 검사가 깨진다.
+- **정적 자산 배포**(T01 열린 질문 "자산 배포 방식" 답변): `tools/vite-static`(Vite 플러그인)을 만들었다.
+  - 개발 서버: `data/`(= packages/data/generated), `assets/images`·`assets/vision`을 서빙한다.
+  - 빌드: 출력에 복사한다(웹 dist 약 82MB).
+  - 경로 상수는 `@uma/runtime`의 `DATA_BASE`·`ASSET_BASE`다. 이미지는 `assetUrl(kind, id, size, ASSET_BASE)`, 썸네일은 sm 96px(32·48용)·md 224px(72·112용)이다. 갤러리 이미지 카드를 실제 이미지로 바꿨다.
+  - Electron 배포본의 JSON 로딩(`file://`에서 fetch)은 T17이 `app://` 프로토콜로 정한다.
+- **글꼴**: SUIT Variable(SIL OFL 1.1, `@sun-typeface/suit@2.0.5` 원본)을 넣었다.
+  - `packages/assets/fonts/`에 원본 `SUIT-Variable.woff2`(sha256 aa894a…, 변형 없음)와 `SUIT-LICENSE.txt`를 둔다.
+  - `@uma/ui`의 `tokens/fonts.ts`가 `?url`로 등록하고, 빌드 결과에 두 파일이 같이 나간다.
+  - 설정 > 정보에 라이선스 링크를 둔다. 데스크톱에서 이 링크를 여는 방법(로컬 파일)은 T17 정보 화면에서 다룬다.
+  - 열린 질문 5는 해결됐다.
 
 ### 바꾸기 쉽게 만들기(05 문서 10장, 2026-12-10)
 

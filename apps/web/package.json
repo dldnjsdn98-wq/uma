@@ -15,5 +15,8 @@
     "@uma/ui": "workspace:*",
     "@uma/schema": "workspace:*",
     "preact": "^10.29.8"
+  },
+  "devDependencies": {
+    "@uma/tool-vite-static": "workspace:*"
   }
 }

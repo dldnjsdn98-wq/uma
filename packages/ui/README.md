@@ -83,7 +83,7 @@ import { Button, Drawer, PageHeader, toast } from '@uma/ui';
 2. `tokens/themes/index.ts`의 `THEMES`에 추가한다. 그러면 설정 > 화면 > 테마에 나타난다(store `shell.settings`의 `uiTheme`).
 3. 갤러리 캡처를 찍어 PR에 첨부한다.
 
-**글꼴을 바꿀 때**: `tokens/fonts.ts`의 `FONTS`(파일 등록)와 테마 `scale['font-base']`만 고친다. SUIT(OFL 1.1)는 원본 woff2 + LICENSE를 그대로 넣는다(서브셋 변형 금지, T01).
+**글꼴을 바꿀 때**: `tokens/fonts.ts`의 `FONTS`(파일 등록)·`FONT_LICENSES`와 테마 `scale['font-base']`만 고친다. 지금 글꼴은 SUIT Variable(SIL OFL 1.1)이다. 원본 `@uma/assets/fonts/SUIT-Variable.woff2`와 `SUIT-LICENSE.txt`를 그대로 쓰고(서브셋·변환 금지), `?url` import라 빌드 결과에 두 파일이 같이 나간다. 라이선스는 설정 > 정보에서 열 수 있다.
 
 **아이콘 세트를 바꿀 때**: `components/icon-set.ts`의 매핑만 고친다(`IconName`은 `@uma/schema`).
 

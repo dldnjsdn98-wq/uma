@@ -6,3 +6,10 @@ out/
 coverage/
 **/*.png
 CLAUDE.md
+packages/data/generated/
+fixtures/
+tools/build-data/sources/
+tools/build-data/overrides/
+packages/assets/manifest.json
+packages/assets/vision/
+packages/assets/images/

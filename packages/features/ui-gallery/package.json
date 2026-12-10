@@ -15,6 +15,7 @@
     "@uma/runtime": "workspace:*",
     "@uma/schema": "workspace:*",
     "@uma/ui": "workspace:*",
-    "preact": "^10.29.8"
+    "preact": "^10.29.8",
+    "@uma/assets": "workspace:*"
   }
 }

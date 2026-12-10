@@ -83,9 +83,10 @@ module.exports = {
     },
     {
       name: 'no-legacy',
-      comment: 'legacy/는 참고 전용이다. import 금지.',
+      comment:
+        'legacy/는 참고 전용이다. import 금지. 예외: tools/golden(현행 엔진으로 회귀 기준값을 만드는 도구, T01).',
       severity: 'error',
-      from: {},
+      from: { pathNot: '(^|/)tools/golden/' },
       to: { path: '(^|/)legacy/' },
     },
     {

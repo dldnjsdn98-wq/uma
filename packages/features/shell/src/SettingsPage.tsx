@@ -3,6 +3,7 @@ import { persisted, usePlatform } from '@uma/runtime';
 import {
   HelpIcon,
   PageHeader,
+  FONT_LICENSES,
   Segmented,
   Select,
   Switch,
@@ -109,6 +110,13 @@ export default function SettingsPage() {
                   : '웹'}
             </span>
           </Row>
+          {FONT_LICENSES.map((f) => (
+            <Row key={f.family} label={`글꼴 ${f.family}`}>
+              <a class="uma-shell-settings__value" href={f.url} target="_blank" rel="noreferrer">
+                {f.license}
+              </a>
+            </Row>
+          ))}
           <Row label="버전">
             <span class="uma-shell-settings__value uma-num">{platform.info.appVersion}</span>
           </Row>

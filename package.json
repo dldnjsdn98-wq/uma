@@ -12,18 +12,20 @@
     "build": "pnpm build:web && pnpm build:desktop",
     "build:web": "pnpm --filter @uma/web build",
     "build:desktop": "pnpm --filter @uma/desktop build",
-    "build:data": "pnpm --filter @uma/tool-build-data --if-present run build",
+    "build:data": "pnpm --filter ./tools/build-data run build",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test --trace off",
     "typecheck": "pnpm -r --parallel --if-present run typecheck",
     "lint": "pnpm lint:eslint && pnpm lint:deps && pnpm lint:styles",
     "lint:eslint": "eslint .",
-    "lint:deps": "depcruise apps packages --config .dependency-cruiser.cjs",
+    "lint:deps": "depcruise apps packages tools --config .dependency-cruiser.cjs --exclude \"(^|/)(dist|out|coverage|node_modules)/|^tools/lint-tests/fixtures/\"",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "ui:screenshots": "node tools/ui-screenshots/capture.mjs",
-    "lint:styles": "node tools/lint-styles/check.mjs"
+    "lint:styles": "node tools/lint-styles/check.mjs",
+    "check:data": "pnpm --filter ./tools/build-data run check",
+    "golden:check": "pnpm --filter ./tools/golden run check"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

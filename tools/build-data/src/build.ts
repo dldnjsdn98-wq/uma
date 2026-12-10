@@ -1,0 +1,482 @@
+/**
+ * 앱 데이터 빌드: legacy/dist/data + tools/build-data/sources + overrides → packages/data/generated
+ * 같은 입력이면 바이트 단위로 같은 출력을 만든다(시각·난수·환경 의존 없음).
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import type { z } from 'zod';
+import * as S from '@uma/schema/data';
+import type { FileMeta, KrJpOffsetModel, KrOverride } from '@uma/schema/data';
+import { GENERATED, LEGACY_DATA, OVERRIDES, SOURCES } from './paths';
+import { coursePath, guidePath, marginsPath } from '@uma/data';
+import { isoToKstDate } from '@uma/data/server-date';
+import { cmpStr, readJson, sha256, stringify, writeFile } from './util';
+import { buildCatalog } from './steps/catalog';
+import { buildSkills } from './steps/skills';
+import { buildPerformance } from './steps/performance';
+import { buildAffinity, buildFactorCatalog, buildFactorDetails } from './steps/misc';
+import { buildCompetitions } from './steps/competitions';
+import { buildCourses } from './steps/courses';
+import { buildMargins } from './steps/margins';
+import { fitKrJpOffset } from './steps/offset';
+import { applyOverrides } from './steps/overrides';
+
+export interface OutFile {
+  path: string;
+  content: string;
+  items: number | null;
+}
+
+const legacy = (f: string) => readJson(path.join(LEGACY_DATA, f));
+const source = (f: string) => readJson(path.join(SOURCES, f));
+
+const GT = 'GameTora';
+const UT = 'ウマ娘.攻略.tools';
+/** 원본 수집 시각(ISO) → KST 날짜 */
+const kstDay = (v: unknown): string | undefined =>
+  typeof v === 'string' && v ? isoToKstDate(v) : undefined;
+
+export function buildAll(): { files: OutFile[]; warnings: string[] } {
+  const files: OutFile[] = [];
+  const warnings: string[] = [];
+  const emit = <T extends z.ZodTypeAny>(
+    rel: string,
+    schema: T,
+    value: z.input<T>,
+    opts: { pretty?: boolean; items?: number | null } = {},
+  ) => {
+    const parsed = schema.safeParse(value);
+    if (!parsed.success) {
+      throw new Error(
+        `스키마 검증 실패: ${rel}\n${parsed.error.issues
+          .slice(0, 10)
+          .map((i) => `  ${i.path.join('.')}: ${i.message}`)
+          .join('\n')}`,
+      );
+    }
+    const v = value as any;
+    files.push({
+      path: rel,
+      content: stringify(value, opts.pretty),
+      items:
+        opts.items !== undefined ? opts.items : Array.isArray(v?.items) ? v.items.length : null,
+    });
+  };
+
+  // ── 원본 ──────────────────────────────────────────────
+  const catalog = legacy('catalog.json');
+  const ko = legacy('ko.json');
+  const skills = legacy('skills.json');
+  const skillDetails = legacy('skill-details.json');
+  const releases = source('releases.json');
+  const racetracks = source('racetracks.json');
+  const tracksSrc = source('tracks.json');
+  const krCms = source('kr-champions-meetings.json');
+  const trackNames = new Map<string, string>(tracksSrc.items.map((t: any) => [t.trackId, t.name]));
+
+  // ── 한·일 격차 모델 ───────────────────────────────────
+  const pairs = [...releases.cards, ...releases.supports]
+    .filter((r: any) => r.jp && r.kr)
+    .map((r: any) => ({ jp: r.jp, kr: r.kr }));
+  const fitted = fitKrJpOffset(pairs);
+  const model: KrJpOffsetModel = {
+    schemaVersion: 1,
+    meta: {
+      sources: [
+        {
+          name: `${GT} 카드·서포트 출시일(일본/한국)`,
+          url: 'https://gametora.com/ko/umamusume',
+          checkedAt: releases.collectedAt,
+        },
+      ],
+      notes: [
+        `근거 쌍 ${pairs.length}개(육성 카드 + 서포트 카드). 사용자 보정은 런타임에서 기준점을 추가해 적용한다.`,
+      ],
+    },
+    ...fitted,
+  };
+  emit('kr-jp-offset.json', S.KrJpOffsetModel, model, {
+    pretty: true,
+    items: model.anchors.length,
+  });
+
+  // ── 카탈로그 ──────────────────────────────────────────
+  const cat = buildCatalog({ catalog, ko, skills, releases, model });
+  warnings.push(...cat.warnings);
+  const overrides = loadOverrides();
+  applyOverrides(overrides, { card: cat.cards, support: cat.supports }, warnings);
+
+  const catMeta: FileMeta = {
+    sources: [
+      { name: `${UT} (일본 DB)`, url: catalog.source, checkedAt: kstDay(catalog.collectedAt) },
+      { name: `${GT} 한국어 명칭·출시일`, url: ko.source, checkedAt: kstDay(ko.collectedAt) },
+    ],
+    notes: [
+      'dates.krDate = 한국 출시일, jpDate = 일본 출시일, krEstimated = 한국 미출시 항목의 격차 모델 예상일',
+    ],
+  };
+  emit('characters.json', S.CharactersFile, {
+    schemaVersion: 1,
+    meta: catMeta,
+    items: cat.characters,
+  });
+  emit('cards.json', S.CardsFile, { schemaVersion: 1, meta: catMeta, items: cat.cards });
+  emit('supports.json', S.SupportsFile, { schemaVersion: 1, meta: catMeta, items: cat.supports });
+
+  // ── 스킬 ──────────────────────────────────────────────
+  const inheritedSrc = legacy('inherited-skills.json');
+  const sk = buildSkills(skills, skillDetails, inheritedSrc);
+  warnings.push(...sk.warnings);
+  applyOverrides(overrides, { skill: sk.index }, warnings);
+  const skMeta: FileMeta = {
+    sources: [
+      { name: `${GT} 스킬(한국 서버)`, url: skills.source, checkedAt: kstDay(skills.collectedAt) },
+      { name: `${GT} 스킬 상세`, url: skillDetails.sourceData, checkedAt: skillDetails.checkedAt },
+    ],
+    notes: [...(skillDetails.notes ?? [])],
+  };
+  emit('skills/index.json', S.SkillIndexFile, { schemaVersion: 1, meta: skMeta, items: sk.index });
+  emit('skills/details.json', S.SkillDetailsFile, {
+    schemaVersion: 1,
+    meta: skMeta,
+    items: sk.details,
+  });
+  emit('skills/conditions.json', S.SkillConditionsFile, {
+    schemaVersion: 1,
+    meta: {
+      sources: [
+        {
+          name: `${GT} 스킬 조건 정의`,
+          url: skillDetails.source,
+          checkedAt: skillDetails.checkedAt,
+        },
+      ],
+    },
+    items: sk.conditions,
+  });
+  emit('inherited-skills.json', S.InheritedSkillsFile, {
+    schemaVersion: 1,
+    meta: { sources: [{ name: `${GT} 계승 스킬`, url: inheritedSrc.source }] },
+    items: sk.inherited,
+  });
+
+  // ── 서포트 성능 ───────────────────────────────────────
+  const lbSrc = source('limit-break.json');
+  const limitBreak: S.LimitBreakFile = {
+    schemaVersion: 1,
+    meta: {
+      sources: lbSrc.evidence.map((e: any) => ({
+        name: e.name,
+        url: e.url,
+        checkedAt: e.checkedAt,
+      })),
+      notes: [
+        'levels[i] = 돌파 i(0~4)의 레벨 상한. 돌파마다 +5. R·SR은 계산 때 풀돌 가정(02 문서 4.1.1)',
+      ],
+    },
+    items: lbSrc.items,
+  };
+  emit('limit-break.json', S.LimitBreakFile, limitBreak, { pretty: true });
+  const perfSrc = legacy('support-performance.json');
+  const perf = buildPerformance(
+    perfSrc,
+    new Map(limitBreak.items.map((r) => [r.rarity, r.levels])),
+  );
+  const perfMeta: FileMeta = {
+    sources: [
+      {
+        name: `${UT} 서포트 효과표`,
+        url: 'https://xn--gck1f423k.xn--1bvt37a.tools',
+        checkedAt: perfSrc.checkedAt,
+      },
+    ],
+    notes: [
+      'levels[i] = 돌파 i(0~4)의 레벨(limit-break.json). R·SR은 계산 때 풀돌(마지막 값) 가정',
+      ...perf.notes,
+      `지표: ${perf.metrics.map((m) => `${m.key}=${m.label}(${m.unit})`).join(', ')}`,
+    ],
+  };
+  emit('support-performance.json', S.SupportPerformanceFile, {
+    schemaVersion: 1,
+    meta: perfMeta,
+    items: perf.slim,
+  });
+  emit('support-performance-detail.json', S.SupportPerformanceDetailFile, {
+    schemaVersion: 1,
+    meta: perfMeta,
+    items: perf.detail,
+  });
+
+  // ── 상성·인자 ─────────────────────────────────────────
+  const aff = legacy('affinity.json');
+  emit('affinity.json', S.AffinityFile, {
+    schemaVersion: 1,
+    meta: {
+      sources: [{ name: `${GT} 상성(한국 서버)`, url: aff.source, checkedAt: aff.checkedAt }],
+    },
+    items: buildAffinity(aff),
+  });
+  const fcat = legacy('factor-catalog.json');
+  const fc = buildFactorCatalog(fcat);
+  emit('factor-catalog.json', S.FactorCatalogFile, {
+    schemaVersion: 1,
+    meta: {
+      sources: [{ name: '인벤·GameTora·gacha-data 인자 분류', checkedAt: fcat.checkedAt }],
+      notes: fc.notes,
+    },
+    items: fc.items,
+    raceNames: fc.raceNames,
+    specialFactorCounts: fc.specialFactorCounts,
+  });
+  const fdet = legacy('factor-details.json');
+  emit('factor-details.json', S.FactorDetailsFile, {
+    schemaVersion: 1,
+    meta: {
+      sources: [{ name: `${GT} 인자 효과`, url: fdet.source, checkedAt: fdet.checkedAt }],
+      notes: [...(fdet.notes ?? [])],
+    },
+    items: buildFactorDetails(fdet),
+  });
+
+  // ── 코스 ──────────────────────────────────────────────
+  const courses = buildCourses(racetracks.tracks, trackNames);
+  const courseMeta: FileMeta = {
+    sources: [
+      { name: `${GT} 경기장 코스`, url: racetracks.source, checkedAt: racetracks.collectedAt },
+    ],
+  };
+  for (const c of courses) {
+    emit(
+      coursePath(c.courseKey),
+      S.CourseFile,
+      { schemaVersion: 1, meta: courseMeta, course: c },
+      { items: null },
+    );
+  }
+  emit('courses/index.json', S.CoursesIndex, {
+    schemaVersion: 1,
+    meta: {
+      ...courseMeta,
+      notes: [
+        '경기장 한국어 이름은 GameTora 스킬 명칭에서 추출. verified=false인 경기장은 한국 미출시 임시 표기',
+      ],
+    },
+    tracks: tracksSrc.items.map((t: any) => ({
+      trackId: t.trackId,
+      name: t.name,
+      nameJa: t.nameJa,
+    })),
+    items: courses.map((c) => ({
+      courseKey: c.courseKey,
+      trackId: c.trackId,
+      length: c.length,
+      terrain: c.terrain,
+      turn: c.turn,
+      inout: c.inout,
+      distanceCategory: c.distanceCategory,
+      file: coursePath(c.courseKey),
+    })),
+  });
+
+  // ── 대회 ──────────────────────────────────────────────
+  const events = legacy('events.json');
+  const competitions = buildCompetitions(events, krCms, racetracks.tracks, trackNames);
+  applyOverrides(overrides, { competition: competitions }, warnings);
+  const courseKeys = new Set(courses.map((c) => c.courseKey));
+  for (const c of competitions)
+    if (!courseKeys.has(c.courseKey)) throw new Error(`대회 ${c.id}: 없는 코스 ${c.courseKey}`);
+  emit(
+    'competitions.json',
+    S.CompetitionsFile,
+    {
+      schemaVersion: 1,
+      meta: {
+        sources: [
+          {
+            name: `${GT} 한국 서버 챔피언스 미팅 일정`,
+            url: krCms.source,
+            checkedAt: krCms.collectedAt,
+          },
+          {
+            name: '카카오게임즈 공식 안내(금지 스킬)·legacy events.json',
+            checkedAt: events.checkedAt,
+          },
+        ],
+        notes: ['날짜는 한국 서버(KST). status=estimated는 공식 공지 전 예상 일정'],
+      },
+      items: competitions,
+    },
+    { pretty: true },
+  );
+
+  // ── 마신차 ────────────────────────────────────────────
+  const m = buildMargins(legacy('skill-margins.json'));
+  if (!courseKeys.has(m.courseKey)) throw new Error(`마신차: 없는 코스 ${m.courseKey}`);
+  const mMeta: FileMeta = {
+    sources: [{ name: `${UT} 스킬 마신차`, url: m.source, checkedAt: m.checkedAt }],
+  };
+  emit(marginsPath(m.courseKey), S.MarginsFile, {
+    schemaVersion: 1,
+    meta: mMeta,
+    courseKey: m.courseKey,
+    scope: m.scope,
+    assumptions: m.assumptions,
+    coverage: m.coverage,
+    items: m.items,
+  });
+  emit('margins/index.json', S.MarginsIndex, {
+    schemaVersion: 1,
+    meta: mMeta,
+    items: [{ courseKey: m.courseKey, file: marginsPath(m.courseKey), rows: m.items.length }],
+  });
+
+  // ── 공략 ──────────────────────────────────────────────
+  const cm39 = legacy('cm39-guide.json');
+  const leader = legacy('leader-guide-6191261.json');
+  const guides = [
+    {
+      key: `${cm39.event}/campaign`,
+      eventId: cm39.event,
+      kind: 'campaign' as const,
+      title: '대회 공략(주자·그룹·인자작 서포트)',
+      body: cm39,
+      checkedAt: cm39.checkedAt,
+      sources: cm39.sources ?? [],
+    },
+    {
+      key: `${leader.scope.event}/revision-${leader.id.replace(/^\D+-/, '')}`,
+      eventId: leader.scope.event,
+      kind: 'revision' as const,
+      title: leader.title,
+      body: leader,
+      checkedAt: leader.checkedAt,
+      sources: [leader.source],
+    },
+  ];
+  for (const g of guides) {
+    emit(
+      guidePath(g.key),
+      S.GuideFile,
+      { schemaVersion: 1, key: g.key, eventId: g.eventId, kind: g.kind, body: g.body },
+      { items: null },
+    );
+  }
+  emit(
+    'guides/manifest.json',
+    S.GuidesManifest,
+    {
+      schemaVersion: 1,
+      meta: {
+        sources: [{ name: '커뮤니티 공략(디시 우마무스메 갤러리 등)' }],
+        notes: ['본문 구조는 공략 종류마다 다르다(T08에서 일반화)'],
+      },
+      items: guides.map((g) => ({
+        key: g.key,
+        eventId: g.eventId,
+        kind: g.kind,
+        title: g.title,
+        file: guidePath(g.key),
+        checkedAt: g.checkedAt ?? null,
+        sources: g.sources,
+      })),
+    },
+    { pretty: true },
+  );
+
+  // ── 교차 검증 ─────────────────────────────────────────
+  crossCheck(cat, sk, perf, warnings);
+
+  files.sort((a, b) => cmpStr(a.path, b.path));
+  const entries = files.map((f) => ({
+    path: f.path,
+    bytes: Buffer.byteLength(f.content),
+    sha256: sha256(f.content),
+    items: f.items,
+  }));
+  const manifest = {
+    schemaVersion: 1 as const,
+    contentHash: sha256(entries.map((e) => `${e.path}:${e.sha256}`).join('\n')),
+    files: entries,
+  };
+  S.DataManifest.parse(manifest);
+  files.push({ path: 'manifest.json', content: stringify(manifest, true), items: entries.length });
+  return { files, warnings };
+}
+
+function loadOverrides(): KrOverride[] {
+  if (!fs.existsSync(OVERRIDES)) return [];
+  return fs
+    .readdirSync(OVERRIDES)
+    .filter((f) => f.endsWith('.json'))
+    .sort()
+    .flatMap((f) => S.KrOverridesFile.parse(readJson(path.join(OVERRIDES, f))).items);
+}
+
+function crossCheck(
+  cat: ReturnType<typeof buildCatalog>,
+  sk: ReturnType<typeof buildSkills>,
+  perf: ReturnType<typeof buildPerformance>,
+  warnings: string[],
+): void {
+  const chars = new Set(cat.characters.map((c) => c.id));
+  for (const c of cat.cards)
+    if (!chars.has(c.characterId)) throw new Error(`card ${c.id}: 없는 캐릭터 ${c.characterId}`);
+  const skillIds = new Set(sk.index.map((s) => s.id));
+  let missingSkill = 0;
+  for (const c of cat.cards)
+    for (const list of Object.values(c.skills))
+      for (const id of list) if (!skillIds.has(id)) missingSkill++;
+  for (const s of cat.supports)
+    for (const id of [...s.hintSkills, ...s.eventSkills]) if (!skillIds.has(id)) missingSkill++;
+  if (missingSkill)
+    warnings.push(`카드·서포트가 참조하는 스킬 중 스킬 인덱스에 없는 것: ${missingSkill}건`);
+  const supportIds = new Set(cat.supports.map((s) => s.id));
+  for (const p of perf.slim)
+    if (!supportIds.has(p.id)) throw new Error(`support-performance ${p.id}: 없는 서포트`);
+  const perfIds = new Set(perf.slim.map((p) => p.id));
+  const noPerf = cat.supports.filter((s) => !perfIds.has(s.id)).map((s) => s.id);
+  if (noPerf.length) warnings.push(`성능 자료 없는 서포트: ${noPerf.join(', ')}`);
+}
+
+/** 출력 폴더를 산출물로 맞춘다(생성 목록에 없는 파일은 지운다). */
+export function writeAll(files: OutFile[], root = GENERATED): { written: number; removed: number } {
+  const want = new Set(files.map((f) => f.path));
+  let removed = 0;
+  for (const rel of listFiles(root)) {
+    if (!want.has(rel)) {
+      fs.rmSync(path.join(root, rel));
+      removed++;
+    }
+  }
+  let written = 0;
+  for (const f of files) {
+    const abs = path.join(root, f.path);
+    if (fs.existsSync(abs) && fs.readFileSync(abs, 'utf8') === f.content) continue;
+    writeFile(abs, f.content);
+    written++;
+  }
+  return { written, removed };
+}
+
+/** root 아래 모든 파일의 상대 경로('/' 구분) */
+function listFiles(root: string): string[] {
+  if (!fs.existsSync(root)) return [];
+  const walk = (dir: string): string[] =>
+    fs
+      .readdirSync(dir, { withFileTypes: true })
+      .flatMap((d) => (d.isDirectory() ? walk(path.join(dir, d.name)) : [path.join(dir, d.name)]));
+  return walk(root).map((abs) => path.relative(root, abs).split(path.sep).join('/'));
+}
+
+/** 디스크의 산출물이 지금 빌드 결과와 같은지(결정적 출력·커밋 누락·남은 옛 파일 확인). */
+export function diffAll(files: OutFile[], root = GENERATED): string[] {
+  const diffs: string[] = [];
+  const want = new Set(files.map((f) => f.path));
+  for (const rel of listFiles(root)) if (!want.has(rel)) diffs.push(`남은 파일: ${rel}`);
+  for (const f of files) {
+    const abs = path.join(root, f.path);
+    if (!fs.existsSync(abs)) diffs.push(`없음: ${f.path}`);
+    else if (fs.readFileSync(abs, 'utf8') !== f.content) diffs.push(`다름: ${f.path}`);
+  }
+  return diffs;
+}

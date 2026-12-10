@@ -1,17 +1,35 @@
 /**
- * 글꼴 등록(한 곳). 글꼴을 바꾸려면 여기 등록과 테마의 `font-base` 토큰만 고친다.
- * 파일은 packages/assets(T01)가 제공한다. SUIT(OFL 1.1)는 원본 woff2 + LICENSE를 그대로 넣는다(서브셋 변형 금지).
- * T01 병합 전까지는 비어 있어 시스템 대체 글꼴로 보인다.
+ * 글꼴 등록(한 곳). 글꼴을 바꾸려면 여기 등록과 테마의 `font-base` 토큰만 고친다(docs/05 10장).
+ *
+ * SUIT Variable(SIL OFL 1.1, © 2022 SUNN): `@uma/assets/fonts/`에 원본 woff2와 LICENSE를 **그대로** 둔다.
+ * OFL 조건: 배포물에 LICENSE를 함께 넣고, 서브셋·변환 등 수정본은 "SUIT" 이름을 쓰지 않는다.
+ * `?url` import라 빌드 결과에 두 파일이 같이 나간다. 설정 > 정보에서 라이선스를 열 수 있다.
  */
+import suitVariableWoff2 from '@uma/assets/fonts/SUIT-Variable.woff2?url';
+import suitLicense from '@uma/assets/fonts/SUIT-LICENSE.txt?url';
+
 export interface FontRegistration {
   family: string;
-  /** woff2 URL(앱 기준 상대 경로 또는 import한 URL) */
+  /** woff2 URL */
   src: string;
   weight?: string;
   style?: string;
 }
 
-export const FONTS: FontRegistration[] = [];
+export interface FontLicense {
+  family: string;
+  license: string;
+  /** LICENSE 파일 URL */
+  url: string;
+}
+
+export const FONTS: readonly FontRegistration[] = [
+  { family: 'SUIT Variable', src: suitVariableWoff2, weight: '100 900' },
+];
+
+export const FONT_LICENSES: readonly FontLicense[] = [
+  { family: 'SUIT', license: 'SIL Open Font License 1.1', url: suitLicense },
+];
 
 const STYLE_ID = 'uma-fonts';
 

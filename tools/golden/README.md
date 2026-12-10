@@ -1,0 +1,21 @@
+# tools/golden — 회귀 기준값
+
+legacy 엔진(`legacy/dist/*.js`, node로 실행 가능한 순수 모듈)으로 기준값을 만들어 `fixtures/golden/`에 둔다. 새 도메인 모듈(T05·T06·T07·T12·T13)은 같은 입력을 새 데이터로 재구성해 결과를 비교한다.
+
+```bash
+node tools/golden/src/generate.mjs          # 생성
+node tools/golden/src/generate.mjs --check  # 다시 계산해 커밋본과 비교
+```
+
+- legacy를 실행하는 곳은 이 도구뿐이다(기준값 생성 전용 예외). 새 코드는 legacy를 import하지 않는다.
+- 입력: `legacy/dist/data` + 고정 시드(mulberry32) 시나리오. 시각·환경 의존 없음 → 결정적.
+
+| 파일                     | 엔진 함수                                          | 케이스                         | 내용                                                       |
+| ------------------------ | -------------------------------------------------- | ------------------------------ | ---------------------------------------------------------- |
+| `affinity.json`          | `campaign-engine` makeAffinity / affinityBreakdown | 쌍 300, 3인 300, 7칸 가계도 60 | 상성 점수(데이터 없는 캐릭터 null 포함)                    |
+| `conditions.json`        | `recommendation-engine` compatibility              | 스킬 2,220 × 대회 2 × 각질 4   | 판정 코드 V/X/B/U/u(파일 notes 참고)                       |
+| `mckp.json`              | `skill-budget-engine` optimizePurchases            | 80                             | 예산·계열 배타·필수·가치 미상·제외 사유, 실패 메시지       |
+| `balanced-deck.json`     | `balanced-deck` balancedDeck(+rankSkills)          | 16                             | 대회·각질·하위 등급 포함 여부·보유 SSR·주자별 덱 6장       |
+| `factor-evaluation.json` | `factor-engine` makeCatalog + evaluateIndividual   | 70                             | 상태(통과 15/미달 39/확인 필요 16), 분류별 집계, 행별 판정 |
+
+새 구현에서 의도적으로 결과를 바꾸면(예: 명세의 "반드시 고칠 것") 해당 케이스를 테스트에서 예외로 표시하고 이유를 그 작업 지시서 결정 기록에 남긴다.

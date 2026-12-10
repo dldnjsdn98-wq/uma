@@ -1,0 +1,23 @@
+{
+  "name": "@uma/assets",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./manifest.json": "./manifest.json",
+    "./images/*": "./images/*",
+    "./vision/*": "./vision/*",
+    "./fonts/*": "./fonts/*"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@uma/schema": "workspace:*",
+    "vitest": "^5.1.2",
+    "@types/node": "^22.20.7"
+  },
+  "dependencies": {}
+}

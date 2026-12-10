@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { defineConfig } from 'electron-vite';
 import preact from '@preact/preset-vite';
+import { umaStatic } from '@uma/tool-vite-static';
 
 const appVersion = JSON.stringify(process.env.npm_package_version ?? '0.0.0');
 
@@ -17,7 +18,7 @@ export default defineConfig({
   },
   renderer: {
     root: resolve(__dirname, 'src/renderer'),
-    plugins: [preact()],
+    plugins: [preact(), umaStatic()],
     define: { __APP_VERSION__: appVersion },
     build: {
       outDir: 'out/renderer',

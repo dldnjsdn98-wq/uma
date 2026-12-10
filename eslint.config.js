@@ -77,6 +77,15 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.node } },
   },
   {
+    // 데이터 파이프라인 도구(T01): 형식이 정해지지 않은 원본 JSON을 다루고 CLI로 출력한다.
+    // 앱 코드가 아니라서 any·console을 허용한다(산출물은 zod 스키마로 검증됨).
+    files: ['tools/build-data/**/*.{ts,mts,js,mjs}', 'tools/golden/**/*.{ts,mts,js,mjs}'],
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'off',
+      'no-console': 'off',
+    },
+  },
+  {
     files: ['**/*.cjs'],
     languageOptions: { sourceType: 'commonjs' },
     rules: { '@typescript-eslint/no-require-imports': 'off' },

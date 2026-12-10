@@ -36,6 +36,10 @@ jobs:
         run: pnpm typecheck
       - name: Unit tests
         run: pnpm test
+      - name: Data pipeline check (T01, 산출물이 원본과 일치하는지)
+        run: pnpm check:data
+      - name: Golden check (T01, 회귀 기준값)
+        run: pnpm golden:check
       - name: Build (web + desktop)
         run: pnpm build
       - uses: actions/upload-artifact@v4

@@ -45,3 +45,11 @@ export function getPlatform(): Platform {
 
 /** 컴포넌트에서 플랫폼을 쓴다(파일 저장, 알림 등). */
 export const usePlatform = getPlatform;
+
+/**
+ * 정적 자산 기준 경로(앱 기준 상대 경로). T01 산출물을 앱이 이 경로로 내보낸다(tools/vite-static).
+ *   assetUrl('supports', id, 72, ASSET_BASE)  // @uma/assets
+ *   createDataClient({ fetchJson: fetchFromBaseUrl(DATA_BASE) })  // @uma/data
+ */
+export const ASSET_BASE = 'assets';
+export const DATA_BASE = 'data';

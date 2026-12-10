@@ -1,4 +1,11 @@
 export * from './tokens/index.ts';
+export {
+  FONTS,
+  FONT_LICENSES,
+  installFonts,
+  type FontLicense,
+  type FontRegistration,
+} from './tokens/fonts.ts';
 export { ThemeProvider, useDensity, type ThemeProviderProps } from './components/Theme.tsx';
 export { Icon, type IconProps } from './components/Icon.tsx';
 export {

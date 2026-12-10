@@ -1,6 +1,30 @@
 {
-  "name": "@uma/tool-build-data",
+  "name": "@uma/build-data",
   "version": "0.0.0",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "scripts": {
+    "build": "tsx src/cli.ts build",
+    "check": "tsx src/cli.ts check",
+    "snapshot": "tsx src/cli.ts snapshot",
+    "assets": "tsx src/cli.ts assets",
+    "vision": "tsx src/cli.ts vision",
+    "test": "vitest run",
+    "collect": "tsx src/cli.ts collect",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@uma/data": "workspace:*",
+    "@uma/schema": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "optionalDependencies": {
+    "@techstark/opencv-js": "5.0.0-release.1",
+    "sharp": "0.34.4"
+  },
+  "devDependencies": {
+    "tsx": "^4.20.6",
+    "vitest": "^5.1.2",
+    "@types/node": "^22.20.7"
+  }
 }

@@ -14,7 +14,9 @@ pnpm lint            # ESLint + 의존 규칙(dependency-cruiser)
 pnpm typecheck       # 패키지별 tsc
 pnpm build           # 웹 + 데스크톱 빌드
 pnpm test:e2e        # Playwright(먼저 pnpm build, 리눅스는 xvfb-run -a)
-pnpm build:data      # 데이터 파이프라인(T01)
+pnpm build:data      # 데이터 파이프라인(T01, 원본 필요)
+pnpm check:data      # 커밋된 데이터 산출물이 파이프라인 결과와 같은지(CI)
+pnpm golden:check    # 회귀 기준값 확인(CI)
 pnpm ui:screenshots  # packages/ui/docs 스크린샷 다시 찍기(먼저 pnpm build:web)
 ```
 
@@ -31,7 +33,7 @@ packages/platform          Platform 인터페이스(web·electron)
 packages/schema            공유 계약 타입(FeatureModule, intents, StoreDefinition, BackupSlice)
 packages/core              공용 유틸(텍스트 정규화·초성, KST 날짜, Result, 로거)
 packages/domain            순수 계산(T05~)
-packages/data, schema/data, tools/build-data   데이터(T01)
+packages/data, schema/data, packages/assets, tools/build-data, tools/golden   데이터·이미지·글꼴(T01). 앱은 data/·assets/ 경로로 내보낸다(tools/vite-static)
 ```
 
 의존 방향: `apps → app → features → runtime·ui·storage·platform → schema → core`. 기능끼리는 import하지 않는다(다른 기능의 `selectors.ts`만 예외). `pnpm lint`가 강제한다.

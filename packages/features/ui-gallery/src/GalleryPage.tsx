@@ -1,6 +1,8 @@
 import { useSignal } from '@preact/signals';
 import { useLayoutEffect } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
+import { assetUrl } from '@uma/assets';
+import { ASSET_BASE } from '@uma/runtime';
 import { ICON_NAMES, type FeaturePageProps } from '@uma/schema';
 import {
   applyColorMode,
@@ -321,38 +323,51 @@ export default function GalleryPage({ query }: FeaturePageProps) {
         <Section id="cards" title="이미지 카드">
           <div class="g-cards">
             <ImageCard
-              alt="스페셜 위크"
+              alt="스페셜 위크 [스페셜 드리머]"
+              src={assetUrl('cards', '100101', 72, ASSET_BASE)}
               title="스페셜 위크"
-              subtitle="스피드"
+              subtitle="스페셜 드리머"
               size={72}
-              limitBreak={4}
             />
             <ImageCard
-              alt="사일런스 스즈카"
+              alt="사일런스 스즈카 [사일런트 이노센스]"
+              src={assetUrl('cards', '100201', 72, ASSET_BASE)}
               title="사일런스 스즈카"
-              subtitle="스피드"
-              size={72}
-              limitBreak={2}
-              selected
-            />
-            <ImageCard
-              alt="토카이 테이오"
-              title="토카이 테이오"
               subtitle="미보유"
               size={72}
               owned={false}
             />
             <ImageCard
-              alt="마루젠스키"
-              title="마루젠스키"
+              alt="스페셜 위크 [일본 최고의 무대를]"
+              src={assetUrl('supports', '30001', 72, ASSET_BASE)}
+              title="스페셜 위크"
+              subtitle="SSR 스피드"
+              size={72}
+              ratio={0.75}
+              limitBreak={4}
+              selected
+            />
+            <ImageCard
+              alt="토카이 테이오 [꿈은 내걸으라고 있는 거야!]"
+              src={assetUrl('supports', '30003', 72, ASSET_BASE)}
+              title="토카이 테이오"
               subtitle="돌파 미입력"
               size={72}
+              ratio={0.75}
               limitBreak={null}
             />
           </div>
           <div class="g-cards g-cards--sizes">
-            {([32, 48, 72, 112] as const).map((s) => (
-              <ImageCard key={s} alt={`${s}px`} title={`${s}`} size={s} />
+            {([32, 48, 72, 112] as const).map((sz) => (
+              <ImageCard
+                key={sz}
+                alt={`${sz}px`}
+                src={assetUrl('supports', '30002', sz, ASSET_BASE)}
+                title={`${sz}`}
+                size={sz}
+                ratio={0.75}
+                limitBreak={sz >= 48 ? 2 : undefined}
+              />
             ))}
           </div>
         </Section>

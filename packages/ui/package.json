@@ -19,6 +19,7 @@
     "@uma/core": "workspace:*",
     "@uma/schema": "workspace:*",
     "lucide-preact": "^1.89.0",
-    "preact": "^10.29.8"
+    "preact": "^10.29.8",
+    "@uma/assets": "workspace:*"
   }
 }
