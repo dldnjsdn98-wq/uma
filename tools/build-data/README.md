@@ -1,0 +1,80 @@
+# tools/build-data — 데이터·리소스 파이프라인 (T01)
+
+현행 데이터·이미지를 새 앱 데이터로 변환한다. 모든 일정은 한국 서버 기준(DOM-08)이다.
+
+## 명령
+
+| 명령 | 입력 | 출력 | 비고 |
+|---|---|---|---|
+| `pnpm build:data` (= `pnpm --filter @uma/build-data build`) | `legacy/dist/data`, `sources/`, `overrides/` | `packages/data/generated/**` | 오프라인·결정적. 깨끗한 환경에서 같은 바이트 |
+| `pnpm --filter @uma/build-data check` | 같음 | (비교만) | 커밋된 generated가 빌드 결과와 다르면 실패. CI용 |
+| `… snapshot -- --raw <압축본>/data/raw` | 원본 압축본 `data/raw` | `sources/*.json` | raw 갱신 때만. 결과를 커밋 |
+| `… assets -- --src <압축본>/dist/assets` | 카드·서포트 PNG | `packages/assets/images/**`, `manifest.json` | 약 4분. 결과를 커밋 |
+| `… vision -- --src <압축본>/dist/assets` | 같음 | `packages/assets/vision/orb-*.{bin,json}` | 결과를 커밋 |
+| `… collect -- <courses\|training-events\|skill-effects> --out <폴더>` | 웹·legacy | `--out` 초안 | 검토 후 `sources/`로 옮긴다 |
+
+- 원본 압축본은 저장소에 넣지 않는다(링크는 총괄·사용자에게). 저장소 밖 임시 폴더에 풀고 `data/private`는 열지 않는다.
+- `build`는 압축본 없이 돈다. 압축본이 필요한 단계(`snapshot`·`assets`·`vision`)는 결과물을 커밋한다.
+- 환경변수 `UMA_RAW_DIR`, `UMA_SRC_DIR`, `UMA_OUT_DIR`로 경로 인자를 대신할 수 있다.
+
+## 산출물 (`packages/data/generated`)
+
+| 파일 | 원본 | 내용 |
+|---|---|---|
+| `cards.json`, `supports.json`, `characters.json` | catalog + ko + skills + `sources/releases.json` | 한국어 병합, id 문자열 통일, `dates{krDate,krEstimated,jpDate}` |
+| `skills/index.json` · `details.json` · `conditions.json` | skills + skill-details | 목록·조건 판정용 슬림 인덱스 / 효과·지속시간(지연 로딩) / 조건 키 정의 |
+| `inherited-skills.json` | inherited-skills | 계승 스킬과 카드 |
+| `support-performance.json` · `-detail.json` | support-performance | 돌파 0~4 레벨 값만 담은 추천용 슬림본(185KB) / 레벨별 전체·고유효과·이벤트 Pt 상세본 |
+| `affinity.json` | affinity | 상성 그룹 3,037개 |
+| `factor-catalog.json` · `factor-details.json` | factor-catalog · factor-details | 인자 분류 사전 / 인자 도감 |
+| `competitions.json` | `sources/kr-champions-meetings.json` + legacy events | 대회 44개(한국 CM 1~43 + LOH 예상). 금지 스킬·금지 정책 |
+| `courses/index.json`, `courses/{courseKey}.json` | `sources/racetracks.json` + `tracks.json` | 경기장 17개·코스 138개 형상(GOAL-02) |
+| `margins/index.json`, `margins/{courseKey}.json` | skill-margins | 코스별 마신차(현재 10906 한신 2200m 1개) |
+| `guides/manifest.json`, `guides/{eventId}/*.json` | cm39-guide · leader-guide-6191261 | 공략 본문은 원형 보존(T08에서 일반화) |
+| `kr-jp-offset.json` | `sources/releases.json` | 한·일 격차 모델 |
+| `manifest.json` | — | 파일별 크기·SHA-256·항목 수, 전체 `contentHash` |
+
+"events(대회)"는 육성 이벤트(`events/support|chara`)와 이름이 겹쳐 `competitions.json`으로 했다.
+
+## 한국 서버 날짜 (DOM-08)
+
+- `krDate`: 한국 출시일(`ko.json`, 없으면 GameTora `release_ko`). `jpDate`: GameTora 일본 출시일(없으면 catalog 공개 시각의 JST 날짜).
+- `krEstimated`: 한국 날짜가 없는 항목만, 빌드 때 격차 모델로 계산. 런타임에서는 `resolveKrDate(dates, model, {userAnchors})`가 사용자 보정을 반영해 다시 계산한다.
+- 격차 모델: 카드·서포트 681쌍 → 같은 일본 날짜끼리 중앙값 → 한국 날짜 단조 증가 유지 → 격차가 같은 구간은 끝점만 남김(기준점 15개). 2021년 말 이후 격차는 476일로 일정하며, 마지막 기준점 이후는 최근 1년 기울기(현재 1.0)로 외삽한다.
+- 대회: GameTora 한국 일정 중 스냅숏 수집일(2026-10-26) 이후 시작은 `estimated`, legacy events.json의 공식 확인분(cm39)이 우선.
+- 한국판 수치 조정은 `overrides/*.json`(`KrOverridesFile`)에 `{target,id,set:{"점.경로":값},reason}`으로 넣는다. 없는 경로·대상은 빌드 오류.
+
+## 출처·라이선스·갱신
+
+| 데이터 | 출처 | 비고 |
+|---|---|---|
+| 카드·서포트·스킬 원본, 서포트 효과표, 마신차 | ウマ娘.攻略.tools (`xn--gck1f423k.xn--1bvt37a.tools`) | 일본 DB. 비공식 팬 사이트 — 재배포 허락 없음, 앱 내부 계산용 요약 데이터만 사용 |
+| 한국어 명칭·출시일, 스킬·인자, 상성, 코스, 한국 CM 일정 | GameTora (`gametora.com/ko/umamusume`) | 비공식 팬 사이트. 동일 |
+| 금지 스킬 | 카카오게임즈 공식 안내 | |
+| 공략 | 디시 우마무스메 갤러리 글 | 글 번호·URL을 출처로 보존 |
+
+- 원본 게임 데이터·이미지의 권리는 Cygames에 있다. 팬 도구 용도로만 쓰고 이미지·데이터를 따로 배포하지 않는다.
+- 갱신 순서: 압축본 갱신(또는 `collect`로 초안) → `snapshot` → `build:data` → `assets`·`vision`(카드 추가 시) → 테스트 → 커밋.
+- 이 개발 환경에서는 GameTora·攻略.tools 호스트가 네트워크 정책으로 막혀 있다. `collect`는 허용된 환경에서 실행한다.
+
+## 이미지 (`packages/assets`)
+
+| 종류 | 장수 | 원본 PNG | WebP(원본 크기) | 비율 | 썸네일(가로 160) | 장당 평균 |
+|---|---|---|---|---|---|---|
+| 육성 카드 512×512 | 271 | 46.2MB | 10.4MB | 22.5% | 2.45MB | 38KB / 썸네일 9KB |
+| 서포트 384×512 | 563 | 173.5MB | 27.8MB | 16.0% | 7.15MB | 49KB / 썸네일 13KB |
+| **합계** | 834 | **219.7MB** | **38.2MB** | 17.4% | **9.6MB** | |
+
+설정: WebP q82(알파 q90, effort 6), 썸네일 q78 lanczos3, `sharp 0.34.4 / libvips 8.17.2 / libwebp 1.6.0`(같은 버전이면 같은 바이트). 원본 PNG는 압축본에 보관한다.
+
+## ORB 템플릿 (`packages/assets/vision`)
+
+- 원본 PNG → RGBA2GRAY → 긴 변 400px INTER_LINEAR → ORB(650점, edgeThreshold 15, fastThreshold 10). 카드 271 + SSR 316.
+- 엔진은 `@techstark/opencv-js 5.0.0-release.1` — 현행 `vendor/opencv.js`와 **같은 파일**이라 런타임(T03)과 특징점이 일치한다. 현행 템플릿(Python OpenCV)과 비교하면 특징점 98~99%가 같은 위치.
+- 형식: `.bin`(템플릿마다 Float32 x,y × count, 그다음 32바이트 기술자 × count) + `.json` 메타(`OrbTemplateIndex`). 크기 15.3MB(현행 JSON+base64 21.9MB). 파서: `@uma/assets`의 `parseOrbTemplates`.
+
+## vendor (참고)
+
+`dist/vendor`(26MB)는 저장소에 넣지 않았다. 모두 npm·공개 저장소에서 같은 파일을 받을 수 있다(T03에서 패키지 의존성으로 처리 권장).
+- `opencv.js` = `@techstark/opencv-js@5.0.0-release.1` `dist/opencv.js`(바이트 동일 확인)
+- tesseract: `tesseract.js@6.0.1`, `tesseract.js-core@6.0.0`, 언어 모델 `tessdata_fast`(kor, eng) — 출처·SHA-256은 압축본 `vendor/factor-ocr/manifest.json`

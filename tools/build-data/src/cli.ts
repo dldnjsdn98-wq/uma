@@ -46,6 +46,14 @@ async function main(): Promise<void> {
       await buildVision(src);
       return;
     }
+    case 'collect': {
+      const { collect } = await import('./collect/index');
+      await collect(rest.find((x) => !x.startsWith('--') && rest[rest.indexOf(x) - 1]?.startsWith('--') !== true), {
+        out: arg('out'),
+        raw: arg('raw'),
+      });
+      return;
+    }
     default:
       throw new Error(`알 수 없는 명령: ${cmd}`);
   }

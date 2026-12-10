@@ -9,7 +9,8 @@
     "snapshot": "tsx src/cli.ts snapshot",
     "assets": "tsx src/cli.ts assets",
     "vision": "tsx src/cli.ts vision",
-    "test": "vitest run"
+    "test": "vitest run",
+    "collect": "tsx src/cli.ts collect"
   },
   "dependencies": {
     "@uma/data": "workspace:*",
