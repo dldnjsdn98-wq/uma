@@ -29,7 +29,8 @@
 | `FeatureModule`, `FeatureNav`(`{ group, hidden?, parent? }`), `Capability` | 기능 등록 계약(02 문서 3.2, 05 문서 3장) | T00 | 계획 |
 | `IntentMap` | 모든 intent의 이름 → 입력·출력 타입 표(4장) | 총괄 | 계획 |
 | `StoreDefinition`, `Migration`, `BackupSlice` | 저장·백업 계약 | T00 | 계획 |
-| `data/*` (Card, Support, Skill, Race, Course, Event, Guide, FutureItem …) | 데이터 파일 스키마 | T01 | 계획 |
+| `@uma/schema/data`: `CardsFile`·`Card`, `SupportsFile`·`Support`·`SupportType`, `CharactersFile`, `SkillIndexFile`·`SkillDetailsFile`·`SkillConditionsFile`·`InheritedSkillsFile`, `SupportPerformanceFile`·`SupportPerformanceDetailFile`, `LimitBreakFile`, `AffinityFile`, `FactorCatalogFile`·`FactorDetailsFile`, `CompetitionsFile`·`Competition`·`BanPolicy`, `CourseFile`·`CoursesIndex`, `MarginsFile`·`MarginsIndex`, `GuidesManifest`·`GuideFile`, `TrainingEventsFile`, `KrJpOffsetModel`, `ServerDates`, `KrOverridesFile`, `OrbTemplateIndex`, `AssetsManifest`, `DataManifest` | 데이터 파일 스키마(파일 공통 래퍼 `{schemaVersion, meta, items}`, id는 숫자 문자열) | T01 | 구현 |
+| `@uma/schema/data`: 미래시 `future/*` (FutureItem …) | 미래시 데이터 스키마 | T14 | 계획 |
 | `GoalProfile`, `SkillGrade`, `BalanceRule` | 목표 프로필 | T06 | 계획 |
 | `FactorIndividual`, `FactorEntry` | 인자 개체 | T12 | 계획 |
 | `Frame`, `ScreenKind`, `RecognitionEvent` | 화면 인식 | T04 | 계획 |
@@ -58,13 +59,24 @@
 
 | 공개 이름 | 형태 | 설명 | 상태 |
 |---|---|---|---|
-| `loadCards()`, `loadSupports()` | `=> Promise<CatalogVM>` | 한국어 병합 카탈로그(지연·캐시·검증) | 계획 |
-| `loadSkills()`, `loadSkillDetail(id)` | | 목록 인덱스 / 상세 지연 로딩 | 계획 |
-| `loadRaces()`, `loadCourse(key)` | | 대회·코스 | 계획 |
-| `loadSupportEvents(id)`, `loadCharaEvents(id)` | | 이벤트(TRN) | 계획 |
-| `loadFuture()` | | 미래시 수입원·픽업·이벤트·가챠 규칙 | 계획 |
-| `resolveKrDate(item)` | `=> { date, estimated: boolean, range? }` | 한국 서버 기준 날짜(DOM-08) | 계획 |
-| `assetUrl(kind, id, size?)` | `=> string` | 이미지 경로(WebP·썸네일) | 계획 |
+| `createDataClient({ fetchJson, validate? })` | `=> DataClient` | 지연 로딩·캐시·zod 검증 로더. 실패는 캐시하지 않음. 기능은 직접 fetch하지 않고 이것만 쓴다 | 구현 |
+| `client.load(key)` | `(key: DataFileKey) => Promise<…File>` | 고정 파일: `cards` `supports` `characters` `skillIndex` `skillDetails` `skillConditions` `inheritedSkills` `supportPerformance` `supportPerformanceDetail` `limitBreak` `affinity` `factorCatalog` `factorDetails` `competitions` `guidesManifest` `marginsIndex` `coursesIndex` `krJpOffset` `manifest` | 구현 |
+| `client.catalog()` | `=> Promise<CatalogView>` | 카드·서포트·캐릭터 뷰모델: `display{name,title,label,localized}`(한국어 우선, 없으면 일본어), `release`(resolveKrDate 결과), `card(id)`·`support(id)`·`character(id)`, `visibleCards/visibleSupports({ includeUpcoming, today? })` | 구현 |
+| `client.course(key)`, `client.margins(key)`, `client.guide(key)` | | 코스 형상 / 코스별 마신차(없으면 null) / 공략 본문 | 구현 |
+| `client.trainingEvents(kind, id)` | `('support' \| 'chara', id) => Promise<TrainingEventsFile \| null>` | 육성 이벤트(TRN). 한국어 데이터 수집 전이라 지금은 null | 구현(데이터 미확보) |
+| `fetchFromBaseUrl(base)` / `readFromDirectory(dir?)`(`@uma/data/node`) | `=> JsonFetcher` | 웹·렌더러용 / Node·테스트용 fetcher | 구현 |
+| `resolveKrDate(dates, model?, { userAnchors? })` | `=> { date, estimated, source: 'kr'\|'model'\|'build-estimate'\|'none' }` | 한국 서버 기준 날짜(DOM-08). 사용자 보정 기준점 반영 | 구현 |
+| `estimateKrDate`, `todayKst`, `isoToKstDate`, `isReleasedKr`, `isVisible`, `releaseState`, `mergeAnchors` | 순수 함수 | KST 날짜·격차 모델·출시 판정(`@uma/core` 날짜 유틸과 겹치면 T00이 이쪽을 재사용) | 구현 |
+| `DATA_FILES`, `schemaForPath(path)`, `DataLoadError` | | 경로 ↔ 스키마 대응, 오류 타입 | 구현 |
+| `loadFuture()` | | 미래시 수입원·픽업·이벤트·가챠 규칙(T14가 `future/*` 추가 시 `client.load` 키로) | 계획 |
+
+### `@uma/assets` (T01)
+
+| 공개 이름 | 형태 | 설명 | 상태 |
+|---|---|---|---|
+| `assetUrl(kind, id, size?, base?)` | `('cards'\|'supports', id, 32\|48\|72\|112?, string?) => string` | 이미지 경로(WebP). size 생략 = 원본, 32·48 → 96px, 72·112 → 224px 썸네일 | 구현 |
+| `cardImage(id, size?)`, `supportImage(id, size?)`, `THUMB_SIZES`, `joinUrl` | | 같은 경로의 단축형 | 구현 |
+| `orbTemplatePaths(kind)`, `parseOrbTemplates(meta, bin)` | | ORB 템플릿 파일 경로 / 복사 없는 Float32Array·Uint8Array 뷰 | 구현 |
 
 ### `@uma/ui` (T00)
 

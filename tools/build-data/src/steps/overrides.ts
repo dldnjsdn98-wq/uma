@@ -28,6 +28,9 @@ export function applyOverrides(
     const item = list.find((x) => x.id === o.id);
     if (!item) throw new Error(`오버라이드 대상 없음: ${o.target} ${o.id}`);
     for (const [k, v] of Object.entries(o.set)) setPath(item as Record<string, any>, k, v);
+    // 한국 날짜가 확정되면 예상일은 지운다(ServerDates 규칙)
+    const dates = (item as { dates?: { krDate: string | null; krEstimated: string | null } }).dates;
+    if (dates?.krDate && !('dates.krEstimated' in o.set)) dates.krEstimated = null;
     log.push(`오버라이드 적용: ${o.target} ${o.id} (${Object.keys(o.set).join(', ')}) — ${o.reason}`);
     applied++;
   }

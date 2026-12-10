@@ -17,7 +17,7 @@ export type PerformanceMetricKey = z.infer<typeof PerformanceMetricKey>;
 
 /**
  * 추천용 슬림본(support-performance.json).
- * levels: 돌파 0~4에 대응하는 레벨(SSR 30/35/40/45/50, SR·R은 최대 레벨 하나).
+ * levels[i]: 돌파 i(0~4)의 레벨 상한 — 모든 등급이 5개(limit-break.json). R·SR은 계산 때 풀돌(levels[4]) 가정.
  * values[metric][i]: levels[i]에서의 값. null = 자료 없음.
  */
 export const SupportPerformanceSlim = z

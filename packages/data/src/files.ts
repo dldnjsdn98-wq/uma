@@ -22,6 +22,7 @@ export const DATA_FILES = {
   marginsIndex: { path: 'margins/index.json', schema: S.MarginsIndex },
   coursesIndex: { path: 'courses/index.json', schema: S.CoursesIndex },
   krJpOffset: { path: 'kr-jp-offset.json', schema: S.KrJpOffsetModel },
+  limitBreak: { path: 'limit-break.json', schema: S.LimitBreakFile },
   manifest: { path: 'manifest.json', schema: S.DataManifest },
 } as const satisfies Record<string, { path: string; schema: z.ZodTypeAny }>;
 

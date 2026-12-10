@@ -6,6 +6,7 @@
  */
 import path from 'node:path';
 import { gametoraDataUrl, politeJson } from './http';
+import { todayKst } from '@uma/data/server-date';
 import { stringify, writeFile } from '../util';
 
 export async function collectCourses({ out }: { out?: string }): Promise<void> {
@@ -13,7 +14,7 @@ export async function collectCourses({ out }: { out?: string }): Promise<void> {
   for (const name of ['racetracks', 'races']) {
     const url = await gametoraDataUrl(name);
     const data = await politeJson(url);
-    writeFile(path.join(out, `${name}.json`), stringify({ source: url, collectedAt: new Date().toISOString().slice(0, 10), data }, true));
+    writeFile(path.join(out, `${name}.json`), stringify({ source: url, collectedAt: todayKst(), data }, true));
     console.log(`courses: ${name} → ${out}`);
   }
 }

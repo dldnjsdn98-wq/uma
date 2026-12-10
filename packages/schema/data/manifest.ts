@@ -29,7 +29,8 @@ export const AssetsManifest = z
         format: z.literal('webp'),
         quality: z.number().int(),
         thumbQuality: z.number().int(),
-        thumbWidth: z.record(z.string(), z.number().int()),
+        /** 썸네일 단계 → 가로 px(표시 크기 32/48/72/112의 2배 해상도) */
+        thumbs: z.record(z.string(), z.number().int()),
         encoder: z.string(),
       })
       .strict(),
@@ -42,7 +43,8 @@ export const AssetsManifest = z
           h: z.number().int(),
           srcBytes: z.number().int(),
           bytes: z.number().int(),
-          thumbBytes: z.number().int(),
+          /** 썸네일 단계 → 바이트 */
+          thumbs: z.record(z.string(), z.number().int()),
         })
         .strict(),
     ),

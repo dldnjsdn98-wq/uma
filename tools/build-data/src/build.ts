@@ -116,12 +116,22 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
   });
 
   // ── 서포트 성능 ───────────────────────────────────────
+  const lbSrc = source('limit-break.json');
+  const limitBreak: S.LimitBreakFile = {
+    schemaVersion: 1,
+    meta: {
+      sources: lbSrc.evidence.map((e: any) => ({ name: e.name, url: e.url, checkedAt: e.checkedAt })),
+      notes: ['levels[i] = 돌파 i(0~4)의 레벨 상한. 돌파마다 +5. R·SR은 계산 때 풀돌 가정(02 문서 4.1.1)'],
+    },
+    items: lbSrc.items,
+  };
+  emit('limit-break.json', S.LimitBreakFile, limitBreak, { pretty: true });
   const perfSrc = legacy('support-performance.json');
-  const perf = buildPerformance(perfSrc);
+  const perf = buildPerformance(perfSrc, new Map(limitBreak.items.map((r) => [r.rarity, r.levels])));
   const perfMeta: FileMeta = {
     sources: [{ name: `${UT} 서포트 효과표`, url: 'https://xn--gck1f423k.xn--1bvt37a.tools', checkedAt: perfSrc.checkedAt }],
     notes: [
-      'levels[i] = 돌파 i(0~4)의 레벨. SSR 30/35/40/45/50, SR 25~45, R 20~40. R·SR은 계산 때 풀돌(마지막 값) 가정',
+      'levels[i] = 돌파 i(0~4)의 레벨(limit-break.json). R·SR은 계산 때 풀돌(마지막 값) 가정',
       ...perf.notes,
       `지표: ${perf.metrics.map((m) => `${m.key}=${m.label}(${m.unit})`).join(', ')}`,
     ],
@@ -285,15 +295,10 @@ function crossCheck(
 export function writeAll(files: OutFile[], root = GENERATED): { written: number; removed: number } {
   const want = new Set(files.map((f) => f.path));
   let removed = 0;
-  if (fs.existsSync(root)) {
-    const walk = (dir: string): string[] =>
-      fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? walk(path.join(dir, d.name)) : [path.join(dir, d.name)]));
-    for (const abs of walk(root)) {
-      const rel = path.relative(root, abs).split(path.sep).join('/');
-      if (!want.has(rel)) {
-        fs.rmSync(abs);
-        removed++;
-      }
+  for (const rel of listFiles(root)) {
+    if (!want.has(rel)) {
+      fs.rmSync(path.join(root, rel));
+      removed++;
     }
   }
   let written = 0;
@@ -307,9 +312,19 @@ export function writeAll(files: OutFile[], root = GENERATED): { written: number;
   return { written, removed };
 }
 
-/** 디스크의 산출물이 지금 빌드 결과와 같은지(결정적 출력·커밋 누락 확인). */
+/** root 아래 모든 파일의 상대 경로('/' 구분) */
+function listFiles(root: string): string[] {
+  if (!fs.existsSync(root)) return [];
+  const walk = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? walk(path.join(dir, d.name)) : [path.join(dir, d.name)]));
+  return walk(root).map((abs) => path.relative(root, abs).split(path.sep).join('/'));
+}
+
+/** 디스크의 산출물이 지금 빌드 결과와 같은지(결정적 출력·커밋 누락·남은 옛 파일 확인). */
 export function diffAll(files: OutFile[], root = GENERATED): string[] {
   const diffs: string[] = [];
+  const want = new Set(files.map((f) => f.path));
+  for (const rel of listFiles(root)) if (!want.has(rel)) diffs.push(`남은 파일: ${rel}`);
   for (const f of files) {
     const abs = path.join(root, f.path);
     if (!fs.existsSync(abs)) diffs.push(`없음: ${f.path}`);

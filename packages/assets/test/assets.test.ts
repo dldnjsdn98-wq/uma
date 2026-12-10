@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { AssetsManifest, OrbTemplateIndex } from '@uma/schema/data';
-import { cardImage, orbTemplatePaths, parseOrbTemplates, supportImage, assetUrl } from '../src/index';
+import { assetUrl, cardImage, joinUrl, orbTemplatePaths, parseOrbTemplates, supportImage, THUMB_SIZES } from '../src/index';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const json = (rel: string) => JSON.parse(readFileSync(path.join(root, rel), 'utf8'));
@@ -11,8 +11,12 @@ const json = (rel: string) => JSON.parse(readFileSync(path.join(root, rel), 'utf
 describe('경로 헬퍼', () => {
   it('카드·서포트·썸네일 경로', () => {
     expect(cardImage('100101')).toBe('images/cards/100101.webp');
-    expect(supportImage(30321, { thumb: true })).toBe('images/supports/thumb/30321.webp');
-    expect(assetUrl('/assets', cardImage(100101))).toBe('/assets/images/cards/100101.webp');
+    expect(supportImage(30321, 32)).toBe('images/supports/sm/30321.webp');
+    expect(supportImage(30321, 48)).toBe('images/supports/sm/30321.webp');
+    expect(supportImage(30321, 72)).toBe('images/supports/md/30321.webp');
+    expect(assetUrl('cards', 100101, 112, '/assets')).toBe('/assets/images/cards/md/100101.webp');
+    expect(assetUrl('cards', 100101)).toBe('images/cards/100101.webp');
+    expect(joinUrl('/a/', 'b')).toBe('/a/b');
     expect(() => cardImage('../x')).toThrow();
   });
 });
@@ -20,11 +24,13 @@ describe('경로 헬퍼', () => {
 describe('이미지 산출물', () => {
   const manifest = AssetsManifest.parse(json('manifest.json'));
   it('매니페스트의 모든 이미지·썸네일이 있고 크기가 맞다', () => {
+    expect(Object.keys(manifest.settings.thumbs).sort()).toEqual(['md', 'sm']);
     for (const it of manifest.items) {
-      const full = path.join(root, it.kind === 'cards' ? cardImage(it.id) : supportImage(it.id));
-      const thumb = path.join(root, it.kind === 'cards' ? cardImage(it.id, { thumb: true }) : supportImage(it.id, { thumb: true }));
-      expect(statSync(full).size).toBe(it.bytes);
-      expect(statSync(thumb).size).toBe(it.thumbBytes);
+      expect(statSync(path.join(root, assetUrl(it.kind, it.id))).size).toBe(it.bytes);
+      for (const size of THUMB_SIZES) {
+        const tier = size <= 48 ? 'sm' : 'md';
+        expect(statSync(path.join(root, assetUrl(it.kind, it.id, size))).size).toBe(it.thumbs[tier]);
+      }
     }
   });
   it('데이터의 모든 카드·서포트에 이미지가 있다', () => {

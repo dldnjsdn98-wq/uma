@@ -1,12 +1,16 @@
 /**
  * 이미지·ORB 템플릿 경로 헬퍼(T01 계약).
  * 경로는 이 패키지 루트 기준 상대 경로다. 앱은 빌드 도구(Vite 등)로 이 폴더를 정적 자산으로 내보내고
- * 기준 URL을 넘겨 쓴다: assetUrl(base, cardImage('100101'))
+ * 기준 URL을 넘겨 쓴다: assetUrl('cards', '100101', 48, base)
  */
 export type ImageKind = 'cards' | 'supports';
-export interface ImageOptions {
-  /** 목록·슬롯용 작은 이미지(가로 160px) */
-  thumb?: boolean;
+/** 화면 썸네일 크기 단계(05 문서 5.3). 생략하면 원본 크기 */
+export type ThumbSize = 32 | 48 | 72 | 112;
+export const THUMB_SIZES: readonly ThumbSize[] = [32, 48, 72, 112];
+
+/** 크기 단계 → 썸네일 파일 단계(2배 해상도: sm 96px, md 224px) */
+export function thumbTier(size: ThumbSize): 'sm' | 'md' {
+  return size <= 48 ? 'sm' : 'md';
 }
 
 const ID = /^\d+$/;
@@ -16,12 +20,13 @@ function checkId(id: string | number): string {
   return s;
 }
 
-export function imagePath(kind: ImageKind, id: string | number, opts: ImageOptions = {}): string {
+/** 패키지 루트 기준 이미지 상대 경로 */
+export function imagePath(kind: ImageKind, id: string | number, size?: ThumbSize): string {
   const s = checkId(id);
-  return opts.thumb ? `images/${kind}/thumb/${s}.webp` : `images/${kind}/${s}.webp`;
+  return size === undefined ? `images/${kind}/${s}.webp` : `images/${kind}/${thumbTier(size)}/${s}.webp`;
 }
-export const cardImage = (id: string | number, opts?: ImageOptions): string => imagePath('cards', id, opts);
-export const supportImage = (id: string | number, opts?: ImageOptions): string => imagePath('supports', id, opts);
+export const cardImage = (id: string | number, size?: ThumbSize): string => imagePath('cards', id, size);
+export const supportImage = (id: string | number, size?: ThumbSize): string => imagePath('supports', id, size);
 
 /** ORB 템플릿 파일 경로 */
 export const orbTemplatePaths = (kind: ImageKind): { meta: string; bin: string } => ({
@@ -29,8 +34,17 @@ export const orbTemplatePaths = (kind: ImageKind): { meta: string; bin: string }
   bin: `vision/orb-${kind}.bin`,
 });
 
-/** 기준 URL과 상대 경로를 붙인다. */
-export function assetUrl(base: string, rel: string): string {
+/**
+ * 이미지 URL. base는 앱이 이 패키지 폴더를 내보낸 기준 URL(기본 '' = 상대 경로).
+ *   assetUrl('cards', '100101', 48, '/assets') → '/assets/images/cards/sm/100101.webp'
+ */
+export function assetUrl(kind: ImageKind, id: string | number, size?: ThumbSize, base = ''): string {
+  return joinUrl(base, imagePath(kind, id, size));
+}
+
+/** 기준 URL과 상대 경로를 붙인다(base가 비면 상대 경로 그대로). */
+export function joinUrl(base: string, rel: string): string {
+  if (!base) return rel;
   return (base.endsWith('/') ? base : `${base}/`) + rel;
 }
 

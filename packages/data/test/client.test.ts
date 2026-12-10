@@ -44,6 +44,19 @@ describe('createDataClient', () => {
     await expect(c.margins('99999')).resolves.toBeNull();
     await expect(c.trainingEvents('support', '30001')).resolves.toBeNull();
   });
+  it('선택 파일도 네트워크 오류는 캐시하지 않고, 잘못된 키는 거부한다', async () => {
+    let n = 0;
+    const c = createDataClient({
+      fetchJson: async () => {
+        if (n++ === 0) throw new Error('blip');
+        return null;
+      },
+    });
+    await expect(c.margins('10906')).rejects.toBeInstanceOf(DataLoadError);
+    await expect(c.margins('10906')).resolves.toBeNull();
+    await expect(c.guide('../../package')).rejects.toThrow(/잘못된 키/);
+    await expect(c.course('abc')).rejects.toThrow(/잘못된 키/);
+  });
   it('fetchFromBaseUrl: 404는 null, 그 외 오류는 throw', async () => {
     const fake = vi.fn(async (url: string) => {
       if (url.endsWith('missing.json')) return new Response('', { status: 404 });

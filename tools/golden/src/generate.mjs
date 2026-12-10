@@ -280,7 +280,11 @@ for (const [file, value] of Object.entries(outputs)) {
 }
 const indexText = JSON.stringify({ files: index }, null, 2) + '\n';
 if (check) {
-  if (fs.readFileSync(path.join(OUT, 'index.json'), 'utf8') !== indexText) diffs++;
+  const indexFile = path.join(OUT, 'index.json');
+  if (!fs.existsSync(indexFile) || fs.readFileSync(indexFile, 'utf8') !== indexText) {
+    console.error('다름: fixtures/golden/index.json');
+    diffs++;
+  }
   if (diffs) process.exit(1);
   console.log(`golden check: ${index.length}개 일치`);
 } else {

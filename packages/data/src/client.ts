@@ -63,7 +63,7 @@ export function createDataClient(options: DataClientOptions): DataClient {
       try {
         raw = await fetchJson(path);
       } catch (e) {
-        if (optional) return null;
+        // 선택 파일이라도 네트워크·파싱 오류는 실패로 돌려 캐시하지 않는다(파일 없음만 null)
         throw new DataLoadError(path, '불러오기 실패', e);
       }
       if (raw == null) {
@@ -86,15 +86,22 @@ export function createDataClient(options: DataClientOptions): DataClient {
     return p as Promise<T>;
   }
 
+  /** 키가 붙는 파일: 경로 패턴에 맞지 않는 키(잘못된 id, '../' 등)는 읽지 않고 거부한다. */
+  function keyed<T>(path: string, optional = false): Promise<T> {
+    const schema = schemaForPath(path);
+    if (!schema) return Promise.reject(new DataLoadError(path, '잘못된 키'));
+    return get<T>(path, schema, optional);
+  }
+
   const client: DataClient = {
     load(key) {
       const f = DATA_FILES[key];
       return get(f.path, f.schema);
     },
-    course: (k) => get(coursePath(k), schemaForPath(coursePath(k))),
-    margins: (k) => get(marginsPath(k), schemaForPath(marginsPath(k)), true),
-    guide: (k) => get(guidePath(k), schemaForPath(guidePath(k))),
-    trainingEvents: (kind, id) => get(trainingEventsPath(kind, id), schemaForPath(trainingEventsPath(kind, id)), true),
+    course: (k) => keyed(coursePath(k)),
+    margins: (k) => keyed(marginsPath(k), true),
+    guide: (k) => keyed(guidePath(k)),
+    trainingEvents: (kind, id) => keyed(trainingEventsPath(kind, id), true),
     catalog() {
       if (!catalogPromise) {
         catalogPromise = Promise.all([

@@ -21,6 +21,7 @@
 
 | 파일 | 원본 | 내용 |
 |---|---|---|
+| `limit-break.json` | `sources/limit-break.json`(사람이 확인해 적는 표) | 서포트 돌파 0~4 레벨 상한. 빌드가 서포트 563장 최대 레벨과 대조 |
 | `cards.json`, `supports.json`, `characters.json` | catalog + ko + skills + `sources/releases.json` | 한국어 병합, id 문자열 통일, `dates{krDate,krEstimated,jpDate}` |
 | `skills/index.json` · `details.json` · `conditions.json` | skills + skill-details | 목록·조건 판정용 슬림 인덱스 / 효과·지속시간(지연 로딩) / 조건 키 정의 |
 | `inherited-skills.json` | inherited-skills | 계승 스킬과 카드 |
@@ -59,13 +60,15 @@
 
 ## 이미지 (`packages/assets`)
 
-| 종류 | 장수 | 원본 PNG | WebP(원본 크기) | 비율 | 썸네일(가로 160) | 장당 평균 |
+| 종류 | 장수 | 원본 PNG | WebP(원본 크기) | 비율 | 썸네일 sm(가로 96) | 썸네일 md(가로 224) |
 |---|---|---|---|---|---|---|
-| 육성 카드 512×512 | 271 | 46.2MB | 10.4MB | 22.5% | 2.45MB | 38KB / 썸네일 9KB |
-| 서포트 384×512 | 563 | 173.5MB | 27.8MB | 16.0% | 7.15MB | 49KB / 썸네일 13KB |
-| **합계** | 834 | **219.7MB** | **38.2MB** | 17.4% | **9.6MB** | |
+| 육성 카드 512×512 | 271 | 46.2MB | 10.4MB | 22.5% | 1.25MB | 3.86MB |
+| 서포트 384×512 | 563 | 173.5MB | 27.8MB | 16.0% | 3.16MB | 11.80MB |
+| **합계** | 834 | **219.7MB** | **38.2MB** | 17.4% | **4.41MB** | **15.66MB** |
 
-설정: WebP q82(알파 q90, effort 6), 썸네일 q78 lanczos3, `sharp 0.34.4 / libvips 8.17.2 / libwebp 1.6.0`(같은 버전이면 같은 바이트). 원본 PNG는 압축본에 보관한다.
+썸네일은 05 문서 5.3의 크기 단계 32/48/72/112를 2배 해상도로 덮는다: `sm` → 32·48, `md` → 72·112(`assetUrl(kind, id, size)`가 고른다).
+
+설정: WebP q82(알파 q90, effort 6), 썸네일 q78 lanczos3(비율 고정), `sharp 0.34.4 / libvips 8.17.2 / libwebp 1.6.0`(같은 버전이면 같은 바이트). 원본 PNG는 압축본에 보관한다.
 
 ## ORB 템플릿 (`packages/assets/vision`)
 

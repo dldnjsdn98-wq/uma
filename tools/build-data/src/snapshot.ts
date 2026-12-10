@@ -6,6 +6,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { todayKst } from '@uma/data/server-date';
 import { SOURCES } from './paths';
 import { readJson, sid, stringify, writeFile, numericSort } from './util';
 
@@ -20,7 +21,8 @@ export function snapshot(rawDir: string): void {
   for (const f of ['racetracks.json', 'character-cards.json', 'support-cards.json', 'skills.json', 'ko-events-champions-meeting.json']) {
     if (!fs.existsSync(gt(f))) throw new Error(`원본 파일이 없습니다: ${gt(f)}`);
   }
-  const collected = fs.statSync(gt('ko-events-champions-meeting.json')).mtime.toISOString().slice(0, 10);
+  // 수집일은 KST 날짜(대회 시작일 KST와 비교한다)
+  const collected = todayKst(fs.statSync(gt('ko-events-champions-meeting.json')).mtime);
 
   // 1) 출시일(일본·한국) — GameTora 카드/서포트 목록
   const cards = readJson<any[]>(gt('character-cards.json'))

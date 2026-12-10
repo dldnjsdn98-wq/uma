@@ -1,12 +1,6 @@
 import type { PerformanceMetricKey, SupportPerformanceDetail, SupportPerformanceSlim } from '@uma/schema/data';
 import { byId, cleanText, sid } from '../util';
 
-/** 돌파 0~4 → 레벨(02 문서 4.1.1). R·SR은 계산 때 풀돌 가정이지만 표는 같은 모양으로 둔다. */
-export const LIMIT_BREAK_LEVELS: Record<number, number[]> = {
-  3: [30, 35, 40, 45, 50],
-  2: [25, 30, 35, 40, 45],
-  1: [20, 25, 30, 35, 40],
-};
 
 export interface PerformanceOutput {
   slim: SupportPerformanceSlim[];
@@ -15,13 +9,18 @@ export interface PerformanceOutput {
   notes: string[];
 }
 
-export function buildPerformance(src: any): PerformanceOutput {
+/**
+ * limitBreak: 등급 → 돌파 0~4 레벨 상한(sources/limit-break.json).
+ * 각 카드의 maxLevel이 풀돌 레벨과 다르면 오류(돌파 표가 데이터와 어긋남).
+ */
+export function buildPerformance(src: any, limitBreak: Map<number, number[]>): PerformanceOutput {
   const slim: SupportPerformanceSlim[] = [];
   const detail: SupportPerformanceDetail[] = [];
   for (const c of src.cards) {
     const id = sid(c.id);
-    const levels = LIMIT_BREAK_LEVELS[c.rarity];
+    const levels = limitBreak.get(c.rarity);
     if (!levels) throw new Error(`support-performance ${id}: rarity ${c.rarity}`);
+    if (levels[4] !== c.maxLevel) throw new Error(`support-performance ${id}: 최대 레벨 ${c.maxLevel} ≠ 풀돌 레벨 ${levels[4]}`);
     const values = {} as SupportPerformanceSlim['values'];
     const effects = {} as SupportPerformanceDetail['effects'];
     for (const [key, e] of Object.entries<any>(c.effects)) {

@@ -16,7 +16,11 @@ export const ASSET_SETTINGS = {
   format: 'webp' as const,
   quality: 82,
   thumbQuality: 78,
-  thumbWidth: { cards: 160, supports: 160 },
+  /**
+   * 화면 썸네일 크기 단계 32/48/72/112(05 문서 5.3)를 2배 해상도로 덮는 두 벌.
+   * sm(96px) → 32·48, md(224px) → 72·112. 비율은 원본 고정.
+   */
+  thumbs: { sm: 96, md: 224 } as Record<string, number>,
 };
 
 type Kind = 'cards' | 'supports';
@@ -42,13 +46,17 @@ export async function buildAssets(srcDir: string): Promise<AssetsManifest> {
       const full = await sharp(input)
         .webp({ quality: ASSET_SETTINGS.quality, alphaQuality: 90, effort: 6, smartSubsample: true })
         .toBuffer();
-      const thumb = await sharp(input)
-        .resize({ width: ASSET_SETTINGS.thumbWidth[kind], kernel: 'lanczos3' })
-        .webp({ quality: ASSET_SETTINGS.thumbQuality, alphaQuality: 90, effort: 6, smartSubsample: true })
-        .toBuffer();
       writeFile(path.join(outDir, `${id}.webp`), full);
-      writeFile(path.join(outDir, 'thumb', `${id}.webp`), thumb);
-      items.push({ kind, id, w: meta.width ?? 0, h: meta.height ?? 0, srcBytes: input.length, bytes: full.length, thumbBytes: thumb.length });
+      const thumbs: Record<string, number> = {};
+      for (const [tier, width] of Object.entries(ASSET_SETTINGS.thumbs)) {
+        const thumb = await sharp(input)
+          .resize({ width, kernel: 'lanczos3' })
+          .webp({ quality: ASSET_SETTINGS.thumbQuality, alphaQuality: 90, effort: 6, smartSubsample: true })
+          .toBuffer();
+        writeFile(path.join(outDir, tier, `${id}.webp`), thumb);
+        thumbs[tier] = thumb.length;
+      }
+      items.push({ kind, id, w: meta.width ?? 0, h: meta.height ?? 0, srcBytes: input.length, bytes: full.length, thumbs });
     }
   }
   const manifest: AssetsManifest = {
@@ -58,11 +66,12 @@ export async function buildAssets(srcDir: string): Promise<AssetsManifest> {
   };
   AssetsManifestSchema.parse(manifest);
   writeFile(path.join(ASSETS_ROOT, 'manifest.json'), stringify(manifest, true));
-  const sum = (k: Kind, f: 'srcBytes' | 'bytes' | 'thumbBytes') => items.filter((i) => i.kind === k).reduce((s, i) => s + i[f], 0);
+  const mb = (n: number) => (n / 1e6).toFixed(2);
   for (const k of ['cards', 'supports'] as Kind[]) {
-    console.log(
-      `${k}: ${items.filter((i) => i.kind === k).length}장 PNG ${(sum(k, 'srcBytes') / 1e6).toFixed(1)}MB → WebP ${(sum(k, 'bytes') / 1e6).toFixed(1)}MB + 썸네일 ${(sum(k, 'thumbBytes') / 1e6).toFixed(2)}MB`,
-    );
+    const list = items.filter((i) => i.kind === k);
+    const sum = (f: (i: (typeof items)[number]) => number) => list.reduce((s, i) => s + f(i), 0);
+    const tiers = Object.keys(ASSET_SETTINGS.thumbs).map((t) => `${t} ${mb(sum((i) => i.thumbs[t] ?? 0))}MB`);
+    console.log(`${k}: ${list.length}장 PNG ${mb(sum((i) => i.srcBytes))}MB → WebP ${mb(sum((i) => i.bytes))}MB, 썸네일 ${tiers.join(', ')}`);
   }
   if (missing.length) console.warn(`원본 이미지 없음 ${missing.length}건: ${missing.join(', ')}`);
   return manifest;
