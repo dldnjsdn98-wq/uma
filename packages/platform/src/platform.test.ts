@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import type { DesktopBridge } from './bridge.ts';
+import type { BridgeWatchedFile, DesktopBridge } from './bridge.ts';
 import { createElectronPlatform } from './electron.ts';
 import { createWebPlatform, pickFiles } from './web.ts';
 
@@ -39,7 +39,9 @@ describe('웹 파일 열기', () => {
 });
 
 describe('데스크톱 구현', () => {
-  const folders = { data: '/d', backup: null, logs: '/d/logs' };
+  const folders = { data: '/d', backup: null, logs: '/d/logs', screenshots: null };
+  let watched: ((files: BridgeWatchedFile[]) => void) | null = null;
+  const stopWatch = vi.fn();
   const makeBridge = (packaged: boolean): DesktopBridge => ({
     appVersion: '1.2.3',
     os: 'win32',
@@ -73,6 +75,12 @@ describe('데스크톱 구현', () => {
       choose: vi.fn(async () => null),
       open: vi.fn(async () => {}),
     },
+    folderWatch: {
+      start: vi.fn((cb: (files: BridgeWatchedFile[]) => void) => {
+        watched = cb;
+        return stopWatch;
+      }),
+    },
   });
   const bridge = makeBridge(true);
   const p = createElectronPlatform(bridge);
@@ -85,6 +93,31 @@ describe('데스크톱 구현', () => {
     expect((bridge.saveFile as ReturnType<typeof vi.fn>).mock.calls[0]![0].data).toBeInstanceOf(
       ArrayBuffer,
     );
+  });
+  it('폴더 감시: folderWatch 능력, 받은 바이트를 File로', async () => {
+    expect(p.has('folderWatch')).toBe(true);
+    const got: File[] = [];
+    const off = p.folderWatch!.start((files) => got.push(...files));
+    watched!([
+      {
+        name: 'shot.png',
+        type: 'image/png',
+        data: new TextEncoder().encode('png').buffer,
+        lastModified: 42,
+      },
+    ]);
+    expect(got[0]).toBeInstanceOf(File);
+    expect(got[0]!.name).toBe('shot.png');
+    expect(got[0]!.type).toBe('image/png');
+    expect(got[0]!.lastModified).toBe(42);
+    expect(await got[0]!.text()).toBe('png');
+    off();
+    expect(stopWatch).toHaveBeenCalled();
+  });
+  it('웹판에는 폴더 감시가 없다', () => {
+    const web = createWebPlatform();
+    expect(web.has('folderWatch')).toBe(false);
+    expect(web.folderWatch).toBeUndefined();
   });
   it('열기는 File로 바꿔 준다', async () => {
     const [f] = await p.files.open();
