@@ -2,7 +2,7 @@
 
 | 상태 | 선행 작업 | 명세 | 작업 브랜치 |
 |---|---|---|---|
-| ⬜ 대기 | 없음(T00과 병행. 패키지 위치만 T00 구조를 따름) | DOM-08, `docs/03-리소스-데이터.md`, 02 문서 4.3 | `feat/t01-data-pipeline` |
+| 🟨 리뷰 | 없음(T00과 병행. 패키지 위치만 T00 구조를 따름) | DOM-08, `docs/03-리소스-데이터.md`, 02 문서 4.3 | `feat/t01-data-pipeline` |
 
 **시작 문구** (새 채팅에 붙여 넣기)
 
@@ -53,10 +53,64 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 - 미래시 데이터 수집(T14), 화면 프로필(T04), 기능 화면
 
+## 진행 결과 (2026-12-10)
+
+| 완료 기준 | 결과 |
+|---|---|
+| 1. 결정적 출력 | `pnpm build:data`가 `legacy/dist/data` + 커밋된 `tools/build-data/sources`만으로 돈다(압축본 불필요). 두 번 빌드 바이트 비교·커밋본 비교 테스트 통과, `manifest.json`에 파일별 SHA-256과 `contentHash` |
+| 2. 스키마 검증 | 산출 JSON 159개 전부 zod 검증·해시 일치 테스트 통과(`packages/data/test/generated.test.ts`). 빌드도 쓰기 전에 검증 |
+| 3. 이미지 | PNG 834장 219.7MB → WebP 38.2MB + 썸네일 2벌(sm 96px·md 224px). 비교표: `tools/build-data/README.md`. ORB 템플릿 587개 재생성(15.3MB, 현행 21.9MB) |
+| 4. 골든 | `fixtures/golden/` 5종(상성·조건 판정·MCKP·균형 덱·인자 평가), 생성 방법 `tools/golden/README.md`, `--check`로 재현 확인 |
+| 5. 신규 데이터 조사 | 아래 "신규 데이터 조사 결과" |
+
+테스트: `packages/data` 178개, `tools/build-data` 10개, `packages/assets` 5개 통과. TypeScript strict(+noUncheckedIndexedAccess) 오류 없음.
+
+### 내놓은 계약
+
+- 스키마: `packages/schema/data/*` (`@uma/schema/data`)
+- 로더·뷰모델: `@uma/data` — `createDataClient`, `fetchFromBaseUrl`, `catalog()`, `@uma/data/node`의 `readFromDirectory`
+- 서버 기준 날짜: `resolveKrDate`, `estimateKrDate`, `todayKst`, `isReleasedKr`, `isVisible`, `releaseState`
+- 이미지 경로: `@uma/assets` — `cardImage`, `supportImage`, `orbTemplatePaths`, `parseOrbTemplates`
+- 골든: `fixtures/golden/*.json`
+
+### 신규 데이터 조사 결과
+
+| 항목 | 확보 | 출처 | 미확보 |
+|---|---|---|---|
+| 코스(GOAL-02) | **확보**: 경기장 17·코스 138 형상(코너·직선·경사·구간·스퍼트 시작·스탯 보정) → `courses/*.json`. 한국 CM 1~43 일정·코스 → `competitions.json` | GameTora racetracks, 한국 CM 일정 | 코스별 레이스 이름(G1 등) 목록, 경기장 10202·10203 한국어 이름(한국 미출시, 임시 표기), 한국 서버 코스 보정 이력 |
+| 육성 이벤트(TRN-04) | 일본어만: 서포트 557장·이벤트 2,496·선택지 4,134·스킬 효과 1,710(legacy 수집본). `collect training-events`가 스키마 초안으로 변환 | ウマ娘.攻略.tools(legacy) / 후보: GameTora 이벤트 도우미 `training_events/{ssr,sr,friend,group,char,char_card,shared,scenario}`(한국어 페이지 있음) | **한국어 제목·선택지·결과 문구 전부**, 육성마(카드) 이벤트, 시나리오 공통 이벤트. GameTora 호스트가 이 환경에서 막혀 수집 못 함 |
+| 스킬 효과 수치(GOAL-03) | 스킬 2,220개 효과 type·값·기본 지속시간·조건(`skills/details.json`), 마신차 1코스(한신 2200m, 1,998행) | GameTora skills, u-tools | 효과 type 코드 의미 사전, 한신 2200m 외 코스 마신차, 거리 보정 지속시간 공식 검증. `collect skill-effects`가 GameTora static 사전을 받는다 |
+
+수집 스크립트 골격: `tools/build-data/src/collect/*`(요청 간격 1초·재시도·출처·수집일 기록, 결과는 `--out` 초안 → 검토 → `sources/`).
+
 ## 열린 질문
 
-- (작업 중 기록)
+- **[T00] 루트 설정**(내 쪽은 커밋하지 않음): `pnpm-workspace.yaml`에 `packages/*`, `tools/*` 포함 / 루트 스크립트 `"build:data": "pnpm --filter @uma/build-data build"` / CI에 `pnpm --filter @uma/build-data check`와 `node tools/golden/src/generate.mjs --check` / `pnpm.onlyBuiltDependencies`에 `esbuild`(sharp는 prebuilt라 없어도 동작) / dependency-cruiser에서 `tools/golden → legacy`만 예외 허용.
+- **[T00] `packages/schema/package.json`**: 로컬 실행을 위해 최소본(`exports: {"./data": "./data/index.ts"}`, zod)을 커밋했다. T00의 schema package.json과 충돌하면 T00 쪽을 살리고 `./data` export와 zod 의존성만 합쳐 주면 된다.
+- **[T00/T17] 정적 자산 배포 방식**: `packages/data/generated/`와 `packages/assets/{images,vision}/`를 앱이 어느 URL로 내보낼지(Vite `publicDir`/복사 플러그인, Electron은 `app://`). 로더는 기준 URL만 받으면 된다.
+- **[사용자] 데이터 출처 라이선스**: GameTora·攻略.tools는 비공식 팬 사이트이고 재배포 허락이 없다. 현행과 같이 요약 데이터로 쓰는 것을 유지할지 확인 필요.
+- **[사용자] 폰트**: ChocoCookie는 상용 폰트(아래 결정 기록). 새 UI는 SUIT(OFL)로 정해져 구매는 필요 없을 것으로 보인다.
+- **[사용자/T15] 육성 이벤트 한국어 데이터**: GameTora 접근이 허용된 환경에서 `collect`를 돌리거나 다른 한국어 출처를 정해야 한다.
+- 이미지 48MB를 일반 Git으로 커밋했다(파일당 최대 수백 KB). 저장소가 커지는 것이 문제면 LFS 전환을 검토.
 
 ## 결정 기록
 
-- (작업 중 기록)
+- **입력 경계**: `build`의 입력은 저장소 안 파일만(`legacy/dist/data`는 읽기 전용 입력, `data/raw`는 `snapshot`으로 필요한 부분(약 190KB)만 `sources/`에 커밋). 그래서 깨끗한 환경에서 압축본 없이 재현된다. 이미지·템플릿은 압축본이 필요해 결과물을 커밋한다.
+- **파일 형식**: 모든 산출 파일은 `{schemaVersion: 1, meta: {sources, notes}, items}` 래퍼. 모든 id는 숫자 문자열(캐릭터 id 포함).
+- **대회 파일 이름**: 02-4.3의 "events(대회)"는 육성 이벤트(`events/support|chara`)와 헷갈려 `competitions.json`으로 했다. 대회 id는 `cm{번호}`(GameTora 한국 CM 번호, 현행 cm39와 일치), 현행 events.json 항목이 우선.
+- **일본 날짜**: 격차 모델과 같은 출처인 GameTora `release`를 우선하고 없으면 catalog 공개 시각(JST 날짜). 서포트 57장에서 catalog와 2~10일 차이가 있다(경고로 집계).
+- **격차 모델**: 기준점 + 구간 선형 보간 + 마지막 이후 기울기 외삽(사용자 기준점이 같은 일본 날짜면 우선). 현재 데이터는 2021년 말 이후 격차 476일 고정, 기울기 1.0.
+- **스킬 인덱스 보정**: 계승 스킬 등 `conditionGroups`가 빈 항목은 `conditions`로 채운다(현행은 빈 배열이라 조건 판정이 "미확인"이 됨). 원본 `localized=true`여도 이름이 일본어면 `false`.
+- **서포트 돌파별 레벨 상한(`limit-break.json`, 확인일 2026-12-10)**: SSR 30/35/40/45/50, SR 25/30/35/40/45, R 20/25/30/35/40(돌파마다 +5). **기획값과 같다.**
+  - 근거 1 — 게임 데이터: 압축본 원본(ウマ娘.攻略.tools 효과표) 563장 전부 최대 레벨이 SSR 50 / SR 45 / R 40이고 효과표가 Lv1~50으로 채워져 있다. 빌드가 카드마다 `maxLevel = 풀돌 레벨`을 검사한다(어긋나면 빌드 실패).
+  - 근거 2 — [GameWith 돌파 표](https://gamewith.net/uma-musume/69682): SSR 30→35→40→45→50, SR 25→30→35→40→45.
+  - Game8 영문 가이드([541847](https://game8.co/games/Umamusume-Pretty-Derby/archives/541847))의 4단계(SSR 30/35/40/45, SR 25/30/35/40, R 20/25/30/35)는 0~3돌까지만 적고 풀돌 열이 빠진 표로 판단했다. 최대 레벨이 게임 데이터와 5 차이 나고, 앞 4단계는 위 표와 정확히 일치한다.
+  - 한국 서버 공식 공지에서 단계별 수치를 찾지 못했다(미확인). R 단계별 값을 직접 적은 공략 출처는 찾지 못했고, 게임 데이터 최대 레벨 40과 +5 규칙으로 정했다.
+  - 원본은 사람이 적는 `tools/build-data/sources/limit-break.json`(출처 포함)이다. 서포트 성능 슬림본도 이 표를 쓴다.
+- **서포트 성능 슬림본**: 돌파 0~4에 해당하는 레벨 값만(`limit-break.json` 기준). `status=missing` 지표는 null.
+- **고유효과 수치 없음**: 일부 서포트 고유효과는 수치가 없어 `value: null`.
+- **ORB 템플릿 엔진**: Python OpenCV 대신 런타임과 같은 OpenCV.js(`@techstark/opencv-js 5.0.0-release.1`, 현행 vendor와 동일 파일)로 생성. 회색 변환은 `COLOR_RGBA2GRAY`(런타임 canvas 입력과 같음). 현행 템플릿 대비 특징점 98~99% 일치.
+- **이미지 설정**: WebP q82 / 썸네일 q78. 05 문서 5.3의 썸네일 크기 단계 32/48/72/112를 2배 해상도로 덮는 두 벌을 만든다: `sm`(가로 96px → 32·48), `md`(가로 224px → 72·112). 비율은 원본 고정. 경로 `images/{kind}/{id}.webp`, `images/{kind}/{sm|md}/{id}.webp`, 헬퍼 `assetUrl(kind, id, size?)`.
+- **폰트(ChocoCookie) 라이선스**: 폰트 파일 이름 테이블 확인 결과 `CreChoco M`, "Copyright ⓒ 2006 Cresumer All Rights Reserved"이고, 현재는 윤디자인이 산돌구름에서 판매하는 상용 폰트(Yoon Cre초코쿠키)다. 웹폰트·앱 동봉 재배포 허락을 확인할 수 없어 **저장소에 넣지 않는다.** T00은 오픈 라이선스 폰트를 계속 쓴다.
+- **SUIT Variable 라이선스(05 문서 글꼴)**: npm `@sun-typeface/suit@2.0.5`의 LICENSE 확인 결과 "Copyright (c) 2022, SUNN, with Reserved Font Name SUIT", **SIL OFL 1.1**. 웹폰트·데스크톱·안드로이드 앱에 넣어 배포·상업 이용 가능(단독 판매 금지). 조건: 배포물에 LICENSE(OFL 전문·저작권 표시)를 함께 넣는다. 서브셋·변환 등 수정본은 예약 이름 "SUIT"를 쓰면 안 되므로, 수정하면 다른 글꼴 이름으로 등록하거나 원본 `SUIT-Variable.woff2`(624KB)를 그대로 쓴다. 출처: [github.com/sun-typeface/SUIT](https://github.com/sun-typeface/SUIT), 확인일 2026-12-10.
+- **vendor**: `dist/vendor`(OpenCV.js·tesseract)는 npm·공개 저장소의 같은 파일이라 저장소에 넣지 않았다(T03에서 의존성으로). `racecourse.svg`는 현행 UI 배경이라 옮기지 않았다(UI 재현 안 함).

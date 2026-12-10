@@ -1,0 +1,45 @@
+/**
+ * 생성 파일 경로 ↔ 스키마 대응표. 로더와 검증 테스트가 같이 쓴다.
+ */
+import type { z } from 'zod';
+import * as S from '@uma/schema/data';
+
+export const DATA_FILES = {
+  characters: { path: 'characters.json', schema: S.CharactersFile },
+  cards: { path: 'cards.json', schema: S.CardsFile },
+  supports: { path: 'supports.json', schema: S.SupportsFile },
+  skillIndex: { path: 'skills/index.json', schema: S.SkillIndexFile },
+  skillDetails: { path: 'skills/details.json', schema: S.SkillDetailsFile },
+  skillConditions: { path: 'skills/conditions.json', schema: S.SkillConditionsFile },
+  inheritedSkills: { path: 'inherited-skills.json', schema: S.InheritedSkillsFile },
+  supportPerformance: { path: 'support-performance.json', schema: S.SupportPerformanceFile },
+  supportPerformanceDetail: { path: 'support-performance-detail.json', schema: S.SupportPerformanceDetailFile },
+  affinity: { path: 'affinity.json', schema: S.AffinityFile },
+  factorCatalog: { path: 'factor-catalog.json', schema: S.FactorCatalogFile },
+  factorDetails: { path: 'factor-details.json', schema: S.FactorDetailsFile },
+  competitions: { path: 'competitions.json', schema: S.CompetitionsFile },
+  guidesManifest: { path: 'guides/manifest.json', schema: S.GuidesManifest },
+  marginsIndex: { path: 'margins/index.json', schema: S.MarginsIndex },
+  coursesIndex: { path: 'courses/index.json', schema: S.CoursesIndex },
+  krJpOffset: { path: 'kr-jp-offset.json', schema: S.KrJpOffsetModel },
+  limitBreak: { path: 'limit-break.json', schema: S.LimitBreakFile },
+  manifest: { path: 'manifest.json', schema: S.DataManifest },
+} as const satisfies Record<string, { path: string; schema: z.ZodTypeAny }>;
+
+export type DataFileKey = keyof typeof DATA_FILES;
+export type DataFileValue<K extends DataFileKey> = z.infer<(typeof DATA_FILES)[K]['schema']>;
+
+/** 경로 패턴으로 스키마를 찾는다(코스·마신차·공략처럼 키가 붙는 파일 포함). */
+export function schemaForPath(path: string): z.ZodTypeAny | null {
+  for (const f of Object.values(DATA_FILES)) if (f.path === path) return f.schema;
+  if (/^courses\/\d+\.json$/.test(path)) return S.CourseFile;
+  if (/^margins\/\d+\.json$/.test(path)) return S.MarginsFile;
+  if (/^guides\/[a-z0-9-]+\/[a-z0-9-]+\.json$/.test(path)) return S.GuideFile;
+  if (/^events\/(support|chara)\/\d+\.json$/.test(path)) return S.TrainingEventsFile;
+  return null;
+}
+
+export const coursePath = (courseKey: string): string => `courses/${courseKey}.json`;
+export const marginsPath = (courseKey: string): string => `margins/${courseKey}.json`;
+export const guidePath = (key: string): string => `guides/${key}.json`;
+export const trainingEventsPath = (kind: 'support' | 'chara', id: string): string => `events/${kind}/${id}.json`;

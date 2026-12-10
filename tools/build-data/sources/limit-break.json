@@ -1,0 +1,14 @@
+{
+  "note": "서포트 돌파 단계(0~4)별 레벨 상한. 사람이 확인해 적는 원본. build가 support-performance 최대 레벨과 대조한다.",
+  "checkedAt": "2026-12-10",
+  "evidence": [
+    { "name": "게임 데이터: ウマ娘.攻略.tools 서포트 효과표 최대 레벨(SSR 50 / SR 45 / R 40, 563장 전부)", "url": "https://xn--gck1f423k.xn--1bvt37a.tools", "checkedAt": "2026-10-26" },
+    { "name": "GameWith 서포트 돌파 표(SSR 30·35·40·45·50, SR 25·30·35·40·45, 돌파마다 +5)", "url": "https://gamewith.net/uma-musume/69682", "checkedAt": "2026-12-10" },
+    { "name": "Game8 영문 가이드: 4단계(SSR 30/35/40/45, SR 25/30/35/40, R 20/25/30/35)만 표기 — 0~3돌까지이고 풀돌(4돌) 열이 빠진 것으로 판단", "url": "https://game8.co/games/Umamusume-Pretty-Derby/archives/541847", "checkedAt": "2026-12-10" }
+  ],
+  "items": [
+    { "rarity": 3, "label": "SSR", "levels": [30, 35, 40, 45, 50] },
+    { "rarity": 2, "label": "SR", "levels": [25, 30, 35, 40, 45] },
+    { "rarity": 1, "label": "R", "levels": [20, 25, 30, 35, 40] }
+  ]
+}

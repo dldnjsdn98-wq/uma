@@ -1,0 +1,694 @@
+{
+  "source": "https://gametora.com/ko/umamusume/events (champions meeting, ko)",
+  "collectedAt": "2026-10-26",
+  "items": [
+    {
+      "id": 1,
+      "name": "타우러스배",
+      "nameEn": "Taurus Cup",
+      "start": 1662606000,
+      "end": 1663124399,
+      "race": {
+        "condition": 1,
+        "distance": 2400,
+        "ground": 1,
+        "season": 1,
+        "track": 10006,
+        "turn": 2,
+        "weather": 1
+      }
+    },
+    {
+      "id": 2,
+      "name": "제미니배",
+      "nameEn": "Gemini Cup",
+      "start": 1664766000,
+      "end": 1665284399,
+      "race": {
+        "condition": 1,
+        "distance": 3200,
+        "ground": 1,
+        "season": 1,
+        "track": 10008,
+        "turn": 1,
+        "weather": 1
+      }
+    },
+    {
+      "id": 3,
+      "name": "캔서배",
+      "nameEn": "Cancer Cup",
+      "start": 1668135600,
+      "end": 1668653999,
+      "race": {
+        "condition": 2,
+        "distance": 1600,
+        "ground": 1,
+        "season": 2,
+        "track": 10006,
+        "turn": 2,
+        "weather": 1
+      }
+    },
+    {
+      "id": 4,
+      "name": "레오배",
+      "nameEn": "Leo Cup",
+      "start": 1670900400,
+      "end": 1671418799,
+      "race": {
+        "condition": 1,
+        "distance": 2200,
+        "ground": 1,
+        "season": 2,
+        "track": 10009,
+        "turn": 1,
+        "weather": 1
+      }
+    },
+    {
+      "id": 5,
+      "name": "버고배",
+      "nameEn": "Virgo Cup",
+      "start": 1673319600,
+      "end": 1673837999,
+      "race": {
+        "condition": 1,
+        "distance": 1600,
+        "ground": 1,
+        "season": 3,
+        "track": 10009,
+        "turn": 1,
+        "weather": 1
+      }
+    },
+    {
+      "id": 6,
+      "name": "리브라배",
+      "nameEn": "Libra Cup",
+      "start": 1675998000,
+      "end": 1676516399,
+      "race": {
+        "condition": 1,
+        "distance": 3000,
+        "ground": 1,
+        "season": 3,
+        "track": 10008,
+        "turn": 1,
+        "weather": 1
+      }
+    },
+    {
+      "id": 7,
+      "name": "스콜피오배",
+      "nameEn": "Scorpio Cup",
+      "start": 1678762800,
+      "end": 1679281199,
+      "race": {
+        "condition": 3,
+        "distance": 2000,
+        "ground": 1,
+        "season": 3,
+        "track": 10006,
+        "turn": 2,
+        "weather": 3
+      }
+    },
+    {
+      "id": 8,
+      "name": "사지타리우스배",
+      "nameEn": "Sagittarius Cup",
+      "start": 1681182000,
+      "end": 1681700399,
+      "race": {
+        "condition": 1,
+        "distance": 2500,
+        "ground": 1,
+        "season": 4,
+        "track": 10005,
+        "turn": 1,
+        "weather": 1
+      }
+    },
+    {
+      "id": 9,
+      "name": "카프리콘배",
+      "nameEn": "Capricorn Cup",
+      "start": 1683946800,
+      "end": 1684465199,
+      "race": {
+        "condition": 3,
+        "distance": 1200,
+        "ground": 1,
+        "season": 4,
+        "track": 10007,
+        "turn": 2,
+        "weather": 4
+      }
+    },
+    {
+      "id": 10,
+      "name": "아쿠아리우스배",
+      "nameEn": "Aquarius Cup",
+      "start": 1686279600,
+      "end": 1686797999,
+      "race": {
+        "condition": 1,
+        "distance": 1600,
+        "ground": 2,
+        "season": 4,
+        "track": 10006,
+        "turn": 2,
+        "weather": 1
+      }
+    },
+    {
+      "id": 11,
+      "name": "피스케스배",
+      "nameEn": "Pisces Cup",
+      "start": 1689044400,
+      "end": 1689562799,
+      "race": {
+        "condition": 4,
+        "distance": 3200,
+        "ground": 1,
+        "season": 1,
+        "track": 10009,
+        "turn": 1,
+        "weather": 3
+      }
+    },
+    {
+      "id": 12,
+      "name": "아리스배",
+      "nameEn": "Aries Cup",
+      "start": 1691722800,
+      "end": 1692241199,
+      "race": {
+        "condition": 1,
+        "distance": 2000,
+        "ground": 1,
+        "season": 1,
+        "track": 10005,
+        "turn": 1,
+        "weather": 1
+      }
+    },
+    {
+      "id": 13,
+      "name": "타우러스배",
+      "nameEn": "Taurus Cup",
+      "start": 1694487600,
+      "end": 1695005999,
+      "race": {
+        "condition": 1,
+        "distance": 2400,
+        "ground": 1,
+        "season": 1,
+        "track": 10006,
+        "turn": 2,
+        "weather": 1
+      }
+    },
+    {
+      "id": 14,
+      "name": "제미니배",
+      "nameEn": "Gemini Cup",
+      "start": 1696302000,
+      "end": 1696820399,
+      "race": {
+        "condition": 1,
+        "distance": 1600,
+        "ground": 1,
+        "season": 1,
+        "track": 10006,
+        "turn": 2,
+        "weather": 1
+      }
+    },
+    {
+      "id": 15,
+      "name": "캔서배",
+      "nameEn": "Cancer Cup",
+      "start": 1698894000,
+      "end": 1699412399,
+      "race": {
+        "condition": 2,
+        "distance": 2200,
+        "ground": 1,
+        "season": 2,
+        "track": 10009,
+        "turn": 1,
+        "weather": 2
+      }
+    },
+    {
+      "id": 16,
+      "name": "레오배",
+      "nameEn": "Leo Cup",
+      "start": 1701486000,
+      "end": 1702004399,
+      "race": {
+        "condition": 1,
+        "distance": 1200,
+        "ground": 1,
+        "season": 2,
+        "track": 10005,
+        "turn": 1,
+        "weather": 1
+      }
+    },
+    {
+      "id": 17,
+      "name": "버고배",
+      "nameEn": "Virgo Cup",
+      "start": 1704337200,
+      "end": 1704855599,
+      "race": {
+        "condition": 2,
+        "distance": 2000,
+        "ground": 2,
+        "season": 3,
+        "track": 10101,
+        "turn": 1,
+        "weather": 1
+      }
+    },
+    {
+      "id": 18,
+      "name": "리브라배",
+      "nameEn": "Libra Cup",
+      "start": 1706842800,
+      "end": 1707361199,
+      "race": {
+        "condition": 1,
+        "distance": 1600,
+        "ground": 1,
+        "season": 3,
+        "track": 10009,
+        "turn": 1,
+        "weather": 2
+      }
+    },
+    {
+      "id": 19,
+      "name": "스콜피오배",
+      "nameEn": "Scorpio Cup",
+      "start": 1709434800,
+      "end": 1709953199,
+      "race": {
+        "condition": 1,
+        "distance": 2200,
+        "ground": 1,
+        "season": 3,
+        "track": 10008,
+        "turn": 1,
+        "weather": 1
+      }
+    },
+    {
+      "id": 20,
+      "name": "사지타리우스배",
+      "nameEn": "Sagittarius Cup",
+      "start": 1712199600,
+      "end": 1712717999,
+      "race": {
+        "condition": 2,
+        "distance": 2500,
+        "ground": 1,
+        "season": 4,
+        "track": 10005,
+        "turn": 1,
+        "weather": 2
+      }
+    },
+    {
+      "id": 21,
+      "name": "카프리콘배",
+      "nameEn": "Capricorn Cup",
+      "start": 1714791600,
+      "end": 1715309999,
+      "race": {
+        "condition": 1,
+        "distance": 1200,
+        "ground": 1,
+        "season": 4,
+        "track": 10007,
+        "turn": 2,
+        "weather": 1
+      }
+    },
+    {
+      "id": 22,
+      "name": "아쿠아리우스배",
+      "nameEn": "Aquarius Cup",
+      "start": 1717729200,
+      "end": 1718247599,
+      "race": {
+        "condition": 3,
+        "distance": 1600,
+        "ground": 2,
+        "season": 4,
+        "track": 10006,
+        "turn": 2,
+        "weather": 4
+      }
+    },
+    {
+      "id": 23,
+      "name": "피스케스배",
+      "nameEn": "Pisces Cup",
+      "start": 1719889200,
+      "end": 1720407599,
+      "race": {
+        "condition": 1,
+        "distance": 2000,
+        "ground": 1,
+        "season": 1,
+        "track": 10005,
+        "turn": 1,
+        "weather": 1
+      }
+    },
+    {
+      "id": 24,
+      "name": "아리스배",
+      "nameEn": "Aries Cup",
+      "start": 1722481200,
+      "end": 1722999599,
+      "race": {
+        "condition": 1,
+        "distance": 3200,
+        "ground": 1,
+        "season": 1,
+        "track": 10008,
+        "turn": 1,
+        "weather": 1
+      }
+    },
+    {
+      "id": 25,
+      "name": "MILE",
+      "nameEn": "MILE",
+      "start": 1727751600,
+      "end": 1728269999,
+      "race": {
+        "condition": 4,
+        "distance": 1600,
+        "ground": 1,
+        "season": 1,
+        "track": 10006,
+        "turn": 2,
+        "weather": 3
+      }
+    },
+    {
+      "id": 26,
+      "name": "DIRT",
+      "nameEn": "DIRT",
+      "start": 1733454000,
+      "end": 1733972399,
+      "race": {
+        "condition": 1,
+        "distance": 1600,
+        "ground": 2,
+        "season": 2,
+        "track": 10104,
+        "turn": 2,
+        "weather": 1
+      }
+    },
+    {
+      "id": 27,
+      "name": "CLASSIC",
+      "nameEn": null,
+      "start": 1738292400,
+      "end": 1738810799,
+      "race": {
+        "condition": 3,
+        "distance": 2400,
+        "ground": 1,
+        "season": 3,
+        "track": 10201,
+        "turn": 1,
+        "weather": 3
+      }
+    },
+    {
+      "id": 28,
+      "name": "LONG",
+      "nameEn": null,
+      "start": 1743649200,
+      "end": 1744167599,
+      "race": {
+        "condition": 3,
+        "distance": 2500,
+        "ground": 1,
+        "season": 4,
+        "track": 10005,
+        "turn": 1,
+        "weather": 4
+      }
+    },
+    {
+      "id": 29,
+      "name": "SPRINT",
+      "nameEn": null,
+      "start": 1749351600,
+      "end": 1749869999,
+      "race": {
+        "condition": 2,
+        "distance": 1400,
+        "ground": 1,
+        "season": 4,
+        "track": 10009,
+        "turn": 1,
+        "weather": 2
+      }
+    },
+    {
+      "id": 30,
+      "name": "MILE",
+      "nameEn": null,
+      "start": 1754103600,
+      "end": 1754621999,
+      "race": {
+        "condition": 1,
+        "distance": 1600,
+        "ground": 1,
+        "season": 5,
+        "track": 10009,
+        "turn": 1,
+        "weather": 1
+      }
+    },
+    {
+      "id": 31,
+      "name": "CLASSIC",
+      "nameEn": null,
+      "start": 1759978800,
+      "end": 1760497199,
+      "race": {
+        "condition": 3,
+        "distance": 2400,
+        "ground": 1,
+        "season": 1,
+        "track": 10006,
+        "turn": 2,
+        "weather": 2
+      }
+    },
+    {
+      "id": 32,
+      "name": "DIRT",
+      "nameEn": null,
+      "start": 1765681200,
+      "end": 1766199599,
+      "race": {
+        "condition": 1,
+        "distance": 1800,
+        "ground": 2,
+        "season": 2,
+        "track": 10007,
+        "turn": 2,
+        "weather": 1
+      }
+    },
+    {
+      "id": 33,
+      "name": "CLASSIC",
+      "nameEn": null,
+      "start": 1770778800,
+      "end": 1771297199,
+      "race": {
+        "condition": 1,
+        "distance": 2000,
+        "ground": 1,
+        "season": 3,
+        "track": 10006,
+        "turn": 2,
+        "weather": 1
+      }
+    },
+    {
+      "id": 34,
+      "name": "LONG",
+      "nameEn": null,
+      "start": 1775962800,
+      "end": 1776481199,
+      "race": {
+        "condition": 2,
+        "distance": 2500,
+        "ground": 1,
+        "season": 4,
+        "track": 10005,
+        "turn": 1,
+        "weather": 2
+      }
+    },
+    {
+      "id": 35,
+      "name": "CLASSIC",
+      "nameEn": null,
+      "start": 1778814000,
+      "end": 1779332399,
+      "race": {
+        "condition": 3,
+        "distance": 2400,
+        "ground": 1,
+        "season": 4,
+        "track": 10009,
+        "turn": 1,
+        "weather": 3
+      }
+    },
+    {
+      "id": 36,
+      "name": "MILE",
+      "nameEn": null,
+      "start": 1783998000,
+      "end": 1784516399,
+      "race": {
+        "condition": 1,
+        "distance": 1600,
+        "ground": 1,
+        "season": 1,
+        "track": 10009,
+        "turn": 1,
+        "weather": 1
+      }
+    },
+    {
+      "id": 37,
+      "name": "LONG",
+      "nameEn": null,
+      "start": 1786503600,
+      "end": 1787021999,
+      "race": {
+        "condition": 1,
+        "distance": 3200,
+        "ground": 1,
+        "season": 1,
+        "track": 10008,
+        "turn": 1,
+        "weather": 1
+      }
+    },
+    {
+      "id": 38,
+      "name": "CLASSIC",
+      "nameEn": null,
+      "start": 1791601200,
+      "end": 1792119599,
+      "race": {
+        "condition": 1,
+        "distance": 2400,
+        "ground": 1,
+        "season": 1,
+        "track": 10006,
+        "turn": 2,
+        "weather": 1
+      }
+    },
+    {
+      "id": 39,
+      "name": "CLASSIC",
+      "nameEn": null,
+      "start": 1794538800,
+      "end": 1795057199,
+      "race": {
+        "condition": 2,
+        "distance": 2200,
+        "ground": 1,
+        "season": 2,
+        "track": 10009,
+        "turn": 1,
+        "weather": 2
+      }
+    },
+    {
+      "id": 40,
+      "name": "CLASSIC",
+      "nameEn": null,
+      "start": 1799636400,
+      "end": 1800154799,
+      "race": {
+        "condition": 1,
+        "distance": 2000,
+        "ground": 1,
+        "season": 3,
+        "track": 10008,
+        "turn": 1,
+        "weather": 1
+      }
+    },
+    {
+      "id": 41,
+      "name": "SPRINT",
+      "nameEn": null,
+      "start": 1802314800,
+      "end": 1802833199,
+      "race": {
+        "condition": 1,
+        "distance": 1200,
+        "ground": 1,
+        "season": 3,
+        "track": 10003,
+        "turn": 2,
+        "weather": 2
+      }
+    },
+    {
+      "id": 42,
+      "name": "MILE",
+      "nameEn": null,
+      "start": 1807412400,
+      "end": 1807930799,
+      "race": {
+        "condition": 1,
+        "distance": 1600,
+        "ground": 1,
+        "season": 4,
+        "track": 10009,
+        "turn": 1,
+        "weather": 1
+      }
+    },
+    {
+      "id": 43,
+      "name": "LONG",
+      "nameEn": null,
+      "start": 1810177200,
+      "end": 1810695599,
+      "race": {
+        "condition": 1,
+        "distance": 2500,
+        "ground": 1,
+        "season": 4,
+        "track": 10005,
+        "turn": 1,
+        "weather": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "name": "@uma/golden",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node src/generate.mjs",
+    "check": "node src/generate.mjs --check"
+  }
+}
