@@ -4,6 +4,7 @@
  * Node·Electron 객체는 넘기지 않고 직렬화 가능한 값만 주고받는다.
  */
 import type { AppFolderKind, AppFolders, UpdateChannel, UpdateStatus } from './types.ts';
+import type { CaptureSourceInfo } from '@uma/schema/capture';
 
 export interface BridgeFileFilter {
   name: string;
@@ -54,6 +55,17 @@ export interface DesktopBridge {
     choose(kind: 'data' | 'backup' | 'screenshots'): Promise<AppFolders | null>;
     open(kind: AppFolderKind): Promise<void>;
   };
+  /**
+   * 게임 창 캡처(T04). select로 창을 정한 뒤 렌더러가 getDisplayMedia를 부르면 main이 그 창을 허락한다
+   * (session.setDisplayMediaRequestHandler). 고른 창 이름은 desktop-config.json에 기억한다.
+   */
+  capture: {
+    listSources(): Promise<CaptureSourceInfo[]>;
+    /** 이 창을 다음 getDisplayMedia 요청에 허락하고 이름을 기억한다. 목록에 없는 id면 false */
+    select(id: string): Promise<boolean>;
+    remembered(): Promise<string | null>;
+    forget(): Promise<void>;
+  };
   /** 스크린샷 폴더 감시(T10b). 돌려준 함수로 멈춘다 */
   folderWatch: {
     start(onFiles: (files: BridgeWatchedFile[]) => void): () => void;
@@ -83,6 +95,10 @@ export const IPC = {
   foldersGet: 'uma:folders:get',
   foldersChoose: 'uma:folders:choose',
   foldersOpen: 'uma:folders:open',
+  captureList: 'uma:capture:list',
+  captureSelect: 'uma:capture:select',
+  captureRemembered: 'uma:capture:remembered',
+  captureForget: 'uma:capture:forget',
   folderWatchStart: 'uma:folder-watch:start',
   folderWatchStop: 'uma:folder-watch:stop',
   /** main → 렌더러 새 파일 알림 */

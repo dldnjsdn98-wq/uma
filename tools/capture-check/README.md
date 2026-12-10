@@ -1,0 +1,12 @@
+# tools/capture-check — 화면 인식 정확도 측정(T04)
+
+녹화(합성 또는 실제)를 `@uma/capture` 파이프라인에 그대로 흘려 화면 종류별 정확도를 잰다. 브라우저 Worker 대신 같은 분석기(`createFrameAnalyzer` + LSH ORB)를 Node에서 돌린다.
+
+| 명령                                                                                          | 내용                                                                                     |
+| --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `pnpm test`(`src/accuracy.test.ts`)                                                           | 합성 9:16 정확도 하한(회귀 방지, 약 40초). 인자 OCR은 한글 글꼴이 있을 때만              |
+| `pnpm --filter @uma/tool-capture-check measure [-- --quick \| --only=9x16\|phone\|letterbox]` | 측정표(마크다운). 합성 3종 + `fixtures/capture/recordings/`의 실제 녹화                  |
+| `pnpm --filter @uma/tool-capture-check exec tsx src/make-video.ts`                            | 합성 녹화 영상(`fixtures/capture/synthetic-owned-cards.webm`, E2E용) 다시 만들기(ffmpeg) |
+
+- 합성 녹화: `fixtures/capture/screens.mjs`(도감 이미지·공개 스킬 이름으로 그린 목록, 개인정보 없음). **실제 게임 화면이 아니므로 결과는 "합성 기준"이다.**
+- 실제 녹화 넣는 법: `fixtures/capture/recordings/README.md`.

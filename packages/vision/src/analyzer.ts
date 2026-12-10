@@ -1,0 +1,230 @@
+/**
+ * 프레임 분석기(CAP-02~05): 프레임 하나를 받아 게임 영역·화면 종류·스크롤을 정하고, 그 프레임에 대한
+ * 영역 대조·돌파·인자 카드·자르기 요청을 처리한다. 프레임은 메모리에 최근 몇 장만 두고 저장하지 않는다.
+ *
+ * 브라우저에서는 @uma/workers의 비전 Worker 안에서 돌고(메인 스레드는 id로 요청), Node 측정 도구는 직접 쓴다.
+ * OpenCV·템플릿은 주입한다(순수 규칙).
+ */
+import type {
+  LimitBreakSpec,
+  NormRect,
+  ScreenKind,
+  ScreenLayout,
+  ScreenProfile,
+} from '@uma/schema/capture';
+import type { CandidateGroup } from './group.ts';
+import { cropRgba, resizeRgba, type Rect, type RgbaImage } from './image.ts';
+import { readLimitBreak, readLimitBreakNear, type LimitBreakRead } from './limit-break.ts';
+import type { FeatureMatcher, MatchParams, OrbTemplateView } from './orb.ts';
+import { binarizeFactorName, findFactorCards, type FactorCardHit } from './factor.ts';
+import { classifyScreen, detectGameArea, normRect, selectProfile } from './screen.ts';
+import { estimateScroll, scrollSample, type ScrollEstimate } from './track.ts';
+import type { GrayImage } from './image.ts';
+
+export type TemplateKindName = 'cards' | 'supports';
+
+export interface IngestOptions {
+  profiles: readonly ScreenProfile[];
+  /** 사용자가 지정한 인식 영역(정규화, 프레임 기준). 없으면 자동 자르기 */
+  manualArea?: NormRect | null;
+}
+
+export interface FrameInfo {
+  id: number;
+  width: number;
+  height: number;
+  /** 게임 영역(프레임 좌표) */
+  area: Rect;
+  profileId: string | null;
+  kind: ScreenKind;
+  layout: ScreenLayout | null;
+  /** 목록 영역(프레임 좌표). 목록이 없는 화면이면 null */
+  list: Rect | null;
+  /**
+   * 직전 같은 화면 프레임 대비 목록 내용 이동량(프레임 픽셀, 양수 = 아래로 스크롤).
+   * 첫 프레임·화면이 바뀐 경우·추정 실패면 null
+   */
+  scroll: { dy: number; ok: boolean; error: number } | null;
+}
+
+export interface FrameAnalyzer {
+  ingest(pixels: RgbaImage, opts: IngestOptions): Promise<FrameInfo>;
+  /** 영역(프레임 좌표) ORB 대조. 결과 좌표는 프레임 기준 */
+  match(
+    id: number,
+    rect: Rect,
+    kind: TemplateKindName,
+    params?: Partial<MatchParams>,
+  ): Promise<CandidateGroup[]>;
+  /** 돌파 읽기. slack(그림 크기 비율)을 주면 근처를 찾아 읽는다 */
+  limitBreaks(
+    id: number,
+    arts: readonly Rect[],
+    spec: LimitBreakSpec,
+    slack?: number,
+  ): Promise<LimitBreakRead[]>;
+  factorCards(id: number, rect: Rect, columns: number): Promise<FactorCardHit[]>;
+  /** OCR용 이진화 이름 그림 */
+  factorNames(
+    id: number,
+    cards: readonly Pick<FactorCardHit, 'name' | 'whiteText'>[],
+  ): Promise<RgbaImage[]>;
+  /** 썸네일 등: 영역을 잘라 폭 maxWidth 이하로 */
+  crop(id: number, rect: Rect, maxWidth?: number): Promise<RgbaImage>;
+  release(id: number): void;
+  /** 직전 프레임 기억(스크롤 기준)을 지운다(세션 시작) */
+  reset(): void;
+}
+
+export interface AnalyzerDeps {
+  matcher: FeatureMatcher;
+  templates(kind: TemplateKindName): Promise<readonly OrbTemplateView[]>;
+  /** 메모리에 둘 프레임 수(기본 3) */
+  keep?: number;
+}
+
+const clampRect = (r: Rect, w: number, h: number): Rect => {
+  const x = Math.max(0, Math.min(w - 1, Math.round(r.x)));
+  const y = Math.max(0, Math.min(h - 1, Math.round(r.y)));
+  return {
+    x,
+    y,
+    width: Math.max(1, Math.min(w - x, Math.round(r.width))),
+    height: Math.max(1, Math.min(h - y, Math.round(r.height))),
+  };
+};
+
+/** 게임 영역 폭이 이보다 작으면(에뮬레이터 가로 창 등) 대조·OCR 전에 확대한다 */
+export const MIN_GAME_WIDTH = 1000;
+
+export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
+  const keep = deps.keep ?? 3;
+  const frames = new Map<number, RgbaImage>();
+  /** 프레임별 확대 배율(게임 영역 폭 기준, 1 이상) */
+  const upscale = new Map<number, number>();
+  let nextId = 1;
+  let prev: {
+    kind: ScreenKind;
+    profileId: string | null;
+    sample: GrayImage & { scale: number };
+    list: Rect;
+  } | null = null;
+
+  const get = (id: number) => {
+    const f = frames.get(id);
+    if (!f) throw new Error(`frame ${id} released`);
+    return f;
+  };
+
+  return {
+    async ingest(pixels, opts) {
+      const id = nextId++;
+      frames.set(id, pixels);
+      for (const k of [...frames.keys()])
+        if (frames.size > keep && k !== id) {
+          frames.delete(k);
+          upscale.delete(k);
+        }
+      const full: Rect = { x: 0, y: 0, width: pixels.width, height: pixels.height };
+      // 후보 영역: 수동 지정 > (자동 자르기, 전체) — 화면 종류가 판별되는 쪽, 없으면 프로필이 맞는 쪽
+      const candidates = opts.manualArea
+        ? [clampRect(normRect(opts.manualArea, full), pixels.width, pixels.height)]
+        : [detectGameArea(pixels), full];
+      let pick: {
+        area: Rect;
+        profile: ScreenProfile | null;
+        kind: ScreenKind;
+        layout: ScreenLayout | null;
+      } | null = null;
+      for (const area of candidates) {
+        const profile = selectProfile(opts.profiles, area.width, area.height);
+        const c = classifyScreen(pixels, area, profile);
+        const cand = { area, profile, ...c };
+        if (c.kind !== 'other') {
+          pick = cand;
+          break;
+        }
+        if (!pick || (!pick.profile && profile)) pick = cand;
+      }
+      const { area, profile, kind, layout } = pick!;
+      upscale.set(id, Math.min(3, Math.max(1, MIN_GAME_WIDTH / area.width)));
+      const list = layout?.list
+        ? clampRect(normRect(layout.list, area), pixels.width, pixels.height)
+        : null;
+      let scroll: FrameInfo['scroll'] = null;
+      if (list) {
+        const sample = scrollSample(pixels, list);
+        if (
+          prev &&
+          prev.kind === kind &&
+          prev.profileId === (profile?.id ?? null) &&
+          prev.sample.width === sample.width &&
+          prev.sample.height === sample.height
+        ) {
+          const e: ScrollEstimate = estimateScroll(prev.sample, sample);
+          scroll = { dy: e.dy / sample.scale, ok: e.ok, error: e.error };
+        }
+        prev = { kind, profileId: profile?.id ?? null, sample, list };
+      } else prev = null;
+      return {
+        id,
+        width: pixels.width,
+        height: pixels.height,
+        area,
+        profileId: profile?.id ?? null,
+        kind,
+        layout,
+        list,
+        scroll,
+      };
+    },
+    async match(id, rect, kind, params) {
+      const img = get(id);
+      const r = clampRect(rect, img.width, img.height);
+      const templates = await deps.templates(kind);
+      const k = upscale.get(id) ?? 1;
+      let crop = cropRgba(img, r);
+      if (k > 1.05)
+        crop = resizeRgba(crop, Math.round(crop.width * k), Math.round(crop.height * k));
+      const f = crop.width / r.width;
+      const res = await deps.matcher.match(crop, templates, params ? { params } : {});
+      return res.groups.map((g) => ({
+        x: g.x / f + r.x,
+        y: g.y / f + r.y,
+        hits: g.hits.map((h) => ({ ...h, x: h.x / f + r.x, y: h.y / f + r.y })),
+      }));
+    },
+    async limitBreaks(id, arts, spec, slack = 0) {
+      const img = get(id);
+      return arts.map((a) =>
+        slack > 0 ? readLimitBreakNear(img, a, spec, slack) : readLimitBreak(img, a, spec),
+      );
+    },
+    async factorCards(id, rect, columns) {
+      const img = get(id);
+      return findFactorCards(img, clampRect(rect, img.width, img.height), columns);
+    },
+    async factorNames(id, cards) {
+      const img = get(id);
+      const k = upscale.get(id) ?? 1;
+      return cards.map((c) =>
+        binarizeFactorName(img, clampRect(c.name, img.width, img.height), c.whiteText, 2 * k),
+      );
+    },
+    async crop(id, rect, maxWidth = 96) {
+      const img = get(id);
+      const c = cropRgba(img, clampRect(rect, img.width, img.height));
+      if (c.width <= maxWidth) return c;
+      return resizeRgba(c, maxWidth, Math.max(1, Math.round((c.height * maxWidth) / c.width)));
+    },
+    release(id) {
+      frames.delete(id);
+      upscale.delete(id);
+    },
+    reset() {
+      prev = null;
+      frames.clear();
+      upscale.clear();
+    },
+  };
+}

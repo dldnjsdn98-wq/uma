@@ -11,7 +11,7 @@ test('가져오기 진입 화면: 세 가지 방법', async ({ page }) => {
   await page.goto('./#/import');
   await expect(page.getByRole('heading', { name: '가져오기' })).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: '사진' })).toBeEnabled();
-  await expect(page.getByRole('listitem').filter({ hasText: '게임 화면' })).toBeDisabled();
+  await expect(page.getByRole('listitem').filter({ hasText: '게임 화면' })).toBeEnabled();
 });
 
 test('사진 대조: 후보를 찾고, 사진을 빼면 그 결과만 지운다', async ({ page }) => {

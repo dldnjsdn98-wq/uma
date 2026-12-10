@@ -15,6 +15,10 @@ const r = await visionWorker().call('matchOwnership', { image, kind: 'cards', as
   { onProgress: (p) => p.stage /* engine | templates | match(done,total) */, signal, transfer: [image.data.buffer] });
 await visionWorker().call('stitch', { inputs, opts }); // @uma/vision stitch를 Worker에서
 
+// 실시간 인식(T04): @uma/capture의 FrameAnalyzerPort. 프레임(ImageBitmap)은 Worker로 소유권 이전,
+// 판별·스크롤·LSH ORB 대조·돌파·인자 카드 찾기는 Worker 안(OffscreenCanvas). 최근 3장만 메모리에.
+const analyzer = frameAnalyzerClient(absoluteAssetBase(ASSET_BASE));
+
 // 3) OCR(메인에서 호출, tesseract.js가 자체 Worker에서 인식)
 import { ocrEngine } from '@uma/workers/ocr';
 const { lines } = await ocrEngine(absoluteAssetBase(ASSET_BASE)).recognize(rgba, { psm: 11, signal });

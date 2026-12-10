@@ -10,6 +10,7 @@ import receipts from '@uma/feature-receipts';
 import skills from '@uma/feature-skills';
 import goal from '@uma/feature-goal';
 import skillBudget from '@uma/feature-skill-budget';
+import guides from '@uma/feature-guides';
 
 /**
  * 기능 등록표. 새 기능은 여기에 한 줄 추가하면 메뉴·라우트·저장소·intent·백업이 붙는다.
@@ -25,6 +26,7 @@ export const registry: readonly FeatureModule[] = [
   receipts,
   skills,
   goal,
+  guides,
   future,
   skillBudget,
 ];

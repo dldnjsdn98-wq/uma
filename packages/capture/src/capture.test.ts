@@ -1,0 +1,546 @@
+import { describe, expect, it } from 'vitest';
+import type { Frame, RecognitionEvent, ScreenLayout } from '@uma/schema/capture';
+import type {
+  CandidateGroup,
+  FactorCardHit,
+  FrameInfo,
+  LimitBreakRead,
+  OcrEngine,
+} from '@uma/vision';
+import { arraySource } from './sources.ts';
+import { createSampler, rgbaSignature, signatureDistance } from './sampler.ts';
+import { loadScreenProfiles } from './profiles.ts';
+import {
+  createRecognizerRegistry,
+  type AnalyzedFrame,
+  type FrameAnalyzerPort,
+  type RecognizerContext,
+} from './registry.ts';
+import { createCapturePipeline } from './pipeline.ts';
+import { addRange, subtractRanges } from './recognizers/ranges.ts';
+import { ownershipRecognizer, matchScore } from './recognizers/ownership.ts';
+import {
+  cleanOcrText,
+  createNameDictionary,
+  editDistance,
+  factorRecognizer,
+} from './recognizers/factor.ts';
+import { registerDefaultRecognizers } from './index.ts';
+
+const solid = (v: number, w = 32, h = 32) => {
+  const data = new Uint8ClampedArray(w * h * 4).fill(v);
+  return { width: w, height: h, data };
+};
+
+describe('sampler', () => {
+  it('fps를 넘는 프레임과 비슷한 프레임을 건너뛰고 닫는다', async () => {
+    // 30fps 소스 2초 → 3fps면 약 6장, 그중 같은 그림이 이어지면 건너뜀
+    const frames = Array.from({ length: 60 }, (_, i) => solid(i < 30 ? 10 : 200));
+    const s = createSampler(arraySource(frames, { intervalMs: 1000 / 30 }), {
+      fps: 3,
+      keepAliveMs: 10_000,
+    });
+    const out: Frame[] = [];
+    for await (const f of s.frames()) out.push(f);
+    expect(out.map((f) => f.index)).toEqual([0, 30]);
+    expect(s.stats).toMatchObject({ seen: 60, passed: 2 });
+    expect(s.stats.skippedRate + s.stats.skippedSimilar).toBe(58);
+  });
+  it('skipSimilar=false면 시간 간격만 본다, keepAlive가 지나면 같은 그림도 통과', async () => {
+    const frames = Array.from({ length: 12 }, () => solid(50));
+    const a = createSampler(arraySource(frames, { intervalMs: 250 }), {
+      fps: 2,
+      skipSimilar: false,
+    });
+    const got: number[] = [];
+    for await (const f of a.frames()) got.push(f.index);
+    expect(got).toEqual([0, 2, 4, 6, 8, 10]);
+    const b = createSampler(arraySource(frames, { intervalMs: 250 }), {
+      fps: 2,
+      keepAliveMs: 1000,
+    });
+    const got2: number[] = [];
+    for await (const f of b.frames()) got2.push(f.index);
+    expect(got2).toEqual([0, 4, 8]);
+  });
+  it('서명 거리', () => {
+    expect(signatureDistance(rgbaSignature(solid(10)), rgbaSignature(solid(10)))).toBe(0);
+    expect(signatureDistance(rgbaSignature(solid(10)), rgbaSignature(solid(30)))).toBe(20);
+  });
+});
+
+describe('profiles', () => {
+  it('기본 프로필을 검증해 읽고, 틀린 형식은 거부한다', () => {
+    const p = loadScreenProfiles();
+    expect(p.map((x) => x.id)).toEqual(['portrait-9x16', 'portrait-tall']);
+    expect(p[0]!.screens.map((s) => s.kind)).toContain('factor-detail');
+    expect(() => loadScreenProfiles({ schemaVersion: 1, profiles: [] })).toThrow();
+  });
+});
+
+describe('ranges', () => {
+  it('합치기·빼기', () => {
+    expect(addRange([[0, 10]], [5, 20])).toEqual([[0, 20]]);
+    expect(addRange([[0, 10]], [30, 40])).toEqual([
+      [0, 10],
+      [30, 40],
+    ]);
+    expect(
+      subtractRanges(
+        [0, 100],
+        [
+          [20, 30],
+          [50, 200],
+        ],
+      ),
+    ).toEqual([
+      [0, 20],
+      [30, 50],
+    ]);
+    expect(subtractRanges([0, 10], [])).toEqual([[0, 10]]);
+  });
+});
+
+describe('name dictionary', () => {
+  const dict = createNameDictionary([
+    '스피드',
+    '스태미나',
+    '파워',
+    '근성',
+    '지능',
+    '코너 회복○',
+    '직선 가속',
+  ]);
+  it('OCR 오타를 가장 가까운 이름으로 고친다', () => {
+    expect(dict.correct('스피드')).toEqual({ name: '스피드', similarity: 1, ambiguous: false });
+    const sym = createNameDictionary([
+      '장거리 코너○',
+      '장거리 코너◎',
+      '장거리 코너×',
+      '장거리 직선',
+    ]);
+    expect(sym.correct('장거리 코너(')?.name).toBe('장거리 코너○');
+    expect(sym.correct('장거리 코너()')?.name).toBe('장거리 코너○');
+    expect(sym.correct('장거리 코너0@')?.name).toBe('장거리 코너◎');
+    expect(sym.correct('장거리 코너x')?.name).toBe('장거리 코너×');
+    expect(sym.correct('장거리 코너')).toMatchObject({ ambiguous: true });
+    expect(dict.correct('코너 회복0')?.name).toBe('코너 회복○');
+    expect(dict.correct('직선가솟')?.name).toBe('직선 가속');
+    expect(dict.correct('전혀다른말')).toBeNull();
+    expect(dict.correct('a')).toBeNull();
+  });
+  it('편집 거리·정리', () => {
+    expect(editDistance('abc', 'abd')).toBe(1);
+    expect(editDistance('', 'ab')).toBe(2);
+    expect(cleanOcrText(' 스피드 |\n')).toBe('스피드');
+  });
+});
+
+// ── 가짜 분석기: 긴 목록 위에서 창이 움직이는 것처럼 ────────────────────────────
+
+interface FakeItem {
+  id: string;
+  /** 목록 좌표 중심 */
+  x: number;
+  y: number;
+  lb?: 0 | 1 | 2 | 3 | 4;
+}
+
+const ownedLayout: ScreenLayout = {
+  kind: 'owned-cards',
+  probes: [{ at: [0, 0, 1, 0.1], tolerance: 36 }],
+  list: [0, 0.1, 1, 0.8],
+  tile: { width: 0.2, aspect: 1 },
+};
+const supportLayout: ScreenLayout = {
+  ...ownedLayout,
+  kind: 'support-list',
+  limitBreak: {
+    first: [0.2, 1.05],
+    step: 0.2,
+    radius: 0.03,
+    count: 4,
+    lit: [[250, 200, 50]],
+    unlit: [[150, 150, 160]],
+    tolerance: 50,
+  },
+};
+
+/** 프레임마다 { offset, kind }를 주면 그 창에 보이는 항목만 대조 결과로 돌려준다 */
+function fakeAnalyzer(
+  items: FakeItem[],
+  script: { offset: number; kind?: FrameInfo['kind']; scrollOk?: boolean }[],
+) {
+  const W = 500;
+  const H = 1000;
+  const list = { x: 0, y: 100, width: 500, height: 800 };
+  let prevOffset: number | null = null;
+  let prevKind: string | null = null;
+  const matched: { lo: number; hi: number }[] = [];
+  const port: FrameAnalyzerPort & { matched: typeof matched } = {
+    matched,
+    async ingest(frame) {
+      const s = script[frame.index]!;
+      const kind = s.kind ?? 'owned-cards';
+      const layout =
+        kind === 'support-list' ? supportLayout : kind === 'owned-cards' ? ownedLayout : null;
+      const scroll =
+        prevOffset === null || prevKind !== kind
+          ? null
+          : {
+              dy: s.offset - prevOffset,
+              ok: s.scrollOk ?? true,
+              error: s.scrollOk === false ? 40 : 3,
+            };
+      prevOffset = s.offset;
+      prevKind = kind;
+      return {
+        id: frame.index + 1,
+        width: W,
+        height: H,
+        area: { x: 0, y: 0, width: W, height: H },
+        profileId: 'p',
+        kind,
+        layout,
+        list: layout ? list : null,
+        scroll,
+      };
+    },
+    async match(id, rect): Promise<CandidateGroup[]> {
+      const off = script[id - 1]!.offset;
+      const lo = rect.y - list.y + off;
+      const hi = lo + rect.height;
+      matched.push({ lo, hi });
+      const half = 50;
+      return items
+        .filter((it) => it.y - half >= lo && it.y + half <= hi)
+        .map((it) => {
+          const y = it.y - off + list.y;
+          return {
+            x: it.x,
+            y,
+            hits: [
+              { id: it.id, count: 30, ratio: 0.5, x: it.x, y },
+              { id: `${it.id}-alt`, count: 9, ratio: 0.4, x: it.x, y },
+            ],
+          };
+        });
+    },
+    async limitBreaks(id, arts): Promise<LimitBreakRead[]> {
+      const off = script[id - 1]!.offset;
+      return arts.map((a) => {
+        const cy = a.y + a.height / 2 - list.y + off;
+        const it = items.find(
+          (x) => Math.abs(x.y - cy) < 20 && Math.abs(x.x - (a.x + a.width / 2)) < 20,
+        );
+        return { value: it?.lb ?? null, marks: [] };
+      });
+    },
+    async factorCards() {
+      return [];
+    },
+    async factorNames() {
+      return [];
+    },
+    async crop() {
+      return { width: 1, height: 1, data: new Uint8ClampedArray(4) };
+    },
+    release() {},
+    reset() {
+      prevOffset = null;
+      prevKind = null;
+    },
+  };
+  return port;
+}
+
+const grid = (n: number, cols = 4): FakeItem[] =>
+  Array.from({ length: n }, (_, k) => ({
+    id: `c${k}`,
+    x: 60 + (k % cols) * 120,
+    y: 70 + Math.floor(k / cols) * 140,
+    lb: (k % 5) as 0 | 1 | 2 | 3 | 4,
+  }));
+
+async function runFrames(
+  r: ReturnType<typeof ownershipRecognizer>,
+  port: FrameAnalyzerPort,
+  n: number,
+) {
+  const ctx: RecognizerContext = {
+    analyzer: port,
+    ocr: null,
+    signal: new AbortController().signal,
+    options: {},
+  };
+  const events: RecognitionEvent[] = [];
+  let lastKind: string | null = null;
+  for (let k = 0; k < n; k++) {
+    const info = await port.ingest(
+      { index: k, at: k * 333, width: 1, height: 1, pixels: solid(0, 1, 1) },
+      { profiles: [] },
+    );
+    const frame: AnalyzedFrame = {
+      index: k,
+      at: k * 333,
+      info,
+      kindChanged: info.kind !== lastKind,
+    };
+    lastKind = info.kind;
+    if (r.kinds.includes(info.kind)) events.push(...(await r.recognize(frame, ctx)));
+  }
+  return events;
+}
+
+const latest = (events: RecognitionEvent[]) => {
+  const m = new Map<string, Extract<RecognitionEvent, { type: 'candidate' }>>();
+  for (const e of events) if (e.type === 'candidate') m.set(e.key, e);
+  return [...m.values()];
+};
+
+describe('ownershipRecognizer', () => {
+  it('스크롤하며 새로 드러난 부분만 대조하고 같은 카드는 한 번만 낸다', async () => {
+    const items = grid(40); // 10줄, 목록 높이 1400
+    const offsets = [0, 120, 240, 360, 480, 600, 600, 600];
+    const port = fakeAnalyzer(
+      items,
+      offsets.map((offset) => ({ offset })),
+    );
+    const ev = await runFrames(ownershipRecognizer('cards'), port, offsets.length);
+    const cands = latest(ev);
+    expect(cands.map((c) => c.alternatives[0]!.id).sort()).toEqual(items.map((i) => i.id).sort());
+    expect(new Set(cands.map((c) => c.key)).size).toBe(40);
+    expect(cands[0]!.alternatives.map((a) => a.id)).toEqual(['c0', 'c0-alt']);
+    expect(cands[0]!.alternatives[0]!.score).toBe(matchScore(30));
+    // 멈춘 프레임(600 반복)에서는 대조하지 않는다
+    expect(port.matched.length).toBeLessThanOrEqual(6);
+    // 대조 영역이 겹치는 양은 타일 한 줄 남짓
+    const total = port.matched.reduce((s, m) => s + (m.hi - m.lo), 0);
+    expect(total).toBeLessThan(1400 + 800);
+  });
+
+  it('추적이 깨지면 다시 대조하지만 id로 중복을 없앤다', async () => {
+    const items = grid(24);
+    const script = [
+      { offset: 0 },
+      { offset: 300, scrollOk: false },
+      { offset: 0, scrollOk: false },
+    ];
+    const port = fakeAnalyzer(items, script);
+    const ev = await runFrames(ownershipRecognizer('cards'), port, script.length);
+    const cands = latest(ev);
+    expect(cands).toHaveLength(24);
+    expect(cands.find((c) => c.alternatives[0]!.id === 'c0')!.seen).toBe(2);
+  });
+
+  it('서포트 돌파를 프레임 다수결로 정한다', async () => {
+    const items = grid(8);
+    const script = [
+      { offset: 0, kind: 'support-list' as const },
+      { offset: 0, kind: 'support-list' as const },
+      { offset: 10, kind: 'support-list' as const },
+    ];
+    const port = fakeAnalyzer(items, script);
+    const ev = await runFrames(ownershipRecognizer('supports'), port, script.length);
+    const cands = latest(ev);
+    expect(cands).toHaveLength(8);
+    for (const c of cands) {
+      const it = items.find((i) => i.id === c.alternatives[0]!.id)!;
+      expect(c.limitBreak, c.alternatives[0]!.id).toBe(it.lb);
+      expect(c.limitBreakVotes).toBeGreaterThanOrEqual(2);
+    }
+  });
+});
+
+describe('factorRecognizer', () => {
+  it('여러 프레임의 OCR을 다수결로 정하고 표가 모이면 더 읽지 않는다', async () => {
+    const list = { x: 0, y: 100, width: 600, height: 800 };
+    const cards = (off: number): FactorCardHit[] =>
+      [
+        { col: 0, y: 200, stars: 3 as const, color: 'blue' as const },
+        { col: 1, y: 200, stars: 2 as const, color: 'red' as const },
+      ].map((c) => ({
+        column: c.col,
+        name: { x: c.col * 300 + 30, y: c.y - off - 40, width: 250, height: 30 },
+        band: { x: c.col * 300, y: c.y - off, width: 300, height: 20 },
+        center: { x: c.col * 300 + 150, y: c.y - off },
+        stars: c.stars,
+        color: c.color,
+        whiteText: true,
+        background: [0, 0, 0],
+      }));
+    const offsets = [0, 20, 40, 60, 80];
+    let prev: number | null = null;
+    const port: FrameAnalyzerPort = {
+      async ingest(f) {
+        const s = prev === null ? null : { dy: offsets[f.index]! - prev, ok: true, error: 2 };
+        prev = offsets[f.index]!;
+        return {
+          id: f.index + 1,
+          width: 600,
+          height: 1000,
+          area: { x: 0, y: 0, width: 600, height: 1000 },
+          profileId: 'p',
+          kind: 'factor-detail',
+          layout: {
+            kind: 'factor-detail',
+            probes: [{ at: [0, 0, 1, 1], tolerance: 1 }],
+            list: [0, 0.1, 1, 0.8],
+            columns: 2,
+          },
+          list,
+          scroll: s,
+        };
+      },
+      match: async () => [],
+      limitBreaks: async () => [],
+      factorCards: async (id) => cards(offsets[id - 1]!),
+      factorNames: async (_id, cs) =>
+        cs.map((c) => ({
+          width: 1,
+          height: 1,
+          data: new Uint8ClampedArray([c.name.x > 300 ? 1 : 0, 0, 0, 255]),
+        })),
+      crop: async () => ({ width: 1, height: 1, data: new Uint8ClampedArray(4) }),
+      release() {},
+      reset() {},
+    };
+    // 왼쪽 카드는 한 번 틀리게 읽힌다
+    const reads: Record<number, string[]> = {
+      0: ['스피드', '스피트', '스피드', '스피드'],
+      1: ['중거리', '중거리', '중거리'],
+    };
+    let ocrCalls = 0;
+    const ocr: OcrEngine = {
+      async recognize(img) {
+        ocrCalls++;
+        const x = (img as { data: Uint8ClampedArray }).data[0]!;
+        const text = reads[x]!.shift() ?? '';
+        return { text, lines: [] };
+      },
+      async dispose() {},
+    };
+    const r = factorRecognizer();
+    const ctx: RecognizerContext = {
+      analyzer: port,
+      ocr,
+      signal: new AbortController().signal,
+      options: { factorNames: ['스피드', '중거리', '스태미나'] },
+    };
+    const events: RecognitionEvent[] = [];
+    for (let k = 0; k < offsets.length; k++) {
+      const info = await port.ingest(
+        { index: k, at: k, width: 1, height: 1, pixels: solid(0, 1, 1) },
+        { profiles: [] },
+      );
+      events.push(...(await r.recognize({ index: k, at: k, info, kindChanged: k === 0 }, ctx)));
+    }
+    const last = new Map<string, Extract<RecognitionEvent, { type: 'factor' }>>();
+    for (const e of events) if (e.type === 'factor') last.set(e.key, e);
+    const got = [...last.values()].map((e) => [e.name, e.stars, e.color, e.conflict]);
+    expect(got).toEqual([
+      ['스피드', 3, 'blue', false],
+      ['중거리', 2, 'red', false],
+    ]);
+    // 카드당 3표(스피트는 사전으로 스피드가 되므로 3번에 끝)
+    expect(ocrCalls).toBe(6);
+    expect(r.finish?.(99)).toEqual([{ type: 'list-end', at: 99, target: 'factors' }]);
+  });
+});
+
+describe('pipeline', () => {
+  it('화면이 바뀔 때 screen 사건, 맡은 인식기만 부르고 끝에 finish', async () => {
+    const items = grid(8);
+    const script = [{ offset: 0 }, { offset: 0, kind: 'other' as const }, { offset: 0 }];
+    const port = fakeAnalyzer(items, script);
+    const registry = createRecognizerRegistry();
+    const off = registerDefaultRecognizers(registry);
+    expect(registry.ids()).toEqual(['ownership:cards', 'ownership:supports', 'factor']);
+    const events: RecognitionEvent[] = [];
+    const frames = script.map((_, i) => solid(i * 60));
+    const p = createCapturePipeline({
+      source: arraySource(frames, { intervalMs: 1000 }),
+      analyzer: port,
+      profiles: [],
+      registry,
+      onEvent: (e) => events.push(e),
+    });
+    await p.run();
+    expect(
+      events.filter((e) => e.type === 'screen').map((e) => (e as { kind: string }).kind),
+    ).toEqual(['owned-cards', 'other', 'owned-cards']);
+    expect(latest(events)).toHaveLength(8);
+    expect(events.at(-1)).toMatchObject({ type: 'list-end', target: 'cards' });
+    expect(p.stats.processed).toBe(3);
+    expect(p.stats.byKind).toEqual({ 'owned-cards': 2, other: 1 });
+    off();
+    expect(registry.ids()).toEqual([]);
+  });
+
+  it('녹화 영상은 멈춘 동안 다음 프레임을 당기지 않고, 재개하면 이어서 처리한다', async () => {
+    const port = fakeAnalyzer(
+      grid(4),
+      Array.from({ length: 6 }, () => ({ offset: 0 })),
+    );
+    let pulled = 0;
+    const base = arraySource(
+      Array.from({ length: 6 }, (_, i) => solid(i * 40)),
+      { intervalMs: 1000 },
+    );
+    const source = {
+      ...base,
+      kind: 'video' as const,
+      async *frames() {
+        for await (const f of base.frames()) {
+          pulled++;
+          yield f;
+        }
+      },
+    };
+    let n = 0;
+    const p = createCapturePipeline({
+      source,
+      analyzer: port,
+      profiles: [],
+      registry: createRecognizerRegistry(),
+      onEvent: () => {},
+      onFrame: () => {
+        if (++n === 2) p.pause();
+      },
+    });
+    const done = p.run();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(p.stats.processed).toBe(2);
+    expect(pulled).toBe(2);
+    p.resume();
+    await done;
+    expect(p.stats.processed).toBe(6);
+  });
+
+  it('실시간 캡처는 멈춘 동안 프레임을 버린다', async () => {
+    const port = fakeAnalyzer(
+      grid(4),
+      Array.from({ length: 10 }, () => ({ offset: 0 })),
+    );
+    const registry = createRecognizerRegistry();
+    let n = 0;
+    const p = createCapturePipeline({
+      source: arraySource(
+        Array.from({ length: 10 }, (_, i) => solid(i * 20)),
+        // 실시간 창 캡처: 멈춘 동안 들어온 프레임은 버린다
+        { intervalMs: 1000, kind: 'window' },
+      ),
+      analyzer: port,
+      profiles: [],
+      registry,
+      onEvent: () => {},
+      onFrame: () => {
+        n++;
+        if (n === 2) p.pause();
+      },
+    });
+    await p.run();
+    expect(p.stats.processed).toBe(2);
+    expect(p.paused).toBe(true);
+  });
+});

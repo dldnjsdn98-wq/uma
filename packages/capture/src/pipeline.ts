@@ -1,0 +1,188 @@
+/**
+ * 캡처 파이프라인: FrameSource → 샘플러 → 분석기(판별·스크롤) → 화면 종류별 인식기 → 사건.
+ * 프레임은 한 번에 하나씩 처리한다(처리 중에는 다음 프레임을 당겨 오지 않아 밀린 프레임이 쌓이지 않는다).
+ * 프레임은 메모리에서만 다루고 저장·전송하지 않는다.
+ */
+import type {
+  Frame,
+  FrameSource,
+  NormRect,
+  RecognitionEvent,
+  ScreenKind,
+  ScreenProfile,
+} from '@uma/schema/capture';
+import type { FrameInfo } from '@uma/vision';
+import { createSampler, type SamplerOptions, type SamplerStats } from './sampler.ts';
+import type {
+  FrameAnalyzerPort,
+  RecognizerOptions,
+  RecognizerRegistry,
+  ScreenRecognizer,
+} from './registry.ts';
+import type { OcrEngine } from '@uma/vision';
+
+export interface PipelineOptions {
+  source: FrameSource;
+  analyzer: FrameAnalyzerPort;
+  profiles: readonly ScreenProfile[];
+  registry: RecognizerRegistry;
+  ocr?: OcrEngine | null;
+  sampler?: SamplerOptions;
+  recognizer?: RecognizerOptions;
+  /** 사용자가 지정한 인식 영역(프레임마다 다시 읽는다). null이면 자동 */
+  manualArea?: () => NormRect | null;
+  onEvent(e: RecognitionEvent): void;
+  /**
+   * 분석기로 넘기기 직전(소유권이 넘어가기 전). 미리보기 축소본을 만들 때 쓴다.
+   * 프레임을 닫거나 보관하지 말 것(필요하면 createImageBitmap으로 작은 사본을 만든다).
+   */
+  beforeIngest?(frame: Frame): void | Promise<void>;
+  /** 프레임 하나를 처리할 때마다(상태 표시) */
+  onFrame?(info: FrameInfo, stats: PipelineStats): void;
+}
+
+export interface PipelineStats {
+  sampler: SamplerStats;
+  processed: number;
+  /** 화면 종류별 처리 프레임 수 */
+  byKind: Partial<Record<ScreenKind, number>>;
+  /** 마지막 프레임 처리 시간(ms, 분석+인식) */
+  lastMs: number;
+  /** 처리 중 오류 수(프레임 하나가 실패해도 계속한다) */
+  errors: number;
+}
+
+export interface CapturePipeline {
+  /** 소스가 끝나거나 stop()할 때까지 */
+  run(): Promise<void>;
+  pause(): void;
+  resume(): void;
+  readonly paused: boolean;
+  stop(): void;
+  readonly stats: PipelineStats;
+}
+
+export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
+  const controller = new AbortController();
+  const sampler = createSampler(o.source, o.sampler);
+  const recognizers: ScreenRecognizer[] = o.registry.instantiate();
+  const stats: PipelineStats = {
+    sampler: sampler.stats,
+    processed: 0,
+    byKind: {},
+    lastMs: 0,
+    errors: 0,
+  };
+  let paused = false;
+  /** 재개 뒤 다음 프레임 전에 스크롤 기준을 버린다(처리 중인 프레임은 건드리지 않음) */
+  let resetPending = false;
+  /** 녹화 영상·이미지는 멈춘 동안 다음 프레임을 당기지 않는다(건너뛰지 않게) */
+  let wake: (() => void) | null = null;
+  const holdsWhilePaused = o.source.kind === 'video' || o.source.kind === 'images';
+  let lastKind: ScreenKind | null = null;
+  let lastAt = 0;
+  const forKind = (k: ScreenKind) => recognizers.filter((r) => r.kinds.includes(k));
+  const ctx = {
+    analyzer: o.analyzer,
+    ocr: o.ocr ?? null,
+    signal: controller.signal,
+    options: o.recognizer ?? {},
+  };
+
+  return {
+    stats,
+    get paused() {
+      return paused;
+    },
+    pause() {
+      paused = true;
+    },
+    resume() {
+      if (!paused) return;
+      paused = false;
+      // 멈춘 사이 화면이 바뀌었을 수 있다: 다음 프레임 전에 스크롤 기준을 버린다
+      resetPending = true;
+      wake?.();
+    },
+    stop() {
+      controller.abort();
+      o.source.stop();
+      wake?.();
+    },
+    async run() {
+      o.analyzer.reset();
+      const it = sampler.frames()[Symbol.asyncIterator]();
+      const frames = {
+        [Symbol.asyncIterator]: () => ({
+          async next() {
+            // 영상·이미지: 멈춘 동안 다음 프레임을 만들지 않는다
+            while (paused && holdsWhilePaused && !controller.signal.aborted)
+              await new Promise<void>((r) => (wake = r));
+            wake = null;
+            return it.next();
+          },
+          return: () => it.return?.() ?? Promise.resolve({ done: true as const, value: undefined }),
+        }),
+      };
+      try {
+        for await (const frame of frames) {
+          if (controller.signal.aborted) {
+            if (!('data' in frame.pixels)) frame.pixels.close();
+            break;
+          }
+          if (paused) {
+            if (!('data' in frame.pixels)) frame.pixels.close();
+            continue;
+          }
+          if (resetPending) {
+            resetPending = false;
+            o.analyzer.reset();
+            lastKind = null;
+          }
+          const started = performance.now();
+          try {
+            await o.beforeIngest?.(frame);
+          } catch {
+            /* 미리보기 실패는 무시 */
+          }
+          let info: FrameInfo;
+          try {
+            info = await o.analyzer.ingest(frame, {
+              profiles: o.profiles,
+              manualArea: o.manualArea?.() ?? null,
+            });
+          } catch {
+            stats.errors++;
+            continue;
+          }
+          lastAt = frame.at;
+          const kindChanged = info.kind !== lastKind;
+          if (kindChanged) {
+            o.onEvent({ type: 'screen', at: frame.at, kind: info.kind, profileId: info.profileId });
+            lastKind = info.kind;
+          }
+          for (const r of forKind(info.kind)) {
+            try {
+              const events = await r.recognize(
+                { index: frame.index, at: frame.at, info, kindChanged },
+                ctx,
+              );
+              for (const e of events) o.onEvent(e);
+            } catch (e) {
+              if (controller.signal.aborted) break;
+              stats.errors++;
+              void e;
+            }
+          }
+          o.analyzer.release(info.id);
+          stats.processed++;
+          stats.byKind[info.kind] = (stats.byKind[info.kind] ?? 0) + 1;
+          stats.lastMs = performance.now() - started;
+          o.onFrame?.(info, stats);
+        }
+      } finally {
+        for (const r of recognizers) for (const e of r.finish?.(lastAt) ?? []) o.onEvent(e);
+      }
+    },
+  };
+}

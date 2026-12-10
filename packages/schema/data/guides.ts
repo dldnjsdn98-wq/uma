@@ -1,14 +1,24 @@
 import { z } from 'zod';
-import { IsoDate, dataFile } from './common';
+import { IsoDate, NumericId, dataFile } from './common';
 
-/** 공략 매니페스트(guides/manifest.json). 공략 본문 경로는 file(데이터 루트 기준). */
+/**
+ * 공략 데이터(GDE, T08).
+ *
+ * - 매니페스트 `guides/manifest.json`: 공략 목록. 빌드(`pnpm build:data`)가 공략 파일을 모아 만든다.
+ * - 공략 파일 `guides/{eventId}/{slug}.json`: 아래 `GuideFile`. 새 공략은
+ *   `tools/build-data/sources/guides/{eventId}/{slug}.json`에 이 형식으로 넣기만 하면 등록된다
+ *   (작성법: packages/features/guides/README.md).
+ */
+export const GuideKind = z.enum(['campaign', 'revision']);
+export type GuideKind = z.infer<typeof GuideKind>;
+
 export const GuideEntry = z
   .object({
-    /** 'cm39/campaign' 같은 고유 키 */
-    key: z.string(),
+    /** '{eventId}/{slug}' 고유 키(파일 경로와 같다) */
+    key: z.string().regex(/^[a-z0-9-]+\/[a-z0-9-]+$/),
     eventId: z.string(),
-    /** campaign = 대회 공략(주자·그룹·인자작 서포트·본육성 프리셋), revision = 특정 글 기반 덱 오버레이 */
-    kind: z.enum(['campaign', 'revision']),
+    /** campaign = 주자별 대회 공략, revision = 특정 글 기반 편성 선택안 */
+    kind: GuideKind,
     title: z.string(),
     /** 데이터 루트 기준 상대 경로(guides/{eventId}/…) */
     file: z.string(),
@@ -20,17 +30,128 @@ export type GuideEntry = z.infer<typeof GuideEntry>;
 export const GuidesManifest = dataFile(GuideEntry);
 export type GuidesManifest = z.infer<typeof GuidesManifest>;
 
+/** 각질: 'escape' = 대도주, '1'~'4' = 도주·선행·선입·추입(`@uma/schema/goal`의 GoalPace와 같은 값) */
+export const GuidePace = z.enum(['escape', '1', '2', '3', '4']);
+export type GuidePace = z.infer<typeof GuidePace>;
+
+/** 스킬 참조. 이름은 원문 표기, id는 스킬 데이터와 맞춘 값(못 맞추면 null — 표시만 하고 지정에서는 뺀다) */
+export const GuideSkillRef = z
+  .object({ id: NumericId.nullable(), name: z.string().min(1) })
+  .strict();
+export type GuideSkillRef = z.infer<typeof GuideSkillRef>;
+
+/** 원문·참고 링크 */
+export const GuideLink = z.object({ label: z.string().min(1), url: z.string().url() }).strict();
+export type GuideLink = z.infer<typeof GuideLink>;
+
 /**
- * 공략 본문은 공략마다 구조가 다르다(T08에서 일반화). 여기서는 공통 머리만 검증하고
- * 본문(body)은 원본 구조를 보존한다.
+ * 서포트 편성 프리셋.
+ * - purpose: main = 본육성 덱, factor = 인자작 덱(부모 육성용)
+ * - cards: 서포트 id 6장(순서 = 슬롯). rental은 그중 대여 칸으로 둘 카드(없으면 null)
+ * - targets: 이 편성으로 노리는 스킬
  */
-export const GuideFile = z
+export const GuideDeckPreset = z
   .object({
-    schemaVersion: z.literal(1),
-    key: z.string(),
-    eventId: z.string(),
-    kind: z.enum(['campaign', 'revision']),
-    body: z.record(z.string(), z.unknown()),
+    id: z.string().regex(/^[a-z0-9-]+$/),
+    label: z.string().min(1),
+    purpose: z.enum(['main', 'factor']),
+    cards: z.array(NumericId).length(6),
+    rental: NumericId.nullable(),
+    targets: z.array(GuideSkillRef),
+    note: z.string().nullable(),
+    source: z.string().url().nullable(),
   })
   .strict();
+export type GuideDeckPreset = z.infer<typeof GuideDeckPreset>;
+
+/**
+ * 각질 그룹: 같은 각질 주자가 함께 쓰는 스킬 목록.
+ * required → 목표의 필수 스킬, recommended·conditional은 표시와 덱 설계 대상, parentSkills = 계승기.
+ * presets는 주자를 가리지 않는 편성(예: 선행 공통 인자작 편성)이다.
+ */
+export const GuideGroup = z
+  .object({
+    id: z.string().regex(/^[a-z0-9-]+$/),
+    pace: GuidePace,
+    note: z.string().nullable(),
+    source: z.string().url().nullable(),
+    required: z.array(GuideSkillRef),
+    recommended: z.array(GuideSkillRef),
+    conditional: z.array(GuideSkillRef),
+    parentSkills: z.array(GuideSkillRef),
+    presets: z.array(GuideDeckPreset),
+  })
+  .strict();
+export type GuideGroup = z.infer<typeof GuideGroup>;
+
+/** 공략 주자. 각질은 그룹(group = GuideGroup.id)을 따른다 */
+export const GuideRunner = z
+  .object({
+    /** 육성 카드 id(6자리) */
+    cardId: NumericId,
+    /** 원문 표기 이름(카드 데이터에 없을 때 대신 보인다) */
+    name: z.string().min(1),
+    group: z.string(),
+    /** 주자 조건(진화·고유 발동 조건 등) */
+    condition: z.string().nullable(),
+    conditionSource: z.string().url().nullable(),
+    presets: z.array(GuideDeckPreset),
+  })
+  .strict();
+export type GuideRunner = z.infer<typeof GuideRunner>;
+
+export const GuideScenario = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    status: z.string().nullable(),
+    source: z.string().url().nullable(),
+  })
+  .strict();
+export type GuideScenario = z.infer<typeof GuideScenario>;
+
+/** 공략 본문(schemaVersion 2, T08에서 일반화). 목표 대상은 eventId(대회 데이터 competitions.json의 id)다 */
+export const GuideFile = z
+  .object({
+    schemaVersion: z.literal(2),
+    key: z.string().regex(/^[a-z0-9-]+\/[a-z0-9-]+$/),
+    eventId: z.string().min(1),
+    kind: GuideKind,
+    title: z.string().min(1),
+    /** 원문 게시 시각(ISO 8601, 모르면 null) */
+    publishedAt: z.string().nullable(),
+    checkedAt: IsoDate.nullable(),
+    links: z.array(GuideLink),
+    scenario: GuideScenario.nullable(),
+    groups: z.array(GuideGroup).min(1),
+    runners: z.array(GuideRunner),
+    /** 공략이 권하는 계승기와 그 스킬을 가진 카드 */
+    inherited: z
+      .array(
+        z
+          .object({ id: NumericId.nullable(), name: z.string(), cards: z.array(NumericId) })
+          .strict(),
+      )
+      .default([]),
+    /** 인자작 서포트 후보 */
+    factorSupports: z.array(NumericId).default([]),
+    notes: z.array(z.string()).default([]),
+  })
+  .strict()
+  .superRefine((g, ctx) => {
+    const groups = new Set(g.groups.map((x) => x.id));
+    if (groups.size !== g.groups.length)
+      ctx.addIssue({ code: 'custom', message: '그룹 id가 겹친다', path: ['groups'] });
+    g.runners.forEach((r, i) => {
+      if (!groups.has(r.group))
+        ctx.addIssue({ code: 'custom', message: `없는 그룹: ${r.group}`, path: ['runners', i] });
+    });
+    const presets = (list: readonly GuideDeckPreset[], path: (string | number)[]) =>
+      list.forEach((p, i) => {
+        if (p.rental && !p.cards.includes(p.rental))
+          ctx.addIssue({ code: 'custom', message: '대여 카드가 편성에 없다', path: [...path, i] });
+      });
+    g.groups.forEach((x, i) => presets(x.presets, ['groups', i, 'presets']));
+    g.runners.forEach((r, i) => presets(r.presets, ['runners', i, 'presets']));
+  });
 export type GuideFile = z.infer<typeof GuideFile>;

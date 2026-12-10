@@ -8,6 +8,7 @@ export {
   AbortError,
   DEFAULT_MATCH_PARAMS,
   createOrbMatcher,
+  createPooledOrbMatcher,
   featureCount,
   resolveOpenCv,
   type FeatureMatcher,
@@ -19,3 +20,9 @@ export {
 } from './orb.ts';
 export * from './stitch.ts';
 export * from './ocr.ts';
+export * from './screen.ts';
+export * from './limit-break.ts';
+export * from './track.ts';
+export * from './factor.ts';
+export * from './analyzer.ts';
+export { createLshIndex, hamming, type LshIndex, type LshOptions } from './lsh.ts';
