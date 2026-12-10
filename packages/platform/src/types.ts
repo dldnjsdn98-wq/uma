@@ -151,6 +151,35 @@ export interface PlatformFolderWatch {
   start(onFiles: (files: File[]) => void): () => void;
 }
 
+/** 오버레이 창 이름(창마다 보여 줄 화면). 지금은 육성 도우미(T15)만 */
+export type OverlayPage = 'training';
+
+export interface OverlayOpenOptions {
+  /** 클릭 통과(마우스가 아래 게임 창으로 간다). 기본 false */
+  clickThrough?: boolean;
+}
+
+export interface OverlayState {
+  open: boolean;
+  clickThrough: boolean;
+}
+
+/**
+ * 항상 위 작은 창(오버레이, capability `overlayWindow`, T15·T19). 게임 창 옆에 붙여 두는 표시 전용 창이다.
+ * 내용은 앱 창이 `publish`로 보낸 직렬화 가능한 값만 그린다(오버레이는 저장소·캡처에 손대지 않는다).
+ * 데스크톱: 테두리 없는 BrowserWindow(위치·크기 기억), 같은 출처 BroadcastChannel로 내용 전달.
+ */
+export interface PlatformOverlay {
+  /** 열기(이미 열려 있으면 앞으로). 열었으면 true */
+  open(page: OverlayPage, opts?: OverlayOpenOptions): Promise<boolean>;
+  close(): Promise<void>;
+  setClickThrough(on: boolean): Promise<void>;
+  /** 열림·클릭 통과 상태가 바뀔 때(사용자가 오버레이를 직접 닫아도). 돌려준 함수로 끊는다 */
+  onState(cb: (s: OverlayState) => void): () => void;
+  /** 오버레이에 보여 줄 내용. 마지막 값을 기억했다가 오버레이가 새로 열리면 다시 보낸다 */
+  publish(page: OverlayPage, data: unknown): void;
+}
+
 /**
  * 플랫폼 차이를 감추는 인터페이스. 기능 코드는 `@uma/runtime`의 `usePlatform()`으로 받는다.
  * 화면 캡처(capture)는 T04가 채웠다. 오버레이 창은 T15·T19가 이 인터페이스에 더한다(계약 변경).
@@ -174,6 +203,8 @@ export interface Platform {
   readonly capture?: PlatformCapture;
   /** 스크린샷 폴더 감시(데스크톱, T10b) */
   readonly folderWatch?: PlatformFolderWatch;
+  /** 항상 위 오버레이 창(데스크톱 T15, 안드로이드 버블 T19). `has('overlayWindow')`일 때만 */
+  readonly overlay?: PlatformOverlay;
 }
 
 export function capabilitySet(caps: readonly Capability[]): Pick<Platform, 'capabilities' | 'has'> {

@@ -1,0 +1,186 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/preact';
+import { validateFeatures } from '@uma/runtime';
+import {
+  buildEventIndex,
+  buildSkillDictionary,
+  replay,
+  summarizeChoice,
+  type TrainingEntry,
+  type TrainingEntryBody,
+} from '@uma/domain/training';
+import type { TrainingEvent, TrainingEventsFile } from '@uma/schema/data';
+import type { GoalProfile } from '@uma/schema/goal';
+import feature from './index.ts';
+import {
+  describeChoice,
+  isOverlaySnapshot,
+  overlaySnapshot,
+  sameDeck,
+  statTotal,
+  summarize,
+  turnLabel,
+} from './model.ts';
+import { OverlayView } from './Overlay.tsx';
+
+const event: TrainingEvent = {
+  id: 's30001-00000001',
+  nameKo: '모퉁이에선 조심할게요!',
+  step: null,
+  condition: null,
+  jpRef: null,
+  choices: [
+    {
+      index: 0,
+      label: '지금 힘을 다 안 쓰는 게 좋아',
+      kind: 'choice',
+      outcomes: [
+        {
+          when: null,
+          rewards: [
+            { type: 'stat', stat: 'speed', value: 10 },
+            { type: 'skillHint', skillId: '200762', nameKo: '외장 탱크', hintLv: 1 },
+          ],
+          raw: [],
+        },
+      ],
+    },
+    {
+      index: 1,
+      label: '서둘러 가봐',
+      kind: 'choice',
+      outcomes: [
+        {
+          when: null,
+          rewards: [
+            { type: 'energy', value: -20, max: -5 },
+            { type: 'skillPt', value: 20 },
+          ],
+          raw: [],
+        },
+      ],
+    },
+  ],
+};
+const file = {
+  schemaVersion: 1,
+  meta: {},
+  attribution: { text: '이벤트 데이터: 인벤 우마무스메 DB', url: 'u', checkedAt: '2026-12-10' },
+  owner: { kind: 'support', id: '30001' },
+  idCheck: { status: 'match', invenName: 'x' },
+  commonEventIds: [],
+  items: [event, { ...event, id: 's30001-00000002', nameKo: '다른 이벤트', choices: [] }],
+} as unknown as TrainingEventsFile;
+const index = buildEventIndex({ supports: [{ id: '30001', file }, null, null, null, null, null] });
+const skills = buildSkillDictionary([{ id: '200762', name: '외장 탱크', cost: 180 }]);
+const profile = {
+  index: { '200762': 0 },
+  skills: [{ grade: 'core' }],
+} as unknown as GoalProfile;
+
+let seq = 0;
+const E = (key: string, body: TrainingEntryBody) =>
+  ({ ...body, key, seq: ++seq, at: seq }) as TrainingEntry;
+const log = [
+  E('deck', { kind: 'deck', deck: { trainee: '100101', supports: ['30001'] } }),
+  E('hud:1', {
+    kind: 'hud',
+    dateText: '클래식급 4월 후반',
+    stats: [300, 200, 250, 150, 220],
+    skillPt: 340,
+    moodText: '호조',
+    energy: 70,
+    turnsLeft: 40,
+  }),
+  E('event:1', { kind: 'event', title: '모퉁이에선 조심할게요!', choices: ['a', 'b'] }),
+  E('hint:1', { kind: 'hint', text: '외장 탱크의 힌트 Lv이 올랐다!' }),
+];
+const state = replay(log, { events: index, skills });
+
+describe('육성 도우미 FeatureModule', () => {
+  it('등록표 검사 통과, 육성 메뉴, 받는 intent 없음', () => {
+    expect(validateFeatures([feature])).toEqual([]);
+    expect(feature.nav).toEqual({ group: 'train' });
+    expect(feature.intents).toBeUndefined();
+    expect(feature.storage?.map((s) => s.name)).toEqual(['training.sessions', 'training.settings']);
+  });
+});
+
+describe('표시 계산', () => {
+  it('선택지 문장', () => {
+    expect(describeChoice(summarizeChoice(event.choices[0]!))).toEqual([
+      '스피드 +10',
+      '힌트 외장 탱크 Lv1',
+    ]);
+    expect(describeChoice(summarizeChoice(event.choices[1]!))).toEqual([
+      '체력 -20~-5',
+      '스킬 Pt +20',
+    ]);
+  });
+
+  it('턴 이름', () => {
+    expect(turnLabel(32)).toBe('클래식 4월 후반');
+    expect(turnLabel(1)).toBe('주니어 1월 전반');
+    expect(turnLabel(74)).toBe('파이널즈 2');
+    expect(turnLabel(null)).toBeNull();
+  });
+
+  it('오버레이 내용: 이벤트 화면일 때만 선택지, 목표 스킬 강조, 남은 이벤트', () => {
+    const base = {
+      state,
+      live: 'on' as const,
+      events: index,
+      skills,
+      profile,
+      names: { support: () => '서포트 A', card: () => '육성마' },
+      attribution: file.attribution.text,
+    };
+    const off = overlaySnapshot({ ...base, eventOnScreen: false });
+    expect(off.event).toBeNull();
+    expect(off.turn).toMatchObject({ label: '클래식 4월 후반', skillPt: 340, mood: '호조' });
+    expect(off.hints).toEqual([{ name: '외장 탱크', lv: 1, important: true, uncertain: false }]);
+    expect(off.remaining).toEqual([{ label: '서포트 A', remaining: 1, total: 2, important: 0 }]);
+    const on = overlaySnapshot({ ...base, eventOnScreen: true });
+    expect(on.event!.choices[0]).toMatchObject({
+      important: true,
+      effects: ['스피드 +10', '힌트 외장 탱크 Lv1'],
+    });
+    // 직렬화해도 같다(BroadcastChannel로 보냄)
+    expect(JSON.parse(JSON.stringify(on))).toEqual(on);
+    expect(isOverlaySnapshot(on)).toBe(true);
+    expect(isOverlaySnapshot({ v: 2 })).toBe(false);
+  });
+
+  it('기록 요약과 같은 덱 비교', () => {
+    const sum = summarize(state);
+    expect(sum).toMatchObject({ trainee: '100101', lastTurn: 32, hints: 1, ended: false });
+    expect(statTotal(sum.stats)).toBe(1120);
+    expect(sameDeck(sum, { ...sum, supports: [...sum.supports].reverse() })).toBe(true);
+    expect(sameDeck(sum, { ...sum, trainee: '100102' })).toBe(false);
+  });
+});
+
+describe('오버레이 화면', () => {
+  it('턴·선택지·힌트·남은 이벤트를 그린다', () => {
+    const snap = overlaySnapshot({
+      state,
+      live: 'on',
+      eventOnScreen: true,
+      events: index,
+      skills,
+      profile,
+      names: null,
+      attribution: '이벤트 데이터: 인벤 우마무스메 DB',
+    });
+    render(<OverlayView snap={snap} clickThrough={false} />);
+    expect(screen.getByText('클래식 4월 후반')).toBeTruthy();
+    expect(screen.getByText('지금 힘을 다 안 쓰는 게 좋아')).toBeTruthy();
+    expect(screen.getByText('외장 탱크 Lv1')).toBeTruthy();
+    expect(screen.getByText('이벤트 데이터: 인벤 우마무스메 DB')).toBeTruthy();
+  });
+  it('내용이 없으면 빈 상태', () => {
+    render(<OverlayView snap={null} clickThrough={false} />);
+    expect(screen.getByText('진행 중인 육성이 없어요')).toBeTruthy();
+  });
+});

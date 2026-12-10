@@ -1,0 +1,37 @@
+{
+  "name": "@uma/feature-training",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./overlay": "./src/overlay-entry.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@preact/signals": "^2.11.4",
+    "@uma/assets": "workspace:*",
+    "@uma/capture": "workspace:*",
+    "@uma/core": "workspace:*",
+    "@uma/data": "workspace:*",
+    "@uma/domain": "workspace:*",
+    "@uma/feature-goal": "workspace:*",
+    "@uma/platform": "workspace:*",
+    "@uma/runtime": "workspace:*",
+    "@uma/schema": "workspace:*",
+    "@uma/storage": "workspace:*",
+    "@uma/ui": "workspace:*",
+    "@uma/vision": "workspace:*",
+    "@uma/workers": "workspace:*",
+    "preact": "^10.29.8",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@testing-library/preact": "^3.2.6",
+    "@types/node": "^22.20.7",
+    "fake-indexeddb": "^6.2.9",
+    "vitest": "^5.1.2"
+  }
+}

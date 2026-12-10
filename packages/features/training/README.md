@@ -1,0 +1,21 @@
+# @uma/feature-training — 육성 도우미(T15, TRN-01~06)
+
+육성 중 게임 화면을 **보기만** 하며 진행(턴·스탯·Pt·의욕), 스킬 힌트 Lv, 카드별 남은 이벤트, 이벤트 선택지 결과를 보여 준다. 입력 자동화·메모리 접근 없음, 프레임은 저장·전송하지 않는다(기록에는 읽은 글자·숫자만).
+
+## 구조
+
+| 파일 | 내용 |
+| --- | --- |
+| `state.ts` | 세션 기록(log) 시그널, 화면 인식 파이프라인(`registerTrainingRecognizers`), 사용자 수정, 오버레이 내용 보내기 |
+| `data.ts` | 도감·스킬 사전·덱 이벤트 대조표(`client.trainingEvents`만 사용, 출처 표기 포함) |
+| `model.ts` | 순수 계산: 선택지 문장, `OverlaySnapshot`(오버레이·안드로이드 버블 공용), 기록 요약·같은 덱 |
+| `store.ts` | `training.sessions`(keyed: log + summary), `training.settings`(지금 세션·클릭 통과) |
+| `TrainingPage.tsx`, `DeckDialog.tsx` | 화면: 진행(스탯 그래프·타임라인·목표 비중)·힌트·남은 이벤트·이벤트 선택지·기록 |
+| `Overlay.tsx`, `overlay-entry.tsx` | 오버레이 창(`@uma/feature-training/overlay`, 데스크톱 `overlay.html`이 mount) |
+
+- 상태는 언제나 `replay(log, 대조표)`(이벤트 소싱, `@uma/domain/training`). 인식이 틀리면 기록에 `reject`·`assign-*`·`set-*`를 더해 고친다.
+- 보내는 intent: `skillBudget.importCandidates({ hints })`(T13), `factors.addIndividual({ factors, source: 'training' })`(T12). 처리기가 없으면 버튼을 숨긴다.
+- 읽는 selector: `activeGoalProfile`(목표 등급·스탯 비중).
+- 덱·가계도에서 불러오기(T07·T09)는 그 기능이 selector를 내면 `DeckDialog`에 붙인다.
+
+캡처: `docs/*.png`(라이트·다크, 합성 육성 영상을 웹판에 넣어 인식한 결과. 오버레이는 데스크톱 렌더러 빌드).

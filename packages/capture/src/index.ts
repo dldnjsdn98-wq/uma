@@ -35,6 +35,14 @@ export {
   type NameDictionary,
 } from './recognizers/factor.ts';
 export { addRange, subtractRanges, type Range } from './recognizers/ranges.ts';
+export {
+  trainingHudRecognizer,
+  trainingEventRecognizer,
+  trainingHintRecognizer,
+  trainingSkillsRecognizer,
+  trainingStartRecognizer,
+} from './recognizers/training.ts';
+export type { TrainingRecognitionEvent, CandidateAlternative } from '@uma/schema/capture';
 
 import { ownershipRecognizer } from './recognizers/ownership.ts';
 import { factorRecognizer } from './recognizers/factor.ts';
@@ -45,6 +53,30 @@ export function registerDefaultRecognizers(registry: RecognizerRegistry): () => 
   const offs = [
     registry.register('ownership:cards', () => ownershipRecognizer('cards')),
     registry.register('ownership:supports', () => ownershipRecognizer('supports')),
+    registry.register('factor', factorRecognizer),
+  ];
+  return () => offs.forEach((off) => off());
+}
+
+import {
+  trainingEventRecognizer,
+  trainingHintRecognizer,
+  trainingHudRecognizer,
+  trainingSkillsRecognizer,
+  trainingStartRecognizer,
+} from './recognizers/training.ts';
+
+/**
+ * 육성 화면 인식기 5종(T15: HUD·이벤트·힌트·스킬·시작 화면)과 결과 인자(기본 인자 인식기)를 등록한다.
+ * 안드로이드(T19)도 같은 등록을 쓴다. 돌려준 함수로 모두 해제
+ */
+export function registerTrainingRecognizers(registry: RecognizerRegistry): () => void {
+  const offs = [
+    registry.register('training:hud', trainingHudRecognizer),
+    registry.register('training:event', trainingEventRecognizer),
+    registry.register('training:hint', trainingHintRecognizer),
+    registry.register('training:skills', trainingSkillsRecognizer),
+    registry.register('training:start', trainingStartRecognizer),
     registry.register('factor', factorRecognizer),
   ];
   return () => offs.forEach((off) => off());

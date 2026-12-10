@@ -1,0 +1,357 @@
+/**
+ * 육성 도우미 화면 상태(TRN-01~06). 모듈 수준 시그널이라 화면을 오가도 인식이 이어진다.
+ *
+ * - 세션 = 기록(log). 상태는 언제나 `replay(log, 대조표)`로 다시 만든다(이벤트 소싱, domain/training).
+ * - 화면 인식 사건은 기록이 되고(같은 key는 갱신), 사용자 수정도 기록이 된다(거절·지정·표시).
+ * - 프레임은 Worker 메모리에서만 처리하고 저장·전송하지 않는다. 저장되는 것은 읽은 글자·숫자뿐이다.
+ */
+import { batch, computed, effect, signal } from '@preact/signals';
+import { createId, createLogger } from '@uma/core';
+import {
+  createCapturePipeline,
+  createRecognizerRegistry,
+  loadScreenProfiles,
+  registerTrainingRecognizers,
+  type CapturePipeline,
+  type FrameSource,
+  type ScreenKind,
+} from '@uma/capture';
+import {
+  compactLog,
+  EMPTY_DECK,
+  entryFromRecognition,
+  hintsForBudget,
+  nextSeq,
+  replay,
+  type TrainingDeck,
+  type TrainingEntry,
+  type TrainingEntryBody,
+  type TrainingState,
+} from '@uma/domain/training';
+import { ASSET_BASE, getPlatform, intents, keyedStore, persisted } from '@uma/runtime';
+import { absoluteAssetBase, frameAnalyzerClient } from '@uma/workers/vision';
+import { ocrEngine } from '@uma/workers/ocr';
+import { activeGoalProfile } from '@uma/feature-goal/selectors';
+import type { OverlayState } from '@uma/platform';
+import { deckEvents, loadBase, loadDeckEvents, names, skillNames, skills } from './data.ts';
+import { overlaySnapshot, summarize, type OverlaySnapshot } from './model.ts';
+import { sessionsStore, settingsStore, type TrainingSessionRecord } from './store.ts';
+
+const log = createLogger('training');
+
+export const settings = persisted(settingsStore);
+
+// ── 세션 기록 ───────────────────────────────────────────────────────────────
+
+/** 저장된 세션 목록(요약 표시용, 최신순) */
+export const records = signal<TrainingSessionRecord[]>([]);
+export const recordsLoaded = signal(false);
+/** 지금 보는 세션 */
+export const activeId = signal<string | null>(null);
+export const activeLog = signal<TrainingEntry[]>([]);
+let activeCreatedAt = '';
+
+export const state = computed<TrainingState>(() =>
+  replay(activeLog.value, { events: deckEvents.value?.index ?? null, skills: skills.value }),
+);
+
+const sessions = () => keyedStore(sessionsStore);
+
+export async function loadRecords(): Promise<void> {
+  try {
+    const list = await sessions().list();
+    records.value = list.map((x) => x.value).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  } catch (e) {
+    log.warn('기록 읽기 실패', e instanceof Error ? e.name : 'error');
+  }
+  recordsLoaded.value = true;
+}
+
+/** 앱 시작 때 한 번: 기록 목록·지난번 세션 복원, 덱이 바뀌면 이벤트 대조표 */
+export async function initTraining(): Promise<void> {
+  void loadBase();
+  await loadRecords();
+  if (!settings.loaded.value) await settings.reload();
+  const id = settings.value.value.activeId;
+  if (id && !activeId.value) await openSession(id);
+}
+
+effect(() => {
+  const d = state.value.deck;
+  if (d.trainee || d.supports.some(Boolean)) void loadDeckEvents(d);
+});
+
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+function schedulePersist(): void {
+  if (persistTimer) return;
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    void persistNow();
+  }, 1500);
+}
+
+export async function persistNow(): Promise<void> {
+  if (persistTimer) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+  }
+  const id = activeId.value;
+  if (!id) return;
+  const rec: TrainingSessionRecord = {
+    id,
+    createdAt: activeCreatedAt || new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    log: activeLog.value,
+    summary: summarize(state.value),
+  };
+  try {
+    await sessions().put(id, rec);
+    records.value = [rec, ...records.value.filter((r) => r.id !== id)];
+  } catch (e) {
+    log.warn('기록 저장 실패', e instanceof Error ? e.name : 'error');
+  }
+}
+
+/** 기록 하나 더하기. key를 주지 않으면 사용자 기록(새 key) */
+export function append(body: TrainingEntryBody, key?: string): void {
+  if (!activeId.value) return;
+  const entry = {
+    ...body,
+    key: key ?? `m:${createId()}`,
+    seq: nextSeq(activeLog.value),
+    at: Date.now(),
+  } as TrainingEntry;
+  activeLog.value = compactLog([...activeLog.value, entry]);
+  schedulePersist();
+}
+
+/** 새 세션(덱을 주면 사용자 지정 덱으로 시작) */
+export async function startSession(deck?: Partial<TrainingDeck>): Promise<void> {
+  await persistNow();
+  const id = createId('trn');
+  batch(() => {
+    activeId.value = id;
+    activeCreatedAt = new Date().toISOString();
+    activeLog.value = [];
+  });
+  if (deck) append({ kind: 'deck', deck });
+  await settings.update((s) => ({ ...s, activeId: id })).catch(() => undefined);
+  await persistNow();
+}
+
+export async function openSession(id: string): Promise<void> {
+  await persistNow();
+  const rec = records.value.find((r) => r.id === id) ?? (await sessions().get(id));
+  if (!rec) {
+    await settings.update((s) => ({ ...s, activeId: null })).catch(() => undefined);
+    return;
+  }
+  batch(() => {
+    activeId.value = rec.id;
+    activeCreatedAt = rec.createdAt;
+    activeLog.value = compactLog(rec.log);
+  });
+  await settings.update((s) => ({ ...s, activeId: rec.id })).catch(() => undefined);
+}
+
+export async function closeSession(): Promise<void> {
+  await persistNow();
+  stopLive();
+  batch(() => {
+    activeId.value = null;
+    activeLog.value = [];
+  });
+  await settings.update((s) => ({ ...s, activeId: null })).catch(() => undefined);
+}
+
+export async function removeSession(id: string): Promise<void> {
+  if (activeId.value === id) await closeSession();
+  await sessions().delete(id);
+  records.value = records.value.filter((r) => r.id !== id);
+}
+
+export function endSession(): void {
+  append({ kind: 'end' });
+  stopLive();
+  void persistNow();
+}
+
+// ── 사용자 수정 ─────────────────────────────────────────────────────────────
+
+export const editDeck = (deck: Partial<TrainingDeck>) => append({ kind: 'deck', deck });
+export const rejectEntry = (key: string) => append({ kind: 'reject', target: key });
+export const restoreEntry = (key: string) => append({ kind: 'restore', target: key });
+export const setHint = (skillId: string, hintLv: number) =>
+  append({ kind: 'set-hint', skillId, hintLv });
+export const markEvent = (eventId: string, seen: boolean) =>
+  append({ kind: 'mark-event', eventId, seen });
+export const assignEvent = (target: string, eventId: string | null) =>
+  append({ kind: 'assign-event', target, eventId });
+export const assignHint = (target: string, skillId: string | null) =>
+  append({ kind: 'assign-hint', target, skillId });
+export const setTurn = (turn: number, stats: (number | null)[], skillPt?: number | null) =>
+  append({ kind: 'set-turn', turn, stats, ...(skillPt !== undefined ? { skillPt } : {}) });
+
+// ── 다른 기능으로 보내기 ────────────────────────────────────────────────────
+
+export const canSendBudget = () => intents.has('skillBudget.importCandidates');
+export const canSendFactors = () => intents.has('factors.addIndividual');
+
+/** 힌트 → 스킬 구입장 후보(T13). 보낸 개수 */
+export async function sendToBudget(): Promise<number> {
+  const hints = hintsForBudget(state.value);
+  if (!hints.length || !canSendBudget()) return 0;
+  await intents.send('skillBudget.importCandidates', { hints });
+  return hints.length;
+}
+
+/** 결과 인자 → 인자 평가 개체(T12) */
+export async function sendFactors(): Promise<boolean> {
+  const factors = state.value.factors
+    .filter((f) => f.name && f.stars)
+    .map((f) => ({
+      name: f.name!,
+      stars: f.stars!,
+      ...(f.color ? { colorCategory: f.color } : {}),
+      confidence: f.conflict ? 0.5 : 0.9,
+    }));
+  if (!factors.length || !canSendFactors()) return false;
+  await intents.send('factors.addIndividual', { factors, source: 'training' });
+  return true;
+}
+
+// ── 게임 화면 인식 ──────────────────────────────────────────────────────────
+
+export const live = signal<{ source: FrameSource; pipeline: CapturePipeline; conn: string } | null>(
+  null,
+);
+export const paused = signal(false);
+export const ended = signal<'ended' | 'error' | null>(null);
+export const screenKind = signal<ScreenKind | null>(null);
+export const frames = signal(0);
+let generation = 0;
+
+/** 소스로 인식을 시작한다(진행 중 세션이 없으면 새로 만든다) */
+export async function startLive(source: FrameSource): Promise<void> {
+  stopLive();
+  const gen = ++generation;
+  if (!activeId.value) await startSession();
+  await loadBase();
+  if (gen !== generation) {
+    source.stop();
+    return;
+  }
+  const assetBase = absoluteAssetBase(ASSET_BASE);
+  const registry = createRecognizerRegistry();
+  registerTrainingRecognizers(registry);
+  // 연결마다 인식기 key가 처음부터 다시 시작하므로 접두어로 구분한다
+  const conn = `c${Date.now().toString(36)}`;
+  const pipeline = createCapturePipeline({
+    source,
+    analyzer: frameAnalyzerClient(assetBase),
+    profiles: loadScreenProfiles(),
+    registry,
+    ocr: ocrEngine(assetBase),
+    recognizer: { factorNames: skillNames.value },
+    sampler: { fps: 2 },
+    onEvent(e) {
+      if (live.value?.source !== source) return;
+      if (e.type === 'screen') {
+        screenKind.value = e.kind;
+        return;
+      }
+      const x = entryFromRecognition(e);
+      if (x) append(x.body, `${conn}:${x.key}`);
+    },
+    onFrame(_info, stats) {
+      frames.value = stats.processed;
+    },
+  });
+  batch(() => {
+    live.value = { source, pipeline, conn };
+    paused.value = false;
+    ended.value = null;
+    frames.value = 0;
+    screenKind.value = null;
+  });
+  source.onEnded?.((reason) => {
+    if (live.value?.source !== source) return;
+    // 녹화 영상이 끝까지 재생된 것은 정상 종료다
+    if (reason === 'error' || (reason === 'ended' && source.kind !== 'video')) ended.value = reason;
+    stopLive();
+  });
+  void pipeline.run().catch((e) => {
+    log.warn('인식 중단', e instanceof Error ? e.name : 'error');
+    if (live.value?.source === source) ended.value = 'error';
+  });
+}
+
+export function pauseLive(on: boolean): void {
+  const s = live.value;
+  if (!s) return;
+  if (on) s.pipeline.pause();
+  else s.pipeline.resume();
+  paused.value = on;
+}
+
+export function stopLive(): void {
+  generation++;
+  const s = live.value;
+  if (!s) return;
+  s.pipeline.stop();
+  batch(() => {
+    live.value = null;
+    paused.value = false;
+    screenKind.value = null;
+  });
+  void persistNow();
+}
+
+// ── 오버레이 창 ─────────────────────────────────────────────────────────────
+
+export const overlayState = signal<OverlayState>({ open: false, clickThrough: false });
+
+export const snapshot = computed<OverlaySnapshot>(() =>
+  overlaySnapshot({
+    state: activeId.value ? state.value : null,
+    live: live.value ? (paused.value ? 'paused' : 'on') : 'off',
+    eventOnScreen: screenKind.value === 'training-event',
+    events: deckEvents.value?.index ?? null,
+    skills: skills.value,
+    profile: activeGoalProfile.value,
+    names,
+    attribution: deckEvents.value?.attribution ?? null,
+  }),
+);
+
+let overlayWired = false;
+/** 오버레이 상태 구독과 내용 보내기(앱 시작 때 한 번) */
+export function wireOverlay(): (() => void) | undefined {
+  const overlay = getPlatform().overlay;
+  if (!overlay || overlayWired) return undefined;
+  overlayWired = true;
+  const off = overlay.onState((s) => (overlayState.value = s));
+  const stop = effect(() => {
+    const snap = snapshot.value;
+    if (overlayState.value.open) overlay.publish('training', snap);
+  });
+  return () => {
+    off();
+    stop();
+    overlayWired = false;
+  };
+}
+
+export async function toggleOverlay(open: boolean): Promise<void> {
+  const overlay = getPlatform().overlay;
+  if (!overlay) return;
+  if (open) await overlay.open('training', { clickThrough: settings.value.value.clickThrough });
+  else await overlay.close();
+}
+
+export async function setClickThrough(on: boolean): Promise<void> {
+  await settings.update((s) => ({ ...s, clickThrough: on })).catch(() => undefined);
+  await getPlatform().overlay?.setClickThrough(on);
+}
+
+export { EMPTY_DECK };
