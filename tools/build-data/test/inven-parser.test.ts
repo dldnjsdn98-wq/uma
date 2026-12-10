@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EventChoice, TrainingEvent } from '@uma/schema/data';
 import { decodeEntities, textOf } from '../src/collect/inven/html';
 import { parseChoiceHtml, parseRewardLine, splitStep } from '../src/collect/inven/reward-parser';
-import { normalizeEvents, splitCommon, linkJpRefs, legacyEventSummaries } from '../src/collect/inven/normalize';
+import { eventKey, normalizeEvents, splitCommon, linkJpRefs, legacyEventSummaries } from '../src/collect/inven/normalize';
 import { parseInvenList } from '../src/collect/inven/list';
 import { checkOwner, checkSkill } from '../src/collect/inven/id-check';
 
@@ -185,11 +185,11 @@ describe('정규화', () => {
   it('공통 이벤트와 내용이 같으면 분리, 다르면 남김', () => {
     const common = normalizeEvents([raw[1]!], 'g', '0');
     const mine = normalizeEvents([raw[1]!, raw[0]!], 'c', '100101');
-    const split = splitCommon(mine, new Map(common.map((e) => [e.nameKo, e])));
+    const split = splitCommon(mine, new Map(common.map((e) => [eventKey(e), e])));
     expect(split.commonIds).toEqual([common[0]!.id]);
     expect(split.own.map((e) => e.nameKo)).toEqual(['라이스짱이랑 힘낼게!']);
     const changed = normalizeEvents([{ ...raw[1]!, content: [choice('x', '체력+99')] }], 'c', '1');
-    expect(splitCommon(changed, new Map(common.map((e) => [e.nameKo, e]))).variants).toEqual(['우라랑☆시험공부']);
+    expect(splitCommon(changed, new Map(common.map((e) => [eventKey(e), e]))).variants).toEqual(['우라랑☆시험공부']);
   });
   it('legacy 일본어 이벤트와 보상 토큰으로 jpRef 연결', () => {
     const ev = normalizeEvents(raw.slice(0, 2), 's', '30019');
@@ -233,5 +233,34 @@ describe('인벤 마크업 예외', () => {
       { type: 'skillHint', skillId: null, nameKo: '애교○', hintLv: 1, random: true },
       { type: 'skillHint', skillId: '200433', nameKo: '게이트 난동', hintLv: 1, random: true },
     ]);
+  });
+});
+
+describe('리뷰 지적 회귀', () => {
+  it('힌트 레벨 범위 LV+1~3', () => {
+    expect(rewards(`${skill('201352', '선행 직선○')} 힌트 LV+1~3`)).toEqual([{ type: 'skillHint', skillId: '201352', nameKo: '선행 직선○', hintLv: 1, hintLvMax: 3 }]);
+  });
+  it('분기 머리와 스킬 링크가 한 줄', () => {
+    expect(parseRewardLine(`성공 시 : ${skill('200352', '코너 회복○')} 힌트 LV+1`)).toMatchObject({
+      branch: '성공 시',
+      rewards: [{ type: 'skillHint', skillId: '200352', hintLv: 1 }],
+    });
+  });
+  it('문장부호만 남는 분기 머리 "2위： :"', () => {
+    const c = parseChoiceHtml(choice('x', '1위 :', '스피드+10', '2위： :', '스피드+5'), 0).choice!;
+    expect(c.outcomes.map((o) => [o.when, o.rewards.length, o.raw.length])).toEqual([
+      ['1위', 1, 0],
+      ['2위', 1, 0],
+    ]);
+  });
+  it('이름이 같은 연속 공통 이벤트(①②)도 단계별로 분리', () => {
+    const raw = [
+      { name: '① X', content: [choice('(선택지 없음)', '체력+10')] },
+      { name: '② X', content: [choice('(선택지 없음)', '체력+20')] },
+    ];
+    const common = normalizeEvents(raw, 'g', '0');
+    const split = splitCommon(normalizeEvents(raw, 'c', '1'), new Map(common.map((e) => [eventKey(e), e])));
+    expect(split.commonIds).toEqual(common.map((e) => e.id));
+    expect(split.own).toEqual([]);
   });
 });

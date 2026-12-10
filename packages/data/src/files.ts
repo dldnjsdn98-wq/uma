@@ -44,4 +44,4 @@ export const coursePath = (courseKey: string): string => `courses/${courseKey}.j
 export const marginsPath = (courseKey: string): string => `margins/${courseKey}.json`;
 export const guidePath = (key: string): string => `guides/${key}.json`;
 export const trainingEventsPath = (kind: 'support' | 'chara', id: string): string => `events/${kind}/${id}.json`;
-export const TRAINING_EVENTS_COMMON_PATH = 'events/common.json';
+export const TRAINING_EVENTS_COMMON_PATH = DATA_FILES.trainingEventsCommon.path;

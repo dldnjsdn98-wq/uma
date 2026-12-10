@@ -42,6 +42,8 @@ export const EventReward = z.discriminatedUnion('type', [
       skillId: NumericId.nullable(),
       nameKo: z.string(),
       hintLv: z.number().int().positive().nullable(),
+      /** "힌트 LV+1~3"처럼 범위면 최댓값 */
+      hintLvMax: z.number().int().positive().optional(),
       ...RandomFlag,
     })
     .strict(),

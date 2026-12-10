@@ -21,7 +21,8 @@ describe.skipIf(!hasCache)('인벤 수집 재현(캐시 있을 때만)', () => {
     } finally {
       console.log = log;
     }
-    for (const f of ['chara.json', 'support.json', 'common.json', 'REPORT.md']) {
+    // REPORT.md는 generated 카탈로그(이름 대조)에도 의존해 비교하지 않는다
+    for (const f of ['chara.json', 'support.json', 'common.json']) {
       expect(fs.readFileSync(path.join(out, f), 'utf8'), f).toBe(fs.readFileSync(path.join(KR_EVENTS_DIR, f), 'utf8'));
     }
     fs.rmSync(out, { recursive: true });

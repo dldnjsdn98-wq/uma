@@ -72,7 +72,7 @@ export class InvenCache {
     return this.cached(`detail/${type}/${code}.json`, this.refreshAll, { type, code }, async () => {
       const res = await this.send(INVEN_DETAIL, { method: 'POST', body });
       return res.json();
-    });
+    }, Array.isArray);
   }
 
   search(keyword: string): Promise<CacheEntry<unknown>> {
@@ -81,16 +81,24 @@ export class InvenCache {
     return this.cached(`search/${key}.json`, this.refreshAll, { keyword }, async () => {
       const res = await this.send(INVEN_SEARCH, { method: 'POST', body });
       return res.json();
-    });
+    }, Array.isArray);
   }
 
-  private async cached<T>(rel: string, force: boolean, request: Record<string, string>, get: () => Promise<T>): Promise<CacheEntry<T>> {
+  /** `valid`를 통과하지 못한 응답(오류 객체·null 등)은 캐시에 쓰지 않는다 → 다음 실행에서 다시 받는다 */
+  private async cached<T>(
+    rel: string,
+    force: boolean,
+    request: Record<string, string>,
+    get: () => Promise<T>,
+    valid: (v: unknown) => boolean = () => true,
+  ): Promise<CacheEntry<T>> {
     const file = path.join(this.dir, rel);
     if (!force && fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8')) as CacheEntry<T>;
     if (!this.online) throw new Error(`캐시 없음(오프라인): ${rel} — 네트워크 수집을 먼저 실행하세요`);
     const response = await get();
     const entry: CacheEntry<T> = { fetchedAt: new Date().toISOString(), request, response };
-    writeFile(file, JSON.stringify(entry));
+    if (valid(response)) writeFile(file, JSON.stringify(entry));
+    else this.log(`형식이 다른 응답(캐시하지 않음): ${rel}`);
     return entry;
   }
 

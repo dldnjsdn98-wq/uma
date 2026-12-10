@@ -9,7 +9,7 @@
  * - 알아보지 못한 줄은 버리지 않고 해당 분기의 `raw`에 원문 텍스트로 남긴다(리포트에서 집계).
  */
 import type { EventChoice, EventOutcome, EventReward, StatKey } from '@uma/schema/data';
-import { decodeEntities, textOf } from './html';
+import { textOf } from './html';
 
 const STAT: Record<string, StatKey> = { 스피드: 'speed', 스태미나: 'stamina', 파워: 'power', 근성: 'guts', 지능: 'wit' };
 const STEP_MARKS = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
@@ -45,6 +45,9 @@ function range(a: string, b: string | undefined): { value: number; max?: number 
 
 const RANDOM_PREFIX = /^랜덤(?:으로|하게)?\s+/;
 const randomFlag = (random: boolean) => (random ? { random: true as const } : {});
+/** "LV+1~3" → hintLv 1, hintLvMax 3 */
+const hintRange = (a: string, b: string | undefined): { hintLv: number; hintLvMax?: number } =>
+  b === undefined ? { hintLv: Number(a) } : { hintLv: Number(a), hintLvMax: Number(b) };
 const names = (s: string): string[] => [...s.matchAll(/『([^』]+)』/g)].map((x) => x[1]!);
 
 /** 숫자형 보상(스탯·체력·컨디션·스킬 Pt·우정도). 앞의 "랜덤으로"는 떼고 random으로 */
@@ -92,12 +95,14 @@ export function parseRewardLine(html: string): ParsedLine {
   if (!text) return { text };
 
   // 분기 머리: "성공 시 :", "G1 :", "공통 :", "또는" / 같은 줄에 보상이 붙은 "꽝 : 컨디션-1"
-  const head = /^(.{1,30}?)\s*[:：]\s*(.*)$/.exec(text);
-  if (head && !/^정열 존/.test(head[1]!)) {
-    const branch = head[1]!.trim();
-    if (!head[2]) return { text, branch };
-    const rest = parseRewardLine(head[2]);
-    if (rest.rewards) return { text, branch, rewards: rest.rewards };
+  // 콜론은 링크 앞 글자에서만 찾는다(링크 HTML을 살려 둔 채 나머지를 다시 해석)
+  const colon = /^((?:(?!<a\b)[^:：])*)[:：]([\s\S]*)$/.exec(html);
+  const label = colon ? textOf(colon[1]!).replace(/[\s:：]+$/, '') : '';
+  if (colon && label.length >= 1 && label.length <= 30 && !/^정열 존/.test(label)) {
+    const restHtml = colon[2]!;
+    if (!textOf(restHtml).replace(/[\s:：.,·]/g, '')) return { text, branch: label };
+    const rest = parseRewardLine(restHtml);
+    if (rest.rewards) return { text, branch: label, rewards: rest.rewards };
   }
   if (text === '또는') return { text, branch: '또는' };
 
@@ -115,9 +120,9 @@ export function parseRewardLine(html: string): ParsedLine {
     // 링크를 뺀 나머지에서 연결어(랜덤으로·또는·쉼표·『』)를 지우면 "힌트LV+n" 또는 "획득"만 남아야 한다
     const rest = textOf(html.replace(/<a\b[^>]*>[\s\S]*?<\/a>/g, '')).replace(/랜덤(?:으로)?|또는|[,、『』\s]/g, '');
     const rnd = randomFlag(random || links.length > 1);
-    if ((m = /^힌트LV\+(\d+)$/.exec(rest))) {
-      const hintLv = Number(m[1]);
-      return { text, rewards: links.map((l) => ({ type: 'skillHint', ...l, hintLv, ...rnd })) };
+    if ((m = /^힌트LV\+(\d+)(?:~\+?(\d+))?$/.exec(rest))) {
+      const lv = hintRange(m[1]!, m[2]);
+      return { text, rewards: links.map((l) => ({ type: 'skillHint', ...l, ...lv, ...rnd })) };
     }
     if (rest === '획득') return { text, rewards: links.map((l) => ({ type: 'skill', ...l, ...rnd })) };
     return { text };
@@ -127,10 +132,10 @@ export function parseRewardLine(html: string): ParsedLine {
   if (n) return { text, rewards: [n] };
 
   // 링크 없는 스킬 힌트: 『…』 힌트 LV+n / 랜덤으로 『…』 힌트 획득
-  if ((m = /^((?:『[^』]+』\s*(?:또는\s*)?)+)\s*(?:의\s*)?힌트\s*(?:LV\s*\+\s*(\d+)|획득)$/.exec(body))) {
+  if ((m = /^((?:『[^』]+』\s*(?:또는\s*)?)+)\s*(?:의\s*)?힌트\s*(?:LV\s*\+\s*(\d+)(?:\s*~\s*\+?(\d+))?|획득)$/.exec(body))) {
     const list = names(m[1]!);
-    const hintLv = m[2] ? Number(m[2]) : null;
-    return { text, rewards: list.map((nameKo) => ({ type: 'skillHint', skillId: null, nameKo, hintLv, ...randomFlag(random || list.length > 1) })) };
+    const lv = m[2] ? hintRange(m[2], m[3]) : { hintLv: null };
+    return { text, rewards: list.map((nameKo) => ({ type: 'skillHint', skillId: null, nameKo, ...lv, ...randomFlag(random || list.length > 1) })) };
   }
   // 상태 이상 해소
   if ((m = /^(?:상태\s*이상\s*(\d+)\s*개|모든\s*상태\s*이상)\s*(?:해소|회복|치료)$/.exec(body))) {
@@ -195,5 +200,5 @@ export function parseChoiceHtml(html: string, index: number): { choice: EventCho
 
   const none = label === '(선택지 없음)' || label === '';
   const kind: EventChoice['kind'] = none ? 'none' : CONDITION_LABEL.test(label) ? 'condition' : 'choice';
-  return { choice: { index, label: none ? null : decodeEntities(label), kind, outcomes }, condition: null };
+  return { choice: { index, label: none ? null : label, kind, outcomes }, condition: null };
 }

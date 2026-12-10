@@ -14,7 +14,7 @@ import { GENERATED, LEGACY_DATA, SOURCES } from '../../paths';
 import { readJson, writeFile } from '../../util';
 import { InvenCache, INVEN_PAGE } from './client';
 import { fetchInven, type InvenRaw } from './fetch';
-import { legacyEventSummaries, linkJpRefs, normalizeEvents, splitCommon } from './normalize';
+import { eventKey, legacyEventSummaries, linkJpRefs, normalizeEvents, splitCommon } from './normalize';
 import { buildReport } from './report';
 
 export const KR_EVENTS_DIR = path.join(SOURCES, 'training-events-kr');
@@ -55,12 +55,12 @@ export function stringifySource(src: KrEventsSource): string {
 export function normalizeInven(raw: InvenRaw, legacyDir = LEGACY_DATA): { chara: KrOwnerEvents[]; support: KrOwnerEvents[]; common: KrOwnerEvents; variants: string[] } {
   const commonRaw = [...raw.common.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   const commonEvents = normalizeEvents(commonRaw, 'g', '0');
-  const commonByName = new Map(commonEvents.map((e) => [e.nameKo, e]));
+  const commonByKey = new Map(commonEvents.map((e) => [eventKey(e), e]));
   const variants: string[] = [];
 
   const chara = raw.list.umamusume.map((it): KrOwnerEvents => {
     const events = normalizeEvents(raw.umamusume.get(it.code)?.events ?? [], 'c', it.code);
-    const split = splitCommon(events, commonByName);
+    const split = splitCommon(events, commonByKey);
     variants.push(...split.variants.map((n) => `${it.code} ${n}`));
     return { ownerId: it.code, invenName: it.name, invenType: null, commonEventIds: split.commonIds, events: split.own };
   });

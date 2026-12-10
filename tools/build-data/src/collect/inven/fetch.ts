@@ -82,11 +82,11 @@ export async function fetchInven(cache: InvenCache, log: (m: string) => void = (
     for (const group of Array.isArray(e.response) ? e.response : []) {
       if (!group || group.type !== 'common' || !Array.isArray(group.detail)) continue;
       for (const ev of asEvents(group.detail) ?? []) {
-        // 검색어 강조(<span class="highlight">)를 걷어 낸 이름이 키
-        const name = textOf(ev.name);
+        // 키는 강조(<span class="highlight">)를 걷어 낸 이름, 값은 원문(디코드는 정규화에서 한 번만)
+        const name = stripHighlight(ev.name);
         hits++;
-        const content = ev.content.map(stripHighlight);
-        if (!common.has(name)) common.set(name, { name, content });
+        const key = textOf(name);
+        if (!common.has(key)) common.set(key, { name, content: ev.content.map(stripHighlight) });
       }
     }
     searches.push({ keyword, fetchedAt: e.fetchedAt, commonHits: hits });

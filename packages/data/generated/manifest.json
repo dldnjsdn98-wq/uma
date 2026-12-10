@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "3e3e4c4f7bc5a3e5eaed9195cb6e2ec74ed48527e3cd404a21347948a1f1acd4",
+  "contentHash": "133914839b50902ae174e96be6d0589d74e16c9e2853b81a04ee53723f3525f4",
   "files": [
     {
       "path": "affinity.json",
@@ -1762,14 +1762,14 @@
     },
     {
       "path": "events/chara/106901.json",
-      "bytes": 10371,
-      "sha256": "24e3d2c30801e7bdb12e481c78a94b209fd37743cb09877ad7e3d5f684e73618",
+      "bytes": 10423,
+      "sha256": "9aee7ca85bebb4633fb52c88b0b2a9517ee8b5087a0616bb455f4a078cb0641e",
       "items": 17
     },
     {
       "path": "events/chara/106902.json",
-      "bytes": 10357,
-      "sha256": "00e6bf171364a57c29211704f543280e681ad79ff7ca1068f2b8f43f4bbf0f9f",
+      "bytes": 10409,
+      "sha256": "9db0d91ed2e4f5f219fe63696c65b7161bcb7894f54f7c2ecd59b3e723654ec6",
       "items": 17
     },
     {
@@ -2308,14 +2308,14 @@
     },
     {
       "path": "events/support/10021.json",
-      "bytes": 6290,
-      "sha256": "0fa3f5d7abc8d28988c989b528a932223de56b7591bd4d97c6a9c75b5b307e3c",
+      "bytes": 6351,
+      "sha256": "d051ec9e8f8fac3ab70e9f4484028560cdd13715302ec24b13ef4caa02730f42",
       "items": 12
     },
     {
       "path": "events/support/10022.json",
-      "bytes": 6689,
-      "sha256": "88a82539c4de91f5eb78c09ebaa61e19c401f7ec0de03fb5f9193ca935d9efbe",
+      "bytes": 6757,
+      "sha256": "3d95a53f5a5e21fb652b553e1724ad559a2b1c7934074a897bf42d156867738c",
       "items": 12
     },
     {
@@ -2980,8 +2980,8 @@
     },
     {
       "path": "events/support/20004.json",
-      "bytes": 2876,
-      "sha256": "0213f1d4d79d74062309b1a02cbec1855275d24c4cdaa767e388a6def032e35f",
+      "bytes": 2937,
+      "sha256": "5386ed204c98b04688973a3c4b7f30e356945067c453d6dc7fe315389055f898",
       "items": 4
     },
     {
@@ -3550,8 +3550,8 @@
     },
     {
       "path": "events/support/30010.json",
-      "bytes": 3558,
-      "sha256": "954e64a25396689207a0ec7b25c356aaddb8c4f6abea6c1ccc7bc816c0d8fb13",
+      "bytes": 3619,
+      "sha256": "321081f291e13e7674d47b6312eb2cebd730ccaaa27a0e581c25a88ce3d3d0b2",
       "items": 5
     },
     {
@@ -3598,8 +3598,8 @@
     },
     {
       "path": "events/support/30018.json",
-      "bytes": 3281,
-      "sha256": "d4917ad682f6a127e748a5bfcc685422711dc93740159816e7925ced0bf0ecab",
+      "bytes": 3342,
+      "sha256": "8a4ae78272458933eaec0127457ae85dfd501087bcccb5ce907574d7969db047",
       "items": 5
     },
     {
@@ -3640,14 +3640,14 @@
     },
     {
       "path": "events/support/30025.json",
-      "bytes": 3505,
-      "sha256": "35abc6474b042d9e9a074fd21bea7611acf783edb86ecb5d598149312959a13d",
+      "bytes": 3566,
+      "sha256": "00ae1208d9c5790f1547936496dfa794e67891461a981466cd12916395ceeac5",
       "items": 5
     },
     {
       "path": "events/support/30026.json",
-      "bytes": 3888,
-      "sha256": "075d31d15f71894629c7b7bf0ed624f9cf7abd4034eceef488e63651bb2f4ccb",
+      "bytes": 3956,
+      "sha256": "baa5c48166da07d592c9fd01e51f3615f747d8d44b34188ab12b9bdc547f0c22",
       "items": 5
     },
     {
@@ -3658,8 +3658,8 @@
     },
     {
       "path": "events/support/30028.json",
-      "bytes": 3494,
-      "sha256": "8c63295d896574c889d72fe658738a112c62b1f4f3513f410f07d8d2bd6e5dca",
+      "bytes": 3562,
+      "sha256": "c5b52a68e27f7fdba5a502be98003d0ac150c652986928277ba9285fba45edf2",
       "items": 5
     },
     {
@@ -3976,8 +3976,8 @@
     },
     {
       "path": "events/support/30085.json",
-      "bytes": 3787,
-      "sha256": "4e36a8214b39659c58fe8dcf4cbd6674b1783622715eeef0daf7ef00ef37b5b8",
+      "bytes": 3848,
+      "sha256": "8a3e5195e3bb68975a8d36b31918de9138900875ddef5f736e6a2e2ceb6310c6",
       "items": 5
     },
     {
@@ -4072,8 +4072,8 @@
     },
     {
       "path": "events/support/30101.json",
-      "bytes": 3892,
-      "sha256": "c778a1984ebefa337030720f645367bc7f8a0862e2fabbdb6cc4b5fdbd4dec9e",
+      "bytes": 3953,
+      "sha256": "c3eeedd27831efce1d662d4daf8876cd4a769c779c477d90e6cbec5e401ffccc",
       "items": 5
     },
     {
@@ -4120,8 +4120,8 @@
     },
     {
       "path": "events/support/30109.json",
-      "bytes": 3218,
-      "sha256": "7aca54b6c1bf719834df4f88843f4f24134076e1716319c0e305f8ca9edcdd43",
+      "bytes": 3279,
+      "sha256": "171b46d72c8977721375413030089d4ca855fd21278744e1f4dd759a53fe569b",
       "items": 5
     },
     {

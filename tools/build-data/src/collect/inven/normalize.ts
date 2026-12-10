@@ -29,6 +29,9 @@ export function normalizeEvents(raw: RawEvent[], prefix: OwnerPrefix, ownerId: s
   });
 }
 
+/** 공통 이벤트 대조 키: 단계 + 이름(①② 연속 공통 이벤트가 같은 이름이어도 구분) */
+export const eventKey = (e: { step: number | null; nameKo: string }): string => `${e.step ?? ''}|${e.nameKo}`;
+
 /** 내용 비교용 키(id·jpRef 제외) */
 export const contentKey = (e: TrainingEvent): string => JSON.stringify([e.nameKo, e.step, e.condition, e.choices]);
 
@@ -38,14 +41,14 @@ export const contentKey = (e: TrainingEvent): string => JSON.stringify([e.nameKo
  */
 export function splitCommon(
   events: TrainingEvent[],
-  common: Map<string, TrainingEvent>,
+  common: Map<string, TrainingEvent>, // eventKey → 공통 이벤트
 ): { own: TrainingEvent[]; commonIds: string[]; variants: string[] } {
   const own: TrainingEvent[] = [];
   const commonIds: string[] = [];
   const variants: string[] = [];
   for (const e of events) {
-    const c = common.get(e.nameKo);
-    if (c && contentKey({ ...c, nameKo: e.nameKo }) === contentKey(e)) commonIds.push(c.id);
+    const c = common.get(eventKey(e));
+    if (c && contentKey(c) === contentKey(e)) commonIds.push(c.id);
     else {
       if (c) variants.push(e.nameKo);
       own.push(e);
