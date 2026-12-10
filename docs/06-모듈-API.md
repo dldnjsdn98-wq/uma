@@ -46,6 +46,9 @@
 | `platform.window` | `{ setTitle(t), setAlwaysOnTop(on), minimize() }` | 창 기본 동작 | 구현 |
 | `platform.windows` | `{ openOverlay(route, opts), closeOverlay() }` | 오버레이 창(데스크톱·안드로이드) | 계획(T15) |
 | `platform.capture` | `{ listSources(), start(sourceId): FrameSource }` | 화면 캡처(T04·T19) | 계획(T04) |
+| `platform.folders?` | `{ get() => { data, backup \| null, logs, pendingData? }, choose('data'\|'backup') => string \| null, open('data'\|'backup'\|'logs') }` | 데스크톱 폴더 위치 설정·열기. 대화상자로 고른 폴더만 허용 | 계획(T17) |
+| `platform.backupFolder?` | `{ write(name, data: Blob), list() => { name, modifiedAt }[], remove(name) }` | `folders.backup`으로 설정된 폴더 **바로 아래 `.zip`만** 쓰기·목록·지우기(경로 인자 없음). capability `backupFolder` | 계획(T02) |
+| `platform.updater?` | `{ status(), onStatus(cb), check(), getChannel(), setChannel('stable'\|'beta'), installAndRestart() }` | 자동 업데이트. capability `autoUpdate` | 계획(T17) |
 | `createWebPlatform(opts?)`, `createElectronPlatform(bridge)`, `detectPlatform(opts?)` | `=> Platform` | 구현 고르기. 기능 코드는 `@uma/runtime`의 `usePlatform()` | 구현 |
 | `pickFiles(opts)`, `downloadBlob(blob, name)` | 웹 헬퍼 | 같은 파일 재선택 가능 | 구현 |
 | `@uma/platform/bridge`: `DesktopBridge`, `IPC` | 계약 | Electron preload ↔ main | 구현 |
@@ -181,6 +184,9 @@
 |---|---|---|---|---|
 | `goal.setActive` | `{ goalId } \| { race }` | `void` | goal | 구현(타입) |
 | `collection.applyOwnership` | `{ cards: string[], supports: { id, limitBreak }[] }` | `{ added, changed }` | collection | 구현(타입) |
+
+> `applyOwnership` 병합 규칙(총괄 확정): 합집합이라 기존 보유를 지우지 않는다. `limitBreak`가 숫자면 기존 값과 비교해 큰 값을 남긴다(게임에서 돌파는 줄지 않음). `null`은 "돌파 모름"이다. 이미 보유한 카드면 기존 돌파를 그대로 두고, 새 카드면 돌파를 `null`(미입력)로 저장한다. 화면은 미입력 표시를 하고, 계산은 0돌로 본다. 사용자가 보유 화면에서 직접 고친 값은 그대로 덮어쓴다(이 intent와 별개).
+
 | `imports.openWithImages` | `{ images: MediaId[] }` | `void` | imports(T03, `#/import/photo`로 이동. media 읽기는 T10 후) | 구현 |
 | `factors.addIndividual` | `{ images?: MediaId[], factors?: FactorEntry[], source }` | `{ individualId }` | factors | 구현(타입) |
 | `receipts.openWithImages` | `{ images: MediaId[], returnTo? }` | `{ composite?: MediaId }` | receipts | 구현(타입) |
