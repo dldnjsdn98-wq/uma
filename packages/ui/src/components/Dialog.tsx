@@ -131,8 +131,18 @@ function DialogInner({
       },
     };
     stack.push(entry);
+    // 처음 포커스: 지정 요소 → 본문 → 아래 버튼 → 닫기 버튼(제목 옆 도움말 아이콘은 건너뜀: 툴팁이 저절로 열리지 않게)
+    const p = panel.current;
+    const pick = (sel: string) =>
+      p?.querySelector<HTMLElement>(sel)
+        ? focusables(p.querySelector<HTMLElement>(sel)!)[0]
+        : undefined;
     const target =
-      initialFocus?.current ?? (panel.current && (focusables(panel.current)[0] ?? panel.current));
+      initialFocus?.current ??
+      pick('.uma-dialog__body') ??
+      pick('.uma-dialog__footer') ??
+      p?.querySelector<HTMLElement>('.uma-dialog__header button[aria-label="닫기"]') ??
+      p;
     target?.focus();
     return () => {
       const i = stack.indexOf(entry);

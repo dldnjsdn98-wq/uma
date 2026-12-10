@@ -137,7 +137,7 @@ export function Toaster({ toaster = toast }: { toaster?: ToasterApi }) {
             onMouseEnter={() => toaster.pause(t.id)}
             onMouseLeave={() => toaster.resume(t.id)}
           >
-            {icon && <Icon name={icon} />}
+            {icon && <Icon name={icon} class="uma-toast__icon" />}
             <span class="uma-toast__msg">{t.message}</span>
             {t.action && (
               <button

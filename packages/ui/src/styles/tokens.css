@@ -31,6 +31,7 @@
   --uma-color-warning: #b26a00;
   --uma-color-warning-soft: #fff1d6;
   --uma-color-danger: #c8353b;
+  --uma-color-on-danger: #ffffff;
   --uma-color-danger-soft: #fde6e6;
   --uma-color-info: #2b6cc4;
   --uma-color-info-soft: #e4eefb;
@@ -126,6 +127,7 @@
     --uma-color-warning: #f0b14a;
     --uma-color-warning-soft: #352712;
     --uma-color-danger: #f0767a;
+    --uma-color-on-danger: #1f0708;
     --uma-color-danger-soft: #3a1a1b;
     --uma-color-info: #6aa6f2;
     --uma-color-info-soft: #172739;
@@ -159,6 +161,7 @@
   --uma-color-warning: #f0b14a;
   --uma-color-warning-soft: #352712;
   --uma-color-danger: #f0767a;
+  --uma-color-on-danger: #1f0708;
   --uma-color-danger-soft: #3a1a1b;
   --uma-color-info: #6aa6f2;
   --uma-color-info-soft: #172739;

@@ -70,7 +70,7 @@
 }
 .uma-btn--danger {
   background: var(--uma-color-danger);
-  color: #fff;
+  color: var(--uma-color-on-danger);
 }
 .uma-btn__spinner {
   width: 1em;
@@ -242,13 +242,13 @@
 .uma-toast__msg {
   flex: 1;
 }
-.uma-toast--success .uma-icon {
+.uma-toast--success .uma-toast__icon {
   color: var(--uma-color-success);
 }
-.uma-toast--warning .uma-icon {
+.uma-toast--warning .uma-toast__icon {
   color: var(--uma-color-warning);
 }
-.uma-toast--danger .uma-icon {
+.uma-toast--danger .uma-toast__icon {
   color: var(--uma-color-danger);
 }
 .uma-toast .uma-btn--ghost {

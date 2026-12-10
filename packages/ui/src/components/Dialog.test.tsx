@@ -65,9 +65,9 @@ describe('Dialog', () => {
     render(<Nested />);
     fireEvent.click(screen.getByText('열기'));
     const dialog = screen.getByRole('dialog', { name: '바깥' });
-    // 순서: 닫기(헤더) → 안쪽 열기 → 바깥 입력
+    // 처음 포커스는 본문 첫 요소. Tab 순서: 닫기(헤더) → 안쪽 열기 → 바깥 입력
     const close = screen.getByRole('button', { name: '닫기' });
-    expect(document.activeElement).toBe(close);
+    expect(document.activeElement).toBe(screen.getByText('안쪽 열기'));
     const input = screen.getByLabelText('바깥 입력');
     input.focus();
     tab();

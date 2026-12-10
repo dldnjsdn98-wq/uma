@@ -22,6 +22,9 @@ test.afterAll(async () => {
 
 test('데스크톱 셸이 뜨고 메뉴 이동·새로고침 유지', async () => {
   const win = await app.firstWindow();
+  // 앱 데이터가 실행 사이에 남아 마지막 화면이 열릴 수 있으므로 시작 화면을 정한다.
+  await win.waitForLoadState('domcontentloaded');
+  await win.evaluate(() => (location.hash = '#/example'));
   await expect(win.getByRole('heading', { level: 1, name: '샘플 기능' })).toBeVisible();
   expect(await win.evaluate(() => typeof window.umaDesktop?.saveFile)).toBe('function');
   // Node API가 렌더러에 새지 않았는지(contextIsolation)
