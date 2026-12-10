@@ -33,11 +33,13 @@ const Race = z.object({
   pace: z.enum(['escape', '1', '2', '3', '4']),
 });
 
+/** 가중치 상한(입력도 여기서 자른다) */
+export const WEIGHT_MAX = { affinity: 5, skill: 5, red: 5, newTraining: 50 } as const;
 const Weights = z.object({
-  affinity: z.number().min(0).max(5),
-  skill: z.number().min(0).max(5),
-  red: z.number().min(0).max(5),
-  newTraining: z.number().min(0).max(50),
+  affinity: z.number().min(0).max(WEIGHT_MAX.affinity),
+  skill: z.number().min(0).max(WEIGHT_MAX.skill),
+  red: z.number().min(0).max(WEIGHT_MAX.red),
+  newTraining: z.number().min(0).max(WEIGHT_MAX.newTraining),
 });
 
 export const settingsSchema = z.object({

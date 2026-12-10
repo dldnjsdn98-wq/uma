@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { kstDate } from '@uma/core';
 import { Button, Dialog, EmptyState, Field, Input, toast } from '@uma/ui';
 import { commit, store } from './actions.ts';
 import type { PlannerCtx } from './context.ts';
@@ -45,7 +46,7 @@ export function SlotsDialog({
             {ctx.state.slots.map((s) => (
               <li key={s.id} class="pln-line">
                 <span>{s.name}</span>
-                <small>{s.created.slice(0, 10)}</small>
+                <small>{kstDate(new Date(s.created))}</small>
                 <div class="pln-line__end">
                   <Button
                     size="sm"

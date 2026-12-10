@@ -63,8 +63,15 @@ export const DEFAULT_LIMITS: SearchLimits = {
 export interface SearchObjective {
   /** 상성 가중치(빔 점수에 곱한다) */
   affinityWeight: number;
-  /** 칸에 후보를 둘 때 가점(가중 적용, 상성·육성 수 제외) */
+  /** 칸에 후보를 둘 때 가점(가중 적용, 상성 제외). 빔 순서를 정하는 어림값 */
   slotBonus(entry: TopEntry, slot: number): number;
+  /**
+   * 정밀 탐색 상한용 칸 가점: 완성 가계도 평가(evaluate)에서 그 칸이 낼 수 있는 몫보다 작지 않아야 한다.
+   * 없으면 slotBonus를 쓴다
+   */
+  slotBound?(entry: TopEntry, slot: number): number;
+  /** 정밀 탐색 상한에 더하는 상수(칸과 무관하게 평가에 들어가는 몫) */
+  boundConstant?: number;
   /** 완성 가계도 평가(정렬 기준 total) */
   evaluate(
     plan: LineagePlan,

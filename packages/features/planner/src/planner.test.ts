@@ -9,16 +9,26 @@ import type { PlannerRequest } from '@uma/workers/planner';
 const progress: ((o: PreciseOutcome) => void)[] = [];
 let resolveSearch: (o: PreciseOutcome) => void = () => undefined;
 vi.mock('@uma/workers/planner', () => ({
-  plannerSearch: (_d: unknown, _a: unknown, opts: { onProgress?: (o: PreciseOutcome) => void }) => {
+  plannerSearch: (
+    _d: unknown,
+    _a: unknown,
+    opts: { onProgress?: (o: PreciseOutcome) => void; signal?: AbortSignal },
+  ) => {
     if (opts.onProgress) progress.push(opts.onProgress);
-    return new Promise<PreciseOutcome>((r) => (resolveSearch = r));
+    return new Promise<PreciseOutcome>((r, reject) => {
+      resolveSearch = r;
+      opts.signal?.addEventListener('abort', () =>
+        reject(Object.assign(new Error('aborted'), { name: 'AbortError' })),
+      );
+    });
   },
   plannerBatch: vi.fn(),
 }));
 
 const { default: planner } = await import('./index.ts');
 const { history, plannerState, setDraft } = await import('./actions.ts');
-const { search, preview, startSearch, watchSignature } = await import('./search.ts');
+const { search, preview, startSearch, watchSignature, showAlternative } =
+  await import('./search.ts');
 const { buildRequest, targetSkills, autoOutput } = await import('./model.ts');
 const { fillDraft } = await import('@uma/domain/lineage');
 
@@ -93,7 +103,11 @@ describe('자동 설계와 되돌리기 이력(완료 기준 2)', () => {
     const request = { runnerId: '100101', output: 'middle' } as PlannerRequest;
     watchSignature(() => 'same');
     const data = { catalog: { cards: [] }, affinityFile: { items: [] }, version: 'v' } as never;
-    const done = startSearch(data, request, { mode: 'precise', budgetMs: 1000 });
+    const done = startSearch(data, request, {
+      mode: 'precise',
+      budgetMs: 1000,
+      worker: { version: 'v', data: () => ({ cards: [], affinity: { items: [] } }) },
+    });
     // 시작 서명과 같게
     watchSignature(() => JSON.stringify(request));
     const emit = progress.at(-1)!;
@@ -119,7 +133,11 @@ describe('자동 설계와 되돌리기 이력(완료 기준 2)', () => {
     const done = startSearch(
       { catalog: { cards: [] }, affinityFile: { items: [] }, version: 'v' } as never,
       request,
-      { mode: 'precise', budgetMs: 1000 },
+      {
+        mode: 'precise',
+        budgetMs: 1000,
+        worker: { version: 'v', data: () => ({ cards: [], affinity: { items: [] } }) },
+      },
     );
     watchSignature(() => 'changed');
     progress.at(-1)!(outcome([alt(150, '100501')], 'initial'));
@@ -127,6 +145,32 @@ describe('자동 설계와 되돌리기 이력(완료 기준 2)', () => {
     resolveSearch(outcome([alt(150, '100501')], 'done'));
     await done;
     expect(history.size()).toBe(0);
+  });
+});
+
+describe('탐색 중 결과 목록에서 안 고르기', () => {
+  it('고른 안이 반영되고, 끝난 탐색이 1안으로 덮어쓰지 않는다', async () => {
+    history.clear();
+    const request = { runnerId: '100101', output: 'middle' } as PlannerRequest;
+    watchSignature(() => JSON.stringify(request));
+    const done = startSearch(
+      { catalog: { cards: [] }, affinityFile: { items: [] }, version: 'v' } as never,
+      request,
+      {
+        mode: 'precise',
+        budgetMs: 1000,
+        worker: { version: 'v', data: () => ({ cards: [], affinity: { items: [] } }) },
+      },
+    );
+    progress.at(-1)!(outcome([alt(140, '100601'), alt(130, '100701')], 'improved'));
+    showAlternative(1);
+    await done;
+    await vi.waitFor(() =>
+      expect(plannerState.value.value.draft.find((n) => n.index === 1)?.cardId).toBe('100701'),
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    expect(plannerState.value.value.draft.find((n) => n.index === 1)?.cardId).toBe('100701');
+    expect(history.size()).toBe(1);
   });
 });
 

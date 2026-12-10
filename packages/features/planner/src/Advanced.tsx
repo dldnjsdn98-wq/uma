@@ -20,7 +20,7 @@ import { commit, setSettings } from './actions.ts';
 import type { PlannerCtx } from './context.ts';
 import { apt, m } from './messages.ts';
 import { DEFAULT_RACE, type raceFromProfile, weightsOf } from './model.ts';
-import type { PlannerSettings } from './store.ts';
+import { WEIGHT_MAX, type PlannerSettings } from './store.ts';
 
 interface Props {
   ctx: PlannerCtx;
@@ -62,7 +62,10 @@ export function Advanced({ ctx, hasGoal, goalRace, onRentals }: Props) {
   const setWeight = (k: keyof typeof w, v: string) => {
     const n = Number(v);
     if (Number.isFinite(n))
-      void setSettings({ preset: 'custom', weights: { ...w, [k]: Math.max(0, n) } });
+      void setSettings({
+        preset: 'custom',
+        weights: { ...w, [k]: Math.min(WEIGHT_MAX[k], Math.max(0, n)) },
+      });
   };
   const types = raceTypes(race);
   const skillName = (id: string) => ctx.data.inherited.find((x) => x.id === id)?.name ?? id;
@@ -211,6 +214,7 @@ export function Advanced({ ctx, hasGoal, goalRace, onRentals }: Props) {
                   id={id}
                   type="number"
                   min={0}
+                  max={WEIGHT_MAX[k]}
                   step={0.1}
                   value={String(w[k])}
                   onChange={(v) => setWeight(k, v)}

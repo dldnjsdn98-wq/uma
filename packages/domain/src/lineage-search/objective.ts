@@ -150,6 +150,15 @@ export function buildObjective(input: ObjectiveInput): SearchObjective & {
         (isPlanned(entry) ? w.newTraining : 0)
       );
     },
+    // 이미 A인 대회 종류는 칸과 무관하게 적인자 지표에 들어간다
+    boundConstant: w.red * (100 / 3) * needs.filter((n) => n === 0).length,
+    // 상한: 새 육성 감점 없음(대여 계통이면 빠진다), 계획 인자는 어떤 대회 종류든 3★로 본다(잠금·확정 대여 포함)
+    slotBound(entry, slot) {
+      const red = entry.individual
+        ? redBonus(entry, slot)
+        : (100 / 3) * Math.max(0, ...needs.map((n) => (n ? Math.min(1, 3 / n) : 0)));
+      return w.skill * skillBonus(entry, slot) + w.red * red;
+    },
     coverage: (top) => skillCoverage(top, targets),
     evaluate(plan: LineagePlan, top, affinity: AffinityBreakdown): ObjectiveScore {
       const cov = skillCoverage(top, targets);

@@ -57,9 +57,9 @@ function previewOf(a: Alternative | undefined, output: AptitudeKey) {
 export async function startSearch(
   data: PlannerData,
   request: PlannerRequest,
-  opts: { mode: SearchMode; budgetMs: number },
+  opts: { mode: SearchMode; budgetMs: number; worker: WorkerInput },
 ) {
-  cancelSearch();
+  supersede();
   const ac = new AbortController();
   controller = ac;
   signature = requestSignature(request);
@@ -81,10 +81,7 @@ export async function startSearch(
     selectedAlt.value = 0;
     preview.value = null;
   });
-  const workerData = () => ({
-    cards: data.catalog.cards.map(lineageCard),
-    affinity: { items: data.affinityFile.items },
-  });
+  const workerData = () => opts.worker.data(data);
   let last: SearchOutcome | null = null;
   const accept = (o: SearchOutcome | PreciseOutcome) => {
     last = o;
@@ -104,7 +101,7 @@ export async function startSearch(
   try {
     const out = await plannerSearch(
       workerData,
-      { dataVersion: data.version, request, mode: opts.mode, budgetMs: opts.budgetMs },
+      { dataVersion: opts.worker.version, request, mode: opts.mode, budgetMs: opts.budgetMs },
       {
         signal: ac.signal,
         onProgress: (o) => {
@@ -129,9 +126,9 @@ export async function startSearch(
       request.output,
     );
   } catch (e) {
-    if (controller !== ac && !isAbort(e)) return;
+    // 다른 탐색이 시작됐거나, 결과 목록에서 안을 골라 끝냈거나, 입력이 바뀌어 버린 경우: 이 탐색은 손대지 않는다
+    if (controller !== ac) return;
     if (isAbort(e)) {
-      if (search.value?.end === 'changed') return;
       if (last) accept(last);
       finish('cancelled', request.output);
     } else {
@@ -147,8 +144,8 @@ export const watchSignature = (fn: () => string) => void (currentSignature = fn)
 const stillValid = () => currentSignature() === signature;
 
 function discard(ac: AbortController) {
-  ac.abort();
   controller = null;
+  ac.abort();
   batch(() => {
     update({ running: false, end: 'changed' });
     preview.value = null;
@@ -169,6 +166,13 @@ export function cancelSearch() {
   controller?.abort();
 }
 
+/** 새 탐색이 이전 탐색을 끝낼 때: 이전 탐색 결과는 반영하지 않는다 */
+function supersede() {
+  const ac = controller;
+  controller = null;
+  ac?.abort();
+}
+
 /** 결과 목록의 안을 트리에 반영(탐색 중이면 끝낸다) */
 export function showAlternative(i: number) {
   const s = search.value;
@@ -183,6 +187,26 @@ export function showAlternative(i: number) {
     preview.value = null;
   }
   void applyPlan(a.plan, s.output);
+}
+
+/**
+ * Worker로 보낼 데이터: 고를 수 있는 카드(미출시 포함 설정을 따른다) + 상성. version이 바뀌면 다시 보낸다
+ */
+export interface WorkerInput {
+  version: string;
+  data: (d: PlannerData) => {
+    cards: ReturnType<typeof lineageCard>[];
+    affinity: { items: PlannerData['affinityFile']['items'] };
+  };
+}
+export function workerInput(
+  cards: readonly { id: string; characterId: string; aptitudes: CardAptitudes }[],
+  base: string,
+): WorkerInput {
+  return {
+    version: `${base}:${cards.length}:${cards.at(-1)?.id ?? ''}`,
+    data: (d) => ({ cards: cards.map(lineageCard), affinity: { items: d.affinityFile.items } }),
+  };
 }
 
 /** Worker로 보낼 카드(가계도 계산에 필요한 값만) */

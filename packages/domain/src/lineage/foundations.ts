@@ -543,11 +543,12 @@ export function buildLineage(input: BuildInput): BuildResult {
   };
 }
 
+/** i(7 이상)가 실제 개체 칸(#1~#6) 아래 계통인지 */
 function underIndividual(top: readonly (TopEntry | null)[], i: number): boolean {
   while (i > 6) i = Math.floor((i - 1) / 2);
   while (i > 0) {
-    i = Math.floor((i - 1) / 2);
     if (top[i]?.individual) return true;
+    i = Math.floor((i - 1) / 2);
   }
   return false;
 }

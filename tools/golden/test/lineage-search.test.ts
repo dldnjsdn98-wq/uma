@@ -93,7 +93,7 @@ describe('정밀 탐색(빠른 결과 + 개선)', () => {
             race: { surface: c.surface, distance: c.distance, pace: c.pace },
             output: c.output,
           },
-          { budgetMs: 1500 },
+          { budgetMs: 1500, now: () => performance.now() },
         ),
       );
       expect(out.alternatives[0]!.score.base).toBeGreaterThanOrEqual(c.score!);

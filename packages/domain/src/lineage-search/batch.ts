@@ -23,21 +23,24 @@ export type BatchEvent =
 export interface BatchOptions {
   budgetMs?: number;
   candidateBudgetMs?: number;
-  now?: () => number;
+  /** 시계(ms, 호출자가 넘긴다) */
+  now: () => number;
   cancelled?: () => boolean;
 }
 
 export function* candidateBatch(
-  base: Omit<SearchInput, 'draft' | 'runner'> & {
+  base: Omit<SearchInput, 'draft' | 'runner' | 'objective'> & {
     runnerFor: (draft: Draft) => SearchInput['runner'] | undefined;
+    /** 후보마다 주자가 달라질 수 있어(#0 후보) 주자별로 만든다 */
+    objectiveFor?: (runner: SearchInput['runner']) => SearchInput['objective'];
   },
   draft: Draft,
   index: number,
   cardIds: readonly string[],
   editBase: EditBase | null,
-  opts: BatchOptions = {},
+  opts: BatchOptions,
 ): Generator<BatchEvent | null, { checked: number; total: number; complete: boolean }> {
-  const now = opts.now ?? (() => performance.now());
+  const now = opts.now;
   const started = now();
   const budget = opts.budgetMs ?? Infinity;
   let checked = 0;
@@ -75,7 +78,7 @@ export function* candidateBatch(
       continue;
     }
     const gen = preciseSearch(
-      { ...base, runner, draft: pinned },
+      { ...base, runner, draft: pinned, objective: base.objectiveFor?.(runner) ?? null },
       {
         budgetMs: Math.max(1, Math.min(opts.candidateBudgetMs ?? 1500, budget - (now() - started))),
         now,

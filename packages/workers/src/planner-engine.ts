@@ -47,15 +47,21 @@ function ensureData(version: string, data?: PlannerData): Loaded {
   return loaded;
 }
 
-function toInput(
-  d: Loaded,
-  req: Omit<PlannerRequest, 'runnerId' | 'draft'>,
-  runner: LineageCard,
-): Omit<SearchInput, 'draft'> {
+function baseInput(d: Loaded, req: Omit<PlannerRequest, 'runnerId' | 'draft'>) {
   const owned = new Set(req.owned);
   const isOwned = (id: string) => owned.has(id);
+  const objectiveFor = (runner: LineageCard) =>
+    req.objective
+      ? buildObjective({
+          weights: req.objective.weights,
+          targets: req.objective.targets,
+          runner,
+          race: req.race,
+          output: req.output,
+          isOwned,
+        })
+      : null;
   return {
-    runner,
     cards: d.cards,
     isOwned,
     affinity: d.affinity,
@@ -65,32 +71,24 @@ function toInput(
     rental: req.rental,
     individuals: req.individuals,
     ...(req.limits ? { limits: req.limits } : {}),
-    objective: req.objective
-      ? buildObjective({
-          weights: req.objective.weights,
-          targets: req.objective.targets,
-          runner,
-          race: req.race,
-          output: req.output,
-          isOwned,
-        })
-      : null,
+    objectiveFor,
   };
 }
 
 const SLICE_MS = 12;
+const now = () => performance.now();
 const yieldToLoop = () => new Promise<void>((r) => setTimeout(r, 0));
 
 /** 제너레이터를 조각으로 돌린다. 값(null 제외)은 onValue로 넘긴다 */
 async function drive<T, R>(gen: Generator<T | null, R>, onValue: (v: T) => void): Promise<R> {
-  let sliceStart = performance.now();
+  let sliceStart = now();
   for (;;) {
     const r = gen.next();
     if (r.done) return r.value;
     if (r.value !== null) onValue(r.value);
-    if (performance.now() - sliceStart >= SLICE_MS) {
+    if (now() - sliceStart >= SLICE_MS) {
       await yieldToLoop();
-      sliceStart = performance.now();
+      sliceStart = now();
     }
   }
 }
@@ -102,24 +100,29 @@ export async function runSearch(
   const d = ensureData(args.dataVersion, args.data);
   const runner = d.byId.get(args.request.runnerId);
   if (!runner) return { alternatives: [], interrupted: false, error: { code: 'runner-missing' } };
+  const { objectiveFor, ...base } = baseInput(d, args.request);
   const input: SearchInput = {
-    ...toInput(d, args.request, runner),
+    ...base,
+    runner,
+    objective: objectiveFor(runner),
     draft: args.request.draft,
     shouldStop: () => ctx.signal.aborted,
   };
   if (args.mode === 'fast') return searchPlans(input);
   return drive(
-    preciseSearch(input, { budgetMs: args.budgetMs, cancelled: () => ctx.signal.aborted }),
+    preciseSearch(input, { budgetMs: args.budgetMs, now, cancelled: () => ctx.signal.aborted }),
     (v) => ctx.progress(v),
   );
 }
 
 export async function runBatch(args: PlannerBatchArgs, ctx: CallContext) {
   const d = ensureData(args.dataVersion, args.data);
-  const base = toInput(d, args.request, d.cards[0]!);
   return drive(
     candidateBatch(
-      { ...base, runnerFor: (draft) => d.byId.get(draft.find((n) => n.index === 0)?.cardId ?? '') },
+      {
+        ...baseInput(d, args.request),
+        runnerFor: (draft) => d.byId.get(draft.find((n) => n.index === 0)?.cardId ?? ''),
+      },
       args.draft,
       args.index,
       args.cardIds,
@@ -127,6 +130,7 @@ export async function runBatch(args: PlannerBatchArgs, ctx: CallContext) {
       {
         budgetMs: args.budgetMs,
         candidateBudgetMs: args.candidateBudgetMs,
+        now,
         cancelled: () => ctx.signal.aborted,
       },
     ),

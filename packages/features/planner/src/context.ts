@@ -4,6 +4,7 @@ import type { AffinityIndex } from '@uma/domain/affinity';
 import type { EvaluateContext, IndividualSource, TreeEvaluation } from '@uma/domain/lineage';
 import type { PlannerData } from './data.ts';
 import type { ResolvedInputs } from './model.ts';
+import type { WorkerInput } from './search.ts';
 import type { PlannerState } from './store.ts';
 
 export interface PlannerCtx {
@@ -24,4 +25,6 @@ export interface PlannerCtx {
   /** 편집·탐색 기준 초안(저장 초안 + 비어 있는 #0에 주자) */
   editDraft: PlannerState['draft'];
   previewing: boolean;
+  /** Worker 데이터(고를 수 있는 카드 + 상성) */
+  worker: WorkerInput;
 }

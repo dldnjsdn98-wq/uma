@@ -18,7 +18,6 @@ import {
 import { applyPlan, setDraft } from './actions.ts';
 import type { PlannerCtx } from './context.ts';
 import { m } from './messages.ts';
-import { lineageCard } from './search.ts';
 
 interface Props {
   ctx: PlannerCtx;
@@ -54,9 +53,9 @@ export function RecommendDialog({ ctx, index, request, onClose }: Props) {
   const rows = useMemo(
     () =>
       open
-        ? recommendSlot(ctx.draft, i, ctx.cards, { ...ctx.evalCtx, affinity: ctx.affinity })
+        ? recommendSlot(ctx.editDraft, i, ctx.cards, { ...ctx.evalCtx, affinity: ctx.affinity })
         : [],
-    [open, i, ctx.draft, ctx.cards, ctx.evalCtx, ctx.affinity],
+    [open, i, ctx.editDraft, ctx.cards, ctx.evalCtx, ctx.affinity],
   );
   useEffect(() => () => abort.current?.abort(), []);
   useEffect(() => {
@@ -64,7 +63,7 @@ export function RecommendDialog({ ctx, index, request, onClose }: Props) {
     abort.current?.abort();
     setBatch({ running: false, done: 0, total: 0, results: new Map() });
     setPicked(null);
-  }, [open, i, ctx.draft]);
+  }, [open, i, ctx.editDraft]);
 
   const q = query.trim().toLowerCase();
   const visible = (r: SlotCandidate) =>
@@ -82,14 +81,11 @@ export function RecommendDialog({ ctx, index, request, onClose }: Props) {
     const { runnerId: _r, draft: _d, ...rest } = request;
     try {
       await plannerBatch(
-        () => ({
-          cards: ctx.data.catalog.cards.map(lineageCard),
-          affinity: { items: ctx.data.affinityFile.items },
-        }),
+        () => ctx.worker.data(ctx.data),
         {
-          dataVersion: ctx.data.version,
+          dataVersion: ctx.worker.version,
           request: rest,
-          draft: ctx.draft,
+          draft: ctx.editDraft,
           index: i,
           cardIds: ids,
           editBase: ctx.state.base,
@@ -126,7 +122,7 @@ export function RecommendDialog({ ctx, index, request, onClose }: Props) {
     if (!picked) return;
     if (mode === 'keep')
       void setDraft(
-        ctx.draft.map((n) =>
+        ctx.editDraft.map((n) =>
           n.index === i
             ? {
                 ...n,

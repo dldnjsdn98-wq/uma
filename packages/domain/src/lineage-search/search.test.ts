@@ -78,7 +78,9 @@ describe('정밀 탐색', () => {
   });
   it('취소하면 마지막 최고 결과 유지', () => {
     let calls = 0;
-    const out = runToEnd(preciseSearch(base, { budgetMs: 60_000, cancelled: () => ++calls > 50 }));
+    const out = runToEnd(
+      preciseSearch(base, { budgetMs: 60_000, now: () => 0, cancelled: () => ++calls > 50 }),
+    );
     expect(out.preciseScope.stopped).toBe('cancelled');
     expect(out.preciseScope.completed).toBe(false);
   });

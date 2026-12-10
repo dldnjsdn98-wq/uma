@@ -48,7 +48,7 @@ export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
 
   const tryMove = (from: number, to: number, apply: boolean) => {
     try {
-      const next = moveNode(draft, from, to, { base: ctx.state.base, output });
+      const next = moveNode(ctx.editDraft, from, to, { base: ctx.state.base, output });
       if (apply) {
         void setDraft(next);
         toast.success(m.tree.moved(from, to));
@@ -163,7 +163,7 @@ export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
             size={48}
             owned={!card || ctx.isOwned(card.id) || !!ind}
             selected={dragOver === i && !dropBlocked}
-            onClick={() => onOpen(i)}
+            onClick={() => !previewing && onOpen(i)}
           />
           <div class="pln-node__meta">
             <span class="pln-clip" title={card?.display.label}>

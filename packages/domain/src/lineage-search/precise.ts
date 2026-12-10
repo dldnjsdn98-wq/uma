@@ -47,7 +47,8 @@ export interface PreciseOutcome extends SearchOutcome {
 
 export interface PreciseOptions {
   budgetMs?: number;
-  now?: () => number;
+  /** 시계(ms). 순수 함수라 호출자가 넘긴다(Worker는 performance.now) */
+  now: () => number;
   cancelled?: () => boolean;
   /** 진행 이벤트 최소 간격 */
   progressMs?: number;
@@ -57,9 +58,9 @@ const failureKey = (f: LineageFailure) => `${f.code}|${f.index ?? ''}|${f.name ?
 
 export function* preciseSearch(
   input: SearchInput,
-  opts: PreciseOptions = {},
+  opts: PreciseOptions,
 ): Generator<PreciseOutcome | null, PreciseOutcome> {
-  const now = opts.now ?? (() => performance.now());
+  const now = opts.now;
   const started = now();
   const budget = opts.budgetMs ?? 15000;
   let alternatives: Alternative[] = [];
@@ -141,6 +142,8 @@ export function* preciseSearch(
   const parentMask = groups.reduce((m, g, i) => m | (g.parentFixed ? 1 << i : 0), 0);
   const slotMask = (e: TopEntry, i: number) => p.mask(e) & (i <= 2 ? fullMask : ~parentMask);
   const bonus = (e: TopEntry, i: number) => (obj ? obj.slotBonus(e, i) : 0);
+  /** 상한용 가점(실제 평가보다 작지 않게) */
+  const optimistic = (e: TopEntry, i: number) => (obj ? (obj.slotBound ?? obj.slotBonus)(e, i) : 0);
   const domains: TopEntry[][] = [];
   for (let i = 1; i <= 6; i++)
     domains[i] = pool.filter(
@@ -194,6 +197,18 @@ export function* preciseSearch(
   const pair = (a: TopEntry, b: TopEntry) => aff.pair(a.card.characterId, b.card.characterId) ?? 0;
   const gpBest = (parent: TopEntry, slot: number) =>
     parent.individual ? 0 : Math.max(0, gpList(parent, slot)[0]?.gain ?? 0);
+  // 상한: 그 칸 후보 중 (3인 상성 + 상한 가점) 최댓값
+  const gpBoundCache = new Map<string, number>();
+  const gpBound = (parent: TopEntry, slot: number) => {
+    if (parent.individual) return 0;
+    const key = parent.key + ':' + slot;
+    let v = gpBoundCache.get(key);
+    if (v === undefined) {
+      v = Math.max(0, ...gpList(parent, slot).map((x) => wA * x.points + optimistic(x.e, slot)));
+      gpBoundCache.set(key, v);
+    }
+    return v;
+  };
   const parentPotential = (e: TopEntry, i: number) =>
     wA * pair(main, e) + bonus(e, i) + gpBest(e, i * 2 + 1) + gpBest(e, i * 2 + 2);
   for (const i of [1, 2]) {
@@ -207,7 +222,11 @@ export function* preciseSearch(
     const a = nodes[1];
     const b = nodes[2];
     if (!a || !b) return Infinity;
-    let n = wA * (pair(main, a) + pair(main, b) + pair(a, b)) + bonus(a, 1) + bonus(b, 2);
+    let n =
+      (obj?.boundConstant ?? 0) +
+      wA * (pair(main, a) + pair(main, b) + pair(a, b)) +
+      optimistic(a, 1) +
+      optimistic(b, 2);
     for (const i of [3, 4, 5, 6]) {
       const parent = i < 5 ? a : b;
       if (parent.individual) continue;
@@ -215,8 +234,8 @@ export function* preciseSearch(
       n += e
         ? wA *
             (aff.triple(main.card.characterId, parent.card.characterId, e.card.characterId) ?? 0) +
-          bonus(e, i)
-        : gpBest(parent, i);
+          optimistic(e, i)
+        : gpBound(parent, i);
     }
     return n;
   };

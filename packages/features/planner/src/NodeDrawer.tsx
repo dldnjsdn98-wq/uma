@@ -43,7 +43,7 @@ export function NodeDrawer({ ctx, index, onClose, onRecommend }: Props) {
   const [target, setTarget] = useState('');
   const open = index !== null;
   const i = index ?? 0;
-  const node = ctx.draft.find((n) => n.index === i);
+  const node = ctx.editDraft.find((n) => n.index === i);
   const card = node?.cardId ? ctx.card(node.cardId) : undefined;
   const ev = ctx.evaluation.nodes.get(i);
   const output = ctx.inputs.output;
@@ -66,7 +66,7 @@ export function NodeDrawer({ ctx, index, onClose, onRecommend }: Props) {
   if (!open || !node) return <Drawer open={false} onClose={onClose} title="" />;
 
   const patch = (p: Partial<DraftNode>) =>
-    void setDraft(ctx.draft.map((n) => (n.index === i ? { ...n, ...p } : n)));
+    void setDraft(ctx.editDraft.map((n) => (n.index === i ? { ...n, ...p } : n)));
   const pick = (cardId: string) =>
     patch({
       cardId,
@@ -78,7 +78,7 @@ export function NodeDrawer({ ctx, index, onClose, onRecommend }: Props) {
     i === 0 ? ['auto'] : i <= 6 ? ['auto', 'exact', 'branch', 'include'] : ['auto', 'exact'];
   const local = treeAffinity(
     (j) => {
-      const n = ctx.draft.find((x) => x.index === j);
+      const n = ctx.editDraft.find((x) => x.index === j);
       return n?.cardId ? (ctx.card(n.cardId)?.characterId ?? null) : null;
     },
     ctx.affinity,
@@ -259,20 +259,22 @@ export function NodeDrawer({ ctx, index, onClose, onRecommend }: Props) {
           <Button
             size="sm"
             onClick={() =>
-              edit(() => copyBranch(ctx.draft, i, t, { single: true, token: token(), output }))
+              edit(() => copyBranch(ctx.editDraft, i, t, { single: true, token: token(), output }))
             }
           >
             {m.actions.copyOne}
           </Button>
           <Button
             size="sm"
-            onClick={() => edit(() => copyBranch(ctx.draft, i, t, { token: token(), output }))}
+            onClick={() => edit(() => copyBranch(ctx.editDraft, i, t, { token: token(), output }))}
           >
             {m.actions.copyBranch}
           </Button>
           <Button
             size="sm"
-            onClick={() => edit(() => swapBranches(ctx.draft, i, t, { token: token(), output }))}
+            onClick={() =>
+              edit(() => swapBranches(ctx.editDraft, i, t, { token: token(), output }))
+            }
           >
             {m.actions.swap}
           </Button>

@@ -21,7 +21,14 @@ import { NodeDrawer } from './NodeDrawer.tsx';
 import { RecommendDialog } from './RecommendDialog.tsx';
 import { RentalDialog } from './RentalDialog.tsx';
 import { Results } from './Results.tsx';
-import { cancelSearch, preview, search, startSearch, watchSignature } from './search.ts';
+import {
+  cancelSearch,
+  preview,
+  search,
+  startSearch,
+  watchSignature,
+  workerInput,
+} from './search.ts';
 import { SlotsDialog } from './SlotsDialog.tsx';
 import { TreeWorkspace } from './Tree.tsx';
 import type { PlannerSettings } from './store.ts';
@@ -93,7 +100,8 @@ export default function PlannerPage(_: FeaturePageProps) {
   const ctx = useMemo<PlannerCtx | null>(() => {
     if (!data) return null;
     const card = (id: string) => data.catalog.card(id);
-    const hasCard = (id: string) => !!data.catalog.card(id);
+    const visible = new Set(cards.map((c) => c.id));
+    const hasCard = (id: string) => visible.has(id);
     const isOwned = (id: string) => owned.cards.has(id);
     const inputs = resolveInputs(state, {
       profile,
@@ -135,6 +143,7 @@ export default function PlannerPage(_: FeaturePageProps) {
       draft,
       editDraft: withRunner,
       previewing: !!shown,
+      worker: workerInput(cards, data.version),
     };
   }, [data, state, profile, owned, cards, individuals, shown]);
 
@@ -184,6 +193,7 @@ export default function PlannerPage(_: FeaturePageProps) {
     void startSearch(ctx.data, request, {
       mode: ctx.state.settings.mode,
       budgetMs: ctx.state.settings.budgetMs,
+      worker: ctx.worker,
     });
   const race = ctx.inputs.race;
   const goalRace = raceFromProfile(profile);
