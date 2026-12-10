@@ -47,7 +47,7 @@
 | `platform.windows` | `{ openOverlay(route, opts), closeOverlay() }` | 오버레이 창(데스크톱·안드로이드) | 계획(T15) |
 | `platform.capture` | `{ listSources(), start(sourceId): FrameSource }` | 화면 캡처(T04·T19) | 계획(T04) |
 | `platform.folders?` | `{ get() => { data, backup \| null, logs, pendingData? }, choose('data'\|'backup') => string \| null, open('data'\|'backup'\|'logs') }` | 데스크톱 폴더 위치 설정·열기. 대화상자로 고른 폴더만 허용 | 계획(T17) |
-| `platform.backupFolder?` | `{ write(name, data: Blob), list() => { name, modifiedAt }[], remove(name) }` | `folders.backup`으로 설정된 폴더 **바로 아래 `.zip`만** 쓰기·목록·지우기(경로 인자 없음). capability `backupFolder` | 계획(T02) |
+| `platform.backupFolder?` | `{ write(name, data: Blob), list() => { name, modifiedAt }[], remove(name) }` | `folders.backup`으로 설정된 폴더 **바로 아래 `.zip`만** 쓰기·목록·지우기(경로 인자 없음). capability `backupFolder`. 폴더 미설정이면 오류 메시지에 `BACKUP_FOLDER_UNSET`(`isBackupFolderUnset(e)`). main은 `registerBackupFolderIpc(ipcMain, resolveBackupDir)`(T17 폴더 설정 연결 전에는 미설정) | 구현 |
 | `platform.updater?` | `{ status(), onStatus(cb), check(), getChannel(), setChannel('stable'\|'beta'), installAndRestart() }` | 자동 업데이트. capability `autoUpdate` | 계획(T17) |
 | `createWebPlatform(opts?)`, `createElectronPlatform(bridge)`, `detectPlatform(opts?)` | `=> Platform` | 구현 고르기. 기능 코드는 `@uma/runtime`의 `usePlatform()` | 구현 |
 | `pickFiles(opts)`, `downloadBlob(blob, name)` | 웹 헬퍼 | 같은 파일 재선택 가능 | 구현 |
@@ -64,7 +64,8 @@
 | `migrateValue(def, value, from)`, `StoreVersionError` | | 버전 올리기(순수), 더 새 버전 거부 | 구현 |
 | `storeBackupSlice(storage, { id, title, stores })` | `=> BackupSlice` | media 없는 기능의 기본 백업 | 구현 |
 | `collectBackup(slices, { only? })` / `restoreBackup(slices, backup, { only? })` | `=> { manifest, payloads }` / `=> { restored, unknown }` | 기능별 BackupSlice 수집·분배(검증 후 교체) | 구현 |
-| `exportBackup(opts)` / `importBackup(file)` | ZIP | 위 수집기 + ZIP 묶기·풀기 | 계획(T02) |
+| `exportBackup(slices, { only?, app?, now?, fileNamePrefix? })` / `importBackup(slices, file, { only? })` | `=> { blob, fileName, manifest }` / `=> RestoreReport` | 위 수집기 + ZIP 묶기·풀기 | 구현 |
+| `packBackup(collected)` / `unpackBackup(file)`, `backupFileName(manifest, opts)`, `isSafeMediaPath(p)`, `BACKUP_LIMITS` | | ZIP 단계별(화면에서 확인을 받을 때 unpack → restoreBackup) | 구현 |
 | `media` | `{ put(blob) => id, get(id), thumb(id), retain(id), release(id) }` | 이미지·참조 카운트 | 계획(T10) |
 
 > 기능 코드는 보통 `@uma/runtime`의 `persisted(def)`(single → 시그널)·`keyedStore(def)`로 쓴다. store 등록은 `startFeatures`가 `FeatureModule.storage`로 한다(직접 `registerStores` 호출 없음).
@@ -195,7 +196,7 @@
 
 | 이름 | 타입 | 소유 | 상태 |
 |---|---|---|---|
-| `ownership.selectors` | `{ hasCard(id), supportLB(id), level(id), all() }` | collection(T02) | 계획 |
+| `ownership` (`@uma/feature-collection/selectors`) | `{ hasCard(id), hasSupport(id), supportLB(id), level(id), all() => { cards: Set, ssr: Map }, ready: ReadonlySignal<boolean> }` | collection(T02) | 구현 |
 | `activeGoalProfile` | `ReadonlySignal<GoalProfile \| null>` | goal(T06) | 계획 |
 | `factorIndividuals.selectors` | `{ list(), byId(id), scored(profile) }` | factors(T12) | 계획 |
 | `futureEvents.upcoming` | `ReadonlySignal<FutureItem[]>` | future(T14) | 계획 |

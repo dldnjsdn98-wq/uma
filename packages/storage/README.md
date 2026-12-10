@@ -97,3 +97,18 @@ const report = await restoreBackup(backupSlices(), { manifest, payloads }); // {
 ```
 
 `restoreBackup`은 형식·버전을 먼저 모두 확인하고, 문제가 있으면 아무것도 바꾸지 않는다(`BackupError`).
+
+## ZIP 백업 (T02)
+
+```ts
+import { exportBackup, importBackup, unpackBackup, restoreBackup } from '@uma/storage';
+
+const { blob, fileName, manifest } = await exportBackup(backupSlices(), { only: ['collection'] }); // 인자공방-백업-보유목록-2026-12-10.zip
+await importBackup(backupSlices(), file); // 풀기 → 검증 → 교체
+// 화면에서 확인을 받을 때: const backup = await unpackBackup(file); …확인… await restoreBackup(slices, backup, { only });
+```
+
+- 구성: `manifest.json` + `data/<sliceId>.json`(`{ version, data, media: [path] }`) + `media/<sliceId>/<path>`(사진은 압축하지 않고 그대로).
+- 내보내기는 스트리밍으로 묶는다(사진을 하나씩 읽어 넘김). 가져오기 한도 `BACKUP_LIMITS`(파일 5만 개, 풀었을 때 2GB, JSON 하나 256MB)를 넘으면 거부한다.
+- media 경로는 `isSafeMediaPath`(상대 경로, 영문·숫자·`._-`, `..` 금지)를 지켜야 한다. JSON의 `__proto__` 키는 거부한다.
+- 현행(레거시) 백업 형식은 읽지 않는다(결정 16).

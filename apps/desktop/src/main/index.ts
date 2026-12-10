@@ -3,6 +3,7 @@ import { basename, join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from 'electron';
 import { IPC, type BridgeFileFilter } from '@uma/platform/bridge';
 import { getTheme, DEFAULT_THEME_ID } from '@uma/ui/tokens';
+import { registerBackupFolderIpc } from './backup-folder.ts';
 
 /**
  * main 프로세스: 창, 파일 대화상자, 알림. 게임 창 캡처(T04)·오버레이 창(T15)·자동 업데이트(T17)는 여기에 더한다.
@@ -92,6 +93,9 @@ function registerIpc(): void {
       );
     },
   );
+
+  // 자동 백업 폴더(T02). 폴더 위치는 T17 폴더 설정이 병합되면 그 backup 경로로 연결한다(지금은 미설정).
+  registerBackupFolderIpc(ipcMain, () => null);
 
   ipcMain.handle(IPC.notify, (_e, req: { title: string; body?: string }) => {
     if (!Notification.isSupported()) return false;

@@ -7,7 +7,7 @@ import { capabilitySet, type Platform } from './types.ts';
  * screenCapture·overlayWindow 능력은 T04·T15가 구현하면서 여기에 더한다.
  */
 export function createElectronPlatform(bridge: DesktopBridge): Platform {
-  const caps: Capability[] = ['notifications'];
+  const caps: Capability[] = ['notifications', 'backupFolder'];
   return {
     kind: 'desktop',
     ...capabilitySet(caps),
@@ -27,6 +27,13 @@ export function createElectronPlatform(bridge: DesktopBridge): Platform {
           (f) => new File([f.data], f.name, { type: f.type, lastModified: f.lastModified }),
         );
       },
+    },
+    backupFolder: {
+      async write(name, data) {
+        await bridge.backupFolderWrite({ name, data: await data.arrayBuffer() });
+      },
+      list: () => bridge.backupFolderList(),
+      remove: (name) => bridge.backupFolderRemove({ name }),
     },
     notify: (req) => bridge.notify(req),
     window: {

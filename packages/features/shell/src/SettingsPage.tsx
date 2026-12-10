@@ -13,6 +13,7 @@ import {
   type Density,
 } from '@uma/ui';
 import { settingsStore } from './settings.ts';
+import { BackupSection } from './BackupSection.tsx';
 
 const settings = persisted(settingsStore);
 
@@ -99,6 +100,7 @@ export default function SettingsPage() {
             />
           </Row>
         </section>
+        <BackupSection />
         <section>
           <h2 class="uma-section-title">정보</h2>
           <Row label="실행 형태">

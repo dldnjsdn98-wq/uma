@@ -2,7 +2,7 @@
 
 | 상태 | 선행 작업 | 명세 | 작업 브랜치 |
 |---|---|---|---|
-| ⬜ 대기 | T00, T01 | COL-01~06, BAK(새 ZIP 형식만), 02 문서 4.1·4.2 | `feat/t02-collection-backup` |
+| 🟨 리뷰 | T00, T01 | COL-01~06, BAK(새 ZIP 형식만), 02 문서 4.1·4.2 | `feat/t02-collection-backup` |
 
 **시작 문구** (새 채팅에 붙여 넣기)
 
@@ -47,10 +47,26 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 - 사진 인식(T03), 화면 인식(T04), 현행 백업·저장 데이터 이관(하지 않음)
 
+## 완료 기준 확인
+
+1. 보유·돌파 입력 → ZIP 내보내기 → 초기화 → 가져오기 복원: E2E `e2e/web/collection-backup.spec.ts`, 단위 `packages/features/collection/src/collection.test.ts` ✅
+2. 같은 파일 두 번 연속 가져오기: 위 E2E(파일 선택 두 번), 단위 `backup-zip.test.ts` ✅
+3. ZIP 왕복 데이터 동일(사진 포함): `packages/storage/src/backup-zip.test.ts` ✅
+4. 초성·공백 검색: `packages/features/collection/src/search.test.ts` ✅
+
 ## 열린 질문
 
-- (작업 중 기록)
+- 상세 드로어가 격자 오른쪽 칸을 가린다(`@uma/ui` Drawer는 겹쳐 뜸). 연속 입력할 때는 드로어를 닫거나 스크롤해야 한다. 본문 폭을 줄이는 드로어 모드가 필요한지 총괄 판단 요청.
+- 자동 백업 폴더 경로: T17의 폴더 설정(backup)이 병합되면 `apps/desktop/src/main/index.ts`의 `registerBackupFolderIpc(ipcMain, () => null)`을 그 getter로 바꾼다(나중에 병합하는 쪽이 연결, 총괄 조정).
 
 ## 결정 기록
 
-- (작업 중 기록)
+- (총괄 확정) `collection.applyOwnership`: 합집합, 돌파는 큰 값, `null`은 "모름"(보유 중이면 기존 값 유지, 새 카드는 미입력). 계산용 `ownership.level()`은 미입력을 **0돌**로 본다(02 문서 4.1.1의 "풀돌 취급"을 대체). 화면에는 미입력 배지(점선 마름모)와 ⓘ "돌파를 모르면 0돌로 계산해요".
+- (총괄 조정) 자동 백업은 `Platform.backupFolder`(capability `backupFolder`)로 한다. 폴더 고르기·허용 저장은 T17 `Platform.folders` 몫이고, T02는 폴더 바로 아래 `.zip` 이름만 쓰기·목록·지우기. 폴더 미설정이면 `BACKUP_FOLDER_UNSET` 오류 → 화면에 "폴더를 정하지 않았어요" 배지, `platform.folders`가 있으면 [폴더 선택].
+- 레벨표는 T01 `limit-break.json`(SSR 30/35/40/45/50, SR 25~45, R 20~40)을 그대로 쓴다. R·SR은 계속 "모두 보유, 풀돌 가정"이라 돌파 입력이 없다(selector `supportLB`는 4).
+- store `collection` v1에는 SSR만 저장한다. 모르는 id·SSR이 아닌 서포트는 intent에서 건너뛴다.
+- 백업 화면은 설정 화면의 "백업" 섹션(`features/shell/src/BackupSection.tsx`). 가져오기는 풀기 → 영역별 확인 대화상자(이 앱에 없는 영역은 "이 앱에 없음") → 교체. 부분 내보내기는 "영역 고르기"에서 끈다.
+- 자동 백업 설정은 새 store `shell.backup`(자동 여부·주기 매일/매주·보관 개수·마지막 시각). 기기마다 달라 백업에 넣지 않는다. 파일 이름 `인자공방-자동백업-YYYY-MM-DD.zip`(KST), 같은 날은 덮어쓰고, 보관 개수를 넘는 자동 백업만 지운다(직접 만든 ZIP은 그대로).
+- ZIP: `fflate`. 내보내기는 스트리밍(`Zip` + `ZipPassThrough`로 사진은 압축 없이), 가져오기는 `unzipSync`(선언 크기로 한도 검사).
+- 별칭은 현행의 세 개(수스즈·터보·크로노)만 카드 id 기준으로 옮겼다.
+- 보유 화면이 첫 메뉴(order 20)가 되어 앱 첫 화면이 `#/collection`이 됐다. E2E 셸 테스트의 첫 화면 기대값을 고쳤다.
