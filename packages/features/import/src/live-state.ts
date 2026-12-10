@@ -27,6 +27,7 @@ import {
   setThreshold,
   summaryOf,
   changeSummary,
+  toFactorEntryInput,
   type LiveReview,
   type LiveTarget,
 } from './live-review.ts';
@@ -246,7 +247,10 @@ export async function applyLive(targets: readonly LiveTarget[]): Promise<ApplyOu
   if (factors.length) {
     try {
       if (intents.has('factors.addIndividual')) {
-        await intents.send('factors.addIndividual', { factors, source: 'capture' });
+        await intents.send('factors.addIndividual', {
+          factors: factors.map(toFactorEntryInput),
+          source: 'capture',
+        });
         parts.push(m.live.appliedFactors(factors.length));
       } else {
         await settings.update((s) => ({
@@ -275,7 +279,10 @@ export async function applyLive(targets: readonly LiveTarget[]): Promise<ApplyOu
 export async function sendPending(id: string): Promise<boolean> {
   const set = settings.value.value.pendingFactors.find((x) => x.id === id);
   if (!set || !intents.has('factors.addIndividual')) return false;
-  await intents.send('factors.addIndividual', { factors: set.factors, source: 'capture' });
+  await intents.send('factors.addIndividual', {
+    factors: set.factors.map(toFactorEntryInput),
+    source: 'capture',
+  });
   await removePending(id);
   return true;
 }

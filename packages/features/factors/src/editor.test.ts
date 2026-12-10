@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest';
+import { buildFactorCatalog } from '@uma/domain/factors';
+import type { FactorEntry } from '@uma/schema/factors';
+import { newIndividual } from './actions.ts';
+import {
+  addBlank,
+  addText,
+  applyRecognized,
+  confirmAll,
+  normalizeForSave,
+  removeEntry,
+  splitPhoto,
+  updateEntry,
+} from './editor.ts';
+import { sortScored, scoreAll } from './model.ts';
+
+const catalog = buildFactorCatalog({
+  skills: [],
+  details: [],
+  catalog: { items: [], raceNames: [] },
+});
+const base = (factors: FactorEntry[] = []) =>
+  newIndividual({}, { name: 'A', factors, complete: true, images: ['m1', 'm2'] });
+const row = (
+  name: string,
+  stars: 1 | 2 | 3 | null,
+  more: Partial<FactorEntry> = {},
+): FactorEntry => ({
+  id: name,
+  name,
+  stars,
+  reviewed: true,
+  sources: ['직접 입력'],
+  ...more,
+});
+
+describe('편집 규칙', () => {
+  it('인식은 이전 인식 행만 바꾸고 직접 넣은 행은 둔다, 완료 해제', () => {
+    const ind = base([
+      row('스피드', 3),
+      row('파워', 1, { origin: 'ocr', sources: ['사진 1 · 1열'] }),
+    ]);
+    const r = applyRecognized(
+      ind,
+      [
+        { name: '근성', stars: 2, reviewed: false, sources: ['사진 1 · 1열'], origin: 'ocr' },
+        { name: '스피드', stars: 3, reviewed: false, sources: ['사진 1 · 2열'], origin: 'ocr' },
+      ],
+      catalog,
+    );
+    expect(r.individual.factors.map((f) => f.name)).toEqual(['스피드', '근성']);
+    expect(r.duplicates).toBe(1);
+    expect(r.individual.complete).toBe(false);
+    // 같은 별이지만 한쪽이 확인 전이라 확인이 풀린다
+    expect(r.individual.factors[0]!.reviewed).toBe(false);
+  });
+  it('텍스트 추가: 사전 정식명 후보, 확인 전', () => {
+    const r = addText(base(), '스피드 3\n잔디 ★★', catalog);
+    expect(r.added).toBe(2);
+    expect(r.individual.factors.map((f) => [f.name, f.stars, f.reviewed])).toEqual([
+      ['스피드', 3, false],
+      ['잔디', 2, false],
+    ]);
+    expect(addText(base(), '\n\n', catalog).added).toBe(0);
+  });
+  it('칩 수정: 바꾸면 충돌·확인이 풀리고, 확인은 유효할 때만', () => {
+    const ind = base([row('스피드', null, { conflict: true, variants: [2, 3], reviewed: false })]);
+    const a = updateEntry(ind, '스피드', { stars: 3, reviewed: true });
+    expect(a.factors[0]).toMatchObject({ stars: 3, reviewed: true });
+    expect(a.factors[0]!.conflict).toBeUndefined();
+    expect(a.complete).toBe(false);
+    const b = updateEntry(a, '스피드', { name: '파워' });
+    expect(b.factors[0]).toMatchObject({ name: '파워', reviewed: false });
+    const c = updateEntry(base([row('x', null, { reviewed: false })]), 'x', { reviewed: true });
+    expect(c.factors[0]!.reviewed).toBe(false);
+    const d = updateEntry(base([row('x', 1, { category: 'other' })]), 'x', { autoCategory: true });
+    expect(d.factors[0]!.category).toBeUndefined();
+  });
+  it('모두 확인: 충돌·별 없음·빈 이름은 건너뛴다', () => {
+    const ind = base([
+      row('a', 1, { reviewed: false }),
+      row('b', null, { reviewed: false }),
+      row('c', 2, { reviewed: false, conflict: true }),
+      row('', 2, { reviewed: false }),
+    ]);
+    const r = confirmAll(ind);
+    expect(r.count).toBe(1);
+    expect(r.individual.factors.map((f) => f.reviewed)).toEqual([true, false, false, false]);
+  });
+  it('빈 행 추가·삭제, 저장 전 정리', () => {
+    const { individual, id } = addBlank(base([row('스피드', 3)]));
+    expect(individual.factors).toHaveLength(2);
+    expect(normalizeForSave(individual, catalog).factors).toHaveLength(1);
+    expect(removeEntry(individual, id).factors).toHaveLength(1);
+    expect(normalizeForSave({ ...individual, name: '  ' }, null).name).toBe('새 개체');
+  });
+  it('사진 분리: 새 개체는 그 사진만, 지금 개체는 다시 확인', () => {
+    const ind = base([row('스피드', 3)]);
+    const { current, split } = splitPhoto(ind, 'm2', (init) => newIndividual({}, init));
+    expect(split).toMatchObject({ images: ['m2'], name: 'A · 분리 2' });
+    expect(current).toMatchObject({ images: ['m1'], complete: false });
+    expect(current.factors[0]!.reviewed).toBe(false);
+  });
+});
+
+describe('목록 정렬', () => {
+  it('목표 없음: 점수 없이 판정·수정 순', () => {
+    const a = { ...base([row('스피드', 3)]), id: 'a', updatedAt: '2026-01-01' };
+    const b = { ...base([]), id: 'b', name: '가', updatedAt: '2026-02-01' };
+    const list = scoreAll([a, b], catalog, null, { minSkills: 0, minHidden: 0, required: [] });
+    expect(list.every((s) => s.score === null)).toBe(true);
+    expect(sortScored(list, 'score').map((s) => s.individual.id)).toEqual(['b', 'a']);
+    expect(sortScored(list, 'name').map((s) => s.individual.id)).toEqual(['b', 'a']);
+  });
+});
