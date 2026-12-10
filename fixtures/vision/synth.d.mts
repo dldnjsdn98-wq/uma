@@ -21,3 +21,9 @@ export function receiptScreens(o?: {
   expectedHeight: number;
   list: SynthImage;
 };
+
+export function stitchScenarios(): {
+  name: string;
+  fx: ReturnType<typeof receiptScreens>;
+  order: number[];
+}[];

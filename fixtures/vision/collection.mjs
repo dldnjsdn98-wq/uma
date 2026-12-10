@@ -78,3 +78,20 @@ export async function collectionScreenshot(sharp, o) {
   const { data, info } = await pipeline.raw().toBuffer({ resolveWithObject: true });
   return { width: info.width, height: info.height, data: new Uint8ClampedArray(data.buffer, data.byteOffset, data.length), layout };
 }
+
+/** 결과 채점: 정답 위치(60px 이내) 묶음의 대표가 정답이면 top, 대안에라도 있으면 any */
+export function scoreOwnership(groups, layout) {
+  const near = (g, t) => Math.hypot(g.x - t.x, g.y - t.y) < 60;
+  let top = 0;
+  let any = 0;
+  const missed = [];
+  for (const t of layout) {
+    const gs = groups.filter((g) => near(g, t));
+    if (gs.some((g) => g.ids[0] === t.id)) top++;
+    if (gs.some((g) => g.ids.includes(t.id))) any++;
+    else missed.push(t.id);
+  }
+  const extra = groups.filter((g) => !layout.some((t) => near(g, t))).length;
+  return { truth: layout.length, top, any, extra, missed };
+}
+

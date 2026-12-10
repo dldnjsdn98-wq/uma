@@ -208,6 +208,39 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/features/import:
+    dependencies:
+      '@preact/signals':
+        specifier: ^2.11.4
+        version: 2.12.0(preact@10.29.8)
+      '@uma/assets':
+        specifier: workspace:*
+        version: link:../../assets
+      '@uma/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@uma/data':
+        specifier: workspace:*
+        version: link:../../data
+      '@uma/runtime':
+        specifier: workspace:*
+        version: link:../../runtime
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../../schema
+      '@uma/ui':
+        specifier: workspace:*
+        version: link:../../ui
+      '@uma/vision':
+        specifier: workspace:*
+        version: link:../../vision
+      '@uma/workers':
+        specifier: workspace:*
+        version: link:../../workers
+      preact:
+        specifier: ^10.29.8
+        version: 10.29.8
+
   packages/features/shell:
     dependencies:
       '@preact/signals':
@@ -414,7 +447,14 @@ importers:
         specifier: 0.34.4
         version: 0.34.4
 
-  tools/golden: {}
+  tools/golden:
+    devDependencies:
+      '@techstark/opencv-js':
+        specifier: 5.0.0-release.1
+        version: 5.0.0-release.1
+      sharp:
+        specifier: 0.34.4
+        version: 0.34.4
 
   tools/lint-styles: {}
 

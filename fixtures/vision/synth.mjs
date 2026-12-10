@@ -122,3 +122,23 @@ export function receiptScreens({
   const expectedHeight = header + last + windowHeight + footer;
   return { screens, crop, header, footer, windowHeight, offsets, expectedHeight, list };
 }
+
+/** 영수증 비교 시나리오(tools/golden·tools/vision-check 공용) */
+export function stitchScenarios() {
+  const listA = receiptList({ seed: 7 });
+  const listB = receiptList({ seed: 11, height: 4200 });
+  return [
+    { name: 'three-shuffled', fx: receiptScreens({ list: listA }), order: [2, 0, 1] },
+    {
+      name: 'four-with-duplicate',
+      fx: receiptScreens({ list: listB, offsets: [0, 650, 1300, 1950] }),
+      order: [3, 1, 0, 2, 1],
+    },
+    {
+      name: 'small-overlap',
+      fx: receiptScreens({ list: listB, offsets: [0, 900], windowHeight: 1200 }),
+      order: [1, 0],
+    },
+  ];
+}
+
