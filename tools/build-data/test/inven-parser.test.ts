@@ -1,4 +1,12 @@
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import {
+  applySkillIdOverrides,
+  EventOverridesFile,
+  type SkillIdOverride,
+} from '../src/collect/inven/overrides';
+import { KR_EVENTS_DIR } from '../src/collect/inven/index';
+import { readJson } from '../src/util';
 import { EventChoice, TrainingEvent } from '@uma/schema/data';
 import { decodeEntities, textOf } from '../src/collect/inven/html';
 import { parseChoiceHtml, parseRewardLine, splitStep } from '../src/collect/inven/reward-parser';
@@ -530,5 +538,57 @@ describe('일본어 원본으로 맞추기', () => {
     });
     const [out] = withCatalogSkillNames([e], new Map([['201672', '리커멘드']]));
     expect(out!.choices[0]!.outcomes[0]!.rewards[0]).toMatchObject({ nameKo: '리커멘드' });
+  });
+});
+
+describe('보정 표(overrides.json)', () => {
+  const ev: TrainingEvent = {
+    id: 'c108601-00000000',
+    nameKo: '구도인가, 왕도인가',
+    step: null,
+    condition: null,
+    jpRef: null,
+    choices: [
+      {
+        index: 0,
+        label: '마일에서 기술을 연마하자',
+        kind: 'choice',
+        outcomes: [
+          {
+            when: '달성 보상',
+            rewards: [{ type: 'skillHint', skillId: '202072', nameKo: '오기', hintLv: 2 }],
+            raw: [],
+          },
+        ],
+      },
+    ],
+  };
+  const o: SkillIdOverride = {
+    kind: 'chara',
+    ownerIds: ['108601', '108602'],
+    event: '구도인가, 왕도인가',
+    choice: 0,
+    fromSkillId: '202072',
+    toSkillId: '201072',
+    reason: 'test',
+    checkedAt: '2026-12-10',
+  };
+  it('지정한 소유자·이벤트·선택지의 스킬 id만 고치고 fix: manual', () => {
+    const used = new Set<number>();
+    const [out] = applySkillIdOverrides([ev], 'chara', '108601', [o], used);
+    expect(out!.choices[0]!.outcomes[0]!.rewards[0]).toEqual({
+      type: 'skillHint',
+      skillId: '201072',
+      nameKo: '오기',
+      hintLv: 2,
+      fix: 'manual',
+    });
+    expect(used).toEqual(new Set([0]));
+    expect(applySkillIdOverrides([ev], 'chara', '100101', [o], new Set())).toEqual([ev]);
+  });
+  it('커밋된 보정 표가 스키마에 맞다', () => {
+    expect(
+      EventOverridesFile.safeParse(readJson(path.join(KR_EVENTS_DIR, 'overrides.json'))).success,
+    ).toBe(true);
   });
 });

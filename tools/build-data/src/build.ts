@@ -15,7 +15,7 @@ import {
   marginsPath,
   trainingEventsPath,
 } from '@uma/data';
-import { isoToKstDate } from '@uma/data/server-date';
+import { isoToKstDate, makeKrEstimator } from '@uma/data/server-date';
 import { cmpStr, readJson, sha256, stringify, writeFile } from './util';
 import { buildCatalog } from './steps/catalog';
 import { buildSkills } from './steps/skills';
@@ -122,7 +122,12 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
   const cat = buildCatalog({ catalog, ko, skills, releases, model });
   warnings.push(...cat.warnings);
   const overrides = loadOverrides();
-  applyOverrides(overrides, { card: cat.cards, support: cat.supports }, warnings);
+  applyOverrides(
+    overrides,
+    { card: cat.cards, support: cat.supports },
+    warnings,
+    makeKrEstimator(model),
+  );
 
   const catMeta: FileMeta = {
     sources: [
