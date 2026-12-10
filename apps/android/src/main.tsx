@@ -10,7 +10,7 @@ import { DEFAULT_THEME_ID, getTheme, installFonts, installTheme } from '@uma/ui'
 import '@uma/ui/styles.css';
 import { createNativeBridge, isNativeAndroid } from './native.ts';
 import { SetupScreen, needsSetup } from './setup/SetupScreen.tsx';
-import { isPanelOutbound } from './overlay/protocol.ts';
+import { isPanelToApp } from './overlay/protocol.ts';
 
 const root = document.getElementById('app')!;
 /** 권한 안내 화면 주소(공용 라우터보다 먼저 가로챈다) */
@@ -57,7 +57,7 @@ async function main() {
 
   // 패널의 [점검] → 권한 안내 화면으로
   bridge.overlay.onMessage((m) => {
-    if (isPanelOutbound(m) && m.type === 'open-setup') location.hash = SETUP_HASH;
+    if (isPanelToApp(m) && m.type === 'open-setup') location.hash = SETUP_HASH;
   });
   window.addEventListener('hashchange', () => {
     if (location.hash === SETUP_HASH) location.reload();

@@ -16,8 +16,8 @@ import {
 import '@uma/ui/styles.css';
 import './overlay.css';
 import {
-  PANEL_EVENT,
   isPanelInbound,
+  parseMessage,
   type OverlayHost,
   type PanelInbound,
   type PanelOutbound,
@@ -31,23 +31,23 @@ declare global {
 }
 
 const host = window.UmaOverlayHost;
-const send = (m: PanelOutbound) => host?.post(JSON.stringify(m));
+const send = (m: PanelOutbound) => host?.postMessage(JSON.stringify(m));
 
 function Panel() {
   const [status, setStatus] = useState<string | null>(null);
   const [route, setRoute] = useState<string | null>(null);
 
   useEffect(() => {
-    const on = (e: Event) => {
-      const m: unknown = (e as MessageEvent).data;
+    const on = (e: { data: string }) => {
+      const m = parseMessage(e.data);
       if (!isPanelInbound(m)) return;
       const msg: PanelInbound = m;
       if (msg.type === 'status') setStatus(msg.text);
       else setRoute(msg.route);
     };
-    window.addEventListener(PANEL_EVENT, on);
+    host?.addEventListener('message', on);
     send({ type: 'ready' });
-    return () => window.removeEventListener(PANEL_EVENT, on);
+    return () => host?.removeEventListener('message', on);
   }, []);
 
   return (
@@ -61,8 +61,12 @@ function Panel() {
             label={M.setup}
             onClick={() => send({ type: 'open-setup' })}
           />
-          <IconButton icon="external" label={M.open} onClick={() => host?.openApp()} />
-          <IconButton icon="chevron-down" label={M.collapse} onClick={() => host?.collapse()} />
+          <IconButton icon="external" label={M.open} onClick={() => send({ type: 'open-app' })} />
+          <IconButton
+            icon="chevron-down"
+            label={M.collapse}
+            onClick={() => send({ type: 'collapse' })}
+          />
         </span>
       </header>
       {/* 2단계: 공용 오버레이 라우트(features/training)를 이 자리에 그린다 */}

@@ -6,7 +6,7 @@
 | ---------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | 웹         | `createWebPlatform()`                       | `notifications`(브라우저 지원 시), `screenCapture`(화면 공유 API가 있는 PC 브라우저, T04)               |
 | 데스크톱   | `createElectronPlatform(window.umaDesktop)` | `notifications`, `screenCapture`(게임 창 캡처, T04), `autoUpdate`(설치본만) (T15: `overlayWindow` 예정) |
-| 안드로이드 | (T19)                                       | `screenCapture`, `overlayWindow`, `nativeOcr`                                                           |
+| 안드로이드 | `createAndroidPlatform(bridge)` (T19)       | `notifications`, `screenCapture`(MediaProjection), `overlayWindow`, `nativeOcr`(ML Kit)                 |
 
 ```ts
 import { usePlatform } from '@uma/runtime';
@@ -71,3 +71,21 @@ if (cap?.picker === 'app') {
 ## 데스크톱 다리(`@uma/platform/bridge`)
 
 preload가 `window.umaDesktop`(`DesktopBridge`)을 노출하고 main이 `IPC` 채널을 처리한다. 능력을 더할 때(T04·T15·T17)는 `bridge.ts`(계약) → `apps/desktop/src/main`·`preload` → `electron.ts` 순서로 고치고, `Platform`에 필드를 더하면 계약 변경으로 PR에 적는다. 렌더러에는 직렬화 가능한 값만 넘긴다(Node 객체 금지).
+
+## 안드로이드(T19, `createAndroidPlatform(bridge)`)
+
+`apps/android`가 Capacitor 플러그인(Kotlin)으로 `AndroidBridge`를 만들어 넘긴다. 이 패키지는 Capacitor를 모른다.
+
+```ts
+import { createAndroidPlatform, createAndroidOcr, ANDROID_CAPTURE_DEFAULTS } from '@uma/platform';
+
+const platform = createAndroidPlatform(bridge); // bridge: AndroidBridge(apps/android/src/native.ts)
+const src = await platform.capture?.start(); // 시스템 허락 창(Android 14+는 세션마다). 거절하면 null
+// src.kind === 'android': 짧은 변 720px·초당 2장·변화 없으면 네이티브가 건너뜀(ANDROID_CAPTURE_DEFAULTS)
+const ocr = createAndroidOcr(bridge); // ML Kit 한국어 → OcrEngine(캡처 파이프라인의 ocr에)
+```
+
+- `capture.picker`는 `'browser'`(시스템이 화면을 고른다), `listSources()`는 빈 배열, 기억하지 않는다.
+- 파일 열기는 WebView 파일 선택, 저장은 시스템 문서 창(SAF), 알림은 네이티브.
+- 오버레이(버블·패널)와 권한 안내는 아직 `Platform`에 자리가 없어(T15가 계약을 정한다) 앱이 `bridge.overlay`·`bridge.device`로 직접 다룬다.
+- 프레임은 base64로 메모리에서만 넘긴다. 저장·전송하지 않는다.
