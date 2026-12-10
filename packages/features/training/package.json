@@ -18,6 +18,7 @@
     "@uma/data": "workspace:*",
     "@uma/domain": "workspace:*",
     "@uma/feature-goal": "workspace:*",
+    "@uma/feature-skill-budget": "workspace:*",
     "@uma/platform": "workspace:*",
     "@uma/runtime": "workspace:*",
     "@uma/schema": "workspace:*",

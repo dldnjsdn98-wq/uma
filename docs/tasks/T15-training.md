@@ -33,7 +33,7 @@ PC 육성 중 게임 창을 보며 진행 상황, 스킬 힌트 레벨, 남은 �
 
 ## 계약
 
-- 사용: FrameSource, ScreenRecognizer, `activeGoalProfile`, 이벤트 데이터(T01) / 내놓음: 없음
+- 사용: FrameSource, ScreenRecognizer, `activeGoalProfile`, 이벤트 데이터(T01b `client.trainingEvents`), `budgetPlan`(T13 selector) / 보냄: `skillBudget.importCandidates`(payload `{ hints: { skillId, hintLv }[], owned?, points?, mode?, open? }`, result `{ added, updated, unknown }`, hintLv = 누적 힌트 레벨), `factors.addIndividual` / 내놓음: 없음(Platform.overlay·schema/capture 육성 사건은 계약 추가)
 
 ## 완료 기준
 
@@ -97,5 +97,5 @@ PC 육성 중 게임 창을 보며 진행 상황, 스킬 힌트 레벨, 남은 �
 - **월을 잘못 읽은 HUD**(예: 11월 → 14월)는 직전 턴 다음의 같은 전반·후반 턴으로 추정(같은 해 안에서만).
 - **오버레이 계약**: docs/06 계획의 `platform.windows { openOverlay(route), closeOverlay }` 대신 `platform.overlay { open(page), close, setClickThrough, onState, publish }`. 오버레이는 저장소·캡처 없이 앱 창이 보낸 `OverlaySnapshot`만 그린다(데스크톱 BroadcastChannel, 안드로이드는 T19 버블). 오버레이 창은 overlay.* IPC만 허용.
 - **덱·가계도에서 불러오기**: T07·T09가 아직 없어 직접 고르기 + 시작 확인 화면 자동 인식만. 그 기능이 selector를 내면 `DeckDialog`에 붙인다.
-- **구입장 보내기(T13 병합 후)**: `skillBudget.importCandidates({ hints, points: 지금 스킬 Pt, mode: 'merge', open: true })`. 처리기 없으면 버튼 숨김. `factors.addIndividual`(T12 미병합)도 처리기가 없으면 숨긴다. `budgetPlan` selector 표시는 하지 않았다(구입장 화면으로 넘김).
+- **구입장 연결(T13, 총괄 권장안)**: 힌트 탭 [추천 받기] = `skillBudget.importCandidates({ hints, points: 지금 스킬 Pt, mode: 'merge', open: false })` 후 `@uma/feature-skill-budget/selectors`의 `budgetPlan`(추천 구입·사용/남은 Pt·균형 경고)을 같은 탭에 보여 준다. [구입장으로 보내기]는 `open: true`. 처리기 없으면 둘 다 숨김. `factors.addIndividual`(T12 미병합)도 처리기가 없으면 숨긴다.
 - **시나리오**: 턴 표 데이터가 없어 이름 선택만 기록(턴 계산은 3년 × 24턴 + 파이널즈 공통).

@@ -698,6 +698,9 @@ importers:
       '@uma/feature-goal':
         specifier: workspace:*
         version: link:../goal
+      '@uma/feature-skill-budget':
+        specifier: workspace:*
+        version: link:../skill-budget
       '@uma/platform':
         specifier: workspace:*
         version: link:../../platform

@@ -15,6 +15,7 @@ import {
   type TimelineRow,
 } from '@uma/domain/training';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
+import { budgetPlan } from '@uma/feature-skill-budget/selectors';
 import { ASSET_BASE, usePlatform } from '@uma/runtime';
 import type { FeaturePageProps } from '@uma/schema';
 import {
@@ -594,20 +595,29 @@ function HintsTab() {
         </Button>
         <span class="training-spacer" />
         {canSendBudget() && rows.length > 0 && (
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={() =>
-              void sendToBudget().then(
-                (n) => n && toast.success(m.hints.budgetDone(n)),
-                () => toast.error(m.hints.budget),
-              )
-            }
-          >
-            {m.hints.budget}
-          </Button>
+          <>
+            <Button
+              size="sm"
+              onClick={() => void sendToBudget(false).catch(() => toast.error(m.hints.plan))}
+            >
+              {m.hints.plan}
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() =>
+                void sendToBudget(true).then(
+                  (n) => n && toast.success(m.hints.budgetDone(n)),
+                  () => toast.error(m.hints.budget),
+                )
+              }
+            >
+              {m.hints.budget}
+            </Button>
+          </>
         )}
       </div>
+      {canSendBudget() && <BudgetPlanPanel />}
       <Table
         columns={columns}
         rows={rows}
@@ -625,6 +635,37 @@ function HintsTab() {
         }}
       />
     </div>
+  );
+}
+
+/** 구입장(T13) 추천: 힌트를 open:false로 보낸 뒤 budgetPlan selector로 읽는다 */
+function BudgetPlanPanel() {
+  const plan = budgetPlan.value;
+  if (!plan || (!plan.picks.length && !plan.error)) return null;
+  return (
+    <Panel>
+      <div class="training-bar">
+        <strong>{m.hints.planTitle}</strong>
+        <span class="uma-muted">{m.hints.planPoints(plan.cost, plan.remaining)}</span>
+        {!plan.balanceMet && (
+          <Badge tone="warn" icon="warning">
+            {m.hints.planBalance}
+          </Badge>
+        )}
+        {plan.error && (
+          <Badge tone="warn" icon="warning">
+            {m.hints.planError}
+          </Badge>
+        )}
+      </div>
+      <ChipGroup label={m.hints.planTitle}>
+        {plan.picks.map((p) => (
+          <Chip key={p.skillId} {...(p.why === 'required' ? { icon: 'star' as const } : {})}>
+            {p.name} {p.cost}
+          </Chip>
+        ))}
+      </ChipGroup>
+    </Panel>
   );
 }
 

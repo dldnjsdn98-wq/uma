@@ -26,6 +26,10 @@ vi.mock('@uma/workers/vision', () => ({
   frameAnalyzerClient: () => ({}),
 }));
 vi.mock('@uma/workers/ocr', () => ({ ocrEngine: () => null }));
+vi.mock('@uma/feature-skill-budget/selectors', async () => {
+  const { signal } = await import('@preact/signals');
+  return { budgetPlan: signal(null) };
+});
 vi.mock('@uma/feature-goal/selectors', async () => {
   const { signal } = await import('@preact/signals');
   return { activeGoalProfile: signal(null) };
@@ -96,7 +100,7 @@ describe('세션 기록', () => {
 
   it('구입장·인자 평가 처리기가 없으면 보내지 않는다', async () => {
     expect(S.canSendBudget()).toBe(false);
-    expect(await S.sendToBudget()).toBe(0);
+    expect(await S.sendToBudget(false)).toBe(0);
     expect(S.canSendFactors()).toBe(false);
     expect(await S.sendFactors()).toBe(false);
   });
@@ -110,10 +114,10 @@ describe('세션 기록', () => {
       },
     });
     // 대조표 없이 들어온 힌트 문구는 스킬을 몰라 빠지고, 직접 지정한 힌트만 간다
-    expect(await S.sendToBudget()).toBe(1);
+    expect(await S.sendToBudget(false)).toBe(1);
     off();
     expect(got).toEqual([
-      { hints: [{ skillId: '200762', hintLv: 2 }], mode: 'merge', open: true, points: 120 },
+      { hints: [{ skillId: '200762', hintLv: 2 }], mode: 'merge', open: false, points: 120 },
     ]);
   });
 
