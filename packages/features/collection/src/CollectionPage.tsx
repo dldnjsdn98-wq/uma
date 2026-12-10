@@ -175,6 +175,7 @@ function CardsTab({
         </div>
       )}
       <Drawer
+        docked
         open={!!selectedChar}
         onClose={() => (openChar.value = null)}
         title={selectedChar?.ch.displayName ?? ''}
@@ -337,6 +338,7 @@ function SupportsTab({ supports }: { supports: SupportView[] }) {
         </div>
       )}
       <Drawer
+        docked
         open={!!open}
         onClose={() => (openId.value = null)}
         title={open?.display.name ?? ''}
