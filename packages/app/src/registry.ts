@@ -6,6 +6,7 @@ import uiGallery from '@uma/feature-ui-gallery';
 import future from '@uma/feature-future';
 import importFeature from '@uma/feature-import';
 import screens from '@uma/feature-screens';
+import receipts from '@uma/feature-receipts';
 import skills from '@uma/feature-skills';
 import goal from '@uma/feature-goal';
 
@@ -20,6 +21,7 @@ export const registry: readonly FeatureModule[] = [
   collection,
   importFeature,
   screens,
+  receipts,
   skills,
   goal,
   future,

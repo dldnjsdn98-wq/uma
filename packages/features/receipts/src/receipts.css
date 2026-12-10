@@ -1,0 +1,118 @@
+/* 배치만(색·글꼴·모서리는 @uma/ui 토큰과 컴포넌트) */
+.receipts-page {
+  display: grid;
+  gap: var(--uma-space-4);
+}
+.receipts-bar,
+.receipts-bar__badge,
+.receipts-photos__head,
+.receipts-crop__presets,
+.receipts-summary,
+.receipts-seam {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--uma-space-2);
+}
+.receipts-spacer {
+  flex: 1;
+}
+.receipts-bar .uma-select {
+  width: auto;
+  max-width: 22em;
+}
+.receipts-grid {
+  display: grid;
+  grid-template-columns: minmax(300px, 400px) 1fr;
+  gap: var(--uma-space-4);
+  align-items: start;
+}
+@media (max-width: 860px) {
+  .receipts-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.receipts-side,
+.receipts-photos,
+.receipts-crop,
+.receipts-result {
+  display: grid;
+  gap: var(--uma-space-3);
+  min-width: 0;
+}
+.receipts-photos__list {
+  display: grid;
+  gap: var(--uma-space-1);
+}
+.receipts-row {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-2);
+  padding: var(--uma-space-1) var(--uma-space-2);
+  cursor: pointer;
+}
+.receipts-row.is-active {
+  outline: 2px solid var(--uma-accent); /* uma-style-ok: 선택 표시(토큰 색) */
+}
+.receipts-row.is-skipped .receipts-thumb {
+  opacity: 0.4;
+}
+.receipts-row__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.receipts-seam {
+  padding: var(--uma-space-1) 0 var(--uma-space-1) var(--uma-space-8);
+}
+.receipts-seam .uma-input {
+  width: 6.5em;
+}
+.receipts-seam__label {
+  min-width: 5.5em;
+}
+.receipts-thumb {
+  display: block;
+  flex: none;
+}
+.receipts-thumb--sm {
+  width: 36px;
+}
+.receipts-thumb--lg {
+  max-width: 100%;
+  max-height: 420px;
+  width: auto;
+}
+.receipts-crop__body {
+  display: grid;
+  grid-template-columns: minmax(120px, 160px) 1fr;
+  gap: var(--uma-space-3);
+  align-items: start;
+}
+.receipts-crop__controls {
+  display: grid;
+  gap: var(--uma-space-2);
+  align-content: start;
+}
+.receipts-crop__field {
+  display: grid;
+  grid-template-columns: 4em 1fr auto;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
+.receipts-output {
+  max-height: 70vh;
+  overflow: auto;
+}
+.receipts-output img {
+  display: block;
+  max-width: min(100%, 540px);
+  height: auto;
+  margin: 0 auto;
+}
+.receipts-empty-help {
+  display: flex;
+  justify-content: center;
+}
