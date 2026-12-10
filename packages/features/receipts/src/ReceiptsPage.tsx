@@ -71,9 +71,6 @@ const running = signal<AbortController | null>(null);
 const failure = signal<{ code: RunErrorCode; entries: MediaId[] } | null>(null);
 const confirmDelete = signal(false);
 
-/** 실패한 사진 표시는 그 작업의 입력이 바뀌면 지운다 */
-let failureKey = '';
-
 function report(r: AddResult) {
   if (r.added) toast.success(m.added(r.added));
   if (r.rejected) toast.error(m.rejected(r.rejected));
@@ -256,7 +253,12 @@ function SeamControl({ work, index }: { work: WorkEntry; index: number }) {
         placeholder={m.seam.auto}
         disabled={busy}
         aria-label={`${m.seam.label(index + 1)} (${m.seam.px})`}
-        onChange={(s) => set(s.trim() === '' ? null : Math.max(0, Math.round(Number(s) || 0)))}
+        onChange={(s) => {
+          // 빈칸 = 자동, 숫자만 저장(중간에 친 '-'·'e' 같은 글자로 0이 되지 않게)
+          const t = s.trim();
+          if (t === '') set(null);
+          else if (/^\d{1,5}$/.test(t)) set(Number(t));
+        }}
       />
       <IconButton
         icon="plus"
@@ -543,7 +545,10 @@ function ResultView({ work }: { work: WorkEntry }) {
         ) : r ? (
           <span class="receipts-summary">
             <span>
-              {m.result.order(r.order.map((id) => label(v, id)).join(' → '), v.mode === 'manual')}
+              {m.result.order(
+                r.order.map((id) => label(v, id)).join(' → '),
+                r.manual.some(Boolean),
+              )}
             </span>
             <Badge>{m.result.removed(removedPixels(r))}</Badge>
             {r.duplicates.length > 0 && (
@@ -590,17 +595,20 @@ export default function ReceiptsPage() {
   const key = work
     ? JSON.stringify([work.id, work.value.entries, work.value.cuts, work.value.mode])
     : '';
-  if (key !== failureKey) {
-    failureKey = key;
+  useEffect(() => {
     if (!running.value) failure.value = null;
-  }
+  }, [key]);
 
   const pick = async () => {
-    const files = await platform.files.open({
-      multiple: true,
-      filters: [{ name: '이미지', extensions: IMAGE_EXTS }],
-    });
-    await addToActive(files);
+    try {
+      const files = await platform.files.open({
+        multiple: true,
+        filters: [{ name: '이미지', extensions: IMAGE_EXTS }],
+      });
+      await addToActive(files);
+    } catch {
+      toast.error(m.addFailed);
+    }
   };
 
   const entries = work?.value.entries ?? [];

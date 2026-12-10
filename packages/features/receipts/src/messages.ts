@@ -86,6 +86,7 @@ export const m = {
   full: (n: number) => `작업에는 20장까지 넣을 수 있어 ${n}장은 넣지 않았습니다`,
   addFailed: '사진을 넣지 못했습니다. 저장 공간을 확인하세요.',
   saveError: '작업을 저장하지 못했습니다. 저장 공간을 확인하세요.',
+  receiveFailed: '넘겨받은 사진을 읽지 못했습니다',
   received: (n: number) => `넘겨받은 사진 ${n}장으로 새 작업을 열었습니다`,
   failedAt: (pair: string) => `확인할 사진: ${pair}`,
 } as const;

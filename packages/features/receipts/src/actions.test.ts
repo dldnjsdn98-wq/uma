@@ -313,7 +313,8 @@ describe('작업과 사진 소유', () => {
     const w = (await deps.works.get(id))!;
     expect(w.entries.map((e) => e.skip)).toEqual([false, false, false, true]);
     expect(w.cuts).toEqual([500, 500]);
-    // 결과는 모드가 바뀌어 지워졌다. 그대로 다시 합치면 자동과 같은 높이
+    // 같은 합성이라 결과는 남는다. 그대로 다시 합쳐도 자동과 같은 높이
+    expect(w.result?.mediaId).toBe(auto.ok && auto.result.mediaId);
     const again = await runStitch(deps, id);
     expect(again.ok && again.result.height).toBe(fx.expectedHeight);
     await setCut(deps, id, 1, 450);
@@ -325,6 +326,27 @@ describe('작업과 사진 소유', () => {
     const fail = await runStitch(deps, id);
     expect(fail.ok).toBe(false);
     expect(!fail.ok && fail.entries).toHaveLength(2);
+    // 자동으로 돌아가면 제외 표시를 지운다(자동은 모든 사진을 쓴다)
+    await setSkip(deps, id, w.entries[3]!.mediaId, true);
+    await setMode(deps, id, 'auto');
+    expect((await deps.works.get(id))!.entries.every((e) => !e.skip)).toBe(true);
+  });
+
+  it('시작 때 정리와 사진 넣기가 겹쳐도 막 넣은 사진을 잃지 않는다', async () => {
+    const { deps, media } = await setup();
+    const fx = receiptScreens();
+    const id = await ensureActive(deps);
+    const shot = await media.put(register('rc-shot', fx.screens[0]!), { owner: 'screens:y' });
+    const [, , r] = await Promise.all([
+      addFiles(deps, id, [register('rc-a', fx.screens[1]!)]),
+      reconcileReceipts(deps),
+      addMedia(deps, id, [shot.id, shot.id]),
+      reconcileReceipts(deps),
+    ]);
+    expect(r.added).toBe(1);
+    const w = (await deps.works.get(id))!;
+    expect(w.entries).toHaveLength(2);
+    for (const e of w.entries) expect((await media.info(e.mediaId))?.owners).toContain(ownerOf(id));
   });
 
   it('넘겨받은 사진은 retain하고, 빼거나 작업을 지우면 release(다른 소유자의 사진은 남음)', async () => {

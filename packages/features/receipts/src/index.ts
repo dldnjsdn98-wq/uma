@@ -36,10 +36,16 @@ export default defineFeature({
   ],
   intents: {
     'receipts.openWithImages': async ({ images, returnTo }) => {
-      const { result, added } = await openWithImages(images, returnTo);
-      if (added.added) toast.show(m.received(added.added));
-      if (added.rejected) toast.error(m.rejected(added.rejected));
-      return result;
+      let opened: Awaited<ReturnType<typeof openWithImages>>;
+      try {
+        opened = await openWithImages(images, returnTo);
+      } catch (e) {
+        toast.error(m.receiveFailed);
+        throw e;
+      }
+      toast.show(m.received(opened.added.added));
+      if (opened.added.rejected) toast.error(m.rejected(opened.added.rejected));
+      return opened.result;
     },
   },
   setup() {

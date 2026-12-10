@@ -95,28 +95,43 @@ const signature = (w: Work) =>
  * 작업 하나를 고친다. 입력이 바뀌면 결과를 지우고 합성본 참조를 놓는다.
  * 수동 모드에서 사진 구성·영역이 바뀌면 보정 값도 지운다(기준 위치가 달라지므로).
  */
-async function mutate(
+interface MutateOptions {
+  /** 사진 구성이 바뀌어도 보정 값을 지우지 않는다(fn이 직접 정함) */
+  keepCuts?: boolean;
+  /** 입력이 바뀌어도 결과를 남긴다(같은 합성을 뜻하는 변경) */
+  keepResult?: boolean;
+}
+
+function mutate(
   deps: ReceiptsDeps,
   workId: string,
   fn: (w: Work) => Work | null,
-  opts: { keepCuts?: boolean } = {},
+  opts: MutateOptions = {},
 ): Promise<Work | null> {
-  return serial(deps, async () => {
-    const cur = await deps.works.get(workId);
-    if (!cur) return null;
-    const changed = fn(structuredClone(cur));
-    if (!changed) return cur;
-    const next: Work = { ...changed, updatedAt: stamp(deps) };
-    const layoutChanged =
-      JSON.stringify(next.entries.map((e) => [e.mediaId, e.crop, e.skip])) !==
-      JSON.stringify(cur.entries.map((e) => [e.mediaId, e.crop, e.skip]));
-    if (layoutChanged && !opts.keepCuts) next.cuts = [];
-    const stale = cur.result && signature(next) !== signature(cur);
-    if (stale) next.result = null;
-    await deps.works.put(workId, workSchema.parse(next));
-    if (stale && cur.result) await releaseQuiet(deps, cur.result.mediaId, workId);
-    return next;
-  });
+  return serial(deps, () => mutateLocked(deps, workId, fn, opts));
+}
+
+/** 잠금 안에서만 부른다(serial 안에서 다시 serial을 부르면 서로 기다린다) */
+async function mutateLocked(
+  deps: ReceiptsDeps,
+  workId: string,
+  fn: (w: Work) => Work | null,
+  opts: MutateOptions = {},
+): Promise<Work | null> {
+  const cur = await deps.works.get(workId);
+  if (!cur) return null;
+  const changed = fn(structuredClone(cur));
+  if (!changed) return cur;
+  const next: Work = { ...changed, updatedAt: stamp(deps) };
+  const layoutChanged =
+    JSON.stringify(next.entries.map((e) => [e.mediaId, e.crop, e.skip])) !==
+    JSON.stringify(cur.entries.map((e) => [e.mediaId, e.crop, e.skip]));
+  if (layoutChanged && !opts.keepCuts) next.cuts = [];
+  const stale = !opts.keepResult && cur.result && signature(next) !== signature(cur);
+  if (stale) next.result = null;
+  await deps.works.put(workId, workSchema.parse(next));
+  if (stale && cur.result) await releaseQuiet(deps, cur.result.mediaId, workId);
+  return next;
 }
 
 async function releaseQuiet(deps: ReceiptsDeps, id: MediaId, workId: string) {
@@ -211,9 +226,9 @@ async function probeCrop(deps: ReceiptsDeps, blob: Blob, w: number, h: number): 
   }
 }
 
-async function appendEntries(deps: ReceiptsDeps, workId: string, entries: Entry[]) {
+async function appendLocked(deps: ReceiptsDeps, workId: string, entries: Entry[]) {
   let appended: Entry[] = [];
-  await mutate(deps, workId, (w) => {
+  await mutateLocked(deps, workId, (w) => {
     const have = new Set(w.entries.map((e) => e.mediaId));
     appended = entries.filter((e) => !have.has(e.mediaId)).slice(0, ENTRIES_MAX - w.entries.length);
     if (!appended.length) return null;
@@ -246,32 +261,34 @@ export async function addFiles(
       r.full++;
       continue;
     }
-    let mediaId: MediaId | null = null;
-    try {
-      const info = await deps.media.put(file, { owner });
-      mediaId = info.id;
-      const crop = await probeCrop(deps, file, info.width, info.height);
-      const entry: Entry = {
-        mediaId,
-        name: displayName(file),
-        width: info.width,
-        height: info.height,
-        crop,
-        skip: false,
-      };
-      const added = await appendEntries(deps, workId, [entry]);
-      if (added.length) {
-        r.added++;
-        room--;
-      } else {
+    // 넣기·목록 추가를 한 잠금 안에서(시작 때 정리와 겹쳐 참조를 잃지 않게)
+    const outcome = await serial(deps, async (): Promise<keyof AddResult> => {
+      let mediaId: MediaId | null = null;
+      try {
+        const info = await deps.media.put(file, { owner });
+        mediaId = info.id;
+        const crop = await probeCrop(deps, file, info.width, info.height);
+        const added = await appendLocked(deps, workId, [
+          {
+            mediaId,
+            name: displayName(file),
+            width: info.width,
+            height: info.height,
+            crop,
+            skip: false,
+          },
+        ]);
+        if (added.length) return 'added';
         await releaseQuiet(deps, mediaId, workId);
-        r.duplicate++;
+        return 'duplicate';
+      } catch (e) {
+        log.warn('사진을 추가하지 못했습니다', (e as Error).message);
+        if (mediaId) await releaseQuiet(deps, mediaId, workId);
+        return 'rejected';
       }
-    } catch (e) {
-      log.warn('사진을 추가하지 못했습니다', (e as Error).message);
-      if (mediaId) await releaseQuiet(deps, mediaId, workId);
-      r.rejected++;
-    }
+    });
+    if (outcome === 'added') room--;
+    r[outcome]++;
   }
   return r;
 }
@@ -285,43 +302,33 @@ export async function addMedia(
   const r = emptyAdd();
   const owner = ownerOf(workId);
   for (const id of [...new Set(ids)]) {
-    const work = await deps.works.get(workId);
-    if (!work) {
-      r.rejected++;
-      continue;
-    }
-    if (work.entries.some((e) => e.mediaId === id)) {
-      r.duplicate++;
-      continue;
-    }
-    if (work.entries.length >= ENTRIES_MAX) {
-      r.full++;
-      continue;
-    }
-    try {
-      await deps.media.retain(id, owner);
-    } catch (e) {
-      log.warn('넘겨받은 사진이 없습니다', (e as Error).message);
-      r.rejected++;
-      continue;
-    }
-    try {
-      const [info, blob] = await Promise.all([deps.media.info(id), deps.media.get(id)]);
-      if (!info || !blob) throw new Error('사진을 읽지 못했습니다');
-      const crop = await probeCrop(deps, blob, info.width, info.height);
-      const added = await appendEntries(deps, workId, [
-        { mediaId: id, name: '', width: info.width, height: info.height, crop, skip: false },
-      ]);
-      if (added.length) r.added++;
-      else {
-        await releaseQuiet(deps, id, workId);
-        r.duplicate++;
+    // 확인·retain·추가를 한 잠금 안에서(같은 사진을 동시에 넣어도 참조를 잘못 놓지 않게)
+    const outcome = await serial(deps, async (): Promise<keyof AddResult> => {
+      const work = await deps.works.get(workId);
+      if (!work) return 'rejected';
+      if (work.entries.some((e) => e.mediaId === id)) return 'duplicate';
+      if (work.entries.length >= ENTRIES_MAX) return 'full';
+      try {
+        await deps.media.retain(id, owner);
+      } catch (e) {
+        log.warn('넘겨받은 사진이 없습니다', (e as Error).message);
+        return 'rejected';
       }
-    } catch (e) {
-      log.warn('넘겨받은 사진을 읽지 못했습니다', (e as Error).message);
-      await releaseQuiet(deps, id, workId);
-      r.rejected++;
-    }
+      try {
+        const [info, blob] = await Promise.all([deps.media.info(id), deps.media.get(id)]);
+        if (!info || !blob) throw new Error('사진을 읽지 못했습니다');
+        const crop = await probeCrop(deps, blob, info.width, info.height);
+        await appendLocked(deps, workId, [
+          { mediaId: id, name: '', width: info.width, height: info.height, crop, skip: false },
+        ]);
+        return 'added';
+      } catch (e) {
+        log.warn('넘겨받은 사진을 읽지 못했습니다', (e as Error).message);
+        await releaseQuiet(deps, id, workId);
+        return 'rejected';
+      }
+    });
+    r[outcome]++;
   }
   return r;
 }
@@ -393,7 +400,9 @@ export function setMode(deps: ReceiptsDeps, workId: string, mode: Work['mode']) 
     workId,
     (w) => {
       if (w.mode === mode) return null;
-      if (mode === 'auto') return { ...w, mode, cuts: [] };
+      // 자동은 제외 표시를 쓰지 않으므로 지운다(화면과 합성 입력이 어긋나지 않게)
+      if (mode === 'auto')
+        return { ...w, mode, cuts: [], entries: w.entries.map((e) => ({ ...e, skip: false })) };
       const r = w.result;
       if (!r) return { ...w, mode, cuts: [] };
       const byId = new Map(w.entries.map((e) => [e.mediaId, e]));
@@ -408,7 +417,8 @@ export function setMode(deps: ReceiptsDeps, workId: string, mode: Work['mode']) 
         cuts: [...r.cuts],
       };
     },
-    { keepCuts: true },
+    // 수동으로 바꿀 때는 결과 순서·찾은 값을 그대로 채우므로 같은 합성이다: 결과를 남긴다
+    { keepCuts: true, keepResult: mode === 'manual' },
   );
 }
 
@@ -480,7 +490,13 @@ export async function runStitch(
       entries: (r.images ?? []).map((i) => used[i]?.mediaId).filter((x): x is string => !!x),
     };
   }
-  const blob = await deps.encode(r.image);
+  let blob: Blob;
+  try {
+    blob = await deps.encode(r.image);
+  } catch (e) {
+    log.warn('합성본을 PNG로 바꾸지 못했습니다', (e as Error).message);
+    return { ok: false, code: 'failed', entries: [] };
+  }
   if (signal?.aborted) return { ok: false, code: 'aborted', entries: [] };
   const summary: Omit<StitchSummary, 'mediaId'> = {
     order: r.order.map((i) => used[i]!.mediaId),
@@ -493,23 +509,32 @@ export async function runStitch(
     preserve: r.preserve,
   };
   const owner = ownerOf(workId);
-  const info = await deps.media.put(blob, { owner });
-  let saved: StitchSummary | null = null;
-  await serial(deps, async () => {
-    const cur = await deps.works.get(workId);
-    if (!cur || signature(cur) !== sig) return;
-    saved = { ...summary, mediaId: info.id };
-    await deps.works.put(
-      workId,
-      workSchema.parse({ ...cur, result: saved, updatedAt: stamp(deps) }),
-    );
-    if (cur.result && cur.result.mediaId !== info.id)
-      await releaseQuiet(deps, cur.result.mediaId, workId);
-  });
-  if (!saved) {
-    await releaseQuiet(deps, info.id, workId);
-    return { ok: false, code: 'stale', entries: [] };
+  let saved: StitchSummary | null;
+  try {
+    // 넣기·기록을 한 잠금 안에서: 기록에 실패하면 넣은 합성본을 바로 놓는다
+    saved = await serial(deps, async () => {
+      const cur = await deps.works.get(workId);
+      if (!cur || signature(cur) !== sig) return null;
+      const info = await deps.media.put(blob, { owner });
+      const next = { ...summary, mediaId: info.id };
+      try {
+        await deps.works.put(
+          workId,
+          workSchema.parse({ ...cur, result: next, updatedAt: stamp(deps) }),
+        );
+      } catch (e) {
+        await releaseQuiet(deps, info.id, workId);
+        throw e;
+      }
+      if (cur.result && cur.result.mediaId !== info.id)
+        await releaseQuiet(deps, cur.result.mediaId, workId);
+      return next;
+    });
+  } catch (e) {
+    log.warn('합성본을 저장하지 못했습니다', (e as Error).message);
+    return { ok: false, code: 'failed', entries: [] };
   }
+  if (!saved) return { ok: false, code: 'stale', entries: [] };
   return { ok: true, result: saved };
 }
 
@@ -534,7 +559,12 @@ export async function commitReceiptNumber(deps: ReceiptsDeps): Promise<void> {
  * 앱 시작 때: 작업이 없는 영수증 참조를 놓고, 사진이 사라진 항목·결과를 작업에서 뺀다.
  * 지난 실행에서 끊긴 삭제·합성이 남긴 찌꺼기를 치운다.
  */
-export async function reconcileReceipts(deps: ReceiptsDeps): Promise<number> {
+export function reconcileReceipts(deps: ReceiptsDeps): Promise<number> {
+  // 사진 넣기·합성 기록과 같은 잠금 안에서: 막 넣은 사진의 참조를 놓지 않게
+  return serial(deps, () => reconcileLocked(deps));
+}
+
+async function reconcileLocked(deps: ReceiptsDeps): Promise<number> {
   const works = await deps.works.list();
   const owned = new Map(works.map((w) => [ownerOf(w.id), new Set(mediaOfWork(w.value))]));
   let fixed = 0;
@@ -551,7 +581,7 @@ export async function reconcileReceipts(deps: ReceiptsDeps): Promise<number> {
     const lostResult = value.result && !alive.has(value.result.mediaId);
     if (!lost && !lostResult) continue;
     fixed++;
-    await mutate(deps, id, (w) => ({
+    await mutateLocked(deps, id, (w) => ({
       ...w,
       entries: w.entries.filter((e) => alive.has(e.mediaId)),
       result: lostResult ? null : w.result,

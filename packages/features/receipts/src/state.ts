@@ -95,6 +95,11 @@ export async function openWithImages(
   const d = deps();
   const id = await createWork(d, returnTo ? { returnTo } : null);
   const added = await addMedia(d, id, images);
+  if (!added.added) {
+    // 하나도 읽지 못했으면 빈 작업을 남기지 않고 보낸 쪽에 실패로 알린다
+    await deleteWork(d, id);
+    throw new Error('넘겨받은 사진을 읽지 못했습니다');
+  }
   const result = new Promise<Result>((resolve) => pending.set(id, resolve));
   navigate(ROUTE);
   return { result, added };
