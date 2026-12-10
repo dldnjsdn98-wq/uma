@@ -2,7 +2,7 @@
 
 | 상태 | 선행 작업 | 명세 | 작업 브랜치 |
 |---|---|---|---|
-| 🟨 리뷰 | T04, T06, T13 | TRN-01~06 | `feat/t15-training` |
+| 🟨 리뷰 | T04, T06, T13 | TRN-01~06 | `feat/t15-training` · [PR #23](https://github.com/dldnjsdn98-wq/uma/pull/23) |
 
 **시작 문구** (새 채팅에 붙여 넣기)
 
