@@ -5,6 +5,7 @@ name: Android (debug APK)
 #  - 결과 APK는 Actions 아티팩트(uma-android-debug-<실행 번호>)로 올린다. 배포(Releases)는 하지 않는다.
 # 서명: 개발 키. 비밀값 ANDROID_DEV_KEYSTORE_B64(keystore 파일 base64, 비밀번호 android·별칭 androiddebugkey)가 있으면 그 키,
 #       없으면 Actions 캐시에 둔 키(처음 실행 때 만듦)를 쓴다. 키 파일은 저장소에 커밋하지 않는다.
+#       pull_request 실행은 공용 키(비밀값·캐시)에 손대지 않는다: PR 코드가 키를 빼 가지 못하게 그 실행에서만 쓰는 임시 키로 서명한다.
 
 on:
   pull_request:
@@ -59,6 +60,7 @@ jobs:
 
       - name: Dev signing key (secret)
         id: secret-key
+        if: github.event_name != 'pull_request'
         env:
           KEY_B64: ${{ secrets.ANDROID_DEV_KEYSTORE_B64 }}
         run: |
@@ -70,7 +72,7 @@ jobs:
             echo "found=false" >> "$GITHUB_OUTPUT"
           fi
       - name: Dev signing key (cache)
-        if: steps.secret-key.outputs.found != 'true'
+        if: github.event_name != 'pull_request' && steps.secret-key.outputs.found != 'true'
         id: key-cache
         uses: actions/cache/restore@v4
         with:
@@ -79,11 +81,12 @@ jobs:
       - name: Create dev signing key
         if: steps.secret-key.outputs.found != 'true' && steps.key-cache.outputs.cache-hit != 'true'
         run: |
+          mkdir -p "$(dirname "$KEYSTORE")"
           keytool -genkeypair -v -keystore "$KEYSTORE" -storepass android -keypass android \
             -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=Uma Gongbang Dev, O=Dev, C=KR"
       - name: Save dev signing key
-        if: steps.secret-key.outputs.found != 'true' && steps.key-cache.outputs.cache-hit != 'true'
+        if: github.event_name != 'pull_request' && steps.secret-key.outputs.found != 'true' && steps.key-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: .uma-keys/dev.keystore

@@ -1,7 +1,7 @@
 package kr.gongbang.uma
 
 import android.os.Bundle
-import androidx.activity.EdgeToEdge
+import androidx.activity.enableEdgeToEdge
 import com.getcapacitor.BridgeActivity
 import kr.gongbang.uma.capture.ScreenCapturePlugin
 import kr.gongbang.uma.device.DevicePlugin
@@ -19,6 +19,6 @@ class MainActivity : BridgeActivity() {
         registerPlugin(NativeOcrPlugin::class.java)
         registerPlugin(DevicePlugin::class.java)
         super.onCreate(savedInstanceState)
-        EdgeToEdge.enable(this)
+        enableEdgeToEdge()
     }
 }
