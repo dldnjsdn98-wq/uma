@@ -2,7 +2,7 @@
 
 | 상태 | 선행 작업 | 명세 | 작업 브랜치 |
 |---|---|---|---|
-| ⬜ 대기 | 없음 | APP-01~08, 02 문서 2·3장 | `feat/t00-foundation` |
+| 🟨 리뷰 | 없음 | APP-01~08, 02 문서 2·3장 | `feat/t00-foundation` |
 
 **시작 문구** (새 채팅에 붙여 넣기)
 
@@ -62,10 +62,35 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - UI는 새로 설계한다. 긴 안내문 대신 HelpIcon 툴팁·EmptyState를 기본 패턴으로 한다.
 - 폰트는 T01의 라이선스 확인 전까지 시스템 한글 폰트(Pretendard 등 오픈 라이선스)로 둔다.
 
+## 완료 기준 확인 (2026-12-10)
+
+| # | 기준 | 결과 |
+|---|---|---|
+| 1 | `pnpm dev:desktop`·`pnpm dev:web`로 빈 셸이 뜨고 샘플 기능으로 이동, 새로고침 유지 | ✅ 두 명령 실행 확인. E2E: 웹(`e2e/web`, 데스크톱 폭·폰 폭)과 Electron(`e2e/desktop`)에서 메뉴 이동·새로고침·뒤로가기 |
+| 2 | 샘플 기능 store 저장·복원, 마이그레이션 v1→v2 | ✅ `_example/src/store.test.ts`, `storage/src/storage.test.ts`(메모리·IndexedDB 둘 다), E2E 저장→새로고침 |
+| 3 | dependency-cruiser가 기능 간 import, domain의 DOM 사용을 잡음(실패 예시) | ✅ `tools/lint-tests/boundaries.test.ts`: fixtures의 위반 파일을 dependency-cruiser·ESLint가 잡는지 확인 |
+| 4 | Toast 연속 호출, Dialog 중첩·ESC 단위 테스트 | ✅ `ui/src/components/Toast.test.tsx`, `Dialog.test.tsx` (+ E2E 중첩 ESC) |
+| 5 | CI가 PR에서 lint·test·build | ✅ `.github/workflows/ci.yml`: lint·format·typecheck·test·build + E2E(xvfb) |
+| 6 | 토큰·컴포넌트 목록 `packages/ui/README.md`(스크린샷) | ✅ `packages/ui/docs/*.png`, `pnpm ui:screenshots`로 다시 찍음 |
+
 ## 열린 질문
 
-- (작업 중 기록)
+1. **다른 기능 상태 읽기 경로**(총괄 확인 필요): 3.2의 "소유 패키지의 selector로만 읽는다"를 "다른 기능은 그 기능의 `src/selectors.ts`(`@uma/feature-<id>/selectors`)만 import할 수 있다"로 구현했다. dependency-cruiser가 그 밖의 기능 간 import를 막는다. 이 방식으로 확정할지.
+2. **intent payload 초안**: `intents.ts`의 기존 7개는 payload를 객체로 감쌌고(`{ goalId }`, `{ diff }`, `{ images: Blob[] }` 등), 형식을 모르는 부분(`factors`, `hints`, `plan`)은 `unknown`으로 뒀다. 각 소유 작업(T02·T07·T11·T12·T13)이 계약 변경 PR로 확정하면 된다.
+3. **T01과 이름 맞추기**: 루트 `pnpm build:data`는 `@uma/tool-build-data` 패키지의 `build` 스크립트를 부른다. `tools/build-data/package.json`, `packages/data/package.json`은 이름만 있는 빈 파일이고, `packages/schema/package.json`은 `./data`, `./data/*` exports와 zod 의존성을 미리 열어 뒀다. T01이 이 이름을 그대로 쓰면 충돌이 없다.
 
 ## 결정 기록
 
-- (작업 중 기록)
+- **패키지 추가**: 02-3.1에 없는 `packages/runtime`(기능이 쓰는 실행 도구: intent 버스 인스턴스, 해시 라우터, store 시그널 `persisted`, `lazyPage`, `todayKst`, `startFeatures`)과 `packages/app`(등록표 + 부트스트랩)을 만들었다. 기능은 셸을 import할 수 없어서 버스·라우터를 셸 밖에 두어야 했고, 웹·데스크톱(·안드로이드)이 등록표를 같이 쓰도록 `app`으로 뺐다. 셸은 이 둘을 써서 레이아웃·메뉴·설정만 맡는다.
+- **FeatureModule 필드 추가**(02-3.2 대비): `nav`(main/footer/hidden), `preview`(개발 중 기능), `HeaderWidget`(헤더 "현재 목표" 자리, goal용), `setup`(시작 훅). `Page`는 `lazyPage(() => import(...))`로 지연 로딩한다. 시작 시 `validateFeatures`가 id·route·store 이름(`<id>` 또는 `<id>.*`)·backup.id·intent 접두어를 검사한다.
+- **store 등록 범위**: 플랫폼에서 숨겨진 기능의 store도 모두 등록한다(PC↔폰 백업 호환). intent·setup은 쓸 수 있는 기능만.
+- **IndexedDB 구조 고정**: DB `uma-gongbang`, object store `records`(키 `[store, key]`)·`meta`(버전) 2개. 기능이 store를 추가해도 DB 버전을 올리지 않는다. 마이그레이션은 "도착 버전"을 키로 하는 동기 순수 함수 체인이고(트랜잭션 안에서 실행), 빠진 단계는 `defineStore`가 바로 거부한다. 저장 버전이 앱보다 높으면 `StoreVersionError`.
+- **백업 수집기**: `collectBackup`/`restoreBackup`(형식·버전을 먼저 모두 확인, 실패 시 아무것도 바꾸지 않음)과 media 없는 기능용 `storeBackupSlice`를 만들었다. ZIP 묶기·풀기와 화면은 T02.
+- **Platform**: `kind`는 `web`/`desktop`/`android`. `Capability`는 `screenCapture`·`overlayWindow`·`folderAccess`·`autoUpdate`·`notifications`·`nativeOcr`. 데스크톱은 지금 `notifications`만 켜져 있다(캡처는 T04가 구현하면서 켬). 웹 파일 열기는 매번 새 input을 만들어 같은 파일 재선택 버그를 없앴다.
+- **설정(store `shell.settings`)**: 미출시 포함(APP-04, 저장됨), 테마(system/light/dark), 개발 중 기능 보기, 마지막 화면. `#/`로 들어오면 마지막 화면으로 간다. 출시 판정 기준일은 `todayKst` 시그널(KST 자정에 갱신).
+- **Toast**: 동시 최대 3개, 기본 3초(오류 6초), 토스트별 타이머, 마우스 올리면 멈춤. **Dialog**: 스택 등록을 `useLayoutEffect`로 해서 열린 직후 누른 ESC도 맨 위 대화상자에 간다(E2E에서 찾은 경쟁 상태). 처음 포커스는 본문 → 아래 버튼 → 닫기 버튼(제목 옆 HelpIcon은 건너뜀).
+- **domain DOM 금지 검사**: dependency-cruiser는 import만 보므로, `document`·`window`·`localStorage`·`fetch` 같은 전역은 ESLint `no-restricted-globals`로 잡고 `packages/domain/tsconfig.json`의 `lib`에서 DOM을 뺐다.
+- **schema 파일 배치**: 문서의 `packages/schema/intents.ts` 경로에 맞춰 schema는 `src/` 없이 패키지 루트에 둔다.
+- **샘플 기능**은 메뉴에 보이게 두고(완료 기준 1) 출시 전(T18)에 등록표에서 뺀다.
+- **버전**: TypeScript 6.0(typescript-eslint가 <6.1 지원), Preact 10.29(11은 테스트 도구 호환을 확인하지 않음), Vite 8, Vitest 5, Electron 45, electron-vite 6, Playwright 1.63, zod 4, Node 22.
+- **폰트**: 시스템 한글 폰트 스택(Pretendard 우선, 번들하지 않음). T01 라이선스 확인 뒤 결정.
