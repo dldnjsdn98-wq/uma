@@ -6,7 +6,7 @@ export const m = {
   entry: {
     label: '가져오는 방법',
     capture: '게임 화면',
-    captureHint: '실시간 인식(준비 중)',
+    captureHint: '실시간 인식',
     photo: '사진',
     photoHint: '보유 목록 스크린샷',
     json: 'JSON',
