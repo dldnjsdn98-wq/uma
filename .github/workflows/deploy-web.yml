@@ -1,0 +1,47 @@
+name: Deploy web (Cloudflare Pages)
+
+# 웹판 배포(T17). main에 병합되면 apps/web/dist를 Cloudflare Pages에 올린다.
+# 비밀값·변수(저장소 Settings > Secrets and variables > Actions):
+#  - secrets.CLOUDFLARE_API_TOKEN: "Cloudflare Pages: Edit" 권한 API 토큰
+#  - secrets.CLOUDFLARE_ACCOUNT_ID: Cloudflare 계정 ID
+#  - vars.CF_PAGES_PROJECT: Pages 프로젝트 이름(기본 uma-gongbang)
+# 비밀값이 없으면 빌드만 하고 배포는 건너뛴다.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-web
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      HAS_CF: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:web
+      - name: Skip notice
+        if: env.HAS_CF != 'true'
+        run: echo "::notice::Cloudflare 비밀값이 없어 배포를 건너뜁니다."
+      - name: Deploy to Cloudflare Pages
+        if: env.HAS_CF == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy apps/web/dist --project-name=${{ vars.CF_PAGES_PROJECT || 'uma-gongbang' }} --branch=main --commit-dirty=true

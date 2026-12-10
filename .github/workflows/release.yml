@@ -1,0 +1,102 @@
+name: Release (desktop)
+
+# 데스크톱 설치본(T17).
+#  - 태그 v1.2.3 / v1.2.3-beta.1 push: 설치본을 만들어 공개 배포 저장소의 Releases에 올린다(-beta는 사전 릴리스).
+#  - 패키징 설정을 바꾸는 PR: 설치본만 만들어 보고(올리지 않음) 아티팩트로 남긴다.
+# 비밀값·변수(저장소 Settings > Secrets and variables > Actions):
+#  - secrets.RELEASES_TOKEN: 공개 배포 저장소 Contents 읽기·쓰기 권한 fine-grained 토큰(없으면 올리지 않고 아티팩트만)
+#  - vars.UMA_RELEASE_OWNER / vars.UMA_RELEASE_REPO: 공개 배포 저장소(기본 dldnjsdn98-wq / uma-releases)
+#  - vars.UMA_UPDATE_URL: 값이 있으면 GitHub 대신 그 주소(generic)를 업데이트 배포처로 쓴다
+#  - (선택) secrets.CSC_LINK·CSC_KEY_PASSWORD: Windows 코드 서명 인증서. 없으면 서명 없이 만든다
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'apps/desktop/electron-builder.config.cjs'
+      - 'apps/desktop/build/**'
+      - 'apps/desktop/package.json'
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows (nsis), os: windows-latest, target: --win }
+          - { name: macos (dmg), os: macos-latest, target: --mac }
+          - { name: linux (AppImage), os: ubuntu-latest, target: --linux }
+    env:
+      UMA_RELEASE_OWNER: ${{ vars.UMA_RELEASE_OWNER }}
+      UMA_RELEASE_REPO: ${{ vars.UMA_RELEASE_REPO }}
+      UMA_UPDATE_URL: ${{ vars.UMA_UPDATE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Version from tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]]; then
+            echo "::error::태그는 v1.2.3 또는 v1.2.3-beta.1 형식이어야 합니다: $GITHUB_REF_NAME"; exit 1
+          fi
+          cd apps/desktop && npm pkg set version="$v"
+
+      - name: Decide publish
+        id: mode
+        shell: bash
+        env:
+          HAS_TOKEN: ${{ secrets.RELEASES_TOKEN != '' }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* && "$HAS_TOKEN" == "true" ]]; then
+            echo "publish=always" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=never" >> "$GITHUB_OUTPUT"
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              echo "::warning::RELEASES_TOKEN이 없어 Releases에 올리지 않고 아티팩트만 남깁니다."
+            fi
+          fi
+
+      - name: Build installer
+        shell: bash
+        working-directory: apps/desktop
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          # 서명 인증서가 없으면 자동 탐색을 끈다(macOS 키체인 등)
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.CSC_LINK != '' }}
+        run: |
+          pnpm exec electron-vite build
+          pnpm exec electron-builder --config electron-builder.config.cjs ${{ matrix.target }} --publish ${{ steps.mode.outputs.publish }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ runner.os }}
+          path: |
+            apps/desktop/release/*.exe
+            apps/desktop/release/*.dmg
+            apps/desktop/release/*.AppImage
+            apps/desktop/release/*.yml
+            apps/desktop/release/*.blockmap
+            !apps/desktop/release/builder-debug.yml
+          retention-days: 14
