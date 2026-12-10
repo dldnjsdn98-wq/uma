@@ -316,6 +316,9 @@ importers:
       '@uma/domain':
         specifier: workspace:*
         version: link:../../domain
+      '@uma/feature-collection':
+        specifier: workspace:*
+        version: link:../collection
       '@uma/runtime':
         specifier: workspace:*
         version: link:../../runtime

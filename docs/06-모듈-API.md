@@ -181,7 +181,7 @@
 | `domain/budget` | `parsePurchaseScreen(lines)`, `cost(skill, hintLv, discount)`, `optimizeBudget(cands, pt, profile)` | T13 | 계획 |
 | `domain/income` | `expandIncome(data, state, {from,to}, resolve) => IncomeEntry[]`(기간 (from, to]), `sumIncome`, `incomeByCategory`, `incomeTimeline`, `ruleDates`, `resolveReward`, `futureDateResolver(estimate?)`, `addRes`·`subRes`·`ZERO`·`RESOURCE_KEYS`, `IncomeState`·`DEFAULT_INCOME_STATE`, 날짜 `addDays`·`diffDays`·`dayNumber` | T14 | 구현 |
 | `domain/gacha` | `GachaModel`(`exactModel`, `monteCarloModel(runs, seed)`), `exactPullDistribution(rule, copies)`·`monteCarloPullDistribution` → `{cdf, mean, median, p90, max}`, `successProbability(dist, pulls)`, `pullsFromBudget`, `copiesNeeded`, `planOdds`, `allocationTable`, `seededRandom` | T14 | 구현 |
-| `domain/future-plan` | `projectBalances(base, holdings, banners, plans, income, opts) => BannerProjection[]`, `plannedJewels`, `summarizePlan`, `balanceSeries`, `projectionOptions(rules)`, `BannerPlan`·`EMPTY_PLAN`·`PlanBanner` | T14 | 구현 |
+| `domain/future-plan` | `projectBalances(base, holdings, banners, plans, income, opts) => BannerProjection[]`, `plannedJewels`, `summarizePlan`, `balanceSeries`, `projectionOptions(rules)`, `BannerPlan`(선택 `ownedLimitBreak`)·`EMPTY_PLAN`·`PlanBanner`(선택 `targets`) | T14 | 구현 |
 | `domain/training` | `reduce(state, event) => state`, `remainingEvents(state, data)` | T15 | 계획 |
 
 ## 4. intent (기능 간 요청)
