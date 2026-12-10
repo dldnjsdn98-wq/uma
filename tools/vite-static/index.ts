@@ -18,16 +18,41 @@ export const STATIC_MOUNTS = [
   { url: 'assets/vision', dir: join(ROOT, 'packages/assets/vision') },
 ] as const;
 
+/**
+ * 개별 파일(T03): OCR 런타임·한국어 학습 데이터와 엔진 라이선스. 실행 중 외부 CDN에 접속하지 않도록 앱이 함께 내보낸다.
+ * 원본은 @uma/workers의 의존성(pnpm 링크) 안에 있다. `@uma/workers/ocr`가 `assets/ocr/`를 쓴다.
+ */
+const WORKERS_NM = join(ROOT, 'packages/workers/node_modules');
+const TESS_CORE = join(WORKERS_NM, 'tesseract.js-core');
+export const STATIC_FILES: readonly { url: string; file: string }[] = [
+  { url: 'assets/ocr/worker.min.js', file: join(WORKERS_NM, 'tesseract.js/dist/worker.min.js') },
+  ...['tesseract-core-lstm', 'tesseract-core-simd-lstm', 'tesseract-core-relaxedsimd-lstm'].map(
+    (n) => ({ url: `assets/ocr/${n}.wasm.js`, file: join(TESS_CORE, `${n}.wasm.js`) }),
+  ),
+  {
+    url: 'assets/ocr/kor.traineddata.gz',
+    file: join(WORKERS_NM, '@tesseract.js-data/kor/4.0.0_best_int/kor.traineddata.gz'),
+  },
+  { url: 'assets/licenses/opencv-js.txt', file: join(WORKERS_NM, '@techstark/opencv-js/LICENSE') },
+  { url: 'assets/licenses/tesseract-js.txt', file: join(WORKERS_NM, 'tesseract.js/LICENSE.md') },
+  { url: 'assets/licenses/tesseract-core.txt', file: join(TESS_CORE, 'LICENSE') },
+];
+
 const TYPES: Record<string, string> = {
   '.json': 'application/json; charset=utf-8',
   '.webp': 'image/webp',
   '.png': 'image/png',
   '.bin': 'application/octet-stream',
+  '.js': 'text/javascript; charset=utf-8',
+  '.gz': 'application/gzip',
+  '.txt': 'text/plain; charset=utf-8',
 };
 
 /** 요청 경로 → 실제 파일(마운트 밖으로 나가는 경로는 거부) */
 export function resolveStatic(urlPath: string): string | null {
   const clean = decodeURIComponent(urlPath.split('?')[0]!).replace(/^\/+/, '');
+  const single = STATIC_FILES.find((f) => f.url === clean);
+  if (single) return existsSync(single.file) ? single.file : null;
   for (const m of STATIC_MOUNTS) {
     if (clean !== m.url && !clean.startsWith(`${m.url}/`)) continue;
     const rel = clean.slice(m.url.length + 1);
@@ -59,6 +84,9 @@ export function umaStatic(): Plugin {
       if (!outDir) return;
       for (const m of STATIC_MOUNTS) {
         if (existsSync(m.dir)) await cp(m.dir, join(outDir, m.url), { recursive: true });
+      }
+      for (const f of STATIC_FILES) {
+        if (existsSync(f.file)) await cp(f.file, join(outDir, f.url));
       }
     },
   };

@@ -1,4 +1,5 @@
 import type { Capability } from '@uma/schema';
+import { BACKUP_FOLDER_UNSET } from './backup-folder-error.ts';
 
 export type PlatformKind = 'web' | 'desktop' | 'android';
 
@@ -35,6 +36,25 @@ export interface PlatformFiles {
   save(req: SaveFileRequest): Promise<SaveFileResult>;
   /** 취소하면 빈 배열. 같은 파일을 연속으로 골라도 매번 돌려준다. */
   open(req?: OpenFileRequest): Promise<File[]>;
+}
+
+/**
+ * 자동 백업 폴더(T02). 능력 'backupFolder'가 있을 때만 있다(데스크톱).
+ * 폴더 위치는 T17의 폴더 설정(backup)이 정하고, 여기서는 그 폴더 바로 아래 `.zip` 이름만 다룬다.
+ * 폴더가 설정되지 않았으면 오류 메시지에 BACKUP_FOLDER_UNSET이 들어간다(isBackupFolderUnset으로 확인).
+ */
+export interface PlatformBackupFolder {
+  /** `.zip` 파일 쓰기(같은 이름이면 덮어씀). name은 경로 없는 파일 이름 */
+  write(name: string, data: Blob): Promise<void>;
+  /** 폴더 안 `.zip` 파일 목록 */
+  list(): Promise<{ name: string; modifiedAt: number }[]>;
+  remove(name: string): Promise<void>;
+}
+
+export { BACKUP_FOLDER_UNSET };
+
+export function isBackupFolderUnset(e: unknown): boolean {
+  return String((e as Error)?.message ?? e).includes(BACKUP_FOLDER_UNSET);
 }
 
 export interface PlatformWindow {
@@ -99,6 +119,8 @@ export interface Platform {
   readonly capabilities: ReadonlySet<Capability>;
   has(cap: Capability): boolean;
   readonly files: PlatformFiles;
+  /** 자동 백업 폴더 쓰기. 'backupFolder' 능력이 있을 때만 */
+  readonly backupFolder?: PlatformBackupFolder;
   /** 시스템 알림. 권한이 없거나 거부되면 false */
   notify(req: NotifyRequest): Promise<boolean>;
   readonly window: PlatformWindow;

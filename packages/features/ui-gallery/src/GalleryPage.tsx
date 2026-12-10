@@ -141,6 +141,7 @@ export default function GalleryPage({ query }: FeaturePageProps) {
   const sw = useSignal(true);
   const dialog = useSignal(false);
   const drawer = useSignal(false);
+  const drawerDocked = useSignal(false);
   const selectedRow = useSignal<string | null>('s2');
 
   // ?theme=dark|light: 저장하지 않고 미리 보기(캡처용)
@@ -602,7 +603,22 @@ export default function GalleryPage({ query }: FeaturePageProps) {
               오류
             </Button>
             <Button onClick={() => (dialog.value = true)}>확인 대화상자</Button>
-            <Button onClick={() => (drawer.value = true)}>상세 드로어</Button>
+            <Button
+              onClick={() => {
+                drawerDocked.value = false;
+                drawer.value = true;
+              }}
+            >
+              상세 드로어
+            </Button>
+            <Button
+              onClick={() => {
+                drawerDocked.value = true;
+                drawer.value = true;
+              }}
+            >
+              옆 패널 드로어(docked)
+            </Button>
             <span class="g-hint">
               <Kbd>Ctrl</Kbd>
               <Kbd>K</Kbd> 명령 팔레트
@@ -639,6 +655,7 @@ export default function GalleryPage({ query }: FeaturePageProps) {
       </Dialog>
       <Drawer
         open={drawer.value}
+        docked={drawerDocked.value}
         onClose={() => (drawer.value = false)}
         title={SKILLS.find((s) => s.id === selectedRow.value)?.name ?? '상세'}
         titleExtra={<Badge tone="accent">권장</Badge>}

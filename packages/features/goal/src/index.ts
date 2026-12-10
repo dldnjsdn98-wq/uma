@@ -16,7 +16,7 @@ export default defineFeature({
   id: 'goal',
   title: m.title,
   icon: 'target',
-  order: 100,
+  order: 10,
   route: '/goal',
   nav: { group: 'prepare' },
   Page: lazyPage(() => import('./GoalPage.tsx')),

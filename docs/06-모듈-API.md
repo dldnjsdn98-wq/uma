@@ -48,7 +48,7 @@
 | `platform.windows` | `{ openOverlay(route, opts), closeOverlay() }` | 오버레이 창(데스크톱·안드로이드) | 계획(T15) |
 | `platform.capture` | `{ listSources(), start(sourceId): FrameSource }` | 화면 캡처(T04·T19) | 계획(T04) |
 | `platform.folders?` | `{ get() => AppFolders, choose('data'\|'backup') => AppFolders \| null, open('data'\|'backup'\|'logs') }`, `AppFolders = { data, pendingData?, backup \| null, logs }` | 데스크톱 폴더 위치 설정·열기. 대화상자로 고른 폴더만 허용, 취소는 `null`. 데이터 폴더는 다시 시작할 때 옮긴다(원본 유지). main의 `getFolder(kind)`로 T02가 백업 경로를 읽는다 | 구현(T17) |
-| `platform.backupFolder?` | `{ write(name, data: Blob), list() => { name, modifiedAt }[], remove(name) }` | `folders.backup`으로 설정된 폴더 **바로 아래 `.zip`만** 쓰기·목록·지우기(경로 인자 없음). capability `backupFolder` | 계획(T02) |
+| `platform.backupFolder?` | `{ write(name, data: Blob), list() => { name, modifiedAt }[], remove(name) }` | `folders.backup`으로 설정된 폴더 **바로 아래 `.zip`만** 쓰기·목록·지우기(경로 인자 없음). capability `backupFolder`. 폴더 미설정이면 오류 메시지에 `BACKUP_FOLDER_UNSET`(`isBackupFolderUnset(e)`). main은 `registerBackupFolderIpc(handle, resolveBackupDir)`(`getFolder('backup')`에 연결, T17의 보낸 쪽 검사 `handle`로 등록) | 구현 |
 | `platform.updater?` | `{ status() => UpdateStatus, onStatus(cb) => off, check(), getChannel(), setChannel('stable'\|'beta'), installAndRestart() }`, `UpdateStatus.state = idle\|unsupported\|checking\|latest\|downloading\|ready\|error` | 자동 업데이트. 설치본에서만 있다(capability `autoUpdate`). 확인은 시작 10초 뒤·6시간마다, 받은 업데이트는 종료 때 설치 | 구현(T17) |
 | `createWebPlatform(opts?)`, `createElectronPlatform(bridge)`, `detectPlatform(opts?)` | `=> Platform` | 구현 고르기. 기능 코드는 `@uma/runtime`의 `usePlatform()` | 구현 |
 | `pickFiles(opts)`, `downloadBlob(blob, name)` | 웹 헬퍼 | 같은 파일 재선택 가능 | 구현 |
@@ -65,7 +65,8 @@
 | `migrateValue(def, value, from)`, `StoreVersionError` | | 버전 올리기(순수), 더 새 버전 거부 | 구현 |
 | `storeBackupSlice(storage, { id, title, stores })` | `=> BackupSlice` | media 없는 기능의 기본 백업 | 구현 |
 | `collectBackup(slices, { only? })` / `restoreBackup(slices, backup, { only? })` | `=> { manifest, payloads }` / `=> { restored, unknown }` | 기능별 BackupSlice 수집·분배(검증 후 교체) | 구현 |
-| `exportBackup(opts)` / `importBackup(file)` | ZIP | 위 수집기 + ZIP 묶기·풀기 | 계획(T02) |
+| `exportBackup(slices, { only?, app?, now?, fileNamePrefix? })` / `importBackup(slices, file, { only? })` | `=> { blob, fileName, manifest }` / `=> RestoreReport` | 위 수집기 + ZIP 묶기·풀기 | 구현 |
+| `packBackup(collected)` / `unpackBackup(file)`, `backupFileName(manifest, opts)`, `isSafeMediaPath(p)`, `BACKUP_LIMITS` | | ZIP 단계별(화면에서 확인을 받을 때 unpack → restoreBackup) | 구현 |
 | `mediaOf(storage)` → `MediaStore` | `{ put(blob, { owner?, id?, createdAt? }) => MediaInfo, get(id), thumb(id), info(id), list(), retain(id, owner), release(id, owner) => removed, releaseOwners(prefix), gc(), subscribe }` | 사진 원본·썸네일(WebP)·정보, 소유자 참조(`'<기능>:<항목>'`, 멱등). 모두 놓으면 삭제. `createMediaStore(storage, { codec })`(테스트 주입), `MediaInfo`, `MediaError`, `thumbDimensions`, `MEDIA_STORES` | 구현(T10) |
 
 > 기능 코드는 보통 `@uma/runtime`의 `persisted(def)`(single → 시그널)·`keyedStore(def)`로 쓴다. store 등록은 `startFeatures`가 `FeatureModule.storage`로 한다(직접 `registerStores` 호출 없음).
@@ -115,7 +116,7 @@
 - 토큰·테마(`@uma/ui`와 `@uma/ui/tokens`): 이름 `COLOR_TOKENS`·`SCALE_TOKENS`·`DENSITY_TOKENS`·`cssVar(name)`, 참조 `color`·`space`·`radius`·`text`·`font.family.base`(의미 이름만), 테마 `THEMES`·`getTheme(id)`·`DEFAULT_THEME_ID`·`defineTheme`·`themeToCss`·`installTheme`, 글꼴 `FONTS`·`FONT_LICENSES`·`installFonts()`(SUIT, `@uma/ui` 루트에서만), 색 모드 `applyColorMode(mode)`, `ThemeProvider({ theme?, mode?, density? })`, `useDensity()`, `breakpoint`, `THUMB_SIZES`, CSS `@uma/ui/styles.css`(컴포넌트·셸 모양)
 - 아이콘: `Icon`, 매핑 `ICON_SET`(`components/icon-set.ts`, 한 곳)
 - 동작: `Button`, `IconButton`, `Input`, `SearchInput`, `Select`, `Checkbox`, `Switch`, `Field`, `Segmented`, `Tabs`, `Chip`·`ChipGroup`, `Badge`, `Kbd`, `Tooltip`, `HelpIcon`(ⓘ), `Popover`, `Picker`, `Pagination`·`pageItems`, `Collapsible`
-- 층: `Dialog`(확인·선택기), `Drawer`(상세 패널), `CommandPalette`·`filterCommands`, `toast`·`createToaster`·`Toaster`
+- 층: `Dialog`(확인·선택기), `Drawer`(상세 패널, `docked`: 넓은 화면에서 본문 옆 패널로 본문 폭을 줄임 — T02), `CommandPalette`·`filterCommands`, `toast`·`createToaster`·`Toaster`
 - 표시: `Panel`, `PageHeader`, `Table`(정렬·선택 행·밀도), `ImageCard`·`LimitBreakMarks`, `Stat`·`StatRow`, `Skeleton`, `ProgressBar`, `EmptyState`, `Icon`(Lucide), `Chart`·`niceTicks`
 - 대표 요소: `CourseRail`(코스 레일: `step`·`lineWidth`·`lineColor`·`tickHeight`·`minLabelSpacing`), `PedigreeLines`(혈통서 괄호선: `draw`·`gap`·`lineWidth`·`lineColor`)
 - (T06) 상단 목표 칩 클래스 `.uma-shell-goal--button`·`--set`, 글자 유틸 `.uma-muted`·`.uma-strong`. `Field`·`Switch` 라벨 id는 마운트마다 고유(`useUniqueId`, 내부)
@@ -127,16 +128,24 @@
 
 | 공개 이름 | 형태 | 설명 | 상태 |
 |---|---|---|---|
-| `createWorkerClient<Api>(factory)` | `=> { call(method, args, { onProgress, signal }) }` | 요청 id·진행률·취소 | 계획 |
-| `pool(name, size)` | | Worker 재사용 풀 | 계획 |
+| `createWorkerClient<Api>(factory, { hardCancelMs? })` | `=> { call(method, args, { onProgress, signal, transfer }), pending, terminate() }` | 요청 id·진행률·취소(응답 없으면 강제 종료 후 재생성)·오류 코드(`WorkerError.code`) | 구현 |
+| `exposeWorker(handlers, self)` | 처리기 `(args, { signal, progress }) => 결과` | Worker 쪽 진입. `withTransfer(value, buffers)`로 결과 소유권 이전 | 구현 |
+| `pool(name, factory, size?)`, `createPool(factory, size)`, `disposePool(name)` | `=> WorkerPool` | Worker 재사용 풀(이름별 하나, 쉬는 Worker 우선) | 구현 |
+| `WorkerError`, `isAbort(e)`, `WorkerLike`, `ToWorker`·`FromWorker` | | 프로토콜 타입 | 구현 |
+| `createTemplateLoader({ assetBase, fetch?, cache? })`, `cacheStorageBinCache()` | `.load(kind) => { templates, sha256, downloaded }` | ORB 템플릿 로딩: 메모리 + Cache Storage(binSha256), 재다운로드 없음 | 구현 |
+| `@uma/workers/vision`: `visionWorker()`, `absoluteAssetBase(base)`, `VisionApi` | `call('matchOwnership' \| 'stitch' \| 'warmup', …)` | OpenCV.js 비전 Worker(앱 전체 하나). 진행률 `{ stage: 'engine' \| 'templates' \| 'match', done?, total? }` | 구현 |
+| `@uma/workers/ocr`: `ocrEngine(assetBase)`, `disposeOcr()` | `=> OcrEngine` | tesseract.js + 동봉 kor 데이터(`assets/ocr/`), 인스턴스 재사용 | 구현 |
+| `ENGINE_LICENSES` | `{ name, license, path }[]` | 동봉 엔진 라이선스(설정 > 정보) | 구현 |
 
 ### `@uma/vision` (T03, 인식기 추가 T04·T15·T19)
 
 | 공개 이름 | 형태 | 설명 | 상태 |
 |---|---|---|---|
-| `FeatureMatcher` | `match(image, templates, opts) => Candidate[]` | ORB 매칭(kNN 0.72, RANSAC) | 계획 |
-| `OcrEngine` | `recognize(image, { lang, rect? }) => OcrLine[]` | tesseract.js / ML Kit(T19) | 계획 |
-| `stitch(images, opts)` | `=> { order, offsets, canvas }` | 영수증 이어붙이기 | 계획 |
+| `FeatureMatcher` = `createOrbMatcher(cv, params?)` | `match(image, templates, { signal, onProgress, params }) => { groups: { x, y, hits: { id, count, ratio, x, y }[] }[], scale, keypoints }` | ORB 매칭(폭 1100, 특징점 6000~16000, kNN 0.72, RANSAC 4px, inlier 8·0.4, 35px 묶음). cv 주입, `resolveOpenCv(mod)` | 구현 |
+| `OcrEngine` = `createTesseractOcr({ createWorker, workerOptions })` | `recognize(image, { lang, rect?, psm?, signal }) => { text, lines: { text, confidence, bbox }[] }` | tesseract.js 어댑터 / ML Kit(T19)는 같은 계약 | 구현 |
+| `stitch(inputs, opts)` / `planStitch` / `renderStitch` | `inputs: { image, crop }[] => { order, seams[{ cut }], draws, width, height, resultCrop, image } \| { ok: false, code, images? }` | 이어붙이기(640px 순서 → 원본 ±5px 정밀, 헤더·푸터 유지). `STITCH_ERROR_MESSAGES` | 구현 |
+| `matchOverlap`, `checkSequencePair`, `orderScreens`, `sampleScreen`, `groupByPosition` | | 하위 단계(현행 규칙) | 구현 |
+| `RgbaImage`, `GrayImage`, `Rect`, `CropPercent`, `cropRect`, `toGray`, `cropRgba`, `resizeRgba`, `AbortError` | | 이미지 버퍼 유틸 | 구현 |
 | `classifyScreen(frame, profiles)` | `=> ScreenKind` | 화면 종류 판별(T04) | 계획 |
 | `readLimitBreak(tile)` | `=> 0..4 \| null` | 서포트 돌파 아이콘(T04) | 계획 |
 | `createTracker()`, `majorityVote(reads)` | | 프레임 간 추적·다수결(T04) | 계획 |
@@ -182,7 +191,7 @@
 
 > `applyOwnership` 병합 규칙(총괄 확정): 합집합이라 기존 보유를 지우지 않는다. `limitBreak`가 숫자면 기존 값과 비교해 큰 값을 남긴다(게임에서 돌파는 줄지 않음). `null`은 "돌파 모름"이다. 이미 보유한 카드면 기존 돌파를 그대로 두고, 새 카드면 돌파를 `null`(미입력)로 저장한다. 화면은 미입력 표시를 하고, 계산은 0돌로 본다. 사용자가 보유 화면에서 직접 고친 값은 그대로 덮어쓴다(이 intent와 별개).
 
-| `imports.openWithImages` | `{ images: MediaId[] }` | `void` | import | 구현(타입) |
+| `imports.openWithImages` | `{ images: MediaId[] }` | `void` | imports(T03, `#/import/photo`로 이동, media를 `imports:<사진 id>`로 retain·사용 후 release) | 구현 |
 | `factors.addIndividual` | `{ images?: MediaId[], factors?: FactorEntry[], source }` | `{ individualId }` | factors | 구현(타입) |
 | `receipts.openWithImages` | `{ images: MediaId[], returnTo? }` | `{ composite?: MediaId }` | receipts | 구현(타입) |
 | `skillBudget.importCandidates` | `{ hints: { skillId, hintLv }[] }` | `void` | skill-budget | 구현(타입) |
@@ -199,7 +208,7 @@
 | 이름 | 타입 | 소유 | 상태 |
 |---|---|---|---|
 | `skillBookmarks`, `requiredSkills` | `ReadonlySignal<ReadonlySet<string>>`(`@uma/feature-skills/selectors`) | skills(T05) | 구현 |
-| `ownership.selectors` | `{ hasCard(id), supportLB(id), level(id), all() }` | collection(T02) | 계획 |
+| `ownership` (`@uma/feature-collection/selectors`) | `{ hasCard(id), hasSupport(id), supportLB(id), level(id), all() => { cards: Set, ssr: Map }, ready: ReadonlySignal<boolean> }` | collection(T02) | 구현 |
 | `activeGoalProfile`, `goalProfileStatus`(`'none'\|'loading'\|'ready'\|'error'`), `goalList`(`{ id, name, active }[]`) | `ReadonlySignal`(`@uma/feature-goal/selectors`). 프로필은 목표 전환 직후·계산 중 `null` | goal(T06) | 구현 |
 | `factorIndividuals.selectors` | `{ list(), byId(id), scored(profile) }` | factors(T12) | 계획 |
 | `screenCount` | `ReadonlySignal<number>` | screens(T10) | 구현 |
