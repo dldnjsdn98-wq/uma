@@ -1,0 +1,295 @@
+/**
+ * 게임 화면 실시간 인식 화면 상태(CAP-01·07). 모듈 수준 시그널이라 화면을 오가도 인식이 이어진다.
+ * 프레임은 Worker 메모리에서만 처리하고 저장·전송하지 않는다. 미리보기 축소본도 메모리에만 둔다.
+ */
+import { batch, computed, signal } from '@preact/signals';
+import { createId, createLogger } from '@uma/core';
+import {
+  createCapturePipeline,
+  createRecognizerRegistry,
+  loadScreenProfiles,
+  registerDefaultRecognizers,
+  type CapturePipeline,
+  type FrameSource,
+  type NormRect,
+  type RecognitionEvent,
+  type ScreenKind,
+} from '@uma/capture';
+import { createDataClient, fetchFromBaseUrl } from '@uma/data';
+import { ASSET_BASE, DATA_BASE, intents, persisted } from '@uma/runtime';
+import { absoluteAssetBase, frameAnalyzerClient } from '@uma/workers/vision';
+import { ocrEngine } from '@uma/workers/ocr';
+import {
+  applyEvent,
+  clearApplied,
+  emptyLive,
+  payloadOf,
+  setThreshold,
+  summaryOf,
+  changeSummary,
+  toFactorEntryInput,
+  type LiveReview,
+  type LiveTarget,
+} from './live-review.ts';
+import { liveStore } from './live-store.ts';
+import { ownership } from '@uma/feature-collection/selectors';
+import { m } from './messages.ts';
+
+const log = createLogger('imports.live');
+
+export const settings = persisted(liveStore);
+
+export interface LiveSession {
+  source: FrameSource;
+  pipeline: CapturePipeline;
+}
+
+export const session = signal<LiveSession | null>(null);
+export const screenKind = signal<ScreenKind | null>(null);
+export const paused = signal(false);
+export const frames = signal(0);
+export const lastMs = signal(0);
+export const ended = signal<'ended' | 'error' | null>(null);
+export const preview = signal<ImageBitmap | null>(null);
+/** 사용자가 지정한 인식 영역(정규화). null이면 자동 */
+export const manualArea = signal<NormRect | null>(null);
+export const live = signal<LiveReview>(emptyLive());
+export const summary = computed(() => summaryOf(live.value));
+/** 반영 전 변경 요약(보유 selector를 읽으므로 보유가 바뀌면 다시 계산) */
+export const changes = computed(() =>
+  ownership.ready.value ? changeSummary(payloadOf(live.value), ownership.all()) : null,
+);
+
+// 자동 선택 기준은 저장된 설정을 따른다
+let thresholdSynced = false;
+function syncThreshold() {
+  if (thresholdSynced || !settings.loaded.value) return;
+  thresholdSynced = true;
+  live.value = setThreshold(live.value, settings.value.value.threshold);
+}
+
+export async function changeThreshold(t: number): Promise<void> {
+  live.value = setThreshold(live.value, t);
+  await settings.update((s) => ({ ...s, threshold: live.value.threshold })).catch(() => undefined);
+}
+
+// ── 인자 이름 사전(OCR 보정): 청·적 인자 + 스킬 이름 + 특수 인자 ─────────────────
+const BASE_FACTORS = [
+  '스피드',
+  '스태미나',
+  '파워',
+  '근성',
+  '지능',
+  '잔디',
+  '더트',
+  '단거리',
+  '마일',
+  '중거리',
+  '장거리',
+  '도주',
+  '선행',
+  '선입',
+  '추입',
+];
+let dictionary: Promise<string[]> | null = null;
+function factorDictionary(): Promise<string[]> {
+  dictionary ??= (async () => {
+    const client = createDataClient({ fetchJson: fetchFromBaseUrl(DATA_BASE) });
+    const [skills, catalog] = await Promise.all([
+      client.load('skillIndex'),
+      client.load('factorCatalog'),
+    ]);
+    return [
+      ...new Set([
+        ...BASE_FACTORS,
+        ...skills.items.map((s) => s.name),
+        ...catalog.items.map((f) => f.name),
+      ]),
+    ];
+  })().catch(() => {
+    dictionary = null;
+    return BASE_FACTORS;
+  });
+  return dictionary;
+}
+
+let lastPreviewAt = -Infinity;
+/** startLive 호출 순번(겹친 호출 중 마지막 것만 산다) */
+let generation = 0;
+
+/** 새 소스로 인식을 시작한다(기존 세션은 끝낸다) */
+export async function startLive(source: FrameSource): Promise<void> {
+  stopLive(); // 이전 세션을 끝내고 순번을 올린다
+  const gen = ++generation;
+  syncThreshold();
+  const assetBase = absoluteAssetBase(ASSET_BASE);
+  const registry = createRecognizerRegistry();
+  registerDefaultRecognizers(registry);
+  const names = await factorDictionary();
+  if (gen !== generation) {
+    // 사전을 읽는 사이 다른 소스로 다시 시작했다: 이 소스는 버린다
+    source.stop();
+    return;
+  }
+  const pipeline = createCapturePipeline({
+    source,
+    analyzer: frameAnalyzerClient(assetBase),
+    profiles: loadScreenProfiles(),
+    registry,
+    ocr: ocrEngine(assetBase),
+    recognizer: { factorNames: names },
+    sampler: { fps: 3 },
+    manualArea: () => manualArea.value,
+    onEvent: onEvent,
+    async beforeIngest(frame) {
+      // 미리보기: 1초에 한 장, 폭 220 축소본(메모리에만)
+      if (frame.at - lastPreviewAt < 1000 || 'data' in frame.pixels) return;
+      lastPreviewAt = frame.at;
+      const small = await createImageBitmap(frame.pixels as ImageBitmap, {
+        resizeWidth: 220,
+        resizeQuality: 'low',
+      });
+      if (session.value?.source !== source) {
+        small.close(); // 그 사이 연결을 끊었다
+        return;
+      }
+      preview.value?.close();
+      preview.value = small;
+    },
+    onFrame(_info, stats) {
+      frames.value = stats.processed;
+      lastMs.value = Math.round(stats.lastMs);
+    },
+  });
+  batch(() => {
+    session.value = { source, pipeline };
+    paused.value = false;
+    ended.value = null;
+    frames.value = 0;
+    screenKind.value = null;
+  });
+  lastPreviewAt = -Infinity;
+  source.onEnded?.((reason) => {
+    if (session.value?.source !== source) return;
+    if (reason !== 'stopped') ended.value = reason;
+  });
+  void pipeline.run().catch((e) => {
+    log.warn('인식 중단', e instanceof Error ? e.name : 'error');
+    if (session.value?.source === source) ended.value = 'error';
+  });
+}
+
+function onEvent(e: RecognitionEvent): void {
+  if (e.type === 'screen') {
+    screenKind.value = e.kind;
+    return;
+  }
+  live.value = applyEvent(live.value, e);
+}
+
+export function pauseLive(on: boolean): void {
+  const s = session.value;
+  if (!s) return;
+  if (on) s.pipeline.pause();
+  else s.pipeline.resume();
+  paused.value = on;
+}
+
+/** 연결 해제. 후보 목록은 남긴다 */
+export function stopLive(): void {
+  generation++;
+  const s = session.value;
+  if (!s) return;
+  s.pipeline.stop();
+  batch(() => {
+    session.value = null;
+    screenKind.value = null;
+    paused.value = false;
+    preview.value?.close();
+    preview.value = null;
+  });
+}
+
+export function resetLive(): void {
+  stopLive();
+  live.value = emptyLive(live.value.threshold);
+}
+
+export function dismissIndividualChange(): void {
+  live.value = { ...live.value, individualChange: false };
+}
+
+export interface ApplyOutcome {
+  ok: boolean;
+  text: string;
+}
+
+/** 선택한 항목 반영: 보유·돌파는 collection.applyOwnership, 인자는 factors.addIndividual(없으면 임시 보관) */
+export async function applyLive(targets: readonly LiveTarget[]): Promise<ApplyOutcome> {
+  const p = payloadOf(live.value);
+  const cards = targets.includes('cards') ? p.cards : [];
+  const supports = targets.includes('supports') ? p.supports : [];
+  const factors = targets.includes('factors') ? p.factors : [];
+  const parts: string[] = [];
+  const applied: LiveTarget[] = [];
+  if (cards.length || supports.length) {
+    if (!intents.has('collection.applyOwnership'))
+      return { ok: false, text: m.review.noCollection };
+    try {
+      const r = await intents.send('collection.applyOwnership', { cards, supports });
+      parts.push(m.live.appliedOwnership(r.added, r.changed));
+      if (cards.length) applied.push('cards');
+      if (supports.length) applied.push('supports');
+    } catch {
+      return { ok: false, text: m.review.applyFailed };
+    }
+  }
+  if (factors.length) {
+    try {
+      if (intents.has('factors.addIndividual')) {
+        await intents.send('factors.addIndividual', {
+          factors: factors.map(toFactorEntryInput),
+          source: 'capture',
+        });
+        parts.push(m.live.appliedFactors(factors.length));
+      } else {
+        await settings.update((s) => ({
+          ...s,
+          pendingFactors: [
+            ...s.pendingFactors.slice(-49),
+            { id: createId('capf'), createdAt: new Date().toISOString(), factors },
+          ],
+        }));
+        parts.push(m.live.stashedFactors(factors.length));
+      }
+      applied.push('factors');
+    } catch {
+      return { ok: false, text: m.review.applyFailed };
+    }
+  }
+  if (!applied.length) return { ok: false, text: '' };
+  live.value = clearApplied(
+    live.value,
+    applied.flatMap((t) => p.keys[t]),
+  );
+  return { ok: true, text: parts.join(' · ') };
+}
+
+/** 임시 보관한 인자 묶음을 인자 평가로 보낸다(T12 연결 후) */
+export async function sendPending(id: string): Promise<boolean> {
+  const set = settings.value.value.pendingFactors.find((x) => x.id === id);
+  if (!set || !intents.has('factors.addIndividual')) return false;
+  await intents.send('factors.addIndividual', {
+    factors: set.factors.map(toFactorEntryInput),
+    source: 'capture',
+  });
+  await removePending(id);
+  return true;
+}
+
+export function removePending(id: string): Promise<void> {
+  return settings.update((s) => ({
+    ...s,
+    pendingFactors: s.pendingFactors.filter((x) => x.id !== id),
+  }));
+}

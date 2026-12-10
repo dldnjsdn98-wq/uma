@@ -44,9 +44,16 @@ import './factors.css';
 const prefs = persisted(prefsStore);
 const draft = persisted(draftStore);
 
-export default function FactorsPage({ subpath }: FeaturePageProps) {
+export default function FactorsPage({ subpath, query }: FeaturePageProps) {
   useEffect(() => void ensureCatalog(), []);
-  if (subpath) return <FactorEditor key={`${subpath}:${draftVersion.value}`} target={subpath} />;
+  if (subpath)
+    return (
+      <FactorEditor
+        key={`${subpath}:${draftVersion.value}`}
+        target={subpath}
+        receiptComposite={query.get('receiptComposite')}
+      />
+    );
   return <FactorList />;
 }
 

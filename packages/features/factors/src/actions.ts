@@ -7,6 +7,7 @@ import { createId, createLogger } from '@uma/core';
 import type { BackupPayload, BackupSlice, IntentPayload, MediaId } from '@uma/schema';
 import {
   FACTOR_LIMITS,
+  FactorColor,
   FactorEntryInput,
   FactorIndividual,
   type FactorEntry,
@@ -119,7 +120,16 @@ export function entriesFromInput(
 ): FactorEntry[] {
   const out: FactorEntry[] = [];
   for (const raw of input.slice(0, FACTOR_LIMITS.factorsPerIndividual)) {
-    const p = FactorEntryInput.safeParse(raw);
+    // 모르는 색 후보·범위 밖 일치도는 그 필드만 버리고 인자는 살린다(보낸 쪽 형식이 조금 달라도)
+    const r = raw && typeof raw === 'object' ? { ...(raw as Record<string, unknown>) } : raw;
+    if (r && typeof r === 'object') {
+      const o = r as Record<string, unknown>;
+      if (o.colorCategory !== undefined && !FactorColor.safeParse(o.colorCategory).success)
+        delete o.colorCategory;
+      if (typeof o.confidence !== 'number' || o.confidence < 0 || o.confidence > 100)
+        delete o.confidence;
+    }
+    const p = FactorEntryInput.safeParse(r);
     if (!p.success || !p.data.name.trim()) continue;
     const row: FactorEntry = {
       id: createId('r'),

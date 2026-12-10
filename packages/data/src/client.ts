@@ -54,6 +54,11 @@ export interface DataClient {
   margins(courseKey: string): Promise<MarginsFile | null>;
   guide(key: string): Promise<GuideFile>;
   /**
+   * 공략 로더(T08): 매니페스트 순서대로 공략 본문을 읽는다. eventId를 주면 그 대회 공략만.
+   * 하나라도 못 읽으면 실패한다(부분 목록을 조용히 보이지 않는다).
+   */
+  guides(eventId?: string): Promise<GuideFile[]>;
+  /**
    * 육성 이벤트(한국어, 인벤 — T01b). 이벤트 데이터는 반드시 이 메서드로만 읽는다
    * (인벤이 삭제를 요청하면 번들 대신 실행 시 받는 방식으로 이 안에서만 바꾼다).
    * - `('chara' | 'support', id)`: 카드별 파일. 이벤트 자료가 없는 카드는 null
@@ -123,6 +128,18 @@ export function createDataClient(options: DataClientOptions): DataClient {
     course: (k) => keyed(coursePath(k)),
     margins: (k) => keyed(marginsPath(k), true),
     guide: (k) => keyed(guidePath(k)),
+    async guides(eventId) {
+      const manifest = await client.load('guidesManifest');
+      const entries = manifest.items.filter((e) => eventId == null || e.eventId === eventId);
+      return Promise.all(
+        entries.map(async (e) => {
+          const g = await client.guide(e.key);
+          if (g.key !== e.key || g.eventId !== e.eventId)
+            throw new DataLoadError(guidePath(e.key), '매니페스트와 본문의 키가 다름');
+          return g;
+        }),
+      );
+    },
     trainingEvents: ((kind: 'support' | 'chara' | 'common', id?: string) =>
       kind === 'common'
         ? keyed(TRAINING_EVENTS_COMMON_PATH)

@@ -73,6 +73,9 @@ importers:
       '@uma/platform':
         specifier: workspace:*
         version: link:../../packages/platform
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
       '@uma/tool-vite-static':
         specifier: workspace:*
         version: link:../../tools/vite-static
@@ -159,9 +162,15 @@ importers:
       '@uma/feature-goal':
         specifier: workspace:*
         version: link:../features/goal
+      '@uma/feature-guides':
+        specifier: workspace:*
+        version: link:../features/guides
       '@uma/feature-import':
         specifier: workspace:*
         version: link:../features/import
+      '@uma/feature-receipts':
+        specifier: workspace:*
+        version: link:../features/receipts
       '@uma/feature-screens':
         specifier: workspace:*
         version: link:../features/screens
@@ -204,6 +213,25 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
+  packages/capture:
+    dependencies:
+      '@uma/core':
+        specifier: workspace:*
+        version: link:../core
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@uma/vision':
+        specifier: workspace:*
+        version: link:../vision
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
   packages/core: {}
 
@@ -424,6 +452,46 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
+  packages/features/guides:
+    dependencies:
+      '@preact/signals':
+        specifier: ^2.11.4
+        version: 2.12.0(preact@10.29.8)
+      '@uma/assets':
+        specifier: workspace:*
+        version: link:../../assets
+      '@uma/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@uma/data':
+        specifier: workspace:*
+        version: link:../../data
+      '@uma/feature-collection':
+        specifier: workspace:*
+        version: link:../collection
+      '@uma/feature-goal':
+        specifier: workspace:*
+        version: link:../goal
+      '@uma/runtime':
+        specifier: workspace:*
+        version: link:../../runtime
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../../schema
+      '@uma/ui':
+        specifier: workspace:*
+        version: link:../../ui
+      preact:
+        specifier: ^10.29.8
+        version: 10.29.8
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.7
+        version: 22.20.7
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
   packages/features/import:
     dependencies:
       '@preact/signals':
@@ -432,6 +500,9 @@ importers:
       '@uma/assets':
         specifier: workspace:*
         version: link:../../assets
+      '@uma/capture':
+        specifier: workspace:*
+        version: link:../../capture
       '@uma/core':
         specifier: workspace:*
         version: link:../../core
@@ -462,6 +533,42 @@ importers:
       preact:
         specifier: ^10.29.8
         version: 10.29.8
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/features/receipts:
+    dependencies:
+      '@preact/signals':
+        specifier: ^2.11.4
+        version: 2.12.0(preact@10.29.8)
+      '@uma/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@uma/runtime':
+        specifier: workspace:*
+        version: link:../../runtime
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../../schema
+      '@uma/storage':
+        specifier: workspace:*
+        version: link:../../storage
+      '@uma/ui':
+        specifier: workspace:*
+        version: link:../../ui
+      '@uma/vision':
+        specifier: workspace:*
+        version: link:../../vision
+      '@uma/workers':
+        specifier: workspace:*
+        version: link:../../workers
+      preact:
+        specifier: ^10.29.8
+        version: 10.29.8
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/features/screens:
     dependencies:
@@ -676,6 +783,9 @@ importers:
       '@uma/core':
         specifier: workspace:*
         version: link:../core
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../schema
     devDependencies:
       vitest:
         specifier: ^5.1.2
@@ -749,6 +859,39 @@ importers:
       sharp:
         specifier: 0.34.4
         version: 0.34.4
+
+  tools/capture-check:
+    devDependencies:
+      '@techstark/opencv-js':
+        specifier: 5.0.0-release.1
+        version: 5.0.0-release.1
+      '@tesseract.js-data/kor':
+        specifier: 1.0.0
+        version: 1.0.0
+      '@types/node':
+        specifier: ^22.20.7
+        version: 22.20.7
+      '@uma/capture':
+        specifier: workspace:*
+        version: link:../../packages/capture
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      '@uma/vision':
+        specifier: workspace:*
+        version: link:../../packages/vision
+      sharp:
+        specifier: 0.34.4
+        version: 0.34.4
+      tesseract.js:
+        specifier: 7.0.0
+        version: 7.0.0
+      tsx:
+        specifier: ^4.20.6
+        version: 4.23.15
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
   tools/golden:
     dependencies:

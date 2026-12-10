@@ -364,14 +364,20 @@ export default function GoalPage({ query }: FeaturePageProps) {
   }, [wantsNew, base]);
 
   const actions = (
-    <Button
-      variant="primary"
-      icon="plus"
-      disabled={!base}
-      onClick={() => setEditor({ open: true, goal: null })}
-    >
-      {m.create}
-    </Button>
+    <>
+      {/* 공략 모음(T08)은 메뉴 대신 여기서 연다(docs/05 3장). 기능끼리는 경로로만 잇는다 */}
+      <Button icon="map" onClick={() => navigate('/guides')}>
+        {m.fromGuide}
+      </Button>
+      <Button
+        variant="primary"
+        icon="plus"
+        disabled={!base}
+        onClick={() => setEditor({ open: true, goal: null })}
+      >
+        {m.create}
+      </Button>
+    </>
   );
 
   let body;

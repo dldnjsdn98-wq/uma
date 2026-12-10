@@ -139,6 +139,16 @@ describe('factors.addIndividual', () => {
       addIndividualFromIntent(deps, { images: ['nope'], source: 'x' }, null),
     ).rejects.toThrow();
   });
+  it('모르는 색 후보·범위 밖 일치도는 그 필드만 버린다', () => {
+    const rows = entriesFromInput(
+      [{ name: '파워', stars: 2, colorCategory: 'white', confidence: 500 }],
+      'capture',
+      null,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.colorCategory).toBeUndefined();
+    expect(rows[0]!.confidence).toBeUndefined();
+  });
   it('입력 정리: 별 없음 허용, 잘못된 별은 버림', () => {
     const rows = entriesFromInput([{ name: '파워' }, { name: '근성', stars: 5 }], 'training', null);
     expect(rows.map((r) => [r.name, r.stars])).toEqual([['파워', null]]);

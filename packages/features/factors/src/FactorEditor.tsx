@@ -55,6 +55,21 @@ type Loaded =
   | { kind: 'loading' }
   | { kind: 'missing' };
 
+/**
+ * 앱을 다시 연 뒤 영수증에서 돌아오면 합성본이 경로 쿼리(`receiptComposite`)로 온다(T11).
+ * 임시 입력에 붙인다(임시 입력 소유로 retain).
+ */
+async function attachComposite(composite: string): Promise<void> {
+  const d = deps();
+  const draft = (await d.draft.get()).individual;
+  if (!draft || draft.composite?.mediaId === composite || !(await d.media.info(composite))) return;
+  await saveDraft(d, {
+    ...draft,
+    composite: { mediaId: composite, sourceCount: draft.images.length },
+    complete: false,
+  });
+}
+
 async function load(target: string): Promise<Loaded> {
   const d = deps();
   if (target === 'new') return { kind: 'ready', ind: newIndividual(d), isNew: true };
@@ -67,11 +82,23 @@ async function load(target: string): Promise<Loaded> {
   return ind ? { kind: 'ready', ind, isNew: false } : { kind: 'missing' };
 }
 
-export function FactorEditor({ target }: { target: string }) {
+export function FactorEditor({
+  target,
+  receiptComposite,
+}: {
+  target: string;
+  receiptComposite?: string | null;
+}) {
   const [state, setState] = useState<Loaded>({ kind: 'loading' });
   useEffect(() => {
     let live = true;
-    void load(target).then((s) => live && setState(s));
+    const ready =
+      target === 'draft' && receiptComposite
+        ? attachComposite(receiptComposite)
+            .catch(() => undefined)
+            .then(() => navigate('/factors/draft', { replace: true }))
+        : Promise.resolve();
+    void ready.then(() => load(target)).then((s) => live && setState(s));
     return () => {
       live = false;
     };

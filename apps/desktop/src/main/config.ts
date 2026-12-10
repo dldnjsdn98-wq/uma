@@ -16,6 +16,8 @@ export interface DesktopConfig {
   pendingDataDir?: string;
   /** 자동 백업 폴더 */
   backupDir?: string;
+  /** 게임 화면 인식(T04): 지난번에 고른 캡처 창 이름(다음 실행에 자동 선택) */
+  captureWindow?: string;
   /** 게임 스크린샷 폴더(자동 가져오기, T10b) */
   screenshotsDir?: string;
   /** 스크린샷 자동 가져오기 기준 시각(ms). 이 시각 이후 수정된 파일만 가져온다 */
@@ -40,6 +42,9 @@ export function parseConfig(raw: unknown): DesktopConfig {
   if (dataDir) cfg.dataDir = dataDir;
   if (pendingDataDir) cfg.pendingDataDir = pendingDataDir;
   if (backupDir) cfg.backupDir = backupDir;
+  const captureWindow = o['captureWindow'];
+  if (typeof captureWindow === 'string' && captureWindow.length > 0 && captureWindow.length <= 200)
+    cfg.captureWindow = captureWindow;
   const screenshotsDir = absPath(o['screenshotsDir']);
   if (screenshotsDir) cfg.screenshotsDir = screenshotsDir;
   const since = o['screenshotsSince'];

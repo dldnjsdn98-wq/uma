@@ -1,0 +1,51 @@
+/**
+ * @uma/capture — 게임 화면 실시간 인식 파이프라인(CAP, T04).
+ * FrameSource(창 캡처·화면 공유는 @uma/platform, 영상·이미지는 여기) → 샘플러 → 분석기(판별·스크롤) → 인식기 → 사건.
+ * 프레임은 기기 안 메모리에서만 다루고 저장·전송하지 않는다.
+ */
+export type {
+  Frame,
+  FrameBitmap,
+  FrameSource,
+  FrameSourceKind,
+  CaptureSourceInfo,
+  RecognitionEvent,
+  RecognitionTarget,
+  RgbaPixels,
+  ScreenKind,
+  ScreenLayout,
+  ScreenProfile,
+  ScreenProfilesFile,
+  NormRect,
+} from '@uma/schema/capture';
+export { SCREEN_KINDS, isRgbaPixels } from '@uma/schema/capture';
+export * from './sampler.ts';
+export * from './sources.ts';
+export * from './profiles.ts';
+export * from './registry.ts';
+export * from './pipeline.ts';
+export { ownershipRecognizer, matchScore, alternativesOf } from './recognizers/ownership.ts';
+export {
+  factorRecognizer,
+  createNameDictionary,
+  editDistance,
+  cleanOcrText,
+  factorKey,
+  fixTrailingSymbol,
+  type NameDictionary,
+} from './recognizers/factor.ts';
+export { addRange, subtractRanges, type Range } from './recognizers/ranges.ts';
+
+import { ownershipRecognizer } from './recognizers/ownership.ts';
+import { factorRecognizer } from './recognizers/factor.ts';
+import type { RecognizerRegistry } from './registry.ts';
+
+/** 기본 인식기 3종(말 보유·서포트+돌파·인자)을 등록한다. 돌려준 함수로 모두 해제 */
+export function registerDefaultRecognizers(registry: RecognizerRegistry): () => void {
+  const offs = [
+    registry.register('ownership:cards', () => ownershipRecognizer('cards')),
+    registry.register('ownership:supports', () => ownershipRecognizer('supports')),
+    registry.register('factor', factorRecognizer),
+  ];
+  return () => offs.forEach((off) => off());
+}

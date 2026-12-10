@@ -7,7 +7,7 @@
       }
     ],
     "notes": [
-      "본문 구조는 공략 종류마다 다르다(T08에서 일반화)"
+      "공략 본문은 GuideFile v2. 새 공략은 tools/build-data/sources/guides/{eventId}/{slug}.json에 추가(packages/features/guides/README.md)"
     ]
   },
   "items": [
@@ -15,7 +15,7 @@
       "key": "cm39/campaign",
       "eventId": "cm39",
       "kind": "campaign",
-      "title": "대회 공략(주자·그룹·인자작 서포트)",
+      "title": "주자별 공략",
       "file": "guides/cm39/campaign.json",
       "checkedAt": "2026-10-26",
       "sources": [
