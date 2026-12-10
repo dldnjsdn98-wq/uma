@@ -14,6 +14,8 @@ const { groups } = await matcher.match(rgba, templates, { signal, onProgress: (d
 // 이어붙이기(RCP·FAC-03): 640px 시프트 매칭 → 전체쌍 순서(유일한 해밀턴 경로) → 원본 ±5px 정밀
 const plan = planStitch([{ image, crop: { top, bottom, left, right } }, …]); // 픽셀은 안 그림
 const r = stitch(inputs);  // plan + image(RGBA). 실패: { ok:false, code, images? } → STITCH_ERROR_MESSAGES[code]
+// 수동(T11): 순서를 주면 자동 순서 찾기를 건너뛰고, cuts[k]로 k번째 이음매에서 잘라 낼 원본 높이를 직접 준다(null = 자동)
+planStitch(inputs, { order: [0, 2, 1], cuts: [480, null] }); // seams[k].manual
 
 // OCR: tesseract.js createWorker를 주입. 언어별 인스턴스 재사용, PSM 바뀔 때만 setParameters, 취소 시 인스턴스 교체
 const ocr = createTesseractOcr({ createWorker, workerOptions: { workerPath, corePath, langPath, gzip: true } });

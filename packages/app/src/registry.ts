@@ -6,9 +6,11 @@ import uiGallery from '@uma/feature-ui-gallery';
 import future from '@uma/feature-future';
 import importFeature from '@uma/feature-import';
 import screens from '@uma/feature-screens';
+import receipts from '@uma/feature-receipts';
 import skills from '@uma/feature-skills';
 import goal from '@uma/feature-goal';
 import deck from '@uma/feature-deck';
+import guides from '@uma/feature-guides';
 
 /**
  * 기능 등록표. 새 기능은 여기에 한 줄 추가하면 메뉴·라우트·저장소·intent·백업이 붙는다.
@@ -21,8 +23,10 @@ export const registry: readonly FeatureModule[] = [
   collection,
   importFeature,
   screens,
+  receipts,
   skills,
   goal,
   deck,
+  guides,
   future,
 ];
