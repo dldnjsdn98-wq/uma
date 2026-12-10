@@ -145,7 +145,7 @@ export default function PlannerPage(_: FeaturePageProps) {
       previewing: !!shown,
       worker: workerInput(cards, data.version),
     };
-  }, [data, state, profile, owned, cards, individuals, shown]);
+  }, [data, state, profile, owned.cards, cards, individuals, shown]);
 
   // 미리 보기와 무관하게 저장 초안 기준(탐색 중 서명이 바뀌지 않게)
   const request = useMemo(() => {
@@ -158,7 +158,7 @@ export default function PlannerPage(_: FeaturePageProps) {
       ctx.individuals,
     );
   }, [ctx?.inputs, ctx?.editDraft, ctx?.state, ctx?.individuals, ctx?.cards]);
-  requestRef.current = requestSignature(request);
+  requestRef.current = useMemo(() => requestSignature(request), [request]);
   useEffect(() => watchSignature(() => requestRef.current), []);
 
   const header = (actions?: preact.ComponentChildren) => (

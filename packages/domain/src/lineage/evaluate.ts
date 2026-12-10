@@ -29,7 +29,7 @@ import {
   type LineageRace,
   type Targets,
 } from './targets.ts';
-import { childOf, depthOf, sixSources, type LineageCard } from './tree.ts';
+import { childOf, depthOf, hasAncestor, sixSources, type LineageCard } from './tree.ts';
 
 export type TreeWarning =
   | { code: 'shortage'; type: AptitudeKey; stars: number }
@@ -102,7 +102,7 @@ export function evaluateTree(draft: Draft, ctx: EvaluateContext): TreeEvaluation
     { n: DraftNode; card: LineageCard; individual?: IndividualSource }
   >();
   for (const n of [...draft].sort((a, b) => a.index - b.index)) {
-    if (hidden.has(childOf(n.index)) || isUnderIndividual(present, n.index)) {
+    if (hidden.has(childOf(n.index)) || hasAncestor(n.index, (j) => !!present.get(j)?.individual)) {
       hidden.add(n.index);
       continue;
     }
@@ -257,16 +257,6 @@ export function evaluateTree(draft: Draft, ctx: EvaluateContext): TreeEvaluation
     { allowUnownedRunner: true },
   );
   return { nodes, warnings, rentalStages, stages: own.passed ? own.stages : [], hidden };
-}
-
-function isUnderIndividual(present: Map<number, { individual?: IndividualSource }>, i: number) {
-  i = childOf(i);
-  while (i >= 0) {
-    if (present.get(i)?.individual) return true;
-    if (i === 0) break;
-    i = childOf(i);
-  }
-  return false;
 }
 
 /** 경고 키(비교용) */

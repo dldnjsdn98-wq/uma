@@ -4,7 +4,7 @@
  */
 import { fail, type LineageFailure } from './errors.ts';
 import type { RentalStatus } from './rental.ts';
-import { childOf } from './tree.ts';
+import { childOf, hasAncestor } from './tree.ts';
 
 export type RentalKind = 'parent' | 'grandparent' | 'seed';
 export interface RentalStage {
@@ -70,7 +70,8 @@ export function validateTrainingOwnership(
     return bad(fail('ownership-rental'));
   const stages: TrainingStage[] = [];
   for (const n of nodes) {
-    if (borrowedBy(rentals, n.index) || isUnderRegistered(at, n.index)) continue;
+    if (borrowedBy(rentals, n.index) || hasAncestor(n.index, (j) => !!at.get(j)?.registered))
+      continue;
     if (!n.registered && !isOwned(n.cardId) && !(allowUnownedRunner && n.index === 0))
       return bad(fail('ownership-unowned', { index: n.index }));
     if (n.registered) continue;
@@ -96,14 +97,4 @@ export function validateTrainingOwnership(
     });
   }
   return { passed: true, stages };
-}
-
-/** 실제 개체(등록) 아래 계통인지(자기 자신 제외) */
-function isUnderRegistered(at: Map<number, OwnershipNode>, i: number): boolean {
-  i = childOf(i);
-  while (i > 0) {
-    if (at.get(i)?.registered) return true;
-    i = childOf(i);
-  }
-  return false;
 }

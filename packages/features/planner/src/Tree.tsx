@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
 import { treeAffinity } from '@uma/domain/affinity';
-import { APTITUDE_NAMES } from '@uma/domain/grades';
 import { asFailure, moveNode, slotPath, type DraftNode } from '@uma/domain/lineage';
 import { ASSET_BASE } from '@uma/runtime';
 import {
@@ -19,6 +18,7 @@ import {
 } from '@uma/ui';
 import { clearTree, history, redo, setDraft, undo } from './actions.ts';
 import type { PlannerCtx } from './context.ts';
+import { factorText } from './image.ts';
 import { m } from './messages.ts';
 
 interface Props {
@@ -171,7 +171,7 @@ export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
             </span>
             {i > 0 && n?.factor && card && (
               <Chip factor="red" icon={n.factorLocked ? 'check' : undefined}>
-                {APTITUDE_NAMES[n.factor.type]} {n.factor.stars}★
+                {factorText(n)}
               </Chip>
             )}
             {ev && (

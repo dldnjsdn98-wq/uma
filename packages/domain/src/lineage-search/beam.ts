@@ -274,7 +274,7 @@ export function prepare(input: SearchInput): { prepared: Prepared } | { error: L
   };
 }
 
-const popcount = (m: number) => {
+export const popcount = (m: number) => {
   let n = 0;
   while (m) {
     m &= m - 1;
@@ -287,14 +287,14 @@ const TERMS_AT: readonly (readonly (readonly number[])[])[] = [0, 1, 2, 3, 4, 5,
   AFFINITY_TERMS.filter((t) => Math.max(...t) === s),
 );
 const ORDER = [1, 2, 3, 4, 5, 6] as const;
-const PARENT_OF = [-1, 0, 0, 1, 1, 2, 2];
-const SIBLING_OF = [-1, -1, 1, -1, 3, -1, 5];
+/** 칸 → 그 칸을 계승원으로 쓰는 육성 / 형제 칸(부모·조부모 6칸) */
+export const PARENT_OF = [-1, 0, 0, 1, 1, 2, 2];
+export const SIBLING_OF = [-1, -1, 1, -1, 3, -1, 5];
 
 interface Beam {
   nodes: (TopEntry | null)[];
   mask: number;
   score: number;
-  affinity: number;
   key: string;
 }
 
@@ -370,7 +370,7 @@ function searchBranch(input: SearchInput, p: Prepared, branch: 1 | 2): SearchOut
     return v;
   };
   const used = new Set<string>();
-  let beams: Beam[] = [{ nodes: [p.runner], mask: 0, score: 0, affinity: 0, key: '' }];
+  let beams: Beam[] = [{ nodes: [p.runner], mask: 0, score: 0, key: '' }];
   let combinations = 0;
   const byScore = (a: Beam, b: Beam) =>
     b.score - a.score || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
@@ -463,11 +463,9 @@ function searchBranch(input: SearchInput, p: Prepared, branch: 1 | 2): SearchOut
           if (!t.every((i) => nodes[i])) continue;
           gained += aff.score(t.map((i) => nodes[i]!.card.characterId)) ?? 0;
         }
-        const affinityNow = beam.affinity + gained;
         push({
           nodes,
           mask,
-          affinity: affinityNow,
           score: beam.score + wA * gained + bonus(c, slot),
           key: beam.key ? beam.key + ',' + c.key : c.key,
         });

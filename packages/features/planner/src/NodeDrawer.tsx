@@ -50,7 +50,7 @@ export function NodeDrawer({ ctx, index, onClose, onRecommend }: Props) {
 
   const options = useMemo<PickerOption[]>(
     () =>
-      ctx.cards
+      (index === null ? [] : ctx.cards)
         .filter((c) => !ownedOnly || ctx.isOwned(c.id))
         .map((c) => ({
           value: c.id,
@@ -61,7 +61,7 @@ export function NodeDrawer({ ctx, index, onClose, onRecommend }: Props) {
             <img src={assetUrl('cards', c.id, 32, ASSET_BASE)} alt="" width={24} height={24} />
           ),
         })),
-    [ctx.cards, ownedOnly, ctx.isOwned],
+    [index === null, ctx.cards, ownedOnly, ctx.isOwned],
   );
   if (!open || !node) return <Drawer open={false} onClose={onClose} title="" />;
 

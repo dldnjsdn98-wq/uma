@@ -123,14 +123,13 @@ export async function startSearch(
           : p?.stopped === 'cancelled'
             ? 'cancelled'
             : 'time-limit',
-      request.output,
     );
   } catch (e) {
     // 다른 탐색이 시작됐거나, 결과 목록에서 안을 골라 끝냈거나, 입력이 바뀌어 버린 경우: 이 탐색은 손대지 않는다
     if (controller !== ac) return;
     if (isAbort(e)) {
       if (last) accept(last);
-      finish('cancelled', request.output);
+      finish('cancelled');
     } else {
       update({ running: false, end: 'error' });
       preview.value = null;
@@ -152,14 +151,15 @@ function discard(ac: AbortController) {
   });
 }
 
-function finish(end: SearchEnd, output: AptitudeKey) {
+function finish(end: SearchEnd) {
   controller = null;
   const best = search.value?.alternatives[0];
+  const output = search.value?.output;
   batch(() => {
     update({ running: false, end, elapsedMs: performance.now() - (search.value?.startedAt ?? 0) });
     preview.value = null;
   });
-  if (best) void applyPlan(best.plan, output);
+  if (best && output) void applyPlan(best.plan, output);
 }
 
 export function cancelSearch() {
@@ -180,9 +180,7 @@ export function showAlternative(i: number) {
   if (!s || !a) return;
   selectedAlt.value = i;
   if (s.running) {
-    const ac = controller;
-    controller = null;
-    ac?.abort();
+    supersede();
     update({ running: false, end: 'cancelled' });
     preview.value = null;
   }

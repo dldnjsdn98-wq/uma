@@ -9,6 +9,8 @@ import { BRANCH_SLOTS, branchOf, TREE_SIZE } from './tree.ts';
 
 /** 후보 키: 카드 id, 실제 개체는 'i:<개체 id>' */
 export const individualKey = (id: string) => `i:${id}`;
+/** 후보 키 → 실제 개체 id(카드 키면 null) */
+export const individualIdOf = (key: string) => (key.startsWith('i:') ? key.slice(2) : null);
 export const nodeKey = (n: Pick<DraftNode, 'cardId' | 'individualId'>) =>
   n.individualId ? individualKey(n.individualId) : n.cardId;
 

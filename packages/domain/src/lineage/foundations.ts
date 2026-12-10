@@ -35,7 +35,7 @@ import {
   type PlannedFactor,
   type Targets,
 } from './targets.ts';
-import { depthOf, sixSources, type LineageCard } from './tree.ts';
+import { depthOf, hasAncestor, sixSources, type LineageCard } from './tree.ts';
 
 /** 실제 개체(인자 평가 FAC에 등록한, 육성을 마친 말) */
 export interface IndividualSource {
@@ -526,7 +526,7 @@ export function buildLineage(input: BuildInput): BuildResult {
   if (checks.some((c) => !c.passed)) return { error: fail('check-failed') };
   const opaque: number[] = [];
   for (let i = 1; i <= 30; i++)
-    if (opaqueTop(i) || (i > 6 && underIndividual(top, i))) opaque.push(i);
+    if (opaqueTop(i) || (i > 6 && hasAncestor(i, (j) => !!top[j]?.individual))) opaque.push(i);
   return {
     plan: {
       nodes: list,
@@ -541,16 +541,6 @@ export function buildLineage(input: BuildInput): BuildResult {
       rentalLocks: rental?.locks ?? {},
     },
   };
-}
-
-/** i(7 이상)가 실제 개체 칸(#1~#6) 아래 계통인지 */
-function underIndividual(top: readonly (TopEntry | null)[], i: number): boolean {
-  while (i > 6) i = Math.floor((i - 1) / 2);
-  while (i > 0) {
-    if (top[i]?.individual) return true;
-    i = Math.floor((i - 1) / 2);
-  }
-  return false;
 }
 
 const seedNode = (

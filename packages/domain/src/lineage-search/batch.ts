@@ -2,7 +2,7 @@
  * 후보 기준 재설계(PLN-11 '이 후보 기준 재설계'): 후보를 하나씩 그 칸에 정확 고정하고 정밀 탐색을
  * 짧게(기본 1.5초) 돌린다. 이전 배치에서 위반이던 후보도 넣는다(다른 자동 칸이 바뀌면 성립할 수 있다).
  */
-import { asFailure } from '../lineage/errors.ts';
+import { asFailure, type LineageFailure } from '../lineage/errors.ts';
 import { pinCandidate, type EditBase } from '../lineage/edits.ts';
 import type { Draft } from '../lineage/draft.ts';
 import type { SearchInput } from './beam.ts';
@@ -14,7 +14,7 @@ export type BatchEvent =
       kind: 'result';
       cardId: string;
       outcome: PreciseOutcome | null;
-      error?: ReturnType<typeof asFailure>;
+      error?: LineageFailure;
       finished: boolean;
       checked: number;
       total: number;
@@ -47,34 +47,21 @@ export function* candidateBatch(
   for (const cardId of cardIds) {
     if (opts.cancelled?.() || now() - started >= budget) break;
     yield { kind: 'start', cardId, checked, total: cardIds.length };
+    const total = cardIds.length;
+    const failed = (error: LineageFailure): BatchEvent => (
+      checked++,
+      { kind: 'result', cardId, outcome: null, error, finished: true, checked, total }
+    );
     let pinned;
     try {
       pinned = pinCandidate(draft, index, cardId, editBase);
     } catch (e) {
-      checked++;
-      yield {
-        kind: 'result',
-        cardId,
-        outcome: null,
-        error: asFailure(e),
-        finished: true,
-        checked,
-        total: cardIds.length,
-      };
+      yield failed(asFailure(e));
       continue;
     }
     const runner = base.runnerFor(pinned);
     if (!runner) {
-      checked++;
-      yield {
-        kind: 'result',
-        cardId,
-        outcome: null,
-        error: { code: 'runner-missing' },
-        finished: true,
-        checked,
-        total: cardIds.length,
-      };
+      yield failed({ code: 'runner-missing' });
       continue;
     }
     const gen = preciseSearch(

@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
 import { recommendSlot, type SlotCandidate } from '@uma/domain/lineage';
-import type { PreciseOutcome } from '@uma/domain/lineage-search';
+import { altScore, type PreciseOutcome } from '@uma/domain/lineage-search';
+import { matchText } from '@uma/core';
+
+/** 결과 1순위 점수(없으면 -∞) */
+const bestOf = (o: PreciseOutcome) => (o.alternatives[0] ? altScore(o.alternatives[0]) : -Infinity);
 import { ASSET_BASE } from '@uma/runtime';
 import { plannerBatch, type PlannerRequest } from '@uma/workers/planner';
 import {
@@ -65,9 +69,11 @@ export function RecommendDialog({ ctx, index, request, onClose }: Props) {
     setPicked(null);
   }, [open, i, ctx.editDraft]);
 
-  const q = query.trim().toLowerCase();
-  const visible = (r: SlotCandidate) =>
-    !q || (ctx.card(r.cardId)?.display.label.toLowerCase().includes(q) ?? false);
+  const visibleId = (id: string) => {
+    const c = ctx.card(id);
+    return !query.trim() || (!!c && matchText(query, [c.display.label, c.nameJa, c.id]));
+  };
+  const visible = (r: SlotCandidate) => visibleId(r.cardId);
   const valid = rows.filter((r) => r.valid && visible(r)).slice(0, LIMIT);
   const invalid = rows.filter((r) => !r.valid && visible(r)).slice(0, LIMIT);
 
@@ -97,9 +103,7 @@ export function RecommendDialog({ ctx, index, request, onClose }: Props) {
           onProgress: (e) => {
             if (!('kind' in e) || e.kind !== 'result' || !e.outcome) return;
             const prev = results.get(e.cardId);
-            const score = (o: PreciseOutcome) =>
-              o.alternatives[0]?.objective?.total ?? o.alternatives[0]?.score.base ?? -Infinity;
-            if (!prev || score(e.outcome) >= score(prev)) results.set(e.cardId, e.outcome);
+            if (!prev || bestOf(e.outcome) >= bestOf(prev)) results.set(e.cardId, e.outcome);
             setBatch({ running: true, done: e.checked, total: e.total, results: new Map(results) });
           },
         },
@@ -112,11 +116,7 @@ export function RecommendDialog({ ctx, index, request, onClose }: Props) {
 
   const ranked = [...batch.results.entries()]
     .filter(([, o]) => o.alternatives.length)
-    .sort(
-      (a, b) =>
-        (b[1].alternatives[0]!.objective?.total ?? b[1].alternatives[0]!.score.base) -
-        (a[1].alternatives[0]!.objective?.total ?? a[1].alternatives[0]!.score.base),
-    );
+    .sort((a, b) => bestOf(b[1]) - bestOf(a[1]));
 
   const apply = () => {
     if (!picked) return;
@@ -244,7 +244,7 @@ export function RecommendDialog({ ctx, index, request, onClose }: Props) {
             )}
             <ul class="pln-lines pln-list">
               {ranked
-                .filter(([id]) => visible({ cardId: id } as SlotCandidate))
+                .filter(([id]) => visibleId(id))
                 .slice(0, LIMIT)
                 .map(([id, o]) => {
                   const a = o.alternatives[0]!;

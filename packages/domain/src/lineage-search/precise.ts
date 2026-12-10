@@ -12,6 +12,10 @@ import type { TopEntry } from '../lineage/foundations.ts';
 import {
   altScore,
   compareAlternatives,
+  DEFAULT_LIMITS,
+  PARENT_OF,
+  popcount,
+  SIBLING_OF,
   prepare,
   searchPrepared,
   type Alternative,
@@ -120,7 +124,7 @@ export function* preciseSearch(
     return result(true, 'done');
   }
   const p = r.prepared;
-  const limit = input.limits?.alternatives ?? 3;
+  const limit = input.limits?.alternatives ?? DEFAULT_LIMITS.alternatives;
   // 빠른 결과(초기 해). 이후 더 나쁜 결과로 바꾸지 않는다
   const seed = searchPrepared({ ...input, shouldStop: halted }, p);
   alternatives = seed.alternatives;
@@ -240,14 +244,6 @@ export function* preciseSearch(
     return n;
   };
   const best = () => (alternatives.length ? altScore(alternatives[0]!) : -Infinity);
-  const count = (m: number) => {
-    let n = 0;
-    while (m) {
-      m &= m - 1;
-      n++;
-    }
-    return n;
-  };
 
   function* walk(slot: number, mask: number): Generator<PreciseOutcome | null, void> {
     if (halted()) return;
@@ -267,7 +263,7 @@ export function* preciseSearch(
     }
     const remaining = [1, 2, 3, 4, 5, 6].filter((i) => nodes[i] === undefined).length;
     const missing = fullMask & ~mask;
-    if (disjoint && count(missing) > remaining) {
+    if (disjoint && popcount(missing) > remaining) {
       constraintPruned++;
       return;
     }
@@ -317,7 +313,7 @@ export function* preciseSearch(
       }
       return;
     }
-    const parentIdx = slot < 3 ? 0 : slot < 5 ? 1 : 2;
+    const parentIdx = PARENT_OF[slot]!;
     const parent = nodes[parentIdx];
     if (slot >= 3 && parent?.individual) {
       nodes[slot] = null;
@@ -326,10 +322,10 @@ export function* preciseSearch(
       return;
     }
     const candidates = slot <= 2 ? domains[slot]! : gpList(parent!, slot).map((x) => x.e);
-    const sibling = slot % 2 === 0 ? slot - 1 : -1;
+    const sibling = SIBLING_OF[slot]!;
     for (const c of candidates) {
       if (stopped) return;
-      if (disjoint && count(missing) === remaining && !(slotMask(c, slot) & missing)) continue;
+      if (disjoint && popcount(missing) === remaining && !(slotMask(c, slot) & missing)) continue;
       expanded++;
       if (
         c.card.characterId === nodes[parentIdx]?.card.characterId ||

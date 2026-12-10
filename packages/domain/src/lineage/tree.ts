@@ -47,6 +47,12 @@ export function isInBranch(i: number, a: number): boolean {
   return i === a;
 }
 
+/** i의 아래쪽(육성 대상 방향) 칸 중 pred를 만족하는 칸이 있는지(자기 자신 제외, #0 포함) */
+export function hasAncestor(i: number, pred: (j: number) => boolean): boolean {
+  for (let j = childOf(i); j >= 0; j = childOf(j)) if (pred(j)) return true;
+  return false;
+}
+
 /** 부모·조부모 6칸의 계통: 1 = {1,3,4}, 2 = {2,5,6} */
 export function branchOf(i: number): 1 | 2 | null {
   if (i === 1 || i === 3 || i === 4) return 1;

@@ -1,15 +1,18 @@
 import { assetUrl } from '@uma/assets';
-import type { TopEntry } from '@uma/domain/lineage';
-import { buildObjective, newTrainingSlots, type Alternative } from '@uma/domain/lineage-search';
+import { individualIdOf, type TopEntry } from '@uma/domain/lineage';
+import {
+  altScore,
+  buildObjective,
+  newTrainingSlots,
+  type Alternative,
+} from '@uma/domain/lineage-search';
 import { ASSET_BASE } from '@uma/runtime';
 import { Badge, Button, Chip, HelpIcon, ImageCard, ProgressBar, Stat, StatRow } from '@uma/ui';
 import { canDesignDeck, sendToDeck } from './actions.ts';
 import type { PlannerCtx } from './context.ts';
-import { m } from './messages.ts';
+import { m, n0 } from './messages.ts';
 import { weightsOf } from './model.ts';
 import { search, selectedAlt, showAlternative, type SearchView } from './search.ts';
-
-const n0 = (v: number) => Math.round(v).toLocaleString('ko-KR');
 
 function statusText(s: SearchView): string {
   if (s.end === 'changed') return m.search.changed;
@@ -33,13 +36,20 @@ function statusText(s: SearchView): string {
   }
 }
 
+/** 결과 칸 키 → 카드·실제 개체 */
+function slotEntry(ctx: PlannerCtx, key: string) {
+  const id = individualIdOf(key);
+  const individual = id ? ctx.individual(id) : undefined;
+  const cardId = individual?.cardId ?? key;
+  return { cardId, card: ctx.card(cardId), individual, owned: !!id || ctx.isOwned(cardId) };
+}
+
 /** 결과 안의 칸 키 → 후보(목표 점수 재계산·새 육성 목록용) */
 function topOf(ctx: PlannerCtx, a: Alternative): (TopEntry | null)[] {
   return a.slots.map((k) => {
     if (!k) return null;
-    const ind = k.startsWith('i:') ? ctx.individual(k.slice(2)) : undefined;
-    const card = ctx.card(ind?.cardId ?? k);
-    return card ? { card, key: k, ...(ind ? { individual: ind } : {}) } : null;
+    const { card, individual } = slotEntry(ctx, k);
+    return card ? { card, key: k, ...(individual ? { individual } : {}) } : null;
   });
 }
 
@@ -49,7 +59,7 @@ export function Results({ ctx }: { ctx: PlannerCtx }) {
   if (!s) return null;
   const sel = Math.min(selectedAlt.value, Math.max(0, s.alternatives.length - 1));
   const best = s.alternatives[0];
-  const score = (a: Alternative) => a.objective?.total ?? a.score.base;
+  const score = altScore;
   const gain = s.scope?.initialScore != null && best ? score(best) - s.scope.initialScore : null;
   const objective = buildObjective({
     weights: weightsOf(ctx.state.settings),
@@ -112,16 +122,9 @@ export function Results({ ctx }: { ctx: PlannerCtx }) {
                     <ImageCard
                       key={j}
                       size={32}
-                      src={assetUrl(
-                        'cards',
-                        ctx.individual(key.slice(2))?.cardId ?? key,
-                        32,
-                        ASSET_BASE,
-                      )}
-                      alt={
-                        ctx.card(ctx.individual(key.slice(2))?.cardId ?? key)?.display.label ?? key
-                      }
-                      owned={key.startsWith('i:') || ctx.isOwned(key)}
+                      src={assetUrl('cards', slotEntry(ctx, key).cardId, 32, ASSET_BASE)}
+                      alt={slotEntry(ctx, key).card?.display.label ?? key}
+                      owned={slotEntry(ctx, key).owned}
                     />
                   ) : null,
                 )}
@@ -215,14 +218,14 @@ export function Results({ ctx }: { ctx: PlannerCtx }) {
               })}
             </ul>
           )}
-          {a.slots.some((k) => k.startsWith('i:')) && (
+          {a.slots.some((k) => individualIdOf(k)) && (
             <div class="pln-row">
               <strong>{m.result.individual}</strong>
               {a.slots
-                .filter((k) => k.startsWith('i:'))
+                .filter((k) => individualIdOf(k))
                 .map((k) => (
                   <Badge key={k} tone="accent">
-                    #{a.slots.indexOf(k)} {ctx.individual(k.slice(2))?.name}
+                    #{a.slots.indexOf(k)} {slotEntry(ctx, k).individual?.name}
                   </Badge>
                 ))}
             </div>

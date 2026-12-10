@@ -3,7 +3,7 @@ import { APTITUDE_NAMES, GRADE_LABELS, type AptitudeKey } from '@uma/domain/grad
 import type { LineageFailure, PositionMode, TreeWarning } from '@uma/domain/lineage';
 import type { RecommendReason } from '@uma/domain/lineage';
 
-const n0 = (v: number) => Math.round(v).toLocaleString('ko-KR');
+export const n0 = (v: number) => Math.round(v).toLocaleString('ko-KR');
 const sec = (ms: number) => `${(ms / 1000).toFixed(1)}초`;
 export const apt = (k: AptitudeKey) => APTITUDE_NAMES[k];
 export const grade = (g: number) => GRADE_LABELS[g] ?? '?';

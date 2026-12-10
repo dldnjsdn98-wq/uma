@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { GoalPace } from '@uma/schema/goal';
 import { defineStore } from '@uma/storage';
 import { APTITUDE_KEYS, type AptitudeKey } from '@uma/domain/grades';
 import {
@@ -30,7 +31,7 @@ const Draft = z.array(Node).max(TREE_SIZE);
 const Race = z.object({
   surface: z.enum(['turf', 'dirt']),
   distance: z.number().int().min(1000).max(4000),
-  pace: z.enum(['escape', '1', '2', '3', '4']),
+  pace: GoalPace,
 });
 
 /** 가중치 상한(입력도 여기서 자른다) */
