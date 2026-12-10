@@ -1,0 +1,216 @@
+/**
+ * OCR 엔진 계약과 tesseract.js 어댑터(FAC-03·SPB-02 공용, 안드로이드 ML Kit는 T19가 같은 계약으로).
+ *
+ * - tesseract.js의 createWorker는 호출하는 쪽이 주입한다(경로·학습 데이터 위치도 주입).
+ * - 언어별 인스턴스를 한 번 만들어 재사용한다(현행은 인식마다 생성·종료).
+ * - 페이지 분할 모드(PSM)는 요청마다 바꿀 수 있고, 바뀔 때만 setParameters를 부른다.
+ * - 취소하면 진행 중 인스턴스를 종료하고 다음 요청 때 새로 만든다(tesseract는 중간 취소가 없다).
+ */
+import type { Rect, RgbaImage } from './image.ts';
+import { AbortError } from './orb.ts';
+
+export interface OcrBox {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+export interface OcrLine {
+  text: string;
+  /** 0~100 */
+  confidence: number;
+  bbox: OcrBox;
+}
+
+export interface OcrResult {
+  text: string;
+  /** 위→아래(y0) 순 */
+  lines: OcrLine[];
+}
+
+export type OcrLang = 'kor' | 'eng' | 'kor+eng';
+
+/** tesseract 페이지 분할 모드: 6 블록, 7 한 줄, 11 흩어진 글자(현행 기본) */
+export type PageSegMode = 3 | 4 | 6 | 7 | 8 | 11 | 13;
+
+export interface OcrOptions {
+  lang?: OcrLang;
+  /** 이 영역만 읽는다(원본 좌표) */
+  rect?: Rect;
+  psm?: PageSegMode;
+  signal?: AbortSignal;
+}
+
+/** RGBA 버퍼 또는 tesseract가 직접 읽는 입력(Blob·ArrayBuffer·캔버스 등) */
+export type OcrSource = RgbaImage | ArrayBuffer | Uint8Array | object;
+
+export interface OcrEngine {
+  recognize(image: OcrSource, opts?: OcrOptions): Promise<OcrResult>;
+  /** 인스턴스를 모두 종료한다 */
+  dispose(): Promise<void>;
+}
+
+// ── tesseract.js 어댑터 ────────────────────────────────
+
+/** 어댑터가 쓰는 tesseract.js 워커의 최소 모양 */
+export interface TesseractWorkerLike {
+  setParameters(params: Record<string, string>): Promise<unknown>;
+  recognize(
+    image: unknown,
+    options?: { rectangle?: { left: number; top: number; width: number; height: number } },
+    output?: Record<string, boolean>,
+  ): Promise<{ data: TesseractPage }>;
+  terminate(): Promise<unknown>;
+}
+
+interface TesseractPage {
+  text?: string;
+  blocks?: {
+    paragraphs?: { lines?: { text: string; confidence: number; bbox: OcrBox }[] }[];
+  }[] | null;
+}
+
+export type TesseractCreateWorker = (
+  lang: string,
+  oem: number,
+  options: Record<string, unknown>,
+) => Promise<TesseractWorkerLike>;
+
+export interface TesseractOcrOptions {
+  createWorker: TesseractCreateWorker;
+  /** workerPath·corePath·langPath·gzip 등 tesseract.js 옵션(로컬 경로로 넘긴다) */
+  workerOptions?: Record<string, unknown>;
+  defaultLang?: OcrLang;
+  /** 기본 PSM(현행 11) */
+  defaultPsm?: PageSegMode;
+}
+
+const isRgba = (v: unknown): v is RgbaImage =>
+  !!v &&
+  typeof v === 'object' &&
+  'width' in v &&
+  'height' in v &&
+  'data' in v &&
+  (v as RgbaImage).data.length === (v as RgbaImage).width * (v as RgbaImage).height * 4;
+
+export function createTesseractOcr(o: TesseractOcrOptions): OcrEngine {
+  interface Slot {
+    worker: Promise<TesseractWorkerLike>;
+    psm: PageSegMode | null;
+    queue: Promise<unknown>;
+  }
+  const slots = new Map<OcrLang, Slot>();
+  const defaultPsm = o.defaultPsm ?? 11;
+
+  const slotFor = (lang: OcrLang): Slot => {
+    let s = slots.get(lang);
+    if (!s) {
+      const worker = o.createWorker(lang, 1, { ...o.workerOptions });
+      s = { worker, psm: null, queue: Promise.resolve() };
+      // 생성 실패는 다음 요청에서 다시 시도
+      worker.catch(() => slots.delete(lang));
+      slots.set(lang, s);
+    }
+    return s;
+  };
+
+  const kill = (lang: OcrLang, s: Slot) => {
+    if (slots.get(lang) === s) slots.delete(lang);
+    void s.worker.then((w) => w.terminate()).catch(() => undefined);
+  };
+
+  return {
+    async recognize(image, opts = {}) {
+      const lang = opts.lang ?? o.defaultLang ?? 'kor';
+      const psm = opts.psm ?? defaultPsm;
+      const signal = opts.signal;
+      if (signal?.aborted) throw new AbortError();
+      const s = slotFor(lang);
+      const job = s.queue.then(async () => {
+        if (signal?.aborted) throw new AbortError();
+        const w = await s.worker;
+        if (s.psm !== psm) {
+          await w.setParameters({
+            tessedit_pageseg_mode: String(psm),
+            preserve_interword_spaces: '1',
+          });
+          s.psm = psm;
+        }
+        const input = isRgba(image) ? encodeBmp(image) : image;
+        const rectangle = opts.rect && {
+          left: opts.rect.x,
+          top: opts.rect.y,
+          width: opts.rect.width,
+          height: opts.rect.height,
+        };
+        const { data } = await w.recognize(input, rectangle ? { rectangle } : {}, {
+          text: true,
+          blocks: true,
+        });
+        return toResult(data);
+      });
+      s.queue = job.catch(() => undefined);
+      if (!signal) return job;
+      return new Promise<OcrResult>((resolve, reject) => {
+        const onAbort = () => {
+          kill(lang, s);
+          reject(new AbortError());
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+        job.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+      });
+    },
+    async dispose() {
+      const all = [...slots.entries()];
+      slots.clear();
+      await Promise.all(all.map(([, s]) => s.worker.then((w) => w.terminate()).catch(() => 0)));
+    },
+  };
+}
+
+export function toResult(page: TesseractPage): OcrResult {
+  const lines: OcrLine[] = [];
+  for (const b of page.blocks ?? [])
+    for (const p of b.paragraphs ?? [])
+      for (const l of p.lines ?? [])
+        lines.push({ text: l.text.trim(), confidence: l.confidence, bbox: { ...l.bbox } });
+  lines.sort((a, b) => a.bbox.y0 - b.bbox.y0 || a.bbox.x0 - b.bbox.x0);
+  return { text: page.text ?? lines.map((l) => l.text).join('\n'), lines };
+}
+
+/**
+ * RGBA → 24비트 BMP(무압축). tesseract(Leptonica)가 환경과 관계없이 읽는 형식이다.
+ * 알파는 흰 배경에 합성한다.
+ */
+export function encodeBmp(img: RgbaImage): Uint8Array {
+  const { width, height, data } = img;
+  const rowBytes = Math.ceil((width * 3) / 4) * 4;
+  const size = 54 + rowBytes * height;
+  const out = new Uint8Array(size);
+  const v = new DataView(out.buffer);
+  out[0] = 0x42; // B
+  out[1] = 0x4d; // M
+  v.setUint32(2, size, true);
+  v.setUint32(10, 54, true);
+  v.setUint32(14, 40, true);
+  v.setInt32(18, width, true);
+  v.setInt32(22, height, true); // 양수 = 아래에서 위로
+  v.setUint16(26, 1, true);
+  v.setUint16(28, 24, true);
+  v.setUint32(34, rowBytes * height, true);
+  v.setInt32(38, 2835, true);
+  v.setInt32(42, 2835, true);
+  for (let y = 0; y < height; y++) {
+    let o = 54 + (height - 1 - y) * rowBytes;
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      const a = data[i + 3]! / 255;
+      const blend = (c: number) => Math.round(c * a + 255 * (1 - a));
+      out[o++] = blend(data[i + 2]!);
+      out[o++] = blend(data[i + 1]!);
+      out[o++] = blend(data[i]!);
+    }
+  }
+  return out;
+}
