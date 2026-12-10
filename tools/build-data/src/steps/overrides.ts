@@ -22,6 +22,8 @@ export function applyOverrides(
   overrides: readonly KrOverride[],
   lists: Partial<Record<Target, { id: string }[]>>,
   log: string[],
+  /** 한국 날짜를 지웠을 때(미출시로 되돌림) 일본 날짜로 예상일을 다시 계산하는 함수 */
+  estimate?: (jpDate: string) => string | null,
 ): number {
   let applied = 0;
   for (const o of overrides) {
@@ -33,6 +35,17 @@ export function applyOverrides(
     // 한국 날짜가 확정되면 예상일은 지운다(ServerDates 규칙)
     const dates = (item as { dates?: { krDate: string | null; krEstimated: string | null } }).dates;
     if (dates?.krDate && !('dates.krEstimated' in o.set)) dates.krEstimated = null;
+    // 한국 날짜를 지우면(미출시) 격차 모델 예상일을 다시 채운다
+    const jp = (dates as { jpDate?: string | null } | undefined)?.jpDate;
+    if (
+      dates &&
+      'dates.krDate' in o.set &&
+      !dates.krDate &&
+      !('dates.krEstimated' in o.set) &&
+      estimate &&
+      jp
+    )
+      dates.krEstimated = estimate(jp);
     // 대회 상태는 날짜에서 정해진다
     if (o.target === 'competition' && dates && !('status' in o.set)) {
       (item as { status?: string }).status = dates.krDate ? 'confirmed' : 'estimated';
