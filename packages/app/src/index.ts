@@ -1,0 +1,2 @@
+export { bootstrap, type BootstrapOptions } from './bootstrap.tsx';
+export { registry } from './registry.ts';

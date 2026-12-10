@@ -1,0 +1,99 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/** IndexedDB에 저장된 앱 설정(shell.settings)을 읽는다. 저장이 끝나기 전에 새로고침하지 않으려고 쓴다. */
+const storedSettings = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<Record<string, unknown> | undefined>((resolve, reject) => {
+        const open = indexedDB.open('uma-gongbang');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const req = open.result
+            .transaction('records')
+            .objectStore('records')
+            .get(['shell.settings', '']);
+          req.onsuccess = () => resolve(req.result as Record<string, unknown> | undefined);
+          req.onerror = () => reject(req.error);
+        };
+      }),
+  );
+
+test.describe('웹판 셸', () => {
+  test('첫 화면 → 샘플 기능, 메뉴 이동, 새로고침해도 유지', async ({ page }) => {
+    await page.goto('./');
+    await expect(page).toHaveURL(/#\/example$/);
+    await expect(page.getByRole('heading', { level: 1, name: '샘플 기능' })).toBeVisible();
+
+    await page.getByRole('complementary').getByRole('link', { name: '설정' }).click();
+    await expect(page).toHaveURL(/#\/settings$/);
+    await expect(page.getByRole('heading', { level: 1, name: '설정' })).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1, name: '설정' })).toBeVisible();
+
+    // 뒤로가기
+    await page.goBack();
+    await expect(page).toHaveURL(/#\/example$/);
+  });
+
+  test('/로 다시 들어오면 마지막 화면', async ({ page }) => {
+    await page.goto('./#/settings');
+    await expect(page.getByRole('heading', { level: 1, name: '설정' })).toBeVisible();
+    await expect.poll(async () => (await storedSettings(page))?.lastRoute).toBe('/settings');
+    await page.goto('./');
+    await expect(page).toHaveURL(/#\/settings$/);
+  });
+
+  test('샘플 store: 저장 → 새로고침 → 복원', async ({ page }) => {
+    await page.goto('./#/example/store');
+    await page.getByTestId('memo-input').fill('E2E 메모');
+    await page.getByRole('button', { name: '저장' }).click();
+    await expect(page.getByRole('status')).toContainText('저장했습니다'); // 저장이 끝난 뒤에 뜬다
+    await page.reload();
+    await expect(page.getByTestId('memo-input')).toHaveValue('E2E 메모');
+    await expect(page.getByText('저장 1회')).toBeVisible();
+  });
+
+  test('intent 버스', async ({ page }) => {
+    await page.goto('./#/example/intent');
+    await page.getByRole('button', { name: '_example.echo 보내기' }).click();
+    await expect(page.getByTestId('echo-result')).toContainText('안녕');
+  });
+
+  test('대화상자 중첩·ESC', async ({ page }) => {
+    await page.goto('./#/example/components');
+    await page.getByRole('button', { name: '대화상자' }).click();
+    await page.getByRole('button', { name: '안쪽 열기' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(2);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('설정: 다크 테마가 저장된다', async ({ page }) => {
+    await page.goto('./#/settings');
+    await page.getByRole('radio', { name: '어둡게' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect.poll(async () => (await storedSettings(page))?.theme).toBe('dark');
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  });
+
+  test('없는 화면', async ({ page }) => {
+    await page.goto('./#/nope');
+    await expect(page.getByText('없는 화면입니다')).toBeVisible();
+  });
+
+  test('폰 화면: 하단 탭과 전체 메뉴 @phone', async ({ page, isMobile }) => {
+    test.skip(!isMobile, '폰 프로젝트에서만');
+    await page.goto('./#/example');
+    const bottom = page.locator('.shell-bottom');
+    await expect(bottom).toBeVisible();
+    await expect(page.locator('.shell-side')).toBeHidden();
+    await bottom.getByRole('button', { name: '전체' }).click();
+    await page.getByRole('dialog').getByRole('link', { name: '설정' }).click();
+    await expect(page).toHaveURL(/#\/settings$/);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+});
