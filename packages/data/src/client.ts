@@ -7,7 +7,13 @@
  *   const catalog = await data.catalog();
  */
 import type { z } from 'zod';
-import type { CourseFile, GuideFile, MarginsFile, TrainingEventsFile } from '@uma/schema/data';
+import type {
+  CourseFile,
+  GuideFile,
+  MarginsFile,
+  TrainingEventsCommonFile,
+  TrainingEventsFile,
+} from '@uma/schema/data';
 import {
   DATA_FILES,
   type DataFileKey,
@@ -17,6 +23,7 @@ import {
   marginsPath,
   schemaForPath,
   trainingEventsPath,
+  TRAINING_EVENTS_COMMON_PATH,
 } from './files';
 import { buildCatalogView, type CatalogView } from './catalog-view';
 
@@ -46,7 +53,14 @@ export interface DataClient {
   course(courseKey: string): Promise<CourseFile>;
   margins(courseKey: string): Promise<MarginsFile | null>;
   guide(key: string): Promise<GuideFile>;
-  /** 육성 이벤트(수집 전에는 null) */
+  /**
+   * 육성 이벤트(한국어, 인벤 — T01b). 이벤트 데이터는 반드시 이 메서드로만 읽는다
+   * (인벤이 삭제를 요청하면 번들 대신 실행 시 받는 방식으로 이 안에서만 바꾼다).
+   * - `('chara' | 'support', id)`: 카드별 파일. 이벤트 자료가 없는 카드는 null
+   * - `('common')`: 공통 이벤트. 육성마 파일의 `commonEventIds`가 가리킨다
+   * 화면에는 `attribution.text`(출처 문구)를 함께 보여 준다.
+   */
+  trainingEvents(kind: 'common'): Promise<TrainingEventsCommonFile>;
   trainingEvents(kind: 'support' | 'chara', id: string): Promise<TrainingEventsFile | null>;
   /** 카탈로그 뷰모델(카드·서포트·캐릭터 + 서버 기준 날짜) */
   catalog(): Promise<CatalogView>;
@@ -109,7 +123,10 @@ export function createDataClient(options: DataClientOptions): DataClient {
     course: (k) => keyed(coursePath(k)),
     margins: (k) => keyed(marginsPath(k), true),
     guide: (k) => keyed(guidePath(k)),
-    trainingEvents: (kind, id) => keyed(trainingEventsPath(kind, id), true),
+    trainingEvents: ((kind: 'support' | 'chara' | 'common', id?: string) =>
+      kind === 'common'
+        ? keyed(TRAINING_EVENTS_COMMON_PATH)
+        : keyed(trainingEventsPath(kind, id ?? ''), true)) as DataClient['trainingEvents'],
     catalog() {
       if (!catalogPromise) {
         catalogPromise = Promise.all([

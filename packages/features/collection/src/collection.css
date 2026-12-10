@@ -1,0 +1,37 @@
+/* 보유 화면 배치만(색·글꼴·모서리는 @uma/ui). */
+.collection-tabs,
+.collection-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-3);
+  margin-block: var(--uma-space-4);
+}
+.collection-toolbar > :first-child {
+  flex: 1 1 16rem;
+}
+.collection-count {
+  margin-inline-start: auto;
+}
+.collection-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+  gap: var(--uma-space-4);
+  justify-items: center;
+}
+.collection-grid--drawer {
+  grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr));
+}
+.collection-actions {
+  display: flex;
+  gap: var(--uma-space-2);
+}
+.collection-detail {
+  display: grid;
+  gap: var(--uma-space-4);
+  justify-items: start;
+}
+.collection-field {
+  display: grid;
+  gap: var(--uma-space-2);
+}

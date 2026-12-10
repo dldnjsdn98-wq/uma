@@ -2,11 +2,11 @@
 
 플랫폼 차이를 감추는 인터페이스. 기능 코드는 `@uma/runtime`의 `usePlatform()`으로 받는다.
 
-| 구현       | 위치                                        | 능력                                                                                      |
-| ---------- | ------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| 웹         | `createWebPlatform()`                       | `notifications`(브라우저 지원 시)                                                         |
-| 데스크톱   | `createElectronPlatform(window.umaDesktop)` | `notifications` (T04: `screenCapture`, T15: `overlayWindow`, T17: `autoUpdate` 추가 예정) |
-| 안드로이드 | (T19)                                       | `screenCapture`, `overlayWindow`, `nativeOcr`                                             |
+| 구현       | 위치                                        | 능력                                                                                           |
+| ---------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| 웹         | `createWebPlatform()`                       | `notifications`(브라우저 지원 시)                                                              |
+| 데스크톱   | `createElectronPlatform(window.umaDesktop)` | `notifications`, `autoUpdate`(설치본만) (T04: `screenCapture`, T15: `overlayWindow` 추가 예정) |
+| 안드로이드 | (T19)                                       | `screenCapture`, `overlayWindow`, `nativeOcr`                                                  |
 
 ```ts
 import { usePlatform } from '@uma/runtime';
@@ -29,6 +29,19 @@ const [file] = await platform.files.open({ filters: [{ name: '백업', extension
 await platform.notify({ title: '육성 도우미', body: '힌트 이벤트' }); // 권한 없으면 false
 platform.window.setTitle('…');
 await platform.window.setAlwaysOnTop(true);
+```
+
+## 데스크톱 전용(T17)
+
+```ts
+// 자동 업데이트: 설치본에서만 있다(has('autoUpdate'))
+platform.updater?.onStatus((s) => s.state === 'ready' && showInstall(s.version));
+await platform.updater?.setChannel('beta');
+
+// 폴더 위치: 대화상자로 고른 폴더만. 데이터 폴더는 다시 시작할 때 옮긴다
+const f = await platform.folders?.get(); // { data, pendingData?, backup | null, logs }
+await platform.folders?.choose('backup'); // 취소하면 null
+await platform.folders?.open('logs');
 ```
 
 ## 데스크톱 다리(`@uma/platform/bridge`)

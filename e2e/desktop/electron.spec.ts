@@ -24,6 +24,10 @@ test('데스크톱 셸이 뜨고 메뉴 이동·새로고침 유지', async () =
   const win = await app.firstWindow();
   // 앱 데이터가 실행 사이에 남아 마지막 화면이 열릴 수 있으므로 시작 화면을 정한다.
   await win.waitForLoadState('domcontentloaded');
+  // 셸이 시작할 때 '/'를 첫 기능(또는 마지막 화면)으로 바꾸는 것을 기다린 뒤 옮긴다.
+  // 먼저 옮기면 그 리다이렉트가 덮어쓴다(첫 기능이 샘플이 아니게 되면서 드러남).
+  await expect(win.getByRole('heading', { level: 1 })).toBeVisible();
+  await win.waitForFunction(() => location.hash.length > 2);
   await win.evaluate(() => (location.hash = '#/example'));
   await expect(win.getByRole('heading', { level: 1, name: '샘플 기능' })).toBeVisible();
   expect(await win.evaluate(() => typeof window.umaDesktop?.saveFile)).toBe('function');
@@ -41,4 +45,36 @@ test('데스크톱 셸이 뜨고 메뉴 이동·새로고침 유지', async () =
       app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getTitle()),
     )
     .toBe('설정 - 인자 공방');
+});
+
+test('배포 자원은 app://bundle/에서 읽고 데이터 JSON을 fetch한다', async () => {
+  const win = await app.firstWindow();
+  expect(win.url()).toMatch(/^app:\/\/bundle\//);
+  const r = await win.evaluate(async () => {
+    const res = await fetch('data/cards.json');
+    const body: unknown = await res.json();
+    return { ok: res.ok, type: res.headers.get('content-type') ?? '', hasBody: body != null };
+  });
+  expect(r).toEqual({ ok: true, type: expect.stringContaining('json'), hasBody: true });
+  // 앱 밖 파일은 못 읽는다
+  const outside = await win.evaluate(
+    async () => (await fetch('app://bundle/../../package.json')).status,
+  );
+  expect(outside).toBe(404);
+  // 설치본이 아니면 자동 업데이트 능력이 없다
+  expect(await win.evaluate(() => window.umaDesktop?.packaged)).toBe(false);
+  expect(await win.evaluate(() => window.umaDesktop?.appVersion)).toMatch(/^\d+\.\d+\.\d+/);
+});
+
+test('글꼴 라이선스는 앱 안 새 창으로 연다', async () => {
+  const win = await app.firstWindow();
+  await win.evaluate(() => (location.hash = '#/settings'));
+  const link = win.getByRole('link', { name: 'SIL Open Font License 1.1' });
+  const [child] = await Promise.all([app.waitForEvent('window'), link.click()]);
+  await child.waitForLoadState();
+  expect(child.url()).toMatch(/^app:\/\/bundle\/assets\/SUIT-LICENSE-.*\.txt$/);
+  await expect(child.locator('body')).toContainText('SIL OPEN FONT LICENSE');
+  // 새 창에는 다리가 없다
+  expect(await child.evaluate(() => typeof window.umaDesktop)).toBe('undefined');
+  await child.close();
 });

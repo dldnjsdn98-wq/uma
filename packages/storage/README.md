@@ -97,3 +97,40 @@ const report = await restoreBackup(backupSlices(), { manifest, payloads }); // {
 ```
 
 `restoreBackup`은 형식·버전을 먼저 모두 확인하고, 문제가 있으면 아무것도 바꾸지 않는다(`BackupError`).
+
+## 사진(media)
+
+사진은 기능 store에 Blob으로 넣지 않고 media 저장소에 넣는다. 원본·썸네일(WebP, 짧은 변 256px·긴 변 1024px 이하)·정보를 따로 두고 **소유자 참조**로 수명을 관리한다.
+
+```ts
+import { mediaOf } from '@uma/storage';
+import { getStorage } from '@uma/runtime';
+
+const media = mediaOf(getStorage()); // store 등록은 media가 스스로 한다(FeatureModule.storage에 넣지 않음)
+const info = await media.put(file, { owner: `receipts:${workId}` }); // { id, type, size, width, height, createdAt, owners }
+await media.thumb(info.id); // 목록에는 썸네일만
+await media.get(info.id); // 원본
+await media.retain(otherId, `receipts:${workId}`); // 다른 기능이 넘겨준 사진을 계속 쓸 때(같은 소유자는 한 번만 센다)
+await media.release(info.id, `receipts:${workId}`); // 소유자가 모두 놓으면 원본·썸네일·정보를 지운다 → true
+```
+
+- 소유자 이름은 `'<기능 id>:<항목 id>'`. **항상 `owner`를 주고 넣는다**(소유자 없는 사진은 `gc()`가 지운다).
+- 이미지가 아니면 `put`이 `MediaError`. 같은 저장소 안에서 참조 변경은 한 줄로 실행돼 동시에 불러도 참조를 잃지 않는다.
+- 백업: 각 기능의 BackupSlice가 자기 사진을 `media`로 내보내고, 복원 때 `releaseOwners('<기능 id>:')` 후 `put(blob, { id, owner, createdAt })`으로 넣는다(같은 id가 있으면 소유자만 더한다). 예: `packages/features/screens/src/actions.ts`
+- `gc()`: 소유자 없는 사진과 정보 없이 남은 Blob(쓰다가 끊긴 경우)을 지운다. 유지보수용.
+- 테스트: `createMediaStore(storage, { codec })`로 이미지 해석기를 주입한다(`src/media.test.ts`).
+
+## ZIP 백업 (T02)
+
+```ts
+import { exportBackup, importBackup, unpackBackup, restoreBackup } from '@uma/storage';
+
+const { blob, fileName, manifest } = await exportBackup(backupSlices(), { only: ['collection'] }); // 인자공방-백업-보유목록-2026-12-10.zip
+await importBackup(backupSlices(), file); // 풀기 → 검증 → 교체
+// 화면에서 확인을 받을 때: const backup = await unpackBackup(file); …확인… await restoreBackup(slices, backup, { only });
+```
+
+- 구성: `manifest.json` + `data/<sliceId>.json`(`{ version, data, media: [path] }`) + `media/<sliceId>/<path>`(사진은 압축하지 않고 그대로).
+- 내보내기는 스트리밍으로 묶는다(사진을 하나씩 읽어 넘김). 가져오기 한도 `BACKUP_LIMITS`(파일 5만 개, 풀었을 때 2GB, JSON 하나 256MB)를 넘으면 거부한다.
+- media 경로는 `isSafeMediaPath`(상대 경로, 영문·숫자·`._-`, `..` 금지)를 지켜야 한다. JSON의 `__proto__` 키는 거부한다.
+- 현행(레거시) 백업 형식은 읽지 않는다(결정 16).

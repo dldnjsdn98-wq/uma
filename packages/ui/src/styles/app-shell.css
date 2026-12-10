@@ -326,3 +326,16 @@
 .uma-shell-settings__value {
   color: var(--uma-text-muted);
 }
+/* 긴 폴더 경로: 한 줄로 자르고 전체는 title로 */
+.uma-shell-settings__path {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: end;
+}
+.uma-shell-settings__actions {
+  display: inline-flex;
+  gap: var(--uma-space-2);
+}

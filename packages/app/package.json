@@ -18,8 +18,12 @@
     "@uma/ui": "workspace:*",
     "@uma/feature-shell": "workspace:*",
     "@uma/feature-example": "workspace:*",
+    "@uma/feature-screens": "workspace:*",
     "preact": "^10.29.8",
     "@uma/feature-ui-gallery": "workspace:*",
+    "@uma/feature-collection": "workspace:*",
+    "@uma/feature-import": "workspace:*",
+    "@uma/feature-skills": "workspace:*",
     "@uma/feature-future": "workspace:*"
   }
 }

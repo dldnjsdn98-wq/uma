@@ -9,6 +9,8 @@ export const CAPABILITIES = [
   'overlayWindow',
   /** 폴더를 지정해 파일을 계속 쓰기(자동 백업) — T02 */
   'folderAccess',
+  /** 설정한 백업 폴더에 자동 백업 ZIP 쓰기(Platform.backupFolder) — T02 */
+  'backupFolder',
   /** 앱 자동 업데이트 — T17 */
   'autoUpdate',
   /** 시스템 알림 */

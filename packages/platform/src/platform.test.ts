@@ -39,7 +39,8 @@ describe('웹 파일 열기', () => {
 });
 
 describe('데스크톱 구현', () => {
-  const bridge: DesktopBridge = {
+  const folders = { data: '/d', backup: null, logs: '/d/logs' };
+  const makeBridge = (packaged: boolean): DesktopBridge => ({
     appVersion: '1.2.3',
     os: 'win32',
     saveFile: vi.fn(async () => ({ canceled: false, path: 'C:/a.zip' })),
@@ -51,11 +52,29 @@ describe('데스크톱 구현', () => {
         lastModified: 1,
       },
     ]),
+    backupFolderWrite: vi.fn(async () => {}),
+    backupFolderList: vi.fn(async () => [{ name: 'a.zip', modifiedAt: 1 }]),
+    backupFolderRemove: vi.fn(async () => {}),
     notify: vi.fn(async () => true),
     setTitle: vi.fn(),
     setAlwaysOnTop: vi.fn(async () => {}),
     minimize: vi.fn(async () => {}),
-  };
+    packaged,
+    update: {
+      status: vi.fn(async () => ({ state: 'idle' as const })),
+      onStatus: vi.fn(() => () => {}),
+      check: vi.fn(async () => {}),
+      getChannel: vi.fn(async () => 'beta' as const),
+      setChannel: vi.fn(async () => {}),
+      install: vi.fn(),
+    },
+    folders: {
+      get: vi.fn(async () => folders),
+      choose: vi.fn(async () => null),
+      open: vi.fn(async () => {}),
+    },
+  });
+  const bridge = makeBridge(true);
   const p = createElectronPlatform(bridge);
 
   it('저장은 ArrayBuffer로 넘기고 경로를 돌려준다', async () => {
@@ -72,8 +91,36 @@ describe('데스크톱 구현', () => {
     expect(f).toBeInstanceOf(File);
     expect(await f!.text()).toBe('hi');
   });
+  it('백업 폴더: backupFolder 능력, 데이터는 ArrayBuffer로', async () => {
+    expect(p.has('backupFolder')).toBe(true);
+    await p.backupFolder!.write('b.zip', new Blob(['x']));
+    const req = (bridge.backupFolderWrite as ReturnType<typeof vi.fn>).mock.calls[0]![0];
+    expect(req.name).toBe('b.zip');
+    expect(req.data).toBeInstanceOf(ArrayBuffer);
+    expect(await p.backupFolder!.list()).toEqual([{ name: 'a.zip', modifiedAt: 1 }]);
+  });
+  it('웹판에는 백업 폴더가 없다', () => {
+    const web = createWebPlatform();
+    expect(web.has('backupFolder')).toBe(false);
+    expect(web.backupFolder).toBeUndefined();
+  });
   it('정보', () => {
     expect(p.kind).toBe('desktop');
     expect(p.info).toEqual({ appVersion: '1.2.3', os: 'win32' });
+  });
+  it('설치본이면 autoUpdate와 updater가 있다', async () => {
+    expect(p.has('autoUpdate')).toBe(true);
+    expect(await p.updater!.getChannel()).toBe('beta');
+    p.updater!.installAndRestart();
+    expect(bridge.update.install).toHaveBeenCalled();
+  });
+  it('개발 실행이면 autoUpdate가 없다', () => {
+    const dev = createElectronPlatform(makeBridge(false));
+    expect(dev.has('autoUpdate')).toBe(false);
+    expect(dev.updater).toBeUndefined();
+  });
+  it('폴더 위치를 다리로 묻는다', async () => {
+    expect(await p.folders!.get()).toEqual(folders);
+    expect(await p.folders!.choose('backup')).toBeNull();
   });
 });

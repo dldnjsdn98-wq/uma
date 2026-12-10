@@ -1,4 +1,5 @@
 import type { Capability } from '@uma/schema';
+import { BACKUP_FOLDER_UNSET } from './backup-folder-error.ts';
 
 export type PlatformKind = 'web' | 'desktop' | 'android';
 
@@ -37,11 +38,76 @@ export interface PlatformFiles {
   open(req?: OpenFileRequest): Promise<File[]>;
 }
 
+/**
+ * 자동 백업 폴더(T02). 능력 'backupFolder'가 있을 때만 있다(데스크톱).
+ * 폴더 위치는 T17의 폴더 설정(backup)이 정하고, 여기서는 그 폴더 바로 아래 `.zip` 이름만 다룬다.
+ * 폴더가 설정되지 않았으면 오류 메시지에 BACKUP_FOLDER_UNSET이 들어간다(isBackupFolderUnset으로 확인).
+ */
+export interface PlatformBackupFolder {
+  /** `.zip` 파일 쓰기(같은 이름이면 덮어씀). name은 경로 없는 파일 이름 */
+  write(name: string, data: Blob): Promise<void>;
+  /** 폴더 안 `.zip` 파일 목록 */
+  list(): Promise<{ name: string; modifiedAt: number }[]>;
+  remove(name: string): Promise<void>;
+}
+
+export { BACKUP_FOLDER_UNSET };
+
+export function isBackupFolderUnset(e: unknown): boolean {
+  return String((e as Error)?.message ?? e).includes(BACKUP_FOLDER_UNSET);
+}
+
 export interface PlatformWindow {
   setTitle(title: string): void;
   /** 항상 위(데스크톱만, 웹은 아무 일도 하지 않음) */
   setAlwaysOnTop(on: boolean): Promise<void>;
   minimize(): Promise<void>;
+}
+
+export type UpdateChannel = 'stable' | 'beta';
+
+/** 자동 업데이트 상태(데스크톱). `unsupported`: 개발 실행·설치본이 아닌 실행 등 */
+export type UpdateStatus =
+  | { state: 'idle' }
+  | { state: 'unsupported' }
+  | { state: 'checking' }
+  | { state: 'latest'; checkedAt: number }
+  | { state: 'downloading'; version: string; percent: number }
+  | { state: 'ready'; version: string }
+  | { state: 'error'; message: string };
+
+/** 자동 업데이트(`has('autoUpdate')`일 때만 있다). 확인·내려받기는 main이 알아서 하고, 여기서는 상태를 보고 조작한다. */
+export interface PlatformUpdater {
+  status(): Promise<UpdateStatus>;
+  /** 상태가 바뀔 때마다 부른다. 돌려준 함수로 구독을 끊는다. */
+  onStatus(cb: (s: UpdateStatus) => void): () => void;
+  check(): Promise<void>;
+  getChannel(): Promise<UpdateChannel>;
+  setChannel(channel: UpdateChannel): Promise<void>;
+  /** 내려받은 업데이트를 설치하고 다시 시작(`ready`일 때만 의미가 있다) */
+  installAndRestart(): void;
+}
+
+export type AppFolderKind = 'data' | 'backup' | 'logs';
+
+export interface AppFolders {
+  /** 앱 데이터(저장소·설정) 폴더 */
+  data: string;
+  /** 다시 시작하면 옮겨 갈 데이터 폴더 */
+  pendingData?: string;
+  /** 자동 백업 폴더. 정하지 않았으면 null(쓰기는 T02 folderAccess) */
+  backup: string | null;
+  /** 로그·충돌 기록 폴더 */
+  logs: string;
+}
+
+/** 앱 폴더 위치(데스크톱만). */
+export interface PlatformFolders {
+  get(): Promise<AppFolders>;
+  /** 폴더 고르기 대화상자. 취소하면 null. 데이터 폴더는 다시 시작해야 적용된다. */
+  choose(kind: 'data' | 'backup'): Promise<AppFolders | null>;
+  /** 파일 탐색기로 연다 */
+  open(kind: AppFolderKind): Promise<void>;
 }
 
 /**
@@ -53,10 +119,16 @@ export interface Platform {
   readonly capabilities: ReadonlySet<Capability>;
   has(cap: Capability): boolean;
   readonly files: PlatformFiles;
+  /** 자동 백업 폴더 쓰기. 'backupFolder' 능력이 있을 때만 */
+  readonly backupFolder?: PlatformBackupFolder;
   /** 시스템 알림. 권한이 없거나 거부되면 false */
   notify(req: NotifyRequest): Promise<boolean>;
   readonly window: PlatformWindow;
   readonly info: { appVersion: string; os: string };
+  /** 자동 업데이트(데스크톱 설치본, T17) */
+  readonly updater?: PlatformUpdater;
+  /** 데이터·백업·로그 폴더(데스크톱, T17) */
+  readonly folders?: PlatformFolders;
 }
 
 export function capabilitySet(caps: readonly Capability[]): Pick<Platform, 'capabilities' | 'has'> {
