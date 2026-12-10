@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseOwnershipJson, serializeOwnershipJson } from './ownership-json.ts';
+import { ownershipToJson, parseOwnershipJson, serializeOwnershipJson } from './ownership-json.ts';
 
 const catalog = {
   cards: new Set(['100101', '100102']),
@@ -48,6 +48,19 @@ describe('보유목록 JSON', () => {
       kind: 'owned-from-screenshots',
       cards: ['100101', '100102'],
       supports: ['30001', '30002'],
+    });
+    expect(parseOwnershipJson(text, catalog)).toEqual({
+      ok: true,
+      value: { cards: ['100101', '100102'], supports: ['30001', '30002'] },
+    });
+  });
+  it('T02 ownership.all() 형태에서 바로 내보낸다', () => {
+    const text = ownershipToJson({
+      cards: new Set(['100102', '100101']),
+      ssr: new Map([
+        ['30002', 4],
+        ['30001', null],
+      ]),
     });
     expect(parseOwnershipJson(text, catalog)).toEqual({
       ok: true,

@@ -68,3 +68,11 @@ export function serializeOwnershipJson(
   );
   return `${JSON.stringify({ kind: OWNERSHIP_JSON_KIND, cards: sort(owned.cards), supports }, null, 2)}\n`;
 }
+
+/** T02 `ownership.all()`(`{ cards: Set, ssr: Map<id, LimitBreak> }`)에서 바로 내보내기 문자열을 만든다 */
+export function ownershipToJson(all: {
+  cards: Iterable<string>;
+  ssr: ReadonlyMap<string, unknown>;
+}): string {
+  return serializeOwnershipJson({ cards: all.cards, supports: all.ssr.keys() });
+}

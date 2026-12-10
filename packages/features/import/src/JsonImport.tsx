@@ -11,7 +11,7 @@ import {
 
 /**
  * 보유목록 내보내기는 보유 selector(T02 `@uma/feature-collection/selectors`)가 병합되면 연결한다.
- * 그 전까지 버튼을 숨긴다(직렬화는 ownership-json.ts의 serializeOwnershipJson, 테스트 있음).
+ * 그 전까지 버튼을 숨긴다(ownership-json.ts의 ownershipToJson(ownership.all()), 테스트 있음).
  */
 export const EXPORT_ENABLED = false;
 

@@ -36,6 +36,8 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 ## 계약
 
 - 내놓음: Worker 프로토콜, FeatureMatcher, OcrEngine, stitch API — T04, T11, T12, T13, T15가 사용
+- 받음: `imports.openWithImages({ images })` — 사진 보유 등록 화면이 넘겨받은 media를 계속 쓰는 동안 `media.retain(id, owner)`를 직접 호출하고, 다 쓰면(사진 빼기·화면 비우기) `media.release(id, owner)`를 호출한다(T10 PR #7, packages/storage/README.md "사진(media)"). `_media.*` store는 FeatureModule.storage에 넣지 않는다. T10 병합 후 연결(지금은 안내만)
+- 씀: `collection.applyOwnership`(서포트 `limitBreak: null`), 내보내기는 T02 `ownership.all()` → `ownershipToJson`(T02 병합 후 연결)
 
 ## 완료 기준
 
