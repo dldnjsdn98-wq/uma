@@ -1,0 +1,4067 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "sources": [
+      {
+        "name": "우마무스메 일본 공식 공지(umamusume.jp/news)",
+        "url": "https://umamusume.jp/news/",
+        "checkedAt": "2026-12-10"
+      },
+      {
+        "name": "사용자 시트 「말딸 미래시 계산기 v6.1.1 (2026.11.10)」",
+        "checkedAt": "2026-12-10",
+        "note": "수입원 시트 20여 개 + PVP 보상 + 가챠 정보. 한섭 날짜는 시트의 일섭 날짜 + 카테고리별 격차(대부분 476일, 리그 오브 히어로스 474일, GⅠ 미션 365일)"
+      }
+    ],
+    "notes": [
+      "일본 공지 항목의 한국 날짜는 격차 모델 예상(krEstimated). 시트 수입원과 같은 이벤트면 시트의 한섭 날짜를 쓴다.",
+      "2026-06-10 ~ 2026-12-10 게시 공지 중 이벤트·픽업·캠페인. 본문은 텍스트 앞 1600자만 저장."
+    ]
+  },
+  "items": [
+    {
+      "id": "inc-masters-challenge-2023-12-28-e91066",
+      "kind": "masters-challenge",
+      "name": "「마스터즈 챌린지 01」",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-04-17",
+        "krEstimated": null,
+        "jpDate": "2023-12-28"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "masters-challenge-2023-12-28-e91066"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-takion-research-2024-01-19-858647",
+      "kind": "takion-research",
+      "name": "「아그네스타키온의 인자 연구 04」",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-05-09",
+        "krEstimated": null,
+        "jpDate": "2024-01-19"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "takion-research-2024-01-19-858647"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-event-2024-01-31-e7865b",
+      "kind": "story-event",
+      "name": "「스토리 이벤트 33」 - 어서오세유! 아늑한 코미안",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-05-21",
+        "krEstimated": null,
+        "jpDate": "2024-01-31"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "event-2024-01-31-e7865b"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-champions-meeting-2024-02-23-d3ef47",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 SPRINT",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-06-13",
+        "krEstimated": null,
+        "jpDate": "2024-02-23"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "champions-meeting-2024-02-23-d3ef47"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-trainer-exam-2024-02-24-51ea09",
+      "kind": "trainer-exam",
+      "name": "「트레이너 기능 시험 06」 - U.A.F. 시나리오",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-06-14",
+        "krEstimated": null,
+        "jpDate": "2024-02-24"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "trainer-exam-2024-02-24-51ea09"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-takion-research-2024-03-21-89ad36",
+      "kind": "takion-research",
+      "name": "「아그네스타키온의 인자 연구 05」",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-07-10",
+        "krEstimated": null,
+        "jpDate": "2024-03-21"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "takion-research-2024-03-21-89ad36"
+      ],
+      "sources": [
+        {
+          "name": "시트 출처",
+          "url": "https://kamigame.jp/umamusume/page/251735276060200383.html"
+        }
+      ]
+    },
+    {
+      "id": "inc-event-2024-03-29-ed7a81",
+      "kind": "story-event",
+      "name": "「스토리 이벤트 34」 - 혜성란의 그대에게",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-07-18",
+        "krEstimated": null,
+        "jpDate": "2024-03-29"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "event-2024-03-29-ed7a81"
+      ],
+      "sources": [
+        {
+          "name": "시트 출처",
+          "url": "https://gamewith.jp/uma-musume/article/show/443102"
+        }
+      ]
+    },
+    {
+      "id": "inc-masters-challenge-2024-03-29-52bedc",
+      "kind": "masters-challenge",
+      "name": "「마스터즈 챌린지 02」",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-07-18",
+        "krEstimated": null,
+        "jpDate": "2024-03-29"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "masters-challenge-2024-03-29-52bedc"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-monthly-match-2024-04-01-59fec2",
+      "kind": "monthly-match",
+      "name": "「먼슬리 매치β」 - 클래스10",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-07-21",
+        "krEstimated": null,
+        "jpDate": "2024-04-01"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "monthly-match-2024-04-01-59fec2"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-champions-meeting-2024-04-18-39d4d9",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 MILE",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-08-07",
+        "krEstimated": null,
+        "jpDate": "2024-04-18"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "champions-meeting-2024-04-18-39d4d9"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-strongest-team-2024-04-29-32fae1",
+      "kind": "strongest-team",
+      "name": "「노려라! 최강팀 05」",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-08-18",
+        "krEstimated": null,
+        "jpDate": "2024-04-29"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "strongest-team-2024-04-29-32fae1"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-event-2024-04-30-2af9a0",
+      "kind": "story-event",
+      "name": "「스토리 이벤트 35」 - 하극상, 병사들의 함성 소리",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-08-19",
+        "krEstimated": null,
+        "jpDate": "2024-04-30"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "event-2024-04-30-2af9a0"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-league-of-heroes-2024-05-22-b2153f",
+      "kind": "league-of-heroes",
+      "name": "제6회 리그 오브 히어로즈",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-09-08",
+        "krEstimated": null,
+        "jpDate": "2024-05-22"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "league-of-heroes-2024-05-22-b2153f"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-takion-research-2024-05-22-f5fd3a",
+      "kind": "takion-research",
+      "name": "「아그네스타키온의 인자 연구 06」",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-09-10",
+        "krEstimated": null,
+        "jpDate": "2024-05-22"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "takion-research-2024-05-22-f5fd3a"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-event-2024-05-30-f33168",
+      "kind": "story-event",
+      "name": "「스토리 이벤트 36」 - 삼가 아룀, 바로크 진주의 나로부터",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-09-18",
+        "krEstimated": null,
+        "jpDate": "2024-05-30"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "event-2024-05-30-f33168"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-champions-meeting-2024-06-26-1764db",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 CLASSIC",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-10-15",
+        "krEstimated": null,
+        "jpDate": "2024-06-26"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "champions-meeting-2024-06-26-1764db"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-trainer-exam-2024-06-26-4a8342",
+      "kind": "trainer-exam",
+      "name": "「트레이너 기능 시험 07」 - 대풍식제 시나리오",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-10-15",
+        "krEstimated": null,
+        "jpDate": "2024-06-26"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "trainer-exam-2024-06-26-4a8342"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-takion-research-2024-07-09-b1cbd2",
+      "kind": "takion-research",
+      "name": "「아그네스타키온의 인자 연구 07」",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-10-28",
+        "krEstimated": null,
+        "jpDate": "2024-07-09"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "takion-research-2024-07-09-b1cbd2"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-league-of-heroes-2024-07-30-232f25",
+      "kind": "league-of-heroes",
+      "name": "제7회 리그 오브 히어로즈",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-11-16",
+        "krEstimated": null,
+        "jpDate": "2024-07-30"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "league-of-heroes-2024-07-30-232f25"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-event-2024-07-29-403ddc",
+      "kind": "story-event",
+      "name": "「스토리 이벤트 37」 - 저녁놀은 물가의 Jugend",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-11-17",
+        "krEstimated": null,
+        "jpDate": "2024-07-29"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "event-2024-07-29-403ddc"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-masters-challenge-2024-07-29-460128",
+      "kind": "masters-challenge",
+      "name": "「마스터즈 챌린지 03」",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-11-17",
+        "krEstimated": null,
+        "jpDate": "2024-07-29"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "masters-challenge-2024-07-29-460128"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2024-08-13-f1259c",
+      "kind": "legend-race",
+      "name": "「레전드 레이스 32」 - 스마트 팔콘 (황혼 트라이엄프), 원더 어큐트",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-12-02",
+        "krEstimated": null,
+        "jpDate": "2024-08-13"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2024-08-13-f1259c"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-strongest-team-2024-08-21-159453",
+      "kind": "strongest-team",
+      "name": "「노려라! 최강팀 06」",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-12-10",
+        "krEstimated": null,
+        "jpDate": "2024-08-21"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "strongest-team-2024-08-21-159453"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-champions-meeting-2024-08-30-210411",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 DIRT",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-12-19",
+        "krEstimated": null,
+        "jpDate": "2024-08-30"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "champions-meeting-2024-08-30-210411"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-event-2024-08-30-394e7a",
+      "kind": "story-event",
+      "name": "「스토리 이벤트 38」 - 당신과 우러러보는 하베스트 문",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-12-19",
+        "krEstimated": null,
+        "jpDate": "2024-08-30"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "event-2024-08-30-394e7a"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2024-09-10-f4ec33",
+      "kind": "legend-race",
+      "name": "「레전드 레이스 33」 - 애스턴 마짱, 카렌짱 (삭월의 마・셰리)",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-12-30",
+        "krEstimated": null,
+        "jpDate": "2024-09-10"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2024-09-10-f4ec33"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-takion-research-2024-09-10-64646f",
+      "kind": "takion-research",
+      "name": "「아그네스타키온의 인자 연구 08」",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2025-12-30",
+        "krEstimated": null,
+        "jpDate": "2024-09-10"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "takion-research-2024-09-10-64646f"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-league-of-heroes-2024-10-01-65f738",
+      "kind": "league-of-heroes",
+      "name": "제8회 리그 오브 히어로즈",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-01-18",
+        "krEstimated": null,
+        "jpDate": "2024-10-01"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "league-of-heroes-2024-10-01-65f738"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-event-2024-09-30-6ae443",
+      "kind": "story-event",
+      "name": "「스토리 이벤트 39」 - 슬랩스틱・크래시!",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-01-19",
+        "krEstimated": null,
+        "jpDate": "2024-09-30"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "event-2024-09-30-6ae443"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2024-10-11-f22352",
+      "kind": "legend-race",
+      "name": "「레전드 레이스 34」 - 라이스 샤워 (Make up Vampire!), 에어 샤커",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-01-30",
+        "krEstimated": null,
+        "jpDate": "2024-10-11"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2024-10-11-f22352"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-racing-carnival-2024-10-11-744958",
+      "kind": "racing-carnival",
+      "name": "「레이싱 카니발 07」 - 연말(11~12월) 마일(1600m) G1 우승마",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-01-30",
+        "krEstimated": null,
+        "jpDate": "2024-10-11"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "racing-carnival-2024-10-11-744958"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-champions-meeting-2024-10-28-1764db",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 CLASSIC",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-02-16",
+        "krEstimated": null,
+        "jpDate": "2024-10-28"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "champions-meeting-2024-10-28-1764db"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-trainer-exam-2024-10-29-8f4285",
+      "kind": "trainer-exam",
+      "name": "「트레이너 기능 시험 08」- 메카",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-02-17",
+        "krEstimated": null,
+        "jpDate": "2024-10-29"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "trainer-exam-2024-10-29-8f4285"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2024-11-08-7282c6",
+      "kind": "legend-race",
+      "name": "「레전드 레이스 35」 - 심볼리 루돌프 (밝은 달의 활잡이), 젠노 롭 로이",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-02-27",
+        "krEstimated": null,
+        "jpDate": "2024-11-08"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2024-11-08-7282c6"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-takion-research-2024-11-08-f1bbcb",
+      "kind": "takion-research",
+      "name": "「아그네스타키온의 인자 연구 09」",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-02-27",
+        "krEstimated": null,
+        "jpDate": "2024-11-08"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "takion-research-2024-11-08-f1bbcb"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-league-of-heroes-2024-11-29-bcdae1",
+      "kind": "league-of-heroes",
+      "name": "제9회 리그 오브 히어로즈",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-03-18",
+        "krEstimated": null,
+        "jpDate": "2024-11-29"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "league-of-heroes-2024-11-29-bcdae1"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-event-2024-11-28-d97a9d",
+      "kind": "story-event",
+      "name": "스토리 이벤트 「정말 노래해, 별들!」",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-03-19",
+        "krEstimated": null,
+        "jpDate": "2024-11-28"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "event-2024-11-28-d97a9d"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-masters-challenge-2024-11-28-4cb4fc",
+      "kind": "masters-challenge",
+      "name": "「마스터즈 챌린지 04」- 메카",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-03-19",
+        "krEstimated": null,
+        "jpDate": "2024-11-28"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "masters-challenge-2024-11-28-4cb4fc"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2024-12-10-5b6cc8",
+      "kind": "legend-race",
+      "name": "제36회 레전드 레이스: 아리마 기념",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-03-31",
+        "krEstimated": null,
+        "jpDate": "2024-12-10"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2024-12-10-5b6cc8"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-strongest-team-2024-12-18-2759a5",
+      "kind": "strongest-team",
+      "name": "「노려라! 최강팀 07」",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-04-08",
+        "krEstimated": null,
+        "jpDate": "2024-12-18"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "strongest-team-2024-12-18-2759a5"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-champions-meeting-2024-12-27-9c5550",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 LONG",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-04-17",
+        "krEstimated": null,
+        "jpDate": "2024-12-27"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "champions-meeting-2024-12-27-9c5550"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-event-2024-12-27-c256f7",
+      "kind": "story-event",
+      "name": "스토리 이벤트 「화룡, 효풍을 부른다」",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-04-17",
+        "krEstimated": null,
+        "jpDate": "2024-12-27"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "event-2024-12-27-c256f7"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-takion-research-2025-01-10-80c0b7",
+      "kind": "takion-research",
+      "name": "「아그네스타키온의 인자 연구 10」",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-05-01",
+        "krEstimated": null,
+        "jpDate": "2025-01-10"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "takion-research-2025-01-10-80c0b7"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2025-01-11-69c428",
+      "kind": "legend-race",
+      "name": "제37회 레전드 레이스: 미국 JCC",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-05-02",
+        "krEstimated": null,
+        "jpDate": "2025-01-11"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2025-01-11-69c428"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-champions-meeting-2025-01-29-1764db",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 CLASSIC",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-05-20",
+        "krEstimated": null,
+        "jpDate": "2025-01-29"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "champions-meeting-2025-01-29-1764db"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-event-2025-01-31-6d7be4",
+      "kind": "story-event",
+      "name": "스토리 이벤트 「Melty♡ for U」",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-05-22",
+        "krEstimated": null,
+        "jpDate": "2025-01-31"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "event-2025-01-31-6d7be4"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2025-02-12-23892b",
+      "kind": "legend-race",
+      "name": "제38회 레전드 레이스: 오사카 컵",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-06-03",
+        "krEstimated": null,
+        "jpDate": "2025-02-12"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2025-02-12-23892b"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-league-of-heroes-2025-02-24-8f7a75",
+      "kind": "league-of-heroes",
+      "name": "제10회 리그 오브 히어로즈",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-06-13",
+        "krEstimated": null,
+        "jpDate": "2025-02-24"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "league-of-heroes-2025-02-24-8f7a75"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-trainer-exam-2025-02-24-b18ab9",
+      "kind": "trainer-exam",
+      "name": "「트레이너 기능 시험 09」- 트윙클",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-06-15",
+        "krEstimated": null,
+        "jpDate": "2025-02-24"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "trainer-exam-2025-02-24-b18ab9"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2025-03-10-8c2403",
+      "kind": "legend-race",
+      "name": "제39회 레전드 레이스 : 벚꽃상",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-06-29",
+        "krEstimated": null,
+        "jpDate": "2025-03-10"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2025-03-10-8c2403"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-takion-research-2025-03-11-885bea",
+      "kind": "takion-research",
+      "name": "「아그네스타키온의 인자 연구 11」",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-06-30",
+        "krEstimated": null,
+        "jpDate": "2025-03-11"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "takion-research-2025-03-11-885bea"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-champions-meeting-2025-03-30-39d4d9",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 MILE",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-07-19",
+        "krEstimated": null,
+        "jpDate": "2025-03-30"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "champions-meeting-2025-03-30-39d4d9"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-event-2025-03-31-3d21b0",
+      "kind": "story-event",
+      "name": "스토리 이벤트 「Phantasmagoria ～환도～」",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-07-20",
+        "krEstimated": null,
+        "jpDate": "2025-03-31"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "event-2025-03-31-3d21b0"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-masters-challenge-2025-03-31-7b3bb2",
+      "kind": "masters-challenge",
+      "name": "「마스터즈 챌린지 05」- 트윙클",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-07-20",
+        "krEstimated": null,
+        "jpDate": "2025-03-31"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "masters-challenge-2025-03-31-7b3bb2"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2025-04-10-43e9f8",
+      "kind": "legend-race",
+      "name": "제40회 레전드 레이스 : 사츠키 상",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-07-30",
+        "krEstimated": null,
+        "jpDate": "2025-04-10"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2025-04-10-43e9f8"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-strongest-team-2025-04-17-4f751a",
+      "kind": "strongest-team",
+      "name": "「노려라! 최강팀 08」",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-08-06",
+        "krEstimated": null,
+        "jpDate": "2025-04-17"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "strongest-team-2025-04-17-4f751a"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-champions-meeting-2025-04-28-9c5550",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 LONG",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-08-17",
+        "krEstimated": null,
+        "jpDate": "2025-04-28"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "champions-meeting-2025-04-28-9c5550"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-event-2025-04-30-58e794",
+      "kind": "story-event",
+      "name": "스토리 이벤트 「주조하는, 드리미 나이트 퍼레이드」",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-08-19",
+        "krEstimated": null,
+        "jpDate": "2025-04-30"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "event-2025-04-30-58e794"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2025-05-12-4a5327",
+      "kind": "legend-race",
+      "name": "제41회 레전드 레이스:천황상(봄)",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-08-31",
+        "krEstimated": null,
+        "jpDate": "2025-05-12"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2025-05-12-4a5327"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-takion-research-2025-05-12-c79085",
+      "kind": "takion-research",
+      "name": "「아그네스타키온의 인자 연구 12」",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-08-31",
+        "krEstimated": null,
+        "jpDate": "2025-05-12"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "takion-research-2025-05-12-c79085"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-event-2025-05-30-70f126",
+      "kind": "story-event",
+      "name": "스토리 이벤트 「청수무월의 라방드・드・메르」",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-09-18",
+        "krEstimated": null,
+        "jpDate": "2025-05-30"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "event-2025-05-30-70f126"
+      ],
+      "sources": [
+        {
+          "name": "시트 출처",
+          "url": "https://umamusume.jp/news/detail?id=2571"
+        }
+      ]
+    },
+    {
+      "id": "inc-league-of-heroes-2025-06-01-cfe8f9",
+      "kind": "league-of-heroes",
+      "name": "제11회 리그 오브 히어로즈",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-09-18",
+        "krEstimated": null,
+        "jpDate": "2025-06-01"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "league-of-heroes-2025-06-01-cfe8f9"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2025-06-13-590923",
+      "kind": "legend-race",
+      "name": "제42회 레전드 레이스:일본더비",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-10-02",
+        "krEstimated": null,
+        "jpDate": "2025-06-13"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2025-06-13-590923"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-champions-meeting-2025-06-26-1764db",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 CLASSIC",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-10-15",
+        "krEstimated": null,
+        "jpDate": "2025-06-26"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "champions-meeting-2025-06-26-1764db"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-trainer-exam-2025-06-27-333b2d",
+      "kind": "trainer-exam",
+      "name": "「트레이너 기능 시험 10」- 무인도",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-10-16",
+        "krEstimated": null,
+        "jpDate": "2025-06-27"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "trainer-exam-2025-06-27-333b2d"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2025-07-11-8c2698",
+      "kind": "legend-race",
+      "name": "제43회 레전드 레이스:타카라즈카 기념",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-10-30",
+        "krEstimated": null,
+        "jpDate": "2025-07-11"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2025-07-11-8c2698"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-takion-research-2025-07-11-376738",
+      "kind": "takion-research",
+      "name": "「아그네스타키온의 인자 연구 13」",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-10-30",
+        "krEstimated": null,
+        "jpDate": "2025-07-11"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "takion-research-2025-07-11-376738"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-champions-meeting-2025-07-30-1764db",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 CLASSIC",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-11-18",
+        "krEstimated": null,
+        "jpDate": "2025-07-30"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "champions-meeting-2025-07-30-1764db"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-event-2025-07-31-d04e92",
+      "kind": "story-event",
+      "name": "스토리 이벤트 「서머 데이즈 『그대』 그래피티」",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-11-19",
+        "krEstimated": null,
+        "jpDate": "2025-07-31"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "event-2025-07-31-d04e92"
+      ],
+      "sources": [
+        {
+          "name": "시트 출처",
+          "url": "https://gamewith.jp/uma-musume/article/show/512135"
+        }
+      ]
+    },
+    {
+      "id": "inc-masters-challenge-2025-07-31-545c25",
+      "kind": "masters-challenge",
+      "name": "「마스터즈 챌린지 06」- 무인도",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-11-19",
+        "krEstimated": null,
+        "jpDate": "2025-07-31"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "masters-challenge-2025-07-31-545c25"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2025-08-12-e09ae5",
+      "kind": "legend-race",
+      "name": "제44회 레전드 레이스:스트린터스 S",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-12-01",
+        "krEstimated": null,
+        "jpDate": "2025-08-12"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2025-08-12-e09ae5"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-league-of-heroes-2025-08-23-3d9c5d",
+      "kind": "league-of-heroes",
+      "name": "제12회 리그 오브 히어로즈",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-12-10",
+        "krEstimated": null,
+        "jpDate": "2025-08-23"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "league-of-heroes-2025-08-23-3d9c5d"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-event-2025-08-29-6f48d6",
+      "kind": "story-event",
+      "name": "스토리 이벤트 「이야기・마음・울려라」",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2026-12-18",
+        "jpDate": "2025-08-29"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "event-2025-08-29-6f48d6"
+      ],
+      "sources": [
+        {
+          "name": "시트 출처",
+          "url": "https://gamewith.jp/uma-musume/article/show/516431"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2025-09-09-9b579f",
+      "kind": "legend-race",
+      "name": "제45회 레전드 레이스:추화상",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2026-12-29",
+        "jpDate": "2025-09-09"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2025-09-09-9b579f"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-takion-research-2025-09-09-91ad8b",
+      "kind": "takion-research",
+      "name": "「아그네스타키온의 인자 연구 14」",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2026-12-29",
+        "jpDate": "2025-09-09"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "takion-research-2025-09-09-91ad8b"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-champions-meeting-2025-09-27-1764db",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 CLASSIC",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-01-16",
+        "jpDate": "2025-09-27"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "champions-meeting-2025-09-27-1764db"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-event-2025-09-29-3be848",
+      "kind": "story-event",
+      "name": "스토리 이벤트 「Act 0 : 각광, 닿아라 트래피즈!」",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-01-18",
+        "jpDate": "2025-09-29"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "event-2025-09-29-3be848"
+      ],
+      "sources": [
+        {
+          "name": "시트 출처",
+          "url": "https://gamewith.jp/uma-musume/article/show/521146"
+        }
+      ]
+    },
+    {
+      "id": "inc-takion-research-2025-10-10-7ab53b",
+      "kind": "takion-research",
+      "name": "「아그네스타키온의 인자 연구 15」",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-01-29",
+        "jpDate": "2025-10-10"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "takion-research-2025-10-10-7ab53b"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2025-10-12-df64d2",
+      "kind": "legend-race",
+      "name": "제46회 레전드 레이스:국화상",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-01-31",
+        "jpDate": "2025-10-12"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2025-10-12-df64d2"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-champions-meeting-2025-10-28-d3ef47",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 SPRINT",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-02-16",
+        "jpDate": "2025-10-28"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "champions-meeting-2025-10-28-d3ef47"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-trainer-exam-2025-10-29-a77b0a",
+      "kind": "trainer-exam",
+      "name": "「트레이너 기능 시험 11」- 온천",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-02-17",
+        "jpDate": "2025-10-29"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "trainer-exam-2025-10-29-a77b0a"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2025-11-10-eb2cb8",
+      "kind": "legend-race",
+      "name": "제47회 레전드 레이스:재팬컵",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-03-01",
+        "jpDate": "2025-11-10"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2025-11-10-eb2cb8"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-takion-research-2025-11-10-315c5c",
+      "kind": "takion-research",
+      "name": "「아그네스타키온의 인자 연구 16」",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-03-01",
+        "jpDate": "2025-11-10"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "takion-research-2025-11-10-315c5c"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-league-of-heroes-2025-11-29-d82bd5",
+      "kind": "league-of-heroes",
+      "name": "제13회 리그 오브 히어로즈",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-03-18",
+        "jpDate": "2025-11-29"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "league-of-heroes-2025-11-29-d82bd5"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-event-2025-11-28-1ce3d6",
+      "kind": "story-event",
+      "name": "스토리 이벤트 「실록!! 황금성야 24시」",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-03-19",
+        "jpDate": "2025-11-28"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "event-2025-11-28-1ce3d6"
+      ],
+      "sources": [
+        {
+          "name": "시트 출처",
+          "url": "https://gamewith.jp/uma-musume/article/show/531947"
+        }
+      ]
+    },
+    {
+      "id": "inc-masters-challenge-2025-11-28-437ae2",
+      "kind": "masters-challenge",
+      "name": "「마스터즈 챌린지 07」- 온천",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-03-19",
+        "jpDate": "2025-11-28"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "masters-challenge-2025-11-28-437ae2"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2025-12-11-a686f5",
+      "kind": "legend-race",
+      "name": "제48회 레전드 레이스:아리마 기념",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-04-01",
+        "jpDate": "2025-12-11"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2025-12-11-a686f5"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-takion-research-2025-12-11-8a1528",
+      "kind": "takion-research",
+      "name": "「아그네스타키온의 인자 연구 17」",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-04-01",
+        "jpDate": "2025-12-11"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "takion-research-2025-12-11-8a1528"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-champions-meeting-2025-12-26-39d4d9",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 MILE",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-04-16",
+        "jpDate": "2025-12-26"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "champions-meeting-2025-12-26-39d4d9"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-event-2025-12-26-88f8b9",
+      "kind": "story-event",
+      "name": "스토리 이벤트 「푸른 여정, 초봄 가까우니.」",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-04-16",
+        "jpDate": "2025-12-26"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "event-2025-12-26-88f8b9"
+      ],
+      "sources": [
+        {
+          "name": "시트 출처",
+          "url": "https://gamewith.jp/uma-musume/article/show/537412"
+        }
+      ]
+    },
+    {
+      "id": "inc-takion-research-2026-01-08-852bc7",
+      "kind": "takion-research",
+      "name": "「아그네스타키온의 인자 연구 18」",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-04-29",
+        "jpDate": "2026-01-08"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "takion-research-2026-01-08-852bc7"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2026-01-10-be9264",
+      "kind": "legend-race",
+      "name": "제49회 레전드 레이스:아사히배 FS",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-05-01",
+        "jpDate": "2026-01-10"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2026-01-10-be9264"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-champions-meeting-2026-01-27-9c5550",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 LONG",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-05-18",
+        "jpDate": "2026-01-27"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "champions-meeting-2026-01-27-9c5550"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-event-2026-01-30-616a56",
+      "kind": "story-event",
+      "name": "스토리 이벤트 「전해라 마이 하트! 밸런타인 한계 배틀」",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-05-21",
+        "jpDate": "2026-01-30"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "event-2026-01-30-616a56"
+      ],
+      "sources": [
+        {
+          "name": "시트 출처",
+          "url": "https://gamewith.jp/uma-musume/article/show/542379"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2026-02-13-382a11",
+      "kind": "legend-race",
+      "name": "제50회 레전드 레이스:페브러리 S",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-06-04",
+        "jpDate": "2026-02-13"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2026-02-13-382a11"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-league-of-heroes-2026-02-23-abad74",
+      "kind": "league-of-heroes",
+      "name": "제14회 리그 오브 히어로즈",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-06-12",
+        "jpDate": "2026-02-23"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "league-of-heroes-2026-02-23-abad74"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-trainer-exam-2026-02-24-1782b0",
+      "kind": "trainer-exam",
+      "name": "「트레이너 기능 시험 12」- 비욘드 드림즈",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-06-15",
+        "jpDate": "2026-02-24"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "trainer-exam-2026-02-24-1782b0"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2026-03-11-82daf3",
+      "kind": "legend-race",
+      "name": "제51회 레전드 레이스:텐노상(봄)",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-06-30",
+        "jpDate": "2026-03-11"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2026-03-11-82daf3"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-takion-research-2026-03-11-79edf6",
+      "kind": "takion-research",
+      "name": "「아그네스타키온의 인자 연구 19」",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-06-30",
+        "jpDate": "2026-03-11"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "takion-research-2026-03-11-79edf6"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-champions-meeting-2026-03-27-1764db",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 CLASSIC",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-07-16",
+        "jpDate": "2026-03-27"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "champions-meeting-2026-03-27-1764db"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-event-2026-03-30-bb2cbf",
+      "kind": "story-event",
+      "name": "스토리 이벤트 「그대가 있어, 봄」",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-07-19",
+        "jpDate": "2026-03-30"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "event-2026-03-30-bb2cbf"
+      ],
+      "sources": [
+        {
+          "name": "시트 출처",
+          "url": "https://gamewith.jp/uma-musume/article/show/555257"
+        }
+      ]
+    },
+    {
+      "id": "inc-masters-challenge-2026-03-30-2e904b",
+      "kind": "masters-challenge",
+      "name": "「마스터즈 챌린지 08」- 드림즈",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-07-19",
+        "jpDate": "2026-03-30"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "masters-challenge-2026-03-30-2e904b"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2026-04-10-ea5a54",
+      "kind": "legend-race",
+      "name": "제52회 레전드 레이스:사츠키상",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-07-30",
+        "jpDate": "2026-04-10"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2026-04-10-ea5a54"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-takion-research-2026-04-11-5dc9cb",
+      "kind": "takion-research",
+      "name": "「아그네스타키온의 인자 연구 20」",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-07-31",
+        "jpDate": "2026-04-11"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "takion-research-2026-04-11-5dc9cb"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-champions-meeting-2026-04-28-210411",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 DIRT",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-08-17",
+        "jpDate": "2026-04-28"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "champions-meeting-2026-04-28-210411"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-event-2026-04-30-2d3d58",
+      "kind": "story-event",
+      "name": "스토리 이벤트 「홍련의 포효　백염의 난화」",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-08-19",
+        "jpDate": "2026-04-30"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "event-2026-04-30-2d3d58"
+      ],
+      "sources": [
+        {
+          "name": "시트 출처",
+          "url": "https://gamewith.jp/uma-musume/article/show/560178"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2026-05-11-abfc80",
+      "kind": "legend-race",
+      "name": "제53회 레전드 레이스:일본더비",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-08-30",
+        "jpDate": "2026-05-11"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2026-05-11-abfc80"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-takion-research-2026-05-11-c4c09a",
+      "kind": "takion-research",
+      "name": "「아그네스타키온의 인자 연구 21」",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-08-30",
+        "jpDate": "2026-05-11"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "takion-research-2026-05-11-c4c09a"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-league-of-heroes-2026-05-30-0b4b74",
+      "kind": "league-of-heroes",
+      "name": "제15회 리그 오브 히어로즈",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-09-16",
+        "jpDate": "2026-05-30"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "league-of-heroes-2026-05-30-0b4b74"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-event-2026-05-29-4d7303",
+      "kind": "story-event",
+      "name": "스토리 이벤트 「해피? 블루☆버스터즈!!」",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-09-17",
+        "jpDate": "2026-05-29"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "event-2026-05-29-4d7303"
+      ],
+      "sources": [
+        {
+          "name": "시트 출처",
+          "url": "https://gamewith.jp/uma-musume/article/show/562296"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2026-06-15-803698",
+      "kind": "legend-race",
+      "name": "제54회 레전드 레이스:타카라즈카 기념",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-10-04",
+        "jpDate": "2026-06-15"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2026-06-15-803698"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-takion-research-2026-06-15-ef4ea5",
+      "kind": "takion-research",
+      "name": "「아그네스타키온의 인자 연구 22」",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-10-04",
+        "jpDate": "2026-06-15"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "takion-research-2026-06-15-ef4ea5"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-champions-meeting-2026-06-29-1764db",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 CLASSIC",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-10-18",
+        "jpDate": "2026-06-29"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "champions-meeting-2026-06-29-1764db"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-trainer-exam-2026-06-29-8f63a3",
+      "kind": "trainer-exam",
+      "name": "「트레이너 기능 시험 13」- 트레센켄",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-10-18",
+        "jpDate": "2026-06-29"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "trainer-exam-2026-06-29-8f63a3"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2026-07-10-11cc72",
+      "kind": "legend-race",
+      "name": "제55회 레전드 레이스:제왕상",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-10-29",
+        "jpDate": "2026-07-10"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2026-07-10-11cc72"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-takion-research-2026-07-10-45f367",
+      "kind": "takion-research",
+      "name": "「아그네스타키온의 인자 연구 23」",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-10-29",
+        "jpDate": "2026-07-10"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "takion-research-2026-07-10-45f367"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-champions-meeting-2026-07-30-9c5550",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 LONG",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-11-18",
+        "jpDate": "2026-07-30"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "champions-meeting-2026-07-30-9c5550"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-event-2026-07-30-e116d4",
+      "kind": "story-event",
+      "name": "스토리 이벤트 「그 여름의 케세라세라」",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-11-18",
+        "jpDate": "2026-07-30"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "event-2026-07-30-e116d4"
+      ],
+      "sources": [
+        {
+          "name": "시트 출처",
+          "url": "https://umamusume.wikiru.jp/index.php?%E3%82%B9%E3%83%88%E3%83%BC%E3%83%AA%E3%83%BC%E3%82%A4%E3%83%99%E3%83%B3%E3%83%88_2026-07_%E3%81%82%E3%81%AE%E5%A4%8F%E3%81%AE%E3%82%B1%E3%82%BB%E3%83%A9%E3%82%BB%E3%83%A9"
+        }
+      ]
+    },
+    {
+      "id": "inc-masters-challenge-2026-07-30-a0c7d3",
+      "kind": "masters-challenge",
+      "name": "「마스터즈 챌린지 09」- 트레센켄",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-11-18",
+        "jpDate": "2026-07-30"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "masters-challenge-2026-07-30-a0c7d3"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2026-08-14-bfb5f9",
+      "kind": "legend-race",
+      "name": "제56회 레전드 레이스:스프린터스 S",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-12-03",
+        "jpDate": "2026-08-14"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2026-08-14-bfb5f9"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3378",
+      "kind": "league-of-heroes",
+      "name": "리그 오브 히어로스",
+      "nameJa": "第16回「リーグ オブ ヒーローズ」特別賞品のお申込みについて",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-12-09",
+        "jpDate": "2026-08-22"
+      },
+      "durationDays": 14,
+      "summary": "第16回「リーグ オブ ヒーローズ」でメインステージのランキング1位～96位を達成したトレーナーへ「特別賞品」をお手元まで発送します！",
+      "course": null,
+      "incomeIds": [
+        "league-of-heroes-2026-08-22-0b4b74"
+      ],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3378",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3421",
+      "kind": "gacha",
+      "name": "픽업: [マジックナイトガーランド] 히시 아케보노, [Fleur Enneigée] 사쿠라 치요노 오, [Flowing Blue] 다이이치 루비, [Untouchable Eden] 메지로 라모누 외 4",
+      "nameJa": "トゥインクルコレクション プリティーダービーガチャとSSR確定パワーガチャ開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-12-21",
+        "jpDate": "2026-09-01"
+      },
+      "durationDays": 30,
+      "summary": "9/1 12:00から、「トゥインクルコレクション プリティーダービーガチャ」と「SSR確定パワーガチャ」が開催しました",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3421",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3426",
+      "kind": "legend-race",
+      "name": "레전드 레이스 「レジェンドレース開催！」",
+      "nameJa": "レジェンドレース開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-12-26",
+        "jpDate": "2026-09-06"
+      },
+      "durationDays": 3,
+      "summary": "9/6 12:00から、レジェンドレースを開催中です！",
+      "course": {
+        "trackName": "교토",
+        "distance": 1400,
+        "ground": "turf"
+      },
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3426",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-legend-race-2026-09-11-824b8e",
+      "kind": "legend-race",
+      "name": "제57회 레전드 레이스:스완 S",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-12-31",
+        "jpDate": "2026-09-11"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "legend-race-2026-09-11-824b8e"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3429",
+      "kind": "story-event",
+      "name": "스토리 이벤트 「ゆけゆけ、きらぼし調査隊！」",
+      "nameJa": "ストーリーイベント「ゆけゆけ、きらぼし調査隊！」終了！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-12-31",
+        "jpDate": "2026-09-11"
+      },
+      "durationDays": 3,
+      "summary": "9/11 11:59に、ストーリーイベント「ゆけゆけ、きらぼし調査隊！」の開催期間が終了しました",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3429",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3437",
+      "kind": "anniversary",
+      "name": "주년 캠페인 「5.5th Anniversaryキャンペーン第3弾」",
+      "nameJa": "「5.5th Anniversaryキャンペーン第3弾」開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-12-31",
+        "jpDate": "2026-09-11"
+      },
+      "durationDays": 7,
+      "summary": "9/11 12:00から「5.5th Anniversaryキャンペーン第3弾」を開催中です！",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3437",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3439",
+      "kind": "gacha",
+      "name": "픽업: ファレノプシス, 마치카네 탄호이저, 젠노 롭 로이",
+      "nameJa": "育成ウマ娘&サポートカード新登場！ピックアップガチャ開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-12-31",
+        "jpDate": "2026-09-11"
+      },
+      "durationDays": 7,
+      "summary": "9/11 12:00から、「ピックアップ プリティーダービーガチャ」と「ピックアップ サポートカードガチャ」が開催しました",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3439",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3440",
+      "kind": "gacha",
+      "name": "픽업: [버들빛 밤] 맨하탄 카페, [총람] 오르페브르, [Tap! Tap! Tap!] 탭 댄스 시티, [Louve stellaire] 시리우스 심볼리 외 11",
+      "nameJa": "「★3確定」「SSR確定」凱旋門賞ガチャ開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-12-31",
+        "jpDate": "2026-09-11"
+      },
+      "durationDays": 32,
+      "summary": "9/11 12:00から、お一人様1回限定で引ける「★3確定 凱旋門賞ガチャ」と「SSR確定 凱旋門賞ガチャ」が開催しました",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3440",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3447",
+      "kind": "takion-research",
+      "name": "타키온 인자연구 「アグネスタキオンの究極因子研究」",
+      "nameJa": "特別イベント「アグネスタキオンの究極因子研究」開催中！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-12-31",
+        "jpDate": "2026-09-11"
+      },
+      "durationDays": 7,
+      "summary": "9/11 12:00から、特別イベント「アグネスタキオンの究極因子研究」を開催中です！",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3447",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3449",
+      "kind": "campaign",
+      "name": "캠페인 「カタール凱旋門賞 プレミアムパートナー就任記念キャンペーン」",
+      "nameJa": "「カタール凱旋門賞 プレミアムパートナー就任記念キャンペーン」開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-12-31",
+        "jpDate": "2026-09-11"
+      },
+      "durationDays": 32,
+      "summary": "9/11 12:00から、「カタール凱旋門賞 プレミアムパートナー就任記念キャンペーン」を開催中です！",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3449",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3452",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 MILE",
+      "nameJa": "レースイベント「チャンピオンズミーティング MILE」参加リーグ選択開始！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-01-07",
+        "jpDate": "2026-09-18"
+      },
+      "durationDays": 6,
+      "summary": "9/18 12:00から、レースイベント「チャンピオンズミーティング MILE」の開催が決定しました！",
+      "course": {
+        "trackName": "도쿄",
+        "distance": 1800,
+        "ground": "turf"
+      },
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3452",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3457",
+      "kind": "gacha",
+      "name": "픽업: 로즈 킹덤, 탭 댄스 시티, [心覚えし、京の華] 에어 그루브, [天才的ユートピア] 토카이 테이오 외 4",
+      "nameJa": "育成ウマ娘が新登場！5.5th Anniv.セレクトピックアップガチャも開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-01-07",
+        "jpDate": "2026-09-18"
+      },
+      "durationDays": 12,
+      "summary": "9/18 12:00から、「ピックアップ プリティーダービーガチャ」と「5.5th Anniv.セレクトピックアップ サポートカードガチャ」（略称：「5.5t…",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3457",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3458",
+      "kind": "campaign",
+      "name": "캠페인 「秋のGⅠキャンペーン第1弾 開催！」",
+      "nameJa": "秋のGⅠキャンペーン第1弾 開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-01-10",
+        "jpDate": "2026-09-21"
+      },
+      "durationDays": 7,
+      "summary": "9/21 12:00から「秋のGⅠキャンペーン第1弾」を開催中です！",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3458",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "inc-champions-meeting-2026-09-24-39d4d9",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 MILE",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-01-13",
+        "jpDate": "2026-09-24"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "champions-meeting-2026-09-24-39d4d9"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3363",
+      "kind": "masters-challenge",
+      "name": "마스터즈 챌린지 「マスターズチャレンジ」",
+      "nameJa": "イベント「マスターズチャレンジ」期間限定レースの終了迫る！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-01-15",
+        "jpDate": "2026-09-26"
+      },
+      "durationDays": null,
+      "summary": "10/26 11:59に、イベント「マスターズチャレンジ」で現在開催中の期間限定レースが終了いたします",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3363",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3468",
+      "kind": "gacha",
+      "name": "픽업: 심볼리 루돌프, 에어 그루브, 나리타 브라이언, 어드마이어 그루브",
+      "nameJa": "育成ウマ娘&サポートカード新登場！ピックアップガチャ開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-01-19",
+        "jpDate": "2026-09-30"
+      },
+      "durationDays": 13,
+      "summary": "9/30 12:00から、「ピックアップ プリティーダービーガチャ」と「ピックアップ サポートカードガチャ」が開催しました",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3468",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3472",
+      "kind": "campaign",
+      "name": "캠페인 「覚醒Lv6/7追加記念キャンペーン」",
+      "nameJa": "「覚醒Lv6/7追加記念キャンペーン」開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-01-19",
+        "jpDate": "2026-09-30"
+      },
+      "durationDays": 13,
+      "summary": "9/30 12:00から、「覚醒Lv6/7追加記念キャンペーン」を開催中です！",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3472",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3481",
+      "kind": "story-event",
+      "name": "스토리 이벤트 「Banquet of Shadows」",
+      "nameJa": "ストーリーイベント「Banquet of Shadows」開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-01-19",
+        "jpDate": "2026-09-30"
+      },
+      "durationDays": 13,
+      "summary": "9/30 12:00から、ストーリーイベント「Banquet of Shadows」を開催中です！",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3481",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3470",
+      "kind": "gacha",
+      "name": "픽업: [Boho Flare] 골드 시티, [리얼라이즈・룬] 스윕 토쇼, [逍遥、整然たる路を] 이쿠노 딕터스, [검은 옥이 천 리를 간다] 사토노 크라운 외 4",
+      "nameJa": "トゥインクルコレクション プリティーダービーガチャとSSR確定スピードガチャ開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-01-20",
+        "jpDate": "2026-10-01"
+      },
+      "durationDays": 32,
+      "summary": "10/1 12:00から、「トゥインクルコレクション プリティーダービーガチャ」と「SSR確定スピードガチャ」が開催しました",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3470",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3485",
+      "kind": "legend-race",
+      "name": "레전드 레이스 「レジェンドレース開催！」",
+      "nameJa": "レジェンドレース開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-01-27",
+        "jpDate": "2026-10-08"
+      },
+      "durationDays": 3,
+      "summary": "10/8 12:00から、レジェンドレースを開催中です！",
+      "course": {
+        "trackName": "교토",
+        "distance": 2200,
+        "ground": "turf"
+      },
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3485",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3490",
+      "kind": "gacha",
+      "name": "픽업: 두라멘테, 사토노 다이아몬드, 탭 댄스 시티, [心覚えし、京の華] 에어 그루브 외 7",
+      "nameJa": "育成ウマ娘が新登場！セレクトピックアップサポートカードガチャも開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-02-01",
+        "jpDate": "2026-10-13"
+      },
+      "durationDays": 13,
+      "summary": "10/13 12:00から、「ピックアップ プリティーダービーガチャ」と「セレクトピックアップ サポートカードガチャ」が開催しました",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3490",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3491",
+      "kind": "scenario",
+      "name": "신규 시나리오 「新育成シナリオ公開直前キャンペーン開催！」",
+      "nameJa": "新育成シナリオ公開直前キャンペーン開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-02-01",
+        "jpDate": "2026-10-13"
+      },
+      "durationDays": 19,
+      "summary": "10/13 12:00から「新育成シナリオ公開直前キャンペーン」を開催中です！",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3491",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3493",
+      "kind": "takion-research",
+      "name": "타키온 인자연구 「アグネスタキオンの因子研究」",
+      "nameJa": "イベント「アグネスタキオンの因子研究」開催中！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-02-01",
+        "jpDate": "2026-10-13"
+      },
+      "durationDays": 9,
+      "summary": "10/13 12:00から、イベント「アグネスタキオンの因子研究」を開催中です！",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3493",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3495",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 CLASSIC",
+      "nameJa": "レースイベント「チャンピオンズミーティング CLASSIC」参加リーグ選択開始！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-02-08",
+        "jpDate": "2026-10-20"
+      },
+      "durationDays": 6,
+      "summary": "10/20 12:00から、レースイベント「チャンピオンズミーティング CLASSIC」の開催が決定しました！",
+      "course": {
+        "trackName": "교토",
+        "distance": 2200,
+        "ground": "turf"
+      },
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3495",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3504",
+      "kind": "gacha",
+      "name": "가챠 「2600万ダウンロード突破！SSRメイクデビューガチャ第６Rプレゼント！」",
+      "nameJa": "2600万ダウンロード突破！SSRメイクデビューガチャ第６Rプレゼント！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-02-14",
+        "jpDate": "2026-10-26"
+      },
+      "durationDays": null,
+      "summary": "このたびゲーム「ウマ娘 プリティーダービー」が2600万ダウンロードを突破いたしました！",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3504",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3505",
+      "kind": "campaign",
+      "name": "캠페인 「秋のGⅠキャンペーン第2弾 開催！」",
+      "nameJa": "秋のGⅠキャンペーン第2弾 開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-02-14",
+        "jpDate": "2026-10-26"
+      },
+      "durationDays": 7,
+      "summary": "10/26 12:00から「秋のGⅠキャンペーン第2弾」を開催中です！",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3505",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3508",
+      "kind": "gacha",
+      "name": "픽업: [Sunlit Outsider] 스테이 골드, 맨하탄 카페, 카렌 부케도르, 룰러쉽 외 22",
+      "nameJa": "「★3確定」「SSR確定」新育成シナリオ応援ガチャ開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-02-14",
+        "jpDate": "2026-10-26"
+      },
+      "durationDays": 35,
+      "summary": "10/26 12:00から、育成シナリオ「朋、史解き　―午式駿大祭―」の公開に合わせて、それぞれお一人様2回限定で引ける「★3確定 新育成シナリオ応援ガチャ」…",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3508",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3509",
+      "kind": "scenario",
+      "name": "신규 시나리오 「新育成シナリオ「朋、史解き　―午式駿大祭―」",
+      "nameJa": "『新育成シナリオ「朋、史解き　―午式駿大祭―」公開記念キャンペーン』開催",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-02-14",
+        "jpDate": "2026-10-26"
+      },
+      "durationDays": 8,
+      "summary": "10/26 12:00から『新育成シナリオ「朋、史解き　―午式駿大祭―」公開記念キャンペーン』を開催中です！",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3509",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3511",
+      "kind": "gacha",
+      "name": "가챠 「育成ウマ娘&サポートカード新登場！新育成シナリオ開幕ガチャ開催！」",
+      "nameJa": "育成ウマ娘&サポートカード新登場！新育成シナリオ開幕ガチャ開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-02-14",
+        "jpDate": "2026-10-26"
+      },
+      "durationDays": 24,
+      "summary": "10/26 12:00から、「新育成シナリオ開幕 プリティーダービーガチャ」と「新育成シナリオ開幕 サポートカードガチャ」が開催しました",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3511",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3512",
+      "kind": "gacha",
+      "name": "가챠 「1日1回10連ガチャ無料キャンペーン」",
+      "nameJa": "ガチャ最大80回分無料！「1日1回10連ガチャ無料キャンペーン」開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-02-14",
+        "jpDate": "2026-10-26"
+      },
+      "durationDays": 8,
+      "summary": "10/26 12:00から、「1日1回10連ガチャ無料キャンペーン」を開催中です！",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3512",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3516",
+      "kind": "scenario",
+      "name": "신규 시나리오 「朋、史解き　―午式駿大祭―」",
+      "nameJa": "育成シナリオ「朋、史解き　―午式駿大祭―」公開！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-02-14",
+        "jpDate": "2026-10-26"
+      },
+      "durationDays": null,
+      "summary": "10/26 12:00から育成シナリオ「朋、史解き　―午式駿大祭―」を公開しました！",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3516",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3518",
+      "kind": "trainer-exam",
+      "name": "트레이너 기능 시험 「トレーナー技能試験」",
+      "nameJa": "イベント「トレーナー技能試験」開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-02-14",
+        "jpDate": "2026-10-26"
+      },
+      "durationDays": 13,
+      "summary": "イベント開催期間",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3518",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3526",
+      "kind": "masters-challenge",
+      "name": "마스터즈 챌린지 「マスターズチャレンジ」",
+      "nameJa": "イベント「マスターズチャレンジ」アーカイブスにレースを追加！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-02-14",
+        "jpDate": "2026-10-26"
+      },
+      "durationDays": null,
+      "summary": "10/26 12:00から、イベント「マスターズチャレンジ」のアーカイブスにレースを追加しました！",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3526",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3507",
+      "kind": "gacha",
+      "name": "픽업: [굶주린 늑대] 나리타 브라이언, [Engineered Victory] 비와 하야히데, [록 인☆MewMeow] 마야노 탑건, [자우화영] 슈퍼 크릭 외 4",
+      "nameJa": "トゥインクルコレクション プリティーダービーガチャとSSR確定賢さガチャ開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-02-21",
+        "jpDate": "2026-11-02"
+      },
+      "durationDays": 29,
+      "summary": "11/2 12:00から、「トゥインクルコレクション プリティーダービーガチャ」と「SSR確定賢さガチャ」が開催しました",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3507",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3521",
+      "kind": "legend-race",
+      "name": "레전드 레이스 「レジェンドレース開催！」",
+      "nameJa": "レジェンドレース開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-02-25",
+        "jpDate": "2026-11-06"
+      },
+      "durationDays": 3,
+      "summary": "11/6 12:00から、レジェンドレースを開催中です！",
+      "course": {
+        "trackName": "도쿄",
+        "distance": 2400,
+        "ground": "turf"
+      },
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3521",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3535",
+      "kind": "gacha",
+      "name": "가챠 「育成ウマ娘&サポートカード新登場！ピックアップガチャ開催！」",
+      "nameJa": "育成ウマ娘&サポートカード新登場！ピックアップガチャ開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-02-29",
+        "jpDate": "2026-11-10"
+      },
+      "durationDays": 9,
+      "summary": "11/10 12:00から、「ピックアップ プリティーダービーガチャ」と「ピックアップ サポートカードガチャ」が開催しました",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3535",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3536",
+      "kind": "gacha",
+      "name": "픽업: エフフォーリア, 마치카네 탄호이저, 미스터 시비, 사토노 다이아몬드 외 5",
+      "nameJa": "セレクトピックアップ スタンプシートガチャ開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-02-29",
+        "jpDate": "2026-11-10"
+      },
+      "durationDays": 48,
+      "summary": "11/10 12:00から、「セレクトピックアップ スタンプシートガチャ」（略称：「スタンプシートガチャ」）を開催しております",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3536",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3540",
+      "kind": "takion-research",
+      "name": "타키온 인자연구 「アグネスタキオンの因子研究」",
+      "nameJa": "イベント「アグネスタキオンの因子研究」開催中！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-02-29",
+        "jpDate": "2026-11-10"
+      },
+      "durationDays": 9,
+      "summary": "11/10 12:00から、イベント「アグネスタキオンの因子研究」を開催中です！",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3540",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3547",
+      "kind": "gacha",
+      "name": "픽업: 사토노 다이아몬드, 탭 댄스 시티, [心覚えし、京の華] 에어 그루브, [天才的ユートピア] 토카이 테이오 외 3",
+      "nameJa": "育成ウマ娘が新登場！セレクトピックアップ サポートカードガチャも開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-03-06",
+        "jpDate": "2026-11-16"
+      },
+      "durationDays": 35,
+      "summary": "11/16 12:00から、「デアリングタクト登場! プレミアム プリティーダービーガチャ」（略称：「デアリングタクト登場! プレミアムガチャ」）と「セレクト…",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3547",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3559",
+      "kind": "gacha",
+      "name": "가챠 「1日1回限定割引ガチャ」",
+      "nameJa": "「1日1回限定割引ガチャ」連続発生チャンスキャンペーン開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-03-20",
+        "jpDate": "2026-11-30"
+      },
+      "durationDays": 7,
+      "summary": "11/30 12:00から『「1日1回限定割引ガチャ」連続発生チャンスキャンペーン』（略称：「連続チャンスCP」）を開催中です！",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3559",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3561",
+      "kind": "gacha",
+      "name": "픽업: [シンデレラグレイ] 오구리 캡",
+      "nameJa": "オグリキャップ リバイバルピックアップ プリティーダービーガチャ開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-03-20",
+        "jpDate": "2026-11-30"
+      },
+      "durationDays": 21,
+      "summary": "11/30 12:00から、「オグリキャップ リバイバルピックアップ プリティーダービーガチャ」（略称：「オグリキャップ リバイバルガチャ」）が開催しました",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3561",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3562",
+      "kind": "gacha",
+      "name": "가챠 「★3確定クリスマスガチャ開催！」",
+      "nameJa": "★3確定クリスマスガチャ開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-03-20",
+        "jpDate": "2026-11-30"
+      },
+      "durationDays": 11,
+      "summary": "11/30 12:00から、お一人様1回限定で引ける★3確定クリスマスガチャが開催しました",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3562",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3563",
+      "kind": "campaign",
+      "name": "캠페인 「覚醒Lv6/7追加記念キャンペーン」",
+      "nameJa": "「覚醒Lv6/7追加記念キャンペーン」開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-03-20",
+        "jpDate": "2026-11-30"
+      },
+      "durationDays": 11,
+      "summary": "11/30 12:00から、「覚醒Lv6/7追加記念キャンペーン」を開催中です！",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3563",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3567",
+      "kind": "gacha",
+      "name": "가챠 「育成ウマ娘&サポートカード新登場！ピックアップガチャ開催！」",
+      "nameJa": "育成ウマ娘&サポートカード新登場！ピックアップガチャ開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-03-20",
+        "jpDate": "2026-11-30"
+      },
+      "durationDays": 11,
+      "summary": "11/30 12:00から、「ピックアップ プリティーダービーガチャ」と「ピックアップ サポートカードガチャ」が開催しました",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3567",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3570",
+      "kind": "campaign",
+      "name": "캠페인 「秋のGⅠキャンペーン第3弾 開催！」",
+      "nameJa": "秋のGⅠキャンペーン第3弾 開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-03-20",
+        "jpDate": "2026-11-30"
+      },
+      "durationDays": 7,
+      "summary": "11/30 12:00から「秋のGⅠキャンペーン第3弾」を開催中です！",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3570",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3573",
+      "kind": "masters-challenge",
+      "name": "마스터즈 챌린지 「マスターズチャレンジ」",
+      "nameJa": "イベント「マスターズチャレンジ」期間限定レース開催中！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-03-20",
+        "jpDate": "2026-11-30"
+      },
+      "durationDays": 86,
+      "summary": "11/30 12:00から、イベント「マスターズチャレンジ」で期間限定レースを開催中です！",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3573",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3583",
+      "kind": "story-event",
+      "name": "스토리 이벤트 「寒星、灯るインバリアント」",
+      "nameJa": "ストーリーイベント「寒星、灯るインバリアント」開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-03-20",
+        "jpDate": "2026-11-30"
+      },
+      "durationDays": 11,
+      "summary": "11/30 12:00から、ストーリーイベント「寒星、灯るインバリアント」を開催中です！",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3583",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3543",
+      "kind": "league-of-heroes",
+      "name": "리그 오브 히어로스",
+      "nameJa": "第17回「リーグ オブ ヒーローズ」特別賞品のお申込みについて",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-03-21",
+        "jpDate": "2026-12-01"
+      },
+      "durationDays": 14,
+      "summary": "第17回「リーグ オブ ヒーローズ」でメインステージのランキング1位～96位を達成したトレーナーへ「特別賞品」をお手元まで発送します！",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3543",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3569",
+      "kind": "gacha",
+      "name": "픽업: [푸른 불꽃의 명예] 그래스 원더, [Inlaid Stories] 젠노 롭 로이, [Highkey☆Hallowed] 토센 조던, [祝祭遊戯] 나카야마 페스타 외 4",
+      "nameJa": "トゥインクルコレクション プリティーダービーガチャとSSR確定パワーガチャ開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-03-21",
+        "jpDate": "2026-12-01"
+      },
+      "durationDays": 34,
+      "summary": "12/1 12:00から、「トゥインクルコレクション プリティーダービーガチャ」と「SSR確定パワーガチャ」が開催しました",
+      "course": null,
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3569",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3578",
+      "kind": "legend-race",
+      "name": "레전드 레이스 「レジェンドレース開催！」",
+      "nameJa": "レジェンドレース開催！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-03-26",
+        "jpDate": "2026-12-06"
+      },
+      "durationDays": 3,
+      "summary": "12/6 12:00から、レジェンドレースを開催中です！",
+      "course": {
+        "trackName": "나카야마",
+        "distance": 2500,
+        "ground": "turf"
+      },
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3578",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3576-s1",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 LONG",
+      "nameJa": "チャンピオンズミーティングLONG",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-04-10",
+        "jpDate": "2026-12-21"
+      },
+      "durationDays": null,
+      "summary": null,
+      "course": {
+        "trackName": "나카야마",
+        "distance": 2500,
+        "ground": "turf"
+      },
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지(대전 레이스 일정)",
+          "url": "https://umamusume.jp/news/detail/?id=3576",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3576-s2",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 CLASSIC",
+      "nameJa": "チャンピオンズミーティングCLASSIC",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-05-15",
+        "jpDate": "2027-01-25"
+      },
+      "durationDays": null,
+      "summary": "일본 1월 하순(대략)",
+      "course": {
+        "trackName": "도쿄",
+        "distance": 2400,
+        "ground": "turf"
+      },
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지(대전 레이스 일정)",
+          "url": "https://umamusume.jp/news/detail/?id=3576",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3576-s3",
+      "kind": "league-of-heroes",
+      "name": "리그 오브 히어로스",
+      "nameJa": "リーグ オブ ヒーローズ",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-06-05",
+        "jpDate": "2027-02-15"
+      },
+      "durationDays": null,
+      "summary": "일본 2월 중순(대략)",
+      "course": {
+        "trackName": "후나바시",
+        "distance": 2400,
+        "ground": "dirt"
+      },
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지(대전 레이스 일정)",
+          "url": "https://umamusume.jp/news/detail/?id=3576",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3576-s4",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 MILE",
+      "nameJa": "チャンピオンズミーティングMILE",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-07-13",
+        "jpDate": "2027-03-25"
+      },
+      "durationDays": null,
+      "summary": "일본 3월 하순(대략), 잔디 마일, 특수 규칙: 디버프 없음",
+      "course": {
+        "trackName": null,
+        "distance": null,
+        "ground": "turf"
+      },
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지(대전 레이스 일정)",
+          "url": "https://umamusume.jp/news/detail/?id=3576",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3576-s5",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 CLASSIC",
+      "nameJa": "チャンピオンズミーティングCLASSIC",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-08-13",
+        "jpDate": "2027-04-25"
+      },
+      "durationDays": null,
+      "summary": "일본 4월 하순(대략), 잔디 중거리",
+      "course": {
+        "trackName": null,
+        "distance": null,
+        "ground": "turf"
+      },
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지(대전 레이스 일정)",
+          "url": "https://umamusume.jp/news/detail/?id=3576",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3576-s6",
+      "kind": "league-of-heroes",
+      "name": "리그 오브 히어로스",
+      "nameJa": "リーグ オブ ヒーローズ",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-09-12",
+        "jpDate": "2027-05-25"
+      },
+      "durationDays": null,
+      "summary": "일본 5월 하순(대략), 잔디 장거리",
+      "course": {
+        "trackName": null,
+        "distance": null,
+        "ground": "turf"
+      },
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지(대전 레이스 일정)",
+          "url": "https://umamusume.jp/news/detail/?id=3576",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    }
+  ]
+}
