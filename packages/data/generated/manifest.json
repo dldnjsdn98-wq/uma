@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "e11719bceb6fb9edd951a3a722b0b9336c0e15c257fa9a007e347474c9421a97",
+  "contentHash": "e31821d61a63216d4b32c427a6b884644bba226cf8520e47ab114389e1bdb86c",
   "files": [
     {
       "path": "affinity.json",
@@ -1912,14 +1912,14 @@
     },
     {
       "path": "events/chara/108601.json",
-      "bytes": 9145,
-      "sha256": "0d92b9905e2b334d42d31ee57881117ef9bc1f0247b0312875bd3ef4a4dafe2f",
+      "bytes": 9151,
+      "sha256": "df62d1afce7a8c71c5161a59f440c377a4b3920e69afa0ff9402b828ce9d0aa4",
       "items": 15
     },
     {
       "path": "events/chara/108602.json",
-      "bytes": 9402,
-      "sha256": "5a8e2a227acdc24689d93890ee54d26204e148b969627709be3fce29016f1e8e",
+      "bytes": 9408,
+      "sha256": "3402e08fc5e5760a4a3a6b778b1f072e9d46c0c4512670993ad1890d3c69acce",
       "items": 15
     },
     {
