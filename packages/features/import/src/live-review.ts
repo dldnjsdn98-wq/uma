@@ -13,6 +13,7 @@ import type {
   RgbaPixels,
 } from '@uma/schema/capture';
 import type { LimitBreak } from '@uma/schema';
+import type { FactorEntryInput } from '@uma/schema/factors';
 
 export type LiveTarget = 'cards' | 'supports' | 'factors';
 
@@ -179,9 +180,8 @@ export const factorRows = (s: LiveReview): FactorRow[] =>
   [...s.factors.values()].sort((a, b) => a.at - b.at);
 
 /**
- * 인자 평가로 보내는 항목. T12가 확정한 `factors.addIndividual`의 FactorEntryInput 모양
- * (name, stars?, colorCategory?, raw?, confidence?, position?)에 맞춘 로컬 타입이다.
- * `@uma/schema/factors`가 main에 들어오면 그 타입으로 바꾼다.
+ * 화면 인식이 모은 인자(임시 보관 store와 같은 모양, 색은 캡처 분류 blue·red·green·white, 일치도 0~1).
+ * 인자 평가로 보낼 때는 `toFactorEntryInput`으로 공유 타입(`@uma/schema/factors`의 FactorEntryInput)으로 바꾼다.
  */
 export interface FactorEntryOut {
   name: string;
@@ -192,6 +192,29 @@ export interface FactorEntryOut {
   raw?: string;
   /** 이름 표 비율(0~1). 사용자가 고쳤으면 1 */
   confidence?: number;
+}
+
+/** 캡처 색 → 인자 분류 후보(흰색은 분류 후보가 아니라 뺀다) */
+const COLOR_TO_FACTOR: Partial<
+  Record<FactorColor, NonNullable<FactorEntryInput['colorCategory']>>
+> = {
+  blue: 'stat',
+  red: 'aptitude',
+  green: 'unique',
+};
+
+/** `factors.addIndividual` 입력으로 바꾼다(일치도 0~1 → 0~100) */
+export function toFactorEntryInput(f: FactorEntryOut): FactorEntryInput {
+  const color = f.colorCategory ? COLOR_TO_FACTOR[f.colorCategory] : undefined;
+  return {
+    name: f.name,
+    stars: f.stars,
+    ...(color ? { colorCategory: color } : {}),
+    ...(f.raw ? { raw: f.raw } : {}),
+    ...(f.confidence != null
+      ? { confidence: Math.round(Math.min(1, Math.max(0, f.confidence)) * 100) }
+      : {}),
+  };
 }
 
 export interface LivePayload {

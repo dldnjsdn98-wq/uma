@@ -121,6 +121,35 @@ describe('세션 기록', () => {
     ]);
   });
 
+  it('결과 인자는 인자 분류로 바꿔 factors.addIndividual로 보낸다', async () => {
+    S.append(
+      { kind: 'factor', name: '스피드', stars: 3, color: 'blue', conflict: false },
+      'c1:factor:f1',
+    );
+    S.append(
+      { kind: 'factor', name: '좋은 출발', stars: 2, color: 'white', conflict: true },
+      'c1:factor:f2',
+    );
+    const got: unknown[] = [];
+    const off = intents.register('factors', {
+      'factors.addIndividual': async (p) => {
+        got.push(p);
+        return { individualId: 'x' };
+      },
+    });
+    expect(await S.sendFactors()).toBe(true);
+    off();
+    expect(got).toEqual([
+      {
+        factors: [
+          { name: '스피드', stars: 3, colorCategory: 'stat', confidence: 90 },
+          { name: '좋은 출발', stars: 2, confidence: 50 },
+        ],
+        source: 'training',
+      },
+    ]);
+  });
+
   it('백업에 세션이 들어가고 되살아난다', async () => {
     await S.persistNow();
     const slices = [feature.backup!];

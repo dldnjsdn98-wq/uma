@@ -216,15 +216,22 @@ export async function sendToBudget(open: boolean): Promise<number> {
 }
 
 /** 결과 인자 → 인자 평가 개체(T12) */
+/** 화면의 인자 카드 색 → 인자 분류 후보(흰색은 분류 후보가 아니라 뺀다, import와 같은 규칙) */
+const COLOR_TO_CATEGORY = { blue: 'stat', red: 'aptitude', green: 'unique' } as const;
+
 export async function sendFactors(): Promise<boolean> {
   const factors = state.value.factors
     .filter((f) => f.name && f.stars)
-    .map((f) => ({
-      name: f.name!,
-      stars: f.stars!,
-      ...(f.color ? { colorCategory: f.color } : {}),
-      confidence: f.conflict ? 0.5 : 0.9,
-    }));
+    .map((f) => {
+      const category = f.color && f.color !== 'white' ? COLOR_TO_CATEGORY[f.color] : undefined;
+      return {
+        name: f.name!,
+        stars: f.stars!,
+        ...(category ? { colorCategory: category } : {}),
+        // 일치도 0~100(다수결 충돌이면 낮게)
+        confidence: f.conflict ? 50 : 90,
+      };
+    });
   if (!factors.length || !canSendFactors()) return false;
   await intents.send('factors.addIndividual', { factors, source: 'training' });
   return true;

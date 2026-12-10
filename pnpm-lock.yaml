@@ -193,6 +193,9 @@ importers:
       '@uma/feature-example':
         specifier: workspace:*
         version: link:../features/_example
+      '@uma/feature-factors':
+        specifier: workspace:*
+        version: link:../features/factors
       '@uma/feature-future':
         specifier: workspace:*
         version: link:../features/future
@@ -417,6 +420,58 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+
+  packages/features/factors:
+    dependencies:
+      '@preact/signals':
+        specifier: ^2.11.4
+        version: 2.12.0(preact@10.29.8)
+      '@uma/assets':
+        specifier: workspace:*
+        version: link:../../assets
+      '@uma/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@uma/data':
+        specifier: workspace:*
+        version: link:../../data
+      '@uma/domain':
+        specifier: workspace:*
+        version: link:../../domain
+      '@uma/feature-goal':
+        specifier: workspace:*
+        version: link:../goal
+      '@uma/runtime':
+        specifier: workspace:*
+        version: link:../../runtime
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../../schema
+      '@uma/storage':
+        specifier: workspace:*
+        version: link:../../storage
+      '@uma/ui':
+        specifier: workspace:*
+        version: link:../../ui
+      '@uma/vision':
+        specifier: workspace:*
+        version: link:../../vision
+      '@uma/workers':
+        specifier: workspace:*
+        version: link:../../workers
+      preact:
+        specifier: ^10.29.8
+        version: 10.29.8
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.7
+        version: 22.20.7
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
   packages/features/future:
     dependencies:
@@ -1098,6 +1153,15 @@ importers:
       '@types/node':
         specifier: ^22.20.7
         version: 22.20.7
+      '@uma/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      '@uma/feature-factors':
+        specifier: workspace:*
+        version: link:../../packages/features/factors
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
       '@uma/vision':
         specifier: workspace:*
         version: link:../../packages/vision

@@ -15,6 +15,7 @@ import {
   rowsOf,
   setThreshold,
   summaryOf,
+  toFactorEntryInput,
   togglePick,
 } from './live-review.ts';
 
@@ -201,5 +202,29 @@ describe('live review', () => {
       ]),
     };
     expect(changeSummary(payloadOf(s), owned)).toEqual({ added: 2, limitBreaks: 2, factors: 1 });
+  });
+});
+
+describe('인자 평가로 보내는 형식(T12 공유 타입)', () => {
+  it('캡처 색은 인자 분류 후보로, 흰색은 빼고, 일치도는 0~100', () => {
+    expect(
+      toFactorEntryInput({
+        name: '스피드',
+        stars: 3,
+        colorCategory: 'blue',
+        confidence: 0.756,
+        raw: 'x',
+      }),
+    ).toEqual({
+      name: '스피드',
+      stars: 3,
+      colorCategory: 'stat',
+      raw: 'x',
+      confidence: 76,
+    });
+    expect(toFactorEntryInput({ name: '코너 회복○', stars: 1, colorCategory: 'white' })).toEqual({
+      name: '코너 회복○',
+      stars: 1,
+    });
   });
 });
