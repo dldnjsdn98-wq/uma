@@ -6,6 +6,11 @@ const arg = (name: string): string | undefined => {
   const i = rest.indexOf(`--${name}`);
   return i >= 0 ? rest[i + 1] : process.env[`UMA_${name.toUpperCase()}_DIR`];
 };
+const required = (name: string, what: string): string => {
+  const v = arg(name);
+  if (!v) throw new Error(`--${name} <${what}>가 필요합니다`);
+  return v;
+};
 
 async function main(): Promise<void> {
   switch (cmd) {
@@ -27,28 +32,23 @@ async function main(): Promise<void> {
       return;
     }
     case 'snapshot': {
-      const raw = arg('raw');
-      if (!raw) throw new Error('--raw <data/raw 경로>가 필요합니다');
-      snapshot(raw);
+      snapshot(required('raw', 'data/raw 경로'));
       return;
     }
     case 'assets': {
-      const src = arg('src');
-      if (!src) throw new Error('--src <원본 dist/assets 경로>가 필요합니다');
       const { buildAssets } = await import('./assets');
-      await buildAssets(src);
+      await buildAssets(required('src', '원본 dist/assets 경로'));
       return;
     }
     case 'vision': {
-      const src = arg('src');
-      if (!src) throw new Error('--src <원본 dist/assets 경로>가 필요합니다');
       const { buildVision } = await import('./vision');
-      await buildVision(src);
+      await buildVision(required('src', '원본 dist/assets 경로'));
       return;
     }
     case 'collect': {
       const { collect } = await import('./collect/index');
-      await collect(rest.find((x) => !x.startsWith('--') && rest[rest.indexOf(x) - 1]?.startsWith('--') !== true), {
+      // 사용법: collect <대상> [--out …] [--raw …] — 대상은 첫 인자
+      await collect(rest[0]?.startsWith('--') ? undefined : rest[0], {
         out: arg('out'),
         raw: arg('raw'),
       });

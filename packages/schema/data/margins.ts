@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FileMeta, NumericId } from './common';
+import { FileMeta, NumericId, dataFile } from './common';
 
 /** 각질: 1=도주 2=선행 3=선입 4=추입 */
 export const RunningStyle = z.enum(['1', '2', '3', '4']);
@@ -35,11 +35,5 @@ export const MarginsFile = z
 export type MarginsFile = z.infer<typeof MarginsFile>;
 
 /** margins/index.json */
-export const MarginsIndex = z
-  .object({
-    schemaVersion: z.literal(1),
-    meta: FileMeta,
-    items: z.array(z.object({ courseKey: NumericId, file: z.string(), rows: z.number().int() }).strict()),
-  })
-  .strict();
+export const MarginsIndex = dataFile(z.object({ courseKey: NumericId, file: z.string(), rows: z.number().int() }).strict());
 export type MarginsIndex = z.infer<typeof MarginsIndex>;

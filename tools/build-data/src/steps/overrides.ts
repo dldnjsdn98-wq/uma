@@ -31,6 +31,10 @@ export function applyOverrides(
     // 한국 날짜가 확정되면 예상일은 지운다(ServerDates 규칙)
     const dates = (item as { dates?: { krDate: string | null; krEstimated: string | null } }).dates;
     if (dates?.krDate && !('dates.krEstimated' in o.set)) dates.krEstimated = null;
+    // 대회 상태는 날짜에서 정해진다
+    if (o.target === 'competition' && dates && !('status' in o.set)) {
+      (item as { status?: string }).status = dates.krDate ? 'confirmed' : 'estimated';
+    }
     log.push(`오버라이드 적용: ${o.target} ${o.id} (${Object.keys(o.set).join(', ')}) — ${o.reason}`);
     applied++;
   }

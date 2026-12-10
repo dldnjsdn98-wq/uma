@@ -1,5 +1,5 @@
 import type { Course } from '@uma/schema/data';
-import { sid } from '../util';
+import { numericSort, sid } from '../util';
 
 export function buildCourses(tracks: { id: string; courses: any[] }[], trackNames: Map<string, string>): Course[] {
   const out: Course[] = [];
@@ -30,5 +30,5 @@ export function buildCourses(tracks: { id: string; courses: any[] }[], trackName
       });
     }
   }
-  return out.sort((a, b) => Number(a.courseKey) - Number(b.courseKey));
+  return out.sort((a, b) => numericSort(a.courseKey, b.courseKey));
 }

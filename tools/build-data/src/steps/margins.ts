@@ -1,5 +1,5 @@
 import type { MarginRow } from '@uma/schema/data';
-import { sid } from '../util';
+import { numericSort, sid } from '../util';
 
 /** legacy skill-margins.json(코스 1개) → 코스별 파일 구조 */
 export function buildMargins(src: any) {
@@ -17,7 +17,7 @@ export function buildMargins(src: any) {
           .sort((a, b) => a.step - b.step),
       };
     })
-    .sort((a: MarginRow, b: MarginRow) => Number(a.style) - Number(b.style) || Number(a.skillId) - Number(b.skillId));
+    .sort((a: MarginRow, b: MarginRow) => numericSort(a.style, b.style) || numericSort(a.skillId, b.skillId));
   return {
     courseKey,
     scope: src.scope,

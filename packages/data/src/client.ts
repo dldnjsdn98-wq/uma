@@ -55,7 +55,7 @@ export function createDataClient(options: DataClientOptions): DataClient {
   const cache = new Map<string, Promise<unknown>>();
   let catalogPromise: Promise<CatalogView> | null = null;
 
-  function get<T>(path: string, schema: z.ZodTypeAny | null, optional = false): Promise<T> {
+  function get<T>(path: string, schema: z.ZodTypeAny, optional = false): Promise<T> {
     const hit = cache.get(path);
     if (hit) return hit as Promise<T>;
     const p = (async () => {
@@ -70,7 +70,7 @@ export function createDataClient(options: DataClientOptions): DataClient {
         if (optional) return null;
         throw new DataLoadError(path, '파일 없음');
       }
-      if (!validate || !schema) return raw;
+      if (!validate) return raw;
       const parsed = schema.safeParse(raw);
       if (!parsed.success) {
         const first = parsed.error.issues[0];

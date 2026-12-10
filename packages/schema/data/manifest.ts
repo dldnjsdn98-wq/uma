@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NumericId } from './common';
 
 /** packages/data/generated/manifest.json: 산출물 목록과 해시(결정적 출력 확인용) */
 export const DataManifest = z
@@ -38,7 +39,7 @@ export const AssetsManifest = z
       z
         .object({
           kind: z.enum(['cards', 'supports']),
-          id: z.string().regex(/^\d+$/),
+          id: NumericId,
           w: z.number().int(),
           h: z.number().int(),
           srcBytes: z.number().int(),

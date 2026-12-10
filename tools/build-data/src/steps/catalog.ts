@@ -1,6 +1,6 @@
 import type { Card, Character, KrJpOffsetModel, ServerDates, Support, SupportType } from '@uma/schema/data';
-import { estimateKrDate, isoToKstDate } from '@uma/data/server-date';
-import { byId, sid, stripDatePrefix, uniqSorted } from '../util';
+import { isoToKstDate, makeKrEstimator } from '@uma/data/server-date';
+import { byId, pushTo, sid, stripDatePrefix, uniqSorted } from '../util';
 
 const SUPPORT_TYPES: SupportType[] = ['speed', 'stamina', 'power', 'guts', 'wit', 'friend', 'group'];
 
@@ -23,7 +23,7 @@ function makeDates(
   jpIso: string | null,
   krFromKo: string | null,
   release: { jp: string | null; kr: string | null } | undefined,
-  model: CatalogInput['model'],
+  estimate: (jpDate: string) => string,
   mismatches: string[],
   warnings: string[],
   label: string,
@@ -38,7 +38,7 @@ function makeDates(
   }
   return {
     krDate,
-    krEstimated: !krDate && jpDate ? estimateKrDate(jpDate, model) : null,
+    krEstimated: !krDate && jpDate ? estimate(jpDate) : null,
     jpDate,
   };
 }
@@ -47,6 +47,7 @@ export function buildCatalog(input: CatalogInput): CatalogOutput {
   const { catalog, ko, skills, releases, model } = input;
   const warnings: string[] = [];
   const mismatches: string[] = [];
+  const estimate = makeKrEstimator(model);
   const relCards = new Map(releases.cards.map((r) => [r.id, r]));
   const relSupports = new Map(releases.supports.map((r) => [r.id, r]));
   const charSkills = new Map<string, any>(skills.characters.map((c: any) => [sid(c.id), c]));
@@ -56,8 +57,8 @@ export function buildCatalog(input: CatalogInput): CatalogOutput {
   const hints = new Map<string, string[]>();
   const events = new Map<string, string[]>();
   for (const s of skills.skills) {
-    for (const sup of s.hint ?? []) (hints.get(sid(sup)) ?? hints.set(sid(sup), []).get(sid(sup))!).push(sid(s.id));
-    for (const sup of s.event ?? []) (events.get(sid(sup)) ?? events.set(sid(sup), []).get(sid(sup))!).push(sid(s.id));
+    for (const sup of s.hint ?? []) pushTo(hints, sid(sup), sid(s.id));
+    for (const sup of s.event ?? []) pushTo(events, sid(sup), sid(s.id));
   }
 
   const koName = new Map<string, string>();
@@ -102,7 +103,7 @@ export function buildCatalog(input: CatalogInput): CatalogOutput {
         event: (sk?.event ?? []).map(sid),
         evolution: (sk?.evolution ?? []).map(sid),
       },
-      dates: makeDates(stripDatePrefix(c.publishedAt), k.release ?? null, relCards.get(id), model, mismatches, warnings, `card ${id}`),
+      dates: makeDates(stripDatePrefix(c.publishedAt), k.release ?? null, relCards.get(id), estimate, mismatches, warnings, `card ${id}`),
     };
   });
   cards.sort(byId);
@@ -139,7 +140,7 @@ export function buildCatalog(input: CatalogInput): CatalogOutput {
       type,
       hintSkills: uniqSorted(hints.get(id) ?? []),
       eventSkills: uniqSorted(events.get(id) ?? []),
-      dates: makeDates(stripDatePrefix(s.publishedAt), k.release ?? null, relSupports.get(id), model, mismatches, warnings, `support ${id}`),
+      dates: makeDates(stripDatePrefix(s.publishedAt), k.release ?? null, relSupports.get(id), estimate, mismatches, warnings, `support ${id}`),
     };
   });
   supports.sort(byId);

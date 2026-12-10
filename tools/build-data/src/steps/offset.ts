@@ -1,5 +1,6 @@
 import type { KrJpAnchor, KrJpOffsetModel } from '@uma/schema/data';
 import { dayNumber, diffDays, fromDayNumber } from '@uma/data/server-date';
+import { pushTo } from '../util';
 
 export interface DatePair {
   jp: string;
@@ -21,12 +22,7 @@ export function fitKrJpOffset(
   if (pairs.length === 0) throw new Error('격차 모델을 만들 날짜 쌍이 없습니다');
 
   const groups = new Map<string, number[]>();
-  for (const p of pairs) {
-    const off = diffDays(p.kr, p.jp);
-    const list = groups.get(p.jp) ?? [];
-    list.push(off);
-    groups.set(p.jp, list);
-  }
+  for (const p of pairs) pushTo(groups, p.jp, diffDays(p.kr, p.jp));
   const points = [...groups.entries()]
     .map(([jp, offs]) => {
       const sorted = [...offs].sort((a, b) => a - b);

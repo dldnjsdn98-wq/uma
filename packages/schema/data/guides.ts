@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { FileMeta, IsoDate } from './common';
+import { IsoDate, dataFile } from './common';
 
-/** 공략 매니페스트(guides/manifest.json). 공략 본문은 guides/{eventId}/{file}에 둔다. */
+/** 공략 매니페스트(guides/manifest.json). 공략 본문 경로는 file(데이터 루트 기준). */
 export const GuideEntry = z
   .object({
     /** 'cm39/campaign' 같은 고유 키 */
@@ -10,16 +10,14 @@ export const GuideEntry = z
     /** campaign = 대회 공략(주자·그룹·인자작 서포트·본육성 프리셋), revision = 특정 글 기반 덱 오버레이 */
     kind: z.enum(['campaign', 'revision']),
     title: z.string(),
-    /** guides/ 기준 상대 경로 */
+    /** 데이터 루트 기준 상대 경로(guides/{eventId}/…) */
     file: z.string(),
     checkedAt: IsoDate.nullable(),
     sources: z.array(z.string()),
   })
   .strict();
 export type GuideEntry = z.infer<typeof GuideEntry>;
-export const GuidesManifest = z
-  .object({ schemaVersion: z.literal(1), meta: FileMeta, items: z.array(GuideEntry) })
-  .strict();
+export const GuidesManifest = dataFile(GuideEntry);
 export type GuidesManifest = z.infer<typeof GuidesManifest>;
 
 /**

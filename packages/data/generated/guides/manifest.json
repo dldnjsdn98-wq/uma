@@ -16,7 +16,7 @@
       "eventId": "cm39",
       "kind": "campaign",
       "title": "대회 공략(주자·그룹·인자작 서포트)",
-      "file": "cm39/campaign.json",
+      "file": "guides/cm39/campaign.json",
       "checkedAt": "2026-10-26",
       "sources": [
         "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6084768",
@@ -29,7 +29,7 @@
       "eventId": "cm39",
       "kind": "revision",
       "title": "한신 2200M 선행 인자작 가이드 (개정판)",
-      "file": "cm39/revision-6191261.json",
+      "file": "guides/cm39/revision-6191261.json",
       "checkedAt": "2026-10-26",
       "sources": [
         "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6191261"

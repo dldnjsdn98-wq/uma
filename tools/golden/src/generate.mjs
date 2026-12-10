@@ -264,30 +264,18 @@ const outputs = {};
 }
 
 // ── 쓰기/비교 ───────────────────────────────────────────
-const index = [];
+const texts = Object.entries(outputs).map(([file, value]) => [file, JSON.stringify(value) + '\n']);
+const index = texts.map(([file, text]) => ({ file, bytes: Buffer.byteLength(text), sha256: createHash('sha256').update(text).digest('hex') }));
+texts.push(['index.json', JSON.stringify({ files: index }, null, 2) + '\n']);
 let diffs = 0;
 fs.mkdirSync(OUT, { recursive: true });
-for (const [file, value] of Object.entries(outputs)) {
-  const text = JSON.stringify(value) + '\n';
+for (const [file, text] of texts) {
   const abs = path.join(OUT, file);
-  index.push({ file, bytes: Buffer.byteLength(text), sha256: createHash('sha256').update(text).digest('hex') });
-  if (check) {
-    if (!fs.existsSync(abs) || fs.readFileSync(abs, 'utf8') !== text) {
-      console.error(`다름: fixtures/golden/${file}`);
-      diffs++;
-    }
-  } else fs.writeFileSync(abs, text);
-}
-const indexText = JSON.stringify({ files: index }, null, 2) + '\n';
-if (check) {
-  const indexFile = path.join(OUT, 'index.json');
-  if (!fs.existsSync(indexFile) || fs.readFileSync(indexFile, 'utf8') !== indexText) {
-    console.error('다름: fixtures/golden/index.json');
+  if (!check) fs.writeFileSync(abs, text);
+  else if (!fs.existsSync(abs) || fs.readFileSync(abs, 'utf8') !== text) {
+    console.error(`다름: fixtures/golden/${file}`);
     diffs++;
   }
-  if (diffs) process.exit(1);
-  console.log(`golden check: ${index.length}개 일치`);
-} else {
-  fs.writeFileSync(path.join(OUT, 'index.json'), indexText);
-  for (const f of index) console.log(`golden: ${f.file} ${(f.bytes / 1024).toFixed(1)}KB`);
 }
+if (check && diffs) process.exit(1);
+for (const f of index) console.log(`golden${check ? ' check' : ''}: ${f.file} ${(f.bytes / 1024).toFixed(1)}KB`);

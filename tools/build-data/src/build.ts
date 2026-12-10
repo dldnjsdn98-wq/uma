@@ -8,7 +8,9 @@ import type { z } from 'zod';
 import * as S from '@uma/schema/data';
 import type { FileMeta, KrJpOffsetModel, KrOverride } from '@uma/schema/data';
 import { GENERATED, LEGACY_DATA, OVERRIDES, SOURCES } from './paths';
-import { readJson, sha256, stringify } from './util';
+import { coursePath, guidePath, marginsPath } from '@uma/data';
+import { isoToKstDate } from '@uma/data/server-date';
+import { cmpStr, readJson, sha256, stringify, writeFile } from './util';
 import { buildCatalog } from './steps/catalog';
 import { buildSkills } from './steps/skills';
 import { buildPerformance } from './steps/performance';
@@ -30,7 +32,8 @@ const source = (f: string) => readJson(path.join(SOURCES, f));
 
 const GT = 'GameTora';
 const UT = 'ウマ娘.攻略.tools';
-const date10 = (v: unknown): string | undefined => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : undefined);
+/** 원본 수집 시각(ISO) → KST 날짜 */
+const kstDay = (v: unknown): string | undefined => (typeof v === 'string' && v ? isoToKstDate(v) : undefined);
 
 export function buildAll(): { files: OutFile[]; warnings: string[] } {
   const files: OutFile[] = [];
@@ -82,8 +85,8 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
 
   const catMeta: FileMeta = {
     sources: [
-      { name: `${UT} (일본 DB)`, url: catalog.source, checkedAt: date10(catalog.collectedAt) },
-      { name: `${GT} 한국어 명칭·출시일`, url: ko.source, checkedAt: date10(ko.collectedAt) },
+      { name: `${UT} (일본 DB)`, url: catalog.source, checkedAt: kstDay(catalog.collectedAt) },
+      { name: `${GT} 한국어 명칭·출시일`, url: ko.source, checkedAt: kstDay(ko.collectedAt) },
     ],
     notes: ['dates.krDate = 한국 출시일, jpDate = 일본 출시일, krEstimated = 한국 미출시 항목의 격차 모델 예상일'],
   };
@@ -92,12 +95,13 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
   emit('supports.json', S.SupportsFile, { schemaVersion: 1, meta: catMeta, items: cat.supports });
 
   // ── 스킬 ──────────────────────────────────────────────
-  const sk = buildSkills(skills, skillDetails, legacy('inherited-skills.json'));
+  const inheritedSrc = legacy('inherited-skills.json');
+  const sk = buildSkills(skills, skillDetails, inheritedSrc);
   warnings.push(...sk.warnings);
   applyOverrides(overrides, { skill: sk.index }, warnings);
   const skMeta: FileMeta = {
     sources: [
-      { name: `${GT} 스킬(한국 서버)`, url: skills.source, checkedAt: date10(skills.collectedAt) },
+      { name: `${GT} 스킬(한국 서버)`, url: skills.source, checkedAt: kstDay(skills.collectedAt) },
       { name: `${GT} 스킬 상세`, url: skillDetails.sourceData, checkedAt: skillDetails.checkedAt },
     ],
     notes: [...(skillDetails.notes ?? [])],
@@ -111,7 +115,7 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
   });
   emit('inherited-skills.json', S.InheritedSkillsFile, {
     schemaVersion: 1,
-    meta: { sources: [{ name: `${GT} 계승 스킬`, url: legacy('inherited-skills.json').source }] },
+    meta: { sources: [{ name: `${GT} 계승 스킬`, url: inheritedSrc.source }] },
     items: sk.inherited,
   });
 
@@ -166,7 +170,7 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
   const courses = buildCourses(racetracks.tracks, trackNames);
   const courseMeta: FileMeta = { sources: [{ name: `${GT} 경기장 코스`, url: racetracks.source, checkedAt: racetracks.collectedAt }] };
   for (const c of courses) {
-    emit(`courses/${c.courseKey}.json`, S.CourseFile, { schemaVersion: 1, meta: courseMeta, course: c }, { items: null });
+    emit(coursePath(c.courseKey), S.CourseFile, { schemaVersion: 1, meta: courseMeta, course: c }, { items: null });
   }
   emit('courses/index.json', S.CoursesIndex, {
     schemaVersion: 1,
@@ -180,7 +184,7 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
       turn: c.turn,
       inout: c.inout,
       distanceCategory: c.distanceCategory,
-      file: `courses/${c.courseKey}.json`,
+      file: coursePath(c.courseKey),
     })),
   });
 
@@ -211,7 +215,7 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
   const m = buildMargins(legacy('skill-margins.json'));
   if (!courseKeys.has(m.courseKey)) throw new Error(`마신차: 없는 코스 ${m.courseKey}`);
   const mMeta: FileMeta = { sources: [{ name: `${UT} 스킬 마신차`, url: m.source, checkedAt: m.checkedAt }] };
-  emit(`margins/${m.courseKey}.json`, S.MarginsFile, {
+  emit(marginsPath(m.courseKey), S.MarginsFile, {
     schemaVersion: 1,
     meta: mMeta,
     courseKey: m.courseKey,
@@ -223,7 +227,7 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
   emit('margins/index.json', S.MarginsIndex, {
     schemaVersion: 1,
     meta: mMeta,
-    items: [{ courseKey: m.courseKey, file: `margins/${m.courseKey}.json`, rows: m.items.length }],
+    items: [{ courseKey: m.courseKey, file: marginsPath(m.courseKey), rows: m.items.length }],
   });
 
   // ── 공략 ──────────────────────────────────────────────
@@ -234,18 +238,18 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
     { key: `${leader.scope.event}/revision-${leader.id.replace(/^\D+-/, '')}`, eventId: leader.scope.event, kind: 'revision' as const, title: leader.title, body: leader, checkedAt: leader.checkedAt, sources: [leader.source] },
   ];
   for (const g of guides) {
-    emit(`guides/${g.key}.json`, S.GuideFile, { schemaVersion: 1, key: g.key, eventId: g.eventId, kind: g.kind, body: g.body }, { items: null });
+    emit(guidePath(g.key), S.GuideFile, { schemaVersion: 1, key: g.key, eventId: g.eventId, kind: g.kind, body: g.body }, { items: null });
   }
   emit('guides/manifest.json', S.GuidesManifest, {
     schemaVersion: 1,
     meta: { sources: [{ name: '커뮤니티 공략(디시 우마무스메 갤러리 등)' }], notes: ['본문 구조는 공략 종류마다 다르다(T08에서 일반화)'] },
-    items: guides.map((g) => ({ key: g.key, eventId: g.eventId, kind: g.kind, title: g.title, file: `${g.key}.json`, checkedAt: g.checkedAt ?? null, sources: g.sources })),
+    items: guides.map((g) => ({ key: g.key, eventId: g.eventId, kind: g.kind, title: g.title, file: guidePath(g.key), checkedAt: g.checkedAt ?? null, sources: g.sources })),
   }, { pretty: true });
 
   // ── 교차 검증 ─────────────────────────────────────────
-  crossCheck(cat, sk, perf, competitions, warnings);
+  crossCheck(cat, sk, perf, warnings);
 
-  files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  files.sort((a, b) => cmpStr(a.path, b.path));
   const entries = files.map((f) => ({ path: f.path, bytes: Buffer.byteLength(f.content), sha256: sha256(f.content), items: f.items }));
   const manifest = {
     schemaVersion: 1 as const,
@@ -270,7 +274,6 @@ function crossCheck(
   cat: ReturnType<typeof buildCatalog>,
   sk: ReturnType<typeof buildSkills>,
   perf: ReturnType<typeof buildPerformance>,
-  competitions: S.Competition[],
   warnings: string[],
 ): void {
   const chars = new Set(cat.characters.map((c) => c.id));
@@ -282,13 +285,9 @@ function crossCheck(
   if (missingSkill) warnings.push(`카드·서포트가 참조하는 스킬 중 스킬 인덱스에 없는 것: ${missingSkill}건`);
   const supportIds = new Set(cat.supports.map((s) => s.id));
   for (const p of perf.slim) if (!supportIds.has(p.id)) throw new Error(`support-performance ${p.id}: 없는 서포트`);
-  const noPerf = cat.supports.filter((s) => !perf.slim.some((p) => p.id === s.id)).map((s) => s.id);
+  const perfIds = new Set(perf.slim.map((p) => p.id));
+  const noPerf = cat.supports.filter((s) => !perfIds.has(s.id)).map((s) => s.id);
   if (noPerf.length) warnings.push(`성능 자료 없는 서포트: ${noPerf.join(', ')}`);
-  const ids = new Set<string>();
-  for (const c of competitions) {
-    if (ids.has(c.id)) throw new Error(`대회 id 중복: ${c.id}`);
-    ids.add(c.id);
-  }
 }
 
 /** 출력 폴더를 산출물로 맞춘다(생성 목록에 없는 파일은 지운다). */
@@ -305,8 +304,7 @@ export function writeAll(files: OutFile[], root = GENERATED): { written: number;
   for (const f of files) {
     const abs = path.join(root, f.path);
     if (fs.existsSync(abs) && fs.readFileSync(abs, 'utf8') === f.content) continue;
-    fs.mkdirSync(path.dirname(abs), { recursive: true });
-    fs.writeFileSync(abs, f.content);
+    writeFile(abs, f.content);
     written++;
   }
   return { written, removed };

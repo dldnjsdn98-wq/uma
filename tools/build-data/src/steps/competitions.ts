@@ -1,6 +1,6 @@
 import type { Competition } from '@uma/schema/data';
-import { isoToKstDate } from '@uma/data/server-date';
-import { sid } from '../util';
+import { todayKst } from '@uma/data/server-date';
+import { cmpStr, sid } from '../util';
 
 interface Track { id: string; courses: any[] }
 
@@ -26,8 +26,8 @@ export function buildCompetitions(
   const out = new Map<string, Competition>();
   for (const e of krCms.items) {
     const id = `cm${e.id}`;
-    const start = isoToKstDate(new Date(e.start * 1000).toISOString());
-    const end = isoToKstDate(new Date(e.end * 1000).toISOString());
+    const start = todayKst(e.start * 1000);
+    const end = todayKst(e.end * 1000);
     const estimated = start > krCms.collectedAt;
     const r = e.race;
     const trackId = sid(r.track);
@@ -94,9 +94,6 @@ export function buildCompetitions(
       guideUrl: e.guide ?? null,
     });
   }
-  return [...out.values()].sort((a, b) => {
-    const da = a.dates.krDate ?? a.dates.krEstimated ?? '';
-    const db = b.dates.krDate ?? b.dates.krEstimated ?? '';
-    return da < db ? -1 : da > db ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-  });
+  const key = (c: Competition) => c.dates.krDate ?? c.dates.krEstimated ?? '';
+  return [...out.values()].sort((a, b) => cmpStr(key(a), key(b)) || cmpStr(a.id, b.id));
 }

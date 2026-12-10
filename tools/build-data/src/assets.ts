@@ -24,6 +24,8 @@ export const ASSET_SETTINGS = {
 };
 
 type Kind = 'cards' | 'supports';
+/** 원본·썸네일 공통 WebP 옵션(quality만 다르다) */
+const webp = (quality: number) => ({ quality, alphaQuality: 90, effort: 6, smartSubsample: true });
 
 export async function buildAssets(srcDir: string): Promise<AssetsManifest> {
   const sharp = (await import('sharp')).default;
@@ -44,14 +46,14 @@ export async function buildAssets(srcDir: string): Promise<AssetsManifest> {
       const input = fs.readFileSync(src);
       const meta = await sharp(input).metadata();
       const full = await sharp(input)
-        .webp({ quality: ASSET_SETTINGS.quality, alphaQuality: 90, effort: 6, smartSubsample: true })
+        .webp(webp(ASSET_SETTINGS.quality))
         .toBuffer();
       writeFile(path.join(outDir, `${id}.webp`), full);
       const thumbs: Record<string, number> = {};
       for (const [tier, width] of Object.entries(ASSET_SETTINGS.thumbs)) {
         const thumb = await sharp(input)
           .resize({ width, kernel: 'lanczos3' })
-          .webp({ quality: ASSET_SETTINGS.thumbQuality, alphaQuality: 90, effort: 6, smartSubsample: true })
+          .webp(webp(ASSET_SETTINGS.thumbQuality))
           .toBuffer();
         writeFile(path.join(outDir, tier, `${id}.webp`), thumb);
         thumbs[tier] = thumb.length;

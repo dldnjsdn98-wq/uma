@@ -2,7 +2,7 @@
  * 카탈로그 뷰모델: 카드·서포트·캐릭터를 한국어 우선 표시 이름과 서버 기준 날짜로 묶는다(순수 함수).
  */
 import type { Card, CardsFile, Character, CharactersFile, KrJpOffsetModel, Support, SupportsFile } from '@uma/schema/data';
-import { isVisible, resolveKrDate, todayKst, type EstimateOptions, type ResolvedKrDate } from './server-date';
+import { isVisible, makeKrEstimator, resolveKrDate, todayKst, type EstimateOptions, type ResolvedKrDate } from './server-date';
 
 export interface Display {
   /** 한국어 이름(없으면 일본어) */
@@ -59,18 +59,23 @@ export function buildCatalogView(input: {
   estimate?: EstimateOptions;
 }): CatalogView {
   const { model = null, estimate } = input;
+  const estimator = model ? makeKrEstimator(model, estimate) : null;
   const cards: CardView[] = input.cards.items.map((c) => ({
     ...c,
     display: display(c),
-    release: resolveKrDate(c.dates, model, estimate),
+    release: resolveKrDate(c.dates, estimator),
   }));
   const supports: SupportView[] = input.supports.items.map((s) => ({
     ...s,
     display: display(s),
-    release: resolveKrDate(s.dates, model, estimate),
+    release: resolveKrDate(s.dates, estimator),
   }));
   const cardsByChar = new Map<string, string[]>();
-  for (const c of cards) (cardsByChar.get(c.characterId) ?? cardsByChar.set(c.characterId, []).get(c.characterId)!).push(c.id);
+  for (const c of cards) {
+    const list = cardsByChar.get(c.characterId);
+    if (list) list.push(c.id);
+    else cardsByChar.set(c.characterId, [c.id]);
+  }
   const characters: CharacterView[] = input.characters.items.map((ch) => ({
     ...ch,
     displayName: ch.name ?? ch.nameJa,

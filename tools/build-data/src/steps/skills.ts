@@ -1,6 +1,6 @@
 import type { InheritedSkill, SkillConditionDefinition, SkillDetail, SkillIndexItem } from '@uma/schema/data';
 import type { z } from 'zod';
-import { byId, sid, uniqSorted } from '../util';
+import { byId, cmpStr, sid, uniqSorted } from '../util';
 
 export interface SkillsOutput {
   index: SkillIndexItem[];
@@ -69,7 +69,7 @@ export function buildSkills(skills: any, details: any, inheritedSrc: any): Skill
       note: c.note ?? '',
       values: typeof c.values === 'string' ? c.values : JSON.stringify(c.values ?? ''),
     }))
-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    .sort((a, b) => cmpStr(a.name, b.name));
 
   const inherited = inheritedSrc.skills
     .map((s: any) => ({

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "4127caff889065b98001d70ddd05d9b013761227aeca5783e5eb80d9c29d5c8b",
+  "contentHash": "e7b3b00efb479de0ae4af83ca88558ba0f76a9478643c8641d38f580606d69c5",
   "files": [
     {
       "path": "affinity.json",
@@ -886,8 +886,8 @@
     },
     {
       "path": "guides/manifest.json",
-      "bytes": 1125,
-      "sha256": "dd644857880fd4d0a96fa25e5f8be56fce5f566c60f7200ea7653ceb88261b83",
+      "bytes": 1139,
+      "sha256": "389522ebce029ff7d8ea9b7b021a43473c25c640bdee8e314148a7ae053d7c99",
       "items": 2
     },
     {

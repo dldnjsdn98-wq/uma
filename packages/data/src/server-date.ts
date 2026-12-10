@@ -69,34 +69,41 @@ export interface EstimateOptions {
   userAnchors?: readonly Pick<KrJpAnchor, 'jpDate' | 'krDate'>[];
 }
 
-/** 일본 날짜 → 한국 예상일(격차 모델). */
+/**
+ * 격차 모델(+사용자 보정)을 한 번 정리해 두고 일본 날짜 → 한국 예상일을 계산하는 함수를 돌려준다.
+ * 많은 항목을 계산할 때(카탈로그 등) 기준점 병합·정렬을 반복하지 않는다.
+ */
+export function makeKrEstimator(
+  model: Pick<KrJpOffsetModel, 'anchors' | 'extrapolation'>,
+  options: EstimateOptions = {},
+): (jpDate: string) => string {
+  const anchors = mergeAnchors(model.anchors, options.userAnchors).map((a) => ({
+    jp: dayNumber(a.jpDate),
+    kr: dayNumber(a.krDate),
+    off: a.offsetDays,
+  }));
+  if (anchors.length === 0) throw new Error('격차 모델 기준점이 없습니다');
+  const first = anchors[0]!;
+  const last = anchors[anchors.length - 1]!;
+  const rate = model.extrapolation.krDaysPerJpDay;
+  return (jpDate) => {
+    const jp = dayNumber(jpDate);
+    if (jp <= first.jp) return fromDayNumber(jp + first.off);
+    if (jp >= last.jp) return fromDayNumber(last.kr + Math.round((jp - last.jp) * rate));
+    const i = anchors.findIndex((a) => a.jp >= jp);
+    const a = anchors[i - 1]!;
+    const b = anchors[i]!;
+    return fromDayNumber(Math.round(a.kr + ((b.kr - a.kr) * (jp - a.jp)) / (b.jp - a.jp)));
+  };
+}
+
+/** 일본 날짜 → 한국 예상일(격차 모델). 여러 항목이면 makeKrEstimator를 쓴다. */
 export function estimateKrDate(
   jpDate: string,
   model: Pick<KrJpOffsetModel, 'anchors' | 'extrapolation'>,
   options: EstimateOptions = {},
 ): string {
-  const anchors = mergeAnchors(model.anchors, options.userAnchors);
-  if (anchors.length === 0) throw new Error('격차 모델 기준점이 없습니다');
-  const jp = dayNumber(jpDate);
-  const first = anchors[0]!;
-  const last = anchors[anchors.length - 1]!;
-  if (jp <= dayNumber(first.jpDate)) return addDays(jpDate, first.offsetDays);
-  if (jp >= dayNumber(last.jpDate)) {
-    const rate = model.extrapolation.krDaysPerJpDay;
-    return fromDayNumber(dayNumber(last.krDate) + Math.round((jp - dayNumber(last.jpDate)) * rate));
-  }
-  for (let i = 1; i < anchors.length; i++) {
-    const b = anchors[i]!;
-    const bj = dayNumber(b.jpDate);
-    if (jp > bj) continue;
-    const a = anchors[i - 1]!;
-    const aj = dayNumber(a.jpDate);
-    const ak = dayNumber(a.krDate);
-    const bk = dayNumber(b.krDate);
-    const t = (jp - aj) / (bj - aj);
-    return fromDayNumber(Math.round(ak + (bk - ak) * t));
-  }
-  return addDays(jpDate, last.offsetDays);
+  return makeKrEstimator(model, options)(jpDate);
 }
 
 export interface ResolvedKrDate {
@@ -115,12 +122,13 @@ export interface ResolvedKrDate {
  */
 export function resolveKrDate(
   dates: ServerDates,
-  model?: Pick<KrJpOffsetModel, 'anchors' | 'extrapolation'> | null,
+  model?: Pick<KrJpOffsetModel, 'anchors' | 'extrapolation'> | ((jpDate: string) => string) | null,
   options: EstimateOptions = {},
 ): ResolvedKrDate {
   if (dates.krDate) return { date: dates.krDate, estimated: false, source: 'kr' };
   if (dates.jpDate && model) {
-    return { date: estimateKrDate(dates.jpDate, model, options), estimated: true, source: 'model' };
+    const estimate = typeof model === 'function' ? model : makeKrEstimator(model, options);
+    return { date: estimate(dates.jpDate), estimated: true, source: 'model' };
   }
   if (dates.krEstimated) return { date: dates.krEstimated, estimated: true, source: 'build-estimate' };
   return { date: null, estimated: false, source: 'none' };
@@ -128,7 +136,8 @@ export function resolveKrDate(
 
 /** 한국 서버에 출시됐는가(KST 기준). krDate가 오늘 이전·당일이면 true. 예상일만 있으면 false. */
 export function isReleasedKr(dates: ServerDates, today: string = todayKst()): boolean {
-  return dates.krDate !== null && dayNumber(dates.krDate) <= dayNumber(today);
+  // 'YYYY-MM-DD'는 문자열 비교가 날짜 순서와 같다
+  return dates.krDate !== null && dates.krDate <= today;
 }
 
 /**
