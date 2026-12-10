@@ -1,0 +1,196 @@
+// @vitest-environment jsdom
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { initRuntime, startFeatures } from '@uma/runtime';
+import { createMemoryBackend, createStorage } from '@uma/storage';
+import type { Alternative, PreciseOutcome } from '@uma/domain/lineage-search';
+import type { PlannerRequest } from '@uma/workers/planner';
+
+// Worker 대신: 진행 메시지 3번(점수가 오름) 뒤 최종 결과
+const progress: ((o: PreciseOutcome) => void)[] = [];
+let resolveSearch: (o: PreciseOutcome) => void = () => undefined;
+vi.mock('@uma/workers/planner', () => ({
+  plannerSearch: (_d: unknown, _a: unknown, opts: { onProgress?: (o: PreciseOutcome) => void }) => {
+    if (opts.onProgress) progress.push(opts.onProgress);
+    return new Promise<PreciseOutcome>((r) => (resolveSearch = r));
+  },
+  plannerBatch: vi.fn(),
+}));
+
+const { default: planner } = await import('./index.ts');
+const { history, plannerState, setDraft } = await import('./actions.ts');
+const { search, preview, startSearch, watchSignature } = await import('./search.ts');
+const { buildRequest, targetSkills, autoOutput } = await import('./model.ts');
+const { fillDraft } = await import('@uma/domain/lineage');
+
+const platform = { kind: 'web', has: () => false } as unknown as Parameters<
+  typeof initRuntime
+>[0]['platform'];
+let stop = () => {};
+beforeAll(async () => {
+  initRuntime({ storage: createStorage(createMemoryBackend()), platform });
+  ({ stop } = await startFeatures([planner]));
+  await plannerState.reload();
+});
+afterAll(() => stop());
+
+const alt = (base: number, cardId: string): Alternative =>
+  ({
+    slots: ['100101', cardId],
+    score: { base, complete: true, knownTerms: 7, terms: [] },
+    objective: null,
+    skillPlacements: [],
+    rentalStages: [],
+    runnerUnowned: false,
+    plan: {
+      nodes: [
+        { index: 0, depth: 0, cardId: '100101', characterId: '1001', factor: null, skills: [] },
+        {
+          index: 1,
+          depth: 1,
+          cardId,
+          characterId: cardId.slice(0, 4),
+          factor: { type: 'middle', stars: 3 },
+          skills: [],
+        },
+      ],
+      checks: [],
+      output: 'middle',
+      race: { surface: 'turf', distance: 2400, pace: '2' },
+      selfBranch: 1,
+      rentalStages: [],
+      stages: [],
+      registered: [],
+      opaque: [],
+      rentalLocks: {},
+    },
+  }) as Alternative;
+const outcome = (alts: Alternative[], phase: PreciseOutcome['phase']): PreciseOutcome => ({
+  alternatives: alts,
+  interrupted: phase !== 'done',
+  error: null,
+  phase,
+  diagnostics: [],
+  preciseScope: {
+    completed: phase === 'done',
+    stopped: null,
+    visited: 0,
+    expanded: 0,
+    validated: 0,
+    rejected: 0,
+    scorePruned: 0,
+    constraintPruned: 0,
+    firstResultMs: 1,
+    initialScore: 100,
+    elapsedMs: 2,
+    optimalWithinScope: phase === 'done',
+  },
+});
+
+describe('자동 설계와 되돌리기 이력(완료 기준 2)', () => {
+  it('탐색 중간 결과는 미리 보기로만 보이고, 끝날 때 한 번만 이력에 남는다', async () => {
+    await setDraft(fillDraft([], 'middle'));
+    history.clear();
+    const request = { runnerId: '100101', output: 'middle' } as PlannerRequest;
+    watchSignature(() => 'same');
+    const data = { catalog: { cards: [] }, affinityFile: { items: [] }, version: 'v' } as never;
+    const done = startSearch(data, request, { mode: 'precise', budgetMs: 1000 });
+    // 시작 서명과 같게
+    watchSignature(() => JSON.stringify(request));
+    const emit = progress.at(-1)!;
+    emit(outcome([alt(100, '100201')], 'initial'));
+    emit(outcome([alt(120, '100301')], 'improved'));
+    emit(outcome([alt(130, '100401')], 'improved'));
+    expect(preview.value?.find((n) => n.index === 1)?.cardId).toBe('100401');
+    expect(history.size()).toBe(0);
+    expect(plannerState.value.value.draft.find((n) => n.index === 1)?.cardId).toBe('');
+    resolveSearch(outcome([alt(130, '100401')], 'done'));
+    await done;
+    await vi.waitFor(() =>
+      expect(plannerState.value.value.draft.find((n) => n.index === 1)?.cardId).toBe('100401'),
+    );
+    expect(history.size()).toBe(1);
+    expect(preview.value).toBeNull();
+    expect(search.value?.end).toBe('completed');
+  });
+  it('탐색 중 입력이 바뀌면 결과를 버린다', async () => {
+    history.clear();
+    const request = { runnerId: '100101', output: 'middle' } as PlannerRequest;
+    watchSignature(() => JSON.stringify(request));
+    const done = startSearch(
+      { catalog: { cards: [] }, affinityFile: { items: [] }, version: 'v' } as never,
+      request,
+      { mode: 'precise', budgetMs: 1000 },
+    );
+    watchSignature(() => 'changed');
+    progress.at(-1)!(outcome([alt(150, '100501')], 'initial'));
+    expect(search.value?.end).toBe('changed');
+    resolveSearch(outcome([alt(150, '100501')], 'done'));
+    await done;
+    expect(history.size()).toBe(0);
+  });
+});
+
+describe('모델', () => {
+  it('남길 적인자 자동: 주자가 A가 아닌 대회 종류', () => {
+    const runner = {
+      aptitudes: {
+        turf: 7,
+        dirt: 1,
+        short: 1,
+        mile: 6,
+        middle: 7,
+        long: 7,
+        runner: 1,
+        leader: 7,
+        betweener: 5,
+        chaser: 3,
+      },
+    } as never;
+    expect(autoOutput(runner, { surface: 'turf', distance: 1600, pace: '2' })).toBe('mile');
+    expect(autoOutput(runner, { surface: 'turf', distance: 2200, pace: '2' })).toBe('middle');
+  });
+  it('목표 스킬: 필수·핵심만, 계승 고유기는 의상을 붙인다', () => {
+    const profile = {
+      skills: [
+        { skillId: '900011', grade: 'core', score: 5 },
+        { skillId: '200011', grade: 'nice', score: 3 },
+        { skillId: '200021', grade: 'required', score: 2 },
+      ],
+    } as never;
+    const t = targetSkills(
+      profile,
+      [{ id: '900011', originalIds: ['100011'], name: '고유', cards: ['100101'] }],
+      (id) => `s${id}`,
+    );
+    expect(t.map((x) => x.id)).toEqual(['900011', '200021']);
+    expect(t[0]!.cards).toEqual(['100101']);
+  });
+  it('상성만(가중치 기본값 아님)이면 목적 함수 없이 보낸다', () => {
+    const inputs = {
+      runner: { id: '1' },
+      race: { surface: 'turf', distance: 2000, pace: '2' },
+      output: 'middle',
+      targets: [],
+      required: [],
+      requiredError: null,
+      rental: null,
+    } as never;
+    const state = {
+      ...plannerState.value.value,
+      settings: {
+        ...plannerState.value.value.settings,
+        preset: 'custom' as const,
+        weights: { affinity: 1, skill: 0, red: 0, newTraining: 0 },
+      },
+    };
+    expect(buildRequest(inputs, state, [], [])!.objective).toBeNull();
+    expect(
+      buildRequest(
+        inputs,
+        { ...state, settings: { ...state.settings, preset: 'balanced' } },
+        [],
+        [],
+      )!.objective,
+    ).not.toBeNull();
+  });
+});

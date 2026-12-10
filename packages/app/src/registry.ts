@@ -11,6 +11,7 @@ import skills from '@uma/feature-skills';
 import goal from '@uma/feature-goal';
 import factors from '@uma/feature-factors';
 import deck from '@uma/feature-deck';
+import planner from '@uma/feature-planner';
 import skillBudget from '@uma/feature-skill-budget';
 import guides from '@uma/feature-guides';
 
@@ -30,6 +31,7 @@ export const registry: readonly FeatureModule[] = [
   goal,
   factors,
   deck,
+  planner,
   guides,
   future,
   skillBudget,
