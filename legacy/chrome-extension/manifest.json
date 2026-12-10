@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "인자 공방 · 인벤 친구 필터",
+  "version": "1.0.0",
+  "description": "인벤 친구 목록에 대표·부모 초상화와 흰인자·스킬 개수, 최근 2개월, GⅠ 승수 필터를 추가합니다.",
+  "permissions": ["storage"],
+  "content_scripts": [{
+    "matches": ["https://uma.inven.co.kr/dataninfo/friends/*"],
+    "js": ["engine.js", "catalog.js", "content.js"],
+    "css": ["content.css"],
+    "run_at": "document_idle"
+  }],
+  "action": {"default_title": "인자 공방 필터", "default_popup": "popup.html"}
+}

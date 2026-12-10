@@ -1,0 +1,6 @@
+export const grades=['','G','F','E','D','C','B','A','S'];
+export function requiredStars(from,to){const steps=Math.max(0,to-from);return steps>4?null:steps===0?0:1+(steps-1)*3;}
+export function boost(stars){return stars>=10?4:stars>=7?3:stars>=4?2:stars>=1?1:0;}
+export function startGrade(base,stars){return Math.min(7,base+boost(stars));}
+export function requirements(card,target={dirt:4,mile:6}){return {dirt:requiredStars(card.aptitudeDirt,target.dirt),mile:requiredStars(card.aptitudeMile,target.mile)};}
+export function validatePedigree(slots,cards,mandatory=[]){const errors=[];const get=id=>cards.find(c=>String(c.id)===String(id));const main=get(slots[0]);if(!main)return ['최종 육성마를 선택하세요.'];if(slots.some(id=>!get(id)))errors.push('부모와 조부모 6칸을 모두 선택하세요.');for(const id of mandatory)if(!slots.slice(1,3).includes(id))errors.push('필수 계승기 캐릭터를 직계 부모에 배치하세요.');for(const [child,a,b]of [[0,1,2],[1,3,4],[2,5,6]]){const c=get(slots[child]),p=get(slots[a]),q=get(slots[b]);if(c&&p&&c.characterId===p.characterId||c&&q&&c.characterId===q.characterId)errors.push('육성 대상과 부모에 같은 캐릭터를 사용할 수 없습니다.');if(p&&q&&p.characterId===q.characterId)errors.push('부모 두 칸에 같은 캐릭터를 사용할 수 없습니다.');}return [...new Set(errors)];}

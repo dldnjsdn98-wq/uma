@@ -1,0 +1,1546 @@
+{
+  "version": 1,
+  "checkedAt": "2026-10-28",
+  "notes": [
+    "청인자·적인자·녹인자는 백인자와 분리합니다. 각성·유전자도 히든과 별도 분류합니다.",
+    "한국어 목록에서 히든 40종·각성 11종·유전자 10종을 대조했습니다. 명칭 확인과 효과·확률 검증은 별개입니다.",
+    "각성은 해당 능력치 또는 스킬 힌트, 유전자는 적성, 히든은 무작위 능력치 관련 인자입니다. 수치·추첨 확률은 계산하지 않습니다.",
+    "획득 조건은 일본 유저 조사이며 추정이 포함됩니다. 출처는 인자 버튼의 수정 창에서 확인할 수 있습니다."
+  ],
+  "entries": [
+    {
+      "name": "URA 시나리오",
+      "category": "시나리오",
+      "evidence": "https://uma.inven.co.kr/dataninfo/guide/?bidx=273819",
+      "verified": true,
+      "unconditional": true
+    },
+    {
+      "name": "아오하루배 시나리오",
+      "category": "시나리오",
+      "evidence": "시나리오명 대응 목록 · 한섭 화면 대조 필요",
+      "verified": false
+    },
+    {
+      "name": "클라이맥스 시나리오",
+      "category": "시나리오",
+      "evidence": "시나리오명 대응 목록 · 한섭 화면 대조 필요",
+      "verified": false
+    },
+    {
+      "name": "그랜드 라이브 시나리오",
+      "category": "시나리오",
+      "evidence": "시나리오명 대응 목록 · 한섭 화면 대조 필요",
+      "verified": false
+    },
+    {
+      "name": "그랜드 마스터즈 시나리오",
+      "category": "시나리오",
+      "evidence": "시나리오명 대응 목록 · 한섭 화면 대조 필요",
+      "verified": false
+    },
+    {
+      "name": "L'Arc 시나리오",
+      "category": "시나리오",
+      "evidence": "시나리오명 대응 목록 · 한섭 화면 대조 필요",
+      "verified": false
+    },
+    {
+      "name": "U.A.F. 시나리오",
+      "category": "시나리오",
+      "evidence": "시나리오명 대응 목록 · 한섭 화면 대조 필요",
+      "verified": false
+    },
+    {
+      "name": "Legends 시나리오",
+      "category": "시나리오",
+      "evidence": "사용자 제공 한섭 계승 화면의 시나리오 인자 표시명",
+      "verified": false,
+      "note": "화면 표시명 확인 · 상세 효과와 계승 발동은 추가 검증 필요"
+    },
+    {
+      "name": "잔디 유전자",
+      "category": "유전자",
+      "factorId": "5000101",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "effectKind": "aptitude",
+      "aptitude": "잔디"
+    },
+    {
+      "name": "더트 유전자",
+      "category": "유전자",
+      "factorId": "5000201",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "effectKind": "aptitude",
+      "aptitude": "더트"
+    },
+    {
+      "name": "단거리 유전자",
+      "category": "유전자",
+      "factorId": "5000301",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "effectKind": "aptitude",
+      "aptitude": "단거리"
+    },
+    {
+      "name": "마일 유전자",
+      "category": "유전자",
+      "factorId": "5000401",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "effectKind": "aptitude",
+      "aptitude": "마일"
+    },
+    {
+      "name": "중거리 유전자",
+      "category": "유전자",
+      "factorId": "5000501",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "effectKind": "aptitude",
+      "aptitude": "중거리"
+    },
+    {
+      "name": "장거리 유전자",
+      "category": "유전자",
+      "factorId": "5000601",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "effectKind": "aptitude",
+      "aptitude": "장거리"
+    },
+    {
+      "name": "도주 유전자",
+      "category": "유전자",
+      "factorId": "5000701",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "effectKind": "aptitude",
+      "aptitude": "도주"
+    },
+    {
+      "name": "선행 유전자",
+      "category": "유전자",
+      "factorId": "5000801",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "effectKind": "aptitude",
+      "aptitude": "선행"
+    },
+    {
+      "name": "선입 유전자",
+      "category": "유전자",
+      "factorId": "5000901",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "effectKind": "aptitude",
+      "aptitude": "선입"
+    },
+    {
+      "name": "추입 유전자",
+      "category": "유전자",
+      "factorId": "5001001",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "effectKind": "aptitude",
+      "aptitude": "추입"
+    },
+    {
+      "name": "스피드 각성",
+      "category": "각성",
+      "factorId": "5001101",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        },
+        {
+          "title": "일본 유저의 획득 조건 조사 (추정 포함)",
+          "url": "https://note.com/kinako__uma/n/n7cddfef7be63"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "effectKind": "stat",
+      "stat": "스피드",
+      "conditionHint": "해당 트레이닝 12회 이상 성공이라는 일본 유저 조사."
+    },
+    {
+      "name": "스태미나 각성",
+      "category": "각성",
+      "factorId": "5001201",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        },
+        {
+          "title": "일본 유저의 획득 조건 조사 (추정 포함)",
+          "url": "https://note.com/kinako__uma/n/n7cddfef7be63"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "effectKind": "stat",
+      "stat": "스태미나",
+      "conditionHint": "해당 트레이닝 12회 이상 성공이라는 일본 유저 조사."
+    },
+    {
+      "name": "파워 각성",
+      "category": "각성",
+      "factorId": "5001301",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        },
+        {
+          "title": "일본 유저의 획득 조건 조사 (추정 포함)",
+          "url": "https://note.com/kinako__uma/n/n7cddfef7be63"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "effectKind": "stat",
+      "stat": "파워",
+      "conditionHint": "해당 트레이닝 12회 이상 성공이라는 일본 유저 조사."
+    },
+    {
+      "name": "근성 각성",
+      "category": "각성",
+      "factorId": "5001401",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        },
+        {
+          "title": "일본 유저의 획득 조건 조사 (추정 포함)",
+          "url": "https://note.com/kinako__uma/n/n7cddfef7be63"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "effectKind": "stat",
+      "stat": "근성",
+      "conditionHint": "해당 트레이닝 12회 이상 성공이라는 일본 유저 조사."
+    },
+    {
+      "name": "지능 각성",
+      "category": "각성",
+      "factorId": "5001501",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        },
+        {
+          "title": "일본 유저의 획득 조건 조사 (추정 포함)",
+          "url": "https://note.com/kinako__uma/n/n7cddfef7be63"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "effectKind": "stat",
+      "stat": "지능",
+      "conditionHint": "해당 트레이닝 12회 이상 성공이라는 일본 유저 조사."
+    },
+    {
+      "name": "시계(우) 방향 각성",
+      "category": "각성",
+      "factorId": "5001601",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        },
+        {
+          "title": "일본 유저의 획득 조건 조사 (추정 포함)",
+          "url": "https://note.com/kinako__uma/n/n7cddfef7be63"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "effectKind": "skillHint",
+      "hintSkill": "시계(우) 방향○",
+      "conditionHint": "해당 방향·계절 레이스 6승 이상이라는 일본 유저 조사."
+    },
+    {
+      "name": "반시계(좌) 방향 각성",
+      "category": "각성",
+      "factorId": "5001701",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        },
+        {
+          "title": "일본 유저의 획득 조건 조사 (추정 포함)",
+          "url": "https://note.com/kinako__uma/n/n7cddfef7be63"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "effectKind": "skillHint",
+      "hintSkill": "반시계(좌) 방향○",
+      "conditionHint": "해당 방향·계절 레이스 6승 이상이라는 일본 유저 조사."
+    },
+    {
+      "name": "봄 각성",
+      "category": "각성",
+      "factorId": "5001801",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        },
+        {
+          "title": "일본 유저의 획득 조건 조사 (추정 포함)",
+          "url": "https://note.com/kinako__uma/n/n7cddfef7be63"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "effectKind": "skillHint",
+      "hintSkill": "봄 우마무스메○",
+      "conditionHint": "해당 방향·계절 레이스 6승 이상이라는 일본 유저 조사."
+    },
+    {
+      "name": "여름 각성",
+      "category": "각성",
+      "factorId": "5001901",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        },
+        {
+          "title": "일본 유저의 획득 조건 조사 (추정 포함)",
+          "url": "https://note.com/kinako__uma/n/n7cddfef7be63"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "effectKind": "skillHint",
+      "hintSkill": "여름 우마무스메○",
+      "conditionHint": "해당 방향·계절 레이스 6승 이상이라는 일본 유저 조사."
+    },
+    {
+      "name": "가을 각성",
+      "category": "각성",
+      "factorId": "5002001",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        },
+        {
+          "title": "일본 유저의 획득 조건 조사 (추정 포함)",
+          "url": "https://note.com/kinako__uma/n/n7cddfef7be63"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "effectKind": "skillHint",
+      "hintSkill": "가을 우마무스메○",
+      "conditionHint": "해당 방향·계절 레이스 6승 이상이라는 일본 유저 조사."
+    },
+    {
+      "name": "겨울 각성",
+      "category": "각성",
+      "factorId": "5002101",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        },
+        {
+          "title": "일본 유저의 획득 조건 조사 (추정 포함)",
+          "url": "https://note.com/kinako__uma/n/n7cddfef7be63"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "effectKind": "skillHint",
+      "hintSkill": "겨울 우마무스메○",
+      "conditionHint": "해당 방향·계절 레이스 6승 이상이라는 일본 유저 조사."
+    },
+    {
+      "name": "연전연승",
+      "category": "히든",
+      "factorId": "5002201",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        },
+        {
+          "title": "일본 유저의 획득 조건 조사 (추정 포함)",
+          "url": "https://note.com/kinako__uma/n/n7cddfef7be63"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "連戦連勝",
+      "effectKind": "randomStats",
+      "conditionHint": "연속 출전·승리 관련으로 조사됐으나 세부 조건은 미확정."
+    },
+    {
+      "name": "동쪽의 영웅",
+      "category": "히든",
+      "factorId": "5002301",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        },
+        {
+          "title": "일본 유저의 획득 조건 조사 (추정 포함)",
+          "url": "https://note.com/kinako__uma/n/n7cddfef7be63"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "東の雄",
+      "effectKind": "randomStats",
+      "conditionHint": "동일본 레이스 승리 관련으로 조사됐으나 필요 횟수는 미확정."
+    },
+    {
+      "name": "서쪽의 영웅",
+      "category": "히든",
+      "factorId": "5002401",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        },
+        {
+          "title": "일본 유저의 획득 조건 조사 (추정 포함)",
+          "url": "https://note.com/kinako__uma/n/n7cddfef7be63"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "西の雄",
+      "effectKind": "randomStats",
+      "conditionHint": "서일본 레이스 승리 관련으로 조사됐으나 필요 횟수는 미확정."
+    },
+    {
+      "name": "여행자",
+      "category": "히든",
+      "factorId": "5002501",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        },
+        {
+          "title": "일본 유저의 획득 조건 조사 (추정 포함)",
+          "url": "https://note.com/kinako__uma/n/n7cddfef7be63"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "旅人",
+      "effectKind": "randomStats",
+      "conditionHint": "여러 경기장 출전과 관련된다는 유저 조사. 정확한 필요 개수는 미확정."
+    },
+    {
+      "name": "모든 거리 제패",
+      "category": "히든",
+      "factorId": "5002601",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "全階級制覇",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "퍼펙트 크라운",
+      "category": "히든",
+      "factorId": "5002701",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "パーフェクトクラウン",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "퍼펙트 티아라",
+      "category": "히든",
+      "factorId": "5002801",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "パーフェクトティアラ",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "신문 배달원",
+      "category": "히든",
+      "factorId": "5002901",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "新聞屋さん",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "새해 목표는",
+      "category": "히든",
+      "factorId": "5003001",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "一年の計は",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "SSS",
+      "category": "히든",
+      "factorId": "5003101",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        },
+        {
+          "title": "일본 유저의 획득 조건 조사 (추정 포함)",
+          "url": "https://note.com/kinako__uma/n/n7cddfef7be63"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "SSS",
+      "effectKind": "randomStats",
+      "conditionHint": "서머 스프린트 시리즈 해당 레이스에서 합계 3승이라는 일본 유저 조사."
+    },
+    {
+      "name": "SMS",
+      "category": "히든",
+      "factorId": "5003201",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        },
+        {
+          "title": "일본 유저의 획득 조건 조사 (추정 포함)",
+          "url": "https://note.com/kinako__uma/n/n7cddfef7be63"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "SMS",
+      "effectKind": "randomStats",
+      "conditionHint": "서머 마일 시리즈 해당 레이스에서 합계 3승이라는 일본 유저 조사."
+    },
+    {
+      "name": "S2000",
+      "category": "히든",
+      "factorId": "5003301",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        },
+        {
+          "title": "일본 유저의 획득 조건 조사 (추정 포함)",
+          "url": "https://note.com/kinako__uma/n/n7cddfef7be63"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "S2000",
+      "effectKind": "randomStats",
+      "conditionHint": "서머 2000 시리즈 해당 레이스에서 합계 3승이라는 일본 유저 조사."
+    },
+    {
+      "name": "별님에게 소원을",
+      "category": "히든",
+      "factorId": "5003401",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "星に願いを",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "주얼리",
+      "category": "히든",
+      "factorId": "5003501",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "ジュエリー",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "아가씨",
+      "category": "히든",
+      "factorId": "5003601",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "お嬢様",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "태양계",
+      "category": "히든",
+      "factorId": "5003701",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "太陽系",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "노 브레이크",
+      "category": "히든",
+      "factorId": "5003801",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "ノーブレーキ",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "쌩쌩",
+      "category": "히든",
+      "factorId": "5003901",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "ビュービュー",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "반짝반짝",
+      "category": "히든",
+      "factorId": "5004001",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "ピカピカ",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "이판사판",
+      "category": "히든",
+      "factorId": "5004101",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "出たとこ勝負",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "등산무스메",
+      "category": "히든",
+      "factorId": "5004201",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "山娘",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "전천후",
+      "category": "히든",
+      "factorId": "5004301",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "全天候型",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "능숙한 플래너",
+      "category": "히든",
+      "factorId": "5004401",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "企画上手",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "책략가",
+      "category": "히든",
+      "factorId": "5004501",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "策略家",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "우마무스메여, 큰 뜻을 품어라",
+      "category": "히든",
+      "factorId": "5004601",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "ウマ娘よ大志を抱け",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "뛰어난 폐활량",
+      "category": "히든",
+      "factorId": "5004701",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "大肺活量",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "동분서주",
+      "category": "히든",
+      "factorId": "5004801",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "東奔西走",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "뜻을 잇는 자",
+      "category": "히든",
+      "factorId": "5004901",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "想いの継ぎ手",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "무기력",
+      "category": "히든",
+      "factorId": "5005001",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "甲斐性なし",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "건투",
+      "category": "히든",
+      "factorId": "5005101",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "健闘",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "실전 단련형",
+      "category": "히든",
+      "factorId": "5005201",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "叩き良化型",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "이도류",
+      "category": "히든",
+      "factorId": "5005301",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "二刀流",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "포기하지 않는 마음",
+      "category": "히든",
+      "factorId": "5005401",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "諦めない心",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "신뢰의 증표",
+      "category": "히든",
+      "factorId": "5005501",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "信頼の証",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "자유자재",
+      "category": "히든",
+      "factorId": "5005601",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "自由自在",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "SMILE",
+      "category": "히든",
+      "factorId": "5005701",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "SMILE",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "재충전",
+      "category": "히든",
+      "factorId": "5005801",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "リフレッシュ",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "밸런스 중시",
+      "category": "히든",
+      "factorId": "5005901",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "バランス重視",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "반골 정신",
+      "category": "히든",
+      "factorId": "5006001",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "反骨精神",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "잭팟",
+      "category": "히든",
+      "factorId": "5006101",
+      "nameVerified": true,
+      "verified": false,
+      "checkedAt": "2026-10-28",
+      "evidence": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90 · 분류/효과 대조",
+      "sources": [
+        {
+          "title": "인벤 한국어 인자 선택 목록",
+          "url": "https://uma.inven.co.kr/dataninfo/friends/?vtype=pc"
+        },
+        {
+          "title": "일본 인자 효과 목록",
+          "url": "https://wikiwiki.jp/vip_umamusu/%E5%9B%A0%E5%AD%90"
+        }
+      ],
+      "note": "명칭·분류 확인 · 한섭 효과 수치와 발동 확률은 미검증",
+      "japaneseName": "ジャックポット",
+      "effectKind": "randomStats"
+    },
+    {
+      "name": "무인도 시나리오",
+      "category": "시나리오",
+      "verified": false,
+      "nameVerified": true,
+      "evidence": "사용자 제공 한섭 계승 화면",
+      "note": "표시명·시나리오 분류 확인 · 상세 효과 미검증"
+    }
+  ],
+  "raceNames": [
+    "페브러리 스테이크스",
+    "타카마츠노미야 기념",
+    "오사카배",
+    "오카상",
+    "사츠키상",
+    "텐노상(봄)",
+    "NHK 마일컵",
+    "빅토리아 마일",
+    "오크스",
+    "일본 더비",
+    "야스다 기념",
+    "타카라즈카 기념",
+    "스프린터스 스테이크스",
+    "추화상",
+    "킷카상",
+    "텐노상(가을)",
+    "엘리자베스 여왕배",
+    "마일 챔피언십",
+    "재팬컵",
+    "챔피언스컵",
+    "한신 쥬버나일 필리스",
+    "아사히배 퓨처리티 스테이크스",
+    "아리마 기념",
+    "호프풀 스테이크스",
+    "제왕상",
+    "재팬 더트 더비",
+    "JBC 레이디스 클래식",
+    "JBC 스프린트",
+    "JBC 클래식",
+    "도쿄 대상전",
+    "가와사키 기념",
+    "아사히배 FS",
+    "전 일본 주니어 우준",
+    "국화상",
+    "호프풀 S",
+    "JD 더비"
+  ],
+  "raceEvidence": "https://gacha-data.com/umamusume/factors/ · 레이스 인자 목록 (한국어명은 로컬 명칭 대응, 상세 효과 미검증)",
+  "specialFactorCounts": {
+    "hidden": 40,
+    "awakening": 11,
+    "gene": 10
+  }
+}

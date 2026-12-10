@@ -1,0 +1,3 @@
+import {preciseSearch} from './precise-search.js';
+import {searchPlans} from './campaign-engine.js';
+onmessage=({data:d})=>{try{postMessage((d.searchMode==='precise'?preciseSearch:searchPlans)(d.runner,null,d.cards,d.owned,d.affinity,{onProgress:out=>postMessage({...out,progress:true}),budgetMs:d.budgetMs,treeDraft:d.treeDraft,selfPairIds:d.selfPairIds,selfPairSwap:d.selfPairSwap,mandatory:d.mandatory,requiredSkills:d.requiredSkills,parentRequiredSkills:d.parentRequiredSkills,skillCatalog:d.skillCatalog,rentalRecord:d.rentalRecord,target:d.target,race:d.race,output:d.output}));}catch(e){postMessage({error:e.message,alternatives:[]});}};

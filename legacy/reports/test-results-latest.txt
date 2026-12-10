@@ -1,0 +1,144 @@
+✔ fast incumbent is emitted before refinement and survives a time limit (112.8205ms)
+✔ upper-bound pruning agrees with exhaustive validated assignments for varied scores and constraints (1931.441ms)
+✔ refinement escapes a beam-search trap and publishes a strictly better result (458.3388ms)
+✔ default comparison uses each rarity full-limit maximum level (26.3261ms)
+✔ stronger same-skill card wins without release-date preference and at most one rental (16.5227ms)
+✔ low-performance rare mandatory skill survives and wrong style never contributes (7.4611ms)
+✔ level change changes performance order, missing values stay null (2.3362ms)
+트윈 터보 184 [
+  '106601', '103102',
+  '102601', '102001',
+  '102601', '103101',
+  '106802'
+] {
+  ownedPool: 54,
+  parentPool: 145,
+  combinations: 85042,
+  beamPerCoverage: 40,
+  lineageLimit: 300
+}
+크로노 제네시스 209 [
+  '113301', '100901',
+  '111601', '101801',
+  '111601', '100901',
+  '101501'
+] {
+  ownedPool: 54,
+  parentPool: 145,
+  combinations: 26620,
+  beamPerCoverage: 40,
+  lineageLimit: 300
+}
+✔ pair/triple use intersection, not pair score addition; repeated character is zero (2.0498ms)
+✔ seven base terms, five G1 edges; planned wins never inflate actual total (3.0397ms)
+✔ red slots enforce capacity, four-grade cap and fixed factors (0.4986ms)
+✔ Korean relation membership complete for every currently released card (6.6139ms)
+✔ required parent overflow and impossible rental configurations rejected (39.9219ms)
+✔ three actual owned runner plans respect direct required parents and generation slot capacity (10395.4782ms)
+✔ generic planner accepts four styles without guides while farming criteria exclude final runner (2829.6413ms)
+✔ same-character requirement and missing ownership fail with explanation (11.4777ms)
+✔ planned projection includes already achieved races (0.4486ms)
+✔ G→D requires 7, C→B requires 1; G→B impossible at start (1.3128ms)
+✔ inheritance thresholds and A cap (0.3383ms)
+✔ mandatory character must be direct parent, not grandparent (2.2515ms)
+✔ foundation preparation uses total inheritance thresholds and shows all four minimum grades (5.0983ms)
+✔ unmet great-great-grandparent farming advice does not create a feasibility warning (1.7236ms)
+✔ 한섭 출시 항목의 이름과 카드명이 모두 연결됨 (5.078ms)
+✔ 같은 캐릭터의 다른 의상은 ID별 한국어 명칭을 유지함 (0.2819ms)
+✔ revision is scoped to the target event and final runner style, not stale pace (2.9544ms)
+✔ article IDs resolve and raw performance uses full level by rarity (28.7819ms)
+✔ preset uses at most one rental and does not mutate existing data (0.8826ms)
+✔ newcomer rental is fixed and release/character conflicts block application (9.7135ms)
+✔ great-grandparent style stars only reach its child and grandchild, with exact deficit (64.5357ms)
+✔ manual off-course red is warned and survives restoration as a draft (27.9014ms)
+✔ partial disconnected draft exports without inventing parent links or cached checks (3.5744ms)
+✔ export range and annotation choice do not mutate the source draft (1.7526ms)
+✔ turf middle plan keeps all six final red factors middle and moves correction to deeper generations (2730.4308ms)
+✔ every farming generation meets start D/B and can produce its target red; every mating has distinct characters (2.2149ms)
+✔ great-grandparents never directly boost final runner, but boost their own grandchildren (1.5512ms)
+✔ four correction slots cannot solve two seven-star deficits; track-specific allowed reds (0.5625ms)
+✔ dirt event can legitimately target dirt factors (1440.326ms)
+✔ saved full lineage is validated and can be restored without trusting cached checks (5.0483ms)
+✔ same input produces same local result with network disabled (3455.032ms)
+✔ no unnecessary great-great-grandparent preparation when grandparent start is already sufficient (2.1201ms)
+✔ zero, one and two direct parent locks preserve required inheritance and ownership rules (4945.4142ms)
+✔ over-limit and missing requirement locks are rejected (2.7131ms)
+✔ same character outfits and same runner cannot be direct parents (222.8674ms)
+✔ registered rental position cannot be overwritten by two pinned parents (11.4531ms)
+✔ pins fail when neither direct parent is owned rather than silently changing the locks (151.157ms)
+✔ image picker preserves each exact released outfit, merges duplicate skill ids and searches outfits (3.7353ms)
+✔ planner and skills agree at every distance boundary, including 1400 and 1500 (3.5901ms)
+✔ optional guide handles missing, malformed and rejected data then recovers (1.4573ms)
+✔ stored main-deck presets have six released distinct supports and exclude their runner (2.4425ms)
+✔ preset initialization retains custom decks and separates Fine comparison from guide default (1.2806ms)
+✔ preset permits one rental only and leaves other missing cards unfilled (0.3562ms)
+✔ course preset preserves explicit skills, legacy requirements and rental history (5.8701ms)
+✔ intentionally empty requirements survive; new profiles may use existing escape defaults (0.5484ms)
+✔ overlapping content finds exact advance and duplicate length (179.4745ms)
+✔ independent images and non-overlapping scroll captures are blocked (143.7724ms)
+✔ reversed scroll order is diagnosed (79.5063ms)
+✔ identical fixed UI with unrelated list content is blocked (84.7323ms)
+✔ flat background and repeated rows are not unique evidence (120.2056ms)
+✔ identical captures cannot silently remove a whole image (62.4354ms)
+✔ three real scroll samples reorder every permutation with two and three overlapping rows (11174.3887ms)
+✔ additional candidates exclude selected cards, their characters and already covered skills; lower rarities are opt-in (6.299ms)
+✔ course mismatch, unknown dynamic conditions, OR alternatives (1.242ms)
+✔ mandatory skills override duplicate penalty but not event bans (0.9298ms)
+✔ gold and lower tier skill family overlap (0.3177ms)
+✔ suggestion excludes runner and duplicate support characters (0.4436ms)
+✔ OR preconditions stay conjunctive with activation conditions (0.3847ms)
+✔ character routes, gold families, bans and no acquisition are distinct (19.9553ms)
+✔ saved metadata classifies passive skills and includes non-preset outfits (48.6383ms)
+✔ rental remains available when owned candidates are exhausted; body skills are not scored twice (0.6464ms)
+✔ owned parent/grandparent exchange compares independently validated full pedigrees (1960.4054ms)
+✔ disabling exchange respects order and a parent skill pin excludes the conflicting direction (1488.4228ms)
+✔ selected own pair requires two distinct owned outfits (0.3003ms)
+✔ boundary supplier requires native turf A and target red aptitude (0.2133ms)
+✔ missing native dirt supplier can use one rental per earlier training and correct native aptitude (1628.0314ms)
+✔ native turf A remains mandatory for foundation suppliers (10141.1421ms)
+✔ per-training ownership rejects two rentals and unowned self parents, not loans in separate stages (0.4716ms)
+✔ display places self branch and own grandparent above rentals without changing logical indices (0.2619ms)
+✔ correction explanation lists style, star totals and actual ancestor identifiers (898.4126ms)
+✔ six required inherited skills fit six slots including an unowned rental while the self branch has an owned parent and grandparent (467.9622ms)
+✔ unmapped skill and original-to-inherited mapping are explicit (0.62ms)
+✔ four unowned required cards use rentals in two different training stages (328.6089ms)
+✔ one owned required card cannot supply both own parent and grandparent (42.6061ms)
+✔ same runner unique cannot satisfy inherited requirement and excessive classic deficits fail (6.0621ms)
+✔ registered rental parent, grandparents and factors stay fixed (148.358ms)
+✔ rental fixed as grandparent applies to previous parent training and keeps all seven historical nodes (150.1046ms)
+✔ slot candidates use full seven terms, preserve other slots and show delta (53.9992ms)
+✔ missing ancestry reports partial score rather than complete total (0.4428ms)
+✔ blue highlights only verified scenario-only skills, never mixed or unknown routes (6.2646ms)
+✔ explicit IDs distinguish Aoharu and URA; missing card routes never infer a scenario (1.2145ms)
+✔ mandatory wrong style cannot score or nominate a card, regardless of acquisition path (2.704ms)
+✔ scenario paths stay visible without claiming selected deck coverage (0.745ms)
+✔ all catalog cards normalize; absent is zero and missing stays null (19.0772ms)
+✔ level validation and conditional bonuses never enter base metrics (1.625ms)
+✔ support slot search matches Korean character and card title, ignoring spaces (1.7561ms)
+✔ support slot search combines type rarity and ownership without mutating candidates (0.6381ms)
+✔ both owned parents may each rent one grandparent in separate training runs (46.6642ms)
+✔ minimum self parent + grandparent keeps final and earlier rental separate (2.6847ms)
+✔ same-branch exchange follows the individual factor lock and never crosses branches (13.362ms)
+✔ registered rental history cannot be overwritten by exact character or factor locks (1.2551ms)
+✔ include matching uses distinct individuals even for equal outfit ids (0.6911ms)
+✔ draft details enforce native turf A and use only next two generations (7.7675ms)
+✔ exact and factor locks are independently modeled (0.3131ms)
+✔ subtree copy maps descendants by path and leaves source intact; exchange rejects overlap (9.9674ms)
+✔ history atomically restores draft, rental origin, and race (1.6584ms)
+✔ partial manual seven and single-node trees roundtrip without Missing parent and retain metadata (2.5163ms)
+✔ all-A runner alone is incomplete, never completed (1.8578ms)
+✔ deeper slot recommendation scores its direct child seven-node training pedigree (34.9273ms)
+✔ enumerator agrees with independent cartesian oracle and cancellation never completes (2.0065ms)
+✔ precise top-six optimum matches brute force through same explicitly bounded foundation validator (60.6556ms)
+✔ copying positional modes to outer generations normalizes to exact; root cannot hold factor locks (1.0517ms)
+✔ sparse restoration keeps red factors at their actual slot indices (2.8601ms)
+✔ precise search preserves exact positions and required direct-parent skills (10.7474ms)
+✔ precise time limit cannot certify optimality or impossibility (14.5975ms)
+ℹ tests 112
+ℹ suites 0
+ℹ pass 112
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 19958.6578

@@ -1,0 +1,8 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {partialAffinity,recommendSlot} from '../dist/slot-recommendations.js';
+import {makeAffinity} from '../dist/campaign-engine.js';
+const cards=Array.from({length:8},(_,i)=>({id:String(i+1),characterId:i+1,aptitudeTurf:7,aptitudeDirt:7,aptitudeShort:7,aptitudeMile:7,aptitudeMiddle:7,aptitudeLong:7,aptitudeRunner:7,aptitudeLeader:7,aptitudeBetweener:7,aptitudeChaser:7}));
+const draft=cards.slice(0,7).map((c,index)=>({index,cardId:c.id,instanceId:'n'+index,mode:'auto',factor:index?{type:'middle',stars:3}:null}));
+const affinityData={groups:[{id:1,point:2,members:[1,8]},{id:2,point:10,members:[1,2,4,5]},{id:3,point:1,members:[1,3,6,7]}]},affinity=makeAffinity(affinityData);
+test('slot candidates use full seven terms, preserve other slots and show delta',()=>{const original=structuredClone(draft),current=partialAffinity(draft,cards,affinity),results=recommendSlot(draft,1,{cards,owned:cards.map(c=>c.id),race:{surface:'turf',distance:2200,style:'2'},affinityData});const candidate=results.find(c=>c.cardId==='8'),changed=structuredClone(draft);changed[1].cardId='8';assert.equal(candidate.score.base,partialAffinity(changed,cards,affinity).base);assert.equal(candidate.delta,candidate.score.base-current.base);assert.deepEqual(draft,original);assert.ok(results.findIndex(c=>c.cardId==='2')<results.findIndex(c=>c.cardId==='8'));});
+test('missing ancestry reports partial score rather than complete total',()=>{const missing=structuredClone(draft);missing[4].cardId='';const score=partialAffinity(missing,cards,affinity);assert.equal(score.complete,false);assert.equal(score.knownTerms,6);});

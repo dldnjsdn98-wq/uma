@@ -1,0 +1,21 @@
+import fs from 'node:fs';
+const p='dist/app.js';let s=fs.readFileSync(p,'utf8');
+s=s.replace("const catalog=await fetch('data/catalog.json').then(r=>r.json());","const catalog=await fetch('data/catalog.json').then(r=>r.json());\nconst ko=await fetch('data/ko.json').then(r=>r.json());\nfor(const type of ['cards','supports'])for(const c of catalog[type])c.ko=ko[type][c.id]||{};\nconst today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());\nlet includeUpcoming=false;\nconst released=c=>Boolean(c.ko.release&&c.ko.release<=today);\nconst available=type=>catalog[type].filter(c=>includeUpcoming||released(c));");
+s=s.replace("const name=c=>c.character?.name||c.name;","const name=c=>c.ko?.name||'한국어 이름 미확인';\nconst title=c=>c.ko?.title||'한국어 명칭 미확인 · ID '+c.id;");
+s=s.replace("const label=c=>`${name(c)} ${c.title||''}`;","const label=c=>`${name(c)} ${title(c)}`;");
+s=s.replaceAll('catalog.cards.length','available(\'cards\').length').replaceAll('catalog.supports.length','available(\'supports\').length');
+s=s.replace('이름 · 의상 · ID 검색 (현재 일본어)','이름 · 의상 · 카드명 · ID 검색');
+s=s.replace('catalog[type].filter(c=>','available(type).filter(c=>');
+// Prevent accidental recursion from replacement above.
+s=s.replace('const available=type=>available(type).filter','const available=type=>catalog[type].filter');
+s=s.replaceAll('esc(c.title)','esc(title(c))');
+s=s.replace('options(catalog.cards,state.slots[i])',"options(catalog.cards.filter(c=>includeUpcoming||released(c)||state.slots.includes(String(c.id))),state.slots[i])");
+s=s.replace("catalog.supports.filter(c=>isOwned(c,'supports'))","available('supports').filter(c=>isOwned(c,'supports'))");
+s=s.replace("i===5?catalog.supports:owned","i===5?available('supports'):owned");
+s=s.replace("render();\n","render();\n");
+s += "\n$('#upcoming').onchange=e=>{includeUpcoming=e.target.checked;render()};\n";
+fs.writeFileSync(p,s);
+let h=fs.readFileSync('dist/index.html','utf8').replace('LOCAL WORKSPACE / FIRST BUILD','내 기기에 저장하는 인자작 작업실');
+h=h.replace('수집 도감은 일섭 포함 · 한섭 출시 여부와 한국어 명칭 검증 중입니다. 자동 최적화와 스크린샷 자동 식별은 아직 준비 중입니다.','한국어 명칭과 한섭 출시일은 GameTora 자료를 연결했습니다. 자동 최적화와 스크린샷 자동 식별은 준비 중입니다.');
+h=h.replace('<section id="stats">','<div class="toolbar"><label><input type="checkbox" id="upcoming"> 미출시·출시일 미확인 항목도 보기</label><small>명칭 출처: <a href="https://gametora.com/ko/umamusume/characters" target="_blank" rel="noopener">GameTora</a></small></div><section id="stats">');
+fs.writeFileSync('dist/index.html',h);

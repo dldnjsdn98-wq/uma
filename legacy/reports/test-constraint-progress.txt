@@ -1,0 +1,22 @@
+✔ turf middle plan keeps all six final red factors middle and moves correction to deeper generations (1477.5488ms)
+✔ every farming generation meets start D/B and can produce its target red; every mating has distinct characters (0.8893ms)
+✔ great-grandparents never directly boost final runner, but boost their own grandchildren (6.5754ms)
+✔ four correction slots cannot solve two seven-star deficits; track-specific allowed reds (3.5608ms)
+✔ dirt event can legitimately target dirt factors (1178.5935ms)
+✔ saved full lineage is validated and can be restored without trusting cached checks (3.2881ms)
+✔ same input produces same local result with network disabled (2230.0584ms)
+✔ no unnecessary great-great-grandparent preparation when grandparent start is already sufficient (2.6501ms)
+✔ zero, one and two direct parent locks preserve required inheritance and ownership rules (3112.6612ms)
+✔ over-limit and missing requirement locks are rejected (0.7097ms)
+✔ same character outfits and same runner cannot be direct parents (126.8011ms)
+✔ registered rental position cannot be overwritten by two pinned parents (7.6689ms)
+✔ pins fail when neither direct parent is owned rather than silently changing the locks (120.3889ms)
+✔ image picker preserves each exact released outfit, merges duplicate skill ids and searches outfits (4.0616ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5142.5364

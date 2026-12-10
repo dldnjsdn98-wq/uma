@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {isSkillBanned,applyEventOverrides} from '../dist/event-rules.js';
+import {compatibility} from '../dist/recommendation-engine.js';
+import {makeCatalog,classifyFactor} from '../dist/factor-engine.js';
+import {courseBadge} from '../dist/factor-receipt-view.js';
+const event=JSON.parse(fs.readFileSync('dist/data/events.json')).events.find(e=>e.id==='cm39'),skills=JSON.parse(fs.readFileSync('dist/data/skills.json')).skills,catalog=makeCatalog(skills,[]);
+test('한국 서버 공식 발동 무효 55종, 계승형 5종을 보존',()=>{assert.equal(event.banned.length,55);assert.equal(event.banPolicy.inheritedOnly.length,5);assert.match(event.banPolicy.source,/kakaogames\.oqupie\.com/);for(const name of event.banPolicy.inheritedOnly){const versions=skills.filter(s=>s.name===name);assert.ok(versions.some(s=>s.inherited));for(const s of versions)assert.equal(isSkillBanned(s,event),s.inherited,name);}});
+test('금지 계승 스킬은 녹인자 버튼에도 금지, 본체 고유·진화는 대상에서 제외',()=>{for(const name of event.banPolicy.inheritedOnly){const result=classifyFactor({name,stars:2,reviewed:true},catalog,event,'2');assert.equal(result.category,'녹인자');assert.equal(result.status,'불일치');assert.equal(courseBadge(result),'금지');assert.ok(result.infoSources.some(s=>s.url===event.banPolicy.source));}assert.equal(isSkillBanned({name:'혜안',rarity:6,inherited:false},event),false);assert.equal(isSkillBanned({name:'혜안',rarity:2,inherited:false},event),true);});
+test('공백·중점·영문 대소문자 차이로 계승 금지를 우회하지 않음',()=>{assert.equal(isSkillBanned({name:'Drain for Rose',inherited:true,rarity:1},event),true);assert.equal(isSkillBanned({name:'당신을 · 뒤쫓아서',inherited:true,rarity:1},event),true);assert.equal(compatibility({name:'Adventure of 564',inherited:true,rarity:1,conditions:[]},event,'2').banned,true);});
+test('오래된 사용자 마장 수정값은 유지하면서 공식 금지 규칙은 최신 목록 적용',()=>{const custom={...event,season:3,banned:[],banPolicy:undefined};const result=applyEventOverrides(event,custom);assert.equal(result.season,3);assert.equal(result.banned.length,55);assert.equal(result.banPolicy.inheritedOnly.length,5);assert.equal(custom.banned.length,0);});

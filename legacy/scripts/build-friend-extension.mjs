@@ -1,0 +1,10 @@
+import fs from 'node:fs';
+import {makeCatalog} from '../dist/factor-engine.js';
+const read=n=>JSON.parse(fs.readFileSync('dist/data/'+n+'.json','utf8'));
+const skills=read('skills'),extra=read('factor-catalog'),details=read('factor-details');
+const catalog=makeCatalog(skills.skills,[...details.entries.filter(f=>f.localized!==false),...extra.entries,...extra.raceNames.map(name=>({name,category:'경기장'}))]);
+fs.writeFileSync('chrome-extension/catalog.js','globalThis.InjaFriendCatalog=new Map('+JSON.stringify([...catalog].map(([key,v])=>[key,{name:v.name,category:v.category}]))+');\n');
+const engine=fs.readFileSync('dist/friend-factor-engine.js','utf8').replace(/^import .*;\r?\n/,'').replace(/export /g,'');
+const helpers=`const normalizeName=s=>String(s??'').normalize('NFKC').replace(/[\\s·・]/g,'').replace(/◯/g,'○').toLowerCase();\nconst identify=(name,catalog)=>catalog.get(normalizeName(name));\nconst validStars=n=>Number.isInteger(n)&&n>=1&&n<=3;\nconst colorCategories=['청인자','적인자','녹인자'];\n`;
+fs.writeFileSync('chrome-extension/engine.js',`globalThis.InjaFriendEngine=(()=>{\n${helpers}${engine}\nreturn {parseFriendHTML,summarizeFriend,matchesFriend,recentCutoff,invenCategories};\n})();\n`);
+console.log('Chrome 확장프로그램 엔진·분류 사전 생성 완료');

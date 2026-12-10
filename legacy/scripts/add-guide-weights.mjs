@@ -1,0 +1,11 @@
+import fs from 'node:fs';
+const p='dist/data/events.json',d=JSON.parse(fs.readFileSync(p));d.events[0].recommendedByStyle={'3':['뒤처지기 방지','원 찬스','추월 확정 태세']};d.events[0].guideNote='선입 공략의 가속 후보를 참고한 가중치. 순위·발동 위치에 따른 유효성은 별도 확인.';
+fs.writeFileSync(p,JSON.stringify(d));
+let s=fs.readFileSync('dist/recommendation-engine.js','utf8');
+s=s.replace('book=bookmarks.includes(s.id);const score=',"book=bookmarks.includes(s.id),guide=(event.recommendedByStyle?.[String(style)]||[]).some(n=>clean(n)===clean(s.name));const score=");
+s=s.replace('(book?60:5+fit.matches*8)','(book?60:(guide?40:5+fit.matches*8))');
+s=s.replace('...s,fit,duplicate,must,book,score','...s,fit,duplicate,must,book,guide,score');
+fs.writeFileSync('dist/recommendation-engine.js',s);
+let ui=fs.readFileSync('dist/recommendations.js','utf8');
+ui=ui.replace("${s.duplicate?' · 본육성 덱에서 같은 계열 획득 가능':''}","${s.guide?' · 연결한 공략의 추천 후보':''}${s.duplicate?' · 본육성 덱에서 같은 계열 획득 가능':''}");
+fs.writeFileSync('dist/recommendations.js',ui);

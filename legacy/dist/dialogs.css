@@ -1,0 +1,121 @@
+/* Shared workshop panels. Keep game information in the foreground. */
+body dialog:is(.tw-dialog,.inheritance-dialog,.deck-detail-dialog){border:1px solid #b8c6bd;border-radius:12px;background:#f5f3ec;color:#273c35;box-shadow:0 24px 80px #102c3860;width:min(880px,94vw);max-height:90dvh;padding:0}
+body dialog::backdrop{background:#122a35a3;backdrop-filter:blur(3px)}
+body dialog:is(.tw-dialog,.inheritance-dialog,.deck-detail-dialog)>header{background:#214e47;color:#fffdf3;border:0;border-top:4px solid #b4c99b;padding:14px 22px;min-height:66px;box-sizing:border-box}
+body dialog>header :is(h2,h3,strong){font-size:18px;letter-spacing:-.04em;font-weight:750;margin:0}
+body dialog>header button{border:1px solid #ffffff45;background:transparent;color:#fffdf3;min-height:34px;border-radius:6px;padding:7px 12px}
+body dialog>header button:hover{background:#ffffff18}
+body dialog :is(button,input,select,textarea){font-family:inherit}
+body dialog :is(input[type=search],input:not([type]),textarea,select){border:1px solid #c5cec6;border-radius:6px;background:#fffefa;color:#263e36;box-shadow:none;box-sizing:border-box}
+body dialog input[type=search]{min-height:42px;padding:10px 12px}
+body dialog button{border-radius:6px;box-shadow:none;transition:background .12s,border-color .12s}
+body dialog button:focus-visible,body dialog summary:focus-visible{outline:3px solid #c59d4a;outline-offset:2px}
+body dialog :is(p,small){line-height:1.6}
+body dialog :is(.inheritance-body,.deck-detail-body,[data-dialog-content]){padding:20px 22px}
+body .tw-dialog .tw-recommend-header{top:-20px;margin:-20px -22px 0;padding:16px 22px 12px;background:#f5f3ec;border-bottom:1px solid #d2d8cb;box-shadow:0 3px 8px #273c3508}
+body .tw-dialog .tw-recommend-modes{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:4px;background:#e7e9df;border:1px solid #d3dacb;border-radius:8px}
+body .tw-dialog .tw-recommend-modes button{background:transparent;border:0;color:#59675c;min-height:40px;font-size:14px}
+body .tw-dialog .tw-recommend-modes button[aria-pressed=true]{background:#fffefa;color:#204d3e;box-shadow:0 1px 4px #223e3620;font-weight:800}
+body dialog .dialog-help{font-size:12px;color:#637068;margin:10px 0;border:0;background:transparent}
+body dialog .dialog-help>summary{cursor:pointer;font-weight:600;padding:4px 0;color:#52685b}
+body dialog .dialog-help p{margin:8px 0;max-width:72ch}
+body .tw-dialog [data-rebuild-tools]:not([hidden]){gap:6px;margin:8px 0}
+body .tw-dialog [data-rebuild-tools] :is(button,select){padding:6px 8px;font-size:12px;min-height:32px}
+body .tw-dialog [data-rebuild-tools] label{font-size:12px;color:#637068}
+body .tw-dialog [data-rebuild-status]{color:#335b4a;font-size:12px;margin:6px 0;font-variant-numeric:tabular-nums}
+body .tw-dialog [data-rebuild-status]:empty{display:none}
+body .tw-dialog .tw-recommend-header>label{display:block;font-size:0;margin-top:8px}
+body .tw-dialog input[data-candidate-query]{font-size:14px;margin:0}
+body .tw-dialog .tw-dialog-footer{flex:0 0 auto;margin:0;padding:12px 22px;background:#fffefa;border-top:1px solid #c9d3c6}
+body .tw-dialog [data-selected-candidate]{font-size:13px;color:#42584b}
+body .tw-dialog [data-apply-selected]{background:#245a46;color:white;border:1px solid #245a46;padding:10px 18px;min-height:40px}
+body .tw-dialog [data-apply-selected]:disabled{background:#e1e5da;color:#6e7c6f;border-color:#d5dccf;opacity:1}
+body .tw-dialog .tw-list-heading{display:flex;justify-content:space-between;align-items:center;margin:18px 0 10px;font-size:14px}
+body .tw-dialog .tw-list-heading small{font-size:11px;font-weight:400;color:#66766a}
+body .tw-dialog article.tw-recommendation{display:block;background:#fffefa;border:1px solid #dce0d4;border-radius:8px;margin:7px 0;padding:0;overflow:hidden}
+body .tw-dialog article.tw-recommendation:hover{border-color:#99af91;background:#fcfff7}
+body .tw-dialog article.tw-recommendation.is-selected{border-color:#427658;box-shadow:inset 3px 0 #427658;background:#f2f8e9}
+body .tw-dialog .tw-candidate-main{display:flex;align-items:center;gap:12px;padding:10px 14px;cursor:pointer;margin:0;width:100%;box-sizing:border-box}
+body .tw-dialog .tw-candidate-main input{margin:0;accent-color:#386e4d;flex:0 0 auto}
+body .tw-dialog .tw-rank{width:22px;text-align:center;color:#8b977f;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+body .tw-dialog .tw-candidate-portrait{width:52px;height:58px;object-fit:contain;flex:0 0 auto;background:#eff1e5;border-radius:5px}
+body .tw-dialog .tw-candidate-identity{flex:1;min-width:0}
+body .tw-dialog .tw-candidate-identity>strong{font-size:15px;display:block;color:#263b34}
+body .tw-dialog .tw-outfit{display:block;color:#697665;font-size:11px;line-height:1.5}
+body .tw-dialog .tw-tags{display:flex;gap:5px;margin-top:5px;flex-wrap:wrap}
+body .tw-dialog .tw-tags>span{font-size:10px;padding:1px 6px;border:1px solid #e0e4d7;background:#f5f6ed;border-radius:3px;color:#637458}
+body .tw-dialog .tw-candidate-score{display:block;flex:0 0 auto;min-width:80px;text-align:right;margin:0;color:#284b37;font-variant-numeric:tabular-nums;white-space:nowrap}
+body .tw-dialog .tw-candidate-score>b{font-size:27px;letter-spacing:-1px;line-height:1.2}
+body .tw-dialog .tw-candidate-score>span{font-size:11px;margin-left:3px;font-weight:400}
+body .tw-dialog .tw-candidate-score>small{font-size:12px;color:#7a806f;line-height:1.4}
+body .tw-dialog .tw-candidate-score>small.positive{color:#28734e}
+body .tw-dialog .tw-candidate-score small span{font-size:10px;font-weight:400}
+body .tw-dialog .tw-row-details{padding:0 14px 8px 68px;font-size:12px;color:#945d36}
+body .tw-dialog .tw-row-details summary{cursor:pointer}
+body .tw-dialog .tw-row-details ul{margin:6px 0;padding-left:18px;line-height:1.65}
+body .tw-dialog .tw-local-score{display:block;padding:0 14px 8px 68px;color:#6b756a;font-size:11px}
+body .tw-dialog article.tw-correction-impossible,body .tw-dialog article.tw-correction-impossible:hover{background:#fff0ec;border-color:#d49a8c}
+body .tw-dialog article.tw-correction-impossible .tw-tags>span{background:#ffe1d9;color:#993f32;border-color:#efc7bc}
+body .tw-dialog :is([data-pending-candidates],[data-invalid-candidates])>summary{padding:16px 3px;font-size:13px;color:#7a6c55;cursor:pointer}
+body dialog .dialog-section{border-top:1px solid #d8ddcf;margin-top:16px}
+body dialog .dialog-section>summary{padding:15px 0;font-weight:700;font-size:14px;cursor:pointer}
+body dialog .dialog-section-body{padding:0 0 14px;display:flex;gap:8px;flex-wrap:wrap}
+body dialog .dialog-section-body>label{display:block;width:100%;font-size:12px}
+body dialog .dialog-section-body textarea{margin-top:6px;padding:10px}
+body .tw-dialog .tw-table{background:#fffefa;border:1px solid #d9dfd0;border-radius:7px;margin:12px 0}
+body .tw-dialog table{font-size:12px;min-width:640px}
+body .tw-dialog th{background:#e9eddf;color:#496047;font-weight:650}
+body .tw-dialog td,body .tw-dialog th{padding:9px 10px;border-bottom:1px solid #e7eadf;white-space:nowrap}
+body .tw-dialog tr:last-child td{border-bottom:0}
+body .tw-dialog .tw-choices{grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;max-height:none;overflow:visible}
+body .tw-dialog .tw-choices button{padding:10px;background:#fffefa;border-color:#d7ddcf;min-height:76px}
+body .tw-dialog .tw-choices button:hover{background:#f0f6e7;border-color:#829b72}
+body .tw-dialog .tw-choices img{width:48px;height:56px;object-fit:contain}
+body .tw-dialog .tw-choices small{color:#738269;font-size:11px}
+body .inheritance-dialog{width:min(820px,94vw)}
+body .inheritance-dialog .inheritance-option{border-radius:7px;background:#fffefa;border:1px solid #d6ddce;padding:14px;min-height:120px}
+body .inheritance-dialog .inheritance-option>strong{font-size:14px;color:#294f3d;border-bottom:1px solid #e5e8dc;padding-bottom:8px}
+body .inheritance-dialog .inheritance-option:hover{background:#f0f6e7;border-color:#829b72}
+body .inheritance-dialog .inheritance-option[aria-pressed=true]{border:2px solid #517b4e;background:#eff6e5}
+body .inheritance-dialog .inheritance-portrait{border-radius:5px;background:#edf0e1}
+body .inheritance-dialog .inheritance-owner{font-size:12px}
+body .inheritance-dialog .inheritance-owner small{font-size:10px}
+body .inheritance-body>p[role=status]{display:inline-block;font-size:12px;color:#6a7862;margin:4px 14px 4px 0}
+body .inheritance-body>button{font-size:12px;padding:5px 9px}
+body .deck-detail-dialog .panel{background:transparent;border:0;padding:0;box-shadow:none}
+body .deck-detail-dialog .panel>h2,body .deck-detail-dialog .panel>h3:first-child{display:none}
+body .deck-detail-dialog>input{background:#fffefa;margin:14px 22px 0}
+body .deck-detail-dialog .skill-item{background:#fffefa;border:1px solid #d9dfd1;border-radius:7px;padding:12px;margin:7px 0}
+body .deck-detail-dialog .skill-item h4{font-size:14px;margin:0 0 5px}
+body .deck-detail-dialog table{background:#fffefa;font-size:12px}
+body .deck-detail-dialog :is(th,td){padding:10px;border-bottom:1px solid #e0e6d8}
+body .deck-detail-dialog th{background:#e9eddf;color:#496047}
+body .deck-detail-dialog .skill-item.skill-passive{background:#e5f4e8;border-color:#70a77c;color:#163e23}
+body .deck-detail-dialog .skill-item.skill-special{background:#e8f1ff;border-color:#7396c3;color:#193b68}
+body .tw-dialog .tw-person-heading{display:flex;align-items:center;gap:12px;font-size:17px;margin:18px 0 10px}
+body .tw-dialog .tw-person-heading img{width:52px;height:60px;object-fit:contain;background:#e7ecde;border-radius:6px}
+@media(max-width:600px){
+ body dialog:is(.tw-dialog,.inheritance-dialog,.deck-detail-dialog){width:96vw;max-height:94dvh}
+ body dialog:is(.tw-dialog,.inheritance-dialog,.deck-detail-dialog)>header{padding:10px 14px;min-height:56px}
+ body dialog :is(.inheritance-body,.deck-detail-body,[data-dialog-content]){padding:14px}
+ body .tw-dialog .tw-recommend-header{margin:-14px -14px 0;top:-14px;padding:12px 14px}
+ body .tw-dialog .tw-dialog-footer{padding:10px 14px}
+ body .tw-dialog .tw-candidate-main{gap:7px;padding:9px}
+ body .tw-dialog .tw-rank{display:none}
+ body .tw-dialog .tw-candidate-portrait{width:40px;height:48px}
+ body .tw-dialog .tw-candidate-identity>strong{font-size:13px}
+ body .tw-dialog .tw-candidate-score{min-width:60px}
+ body .tw-dialog .tw-candidate-score>b{font-size:23px}
+ body .tw-dialog .tw-candidate-score small span{display:none}
+ body .tw-dialog .tw-recommend-action{gap:8px}
+ body .tw-dialog [data-selected-candidate]{font-size:11px}
+ body .tw-dialog [data-apply-selected]{font-size:12px;padding:9px 12px}
+ body .tw-dialog .tw-choices{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body .tw-dialog .tw-choices button{font-size:11px;gap:5px;padding:7px}
+ body .tw-dialog .tw-choices img{width:34px}
+}
+
+/* Light-header dialogs need their own high-contrast close controls. */
+body dialog:is(.guide-dialog,.page-help-dialog)>header{position:relative;flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#f5f1f9;color:#493e52}
+body dialog:is(.guide-dialog,.page-help-dialog)>header button{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-width:64px;min-height:38px;background:#625078;color:#fff;border:1px solid #49375f;font-weight:800;opacity:1}
+body dialog:is(.guide-dialog,.page-help-dialog)>header button:hover{background:#49375f}

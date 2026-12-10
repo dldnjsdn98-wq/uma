@@ -1,0 +1,22 @@
+import fs from 'node:fs';
+const read=p=>JSON.parse(fs.readFileSync(p,'utf8').replace(/^\uFEFF/,'')),raw=read('data/raw/gametora/skills.json'),ko=read('data/raw/gametora/ko-skills.json'),bundle=read('dist/data/skills.json'),factors=read('data/raw/gametora/factors.json'),manifest=read('data/raw/gametora/manifest.json');
+const localized=new Map(ko.map(s=>[String(s.id),s])),index=new Map();
+for(const s of raw){const k=localized.get(String(s.id)),merged={...s,...k,...s.loc?.ko,...k?.loc?.ko,koDescription:s.loc?.ko?.desc_ko||s.desc_ko||k?.desc_ko};index.set(String(s.id),merged);const gene={...s.gene_version,...k?.gene_version,...s.loc?.ko?.gene_version,...k?.loc?.ko?.gene_version};if(gene.id)index.set(String(gene.id),{...gene,...gene.loc?.ko,koDescription:s.loc?.ko?.gene_version?.desc_ko||s.gene_version?.desc_ko||k?.gene_version?.desc_ko,jpname:s.jpname,inherited:true,parentId:String(s.id)});}
+for(const s of ko)if(!index.has(String(s.id)))index.set(String(s.id),s);
+const details=[];for(const s of bundle.skills){const source=index.get(s.id),groups=source?.condition_groups||[];details.push({id:s.id,name:s.name,japaneseName:source?.jpname||null,localized:s.localized,inherited:s.inherited,rarity:s.rarity,description:source?.koDescription||source?.desc_ko||s.description,cost:typeof source?.cost==='number'?source.cost:null,groups:structuredClone(groups),source:'https://gametora.com/ko/umamusume/skills',region:'GameTora 한섭 지역 덮어쓰기 우선 · 미제공 필드는 기본 원본',status:groups.length?'collected':'missing'});}
+const skillNames=new Map(details.map(s=>[Number(s.id),s.name]));
+const conditionDefinitions=read('data/raw/gametora/static-skill_conditions.json');
+const skillData={version:1,checkedAt:'2026-10-28',source:'https://gametora.com/ko/umamusume/skills',sourceData:'https://gametora.com/data/umamusume/skills.'+manifest.skills+'.json',durationSource:'https://umamusu.wiki/Game%3AMechanics#Skill_Duration',notes:['기본 지속시간과 거리 보정 시간을 구분합니다. 실제 발동 타이밍·분기·연장 조건은 별도입니다.','포인트는 스킬 단독 기본 비용이며 하위 스킬 누적·힌트 할인 전입니다.','유효 마신차는 별도 u-tools 기본 가정 참조 자료이며 합산하지 않습니다.'],conditionDefinitions,skills:details};
+fs.writeFileSync('dist/data/skill-details.json',JSON.stringify(skillData));
+const old=read('dist/data/factor-catalog.json'),known=new Map(old.entries.map(f=>[f.name,f]));
+const entries=[];for(const [kind,rows]of Object.entries(factors))for(const f of rows){
+ const name=f.name_ko||f.name_ja||f.name_en||f.id,number=Number(f.id),special=number>=50011&&number<=50061;
+ const category=kind==='blue'?'청인자':kind==='pink'?'적인자':f.type===3?'녹인자':kind==='race'?'경기장':kind==='scenario'||f.type===6?'시나리오':kind==='skill'?'스킬':/유전자$/.test(name)?'유전자':special?(number<=50021?'각성':'히든'):'기타';
+ const previous=known.get(name),hints=[...new Set(f.effects.filter(e=>e.type===41||e.type===51).flatMap(e=>e.value_1).map(Number))];
+ entries.push({name,category,localized:Boolean(f.name_ko),japaneseName:f.name_ja,factorId:f.id,rawEffects:f.effects,rawType:f.type,kind,verified:previous?.verified||false,nameVerified:Boolean(f.name_ko),...(previous||{}),hintSkillIds:hints,hintSkill:hints.length===1?skillNames.get(hints[0]):previous?.hintSkill,evidence:'GameTora 인자 원본 효과표 · '+(previous?.evidence||''),sources:[{title:'GameTora 인자 효과 원본',url:'https://gametora.com/data/umamusume/factors.'+manifest.factors+'.json'},...(previous?.sources||[])],rawName:name});
+}
+const byName=new Map(entries.map(e=>[e.name,e]));for(const s of details.filter(s=>s.inherited&&s.localized))if(!byName.has(s.name)){const e={name:s.name,category:'녹인자',localized:true,skillId:s.id,hintSkillIds:[Number(s.id)],rawEffects:[],evidence:'GameTora 한국어 고유 계승 스킬',sources:[{title:'GameTora 스킬 목록',url:s.source}],verified:true};entries.push(e);byName.set(e.name,e);}
+const result={version:1,checkedAt:'2026-10-28',source:'https://gametora.com/data/umamusume/factors.'+manifest.factors+'.json',notes:['효과표의 수치는 발동 시 가능한 값 후보이며 별 수별 확정값이나 확률이 아닙니다.','본체 고유와 계승 스킬의 성능·금지 규칙을 구분합니다.','한국어 미제공 항목도 원본명·ID와 함께 보존하며 기본 도감에서는 숨깁니다.'],entries};
+fs.writeFileSync('dist/data/factor-details.json',JSON.stringify(result));
+const audit={checkedAt:result.checkedAt,skills:details.length,withGroups:details.filter(s=>s.groups.length).length,withCost:details.filter(s=>s.cost!==null).length,factors:entries.length,koreanFactors:entries.filter(f=>f.localized).length,factorGroups:Object.fromEntries([...new Set(entries.map(f=>f.category))].map(c=>[c,entries.filter(f=>f.category===c).length]))};
+fs.writeFileSync('dist/data/factor-information-audit.json',JSON.stringify(audit,null,2));console.log(audit);

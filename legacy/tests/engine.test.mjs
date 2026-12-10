@@ -1,0 +1,4 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {requiredStars,startGrade,validatePedigree} from '../dist/engine.js';
+test('G→D requires 7, C→B requires 1; G→B impossible at start',()=>{assert.equal(requiredStars(1,4),7);assert.equal(requiredStars(5,6),1);assert.equal(requiredStars(1,6),null);assert.equal(requiredStars(7,6),0)});
+test('inheritance thresholds and A cap',()=>{assert.equal(startGrade(1,6),3);assert.equal(startGrade(1,7),4);assert.equal(startGrade(7,18),7)});
+test('mandatory character must be direct parent, not grandparent',()=>{const cards=Array.from({length:7},(_,i)=>({id:String(i+1),characterId:i+1}));assert.equal(validatePedigree(['1','2','3','4','5','6','7'],cards,['4']).length,1);assert.equal(validatePedigree(['1','2','3','4','5','6','7'],cards,['2']).length,0)});

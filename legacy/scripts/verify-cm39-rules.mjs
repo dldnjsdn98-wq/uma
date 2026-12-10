@@ -1,0 +1,11 @@
+import fs from 'node:fs';
+const path='dist/data/events.json',data=JSON.parse(fs.readFileSync(path)),event=data.events.find(e=>e.id==='cm39'),source='https://kakaogames.oqupie.com/portals/1576/articles/57861';
+const response=await fetch(source);if(!response.ok)throw Error('HTTP '+response.status);const html=await response.text();
+const normalize=s=>s.normalize('NFKC').replace(/&nbsp;|&#160;|[\s·・]/g,'').toLowerCase();
+const text=normalize(html.replace(/<[^>]*>/g,' '));
+const missing=event.banned.filter(n=>!text.includes(normalize(n)));if(missing.length)throw Error('공식 목록 대조 실패: '+missing.join(', '));
+const inheritedOnly=['당신을・뒤쫓아서','최상이어라','Adventure of 564','Drain for rose','Spooky-Scary-Happy'];
+event.banPolicy={name:'디버프 없음',source,checkedAt:'2026-10-28',inheritedOnly,exemptOriginalUniqueAndEvolution:true,notice:'계승 스킬 5종 및 노말·레어 50종은 발동 무효. 본체 고유·진화 스킬은 제외.'};
+data.checkedAt='2026-10-28';fs.writeFileSync(path,JSON.stringify(data)+'\n');
+fs.mkdirSync('data/private/factor-research',{recursive:true});fs.writeFileSync('data/private/factor-research/cm39-official-rules.html',html);
+console.log('공식 금지 스킬 대조',event.banned.length,'종 / 계승',inheritedOnly.length,'종');

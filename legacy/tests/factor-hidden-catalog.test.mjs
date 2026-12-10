@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {makeCatalog,classifyFactor,normalizeName} from '../dist/factor-engine.js';
+import {courseBadge} from '../dist/factor-receipt-view.js';
+const data=JSON.parse(fs.readFileSync('dist/data/factor-catalog.json')),skills=JSON.parse(fs.readFileSync('dist/data/skills.json')).skills;
+const catalog=makeCatalog(skills,[...data.entries,...data.raceNames.map(name=>({name,category:'경기장'}))]),event={status:'confirmed',ground:1,distance:2200,track:10009,turn:1,season:3,weather:2,condition:2};
+const classify=name=>classifyFactor({name,stars:2,reviewed:true},catalog,event,'2');
+test('한국어 히든 40·각성 11·유전자 10종은 고유 ID와 출처를 보존',()=>{for(const [category,count] of [['히든',40],['각성',11],['유전자',10]]){const rows=data.entries.filter(f=>f.category===category);assert.equal(rows.length,count);assert.equal(new Set(rows.map(r=>r.factorId)).size,count);assert.ok(rows.every(r=>r.nameVerified&&r.sources.length>=2&&r.verified===false));}assert.equal(new Set(data.entries.map(f=>normalizeName(f.name))).size,data.entries.length);});
+test('실사진의 각성·여행자·JD 더비·시나리오가 미분류로 남지 않음',()=>{for(const [name,category] of [['가을 각성','각성'],['반시계(좌) 방향 각성','각성'],['여행자','히든'],['JD 더비','경기장'],['무인도 시나리오','시나리오']])assert.equal(classify(name).category,category,name);});
+test('각성 힌트의 방향·계절과 유전자 적성 불일치만 비유효, 랜덤 능력치 히든은 유지',()=>{for(const name of ['반시계(좌) 방향 각성','봄 각성','더트 유전자','마일 유전자'])assert.equal(courseBadge(classify(name)),'비유효',name);for(const name of ['시계(우) 방향 각성','가을 각성','중거리 유전자','여행자','S2000'])assert.equal(courseBadge(classify(name)),'',name);assert.match(classify('여행자').effect,/무작위 능력치/);assert.match(classify('가을 각성').effect,/가을 우마무스메/);assert.equal(classify('여행자').status,'확인 필요');});
+test('히든과 각성은 일반 스킬과 구분하며 추정 획득 조건은 검증으로 승격하지 않음',()=>{for(const name of ['태양계','쌩쌩','잭팟','재충전'])assert.equal(classify(name).category,'히든');assert.equal(classify('가을 각성').status,'확인 필요');assert.match(classify('여행자').conditionHint,/미확정/);assert.match(classify('S2000').conditionHint,/유저 조사/);});

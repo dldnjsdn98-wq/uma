@@ -1,0 +1,20 @@
+import fs from 'node:fs';
+let p='dist/app.js',s=fs.readFileSync(p,'utf8');s="import {campaignPanel,selectCampaignRunner} from './campaign.js';\n"+s;
+s=s.replace("let tab='cards'","if(!state.campaignRevision){await selectCampaignRunner(state,'100202');state.campaignRevision=1;await write('profile',state);}\nlet tab='cards'");
+s=s.replace('basePlanner();',`basePlanner();
+campaignPanel({root:$('#content'),state,save,catalog,available,label,apply:view=>document.querySelector('[data-tab="'+view+'"]').click()});`);
+s=s.replace('현재는 수동 설계·필수 부모 검증 단계입니다. 상성 최적화, 대여 이력 및 인자별 실제 배분 검증은 준비 중입니다.','공략 기반 후보안은 위에서 적용할 수 있습니다. 총상성 최적화, 대여 인자의 실제 보유 및 각 세대의 기초 계승원 충족은 추가 검증이 필요합니다.');
+fs.writeFileSync(p,s);
+p='dist/recommendations.js';s=fs.readFileSync(p,'utf8');s="import {getCampaign,selectCampaignRunner} from './campaign.js';\n"+s;
+s=s.replace("const event=events.events.find(e=>e.id===r.event)||events.events[0];","const guide=await getCampaign();\n const event=structuredClone(events.events.find(e=>e.id===r.event)||events.events[0]);\n const guideGroup=r.event==='cm39'?guide.groups[r.pace==='escape'?'escape':r.style==='2'?'leader':'none']:null;\n if(guideGroup)event.recommendedByStyle={...event.recommendedByStyle,[r.style]:guideGroup.recommended.map(s=>s.name)};");
+s=s.replace("root.querySelector('#rec-event').onchange=",`const goalPanel=document.createElement('div');goalPanel.className='panel';root.prepend(goalPanel);
+ goalPanel.innerHTML='<h2>11월 챔미 확정 주자</h2><div class="toolbar">'+guide.runners.map(x=>'<button data-goal-runner="'+x.id+'">'+x.name+' · '+(x.pace==='escape'?'대도주':'선행')+'</button>').join('')+'</div><p>주자별 본육성 덱·북마크·필수 스킬을 따로 유지합니다. 대도주는 화면에서 구분하며 일반 스킬 조건 판정에서는 도주 조건을 사용합니다. 대도주 전용 순위·경합·회복 시뮬레이션은 미구현입니다.</p>';
+ goalPanel.querySelectorAll('[data-goal-runner]').forEach(b=>b.onclick=async()=>{await selectCampaignRunner(state,b.dataset.goalRunner);await save();redraw()});
+ if(guideGroup){const rInfo=guide.runners.find(x=>x.id===r.runner);const panel=document.createElement('div');panel.className='panel';goalPanel.after(panel);
+ panel.innerHTML='<h3>'+ (r.pace==='escape'?'대도주':'선행')+' 공략 기본값</h3><p>'+escape(guideGroup.note)+'</p><p>'+escape(rInfo?.condition||'')+'</p><p><a href="'+guideGroup.source+'" target="_blank" rel="noopener">해당 각질 공략</a> · <a href="'+guide.scenario.source+'" target="_blank" rel="noopener">무인도 시나리오 도움말</a></p><p>조건부 후보 (자동 필수 아님): '+guideGroup.conditional.map(x=>escape(x.name)).join(' · ')+'</p><h3>공략의 인자작용 서포트 후보</h3><p>본육성 덱 예시와 구분한 목록입니다. 보유·출시 여부를 적용하며 실제 육성 대상과 같은 캐릭터 카드는 사용할 수 없습니다.</p><div class="recommend-cards">'+guide.factorSupports.map(id=>available('supports').find(c=>String(c.id)===id)).filter(Boolean).map(c=>'<div class="recommend-card"><img src="assets/supports/'+c.id+'.png" alt="'+escape(label(c))+'"><strong>'+escape(label(c))+'</strong><p>'+(isOwned(c,'supports')?'보유':'미보유 · 대여 후보')+'</p></div>').join('')+'</div><a href="'+guide.sources[0]+'" target="_blank" rel="noopener">인자작 서포트 목록 근거</a>';
+ }
+ const paceOption=document.createElement('option');paceOption.value='escape';paceOption.textContent='대도주';root.querySelector('#rec-style').prepend(paceOption);if(r.pace==='escape')root.querySelector('#rec-style').value='escape';
+ root.querySelector('#rec-event').onchange=`);
+s=s.replace("r.style=e.target.value;await save();redraw()","r.pace=e.target.value==='escape'?'escape':'normal';r.style=e.target.value==='escape'?'1':e.target.value;await save();redraw()");
+s=s.replace("r.runner=e.target.value;await save();redraw()","r.runner=e.target.value;r.pace='normal';await save();redraw()");
+fs.writeFileSync(p,s);
