@@ -767,9 +767,7 @@ function EventsTab({ onEditDeck }: { onEditDeck: () => void }) {
       ))}
       {!owners.length && <EmptyState icon="info" title={m.events.noData} />}
       <Unresolved kind="event" />
-      {d.attribution && (
-        <p class="uma-muted">{d.attribution}</p>
-      )}
+      {d.attribution && <p class="uma-muted">{d.attribution}</p>}
     </div>
   );
 }
@@ -908,9 +906,7 @@ function HelperTab() {
           );
         })}
       </ul>
-      {d?.attribution && (
-        <p class="uma-muted">{d.attribution}</p>
-      )}
+      {d?.attribution && <p class="uma-muted">{d.attribution}</p>}
       <EventPickDialog
         open={pick}
         onClose={() => setPick(false)}
