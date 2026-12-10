@@ -9,8 +9,9 @@ import { defineStore } from '@uma/storage';
 const factorEntry = z.object({
   name: z.string().min(1).max(80),
   stars: z.union([z.literal(1), z.literal(2), z.literal(3)]),
-  color: z.enum(['blue', 'red', 'green', 'white']).nullable(),
-  raw: z.array(z.string().max(120)).max(3),
+  colorCategory: z.enum(['blue', 'red', 'green', 'white']).optional(),
+  raw: z.string().max(200).optional(),
+  confidence: z.number().min(0).max(1).optional(),
 });
 
 export const liveSchema = z.object({

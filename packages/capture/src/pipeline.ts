@@ -74,6 +74,11 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
     errors: 0,
   };
   let paused = false;
+  /** 재개 뒤 다음 프레임 전에 스크롤 기준을 버린다(처리 중인 프레임은 건드리지 않음) */
+  let resetPending = false;
+  /** 녹화 영상·이미지는 멈춘 동안 다음 프레임을 당기지 않는다(건너뛰지 않게) */
+  let wake: (() => void) | null = null;
+  const holdsWhilePaused = o.source.kind === 'video' || o.source.kind === 'images';
   let lastKind: ScreenKind | null = null;
   let lastAt = 0;
   const forKind = (k: ScreenKind) => recognizers.filter((r) => r.kinds.includes(k));
@@ -95,18 +100,32 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
     resume() {
       if (!paused) return;
       paused = false;
-      // 멈춘 사이 화면이 바뀌었을 수 있다: 스크롤 기준을 버린다
-      o.analyzer.reset();
-      lastKind = null;
+      // 멈춘 사이 화면이 바뀌었을 수 있다: 다음 프레임 전에 스크롤 기준을 버린다
+      resetPending = true;
+      wake?.();
     },
     stop() {
       controller.abort();
       o.source.stop();
+      wake?.();
     },
     async run() {
       o.analyzer.reset();
+      const it = sampler.frames()[Symbol.asyncIterator]();
+      const frames = {
+        [Symbol.asyncIterator]: () => ({
+          async next() {
+            // 영상·이미지: 멈춘 동안 다음 프레임을 만들지 않는다
+            while (paused && holdsWhilePaused && !controller.signal.aborted)
+              await new Promise<void>((r) => (wake = r));
+            wake = null;
+            return it.next();
+          },
+          return: () => it.return?.() ?? Promise.resolve({ done: true as const, value: undefined }),
+        }),
+      };
       try {
-        for await (const frame of sampler.frames()) {
+        for await (const frame of frames) {
           if (controller.signal.aborted) {
             if (!('data' in frame.pixels)) frame.pixels.close();
             break;
@@ -114,6 +133,11 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
           if (paused) {
             if (!('data' in frame.pixels)) frame.pixels.close();
             continue;
+          }
+          if (resetPending) {
+            resetPending = false;
+            o.analyzer.reset();
+            lastKind = null;
           }
           const started = performance.now();
           try {

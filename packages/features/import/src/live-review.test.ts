@@ -101,7 +101,7 @@ describe('live review', () => {
         3,
       ),
     );
-    expect(payloadOf(s)).toEqual({
+    expect(payloadOf(s)).toMatchObject({
       cards: [],
       supports: [{ id: '30002', limitBreak: 4 }],
       factors: [],
@@ -123,6 +123,25 @@ describe('live review', () => {
       { id: '30005', limitBreak: null },
     ]);
     expect(summaryOf(s)).toEqual({ cards: 0, supports: 2, limitBreaks: 1, factors: 0 });
+  });
+
+  it('이름 없는 인자는 보내지도 지우지도 않고, 긴 원문은 저장 상한으로 자른다', () => {
+    let s = run([fac('a', '스피드', 3), fac('b', null, 2)]);
+    s = pickAll(s, 'factors', true);
+    s = applyEvent(s, {
+      ...(fac('a', '스피드', 3) as Extract<RecognitionEvent, { type: 'factor' }>),
+      raw: ['x'.repeat(300)],
+    });
+    const p = payloadOf(s);
+    expect(p.keys.factors).toEqual(['a']);
+    expect(p.factors[0]).toMatchObject({
+      name: '스피드',
+      stars: 3,
+      colorCategory: 'blue',
+      confidence: 1,
+    });
+    expect(p.factors[0]!.raw).toHaveLength(200);
+    expect(factorRows(clearApplied(s, p.keys.factors)).map((r) => r.key)).toEqual(['b']);
   });
 
   it('인자: 충돌·표 부족은 자동 선택 안 함, 고치면 선택되고 중복은 합친다', () => {
@@ -151,8 +170,11 @@ describe('live review', () => {
     ]);
     s = pickAll(s, 'cards', true);
     expect(summaryOf(s)).toMatchObject({ cards: 1, supports: 0, factors: 1 });
-    s = clearApplied(s, ['cards', 'supports']);
-    expect(rowsOf(s, 'cards')).toEqual([]);
+    const p = payloadOf(s);
+    // 반영하는 동안 새 후보가 들어온다
+    s = applyEvent(s, cand('c', 'cards', [['3', 0.9]]));
+    s = clearApplied(s, [...p.keys.cards, ...p.keys.supports]);
+    expect(rowsOf(s, 'cards').map((r) => r.key)).toEqual(['c']);
     expect(rowsOf(s, 'supports')).toHaveLength(1);
     expect(factorRows(s)).toHaveLength(1);
     s = applyEvent(s, { type: 'individual-change', at: 3 });

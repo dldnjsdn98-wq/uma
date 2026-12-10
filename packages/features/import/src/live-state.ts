@@ -107,15 +107,23 @@ function factorDictionary(): Promise<string[]> {
 }
 
 let lastPreviewAt = -Infinity;
+/** startLive 호출 순번(겹친 호출 중 마지막 것만 산다) */
+let generation = 0;
 
 /** 새 소스로 인식을 시작한다(기존 세션은 끝낸다) */
 export async function startLive(source: FrameSource): Promise<void> {
-  stopLive();
+  stopLive(); // 이전 세션을 끝내고 순번을 올린다
+  const gen = ++generation;
   syncThreshold();
   const assetBase = absoluteAssetBase(ASSET_BASE);
   const registry = createRecognizerRegistry();
   registerDefaultRecognizers(registry);
   const names = await factorDictionary();
+  if (gen !== generation) {
+    // 사전을 읽는 사이 다른 소스로 다시 시작했다: 이 소스는 버린다
+    source.stop();
+    return;
+  }
   const pipeline = createCapturePipeline({
     source,
     analyzer: frameAnalyzerClient(assetBase),
@@ -134,6 +142,10 @@ export async function startLive(source: FrameSource): Promise<void> {
         resizeWidth: 220,
         resizeQuality: 'low',
       });
+      if (session.value?.source !== source) {
+        small.close(); // 그 사이 연결을 끊었다
+        return;
+      }
       preview.value?.close();
       preview.value = small;
     },
@@ -178,6 +190,7 @@ export function pauseLive(on: boolean): void {
 
 /** 연결 해제. 후보 목록은 남긴다 */
 export function stopLive(): void {
+  generation++;
   const s = session.value;
   if (!s) return;
   s.pipeline.stop();
@@ -245,7 +258,10 @@ export async function applyLive(targets: readonly LiveTarget[]): Promise<ApplyOu
     }
   }
   if (!applied.length) return { ok: false, text: '' };
-  live.value = clearApplied(live.value, applied);
+  live.value = clearApplied(
+    live.value,
+    applied.flatMap((t) => p.keys[t]),
+  );
   return { ok: true, text: parts.join(' · ') };
 }
 

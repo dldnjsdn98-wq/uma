@@ -132,7 +132,15 @@ export function videoFileSource(file: Blob, opts: VideoSourceOptions = {}): Fram
         const meta = once('loadedmetadata');
         video.src = url;
         await meta;
-        const duration = Number.isFinite(video.duration) ? video.duration : 0;
+        let duration = video.duration;
+        if (!Number.isFinite(duration)) {
+          // MediaRecorder로 녹화한 webm은 길이가 Infinity로 온다: 끝으로 옮겨 실제 길이를 알아낸다
+          const probed = once('seeked');
+          video.currentTime = 1e101;
+          await probed;
+          duration = Number.isFinite(video.duration) ? video.duration : video.currentTime;
+        }
+        if (!Number.isFinite(duration)) duration = 0;
         let index = 0;
         for (let t = 0; t <= duration && !stopped; t += step) {
           const seeked = once('seeked');

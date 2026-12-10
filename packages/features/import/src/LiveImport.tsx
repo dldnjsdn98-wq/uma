@@ -216,10 +216,11 @@ function Toolbar() {
   const cap = platform.capture;
   const [picker, setPicker] = useState(false);
   const [remembered, setRemembered] = useState<string | null>(null);
+  const s = session.value;
+  // 다른 창을 고르면 main이 그 이름을 기억한다: 연결이 바뀔 때마다 다시 읽는다
   useEffect(() => {
     void cap?.remembered().then(setRemembered, () => undefined);
-  }, [cap]);
-  const s = session.value;
+  }, [cap, s]);
   const openVideo = async () => {
     const [file] = await platform.files.open({
       filters: [{ name: '영상', extensions: ['mp4', 'webm', 'mov', 'mkv'] }],

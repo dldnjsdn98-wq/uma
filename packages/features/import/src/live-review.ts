@@ -178,28 +178,43 @@ export function rowsOf(s: LiveReview, target: 'cards' | 'supports'): OwnRow[] {
 export const factorRows = (s: LiveReview): FactorRow[] =>
   [...s.factors.values()].sort((a, b) => a.at - b.at);
 
+/**
+ * 인자 평가로 보내는 항목. T12가 확정한 `factors.addIndividual`의 FactorEntryInput 모양
+ * (name, stars?, colorCategory?, raw?, confidence?, position?)에 맞춘 로컬 타입이다.
+ * `@uma/schema/factors`가 main에 들어오면 그 타입으로 바꾼다.
+ */
 export interface FactorEntryOut {
   name: string;
   stars: 1 | 2 | 3;
-  color: FactorColor | null;
-  /** 인식 원문(검토용) */
-  raw: string[];
+  /** 버튼 색 분류 후보(청·적·녹·흰) */
+  colorCategory?: FactorColor;
+  /** 인식 원문(최다 순, ' / '로 연결) */
+  raw?: string;
+  /** 이름 표 비율(0~1). 사용자가 고쳤으면 1 */
+  confidence?: number;
 }
 
 export interface LivePayload {
   cards: string[];
   supports: { id: string; limitBreak: LimitBreak }[];
   factors: FactorEntryOut[];
+  /** 대상별로 이 반영에 들어간 행 key(반영 뒤 이 행만 지운다) */
+  keys: Record<LiveTarget, string[]>;
 }
+
+/** 저장 형식 상한(live-store)과 맞춘다 */
+const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n) : t);
 
 /** 반영할 값: 선택한 행만, id 중복은 합친다(돌파는 큰 값, 모르면 아는 값) */
 export function payloadOf(s: LiveReview): LivePayload {
   const cards = new Set<string>();
   const supports = new Map<string, LimitBreak>();
+  const keys: LivePayload['keys'] = { cards: [], supports: [], factors: [] };
   for (const r of s.own.values()) {
     if (!isPicked(s, r)) continue;
     const id = ownId(r);
     if (!id) continue;
+    keys[r.target].push(r.key);
     if (r.target === 'cards') cards.add(id);
     else {
       const lb = ownLimitBreak(r);
@@ -221,15 +236,25 @@ export function payloadOf(s: LiveReview): LivePayload {
     const name = factorName(r);
     const stars = factorStars(r);
     if (!name || !stars) continue;
+    keys.factors.push(r.key);
+    // 추적이 끊겨 같은 카드가 두 행이 된 경우를 합친다(같은 이름·별)
     const k = `${name}|${stars}`;
     if (seen.has(k)) continue;
     seen.add(k);
-    factors.push({ name, stars, color: r.color, raw: r.raw.slice(0, 3) });
+    const raw = clip(r.raw.slice(0, 3).join(' / '), 200);
+    factors.push({
+      name: clip(name, 80),
+      stars,
+      ...(r.color ? { colorCategory: r.color } : {}),
+      ...(raw ? { raw } : {}),
+      confidence: r.edit?.name ? 1 : r.votes.total ? r.votes.name / r.votes.total : 0,
+    });
   }
   return {
     cards: [...cards],
     supports: [...supports].map(([id, limitBreak]) => ({ id, limitBreak })),
     factors,
+    keys,
   };
 }
 
@@ -252,12 +277,13 @@ export function summaryOf(s: LiveReview): LiveSummary {
 }
 
 /** 반영한 행은 목록에서 뺀다(같은 화면을 계속 인식하면 다시 들어온다) */
-export function clearApplied(s: LiveReview, targets: readonly LiveTarget[]): LiveReview {
-  const own = new Map(
-    [...s.own].filter(([, r]) => !(targets.includes(r.target) && isPicked(s, r))),
-  );
-  const factors = targets.includes('factors')
-    ? new Map([...s.factors].filter(([, r]) => !isPicked(s, r)))
-    : s.factors;
+/**
+ * 반영한 행만 지운다(반영 중에 새로 들어오거나 바뀐 행, 이름이 없어 보내지 않은 행은 남긴다).
+ * keys는 반영할 때 payloadOf가 돌려준 것.
+ */
+export function clearApplied(s: LiveReview, keys: readonly string[]): LiveReview {
+  const done = new Set(keys);
+  const own = new Map([...s.own].filter(([k]) => !done.has(k)));
+  const factors = new Map([...s.factors].filter(([k]) => !done.has(k)));
   return { ...s, own, factors };
 }

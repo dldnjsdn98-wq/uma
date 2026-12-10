@@ -477,7 +477,47 @@ describe('pipeline', () => {
     expect(registry.ids()).toEqual([]);
   });
 
-  it('멈춘 동안 프레임은 버리고, stop하면 끝난다', async () => {
+  it('녹화 영상은 멈춘 동안 다음 프레임을 당기지 않고, 재개하면 이어서 처리한다', async () => {
+    const port = fakeAnalyzer(
+      grid(4),
+      Array.from({ length: 6 }, () => ({ offset: 0 })),
+    );
+    let pulled = 0;
+    const base = arraySource(
+      Array.from({ length: 6 }, (_, i) => solid(i * 40)),
+      { intervalMs: 1000 },
+    );
+    const source = {
+      ...base,
+      kind: 'video' as const,
+      async *frames() {
+        for await (const f of base.frames()) {
+          pulled++;
+          yield f;
+        }
+      },
+    };
+    let n = 0;
+    const p = createCapturePipeline({
+      source,
+      analyzer: port,
+      profiles: [],
+      registry: createRecognizerRegistry(),
+      onEvent: () => {},
+      onFrame: () => {
+        if (++n === 2) p.pause();
+      },
+    });
+    const done = p.run();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(p.stats.processed).toBe(2);
+    expect(pulled).toBe(2);
+    p.resume();
+    await done;
+    expect(p.stats.processed).toBe(6);
+  });
+
+  it('실시간 캡처는 멈춘 동안 프레임을 버린다', async () => {
     const port = fakeAnalyzer(
       grid(4),
       Array.from({ length: 10 }, () => ({ offset: 0 })),
@@ -487,7 +527,8 @@ describe('pipeline', () => {
     const p = createCapturePipeline({
       source: arraySource(
         Array.from({ length: 10 }, (_, i) => solid(i * 20)),
-        { intervalMs: 1000 },
+        // 실시간 창 캡처: 멈춘 동안 들어온 프레임은 버린다
+        { intervalMs: 1000, kind: 'window' },
       ),
       analyzer: port,
       profiles: [],
