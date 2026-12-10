@@ -1,0 +1,38 @@
+import type { Capability } from '@uma/schema';
+import type { DesktopBridge } from './bridge.ts';
+import { capabilitySet, type Platform } from './types.ts';
+
+/**
+ * 데스크톱(Electron) 렌더러 쪽 구현. 실제 일은 preload의 `window.umaDesktop` 다리를 거쳐 main이 한다.
+ * screenCapture·overlayWindow 능력은 T04·T15가 구현하면서 여기에 더한다.
+ */
+export function createElectronPlatform(bridge: DesktopBridge): Platform {
+  const caps: Capability[] = ['notifications'];
+  return {
+    kind: 'desktop',
+    ...capabilitySet(caps),
+    info: { appVersion: bridge.appVersion, os: bridge.os },
+    files: {
+      async save({ suggestedName, data, filters }) {
+        const r = await bridge.saveFile({
+          suggestedName,
+          data: await data.arrayBuffer(),
+          ...(filters ? { filters } : {}),
+        });
+        return r.canceled ? { saved: false } : { saved: true, ...(r.path ? { path: r.path } : {}) };
+      },
+      async open(req = {}) {
+        const files = await bridge.openFile(req);
+        return files.map(
+          (f) => new File([f.data], f.name, { type: f.type, lastModified: f.lastModified }),
+        );
+      },
+    },
+    notify: (req) => bridge.notify(req),
+    window: {
+      setTitle: (t) => bridge.setTitle(t),
+      setAlwaysOnTop: (on) => bridge.setAlwaysOnTop(on),
+      minimize: () => bridge.minimize(),
+    },
+  };
+}

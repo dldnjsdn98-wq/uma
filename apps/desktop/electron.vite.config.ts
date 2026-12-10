@@ -1,0 +1,27 @@
+import { resolve } from 'node:path';
+import { defineConfig } from 'electron-vite';
+import preact from '@preact/preset-vite';
+
+const appVersion = JSON.stringify(process.env.npm_package_version ?? '0.0.0');
+
+export default defineConfig({
+  main: {
+    build: { outDir: 'out/main' },
+  },
+  preload: {
+    build: {
+      outDir: 'out/preload',
+      // sandbox 미리 읽기 스크립트는 CommonJS 한 파일이어야 한다.
+      rollupOptions: { output: { format: 'cjs', entryFileNames: '[name].cjs' } },
+    },
+  },
+  renderer: {
+    root: resolve(__dirname, 'src/renderer'),
+    plugins: [preact()],
+    define: { __APP_VERSION__: appVersion },
+    build: {
+      outDir: 'out/renderer',
+      rollupOptions: { input: resolve(__dirname, 'src/renderer/index.html') },
+    },
+  },
+});

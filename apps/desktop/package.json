@@ -1,0 +1,21 @@
+{
+  "name": "@uma/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "description": "인자 공방 데스크톱 앱",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@uma/app": "workspace:*",
+    "@uma/platform": "workspace:*",
+    "electron": "^45.7.0",
+    "electron-vite": "^6.0.0",
+    "vite": "^8.4.2"
+  }
+}
