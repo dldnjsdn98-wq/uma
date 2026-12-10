@@ -1,6 +1,5 @@
 import { readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import type { IpcMain } from 'electron';
 import { BACKUP_FOLDER_UNSET, IPC } from '@uma/platform/bridge';
 
 /**
@@ -59,10 +58,19 @@ export function createBackupFolder(resolve: ResolveBackupDir) {
   };
 }
 
-/** main에서 한 줄로 등록한다: registerBackupFolderIpc(ipcMain, () => 폴더 설정의 backup 경로) */
-export function registerBackupFolderIpc(ipc: IpcMain, resolve: ResolveBackupDir): void {
+/** IPC 처리기 등록 함수(main의 보낸 쪽 검사 래퍼 `handle`을 넘긴다) */
+export type RegisterHandler = (
+  channel: string,
+  fn: (event: unknown, ...args: never[]) => unknown,
+) => void;
+
+/** main에서 한 줄로 등록한다: registerBackupFolderIpc(handle, () => getFolder('backup')) */
+export function registerBackupFolderIpc(
+  register: RegisterHandler,
+  resolve: ResolveBackupDir,
+): void {
   const f = createBackupFolder(resolve);
-  ipc.handle(IPC.backupFolderWrite, (_e, req: { name: string; data: ArrayBuffer }) => f.write(req));
-  ipc.handle(IPC.backupFolderList, () => f.list());
-  ipc.handle(IPC.backupFolderRemove, (_e, req: { name: string }) => f.remove(req));
+  register(IPC.backupFolderWrite, (_e, req: { name: string; data: ArrayBuffer }) => f.write(req));
+  register(IPC.backupFolderList, () => f.list());
+  register(IPC.backupFolderRemove, (_e, req: { name: string }) => f.remove(req));
 }

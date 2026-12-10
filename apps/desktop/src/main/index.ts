@@ -1,16 +1,130 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdirSync, readFile, statSync, writeFile } from 'node:fs';
+import { promisify } from 'node:util';
 import { basename, join } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from 'electron';
-import { IPC, type BridgeFileFilter } from '@uma/platform/bridge';
+import { pathToFileURL } from 'node:url';
+import {
+  app,
+  BrowserWindow,
+  crashReporter,
+  dialog,
+  ipcMain,
+  net,
+  Notification,
+  protocol,
+  shell,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+} from 'electron';
+import electronUpdater from 'electron-updater';
+import { BRIDGE_ARG, IPC, type BridgeFileFilter } from '@uma/platform/bridge';
+import type { AppFolderKind, AppFolders, UpdateStatus } from '@uma/platform';
 import { getTheme, DEFAULT_THEME_ID } from '@uma/ui/tokens';
 import { registerBackupFolderIpc } from './backup-folder.ts';
+import {
+  APP_ENTRY,
+  APP_ORIGIN,
+  APP_SCHEME,
+  isInternalTextDocument,
+  isSameOrigin,
+  resolveBundlePath,
+} from './bundle-path.ts';
+import { CONFIG_FILE, loadConfig, saveConfig, type DesktopConfig } from './config.ts';
+import { checkDataTarget, DATA_MARKER, resolveDataDir } from './locations.ts';
+import { createLogger, describeError } from './log.ts';
+import { createUpdateService } from './updates.ts';
 
 /**
- * main 프로세스: 창, 파일 대화상자, 알림. 게임 창 캡처(T04)·오버레이 창(T15)·자동 업데이트(T17)는 여기에 더한다.
- * 보안: contextIsolation·sandbox 켬, nodeIntegration 끔, 외부 링크는 기본 브라우저로, 앱 안 이동 차단.
+ * main 프로세스: 창, 앱 자원(app://), 파일 대화상자, 알림, 폴더 위치, 자동 업데이트, 로컬 충돌 기록.
+ * 게임 창 캡처(T04)·오버레이 창(T15)은 여기에 더한다.
+ * 보안: contextIsolation·sandbox 켬, nodeIntegration 끔, 외부 링크는 기본 브라우저로, 앱 밖 이동 차단,
+ * IPC는 앱 화면에서 온 요청만 받는다.
  */
 
-const isDev = !app.isPackaged && !!process.env['ELECTRON_RENDERER_URL'];
+const readFileAsync = promisify(readFile);
+const writeFileAsync = promisify(writeFile);
+
+const devUrl = !app.isPackaged ? process.env['ELECTRON_RENDERER_URL'] || '' : '';
+const isDev = !!devUrl;
+const appOrigin = isDev ? new URL(devUrl).origin : APP_ORIGIN;
+const rendererRoot = join(__dirname, '../renderer');
+
+// ── 폴더: Chromium이 저장소를 열기 전에 정한다 ──────────────────────────────
+// 기본 폴더는 ASCII 이름으로 고정(패키지 이름 "@uma/desktop"이 폴더 이름이 되지 않게).
+// 개발 실행은 설치본과 데이터를 섞지 않는다.
+const baseDir = join(app.getPath('appData'), app.isPackaged ? 'uma-gongbang' : 'uma-gongbang-dev');
+const configFile = join(baseDir, CONFIG_FILE);
+let config: DesktopConfig = loadConfig(configFile);
+const resolved = resolveDataDir(baseDir, config);
+config = resolved.config;
+const dataDir = resolved.dataDir;
+const logsDir = join(dataDir, 'logs');
+app.setPath('userData', dataDir);
+app.setPath('crashDumps', join(logsDir, 'crashes'));
+
+const log = createLogger(logsDir);
+if (resolved.changed) saveConfig(configFile, config);
+if (resolved.moved)
+  log.write('info', `데이터 폴더 이동: ${resolved.moved.from} → ${resolved.moved.to}`);
+if (resolved.error) log.write('error', resolved.error);
+try {
+  mkdirSync(dataDir, { recursive: true });
+  writeFile(join(dataDir, DATA_MARKER), '', () => {});
+} catch (e) {
+  log.write('error', `데이터 폴더 준비 실패: ${describeError(e)}`);
+}
+
+// ── 충돌 기록(로컬만, 업로드하지 않음) ────────────────────────────────────
+crashReporter.start({ uploadToServer: false });
+process.on('uncaughtException', (e) => log.write('error', `main 예외: ${describeError(e)}`));
+process.on('unhandledRejection', (e) => log.write('error', `main 거부: ${describeError(e)}`));
+app.on('render-process-gone', (_e, _wc, d) =>
+  log.write('error', `화면 프로세스 종료: ${d.reason} (code ${d.exitCode})`),
+);
+app.on('child-process-gone', (_e, d) =>
+  log.write('error', `보조 프로세스 종료: ${d.type} ${d.reason} (code ${d.exitCode})`),
+);
+
+// ── 앱 자원 프로토콜 ────────────────────────────────────────────────────────
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: APP_SCHEME,
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true,
+      codeCache: true,
+    },
+  },
+]);
+
+function handleAppProtocol(): void {
+  protocol.handle(APP_SCHEME, async (req) => {
+    const file = resolveBundlePath(rendererRoot, req.url);
+    try {
+      if (!file || !statSync(file).isFile()) return new Response('Not Found', { status: 404 });
+      return await net.fetch(pathToFileURL(file).toString());
+    } catch {
+      return new Response('Not Found', { status: 404 });
+    }
+  });
+}
+
+// ── 업데이트 ────────────────────────────────────────────────────────────────
+const updates = createUpdateService({
+  updater: app.isPackaged ? electronUpdater.autoUpdater : null,
+  channel: config.updateChannel,
+  log,
+  onStatus: (s: UpdateStatus) => {
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) w.webContents.send(IPC.updateChanged, s);
+    }
+  },
+});
+
+// ── 창 ──────────────────────────────────────────────────────────────────────
+const isAppUrl = (url: string) => isSameOrigin(url, appOrigin);
 
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -29,32 +143,98 @@ function createWindow(): BrowserWindow {
       nodeIntegration: false,
       sandbox: true,
       spellcheck: false,
+      additionalArguments: [
+        `${BRIDGE_ARG.version}${app.getVersion()}`,
+        `${BRIDGE_ARG.packaged}${app.isPackaged ? '1' : '0'}`,
+      ],
     },
   });
 
   win.once('ready-to-show', () => win.show());
 
   win.webContents.setWindowOpenHandler(({ url }) => {
+    // 앱에 들어 있는 텍스트 문서(글꼴 라이선스 등)는 앱 안 새 창으로 보여 준다(preload 없음).
+    if (isInternalTextDocument(url, appOrigin)) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          parent: win,
+          width: 720,
+          height: 760,
+          autoHideMenuBar: true,
+          backgroundColor: getTheme(DEFAULT_THEME_ID).light.surface,
+          webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+        },
+      };
+    }
     if (/^https?:\/\//.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
+  win.webContents.on('did-create-window', (child, { url: opened }) => {
+    // 연 문서 말고 다른 곳으로는 이동하지 않는다.
+    child.webContents.on('will-navigate', (e, url) => {
+      if (url !== opened) e.preventDefault();
+    });
+    child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  });
   win.webContents.on('will-navigate', (event, url) => {
-    const allowed = isDev
-      ? url.startsWith(process.env['ELECTRON_RENDERER_URL']!)
-      : url.startsWith('file://');
-    if (!allowed) event.preventDefault();
+    if (!isAppUrl(url)) event.preventDefault();
   });
 
-  if (isDev) void win.loadURL(process.env['ELECTRON_RENDERER_URL']!);
-  else void win.loadFile(join(__dirname, '../renderer/index.html'));
+  if (isDev) void win.loadURL(devUrl);
+  else void win.loadURL(APP_ENTRY);
   return win;
+}
+
+// ── IPC ─────────────────────────────────────────────────────────────────────
+/** 앱 화면(메인 프레임)에서 온 요청인지 */
+function trusted(event: IpcMainInvokeEvent | IpcMainEvent): boolean {
+  const frame = event.senderFrame;
+  return !!frame && !frame.parent && isAppUrl(frame.url);
+}
+
+function handle<A extends unknown[], R>(
+  channel: string,
+  fn: (event: IpcMainInvokeEvent, ...args: A) => R,
+): void {
+  ipcMain.handle(channel, (event, ...args) => {
+    if (!trusted(event)) throw new Error('untrusted sender');
+    return fn(event, ...(args as A));
+  });
 }
 
 const toDialogFilters = (filters?: BridgeFileFilter[]) =>
   filters?.map((f) => ({ name: f.name, extensions: f.extensions }));
 
+const folders = (): AppFolders => ({
+  data: dataDir,
+  ...(config.pendingDataDir ? { pendingData: config.pendingDataDir } : {}),
+  backup: config.backupDir ?? null,
+  logs: logsDir,
+});
+
+/**
+ * 폴더 경로(main 안에서만). T02 backupFolder 핸들러가 `resolveBackupDir`로 주입받는다.
+ * 백업 폴더는 사용자가 대화상자로 고른 것만 들어 있다.
+ */
+export function getFolder(kind: AppFolderKind): string | null {
+  const f = folders();
+  return kind === 'data' ? f.data : kind === 'logs' ? f.logs : f.backup;
+}
+
+const DATA_TARGET_ERROR: Record<string, string> = {
+  nested: '지금 데이터 폴더의 안이나 바깥 폴더는 고를 수 없어요.',
+  'not-empty': '비어 있는 폴더를 골라 주세요.',
+  'not-absolute': '폴더 경로가 올바르지 않아요.',
+};
+
+function updateConfig(patch: (c: DesktopConfig) => DesktopConfig): void {
+  config = patch({ ...config });
+  saveConfig(configFile, config);
+}
+
 function registerIpc(): void {
-  ipcMain.handle(
+  handle(
     IPC.saveFile,
     async (
       event,
@@ -67,53 +247,123 @@ function registerIpc(): void {
       };
       const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
       if (r.canceled || !r.filePath) return { canceled: true };
-      await writeFile(r.filePath, Buffer.from(req.data));
+      await writeFileAsync(r.filePath, Buffer.from(req.data));
       return { canceled: false, path: r.filePath };
     },
   );
 
-  ipcMain.handle(
-    IPC.openFile,
-    async (event, req: { filters?: BridgeFileFilter[]; multiple?: boolean }) => {
-      const win = BrowserWindow.fromWebContents(event.sender);
-      const opts = {
-        filters: toDialogFilters(req.filters),
-        properties: (req.multiple ? ['openFile', 'multiSelections'] : ['openFile']) as (
-          'openFile' | 'multiSelections'
-        )[],
-      };
-      const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
-      if (r.canceled) return [];
-      return Promise.all(
-        r.filePaths.map(async (p) => {
-          const buf = await readFile(p);
-          const data = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-          return { name: basename(p), type: '', data, lastModified: Date.now() };
-        }),
-      );
-    },
-  );
+  handle(IPC.openFile, async (event, req: { filters?: BridgeFileFilter[]; multiple?: boolean }) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const opts = {
+      filters: toDialogFilters(req.filters),
+      properties: (req.multiple ? ['openFile', 'multiSelections'] : ['openFile']) as (
+        'openFile' | 'multiSelections'
+      )[],
+    };
+    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    if (r.canceled) return [];
+    return Promise.all(
+      r.filePaths.map(async (p) => {
+        const buf = await readFileAsync(p);
+        const data = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+        return { name: basename(p), type: '', data, lastModified: Date.now() };
+      }),
+    );
+  });
 
-  // 자동 백업 폴더(T02). 폴더 위치는 T17 폴더 설정이 병합되면 그 backup 경로로 연결한다(지금은 미설정).
-  registerBackupFolderIpc(ipcMain, () => null);
+  // 자동 백업 폴더(T02): T17 폴더 설정의 backup 경로
+  registerBackupFolderIpc(handle, () => getFolder('backup'));
 
-  ipcMain.handle(IPC.notify, (_e, req: { title: string; body?: string }) => {
+  handle(IPC.notify, (_e, req: { title: string; body?: string }) => {
     if (!Notification.isSupported()) return false;
-    new Notification({ title: req.title, body: req.body ?? '' }).show();
+    new Notification({ title: String(req.title), body: String(req.body ?? '') }).show();
     return true;
   });
 
   ipcMain.on(IPC.setTitle, (event, title: string) => {
+    if (!trusted(event)) return;
     BrowserWindow.fromWebContents(event.sender)?.setTitle(String(title));
   });
-  ipcMain.handle(IPC.setAlwaysOnTop, (event, on: boolean) => {
+  handle(IPC.setAlwaysOnTop, (event, on: boolean) => {
     BrowserWindow.fromWebContents(event.sender)?.setAlwaysOnTop(!!on);
   });
-  ipcMain.handle(IPC.minimize, (event) => {
+  handle(IPC.minimize, (event) => {
     BrowserWindow.fromWebContents(event.sender)?.minimize();
+  });
+
+  // 업데이트
+  handle(IPC.updateStatus, () => updates.status());
+  handle(IPC.updateCheck, () => updates.check());
+  handle(IPC.updateGetChannel, () => updates.channel());
+  handle(IPC.updateSetChannel, (_e, channel: unknown) => {
+    if (channel !== 'stable' && channel !== 'beta') throw new Error('bad channel');
+    updateConfig((c) => ({ ...c, updateChannel: channel }));
+    updates.setChannel(channel);
+  });
+  handle(IPC.updateInstall, () => updates.install());
+
+  // 폴더
+  handle(IPC.foldersGet, () => folders());
+  handle(IPC.foldersChoose, async (event, kind: unknown): Promise<AppFolders | null> => {
+    if (kind !== 'data' && kind !== 'backup') throw new Error('bad folder kind');
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const opts = {
+      title: kind === 'data' ? '데이터 폴더 고르기' : '백업 폴더 고르기',
+      defaultPath: kind === 'data' ? dataDir : (config.backupDir ?? app.getPath('documents')),
+      properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[],
+    };
+    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    const dir = r.filePaths[0];
+    if (r.canceled || !dir) return null;
+
+    if (kind === 'backup') {
+      updateConfig((c) => ({ ...c, backupDir: dir }));
+      log.write('info', `백업 폴더: ${dir}`);
+      return folders();
+    }
+
+    const check = checkDataTarget(dir, dataDir);
+    if (check === 'same') {
+      updateConfig((c) => {
+        delete c.pendingDataDir;
+        return c;
+      });
+      return folders();
+    }
+    if (check !== 'ok') {
+      const msg = { type: 'warning' as const, message: DATA_TARGET_ERROR[check] ?? check };
+      if (win) await dialog.showMessageBox(win, msg);
+      else await dialog.showMessageBox(msg);
+      return null;
+    }
+    updateConfig((c) => ({ ...c, pendingDataDir: dir }));
+    log.write('info', `데이터 폴더 이동 예약: ${dir}`);
+    const ask = {
+      type: 'question' as const,
+      buttons: ['지금 다시 시작', '나중에'],
+      defaultId: 0,
+      cancelId: 1,
+      message: '다시 시작하면 데이터를 새 폴더로 옮겨요.',
+      detail: '원래 폴더의 데이터는 지우지 않아요.',
+    };
+    const answer = win ? await dialog.showMessageBox(win, ask) : await dialog.showMessageBox(ask);
+    if (answer.response === 0) {
+      app.relaunch();
+      app.quit();
+    }
+    return folders();
+  });
+  handle(IPC.foldersOpen, async (_e, kind: unknown) => {
+    if (kind !== 'data' && kind !== 'backup' && kind !== 'logs') throw new Error('bad folder kind');
+    const target = getFolder(kind);
+    if (!target) return;
+    mkdirSync(target, { recursive: true });
+    const err = await shell.openPath(target);
+    if (err) log.write('warn', `폴더 열기 실패(${kind}): ${err}`);
   });
 }
 
+// ── 시작 ────────────────────────────────────────────────────────────────────
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -125,9 +375,16 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
 
+  // 앱 안 새 창(라이선스)이 열려 있어도 다른 웹 내용은 막는다.
+  app.on('web-contents-created', (_e, contents) => {
+    contents.on('will-attach-webview', (e) => e.preventDefault());
+  });
+
   void app.whenReady().then(() => {
+    handleAppProtocol();
     registerIpc();
     createWindow();
+    updates.start();
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });

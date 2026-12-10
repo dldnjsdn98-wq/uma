@@ -33,7 +33,18 @@ export type SkillIndexItem = z.infer<typeof SkillIndexItem>;
 export const SkillIndexFile = dataFile(SkillIndexItem);
 export type SkillIndexFile = z.infer<typeof SkillIndexFile>;
 
-export const SkillEffect = z.object({ type: z.number().int(), value: z.number() }).strict();
+export const SkillEffect = z
+  .object({
+    type: z.number().int(),
+    value: z.number(),
+    /**
+     * 효과 대상(원본 target 코드). null·1 = 자신.
+     * 그 밖은 다른 주자: 감소 효과·흥분(13)은 상대(4·7·9·10·18~21·23 등, 디버프),
+     * 증가 효과는 아군·팀(11·22·24 등). 코드별 정확한 범위는 원본 미문서화.
+     */
+    target: z.number().int().nullable(),
+  })
+  .strict();
 
 /** 상세(지연 로딩, skills/details.json) */
 export const SkillDetail = z

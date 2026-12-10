@@ -2,7 +2,7 @@
 
 | 상태 | 선행 작업 | 명세 | 작업 브랜치 |
 |---|---|---|---|
-| ⬜ 대기 | T00 | SCR-01 | `feat/t10-screens` |
+| 🟨 리뷰 | T00 | SCR-01 | `feat/t10-screens` |
 
 **시작 문구** (새 채팅에 붙여 넣기)
 
@@ -43,10 +43,22 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 - 없음
 
+## 완료 기준 확인
+
+1. **삭제 후 media 잔존 0**: `packages/features/screens/src/actions.test.ts`("완료 기준 1")가 3장 추가 → 삭제 후 `_media.info`·`_media.blob`·`_media.thumb` 0건을 확인한다. `packages/storage/src/media.test.ts`가 메모리·IndexedDB 두 백엔드에서 참조 해제·`releaseOwners`·`gc` 뒤 잔존 0을 확인한다. e2e `e2e/web/screens.spec.ts`가 실제 브라우저 IndexedDB에서 같은 것을 확인한다.
+2. **1000장 목록 성능**: 가상 격자(보이는 줄 + 위아래 3줄만 DOM)와 썸네일 지연 로딩(최근 360장 object URL 캐시). `query.test.ts`가 5000장 검색·정렬 50ms 이내를, e2e가 1000장에서 그린 칸 200개 미만·맨 아래 스크롤·검색을 확인한다(로컬 측정: 새로고침 후 첫 칸까지 1초 미만).
+
 ## 열린 질문
 
-- (작업 중 기록)
+- 데스크톱 폴더 감시(게임 스크린샷 폴더 자동 가져오기, 선택 범위): `Platform`에 폴더 선택·감시 API(`platform.files.watchFolder` 같은)와 Electron IPC가 필요해 **계약 변경**이다. 이번 PR에서는 하지 않았다. 필요하면 총괄이 T17(데스크톱)과 묶어 계약을 정한 뒤 후속 작업으로 붙인다. 레코드의 `source`에 `'folder'` 값은 미리 넣어 두었다.
 
 ## 결정 기록
 
-- (작업 중 기록)
+- **media 저장소는 `@uma/storage`의 `mediaOf(storage)`**: `@uma/runtime` 컨텍스트를 바꾸지 않으려고 저장소마다 하나씩 캐시한다. store(`_media.info`·`_media.blob`·`_media.thumb`)는 media가 처음 쓸 때 스스로 등록한다(FeatureModule.storage에 넣지 않음, 여러 기능이 같이 써도 중복 정의 오류 없음).
+- **참조는 숫자 카운트가 아니라 소유자 목록**(`'<기능>:<항목>'`): 같은 소유자의 retain은 한 번만 세고(멱등), 백업 복원 때 `releaseOwners('screens:')`로 그 기능 몫만 정리할 수 있다. 06 문서의 `retain(id)`·`release(id)` 계획을 `retain(id, owner)`·`release(id, owner)`로 바꿨다(T10 소유 API, 아직 쓰는 곳 없음).
+- 쓰기 순서는 원본 → 썸네일 → 정보, 지우기는 정보 → 원본 → 썸네일. 중간에 끊겨도 남는 것은 정보 없는 Blob뿐이고 `gc()`가 치운다. 참조 변경은 저장소 안에서 한 줄로 실행한다.
+- 썸네일: WebP, 짧은 변 256px(긴 변 1024px 상한, 확대 없음). 112px 칸을 2배 화면에서도 선명하게.
+- 명세(SCR-01)의 "삭제(확인 없음)"은 ▶ 개선대로 확인 대화상자를 넣었다. 붙여넣기 기본 이름(`image.png`)은 비우고 화면에서는 추가 시각(KST)을 이름 대신 보여 준다.
+- 한 장 상한 40MB(원본 그대로 보관하므로). 이미지 판별은 MIME + 실제 디코딩(`createImageBitmap`)으로 한다.
+- 메뉴 순서 960(도구 그룹). 900 미만이면 첫 화면이 바뀌어 셸 e2e가 깨진다. 홈이 생기면 다시 정한다.
+- 받는 기능(import·receipts·factors)이 아직 없어 보내기 버튼은 `intents.has()`로 꺼 둔다. 받는 쪽이 사진을 계속 쓰려면 직접 `retain`한다(README).

@@ -29,9 +29,6 @@ import { backupSettingsStore, type BackupSettings } from './backup-store.ts';
 const autoSettings = persisted(backupSettingsStore);
 const ZIP_FILTER = [{ name: '인자 공방 백업', extensions: ['zip'] }];
 
-/** T17이 Platform.folders를 더하면 그 choose('backup')로 폴더를 고른다(그 전에는 없음). */
-type FoldersLike = { choose(kind: 'backup'): Promise<string | null> };
-
 function Row({
   label,
   help,
@@ -221,7 +218,7 @@ function ImportButton() {
 function AutoBackupRows() {
   const platform = usePlatform();
   const folder = platform.backupFolder!;
-  const folders = (platform as unknown as { folders?: FoldersLike }).folders;
+  const folders = platform.folders; // 폴더 고르기는 T17 폴더 설정
   const s = autoSettings.value.value;
   const unset = useSignal(false);
   const busy = useSignal(false);

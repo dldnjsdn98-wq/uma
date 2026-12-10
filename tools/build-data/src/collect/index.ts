@@ -2,6 +2,7 @@
  * 신규 데이터 수집 골격(GOAL-02 코스, TRN-04 육성 이벤트, GOAL-03 스킬 효과).
  *
  *   pnpm --filter @uma/build-data collect -- <courses|training-events|skill-effects> [--out <폴더>] [--raw <data/raw>]
+ *   pnpm --filter @uma/build-data collect -- training-events --source inven [--refresh|--refresh-all|--offline]
  *
  * 원칙
  * - 네트워크 수집 결과는 바로 generated에 쓰지 않는다. --out 폴더(저장소 밖 권장)에 초안을 만들고,
@@ -11,11 +12,11 @@
 import { collectCourses } from './courses';
 import { collectTrainingEvents } from './training-events';
 import { collectSkillEffects } from './skill-effects';
+import type { CollectOptions } from './types';
 
-export async function collect(
-  name: string | undefined,
-  opts: { out?: string; raw?: string },
-): Promise<void> {
+export type { CollectOptions } from './types';
+
+export async function collect(name: string | undefined, opts: CollectOptions): Promise<void> {
   switch (name) {
     case 'courses':
       return collectCourses(opts);

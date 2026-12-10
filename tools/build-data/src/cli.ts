@@ -51,10 +51,14 @@ async function main(): Promise<void> {
     }
     case 'collect': {
       const { collect } = await import('./collect/index');
-      // 사용법: collect <대상> [--out …] [--raw …] — 대상은 첫 인자
+      // 사용법: collect <대상> [--out …] [--raw …] [--source inven] [--refresh|--refresh-all|--offline] — 대상은 첫 인자
       await collect(rest[0]?.startsWith('--') ? undefined : rest[0], {
         out: arg('out'),
         raw: arg('raw'),
+        source: rest.includes('--source') ? rest[rest.indexOf('--source') + 1] : undefined,
+        refresh: rest.includes('--refresh'),
+        refreshAll: rest.includes('--refresh-all'),
+        offline: rest.includes('--offline'),
       });
       return;
     }

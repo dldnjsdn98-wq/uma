@@ -1,0 +1,113 @@
+/* 배치만(색·글꼴·모서리는 @uma/ui 토큰과 컴포넌트) */
+.import-page {
+  display: grid;
+  gap: var(--uma-space-4);
+}
+.import-entry {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--uma-space-4);
+}
+.import-entry__item {
+  display: grid;
+  justify-items: start;
+  gap: var(--uma-space-2);
+  text-align: left;
+  cursor: pointer;
+}
+.import-entry__item:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.import-photo {
+  display: grid;
+  gap: var(--uma-space-3);
+}
+.import-toolbar,
+.import-results__bar,
+.import-results__foot,
+.import-crop__controls,
+.import-row__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--uma-space-2);
+}
+.import-spacer {
+  flex: 1;
+}
+.import-photo__grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) 1fr;
+  gap: var(--uma-space-4);
+  align-items: start;
+}
+@media (max-width: 760px) {
+  .import-photo__grid {
+    grid-template-columns: 1fr;
+  }
+}
+.import-photos {
+  display: grid;
+  gap: var(--uma-space-3);
+}
+.import-photos__list {
+  display: grid;
+  gap: var(--uma-space-1);
+}
+.import-photos__item {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-2);
+  cursor: pointer;
+}
+.import-photos__name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.import-crop {
+  display: grid;
+  gap: var(--uma-space-2);
+  justify-items: center;
+}
+.import-crop__canvas {
+  max-width: 100%;
+  max-height: 400px; /* uma-style-ok: 미리보기 상한(현행 220×400) */
+}
+.import-crop__field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--uma-space-1);
+}
+.import-crop__field .uma-input {
+  width: 5em;
+}
+.import-results__bar,
+.import-results__foot {
+  padding: var(--uma-space-3) var(--uma-space-4);
+}
+.import-results__list {
+  display: grid;
+}
+.import-row {
+  display: grid;
+  grid-template-columns: auto auto auto 1fr auto;
+  align-items: center;
+  gap: var(--uma-space-3);
+  padding: var(--uma-space-2) var(--uma-space-4);
+}
+.import-row__body {
+  display: grid;
+  gap: var(--uma-space-1);
+  min-width: 0;
+}
+.import-thumb {
+  width: 55px; /* uma-style-ok: 110×130 조각의 절반 크기 */
+  height: 65px; /* uma-style-ok: 같은 이유 */
+}
+.import-results__search {
+  flex: 1;
+  min-width: 200px;
+}

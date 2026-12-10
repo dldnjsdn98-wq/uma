@@ -19,10 +19,14 @@ const storedSettings = (page: Page) =>
   );
 
 test.describe('웹판 셸', () => {
-  test('첫 화면 → 보유(첫 메뉴), 메뉴 이동, 새로고침해도 유지', async ({ page }) => {
+  test('첫 화면 → 메뉴 첫 기능, 메뉴 이동, 새로고침해도 유지', async ({ page }) => {
     await page.goto('./');
-    await expect(page).toHaveURL(/#\/collection$/);
-    await expect(page.getByRole('heading', { level: 1, name: '보유' })).toBeVisible();
+    // 첫 화면은 메뉴의 첫 기능(order 순). 기능이 늘어도 깨지지 않게 메뉴에서 읽는다
+    const first = page.locator('.uma-shell-nav a[href^="#/"]').first();
+    const firstHref = (await first.getAttribute('href'))!;
+    const firstRoute = new RegExp(`${firstHref.replace(/[/#]/g, '\\$&')}$`);
+    await expect(page).toHaveURL(firstRoute);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
     await page.getByRole('banner').getByRole('link', { name: '설정' }).click();
     await expect(page).toHaveURL(/#\/settings$/);
@@ -33,7 +37,7 @@ test.describe('웹판 셸', () => {
 
     // 뒤로가기
     await page.goBack();
-    await expect(page).toHaveURL(/#\/collection$/);
+    await expect(page).toHaveURL(firstRoute);
   });
 
   test('/로 다시 들어오면 마지막 화면', async ({ page }) => {

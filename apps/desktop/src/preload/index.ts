@@ -1,10 +1,16 @@
-import { contextBridge, ipcRenderer } from 'electron';
-import { IPC, type DesktopBridge } from '@uma/platform/bridge';
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { BRIDGE_ARG, IPC, type DesktopBridge } from '@uma/platform/bridge';
+import type { UpdateStatus } from '@uma/platform';
+
+/** main이 additionalArguments로 넘긴 값(sandbox preload는 app을 못 쓴다) */
+const arg = (prefix: string) =>
+  process.argv.find((a) => a.startsWith(prefix))?.slice(prefix.length) ?? '';
 
 /** 렌더러에 노출하는 다리. 직렬화 가능한 값만 주고받는다. */
 const bridge: DesktopBridge = {
-  appVersion: process.env['npm_package_version'] ?? '0.0.0',
+  appVersion: arg(BRIDGE_ARG.version) || '0.0.0',
   os: process.platform,
+  packaged: arg(BRIDGE_ARG.packaged) === '1',
   saveFile: (req) => ipcRenderer.invoke(IPC.saveFile, req),
   openFile: (req) => ipcRenderer.invoke(IPC.openFile, req),
   backupFolderWrite: (req) => ipcRenderer.invoke(IPC.backupFolderWrite, req),
@@ -14,6 +20,23 @@ const bridge: DesktopBridge = {
   setTitle: (title) => ipcRenderer.send(IPC.setTitle, title),
   setAlwaysOnTop: (on) => ipcRenderer.invoke(IPC.setAlwaysOnTop, on),
   minimize: () => ipcRenderer.invoke(IPC.minimize),
+  update: {
+    status: () => ipcRenderer.invoke(IPC.updateStatus),
+    onStatus: (cb) => {
+      const listener = (_e: IpcRendererEvent, s: UpdateStatus) => cb(s);
+      ipcRenderer.on(IPC.updateChanged, listener);
+      return () => void ipcRenderer.removeListener(IPC.updateChanged, listener);
+    },
+    check: () => ipcRenderer.invoke(IPC.updateCheck),
+    getChannel: () => ipcRenderer.invoke(IPC.updateGetChannel),
+    setChannel: (c) => ipcRenderer.invoke(IPC.updateSetChannel, c),
+    install: () => void ipcRenderer.invoke(IPC.updateInstall),
+  },
+  folders: {
+    get: () => ipcRenderer.invoke(IPC.foldersGet),
+    choose: (kind) => ipcRenderer.invoke(IPC.foldersChoose, kind),
+    open: (kind) => ipcRenderer.invoke(IPC.foldersOpen, kind),
+  },
 };
 
 contextBridge.exposeInMainWorld('umaDesktop', bridge);

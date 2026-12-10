@@ -18,4 +18,15 @@ node tools/golden/src/generate.mjs --check  # 다시 계산해 커밋본과 비�
 | `balanced-deck.json`     | `balanced-deck` balancedDeck(+rankSkills)          | 16                             | 대회·각질·하위 등급 포함 여부·보유 SSR·주자별 덱 6장       |
 | `factor-evaluation.json` | `factor-engine` makeCatalog + evaluateIndividual   | 70                             | 상태(통과 15/미달 39/확인 필요 16), 분류별 집계, 행별 판정 |
 
+대조 테스트는 `tools/golden/test/*.test.ts`에 둔다(생성 데이터를 node로 읽으므로 순수 패키지 밖). 조건 판정: `conditions.test.ts`(T05).
+
 새 구현에서 의도적으로 결과를 바꾸면(예: 명세의 "반드시 고칠 것") 해당 케이스를 테스트에서 예외로 표시하고 이유를 그 작업 지시서 결정 기록에 남긴다.
+
+## 비전 기준값(T03)
+
+`node tools/golden/src/vision.mjs`(약 2분, `--check`로 비교). 현행 OpenCV 엔진을 vm에서 그대로 실행한다. 새 엔진 비교는 `tools/vision-check/src/compare.test.ts`.
+
+| 파일                    | 엔진                                            | 케이스                                   |
+| ----------------------- | ----------------------------------------------- | ---------------------------------------- |
+| `vision-ownership.json` | `ownership-worker.js` + `vision-templates.json` | 합성 보유 목록 5장(카드 3, SSR 서포트 2) |
+| `vision-stitch.json`    | `receipt-matcher.js` + `receipts.js` 합성 공식  | 합성 스크롤 화면 3세트                   |

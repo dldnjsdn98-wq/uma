@@ -56,13 +56,14 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 ## 열린 질문
 
-- 자동 백업 폴더 경로: T17의 폴더 설정(backup)이 병합되면 `apps/desktop/src/main/index.ts`의 `registerBackupFolderIpc(ipcMain, () => null)`을 그 getter로 바꾼다(나중에 병합하는 쪽이 연결, 총괄 조정).
+- 없음
 
 ## 결정 기록
 
 - (총괄 확정) `collection.applyOwnership`: 합집합, 돌파는 큰 값, `null`은 "모름"(보유 중이면 기존 값 유지, 새 카드는 미입력). 계산용 `ownership.level()`은 미입력을 **0돌**로 본다(02 문서 4.1.1의 "풀돌 취급"을 대체). 화면에는 미입력 배지(점선 마름모)와 ⓘ "돌파를 모르면 0돌로 계산해요".
 - (총괄 조정) 자동 백업은 `Platform.backupFolder`(capability `backupFolder`)로 한다. 폴더 고르기·허용 저장은 T17 `Platform.folders` 몫이고, T02는 폴더 바로 아래 `.zip` 이름만 쓰기·목록·지우기. 폴더 미설정이면 `BACKUP_FOLDER_UNSET` 오류 → 화면에 "폴더를 정하지 않았어요" 배지, `platform.folders`가 있으면 [폴더 선택].
 - (총괄 결정) 상세 드로어가 격자를 가리는 문제: `@uma/ui` Drawer에 opt-in `docked`를 더했다. 넓은 화면(1024px 이상, `breakpoint.wide`)에서는 본문(`.uma-shell-main`) 오른쪽 여백을 드로어 폭만큼 늘려 옆에 붙는 패널이 되고, 좁은 화면에서는 기존처럼 겹쳐 뜬다. 보유 화면의 두 드로어가 쓴다. ui 갤러리에 "옆 패널 드로어(docked)" 예시.
+- T17 병합 후 연결: main은 `registerBackupFolderIpc(handle, () => getFolder('backup'))`로 T17의 보낸 쪽 검사 래퍼를 거쳐 등록한다. [폴더 선택]은 `platform.folders.choose('backup')`.
 - 레벨표는 T01 `limit-break.json`(SSR 30/35/40/45/50, SR 25~45, R 20~40)을 그대로 쓴다. R·SR은 계속 "모두 보유, 풀돌 가정"이라 돌파 입력이 없다(selector `supportLB`는 4).
 - store `collection` v1에는 SSR만 저장한다. 모르는 id·SSR이 아닌 서포트는 intent에서 건너뛴다.
 - 백업 화면은 설정 화면의 "백업" 섹션(`features/shell/src/BackupSection.tsx`). 가져오기는 풀기 → 영역별 확인 대화상자(이 앱에 없는 영역은 "이 앱에 없음") → 교체. 부분 내보내기는 "영역 고르기"에서 끈다.

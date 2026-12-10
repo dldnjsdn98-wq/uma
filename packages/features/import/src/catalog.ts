@@ -1,0 +1,67 @@
+/**
+ * 도감(카드·SSR 서포트) 읽기. @uma/data 로더만 쓴다(직접 fetch 금지).
+ */
+import { signal } from '@preact/signals';
+import { createDataClient, fetchFromBaseUrl, type CatalogView } from '@uma/data';
+import { DATA_BASE } from '@uma/runtime';
+import type { OwnershipCatalog } from './ownership-json.ts';
+
+export type ImportKind = 'cards' | 'supports';
+
+export interface ImportItem {
+  id: string;
+  label: string;
+  keywords: string[];
+}
+
+export interface ImportCatalog {
+  view: CatalogView;
+  /** 대조 대상: 카드 전체, 서포트는 SSR만 */
+  items: Record<ImportKind, ImportItem[]>;
+  byId: Record<ImportKind, Map<string, ImportItem>>;
+  ownership: OwnershipCatalog;
+}
+
+export const catalog = signal<ImportCatalog | null>(null);
+export const catalogError = signal(false);
+let loading: Promise<void> | null = null;
+
+export function loadCatalog(): Promise<void> {
+  loading ??= createDataClient({ fetchJson: fetchFromBaseUrl(DATA_BASE) })
+    .catalog()
+    .then((view) => {
+      catalog.value = buildImportCatalog(view);
+    })
+    .catch(() => {
+      loading = null;
+      catalogError.value = true;
+    });
+  return loading;
+}
+
+export function buildImportCatalog(view: CatalogView): ImportCatalog {
+  const cards = view.cards.map((c) => ({
+    id: c.id,
+    label: c.display.label,
+    keywords: [c.display.name, c.display.title, c.nameJa ?? '', c.titleJa ?? ''].filter(Boolean),
+  }));
+  const supports = view.supports
+    .filter((s) => s.rarity === 3)
+    .map((s) => ({
+      id: s.id,
+      label: s.display.label,
+      keywords: [s.display.name, s.display.title].filter(Boolean),
+    }));
+  return {
+    view,
+    items: { cards, supports },
+    byId: {
+      cards: new Map(cards.map((i) => [i.id, i])),
+      supports: new Map(supports.map((i) => [i.id, i])),
+    },
+    ownership: {
+      cards: new Set(view.cards.map((c) => c.id)),
+      supportRarity: new Map(view.supports.map((s) => [s.id, s.rarity])),
+    },
+  };
+}

@@ -1,0 +1,57 @@
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute } from 'node:path';
+
+/**
+ * 데스크톱 설정 파일(main 전용). 렌더러 저장소(IndexedDB)보다 먼저 읽어야 하는 값만 둔다:
+ * 데이터 폴더 위치는 Chromium이 저장소를 열기 전에 정해야 하고, 업데이트 채널은 main이 쓴다.
+ * 파일은 데이터 폴더를 옮겨도 늘 기본 폴더(baseDir)에 있다.
+ */
+export type UpdateChannel = 'stable' | 'beta';
+
+export interface DesktopConfig {
+  updateChannel: UpdateChannel;
+  /** 기본 폴더가 아닌 데이터 폴더(절대 경로) */
+  dataDir?: string;
+  /** 다음 시작 때 옮겨 갈 데이터 폴더 */
+  pendingDataDir?: string;
+  /** 자동 백업 폴더 */
+  backupDir?: string;
+}
+
+export const CONFIG_FILE = 'desktop-config.json';
+export const DEFAULT_CONFIG: DesktopConfig = { updateChannel: 'stable' };
+
+const absPath = (v: unknown): string | undefined =>
+  typeof v === 'string' && v.length > 0 && isAbsolute(v) ? v : undefined;
+
+/** 모르는 값·잘못된 값은 버리고 기본값으로 채운다. */
+export function parseConfig(raw: unknown): DesktopConfig {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const cfg: DesktopConfig = {
+    updateChannel: o['updateChannel'] === 'beta' ? 'beta' : 'stable',
+  };
+  const dataDir = absPath(o['dataDir']);
+  const pendingDataDir = absPath(o['pendingDataDir']);
+  const backupDir = absPath(o['backupDir']);
+  if (dataDir) cfg.dataDir = dataDir;
+  if (pendingDataDir) cfg.pendingDataDir = pendingDataDir;
+  if (backupDir) cfg.backupDir = backupDir;
+  return cfg;
+}
+
+export function loadConfig(file: string): DesktopConfig {
+  if (!existsSync(file)) return { ...DEFAULT_CONFIG };
+  try {
+    return parseConfig(JSON.parse(readFileSync(file, 'utf8')));
+  } catch {
+    return { ...DEFAULT_CONFIG };
+  }
+}
+
+/** 임시 파일에 쓰고 바꿔 끼운다(쓰다가 꺼져도 설정이 깨지지 않게). */
+export function saveConfig(file: string, cfg: DesktopConfig): void {
+  mkdirSync(dirname(file), { recursive: true });
+  const tmp = `${file}.tmp`;
+  writeFileSync(tmp, JSON.stringify(cfg, null, 2), 'utf8');
+  renameSync(tmp, file);
+}
