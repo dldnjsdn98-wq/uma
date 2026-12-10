@@ -117,6 +117,9 @@ importers:
       '@uma/feature-example':
         specifier: workspace:*
         version: link:../features/_example
+      '@uma/feature-import':
+        specifier: workspace:*
+        version: link:../features/import
       '@uma/feature-shell':
         specifier: workspace:*
         version: link:../features/shell
