@@ -65,7 +65,7 @@
 | `storeBackupSlice(storage, { id, title, stores })` | `=> BackupSlice` | media 없는 기능의 기본 백업 | 구현 |
 | `collectBackup(slices, { only? })` / `restoreBackup(slices, backup, { only? })` | `=> { manifest, payloads }` / `=> { restored, unknown }` | 기능별 BackupSlice 수집·분배(검증 후 교체) | 구현 |
 | `exportBackup(opts)` / `importBackup(file)` | ZIP | 위 수집기 + ZIP 묶기·풀기 | 계획(T02) |
-| `media` | `{ put(blob) => id, get(id), thumb(id), retain(id), release(id) }` | 이미지·참조 카운트 | 계획(T10) |
+| `mediaOf(storage)` → `MediaStore` | `{ put(blob, { owner?, id?, createdAt? }) => MediaInfo, get(id), thumb(id), info(id), list(), retain(id, owner), release(id, owner) => removed, releaseOwners(prefix), gc(), subscribe }` | 사진 원본·썸네일(WebP)·정보, 소유자 참조(`'<기능>:<항목>'`, 멱등). 모두 놓으면 삭제. `createMediaStore(storage, { codec })`(테스트 주입), `MediaInfo`, `MediaError`, `thumbDimensions`, `MEDIA_STORES` | 구현(T10) |
 
 > 기능 코드는 보통 `@uma/runtime`의 `persisted(def)`(single → 시그널)·`keyedStore(def)`로 쓴다. store 등록은 `startFeatures`가 `FeatureModule.storage`로 한다(직접 `registerStores` 호출 없음).
 
@@ -198,6 +198,7 @@
 | `ownership.selectors` | `{ hasCard(id), supportLB(id), level(id), all() }` | collection(T02) | 계획 |
 | `activeGoalProfile` | `ReadonlySignal<GoalProfile \| null>` | goal(T06) | 계획 |
 | `factorIndividuals.selectors` | `{ list(), byId(id), scored(profile) }` | factors(T12) | 계획 |
+| `screenCount` | `ReadonlySignal<number>` | screens(T10) | 구현 |
 | `futureEvents.upcoming` | `ReadonlySignal<FutureItem[]>` | future(T14) | 계획 |
 
 ## 6. 앱 `@uma/extension` (T16, 크롬 확장)
