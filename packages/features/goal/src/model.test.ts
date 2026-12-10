@@ -119,3 +119,32 @@ describe('스킬 조정·균형 규칙', () => {
     expect(next.balance).toEqual([{ ...recovery, minPct: 6 }, accel]);
   });
 });
+
+describe('sameTarget(필드 비교)', () => {
+  it('직접 입력: 키 순서·금지 목록 순서와 무관', () => {
+    const a = {
+      kind: 'custom' as const,
+      ground: 1,
+      distance: 2000,
+      trackId: 0,
+      turn: 0,
+      season: 0,
+      weather: 0,
+      condition: 0,
+      banned: ['x', 'y'],
+    };
+    const b = {
+      banned: ['y', 'x'],
+      condition: 0,
+      weather: 0,
+      season: 0,
+      turn: 0,
+      trackId: 0,
+      distance: 2000,
+      ground: 1,
+      kind: 'custom' as const,
+    };
+    expect(sameTarget(a, b)).toBe(true);
+    expect(sameTarget(a, { ...b, distance: 2400 })).toBe(false);
+  });
+});

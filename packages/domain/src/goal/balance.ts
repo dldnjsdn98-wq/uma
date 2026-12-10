@@ -102,9 +102,12 @@ export interface BalanceResult {
   /** 켜진 규칙 중 fail이 없음 */
   ok: boolean;
   rules: readonly RuleResult[];
-  /** 체감을 적용한 가치 합(score 기준, 마신 환산) */
+  /**
+   * 체감을 적용한 점수 합(score 기준). 후보끼리 비교·정렬하는 목적 함수 값이다.
+   * 마신차는 스킬별 참고값이라 합해도 실제 이득 마신이 아니다(MarginsFile "합산 금지") — 화면에 "N마신"으로 보이지 않는다.
+   */
   value: number;
-  /** 체감 전 가치 합 */
+  /** 체감 전 점수 합(같은 주의) */
   rawValue: number;
 }
 

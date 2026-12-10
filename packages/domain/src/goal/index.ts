@@ -14,7 +14,16 @@ import type {
   SkillGrade,
   SkillValuation,
 } from '@uma/schema/goal';
-import { judgeSkill, isSuitable, type JudgeableSkill } from '../conditions/index.ts';
+import {
+  conditionContext,
+  evaluateCondition,
+  isSuitable,
+  judgeSkill,
+  parseCondition,
+  type ConditionContext,
+  type JudgeableSkill,
+  type Term,
+} from '../conditions/index.ts';
 import { isOriginalUniqueOrEvolution } from '../event-rules/index.ts';
 import { customRace, raceContext, type Pace, type RaceContext } from '../race/index.ts';
 import { defaultBalanceRules } from './balance.ts';
@@ -181,6 +190,37 @@ export function targetCourseKey(
   return null;
 }
 
+const termText = (t: Term) => (t.kind === 'raw' ? t.text : `${t.key}${t.op}${t.value}`);
+
+/** 조건식에서 이 레이스·각질로 정적으로 가능한 분기만 남긴다(모두 불가면 null) */
+export function liveCondition(expr: string, ctx: ConditionContext): string | null {
+  const ast = parseCondition(expr);
+  const live = ast.branches.filter(
+    (b) => evaluateCondition({ source: '', branches: [b] }, ctx).length > 0,
+  );
+  if (live.length === 0) return null;
+  return live.length === ast.branches.length
+    ? ast.source
+    : live.map((b) => b.map(termText).join('&')).join('@');
+}
+
+/**
+ * 상세의 조건 묶음 중 이 레이스·각질에서 발동할 수 있는 것만(분기도 줄인다).
+ * 발동 구간·효과·조건 적합도를 불가능한 묶음으로 계산하지 않게 한다.
+ */
+export function liveGroups<G extends { precondition: string; condition: string }>(
+  groups: readonly G[],
+  ctx: ConditionContext,
+): G[] {
+  const out: G[] = [];
+  for (const g of groups) {
+    if (liveCondition(g.precondition, ctx) == null) continue;
+    const condition = liveCondition(g.condition, ctx);
+    if (condition != null) out.push({ ...g, condition });
+  }
+  return out;
+}
+
 function grade(
   s: { suitable: boolean; obtainable: boolean; score: number; rank: number | null },
   required: boolean,
@@ -216,7 +256,7 @@ export function buildGoalProfile(
     ground: resolved.profile.ground,
     turn: resolved.profile.turn,
     trackId: resolved.profile.trackId,
-    trackName: data.course?.trackName ?? data.trackName ?? null,
+    trackName: data.course?.trackName ?? resolved.competition?.trackName ?? data.trackName ?? null,
   });
   const recovery = estimateRecovery(course.distance, pace);
   const valuator =
@@ -233,13 +273,17 @@ export function buildGoalProfile(
     ),
   );
 
+  const ctx = conditionContext(resolved.context, pace);
   type Draft = Omit<SkillValuation, 'grade' | 'rank' | 'reasons'> & {
     guide: boolean;
     limit: 'unique' | 'scenario' | null;
   };
   const drafts: Draft[] = data.skills.map((skill) => {
     const judgement = judgeSkill(skill, resolved.context, pace);
-    const detail = data.details.get(skill.id) ?? null;
+    const full = data.details.get(skill.id) ?? null;
+    const live = full ? liveGroups(full.groups, ctx) : [];
+    // 판정은 통과했는데 상세 묶음이 하나도 안 남으면(인덱스·상세 불일치) 원본을 쓴다
+    const detail = full ? { groups: live.length > 0 ? live : full.groups } : null;
     const zones = detail ? skillZones(detail.groups, course) : [{ start: 0, end: course.distance }];
     const effects = analyzeEffects(detail, course.distance);
     const reachable = spanLength(zones) > 0;

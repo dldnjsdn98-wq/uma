@@ -263,21 +263,34 @@ export function conditionFitness(groups: readonly { condition: string }[], pace:
         if (t.kind !== 'compare') continue;
         const { key, op, value } = t;
         if (key === 'order_rate') {
-          const ok = op === '<=' || op === '<' ? rate <= value : rate >= value;
-          p *= ok ? 1 : Math.abs(rate - value) <= 15 ? 0.5 : 0.15;
+          const ok = cmp(rate, op, value);
+          // 경계 근처면 반쯤(같음·다름 조건은 근사하지 않는다)
+          const near = op !== '==' && op !== '!=' && Math.abs(rate - value) <= 15;
+          p *= ok ? 1 : near ? 0.5 : 0.15;
         } else if (key === 'order') {
-          const ok =
-            op === '<=' || op === '<'
-              ? order <= value
-              : op === '>=' || op === '>'
-                ? order >= value
-                : order === value;
-          p *= ok ? 1 : 0.3;
+          p *= cmp(order, op, value) ? 1 : 0.3;
         } else if (key === 'random_lot') p *= value / 100;
       }
       best = Math.max(best, p);
     }
   return best;
+}
+
+function cmp(a: number, op: string, b: number): boolean {
+  switch (op) {
+    case '==':
+      return a === b;
+    case '!=':
+      return a !== b;
+    case '>=':
+      return a >= b;
+    case '<=':
+      return a <= b;
+    case '>':
+      return a > b;
+    default:
+      return a < b;
+  }
 }
 
 /** 회복 효과의 가치: 필요 회복량까지는 크게, 남는 회복은 작게 */

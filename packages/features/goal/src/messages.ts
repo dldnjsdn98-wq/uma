@@ -20,7 +20,7 @@ export const m = {
   activate: '전환',
   active: '현재 목표',
   loadFailed: '목표 데이터를 불러오지 못했어요',
-  computeFailed: '이 목표의 대회를 찾지 못했어요. 목표를 수정하세요',
+  computeFailed: '목표를 계산하지 못했어요. 다시 시도하거나 목표를 수정하세요',
   retry: '다시 시도',
   saveFailed: '저장하지 못했어요',
   list: '목표 목록',

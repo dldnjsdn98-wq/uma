@@ -2,6 +2,7 @@ import { useSignal } from '@preact/signals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { FeaturePageProps } from '@uma/schema';
 import type { Goal, GoalProfile, SkillGrade } from '@uma/schema/goal';
+import { raceContext } from '@uma/domain/race';
 import { navigate, todayKst } from '@uma/runtime';
 import {
   Badge,
@@ -25,6 +26,7 @@ import {
   type Column,
 } from '@uma/ui';
 import { activeGoal, deleteGoal, editGoal, goalState, setActive } from './actions.ts';
+import { retryProfile } from './engine.ts';
 import { BalanceEditor } from './BalanceEditor.tsx';
 import { loadBase, type BaseData } from './data.ts';
 import { GoalEditor } from './GoalEditor.tsx';
@@ -90,7 +92,7 @@ function Summary({ profile, today }: { profile: GoalProfile; today: string }) {
         </Badge>
       )}
       {r.endKr && r.endKr < today && <Badge>{m.summary.ended}</Badge>}
-      {r.banPolicy && /디버프/.test(r.banPolicy.name) && (
+      {raceContext(r).rules.banDebuffs && (
         <Badge tone="danger" icon="error">
           {m.summary.debuffBan}
         </Badge>
@@ -309,7 +311,9 @@ function ProfileView({
       </Collapsible>
       <Collapsible title={m.balance.title}>
         <div class="goal-stack">
-          <p class="uma-muted">{m.balance.help}</p>
+          <div class="goal-row">
+            <HelpIcon label={m.balance.title}>{m.balance.help}</HelpIcon>
+          </div>
           <BalanceEditor
             rules={profile.balance}
             custom={goal.balance != null}
@@ -419,7 +423,14 @@ export default function GoalPage({ query }: FeaturePageProps) {
           <EmptyState
             icon="warning"
             title={m.computeFailed}
-            action={<Button onClick={() => setEditor({ open: true, goal })}>{m.edit}</Button>}
+            action={
+              <div class="goal-row">
+                <Button onClick={retryProfile}>{m.retry}</Button>
+                <Button variant="ghost" onClick={() => setEditor({ open: true, goal })}>
+                  {m.edit}
+                </Button>
+              </div>
+            }
           />
         ) : !profile ? (
           <div aria-busy="true">

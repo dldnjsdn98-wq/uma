@@ -15,6 +15,7 @@ import {
   defaultBalanceRules,
   estimateRecovery,
   evaluateBalance,
+  liveCondition,
   mergeSpans,
   phaseSpans,
   recoveryValue,
@@ -392,6 +393,12 @@ describe('평가기', () => {
     expect(conditionFitness([{ condition: 'order_rate<=50@order_rate>50' }], 4)).toBe(1);
   });
 
+  it('조건 적합도: 같음·다름 순위 조건', () => {
+    expect(conditionFitness([{ condition: 'order!=1' }], 'escape')).toBeCloseTo(0.3);
+    expect(conditionFitness([{ condition: 'order!=1' }], 4)).toBe(1);
+    expect(conditionFitness([{ condition: 'order==1' }], 1)).toBe(1);
+  });
+
   it('회복 가치는 필요 회복량까지 크다', () => {
     expect(recoveryValue(5.5, 0, false)).toBeLessThan(0.2);
     expect(recoveryValue(5.5, 10, false)).toBeGreaterThan(1);
@@ -445,6 +452,39 @@ describe('buildGoalProfile', () => {
       data(),
     )!;
     expect(valuationOf(r, '10')).toMatchObject({ grade: 'required', rank: 1 });
+  });
+
+  it('불가능한 조건 묶음은 구간·효과 계산에서 뺀다(각질이 다른 묶음)', () => {
+    const multi = skill('12', '각질별', 'running_style==1&phase==0@running_style==4&phase==2');
+    const d: Pick<SkillDetail, 'groups'> = {
+      groups: [
+        {
+          baseTime: 50000,
+          precondition: '',
+          condition: 'running_style==1&phase==0',
+          effects: [{ type: 27, value: 5500, target: 1 }],
+        },
+        {
+          baseTime: 30000,
+          precondition: '',
+          condition: 'running_style==4&phase==2',
+          effects: [{ type: 27, value: 1500, target: 1 }],
+        },
+      ],
+    };
+    const base = data();
+    const p = buildGoalProfile(goal({ pace: '4' }), {
+      ...base,
+      skills: [...base.skills, multi],
+      details: new Map([...base.details, ['12', d]]),
+    })!;
+    const v = valuationOf(p, '12')!;
+    expect(v.zones).toEqual([{ start: 1467, end: 1833 }]);
+    expect(v.value).toBeCloseTo(0.15 * 3 * 2.2 * 0.45, 3);
+    expect(
+      liveCondition('distance_type==2&phase==1@distance_type==3&phase==2', { distance_type: 3 }),
+    ).toBe('distance_type==3&phase==2');
+    expect(liveCondition('distance_type==2', { distance_type: 3 })).toBeNull();
   });
 
   it('시나리오 전용(비용 없음·인자 불가)도 얻을 수 없는 스킬로 본다', () => {

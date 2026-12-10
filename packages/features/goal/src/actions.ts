@@ -7,7 +7,15 @@ import type { IntentPayload } from '@uma/schema';
 import type { Goal, GoalPace, GoalTarget } from '@uma/schema/goal';
 import { loadBase, trackName } from './data.ts';
 import { m } from './messages.ts';
-import { activate, addGoal, applySetActive, createGoal, removeGoal, updateGoal } from './model.ts';
+import {
+  activate,
+  addGoal,
+  applySetActive,
+  createGoal,
+  findMatchingGoal,
+  removeGoal,
+  updateGoal,
+} from './model.ts';
 import { goalStore, type GoalState } from './store.ts';
 
 export const goalState = persisted(goalStore);
@@ -46,6 +54,11 @@ export async function handleSetActive(payload: IntentPayload<'goal.setActive'>):
     return;
   }
   const pace = payload.pace ?? activeGoal(goalState.value.value)?.pace ?? '2';
-  const name = payload.name ?? m.editor.defaultName(await targetName(payload.race), m.paces[pace]);
+  // 기존 목표로 전환할 때는 데이터를 읽지 않는다(기본 이름은 새 목표에만 필요)
+  const reuse = findMatchingGoal(goalState.value.value, payload.race, payload.pace);
+  const name =
+    payload.name ??
+    reuse?.name ??
+    m.editor.defaultName(await targetName(payload.race), m.paces[pace]);
   await goalState.update((s) => applySetActive(s, payload, { name, pace }, now()));
 }

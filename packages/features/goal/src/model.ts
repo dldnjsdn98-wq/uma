@@ -31,12 +31,43 @@ export function defaultCompetition(
 export const sortedCompetitions = (list: readonly Competition[]) =>
   [...list].sort((a, b) => startOf(b).localeCompare(startOf(a)));
 
-/** 같은 대상인지(목표 중복 판단) */
+/** 같은 대상인지(목표 중복 판단). 필드별로 비교하고 금지 목록은 순서를 보지 않는다 */
 export function sameTarget(a: GoalTarget, b: GoalTarget): boolean {
-  if (a.kind !== b.kind) return false;
-  if (a.kind === 'competition' && b.kind === 'competition')
-    return a.competitionId === b.competitionId;
-  return JSON.stringify(a) === JSON.stringify(b);
+  switch (a.kind) {
+    case 'competition':
+      return b.kind === 'competition' && a.competitionId === b.competitionId;
+    case 'race':
+      return (
+        b.kind === 'race' &&
+        a.courseKey === b.courseKey &&
+        a.season === b.season &&
+        a.weather === b.weather &&
+        a.condition === b.condition
+      );
+    case 'custom': {
+      if (b.kind !== 'custom') return false;
+      const keys = [
+        'ground',
+        'distance',
+        'trackId',
+        'turn',
+        'season',
+        'weather',
+        'condition',
+      ] as const;
+      const banned = (t: typeof a) => [...new Set(t.banned)].sort().join('\n');
+      return keys.every((k) => a[k] === b[k]) && banned(a) === banned(b);
+    }
+  }
+}
+
+/** goal.setActive({ race })가 재사용할 기존 목표 */
+export function findMatchingGoal(
+  state: GoalState,
+  race: GoalTarget,
+  pace: GoalPace | undefined,
+): Goal | undefined {
+  return state.goals.find((g) => sameTarget(g.target, race) && (pace == null || g.pace === pace));
 }
 
 export interface NewGoal {
@@ -106,9 +137,7 @@ export function applySetActive(
   now: string,
 ): GoalState {
   const pace = input.pace ?? defaults.pace;
-  const hit = state.goals.find(
-    (g) => sameTarget(g.target, input.race) && (input.pace == null || g.pace === pace),
-  );
+  const hit = findMatchingGoal(state, input.race, input.pace);
   if (hit) {
     const add = (input.required ?? []).filter((id) => !hit.adjustments.required.includes(id));
     const next = add.length

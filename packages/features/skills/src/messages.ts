@@ -4,6 +4,7 @@
  */
 export const m = {
   title: '스킬',
+  goalFailed: '현재 목표를 계산하지 못했어요',
   tabs: { label: '도감', skills: '스킬', factors: '인자' },
   race: {
     label: '대회',

@@ -20,7 +20,7 @@ import {
   toast,
   type Column,
 } from '@uma/ui';
-import { activeGoalProfile } from '@uma/feature-goal/selectors';
+import { activeGoalProfile, goalProfileStatus } from '@uma/feature-goal/selectors';
 import { loadSkillsData, type SkillsData } from './data.ts';
 import { FactorsTab } from './FactorsTab.tsx';
 import { m } from './messages.ts';
@@ -99,6 +99,22 @@ function SkillsTab({ data }: { data: SkillsData }) {
   const rows = useMemo(() => (race ? buildRows(data.index, race, p) : []), [data, race, p]);
   const f = filters.value;
   const visible = useMemo(() => filterRows(rows, f), [rows, f]);
+  const goalStatus = goalProfileStatus.value;
+  // 목표가 있는데 프로필이 아직 없으면 임시 선택으로 판정하지 않는다
+  if (!goal && goalStatus === 'loading')
+    return (
+      <div aria-busy="true">
+        <Skeleton lines={8} />
+      </div>
+    );
+  if (!goal && goalStatus === 'error')
+    return (
+      <EmptyState
+        icon="warning"
+        title={m.goalFailed}
+        action={<Button onClick={() => navigate('/goal')}>{m.race.changeGoal}</Button>}
+      />
+    );
   if (!race) return <EmptyState title={m.loadFailed} />;
   const selectedRow = selected.value ? (rows.find((r) => r.id === selected.value) ?? null) : null;
 
