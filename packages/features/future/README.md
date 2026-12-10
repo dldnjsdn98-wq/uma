@@ -35,3 +35,5 @@ futureEvents.competitions.value; // 그중 챔피언스 미팅·리그 오브 �
 | ![](docs/income-light.png) | ![](docs/income-dark.png) |
 | ![](docs/odds-light.png)   | ![](docs/odds-dark.png)   |
 | ![](docs/events-light.png) | ![](docs/events-dark.png) |
+
+<img src="docs/plan-phone.png" alt="폰 화면" width="280">
