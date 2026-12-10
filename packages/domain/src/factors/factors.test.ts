@@ -1,0 +1,344 @@
+import { describe, expect, it } from 'vitest';
+import type { FactorCatalogFile, FactorDetail, SkillIndexItem } from '@uma/schema/data';
+import type { FactorEntry } from '@uma/schema/factors';
+import type { GoalProfile, SkillValuation } from '@uma/schema/goal';
+import type { SkillJudgement } from '../conditions/index.ts';
+import {
+  NO_GOAL_CONTEXT,
+  aptitudeFit,
+  buildFactorCatalog,
+  classifyFactor,
+  compareIndividuals,
+  describeReason,
+  describeRowReason,
+  evaluateIndividual,
+  fillOf,
+  goalScore,
+  mergeFactors,
+  normalizeFactorName,
+  parseFactorText,
+  splitStars,
+  suggestFactorName,
+  type FactorContext,
+} from './index.ts';
+
+const skill = (id: string, name: string, extra: Partial<SkillIndexItem> = {}): SkillIndexItem => ({
+  id,
+  name,
+  localized: true,
+  rarity: 1,
+  category: 0,
+  inherited: false,
+  passive: false,
+  factorEligible: true,
+  cost: 100,
+  versions: [],
+  parents: [],
+  conditionGroups: [{ precondition: '', condition: 'ground_type==1' }],
+  hintSupports: [],
+  eventSupports: [],
+  ...extra,
+});
+
+const detail = (d: Partial<FactorDetail> & { name: string; category: string }): FactorDetail => ({
+  id: null,
+  nameJa: null,
+  kind: null,
+  localized: true,
+  verified: false,
+  hintSkillIds: [],
+  rawType: null,
+  effectKind: null,
+  aptitude: null,
+  stat: null,
+  skillId: null,
+  hintSkillName: null,
+  unconditional: false,
+  conditionHint: null,
+  note: null,
+  evidence: '',
+  rawEffects: [],
+  ...d,
+});
+
+const skills = [
+  skill('200012', '시계(우) 방향○'),
+  skill('200011', '시계(우) 방향◎'),
+  skill('200192', '가을 우마무스메○', { conditionGroups: [{ precondition: '', condition: 'season==3' }] }),
+  skill('201101', '직선 주파', { conditionGroups: [] }),
+  skill('900011', '슈팅 스타', { inherited: true, factorEligible: false }),
+  skill('200999', '여름 우마무스메×'),
+];
+const catalogFile: Pick<FactorCatalogFile, 'items' | 'raceNames'> = {
+  items: [
+    { name: '연전연승', category: '히든', evidence: 'x', verified: true, unconditional: false },
+    { name: 'URA 시나리오', category: '시나리오', evidence: 'x', verified: true, unconditional: true },
+  ],
+  raceNames: ['아리마 기념'],
+};
+const details = [
+  detail({ name: '잔디 유전자', category: '유전자', aptitude: '잔디', note: '효과 미검증' }),
+  detail({ name: '가을 각성', category: '각성', hintSkillIds: ['200192'], hintSkillName: '가을 우마무스메○' }),
+  detail({ name: '아리마 기념', category: '경기장', hintSkillIds: ['200011'] }),
+  detail({ name: '미제공', category: '스킬', localized: false }),
+];
+const catalog = buildFactorCatalog({ skills, details, catalog: catalogFile });
+
+const f = (name: string, stars: 1 | 2 | 3 | null, more: Partial<FactorEntry> = {}): FactorEntry => ({
+  id: name,
+  name,
+  stars,
+  reviewed: true,
+  sources: ['t'],
+  ...more,
+});
+
+/** 잔디 2200 우 가을, 선행. 조건식 ground_type·season만 본다 */
+const ctx: FactorContext = {
+  race: {
+    ground: 1,
+    distance: 2200,
+    trackId: 10009,
+    trackName: '한신',
+    turn: 1,
+    season: 3,
+    weather: 1,
+    condition: 1,
+    status: 'confirmed',
+  },
+  style: 2,
+  judge: (s) => {
+    const text = JSON.stringify(s.conditionGroups);
+    if (s.conditionGroups.length === 0)
+      return { verdict: 'dynamic', reason: 'no-data', matches: 0, unknownKeys: [] };
+    const ok = text.includes('ground_type==1') || text.includes('season==3');
+    return (ok
+      ? { verdict: 'ok', reason: 'static-match', matches: 1, unknownKeys: [] }
+      : { verdict: 'ng', reason: 'mismatch', matches: 0, unknownKeys: [] }) as SkillJudgement;
+  },
+};
+
+describe('사전', () => {
+  it('정규화: NFKC·공백·가운뎃점·◯', () => {
+    expect(normalizeFactorName(' 시계(우)  방향◯ ')).toBe('시계(우)방향○');
+    expect(normalizeFactorName('당신을・뒤쫓아서')).toBe('당신을뒤쫓아서');
+  });
+  it('스킬·도감·분류 사전·레이스명·청적 인자를 합친다', () => {
+    expect(catalog.get('시계(우) 방향◎')?.category).toBe('skill');
+    expect(catalog.get('슈팅 스타')?.category).toBe('green');
+    expect(catalog.get('연전연승')?.category).toBe('hidden');
+    expect(catalog.get('아리마 기념')).toMatchObject({ category: 'race', hintSkillIds: ['200011'] });
+    expect(catalog.get('스피드')).toMatchObject({ category: 'blue', unconditional: true });
+    expect(catalog.get('추입')).toMatchObject({ category: 'red', verified: true });
+    expect(catalog.get('여름 우마무스메×')).toBeUndefined();
+    expect(catalog.get('미제공')).toBeUndefined();
+  });
+  it('○ 없는 이름은 ○ 항목이 하나뿐일 때만 연결', () => {
+    expect(catalog.get('가을 우마무스메')?.name).toBe('가을 우마무스메○');
+    // 시계(우) 방향은 ○·◎ 둘이지만 ○는 하나 → 연결
+    expect(catalog.get('시계(우) 방향')?.name).toBe('시계(우) 방향○');
+    expect(catalog.names()).toContain('스피드');
+  });
+});
+
+describe('텍스트·병합', () => {
+  it('별 표기 형식', () => {
+    expect(splitStars('가을 우마무스메○ 2')).toEqual({ name: '가을 우마무스메○', stars: 2 });
+    expect(splitStars('터다지기 ★★★')).toEqual({ name: '터다지기', stars: 3 });
+    expect(splitStars('스피드 3성')).toEqual({ name: '스피드', stars: 3 });
+    expect(splitStars('파워★1')).toEqual({ name: '파워', stars: 1 });
+    expect(splitStars('근성 2★')).toEqual({ name: '근성', stars: 2 });
+    expect(splitStars('지능')).toEqual({ name: '지능', stars: null });
+  });
+  it('parseFactorText: 빈 줄 무시, 확인 전', () => {
+    const rows = parseFactorText('스피드 3\n\n  \n잔디 ★★', { source: '수동' });
+    expect(rows.map((r) => [r.name, r.stars, r.reviewed])).toEqual([
+      ['스피드', 3, false],
+      ['잔디', 2, false],
+    ]);
+  });
+  it('이름 보정 후보: 정확 / 말미 기호', () => {
+    expect(suggestFactorName({ name: '스피드', reviewed: true }, catalog)).toMatchObject({
+      nameMethod: 'exact',
+      reviewed: false,
+    });
+    expect(suggestFactorName({ name: '시계(우) 방향◎;', reviewed: false }, catalog)).toMatchObject({
+      name: '시계(우) 방향◎',
+      nameMethod: 'trimmed',
+    });
+    expect(suggestFactorName({ name: '없는인자', reviewed: false }, catalog).name).toBe('없는인자');
+  });
+  it('mergeFactors: 같은 별은 합치고, 다른 별은 충돌', () => {
+    const same = mergeFactors([f('스피드', 3), f('스피드 ', 3, { sources: ['u'] })], catalog);
+    expect(same.duplicates).toBe(1);
+    expect(same.factors[0]).toMatchObject({ stars: 3, reviewed: true, sources: ['t', 'u'] });
+    const diff = mergeFactors([f('스피드', 3), f('스피드', 2)], catalog);
+    expect(diff.factors[0]).toMatchObject({ stars: null, conflict: true, reviewed: false, variants: [3, 2] });
+    expect(mergeFactors([f('스피드', 3), f('스피드', 3, { reviewed: false })], catalog).factors[0]!.reviewed).toBe(false);
+  });
+});
+
+describe('분류·판정', () => {
+  it('적성 인자: 목표와 일치/비유효/미확인', () => {
+    expect(aptitudeFit('잔디', ctx)).toMatchObject({ valid: true, unknown: false });
+    expect(aptitudeFit('더트', ctx).valid).toBe(false);
+    expect(aptitudeFit('중거리', ctx).valid).toBe(true);
+    expect(aptitudeFit('선행', ctx).valid).toBe(true);
+    expect(aptitudeFit('추입', ctx).valid).toBe(false);
+    expect(aptitudeFit('잔디', NO_GOAL_CONTEXT)).toMatchObject({ unknown: true });
+    expect(describeRowReason(aptitudeFit('더트', ctx).reason)).toBe('선택 마장: 잔디 · 더트 비유효');
+  });
+  it('확인 전·별 없음·충돌은 판정하지 않는다', () => {
+    expect(classifyFactor(f('스피드', 3, { reviewed: false }), catalog, ctx).status).toBe('pending');
+    expect(classifyFactor(f('스피드', null), catalog, ctx).status).toBe('pending');
+    expect(classifyFactor(f('스피드', 3, { conflict: true }), catalog, ctx).status).toBe('pending');
+  });
+  it('청인자 유효, 스킬 조건 판정, 유전자, 각성 힌트, 미분류', () => {
+    expect(classifyFactor(f('스피드', 3), catalog, ctx)).toMatchObject({ category: 'blue', status: 'valid' });
+    expect(classifyFactor(f('시계(우) 방향○', 1), catalog, ctx).status).toBe('valid');
+    expect(classifyFactor(f('직선 주파', 1), catalog, ctx).status).toBe('pending');
+    expect(classifyFactor(f('잔디 유전자', 1), catalog, ctx).status).toBe('pending');
+    // 각성: 힌트 스킬 조건이 맞아도 효과 미검증이면 확인 필요(현행과 같음)
+    expect(classifyFactor(f('가을 각성', 1), catalog, ctx)).toMatchObject({ status: 'pending', courseFit: { valid: true } });
+    const u = classifyFactor(f('없는 인자', 1), catalog, ctx);
+    expect(u).toMatchObject({ category: 'unclassified', status: 'pending' });
+    // 사용자 분류
+    expect(classifyFactor(f('없는 인자', 1, { category: 'other' }), catalog, ctx).reason.code).toBe('custom');
+    // 사진 색 후보가 사전 분류보다 우선
+    expect(classifyFactor(f('없는 인자', 2, { colorCategory: 'red' }), catalog, ctx).category).toBe('red');
+  });
+  it('불일치 사유에 조건 항목의 현재 값을 붙인다', () => {
+    const dirt: FactorContext = {
+      ...ctx,
+      race: { ...ctx.race!, ground: 2, season: 1 },
+      judge: () => ({ verdict: 'ng', reason: 'mismatch', matches: 0, unknownKeys: [] }),
+    };
+    const r = classifyFactor(f('시계(우) 방향○', 1), catalog, dirt);
+    expect(r.status).toBe('mismatch');
+    expect(describeRowReason(r.reason)).toBe('마장 또는 각질 조건 불일치 · 선택 마장: 더트');
+  });
+});
+
+describe('개체 판정', () => {
+  const criteria = { minSkills: 1, minHidden: 0, required: [] };
+  it('모두 유효·완료면 통과', () => {
+    const e = evaluateIndividual(
+      { id: 'a', name: 'A', complete: true, factors: [f('스피드', 3), f('잔디', 2), f('시계(우) 방향○', 2)] },
+      { catalog, ctx, criteria },
+    );
+    expect(e.status).toBe('pass');
+    expect(e.summary.blue).toEqual({ types: 1, stars: 3, unknownStars: 0 });
+    expect(e.reasons.map(describeReason)).toEqual(['저장한 기준 충족']);
+  });
+  it('미완료·확인 필요·예상 조건·목표 없음은 확인 필요', () => {
+    const base = { id: 'a', name: 'A', factors: [f('스피드', 3), f('시계(우) 방향○', 2)] };
+    expect(evaluateIndividual({ ...base, complete: false }, { catalog, ctx, criteria }).status).toBe('pending');
+    const est = { ...ctx, race: { ...ctx.race!, status: 'estimated' as const } };
+    expect(evaluateIndividual({ ...base, complete: true }, { catalog, ctx: est, criteria }).status).toBe('pending');
+    const none = evaluateIndividual({ ...base, complete: true }, { catalog, ctx: NO_GOAL_CONTEXT, criteria });
+    expect(none.status).toBe('pending');
+    expect(none.reasons.some((r) => r.code === 'no-goal')).toBe(true);
+    const empty = evaluateIndividual({ ...base, complete: true, factors: [] }, { catalog, ctx, criteria });
+    expect(empty.reasons.map((r) => r.code)).toContain('empty');
+  });
+  it('최소 스킬 미달·필수 인자', () => {
+    const e = evaluateIndividual(
+      { id: 'a', name: 'A', complete: true, factors: [f('스피드', 3), f('잔디', 1)] },
+      { catalog, ctx, criteria: { minSkills: 2, minHidden: 0, required: [{ name: '잔디', stars: 2 }] } },
+    );
+    expect(e.status).toBe('fail');
+    expect(e.reasons.map(describeReason)).toEqual(['유효 스킬 0/2종 · 미달', '필수 잔디 · 별 수 부족']);
+    const missing = evaluateIndividual(
+      { id: 'a', name: 'A', complete: true, factors: [f('스피드', 3)] },
+      { catalog, ctx, criteria: { minSkills: 0, minHidden: 0, required: [{ name: '연전연승', stars: 1 }] } },
+    );
+    expect(describeReason(missing.reasons[0]!)).toBe('필수 연전연승 1★ 이상 · 없음');
+  });
+  it('비교: 모두 공통 → 일부 → 단독', () => {
+    const ev = (id: string, names: string[]) =>
+      evaluateIndividual({ id, name: id, complete: true, factors: names.map((n) => f(n, 1)) }, { catalog, ctx, criteria });
+    const rows = compareIndividuals([ev('a', ['스피드', '잔디', '파워']), ev('b', ['스피드', '잔디']), ev('c', ['스피드', '근성'])]);
+    expect(rows.map((r) => [r.name, r.group])).toEqual([
+      ['스피드', 'all'],
+      ['잔디', 'some'],
+      ['근성', 'single'],
+      ['파워', 'single'],
+    ]);
+    expect(rows[0]!.values.b!.stars).toBe(1);
+  });
+});
+
+describe('목표 적합 점수', () => {
+  const val = (skillId: string, score: number, category: SkillValuation['category'] = 'speed'): SkillValuation =>
+    ({
+      skillId,
+      judgement: { verdict: 'ok', reason: 'static-match', matches: 1, unknownKeys: [] },
+      suitable: true,
+      category,
+      lateAccel: false,
+      recoveryPct: 0,
+      value: score,
+      source: 'h',
+      confidence: 'estimated',
+      weight: 1,
+      score,
+      grade: 'core',
+      obtainable: true,
+      rank: 1,
+      zones: [],
+      reasons: [],
+    }) as SkillValuation;
+  const vals = [val('200011', 1.0), val('200012', 0.6), val('200192', 0.8, 'acceleration'), val('900011', 1.2)];
+  const profile = {
+    skills: vals,
+    index: Object.fromEntries(vals.map((v, i) => [v.skillId, i])),
+    balance: [{ kind: 'diminishing', id: 'speed', enabled: true, category: 'speed', softCap: 1, decay: 0.5 }],
+    statProfile: {
+      weights: { speed: 0.4, stamina: 0.2, power: 0.2, guts: 0.1, wit: 0.1 },
+      order: ['speed', 'stamina', 'power', 'guts', 'wit'],
+    },
+    race: { ground: 1 },
+    course: { distanceType: 'middle' },
+    goal: { pace: '2' },
+  } as unknown as GoalProfile;
+  const rows = (fs: FactorEntry[]) => fs.map((x) => classifyFactor(x, catalog, ctx));
+
+  it('fill: 기준에서 90%, 0이면 0', () => {
+    expect(fillOf(3, 3)).toBeCloseTo(0.9, 6);
+    expect(fillOf(0, 3)).toBe(0);
+    expect(fillOf(3, 0)).toBe(0);
+  });
+  it('분야별 점수와 기여, 빠진 적성', () => {
+    const s = goalScore(
+      rows([f('스피드', 3), f('잔디', 3), f('시계(우) 방향◎', 3), f('슈팅 스타', 3), f('URA 시나리오', 2)]),
+      profile,
+      catalog,
+    );
+    expect(s.parts.stats.raw).toBe(3);
+    expect(s.parts.aptitude.raw).toBe(3);
+    expect(s.parts.skills.raw).toBe(1);
+    expect(s.parts.unique.raw).toBeGreaterThan(1.2);
+    expect(s.missingAptitudes).toEqual(['distance', 'style']);
+    expect(s.score).toBeGreaterThan(0);
+    expect(s.score).toBeLessThanOrEqual(100);
+    expect(s.contributions.find((c) => c.factor === '시계(우) 방향◎')?.skillId).toBe('200011');
+  });
+  it('별 없음·충돌은 넣지 않고, 같은 분야 스킬은 체감', () => {
+    expect(goalScore(rows([f('스피드', null)]), profile, catalog).score).toBe(0);
+    const two = goalScore(rows([f('시계(우) 방향◎', 3), f('시계(우) 방향○', 3)]), profile, catalog);
+    expect(two.parts.skills.raw).toBeCloseTo(1 + 0.6 * 0.5, 6);
+  });
+  it('고르게 갖춘 개체가 한 분야만 높은 개체보다 높다', () => {
+    const lopsided = goalScore(
+      rows([f('시계(우) 방향◎', 3), f('시계(우) 방향○', 3), f('가을 우마무스메○', 3), f('아리마 기념', 3)]),
+      profile,
+      catalog,
+    );
+    const balanced = goalScore(
+      rows([f('시계(우) 방향◎', 2), f('스피드', 2), f('잔디', 2), f('슈팅 스타', 2)]),
+      profile,
+      catalog,
+    );
+    expect(balanced.score).toBeGreaterThan(lopsided.score);
+  });
+});

@@ -10,7 +10,8 @@
     "./storage": "./storage.ts",
     "./goal": "./goal.ts",
     "./data": "./data/index.ts",
-    "./data/*": "./data/*.ts"
+    "./data/*": "./data/*.ts",
+    "./factors": "./factors.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

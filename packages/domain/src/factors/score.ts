@@ -1,0 +1,255 @@
+/**
+ * 목표 적합 점수(FAC 리빌드 변경, 0~100). 판정(통과/미달)과 별개로 개체를 정렬·비교하는 값이다.
+ *
+ * 네 분야를 합산한다(만점 = 가중치):
+ * - skills 45: 흰 인자(스킬·레이스·각성 힌트)의 목표 스킬 가치(GOAL-03 score = 가치 × 가중치) × 별/3.
+ *   분야별 체감(목표 균형 규칙 diminishing)을 먼저 적용한다.
+ * - aptitude 25: 목표 마장·거리·각질에 맞는 적인자 별(유전자는 절반).
+ * - stats 15: 청인자 별 × 목표 스탯 비중(statProfile.weights, 가장 큰 스탯 = 1).
+ * - unique 15: 녹인자(고유 계승 스킬 가치 × 별/3) + 시나리오 인자.
+ *
+ * 분야 점수는 `fill(x) = 1 - e^(-ln10 · x / 기준)`으로 포화한다(기준에서 90%, 두 배여도 99%).
+ * 그래서 한 분야만 높은 개체보다 고르게 갖춘 개체가 높게 나온다.
+ * 기준값: skills = 얻을 수 있는 적합 스킬 상위 4개 score 합, aptitude 3★, stats 3★(가장 중요한 스탯),
+ * unique = 상위 10개 평균 score(3★ 녹인자 하나가 기준).
+ * 별이 없거나(미확인) 충돌인 인자는 넣지 않는다. 확인 여부는 판정이 따로 보여 준다.
+ */
+import type { FactorCategory, FactorEntry } from '@uma/schema/factors';
+import type { GoalProfile, SkillCategory, SkillValuation, StatKeyName } from '@uma/schema/goal';
+import { normalizeFactorName, type FactorCatalog } from './catalog.ts';
+import { APTITUDE_GROUPS, type AptitudeGroup } from './evaluate.ts';
+import { isValidStars } from './parse.ts';
+
+export type ScorePart = 'skills' | 'aptitude' | 'stats' | 'unique';
+
+export const SCORE_WEIGHTS: Record<ScorePart, number> = {
+  skills: 45,
+  aptitude: 25,
+  stats: 15,
+  unique: 15,
+};
+
+export interface ScorePartResult {
+  /** 체감 적용 원값 */
+  raw: number;
+  /** 90%가 되는 기준값 */
+  target: number;
+  /** 0~1 */
+  fill: number;
+  points: number;
+  max: number;
+}
+
+export interface ScoreContribution {
+  factor: string;
+  category: FactorCategory;
+  stars: number;
+  /** 가치를 준 스킬(흰·녹 인자) */
+  skillId?: string;
+  /** 분야 안 원값(체감 전) */
+  value: number;
+  part: ScorePart;
+}
+
+export interface GoalScore {
+  /** 0~100 정수 */
+  score: number;
+  parts: Record<ScorePart, ScorePartResult>;
+  contributions: ScoreContribution[];
+  /** 목표 적성 중 맞는 적인자·유전자가 없는 것 */
+  missingAptitudes: AptitudeGroup[];
+}
+
+type ProfileLike = Pick<GoalProfile, 'skills' | 'index' | 'balance' | 'statProfile' | 'race' | 'course' | 'goal'>;
+
+type ScoreRow = Pick<FactorEntry, 'name' | 'stars' | 'conflict'> & { category: FactorCategory };
+
+const LN10 = Math.log(10);
+export const fillOf = (raw: number, target: number) =>
+  target > 0 && raw > 0 ? 1 - Math.exp((-LN10 * raw) / target) : 0;
+
+const STAT_KEYS: Record<string, StatKeyName> = {
+  스피드: 'speed',
+  스태미나: 'stamina',
+  파워: 'power',
+  근성: 'guts',
+  지능: 'wit',
+};
+
+const DISTANCE: Record<GoalProfile['course']['distanceType'], number> = {
+  short: 0,
+  mile: 1,
+  middle: 2,
+  long: 3,
+};
+
+/** 목표가 요구하는 적성 이름 */
+export function goalAptitudes(profile: ProfileLike): Record<AptitudeGroup, string | null> {
+  const pace = profile.goal.pace === 'escape' ? 1 : Number(profile.goal.pace);
+  return {
+    ground: APTITUDE_GROUPS.ground[profile.race.ground - 1] ?? null,
+    distance: APTITUDE_GROUPS.distance[DISTANCE[profile.course.distanceType]] ?? null,
+    style: APTITUDE_GROUPS.style[pace - 1] ?? null,
+  };
+}
+
+const usable = (v: SkillValuation | undefined): v is SkillValuation =>
+  v != null && v.suitable && v.obtainable && v.score > 0;
+
+/** 상위 n개 적합 스킬 score */
+function topScores(profile: ProfileLike, n: number, filter?: (v: SkillValuation) => boolean) {
+  return profile.skills
+    .filter((v) => usable(v) && (!filter || filter(v)))
+    .map((v) => v.score)
+    .sort((a, b) => b - a)
+    .slice(0, n);
+}
+
+const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
+const round = (n: number, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
+
+/** 분야별 큰 값 순, softCap 넘는 k번째부터 decay^k(균형 규칙 diminishing과 같은 방식) */
+function diminished(items: readonly { category: SkillCategory; value: number }[], profile: ProfileLike) {
+  const caps = new Map<SkillCategory, { softCap: number; decay: number }>();
+  for (const r of profile.balance)
+    if (r.kind === 'diminishing' && r.enabled) caps.set(r.category, r);
+  const byCat = new Map<SkillCategory, number[]>();
+  for (const it of items) byCat.set(it.category, [...(byCat.get(it.category) ?? []), it.value]);
+  let total = 0;
+  for (const [cat, values] of byCat) {
+    const cap = caps.get(cat);
+    values.sort((a, b) => b - a);
+    values.forEach((v, i) => {
+      const over = cap ? i - cap.softCap + 1 : 0;
+      total += over > 0 ? v * cap!.decay ** over : v;
+    });
+  }
+  return total;
+}
+
+/**
+ * 개체 인자 목록의 목표 적합 점수. rows는 분류가 붙은 행(evaluateIndividual의 rows 또는 직접 분류한 값).
+ */
+export function goalScore(
+  rows: readonly ScoreRow[],
+  profile: ProfileLike,
+  catalog: FactorCatalog,
+): GoalScore {
+  const contributions: ScoreContribution[] = [];
+  const skillItems: { category: SkillCategory; value: number }[] = [];
+  let uniqueRaw = 0;
+  let statRaw = 0;
+  const aptitudeStars: Record<AptitudeGroup, number> = { ground: 0, distance: 0, style: 0 };
+  const want = goalAptitudes(profile);
+  const statMax = Math.max(...Object.values(profile.statProfile.weights), 1e-9);
+  const uniqueTarget = (() => {
+    const top = topScores(profile, 10);
+    return top.length ? sum(top) / top.length : 0;
+  })();
+
+  const bestSkill = (ids: readonly string[]) => {
+    let best: SkillValuation | undefined;
+    for (const id of ids) {
+      const v = profile.skills[profile.index[id] ?? -1];
+      if (usable(v) && (!best || v.score > best.score)) best = v;
+    }
+    return best;
+  };
+
+  for (const row of rows) {
+    if (!isValidStars(row.stars) || row.conflict) continue;
+    const stars = row.stars;
+    const known = catalog.get(row.name);
+    const add = (part: ScorePart, value: number, skillId?: string) => {
+      if (value > 0)
+        contributions.push({ factor: row.name, category: row.category, stars, value: round(value, 4), part, skillId });
+    };
+    switch (row.category) {
+      case 'skill':
+      case 'race':
+      case 'awakening': {
+        const ids = known?.hintSkillIds ?? [];
+        const v = bestSkill(ids);
+        if (v) {
+          const value = (v.score * stars) / 3;
+          skillItems.push({ category: v.category, value });
+          add('skills', value, v.skillId);
+        }
+        if (row.category === 'awakening' && known?.stat && STAT_KEYS[known.stat]) {
+          // 각성(능력치): 청인자의 절반으로 본다
+          const w = profile.statProfile.weights[STAT_KEYS[known.stat]!] / statMax;
+          statRaw += (stars * w) / 2;
+          add('stats', (stars * w) / 2);
+        }
+        break;
+      }
+      case 'green': {
+        const v = bestSkill(known?.hintSkillIds ?? []);
+        if (v) {
+          const value = (v.score * stars) / 3;
+          uniqueRaw += value;
+          add('unique', value, v.skillId);
+        }
+        break;
+      }
+      case 'scenario': {
+        // 시나리오 인자: 능력치 소폭(3★ = 고유 기준의 30%)
+        const value = (uniqueTarget * 0.3 * stars) / 3;
+        uniqueRaw += value;
+        add('unique', value);
+        break;
+      }
+      case 'blue': {
+        const key = STAT_KEYS[known?.name ?? row.name];
+        if (!key) break;
+        const value = (stars * profile.statProfile.weights[key]) / statMax;
+        statRaw += value;
+        add('stats', value);
+        break;
+      }
+      case 'red':
+      case 'gene': {
+        const name = row.category === 'red' ? (known?.name ?? row.name) : known?.aptitude;
+        if (!name) break;
+        const key = normalizeFactorName(name);
+        for (const g of ['ground', 'distance', 'style'] as const) {
+          if (want[g] && normalizeFactorName(want[g]!) === key) {
+            const value = row.category === 'red' ? stars : stars / 2;
+            aptitudeStars[g] += value;
+            add('aptitude', value);
+          }
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  // 적성: 마장·거리 1, 각질 0.8. 한 적성은 3★(=적인자 하나 최대)까지 센다
+  const aptitudeRaw =
+    Math.min(3, aptitudeStars.ground) +
+    Math.min(3, aptitudeStars.distance) +
+    0.8 * Math.min(3, aptitudeStars.style);
+  const raws: Record<ScorePart, { raw: number; target: number }> = {
+    skills: { raw: diminished(skillItems, profile), target: sum(topScores(profile, 4)) },
+    aptitude: { raw: aptitudeRaw, target: 3 },
+    stats: { raw: statRaw, target: 3 },
+    unique: { raw: uniqueRaw, target: uniqueTarget },
+  };
+  const parts = Object.fromEntries(
+    (Object.keys(SCORE_WEIGHTS) as ScorePart[]).map((p) => {
+      const { raw, target } = raws[p];
+      const fill = fillOf(raw, target);
+      const max = SCORE_WEIGHTS[p];
+      return [p, { raw: round(raw, 4), target: round(target, 4), fill: round(fill, 4), points: round(max * fill, 2), max }];
+    }),
+  ) as Record<ScorePart, ScorePartResult>;
+  const score = Math.round(sum(Object.values(parts).map((p) => max0(p.points))));
+  const missingAptitudes = (['ground', 'distance', 'style'] as const).filter(
+    (g) => want[g] && aptitudeStars[g] === 0,
+  );
+  return { score: Math.min(100, score), parts, contributions, missingAptitudes };
+}
+
+const max0 = (n: number) => (n > 0 ? n : 0);

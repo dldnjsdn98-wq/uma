@@ -6,6 +6,7 @@
  * 받는 쪽은 FeatureModule.intents에 처리기를 넣고, 보내는 쪽은 `@uma/runtime`의 `intents.send()`를 쓴다.
  */
 
+import type { FactorEntryInput } from './factors.ts';
 import type { GoalPace, GoalTarget } from './goal.ts';
 
 /** 서포트 돌파: 0~4, 모르면 null(계산은 풀돌 취급) */
@@ -38,9 +39,15 @@ export type IntentMap = {
   };
   /** 사진 보유 등록으로 넘기기. 받는 쪽: import — T03 */
   'imports.openWithImages': { payload: { images: MediaId[] }; result: void };
-  /** 인자 개체 등록. 받는 쪽: factors — T12 (FactorEntry 형식은 T12가 확정) */
+  /**
+   * 인자 개체 등록. 받는 쪽: factors — T12
+   * - 새 개체를 "확인 전"으로 만든다(인자는 모두 reviewed=false, 이름은 사전 정식명 후보로만 보정).
+   * - `images`는 받는 쪽이 `factors:<개체 id>`로 retain한다(보낸 쪽은 자기 참조를 그대로 둬도 된다).
+   * - `source`: 'capture' | 'training' | 'screens' | 'receipts' 등(40자 이하). `name`이 없으면 기본 이름.
+   * - 화면 이동은 하지 않는다. 편집기는 `#/factors/<individualId>`.
+   */
   'factors.addIndividual': {
-    payload: { images?: MediaId[]; factors?: unknown[]; source: string };
+    payload: { images?: MediaId[]; factors?: FactorEntryInput[]; source: string; name?: string };
     result: { individualId: string };
   };
   /** 영수증 합치기로 넘기기. 받는 쪽: receipts — T11 */
