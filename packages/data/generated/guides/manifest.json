@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "sources": [
+      {
+        "name": "커뮤니티 공략(디시 우마무스메 갤러리 등)"
+      }
+    ],
+    "notes": [
+      "본문 구조는 공략 종류마다 다르다(T08에서 일반화)"
+    ]
+  },
+  "items": [
+    {
+      "key": "cm39/campaign",
+      "eventId": "cm39",
+      "kind": "campaign",
+      "title": "대회 공략(주자·그룹·인자작 서포트)",
+      "file": "cm39/campaign.json",
+      "checkedAt": "2026-10-26",
+      "sources": [
+        "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6084768",
+        "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6084769",
+        "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6084770"
+      ]
+    },
+    {
+      "key": "cm39/revision-6191261",
+      "eventId": "cm39",
+      "kind": "revision",
+      "title": "한신 2200M 선행 인자작 가이드 (개정판)",
+      "file": "cm39/revision-6191261.json",
+      "checkedAt": "2026-10-26",
+      "sources": [
+        "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6191261"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,289 @@
+/**
+ * legacy 엔진으로 회귀 기준값(골든 파일)을 만든다.
+ *
+ *   node tools/golden/src/generate.mjs           # fixtures/golden/*.json 생성
+ *   node tools/golden/src/generate.mjs --check   # 다시 계산해 커밋된 파일과 비교
+ *
+ * - 저장소에서 legacy/를 실행하는 곳은 이 도구뿐이다(새 코드에서 import 금지 규칙의 예외: 기준값 생성 전용).
+ * - 입력은 legacy/dist/data(현행 데이터)와 고정 시드 난수로 만든 시나리오다. 시각·환경에 의존하지 않는다.
+ * - 각 파일은 { meta, cases } 형태이고, case에는 새 구현이 같은 입력을 재구성할 수 있도록 입력(id 등)을 함께 담는다.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createHash } from 'node:crypto';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const REPO = path.resolve(here, '../../..');
+const LEGACY = path.join(REPO, 'legacy/dist');
+const OUT = path.join(REPO, 'fixtures/golden');
+const check = process.argv.includes('--check');
+
+const legacy = (m) => import(pathToFileURL(path.join(LEGACY, m)).href);
+const data = (f) => JSON.parse(fs.readFileSync(path.join(LEGACY, 'data', f), 'utf8'));
+
+/** mulberry32: 고정 시드 난수 */
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const pick = (r, list, n) => {
+  const copy = [...list];
+  const out = [];
+  while (out.length < n && copy.length) out.push(copy.splice(Math.floor(r() * copy.length), 1)[0]);
+  return out;
+};
+const round = (v, d = 6) => (typeof v === 'number' ? Math.round(v * 10 ** d) / 10 ** d : v);
+
+const meta = (name, how) => ({
+  name,
+  generatedBy: 'tools/golden/src/generate.mjs',
+  engine: how,
+  inputs: 'legacy/dist/data (현행 데이터) + 고정 시드 시나리오',
+});
+
+// ── 원본 데이터 ─────────────────────────────────────────
+const catalog = data('catalog.json');
+const skillsDb = data('skills.json');
+const events = data('events.json').events;
+const affinityData = data('affinity.json');
+const performanceDb = data('support-performance.json');
+const factorCatalog = data('factor-catalog.json');
+const factorDetails = data('factor-details.json');
+
+const outputs = {};
+
+// ── 1) 상성 점수 ────────────────────────────────────────
+{
+  const { makeAffinity, affinityBreakdown } = await legacy('campaign-engine.js');
+  const aff = makeAffinity(affinityData);
+  const chars = [...new Set(catalog.cards.map((c) => c.characterId))].sort((a, b) => a - b);
+  const known = new Set(affinityData.groups.flatMap((g) => g.members));
+  const withData = chars.filter((c) => known.has(c));
+  const r = rng(1);
+  // 10건 중 1건은 상성 데이터가 없는 캐릭터를 섞어 null 처리도 고정한다
+  const pool = (i) => (i % 10 === 9 ? chars : withData);
+  const pairs = [];
+  for (let i = 0; i < 300; i++) {
+    const ids = pick(r, pool(i), 2);
+    pairs.push({ ids: ids.map(String), value: aff(ids) });
+  }
+  const triples = [];
+  for (let i = 0; i < 300; i++) {
+    const ids = pick(r, pool(i), 3);
+    triples.push({ ids: ids.map(String), value: aff(ids) });
+  }
+  // 7칸 가계도(0=본인, 1·2=부모, 3~6=조부모) 상성 합계
+  const trees = [];
+  for (let i = 0; i < 60; i++) {
+    const ids = pick(r, withData, 7);
+    const nodes = ids.map((characterId) => ({ characterId }));
+    const s = affinityBreakdown(nodes, aff, {}, {});
+    trees.push({ characterIds: ids.map(String), base: s.base ?? null, total: s.total ?? null });
+  }
+  outputs['affinity.json'] = {
+    meta: meta('상성 점수', 'campaign-engine.js makeAffinity / affinityBreakdown(G1 보너스 없음)'),
+    notes: ['value: 캐릭터 2명·3명이 함께 속한 상성 그룹 point 합. 같은 캐릭터 중복 0, 데이터 없는 캐릭터 null'],
+    cases: { pairs, triples, trees },
+  };
+}
+
+// ── 2) 조건 판정(대회·각질 정적 판정) ──────────────────
+{
+  const { compatibility } = await legacy('recommendation-engine.js');
+  const code = (res) => (res.banned ? 'B' : res.unknown && res.valid ? 'U' : res.valid ? 'V' : res.unknown ? 'u' : 'X');
+  const cases = [];
+  const ids = skillsDb.skills.map((s) => s.id);
+  for (const ev of events) {
+    for (const style of ['1', '2', '3', '4']) {
+      cases.push({
+        eventId: ev.id,
+        style,
+        results: skillsDb.skills.map((s) => code(compatibility(s, ev, style))).join(''),
+      });
+    }
+  }
+  outputs['conditions.json'] = {
+    meta: meta('스킬 조건 판정', 'recommendation-engine.js compatibility(skill, event, style)'),
+    notes: [
+      'results[i]는 skillIds[i]의 판정: V=적합, X=부적합, B=대회 금지, U=조건 데이터 없음(적합 처리), u=모르는 조건 키 포함(부적합)',
+      '입력 스킬 조건은 legacy/dist/data/skills.json의 conditions, 대회는 events.json',
+    ],
+    skillIds: ids,
+    cases,
+  };
+}
+
+// ── 3) MCKP(스킬 포인트 구입 최적화) ───────────────────
+{
+  const { optimizePurchases } = await legacy('skill-budget-engine.js');
+  const r = rng(3);
+  const cases = [];
+  for (let i = 0; i < 80; i++) {
+    const n = 6 + Math.floor(r() * 14);
+    const groups = Math.max(2, Math.floor(n * 0.6));
+    const rows = Array.from({ length: n }, (_, k) => {
+      const required = r() < 0.12;
+      return {
+        id: `s${k}`,
+        name: `s${k}`,
+        group: `g${Math.floor(r() * groups)}`,
+        cost: [0, 60, 90, 102, 110, 119, 136, 153, 170, 180, 200, 240][Math.floor(r() * 12)],
+        value: r() < 0.08 ? null : Math.round(r() * 1000) / 100,
+        reason: r() < 0.05 ? '각질 불일치' : '',
+        required,
+        unvaluedRequired: required && r() < 0.3,
+      };
+    });
+    const budget = 200 + Math.floor(r() * 1200);
+    let expected;
+    try {
+      const res = optimizePurchases(rows.map((x) => ({ ...x })), budget);
+      expected = { ok: true, ids: res.items.map((x) => x.id).sort(), cost: res.cost, value: round(res.value), remaining: res.remaining };
+    } catch (e) {
+      expected = { ok: false, error: String(e.message) };
+    }
+    cases.push({ budget, rows, expected });
+  }
+  outputs['mckp.json'] = {
+    meta: meta('스킬 구입 최적화(MCKP)', 'skill-budget-engine.js optimizePurchases(rows, budget)'),
+    notes: ['같은 group은 하나만 구입(계열 배타), required는 반드시 포함, value=null은 가치 미상, reason이 있으면 제외 대상'],
+    cases,
+  };
+}
+
+// ── 4) 균형 덱 ──────────────────────────────────────────
+{
+  const { balancedDeck, BALANCED_WEIGHTS } = await legacy('balanced-deck.js');
+  const { rankSkills, families, recommendationPool } = await legacy('recommendation-engine.js');
+  const familyMap = families(skillsDb.skills);
+  const allSupports = catalog.supports.map((s) => ({ ...s, id: String(s.id) }));
+  const ssr = allSupports.filter((s) => s.rarity === 3).map((s) => s.id);
+  const chars = [...new Set(catalog.cards.map((c) => c.characterId))].sort((a, b) => a - b);
+  const r = rng(4);
+  const cases = [];
+  for (const ev of events) {
+    for (const style of ['1', '2', '3', '4']) {
+      for (const includeLower of [false, true]) {
+        const ownedSsr = pick(r, ssr, 40 + Math.floor(r() * 60)).sort();
+        const runnerCharacterId = chars[Math.floor(r() * chars.length)];
+        const ranked = rankSkills(skillsDb.skills, { event: ev, style, bookmarks: [], required: [], mainSkills: new Set(), familyMap });
+        const trainable = ranked.filter((s) => s.localized && s.factorEligible && (s.hint.length || s.event.length));
+        const own = allSupports.filter((c) => c.rarity < 3 || ownedSsr.includes(c.id));
+        const allowed = recommendationPool(allSupports, includeLower);
+        const report = balancedDeck({
+          owned: recommendationPool(own, includeLower),
+          all: allowed,
+          supports: skillsDb.supports,
+          ranked: trainable,
+          performance: performanceDb.cards.filter((c) => allowed.some((x) => x.id === c.id)),
+          runnerCharacterId,
+          bodySkills: [],
+          level: 50,
+          weights: BALANCED_WEIGHTS,
+        });
+        cases.push({
+          eventId: ev.id,
+          style,
+          includeLowerRarity: includeLower,
+          runnerCharacterId: String(runnerCharacterId),
+          ownedSsr,
+          expected: { deck: report.deck, missingRequired: report.missingRequired ?? [] },
+        });
+      }
+    }
+  }
+  outputs['balanced-deck.json'] = {
+    meta: meta('균형 덱', 'balanced-deck.js balancedDeck (rankSkills → 육성 가능 스킬, level 50, 기본 가중치)'),
+    notes: [
+      'owned = R·SR 전부 + ownedSsr, includeLowerRarity=false면 SSR만 후보',
+      `기본 가중치: ${JSON.stringify(BALANCED_WEIGHTS)}`,
+    ],
+    cases,
+  };
+}
+
+// ── 5) 인자 평가 ────────────────────────────────────────
+{
+  const { makeCatalog, evaluateIndividual, classifyFactor } = await legacy('factor-engine.js');
+  const fcat = makeCatalog(skillsDb.skills, [
+    ...factorDetails.entries.filter((f) => f.localized !== false),
+    ...factorCatalog.entries,
+    ...factorCatalog.raceNames.map((name) => ({ name, category: '경기장', evidence: factorCatalog.raceEvidence, verified: false })),
+  ]);
+  const names = [...new Set([...fcat.values()].map((e) => e.name))].sort();
+  const r = rng(5);
+  const cases = [];
+  const run = (i, ev, style, factors, criteria) => {
+    const res = evaluateIndividual({ id: `g${i}`, name: `G${i}`, complete: true, factors }, { catalog: fcat, event: ev, style, criteria });
+    cases.push({
+      eventId: ev.id,
+      style,
+      criteria,
+      factors: factors.map(({ name, stars }) => ({ name, stars })),
+      expected: {
+        status: res.status,
+        skills: res.skills,
+        hidden: res.hidden,
+        counts: res.counts,
+        summary: res.summary,
+        reasons: res.reasons,
+        rows: res.rows.map((row) => ({ name: row.name, category: row.category, status: row.status })),
+      },
+    });
+  };
+  // 무작위 인자 조합
+  for (let i = 0; i < 50; i++) {
+    const ev = events[i % events.length];
+    const style = String(1 + (i % 4));
+    const factors = pick(r, names, 3 + Math.floor(r() * 25)).map((name) => ({ name, stars: 1 + Math.floor(r() * 3), reviewed: true, sources: ['golden'] }));
+    const criteria = { minSkills: Math.floor(r() * 8), minHidden: Math.floor(r() * 2), required: [] };
+    if (i % 5 === 0 && factors.length) criteria.required.push({ name: factors[0].name, stars: 1 + Math.floor(r() * 3) });
+    run(i, ev, style, factors, criteria);
+  }
+  // 확정 대회에서 유효한 인자만 골라 '통과'·'미달' 경계를 고정
+  const confirmed = events.find((e) => e.status === 'confirmed');
+  for (let i = 0; i < 20; i++) {
+    const style = String(1 + (i % 4));
+    const valid = names.filter((name) => classifyFactor({ name, stars: 3, reviewed: true }, fcat, confirmed, style).status === '유효');
+    const factors = pick(r, valid, 2 + Math.floor(r() * 12)).map((name) => ({ name, stars: 1 + Math.floor(r() * 3), reviewed: true, sources: ['golden'] }));
+    const criteria = { minSkills: Math.floor(r() * 6), minHidden: 0, required: [] };
+    run(50 + i, confirmed, style, factors, criteria);
+  }
+  outputs['factor-evaluation.json'] = {
+    meta: meta('인자 평가', 'factor-engine.js makeCatalog + evaluateIndividual'),
+    notes: ['인자 사전은 현행 앱과 같이 skills + factor-details(localized) + factor-catalog + 레이스명으로 구성', '개체는 complete=true, 모든 인자 reviewed=true'],
+    cases,
+  };
+}
+
+// ── 쓰기/비교 ───────────────────────────────────────────
+const index = [];
+let diffs = 0;
+fs.mkdirSync(OUT, { recursive: true });
+for (const [file, value] of Object.entries(outputs)) {
+  const text = JSON.stringify(value) + '\n';
+  const abs = path.join(OUT, file);
+  index.push({ file, bytes: Buffer.byteLength(text), sha256: createHash('sha256').update(text).digest('hex') });
+  if (check) {
+    if (!fs.existsSync(abs) || fs.readFileSync(abs, 'utf8') !== text) {
+      console.error(`다름: fixtures/golden/${file}`);
+      diffs++;
+    }
+  } else fs.writeFileSync(abs, text);
+}
+const indexText = JSON.stringify({ files: index }, null, 2) + '\n';
+if (check) {
+  if (fs.readFileSync(path.join(OUT, 'index.json'), 'utf8') !== indexText) diffs++;
+  if (diffs) process.exit(1);
+  console.log(`golden check: ${index.length}개 일치`);
+} else {
+  fs.writeFileSync(path.join(OUT, 'index.json'), indexText);
+  for (const f of index) console.log(`golden: ${f.file} ${(f.bytes / 1024).toFixed(1)}KB`);
+}

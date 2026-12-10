@@ -1,0 +1,954 @@
+{
+  "schemaVersion": 1,
+  "contentHash": "c98204ba434d482b2249a986f8a91ae6c15957a2f7ccbfb225e812d5f8de32c7",
+  "files": [
+    {
+      "path": "affinity.json",
+      "bytes": 158313,
+      "sha256": "8eb18f8eab0332986543a21857bf796bf452c270fce568fadc684b1c1fa5369c",
+      "items": 3037
+    },
+    {
+      "path": "cards.json",
+      "bytes": 179250,
+      "sha256": "4e58644a4ee882344860db896db7ac58d0a69dc667003b8c38b03aefb014eefc",
+      "items": 271
+    },
+    {
+      "path": "characters.json",
+      "bytes": 19423,
+      "sha256": "16cca70637624853a232e165a348e20cebbd07edf6a713a3aeb1a8fc9990554f",
+      "items": 135
+    },
+    {
+      "path": "competitions.json",
+      "bytes": 33469,
+      "sha256": "296967f8ff403e688613edf2cce459e9d7930eb81400bb68f46b0e78936d0f16",
+      "items": 44
+    },
+    {
+      "path": "courses/10101.json",
+      "bytes": 816,
+      "sha256": "304666bfc4c5d790f9b6309470feae9a472ff57a492572ed7689f6a5a6a17e65",
+      "items": null
+    },
+    {
+      "path": "courses/10102.json",
+      "bytes": 879,
+      "sha256": "c7a17f83e3a5927de43ad2cf7a9204404f0902e049388bc86a7f8b890d22c12d",
+      "items": null
+    },
+    {
+      "path": "courses/10103.json",
+      "bytes": 956,
+      "sha256": "86beb7993d96510ebf0c1e0aabe1cf00614bf05563a6d33daa6112689f01a87d",
+      "items": null
+    },
+    {
+      "path": "courses/10104.json",
+      "bytes": 962,
+      "sha256": "9b5e1c9d6dbd7b1fe1c1712eda0ff6e5896b13be2555afc2914af93c5f5af2cc",
+      "items": null
+    },
+    {
+      "path": "courses/10105.json",
+      "bytes": 1087,
+      "sha256": "a72a224aa0e19f567efd067347b5cc844c716d92921271a344af1313dd8d4483",
+      "items": null
+    },
+    {
+      "path": "courses/10106.json",
+      "bytes": 814,
+      "sha256": "9713ff53117740397a464fccc5624f4cc8e61e8673d1d02555d72e34ad0d7b70",
+      "items": null
+    },
+    {
+      "path": "courses/10107.json",
+      "bytes": 955,
+      "sha256": "95e6d01407d6abb5ae7d363fca9ceef58defd139de375df07c711c14a299008d",
+      "items": null
+    },
+    {
+      "path": "courses/10108.json",
+      "bytes": 1086,
+      "sha256": "3e8705e347df4aa01bec5557677b4ab83c01317058d8b2f105de05d1caa373ee",
+      "items": null
+    },
+    {
+      "path": "courses/10201.json",
+      "bytes": 852,
+      "sha256": "666fbbcdb2c5606f3b8ce76effc403505eaec237e933512cc3606a229ac915d7",
+      "items": null
+    },
+    {
+      "path": "courses/10202.json",
+      "bytes": 854,
+      "sha256": "5b48f3c1e30944302a66afe4a2c3a7ec87af83e1959929e23c4da501d335e3a4",
+      "items": null
+    },
+    {
+      "path": "courses/10203.json",
+      "bytes": 1046,
+      "sha256": "a9852c1e90d9611e65967733a2faa73c4523b90f38de3016f6ed6503a532fa26",
+      "items": null
+    },
+    {
+      "path": "courses/10204.json",
+      "bytes": 1051,
+      "sha256": "fe7bcabc74985bd94c3eb7f2eca052ec1e80a2c438d685351c6bfbb18c7601d1",
+      "items": null
+    },
+    {
+      "path": "courses/10205.json",
+      "bytes": 1216,
+      "sha256": "78572234884fd1cbff0d41a915d8a059cb1b74d5466820765407b206431e0a10",
+      "items": null
+    },
+    {
+      "path": "courses/10206.json",
+      "bytes": 817,
+      "sha256": "216597027722d23bd9046ec93277a1dd0cb804831ca21096478b4c79c69e6163",
+      "items": null
+    },
+    {
+      "path": "courses/10207.json",
+      "bytes": 1045,
+      "sha256": "d10618b0bc82bbae1398141ba20ea76fef70a3dc97c4ededc5c77719f64cdbd6",
+      "items": null
+    },
+    {
+      "path": "courses/10208.json",
+      "bytes": 1092,
+      "sha256": "6b724d86aa4cfe112671a32f3fba83d2f92ad74360415bcc4bd0fc90fe0c532a",
+      "items": null
+    },
+    {
+      "path": "courses/10301.json",
+      "bytes": 789,
+      "sha256": "0685c7da3e71fa3969cdc9fada18387a1d7c33b8b3c4d10881fcdad4bf84a1ac",
+      "items": null
+    },
+    {
+      "path": "courses/10302.json",
+      "bytes": 819,
+      "sha256": "da9e8e9a99a073eba01932e70d7f619c2ff1bb12fcbf3e79c3f43792ec523637",
+      "items": null
+    },
+    {
+      "path": "courses/10303.json",
+      "bytes": 821,
+      "sha256": "44b6c464caa10ef6f14ce07eda6f0021d3d253b5f48a797a3850af7254442cee",
+      "items": null
+    },
+    {
+      "path": "courses/10304.json",
+      "bytes": 902,
+      "sha256": "ecfc28f6c2251823175934af72be5e1313d32a060f632262893cfe4610516ee7",
+      "items": null
+    },
+    {
+      "path": "courses/10305.json",
+      "bytes": 906,
+      "sha256": "47e2424f4641e7182af6bbaa1349fd2a1346d2b7416c36b73420be947973ef9c",
+      "items": null
+    },
+    {
+      "path": "courses/10306.json",
+      "bytes": 972,
+      "sha256": "6c5132a142b9610e17f32387d33ef5a8b1dc6d4a2074c87cbdb9beed358042f5",
+      "items": null
+    },
+    {
+      "path": "courses/10307.json",
+      "bytes": 908,
+      "sha256": "5083a0d877fe478dc590b94a5212ff6ecf782eb0c02caca8bc3c4bd9cc466cfb",
+      "items": null
+    },
+    {
+      "path": "courses/10308.json",
+      "bytes": 967,
+      "sha256": "b4045d1cfaecc2a0e9e3348ffd1ea37aaca558ab740da73760fd31115d8dcbe4",
+      "items": null
+    },
+    {
+      "path": "courses/10309.json",
+      "bytes": 971,
+      "sha256": "cd350051338bf927c3748705480d1709174d22dfe3ff8812960957f95dfe7bd4",
+      "items": null
+    },
+    {
+      "path": "courses/10310.json",
+      "bytes": 867,
+      "sha256": "efbf179bae90fe7361cfbb8b8132ecb8288858a5461dd9f48689804e4702e6df",
+      "items": null
+    },
+    {
+      "path": "courses/10311.json",
+      "bytes": 970,
+      "sha256": "f01131b413faa549e8b38fc5e3d3bfdc07ac5dce8c5dcaab342fb0c736bd4286",
+      "items": null
+    },
+    {
+      "path": "courses/10312.json",
+      "bytes": 1091,
+      "sha256": "7900f8909eec42bf1bd2da43f24ffb804ac30c16da289f01e84a5ab1e61a12e1",
+      "items": null
+    },
+    {
+      "path": "courses/10401.json",
+      "bytes": 856,
+      "sha256": "b785803b1b477a51ff17b1ba832a4bb7259dd818f462f8bc223bbb432a6ec5e9",
+      "items": null
+    },
+    {
+      "path": "courses/10402.json",
+      "bytes": 997,
+      "sha256": "0212d90d08f35389ed506f51fa0073bf73ad8d85ad7b1f91ef817fd98bf9ca67",
+      "items": null
+    },
+    {
+      "path": "courses/10403.json",
+      "bytes": 1003,
+      "sha256": "11b1438a36a671d465e762fee381115a8597969b2cbac7da7b15e95d24b3df4c",
+      "items": null
+    },
+    {
+      "path": "courses/10404.json",
+      "bytes": 1165,
+      "sha256": "b9fb9537158317e0b3becc09dd4348309cc2703f44bfa0b6980104f67f121c1a",
+      "items": null
+    },
+    {
+      "path": "courses/10405.json",
+      "bytes": 865,
+      "sha256": "54ae8516ccfd621387d09b2f6730e90001b6ad8e202f0d6d896172dc29b07b31",
+      "items": null
+    },
+    {
+      "path": "courses/10406.json",
+      "bytes": 998,
+      "sha256": "ac509e975196dcfa4010b2d7cd0302ce8201ad1fecbed976f84bdc918cdfb260",
+      "items": null
+    },
+    {
+      "path": "courses/10407.json",
+      "bytes": 1092,
+      "sha256": "56c153c7193d26e72d58eb6fc8d3323a159b1dd8757a324a3d677aa7bee19616",
+      "items": null
+    },
+    {
+      "path": "courses/10501.json",
+      "bytes": 880,
+      "sha256": "394ac72fdddf4bd9e1238b427d6b50c697d43dda08d96580c5c12eb0021e33e2",
+      "items": null
+    },
+    {
+      "path": "courses/10502.json",
+      "bytes": 947,
+      "sha256": "5a99fa3bd7b45fdc0ec03999eb1269609e2cbf6a4fddabd5de9882c6bc18f6eb",
+      "items": null
+    },
+    {
+      "path": "courses/10503.json",
+      "bytes": 1110,
+      "sha256": "986ac907cdcff9c79160c72c59e9a9ab3dfa2aac10592359344252395f0a9d76",
+      "items": null
+    },
+    {
+      "path": "courses/10504.json",
+      "bytes": 1115,
+      "sha256": "436d29219d1a6906b61754ac51c1af6248d416b7eeea84f2b758e4b9fd9f20bc",
+      "items": null
+    },
+    {
+      "path": "courses/10505.json",
+      "bytes": 1104,
+      "sha256": "e746f9bc27a114119f3a4b2ae7c3f491561b1fbbef34b9576a77a7a1b2660207",
+      "items": null
+    },
+    {
+      "path": "courses/10506.json",
+      "bytes": 1229,
+      "sha256": "75482516fe4ec76d80f44e9a3fecf3da1039531ec9a2fec20ca7413c957b73e1",
+      "items": null
+    },
+    {
+      "path": "courses/10507.json",
+      "bytes": 1524,
+      "sha256": "54d152f321e6db52fd7d54a45b8d3e9c06b6f0263da7a5fd87f425c323b99d29",
+      "items": null
+    },
+    {
+      "path": "courses/10508.json",
+      "bytes": 946,
+      "sha256": "3808e8502e939ed583e98ee76e4ee414f2de1503ae6f3a047ac929dda8b53c27",
+      "items": null
+    },
+    {
+      "path": "courses/10509.json",
+      "bytes": 1124,
+      "sha256": "99da773a2bd8e2c355466613e81e81647b81242cd89740f19b7a125ad80cdf8e",
+      "items": null
+    },
+    {
+      "path": "courses/10510.json",
+      "bytes": 1090,
+      "sha256": "de20a6769f69373fa6cd80d92a8f5590c06611adb805dfb657398094e1125020",
+      "items": null
+    },
+    {
+      "path": "courses/10511.json",
+      "bytes": 1091,
+      "sha256": "7deb9a1a829f09e09622351480b59c1af2ce4942410c7e2451400197bfc2dd42",
+      "items": null
+    },
+    {
+      "path": "courses/10601.json",
+      "bytes": 935,
+      "sha256": "1ef931ce87653da955c2b0428b8cee691466bf4ef73607af14ef593361431052",
+      "items": null
+    },
+    {
+      "path": "courses/10602.json",
+      "bytes": 937,
+      "sha256": "1bc7b96fe9db37c9ea8854b57630bb6aba8edf26543299ebe80b302dca76880f",
+      "items": null
+    },
+    {
+      "path": "courses/10603.json",
+      "bytes": 993,
+      "sha256": "f9623222cd0d442408ce03ac4c678640380494131988b813a41aaf19c4bc2f0a",
+      "items": null
+    },
+    {
+      "path": "courses/10604.json",
+      "bytes": 995,
+      "sha256": "a6ba776022801b571122fb3b12fdf583ef6b61ae7365858eecd986f7aa85177b",
+      "items": null
+    },
+    {
+      "path": "courses/10605.json",
+      "bytes": 1089,
+      "sha256": "1d18220f042017e6966cd8a6306cb4887d83e104b9c227d9dc26fe4caa39af64",
+      "items": null
+    },
+    {
+      "path": "courses/10606.json",
+      "bytes": 1109,
+      "sha256": "c8b0e772030b1d85e8bfb38524e99d2fa767a10ed5325e3633a7855c0c22f1ed",
+      "items": null
+    },
+    {
+      "path": "courses/10607.json",
+      "bytes": 1113,
+      "sha256": "0d3a52a14a45f4968778c012211771db68f60cb3864b207ccb859e3eb5e8e444",
+      "items": null
+    },
+    {
+      "path": "courses/10608.json",
+      "bytes": 1331,
+      "sha256": "eb0e223c63c5f9a17dd6b61ef454f736d2189028e1460bc1730e1de2ea42e690",
+      "items": null
+    },
+    {
+      "path": "courses/10609.json",
+      "bytes": 904,
+      "sha256": "f253a01f1f850fff5b97b3fb1df214e771c629709e82c871f3c3bbe685771689",
+      "items": null
+    },
+    {
+      "path": "courses/10610.json",
+      "bytes": 904,
+      "sha256": "a02d8f8a9cb4adaece67862fc73c0e37d39982b8859c38b13ca495ca32d4199d",
+      "items": null
+    },
+    {
+      "path": "courses/10611.json",
+      "bytes": 948,
+      "sha256": "60f027f026bb6e5593f2f220e80c5d7fb9a00ab394274e80031c0afd7fef9a3d",
+      "items": null
+    },
+    {
+      "path": "courses/10612.json",
+      "bytes": 1048,
+      "sha256": "27877b05c4e91045e4af0abe303b2afdab43567e2cb477fa6109868f74614d84",
+      "items": null
+    },
+    {
+      "path": "courses/10613.json",
+      "bytes": 967,
+      "sha256": "a2befc0ec2cea2f0b085e3f75c8e407ea39cc89a69ffc731fdee1b98bbaf7559",
+      "items": null
+    },
+    {
+      "path": "courses/10701.json",
+      "bytes": 904,
+      "sha256": "6e94eac34172680eb6e826f0192a4b71cac8350476cb01229e59f286518ea2d5",
+      "items": null
+    },
+    {
+      "path": "courses/10702.json",
+      "bytes": 903,
+      "sha256": "2039d7ec19568a78b516994b2cf125c8abe5527b30475174110878d838dc044b",
+      "items": null
+    },
+    {
+      "path": "courses/10703.json",
+      "bytes": 967,
+      "sha256": "0f34fa2fc2de37f85972d499100195c6742cbf8cda27e7333d375e379afeb7f8",
+      "items": null
+    },
+    {
+      "path": "courses/10704.json",
+      "bytes": 1078,
+      "sha256": "c372ba5f7c38b0cd9f84cf73b69213d0e17ed65ac932a0aab7b3e7eaec0ecbf1",
+      "items": null
+    },
+    {
+      "path": "courses/10705.json",
+      "bytes": 1130,
+      "sha256": "1314a07cdc3cd971b662621fc9f6f3a9b95c5e27c62b0ab98c2bc3229abde2fa",
+      "items": null
+    },
+    {
+      "path": "courses/10706.json",
+      "bytes": 817,
+      "sha256": "23aa1a9b8b3f6bd8f707bbcb25d2d80ef0bb647ddd125bf526d248bf9aa37082",
+      "items": null
+    },
+    {
+      "path": "courses/10707.json",
+      "bytes": 952,
+      "sha256": "ffcdb973b6649946a3a7b296cd95cc1927440310a60fee349bc5f4920dbe53fa",
+      "items": null
+    },
+    {
+      "path": "courses/10708.json",
+      "bytes": 1094,
+      "sha256": "0d0b3a62133e1fe829c847007eb32473b67d6aaff6cdcb10aa8bfaac975bd812",
+      "items": null
+    },
+    {
+      "path": "courses/10709.json",
+      "bytes": 963,
+      "sha256": "b088a36c79a7bd0a669adbbeb4fbdd00f3fad6312e97599a57fbc5d418cd8afe",
+      "items": null
+    },
+    {
+      "path": "courses/10801.json",
+      "bytes": 889,
+      "sha256": "67ee094998c6af49abfc3ea4c4a2fd4479a5896544d3098ec1d2716e15867654",
+      "items": null
+    },
+    {
+      "path": "courses/10802.json",
+      "bytes": 891,
+      "sha256": "85463267d3f523728bb2d8dae7c53265a530f43e80b33a913c268e4498bc8b3b",
+      "items": null
+    },
+    {
+      "path": "courses/10803.json",
+      "bytes": 927,
+      "sha256": "810d99558f19cf2dbf8ee69e9f1487368cdc3c4e4084325ce0ad32f1fe11d038",
+      "items": null
+    },
+    {
+      "path": "courses/10804.json",
+      "bytes": 918,
+      "sha256": "1cb707910174ab26ba44d7e31c602a7e07dc321aaf164df4f574e6e6394cc66f",
+      "items": null
+    },
+    {
+      "path": "courses/10805.json",
+      "bytes": 956,
+      "sha256": "262292b07da28449b7b85084cb3a9aef048f7271382220b75ab05905e425ae42",
+      "items": null
+    },
+    {
+      "path": "courses/10806.json",
+      "bytes": 958,
+      "sha256": "84c817f815d0a11f8291b1375845ae71d188393a1c420cb22ae2aa1d318f8ebb",
+      "items": null
+    },
+    {
+      "path": "courses/10807.json",
+      "bytes": 1044,
+      "sha256": "96cbccb5cfc0f7762b9efd3d676e18d6b73324c1c5cafda40a5aa23ed2fe938f",
+      "items": null
+    },
+    {
+      "path": "courses/10808.json",
+      "bytes": 1085,
+      "sha256": "110690d484b19f82c4816dc8fd27d377fc75a298d8d6023605bff886779e281f",
+      "items": null
+    },
+    {
+      "path": "courses/10809.json",
+      "bytes": 1098,
+      "sha256": "91171f90eaf07b81f41bf9a8e292f3049b02ec155a0db170cec659c778bd827e",
+      "items": null
+    },
+    {
+      "path": "courses/10810.json",
+      "bytes": 1331,
+      "sha256": "3bd8583bb6c2abb86d07bce96ed34fcb227041e56d0b8c4ba86196493184c541",
+      "items": null
+    },
+    {
+      "path": "courses/10811.json",
+      "bytes": 1329,
+      "sha256": "2fe84aacff26117aac88e786469a33556527560794cc2c7f716aaf9a69543a63",
+      "items": null
+    },
+    {
+      "path": "courses/10812.json",
+      "bytes": 889,
+      "sha256": "ec6fc166814710974579a9423660f7a0f2d8316d96cfcc84140269700e537db6",
+      "items": null
+    },
+    {
+      "path": "courses/10813.json",
+      "bytes": 963,
+      "sha256": "5e802f8df9e65172abe3f765298a87e43b273fdcfcb9aecf110ace4064e39cab",
+      "items": null
+    },
+    {
+      "path": "courses/10814.json",
+      "bytes": 1042,
+      "sha256": "7e1ceb4798f6691d375b20db8ccee81b98a283f0cd825d64c5232f0e844fb5b6",
+      "items": null
+    },
+    {
+      "path": "courses/10815.json",
+      "bytes": 1053,
+      "sha256": "fd82e2e626dd09778c420a67c4d7457e047a0f202a8b8fd918f18dde91d63075",
+      "items": null
+    },
+    {
+      "path": "courses/10901.json",
+      "bytes": 902,
+      "sha256": "cc27ece2bd24bf2c9ebf1383f4640c43bf3b30c034a2fcfd4cddc5f0cf09126b",
+      "items": null
+    },
+    {
+      "path": "courses/10902.json",
+      "bytes": 905,
+      "sha256": "c94d39e345ea08b30d0f76ac5a46f9f8e7a418bf12fce377939a0950c1ad9067",
+      "items": null
+    },
+    {
+      "path": "courses/10903.json",
+      "bytes": 909,
+      "sha256": "e6856335d65a1ce0c53eabe082cdb154ba73a42c7492ebfb0242bdca788bc3f9",
+      "items": null
+    },
+    {
+      "path": "courses/10904.json",
+      "bytes": 912,
+      "sha256": "69497664830b9729a9d5dbff2411ccf7347f6ef745fcce3a217f4aeb3767c55a",
+      "items": null
+    },
+    {
+      "path": "courses/10905.json",
+      "bytes": 1128,
+      "sha256": "a53ba43065aabb9313f07120b8bf49b75452e509c761e07b1880d827c819625e",
+      "items": null
+    },
+    {
+      "path": "courses/10906.json",
+      "bytes": 1130,
+      "sha256": "2ff0db259d59bf2f7958fbcd8104f9167519136a6a5f54fc13b261400a38549c",
+      "items": null
+    },
+    {
+      "path": "courses/10907.json",
+      "bytes": 1125,
+      "sha256": "1a9d6fb39d2db78b13b0d999782660f8b8d17edbe91e354a42d785b756af6431",
+      "items": null
+    },
+    {
+      "path": "courses/10908.json",
+      "bytes": 1119,
+      "sha256": "095227e8588050dae241d9686b715e2b03f56a69e4d9cc3bfd269cdba5092684",
+      "items": null
+    },
+    {
+      "path": "courses/10909.json",
+      "bytes": 1246,
+      "sha256": "be2f6d3accd3dabacb34202d9aa59fca2da30291122d9afbfb34a48e5c21e6ce",
+      "items": null
+    },
+    {
+      "path": "courses/10910.json",
+      "bytes": 903,
+      "sha256": "5a89b64b1ea55bf486c49bcaf1a7d998e209846beff751bb5a318ed26fd66a94",
+      "items": null
+    },
+    {
+      "path": "courses/10911.json",
+      "bytes": 954,
+      "sha256": "64e0ff180bd305731609ab08482a212e0e9bd98676a2d22c4950c899750b3a34",
+      "items": null
+    },
+    {
+      "path": "courses/10912.json",
+      "bytes": 1103,
+      "sha256": "bd50c3745f82a9379f33d5226101dbce0e1fdc35e87fd5ccd5ba45ca78c226cf",
+      "items": null
+    },
+    {
+      "path": "courses/10913.json",
+      "bytes": 1180,
+      "sha256": "8057ed25dec26e1bcd318fa40cfaaaf89d149cf67175dd2f300bb3ee6ae83eaf",
+      "items": null
+    },
+    {
+      "path": "courses/10914.json",
+      "bytes": 1242,
+      "sha256": "93a6a49d5bd1dc1bb536ebb270ad3cefdf12d3bd3a328d2047b7c3f18e05e99e",
+      "items": null
+    },
+    {
+      "path": "courses/11001.json",
+      "bytes": 852,
+      "sha256": "154807a4d30e279a8ed8d8fd0067f6e20d0e7c8b77fdf06c9c5eb7d83cd44ee9",
+      "items": null
+    },
+    {
+      "path": "courses/11002.json",
+      "bytes": 993,
+      "sha256": "2918b575d3a136a57dba2d66d8bb4ab3d62590b602a470e8997b2a8ba79c49bf",
+      "items": null
+    },
+    {
+      "path": "courses/11003.json",
+      "bytes": 999,
+      "sha256": "7153dcdd0644b4f7c5da33a8b20576f36dddb52b5b22cbf2e06afddfe7d8561a",
+      "items": null
+    },
+    {
+      "path": "courses/11004.json",
+      "bytes": 1128,
+      "sha256": "4768552511f19fbf79372eb1ef713c8db684b7cf029f7329241346e6560d6409",
+      "items": null
+    },
+    {
+      "path": "courses/11005.json",
+      "bytes": 815,
+      "sha256": "a49acb976eb5db77fb11de66d89133e3f20fb6496ce7dfafa805023329ce08e8",
+      "items": null
+    },
+    {
+      "path": "courses/11006.json",
+      "bytes": 993,
+      "sha256": "b9af288be7b4f5ae15242e977b954dac0838a3bf17d45efdb0759bfd0e99bdd2",
+      "items": null
+    },
+    {
+      "path": "courses/11007.json",
+      "bytes": 1088,
+      "sha256": "5070fe254f44b5fd120312f308f2a95865f006c7ed96978d4c59e42231a480f2",
+      "items": null
+    },
+    {
+      "path": "courses/11101.json",
+      "bytes": 816,
+      "sha256": "67c35e55e74fbb797c78d74bb6736e31ddb92cd3fde991fa718b1e0f0fab641b",
+      "items": null
+    },
+    {
+      "path": "courses/11102.json",
+      "bytes": 954,
+      "sha256": "134d9b95f5076e2a41ba51735d1b7641ff2629449ab52c5b25e7f336b937a215",
+      "items": null
+    },
+    {
+      "path": "courses/11103.json",
+      "bytes": 964,
+      "sha256": "2261579c3461d29aa2ad23278bbf804c1ad08c474f690a5ad948387c94ffbbb6",
+      "items": null
+    },
+    {
+      "path": "courses/11203.json",
+      "bytes": 997,
+      "sha256": "6c080215ed7d0b190db34de8f4839a8a57d1c01c692d3818c5e9ab110ecd9986",
+      "items": null
+    },
+    {
+      "path": "courses/11301.json",
+      "bytes": 955,
+      "sha256": "5f54683ce5b43876dee689f4e31c9dd9eef76199b2097c5918cc2345642857cb",
+      "items": null
+    },
+    {
+      "path": "courses/11302.json",
+      "bytes": 995,
+      "sha256": "d5a22af08645f58aa2bf12f5cc30133f8ffe2e677774efc21fd3d4a7279d0c5a",
+      "items": null
+    },
+    {
+      "path": "courses/11303.json",
+      "bytes": 1093,
+      "sha256": "88cbf19dc871a152592b00d4294c880d7a30f2298c20b7ea5d3b9fd034a6206f",
+      "items": null
+    },
+    {
+      "path": "courses/11401.json",
+      "bytes": 818,
+      "sha256": "88daabee521f21b5d598470728bfc6ef6d84522f9b7e4f33631493dd0fc51b28",
+      "items": null
+    },
+    {
+      "path": "courses/11402.json",
+      "bytes": 957,
+      "sha256": "d6e156ffa652b9cc5ec7fdae947568a4e1b2b7d5d68fb1f2481739dfb3f0c327",
+      "items": null
+    },
+    {
+      "path": "courses/11403.json",
+      "bytes": 990,
+      "sha256": "3afcf6719d2ff1555dd1f4a4f9b07a25c0b21633588f08be350b83c4070c0246",
+      "items": null
+    },
+    {
+      "path": "courses/11404.json",
+      "bytes": 1092,
+      "sha256": "f8f7ed11cf87d47a42a80d1ed885caa4d8cd4607e63ebbb133d7e4536fc5513f",
+      "items": null
+    },
+    {
+      "path": "courses/11501.json",
+      "bytes": 969,
+      "sha256": "a427150ac4c39278a2a91d7459764f2a58ffb34520158ecaea822248857e659c",
+      "items": null
+    },
+    {
+      "path": "courses/11502.json",
+      "bytes": 965,
+      "sha256": "f4b7091ecb0cae2e2a2449a6db2048922b02ba4f62cc7ce9f527a199351e86c0",
+      "items": null
+    },
+    {
+      "path": "courses/11503.json",
+      "bytes": 1077,
+      "sha256": "bcd46b8be5fd67aa9dc625944175823310ae5d390838cce887e5e756cad044da",
+      "items": null
+    },
+    {
+      "path": "courses/11504.json",
+      "bytes": 1156,
+      "sha256": "1e1427ceec618e9f7ca6188d5ca8680f3ab3a2af4631f8c8183e67eb8497ddcc",
+      "items": null
+    },
+    {
+      "path": "courses/11612.json",
+      "bytes": 1167,
+      "sha256": "0a92f833f56e46d60e7068c09347c444664f1dd2a5d6c5fa5c234099cca3284b",
+      "items": null
+    },
+    {
+      "path": "courses/11613.json",
+      "bytes": 831,
+      "sha256": "6e8aa1296c3f7865bf9db9857c14726c08875d7bc70944c8bd10e76ee45bbe35",
+      "items": null
+    },
+    {
+      "path": "courses/11614.json",
+      "bytes": 933,
+      "sha256": "fa3dac5cdb502ff0c2242e3e080e8845434f2a015b7d1517643e0788cbe29add",
+      "items": null
+    },
+    {
+      "path": "courses/11615.json",
+      "bytes": 1085,
+      "sha256": "951bee05d3d5c69d8ceef552c204c52a3e76a1a45ca88080185b0d44b7010204",
+      "items": null
+    },
+    {
+      "path": "courses/11616.json",
+      "bytes": 1092,
+      "sha256": "cead2325e4e6ab6d167603d1e1d9b5647ab5c966b4fa3f88b7705ee1ca31c5fa",
+      "items": null
+    },
+    {
+      "path": "courses/11617.json",
+      "bytes": 854,
+      "sha256": "4663af276e4f350b73e10a8462ede778ab1e328aa32c63cf9685db9108eed821",
+      "items": null
+    },
+    {
+      "path": "courses/11618.json",
+      "bytes": 856,
+      "sha256": "b9f1ce2d1f650a73aabf9bbcb5174d4483376f5a206d4a16ae1ebd2415767c53",
+      "items": null
+    },
+    {
+      "path": "courses/11619.json",
+      "bytes": 933,
+      "sha256": "3c8c28142a9ce00f15a6393eff5d508c241bab1f91432c58295e1c2284f0a5c8",
+      "items": null
+    },
+    {
+      "path": "courses/11620.json",
+      "bytes": 933,
+      "sha256": "16c8c1437e38efb181420603f8abca01e6b5257f0401c3685b26bf71fab6b260",
+      "items": null
+    },
+    {
+      "path": "courses/11621.json",
+      "bytes": 956,
+      "sha256": "dc7f169aad15484390a639396427a8475db82c7476bb960eebb8cc5644833a1e",
+      "items": null
+    },
+    {
+      "path": "courses/11701.json",
+      "bytes": 836,
+      "sha256": "f54d33c5456e80bfb407ab85f3cb7e2de9c9ab26f404dcf62c34ba4d062cee7c",
+      "items": null
+    },
+    {
+      "path": "courses/11702.json",
+      "bytes": 953,
+      "sha256": "6627315f481458e664a4bd496c2525585de578a6c6704312ceed0c8f722335d1",
+      "items": null
+    },
+    {
+      "path": "courses/11703.json",
+      "bytes": 1033,
+      "sha256": "4900bd512317daf36a41b4cc2207bd49555bfa08a782e61202bd893a961ac24a",
+      "items": null
+    },
+    {
+      "path": "courses/11704.json",
+      "bytes": 1089,
+      "sha256": "7d5eba3bd62d50370fbf2303a695db66c0a4d31af9b9914c3125ccdc3de6769d",
+      "items": null
+    },
+    {
+      "path": "courses/11705.json",
+      "bytes": 840,
+      "sha256": "61d025a63fd4b3ca87cbd92f57eccbc1a2cd538f91a49c6e8e256245b29b1716",
+      "items": null
+    },
+    {
+      "path": "courses/11706.json",
+      "bytes": 840,
+      "sha256": "10734ad39fc8936d8b2b0d8fca18ba179f4d86cb4eaabc8dd1d2f2fce7615861",
+      "items": null
+    },
+    {
+      "path": "courses/11707.json",
+      "bytes": 955,
+      "sha256": "c2dd900c6ba40c699e5683276b0f3da76a1a6d509489383c80f33a9f22cb9977",
+      "items": null
+    },
+    {
+      "path": "courses/11708.json",
+      "bytes": 955,
+      "sha256": "62528b7ebd3133128ab87f6216655d07c27edfed02bff0a46cd7d780fb20d492",
+      "items": null
+    },
+    {
+      "path": "courses/11709.json",
+      "bytes": 942,
+      "sha256": "fc9eba53c62631da92dfc0740784db2c25a988cee66b104aa80ef80845496667",
+      "items": null
+    },
+    {
+      "path": "courses/index.json",
+      "bytes": 19827,
+      "sha256": "ffa81dc978866b0c1ac20dd10281935f0db7cd0e3cc709b2c6c6753946d351b7",
+      "items": 138
+    },
+    {
+      "path": "factor-catalog.json",
+      "bytes": 18749,
+      "sha256": "4929c6e06dcab3d0ff38170cd824ab46da6438800af09bb21b887f1ae63f149c",
+      "items": 70
+    },
+    {
+      "path": "factor-details.json",
+      "bytes": 475692,
+      "sha256": "2a4af2aff0004caa8acb75bf700739769616507bf8ce3ee2ca2ee3e6bf5e3b4a",
+      "items": 894
+    },
+    {
+      "path": "guides/cm39/campaign.json",
+      "bytes": 7694,
+      "sha256": "790ec4ee4ffa52b042670716b6923ae9048ebfa383441c883f53373a045c7cba",
+      "items": null
+    },
+    {
+      "path": "guides/cm39/revision-6191261.json",
+      "bytes": 31932,
+      "sha256": "ad72de40a8587a25ce974cc2aded9ace96c2d6223c36be712557104135419973",
+      "items": null
+    },
+    {
+      "path": "guides/manifest.json",
+      "bytes": 1125,
+      "sha256": "dd644857880fd4d0a96fa25e5f8be56fce5f566c60f7200ea7653ceb88261b83",
+      "items": 2
+    },
+    {
+      "path": "inherited-skills.json",
+      "bytes": 70081,
+      "sha256": "75107cb6b540607a1798cc86cd0d980b5939b131939c27d25367bf926430f883",
+      "items": 294
+    },
+    {
+      "path": "kr-jp-offset.json",
+      "bytes": 2541,
+      "sha256": "93b32ceb50879ab472f3273e2f61ae96c1a5f71adb5a71b0f956fc608af69298",
+      "items": 15
+    },
+    {
+      "path": "margins/10906.json",
+      "bytes": 214469,
+      "sha256": "60ac4e8ed7f8cab176131f0bed97b1db6b70f4a01b772497fe2dedeb8572fe1f",
+      "items": 1998
+    },
+    {
+      "path": "margins/index.json",
+      "bytes": 237,
+      "sha256": "e0a0b8b342caff5bc98ccf9f0eb905a97da18a9611ee1259a8fc1024223e596d",
+      "items": 1
+    },
+    {
+      "path": "skills/conditions.json",
+      "bytes": 44080,
+      "sha256": "210709bf317419bb60dcf1eef4ed80ec2c24d7934cece4684db4b944b6702942",
+      "items": 145
+    },
+    {
+      "path": "skills/details.json",
+      "bytes": 821621,
+      "sha256": "9ec5353a8690c57b0dbdb70fd2fcde182c063c3ef98b5e580c90e2b3cffff67d",
+      "items": 2220
+    },
+    {
+      "path": "skills/index.json",
+      "bytes": 850152,
+      "sha256": "3aba75facf17fda9d499670d6f9afef5855914da59aa54eac38c530f2726fe25",
+      "items": 2220
+    },
+    {
+      "path": "support-performance-detail.json",
+      "bytes": 1542631,
+      "sha256": "a0bb1d1d4b39242a702d72aa45024b168f8afeb29a05c0ddafd3ad670285d8d4",
+      "items": 563
+    },
+    {
+      "path": "support-performance.json",
+      "bytes": 185199,
+      "sha256": "bb2be2a8c17fdfe7d782af5d62334c9d8a5582bd67d039f94c73b6c1edc27a6a",
+      "items": 563
+    },
+    {
+      "path": "supports.json",
+      "bytes": 210870,
+      "sha256": "5e5bc5dcf2a1b788b51ee949d91f245ea6ff65c88e1e5121b24cd6cc479d4f0b",
+      "items": 563
+    }
+  ]
+}

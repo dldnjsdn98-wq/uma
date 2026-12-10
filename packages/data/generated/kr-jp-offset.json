@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "sources": [
+      {
+        "name": "GameTora 카드·서포트 출시일(일본/한국)",
+        "url": "https://gametora.com/ko/umamusume",
+        "checkedAt": "2026-10-26"
+      }
+    ],
+    "notes": [
+      "근거 쌍 681개(육성 카드 + 서포트 카드). 사용자 보정은 런타임에서 기준점을 추가해 적용한다."
+    ]
+  },
+  "method": "같은 일본 출시일끼리 격차 중앙값 → 한국 날짜 단조 증가만 유지 → 같은 격차 연속 구간은 끝점만 보존. 마지막 기준점 이후는 최근 365일 기준점의 최소제곱 기울기(0.5~1.5로 제한).",
+  "anchors": [
+    {
+      "jpDate": "2021-02-24",
+      "krDate": "2022-06-20",
+      "offsetDays": 481,
+      "support": 118
+    },
+    {
+      "jpDate": "2021-03-02",
+      "krDate": "2022-06-27",
+      "offsetDays": 482,
+      "support": 5
+    },
+    {
+      "jpDate": "2021-03-09",
+      "krDate": "2022-07-04",
+      "offsetDays": 482,
+      "support": 5
+    },
+    {
+      "jpDate": "2021-03-18",
+      "krDate": "2022-07-11",
+      "offsetDays": 480,
+      "support": 5
+    },
+    {
+      "jpDate": "2021-03-30",
+      "krDate": "2022-07-25",
+      "offsetDays": 482,
+      "support": 9
+    },
+    {
+      "jpDate": "2021-04-15",
+      "krDate": "2022-08-10",
+      "offsetDays": 482,
+      "support": 3
+    },
+    {
+      "jpDate": "2021-04-26",
+      "krDate": "2022-08-18",
+      "offsetDays": 479,
+      "support": 6
+    },
+    {
+      "jpDate": "2021-05-06",
+      "krDate": "2022-08-26",
+      "offsetDays": 477,
+      "support": 1
+    },
+    {
+      "jpDate": "2021-05-17",
+      "krDate": "2022-09-05",
+      "offsetDays": 476,
+      "support": 5
+    },
+    {
+      "jpDate": "2021-05-26",
+      "krDate": "2022-12-09",
+      "offsetDays": 562,
+      "support": 1
+    },
+    {
+      "jpDate": "2021-06-23",
+      "krDate": "2022-12-09",
+      "offsetDays": 534,
+      "support": 1
+    },
+    {
+      "jpDate": "2021-07-21",
+      "krDate": "2022-12-09",
+      "offsetDays": 506,
+      "support": 1
+    },
+    {
+      "jpDate": "2021-08-18",
+      "krDate": "2022-12-09",
+      "offsetDays": 478,
+      "support": 1
+    },
+    {
+      "jpDate": "2021-08-20",
+      "krDate": "2022-12-09",
+      "offsetDays": 476,
+      "support": 4
+    },
+    {
+      "jpDate": "2025-06-27",
+      "krDate": "2026-10-16",
+      "offsetDays": 476,
+      "support": 485
+    }
+  ],
+  "extrapolation": {
+    "krDaysPerJpDay": 1,
+    "fittedFrom": "2025-10-28",
+    "fittedTo": "2026-10-16"
+  }
+}

@@ -1,0 +1,35 @@
+import type { KrOverride } from '@uma/schema/data';
+
+type Target = KrOverride['target'];
+
+/** 점 경로("dates.krDate")에 값을 넣는다. 없는 중간 경로는 오류(오타 방지). */
+export function setPath(obj: Record<string, any>, dotted: string, value: unknown): void {
+  const keys = dotted.split('.');
+  let cur: any = obj;
+  for (const k of keys.slice(0, -1)) {
+    if (cur == null || typeof cur !== 'object' || !(k in cur)) throw new Error(`없는 경로: ${dotted}`);
+    cur = cur[k];
+  }
+  const last = keys[keys.length - 1]!;
+  if (cur == null || typeof cur !== 'object' || !(last in cur)) throw new Error(`없는 경로: ${dotted}`);
+  cur[last] = value;
+}
+
+/** 한국판 오버라이드를 적용한다(DOM-08). 대상 목록에 없는 target은 건너뛴다. */
+export function applyOverrides(
+  overrides: readonly KrOverride[],
+  lists: Partial<Record<Target, { id: string }[]>>,
+  log: string[],
+): number {
+  let applied = 0;
+  for (const o of overrides) {
+    const list = lists[o.target];
+    if (!list) continue;
+    const item = list.find((x) => x.id === o.id);
+    if (!item) throw new Error(`오버라이드 대상 없음: ${o.target} ${o.id}`);
+    for (const [k, v] of Object.entries(o.set)) setPath(item as Record<string, any>, k, v);
+    log.push(`오버라이드 적용: ${o.target} ${o.id} (${Object.keys(o.set).join(', ')}) — ${o.reason}`);
+    applied++;
+  }
+  return applied;
+}
