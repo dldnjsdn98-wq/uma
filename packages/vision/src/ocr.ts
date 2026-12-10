@@ -66,9 +66,11 @@ export interface TesseractWorkerLike {
 
 interface TesseractPage {
   text?: string;
-  blocks?: {
-    paragraphs?: { lines?: { text: string; confidence: number; bbox: OcrBox }[] }[];
-  }[] | null;
+  blocks?:
+    | {
+        paragraphs?: { lines?: { text: string; confidence: number; bbox: OcrBox }[] }[];
+      }[]
+    | null;
 }
 
 export type TesseractCreateWorker = (

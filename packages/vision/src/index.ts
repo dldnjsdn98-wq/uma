@@ -9,6 +9,7 @@ export {
   DEFAULT_MATCH_PARAMS,
   createOrbMatcher,
   featureCount,
+  resolveOpenCv,
   type FeatureMatcher,
   type MatchOptions,
   type MatchParams,

@@ -79,6 +79,19 @@ export interface FeatureMatcher {
   dispose(): void;
 }
 
+/**
+ * 불러온 OpenCV.js 모듈을 사용 가능한 상태로 만든다.
+ * 5.x는 모듈로 풀리는 Promise를, 4.x는 onRuntimeInitialized가 있는 모듈 객체를 준다.
+ * 모듈 객체가 then을 가질 수 있어 결과는 { cv }로 감싼다(그대로 await하면 다시 풀려 버린다).
+ */
+export function resolveOpenCv(mod: OpenCv): Promise<{ cv: OpenCv }> {
+  if (mod instanceof Promise) return mod.then((cv: OpenCv) => ({ cv }));
+  if (mod?.Mat) return Promise.resolve({ cv: mod });
+  return new Promise((resolve) => {
+    mod.onRuntimeInitialized = () => resolve({ cv: mod });
+  });
+}
+
 export class AbortError extends Error {
   override name = 'AbortError';
   constructor() {

@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import { groupByPosition } from './group.ts';
+import { cropRect, cropRgba, resampleRegion, resizeRgba, toGray } from './image.ts';
+import { createTesseractOcr, encodeBmp, toResult, type TesseractWorkerLike } from './ocr.ts';
+import { AbortError } from './orb.ts';
+
+describe('groupByPosition', () => {
+  it('inlier 순으로 대표를 정하고 35px 미만은 대안으로 묶는다', () => {
+    const g = groupByPosition(
+      [
+        { id: 'a', count: 10, ratio: 0.5, x: 100, y: 100 },
+        { id: 'b', count: 30, ratio: 0.6, x: 110, y: 110 },
+        { id: 'c', count: 20, ratio: 0.6, x: 300, y: 100 },
+        { id: 'd', count: 9, ratio: 0.6, x: 134, y: 100 },
+      ],
+      35,
+    );
+    expect(g.map((x) => x.hits.map((h) => h.id))).toEqual([['b', 'a', 'd'], ['c']]);
+    expect([g[0]!.x, g[0]!.y]).toEqual([110, 110]);
+  });
+});
+
+describe('image', () => {
+  it('cropRect는 % 자르기를 반올림한다', () => {
+    expect(cropRect(1080, 2340, { top: 10, bottom: 20, left: 5, right: 5 })).toEqual({
+      x: 54,
+      y: 234,
+      width: 972,
+      height: 1638,
+    });
+  });
+  it('toGray·crop·resize', () => {
+    const img = {
+      width: 2,
+      height: 2,
+      data: new Uint8ClampedArray([
+        255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255,
+      ]),
+    };
+    expect([...toGray(img).data]).toEqual([76, 150, 29, 255]);
+    expect([...cropRgba(img, { x: 1, y: 1, width: 1, height: 1 }).data]).toEqual([
+      255, 255, 255, 255,
+    ]);
+    expect(resizeRgba(img, 2, 2)).toBe(img);
+    const small = resizeRgba(img, 1, 1);
+    expect([...small.data]).toEqual([128, 128, 128, 255]);
+  });
+  it('같은 크기 리샘플은 정확히 복사한다', () => {
+    const src = { width: 3, data: Uint8Array.from([1, 2, 3, 4, 5, 6]) };
+    expect([...resampleRegion(src, 1, { x: 0, y: 0, width: 3, height: 2 }, 3, 2)]).toEqual([
+      1, 2, 3, 4, 5, 6,
+    ]);
+  });
+});
+
+describe('OCR 어댑터', () => {
+  const page = {
+    text: 'b\na',
+    blocks: [
+      {
+        paragraphs: [
+          {
+            lines: [
+              { text: ' b ', confidence: 80, bbox: { x0: 0, y0: 20, x1: 5, y1: 30 } },
+              { text: 'a', confidence: 90, bbox: { x0: 0, y0: 0, x1: 5, y1: 10 } },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  function fake() {
+    const calls: string[] = [];
+    let created = 0;
+    const createWorker = async (lang: string): Promise<TesseractWorkerLike> => {
+      created++;
+      calls.push(`create:${lang}`);
+      return {
+        setParameters: async (p) => calls.push(`psm:${p.tessedit_pageseg_mode}`),
+        recognize: async (_img, opt) => {
+          calls.push(`rec:${opt?.rectangle ? opt.rectangle.width : '-'}`);
+          return { data: page };
+        },
+        terminate: async () => calls.push('terminate'),
+      };
+    };
+    return { calls, createWorker, created: () => created };
+  }
+
+  it('줄을 y순으로 정리한다', () => {
+    expect(toResult(page).lines.map((l) => l.text)).toEqual(['a', 'b']);
+  });
+
+  it('인스턴스를 재사용하고 PSM이 바뀔 때만 설정한다', async () => {
+    const f = fake();
+    const ocr = createTesseractOcr({ createWorker: f.createWorker });
+    const img = { width: 1, height: 1, data: new Uint8ClampedArray(4) };
+    await ocr.recognize(img);
+    await ocr.recognize(img, { rect: { x: 0, y: 0, width: 7, height: 3 } });
+    await ocr.recognize(img, { psm: 7 });
+    expect(f.created()).toBe(1);
+    expect(f.calls).toEqual(['create:kor', 'psm:11', 'rec:-', 'rec:7', 'psm:7', 'rec:-']);
+    await ocr.dispose();
+    expect(f.calls.at(-1)).toBe('terminate');
+  });
+
+  it('취소하면 AbortError, 다음 요청은 새 인스턴스', async () => {
+    const f = fake();
+    const ocr = createTesseractOcr({ createWorker: f.createWorker });
+    const ac = new AbortController();
+    const p = ocr.recognize(new Uint8Array(1), { signal: ac.signal });
+    ac.abort();
+    await expect(p).rejects.toBeInstanceOf(AbortError);
+    await ocr.recognize(new Uint8Array(1));
+    expect(f.created()).toBe(2);
+  });
+
+  it('encodeBmp: 24비트 BMP 헤더와 BGR 아래→위 순서', () => {
+    const bmp = encodeBmp({
+      width: 1,
+      height: 2,
+      data: new Uint8ClampedArray([10, 20, 30, 255, 40, 50, 60, 255]),
+    });
+    expect(String.fromCharCode(bmp[0]!, bmp[1]!)).toBe('BM');
+    expect(bmp.length).toBe(54 + 4 * 2);
+    expect([...bmp.subarray(54, 57)]).toEqual([60, 50, 40]);
+    expect([...bmp.subarray(58, 61)]).toEqual([30, 20, 10]);
+  });
+});
