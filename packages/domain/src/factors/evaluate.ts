@@ -120,7 +120,7 @@ export interface FactorEvaluation {
   duplicates: number;
 }
 
-const COLOR: readonly FactorCategory[] = ['blue', 'red', 'green'];
+const COLOR: readonly FactorCategory[] = ['stat', 'aptitude', 'unique'];
 const isCategory = (c: unknown): c is FactorCategory =>
   typeof c === 'string' && (FACTOR_CATEGORIES as readonly string[]).includes(c);
 
@@ -203,9 +203,9 @@ export function factorCourseFit(
   const category =
     row.category ??
     (row.colorCategory && COLOR.includes(row.colorCategory) ? row.colorCategory : known?.category);
-  if (category === 'red') return aptitudeFit(row.name, ctx);
+  if (category === 'aptitude') return aptitudeFit(row.name, ctx);
   if (category === 'gene' && known?.aptitude) return aptitudeFit(known.aptitude, ctx);
-  if ((category === 'skill' || category === 'green') && known?.skill)
+  if ((category === 'skill' || category === 'unique') && known?.skill)
     return skillFit(known.skill, ctx);
   if (category === 'awakening' && (known?.hintSkillIds.length || known?.hintSkillName)) {
     const skill =

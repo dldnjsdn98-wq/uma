@@ -3,15 +3,17 @@
  *
  * - 저장 형식은 zod로 검증한다(`factors.individuals` store, 백업, intent 입력).
  * - 사진은 `@uma/storage` media id만 들고, 원본은 media 저장소에 있다(소유자 `factors:<개체 id>`).
- * - 분류 키는 영문 코드다. 화면 이름(청인자·적인자…)은 `@uma/domain/factors`의 `FACTOR_CATEGORY_LABELS`.
+ * - 분류 키는 영문 코드다. 청·적·녹은 디자인 토큰 `factor-stat`·`factor-aptitude`·`factor-unique`와 같은 이름이고,
+ *   나머지(흰 인자 세부 분류)는 색이 `factor-skill`(흰색)이다: `FACTOR_TONE`.
+ *   화면 이름(청인자·적인자…)은 `@uma/domain/factors`의 `FACTOR_CATEGORY_LABELS`.
  */
 import { z } from 'zod';
 
 /** 인자 분류 11종(FAC-09). 순서가 화면 열 순서다 */
 export const FACTOR_CATEGORIES = [
-  'blue', // 청인자: 능력치
-  'red', // 적인자: 마장·거리·각질 적성
-  'green', // 녹인자: 고유 스킬 계승
+  'stat', // 청인자: 능력치
+  'aptitude', // 적인자: 마장·거리·각질 적성
+  'unique', // 녹인자: 고유 스킬 계승
   'race', // 경기장(레이스) 인자
   'skill', // 흰 인자: 스킬 힌트
   'scenario',
@@ -24,8 +26,24 @@ export const FACTOR_CATEGORIES = [
 export const FactorCategory = z.enum(FACTOR_CATEGORIES);
 export type FactorCategory = z.infer<typeof FactorCategory>;
 
-/** 사진 인식이 카드 색으로 고른 분류 후보 */
-export const FactorColor = z.enum(['blue', 'red', 'green']);
+/** 분류 → 인자 색(디자인 토큰 `factor-<tone>`). 흰 인자 세부 분류는 모두 skill(흰색) */
+export type FactorTone = 'stat' | 'aptitude' | 'unique' | 'skill';
+export const FACTOR_TONE: Record<FactorCategory, FactorTone> = {
+  stat: 'stat',
+  aptitude: 'aptitude',
+  unique: 'unique',
+  race: 'skill',
+  skill: 'skill',
+  scenario: 'skill',
+  awakening: 'skill',
+  gene: 'skill',
+  hidden: 'skill',
+  other: 'skill',
+  unclassified: 'skill',
+};
+
+/** 사진 인식이 카드 색(청·적·녹)으로 고른 분류 후보 */
+export const FactorColor = z.enum(['stat', 'aptitude', 'unique']);
 export type FactorColor = z.infer<typeof FactorColor>;
 
 export const FactorStars = z.union([z.literal(1), z.literal(2), z.literal(3)]);

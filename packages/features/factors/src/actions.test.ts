@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createMediaStore,
+  createMemoryBackend,
+  createStorage,
+  thumbDimensions,
+  type ImageCodec,
+} from '@uma/storage';
+import { buildFactorCatalog } from '@uma/domain/factors';
+import {
+  addIndividualFromIntent,
+  clearDraft,
+  entriesFromInput,
+  factorsBackupSlice,
+  newIndividual,
+  reconcileFactors,
+  removeIndividual,
+  saveDraft,
+  saveIndividual,
+  type FactorDeps,
+} from './actions.ts';
+import { draftStore, individualsStore, prefsStore } from './store.ts';
+
+const codec: ImageCodec = {
+  async analyze(blob, spec) {
+    const m = /^img:(\d+)x(\d+)/.exec(await blob.text());
+    if (!m) throw new Error('not an image');
+    const t = thumbDimensions(Number(m[1]), Number(m[2]), spec);
+    return {
+      width: Number(m[1]),
+      height: Number(m[2]),
+      thumb: new Blob([`t:${t.width}x${t.height}`], { type: 'image/webp' }),
+    };
+  },
+};
+const png = (name: string) => new Blob([`img:1080x2340:${name}`], { type: 'image/png' });
+
+async function setup() {
+  const storage = createStorage(createMemoryBackend());
+  await storage.register([individualsStore, prefsStore, draftStore]);
+  const media = createMediaStore(storage, { codec });
+  const deps: FactorDeps = {
+    individuals: storage.keyed(individualsStore),
+    prefs: storage.single(prefsStore),
+    draft: storage.single(draftStore),
+    media,
+    now: () => new Date('2026-12-10T00:00:00Z'),
+  };
+  return { storage, media, deps };
+}
+
+const catalog = buildFactorCatalog({
+  skills: [],
+  details: [],
+  catalog: { items: [], raceNames: [] },
+});
+
+describe('개체 저장·삭제와 사진 참조', () => {
+  it('저장하면 사진을 개체 소유로 잡고, 빠진 사진·삭제한 개체의 사진은 지운다', async () => {
+    const { media, deps } = await setup();
+    const a = await media.put(png('a'), { owner: 'screens:x' });
+    const b = await media.put(png('b'), { owner: 'test:tmp' });
+    const ind = await saveIndividual(deps, newIndividual(deps, { images: [a.id, b.id] }));
+    await media.release(b.id, 'test:tmp');
+    expect((await media.info(b.id))?.owners).toEqual([`factors:${ind.id}`]);
+    // b를 빼고 저장 → b 삭제(다른 소유자 없음)
+    await saveIndividual(deps, { ...ind, images: [a.id] });
+    expect(await media.info(b.id)).toBeUndefined();
+    // 개체 삭제 → a는 보관함 소유가 남아 있어 유지
+    expect(await removeIndividual(deps, ind.id)).toBe(true);
+    expect((await media.info(a.id))?.owners).toEqual(['screens:x']);
+    expect(await deps.individuals.get(ind.id)).toBeFalsy();
+  });
+
+  it('잘못된 개체는 저장하지 않는다', async () => {
+    const { deps } = await setup();
+    await expect(saveIndividual(deps, newIndividual(deps, { name: '' }))).rejects.toThrow();
+  });
+
+  it('임시 입력은 factors:draft로 잡고, 지우면 놓는다', async () => {
+    const { media, deps } = await setup();
+    const a = await media.put(png('a'), { owner: 'test:tmp' });
+    await saveDraft(deps, newIndividual(deps, { images: [a.id] }));
+    await media.release(a.id, 'test:tmp');
+    expect((await media.info(a.id))?.owners).toEqual(['factors:draft']);
+    await clearDraft(deps);
+    expect(await media.info(a.id)).toBeUndefined();
+    expect((await deps.draft.get()).individual).toBeNull();
+  });
+
+  it('정리: 레코드 없는 인자 평가 참조만 놓는다', async () => {
+    const { media, deps } = await setup();
+    const a = await media.put(png('a'), { owner: 'factors:gone' });
+    await media.retain(a.id, 'screens:x');
+    const ind = await saveIndividual(deps, newIndividual(deps, { images: [a.id] }));
+    expect(await reconcileFactors(deps)).toBe(1);
+    expect((await media.info(a.id))?.owners.sort()).toEqual([`factors:${ind.id}`, 'screens:x']);
+  });
+});
+
+describe('factors.addIndividual', () => {
+  it('확인 전 개체를 만들고 사진을 잡는다', async () => {
+    const { media, deps } = await setup();
+    const a = await media.put(png('a'), { owner: 'screens:x' });
+    const { individualId } = await addIndividualFromIntent(
+      deps,
+      {
+        images: [a.id, a.id],
+        source: 'capture',
+        factors: [{ name: '스피드', stars: 3, colorCategory: 'stat' }, { name: '  ' }, { bad: 1 } as never],
+      },
+      catalog,
+    );
+    const ind = (await deps.individuals.get(individualId))!;
+    expect(ind).toMatchObject({ source: 'capture', images: [a.id], complete: false, name: '가져온 개체' });
+    expect(ind.factors).toHaveLength(1);
+    expect(ind.factors[0]).toMatchObject({
+      name: '스피드',
+      stars: 3,
+      reviewed: false,
+      origin: 'intent',
+      colorCategory: 'stat',
+      nameMethod: 'exact',
+    });
+    expect((await media.info(a.id))?.owners).toContain(`factors:${individualId}`);
+  });
+  it('없는 사진은 거부', async () => {
+    const { deps } = await setup();
+    await expect(addIndividualFromIntent(deps, { images: ['nope'], source: 'x' }, null)).rejects.toThrow();
+  });
+  it('입력 정리: 별 없음 허용, 잘못된 별은 버림', () => {
+    const rows = entriesFromInput([{ name: '파워' }, { name: '근성', stars: 5 }], 'training', null);
+    expect(rows.map((r) => [r.name, r.stars])).toEqual([['파워', null]]);
+  });
+});
+
+describe('백업', () => {
+  it('내보내고 복원하면 개체·기준·사진이 돌아온다', async () => {
+    const one = await setup();
+    const a = await one.media.put(png('a'), { owner: 'test:tmp' });
+    const c = await one.media.put(png('c'), { owner: 'test:tmp' });
+    const ind = await saveIndividual(
+      one.deps,
+      newIndividual(one.deps, { name: 'A', images: [a.id], composite: { mediaId: c.id, sourceCount: 1 } }),
+    );
+    await one.deps.prefs.set({ ...(await one.deps.prefs.get()), sort: 'name' });
+    const payload = await factorsBackupSlice(() => one.deps).export();
+
+    const two = await setup();
+    const slice = factorsBackupSlice(() => two.deps);
+    await slice.validate!(payload);
+    await slice.import(payload);
+    const back = (await two.deps.individuals.get(ind.id))!;
+    expect(back).toMatchObject({ name: 'A', images: [a.id], composite: { mediaId: c.id } });
+    expect((await two.media.info(a.id))?.owners).toEqual([`factors:${ind.id}`]);
+    expect((await two.deps.prefs.get()).sort).toBe('name');
+  });
+  it('사진 경로가 빠진 백업은 거부', async () => {
+    const one = await setup();
+    const a = await one.media.put(png('a'), { owner: 't:t' });
+    await saveIndividual(one.deps, newIndividual(one.deps, { images: [a.id] }));
+    const payload = await factorsBackupSlice(() => one.deps).export();
+    await expect(factorsBackupSlice(() => one.deps).validate!({ ...payload, media: [] })).rejects.toThrow();
+  });
+});

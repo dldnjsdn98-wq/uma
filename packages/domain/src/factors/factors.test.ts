@@ -125,11 +125,11 @@ describe('사전', () => {
   });
   it('스킬·도감·분류 사전·레이스명·청적 인자를 합친다', () => {
     expect(catalog.get('시계(우) 방향◎')?.category).toBe('skill');
-    expect(catalog.get('슈팅 스타')?.category).toBe('green');
+    expect(catalog.get('슈팅 스타')?.category).toBe('unique');
     expect(catalog.get('연전연승')?.category).toBe('hidden');
     expect(catalog.get('아리마 기념')).toMatchObject({ category: 'race', hintSkillIds: ['200011'] });
-    expect(catalog.get('스피드')).toMatchObject({ category: 'blue', unconditional: true });
-    expect(catalog.get('추입')).toMatchObject({ category: 'red', verified: true });
+    expect(catalog.get('스피드')).toMatchObject({ category: 'stat', unconditional: true });
+    expect(catalog.get('추입')).toMatchObject({ category: 'aptitude', verified: true });
     expect(catalog.get('여름 우마무스메×')).toBeUndefined();
     expect(catalog.get('미제공')).toBeUndefined();
   });
@@ -194,7 +194,7 @@ describe('분류·판정', () => {
     expect(classifyFactor(f('스피드', 3, { conflict: true }), catalog, ctx).status).toBe('pending');
   });
   it('청인자 유효, 스킬 조건 판정, 유전자, 각성 힌트, 미분류', () => {
-    expect(classifyFactor(f('스피드', 3), catalog, ctx)).toMatchObject({ category: 'blue', status: 'valid' });
+    expect(classifyFactor(f('스피드', 3), catalog, ctx)).toMatchObject({ category: 'stat', status: 'valid' });
     expect(classifyFactor(f('시계(우) 방향○', 1), catalog, ctx).status).toBe('valid');
     expect(classifyFactor(f('직선 주파', 1), catalog, ctx).status).toBe('pending');
     expect(classifyFactor(f('잔디 유전자', 1), catalog, ctx).status).toBe('pending');
@@ -205,7 +205,7 @@ describe('분류·판정', () => {
     // 사용자 분류
     expect(classifyFactor(f('없는 인자', 1, { category: 'other' }), catalog, ctx).reason.code).toBe('custom');
     // 사진 색 후보가 사전 분류보다 우선
-    expect(classifyFactor(f('없는 인자', 2, { colorCategory: 'red' }), catalog, ctx).category).toBe('red');
+    expect(classifyFactor(f('없는 인자', 2, { colorCategory: 'aptitude' }), catalog, ctx).category).toBe('aptitude');
   });
   it('불일치 사유에 조건 항목의 현재 값을 붙인다', () => {
     const dirt: FactorContext = {
@@ -227,7 +227,7 @@ describe('개체 판정', () => {
       { catalog, ctx, criteria },
     );
     expect(e.status).toBe('pass');
-    expect(e.summary.blue).toEqual({ types: 1, stars: 3, unknownStars: 0 });
+    expect(e.summary.stat).toEqual({ types: 1, stars: 3, unknownStars: 0 });
     expect(e.reasons.map(describeReason)).toEqual(['저장한 기준 충족']);
   });
   it('미완료·확인 필요·예상 조건·목표 없음은 확인 필요', () => {

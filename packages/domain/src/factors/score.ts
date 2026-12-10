@@ -183,7 +183,7 @@ export function goalScore(
         }
         break;
       }
-      case 'green': {
+      case 'unique': {
         const v = bestSkill(known?.hintSkillIds ?? []);
         if (v) {
           const value = (v.score * stars) / 3;
@@ -199,7 +199,7 @@ export function goalScore(
         add('unique', value);
         break;
       }
-      case 'blue': {
+      case 'stat': {
         const key = STAT_KEYS[known?.name ?? row.name];
         if (!key) break;
         const value = (stars * profile.statProfile.weights[key]) / statMax;
@@ -207,14 +207,14 @@ export function goalScore(
         add('stats', value);
         break;
       }
-      case 'red':
+      case 'aptitude':
       case 'gene': {
-        const name = row.category === 'red' ? (known?.name ?? row.name) : known?.aptitude;
+        const name = row.category === 'aptitude' ? (known?.name ?? row.name) : known?.aptitude;
         if (!name) break;
         const key = normalizeFactorName(name);
         for (const g of ['ground', 'distance', 'style'] as const) {
           if (want[g] && normalizeFactorName(want[g]!) === key) {
-            const value = row.category === 'red' ? stars : stars / 2;
+            const value = row.category === 'aptitude' ? stars : stars / 2;
             aptitudeStars[g] += value;
             add('aptitude', value);
           }

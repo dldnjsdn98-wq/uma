@@ -126,7 +126,7 @@ const asLegacy = (e: FactorEvaluation): Expected => ({
     Object.entries(e.counts).map(([k, v]) => [FACTOR_ROW_STATUS_LABELS[k as 'valid'], v]),
   ),
   summary: Object.fromEntries(
-    Object.entries(e.summary).map(([k, v]) => [FACTOR_CATEGORY_LABELS[k as 'blue'], v]),
+    Object.entries(e.summary).map(([k, v]) => [FACTOR_CATEGORY_LABELS[k as 'stat'], v]),
   ),
   reasons: e.reasons.map(describeReason),
   rows: e.rows.map((r) => ({

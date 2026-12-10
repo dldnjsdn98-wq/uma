@@ -1,0 +1,63 @@
+import { signal } from '@preact/signals';
+import { createLogger } from '@uma/core';
+import { getStorage, keyedStore, onRuntimeReady } from '@uma/runtime';
+import type { FactorIndividual } from '@uma/schema/factors';
+import { mediaOf } from '@uma/storage';
+import type { FactorCatalog } from '@uma/domain/factors';
+import type { FactorDeps } from './actions.ts';
+import { loadCatalog } from './data.ts';
+import { draftStore, individualsStore, prefsStore } from './store.ts';
+
+const log = createLogger('factors');
+
+/** 실행 환경의 저장소·media */
+export const deps = (): FactorDeps => ({
+  individuals: keyedStore(individualsStore),
+  prefs: getStorage().single(prefsStore),
+  draft: getStorage().single(draftStore),
+  media: mediaOf(getStorage()),
+});
+
+/** 저장된 개체 전체(최근 수정 순) */
+export const individuals = signal<readonly FactorIndividual[]>([]);
+export const loaded = signal(false);
+
+/** 인자 사전(불러오기 전·실패 시 null) */
+export const catalog = signal<FactorCatalog | null>(null);
+export const catalogFailed = signal(false);
+
+export function ensureCatalog(): Promise<FactorCatalog | null> {
+  if (catalog.value) return Promise.resolve(catalog.value);
+  return loadCatalog().then(
+    (c) => {
+      catalog.value = c;
+      catalogFailed.value = false;
+      return c;
+    },
+    (e: unknown) => {
+      log.error('인자 사전을 불러오지 못했습니다', e);
+      catalogFailed.value = true;
+      return null;
+    },
+  );
+}
+
+let version = 0;
+async function reload() {
+  const v = ++version;
+  const list = await keyedStore(individualsStore).list();
+  if (v !== version) return;
+  individuals.value = list
+    .map((e) => e.value)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  loaded.value = true;
+}
+
+onRuntimeReady((ctx) => {
+  const safe = () => {
+    if (ctx.storage.isRegistered(individualsStore.name))
+      reload().catch((e) => log.error('인자 개체를 불러오지 못했습니다', e));
+  };
+  ctx.storage.subscribe(individualsStore.name, safe);
+  safe();
+});

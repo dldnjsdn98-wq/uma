@@ -11,9 +11,9 @@ import type {
 } from './evaluate.ts';
 
 export const FACTOR_CATEGORY_LABELS: Record<FactorCategory, string> = {
-  blue: '청인자',
-  red: '적인자',
-  green: '녹인자',
+  stat: '청인자',
+  aptitude: '적인자',
+  unique: '녹인자',
   race: '경기장',
   skill: '스킬',
   scenario: '시나리오',

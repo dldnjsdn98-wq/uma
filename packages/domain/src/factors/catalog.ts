@@ -19,9 +19,9 @@ export function normalizeFactorName(s: string): string {
 
 /** 데이터 파일의 한국어 분류 → 분류 코드 */
 const DATA_CATEGORY: Record<string, FactorCategory> = {
-  청인자: 'blue',
-  적인자: 'red',
-  녹인자: 'green',
+  청인자: 'stat',
+  적인자: 'aptitude',
+  녹인자: 'unique',
   경기장: 'race',
   스킬: 'skill',
   시나리오: 'scenario',
@@ -117,7 +117,7 @@ export function buildFactorCatalog(src: CatalogSources): FactorCatalog {
       key,
       assign(undefined, {
         name: s.name,
-        category: s.inherited ? 'green' : 'skill',
+        category: s.inherited ? 'unique' : 'skill',
         skill: s,
         evidence: s.inherited ? '고유 계승 스킬명 대조' : '스킬 도감 조건 데이터',
         verified: true,
@@ -158,8 +158,8 @@ export function buildFactorCatalog(src: CatalogSources): FactorCatalog {
   for (const name of src.catalog.raceNames)
     put({ name, category: 'race', evidence: RACE_EVIDENCE, verified: false });
   for (const [category, names] of [
-    ['blue', BLUE_FACTORS],
-    ['red', RED_FACTORS],
+    ['stat', BLUE_FACTORS],
+    ['aptitude', RED_FACTORS],
   ] as const)
     for (const name of names)
       put({
@@ -167,7 +167,7 @@ export function buildFactorCatalog(src: CatalogSources): FactorCatalog {
         category,
         verified: true,
         unconditional: true,
-        evidence: category === 'blue' ? '기초 능력치 인자' : '마장·거리·각질 적성 인자',
+        evidence: category === 'stat' ? '기초 능력치 인자' : '마장·거리·각질 적성 인자',
       });
   // ○/◎ 없는 이름: 같은 계열의 ○ 항목이 하나뿐일 때만 연결
   const bases = new Map<string, FactorCatalogEntry[]>();

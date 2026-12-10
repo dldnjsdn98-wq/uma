@@ -1,0 +1,272 @@
+/**
+ * 개체 저장·삭제·사진 참조·intent·백업. 화면과 무관한 부분이라 저장소·media를 주입받는다(테스트 가능).
+ * 사진 수명: 개체가 쓰는 사진은 `factors:<개체 id>`, 임시 입력은 `factors:draft`로 retain하고,
+ * 개체에서 빠지거나 개체를 지우면 release한다(현행의 "삭제해도 사진 키가 남음" 수정).
+ */
+import { createId, createLogger } from '@uma/core';
+import type { BackupPayload, BackupSlice, IntentPayload, MediaId } from '@uma/schema';
+import {
+  FACTOR_LIMITS,
+  FactorEntryInput,
+  FactorIndividual,
+  type FactorEntry,
+} from '@uma/schema/factors';
+import type { KeyedStore, MediaStore, SingleStore } from '@uma/storage';
+import { suggestFactorName, type FactorCatalog } from '@uma/domain/factors';
+import {
+  DRAFT_ID,
+  OWNER_PREFIX,
+  factorPrefs,
+  ownerOf,
+  type FactorPrefs,
+} from './store.ts';
+
+const log = createLogger('factors');
+
+export interface FactorDeps {
+  individuals: KeyedStore<FactorIndividual>;
+  prefs: SingleStore<FactorPrefs>;
+  draft: SingleStore<{ individual: FactorIndividual | null }>;
+  media: MediaStore;
+  now?: () => Date;
+}
+
+const nowIso = (deps: Pick<FactorDeps, 'now'>) => (deps.now ?? (() => new Date()))().toISOString();
+
+export const DEFAULT_CROP = { top: 0, bottom: 0, left: 0, right: 0 };
+
+export function newIndividual(
+  deps: Pick<FactorDeps, 'now'>,
+  init: Partial<FactorIndividual> = {},
+): FactorIndividual {
+  const at = nowIso(deps);
+  return {
+    id: createId('f'),
+    name: '새 개체',
+    complete: false,
+    factors: [],
+    images: [],
+    composite: null,
+    imageSettings: { crop: { ...DEFAULT_CROP }, columns: 2 },
+    source: 'manual',
+    cardId: null,
+    memo: '',
+    createdAt: at,
+    updatedAt: at,
+    ...init,
+  };
+}
+
+/** 개체가 참조하는 사진 id */
+export const mediaIdsOf = (ind: Pick<FactorIndividual, 'images' | 'composite'> | null | undefined) =>
+  ind ? [...ind.images, ...(ind.composite ? [ind.composite.mediaId] : [])] : [];
+
+/** owner의 참조를 prev → next로 바꾼다(새 것 retain 먼저, 빠진 것 release) */
+async function swapRefs(media: MediaStore, owner: string, prev: readonly MediaId[], next: readonly MediaId[]) {
+  const keep = new Set(next);
+  for (const id of new Set(next)) await media.retain(id, owner);
+  for (const id of new Set(prev)) if (!keep.has(id)) await media.release(id, owner);
+}
+
+/** 저장(검증 → 사진 참조 → 레코드). 같은 id면 덮어쓴다 */
+export async function saveIndividual(deps: FactorDeps, ind: FactorIndividual): Promise<FactorIndividual> {
+  const next = FactorIndividual.parse({ ...ind, updatedAt: nowIso(deps) });
+  const prev = await deps.individuals.get(next.id);
+  if (!prev && (await deps.individuals.list()).length >= FACTOR_LIMITS.individuals)
+    throw new Error(`개체는 최대 ${FACTOR_LIMITS.individuals}개입니다`);
+  await swapRefs(deps.media, ownerOf(next.id), mediaIdsOf(prev), mediaIdsOf(next));
+  await deps.individuals.put(next.id, next);
+  return next;
+}
+
+/** 개체를 지우고 사진 참조를 놓는다(다른 기능이 쓰지 않으면 사진도 지워진다) */
+export async function removeIndividual(deps: FactorDeps, id: string): Promise<boolean> {
+  const prev = await deps.individuals.get(id);
+  if (!prev) return false;
+  await deps.individuals.delete(id);
+  for (const m of new Set(mediaIdsOf(prev))) await deps.media.release(m, ownerOf(id));
+  const prefs = await deps.prefs.get();
+  if (prefs.compare.includes(id))
+    await deps.prefs.set({ ...prefs, compare: prefs.compare.filter((x) => x !== id) });
+  return true;
+}
+
+// ─── 임시 입력(FAC-07) ───────────────────────────────────
+
+export async function saveDraft(deps: FactorDeps, ind: FactorIndividual): Promise<void> {
+  const prev = (await deps.draft.get()).individual;
+  const next = FactorIndividual.parse(ind);
+  await swapRefs(deps.media, ownerOf(DRAFT_ID), mediaIdsOf(prev), mediaIdsOf(next));
+  await deps.draft.set({ individual: next });
+}
+
+export async function clearDraft(deps: FactorDeps): Promise<void> {
+  const prev = (await deps.draft.get()).individual;
+  for (const m of new Set(mediaIdsOf(prev))) await deps.media.release(m, ownerOf(DRAFT_ID));
+  await deps.draft.set({ individual: null });
+}
+
+// ─── 다른 기능에서 등록(intent) ─────────────────────────
+
+/** 넘겨받은 인자를 확인 전 행으로 바꾼다(이름은 사전 정식명 후보로만 보정) */
+export function entriesFromInput(
+  input: readonly unknown[],
+  source: string,
+  catalog: FactorCatalog | null,
+): FactorEntry[] {
+  const out: FactorEntry[] = [];
+  for (const raw of input.slice(0, FACTOR_LIMITS.factorsPerIndividual)) {
+    const p = FactorEntryInput.safeParse(raw);
+    if (!p.success || !p.data.name.trim()) continue;
+    const row: FactorEntry = {
+      id: createId('r'),
+      name: p.data.name.trim(),
+      stars: p.data.stars ?? null,
+      reviewed: false,
+      origin: 'intent',
+      sources: [source.slice(0, 120)],
+      ...(p.data.colorCategory ? { colorCategory: p.data.colorCategory } : {}),
+      ...(p.data.raw ? { raw: p.data.raw } : {}),
+      ...(p.data.confidence != null ? { confidence: p.data.confidence } : {}),
+      ...(p.data.position ? { position: p.data.position } : {}),
+    };
+    out.push(catalog ? suggestFactorName(row, catalog) : row);
+  }
+  return out;
+}
+
+export async function addIndividualFromIntent(
+  deps: FactorDeps,
+  payload: IntentPayload<'factors.addIndividual'>,
+  catalog: FactorCatalog | null,
+): Promise<{ individualId: string }> {
+  const source = (payload.source || 'intent').slice(0, 40);
+  const images = [...new Set(payload.images ?? [])];
+  if (images.length > FACTOR_LIMITS.imagesPerIndividual)
+    throw new Error(`개체당 사진은 최대 ${FACTOR_LIMITS.imagesPerIndividual}장입니다`);
+  for (const id of images)
+    if (!(await deps.media.info(id))) throw new Error('넘겨받은 사진을 찾을 수 없습니다');
+  const ind = newIndividual(deps, {
+    name: payload.name?.trim().slice(0, FACTOR_LIMITS.name) || '가져온 개체',
+    source,
+    images,
+    factors: entriesFromInput(payload.factors ?? [], source, catalog),
+  });
+  const saved = await saveIndividual(deps, ind);
+  return { individualId: saved.id };
+}
+
+/** 레코드가 가리키지 않는 '인자 평가 소유' 참조를 정리한다(앱 시작 때 한 번) */
+export async function reconcileFactors(deps: FactorDeps): Promise<number> {
+  const live = new Set((await deps.individuals.list()).map((e) => ownerOf(e.id)));
+  if ((await deps.draft.get()).individual) live.add(ownerOf(DRAFT_ID));
+  let released = 0;
+  for (const info of await deps.media.list())
+    for (const owner of info.owners)
+      if (owner.startsWith(OWNER_PREFIX) && !live.has(owner)) {
+        await deps.media.release(info.id, owner);
+        released++;
+      }
+  return released;
+}
+
+// ─── 백업(앱 ZIP) ───────────────────────────────────────
+
+const EXT: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'image/bmp': 'bmp',
+};
+
+interface BackupDataV1 {
+  individuals: FactorIndividual[];
+  prefs: FactorPrefs;
+  /** media id → ZIP 안 경로 */
+  media: Record<string, string>;
+}
+
+function parseBackup(payload: BackupPayload): BackupDataV1 {
+  if (payload.version !== 1) throw new Error(`알 수 없는 인자 평가 백업 형식(v${payload.version})`);
+  const d = payload.data as Partial<BackupDataV1> | null;
+  if (!d || !Array.isArray(d.individuals) || typeof d.media !== 'object' || !d.media)
+    throw new Error('인자 평가 백업 형식이 잘못됐습니다');
+  if (d.individuals.length > FACTOR_LIMITS.individuals)
+    throw new Error(`개체는 최대 ${FACTOR_LIMITS.individuals}개입니다`);
+  const individuals = d.individuals.map((x) => FactorIndividual.parse(x));
+  if (new Set(individuals.map((i) => i.id)).size !== individuals.length)
+    throw new Error('인자 평가 백업에 같은 개체 id가 있습니다');
+  return { individuals, prefs: factorPrefs.parse(d.prefs), media: d.media as Record<string, string> };
+}
+
+/** BackupSlice: 개체·기준은 data, 사진은 media/factors/<mediaId>.<확장자>. 임시 입력은 넣지 않는다 */
+export function factorsBackupSlice(getDeps: () => FactorDeps): BackupSlice {
+  return {
+    id: 'factors',
+    title: '인자 평가',
+    version: 1,
+    async export() {
+      const deps = getDeps();
+      const individuals: FactorIndividual[] = [];
+      const files: NonNullable<BackupPayload['media']> = [];
+      const paths: Record<string, string> = {};
+      for (const { value } of await deps.individuals.list()) {
+        const kept: string[] = [];
+        for (const id of mediaIdsOf(value)) {
+          if (paths[id]) {
+            kept.push(id);
+            continue;
+          }
+          const blob = await deps.media.get(id);
+          if (!blob) continue; // 사라진 사진은 빼고 개체는 남긴다
+          paths[id] = `${id}.${EXT[blob.type] ?? 'bin'}`;
+          files.push({ path: paths[id]!, blob });
+          kept.push(id);
+        }
+        const has = new Set(kept);
+        individuals.push({
+          ...value,
+          images: value.images.filter((i) => has.has(i)),
+          composite: value.composite && has.has(value.composite.mediaId) ? value.composite : null,
+        });
+      }
+      const data: BackupDataV1 = { individuals, prefs: await deps.prefs.get(), media: paths };
+      return { version: 1, data, media: files };
+    },
+    async validate(payload) {
+      const d = parseBackup(payload);
+      const have = new Set((payload.media ?? []).map((m) => m.path));
+      for (const ind of d.individuals)
+        for (const id of mediaIdsOf(ind))
+          if (!d.media[id] || !have.has(d.media[id]!))
+            throw new Error(`'${ind.name}' 개체의 사진이 백업에 없습니다`);
+    },
+    async import(payload) {
+      const deps = getDeps();
+      const d = parseBackup(payload);
+      const blobs = new Map((payload.media ?? []).map((m) => [m.path, m.blob]));
+      await deps.individuals.clear();
+      await deps.media.releaseOwners(OWNER_PREFIX);
+      await deps.draft.set({ individual: null });
+      for (const ind of d.individuals) {
+        const images: string[] = [];
+        let composite = ind.composite;
+        for (const id of mediaIdsOf(ind)) {
+          const blob = blobs.get(d.media[id] ?? '');
+          try {
+            if (!blob) throw new Error('없음');
+            const info = await deps.media.put(blob, { id, owner: ownerOf(ind.id) });
+            if (composite?.mediaId === id) composite = { ...composite, mediaId: info.id };
+            else images.push(info.id);
+          } catch (e) {
+            log.warn('백업 사진을 복원하지 못했습니다', (e as Error).message);
+            if (composite?.mediaId === id) composite = null;
+          }
+        }
+        await deps.individuals.put(ind.id, { ...ind, images, composite });
+      }
+      await deps.prefs.set(d.prefs);
+    },
+  };
+}
