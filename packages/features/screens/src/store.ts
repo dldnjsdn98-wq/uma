@@ -40,3 +40,22 @@ export const screensStore = defineStore<ScreenItem>({
 /** media 소유자 이름 */
 export const OWNER_PREFIX = 'screens:';
 export const ownerOf = (itemId: string) => `${OWNER_PREFIX}${itemId}`;
+
+/** 기억해 두는 폴더 파일 표시 수(오래된 것부터 잊는다) */
+export const SEEN_MAX = 5000;
+
+export const folderImportSchema = z.object({
+  /** 스크린샷 폴더 자동 가져오기(데스크톱). 기본 끔 */
+  enabled: z.boolean(),
+  /** 이미 받은 폴더 파일의 표시(이름+크기+수정 시각 해시). 같은 파일을 두 번 넣지 않는다 */
+  seen: z.array(z.string()).max(SEEN_MAX),
+});
+export type FolderImportSettings = z.infer<typeof folderImportSchema>;
+
+/** 폴더 자동 가져오기 설정(이 기기 전용이라 백업하지 않는다) */
+export const folderImportStore = defineStore<FolderImportSettings>({
+  name: 'screens.folderImport',
+  version: 1,
+  schema: folderImportSchema,
+  defaults: () => ({ enabled: false, seen: [] }),
+});

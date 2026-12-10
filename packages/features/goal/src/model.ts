@@ -1,0 +1,208 @@
+/**
+ * 목표 목록 조작(순수). 저장은 store.ts, 화면은 *.tsx.
+ */
+import { createId } from '@uma/core';
+import type { Competition } from '@uma/schema/data';
+import type { BalanceRule, Goal, GoalPace, GoalTarget } from '@uma/schema/goal';
+import type { GoalState } from './store.ts';
+
+export const MAX_GOALS = 30;
+
+const startOf = (c: Competition) => c.dates.krDate ?? c.dates.krEstimated ?? c.dates.jpDate ?? '';
+const endOf = (c: Competition) => c.endKr ?? startOf(c);
+export const competitionStart = startOf;
+export const isEnded = (c: Competition, today: string) => endOf(c) < today;
+
+/** 진행 중 → 가장 가까운 다음 대회 → 가장 최근 대회 */
+export function defaultCompetition(
+  list: readonly Competition[],
+  today: string,
+): Competition | null {
+  const sorted = [...list].sort((a, b) => startOf(a).localeCompare(startOf(b)));
+  return (
+    sorted.find((c) => startOf(c) <= today && today <= endOf(c)) ??
+    sorted.find((c) => startOf(c) > today) ??
+    sorted.at(-1) ??
+    null
+  );
+}
+
+/** 대회 목록(최근 시작 먼저) */
+export const sortedCompetitions = (list: readonly Competition[]) =>
+  [...list].sort((a, b) => startOf(b).localeCompare(startOf(a)));
+
+/** 같은 대상인지(목표 중복 판단). 필드별로 비교하고 금지 목록은 순서를 보지 않는다 */
+export function sameTarget(a: GoalTarget, b: GoalTarget): boolean {
+  switch (a.kind) {
+    case 'competition':
+      return b.kind === 'competition' && a.competitionId === b.competitionId;
+    case 'race':
+      return (
+        b.kind === 'race' &&
+        a.courseKey === b.courseKey &&
+        a.season === b.season &&
+        a.weather === b.weather &&
+        a.condition === b.condition
+      );
+    case 'custom': {
+      if (b.kind !== 'custom') return false;
+      const keys = [
+        'ground',
+        'distance',
+        'trackId',
+        'turn',
+        'season',
+        'weather',
+        'condition',
+      ] as const;
+      const banned = (t: typeof a) => [...new Set(t.banned)].sort().join('\n');
+      return keys.every((k) => a[k] === b[k]) && banned(a) === banned(b);
+    }
+  }
+}
+
+/** goal.setActive({ race })가 재사용할 기존 목표 */
+export function findMatchingGoal(
+  state: GoalState,
+  race: GoalTarget,
+  pace: GoalPace | undefined,
+): Goal | undefined {
+  return state.goals.find((g) => sameTarget(g.target, race) && (pace == null || g.pace === pace));
+}
+
+export interface NewGoal {
+  name: string;
+  target: GoalTarget;
+  pace: GoalPace;
+  required?: readonly string[];
+}
+
+export function createGoal(input: NewGoal, now: string): Goal {
+  return {
+    id: createId('goal'),
+    name: input.name.trim().slice(0, 40) || '목표',
+    target: input.target,
+    pace: input.pace,
+    runnerCardId: null,
+    adjustments: { required: [...new Set(input.required ?? [])], excluded: [], weights: {} },
+    balance: null,
+    valuator: 'auto',
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+/** 목표를 더하고 현재 목표로 만든다(개수 상한을 넘으면 가장 오래 안 고친 목표를 뺀다) */
+export function addGoal(state: GoalState, goal: Goal): GoalState {
+  let goals = [...state.goals, goal];
+  if (goals.length > MAX_GOALS) {
+    const oldest = goals
+      .filter((g) => g.id !== state.activeId && g.id !== goal.id)
+      .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))[0];
+    goals = goals.filter((g) => g !== oldest);
+  }
+  return { activeId: goal.id, goals };
+}
+
+export function updateGoal(
+  state: GoalState,
+  id: string,
+  patch: (g: Goal) => Goal,
+  now: string,
+): GoalState {
+  return {
+    ...state,
+    goals: state.goals.map((g) => (g.id === id ? { ...patch(g), id, updatedAt: now } : g)),
+  };
+}
+
+export function removeGoal(state: GoalState, id: string): GoalState {
+  const goals = state.goals.filter((g) => g.id !== id);
+  const activeId = state.activeId === id ? (goals[0]?.id ?? null) : state.activeId;
+  return { activeId, goals };
+}
+
+export function activate(state: GoalState, id: string): GoalState {
+  return state.goals.some((g) => g.id === id) ? { ...state, activeId: id } : state;
+}
+
+/**
+ * goal.setActive({ race }) 처리: 같은 대상(과 각질)의 목표가 있으면 전환하고 필수 스킬을 더한다.
+ * 없으면 새로 만든다.
+ */
+export function applySetActive(
+  state: GoalState,
+  input: { race: GoalTarget; pace?: GoalPace; name?: string; required?: readonly string[] },
+  defaults: { name: string; pace: GoalPace },
+  now: string,
+): GoalState {
+  const pace = input.pace ?? defaults.pace;
+  const hit = findMatchingGoal(state, input.race, input.pace);
+  if (hit) {
+    const add = (input.required ?? []).filter((id) => !hit.adjustments.required.includes(id));
+    const next = add.length
+      ? updateGoal(
+          state,
+          hit.id,
+          (g) => ({
+            ...g,
+            adjustments: {
+              ...g.adjustments,
+              required: [...g.adjustments.required, ...add],
+              excluded: g.adjustments.excluded.filter((id) => !add.includes(id)),
+            },
+          }),
+          now,
+        )
+      : state;
+    return activate(next, hit.id);
+  }
+  return addGoal(
+    state,
+    createGoal(
+      { name: input.name ?? defaults.name, target: input.race, pace, required: input.required },
+      now,
+    ),
+  );
+}
+
+/** 목록에 id를 넣거나 뺀다(순서 유지, 중복 없음) */
+export function toggleId(list: readonly string[], id: string, on: boolean): string[] {
+  const rest = list.filter((x) => x !== id);
+  return on ? [...rest, id] : rest;
+}
+
+/** 필수·제외는 서로 배타 */
+export function setSkillMark(
+  goal: Goal,
+  skillId: string,
+  mark: 'required' | 'excluded' | null,
+): Goal {
+  const a = goal.adjustments;
+  return {
+    ...goal,
+    adjustments: {
+      ...a,
+      required: toggleId(a.required, skillId, mark === 'required'),
+      excluded: toggleId(a.excluded, skillId, mark === 'excluded'),
+    },
+  };
+}
+
+/** 가중치 1은 기본값이라 지운다 */
+export function setSkillWeight(goal: Goal, skillId: string, weight: number): Goal {
+  const weights = { ...goal.adjustments.weights };
+  if (Math.abs(weight - 1) < 1e-9) delete weights[skillId];
+  else weights[skillId] = Math.round(Math.min(3, Math.max(0, weight)) * 100) / 100;
+  return { ...goal, adjustments: { ...goal.adjustments, weights } };
+}
+
+/** 균형 규칙 하나 고치기(프리셋에서 시작하면 프리셋을 복사해 저장) */
+export function setBalanceRule(
+  goal: Goal,
+  current: readonly BalanceRule[],
+  rule: BalanceRule,
+): Goal {
+  const base = goal.balance ?? current;
+  return { ...goal, balance: base.map((r) => (r.id === rule.id ? rule : r)) };
+}

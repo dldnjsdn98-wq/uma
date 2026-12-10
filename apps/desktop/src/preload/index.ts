@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import { BRIDGE_ARG, IPC, type DesktopBridge } from '@uma/platform/bridge';
+import { BRIDGE_ARG, IPC, type BridgeWatchedFile, type DesktopBridge } from '@uma/platform/bridge';
 import type { UpdateStatus } from '@uma/platform';
 
 /** main이 additionalArguments로 넘긴 값(sandbox preload는 app을 못 쓴다) */
@@ -13,6 +13,9 @@ const bridge: DesktopBridge = {
   packaged: arg(BRIDGE_ARG.packaged) === '1',
   saveFile: (req) => ipcRenderer.invoke(IPC.saveFile, req),
   openFile: (req) => ipcRenderer.invoke(IPC.openFile, req),
+  backupFolderWrite: (req) => ipcRenderer.invoke(IPC.backupFolderWrite, req),
+  backupFolderList: () => ipcRenderer.invoke(IPC.backupFolderList),
+  backupFolderRemove: (req) => ipcRenderer.invoke(IPC.backupFolderRemove, req),
   notify: (req) => ipcRenderer.invoke(IPC.notify, req),
   setTitle: (title) => ipcRenderer.send(IPC.setTitle, title),
   setAlwaysOnTop: (on) => ipcRenderer.invoke(IPC.setAlwaysOnTop, on),
@@ -39,6 +42,17 @@ const bridge: DesktopBridge = {
     select: (id) => ipcRenderer.invoke(IPC.captureSelect, id),
     remembered: () => ipcRenderer.invoke(IPC.captureRemembered),
     forget: () => ipcRenderer.invoke(IPC.captureForget),
+  },
+  folderWatch: {
+    start: (onFiles) => {
+      const listener = (_e: IpcRendererEvent, files: BridgeWatchedFile[]) => onFiles(files);
+      ipcRenderer.on(IPC.folderWatchFiles, listener);
+      void ipcRenderer.invoke(IPC.folderWatchStart);
+      return () => {
+        ipcRenderer.removeListener(IPC.folderWatchFiles, listener);
+        void ipcRenderer.invoke(IPC.folderWatchStop);
+      };
+    },
   },
 };
 

@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useId } from 'preact/hooks';
+import { useUniqueId } from './uid.ts';
 
 export interface SwitchProps {
   checked: boolean;
@@ -10,7 +10,7 @@ export interface SwitchProps {
 
 /** 켜기/끄기 스위치(role=switch). */
 export function Switch({ checked, onChange, label, disabled }: SwitchProps) {
-  const id = useId();
+  const id = useUniqueId();
   return (
     <span class="uma-switch">
       <button

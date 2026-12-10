@@ -1,0 +1,650 @@
+import { describe, expect, it } from 'vitest';
+import type { Competition, Course, MarginsFile, SkillDetail } from '@uma/schema/data';
+import type { Goal } from '@uma/schema/goal';
+import {
+  aptitudeWithFactors,
+  analyzeCourse,
+  analyzeEffects,
+  boostFromStars,
+  buildGoalProfile,
+  chainValuators,
+  conditionFitness,
+  conditionZones,
+  createHeuristicValuator,
+  createMarginsValuator,
+  defaultBalanceRules,
+  estimateRecovery,
+  evaluateBalance,
+  liveCondition,
+  mergeSpans,
+  phaseSpans,
+  recoveryValue,
+  statProfile,
+  valuationOf,
+  type GoalData,
+  type GoalSkill,
+  type ValuationContext,
+} from './index.ts';
+
+const course: Course = {
+  courseKey: '10906',
+  trackId: '10009',
+  trackName: '한신',
+  length: 2200,
+  distanceCategory: 3,
+  terrain: 1,
+  turn: 1,
+  inout: 2,
+  corners: [
+    { start: 520, end: 710, number: 1 },
+    { start: 710, end: 900, number: 2 },
+    { start: 1250, end: 1550, number: 3 },
+    { start: 1550, end: 1844, number: 4 },
+  ],
+  straights: [
+    { start: 0, end: 520, frontType: 1 },
+    { start: 900, end: 1250, frontType: 2 },
+    { start: 1844, end: 2200, frontType: 1 },
+  ],
+  slopes: [
+    { start: 295, end: 420, slope: 20000 },
+    { start: 1400, end: 1995, slope: -10000 },
+    { start: 2000, end: 2125, slope: 20000 },
+  ],
+  phases: [
+    { start: 0, end: 367, id: 0 },
+    { start: 367, end: 1467, id: 1 },
+    { start: 1467, end: 1833, id: 2 },
+    { start: 1833, end: 2200, id: 3 },
+  ],
+  laps: [],
+  positionKeepEnd: 917,
+  spurtStart: { lap: 1, meters: 1467, location: ['corner'] },
+  statThresholds: [1],
+  noMansLand: [],
+  overlaps: [],
+  terrainChanges: [],
+};
+const flat: Course = { ...course, courseKey: '99999', slopes: [] };
+
+const competition: Competition = {
+  id: 'cm-test',
+  kind: 'cm',
+  name: '테스트 챔미',
+  status: 'confirmed',
+  dates: { krDate: '2026-11-01', krEstimated: null, jpDate: null },
+  endKr: '2026-11-07',
+  courseKey: '10906',
+  trackId: '10009',
+  trackName: '한신',
+  distance: 2200,
+  ground: 1,
+  turn: 1,
+  season: 2,
+  weather: 1,
+  condition: 1,
+  banned: ['금지 스킬'],
+  banPolicy: null,
+  recommendedByStyle: { '2': ['추천 스킬'] },
+  note: null,
+  guideNote: null,
+  source: null,
+  guideUrl: null,
+};
+
+const skill = (
+  id: string,
+  name: string,
+  condition = '',
+  extra: Partial<GoalSkill> = {},
+): GoalSkill => ({
+  id,
+  name,
+  rarity: 1,
+  inherited: false,
+  harm: null,
+  conditionGroups: [{ precondition: '', condition }],
+  ...extra,
+});
+const detail = (
+  condition: string,
+  effects: { type: number; value: number }[],
+  baseTime = 30000,
+): Pick<SkillDetail, 'groups'> => ({
+  groups: [
+    {
+      baseTime,
+      precondition: '',
+      condition,
+      effects: effects.map((e) => ({ ...e, target: 1 })),
+    },
+  ],
+});
+
+const goal = (patch: Partial<Goal> = {}): Goal => ({
+  id: 'g1',
+  name: '테스트',
+  target: { kind: 'competition', competitionId: 'cm-test' },
+  pace: '2',
+  runnerCardId: null,
+  adjustments: { required: [], excluded: [], weights: {} },
+  balance: null,
+  valuator: 'auto',
+  createdAt: '2026-12-10T00:00:00Z',
+  updatedAt: '2026-12-10T00:00:00Z',
+  ...patch,
+});
+
+const SKILLS: Record<string, [GoalSkill, Pick<SkillDetail, 'groups'>]> = {
+  late: [skill('1', '종반 속도', 'phase>=2'), detail('phase>=2', [{ type: 27, value: 3500 }])],
+  accel: [
+    skill('2', '종반 가속', 'phase==2&is_finalcorner==1'),
+    detail('phase==2&is_finalcorner==1', [{ type: 31, value: 4000 }], 12000),
+  ],
+  heal: [skill('3', '코너 회복', 'corner!=0'), detail('corner!=0', [{ type: 9, value: 550 }], 0)],
+  uphill: [
+    skill('4', '종반 오르막', 'phase>=2&slope==1'),
+    detail('phase>=2&slope==1', [{ type: 27, value: 3500 }]),
+  ],
+  banned: [skill('5', '금지 스킬'), detail('', [{ type: 27, value: 3500 }])],
+  dirt: [
+    skill('6', '더트 속도', 'ground_type==2'),
+    detail('ground_type==2', [{ type: 27, value: 3500 }]),
+  ],
+  guide: [skill('7', '추천 스킬', 'phase==1'), detail('phase==1', [{ type: 27, value: 500 }])],
+  small: [
+    skill('8', '작은 속도', 'phase==1'),
+    detail('phase==1', [{ type: 27, value: 500 }], 10000),
+  ],
+  unique: [
+    skill('10', '남의 고유', 'phase>=2', { rarity: 3 }),
+    detail('phase>=2', [{ type: 27, value: 3500 }], 50000),
+  ],
+  lucky: [
+    skill('9', '운 좋은 속도', 'phase>=2&random_lot==20'),
+    detail('phase>=2&random_lot==20', [{ type: 27, value: 3500 }]),
+  ],
+};
+
+const data = (patch: Partial<GoalData> = {}): GoalData => ({
+  skills: Object.values(SKILLS).map(([s]) => s),
+  details: new Map(Object.values(SKILLS).map(([s, d]) => [s.id, d])),
+  competitions: [competition],
+  course,
+  margins: null,
+  ...patch,
+});
+
+describe('코스 분석', () => {
+  it('구간 경계는 1/6, 2/3, 5/6', () => {
+    expect(phaseSpans(2400).map((p) => [p.start, p.end])).toEqual([
+      [0, 400],
+      [400, 1600],
+      [1600, 2000],
+      [2000, 2400],
+    ]);
+  });
+
+  it('코스 데이터로 오르막·마지막 코너·마지막 직선을 뽑는다', () => {
+    const c = analyzeCourse(course, {
+      distance: 2200,
+      ground: 1,
+      turn: 1,
+      trackId: '10009',
+      trackName: '한신',
+    });
+    expect(c.uphills).toEqual([
+      { start: 295, end: 420 },
+      { start: 2000, end: 2125 },
+    ]);
+    expect(c.downhills).toHaveLength(1);
+    expect(c.finalCorner).toEqual({ start: 1550, end: 1844 });
+    expect(c.lastStraight).toEqual({ start: 1844, end: 2200 });
+    expect(c.spurtStart).toBe(1467);
+    expect(c.bonusStats).toEqual(['speed']);
+    expect(c.distanceType).toBe('middle');
+    expect(c.estimated).toBe(false);
+  });
+
+  it('코스 데이터가 없으면 거리 비율로 추정한다', () => {
+    const c = analyzeCourse(null, {
+      distance: 3000,
+      ground: 1,
+      turn: null,
+      trackId: null,
+      trackName: null,
+    });
+    expect(c.estimated).toBe(true);
+    expect(c.distanceType).toBe('long');
+    expect(c.spurtStart).toBe(2000);
+    expect(c.corners).toEqual([]);
+  });
+
+  it('스탯 비중: 장거리는 스태미나, 단거리는 스피드·파워가 크다(합 1)', () => {
+    const long = statProfile(
+      analyzeCourse(null, {
+        distance: 3200,
+        ground: 1,
+        turn: null,
+        trackId: null,
+        trackName: null,
+      }),
+      2,
+    );
+    const short = statProfile(
+      analyzeCourse(null, {
+        distance: 1200,
+        ground: 1,
+        turn: null,
+        trackId: null,
+        trackName: null,
+      }),
+      2,
+    );
+    expect(long.weights.stamina).toBeGreaterThan(short.weights.stamina);
+    expect(short.weights.speed).toBeGreaterThan(long.weights.speed);
+    for (const p of [long, short])
+      expect(Object.values(p.weights).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 2);
+    expect(short.order[0]).toBe('speed');
+  });
+});
+
+describe('필요 회복량', () => {
+  it('장거리일수록 크고 단거리는 0', () => {
+    const short = estimateRecovery(1200, 2).requiredPct;
+    const mid = estimateRecovery(2200, 2).requiredPct;
+    const long = estimateRecovery(3200, 2).requiredPct;
+    expect(short).toBe(0);
+    expect(mid).toBeGreaterThan(0);
+    expect(long).toBeGreaterThan(mid);
+    expect(long).toBeGreaterThan(8); // 금 회복(5.5%) 2개 수준
+  });
+
+  it('같은 스태미나면 거리에 따라 단조 증가, 스태미나가 높으면 줄어든다', () => {
+    const stats = { stamina: 800, guts: 450 };
+    const xs = [1600, 2000, 2400, 3000, 3600].map((d) => estimateRecovery(d, 2, stats).requiredPct);
+    for (let i = 1; i < xs.length; i++) expect(xs[i]).toBeGreaterThanOrEqual(xs[i - 1]!);
+    expect(estimateRecovery(3000, 2, { stamina: 1200, guts: 450 }).requiredPct).toBeLessThan(
+      estimateRecovery(3000, 2, stats).requiredPct,
+    );
+  });
+
+  it('회복 없이 완주하는 스태미나를 돌려준다', () => {
+    const r = estimateRecovery(2400, 2);
+    expect(
+      estimateRecovery(2400, 2, { stamina: r.staminaWithoutRecovery, guts: r.referenceGuts })
+        .requiredPct,
+    ).toBe(0);
+  });
+});
+
+describe('발동 구간', () => {
+  const c = analyzeCourse(course, {
+    distance: 2200,
+    ground: 1,
+    turn: 1,
+    trackId: null,
+    trackName: null,
+  });
+  const noSlope = analyzeCourse(flat, {
+    distance: 2200,
+    ground: 1,
+    turn: 1,
+    trackId: null,
+    trackName: null,
+  });
+
+  it('구간·코너·직선·남은 거리', () => {
+    expect(conditionZones('phase>=2', c)).toEqual([{ start: 1467, end: 2200 }]);
+    expect(conditionZones('phase_laterhalf_random==1', c)).toEqual([{ start: 917, end: 1467 }]);
+    expect(conditionZones('corner==0', c)).toEqual([
+      { start: 0, end: 520 },
+      { start: 900, end: 1250 },
+      { start: 1844, end: 2200 },
+    ]);
+    expect(conditionZones('remain_distance<=200', c)).toEqual([{ start: 2000, end: 2200 }]);
+    expect(conditionZones('is_finalcorner==1&corner!=0', c)).toEqual([{ start: 1550, end: 1844 }]);
+    expect(conditionZones('is_last_straight==1', c)).toEqual([{ start: 1844, end: 2200 }]);
+  });
+
+  it('분기는 합집합, 위치와 무관한 조건은 구간을 줄이지 않는다', () => {
+    expect(conditionZones('phase==0@phase==3', c)).toEqual([
+      { start: 0, end: 367 },
+      { start: 1833, end: 2200 },
+    ]);
+    expect(conditionZones('order_rate<=50', c)).toEqual([{ start: 0, end: 2200 }]);
+  });
+
+  it('오르막 없는 코스에서 오르막 스킬은 발동 구간이 없다', () => {
+    expect(conditionZones('phase>=2&slope==1', c)).toEqual([{ start: 2000, end: 2125 }]);
+    expect(conditionZones('phase>=2&slope==1', noSlope)).toEqual([]);
+  });
+
+  it('mergeSpans', () => {
+    expect(
+      mergeSpans([
+        { start: 5, end: 8 },
+        { start: 0, end: 3 },
+        { start: 2, end: 6 },
+      ]),
+    ).toEqual([{ start: 0, end: 8 }]);
+  });
+});
+
+describe('평가기', () => {
+  const c = analyzeCourse(course, {
+    distance: 2200,
+    ground: 1,
+    turn: 1,
+    trackId: null,
+    trackName: null,
+  });
+  const ctx = (
+    d: Pick<SkillDetail, 'groups'>,
+    pace: ValuationContext['pace'] = 2,
+  ): ValuationContext => ({
+    course: c,
+    pace,
+    recovery: estimateRecovery(2200, pace),
+    judgement: { verdict: 'ok', reason: 'static-match', matches: 0, unknownKeys: [] },
+    zones: [{ start: 0, end: 2200 }],
+    effects: analyzeEffects(d, 2200),
+  });
+  const margins: MarginsFile = {
+    schemaVersion: 1,
+    meta: { sources: [] },
+    courseKey: '10906',
+    scope: '',
+    assumptions: {},
+    coverage: [],
+    items: [
+      { skillId: '1', style: '1', lengths: 1.2, basePointCost: null, lowerSkills: [] },
+      { skillId: '1', style: '2', lengths: 0.8, basePointCost: null, lowerSkills: [] },
+    ],
+  };
+
+  it('수집 데이터: 같은 코스·각질 행만, 대도주는 도주 행', () => {
+    const v = createMarginsValuator(margins);
+    const [s, d] = SKILLS.late!;
+    const input = { ...s, detail: d };
+    expect(v.value(input, ctx(d))).toEqual({ value: 0.8, confidence: 'measured' });
+    expect(v.value(input, ctx(d, 'escape'))?.value).toBe(1.2);
+    expect(v.value(input, ctx(d, 3))).toBeNull();
+    expect(v.value(input, { ...ctx(d), course: { ...c, courseKey: '1' } })).toBeNull();
+  });
+
+  it('휴리스틱: 효과량·지속에 비례, 구간이 없으면 0', () => {
+    const h = createHeuristicValuator();
+    const [s, d] = SKILLS.late!;
+    const big = h.value({ ...s, detail: d }, ctx(d))!.value;
+    const [s2, d2] = SKILLS.small!;
+    const small = h.value({ ...s2, detail: d2 }, ctx(d2))!.value;
+    expect(big).toBeGreaterThan(small * 5);
+    // 0.35 m/s × 3초 × 2.2 × 0.45 ≈ 1.04마신
+    expect(big).toBeCloseTo(0.35 * 3 * 2.2 * 0.45, 2);
+    expect(h.value({ ...s, detail: d }, { ...ctx(d), zones: [] })!.value).toBe(0);
+    expect(h.value({ ...s, detail: null }, ctx(d))).toBeNull();
+  });
+
+  it('조건 적합도: 확률·순위 조건', () => {
+    expect(conditionFitness([{ condition: 'random_lot==20' }], 2)).toBeCloseTo(0.2);
+    expect(conditionFitness([{ condition: 'order_rate<=50' }], 1)).toBe(1);
+    expect(conditionFitness([{ condition: 'order_rate<=50' }], 4)).toBeLessThan(0.2);
+    expect(conditionFitness([{ condition: 'order_rate<=50@order_rate>50' }], 4)).toBe(1);
+  });
+
+  it('조건 적합도: 같음·다름 순위 조건', () => {
+    expect(conditionFitness([{ condition: 'order!=1' }], 'escape')).toBeCloseTo(0.3);
+    expect(conditionFitness([{ condition: 'order!=1' }], 4)).toBe(1);
+    expect(conditionFitness([{ condition: 'order==1' }], 1)).toBe(1);
+  });
+
+  it('회복 가치는 필요 회복량까지 크다', () => {
+    expect(recoveryValue(5.5, 0, false)).toBeLessThan(0.2);
+    expect(recoveryValue(5.5, 10, false)).toBeGreaterThan(1);
+    expect(recoveryValue(5.5, 10, true)).toBeCloseTo(recoveryValue(5.5, 10, false) / 2);
+  });
+
+  it('chainValuators: 수집값 우선, 없으면 추정', () => {
+    const chain = chainValuators(createMarginsValuator(margins), createHeuristicValuator());
+    const [s, d] = SKILLS.late!;
+    const [s2, d2] = SKILLS.small!;
+    expect(chain.valueWithSource({ ...s, detail: d }, ctx(d))?.source).toBe('margins');
+    expect(chain.valueWithSource({ ...s2, detail: d2 }, ctx(d2))?.source).toBe('heuristic');
+    expect(chain.id).toBe('margins+heuristic');
+  });
+});
+
+describe('buildGoalProfile', () => {
+  it('판정·구간·가치로 등급을 매긴다', () => {
+    const p = buildGoalProfile(goal(), data())!;
+    expect(p.schemaVersion).toBe(1);
+    expect(p.race.name).toBe('테스트 챔미');
+    const g = (id: string) => valuationOf(p, id)!;
+    expect(g('5').grade).toBe('none');
+    expect(g('5').reasons).toContainEqual({ code: 'banned' });
+    expect(g('6').reasons).toContainEqual({ code: 'mismatch' });
+    expect(g('1').grade).toBe('core');
+    expect(g('2').lateAccel).toBe(true);
+    expect(g('3').category).toBe('recovery');
+    expect(g('3').recoveryPct).toBe(5.5);
+    // 대회 추천은 적합하면 최소 핵심
+    expect(g('7').grade).toBe('core');
+    expect(g('7').reasons).toContainEqual({ code: 'guide' });
+    // 확률 20%는 같은 효과의 무조건 스킬보다 낮다
+    expect(g('9').value).toBeLessThan(g('1').value);
+    // 적합한 스킬이 앞, 순위는 1부터
+    expect(p.skills[0]!.rank).toBe(1);
+    expect(p.skills.findIndex((s) => !s.suitable)).toBeGreaterThan(
+      p.skills.findLastIndex((s) => s.suitable),
+    );
+  });
+
+  it('본체 고유는 값이 커도 순위·등급에서 빠지고, 직접 필수로 지정하면 필수', () => {
+    const p = buildGoalProfile(goal(), data())!;
+    const u = valuationOf(p, '10')!;
+    expect(u.obtainable).toBe(false);
+    expect(u.value).toBeGreaterThan(valuationOf(p, '1')!.value);
+    expect(u).toMatchObject({ grade: 'none', rank: null });
+    expect(u.reasons).toContainEqual({ code: 'unique' });
+    const r = buildGoalProfile(
+      goal({ adjustments: { required: ['10'], excluded: [], weights: {} } }),
+      data(),
+    )!;
+    expect(valuationOf(r, '10')).toMatchObject({ grade: 'required', rank: 1 });
+  });
+
+  it('불가능한 조건 묶음은 구간·효과 계산에서 뺀다(각질이 다른 묶음)', () => {
+    const multi = skill('12', '각질별', 'running_style==1&phase==0@running_style==4&phase==2');
+    const d: Pick<SkillDetail, 'groups'> = {
+      groups: [
+        {
+          baseTime: 50000,
+          precondition: '',
+          condition: 'running_style==1&phase==0',
+          effects: [{ type: 27, value: 5500, target: 1 }],
+        },
+        {
+          baseTime: 30000,
+          precondition: '',
+          condition: 'running_style==4&phase==2',
+          effects: [{ type: 27, value: 1500, target: 1 }],
+        },
+      ],
+    };
+    const base = data();
+    const p = buildGoalProfile(goal({ pace: '4' }), {
+      ...base,
+      skills: [...base.skills, multi],
+      details: new Map([...base.details, ['12', d]]),
+    })!;
+    const v = valuationOf(p, '12')!;
+    expect(v.zones).toEqual([{ start: 1467, end: 1833 }]);
+    expect(v.value).toBeCloseTo(0.15 * 3 * 2.2 * 0.45, 3);
+    expect(
+      liveCondition('distance_type==2&phase==1@distance_type==3&phase==2', { distance_type: 3 }),
+    ).toBe('distance_type==3&phase==2');
+    expect(liveCondition('distance_type==2', { distance_type: 3 })).toBeNull();
+  });
+
+  it('시나리오 전용(비용 없음·인자 불가)도 얻을 수 없는 스킬로 본다', () => {
+    const scen = skill('11', '시나리오 스킬', '', { cost: null, factorEligible: false });
+    const p = buildGoalProfile(goal(), data({ skills: [...data().skills, scen] }))!;
+    expect(valuationOf(p, '11')).toMatchObject({ obtainable: false, grade: 'none', rank: null });
+    expect(valuationOf(p, '11')!.reasons).toContainEqual({ code: 'scenario' });
+    expect(valuationOf(p, '1')!.obtainable).toBe(true);
+  });
+
+  it('오르막 없는 코스면 오르막 스킬은 불필요(발동 구간 없음)', () => {
+    const p = buildGoalProfile(
+      goal({ target: { kind: 'race', courseKey: '99999', season: 0, weather: 0, condition: 0 } }),
+      data({ course: flat }),
+    )!;
+    expect(valuationOf(p, '4')!.grade).toBe('none');
+    expect(valuationOf(p, '4')!.reasons).toContainEqual({ code: 'no-zone' });
+    expect(p.race.name).toBe('한신 2200m');
+  });
+
+  it('사용자 조정: 필수·제외·가중치', () => {
+    const p = buildGoalProfile(
+      goal({ adjustments: { required: ['8'], excluded: ['1'], weights: { '2': 3 } } }),
+      data(),
+    )!;
+    expect(valuationOf(p, '8')!.grade).toBe('required');
+    expect(p.skills[0]!.skillId).toBe('8'); // 필수가 맨 앞
+    expect(valuationOf(p, '1')!.grade).toBe('none');
+    expect(valuationOf(p, '1')!.rank).toBeNull();
+    expect(valuationOf(p, '2')!.score).toBeCloseTo(valuationOf(p, '2')!.value * 3);
+    expect(valuationOf(p, '2')!.reasons).toContainEqual({ code: 'weight', weight: 3 });
+  });
+
+  it('직접 입력은 금지 정책을 물려받지 않고, 없는 대회는 null', () => {
+    const p = buildGoalProfile(
+      goal({
+        target: {
+          kind: 'custom',
+          ground: 2,
+          distance: 1600,
+          trackId: 0,
+          turn: 0,
+          season: 0,
+          weather: 0,
+          condition: 0,
+          banned: [],
+        },
+      }),
+      data({ course: null }),
+    )!;
+    expect(p.course.estimated).toBe(true);
+    expect(p.race.banPolicy).toBeNull();
+    expect(valuationOf(p, '6')!.suitable).toBe(true); // 더트 스킬
+    expect(valuationOf(p, '5')!.judgement.verdict).not.toBe('banned');
+    expect(
+      buildGoalProfile(goal({ target: { kind: 'competition', competitionId: 'nope' } }), data()),
+    ).toBeNull();
+  });
+
+  it('평가기 고정: heuristic이면 수집 데이터가 있어도 추정만', () => {
+    const margins: MarginsFile = {
+      schemaVersion: 1,
+      meta: { sources: [] },
+      courseKey: '10906',
+      scope: '',
+      assumptions: {},
+      coverage: [],
+      items: [{ skillId: '8', style: '2', lengths: 9, basePointCost: null, lowerSkills: [] }],
+    };
+    expect(valuationOf(buildGoalProfile(goal(), data({ margins }))!, '8')!.source).toBe('margins');
+    const h = buildGoalProfile(goal({ valuator: 'heuristic' }), data({ margins }))!;
+    expect(valuationOf(h, '8')!.source).toBe('heuristic');
+    expect(h.valuator.measured).toBe(false);
+  });
+});
+
+describe('균형 규칙', () => {
+  const profileFor = (distance: number) => {
+    const c: Competition = { ...competition, distance, courseKey: '0', banned: [] };
+    return buildGoalProfile(goal(), data({ competitions: [c], course: null }))!;
+  };
+
+  it('프리셋: 장거리는 회복 규칙이 켜지고 기준이 크다, 마일은 꺼진다', () => {
+    const long = profileFor(3200).balance.find((r) => r.kind === 'recovery')!;
+    const mile = profileFor(1600).balance.find((r) => r.kind === 'recovery')!;
+    expect(long.enabled).toBe(true);
+    expect(long.kind === 'recovery' && long.minPct).toBeGreaterThan(8);
+    expect(mile.enabled).toBe(false);
+    const acc = (d: number) => {
+      const r = profileFor(d).balance.find((x) => x.kind === 'acceleration');
+      return r?.kind === 'acceleration' ? r.minCount : -1;
+    };
+    expect(acc(1600)).toBe(2);
+    expect(acc(2400)).toBe(1);
+  });
+
+  it('장거리 회복 요구: 회복 1개로는 부족, 3개면 통과', () => {
+    const p = profileFor(3200);
+    const one = evaluateBalance({ skillIds: ['3'] }, p);
+    const rec = one.rules.find((r) => r.kind === 'recovery')!;
+    expect(rec.status).toBe('fail');
+    expect(rec.actual).toBe(5.5);
+    expect(one.ok).toBe(false);
+    const rules = p.balance.map((r) => (r.kind === 'recovery' ? { ...r, minPct: 10 } : r));
+    const twoHeals = evaluateBalance({ skillIds: ['3', '3'] }, p, rules); // 같은 id는 한 번
+    expect(twoHeals.rules.find((r) => r.kind === 'recovery')!.actual).toBe(5.5);
+  });
+
+  it('종반 가속 개수', () => {
+    const p = buildGoalProfile(goal(), data())!;
+    const none = evaluateBalance({ skillIds: ['1'] }, p).rules.find(
+      (r) => r.kind === 'acceleration',
+    )!;
+    const one = evaluateBalance({ skillIds: ['1', '2'] }, p).rules.find(
+      (r) => r.kind === 'acceleration',
+    )!;
+    expect(none.status).toBe('fail');
+    expect(one.status).toBe('pass');
+    expect(one.skills).toEqual(['2']);
+  });
+
+  it('체감: softCap을 넘는 같은 분야 스킬은 가치가 줄어든다', () => {
+    const p = buildGoalProfile(goal(), data())!;
+    const ids = ['1', '7', '8', '9'];
+    const rules = p.balance.map((r) =>
+      r.kind === 'diminishing' && r.category === 'speed' ? { ...r, softCap: 2, decay: 0.5 } : r,
+    );
+    const r = evaluateBalance({ skillIds: ids }, p, rules);
+    expect(r.value).toBeLessThan(r.rawValue);
+    const off = evaluateBalance(
+      { skillIds: ids },
+      p,
+      rules.map((x) => ({ ...x, enabled: false })),
+    );
+    expect(off.value).toBeCloseTo(off.rawValue, 4);
+    expect(off.rules.every((x) => x.status === 'skip')).toBe(true);
+  });
+
+  it('적성: 인자 별로 A까지 올릴 수 있는지(DOM-02)', () => {
+    expect(boostFromStars(0)).toBe(0);
+    expect(boostFromStars(4)).toBe(2);
+    expect(boostFromStars(10)).toBe(4);
+    expect(aptitudeWithFactors(5, 4)).toBe(7); // C + 2 = A
+    expect(aptitudeWithFactors(3, 10)).toBe(7); // E + 4 = A(상한)
+    expect(aptitudeWithFactors(8, 0)).toBe(8); // S 유지
+    const p = buildGoalProfile(goal(), data())!;
+    const r = evaluateBalance(
+      { aptitudes: { distance: 5, ground: 7 }, factorStars: { distance: 3 } },
+      p,
+    );
+    const dist = r.rules.find((x) => x.ruleId === 'aptitude-distance')!;
+    expect(dist).toMatchObject({ status: 'fail', actual: 6 });
+    expect(r.rules.find((x) => x.ruleId === 'aptitude-ground')!.status).toBe('pass');
+    expect(r.rules.find((x) => x.ruleId === 'aptitude-style')!.status).toBe('skip');
+    // 스킬을 안 주면 스킬 규칙은 판단하지 않는다
+    expect(r.rules.find((x) => x.kind === 'recovery')!.status).toBe('skip');
+  });
+
+  it('defaultBalanceRules: 회복 기준은 0.5% 단위로 올린다', () => {
+    const rules = defaultBalanceRules({ distanceType: 'long' }, 2, { requiredPct: 7.2 });
+    expect(rules.find((r) => r.kind === 'recovery')).toMatchObject({ enabled: true, minPct: 7.5 });
+  });
+});

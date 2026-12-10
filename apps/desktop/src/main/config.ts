@@ -18,6 +18,10 @@ export interface DesktopConfig {
   backupDir?: string;
   /** 게임 화면 인식(T04): 지난번에 고른 캡처 창 이름(다음 실행에 자동 선택) */
   captureWindow?: string;
+  /** 게임 스크린샷 폴더(자동 가져오기, T10b) */
+  screenshotsDir?: string;
+  /** 스크린샷 자동 가져오기 기준 시각(ms). 이 시각 이후 수정된 파일만 가져온다 */
+  screenshotsSince?: number;
 }
 
 export const CONFIG_FILE = 'desktop-config.json';
@@ -41,6 +45,11 @@ export function parseConfig(raw: unknown): DesktopConfig {
   const captureWindow = o['captureWindow'];
   if (typeof captureWindow === 'string' && captureWindow.length > 0 && captureWindow.length <= 200)
     cfg.captureWindow = captureWindow;
+  const screenshotsDir = absPath(o['screenshotsDir']);
+  if (screenshotsDir) cfg.screenshotsDir = screenshotsDir;
+  const since = o['screenshotsSince'];
+  if (typeof since === 'number' && Number.isFinite(since) && since > 0)
+    cfg.screenshotsSince = since;
   return cfg;
 }
 

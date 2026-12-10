@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import type { DesktopBridge } from './bridge.ts';
+import type { BridgeWatchedFile, DesktopBridge } from './bridge.ts';
 import { createElectronPlatform } from './electron.ts';
 import { createWebPlatform, pickFiles } from './web.ts';
 
@@ -61,7 +61,9 @@ describe('웹 파일 열기', () => {
 });
 
 describe('데스크톱 구현', () => {
-  const folders = { data: '/d', backup: null, logs: '/d/logs' };
+  const folders = { data: '/d', backup: null, logs: '/d/logs', screenshots: null };
+  let watched: ((files: BridgeWatchedFile[]) => void) | null = null;
+  const stopWatch = vi.fn();
   const makeBridge = (packaged: boolean): DesktopBridge => ({
     appVersion: '1.2.3',
     os: 'win32',
@@ -74,6 +76,9 @@ describe('데스크톱 구현', () => {
         lastModified: 1,
       },
     ]),
+    backupFolderWrite: vi.fn(async () => {}),
+    backupFolderList: vi.fn(async () => [{ name: 'a.zip', modifiedAt: 1 }]),
+    backupFolderRemove: vi.fn(async () => {}),
     notify: vi.fn(async () => true),
     setTitle: vi.fn(),
     setAlwaysOnTop: vi.fn(async () => {}),
@@ -101,6 +106,12 @@ describe('데스크톱 구현', () => {
       remembered: vi.fn(async () => 'umamusume'),
       forget: vi.fn(async () => {}),
     },
+    folderWatch: {
+      start: vi.fn((cb: (files: BridgeWatchedFile[]) => void) => {
+        watched = cb;
+        return stopWatch;
+      }),
+    },
   });
   const bridge = makeBridge(true);
   const p = createElectronPlatform(bridge);
@@ -114,10 +125,48 @@ describe('데스크톱 구현', () => {
       ArrayBuffer,
     );
   });
+  it('폴더 감시: folderWatch 능력, 받은 바이트를 File로', async () => {
+    expect(p.has('folderWatch')).toBe(true);
+    const got: File[] = [];
+    const off = p.folderWatch!.start((files) => got.push(...files));
+    watched!([
+      {
+        name: 'shot.png',
+        type: 'image/png',
+        data: new TextEncoder().encode('png').buffer,
+        lastModified: 42,
+      },
+    ]);
+    expect(got[0]).toBeInstanceOf(File);
+    expect(got[0]!.name).toBe('shot.png');
+    expect(got[0]!.type).toBe('image/png');
+    expect(got[0]!.lastModified).toBe(42);
+    expect(await got[0]!.text()).toBe('png');
+    off();
+    expect(stopWatch).toHaveBeenCalled();
+  });
+  it('웹판에는 폴더 감시가 없다', () => {
+    const web = createWebPlatform();
+    expect(web.has('folderWatch')).toBe(false);
+    expect(web.folderWatch).toBeUndefined();
+  });
   it('열기는 File로 바꿔 준다', async () => {
     const [f] = await p.files.open();
     expect(f).toBeInstanceOf(File);
     expect(await f!.text()).toBe('hi');
+  });
+  it('백업 폴더: backupFolder 능력, 데이터는 ArrayBuffer로', async () => {
+    expect(p.has('backupFolder')).toBe(true);
+    await p.backupFolder!.write('b.zip', new Blob(['x']));
+    const req = (bridge.backupFolderWrite as ReturnType<typeof vi.fn>).mock.calls[0]![0];
+    expect(req.name).toBe('b.zip');
+    expect(req.data).toBeInstanceOf(ArrayBuffer);
+    expect(await p.backupFolder!.list()).toEqual([{ name: 'a.zip', modifiedAt: 1 }]);
+  });
+  it('웹판에는 백업 폴더가 없다', () => {
+    const web = createWebPlatform();
+    expect(web.has('backupFolder')).toBe(false);
+    expect(web.backupFolder).toBeUndefined();
   });
   it('정보', () => {
     expect(p.kind).toBe('desktop');

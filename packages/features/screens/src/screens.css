@@ -87,3 +87,14 @@
   top: var(--uma-space-2);
   left: var(--uma-space-2);
 }
+.screens-folder {
+  display: grid;
+  gap: var(--uma-space-2);
+  min-width: 240px;
+}
+.screens-folder__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
+}

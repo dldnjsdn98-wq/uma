@@ -26,10 +26,12 @@ import {
   payloadOf,
   setThreshold,
   summaryOf,
+  changeSummary,
   type LiveReview,
   type LiveTarget,
 } from './live-review.ts';
 import { liveStore } from './live-store.ts';
+import { ownership } from '@uma/feature-collection/selectors';
 import { m } from './messages.ts';
 
 const log = createLogger('imports.live');
@@ -52,6 +54,10 @@ export const preview = signal<ImageBitmap | null>(null);
 export const manualArea = signal<NormRect | null>(null);
 export const live = signal<LiveReview>(emptyLive());
 export const summary = computed(() => summaryOf(live.value));
+/** 반영 전 변경 요약(보유 selector를 읽으므로 보유가 바뀌면 다시 계산) */
+export const changes = computed(() =>
+  ownership.ready.value ? changeSummary(payloadOf(live.value), ownership.all()) : null,
+);
 
 // 자동 선택 기준은 저장된 설정을 따른다
 let thresholdSynced = false;

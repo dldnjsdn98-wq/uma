@@ -20,6 +20,7 @@ import {
   type SkillSort,
 } from '@uma/domain/skills';
 import type { Competition } from '@uma/schema/data';
+import type { GoalProfile } from '@uma/schema/goal';
 import type { SkillPrefs } from './store.ts';
 
 export const toPace = (p: SkillPrefs['pace']): Pace =>
@@ -56,25 +57,59 @@ export interface ActiveRace {
   competition: Competition | null;
   /** 코스 거리(지속시간 보정) */
   distance: number;
+  /** 판정 각질 */
+  pace: SkillPrefs['pace'];
+  /** 수집 마신차를 찾을 코스 키(없으면 null) */
+  courseKey: string | null;
+  /** 현재 목표(T06)에서 온 조건이면 그 목표 이름과 경기장 이름 */
+  goal: { name: string; trackName: string | null } | null;
 }
 
+/**
+ * 판정할 레이스. 현재 목표(activeGoalProfile)가 있으면 목표의 대회·각질을 쓰고(GOAL-01: 모든 탭이 공유),
+ * 없으면 이 화면의 임시 선택(대회·직접 입력)을 쓴다.
+ */
 export function activeRace(
   prefs: SkillPrefs,
   list: readonly Competition[],
   today: string,
+  goal: GoalProfile | null = null,
 ): ActiveRace | null {
+  if (goal) {
+    const comp = goal.race.competitionId
+      ? (list.find((c) => c.id === goal.race.competitionId) ?? null)
+      : null;
+    return {
+      context: raceContext(goal.race),
+      competition: comp,
+      distance: goal.race.distance,
+      pace: goal.goal.pace,
+      courseKey: goal.course.courseKey ?? comp?.courseKey ?? null,
+      goal: { name: goal.goal.name, trackName: goal.course.trackName },
+    };
+  }
   if (prefs.useCustom) {
     const c = prefs.custom;
     return {
       context: customRace({ ...c, trackId: c.trackId || null }),
       competition: null,
       distance: c.distance,
+      pace: prefs.pace,
+      courseKey: null,
+      goal: null,
     };
   }
   const comp =
     (prefs.raceId && list.find((c) => c.id === prefs.raceId)) || defaultCompetition(list, today);
   if (!comp) return null;
-  return { context: raceContext(comp), competition: comp, distance: comp.distance };
+  return {
+    context: raceContext(comp),
+    competition: comp,
+    distance: comp.distance,
+    pace: prefs.pace,
+    courseKey: comp.courseKey,
+    goal: null,
+  };
 }
 
 export interface SkillRow extends RankedSkill {
@@ -86,7 +121,7 @@ export interface SkillRow extends RankedSkill {
 
 /** 모든 스킬을 판정해 행으로 만든다(정렬 전) */
 export function buildRows(index: SkillIndex, race: ActiveRace, prefs: SkillPrefs): SkillRow[] {
-  const pace = toPace(prefs.pace);
+  const pace = toPace(race.pace);
   const guides = guideNames(race.competition?.recommendedByStyle, conditionStyle(pace));
   const bookmarks = new Set(prefs.bookmarks);
   const required = new Set(prefs.required);

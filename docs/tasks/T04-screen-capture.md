@@ -94,11 +94,11 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - 서포트 상세의 "카드명 OCR 교차 확인"(CAP-04)은 그림 대조 + 돌파로만 했다. 실제 화면의 카드명 위치를 보고 프로필에 OCR 영역을 더할지.
 - 반영할 때 인자는 같은 이름·별을 하나로 합친다(추적이 끊겨 같은 카드가 두 행이 되는 경우). 실제 계승 상세 화면이 본인·부모 인자를 한 목록에 함께 보여 준다면 같은 인자가 줄어들 수 있으니 실제 녹화로 확인 필요.
 - 사용자가 요청할 때만 남기는 스냅샷(보관함 저장)은 아직 없다. T10 media `put`으로 붙일 수 있다(후속).
-- 보유 반영 전 요약의 "보유 +N"은 T02 ownership selector가 병합되기 전이라 반영 후 intent 결과(`added`·`changed`)로 보여 준다. 반영 전에는 "우마무스메 N · 서포트 N(돌파 M) · 인자 N종"(선택 수).
+- (해결) 반영 전 요약: T02 병합 후 `@uma/feature-collection/selectors`의 `ownership.all()`과 비교해 "보유 +N, 돌파 변경 M, 인자 K종"을 보여 준다(`changeSummary`, applyOwnership 병합 규칙과 같게: 큰 돌파·미입력 채움).
 
 ## 결정 기록
 
-- **계약(계획 → 구현)**: `@uma/schema/capture`(Frame·FrameSource·ScreenKind·RecognitionEvent·ScreenProfile, DOM 타입 없음), `Platform.capture?`(`picker`·`listSources`·`start`·`remembered`·`forget`), `DesktopBridge.capture`, 웹 `screenCapture` 능력(PC 브라우저의 `getDisplayMedia`가 있을 때만 — 모바일 브라우저는 계속 꺼짐), `VisionApi.frame*`. intent는 바꾸지 않았다. PR에 "계약 변경"으로 적는다. 영향: T15(같은 파이프라인·등록표에 육성 인식기 추가, `ScreenKind` 확장), T19(안드로이드 `FrameSource`·`platform.capture`), T13(`skill-purchase` 판별 재사용), T12(인자 항목 형식 `{ name, stars, color, raw }`).
+- **계약(계획 → 구현)**: `@uma/schema/capture`(Frame·FrameSource·ScreenKind·RecognitionEvent·ScreenProfile, DOM 타입 없음), `Platform.capture?`(`picker`·`listSources`·`start`·`remembered`·`forget`), `DesktopBridge.capture`, 웹 `screenCapture` 능력(PC 브라우저의 `getDisplayMedia`가 있을 때만 — 모바일 브라우저는 계속 꺼짐), `VisionApi.frame*`. intent는 바꾸지 않았다. PR에 "계약 변경"으로 적는다. 영향: T15(같은 파이프라인·등록표에 육성 인식기 추가, `ScreenKind` 확장), T19(안드로이드 `FrameSource`·`platform.capture`), T13(`skill-purchase` 판별 재사용), T12(FactorEntryInput 모양으로 보냄).
 - **FrameSource는 당겨 오는 방식**: 소비자가 다음 프레임을 요청할 때만 ImageBitmap을 만든다. 처리가 밀려도 버퍼가 쌓이지 않고, 저프레임(안드로이드·영상)과 세로 화면을 그대로 받는다.
 - **데스크톱 창 캡처**: Electron 권장 방식(`setDisplayMediaRequestHandler`)으로, 앱 화면이 `select(id)`로 고른 창만 **한 번(15초 안)** 허락한다. 창 id는 실행마다 바뀌어 **창 이름**을 기억한다. 썸네일은 목록을 보여 줄 때만(메모리).
 - **실시간용 ORB 대조를 따로 둠**: T03 `createOrbMatcher`(템플릿마다 kNN)는 프레임 영역 하나에 약 20초 걸려 실시간에 못 쓴다. 템플릿 기술자 전체를 LSH 색인(16표 × 14비트, 순수 JS)에 넣고 후보만 해밍 거리로 비교하는 `createPooledOrbMatcher`를 추가했다(같은 영역 약 1초, 찾은 카드 같음). 위치는 homography로 투영한 템플릿 중심(inlier 평균은 최대 90px 어긋나 돌파 표본 자리가 빗나갔다). 사진 등록(T03)은 그대로 둔다.
@@ -106,6 +106,6 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - **중복 제거**: 스크롤 추정(에지 픽셀 세로 이동량)으로 목록 좌표를 유지하고, 이미 대조한 타일 중심 구간은 다시 대조하지 않는다. 같은 자리(추적) 또는 같은 대표 id면 같은 후보. 추적이 깨지면 새 구간으로 다시 대조하되 id로 합친다.
 - **인자 이름 보정**: 청·적 인자 + 스킬 이름 + 특수 인자 사전으로 편집 거리 보정. 정규화가 ○·◎·×를 지워 사전 키가 겹치던 문제를 기호 보존 키(`factorKey`)와 OCR 끝 기호 보정(`()`·`(`→○, `@`→◎)으로 고쳤다. 사전 보정이 애매하면 충돌로 표시해 자동 선택하지 않는다.
 - **일치도** = inlier/40(1 상한). 자동 선택 기준 기본 50%(설정 저장). 인자는 충돌 없이 이름 2표 이상이면 자동 선택.
-- **인자 결과**: `factors.addIndividual` 처리기가 있으면 `{ factors: [{ name, stars, color, raw }], source: 'capture' }`로 보내고, 없으면(T12 전) `imports.live.pendingFactors`에 임시 보관(백업 포함) 후 [보내기]. 프레임·화면은 저장하지 않는다.
+- **인자 결과**: `factors.addIndividual` 처리기가 있으면 T12가 확정한 FactorEntryInput 모양 `{ factors: [{ name, stars, colorCategory?, raw?, confidence? }], source: 'capture' }`로 보내고(`@uma/schema/factors`가 main에 들어오면 로컬 타입을 그 타입으로 바꾼다), 없으면(T12 전) `imports.live.pendingFactors`에 임시 보관(백업 포함) 후 [보내기]. 프레임·화면은 저장하지 않는다.
 - **녹화 영상(CAP-06)**은 재생 대신 위치 이동(seek)으로 초당 3장 뽑는다(결정적, 저장 없음). E2E용 합성 영상(108KB)을 `fixtures/capture/`에 넣었다.
 - 총괄에게 착수 알림(send_message)을 보내려 했으나 이 세션의 권한 정책으로 막혀 PR 설명·사용자 보고로 대신했다.

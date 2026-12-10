@@ -15,6 +15,7 @@
     "@uma/capture": "workspace:*",
     "@uma/core": "workspace:*",
     "@uma/data": "workspace:*",
+    "@uma/feature-collection": "workspace:*",
     "@uma/runtime": "workspace:*",
     "@uma/schema": "workspace:*",
     "@uma/storage": "workspace:*",

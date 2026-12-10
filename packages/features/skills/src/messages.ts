@@ -4,6 +4,7 @@
  */
 export const m = {
   title: '스킬',
+  goalFailed: '현재 목표를 계산하지 못했어요',
   tabs: { label: '도감', skills: '스킬', factors: '인자' },
   race: {
     label: '대회',
@@ -15,7 +16,8 @@ export const m = {
     estimated: '예상',
     banned: (n: number) => `금지 ${n}`,
     debuffBan: '디버프 금지',
-    help: '목표 기능이 생기기 전까지 쓰는 임시 선택이에요. 대회로 정해지는 조건만 판정해요',
+    help: '목표가 없을 때 쓰는 임시 선택이에요. 목표를 정하면 목표의 대회와 각질로 판정해요',
+    changeGoal: '목표 바꾸기',
     ground: '마장',
     distance: '거리(m)',
     track: '경기장 ID',

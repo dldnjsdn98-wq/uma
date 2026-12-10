@@ -67,6 +67,7 @@ import {
   startLive,
   stopLive,
   summary,
+  changes,
 } from './live-state.ts';
 import { m } from './messages.ts';
 
@@ -524,7 +525,11 @@ function Review() {
         <EmptyState icon="search" title={m.live.empty} />
       )}
       <div class="import-results__foot">
-        <span>{m.live.summary(sum.cards, sum.supports, sum.limitBreaks, sum.factors)}</span>
+        <span>
+          {changes.value && total
+            ? m.live.changes(changes.value.added, changes.value.limitBreaks, changes.value.factors)
+            : m.live.summary(sum.cards, sum.supports, sum.limitBreaks, sum.factors)}
+        </span>
         <span class="import-spacer" />
         <Button
           size="sm"

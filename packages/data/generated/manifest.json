@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "9be8f03e277aa65856968a856d21b38af9c7c7aa489fe1dc0fc5d9f5b84d2664",
+  "contentHash": "e11719bceb6fb9edd951a3a722b0b9336c0e15c257fa9a007e347474c9421a97",
   "files": [
     {
       "path": "affinity.json",
@@ -5047,6 +5047,30 @@
       "bytes": 475692,
       "sha256": "2a4af2aff0004caa8acb75bf700739769616507bf8ce3ee2ca2ee3e6bf5e3b4a",
       "items": 894
+    },
+    {
+      "path": "future/banners.json",
+      "bytes": 63851,
+      "sha256": "2083ff3da7475976760dde21a33b190963820f76b6c7bb6ab175b17a5cca83e1",
+      "items": 96
+    },
+    {
+      "path": "future/events.json",
+      "bytes": 117209,
+      "sha256": "dc5e01c0fd72374f1b3fc8843ddfcfff1c9af8a98bab73f191ced516bdeac2dd",
+      "items": 176
+    },
+    {
+      "path": "future/gacha-rules.json",
+      "bytes": 1115,
+      "sha256": "8207ab2a0e3b17d86a627103fdf659ebde7811e9b03f263a3339f3687a5ff175",
+      "items": null
+    },
+    {
+      "path": "future/income.json",
+      "bytes": 194358,
+      "sha256": "e06910dbc6600ee60962f99cff72027981ec0a19a8b9820285b46d5409f04c96",
+      "items": 641
     },
     {
       "path": "guides/cm39/campaign.json",

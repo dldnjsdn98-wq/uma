@@ -7,4 +7,6 @@ export interface CollectOptions {
   refresh?: boolean;
   refreshAll?: boolean;
   offline?: boolean;
+  /** future-sheet: 미래시 계산기 xlsx 경로(T14) */
+  src?: string;
 }

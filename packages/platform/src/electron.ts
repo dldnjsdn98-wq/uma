@@ -37,7 +37,7 @@ function electronCapture(bridge: DesktopBridge): PlatformCapture {
  * autoUpdate는 설치본에서만 켠다(T17). screenCapture는 게임 창 캡처(T04). overlayWindow는 T15가 더한다.
  */
 export function createElectronPlatform(bridge: DesktopBridge): Platform {
-  const caps: Capability[] = ['notifications'];
+  const caps: Capability[] = ['notifications', 'backupFolder', 'folderWatch'];
   if (bridge.capture) caps.push('screenCapture');
   if (bridge.packaged) caps.push('autoUpdate');
   return {
@@ -59,6 +59,13 @@ export function createElectronPlatform(bridge: DesktopBridge): Platform {
           (f) => new File([f.data], f.name, { type: f.type, lastModified: f.lastModified }),
         );
       },
+    },
+    backupFolder: {
+      async write(name, data) {
+        await bridge.backupFolderWrite({ name, data: await data.arrayBuffer() });
+      },
+      list: () => bridge.backupFolderList(),
+      remove: (name) => bridge.backupFolderRemove({ name }),
     },
     notify: (req) => bridge.notify(req),
     window: {
@@ -83,6 +90,16 @@ export function createElectronPlatform(bridge: DesktopBridge): Platform {
       get: () => bridge.folders.get(),
       choose: (kind) => bridge.folders.choose(kind),
       open: (kind) => bridge.folders.open(kind),
+    },
+    folderWatch: {
+      start: (onFiles) =>
+        bridge.folderWatch.start((files) =>
+          onFiles(
+            files.map(
+              (f) => new File([f.data], f.name, { type: f.type, lastModified: f.lastModified }),
+            ),
+          ),
+        ),
     },
   };
 }

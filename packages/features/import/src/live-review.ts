@@ -287,3 +287,32 @@ export function clearApplied(s: LiveReview, keys: readonly string[]): LiveReview
   const factors = new Map([...s.factors].filter(([k]) => !done.has(k)));
   return { ...s, own, factors };
 }
+
+export interface OwnershipLike {
+  cards: ReadonlySet<string>;
+  /** 보유 SSR → 돌파(null 미입력) */
+  ssr: ReadonlyMap<string, LimitBreak>;
+}
+
+export interface ChangeSummary {
+  /** 새로 보유에 들어갈 카드·서포트 수 */
+  added: number;
+  /** 이미 보유한 서포트 중 돌파가 바뀔 수(collection.applyOwnership 병합 규칙: 큰 값·미입력이면 채움) */
+  limitBreaks: number;
+  factors: number;
+}
+
+/** 반영 전 변경 요약(CAP-07): "보유 +12, 돌파 변경 3, 인자 28종" */
+export function changeSummary(p: LivePayload, owned: OwnershipLike): ChangeSummary {
+  let added = p.cards.filter((id) => !owned.cards.has(id)).length;
+  let limitBreaks = 0;
+  for (const { id, limitBreak } of p.supports) {
+    if (!owned.ssr.has(id)) {
+      added++;
+      continue;
+    }
+    const cur = owned.ssr.get(id) ?? null;
+    if (limitBreak !== null && (cur === null || limitBreak > cur)) limitBreaks++;
+  }
+  return { added, limitBreaks, factors: p.factors.length };
+}

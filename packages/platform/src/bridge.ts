@@ -11,6 +11,14 @@ export interface BridgeFileFilter {
   extensions: string[];
 }
 
+/** main이 보내는 새 스크린샷 한 장(경로 없음) */
+export interface BridgeWatchedFile {
+  name: string;
+  type: string;
+  data: ArrayBuffer;
+  lastModified: number;
+}
+
 export interface DesktopBridge {
   readonly appVersion: string;
   readonly os: string;
@@ -23,6 +31,10 @@ export interface DesktopBridge {
     filters?: BridgeFileFilter[];
     multiple?: boolean;
   }): Promise<{ name: string; type: string; data: ArrayBuffer; lastModified: number }[]>;
+  /** 백업 폴더(T17 설정) 바로 아래 `.zip`만. 폴더가 없으면 BACKUP_FOLDER_UNSET 오류 */
+  backupFolderWrite(req: { name: string; data: ArrayBuffer }): Promise<void>;
+  backupFolderList(): Promise<{ name: string; modifiedAt: number }[]>;
+  backupFolderRemove(req: { name: string }): Promise<void>;
   notify(req: { title: string; body?: string }): Promise<boolean>;
   setTitle(title: string): void;
   setAlwaysOnTop(on: boolean): Promise<void>;
@@ -40,7 +52,7 @@ export interface DesktopBridge {
   };
   folders: {
     get(): Promise<AppFolders>;
-    choose(kind: 'data' | 'backup'): Promise<AppFolders | null>;
+    choose(kind: 'data' | 'backup' | 'screenshots'): Promise<AppFolders | null>;
     open(kind: AppFolderKind): Promise<void>;
   };
   /**
@@ -54,12 +66,21 @@ export interface DesktopBridge {
     remembered(): Promise<string | null>;
     forget(): Promise<void>;
   };
+  /** 스크린샷 폴더 감시(T10b). 돌려준 함수로 멈춘다 */
+  folderWatch: {
+    start(onFiles: (files: BridgeWatchedFile[]) => void): () => void;
+  };
 }
+
+export { BACKUP_FOLDER_UNSET } from './backup-folder-error.ts';
 
 /** IPC 채널 이름(main·preload 공용) */
 export const IPC = {
   saveFile: 'uma:file:save',
   openFile: 'uma:file:open',
+  backupFolderWrite: 'uma:backup-folder:write',
+  backupFolderList: 'uma:backup-folder:list',
+  backupFolderRemove: 'uma:backup-folder:remove',
   notify: 'uma:notify',
   setTitle: 'uma:window:title',
   setAlwaysOnTop: 'uma:window:always-on-top',
@@ -78,6 +99,10 @@ export const IPC = {
   captureSelect: 'uma:capture:select',
   captureRemembered: 'uma:capture:remembered',
   captureForget: 'uma:capture:forget',
+  folderWatchStart: 'uma:folder-watch:start',
+  folderWatchStop: 'uma:folder-watch:stop',
+  /** main → 렌더러 새 파일 알림 */
+  folderWatchFiles: 'uma:folder-watch:files',
 } as const;
 
 /** main이 preload에 앱 정보를 넘기는 명령줄 인자(sandbox preload는 app을 못 쓴다) */

@@ -6,6 +6,8 @@
  * 받는 쪽은 FeatureModule.intents에 처리기를 넣고, 보내는 쪽은 `@uma/runtime`의 `intents.send()`를 쓴다.
  */
 
+import type { GoalPace, GoalTarget } from './goal.ts';
+
 /** 서포트 돌파: 0~4, 모르면 null(계산은 풀돌 취급) */
 export type LimitBreak = 0 | 1 | 2 | 3 | 4 | null;
 
@@ -17,8 +19,18 @@ export type RoutePath = string;
 
 /** 형식은 docs/06-모듈-API.md 4장을 따른다. `unknown`은 소유 작업이 확정할 자리. */
 export type IntentMap = {
-  /** 목표 전환(미래 대회를 목표로). 받는 쪽: goal — T06 (race 형식은 T06이 확정) */
-  'goal.setActive': { payload: { goalId: string } | { race: unknown }; result: void };
+  /**
+   * 목표 전환. 받는 쪽: goal — T06
+   * - `{ goalId }`: 저장된 목표로 전환
+   * - `{ race }`: 같은 대상의 목표가 있으면 그것으로, 없으면 새로 만들어 전환(미래 대회·공략 프리셋).
+   *   `pace`·`name`을 주면 새 목표에 쓰고, `required`(스킬 id)는 그 목표의 필수에 더한다(공략 필수 스킬).
+   */
+  'goal.setActive': {
+    payload:
+      | { goalId: string }
+      | { race: GoalTarget; pace?: GoalPace; name?: string; required?: string[] };
+    result: void;
+  };
   /** 보유·돌파 반영. 받는 쪽: collection — T02 */
   'collection.applyOwnership': {
     payload: { cards: string[]; supports: { id: string; limitBreak: LimitBreak }[] };

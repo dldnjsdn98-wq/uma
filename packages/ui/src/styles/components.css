@@ -379,6 +379,13 @@
   font-size: var(--uma-text-md);
   font-weight: var(--uma-weight-strong);
 }
+/* 글자 보조 유틸: 흐린 보조 글자, 강조(T06) */
+.uma-muted {
+  color: var(--uma-text-muted);
+}
+.uma-strong {
+  font-weight: var(--uma-weight-strong);
+}
 .uma-stat {
   display: grid;
   gap: 2px;
@@ -658,6 +665,16 @@ button.uma-image-card {
 }
 .uma-drawer-scrim {
   display: none;
+}
+/* docked: 넓은 화면에서 본문 옆 패널(본문 폭을 드로어만큼 줄임) */
+@media (min-width: 1024px) {
+  html[data-drawer-docked] .uma-shell-main {
+    padding-inline-end: calc(var(--uma-drawer-w) + var(--uma-space-4));
+  }
+  .uma-drawer--docked {
+    top: calc(var(--uma-topbar-h) + var(--uma-space-2));
+    box-shadow: none;
+  }
 }
 .uma-popover-anchor {
   position: relative;

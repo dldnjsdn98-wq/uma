@@ -32,8 +32,8 @@
 | `StoreDefinition`(`SingleStoreDefinition`·`KeyedStoreDefinition`), `Migration`, `BackupSlice`(`export`·`import`·선택 `validate`), `BackupPayload`, `BackupMedia` | 저장·백업 계약(구현은 `@uma/storage`) | T00 | 구현 |
 | `@uma/schema/data`: (T05) `SkillEffect.target: number \| null` — 효과 대상 원본 코드, null·1 = 자신, 그 밖 = 다른 주자(감소·흥분은 상대, 증가는 아군) | 스킬 효과 대상 | T05 | 구현 |
 | `@uma/schema/data`: `CardsFile`·`Card`, `SupportsFile`·`Support`·`SupportType`, `CharactersFile`, `SkillIndexFile`·`SkillDetailsFile`·`SkillConditionsFile`·`InheritedSkillsFile`, `SupportPerformanceFile`·`SupportPerformanceDetailFile`, `LimitBreakFile`, `AffinityFile`, `FactorCatalogFile`·`FactorDetailsFile`, `CompetitionsFile`·`Competition`·`BanPolicy`, `CourseFile`·`CoursesIndex`, `MarginsFile`·`MarginsIndex`, `GuidesManifest`·`GuideFile`, `TrainingEventsFile`·`TrainingEventsCommonFile`·`TrainingEvent`·`EventChoice`·`EventOutcome`·`EventReward`·`StatKey`·`EventsAttribution`(T01b), `KrJpOffsetModel`, `ServerDates`, `KrOverridesFile`, `OrbTemplateIndex`, `AssetsManifest`, `DataManifest` | 데이터 파일 스키마(파일 공통 래퍼 `{schemaVersion, meta, items}`, id는 숫자 문자열) | T01 | 구현 |
-| `@uma/schema/data`: 미래시 `future/*` (FutureItem …) | 미래시 데이터 스키마 | T14 | 계획 |
-| `GoalProfile`, `SkillGrade`, `BalanceRule` | 목표 프로필 | T06 | 계획 |
+| `@uma/schema/data`: 미래시 `Resources`, `IncomeCategory`·`INCOME_CATEGORIES`, `RewardTable`·`RewardTableId`, `RewardSpec`, `PurchaseCondition`, `IncomeItem`, `IncomeRule`, `FutureIncomeFile`, `BannerKind`, `FutureBanner`·`FutureBannersFile`, `FutureEvent`·`FutureEventKind`·`FUTURE_EVENT_KINDS`·`FutureEventsFile`, `GachaPoolRule`·`GachaRulesFile` | 미래시 데이터 스키마(`future/{income,banners,events,gacha-rules}.json`). 날짜 해석: krDate → krEstimated → 격차 모델 | T14 | 구현 |
+| `@uma/schema/goal`(루트에서도 내보냄): 저장 `Goal`·`GoalTarget`(competition·race·custom)·`GoalPace`·`GoalAdjustments`(필수·제외·가중치)·`BalanceRule`(recovery·acceleration·diminishing·aptitude)·`SkillCategory`·`AptitudeTarget`(zod) / 결과 `GoalProfile`(`schemaVersion: 1`: goal·race·course·statProfile·recovery·valuator·skills·index·balance·adjustments)·`SkillValuation`(judgement·suitable·obtainable·category·lateAccel·recoveryPct·value·source·confidence·weight·score·grade·rank·zones·reasons)·`SkillGrade`·`SKILL_GRADES`·`GradeReason`·`CourseAnalysis`·`RecoveryEstimate`·`StatProfile`·`Span` | 목표 프로필 | T06 | 구현 |
 | `FactorIndividual`, `FactorEntry` | 인자 개체 | T12 | 계획 |
 | `@uma/schema/capture`: `Frame`(`index, at, width, height, pixels: FrameBitmap \| RgbaPixels`), `FrameSource`(`kind, label, frames(): AsyncIterable<Frame>, stop(), onEnded?`, 당겨 오는 방식), `FrameSourceKind`, `CaptureSourceInfo`, `ScreenKind`·`SCREEN_KINDS`(`owned-cards`·`support-list`·`support-detail`·`factor-detail`·`skill-purchase`·`other`), `RecognitionEvent`(`screen`·`candidate`·`factor`·`list-end`·`individual-change`), `CandidateAlternative`, `FactorColor`, `ScreenProfile`·`ScreenProfilesFile`·`ScreenLayout`·`ScreenProbe`·`LimitBreakSpec`·`NormRect`(zod), `isRgbaPixels` | 화면 인식 계약(DOM 타입 없음) | T04 | 구현 |
 
@@ -47,12 +47,13 @@
 | `platform.window` | `{ setTitle(t), setAlwaysOnTop(on), minimize() }` | 창 기본 동작 | 구현 |
 | `platform.windows` | `{ openOverlay(route, opts), closeOverlay() }` | 오버레이 창(데스크톱·안드로이드) | 계획(T15) |
 | `platform.capture?` | `{ picker: 'app'\|'browser', listSources() => CaptureSourceInfo[], start(sourceId?, { label? }) => FrameSource \| null, remembered() => string \| null, forget() }` | 게임 화면 캡처(읽기 전용, `has('screenCapture')`). 데스크톱: main `desktopCapturer` 목록 → `bridge.capture.select(id)`가 한 번(15초) 허락 → `getDisplayMedia`를 `setDisplayMediaRequestHandler`가 그 창으로, 창 이름 기억(`desktop-config.json`). 웹: `getDisplayMedia`가 있으면(PC 브라우저) 능력 켬. `streamFrameSource(stream, opts)`, `DISPLAY_MEDIA_CONSTRAINTS`, `isCaptureCancel`. 안드로이드는 T19 | 구현(T04) |
-| `platform.folders?` | `{ get() => AppFolders, choose('data'\|'backup') => AppFolders \| null, open('data'\|'backup'\|'logs') }`, `AppFolders = { data, pendingData?, backup \| null, logs }` | 데스크톱 폴더 위치 설정·열기. 대화상자로 고른 폴더만 허용, 취소는 `null`. 데이터 폴더는 다시 시작할 때 옮긴다(원본 유지). main의 `getFolder(kind)`로 T02가 백업 경로를 읽는다 | 구현(T17) |
-| `platform.backupFolder?` | `{ write(name, data: Blob), list() => { name, modifiedAt }[], remove(name) }` | `folders.backup`으로 설정된 폴더 **바로 아래 `.zip`만** 쓰기·목록·지우기(경로 인자 없음). capability `backupFolder` | 계획(T02) |
+| `platform.folders?` | `{ get() => AppFolders, choose('data'\|'backup'\|'screenshots') => AppFolders \| null, open('data'\|'backup'\|'logs'\|'screenshots') }`, `AppFolders = { data, pendingData?, backup \| null, logs, screenshots \| null }` | 데스크톱 폴더 위치 설정·열기. 대화상자로 고른 폴더만 허용, 취소는 `null`. 데이터 폴더는 다시 시작할 때 옮긴다(원본 유지). main의 `getFolder(kind)`로 T02가 백업 경로를, T10b가 스크린샷 경로를 읽는다 | 구현(T17, screenshots T10b) |
+| `platform.folderWatch?` | `{ start(onFiles: (files: File[]) => void) => stop }` | `folders.screenshots` 폴더 **바로 아래**(하위 폴더·링크 제외) 새 `.png`·`.jpg`·`.jpeg`·`.webp`, 30MB 이하, 크기 안정 뒤 알림. 경로 없이 이름·바이트·수정 시각만. 기준 시각(처음 켠 때·폴더 바꾼 때·끈 때, 알릴 때마다 올림) 이전 파일은 알리지 않는다. capability `folderWatch`(데스크톱만) | 구현(T10b) |
+| `platform.backupFolder?` | `{ write(name, data: Blob), list() => { name, modifiedAt }[], remove(name) }` | `folders.backup`으로 설정된 폴더 **바로 아래 `.zip`만** 쓰기·목록·지우기(경로 인자 없음). capability `backupFolder`. 폴더 미설정이면 오류 메시지에 `BACKUP_FOLDER_UNSET`(`isBackupFolderUnset(e)`). main은 `registerBackupFolderIpc(handle, resolveBackupDir)`(`getFolder('backup')`에 연결, T17의 보낸 쪽 검사 `handle`로 등록) | 구현 |
 | `platform.updater?` | `{ status() => UpdateStatus, onStatus(cb) => off, check(), getChannel(), setChannel('stable'\|'beta'), installAndRestart() }`, `UpdateStatus.state = idle\|unsupported\|checking\|latest\|downloading\|ready\|error` | 자동 업데이트. 설치본에서만 있다(capability `autoUpdate`). 확인은 시작 10초 뒤·6시간마다, 받은 업데이트는 종료 때 설치 | 구현(T17) |
 | `createWebPlatform(opts?)`, `createElectronPlatform(bridge)`, `detectPlatform(opts?)` | `=> Platform` | 구현 고르기. 기능 코드는 `@uma/runtime`의 `usePlatform()` | 구현 |
 | `pickFiles(opts)`, `downloadBlob(blob, name)` | 웹 헬퍼 | 같은 파일 재선택 가능 | 구현 |
-| `@uma/platform/bridge`: `DesktopBridge`, `IPC`, `BRIDGE_ARG` | 계약 | Electron preload ↔ main. T17: `packaged`, `update.*`, `folders.*`, appVersion은 main `app.getVersion()`. T04: `capture.{listSources, select, remembered, forget}`, `IPC.capture*` | 구현 |
+| `@uma/platform/bridge`: `DesktopBridge`, `IPC`, `BRIDGE_ARG` | 계약 | Electron preload ↔ main. T17: `packaged`, `update.*`, `folders.*`, appVersion은 main `app.getVersion()`. T10b: `folderWatch.start(cb)`(`IPC.folderWatchStart`·`Stop`·`Files`). T04: `capture.{listSources, select, remembered, forget}`, `IPC.capture*` | 구현 |
 
 ### `@uma/storage` (T00 골격, 백업 ZIP T02, media T10)
 
@@ -65,7 +66,8 @@
 | `migrateValue(def, value, from)`, `StoreVersionError` | | 버전 올리기(순수), 더 새 버전 거부 | 구현 |
 | `storeBackupSlice(storage, { id, title, stores })` | `=> BackupSlice` | media 없는 기능의 기본 백업 | 구현 |
 | `collectBackup(slices, { only? })` / `restoreBackup(slices, backup, { only? })` | `=> { manifest, payloads }` / `=> { restored, unknown }` | 기능별 BackupSlice 수집·분배(검증 후 교체) | 구현 |
-| `exportBackup(opts)` / `importBackup(file)` | ZIP | 위 수집기 + ZIP 묶기·풀기 | 계획(T02) |
+| `exportBackup(slices, { only?, app?, now?, fileNamePrefix? })` / `importBackup(slices, file, { only? })` | `=> { blob, fileName, manifest }` / `=> RestoreReport` | 위 수집기 + ZIP 묶기·풀기 | 구현 |
+| `packBackup(collected)` / `unpackBackup(file)`, `backupFileName(manifest, opts)`, `isSafeMediaPath(p)`, `BACKUP_LIMITS` | | ZIP 단계별(화면에서 확인을 받을 때 unpack → restoreBackup) | 구현 |
 | `mediaOf(storage)` → `MediaStore` | `{ put(blob, { owner?, id?, createdAt? }) => MediaInfo, get(id), thumb(id), info(id), list(), retain(id, owner), release(id, owner) => removed, releaseOwners(prefix), gc(), subscribe }` | 사진 원본·썸네일(WebP)·정보, 소유자 참조(`'<기능>:<항목>'`, 멱등). 모두 놓으면 삭제. `createMediaStore(storage, { codec })`(테스트 주입), `MediaInfo`, `MediaError`, `thumbDimensions`, `MEDIA_STORES` | 구현(T10) |
 
 > 기능 코드는 보통 `@uma/runtime`의 `persisted(def)`(single → 시그널)·`keyedStore(def)`로 쓴다. store 등록은 `startFeatures`가 `FeatureModule.storage`로 한다(직접 `registerStores` 호출 없음).
@@ -89,15 +91,16 @@
 | 공개 이름 | 형태 | 설명 | 상태 |
 |---|---|---|---|
 | `createDataClient({ fetchJson, validate? })` | `=> DataClient` | 지연 로딩·캐시·zod 검증 로더. 실패는 캐시하지 않음. 기능은 직접 fetch하지 않고 이것만 쓴다 | 구현 |
-| `client.load(key)` | `(key: DataFileKey) => Promise<…File>` | 고정 파일: `cards` `supports` `characters` `skillIndex` `skillDetails` `skillConditions` `inheritedSkills` `supportPerformance` `supportPerformanceDetail` `limitBreak` `affinity` `factorCatalog` `factorDetails` `competitions` `guidesManifest` `marginsIndex` `coursesIndex` `krJpOffset` `manifest` | 구현 |
+| `client.load(key)` | `(key: DataFileKey) => Promise<…File>` | 고정 파일: `cards` `supports` `characters` `skillIndex` `skillDetails` `skillConditions` `inheritedSkills` `supportPerformance` `supportPerformanceDetail` `limitBreak` `affinity` `factorCatalog` `factorDetails` `competitions` `guidesManifest` `marginsIndex` `coursesIndex` `krJpOffset` `manifest`, 미래시(T14) `futureIncome` `futureBanners` `futureEvents` `gachaRules` | 구현 |
 | `client.catalog()` | `=> Promise<CatalogView>` | 카드·서포트·캐릭터 뷰모델: `display{name,title,label,localized}`(한국어 우선, 없으면 일본어), `release`(resolveKrDate 결과), `card(id)`·`support(id)`·`character(id)`, `visibleCards/visibleSupports({ includeUpcoming, today? })` | 구현 |
 | `client.course(key)`, `client.margins(key)`, `client.guide(key)` | | 코스 형상 / 코스별 마신차(없으면 null) / 공략 본문 | 구현 |
 | `client.trainingEvents(kind, id?)` | `('support' \| 'chara', id) => Promise<TrainingEventsFile \| null>`, `('common') => Promise<TrainingEventsCommonFile>` | **이벤트 데이터를 읽는 유일한 입구**(인벤 삭제 요청 시 실행 시 받기로 이 안에서만 바꾼다). 육성 이벤트(TRN-04, 한국어·인벤, T01b): 이벤트명(`nameKo`)·단계(`step`)·발생 조건·선택지(`kind: choice\|none\|condition`)·결과 분기(`outcomes[{when, rewards, raw}]`)·보상(스탯·체력·컨디션·스킬 Pt·힌트 `{skillId, hintLv, hintLvMax?, fix?}`·우정도·상태·연속 이벤트 종료), `jpRef`, `idCheck`, `attribution`(앱 안 출처 표기 필수: "이벤트 데이터: 인벤 우마무스메 DB"). 육성마 파일의 공통 이벤트는 `commonEventIds` → `trainingEvents('common')`. 자료 없는 카드는 null | 구현 |
+| `findCourse(coursesIndex, { trackId, distance, ground })`, `coursesByTrack(coursesIndex)` | `=> 항목 \| null` / `Map<trackId, 항목[]>` | 경기장·거리·마장으로 코스 찾기(직접 입력 목표), 경기장별 코스 목록(T06) | 구현 |
 | `fetchFromBaseUrl(base)` / `readFromDirectory(dir?)`(`@uma/data/node`) | `=> JsonFetcher` | 웹·렌더러용 / Node·테스트용 fetcher | 구현 |
 | `resolveKrDate(dates, model?, { userAnchors? })` | `=> { date, estimated, source: 'kr'\|'model'\|'build-estimate'\|'none' }` | 한국 서버 기준 날짜(DOM-08). 사용자 보정 기준점 반영 | 구현 |
 | `estimateKrDate`, `todayKst`, `isoToKstDate`, `isReleasedKr`, `isVisible`, `releaseState`, `mergeAnchors` | 순수 함수 | KST 날짜·격차 모델·출시 판정(`@uma/core` 날짜 유틸과 겹치면 T00이 이쪽을 재사용) | 구현 |
 | `DATA_FILES`, `schemaForPath(path)`, `DataLoadError` | | 경로 ↔ 스키마 대응, 오류 타입 | 구현 |
-| `loadFuture()` | | 미래시 수입원·픽업·이벤트·가챠 규칙(T14가 `future/*` 추가 시 `client.load` 키로) | 계획 |
+| (미래시) | | 별도 함수 없이 `client.load('futureIncome' \| 'futureBanners' \| 'futureEvents' \| 'gachaRules')`로 읽는다(T14) | 구현 |
 
 ### `@uma/assets` (T01)
 
@@ -114,9 +117,10 @@
 - 토큰·테마(`@uma/ui`와 `@uma/ui/tokens`): 이름 `COLOR_TOKENS`·`SCALE_TOKENS`·`DENSITY_TOKENS`·`cssVar(name)`, 참조 `color`·`space`·`radius`·`text`·`font.family.base`(의미 이름만), 테마 `THEMES`·`getTheme(id)`·`DEFAULT_THEME_ID`·`defineTheme`·`themeToCss`·`installTheme`, 글꼴 `FONTS`·`FONT_LICENSES`·`installFonts()`(SUIT, `@uma/ui` 루트에서만), 색 모드 `applyColorMode(mode)`, `ThemeProvider({ theme?, mode?, density? })`, `useDensity()`, `breakpoint`, `THUMB_SIZES`, CSS `@uma/ui/styles.css`(컴포넌트·셸 모양)
 - 아이콘: `Icon`, 매핑 `ICON_SET`(`components/icon-set.ts`, 한 곳)
 - 동작: `Button`, `IconButton`, `Input`, `SearchInput`, `Select`, `Checkbox`, `Switch`, `Field`, `Segmented`, `Tabs`, `Chip`·`ChipGroup`, `Badge`, `Kbd`, `Tooltip`, `HelpIcon`(ⓘ), `Popover`, `Picker`, `Pagination`·`pageItems`, `Collapsible`
-- 층: `Dialog`(확인·선택기), `Drawer`(상세 패널), `CommandPalette`·`filterCommands`, `toast`·`createToaster`·`Toaster`
+- 층: `Dialog`(확인·선택기), `Drawer`(상세 패널, `docked`: 넓은 화면에서 본문 옆 패널로 본문 폭을 줄임 — T02), `CommandPalette`·`filterCommands`, `toast`·`createToaster`·`Toaster`
 - 표시: `Panel`, `PageHeader`, `Table`(정렬·선택 행·밀도), `ImageCard`·`LimitBreakMarks`, `Stat`·`StatRow`, `Skeleton`, `ProgressBar`, `EmptyState`, `Icon`(Lucide), `Chart`·`niceTicks`
 - 대표 요소: `CourseRail`(코스 레일: `step`·`lineWidth`·`lineColor`·`tickHeight`·`minLabelSpacing`), `PedigreeLines`(혈통서 괄호선: `draw`·`gap`·`lineWidth`·`lineColor`)
+- (T06) 상단 목표 칩 클래스 `.uma-shell-goal--button`·`--set`, 글자 유틸 `.uma-muted`·`.uma-strong`. `Field`·`Switch` 라벨 id는 마운트마다 고유(`useUniqueId`, 내부)
 - `Table`의 `virtual`(가상 스크롤, `maxHeight`와 함께, 행 높이 균일·60행 이상에서 켜짐), `virtualWindow(total, scrollTop, viewport, rowHeight)` (T05, 구현)
 
 ## 2. 엔진 패키지
@@ -174,7 +178,7 @@
 | `domain/conditions` | `parseCondition(expr) => ConditionAst`(캐시), `conditionContext(race, pace)`, `evaluateCondition(ast, ctx)`, `judgeSkill(skill, race, pace) => SkillJudgement { verdict: 'ok'\|'dynamic'\|'ng'\|'banned', reason, matches, unknownKeys }`, `judgeWithContext`, `isSuitable(j)`, `STATIC_CONDITION_KEYS` | T05 | 구현 |
 | `domain/event-rules` | `eventRules({ banned, banPolicy }) => EventRules`, `NO_RULES`, `isBanned(skill, rules)`, `banPolicyForbidsDebuff(policy)`(임시: 정책 이름), `classifyHarm(detail) => 'debuff'\|'penalty'\|null`, `normalizeRuleName` | T05 | 구현 |
 | `domain/skills` | `buildSkillIndex(index, details?) => SkillIndex { all, byId, family, upper, lower, bySupport }`(항목에 `kind`·`harm`·`searchKey`), `families(items)`, `skillKind`, 문장화 `describeEffect`·`describeDuration`·`describeCondition`·`describeSkillGroups`·`conditionKeyLabel`, 정렬 `sortSkills(list, sort)`·`compareRecommended`·`guideNames` | T05 | 구현 |
-| `domain/goal` | `buildGoalProfile(goal, data, adjustments) => GoalProfile`, `SkillValuator`, `evaluateBalance(items, profile)` | T06 | 계획 |
+| `domain/goal` | `buildGoalProfile(goal, data: GoalData, { valuator? }) => GoalProfile \| null`(판정 → 발동 구간 → 평가기 × 가중치 → 순위 → 등급 → 균형 규칙), `valuationOf(profile, id)`, `skillsByGrade`, `resolveTarget`, `targetCourseKey`, `unobtainableReason`, `toPace` / 평가기 `SkillValuator { id, label, measured, value(skill, ctx) => { value(마신 환산), confidence } \| null }`·`createMarginsValuator(margins)`·`createHeuristicValuator()`·`chainValuators(...)`(앞에서부터 값을 낸 것, `valueWithSource`)·`HEURISTIC`·`analyzeEffects`·`skillCategory`·`isLateAccel`·`conditionFitness`·`recoveryValue` / 코스 `analyzeCourse(course \| null, race)`·`phaseSpans`·`statProfile`·`estimateRecovery(distance, pace, stats?)`·`REFERENCE_STATS` / 구간 `conditionZones`·`skillZones`·`mergeSpans`·`intersectSpans`·`spanLength`·`ZONE_KEYS` / 균형 `evaluateBalance({ skillIds?, aptitudes?, factorStars? }, profile, rules?) => { ok, rules: RuleResult[], value(체감 적용 점수 합, 비교용·실제 마신 아님), rawValue }`·`defaultBalanceRules`·`boostFromStars`·`aptitudeWithFactors`(DOM-02, T09가 grades로 옮길 예정)·`GRADE_A` | T06 | 구현 |
 | `domain/support-perf` | `levelOf(rarity, limitBreak)`, `effectAt(card, level)`, `relativePerformance(...)` | T07 | 계획 |
 | `domain/deck` | `designFactorDeck(input, profile) => DeckResult`, `balancedDeck(...)` | T07 | 계획 |
 | `domain/affinity` | `buildAffinityIndex(data)`, `baseAffinity(tree)` | T09 | 계획 |
@@ -182,16 +186,16 @@
 | `domain/lineage-search` | `searchLineage(input, { budgetMs, onProgress })` | T09 | 계획 |
 | `domain/factors` | `parseFactorText(s)`, `judgeIndividual(ind, criteria)`, `goalScore(ind, profile)` | T12 | 계획 |
 | `domain/budget` | `parsePurchaseScreen(lines)`, `cost(skill, hintLv, discount)`, `optimizeBudget(cands, pt, profile)` | T13 | 계획 |
-| `domain/income` | `incomeTimeline(items, state, range)` | T14 | 계획 |
-| `domain/gacha` | `pullsDistribution(rules, target)`, `successProbability(rules, budget, target)` | T14 | 계획 |
-| `domain/future-plan` | `projectBalances(plan, timeline)` | T14 | 계획 |
+| `domain/income` | `expandIncome(data, state, {from,to}, resolve) => IncomeEntry[]`(기간 (from, to]), `sumIncome`, `incomeByCategory`, `incomeTimeline`, `ruleDates`, `resolveReward`, `futureDateResolver(estimate?)`, `addRes`·`subRes`·`ZERO`·`RESOURCE_KEYS`, `IncomeState`·`DEFAULT_INCOME_STATE`, 날짜 `addDays`·`diffDays`·`dayNumber` | T14 | 구현 |
+| `domain/gacha` | `GachaModel`(`exactModel`, `monteCarloModel(runs, seed)`), `exactPullDistribution(rule, copies)`·`monteCarloPullDistribution` → `{cdf, mean, median, p90, max}`, `successProbability(dist, pulls)`, `pullsFromBudget`, `copiesNeeded`, `planOdds`, `allocationTable`, `seededRandom` | T14 | 구현 |
+| `domain/future-plan` | `projectBalances(base, holdings, banners, plans, income, opts) => BannerProjection[]`, `plannedJewels`, `summarizePlan`, `balanceSeries`, `projectionOptions(rules)`, `BannerPlan`·`EMPTY_PLAN`·`PlanBanner` | T14 | 구현 |
 | `domain/training` | `reduce(state, event) => state`, `remainingEvents(state, data)` | T15 | 계획 |
 
 ## 4. intent (기능 간 요청)
 
 | intent | 입력 | 출력 | 받는 기능 | 상태 |
 |---|---|---|---|---|
-| `goal.setActive` | `{ goalId } \| { race }` | `void` | goal | 구현(타입) |
+| `goal.setActive` | `{ goalId } \| { race: GoalTarget, pace?, name?, required?: string[] }` | `void` | goal | 구현(T06). `race`는 같은 대상(각질을 주면 각질까지) 목표가 있으면 전환하고 `required`를 필수에 더함, 없으면 새로 만듦. 없는 goalId는 IntentError |
 | `collection.applyOwnership` | `{ cards: string[], supports: { id, limitBreak }[] }` | `{ added, changed }` | collection | 구현(타입) |
 
 > `applyOwnership` 병합 규칙(총괄 확정): 합집합이라 기존 보유를 지우지 않는다. `limitBreak`가 숫자면 기존 값과 비교해 큰 값을 남긴다(게임에서 돌파는 줄지 않음). `null`은 "돌파 모름"이다. 이미 보유한 카드면 기존 돌파를 그대로 두고, 새 카드면 돌파를 `null`(미입력)로 저장한다. 화면은 미입력 표시를 하고, 계산은 0돌로 본다. 사용자가 보유 화면에서 직접 고친 값은 그대로 덮어쓴다(이 intent와 별개).
@@ -213,11 +217,11 @@
 | 이름 | 타입 | 소유 | 상태 |
 |---|---|---|---|
 | `skillBookmarks`, `requiredSkills` | `ReadonlySignal<ReadonlySet<string>>`(`@uma/feature-skills/selectors`) | skills(T05) | 구현 |
-| `ownership.selectors` | `{ hasCard(id), supportLB(id), level(id), all() }` | collection(T02) | 계획 |
-| `activeGoalProfile` | `ReadonlySignal<GoalProfile \| null>` | goal(T06) | 계획 |
+| `ownership` (`@uma/feature-collection/selectors`) | `{ hasCard(id), hasSupport(id), supportLB(id), level(id), all() => { cards: Set, ssr: Map }, ready: ReadonlySignal<boolean> }` | collection(T02) | 구현 |
+| `activeGoalProfile`, `goalProfileStatus`(`'none'\|'loading'\|'ready'\|'error'`), `goalList`(`{ id, name, active }[]`) | `ReadonlySignal`(`@uma/feature-goal/selectors`). 프로필은 목표 전환 직후·계산 중 `null` | goal(T06) | 구현 |
 | `factorIndividuals.selectors` | `{ list(), byId(id), scored(profile) }` | factors(T12) | 계획 |
 | `screenCount` | `ReadonlySignal<number>` | screens(T10) | 구현 |
-| `futureEvents.upcoming` | `ReadonlySignal<FutureItem[]>` | future(T14) | 계획 |
+| `futureEvents.upcoming`, `futureEvents.competitions` | `ReadonlySignal<{ event: FutureEvent, date, estimated }[]>`(한국 날짜순, 오늘 이후 / 그중 CM·LOH) | future(T14) | 구현 |
 
 ## 6. 앱 `@uma/extension` (T16, 크롬 확장)
 

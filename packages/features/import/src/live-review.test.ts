@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { RecognitionEvent } from '@uma/schema/capture';
 import {
   applyEvent,
+  changeSummary,
   chooseCandidate,
   clearApplied,
   editFactor,
@@ -179,5 +180,26 @@ describe('live review', () => {
     expect(factorRows(s)).toHaveLength(1);
     s = applyEvent(s, { type: 'individual-change', at: 3 });
     expect(s.individualChange).toBe(true);
+  });
+
+  it('반영 전 변경 요약: 새 보유와 돌파 변경(큰 값·미입력 채움)', () => {
+    const s = run([
+      cand('a', 'cards', [['1001', 0.9]]),
+      cand('b', 'cards', [['1002', 0.9]]),
+      cand('c', 'supports', [['30001', 0.9]], 3),
+      cand('d', 'supports', [['30002', 0.9]], 1),
+      cand('e', 'supports', [['30003', 0.9]], 2),
+      cand('f', 'supports', [['30004', 0.9]], null),
+      fac('g', '스피드', 3),
+    ]);
+    const owned = {
+      cards: new Set(['1001']),
+      ssr: new Map<string, 0 | 1 | 2 | 3 | 4 | null>([
+        ['30001', 1],
+        ['30002', 2],
+        ['30003', null],
+      ]),
+    };
+    expect(changeSummary(payloadOf(s), owned)).toEqual({ added: 2, limitBreaks: 2, factors: 1 });
   });
 });
