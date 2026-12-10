@@ -193,7 +193,7 @@
 
 | `imports.openWithImages` | `{ images: MediaId[] }` | `void` | imports(T03, `#/import/photo`로 이동, media를 `imports:<사진 id>`로 retain·사용 후 release) | 구현 |
 | `factors.addIndividual` | `{ images?: MediaId[], factors?: FactorEntry[], source }` | `{ individualId }` | factors | 구현(타입) |
-| `receipts.openWithImages` | `{ images: MediaId[], returnTo? }` | `{ composite?: MediaId }` | receipts(T11, `#/receipts`로 이동, media를 `receipts:<작업 id>`로 retain. 결과는 [보내기] 때 `{ composite }`, [돌아가기]·삭제 때 `{}`. 앱 재시작 뒤 [보내기]는 `returnTo?receiptComposite=<id>`로 이동. 합성본은 작업이 소유하니 받는 쪽이 retain) | 구현 |
+| `receipts.openWithImages` | `{ images: MediaId[], returnTo? }` | `{ composite?: MediaId }` | receipts(T11, `#/receipts`로 이동, media를 `receipts:<작업 id>`로 retain. **결과 Promise는 사용자가 [보내기]·[돌아가기]를 누를 때 끝난다(총괄 확정, 보내는 쪽은 await하지 않아도 된다)**: [보내기] = `{ composite }`, [돌아가기]·삭제 = `{}`. 앱 재시작 뒤 [보내기]는 `returnTo?receiptComposite=<id>`로 이동. 합성본은 작업이 소유하니 받는 쪽이 retain) | 구현 |
 | `skillBudget.importCandidates` | `{ hints: { skillId, hintLv }[] }` | `void` | skill-budget | 구현(타입) |
 | `deck.designFor` | `{ cardId, targetSkills?: string[] }` | `void` | deck | 구현(타입) |
 

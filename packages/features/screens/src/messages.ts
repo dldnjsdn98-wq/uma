@@ -43,6 +43,7 @@ export const m = {
     unavailable: '아직 쓸 수 없는 기능이에요',
     failed: '보내지 못했어요. 다시 시도하세요',
     sent: '보냄',
+    sentReceipts: '영수증으로 보냈습니다',
   },
   remove: {
     action: '삭제',
