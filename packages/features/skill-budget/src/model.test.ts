@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest';
+import type { PurchaseRead } from '@uma/domain/budget';
+import {
+  addSkill,
+  applyImport,
+  chooseSkill,
+  mergeReads,
+  parseBackup,
+  resetState,
+  toBackupJson,
+  type SkillInfo,
+} from './model.ts';
+import { budgetStore, type BudgetState } from './store.ts';
+
+const S: Record<string, SkillInfo> = {
+  '10': { id: '10', name: '직선 가속', cost: 160, rarity: 1, inherited: false },
+  '11': { id: '11', name: '금색 스킬', cost: 240, rarity: 2, inherited: false },
+  '12': { id: '12', name: '계승 고유', cost: 200, rarity: 1, inherited: true },
+  '13': { id: '13', name: '본체 고유', cost: null, rarity: 3, inherited: false },
+};
+const lookup = (id: string) => S[id];
+const empty = (): BudgetState => budgetStore.defaults();
+const read = (o: Partial<PurchaseRead>): PurchaseRead => ({
+  skillId: '10',
+  options: ['10'],
+  name: '직선 가속',
+  hintLv: 1,
+  screenCost: 144,
+  raw: '직선 가속 Lv1 144',
+  line: 0,
+  ...o,
+});
+
+describe('mergeReads', () => {
+  it('새 행: 확인 전, 화면 비용을 총비용 후보로, 금색·계승은 필수', () => {
+    const r = mergeReads(
+      empty(),
+      [read({}), read({ skillId: '11', options: ['11'], name: '금색 스킬' })],
+      'photo',
+      lookup,
+    );
+    expect(r.added).toBe(2);
+    expect(r.state.rows[0]).toMatchObject({
+      reviewed: false,
+      cost: 144,
+      hintLv: 1,
+      required: false,
+      source: 'photo',
+    });
+    expect(r.state.rows[1]!.required).toBe(true);
+    expect(budgetStore.schema.safeParse(r.state).success).toBe(true);
+  });
+
+  it('같은 스킬이 다르게 읽히면 힌트·비용을 비운다(충돌)', () => {
+    const a = mergeReads(empty(), [read({})], 'photo', lookup).state;
+    const b = mergeReads(a, [read({ hintLv: 2, screenCost: 128 })], 'photo', lookup);
+    expect(b.added).toBe(0);
+    expect(b.conflicts).toBe(1);
+    expect(b.state.rows[0]).toMatchObject({ hintLv: null, cost: null, screenCost: null });
+  });
+
+  it('이름이 정해지지 않은 후보도 행으로 넣는다(options 유지)', () => {
+    const r = mergeReads(empty(), [read({ skillId: null, options: ['10', '11'] })], 'text', lookup);
+    expect(r.state.rows[0]).toMatchObject({ skillId: null, options: ['10', '11'] });
+    const chosen = chooseSkill(r.state, r.state.rows[0]!.key, S['11']!);
+    expect(chosen.rows[0]).toMatchObject({ skillId: '11', required: true });
+  });
+});
+
+describe('addSkill', () => {
+  it('확인된 Lv0 행, 중복은 null', () => {
+    const s = addSkill(empty(), S['10']!)!;
+    expect(s.rows[0]).toMatchObject({ hintLv: 0, reviewed: true, source: 'manual' });
+    expect(addSkill(s, S['10']!)).toBeNull();
+  });
+});
+
+describe('applyImport (intent skillBudget.importCandidates)', () => {
+  it('힌트 → 확인된 행, 같은 스킬은 큰 Lv, 모르는·구입 불가 id는 unknown', () => {
+    const r = applyImport(
+      empty(),
+      {
+        hints: [
+          { skillId: '10', hintLv: 1 },
+          { skillId: '10', hintLv: 3 },
+          { skillId: '12', hintLv: 9 },
+          { skillId: '99', hintLv: 1 },
+          { skillId: '13', hintLv: 1 },
+        ],
+        points: 1234.4,
+      },
+      lookup,
+    );
+    expect(r.result).toEqual({ added: 2, updated: 0, unknown: ['99', '13'] });
+    expect(r.state.points).toBe(1234);
+    expect(r.state.rows).toMatchObject([
+      { skillId: '10', hintLv: 3, reviewed: true, cost: null, source: 'training' },
+      { skillId: '12', hintLv: 5, required: true },
+    ]);
+  });
+
+  it('merge: 기존 행 힌트를 올리고 owned를 표시, replace: 비우고 넣는다', () => {
+    const base = applyImport(empty(), { hints: [{ skillId: '10', hintLv: 1 }] }, lookup).state;
+    const merged = applyImport(
+      base,
+      { hints: [{ skillId: '10', hintLv: 2 }], owned: ['12'] },
+      lookup,
+    );
+    expect(merged.result).toEqual({ added: 1, updated: 1, unknown: [] });
+    expect(merged.state.rows.find((x) => x.skillId === '12')).toMatchObject({ owned: true });
+    const replaced = applyImport(
+      merged.state,
+      { hints: [{ skillId: '11', hintLv: 0 }], mode: 'replace' },
+      lookup,
+    );
+    expect(replaced.state.rows.map((x) => x.skillId)).toEqual(['11']);
+  });
+});
+
+describe('백업·초기화', () => {
+  it('왕복과 검증', () => {
+    const s = { ...addSkill(empty(), S['10']!)!, points: 900 };
+    const r = parseBackup(toBackupJson(s), lookup);
+    expect(r).toEqual({ ok: true, state: s });
+    expect(parseBackup('{', lookup)).toEqual({ ok: false, error: 'json' });
+    expect(parseBackup('{"kind":"x"}', lookup)).toEqual({ ok: false, error: 'kind' });
+    const bad = JSON.parse(toBackupJson(s));
+    bad.points = 30000;
+    expect(parseBackup(JSON.stringify(bad), lookup)).toEqual({ ok: false, error: 'invalid' });
+    bad.points = 1;
+    bad.rows[0].skillId = '777';
+    expect(parseBackup(JSON.stringify(bad), lookup)).toEqual({ ok: false, error: 'unknown-skill' });
+  });
+
+  it('초기화는 할인·균형 설정을 둔다', () => {
+    const s = {
+      ...addSkill(empty(), S['10']!)!,
+      points: 900,
+      discount: 10 as const,
+      balance: false,
+    };
+    expect(resetState(s)).toEqual({ ...s, points: 0, rows: [] });
+  });
+});

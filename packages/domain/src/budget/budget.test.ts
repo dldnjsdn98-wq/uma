@@ -1,0 +1,434 @@
+import { describe, expect, it } from 'vitest';
+import type { BalanceRule, SkillValuation } from '@uma/schema/goal';
+import {
+  balanceTargets,
+  costCheck,
+  hintCost,
+  joinOcrRows,
+  normalizeSkillName,
+  optimizeBudget,
+  parsePurchaseScreen,
+  planBudget,
+  prepareCandidates,
+  purchaseCost,
+  type BudgetRow,
+  type BudgetSkills,
+  type OptimizeItem,
+} from './index.ts';
+
+// ─── 합성 스킬 사전(실제 게임 캡처 없이 만든 예시) ───────────────
+const SKILLS = [
+  { id: '1', name: '코너 회복○', cost: 200, family: ['1', '2'], lower: [] as string[] },
+  { id: '2', name: '원기 회복', cost: 300, family: ['1', '2'], lower: ['1'] },
+  { id: '3', name: '회복○', cost: 180, family: ['3'], lower: [] },
+  { id: '4', name: '직선 가속', cost: 160, family: ['4'], lower: [] },
+  { id: '5', name: '꼬리 잡기', cost: 120, family: ['5'], lower: [] },
+  { id: '6', name: '최고의 기세', cost: null, family: ['6'], lower: [] },
+  { id: '7', name: '최고의 기세', cost: 240, family: ['7'], lower: [] },
+  { id: '8', name: '페이스 업', cost: 110, family: ['8'], lower: [] },
+];
+const skills: BudgetSkills = {
+  byId: (id) => SKILLS.find((s) => s.id === id),
+  family: (id) => SKILLS.find((s) => s.id === id)?.family ?? [id],
+  lower: (id) => SKILLS.find((s) => s.id === id)?.lower ?? [],
+};
+
+const val = (skillId: string, o: Partial<SkillValuation>): SkillValuation => ({
+  skillId,
+  judgement: { verdict: 'ok', reason: 'static', matches: 1, unknownKeys: [] },
+  suitable: true,
+  category: 'speed',
+  lateAccel: false,
+  recoveryPct: 0,
+  value: 1,
+  source: 'margins',
+  confidence: 'measured',
+  weight: 1,
+  score: 1,
+  grade: 'nice',
+  obtainable: true,
+  rank: 1,
+  zones: [],
+  reasons: [],
+  ...o,
+});
+
+const rules = (minPct: number, minCount: number, enabled = true): BalanceRule[] => [
+  { kind: 'recovery', id: 'recovery', enabled, minPct },
+  { kind: 'acceleration', id: 'acceleration', enabled, minCount },
+  { kind: 'diminishing', id: 'speed-cap', enabled, category: 'speed', softCap: 4, decay: 0.7 },
+];
+
+function profileOf(list: SkillValuation[], balance: BalanceRule[] = rules(0, 0, false)) {
+  const index: Record<string, number> = {};
+  list.forEach((s, i) => (index[s.skillId] = i));
+  return { skills: list, index, balance };
+}
+
+const PROFILE = profileOf(
+  [
+    val('1', { score: 0.4, value: 0.4, category: 'recovery', recoveryPct: 3.5 }),
+    val('2', { score: 1.2, value: 1.2, category: 'recovery', recoveryPct: 5.5 }),
+    val('3', { score: 0.3, value: 0.3, category: 'recovery', recoveryPct: 1.5 }),
+    val('4', { score: 0.6, value: 0.6, category: 'acceleration', lateAccel: true }),
+    val('5', { score: 2.0, value: 2.0 }),
+    val('7', { score: 1.5, value: 1.5 }),
+    val('8', {
+      score: 0.9,
+      value: 0.9,
+      suitable: false,
+      judgement: { verdict: 'ng', reason: 'x', matches: 0, unknownKeys: [] },
+    }),
+  ],
+  rules(5, 1),
+);
+
+let n = 0;
+const row = (skillId: string | null, o: Partial<BudgetRow> = {}): BudgetRow => ({
+  key: `k${n++}`,
+  skillId,
+  name: skillId ? (skills.byId(skillId)?.name ?? '') : '?',
+  hintLv: 0,
+  cost: null,
+  screenCost: null,
+  reviewed: true,
+  owned: false,
+  required: false,
+  ...o,
+});
+
+describe('normalizeSkillName', () => {
+  it('공백·가운뎃점 제거, ◯ → ○, NFKC·소문자', () => {
+    expect(normalizeSkillName(' 코너 회복◯ ')).toBe('코너회복○');
+    expect(normalizeSkillName('ＡＢ·c')).toBe('abc');
+  });
+});
+
+describe('parsePurchaseScreen', () => {
+  it('이름 + 힌트 Lv + 비용(같은 줄)', () => {
+    const [r] = parsePurchaseScreen('코너 회복○ Lv3 140', SKILLS);
+    expect(r).toMatchObject({ skillId: '1', hintLv: 3, screenCost: 140, line: 0 });
+  });
+
+  it('긴 이름이 이긴다(코너 회복○ > 회복○)', () => {
+    const reads = parsePurchaseScreen('코너 회복○ 200', SKILLS);
+    expect(reads.map((r) => r.skillId)).toEqual(['1']);
+  });
+
+  it('비용·힌트가 아래 줄에 있으면 다음 스킬 이름 전까지 읽는다', () => {
+    const reads = parsePurchaseScreen(
+      ['직선 가속', '힌트 Lv 2', '128', '꼬리 잡기', '120'],
+      SKILLS,
+    );
+    expect(reads).toMatchObject([
+      { skillId: '4', hintLv: 2, screenCost: 128 },
+      { skillId: '5', hintLv: null, screenCost: 120 },
+    ]);
+  });
+
+  it('한 줄에 스킬 2개(2열 배치)를 모두 잡는다', () => {
+    const reads = parsePurchaseScreen('직선 가속 Lv1 144   꼬리 잡기 Lv2 96', SKILLS);
+    expect(reads).toMatchObject([
+      { skillId: '4', hintLv: 1, screenCost: 144 },
+      { skillId: '5', hintLv: 2, screenCost: 96 },
+    ]);
+  });
+
+  it('한 줄에 2개, 숫자는 아래 줄에 순서대로', () => {
+    const reads = parsePurchaseScreen(['직선 가속    꼬리 잡기', 'Lv1  Lv3', '144   84'], SKILLS);
+    expect(reads).toMatchObject([
+      { skillId: '4', hintLv: 1, screenCost: 144 },
+      { skillId: '5', hintLv: 3, screenCost: 84 },
+    ]);
+  });
+
+  it('같은 이름이 여럿이면 구입 가능한 쪽, 그래도 여럿이면 null + options', () => {
+    expect(parsePurchaseScreen('최고의 기세 240', SKILLS)[0]).toMatchObject({
+      skillId: '7',
+      options: ['7'],
+    });
+    const twins = [
+      { id: 'a', name: '같은 이름', cost: 100 },
+      { id: 'b', name: '같은 이름', cost: 120 },
+    ];
+    expect(parsePurchaseScreen('같은 이름', twins)[0]).toMatchObject({
+      skillId: null,
+      options: ['a', 'b'],
+    });
+  });
+
+  it('스킬 이름이 없는 줄은 건너뛴다', () => {
+    expect(parsePurchaseScreen('스킬 Pt 1234\n습득', SKILLS)).toEqual([]);
+  });
+});
+
+describe('비용', () => {
+  it('hintCost: 힌트 할인 + 상태 할인, 내림', () => {
+    expect(hintCost(200, 0)).toBe(200);
+    expect(hintCost(200, 3)).toBe(140);
+    expect(hintCost(170, 5, 10)).toBe(85);
+    expect(hintCost(153, 1, 4)).toBe(131);
+    expect(hintCost(200, 6)).toBeNull();
+    expect(hintCost(200, null)).toBeNull();
+    expect(hintCost(200, 1, 5)).toBeNull();
+  });
+
+  it('purchaseCost: 하위 단계 합산, 습득한 하위는 0, 모르는 하위 힌트는 Lv0', () => {
+    expect(purchaseCost({ base: 300, hintLv: 1 }, [{ base: 200, hintLv: 2 }])).toBe(270 + 160);
+    expect(purchaseCost({ base: 300, hintLv: 1 }, [{ base: 200, hintLv: null }])).toBe(470);
+    expect(purchaseCost({ base: 300, hintLv: 1 }, [{ base: 200, hintLv: 0, owned: true }])).toBe(
+      270,
+    );
+    expect(purchaseCost({ base: 300, hintLv: null }, [])).toBeNull();
+  });
+
+  it('costCheck', () => {
+    expect(costCheck(140, 140).status).toBe('match');
+    expect(costCheck(140, 150)).toMatchObject({ status: 'mismatch', conflict: true });
+    expect(costCheck(140, null).status).toBe('hint-only');
+    expect(costCheck(null, 140).status).toBe('unknown');
+  });
+});
+
+describe('prepareCandidates', () => {
+  it('제외 사유', () => {
+    const c = prepareCandidates(
+      [
+        row(null),
+        row('5', { reviewed: false }),
+        row('5', { hintLv: null }),
+        row('8'),
+        row('4'),
+        row('4'),
+      ],
+      { skills, profile: PROFILE },
+    );
+    expect(c.map((x) => x.reason)).toEqual([
+      'unresolved',
+      'unreviewed',
+      'duplicate',
+      'unsuitable',
+      null,
+      'duplicate',
+    ]);
+  });
+
+  it('힌트 Lv로 자동 비용, 상위 단계는 하위 비용 합산', () => {
+    const rows = [row('1', { hintLv: 2 }), row('2', { hintLv: 1 })];
+    const [lower, upper] = prepareCandidates(rows, { skills, profile: PROFILE });
+    expect(lower).toMatchObject({ cost: 160, autoCost: true });
+    expect(upper).toMatchObject({ cost: 270 + 160, autoCost: true });
+    // 상태 할인 10%
+    const [, upper10] = prepareCandidates(rows, { skills, profile: PROFILE, discount: 10 });
+    expect(upper10!.cost).toBe(240 + 140);
+  });
+
+  it('습득한 하위 단계: 상위 비용에서 빠지고 가치는 증분', () => {
+    const rows = [row('1', { owned: true }), row('2', { hintLv: 0 })];
+    const c = prepareCandidates(rows, { skills, profile: PROFILE });
+    expect(c).toHaveLength(1);
+    expect(c[0]).toMatchObject({ id: '2', cost: 300, reason: null });
+    expect(c[0]!.value).toBeCloseTo(1.2 - 0.4);
+  });
+
+  it('확인 안 된 습득 행이 같은 계열에 있으면 제외', () => {
+    const c = prepareCandidates([row('1', { owned: true, reviewed: false }), row('2')], {
+      skills,
+      profile: PROFILE,
+    });
+    expect(c[0]!.reason).toBe('owned-family-unreviewed');
+  });
+
+  it('목표가 없으면 필수만 비용 확보', () => {
+    const c = prepareCandidates([row('5'), row('7', { required: true })], {
+      skills,
+      profile: null,
+    });
+    expect(c.map((x) => [x.reason, x.unvaluedRequired])).toEqual([
+      ['no-goal', false],
+      [null, true],
+    ]);
+  });
+
+  it('값·비율에 NaN이 없다', () => {
+    const c = prepareCandidates([row('5', { cost: 0 }), row('4')], { skills, profile: PROFILE });
+    for (const x of c) {
+      expect(Number.isNaN(x.value)).toBe(false);
+      expect(x.ratio === null || Number.isFinite(x.ratio)).toBe(true);
+    }
+    expect(c[0]!.ratio).toBeNull();
+  });
+});
+
+describe('optimizeBudget', () => {
+  const item = (
+    id: string,
+    group: string,
+    cost: number,
+    value: number,
+    o: Partial<OptimizeItem> = {},
+  ): OptimizeItem => ({
+    id,
+    group,
+    cost,
+    value,
+    reason: null,
+    required: false,
+    unvaluedRequired: false,
+    ...o,
+  });
+
+  it('계열에서 하나만, 가치 합 최대(탐욕법과 다름)', () => {
+    const res = optimizeBudget(
+      [
+        item('a', 'g1', 60, 1),
+        item('b', 'g2', 50, 0.9),
+        item('c', 'g3', 50, 0.9),
+        item('d', 'g2', 100, 1.5),
+      ],
+      100,
+    );
+    expect(res.ok && res.items.map((x) => x.id).sort()).toEqual(['b', 'c']);
+  });
+
+  it('필수는 가치가 없어도 비용을 먼저 확보', () => {
+    const res = optimizeBudget(
+      [
+        item('r', 'g1', 80, NaN, { value: null, required: true, unvaluedRequired: true }),
+        item('a', 'g2', 50, 2),
+      ],
+      100,
+    );
+    expect(res.ok && res.items.map((x) => x.id)).toEqual(['r']);
+    expect(res.ok && res.why).toEqual({ r: 'required' });
+  });
+
+  it('오류 코드', () => {
+    expect(optimizeBudget([], 20001)).toMatchObject({ error: { code: 'invalid-points' } });
+    expect(
+      optimizeBudget([item('a', 'g', 10, 1, { required: true, reason: 'unsuitable' })], 100),
+    ).toMatchObject({
+      error: { code: 'required-invalid', id: 'a' },
+    });
+    expect(optimizeBudget([item('a', 'g', 150, 1, { required: true })], 100)).toMatchObject({
+      error: { code: 'required-over', required: 150, short: 50 },
+    });
+    expect(
+      optimizeBudget(
+        [item('a', 'g', 10, 1, { required: true }), item('b', 'g', 10, 1, { required: true })],
+        100,
+      ),
+    ).toMatchObject({ error: { code: 'required-same-family' } });
+  });
+
+  it('균형: 회복 목표를 채우는 조합 중 가치 최대', () => {
+    const rows = [
+      item('speed', 'g1', 100, 3),
+      item('speed2', 'g2', 100, 2.5),
+      item('heal', 'g3', 100, 0.5, { recoveryPct: 5.5 }),
+    ];
+    const off = optimizeBudget(rows, 200);
+    expect(off.ok && off.items.map((x) => x.id).sort()).toEqual(['speed', 'speed2']);
+    const on = optimizeBudget(rows, 200, { recovery: { minPct: 5, ownedPct: 0 } });
+    expect(on.ok && on.items.map((x) => x.id).sort()).toEqual(['heal', 'speed']);
+    expect(on.ok && on.why).toEqual({ speed: 'value', heal: 'recovery' });
+    expect(on.ok && on.balanceMet).toBe(true);
+  });
+
+  it('균형: 습득 스킬로 이미 채웠으면 가치만 본다', () => {
+    const rows = [item('speed', 'g1', 100, 3), item('heal', 'g3', 100, 0.5, { recoveryPct: 5.5 })];
+    const on = optimizeBudget(rows, 100, { recovery: { minPct: 5, ownedPct: 5.5 } });
+    expect(on.ok && on.items.map((x) => x.id)).toEqual(['speed']);
+    expect(on.ok && on.balance).toEqual([
+      { kind: 'recovery', required: 5, actual: 5.5, met: true },
+    ]);
+  });
+
+  it('균형: 가속 최소 개수', () => {
+    const rows = [item('speed', 'g1', 100, 3), item('acc', 'g2', 100, 0.4, { lateAccel: true })];
+    const on = optimizeBudget(rows, 100, { acceleration: { minCount: 1, ownedCount: 0 } });
+    expect(on.ok && on.items.map((x) => x.id)).toEqual(['acc']);
+    expect(on.ok && on.why).toEqual({ acc: 'acceleration' });
+  });
+
+  it('균형을 채울 수 없으면 가치 최대 조합 + 미충족 표시', () => {
+    const rows = [item('speed', 'g1', 100, 3), item('heal', 'g3', 300, 0.5, { recoveryPct: 3.5 })];
+    const on = optimizeBudget(rows, 200, { recovery: { minPct: 5, ownedPct: 0 } });
+    expect(on.ok && on.items.map((x) => x.id)).toEqual(['speed']);
+    expect(on.ok && on.balanceMet).toBe(false);
+    expect(on.ok && on.balance[0]).toEqual({
+      kind: 'recovery',
+      required: 5,
+      actual: 0,
+      met: false,
+    });
+  });
+});
+
+describe('planBudget · 균형 경고', () => {
+  it('balanceTargets: 켜진 회복·가속 규칙과 습득분', () => {
+    expect(balanceTargets(PROFILE, ['3'])).toEqual({
+      recovery: { minPct: 5, ownedPct: 1.5 },
+      acceleration: { minCount: 1, ownedCount: 0 },
+    });
+    expect(balanceTargets(profileOf([], rules(5, 1, false)), [])).toEqual({});
+  });
+
+  it('회복·가속을 채운 추천과 이유', () => {
+    const rows = [row('5'), row('7'), row('1'), row('4'), row('3')];
+    const plan = planBudget(rows, 700, { skills, profile: PROFILE });
+    expect(plan.result.ok).toBe(true);
+    if (!plan.result.ok) return;
+    // 균형 없이: 꼬리 잡기 + 최고의 기세 + 직선 가속(가치 4.1) — 회복 0%
+    // 균형: 코너 회복○ 3.5% + 회복○ 1.5% = 5%, 직선 가속 1개, 남은 Pt로 꼬리 잡기
+    expect(plan.result.items.map((x) => x.id).sort()).toEqual(['1', '3', '4', '5']);
+    expect(plan.result.why).toMatchObject({
+      [rows[0]!.key]: 'value',
+      [rows[2]!.key]: 'recovery',
+      [rows[3]!.key]: 'acceleration',
+    });
+    expect(plan.result.balanceMet).toBe(true);
+    expect(plan.report?.ok).toBe(true);
+  });
+
+  it('포인트가 모자라면 균형 경고(회복 부족)', () => {
+    const rows = [row('5'), row('1'), row('4')];
+    const plan = planBudget(rows, 290, { skills, profile: PROFILE });
+    expect(plan.result.ok).toBe(true);
+    if (!plan.result.ok) return;
+    expect(plan.result.balanceMet).toBe(false);
+    const rec = plan.result.balance.find((b) => b.kind === 'recovery')!;
+    expect(rec.met).toBe(false);
+    // evaluateBalance도 같은 실패를 알린다
+    expect(plan.report?.rules.find((r) => r.ruleId === 'recovery')?.status).toBe('fail');
+  });
+
+  it('균형을 끄면 경고 없이 가치 최대', () => {
+    const rows = [row('5'), row('1'), row('4')];
+    const plan = planBudget(rows, 290, { skills, profile: PROFILE, balance: false });
+    expect(plan.result.ok && plan.result.balance).toEqual([]);
+    expect(plan.result.ok && plan.result.items.map((x) => x.id).sort()).toEqual(['4', '5']);
+  });
+});
+
+describe('joinOcrRows', () => {
+  const f = (text: string, x0: number, y0: number, h = 20) => ({
+    text,
+    bbox: { x0, y0, x1: x0 + 100, y1: y0 + h },
+  });
+  it('같은 높이의 2열 조각을 왼쪽부터 한 줄로 묶어 파서가 둘 다 읽는다', () => {
+    const rows = joinOcrRows([
+      f('꼬리 잡기', 400, 102),
+      f('직선 가속', 10, 100),
+      f('Lv1', 10, 130),
+      f('Lv2', 400, 131),
+      f('144', 10, 160),
+      f('96', 400, 158),
+    ]);
+    expect(rows).toEqual(['직선 가속   꼬리 잡기', 'Lv1   Lv2', '144   96']);
+    expect(parsePurchaseScreen(rows, SKILLS)).toMatchObject([
+      { skillId: '4', hintLv: 1, screenCost: 144 },
+      { skillId: '5', hintLv: 2, screenCost: 96 },
+    ]);
+  });
+});

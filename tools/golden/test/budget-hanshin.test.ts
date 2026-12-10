@@ -1,0 +1,173 @@
+/**
+ * 골든 대조(전 과정): 목표 = cm39(한신 잔디 2200m), 평가기 = 수집 마신차만, 균형 끔.
+ * 새 파이프라인(buildGoalProfile → planBudget)이 legacy preparePurchases + optimizePurchases와 같은 추천을 내는지.
+ * 조건 판정의 의도된 수정(자기 페널티 스킬 제외, conditions.test.ts 참고)으로 갈리는 스킬이 든 케이스(3개)는 건너뛴다.
+ */
+import { describe, expect, it } from 'vitest';
+import { buildGoalProfile, createMarginsValuator } from '@uma/domain/goal';
+import { planBudget, type BudgetRow } from '@uma/domain/budget';
+import { buildSkillIndex } from '@uma/domain/skills';
+import type { CourseFile, MarginsFile } from '@uma/schema/data';
+import type { Goal } from '@uma/schema/goal';
+import { competitionsFile, readJson, skillDetailsFile, skillIndexFile } from './load.ts';
+
+interface Case {
+  eventId: string;
+  style: '1' | '2' | '3' | '4';
+  budget: number;
+  rows: {
+    id: string;
+    name: string;
+    cost: number;
+    reviewed: boolean;
+    owned: boolean;
+    required: boolean;
+  }[];
+  prepared: { id: string; value: number | null; reason: string }[];
+  expected:
+    | { ok: true; ids: string[]; cost: number; value: number; remaining: number }
+    | { ok: false; error: string };
+}
+
+const golden = readJson<{ cases: Case[] }>('fixtures/golden/mckp-hanshin.json');
+const detailsFile = skillDetailsFile();
+const index = buildSkillIndex(skillIndexFile(), detailsFile);
+const details = new Map(detailsFile.items.map((d) => [d.id, d]));
+const competitions = competitionsFile().items;
+const margins = readJson<MarginsFile>('packages/data/generated/margins/10906.json');
+const course = readJson<CourseFile>('packages/data/generated/courses/10906.json').course;
+
+const goal = (pace: Goal['pace']): Goal => ({
+  id: 'g',
+  name: '한신 2200',
+  target: { kind: 'competition', competitionId: 'cm39' },
+  pace,
+  runnerCardId: null,
+  adjustments: { required: [], excluded: [], weights: {} },
+  balance: null,
+  valuator: 'auto',
+  createdAt: '',
+  updatedAt: '',
+});
+
+const profiles = new Map(
+  (['1', '2', '3', '4'] as const).map((p) => [
+    p,
+    buildGoalProfile(
+      goal(p),
+      { skills: index.all, details, competitions, course, margins },
+      { valuator: createMarginsValuator(margins) },
+    )!,
+  ]),
+);
+
+/** legacy 조건 판정 결과(적합 여부)와 새 판정이 다른 스킬 — 의도된 수정 */
+const legacyFit = (c: Case, id: string) =>
+  !/조건 불일치|금지/.test(c.prepared.find((p) => p.id === id)?.reason ?? '');
+
+const round = (v: number) => Math.round(v * 1e6) / 1e6;
+
+describe('구입장 전 과정 골든(한신 2200, 균형 끔)', () => {
+  it('케이스 32개', () => expect(golden.cases).toHaveLength(32));
+
+  let compared = 0;
+  golden.cases.forEach((c, i) => {
+    it(`case ${i} (각질 ${c.style})`, () => {
+      const profile = profiles.get(c.style)!;
+      const rows: BudgetRow[] = c.rows.map((r, k) => ({
+        key: `r${k}`,
+        skillId: r.id,
+        name: r.name,
+        hintLv: null,
+        cost: r.cost,
+        screenCost: null,
+        reviewed: r.reviewed,
+        owned: r.owned,
+        required: r.required,
+      }));
+      const differs = c.rows.some((r) => {
+        if (r.owned) return false; // 습득 행은 판정과 무관(같은 계열 차감에만 쓰임)
+        const v = profile.skills[profile.index[r.id]!]!;
+        return v.suitable !== legacyFit(c, r.id);
+      });
+      if (differs) return; // 판정 수정으로 갈리는 케이스(아래에서 개수 확인)
+      compared++;
+      const plan = planBudget(rows, c.budget, { skills: index, profile, balance: false });
+      // 행별 증분 가치가 같다(값 없음 = null)
+      for (const p of c.prepared) {
+        const cand = plan.candidates.find((x) => x.id === p.id)!;
+        if (!p.reason) expect(cand.value == null ? null : round(cand.value)).toBe(p.value);
+        expect(cand.reason == null).toBe(!p.reason);
+      }
+      const res = plan.result;
+      if (!c.expected.ok) {
+        expect(res.ok).toBe(false);
+        if (!res.ok) expect(res.error.code).toBe('required-invalid');
+        return;
+      }
+      expect(res.ok).toBe(true);
+      if (!res.ok) return;
+      expect(res.items.map((x) => x.id).sort()).toEqual(c.expected.ids);
+      expect(res.cost).toBe(c.expected.cost);
+      expect(round(res.value)).toBe(c.expected.value);
+      expect(res.remaining).toBe(c.expected.remaining);
+    });
+  });
+
+  it('판정 수정으로 빠진 케이스는 소수다', () => {
+    expect(compared).toBeGreaterThanOrEqual(29);
+  });
+});
+
+describe('대도주(escape) — 현행 NaN 수정', () => {
+  const profile = buildGoalProfile(goal('escape'), {
+    skills: index.all,
+    details,
+    competitions,
+    course,
+    margins,
+  })!;
+  // 구입 가능한 모든 스킬을 후보로(힌트 Lv0, 확인됨)
+  const rows: BudgetRow[] = index.all
+    .filter((s) => s.cost != null)
+    .map((s, k) => ({
+      key: `r${k}`,
+      skillId: s.id,
+      name: s.name,
+      hintLv: 0,
+      cost: null,
+      screenCost: null,
+      reviewed: true,
+      owned: false,
+      required: false,
+    }));
+
+  it('각질 조건이 있는 스킬도 도주로 판정되어 계산 대상이 된다', () => {
+    const plan = planBudget(rows, 1500, { skills: index, profile });
+    const usable = plan.candidates.filter((c) => c.reason == null);
+    expect(usable.length).toBeGreaterThan(100);
+    // 도주 전용 스킬(예: 도주 직선 계열)이 '조건 불일치'로 모두 빠지지 않는다
+    const escapeOnly = plan.candidates.filter((c) => {
+      const s = index.byId(c.id)!;
+      return s.conditionGroups.some((g) => /running_style==1/.test(g.precondition + g.condition));
+    });
+    expect(escapeOnly.some((c) => c.reason == null)).toBe(true);
+  });
+
+  it('값·비율·결과에 NaN이 없다', () => {
+    for (const balance of [true, false]) {
+      const plan = planBudget(rows, 1500, { skills: index, profile, balance });
+      for (const c of plan.candidates) {
+        expect(Number.isNaN(c.value ?? 0)).toBe(false);
+        expect(Number.isNaN(c.ratio ?? 0)).toBe(false);
+        expect(Number.isNaN(c.cost ?? 0)).toBe(false);
+      }
+      expect(plan.result.ok).toBe(true);
+      if (!plan.result.ok) continue;
+      expect(Number.isFinite(plan.result.value)).toBe(true);
+      expect(plan.result.cost).toBeLessThanOrEqual(1500);
+      expect(plan.result.items.length).toBeGreaterThan(0);
+      expect(Number.isNaN(plan.report!.value)).toBe(false);
+    }
+  });
+});
