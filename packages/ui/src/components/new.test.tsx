@@ -47,6 +47,22 @@ describe('Drawer', () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it('docked: 열린 동안 html에 표시를 달아 본문 폭을 줄인다', () => {
+    function Host() {
+      const [open, setOpen] = useState(true);
+      return (
+        <Drawer open={open} onClose={() => setOpen(false)} title="상세" docked>
+          <button>편집</button>
+        </Drawer>
+      );
+    }
+    render(<Host />);
+    expect(document.documentElement.hasAttribute('data-drawer-docked')).toBe(true);
+    expect(screen.getByRole('dialog').classList.contains('uma-drawer--docked')).toBe(true);
+    esc();
+    expect(document.documentElement.hasAttribute('data-drawer-docked')).toBe(false);
+  });
+
   it('드로어 위 확인 대화상자: ESC는 대화상자만 닫는다', () => {
     function Host() {
       const [confirm, setConfirm] = useState(false);

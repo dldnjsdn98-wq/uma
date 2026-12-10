@@ -119,3 +119,18 @@ await media.release(info.id, `receipts:${workId}`); // 소유자가 모두 놓�
 - 백업: 각 기능의 BackupSlice가 자기 사진을 `media`로 내보내고, 복원 때 `releaseOwners('<기능 id>:')` 후 `put(blob, { id, owner, createdAt })`으로 넣는다(같은 id가 있으면 소유자만 더한다). 예: `packages/features/screens/src/actions.ts`
 - `gc()`: 소유자 없는 사진과 정보 없이 남은 Blob(쓰다가 끊긴 경우)을 지운다. 유지보수용.
 - 테스트: `createMediaStore(storage, { codec })`로 이미지 해석기를 주입한다(`src/media.test.ts`).
+
+## ZIP 백업 (T02)
+
+```ts
+import { exportBackup, importBackup, unpackBackup, restoreBackup } from '@uma/storage';
+
+const { blob, fileName, manifest } = await exportBackup(backupSlices(), { only: ['collection'] }); // 인자공방-백업-보유목록-2026-12-10.zip
+await importBackup(backupSlices(), file); // 풀기 → 검증 → 교체
+// 화면에서 확인을 받을 때: const backup = await unpackBackup(file); …확인… await restoreBackup(slices, backup, { only });
+```
+
+- 구성: `manifest.json` + `data/<sliceId>.json`(`{ version, data, media: [path] }`) + `media/<sliceId>/<path>`(사진은 압축하지 않고 그대로).
+- 내보내기는 스트리밍으로 묶는다(사진을 하나씩 읽어 넘김). 가져오기 한도 `BACKUP_LIMITS`(파일 5만 개, 풀었을 때 2GB, JSON 하나 256MB)를 넘으면 거부한다.
+- media 경로는 `isSafeMediaPath`(상대 경로, 영문·숫자·`._-`, `..` 금지)를 지켜야 한다. JSON의 `__proto__` 키는 거부한다.
+- 현행(레거시) 백업 형식은 읽지 않는다(결정 16).

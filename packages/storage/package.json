@@ -12,6 +12,7 @@
   "dependencies": {
     "@uma/core": "workspace:*",
     "@uma/schema": "workspace:*",
+    "fflate": "^0.8.4",
     "idb": "^8.0.4",
     "zod": "^4.6.7"
   }

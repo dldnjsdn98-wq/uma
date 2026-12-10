@@ -659,6 +659,16 @@ button.uma-image-card {
 .uma-drawer-scrim {
   display: none;
 }
+/* docked: 넓은 화면에서 본문 옆 패널(본문 폭을 드로어만큼 줄임) */
+@media (min-width: 1024px) {
+  html[data-drawer-docked] .uma-shell-main {
+    padding-inline-end: calc(var(--uma-drawer-w) + var(--uma-space-4));
+  }
+  .uma-drawer--docked {
+    top: calc(var(--uma-topbar-h) + var(--uma-space-2));
+    box-shadow: none;
+  }
+}
 .uma-popover-anchor {
   position: relative;
   display: inline-flex;

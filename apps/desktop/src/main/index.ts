@@ -19,6 +19,7 @@ import electronUpdater from 'electron-updater';
 import { BRIDGE_ARG, IPC, type BridgeFileFilter } from '@uma/platform/bridge';
 import type { AppFolderKind, AppFolders, UpdateStatus } from '@uma/platform';
 import { getTheme, DEFAULT_THEME_ID } from '@uma/ui/tokens';
+import { registerBackupFolderIpc } from './backup-folder.ts';
 import {
   APP_ENTRY,
   APP_ORIGIN,
@@ -278,6 +279,9 @@ function registerIpc(): void {
       }),
     );
   });
+
+  // 자동 백업 폴더(T02): T17 폴더 설정의 backup 경로
+  registerBackupFolderIpc(handle, () => getFolder('backup'));
 
   handle(IPC.notify, (_e, req: { title: string; body?: string }) => {
     if (!Notification.isSupported()) return false;
