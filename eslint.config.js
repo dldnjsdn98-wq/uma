@@ -40,6 +40,8 @@ export default tseslint.config(
       'test-results/**',
       'playwright-report/**',
       'tools/lint-tests/fixtures/**',
+      // Capacitor 네이티브 프로젝트(Gradle·Kotlin, 복사된 웹 번들 포함)
+      'apps/android/android/**',
     ],
   },
   js.configs.recommended,

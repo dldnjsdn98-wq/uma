@@ -15,6 +15,7 @@
     "@uma/feature-example": "workspace:*",
     "@uma/feature-future": "workspace:*",
     "@uma/feature-goal": "workspace:*",
+    "@uma/feature-deck": "workspace:*",
     "@uma/feature-guides": "workspace:*",
     "@uma/feature-import": "workspace:*",
     "@uma/feature-receipts": "workspace:*",

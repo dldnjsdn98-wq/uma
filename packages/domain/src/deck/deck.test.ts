@@ -1,0 +1,503 @@
+import { describe, expect, it } from 'vitest';
+import type { Support, SupportPerformanceSlim, SkillIndexItem } from '@uma/schema/data';
+import type { GoalProfile, SkillValuation } from '@uma/schema/goal';
+import { buildSkillIndex } from '../skills/index.ts';
+import {
+  acquisition,
+  balancedDeck,
+  buildCandidates,
+  designFactorDeck,
+  extraCandidates,
+  factorBenefit,
+  fixedScore,
+  fixedSkillValues,
+  goalSkillValues,
+  DECK_CORE,
+  LEGACY_WEIGHTS,
+  mainDeckWarnings,
+  supportSkills,
+  type DeckCandidate,
+  type DeckSkill,
+} from './index.ts';
+
+const FULL = { hint: 100, pt: 100, training: 100 };
+function cand(id: string, over: Partial<DeckCandidate> = {}): DeckCandidate {
+  return {
+    id,
+    characterId: `c${id}`,
+    type: 'speed',
+    rarity: 3,
+    owned: true,
+    step: 4,
+    skills: [],
+    perf: FULL,
+    rentalPerf: FULL,
+    ...over,
+  };
+}
+const sk = (...ids: string[]) => ids.map((id) => ({ id, route: 'hint' as const }));
+const val = (id: string, value: number, must = false): DeckSkill => ({ id, value, must });
+const ids = (r: ReturnType<typeof balancedDeck>) => r.slots.map((s) => s?.cardId ?? '');
+
+describe('balancedDeck', () => {
+  it('목표 스킬이 없는 카드는 후보에서 빠지고, 빈칸은 null', () => {
+    const r = balancedDeck([cand('1', { skills: sk('a') }), cand('2')], [val('a', 10)]);
+    expect(ids(r)).toEqual(['1', '', '', '', '', '']);
+  });
+
+  it('보유 5칸 + 대여 1칸: 미보유는 한 장만', () => {
+    const cards = ['1', '2', '3'].map((id) => cand(id, { owned: false, skills: sk(`s${id}`) }));
+    const r = balancedDeck(
+      cards,
+      ['s1', 's2', 's3'].map((id) => val(id, 10)),
+    );
+    expect(r.slots.filter(Boolean)).toHaveLength(1);
+    expect(r.slots[5]).toMatchObject({ rental: true });
+  });
+
+  it('같은 캐릭터·인자작 대상 캐릭터는 함께 쓰지 않는다', () => {
+    const cards = [
+      cand('1', { characterId: 'x', skills: sk('a') }),
+      cand('2', { characterId: 'x', skills: sk('b') }),
+      cand('3', { characterId: 'y', skills: sk('c') }),
+    ];
+    const r = balancedDeck(
+      cards,
+      ['a', 'b', 'c'].map((id) => val(id, 10)),
+      {
+        excludedCharacters: ['y'],
+      },
+    );
+    expect(r.slots.filter(Boolean)).toHaveLength(1);
+  });
+
+  it('필수 스킬은 가치와 별개로 먼저 확보한다(희소한 것 먼저)', () => {
+    const cards = [
+      cand('1', { skills: sk('big') }),
+      cand('2', { skills: sk('must1') }),
+      cand('3', { skills: sk('must2') }),
+      cand('4', { skills: sk('must2') }),
+    ];
+    const r = balancedDeck(cards, [val('big', 60), val('must1', 1, true), val('must2', 1, true)], {
+      slots: 3,
+    });
+    expect(r.slots[0]!.cardId).toBe('2'); // 희소도 1 > 0.5
+    expect(r.slots[0]!.reason).toBe('must');
+    expect(r.requiredCovered).toBe(2);
+    expect(r.missingRequired).toEqual([]);
+  });
+
+  it('같은 유형이 이미 있으면 성능 가점을 1/(1+0.35n)로 깎는다', () => {
+    const cards = [
+      cand('1', { skills: sk('a'), type: 'speed' }),
+      cand('2', { skills: sk('b'), type: 'speed' }),
+      cand('3', { skills: sk('c'), type: 'stamina', perf: { hint: 90, pt: 90, training: 90 } }),
+    ];
+    const r = balancedDeck(
+      cards,
+      ['a', 'b', 'c'].map((id) => val(id, 10)),
+      { slots: 3 },
+    );
+    // 1 먼저(동점 → id), 그다음 같은 유형인 2(감점)보다 3이 앞선다
+    expect(r.slots.slice(0, 2).map((s) => s!.cardId)).toEqual(['1', '3']);
+    const second = r.slots.find((s) => s?.cardId === '2')!;
+    expect(second.sameType).toBe(1);
+    expect(second.multiplier).toBeCloseTo(1 / 1.35);
+  });
+
+  it('이미 확보한 스킬(본체)은 새 스킬로 치지 않는다', () => {
+    const cards = [
+      cand('1', { skills: sk('a') }),
+      cand('2', { skills: sk('b'), perf: { hint: 0, pt: 0, training: 0 } }),
+    ];
+    const r = balancedDeck(cards, [val('a', 10), val('b', 10)], { covered: ['a'], slots: 2 });
+    expect(r.slots.find((s) => s?.cardId === '1')!.gains).toEqual([]);
+    expect(r.slots.find((s) => s?.cardId === '2')!.gains.map((g) => g.skillId)).toEqual(['b']);
+  });
+
+  it('고정 카드는 먼저 들어가고 나머지를 채운다', () => {
+    const cards = [cand('1', { skills: sk('a') }), cand('2', { skills: sk('b') }), cand('9')];
+    const r = balancedDeck(cards, [val('a', 50), val('b', 10)], {
+      fixed: [{ cardId: '9' }],
+      slots: 3,
+    });
+    expect(r.slots.find((s) => s?.cardId === '9')!.reason).toBe('fixed');
+    expect(r.slots.filter(Boolean)).toHaveLength(3);
+  });
+
+  it('내 돌파가 낮은 보유 카드는 풀돌 대여가 낫다면 대여 칸으로 쓴다', () => {
+    const low = { hint: 10, pt: 10, training: 10 };
+    const cards = [cand('1', { skills: sk('a'), step: 0, perf: low, rentalPerf: FULL })];
+    const r = balancedDeck(cards, [val('a', 10)]);
+    expect(r.slots[5]).toMatchObject({ cardId: '1', rental: true, step: 4 });
+  });
+
+  it('경로 계수: 이벤트 스킬을 낮게 본다', () => {
+    const cards = [
+      cand('1', { skills: [{ id: 'a', route: 'event' }] }),
+      cand('2', { skills: sk('b') }),
+    ];
+    const r = balancedDeck(cards, [val('a', 10), val('b', 9)], {
+      routeFactor: { hint: 1, event: 0.5 },
+      slots: 2,
+      weights: { skill: 100, hint: 0, pt: 0, training: 0 },
+    });
+    expect(r.slots.filter(Boolean)[0]!.cardId).toBe('2');
+  });
+
+  it('같은 분야 체감: softCap을 넘으면 decay를 곱한다', () => {
+    const cards = [cand('1', { skills: sk('a', 'b', 'c') })];
+    const skills = ['a', 'b', 'c'].map((id) => ({ ...val(id, 10), category: 'speed' as const }));
+    const r = balancedDeck(cards, skills, { diminishing: { speed: { softCap: 1, decay: 0.5 } } });
+    expect(r.slots[0]!.gains.map((g) => g.value)).toEqual([10, 5, 2.5]);
+  });
+
+  it('스탯 보정: 목표 비중이 큰 유형의 성능 가점을 올린다', () => {
+    const cards = [
+      cand('1', { skills: sk('a'), type: 'speed' }),
+      cand('2', { skills: sk('b'), type: 'wit' }),
+    ];
+    const r = balancedDeck(cards, [val('a', 10), val('b', 10)], {
+      slots: 2,
+      statBalance: 1,
+      statWeights: { speed: 0.1, stamina: 0.2, power: 0.2, guts: 0.1, wit: 0.4 },
+    });
+    expect(r.slots.filter(Boolean)[0]!.cardId).toBe('2');
+  });
+
+  it('다중 시작: 첫 카드 편향을 줄인다(필수를 더 많이 덮는 시작을 고름)', () => {
+    // 탐욕(시작 없음)은 must1+big(1)을 먼저 고르면 같은 캐릭터라 must2를 못 얻는다
+    const cards = [
+      cand('1', { characterId: 'x', skills: sk('m1', 'big') }),
+      cand('2', { characterId: 'x', skills: sk('m2') }),
+      cand('3', { characterId: 'y', skills: sk('m1') }),
+    ];
+    const r = balancedDeck(cards, [val('m1', 1, true), val('m2', 1, true), val('big', 60)], {
+      slots: 2,
+    });
+    expect(r.requiredCovered).toBe(2);
+  });
+});
+
+describe('고정 가중치(현행)', () => {
+  const base = {
+    suitable: true,
+    matches: 2,
+    required: false,
+    bookmarked: false,
+    guide: false,
+    duplicate: false,
+  };
+  it('필수 1000 / 북마크 60 / 공략 40 / 기본 5+8n, 중복 ×0.15', () => {
+    expect(fixedScore({ ...base, id: '1', required: true })).toBe(1000);
+    expect(fixedScore({ ...base, id: '1', bookmarked: true })).toBe(60);
+    expect(fixedScore({ ...base, id: '1', guide: true })).toBe(40);
+    expect(fixedScore({ ...base, id: '1' })).toBe(21);
+    expect(fixedScore({ ...base, id: '1', duplicate: true })).toBeCloseTo(3.15);
+    expect(fixedScore({ ...base, id: '1', duplicate: true, required: true })).toBe(1000);
+    expect(fixedScore({ ...base, id: '1', suitable: false, required: true })).toBe(0);
+  });
+  it('덱 가치는 60으로 자르고 필수는 must', () => {
+    const v = fixedSkillValues([
+      { ...base, id: 'r', required: true },
+      { ...base, id: 'n', suitable: false },
+    ]);
+    expect(v).toEqual([{ id: 'r', value: LEGACY_WEIGHTS.cap, must: true, category: undefined }]);
+  });
+});
+
+// ─── 목표 기반 ───────────────────────────────────────
+
+function valuation(
+  skillId: string,
+  score: number,
+  over: Partial<SkillValuation> = {},
+): SkillValuation {
+  return {
+    skillId,
+    judgement: { verdict: 'ok', reason: 'static-match', matches: 1, unknownKeys: [] },
+    suitable: true,
+    category: 'speed',
+    lateAccel: false,
+    recoveryPct: 0,
+    value: score,
+    source: 'heuristic',
+    confidence: 'estimated',
+    weight: 1,
+    score,
+    grade: score >= 5 ? 'core' : score > 0 ? 'nice' : 'none',
+    obtainable: true,
+    rank: 1,
+    zones: [],
+    reasons: [],
+    ...over,
+  };
+}
+function profile(skills: SkillValuation[]): GoalProfile {
+  return {
+    skills,
+    statProfile: {
+      weights: { speed: 0.2, stamina: 0.2, power: 0.2, guts: 0.2, wit: 0.2 },
+      order: [],
+    },
+    balance: [],
+  } as unknown as GoalProfile;
+}
+function skillItem(id: string, over: Partial<SkillIndexItem> = {}): SkillIndexItem {
+  return {
+    id,
+    name: `스킬${id}`,
+    localized: true,
+    rarity: 1,
+    category: 0,
+    inherited: false,
+    passive: false,
+    factorEligible: true,
+    cost: 100,
+    versions: [],
+    parents: [],
+    conditionGroups: [],
+    hintSupports: [],
+    eventSupports: [],
+    ...over,
+  };
+}
+function support(id: string, hint: string[], over: Partial<Support> = {}): Support {
+  return {
+    id,
+    characterId: `c${id}`,
+    name: id,
+    title: null,
+    nameJa: id,
+    titleJa: '',
+    rarity: 3,
+    type: 'speed',
+    hintSkills: hint,
+    eventSkills: [],
+    dates: { krDate: null, krEstimated: null, jpDate: null },
+    ...over,
+  };
+}
+const perf = (id: string, v: number): SupportPerformanceSlim => ({
+  id,
+  rarity: 3,
+  maxLevel: 50,
+  levels: [30, 35, 40, 45, 50],
+  values: {
+    hintLevel: [v, v, v, v, v],
+    hintRate: [v, v, v, v, v],
+    skillPt: [v, v, v, v, v],
+    initialPt: [v, v, v, v, v],
+    race: [v, v, v, v, v],
+    training: [v * 0.5, v * 0.6, v * 0.7, v * 0.8, v],
+    friendship: [v, v, v, v, v],
+    motivation: [v, v, v, v, v],
+    specialty: [v, v, v, v, v],
+    bond: [v, v, v, v, v],
+  },
+});
+const file = <T>(items: T[]) => ({ schemaVersion: 1 as const, meta: { sources: [] }, items });
+
+describe('goalSkillValues', () => {
+  const p = profile([
+    valuation('a', 10),
+    valuation('b', 1),
+    valuation('req', 0, { grade: 'required' }),
+    valuation('ng', 9, { suitable: false }),
+    valuation('uniq', 9, { obtainable: false }),
+  ]);
+  it('적합·획득 가능 스킬만, 필수 등급은 must', () => {
+    const v = goalSkillValues(p, () => true);
+    expect(v.map((s) => s.id)).toEqual(['a', 'b', 'req']);
+    expect(v.find((s) => s.id === 'req')!.must).toBe(true);
+  });
+  it('북마크는 최고 점수의 절반까지 올리고, 제외·본육성 중복을 반영', () => {
+    const v = goalSkillValues(p, () => true, {
+      bookmarked: new Set(['b']),
+      duplicate: new Set(['b']),
+    });
+    expect(v.find((s) => s.id === 'b')!.value).toBeCloseTo(10 * 0.5 * 0.15);
+    const ex = goalSkillValues(p, () => true, { excluded: new Set(['a']) });
+    expect(ex.some((s) => s.id === 'a')).toBe(false);
+  });
+
+  it('덱 핵심 대상: 흰 인자 대상 안에서 최고 점수의 절반 이상, 가치 ×boost', () => {
+    const v = goalSkillValues(p, () => true);
+    const a = v.find((s) => s.id === 'a')!;
+    expect(a).toMatchObject({ core: true, noDecay: true, value: 10 * DECK_CORE.boost });
+    expect(v.find((s) => s.id === 'b')!.core).toBe(false);
+    expect(v.find((s) => s.id === 'req')!.core).toBe(true); // 필수는 항상 대상
+  });
+
+  it('금색(흰 인자 대상 아님) 가치의 일부를 하위 스킬에 넘긴다', () => {
+    const gold = profile([valuation('gold', 20), valuation('white', 1)]);
+    const v = goalSkillValues(gold, (id) => id !== 'gold', {
+      upper: (id) => (id === 'white' ? ['gold'] : []),
+    });
+    expect(v.map((s) => s.id)).toEqual(['white']);
+    expect(v[0]!.value).toBeCloseTo(20 * DECK_CORE.upperShare * DECK_CORE.boost);
+  });
+});
+
+describe('designFactorDeck', () => {
+  const index = buildSkillIndex(
+    file([
+      skillItem('a'),
+      skillItem('b'),
+      skillItem('c'),
+      skillItem('d'),
+      skillItem('e', { factorEligible: false }),
+      skillItem('inn'),
+    ]),
+  );
+  const supports = [
+    support('11', ['a']),
+    support('12', ['b'], { characterId: 'c11' }), // 11과 같은 캐릭터
+    support('13', ['c']),
+    support('14', ['b']),
+  ];
+  const performance = supports.map((s) => perf(s.id, 10));
+  const owned = new Set(['11', '12']);
+  const p = profile([
+    valuation('a', 10),
+    valuation('b', 9),
+    valuation('c', 8),
+    valuation('d', 7),
+    valuation('e', 6),
+    valuation('inn', 5),
+  ]);
+  const run = (over = {}) =>
+    designFactorDeck(
+      {
+        supports,
+        performance,
+        index,
+        basis: 'mine',
+        ownership: {
+          hasSupport: (id) => owned.has(id),
+          supportLB: (id) => (owned.has(id) ? 2 : undefined),
+        },
+        trainee: { characterId: 'zz', innate: ['inn'] },
+        ...over,
+      },
+      p,
+    );
+
+  it('카드별 얻는 목표 스킬과 확보 리포트', () => {
+    const r = run();
+    const cards = r.slots.filter((s) => s != null);
+    expect(cards.map((s) => s.cardId).sort()).toEqual(['11', '14']);
+    expect(cards.find((s) => s.cardId === '11')!.gains.map((g) => g.skillId)).toEqual(['a']);
+    const status = Object.fromEntries(r.coverage.targets.map((t) => [t.skillId, t.status]));
+    // b: 보유 12는 11과 같은 캐릭터라 미보유 14를 대여(b 9 > c 8), c는 대여 후보로 남음
+    expect(status).toEqual({ a: 'deck', b: 'deck', c: 'rental', d: 'inherit', inn: 'body' });
+    expect(r.coverage.covered).toBe(3);
+    expect(r.coverage.ratio).toBeCloseTo(3 / 5);
+    expect(r.coverage.byStatus.inherit).toBe(1);
+  });
+
+  it('흰 인자 대상이 아닌 스킬은 대상·후보에서 빠진다', () => {
+    const r = run();
+    expect(r.coverage.targets.some((t) => t.skillId === 'e')).toBe(false);
+    expect(r.skills.some((s) => s.id === 'e')).toBe(false);
+  });
+
+  it('targetSkills는 필수로 확보한다', () => {
+    const r = run({ targetSkills: ['c'] });
+    expect(r.slots.some((s) => s?.cardId === '13')).toBe(true);
+    expect(r.missingRequired).toEqual([]);
+    expect(r.coverage.targets.find((t) => t.skillId === 'c')).toMatchObject({
+      must: true,
+      status: 'deck',
+    });
+  });
+
+  it('내 돌파 기준이면 보유 카드 성능이 돌파만큼 낮다', () => {
+    const r = run();
+    const c11 = r.candidates.find((c) => c.id === '11')!;
+    expect(c11.step).toBe(2);
+    expect(c11.perf!.training).toBeLessThan(c11.rentalPerf.training!);
+    const max = run({ basis: 'max' }).candidates.find((c) => c.id === '11')!;
+    expect(max.perf).toEqual(max.rentalPerf);
+  });
+
+  it('고정 가중치 모드도 같은 입력으로 돈다', () => {
+    const r = run({ weighting: 'fixed' });
+    expect(r.skills.every((s) => s.value <= LEGACY_WEIGHTS.cap)).toBe(true);
+    expect(r.slots.some(Boolean)).toBe(true);
+  });
+
+  it('추가 후보: 덱에 없는 스킬을 주는 카드(덱 캐릭터 제외)', () => {
+    const r = run();
+    const extra = extraCandidates(r, r.candidates, r.skills, { traineeCharacterId: 'zz' });
+    expect(extra.map((x) => x.cardId)).toEqual(['13']); // 12는 11과 같은 캐릭터
+  });
+
+  it('R·SR은 기본 제외, 옵션으로 포함', () => {
+    const withR = [...supports, support('21', ['d'], { rarity: 1 })];
+    const perfR = [...performance, { ...perf('21', 5), rarity: 1 }];
+    expect(
+      buildCandidates({
+        supports: withR,
+        performance: perfR,
+        ownership: { hasSupport: () => true, supportLB: () => 4 },
+        basis: 'mine',
+      }).some((c) => c.id === '21'),
+    ).toBe(false);
+    expect(
+      buildCandidates({
+        supports: withR,
+        performance: perfR,
+        ownership: { hasSupport: () => true, supportLB: () => 4 },
+        basis: 'mine',
+        includeLowerRarity: true,
+      }).some((c) => c.id === '21'),
+    ).toBe(true);
+  });
+});
+
+describe('본육성 덱·인자 비교', () => {
+  it('서포트 스킬은 힌트·이벤트 둘 다면 힌트로 한 번', () => {
+    expect(supportSkills({ hintSkills: ['a', 'b'], eventSkills: ['b', 'c'] })).toEqual([
+      { id: 'a', route: 'hint' },
+      { id: 'b', route: 'hint' },
+      { id: 'c', route: 'event' },
+    ]);
+  });
+
+  it('경고: 빈칸·캐릭터 중복·주자와 같은 캐릭터·1~5번 미보유', () => {
+    const chars: Record<string, string> = { '1': 'x', '2': 'x', '3': 'r', '4': 'y' };
+    const w = mainDeckWarnings(['1', '2', '3', null, '4', '9'], {
+      owned: (id) => id !== '4',
+      characterOf: (id) => chars[id] ?? null,
+      runnerCharacterId: 'r',
+    });
+    expect(w).toEqual([
+      { code: 'duplicate-character', slot: 1, other: 0 },
+      { code: 'runner-character', slot: 2 },
+      { code: 'empty', slot: 3 },
+      { code: 'unowned', slot: 4 },
+    ]);
+  });
+
+  it('인자 이득: 본체 고정 / 본육성 중복(계열) / 우선 / 경로 없음', () => {
+    const index = buildSkillIndex(
+      file([
+        skillItem('a'),
+        skillItem('b', { versions: ['b2'] }),
+        skillItem('b2', { versions: ['b'] }),
+        skillItem('c'),
+        skillItem('d'),
+      ]),
+    );
+    const factor = acquisition([support('1', ['a', 'b', 'c'])]);
+    const main = acquisition([support('2', ['b2'])], {
+      id: '100101',
+      skills: { unique: [], innate: ['a'], awakening: [], event: [], evolution: [] },
+    });
+    expect(factorBenefit('a', factor, main, index)).toBe('fixed');
+    expect(factorBenefit('b', factor, main, index)).toBe('main-dup');
+    expect(factorBenefit('c', factor, main, index)).toBe('priority');
+    expect(factorBenefit('d', factor, main, index)).toBe('no-route');
+  });
+});

@@ -1,0 +1,14 @@
+{
+  "appId": "kr.gongbang.uma",
+  "appName": "인자 공방",
+  "webDir": "dist",
+  "android": {
+    "path": "android",
+    "allowMixedContent": false,
+    "captureInput": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

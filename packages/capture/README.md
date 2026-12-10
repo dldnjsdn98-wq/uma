@@ -35,6 +35,8 @@ await pipeline.run(); // pause() · resume() · stop()
 | `FrameSource`, `Frame`, `ScreenKind`, `RecognitionEvent`, `ScreenProfile` …                 | `@uma/schema/capture` 재수출                                                                                           |
 | `createSampler(source, { fps, skipSimilar, threshold, keepAliveMs })`                       | 프레임 시각 기준 초당 fps장, 16×16 서명 차이가 작으면 건너뜀(2초마다 한 장은 통과 — 다수결 표). 건너뛴 프레임은 닫는다 |
 | `arraySource`, `imageFileSource`, `videoFileSource`                                         | 메모리 RGBA(측정·테스트) / 이미지 파일 / 녹화 영상(seek로 결정적 추출, CAP-06)                                         |
+| `androidFrameSource(port, { label, timeoutMs, decode })` (`@uma/capture/android`)           | 안드로이드(T19): 네이티브가 축소·인코딩·건너뛴 프레임을 `nextFrame({ afterSeq, timeoutMs })`로 당겨 온다               |
+| `loadPhoneProfiles()`                                                                       | 폰 세로 18:9·20:9·21:9 프로필 틀(`profiles/phone.json`, T19). 19.5:9는 default의 `portrait-tall`                       |
 | `loadScreenProfiles(raw?)`                                                                  | `profiles/default.json` 검증 읽기(합성 기준 초안 — 실제 녹화로 보정)                                                   |
 | `ScreenRecognizer` `{ id, kinds, recognize(frame, ctx), finish? }`                          | 화면 종류별 인식기 계약. `ctx`: `analyzer`(FrameAnalyzerPort), `ocr`, `signal`, `options`                              |
 | `createRecognizerRegistry()`, `recognizers`, `registerRecognizer(id, factory)`              | 등록표(세션마다 factory로 새 인스턴스). T15 육성 인식기는 `registerTrainingRecognizers`                                |
@@ -50,7 +52,7 @@ await pipeline.run(); // pause() · resume() · stop()
 
 ## 화면 프로필(데이터)
 
-`profiles/default.json` — 비율별(`portrait-9x16` PC, `portrait-tall` 폰) 화면 종류마다 탐침(정규화 사각형 평균색·질감), 목록 영역, 타일 크기, 돌파 마름모 위치·색, 인자 열 수. 게임 UI가 바뀌면 이 파일만 고친다. 측정은 `tools/capture-check`.
+`profiles/default.json` — 비율별(`portrait-9x16` PC, `portrait-tall` 폰). `profiles/phone.json` — 폰 18:9·20:9·21:9 틀(T19, portrait-tall 복사본, 폰 녹화로 보정) 화면 종류마다 탐침(정규화 사각형 평균색·질감), 목록 영역, 타일 크기, 돌파 마름모 위치·색, 인자 열 수. 게임 UI가 바뀌면 이 파일만 고친다. 측정은 `tools/capture-check`.
 
 ## 육성 화면 인식기(T15)
 

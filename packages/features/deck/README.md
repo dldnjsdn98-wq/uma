@@ -1,0 +1,9 @@
+# @uma/feature-deck: 인자작 덱 + 목표 기반 자동 설계 (DECK, T07)
+
+현재 목표(`@uma/feature-goal/selectors`의 `activeGoalProfile`)에서 흰 인자로 남길 핵심 스킬을 정하고, 보유·돌파(`@uma/feature-collection/selectors`의 `ownership`) 기준으로 서포트 6장(5장 보유 + 대여 1장)을 추천한다. 계산은 `@uma/domain/deck`·`@uma/domain/support-perf`(순수 함수)에 있다.
+
+- 화면 `#/deck`: 인자작 덱(혈통서 선으로 카드 → 얻는 목표 스킬, 못 얻는 목표 스킬, 추가 후보, 고급) / 본육성 덱 / 인자 비교 / 성능 비교
+- 받는 intent: `deck.designFor({ cardId, targetSkills? })` — 가계도의 '새로 육성할 개체'. targetSkills는 필수로 설계한다
+- 저장: `deck.state`(v1) — 인자작 대상, 계획, 성능 기준, 고정 카드, 본육성 덱, 덮어쓰기(필수·북마크·제외). 추천 결과는 저장하지 않는다
+- 공개 selector 없음
+- 확보율 리포트: `DECK_REPORT=1 pnpm vitest run tools/golden/test/deck-coverage.test.ts` → `docs/tasks/img/T07-coverage.md`

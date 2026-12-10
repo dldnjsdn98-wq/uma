@@ -11,6 +11,16 @@ export {
   createOverlayPublisher,
   type ChannelFactory,
 } from './overlay-channel.ts';
+export type * from './android-bridge.ts';
+export {
+  createAndroidPlatform,
+  createAndroidOcr,
+  ANDROID_CAPTURE_DEFAULTS,
+  type AndroidPlatformOptions,
+  type AndroidPlatform,
+  type PlatformOverlayDraft,
+  type OverlayStateDraft,
+} from './android.ts';
 export { streamFrameSource, DISPLAY_MEDIA_CONSTRAINTS, isCaptureCancel } from './stream-source.ts';
 
 /** 실행 환경에 맞는 구현을 고른다. */

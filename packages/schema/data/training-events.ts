@@ -46,9 +46,10 @@ export const EventReward = z.discriminatedUnion('type', [
       hintLvMax: z.number().int().positive().optional(),
       /**
        * 인벤 문구가 아닌 보정의 출처. 'jp' = 인벤에 빠져 있어 연결된 일본어 이벤트(jpRef)에서 채움,
-       * 'name' = 링크 없는 문구를 카탈로그 스킬 이름으로 id를 찾음. 인벤 문구 그대로면 없음
+       * 'name' = 링크 없는 문구를 카탈로그 스킬 이름으로 id를 찾음,
+       * 'manual' = 보정 표(sources/training-events-kr/overrides.json, 사람이 확인)로 고침. 인벤 문구 그대로면 없음
        */
-      fix: z.enum(['jp', 'name']).optional(),
+      fix: z.enum(['jp', 'name', 'manual']).optional(),
       ...RandomFlag,
     })
     .strict(),

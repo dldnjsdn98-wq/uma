@@ -24,6 +24,7 @@ export * from './sources.ts';
 export * from './profiles.ts';
 export * from './registry.ts';
 export * from './pipeline.ts';
+export * from './android.ts';
 export { ownershipRecognizer, matchScore, alternativesOf } from './recognizers/ownership.ts';
 export {
   factorRecognizer,

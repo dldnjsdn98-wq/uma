@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">인자 공방</string>
+    <string name="title_activity_main">인자 공방</string>
+    <string name="package_name">kr.gongbang.uma</string>
+    <string name="custom_url_scheme">kr.gongbang.uma</string>
+    <string name="capture_channel">화면 읽기</string>
+    <string name="capture_running">게임 화면을 읽는 중</string>
+    <string name="capture_stop">중지</string>
+    <string name="general_channel">알림</string>
+    <string name="overlay_bubble">인자 공방 버블</string>
+    <string name="overlay_move">패널 옮기기</string>
+    <string name="overlay_resize">패널 크기 바꾸기</string>
+</resources>

@@ -20,6 +20,7 @@ export {
 } from './orb.ts';
 export * from './stitch.ts';
 export * from './ocr.ts';
+export * from './native-ocr.ts';
 export * from './screen.ts';
 export * from './limit-break.ts';
 export * from './track.ts';
