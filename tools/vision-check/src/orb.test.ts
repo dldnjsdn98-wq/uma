@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 import { collectionScreenshot } from '../../../fixtures/vision/collection.mjs';
-import { createOrbMatcher, featureCount, AbortError, type OpenCv } from './orb.ts';
-import { loadCvForTest, readTemplatesForTest } from './test-support.ts';
+import { AbortError, createOrbMatcher, featureCount, type OpenCv } from '@uma/vision';
+import { loadCvForTest, readTemplatesForTest } from './support.ts';
 
 let cv: OpenCv;
 beforeAll(async () => {

@@ -347,18 +347,9 @@ importers:
         specifier: workspace:*
         version: link:../core
     devDependencies:
-      '@techstark/opencv-js':
-        specifier: 5.0.0-release.1
-        version: 5.0.0-release.1
-      '@types/node':
-        specifier: ^22.20.7
-        version: 22.20.7
-      sharp:
-        specifier: 0.34.4
-        version: 0.34.4
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1)(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(tsx@4.23.15))
+        version: 5.1.2(@types/node@24.19.4)(jsdom@31.0.1)(vite@8.4.2(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15))
 
   packages/workers:
     dependencies:
@@ -435,6 +426,24 @@ importers:
       '@uma/feature-example':
         specifier: workspace:*
         version: link:../../packages/features/_example
+
+  tools/vision-check:
+    devDependencies:
+      '@techstark/opencv-js':
+        specifier: 5.0.0-release.1
+        version: 5.0.0-release.1
+      '@types/node':
+        specifier: ^22.20.7
+        version: 22.20.7
+      '@uma/vision':
+        specifier: workspace:*
+        version: link:../../packages/vision
+      sharp:
+        specifier: 0.34.4
+        version: 0.34.4
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1)(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(tsx@4.23.15))
 
   tools/vite-static:
     devDependencies:
@@ -3205,6 +3214,15 @@ snapshots:
     optionalDependencies:
       vite: 8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(tsx@4.23.15)
 
+  '@vitest/mocker@5.1.2(vite@8.4.2(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15))':
+    dependencies:
+      '@jridgewell/trace-mapping': 0.3.31
+      '@vitest/spy': 5.1.2
+      estree-walker: 3.0.3
+      magic-string: 1.4.5
+    optionalDependencies:
+      vite: 8.4.2(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)
+
   '@vitest/spy@5.1.2': {}
 
   acorn-jsx-walk@2.0.0: {}
@@ -4192,6 +4210,28 @@ snapshots:
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@types/node': 22.20.7
+      jsdom: 31.0.1
+    transitivePeerDependencies:
+      - msw
+
+  vitest@5.1.2(@types/node@24.19.4)(jsdom@31.0.1)(vite@8.4.2(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)):
+    dependencies:
+      '@types/chai': 5.2.3
+      '@vitest/mocker': 5.1.2(vite@8.4.2(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15))
+      chai: 6.3.0
+      es-module-lexer: 2.3.2
+      expect-type: 1.4.0
+      magic-string: 1.4.5
+      obug: 3.0.0
+      picomatch: 4.0.7
+      std-env: 4.3.0
+      tinybench: 6.2.5
+      tinyexec: 1.5.1
+      tinyglobby: 0.2.17
+      vite: 8.4.2(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)
+      why-is-node-running: 3.2.1
+    optionalDependencies:
+      '@types/node': 24.19.4
       jsdom: 31.0.1
     transitivePeerDependencies:
       - msw

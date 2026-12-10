@@ -13,9 +13,6 @@
     "@uma/core": "workspace:*"
   },
   "devDependencies": {
-    "@techstark/opencv-js": "5.0.0-release.1",
-    "@types/node": "^22.20.7",
-    "vitest": "^5.1.2",
-    "sharp": "0.34.4"
+    "vitest": "^5.1.2"
   }
 }

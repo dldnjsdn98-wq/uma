@@ -1,11 +1,14 @@
-/** 테스트 전용: Node에서 OpenCV.js·ORB 템플릿 읽기 */
+/** Node에서 OpenCV.js·ORB 템플릿 읽기(검증 테스트·비교표 공용) */
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveOpenCv, type OpenCv, type OrbTemplateView } from './orb.ts';
+import { resolveOpenCv, type OpenCv, type OrbTemplateView } from '@uma/vision';
 
-const VISION = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../assets/vision');
+const VISION = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../../packages/assets/vision',
+);
 
 // OpenCV 모듈 객체는 then을 가진 thenable이라 Promise 결과로 바로 돌려주면 다시 풀린다 → 객체로 감싼다
 let cvPromise: Promise<{ cv: OpenCv }> | null = null;
