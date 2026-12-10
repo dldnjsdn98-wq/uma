@@ -1,0 +1,28 @@
+{
+  "name": "@uma/android",
+  "version": "0.0.0",
+  "private": true,
+  "description": "인자 공방 안드로이드 앱(Capacitor)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "sync": "cap sync android",
+    "apk:debug": "vite build && cap sync android && cd android && ./gradlew assembleDebug",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.1.0",
+    "@capacitor/core": "9.1.0",
+    "@uma/app": "workspace:*",
+    "@uma/core": "workspace:*",
+    "@uma/platform": "workspace:*",
+    "@uma/schema": "workspace:*",
+    "@uma/ui": "workspace:*",
+    "preact": "^10.29.8"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.1.0",
+    "@uma/tool-vite-static": "workspace:*"
+  }
+}

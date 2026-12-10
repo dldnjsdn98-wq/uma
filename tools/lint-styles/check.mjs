@@ -17,6 +17,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const SCAN = ['packages/features', 'apps'];
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'out', 'coverage', '.vite']);
+/** 경로로 건너뛰는 폴더: Capacitor 네이티브 프로젝트(복사된 웹 번들 포함, T19) */
+const SKIP_PATHS = [/(^|[\\/])apps[\\/]android[\\/]android$/];
 const LAYOUT_EXEMPT = [/(^|\/)packages\/features\/ui-gallery\//];
 
 const COLOR_IN_CSS = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\s*\(/;
@@ -89,6 +91,7 @@ function* walk(dir) {
   for (const name of readdirSync(dir)) {
     if (SKIP_DIRS.has(name)) continue;
     const p = join(dir, name);
+    if (SKIP_PATHS.some((r) => r.test(p))) continue;
     const st = statSync(p);
     if (st.isDirectory()) yield* walk(p);
     else if (/\.(css|tsx?)$/.test(name) && !/\.test\.tsx?$/.test(name) && !name.endsWith('.d.ts'))

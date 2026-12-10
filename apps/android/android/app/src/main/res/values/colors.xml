@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 오버레이 창 색(네이티브 뷰). 웹 화면 색은 @uma/ui 디자인 토큰이 정한다 -->
+<resources>
+    <color name="colorPrimary">#1F2A24</color>
+    <color name="colorPrimaryDark">#141B17</color>
+    <color name="colorAccent">#B88A3B</color>
+    <color name="overlay_bubble">#FFFFFF</color>
+    <color name="overlay_panel">#FBFAF7</color>
+    <color name="overlay_grip">#8A8F88</color>
+    <color name="overlay_badge">#D04A3E</color>
+    <color name="overlay_badge_text">#FFFFFF</color>
+</resources>
