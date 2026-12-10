@@ -193,3 +193,16 @@
 | `activeGoalProfile` | `ReadonlySignal<GoalProfile \| null>` | goal(T06) | 계획 |
 | `factorIndividuals.selectors` | `{ list(), byId(id), scored(profile) }` | factors(T12) | 계획 |
 | `futureEvents.upcoming` | `ReadonlySignal<FutureItem[]>` | future(T14) | 계획 |
+
+## 6. 앱 `@uma/extension` (T16, 크롬 확장)
+
+> 다른 패키지가 import하지 않는 앱이다. 공유 계약은 바꾸지 않았고 `@uma/core`(`normalizeText`, `kstDate`), `@uma/data/generated/factor-catalog.json`, `@uma/schema/data`(`FactorCatalogFile`), `@uma/ui`(컴포넌트·`themeToCss`)만 쓴다. 엔진은 앱 안(`src/engine`)에 두고 fixture 테스트를 붙였다.
+
+| 이름 | 형태 | 설명 | 상태 |
+|---|---|---|---|
+| `parseFriendList(root, base?)` | `=> { items: { record, node }[], failed }` | 인벤 친구 목록 DOM → `FriendRecord`(닉네임·친구코드는 읽지 않음) | 구현 |
+| `summarizeFriend(record, classify, scope)` | `=> FriendSummary` | 흰인자·공통 스킬 종류 수, 분류별 집계(`'main' \| 'total'`) | 구현 |
+| `matchesFriend(summary, settings, since)` | `=> boolean` | 흰인자·스킬·GⅠ·기간·청적인자 조건. 미확인은 통과하지 않음 | 구현 |
+| `recentCutoff(now?, months = 2)` | `=> 'YYYY-MM-DD'` | KST 달력 기준 최근 기간 시작일 | 구현 |
+| `createClassifier(catalog)` | `=> (name, kind) => string` | 인자 분류 사전으로 기타 인자 세부 분류(히든·각성·유전자) | 구현 |
+| 저장 키 `umaFriendFilter.v1` | `chrome.storage.local` | 조건만 저장(`sanitizeSettings`로 검증) | 구현 |
