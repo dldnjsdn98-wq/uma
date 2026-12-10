@@ -2,14 +2,25 @@ import type { Competition } from '@uma/schema/data';
 import { todayKst } from '@uma/data/server-date';
 import { cmpStr, sid } from '../util';
 
-interface Track { id: string; courses: any[] }
+interface Track {
+  id: string;
+  courses: any[];
+}
 
-export function findCourseKey(tracks: Track[], trackId: string, distance: number, ground: number): string {
+export function findCourseKey(
+  tracks: Track[],
+  trackId: string,
+  distance: number,
+  ground: number,
+): string {
   const hits = tracks
     .filter((t) => t.id === trackId)
     .flatMap((t) => t.courses)
     .filter((c) => c.length === distance && c.terrain === ground);
-  if (hits.length !== 1) throw new Error(`코스를 하나로 정할 수 없습니다: track ${trackId} ${distance}m ground ${ground} (${hits.length}건)`);
+  if (hits.length !== 1)
+    throw new Error(
+      `코스를 하나로 정할 수 없습니다: track ${trackId} ${distance}m ground ${ground} (${hits.length}건)`,
+    );
   return sid(hits[0].id);
 }
 
@@ -36,7 +47,11 @@ export function buildCompetitions(
       kind: 'cm',
       name: `${Number(start.slice(5, 7))}월 챔피언스 미팅 ${e.name}${estimated ? ' (예상)' : ''}`,
       status: estimated ? 'estimated' : 'confirmed',
-      dates: { krDate: estimated ? null : start, krEstimated: estimated ? start : null, jpDate: null },
+      dates: {
+        krDate: estimated ? null : start,
+        krEstimated: estimated ? start : null,
+        jpDate: null,
+      },
       endKr: end,
       courseKey: findCourseKey(tracks, trackId, r.distance, r.ground),
       trackId,
@@ -65,9 +80,16 @@ export function buildCompetitions(
       kind,
       name: e.name,
       status: confirmed ? 'confirmed' : 'estimated',
-      dates: { krDate: confirmed ? e.start : null, krEstimated: confirmed ? null : e.start, jpDate: null },
+      dates: {
+        krDate: confirmed ? e.start : null,
+        krEstimated: confirmed ? null : e.start,
+        jpDate: null,
+      },
       endKr: e.end ?? null,
-      courseKey: e.course?.id != null ? sid(e.course.id) : findCourseKey(tracks, trackId, e.distance, e.ground),
+      courseKey:
+        e.course?.id != null
+          ? sid(e.course.id)
+          : findCourseKey(tracks, trackId, e.distance, e.ground),
       trackId,
       trackName: trackNames.get(trackId) ?? e.trackName,
       distance: e.distance,

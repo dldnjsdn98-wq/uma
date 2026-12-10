@@ -18,7 +18,10 @@ export function buildFactorCatalog(src: any) {
     })),
     raceNames: [...src.raceNames],
     specialFactorCounts: { ...src.specialFactorCounts },
-    notes: [...(src.notes ?? []), ...(src.raceEvidence ? [`레이스 인자 근거: ${src.raceEvidence}`] : [])],
+    notes: [
+      ...(src.notes ?? []),
+      ...(src.raceEvidence ? [`레이스 인자 근거: ${src.raceEvidence}`] : []),
+    ],
   };
 }
 

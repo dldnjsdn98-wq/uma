@@ -7,13 +7,17 @@
  *   const catalog = await data.catalog();
  */
 import type { z } from 'zod';
-import type {
-  CourseFile,
-  GuideFile,
-  MarginsFile,
-  TrainingEventsFile,
-} from '@uma/schema/data';
-import { DATA_FILES, type DataFileKey, type DataFileValue, coursePath, guidePath, marginsPath, schemaForPath, trainingEventsPath } from './files';
+import type { CourseFile, GuideFile, MarginsFile, TrainingEventsFile } from '@uma/schema/data';
+import {
+  DATA_FILES,
+  type DataFileKey,
+  type DataFileValue,
+  coursePath,
+  guidePath,
+  marginsPath,
+  schemaForPath,
+  trainingEventsPath,
+} from './files';
 import { buildCatalogView, type CatalogView } from './catalog-view';
 
 /** 상대 경로(예: 'cards.json')를 받아 JSON을 돌려준다. 웹은 fetch, 데스크톱·테스트는 파일 읽기 등으로 주입. */
@@ -29,7 +33,7 @@ export class DataLoadError extends Error {
   constructor(
     readonly path: string,
     message: string,
-    readonly cause?: unknown,
+    override readonly cause?: unknown,
   ) {
     super(`${path}: ${message}`);
     this.name = 'DataLoadError';
@@ -77,7 +81,11 @@ export function createDataClient(options: DataClientOptions): DataClient {
       const parsed = schema.safeParse(raw);
       if (!parsed.success) {
         const first = parsed.error.issues[0];
-        throw new DataLoadError(path, `스키마 불일치 (${first?.path.join('.')}: ${first?.message})`, parsed.error);
+        throw new DataLoadError(
+          path,
+          `스키마 불일치 (${first?.path.join('.')}: ${first?.message})`,
+          parsed.error,
+        );
       }
       return parsed.data;
     })();
@@ -112,7 +120,9 @@ export function createDataClient(options: DataClientOptions): DataClient {
           client.load('supports'),
           client.load('characters'),
           client.load('krJpOffset'),
-        ]).then(([cards, supports, characters, model]) => buildCatalogView({ cards, supports, characters, model }));
+        ]).then(([cards, supports, characters, model]) =>
+          buildCatalogView({ cards, supports, characters, model }),
+        );
         catalogPromise.catch(() => {
           catalogPromise = null;
         });

@@ -1,12 +1,18 @@
 # @uma/assets — 카드·서포트 이미지, ORB 템플릿
 
 ```ts
-import { assetUrl, cardImage, supportImage, orbTemplatePaths, parseOrbTemplates } from '@uma/assets';
+import {
+  assetUrl,
+  cardImage,
+  supportImage,
+  orbTemplatePaths,
+  parseOrbTemplates,
+} from '@uma/assets';
 
-assetUrl('cards', '100101');                            // images/cards/100101.webp (원본 크기)
-assetUrl('supports', 30321, 48, '/assets');             // /assets/images/supports/sm/30321.webp (32·48 → 96px)
-supportImage(30321, 112);                               // images/supports/md/30321.webp (72·112 → 224px)
-const { meta, bin } = orbTemplatePaths('supports');      // vision/orb-supports.{json,bin}
+assetUrl('cards', '100101'); // images/cards/100101.webp (원본 크기)
+assetUrl('supports', 30321, 48, '/assets'); // /assets/images/supports/sm/30321.webp (32·48 → 96px)
+supportImage(30321, 112); // images/supports/md/30321.webp (72·112 → 224px)
+const { meta, bin } = orbTemplatePaths('supports'); // vision/orb-supports.{json,bin}
 const templates = parseOrbTemplates(metaJson, binArrayBuffer); // 복사 없는 Float32Array/Uint8Array 뷰
 ```
 

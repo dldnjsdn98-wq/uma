@@ -1,14 +1,32 @@
-import type { Card, Character, KrJpOffsetModel, ServerDates, Support, SupportType } from '@uma/schema/data';
+import type {
+  Card,
+  Character,
+  KrJpOffsetModel,
+  ServerDates,
+  Support,
+  SupportType,
+} from '@uma/schema/data';
 import { isoToKstDate, makeKrEstimator } from '@uma/data/server-date';
 import { byId, pushTo, sid, stripDatePrefix, uniqSorted } from '../util';
 
-const SUPPORT_TYPES: SupportType[] = ['speed', 'stamina', 'power', 'guts', 'wit', 'friend', 'group'];
+const SUPPORT_TYPES: SupportType[] = [
+  'speed',
+  'stamina',
+  'power',
+  'guts',
+  'wit',
+  'friend',
+  'group',
+];
 
 export interface CatalogInput {
   catalog: any;
   ko: any;
   skills: any;
-  releases: { cards: { id: string; jp: string | null; kr: string | null }[]; supports: { id: string; jp: string | null; kr: string | null }[] };
+  releases: {
+    cards: { id: string; jp: string | null; kr: string | null }[];
+    supports: { id: string; jp: string | null; kr: string | null }[];
+  };
   model: Pick<KrJpOffsetModel, 'anchors' | 'extrapolation'>;
 }
 
@@ -31,7 +49,8 @@ function makeDates(
   // 일본 날짜는 격차 모델과 같은 출처(GameTora)를 우선한다. 없으면 일본 DB(catalog) 공개 시각.
   const catalogJp = jpIso ? isoToKstDate(jpIso) : null;
   const jpDate = release?.jp ?? catalogJp;
-  if (catalogJp && release?.jp && release.jp !== catalogJp) mismatches.push(`${label}(${release.jp}/${catalogJp})`);
+  if (catalogJp && release?.jp && release.jp !== catalogJp)
+    mismatches.push(`${label}(${release.jp}/${catalogJp})`);
   const krDate = krFromKo ?? release?.kr ?? null;
   if (krFromKo && release?.kr && release.kr !== krFromKo) {
     warnings.push(`${label}: 한국 출시일 불일치 ko=${krFromKo} gametora=${release.kr} (ko 사용)`);
@@ -103,7 +122,15 @@ export function buildCatalog(input: CatalogInput): CatalogOutput {
         event: (sk?.event ?? []).map(sid),
         evolution: (sk?.evolution ?? []).map(sid),
       },
-      dates: makeDates(stripDatePrefix(c.publishedAt), k.release ?? null, relCards.get(id), estimate, mismatches, warnings, `card ${id}`),
+      dates: makeDates(
+        stripDatePrefix(c.publishedAt),
+        k.release ?? null,
+        relCards.get(id),
+        estimate,
+        mismatches,
+        warnings,
+        `card ${id}`,
+      ),
     };
   });
   cards.sort(byId);
@@ -140,7 +167,15 @@ export function buildCatalog(input: CatalogInput): CatalogOutput {
       type,
       hintSkills: uniqSorted(hints.get(id) ?? []),
       eventSkills: uniqSorted(events.get(id) ?? []),
-      dates: makeDates(stripDatePrefix(s.publishedAt), k.release ?? null, relSupports.get(id), estimate, mismatches, warnings, `support ${id}`),
+      dates: makeDates(
+        stripDatePrefix(s.publishedAt),
+        k.release ?? null,
+        relSupports.get(id),
+        estimate,
+        mismatches,
+        warnings,
+        `support ${id}`,
+      ),
     };
   });
   supports.sort(byId);
@@ -150,7 +185,8 @@ export function buildCatalog(input: CatalogInput): CatalogOutput {
     ['support', ko.supports, supports],
   ] as const) {
     const ids = new Set(list.map((x: { id: string }) => x.id));
-    for (const id of Object.keys(map)) if (!ids.has(id)) warnings.push(`${kind} ${id}: ko.json에만 있음(일본 DB에 없음, 제외)`);
+    for (const id of Object.keys(map))
+      if (!ids.has(id)) warnings.push(`${kind} ${id}: ko.json에만 있음(일본 DB에 없음, 제외)`);
   }
   if (mismatches.length) {
     warnings.push(

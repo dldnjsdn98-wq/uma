@@ -34,7 +34,9 @@ export async function buildAssets(srcDir: string): Promise<AssetsManifest> {
   const items: AssetsManifest['items'] = [];
   const missing: string[] = [];
   for (const kind of ['cards', 'supports'] as Kind[]) {
-    const ids: string[] = readJson(path.join(GENERATED, `${kind}.json`)).items.map((x: { id: string }) => x.id);
+    const ids: string[] = readJson(path.join(GENERATED, `${kind}.json`)).items.map(
+      (x: { id: string }) => x.id,
+    );
     const outDir = path.join(ASSETS_ROOT, 'images', kind);
     fs.rmSync(outDir, { recursive: true, force: true });
     for (const id of ids) {
@@ -45,9 +47,7 @@ export async function buildAssets(srcDir: string): Promise<AssetsManifest> {
       }
       const input = fs.readFileSync(src);
       const meta = await sharp(input).metadata();
-      const full = await sharp(input)
-        .webp(webp(ASSET_SETTINGS.quality))
-        .toBuffer();
+      const full = await sharp(input).webp(webp(ASSET_SETTINGS.quality)).toBuffer();
       writeFile(path.join(outDir, `${id}.webp`), full);
       const thumbs: Record<string, number> = {};
       for (const [tier, width] of Object.entries(ASSET_SETTINGS.thumbs)) {
@@ -58,7 +58,15 @@ export async function buildAssets(srcDir: string): Promise<AssetsManifest> {
         writeFile(path.join(outDir, tier, `${id}.webp`), thumb);
         thumbs[tier] = thumb.length;
       }
-      items.push({ kind, id, w: meta.width ?? 0, h: meta.height ?? 0, srcBytes: input.length, bytes: full.length, thumbs });
+      items.push({
+        kind,
+        id,
+        w: meta.width ?? 0,
+        h: meta.height ?? 0,
+        srcBytes: input.length,
+        bytes: full.length,
+        thumbs,
+      });
     }
   }
   const manifest: AssetsManifest = {
@@ -72,8 +80,12 @@ export async function buildAssets(srcDir: string): Promise<AssetsManifest> {
   for (const k of ['cards', 'supports'] as Kind[]) {
     const list = items.filter((i) => i.kind === k);
     const sum = (f: (i: (typeof items)[number]) => number) => list.reduce((s, i) => s + f(i), 0);
-    const tiers = Object.keys(ASSET_SETTINGS.thumbs).map((t) => `${t} ${mb(sum((i) => i.thumbs[t] ?? 0))}MB`);
-    console.log(`${k}: ${list.length}장 PNG ${mb(sum((i) => i.srcBytes))}MB → WebP ${mb(sum((i) => i.bytes))}MB, 썸네일 ${tiers.join(', ')}`);
+    const tiers = Object.keys(ASSET_SETTINGS.thumbs).map(
+      (t) => `${t} ${mb(sum((i) => i.thumbs[t] ?? 0))}MB`,
+    );
+    console.log(
+      `${k}: ${list.length}장 PNG ${mb(sum((i) => i.srcBytes))}MB → WebP ${mb(sum((i) => i.bytes))}MB, 썸네일 ${tiers.join(', ')}`,
+    );
   }
   if (missing.length) console.warn(`원본 이미지 없음 ${missing.length}건: ${missing.join(', ')}`);
   return manifest;

@@ -3,7 +3,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { AssetsManifest, OrbTemplateIndex } from '@uma/schema/data';
-import { assetUrl, cardImage, joinUrl, orbTemplatePaths, parseOrbTemplates, supportImage, THUMB_SIZES } from '../src/index';
+import {
+  assetUrl,
+  cardImage,
+  joinUrl,
+  orbTemplatePaths,
+  parseOrbTemplates,
+  supportImage,
+  THUMB_SIZES,
+} from '../src/index';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const json = (rel: string) => JSON.parse(readFileSync(path.join(root, rel), 'utf8'));
@@ -29,14 +37,21 @@ describe('이미지 산출물', () => {
       expect(statSync(path.join(root, assetUrl(it.kind, it.id))).size).toBe(it.bytes);
       for (const size of THUMB_SIZES) {
         const tier = size <= 48 ? 'sm' : 'md';
-        expect(statSync(path.join(root, assetUrl(it.kind, it.id, size))).size).toBe(it.thumbs[tier]);
+        expect(statSync(path.join(root, assetUrl(it.kind, it.id, size))).size).toBe(
+          it.thumbs[tier],
+        );
       }
     }
   });
   it('데이터의 모든 카드·서포트에 이미지가 있다', () => {
-    const data = (f: string) => JSON.parse(readFileSync(path.join(root, '../data/generated', f), 'utf8')).items as { id: string }[];
-    for (const c of data('cards.json')) expect(existsSync(path.join(root, cardImage(c.id))), c.id).toBe(true);
-    for (const s of data('supports.json')) expect(existsSync(path.join(root, supportImage(s.id))), s.id).toBe(true);
+    const data = (f: string) =>
+      JSON.parse(readFileSync(path.join(root, '../data/generated', f), 'utf8')).items as {
+        id: string;
+      }[];
+    for (const c of data('cards.json'))
+      expect(existsSync(path.join(root, cardImage(c.id))), c.id).toBe(true);
+    for (const s of data('supports.json'))
+      expect(existsSync(path.join(root, supportImage(s.id))), s.id).toBe(true);
   });
 });
 

@@ -1,0 +1,9 @@
+packages:
+  - apps/*
+  - packages/*
+  - packages/features/*
+  - tools/*
+
+onlyBuiltDependencies:
+  - electron
+  - esbuild

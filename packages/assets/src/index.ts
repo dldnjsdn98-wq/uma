@@ -23,10 +23,14 @@ function checkId(id: string | number): string {
 /** 패키지 루트 기준 이미지 상대 경로 */
 export function imagePath(kind: ImageKind, id: string | number, size?: ThumbSize): string {
   const s = checkId(id);
-  return size === undefined ? `images/${kind}/${s}.webp` : `images/${kind}/${thumbTier(size)}/${s}.webp`;
+  return size === undefined
+    ? `images/${kind}/${s}.webp`
+    : `images/${kind}/${thumbTier(size)}/${s}.webp`;
 }
-export const cardImage = (id: string | number, size?: ThumbSize): string => imagePath('cards', id, size);
-export const supportImage = (id: string | number, size?: ThumbSize): string => imagePath('supports', id, size);
+export const cardImage = (id: string | number, size?: ThumbSize): string =>
+  imagePath('cards', id, size);
+export const supportImage = (id: string | number, size?: ThumbSize): string =>
+  imagePath('supports', id, size);
 
 /** ORB 템플릿 파일 경로 */
 export const orbTemplatePaths = (kind: ImageKind): { meta: string; bin: string } => ({
@@ -38,7 +42,12 @@ export const orbTemplatePaths = (kind: ImageKind): { meta: string; bin: string }
  * 이미지 URL. base는 앱이 이 패키지 폴더를 내보낸 기준 URL(기본 '' = 상대 경로).
  *   assetUrl('cards', '100101', 48, '/assets') → '/assets/images/cards/sm/100101.webp'
  */
-export function assetUrl(kind: ImageKind, id: string | number, size?: ThumbSize, base = ''): string {
+export function assetUrl(
+  kind: ImageKind,
+  id: string | number,
+  size?: ThumbSize,
+  base = '',
+): string {
   return joinUrl(base, imagePath(kind, id, size));
 }
 
@@ -64,10 +73,14 @@ export interface OrbTemplate {
  * 메타 형식은 @uma/schema/data의 OrbTemplateIndex.
  */
 export function parseOrbTemplates(
-  meta: { binBytes: number; items: { id: string; w: number; h: number; count: number; offset: number }[] },
+  meta: {
+    binBytes: number;
+    items: { id: string; w: number; h: number; count: number; offset: number }[];
+  },
   bin: ArrayBuffer,
 ): OrbTemplate[] {
-  if (bin.byteLength !== meta.binBytes) throw new Error(`템플릿 크기 불일치: ${bin.byteLength} ≠ ${meta.binBytes}`);
+  if (bin.byteLength !== meta.binBytes)
+    throw new Error(`템플릿 크기 불일치: ${bin.byteLength} ≠ ${meta.binBytes}`);
   return meta.items.map((it) => {
     const pointsBytes = it.count * 8;
     const end = it.offset + pointsBytes + it.count * 32;

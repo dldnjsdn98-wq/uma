@@ -8,7 +8,11 @@ describe('카탈로그 뷰모델(실데이터)', async () => {
 
   it('숫자·문자 id 모두로 찾는다', () => {
     expect(catalog.card(100101)?.display.label).toBe('스페셜 위크 [스페셜 드리머]');
-    expect(catalog.card('100101')?.release).toEqual({ date: '2022-06-20', estimated: false, source: 'kr' });
+    expect(catalog.card('100101')?.release).toEqual({
+      date: '2022-06-20',
+      estimated: false,
+      source: 'kr',
+    });
     expect(catalog.support(30321)?.type).toBe('power');
     expect(catalog.character('1001')?.cardIds).toContain('100101');
   });

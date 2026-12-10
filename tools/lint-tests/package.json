@@ -1,0 +1,10 @@
+{
+  "name": "@uma/tool-lint-tests",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@uma/core": "workspace:*",
+    "@uma/feature-example": "workspace:*"
+  }
+}

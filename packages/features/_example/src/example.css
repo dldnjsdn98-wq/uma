@@ -1,0 +1,11 @@
+/* 배치만(docs/05 10.2): 색·글꼴·모서리는 @uma/ui가 맡는다 */
+.example-stack {
+  display: grid;
+  gap: var(--uma-space-4);
+}
+.example-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
+}

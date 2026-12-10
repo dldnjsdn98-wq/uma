@@ -1,0 +1,56 @@
+/**
+ * `@uma/ui`의 <Icon name>이 그릴 수 있는 이름(Lucide 선 아이콘, docs/05 5.3).
+ * 새 아이콘은 ui의 Icon.tsx에 Lucide 컴포넌트를 연결하고 여기에도 넣는다.
+ */
+export const ICON_NAMES = [
+  // 메뉴
+  'home',
+  'target',
+  'users',
+  'tree',
+  'deck',
+  'book',
+  'activity',
+  'star',
+  'coins',
+  'calendar',
+  'archive',
+  'map',
+  'receipt',
+  'import',
+  'cards',
+  'image',
+  'trophy',
+  // 동작·상태
+  'settings',
+  'help',
+  'info',
+  'warning',
+  'success',
+  'error',
+  'search',
+  'filter',
+  'sliders',
+  'command',
+  'close',
+  'check',
+  'plus',
+  'minus',
+  'trash',
+  'chevron-left',
+  'chevron-right',
+  'chevron-down',
+  'chevron-up',
+  'sort',
+  'menu',
+  'more',
+  'panel-left',
+  'sun',
+  'moon',
+  'download',
+  'upload',
+  'external',
+  'flask',
+] as const;
+
+export type IconName = (typeof ICON_NAMES)[number];

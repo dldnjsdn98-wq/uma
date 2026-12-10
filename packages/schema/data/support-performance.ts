@@ -76,5 +76,10 @@ export const SupportPerformanceDetailFile = dataFile(SupportPerformanceDetail);
 export type SupportPerformanceDetailFile = z.infer<typeof SupportPerformanceDetailFile>;
 
 export const PerformanceMetric = z
-  .object({ key: PerformanceMetricKey, type: z.number().int(), label: z.string(), unit: z.string() })
+  .object({
+    key: PerformanceMetricKey,
+    type: z.number().int(),
+    label: z.string(),
+    unit: z.string(),
+  })
   .strict();

@@ -130,7 +130,8 @@ export function resolveKrDate(
     const estimate = typeof model === 'function' ? model : makeKrEstimator(model, options);
     return { date: estimate(dates.jpDate), estimated: true, source: 'model' };
   }
-  if (dates.krEstimated) return { date: dates.krEstimated, estimated: true, source: 'build-estimate' };
+  if (dates.krEstimated)
+    return { date: dates.krEstimated, estimated: true, source: 'build-estimate' };
   return { date: null, estimated: false, source: 'none' };
 }
 
@@ -144,7 +145,11 @@ export function isReleasedKr(dates: ServerDates, today: string = todayKst()): bo
  * "미출시 포함" 토글 기준(DOM-08): includeUpcoming이 false면 출시된 항목만 보인다.
  * true면 미출시(krDate가 미래이거나 예상일만 있거나 일본 전용)도 보인다.
  */
-export function isVisible(dates: ServerDates, includeUpcoming: boolean, today: string = todayKst()): boolean {
+export function isVisible(
+  dates: ServerDates,
+  includeUpcoming: boolean,
+  today: string = todayKst(),
+): boolean {
   return includeUpcoming || isReleasedKr(dates, today);
 }
 

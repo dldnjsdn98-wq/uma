@@ -6,7 +6,8 @@ export function buildMargins(src: any) {
   const courseKey = sid(src.course.id);
   const items: MarginRow[] = src.rows
     .map((r: any) => {
-      if (sid(r.courseId) !== courseKey) throw new Error(`마신차 행의 코스가 다릅니다: ${r.courseId}`);
+      if (sid(r.courseId) !== courseKey)
+        throw new Error(`마신차 행의 코스가 다릅니다: ${r.courseId}`);
       return {
         skillId: sid(r.skillId),
         style: String(r.style) as MarginRow['style'],
@@ -17,12 +18,19 @@ export function buildMargins(src: any) {
           .sort((a, b) => a.step - b.step),
       };
     })
-    .sort((a: MarginRow, b: MarginRow) => numericSort(a.style, b.style) || numericSort(a.skillId, b.skillId));
+    .sort(
+      (a: MarginRow, b: MarginRow) =>
+        numericSort(a.style, b.style) || numericSort(a.skillId, b.skillId),
+    );
   return {
     courseKey,
     scope: src.scope,
     assumptions: { ...src.assumptions },
-    coverage: src.coverage.map((c: any) => ({ style: String(c.style), rows: c.rows, baseline: c.baseline })),
+    coverage: src.coverage.map((c: any) => ({
+      style: String(c.style),
+      rows: c.rows,
+      baseline: c.baseline,
+    })),
     items,
     checkedAt: src.checkedAt,
     source: src.source,

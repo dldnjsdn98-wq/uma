@@ -4,7 +4,10 @@ import { fitKrJpOffset } from '../src/steps/offset';
 
 describe('fitKrJpOffset', () => {
   it('같은 격차 연속 구간은 끝점만 남긴다', () => {
-    const pairs = ['2022-01-01', '2022-02-01', '2022-03-01', '2022-04-01'].map((jp) => ({ jp, kr: addDays(jp, 476) }));
+    const pairs = ['2022-01-01', '2022-02-01', '2022-03-01', '2022-04-01'].map((jp) => ({
+      jp,
+      kr: addDays(jp, 476),
+    }));
     const m = fitKrJpOffset(pairs);
     expect(m.anchors.map((a) => a.jpDate)).toEqual(['2022-01-01', '2022-04-01']);
     expect(m.anchors.every((a) => a.offsetDays === 476)).toBe(true);

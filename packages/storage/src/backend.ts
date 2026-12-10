@@ -1,0 +1,73 @@
+/**
+ * 저장 백엔드. 앱은 IndexedDB(createIdbBackend), 테스트는 메모리(createMemoryBackend)를 쓴다.
+ * 키는 (store 이름, 항목 키) 쌍이다. single store는 항목 키로 SINGLE_KEY를 쓴다.
+ */
+export const SINGLE_KEY = '';
+
+export type Entry = readonly [key: string, value: unknown];
+
+export interface StorageBackend {
+  get(store: string, key: string): Promise<unknown>;
+  put(store: string, key: string, value: unknown): Promise<void>;
+  delete(store: string, key: string): Promise<void>;
+  entries(store: string): Promise<Entry[]>;
+  /** store 하나의 항목을 모두 바꾼다(원자적). */
+  replaceAll(store: string, entries: readonly Entry[], version: number): Promise<void>;
+  getVersion(store: string): Promise<number | undefined>;
+  setVersion(store: string, version: number): Promise<void>;
+  /**
+   * 마이그레이션: 모든 항목에 transform을 적용하고 버전을 바꾼다(원자적).
+   * transform은 동기 함수여야 한다(IndexedDB 트랜잭션이 끊기지 않게).
+   */
+  migrate(store: string, transform: (entry: Entry) => Entry, version: number): Promise<void>;
+  close(): void;
+}
+
+export function createMemoryBackend(): StorageBackend {
+  const data = new Map<string, Map<string, unknown>>();
+  const versions = new Map<string, number>();
+  const bucket = (s: string) => {
+    let b = data.get(s);
+    if (!b) data.set(s, (b = new Map()));
+    return b;
+  };
+  // 실제 저장처럼 복사본을 주고받는다(참조 공유로 인한 버그를 테스트에서 잡기 위해).
+  const clone = <V>(v: V): V => (v === undefined ? v : structuredClone(v));
+
+  return {
+    async get(s, k) {
+      return clone(bucket(s).get(k));
+    },
+    async put(s, k, v) {
+      bucket(s).set(k, clone(v));
+    },
+    async delete(s, k) {
+      bucket(s).delete(k);
+    },
+    async entries(s) {
+      return [...bucket(s)]
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([k, v]) => [k, clone(v)] as const);
+    },
+    async replaceAll(s, entries, version) {
+      data.set(s, new Map(entries.map(([k, v]) => [k, clone(v)])));
+      versions.set(s, version);
+    },
+    async getVersion(s) {
+      return versions.get(s);
+    },
+    async setVersion(s, v) {
+      versions.set(s, v);
+    },
+    async migrate(s, transform, version) {
+      const next = new Map<string, unknown>();
+      for (const [k, v] of bucket(s)) {
+        const [nk, nv] = transform([k, clone(v)]);
+        next.set(nk, nv);
+      }
+      data.set(s, next);
+      versions.set(s, version);
+    },
+    close() {},
+  };
+}

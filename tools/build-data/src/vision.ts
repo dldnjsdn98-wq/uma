@@ -16,7 +16,12 @@ import { OrbTemplateIndex as OrbTemplateIndexSchema } from '@uma/schema/data';
 import { ASSETS_ROOT, GENERATED } from './paths';
 import { readJson, sha256, stringify, writeFile } from './util';
 
-export const ORB_PARAMS = { nfeatures: 650, edgeThreshold: 15, fastThreshold: 10, maxSide: 400 } as const;
+export const ORB_PARAMS = {
+  nfeatures: 650,
+  edgeThreshold: 15,
+  fastThreshold: 10,
+  maxSide: 400,
+} as const;
 
 async function loadCv(): Promise<any> {
   const mod: any = (await import('@techstark/opencv-js')).default;
@@ -28,14 +33,32 @@ async function loadCv(): Promise<any> {
 export async function buildVision(srcDir: string): Promise<void> {
   const sharp = (await import('sharp')).default;
   const cv = await loadCv();
-  const harris = typeof cv.ORB_HARRIS_SCORE === 'number' ? cv.ORB_HARRIS_SCORE : (cv.ORB_HARRIS_SCORE?.value ?? 0);
-  const orb = new cv.ORB(ORB_PARAMS.nfeatures, 1.2, 8, ORB_PARAMS.edgeThreshold, 0, 2, harris, 31, ORB_PARAMS.fastThreshold);
-  const pkgJson = path.resolve(path.dirname(fileURLToPath(import.meta.resolve('@techstark/opencv-js'))), '../package.json');
+  const harris =
+    typeof cv.ORB_HARRIS_SCORE === 'number'
+      ? cv.ORB_HARRIS_SCORE
+      : (cv.ORB_HARRIS_SCORE?.value ?? 0);
+  const orb = new cv.ORB(
+    ORB_PARAMS.nfeatures,
+    1.2,
+    8,
+    ORB_PARAMS.edgeThreshold,
+    0,
+    2,
+    harris,
+    31,
+    ORB_PARAMS.fastThreshold,
+  );
+  const pkgJson = path.resolve(
+    path.dirname(fileURLToPath(import.meta.resolve('@techstark/opencv-js'))),
+    '../package.json',
+  );
   const engine = `@techstark/opencv-js ${JSON.parse(fs.readFileSync(pkgJson, 'utf8')).version}`;
 
   const targets: Record<'cards' | 'supports', string[]> = {
     cards: readJson(path.join(GENERATED, 'cards.json')).items.map((c: any) => c.id),
-    supports: readJson(path.join(GENERATED, 'supports.json')).items.filter((s: any) => s.rarity === 3).map((s: any) => s.id),
+    supports: readJson(path.join(GENERATED, 'supports.json'))
+      .items.filter((s: any) => s.rarity === 3)
+      .map((s: any) => s.id),
   };
 
   for (const kind of ['cards', 'supports'] as const) {
@@ -49,7 +72,10 @@ export async function buildVision(srcDir: string): Promise<void> {
         missing.push(id);
         continue;
       }
-      const { data, info } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      const { data, info } = await sharp(file)
+        .ensureAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
       const rgba = cv.matFromArray(info.height, info.width, cv.CV_8UC4, data);
       const gray = new cv.Mat();
       cv.cvtColor(rgba, gray, cv.COLOR_RGBA2GRAY);
@@ -92,7 +118,9 @@ export async function buildVision(srcDir: string): Promise<void> {
     writeFile(path.join(dir, index.bin), bin);
     writeFile(path.join(dir, `orb-${kind}.json`), stringify(index, true));
     const avg = items.reduce((s, i) => s + i.count, 0) / Math.max(1, items.length);
-    console.log(`vision ${kind}: ${items.length}개 템플릿, 평균 ${avg.toFixed(0)}점, ${(bin.length / 1e6).toFixed(2)}MB`);
+    console.log(
+      `vision ${kind}: ${items.length}개 템플릿, 평균 ${avg.toFixed(0)}점, ${(bin.length / 1e6).toFixed(2)}MB`,
+    );
     if (missing.length) console.warn(`  원본 없음 ${missing.length}건: ${missing.join(', ')}`);
   }
   orb.delete();

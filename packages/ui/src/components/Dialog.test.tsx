@@ -1,0 +1,102 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { useState } from 'preact/hooks';
+import { Dialog, openDialogCount } from './Dialog.tsx';
+
+function Nested() {
+  const [outer, setOuter] = useState(false);
+  const [inner, setInner] = useState(false);
+  return (
+    <>
+      <button onClick={() => setOuter(true)}>열기</button>
+      <Dialog open={outer} onClose={() => setOuter(false)} title="바깥">
+        <button onClick={() => setInner(true)}>안쪽 열기</button>
+        <input aria-label="바깥 입력" />
+        <Dialog open={inner} onClose={() => setInner(false)} title="안쪽">
+          <button>안쪽 버튼</button>
+        </Dialog>
+      </Dialog>
+    </>
+  );
+}
+
+const esc = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+const tab = (shift = false) =>
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Tab', shiftKey: shift });
+
+describe('Dialog', () => {
+  afterEach(cleanup);
+
+  it('ESC는 맨 위 대화상자만 닫는다(중첩)', () => {
+    render(<Nested />);
+    fireEvent.click(screen.getByText('열기'));
+    fireEvent.click(screen.getByText('안쪽 열기'));
+    expect(screen.getAllByRole('dialog')).toHaveLength(2);
+    expect(openDialogCount()).toBe(2);
+
+    esc();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getByRole('dialog', { name: '바깥' })).toBeTruthy();
+
+    esc();
+    expect(screen.queryAllByRole('dialog')).toHaveLength(0);
+    expect(openDialogCount()).toBe(0);
+  });
+
+  it('닫으면 열기 전 포커스로 돌아간다', () => {
+    render(<Nested />);
+    const opener = screen.getByText('열기');
+    opener.focus();
+    fireEvent.click(opener);
+    const innerOpener = screen.getByText('안쪽 열기');
+    innerOpener.focus();
+    fireEvent.click(innerOpener);
+    expect(screen.getByRole('dialog', { name: '안쪽' }).contains(document.activeElement)).toBe(
+      true,
+    );
+    esc();
+    expect(document.activeElement).toBe(innerOpener);
+    esc();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('열리면 첫 포커스 가능 요소로, Tab은 안에서만 돈다', () => {
+    render(<Nested />);
+    fireEvent.click(screen.getByText('열기'));
+    const dialog = screen.getByRole('dialog', { name: '바깥' });
+    // 처음 포커스는 본문 첫 요소. Tab 순서: 닫기(헤더) → 안쪽 열기 → 바깥 입력
+    const close = screen.getByRole('button', { name: '닫기' });
+    expect(document.activeElement).toBe(screen.getByText('안쪽 열기'));
+    const input = screen.getByLabelText('바깥 입력');
+    input.focus();
+    tab();
+    expect(document.activeElement).toBe(close);
+    tab(true);
+    expect(document.activeElement).toBe(input);
+    expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+
+  it('dismissible=false면 ESC로 닫히지 않는다', () => {
+    let closed = 0;
+    render(
+      <Dialog open onClose={() => closed++} title="진행 중" dismissible={false}>
+        <button>계속</button>
+      </Dialog>,
+    );
+    esc();
+    expect(closed).toBe(0);
+    expect(screen.queryByRole('button', { name: '닫기' })).toBeNull();
+  });
+
+  it('배경을 누르면 닫힌다', () => {
+    let closed = 0;
+    render(
+      <Dialog open onClose={() => closed++} title="배경">
+        내용
+      </Dialog>,
+    );
+    fireEvent.mouseDown(document.querySelector('.uma-dialog-backdrop')!);
+    expect(closed).toBe(1);
+  });
+});

@@ -1,8 +1,23 @@
 /**
  * 카탈로그 뷰모델: 카드·서포트·캐릭터를 한국어 우선 표시 이름과 서버 기준 날짜로 묶는다(순수 함수).
  */
-import type { Card, CardsFile, Character, CharactersFile, KrJpOffsetModel, Support, SupportsFile } from '@uma/schema/data';
-import { isVisible, makeKrEstimator, resolveKrDate, todayKst, type EstimateOptions, type ResolvedKrDate } from './server-date';
+import type {
+  Card,
+  CardsFile,
+  Character,
+  CharactersFile,
+  KrJpOffsetModel,
+  Support,
+  SupportsFile,
+} from '@uma/schema/data';
+import {
+  isVisible,
+  makeKrEstimator,
+  resolveKrDate,
+  todayKst,
+  type EstimateOptions,
+  type ResolvedKrDate,
+} from './server-date';
 
 export interface Display {
   /** 한국어 이름(없으면 일본어) */
@@ -45,10 +60,20 @@ export interface CatalogView {
   visibleSupports(opts: VisibilityOptions): SupportView[];
 }
 
-function display(item: { name: string | null; title: string | null; nameJa: string; titleJa: string }): Display {
+function display(item: {
+  name: string | null;
+  title: string | null;
+  nameJa: string;
+  titleJa: string;
+}): Display {
   const name = item.name ?? item.nameJa;
   const title = item.title ?? item.titleJa;
-  return { name, title, label: `${name} ${title}`, localized: item.name !== null && item.title !== null };
+  return {
+    name,
+    title,
+    label: `${name} ${title}`,
+    localized: item.name !== null && item.title !== null,
+  };
 }
 
 export function buildCatalogView(input: {
@@ -91,7 +116,8 @@ export function buildCatalogView(input: {
     card: (id) => cardMap.get(String(id)),
     support: (id) => supportMap.get(String(id)),
     character: (id) => charMap.get(String(id)),
-    visibleCards: ({ includeUpcoming, today = todayKst() }) => cards.filter((c) => isVisible(c.dates, includeUpcoming, today)),
+    visibleCards: ({ includeUpcoming, today = todayKst() }) =>
+      cards.filter((c) => isVisible(c.dates, includeUpcoming, today)),
     visibleSupports: ({ includeUpcoming, today = todayKst() }) =>
       supports.filter((s) => isVisible(s.dates, includeUpcoming, today)),
   };

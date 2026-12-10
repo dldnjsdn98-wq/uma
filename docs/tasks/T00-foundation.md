@@ -2,7 +2,7 @@
 
 | 상태 | 선행 작업 | 명세 | 작업 브랜치 |
 |---|---|---|---|
-| ⬜ 대기 | 없음 | APP-01~08, 02 문서 2·3장 | `feat/t00-foundation` |
+| 🟨 리뷰 | 없음 | APP-01~08, 02 문서 2·3장 | `feat/t00-foundation` |
 
 **시작 문구** (새 채팅에 붙여 넣기)
 
@@ -62,10 +62,118 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - UI는 새로 설계한다. 긴 안내문 대신 HelpIcon 툴팁·EmptyState를 기본 패턴으로 한다.
 - 폰트는 T01의 라이선스 확인 전까지 시스템 한글 폰트(Pretendard 등 오픈 라이선스)로 둔다.
 
+## 완료 기준 확인 (2026-12-10)
+
+| # | 기준 | 결과 |
+|---|---|---|
+| 1 | `pnpm dev:desktop`·`pnpm dev:web`로 빈 셸이 뜨고 샘플 기능으로 이동, 새로고침 유지 | ✅ 두 명령 실행 확인. E2E: 웹(`e2e/web`, 데스크톱 폭·폰 폭)과 Electron(`e2e/desktop`)에서 메뉴 이동·새로고침·뒤로가기 |
+| 2 | 샘플 기능 store 저장·복원, 마이그레이션 v1→v2 | ✅ `_example/src/store.test.ts`, `storage/src/storage.test.ts`(메모리·IndexedDB 둘 다), E2E 저장→새로고침 |
+| 3 | dependency-cruiser가 기능 간 import, domain의 DOM 사용을 잡음(실패 예시) | ✅ `tools/lint-tests/boundaries.test.ts`: fixtures의 위반 파일을 dependency-cruiser·ESLint가 잡는지 확인 |
+| 4 | Toast 연속 호출, Dialog 중첩·ESC 단위 테스트 | ✅ `ui/src/components/Toast.test.tsx`, `Dialog.test.tsx` (+ E2E 중첩 ESC) |
+| 5 | CI가 PR에서 lint·test·build | ✅ `.github/workflows/ci.yml`: lint·format·typecheck·test·build + E2E(xvfb) |
+| 6 | 토큰·컴포넌트 목록 `packages/ui/README.md`(스크린샷) | ✅ 05 문서 기준으로 다시 만듦. `#/ui-gallery` 라이트·다크·폰 캡처 `packages/ui/docs/*.png`(`pnpm ui:screenshots`) |
+| + | 05 UI 전면 개편 반영(2026-12-10 총괄 요청) | ✅ 사용자 스타일 확정("이대로 진행, 바꾸기 쉽게"). 05 문서 10장 반영 |
+
 ## 열린 질문
 
-- (작업 중 기록)
+1. ~~다른 기능 상태 읽기 경로~~ → 해결(총괄 결정, 아래 결정 기록).
+2. ~~intent payload 초안~~ → 해결: `intents.ts`를 `docs/06-모듈-API.md` 4장 형식으로 맞췄다(`MediaId` = string 자리 표시, T10이 확정). 형식을 아직 정할 수 없는 부분(`race`, `factors`)만 `unknown`으로 남겼다.
+3. **T01과 이름 맞추기**: 루트 `pnpm build:data`는 `@uma/tool-build-data` 패키지의 `build` 스크립트를 부른다. `tools/build-data/package.json`, `packages/data/package.json`은 이름만 있는 빈 파일이고, `packages/schema/package.json`은 `./data`, `./data/*` exports와 zod 의존성을 미리 열어 뒀다. T01이 이 이름을 그대로 쓰면 충돌이 없다.
+
+4. ~~UI 스타일 확정~~ → 해결: 사용자가 확정했다(2026-12-10). 바꾸기 쉬운 구조는 아래 결정 기록에 있다.
+5. ~~글꼴 번들~~ → 해결: SUIT 원본 woff2 + LICENSE를 넣었다(T01 통합).
+6. **Table 가상 스크롤**: 05 문서 4·7장이 요구하지만, 행이 많은 실제 데이터가 아직 없어서 이번에는 넣지 않았다. 처음 필요한 작업(T02 보유·T05 스킬)에서 `Table`에 추가할지 정해 주세요.
 
 ## 결정 기록
 
-- (작업 중 기록)
+### T01 통합(main ed2d347, 2026-12-10)
+
+- **충돌 해결**
+  - `packages/schema/package.json`: T00 것을 살렸다(`./data` exports·zod는 이미 있었다).
+  - `packages/data`·`tools/build-data` package.json: T01의 exports·scripts·의존성을 살리고 T00의 `typecheck`·tsconfig를 더했다.
+  - docs 04·06: 양쪽 내용을 모두 살렸다.
+  - T01 패키지의 vitest(3.x)와 zod는 워크스페이스 버전(vitest 5, zod 4.6)으로 맞췄다. T01 테스트 전부가 vitest 5에서 통과한다.
+- **루트 스크립트·CI**: `build:data`·`check:data`(`pnpm --filter ./tools/build-data`), `golden:check`(`tools/golden`)를 추가했다. CI `check` 잡에 데이터 검사와 golden 검사 단계를 추가했다. workspace는 이미 `packages/*`·`packages/features/*`·`tools/*`를 포함하고 있었다.
+- **의존 규칙**: `no-legacy`에서 `tools/golden → legacy/`만 예외로 했다(기준값 생성 전용). `lint:deps` 범위를 `tools/`까지 넓혔다(lint-tests 위반 예시는 제외).
+- **T01 코드 lint**: `tools/build-data`·`tools/golden`은 형식이 정해지지 않은 원본 JSON을 다루는 CLI라 `no-explicit-any`·`no-console`을 끈다. 그 밖에 2건을 고쳤다.
+  - `packages/data/src/client.ts`: strict `noImplicitOverride`에 맞춰 `override` 추가
+  - `tools/build-data/src/collect/http.ts`: 다시 던지는 오류에 `cause` 보존
+  - 나머지 T01 TS 파일은 Prettier 서식만 바뀌었다.
+- **생성 데이터 보호**: `packages/data/generated`·`fixtures/`·`tools/build-data/{sources,overrides}`·`packages/assets/{manifest.json,images,vision}`는 Prettier 대상에서 뺐다. 서식이 바뀌면 해시 검사가 깨진다.
+- **정적 자산 배포**(T01 열린 질문 "자산 배포 방식" 답변): `tools/vite-static`(Vite 플러그인)을 만들었다.
+  - 개발 서버: `data/`(= packages/data/generated), `assets/images`·`assets/vision`을 서빙한다.
+  - 빌드: 출력에 복사한다(웹 dist 약 82MB).
+  - 경로 상수는 `@uma/runtime`의 `DATA_BASE`·`ASSET_BASE`다. 이미지는 `assetUrl(kind, id, size, ASSET_BASE)`, 썸네일은 sm 96px(32·48용)·md 224px(72·112용)이다. 갤러리 이미지 카드를 실제 이미지로 바꿨다.
+  - Electron 배포본의 JSON 로딩(`file://`에서 fetch)은 T17이 `app://` 프로토콜로 정한다.
+- **글꼴**: SUIT Variable(SIL OFL 1.1, `@sun-typeface/suit@2.0.5` 원본)을 넣었다.
+  - `packages/assets/fonts/`에 원본 `SUIT-Variable.woff2`(sha256 aa894a…, 변형 없음)와 `SUIT-LICENSE.txt`를 둔다.
+  - `@uma/ui`의 `tokens/fonts.ts`가 `?url`로 등록하고, 빌드 결과에 두 파일이 같이 나간다.
+  - 설정 > 정보에 라이선스 링크를 둔다. 데스크톱에서 이 링크를 여는 방법(로컬 파일)은 T17 정보 화면에서 다룬다.
+  - 열린 질문 5는 해결됐다.
+
+### 바꾸기 쉽게 만들기(05 문서 10장, 2026-12-10)
+
+- **토큰 한 곳**: `packages/ui/src/tokens/`에 둔다.
+  - `names.ts`: 의미 이름 목록
+  - `themes/racecourse.ts`: 지금 스타일, 라이트·다크 두 벌 + 크기·글꼴 + 조밀 값
+  - `themes/index.ts`: `THEMES`
+  - `theme.ts`: 테마를 CSS 변수로 바꿔 `<style id="uma-theme">`에 넣는다
+  - 정적 `tokens.css`는 지웠다. 앱 시작 때 `installTheme`가 먼저 넣고, 이후 설정 값에 따라 셸의 `ThemeProvider`가 바꾼다.
+- **의미 이름만 노출**: CSS 변수를 `--uma-bg`·`surface`·`line`·`text-muted`·`primary`·`inverse`·`accent`·`factor-stat|aptitude|unique|skill` 등으로 바꿨다. `brass`·`paper`·`ink`·`rail` 같은 원시 이름은 테마 파일 안에서만 쓴다. `Badge`·`CourseRail`의 `tone="brass"`도 `"accent"`로 바꿨다(계약 변경). 원시 이름이 남지 않았는지는 테스트가 확인한다.
+- **글꼴·아이콘 한 곳**: 글꼴은 `font-base` 토큰과 `tokens/fonts.ts`의 `FONTS`·`installFonts()`(T01 SUIT 등록 자리)에서 바꾼다. 아이콘은 `components/icon-set.ts`의 `ICON_SET`에서 바꾼다.
+- **대표 요소 노출**: `CourseRail`에 `lineWidth`·`lineColor`·`tickHeight`·`minLabelSpacing`을, `PedigreeLines`에 `lineWidth`·`lineColor`를 추가했다. 기본값은 토큰 `rail-line(-width)`·`rail-post`·`pedigree-line(-width)`이다.
+- **설정에서 테마 고르기**: store `shell.settings` v3에서 `theme`(색 모드)을 `colorMode`로 바꾸고 `uiTheme`를 추가했다(v2→v3 마이그레이션 + 테스트). 설정 화면에 테마 선택(지금은 1개)과 색 모드를 따로 둔다.
+- **셸 모양을 ui로 옮김**: `features/shell/src/shell.css`를 `packages/ui/src/styles/app-shell.css`(`uma-shell-*`)로 옮겼다. 기능 패키지에는 배치 CSS만 남는다.
+- **자동 검사** `tools/lint-styles/check.mjs`(`pnpm lint`에 포함)
+  - 기능·앱에서 색 값(#hex·rgb·hsl) 금지
+  - 기능 CSS는 배치만 허용(색·글꼴·모서리·테두리·그림자 속성, px 여백 금지)
+  - 인라인 스타일 검사
+  - ui-gallery는 배치 규칙만 예외
+  - 실패 예시는 `tools/lint-tests/styles.test.ts`, 토큰 누락·모르는 변수 검사는 `packages/ui/src/tokens/tokens.test.ts`에 있다.
+  - 데스크톱 창의 처음 바탕색도 hex 대신 테마 값(`getTheme().light.bg`)을 쓴다.
+- **문구 모음**: `features/_example/src/messages.ts`로 관례를 보였다. 화면 코드는 `m.*`만 참조한다.
+
+### 기능 간 상태 읽기(총괄 결정, 2026-12-10)
+
+- 다른 기능의 데이터는 **소유 기능이 공개한 selectors만** 읽는다. 각 기능은 `package.json`의 `exports["./selectors"]`(`src/selectors.ts`)로 공개하고, 다른 기능은 `@uma/feature-<id>/selectors`로만 import한다.
+- selectors 파일은 읽기 전용 시그널·함수만 내보낸다. store 쓰기는 금지다.
+- 강제 방법:
+  - dependency-cruiser는 features/A → features/B 중 `src/selectors.ts`만 허용한다.
+  - ESLint(`packages/features/**`)는 import 경로를 검사한다. `@uma/feature-<id>`(패키지 본체)와 `/selectors` 외 하위 경로, 다른 기능으로 들어가는 상대 경로를 막는다.
+  - ESLint(`*/src/selectors.ts`)는 `set`·`update`·`put`·`delete`·`clear`·`reset` 호출과 `.value =` 대입을 막는다.
+  - 실패 예시 테스트는 `tools/lint-tests/boundaries.test.ts`에 있다.
+- `docs/06-모듈-API.md` 5장에 공개 규칙을 적었다.
+- 05 문서 6장에 맞춰 화면 문구에서 가운뎃점 나열과 화살표를 쉼표·줄바꿈으로 바꿨다(갤러리, 셸 안내 문구, 창 제목 `제목 - 인자 공방`).
+
+### UI 전면 개편(05 문서 반영, 2026-12-10)
+
+- **시각 언어**: 05 문서 5장의 색(Paper·Surface·Ink·Rail·Muted·Brass, 라이트·다크 hex 그대로)을 쓴다. 인자 색은 정보 전용이고, 상태색(청록·주황·자홍)은 인자 색과 겹치지 않게 따로 뒀다. 주요 버튼은 잉크 배경이고, 선택·현재·핵심 숫자만 황동이다. 그라데이션은 없다.
+- **토큰 이름을 바꿨다**: `--uma-color-*` 대신 `--uma-paper`·`--uma-ink`·`--uma-rail`·`--uma-brass`처럼 소재 이름을 쓴다. 간격은 4/8/12/16/24/32/48, 모서리는 4/8/12, 글자는 12~40 일곱 단계, 굵기는 400/600/800이다. 밀도 두 단계는 `[data-density="compact"]`로 정했다.
+- **아이콘**: 직접 그린 SVG를 버리고 `lucide-preact`(ISC)로 바꿨다. 선 굵기는 1.5px다. `IconName` 목록을 메뉴(05 3장)에 맞춰 다시 짰다(계약 변경).
+- **FeatureModule 계약 변경**: `nav`를 `'main'|'footer'|'hidden'`에서 05 문서의 `{ group?, hidden?, parent? }`로 바꿨다. 그룹은 `prepare`·`plan`·`train`·`tools`이고, 그룹이 없으면 맨 위(홈)에 둔다. 명령 팔레트용 `commands?: CommandSource`를 추가했다(`Command`·`CommandSource` 타입은 schema에 있다).
+- **셸 배치**: 접이식 사이드바(그룹 라벨, 접힘 상태 저장, 활성 항목은 황동 표시), 상단 바(목표 칩·검색·⚙만), 명령 팔레트(Ctrl/⌘+K), 폰 하단 탭 4개 + 더보기로 바꿨다. 화면 제목은 셸이 아니라 각 기능이 `PageHeader`로 그린다. 설정은 메뉴에서 빼고 상단 바 ⚙에서 연다.
+- **설정 store v2**: `density`·`sidebarCollapsed`를 추가했다. v1→v2 마이그레이션은 실제 store 첫 사례다.
+- **추가 컴포넌트**: Input·SearchInput·Select·Checkbox·Field, Chip·ChipGroup, Popover, Drawer(비모달 상세 패널), CommandPalette, ImageCard(+돌파 마름모), Stat, Skeleton, Collapsible, PageHeader, Panel, Kbd, Chart, ThemeProvider·useDensity. 대표 요소로 **CourseRail**(코스 레일)과 **PedigreeLines**(혈통서 괄호선)를 넣었다. Card(일반 카드)는 지웠다. 카드는 이미지에만 쓰고, 일반 면은 `Panel`로 바꿨다.
+- **떠 있는 층 스택 통합**(`layers.ts`): Dialog·Drawer·Popover·CommandPalette가 같은 스택을 써서 ESC는 맨 위 층만 닫는다. 포커스 가두기는 모달(Dialog·팔레트)만 한다.
+- **EmptyState**: 설명 문단(`description`)을 없앴다. 한 줄 + 동작 버튼만 둔다(05 6장).
+- **갤러리**: 별도 `gallery.html` 대신 앱 안 화면 `features/ui-gallery`(`#/ui-gallery`, 메뉴 없음)로 옮겼다. `?theme=`로 저장하지 않고 미리 볼 수 있다. 출시 전(T18)에 등록표에서 뺀다.
+- **작업 중 고친 버그**: 그래프·코스 레일이 좁은 드로어에서 글자까지 같이 줄어드는 문제는 실제 너비를 재서 그리게 고쳤다. 선택기가 처음 그려질 때 페이지 전체를 스크롤하던 문제(`scrollIntoView`)는 목록 안에서만 스크롤하게 고쳤다. 드로어가 열릴 때 포커스가 첫 요소가 아닌 패널로 가던 문제도 고쳤다.
+- **API 대장**: `docs/06-모듈-API.md`의 core·schema·platform·storage·ui 줄을 실제 이름으로 고치고 상태를 "구현"으로 바꿨다. 대장에 없던 `@uma/runtime` 절을 추가했다. 대장에서 계획했던 이름(`registerStores`·`repo`·`logger`·`kstNow`)은 실제 API(`startFeatures`가 store 등록, `persisted`·`keyedStore`, `createLogger`, `kstDate`)로 바꿔 적었다.
+- 05 문서 7장 중 `Table` 가상 스크롤은 미룬다(열린 질문 6).
+- **/code-review 반영**: (1) 백업 복원을 검증 먼저, 교체 나중 순서로 바꿨다. `Storage.prepareRestore`·`commitRestore`를 추가했고, `BackupSlice`에 선택 `validate`를 추가했다(계약 추가). 그래서 store나 slice 하나가 틀리면 아무것도 바뀌지 않는다. (2) `startFeatures`에서 intent 등록이 실패하면 시작을 멈추지 않고 `failed`로 알린다. (3) `persisted.set`이 실패해도 그사이 다른 저장으로 바뀐 값은 되돌리지 않는다.
+
+### 첫 판(T00 기본)
+
+- **패키지 추가**: 02-3.1에 없는 `packages/runtime`(기능이 쓰는 실행 도구: intent 버스 인스턴스, 해시 라우터, store 시그널 `persisted`, `lazyPage`, `todayKst`, `startFeatures`)과 `packages/app`(등록표 + 부트스트랩)을 만들었다. 기능은 셸을 import할 수 없어서 버스·라우터를 셸 밖에 두어야 했고, 웹·데스크톱(·안드로이드)이 등록표를 같이 쓰도록 `app`으로 뺐다. 셸은 이 둘을 써서 레이아웃·메뉴·설정만 맡는다.
+- **FeatureModule 필드 추가**(02-3.2 대비): `nav`(→ UI 개편에서 `{ group, hidden, parent }`로 바뀜), `preview`(개발 중 기능), `HeaderWidget`(상단 바 "현재 목표" 자리, goal용), `setup`(시작 훅). `Page`는 `lazyPage(() => import(...))`로 지연 로딩한다. 시작 시 `validateFeatures`가 id·route·store 이름(`<id>` 또는 `<id>.*`)·backup.id·intent 접두어를 검사한다.
+- **store 등록 범위**: 플랫폼에서 숨겨진 기능의 store도 모두 등록한다(PC↔폰 백업 호환). intent·setup은 쓸 수 있는 기능만.
+- **IndexedDB 구조 고정**: DB `uma-gongbang`, object store `records`(키 `[store, key]`)·`meta`(버전) 2개. 기능이 store를 추가해도 DB 버전을 올리지 않는다. 마이그레이션은 "도착 버전"을 키로 하는 동기 순수 함수 체인이고(트랜잭션 안에서 실행), 빠진 단계는 `defineStore`가 바로 거부한다. 저장 버전이 앱보다 높으면 `StoreVersionError`.
+- **백업 수집기**: `collectBackup`/`restoreBackup`(형식·버전을 먼저 모두 확인, 실패 시 아무것도 바꾸지 않음)과 media 없는 기능용 `storeBackupSlice`를 만들었다. ZIP 묶기·풀기와 화면은 T02.
+- **Platform**: `kind`는 `web`/`desktop`/`android`. `Capability`는 `screenCapture`·`overlayWindow`·`folderAccess`·`autoUpdate`·`notifications`·`nativeOcr`. 데스크톱은 지금 `notifications`만 켜져 있다(캡처는 T04가 구현하면서 켬). 웹 파일 열기는 매번 새 input을 만들어 같은 파일 재선택 버그를 없앴다.
+- **설정(store `shell.settings`)**: 미출시 포함(APP-04, 저장됨), 테마(system/light/dark), 개발 중 기능 보기, 마지막 화면. `#/`로 들어오면 마지막 화면으로 간다. 출시 판정 기준일은 `todayKst` 시그널(KST 자정에 갱신).
+- **Toast**: 동시 최대 3개, 기본 3초(오류 6초), 토스트별 타이머, 마우스 올리면 멈춤. **Dialog**: 스택 등록을 `useLayoutEffect`로 해서 열린 직후 누른 ESC도 맨 위 대화상자에 간다(E2E에서 찾은 경쟁 상태). 처음 포커스는 본문 → 아래 버튼 → 닫기 버튼(제목 옆 HelpIcon은 건너뜀).
+- **domain DOM 금지 검사**: dependency-cruiser는 import만 보므로, `document`·`window`·`localStorage`·`fetch` 같은 전역은 ESLint `no-restricted-globals`로 잡고 `packages/domain/tsconfig.json`의 `lib`에서 DOM을 뺐다.
+- **schema 파일 배치**: 문서의 `packages/schema/intents.ts` 경로에 맞춰 schema는 `src/` 없이 패키지 루트에 둔다.
+- **샘플 기능**은 메뉴에 보이게 두고(완료 기준 1) 출시 전(T18)에 등록표에서 뺀다.
+- **버전**: TypeScript 6.0(typescript-eslint가 <6.1 지원), Preact 10.29(11은 테스트 도구 호환을 확인하지 않음), Vite 8, Vitest 5, Electron 45, electron-vite 6, Playwright 1.63, zod 4, Node 22.
+- **폰트**: (개편 후) SUIT → Pretendard → 시스템 순서이고 번들하지 않는다. T01 라이선스 확인 뒤 결정.

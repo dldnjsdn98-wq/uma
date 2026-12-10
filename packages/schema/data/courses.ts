@@ -37,7 +37,9 @@ export const Course = z
   .strict();
 export type Course = z.infer<typeof Course>;
 
-export const CourseFile = z.object({ schemaVersion: z.literal(1), meta: FileMeta, course: Course }).strict();
+export const CourseFile = z
+  .object({ schemaVersion: z.literal(1), meta: FileMeta, course: Course })
+  .strict();
 export type CourseFile = z.infer<typeof CourseFile>;
 
 /** courses/index.json: 경기장·코스 목록 */
@@ -45,7 +47,9 @@ export const CoursesIndex = z
   .object({
     schemaVersion: z.literal(1),
     meta: FileMeta,
-    tracks: z.array(z.object({ trackId: NumericId, name: z.string(), nameJa: z.string().nullable() }).strict()),
+    tracks: z.array(
+      z.object({ trackId: NumericId, name: z.string(), nameJa: z.string().nullable() }).strict(),
+    ),
     items: z.array(
       z
         .object({

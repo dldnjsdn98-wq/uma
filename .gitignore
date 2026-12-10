@@ -1,0 +1,14 @@
+node_modules/
+dist/
+out/
+release/
+coverage/
+.vite/
+*.tsbuildinfo
+test-results/
+playwright-report/
+.DS_Store
+.env
+.env.*
+# 원본 개인정보는 절대 커밋하지 않는다
+data/private/

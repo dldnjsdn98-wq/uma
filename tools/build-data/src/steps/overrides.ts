@@ -7,11 +7,13 @@ export function setPath(obj: Record<string, any>, dotted: string, value: unknown
   const keys = dotted.split('.');
   let cur: any = obj;
   for (const k of keys.slice(0, -1)) {
-    if (cur == null || typeof cur !== 'object' || !(k in cur)) throw new Error(`없는 경로: ${dotted}`);
+    if (cur == null || typeof cur !== 'object' || !(k in cur))
+      throw new Error(`없는 경로: ${dotted}`);
     cur = cur[k];
   }
   const last = keys[keys.length - 1]!;
-  if (cur == null || typeof cur !== 'object' || !(last in cur)) throw new Error(`없는 경로: ${dotted}`);
+  if (cur == null || typeof cur !== 'object' || !(last in cur))
+    throw new Error(`없는 경로: ${dotted}`);
   cur[last] = value;
 }
 
@@ -35,7 +37,9 @@ export function applyOverrides(
     if (o.target === 'competition' && dates && !('status' in o.set)) {
       (item as { status?: string }).status = dates.krDate ? 'confirmed' : 'estimated';
     }
-    log.push(`오버라이드 적용: ${o.target} ${o.id} (${Object.keys(o.set).join(', ')}) — ${o.reason}`);
+    log.push(
+      `오버라이드 적용: ${o.target} ${o.id} (${Object.keys(o.set).join(', ')}) — ${o.reason}`,
+    );
     applied++;
   }
   return applied;

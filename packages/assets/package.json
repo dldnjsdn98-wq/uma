@@ -7,14 +7,17 @@
     ".": "./src/index.ts",
     "./manifest.json": "./manifest.json",
     "./images/*": "./images/*",
-    "./vision/*": "./vision/*"
+    "./vision/*": "./vision/*",
+    "./fonts/*": "./fonts/*"
   },
   "scripts": {
-    "test": "vitest run"
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
     "@uma/schema": "workspace:*",
-    "vitest": "^3.2.4"
+    "vitest": "^5.1.2",
+    "@types/node": "^22.20.7"
   },
   "dependencies": {}
 }

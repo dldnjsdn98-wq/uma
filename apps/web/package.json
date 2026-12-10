@@ -1,0 +1,22 @@
+{
+  "name": "@uma/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@uma/app": "workspace:*",
+    "@uma/platform": "workspace:*",
+    "@uma/ui": "workspace:*",
+    "@uma/schema": "workspace:*",
+    "preact": "^10.29.8"
+  },
+  "devDependencies": {
+    "@uma/tool-vite-static": "workspace:*"
+  }
+}

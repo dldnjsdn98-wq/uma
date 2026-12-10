@@ -1,0 +1,21 @@
+{
+  "name": "@uma/feature-ui-gallery",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@preact/signals": "^2.11.4",
+    "@uma/core": "workspace:*",
+    "@uma/runtime": "workspace:*",
+    "@uma/schema": "workspace:*",
+    "@uma/ui": "workspace:*",
+    "preact": "^10.29.8",
+    "@uma/assets": "workspace:*"
+  }
+}

@@ -70,13 +70,25 @@ describe('resolveKrDate · 출시 판정', () => {
   const jpOnly = { krDate: null, krEstimated: '2027-12-31', jpDate: '2026-09-11' };
   const none = { krDate: null, krEstimated: null, jpDate: null };
   it('우선순위: 한국 확정 > 모델 > 빌드 예상', () => {
-    expect(resolveKrDate(kr, model)).toEqual({ date: '2026-12-10', estimated: false, source: 'kr' });
-    expect(resolveKrDate(jpOnly, model, { userAnchors: [{ jpDate: '2026-09-11', krDate: '2027-06-01' }] })).toEqual({
+    expect(resolveKrDate(kr, model)).toEqual({
+      date: '2026-12-10',
+      estimated: false,
+      source: 'kr',
+    });
+    expect(
+      resolveKrDate(jpOnly, model, {
+        userAnchors: [{ jpDate: '2026-09-11', krDate: '2027-06-01' }],
+      }),
+    ).toEqual({
       date: '2027-06-01',
       estimated: true,
       source: 'model',
     });
-    expect(resolveKrDate(jpOnly)).toEqual({ date: '2027-12-31', estimated: true, source: 'build-estimate' });
+    expect(resolveKrDate(jpOnly)).toEqual({
+      date: '2027-12-31',
+      estimated: true,
+      source: 'build-estimate',
+    });
     expect(resolveKrDate(none, model)).toEqual({ date: null, estimated: false, source: 'none' });
   });
   it('출시일 당일 KST부터 출시', () => {

@@ -18,7 +18,13 @@ const TRACK_NAME_FALLBACK: Record<string, string> = {
 
 export function snapshot(rawDir: string): void {
   const gt = (f: string) => path.join(rawDir, 'gametora', f);
-  for (const f of ['racetracks.json', 'character-cards.json', 'support-cards.json', 'skills.json', 'ko-events-champions-meeting.json']) {
+  for (const f of [
+    'racetracks.json',
+    'character-cards.json',
+    'support-cards.json',
+    'skills.json',
+    'ko-events-champions-meeting.json',
+  ]) {
     if (!fs.existsSync(gt(f))) throw new Error(`원본 파일이 없습니다: ${gt(f)}`);
   }
   // 수집일은 KST 날짜(대회 시작일 KST와 비교한다)
@@ -33,13 +39,16 @@ export function snapshot(rawDir: string): void {
     .sort((a, b) => numericSort(a.id, b.id));
   writeFile(
     path.join(SOURCES, 'releases.json'),
-    stringify({
-      source: 'https://gametora.com/ko/umamusume (character-cards, support-cards)',
-      snapshotOf: 'data/raw/gametora',
-      collectedAt: collected,
-      cards,
-      supports,
-    }, true),
+    stringify(
+      {
+        source: 'https://gametora.com/ko/umamusume (character-cards, support-cards)',
+        snapshotOf: 'data/raw/gametora',
+        collectedAt: collected,
+        cards,
+        supports,
+      },
+      true,
+    ),
   );
 
   // 2) 코스 형상 — GameTora racetracks
@@ -49,7 +58,11 @@ export function snapshot(rawDir: string): void {
   }));
   writeFile(
     path.join(SOURCES, 'racetracks.json'),
-    stringify({ source: 'https://gametora.com/umamusume/racetracks', collectedAt: collected, tracks }),
+    stringify({
+      source: 'https://gametora.com/umamusume/racetracks',
+      collectedAt: collected,
+      tracks,
+    }),
   );
 
   // 3) 경기장 이름 — "OO 경기장◎" 스킬(track_id==N 조건)에서 한국어·일본어 이름을 얻는다
@@ -74,7 +87,14 @@ export function snapshot(rawDir: string): void {
   });
   writeFile(
     path.join(SOURCES, 'tracks.json'),
-    stringify({ source: 'GameTora 스킬 "OO 경기장◎" 명칭에서 추출', collectedAt: collected, items: trackNames }, true),
+    stringify(
+      {
+        source: 'GameTora 스킬 "OO 경기장◎" 명칭에서 추출',
+        collectedAt: collected,
+        items: trackNames,
+      },
+      true,
+    ),
   );
 
   // 4) 한국 서버 챔피언스 미팅 일정(과거 + GameTora 예정)
@@ -90,8 +110,17 @@ export function snapshot(rawDir: string): void {
     .sort((a, b) => a.id - b.id);
   writeFile(
     path.join(SOURCES, 'kr-champions-meetings.json'),
-    stringify({ source: 'https://gametora.com/ko/umamusume/events (champions meeting, ko)', collectedAt: collected, items: cms }, true),
+    stringify(
+      {
+        source: 'https://gametora.com/ko/umamusume/events (champions meeting, ko)',
+        collectedAt: collected,
+        items: cms,
+      },
+      true,
+    ),
   );
 
-  console.log(`snapshot: cards ${cards.length}, supports ${supports.length}, tracks ${tracks.length}, cm ${cms.length} → ${SOURCES}`);
+  console.log(
+    `snapshot: cards ${cards.length}, supports ${supports.length}, tracks ${tracks.length}, cm ${cms.length} → ${SOURCES}`,
+  );
 }

@@ -14,21 +14,22 @@
 
 | 공개 이름 | 형태 | 설명 | 상태 |
 |---|---|---|---|
-| `normalizeText(s)` | `(s: string) => string` | NFKC, 공백·기호 제거, 소문자 | 계획 |
-| `matchText(query, target, opts?)` | `=> boolean` | 정규화·초성·별칭 검색 일치 | 계획 |
-| `toChoseong(s)` | `=> string` | 한글 초성 변환 | 계획 |
-| `kstNow()`, `kstDate(d)`, `isReleased(krDate, now?)` | 날짜 유틸 | 한국 시간 기준 | 계획 |
-| `Result<T,E>`, `ok`, `err` | 타입·생성자 | 예외 대신 결과 값 | 계획 |
-| `createIntentBus()` | `=> IntentBus` | 타입 있는 요청 버스(셸이 사용) | 계획 |
-| `logger` | 객체 | 수준별 로그(기기 안 보관) | 계획 |
+| `normalizeText(s)` | `(s: string) => string` | NFKC, 공백·기호 제거, 소문자 | 구현 |
+| `matchText(query, targets)` | `(q: string, t: string \| readonly string[]) => boolean` | 정규화·초성·별칭(배열) 검색 일치 | 구현 |
+| `toChoseong(s)`, `isChoseongQuery(q)` | `=> string` / `=> boolean` | 한글 초성 변환·판정 | 구현 |
+| `kstDate(at?)`, `kstStamp(at?)`, `msUntilKstMidnight(at?)`, `isReleased(krDate, today?)` | 날짜 유틸 | 한국 시간 기준. 오늘 날짜 시그널은 `@uma/runtime`의 `todayKst` | 구현 |
+| `Result<T,E>`, `ok`, `err`, `unwrap` | 타입·생성자 | 예외 대신 결과 값 | 구현 |
+| `createIntentBus<M>()` | `=> IntentBus<M>` | 타입 있는 요청 버스(제네릭). 앱 인스턴스는 `@uma/runtime`의 `intents` | 구현 |
+| `createLogger(scope)`, `setLogLevel(level)` | `=> Logger` | 수준별 로그(콘솔, 화면·사진 내용 금지) | 구현 |
+| `createId(prefix?)` | `=> string` | 저장용 고유 id | 구현 |
 
 ### `@uma/schema` (T00 골격, 각 작업이 추가)
 
 | 공개 이름 | 설명 | 소유 | 상태 |
 |---|---|---|---|
-| `FeatureModule`, `FeatureNav`(`{ group, hidden?, parent? }`), `Capability` | 기능 등록 계약(02 문서 3.2, 05 문서 3장) | T00 | 계획 |
-| `IntentMap` | 모든 intent의 이름 → 입력·출력 타입 표(4장) | 총괄 | 계획 |
-| `StoreDefinition`, `Migration`, `BackupSlice` | 저장·백업 계약 | T00 | 계획 |
+| `FeatureModule`, `defineFeature`, `FeaturePageProps`, `FeatureNav`(`{ group?, hidden?, parent? }`), `NavGroup`·`NAV_GROUPS`·`NAV_GROUP_LABELS`, `Command`·`CommandSource`, `Capability`·`CAPABILITIES`, `IconName`·`ICON_NAMES` | 기능 등록 계약(02 문서 3.2, 05 문서 3장). 필드: id·title·icon·order·route·nav·requires·preview·Page·HeaderWidget·commands·storage·backup·intents·setup | T00 | 구현 |
+| `IntentMap`, `IntentName`, `IntentPayload<K>`, `IntentResult<K>`, `LimitBreak`, `MediaId`, `RoutePath` | 모든 intent의 이름 → 입력·출력 타입 표(4장) | 총괄 | 구현 |
+| `StoreDefinition`(`SingleStoreDefinition`·`KeyedStoreDefinition`), `Migration`, `BackupSlice`(`export`·`import`·선택 `validate`), `BackupPayload`, `BackupMedia` | 저장·백업 계약(구현은 `@uma/storage`) | T00 | 구현 |
 | `@uma/schema/data`: `CardsFile`·`Card`, `SupportsFile`·`Support`·`SupportType`, `CharactersFile`, `SkillIndexFile`·`SkillDetailsFile`·`SkillConditionsFile`·`InheritedSkillsFile`, `SupportPerformanceFile`·`SupportPerformanceDetailFile`, `LimitBreakFile`, `AffinityFile`, `FactorCatalogFile`·`FactorDetailsFile`, `CompetitionsFile`·`Competition`·`BanPolicy`, `CourseFile`·`CoursesIndex`, `MarginsFile`·`MarginsIndex`, `GuidesManifest`·`GuideFile`, `TrainingEventsFile`·`TrainingEventsCommonFile`·`TrainingEvent`·`EventChoice`·`EventOutcome`·`EventReward`·`StatKey`·`EventsAttribution`(T01b), `KrJpOffsetModel`, `ServerDates`, `KrOverridesFile`, `OrbTemplateIndex`, `AssetsManifest`, `DataManifest` | 데이터 파일 스키마(파일 공통 래퍼 `{schemaVersion, meta, items}`, id는 숫자 문자열) | T01 | 구현 |
 | `@uma/schema/data`: 미래시 `future/*` (FutureItem …) | 미래시 데이터 스키마 | T14 | 계획 |
 | `GoalProfile`, `SkillGrade`, `BalanceRule` | 목표 프로필 | T06 | 계획 |
@@ -39,21 +40,48 @@
 
 | 공개 이름 | 형태 | 설명 | 상태 |
 |---|---|---|---|
-| `Platform` | 인터페이스 | `kind: 'desktop'\|'web'\|'android'`, `capabilities: Set<Capability>` | 계획 |
-| `platform.files` | `{ save(blob, name), open(accept): Promise<File[]> }` | 파일 저장·열기 | 계획 |
-| `platform.notify(msg)` | | 시스템 알림 | 계획 |
-| `platform.windows` | `{ openOverlay(route, opts), closeOverlay() }` | 오버레이 창(데스크톱·안드로이드) | 계획 |
-| `platform.capture` | `{ listSources(), start(sourceId): FrameSource }` | 화면 캡처(T04·T19) | 계획 |
-| `getPlatform()` | `=> Platform` | 현재 플랫폼 구현 | 계획 |
+| `Platform` | 인터페이스 | `kind: 'desktop'\|'web'\|'android'`, `capabilities: ReadonlySet<Capability>`, `has(cap)`, `info: { appVersion, os }` | 구현 |
+| `platform.files` | `{ save({ suggestedName, data: Blob, filters? }) => { saved, path? }, open({ filters?, multiple? }) => File[] }` | 파일 저장·열기(취소 시 `saved:false`/`[]`) | 구현 |
+| `platform.notify({ title, body? })` | `=> Promise<boolean>` | 시스템 알림 | 구현 |
+| `platform.window` | `{ setTitle(t), setAlwaysOnTop(on), minimize() }` | 창 기본 동작 | 구현 |
+| `platform.windows` | `{ openOverlay(route, opts), closeOverlay() }` | 오버레이 창(데스크톱·안드로이드) | 계획(T15) |
+| `platform.capture` | `{ listSources(), start(sourceId): FrameSource }` | 화면 캡처(T04·T19) | 계획(T04) |
+| `platform.folders?` | `{ get() => { data, backup \| null, logs, pendingData? }, choose('data'\|'backup') => string \| null, open('data'\|'backup'\|'logs') }` | 데스크톱 폴더 위치 설정·열기. 대화상자로 고른 폴더만 허용 | 계획(T17) |
+| `platform.backupFolder?` | `{ write(name, data: Blob), list() => { name, modifiedAt }[], remove(name) }` | `folders.backup`으로 설정된 폴더 **바로 아래 `.zip`만** 쓰기·목록·지우기(경로 인자 없음). capability `backupFolder` | 계획(T02) |
+| `platform.updater?` | `{ status(), onStatus(cb), check(), getChannel(), setChannel('stable'\|'beta'), installAndRestart() }` | 자동 업데이트. capability `autoUpdate` | 계획(T17) |
+| `createWebPlatform(opts?)`, `createElectronPlatform(bridge)`, `detectPlatform(opts?)` | `=> Platform` | 구현 고르기. 기능 코드는 `@uma/runtime`의 `usePlatform()` | 구현 |
+| `pickFiles(opts)`, `downloadBlob(blob, name)` | 웹 헬퍼 | 같은 파일 재선택 가능 | 구현 |
+| `@uma/platform/bridge`: `DesktopBridge`, `IPC` | 계약 | Electron preload ↔ main | 구현 |
 
-### `@uma/storage` (T00 골격, 백업 T02, media T10)
+### `@uma/storage` (T00 골격, 백업 ZIP T02, media T10)
 
 | 공개 이름 | 형태 | 설명 | 상태 |
 |---|---|---|---|
-| `registerStores(defs: StoreDefinition[])` | | 기능이 자기 store 등록(셸이 호출) | 계획 |
-| `repo<T>(storeName)` | `=> { get, put, delete, list, subscribe }` | store별 접근(소유 기능만 쓰기) | 계획 |
-| `media` | `{ put(blob) => id, get(id), thumb(id), retain(id), release(id) }` | 이미지·참조 카운트 | 계획 |
-| `exportBackup(opts)` / `importBackup(file)` | ZIP | 기능별 BackupSlice 수집·분배 | 계획 |
+| `defineStore(def)` | `=> StoreDefinition<T>` | single(기본값)·keyed store 정의, 마이그레이션 체인 검사 | 구현 |
+| `createStorage(backend)` | `=> Storage` | `register(defs)`(마이그레이션 실행), `single(def)`, `keyed(def)`, `dump`, `prepareRestore`·`commitRestore`·`restore`, `subscribe` | 구현 |
+| `SingleStore<T>` / `KeyedStore<T>` | `{ get, set, update, reset, subscribe }` / `{ get, put, delete, list, clear, subscribe }` | store별 접근(소유 기능만 쓰기) | 구현 |
+| `createIdbBackend(name?)`, `createMemoryBackend()` | `=> StorageBackend` | IndexedDB(고정 구조) / 테스트용 | 구현 |
+| `migrateValue(def, value, from)`, `StoreVersionError` | | 버전 올리기(순수), 더 새 버전 거부 | 구현 |
+| `storeBackupSlice(storage, { id, title, stores })` | `=> BackupSlice` | media 없는 기능의 기본 백업 | 구현 |
+| `collectBackup(slices, { only? })` / `restoreBackup(slices, backup, { only? })` | `=> { manifest, payloads }` / `=> { restored, unknown }` | 기능별 BackupSlice 수집·분배(검증 후 교체) | 구현 |
+| `exportBackup(opts)` / `importBackup(file)` | ZIP | 위 수집기 + ZIP 묶기·풀기 | 계획(T02) |
+| `media` | `{ put(blob) => id, get(id), thumb(id), retain(id), release(id) }` | 이미지·참조 카운트 | 계획(T10) |
+
+> 기능 코드는 보통 `@uma/runtime`의 `persisted(def)`(single → 시그널)·`keyedStore(def)`로 쓴다. store 등록은 `startFeatures`가 `FeatureModule.storage`로 한다(직접 `registerStores` 호출 없음).
+
+### `@uma/runtime` (T00)
+
+| 공개 이름 | 형태 | 설명 | 상태 |
+|---|---|---|---|
+| `intents` | `IntentBus<IntentMap>` | `send(name, payload)`, `has(name)`. 받기는 `FeatureModule.intents` | 구현 |
+| `navigate(path, { query?, replace? })`, `currentLocation`, `parseHash`, `formatHash`, `matchRoute`, `installRouter()` | 해시 라우터 | 새로고침·뒤로가기·딥링크 | 구현 |
+| `persisted(def)` | `=> { value, loaded, set, update, reload }` | single store 시그널(같은 정의면 같은 객체). selectors.ts에서 공개 | 구현 |
+| `keyedStore(def)` | `=> KeyedStore<T>` | keyed store 핸들 | 구현 |
+| `lazyPage(loader)` | `=> ComponentType` | 화면 지연 로딩 | 구현 |
+| `todayKst`, `startTodayClock()` | `ReadonlySignal<string>` | KST 오늘, 자정 갱신 | 구현 |
+| `usePlatform()`, `getPlatform()`, `getStorage()`, `initRuntime()`, `onRuntimeReady()` | | 실행 환경 | 구현 |
+| `ASSET_BASE`(`'assets'`), `DATA_BASE`(`'data'`) | 상수 | T01 산출물을 앱이 내보내는 상대 경로(`tools/vite-static`). `assetUrl(kind, id, size, ASSET_BASE)`, `fetchFromBaseUrl(DATA_BASE)` | 구현 |
+| `features`, `startFeatures(modules)`, `validateFeatures(modules)`, `isAvailable(m, platform)`, `backupSlices()` | | 기능 시작·검사·백업 slice 목록 | 구현 |
 
 ### `@uma/data` (T01)
 
@@ -80,7 +108,15 @@
 
 ### `@uma/ui` (T00)
 
-05 문서 7장의 컴포넌트 전부 + `tokens`(색·간격·타이포·모서리), `ThemeProvider`, `useDensity()`. 각 컴포넌트 props는 `packages/ui/README.md`와 `/ui-gallery`가 기준이다. 상태: 계획
+05 문서 7장의 컴포넌트 + 대표 요소. 각 컴포넌트 props는 `packages/ui/README.md`와 `#/ui-gallery`가 기준이다. 상태: 구현
+
+- 토큰·테마(`@uma/ui`와 `@uma/ui/tokens`): 이름 `COLOR_TOKENS`·`SCALE_TOKENS`·`DENSITY_TOKENS`·`cssVar(name)`, 참조 `color`·`space`·`radius`·`text`·`font.family.base`(의미 이름만), 테마 `THEMES`·`getTheme(id)`·`DEFAULT_THEME_ID`·`defineTheme`·`themeToCss`·`installTheme`, 글꼴 `FONTS`·`FONT_LICENSES`·`installFonts()`(SUIT, `@uma/ui` 루트에서만), 색 모드 `applyColorMode(mode)`, `ThemeProvider({ theme?, mode?, density? })`, `useDensity()`, `breakpoint`, `THUMB_SIZES`, CSS `@uma/ui/styles.css`(컴포넌트·셸 모양)
+- 아이콘: `Icon`, 매핑 `ICON_SET`(`components/icon-set.ts`, 한 곳)
+- 동작: `Button`, `IconButton`, `Input`, `SearchInput`, `Select`, `Checkbox`, `Switch`, `Field`, `Segmented`, `Tabs`, `Chip`·`ChipGroup`, `Badge`, `Kbd`, `Tooltip`, `HelpIcon`(ⓘ), `Popover`, `Picker`, `Pagination`·`pageItems`, `Collapsible`
+- 층: `Dialog`(확인·선택기), `Drawer`(상세 패널), `CommandPalette`·`filterCommands`, `toast`·`createToaster`·`Toaster`
+- 표시: `Panel`, `PageHeader`, `Table`(정렬·선택 행·밀도), `ImageCard`·`LimitBreakMarks`, `Stat`·`StatRow`, `Skeleton`, `ProgressBar`, `EmptyState`, `Icon`(Lucide), `Chart`·`niceTicks`
+- 대표 요소: `CourseRail`(코스 레일: `step`·`lineWidth`·`lineColor`·`tickHeight`·`minLabelSpacing`), `PedigreeLines`(혈통서 괄호선: `draw`·`gap`·`lineWidth`·`lineColor`)
+- 남은 것: `Table` 가상 스크롤(행이 많은 첫 기능 작업에서 추가, 계획)
 
 ## 2. 엔진 패키지
 
@@ -138,15 +174,24 @@
 
 | intent | 입력 | 출력 | 받는 기능 | 상태 |
 |---|---|---|---|---|
-| `goal.setActive` | `{ goalId } \| { race }` | `void` | goal | 계획 |
-| `collection.applyOwnership` | `{ cards: string[], supports: { id, limitBreak }[] }` | `{ added, changed }` | collection | 계획 |
-| `imports.openWithImages` | `{ images: MediaId[] }` | `void` | import | 계획 |
-| `factors.addIndividual` | `{ images?: MediaId[], factors?: FactorEntry[], source }` | `{ individualId }` | factors | 계획 |
-| `receipts.openWithImages` | `{ images: MediaId[], returnTo? }` | `{ composite?: MediaId }` | receipts | 계획 |
-| `skillBudget.importCandidates` | `{ hints: { skillId, hintLv }[] }` | `void` | skill-budget | 계획 |
-| `deck.designFor` | `{ cardId, targetSkills?: string[] }` | `void` | deck | 계획 |
+| `goal.setActive` | `{ goalId } \| { race }` | `void` | goal | 구현(타입) |
+| `collection.applyOwnership` | `{ cards: string[], supports: { id, limitBreak }[] }` | `{ added, changed }` | collection | 구현(타입) |
+
+> `applyOwnership` 병합 규칙(총괄 확정): 합집합이라 기존 보유를 지우지 않는다. `limitBreak`가 숫자면 기존 값과 비교해 큰 값을 남긴다(게임에서 돌파는 줄지 않음). `null`은 "돌파 모름"이다. 이미 보유한 카드면 기존 돌파를 그대로 두고, 새 카드면 돌파를 `null`(미입력)로 저장한다. 화면은 미입력 표시를 하고, 계산은 0돌로 본다. 사용자가 보유 화면에서 직접 고친 값은 그대로 덮어쓴다(이 intent와 별개).
+
+| `imports.openWithImages` | `{ images: MediaId[] }` | `void` | import | 구현(타입) |
+| `factors.addIndividual` | `{ images?: MediaId[], factors?: FactorEntry[], source }` | `{ individualId }` | factors | 구현(타입) |
+| `receipts.openWithImages` | `{ images: MediaId[], returnTo? }` | `{ composite?: MediaId }` | receipts | 구현(타입) |
+| `skillBudget.importCandidates` | `{ hints: { skillId, hintLv }[] }` | `void` | skill-budget | 구현(타입) |
+| `deck.designFor` | `{ cardId, targetSkills?: string[] }` | `void` | deck | 구현(타입) |
 
 ## 5. 공개 시그널·selector (읽기 전용)
+
+> **규칙(총괄 결정)**
+> - 각 기능은 `package.json`의 `exports["./selectors"]`(`src/selectors.ts`)로만 상태를 공개한다. 다른 기능은 `import { … } from '@uma/feature-<id>/selectors'`로만 읽는다.
+> - selectors는 읽기 전용 시그널(`computed`)·순수 함수만 내보내고 store 쓰기는 금지한다. 바꾸려면 intent를 보낸다.
+> - 위반은 `pnpm lint`가 잡는다(dependency-cruiser + ESLint).
+> - 구현 예: `@uma/feature-shell/selectors`의 `appSettings`, `includeUnreleased`(T00, 구현)
 
 | 이름 | 타입 | 소유 | 상태 |
 |---|---|---|---|
