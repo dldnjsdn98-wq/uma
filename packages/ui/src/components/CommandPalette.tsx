@@ -43,6 +43,9 @@ function PaletteInner({
   const listRef = useRef<HTMLUListElement>(null);
   const [query, setQuery] = useState('');
   const [items, setItems] = useState<Command[]>([]);
+  /** items가 어느 질의의 결과인지. 입력 직후 Enter는 새 결과가 올 때까지 기다린다 */
+  const [itemsFor, setItemsFor] = useState<string | null>(null);
+  const pendingEnter = useRef(false);
   const [active, setActive] = useState(0);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -65,8 +68,14 @@ function PaletteInner({
           sources.map((s) => Promise.resolve(s(query)).catch(() => [] as Command[])),
         ).then((lists) => {
           if (!alive) return;
-          setItems(lists.flat());
+          const next = lists.flat();
+          setItems(next);
+          setItemsFor(query);
           setActive(0);
+          if (pendingEnter.current) {
+            pendingEnter.current = false;
+            run(next[0]);
+          }
         });
       },
       query ? 60 : 0,
@@ -95,7 +104,9 @@ function PaletteInner({
       setActive((a) => (a - 1 + n) % n);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      run(items[active]);
+      if (itemsFor !== query)
+        pendingEnter.current = true; // 결과가 아직 이전 질의 것
+      else run(items[active]);
     }
   };
 

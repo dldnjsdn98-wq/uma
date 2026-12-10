@@ -241,3 +241,19 @@ describe('작은 컴포넌트', () => {
     expect(niceTicks(0, 37)).toEqual([0, 10, 20, 30, 40]);
   });
 });
+
+describe('CommandPalette 입력 직후 Enter', () => {
+  it('이전 결과가 아니라 새 질의 결과의 첫 항목을 실행한다', async () => {
+    const ran: string[] = [];
+    const cmds: Command[] = [
+      { id: 'a', title: '샘플 기능', run: () => void ran.push('a') },
+      { id: 'b', title: '설정', run: () => void ran.push('b') },
+    ];
+    render(<CommandPalette open onClose={() => {}} sources={[(q) => filterCommands(cmds, q)]} />);
+    const input = screen.getByRole('combobox');
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(2));
+    fireEvent.input(input, { target: { value: 'ㅅㅈ' } });
+    fireEvent.keyDown(input, { key: 'Enter' }); // 디바운스 전에 Enter
+    await waitFor(() => expect(ran).toEqual(['b']));
+  });
+});
