@@ -116,3 +116,19 @@ describe('startFeatures', () => {
     expect(value.loaded.value).toBe(true);
   });
 });
+
+describe('startFeatures 실패 처리', () => {
+  afterEach(() => resetRuntime());
+  it('intent 등록이 실패해도 시작을 멈추지 않고 failed로 알린다', async () => {
+    initRuntime({ storage: createStorage(createMemoryBackend()), platform });
+    const off = intents.register('other', { 'beta.x': () => 0 } as never); // 이미 다른 쪽이 받고 있음
+    const r = await startFeatures([
+      base({ id: 'alpha', route: '/a' }),
+      base({ id: 'beta', route: '/b', intents: { 'beta.x': () => 2 } as never }),
+    ]);
+    expect(r.failed.map((f) => f.id)).toEqual(['beta']);
+    expect(features.value.map((m) => m.id)).toEqual(['alpha']);
+    r.stop();
+    off();
+  });
+});

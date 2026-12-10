@@ -84,7 +84,15 @@ export async function startFeatures(modules: readonly FeatureModule[]): Promise<
       continue;
     }
     if (isAvailable(m, platform)) {
-      if (m.intents) cleanups.push(intents.register(m.id, m.intents));
+      if (m.intents) {
+        try {
+          cleanups.push(intents.register(m.id, m.intents));
+        } catch (error) {
+          log.error(`"${m.id}" intent 등록 실패`, error);
+          failed.push({ id: m.id, error });
+          continue;
+        }
+      }
       if (m.setup) {
         try {
           const off = await m.setup();

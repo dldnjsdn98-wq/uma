@@ -101,6 +101,7 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - **작업 중 고친 버그**: 그래프·코스 레일이 좁은 드로어에서 글자까지 같이 줄어드는 문제는 실제 너비를 재서 그리게 고쳤다. 선택기가 처음 그려질 때 페이지 전체를 스크롤하던 문제(`scrollIntoView`)는 목록 안에서만 스크롤하게 고쳤다. 드로어가 열릴 때 포커스가 첫 요소가 아닌 패널로 가던 문제도 고쳤다.
 - **API 대장**: `docs/06-모듈-API.md`의 core·schema·platform·storage·ui 줄을 실제 이름으로 고치고 상태를 "구현"으로 바꿨다. 대장에 없던 `@uma/runtime` 절을 추가했다. 대장에서 계획했던 이름(`registerStores`·`repo`·`logger`·`kstNow`)은 실제 API(`startFeatures`가 store 등록, `persisted`·`keyedStore`, `createLogger`, `kstDate`)로 바꿔 적었다.
 - 05 문서 7장 중 `Table` 가상 스크롤은 미룬다(열린 질문 6).
+- **/code-review 반영**: (1) 백업 복원을 검증 먼저, 교체 나중 순서로 바꿨다. `Storage.prepareRestore`·`commitRestore`를 추가했고, `BackupSlice`에 선택 `validate`를 추가했다(계약 추가). 그래서 store나 slice 하나가 틀리면 아무것도 바뀌지 않는다. (2) `startFeatures`에서 intent 등록이 실패하면 시작을 멈추지 않고 `failed`로 알린다. (3) `persisted.set`이 실패해도 그사이 다른 저장으로 바뀐 값은 되돌리지 않는다.
 
 ### 첫 판(T00 기본)
 

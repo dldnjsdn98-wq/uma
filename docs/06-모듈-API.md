@@ -29,7 +29,7 @@
 |---|---|---|---|
 | `FeatureModule`, `defineFeature`, `FeaturePageProps`, `FeatureNav`(`{ group?, hidden?, parent? }`), `NavGroup`·`NAV_GROUPS`·`NAV_GROUP_LABELS`, `Command`·`CommandSource`, `Capability`·`CAPABILITIES`, `IconName`·`ICON_NAMES` | 기능 등록 계약(02 문서 3.2, 05 문서 3장). 필드: id·title·icon·order·route·nav·requires·preview·Page·HeaderWidget·commands·storage·backup·intents·setup | T00 | 구현 |
 | `IntentMap`, `IntentName`, `IntentPayload<K>`, `IntentResult<K>`, `LimitBreak`, `MediaId`, `RoutePath` | 모든 intent의 이름 → 입력·출력 타입 표(4장) | 총괄 | 구현 |
-| `StoreDefinition`(`SingleStoreDefinition`·`KeyedStoreDefinition`), `Migration`, `BackupSlice`, `BackupPayload`, `BackupMedia` | 저장·백업 계약(구현은 `@uma/storage`) | T00 | 구현 |
+| `StoreDefinition`(`SingleStoreDefinition`·`KeyedStoreDefinition`), `Migration`, `BackupSlice`(`export`·`import`·선택 `validate`), `BackupPayload`, `BackupMedia` | 저장·백업 계약(구현은 `@uma/storage`) | T00 | 구현 |
 | `data/*` (Card, Support, Skill, Race, Course, Event, Guide, FutureItem …) | 데이터 파일 스키마 | T01 | 계획 |
 | `GoalProfile`, `SkillGrade`, `BalanceRule` | 목표 프로필 | T06 | 계획 |
 | `FactorIndividual`, `FactorEntry` | 인자 개체 | T12 | 계획 |
@@ -54,7 +54,7 @@
 | 공개 이름 | 형태 | 설명 | 상태 |
 |---|---|---|---|
 | `defineStore(def)` | `=> StoreDefinition<T>` | single(기본값)·keyed store 정의, 마이그레이션 체인 검사 | 구현 |
-| `createStorage(backend)` | `=> Storage` | `register(defs)`(마이그레이션 실행), `single(def)`, `keyed(def)`, `dump`, `restore`, `subscribe` | 구현 |
+| `createStorage(backend)` | `=> Storage` | `register(defs)`(마이그레이션 실행), `single(def)`, `keyed(def)`, `dump`, `prepareRestore`·`commitRestore`·`restore`, `subscribe` | 구현 |
 | `SingleStore<T>` / `KeyedStore<T>` | `{ get, set, update, reset, subscribe }` / `{ get, put, delete, list, clear, subscribe }` | store별 접근(소유 기능만 쓰기) | 구현 |
 | `createIdbBackend(name?)`, `createMemoryBackend()` | `=> StorageBackend` | IndexedDB(고정 구조) / 테스트용 | 구현 |
 | `migrateValue(def, value, from)`, `StoreVersionError` | | 버전 올리기(순수), 더 새 버전 거부 | 구현 |

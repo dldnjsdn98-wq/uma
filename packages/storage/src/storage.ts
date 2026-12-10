@@ -35,6 +35,12 @@ export interface StoreDump {
   entries: [string, unknown][];
 }
 
+/** 검증을 마친 복원 내용(prepareRestore 결과) */
+export interface PreparedRestore {
+  readonly def: StoreDefinition<unknown>;
+  readonly entries: readonly Entry[];
+}
+
 export interface Storage {
   readonly backend: StorageBackend;
   /** store 정의를 등록하고, 저장된 데이터가 옛 버전이면 마이그레이션한다. */
@@ -44,7 +50,11 @@ export interface Storage {
   keyed<T>(def: KeyedStoreDefinition<T>): KeyedStore<T>;
   /** 백업용: store의 모든 항목(현재 버전) */
   dump(def: StoreDefinition<unknown>): Promise<StoreDump>;
-  /** 백업 복원용: 옛 버전 덤프도 마이그레이션해 받는다. 하나라도 형식이 틀리면 아무것도 바꾸지 않는다. */
+  /** 백업 복원 1단계: 덤프를 마이그레이션·검증만 한다(쓰지 않음). 형식이 틀리면 예외. */
+  prepareRestore(def: StoreDefinition<unknown>, dump: StoreDump): PreparedRestore;
+  /** 백업 복원 2단계: 준비한 값으로 store를 교체한다. */
+  commitRestore(prepared: PreparedRestore): Promise<void>;
+  /** prepareRestore + commitRestore. 형식이 틀리면 이 store는 바꾸지 않는다. */
   restore(def: StoreDefinition<unknown>, dump: StoreDump): Promise<void>;
   /** store가 바뀔 때 알림(다른 화면·탭과 동기화용) */
   subscribe(name: string, listener: StoreListener): () => void;
@@ -191,8 +201,10 @@ export function createStorage(backend: StorageBackend): Storage {
       };
     },
 
-    async restore(def, dump) {
+    prepareRestore(def, dump) {
       ensure(def);
+      if (!dump || !Array.isArray(dump.entries) || typeof dump.version !== 'number')
+        throw new Error(`"${def.name}" 백업 형식이 잘못됐습니다`);
       const entries: Entry[] = dump.entries.map(([k, raw]) => {
         const migrated = migrateValue(def, raw, dump.version);
         const r = def.schema.safeParse(migrated);
@@ -202,8 +214,17 @@ export function createStorage(backend: StorageBackend): Storage {
           );
         return [k, r.data];
       });
+      return { def, entries };
+    },
+
+    async commitRestore({ def, entries }) {
+      ensure(def);
       await backend.replaceAll(def.name, entries, def.version);
       emit(def.name);
+    },
+
+    async restore(def, dump) {
+      await storage.commitRestore(storage.prepareRestore(def, dump));
     },
 
     subscribe,

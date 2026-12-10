@@ -1,6 +1,6 @@
 import { kstDate } from '@uma/core';
 import type { BackupPayload, BackupSlice, StoreDefinition } from '@uma/schema';
-import type { Storage, StoreDump } from './storage.ts';
+import type { PreparedRestore, Storage, StoreDump } from './storage.ts';
 
 export type { BackupMedia, BackupPayload, BackupSlice } from '@uma/schema';
 
@@ -14,6 +14,13 @@ export function storeBackupSlice(
   opts: { id: string; title: string; stores: readonly StoreDefinition<any>[] }, // eslint-disable-line @typescript-eslint/no-explicit-any
 ): BackupSlice {
   const get = typeof storage === 'function' ? storage : () => storage;
+  const prepare = (payload: BackupPayload): PreparedRestore[] => {
+    if (payload.version > 1) throw new Error(`"${opts.title}" 백업 형식이 더 새 버전입니다`);
+    const data = (payload.data ?? {}) as Record<string, StoreDump | undefined>;
+    return opts.stores.map((def) =>
+      get().prepareRestore(def, data[def.name] ?? { version: def.version, entries: [] }),
+    );
+  };
   return {
     id: opts.id,
     title: opts.title,
@@ -23,18 +30,12 @@ export function storeBackupSlice(
       for (const def of opts.stores) data[def.name] = await get().dump(def);
       return { version: 1, data };
     },
+    async validate(payload) {
+      prepare(payload);
+    },
     async import(payload) {
-      if (payload.version > 1) throw new Error(`"${opts.title}" 백업 형식이 더 새 버전입니다`);
-      const data = (payload.data ?? {}) as Record<string, StoreDump | undefined>;
-      // 먼저 모두 검증(예외가 나면 아무것도 바꾸지 않음)한 뒤 교체한다.
-      for (const def of opts.stores) {
-        const dump = data[def.name];
-        if (dump && (!Array.isArray(dump.entries) || typeof dump.version !== 'number'))
-          throw new Error(`"${def.name}" 백업 형식이 잘못됐습니다`);
-      }
-      for (const def of opts.stores) {
-        await get().restore(def, data[def.name] ?? { version: def.version, entries: [] });
-      }
+      // 모든 store를 먼저 마이그레이션·검증(예외가 나면 아무것도 바꾸지 않음)한 뒤 교체한다.
+      for (const p of prepare(payload)) await get().commitRestore(p);
     },
   };
 }
@@ -125,6 +126,14 @@ export async function restoreBackup(
     if (payload.version > slice.version)
       throw new BackupError(`"${slice.title}" 데이터가 더 새 버전 형식입니다. 앱을 업데이트하세요`);
     plan.push([slice, payload]);
+  }
+  // 모든 slice를 먼저 검증한다. 하나라도 실패하면 아무것도 바꾸지 않는다.
+  for (const [slice, payload] of plan) {
+    try {
+      await slice.validate?.(payload);
+    } catch (e) {
+      throw new BackupError(`"${slice.title}" 데이터가 올바르지 않습니다: ${(e as Error).message}`);
+    }
   }
   for (const [slice, payload] of plan) await slice.import(payload);
   return { restored: plan.map(([s]) => s.id), unknown };

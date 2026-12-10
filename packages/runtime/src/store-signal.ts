@@ -61,7 +61,8 @@ export function persisted<T>(def: SingleStoreDefinition<T>): PersistedValue<T> {
       try {
         await getStorage().single(def).set(next);
       } catch (e) {
-        value.value = prev;
+        // 그사이 다른 set이 값을 바꿨으면 그 값을 지우지 않는다
+        if (value.value === next) value.value = prev;
         throw e;
       }
     },

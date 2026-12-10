@@ -73,3 +73,37 @@ describe('백업 수집·복원', () => {
     ).rejects.toThrow('인자 공방 백업 파일이 아닙니다');
   });
 });
+
+describe('복원 중 형식 오류', () => {
+  it('slice 안 두 번째 store가 틀려도 첫 store를 바꾸지 않는다', async () => {
+    const { storage, slice } = await setup();
+    await storage.single(owned).set({ ids: ['keep'] });
+    const payload = await slice.export();
+    const data = payload.data as Record<string, { version: number; entries: [string, unknown][] }>;
+    data['demo']!.entries = [['', { ids: ['new'] }]];
+    data['demo.items']!.entries = [['x', '숫자 아님']];
+    await expect(slice.import(payload)).rejects.toThrow();
+    expect(await storage.single(owned).get()).toEqual({ ids: ['keep'] });
+  });
+
+  it('뒤 slice가 틀리면 앞 slice도 복원하지 않는다', async () => {
+    const { storage, slice } = await setup();
+    const storage2 = createStorage(createMemoryBackend());
+    const other = defineStore({ name: 'other', version: 1, schema: z.number(), defaults: () => 0 });
+    await storage2.register([other]);
+    const otherSlice = storeBackupSlice(storage2, {
+      id: 'other',
+      title: '다른 것',
+      stores: [other],
+    });
+
+    await storage.single(owned).set({ ids: ['a'] });
+    const backup = await collectBackup([slice, otherSlice]);
+    await storage.single(owned).set({ ids: ['current'] });
+    (backup.payloads.get('other')!.data as Record<string, { entries: unknown[] }>)[
+      'other'
+    ]!.entries = [['', '숫자 아님']];
+    await expect(restoreBackup([slice, otherSlice], backup)).rejects.toBeInstanceOf(BackupError);
+    expect(await storage.single(owned).get()).toEqual({ ids: ['current'] });
+  });
+});

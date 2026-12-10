@@ -61,6 +61,11 @@ export interface BackupSlice {
   /** 지금 데이터를 꺼낸다. */
   export(): Promise<BackupPayload>;
   /**
+   * (선택) 바꾸지 않고 검증만 한다. restoreBackup은 모든 slice의 validate를 먼저 부르고,
+   * 하나라도 실패하면 어떤 slice도 import하지 않는다. 없으면 import 안에서 검증해야 한다.
+   */
+  validate?(payload: BackupPayload): void | Promise<void>;
+  /**
    * 백업 내용으로 이 기능의 데이터를 교체한다.
    * payload.version이 지금보다 낮으면 스스로 올려서 받아야 한다. 높으면 거부한다.
    */
