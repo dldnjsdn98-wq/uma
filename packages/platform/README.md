@@ -42,6 +42,10 @@ await platform.updater?.setChannel('beta');
 const f = await platform.folders?.get(); // { data, pendingData?, backup | null, logs }
 await platform.folders?.choose('backup'); // 취소하면 null
 await platform.folders?.open('logs');
+
+// 스크린샷 폴더 감시(has('folderWatch'), T10b): folders.choose('screenshots')로 고른 폴더 바로 아래 새 이미지
+const stop = platform.folderWatch?.start((files) => addScreens(deps, files, 'folder'));
+stop?.(); // 끈 동안 생긴 파일은 다음에 켤 때 가져오지 않는다
 ```
 
 ## 데스크톱 다리(`@uma/platform/bridge`)

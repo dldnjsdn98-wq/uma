@@ -62,3 +62,4 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - 한 장 상한 40MB(원본 그대로 보관하므로). 이미지 판별은 MIME + 실제 디코딩(`createImageBitmap`)으로 한다.
 - 메뉴 순서 960(도구 그룹). 900 미만이면 첫 화면이 바뀌어 셸 e2e가 깨진다. 홈이 생기면 다시 정한다.
 - 받는 기능(import·receipts·factors)이 아직 없어 보내기 버튼은 `intents.has()`로 꺼 둔다. 받는 쪽이 사진을 계속 쓰려면 직접 `retain`한다(README).
+- 보류했던 스크린샷 폴더 자동 가져오기는 T10b에서 구현했다(`platform.folderWatch`, 보관함 머리 아이콘 메뉴, `screens.folderImport` store로 중복 방지).

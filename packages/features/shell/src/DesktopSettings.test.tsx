@@ -20,8 +20,18 @@ function desktop(initial: UpdateStatus) {
     installAndRestart: vi.fn(),
   };
   const folders = {
-    get: vi.fn(async () => ({ data: '/home/a/data', backup: null, logs: '/home/a/data/logs' })),
-    choose: vi.fn(async () => ({ data: '/home/a/data', backup: '/b', logs: '/home/a/data/logs' })),
+    get: vi.fn(async () => ({
+      data: '/home/a/data',
+      backup: null,
+      logs: '/home/a/data/logs',
+      screenshots: null,
+    })),
+    choose: vi.fn(async () => ({
+      data: '/home/a/data',
+      backup: '/b',
+      logs: '/home/a/data/logs',
+      screenshots: null,
+    })),
     open: vi.fn(async () => {}),
   };
   const platform = { ...createWebPlatform(), kind: 'desktop', updater, folders } as Platform;

@@ -30,6 +30,7 @@ import {
 import { CONFIG_FILE, loadConfig, saveConfig, type DesktopConfig } from './config.ts';
 import { checkDataTarget, DATA_MARKER, resolveDataDir } from './locations.ts';
 import { createLogger, describeError } from './log.ts';
+import { registerScreenshotWatchIpc } from './screenshot-watch.ts';
 import { createUpdateService } from './updates.ts';
 
 /**
@@ -210,6 +211,7 @@ const folders = (): AppFolders => ({
   ...(config.pendingDataDir ? { pendingData: config.pendingDataDir } : {}),
   backup: config.backupDir ?? null,
   logs: logsDir,
+  screenshots: config.screenshotsDir ?? null,
 });
 
 /**
@@ -218,8 +220,15 @@ const folders = (): AppFolders => ({
  */
 export function getFolder(kind: AppFolderKind): string | null {
   const f = folders();
+  if (kind === 'screenshots') return f.screenshots;
   return kind === 'data' ? f.data : kind === 'logs' ? f.logs : f.backup;
 }
+
+const FOLDER_DIALOG_TITLE = {
+  data: '데이터 폴더 고르기',
+  backup: '백업 폴더 고르기',
+  screenshots: '스크린샷 폴더 고르기',
+} as const;
 
 const DATA_TARGET_ERROR: Record<string, string> = {
   nested: '지금 데이터 폴더의 안이나 바깥 폴더는 고를 수 없어요.',
@@ -301,16 +310,29 @@ function registerIpc(): void {
   // 폴더
   handle(IPC.foldersGet, () => folders());
   handle(IPC.foldersChoose, async (event, kind: unknown): Promise<AppFolders | null> => {
-    if (kind !== 'data' && kind !== 'backup') throw new Error('bad folder kind');
+    if (kind !== 'data' && kind !== 'backup' && kind !== 'screenshots')
+      throw new Error('bad folder kind');
     const win = BrowserWindow.fromWebContents(event.sender);
     const opts = {
-      title: kind === 'data' ? '데이터 폴더 고르기' : '백업 폴더 고르기',
-      defaultPath: kind === 'data' ? dataDir : (config.backupDir ?? app.getPath('documents')),
+      title: FOLDER_DIALOG_TITLE[kind],
+      defaultPath:
+        kind === 'data'
+          ? dataDir
+          : ((kind === 'backup' ? config.backupDir : config.screenshotsDir) ??
+            app.getPath(kind === 'backup' ? 'documents' : 'pictures')),
       properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[],
     };
     const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
     const dir = r.filePaths[0];
     if (r.canceled || !dir) return null;
+
+    if (kind === 'screenshots') {
+      // 새 폴더는 지금부터 생기는 파일만 가져온다.
+      if (dir !== config.screenshotsDir)
+        updateConfig((c) => ({ ...c, screenshotsDir: dir, screenshotsSince: Date.now() }));
+      log.write('info', `스크린샷 폴더: ${dir}`);
+      return folders();
+    }
 
     if (kind === 'backup') {
       updateConfig((c) => ({ ...c, backupDir: dir }));
@@ -349,8 +371,17 @@ function registerIpc(): void {
     }
     return folders();
   });
+  // 스크린샷 폴더 자동 가져오기(T10b): 폴더는 위 설정에서만 정한다(렌더러에서 경로를 받지 않음)
+  registerScreenshotWatchIpc(handle, {
+    getDir: () => getFolder('screenshots'),
+    getSince: () => config.screenshotsSince,
+    setSince: (t) => updateConfig((c) => ({ ...c, screenshotsSince: t })),
+    log: (level, msg) => log.write(level, msg),
+  });
+
   handle(IPC.foldersOpen, async (_e, kind: unknown) => {
-    if (kind !== 'data' && kind !== 'backup' && kind !== 'logs') throw new Error('bad folder kind');
+    if (kind !== 'data' && kind !== 'backup' && kind !== 'logs' && kind !== 'screenshots')
+      throw new Error('bad folder kind');
     const target = getFolder(kind);
     if (!target) return;
     mkdirSync(target, { recursive: true });

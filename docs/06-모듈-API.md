@@ -47,12 +47,13 @@
 | `platform.window` | `{ setTitle(t), setAlwaysOnTop(on), minimize() }` | 창 기본 동작 | 구현 |
 | `platform.windows` | `{ openOverlay(route, opts), closeOverlay() }` | 오버레이 창(데스크톱·안드로이드) | 계획(T15) |
 | `platform.capture` | `{ listSources(), start(sourceId): FrameSource }` | 화면 캡처(T04·T19) | 계획(T04) |
-| `platform.folders?` | `{ get() => AppFolders, choose('data'\|'backup') => AppFolders \| null, open('data'\|'backup'\|'logs') }`, `AppFolders = { data, pendingData?, backup \| null, logs }` | 데스크톱 폴더 위치 설정·열기. 대화상자로 고른 폴더만 허용, 취소는 `null`. 데이터 폴더는 다시 시작할 때 옮긴다(원본 유지). main의 `getFolder(kind)`로 T02가 백업 경로를 읽는다 | 구현(T17) |
+| `platform.folders?` | `{ get() => AppFolders, choose('data'\|'backup'\|'screenshots') => AppFolders \| null, open('data'\|'backup'\|'logs'\|'screenshots') }`, `AppFolders = { data, pendingData?, backup \| null, logs, screenshots \| null }` | 데스크톱 폴더 위치 설정·열기. 대화상자로 고른 폴더만 허용, 취소는 `null`. 데이터 폴더는 다시 시작할 때 옮긴다(원본 유지). main의 `getFolder(kind)`로 T02가 백업 경로를, T10b가 스크린샷 경로를 읽는다 | 구현(T17, screenshots T10b) |
+| `platform.folderWatch?` | `{ start(onFiles: (files: File[]) => void) => stop }` | `folders.screenshots` 폴더 **바로 아래**(하위 폴더·링크 제외) 새 `.png`·`.jpg`·`.jpeg`·`.webp`, 30MB 이하, 크기 안정 뒤 알림. 경로 없이 이름·바이트·수정 시각만. 기준 시각(처음 켠 때·폴더 바꾼 때·끈 때, 알릴 때마다 올림) 이전 파일은 알리지 않는다. capability `folderWatch`(데스크톱만) | 구현(T10b) |
 | `platform.backupFolder?` | `{ write(name, data: Blob), list() => { name, modifiedAt }[], remove(name) }` | `folders.backup`으로 설정된 폴더 **바로 아래 `.zip`만** 쓰기·목록·지우기(경로 인자 없음). capability `backupFolder` | 계획(T02) |
 | `platform.updater?` | `{ status() => UpdateStatus, onStatus(cb) => off, check(), getChannel(), setChannel('stable'\|'beta'), installAndRestart() }`, `UpdateStatus.state = idle\|unsupported\|checking\|latest\|downloading\|ready\|error` | 자동 업데이트. 설치본에서만 있다(capability `autoUpdate`). 확인은 시작 10초 뒤·6시간마다, 받은 업데이트는 종료 때 설치 | 구현(T17) |
 | `createWebPlatform(opts?)`, `createElectronPlatform(bridge)`, `detectPlatform(opts?)` | `=> Platform` | 구현 고르기. 기능 코드는 `@uma/runtime`의 `usePlatform()` | 구현 |
 | `pickFiles(opts)`, `downloadBlob(blob, name)` | 웹 헬퍼 | 같은 파일 재선택 가능 | 구현 |
-| `@uma/platform/bridge`: `DesktopBridge`, `IPC`, `BRIDGE_ARG` | 계약 | Electron preload ↔ main. T17: `packaged`, `update.*`, `folders.*`, appVersion은 main `app.getVersion()` | 구현 |
+| `@uma/platform/bridge`: `DesktopBridge`, `IPC`, `BRIDGE_ARG` | 계약 | Electron preload ↔ main. T17: `packaged`, `update.*`, `folders.*`, appVersion은 main `app.getVersion()`. T10b: `folderWatch.start(cb)`(`IPC.folderWatchStart`·`Stop`·`Files`) | 구현 |
 
 ### `@uma/storage` (T00 골격, 백업 ZIP T02, media T10)
 

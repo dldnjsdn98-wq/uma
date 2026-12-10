@@ -1,5 +1,10 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import { BRIDGE_ARG, IPC, type DesktopBridge } from '@uma/platform/bridge';
+import {
+  BRIDGE_ARG,
+  IPC,
+  type BridgeWatchedFile,
+  type DesktopBridge,
+} from '@uma/platform/bridge';
 import type { UpdateStatus } from '@uma/platform';
 
 /** main이 additionalArguments로 넘긴 값(sandbox preload는 app을 못 쓴다) */
@@ -33,6 +38,17 @@ const bridge: DesktopBridge = {
     get: () => ipcRenderer.invoke(IPC.foldersGet),
     choose: (kind) => ipcRenderer.invoke(IPC.foldersChoose, kind),
     open: (kind) => ipcRenderer.invoke(IPC.foldersOpen, kind),
+  },
+  folderWatch: {
+    start: (onFiles) => {
+      const listener = (_e: IpcRendererEvent, files: BridgeWatchedFile[]) => onFiles(files);
+      ipcRenderer.on(IPC.folderWatchFiles, listener);
+      void ipcRenderer.invoke(IPC.folderWatchStart);
+      return () => {
+        ipcRenderer.removeListener(IPC.folderWatchFiles, listener);
+        void ipcRenderer.invoke(IPC.folderWatchStop);
+      };
+    },
   },
 };
 

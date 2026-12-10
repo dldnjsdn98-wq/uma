@@ -78,3 +78,43 @@ test('글꼴 라이선스는 앱 안 새 창으로 연다', async () => {
   expect(await child.evaluate(() => typeof window.umaDesktop)).toBe('undefined');
   await child.close();
 });
+
+test('스크린샷 폴더에 새 PNG를 넣으면 보관함에 들어온다', async () => {
+  const { mkdtemp, writeFile } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = await mkdtemp(join(tmpdir(), 'uma-e2e-shots-'));
+  // 폴더 고르기 대화상자 대신 임시 폴더를 돌려준다.
+  await app.evaluate(({ dialog }, d) => {
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [d] })) as never;
+  }, dir);
+
+  const win = await app.firstWindow();
+  await win.evaluate(() => (location.hash = '#/screens'));
+  await expect(win.getByRole('heading', { level: 1, name: '보관함' })).toBeVisible();
+  const count = async () => {
+    const t = await win
+      .locator('.uma-page-header')
+      .getByText(/^\d+장$/)
+      .textContent({ timeout: 500 })
+      .catch(() => '0장');
+    return Number.parseInt(t ?? '0', 10);
+  };
+  const before = await count();
+
+  await win.getByTestId('screens-folder-menu').click();
+  await win.getByRole('button', { name: /폴더 지정|바꾸기/ }).click();
+  await expect(win.getByRole('textbox', { name: '스크린샷 폴더' })).toHaveValue(dir);
+  const sw = win.getByRole('switch', { name: '자동 가져오기' });
+  if ((await sw.getAttribute('aria-checked')) !== 'true') await sw.click();
+  await expect(sw).toHaveAttribute('aria-checked', 'true');
+
+  // 1×1 PNG
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  await writeFile(join(dir, 'shot-1.png'), png);
+  await writeFile(join(dir, 'note.txt'), 'x');
+  await expect.poll(count, { timeout: 15_000 }).toBe(before + 1);
+});

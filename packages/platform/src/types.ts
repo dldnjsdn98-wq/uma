@@ -68,7 +68,7 @@ export interface PlatformUpdater {
   installAndRestart(): void;
 }
 
-export type AppFolderKind = 'data' | 'backup' | 'logs';
+export type AppFolderKind = 'data' | 'backup' | 'logs' | 'screenshots';
 
 export interface AppFolders {
   /** 앱 데이터(저장소·설정) 폴더 */
@@ -79,15 +79,28 @@ export interface AppFolders {
   backup: string | null;
   /** 로그·충돌 기록 폴더 */
   logs: string;
+  /** 게임 스크린샷 폴더(자동 가져오기, T10b). 정하지 않았으면 null */
+  screenshots: string | null;
 }
 
 /** 앱 폴더 위치(데스크톱만). */
 export interface PlatformFolders {
   get(): Promise<AppFolders>;
   /** 폴더 고르기 대화상자. 취소하면 null. 데이터 폴더는 다시 시작해야 적용된다. */
-  choose(kind: 'data' | 'backup'): Promise<AppFolders | null>;
+  choose(kind: 'data' | 'backup' | 'screenshots'): Promise<AppFolders | null>;
   /** 파일 탐색기로 연다 */
   open(kind: AppFolderKind): Promise<void>;
+}
+
+/**
+ * 스크린샷 폴더 감시(데스크톱만, capability `folderWatch`, T10b).
+ * `folders.screenshots` 폴더 **바로 아래**(하위 폴더 제외)에 새로 생긴 `.png`·`.jpg`·`.jpeg`·`.webp`만,
+ * 쓰기가 끝난 뒤(크기 안정 확인) 30MB 이하인 것을 알린다. 경로는 넘기지 않고 이름·바이트·수정 시각만 넘긴다.
+ * 감시를 처음 시작한 때(또는 폴더를 바꾼 때) 이전 파일은 알리지 않고, 마지막으로 알린 시각 이후 것만 알린다.
+ */
+export interface PlatformFolderWatch {
+  /** 감시를 시작한다. 돌려준 함수로 멈춘다(멈춘 동안 생긴 파일은 다음 시작 때 알리지 않는다). */
+  start(onFiles: (files: File[]) => void): () => void;
 }
 
 /**
@@ -107,6 +120,8 @@ export interface Platform {
   readonly updater?: PlatformUpdater;
   /** 데이터·백업·로그 폴더(데스크톱, T17) */
   readonly folders?: PlatformFolders;
+  /** 스크린샷 폴더 감시(데스크톱, T10b) */
+  readonly folderWatch?: PlatformFolderWatch;
 }
 
 export function capabilitySet(caps: readonly Capability[]): Pick<Platform, 'capabilities' | 'has'> {
