@@ -951,6 +951,9 @@ importers:
       '@uma/core':
         specifier: workspace:*
         version: link:../core
+      '@uma/domain':
+        specifier: workspace:*
+        version: link:../domain
       '@uma/schema':
         specifier: workspace:*
         version: link:../schema
