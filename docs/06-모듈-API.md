@@ -30,7 +30,7 @@
 | `FeatureModule`, `defineFeature`, `FeaturePageProps`, `FeatureNav`(`{ group?, hidden?, parent? }`), `NavGroup`·`NAV_GROUPS`·`NAV_GROUP_LABELS`, `Command`·`CommandSource`, `Capability`·`CAPABILITIES`, `IconName`·`ICON_NAMES` | 기능 등록 계약(02 문서 3.2, 05 문서 3장). 필드: id·title·icon·order·route·nav·requires·preview·Page·HeaderWidget·commands·storage·backup·intents·setup | T00 | 구현 |
 | `IntentMap`, `IntentName`, `IntentPayload<K>`, `IntentResult<K>`, `LimitBreak`, `MediaId`, `RoutePath` | 모든 intent의 이름 → 입력·출력 타입 표(4장) | 총괄 | 구현 |
 | `StoreDefinition`(`SingleStoreDefinition`·`KeyedStoreDefinition`), `Migration`, `BackupSlice`(`export`·`import`·선택 `validate`), `BackupPayload`, `BackupMedia` | 저장·백업 계약(구현은 `@uma/storage`) | T00 | 구현 |
-| `@uma/schema/data`: `CardsFile`·`Card`, `SupportsFile`·`Support`·`SupportType`, `CharactersFile`, `SkillIndexFile`·`SkillDetailsFile`·`SkillConditionsFile`·`InheritedSkillsFile`, `SupportPerformanceFile`·`SupportPerformanceDetailFile`, `LimitBreakFile`, `AffinityFile`, `FactorCatalogFile`·`FactorDetailsFile`, `CompetitionsFile`·`Competition`·`BanPolicy`, `CourseFile`·`CoursesIndex`, `MarginsFile`·`MarginsIndex`, `GuidesManifest`·`GuideFile`, `TrainingEventsFile`, `KrJpOffsetModel`, `ServerDates`, `KrOverridesFile`, `OrbTemplateIndex`, `AssetsManifest`, `DataManifest` | 데이터 파일 스키마(파일 공통 래퍼 `{schemaVersion, meta, items}`, id는 숫자 문자열) | T01 | 구현 |
+| `@uma/schema/data`: `CardsFile`·`Card`, `SupportsFile`·`Support`·`SupportType`, `CharactersFile`, `SkillIndexFile`·`SkillDetailsFile`·`SkillConditionsFile`·`InheritedSkillsFile`, `SupportPerformanceFile`·`SupportPerformanceDetailFile`, `LimitBreakFile`, `AffinityFile`, `FactorCatalogFile`·`FactorDetailsFile`, `CompetitionsFile`·`Competition`·`BanPolicy`, `CourseFile`·`CoursesIndex`, `MarginsFile`·`MarginsIndex`, `GuidesManifest`·`GuideFile`, `TrainingEventsFile`·`TrainingEventsCommonFile`·`TrainingEvent`·`EventChoice`·`EventOutcome`·`EventReward`·`StatKey`·`EventsAttribution`(T01b), `KrJpOffsetModel`, `ServerDates`, `KrOverridesFile`, `OrbTemplateIndex`, `AssetsManifest`, `DataManifest` | 데이터 파일 스키마(파일 공통 래퍼 `{schemaVersion, meta, items}`, id는 숫자 문자열) | T01 | 구현 |
 | `@uma/schema/data`: 미래시 `future/*` (FutureItem …) | 미래시 데이터 스키마 | T14 | 계획 |
 | `GoalProfile`, `SkillGrade`, `BalanceRule` | 목표 프로필 | T06 | 계획 |
 | `FactorIndividual`, `FactorEntry` | 인자 개체 | T12 | 계획 |
@@ -65,7 +65,7 @@
 | `storeBackupSlice(storage, { id, title, stores })` | `=> BackupSlice` | media 없는 기능의 기본 백업 | 구현 |
 | `collectBackup(slices, { only? })` / `restoreBackup(slices, backup, { only? })` | `=> { manifest, payloads }` / `=> { restored, unknown }` | 기능별 BackupSlice 수집·분배(검증 후 교체) | 구현 |
 | `exportBackup(opts)` / `importBackup(file)` | ZIP | 위 수집기 + ZIP 묶기·풀기 | 계획(T02) |
-| `media` | `{ put(blob) => id, get(id), thumb(id), retain(id), release(id) }` | 이미지·참조 카운트 | 계획(T10) |
+| `mediaOf(storage)` → `MediaStore` | `{ put(blob, { owner?, id?, createdAt? }) => MediaInfo, get(id), thumb(id), info(id), list(), retain(id, owner), release(id, owner) => removed, releaseOwners(prefix), gc(), subscribe }` | 사진 원본·썸네일(WebP)·정보, 소유자 참조(`'<기능>:<항목>'`, 멱등). 모두 놓으면 삭제. `createMediaStore(storage, { codec })`(테스트 주입), `MediaInfo`, `MediaError`, `thumbDimensions`, `MEDIA_STORES` | 구현(T10) |
 
 > 기능 코드는 보통 `@uma/runtime`의 `persisted(def)`(single → 시그널)·`keyedStore(def)`로 쓴다. store 등록은 `startFeatures`가 `FeatureModule.storage`로 한다(직접 `registerStores` 호출 없음).
 
@@ -91,7 +91,7 @@
 | `client.load(key)` | `(key: DataFileKey) => Promise<…File>` | 고정 파일: `cards` `supports` `characters` `skillIndex` `skillDetails` `skillConditions` `inheritedSkills` `supportPerformance` `supportPerformanceDetail` `limitBreak` `affinity` `factorCatalog` `factorDetails` `competitions` `guidesManifest` `marginsIndex` `coursesIndex` `krJpOffset` `manifest` | 구현 |
 | `client.catalog()` | `=> Promise<CatalogView>` | 카드·서포트·캐릭터 뷰모델: `display{name,title,label,localized}`(한국어 우선, 없으면 일본어), `release`(resolveKrDate 결과), `card(id)`·`support(id)`·`character(id)`, `visibleCards/visibleSupports({ includeUpcoming, today? })` | 구현 |
 | `client.course(key)`, `client.margins(key)`, `client.guide(key)` | | 코스 형상 / 코스별 마신차(없으면 null) / 공략 본문 | 구현 |
-| `client.trainingEvents(kind, id)` | `('support' \| 'chara', id) => Promise<TrainingEventsFile \| null>` | 육성 이벤트(TRN). 한국어 데이터 수집 전이라 지금은 null | 구현(데이터 미확보) |
+| `client.trainingEvents(kind, id?)` | `('support' \| 'chara', id) => Promise<TrainingEventsFile \| null>`, `('common') => Promise<TrainingEventsCommonFile>` | **이벤트 데이터를 읽는 유일한 입구**(인벤 삭제 요청 시 실행 시 받기로 이 안에서만 바꾼다). 육성 이벤트(TRN-04, 한국어·인벤, T01b): 이벤트명(`nameKo`)·단계(`step`)·발생 조건·선택지(`kind: choice\|none\|condition`)·결과 분기(`outcomes[{when, rewards, raw}]`)·보상(스탯·체력·컨디션·스킬 Pt·힌트 `{skillId, hintLv, hintLvMax?, fix?}`·우정도·상태·연속 이벤트 종료), `jpRef`, `idCheck`, `attribution`(앱 안 출처 표기 필수: "이벤트 데이터: 인벤 우마무스메 DB"). 육성마 파일의 공통 이벤트는 `commonEventIds` → `trainingEvents('common')`. 자료 없는 카드는 null | 구현 |
 | `fetchFromBaseUrl(base)` / `readFromDirectory(dir?)`(`@uma/data/node`) | `=> JsonFetcher` | 웹·렌더러용 / Node·테스트용 fetcher | 구현 |
 | `resolveKrDate(dates, model?, { userAnchors? })` | `=> { date, estimated, source: 'kr'\|'model'\|'build-estimate'\|'none' }` | 한국 서버 기준 날짜(DOM-08). 사용자 보정 기준점 반영 | 구현 |
 | `estimateKrDate`, `todayKst`, `isoToKstDate`, `isReleasedKr`, `isVisible`, `releaseState`, `mergeAnchors` | 순수 함수 | KST 날짜·격차 모델·출시 판정(`@uma/core` 날짜 유틸과 겹치면 T00이 이쪽을 재사용) | 구현 |
@@ -198,4 +198,18 @@
 | `ownership.selectors` | `{ hasCard(id), supportLB(id), level(id), all() }` | collection(T02) | 계획 |
 | `activeGoalProfile` | `ReadonlySignal<GoalProfile \| null>` | goal(T06) | 계획 |
 | `factorIndividuals.selectors` | `{ list(), byId(id), scored(profile) }` | factors(T12) | 계획 |
+| `screenCount` | `ReadonlySignal<number>` | screens(T10) | 구현 |
 | `futureEvents.upcoming` | `ReadonlySignal<FutureItem[]>` | future(T14) | 계획 |
+
+## 6. 앱 `@uma/extension` (T16, 크롬 확장)
+
+> 다른 패키지가 import하지 않는 앱이다. 공유 계약은 바꾸지 않았고 `@uma/core`(`normalizeText`, `kstDate`), `@uma/data/generated/factor-catalog.json`, `@uma/schema/data`(`FactorCatalogFile`), `@uma/ui`(컴포넌트·`themeToCss`)만 쓴다. 엔진은 앱 안(`src/engine`)에 두고 fixture 테스트를 붙였다.
+
+| 이름 | 형태 | 설명 | 상태 |
+|---|---|---|---|
+| `parseFriendList(root, base?)` | `=> { items: { record, node }[], failed }` | 인벤 친구 목록 DOM → `FriendRecord`(닉네임·친구코드는 읽지 않음) | 구현 |
+| `summarizeFriend(record, classify, scope)` | `=> FriendSummary` | 흰인자·공통 스킬 종류 수, 분류별 집계(`'main' \| 'total'`) | 구현 |
+| `matchesFriend(summary, settings, since)` | `=> boolean` | 흰인자·스킬·GⅠ·기간·청적인자 조건. 미확인은 통과하지 않음 | 구현 |
+| `recentCutoff(now?, months = 2)` | `=> 'YYYY-MM-DD'` | KST 달력 기준 최근 기간 시작일 | 구현 |
+| `createClassifier(catalog)` | `=> (name, kind) => string` | 인자 분류 사전으로 기타 인자 세부 분류(히든·각성·유전자) | 구현 |
+| 저장 키 `umaFriendFilter.v1` | `chrome.storage.local` | 조건만 저장(`sanitizeSettings`로 검증) | 구현 |

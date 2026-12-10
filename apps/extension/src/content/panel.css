@@ -1,0 +1,169 @@
+/* 확장 패널 배치. 색·글꼴은 @uma/ui 토큰만 쓴다. */
+:host {
+  all: initial;
+}
+
+.uma-ext {
+  font-family: var(--uma-font-base);
+  font-size: var(--uma-text-sm);
+  line-height: var(--uma-leading);
+  color: var(--uma-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+.uma-ext *,
+.uma-ext *::before,
+.uma-ext *::after {
+  box-sizing: border-box;
+}
+
+.uma-ext h2,
+.uma-ext p {
+  margin: 0;
+}
+
+.uma-ext [hidden] {
+  display: none !important;
+}
+
+.ext-toggle {
+  position: fixed;
+  right: var(--uma-space-6);
+  bottom: var(--uma-space-6);
+  z-index: 2147483646;
+  box-shadow: var(--uma-shadow-float);
+  border-radius: var(--uma-radius-md);
+}
+
+.ext-panel {
+  position: fixed;
+  top: var(--uma-space-4);
+  right: var(--uma-space-4);
+  bottom: var(--uma-space-4);
+  z-index: 2147483646;
+  width: min(480px, calc(100vw - 2 * var(--uma-space-4)));
+  display: flex;
+  flex-direction: column;
+  background: var(--uma-bg);
+  border: 1px solid var(--uma-line-strong);
+  border-radius: var(--uma-radius-lg);
+  box-shadow: var(--uma-shadow-float);
+  overflow: hidden;
+}
+
+.ext-head,
+.ext-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-3);
+  padding: var(--uma-space-3) var(--uma-space-4);
+  background: var(--uma-surface);
+}
+
+.ext-head {
+  border-bottom: 1px solid var(--uma-line);
+}
+
+.ext-foot {
+  border-top: 1px solid var(--uma-line);
+}
+
+.ext-title {
+  font-size: var(--uma-text-lg);
+  font-weight: var(--uma-weight-heavy);
+  letter-spacing: var(--uma-tracking-tight);
+}
+
+.ext-count {
+  flex: 1;
+  color: var(--uma-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ext-body {
+  flex: 1;
+  overflow: auto;
+  padding: var(--uma-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-4);
+}
+
+.ext-filters,
+.ext-color {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-3);
+}
+
+.ext-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--uma-space-3);
+  align-items: end;
+}
+
+.ext-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
+
+.ext-num {
+  width: 100%;
+}
+
+.ext-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ext-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-2);
+  padding: var(--uma-space-3) 0;
+  border-top: var(--uma-rail-line-width) solid var(--uma-rail-line);
+}
+
+.ext-result__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--uma-space-2);
+}
+
+.ext-portraits {
+  display: flex;
+  gap: var(--uma-space-3);
+}
+
+.ext-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-1);
+}
+
+.ext-date {
+  margin-left: auto;
+  color: var(--uma-text-subtle);
+  font-size: var(--uma-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 600px) {
+  .ext-panel {
+    top: var(--uma-space-2);
+    right: var(--uma-space-2);
+    bottom: var(--uma-space-2);
+    width: calc(100vw - 2 * var(--uma-space-2));
+  }
+  .ext-row {
+    grid-template-columns: 1fr;
+  }
+}
