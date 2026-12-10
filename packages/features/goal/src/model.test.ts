@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest';
+import type { BalanceRule, Goal } from '@uma/schema/goal';
+import {
+  addGoal,
+  applySetActive,
+  createGoal,
+  MAX_GOALS,
+  removeGoal,
+  sameTarget,
+  setBalanceRule,
+  setSkillMark,
+  setSkillWeight,
+} from './model.ts';
+import { goalStore, type GoalState } from './store.ts';
+
+const T = '2026-12-10T00:00:00.000Z';
+const cm = (id: string) => ({ kind: 'competition' as const, competitionId: id });
+const empty = (): GoalState => goalStore.defaults();
+
+describe('목표 목록', () => {
+  it('createGoal: 이름 정리, 필수 중복 제거, 저장 스키마 통과', () => {
+    const g = createGoal(
+      { name: '  12월 챔미 ', target: cm('cm39'), pace: '2', required: ['1', '1'] },
+      T,
+    );
+    expect(g.name).toBe('12월 챔미');
+    expect(g.adjustments.required).toEqual(['1']);
+    expect(goalStore.schema.safeParse({ activeId: g.id, goals: [g] }).success).toBe(true);
+  });
+
+  it('addGoal은 현재 목표로 만들고, 상한을 넘으면 가장 오래된 목표를 뺀다', () => {
+    let s = empty();
+    for (let i = 0; i < MAX_GOALS + 2; i++)
+      s = addGoal(s, {
+        ...createGoal({ name: `g${i}`, target: cm(`c${i}`), pace: '2' }, T),
+        updatedAt: `2026-12-${String(i + 1).padStart(2, '0')}`,
+      });
+    expect(s.goals).toHaveLength(MAX_GOALS);
+    expect(s.goals.map((g) => g.name)).not.toContain('g0');
+    expect(s.activeId).toBe(s.goals.at(-1)!.id);
+  });
+
+  it('removeGoal: 현재 목표를 지우면 첫 목표로', () => {
+    let s = addGoal(empty(), createGoal({ name: 'a', target: cm('a'), pace: '2' }, T));
+    s = addGoal(s, createGoal({ name: 'b', target: cm('b'), pace: '2' }, T));
+    const b = s.activeId!;
+    s = removeGoal(s, b);
+    expect(s.activeId).toBe(s.goals[0]!.id);
+    expect(removeGoal(s, s.activeId!).activeId).toBeNull();
+  });
+
+  it('sameTarget', () => {
+    expect(sameTarget(cm('a'), cm('a'))).toBe(true);
+    expect(sameTarget(cm('a'), cm('b'))).toBe(false);
+    expect(
+      sameTarget({ kind: 'race', courseKey: '1', season: 0, weather: 0, condition: 0 }, cm('a')),
+    ).toBe(false);
+  });
+});
+
+describe('goal.setActive({ race })', () => {
+  const defaults = { name: '새 목표', pace: '2' as const };
+
+  it('같은 대상이 없으면 새로 만들고 전환', () => {
+    const s = applySetActive(empty(), { race: cm('cm40'), required: ['10'] }, defaults, T);
+    expect(s.goals).toHaveLength(1);
+    expect(s.goals[0]).toMatchObject({ name: '새 목표', pace: '2', target: cm('cm40') });
+    expect(s.goals[0]!.adjustments.required).toEqual(['10']);
+    expect(s.activeId).toBe(s.goals[0]!.id);
+  });
+
+  it('같은 대상이 있으면 전환하고 공략 필수 스킬을 더한다(제외에서 빠짐)', () => {
+    let s = applySetActive(empty(), { race: cm('cm40') }, defaults, T);
+    const id = s.goals[0]!.id;
+    s = {
+      ...s,
+      goals: [{ ...s.goals[0]!, adjustments: { required: ['1'], excluded: ['2'], weights: {} } }],
+    };
+    s = addGoal(s, createGoal({ name: 'other', target: cm('x'), pace: '2' }, T));
+    s = applySetActive(s, { race: cm('cm40'), required: ['2', '1'] }, defaults, T);
+    expect(s.activeId).toBe(id);
+    expect(s.goals).toHaveLength(2);
+    expect(s.goals[0]!.adjustments).toMatchObject({ required: ['1', '2'], excluded: [] });
+  });
+
+  it('각질을 주면 각질까지 같은 목표만 재사용', () => {
+    let s = applySetActive(empty(), { race: cm('cm40'), pace: '2' }, defaults, T);
+    s = applySetActive(s, { race: cm('cm40'), pace: '4' }, defaults, T);
+    expect(s.goals.map((g) => g.pace)).toEqual(['2', '4']);
+  });
+});
+
+describe('스킬 조정·균형 규칙', () => {
+  const g: Goal = createGoal({ name: 'a', target: cm('a'), pace: '2' }, T);
+
+  it('필수·제외는 서로 배타', () => {
+    const r = setSkillMark(g, '5', 'required');
+    expect(r.adjustments).toMatchObject({ required: ['5'], excluded: [] });
+    const e = setSkillMark(r, '5', 'excluded');
+    expect(e.adjustments).toMatchObject({ required: [], excluded: ['5'] });
+    expect(setSkillMark(e, '5', null).adjustments).toMatchObject({ required: [], excluded: [] });
+  });
+
+  it('가중치: 1은 지우고 0~3으로 자른다', () => {
+    expect(setSkillWeight(g, '5', 2).adjustments.weights).toEqual({ '5': 2 });
+    expect(setSkillWeight(setSkillWeight(g, '5', 2), '5', 1).adjustments.weights).toEqual({});
+    expect(setSkillWeight(g, '5', 9).adjustments.weights['5']).toBe(3);
+  });
+
+  it('균형 규칙을 고치면 프리셋을 복사해 저장', () => {
+    const recovery: BalanceRule = { kind: 'recovery', id: 'recovery', enabled: true, minPct: 3 };
+    const accel: BalanceRule = {
+      kind: 'acceleration',
+      id: 'acceleration',
+      enabled: true,
+      minCount: 1,
+    };
+    const next = setBalanceRule(g, [recovery, accel], { ...recovery, minPct: 6 });
+    expect(next.balance).toEqual([{ ...recovery, minPct: 6 }, accel]);
+  });
+});

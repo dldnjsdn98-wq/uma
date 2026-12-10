@@ -1,0 +1,180 @@
+/**
+ * 스킬 발동 구간 지도(GOAL-02): 조건식의 위치 조건을 코스 위 구간(미터)으로 바꾼다.
+ * 분기(@)는 합집합, 항(&)은 교집합. 위치와 무관한 항은 구간을 줄이지 않는다.
+ */
+import type { CourseAnalysis, Span } from '@uma/schema/goal';
+import { parseCondition, type Term } from '../conditions/index.ts';
+
+type Op = '==' | '!=' | '>=' | '<=' | '>' | '<';
+
+/** 겹치는 구간을 합치고 정렬한다 */
+export function mergeSpans(spans: readonly Span[]): Span[] {
+  const sorted = spans.filter((s) => s.end > s.start).sort((a, b) => a.start - b.start);
+  const out: Span[] = [];
+  for (const s of sorted) {
+    const last = out.at(-1);
+    if (last && s.start <= last.end) last.end = Math.max(last.end, s.end);
+    else out.push({ start: s.start, end: s.end });
+  }
+  return out;
+}
+
+export function intersectSpans(a: readonly Span[], b: readonly Span[]): Span[] {
+  const out: Span[] = [];
+  for (const x of a)
+    for (const y of b) {
+      const start = Math.max(x.start, y.start);
+      const end = Math.min(x.end, y.end);
+      if (end > start) out.push({ start, end });
+    }
+  return mergeSpans(out);
+}
+
+export const spanLength = (spans: readonly Span[]) =>
+  spans.reduce((n, s) => n + (s.end - s.start), 0);
+
+const cmp = (a: number, op: Op, b: number) =>
+  op === '=='
+    ? a === b
+    : op === '!='
+      ? a !== b
+      : op === '>='
+        ? a >= b
+        : op === '<='
+          ? a <= b
+          : op === '>'
+            ? a > b
+            : a < b;
+
+/** 위치 조건 키 하나 → 구간. 위치 조건이 아니면 null(제약 없음) */
+function termSpans(t: Term, c: CourseAnalysis): Span[] | null {
+  if (t.kind !== 'compare') return null;
+  const { key, op, value } = t;
+  const L = c.distance;
+  const phase = (pred: (id: number) => boolean, part: (s: Span) => Span = (s) => s) =>
+    c.phases.filter((p) => pred(p.id)).map(part);
+  const half = (s: Span, which: 0 | 1): Span => {
+    const mid = (s.start + s.end) / 2;
+    return which === 0 ? { start: s.start, end: mid } : { start: mid, end: s.end };
+  };
+  const corners = (pred: (n: number) => boolean) => c.corners.filter((k) => pred(k.number));
+  const straightsOrGaps = (): Span[] =>
+    c.straights.length > 0 ? [...c.straights] : complement(c.corners, L);
+  switch (key) {
+    case 'phase':
+    case 'phase_random':
+      return phase((id) => cmp(id, op as Op, value));
+    case 'phase_firsthalf_random':
+      return phase(
+        (id) => cmp(id, op as Op, value),
+        (s) => half(s, 0),
+      );
+    case 'phase_laterhalf_random':
+      return phase(
+        (id) => cmp(id, op as Op, value),
+        (s) => half(s, 1),
+      );
+    case 'phase_firstquarter_random':
+      return phase(
+        (id) => cmp(id, op as Op, value),
+        (s) => ({ start: s.start, end: s.start + (s.end - s.start) / 4 }),
+      );
+    case 'phase_corner_random':
+      if (c.estimated) return phase((id) => cmp(id, op as Op, value));
+      return intersectSpans(
+        phase((id) => cmp(id, op as Op, value)),
+        c.corners,
+      );
+    case 'distance_rate':
+    case 'distance_rate_after_random': {
+      const at = (L * value) / 100;
+      if (key === 'distance_rate_after_random' || op === '>=' || op === '>')
+        return [{ start: at, end: L }];
+      if (op === '<=' || op === '<') return [{ start: 0, end: at }];
+      return [{ start: at, end: Math.min(L, at + L / 100) }];
+    }
+    case 'remain_distance': {
+      const at = L - value;
+      if (op === '<=' || op === '<') return [{ start: Math.max(0, at), end: L }];
+      if (op === '>=' || op === '>') return [{ start: 0, end: Math.max(0, at) }];
+      return [{ start: Math.max(0, at), end: Math.min(L, at + 10) }];
+    }
+    case 'is_lastspurt':
+      return value === 1 ? [{ start: c.spurtStart, end: L }] : [{ start: 0, end: c.spurtStart }];
+    case 'corner':
+    case 'corner_random': {
+      if (c.estimated) return null;
+      if (value === 0 && op === '==') return straightsOrGaps();
+      if ((value === 0 && op === '!=') || (op === '>=' && value <= 1)) return [...c.corners];
+      return corners((n) => cmp(n, op as Op, value));
+    }
+    case 'all_corner_random':
+      return c.estimated ? null : [...c.corners];
+    case 'is_finalcorner':
+      if (!c.finalCorner) return null;
+      return value === 1
+        ? [{ start: c.finalCorner.start, end: L }]
+        : [{ start: 0, end: c.finalCorner.start }];
+    case 'is_finalcorner_laterhalf':
+      if (!c.finalCorner) return null;
+      return value === 1 ? [{ start: half(c.finalCorner, 1).start, end: L }] : null;
+    case 'is_finalcorner_random':
+      return c.finalCorner ? [c.finalCorner] : null;
+    case 'straight_random':
+    case 'is_straight':
+      if (c.estimated) return null;
+      return value === 1 ? straightsOrGaps() : [...c.corners];
+    case 'is_last_straight':
+    case 'is_last_straight_onetime':
+      if (c.estimated) return null;
+      return c.lastStraight ? [c.lastStraight] : [];
+    case 'straight_front_type':
+      return null;
+    case 'slope':
+      if (c.estimated) return null;
+      if (op !== '==') return null;
+      return value === 1 ? [...c.uphills] : value === 2 ? [...c.downhills] : null;
+    case 'up_slope_random':
+      return c.estimated ? null : [...c.uphills];
+    case 'down_slope_random':
+      return c.estimated ? null : [...c.downhills];
+    default:
+      return null;
+  }
+}
+
+function complement(spans: readonly Span[], L: number): Span[] {
+  const out: Span[] = [];
+  let at = 0;
+  for (const s of mergeSpans(spans)) {
+    if (s.start > at) out.push({ start: at, end: s.start });
+    at = Math.max(at, s.end);
+  }
+  if (at < L) out.push({ start: at, end: L });
+  return out;
+}
+
+/** 조건식 하나(분기 포함)의 발동 구간 */
+export function conditionZones(expr: string, course: CourseAnalysis): Span[] {
+  const L = course.distance;
+  const out: Span[] = [];
+  for (const branch of parseCondition(expr).branches) {
+    let zone: Span[] = [{ start: 0, end: L }];
+    for (const term of branch) {
+      const s = termSpans(term, course);
+      if (s) zone = intersectSpans(zone, s);
+      if (zone.length === 0) break;
+    }
+    out.push(...zone);
+  }
+  return mergeSpans(out);
+}
+
+/** 스킬의 발동 구간: 조건 묶음별 구간의 합집합(사전 조건은 위치를 정하지 않는다고 본다) */
+export function skillZones(
+  groups: readonly { condition: string }[],
+  course: CourseAnalysis,
+): Span[] {
+  if (groups.length === 0) return [{ start: 0, end: course.distance }];
+  return mergeSpans(groups.flatMap((g) => conditionZones(g.condition, course)));
+}

@@ -379,6 +379,13 @@
   font-size: var(--uma-text-md);
   font-weight: var(--uma-weight-strong);
 }
+/* 글자 보조 유틸: 흐린 보조 글자, 강조(T06) */
+.uma-muted {
+  color: var(--uma-text-muted);
+}
+.uma-strong {
+  font-weight: var(--uma-weight-strong);
+}
 .uma-stat {
   display: grid;
   gap: 2px;

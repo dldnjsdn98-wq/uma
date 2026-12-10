@@ -1,0 +1,33 @@
+/**
+ * 목표 기능이 공개하는 읽기 전용 값(다른 기능은 `@uma/feature-goal/selectors`만 import).
+ * 목표를 바꾸려면 intent `goal.setActive`를 보낸다.
+ */
+import { computed } from '@preact/signals';
+import { persisted } from '@uma/runtime';
+import type { GoalProfile } from '@uma/schema/goal';
+import { profileState, type ProfileStatus } from './state.ts';
+import { goalStore } from './store.ts';
+
+const state = persisted(goalStore);
+
+/**
+ * 현재 목표 프로필(GOAL-03). 목표가 없거나 계산 중이면 null.
+ * 목표·조정·데이터가 바뀌면 다시 계산된다. 형식은 `@uma/schema/goal`의 GoalProfile(schemaVersion 1).
+ */
+export const activeGoalProfile = computed<GoalProfile | null>(() => {
+  const s = profileState.value;
+  const id = state.value.value.activeId;
+  // 전환 직후 이전 목표의 프로필을 내보내지 않는다
+  return s.profile && s.profile.goal.id === id ? s.profile : null;
+});
+
+/** 프로필 계산 상태: none(목표 없음)·loading·ready·error */
+export const goalProfileStatus = computed<ProfileStatus>(() =>
+  state.value.value.activeId == null ? 'none' : profileState.value.status,
+);
+
+/** 저장된 목표 목록(이름·id만, 전환 메뉴용) */
+export const goalList = computed<readonly { id: string; name: string; active: boolean }[]>(() => {
+  const s = state.value.value;
+  return s.goals.map((g) => ({ id: g.id, name: g.name, active: g.id === s.activeId }));
+});

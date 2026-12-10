@@ -20,6 +20,7 @@ import {
   toast,
   type Column,
 } from '@uma/ui';
+import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { loadSkillsData, type SkillsData } from './data.ts';
 import { FactorsTab } from './FactorsTab.tsx';
 import { m } from './messages.ts';
@@ -93,7 +94,8 @@ function SkillsTab({ data }: { data: SkillsData }) {
   const update = (patch: Partial<SkillPrefs>) =>
     prefs.update((cur) => ({ ...cur, ...patch })).catch(() => toast.error(m.loadFailed));
 
-  const race = useMemo(() => activeRace(p, data.competitions, today), [p, data, today]);
+  const goal = activeGoalProfile.value;
+  const race = useMemo(() => activeRace(p, data.competitions, today, goal), [p, data, today, goal]);
   const rows = useMemo(() => (race ? buildRows(data.index, race, p) : []), [data, race, p]);
   const f = filters.value;
   const visible = useMemo(() => filterRows(rows, f), [rows, f]);
@@ -236,7 +238,7 @@ function SkillsTab({ data }: { data: SkillsData }) {
         row={selectedRow}
         index={data.index}
         race={race}
-        pace={p.pace}
+        pace={race.pace}
         onClose={() => (selected.value = null)}
         onSelect={(id) => (selected.value = id)}
       />

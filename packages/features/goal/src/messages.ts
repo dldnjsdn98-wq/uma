@@ -1,0 +1,211 @@
+/**
+ * 목표 화면 문구(docs/05 6장): 버튼은 동사 2~5자, 라벨은 명사, 메시지는 한 줄,
+ * 가운뎃점 나열·화살표 금지, 값이 들어가는 문구는 함수.
+ */
+import type { GradeReason, SkillCategory, SkillGrade, StatKeyName } from '@uma/schema/goal';
+
+const n1 = (v: number) => (Math.round(v * 100) / 100).toFixed(2);
+
+export const m = {
+  title: '목표',
+  none: '목표가 없어요',
+  noneHint: '대회나 레이스를 고르면 스킬 우선순위와 균형 규칙이 만들어져요',
+  create: '새 목표',
+  edit: '수정',
+  remove: '삭제',
+  removeConfirm: (name: string) => `'${name}' 목표를 삭제할까요?`,
+  removed: '삭제됨',
+  saved: '저장됨',
+  switched: (name: string) => `'${name}'으로 전환됨`,
+  activate: '전환',
+  active: '현재 목표',
+  loadFailed: '목표 데이터를 불러오지 못했어요',
+  computeFailed: '이 목표의 대회를 찾지 못했어요. 목표를 수정하세요',
+  retry: '다시 시도',
+  saveFailed: '저장하지 못했어요',
+  list: '목표 목록',
+  header: {
+    none: '목표 정하기',
+    switchLabel: '목표 바꾸기',
+    manage: '목표 관리',
+  },
+  command: {
+    group: '목표',
+    switchTo: (name: string) => `목표 바꾸기: ${name}`,
+    create: '새 목표 만들기',
+  },
+  editor: {
+    titleNew: '새 목표',
+    titleEdit: '목표 수정',
+    name: '이름',
+    kind: '대상',
+    kinds: { competition: '대회', race: '레이스', custom: '직접 입력' },
+    competition: '대회',
+    track: '경기장',
+    course: '코스',
+    pace: '각질',
+    valuator: '가치 기준',
+    valuators: { auto: '수집값 우선', heuristic: '추정만' },
+    valuatorHelp: '수집 마신차가 있는 코스는 그 값을, 없으면 효과와 발동 구간으로 추정해요',
+    ground: '마장',
+    distance: '거리(m)',
+    trackId: '경기장 ID',
+    turn: '회전',
+    season: '계절',
+    weather: '날씨',
+    condition: '마장 상태',
+    banned: '금지 스킬(줄마다 이름)',
+    unknown: '미확인',
+    save: '저장',
+    cancel: '취소',
+    defaultName: (race: string, pace: string) => `${race} ${pace}`,
+  },
+  summary: {
+    estimated: '예상',
+    ended: '종료',
+    debuffBan: '디버프 금지',
+    banned: (n: number) => `금지 ${n}`,
+    courseEstimated: '코스 추정',
+    courseEstimatedHelp: '이 코스의 형상 데이터가 없어 거리 비율로 구간을 나눴어요',
+    spurt: '종반',
+    finalCorner: '마지막 코너',
+    lastStraight: (len: number) => `마지막 직선 ${len}m`,
+    uphill: '오르막',
+    downhill: '내리막',
+    corner: (n: number) => `${n}코너`,
+    straight: '직선',
+    rail: (name: string) => `${name} 코스`,
+  },
+  stats: {
+    label: '스탯 비중',
+    help: '거리 구분과 각질로 정한 프리셋이에요. 코스 보정 스탯은 조금 더 높여요',
+    names: {
+      speed: '스피드',
+      stamina: '스태미나',
+      power: '파워',
+      guts: '근성',
+      wit: '지능',
+    } satisfies Record<StatKeyName, string>,
+    recovery: '필요 회복',
+    recoveryUnit: '%',
+    recoveryHelp: (stamina: number, free: number) =>
+      `스태미나 ${stamina} 기준 추정이에요. 스태미나 ${free}면 회복 스킬 없이 완주해요`,
+    valuator: '가치 기준',
+  },
+  skills: {
+    top: '핵심 스킬',
+    all: '전체 순위',
+    search: '스킬 검색',
+    count: (n: number) => `${n.toLocaleString('ko-KR')}개`,
+    empty: '조건에 맞는 스킬이 없어요',
+    noCore: '핵심 스킬이 없어요',
+    col: {
+      rank: '순위',
+      name: '스킬',
+      grade: '등급',
+      value: '가치',
+      zone: '발동 구간',
+    },
+    gradeFilter: '등급',
+    unlocalized: '한국어 미확인 포함',
+    lengths: (v: number) => `${n1(v)}마신`,
+    unit: '마신',
+  },
+  grades: {
+    required: '필수',
+    core: '핵심',
+    nice: '있으면 좋음',
+    none: '불필요',
+  } satisfies Record<SkillGrade, string>,
+  categories: {
+    speed: '속도',
+    acceleration: '가속',
+    recovery: '회복',
+    position: '포지션',
+    stat: '스탯',
+    debuff: '방해',
+    other: '기타',
+  } satisfies Record<SkillCategory, string>,
+  why: {
+    title: '왜 이 등급인가',
+    mark: '지정',
+    marks: { none: '자동', required: '필수', excluded: '제외' },
+    weight: '가중치',
+    weightHelp: '가치에 곱해요. 1이 기본이에요',
+    zone: '발동 구간',
+    zoneNone: '이 코스에서는 발동 구간이 없어요',
+    open: (name: string) => `${name} 상세`,
+  },
+  reasons: (r: GradeReason): string => {
+    switch (r.code) {
+      case 'required-user':
+        return '직접 필수로 지정했어요';
+      case 'required-guide':
+        return '공략의 필수 스킬이에요';
+      case 'guide':
+        return '대회 추천 스킬이라 핵심 이상으로 봐요';
+      case 'excluded':
+        return '직접 제외했어요';
+      case 'banned':
+        return '이 대회의 금지 스킬이에요';
+      case 'mismatch':
+        return '마장, 거리, 각질 등 대회 조건이 맞지 않아요';
+      case 'penalty':
+        return '자기에게 불리한 효과만 있어요';
+      case 'debuff':
+        return '다른 주자를 방해하는 스킬이에요';
+      case 'no-zone':
+        return '이 코스에는 발동할 구간이 없어요';
+      case 'unique':
+        return '본체 고유 스킬이라 그 카드로 육성할 때만 얻어요';
+      case 'scenario':
+        return '시나리오 전용이라 구입이나 인자로 얻을 수 없어요';
+      case 'dynamic':
+        return `레이스 중에 정해지는 조건이 있어요(${r.keys.slice(0, 3).join(', ')})`;
+      case 'measured':
+        return `수집 마신차 ${n1(r.lengths)}마신(일본판 참고값)`;
+      case 'estimated':
+        return `효과와 발동 구간으로 추정한 ${n1(r.lengths)}마신`;
+      case 'recovery':
+        return r.requiredPct > 0
+          ? `회복 ${r.pct}%, 이 목표는 약 ${r.requiredPct}%가 필요해요`
+          : `회복 ${r.pct}%, 이 목표는 회복이 거의 필요 없어요`;
+      case 'late-accel':
+        return '종반 가속 스킬이에요';
+      case 'weight':
+        return `가중치 ×${r.weight}`;
+      case 'rank':
+        return `적합한 ${r.of.toLocaleString('ko-KR')}개 중 ${r.rank}위`;
+    }
+  },
+  balance: {
+    title: '균형 규칙',
+    help: '가계도, 덱, 인자 평가, 구입장이 이 규칙으로 한 분야 쏠림을 막아요',
+    reset: '기본값',
+    resetDone: '기본값으로 돌림',
+    preset: '프리셋',
+    custom: '수정됨',
+    recovery: '회복',
+    recoveryMin: '최소 회복(%)',
+    acceleration: '종반 가속',
+    accelerationMin: '최소 개수',
+    diminishing: (cat: string) => `${cat} 체감`,
+    softCap: '체감 시작 개수',
+    decay: '추가 가치 비율',
+    aptitude: (t: string) => `${t} 적성`,
+    aptitudeTargets: { ground: '마장', distance: '거리', style: '각질' },
+    minGrade: '최소 등급',
+    grades: { 1: 'G', 2: 'F', 3: 'E', 4: 'D', 5: 'C', 6: 'B', 7: 'A', 8: 'S' } as Record<
+      number,
+      string
+    >,
+    enabled: '사용',
+  },
+  paces: { escape: '대도주', '1': '도주', '2': '선행', '3': '선입', '4': '추입' },
+  grounds: { 1: '잔디', 2: '더트' } as Record<number, string>,
+  turns: { 1: '우회전', 2: '좌회전', 3: '직선', 4: '직선' } as Record<number, string>,
+  seasons: { 1: '봄', 2: '여름', 3: '가을', 4: '겨울', 5: '봄' } as Record<number, string>,
+  weathers: { 1: '맑음', 2: '흐림', 3: '비', 4: '눈' } as Record<number, string>,
+  conditions: { 1: '양호', 2: '다습', 3: '포화', 4: '불량' } as Record<number, string>,
+  distanceTypes: { short: '단거리', mile: '마일', middle: '중거리', long: '장거리' },
+};
