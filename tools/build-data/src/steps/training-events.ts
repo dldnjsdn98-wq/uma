@@ -3,7 +3,7 @@
  * 카탈로그와 id를 대조해 idCheck 플래그를 단다(불일치도 빼지 않는다).
  */
 import type { FileMeta, TrainingEventsCommonFile, TrainingEventsFile } from '@uma/schema/data';
-import type { KrEventsSource } from '../collect/inven/index';
+import type { KrEventsSource } from '../collect/inven/types';
 import { checkOwner, checkSkill, type CatalogEntry } from '../collect/inven/id-check';
 
 export interface TrainingEventsInput {
@@ -14,8 +14,16 @@ export interface TrainingEventsInput {
 
 export function buildTrainingEvents(
   src: TrainingEventsInput,
-  catalog: { cards: CatalogEntry[]; supports: CatalogEntry[]; skills: { id: string; name: string }[] },
-): { owners: { kind: 'chara' | 'support'; file: TrainingEventsFile }[]; common: TrainingEventsCommonFile; warnings: string[] } {
+  catalog: {
+    cards: CatalogEntry[];
+    supports: CatalogEntry[];
+    skills: { id: string; name: string }[];
+  },
+): {
+  owners: { kind: 'chara' | 'support'; file: TrainingEventsFile }[];
+  common: TrainingEventsCommonFile;
+  warnings: string[];
+} {
   const warnings: string[] = [];
   const meta = (s: KrEventsSource, notes: string[]): FileMeta => ({
     sources: [{ name: s.source.name, url: s.source.url, checkedAt: s.source.checkedAt }],
@@ -28,7 +36,11 @@ export function buildTrainingEvents(
       for (const c of e.choices)
         for (const o of c.outcomes)
           for (const r of o.rewards)
-            if ((r.type === 'skillHint' || r.type === 'skill') && r.skillId && checkSkill({ skillId: r.skillId, nameKo: r.nameKo }, skillNames) === 'unknownId')
+            if (
+              (r.type === 'skillHint' || r.type === 'skill') &&
+              r.skillId &&
+              checkSkill({ skillId: r.skillId, nameKo: r.nameKo }, skillNames) === 'unknownId'
+            )
               unknownSkills.add(r.skillId);
   };
 
@@ -53,24 +65,53 @@ export function buildTrainingEvents(
           owner: { kind, id: o.ownerId },
           idCheck: { status, invenName: o.invenName },
           commonEventIds: o.commonEventIds,
-          items: o.events,
+          items: withCatalogSkillNames(o.events, skillNames),
         },
       });
     }
-    if (flagged.length) warnings.push(`육성 이벤트(${kind}): 카탈로그에 없는 id ${flagged.length}개(idCheck=unknownId로 포함): ${flagged.join(', ')}`);
+    if (flagged.length)
+      warnings.push(
+        `육성 이벤트(${kind}): 카탈로그에 없는 id ${flagged.length}개(idCheck=unknownId로 포함): ${flagged.join(', ')}`,
+      );
   }
   const commonEvents = src.common.items.flatMap((o) => o.events);
   noteSkills(commonEvents);
-  if (unknownSkills.size) warnings.push(`육성 이벤트: 스킬 인덱스에 없는 스킬 id ${unknownSkills.size}개: ${[...unknownSkills].sort().join(', ')}`);
+  if (unknownSkills.size)
+    warnings.push(
+      `육성 이벤트: 스킬 인덱스에 없는 스킬 id ${unknownSkills.size}개: ${[...unknownSkills].sort().join(', ')}`,
+    );
 
   return {
     owners,
     common: {
       schemaVersion: 1,
-      meta: meta(src.common, ['육성마 이벤트 목록에 공통으로 나오는 이벤트. 육성마 파일의 commonEventIds가 이 id를 가리킨다']),
+      meta: meta(src.common, [
+        '육성마 이벤트 목록에 공통으로 나오는 이벤트. 육성마 파일의 commonEventIds가 이 id를 가리킨다',
+      ]),
       attribution: src.common.attribution,
-      items: commonEvents,
+      items: withCatalogSkillNames(commonEvents, skillNames),
     },
     warnings,
   };
+}
+
+/** 스킬 보상 이름을 카탈로그 한국어 이름으로 통일한다(id가 기준, 인벤 번역 차이 흡수) */
+export function withCatalogSkillNames(
+  events: TrainingEventsFile['items'],
+  names: Map<string, string>,
+): TrainingEventsFile['items'] {
+  return events.map((e) => ({
+    ...e,
+    choices: e.choices.map((c) => ({
+      ...c,
+      outcomes: c.outcomes.map((o) => ({
+        ...o,
+        rewards: o.rewards.map((r) => {
+          if ((r.type !== 'skillHint' && r.type !== 'skill') || !r.skillId) return r;
+          const name = names.get(r.skillId);
+          return name && name !== r.nameKo ? { ...r, nameKo: name } : r;
+        }),
+      })),
+    })),
+  }));
 }

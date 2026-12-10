@@ -7,7 +7,7 @@ export const nameKey = (s: string): string =>
   s
     .normalize('NFKC')
     .toLowerCase()
-    .replace(/[\s\[\]()［］【】「」『』〈〉<>·・.,!?！？~〜～'"‘’“”♪☆★♡♥…:：\-]/g, '');
+    .replace(/[\s[\]()［］【】「」『』〈〉<>·・.,!?！？~〜～'"‘’“”♪☆★♡♥…:：-]/g, '');
 
 export interface CatalogEntry {
   id: string;

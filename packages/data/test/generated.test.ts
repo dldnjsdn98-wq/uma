@@ -55,18 +55,21 @@ describe('generated 데이터', () => {
 
   it('육성 이벤트(한국어): 공통 이벤트 참조·출처 표기', async () => {
     const data = createDataClient({ fetchJson: readFromDirectory() });
-    const common = await data.load('trainingEventsCommon');
+    const common = await data.trainingEvents('common');
     expect(common.items.length).toBeGreaterThan(0);
     expect(common.attribution.text).toContain('인벤');
     const commonIds = new Set(common.items.map((e) => e.id));
-    const eventFiles = manifest.files.filter((f) => /^events\/(chara|support)\/\d+\.json$/.test(f.path));
+    const eventFiles = manifest.files.filter((f) =>
+      /^events\/(chara|support)\/\d+\.json$/.test(f.path),
+    );
     expect(eventFiles.length).toBeGreaterThan(600);
     for (const f of eventFiles) {
       const [, kind, id] = /^events\/(chara|support)\/(\d+)\.json$/.exec(f.path)!;
       const file = (await data.trainingEvents(kind as 'chara' | 'support', id!))!;
       expect(file.owner).toEqual({ kind, id });
       expect(file.attribution.checkedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-      for (const cid of file.commonEventIds) expect(commonIds.has(cid), `${f.path} → ${cid}`).toBe(true);
+      for (const cid of file.commonEventIds)
+        expect(commonIds.has(cid), `${f.path} → ${cid}`).toBe(true);
       expect(new Set(file.items.map((e) => e.id)).size).toBe(file.items.length);
     }
   });

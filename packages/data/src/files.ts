@@ -26,7 +26,6 @@ export const DATA_FILES = {
   coursesIndex: { path: 'courses/index.json', schema: S.CoursesIndex },
   krJpOffset: { path: 'kr-jp-offset.json', schema: S.KrJpOffsetModel },
   limitBreak: { path: 'limit-break.json', schema: S.LimitBreakFile },
-  trainingEventsCommon: { path: 'events/common.json', schema: S.TrainingEventsCommonFile },
   manifest: { path: 'manifest.json', schema: S.DataManifest },
 } as const satisfies Record<string, { path: string; schema: z.ZodTypeAny }>;
 
@@ -40,11 +39,14 @@ export function schemaForPath(path: string): z.ZodTypeAny | null {
   if (/^margins\/\d+\.json$/.test(path)) return S.MarginsFile;
   if (/^guides\/[a-z0-9-]+\/[a-z0-9-]+\.json$/.test(path)) return S.GuideFile;
   if (/^events\/(support|chara)\/\d+\.json$/.test(path)) return S.TrainingEventsFile;
+  if (path === TRAINING_EVENTS_COMMON_PATH) return S.TrainingEventsCommonFile;
   return null;
 }
 
 export const coursePath = (courseKey: string): string => `courses/${courseKey}.json`;
 export const marginsPath = (courseKey: string): string => `margins/${courseKey}.json`;
 export const guidePath = (key: string): string => `guides/${key}.json`;
-export const trainingEventsPath = (kind: 'support' | 'chara', id: string): string => `events/${kind}/${id}.json`;
-export const TRAINING_EVENTS_COMMON_PATH = DATA_FILES.trainingEventsCommon.path;
+export const trainingEventsPath = (kind: 'support' | 'chara', id: string): string =>
+  `events/${kind}/${id}.json`;
+/** 공통 육성 이벤트. 로더 밖에서 직접 읽지 말고 `client.trainingEvents('common')`을 쓴다 */
+export const TRAINING_EVENTS_COMMON_PATH = 'events/common.json';

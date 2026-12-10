@@ -12,16 +12,9 @@
 import { collectCourses } from './courses';
 import { collectTrainingEvents } from './training-events';
 import { collectSkillEffects } from './skill-effects';
+import type { CollectOptions } from './types';
 
-export interface CollectOptions {
-  out?: string;
-  raw?: string;
-  /** training-events 출처: 'inven'(기본, 출력 sources/training-events-kr) */
-  source?: string;
-  refresh?: boolean;
-  refreshAll?: boolean;
-  offline?: boolean;
-}
+export type { CollectOptions } from './types';
 
 export async function collect(name: string | undefined, opts: CollectOptions): Promise<void> {
   switch (name) {

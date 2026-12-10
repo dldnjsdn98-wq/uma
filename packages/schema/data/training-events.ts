@@ -44,14 +44,32 @@ export const EventReward = z.discriminatedUnion('type', [
       hintLv: z.number().int().positive().nullable(),
       /** "힌트 LV+1~3"처럼 범위면 최댓값 */
       hintLvMax: z.number().int().positive().optional(),
+      /**
+       * 인벤 문구가 아닌 보정의 출처. 'jp' = 인벤에 빠져 있어 연결된 일본어 이벤트(jpRef)에서 채움,
+       * 'name' = 링크 없는 문구를 카탈로그 스킬 이름으로 id를 찾음. 인벤 문구 그대로면 없음
+       */
+      fix: z.enum(['jp', 'name']).optional(),
       ...RandomFlag,
     })
     .strict(),
   /** 스킬 직접 획득 */
-  z.object({ type: z.literal('skill'), skillId: NumericId.nullable(), nameKo: z.string(), ...RandomFlag }).strict(),
+  z
+    .object({
+      type: z.literal('skill'),
+      skillId: NumericId.nullable(),
+      nameKo: z.string(),
+      ...RandomFlag,
+    })
+    .strict(),
   /** 컨디션 상태(『살찜 주의』, "정열 존: …" 등) 획득(gain) / 해소. "상태 이상 n개 해소"는 nameKo '상태 이상' + count */
   z
-    .object({ type: z.literal('status'), nameKo: z.string(), gain: z.boolean(), count: z.number().int().positive().optional(), ...RandomFlag })
+    .object({
+      type: z.literal('status'),
+      nameKo: z.string(),
+      gain: z.boolean(),
+      count: z.number().int().positive().optional(),
+      ...RandomFlag,
+    })
     .strict(),
   /** 우정도. target = 대상 이름(문구 그대로), null이면 "편성 서포트 카드 중 랜덤 count장" */
   z

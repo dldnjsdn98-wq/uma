@@ -69,19 +69,31 @@ export class InvenCache {
   detail(type: DetailType, code: string): Promise<CacheEntry<unknown>> {
     if (!/^\d+$/.test(code)) throw new Error(`잘못된 code: ${code}`);
     const body = new URLSearchParams({ type, code });
-    return this.cached(`detail/${type}/${code}.json`, this.refreshAll, { type, code }, async () => {
-      const res = await this.send(INVEN_DETAIL, { method: 'POST', body });
-      return res.json();
-    }, Array.isArray);
+    return this.cached(
+      `detail/${type}/${code}.json`,
+      this.refreshAll,
+      { type, code },
+      async () => {
+        const res = await this.send(INVEN_DETAIL, { method: 'POST', body });
+        return res.json();
+      },
+      Array.isArray,
+    );
   }
 
   search(keyword: string): Promise<CacheEntry<unknown>> {
     const key = createHash('sha256').update(keyword).digest('hex').slice(0, 16);
     const body = new URLSearchParams({ keyword });
-    return this.cached(`search/${key}.json`, this.refreshAll, { keyword }, async () => {
-      const res = await this.send(INVEN_SEARCH, { method: 'POST', body });
-      return res.json();
-    }, Array.isArray);
+    return this.cached(
+      `search/${key}.json`,
+      this.refreshAll,
+      { keyword },
+      async () => {
+        const res = await this.send(INVEN_SEARCH, { method: 'POST', body });
+        return res.json();
+      },
+      Array.isArray,
+    );
   }
 
   /** `valid`를 통과하지 못한 응답(오류 객체·null 등)은 캐시에 쓰지 않는다 → 다음 실행에서 다시 받는다 */
@@ -93,8 +105,10 @@ export class InvenCache {
     valid: (v: unknown) => boolean = () => true,
   ): Promise<CacheEntry<T>> {
     const file = path.join(this.dir, rel);
-    if (!force && fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8')) as CacheEntry<T>;
-    if (!this.online) throw new Error(`캐시 없음(오프라인): ${rel} — 네트워크 수집을 먼저 실행하세요`);
+    if (!force && fs.existsSync(file))
+      return JSON.parse(fs.readFileSync(file, 'utf8')) as CacheEntry<T>;
+    if (!this.online)
+      throw new Error(`캐시 없음(오프라인): ${rel} — 네트워크 수집을 먼저 실행하세요`);
     const response = await get();
     const entry: CacheEntry<T> = { fetchedAt: new Date().toISOString(), request, response };
     if (valid(response)) writeFile(file, JSON.stringify(entry));
@@ -102,7 +116,10 @@ export class InvenCache {
     return entry;
   }
 
-  private async send(url: string, init: { method: 'GET' | 'POST'; body?: URLSearchParams }): Promise<Response> {
+  private async send(
+    url: string,
+    init: { method: 'GET' | 'POST'; body?: URLSearchParams },
+  ): Promise<Response> {
     const headers: Record<string, string> = { 'user-agent': UA, referer: INVEN_PAGE };
     if (init.method === 'POST') {
       headers['x-requested-with'] = 'XMLHttpRequest';
@@ -119,7 +136,8 @@ export class InvenCache {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res;
       } catch (e) {
-        if (attempt >= 3) throw new Error(`${url} ${init.body ?? ''}: ${(e as Error).message}`);
+        if (attempt >= 3)
+          throw new Error(`${url} ${init.body ?? ''}: ${(e as Error).message}`, { cause: e });
         this.log(`재시도 ${attempt}: ${(e as Error).message}`);
         await new Promise((r) => setTimeout(r, 3000 * 2 ** (attempt - 1)));
       }

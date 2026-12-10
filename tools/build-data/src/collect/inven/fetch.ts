@@ -25,7 +25,30 @@ export interface InvenRaw {
  * 공통 이벤트 검색어: 검색 API는 이벤트명·선택지 부분 일치라, 자주 쓰는 음절로 훑으면 공통 이벤트 대부분이 걸린다.
  * 여기에 "여러 캐릭터 상세에 같은 이름으로 나오는 이벤트"를 이름 그대로 더해 빠짐을 막는다.
  */
-export const COMMON_SWEEP = ['이', '다', '의', '에', '는', '!', '스', '하', '기', '고', '지', '트', '레', '로', '나', '리', '를', '을', '가', '?', '…', '♪'];
+export const COMMON_SWEEP = [
+  '이',
+  '다',
+  '의',
+  '에',
+  '는',
+  '!',
+  '스',
+  '하',
+  '기',
+  '고',
+  '지',
+  '트',
+  '레',
+  '로',
+  '나',
+  '리',
+  '를',
+  '을',
+  '가',
+  '?',
+  '…',
+  '♪',
+];
 
 function asEvents(v: unknown): RawEvent[] | null {
   if (!Array.isArray(v)) return null;
@@ -37,7 +60,8 @@ function asEvents(v: unknown): RawEvent[] | null {
     }));
 }
 
-const stripHighlight = (html: string): string => html.replace(/<span class="highlight">([\s\S]*?)<\/span>/g, '$1');
+const stripHighlight = (html: string): string =>
+  html.replace(/<span class="highlight">([\s\S]*?)<\/span>/g, '$1');
 
 /** 같은 이름 이벤트가 서로 다른 캐릭터(카드 code 앞 4자리) 둘 이상에 나오면 공통 후보 */
 export function commonCandidates(umamusume: Map<string, { events: RawEvent[] | null }>): string[] {
@@ -50,10 +74,16 @@ export function commonCandidates(umamusume: Map<string, { events: RawEvent[] | n
       s.add(code.slice(0, 4));
     }
   }
-  return [...byName].filter(([, s]) => s.size >= 2).map(([n]) => n).sort();
+  return [...byName]
+    .filter(([, s]) => s.size >= 2)
+    .map(([n]) => n)
+    .sort();
 }
 
-export async function fetchInven(cache: InvenCache, log: (m: string) => void = () => {}): Promise<InvenRaw> {
+export async function fetchInven(
+  cache: InvenCache,
+  log: (m: string) => void = () => {},
+): Promise<InvenRaw> {
   const listEntry = await cache.listPage();
   const list = parseInvenList(listEntry.response);
   log(`목록: 육성마 ${list.umamusume.length}, 서포트 ${list.supportCard.length}`);
@@ -66,7 +96,8 @@ export async function fetchInven(cache: InvenCache, log: (m: string) => void = (
       const e: CacheEntry<unknown> = await cache.detail(type, code);
       out.set(code, { fetchedAt: e.fetchedAt, events: asEvents(e.response) });
       i++;
-      if (cache.requests !== before && (i % 25 === 0 || i === items.length)) log(`${type} ${i}/${items.length}`);
+      if (cache.requests !== before && (i % 25 === 0 || i === items.length))
+        log(`${type} ${i}/${items.length}`);
     }
     return out;
   };
@@ -91,6 +122,8 @@ export async function fetchInven(cache: InvenCache, log: (m: string) => void = (
     }
     searches.push({ keyword, fetchedAt: e.fetchedAt, commonHits: hits });
   }
-  log(`공통 이벤트 ${common.size}개(검색 ${keywords.length}회), 이번 실행 요청 ${cache.requests}건`);
+  log(
+    `공통 이벤트 ${common.size}개(검색 ${keywords.length}회), 이번 실행 요청 ${cache.requests}건`,
+  );
   return { list, listFetchedAt: listEntry.fetchedAt, umamusume, supportCard, common, searches };
 }

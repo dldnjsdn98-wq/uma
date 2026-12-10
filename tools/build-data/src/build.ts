@@ -8,7 +8,13 @@ import type { z } from 'zod';
 import * as S from '@uma/schema/data';
 import type { FileMeta, KrJpOffsetModel, KrOverride } from '@uma/schema/data';
 import { GENERATED, LEGACY_DATA, OVERRIDES, SOURCES } from './paths';
-import { TRAINING_EVENTS_COMMON_PATH, coursePath, guidePath, marginsPath, trainingEventsPath } from '@uma/data';
+import {
+  TRAINING_EVENTS_COMMON_PATH,
+  coursePath,
+  guidePath,
+  marginsPath,
+  trainingEventsPath,
+} from '@uma/data';
 import { isoToKstDate } from '@uma/data/server-date';
 import { cmpStr, readJson, sha256, stringify, writeFile } from './util';
 import { buildCatalog } from './steps/catalog';
@@ -393,10 +399,13 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
       { cards: cat.cards, supports: cat.supports, skills: sk.index },
     );
     warnings.push(...te.warnings);
-    for (const o of te.owners) emit(trainingEventsPath(o.kind, o.file.owner.id), S.TrainingEventsFile, o.file);
+    for (const o of te.owners)
+      emit(trainingEventsPath(o.kind, o.file.owner.id), S.TrainingEventsFile, o.file);
     emit(TRAINING_EVENTS_COMMON_PATH, S.TrainingEventsCommonFile, te.common);
   } else {
-    warnings.push('육성 이벤트 소스 없음(sources/training-events-kr): collect training-events --source inven 필요');
+    warnings.push(
+      '육성 이벤트 소스 없음(sources/training-events-kr): collect training-events --source inven 필요',
+    );
   }
 
   // ── 교차 검증 ─────────────────────────────────────────

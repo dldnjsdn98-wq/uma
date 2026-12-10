@@ -14,28 +14,23 @@ import { GENERATED, LEGACY_DATA, SOURCES } from '../../paths';
 import { readJson, writeFile } from '../../util';
 import { InvenCache, INVEN_PAGE } from './client';
 import { fetchInven, type InvenRaw } from './fetch';
-import { eventKey, legacyEventSummaries, linkJpRefs, normalizeEvents, splitCommon } from './normalize';
+import {
+  eventKey,
+  legacyEventSummaries,
+  linkJpRefsDetailed,
+  fillJpHints,
+  resolveSkillNames,
+  normalizeEvents,
+  splitCommon,
+} from './normalize';
 import { buildReport } from './report';
+import type { JpFixStats, KrEventsSource, KrOwnerEvents, NormalizedInven } from './types';
+
+export type { JpFixStats, KrEventsSource, KrOwnerEvents, NormalizedInven } from './types';
 
 export const KR_EVENTS_DIR = path.join(SOURCES, 'training-events-kr');
-export const ATTRIBUTION_TEXT = '이벤트 정보 출처: 인벤 우마무스메 이벤트 선택지 검색기';
-
-export interface KrOwnerEvents {
-  ownerId: string;
-  invenName: string;
-  /** 서포트 유형(인벤 data-type), 육성마는 null */
-  invenType: number | null;
-  commonEventIds: string[];
-  events: TrainingEvent[];
-}
-
-export interface KrEventsSource {
-  schemaVersion: 1;
-  kind: 'chara' | 'support' | 'common';
-  source: { name: string; url: string; checkedAt: string };
-  attribution: { text: string; url: string; checkedAt: string };
-  items: KrOwnerEvents[];
-}
+/** 앱 안에 그대로 보여 줄 출처 문구(총괄 지정, 2026-12-10) */
+export const ATTRIBUTION_TEXT = '이벤트 데이터: 인벤 우마무스메 DB';
 
 export interface CollectInvenOptions {
   refresh?: boolean;
@@ -52,67 +47,132 @@ export function stringifySource(src: KrEventsSource): string {
   return `${headJson},\n  "items": [\n${items.map((x) => `    ${JSON.stringify(x)}`).join(',\n')}\n  ]\n}\n`;
 }
 
-export function normalizeInven(raw: InvenRaw, legacyDir = LEGACY_DATA): { chara: KrOwnerEvents[]; support: KrOwnerEvents[]; common: KrOwnerEvents; variants: string[] } {
-  const commonRaw = [...raw.common.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  const commonEvents = normalizeEvents(commonRaw, 'g', '0');
+/** skills: 카탈로그 스킬(id·한국어 이름). 링크 없는 힌트의 id 찾기와 일본어 보정 힌트 이름에 쓴다 */
+export function normalizeInven(
+  raw: InvenRaw,
+  skills: { id: string; name: string }[],
+  legacyDir = LEGACY_DATA,
+): NormalizedInven {
+  const skillName = new Map(skills.map((x) => [x.id, x.name]));
+  // 이름이 정확히 하나인 스킬만(동명 스킬은 id를 정할 수 없음)
+  const nameCount = new Map<string, number>();
+  for (const x of skills) nameCount.set(x.name, (nameCount.get(x.name) ?? 0) + 1);
+  const idByName = new Map(
+    skills.filter((x) => nameCount.get(x.name) === 1).map((x) => [x.name, x.id]),
+  );
+  const jp: JpFixStats = {
+    linked: { tokens: 0, step: 0, elimination: 0 },
+    filledHints: 0,
+    resolvedNames: 0,
+  };
+  const resolve = (events: TrainingEvent[]) => {
+    const r = resolveSkillNames(events, idByName);
+    jp.resolvedNames += r.resolved;
+    return r.events;
+  };
+
+  const commonRaw = [...raw.common.values()].sort((a, b) =>
+    a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+  );
+  const commonEvents = resolve(normalizeEvents(commonRaw, 'g', '0'));
   const commonByKey = new Map(commonEvents.map((e) => [eventKey(e), e]));
   const variants: string[] = [];
 
   const chara = raw.list.umamusume.map((it): KrOwnerEvents => {
-    const events = normalizeEvents(raw.umamusume.get(it.code)?.events ?? [], 'c', it.code);
+    const events = resolve(normalizeEvents(raw.umamusume.get(it.code)?.events ?? [], 'c', it.code));
     const split = splitCommon(events, commonByKey);
     variants.push(...split.variants.map((n) => `${it.code} ${n}`));
-    return { ownerId: it.code, invenName: it.name, invenType: null, commonEventIds: split.commonIds, events: split.own };
+    return {
+      ownerId: it.code,
+      invenName: it.name,
+      invenType: null,
+      commonEventIds: split.commonIds,
+      events: split.own,
+    };
   });
 
   const support = raw.list.supportCard.map((it): KrOwnerEvents => {
-    let events = normalizeEvents(raw.supportCard.get(it.code)?.events ?? [], 's', it.code);
+    let events = resolve(normalizeEvents(raw.supportCard.get(it.code)?.events ?? [], 's', it.code));
     const legacyFile = path.join(legacyDir, 'supports', `${it.code}.json`);
-    if (fs.existsSync(legacyFile)) events = linkJpRefs(events, legacyEventSummaries(readJson(legacyFile)));
-    return { ownerId: it.code, invenName: it.name, invenType: it.supportType, commonEventIds: [], events };
+    if (fs.existsSync(legacyFile)) {
+      const legacy = readJson(legacyFile);
+      const linked = linkJpRefsDetailed(events, legacyEventSummaries(legacy), it.code);
+      for (const m of linked.methods.values()) jp.linked[m]++;
+      const filled = fillJpHints(linked.events, legacy, (id) => skillName.get(id));
+      jp.filledHints += filled.filled;
+      events = filled.events;
+    }
+    return {
+      ownerId: it.code,
+      invenName: it.name,
+      invenType: it.supportType,
+      commonEventIds: [],
+      events,
+    };
   });
 
   return {
     chara,
     support,
-    common: { ownerId: '0', invenName: '공통 이벤트', invenType: null, commonEventIds: [], events: commonEvents },
+    common: {
+      ownerId: '0',
+      invenName: '공통 이벤트',
+      invenType: null,
+      commonEventIds: [],
+      events: commonEvents,
+    },
     variants,
+    jp,
   };
 }
 
 /** 캐시 항목 중 가장 늦게 받은 날(KST) = 확인일 */
 function checkedAtOf(raw: InvenRaw): string {
   let max = raw.listFetchedAt;
-  for (const m of [raw.umamusume, raw.supportCard]) for (const v of m.values()) if (v.fetchedAt > max) max = v.fetchedAt;
+  for (const m of [raw.umamusume, raw.supportCard])
+    for (const v of m.values()) if (v.fetchedAt > max) max = v.fetchedAt;
   for (const s of raw.searches) if (s.fetchedAt > max) max = s.fetchedAt;
   return isoToKstDate(max);
 }
 
 export async function collectInvenEvents(opts: CollectInvenOptions = {}): Promise<void> {
   if (!opts.offline && process.env.HTTPS_PROXY && !process.env.NODE_USE_ENV_PROXY) {
-    console.warn('참고: 프록시 환경이면 NODE_USE_ENV_PROXY=1 을 함께 지정해야 fetch가 프록시를 쓴다');
+    console.warn(
+      '참고: 프록시 환경이면 NODE_USE_ENV_PROXY=1 을 함께 지정해야 fetch가 프록시를 쓴다',
+    );
   }
-  const cache = new InvenCache({ dir: opts.cacheDir, online: !opts.offline, refresh: opts.refresh, refreshAll: opts.refreshAll, log: console.log });
+  const cache = new InvenCache({
+    dir: opts.cacheDir,
+    online: !opts.offline,
+    refresh: opts.refresh,
+    refreshAll: opts.refreshAll,
+    log: console.log,
+  });
   const raw = await fetchInven(cache, (m) => console.log(`inven: ${m}`));
   const checkedAt = checkedAtOf(raw);
-  const norm = normalizeInven(raw);
-
-  const outDir = opts.outDir ?? KR_EVENTS_DIR;
-  const source = { name: '인벤 우마무스메 이벤트 선택지 검색기', url: INVEN_PAGE, checkedAt };
-  const attribution = { text: ATTRIBUTION_TEXT, url: INVEN_PAGE, checkedAt };
-  const write = (kind: KrEventsSource['kind'], items: KrOwnerEvents[]) =>
-    writeFile(path.join(outDir, `${kind}.json`), stringifySource({ schemaVersion: 1, kind, source, attribution, items }));
-  write('chara', norm.chara);
-  write('support', norm.support);
-  write('common', [norm.common]);
-
   const catalog = {
     cards: readJson(path.join(GENERATED, 'cards.json')).items,
     supports: readJson(path.join(GENERATED, 'supports.json')).items,
     skills: readJson(path.join(GENERATED, 'skills/index.json')).items,
   };
+  const norm = normalizeInven(raw, catalog.skills);
+
+  const outDir = opts.outDir ?? KR_EVENTS_DIR;
+  const source = { name: '인벤 우마무스메 이벤트 선택지 검색기', url: INVEN_PAGE, checkedAt };
+  const attribution = { text: ATTRIBUTION_TEXT, url: INVEN_PAGE, checkedAt };
+  const write = (kind: KrEventsSource['kind'], items: KrOwnerEvents[]) =>
+    writeFile(
+      path.join(outDir, `${kind}.json`),
+      stringifySource({ schemaVersion: 1, kind, source, attribution, items }),
+    );
+  write('chara', norm.chara);
+  write('support', norm.support);
+  write('common', [norm.common]);
+
   const report = buildReport(raw, norm, catalog, checkedAt);
   writeFile(path.join(outDir, 'REPORT.md'), report.markdown);
   console.log(report.summary);
-  console.log(`training-events(inven): → ${path.relative(process.cwd(), outDir)} (이번 실행 요청 ${cache.requests}건)`);
+  console.log(
+    `training-events(inven): → ${path.relative(process.cwd(), outDir)} (이번 실행 요청 ${cache.requests}건)`,
+  );
 }

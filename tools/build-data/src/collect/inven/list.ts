@@ -41,5 +41,8 @@ export function parseInvenList(html: string): InvenList {
     }
     return out;
   };
-  return { umamusume: items(section('umamusume-list')), supportCard: items(section('support-card-list')) };
+  return {
+    umamusume: items(section('umamusume-list')),
+    supportCard: items(section('support-card-list')),
+  };
 }
