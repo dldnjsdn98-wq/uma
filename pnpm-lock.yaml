@@ -249,6 +249,9 @@ importers:
       '@preact/signals':
         specifier: ^2.11.4
         version: 2.12.0(preact@10.29.8)
+      '@uma/assets':
+        specifier: workspace:*
+        version: link:../../assets
       '@uma/core':
         specifier: workspace:*
         version: link:../../core
@@ -267,6 +270,9 @@ importers:
       '@uma/ui':
         specifier: workspace:*
         version: link:../../ui
+      '@uma/workers':
+        specifier: workspace:*
+        version: link:../../workers
       preact:
         specifier: ^10.29.8
         version: 10.29.8

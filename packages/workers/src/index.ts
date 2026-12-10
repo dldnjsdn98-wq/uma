@@ -20,3 +20,17 @@ export {
   type TemplateLoader,
   type TemplateLoaderOptions,
 } from './templates.ts';
+
+/**
+ * 앱이 함께 내보내는 엔진의 라이선스(설정 > 정보에 표시). path는 ASSET_BASE 기준(tools/vite-static).
+ * tesseract 학습 데이터(tessdata, kor)는 Apache-2.0으로 엔진과 같은 라이선스 문서를 쓴다.
+ */
+export const ENGINE_LICENSES: readonly { name: string; license: string; path: string }[] = [
+  { name: 'OpenCV.js', license: 'Apache-2.0', path: 'licenses/opencv-js.txt' },
+  { name: 'tesseract.js', license: 'Apache-2.0', path: 'licenses/tesseract-js.txt' },
+  {
+    name: 'Tesseract 엔진·한국어 학습 데이터',
+    license: 'Apache-2.0',
+    path: 'licenses/tesseract-core.txt',
+  },
+];
