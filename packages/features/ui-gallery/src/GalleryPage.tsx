@@ -191,7 +191,7 @@ export default function GalleryPage({ query }: FeaturePageProps) {
             {TYPE.map(([size, v, w]) => (
               <div key={size} class="g-type__row">
                 <span class="g-type__meta uma-num">
-                  {size}·{w}
+                  {size}, {w}
                 </span>
                 <span
                   style={{
@@ -217,16 +217,16 @@ export default function GalleryPage({ query }: FeaturePageProps) {
       <Section id="rail" title="코스 레일">
         <div class="g-stack">
           <div>
-            <div class="g-caption">한신 잔디 2200m · 목표 코스 분석</div>
+            <div class="g-caption">목표 코스 분석, 한신 잔디 2200m</div>
             <CourseRail
               label="한신 잔디 2200m, 종반 1467m부터, 코너 회복 발동 구간 1000~1300m"
               length={2200}
               format={(v) => `${v}m`}
               segments={[
                 { from: 0, to: 420, kind: 'straight', label: '직선' },
-                { from: 420, to: 800, kind: 'corner', label: '코너 1·2' },
+                { from: 420, to: 800, kind: 'corner', label: '1~2코너' },
                 { from: 800, to: 1100, kind: 'straight', label: '직선' },
-                { from: 1100, to: 1700, kind: 'corner', label: '코너 3·4' },
+                { from: 1100, to: 1700, kind: 'corner', label: '3~4코너' },
                 { from: 1700, to: 1850, kind: 'uphill', label: '오르막' },
                 { from: 1850, to: 2200, kind: 'straight', label: '최종 직선' },
               ]}
@@ -238,7 +238,7 @@ export default function GalleryPage({ query }: FeaturePageProps) {
             />
           </div>
           <div>
-            <div class="g-caption">육성 진행 · 72턴</div>
+            <div class="g-caption">육성 진행, 72턴</div>
             <CourseRail
               label="육성 진행, 지금 41턴, 목표 레이스 60턴"
               length={72}
@@ -257,7 +257,7 @@ export default function GalleryPage({ query }: FeaturePageProps) {
             />
           </div>
           <div>
-            <div class="g-caption">미래시 타임라인 · 주 단위</div>
+            <div class="g-caption">미래시 타임라인, 주 단위</div>
             <CourseRail
               label="미래시 타임라인, 3주차부터 5주차까지 쥬얼 부족"
               length={12}
@@ -301,7 +301,7 @@ export default function GalleryPage({ query }: FeaturePageProps) {
               ],
             }}
           />
-          <div class="g-caption">덱: 카드 → 얻는 목표 스킬</div>
+          <div class="g-caption">덱에서 카드가 주는 목표 스킬</div>
           <PedigreeLines
             label="서포트 카드에서 얻는 목표 스킬 3개"
             gap={20}
@@ -357,7 +357,7 @@ export default function GalleryPage({ query }: FeaturePageProps) {
         </Section>
       </div>
 
-      <Section id="controls" title="버튼 · 입력 · 칩">
+      <Section id="controls" title="버튼, 입력, 칩">
         <div class="g-row">
           <Button variant="primary" icon="check">
             반영
@@ -474,7 +474,7 @@ export default function GalleryPage({ query }: FeaturePageProps) {
         </div>
       </Section>
 
-      <Section id="data" title="표 · 숫자 · 그래프">
+      <Section id="data" title="표, 숫자, 그래프">
         <StatRow>
           <Stat
             label="목표 점수"
@@ -539,7 +539,7 @@ export default function GalleryPage({ query }: FeaturePageProps) {
       </Section>
 
       <div class="g-grid">
-        <Section id="picker" title="선택기 · 세그먼트 · 접이식">
+        <Section id="picker" title="선택기, 세그먼트, 접이식">
           <Segmented
             label="보유 종류"
             value={seg.value}
@@ -554,7 +554,7 @@ export default function GalleryPage({ query }: FeaturePageProps) {
             options={RUNNERS}
             value={pick.value}
             onChange={(v) => (pick.value = v)}
-            placeholder="이름·초성"
+            placeholder="이름이나 초성"
           />
           <Collapsible title="고급">
             <div class="g-stack">
@@ -564,7 +564,7 @@ export default function GalleryPage({ query }: FeaturePageProps) {
           </Collapsible>
         </Section>
 
-        <Section id="feedback" title="빈 상태 · 불러오기 · 알림">
+        <Section id="feedback" title="빈 상태, 불러오기, 알림">
           <Panel>
             <EmptyState
               icon="users"

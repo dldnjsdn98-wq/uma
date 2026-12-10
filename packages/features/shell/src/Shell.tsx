@@ -172,7 +172,7 @@ export function Shell({ brand = '인자 공방' }: { brand?: string }) {
   useEffect(() => {
     if (res.kind !== 'page') return;
     const path = currentLocation.value.path;
-    platform.window.setTitle(`${res.module.title} · ${brand}`);
+    platform.window.setTitle(`${res.module.title} - ${brand}`);
     setMoreOpen(false);
     if (loaded && settings.value.value.lastRoute !== path) save({ lastRoute: path });
   }, [res, loaded]);
@@ -194,7 +194,7 @@ export function Shell({ brand = '인자 공방' }: { brand?: string }) {
         icon="warning"
         title={
           res.module.requires?.includes('screenCapture')
-            ? '데스크톱·안드로이드 앱에서 쓸 수 있어요'
+            ? '데스크톱이나 안드로이드 앱에서 쓸 수 있어요'
             : '지금은 쓸 수 없는 기능이에요'
         }
         action={<Button onClick={() => navigate('/')}>처음으로</Button>}

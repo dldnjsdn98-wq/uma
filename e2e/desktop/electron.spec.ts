@@ -40,5 +40,5 @@ test('데스크톱 셸이 뜨고 메뉴 이동·새로고침 유지', async () =
     .poll(async () =>
       app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getTitle()),
     )
-    .toBe('설정 · 인자 공방');
+    .toBe('설정 - 인자 공방');
 });

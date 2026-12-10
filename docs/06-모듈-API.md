@@ -167,6 +167,12 @@
 
 ## 5. 공개 시그널·selector (읽기 전용)
 
+> **규칙(총괄 결정)**
+> - 각 기능은 `package.json`의 `exports["./selectors"]`(`src/selectors.ts`)로만 상태를 공개한다. 다른 기능은 `import { … } from '@uma/feature-<id>/selectors'`로만 읽는다.
+> - selectors는 읽기 전용 시그널(`computed`)·순수 함수만 내보내고 store 쓰기는 금지한다. 바꾸려면 intent를 보낸다.
+> - 위반은 `pnpm lint`가 잡는다(dependency-cruiser + ESLint).
+> - 구현 예: `@uma/feature-shell/selectors`의 `appSettings`, `includeUnreleased`(T00, 구현)
+
 | 이름 | 타입 | 소유 | 상태 |
 |---|---|---|---|
 | `ownership.selectors` | `{ hasCard(id), supportLB(id), level(id), all() }` | collection(T02) | 계획 |

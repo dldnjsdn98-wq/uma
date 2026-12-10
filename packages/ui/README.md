@@ -131,7 +131,7 @@ import {
 
 // 코스 레일: 거리·시간이 있는 정보
 <CourseRail label="한신 2200m" length={2200} format={(v) => `${v}m`}
-  segments={[{ from: 1100, to: 1700, kind: 'corner', label: '코너 3·4' }]}
+  segments={[{ from: 1100, to: 1700, kind: 'corner', label: '3~4코너' }]}
   ranges={[{ from: 1850, to: 2050, label: '직선 가속' }]}
   markers={[{ at: 1467, label: '종반', tone: 'brass' }]} />
 

@@ -97,3 +97,54 @@ describe('ESLint: domain의 DOM·브라우저 API 사용', () => {
     ).toHaveLength(0);
   });
 });
+
+describe('ESLint: 기능 간 import는 selectors만', () => {
+  const eslint = new ESLint({ cwd: root });
+  const lint = async (code: string, filePath: string, rule: string) => {
+    const [res] = await eslint.lintText(code, { filePath: join(root, filePath) });
+    return res!.messages.filter((m) => m.ruleId === rule);
+  };
+  const F = 'packages/features/alpha/src/__lint__.ts';
+
+  it('패키지 이름으로 다른 기능을 import하면 잡는다', async () => {
+    expect(
+      await lint(
+        "import x from '@uma/feature-example';\nexport { x };",
+        F,
+        'no-restricted-imports',
+      ),
+    ).toHaveLength(1);
+    expect(
+      await lint(
+        "import { m } from '@uma/feature-example/src/store.ts';\nexport { m };",
+        F,
+        'no-restricted-imports',
+      ),
+    ).toHaveLength(1);
+  });
+  it('상대 경로로 다른 기능에 들어가면 잡는다', async () => {
+    expect(
+      await lint(
+        "import { b } from '../../beta/src/selectors.ts';\nexport { b };",
+        F,
+        'no-restricted-imports',
+      ),
+    ).toHaveLength(1);
+  });
+  it('@uma/feature-<id>/selectors는 허용', async () => {
+    expect(
+      await lint(
+        "import { memoText } from '@uma/feature-example/selectors';\nexport { memoText };",
+        F,
+        'no-restricted-imports',
+      ),
+    ).toHaveLength(0);
+  });
+  it('selectors.ts에서 store를 쓰면 잡는다', async () => {
+    const code =
+      'declare const s: { set(v: number): void; value: number };\nexport const a = () => s.set(1);\nexport const b = () => { s.value = 2; };';
+    expect(
+      await lint(code, 'packages/features/alpha/src/selectors.ts', 'no-restricted-syntax'),
+    ).toHaveLength(2);
+  });
+});

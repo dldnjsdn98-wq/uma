@@ -76,7 +76,7 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 ## 열린 질문
 
-1. **다른 기능 상태 읽기 경로**(총괄 확인 필요): 3.2의 "소유 패키지의 selector로만 읽는다"를 "다른 기능은 그 기능의 `src/selectors.ts`(`@uma/feature-<id>/selectors`)만 import할 수 있다"로 구현했다. dependency-cruiser가 그 밖의 기능 간 import를 막는다. 이 방식으로 확정할지.
+1. ~~다른 기능 상태 읽기 경로~~ → 해결(총괄 결정, 아래 결정 기록).
 2. ~~intent payload 초안~~ → 해결: `intents.ts`를 `docs/06-모듈-API.md` 4장 형식으로 맞췄다(`MediaId` = string 자리 표시, T10이 확정). 형식을 아직 정할 수 없는 부분(`race`, `factors`)만 `unknown`으로 남겼다.
 3. **T01과 이름 맞추기**: 루트 `pnpm build:data`는 `@uma/tool-build-data` 패키지의 `build` 스크립트를 부른다. `tools/build-data/package.json`, `packages/data/package.json`은 이름만 있는 빈 파일이고, `packages/schema/package.json`은 `./data`, `./data/*` exports와 zod 의존성을 미리 열어 뒀다. T01이 이 이름을 그대로 쓰면 충돌이 없다.
 
@@ -85,6 +85,18 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 6. **Table 가상 스크롤**: 05 문서 4·7장이 요구하지만, 행이 많은 실제 데이터가 아직 없어서 이번에는 넣지 않았다. 처음 필요한 작업(T02 보유·T05 스킬)에서 `Table`에 추가할지 정해 주세요.
 
 ## 결정 기록
+
+### 기능 간 상태 읽기(총괄 결정, 2026-12-10)
+
+- 다른 기능의 데이터는 **소유 기능이 공개한 selectors만** 읽는다. 각 기능은 `package.json`의 `exports["./selectors"]`(`src/selectors.ts`)로 공개하고, 다른 기능은 `@uma/feature-<id>/selectors`로만 import한다.
+- selectors 파일은 읽기 전용 시그널·함수만 내보낸다. store 쓰기는 금지다.
+- 강제 방법:
+  - dependency-cruiser는 features/A → features/B 중 `src/selectors.ts`만 허용한다.
+  - ESLint(`packages/features/**`)는 import 경로를 검사한다. `@uma/feature-<id>`(패키지 본체)와 `/selectors` 외 하위 경로, 다른 기능으로 들어가는 상대 경로를 막는다.
+  - ESLint(`*/src/selectors.ts`)는 `set`·`update`·`put`·`delete`·`clear`·`reset` 호출과 `.value =` 대입을 막는다.
+  - 실패 예시 테스트는 `tools/lint-tests/boundaries.test.ts`에 있다.
+- `docs/06-모듈-API.md` 5장에 공개 규칙을 적었다.
+- 05 문서 6장에 맞춰 화면 문구에서 가운뎃점 나열과 화살표를 쉼표·줄바꿈으로 바꿨다(갤러리, 셸 안내 문구, 창 제목 `제목 - 인자 공방`).
 
 ### UI 전면 개편(05 문서 반영, 2026-12-10)
 

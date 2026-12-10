@@ -44,7 +44,7 @@ export function shellActionSource(a: ShellActions): CommandSource {
     },
     {
       id: 'shell:sidebar',
-      title: '사이드바 접기·펴기',
+      title: '사이드바 접기 전환',
       group: '설정',
       icon: 'panel-left',
       keywords: ['sidebar'],

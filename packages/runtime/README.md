@@ -48,7 +48,7 @@ await individuals.put(id, value);
 
 ### 다른 기능에 상태 공개: selectors.ts
 
-다른 기능은 **그 기능의 `src/selectors.ts`만** import할 수 있다(의존 규칙). 읽기 전용 computed만 내보낸다.
+다른 기능은 **`@uma/feature-<id>/selectors`만** import할 수 있다(총괄 결정, `pnpm lint`가 강제). 기능 `package.json`의 `exports["./selectors"]`로 공개하고, 읽기 전용 computed·순수 함수만 내보낸다. store 쓰기는 금지(바꾸려면 intent).
 
 ```ts
 // packages/features/collection/src/selectors.ts

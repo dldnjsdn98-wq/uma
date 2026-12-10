@@ -82,6 +82,48 @@ export default tseslint.config(
     rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
   {
+    // 기능 간 통신: 다른 기능은 `@uma/feature-<id>/selectors`로만 읽는다(총괄 결정, T00 열린 질문 1)
+    files: ['packages/features/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { group: ['**/legacy/**'], message: 'legacy/는 import하지 않습니다.' },
+            {
+              regex: '^@uma/feature-[^/]+(/(?!selectors$).*)?$',
+              message: '다른 기능은 `@uma/feature-<id>/selectors`로만 읽습니다(그 밖에는 intent).',
+            },
+            {
+              group: ['../../*/src/**', '../../../*/src/**', '../../../../*/src/**'],
+              message:
+                '다른 기능 패키지를 상대 경로로 import하지 않습니다. `@uma/feature-<id>/selectors`를 쓰세요.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // selectors.ts는 읽기 전용: store 쓰기 금지
+    files: ['packages/features/*/src/selectors.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'CallExpression[callee.property.name=/^(set|update|put|delete|clear|reset|restore|commitRestore)$/]',
+          message: 'selectors.ts는 읽기 전용 시그널·함수만 내보냅니다(store 쓰기 금지).',
+        },
+        {
+          selector:
+            "AssignmentExpression[left.type='MemberExpression'][left.property.name='value']",
+          message: 'selectors.ts에서 시그널 값을 바꾸지 않습니다.',
+        },
+      ],
+    },
+  },
+  {
     // 순수 계산 패키지: DOM·브라우저 API 금지
     files: ['packages/domain/**/*.{ts,tsx}'],
     languageOptions: { globals: { ...globals.es2023 } },
