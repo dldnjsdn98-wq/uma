@@ -1,6 +1,17 @@
 import { useSignal } from '@preact/signals';
 import type { Competition } from '@uma/schema/data';
-import { Badge, Collapsible, Field, HelpIcon, Input, Segmented, Select, Switch } from '@uma/ui';
+import { navigate } from '@uma/runtime';
+import {
+  Badge,
+  Button,
+  Collapsible,
+  Field,
+  HelpIcon,
+  Input,
+  Segmented,
+  Select,
+  Switch,
+} from '@uma/ui';
 import { m } from './messages.ts';
 import { competitionStart, isEnded, sortedCompetitions, type ActiveRace } from './model.ts';
 import { customRaceSchema, type CustomRace, type SkillPrefs } from './store.ts';
@@ -19,7 +30,9 @@ const AUTO = '';
 export function raceSummary(race: ActiveRace): string {
   const c = race.context;
   const parts = [
-    race.competition ? race.competition.trackName : m.race.customName,
+    race.competition
+      ? race.competition.trackName
+      : (race.goal?.trackName ?? (race.goal ? '' : m.race.customName)),
     `${m.grounds[c.ground] ?? ''} ${c.distance}m`.trim(),
     c.turn ? m.turns[c.turn] : null,
     c.season ? m.seasons[c.season] : null,
@@ -84,8 +97,53 @@ function NumberField({
   );
 }
 
+/** 대회 요약 줄의 배지(예상·종료·금지) */
+function RaceBadges({ race, today }: { race: ActiveRace; today: string }) {
+  const comp = race.competition;
+  const rules = race.context.rules;
+  return (
+    <>
+      {comp?.status === 'estimated' && (
+        <Badge tone="warn" icon="warning">
+          {m.race.estimated}
+        </Badge>
+      )}
+      {comp && isEnded(comp, today) && <Badge>{m.race.ended}</Badge>}
+      {rules.banDebuffs && (
+        <Badge tone="danger" icon="error">
+          {m.race.debuffBan}
+        </Badge>
+      )}
+      {rules.banned.length > 0 && (
+        <Badge title={rules.banned.join(', ')}>{m.race.banned(rules.banned.length)}</Badge>
+      )}
+      {comp?.note && <HelpIcon label={comp.name}>{comp.note}</HelpIcon>}
+    </>
+  );
+}
+
+/** 현재 목표(T06)가 있으면: 목표의 대회·각질로 판정하고, 바꾸기는 목표 화면에서 */
+function GoalRace({ race, today }: { race: ActiveRace; today: string }) {
+  return (
+    <div class="skills-row skills-row--spread">
+      <div class="skills-row" data-testid="race-summary">
+        <Badge tone="accent" icon="target">
+          {race.goal!.name}
+        </Badge>
+        <span>{raceSummary(race)}</span>
+        <span>{m.paces[race.pace]}</span>
+        <RaceBadges race={race} today={today} />
+      </div>
+      <Button variant="ghost" size="sm" icon="target" onClick={() => navigate('/goal')}>
+        {m.race.changeGoal}
+      </Button>
+    </div>
+  );
+}
+
 export function RacePanel({ prefs, competitions, race, today, onChange }: RacePanelProps) {
   const bannedDraft = useSignal<string | null>(null);
+  if (race.goal) return <GoalRace race={race} today={today} />;
   const comp = race.competition;
   const options = [
     { value: AUTO, label: m.race.auto(comp && !prefs.raceId ? comp.name : '') },
@@ -98,7 +156,6 @@ export function RacePanel({ prefs, competitions, race, today, onChange }: RacePa
     const next = customRaceSchema.safeParse({ ...prefs.custom, ...patch });
     if (next.success) onChange({ custom: next.data, useCustom: true });
   };
-  const rules = race.context.rules;
   return (
     <div class="skills-stack">
       <div class="skills-row">
@@ -127,21 +184,7 @@ export function RacePanel({ prefs, competitions, race, today, onChange }: RacePa
       </div>
       <div class="skills-row" data-testid="race-summary">
         <span>{raceSummary(race)}</span>
-        {comp?.status === 'estimated' && (
-          <Badge tone="warn" icon="warning">
-            {m.race.estimated}
-          </Badge>
-        )}
-        {comp && isEnded(comp, today) && <Badge>{m.race.ended}</Badge>}
-        {rules.banDebuffs && (
-          <Badge tone="danger" icon="error">
-            {m.race.debuffBan}
-          </Badge>
-        )}
-        {rules.banned.length > 0 && (
-          <Badge title={rules.banned.join(', ')}>{m.race.banned(rules.banned.length)}</Badge>
-        )}
-        {comp?.note && <HelpIcon label={comp.name}>{comp.note}</HelpIcon>}
+        <RaceBadges race={race} today={today} />
       </div>
       <Collapsible title={m.race.custom} defaultOpen={prefs.useCustom}>
         <div class="skills-stack">

@@ -1,0 +1,356 @@
+/**
+ * 스킬 가치 평가기(GOAL-03). 교체 가능한 `SkillValuator`와 구현 2개:
+ * 1. 수집 데이터 평가기: 코스별 마신차(margins/{courseKey})
+ * 2. 휴리스틱 평가기: 효과 종류·양·지속 × 조건 적합(각질별 발동 확률) × 발동 구간
+ * 3. (후속) 레이스 시뮬레이터 평가기: 같은 인터페이스로 붙인다(지금은 없음)
+ *
+ * 값의 단위는 모두 "마신 환산"이다. 휴리스틱 계수는 한신 2200(수집 데이터 1,998행)에 맞춰
+ * 최소제곱으로 정했다(각질 4종에서 계수가 거의 같았다: 결정 기록 참고).
+ */
+import type { CourseAnalysis, RecoveryEstimate, SkillCategory, Span } from '@uma/schema/goal';
+import type { MarginsFile, SkillDetail } from '@uma/schema/data';
+import type { SkillJudgement } from '../conditions/index.ts';
+import { parseCondition } from '../conditions/index.ts';
+import type { SkillHarm } from '../event-rules/index.ts';
+import { conditionStyle, type Pace } from '../race/index.ts';
+import { intersectSpans, spanLength } from './zones.ts';
+
+/** 평가에 필요한 스킬 값 */
+export interface ValuableSkill {
+  id: string;
+  name: string;
+  rarity: number;
+  inherited: boolean;
+  passive?: boolean;
+  harm?: SkillHarm | null;
+  /** 상세(효과·지속시간). 없으면 휴리스틱은 값을 모른다 */
+  detail: Pick<SkillDetail, 'groups'> | null;
+}
+
+export interface ValuationContext {
+  course: CourseAnalysis;
+  pace: Pace;
+  recovery: RecoveryEstimate;
+  judgement: SkillJudgement;
+  /** 이 코스에서 발동 가능한 구간 */
+  zones: readonly Span[];
+  /** analyzeEffects 결과 */
+  effects: EffectSummary;
+}
+
+export interface SkillValue {
+  /** 마신 환산 값(0 이상) */
+  value: number;
+  confidence: 'measured' | 'estimated';
+}
+
+/**
+ * 스킬 가치 평가기 계약. 값을 모르면 null을 돌려준다(다음 평가기로 넘어간다).
+ * 시뮬레이터 평가기도 이 계약만 맞추면 `chainValuators`로 교체·조합된다.
+ */
+export interface SkillValuator {
+  /** 'margins' | 'heuristic' | 'simulator' … */
+  readonly id: string;
+  /** 화면 이름 */
+  readonly label: string;
+  /** 실측(수집) 값인지 */
+  readonly measured: boolean;
+  value(skill: ValuableSkill, ctx: ValuationContext): SkillValue | null;
+}
+
+// ─── 효과 분석 ─────────────────────────────────────────
+
+/** 효과 종류(원본 코드) */
+const E = {
+  speedStat: 1,
+  staminaStat: 2,
+  powerStat: 3,
+  gutsStat: 4,
+  witStat: 5,
+  vision: 8,
+  heal: 9,
+  startDash: 10,
+  currentSpeed: 22,
+  targetSpeed: 27,
+  laneSpeed: 28,
+  accel: 31,
+} as const;
+
+/** 스킬 효과 요약(가장 큰 조건 묶음 기준, 자기 대상 효과만) */
+export interface EffectSummary {
+  /** Σ 목표 속도(m/s) × 지속(초) */
+  speed: number;
+  /** Σ 현재 속도(m/s) × 지속(초) */
+  current: number;
+  /** Σ 가속(m/s²) × 지속(초) */
+  accel: number;
+  /** 스피드·파워 상승(스탯) */
+  stat: number;
+  /** 스태미나·근성·지능 상승(스탯) */
+  minorStat: number;
+  /** 회복량(최대 HP %), 음수 = 소모 */
+  healPct: number;
+  /** 레인 이동·시야·출발 */
+  position: number;
+}
+
+const EMPTY_EFFECTS: EffectSummary = {
+  speed: 0,
+  current: 0,
+  accel: 0,
+  stat: 0,
+  minorStat: 0,
+  healPct: 0,
+  position: 0,
+};
+
+const isSelf = (t: number | null) => t == null || t === 1;
+
+/** 지속시간(초): 기본 지속 × 거리/1000(게임 규칙) */
+const durationSec = (baseTime: number | null, distance: number) =>
+  baseTime != null && baseTime > 0 ? (baseTime / 10000) * (distance / 1000) : 0;
+
+function groupEffects(g: SkillDetail['groups'][number], distance: number): EffectSummary {
+  const dur = durationSec(g.baseTime, distance);
+  const s = { ...EMPTY_EFFECTS };
+  for (const e of g.effects) {
+    if (!isSelf(e.target)) continue;
+    const v = e.value / 10000;
+    switch (e.type) {
+      case E.targetSpeed:
+        s.speed += v * dur;
+        break;
+      case E.currentSpeed:
+        s.current += v * dur;
+        break;
+      case E.accel:
+        s.accel += v * dur;
+        break;
+      case E.speedStat:
+      case E.powerStat:
+        s.stat += v;
+        break;
+      case E.staminaStat:
+      case E.gutsStat:
+      case E.witStat:
+        s.minorStat += v;
+        break;
+      case E.heal:
+        s.healPct += e.value / 100;
+        break;
+      case E.laneSpeed:
+        s.position += v * dur * 10;
+        break;
+      case E.vision:
+      case E.startDash:
+        s.position += 0.1;
+        break;
+    }
+  }
+  return s;
+}
+
+const magnitude = (s: EffectSummary) =>
+  HEURISTIC.speed * s.speed +
+  HEURISTIC.current * s.current +
+  HEURISTIC.accel * s.accel +
+  HEURISTIC.stat * s.stat +
+  HEURISTIC.minorStat * s.minorStat +
+  Math.abs(s.healPct) * 0.1 +
+  s.position * 0.01;
+
+/** 상세 → 효과 요약(조건 묶음이 여럿이면 효과가 가장 큰 묶음) */
+export function analyzeEffects(
+  detail: Pick<SkillDetail, 'groups'> | null,
+  distance: number,
+): EffectSummary {
+  if (!detail || detail.groups.length === 0) return EMPTY_EFFECTS;
+  let best = EMPTY_EFFECTS;
+  for (const g of detail.groups) {
+    const s = groupEffects(g, distance);
+    if (magnitude(s) > magnitude(best)) best = s;
+  }
+  return best;
+}
+
+/** 분야(균형 규칙 단위) */
+export function skillCategory(effects: EffectSummary, harm?: SkillHarm | null): SkillCategory {
+  if (harm === 'debuff') return 'debuff';
+  const parts: [SkillCategory, number][] = [
+    ['speed', HEURISTIC.speed * effects.speed + HEURISTIC.current * effects.current],
+    ['acceleration', HEURISTIC.accel * effects.accel],
+    ['stat', HEURISTIC.stat * effects.stat + HEURISTIC.minorStat * effects.minorStat],
+    ['position', effects.position * 0.5],
+  ];
+  const [cat, v] = parts.reduce((a, b) => (b[1] > a[1] ? b : a));
+  if (effects.healPct > 0 && v < 0.2) return 'recovery';
+  return v > 0 ? cat : effects.healPct > 0 ? 'recovery' : 'other';
+}
+
+/** 종반 가속 스킬: 가속 효과가 있고 발동 구간이 종반(스퍼트 시작) 뒤에 걸침 */
+export function isLateAccel(
+  effects: EffectSummary,
+  zones: readonly Span[],
+  course: CourseAnalysis,
+): boolean {
+  if (effects.accel <= 0) return false;
+  return (
+    spanLength(intersectSpans(zones, [{ start: course.spurtStart, end: course.distance }])) > 0
+  );
+}
+
+// ─── 수집 데이터 평가기 ────────────────────────────────
+
+/** 대도주는 도주 행을 쓴다 */
+const styleKey = (pace: Pace) => String(conditionStyle(pace));
+
+/**
+ * 수집 데이터 평가기: margins/{courseKey}의 각질별 마신차.
+ * 목표 코스와 수집 코스가 다르거나 그 스킬·각질 행이 없으면 null.
+ */
+export function createMarginsValuator(margins: MarginsFile): SkillValuator {
+  const rows = new Map<string, number>();
+  for (const r of margins.items) rows.set(`${r.skillId}:${r.style}`, r.lengths);
+  return {
+    id: 'margins',
+    label: '수집 마신차',
+    measured: true,
+    value(skill, ctx) {
+      if (ctx.course.courseKey !== margins.courseKey) return null;
+      const v = rows.get(`${skill.id}:${styleKey(ctx.pace)}`);
+      return v == null ? null : { value: Math.max(0, v), confidence: 'measured' };
+    },
+  };
+}
+
+// ─── 휴리스틱 평가기 ───────────────────────────────────
+
+/**
+ * 휴리스틱 계수(마신 환산). 한신 2200 수집값에 대한 최소제곱 결과(각질 4종 평균).
+ * speed·current·accel: (m/s 또는 m/s²)·초당, stat·minorStat: 스탯 1당.
+ */
+export const HEURISTIC = {
+  speed: 0.45,
+  current: 0.5,
+  accel: 0.55,
+  stat: 0.0075,
+  minorStat: 0.0015,
+  /** 부족한 회복 1%당 */
+  neededHeal: 0.25,
+  /** 남는 회복 1%당 */
+  spareHeal: 0.02,
+  /** 종반 이후에만 발동하는 회복의 효율 */
+  lateHeal: 0.5,
+} as const;
+
+/** 각질별 흔한 순위 비율(%)·순위(9인 기준) — 순위 조건 발동 확률 근사 */
+const TYPICAL_ORDER_RATE: Record<string, number> = { escape: 5, 1: 10, 2: 35, 3: 60, 4: 85 };
+const TYPICAL_ORDER: Record<string, number> = { escape: 1, 1: 1, 2: 3, 3: 6, 4: 8 };
+
+/**
+ * 조건 적합도(0~1): 순위·확률 조건을 각질의 흔한 위치로 근사한다.
+ * 정적 조건(마장·거리·각질 등)은 판정(DOM-06)이 이미 걸렀다.
+ */
+export function conditionFitness(groups: readonly { condition: string }[], pace: Pace): number {
+  if (groups.length === 0) return 1;
+  const rate = TYPICAL_ORDER_RATE[String(pace)] ?? 50;
+  const order = TYPICAL_ORDER[String(pace)] ?? 5;
+  let best = 0;
+  for (const g of groups)
+    for (const branch of parseCondition(g.condition).branches) {
+      let p = 1;
+      for (const t of branch) {
+        if (t.kind !== 'compare') continue;
+        const { key, op, value } = t;
+        if (key === 'order_rate') {
+          const ok = cmp(rate, op, value);
+          // 경계 근처면 반쯤(같음·다름 조건은 근사하지 않는다)
+          const near = op !== '==' && op !== '!=' && Math.abs(rate - value) <= 15;
+          p *= ok ? 1 : near ? 0.5 : 0.15;
+        } else if (key === 'order') {
+          p *= cmp(order, op, value) ? 1 : 0.3;
+        } else if (key === 'random_lot') p *= value / 100;
+      }
+      best = Math.max(best, p);
+    }
+  return best;
+}
+
+function cmp(a: number, op: string, b: number): boolean {
+  switch (op) {
+    case '==':
+      return a === b;
+    case '!=':
+      return a !== b;
+    case '>=':
+      return a >= b;
+    case '<=':
+      return a <= b;
+    case '>':
+      return a > b;
+    default:
+      return a < b;
+  }
+}
+
+/** 회복 효과의 가치: 필요 회복량까지는 크게, 남는 회복은 작게 */
+export function recoveryValue(healPct: number, required: number, lateOnly: boolean): number {
+  if (healPct <= 0) return 0;
+  const needed = Math.min(healPct, required);
+  const v = needed * HEURISTIC.neededHeal + (healPct - needed) * HEURISTIC.spareHeal;
+  return lateOnly ? v * HEURISTIC.lateHeal : v;
+}
+
+export function createHeuristicValuator(): SkillValuator {
+  return {
+    id: 'heuristic',
+    label: '추정',
+    measured: false,
+    value(skill, ctx) {
+      if (!skill.detail) return null;
+      const s = ctx.effects;
+      if (spanLength(ctx.zones) <= 0) return { value: 0, confidence: 'estimated' };
+      const fit = conditionFitness(skill.detail.groups, ctx.pace);
+      const lateOnly = (ctx.zones[0]?.start ?? 0) >= ctx.course.spurtStart;
+      const v =
+        (HEURISTIC.speed * s.speed +
+          HEURISTIC.current * s.current +
+          HEURISTIC.accel * s.accel +
+          HEURISTIC.stat * s.stat +
+          HEURISTIC.minorStat * s.minorStat +
+          recoveryValue(s.healPct, ctx.recovery.requiredPct, lateOnly) +
+          s.position * 0.01) *
+        fit;
+      return { value: Math.max(0, round4(v)), confidence: 'estimated' };
+    },
+  };
+}
+
+const round4 = (n: number) => Math.round(n * 10000) / 10000;
+
+/**
+ * 평가기 묶음: 앞에서부터 처음으로 값을 낸 평가기의 값을 쓴다.
+ * 예: chainValuators(margins, heuristic) = 수집값 우선, 없으면 추정.
+ */
+export function chainValuators(...list: readonly SkillValuator[]): SkillValuator & {
+  /** 값을 낸 평가기 */
+  valueWithSource(
+    skill: ValuableSkill,
+    ctx: ValuationContext,
+  ): (SkillValue & { source: string }) | null;
+} {
+  const valueWithSource = (skill: ValuableSkill, ctx: ValuationContext) => {
+    for (const v of list) {
+      const r = v.value(skill, ctx);
+      if (r) return { ...r, source: v.id };
+    }
+    return null;
+  };
+  return {
+    id: list.map((v) => v.id).join('+'),
+    label: list.map((v) => v.label).join(', '),
+    measured: list.some((v) => v.measured),
+    value: valueWithSource,
+    valueWithSource,
+  };
+}

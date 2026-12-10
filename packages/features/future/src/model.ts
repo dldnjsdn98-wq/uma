@@ -3,6 +3,7 @@
  * 계산 자체는 @uma/domain(income·gacha·future-plan)에 있고 여기서는 엮기만 한다.
  */
 import type {
+  CoursesIndex,
   FutureBannersFile,
   FutureEvent,
   FutureEventsFile,
@@ -12,7 +13,9 @@ import type {
   KrJpOffsetModel,
   Resources,
 } from '@uma/schema/data';
+import { findCourse } from '@uma/data';
 import { makeKrEstimator } from '@uma/data/server-date';
+import type { GoalTarget } from '@uma/schema/goal';
 import {
   addDays,
   expandIncome,
@@ -340,3 +343,32 @@ export const overlaps = (
   bStart: string,
   bEnd: string | null,
 ): boolean => aStart <= (bEnd ?? bStart) && bStart <= (aEnd ?? aStart);
+
+/**
+ * 미래 대회 → 목표 대상(GoalTarget, T06 goal.setActive). 경기장 이름·거리·마장으로 코스를 찾으면
+ * 레이스 목표(courseKey), 못 찾으면 직접 입력(경기장 미확인). 코스 정보가 없으면 null.
+ */
+export function goalTargetFor(
+  e: Pick<FutureEvent, 'course'>,
+  courses: CoursesIndex,
+): GoalTarget | null {
+  const c = e.course;
+  if (!c || c.distance == null) return null;
+  const ground = c.ground === 'dirt' ? 2 : 1;
+  const track = c.trackName ? courses.tracks.find((t) => t.name === c.trackName) : undefined;
+  const hit = track
+    ? findCourse(courses, { trackId: track.trackId, distance: c.distance, ground })
+    : null;
+  if (hit) return { kind: 'race', courseKey: hit.courseKey, season: 0, weather: 0, condition: 0 };
+  return {
+    kind: 'custom',
+    ground,
+    distance: Math.min(4000, Math.max(100, c.distance)),
+    trackId: track ? Number(track.trackId) : 0,
+    turn: 0,
+    season: 0,
+    weather: 0,
+    condition: 0,
+    banned: [],
+  };
+}

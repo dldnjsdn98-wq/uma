@@ -33,7 +33,7 @@
 | `@uma/schema/data`: (T05) `SkillEffect.target: number \| null` — 효과 대상 원본 코드, null·1 = 자신, 그 밖 = 다른 주자(감소·흥분은 상대, 증가는 아군) | 스킬 효과 대상 | T05 | 구현 |
 | `@uma/schema/data`: `CardsFile`·`Card`, `SupportsFile`·`Support`·`SupportType`, `CharactersFile`, `SkillIndexFile`·`SkillDetailsFile`·`SkillConditionsFile`·`InheritedSkillsFile`, `SupportPerformanceFile`·`SupportPerformanceDetailFile`, `LimitBreakFile`, `AffinityFile`, `FactorCatalogFile`·`FactorDetailsFile`, `CompetitionsFile`·`Competition`·`BanPolicy`, `CourseFile`·`CoursesIndex`, `MarginsFile`·`MarginsIndex`, `GuidesManifest`·`GuideFile`, `TrainingEventsFile`·`TrainingEventsCommonFile`·`TrainingEvent`·`EventChoice`·`EventOutcome`·`EventReward`·`StatKey`·`EventsAttribution`(T01b), `KrJpOffsetModel`, `ServerDates`, `KrOverridesFile`, `OrbTemplateIndex`, `AssetsManifest`, `DataManifest` | 데이터 파일 스키마(파일 공통 래퍼 `{schemaVersion, meta, items}`, id는 숫자 문자열) | T01 | 구현 |
 | `@uma/schema/data`: 미래시 `Resources`, `IncomeCategory`·`INCOME_CATEGORIES`, `RewardTable`·`RewardTableId`, `RewardSpec`, `PurchaseCondition`, `IncomeItem`, `IncomeRule`, `FutureIncomeFile`, `BannerKind`, `FutureBanner`·`FutureBannersFile`, `FutureEvent`·`FutureEventKind`·`FUTURE_EVENT_KINDS`·`FutureEventsFile`, `GachaPoolRule`·`GachaRulesFile` | 미래시 데이터 스키마(`future/{income,banners,events,gacha-rules}.json`). 날짜 해석: krDate → krEstimated → 격차 모델 | T14 | 구현 |
-| `GoalProfile`, `SkillGrade`, `BalanceRule` | 목표 프로필 | T06 | 계획 |
+| `@uma/schema/goal`(루트에서도 내보냄): 저장 `Goal`·`GoalTarget`(competition·race·custom)·`GoalPace`·`GoalAdjustments`(필수·제외·가중치)·`BalanceRule`(recovery·acceleration·diminishing·aptitude)·`SkillCategory`·`AptitudeTarget`(zod) / 결과 `GoalProfile`(`schemaVersion: 1`: goal·race·course·statProfile·recovery·valuator·skills·index·balance·adjustments)·`SkillValuation`(judgement·suitable·obtainable·category·lateAccel·recoveryPct·value·source·confidence·weight·score·grade·rank·zones·reasons)·`SkillGrade`·`SKILL_GRADES`·`GradeReason`·`CourseAnalysis`·`RecoveryEstimate`·`StatProfile`·`Span` | 목표 프로필 | T06 | 구현 |
 | `FactorIndividual`, `FactorEntry` | 인자 개체 | T12 | 계획 |
 | `Frame`, `ScreenKind`, `RecognitionEvent` | 화면 인식 | T04 | 계획 |
 
@@ -94,6 +94,7 @@
 | `client.catalog()` | `=> Promise<CatalogView>` | 카드·서포트·캐릭터 뷰모델: `display{name,title,label,localized}`(한국어 우선, 없으면 일본어), `release`(resolveKrDate 결과), `card(id)`·`support(id)`·`character(id)`, `visibleCards/visibleSupports({ includeUpcoming, today? })` | 구현 |
 | `client.course(key)`, `client.margins(key)`, `client.guide(key)` | | 코스 형상 / 코스별 마신차(없으면 null) / 공략 본문 | 구현 |
 | `client.trainingEvents(kind, id?)` | `('support' \| 'chara', id) => Promise<TrainingEventsFile \| null>`, `('common') => Promise<TrainingEventsCommonFile>` | **이벤트 데이터를 읽는 유일한 입구**(인벤 삭제 요청 시 실행 시 받기로 이 안에서만 바꾼다). 육성 이벤트(TRN-04, 한국어·인벤, T01b): 이벤트명(`nameKo`)·단계(`step`)·발생 조건·선택지(`kind: choice\|none\|condition`)·결과 분기(`outcomes[{when, rewards, raw}]`)·보상(스탯·체력·컨디션·스킬 Pt·힌트 `{skillId, hintLv, hintLvMax?, fix?}`·우정도·상태·연속 이벤트 종료), `jpRef`, `idCheck`, `attribution`(앱 안 출처 표기 필수: "이벤트 데이터: 인벤 우마무스메 DB"). 육성마 파일의 공통 이벤트는 `commonEventIds` → `trainingEvents('common')`. 자료 없는 카드는 null | 구현 |
+| `findCourse(coursesIndex, { trackId, distance, ground })`, `coursesByTrack(coursesIndex)` | `=> 항목 \| null` / `Map<trackId, 항목[]>` | 경기장·거리·마장으로 코스 찾기(직접 입력 목표), 경기장별 코스 목록(T06) | 구현 |
 | `fetchFromBaseUrl(base)` / `readFromDirectory(dir?)`(`@uma/data/node`) | `=> JsonFetcher` | 웹·렌더러용 / Node·테스트용 fetcher | 구현 |
 | `resolveKrDate(dates, model?, { userAnchors? })` | `=> { date, estimated, source: 'kr'\|'model'\|'build-estimate'\|'none' }` | 한국 서버 기준 날짜(DOM-08). 사용자 보정 기준점 반영 | 구현 |
 | `estimateKrDate`, `todayKst`, `isoToKstDate`, `isReleasedKr`, `isVisible`, `releaseState`, `mergeAnchors` | 순수 함수 | KST 날짜·격차 모델·출시 판정(`@uma/core` 날짜 유틸과 겹치면 T00이 이쪽을 재사용) | 구현 |
@@ -118,6 +119,7 @@
 - 층: `Dialog`(확인·선택기), `Drawer`(상세 패널, `docked`: 넓은 화면에서 본문 옆 패널로 본문 폭을 줄임 — T02), `CommandPalette`·`filterCommands`, `toast`·`createToaster`·`Toaster`
 - 표시: `Panel`, `PageHeader`, `Table`(정렬·선택 행·밀도), `ImageCard`·`LimitBreakMarks`, `Stat`·`StatRow`, `Skeleton`, `ProgressBar`, `EmptyState`, `Icon`(Lucide), `Chart`·`niceTicks`
 - 대표 요소: `CourseRail`(코스 레일: `step`·`lineWidth`·`lineColor`·`tickHeight`·`minLabelSpacing`), `PedigreeLines`(혈통서 괄호선: `draw`·`gap`·`lineWidth`·`lineColor`)
+- (T06) 상단 목표 칩 클래스 `.uma-shell-goal--button`·`--set`, 글자 유틸 `.uma-muted`·`.uma-strong`. `Field`·`Switch` 라벨 id는 마운트마다 고유(`useUniqueId`, 내부)
 - `Table`의 `virtual`(가상 스크롤, `maxHeight`와 함께, 행 높이 균일·60행 이상에서 켜짐), `virtualWindow(total, scrollTop, viewport, rowHeight)` (T05, 구현)
 
 ## 2. 엔진 패키지
@@ -167,7 +169,7 @@
 | `domain/conditions` | `parseCondition(expr) => ConditionAst`(캐시), `conditionContext(race, pace)`, `evaluateCondition(ast, ctx)`, `judgeSkill(skill, race, pace) => SkillJudgement { verdict: 'ok'\|'dynamic'\|'ng'\|'banned', reason, matches, unknownKeys }`, `judgeWithContext`, `isSuitable(j)`, `STATIC_CONDITION_KEYS` | T05 | 구현 |
 | `domain/event-rules` | `eventRules({ banned, banPolicy }) => EventRules`, `NO_RULES`, `isBanned(skill, rules)`, `banPolicyForbidsDebuff(policy)`(임시: 정책 이름), `classifyHarm(detail) => 'debuff'\|'penalty'\|null`, `normalizeRuleName` | T05 | 구현 |
 | `domain/skills` | `buildSkillIndex(index, details?) => SkillIndex { all, byId, family, upper, lower, bySupport }`(항목에 `kind`·`harm`·`searchKey`), `families(items)`, `skillKind`, 문장화 `describeEffect`·`describeDuration`·`describeCondition`·`describeSkillGroups`·`conditionKeyLabel`, 정렬 `sortSkills(list, sort)`·`compareRecommended`·`guideNames` | T05 | 구현 |
-| `domain/goal` | `buildGoalProfile(goal, data, adjustments) => GoalProfile`, `SkillValuator`, `evaluateBalance(items, profile)` | T06 | 계획 |
+| `domain/goal` | `buildGoalProfile(goal, data: GoalData, { valuator? }) => GoalProfile \| null`(판정 → 발동 구간 → 평가기 × 가중치 → 순위 → 등급 → 균형 규칙), `valuationOf(profile, id)`, `skillsByGrade`, `resolveTarget`, `targetCourseKey`, `unobtainableReason`, `toPace` / 평가기 `SkillValuator { id, label, measured, value(skill, ctx) => { value(마신 환산), confidence } \| null }`·`createMarginsValuator(margins)`·`createHeuristicValuator()`·`chainValuators(...)`(앞에서부터 값을 낸 것, `valueWithSource`)·`HEURISTIC`·`analyzeEffects`·`skillCategory`·`isLateAccel`·`conditionFitness`·`recoveryValue` / 코스 `analyzeCourse(course \| null, race)`·`phaseSpans`·`statProfile`·`estimateRecovery(distance, pace, stats?)`·`REFERENCE_STATS` / 구간 `conditionZones`·`skillZones`·`mergeSpans`·`intersectSpans`·`spanLength`·`ZONE_KEYS` / 균형 `evaluateBalance({ skillIds?, aptitudes?, factorStars? }, profile, rules?) => { ok, rules: RuleResult[], value(체감 적용 점수 합, 비교용·실제 마신 아님), rawValue }`·`defaultBalanceRules`·`boostFromStars`·`aptitudeWithFactors`(DOM-02, T09가 grades로 옮길 예정)·`GRADE_A` | T06 | 구현 |
 | `domain/support-perf` | `levelOf(rarity, limitBreak)`, `effectAt(card, level)`, `relativePerformance(...)` | T07 | 계획 |
 | `domain/deck` | `designFactorDeck(input, profile) => DeckResult`, `balancedDeck(...)` | T07 | 계획 |
 | `domain/affinity` | `buildAffinityIndex(data)`, `baseAffinity(tree)` | T09 | 계획 |
@@ -184,7 +186,7 @@
 
 | intent | 입력 | 출력 | 받는 기능 | 상태 |
 |---|---|---|---|---|
-| `goal.setActive` | `{ goalId } \| { race }` | `void` | goal | 구현(타입) |
+| `goal.setActive` | `{ goalId } \| { race: GoalTarget, pace?, name?, required?: string[] }` | `void` | goal | 구현(T06). `race`는 같은 대상(각질을 주면 각질까지) 목표가 있으면 전환하고 `required`를 필수에 더함, 없으면 새로 만듦. 없는 goalId는 IntentError |
 | `collection.applyOwnership` | `{ cards: string[], supports: { id, limitBreak }[] }` | `{ added, changed }` | collection | 구현(타입) |
 
 > `applyOwnership` 병합 규칙(총괄 확정): 합집합이라 기존 보유를 지우지 않는다. `limitBreak`가 숫자면 기존 값과 비교해 큰 값을 남긴다(게임에서 돌파는 줄지 않음). `null`은 "돌파 모름"이다. 이미 보유한 카드면 기존 돌파를 그대로 두고, 새 카드면 돌파를 `null`(미입력)로 저장한다. 화면은 미입력 표시를 하고, 계산은 0돌로 본다. 사용자가 보유 화면에서 직접 고친 값은 그대로 덮어쓴다(이 intent와 별개).
@@ -207,7 +209,7 @@
 |---|---|---|---|
 | `skillBookmarks`, `requiredSkills` | `ReadonlySignal<ReadonlySet<string>>`(`@uma/feature-skills/selectors`) | skills(T05) | 구현 |
 | `ownership` (`@uma/feature-collection/selectors`) | `{ hasCard(id), hasSupport(id), supportLB(id), level(id), all() => { cards: Set, ssr: Map }, ready: ReadonlySignal<boolean> }` | collection(T02) | 구현 |
-| `activeGoalProfile` | `ReadonlySignal<GoalProfile \| null>` | goal(T06) | 계획 |
+| `activeGoalProfile`, `goalProfileStatus`(`'none'\|'loading'\|'ready'\|'error'`), `goalList`(`{ id, name, active }[]`) | `ReadonlySignal`(`@uma/feature-goal/selectors`). 프로필은 목표 전환 직후·계산 중 `null` | goal(T06) | 구현 |
 | `factorIndividuals.selectors` | `{ list(), byId(id), scored(profile) }` | factors(T12) | 계획 |
 | `screenCount` | `ReadonlySignal<number>` | screens(T10) | 구현 |
 | `futureEvents.upcoming`, `futureEvents.competitions` | `ReadonlySignal<{ event: FutureEvent, date, estimated }[]>`(한국 날짜순, 오늘 이후 / 그중 CM·LOH) | future(T14) | 구현 |

@@ -14,6 +14,7 @@ import {
   buildScenarios,
   bannerOdds,
   expectedJewels,
+  goalTargetFor,
   type FutureData,
 } from './model.ts';
 import { DEFAULT_PLAN, futureOverridesStore, futurePlanStore, type FuturePlan } from './store.ts';
@@ -145,5 +146,47 @@ describe('store', () => {
     await b.register([futurePlanStore, futureOverridesStore]);
     expect((await b.single(futurePlanStore).get()).holdings).toEqual(calc.holdings);
     expect(await b.keyed(futureOverridesStore).list()).toHaveLength(1);
+  });
+});
+
+describe('goalTargetFor(T06 goal.setActive)', () => {
+  const courses = {
+    schemaVersion: 1 as const,
+    meta: { sources: [] },
+    tracks: [{ trackId: '10008', name: '교토', nameJa: null }],
+    items: [
+      {
+        courseKey: '10811',
+        trackId: '10008',
+        length: 2200,
+        terrain: 1,
+        turn: 1,
+        inout: 2,
+        distanceCategory: 3,
+        file: 'courses/10811.json',
+      },
+    ],
+  };
+  it('경기장·거리·마장으로 코스를 찾으면 레이스 목표', () => {
+    expect(
+      goalTargetFor({ course: { trackName: '교토', distance: 2200, ground: 'turf' } }, courses),
+    ).toEqual({
+      kind: 'race',
+      courseKey: '10811',
+      season: 0,
+      weather: 0,
+      condition: 0,
+    });
+  });
+  it('못 찾으면 직접 입력, 코스 정보가 없으면 null', () => {
+    expect(
+      goalTargetFor({ course: { trackName: '교토', distance: 1800, ground: 'dirt' } }, courses),
+    ).toMatchObject({
+      kind: 'custom',
+      ground: 2,
+      distance: 1800,
+      trackId: 10008,
+    });
+    expect(goalTargetFor({ course: null }, courses)).toBeNull();
   });
 });

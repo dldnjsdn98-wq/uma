@@ -19,7 +19,15 @@ import {
   toast,
 } from '@uma/ui';
 import { EVENT_KIND_LABEL, m } from './messages.ts';
-import { dateResolver, eventEnd, overlaps, type FutureData, type PlanView } from './model.ts';
+import { loadCoursesIndex } from './data.ts';
+import {
+  dateResolver,
+  eventEnd,
+  goalTargetFor,
+  overlaps,
+  type FutureData,
+  type PlanView,
+} from './model.ts';
 
 interface Row {
   e: FutureEvent;
@@ -72,16 +80,10 @@ export function EventsTab({ data, view }: { data: FutureData; view: PlanView }) 
   };
   const canSetGoal = intents.has('goal.setActive');
   const setGoal = async (r: Row) => {
-    await intents.send('goal.setActive', {
-      race: {
-        kind: r.e.kind,
-        name: r.e.name,
-        krDate: r.date,
-        estimated: r.estimated,
-        course: r.e.course,
-        source: r.e.id,
-      },
-    });
+    // goal.setActive는 GoalTarget을 받는다(T06 계약): 경기장·거리·마장으로 코스를 찾아 보낸다
+    const race = goalTargetFor(r.e, await loadCoursesIndex());
+    if (!race) return;
+    await intents.send('goal.setActive', { race, name: r.e.name });
     toast.success(m.actions.goalSet);
   };
 
@@ -179,6 +181,7 @@ export function EventsTab({ data, view }: { data: FutureData; view: PlanView }) 
         footer={
           sel &&
           canSetGoal &&
+          sel.e.course?.distance != null &&
           (sel.e.kind === 'champions-meeting' || sel.e.kind === 'league-of-heroes') ? (
             <Button variant="primary" icon="target" onClick={() => void setGoal(sel)}>
               {m.actions.setGoal}
