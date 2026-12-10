@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.base.json",
+  "include": ["apps", "packages", "tools"],
+  "exclude": ["**/node_modules", "**/dist", "**/out"]
+}

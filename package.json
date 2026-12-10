@@ -1,0 +1,46 @@
+{
+  "name": "uma-gongbang",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev:desktop": "pnpm --filter @uma/desktop dev",
+    "dev:web": "pnpm --filter @uma/web dev",
+    "build": "pnpm build:web && pnpm build:desktop",
+    "build:web": "pnpm --filter @uma/web build",
+    "build:desktop": "pnpm --filter @uma/desktop build",
+    "build:data": "pnpm --filter @uma/tool-build-data --if-present run build",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test --trace off",
+    "typecheck": "pnpm -r --parallel --if-present run typecheck",
+    "lint": "pnpm lint:eslint && pnpm lint:deps",
+    "lint:eslint": "eslint .",
+    "lint:deps": "depcruise apps packages --config .dependency-cruiser.cjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "ui:screenshots": "node tools/ui-screenshots/capture.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.63.0",
+    "@preact/preset-vite": "^2.10.6",
+    "@testing-library/preact": "^3.2.6",
+    "@types/node": "^22.20.7",
+    "dependency-cruiser": "^18.9.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "fake-indexeddb": "^6.2.9",
+    "globals": "^17.15.0",
+    "jsdom": "^31.0.1",
+    "preact": "^10.29.8",
+    "prettier": "^3.10.2",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

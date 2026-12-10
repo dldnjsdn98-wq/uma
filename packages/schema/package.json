@@ -1,0 +1,24 @@
+{
+  "name": "@uma/schema",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./intents": "./intents.ts",
+    "./feature": "./feature.ts",
+    "./storage": "./storage.ts",
+    "./data": "./data/index.ts",
+    "./data/*": "./data/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@uma/core": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "preact": "^10.29.8"
+  }
+}

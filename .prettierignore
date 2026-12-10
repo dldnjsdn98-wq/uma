@@ -1,0 +1,7 @@
+legacy/
+docs/
+pnpm-lock.yaml
+dist/
+out/
+coverage/
+**/*.png
