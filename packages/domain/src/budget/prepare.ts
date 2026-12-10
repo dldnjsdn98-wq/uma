@@ -1,0 +1,193 @@
+/**
+ * 구입 후보 준비(SPB-03·05): 행(사진·텍스트·직접 추가·육성 도우미) → 계산용 후보.
+ * 가치는 목표 프로필(GOAL-03)의 스킬 점수(평가기 값 × 가중치)를 쓰고,
+ * 이미 습득한 같은 계열이 있으면 그 점수를 뺀 증분 가치로 본다.
+ */
+import type { GoalProfile, SkillCategory, SkillGrade } from '@uma/schema/goal';
+import { costCheck, MAX_POINTS, purchaseCost, type CostStatus } from './cost.ts';
+
+/** 구입장 한 줄(저장 형식과 같은 모양) */
+export interface BudgetRow {
+  /** 행 고유 키 */
+  key: string;
+  /** null = 이름(스킬) 선택 필요 */
+  skillId: string | null;
+  name: string;
+  /** 0~5, 모르면 null */
+  hintLv: number | null;
+  /** 확인한 총비용. null = 힌트 Lv로 자동 계산 */
+  cost: number | null;
+  /** 사진에서 읽은 비용(참고) */
+  screenCost: number | null;
+  /** 이름·비용을 사람이 확인함(사진에서 읽은 행은 확인 전 계산 제외) */
+  reviewed: boolean;
+  owned: boolean;
+  required: boolean;
+}
+
+/** 후보 계산에 필요한 스킬 정보(@uma/domain/skills의 SkillIndex가 이 모양을 따른다) */
+export interface BudgetSkills {
+  byId(id: string): { id: string; name: string; cost: number | null } | undefined;
+  /** 같은 계열(자기 포함) */
+  family(id: string): readonly string[];
+  /** 자기보다 아래 단계(가까운 순) */
+  lower(id: string): readonly string[];
+}
+
+export type ProfileLike = Pick<GoalProfile, 'skills' | 'index'>;
+
+/** 계산 제외 사유(문구는 화면이 만든다) */
+export type ExcludeReason =
+  | 'unresolved'
+  | 'unreviewed'
+  | 'no-cost'
+  | 'unsuitable'
+  | 'no-goal'
+  | 'no-value'
+  | 'duplicate'
+  | 'owned-family-unreviewed'
+  | 'owned'
+  | 'owned-unvalued';
+
+export interface Candidate {
+  key: string;
+  /** 빈 문자열 = 스킬 미정 */
+  id: string;
+  name: string;
+  /** 계열 키(같은 계열은 하나만 산다) */
+  group: string;
+  /** 계산에 쓰는 총비용(null = 모름) */
+  cost: number | null;
+  /** 비용을 힌트 Lv로 계산했는지 */
+  autoCost: boolean;
+  /** 힌트로 계산한 비용과 화면 비용 대조 */
+  expectedCost: number | null;
+  costStatus: CostStatus;
+  /** 증분 가치(목표 점수). null = 값 없음 */
+  value: number | null;
+  /** 가치 / 비용(계산 대상일 때만) */
+  ratio: number | null;
+  /** 가치 / 비용(조건과 무관한 참고값) */
+  referenceRatio: number | null;
+  required: boolean;
+  /** 필수지만 값이 없어 비용만 확보 */
+  unvaluedRequired: boolean;
+  reason: ExcludeReason | null;
+  /** 목표 등급(목표가 없으면 null) */
+  grade: SkillGrade | null;
+  category: SkillCategory | null;
+  recoveryPct: number;
+  lateAccel: boolean;
+  suitable: boolean;
+}
+
+export interface PrepareOptions {
+  skills: BudgetSkills;
+  /** 현재 목표 프로필. null이면 필수 스킬만 계산된다 */
+  profile: ProfileLike | null;
+  /** 상태 할인(0·4·10) */
+  discount?: number;
+}
+
+const isCost = (n: number | null): n is number =>
+  Number.isInteger(n) && n! >= 0 && n! <= MAX_POINTS;
+
+/** 행의 자동 비용(힌트 Lv + 아직 사지 않은 하위 단계) */
+export function autoCost(
+  row: Pick<BudgetRow, 'skillId' | 'hintLv'>,
+  rows: readonly BudgetRow[],
+  skills: BudgetSkills,
+  discount = 0,
+): number | null {
+  if (!row.skillId) return null;
+  const skill = skills.byId(row.skillId);
+  if (!skill) return null;
+  const lower = skills.lower(row.skillId).map((id) => {
+    const r = rows.find((x) => x.skillId === id);
+    return { base: skills.byId(id)?.cost ?? null, hintLv: r?.hintLv ?? null, owned: r?.owned };
+  });
+  return purchaseCost({ base: skill.cost, hintLv: row.hintLv }, lower, discount);
+}
+
+/**
+ * 행 → 후보. 습득한 행은 후보에서 빠지고 같은 계열 가치 계산에만 쓰인다.
+ * 사유 우선순위는 현행과 같다: 이름 → 확인 → 비용 → 조건 → 값 → (중복·습득 확인).
+ */
+export function prepareCandidates(
+  rows: readonly BudgetRow[],
+  { skills, profile, discount = 0 }: PrepareOptions,
+): Candidate[] {
+  const valuation = (id: string) =>
+    profile ? (profile.skills[profile.index[id] ?? -1] ?? null) : null;
+  /** 값이 있는 점수(값을 낸 평가기가 없으면 null) */
+  const scoreOf = (id: string): number | null => {
+    const v = valuation(id);
+    return v && v.suitable && v.confidence !== 'none' ? v.score : null;
+  };
+  const ownedReviewed = rows.filter(
+    (r) => r.owned && r.reviewed && r.skillId && skills.byId(r.skillId),
+  );
+  const seen = new Set<string>();
+  const out: Candidate[] = [];
+  for (const r of rows) {
+    if (r.owned) continue;
+    const id = r.skillId ?? '';
+    const skill = id ? skills.byId(id) : undefined;
+    const familyIds = id ? skills.family(id) : [];
+    const family = new Set(familyIds.length ? familyIds : [id]);
+    const v = skill ? valuation(id) : null;
+    const auto = r.cost == null;
+    const expectedCost = skill ? autoCost(r, rows, skills, discount) : null;
+    const cost = auto ? expectedCost : r.cost;
+    const score = skill ? scoreOf(id) : null;
+    let reason: ExcludeReason | null = !skill
+      ? 'unresolved'
+      : !r.reviewed
+        ? 'unreviewed'
+        : !isCost(cost)
+          ? 'no-cost'
+          : !profile
+            ? 'no-goal'
+            : v && !v.suitable
+              ? 'unsuitable'
+              : score == null
+                ? 'no-value'
+                : null;
+    if (id && seen.has(id)) reason = 'duplicate';
+    if (id) seen.add(id);
+    const sameOwned = ownedReviewed.filter((o) => family.has(o.skillId!));
+    if (!reason && rows.some((o) => o.owned && !o.reviewed && o.skillId && family.has(o.skillId)))
+      reason = 'owned-family-unreviewed';
+    if (sameOwned.some((o) => o.skillId === id)) reason = 'owned';
+    const ownedScores = sameOwned.map((o) => scoreOf(o.skillId!));
+    if (!reason && profile && ownedScores.some((s) => s == null)) reason = 'owned-unvalued';
+    const value =
+      score == null ? null : Math.max(0, score - Math.max(0, ...ownedScores.map((s) => s ?? 0)));
+    const unvaluedRequired = r.required && value == null;
+    if (unvaluedRequired && (reason === 'no-value' || reason === 'no-goal')) reason = null;
+    const check = costCheck(expectedCost, r.screenCost);
+    const positive = isCost(cost) && cost > 0;
+    out.push({
+      key: r.key,
+      id,
+      name: skill?.name ?? r.name,
+      group: [...family].sort().join(','),
+      cost: isCost(cost) ? cost : null,
+      autoCost: auto,
+      expectedCost,
+      costStatus: check.status,
+      value,
+      ratio: v?.suitable && value != null && positive ? value / cost : null,
+      referenceRatio: value != null && positive ? value / cost : null,
+      required: r.required,
+      unvaluedRequired,
+      reason,
+      grade: v?.grade ?? null,
+      category: v?.category ?? null,
+      recoveryPct: v?.suitable ? v.recoveryPct : 0,
+      lateAccel: v?.suitable ? v.lateAccel : false,
+      suitable: v?.suitable ?? false,
+    });
+  }
+  return out;
+}

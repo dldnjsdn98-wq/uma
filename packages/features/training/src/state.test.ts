@@ -104,12 +104,17 @@ describe('세션 기록', () => {
   it('구입장 처리기가 있으면 힌트를 { hints }로 보낸다', async () => {
     const got: unknown[] = [];
     const off = intents.register('skill-budget', {
-      'skillBudget.importCandidates': async (p) => void got.push(p),
+      'skillBudget.importCandidates': async (p) => {
+        got.push(p);
+        return { added: 1, updated: 0, unknown: [] };
+      },
     });
     // 대조표 없이 들어온 힌트 문구는 스킬을 몰라 빠지고, 직접 지정한 힌트만 간다
     expect(await S.sendToBudget()).toBe(1);
     off();
-    expect(got).toEqual([{ hints: [{ skillId: '200762', hintLv: 2 }] }]);
+    expect(got).toEqual([
+      { hints: [{ skillId: '200762', hintLv: 2 }], mode: 'merge', open: true, points: 120 },
+    ]);
   });
 
   it('백업에 세션이 들어가고 되살아난다', async () => {

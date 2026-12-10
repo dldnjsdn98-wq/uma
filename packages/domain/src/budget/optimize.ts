@@ -1,0 +1,213 @@
+/**
+ * 포인트 배분(SPB-05): 우선순위 단계 ① 필수 → ② 균형 충족 → ③ 가치 합 최대.
+ *
+ * 같은 계열에서 하나만 고르는 배낭(multiple-choice knapsack) DP다(탐욕법 아님).
+ * - 균형을 끄면 상태 = 사용 Pt 하나이고 현행 optimizePurchases와 같은 결과를 낸다(골든 대조).
+ * - 균형을 켜면 상태에 회복량(0.5% 단위)·종반 가속 개수를 목표치까지 더해,
+ *   목표를 채우는 조합 중 가치가 가장 큰 것을 고른다. 채울 수 없으면 가치 최대 조합과 경고를 낸다.
+ */
+import { MAX_POINTS } from './cost.ts';
+
+export interface OptimizeItem {
+  id: string;
+  /** 행 키(없으면 id) */
+  key?: string;
+  name?: string;
+  group: string;
+  cost: number | null;
+  value: number | null;
+  /** 제외 사유(빈 문자열·null = 계산 대상) */
+  reason: string | null;
+  required: boolean;
+  unvaluedRequired: boolean;
+  recoveryPct?: number;
+  lateAccel?: boolean;
+}
+
+/** 균형 목표(채워야 할 양과 이미 채운 양: 습득 스킬) */
+export interface BalanceTargets {
+  recovery?: { minPct: number; ownedPct: number } | null;
+  acceleration?: { minCount: number; ownedCount: number } | null;
+}
+
+export type OptimizeError =
+  | { code: 'invalid-points'; points: number }
+  | { code: 'required-invalid'; id: string; name: string; reason: string }
+  | { code: 'required-over'; required: number; points: number; short: number }
+  | { code: 'required-same-family'; group: string }
+  | { code: 'infeasible' };
+
+/** 고른 이유: 필수 / 균형(회복·가속) / 가치 */
+export type PickReason = 'required' | 'recovery' | 'acceleration' | 'value';
+
+export interface BalanceStatus {
+  kind: 'recovery' | 'acceleration';
+  required: number;
+  /** 습득 + 고른 스킬 합 */
+  actual: number;
+  met: boolean;
+}
+
+export interface OptimizeSuccess<T extends OptimizeItem> {
+  ok: true;
+  items: T[];
+  cost: number;
+  value: number;
+  remaining: number;
+  excluded: T[];
+  /** item.key ?? item.id → 고른 이유 */
+  why: Record<string, PickReason>;
+  /** 균형 목표 결과(균형을 끄면 빈 배열) */
+  balance: BalanceStatus[];
+  /** 균형 목표를 모두 채웠는지(목표가 없으면 true) */
+  balanceMet: boolean;
+}
+
+export type OptimizeResult<T extends OptimizeItem> =
+  OptimizeSuccess<T> | { ok: false; error: OptimizeError };
+
+interface State<T> {
+  value: number;
+  items: T[];
+}
+
+/** 회복량 단위: 0.5% */
+const healUnits = (pct: number) => Math.floor(pct * 2 + 1e-9);
+
+export function optimizeBudget<T extends OptimizeItem>(
+  rows: readonly T[],
+  points: number,
+  balance: BalanceTargets | null = null,
+): OptimizeResult<T> {
+  if (!Number.isInteger(points) || points < 0 || points > MAX_POINTS)
+    return { ok: false, error: { code: 'invalid-points', points } };
+  const badRequired = rows.find((r) => r.required && r.reason);
+  if (badRequired)
+    return {
+      ok: false,
+      error: {
+        code: 'required-invalid',
+        id: badRequired.id,
+        name: badRequired.name ?? badRequired.id,
+        reason: badRequired.reason!,
+      },
+    };
+  const groups = new Map<string, T[]>();
+  for (const r of rows) {
+    if (r.reason || !(Number.isFinite(r.value) || r.unvaluedRequired)) continue;
+    const g = groups.get(r.group);
+    if (g) g.push(r);
+    else groups.set(r.group, [r]);
+  }
+  const requiredCost = rows
+    .filter((r) => r.required && !r.reason)
+    .reduce((n, r) => n + (r.cost ?? 0), 0);
+  if (requiredCost > points)
+    return {
+      ok: false,
+      error: {
+        code: 'required-over',
+        required: requiredCost,
+        points,
+        short: requiredCost - points,
+      },
+    };
+
+  // 균형 차원: 습득분으로 이미 채웠으면 추적하지 않는다
+  const recNeed = balance?.recovery
+    ? Math.max(0, healUnits(balance.recovery.minPct) - healUnits(balance.recovery.ownedPct))
+    : 0;
+  const accNeed = balance?.acceleration
+    ? Math.max(0, balance.acceleration.minCount - balance.acceleration.ownedCount)
+    : 0;
+  const R = recNeed + 1;
+  const A = accNeed + 1;
+  const tracked = recNeed > 0 || accNeed > 0;
+  // 키: ((cost × R) + rec) × A + acc — 균형을 끄면 R = A = 1이라 키 = cost
+  const keyOf = (cost: number, rec: number, acc: number) => (cost * R + rec) * A + acc;
+  const split = (key: number) => {
+    const acc = key % A;
+    const rest = (key - acc) / A;
+    const rec = rest % R;
+    return { cost: (rest - rec) / R, rec, acc };
+  };
+
+  let dp = new Map<number, State<T>>([[0, { value: 0, items: [] }]]);
+  for (const [group, list] of groups) {
+    const must = list.filter((r) => r.required);
+    if (must.length > 1) return { ok: false, error: { code: 'required-same-family', group } };
+    const options: (T | null)[] = must.length ? must : [null, ...list];
+    const next = new Map<number, State<T>>();
+    for (const [key, entry] of dp) {
+      const s = tracked ? split(key) : { cost: key, rec: 0, acc: 0 };
+      for (const row of options) {
+        const c = s.cost + (row?.cost ?? 0);
+        if (c > points) continue;
+        const rec = Math.min(recNeed, s.rec + (row ? healUnits(row.recoveryPct ?? 0) : 0));
+        const acc = Math.min(accNeed, s.acc + (row?.lateAccel ? 1 : 0));
+        const k = tracked ? keyOf(c, rec, acc) : c;
+        const value = entry.value + (row?.value ?? 0);
+        const prev = next.get(k);
+        if (!prev || prev.value < value)
+          next.set(k, { value, items: row ? [...entry.items, row] : entry.items });
+      }
+    }
+    dp = next;
+  }
+  if (!dp.size) return { ok: false, error: { code: 'infeasible' } };
+
+  const all = [...dp].map(([key, st]) => ({
+    ...(tracked ? split(key) : { cost: key, rec: 0, acc: 0 }),
+    st,
+  }));
+  const feasible = all.filter((x) => x.rec >= recNeed && x.acc >= accNeed);
+  const pool = feasible.length ? feasible : all;
+  const best = [...pool].sort((a, b) => b.st.value - a.st.value || a.cost - b.cost)[0]!;
+  const items = best.st.items;
+
+  const status: BalanceStatus[] = [];
+  const recTotal =
+    (balance?.recovery?.ownedPct ?? 0) + items.reduce((n, r) => n + (r.recoveryPct ?? 0), 0);
+  const accTotal =
+    (balance?.acceleration?.ownedCount ?? 0) + items.filter((r) => r.lateAccel).length;
+  if (balance?.recovery)
+    status.push({
+      kind: 'recovery',
+      required: balance.recovery.minPct,
+      actual: Math.round(recTotal * 10) / 10,
+      met: healUnits(recTotal) >= healUnits(balance.recovery.minPct),
+    });
+  if (balance?.acceleration)
+    status.push({
+      kind: 'acceleration',
+      required: balance.acceleration.minCount,
+      actual: accTotal,
+      met: accTotal >= balance.acceleration.minCount,
+    });
+
+  const why: Record<string, PickReason> = {};
+  for (const r of items) {
+    const k = r.key ?? r.id;
+    if (r.required) why[k] = 'required';
+    else if (
+      recNeed > 0 &&
+      (r.recoveryPct ?? 0) > 0 &&
+      healUnits(recTotal - (r.recoveryPct ?? 0)) < healUnits(balance!.recovery!.minPct)
+    )
+      why[k] = 'recovery';
+    else if (accNeed > 0 && r.lateAccel && accTotal - 1 < balance!.acceleration!.minCount)
+      why[k] = 'acceleration';
+    else why[k] = 'value';
+  }
+  return {
+    ok: true,
+    items,
+    cost: best.cost,
+    value: best.st.value,
+    remaining: points - best.cost,
+    excluded: rows.filter((r) => r.reason),
+    why,
+    balance: status,
+    balanceMet: status.every((s) => s.met),
+  };
+}

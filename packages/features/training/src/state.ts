@@ -21,6 +21,7 @@ import {
   EMPTY_DECK,
   entryFromRecognition,
   hintsForBudget,
+  latestTurn,
   nextSeq,
   replay,
   type TrainingDeck,
@@ -197,11 +198,17 @@ export const setTurn = (turn: number, stats: (number | null)[], skillPt?: number
 export const canSendBudget = () => intents.has('skillBudget.importCandidates');
 export const canSendFactors = () => intents.has('factors.addIndividual');
 
-/** 힌트 → 스킬 구입장 후보(T13). 보낸 개수 */
+/** 힌트 → 스킬 구입장 후보(T13). 지금 스킬 Pt도 함께 보내고 구입장을 연다. 보낸 개수 */
 export async function sendToBudget(): Promise<number> {
   const hints = hintsForBudget(state.value);
   if (!hints.length || !canSendBudget()) return 0;
-  await intents.send('skillBudget.importCandidates', { hints });
+  const pt = latestTurn(state.value)?.skillPt;
+  await intents.send('skillBudget.importCandidates', {
+    hints,
+    mode: 'merge',
+    open: true,
+    ...(pt != null ? { points: pt } : {}),
+  });
   return hints.length;
 }
 

@@ -20,6 +20,7 @@
     "@uma/feature-receipts": "workspace:*",
     "@uma/feature-screens": "workspace:*",
     "@uma/feature-shell": "workspace:*",
+    "@uma/feature-skill-budget": "workspace:*",
     "@uma/feature-skills": "workspace:*",
     "@uma/feature-training": "workspace:*",
     "@uma/feature-ui-gallery": "workspace:*",
