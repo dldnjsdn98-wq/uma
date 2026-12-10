@@ -481,6 +481,9 @@ importers:
       '@techstark/opencv-js':
         specifier: 5.0.0-release.1
         version: 5.0.0-release.1
+      '@tesseract.js-data/kor':
+        specifier: 1.0.0
+        version: 1.0.0
       '@types/node':
         specifier: ^22.20.7
         version: 22.20.7
@@ -490,6 +493,9 @@ importers:
       sharp:
         specifier: 0.34.4
         version: 0.34.4
+      tesseract.js:
+        specifier: 7.0.0
+        version: 7.0.0
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1)(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(tsx@4.23.15))
