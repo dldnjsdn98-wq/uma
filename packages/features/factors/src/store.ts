@@ -50,3 +50,5 @@ export const draftStore = defineStore<{ individual: FactorIndividual | null }>({
 export const OWNER_PREFIX = 'factors:';
 export const DRAFT_ID = 'draft';
 export const ownerOf = (individualId: string) => `${OWNER_PREFIX}${individualId}`;
+/** 편집 중 새로 넣은 사진의 임시 소유자(저장·임시 저장하면 개체·draft가 잡고, 화면을 떠나면 놓는다) */
+export const EDIT_OWNER = `${OWNER_PREFIX}edit`;

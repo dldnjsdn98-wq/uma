@@ -104,15 +104,13 @@ const run = (c: GoldenFactors['cases'][number], ctx: FactorContext, cat = catalo
       id: 'g',
       name: 'G',
       complete: true,
-      factors: c.factors.map(
-        (f, i): FactorEntry => ({
-          id: `f${i}`,
-          name: f.name,
-          stars: f.stars as FactorStars,
-          reviewed: true,
-          sources: ['golden'],
-        }),
-      ),
+      factors: c.factors.map((f, i): FactorEntry => ({
+        id: `f${i}`,
+        name: f.name,
+        stars: f.stars as FactorStars,
+        reviewed: true,
+        sources: ['golden'],
+      })),
     },
     { catalog: cat, ctx, criteria: { ...c.criteria, required: c.criteria.required as never } },
   );
@@ -166,7 +164,9 @@ describe('인자 평가 골든', () => {
         const j = current.judge(item)!;
         if (j.reason === 'penalty') tally.penalty++;
         else if (j.verdict === 'banned' && item.harm === 'debuff') tally.debuff++;
-        else if (item.conditionGroups.some((g) => /is_basis_distance/.test(g.precondition + g.condition)))
+        else if (
+          item.conditionGroups.some((g) => /is_basis_distance/.test(g.precondition + g.condition))
+        )
           tally.basis++;
         else throw new Error(`${row.name}: 설명되지 않는 차이 ${was.status} → ${row.status}`);
       });

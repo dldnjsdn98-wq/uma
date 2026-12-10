@@ -40,7 +40,8 @@ export function starBands(img: RgbaImage): Band[] {
     }
     if (start >= 0 && (y - last > 2 || y === height - 1)) {
       const h = last - start + 1;
-      if (h >= Math.max(5, width * 0.018) && h < width * 0.14) bands.push({ top: start, bottom: last + 1 });
+      if (h >= Math.max(5, width * 0.018) && h < width * 0.14)
+        bands.push({ top: start, bottom: last + 1 });
       start = -1;
     }
   }
@@ -107,12 +108,24 @@ export function countGoldStars(img: RgbaImage): 1 | 2 | 3 | null {
     }
     const w = x1 - x0 + 1;
     const h = y1 - y0 + 1;
-    if (w >= 6 && h >= 6 && w <= height * 1.1 && h <= height * 0.9 && w / h > 0.55 && w / h < 1.8 && count / (w * h) > 0.2)
+    if (
+      w >= 6 &&
+      h >= 6 &&
+      w <= height * 1.1 &&
+      h <= height * 0.9 &&
+      w / h > 0.55 &&
+      w / h < 1.8 &&
+      count / (w * h) > 0.2
+    )
       found.push({ y: y0, h });
   }
   if (found.length < 1 || found.length > 3) return null;
   const first = found[0]!;
-  if (found.some((c) => Math.abs(c.y - first.y) > first.h * 0.4 || Math.abs(c.h - first.h) > first.h * 0.4))
+  if (
+    found.some(
+      (c) => Math.abs(c.y - first.y) > first.h * 0.4 || Math.abs(c.h - first.h) > first.h * 0.4,
+    )
+  )
     return null;
   return found.length as 1 | 2 | 3;
 }
@@ -125,7 +138,9 @@ export function namePixels(img: RgbaImage, whiteText: boolean): RgbaImage {
     const r = data[p]!;
     const g = data[p + 1]!;
     const b = data[p + 2]!;
-    const ink = whiteText ? r > 225 && g > 225 && b > 225 : r < 205 && g < 155 && b < 145 && r > g * 1.15;
+    const ink = whiteText
+      ? r > 225 && g > 225 && b > 225
+      : r < 205 && g < 155 && b < 145 && r > g * 1.15;
     const v = ink ? 0 : 255;
     out[p] = out[p + 1] = out[p + 2] = v;
     out[p + 3] = 255;
@@ -142,12 +157,19 @@ export function maskGold(img: RgbaImage): RgbaImage {
 }
 
 export function pixel(img: RgbaImage, x: number, y: number): [number, number, number] {
-  const p = (Math.min(img.height - 1, Math.max(0, y)) * img.width + Math.min(img.width - 1, Math.max(0, x))) * 4;
+  const p =
+    (Math.min(img.height - 1, Math.max(0, y)) * img.width +
+      Math.min(img.width - 1, Math.max(0, x))) *
+    4;
   return [img.data[p]!, img.data[p + 1]!, img.data[p + 2]!];
 }
 
 /** 카드 바탕색 → 분류 후보 */
-export function detectFactorColor([r, g, b]: readonly [number, number, number]): FactorColor | null {
+export function detectFactorColor([r, g, b]: readonly [
+  number,
+  number,
+  number,
+]): FactorColor | null {
   if (b > r + 25 && g > r + 10) return 'stat';
   if (r > g + 25 && b > g + 5) return 'aptitude';
   if (g > r + 10 && g > b + 35) return 'unique';
@@ -155,7 +177,8 @@ export function detectFactorColor([r, g, b]: readonly [number, number, number]):
 }
 
 /** 채도가 높은 바탕(청·적·녹 카드)이면 흰 글씨 */
-export const isSaturated = ([r, g, b]: readonly number[]) => Math.max(r!, g!, b!) - Math.min(r!, g!, b!) > 65;
+export const isSaturated = ([r, g, b]: readonly number[]) =>
+  Math.max(r!, g!, b!) - Math.min(r!, g!, b!) > 65;
 
 /** 1080×2340 원본 상세 화면의 인자 목록 영역(%) */
 export const ORIGINAL_FACTOR_CROP = {
@@ -166,8 +189,16 @@ export const ORIGINAL_FACTOR_CROP = {
 };
 
 /** 원본 상세 화면인지: 비율 2340/1080(±0.03)이고 (0.5w, 0.14h)가 초록 머리띠 */
-export function isOriginalDetailScreen(width: number, height: number, color: readonly [number, number, number]) {
-  return Math.abs(height / width - 2340 / 1080) < 0.03 && color[1] > color[0] * 1.15 && color[1] > color[2] * 1.5;
+export function isOriginalDetailScreen(
+  width: number,
+  height: number,
+  color: readonly [number, number, number],
+) {
+  return (
+    Math.abs(height / width - 2340 / 1080) < 0.03 &&
+    color[1] > color[0] * 1.15 &&
+    color[1] > color[2] * 1.5
+  );
 }
 
 /** 흰 바탕 위에 이미지를 scale배로 키워 pad만큼 여백을 둔다(최근접) */

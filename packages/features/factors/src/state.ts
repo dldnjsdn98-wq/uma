@@ -61,3 +61,6 @@ onRuntimeReady((ctx) => {
   ctx.storage.subscribe(individualsStore.name, safe);
   safe();
 });
+
+/** 영수증에서 돌아와 임시 입력이 바뀌면 올린다(편집기를 다시 읽게) */
+export const draftVersion = signal(0);

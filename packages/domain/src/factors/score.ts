@@ -60,7 +60,10 @@ export interface GoalScore {
   missingAptitudes: AptitudeGroup[];
 }
 
-type ProfileLike = Pick<GoalProfile, 'skills' | 'index' | 'balance' | 'statProfile' | 'race' | 'course' | 'goal'>;
+type ProfileLike = Pick<
+  GoalProfile,
+  'skills' | 'index' | 'balance' | 'statProfile' | 'race' | 'course' | 'goal'
+>;
 
 type ScoreRow = Pick<FactorEntry, 'name' | 'stars' | 'conflict'> & { category: FactorCategory };
 
@@ -109,7 +112,10 @@ const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 const round = (n: number, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 
 /** 분야별 큰 값 순, softCap 넘는 k번째부터 decay^k(균형 규칙 diminishing과 같은 방식) */
-function diminished(items: readonly { category: SkillCategory; value: number }[], profile: ProfileLike) {
+function diminished(
+  items: readonly { category: SkillCategory; value: number }[],
+  profile: ProfileLike,
+) {
   const caps = new Map<SkillCategory, { softCap: number; decay: number }>();
   for (const r of profile.balance)
     if (r.kind === 'diminishing' && r.enabled) caps.set(r.category, r);
@@ -162,7 +168,14 @@ export function goalScore(
     const known = catalog.get(row.name);
     const add = (part: ScorePart, value: number, skillId?: string) => {
       if (value > 0)
-        contributions.push({ factor: row.name, category: row.category, stars, value: round(value, 4), part, skillId });
+        contributions.push({
+          factor: row.name,
+          category: row.category,
+          stars,
+          value: round(value, 4),
+          part,
+          skillId,
+        });
     };
     switch (row.category) {
       case 'skill':
@@ -242,7 +255,16 @@ export function goalScore(
       const { raw, target } = raws[p];
       const fill = fillOf(raw, target);
       const max = SCORE_WEIGHTS[p];
-      return [p, { raw: round(raw, 4), target: round(target, 4), fill: round(fill, 4), points: round(max * fill, 2), max }];
+      return [
+        p,
+        {
+          raw: round(raw, 4),
+          target: round(target, 4),
+          fill: round(fill, 4),
+          points: round(max * fill, 2),
+          max,
+        },
+      ];
     }),
   ) as Record<ScorePart, ScorePartResult>;
   const score = Math.round(sum(Object.values(parts).map((p) => max0(p.points))));

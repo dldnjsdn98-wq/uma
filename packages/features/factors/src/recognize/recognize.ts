@@ -68,7 +68,7 @@ function stack(parts: readonly RgbaImage[]): { image: RgbaImage; spans: [number,
   let y = GAP;
   for (const p of parts) {
     for (let row = 0; row < p.height; row++)
-      data.set(p.data.subarray(row * p.width * 4, (row + 1) * p.width * 4), ((y + row) * width) * 4);
+      data.set(p.data.subarray(row * p.width * 4, (row + 1) * p.width * 4), (y + row) * width * 4);
     spans.push([y, y + p.height]);
     y += p.height + GAP;
   }
@@ -86,7 +86,12 @@ async function cardColumn(
 ): Promise<{ rows: RecognizedRow[]; raw: string[] }> {
   const { opts } = ctx;
   const w = col.width;
-  const cells: { strip: RgbaImage; band: (typeof bands)[number]; bg: [number, number, number]; row: number }[] = [];
+  const cells: {
+    strip: RgbaImage;
+    band: (typeof bands)[number];
+    bg: [number, number, number];
+    row: number;
+  }[] = [];
   bands.forEach((band, row) => {
     const y = Math.max(0, band.top - Math.round(w * 0.13));
     const h = band.top - y - 3;
@@ -94,7 +99,11 @@ async function cardColumn(
     const x = Math.round(w * 0.12);
     const cw = Math.min(Math.round(w * 0.83), w - x);
     const bg = pixel(col, Math.round(w * 0.9), y + Math.floor(h / 2));
-    const strip = padScale(namePixels(cropRgba(col, { x, y, width: cw, height: h }), isSaturated(bg)), 2, 10);
+    const strip = padScale(
+      namePixels(cropRgba(col, { x, y, width: cw, height: h }), isSaturated(bg)),
+      2,
+      10,
+    );
     cells.push({ strip, band, bg, row });
   });
   const texts: string[] = cells.map(() => '');
@@ -153,9 +162,14 @@ async function blockColumn(
     const y0 = Math.max(0, Math.floor(line.bbox.y0 - 3));
     const next = lines[i + 1];
     const lineH = line.bbox.y1 - line.bbox.y0;
-    const y1 = Math.min(col.height, Math.ceil(next ? next.bbox.y0 : line.bbox.y1 + Math.max(35, lineH * 2)));
+    const y1 = Math.min(
+      col.height,
+      Math.ceil(next ? next.bbox.y0 : line.bbox.y1 + Math.max(35, lineH * 2)),
+    );
     const h = Math.max(1, Math.min(y1 - y0, 140));
-    const gold = countGoldStars(cropRgba(col, { x: 0, y: y0, width: col.width, height: Math.min(h, col.height - y0) }));
+    const gold = countGoldStars(
+      cropRgba(col, { x: 0, y: y0, width: col.width, height: Math.min(h, col.height - y0) }),
+    );
     const conflict = textStars != null && gold != null && textStars !== gold;
     rows.push({
       name: name.slice(0, 200),
@@ -193,7 +207,10 @@ export function mergeRows(lines: readonly OcrLine[]): OcrLine[] {
   return rows.map((r) => {
     const words = r.sort((a, b) => a.bbox.x0 - b.bbox.x0);
     return {
-      text: words.map((w) => w.text.trim()).filter(Boolean).join(' '),
+      text: words
+        .map((w) => w.text.trim())
+        .filter(Boolean)
+        .join(' '),
       confidence: Math.min(...words.map((w) => w.confidence)),
       bbox: {
         x0: Math.min(...words.map((w) => w.bbox.x0)),
@@ -224,7 +241,10 @@ export async function recognizeFactorImages(
       const ctx = { image, column, opts };
       if (opts.columns === 2 && bands.length === 0) skipped++;
       else {
-        const r = opts.columns === 2 && bands.length >= 3 ? await cardColumn(col, bands, ctx) : await blockColumn(col, ctx);
+        const r =
+          opts.columns === 2 && bands.length >= 3
+            ? await cardColumn(col, bands, ctx)
+            : await blockColumn(col, ctx);
         rows.push(...r.rows);
         raw.push(...r.raw);
       }

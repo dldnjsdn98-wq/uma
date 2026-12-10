@@ -36,7 +36,11 @@ export const FACTOR_ROW_STATUS_LABELS: Record<FactorRowStatus, string> = {
   pending: '확인 필요',
 };
 
-const GROUP_LABEL: Record<AptitudeGroup, string> = { ground: '마장', distance: '거리', style: '각질' };
+const GROUP_LABEL: Record<AptitudeGroup, string> = {
+  ground: '마장',
+  distance: '거리',
+  style: '각질',
+};
 
 const SKILL_TEXT = {
   banned: '대회 금지 스킬',

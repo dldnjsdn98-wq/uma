@@ -13,7 +13,8 @@ export const NO_GOAL_CONTEXT: FactorContext = { race: null, style: null, judge: 
 export function factorContextFromProfile(profile: GoalProfile | null): FactorContext {
   if (!profile) return NO_GOAL_CONTEXT;
   const r = profile.race;
-  const pace: Pace = profile.goal.pace === 'escape' ? 'escape' : (Number(profile.goal.pace) as Pace);
+  const pace: Pace =
+    profile.goal.pace === 'escape' ? 'escape' : (Number(profile.goal.pace) as Pace);
   const race = raceContext({
     ground: r.ground,
     distance: r.distance,

@@ -55,7 +55,10 @@ export function scoreAll(
 
 const STATUS_ORDER = { pass: 0, pending: 1, fail: 2 } as const;
 
-export function sortScored(list: readonly ScoredIndividual[], sort: FactorSort): ScoredIndividual[] {
+export function sortScored(
+  list: readonly ScoredIndividual[],
+  sort: FactorSort,
+): ScoredIndividual[] {
   const byUpdated = (a: ScoredIndividual, b: ScoredIndividual) =>
     b.individual.updatedAt.localeCompare(a.individual.updatedAt);
   const cmp: Record<FactorSort, (a: ScoredIndividual, b: ScoredIndividual) => number> = {

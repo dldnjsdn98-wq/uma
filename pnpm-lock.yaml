@@ -150,6 +150,9 @@ importers:
       '@uma/feature-example':
         specifier: workspace:*
         version: link:../features/_example
+      '@uma/feature-factors':
+        specifier: workspace:*
+        version: link:../features/factors
       '@uma/feature-future':
         specifier: workspace:*
         version: link:../features/future

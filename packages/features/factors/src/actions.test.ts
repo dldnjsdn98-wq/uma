@@ -107,12 +107,21 @@ describe('factors.addIndividual', () => {
       {
         images: [a.id, a.id],
         source: 'capture',
-        factors: [{ name: '스피드', stars: 3, colorCategory: 'stat' }, { name: '  ' }, { bad: 1 } as never],
+        factors: [
+          { name: '스피드', stars: 3, colorCategory: 'stat' },
+          { name: '  ' },
+          { bad: 1 } as never,
+        ],
       },
       catalog,
     );
     const ind = (await deps.individuals.get(individualId))!;
-    expect(ind).toMatchObject({ source: 'capture', images: [a.id], complete: false, name: '가져온 개체' });
+    expect(ind).toMatchObject({
+      source: 'capture',
+      images: [a.id],
+      complete: false,
+      name: '가져온 개체',
+    });
     expect(ind.factors).toHaveLength(1);
     expect(ind.factors[0]).toMatchObject({
       name: '스피드',
@@ -126,7 +135,9 @@ describe('factors.addIndividual', () => {
   });
   it('없는 사진은 거부', async () => {
     const { deps } = await setup();
-    await expect(addIndividualFromIntent(deps, { images: ['nope'], source: 'x' }, null)).rejects.toThrow();
+    await expect(
+      addIndividualFromIntent(deps, { images: ['nope'], source: 'x' }, null),
+    ).rejects.toThrow();
   });
   it('입력 정리: 별 없음 허용, 잘못된 별은 버림', () => {
     const rows = entriesFromInput([{ name: '파워' }, { name: '근성', stars: 5 }], 'training', null);
@@ -141,7 +152,11 @@ describe('백업', () => {
     const c = await one.media.put(png('c'), { owner: 'test:tmp' });
     const ind = await saveIndividual(
       one.deps,
-      newIndividual(one.deps, { name: 'A', images: [a.id], composite: { mediaId: c.id, sourceCount: 1 } }),
+      newIndividual(one.deps, {
+        name: 'A',
+        images: [a.id],
+        composite: { mediaId: c.id, sourceCount: 1 },
+      }),
     );
     await one.deps.prefs.set({ ...(await one.deps.prefs.get()), sort: 'name' });
     const payload = await factorsBackupSlice(() => one.deps).export();
@@ -160,6 +175,77 @@ describe('백업', () => {
     const a = await one.media.put(png('a'), { owner: 't:t' });
     await saveIndividual(one.deps, newIndividual(one.deps, { images: [a.id] }));
     const payload = await factorsBackupSlice(() => one.deps).export();
-    await expect(factorsBackupSlice(() => one.deps).validate!({ ...payload, media: [] })).rejects.toThrow();
+    await expect(
+      factorsBackupSlice(() => one.deps).validate!({ ...payload, media: [] }),
+    ).rejects.toThrow();
+  });
+});
+
+describe('현행 JSON 가져오기', async () => {
+  const { importLegacyBackup, legacyFactor } = await import('./legacy-import.ts');
+  it('새 id로 기존 뒤에 더하고 기준을 덮어쓴다, 사진 복원', async () => {
+    const { media, deps } = await setup();
+    await saveIndividual(deps, newIndividual(deps, { name: '기존' }));
+    const png64 = btoa('img:1080x2340:x');
+    const n = await importLegacyBackup(deps, {
+      kind: 'factor-evaluation-backup',
+      version: 1,
+      model: {
+        criteria: {
+          minSkills: 3,
+          minHidden: 1,
+          required: [
+            { name: '스피드', stars: 2 },
+            { name: '', stars: 1 },
+          ],
+        },
+        individuals: [
+          {
+            id: 'old',
+            name: '개체 1',
+            complete: true,
+            imageSettings: { crop: { top: 46, bottom: 19, left: 18, right: 6 }, columns: 2 },
+            factors: [
+              {
+                name: '스피드',
+                stars: 3,
+                reviewed: true,
+                category: '청인자',
+                origin: 'ocr',
+                sources: ['사진 1 · 1열'],
+              },
+              { name: '파워', stars: 9, reviewed: true, colorCategory: '청인자' },
+              { name: '' },
+            ],
+          },
+        ],
+      },
+      media: [
+        { id: 'old', files: [{ name: 'a.png', type: 'image/png', data: png64 }], composite: null },
+      ],
+    });
+    expect(n).toBe(1);
+    const all = (await deps.individuals.list()).map((e) => e.value);
+    expect(all).toHaveLength(2);
+    const imp = all.find((i) => i.name === '개체 1')!;
+    expect(imp.id).not.toBe('old');
+    expect(
+      imp.factors.map((f) => [f.name, f.stars, f.reviewed, f.category ?? f.colorCategory]),
+    ).toEqual([
+      ['스피드', 3, true, 'stat'],
+      ['파워', null, false, 'stat'],
+    ]);
+    expect(imp.images).toHaveLength(1);
+    expect((await media.info(imp.images[0]!))?.owners).toEqual([`factors:${imp.id}`]);
+    expect((await deps.prefs.get()).criteria).toEqual({
+      minSkills: 3,
+      minHidden: 1,
+      required: [{ name: '스피드', stars: 2 }],
+    });
+  });
+  it('다른 형식은 거부', async () => {
+    const { deps } = await setup();
+    await expect(importLegacyBackup(deps, { kind: 'x' } as never)).rejects.toThrow();
+    expect(legacyFactor({ name: '  ' })).toBeNull();
   });
 });

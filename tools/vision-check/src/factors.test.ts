@@ -15,7 +15,13 @@ import sharp from 'sharp';
 import { createWorker } from 'tesseract.js';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createTesseractOcr, type RgbaImage, type TesseractCreateWorker } from '@uma/vision';
-import { BLUE_FACTORS, RED_FACTORS, buildFactorCatalog, normalizeFactorName, suggestFactorName } from '@uma/domain/factors';
+import {
+  BLUE_FACTORS,
+  RED_FACTORS,
+  buildFactorCatalog,
+  normalizeFactorName,
+  suggestFactorName,
+} from '@uma/domain/factors';
 import { recognizeFactorImages, type RecognizedRow } from '@uma/feature-factors/recognize';
 import type { FactorCatalogFile, FactorDetailsFile, SkillIndexFile } from '@uma/schema/data';
 import {
@@ -28,7 +34,10 @@ import {
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const require = createRequire(import.meta.url);
-const LANG = path.join(path.dirname(require.resolve('@tesseract.js-data/kor/package.json')), '4.0.0_best_int');
+const LANG = path.join(
+  path.dirname(require.resolve('@tesseract.js-data/kor/package.json')),
+  '4.0.0_best_int',
+);
 const hasKoreanFont = (() => {
   try {
     return execSync('fc-list :lang=ko', { encoding: 'utf8' }).trim().length > 0;
@@ -62,7 +71,10 @@ const pool: Omit<SynthEntry, 'stars'>[] = [
 ];
 
 async function raster(svg: string): Promise<RgbaImage> {
-  const { data, info } = await sharp(Buffer.from(svg)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { data, info } = await sharp(Buffer.from(svg))
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
   return { width: info.width, height: info.height, data: new Uint8ClampedArray(data) };
 }
 
@@ -75,7 +87,15 @@ interface Tally {
   found: number;
   calls: number;
 }
-const empty = (): Tally => ({ total: 0, name: 0, stars: 0, color: 0, colorTotal: 0, found: 0, calls: 0 });
+const empty = (): Tally => ({
+  total: 0,
+  name: 0,
+  stars: 0,
+  color: 0,
+  colorTotal: 0,
+  found: 0,
+  calls: 0,
+});
 
 function score(truth: SynthEntry[], rows: RecognizedRow[], t: Tally, cards: boolean) {
   t.total += truth.length;
@@ -83,7 +103,9 @@ function score(truth: SynthEntry[], rows: RecognizedRow[], t: Tally, cards: bool
   const used = new Set<number>();
   for (const e of truth) {
     const k = rows.findIndex(
-      (row, i) => !used.has(i) && normalizeFactorName(suggestFactorName(row, catalog).name) === normalizeFactorName(e.name),
+      (row, i) =>
+        !used.has(i) &&
+        normalizeFactorName(suggestFactorName(row, catalog).name) === normalizeFactorName(e.name),
     );
     if (k >= 0) {
       used.add(k);
@@ -158,8 +180,9 @@ describe.skipIf(!hasKoreanFont)('인자 사진 인식 정확도(합성 fixture)'
       line('카드(2열)', cards, 12),
       line('블록(1열)', blocks, 4),
     ].join('\n');
-    console.log(`\n${table}\n`);
-    if (process.env.FACTORS_OCR_DEBUG) writeFileSync(process.env.FACTORS_OCR_DEBUG, misses.join('\n'));
+    console.warn(`\n${table}\n`);
+    if (process.env.FACTORS_OCR_DEBUG)
+      writeFileSync(process.env.FACTORS_OCR_DEBUG, misses.join('\n'));
     if (process.env.FACTORS_OCR_REPORT)
       writeFileSync(
         path.join(ROOT, 'packages/features/factors/docs/ocr-accuracy.md'),

@@ -139,7 +139,8 @@ export function aptitudeFit(name: string, ctx: FactorContext): CourseFit {
     if (index < 0) continue;
     const v = values[group];
     const selected = v ? names[v - 1] : undefined;
-    if (!selected) return { valid: true, unknown: true, reason: { code: 'aptitude-unknown', group } };
+    if (!selected)
+      return { valid: true, unknown: true, reason: { code: 'aptitude-unknown', group } };
     const valid = index === v! - 1;
     return {
       valid,
@@ -171,9 +172,7 @@ function selection(skill: JudgeableSkill, ctx: FactorContext): string[] {
     ['ground_condition', '경기장 상태', CONDITIONS[r.condition ?? 0] ?? '미확인'],
     ['rotation', '방향', r.turn === 1 ? '우' : r.turn === 2 ? '좌' : '미확인'],
   ];
-  return [
-    ...new Set(labels.filter(([k]) => text.includes(k)).map(([, l, v]) => `${l}: ${v}`)),
-  ];
+  return [...new Set(labels.filter(([k]) => text.includes(k)).map(([, l, v]) => `${l}: ${v}`))];
 }
 
 function skillFit(skill: JudgeableSkill, ctx: FactorContext, explain = true): CourseFit {

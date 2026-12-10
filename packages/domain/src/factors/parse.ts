@@ -71,7 +71,11 @@ export function editDistance(a: string, b: string): number {
   for (let i = 1; i <= x.length; i++) {
     const cur = [i];
     for (let j = 1; j <= y.length; j++)
-      cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + (x[i - 1] === y[j - 1] ? 0 : 1));
+      cur[j] = Math.min(
+        prev[j]! + 1,
+        cur[j - 1]! + 1,
+        prev[j - 1]! + (x[i - 1] === y[j - 1] ? 0 : 1),
+      );
     prev = cur;
   }
   return prev[y.length]!;
@@ -111,9 +115,9 @@ export function suggestFactorName<T extends Pick<FactorEntry, 'name' | 'reviewed
   const exact = catalog.get(row.name);
   if (exact) return { ...row, name: exact.name, reviewed: false, nameMethod: 'exact' };
   const fixed =
-    CIRCLE_MISREAD.map(([re, mark]) => (re.test(row.name) ? catalog.get(row.name.replace(re, mark)) : undefined)).find(
-      Boolean,
-    ) ?? catalog.get(row.name.replace(TRAILING_NOISE, ''));
+    CIRCLE_MISREAD.map(([re, mark]) =>
+      re.test(row.name) ? catalog.get(row.name.replace(re, mark)) : undefined,
+    ).find(Boolean) ?? catalog.get(row.name.replace(TRAILING_NOISE, ''));
   if (fixed) return { ...row, name: fixed.name, reviewed: false, nameMethod: 'trimmed' };
   const near = closestFactorName(row.name, catalog);
   return near ? { ...row, name: near, reviewed: false, nameMethod: 'fuzzy' } : row;
@@ -145,7 +149,9 @@ export function mergeFactors(
       continue;
     }
     duplicates++;
-    const merged: FactorEntry = { ...old, sources: [...new Set([...old.sources, ...f.sources])].slice(0, 20),
+    const merged: FactorEntry = {
+      ...old,
+      sources: [...new Set([...old.sources, ...f.sources])].slice(0, 20),
     };
     const variants = [...new Set([...(old.variants ?? [old.stars]), ...(f.variants ?? [f.stars])])];
     if (variants.length > 1) {

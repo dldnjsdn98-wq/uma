@@ -13,13 +13,7 @@ import {
 } from '@uma/schema/factors';
 import type { KeyedStore, MediaStore, SingleStore } from '@uma/storage';
 import { suggestFactorName, type FactorCatalog } from '@uma/domain/factors';
-import {
-  DRAFT_ID,
-  OWNER_PREFIX,
-  factorPrefs,
-  ownerOf,
-  type FactorPrefs,
-} from './store.ts';
+import { DRAFT_ID, OWNER_PREFIX, factorPrefs, ownerOf, type FactorPrefs } from './store.ts';
 
 const log = createLogger('factors');
 
@@ -58,18 +52,27 @@ export function newIndividual(
 }
 
 /** 개체가 참조하는 사진 id */
-export const mediaIdsOf = (ind: Pick<FactorIndividual, 'images' | 'composite'> | null | undefined) =>
-  ind ? [...ind.images, ...(ind.composite ? [ind.composite.mediaId] : [])] : [];
+export const mediaIdsOf = (
+  ind: Pick<FactorIndividual, 'images' | 'composite'> | null | undefined,
+) => (ind ? [...ind.images, ...(ind.composite ? [ind.composite.mediaId] : [])] : []);
 
 /** owner의 참조를 prev → next로 바꾼다(새 것 retain 먼저, 빠진 것 release) */
-async function swapRefs(media: MediaStore, owner: string, prev: readonly MediaId[], next: readonly MediaId[]) {
+async function swapRefs(
+  media: MediaStore,
+  owner: string,
+  prev: readonly MediaId[],
+  next: readonly MediaId[],
+) {
   const keep = new Set(next);
   for (const id of new Set(next)) await media.retain(id, owner);
   for (const id of new Set(prev)) if (!keep.has(id)) await media.release(id, owner);
 }
 
 /** 저장(검증 → 사진 참조 → 레코드). 같은 id면 덮어쓴다 */
-export async function saveIndividual(deps: FactorDeps, ind: FactorIndividual): Promise<FactorIndividual> {
+export async function saveIndividual(
+  deps: FactorDeps,
+  ind: FactorIndividual,
+): Promise<FactorIndividual> {
   const next = FactorIndividual.parse({ ...ind, updatedAt: nowIso(deps) });
   const prev = await deps.individuals.get(next.id);
   if (!prev && (await deps.individuals.list()).length >= FACTOR_LIMITS.individuals)
@@ -197,7 +200,11 @@ function parseBackup(payload: BackupPayload): BackupDataV1 {
   const individuals = d.individuals.map((x) => FactorIndividual.parse(x));
   if (new Set(individuals.map((i) => i.id)).size !== individuals.length)
     throw new Error('인자 평가 백업에 같은 개체 id가 있습니다');
-  return { individuals, prefs: factorPrefs.parse(d.prefs), media: d.media as Record<string, string> };
+  return {
+    individuals,
+    prefs: factorPrefs.parse(d.prefs),
+    media: d.media as Record<string, string>,
+  };
 }
 
 /** BackupSlice: 개체·기준은 data, 사진은 media/factors/<mediaId>.<확장자>. 임시 입력은 넣지 않는다 */
