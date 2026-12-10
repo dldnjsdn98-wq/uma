@@ -22,7 +22,7 @@ export function skillKind(skill: Pick<SkillIndexItem, 'rarity' | 'inherited'>): 
 export interface SkillEntry extends SkillIndexItem {
   kind: SkillKind;
   harm: SkillHarm | null;
-  /** 검색용 정규화 문자열(이름·id) */
+  /** 검색용 정규화 문자열(이름·id, 상세가 있으면 설명 포함) */
   searchKey: string;
 }
 
@@ -109,7 +109,7 @@ export function buildSkillIndex(index: SkillIndexFile, details?: SkillDetailsFil
       ...s,
       kind: skillKind(s),
       harm: d ? classifyHarm(d) : null,
-      searchKey: normalizeText(`${s.name} ${s.id}`),
+      searchKey: normalizeText(`${s.name} ${s.id} ${d?.description ?? ''}`),
     };
   });
   const byId = new Map(all.map((s) => [s.id, s]));

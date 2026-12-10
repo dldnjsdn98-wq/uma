@@ -30,6 +30,7 @@
 | `FeatureModule`, `defineFeature`, `FeaturePageProps`, `FeatureNav`(`{ group?, hidden?, parent? }`), `NavGroup`·`NAV_GROUPS`·`NAV_GROUP_LABELS`, `Command`·`CommandSource`, `Capability`·`CAPABILITIES`, `IconName`·`ICON_NAMES` | 기능 등록 계약(02 문서 3.2, 05 문서 3장). 필드: id·title·icon·order·route·nav·requires·preview·Page·HeaderWidget·commands·storage·backup·intents·setup | T00 | 구현 |
 | `IntentMap`, `IntentName`, `IntentPayload<K>`, `IntentResult<K>`, `LimitBreak`, `MediaId`, `RoutePath` | 모든 intent의 이름 → 입력·출력 타입 표(4장) | 총괄 | 구현 |
 | `StoreDefinition`(`SingleStoreDefinition`·`KeyedStoreDefinition`), `Migration`, `BackupSlice`(`export`·`import`·선택 `validate`), `BackupPayload`, `BackupMedia` | 저장·백업 계약(구현은 `@uma/storage`) | T00 | 구현 |
+| `@uma/schema/data`: (T05) `SkillEffect.target: number \| null` — 효과 대상 원본 코드, null·1 = 자신, 그 밖 = 다른 주자(감소·흥분은 상대, 증가는 아군) | 스킬 효과 대상 | T05 | 구현 |
 | `@uma/schema/data`: `CardsFile`·`Card`, `SupportsFile`·`Support`·`SupportType`, `CharactersFile`, `SkillIndexFile`·`SkillDetailsFile`·`SkillConditionsFile`·`InheritedSkillsFile`, `SupportPerformanceFile`·`SupportPerformanceDetailFile`, `LimitBreakFile`, `AffinityFile`, `FactorCatalogFile`·`FactorDetailsFile`, `CompetitionsFile`·`Competition`·`BanPolicy`, `CourseFile`·`CoursesIndex`, `MarginsFile`·`MarginsIndex`, `GuidesManifest`·`GuideFile`, `TrainingEventsFile`, `KrJpOffsetModel`, `ServerDates`, `KrOverridesFile`, `OrbTemplateIndex`, `AssetsManifest`, `DataManifest` | 데이터 파일 스키마(파일 공통 래퍼 `{schemaVersion, meta, items}`, id는 숫자 문자열) | T01 | 구현 |
 | `@uma/schema/data`: 미래시 `future/*` (FutureItem …) | 미래시 데이터 스키마 | T14 | 계획 |
 | `GoalProfile`, `SkillGrade`, `BalanceRule` | 목표 프로필 | T06 | 계획 |
@@ -113,7 +114,7 @@
 - 층: `Dialog`(확인·선택기), `Drawer`(상세 패널), `CommandPalette`·`filterCommands`, `toast`·`createToaster`·`Toaster`
 - 표시: `Panel`, `PageHeader`, `Table`(정렬·선택 행·밀도), `ImageCard`·`LimitBreakMarks`, `Stat`·`StatRow`, `Skeleton`, `ProgressBar`, `EmptyState`, `Icon`(Lucide), `Chart`·`niceTicks`
 - 대표 요소: `CourseRail`(코스 레일: `step`·`lineWidth`·`lineColor`·`tickHeight`·`minLabelSpacing`), `PedigreeLines`(혈통서 괄호선: `draw`·`gap`·`lineWidth`·`lineColor`)
-- 남은 것: `Table` 가상 스크롤(행이 많은 첫 기능 작업에서 추가, 계획)
+- `Table`의 `virtual`(가상 스크롤, `maxHeight`와 함께, 행 높이 균일·60행 이상에서 켜짐), `virtualWindow(total, scrollTop, viewport, rowHeight)` (T05, 구현)
 
 ## 2. 엔진 패키지
 
@@ -150,10 +151,10 @@
 | 하위 경로 | 주요 공개 이름 | 소유 | 상태 |
 |---|---|---|---|
 | `domain/grades` | `requiredStars(step)`, `boostFromStars(n)`, `startGrade(card, factors)` | T09 | 계획 |
-| `domain/race` | `distanceType(m)`, `raceContext(race, overrides)` | T05 | 계획 |
-| `domain/conditions` | `parseCondition(expr)`, `judgeSkill(skill, raceCtx, style) => 'ok'\|'ng'\|'dynamic'` | T05 | 계획 |
-| `domain/event-rules` | `isBanned(skill, rules)` | T05 | 계획 |
-| `domain/skills` | `buildSkillIndex(data)`, `families`, `describeSkill(skill)` | T05 | 계획 |
+| `domain/race` | `distanceType(m)`, `distanceTypeId(m)`, `isBasisDistance(m)`, `conditionStyle(pace)`(대도주 → 도주), `raceContext(race: RaceInput, overrides?) => RaceContext`(Competition을 그대로 받음, 0·null = 미확인, 금지 규칙 포함), `customRace(fields)`(금지 정책 상속 안 함), 타입 `RaceContext`·`RaceInput`·`Pace`·`RunningStyle` | T05 | 구현 |
+| `domain/conditions` | `parseCondition(expr) => ConditionAst`(캐시), `conditionContext(race, pace)`, `evaluateCondition(ast, ctx)`, `judgeSkill(skill, race, pace) => SkillJudgement { verdict: 'ok'\|'dynamic'\|'ng'\|'banned', reason, matches, unknownKeys }`, `judgeWithContext`, `isSuitable(j)`, `STATIC_CONDITION_KEYS` | T05 | 구현 |
+| `domain/event-rules` | `eventRules({ banned, banPolicy }) => EventRules`, `NO_RULES`, `isBanned(skill, rules)`, `banPolicyForbidsDebuff(policy)`(임시: 정책 이름), `classifyHarm(detail) => 'debuff'\|'penalty'\|null`, `normalizeRuleName` | T05 | 구현 |
+| `domain/skills` | `buildSkillIndex(index, details?) => SkillIndex { all, byId, family, upper, lower, bySupport }`(항목에 `kind`·`harm`·`searchKey`), `families(items)`, `skillKind`, 문장화 `describeEffect`·`describeDuration`·`describeCondition`·`describeSkillGroups`·`conditionKeyLabel`, 정렬 `sortSkills(list, sort)`·`compareRecommended`·`guideNames` | T05 | 구현 |
 | `domain/goal` | `buildGoalProfile(goal, data, adjustments) => GoalProfile`, `SkillValuator`, `evaluateBalance(items, profile)` | T06 | 계획 |
 | `domain/support-perf` | `levelOf(rarity, limitBreak)`, `effectAt(card, level)`, `relativePerformance(...)` | T07 | 계획 |
 | `domain/deck` | `designFactorDeck(input, profile) => DeckResult`, `balancedDeck(...)` | T07 | 계획 |
@@ -189,6 +190,7 @@
 
 | 이름 | 타입 | 소유 | 상태 |
 |---|---|---|---|
+| `skillBookmarks`, `requiredSkills` | `ReadonlySignal<ReadonlySet<string>>`(`@uma/feature-skills/selectors`) | skills(T05) | 구현 |
 | `ownership.selectors` | `{ hasCard(id), supportLB(id), level(id), all() }` | collection(T02) | 계획 |
 | `activeGoalProfile` | `ReadonlySignal<GoalProfile \| null>` | goal(T06) | 계획 |
 | `factorIndividuals.selectors` | `{ list(), byId(id), scored(profile) }` | factors(T12) | 계획 |

@@ -63,7 +63,7 @@ export {
   type TabsProps,
   type SegmentedProps,
 } from './components/Tabs.tsx';
-export { Table, type Column, type TableProps } from './components/Table.tsx';
+export { Table, virtualWindow, type Column, type TableProps } from './components/Table.tsx';
 export { Picker, type PickerOption, type PickerProps } from './components/Picker.tsx';
 export { Pagination, pageItems, type PaginationProps } from './components/Pagination.tsx';
 export { ImageCard, LimitBreakMarks, type ImageCardProps } from './components/ImageCard.tsx';

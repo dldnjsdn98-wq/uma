@@ -120,6 +120,9 @@ importers:
       '@uma/feature-shell':
         specifier: workspace:*
         version: link:../features/shell
+      '@uma/feature-skills':
+        specifier: workspace:*
+        version: link:../features/skills
       '@uma/feature-ui-gallery':
         specifier: workspace:*
         version: link:../features/ui-gallery
@@ -219,6 +222,42 @@ importers:
       '@uma/platform':
         specifier: workspace:*
         version: link:../../platform
+      '@uma/runtime':
+        specifier: workspace:*
+        version: link:../../runtime
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../../schema
+      '@uma/storage':
+        specifier: workspace:*
+        version: link:../../storage
+      '@uma/ui':
+        specifier: workspace:*
+        version: link:../../ui
+      preact:
+        specifier: ^10.29.8
+        version: 10.29.8
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/features/skills:
+    dependencies:
+      '@preact/signals':
+        specifier: ^2.11.4
+        version: 2.12.0(preact@10.29.8)
+      '@uma/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@uma/data':
+        specifier: workspace:*
+        version: link:../../data
+      '@uma/domain':
+        specifier: workspace:*
+        version: link:../../domain
+      '@uma/feature-shell':
+        specifier: workspace:*
+        version: link:../shell
       '@uma/runtime':
         specifier: workspace:*
         version: link:../../runtime

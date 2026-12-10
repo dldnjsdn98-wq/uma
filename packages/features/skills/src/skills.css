@@ -1,0 +1,58 @@
+/* 배치만(docs/05 10장): 색·글꼴·px 여백은 @uma/ui가 맡는다 */
+.skills-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-4);
+}
+.skills-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
+.skills-row--spread {
+  justify-content: space-between;
+}
+.skills-grow {
+  flex: 1 1 16rem;
+  min-width: 12rem;
+}
+.skills-custom {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--uma-space-3);
+}
+.skills-custom__wide {
+  grid-column: 1 / -1;
+}
+.skills-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--uma-space-1);
+}
+.skills-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-4);
+}
+.skills-detail section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-2);
+}
+.skills-list {
+  margin: 0;
+  padding-left: var(--uma-space-4);
+}
+.skills-dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--uma-space-1) var(--uma-space-3);
+  margin: 0;
+}
+.skills-dl dd {
+  margin: 0;
+}
+.skills-select {
+  flex: 0 0 9rem;
+}

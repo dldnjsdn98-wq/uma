@@ -1,0 +1,26 @@
+{
+  "name": "@uma/feature-skills",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./selectors": "./src/selectors.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@uma/core": "workspace:*",
+    "@uma/schema": "workspace:*",
+    "@uma/storage": "workspace:*",
+    "@uma/runtime": "workspace:*",
+    "@uma/data": "workspace:*",
+    "@uma/domain": "workspace:*",
+    "@uma/ui": "workspace:*",
+    "@uma/feature-shell": "workspace:*",
+    "@preact/signals": "^2.11.4",
+    "preact": "^10.29.8",
+    "zod": "^4.6.7"
+  }
+}
