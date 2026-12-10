@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { BRIDGE_ARG, IPC, type BridgeWatchedFile, type DesktopBridge } from '@uma/platform/bridge';
-import type { UpdateStatus } from '@uma/platform';
+import type { OverlayState, UpdateStatus } from '@uma/platform';
 
 /** main이 additionalArguments로 넘긴 값(sandbox preload는 app을 못 쓴다) */
 const arg = (prefix: string) =>
@@ -52,6 +52,17 @@ const bridge: DesktopBridge = {
         ipcRenderer.removeListener(IPC.folderWatchFiles, listener);
         void ipcRenderer.invoke(IPC.folderWatchStop);
       };
+    },
+  },
+  overlay: {
+    open: (page, clickThrough) => ipcRenderer.invoke(IPC.overlayOpen, page, clickThrough),
+    close: () => ipcRenderer.invoke(IPC.overlayClose),
+    setClickThrough: (on) => ipcRenderer.invoke(IPC.overlayClickThrough, on),
+    state: () => ipcRenderer.invoke(IPC.overlayState),
+    onState: (cb) => {
+      const listener = (_e: IpcRendererEvent, s: OverlayState) => cb(s);
+      ipcRenderer.on(IPC.overlayChanged, listener);
+      return () => void ipcRenderer.removeListener(IPC.overlayChanged, listener);
     },
   },
 };

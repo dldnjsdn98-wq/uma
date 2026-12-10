@@ -22,7 +22,13 @@ export default defineConfig({
     define: { __APP_VERSION__: appVersion },
     build: {
       outDir: 'out/renderer',
-      rollupOptions: { input: resolve(__dirname, 'src/renderer/index.html') },
+      rollupOptions: {
+        input: {
+          index: resolve(__dirname, 'src/renderer/index.html'),
+          // 오버레이 창(T15): 셸·저장소 없이 육성 도우미 요약만 그리는 작은 진입점
+          overlay: resolve(__dirname, 'src/renderer/overlay.html'),
+        },
+      },
     },
   },
 });

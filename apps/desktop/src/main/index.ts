@@ -36,10 +36,11 @@ import { createLogger, describeError } from './log.ts';
 import { registerScreenshotWatchIpc } from './screenshot-watch.ts';
 import { createUpdateService } from './updates.ts';
 import { createCaptureService } from './capture.ts';
+import { createOverlayService, OVERLAY_SIZE } from './overlay.ts';
 
 /**
  * main 프로세스: 창, 앱 자원(app://), 파일 대화상자, 알림, 폴더 위치, 자동 업데이트, 로컬 충돌 기록.
- * 게임 창 캡처(T04, 읽기 전용: 창 그림만 받는다)는 capture.ts. 오버레이 창(T15)은 여기에 더한다.
+ * 게임 창 캡처(T04, 읽기 전용: 창 그림만 받는다)는 capture.ts. 오버레이 창(T15, 표시 전용)은 overlay.ts.
  * 보안: contextIsolation·sandbox 켬, nodeIntegration 끔, 외부 링크는 기본 브라우저로, 앱 밖 이동 차단,
  * IPC는 앱 화면에서 온 요청만 받는다.
  */
@@ -144,6 +145,60 @@ const capture = createCaptureService({
     }),
 });
 
+// ── 오버레이 창(T15) ────────────────────────────────────────────────────────
+/** 오버레이 창(표시 전용)이 부를 수 있는 채널. 파일·폴더·캡처 등은 막는다 */
+const OVERLAY_CHANNELS: ReadonlySet<string> = new Set([
+  IPC.overlayClose,
+  IPC.overlayClickThrough,
+  IPC.overlayState,
+]);
+const overlayContents = new Set<number>();
+
+const overlayEntry = (page: string) =>
+  `${isDev ? new URL('/overlay.html', devUrl).toString() : `${APP_ORIGIN}/overlay.html`}#${page}`;
+
+const overlay = createOverlayService({
+  create: (page, bounds) => {
+    const w = new BrowserWindow({
+      ...(bounds ?? { width: OVERLAY_SIZE.width, height: OVERLAY_SIZE.height }),
+      minWidth: OVERLAY_SIZE.minWidth,
+      minHeight: OVERLAY_SIZE.minHeight,
+      frame: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      fullscreenable: false,
+      minimizable: false,
+      maximizable: false,
+      title: '육성 도우미',
+      backgroundColor: getTheme(DEFAULT_THEME_ID).light.surface,
+      webPreferences: {
+        preload: join(__dirname, '../preload/index.cjs'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        spellcheck: false,
+        additionalArguments: [
+          `${BRIDGE_ARG.version}${app.getVersion()}`,
+          `${BRIDGE_ARG.packaged}${app.isPackaged ? '1' : '0'}`,
+        ],
+      },
+    });
+    const contentsId = w.webContents.id;
+    overlayContents.add(contentsId);
+    w.on('closed', () => overlayContents.delete(contentsId));
+    w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    w.webContents.on('will-navigate', (e) => e.preventDefault());
+    void w.loadURL(overlayEntry(page));
+    return w;
+  },
+  bounds: () => config.overlayBounds,
+  saveBounds: (b) => updateConfig((c) => ({ ...c, overlayBounds: b })),
+  onState: (s) => {
+    for (const w of BrowserWindow.getAllWindows())
+      if (!w.isDestroyed()) w.webContents.send(IPC.overlayChanged, s);
+  },
+});
+
 /** 렌더러의 getDisplayMedia 요청: 앱 화면이 select로 미리 고른 창만 넘긴다(오디오 없음) */
 function handleDisplayMedia(): void {
   session.defaultSession.setDisplayMediaRequestHandler(
@@ -238,6 +293,8 @@ function handle<A extends unknown[], R>(
 ): void {
   ipcMain.handle(channel, (event, ...args) => {
     if (!trusted(event)) throw new Error('untrusted sender');
+    if (overlayContents.has(event.sender.id) && !OVERLAY_CHANNELS.has(channel))
+      throw new Error('not allowed from overlay');
     return fn(event, ...(args as A));
   });
 }
@@ -328,7 +385,7 @@ function registerIpc(): void {
   });
 
   ipcMain.on(IPC.setTitle, (event, title: string) => {
-    if (!trusted(event)) return;
+    if (!trusted(event) || overlayContents.has(event.sender.id)) return;
     BrowserWindow.fromWebContents(event.sender)?.setTitle(String(title));
   });
   handle(IPC.setAlwaysOnTop, (event, on: boolean) => {
@@ -418,6 +475,13 @@ function registerIpc(): void {
   handle(IPC.captureSelect, (_e, id: unknown) => capture.select(id));
   handle(IPC.captureRemembered, () => capture.remembered());
   handle(IPC.captureForget, () => capture.forget());
+  // 오버레이 창(T15): 화면 이름만 받는다(주소·경로는 main이 정한다)
+  handle(IPC.overlayOpen, (_e, page: unknown, clickThrough: unknown) =>
+    overlay.open(page, clickThrough),
+  );
+  handle(IPC.overlayClose, () => overlay.close());
+  handle(IPC.overlayClickThrough, (_e, on: unknown) => overlay.setClickThrough(on));
+  handle(IPC.overlayState, () => overlay.state());
   // 스크린샷 폴더 자동 가져오기(T10b): 폴더는 위 설정에서만 정한다(렌더러에서 경로를 받지 않음)
   registerScreenshotWatchIpc(handle, {
     getDir: () => getFolder('screenshots'),

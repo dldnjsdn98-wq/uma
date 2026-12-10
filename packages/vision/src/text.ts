@@ -1,0 +1,154 @@
+/**
+ * 글자 영역 도우미(T15 육성 화면): OCR 전 이진화, 영역 서명(바뀌었을 때만 다시 읽기), 막대 채움 비율.
+ * 순수 계산(DOM 없음).
+ */
+import type { RgbaImage } from './image.ts';
+import { resampleRegion } from './image.ts';
+
+/**
+ * OCR용 이진화: 회색조 → (작으면 확대) → Otsu 문턱 → 배경이 흰색이 되게(많은 쪽 = 배경) 검은 글자로.
+ * targetHeight(기본 48px)보다 낮은 영역은 최대 3배까지 키운다. 둘레에 흰 여백 8px.
+ */
+export function binarizeForOcr(img: RgbaImage, targetHeight = 48): RgbaImage {
+  const scale = Math.min(3, Math.max(1, targetHeight / Math.max(1, img.height)));
+  const w = Math.max(1, Math.round(img.width * scale));
+  const h = Math.max(1, Math.round(img.height * scale));
+  const src =
+    scale > 1.05
+      ? resampleRegion(img, 4, { x: 0, y: 0, width: img.width, height: img.height }, w, h)
+      : img.data;
+  const sw = scale > 1.05 ? w : img.width;
+  const sh = scale > 1.05 ? h : img.height;
+  const gray = new Uint8Array(sw * sh);
+  const hist = new Array<number>(256).fill(0);
+  for (let i = 0; i < sw * sh; i++) {
+    const g = Math.round(src[i * 4]! * 0.299 + src[i * 4 + 1]! * 0.587 + src[i * 4 + 2]! * 0.114);
+    gray[i] = g;
+    hist[g]!++;
+  }
+  const t = otsu(hist, sw * sh);
+  let dark = 0;
+  for (let i = 0; i < gray.length; i++) if (gray[i]! <= t) dark++;
+  // 많은 쪽이 배경: 어두운 쪽이 적으면 어두운 것이 글자
+  const inkIsDark = dark <= gray.length / 2;
+  const pad = 8;
+  const W = sw + pad * 2;
+  const H = sh + pad * 2;
+  const out = new Uint8ClampedArray(W * H * 4).fill(255);
+  for (let y = 0; y < sh; y++)
+    for (let x = 0; x < sw; x++) {
+      const g = gray[y * sw + x]!;
+      const ink = inkIsDark ? g <= t : g > t;
+      if (!ink) continue;
+      const o = ((y + pad) * W + x + pad) * 4;
+      out[o] = 0;
+      out[o + 1] = 0;
+      out[o + 2] = 0;
+    }
+  return { width: W, height: H, data: out };
+}
+
+function otsu(hist: readonly number[], total: number): number {
+  let sum = 0;
+  for (let i = 0; i < 256; i++) sum += i * hist[i]!;
+  let sumB = 0;
+  let wB = 0;
+  let best = 0;
+  let at = 127;
+  for (let i = 0; i < 256; i++) {
+    wB += hist[i]!;
+    if (!wB) continue;
+    const wF = total - wB;
+    if (!wF) break;
+    sumB += i * hist[i]!;
+    const mB = sumB / wB;
+    const mF = (sum - sumB) / wF;
+    const between = wB * wF * (mB - mF) * (mB - mF);
+    if (between > best) {
+      best = between;
+      at = i;
+    }
+  }
+  return at;
+}
+
+/** 영역 서명: 32×6 칸 평균 밝기(0~255). 같은 글자면 거의 같다 */
+export function regionSignature(img: RgbaImage, cols = 32, rows = 6): Uint8Array {
+  const out = new Uint8Array(cols * rows);
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++) {
+      const x0 = Math.floor((c * img.width) / cols);
+      const x1 = Math.max(x0 + 1, Math.floor(((c + 1) * img.width) / cols));
+      const y0 = Math.floor((r * img.height) / rows);
+      const y1 = Math.max(y0 + 1, Math.floor(((r + 1) * img.height) / rows));
+      let s = 0;
+      let n = 0;
+      const step = Math.max(1, Math.floor((x1 - x0) / 6));
+      for (let y = y0; y < Math.min(y1, img.height); y += step)
+        for (let x = x0; x < Math.min(x1, img.width); x += step) {
+          const o = (y * img.width + x) * 4;
+          s += img.data[o]! * 0.299 + img.data[o + 1]! * 0.587 + img.data[o + 2]! * 0.114;
+          n++;
+        }
+      out[r * cols + c] = n ? Math.round(s / n) : 0;
+    }
+  return out;
+}
+
+/** 서명 차이(칸별 절대차 평균, 0~255). 길이가 다르면 255 */
+export function signatureDiff(
+  a: Uint8Array | null | undefined,
+  b: Uint8Array | null | undefined,
+): number {
+  if (!a || !b || a.length !== b.length || !a.length) return 255;
+  let s = 0;
+  for (let i = 0; i < a.length; i++) s += Math.abs(a[i]! - b[i]!);
+  return s / a.length;
+}
+
+/** 서명 칸별 절대차의 최댓값(0~255). 글자 한 자만 바뀌어도 커진다. 길이가 다르면 255 */
+export function signatureMaxDiff(
+  a: Uint8Array | null | undefined,
+  b: Uint8Array | null | undefined,
+): number {
+  if (!a || !b || a.length !== b.length || !a.length) return 255;
+  let m = 0;
+  for (let i = 0; i < a.length; i++) m = Math.max(m, Math.abs(a[i]! - b[i]!));
+  return m;
+}
+
+/**
+ * 가로 막대 채움 비율 0~100(체력 막대): 세로 가운데 줄에서 채도(최대−최소)가 minSaturation 이상인 열의 비율.
+ * 채워진 부분은 색이 있고 빈 부분은 회색이라고 본다. 막대가 안 보이면(색 있는 열이 전혀 없음) 0.
+ */
+export function barFill(img: RgbaImage, minSaturation = 50): number {
+  const y0 = Math.floor(img.height * 0.3);
+  const y1 = Math.max(y0 + 1, Math.ceil(img.height * 0.7));
+  let filled = 0;
+  for (let x = 0; x < img.width; x++) {
+    let sat = 0;
+    for (let y = y0; y < y1; y++) {
+      const o = (y * img.width + x) * 4;
+      const r = img.data[o]!;
+      const g = img.data[o + 1]!;
+      const b = img.data[o + 2]!;
+      sat += Math.max(r, g, b) - Math.min(r, g, b);
+    }
+    if (sat / (y1 - y0) >= minSaturation) filled++;
+  }
+  return Math.round((filled / Math.max(1, img.width)) * 100);
+}
+
+/** 영역 평균색(RGB) */
+export function meanColor(img: RgbaImage): [number, number, number] {
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  const n = img.width * img.height;
+  for (let i = 0; i < n; i++) {
+    r += img.data[i * 4]!;
+    g += img.data[i * 4 + 1]!;
+    b += img.data[i * 4 + 2]!;
+  }
+  return n ? [r / n, g / n, b / n] : [0, 0, 0];
+}

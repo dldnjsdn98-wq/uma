@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute } from 'node:path';
+import { parseBounds, type Bounds } from './overlay.ts';
 
 /**
  * 데스크톱 설정 파일(main 전용). 렌더러 저장소(IndexedDB)보다 먼저 읽어야 하는 값만 둔다:
@@ -22,6 +23,8 @@ export interface DesktopConfig {
   screenshotsDir?: string;
   /** 스크린샷 자동 가져오기 기준 시각(ms). 이 시각 이후 수정된 파일만 가져온다 */
   screenshotsSince?: number;
+  /** 오버레이 창(T15) 위치·크기 */
+  overlayBounds?: Bounds;
 }
 
 export const CONFIG_FILE = 'desktop-config.json';
@@ -50,6 +53,8 @@ export function parseConfig(raw: unknown): DesktopConfig {
   const since = o['screenshotsSince'];
   if (typeof since === 'number' && Number.isFinite(since) && since > 0)
     cfg.screenshotsSince = since;
+  const overlayBounds = parseBounds(o['overlayBounds']);
+  if (overlayBounds) cfg.overlayBounds = overlayBounds;
   return cfg;
 }
 

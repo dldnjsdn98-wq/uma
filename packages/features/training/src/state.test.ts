@@ -1,0 +1,167 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Platform } from '@uma/platform';
+import { initRuntime, intents } from '@uma/runtime';
+import { createMemoryBackend, createStorage, exportBackup, importBackup } from '@uma/storage';
+import type { FeatureModule } from '@uma/schema';
+import type * as StateNs from './state.ts';
+
+type StateModule = typeof StateNs;
+
+// 데이터·캡처·Worker는 이 테스트에서 쓰지 않는다(상태와 저장만)
+vi.mock('./data.ts', async () => {
+  const { signal } = await import('@preact/signals');
+  return {
+    catalog: signal(null),
+    skills: signal(null),
+    skillNames: signal([]),
+    dataError: signal(false),
+    deckEvents: signal(null),
+    loadBase: async () => {},
+    loadDeckEvents: async () => {},
+    names: { card: () => undefined, support: () => undefined },
+  };
+});
+vi.mock('@uma/workers/vision', () => ({
+  absoluteAssetBase: (b: string) => b,
+  frameAnalyzerClient: () => ({}),
+}));
+vi.mock('@uma/workers/ocr', () => ({ ocrEngine: () => null }));
+vi.mock('@uma/feature-skill-budget/selectors', async () => {
+  const { signal } = await import('@preact/signals');
+  return { budgetPlan: signal(null) };
+});
+vi.mock('@uma/feature-goal/selectors', async () => {
+  const { signal } = await import('@preact/signals');
+  return { activeGoalProfile: signal(null) };
+});
+
+const platform = {
+  kind: 'web',
+  capabilities: new Set(),
+  has: () => false,
+  info: { appVersion: '0', os: 'test' },
+} as unknown as Platform;
+
+let feature: FeatureModule;
+let S: StateModule;
+
+beforeAll(async () => {
+  const storage = createStorage(createMemoryBackend());
+  initRuntime({ storage, platform });
+  feature = (await import('./index.ts')).default;
+  await storage.register(feature.storage!);
+  S = await import('./state.ts');
+});
+
+describe('세션 기록', () => {
+  it('시작 → 기록 → 저장 → 다시 열기', async () => {
+    await S.startSession({ trainee: '100101', supports: ['30001'] });
+    const id = S.activeId.value!;
+    S.append({ kind: 'hint', text: '외장 탱크의 힌트 Lv이 올랐다!' }, 'c1:hint:n1');
+    S.append({ kind: 'hint', text: '외장 탱크의 힌트 Lv이 올랐다!' }, 'c1:hint:n1'); // 갱신
+    S.setHint('200762', 2);
+    expect(S.activeLog.value.filter((e) => e.kind === 'hint')).toHaveLength(1);
+    await S.persistNow();
+    expect(S.records.value[0]!.summary.trainee).toBe('100101');
+
+    await S.closeSession();
+    expect(S.activeId.value).toBeNull();
+    await S.loadRecords();
+    await S.openSession(id);
+    expect(S.state.value.deck.trainee).toBe('100101');
+    expect(S.state.value.hints['200762']!.hintLv).toBe(2);
+  });
+
+  it('수동 수정(턴 고치기·거절)도 기록이라 다시 열어도 그대로', async () => {
+    S.append(
+      {
+        kind: 'hud',
+        dateText: '주니어급 7월 전반',
+        stats: [100, 90, 35, 80, 70],
+        skillPt: 120,
+        moodText: '보통',
+        energy: 80,
+        turnsLeft: 59,
+      },
+      'c1:hud:h0',
+    );
+    S.setTurn(13, [null, null, 95, null, null]);
+    S.append({ kind: 'event', title: '읽을 수 없는 제목', choices: [] }, 'c1:event:e1');
+    const events = () => S.state.value.unresolved.filter((u) => u.kind === 'event');
+    expect(events()).toHaveLength(1);
+    S.rejectEntry('c1:event:e1');
+    expect(events()).toHaveLength(0);
+    const id = S.activeId.value!;
+    await S.closeSession();
+    await S.openSession(id);
+    expect(S.state.value.turns[0]!.stats).toEqual([100, 90, 95, 80, 70]);
+    expect(events()).toHaveLength(0);
+  });
+
+  it('구입장·인자 평가 처리기가 없으면 보내지 않는다', async () => {
+    expect(S.canSendBudget()).toBe(false);
+    expect(await S.sendToBudget(false)).toBe(0);
+    expect(S.canSendFactors()).toBe(false);
+    expect(await S.sendFactors()).toBe(false);
+  });
+
+  it('구입장 처리기가 있으면 힌트를 { hints }로 보낸다', async () => {
+    const got: unknown[] = [];
+    const off = intents.register('skill-budget', {
+      'skillBudget.importCandidates': async (p) => {
+        got.push(p);
+        return { added: 1, updated: 0, unknown: [] };
+      },
+    });
+    // 대조표 없이 들어온 힌트 문구는 스킬을 몰라 빠지고, 직접 지정한 힌트만 간다
+    expect(await S.sendToBudget(false)).toBe(1);
+    off();
+    expect(got).toEqual([
+      { hints: [{ skillId: '200762', hintLv: 2 }], mode: 'merge', open: false, points: 120 },
+    ]);
+  });
+
+  it('결과 인자는 인자 분류로 바꿔 factors.addIndividual로 보낸다', async () => {
+    S.append(
+      { kind: 'factor', name: '스피드', stars: 3, color: 'blue', conflict: false },
+      'c1:factor:f1',
+    );
+    S.append(
+      { kind: 'factor', name: '좋은 출발', stars: 2, color: 'white', conflict: true },
+      'c1:factor:f2',
+    );
+    const got: unknown[] = [];
+    const off = intents.register('factors', {
+      'factors.addIndividual': async (p) => {
+        got.push(p);
+        return { individualId: 'x' };
+      },
+    });
+    expect(await S.sendFactors()).toBe(true);
+    off();
+    expect(got).toEqual([
+      {
+        factors: [
+          { name: '스피드', stars: 3, colorCategory: 'stat', confidence: 90 },
+          { name: '좋은 출발', stars: 2, confidence: 50 },
+        ],
+        source: 'training',
+      },
+    ]);
+  });
+
+  it('백업에 세션이 들어가고 되살아난다', async () => {
+    await S.persistNow();
+    const slices = [feature.backup!];
+    const { blob } = await exportBackup(slices, { only: ['training'] });
+    const report = await importBackup(slices, new File([blob], 'b.zip'), { only: ['training'] });
+    expect(report.restored).toContain('training');
+  });
+
+  it('삭제', async () => {
+    const id = S.activeId.value!;
+    await S.removeSession(id);
+    expect(S.activeId.value).toBeNull();
+    expect(S.records.value.find((r) => r.id === id)).toBeUndefined();
+  });
+});

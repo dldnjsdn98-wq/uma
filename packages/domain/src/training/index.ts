@@ -1,0 +1,9 @@
+/**
+ * 육성 도우미 계산(TRN, T15). 순수 함수만: 화면 인식 사건 → 세션 기록 → 상태(이벤트 소싱),
+ * 이벤트·스킬 대조, 남은 이벤트, 힌트 표, 턴 타임라인. 데스크톱(T15)과 안드로이드(T19)가 같이 쓴다.
+ */
+export * from './text.ts';
+export * from './catalog.ts';
+export * from './session.ts';
+export * from './views.ts';
+export * from './events.ts';

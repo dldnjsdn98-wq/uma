@@ -39,7 +39,7 @@ await pipeline.run(); // pause() · resume() · stop()
 | `loadPhoneProfiles()`                                                                       | 폰 세로 18:9·20:9·21:9 프로필 틀(`profiles/phone.json`, T19). 19.5:9는 default의 `portrait-tall`                       |
 | `loadScreenProfiles(raw?)`                                                                  | `profiles/default.json` 검증 읽기(합성 기준 초안 — 실제 녹화로 보정)                                                   |
 | `ScreenRecognizer` `{ id, kinds, recognize(frame, ctx), finish? }`                          | 화면 종류별 인식기 계약. `ctx`: `analyzer`(FrameAnalyzerPort), `ocr`, `signal`, `options`                              |
-| `createRecognizerRegistry()`, `recognizers`, `registerRecognizer(id, factory)`              | 등록표(세션마다 factory로 새 인스턴스). T15는 육성 HUD 인식기를 여기 등록한다                                          |
+| `createRecognizerRegistry()`, `recognizers`, `registerRecognizer(id, factory)`              | 등록표(세션마다 factory로 새 인스턴스). T15 육성 인식기는 `registerTrainingRecognizers`                                |
 | `registerDefaultRecognizers(registry)`, `ownershipRecognizer(target)`, `factorRecognizer()` | 기본 인식기                                                                                                            |
 | `createCapturePipeline(opts)`                                                               | 한 번에 한 프레임(밀린 프레임은 만들지 않음), `screen` 사건, `beforeIngest`(미리보기용), 통계                          |
 | `localAnalyzer(createFrameAnalyzer(...))`                                                   | Node·테스트에서 Worker 없이                                                                                            |
@@ -53,3 +53,11 @@ await pipeline.run(); // pause() · resume() · stop()
 ## 화면 프로필(데이터)
 
 `profiles/default.json` — 비율별(`portrait-9x16` PC, `portrait-tall` 폰). `profiles/phone.json` — 폰 18:9·20:9·21:9 틀(T19, portrait-tall 복사본, 폰 녹화로 보정) 화면 종류마다 탐침(정규화 사각형 평균색·질감), 목록 영역, 타일 크기, 돌파 마름모 위치·색, 인자 열 수. 게임 UI가 바뀌면 이 파일만 고친다. 측정은 `tools/capture-check`.
+
+## 육성 화면 인식기(T15)
+
+`registerTrainingRecognizers(registry)` = HUD·이벤트·힌트·스킬·시작 화면 + 결과 인자. 사건은 원문·숫자만 담고(`TrainingRecognitionEvent`), 이벤트·스킬 대조와 세션 상태는 `@uma/domain/training`(`entryFromRecognition` → `replay`)이 한다. 안드로이드(T19)도 같은 등록을 쓴다.
+
+- 글자 영역은 프로필 `regions`(예: HUD `date`·`turns`·`mood`·`stat0`~`stat4`·`pt`·`energy`, 이벤트 `title`·`choice0`~, 힌트 `hint`, 스킬 `row0.name`·`row0.lv`·`row0.cost`·`row1.name`, 시작 `trainee`·`support0`~`5`·`parent0`·`1`).
+- HUD는 영역 서명(32×6 밝기)이 바뀐 칸만 다시 OCR, 시기 글자가 바뀌면 새 key. 이벤트·힌트·스킬 줄은 같은 읽기 2표면 그만. 평평한 영역은 읽지 않는다.
+- 측정: `pnpm --filter @uma/tool-capture-check measure:training`(합성 육성 녹화 `fixtures/capture/training-screens.mjs`, 합성 기준).
