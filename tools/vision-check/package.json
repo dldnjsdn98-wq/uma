@@ -13,6 +13,9 @@
     "sharp": "0.34.4",
     "vitest": "^5.1.2",
     "tesseract.js": "7.0.0",
-    "@tesseract.js-data/kor": "1.0.0"
+    "@tesseract.js-data/kor": "1.0.0",
+    "@uma/feature-factors": "workspace:*",
+    "@uma/domain": "workspace:*",
+    "@uma/schema": "workspace:*"
   }
 }

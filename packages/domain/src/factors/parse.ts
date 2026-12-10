@@ -56,19 +56,67 @@ export function parseFactorText(text: string, opts: ParseOptions = {}): FactorEn
 
 /** OCR이 이름 끝에 붙이는 잡음 기호 */
 const TRAILING_NOISE = /[;:,@.ㅇ0O]+$/;
+/** OCR이 끝의 ○·◎를 잘못 읽은 모양(앞에서부터 시도) */
+const CIRCLE_MISREAD: readonly [RegExp, string][] = [
+  [/\s*(?:\(\s*_?\s*\)?|\)|[oO0ㅇ°])$/, '○'],
+  [/\s*(?:[@©®◉⊙]|\(\(\s*\)\)|\(@\))$/, '◎'],
+  [/\s*[@©®]$/, '○'],
+];
+
+/** 편집 거리(글자 단위) */
+export function editDistance(a: string, b: string): number {
+  const x = [...a];
+  const y = [...b];
+  let prev = Array.from({ length: y.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= x.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= y.length; j++)
+      cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + (x[i - 1] === y[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[y.length]!;
+}
 
 /**
- * 사전 정식명으로 보정한 후보(FAC-03). 정확히 맞으면 'exact', 끝 기호를 떼고 맞으면 'trimmed'.
- * 보정하면 확인 상태를 푼다(후보로만 제시).
+ * 가장 가까운 사전 이름(정규화 후 편집 거리 ≤ 이름 길이의 25%, 최소 1). 같은 거리가 둘 이상이면 고르지 않는다.
+ */
+export function closestFactorName(name: string, catalog: FactorCatalog): string | null {
+  const key = normalizeFactorName(name);
+  if (key.length < 2) return null;
+  const limit = Math.max(1, Math.floor(key.length * 0.25));
+  let best: string | null = null;
+  let bestD = limit + 1;
+  let tie = false;
+  for (const n of catalog.names()) {
+    const k = normalizeFactorName(n);
+    if (Math.abs(k.length - key.length) > limit) continue;
+    const d = editDistance(key, k);
+    if (d < bestD) {
+      best = n;
+      bestD = d;
+      tie = false;
+    } else if (d === bestD && n !== best) tie = true;
+  }
+  return best && !tie ? best : null;
+}
+
+/**
+ * 사전 정식명으로 보정한 후보(FAC-03). 보정하면 확인 상태를 푼다(후보로만 제시).
+ * - exact: 그대로 일치 / trimmed: 끝 기호를 떼거나 ○·◎ 오인식을 고쳐 일치 / fuzzy: 가장 가까운 이름
  */
 export function suggestFactorName<T extends Pick<FactorEntry, 'name' | 'reviewed'>>(
   row: T,
   catalog: FactorCatalog,
 ): T & Pick<FactorEntry, 'nameMethod'> {
   const exact = catalog.get(row.name);
-  const candidate = exact ?? catalog.get(row.name.replace(TRAILING_NOISE, ''));
-  if (!candidate) return row;
-  return { ...row, name: candidate.name, reviewed: false, nameMethod: exact ? 'exact' : 'trimmed' };
+  if (exact) return { ...row, name: exact.name, reviewed: false, nameMethod: 'exact' };
+  const fixed =
+    CIRCLE_MISREAD.map(([re, mark]) => (re.test(row.name) ? catalog.get(row.name.replace(re, mark)) : undefined)).find(
+      Boolean,
+    ) ?? catalog.get(row.name.replace(TRAILING_NOISE, ''));
+  if (fixed) return { ...row, name: fixed.name, reviewed: false, nameMethod: 'trimmed' };
+  const near = closestFactorName(row.name, catalog);
+  return near ? { ...row, name: near, reviewed: false, nameMethod: 'fuzzy' } : row;
 }
 
 /**

@@ -167,6 +167,14 @@ describe('텍스트·병합', () => {
       nameMethod: 'trimmed',
     });
     expect(suggestFactorName({ name: '없는인자', reviewed: false }, catalog).name).toBe('없는인자');
+    expect(suggestFactorName({ name: '시계(우) 방향()', reviewed: false }, catalog).name).toBe('시계(우) 방향○');
+    expect(suggestFactorName({ name: '시계(우) 방향 @', reviewed: false }, catalog).name).toBe('시계(우) 방향◎');
+    expect(suggestFactorName({ name: '가을 우마무스메(_', reviewed: false }, catalog).name).toBe('가을 우마무스메○');
+    expect(suggestFactorName({ name: '가을 우마므스메○', reviewed: false }, catalog)).toMatchObject({
+      name: '가을 우마무스메○',
+      nameMethod: 'fuzzy',
+    });
+    expect(suggestFactorName({ name: '전혀 다른 글자', reviewed: false }, catalog).nameMethod).toBeUndefined();
   });
   it('mergeFactors: 같은 별은 합치고, 다른 별은 충돌', () => {
     const same = mergeFactors([f('스피드', 3), f('스피드 ', 3, { sources: ['u'] })], catalog);

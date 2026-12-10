@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./selectors": "./src/selectors.ts"
+    "./selectors": "./src/selectors.ts",
+    "./recognize": "./src/recognize/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

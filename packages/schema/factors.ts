@@ -103,7 +103,7 @@ export const FactorEntry = z.object({
     })
     .optional(),
   /** 이름 보정 방식: 사전 일치 / 말미 기호 보정 */
-  nameMethod: z.enum(['exact', 'trimmed']).optional(),
+  nameMethod: z.enum(['exact', 'trimmed', 'fuzzy']).optional(),
   /** 별 수를 읽은 방식: 카드 별 줄 / 금색 성분 / 글자 */
   starMethod: z.enum(['strip', 'gold', 'text']).optional(),
 });

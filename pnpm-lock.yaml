@@ -785,6 +785,15 @@ importers:
       '@types/node':
         specifier: ^22.20.7
         version: 22.20.7
+      '@uma/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      '@uma/feature-factors':
+        specifier: workspace:*
+        version: link:../../packages/features/factors
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
       '@uma/vision':
         specifier: workspace:*
         version: link:../../packages/vision
