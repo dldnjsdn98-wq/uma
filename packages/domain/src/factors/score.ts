@@ -29,6 +29,27 @@ export const SCORE_WEIGHTS: Record<ScorePart, number> = {
   unique: 15,
 };
 
+/**
+ * 점수 조정값(사용자 확인 대기, docs/tasks/T12-score-report.md). 바꿀 때는 이 상수와 SCORE_WEIGHTS만 고친다.
+ */
+export const SCORE_TUNING = {
+  /** 목표 스킬 기준 = 얻을 수 있는 적합 스킬 상위 N개 score 합 */
+  skillTopN: 4,
+  /** 고유 기준 = 상위 N개 평균 score */
+  uniqueTopN: 10,
+  /** 적성·능력치 기준 별 수 */
+  aptitudeTarget: 3,
+  statTarget: 3,
+  /** 각질 적성 비중(마장·거리 = 1) */
+  styleWeight: 0.8,
+  /** 유전자 = 적인자의 몇 배 */
+  geneRatio: 0.5,
+  /** 각성(능력치) = 청인자의 몇 배 */
+  awakeningStatRatio: 0.5,
+  /** 시나리오 3★ = 고유 기준의 몇 배 */
+  scenarioRatio: 0.3,
+} as const;
+
 export interface ScorePartResult {
   /** 체감 적용 원값 */
   raw: number;
@@ -149,7 +170,7 @@ export function goalScore(
   const want = goalAptitudes(profile);
   const statMax = Math.max(...Object.values(profile.statProfile.weights), 1e-9);
   const uniqueTarget = (() => {
-    const top = topScores(profile, 10);
+    const top = topScores(profile, SCORE_TUNING.uniqueTopN);
     return top.length ? sum(top) / top.length : 0;
   })();
 
@@ -191,8 +212,8 @@ export function goalScore(
         if (row.category === 'awakening' && known?.stat && STAT_KEYS[known.stat]) {
           // 각성(능력치): 청인자의 절반으로 본다
           const w = profile.statProfile.weights[STAT_KEYS[known.stat]!] / statMax;
-          statRaw += (stars * w) / 2;
-          add('stats', (stars * w) / 2);
+          statRaw += stars * w * SCORE_TUNING.awakeningStatRatio;
+          add('stats', stars * w * SCORE_TUNING.awakeningStatRatio);
         }
         break;
       }
@@ -207,7 +228,7 @@ export function goalScore(
       }
       case 'scenario': {
         // 시나리오 인자: 능력치 소폭(3★ = 고유 기준의 30%)
-        const value = (uniqueTarget * 0.3 * stars) / 3;
+        const value = (uniqueTarget * SCORE_TUNING.scenarioRatio * stars) / 3;
         uniqueRaw += value;
         add('unique', value);
         break;
@@ -227,7 +248,7 @@ export function goalScore(
         const key = normalizeFactorName(name);
         for (const g of ['ground', 'distance', 'style'] as const) {
           if (want[g] && normalizeFactorName(want[g]!) === key) {
-            const value = row.category === 'aptitude' ? stars : stars / 2;
+            const value = row.category === 'aptitude' ? stars : stars * SCORE_TUNING.geneRatio;
             aptitudeStars[g] += value;
             add('aptitude', value);
           }
@@ -243,11 +264,14 @@ export function goalScore(
   const aptitudeRaw =
     Math.min(3, aptitudeStars.ground) +
     Math.min(3, aptitudeStars.distance) +
-    0.8 * Math.min(3, aptitudeStars.style);
+    SCORE_TUNING.styleWeight * Math.min(3, aptitudeStars.style);
   const raws: Record<ScorePart, { raw: number; target: number }> = {
-    skills: { raw: diminished(skillItems, profile), target: sum(topScores(profile, 4)) },
-    aptitude: { raw: aptitudeRaw, target: 3 },
-    stats: { raw: statRaw, target: 3 },
+    skills: {
+      raw: diminished(skillItems, profile),
+      target: sum(topScores(profile, SCORE_TUNING.skillTopN)),
+    },
+    aptitude: { raw: aptitudeRaw, target: SCORE_TUNING.aptitudeTarget },
+    stats: { raw: statRaw, target: SCORE_TUNING.statTarget },
     unique: { raw: uniqueRaw, target: uniqueTarget },
   };
   const parts = Object.fromEntries(

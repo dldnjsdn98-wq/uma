@@ -49,7 +49,7 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 ## 열린 질문
 
-- 목표 적합 점수의 분야 가중치(목표 스킬 45·적성 25·능력치 15·고유 15)와 포화 기준: 예시 리포트(`docs/tasks/T12-score-report.md`)로 사용자 확인 필요
+- **사용자 확인 대기**(병합을 막지 않음, 총괄이 모아서 묻는다): 목표 적합 점수의 분야 가중치(목표 스킬 45·적성 25·능력치 15·고유 15)와 포화 기준. 지금 값이 기본값이고, 바꿀 값은 `packages/domain/src/factors/score.ts` 맨 위 상수(`SCORE_WEIGHTS`, `SCORE_TUNING`)에 모여 있다. 근거는 예시 리포트 `docs/tasks/T12-score-report.md`
 - 실제 게임 캡처로 OCR 정확도표를 다시 만들기(지금은 합성 fixture)
 
 ## 결정 기록

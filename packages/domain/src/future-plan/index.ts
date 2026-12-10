@@ -32,6 +32,8 @@ export interface BannerPlan {
   jewelsOverride: number | null;
   /** 서포트 목표 돌파(0~4, 기대값 패널용) */
   targetLimitBreak: number;
+  /** 대상 서포트 보유 돌파 직접 입력(0~4). null·없음이면 보유 목록(T02)에서 읽는다 */
+  ownedLimitBreak?: number | null;
 }
 
 export const EMPTY_PLAN: BannerPlan = {
@@ -54,6 +56,8 @@ export interface PlanBanner {
   estimated: boolean;
   freePulls: number;
   kind: BannerKind;
+  /** 대상 카드(도감 id, 시트 약칭 순서). 첫 번째가 기본 목표 */
+  targets?: { cards: readonly string[]; supports: readonly string[] };
 }
 
 export interface ProjectionOptions {

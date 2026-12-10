@@ -16,3 +16,6 @@ shots/
 
 # 실제 게임 녹화(개인정보 확인 전에는 커밋하지 않음, T04)
 fixtures/capture/recordings/*/
+
+# 안드로이드 개발 서명 키(T19, CI에서만 만든다)
+.uma-keys/

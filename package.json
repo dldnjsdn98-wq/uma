@@ -19,7 +19,7 @@
     "typecheck": "pnpm -r --parallel --if-present run typecheck",
     "lint": "pnpm lint:eslint && pnpm lint:deps && pnpm lint:styles",
     "lint:eslint": "eslint .",
-    "lint:deps": "depcruise apps packages tools --config .dependency-cruiser.cjs --exclude \"(^|/)(dist|out|coverage|node_modules)/|^tools/lint-tests/fixtures/\"",
+    "lint:deps": "depcruise apps packages tools --config .dependency-cruiser.cjs --exclude \"(^|/)(dist|out|coverage|node_modules)/|^tools/lint-tests/fixtures/|^apps/android/android/\"",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "ui:screenshots": "node tools/ui-screenshots/capture.mjs",

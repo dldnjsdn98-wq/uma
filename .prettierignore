@@ -14,3 +14,4 @@ packages/assets/manifest.json
 packages/assets/vision/
 packages/assets/images/
 tools/build-data/.cache/
+apps/android/android/

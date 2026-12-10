@@ -1,0 +1,182 @@
+/**
+ * 스킬 구입 화면 문구(docs/05 6장): 버튼은 동사 2~5자, 라벨은 명사, 메시지는 한 줄,
+ * 가운뎃점 나열·화살표 금지, 값이 들어가는 문구는 함수.
+ */
+import type {
+  BalanceStatus,
+  CostStatus,
+  ExcludeReason,
+  OptimizeError,
+  PickReason,
+} from '@uma/domain/budget';
+import type { SkillGrade } from '@uma/schema/goal';
+import type { BackupError } from './model.ts';
+
+const pt = (n: number) => `${n.toLocaleString('ko-KR')} Pt`;
+
+export const m = {
+  title: '스킬 구입',
+  loadFailed: '스킬 데이터를 불러오지 못했어요',
+  retry: '다시 시도',
+  saveFailed: '저장하지 못했어요',
+  settings: {
+    points: '보유 Pt',
+    pointsHelp: '육성 화면의 스킬 Pt. 0~20,000',
+    discount: '상태 할인',
+    discounts: { 0: '없음', 4: '4%', 10: '수완가 10%' } as Record<0 | 4 | 10, string>,
+    discountHelp: '힌트 할인에 더해지는 할인. 추가 할인 4%, 수완가 10%',
+    balance: '균형 규칙',
+    balanceHelp:
+      '켜면 목표의 회복량과 종반 가속 개수를 먼저 채운 뒤 남은 Pt로 가치 합이 가장 큰 조합을 골라요',
+  },
+  goal: {
+    none: '목표 없음',
+    noneHint: '목표를 정하면 스킬 가치로 배분해요. 지금은 필수 스킬만 계산해요',
+    set: '목표 정하기',
+    loading: '목표 계산 중',
+    measured: '수집 마신차',
+    estimated: '추정 가치',
+  },
+  stats: {
+    used: '사용',
+    left: '남는 Pt',
+    picks: '추천',
+    picksUnit: '개',
+  },
+  result: {
+    caption: '추천 구입 목록',
+    empty: '추천할 스킬이 없어요',
+    emptyNoRows: '후보가 없어요',
+    skill: '스킬',
+    why: '이유',
+    cost: 'Pt',
+    value: '가치',
+    grade: '등급',
+    valueHelp:
+      '목표 프로필의 스킬 점수(마신 환산 참고값 × 가중치). 합해도 실제 마신 차이는 아니에요',
+  },
+  why: {
+    required: '필수',
+    recovery: '균형: 회복',
+    acceleration: '균형: 가속',
+    value: '가치',
+  } satisfies Record<PickReason, string>,
+  balance: {
+    met: '균형 충족',
+    recovery: (b: BalanceStatus) =>
+      b.met
+        ? `회복 ${b.actual}% / ${b.required}%`
+        : `회복 부족 ${b.actual}% / ${b.required}%, 회복 스킬 1개 이상 권장`,
+    acceleration: (b: BalanceStatus) =>
+      b.met
+        ? `종반 가속 ${b.actual}개 / ${b.required}개`
+        : `종반 가속 부족 ${b.actual}개 / ${b.required}개, 가속 스킬을 더 골라 보세요`,
+  },
+  error: (e: OptimizeError): string => {
+    switch (e.code) {
+      case 'invalid-points':
+        return '보유 Pt는 0~20,000 사이 정수로 입력하세요';
+      case 'required-invalid':
+        return `필수 스킬 '${e.name}'을 계산할 수 없어요(${m.reasonText(e.reason as ExcludeReason)}). 필수를 풀거나 고치세요`;
+      case 'required-over':
+        return `필수 구매 ${pt(e.required)}, 보유 ${pt(e.points)}. ${pt(e.short)} 부족해요`;
+      case 'required-same-family':
+        return '같은 계열은 최종 단계 하나만 필수로 정하세요';
+      case 'infeasible':
+        return '필수 스킬의 총비용이 보유 Pt를 넘어요';
+    }
+  },
+  reasons: {
+    unresolved: '스킬 선택 필요',
+    unreviewed: '확인 필요',
+    'no-cost': '비용 확인 필요',
+    unsuitable: '조건 불일치',
+    'no-goal': '목표 없음',
+    'no-value': '가치 없음',
+    duplicate: '중복',
+    'owned-family-unreviewed': '습득 확인 필요',
+    owned: '습득함',
+    'owned-unvalued': '습득 스킬 가치 없음',
+  } satisfies Record<ExcludeReason, string>,
+  reasonText: (r: ExcludeReason | string) => (m.reasons as Record<string, string>)[r] ?? String(r),
+  grades: {
+    required: '필수',
+    core: '핵심',
+    nice: '있으면 좋음',
+    none: '불필요',
+  } satisfies Record<SkillGrade, string>,
+  cost: {
+    unknown: '비용 모름',
+    'hint-only': '힌트로 계산',
+    match: '화면 비용과 일치',
+    mismatch: '화면 비용과 다름, 힌트·할인·하위 단계를 확인하세요',
+  } satisfies Record<CostStatus, string>,
+  candidates: {
+    title: (n: number) => `전체 후보 ${n}개`,
+    caption: '구입 후보',
+    add: '스킬 추가',
+    addLabel: '추가할 스킬',
+    duplicate: '이미 들어 있는 스킬이에요',
+    added: (name: string) => `'${name}' 추가됨`,
+    hint: '힌트',
+    excluded: (n: number) => `계산 제외 ${n}개`,
+    sources: { photo: '사진', text: '텍스트', manual: '직접', training: '육성' },
+    owned: '습득',
+  },
+  detail: {
+    hintLv: '힌트 Lv',
+    hintNone: '모름',
+    cost: '총비용',
+    costHelp:
+      '비우면 힌트 Lv와 상태 할인으로 계산해요. 상위 단계는 아직 사지 않은 하위 단계 비용이 더해져요',
+    expected: (n: number | null) => (n == null ? '계산 불가' : `계산 ${pt(n)}`),
+    screen: (n: number) => `사진 ${pt(n)}`,
+    reviewed: '확인함',
+    required: '필수 구매',
+    owned: '습득함',
+    remove: '삭제',
+    removed: '삭제됨',
+    choose: '스킬 선택',
+    chooseLabel: '스킬 이름',
+    raw: '인식 원문',
+    goal: '목표 기준',
+    value: (v: number | null) => (v == null ? '가치 없음' : `가치 ${v.toFixed(2)}`),
+    ratio: (v: number | null) => (v == null ? '' : `효율 ${(v * 100).toFixed(2)} / 100 Pt`),
+  },
+  import: {
+    open: '가져오기',
+    title: '구입 화면 가져오기',
+    photos: '사진 고르기',
+    photosHelp: '스킬 구입 화면 캡처. 사진은 기기 안에서만 읽고 저장하지 않아요',
+    reading: (i: number, n: number) => `사진 ${i}/${n} 읽는 중`,
+    read: '사진 읽기',
+    text: '구입 화면 글자',
+    textHelp: '인식한 글자를 고치거나 직접 붙여 넣으세요. 한 줄에 스킬 이름, 힌트 Lv, 비용',
+    parse: '후보 추가',
+    added: (n: number) => `${n}개 후보 추가됨. 확인 표시 전까지 계산에서 빠져요`,
+    conflicts: (n: number) => `${n}개 값이 서로 달라 비웠어요`,
+    none: '스킬 이름을 찾지 못했어요. 글자를 고치거나 직접 추가하세요',
+    failed: '사진을 읽지 못했어요',
+  },
+  more: '더 보기',
+  backup: {
+    export: '백업 저장',
+    import: '백업 불러오기',
+    exported: '저장됨',
+    restored: '불러옴',
+    errors: {
+      json: '이 파일은 읽을 수 없어요. 구입장 JSON 백업을 선택하세요',
+      kind: '구입장 백업이 아니에요',
+      invalid: '백업 내용이 올바르지 않아요',
+      'unknown-skill': '모르는 스킬이 들어 있어요. 앱을 업데이트한 뒤 다시 불러오세요',
+    } satisfies Record<BackupError, string>,
+  },
+  reset: '초기화',
+  resetConfirm: '후보와 보유 Pt를 비울까요? 할인과 균형 설정은 그대로 둬요',
+  resetDone: '초기화됨',
+  cancel: '취소',
+  command: {
+    group: '스킬 구입',
+    open: '스킬 구입 열기',
+  },
+};

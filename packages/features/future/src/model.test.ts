@@ -190,3 +190,53 @@ describe('goalTargetFor(T06 goal.setActive)', () => {
     expect(goalTargetFor({ course: null }, courses)).toBeNull();
   });
 });
+
+describe('보유 돌파 자동 반영(T02 ownership)', () => {
+  const view = buildPlanView(data, sheetPlan, [], '2026-12-10');
+  const b = view.upcoming.find((x) => x.id === calc.blocks[0].bannerId)!;
+  const p = view.projections.find((x) => x.bannerId === b.id)!;
+  const sup = b.targets!.supports[0]!;
+  const card = b.targets!.cards[0]!;
+  const lookup = (lb: number | null | undefined, hasCard = false) => ({
+    hasCard: (id: string) => hasCard && id === card,
+    supportLB: (id: string) => (id === sup ? lb : undefined),
+  });
+  // 시트 계획의 한계돌파석(2개)이 섞이지 않게 0개로 본다
+  const base = { ...view.plans[b.id]!, useStones: 0 };
+  const odds = (plan = base, own?: ReturnType<typeof lookup>) =>
+    bannerOdds(b, plan, p, data.gachaRules, view.options, undefined, own);
+  const support = (o: ReturnType<typeof odds>) => o.find((x) => x.pool === 'support')!;
+  const chara = (o: ReturnType<typeof odds>) => o.find((x) => x.pool === 'chara')!;
+
+  it('대상 매핑: 첫 대상 카드·서포트', () => {
+    expect(support(odds()).targetId).toBe(sup);
+    expect(chara(odds()).targetId).toBe(card);
+  });
+
+  it('보유 목록의 돌파로 필요 장수가 준다', () => {
+    const o = support(odds(undefined, lookup(2)));
+    expect(o).toMatchObject({ ownedFrom: 'collection', ownedLimitBreak: 2, copies: 2 });
+    expect(support(odds()).copies).toBe(5);
+  });
+
+  it('직접 입력이 우선', () => {
+    const o = support(odds({ ...base, ownedLimitBreak: 4 }, lookup(1)));
+    expect(o).toMatchObject({ ownedFrom: 'manual', ownedLimitBreak: 4, copies: 0, target: 1 });
+  });
+
+  it('돌파 미입력(null)은 보유로 치지 않고 표시만', () => {
+    expect(support(odds(undefined, lookup(null)))).toMatchObject({
+      ownedFrom: 'unknown',
+      ownedLimitBreak: null,
+      copies: 5,
+    });
+  });
+
+  it('말 카드를 이미 가지면 확보 100%', () => {
+    expect(chara(odds(undefined, lookup(undefined, true)))).toMatchObject({
+      ownedFrom: 'collection',
+      copies: 0,
+      one: 1,
+    });
+  });
+});

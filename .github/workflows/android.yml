@@ -1,0 +1,145 @@
+name: Android (debug APK)
+
+# 안드로이드 개발용 APK(T19). 공용 렌더러 번들 → Capacitor sync → Gradle(단위 테스트 + assembleDebug).
+#  - apps/android 등 안드로이드에 영향을 주는 경로가 바뀐 PR·main push, 그리고 수동 실행(workflow_dispatch)
+#  - 결과 APK는 Actions 아티팩트(uma-android-debug-<실행 번호>)로 올린다. 배포(Releases)는 하지 않는다.
+# 서명: 개발 키. 비밀값 ANDROID_DEV_KEYSTORE_B64(keystore 파일 base64, 비밀번호 android·별칭 androiddebugkey)가 있으면 그 키,
+#       없으면 Actions 캐시에 둔 키(처음 실행 때 만듦)를 쓴다. 키 파일은 저장소에 커밋하지 않는다.
+#       pull_request 실행은 공용 키(비밀값·캐시)에 손대지 않는다: PR 코드가 키를 빼 가지 못하게 그 실행에서만 쓰는 임시 키로 서명한다.
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/android.yml'
+      - 'apps/android/**'
+      - 'packages/platform/**'
+      - 'packages/capture/**'
+      - 'packages/vision/src/native-ocr.ts'
+      - 'packages/core/src/base64.ts'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/android.yml'
+      - 'apps/android/**'
+      - 'packages/platform/**'
+      - 'packages/capture/**'
+      - 'packages/vision/src/native-ocr.ts'
+      - 'packages/core/src/base64.ts'
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      KEYSTORE: ${{ github.workspace }}/.uma-keys/dev.keystore
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      # Capacitor CLI 9는 Node 24 이상이 필요하다
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      # 안드로이드 SDK는 ubuntu-latest 러너에 깔린 것(ANDROID_HOME, 라이선스 동의됨)을 쓰고, 빠진 platform·build-tools는 Gradle이 받는다.
+      # android-actions/setup-android@v3는 러너의 sdkmanager --licenses 단계에서 실패해 쓰지 않는다(2026-12-10).
+      - uses: gradle/actions/setup-gradle@v4
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Dev signing key (secret)
+        id: secret-key
+        if: github.event_name != 'pull_request'
+        env:
+          KEY_B64: ${{ secrets.ANDROID_DEV_KEYSTORE_B64 }}
+        run: |
+          mkdir -p "$(dirname "$KEYSTORE")"
+          if [ -n "$KEY_B64" ]; then
+            echo "$KEY_B64" | base64 -d > "$KEYSTORE"
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Dev signing key (cache)
+        if: github.event_name != 'pull_request' && steps.secret-key.outputs.found != 'true'
+        id: key-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .uma-keys/dev.keystore
+          key: uma-android-dev-keystore-v1
+      - name: Create dev signing key
+        if: steps.secret-key.outputs.found != 'true' && steps.key-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$(dirname "$KEYSTORE")"
+          keytool -genkeypair -v -keystore "$KEYSTORE" -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Uma Gongbang Dev, O=Dev, C=KR"
+      - name: Save dev signing key
+        if: github.event_name != 'pull_request' && steps.secret-key.outputs.found != 'true' && steps.key-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .uma-keys/dev.keystore
+          key: uma-android-dev-keystore-v1
+
+      - name: Web bundle
+        run: pnpm --filter @uma/android build
+      - name: Capacitor sync
+        working-directory: apps/android
+        run: pnpm exec cap sync android
+
+      - name: Gradle (unit tests + assembleDebug)
+        working-directory: apps/android/android
+        env:
+          UMA_DEBUG_KEYSTORE: ${{ env.KEYSTORE }}
+          UMA_VERSION_CODE: ${{ github.run_number }}
+          UMA_VERSION_NAME: 0.1.${{ github.run_number }}-dev
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+
+      - name: APK summary
+        id: apk
+        run: |
+          apk=$(ls apps/android/android/app/build/outputs/apk/debug/*.apk | head -n1)
+          name="uma-android-debug-${{ github.run_number }}.apk"
+          mkdir -p out-apk && cp "$apk" "out-apk/$name"
+          sha=$(sha256sum "out-apk/$name" | cut -d' ' -f1)
+          cert=$(keytool -list -v -keystore "$KEYSTORE" -storepass android -alias androiddebugkey | grep 'SHA256:' | head -n1 | sed 's/.*SHA256: //')
+          size=$(du -h "out-apk/$name" | cut -f1)
+          {
+            echo "### 안드로이드 개발용 APK"
+            echo ""
+            echo "| 항목 | 값 |"
+            echo "|---|---|"
+            echo "| 파일 | \`$name\` ($size) |"
+            echo "| versionCode | ${{ github.run_number }} |"
+            echo "| APK SHA-256 | \`$sha\` |"
+            echo "| 서명 인증서 SHA-256 | \`$cert\` |"
+            echo ""
+            echo "아티팩트 **uma-android-debug-${{ github.run_number }}** 를 받아 압축을 풀고 폰에 설치하세요(apps/android/README.md)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uma-android-debug-${{ github.run_number }}
+          path: out-apk/*.apk
+          retention-days: 14
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: android-test-reports
+          path: apps/android/android/app/build/reports
+          retention-days: 7

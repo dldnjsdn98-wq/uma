@@ -32,7 +32,8 @@ interface PickerWindow {
   }>;
 }
 
-const acceptAttr = (filters?: FileFilter[]) =>
+/** 파일 필터 → input accept 속성 */
+export const acceptAttr = (filters?: FileFilter[]) =>
   filters?.flatMap((f) => f.extensions.map((e) => (e.includes('/') ? e : `.${e}`))).join(',') ?? '';
 
 /** 파일 고르기. 매번 새 input을 만들어 같은 파일을 연속으로 골라도 change가 일어난다(현행 버그 수정). */

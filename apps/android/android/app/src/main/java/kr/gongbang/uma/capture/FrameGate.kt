@@ -1,0 +1,111 @@
+package kr.gongbang.uma.capture
+
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * 프레임 거르기(안드로이드 프로세스 안에서, 인코딩 전에). T04 샘플러와 같은 기준이다:
+ *  - 초당 fps장을 넘는 프레임은 보지도 않는다(tooSoon)
+ *  - 16×16 회색조 서명의 평균 밝기 차가 threshold보다 작으면 건너뛴다
+ *  - 그래도 keepAliveMs마다 한 장은 보낸다(인식기의 다수결 표)
+ * 안드로이드 API를 쓰지 않아 JVM 단위 테스트로 확인한다.
+ */
+class FrameGate(fps: Double, private val threshold: Double, private val keepAliveMs: Long) {
+    private val minIntervalMs: Long = (1000.0 / fps.coerceIn(0.2, 10.0)).toLong()
+    private var lastLookedAt = Long.MIN_VALUE / 2
+    private var lastSentAt = Long.MIN_VALUE / 2
+    private var lastSig: IntArray? = null
+
+    /** 이 시각 프레임은 보지 않고 버린다 */
+    fun tooSoon(now: Long): Boolean = now - lastLookedAt < minIntervalMs
+
+    /** 서명을 보고 보낼지 정한다. true면 보낸 것으로 기록한다 */
+    fun offer(now: Long, sig: IntArray): Boolean {
+        lastLookedAt = now
+        val prev = lastSig
+        if (prev != null && distance(prev, sig) < threshold && now - lastSentAt < keepAliveMs) return false
+        lastSig = sig
+        lastSentAt = now
+        return true
+    }
+
+    /** 마지막으로 보낸 뒤 keepAliveMs가 지났는지(화면이 멈춰 새 그림이 안 올 때 같은 프레임을 다시 보낸다) */
+    fun keepAliveDue(now: Long): Boolean = lastSig != null && now - lastSentAt >= keepAliveMs
+
+    fun markSent(now: Long) {
+        lastSentAt = now
+    }
+
+    companion object {
+        const val SIG = 16
+
+        /** ARGB 픽셀(Bitmap.getPixels) → 칸별 평균 밝기 서명 */
+        fun signature(argb: IntArray, width: Int, height: Int, size: Int = SIG): IntArray {
+            val out = IntArray(size * size)
+            if (width <= 0 || height <= 0) return out
+            val cw = width.toDouble() / size
+            val ch = height.toDouble() / size
+            val stepX = max(1, (cw / 4).toInt())
+            val stepY = max(1, (ch / 4).toInt())
+            for (gy in 0 until size) for (gx in 0 until size) {
+                val x0 = (gx * cw).toInt()
+                val y0 = (gy * ch).toInt()
+                val x1 = max(x0 + 1, min(width, ((gx + 1) * cw).toInt()))
+                val y1 = max(y0 + 1, min(height, ((gy + 1) * ch).toInt()))
+                var s = 0.0
+                var n = 0
+                var y = y0
+                while (y < y1) {
+                    var x = x0
+                    while (x < x1) {
+                        val p = argb[y * width + x]
+                        val r = (p shr 16) and 0xff
+                        val g = (p shr 8) and 0xff
+                        val b = p and 0xff
+                        s += r * 0.299 + g * 0.587 + b * 0.114
+                        n++
+                        x += stepX
+                    }
+                    y += stepY
+                }
+                out[gy * size + gx] = if (n > 0) Math.round(s / n).toInt() else 0
+            }
+            return out
+        }
+
+        /**
+         * 거의 단색 검정인지(평균 밝기 < 10, 표준편차 < 4). 게임이 캡처를 막으면(FLAG_SECURE) 프레임이 검게 온다.
+         */
+        fun isBlack(sig: IntArray): Boolean {
+            if (sig.isEmpty()) return true
+            var s = 0.0
+            var s2 = 0.0
+            for (v in sig) {
+                s += v
+                s2 += v.toDouble() * v
+            }
+            val mean = s / sig.size
+            val std = Math.sqrt(max(0.0, s2 / sig.size - mean * mean))
+            return mean < 10 && std < 4
+        }
+
+        /** 서명 차이: 칸별 밝기 차 평균(0~255) */
+        fun distance(a: IntArray, b: IntArray): Double {
+            if (a.size != b.size || a.isEmpty()) return 255.0
+            var s = 0L
+            for (i in a.indices) s += abs(a[i] - b[i])
+            return s.toDouble() / a.size
+        }
+
+        /**
+         * 캡처 크기: 짧은 변이 maxShort를 넘지 않게 줄인다(늘리지 않음). 인코더를 위해 짝수로 맞춘다.
+         */
+        fun scaledSize(width: Int, height: Int, maxShort: Int): Pair<Int, Int> {
+            fun even(v: Long) = max(2L, (v / 2) * 2).toInt()
+            val short = min(width, height).coerceAtLeast(1)
+            if (short <= maxShort) return even(width.toLong()) to even(height.toLong())
+            return even(width.toLong() * maxShort / short) to even(height.toLong() * maxShort / short)
+        }
+    }
+}

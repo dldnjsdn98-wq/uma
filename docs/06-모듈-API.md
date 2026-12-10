@@ -20,6 +20,7 @@
 | `kstDate(at?)`, `kstStamp(at?)`, `msUntilKstMidnight(at?)`, `isReleased(krDate, today?)` | 날짜 유틸 | 한국 시간 기준. 오늘 날짜 시그널은 `@uma/runtime`의 `todayKst` | 구현 |
 | `Result<T,E>`, `ok`, `err`, `unwrap` | 타입·생성자 | 예외 대신 결과 값 | 구현 |
 | `createIntentBus<M>()` | `=> IntentBus<M>` | 타입 있는 요청 버스(제네릭). 앱 인스턴스는 `@uma/runtime`의 `intents` | 구현 |
+| `bytesToBase64(bytes)`, `base64ToBytes(b64)` | `Uint8Array ↔ string` | 네이티브 다리(안드로이드)로 그림·파일을 주고받을 때. 큰 버퍼는 조각으로 변환 | 구현(T19) |
 | `createLogger(scope)`, `setLogLevel(level)` | `=> Logger` | 수준별 로그(콘솔, 화면·사진 내용 금지) | 구현 |
 | `createId(prefix?)` | `=> string` | 저장용 고유 id | 구현 |
 
@@ -46,13 +47,18 @@
 | `platform.notify({ title, body? })` | `=> Promise<boolean>` | 시스템 알림 | 구현 |
 | `platform.window` | `{ setTitle(t), setAlwaysOnTop(on), minimize() }` | 창 기본 동작 | 구현 |
 | `platform.windows` | `{ openOverlay(route, opts), closeOverlay() }` | 오버레이 창(데스크톱·안드로이드) | 계획(T15) |
-| `platform.capture?` | `{ picker: 'app'\|'browser', listSources() => CaptureSourceInfo[], start(sourceId?, { label? }) => FrameSource \| null, remembered() => string \| null, forget() }` | 게임 화면 캡처(읽기 전용, `has('screenCapture')`). 데스크톱: main `desktopCapturer` 목록 → `bridge.capture.select(id)`가 한 번(15초) 허락 → `getDisplayMedia`를 `setDisplayMediaRequestHandler`가 그 창으로, 창 이름 기억(`desktop-config.json`). 웹: `getDisplayMedia`가 있으면(PC 브라우저) 능력 켬. `streamFrameSource(stream, opts)`, `DISPLAY_MEDIA_CONSTRAINTS`, `isCaptureCancel`. 안드로이드는 T19 | 구현(T04) |
+| `platform.capture?` | `{ picker: 'app'\|'browser', listSources() => CaptureSourceInfo[], start(sourceId?, { label? }) => FrameSource \| null, remembered() => string \| null, forget() }` | 게임 화면 캡처(읽기 전용, `has('screenCapture')`). 데스크톱: main `desktopCapturer` 목록 → `bridge.capture.select(id)`가 한 번(15초) 허락 → `getDisplayMedia`를 `setDisplayMediaRequestHandler`가 그 창으로, 창 이름 기억(`desktop-config.json`). 웹: `getDisplayMedia`가 있으면(PC 브라우저) 능력 켬. `streamFrameSource(stream, opts)`, `DISPLAY_MEDIA_CONSTRAINTS`, `isCaptureCancel`. 안드로이드(T19): `picker: 'browser'`(시스템 허락 창이 고름, 세션마다 묻고 기억하지 않음), `listSources() => []`, `start()` = `bridge.capture.start(ANDROID_CAPTURE_DEFAULTS)` → `androidFrameSource` | 구현(T04, 안드로이드 T19) |
 | `platform.folders?` | `{ get() => AppFolders, choose('data'\|'backup'\|'screenshots') => AppFolders \| null, open('data'\|'backup'\|'logs'\|'screenshots') }`, `AppFolders = { data, pendingData?, backup \| null, logs, screenshots \| null }` | 데스크톱 폴더 위치 설정·열기. 대화상자로 고른 폴더만 허용, 취소는 `null`. 데이터 폴더는 다시 시작할 때 옮긴다(원본 유지). main의 `getFolder(kind)`로 T02가 백업 경로를, T10b가 스크린샷 경로를 읽는다 | 구현(T17, screenshots T10b) |
 | `platform.folderWatch?` | `{ start(onFiles: (files: File[]) => void) => stop }` | `folders.screenshots` 폴더 **바로 아래**(하위 폴더·링크 제외) 새 `.png`·`.jpg`·`.jpeg`·`.webp`, 30MB 이하, 크기 안정 뒤 알림. 경로 없이 이름·바이트·수정 시각만. 기준 시각(처음 켠 때·폴더 바꾼 때·끈 때, 알릴 때마다 올림) 이전 파일은 알리지 않는다. capability `folderWatch`(데스크톱만) | 구현(T10b) |
 | `platform.backupFolder?` | `{ write(name, data: Blob), list() => { name, modifiedAt }[], remove(name) }` | `folders.backup`으로 설정된 폴더 **바로 아래 `.zip`만** 쓰기·목록·지우기(경로 인자 없음). capability `backupFolder`. 폴더 미설정이면 오류 메시지에 `BACKUP_FOLDER_UNSET`(`isBackupFolderUnset(e)`). main은 `registerBackupFolderIpc(handle, resolveBackupDir)`(`getFolder('backup')`에 연결, T17의 보낸 쪽 검사 `handle`로 등록) | 구현 |
 | `platform.updater?` | `{ status() => UpdateStatus, onStatus(cb) => off, check(), getChannel(), setChannel('stable'\|'beta'), installAndRestart() }`, `UpdateStatus.state = idle\|unsupported\|checking\|latest\|downloading\|ready\|error` | 자동 업데이트. 설치본에서만 있다(capability `autoUpdate`). 확인은 시작 10초 뒤·6시간마다, 받은 업데이트는 종료 때 설치 | 구현(T17) |
 | `createWebPlatform(opts?)`, `createElectronPlatform(bridge)`, `detectPlatform(opts?)` | `=> Platform` | 구현 고르기. 기능 코드는 `@uma/runtime`의 `usePlatform()` | 구현 |
-| `pickFiles(opts)`, `downloadBlob(blob, name)` | 웹 헬퍼 | 같은 파일 재선택 가능 | 구현 |
+| `pickFiles(opts)`, `downloadBlob(blob, name)`, `acceptAttr(filters)` | 웹 헬퍼 | 같은 파일 재선택 가능 | 구현 |
+| `createAndroidPlatform(bridge, { capture? })` | `=> AndroidPlatform` (`Platform & { overlay: PlatformOverlayDraft }`) | 안드로이드(Capacitor). 능력 `notifications`·`screenCapture`·`overlayWindow`·`nativeOcr`. 파일 열기 = WebView input, 저장 = 시스템 문서 창(SAF), 알림 = 네이티브 | 구현(T19) |
+| `PlatformOverlayDraft`, `OverlayStateDraft` | `{ open(page, { expanded?, opacity? }) => boolean, close(), setClickThrough(on), onState(cb: { open, expanded, clickThrough, page }), publish(page, data) }` | T15가 더할 `Platform.overlay?` 예고 모양의 **임시 사본**(버블 + 패널). 패널 WebView가 늦게 떠도 'ready'에 지금 페이지·마지막 데이터를 다시 보낸다. 패널 쪽 `subscribeOverlay(page, cb)`는 `apps/android/src/overlay/subscribe.ts`. T15 병합 뒤 공용 정의로 바꾼다 | 임시(T19) |
+| `createAndroidOcr(bridge)` | `=> OcrEngine` | ML Kit 한국어(기기 안) → `@uma/vision` `createNativeOcr` | 구현(T19) |
+| `ANDROID_CAPTURE_DEFAULTS` | `{ maxWidth: 720, fps: 2, format: 'jpeg', quality: 90, diffThreshold: 1.5, keepAliveMs: 2000 }` | 폰 캡처 기본값(짧은 변 720px, 초당 2장, 16×16 서명 차 1.5 미만 건너뜀, 2초마다 한 장) | 구현(T19) |
+| `AndroidBridge` (`@uma/platform`, `@uma/platform/android-bridge`) | `{ appVersion, os, capture, overlay, ocr, device }` | 앱(Capacitor 플러그인) ↔ 플랫폼 계약. `capture.{start, nextFrame, stop, isRunning, stats, onEnded}`, `overlay.{state, requestPermission, show, hide, setBadge, setExpanded, setClickThrough, setOpacity, post, onMessage, onState}`, `ocr.recognize`, `device.{permissions, requestNotifications, requestBatteryUnrestricted, openAppSettings, saveFile, notify}`. 그림·파일은 base64 | 구현(T19) |
 | `@uma/platform/bridge`: `DesktopBridge`, `IPC`, `BRIDGE_ARG` | 계약 | Electron preload ↔ main. T17: `packaged`, `update.*`, `folders.*`, appVersion은 main `app.getVersion()`. T10b: `folderWatch.start(cb)`(`IPC.folderWatchStart`·`Stop`·`Files`). T04: `capture.{listSources, select, remembered, forget}`, `IPC.capture*` | 구현 |
 
 ### `@uma/storage` (T00 골격, 백업 ZIP T02, media T10)
@@ -146,6 +152,7 @@
 |---|---|---|---|
 | `FeatureMatcher` = `createOrbMatcher(cv, params?)` | `match(image, templates, { signal, onProgress, params }) => { groups: { x, y, hits: { id, count, ratio, x, y }[] }[], scale, keypoints }` | ORB 매칭(폭 1100, 특징점 6000~16000, kNN 0.72, RANSAC 4px, inlier 8·0.4, 35px 묶음). cv 주입, `resolveOpenCv(mod)` | 구현 |
 | `OcrEngine` = `createTesseractOcr({ createWorker, workerOptions })` | `recognize(image, { lang, rect?, psm?, signal }) => { text, lines: { text, confidence, bbox }[] }` | tesseract.js 어댑터 / ML Kit(T19)는 같은 계약 | 구현 |
+| `createNativeOcr(port: NativeOcrPort)` | `=> OcrEngine`, `port.recognize({ bytes, rect? }) => { lines: { text, confidence?: 0~1, bbox }[] }` | 네이티브 OCR 어댑터(ML Kit, T19). RGBA는 BMP로 감싸 넘기고 신뢰도를 0~100으로(없으면 -1). lang·psm 무시, 요청은 차례로 | 구현(T19) |
 | `stitch(inputs, opts)` / `planStitch` / `renderStitch` | `inputs: { image, crop }[] => { order, seams[{ cut }], draws, width, height, resultCrop, image } \| { ok: false, code, images? }` | 이어붙이기(640px 순서 → 원본 ±5px 정밀, 헤더·푸터 유지). `STITCH_ERROR_MESSAGES`. (T11 추가) `opts.order`(수동 순서)·`opts.cuts`(이음매별 잘라 낼 원본 높이, null = 자동) → `seams[k].manual` | 구현 |
 | `matchOverlap`, `checkSequencePair`, `orderScreens`, `sampleScreen`, `groupByPosition` | | 하위 단계(현행 규칙) | 구현 |
 | `RgbaImage`, `GrayImage`, `Rect`, `CropPercent`, `cropRect`, `toGray`, `cropRgba`, `resizeRgba`, `AbortError` | | 이미지 버퍼 유틸 | 구현 |
@@ -168,6 +175,8 @@
 | `createCapturePipeline({ source, analyzer, profiles, registry, ocr?, sampler?, recognizer?, manualArea?, onEvent, beforeIngest?, onFrame? })` | `=> { run(), pause(), resume(), stop(), paused, stats }` | 판별 → 인식기 → 사건. 한 번에 한 프레임 | 구현 |
 | `FrameAnalyzerPort`, `localAnalyzer(analyzer)` | | 분석기 손잡이(Worker 클라이언트 / Node) | 구현 |
 | `loadScreenProfiles(raw?)` | `=> ScreenProfile[]` | `profiles/default.json`(비율별 레이아웃 데이터, 합성 기준 초안) | 구현 |
+| `loadPhoneProfiles()` | `=> ScreenProfile[]` | `profiles/phone.json`: 폰 세로 18:9·20:9·21:9 틀(19.5:9는 default의 `portrait-tall`). 안드로이드는 `[...loadScreenProfiles(), ...loadPhoneProfiles()]` | 구현(T19, 틀) |
+| `androidFrameSource(port: AndroidFramePort, { label?, timeoutMs?, decode? })` (`@uma/capture`, `@uma/capture/android`) | `=> FrameSource` (kind `'android'`) | 네이티브가 축소·인코딩한 프레임을 `port.nextFrame({ afterSeq, timeoutMs })`로 당겨 온다(기본 디코드 `createImageBitmap`). `AndroidEncodedFrame { seq, at, width, height, mime, data: base64 \| bytes }`. 네이티브 종료는 `port.onEnded` | 구현(T19) |
 | `createNameDictionary(names)`, `factorKey`, `fixTrailingSymbol`, `cleanOcrText`, `editDistance`, `matchScore`, `alternativesOf`, `addRange`, `subtractRanges` | | 인자 이름 보정(○·◎·× 보존)·일치도·구간 도우미 | 구현 |
 
 ## 3. 계산 패키지 `@uma/domain` (하위 경로 export, 전부 순수 함수)
@@ -180,16 +189,16 @@
 | `domain/event-rules` | `eventRules({ banned, banPolicy }) => EventRules`, `NO_RULES`, `isBanned(skill, rules)`, `banPolicyForbidsDebuff(policy)`(임시: 정책 이름), `classifyHarm(detail) => 'debuff'\|'penalty'\|null`, `normalizeRuleName` | T05 | 구현 |
 | `domain/skills` | `buildSkillIndex(index, details?) => SkillIndex { all, byId, family, upper, lower, bySupport }`(항목에 `kind`·`harm`·`searchKey`), `families(items)`, `skillKind`, 문장화 `describeEffect`·`describeDuration`·`describeCondition`·`describeSkillGroups`·`conditionKeyLabel`, 정렬 `sortSkills(list, sort)`·`compareRecommended`·`guideNames` | T05 | 구현 |
 | `domain/goal` | `buildGoalProfile(goal, data: GoalData, { valuator? }) => GoalProfile \| null`(판정 → 발동 구간 → 평가기 × 가중치 → 순위 → 등급 → 균형 규칙), `valuationOf(profile, id)`, `skillsByGrade`, `resolveTarget`, `targetCourseKey`, `unobtainableReason`, `toPace` / 평가기 `SkillValuator { id, label, measured, value(skill, ctx) => { value(마신 환산), confidence } \| null }`·`createMarginsValuator(margins)`·`createHeuristicValuator()`·`chainValuators(...)`(앞에서부터 값을 낸 것, `valueWithSource`)·`HEURISTIC`·`analyzeEffects`·`skillCategory`·`isLateAccel`·`conditionFitness`·`recoveryValue` / 코스 `analyzeCourse(course \| null, race)`·`phaseSpans`·`statProfile`·`estimateRecovery(distance, pace, stats?)`·`REFERENCE_STATS` / 구간 `conditionZones`·`skillZones`·`mergeSpans`·`intersectSpans`·`spanLength`·`ZONE_KEYS` / 균형 `evaluateBalance({ skillIds?, aptitudes?, factorStars? }, profile, rules?) => { ok, rules: RuleResult[], value(체감 적용 점수 합, 비교용·실제 마신 아님), rawValue }`·`defaultBalanceRules`·`boostFromStars`·`aptitudeWithFactors`(DOM-02, T09가 grades로 옮길 예정)·`GRADE_A` | T06 | 구현 |
-| `domain/support-perf` | `levelOf(rarity, limitBreak)`, `effectAt(card, level)`, `relativePerformance(...)` | T07 | 계획 |
-| `domain/deck` | `designFactorDeck(input, profile) => DeckResult`, `balancedDeck(...)` | T07 | 계획 |
+| `domain/support-perf` | `stepOf(rarity, lb, basis)`(R·SR 풀돌, SSR 미입력 0돌, `'max'`면 4), `levelOf(table, rarity, lb, basis)`, `effectAt(card, metric, step)`, `effectAtLevel`, `peerMaxima(cards)`(같은 등급·유형 풀돌 최댓값), `relativePerformance(card, step, maxima)`·`performanceScores`, `PERF_GROUPS`(hint·pt·training), 타입 `PerfCard`·`PerfBasis`(`'mine'\|'max'`)·`LimitBreakStep` | T07 | 구현 |
+| `domain/deck` | `designFactorDeck(input, profile) => FactorDeckResult`(slots 6칸·카드별 gains·`coverage { targets[{ skillId, grade, must, status: deck\|body\|owned\|rental\|inherit, cards }], covered, ratio, byStatus }`·`targets`), `balancedDeck(candidates, skills, opts)`(현행 다중 시작 탐욕 일반화: 대여 1칸, 같은 유형 1/(1+0.35n), 고정 카드, 경로 계수, 같은 분야 체감, 스탯 보정), `buildCandidates`, `goalSkillValues`·`DECK_CORE`, `fixedSkillValues`·`fixedScore`·`LEGACY_WEIGHTS`(현행 1000/60/40), `coverageReport`, `extraCandidates`(DECK-09), `acquisition`·`mainDeckWarnings`·`factorBenefit`(DECK-05·10), `supportSkills`, `BALANCED_WEIGHTS` | T07 | 구현 |
 | `domain/affinity` | `buildAffinityIndex(data)`, `baseAffinity(tree)` | T09 | 계획 |
 | `domain/lineage` | 트리 유틸, `evaluateTree(tree, profile)`, `validateOwnership(tree)` | T09 | 계획 |
 | `domain/lineage-search` | `searchLineage(input, { budgetMs, onProgress })` | T09 | 계획 |
 | `domain/factors` | 사전 `buildFactorCatalog({ skills, details, catalog }) => FactorCatalog { get(name), skill(id), names(), entries() }`·`normalizeFactorName`·`categoryFromData`·`BLUE_FACTORS`·`RED_FACTORS` / 입력 `parseFactorText(text, opts)`·`splitStars`·`suggestFactorName(row, catalog)`(exact·trimmed·fuzzy 후보, 확인 해제)·`closestFactorName`·`editDistance`·`mergeFactors(rows, catalog)`(한 개체 안) / 판정 `classifyFactor(row, catalog, ctx)`·`aptitudeFit`·`factorCourseFit`·`evaluateIndividual(ind, { catalog, ctx, criteria }) => FactorEvaluation { rows, summary, counts, skills, hidden, status: 'pass'\|'fail'\|'pending', reasons }`·`compareIndividuals(evals)` / 컨텍스트 `factorContextFromProfile(profile \| null)`·`NO_GOAL_CONTEXT`(FactorContext = race·style·judge) / 점수 `goalScore(rows, profile, catalog) => GoalScore { score 0~100, parts(skills·aptitude·stats·unique), contributions, missingAptitudes }`·`SCORE_WEIGHTS`·`fillOf`·`goalAptitudes` / 문장 `describeRowReason`·`describeReason`·`FACTOR_CATEGORY_LABELS`·`FACTOR_STATUS_LABELS`·`FACTOR_ROW_STATUS_LABELS` | T12 | 변경 예정(PR) |
-| `domain/budget` | `parsePurchaseScreen(lines)`, `cost(skill, hintLv, discount)`, `optimizeBudget(cands, pt, profile)` | T13 | 계획 |
+| `domain/budget` | 해석 `parsePurchaseScreen(text \| lines, skills \| NameDictionary) => PurchaseRead[]`(한 줄 여러 스킬·아래 줄 숫자 분배, 같은 이름은 `options`)·`buildNameDictionary`·`normalizeSkillName`·`joinOcrRows(ocrLines)`(2열 조각을 가로줄로) / 비용 `hintCost(base, hintLv, discount)`·`purchaseCost(self, lower[], discount)`(상위 단계 = 자기 + 아직 사지 않은 하위)·`costCheck`·`HINT_DISCOUNT`·`STATUS_DISCOUNTS`·`MAX_POINTS` / 준비 `prepareCandidates(rows: BudgetRow[], { skills, profile, discount }) => Candidate[]`(가치 = 목표 프로필 score, 습득 같은 계열 차감, 제외 사유 `ExcludeReason` 코드)·`autoCost` / 배분 `optimizeBudget(items, points, BalanceTargets \| null) => { ok, items, cost, value, remaining, excluded, why: PickReason('required'\|'recovery'\|'acceleration'\|'value'), balance, balanceMet } \| { ok: false, error: OptimizeError }`(계열 배타 MCKP, 균형 끄면 현행과 동일) / 묶음 `planBudget(rows, points, { skills, profile, discount, balance }) => { candidates, result, report: BalanceResult }`·`balanceTargets(profile, ownedIds)`·`ownedSkillIds` | T13 | 구현 |
 | `domain/income` | `expandIncome(data, state, {from,to}, resolve) => IncomeEntry[]`(기간 (from, to]), `sumIncome`, `incomeByCategory`, `incomeTimeline`, `ruleDates`, `resolveReward`, `futureDateResolver(estimate?)`, `addRes`·`subRes`·`ZERO`·`RESOURCE_KEYS`, `IncomeState`·`DEFAULT_INCOME_STATE`, 날짜 `addDays`·`diffDays`·`dayNumber` | T14 | 구현 |
 | `domain/gacha` | `GachaModel`(`exactModel`, `monteCarloModel(runs, seed)`), `exactPullDistribution(rule, copies)`·`monteCarloPullDistribution` → `{cdf, mean, median, p90, max}`, `successProbability(dist, pulls)`, `pullsFromBudget`, `copiesNeeded`, `planOdds`, `allocationTable`, `seededRandom` | T14 | 구현 |
-| `domain/future-plan` | `projectBalances(base, holdings, banners, plans, income, opts) => BannerProjection[]`, `plannedJewels`, `summarizePlan`, `balanceSeries`, `projectionOptions(rules)`, `BannerPlan`·`EMPTY_PLAN`·`PlanBanner` | T14 | 구현 |
+| `domain/future-plan` | `projectBalances(base, holdings, banners, plans, income, opts) => BannerProjection[]`, `plannedJewels`, `summarizePlan`, `balanceSeries`, `projectionOptions(rules)`, `BannerPlan`(선택 `ownedLimitBreak`)·`EMPTY_PLAN`·`PlanBanner`(선택 `targets`) | T14 | 구현 |
 | `domain/training` | `reduce(state, event) => state`, `remainingEvents(state, data)` | T15 | 계획 |
 
 ## 4. intent (기능 간 요청)
@@ -204,8 +213,8 @@
 | `imports.openWithImages` | `{ images: MediaId[] }` | `void` | imports(T03, `#/import/photo`로 이동, media를 `imports:<사진 id>`로 retain·사용 후 release) | 구현 |
 | `factors.addIndividual` | `{ images?: MediaId[], factors?: FactorEntryInput[], source, name? }` | `{ individualId }` | factors | 변경 예정(T12 PR). 확인 전 개체를 만들고 사진을 `factors:<id>`로 retain, 이름은 사전 후보로만 보정. 화면 이동 없음(편집기 `#/factors/<id>`). 없는 사진은 IntentError |
 | `receipts.openWithImages` | `{ images: MediaId[], returnTo? }` | `{ composite?: MediaId }` | receipts(T11, `#/receipts`로 이동, media를 `receipts:<작업 id>`로 retain. **결과 Promise는 사용자가 [보내기]·[돌아가기]를 누를 때 끝난다(총괄 확정, 보내는 쪽은 await하지 않아도 된다)**: [보내기] = `{ composite }`, [돌아가기]·삭제 = `{}`. 앱 재시작 뒤 [보내기]는 `returnTo?receiptComposite=<id>`로 이동. 합성본은 작업이 소유하니 받는 쪽이 retain) | 구현 |
-| `skillBudget.importCandidates` | `{ hints: { skillId, hintLv }[] }` | `void` | skill-budget | 구현(타입) |
-| `deck.designFor` | `{ cardId, targetSkills?: string[] }` | `void` | deck | 구현(타입). 보내는 쪽: guides(T08, 처리기가 없으면 버튼 숨김) |
+| `skillBudget.importCandidates` | `{ hints: { skillId, hintLv }[], owned?: string[], points?: number, mode?: 'merge' \| 'replace', open?: boolean }` | `{ added, updated, unknown: string[] }` | skill-budget | 구현(T13, 계약 변경). `hintLv` = 누적 힌트 레벨(T01b 이벤트 보상 "힌트 LV+n"의 합, 0~5). 힌트 행은 확인된 행으로 들어가고 비용은 힌트 Lv·상태 할인으로 계산. 같은 스킬은 큰 Lv. `owned`는 습득 표시(상위 단계 비용에서 하위 빠짐), `points`는 보유 Pt, `replace`는 기존 후보를 비움, `open: false`면 화면 이동 없음(추천은 `budgetPlan`). `unknown` = 데이터에 없거나 구입 불가(비용 없음) id |
+| `deck.designFor` | `{ cardId, targetSkills?: string[] }` | `void` | deck | 구현(T07). 인자작 대상 = cardId, targetSkills는 필수로 설계, 직접 고정한 카드는 비우고 `#/deck`으로 이동. 보내는 쪽: guides(T08, 처리기가 없으면 버튼 숨김) |
 
 ## 5. 공개 시그널·selector (읽기 전용)
 
@@ -221,6 +230,7 @@
 | `ownership` (`@uma/feature-collection/selectors`) | `{ hasCard(id), hasSupport(id), supportLB(id), level(id), all() => { cards: Set, ssr: Map }, ready: ReadonlySignal<boolean> }` | collection(T02) | 구현 |
 | `activeGoalProfile`, `goalProfileStatus`(`'none'\|'loading'\|'ready'\|'error'`), `goalList`(`{ id, name, active }[]`) | `ReadonlySignal`(`@uma/feature-goal/selectors`). 프로필은 목표 전환 직후·계산 중 `null` | goal(T06) | 구현 |
 | `factorIndividuals` (`@uma/feature-factors/selectors`) | `{ list: ReadonlySignal<FactorIndividual[]>, ready, byId(id), scored(profile) => ScoredIndividual[] { individual, evaluation, score }(점수 내림차순, 사용자 판정 기준 미적용), active: ReadonlySignal<ScoredIndividual[]> }` | factors(T12) | 변경 예정(PR) |
+| `budgetPlan` (`@uma/feature-skill-budget/selectors`) | `ReadonlySignal<BudgetPlanSummary \| null>` 읽기 전용 computed: `{ goalId, points, error: OptimizeError \| null, picks: { skillId, name, cost, why: 'required'\|'recovery'\|'acceleration'\|'value' }[], cost, remaining, balance: { kind: 'recovery'\|'acceleration', required, actual, met }[], balanceMet, excluded }`. 스킬 데이터를 아직 불러오지 않았으면 null(intent를 보내면 불러옴) | skill-budget(T13) | 구현 |
 | `screenCount` | `ReadonlySignal<number>` | screens(T10) | 구현 |
 | `futureEvents.upcoming`, `futureEvents.competitions` | `ReadonlySignal<{ event: FutureEvent, date, estimated }[]>`(한국 날짜순, 오늘 이후 / 그중 CM·LOH) | future(T14) | 구현 |
 
@@ -236,3 +246,15 @@
 | `recentCutoff(now?, months = 2)` | `=> 'YYYY-MM-DD'` | KST 달력 기준 최근 기간 시작일 | 구현 |
 | `createClassifier(catalog)` | `=> (name, kind) => string` | 인자 분류 사전으로 기타 인자 세부 분류(히든·각성·유전자) | 구현 |
 | 저장 키 `umaFriendFilter.v1` | `chrome.storage.local` | 조건만 저장(`sanitizeSettings`로 검증) | 구현 |
+
+## 7. 앱 `@uma/android` (T19, 안드로이드)
+
+> 다른 패키지가 import하지 않는 앱이다. 공유 계약은 바꾸지 않았다(`Platform`에 필드 추가 없음). `apps/android/README.md`에 빌드·설치·확인 순서가 있다.
+
+| 이름 | 형태 | 설명 | 상태 |
+|---|---|---|---|
+| Capacitor 플러그인 `ScreenCapture` | `start(opts) => { started }`, `nextFrame({ afterSeq, timeoutMs }) => { frame? }`, `stop()`, `isRunning()`, `stats()`, 이벤트 `ended { reason }` | MediaProjection + 포그라운드 서비스(type mediaProjection). 축소 VirtualDisplay → 16×16 서명으로 건너뜀 → JPEG/PNG base64(메모리 한 장) | 구현(1단계) |
+| Capacitor 플러그인 `Overlay` | `state()`, `requestPermission()`, `show()`, `hide()`, `setBadge({ text })`, `setExpanded({ expanded })`, `setClickThrough({ on })`, `setOpacity({ opacity })`, `post({ message })`, 이벤트 `message { message }`·`state` | 버블 + 접이식 패널 WebView(`overlay.html`, `https://appassets.androidplatform.net` 출처만, 이동·외부 요청 차단) | 구현(1단계) |
+| Capacitor 플러그인 `NativeOcr` | `recognize({ data, rect? }) => { lines }` | ML Kit 한국어(번들 모델) | 구현(1단계) |
+| Capacitor 플러그인 `UmaDevice` | `info()`, `permissions()`, `requestNotifications()`, `requestBatteryUnrestricted()`, `openAppSettings()`, `saveFile({ name, mime, data })`, `notify({ title, body? })` | 권한·설정·파일 저장·알림 | 구현(1단계) |
+| 패널 메시지(`src/overlay/protocol.ts`) | 앱 → 패널 `route`·`status`·`data { page, data }`, 패널 → 앱 `ready`·`open-setup`(네이티브 처리 `open-app`·`collapse`) | 2단계에 육성 도우미 오버레이 라우트 메시지를 더한다 | 구현(1단계) |

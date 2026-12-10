@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="overlay_bubble">#2A2F2B</color>
+    <color name="overlay_panel">#1A1E1B</color>
+    <color name="overlay_grip">#6B706A</color>
+</resources>

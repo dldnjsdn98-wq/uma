@@ -10,6 +10,7 @@
 | 일정      | `/future/events`    | 한국 서버에 올 일정(일본 공지 + 시트), 목록·달력, 내 픽업과 겹침 강조, 대회는 [목표로](T06 이후)                            |
 | 시나리오  | `/future/scenarios` | 패스·쥬얼팩·뽑지 않기·픽업 건너뛰기 비교                                                                                    |
 
+- 픽업 대상 카드(빌드 때 시트 약칭에서 자동 매핑)의 보유·돌파는 `@uma/feature-collection/selectors`의 `ownership`에서 읽는다. 계획 드로어의 "보유 돌파"를 직접 넣으면 그 값이 우선이다.
 - 현재 상태(보유·랭크·구매 여부·월초 상점·기대값 모드)는 머리의 [현재 상태] 드로어에서 바꾼다.
 - store: `future.plan`(single), `future.overrides`(keyed: 숨김·사용자 수입·사용자 픽업). 백업 slice `future`.
 - 계산은 `@uma/domain/{income,gacha,future-plan}`, 화면 조립은 `src/model.ts`(순수, 테스트 `model.test.ts`).

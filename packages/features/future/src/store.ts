@@ -16,6 +16,8 @@ export const BannerPlanSchema = z.object({
   useStones: z.number().int().min(0),
   jewelsOverride: z.number().int().min(0).nullable(),
   targetLimitBreak: z.number().int().min(0).max(4),
+  /** 보유 돌파 직접 입력(없으면 보유 목록에서 읽음). 선택 필드라 v1 저장값도 그대로 읽힌다 */
+  ownedLimitBreak: z.number().int().min(0).max(4).nullable().optional(),
 });
 
 export const FuturePlanSchema = z.object({

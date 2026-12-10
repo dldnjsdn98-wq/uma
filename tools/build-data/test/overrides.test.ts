@@ -41,4 +41,27 @@ describe('한국판 오버라이드', () => {
       ),
     ).toThrow(/대상 없음/);
   });
+  it('한국 날짜를 지우면(미출시) 일본 날짜로 예상일을 다시 계산한다', () => {
+    const supports = [
+      {
+        id: '30240',
+        dates: {
+          krDate: '2026-06-05' as string | null,
+          krEstimated: null as string | null,
+          jpDate: '2025-02-14',
+        },
+      },
+    ];
+    applyOverrides(
+      [{ target: 'support', id: '30240', set: { 'dates.krDate': null }, reason: '미출시' }],
+      { support: supports },
+      [],
+      (jp) => `est:${jp}`,
+    );
+    expect(supports[0]!.dates).toEqual({
+      krDate: null,
+      krEstimated: 'est:2025-02-14',
+      jpDate: '2025-02-14',
+    });
+  });
 });
