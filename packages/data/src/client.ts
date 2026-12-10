@@ -42,7 +42,10 @@ export interface DataClient {
   course(courseKey: string): Promise<CourseFile>;
   margins(courseKey: string): Promise<MarginsFile | null>;
   guide(key: string): Promise<GuideFile>;
-  /** 육성 이벤트(수집 전에는 null) */
+  /**
+   * 육성 이벤트(한국어, 인벤). 이벤트 자료가 없는 카드는 null.
+   * 육성마 파일의 공통 이벤트는 `commonEventIds`로만 들어 있고 본문은 `load('trainingEventsCommon')`.
+   */
   trainingEvents(kind: 'support' | 'chara', id: string): Promise<TrainingEventsFile | null>;
   /** 카탈로그 뷰모델(카드·서포트·캐릭터 + 서버 기준 날짜) */
   catalog(): Promise<CatalogView>;

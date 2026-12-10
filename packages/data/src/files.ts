@@ -23,6 +23,7 @@ export const DATA_FILES = {
   coursesIndex: { path: 'courses/index.json', schema: S.CoursesIndex },
   krJpOffset: { path: 'kr-jp-offset.json', schema: S.KrJpOffsetModel },
   limitBreak: { path: 'limit-break.json', schema: S.LimitBreakFile },
+  trainingEventsCommon: { path: 'events/common.json', schema: S.TrainingEventsCommonFile },
   manifest: { path: 'manifest.json', schema: S.DataManifest },
 } as const satisfies Record<string, { path: string; schema: z.ZodTypeAny }>;
 
@@ -43,3 +44,4 @@ export const coursePath = (courseKey: string): string => `courses/${courseKey}.j
 export const marginsPath = (courseKey: string): string => `margins/${courseKey}.json`;
 export const guidePath = (key: string): string => `guides/${key}.json`;
 export const trainingEventsPath = (kind: 'support' | 'chara', id: string): string => `events/${kind}/${id}.json`;
+export const TRAINING_EVENTS_COMMON_PATH = 'events/common.json';

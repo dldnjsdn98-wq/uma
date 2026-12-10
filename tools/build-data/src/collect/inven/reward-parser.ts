@@ -1,0 +1,199 @@
+/**
+ * 인벤 이벤트 선택지·보상 HTML 파서(순수 함수, DOM 없이 문자열만 다룬다).
+ *
+ * 입력(선택지 1개):
+ *   <div class="word">선택지 문구</div>
+ *   <div class="reward"><div>스피드+10</div><div class="red">체력-5</div><div><a data-uma-skill-code="200352">코너 회복○</a> 힌트 LV+1</div>…</div>
+ *
+ * - 보상 줄 하나 = `<div>` 하나. "성공 시 :", "G1 :", "또는" 같은 줄은 결과 분기 머리로 본다.
+ * - 알아보지 못한 줄은 버리지 않고 해당 분기의 `raw`에 원문 텍스트로 남긴다(리포트에서 집계).
+ */
+import type { EventChoice, EventOutcome, EventReward, StatKey } from '@uma/schema/data';
+import { decodeEntities, textOf } from './html';
+
+const STAT: Record<string, StatKey> = { 스피드: 'speed', 스태미나: 'stamina', 파워: 'power', 근성: 'guts', 지능: 'wit' };
+const STEP_MARKS = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
+
+/** 이벤트명 앞의 단계 번호(①②…)를 떼어 step으로 */
+export function splitStep(rawName: string): { nameKo: string; step: number | null } {
+  const name = textOf(rawName);
+  const i = STEP_MARKS.indexOf(name[0] ?? '');
+  if (i >= 0) return { nameKo: name.slice(1).trim(), step: i + 1 };
+  return { nameKo: name, step: null };
+}
+
+export interface ParsedLine {
+  /** 원문 텍스트(태그 제거·엔티티 복원) */
+  text: string;
+  /** 분기 머리면 그 이름("성공 시 : 체력-5"처럼 같은 줄에 보상이 붙으면 rewards도 있음) */
+  branch?: string;
+  /** 해석 결과. "효과 없음"처럼 보상이 없다고 적힌 줄은 빈 배열 */
+  rewards?: EventReward[];
+}
+
+const NUM = String.raw`([+-]\s*\d+)(?:\s*~\s*([+-]?\s*\d+))?`;
+const num = (s: string): number => Number(s.replace(/\s+/g, ''));
+/** 값과 범위(최댓값). "-30~-5"처럼 앞이 작은 쪽이면 value가 작은 값 */
+function range(a: string, b: string | undefined): { value: number; max?: number } {
+  const v = num(a);
+  if (b === undefined) return { value: v };
+  let m = num(b);
+  // "+5~8" 처럼 뒤 부호 생략 → 앞 부호를 따른다
+  if (!/^[+-]/.test(b.trim()) && v < 0) m = -m;
+  return { value: Math.min(v, m), max: Math.max(v, m) };
+}
+
+const RANDOM_PREFIX = /^랜덤(?:으로|하게)?\s+/;
+const randomFlag = (random: boolean) => (random ? { random: true as const } : {});
+const names = (s: string): string[] => [...s.matchAll(/『([^』]+)』/g)].map((x) => x[1]!);
+
+/** 숫자형 보상(스탯·체력·컨디션·스킬 Pt·우정도). 앞의 "랜덤으로"는 떼고 random으로 */
+function numeric(body: string, random: boolean): EventReward | null {
+  const rnd = randomFlag(random);
+  let m: RegExpExecArray | null;
+  if ((m = new RegExp(`^(스피드|스태미나|파워|근성|지능)\\s*${NUM}$`).exec(body))) return { type: 'stat', stat: STAT[m[1]!]!, ...range(m[2]!, m[3]), ...rnd };
+  if ((m = new RegExp(`^모든\\s*파라미터\\s*${NUM}$`).exec(body))) return { type: 'stat', stat: 'all', ...range(m[1]!, m[2]), ...rnd };
+  if ((m = new RegExp(`^(?:랜덤\\s*)?파라미터\\s*(\\d+)\\s*개\\s*${NUM}$`).exec(body)))
+    return { type: 'stat', stat: 'random', count: Number(m[1]), ...range(m[2]!, m[3]), ...rnd };
+  if ((m = new RegExp(`^직전에\\s*한\\s*트레이닝에\\s*따른\\s*파라미터\\s*${NUM}$`).exec(body)))
+    return { type: 'stat', stat: 'lastTrained', ...range(m[1]!, m[2]), ...rnd };
+  if ((m = new RegExp(`^(?:최대\\s*체력|체력\\s*최대치)\\s*${NUM}$`).exec(body))) return { type: 'maxEnergy', ...range(m[1]!, m[2]), ...rnd };
+  if ((m = new RegExp(`^체력\\s*${NUM}$`).exec(body))) return { type: 'energy', ...range(m[1]!, m[2]), ...rnd };
+  if ((m = new RegExp(`^(?:컨디션|의욕)\\s*(?:상승|하락)?\\s*${NUM}$`).exec(body))) return { type: 'mood', ...range(m[1]!, m[2]), ...rnd };
+  if ((m = /^(?:컨디션|의욕)\s*(상승|하락|업|다운)$/.exec(body))) return { type: 'mood', value: m[1] === '상승' || m[1] === '업' ? 1 : -1, ...rnd };
+  if ((m = new RegExp(`^스킬\\s*P(?:t|oint)\\s*${NUM}$`, 'i').exec(body))) return { type: 'skillPt', ...range(m[1]!, m[2]), ...rnd };
+  if ((m = new RegExp(`^편성\\s*서포트\\s*카드\\s*중\\s*랜덤(?:으로)?\\s*(\\d+)\\s*장의\\s*우정도?\\s*${NUM}$`).exec(body)))
+    return { type: 'bond', target: null, count: Number(m[1]), ...range(m[2]!, m[3]), random: true };
+  if ((m = new RegExp(`^(.+?)의\\s*우정도?\\s*${NUM}$`).exec(body))) return { type: 'bond', target: m[1]!.trim(), ...range(m[2]!, m[3]), ...rnd };
+  return null;
+}
+
+/**
+ * 링크 글자에 문장이 통째로 들어간 경우("랜덤으로 『애교○』 또는 게이트 난동 획득")를 후보별로 나눈다.
+ * 『』로 감싼 후보는 링크 대상이 아니라서 skillId null, 감싸지 않은 후보가 링크 id를 가진다.
+ */
+function splitLink(skillId: string, label: string): { skillId: string | null; nameKo: string }[] {
+  if (!/또는/.test(label)) return [{ skillId, nameKo: label }];
+  return label
+    .replace(RANDOM_PREFIX, '')
+    .replace(/\s*획득$/, '')
+    .split(/\s*또는\s*/)
+    .filter(Boolean)
+    .map((part) => {
+      const b = /^『([^』]+)』$/.exec(part);
+      return b ? { skillId: null, nameKo: b[1]! } : { skillId, nameKo: part };
+    });
+}
+
+/** 보상 줄 하나를 해석한다. 해석 못 하면 rewards 없이 text만 돌려준다. */
+export function parseRewardLine(html: string): ParsedLine {
+  // 유니코드 빼기(−)·전각 기호를 ASCII로
+  const text = textOf(html).replace(/[−–]/g, '-').replace(/＋/g, '+');
+  if (!text) return { text };
+
+  // 분기 머리: "성공 시 :", "G1 :", "공통 :", "또는" / 같은 줄에 보상이 붙은 "꽝 : 컨디션-1"
+  const head = /^(.{1,30}?)\s*[:：]\s*(.*)$/.exec(text);
+  if (head && !/^정열 존/.test(head[1]!)) {
+    const branch = head[1]!.trim();
+    if (!head[2]) return { text, branch };
+    const rest = parseRewardLine(head[2]);
+    if (rest.rewards) return { text, branch, rewards: rest.rewards };
+  }
+  if (text === '또는') return { text, branch: '또는' };
+
+  // 보상 없음 / 연속 이벤트 종료
+  if (/^(?:효과|변화)\s*없음$/.test(text)) return { text, rewards: [] };
+  if (/^연속 이벤트 종료$|^\d+회차 이벤트가 발생하지 않음$/.test(text)) return { text, rewards: [{ type: 'chainEnd' }] };
+
+  const random = RANDOM_PREFIX.test(text) || /또는/.test(text);
+  const body = text.replace(RANDOM_PREFIX, '');
+  let m: RegExpExecArray | null;
+
+  // 스킬 링크(data-uma-skill-code)
+  const links = [...html.matchAll(/<a\b[^>]*data-uma-skill-code="(\d+)"[^>]*>([\s\S]*?)<\/a>/g)].flatMap((x) => splitLink(x[1]!, textOf(x[2]!)));
+  if (links.length) {
+    // 링크를 뺀 나머지에서 연결어(랜덤으로·또는·쉼표·『』)를 지우면 "힌트LV+n" 또는 "획득"만 남아야 한다
+    const rest = textOf(html.replace(/<a\b[^>]*>[\s\S]*?<\/a>/g, '')).replace(/랜덤(?:으로)?|또는|[,、『』\s]/g, '');
+    const rnd = randomFlag(random || links.length > 1);
+    if ((m = /^힌트LV\+(\d+)$/.exec(rest))) {
+      const hintLv = Number(m[1]);
+      return { text, rewards: links.map((l) => ({ type: 'skillHint', ...l, hintLv, ...rnd })) };
+    }
+    if (rest === '획득') return { text, rewards: links.map((l) => ({ type: 'skill', ...l, ...rnd })) };
+    return { text };
+  }
+
+  const n = numeric(body, random);
+  if (n) return { text, rewards: [n] };
+
+  // 링크 없는 스킬 힌트: 『…』 힌트 LV+n / 랜덤으로 『…』 힌트 획득
+  if ((m = /^((?:『[^』]+』\s*(?:또는\s*)?)+)\s*(?:의\s*)?힌트\s*(?:LV\s*\+\s*(\d+)|획득)$/.exec(body))) {
+    const list = names(m[1]!);
+    const hintLv = m[2] ? Number(m[2]) : null;
+    return { text, rewards: list.map((nameKo) => ({ type: 'skillHint', skillId: null, nameKo, hintLv, ...randomFlag(random || list.length > 1) })) };
+  }
+  // 상태 이상 해소
+  if ((m = /^(?:상태\s*이상\s*(\d+)\s*개|모든\s*상태\s*이상)\s*(?:해소|회복|치료)$/.exec(body))) {
+    return { text, rewards: [{ type: 'status', nameKo: '상태 이상', gain: false, ...(m[1] ? { count: Number(m[1]) } : {}), ...randomFlag(random) }] };
+  }
+  // 컨디션 상태: 『살찜 주의』 획득·해소 / 괄호 없는 "정열 존: …", "긍정적인 사고" 획득
+  if ((m = /^((?:『[^』]+』\s*(?:또는\s*)?)+)\s*(획득|해소|회복|치료)$/.exec(body))) {
+    const list = names(m[1]!);
+    const gain = m[2] === '획득';
+    return { text, rewards: list.map((nameKo) => ({ type: 'status', nameKo, gain, ...randomFlag(random || list.length > 1) })) };
+  }
+  if ((m = /^((?:정열 존\s*[:：]\s*)?[^\d『』+:：]{2,24}?)\s*(획득|해소)$/.exec(body))) {
+    return { text, rewards: [{ type: 'status', nameKo: m[1]!.trim(), gain: m[2] === '획득', ...randomFlag(random) }] };
+  }
+  return { text };
+}
+
+/** 선택지 HTML의 보상 줄(`div.reward` 안의 `<div>` 하나하나) 원문 */
+export function rewardLines(choiceHtml: string): string[] {
+  const start = choiceHtml.search(/<div class="reward">/);
+  if (start < 0) return [];
+  const body = choiceHtml.slice(start + '<div class="reward">'.length).replace(/<\/div>\s*$/, '');
+  return [...body.matchAll(/<div\b[^>]*>([\s\S]*?)<\/div>/g)].map((x) => x[1]!);
+}
+
+/** 발생 조건 분기: "7승", "4~6승", "교토 경기장 3~4승 이상", "(이벤트①에서 1번째 선택지 선택)", "(육성 종료 시, …)" */
+const CONDITION_LABEL = /\d+(?:\s*~\s*\d+)?\s*승(?:\s*(?:이상|이하))?$|^\(이벤트[①-⑳]|^\(육성 종료 시/;
+/** 우정도 대상이 "시나리오에 따른 …"이면 다음 줄들은 대상 세부("URA 아키카와 이사장") */
+const SCENARIO_TARGET = /^시나리오에 따른/;
+
+/** 선택지 HTML 하나 → 선택지 구조. `(이벤트 발생 조건)`이면 condition만 채운다. */
+export function parseChoiceHtml(html: string, index: number): { choice: EventChoice | null; condition: string[] | null } {
+  const word = /<div class="word">([\s\S]*?)<\/div>/.exec(html);
+  const label = word ? textOf(word[1]!) : '';
+  const lines = rewardLines(html);
+
+  if (label === '(이벤트 발생 조건)') {
+    return { choice: null, condition: lines.map((l) => textOf(l)).filter(Boolean) };
+  }
+
+  const outcomes: EventOutcome[] = [];
+  let cur: EventOutcome = { when: null, rewards: [], raw: [] };
+  const flush = () => {
+    if (cur.when !== null || cur.rewards.length || cur.raw.length) outcomes.push(cur);
+  };
+  for (const line of lines) {
+    const p = parseRewardLine(line);
+    if (!p.text) continue;
+    if (p.branch !== undefined) {
+      flush();
+      cur = { when: p.branch, rewards: [], raw: [] };
+      if (p.rewards) cur.rewards.push(...p.rewards);
+      continue;
+    }
+    const prev = cur.rewards.at(-1);
+    if (!p.rewards && prev?.type === 'bond' && prev.target && SCENARIO_TARGET.test(prev.target) && !/\d/.test(p.text)) {
+      prev.detail = [...(prev.detail ?? []), p.text];
+    } else if (p.rewards) cur.rewards.push(...p.rewards);
+    else cur.raw.push(p.text);
+  }
+  flush();
+
+  const none = label === '(선택지 없음)' || label === '';
+  const kind: EventChoice['kind'] = none ? 'none' : CONDITION_LABEL.test(label) ? 'condition' : 'choice';
+  return { choice: { index, label: none ? null : decodeEntities(label), kind, outcomes }, condition: null };
+}

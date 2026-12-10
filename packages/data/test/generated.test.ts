@@ -45,6 +45,24 @@ describe('generated 데이터', () => {
     expect(course.course.length).toBeGreaterThan(0);
   });
 
+  it('육성 이벤트(한국어): 공통 이벤트 참조·출처 표기', async () => {
+    const data = createDataClient({ fetchJson: readFromDirectory() });
+    const common = await data.load('trainingEventsCommon');
+    expect(common.items.length).toBeGreaterThan(0);
+    expect(common.attribution.text).toContain('인벤');
+    const commonIds = new Set(common.items.map((e) => e.id));
+    const eventFiles = manifest.files.filter((f) => /^events\/(chara|support)\/\d+\.json$/.test(f.path));
+    expect(eventFiles.length).toBeGreaterThan(600);
+    for (const f of eventFiles) {
+      const [, kind, id] = /^events\/(chara|support)\/(\d+)\.json$/.exec(f.path)!;
+      const file = (await data.trainingEvents(kind as 'chara' | 'support', id!))!;
+      expect(file.owner).toEqual({ kind, id });
+      expect(file.attribution.checkedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      for (const cid of file.commonEventIds) expect(commonIds.has(cid), `${f.path} → ${cid}`).toBe(true);
+      expect(new Set(file.items.map((e) => e.id)).size).toBe(file.items.length);
+    }
+  });
+
   it('id는 모두 문자열, 서버 날짜 필드가 모두 있다', async () => {
     const data = createDataClient({ fetchJson: readFromDirectory() });
     const [cards, supports] = await Promise.all([data.load('cards'), data.load('supports')]);

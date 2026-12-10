@@ -2,7 +2,7 @@
 
 | 상태 | 선행 작업 | 명세 | 작업 브랜치 |
 |---|---|---|---|
-| ⬜ 대기 | T01(병합됨) | TRN-04, DECK(카드별 이벤트 스킬 힌트), DOM-08 | `feat/t01b-training-events-kr` |
+| 🟨 리뷰 | T01(병합됨) | TRN-04, DECK(카드별 이벤트 스킬 힌트), DOM-08 | `feat/t01b-training-events-kr` |
 
 **실행 환경**: 클라우드 환경 **"uma"**(허용 주소: uma.inven.co.kr, www.inven.co.kr). Default 환경은 인벤이 막혀 있다.
 
@@ -67,10 +67,38 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - 인벤 데이터는 인벤이 정리한 것이다. 지인끼리 쓰는 앱이라 빌드에 포함하되, 출처·확인일을 보존하고 앱 안에 출처를 표기한다. 공개 배포를 하게 되면 총괄이 다시 판단한다.
 - 수집 원본 캐시는 커밋하지 않는다(정규화 결과만 커밋).
 
+## 진행 결과 (2026-12-10)
+
+| 완료 기준 | 결과 |
+|---|---|
+| 1. 수집 건수 | 육성마 220/220, 서포트 475/475(누락 0), 공통 이벤트 68개(검색 38회). 이벤트 육성마 3,537(+공통 참조 2,640)·서포트 2,110·공통 68, 선택지 10,984. 요청 734건(1.1초 간격·동시 1개) |
+| 2. 파서 단위 테스트 | `tools/build-data/test/inven-parser.test.ts` 61개(표본 HTML: 스탯·범위·감소·힌트·랜덤 힌트·스킬 획득·상태·우정도·시나리오 NPC·분기·조건 라벨·선택지 없음·발생 조건·엔티티·단계 번호·마크업 예외·목록·ID 대조·jpRef) |
+| 3. 파싱 성공률 | 보상 줄 45,797 중 45,568 해석 **99.5%**. 미해석 229줄(109종, 시나리오 고유 문구 "모든 채소+40", "외출 가능" 등)은 `outcomes[].raw`에 원문 보존 |
+| 4. ID 대조 | 카드 id 220/220(이름까지 100%), 서포트 id 475/475(이름 다름 2), 스킬 id 434/434(이름 다름 4). 목록: `sources/training-events-kr/REPORT.md` |
+| 5. 재현 | 캐시가 있으면 `collect … --offline`이 커밋본과 바이트 동일(`test/inven-collect.test.ts`, 캐시 없는 환경은 건너뜀). `build` → `check` 856개 파일 일치 |
+| 6. test·lint | 루트 스크립트가 없어(T00 리뷰 중) 패키지 단위로 실행: build-data 71, data 877, assets 5 통과. TypeScript strict(+noUncheckedIndexedAccess) 오류 없음. ESLint·dependency-cruiser는 T00 설정 병합 후 확인 |
+
+### 산출
+
+- 원본 정규화: `tools/build-data/sources/training-events-kr/{chara,support,common}.json`(소유자 한 줄씩) + `REPORT.md`
+- 앱 데이터: `packages/data/generated/events/chara/{cardId}.json` 220, `events/support/{supportId}.json` 475, `events/common.json` (합계 3.6MB)
+- 로더: `client.trainingEvents(kind, id)`(이름 유지), `client.load('trainingEventsCommon')` 추가
+
 ## 열린 질문
 
-- (작업 중 기록)
+- **[총괄] 계약 변경**: `TrainingEventsFile` 스키마를 확장했다(초안의 `title/titleJa/chainStep/choices[{label,outcome,skillHints}]` → `nameKo/step/condition/choices[{index,label,kind,outcomes[{when,rewards,raw}]}]/jpRef`, 파일에 `attribution`·`idCheck`·`commonEventIds`). 초안은 데이터가 없어 쓰는 곳이 없었다. 영향: T15(이벤트 인식·남은 이벤트), T07(카드별 스킬 힌트).
+- **[사용자] 인벤 표기와 카탈로그가 다른 것**: 서포트 30258·30180 칭호, 스킬 201282(기세로 밀어붙이기/기세에 맡기기)·201672(레커멘드/리커멘드)·202072(인벤 "오기", 카탈로그 "마이페이스" — 인벤 링크 오류로 보임). 산출에는 그대로 두고 플래그만 단다.
+- 카탈로그상 한국 출시인데 인벤 목록에 없는 서포트 1장: 30240 [『최강은 나다!!』] 정글 포켓.
 
 ## 결정 기록
 
 - 출처는 인벤으로 확정(총괄, 2026-12-10). T01 결정 기록 참고.
+- **공통 이벤트 분리**: 인벤 육성마 상세에는 공통 이벤트(레이스 결과, 새해, 컨디션 이벤트 등)가 섞여 나온다. 검색 API의 `type=common` 결과(자주 쓰는 음절 22개 + 여러 캐릭터에 같은 이름으로 나오는 이벤트명)를 공통 목록으로 삼고, 이름·내용이 같으면 육성마 파일에서 빼고 `commonEventIds`로 가리킨다. 이름만 같고 내용이 다르면 캐릭터 쪽에 남긴다(이번 수집은 0건).
+- **이벤트 id**: 인벤에 이벤트 id가 없어 `{c|s|g}{소유자 id}-{sha256(단계|이름) 앞 8자리}`로 만든다(인벤 정렬이 바뀌어도 유지). 같은 이름이 겹치면 `-2`.
+- **보상 구조**: 선택지 → 결과 분기(`when`: "성공 시", "G1", "공통", "또는", 같은 줄 분기 "꽝 : …") → 보상. 보상 종류는 stat(5종 + all·random(n개)·lastTrained)·energy·maxEnergy("체력 최대치")·mood("컨디션 상승"=+1)·skillPt·skillHint(`data-uma-skill-code`, 링크 없는 랜덤 힌트는 skillId null)·skill·status(『…』·"정열 존: …"·"상태 이상 n개 해소")·bond(대상 이름 문구 그대로, "시나리오에 따른 NPC" 아래 줄은 `detail`)·chainEnd("연속 이벤트 종료", "n회차 이벤트가 발생하지 않음"). 범위 "체력-30~-5"는 `value`(작은 값)·`max`, "랜덤으로"·"또는"은 `random`.
+- **선택지 종류**: "(선택지 없음)" → `kind: none, label: null`. "7승 이상", "교토 경기장 3~4승", "(이벤트①에서 1번째 선택지 선택)", "(육성 종료 시, …)" → `kind: condition`. "(이벤트 발생 조건)"은 선택지가 아니라 이벤트의 `condition` 문구.
+- **jpRef**: legacy 일본어 수집본은 서포트 이벤트만 있다. 선택지 수가 같고 스탯·체력·스킬 Pt·힌트 스킬 토큰 Jaccard 0.5 이상·최고 점수 유일한 것을 1:1로 연결(서포트 이벤트 87.3%). 육성마·공통은 null.
+- **ID 대조 위치**: 리포트는 collect 때, `idCheck` 플래그는 build 때(카탈로그가 바뀌면 다시 계산) 같은 함수(`id-check.ts`)로 만든다. 이름 비교는 공백·문장부호 무시.
+- **legacy 일본어 초안 변환 제거**: T01의 `collect training-events`(일본어 초안, 옛 스키마)는 인벤 수집으로 대체했다. `collect training-events`의 기본 출처가 `inven`.
+- **확인일**: 캐시 중 가장 늦게 받은 날(KST). 출력에 수집 시각을 넣지 않아 결정적이다.
+- **프록시**: Node 22 fetch는 `HTTPS_PROXY`를 자동으로 쓰지 않아 프록시 환경에서는 `NODE_USE_ENV_PROXY=1`로 실행한다(README).

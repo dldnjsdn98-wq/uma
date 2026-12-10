@@ -11,6 +11,9 @@ const detail = await data.load('skillDetails');        // 상세는 필요할 �
 const course = await data.course('10906');
 const margins = await data.margins('10906');           // 없으면 null
 const catalog = await data.catalog();                  // 카드·서포트·캐릭터 뷰모델
+const ev = await data.trainingEvents('support', '30019'); // 육성 이벤트(한국어, 인벤). 없으면 null
+const common = await data.load('trainingEventsCommon');   // 공통 이벤트(육성마 파일의 commonEventIds가 가리킴)
+ev?.attribution.text;                                  // 앱 안 출처 표기 문구(필수 표시)
 catalog.card(100101)?.display.label;                   // '스페셜 위크 [스페셜 드리머]' (한국어 없으면 일본어 + localized=false)
 catalog.visibleSupports({ includeUpcoming: false });   // "미출시 포함" 토글(KST 오늘)
 

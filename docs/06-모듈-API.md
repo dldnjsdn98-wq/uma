@@ -29,7 +29,7 @@
 | `FeatureModule`, `FeatureNav`(`{ group, hidden?, parent? }`), `Capability` | 기능 등록 계약(02 문서 3.2, 05 문서 3장) | T00 | 계획 |
 | `IntentMap` | 모든 intent의 이름 → 입력·출력 타입 표(4장) | 총괄 | 계획 |
 | `StoreDefinition`, `Migration`, `BackupSlice` | 저장·백업 계약 | T00 | 계획 |
-| `@uma/schema/data`: `CardsFile`·`Card`, `SupportsFile`·`Support`·`SupportType`, `CharactersFile`, `SkillIndexFile`·`SkillDetailsFile`·`SkillConditionsFile`·`InheritedSkillsFile`, `SupportPerformanceFile`·`SupportPerformanceDetailFile`, `LimitBreakFile`, `AffinityFile`, `FactorCatalogFile`·`FactorDetailsFile`, `CompetitionsFile`·`Competition`·`BanPolicy`, `CourseFile`·`CoursesIndex`, `MarginsFile`·`MarginsIndex`, `GuidesManifest`·`GuideFile`, `TrainingEventsFile`, `KrJpOffsetModel`, `ServerDates`, `KrOverridesFile`, `OrbTemplateIndex`, `AssetsManifest`, `DataManifest` | 데이터 파일 스키마(파일 공통 래퍼 `{schemaVersion, meta, items}`, id는 숫자 문자열) | T01 | 구현 |
+| `@uma/schema/data`: `CardsFile`·`Card`, `SupportsFile`·`Support`·`SupportType`, `CharactersFile`, `SkillIndexFile`·`SkillDetailsFile`·`SkillConditionsFile`·`InheritedSkillsFile`, `SupportPerformanceFile`·`SupportPerformanceDetailFile`, `LimitBreakFile`, `AffinityFile`, `FactorCatalogFile`·`FactorDetailsFile`, `CompetitionsFile`·`Competition`·`BanPolicy`, `CourseFile`·`CoursesIndex`, `MarginsFile`·`MarginsIndex`, `GuidesManifest`·`GuideFile`, `TrainingEventsFile`·`TrainingEventsCommonFile`·`TrainingEvent`·`EventChoice`·`EventOutcome`·`EventReward`·`StatKey`·`EventsAttribution`(T01b), `KrJpOffsetModel`, `ServerDates`, `KrOverridesFile`, `OrbTemplateIndex`, `AssetsManifest`, `DataManifest` | 데이터 파일 스키마(파일 공통 래퍼 `{schemaVersion, meta, items}`, id는 숫자 문자열) | T01 | 구현 |
 | `@uma/schema/data`: 미래시 `future/*` (FutureItem …) | 미래시 데이터 스키마 | T14 | 계획 |
 | `GoalProfile`, `SkillGrade`, `BalanceRule` | 목표 프로필 | T06 | 계획 |
 | `FactorIndividual`, `FactorEntry` | 인자 개체 | T12 | 계획 |
@@ -60,10 +60,10 @@
 | 공개 이름 | 형태 | 설명 | 상태 |
 |---|---|---|---|
 | `createDataClient({ fetchJson, validate? })` | `=> DataClient` | 지연 로딩·캐시·zod 검증 로더. 실패는 캐시하지 않음. 기능은 직접 fetch하지 않고 이것만 쓴다 | 구현 |
-| `client.load(key)` | `(key: DataFileKey) => Promise<…File>` | 고정 파일: `cards` `supports` `characters` `skillIndex` `skillDetails` `skillConditions` `inheritedSkills` `supportPerformance` `supportPerformanceDetail` `limitBreak` `affinity` `factorCatalog` `factorDetails` `competitions` `guidesManifest` `marginsIndex` `coursesIndex` `krJpOffset` `manifest` | 구현 |
+| `client.load(key)` | `(key: DataFileKey) => Promise<…File>` | 고정 파일: `cards` `supports` `characters` `skillIndex` `skillDetails` `skillConditions` `inheritedSkills` `supportPerformance` `supportPerformanceDetail` `limitBreak` `affinity` `factorCatalog` `factorDetails` `competitions` `guidesManifest` `marginsIndex` `coursesIndex` `krJpOffset` `trainingEventsCommon`(T01b) `manifest` | 구현 |
 | `client.catalog()` | `=> Promise<CatalogView>` | 카드·서포트·캐릭터 뷰모델: `display{name,title,label,localized}`(한국어 우선, 없으면 일본어), `release`(resolveKrDate 결과), `card(id)`·`support(id)`·`character(id)`, `visibleCards/visibleSupports({ includeUpcoming, today? })` | 구현 |
 | `client.course(key)`, `client.margins(key)`, `client.guide(key)` | | 코스 형상 / 코스별 마신차(없으면 null) / 공략 본문 | 구현 |
-| `client.trainingEvents(kind, id)` | `('support' \| 'chara', id) => Promise<TrainingEventsFile \| null>` | 육성 이벤트(TRN). 한국어 데이터 수집 전이라 지금은 null | 구현(데이터 미확보) |
+| `client.trainingEvents(kind, id)` | `('support' \| 'chara', id) => Promise<TrainingEventsFile \| null>` | 육성 이벤트(TRN-04, 한국어·인벤, T01b): 이벤트명(`nameKo`)·단계(`step`)·발생 조건·선택지(`kind: choice\|none\|condition`)·결과 분기(`outcomes[{when, rewards, raw}]`)·보상(스탯·체력·컨디션·스킬 Pt·힌트 `{skillId, hintLv}`·우정도·상태), `jpRef`, `idCheck`, `attribution`(앱 안 출처 표기). 육성마 파일의 공통 이벤트는 `commonEventIds` → `load('trainingEventsCommon')`. 자료 없는 카드는 null | 구현 |
 | `fetchFromBaseUrl(base)` / `readFromDirectory(dir?)`(`@uma/data/node`) | `=> JsonFetcher` | 웹·렌더러용 / Node·테스트용 fetcher | 구현 |
 | `resolveKrDate(dates, model?, { userAnchors? })` | `=> { date, estimated, source: 'kr'\|'model'\|'build-estimate'\|'none' }` | 한국 서버 기준 날짜(DOM-08). 사용자 보정 기준점 반영 | 구현 |
 | `estimateKrDate`, `todayKst`, `isoToKstDate`, `isReleasedKr`, `isVisible`, `releaseState`, `mergeAnchors` | 순수 함수 | KST 날짜·격차 모델·출시 판정(`@uma/core` 날짜 유틸과 겹치면 T00이 이쪽을 재사용) | 구현 |

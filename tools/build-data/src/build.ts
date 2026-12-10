@@ -8,7 +8,7 @@ import type { z } from 'zod';
 import * as S from '@uma/schema/data';
 import type { FileMeta, KrJpOffsetModel, KrOverride } from '@uma/schema/data';
 import { GENERATED, LEGACY_DATA, OVERRIDES, SOURCES } from './paths';
-import { coursePath, guidePath, marginsPath } from '@uma/data';
+import { TRAINING_EVENTS_COMMON_PATH, coursePath, guidePath, marginsPath, trainingEventsPath } from '@uma/data';
 import { isoToKstDate } from '@uma/data/server-date';
 import { cmpStr, readJson, sha256, stringify, writeFile } from './util';
 import { buildCatalog } from './steps/catalog';
@@ -20,6 +20,7 @@ import { buildCourses } from './steps/courses';
 import { buildMargins } from './steps/margins';
 import { fitKrJpOffset } from './steps/offset';
 import { applyOverrides } from './steps/overrides';
+import { buildTrainingEvents } from './steps/training-events';
 
 export interface OutFile {
   path: string;
@@ -245,6 +246,21 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
     meta: { sources: [{ name: '커뮤니티 공략(디시 우마무스메 갤러리 등)' }], notes: ['본문 구조는 공략 종류마다 다르다(T08에서 일반화)'] },
     items: guides.map((g) => ({ key: g.key, eventId: g.eventId, kind: g.kind, title: g.title, file: guidePath(g.key), checkedAt: g.checkedAt ?? null, sources: g.sources })),
   }, { pretty: true });
+
+  // ── 육성 이벤트(한국어, 인벤) ─────────────────────────
+  const krEventsDir = path.join(SOURCES, 'training-events-kr');
+  if (fs.existsSync(krEventsDir)) {
+    const kr = (k: string) => readJson(path.join(krEventsDir, `${k}.json`));
+    const te = buildTrainingEvents(
+      { chara: kr('chara'), support: kr('support'), common: kr('common') },
+      { cards: cat.cards, supports: cat.supports, skills: sk.index },
+    );
+    warnings.push(...te.warnings);
+    for (const o of te.owners) emit(trainingEventsPath(o.kind, o.file.owner.id), S.TrainingEventsFile, o.file);
+    emit(TRAINING_EVENTS_COMMON_PATH, S.TrainingEventsCommonFile, te.common);
+  } else {
+    warnings.push('육성 이벤트 소스 없음(sources/training-events-kr): collect training-events --source inven 필요');
+  }
 
   // ── 교차 검증 ─────────────────────────────────────────
   crossCheck(cat, sk, perf, warnings);

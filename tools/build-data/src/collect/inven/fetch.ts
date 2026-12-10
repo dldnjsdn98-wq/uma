@@ -1,0 +1,96 @@
+/**
+ * 인벤 원본 수집: 목록 → 육성마·서포트 상세 → 공통 이벤트(검색 API).
+ * 결과는 캐시 원문 그대로(정규화는 normalize.ts).
+ */
+import type { CacheEntry, InvenCache } from './client';
+import { parseInvenList, type InvenList } from './list';
+import { textOf } from './html';
+
+export interface RawEvent {
+  name: string;
+  content: string[];
+}
+
+export interface InvenRaw {
+  list: InvenList;
+  listFetchedAt: string;
+  umamusume: Map<string, { fetchedAt: string; events: RawEvent[] | null }>;
+  supportCard: Map<string, { fetchedAt: string; events: RawEvent[] | null }>;
+  /** 공통 이벤트(이벤트명 → 원문). 검색 결과 중 type=common만 */
+  common: Map<string, RawEvent>;
+  searches: { keyword: string; fetchedAt: string; commonHits: number }[];
+}
+
+/**
+ * 공통 이벤트 검색어: 검색 API는 이벤트명·선택지 부분 일치라, 자주 쓰는 음절로 훑으면 공통 이벤트 대부분이 걸린다.
+ * 여기에 "여러 캐릭터 상세에 같은 이름으로 나오는 이벤트"를 이름 그대로 더해 빠짐을 막는다.
+ */
+export const COMMON_SWEEP = ['이', '다', '의', '에', '는', '!', '스', '하', '기', '고', '지', '트', '레', '로', '나', '리', '를', '을', '가', '?', '…', '♪'];
+
+function asEvents(v: unknown): RawEvent[] | null {
+  if (!Array.isArray(v)) return null;
+  return v
+    .filter((e): e is { name: unknown; content: unknown } => !!e && typeof e === 'object')
+    .map((e) => ({
+      name: String(e.name ?? ''),
+      content: Array.isArray(e.content) ? e.content.map(String) : [],
+    }));
+}
+
+const stripHighlight = (html: string): string => html.replace(/<span class="highlight">([\s\S]*?)<\/span>/g, '$1');
+
+/** 같은 이름 이벤트가 서로 다른 캐릭터(카드 code 앞 4자리) 둘 이상에 나오면 공통 후보 */
+export function commonCandidates(umamusume: Map<string, { events: RawEvent[] | null }>): string[] {
+  const byName = new Map<string, Set<string>>();
+  for (const [code, d] of umamusume) {
+    for (const e of d.events ?? []) {
+      const n = textOf(e.name);
+      let s = byName.get(n);
+      if (!s) byName.set(n, (s = new Set()));
+      s.add(code.slice(0, 4));
+    }
+  }
+  return [...byName].filter(([, s]) => s.size >= 2).map(([n]) => n).sort();
+}
+
+export async function fetchInven(cache: InvenCache, log: (m: string) => void = () => {}): Promise<InvenRaw> {
+  const listEntry = await cache.listPage();
+  const list = parseInvenList(listEntry.response);
+  log(`목록: 육성마 ${list.umamusume.length}, 서포트 ${list.supportCard.length}`);
+
+  const detail = async (type: 'umamusume' | 'supportCard', items: { code: string }[]) => {
+    const out = new Map<string, { fetchedAt: string; events: RawEvent[] | null }>();
+    let i = 0;
+    for (const { code } of items) {
+      const before = cache.requests;
+      const e: CacheEntry<unknown> = await cache.detail(type, code);
+      out.set(code, { fetchedAt: e.fetchedAt, events: asEvents(e.response) });
+      i++;
+      if (cache.requests !== before && (i % 25 === 0 || i === items.length)) log(`${type} ${i}/${items.length}`);
+    }
+    return out;
+  };
+  const umamusume = await detail('umamusume', list.umamusume);
+  const supportCard = await detail('supportCard', list.supportCard);
+
+  const common = new Map<string, RawEvent>();
+  const searches: InvenRaw['searches'] = [];
+  const keywords = [...new Set([...COMMON_SWEEP, ...commonCandidates(umamusume)])];
+  for (const keyword of keywords) {
+    const e = await cache.search(keyword);
+    let hits = 0;
+    for (const group of Array.isArray(e.response) ? e.response : []) {
+      if (!group || group.type !== 'common' || !Array.isArray(group.detail)) continue;
+      for (const ev of asEvents(group.detail) ?? []) {
+        // 검색어 강조(<span class="highlight">)를 걷어 낸 이름이 키
+        const name = textOf(ev.name);
+        hits++;
+        const content = ev.content.map(stripHighlight);
+        if (!common.has(name)) common.set(name, { name, content });
+      }
+    }
+    searches.push({ keyword, fetchedAt: e.fetchedAt, commonHits: hits });
+  }
+  log(`공통 이벤트 ${common.size}개(검색 ${keywords.length}회), 이번 실행 요청 ${cache.requests}건`);
+  return { list, listFetchedAt: listEntry.fetchedAt, umamusume, supportCard, common, searches };
+}

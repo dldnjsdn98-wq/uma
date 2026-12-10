@@ -1,0 +1,237 @@
+import { describe, expect, it } from 'vitest';
+import { EventChoice, TrainingEvent } from '@uma/schema/data';
+import { decodeEntities, textOf } from '../src/collect/inven/html';
+import { parseChoiceHtml, parseRewardLine, splitStep } from '../src/collect/inven/reward-parser';
+import { normalizeEvents, splitCommon, linkJpRefs, legacyEventSummaries } from '../src/collect/inven/normalize';
+import { parseInvenList } from '../src/collect/inven/list';
+import { checkOwner, checkSkill } from '../src/collect/inven/id-check';
+
+const skill = (id: string, name: string) => `<a data-uma-skill-code="${id}" href="https://uma.inven.co.kr/db/skill/${id}" target="_BLANK">${name}</a>`;
+const choice = (word: string, ...lines: string[]) => `<div class="word">${word}</div><div class="reward">${lines.map((l) => (l.startsWith('<div') ? l : `<div>${l}</div>`)).join('')}</div>`;
+const rewards = (line: string) => parseRewardLine(line).rewards;
+
+describe('보상 줄 파서: 스탯·체력·컨디션·스킬 Pt', () => {
+  it.each([
+    ['스피드+10', { type: 'stat', stat: 'speed', value: 10 }],
+    ['스태미나+5', { type: 'stat', stat: 'stamina', value: 5 }],
+    ['파워+15', { type: 'stat', stat: 'power', value: 15 }],
+    ['근성+20', { type: 'stat', stat: 'guts', value: 20 }],
+    ['지능+5', { type: 'stat', stat: 'wit', value: 5 }],
+    ['스피드-5', { type: 'stat', stat: 'speed', value: -5 }],
+    ['모든 파라미터+8', { type: 'stat', stat: 'all', value: 8 }],
+    ['모든 파라미터-15', { type: 'stat', stat: 'all', value: -15 }],
+    ['파라미터 1개+10', { type: 'stat', stat: 'random', count: 1, value: 10 }],
+    ['파라미터 2개-10', { type: 'stat', stat: 'random', count: 2, value: -10 }],
+    ['파라미터 1개+5~8', { type: 'stat', stat: 'random', count: 1, value: 5, max: 8 }],
+    ['직전에 한 트레이닝에 따른 파라미터-5', { type: 'stat', stat: 'lastTrained', value: -5 }],
+    ['체력+30', { type: 'energy', value: 30 }],
+    ['체력-30~-5', { type: 'energy', value: -30, max: -5 }],
+    ['최대 체력+4', { type: 'maxEnergy', value: 4 }],
+    ['컨디션+1', { type: 'mood', value: 1 }],
+    ['컨디션-3', { type: 'mood', value: -3 }],
+    ['컨디션 상승', { type: 'mood', value: 1 }],
+    ['스킬 Pt+35', { type: 'skillPt', value: 35 }],
+    ['스킬 Pt+20~45', { type: 'skillPt', value: 20, max: 45 }],
+  ])('%s', (line, want) => {
+    expect(rewards(line)).toEqual([want]);
+  });
+
+  it('class="red"(감소 표시) 줄도 같은 규칙', () => {
+    const c = parseChoiceHtml(choice('x', '<div class="red">체력-5</div>'), 0).choice!;
+    expect(c.outcomes[0]!.rewards).toEqual([{ type: 'energy', value: -5 }]);
+  });
+});
+
+describe('보상 줄 파서: 힌트·스킬·상태·우정도', () => {
+  it('스킬 힌트 LV+n → skillId(data-uma-skill-code)·hintLv', () => {
+    expect(rewards(`${skill('201382', '선입 직선○')} 힌트 LV+2`)).toEqual([{ type: 'skillHint', skillId: '201382', nameKo: '선입 직선○', hintLv: 2 }]);
+  });
+  it('"A 또는 B 힌트 LV+1" → 두 후보, random', () => {
+    expect(rewards(`${skill('200352', '코너 회복○')} 또는 ${skill('200382', '직선 회복')} 힌트 LV+1`)).toEqual([
+      { type: 'skillHint', skillId: '200352', nameKo: '코너 회복○', hintLv: 1, random: true },
+      { type: 'skillHint', skillId: '200382', nameKo: '직선 회복', hintLv: 1, random: true },
+    ]);
+  });
+  it('스킬 링크 + 획득 → skill', () => {
+    expect(rewards(`${skill('200352', '코너 회복○')} 획득`)).toEqual([{ type: 'skill', skillId: '200352', nameKo: '코너 회복○' }]);
+  });
+  it('링크 없는 랜덤 힌트 문구 → skillId null, hintLv null', () => {
+    expect(rewards('랜덤으로 『마장 상태 및 출장 레이스장과 관계있는 스킬』 힌트 획득')).toEqual([
+      { type: 'skillHint', skillId: null, nameKo: '마장 상태 및 출장 레이스장과 관계있는 스킬', hintLv: null, random: true },
+    ]);
+  });
+  it('『…』 획득 → 컨디션 상태, 랜덤·또는', () => {
+    expect(rewards('『살찜 주의』 획득')).toEqual([{ type: 'status', nameKo: '살찜 주의', gain: true }]);
+    expect(rewards('랜덤으로 『훈련 미숙』 또는 『훈련 능숙○』 획득')).toEqual([
+      { type: 'status', nameKo: '훈련 미숙', gain: true, random: true },
+      { type: 'status', nameKo: '훈련 능숙○', gain: true, random: true },
+    ]);
+    expect(rewards('『밤샘 습관』 해소')).toEqual([{ type: 'status', nameKo: '밤샘 습관', gain: false }]);
+  });
+  it('"○○의 우정도+n" → 대상·값', () => {
+    expect(rewards('하루 우라라의 우정도+5')).toEqual([{ type: 'bond', target: '하루 우라라', value: 5 }]);
+  });
+  it('편성 서포트 카드 중 랜덤 n장의 우정도', () => {
+    expect(rewards('편성 서포트 카드 중 랜덤으로 2장의 우정도+7')).toEqual([{ type: 'bond', target: null, count: 2, random: true, value: 7 }]);
+  });
+  it.each([
+    ['체력 최대치+12', [{ type: 'maxEnergy', value: 12 }]],
+    ['체력−10', [{ type: 'energy', value: -10 }]],
+    ['스킬 pt+15', [{ type: 'skillPt', value: 15 }]],
+    ['랜덤으로 컨디션+1', [{ type: 'mood', value: 1, random: true }]],
+    ['랜덤하게 스킬 Pt+4', [{ type: 'skillPt', value: 4, random: true }]],
+    ['컨디션 상승+2', [{ type: 'mood', value: 2 }]],
+    ['메지로 라이언의 우정+5', [{ type: 'bond', target: '메지로 라이언', value: 5 }]],
+    ['연속 이벤트 종료', [{ type: 'chainEnd' }]],
+    ['2회차 이벤트가 발생하지 않음', [{ type: 'chainEnd' }]],
+    ['효과 없음', []],
+    ['상태 이상 1개 해소', [{ type: 'status', nameKo: '상태 이상', gain: false, count: 1 }]],
+    ['정열 존: 전설을 구현한 자 획득', [{ type: 'status', nameKo: '정열 존: 전설을 구현한 자', gain: true }]],
+  ])('추가 규칙: %s', (line, want) => {
+    expect(rewards(line)).toEqual(want);
+  });
+  it('같은 줄 분기 "꽝 : 컨디션-1"', () => {
+    expect(parseRewardLine('꽝 : 컨디션-1')).toEqual({ text: '꽝 : 컨디션-1', branch: '꽝', rewards: [{ type: 'mood', value: -1 }] });
+  });
+  it('"시나리오에 따른 NPC의 우정도" 아래 줄은 대상 세부(detail)', () => {
+    const c = parseChoiceHtml(choice('알겠어!', '시나리오에 따른 NPC의 우정도+5', 'URA 아키카와 이사장', '아오하루 오토나시 기자'), 0).choice!;
+    expect(c.outcomes[0]).toEqual({
+      when: null,
+      rewards: [{ type: 'bond', target: '시나리오에 따른 NPC', value: 5, detail: ['URA 아키카와 이사장', '아오하루 오토나시 기자'] }],
+      raw: [],
+    });
+  });
+  it('해석 못 하는 문구는 rewards 없이 text만', () => {
+    const p = parseRewardLine('빅토리아 마일에 등장하는 베르시나가 대폭 강화');
+    expect(p.rewards).toBeUndefined();
+    expect(p.text).toBe('빅토리아 마일에 등장하는 베르시나가 대폭 강화');
+  });
+});
+
+describe('선택지 파서: 분기·조건·선택지 없음', () => {
+  it('(선택지 없음) → kind none, label null', () => {
+    const { choice: c } = parseChoiceHtml(choice('(선택지 없음)', '체력+10', '컨디션+1'), 0);
+    expect(c).toMatchObject({ index: 0, label: null, kind: 'none' });
+    expect(c!.outcomes).toEqual([{ when: null, rewards: [{ type: 'energy', value: 10 }, { type: 'mood', value: 1 }], raw: [] }]);
+  });
+  it('성공 시 / <br>실패 시 분기', () => {
+    const { choice: c } = parseChoiceHtml(choice('전부 다 먹어서 세계 일주하자!', '성공 시 :', '체력+30', '<br>실패 시 :', '체력+30', '<div class="red">스피드-5</div>', '『살찜 주의』 획득'), 1);
+    expect(c!.outcomes.map((o) => o.when)).toEqual(['성공 시', '실패 시']);
+    expect(c!.outcomes[1]!.rewards).toContainEqual({ type: 'stat', stat: 'speed', value: -5 });
+    expect(c!.outcomes[1]!.rewards).toContainEqual({ type: 'status', nameKo: '살찜 주의', gain: true });
+  });
+  it('G1 / G2~G3 / op / 공통 분기(레이스 결과)', () => {
+    const { choice: c } = parseChoiceHtml(choice('(선택지 1)', 'G1 :', '파라미터 1개+10', '스킬 Pt+45', 'G2~G3 :', '파라미터 1개+8', 'op :', '스킬 Pt+30', '공통 :', '<div class="red">체력-15</div>'), 0);
+    expect(c!.outcomes.map((o) => o.when)).toEqual(['G1', 'G2~G3', 'op', '공통']);
+    expect(c!.kind).toBe('choice');
+  });
+  it('"또는" 확률 분기', () => {
+    const { choice: c } = parseChoiceHtml(choice('오늘은 쉬고 또 열심히 하면 돼!', '<div class="red">컨디션-3</div>', '<br>또는', '체력+10', '『훈련 능숙○』 획득'), 0);
+    expect(c!.outcomes.map((o) => o.when)).toEqual([null, '또는']);
+  });
+  it('발생 조건 분기 라벨(7승 / 5~6승 / 4승 이하) → kind condition', () => {
+    for (const w of ['7승', '5~6승', '4승 이하', '교토 경기장 3~4승', '도주 각질로 G1 7승 이상', '(이벤트①에서 1번째 선택지 선택)'])
+      expect(parseChoiceHtml(choice(w, '스피드+15'), 0).choice!.kind, w).toBe('condition');
+    for (const w of ['(대체 어떤 싸움이 펼쳐질까…!?)', '선수 필승이지!', '(선택지 1)'])
+      expect(parseChoiceHtml(choice(w, '스피드+15'), 0).choice!.kind, w).toBe('choice');
+  });
+  it('(이벤트 발생 조건) → 선택지가 아니라 condition 문구', () => {
+    const p = parseChoiceHtml(choice('(이벤트 발생 조건)', '아래 레이스에서 우승한 횟수에 따라 시니어급 12월 후반에 발생', '· 주니어급 : 한신 JF S'), 0);
+    expect(p.choice).toBeNull();
+    expect(p.condition).toEqual(['아래 레이스에서 우승한 횟수에 따라 시니어급 12월 후반에 발생', '· 주니어급 : 한신 JF S']);
+  });
+  it('해석 못 한 줄은 그 분기의 raw로', () => {
+    const { choice: c } = parseChoiceHtml(choice('전력을 다해 맞서자!', '근성+5', '빅토리아 마일에 등장하는 베르시나가 대폭 강화'), 0);
+    expect(c!.outcomes[0]!.raw).toEqual(['빅토리아 마일에 등장하는 베르시나가 대폭 강화']);
+    expect(EventChoice.safeParse(c).success).toBe(true);
+  });
+});
+
+describe('엔티티·단계 번호', () => {
+  it('HTML 엔티티 복원', () => {
+    expect(decodeEntities('Let&#039;s Gorgeous Party♪')).toBe("Let's Gorgeous Party♪");
+    expect(decodeEntities('『전력』&amp;『평범』 &#x27;a&#x27; &quot;b&quot;')).toBe(`『전력』&『평범』 'a' "b"`);
+    expect(textOf('또 특별한 &#039;일상&#039;을 보내자')).toBe("또 특별한 '일상'을 보내자");
+  });
+  it('선택지 문구의 엔티티도 복원', () => {
+    expect(parseChoiceHtml(choice('또 특별한 &#039;일상&#039;을 보내자', '스태미나+10'), 0).choice!.label).toBe("또 특별한 '일상'을 보내자");
+  });
+  it('①②③ → step', () => {
+    expect(splitStep('① 라이스짱이랑 힘낼게!')).toEqual({ nameKo: '라이스짱이랑 힘낼게!', step: 1 });
+    expect(splitStep('③ 모두의 응원으로 힘낼게!')).toEqual({ nameKo: '모두의 응원으로 힘낼게!', step: 3 });
+    expect(splitStep('우라랑☆시험공부')).toEqual({ nameKo: '우라랑☆시험공부', step: null });
+  });
+});
+
+describe('정규화', () => {
+  const raw = [
+    { name: '① 라이스짱이랑 힘낼게!', content: [choice('(선택지 없음)', '체력+10')] },
+    { name: '우라랑☆시험공부', content: [choice('리듬을 맞추면 외우기 쉬워', '체력+10', '지능+5'), choice('상이 있으면 의욕이 나지', '컨디션 상승', '지능+5')] },
+    { name: 'Let&#039;s Party', content: [choice('(이벤트 발생 조건)', '시니어급 12월'), choice('7승', '스피드+15')] },
+  ];
+  it('TrainingEvent 스키마·안정 id·조건', () => {
+    const ev = normalizeEvents(raw, 's', '30019');
+    for (const e of ev) expect(TrainingEvent.safeParse(e).success).toBe(true);
+    expect(ev[0]).toMatchObject({ nameKo: '라이스짱이랑 힘낼게!', step: 1 });
+    expect(ev[0]!.id).toMatch(/^s30019-[0-9a-f]{8}$/);
+    expect(normalizeEvents(raw, 's', '30019')[1]!.id).toBe(ev[1]!.id);
+    expect(ev[2]).toMatchObject({ nameKo: "Let's Party", condition: ['시니어급 12월'] });
+    expect(ev[2]!.choices).toHaveLength(1);
+  });
+  it('같은 이름 이벤트는 id 뒤에 순번', () => {
+    const ev = normalizeEvents([raw[1]!, raw[1]!], 'c', '100101');
+    expect(ev[1]!.id).toBe(`${ev[0]!.id}-2`);
+  });
+  it('공통 이벤트와 내용이 같으면 분리, 다르면 남김', () => {
+    const common = normalizeEvents([raw[1]!], 'g', '0');
+    const mine = normalizeEvents([raw[1]!, raw[0]!], 'c', '100101');
+    const split = splitCommon(mine, new Map(common.map((e) => [e.nameKo, e])));
+    expect(split.commonIds).toEqual([common[0]!.id]);
+    expect(split.own.map((e) => e.nameKo)).toEqual(['라이스짱이랑 힘낼게!']);
+    const changed = normalizeEvents([{ ...raw[1]!, content: [choice('x', '체력+99')] }], 'c', '1');
+    expect(splitCommon(changed, new Map(common.map((e) => [e.nameKo, e]))).variants).toEqual(['우라랑☆시험공부']);
+  });
+  it('legacy 일본어 이벤트와 보상 토큰으로 jpRef 연결', () => {
+    const ev = normalizeEvents(raw.slice(0, 2), 's', '30019');
+    const legacy = legacyEventSummaries({
+      events: [
+        { id: '801052001', choices: [{ results: [{ effects: [{ type: 105, val: 5 }, { type: 201, val: 10 }] }] }, { results: [{ effects: [{ type: 105, val: 5 }] }] }] },
+        { id: '830019001', choices: [{ results: [{ effects: [{ type: 201, val: 10 }] }] }] },
+      ],
+    });
+    expect(linkJpRefs(ev, legacy).map((e) => e.jpRef)).toEqual(['830019001', '801052001']);
+  });
+});
+
+describe('목록·ID 대조', () => {
+  it('목록 HTML: 육성마·서포트 구역을 나눠 읽는다', () => {
+    const html = `<dl class="item-list-type1 umamusume-list"><ul><li data-code="109102" data-icon="a.png"><span><span>[Éclat d&#039;été] 비블로스</span></span></li></ul></dl>
+      <dl class="support-card-list"><ul><li data-code="30257" data-type="6" data-icon="b.png" title="[본능은 울부짖고 있는가!?] 터커 브라인"><span></span></li></ul></dl>`;
+    expect(parseInvenList(html)).toEqual({
+      umamusume: [{ code: '109102', name: "[Éclat d'été] 비블로스", icon: 'a.png', supportType: null }],
+      supportCard: [{ code: '30257', name: '[본능은 울부짖고 있는가!?] 터커 브라인', icon: 'b.png', supportType: 6 }],
+    });
+  });
+  it('카드 이름 대조(공백·문장부호 무시)', () => {
+    const e = { id: '100101', name: '스페셜 위크', title: '[스페셜 드리머]' };
+    expect(checkOwner('[스페셜 드리머] 스페셜 위크', e)).toBe('match');
+    expect(checkOwner('[스페셜드리머]스페셜위크', e)).toBe('match');
+    expect(checkOwner('[다른 칭호] 스페셜 위크', e)).toBe('nameMismatch');
+    expect(checkOwner('[x] y', undefined)).toBe('unknownId');
+  });
+  it('스킬 대조', () => {
+    const names = new Map([['200352', '코너 회복○']]);
+    expect(checkSkill({ skillId: '200352', nameKo: '코너 회복○' }, names)).toBe('match');
+    expect(checkSkill({ skillId: '200352', nameKo: '코너 회복' }, names)).toBe('nameMismatch');
+    expect(checkSkill({ skillId: '1', nameKo: 'x' }, names)).toBe('unknownId');
+  });
+});
+
+describe('인벤 마크업 예외', () => {
+  it('링크 글자에 문장이 통째로 들어간 경우 후보별로 나눈다', () => {
+    expect(rewards(`${skill('200433', '랜덤으로 『애교○』 또는 게이트 난동 획득')} 힌트 LV+1`)).toEqual([
+      { type: 'skillHint', skillId: null, nameKo: '애교○', hintLv: 1, random: true },
+      { type: 'skillHint', skillId: '200433', nameKo: '게이트 난동', hintLv: 1, random: true },
+    ]);
+  });
+});
