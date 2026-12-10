@@ -27,6 +27,8 @@ import { buildMargins } from './steps/margins';
 import { fitKrJpOffset } from './steps/offset';
 import { applyOverrides } from './steps/overrides';
 import { buildFuture, cardNames } from './steps/future';
+import { mapSheetBanners, type MapCandidate } from './future/banner-map';
+import { parseBannerName } from './future/sheet';
 import { buildTrainingEvents } from './steps/training-events';
 import {
   checkGuide,
@@ -402,10 +404,57 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
     const p = path.join(SOURCES, 'future', f);
     return fs.existsSync(p) ? readJson(p) : null;
   };
+  // 시트 픽업 약칭 → 도감 id(자동 추정 + 보정 표)
+  const krOf = (d: { krDate: string | null; krEstimated: string | null }) =>
+    d.krDate ?? d.krEstimated;
+  const mapCandidates: MapCandidate[] = [
+    ...cat.cards
+      .filter((c) => c.rarity >= 2)
+      .map((c) => ({
+        id: c.id,
+        kind: 'card' as const,
+        name: c.name ?? c.nameJa,
+        krDate: krOf(c.dates),
+      })),
+    ...cat.supports
+      .filter((c) => c.rarity === 3)
+      .map((c) => ({
+        id: c.id,
+        kind: 'support' as const,
+        name: c.name ?? c.nameJa,
+        type: c.type,
+        krDate: krOf(c.dates),
+      })),
+  ];
+  const sheetBanners = S.FutureBannersFile.parse(futureSrc('banners.json'));
+  const targetFix = futureSrc('banner-targets.json')?.items ?? [];
+  const mappedBanners = mapSheetBanners(
+    sheetBanners.items,
+    mapCandidates,
+    targetFix,
+    parseBannerName,
+  );
+  const mr = mappedBanners.report;
+  if (mr.unmapped.length)
+    warnings.push(
+      `미래시 픽업 약칭 미매핑 ${mr.unmapped.length}건(sources/future/banner-targets.json에 보정): ${mr.unmapped
+        .map((u) => `${u.start} ${u.nickname}`)
+        .join(', ')}`,
+    );
   const fut = buildFuture(
     {
       income: futureSrc('income.json'),
-      banners: futureSrc('banners.json'),
+      banners: {
+        ...sheetBanners,
+        meta: {
+          ...sheetBanners.meta,
+          notes: [
+            ...(sheetBanners.meta.notes ?? []),
+            `픽업 대상 매핑 ${mr.mapped}/${mr.total}(이름 ${mr.byReason.name}, 하나 남음 ${mr.byReason.only}, 보정 ${mr.byReason.manual}), 대상 아님 ${mr.excluded.length}, 미매핑 ${mr.unmapped.length}${mr.unmapped.length ? `: ${mr.unmapped.map((u) => `${u.start} ${u.nickname}`).join(', ')}` : ''}`,
+          ],
+        },
+        items: mappedBanners.banners,
+      },
       gachaRules: futureSrc('gacha-rules.json'),
       news: futureSrc('news-notices.json'),
     },

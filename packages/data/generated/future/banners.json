@@ -14,7 +14,8 @@
       }
     ],
     "notes": [
-      "한국 날짜가 확인일(2026-12-10) 이후인 항목은 krEstimated(예상)로 둔다."
+      "한국 날짜가 확인일(2026-12-10) 이후인 항목은 krEstimated(예상)로 둔다.",
+      "픽업 대상 매핑 189/189(이름 173, 하나 남음 12, 보정 4), 대상 아님 1, 미매핑 0"
     ]
   },
   "items": [
@@ -31,13 +32,14 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "109101"
+        ],
+        "supports": [
+          "30182"
+        ]
       },
-      "targetNames": [
-        "비블로스",
-        "스태타루마에"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -59,15 +61,16 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "102902",
+          "102502"
+        ],
+        "supports": [
+          "30183",
+          "30184"
+        ]
       },
-      "targetNames": [
-        "초비진",
-        "녹차카페",
-        "파워티켓",
-        "스피드박신"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -89,14 +92,15 @@
       "freePulls": 120,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "110801"
+        ],
+        "supports": [
+          "30187",
+          "30188"
+        ]
       },
-      "targetNames": [
-        "두라멘테",
-        "올페",
-        "료카"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -118,12 +122,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "108001"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "트레센드"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -145,13 +149,14 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "110901"
+        ],
+        "supports": [
+          "30193"
+        ]
       },
-      "targetNames": [
-        "라인크라프트",
-        "스태슈발"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -173,15 +178,16 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "108502",
+          "106502"
+        ],
+        "supports": [
+          "30195",
+          "30196"
+        ]
       },
-      "targetNames": [
-        "댄루비",
-        "댄헬리",
-        "파워케이",
-        "스피드제퍼"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -203,13 +209,14 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "103503"
+        ],
+        "supports": [
+          "30198"
+        ]
       },
-      "targetNames": [
-        "U.A.F티켓",
-        "능유니"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -231,12 +238,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "110201"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "사운즈 오브 어스"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -258,15 +265,16 @@
       "freePulls": 80,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "104503",
+          "107202"
+        ],
+        "supports": [
+          "30201",
+          "30199"
+        ]
       },
-      "targetNames": [
-        "닌크릭",
-        "젠테키",
-        "능이신",
-        "스태미라클"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -288,13 +296,14 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "103203"
+        ],
+        "supports": [
+          "30202"
+        ]
       },
-      "targetNames": [
-        "극장판 타키온",
-        "근성보드카"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -316,12 +325,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "108201"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "노스 플라이트"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -343,15 +352,16 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "106103",
+          "104402"
+        ],
+        "supports": [
+          "30206",
+          "30204"
+        ]
       },
-      "targetNames": [
-        "웨딩킹",
-        "웨딩토쇼",
-        "쓰비블",
-        "파워세이운"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -373,12 +383,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "109401"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "정글 포켓"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -400,14 +410,15 @@
       "freePulls": 80,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "111901"
+        ],
+        "supports": [
+          "30207",
+          "30208"
+        ]
       },
-      "targetNames": [
-        "드림 저니",
-        "이사장",
-        "파시노"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -429,13 +440,14 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "103003"
+        ],
+        "supports": [
+          "30209"
+        ]
       },
-      "targetNames": [
-        "대풍식제 쌀",
-        "스태단츠"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -457,12 +469,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "112001"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "칼스톤 라이트 오"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -484,14 +496,16 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "109902",
+          "103703"
+        ],
+        "supports": [
+          "30210",
+          "30211"
+        ]
       },
-      "targetNames": [
-        "수호꼬",
-        "수이신",
-        "쓰팔콘+능리키"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -514,11 +528,11 @@
       "select": true,
       "targets": {
         "cards": [],
-        "supports": []
+        "supports": [
+          "30214"
+        ]
       },
-      "targetNames": [
-        "근성 파인 모션"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -540,13 +554,14 @@
       "freePulls": 100,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "111601"
+        ],
+        "supports": [
+          "30215"
+        ]
       },
-      "targetNames": [
-        "젠틸돈나",
-        "철순이"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -568,15 +583,16 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "110502",
+          "104702"
+        ],
+        "supports": [
+          "30218",
+          "30219"
+        ]
       },
-      "targetNames": [
-        "안경유니",
-        "안경롭로이",
-        "능이키",
-        "근후지"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -598,13 +614,14 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "111001"
+        ],
+        "supports": [
+          "30222"
+        ]
       },
-      "targetNames": [
-        "세자리오",
-        "파워에스포와르시티"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -626,12 +643,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "112101"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "듀랜달"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -653,15 +670,16 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "102403",
+          "104202"
+        ],
+        "supports": [
+          "30223",
+          "30224"
+        ]
       },
-      "targetNames": [
-        "할마야",
-        "할펄",
-        "근마존",
-        "스피드나리브"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -683,12 +701,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "112401"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "버블검 펠로"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -710,14 +728,15 @@
       "freePulls": 80,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "102303"
+        ],
+        "supports": [
+          "30226",
+          "30227"
+        ]
       },
-      "targetNames": [
-        "메카비와",
-        "스태샤커",
-        "능칼렛"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -739,13 +758,14 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "105003"
+        ],
+        "supports": [
+          "30228"
+        ]
       },
-      "targetNames": [
-        "메카타이신",
-        "파워보리크리"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -767,12 +787,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "111101"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "에어 마사이어"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -794,15 +814,16 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "103302",
+          "107702"
+        ],
+        "supports": [
+          "30229",
+          "30230"
+        ]
       },
-      "targetNames": [
-        "클야베",
-        "클로드",
-        "능지털",
-        "스피드도토"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -824,13 +845,14 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "111701"
+        ],
+        "supports": [
+          "30232"
+        ]
       },
-      "targetNames": [
-        "원 바리아시옹(사과)",
-        "근성 블래스트"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -852,12 +874,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "101103"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "창라스"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -879,15 +901,16 @@
       "freePulls": 100,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "110402",
+          "105702"
+        ],
+        "supports": [
+          "30233",
+          "30234"
+        ]
       },
-      "targetNames": [
-        "뉴이스",
-        "뉴시비",
-        "능돌프",
-        "파르당"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -909,13 +932,14 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "100403"
+        ],
+        "supports": [
+          "30236"
+        ]
       },
-      "targetNames": [
-        "뉴루젠",
-        "스피드 펄"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -937,12 +961,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "107901"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "푸리오소"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -964,15 +988,16 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "108702",
+          "107802"
+        ],
+        "supports": [
+          "30237",
+          "30238"
+        ]
       },
-      "targetNames": [
-        "초마짱",
-        "초제퍼",
-        "근카렌",
-        "능쿠노"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -994,12 +1019,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "107301"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "츠루마요 츠요시"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1021,14 +1046,15 @@
       "freePulls": 120,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "111501"
+        ],
+        "supports": [
+          "30241",
+          "30242"
+        ]
       },
-      "targetNames": [
-        "오르페브르",
-        "삼틀딱",
-        "스피드AA"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1050,13 +1076,14 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "113101"
+        ],
+        "supports": [
+          "30244"
+        ]
       },
-      "targetNames": [
-        "그란 알레그리아",
-        "스태브라이트"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1078,12 +1105,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "109601"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "노 리즌"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1105,15 +1132,16 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "110702",
+          "108402"
+        ],
+        "supports": [
+          "30245",
+          "30246"
+        ]
       },
-      "targetNames": [
-        "댄댄시치",
-        "댄김렛",
-        "파워보드카",
-        "스피드드림저니"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1135,13 +1163,14 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "107002"
+        ],
+        "supports": [
+          "30248"
+        ]
       },
-      "targetNames": [
-        "트윙클 레전드 시리우스",
-        "능택트"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1163,12 +1192,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "112701"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "페노메노"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1190,15 +1219,16 @@
       "freePulls": 80,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "109802",
+          "104603"
+        ],
+        "supports": [
+          "30249",
+          "30250"
+        ]
       },
-      "targetNames": [
-        "마칭리키",
-        "마칭팔코",
-        "근성트레센드",
-        "파워부에나"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1220,13 +1250,14 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "109001"
+        ],
+        "supports": [
+          "30252"
+        ]
       },
-      "targetNames": [
-        "베르시나",
-        "근성스즈카"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1248,12 +1279,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "113201"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "러브즈 온리 유"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1275,15 +1306,16 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "108602",
+          "111002"
+        ],
+        "supports": [
+          "30253",
+          "30254"
+        ]
       },
-      "targetNames": [
-        "웨딩모누",
-        "세자리오",
-        "스피드 라크",
-        "지능 데어링하트"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1305,12 +1337,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "113301"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "크로노제네시스"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1332,13 +1364,15 @@
       "freePulls": 80,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "104003"
+        ],
+        "supports": [
+          "30256",
+          "30257"
+        ]
       },
-      "targetNames": [
-        "무인도 골드시티",
-        "파마모+터커 브라인"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1360,13 +1394,14 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "103103"
+        ],
+        "supports": [
+          "30258"
+        ]
       },
-      "targetNames": [
-        "무인도 후진",
-        "스태라이언"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1388,12 +1423,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "111301"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "판도라"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1415,15 +1450,16 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "108802",
+          "108902"
+        ],
+        "supports": [
+          "30261",
+          "30262"
+        ]
       },
-      "targetNames": [
-        "수크라",
-        "수봇치",
-        "능사과",
-        "스태두라"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1445,12 +1481,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "109102"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "수비블"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1472,14 +1508,15 @@
       "freePulls": 100,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "109701"
+        ],
+        "supports": [
+          "30265",
+          "30264"
+        ]
       },
-      "targetNames": [
-        "스틸인러브",
-        "쓰굴비",
-        "근배겨"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1501,15 +1538,16 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "109302",
+          "110602"
+        ],
+        "supports": [
+          "30267",
+          "30268"
+        ]
       },
-      "targetNames": [
-        "합창단케이에스",
-        "합창단미라코",
-        "스피드 칼스톤",
-        "지능 듀랜달"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1531,13 +1569,14 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "108101"
+        ],
+        "supports": [
+          "30270"
+        ]
       },
-      "targetNames": [
-        "에스푸아르 시티",
-        "근성 루비"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1559,12 +1598,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "109501"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "빌리브"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1586,15 +1625,16 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "102802",
+          "105502"
+        ],
+        "supports": [
+          "30271",
+          "30272"
+        ]
       },
-      "targetNames": [
-        "할보노",
-        "할마블",
-        "근성 후지",
-        "스피드 에이신v2"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1616,13 +1656,14 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "104803"
+        ],
+        "supports": [
+          "30274"
+        ]
       },
-      "targetNames": [
-        "할조던",
-        "스태부케"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1644,13 +1685,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "109201"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "단츠",
-        "복개(복각)"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1672,14 +1712,15 @@
       "freePulls": 80,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "108002"
+        ],
+        "supports": [
+          "30275",
+          "30276"
+        ]
       },
-      "targetNames": [
-        "온천 트래센드",
-        "스피드테이오",
-        "키요코(친구카드)"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1701,13 +1742,14 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "110002"
+        ],
+        "supports": [
+          "30277"
+        ]
       },
-      "targetNames": [
-        "온천 어큐트",
-        "파워 부르봉"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1729,12 +1771,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "111401"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "부에나 비스타"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1756,15 +1798,16 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "104902",
+          "111902"
+        ],
+        "supports": [
+          "30278",
+          "30279"
+        ]
       },
-      "targetNames": [
-        "클페스타",
-        "클저니",
-        "스태고루시",
-        "스태페노메노"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1786,13 +1829,14 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "100603"
+        ],
+        "supports": [
+          "30281"
+        ]
       },
-      "targetNames": [
-        "신데구리",
-        "스태 이나리 원"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1814,12 +1858,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "113501"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "스테이 골드"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1841,15 +1885,16 @@
       "freePulls": 100,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "106302",
+          "107602"
+        ],
+        "supports": [
+          "30282",
+          "30283"
+        ]
       },
-      "targetNames": [
-        "신년이쿠노",
-        "신년로렐",
-        "스피드 동탄",
-        "파워 파인"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1871,13 +1916,14 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "112402"
+        ],
+        "supports": [
+          "30285"
+        ]
       },
-      "targetNames": [
-        "새해 버블검",
-        "근성 킹"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1899,12 +1945,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "113701"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "키세키"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1926,15 +1972,16 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "101003",
+          "110202"
+        ],
+        "supports": [
+          "30286",
+          "30287"
+        ]
       },
-      "targetNames": [
-        "발렌타이키",
-        "발렌사오어",
-        "스피드후쿠",
-        "파워유니"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1956,12 +2003,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "110301"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "로이스 앤 로이스"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -1983,13 +2030,14 @@
       "freePulls": 120,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "112901"
+        ],
+        "supports": [
+          "30289"
+        ]
       },
-      "targetNames": [
-        "아몬드아이",
-        "지능 포에버영"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -2011,13 +2059,14 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "113202"
+        ],
+        "supports": [
+          "30292"
+        ]
       },
-      "targetNames": [
-        "러브즈 온리 유",
-        "스피드 마르슈 로렌"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -2039,12 +2088,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "114301"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "빅투아르 피사"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -2066,15 +2115,16 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "104103",
+          "108202"
+        ],
+        "supports": [
+          "30293",
+          "30294"
+        ]
       },
-      "targetNames": [
-        "무도회박신",
-        "무도회후짱",
-        "근성 데어링택트",
-        "근성 데어링하트"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -2096,13 +2146,14 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "113001"
+        ],
+        "supports": [
+          "30296"
+        ]
       },
-      "targetNames": [
-        "럭키 라일락",
-        "근성 마짱"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -2124,12 +2175,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "111801"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "어드마이어 그루브"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -2151,15 +2202,16 @@
       "freePulls": 80,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "109402",
+          "100503"
+        ],
+        "supports": [
+          "30297",
+          "30298"
+        ]
       },
-      "targetNames": [
-        "응원단 포켓",
-        "후지",
-        "파워 디지털",
-        "스피드 탭 댄스 시티"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -2181,13 +2233,14 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "111201"
+        ],
+        "supports": [
+          "30300"
+        ]
       },
-      "targetNames": [
-        "데어링 하트",
-        "스태 치요노 오"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -2209,12 +2262,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "113601"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "레드 디자이어"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -2236,15 +2289,16 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "102503",
+          "111602"
+        ],
+        "supports": [
+          "30301",
+          "30302"
+        ]
       },
-      "targetNames": [
-        "웨딩 카페",
-        "젠틸",
-        "파워 그랑",
-        "스피드 다이아"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -2266,12 +2320,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "113401"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "카렌 부케도르"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -2293,14 +2347,15 @@
       "freePulls": 80,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "107703"
+        ],
+        "supports": [
+          "30304",
+          "30305"
+        ]
       },
-      "targetNames": [
-        "라멘 탑로드",
-        "스태 도토",
-        "친구 타즈나"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -2322,13 +2377,14 @@
       "freePulls": 0,
       "select": false,
       "targets": {
-        "cards": [],
-        "supports": []
+        "cards": [
+          "102203"
+        ],
+        "supports": [
+          "30306"
+        ]
       },
-      "targetNames": [
-        "라멘 파인모션",
-        "지능 네이처"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {
@@ -2350,12 +2406,12 @@
       "freePulls": 0,
       "select": true,
       "targets": {
-        "cards": [],
+        "cards": [
+          "114501"
+        ],
         "supports": []
       },
-      "targetNames": [
-        "룰러쉽"
-      ],
+      "targetNames": [],
       "note": null,
       "sources": [
         {

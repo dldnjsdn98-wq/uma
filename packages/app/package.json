@@ -28,6 +28,7 @@
     "@uma/feature-deck": "workspace:*",
     "@uma/feature-guides": "workspace:*",
     "@uma/feature-future": "workspace:*",
-    "@uma/feature-receipts": "workspace:*"
+    "@uma/feature-receipts": "workspace:*",
+    "@uma/feature-skill-budget": "workspace:*"
   }
 }
