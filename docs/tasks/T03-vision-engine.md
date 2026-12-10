@@ -37,7 +37,7 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 - 내놓음: Worker 프로토콜, FeatureMatcher, OcrEngine, stitch API — T04, T11, T12, T13, T15가 사용
 - 받음: `imports.openWithImages({ images })` — 사진 보유 등록 화면이 넘겨받은 media를 계속 쓰는 동안 `media.retain(id, owner)`를 직접 호출하고, 다 쓰면(사진 빼기·화면 비우기) `media.release(id, owner)`를 호출한다(T10 PR #7, packages/storage/README.md "사진(media)"). `_media.*` store는 FeatureModule.storage에 넣지 않는다. 소유자 이름은 `imports:<사진 id>`(구현, `state.ts` `addFromMedia`)
-- 씀: `collection.applyOwnership`(서포트 `limitBreak: null`), 내보내기는 T02 `ownership.all()` → `ownershipToJson`(T02 병합 후 연결)
+- 씀: `collection.applyOwnership`(서포트 `limitBreak: null`), 내보내기는 T02 `ownership.all()` → `ownershipToJson`(연결됨)
 
 ## 완료 기준
 
@@ -87,4 +87,4 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - **사진 제거**: 결과를 사진별로 보관하고 화면은 후보 id로 중복을 뺀다. 같은 후보가 다른 사진에도 있으면 사진을 빼도 다른 사진의 행이 남는다.
 - **기능 id = `imports`**: 등록표 검사가 intent 접두어(`imports.openWithImages`)와 기능 id가 같기를 요구한다. 경로는 `/import`.
 - **서포트 돌파**: 사진 인식은 돌파를 모르므로 `limitBreak: null`로 보낸다(총괄 확정 병합 규칙: null이면 기존 보유는 그대로).
-- **후속 연결**: JSON 내보내기는 T02 `ownership.all()` 병합 후 연결한다(`EXPORT_ENABLED`, 그 전에는 버튼 숨김). `imports.openWithImages`는 T10 병합 뒤 main merge에서 연결했다: `retain(id, 'imports:<사진 id>')` → `get` → 사진 빼기·화면 비우기 때 `release`.
+- **후속 연결**: JSON 내보내기는 T02 병합 뒤 후속 PR에서 `ownershipToJson(ownership.all())`로 연결했다(파일 이름 `보유목록-<KST 날짜>.json`, SSR 서포트만). `imports.openWithImages`는 T10 병합 뒤 main merge에서 연결했다: `retain(id, 'imports:<사진 id>')` → `get` → 사진 빼기·화면 비우기 때 `release`.
