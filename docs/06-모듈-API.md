@@ -173,6 +173,9 @@
 |---|---|---|---|---|
 | `goal.setActive` | `{ goalId } \| { race }` | `void` | goal | 구현(타입) |
 | `collection.applyOwnership` | `{ cards: string[], supports: { id, limitBreak }[] }` | `{ added, changed }` | collection | 구현(타입) |
+
+> `applyOwnership` 병합 규칙(총괄 확정): 합집합이라 기존 보유를 지우지 않는다. `limitBreak`가 숫자면 기존 값과 비교해 큰 값을 남긴다(게임에서 돌파는 줄지 않음). `null`은 "돌파 모름"이다. 이미 보유한 카드면 기존 돌파를 그대로 두고, 새 카드면 돌파를 `null`(미입력)로 저장한다. 화면은 미입력 표시를 하고, 계산은 0돌로 본다. 사용자가 보유 화면에서 직접 고친 값은 그대로 덮어쓴다(이 intent와 별개).
+
 | `imports.openWithImages` | `{ images: MediaId[] }` | `void` | import | 구현(타입) |
 | `factors.addIndividual` | `{ images?: MediaId[], factors?: FactorEntry[], source }` | `{ individualId }` | factors | 구현(타입) |
 | `receipts.openWithImages` | `{ images: MediaId[], returnTo? }` | `{ composite?: MediaId }` | receipts | 구현(타입) |
