@@ -11,6 +11,7 @@ export const m = {
   none: '목표가 없어요',
   noneHint: '대회나 레이스를 고르면 스킬 우선순위와 균형 규칙이 만들어져요',
   create: '새 목표',
+  fromGuide: '공략에서 시작',
   edit: '수정',
   remove: '삭제',
   removeConfirm: (name: string) => `'${name}' 목표를 삭제할까요?`,

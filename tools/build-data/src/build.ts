@@ -28,6 +28,14 @@ import { fitKrJpOffset } from './steps/offset';
 import { applyOverrides } from './steps/overrides';
 import { buildFuture, cardNames } from './steps/future';
 import { buildTrainingEvents } from './steps/training-events';
+import {
+  checkGuide,
+  convertLegacyCampaign,
+  convertLegacyRevision,
+  guideEntry,
+  readAuthoredGuides,
+  type GuideRefs,
+} from './steps/guides';
 
 export interface OutFile {
   path: string;
@@ -338,36 +346,40 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
     items: [{ courseKey: m.courseKey, file: marginsPath(m.courseKey), rows: m.items.length }],
   });
 
-  // ── 공략 ──────────────────────────────────────────────
-  const cm39 = legacy('cm39-guide.json');
-  const leader = legacy('leader-guide-6191261.json');
-  const guides = [
-    {
-      key: `${cm39.event}/campaign`,
-      eventId: cm39.event,
-      kind: 'campaign' as const,
-      title: '대회 공략(주자·그룹·인자작 서포트)',
-      body: cm39,
-      checkedAt: cm39.checkedAt,
-      sources: cm39.sources ?? [],
-    },
-    {
-      key: `${leader.scope.event}/revision-${leader.id.replace(/^\D+-/, '')}`,
-      eventId: leader.scope.event,
-      kind: 'revision' as const,
-      title: leader.title,
-      body: leader,
-      checkedAt: leader.checkedAt,
-      sources: [leader.source],
-    },
-  ];
-  for (const g of guides) {
-    emit(
-      guidePath(g.key),
-      S.GuideFile,
-      { schemaVersion: 1, key: g.key, eventId: g.eventId, kind: g.kind, body: g.body },
-      { items: null },
-    );
+  // ── 공략(T08) ─────────────────────────────────────────
+  // legacy 공략 2종은 변환하고, sources/guides/{eventId}/{slug}.json(직접 작성)을 모은다.
+  // 같은 키면 직접 작성한 파일이 이긴다. 매니페스트는 키 순서.
+  const guideRefs: GuideRefs = {
+    competitions: new Set(competitions.map((c) => c.id)),
+    cards: new Set(cat.cards.map((c) => c.id)),
+    supports: new Set(cat.supports.map((c) => c.id)),
+    skills: new Set(sk.index.map((x) => x.id)),
+  };
+  const guideInputs = new Map<string, { value: unknown; where: string }>();
+  for (const [f, convert] of [
+    ['cm39-guide.json', convertLegacyCampaign],
+    ['leader-guide-6191261.json', convertLegacyRevision],
+  ] as const) {
+    const g = convert(legacy(f));
+    guideInputs.set(g.key, { value: g, where: `legacy/${f}` });
+  }
+  for (const a of readAuthoredGuides(path.join(SOURCES, 'guides')))
+    guideInputs.set(a.key, { value: a.value, where: path.relative(SOURCES, a.file) });
+  const guides: S.GuideFile[] = [];
+  for (const [key, { value, where }] of [...guideInputs].sort(([a], [b]) => cmpStr(a, b))) {
+    const parsed = S.GuideFile.safeParse(value);
+    if (!parsed.success)
+      throw new Error(
+        `공략 형식 오류: ${where}\n${parsed.error.issues
+          .slice(0, 10)
+          .map((i) => `  ${i.path.join('.')}: ${i.message}`)
+          .join('\n')}`,
+      );
+    if (parsed.data.key !== key) throw new Error(`공략 ${where}: key는 파일 경로와 같은 '${key}'`);
+    const errors = checkGuide(parsed.data, guideRefs);
+    if (errors.length) throw new Error(errors.join('\n'));
+    guides.push(parsed.data);
+    emit(guidePath(key), S.GuideFile, parsed.data, { items: null });
   }
   emit(
     'guides/manifest.json',
@@ -376,17 +388,11 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
       schemaVersion: 1,
       meta: {
         sources: [{ name: '커뮤니티 공략(디시 우마무스메 갤러리 등)' }],
-        notes: ['본문 구조는 공략 종류마다 다르다(T08에서 일반화)'],
+        notes: [
+          '공략 본문은 GuideFile v2. 새 공략은 tools/build-data/sources/guides/{eventId}/{slug}.json에 추가(packages/features/guides/README.md)',
+        ],
       },
-      items: guides.map((g) => ({
-        key: g.key,
-        eventId: g.eventId,
-        kind: g.kind,
-        title: g.title,
-        file: guidePath(g.key),
-        checkedAt: g.checkedAt ?? null,
-        sources: g.sources,
-      })),
+      items: guides.map((g) => guideEntry(g, guidePath(g.key))),
     },
     { pretty: true },
   );
