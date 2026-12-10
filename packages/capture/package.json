@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./profiles/default.json": "./profiles/default.json"
+    "./profiles/default.json": "./profiles/default.json",
+    "./android": "./src/android.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

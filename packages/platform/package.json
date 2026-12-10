@@ -5,12 +5,16 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./bridge": "./src/bridge.ts"
+    "./bridge": "./src/bridge.ts",
+    "./android-bridge": "./src/android-bridge.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@uma/schema": "workspace:*"
+    "@uma/capture": "workspace:*",
+    "@uma/core": "workspace:*",
+    "@uma/schema": "workspace:*",
+    "@uma/vision": "workspace:*"
   }
 }

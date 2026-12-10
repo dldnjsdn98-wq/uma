@@ -1,0 +1,94 @@
+package kr.gongbang.uma.overlay
+
+import android.os.Handler
+import android.os.Looper
+import androidx.activity.result.ActivityResult
+import com.getcapacitor.JSObject
+import com.getcapacitor.Plugin
+import com.getcapacitor.PluginCall
+import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.ActivityCallback
+import com.getcapacitor.annotation.CapacitorPlugin
+
+/** JS ↔ 떠 있는 버블·패널(@uma/platform AndroidOverlayBridge). 창 조작은 모두 메인 스레드에서 한다. */
+@CapacitorPlugin(name = "Overlay")
+class OverlayPlugin : Plugin() {
+    private val main = Handler(Looper.getMainLooper())
+
+    override fun load() {
+        OverlayController.onPanelMessage = { json ->
+            notifyListeners("message", JSObject().put("message", json))
+        }
+    }
+
+    override fun handleOnDestroy() {
+        OverlayController.onPanelMessage = null
+    }
+
+    private fun ui(call: PluginCall, block: () -> Unit) {
+        main.post {
+            try {
+                block()
+            } catch (e: Exception) {
+                call.reject(e.message ?: "overlay", e)
+            }
+        }
+    }
+
+    private fun stateObject() = JSObject()
+        .put("permitted", OverlayController.permitted(context))
+        .put("shown", OverlayController.shown)
+        .put("expanded", OverlayController.isExpanded)
+
+    @PluginMethod
+    fun state(call: PluginCall) = ui(call) { call.resolve(stateObject()) }
+
+    @PluginMethod
+    fun requestPermission(call: PluginCall) {
+        if (OverlayController.permitted(context)) {
+            call.resolve(JSObject().put("permitted", true))
+            return
+        }
+        startActivityForResult(call, OverlayController.permissionIntent(context), "onPermission")
+    }
+
+    @ActivityCallback
+    private fun onPermission(call: PluginCall?, result: ActivityResult) {
+        call?.resolve(JSObject().put("permitted", OverlayController.permitted(context)))
+    }
+
+    @PluginMethod
+    fun show(call: PluginCall) = ui(call) {
+        call.resolve(JSObject().put("shown", OverlayController.show(context)))
+    }
+
+    @PluginMethod
+    fun hide(call: PluginCall) = ui(call) {
+        OverlayController.hide()
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun setBadge(call: PluginCall) = ui(call) {
+        OverlayController.setBadge(call.getString("text"))
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun setExpanded(call: PluginCall) = ui(call) {
+        OverlayController.setExpanded(call.getBoolean("expanded", false) == true)
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun setOpacity(call: PluginCall) = ui(call) {
+        OverlayController.setOpacity((call.getDouble("opacity") ?: 1.0).toFloat())
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun post(call: PluginCall) = ui(call) {
+        call.getString("message")?.let { OverlayController.postToPanel(it) }
+        call.resolve()
+    }
+}

@@ -1,0 +1,27 @@
+/* 배치만(docs/05 10.2). 패널 WebView 전체를 채운다 */
+html,
+body,
+#overlay {
+  height: 100%;
+}
+.android-panel {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100%;
+}
+.android-panel__head {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-2);
+  padding: var(--uma-space-2) var(--uma-space-3);
+}
+.android-panel__actions {
+  display: inline-flex;
+  margin-inline-start: auto;
+}
+.android-panel__slot {
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: var(--uma-space-3);
+}

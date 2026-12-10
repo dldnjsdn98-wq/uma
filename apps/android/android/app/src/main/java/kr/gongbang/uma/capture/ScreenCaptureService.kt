@@ -1,0 +1,298 @@
+package kr.gongbang.uma.capture
+
+import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.ImageReader
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.os.SystemClock
+import android.util.Base64
+import android.util.Log
+import android.view.WindowManager
+import androidx.core.app.NotificationCompat
+import androidx.core.content.IntentCompat
+import java.io.ByteArrayOutputStream
+import kr.gongbang.uma.MainActivity
+import kr.gongbang.uma.R
+
+/**
+ * 화면 캡처 포그라운드 서비스(type mediaProjection, 상시 알림).
+ * MediaProjection → 축소한 VirtualDisplay → ImageReader → FrameGate(초당 fps장, 변화 없으면 건너뜀)
+ * → JPEG/PNG 인코딩 → CaptureSession.mailbox(메모리 한 장). 파일로 저장하거나 네트워크로 보내지 않는다.
+ *
+ * Android 14+: 허락(createScreenCaptureIntent)은 세션마다 받고, startForeground(type mediaProjection)를
+ * 허락 뒤·getMediaProjection 전에 부른다. 콜백을 등록한 뒤에 VirtualDisplay를 만든다.
+ */
+class ScreenCaptureService : Service() {
+    private var thread: HandlerThread? = null
+    private var handler: Handler? = null
+    private var projection: MediaProjection? = null
+    private var display: VirtualDisplay? = null
+    private var reader: ImageReader? = null
+    private var gate: FrameGate? = null
+    private var opts = CaptureOptions()
+    private var startedAt = 0L
+    private var padded: Bitmap? = null
+    /** 단일 앱 캡처(Android 14+)에서 알려 준 내용 크기. 없으면 화면 크기 */
+    private var contentSize: Pair<Int, Int>? = null
+    private var endReason = "stopped"
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent == null || intent.action == ACTION_STOP) {
+            endReason = if (intent?.getBooleanExtra(EXTRA_FROM_APP, false) == true) "stopped" else "ended"
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (projection != null) return START_NOT_STICKY // 이미 캡처 중
+        val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
+        val data = IntentCompat.getParcelableExtra(intent, EXTRA_DATA, Intent::class.java)
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            endReason = "error"
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        opts = CaptureOptions.readFrom(intent)
+        try {
+            startForeground(NOTIFICATION_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            begin(resultCode, data)
+        } catch (e: Exception) {
+            Log.e(TAG, "capture start failed", e)
+            endReason = "error"
+            stopSelf()
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun begin(resultCode: Int, data: Intent) {
+        val t = HandlerThread("uma-capture").also { it.start() }
+        thread = t
+        val h = Handler(t.looper)
+        handler = h
+        gate = FrameGate(opts.fps, opts.diffThreshold, opts.keepAliveMs)
+        val mpm = getSystemService(MediaProjectionManager::class.java)
+        val mp = mpm.getMediaProjection(resultCode, data) ?: throw IllegalStateException("no projection")
+        projection = mp
+        mp.registerCallback(
+            object : MediaProjection.Callback() {
+                override fun onStop() {
+                    // 사용자가 시스템 UI에서 공유를 멈추거나 다른 앱이 캡처를 가져감
+                    if (endReason == "stopped") endReason = "ended"
+                    stopSelf()
+                }
+
+                override fun onCapturedContentResize(width: Int, height: Int) {
+                    contentSize = width to height
+                    h.post { resize() }
+                }
+            },
+            h,
+        )
+        startedAt = SystemClock.elapsedRealtime()
+        CaptureSession.started()
+        val (w, h2) = targetSize()
+        val r = newReader(w, h2)
+        reader = r
+        display = mp.createVirtualDisplay(
+            "uma-capture",
+            w,
+            h2,
+            resources.displayMetrics.densityDpi,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+            r.surface,
+            null,
+            h,
+        )
+        scheduleKeepAlive()
+    }
+
+    private fun screenSize(): Pair<Int, Int> {
+        contentSize?.let { return it }
+        val wm = getSystemService(WindowManager::class.java)
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val b = wm.currentWindowMetrics.bounds
+            b.width() to b.height()
+        } else {
+            val m = android.util.DisplayMetrics()
+            @Suppress("DEPRECATION")
+            wm.defaultDisplay.getRealMetrics(m)
+            m.widthPixels to m.heightPixels
+        }
+    }
+
+    private fun targetSize(): Pair<Int, Int> {
+        val (sw, sh) = screenSize()
+        return FrameGate.scaledSize(sw, sh, opts.maxWidth)
+    }
+
+    private fun newReader(w: Int, h: Int): ImageReader =
+        ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2).also {
+            it.setOnImageAvailableListener({ r -> onImage(r) }, handler)
+        }
+
+    /** 화면 회전·단일 앱 크기 변화: 같은 VirtualDisplay를 새 크기·새 ImageReader로 바꾼다 */
+    private fun resize() {
+        val d = display ?: return
+        val (w, h) = targetSize()
+        val old = reader
+        if (old != null && old.width == w && old.height == h) return
+        val r = newReader(w, h)
+        reader = r
+        d.resize(w, h, resources.displayMetrics.densityDpi)
+        d.surface = r.surface
+        old?.close()
+        padded = null
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        handler?.post { resize() }
+    }
+
+    private fun onImage(r: ImageReader) {
+        val image = try {
+            r.acquireLatestImage()
+        } catch (e: IllegalStateException) {
+            null
+        } ?: return
+        image.use { img ->
+            val g = gate ?: return
+            val now = SystemClock.elapsedRealtime()
+            if (g.tooSoon(now)) return
+            val plane = img.planes[0]
+            val pixelStride = plane.pixelStride
+            val rowPx = plane.rowStride / pixelStride
+            val w = img.width
+            val h = img.height
+            var bmp = padded
+            if (bmp == null || bmp.width != rowPx || bmp.height != h) {
+                bmp = Bitmap.createBitmap(rowPx, h, Bitmap.Config.ARGB_8888)
+                padded = bmp
+            }
+            plane.buffer.rewind()
+            bmp.copyPixelsFromBuffer(plane.buffer)
+            val small = Bitmap.createScaledBitmap(bmp, FrameGate.SIG * rowPx / w, FrameGate.SIG, true)
+            val px = IntArray(FrameGate.SIG * FrameGate.SIG)
+            small.getPixels(px, 0, FrameGate.SIG, 0, 0, FrameGate.SIG, FrameGate.SIG)
+            small.recycle()
+            if (!g.offer(now, FrameGate.signature(px, FrameGate.SIG, FrameGate.SIG))) return
+            val frame = if (rowPx == w) bmp else Bitmap.createBitmap(bmp, 0, 0, w, h)
+            val out = ByteArrayOutputStream(64 * 1024)
+            frame.compress(if (opts.png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, opts.quality, out)
+            if (frame !== bmp) frame.recycle()
+            CaptureSession.mailbox.publish(
+                now - startedAt,
+                w,
+                h,
+                if (opts.png) "image/png" else "image/jpeg",
+                Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP),
+            )
+        }
+    }
+
+    /** 화면이 멈추면 새 그림이 오지 않는다: keepAliveMs마다 마지막 프레임을 다시 올린다(다수결 표) */
+    private fun scheduleKeepAlive() {
+        val h = handler ?: return
+        h.postDelayed(
+            object : Runnable {
+                override fun run() {
+                    val g = gate ?: return
+                    val now = SystemClock.elapsedRealtime()
+                    if (g.keepAliveDue(now) && CaptureSession.mailbox.republish(now - startedAt) != null) g.markSent(now)
+                    h.postDelayed(this, opts.keepAliveMs / 2)
+                }
+            },
+            opts.keepAliveMs,
+        )
+    }
+
+    private fun buildNotification(): Notification {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, getString(R.string.capture_channel), NotificationManager.IMPORTANCE_LOW),
+        )
+        val open = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        val stop = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_capture)
+            .setContentTitle(getString(R.string.capture_running))
+            .setContentIntent(open)
+            .addAction(0, getString(R.string.capture_stop), stop)
+            .setOngoing(true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .build()
+    }
+
+    override fun onDestroy() {
+        handler?.removeCallbacksAndMessages(null)
+        try {
+            display?.release()
+            reader?.close()
+            projection?.stop()
+        } catch (e: Exception) {
+            Log.w(TAG, "release", e)
+        }
+        display = null
+        reader = null
+        projection = null
+        padded = null
+        thread?.quitSafely()
+        thread = null
+        CaptureSession.ended(endReason)
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val TAG = "UmaCapture"
+        private const val CHANNEL_ID = "capture"
+        private const val NOTIFICATION_ID = 0x7519
+        const val ACTION_START = "kr.gongbang.uma.capture.START"
+        const val ACTION_STOP = "kr.gongbang.uma.capture.STOP"
+        const val EXTRA_RESULT_CODE = "resultCode"
+        const val EXTRA_DATA = "data"
+        const val EXTRA_FROM_APP = "fromApp"
+
+        fun start(ctx: Context, resultCode: Int, data: Intent, opts: CaptureOptions) {
+            val i = Intent(ctx, ScreenCaptureService::class.java)
+                .setAction(ACTION_START)
+                .putExtra(EXTRA_RESULT_CODE, resultCode)
+                .putExtra(EXTRA_DATA, data)
+            ctx.startForegroundService(opts.writeTo(i))
+        }
+
+        fun stop(ctx: Context) {
+            if (!CaptureSession.running && !CaptureSession.pending) return
+            ctx.startService(
+                Intent(ctx, ScreenCaptureService::class.java).setAction(ACTION_STOP).putExtra(EXTRA_FROM_APP, true),
+            )
+        }
+    }
+}

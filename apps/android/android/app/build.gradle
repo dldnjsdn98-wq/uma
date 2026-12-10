@@ -1,0 +1,64 @@
+apply plugin: 'com.android.application'
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
+android {
+    namespace = "kr.gongbang.uma"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "kr.gongbang.uma"
+        minSdkVersion rootProject.ext.minSdkVersion
+        // CI가 실행 번호로 versionCode를 올린다(설치본 위에 덮어 설치할 수 있게)
+        versionCode Integer.parseInt(System.getenv("UMA_VERSION_CODE") ?: "1")
+        versionName System.getenv("UMA_VERSION_NAME") ?: "0.1.0-dev"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    // 개발용 서명 키: CI는 캐시한 키(처음엔 그때 만든 키)의 경로를 UMA_DEBUG_KEYSTORE로 넘긴다.
+    // 값이 없으면(로컬) 안드로이드 기본 debug 키를 쓴다. 키 파일·비밀번호는 커밋하지 않는다(개발 키라 고정값).
+    def devKeystore = System.getenv("UMA_DEBUG_KEYSTORE")
+    signingConfigs {
+        if (devKeystore) {
+            dev {
+                storeFile file(devKeystore)
+                storePassword "android"
+                keyAlias "androiddebugkey"
+                keyPassword "android"
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            if (devKeystore) signingConfig signingConfigs.dev
+        }
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation "androidx.webkit:webkit:$rootProject.ext.androidxWebkitVersion"
+    implementation "com.google.mlkit:text-recognition-korean:$rootProject.ext.mlkitKoreanVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'

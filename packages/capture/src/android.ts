@@ -1,0 +1,110 @@
+/**
+ * 안드로이드 FrameSource(T19). 네이티브 ScreenCapturePlugin(MediaProjection)이 축소·인코딩한 프레임을
+ * 당겨 오는 방식으로 받는다: 소비자가 다음 프레임을 요청할 때만 `nextFrame`을 부르고,
+ * 네이티브 쪽이 이미 화면 변화가 없으면 건너뛴다(초당 1~3장). 프레임은 메모리에서만 다루고 저장·전송하지 않는다.
+ *
+ * Capacitor에 의존하지 않도록 네이티브 다리는 `AndroidFramePort`로 받는다(@uma/platform의 android 구현이 만든다).
+ */
+import { base64ToBytes } from '@uma/core';
+import type { Frame, FrameBitmap, FrameSource, RgbaPixels } from '@uma/schema/capture';
+import { endedEmitter } from './sources.ts';
+
+/** 네이티브가 보내는 인코딩된 프레임 하나 */
+export interface AndroidEncodedFrame {
+  /** 캡처 세션 안 순번(1부터 증가, 건너뛴 프레임은 번호가 비지 않는다) */
+  seq: number;
+  /** 캡처 시작부터 지난 시간(ms) */
+  at: number;
+  width: number;
+  height: number;
+  /** 'image/jpeg' | 'image/png' | 'image/webp' */
+  mime: string;
+  /** base64 문자열 또는 바이트 */
+  data: string | Uint8Array;
+}
+
+export type AndroidEndReason = 'stopped' | 'ended' | 'error';
+
+/** 네이티브 캡처 다리(최소 모양) */
+export interface AndroidFramePort {
+  /** afterSeq보다 새 프레임을 timeoutMs까지 기다린다. 시간이 지나면 null, 세션이 끝났으면 null + onEnded */
+  nextFrame(req: { afterSeq: number; timeoutMs: number }): Promise<AndroidEncodedFrame | null>;
+  /** 캡처 세션을 끝낸다(포그라운드 서비스 종료) */
+  stop(): Promise<void> | void;
+  /** 네이티브가 스스로 끝냈을 때(사용자가 알림에서 중지·다른 앱이 캡처를 가져감·오류) */
+  onEnded?(cb: (reason: AndroidEndReason) => void): () => void;
+}
+
+export interface AndroidFrameSourceOptions {
+  label?: string;
+  /** nextFrame 한 번에 기다리는 시간(기본 1500ms) */
+  timeoutMs?: number;
+  /** 인코딩된 그림 → 프레임 그림. 기본: createImageBitmap(Blob) */
+  decode?: (bytes: Uint8Array, mime: string) => Promise<FrameBitmap | RgbaPixels>;
+}
+
+const defaultDecode = (bytes: Uint8Array, mime: string): Promise<FrameBitmap> =>
+  createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mime }));
+
+export function androidFrameSource(
+  port: AndroidFramePort,
+  opts: AndroidFrameSourceOptions = {},
+): FrameSource {
+  const timeoutMs = opts.timeoutMs ?? 1500;
+  const decode = opts.decode ?? defaultDecode;
+  const ended = endedEmitter();
+  let done: AndroidEndReason | null = null;
+  const finish = (reason: AndroidEndReason) => {
+    if (done) return;
+    done = reason;
+    ended.fire(reason);
+  };
+  const offNative = port.onEnded?.((r) => finish(r));
+
+  return {
+    kind: 'android',
+    label: opts.label ?? '폰 화면',
+    async *frames() {
+      let afterSeq = 0;
+      let index = 0;
+      while (!done) {
+        let f: AndroidEncodedFrame | null;
+        try {
+          f = await port.nextFrame({ afterSeq, timeoutMs });
+        } catch {
+          finish('error');
+          break;
+        }
+        if (done) break;
+        if (!f || f.seq <= afterSeq) continue;
+        afterSeq = f.seq;
+        const bytes = typeof f.data === 'string' ? base64ToBytes(f.data) : f.data;
+        let pixels: FrameBitmap | RgbaPixels;
+        try {
+          pixels = await decode(bytes, f.mime);
+        } catch {
+          continue; // 깨진 프레임은 건너뛴다
+        }
+        if (done) {
+          if ('close' in pixels) pixels.close();
+          break;
+        }
+        yield {
+          index: index++,
+          at: f.at,
+          width: pixels.width,
+          height: pixels.height,
+          pixels,
+        } satisfies Frame;
+      }
+      offNative?.();
+    },
+    stop() {
+      if (done) return;
+      finish('stopped');
+      offNative?.();
+      void Promise.resolve(port.stop()).catch(() => undefined);
+    },
+    onEnded: ended.on,
+  };
+}

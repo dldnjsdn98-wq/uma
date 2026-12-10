@@ -1,0 +1,11 @@
+/* 배치만(docs/05 10.2). 폰 세로 화면: 좌우 여백 + 안전 영역 */
+.android-setup {
+  display: grid;
+  gap: var(--uma-space-4);
+  padding: max(var(--uma-space-4), env(safe-area-inset-top)) var(--uma-space-4)
+    max(var(--uma-space-4), env(safe-area-inset-bottom));
+}
+.android-setup__foot {
+  display: flex;
+  justify-content: flex-end;
+}

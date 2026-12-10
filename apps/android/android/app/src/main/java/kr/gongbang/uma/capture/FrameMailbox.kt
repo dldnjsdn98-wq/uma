@@ -1,0 +1,101 @@
+package kr.gongbang.uma.capture
+
+/**
+ * 최신 프레임 한 장과 기다리는 요청들. JS가 `nextFrame(afterSeq)`로 당겨 가므로 버퍼를 쌓지 않는다:
+ * 처리가 밀리면 중간 프레임은 덮어써서 버린다. 안드로이드 API를 쓰지 않는다(JVM 단위 테스트).
+ */
+class FrameMailbox {
+    data class Frame(
+        val seq: Int,
+        val at: Long,
+        val width: Int,
+        val height: Int,
+        val mime: String,
+        val data: String,
+    )
+
+    class Waiter internal constructor(val afterSeq: Int, internal val cb: (Frame?) -> Unit) {
+        internal var done = false
+    }
+
+    private val lock = Any()
+    private var latest: Frame? = null
+    private var nextSeq = 1
+    private val waiters = ArrayList<Waiter>()
+
+    /** 새 캡처 세션: 순번을 1부터 다시 매기고, 남은 요청은 빈 값으로 끝낸다 */
+    fun reset() {
+        val pending = synchronized(lock) {
+            latest = null
+            nextSeq = 1
+            drain()
+        }
+        pending.forEach { it.cb(null) }
+    }
+
+    /** 프레임을 올린다(순번은 여기서 매긴다). 기다리던 요청에 바로 넘긴다 */
+    fun publish(at: Long, width: Int, height: Int, mime: String, data: String): Frame {
+        val (frame, ready) = synchronized(lock) {
+            val f = Frame(nextSeq++, at, width, height, mime, data)
+            latest = f
+            val ready = waiters.filter { it.afterSeq < f.seq }
+            ready.forEach { it.done = true }
+            waiters.removeAll(ready.toSet())
+            f to ready
+        }
+        ready.forEach { it.cb(frame) }
+        return frame
+    }
+
+    /** 마지막 프레임을 새 순번·시각으로 다시 올린다(화면이 멈췄을 때 keepAlive). 없으면 null */
+    fun republish(at: Long): Frame? {
+        val last = synchronized(lock) { latest } ?: return null
+        return publish(at, last.width, last.height, last.mime, last.data)
+    }
+
+    /**
+     * afterSeq보다 새 프레임이 있으면 바로 cb, 없으면 기다린다. 돌려준 Waiter로 시간 초과를 처리한다(timeout).
+     */
+    fun await(afterSeq: Int, cb: (Frame?) -> Unit): Waiter {
+        val w = Waiter(afterSeq, cb)
+        val now = synchronized(lock) {
+            val f = latest
+            if (f != null && f.seq > afterSeq) {
+                w.done = true
+                f
+            } else {
+                waiters.add(w)
+                null
+            }
+        }
+        if (now != null) cb(now)
+        return w
+    }
+
+    /** 아직 끝나지 않았으면 빈 값으로 끝낸다 */
+    fun timeout(w: Waiter) {
+        val fire = synchronized(lock) {
+            if (w.done) false else {
+                w.done = true
+                waiters.remove(w)
+                true
+            }
+        }
+        if (fire) w.cb(null)
+    }
+
+    /** 세션 종료: 기다리던 요청을 모두 빈 값으로 끝낸다 */
+    fun end() {
+        val pending = synchronized(lock) { drain() }
+        pending.forEach { it.cb(null) }
+    }
+
+    val waiting: Int get() = synchronized(lock) { waiters.size }
+
+    private fun drain(): List<Waiter> {
+        val all = waiters.toList()
+        all.forEach { it.done = true }
+        waiters.clear()
+        return all
+    }
+}

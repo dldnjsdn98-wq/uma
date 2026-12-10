@@ -6,6 +6,13 @@ export * from './types.ts';
 export type { DesktopBridge } from './bridge.ts';
 export { createWebPlatform, pickFiles, downloadBlob } from './web.ts';
 export { createElectronPlatform } from './electron.ts';
+export type * from './android-bridge.ts';
+export {
+  createAndroidPlatform,
+  createAndroidOcr,
+  ANDROID_CAPTURE_DEFAULTS,
+  type AndroidPlatformOptions,
+} from './android.ts';
 export { streamFrameSource, DISPLAY_MEDIA_CONSTRAINTS, isCaptureCancel } from './stream-source.ts';
 
 /** 실행 환경에 맞는 구현을 고른다. */

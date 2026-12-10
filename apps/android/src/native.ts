@@ -1,0 +1,117 @@
+/**
+ * Capacitor 플러그인(Kotlin, android/app/src/main/java/kr/gongbang/uma/) → AndroidBridge.
+ * 플러그인 이름은 Kotlin의 @CapacitorPlugin(name = ...)과 같아야 한다.
+ */
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import type { AndroidBridge, AndroidEncodedFrame } from '@uma/platform';
+
+type EndReason = 'stopped' | 'ended' | 'error';
+
+interface ScreenCapturePlugin {
+  start(opts: object): Promise<{ started: boolean }>;
+  nextFrame(req: { afterSeq: number; timeoutMs: number }): Promise<{ frame?: AndroidEncodedFrame }>;
+  stop(): Promise<void>;
+  isRunning(): Promise<{ running: boolean }>;
+  addListener(ev: 'ended', cb: (e: { reason: EndReason }) => void): Promise<PluginListenerHandle>;
+}
+
+interface OverlayPlugin {
+  state(): Promise<{ permitted: boolean; shown: boolean; expanded: boolean }>;
+  requestPermission(): Promise<{ permitted: boolean }>;
+  show(): Promise<{ shown: boolean }>;
+  hide(): Promise<void>;
+  setBadge(req: { text: string | null }): Promise<void>;
+  setExpanded(req: { expanded: boolean }): Promise<void>;
+  setOpacity(req: { opacity: number }): Promise<void>;
+  post(req: { message: string }): Promise<void>;
+  addListener(ev: 'message', cb: (e: { message: string }) => void): Promise<PluginListenerHandle>;
+}
+
+interface NativeOcrPlugin {
+  recognize(req: object): Promise<Awaited<ReturnType<AndroidBridge['ocr']['recognize']>>>;
+}
+
+interface DevicePlugin {
+  info(): Promise<{ appVersion: string; os: string }>;
+  permissions(): ReturnType<AndroidBridge['device']['permissions']>;
+  requestNotifications(): Promise<{ granted: boolean }>;
+  requestBatteryUnrestricted(): Promise<{ granted: boolean }>;
+  openAppSettings(): Promise<void>;
+  saveFile(req: { name: string; mime: string; data: string }): Promise<{ saved: boolean }>;
+  notify(req: { title: string; body?: string }): Promise<{ shown: boolean }>;
+}
+
+const ScreenCapture = registerPlugin<ScreenCapturePlugin>('ScreenCapture');
+const Overlay = registerPlugin<OverlayPlugin>('Overlay');
+const NativeOcr = registerPlugin<NativeOcrPlugin>('NativeOcr');
+const Device = registerPlugin<DevicePlugin>('Device');
+
+/** Capacitor 리스너(Promise 핸들)를 동기 해제 함수로 */
+function listen<T>(
+  add: (cb: (e: T) => void) => Promise<PluginListenerHandle>,
+  cb: (e: T) => void,
+): () => void {
+  let handle: PluginListenerHandle | null = null;
+  let off = false;
+  void add(cb).then((h) => {
+    if (off) void h.remove();
+    else handle = h;
+  });
+  return () => {
+    off = true;
+    void handle?.remove();
+  };
+}
+
+/** 네이티브 앱(안드로이드 WebView) 안에서 실행 중인지 */
+export const isNativeAndroid = (): boolean =>
+  Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+
+export async function createNativeBridge(): Promise<AndroidBridge> {
+  const info = await Device.info();
+  return {
+    appVersion: info.appVersion,
+    os: info.os,
+    capture: {
+      start: (opts) => ScreenCapture.start(opts ?? {}),
+      nextFrame: async (req) => (await ScreenCapture.nextFrame(req)).frame ?? null,
+      stop: () => ScreenCapture.stop(),
+      isRunning: async () => (await ScreenCapture.isRunning()).running,
+      onEnded: (cb) =>
+        listen<{ reason: EndReason }>(
+          (h) => ScreenCapture.addListener('ended', h),
+          (e) => cb(e.reason),
+        ),
+    },
+    overlay: {
+      state: () => Overlay.state(),
+      requestPermission: async () => (await Overlay.requestPermission()).permitted,
+      show: async () => (await Overlay.show()).shown,
+      hide: () => Overlay.hide(),
+      setBadge: (text) => Overlay.setBadge({ text }),
+      setExpanded: (expanded) => Overlay.setExpanded({ expanded }),
+      setOpacity: (opacity) => Overlay.setOpacity({ opacity }),
+      post: (message) => Overlay.post({ message: JSON.stringify(message) }),
+      onMessage: (cb) =>
+        listen<{ message: string }>(
+          (h) => Overlay.addListener('message', h),
+          (e) => {
+            try {
+              cb(JSON.parse(e.message));
+            } catch {
+              // 패널이 보낸 값이 JSON이 아니면 버린다
+            }
+          },
+        ),
+    },
+    ocr: { recognize: (req) => NativeOcr.recognize(req) },
+    device: {
+      permissions: () => Device.permissions(),
+      requestNotifications: async () => (await Device.requestNotifications()).granted,
+      requestBatteryUnrestricted: async () => (await Device.requestBatteryUnrestricted()).granted,
+      openAppSettings: () => Device.openAppSettings(),
+      saveFile: (req) => Device.saveFile(req),
+      notify: async (req) => (await Device.notify(req)).shown,
+    },
+  };
+}
