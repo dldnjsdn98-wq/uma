@@ -9,6 +9,7 @@ import screens from '@uma/feature-screens';
 import receipts from '@uma/feature-receipts';
 import skills from '@uma/feature-skills';
 import goal from '@uma/feature-goal';
+import deck from '@uma/feature-deck';
 import skillBudget from '@uma/feature-skill-budget';
 import guides from '@uma/feature-guides';
 
@@ -26,6 +27,7 @@ export const registry: readonly FeatureModule[] = [
   receipts,
   skills,
   goal,
+  deck,
   guides,
   future,
   skillBudget,

@@ -1,0 +1,255 @@
+// @vitest-environment jsdom
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { buildCatalogView } from '@uma/data';
+import { buildSkillIndex } from '@uma/domain/skills';
+import { initRuntime, intents, startFeatures } from '@uma/runtime';
+import type { Card, Support, SupportPerformanceSlim, SkillIndexItem } from '@uma/schema/data';
+import type { GoalProfile, SkillValuation } from '@uma/schema/goal';
+import { createMemoryBackend, createStorage } from '@uma/storage';
+import deck from './index.ts';
+import { deckState } from './actions.ts';
+import type { DeckData } from './data.ts';
+import { compareRows, computeDesign, type DesignContext } from './model.ts';
+import { SlotDrawer } from './SlotDrawer.tsx';
+import { DEFAULT_DECK_STATE, setSlot, toggleId, type DeckState } from './store.ts';
+
+afterEach(cleanup);
+
+// ─── 작은 데이터 ─────────────────────────────────────
+const file = <T,>(items: T[]) => ({ schemaVersion: 1 as const, meta: { sources: [] }, items });
+const dates = { krDate: '2022-06-20', krEstimated: null, jpDate: '2021-02-24' };
+function support(id: string, hint: string[], over: Partial<Support> = {}): Support {
+  return {
+    id,
+    characterId: `20${id.slice(-2)}`,
+    name: `서포트${id}`,
+    title: '[테스트]',
+    nameJa: id,
+    titleJa: '',
+    rarity: 3,
+    type: 'speed',
+    hintSkills: hint,
+    eventSkills: [],
+    dates,
+    ...over,
+  };
+}
+const card = (id: string, characterId: string, innate: string[] = []): Card =>
+  ({
+    id,
+    characterId,
+    name: `말${id}`,
+    title: '[의상]',
+    nameJa: id,
+    titleJa: '',
+    rarity: 3,
+    limited: false,
+    growth: { speed: 0, stamina: 0, power: 0, guts: 0, wit: 0 },
+    aptitudes: {},
+    skills: { unique: [], innate, awakening: [], event: [], evolution: [] },
+    dates,
+  }) as unknown as Card;
+const skill = (id: string): SkillIndexItem => ({
+  id,
+  name: `스킬${id}`,
+  localized: true,
+  rarity: 1,
+  category: 0,
+  inherited: false,
+  passive: false,
+  factorEligible: true,
+  cost: 100,
+  versions: [],
+  parents: [],
+  conditionGroups: [],
+  hintSupports: [],
+  eventSupports: [],
+});
+const perf = (id: string): SupportPerformanceSlim => {
+  const v = [1, 2, 3, 4, 5];
+  return {
+    id,
+    rarity: 3,
+    maxLevel: 50,
+    levels: [30, 35, 40, 45, 50],
+    values: Object.fromEntries(
+      [
+        'skillPt',
+        'hintLevel',
+        'hintRate',
+        'race',
+        'training',
+        'friendship',
+        'motivation',
+        'specialty',
+        'bond',
+        'initialPt',
+      ].map((k) => [k, v]),
+    ) as SupportPerformanceSlim['values'],
+  };
+};
+
+const supports = [support('30001', ['1']), support('30002', ['2']), support('30003', ['3'])];
+const data: DeckData = {
+  catalog: buildCatalogView({
+    cards: file([card('100101', '1001', ['3'])]),
+    supports: file(supports),
+    characters: file([]),
+  }),
+  index: buildSkillIndex(file(['1', '2', '3', '4'].map(skill))),
+  performance: supports.map((s) => perf(s.id)),
+};
+const valuation = (
+  skillId: string,
+  score: number,
+  grade: SkillValuation['grade'],
+): SkillValuation => ({
+  skillId,
+  judgement: { verdict: 'ok', reason: 'static-match', matches: 1, unknownKeys: [] },
+  suitable: true,
+  category: 'speed',
+  lateAccel: false,
+  recoveryPct: 0,
+  value: score,
+  source: 'heuristic',
+  confidence: 'estimated',
+  weight: 1,
+  score,
+  grade,
+  obtainable: true,
+  rank: 1,
+  zones: [],
+  reasons: [],
+});
+const profile = {
+  goal: {
+    id: 'g',
+    name: '목표',
+    target: { kind: 'competition', competitionId: 'cm1' },
+    pace: '2',
+    runnerCardId: null,
+  },
+  skills: [
+    valuation('1', 10, 'core'),
+    valuation('2', 3, 'nice'),
+    valuation('3', 8, 'core'),
+    valuation('4', 9, 'core'),
+  ],
+  statProfile: {
+    weights: { speed: 0.2, stamina: 0.2, power: 0.2, guts: 0.2, wit: 0.2 },
+    order: [],
+  },
+  balance: [],
+} as unknown as GoalProfile;
+const owned = new Set(['30001', '30002']);
+const ctxOf = (state: DeckState): DesignContext => ({
+  data,
+  profile,
+  state,
+  ownership: {
+    hasSupport: (id) => owned.has(id),
+    supportLB: (id) => (owned.has(id) ? 1 : undefined),
+  },
+  includeUpcoming: true,
+  today: '2026-12-10',
+  skillRequired: new Set(),
+  skillBookmarks: new Set(),
+});
+
+// ─── 기능 등록 ───────────────────────────────────────
+const platform = { kind: 'web', has: () => false } as unknown as Parameters<
+  typeof initRuntime
+>[0]['platform'];
+let stop = () => {};
+beforeAll(async () => {
+  initRuntime({ storage: createStorage(createMemoryBackend()), platform });
+  ({ stop } = await startFeatures([deck]));
+  await deckState.reload();
+});
+afterAll(() => stop());
+
+describe('계산(model)', () => {
+  it('목표 핵심 스킬을 덮는 덱과 확보 리포트', () => {
+    const d = computeDesign(ctxOf({ ...DEFAULT_DECK_STATE, trainee: '100101' }));
+    expect(d.trainee?.id).toBe('100101');
+    const ids = d.slots.flatMap((s) => (s ? [s.cardId] : []));
+    expect(ids.sort()).toEqual(['30001', '30002', '30003']);
+    // 30003의 스킬 3은 본체가 이미 가져 새 스킬이 아니다(성능으로 빈칸 채움, 현행)
+    expect(d.slots.find((s) => s?.cardId === '30003')!.reason).toBe('performance');
+    // 3: 본체 기본 스킬, 4: 어느 카드에도 없음
+    const status = Object.fromEntries(d.coverage.targets.map((t) => [t.skillId, t.status]));
+    expect(status).toEqual({ '1': 'deck', '3': 'body', '4': 'inherit' });
+    expect(d.coverage.ratio).toBeCloseTo(2 / 3);
+  });
+
+  it('직접 고정한 카드는 들어가고, 덮어쓰기 필수는 확보한다', () => {
+    const d = computeDesign(
+      ctxOf({
+        ...DEFAULT_DECK_STATE,
+        locked: setSlot(DEFAULT_DECK_STATE.locked, 5, '30003'),
+        required: ['2'],
+      }),
+    );
+    expect(d.slots[5]).toMatchObject({ cardId: '30003', reason: 'fixed', rental: true });
+    expect(d.missingRequired).toEqual([]);
+    expect(d.mustSkills.has('2')).toBe(true);
+  });
+
+  it('인자 비교: 우선 후보부터', () => {
+    const state = { ...DEFAULT_DECK_STATE, trainee: '100101' };
+    const ctx = ctxOf(state);
+    const rows = compareRows(ctx, computeDesign(ctx), 'priority');
+    expect(rows[0]!.benefit).toBe('priority');
+    expect(rows.find((r) => r.skillId === '4')!.benefit).toBe('no-route');
+  });
+
+  it('목록 도우미', () => {
+    expect(toggleId(['a'], 'b', true)).toEqual(['a', 'b']);
+    expect(setSlot(['a', 'b', null], 2, 'a')).toEqual([null, 'b', 'a']);
+  });
+});
+
+describe('intent deck.designFor', () => {
+  it('계획을 저장하고 고정 카드를 비운다', async () => {
+    await deckState.set({
+      ...DEFAULT_DECK_STATE,
+      locked: setSlot(DEFAULT_DECK_STATE.locked, 0, '30001'),
+    });
+    await intents.send('deck.designFor', { cardId: '100101', targetSkills: ['2', '2'] });
+    const s = deckState.value.value;
+    expect(s.plan).toEqual({ cardId: '100101', targetSkills: ['2'] });
+    expect(s.trainee).toBe('100101');
+    expect(s.locked.every((x) => x === null)).toBe(true);
+  });
+});
+
+/** 저장 상태가 바뀔 때마다 덱을 다시 계산해 그리는 화면(실제 페이지와 같은 흐름) */
+function Harness({ cardId }: { cardId: string }) {
+  const ctx = ctxOf(deckState.value.value);
+  return <SlotDrawer ctx={ctx} design={computeDesign(ctx)} cardId={cardId} onClose={() => {}} />;
+}
+
+describe('카드 상세(완료 기준 3)', () => {
+  it('필수·북마크를 체크해도 상세가 닫히지 않는다', async () => {
+    await deckState.set({ ...DEFAULT_DECK_STATE, trainee: '100101' });
+    render(<Harness cardId="30002" />);
+    expect(screen.getByText('서포트30002 [테스트]')).toBeTruthy();
+    const must = screen.getByLabelText('필수') as HTMLInputElement;
+    expect(must.checked).toBe(false);
+    await act(async () => {
+      fireEvent.click(must);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(deckState.value.value.required).toEqual(['2']);
+    // 다시 계산된 뒤에도 같은 패널이 열려 있고 체크가 반영돼 있다
+    expect(screen.getByText('서포트30002 [테스트]')).toBeTruthy();
+    expect((screen.getByLabelText('필수') as HTMLInputElement).checked).toBe(true);
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('북마크'));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(deckState.value.value.bookmarked).toEqual(['2']);
+    expect(screen.getByText('서포트30002 [테스트]')).toBeTruthy();
+  });
+});
