@@ -1,0 +1,58 @@
+/* 배치만(docs/05 10장): 색·글꼴·px 여백은 @uma/ui가 맡는다 */
+.guides-stack,
+.guides-detail,
+.guides-detail section,
+.guides-preset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-3);
+}
+.guides-stack {
+  gap: var(--uma-space-6);
+}
+.guides-detail {
+  gap: var(--uma-space-6);
+}
+.guides-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
+.guides-toolbar {
+  gap: var(--uma-space-3);
+}
+.guides-grow {
+  flex: 1 1 16rem;
+  min-width: 12rem;
+}
+.guides-select {
+  flex: 0 1 16rem;
+}
+.guides-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+  gap: var(--uma-space-4);
+  justify-items: center;
+}
+.guides-deck {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.75rem, 1fr));
+  gap: var(--uma-space-2);
+  justify-items: center;
+}
+.guides-text {
+  margin: 0;
+}
+.guides-list {
+  margin: 0;
+  padding-left: var(--uma-space-4);
+}
+.guides-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--uma-space-1);
+}
+.guides-links h2 {
+  margin: 0 0 var(--uma-space-2);
+}
