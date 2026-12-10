@@ -70,3 +70,4 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - electron-builder가 쓰는 `@peculiar/utils`가 `tslib`를 선언하지 않아 `pnpm-workspace.yaml`의 `packageExtensions`로 보탰다.
 - **릴리스 워크플로**: 태그 `v*` push일 때만 Releases에 올린다(`RELEASES_TOKEN` 없으면 아티팩트만). 패키징 설정을 바꾸는 PR에서는 올리지 않고 세 OS 설치본을 만들어 본다(완료 기준 1 확인용).
 - **웹 배포**: `deploy-web.yml` — main push 때 `wrangler pages deploy`. Cloudflare 비밀값이 없으면 빌드만 하고 건너뛴다. dist는 약 2,700개 파일·82MB로 Pages 한도(파일 2만 개, 파일당 25MiB) 안.
+- T10b가 폴더 종류에 `screenshots`를 더했다(`folders.choose/open('screenshots')`, 설정 `screenshotsDir`·`screenshotsSince`). 감시 처리기는 `apps/desktop/src/main/screenshot-watch.ts`, index.ts에는 등록 한 줄.
