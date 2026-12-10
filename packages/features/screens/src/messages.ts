@@ -53,6 +53,20 @@ export const m = {
     cancel: '취소',
     done: (n: number) => `${n}장 삭제됨`,
   },
+  folder: {
+    menu: '스크린샷 폴더',
+    auto: '자동 가져오기',
+    autoHelp:
+      '켜 두면 이 폴더에 새로 생긴 사진을 보관함에 넣어요. 하위 폴더와 켜기 전 사진은 넣지 않아요',
+    unset: '정하지 않음',
+    choose: '폴더 지정',
+    change: '바꾸기',
+    open: '열기',
+    needFolder: '폴더를 먼저 지정하세요',
+    chooseFailed: '폴더를 지정하지 못했어요',
+    openFailed: '폴더를 열지 못했어요',
+    imported: (n: number) => `폴더에서 ${n}장 추가됨`,
+  },
   lightbox: {
     prev: '이전 사진',
     next: '다음 사진',

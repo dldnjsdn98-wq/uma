@@ -10,6 +10,14 @@ export interface BridgeFileFilter {
   extensions: string[];
 }
 
+/** main이 보내는 새 스크린샷 한 장(경로 없음) */
+export interface BridgeWatchedFile {
+  name: string;
+  type: string;
+  data: ArrayBuffer;
+  lastModified: number;
+}
+
 export interface DesktopBridge {
   readonly appVersion: string;
   readonly os: string;
@@ -43,8 +51,12 @@ export interface DesktopBridge {
   };
   folders: {
     get(): Promise<AppFolders>;
-    choose(kind: 'data' | 'backup'): Promise<AppFolders | null>;
+    choose(kind: 'data' | 'backup' | 'screenshots'): Promise<AppFolders | null>;
     open(kind: AppFolderKind): Promise<void>;
+  };
+  /** 스크린샷 폴더 감시(T10b). 돌려준 함수로 멈춘다 */
+  folderWatch: {
+    start(onFiles: (files: BridgeWatchedFile[]) => void): () => void;
   };
 }
 
@@ -71,6 +83,10 @@ export const IPC = {
   foldersGet: 'uma:folders:get',
   foldersChoose: 'uma:folders:choose',
   foldersOpen: 'uma:folders:open',
+  folderWatchStart: 'uma:folder-watch:start',
+  folderWatchStop: 'uma:folder-watch:stop',
+  /** main → 렌더러 새 파일 알림 */
+  folderWatchFiles: 'uma:folder-watch:files',
 } as const;
 
 /** main이 preload에 앱 정보를 넘기는 명령줄 인자(sandbox preload는 app을 못 쓴다) */

@@ -1,7 +1,7 @@
 import { useComputed, useSignal } from '@preact/signals';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { IntentName, MediaId } from '@uma/schema';
-import { intents, usePlatform } from '@uma/runtime';
+import { intents, persisted, usePlatform } from '@uma/runtime';
 import {
   Badge,
   Button,
@@ -17,9 +17,11 @@ import {
   Input,
   PageHeader,
   Panel,
+  Popover,
   SearchInput,
   Segmented,
   Skeleton,
+  Switch,
   toast,
 } from '@uma/ui';
 import {
@@ -39,7 +41,13 @@ import {
   type ScreenSort,
 } from './query.ts';
 import { deps, entries, loaded } from './state.ts';
-import { MEMO_MAX, NAME_MAX, type ScreenEntry, type ScreenSource } from './store.ts';
+import {
+  folderImportStore,
+  MEMO_MAX,
+  NAME_MAX,
+  type ScreenEntry,
+  type ScreenSource,
+} from './store.ts';
 import { forgetThumb, useOriginal, useThumb } from './thumbs.ts';
 import './screens.css';
 
@@ -491,6 +499,90 @@ function Lightbox({
   );
 }
 
+// ─── 스크린샷 폴더(데스크톱) ───────────────────────────
+
+const folderSettings = persisted(folderImportStore);
+
+type PlatformFolders = NonNullable<ReturnType<typeof usePlatform>['folders']>;
+
+function FolderMenu({ folders }: { folders: PlatformFolders }) {
+  const [dir, setDir] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    let alive = true;
+    folders
+      .get()
+      .then((f) => alive && setDir(f.screenshots))
+      .catch(() => alive && setDir(null));
+    return () => {
+      alive = false;
+    };
+  }, [folders]);
+  const enabled = folderSettings.value.value.enabled;
+
+  const choose = () =>
+    folders
+      .choose('screenshots')
+      .then((f) => f && setDir(f.screenshots))
+      .catch(() => toast.error(m.folder.chooseFailed));
+  const setEnabled = (on: boolean) => {
+    if (on && !dir) {
+      toast.error(m.folder.needFolder);
+      return;
+    }
+    void folderSettings.update((s) => ({ ...s, enabled: on }));
+  };
+
+  return (
+    <Popover
+      align="end"
+      label={m.folder.menu}
+      trigger={
+        <IconButton
+          icon="import"
+          label={m.folder.menu}
+          variant={enabled ? 'secondary' : 'ghost'}
+          data-testid="screens-folder-menu"
+        />
+      }
+    >
+      <div class="screens-folder">
+        <div class="screens-folder__row">
+          <Switch checked={enabled} onChange={setEnabled} label={m.folder.auto} />
+          <HelpIcon>{m.folder.autoHelp}</HelpIcon>
+        </div>
+        <Field label={m.folder.menu}>
+          {(id) => (
+            <Input
+              id={id}
+              readOnly
+              value={dir ?? ''}
+              placeholder={m.folder.unset}
+              title={dir ?? ''}
+              onChange={() => {}}
+            />
+          )}
+        </Field>
+        <div class="screens-folder__row">
+          {dir && (
+            <Button
+              size="sm"
+              icon="external"
+              onClick={() =>
+                void folders.open('screenshots').catch(() => toast.error(m.folder.openFailed))
+              }
+            >
+              {m.folder.open}
+            </Button>
+          )}
+          <Button size="sm" onClick={() => void choose()}>
+            {dir ? m.folder.change : m.folder.choose}
+          </Button>
+        </div>
+      </div>
+    </Popover>
+  );
+}
+
 // ─── 화면 ──────────────────────────────────────────────
 
 export default function ScreensPage() {
@@ -576,6 +668,9 @@ export default function ScreensPage() {
               >
                 {selecting.value ? m.done : m.select}
               </Button>
+            )}
+            {platform.has('folderWatch') && platform.folders && (
+              <FolderMenu folders={platform.folders} />
             )}
             <Button variant="primary" icon="plus" onClick={pick}>
               {m.add}

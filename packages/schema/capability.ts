@@ -11,6 +11,8 @@ export const CAPABILITIES = [
   'folderAccess',
   /** 설정한 백업 폴더에 자동 백업 ZIP 쓰기(Platform.backupFolder) — T02 */
   'backupFolder',
+  /** 지정한 폴더에 새로 생긴 이미지 알림(스크린샷 폴더 자동 가져오기) — T10b */
+  'folderWatch',
   /** 앱 자동 업데이트 — T17 */
   'autoUpdate',
   /** 시스템 알림 */
