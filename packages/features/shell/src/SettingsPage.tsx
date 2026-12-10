@@ -4,10 +4,12 @@ import {
   HelpIcon,
   PageHeader,
   Segmented,
+  Select,
   Switch,
+  THEMES,
   toast,
+  type ColorMode,
   type Density,
-  type ThemeMode,
 } from '@uma/ui';
 import { settingsStore } from './settings.ts';
 
@@ -23,8 +25,8 @@ function Row({
   children: ComponentChildren;
 }) {
   return (
-    <div class="shell-settings__row">
-      <span class="shell-settings__label">
+    <div class="uma-shell-settings__row">
+      <span class="uma-shell-settings__label">
         {label}
         {help && <HelpIcon label={`${label} 도움말`}>{help}</HelpIcon>}
       </span>
@@ -44,14 +46,22 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader title="설정" />
-      <div class="shell-settings">
+      <div class="uma-shell-settings">
         <section>
           <h2 class="uma-section-title">화면</h2>
           <Row label="테마">
-            <Segmented<ThemeMode>
+            <Select
               label="테마"
-              value={s.theme}
-              onChange={(theme) => void save({ theme })}
+              value={s.uiTheme}
+              onChange={(uiTheme) => void save({ uiTheme })}
+              options={THEMES.map((t) => ({ value: t.id, label: t.name }))}
+            />
+          </Row>
+          <Row label="색 모드">
+            <Segmented<ColorMode>
+              label="색 모드"
+              value={s.colorMode}
+              onChange={(colorMode) => void save({ colorMode })}
               items={[
                 { value: 'system', label: '시스템' },
                 { value: 'light', label: '밝게', icon: 'sun' },
@@ -91,7 +101,7 @@ export default function SettingsPage() {
         <section>
           <h2 class="uma-section-title">정보</h2>
           <Row label="실행 형태">
-            <span class="shell-settings__value">
+            <span class="uma-shell-settings__value">
               {platform.kind === 'desktop'
                 ? '데스크톱 앱'
                 : platform.kind === 'android'
@@ -100,7 +110,7 @@ export default function SettingsPage() {
             </span>
           </Row>
           <Row label="버전">
-            <span class="shell-settings__value uma-num">{platform.info.appVersion}</span>
+            <span class="uma-shell-settings__value uma-num">{platform.info.appVersion}</span>
           </Row>
         </section>
       </div>

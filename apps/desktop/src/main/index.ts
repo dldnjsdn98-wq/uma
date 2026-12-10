@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from 'electron';
 import { IPC, type BridgeFileFilter } from '@uma/platform/bridge';
+import { getTheme, DEFAULT_THEME_ID } from '@uma/ui/tokens';
 
 /**
  * main 프로세스: 창, 파일 대화상자, 알림. 게임 창 캡처(T04)·오버레이 창(T15)·자동 업데이트(T17)는 여기에 더한다.
@@ -19,7 +20,8 @@ function createWindow(): BrowserWindow {
     show: false,
     title: '인자 공방',
     autoHideMenuBar: true,
-    backgroundColor: '#f5f7f6',
+    // 페이지가 뜨기 전 창 바탕: 기본 테마의 bg 토큰(테마 파일 한 곳에서 정한다)
+    backgroundColor: getTheme(DEFAULT_THEME_ID).light.bg,
     webPreferences: {
       preload: join(__dirname, '../preload/index.cjs'),
       contextIsolation: true,

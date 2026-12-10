@@ -72,7 +72,7 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 | 4 | Toast 연속 호출, Dialog 중첩·ESC 단위 테스트 | ✅ `ui/src/components/Toast.test.tsx`, `Dialog.test.tsx` (+ E2E 중첩 ESC) |
 | 5 | CI가 PR에서 lint·test·build | ✅ `.github/workflows/ci.yml`: lint·format·typecheck·test·build + E2E(xvfb) |
 | 6 | 토큰·컴포넌트 목록 `packages/ui/README.md`(스크린샷) | ✅ 05 문서 기준으로 다시 만듦. `#/ui-gallery` 라이트·다크·폰 캡처 `packages/ui/docs/*.png`(`pnpm ui:screenshots`) |
-| + | 05 UI 전면 개편 반영(2026-12-10 총괄 요청) | 🟨 **사용자 스타일 확정 대기**(05 문서 9장). 아래 열린 질문 4 |
+| + | 05 UI 전면 개편 반영(2026-12-10 총괄 요청) | ✅ 사용자 스타일 확정("이대로 진행, 바꾸기 쉽게"). 05 문서 10장 반영 |
 
 ## 열린 질문
 
@@ -80,11 +80,33 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 2. ~~intent payload 초안~~ → 해결: `intents.ts`를 `docs/06-모듈-API.md` 4장 형식으로 맞췄다(`MediaId` = string 자리 표시, T10이 확정). 형식을 아직 정할 수 없는 부분(`race`, `factors`)만 `unknown`으로 남겼다.
 3. **T01과 이름 맞추기**: 루트 `pnpm build:data`는 `@uma/tool-build-data` 패키지의 `build` 스크립트를 부른다. `tools/build-data/package.json`, `packages/data/package.json`은 이름만 있는 빈 파일이고, `packages/schema/package.json`은 `./data`, `./data/*` exports와 zod 의존성을 미리 열어 뒀다. T01이 이 이름을 그대로 쓰면 충돌이 없다.
 
-4. **UI 스타일 확정**(사용자): `#/ui-gallery` 캡처(`packages/ui/docs/gallery-*.png`, `drawer-*`, `palette-*`, `phone-*`)를 보고 색·글꼴·밀도를 확정해 주세요. 확정 전까지 기능 화면 작업은 시작하지 않는다(05 문서 9장).
+4. ~~UI 스타일 확정~~ → 해결: 사용자가 확정했다(2026-12-10). 바꾸기 쉬운 구조는 아래 결정 기록에 있다.
 5. **글꼴 번들**: 05 문서는 SUIT Variable(OFL)을 정했지만, 폰트 파일 배포는 T01이 확인한다. 그때까지 토큰은 SUIT → Pretendard → 시스템 폰트 순서로 두고 파일은 넣지 않았다. 그래서 캡처는 시스템 대체 글꼴로 보인다.
 6. **Table 가상 스크롤**: 05 문서 4·7장이 요구하지만, 행이 많은 실제 데이터가 아직 없어서 이번에는 넣지 않았다. 처음 필요한 작업(T02 보유·T05 스킬)에서 `Table`에 추가할지 정해 주세요.
 
 ## 결정 기록
+
+### 바꾸기 쉽게 만들기(05 문서 10장, 2026-12-10)
+
+- **토큰 한 곳**: `packages/ui/src/tokens/`에 둔다.
+  - `names.ts`: 의미 이름 목록
+  - `themes/racecourse.ts`: 지금 스타일, 라이트·다크 두 벌 + 크기·글꼴 + 조밀 값
+  - `themes/index.ts`: `THEMES`
+  - `theme.ts`: 테마를 CSS 변수로 바꿔 `<style id="uma-theme">`에 넣는다
+  - 정적 `tokens.css`는 지웠다. 앱 시작 때 `installTheme`가 먼저 넣고, 이후 설정 값에 따라 셸의 `ThemeProvider`가 바꾼다.
+- **의미 이름만 노출**: CSS 변수를 `--uma-bg`·`surface`·`line`·`text-muted`·`primary`·`inverse`·`accent`·`factor-stat|aptitude|unique|skill` 등으로 바꿨다. `brass`·`paper`·`ink`·`rail` 같은 원시 이름은 테마 파일 안에서만 쓴다. `Badge`·`CourseRail`의 `tone="brass"`도 `"accent"`로 바꿨다(계약 변경). 원시 이름이 남지 않았는지는 테스트가 확인한다.
+- **글꼴·아이콘 한 곳**: 글꼴은 `font-base` 토큰과 `tokens/fonts.ts`의 `FONTS`·`installFonts()`(T01 SUIT 등록 자리)에서 바꾼다. 아이콘은 `components/icon-set.ts`의 `ICON_SET`에서 바꾼다.
+- **대표 요소 노출**: `CourseRail`에 `lineWidth`·`lineColor`·`tickHeight`·`minLabelSpacing`을, `PedigreeLines`에 `lineWidth`·`lineColor`를 추가했다. 기본값은 토큰 `rail-line(-width)`·`rail-post`·`pedigree-line(-width)`이다.
+- **설정에서 테마 고르기**: store `shell.settings` v3에서 `theme`(색 모드)을 `colorMode`로 바꾸고 `uiTheme`를 추가했다(v2→v3 마이그레이션 + 테스트). 설정 화면에 테마 선택(지금은 1개)과 색 모드를 따로 둔다.
+- **셸 모양을 ui로 옮김**: `features/shell/src/shell.css`를 `packages/ui/src/styles/app-shell.css`(`uma-shell-*`)로 옮겼다. 기능 패키지에는 배치 CSS만 남는다.
+- **자동 검사** `tools/lint-styles/check.mjs`(`pnpm lint`에 포함)
+  - 기능·앱에서 색 값(#hex·rgb·hsl) 금지
+  - 기능 CSS는 배치만 허용(색·글꼴·모서리·테두리·그림자 속성, px 여백 금지)
+  - 인라인 스타일 검사
+  - ui-gallery는 배치 규칙만 예외
+  - 실패 예시는 `tools/lint-tests/styles.test.ts`, 토큰 누락·모르는 변수 검사는 `packages/ui/src/tokens/tokens.test.ts`에 있다.
+  - 데스크톱 창의 처음 바탕색도 hex 대신 테마 값(`getTheme().light.bg`)을 쓴다.
+- **문구 모음**: `features/_example/src/messages.ts`로 관례를 보였다. 화면 코드는 `m.*`만 참조한다.
 
 ### 기능 간 상태 읽기(총괄 결정, 2026-12-10)
 

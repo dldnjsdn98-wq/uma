@@ -1,6 +1,6 @@
 import type { LimitBreak } from '@uma/schema';
 import type { ComponentChildren } from 'preact';
-import type { ThumbSize } from '../tokens.ts';
+import type { ThumbSize } from '../tokens/index.ts';
 
 export interface LimitBreakMarksProps {
   /** 0~4, null이면 모름(점선 마름모) */

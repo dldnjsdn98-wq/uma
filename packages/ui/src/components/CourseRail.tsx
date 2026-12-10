@@ -1,3 +1,4 @@
+import type { ColorToken } from '../tokens/index.ts';
 import { useWidth } from './useWidth.ts';
 
 export type RailSegmentKind = 'straight' | 'corner' | 'uphill' | 'downhill';
@@ -13,15 +14,15 @@ export interface RailRange {
   from: number;
   to: number;
   label?: string;
-  /** brass: 스킬 발동 구간 등, danger: 잔액 부족 구간 등 */
-  tone?: 'brass' | 'danger';
+  /** accent: 스킬 발동 구간 등, danger: 잔액 부족 구간 등 */
+  tone?: 'accent' | 'danger';
 }
 
 export interface RailMarker {
   at: number;
   label: string;
-  /** brass: 목표 레이스·종반 시작 같은 핵심 표지 */
-  tone?: 'ink' | 'brass';
+  /** accent: 목표 레이스·종반 시작 같은 핵심 표지 */
+  tone?: 'ink' | 'accent';
 }
 
 export interface CourseRailProps {
@@ -42,6 +43,14 @@ export interface CourseRailProps {
   current?: number;
   /** 스크린리더용 요약(필수) */
   label: string;
+  /** 레일 선 굵기(px). 기본: 토큰 `rail-line-width` */
+  lineWidth?: number;
+  /** 레일 선 색(토큰 이름). 기본: 토큰 `rail-line` */
+  lineColor?: ColorToken;
+  /** 큰 눈금 기둥 길이(px). 기본 6 */
+  tickHeight?: number;
+  /** 눈금 글자 사이 최소 간격(px). 좁으면 글자를 건너뛴다. 기본 56 */
+  minLabelSpacing?: number;
 }
 
 const PX = 28;
@@ -64,6 +73,10 @@ export function CourseRail({
   markers = [],
   current,
   label,
+  lineWidth,
+  lineColor,
+  tickHeight = 6,
+  minLabelSpacing = 56,
 }: CourseRailProps) {
   const [ref, W] = useWidth<HTMLDivElement>(1000);
   const span = Math.max(1, length - start);
@@ -72,14 +85,21 @@ export function CourseRail({
   const ticks: number[] = [];
   for (let v = start; v <= length + 1e-9; v += step) ticks.push(v);
   // 글자 하나에 약 56px: 좁으면 눈금 글자를 건너뛴다
-  const maxLabels = Math.max(2, Math.floor((W - 2 * PX) / 56));
+  const maxLabels = Math.max(2, Math.floor((W - 2 * PX) / minLabelSpacing));
   const labelEvery = Math.max(1, Math.ceil(ticks.length / maxLabels));
   const hasSeg = segments.length > 0;
   const yTickLabel = hasSeg ? Y_SEG + 32 : Y_RAIL + 22;
   const height = yTickLabel + 8;
 
   return (
-    <div ref={ref} style={{ width: '100%' }}>
+    <div
+      ref={ref}
+      style={{
+        width: '100%',
+        ...(lineWidth !== undefined ? { '--uma-rail-width': `${lineWidth}px` } : {}),
+        ...(lineColor ? { '--uma-rail-color': `var(--uma-${lineColor})` } : {}),
+      }}
+    >
       <svg
         class="uma-rail"
         viewBox={`0 0 ${W} ${height}`}
@@ -147,7 +167,7 @@ export function CourseRail({
                 x1={x(t)}
                 x2={x(t)}
                 y1={Y_RAIL - 6}
-                y2={major ? Y_RAIL + 6 : Y_RAIL}
+                y2={major ? Y_RAIL + tickHeight : Y_RAIL}
               />
               {major && (
                 <text class="uma-rail__tick-label" x={x(t)} y={yTickLabel} text-anchor="middle">
@@ -159,7 +179,7 @@ export function CourseRail({
         })}
         {/* 깃발 표지 */}
         {markers.map((m, i) => (
-          <g key={`m${i}`} class={m.tone === 'brass' ? 'uma-rail__marker--brass' : undefined}>
+          <g key={`m${i}`} class={m.tone === 'accent' ? 'uma-rail__marker--accent' : undefined}>
             <line
               class="uma-rail__marker"
               x1={x(m.at)}

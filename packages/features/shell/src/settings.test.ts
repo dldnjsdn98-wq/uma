@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { settingsStore } from './settings.ts';
 
 describe('shell.settings', () => {
-  it('v1 → v2: 밀도·사이드바 기본값을 채운다', async () => {
+  it('v1 → v3: 밀도·사이드바 기본값, theme → colorMode, uiTheme 기본값', async () => {
     const v1 = defineStore({
       name: 'shell.settings',
       version: 1,
@@ -21,7 +21,8 @@ describe('shell.settings', () => {
     await next.register([settingsStore]);
     expect(await next.single(settingsStore).get()).toEqual({
       includeUnreleased: true,
-      theme: 'dark',
+      colorMode: 'dark',
+      uiTheme: 'racecourse',
       density: 'comfortable',
       sidebarCollapsed: false,
       showPreview: false,

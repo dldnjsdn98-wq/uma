@@ -17,12 +17,13 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test --trace off",
     "typecheck": "pnpm -r --parallel --if-present run typecheck",
-    "lint": "pnpm lint:eslint && pnpm lint:deps",
+    "lint": "pnpm lint:eslint && pnpm lint:deps && pnpm lint:styles",
     "lint:eslint": "eslint .",
     "lint:deps": "depcruise apps packages --config .dependency-cruiser.cjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "ui:screenshots": "node tools/ui-screenshots/capture.mjs"
+    "ui:screenshots": "node tools/ui-screenshots/capture.mjs",
+    "lint:styles": "node tools/lint-styles/check.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

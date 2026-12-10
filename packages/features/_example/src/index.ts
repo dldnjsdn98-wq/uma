@@ -2,6 +2,7 @@ import { kstDate } from '@uma/core';
 import { defineFeature } from '@uma/schema';
 import { getStorage, lazyPage } from '@uma/runtime';
 import { storeBackupSlice } from '@uma/storage';
+import { m } from './messages.ts';
 import { memoStore } from './store.ts';
 
 /**
@@ -10,7 +11,7 @@ import { memoStore } from './store.ts';
  */
 export default defineFeature({
   id: '_example',
-  title: '샘플 기능',
+  title: m.title,
   icon: 'flask',
   order: 900,
   route: '/example',

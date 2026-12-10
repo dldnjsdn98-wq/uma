@@ -75,7 +75,7 @@ test.describe('웹판 셸', () => {
     await page.goto('./#/settings');
     await page.getByRole('radio', { name: '어둡게' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await expect.poll(async () => (await storedSettings(page))?.theme).toBe('dark');
+    await expect.poll(async () => (await storedSettings(page))?.colorMode).toBe('dark');
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   });
@@ -102,10 +102,10 @@ test.describe('웹판 셸', () => {
     test.skip(!!isMobile, '데스크톱 폭에서만');
     await page.goto('./#/example');
     await page.getByRole('button', { name: '사이드바 접기' }).click();
-    await expect(page.locator('.shell')).toHaveClass(/shell--collapsed/);
+    await expect(page.locator('.uma-shell')).toHaveClass(/uma-shell--collapsed/);
     await expect.poll(async () => (await storedSettings(page))?.sidebarCollapsed).toBe(true);
     await page.reload();
-    await expect(page.locator('.shell')).toHaveClass(/shell--collapsed/);
+    await expect(page.locator('.uma-shell')).toHaveClass(/uma-shell--collapsed/);
     await page.getByRole('button', { name: '사이드바 펴기' }).click();
   });
 
@@ -121,9 +121,9 @@ test.describe('웹판 셸', () => {
   test('폰 화면: 하단 탭과 더보기 메뉴 @phone', async ({ page, isMobile }) => {
     test.skip(!isMobile, '폰 프로젝트에서만');
     await page.goto('./#/settings');
-    const tabs = page.locator('.shell-tabs');
+    const tabs = page.locator('.uma-shell-tabs');
     await expect(tabs).toBeVisible();
-    await expect(page.locator('.shell-side')).toBeHidden();
+    await expect(page.locator('.uma-shell-side')).toBeHidden();
     await tabs.getByRole('button', { name: '더보기' }).click();
     await page.getByRole('dialog').getByRole('link', { name: '샘플 기능' }).click();
     await expect(page).toHaveURL(/#\/example$/);

@@ -23,7 +23,6 @@ import {
   routableFeatures,
 } from './nav.ts';
 import { settingsStore } from './settings.ts';
-import './shell.css';
 
 const settings = persisted(settingsStore);
 const BOTTOM_TAB_COUNT = 4;
@@ -41,12 +40,12 @@ function NavLink({
   return (
     <a
       href={`#${m.route}`}
-      class="shell-nav__link"
+      class="uma-shell-nav__link"
       aria-current={active ? 'page' : undefined}
       title={collapsed ? m.title : undefined}
     >
       <Icon name={m.icon} />
-      <span class="shell-nav__text">{m.title}</span>
+      <span class="uma-shell-nav__text">{m.title}</span>
     </a>
   );
 }
@@ -65,11 +64,11 @@ function Menu({
       {menuSections(menu).map((s) => (
         <div
           key={s.group ?? 'top'}
-          class="shell-nav__section"
+          class="uma-shell-nav__section"
           role="group"
           aria-label={s.label ?? undefined}
         >
-          {s.label && <div class="shell-nav__group">{s.label}</div>}
+          {s.label && <div class="uma-shell-nav__group">{s.label}</div>}
           {s.items.map((m) => (
             <NavLink key={m.id} m={m} active={m.id === activeId} collapsed={collapsed} />
           ))}
@@ -83,9 +82,9 @@ function GoalSlot({ modules }: { modules: readonly FeatureModule[] }) {
   const widgets = modules.filter((m) => m.HeaderWidget);
   if (widgets.length === 0) {
     return (
-      <span class="shell-goal shell-goal--empty">
+      <span class="uma-shell-goal shell-goal--empty">
         <Icon name="target" />
-        <span class="shell-goal__text">목표 없음</span>
+        <span class="uma-shell-goal__text">목표 없음</span>
       </span>
     );
   }
@@ -137,7 +136,7 @@ export function Shell({ brand = '인자 공방' }: { brand?: string }) {
       shellActionSource({
         toggleTheme: () =>
           save({
-            theme:
+            colorMode:
               document.documentElement.dataset.theme === 'dark' ||
               (!document.documentElement.dataset.theme &&
                 matchMedia('(prefers-color-scheme: dark)').matches)
@@ -211,11 +210,11 @@ export function Shell({ brand = '인자 공방' }: { brand?: string }) {
   }
 
   return (
-    <ThemeProvider theme={s.theme} density={s.density}>
-      <div class={`shell${collapsed ? ' shell--collapsed' : ''}`}>
-        <aside class="shell-side" aria-label="주 메뉴">
-          <a class="shell-brand" href="#/" title={brand}>
-            <span class="shell-brand__mark" aria-hidden="true">
+    <ThemeProvider theme={s.uiTheme} mode={s.colorMode} density={s.density}>
+      <div class={`uma-shell${collapsed ? ' uma-shell--collapsed' : ''}`}>
+        <aside class="uma-shell-side" aria-label="주 메뉴">
+          <a class="uma-shell-brand" href="#/" title={brand}>
+            <span class="uma-shell-brand__mark" aria-hidden="true">
               <svg viewBox="0 0 20 20" width="20" height="20">
                 <path
                   d="M3 4h4v12H3M17 4h-4v12h4M7 10h6"
@@ -225,12 +224,12 @@ export function Shell({ brand = '인자 공방' }: { brand?: string }) {
                 />
               </svg>
             </span>
-            <span class="shell-brand__name">{brand}</span>
+            <span class="uma-shell-brand__name">{brand}</span>
           </a>
-          <nav class="shell-nav">
+          <nav class="uma-shell-nav">
             <Menu menu={menu.value} activeId={activeId} collapsed={collapsed} />
           </nav>
-          <div class="shell-side__foot">
+          <div class="uma-shell-side__foot">
             <IconButton
               icon="panel-left"
               label={collapsed ? '사이드바 펴기' : '사이드바 접기'}
@@ -240,10 +239,10 @@ export function Shell({ brand = '인자 공방' }: { brand?: string }) {
           </div>
         </aside>
 
-        <div class="shell-body">
-          <header class="shell-top">
-            <a class="shell-top__brand" href="#/" aria-label={brand}>
-              <span class="shell-brand__mark" aria-hidden="true">
+        <div class="uma-shell-body">
+          <header class="uma-shell-top">
+            <a class="uma-shell-top__brand" href="#/" aria-label={brand}>
+              <span class="uma-shell-brand__mark" aria-hidden="true">
                 <svg viewBox="0 0 20 20" width="18" height="18">
                   <path
                     d="M3 4h4v12H3M17 4h-4v12h4M7 10h6"
@@ -254,18 +253,18 @@ export function Shell({ brand = '인자 공방' }: { brand?: string }) {
                 </svg>
               </span>
             </a>
-            <div class="shell-top__goal">
+            <div class="uma-shell-top__goal">
               <GoalSlot modules={routable.value} />
             </div>
             <button
               type="button"
-              class="shell-search"
+              class="uma-shell-search"
               onClick={() => setPaletteOpen(true)}
               aria-keyshortcuts="Control+K Meta+K"
             >
               <Icon name="search" />
-              <span class="shell-search__text">검색</span>
-              <span class="shell-search__keys" aria-hidden="true">
+              <span class="uma-shell-search__text">검색</span>
+              <span class="uma-shell-search__keys" aria-hidden="true">
                 <Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd>
                 <Kbd>K</Kbd>
               </span>
@@ -280,17 +279,17 @@ export function Shell({ brand = '인자 공방' }: { brand?: string }) {
               <Icon name="settings" />
             </a>
           </header>
-          <main class="shell-main" id="main">
+          <main class="uma-shell-main" id="main">
             {content}
           </main>
         </div>
 
-        <nav class="shell-tabs" aria-label="주 메뉴">
+        <nav class="uma-shell-tabs" aria-label="주 메뉴">
           {bottom.map((m) => (
             <a
               key={m.id}
               href={`#${m.route}`}
-              class="shell-tabs__item"
+              class="uma-shell-tabs__item"
               aria-current={m.id === activeId ? 'page' : undefined}
             >
               <Icon name={m.icon} />
@@ -299,7 +298,7 @@ export function Shell({ brand = '인자 공방' }: { brand?: string }) {
           ))}
           <button
             type="button"
-            class="shell-tabs__item"
+            class="uma-shell-tabs__item"
             aria-current={moreActive ? 'page' : undefined}
             aria-haspopup="dialog"
             onClick={() => setMoreOpen(true)}
@@ -310,7 +309,7 @@ export function Shell({ brand = '인자 공방' }: { brand?: string }) {
         </nav>
 
         <Dialog open={moreOpen} onClose={() => setMoreOpen(false)} title="메뉴" size="sm">
-          <nav class="shell-nav shell-nav--sheet">
+          <nav class="uma-shell-nav shell-nav--sheet">
             <Menu menu={menu.value} activeId={activeId} />
           </nav>
         </Dialog>

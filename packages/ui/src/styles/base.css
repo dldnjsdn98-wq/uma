@@ -10,9 +10,9 @@ html {
 
 body {
   margin: 0;
-  background: var(--uma-paper);
-  color: var(--uma-ink);
-  font-family: var(--uma-font);
+  background: var(--uma-bg);
+  color: var(--uma-text);
+  font-family: var(--uma-font-base);
   font-size: var(--uma-text-sm);
   line-height: var(--uma-leading);
   font-feature-settings: 'tnum' 0;
@@ -46,7 +46,7 @@ textarea {
 }
 
 ::selection {
-  background: var(--uma-brass-soft);
+  background: var(--uma-accent-soft);
 }
 
 .uma-num {

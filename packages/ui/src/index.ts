@@ -1,4 +1,4 @@
-export * from './tokens.ts';
+export * from './tokens/index.ts';
 export { ThemeProvider, useDensity, type ThemeProviderProps } from './components/Theme.tsx';
 export { Icon, type IconProps } from './components/Icon.tsx';
 export {

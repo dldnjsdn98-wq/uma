@@ -3,7 +3,7 @@ import { useLayoutEffect } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { ICON_NAMES, type FeaturePageProps } from '@uma/schema';
 import {
-  applyTheme,
+  applyColorMode,
   Badge,
   Button,
   Chart,
@@ -45,19 +45,20 @@ import {
 } from '@uma/ui';
 import './gallery.css';
 
+/** 의미 토큰 이름(코드에서 쓰는 이름) + 지금 테마의 원시 이름 */
 const COLORS: [string, string, string][] = [
-  ['Paper', '바탕', '--uma-paper'],
-  ['Surface', '면', '--uma-surface'],
-  ['Ink', '잉크', '--uma-ink'],
-  ['Rail', '레일', '--uma-rail'],
-  ['Muted', '흐림', '--uma-muted'],
-  ['Brass', '황동(강조)', '--uma-brass'],
+  ['bg', '바탕 (Paper)', '--uma-bg'],
+  ['surface', '면 (Surface)', '--uma-surface'],
+  ['text / primary', '글자, 주요 버튼 (Ink)', '--uma-text'],
+  ['line', '선 (Rail)', '--uma-line'],
+  ['text-muted', '흐림 (Muted)', '--uma-text-muted'],
+  ['accent', '강조 (Brass)', '--uma-accent'],
 ];
 const FACTORS: [string, string][] = [
-  ['청 스탯', '--uma-factor-blue'],
-  ['적 적성', '--uma-factor-red'],
-  ['녹 고유', '--uma-factor-green'],
-  ['흰 스킬', '--uma-factor-white'],
+  ['청 스탯', '--uma-factor-stat'],
+  ['적 적성', '--uma-factor-aptitude'],
+  ['녹 고유', '--uma-factor-unique'],
+  ['흰 스킬', '--uma-factor-skill'],
 ];
 const STATUS: [string, string][] = [
   ['통과', '--uma-ok'],
@@ -143,7 +144,7 @@ export default function GalleryPage({ query }: FeaturePageProps) {
   // ?theme=dark|light: 저장하지 않고 미리 보기(캡처용)
   useLayoutEffect(() => {
     const t = query.get('theme');
-    if (t === 'dark' || t === 'light') applyTheme(t);
+    if (t === 'dark' || t === 'light') applyColorMode(t);
   }, [query.get('theme')]);
 
   const toggle = (f: string) =>
@@ -155,7 +156,7 @@ export default function GalleryPage({ query }: FeaturePageProps) {
     <ThemeProvider density={density.value}>
       <PageHeader
         title="UI 갤러리"
-        extra={<Badge tone="brass">개발용</Badge>}
+        extra={<Badge tone="accent">개발용</Badge>}
         actions={
           <Segmented<Density>
             label="밀도"
@@ -234,7 +235,7 @@ export default function GalleryPage({ query }: FeaturePageProps) {
                 { from: 1100, to: 1400, label: '코너 회복' },
                 { from: 1850, to: 2050, label: '직선 가속' },
               ]}
-              markers={[{ at: 1467, label: '종반', tone: 'brass' }]}
+              markers={[{ at: 1467, label: '종반', tone: 'accent' }]}
             />
           </div>
           <div>
@@ -251,7 +252,7 @@ export default function GalleryPage({ query }: FeaturePageProps) {
               ]}
               markers={[
                 { at: 36, label: '일본 더비' },
-                { at: 60, label: '목표: 아리마 기념', tone: 'brass' },
+                { at: 60, label: '목표: 아리마 기념', tone: 'accent' },
               ]}
               current={41}
             />
@@ -266,7 +267,7 @@ export default function GalleryPage({ query }: FeaturePageProps) {
               ranges={[{ from: 3, to: 5, label: '쥬얼 부족', tone: 'danger' }]}
               markers={[
                 { at: 2, label: '픽업 A' },
-                { at: 7, label: '픽업 B', tone: 'brass' },
+                { at: 7, label: '픽업 B', tone: 'accent' },
               ]}
             />
           </div>
@@ -458,7 +459,7 @@ export default function GalleryPage({ query }: FeaturePageProps) {
           <Chip factor="green">고유 1</Chip>
           <Chip factor="white">코너 회복</Chip>
           <Badge>기본</Badge>
-          <Badge tone="brass" icon="star">
+          <Badge tone="accent" icon="star">
             현재 목표
           </Badge>
           <Badge tone="warn" icon="warning">
@@ -513,7 +514,7 @@ export default function GalleryPage({ query }: FeaturePageProps) {
                     key: 'grade',
                     header: '등급',
                     cell: (r) => (
-                      <Badge tone={r.grade === '필수' ? 'brass' : 'neutral'}>{r.grade}</Badge>
+                      <Badge tone={r.grade === '필수' ? 'accent' : 'neutral'}>{r.grade}</Badge>
                     ),
                   },
                   { key: 'pt', header: 'Pt', numeric: true, sortValue: (r) => r.pt },
@@ -625,7 +626,7 @@ export default function GalleryPage({ query }: FeaturePageProps) {
         open={drawer.value}
         onClose={() => (drawer.value = false)}
         title={SKILLS.find((s) => s.id === selectedRow.value)?.name ?? '상세'}
-        titleExtra={<Badge tone="brass">권장</Badge>}
+        titleExtra={<Badge tone="accent">권장</Badge>}
         footer={
           <Button variant="primary" onClick={() => (drawer.value = false)}>
             구입 후보에 추가

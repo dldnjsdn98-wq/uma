@@ -200,7 +200,7 @@ describe('작은 컴포넌트', () => {
         label="한신 2200m"
         length={2200}
         format={(v) => `${v}m`}
-        markers={[{ at: 1467, label: '종반', tone: 'brass' }]}
+        markers={[{ at: 1467, label: '종반', tone: 'accent' }]}
         segments={[{ from: 0, to: 400, kind: 'straight', label: '직선' }]}
       />,
     );

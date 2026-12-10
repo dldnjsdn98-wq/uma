@@ -71,6 +71,9 @@ importers:
       '@uma/platform':
         specifier: workspace:*
         version: link:../../packages/platform
+      '@uma/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       electron:
         specifier: ^45.7.0
         version: 45.7.0
@@ -300,6 +303,8 @@ importers:
         version: 10.29.8
 
   tools/build-data: {}
+
+  tools/lint-styles: {}
 
   tools/lint-tests:
     dependencies:

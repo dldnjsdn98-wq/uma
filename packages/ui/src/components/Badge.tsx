@@ -2,10 +2,10 @@ import type { IconName } from '@uma/schema';
 import type { ComponentChildren, JSX } from 'preact';
 import { Icon } from './Icon.tsx';
 
-export type BadgeTone = 'neutral' | 'brass' | 'ok' | 'warn' | 'danger';
+export type BadgeTone = 'neutral' | 'accent' | 'ok' | 'warn' | 'danger';
 
 export interface BadgeProps {
-  /** neutral: 레일 테두리, brass: 강조, ok·warn·danger: 상태(아이콘을 같이 쓴다) */
+  /** neutral: 레일 테두리, accent: 강조, ok·warn·danger: 상태(아이콘을 같이 쓴다) */
   tone?: BadgeTone;
   icon?: IconName;
   children: ComponentChildren;

@@ -18,4 +18,8 @@ FeatureModule 계약 사용법을 보여 주는 샘플(메뉴 "샘플 기능", `
 4. `packages/app/package.json`에 의존성을 넣고 `packages/app/src/registry.ts`에 한 줄 추가한다.
 5. `pnpm install && pnpm lint && pnpm test`.
 
+**문구는 `src/messages.ts`에 모은다**(docs/05 10장). 화면 코드에는 `m.memo.save`처럼 참조만 둔다. 값이 들어가는 문구는 `count: (n) => \`저장 ${n}회\``처럼 함수로 둔다. 글쓰기 규칙(docs/05 6장)은 파일 맨 위 주석에 있다.
+
+**모양은 @uma/ui에 맡긴다**: 기능 CSS에는 배치(그리드·정렬·토큰 간격)만 둔다. 색 값, 색·글꼴·모서리 속성, px 여백은 `pnpm lint`(`lint:styles`)가 막는다.
+
 하지 말 것: 다른 기능 패키지 import(그 기능의 `selectors.ts`만 허용), `legacy/` import, 직접 `fetch`로 데이터 읽기(T01 로더 사용), 긴 설명문(HelpIcon·EmptyState).

@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import type { ColorToken } from '../tokens/index.ts';
 
 export interface PedigreeNode {
   id: string;
@@ -16,6 +17,10 @@ export interface PedigreeLinesProps {
   label: string;
   /** 세대 사이 간격(px). 기본 28 */
   gap?: number;
+  /** 선 굵기(px). 기본: 토큰 `pedigree-line-width` */
+  lineWidth?: number;
+  /** 선 색(토큰 이름). 기본: 토큰 `pedigree-line` */
+  lineColor?: ColorToken;
 }
 
 function Node({ node }: { node: PedigreeNode }) {
@@ -45,13 +50,24 @@ function Node({ node }: { node: PedigreeNode }) {
  * 혈통서 괄호선(대표 요소, docs/05 5.4): 직각 괄호선으로 세대를 잇는다(왼쪽 자식 → 오른쪽 부모).
  * 인자작 덱의 "카드 → 얻는 목표 스킬" 관계도 같은 선으로 잇는다.
  */
-export function PedigreeLines({ root, draw, label, gap }: PedigreeLinesProps) {
+export function PedigreeLines({
+  root,
+  draw,
+  label,
+  gap,
+  lineWidth,
+  lineColor,
+}: PedigreeLinesProps) {
+  const vars: Record<string, string> = {};
+  if (gap) vars['--uma-ped-gap'] = `${gap}px`;
+  if (lineWidth !== undefined) vars['--uma-ped-width'] = `${lineWidth}px`;
+  if (lineColor) vars['--uma-ped-color'] = `var(--uma-${lineColor})`;
   return (
     <div
       class={`uma-pedigree${draw ? ' uma-pedigree--draw' : ''}`}
       role="img"
       aria-label={label}
-      style={gap ? ({ '--uma-ped-gap': `${gap}px` } as Record<string, string>) : undefined}
+      style={vars}
     >
       <Node node={root} />
     </div>

@@ -1,4 +1,4 @@
-import { color } from '../tokens.ts';
+import { color } from '../tokens/index.ts';
 import { useWidth } from './useWidth.ts';
 
 export interface ChartSeries {
@@ -21,7 +21,7 @@ export interface ChartProps {
   baseline?: { value: number; label?: string };
 }
 
-const DEFAULT_COLORS = [color.ink, color.brass, color.muted];
+const DEFAULT_COLORS = [color.text, color.accent, color.textMuted];
 const PAD = { top: 12, right: 12, bottom: 24, left: 44 };
 
 /** 보기 좋은 눈금 간격 */
@@ -99,7 +99,7 @@ export function Chart({
               x2={W - PAD.right}
               y1={y(baseline.value)}
               y2={y(baseline.value)}
-              stroke={color.brass}
+              stroke={color.accent}
               stroke-dasharray="4 4"
             />
             {baseline.label && (

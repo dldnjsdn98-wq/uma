@@ -1,3 +1,4 @@
+/* 배치만(docs/05 10.2): 색·글꼴·모서리는 @uma/ui가 맡는다 */
 .example-stack {
   display: grid;
   gap: var(--uma-space-4);
@@ -7,14 +8,4 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--uma-space-2);
-}
-.example-field {
-  display: grid;
-  gap: var(--uma-space-1);
-  font-size: var(--uma-text-sm);
-}
-.example-field > span {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--uma-space-1);
 }
