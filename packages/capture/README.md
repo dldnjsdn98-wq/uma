@@ -37,7 +37,7 @@ await pipeline.run(); // pause() · resume() · stop()
 | `arraySource`, `imageFileSource`, `videoFileSource`                                         | 메모리 RGBA(측정·테스트) / 이미지 파일 / 녹화 영상(seek로 결정적 추출, CAP-06)                                         |
 | `loadScreenProfiles(raw?)`                                                                  | `profiles/default.json` 검증 읽기(합성 기준 초안 — 실제 녹화로 보정)                                                   |
 | `ScreenRecognizer` `{ id, kinds, recognize(frame, ctx), finish? }`                          | 화면 종류별 인식기 계약. `ctx`: `analyzer`(FrameAnalyzerPort), `ocr`, `signal`, `options`                              |
-| `createRecognizerRegistry()`, `recognizers`, `registerRecognizer(id, factory)`              | 등록표(세션마다 factory로 새 인스턴스). T15 육성 인식기는 `registerTrainingRecognizers`                                          |
+| `createRecognizerRegistry()`, `recognizers`, `registerRecognizer(id, factory)`              | 등록표(세션마다 factory로 새 인스턴스). T15 육성 인식기는 `registerTrainingRecognizers`                                |
 | `registerDefaultRecognizers(registry)`, `ownershipRecognizer(target)`, `factorRecognizer()` | 기본 인식기                                                                                                            |
 | `createCapturePipeline(opts)`                                                               | 한 번에 한 프레임(밀린 프레임은 만들지 않음), `screen` 사건, `beforeIngest`(미리보기용), 통계                          |
 | `localAnalyzer(createFrameAnalyzer(...))`                                                   | Node·테스트에서 Worker 없이                                                                                            |
