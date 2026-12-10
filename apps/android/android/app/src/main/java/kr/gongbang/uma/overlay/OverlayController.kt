@@ -66,6 +66,33 @@ object OverlayController {
     @Volatile
     var onPanelMessage: ((String) -> Unit)? = null
 
+    /** 버블·패널 상태가 바뀔 때(OverlayPlugin이 JS로 알린다) */
+    @Volatile
+    var onStateChange: (() -> Unit)? = null
+
+    private var clickThrough = false
+    val isClickThrough: Boolean get() = clickThrough
+
+    private fun changed() {
+        onStateChange?.invoke()
+    }
+
+    /**
+     * 클릭 통과: 패널이 터치를 받지 않고 모두 게임으로 보낸다(FLAG_NOT_TOUCHABLE). 버블은 계속 눌러 접을 수 있다.
+     */
+    fun setClickThrough(on: Boolean) {
+        clickThrough = on
+        val v = panel ?: return changed()
+        val pp = panelParams ?: return changed()
+        pp.flags = if (on) {
+            pp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        } else {
+            pp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        }
+        wm?.updateViewLayout(v, pp)
+        changed()
+    }
+
     val shown: Boolean get() = bubble != null
     val isExpanded: Boolean get() = expanded
 
@@ -158,6 +185,7 @@ object OverlayController {
         badge = b
         bubbleParams = params
         a.registerComponentCallbacks(rotation)
+        changed()
         return true
     }
 
@@ -174,9 +202,11 @@ object OverlayController {
             w.removeView(it)
             app?.unregisterComponentCallbacks(rotation)
         }
+        val wasShown = bubble != null
         bubble = null
         badge = null
         bubbleParams = null
+        if (wasShown) changed()
     }
 
     fun setBadge(text: String?) {
@@ -196,8 +226,10 @@ object OverlayController {
     }
 
     private fun collapse() {
+        val was = expanded
         expanded = false
         panel?.visibility = View.GONE
+        if (was) changed()
     }
 
     private fun expand() {
@@ -207,6 +239,7 @@ object OverlayController {
         if (existing != null) {
             existing.visibility = View.VISIBLE
             relayout()
+            changed()
             return
         }
         val a = app!!
@@ -249,6 +282,7 @@ object OverlayController {
         panel = root
         panelParams = params
         web = w
+        if (clickThrough) setClickThrough(true) else changed()
     }
 
     @SuppressLint("SetJavaScriptEnabled")

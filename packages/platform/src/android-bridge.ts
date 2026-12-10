@@ -48,6 +48,8 @@ export interface AndroidOverlayState {
   shown: boolean;
   /** 패널이 펼쳐졌는지 */
   expanded: boolean;
+  /** 클릭 통과 중인지 */
+  clickThrough: boolean;
 }
 
 /**
@@ -64,6 +66,10 @@ export interface AndroidOverlayBridge {
   /** 버블 배지 글자(예: "3"). null이면 지운다 */
   setBadge(text: string | null): Promise<void>;
   setExpanded(expanded: boolean): Promise<void>;
+  /** 클릭 통과: 패널이 터치를 받지 않고 게임으로 보낸다(버블은 계속 누를 수 있다) */
+  setClickThrough(on: boolean): Promise<void>;
+  /** 상태가 바뀔 때(버블 표시·패널 펼침·클릭 통과). 돌려준 함수로 구독을 끊는다 */
+  onState(cb: (s: AndroidOverlayState) => void): () => void;
   /** 패널 투명도(0.3~1) */
   setOpacity(opacity: number): Promise<void>;
   /** 앱 → 패널 메시지(JSON 직렬화 가능한 값) */

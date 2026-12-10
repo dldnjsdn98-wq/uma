@@ -3,7 +3,7 @@
  * 플러그인 이름은 Kotlin의 @CapacitorPlugin(name = ...)과 같아야 한다.
  */
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
-import type { AndroidBridge, AndroidEncodedFrame } from '@uma/platform';
+import type { AndroidBridge, AndroidEncodedFrame, AndroidOverlayState } from '@uma/platform';
 
 type EndReason = 'stopped' | 'ended' | 'error';
 
@@ -17,7 +17,8 @@ interface ScreenCapturePlugin {
 }
 
 interface OverlayPlugin {
-  state(): Promise<{ permitted: boolean; shown: boolean; expanded: boolean }>;
+  state(): Promise<AndroidOverlayState>;
+  setClickThrough(req: { on: boolean }): Promise<void>;
   requestPermission(): Promise<{ permitted: boolean }>;
   show(): Promise<{ shown: boolean }>;
   hide(): Promise<void>;
@@ -26,6 +27,7 @@ interface OverlayPlugin {
   setOpacity(req: { opacity: number }): Promise<void>;
   post(req: { message: string }): Promise<void>;
   addListener(ev: 'message', cb: (e: { message: string }) => void): Promise<PluginListenerHandle>;
+  addListener(ev: 'state', cb: (e: AndroidOverlayState) => void): Promise<PluginListenerHandle>;
 }
 
 interface NativeOcrPlugin {
@@ -93,6 +95,8 @@ export async function createNativeBridge(): Promise<AndroidBridge> {
       setBadge: (text) => Overlay.setBadge({ text }),
       setExpanded: (expanded) => Overlay.setExpanded({ expanded }),
       setOpacity: (opacity) => Overlay.setOpacity({ opacity }),
+      setClickThrough: (on) => Overlay.setClickThrough({ on }),
+      onState: (cb) => listen<AndroidOverlayState>((h) => Overlay.addListener('state', h), cb),
       post: (message) => Overlay.post({ message: JSON.stringify(message) }),
       onMessage: (cb) =>
         listen<{ message: string }>(

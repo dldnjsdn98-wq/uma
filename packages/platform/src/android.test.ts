@@ -4,7 +4,12 @@ import { base64ToBytes, bytesToBase64 } from '@uma/core';
 import type { AndroidBridge } from './android-bridge.ts';
 import { ANDROID_CAPTURE_DEFAULTS, createAndroidOcr, createAndroidPlatform } from './android.ts';
 
-function fakeBridge(over: { started?: boolean } = {}) {
+let panelMsg: ((m: unknown) => void) | null = null;
+let stateCb:
+  | ((s: { permitted: boolean; shown: boolean; expanded: boolean; clickThrough: boolean }) => void)
+  | null = null;
+
+function fakeBridge(over: { started?: boolean; overlayPermitted?: boolean } = {}) {
   let ended: ((r: 'stopped' | 'ended' | 'error') => void) | null = null;
   const bridge = {
     appVersion: '1.2.3',
@@ -33,7 +38,34 @@ function fakeBridge(over: { started?: boolean } = {}) {
         return () => (ended = null);
       }),
     },
-    overlay: {} as AndroidBridge['overlay'],
+    overlay: {
+      state: vi.fn(),
+      requestPermission: vi.fn(),
+      show: vi.fn(async () => over.overlayPermitted ?? true),
+      hide: vi.fn(async () => {}),
+      setBadge: vi.fn(),
+      setExpanded: vi.fn(async () => {}),
+      setOpacity: vi.fn(async () => {}),
+      setClickThrough: vi.fn(async () => {}),
+      post: vi.fn(async (_m: unknown) => {}),
+      onMessage: vi.fn((cb: (m: unknown) => void) => {
+        panelMsg = cb;
+        return () => {};
+      }),
+      onState: vi.fn(
+        (
+          cb: (s: {
+            permitted: boolean;
+            shown: boolean;
+            expanded: boolean;
+            clickThrough: boolean;
+          }) => void,
+        ) => {
+          stateCb = cb;
+          return () => {};
+        },
+      ),
+    },
     ocr: {
       recognize: vi.fn(async () => ({
         lines: [{ text: '스태미나', confidence: 0.8, bbox: { x0: 1, y0: 2, x1: 3, y1: 4 } }],
@@ -100,6 +132,51 @@ describe('createAndroidPlatform', () => {
     const b = fakeBridge();
     expect(await createAndroidPlatform(b).notify({ title: 't' })).toBe(true);
     expect(b.device.notify).toHaveBeenCalledWith({ title: 't' });
+  });
+});
+
+describe('overlay(임시 계약)', () => {
+  it('open: 버블을 띄우고 패널을 펼쳐 페이지를 보낸다. 권한이 없으면 false', async () => {
+    const b = fakeBridge();
+    const p = createAndroidPlatform(b);
+    expect(await p.overlay.open('/training/overlay', { opacity: 0.8 })).toBe(true);
+    expect(b.overlay.setOpacity).toHaveBeenCalledWith(0.8);
+    expect(b.overlay.setExpanded).toHaveBeenCalledWith(true);
+    expect(b.overlay.post).toHaveBeenCalledWith({ type: 'route', route: '/training/overlay' });
+    const denied = createAndroidPlatform(fakeBridge({ overlayPermitted: false }));
+    expect(await denied.overlay.open('/x')).toBe(false);
+  });
+
+  it('publish: 지금 페이지에만 보내고, 패널이 ready를 보내면 페이지와 마지막 데이터를 다시 보낸다', async () => {
+    const b = fakeBridge();
+    const p = createAndroidPlatform(b);
+    await p.overlay.publish('/a', { n: 1 }); // 아직 열지 않음 → 보내지 않고 기억
+    expect(b.overlay.post).not.toHaveBeenCalled();
+    await p.overlay.open('/a');
+    expect(b.overlay.post).toHaveBeenLastCalledWith({ type: 'data', page: '/a', data: { n: 1 } });
+    await p.overlay.publish('/b', 2);
+    expect(b.overlay.post).not.toHaveBeenCalledWith({ type: 'data', page: '/b', data: 2 });
+    b.overlay.post.mockClear();
+    panelMsg!({ type: 'ready' });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(b.overlay.post.mock.calls.map((c) => c[0])).toEqual([
+      { type: 'route', route: '/a' },
+      { type: 'data', page: '/a', data: { n: 1 } },
+    ]);
+  });
+
+  it('onState는 페이지를 붙여 알리고, close는 버블을 내린다', async () => {
+    const b = fakeBridge();
+    const p = createAndroidPlatform(b);
+    const seen: unknown[] = [];
+    p.overlay.onState((s) => seen.push(s));
+    await p.overlay.open('/a');
+    stateCb!({ permitted: true, shown: true, expanded: true, clickThrough: false });
+    await p.overlay.setClickThrough(true);
+    expect(b.overlay.setClickThrough).toHaveBeenCalledWith(true);
+    await p.overlay.close();
+    expect(b.overlay.hide).toHaveBeenCalled();
+    expect(seen).toEqual([{ open: true, expanded: true, clickThrough: false, page: '/a' }]);
   });
 });
 

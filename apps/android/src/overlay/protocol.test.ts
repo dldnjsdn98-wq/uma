@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isPanelInbound, isPanelToApp, parseMessage } from './protocol.ts';
+import { deliver, subscribeOverlay } from './subscribe.ts';
 
 describe('패널 메시지', () => {
   it('들어오는 메시지 모양을 검사한다', () => {
@@ -20,5 +21,18 @@ describe('패널 메시지', () => {
     expect(parseMessage('{"type":"ready"}')).toEqual({ type: 'ready' });
     expect(parseMessage('{oops')).toBeNull();
     expect(parseMessage(3)).toBeNull();
+  });
+});
+
+describe('subscribeOverlay', () => {
+  it('구독 전 값도 받고, 끊으면 더 받지 않는다', () => {
+    deliver('/p', 1);
+    const got: unknown[] = [];
+    const off = subscribeOverlay('/p', (d) => got.push(d));
+    deliver('/p', 2);
+    deliver('/q', 9);
+    off();
+    deliver('/p', 3);
+    expect(got).toEqual([1, 2]);
   });
 });

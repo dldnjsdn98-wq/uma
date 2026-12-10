@@ -23,6 +23,7 @@ import {
   type PanelOutbound,
 } from './protocol.ts';
 import { M } from './messages.ts';
+import { deliver } from './subscribe.ts';
 
 declare global {
   interface Window {
@@ -43,7 +44,8 @@ function Panel() {
       if (!isPanelInbound(m)) return;
       const msg: PanelInbound = m;
       if (msg.type === 'status') setStatus(msg.text);
-      else setRoute(msg.route);
+      else if (msg.type === 'route') setRoute(msg.route);
+      else deliver(msg.page, msg.data);
     };
     host?.addEventListener('message', on);
     send({ type: 'ready' });

@@ -19,10 +19,12 @@ class OverlayPlugin : Plugin() {
         OverlayController.onPanelMessage = { json ->
             notifyListeners("message", JSObject().put("message", json))
         }
+        OverlayController.onStateChange = { notifyListeners("state", stateObject()) }
     }
 
     override fun handleOnDestroy() {
         OverlayController.onPanelMessage = null
+        OverlayController.onStateChange = null
     }
 
     private fun ui(call: PluginCall, block: () -> Unit) {
@@ -39,6 +41,7 @@ class OverlayPlugin : Plugin() {
         .put("permitted", OverlayController.permitted(context))
         .put("shown", OverlayController.shown)
         .put("expanded", OverlayController.isExpanded)
+        .put("clickThrough", OverlayController.isClickThrough)
 
     @PluginMethod
     fun state(call: PluginCall) = ui(call) { call.resolve(stateObject()) }
@@ -83,6 +86,12 @@ class OverlayPlugin : Plugin() {
     @PluginMethod
     fun setOpacity(call: PluginCall) = ui(call) {
         OverlayController.setOpacity((call.getDouble("opacity") ?: 1.0).toFloat())
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun setClickThrough(call: PluginCall) = ui(call) {
+        OverlayController.setClickThrough(call.getBoolean("on", false) == true)
         call.resolve()
     }
 

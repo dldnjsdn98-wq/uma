@@ -65,7 +65,7 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 ## 열린 질문
 
 - (1단계, 총괄) **기능 코드가 네이티브 OCR을 고르는 방법.** 지금은 `@uma/platform`의 `createAndroidOcr(bridge)`로만 만든다. 2단계에서 육성 도우미·CAP가 `has('nativeOcr')`일 때 이것을 쓰려면 (가) `Platform.ocr?: OcrEngine` 추가(계약 변경) 또는 (나) 앱(`apps/android`)이 만들어 runtime에 주입, 중 하나가 필요하다. 2단계 착수 전에 정한다.
-- (1단계, 총괄·T15) **오버레이를 Platform에 넣는 모양.** 06 대장의 `platform.windows.openOverlay(route, opts)`(계획, T15)가 확정되면 안드로이드는 `bridge.overlay`(버블·패널)로 구현한다. 그때까지 앱이 bridge로 직접 다룬다.
+- ~~(1단계, 총괄·T15) 오버레이를 Platform에 넣는 모양~~ → 총괄 예고(2026-12-10): T15가 `platform.overlay?`(`open(page, opts)`·`close()`·`setClickThrough(on)`·`onState(cb)`·`publish(page, data)`, 패널 쪽 `subscribeOverlay(page, cb)`)를 더한다. 1단계는 같은 모양의 임시 타입 `PlatformOverlayDraft`로 구현했고, T15 병합 뒤 main을 합칠 때 공용 정의로 바꾼다. `SCREEN_KINDS` `training-*`·`ScreenLayout.regions?`도 그때 폰 프로필 틀에 자리만 둔다.
 
 ## 결정 기록
 
@@ -74,7 +74,7 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
   - **틀**: Capacitor 9.1.0(공용 렌더러 `@uma/app` 번들을 WebView에), AGP 9.4.1 내장 Kotlin, minSdk 29 · compileSdk/targetSdk 37. Capacitor CLI 9는 Node 24가 필요해 안드로이드 CI만 Node 24를 쓴다. 플러그인은 npm 패키지로 나누지 않고 앱 모듈 안 Kotlin 클래스로 두고 `MainActivity.registerPlugin`으로 등록한다.
   - **로컬 빌드 불가 → CI로 검증**: 이 환경은 `dl.google.com`이 막혀 있고 `maven.google.com`도 그쪽으로 넘어가 SDK·AndroidX·ML Kit를 받을 수 없다(총괄에 알림). Gradle 빌드·Kotlin 단위 테스트는 `.github/workflows/android.yml`에서 돈다. 안드로이드 API를 쓰지 않는 순수 Kotlin(FrameGate·FrameMailbox·OverlayGeometry)은 로컬 JVM에서도 테스트했다.
   - **프레임 전달**: 네이티브가 VirtualDisplay를 짧은 변 720px로 만들고(회전·단일 앱 캡처 크기 변화 시 resize), 초당 fps장만 보고, 16×16 회색조 서명 차 1.5 미만이면 건너뛴다(T04 샘플러와 같은 기준). 보낼 프레임만 JPEG(품질 90, 선택 PNG) base64로 메모리 한 장에 둔다. JS는 `nextFrame(afterSeq)`로 당겨 간다(밀리면 중간 프레임은 덮어씀). 화면이 멈춰 새 그림이 안 오면 2초마다 마지막 프레임을 새 순번으로 다시 올린다(다수결 표).
-  - **공유 계약 그대로**: `Platform`·`FrameSource`·`OcrEngine`에 필드를 더하지 않았다. 안드로이드 캡처는 `picker: 'browser'`(시스템 허락 창이 고름, `listSources()`는 빈 배열), `FrameSourceKind 'android'`는 T04가 이미 둔 값. 오버레이·권한은 앱이 `AndroidBridge`로 직접 다룬다(열린 질문). 새 공개 API는 추가만: `createAndroidPlatform`·`createAndroidOcr`·`ANDROID_CAPTURE_DEFAULTS`·`AndroidBridge`(platform), `androidFrameSource`·`loadPhoneProfiles`(capture), `createNativeOcr`(vision), `bytesToBase64`·`base64ToBytes`(core).
+  - **공유 계약 그대로**: `Platform`·`FrameSource`·`OcrEngine`에 필드를 더하지 않았다. 안드로이드 캡처는 `picker: 'browser'`(시스템 허락 창이 고름, `listSources()`는 빈 배열), `FrameSourceKind 'android'`는 T04가 이미 둔 값. 오버레이는 T15 예고 모양의 임시 `PlatformOverlayDraft`(Platform 인터페이스는 그대로, `AndroidPlatform` 반환 타입에만 붙음), 권한 안내는 앱이 `AndroidBridge`로 직접 다룬다. 새 공개 API는 추가만: `createAndroidPlatform`(임시 `overlay` 포함)·`createAndroidOcr`·`ANDROID_CAPTURE_DEFAULTS`·`AndroidBridge`(platform), `androidFrameSource`·`loadPhoneProfiles`(capture), `createNativeOcr`(vision), `bytesToBase64`·`base64ToBytes`(core).
   - **개인정보·규칙**: INTERNET 권한을 두지 않는다(앱 화면은 APK 번들을 WebView가 직접 읽음). `allowBackup=false`, 클라우드 백업·기기 이전에서 앱 데이터를 제외(옮길 때는 ZIP 백업). 캡처 서비스는 `exported=false`, 상시 알림에 [중지]. 접근성 서비스·입력 주입 없음. 패널 WebView는 `https://appassets.androidplatform.net`(APK 번들)만 열고 이동·외부 요청을 막으며, 네이티브 다리는 그 출처에만 넣는 `WebViewCompat.addWebMessageListener`를 쓴다(`addJavascriptInterface` 안 씀).
   - **캡처 점검(완료 기준 1 준비)**: 폰 준비 화면의 [시험] → 게임으로 가서 몇 초 → [확인]. 앱이 백그라운드여도 네이티브 서비스가 본 프레임 수와 거의 검은 프레임 수(평균 밝기 < 10, 표준편차 < 4)만 센다(그림은 남기지 않음). 결과 "검은 화면 M/N"이면 FLAG_SECURE.
   - **폰 프로필 틀**: T04 `default.json`은 건드리지 않고 `profiles/phone.json`에 18:9·20:9·21:9(portrait-tall 복사본, 보정 필요)를 따로 둔다. 19.5:9는 `portrait-tall`. 가장 가까운 비율이 고르므로 함께 넘기면 된다.

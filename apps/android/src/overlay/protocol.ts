@@ -10,7 +10,9 @@ export type PanelInbound =
   /** 패널에 띄울 공용 라우트(2단계: 육성 도우미 오버레이) */
   | { type: 'route'; route: string }
   /** 한 줄 상태(캡처 중·대기 등) */
-  | { type: 'status'; text: string };
+  | { type: 'status'; text: string }
+  /** page를 보는 패널에 보내는 데이터(Platform.overlay.publish) */
+  | { type: 'data'; page: string; data: unknown };
 
 /** 앱으로 넘어가는 패널 메시지 */
 export type PanelToApp = { type: 'ready' } | { type: 'open-setup' };
@@ -29,7 +31,8 @@ export const isPanelInbound = (v: unknown): v is PanelInbound =>
   !!v &&
   typeof v === 'object' &&
   (((v as PanelInbound).type === 'route' && typeof (v as { route?: unknown }).route === 'string') ||
-    ((v as PanelInbound).type === 'status' && typeof (v as { text?: unknown }).text === 'string'));
+    ((v as PanelInbound).type === 'status' && typeof (v as { text?: unknown }).text === 'string') ||
+    ((v as PanelInbound).type === 'data' && typeof (v as { page?: unknown }).page === 'string'));
 
 export const isPanelToApp = (v: unknown): v is PanelToApp =>
   !!v &&
