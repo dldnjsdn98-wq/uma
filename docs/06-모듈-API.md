@@ -145,7 +145,7 @@
 |---|---|---|---|
 | `FeatureMatcher` = `createOrbMatcher(cv, params?)` | `match(image, templates, { signal, onProgress, params }) => { groups: { x, y, hits: { id, count, ratio, x, y }[] }[], scale, keypoints }` | ORB 매칭(폭 1100, 특징점 6000~16000, kNN 0.72, RANSAC 4px, inlier 8·0.4, 35px 묶음). cv 주입, `resolveOpenCv(mod)` | 구현 |
 | `OcrEngine` = `createTesseractOcr({ createWorker, workerOptions })` | `recognize(image, { lang, rect?, psm?, signal }) => { text, lines: { text, confidence, bbox }[] }` | tesseract.js 어댑터 / ML Kit(T19)는 같은 계약 | 구현 |
-| `stitch(inputs, opts)` / `planStitch` / `renderStitch` | `inputs: { image, crop }[] => { order, seams[{ cut }], draws, width, height, resultCrop, image } \| { ok: false, code, images? }` | 이어붙이기(640px 순서 → 원본 ±5px 정밀, 헤더·푸터 유지). `STITCH_ERROR_MESSAGES` | 구현 |
+| `stitch(inputs, opts)` / `planStitch` / `renderStitch` | `inputs: { image, crop }[] => { order, seams[{ cut }], draws, width, height, resultCrop, image } \| { ok: false, code, images? }` | 이어붙이기(640px 순서 → 원본 ±5px 정밀, 헤더·푸터 유지). `STITCH_ERROR_MESSAGES`. (T11 추가) `opts.order`(수동 순서)·`opts.cuts`(이음매별 잘라 낼 원본 높이, null = 자동) → `seams[k].manual` | 구현 |
 | `matchOverlap`, `checkSequencePair`, `orderScreens`, `sampleScreen`, `groupByPosition` | | 하위 단계(현행 규칙) | 구현 |
 | `RgbaImage`, `GrayImage`, `Rect`, `CropPercent`, `cropRect`, `toGray`, `cropRgba`, `resizeRgba`, `AbortError` | | 이미지 버퍼 유틸 | 구현 |
 | `classifyScreen(frame, profiles)` | `=> ScreenKind` | 화면 종류 판별(T04) | 계획 |
@@ -195,7 +195,7 @@
 
 | `imports.openWithImages` | `{ images: MediaId[] }` | `void` | imports(T03, `#/import/photo`로 이동, media를 `imports:<사진 id>`로 retain·사용 후 release) | 구현 |
 | `factors.addIndividual` | `{ images?: MediaId[], factors?: FactorEntry[], source }` | `{ individualId }` | factors | 구현(타입) |
-| `receipts.openWithImages` | `{ images: MediaId[], returnTo? }` | `{ composite?: MediaId }` | receipts | 구현(타입) |
+| `receipts.openWithImages` | `{ images: MediaId[], returnTo? }` | `{ composite?: MediaId }` | receipts(T11, `#/receipts`로 이동, media를 `receipts:<작업 id>`로 retain. **결과 Promise는 사용자가 [보내기]·[돌아가기]를 누를 때 끝난다(총괄 확정, 보내는 쪽은 await하지 않아도 된다)**: [보내기] = `{ composite }`, [돌아가기]·삭제 = `{}`. 앱 재시작 뒤 [보내기]는 `returnTo?receiptComposite=<id>`로 이동. 합성본은 작업이 소유하니 받는 쪽이 retain) | 구현 |
 | `skillBudget.importCandidates` | `{ hints: { skillId, hintLv }[] }` | `void` | skill-budget | 구현(타입) |
 | `deck.designFor` | `{ cardId, targetSkills?: string[] }` | `void` | deck | 구현(타입). 보내는 쪽: guides(T08, 처리기가 없으면 버튼 숨김) |
 

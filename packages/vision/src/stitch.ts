@@ -233,6 +233,16 @@ export interface StitchOptions {
   maxPixels?: number;
   /** 한 번에 처리할 고유 사진 수 상한(기본 10) */
   maxImages?: number;
+  /**
+   * 수동 순서(입력 index, 위→아래). 주면 자동 순서 찾기·같은 사진 제외를 건너뛰고 이 순서로 잇는다.
+   * 빠진 index는 합성에 쓰지 않는다. 이음매마다 정방향 겹침만 찾는다.
+   */
+  order?: readonly number[];
+  /**
+   * 수동 겹침 보정(`order`와 함께만 쓴다). k번째 이음매(order[k] → order[k+1])에서
+   * 아래 사진 목록 영역 위쪽을 잘라 낼 원본 픽셀 높이. null·undefined면 자동으로 찾는다.
+   */
+  cuts?: readonly (number | null | undefined)[];
 }
 
 /** 합성 그리기 한 단계: 원본 사진 index의 src 사각형을 출력 dst로 */
@@ -252,6 +262,8 @@ export interface StitchSeam {
   error: number;
   /** 아래 사진에서 잘라 낸 원본 픽셀 높이 */
   cut: number;
+  /** 수동 보정 값(`opts.cuts`)을 썼으면 true. 이때 shift·overlap은 cut에서 환산한 값, error는 0 */
+  manual?: boolean;
 }
 
 export interface StitchPlan {
@@ -308,13 +320,13 @@ export function planStitch(
   opts: StitchOptions = {},
 ): StitchPlan | StitchFailure {
   const sampleWidth = opts.sampleWidth ?? 640;
-  const radius = opts.refineRadius ?? 5;
   const samples: ScreenSample[] = [];
   for (let i = 0; i < inputs.length; i++) {
     const s = sampleScreen(inputs[i]!, sampleWidth);
     if (typeof s === 'string') return { ok: false, code: s, images: [i] };
     samples.push(s);
   }
+  if (opts.order) return planManual(inputs, samples, opts.order, opts);
   const ordered = orderScreens(samples, opts.maxImages ?? 10);
   if (!ordered.ok) {
     return {
@@ -334,32 +346,92 @@ export function planStitch(
       const code = pair.reason === 'width' ? 'no-overlap' : pair.reason;
       return { ok: false, code, images: [ia, ib], duplicates: ordered.duplicates };
     }
-    // 정밀: 위 사진의 원본 폭으로 다시 샘플링해 예상 위치 ±radius
-    const wa = samples[ia]!.source.width;
-    const na = sampleScreen(inputs[ia]!, wa) as ScreenSample;
-    const nb = sampleScreen(inputs[ib]!, wa) as ScreenSample;
-    const center = (pair.shift * wa) / sampleWidth;
-    const precise = matchOverlap(na, nb, {
-      min: Math.max(24, Math.floor(center) - radius),
-      max: Math.ceil(center) + radius,
-    });
-    if (!precise.ok)
+    const seam = refineSeam(inputs, samples, ia, ib, pair, opts);
+    if (!seam)
       return {
         ok: false,
         code: 'refine-failed',
         images: [ia, ib],
         duplicates: ordered.duplicates,
       };
-    seams.push({
-      from: ia,
-      to: ib,
-      shift: pair.shift,
-      overlap: pair.overlap,
-      error: pair.error,
-      cut: Math.round((precise.overlap / nb.height) * nb.source.height),
-    });
+    seams.push(seam);
   }
   return layout(inputs, samples, order, seams, ordered.duplicates, opts);
+}
+
+/** 정밀: 위 사진의 원본 폭으로 다시 샘플링해 예상 위치 ±radius에서 다시 맞춘다 */
+function refineSeam(
+  inputs: readonly StitchInput[],
+  samples: readonly ScreenSample[],
+  ia: number,
+  ib: number,
+  pair: { shift: number; overlap: number; error: number },
+  opts: StitchOptions,
+): StitchSeam | null {
+  const sampleWidth = opts.sampleWidth ?? 640;
+  const radius = opts.refineRadius ?? 5;
+  const wa = samples[ia]!.source.width;
+  const na = sampleScreen(inputs[ia]!, wa) as ScreenSample;
+  const nb = sampleScreen(inputs[ib]!, wa) as ScreenSample;
+  const center = (pair.shift * wa) / sampleWidth;
+  const precise = matchOverlap(na, nb, {
+    min: Math.max(24, Math.floor(center) - radius),
+    max: Math.ceil(center) + radius,
+  });
+  if (!precise.ok) return null;
+  return {
+    from: ia,
+    to: ib,
+    shift: pair.shift,
+    overlap: pair.overlap,
+    error: pair.error,
+    cut: Math.round((precise.overlap / nb.height) * nb.source.height),
+  };
+}
+
+/** 수동 순서: 이음매마다 보정 값이 있으면 그대로, 없으면 정방향 겹침을 찾는다 */
+function planManual(
+  inputs: readonly StitchInput[],
+  samples: readonly ScreenSample[],
+  order: readonly number[],
+  opts: StitchOptions,
+): StitchPlan | StitchFailure {
+  if (new Set(order).size !== order.length || order.some((i) => !samples[i]))
+    throw new RangeError(`잘못된 수동 순서: ${order.join(',')}`);
+  if (order.length < 2) return { ok: false, code: 'too-few', images: [...order] };
+  if (order.length > (opts.maxImages ?? 10))
+    return { ok: false, code: 'too-many', images: [...order] };
+  const seams: StitchSeam[] = [];
+  for (let k = 1; k < order.length; k++) {
+    const ia = order[k - 1]!;
+    const ib = order[k]!;
+    const a = samples[ia]!;
+    const b = samples[ib]!;
+    const manual = opts.cuts?.[k - 1];
+    if (typeof manual === 'number' && Number.isFinite(manual)) {
+      const cut = Math.max(0, Math.min(b.source.height - 1, Math.round(manual)));
+      const overlap = Math.round((cut / b.source.height) * b.height);
+      seams.push({
+        from: ia,
+        to: ib,
+        shift: a.height - overlap,
+        overlap,
+        error: 0,
+        cut,
+        manual: true,
+      });
+      continue;
+    }
+    const m = matchOverlap(a, b);
+    if (!m.ok) {
+      const code = m.reason === 'width' ? 'no-overlap' : m.reason;
+      return { ok: false, code, images: [ia, ib], duplicates: [] };
+    }
+    const seam = refineSeam(inputs, samples, ia, ib, m, opts);
+    if (!seam) return { ok: false, code: 'refine-failed', images: [ia, ib], duplicates: [] };
+    seams.push(seam);
+  }
+  return layout(inputs, samples, [...order], seams, [], opts);
 }
 
 function layout(

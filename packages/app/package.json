@@ -26,6 +26,7 @@
     "@uma/feature-skills": "workspace:*",
     "@uma/feature-goal": "workspace:*",
     "@uma/feature-guides": "workspace:*",
-    "@uma/feature-future": "workspace:*"
+    "@uma/feature-future": "workspace:*",
+    "@uma/feature-receipts": "workspace:*"
   }
 }

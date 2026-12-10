@@ -273,9 +273,14 @@ const SEND_INTENT: Record<SendTarget, IntentName> = {
 async function send(target: SendTarget, images: MediaId[]): Promise<boolean> {
   try {
     if (target === 'imports') await intents.send('imports.openWithImages', { images });
-    else if (target === 'receipts')
-      await intents.send('receipts.openWithImages', { images, returnTo: '/screens' });
-    else await intents.send('factors.addIndividual', { images, source: 'screens' });
+    else if (target === 'receipts') {
+      // 영수증은 사용자가 작업을 마칠 때 결과가 돌아오므로 기다리지 않는다(T11, 총괄 확정)
+      intents
+        .send('receipts.openWithImages', { images, returnTo: '/screens' })
+        .catch(() => toast.error(m.send.failed));
+      toast.success(m.send.sentReceipts);
+      return true;
+    } else await intents.send('factors.addIndividual', { images, source: 'screens' });
     toast.success(m.send.sent);
     return true;
   } catch {
