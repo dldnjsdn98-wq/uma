@@ -17,6 +17,8 @@ export interface PlannerData {
   inherited: readonly InheritedChoice[];
   /** 스킬 id → 이름 */
   skillName: (id: string) => string;
+  /** 흰 인자가 되는 스킬 */
+  factorEligible: (id: string) => boolean;
   /** Worker 데이터 캐시 키 */
   version: string;
 }
@@ -31,12 +33,14 @@ export function loadPlannerData(): Promise<PlannerData> {
   ])
     .then(([catalog, affinityFile, inherited, skills]) => {
       const names = new Map(skills.items.map((s) => [s.id, s.name]));
+      const eligible = new Set(skills.items.filter((s) => s.factorEligible).map((s) => s.id));
       return {
         catalog,
         affinityFile,
         affinity: buildAffinityIndex(affinityFile),
         inherited: mergeInheritedSkills(inherited.items),
         skillName: (id: string) => names.get(id) ?? id,
+        factorEligible: (id: string) => eligible.has(id),
         version: `${catalog.cards.length}:${affinityFile.items.length}`,
       };
     })

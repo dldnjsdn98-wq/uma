@@ -42,23 +42,31 @@ export function autoOutput(runner: CardView | null, race: LineageRace): Aptitude
   return (runner && types.find((t) => runner.aptitudes[t] < GRADE_A)) || types[1];
 }
 
-/** 목표 스킬: 목표 프로필의 필수·핵심(획득 가능, 점수 > 0) 상위 12개. 계승 고유기는 그 의상을 붙인다 */
+/**
+ * 목표 스킬: 목표 프로필의 필수·핵심·있으면 좋음(점수 > 0, 점수 순) 중 가계도로 물려줄 수 있는 것 상위 12개.
+ * 계승 고유기(녹인자, 그 의상을 붙인다)와 흰 인자가 되는 스킬만 센다(금색·고유 원본은 인자가 없다).
+ */
 export function targetSkills(
   profile: GoalProfile | null,
   inherited: readonly InheritedChoice[],
-  nameOf: (id: string) => string,
+  meta: { name: (id: string) => string; factorEligible: (id: string) => boolean },
   limit = 12,
 ): TargetSkill[] {
   if (!profile) return [];
   const byId = new Map(inherited.map((s) => [s.id, s]));
   return profile.skills
-    .filter((s) => (s.grade === 'required' || s.grade === 'core') && s.score > 0)
+    .filter(
+      (s) =>
+        s.grade !== 'none' &&
+        s.score > 0 &&
+        (byId.has(s.skillId) || meta.factorEligible(s.skillId)),
+    )
     .slice(0, limit)
     .map((s) => {
       const inh = byId.get(s.skillId);
       return {
         id: s.skillId,
-        name: nameOf(s.skillId),
+        name: meta.name(s.skillId),
         value: s.score,
         ...(inh ? { cards: inh.cards } : {}),
       };
@@ -86,6 +94,7 @@ export function resolveInputs(
     inherited: readonly InheritedChoice[];
     hasCard: (id: string) => boolean;
     skillName: (id: string) => string;
+    factorEligible: (id: string) => boolean;
   },
 ): ResolvedInputs {
   const s = state.settings;
@@ -105,7 +114,10 @@ export function resolveInputs(
     runner,
     race,
     output: s.output && raceTypes(race).includes(s.output) ? s.output : autoOutput(runner, race),
-    targets: targetSkills(ctx.profile, ctx.inherited, ctx.skillName),
+    targets: targetSkills(ctx.profile, ctx.inherited, {
+      name: ctx.skillName,
+      factorEligible: ctx.factorEligible,
+    }),
     required: 'groups' in req ? req.groups : [],
     requiredError: 'error' in req ? req.error : null,
     rental,

@@ -101,6 +101,7 @@ export default function PlannerPage(_: FeaturePageProps) {
       inherited: data.inherited,
       hasCard,
       skillName: data.skillName,
+      factorEligible: data.factorEligible,
     });
     // 트리 #0이 비어 있으면 목표(또는 설정)의 주자를 넣는다(저장 초안 기준, 탐색 서명도 이것으로)
     const withRunner =

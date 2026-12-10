@@ -149,20 +149,23 @@ describe('모델', () => {
     expect(autoOutput(runner, { surface: 'turf', distance: 1600, pace: '2' })).toBe('mile');
     expect(autoOutput(runner, { surface: 'turf', distance: 2200, pace: '2' })).toBe('middle');
   });
-  it('목표 스킬: 필수·핵심만, 계승 고유기는 의상을 붙인다', () => {
+  it('목표 스킬: 물려줄 수 있는 필수·핵심·있으면 좋음, 계승 고유기는 의상을 붙인다', () => {
     const profile = {
       skills: [
         { skillId: '900011', grade: 'core', score: 5 },
-        { skillId: '200011', grade: 'nice', score: 3 },
+        { skillId: '200031', grade: 'nice', score: 3 },
+        { skillId: '200011', grade: 'none', score: 3 },
         { skillId: '200021', grade: 'required', score: 2 },
+        { skillId: '200491', grade: 'core', score: 9 },
       ],
     } as never;
     const t = targetSkills(
       profile,
       [{ id: '900011', originalIds: ['100011'], name: '고유', cards: ['100101'] }],
-      (id) => `s${id}`,
+      { name: (id) => `s${id}`, factorEligible: (id) => id === '200021' || id === '200031' },
     );
-    expect(t.map((x) => x.id)).toEqual(['900011', '200021']);
+    // 인자가 없는 금색(200491)은 빼고, 있으면 좋음(nice)도 점수 순으로 넣는다
+    expect(t.map((x) => x.id)).toEqual(['900011', '200031', '200021']);
     expect(t[0]!.cards).toEqual(['100101']);
   });
   it('상성만(가중치 기본값 아님)이면 목적 함수 없이 보낸다', () => {

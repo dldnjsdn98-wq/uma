@@ -427,6 +427,7 @@ function searchBranch(input: SearchInput, p: Prepared, branch: 1 | 2): SearchOut
         if (slot === 4 || slot === 6) {
           const pi = slot === 4 ? 1 : 2;
           const pe = nodes[pi]!;
+          if (!individualGpFits(pe, nodes[slot - 1]!, c, p, isConfirmedFixed(pe, pi))) continue;
           if (
             (pi === selfSlots[0] || stageOwned.includes(pi)) &&
             owned(pe) &&
@@ -570,6 +571,26 @@ function searchBranch(input: SearchInput, p: Prepared, branch: 1 | 2): SearchOut
   };
 }
 
+/**
+ * 실제 개체 조부모는 그 부모 몫(증조 2칸)까지 이미 정해져 있어, 부모의 보정에 쓸 빈칸이 줄어든다.
+ * 두 조부모가 정해지면 부모의 클래식 기준·적인자 A를 남은 칸으로 맞출 수 있는지 미리 본다.
+ */
+function individualGpFits(
+  parent: TopEntry,
+  a: TopEntry,
+  b: TopEntry,
+  p: Prepared,
+  registered: boolean,
+): boolean {
+  if (parent.individual || registered || p.mixedFactors || (!a.individual && !b.individual))
+    return true;
+  const fixed = [a, b].flatMap((g) =>
+    g.individual ? [...g.individual.factors] : [{ type: p.output, stars: 3 }],
+  );
+  const free = [a, b].filter((g) => !g.individual).length * 2;
+  return allocateFactors(classicNeeds(parent.card, p.output), free, fixed, null) !== null;
+}
+
 /** 같은 캐릭터: 육성 대상-부모, 부모끼리 금지 */
 export function validPedigree(nodes: readonly (TopEntry | null | undefined)[]): boolean {
   for (const [c, a, b] of [
@@ -599,10 +620,18 @@ export function searchPlans(input: SearchInput): SearchOutcome {
 }
 
 export function searchPrepared(input: SearchInput, prepared: Prepared): SearchOutcome {
-  const limit = input.limits?.alternatives ?? DEFAULT_LIMITS.alternatives;
-  if (input.searchBranch || prepared.rental)
-    return searchBranch(input, prepared, input.searchBranch ?? 1);
-  const runs = ([1, 2] as const).map((b) => searchBranch(input, prepared, b));
+  // 실제 개체가 있으면 개체 없는 탐색도 돌려 합친다(개체 조합이 빔을 채워 성립 후보를 놓치지 않게)
+  if (prepared.pool.some((e) => e.individual)) {
+    const runs = [
+      searchPool(input, prepared),
+      searchPool(input, { ...prepared, pool: prepared.pool.filter((e) => !e.individual) }),
+    ];
+    return mergeOutcomes(runs, input.limits?.alternatives ?? DEFAULT_LIMITS.alternatives);
+  }
+  return searchPool(input, prepared);
+}
+
+function mergeOutcomes(runs: SearchOutcome[], limit: number): SearchOutcome {
   const seen = new Set<string>();
   const alternatives = runs
     .flatMap((r) => r.alternatives)
@@ -620,4 +649,14 @@ export function searchPrepared(input: SearchInput, prepared: Prepared): SearchOu
     error: alternatives.length ? null : (runs.find((r) => r.error)?.error ?? fail('no-feasible')),
     scope: runs[0]!.scope,
   };
+}
+
+function searchPool(input: SearchInput, prepared: Prepared): SearchOutcome {
+  const limit = input.limits?.alternatives ?? DEFAULT_LIMITS.alternatives;
+  if (input.searchBranch || prepared.rental)
+    return searchBranch(input, prepared, input.searchBranch ?? 1);
+  return mergeOutcomes(
+    ([1, 2] as const).map((b) => searchBranch(input, prepared, b)),
+    limit,
+  );
 }
