@@ -1,5 +1,7 @@
 import type { ComponentChildren } from 'preact';
-import { persisted, usePlatform } from '@uma/runtime';
+import { joinUrl } from '@uma/assets';
+import { ASSET_BASE, persisted, usePlatform } from '@uma/runtime';
+import { ENGINE_LICENSES } from '@uma/workers';
 import {
   HelpIcon,
   PageHeader,
@@ -116,6 +118,18 @@ export default function SettingsPage() {
             <Row key={f.family} label={`글꼴 ${f.family}`}>
               <a class="uma-shell-settings__value" href={f.url} target="_blank" rel="noreferrer">
                 {f.license}
+              </a>
+            </Row>
+          ))}
+          {ENGINE_LICENSES.map((l) => (
+            <Row key={l.name} label={l.name}>
+              <a
+                class="uma-shell-settings__value"
+                href={joinUrl(ASSET_BASE, l.path)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {l.license}
               </a>
             </Row>
           ))}

@@ -1,0 +1,286 @@
+/**
+ * ORB 특징점 대조(IMP-01 엔진). OpenCV.js 모듈은 호출하는 쪽(Worker)이 주입한다.
+ *
+ * 처리(현행 파라미터 기준, docs/analysis/A-shell-collection.md 2.4.1):
+ *  1) 폭 1100px 이하로 축소(확대 없음) → 회색조
+ *  2) ORB 특징점: 개수 = clamp(ceil(면적/220), 6000, 16000), scale 1.2, 8단, edge 15, WTA_K 2, Harris, patch 31, fast 10
+ *  3) 템플릿마다 kNN(k=2, query=템플릿, train=사진) → Lowe ratio 0.72
+ *  4) 좋은 매치 8개 이상이면 RANSAC homography(재투영 4px) → inlier 8개 이상, 비율 0.4 이상만 후보
+ *  5) inlier 수 내림차순 정렬 후 35px 이내 결과를 같은 위치의 대안으로 묶음
+ */
+import type { GrayImage, RgbaImage } from './image.ts';
+import { groupByPosition, type CandidateGroup, type MatchHit } from './group.ts';
+
+// OpenCV.js는 타입 선언이 없어 느슨하게 받는다(주입 계약: @techstark/opencv-js 5.x 모듈 객체).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type OpenCv = any;
+
+/** 템플릿 하나(@uma/assets parseOrbTemplates 결과와 같은 모양) */
+export interface OrbTemplateView {
+  id: string;
+  count: number;
+  /** x0, y0, x1, y1 … (count × 2), 템플릿 좌표 */
+  points: Float32Array;
+  /** count × 32바이트 */
+  descriptors: Uint8Array;
+}
+
+export interface MatchParams {
+  /** 입력 폭 상한(px). 넘으면 축소한다 */
+  maxWidth: number;
+  /** 특징점 개수 = clamp(ceil(면적 / pxPerFeature), min, max) */
+  featureBudget: { min: number; max: number; pxPerFeature: number };
+  /** Lowe ratio */
+  ratio: number;
+  /** homography를 시도할 최소 좋은 매치 수 */
+  minGoodMatches: number;
+  ransacReprojThreshold: number;
+  minInliers: number;
+  minInlierRatio: number;
+  /** 같은 위치로 묶는 거리(px, 축소된 이미지 기준) */
+  groupRadius: number;
+}
+
+/** 현행(legacy ownership-worker) 파라미터 */
+export const DEFAULT_MATCH_PARAMS: MatchParams = Object.freeze({
+  maxWidth: 1100,
+  featureBudget: Object.freeze({ min: 6000, max: 16000, pxPerFeature: 220 }),
+  ratio: 0.72,
+  minGoodMatches: 8,
+  ransacReprojThreshold: 4,
+  minInliers: 8,
+  minInlierRatio: 0.4,
+  groupRadius: 35,
+}) as MatchParams;
+
+export interface MatchOptions {
+  signal?: AbortSignal;
+  /** 템플릿 진행률(done/total) */
+  onProgress?: (done: number, total: number) => void;
+  params?: Partial<MatchParams>;
+}
+
+export interface MatchResult {
+  /** 위치별 후보(대표 = inlier 최대). 좌표는 입력 이미지 기준 */
+  groups: CandidateGroup[];
+  /** 입력 → 처리 이미지 배율(1 이하) */
+  scale: number;
+  /** 사진에서 뽑은 특징점 수 */
+  keypoints: number;
+}
+
+export interface FeatureMatcher {
+  match(
+    image: RgbaImage | GrayImage,
+    templates: readonly OrbTemplateView[],
+    opts?: MatchOptions,
+  ): Promise<MatchResult>;
+  /** 캐시한 템플릿 기술자(WASM 메모리)를 놓는다 */
+  dispose(): void;
+}
+
+/**
+ * 불러온 OpenCV.js 모듈을 사용 가능한 상태로 만든다.
+ * 5.x는 모듈로 풀리는 Promise를, 4.x는 onRuntimeInitialized가 있는 모듈 객체를 준다.
+ * 모듈 객체가 then을 가질 수 있어 결과는 { cv }로 감싼다(그대로 await하면 다시 풀려 버린다).
+ */
+export function resolveOpenCv(mod: OpenCv): Promise<{ cv: OpenCv }> {
+  if (mod instanceof Promise) return mod.then((cv: OpenCv) => ({ cv }));
+  if (mod?.Mat) return Promise.resolve({ cv: mod });
+  return new Promise((resolve) => {
+    mod.onRuntimeInitialized = () => resolve({ cv: mod });
+  });
+}
+
+export class AbortError extends Error {
+  override name = 'AbortError';
+  constructor() {
+    super('aborted');
+  }
+}
+
+export function featureCount(width: number, height: number, p = DEFAULT_MATCH_PARAMS): number {
+  const b = p.featureBudget;
+  return Math.max(b.min, Math.min(b.max, Math.ceil((width * height) / b.pxPerFeature)));
+}
+
+const isRgba = (img: RgbaImage | GrayImage): boolean =>
+  img.data.length === img.width * img.height * 4;
+
+/** 다음 작업 틈에 양보(취소 메시지를 받을 수 있게) */
+const yieldTask = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
+const enumValue = (v: unknown): number =>
+  typeof v === 'number' ? v : ((v as { value?: number } | undefined)?.value ?? 0);
+
+/**
+ * OpenCV.js로 FeatureMatcher를 만든다. 같은 matcher를 재사용하면 템플릿 기술자 Mat을 다시 만들지 않는다.
+ */
+export function createOrbMatcher(cv: OpenCv, base?: Partial<MatchParams>): FeatureMatcher {
+  // 템플릿 배열 → 기술자 Mat(같은 배열을 다시 넘기면 재사용)
+  let cache: { key: readonly OrbTemplateView[]; mats: unknown[] } | null = null;
+  const release = () => {
+    if (!cache) return;
+    for (const m of cache.mats) (m as { delete(): void }).delete();
+    cache = null;
+  };
+  const descriptorMats = (templates: readonly OrbTemplateView[]) => {
+    if (cache?.key === templates) return cache.mats;
+    release();
+    const mats = templates.map((t) => cv.matFromArray(t.count, 32, cv.CV_8U, t.descriptors));
+    cache = { key: templates, mats };
+    return mats;
+  };
+
+  return {
+    dispose: release,
+    async match(image, templates, opts = {}) {
+      const p: MatchParams = { ...DEFAULT_MATCH_PARAMS, ...base, ...opts.params };
+      const signal = opts.signal;
+      const check = () => {
+        if (signal?.aborted) throw new AbortError();
+      };
+      check();
+
+      // 1) 입력 → 회색조, 폭 상한으로 축소
+      const src = isRgba(image)
+        ? cv.matFromArray(image.height, image.width, cv.CV_8UC4, image.data)
+        : cv.matFromArray(image.height, image.width, cv.CV_8UC1, image.data);
+      const gray = new cv.Mat();
+      if (isRgba(image)) cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+      else src.copyTo(gray);
+      src.delete();
+      const scale = Math.min(1, p.maxWidth / image.width);
+      if (scale < 1) {
+        const w = Math.round(image.width * scale);
+        const h = Math.round(image.height * scale);
+        cv.resize(gray, gray, new cv.Size(w, h), 0, 0, cv.INTER_AREA);
+      }
+
+      // 2) 특징점
+      const kp = new cv.KeyPointVector();
+      const des = new cv.Mat();
+      const mask = new cv.Mat();
+      const orb = new cv.ORB(
+        featureCount(gray.cols, gray.rows, p),
+        1.2,
+        8,
+        15,
+        0,
+        2,
+        enumValue(cv.ORB_HARRIS_SCORE),
+        31,
+        10,
+      );
+      try {
+        orb.detectAndCompute(gray, mask, kp, des);
+      } finally {
+        gray.delete();
+        mask.delete();
+        orb.delete();
+      }
+      const keypoints = kp.size() as number;
+      // 사진 특징점 좌표를 한 번만 꺼내 둔다
+      const kx = new Float32Array(keypoints);
+      const ky = new Float32Array(keypoints);
+      for (let i = 0; i < keypoints; i++) {
+        const pt = kp.get(i).pt;
+        kx[i] = pt.x;
+        ky[i] = pt.y;
+      }
+      kp.delete();
+
+      const hits: MatchHit[] = [];
+      const matcher = new cv.BFMatcher(cv.NORM_HAMMING, false);
+      try {
+        const mats = descriptorMats(templates);
+        for (let i = 0; i < templates.length; i++) {
+          if (i % 10 === 0) {
+            opts.onProgress?.(i, templates.length);
+            await yieldTask();
+            check();
+          }
+          const hit = matchOne(cv, matcher, templates[i]!, mats[i], des, kx, ky, p);
+          if (hit) hits.push(hit);
+        }
+        opts.onProgress?.(templates.length, templates.length);
+      } finally {
+        matcher.delete();
+        des.delete();
+      }
+
+      // 3) 정렬·묶기(축소 좌표에서), 좌표는 입력 기준으로 되돌린다
+      const groups = groupByPosition(hits, p.groupRadius).map((g) => rescale(g, scale));
+      return { groups, scale, keypoints };
+    },
+  };
+}
+
+function matchOne(
+  cv: OpenCv,
+  matcher: OpenCv,
+  t: OrbTemplateView,
+  ref: OpenCv,
+  des: OpenCv,
+  kx: Float32Array,
+  ky: Float32Array,
+  p: MatchParams,
+): MatchHit | null {
+  if (des.rows < 2 || t.count < 2) return null;
+  const a: number[] = [];
+  const b: number[] = [];
+  const pairs = new cv.DMatchVectorVector();
+  try {
+    matcher.knnMatch(ref, des, pairs, 2);
+    const n = pairs.size();
+    for (let j = 0; j < n; j++) {
+      const pair = pairs.get(j);
+      if (pair.size() === 2) {
+        const m0 = pair.get(0);
+        const m1 = pair.get(1);
+        if (m0.distance < p.ratio * m1.distance) {
+          a.push(t.points[m0.queryIdx * 2]!, t.points[m0.queryIdx * 2 + 1]!);
+          b.push(kx[m0.trainIdx]!, ky[m0.trainIdx]!);
+        }
+      }
+      pair.delete();
+    }
+  } finally {
+    pairs.delete();
+  }
+  const good = a.length / 2;
+  if (good < p.minGoodMatches) return null;
+  const srcPts = cv.matFromArray(good, 1, cv.CV_32FC2, a);
+  const dstPts = cv.matFromArray(good, 1, cv.CV_32FC2, b);
+  const inliers = new cv.Mat();
+  let h: OpenCv = null;
+  try {
+    h = cv.findHomography(srcPts, dstPts, cv.RANSAC, p.ransacReprojThreshold, inliers);
+    if (!h || h.empty()) return null;
+    let count = 0;
+    let x = 0;
+    let y = 0;
+    const mask = inliers.data as Uint8Array;
+    for (let j = 0; j < inliers.rows; j++) {
+      if (mask[j]) {
+        count++;
+        x += b[j * 2]!;
+        y += b[j * 2 + 1]!;
+      }
+    }
+    const ratio = count / good;
+    if (count < p.minInliers || ratio < p.minInlierRatio) return null;
+    return { id: t.id, count, ratio, x: x / count, y: y / count };
+  } finally {
+    srcPts.delete();
+    dstPts.delete();
+    inliers.delete();
+    h?.delete();
+  }
+}
+
+function rescale(g: CandidateGroup, scale: number): CandidateGroup {
+  if (scale === 1) return g;
+  const f = (h: MatchHit): MatchHit => ({ ...h, x: h.x / scale, y: h.y / scale });
+  return { x: g.x / scale, y: g.y / scale, hits: g.hits.map(f) };
+}

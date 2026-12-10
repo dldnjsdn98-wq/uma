@@ -14,6 +14,15 @@ describe('정적 자산 서빙(T01 산출물)', () => {
     expect(resolveStatic('data/없는파일.json')).toBeNull();
     expect(resolveStatic('src/main.ts')).toBeNull();
   });
+  it('OCR 런타임·학습 데이터·라이선스를 로컬 파일로 내보낸다', () => {
+    expect(resolveStatic('assets/ocr/worker.min.js')).toMatch(
+      /tesseract\.js\/dist\/worker\.min\.js$/,
+    );
+    expect(resolveStatic('assets/ocr/kor.traineddata.gz')).toMatch(/kor\.traineddata\.gz$/);
+    expect(resolveStatic('assets/ocr/tesseract-core-simd-lstm.wasm.js')).not.toBeNull();
+    expect(resolveStatic('assets/licenses/opencv-js.txt')).not.toBeNull();
+    expect(resolveStatic('assets/ocr/../vision/orb-cards.json')).toBeNull();
+  });
   it('경로 이름은 runtime의 DATA_BASE·ASSET_BASE와 같다', async () => {
     const { ASSET_BASE, DATA_BASE } = await import('@uma/runtime');
     expect(STATIC_MOUNTS.map((m) => m.url)).toEqual([

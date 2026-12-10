@@ -125,16 +125,24 @@
 
 | 공개 이름 | 형태 | 설명 | 상태 |
 |---|---|---|---|
-| `createWorkerClient<Api>(factory)` | `=> { call(method, args, { onProgress, signal }) }` | 요청 id·진행률·취소 | 계획 |
-| `pool(name, size)` | | Worker 재사용 풀 | 계획 |
+| `createWorkerClient<Api>(factory, { hardCancelMs? })` | `=> { call(method, args, { onProgress, signal, transfer }), pending, terminate() }` | 요청 id·진행률·취소(응답 없으면 강제 종료 후 재생성)·오류 코드(`WorkerError.code`) | 구현 |
+| `exposeWorker(handlers, self)` | 처리기 `(args, { signal, progress }) => 결과` | Worker 쪽 진입. `withTransfer(value, buffers)`로 결과 소유권 이전 | 구현 |
+| `pool(name, factory, size?)`, `createPool(factory, size)`, `disposePool(name)` | `=> WorkerPool` | Worker 재사용 풀(이름별 하나, 쉬는 Worker 우선) | 구현 |
+| `WorkerError`, `isAbort(e)`, `WorkerLike`, `ToWorker`·`FromWorker` | | 프로토콜 타입 | 구현 |
+| `createTemplateLoader({ assetBase, fetch?, cache? })`, `cacheStorageBinCache()` | `.load(kind) => { templates, sha256, downloaded }` | ORB 템플릿 로딩: 메모리 + Cache Storage(binSha256), 재다운로드 없음 | 구현 |
+| `@uma/workers/vision`: `visionWorker()`, `absoluteAssetBase(base)`, `VisionApi` | `call('matchOwnership' \| 'stitch' \| 'warmup', …)` | OpenCV.js 비전 Worker(앱 전체 하나). 진행률 `{ stage: 'engine' \| 'templates' \| 'match', done?, total? }` | 구현 |
+| `@uma/workers/ocr`: `ocrEngine(assetBase)`, `disposeOcr()` | `=> OcrEngine` | tesseract.js + 동봉 kor 데이터(`assets/ocr/`), 인스턴스 재사용 | 구현 |
+| `ENGINE_LICENSES` | `{ name, license, path }[]` | 동봉 엔진 라이선스(설정 > 정보) | 구현 |
 
 ### `@uma/vision` (T03, 인식기 추가 T04·T15·T19)
 
 | 공개 이름 | 형태 | 설명 | 상태 |
 |---|---|---|---|
-| `FeatureMatcher` | `match(image, templates, opts) => Candidate[]` | ORB 매칭(kNN 0.72, RANSAC) | 계획 |
-| `OcrEngine` | `recognize(image, { lang, rect? }) => OcrLine[]` | tesseract.js / ML Kit(T19) | 계획 |
-| `stitch(images, opts)` | `=> { order, offsets, canvas }` | 영수증 이어붙이기 | 계획 |
+| `FeatureMatcher` = `createOrbMatcher(cv, params?)` | `match(image, templates, { signal, onProgress, params }) => { groups: { x, y, hits: { id, count, ratio, x, y }[] }[], scale, keypoints }` | ORB 매칭(폭 1100, 특징점 6000~16000, kNN 0.72, RANSAC 4px, inlier 8·0.4, 35px 묶음). cv 주입, `resolveOpenCv(mod)` | 구현 |
+| `OcrEngine` = `createTesseractOcr({ createWorker, workerOptions })` | `recognize(image, { lang, rect?, psm?, signal }) => { text, lines: { text, confidence, bbox }[] }` | tesseract.js 어댑터 / ML Kit(T19)는 같은 계약 | 구현 |
+| `stitch(inputs, opts)` / `planStitch` / `renderStitch` | `inputs: { image, crop }[] => { order, seams[{ cut }], draws, width, height, resultCrop, image } \| { ok: false, code, images? }` | 이어붙이기(640px 순서 → 원본 ±5px 정밀, 헤더·푸터 유지). `STITCH_ERROR_MESSAGES` | 구현 |
+| `matchOverlap`, `checkSequencePair`, `orderScreens`, `sampleScreen`, `groupByPosition` | | 하위 단계(현행 규칙) | 구현 |
+| `RgbaImage`, `GrayImage`, `Rect`, `CropPercent`, `cropRect`, `toGray`, `cropRgba`, `resizeRgba`, `AbortError` | | 이미지 버퍼 유틸 | 구현 |
 | `classifyScreen(frame, profiles)` | `=> ScreenKind` | 화면 종류 판별(T04) | 계획 |
 | `readLimitBreak(tile)` | `=> 0..4 \| null` | 서포트 돌파 아이콘(T04) | 계획 |
 | `createTracker()`, `majorityVote(reads)` | | 프레임 간 추적·다수결(T04) | 계획 |
@@ -180,7 +188,7 @@
 
 > `applyOwnership` 병합 규칙(총괄 확정): 합집합이라 기존 보유를 지우지 않는다. `limitBreak`가 숫자면 기존 값과 비교해 큰 값을 남긴다(게임에서 돌파는 줄지 않음). `null`은 "돌파 모름"이다. 이미 보유한 카드면 기존 돌파를 그대로 두고, 새 카드면 돌파를 `null`(미입력)로 저장한다. 화면은 미입력 표시를 하고, 계산은 0돌로 본다. 사용자가 보유 화면에서 직접 고친 값은 그대로 덮어쓴다(이 intent와 별개).
 
-| `imports.openWithImages` | `{ images: MediaId[] }` | `void` | import | 구현(타입) |
+| `imports.openWithImages` | `{ images: MediaId[] }` | `void` | imports(T03, `#/import/photo`로 이동, media를 `imports:<사진 id>`로 retain·사용 후 release) | 구현 |
 | `factors.addIndividual` | `{ images?: MediaId[], factors?: FactorEntry[], source }` | `{ individualId }` | factors | 구현(타입) |
 | `receipts.openWithImages` | `{ images: MediaId[], returnTo? }` | `{ composite?: MediaId }` | receipts | 구현(타입) |
 | `skillBudget.importCandidates` | `{ hints: { skillId, hintLv }[] }` | `void` | skill-budget | 구현(타입) |
