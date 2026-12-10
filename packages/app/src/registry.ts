@@ -4,6 +4,7 @@ import example from '@uma/feature-example';
 import uiGallery from '@uma/feature-ui-gallery';
 import importFeature from '@uma/feature-import';
 import screens from '@uma/feature-screens';
+import receipts from '@uma/feature-receipts';
 import skills from '@uma/feature-skills';
 
 /**
@@ -16,5 +17,6 @@ export const registry: readonly FeatureModule[] = [
   shell,
   importFeature,
   screens,
+  receipts,
   skills,
 ];

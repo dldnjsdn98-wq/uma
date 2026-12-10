@@ -53,4 +53,41 @@ describe('stitch (영수증 합성)', () => {
       1550,
     ]);
   });
+
+  describe('수동 순서·겹침 보정(order·cuts)', () => {
+    it('자동과 같은 순서를 주면 같은 계획', () => {
+      const auto = planStitch(inputs);
+      const manual = planStitch(inputs, { order: [0, 1, 2] });
+      expect(auto.ok && manual.ok).toBe(true);
+      if (!auto.ok || !manual.ok) return;
+      expect(manual.order).toEqual(auto.order);
+      expect(manual.seams.map((s) => s.cut)).toEqual(auto.seams.map((s) => s.cut));
+      expect([manual.width, manual.height]).toEqual([auto.width, auto.height]);
+    });
+
+    it('보정 값은 그 이음매에만 쓰고 높이에 그대로 반영한다', () => {
+      const r = planStitch(inputs, { order: [0, 1, 2], cuts: [400, null] });
+      expect(r.ok).toBe(true);
+      if (!r.ok) return;
+      expect(r.seams.map((s) => [s.cut, !!s.manual])).toEqual([
+        [400, true],
+        [500, false],
+      ]);
+      expect(r.height).toBe(fx.expectedHeight + 100);
+    });
+
+    it('빠진 사진은 쓰지 않고, 이어지지 않는 이음매는 그 두 장을 알려 준다', () => {
+      const r = planStitch(inputs, { order: [0, 2] });
+      expect(r).toMatchObject({ ok: false, code: 'no-overlap', images: [0, 2] });
+      const forced = planStitch(inputs, { order: [0, 2], cuts: [0] });
+      expect(forced.ok && forced.order).toEqual([0, 2]);
+      expect(forced.ok && forced.height).toBe(fx.header + 2 * fx.windowHeight + fx.footer);
+    });
+
+    it('잘못된 순서는 오류', () => {
+      expect(() => planStitch(inputs, { order: [0, 0] })).toThrow(RangeError);
+      expect(() => planStitch(inputs, { order: [0, 5] })).toThrow(RangeError);
+      expect(planStitch(inputs, { order: [1] })).toMatchObject({ ok: false, code: 'too-few' });
+    });
+  });
 });

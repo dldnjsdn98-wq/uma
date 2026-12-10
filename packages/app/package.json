@@ -22,6 +22,7 @@
     "preact": "^10.29.8",
     "@uma/feature-ui-gallery": "workspace:*",
     "@uma/feature-import": "workspace:*",
-    "@uma/feature-skills": "workspace:*"
+    "@uma/feature-skills": "workspace:*",
+    "@uma/feature-receipts": "workspace:*"
   }
 }

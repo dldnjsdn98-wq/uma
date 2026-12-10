@@ -1,0 +1,443 @@
+import 'fake-indexeddb/auto';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  createIdbBackend,
+  createMediaStore,
+  createMemoryBackend,
+  createStorage,
+  mediaBlobStore,
+  mediaInfoStore,
+  mediaThumbStore,
+  thumbDimensions,
+  type ImageCodec,
+  type StorageBackend,
+} from '@uma/storage';
+import { stitch, toGray, type RgbaImage } from '@uma/vision';
+import goldenStitch from '../../../../fixtures/golden/vision-stitch.json';
+import { receiptScreens, stitchScenarios } from '../../../../fixtures/vision/synth.mjs';
+import {
+  addFiles,
+  addMedia,
+  applyPreset,
+  commitReceiptNumber,
+  createWork,
+  deleteWork,
+  ensureActive,
+  moveEntry,
+  newWork,
+  nextReceiptName,
+  receiptsBackupSlice,
+  reconcileReceipts,
+  removeEntry,
+  removedPixels,
+  runStitch,
+  setCrop,
+  setCut,
+  setMode,
+  setSkip,
+  type ReceiptsDeps,
+} from './actions.ts';
+import { PRESETS } from './presets.ts';
+import { ownerOf, stateStore, worksStore, type Crop } from './store.ts';
+
+// 합성 테스트는 원본 해상도로 엔진을 돌려 몇 초씩 걸린다
+vi.setConfig({ testTimeout: 60_000 });
+
+// ─── 테스트용 이미지: 내용 "img:WxH:<키>", 픽셀은 키로 찾는다 ──────────
+
+const pixels = new Map<string, RgbaImage>();
+let outSeq = 0;
+const keyOf = async (blob: Blob) => /^img:\d+x\d+:(.+)$/.exec(await blob.text())?.[1] ?? '';
+
+function register(key: string, img: RgbaImage, name = `${key}.png`): File {
+  pixels.set(key, img);
+  return new File([`img:${img.width}x${img.height}:${key}`], name, { type: 'image/png' });
+}
+
+const codec: ImageCodec = {
+  async analyze(blob, spec) {
+    const m = /^img:(\d+)x(\d+)/.exec(await blob.text());
+    if (!m) throw new Error('not an image');
+    const t = thumbDimensions(Number(m[1]), Number(m[2]), spec);
+    return {
+      width: Number(m[1]),
+      height: Number(m[2]),
+      thumb: new Blob([`t:${t.width}x${t.height}`], { type: 'image/webp' }),
+    };
+  },
+};
+
+async function setup(backend: StorageBackend = createMemoryBackend()) {
+  const storage = createStorage(backend);
+  await storage.register([worksStore, stateStore]);
+  const media = createMediaStore(storage, { codec });
+  let t = Date.parse('2026-12-10T00:00:00Z');
+  const deps: ReceiptsDeps = {
+    works: storage.keyed(worksStore),
+    state: storage.single(stateStore),
+    media,
+    async probe(blob) {
+      const img = pixels.get(await keyOf(blob));
+      if (!img) throw new Error('decode');
+      const x = Math.floor(img.width * 0.5);
+      const y = Math.floor(img.height * 0.14);
+      const o = (y * img.width + x) * 4;
+      return { width: img.width, height: img.height, rgb: [...img.data.subarray(o, o + 3)] };
+    },
+    async decode(blob) {
+      const img = pixels.get(await keyOf(blob));
+      if (!img) throw new Error('decode');
+      return { width: img.width, height: img.height, data: new Uint8ClampedArray(img.data) };
+    },
+    async encode(img) {
+      return register(`out${++outSeq}`, img);
+    },
+    stitch: async (inputs, opts) => stitch(inputs, opts),
+    now: () => new Date((t += 1000)),
+  };
+  return { backend, storage, media, deps };
+}
+
+async function mediaResidue(backend: StorageBackend) {
+  let n = 0;
+  for (const def of [mediaInfoStore, mediaBlobStore, mediaThumbStore])
+    n += (await backend.entries(def.name)).length;
+  return n;
+}
+
+/** 1080×2340, (0.5w, 0.14h)가 초록인 원본 상세 화면 */
+function originalScreen(green = true): RgbaImage {
+  const w = 1080;
+  const h = 2340;
+  const data = new Uint8ClampedArray(w * h * 4);
+  const o = (Math.floor(h * 0.14) * w + w / 2) * 4;
+  data.set(green ? [60, 160, 70, 255] : [200, 200, 200, 255], o);
+  return { width: w, height: h, data };
+}
+
+// ─── 완료 기준 1: 현행 fixture 세트와 같은 합성 결과 ───────────────────
+
+describe('완료 기준 1: 현행(legacy receipts) 기준값과 같은 합성', () => {
+  const golden = goldenStitch as unknown as {
+    cases: {
+      name: string;
+      plan:
+        | {
+            ok: true;
+            order: number[];
+            duplicates: { index: number; sameAs: number }[];
+            cuts: number[];
+            width: number;
+            height: number;
+          }
+        | { ok: false; reason: string };
+    }[];
+  };
+
+  for (const sc of stitchScenarios()) {
+    const g = golden.cases.find((c) => c.name === sc.name)!;
+    it(`${sc.name}: 사진을 넣는 순서·자르기 그대로 화면 흐름을 거쳐 같은 결과`, async () => {
+      const { deps, media } = await setup();
+      const workId = await ensureActive(deps);
+      const files = sc.order.map((i, k) =>
+        register(`${sc.name}-${i}`, sc.fx.screens[i]!, `${k}.png`),
+      );
+      const added = await addFiles(deps, workId, files);
+      expect(added.added).toBe(files.length);
+      const work = (await deps.works.get(workId))!;
+      for (const e of work.entries) await setCrop(deps, workId, e.mediaId, sc.fx.crop as Crop);
+      const ids = (await deps.works.get(workId))!.entries.map((e) => e.mediaId);
+
+      const r = await runStitch(deps, workId);
+      if (g.plan.ok) {
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(r.result.order.map((id) => ids.indexOf(id))).toEqual(g.plan.order);
+        expect(r.result.cuts).toEqual(g.plan.cuts);
+        expect(r.result.duplicates.map((id) => ids.indexOf(id))).toEqual(
+          g.plan.duplicates.map((d) => d.index),
+        );
+        expect([r.result.width, r.result.height]).toEqual([g.plan.width, g.plan.height]);
+        expect(removedPixels(r.result)).toBe(g.plan.cuts.reduce((a, b) => a + b, 0));
+        // 합성본은 media에 PNG로 저장되고 작업이 소유한다
+        const info = await media.info(r.result.mediaId);
+        expect(info?.owners).toEqual([ownerOf(workId)]);
+        expect([info?.width, info?.height]).toEqual([g.plan.width, g.plan.height]);
+      } else {
+        // 현행이 막은 경우: 같은 이유로 막거나, 이었다면 정답 높이
+        if (r.ok) expect(r.result.height).toBe(sc.fx.expectedHeight);
+        else expect(r.code).toBe('no-path');
+      }
+    });
+  }
+
+  it('합성 픽셀: 헤더·목록·푸터가 원본과 같다(three-shuffled)', async () => {
+    const { deps, media } = await setup();
+    const fx = receiptScreens();
+    const workId = await ensureActive(deps);
+    await addFiles(
+      deps,
+      workId,
+      [2, 0, 1].map((i) => register(`px-${i}`, fx.screens[i]!)),
+    );
+    for (const e of (await deps.works.get(workId))!.entries)
+      await setCrop(deps, workId, e.mediaId, fx.crop as Crop);
+    const r = await runStitch(deps, workId);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const out = toGray(await deps.decode((await media.get(r.result.mediaId))!));
+    const w = 1080;
+    const first = toGray(fx.screens[0]!);
+    const list = toGray(fx.list);
+    expect(out.data.subarray(0, fx.header * w)).toEqual(first.data.subarray(0, fx.header * w));
+    const listEnd = fx.header + fx.offsets.at(-1)! + fx.windowHeight;
+    expect(out.data.subarray(fx.header * w, listEnd * w)).toEqual(
+      list.data.subarray(0, (listEnd - fx.header) * w),
+    );
+    expect(r.result.resultCrop.top).toBeCloseTo((fx.header / fx.expectedHeight) * 100, 6);
+  });
+});
+
+// ─── 완료 기준 2: 앱을 닫았다 열어도 복원 ─────────────────────────────
+
+describe('완료 기준 2: 작업 자동 저장·복원', () => {
+  async function buildSession(backend: StorageBackend) {
+    const { deps } = await setup(backend);
+    const fx = receiptScreens();
+    const workId = await ensureActive(deps);
+    await addFiles(
+      deps,
+      workId,
+      [1, 0, 2].map((i) => register(`re-${i}`, fx.screens[i]!)),
+    );
+    for (const e of (await deps.works.get(workId))!.entries)
+      await setCrop(deps, workId, e.mediaId, fx.crop as Crop);
+    const r = await runStitch(deps, workId);
+    expect(r.ok).toBe(true);
+    await setMode(deps, workId, 'manual');
+    await setCut(deps, workId, 0, 480);
+    return { workId, before: await deps.works.get(workId) };
+  }
+
+  it('같은 저장소를 새로 열면(재시작) 열린 작업·사진·영역·수동 보정이 그대로', async () => {
+    const backend = createMemoryBackend();
+    const { workId, before } = await buildSession(backend);
+    const { deps } = await setup(backend); // 새 실행
+    expect(await ensureActive(deps)).toBe(workId);
+    const after = await deps.works.get(workId);
+    expect(after).toEqual(before);
+    expect(after!.mode).toBe('manual');
+    expect(after!.cuts).toEqual([480, 500]);
+    // 사진도 남아 있어 바로 다시 합칠 수 있다
+    const r = await runStitch(deps, workId);
+    expect(r.ok && r.result.manual).toEqual([true, true]); // 자동 값이 보정 칸에 채워져 있다
+  });
+
+  it('IndexedDB(앱과 같은 저장소)에서도 복원', async () => {
+    const name = `receipts-test-${Date.now()}`;
+    const { workId, before } = await buildSession(await createIdbBackend(name));
+    const { deps, media } = await setup(await createIdbBackend(name));
+    expect(await ensureActive(deps)).toBe(workId);
+    const after = await deps.works.get(workId);
+    expect(after).toEqual(before);
+    for (const e of after!.entries) expect(await media.get(e.mediaId)).toBeTruthy();
+  });
+});
+
+// ─── 작업·사진 관리 ───────────────────────────────────────────────
+
+describe('작업과 사진 소유', () => {
+  it('원본 상세 화면(1080×2340 초록 헤더)이면 스킬 목록 프리셋을 자동 적용', async () => {
+    const { deps } = await setup();
+    const id = await ensureActive(deps);
+    await addFiles(deps, id, [
+      register('orig', originalScreen(true)),
+      register('other', originalScreen(false)),
+    ]);
+    const [a, b] = (await deps.works.get(id))!.entries;
+    expect(a!.crop).toEqual(PRESETS.skills);
+    expect(b!.crop).toEqual({ top: 0, bottom: 0, left: 0, right: 0 });
+    await applyPreset(deps, id, 'factors');
+    expect((await deps.works.get(id))!.entries.map((e) => e.crop)).toEqual([
+      PRESETS.factors,
+      PRESETS.factors,
+    ]);
+  });
+
+  it('이미지가 아니거나 큰 파일은 거부, 상한을 넘으면 full', async () => {
+    const { deps } = await setup();
+    const id = await ensureActive(deps);
+    const big = new File([new Uint8Array(41 * 1024 * 1024)], 'big.png', { type: 'image/png' });
+    const r = await addFiles(deps, id, [new File(['x'], 'a.txt', { type: 'text/plain' }), big]);
+    expect(r).toMatchObject({ added: 0, rejected: 1, tooLarge: 1 });
+    const many = Array.from({ length: 21 }, (_, i) =>
+      register(`m${i}`, { width: 10, height: 10, data: new Uint8ClampedArray(400) }),
+    );
+    const r2 = await addFiles(deps, id, many);
+    expect(r2).toMatchObject({ added: 20, full: 1 });
+  });
+
+  it('입력을 바꾸면 결과와 합성본 참조를 지운다', async () => {
+    const { deps, media } = await setup();
+    const fx = receiptScreens();
+    const id = await ensureActive(deps);
+    await addFiles(
+      deps,
+      id,
+      fx.screens.map((s, i) => register(`inv-${i}`, s)),
+    );
+    for (const e of (await deps.works.get(id))!.entries)
+      await setCrop(deps, id, e.mediaId, fx.crop as Crop);
+    const r = await runStitch(deps, id);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const first = (await deps.works.get(id))!.entries[0]!;
+    await moveEntry(deps, id, first.mediaId, 1);
+    expect((await deps.works.get(id))!.result).toBeNull();
+    expect(await media.info(r.result.mediaId)).toBeUndefined();
+  });
+
+  it('수동 모드: 자동 결과 순서로 놓고, 제외·보정으로 다시 합친다', async () => {
+    const { deps } = await setup();
+    const fx = receiptScreens();
+    const id = await ensureActive(deps);
+    // 같은 사진 하나를 섞는다
+    const files = [2, 0, 1].map((i) => register(`man-${i}`, fx.screens[i]!));
+    files.push(register('man-dup', fx.screens[0]!));
+    await addFiles(deps, id, files);
+    for (const e of (await deps.works.get(id))!.entries)
+      await setCrop(deps, id, e.mediaId, fx.crop as Crop);
+    const auto = await runStitch(deps, id);
+    expect(auto.ok && auto.result.duplicates.length).toBe(1);
+    await setMode(deps, id, 'manual');
+    const w = (await deps.works.get(id))!;
+    expect(w.entries.map((e) => e.skip)).toEqual([false, false, false, true]);
+    expect(w.cuts).toEqual([500, 500]);
+    // 결과는 모드가 바뀌어 지워졌다. 그대로 다시 합치면 자동과 같은 높이
+    const again = await runStitch(deps, id);
+    expect(again.ok && again.result.height).toBe(fx.expectedHeight);
+    await setCut(deps, id, 1, 450);
+    const adjusted = await runStitch(deps, id);
+    expect(adjusted.ok && adjusted.result.height).toBe(fx.expectedHeight + 50);
+    // 제외를 바꾸면 보정은 지워진다(기준이 달라짐)
+    await setSkip(deps, id, w.entries[3]!.mediaId, false);
+    expect((await deps.works.get(id))!.cuts).toEqual([]);
+    const fail = await runStitch(deps, id);
+    expect(fail.ok).toBe(false);
+    expect(!fail.ok && fail.entries).toHaveLength(2);
+  });
+
+  it('넘겨받은 사진은 retain하고, 빼거나 작업을 지우면 release(다른 소유자의 사진은 남음)', async () => {
+    const { deps, media, backend } = await setup();
+    const fx = receiptScreens();
+    const shot = await media.put(register('scr', fx.screens[0]!), { owner: 'screens:x' });
+    const lost = 'missing-id';
+    const id = await createWork(deps, { returnTo: '/screens' });
+    const r = await addMedia(deps, id, [shot.id, shot.id, lost]);
+    expect(r).toMatchObject({ added: 1, rejected: 1 });
+    expect((await media.info(shot.id))!.owners.sort()).toEqual([ownerOf(id), 'screens:x'].sort());
+    await removeEntry(deps, id, shot.id);
+    expect((await media.info(shot.id))!.owners).toEqual(['screens:x']);
+    await addMedia(deps, id, [shot.id]);
+    await addFiles(deps, id, [register('own', fx.screens[1]!)]);
+    await deleteWork(deps, id);
+    expect((await media.info(shot.id))!.owners).toEqual(['screens:x']);
+    await media.release(shot.id, 'screens:x');
+    expect(await mediaResidue(backend)).toBe(0);
+  });
+
+  it('새 작업: 지금 작업은 남기고, 빈 독립 작업이면 그대로 쓴다', async () => {
+    const { deps } = await setup();
+    const a = await ensureActive(deps);
+    expect(await newWork(deps)).toBe(a);
+    await addFiles(deps, a, [register('nw', originalScreen())]);
+    const b = await newWork(deps);
+    expect(b).not.toBe(a);
+    expect((await deps.state.get()).active).toBe(b);
+    expect((await deps.works.list()).length).toBe(2);
+    await deleteWork(deps, b);
+    expect((await deps.state.get()).active).toBe(a);
+  });
+
+  it('PNG 이름 번호는 저장에 성공할 때만 오른다', async () => {
+    const { deps } = await setup();
+    expect(await nextReceiptName(deps)).toBe('영수증1.png');
+    expect(await nextReceiptName(deps)).toBe('영수증1.png');
+    await commitReceiptNumber(deps);
+    expect(await nextReceiptName(deps)).toBe('영수증2.png');
+  });
+
+  it('정리: 작업 없는 참조를 놓고, 사라진 사진 항목을 뺀다', async () => {
+    const { deps, media } = await setup();
+    const fx = receiptScreens();
+    const orphan = await media.put(register('orph', fx.screens[0]!), { owner: 'receipts:gone' });
+    const id = await ensureActive(deps);
+    await addFiles(deps, id, [register('keep', fx.screens[1]!), register('lose', fx.screens[2]!)]);
+    const lose = (await deps.works.get(id))!.entries[1]!.mediaId;
+    await media.release(lose, ownerOf(id)); // 끊긴 삭제 흉내
+    expect(await reconcileReceipts(deps)).toBe(2);
+    expect(await media.info(orphan.id)).toBeUndefined();
+    expect((await deps.works.get(id))!.entries).toHaveLength(1);
+  });
+});
+
+describe('백업', () => {
+  it('왕복: 작업·사진·합성본·번호가 돌아오고, 다른 기능 참조는 건드리지 않는다', async () => {
+    const a = await setup();
+    const fx = receiptScreens();
+    const id = await ensureActive(a.deps);
+    await addFiles(
+      a.deps,
+      id,
+      fx.screens.map((s, i) => register(`bk-${i}`, s)),
+    );
+    for (const e of (await a.deps.works.get(id))!.entries)
+      await setCrop(a.deps, id, e.mediaId, fx.crop as Crop);
+    expect((await runStitch(a.deps, id)).ok).toBe(true);
+    await commitReceiptNumber(a.deps);
+    const slice = receiptsBackupSlice(() => a.deps);
+    const payload = await slice.export();
+    expect(payload.media).toHaveLength(4);
+
+    const b = await setup();
+    const other = await b.media.put(register('keep-b', fx.screens[0]!), { owner: 'screens:z' });
+    await b.media.retain(other.id, 'receipts:old');
+    const sliceB = receiptsBackupSlice(() => b.deps);
+    await sliceB.validate!(payload);
+    await sliceB.import(payload);
+    expect(await b.deps.works.get(id)).toEqual(await a.deps.works.get(id));
+    expect((await b.deps.state.get()).receiptNumber).toBe(1);
+    expect((await b.deps.state.get()).active).toBe(id);
+    expect((await b.media.info(other.id))!.owners).toEqual(['screens:z']);
+  });
+
+  it('사진이 빠진 백업·모르는 버전은 거부', async () => {
+    const { deps } = await setup();
+    const slice = receiptsBackupSlice(() => deps);
+    const id = await ensureActive(deps);
+    await addFiles(deps, id, [register('v', originalScreen())]);
+    const payload = await slice.export();
+    await expect(slice.validate!({ ...payload, media: [] })).rejects.toThrow('사진이 없습니다');
+    await expect(slice.validate!({ ...payload, version: 2 })).rejects.toThrow('v2');
+  });
+});
+
+describe('동시 입력', () => {
+  it('여러 칸을 저장이 끝나기 전에 고쳐도 서로 덮어쓰지 않는다', async () => {
+    const { deps } = await setup();
+    const id = await ensureActive(deps);
+    await addFiles(deps, id, [register('race', originalScreen(false))]);
+    const mid = (await deps.works.get(id))!.entries[0]!.mediaId;
+    await Promise.all([
+      setCrop(deps, id, mid, { top: 17.44 }),
+      setCrop(deps, id, mid, { bottom: 12.79 }),
+      setCrop(deps, id, mid, { left: 1 }),
+    ]);
+    expect((await deps.works.get(id))!.entries[0]!.crop).toEqual({
+      top: 17.44,
+      bottom: 12.79,
+      left: 1,
+      right: 0,
+    });
+  });
+});
