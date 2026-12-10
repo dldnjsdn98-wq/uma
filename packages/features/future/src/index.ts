@@ -12,7 +12,7 @@ export default defineFeature({
   id: 'future',
   title: m.title,
   icon: 'calendar',
-  order: 600,
+  order: 910,
   route: '/future',
   nav: { group: 'tools' },
   Page: lazyPage(() => import('./FuturePage.tsx')),
