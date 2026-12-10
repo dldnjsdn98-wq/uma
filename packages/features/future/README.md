@@ -26,3 +26,12 @@ futureEvents.competitions.value; // 그중 챔피언스 미팅·리그 오브 �
 ## intent
 
 - 보냄: `goal.setActive({ race: { kind, name, krDate, estimated, course, source } })` — goal 기능이 받을 때만(`intents.has`) 버튼이 보인다. `race` 형식은 T06이 확정한다.
+
+## 화면
+
+| 밝게                       | 어둡게                    |
+| -------------------------- | ------------------------- |
+| ![](docs/plan-light.png)   | ![](docs/plan-dark.png)   |
+| ![](docs/income-light.png) | ![](docs/income-dark.png) |
+| ![](docs/odds-light.png)   | ![](docs/odds-dark.png)   |
+| ![](docs/events-light.png) | ![](docs/events-dark.png) |
