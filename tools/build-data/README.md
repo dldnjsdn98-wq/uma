@@ -4,14 +4,16 @@
 
 ## 명령
 
-| 명령                                                                  | 입력                                         | 출력                                         | 비고                                             |
-| --------------------------------------------------------------------- | -------------------------------------------- | -------------------------------------------- | ------------------------------------------------ |
-| `pnpm build:data` (= `pnpm --filter @uma/build-data build`)           | `legacy/dist/data`, `sources/`, `overrides/` | `packages/data/generated/**`                 | 오프라인·결정적. 깨끗한 환경에서 같은 바이트     |
-| `pnpm --filter @uma/build-data check`                                 | 같음                                         | (비교만)                                     | 커밋된 generated가 빌드 결과와 다르면 실패. CI용 |
-| `… snapshot -- --raw <압축본>/data/raw`                               | 원본 압축본 `data/raw`                       | `sources/*.json`                             | raw 갱신 때만. 결과를 커밋                       |
-| `… assets -- --src <압축본>/dist/assets`                              | 카드·서포트 PNG                              | `packages/assets/images/**`, `manifest.json` | 약 4분. 결과를 커밋                              |
-| `… vision -- --src <압축본>/dist/assets`                              | 같음                                         | `packages/assets/vision/orb-*.{bin,json}`    | 결과를 커밋                                      |
-| `… collect -- <courses\|training-events\|skill-effects> --out <폴더>` | 웹·legacy                                    | `--out` 초안                                 | 검토 후 `sources/`로 옮긴다                      |
+| 명령                                                                  | 입력                                         | 출력                                                 | 비고                                             |
+| --------------------------------------------------------------------- | -------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------ |
+| `pnpm build:data` (= `pnpm --filter @uma/build-data build`)           | `legacy/dist/data`, `sources/`, `overrides/` | `packages/data/generated/**`                         | 오프라인·결정적. 깨끗한 환경에서 같은 바이트     |
+| `pnpm --filter @uma/build-data check`                                 | 같음                                         | (비교만)                                             | 커밋된 generated가 빌드 결과와 다르면 실패. CI용 |
+| `… snapshot -- --raw <압축본>/data/raw`                               | 원본 압축본 `data/raw`                       | `sources/*.json`                                     | raw 갱신 때만. 결과를 커밋                       |
+| `… assets -- --src <압축본>/dist/assets`                              | 카드·서포트 PNG                              | `packages/assets/images/**`, `manifest.json`         | 약 4분. 결과를 커밋                              |
+| `… vision -- --src <압축본>/dist/assets`                              | 같음                                         | `packages/assets/vision/orb-*.{bin,json}`            | 결과를 커밋                                      |
+| `… collect -- <courses\|training-events\|skill-effects> --out <폴더>` | 웹·legacy                                    | `--out` 초안                                         | 검토 후 `sources/`로 옮긴다                      |
+| `… collect -- future-sheet --src <시트.xlsx>`                         | 사용자 시트 '말딸 미래시 계산기' xlsx        | `sources/future/{income,banners}.json`, 대조 fixture | 시트 갱신 때만. 개인 메모는 넣지 않음(T14)       |
+| `… collect -- future-news`                                            | umamusume.jp 공지 API(1초 간격, 캐시)        | `sources/future/news-notices.json`                   | 빌드 시점에만. 공지 본문 텍스트 앞부분만 저장    |
 
 - 원본 압축본은 저장소에 넣지 않는다(링크는 총괄·사용자에게). 저장소 밖 임시 폴더에 풀고 `data/private`는 열지 않는다.
 - `build`는 압축본 없이 돈다. 압축본이 필요한 단계(`snapshot`·`assets`·`vision`)는 결과물을 커밋한다.
@@ -33,6 +35,10 @@
 | `margins/index.json`, `margins/{courseKey}.json`         | skill-margins                                        | 코스별 마신차(현재 10906 한신 2200m 1개)                                             |
 | `guides/manifest.json`, `guides/{eventId}/*.json`        | cm39-guide · leader-guide-6191261                    | 공략 본문은 원형 보존(T08에서 일반화)                                                |
 | `kr-jp-offset.json`                                      | `sources/releases.json`                              | 한·일 격차 모델                                                                      |
+| `future/income.json`                                     | `sources/future/income.json`(시트 변환)              | 미래시 수입원: 랭크 보상표 7개, 반복 규칙(매일·매주·매월), 날짜별 항목               |
+| `future/banners.json`                                    | 시트 가챠 정보 + 일본 픽업 공지                      | 픽업 일정(시트 이후는 일본 공지 + 격차 모델 예상)                                    |
+| `future/events.json`                                     | 일본 공지 + 시트 수입원                              | 이벤트 미래시(대회 코스, 출처 URL·확인일)                                            |
+| `future/gacha-rules.json`                                | `sources/future/gacha-rules.json`                    | 가챠 확률·천장·조각 교환·단순 모드 기대값                                            |
 | `manifest.json`                                          | —                                                    | 파일별 크기·SHA-256·항목 수, 전체 `contentHash`                                      |
 
 "events(대회)"는 육성 이벤트(`events/support|chara`)와 이름이 겹쳐 `competitions.json`으로 했다.
@@ -82,3 +88,10 @@
 
 - `opencv.js` = `@techstark/opencv-js@5.0.0-release.1` `dist/opencv.js`(바이트 동일 확인)
 - tesseract: `tesseract.js@6.0.1`, `tesseract.js-core@6.0.0`, 언어 모델 `tessdata_fast`(kor, eng) — 출처·SHA-256은 압축본 `vendor/factor-ocr/manifest.json`
+
+## 미래시 (T14)
+
+- 시트 변환(`src/future/sheet.ts`): 수입원 시트마다 계산기에 더하는 열이 달라(예: GⅠ 미션은 쥬얼만) 그 표(`DATED_SHEETS`)를 그대로 옮긴다. 팀레(매주)·서클(매월)·월초 상점(매월)은 행 간격을 검사해 반복 규칙으로, 데일리 쥬얼팩은 30일 주기 규칙으로 바꾼다. 챔미·말오스 보상은 수식의 vlookup 범위로 표(구·신)를 고른다.
+- 일본 공지(`src/future/news.ts`): 공식 사이트가 쓰는 공지 API(`/api/ajax/pr_info_index`·`pr_info_detail`)의 JSON을 쓴다. 공지의 `from/to`는 게시 기간이라 이벤트 기간은 본문에서 읽는다. 반년 대전 레이스 일정 공지(「12月～5月対戦レースイベント」)는 대회 여러 개로 나눈다. 카드 이름은 `[칭호]이름`이 도감과 맞을 때만 한국어로 바꾸고, 못 바꾸면 원문을 남긴다.
+- 공식 사이트는 게임 공지를 약 4개월(2026-08 중순 이후)만 남겨 둔다. 그보다 오래된 일정은 시트 수입원이 채운다.
+- 대조 테스트: `test/future-parity.test.ts`(시트 계산기 탭 32개 픽업·기간 합계), `test/future-news.test.ts`(실제 공지 표본).

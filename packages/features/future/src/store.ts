@@ -31,7 +31,10 @@ export const FuturePlanSchema = z.object({
     heukwoo: z.boolean(),
     medalShop: z.boolean(),
   }),
-  monthlyShop: z.object({ charTickets: z.number().int().min(0), supportTickets: z.number().int().min(0) }),
+  monthlyShop: z.object({
+    charTickets: z.number().int().min(0),
+    supportTickets: z.number().int().min(0),
+  }),
   /** simple: 시트 고정 기대값, calc: 가챠 계산(천장 포함) 기대값 */
   expectedMode: z.enum(['simple', 'calc']),
   simpleExpected: z.object({ chara: z.number().int().min(0), support: z.number().int().min(0) }),
@@ -46,7 +49,13 @@ export const DEFAULT_PLAN: FuturePlan = {
   holdings: { jewels: 0, charTickets: 0, supportTickets: 0, shards: 0 },
   ranks: { cm: '【그레이드】 A결 3위', loh: '【플레티넘 3】', teamRace: 'CLASS 5', circle: 'A+' },
   pass: 'normal',
-  purchases: { dailyPack: false, dailyPackDate: null, selectTicket: false, heukwoo: false, medalShop: false },
+  purchases: {
+    dailyPack: false,
+    dailyPackDate: null,
+    selectTicket: false,
+    heukwoo: false,
+    medalShop: false,
+  },
   monthlyShop: { charTickets: 0, supportTickets: 0 },
   expectedMode: 'simple',
   simpleExpected: { chara: 19500, support: 45000 },

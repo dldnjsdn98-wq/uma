@@ -3,7 +3,21 @@ import { useMemo } from 'preact/hooks';
 import { intents, todayKst } from '@uma/runtime';
 import { FUTURE_EVENT_KINDS, type FutureEvent, type FutureEventKind } from '@uma/schema/data';
 import { addDays } from '@uma/domain/income';
-import { Badge, Button, Chip, ChipGroup, Drawer, EmptyState, IconButton, Panel, Segmented, Switch, Table, ThemeProvider, toast } from '@uma/ui';
+import {
+  Badge,
+  Button,
+  Chip,
+  ChipGroup,
+  Drawer,
+  EmptyState,
+  IconButton,
+  Panel,
+  Segmented,
+  Switch,
+  Table,
+  ThemeProvider,
+  toast,
+} from '@uma/ui';
 import { EVENT_KIND_LABEL, m } from './messages.ts';
 import { dateResolver, eventEnd, overlaps, type FutureData, type PlanView } from './model.ts';
 
@@ -31,7 +45,15 @@ export function EventsTab({ data, view }: { data: FutureData; view: PlanView }) 
       const { date, estimated } = resolve(e.dates);
       if (!date) return [];
       const end = eventEnd(date, e);
-      return [{ e, date, end, estimated, overlap: pulled.some((b) => overlaps(date, end, b.start, b.end)) }];
+      return [
+        {
+          e,
+          date,
+          end,
+          estimated,
+          overlap: pulled.some((b) => overlaps(date, end, b.start, b.end)),
+        },
+      ];
     });
   }, [data, view]);
 
@@ -51,7 +73,14 @@ export function EventsTab({ data, view }: { data: FutureData; view: PlanView }) 
   const canSetGoal = intents.has('goal.setActive');
   const setGoal = async (r: Row) => {
     await intents.send('goal.setActive', {
-      race: { kind: r.e.kind, name: r.e.name, krDate: r.date, estimated: r.estimated, course: r.e.course, source: r.e.id },
+      race: {
+        kind: r.e.kind,
+        name: r.e.name,
+        krDate: r.date,
+        estimated: r.estimated,
+        course: r.e.course,
+        source: r.e.id,
+      },
     });
     toast.success(m.actions.goalSet);
   };
@@ -68,11 +97,20 @@ export function EventsTab({ data, view }: { data: FutureData; view: PlanView }) 
             { value: 'calendar', label: m.events.calendar, icon: 'calendar' },
           ]}
         />
-        <Switch label={m.events.includePast} checked={includePast.value} onChange={(v) => (includePast.value = v)} />
+        <Switch
+          label={m.events.includePast}
+          checked={includePast.value}
+          onChange={(v) => (includePast.value = v)}
+        />
       </div>
       <ChipGroup label={m.events.kinds}>
         {FUTURE_EVENT_KINDS.filter((k) => counts.get(k)).map((k) => (
-          <Chip key={k} selected={kinds.value.has(k)} count={counts.get(k)} onClick={() => toggle(k)}>
+          <Chip
+            key={k}
+            selected={kinds.value.has(k)}
+            count={counts.get(k)}
+            onClick={() => toggle(k)}
+          >
             {EVENT_KIND_LABEL[k]}
           </Chip>
         ))}
@@ -104,7 +142,11 @@ export function EventsTab({ data, view }: { data: FutureData; view: PlanView }) 
                 cell: (r) => (
                   <span class="future-cell">
                     {r.e.name}
-                    {r.overlap && <Badge tone="accent" icon="star">{m.events.overlap}</Badge>}
+                    {r.overlap && (
+                      <Badge tone="accent" icon="star">
+                        {m.events.overlap}
+                      </Badge>
+                    )}
                   </span>
                 ),
               },
@@ -112,14 +154,22 @@ export function EventsTab({ data, view }: { data: FutureData; view: PlanView }) 
                 key: 'summary',
                 header: m.events.summary,
                 cell: (r) =>
-                  r.e.course ? m.events.course(r.e.course.trackName, r.e.course.ground, r.e.course.distance) : (r.e.summary ?? ''),
+                  r.e.course
+                    ? m.events.course(r.e.course.trackName, r.e.course.ground, r.e.course.distance)
+                    : (r.e.summary ?? ''),
               },
             ]}
             empty={<EmptyState icon="calendar" title={m.events.empty} />}
           />
         </ThemeProvider>
       ) : (
-        <Calendar month={month.value} onMonth={(v) => (month.value = v)} rows={shown} today={today} onPick={(id) => (selected.value = id)} />
+        <Calendar
+          month={month.value}
+          onMonth={(v) => (month.value = v)}
+          rows={shown}
+          today={today}
+          onPick={(id) => (selected.value = id)}
+        />
       )}
       <Drawer
         open={!!sel}
@@ -127,7 +177,9 @@ export function EventsTab({ data, view }: { data: FutureData; view: PlanView }) 
         title={sel?.e.name ?? ''}
         titleExtra={sel?.estimated ? <Badge tone="warn">{m.badge.estimated}</Badge> : undefined}
         footer={
-          sel && canSetGoal && (sel.e.kind === 'champions-meeting' || sel.e.kind === 'league-of-heroes') ? (
+          sel &&
+          canSetGoal &&
+          (sel.e.kind === 'champions-meeting' || sel.e.kind === 'league-of-heroes') ? (
             <Button variant="primary" icon="target" onClick={() => void setGoal(sel)}>
               {m.actions.setGoal}
             </Button>
@@ -158,8 +210,18 @@ export function EventsTab({ data, view }: { data: FutureData; view: PlanView }) 
               <>
                 <dt>{m.events.summary}</dt>
                 <dd>
-                  {sel.e.course && <div>{m.events.course(sel.e.course.trackName, sel.e.course.ground, sel.e.course.distance)}</div>}
-                  {sel.e.summary && <div lang={sel.e.nameJa ? 'ja' : undefined}>{sel.e.summary}</div>}
+                  {sel.e.course && (
+                    <div>
+                      {m.events.course(
+                        sel.e.course.trackName,
+                        sel.e.course.ground,
+                        sel.e.course.distance,
+                      )}
+                    </div>
+                  )}
+                  {sel.e.summary && (
+                    <div lang={sel.e.nameJa ? 'ja' : undefined}>{sel.e.summary}</div>
+                  )}
                 </dd>
               </>
             )}
@@ -200,7 +262,13 @@ export function EventsTab({ data, view }: { data: FutureData; view: PlanView }) 
 
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 
-function Calendar(props: { month: string; onMonth: (m: string) => void; rows: Row[]; today: string; onPick: (id: string) => void }) {
+function Calendar(props: {
+  month: string;
+  onMonth: (m: string) => void;
+  rows: Row[];
+  today: string;
+  onPick: (id: string) => void;
+}) {
   const [y, mo] = props.month.split('-').map(Number) as [number, number];
   const first = `${props.month}-01`;
   const startDow = new Date(`${first}T00:00:00Z`).getUTCDay();
@@ -230,7 +298,11 @@ function Calendar(props: { month: string; onMonth: (m: string) => void; rows: Ro
             <div key={i} role="gridcell" aria-current={d === props.today ? 'date' : undefined}>
               {d && (
                 <Panel class="future-cal__day">
-                  {d === props.today ? <Badge tone="accent">{Number(d.slice(8))}</Badge> : <small>{Number(d.slice(8))}</small>}
+                  {d === props.today ? (
+                    <Badge tone="accent">{Number(d.slice(8))}</Badge>
+                  ) : (
+                    <small>{Number(d.slice(8))}</small>
+                  )}
                   {items.slice(0, 3).map((r) => (
                     <button
                       key={r.e.id}

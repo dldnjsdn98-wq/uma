@@ -37,7 +37,12 @@ export const m = {
   },
   loading: '불러오는 중',
   loadFailed: '미래시 데이터를 읽지 못했어요',
-  res: { jewels: '쥬얼', charTickets: '말 티켓', supportTickets: '서포트 티켓', shards: '무지개 조각' },
+  res: {
+    jewels: '쥬얼',
+    charTickets: '말 티켓',
+    supportTickets: '서포트 티켓',
+    shards: '무지개 조각',
+  },
   resShort: { jewels: '쥬얼', charTickets: '말티켓', supportTickets: '서폿티켓', shards: '조각' },
   badge: { estimated: '예상', short: '부족', past: '종료' },
   state: {
@@ -69,7 +74,7 @@ export const m = {
     simpleChara: '말 기대 쥬얼',
     simpleSupport: '서포트 기대 쥬얼',
     horizon: '계획 끝',
-    horizonHelp: '비우면 마지막 픽업까지',
+    horizonHelp: '비우면 기준일부터 1년',
   },
   plan: {
     summary: '계획 요약',
@@ -152,7 +157,8 @@ export const m = {
     probB: 'B 확보',
     both: '둘 다',
     checkMc: '몬테카를로 확인',
-    mcResult: (mean: number, diff: number) => `몬테카를로 기대 ${n(Math.round(mean))}회, 정확 계산과 차이 ${diff.toFixed(2)}회`,
+    mcResult: (mean: number, diff: number) =>
+      `몬테카를로 기대 ${n(Math.round(mean))}회, 정확 계산과 차이 ${diff.toFixed(2)}회`,
   },
   events: {
     view: '보기',
@@ -168,7 +174,11 @@ export const m = {
     name: '이름',
     summary: '요약',
     course: (track: string | null, ground: string | null, dist: number | null) =>
-      [track, ground === 'turf' ? '잔디' : ground === 'dirt' ? '더트' : null, dist ? `${dist}m` : null]
+      [
+        track,
+        ground === 'turf' ? '잔디' : ground === 'dirt' ? '더트' : null,
+        dist ? `${dist}m` : null,
+      ]
         .filter(Boolean)
         .join(' '),
     overlap: '픽업과 겹침',
@@ -193,7 +203,19 @@ export const m = {
     empty: '비교할 계획이 없어요',
   },
   csv: {
-    header: ['픽업', '시작', '종료', '예상', '뽑기', '사용 예정 쥬얼', '보유 쥬얼', '보유 말티켓', '보유 서폿티켓', '보유 조각', '부족'],
+    header: [
+      '픽업',
+      '시작',
+      '종료',
+      '예상',
+      '뽑기',
+      '사용 예정 쥬얼',
+      '보유 쥬얼',
+      '보유 말티켓',
+      '보유 서폿티켓',
+      '보유 조각',
+      '부족',
+    ],
   },
   n,
   pct,

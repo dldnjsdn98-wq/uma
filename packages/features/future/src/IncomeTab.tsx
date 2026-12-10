@@ -4,7 +4,17 @@ import { createId } from '@uma/core';
 import { keyedStore } from '@uma/runtime';
 import type { IncomeCategory, Resources } from '@uma/schema/data';
 import { RESOURCE_KEYS, addDays, expandIncome, incomeByCategory } from '@uma/domain/income';
-import { Badge, Button, Drawer, EmptyState, Field, Input, Table, ThemeProvider, toast } from '@uma/ui';
+import {
+  Badge,
+  Button,
+  Drawer,
+  EmptyState,
+  Field,
+  Input,
+  Table,
+  ThemeProvider,
+  toast,
+} from '@uma/ui';
 import { CATEGORY_LABEL, m } from './messages.ts';
 import { dateResolver, incomeState, incomeWithOverrides, type FutureData } from './model.ts';
 import { futureOverridesStore, type FutureOverride, type FuturePlan } from './store.ts';
@@ -28,26 +38,58 @@ export function IncomeTab({
   const to = useSignal<string | null>(addDays(base, 30));
   const selected = useSignal<IncomeCategory | null>(null);
   const adding = useSignal(false);
-  const range = from.value && to.value && from.value <= to.value ? { from: addDays(from.value, -1), to: to.value } : null;
+  const range =
+    from.value && to.value && from.value <= to.value
+      ? { from: addDays(from.value, -1), to: to.value }
+      : null;
   const entries = useMemo(
-    () => (range ? expandIncome(incomeWithOverrides(data, overrides), incomeState(plan), range, dateResolver(data)) : []),
+    () =>
+      range
+        ? expandIncome(
+            incomeWithOverrides(data, overrides),
+            incomeState(plan),
+            range,
+            dateResolver(data),
+          )
+        : [],
     [data, plan, overrides, range?.from, range?.to],
   );
   const by = range ? incomeByCategory(entries, range.from, range.to) : null;
   const rows: Row[] = by
     ? [
         ...by.rows
-          .map((r) => ({ id: r.category, label: CATEGORY_LABEL[r.category], total: r.total, count: r.count }))
+          .map((r) => ({
+            id: r.category,
+            label: CATEGORY_LABEL[r.category],
+            total: r.total,
+            count: r.count,
+          }))
           .sort((a, b) => b.total.jewels - a.total.jewels),
-        { id: 'total' as const, label: m.income.total, total: by.total, count: by.rows.reduce((s, r) => s + r.count, 0) },
+        {
+          id: 'total' as const,
+          label: m.income.total,
+          total: by.total,
+          count: by.rows.reduce((s, r) => s + r.count, 0),
+        },
       ]
     : [];
   const detail = selected.value ? entries.filter((e) => e.category === selected.value) : [];
   return (
     <div class="future-stack">
       <FieldGrid>
-        <DateField label={m.income.from} help={m.income.rangeHelp} value={from.value} testId="income-from" onChange={(v) => (from.value = v)} />
-        <DateField label={m.income.to} value={to.value} testId="income-to" onChange={(v) => (to.value = v)} />
+        <DateField
+          label={m.income.from}
+          help={m.income.rangeHelp}
+          value={from.value}
+          testId="income-from"
+          onChange={(v) => (from.value = v)}
+        />
+        <DateField
+          label={m.income.to}
+          value={to.value}
+          testId="income-to"
+          onChange={(v) => (to.value = v)}
+        />
       </FieldGrid>
       <ThemeProvider density="compact">
         <Table<Row>
@@ -57,7 +99,11 @@ export function IncomeTab({
           selectedKey={selected.value}
           onRowClick={(r) => (selected.value = r.id === 'total' ? null : r.id)}
           columns={[
-            { key: 'label', header: m.income.category, cell: (r) => (r.id === 'total' ? <strong>{r.label}</strong> : r.label) },
+            {
+              key: 'label',
+              header: m.income.category,
+              cell: (r) => (r.id === 'total' ? <strong>{r.label}</strong> : r.label),
+            },
             ...RESOURCE_KEYS.map((k) => ({
               key: k,
               header: m.resShort[k],
@@ -75,7 +121,11 @@ export function IncomeTab({
           {m.income.addItem}
         </Button>
       </div>
-      <Drawer open={selected.value !== null} onClose={() => (selected.value = null)} title={selected.value ? CATEGORY_LABEL[selected.value] : ''}>
+      <Drawer
+        open={selected.value !== null}
+        onClose={() => (selected.value = null)}
+        title={selected.value ? CATEGORY_LABEL[selected.value] : ''}
+      >
         <Table
           caption={m.income.detail}
           rows={detail.map((e, i) => ({ ...e, key: `${e.sourceId}-${e.date}-${i}` }))}
@@ -96,7 +146,10 @@ export function IncomeTab({
               key: 'reward',
               header: m.income.total,
               numeric: true,
-              cell: (e) => RESOURCE_KEYS.filter((k) => e.reward[k]).map((k) => `${m.resShort[k]} ${m.n(e.reward[k])}`).join(', '),
+              cell: (e) =>
+                RESOURCE_KEYS.filter((k) => e.reward[k])
+                  .map((k) => `${m.resShort[k]} ${m.n(e.reward[k])}`)
+                  .join(', '),
             },
           ]}
         />
@@ -113,7 +166,13 @@ function AddIncomeDrawer({ open, onClose }: { open: boolean; onClose: () => void
   const save = async () => {
     if (!name.value.trim() || !date.value) return;
     const id = createId('user-income-');
-    await keyedStore(futureOverridesStore).put(id, { id, kind: 'income', name: name.value.trim().slice(0, 80), date: date.value, reward: reward.value });
+    await keyedStore(futureOverridesStore).put(id, {
+      id,
+      kind: 'income',
+      name: name.value.trim().slice(0, 80),
+      date: date.value,
+      reward: reward.value,
+    });
     toast.success(m.actions.added);
     name.value = '';
     onClose();
@@ -124,17 +183,31 @@ function AddIncomeDrawer({ open, onClose }: { open: boolean; onClose: () => void
       onClose={onClose}
       title={m.income.addItem}
       footer={
-        <Button variant="primary" icon="plus" disabled={!name.value.trim() || !date.value} onClick={save}>
+        <Button
+          variant="primary"
+          icon="plus"
+          disabled={!name.value.trim() || !date.value}
+          onClick={save}
+        >
           {m.actions.add}
         </Button>
       }
     >
       <div class="future-stack">
-        <Field label={m.income.itemName}>{(id) => <Input id={id} value={name.value} maxLength={80} onChange={(v) => (name.value = v)} />}</Field>
+        <Field label={m.income.itemName}>
+          {(id) => (
+            <Input id={id} value={name.value} maxLength={80} onChange={(v) => (name.value = v)} />
+          )}
+        </Field>
         <DateField label={m.income.date} value={date.value} onChange={(v) => (date.value = v)} />
         <FieldGrid>
           {RESOURCE_KEYS.map((k) => (
-            <NumberField key={k} label={m.res[k]} value={reward.value[k]} onChange={(v) => (reward.value = { ...reward.value, [k]: v ?? 0 })} />
+            <NumberField
+              key={k}
+              label={m.res[k]}
+              value={reward.value[k]}
+              onChange={(v) => (reward.value = { ...reward.value, [k]: v ?? 0 })}
+            />
           ))}
         </FieldGrid>
       </div>

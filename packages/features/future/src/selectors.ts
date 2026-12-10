@@ -36,6 +36,8 @@ const upcoming = computed<UpcomingEvent[]>(() => {
 export const futureEvents = {
   upcoming,
   competitions: computed(() =>
-    upcoming.value.filter((u) => u.event.kind === 'champions-meeting' || u.event.kind === 'league-of-heroes'),
+    upcoming.value.filter(
+      (u) => u.event.kind === 'champions-meeting' || u.event.kind === 'league-of-heroes',
+    ),
   ),
 } as const;

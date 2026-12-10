@@ -8,15 +8,25 @@ import { DateField, FieldGrid, NumberField } from './fields.tsx';
 const RES = ['jewels', 'charTickets', 'supportTickets', 'shards'] as const;
 
 /** 현재 상태 입력(FUT-01). 바꾸는 즉시 저장하고 화면이 다시 계산된다. */
-export function StateDrawer({ open, onClose, plan }: { open: boolean; onClose: () => void; plan: PersistedValue<FuturePlan> }) {
+export function StateDrawer({
+  open,
+  onClose,
+  plan,
+}: {
+  open: boolean;
+  onClose: () => void;
+  plan: PersistedValue<FuturePlan>;
+}) {
   const p = plan.value.value;
   const tables = futureData.value?.income.tables ?? [];
-  const ranksOf = (id: string) => tables.find((t) => t.id === id)?.rows.map((r) => ({ value: r.rank, label: r.rank })) ?? [];
+  const ranksOf = (id: string) =>
+    tables.find((t) => t.id === id)?.rows.map((r) => ({ value: r.rank, label: r.rank })) ?? [];
   const set = (fn: (cur: FuturePlan) => FuturePlan) =>
     void plan.update(fn).catch(() => toast.error(m.actions.saveFailed));
   const rankSelect = (key: keyof FuturePlan['ranks'], table: string, label: string) => {
     const options = ranksOf(table);
-    if (!options.some((o) => o.value === p.ranks[key])) options.unshift({ value: p.ranks[key], label: p.ranks[key] });
+    if (!options.some((o) => o.value === p.ranks[key]))
+      options.unshift({ value: p.ranks[key], label: p.ranks[key] });
     return (
       <Select
         label={label}
@@ -74,7 +84,9 @@ export function StateDrawer({ open, onClose, plan }: { open: boolean; onClose: (
           <DateField
             label={m.state.dailyPackDate}
             value={p.purchases.dailyPackDate}
-            onChange={(v) => set((c) => ({ ...c, purchases: { ...c.purchases, dailyPackDate: v } }))}
+            onChange={(v) =>
+              set((c) => ({ ...c, purchases: { ...c.purchases, dailyPackDate: v } }))
+            }
           />
         )}
         {(['selectTicket', 'heukwoo', 'medalShop'] as const).map((k) => (
@@ -91,13 +103,17 @@ export function StateDrawer({ open, onClose, plan }: { open: boolean; onClose: (
             label={m.state.monthlyChar}
             value={p.monthlyShop.charTickets}
             max={50}
-            onChange={(v) => set((c) => ({ ...c, monthlyShop: { ...c.monthlyShop, charTickets: v ?? 0 } }))}
+            onChange={(v) =>
+              set((c) => ({ ...c, monthlyShop: { ...c.monthlyShop, charTickets: v ?? 0 } }))
+            }
           />
           <NumberField
             label={m.state.monthlySupport}
             value={p.monthlyShop.supportTickets}
             max={50}
-            onChange={(v) => set((c) => ({ ...c, monthlyShop: { ...c.monthlyShop, supportTickets: v ?? 0 } }))}
+            onChange={(v) =>
+              set((c) => ({ ...c, monthlyShop: { ...c.monthlyShop, supportTickets: v ?? 0 } }))
+            }
           />
         </FieldGrid>
         <Collapsible title={m.state.expected}>
@@ -116,12 +132,16 @@ export function StateDrawer({ open, onClose, plan }: { open: boolean; onClose: (
                 <NumberField
                   label={m.state.simpleChara}
                   value={p.simpleExpected.chara}
-                  onChange={(v) => set((c) => ({ ...c, simpleExpected: { ...c.simpleExpected, chara: v ?? 0 } }))}
+                  onChange={(v) =>
+                    set((c) => ({ ...c, simpleExpected: { ...c.simpleExpected, chara: v ?? 0 } }))
+                  }
                 />
                 <NumberField
                   label={m.state.simpleSupport}
                   value={p.simpleExpected.support}
-                  onChange={(v) => set((c) => ({ ...c, simpleExpected: { ...c.simpleExpected, support: v ?? 0 } }))}
+                  onChange={(v) =>
+                    set((c) => ({ ...c, simpleExpected: { ...c.simpleExpected, support: v ?? 0 } }))
+                  }
                 />
               </FieldGrid>
             )}

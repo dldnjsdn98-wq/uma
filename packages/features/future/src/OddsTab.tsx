@@ -39,7 +39,10 @@ export function OddsTab({ data }: { data: FutureData }) {
         });
   const rule = rules.pools[pool.value];
   const dist = useMemo(() => exactModel.distribution(rule, copies), [rule, copies]);
-  const pulls = pullsFromBudget({ jewels: jewels.value ?? 0, tickets: tickets.value ?? 0, freePulls: free.value ?? 0 }, rules.pullCost);
+  const pulls = pullsFromBudget(
+    { jewels: jewels.value ?? 0, tickets: tickets.value ?? 0, freePulls: free.value ?? 0 },
+    rules.pullCost,
+  );
   const prob = successProbability(dist, pulls);
   const step = Math.max(1, Math.ceil(dist.max / 40));
   const points = Array.from({ length: Math.floor(dist.max / step) + 1 }, (_, i) => i * step);
@@ -68,19 +71,50 @@ export function OddsTab({ data }: { data: FutureData }) {
       />
       {pool.value === 'support' && (
         <FieldGrid>
-          <NumberField label={m.odds.owned} help={m.odds.ownedNone} allowEmpty value={owned.value} max={4} onChange={(v) => (owned.value = v)} />
-          <NumberField label={m.plan.targetLb} value={target.value} max={4} onChange={(v) => (target.value = v)} />
-          <NumberField label={m.odds.stones} value={stones.value} max={4} onChange={(v) => (stones.value = v)} />
+          <NumberField
+            label={m.odds.owned}
+            help={m.odds.ownedNone}
+            allowEmpty
+            value={owned.value}
+            max={4}
+            onChange={(v) => (owned.value = v)}
+          />
+          <NumberField
+            label={m.plan.targetLb}
+            value={target.value}
+            max={4}
+            onChange={(v) => (target.value = v)}
+          />
+          <NumberField
+            label={m.odds.stones}
+            value={stones.value}
+            max={4}
+            onChange={(v) => (stones.value = v)}
+          />
         </FieldGrid>
       )}
       <FieldGrid>
-        <NumberField label={m.odds.jewels} value={jewels.value} testId="odds-jewels" onChange={(v) => (jewels.value = v)} />
-        <NumberField label={m.odds.tickets} value={tickets.value} onChange={(v) => (tickets.value = v)} />
+        <NumberField
+          label={m.odds.jewels}
+          value={jewels.value}
+          testId="odds-jewels"
+          onChange={(v) => (jewels.value = v)}
+        />
+        <NumberField
+          label={m.odds.tickets}
+          value={tickets.value}
+          onChange={(v) => (tickets.value = v)}
+        />
         <NumberField label={m.odds.free} value={free.value} onChange={(v) => (free.value = v)} />
       </FieldGrid>
       <StatRow>
         <Stat label={m.odds.copies} value={String(copies)} help={m.odds.copiesHelp} />
-        <Stat label={m.odds.mean} value={m.n(Math.round(dist.mean))} unit="회" hint={m.n(Math.round(dist.mean) * rules.pullCost)} />
+        <Stat
+          label={m.odds.mean}
+          value={m.n(Math.round(dist.mean))}
+          unit="회"
+          hint={`${m.n(Math.round(dist.mean) * rules.pullCost)} ${m.res.jewels}`}
+        />
         <Stat label={m.odds.median} value={m.n(dist.median)} unit="회" />
         <Stat label={m.odds.p90} value={m.n(dist.p90)} unit="회" />
         <Stat label={m.odds.success} value={m.pct(prob)} hint={m.plan.pullsCount(pulls)} accent />
@@ -88,7 +122,9 @@ export function OddsTab({ data }: { data: FutureData }) {
       <Chart
         label={m.odds.chart(dist.mean)}
         labels={points.map(String)}
-        series={[{ name: m.odds.success, data: points.map((n) => Math.round(dist.cdf[n]! * 1000) / 10) }]}
+        series={[
+          { name: m.odds.success, data: points.map((n) => Math.round(dist.cdf[n]! * 1000) / 10) },
+        ]}
         format={(v) => `${v}%`}
       />
       <div class="future-inline">

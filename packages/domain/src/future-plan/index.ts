@@ -4,7 +4,15 @@
  * 첫 픽업의 직전 시점은 기준일, 기준일 이전에 시작한 픽업은 수입 없이 사용만 반영한다.
  */
 import type { BannerKind, GachaRulesFile, Resources } from '@uma/schema/data';
-import { RESOURCE_KEYS, ZERO, addRes, diffDays, subRes, sumIncome, type IncomeEntry } from '../income/index.ts';
+import {
+  RESOURCE_KEYS,
+  ZERO,
+  addRes,
+  diffDays,
+  subRes,
+  sumIncome,
+  type IncomeEntry,
+} from '../income/index.ts';
 
 export type PlanPool = BannerKind;
 
@@ -73,10 +81,8 @@ export function plannedJewels(banner: PlanBanner, plan: BannerPlan, o: Projectio
   if (plan.jewelsOverride !== null) return Math.max(0, plan.jewelsOverride) + plan.extraJewels;
   if (!plan.pull) return plan.extraJewels;
   let need = 0;
-  if (plan.pool !== 'support')
-    need += o.expectedJewels.chara - plan.useCharTickets * o.pullCost;
-  if (plan.pool !== 'chara')
-    need += o.expectedJewels.support - plan.useSupportTickets * o.pullCost;
+  if (plan.pool !== 'support') need += o.expectedJewels.chara - plan.useCharTickets * o.pullCost;
+  if (plan.pool !== 'chara') need += o.expectedJewels.support - plan.useSupportTickets * o.pullCost;
   need -= banner.freePulls * o.pullCost;
   return Math.max(0, need) + plan.extraJewels;
 }
@@ -155,7 +161,9 @@ export function summarizePlan(
   end: string,
 ): PlanSummary {
   const totalIncome = sumIncome(income, base, end);
-  const spend = projections.filter((p) => p.start <= end).reduce((s, p) => addRes(s, p.spend), ZERO);
+  const spend = projections
+    .filter((p) => p.start <= end)
+    .reduce((s, p) => addRes(s, p.spend), ZERO);
   return {
     income: totalIncome,
     spend,
@@ -178,7 +186,8 @@ export function balanceSeries(
 ): { date: string; value: number }[] {
   const days = Math.max(0, diffDays(end, base));
   const spendByDate = new Map<string, number>();
-  for (const p of projections) spendByDate.set(p.start, (spendByDate.get(p.start) ?? 0) + p.spend[key]);
+  for (const p of projections)
+    spendByDate.set(p.start, (spendByDate.get(p.start) ?? 0) + p.spend[key]);
   const incomeByDate = new Map<string, number>();
   for (const e of income) incomeByDate.set(e.date, (incomeByDate.get(e.date) ?? 0) + e.reward[key]);
   const out: { date: string; value: number }[] = [{ date: base, value: holdings[key] }];
@@ -193,7 +202,11 @@ export function balanceSeries(
 }
 
 function nextDay(date: string): string {
-  const t = Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)));
+  const t = Date.UTC(
+    Number(date.slice(0, 4)),
+    Number(date.slice(5, 7)) - 1,
+    Number(date.slice(8, 10)),
+  );
   return new Date(t + 86_400_000).toISOString().slice(0, 10);
 }
 

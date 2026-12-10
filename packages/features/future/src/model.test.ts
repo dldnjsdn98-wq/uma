@@ -1,15 +1,27 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { FutureBannersFile, FutureEventsFile, FutureIncomeFile, GachaRulesFile, KrJpOffsetModel } from '@uma/schema/data';
+import type {
+  FutureBannersFile,
+  FutureEventsFile,
+  FutureIncomeFile,
+  GachaRulesFile,
+  KrJpOffsetModel,
+} from '@uma/schema/data';
 import { createMemoryBackend, createStorage } from '@uma/storage';
-import { buildPlanView, buildScenarios, bannerOdds, expectedJewels, type FutureData } from './model.ts';
+import {
+  buildPlanView,
+  buildScenarios,
+  bannerOdds,
+  expectedJewels,
+  type FutureData,
+} from './model.ts';
 import { DEFAULT_PLAN, futureOverridesStore, futurePlanStore, type FuturePlan } from './store.ts';
 import { csvCell, planCsv } from './csv.ts';
 import { m } from './messages.ts';
 
 const GEN = path.resolve(__dirname, '../../../data/generated');
-const read = <T,>(f: string): T => JSON.parse(readFileSync(path.join(GEN, f), 'utf8')) as T;
+const read = <T>(f: string): T => JSON.parse(readFileSync(path.join(GEN, f), 'utf8')) as T;
 const data: FutureData = {
   income: read<FutureIncomeFile>('future/income.json'),
   banners: read<FutureBannersFile>('future/banners.json'),
@@ -18,7 +30,10 @@ const data: FutureData = {
   offset: read<KrJpOffsetModel>('kr-jp-offset.json'),
 };
 const fixture = JSON.parse(
-  readFileSync(path.resolve(__dirname, '../../../../tools/build-data/test/fixtures/future-sheet.json'), 'utf8'),
+  readFileSync(
+    path.resolve(__dirname, '../../../../tools/build-data/test/fixtures/future-sheet.json'),
+    'utf8',
+  ),
 );
 const calc = fixture.calculator;
 
@@ -72,7 +87,15 @@ describe('미래시 화면 계산(시트 입력)', () => {
       sheetPlan,
       [
         { id: 'hide-1', kind: 'hide', target },
-        { id: 'user-banner-1', kind: 'banner', name: '내 픽업', start: '2027-01-02', end: null, bannerKind: 'chara', freePulls: 0 },
+        {
+          id: 'user-banner-1',
+          kind: 'banner',
+          name: '내 픽업',
+          start: '2027-01-02',
+          end: null,
+          bannerKind: 'chara',
+          freePulls: 0,
+        },
       ],
       '2026-12-10',
     );

@@ -129,9 +129,13 @@ export function conditionMet(c: PurchaseCondition | undefined, state: IncomeStat
 }
 
 /** 반복 규칙의 지급일 중 (from, to]에 드는 날짜들 */
-export function ruleDates(rule: IncomeRule, state: IncomeState, from: string, to: string): string[] {
-  const start =
-    rule.startFrom === 'dailyPackPurchase' ? state.purchases.dailyPackDate : rule.start;
+export function ruleDates(
+  rule: IncomeRule,
+  state: IncomeState,
+  from: string,
+  to: string,
+): string[] {
+  const start = rule.startFrom === 'dailyPackPurchase' ? state.purchases.dailyPackDate : rule.start;
   if (rule.startFrom && !start) return [];
   const lo = dayNumber(from) + 1;
   const hi = Math.min(dayNumber(to), rule.end ? dayNumber(rule.end) : Infinity);
@@ -190,7 +194,14 @@ export function expandIncome(
           : date === ruleStart);
       const r = first ? rule.firstReward! : reward;
       if (isZero(r)) continue;
-      out.push({ date, estimated: false, category: rule.category, name: rule.name, sourceId: rule.id, reward: r });
+      out.push({
+        date,
+        estimated: false,
+        category: rule.category,
+        name: rule.name,
+        sourceId: rule.id,
+        reward: r,
+      });
     }
   }
   for (const item of data.items) {
@@ -199,7 +210,14 @@ export function expandIncome(
     if (!date || date <= range.from || date > range.to) continue;
     const reward = resolveReward(item.reward, state, data.tables);
     if (isZero(reward)) continue;
-    out.push({ date, estimated, category: item.category, name: item.name, sourceId: item.id, reward });
+    out.push({
+      date,
+      estimated,
+      category: item.category,
+      name: item.name,
+      sourceId: item.id,
+      reward,
+    });
   }
   return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
@@ -258,4 +276,3 @@ export const DEFAULT_INCOME_STATE: IncomeState = {
   },
   monthlyShop: { charTickets: 0, supportTickets: 0 },
 };
-

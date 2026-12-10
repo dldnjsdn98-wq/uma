@@ -5,8 +5,19 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { FutureBannersFile, FutureIncomeFile, Resources } from '@uma/schema/data';
-import { addDays, expandIncome, futureDateResolver, sumIncome, type IncomeState } from '@uma/domain/income';
-import { EMPTY_PLAN, projectBalances, type BannerPlan, type PlanBanner } from '@uma/domain/future-plan';
+import {
+  addDays,
+  expandIncome,
+  futureDateResolver,
+  sumIncome,
+  type IncomeState,
+} from '@uma/domain/income';
+import {
+  EMPTY_PLAN,
+  projectBalances,
+  type BannerPlan,
+  type PlanBanner,
+} from '@uma/domain/future-plan';
 import { readJson } from '../src/util';
 import { GENERATED } from '../src/paths';
 
@@ -35,7 +46,12 @@ const fixture = readJson(path.join(__dirname, 'fixtures/future-sheet.json')) as 
 const income = readJson(path.join(GENERATED, 'future/income.json')) as FutureIncomeFile;
 const bannersFile = readJson(path.join(GENERATED, 'future/banners.json')) as FutureBannersFile;
 const calc = fixture.calculator;
-const entries = expandIncome(income, calc.income, { from: '2020-01-01', to: '2035-12-31' }, futureDateResolver());
+const entries = expandIncome(
+  income,
+  calc.income,
+  { from: '2020-01-01', to: '2035-12-31' },
+  futureDateResolver(),
+);
 
 describe('시트 계산기 탭 대조', () => {
   const ids = new Set(calc.blocks.map((b) => b.bannerId));
@@ -50,7 +66,9 @@ describe('시트 계산기 탭 대조', () => {
       freePulls: b.freePulls,
       kind: b.kind,
     }));
-  const plans = Object.fromEntries(calc.blocks.map((b) => [b.bannerId, { ...EMPTY_PLAN, ...b.plan }]));
+  const plans = Object.fromEntries(
+    calc.blocks.map((b) => [b.bannerId, { ...EMPTY_PLAN, ...b.plan }]),
+  );
   const result = projectBalances(calc.base, calc.holdings, banners, plans, entries, {
     expectedJewels: calc.expectedJewels,
     pullCost: 150,
@@ -62,11 +80,14 @@ describe('시트 계산기 탭 대조', () => {
     expect(result).toHaveLength(32);
   });
 
-  it.each(calc.blocks.map((b) => ({ start: b.start, b })))('$start 픽업 예상 보유·사용 예정 쥬얼', ({ b }) => {
-    const p = result.find((r) => r.bannerId === b.bannerId)!;
-    expect(p.after).toEqual(b.expected.after);
-    expect(p.spend.jewels).toBe(b.expected.plannedJewels);
-  });
+  it.each(calc.blocks.map((b) => ({ start: b.start, b })))(
+    '$start 픽업 예상 보유·사용 예정 쥬얼',
+    ({ b }) => {
+      const p = result.find((r) => r.bannerId === b.bannerId)!;
+      expect(p.after).toEqual(b.expected.after);
+      expect(p.spend.jewels).toBe(b.expected.plannedJewels);
+    },
+  );
 });
 
 describe('시트 기간 사료 계산기 대조', () => {
@@ -87,6 +108,8 @@ describe('시트 기간 사료 계산기 대조', () => {
     const past = fixture.rawRanges.find((r) => r.from < calc.base)!;
     const diff = sumIncome(entries, past.from, past.to).jewels - past.total.jewels;
     const pastDays = (Date.parse(calc.base) - Date.parse(past.from)) / 86_400_000;
-    expect(diff).toBe(Math.min(pastDays, (Date.parse(past.to) - Date.parse(past.from)) / 86_400_000) * 50);
+    expect(diff).toBe(
+      Math.min(pastDays, (Date.parse(past.to) - Date.parse(past.from)) / 86_400_000) * 50,
+    );
   });
 });

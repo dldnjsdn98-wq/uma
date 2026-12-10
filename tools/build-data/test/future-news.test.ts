@@ -13,7 +13,9 @@ import {
 } from '../src/future/news';
 
 /** 실제 umamusume.jp 공지 표본(collect future-news 결과에서 고름, 본문만·개인정보 없음) */
-const sample = readJson(path.join(__dirname, 'fixtures/future-news-sample.json')) as { items: NewsNotice[] };
+const sample = readJson(path.join(__dirname, 'fixtures/future-news-sample.json')) as {
+  items: NewsNotice[];
+};
 const byId = (id: number) => sample.items.find((n) => n.id === id)!;
 
 describe('일본 공식 공지 분류', () => {
@@ -46,12 +48,23 @@ describe('본문 읽기', () => {
   });
 
   it('연말 공지의 다음 해 날짜', () => {
-    expect(periodFromText('12/26 12:00 ～ 1/5 11:59', '2026-12-20 12:00:00')).toEqual({ from: '2026-12-26', to: '2027-01-05' });
+    expect(periodFromText('12/26 12:00 ～ 1/5 11:59', '2026-12-20 12:00:00')).toEqual({
+      from: '2026-12-26',
+      to: '2027-01-05',
+    });
   });
 
   it('코스', () => {
-    expect(parseCourse('中山 芝 2500m（長距離） 右・内')).toEqual({ trackName: '나카야마', distance: 2500, ground: 'turf' });
-    expect(parseCourse('船橋 ダート 2400m（中距離）')).toEqual({ trackName: '후나바시', distance: 2400, ground: 'dirt' });
+    expect(parseCourse('中山 芝 2500m（長距離） 右・内')).toEqual({
+      trackName: '나카야마',
+      distance: 2500,
+      ground: 'turf',
+    });
+    expect(parseCourse('船橋 ダート 2400m（中距離）')).toEqual({
+      trackName: '후나바시',
+      distance: 2400,
+      ground: 'dirt',
+    });
     expect(parseCourse('芝 マイル')).toBeNull();
   });
 
@@ -80,7 +93,10 @@ describe('반년 대전 레이스 일정 공지', () => {
     });
     expect(events[1]!.dates.jpDate).toBe('2027-01-25');
     expect(events[1]!.summary).toContain('하순');
-    expect(events[2]).toMatchObject({ kind: 'league-of-heroes', course: { trackName: '후나바시', ground: 'dirt' } });
+    expect(events[2]).toMatchObject({
+      kind: 'league-of-heroes',
+      course: { trackName: '후나바시', ground: 'dirt' },
+    });
     expect(events[3]!.summary).toContain('디버프 없음');
     expect(events[3]!.course).toEqual({ trackName: null, distance: null, ground: 'turf' });
   });
@@ -96,9 +112,18 @@ describe('공지 → 이벤트 항목', () => {
   });
   it('개별 공지 대회는 코스와 기간', () => {
     const cm = events.find((e) => e.id === 'jp-3496')!;
-    expect(cm).toMatchObject({ kind: 'champions-meeting', name: '챔피언스 미팅 CLASSIC', dates: { jpDate: '2026-10-20' }, durationDays: 6 });
+    expect(cm).toMatchObject({
+      kind: 'champions-meeting',
+      name: '챔피언스 미팅 CLASSIC',
+      dates: { jpDate: '2026-10-20' },
+      durationDays: 6,
+    });
     const loh = events.find((e) => e.id === 'jp-3545')!;
-    expect(loh).toMatchObject({ kind: 'league-of-heroes', dates: { jpDate: '2026-11-22' }, durationDays: 9 });
+    expect(loh).toMatchObject({
+      kind: 'league-of-heroes',
+      dates: { jpDate: '2026-11-22' },
+      durationDays: 9,
+    });
   });
 });
 
@@ -111,7 +136,14 @@ describe('수집 결과(sources/future/news-notices.json)', () => {
     const checkedAt = file.meta.sources[0]!.checkedAt;
     const events = noticesToEvents(file.items, { checkedAt });
     const kinds = new Set(events.map((e) => e.kind));
-    for (const k of ['champions-meeting', 'league-of-heroes', 'story-event', 'gacha', 'legend-race']) expect(kinds).toContain(k);
+    for (const k of [
+      'champions-meeting',
+      'league-of-heroes',
+      'story-event',
+      'gacha',
+      'legend-race',
+    ])
+      expect(kinds).toContain(k);
     const oldest = file.items.map((n) => n.postAt).sort()[0]!;
     const sixMonths = new Date(Date.parse(checkedAt) - 190 * 86_400_000).toISOString().slice(0, 10);
     expect(oldest >= sixMonths).toBe(true);

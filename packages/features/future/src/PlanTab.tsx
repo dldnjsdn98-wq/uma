@@ -3,7 +3,12 @@ import type { PersistedValue } from '@uma/runtime';
 import { keyedStore } from '@uma/runtime';
 import { createId } from '@uma/core';
 import { RESOURCE_KEYS } from '@uma/domain/income';
-import { EMPTY_PLAN, balanceSeries, type BannerPlan, type PlanBanner } from '@uma/domain/future-plan';
+import {
+  EMPTY_PLAN,
+  balanceSeries,
+  type BannerPlan,
+  type PlanBanner,
+} from '@uma/domain/future-plan';
 import {
   Badge,
   Button,
@@ -50,7 +55,11 @@ export function PlanTab({
   const length = Math.max(1, days(horizon, base));
   const shortRanges = projections
     .filter((p) => p.after.jewels < 0)
-    .map((p) => ({ from: days(p.start, base), to: Math.min(length, days(p.start, base) + 3), tone: 'danger' as const }));
+    .map((p) => ({
+      from: days(p.start, base),
+      to: Math.min(length, days(p.start, base) + 3),
+      tone: 'danger' as const,
+    }));
 
   const savePlan = (id: string, next: BannerPlan) =>
     void plan
@@ -80,15 +89,21 @@ export function PlanTab({
         label={m.plan.chartTitle}
         length={length}
         step={30}
+        minLabelSpacing={110}
         format={(d) => {
           const date = new Date(Date.parse(base) + d * 86_400_000);
           return `${date.getUTCMonth() + 1}월`;
         }}
-        markers={upcoming.map((b) => ({
-          at: days(b.start, base),
-          label: b.name.length > 10 ? `${b.name.slice(0, 9)}…` : b.name,
-          tone: view.plans[b.id]?.pull ? ('accent' as const) : ('ink' as const),
-        }))}
+        markers={(upcoming.some((b) => view.plans[b.id]?.pull)
+          ? upcoming.filter((b) => view.plans[b.id]?.pull)
+          : upcoming.slice(0, 3)
+        )
+          // 표지는 뽑을 픽업만(없으면 다음 3개). CourseRail은 표지 글자 겹침을 피하지 않는다
+          .map((b) => ({
+            at: days(b.start, base),
+            label: b.name.length > 10 ? `${b.name.slice(0, 9)}…` : b.name,
+            tone: view.plans[b.id]?.pull ? ('accent' as const) : ('ink' as const),
+          }))}
         ranges={shortRanges}
       />
       <Chart
@@ -112,20 +127,43 @@ export function PlanTab({
                 const b = upcoming.find((x) => x.id === p.bannerId)!;
                 const bp = view.plans[b.id]!;
                 const short = Object.entries(p.shortfall);
+                const odds = bannerOdds(b, bp, p, data.gachaRules, view.options);
                 return (
                   <span class="future-cell" data-testid="future-banner-row">
                     <strong>{b.name}</strong>
                     <span class="future-badges">
                       <Badge>{m.plan.dDay(-p.daysUntil)}</Badge>
-                      {b.estimated && <Badge tone="warn" icon="info">{m.badge.estimated}</Badge>}
+                      {b.estimated && (
+                        <Badge tone="warn" icon="info">
+                          {m.badge.estimated}
+                        </Badge>
+                      )}
                       {b.freePulls > 0 && <Badge tone="accent">{m.plan.free(b.freePulls)}</Badge>}
-                      {bp.pull && <Badge tone="ok" icon="check">{m.plan.pull}</Badge>}
+                      {bp.pull && (
+                        <Badge tone="ok" icon="check">
+                          {m.plan.pull}
+                        </Badge>
+                      )}
                       {short.length > 0 && (
                         <Badge tone="danger" icon="warning">
-                          {short.map(([k, v]) => m.plan.shortBy(v!, m.resShort[k as keyof typeof m.resShort])).join(', ')}
+                          {short
+                            .map(([k, v]) =>
+                              m.plan.shortBy(v!, m.resShort[k as keyof typeof m.resShort]),
+                            )
+                            .join(', ')}
                         </Badge>
                       )}
                     </span>
+                    {odds.length > 0 && (
+                      <small>
+                        {odds
+                          .map(
+                            (o) =>
+                              `${o.pool === 'chara' ? m.plan.poolChara : m.plan.poolSupport} ${m.plan.odds(o.one, o.target, o.copies)}`,
+                          )
+                          .join(', ')}
+                      </small>
+                    )}
                   </span>
                 );
               },
@@ -138,18 +176,6 @@ export function PlanTab({
               cell: (p: PlanView['projections'][number]) =>
                 p.after[k] < 0 ? <Badge tone="danger">{m.n(p.after[k])}</Badge> : m.n(p.after[k]),
             })),
-            {
-              key: 'odds',
-              header: m.scenarios.odds,
-              cell: (p) => {
-                const b = upcoming.find((x) => x.id === p.bannerId)!;
-                return bannerOdds(b, view.plans[b.id]!, p, data.gachaRules, view.options).map((o) => (
-                  <div key={o.pool}>
-                    {o.pool === 'chara' ? m.plan.poolChara : m.plan.poolSupport} {m.plan.odds(o.one, o.target, o.copies)}
-                  </div>
-                ));
-              },
-            },
           ]}
         />
       </ThemeProvider>
@@ -220,15 +246,46 @@ function PlanDrawer(props: {
           ]}
         />
         <FieldGrid>
-          <NumberField label={m.plan.useChar} value={v.useCharTickets} testId="future-use-char" onChange={(x) => set({ useCharTickets: x ?? 0 })} />
-          <NumberField label={m.plan.useSupport} value={v.useSupportTickets} onChange={(x) => set({ useSupportTickets: x ?? 0 })} />
-          <NumberField label={m.plan.extra} help={m.plan.extraHelp} value={v.extraJewels} onChange={(x) => set({ extraJewels: x ?? 0 })} />
-          <NumberField label={m.plan.stones} help={m.plan.stonesHelp(props.shardsPerStone)} value={v.useStones} max={10} onChange={(x) => set({ useStones: x ?? 0 })} />
+          <NumberField
+            label={m.plan.useChar}
+            value={v.useCharTickets}
+            testId="future-use-char"
+            onChange={(x) => set({ useCharTickets: x ?? 0 })}
+          />
+          <NumberField
+            label={m.plan.useSupport}
+            value={v.useSupportTickets}
+            onChange={(x) => set({ useSupportTickets: x ?? 0 })}
+          />
+          <NumberField
+            label={m.plan.extra}
+            help={m.plan.extraHelp}
+            value={v.extraJewels}
+            onChange={(x) => set({ extraJewels: x ?? 0 })}
+          />
+          <NumberField
+            label={m.plan.stones}
+            help={m.plan.stonesHelp(props.shardsPerStone)}
+            value={v.useStones}
+            max={10}
+            onChange={(x) => set({ useStones: x ?? 0 })}
+          />
         </FieldGrid>
         <Collapsible title={m.plan.override}>
           <FieldGrid>
-            <NumberField label={m.plan.override} help={m.plan.overrideHelp} allowEmpty value={v.jewelsOverride} onChange={(x) => set({ jewelsOverride: x })} />
-            <NumberField label={m.plan.targetLb} value={v.targetLimitBreak} max={4} onChange={(x) => set({ targetLimitBreak: x ?? 4 })} />
+            <NumberField
+              label={m.plan.override}
+              help={m.plan.overrideHelp}
+              allowEmpty
+              value={v.jewelsOverride}
+              onChange={(x) => set({ jewelsOverride: x })}
+            />
+            <NumberField
+              label={m.plan.targetLb}
+              value={v.targetLimitBreak}
+              max={4}
+              onChange={(x) => set({ targetLimitBreak: x ?? 4 })}
+            />
           </FieldGrid>
         </Collapsible>
         <Table
@@ -280,14 +337,21 @@ function AddBannerDrawer({ open, onClose }: { open: boolean; onClose: () => void
       onClose={onClose}
       title={m.plan.addBanner}
       footer={
-        <Button variant="primary" icon="plus" onClick={save} disabled={!name.value.trim() || !start.value}>
+        <Button
+          variant="primary"
+          icon="plus"
+          onClick={save}
+          disabled={!name.value.trim() || !start.value}
+        >
           {m.actions.add}
         </Button>
       }
     >
       <div class="future-stack">
         <Field label={m.plan.bannerName}>
-          {(id) => <Input id={id} value={name.value} maxLength={80} onChange={(v) => (name.value = v)} />}
+          {(id) => (
+            <Input id={id} value={name.value} maxLength={80} onChange={(v) => (name.value = v)} />
+          )}
         </Field>
         <FieldGrid>
           <DateField label={m.plan.start} value={start.value} onChange={(v) => (start.value = v)} />
@@ -303,7 +367,12 @@ function AddBannerDrawer({ open, onClose }: { open: boolean; onClose: () => void
             { value: 'both', label: m.plan.poolBoth },
           ]}
         />
-        <NumberField label={m.plan.freeLabel} value={free.value} max={300} onChange={(v) => (free.value = v)} />
+        <NumberField
+          label={m.plan.freeLabel}
+          value={free.value}
+          max={300}
+          onChange={(v) => (free.value = v)}
+        />
       </div>
     </Drawer>
   );

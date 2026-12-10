@@ -25,7 +25,10 @@ import type {
   RewardTable,
   RewardTableId,
 } from '@uma/schema/data';
-import { FutureBannersFile as BannersSchema, FutureIncomeFile as IncomeSchema } from '@uma/schema/data';
+import {
+  FutureBannersFile as BannersSchema,
+  FutureIncomeFile as IncomeSchema,
+} from '@uma/schema/data';
 import { SOURCES, TOOL_ROOT } from '../paths';
 import { stringify } from '../util';
 import { lastRow, readXlsx, serialToDate, type Sheet } from './xlsx';
@@ -59,8 +62,10 @@ const RES_OF: Record<Col, keyof Resources> = {
   G: 'shards',
 };
 
-const shortHash = (s: string): string => crypto.createHash('sha1').update(s).digest('hex').slice(0, 6);
-const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : 0);
+const shortHash = (s: string): string =>
+  crypto.createHash('sha1').update(s).digest('hex').slice(0, 6);
+const num = (v: unknown): number =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : 0;
 const res = (r: Partial<Resources> = {}): Resources => ({
   jewels: r.jewels ?? 0,
   charTickets: r.charTickets ?? 0,
@@ -102,7 +107,9 @@ function readTables(book: Map<string, Sheet>): RewardTable[] {
     for (let r = from; r <= to; r++) {
       const rank = str(pvp, `${rankCol}${r}`);
       if (!rank) continue;
-      const reward = res(Object.fromEntries(cols.map(([c, k]) => [k, num(get(pvp, `${c}${r}`)?.v)])));
+      const reward = res(
+        Object.fromEntries(cols.map(([c, k]) => [k, num(get(pvp, `${c}${r}`)?.v)])),
+      );
       out.push({ rank, reward });
     }
     return out;
@@ -127,12 +134,32 @@ function readTables(book: Map<string, Sheet>): RewardTable[] {
       shards: num(get(pass, `F${r}`)?.v),
     });
   return [
-    { id: 'cm-legacy', rankKey: 'cm', label: '챔피언스 미팅(24년 4월 이전)', rows: rows('A', 2, 13, cmCols) },
+    {
+      id: 'cm-legacy',
+      rankKey: 'cm',
+      label: '챔피언스 미팅(24년 4월 이전)',
+      rows: rows('A', 2, 13, cmCols),
+    },
     { id: 'cm', rankKey: 'cm', label: '챔피언스 미팅', rows: rows('A', 16, 27, cmCols) },
-    { id: 'loh-legacy', rankKey: 'loh', label: '리그 오브 히어로스(24년 5월 이전)', rows: rows('F', 2, 5, lohCols) },
+    {
+      id: 'loh-legacy',
+      rankKey: 'loh',
+      label: '리그 오브 히어로스(24년 5월 이전)',
+      rows: rows('F', 2, 5, lohCols),
+    },
     { id: 'loh', rankKey: 'loh', label: '리그 오브 히어로스', rows: rows('F', 8, 11, lohCols) },
-    { id: 'team-race', rankKey: 'teamRace', label: '팀 레이스(주간)', rows: rows('F', 15, 16, [['G', 'jewels']]) },
-    { id: 'circle', rankKey: 'circle', label: '서클(월간)', rows: rows('F', 18, 28, [['G', 'jewels']]) },
+    {
+      id: 'team-race',
+      rankKey: 'teamRace',
+      label: '팀 레이스(주간)',
+      rows: rows('F', 15, 16, [['G', 'jewels']]),
+    },
+    {
+      id: 'circle',
+      rankKey: 'circle',
+      label: '서클(월간)',
+      rows: rows('F', 18, 28, [['G', 'jewels']]),
+    },
     {
       id: 'training-pass',
       rankKey: 'pass',
@@ -155,7 +182,10 @@ function series(dates: string[], every: 'week' | 'month', label: string) {
       every === 'week'
         ? (b.getTime() - a.getTime()) / 86_400_000 === 7
         : b.getUTCDate() === a.getUTCDate() &&
-          (b.getUTCFullYear() * 12 + b.getUTCMonth()) - (a.getUTCFullYear() * 12 + a.getUTCMonth()) === 1;
+          b.getUTCFullYear() * 12 +
+            b.getUTCMonth() -
+            (a.getUTCFullYear() * 12 + a.getUTCMonth()) ===
+            1;
     if (!ok) throw new Error(`${label}: ${dates[i - 1]} → ${dates[i]} 간격이 ${every}가 아닙니다`);
   }
   return { start: dates[0]!, end: dates[dates.length - 1]!, day: Number(dates[0]!.slice(8, 10)) };
@@ -175,7 +205,8 @@ function packCycle(pack: Sheet): number {
   const firsts: number[] = [];
   for (let r = 2; r <= lastRow(pack); r++) if (str(pack, `B${r}`)?.includes('첫')) firsts.push(r);
   const gaps = new Set(firsts.slice(1).map((r, i) => r - firsts[i]!));
-  if (gaps.size !== 1) throw new Error(`데일리 쥬얼팩 주기가 일정하지 않습니다: ${[...gaps].join(',')}`);
+  if (gaps.size !== 1)
+    throw new Error(`데일리 쥬얼팩 주기가 일정하지 않습니다: ${[...gaps].join(',')}`);
   return [...gaps][0]!;
 }
 
@@ -262,7 +293,9 @@ function readItems(book: Map<string, Sheet>, checkedAt: string): IncomeItem[] {
       if (!title || (!jp && !kr)) continue;
       const formula = get(sheet, `D${r}`)?.f ?? '';
       const table = TABLE_BY_RANGE.find(([re]) => re.test(formula))?.[1];
-      const value = res(Object.fromEntries(cols.map((c) => [RES_OF[c], num(get(sheet, `${c}${r}`)?.v)])));
+      const value = res(
+        Object.fromEntries(cols.map((c) => [RES_OF[c], num(get(sheet, `${c}${r}`)?.v)])),
+      );
       const url = str(sheet, `H${r}`);
       push({
         id: `${category}-${jp ?? kr}-${shortHash(title)}`,
@@ -345,7 +378,8 @@ function readBanners(book: Map<string, Sheet>, checkedAt: string): FutureBanner[
     if (!name || !start || name === '없음') continue;
     const end = dateAt(g, `D${r}`);
     const p = parseBannerName(name);
-    const kind = p.charas.length && p.supports.length ? 'both' : p.supports.length ? 'support' : 'chara';
+    const kind =
+      p.charas.length && p.supports.length ? 'both' : p.supports.length ? 'support' : 'chara';
     out.push({
       id: `b-${start}-${shortHash(name)}`,
       name: p.title,
@@ -378,7 +412,8 @@ function readCalculator(book: Map<string, Sheet>, banners: FutureBanner[]) {
     const start = dateAt(c, `G${r + 1}`)!;
     const banner = banners.find((b) => b.dates.krDate === start || b.dates.krEstimated === start);
     const title = parseBannerName(name).title;
-    if (!banner || banner.name !== title) throw new Error(`계산기 픽업을 가챠 정보에서 찾지 못함: ${name}`);
+    if (!banner || banner.name !== title)
+      throw new Error(`계산기 픽업을 가챠 정보에서 찾지 못함: ${name}`);
     blocks.push({
       bannerId: banner.id,
       start,
@@ -411,7 +446,12 @@ function readCalculator(book: Map<string, Sheet>, banners: FutureBanner[]) {
       shards: num(get(c, 'B6')?.v),
     }),
     income: {
-      ranks: { circle: str(c, 'D2')!, teamRace: str(c, 'D3')!, cm: str(c, 'D4')!, loh: str(c, 'D5')! },
+      ranks: {
+        circle: str(c, 'D2')!,
+        teamRace: str(c, 'D3')!,
+        cm: str(c, 'D4')!,
+        loh: str(c, 'D5')!,
+      },
       pass: yes('F3') ? 'premium' : 'normal',
       purchases: {
         dailyPack: yes('F2'),
@@ -464,10 +504,12 @@ function rawSums(book: Map<string, Sheet>, from: string, to: string): Resources 
   const inRange = (d: string | null) => d !== null && d > from && d <= to;
   const c = book.get('계산기(평가x)')!;
   const daily = book.get('일일 미션')!;
-  for (let r = 2; r <= lastRow(daily); r++) if (inRange(dateAt(daily, `A${r}`))) add('jewels', get(daily, `C${r}`)?.v);
+  for (let r = 2; r <= lastRow(daily); r++)
+    if (inRange(dateAt(daily, `A${r}`))) add('jewels', get(daily, `C${r}`)?.v);
   if (str(c, 'F2') === '구매') {
     const pack = book.get('데일리 쥬얼팩')!;
-    for (let r = 2; r <= lastRow(pack); r++) if (inRange(dateAt(pack, `A${r}`))) add('jewels', get(pack, `C${r}`)?.v);
+    for (let r = 2; r <= lastRow(pack); r++)
+      if (inRange(dateAt(pack, `A${r}`))) add('jewels', get(pack, `C${r}`)?.v);
   }
   const ct = book.get('서클 팀레 보상')!;
   for (let r = 2; r <= lastRow(ct); r++) {
@@ -498,8 +540,10 @@ function rawSums(book: Map<string, Sheet>, from: string, to: string): Resources 
   }
   const pkg = book.get('패키지(선택권,흑우팩)')!;
   for (let r = 2; r <= lastRow(pkg); r++) {
-    if (str(c, 'F4') === '구매' && inRange(dateAt(pkg, `B${r}`))) add('jewels', get(pkg, `D${r}`)?.v);
-    if (str(c, 'F5') === '구매' && inRange(dateAt(pkg, `G${r}`))) add('jewels', get(pkg, `I${r}`)?.v);
+    if (str(c, 'F4') === '구매' && inRange(dateAt(pkg, `B${r}`)))
+      add('jewels', get(pkg, `D${r}`)?.v);
+    if (str(c, 'F5') === '구매' && inRange(dateAt(pkg, `G${r}`)))
+      add('jewels', get(pkg, `I${r}`)?.v);
   }
   return total;
 }
@@ -507,7 +551,8 @@ function rawSums(book: Map<string, Sheet>, from: string, to: string): Resources 
 export function convertSheet(file: string, opts: { out?: string; checkedAt?: string } = {}) {
   const book = readXlsx(file);
   const calcSheet = book.get('계산기(평가x)');
-  if (!calcSheet) throw new Error('계산기(평가x) 시트가 없습니다. 미래시 계산기 xlsx인지 확인하세요');
+  if (!calcSheet)
+    throw new Error('계산기(평가x) 시트가 없습니다. 미래시 계산기 xlsx인지 확인하세요');
   const checkedAt = opts.checkedAt ?? dateAt(calcSheet, 'B2')!;
   const meta = {
     sources: [

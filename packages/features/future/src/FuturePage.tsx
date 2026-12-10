@@ -54,7 +54,9 @@ export default function FuturePage({ subpath }: FeaturePageProps) {
     const v = view.value;
     if (!v) return;
     try {
-      const blob = new Blob([planCsv(v.upcoming, v.projections, v.plans)], { type: 'text/csv;charset=utf-8' });
+      const blob = new Blob([planCsv(v.upcoming, v.projections, v.plans)], {
+        type: 'text/csv;charset=utf-8',
+      });
       await platform.files.save({
         suggestedName: `미래시-${v.base}.csv`,
         data: blob,
@@ -111,11 +113,27 @@ export default function FuturePage({ subpath }: FeaturePageProps) {
           onChange={(t) => navigate(`/future/${t}`, { replace: true })}
           items={tabs}
         >
-          {tab === 'plan' && <PlanTab data={data} plan={plan} view={view.value} overrides={overrides.value} />}
-          {tab === 'income' && <IncomeTab data={data} plan={plan.value.value} overrides={overrides.value} base={view.value.base} />}
+          {tab === 'plan' && (
+            <PlanTab data={data} plan={plan} view={view.value} overrides={overrides.value} />
+          )}
+          {tab === 'income' && (
+            <IncomeTab
+              data={data}
+              plan={plan.value.value}
+              overrides={overrides.value}
+              base={view.value.base}
+            />
+          )}
           {tab === 'odds' && <OddsTab data={data} />}
           {tab === 'events' && <EventsTab data={data} view={view.value} />}
-          {tab === 'scenarios' && <ScenarioTab data={data} plan={plan.value.value} overrides={overrides.value} view={view.value} />}
+          {tab === 'scenarios' && (
+            <ScenarioTab
+              data={data}
+              plan={plan.value.value}
+              overrides={overrides.value}
+              view={view.value}
+            />
+          )}
         </Tabs>
       )}
       <StateDrawer open={stateOpen.value} onClose={() => (stateOpen.value = false)} plan={plan} />

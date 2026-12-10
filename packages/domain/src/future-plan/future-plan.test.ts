@@ -1,8 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { IncomeEntry } from '../income/index.ts';
-import { EMPTY_PLAN, balanceSeries, plannedJewels, projectBalances, summarizePlan, type PlanBanner } from './index.ts';
+import {
+  EMPTY_PLAN,
+  balanceSeries,
+  plannedJewels,
+  projectBalances,
+  summarizePlan,
+  type PlanBanner,
+} from './index.ts';
 
-const R = (jewels = 0, charTickets = 0, supportTickets = 0, shards = 0) => ({ jewels, charTickets, supportTickets, shards });
+const R = (jewels = 0, charTickets = 0, supportTickets = 0, shards = 0) => ({
+  jewels,
+  charTickets,
+  supportTickets,
+  shards,
+});
 const o = { expectedJewels: { chara: 19500, support: 45000 }, pullCost: 150, shardsPerStone: 20 };
 const banner = (id: string, start: string, freePulls = 0): PlanBanner => ({
   id,
@@ -25,17 +37,32 @@ const daily = (from: number, to: number): IncomeEntry[] =>
 
 describe('사용 예정 쥬얼(시트 J열)', () => {
   it('말+서포트, 티켓·무료 연차 차감 + 추가 쥬얼', () => {
-    const plan = { ...EMPTY_PLAN, pool: 'both' as const, pull: true, useCharTickets: 22, useSupportTickets: 94, extraJewels: 10000 };
+    const plan = {
+      ...EMPTY_PLAN,
+      pool: 'both' as const,
+      pull: true,
+      useCharTickets: 22,
+      useSupportTickets: 94,
+      extraJewels: 10000,
+    };
     // 시트 2026-12-13 블록: 42,100
     expect(plannedJewels(banner('a', '2026-12-13', 100), plan, o)).toBe(42100);
   });
   it('뽑지 않아도 추가 쥬얼은 쓴다(시트와 같음), 음수는 0', () => {
-    expect(plannedJewels(banner('a', '2026-12-13'), { ...EMPTY_PLAN, extraJewels: 15000 }, o)).toBe(15000);
+    expect(plannedJewels(banner('a', '2026-12-13'), { ...EMPTY_PLAN, extraJewels: 15000 }, o)).toBe(
+      15000,
+    );
     const lots = { ...EMPTY_PLAN, pool: 'chara' as const, pull: true, useCharTickets: 500 };
     expect(plannedJewels(banner('a', '2026-12-13'), lots, o)).toBe(0);
   });
   it('직접 입력', () => {
-    expect(plannedJewels(banner('a', '2026-12-13'), { ...EMPTY_PLAN, pull: true, jewelsOverride: 3000, extraJewels: 1000 }, o)).toBe(4000);
+    expect(
+      plannedJewels(
+        banner('a', '2026-12-13'),
+        { ...EMPTY_PLAN, pull: true, jewelsOverride: 3000, extraJewels: 1000 },
+        o,
+      ),
+    ).toBe(4000);
   });
 });
 

@@ -54,7 +54,11 @@ const monthsBefore = (date: string, months: number): string => {
   return d.toISOString().slice(0, 10);
 };
 
-export async function collectFutureNews(opts: { out?: string; months?: number; cache?: string }): Promise<void> {
+export async function collectFutureNews(opts: {
+  out?: string;
+  months?: number;
+  cache?: string;
+}): Promise<void> {
   const out = opts.out ?? path.join(SOURCES, 'future');
   const cacheDir = opts.cache ?? path.join(TOOL_ROOT, '.cache/future-news');
   const today = jstNow();
@@ -73,9 +77,13 @@ export async function collectFutureNews(opts: { out?: string; months?: number; c
     if (page >= res.total_page_count || oldest < since) break;
   }
   const targets = list.filter(
-    (n) => n.post_at.slice(0, 10) >= since && classifyNotice({ title: n.title, label: n.announce_label }) !== null,
+    (n) =>
+      n.post_at.slice(0, 10) >= since &&
+      classifyNotice({ title: n.title, label: n.announce_label }) !== null,
   );
-  console.log(`future-news: 목록 ${list.length}건 중 ${since} 이후 이벤트·픽업 공지 ${targets.length}건 본문 수집`);
+  console.log(
+    `future-news: 목록 ${list.length}건 중 ${since} 이후 이벤트·픽업 공지 ${targets.length}건 본문 수집`,
+  );
   const notices: NewsNotice[] = [];
   for (const t of targets) {
     const res = await cached<DetailResponse>(
@@ -104,8 +112,16 @@ export async function collectFutureNews(opts: { out?: string; months?: number; c
       {
         schemaVersion: 1,
         meta: {
-          sources: [{ name: '우마무스메 일본 공식 공지(umamusume.jp/news)', url: 'https://umamusume.jp/news/', checkedAt: today }],
-          notes: [`${since} ~ ${today} 게시 공지 중 이벤트·픽업·캠페인. 본문은 텍스트 앞 ${TEXT_LIMIT}자만 저장.`],
+          sources: [
+            {
+              name: '우마무스메 일본 공식 공지(umamusume.jp/news)',
+              url: 'https://umamusume.jp/news/',
+              checkedAt: today,
+            },
+          ],
+          notes: [
+            `${since} ~ ${today} 게시 공지 중 이벤트·픽업·캠페인. 본문은 텍스트 앞 ${TEXT_LIMIT}자만 저장.`,
+          ],
         },
         items: notices,
       },

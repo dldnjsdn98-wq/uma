@@ -50,10 +50,20 @@ export function cardNames(cards: readonly Card[], supports: readonly Support[]):
   return [
     ...cards
       .filter((c) => c.titleJa && c.nameJa)
-      .map((c) => ({ id: c.id, kind: 'card' as const, ja: `${c.titleJa}${c.nameJa}`, ko: label(c.title, c.name ?? c.nameJa!) })),
+      .map((c) => ({
+        id: c.id,
+        kind: 'card' as const,
+        ja: `${c.titleJa}${c.nameJa}`,
+        ko: label(c.title, c.name ?? c.nameJa!),
+      })),
     ...supports
       .filter((s) => s.titleJa && s.nameJa)
-      .map((s) => ({ id: s.id, kind: 'support' as const, ja: `${s.titleJa}${s.nameJa}`, ko: label(s.title, s.name ?? s.nameJa!) })),
+      .map((s) => ({
+        id: s.id,
+        kind: 'support' as const,
+        ja: `${s.titleJa}${s.nameJa}`,
+        ko: label(s.title, s.name ?? s.nameJa!),
+      })),
   ];
 }
 
@@ -61,9 +71,15 @@ export function buildFuture(
   src: FutureSources,
   model: KrJpOffsetModel,
   cards: CardName[],
-): { income: FutureIncomeFile; banners: FutureBannersFile; events: FutureEventsFile; gachaRules: GachaRulesFile } {
+): {
+  income: FutureIncomeFile;
+  banners: FutureBannersFile;
+  events: FutureEventsFile;
+  gachaRules: GachaRulesFile;
+} {
   const estimate = makeKrEstimator(model);
-  const checkedAt = src.news?.meta.sources[0]?.checkedAt ?? src.income.meta.sources[0]?.checkedAt ?? '2026-12-10';
+  const checkedAt =
+    src.news?.meta.sources[0]?.checkedAt ?? src.income.meta.sources[0]?.checkedAt ?? '2026-12-10';
   const withKr = (e: FutureEvent): FutureEvent =>
     e.dates.krDate || e.dates.krEstimated || !e.dates.jpDate
       ? e
@@ -86,7 +102,12 @@ export function buildFuture(
       summary: null,
       course: null,
       incomeIds: [it.id],
-      sources: it.sources ?? [{ name: '사용자 시트 「말딸 미래시 계산기」', checkedAt: src.income.meta.sources[0]?.checkedAt }],
+      sources: it.sources ?? [
+        {
+          name: '사용자 시트 「말딸 미래시 계산기」',
+          checkedAt: src.income.meta.sources[0]?.checkedAt,
+        },
+      ],
     });
   }
   // 같은 일본 날짜(±3일)·같은 종류면 공지 항목에 수입원 id를 붙이고 수입원 쪽은 뺀다
@@ -95,7 +116,11 @@ export function buildFuture(
     const jp = inc.dates.jpDate;
     const hit = jp
       ? merged.find(
-          (n) => n.id.startsWith('jp-') && n.kind === inc.kind && n.dates.jpDate && Math.abs(day(n.dates.jpDate) - day(jp)) <= 3,
+          (n) =>
+            n.id.startsWith('jp-') &&
+            n.kind === inc.kind &&
+            n.dates.jpDate &&
+            Math.abs(day(n.dates.jpDate) - day(jp)) <= 3,
         )
       : undefined;
     if (hit) {
@@ -108,10 +133,7 @@ export function buildFuture(
   merged.sort((a, b) => krOf(a).localeCompare(krOf(b)) || a.id.localeCompare(b.id));
 
   // ③ 시트 이후 픽업: 일본 픽업 공지(대상 카드가 매핑된 것)
-  const lastSheet = src.banners.items.reduce(
-    (m, b) => (krStart(b) > m ? krStart(b) : m),
-    '',
-  );
+  const lastSheet = src.banners.items.reduce((m, b) => (krStart(b) > m ? krStart(b) : m), '');
   const extra: FutureBanner[] = [];
   for (const n of src.news?.items ?? []) {
     const ev = news.find((e) => e.id === `jp-${n.id}` && e.kind === 'gacha');
@@ -137,8 +159,12 @@ export function buildFuture(
   }
   const banners: FutureBannersFile = {
     ...src.banners,
-    meta: src.news ? { ...src.banners.meta, sources: [...src.banners.meta.sources, ...src.news.meta.sources] } : src.banners.meta,
-    items: [...src.banners.items, ...extra].sort((a, b) => krStart(a).localeCompare(krStart(b)) || a.id.localeCompare(b.id)),
+    meta: src.news
+      ? { ...src.banners.meta, sources: [...src.banners.meta.sources, ...src.news.meta.sources] }
+      : src.banners.meta,
+    items: [...src.banners.items, ...extra].sort(
+      (a, b) => krStart(a).localeCompare(krStart(b)) || a.id.localeCompare(b.id),
+    ),
   };
   const events: FutureEventsFile = {
     schemaVersion: 1,

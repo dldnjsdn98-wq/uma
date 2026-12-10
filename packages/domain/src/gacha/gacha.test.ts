@@ -58,7 +58,8 @@ describe('정확 계산 vs 몬테카를로 100만 회', () => {
     expect(Math.abs(mc.mean - exact.mean)).toBeLessThan(4 * se);
     // 분포: 모든 n에서 차이 0.003 이내(100만 회 표준오차 ≤ 0.0005)
     let worst = 0;
-    for (let n = 0; n <= exact.max; n++) worst = Math.max(worst, Math.abs(mc.cdf[n]! - exact.cdf[n]!));
+    for (let n = 0; n <= exact.max; n++)
+      worst = Math.max(worst, Math.abs(mc.cdf[n]! - exact.cdf[n]!));
     expect(worst).toBeLessThan(0.003);
     expect(Math.abs(mc.median - exact.median)).toBeLessThanOrEqual(2);
     expect(Math.abs(mc.p90 - exact.p90)).toBeLessThanOrEqual(3);

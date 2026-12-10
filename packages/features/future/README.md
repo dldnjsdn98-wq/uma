@@ -1,0 +1,28 @@
+# @uma/feature-future — 미래시 계산기 (FUT, T14)
+
+메뉴 "미래시"(`#/future`). 재화 수입·픽업 계획·가챠 기대값·이벤트 미래시를 한 화면에서 본다. 기준은 한국 서버(DOM-08).
+
+| 탭        | 하위 경로           | 내용                                                                                                                        |
+| --------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| 가챠 계획 | `/future/plan`      | 요약(수입·지출·최종 잔액), 코스 레일 타임라인, 쥬얼 잔액 그래프, 픽업 표(예상 보유·부족·확률). 행을 누르면 사용 계획 드로어 |
+| 기간 수입 | `/future/income`    | 시작·끝일(둘 다 포함) 수입원별 합계(시트 '기간 사료 계산기'), 사용자 수입 추가                                              |
+| 기대값    | `/future/odds`      | 목표 장수 → 필요 횟수 분포(정확 계산), 예산 달성 확률, 두 픽업 배분 표, 몬테카를로 확인                                     |
+| 일정      | `/future/events`    | 한국 서버에 올 일정(일본 공지 + 시트), 목록·달력, 내 픽업과 겹침 강조, 대회는 [목표로](T06 이후)                            |
+| 시나리오  | `/future/scenarios` | 패스·쥬얼팩·뽑지 않기·픽업 건너뛰기 비교                                                                                    |
+
+- 현재 상태(보유·랭크·구매 여부·월초 상점·기대값 모드)는 머리의 [현재 상태] 드로어에서 바꾼다.
+- store: `future.plan`(single), `future.overrides`(keyed: 숨김·사용자 수입·사용자 픽업). 백업 slice `future`.
+- 계산은 `@uma/domain/{income,gacha,future-plan}`, 화면 조립은 `src/model.ts`(순수, 테스트 `model.test.ts`).
+- 데이터는 `@uma/data`의 `futureIncome`·`futureBanners`·`futureEvents`·`gachaRules`·`krJpOffset`만 읽는다(앱은 외부 사이트를 읽지 않음).
+
+## 공개 selector (`@uma/feature-future/selectors`)
+
+```ts
+import { futureEvents } from '@uma/feature-future/selectors';
+futureEvents.upcoming.value; // { event: FutureEvent, date, estimated }[] 한국 날짜순(오늘 이후)
+futureEvents.competitions.value; // 그중 챔피언스 미팅·리그 오브 히어로스(GOAL 목표 후보)
+```
+
+## intent
+
+- 보냄: `goal.setActive({ race: { kind, name, krDate, estimated, course, source } })` — goal 기능이 받을 때만(`intents.has`) 버튼이 보인다. `race` 형식은 T06이 확정한다.

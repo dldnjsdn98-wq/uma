@@ -40,7 +40,8 @@ const KIND_RULES: [RegExp, FutureEventKind][] = [
 ];
 
 /** 이벤트로 보지 않는 공지(정비·업데이트·굿즈·미디어 등) */
-const SKIP = /メンテナンス|不具合|アップデートのお知らせ|お詫び|WebStore|グッズ|出走が決定|放送|配信|コラボカフェ|発売|予約|募集|ライブ|声優|アニメ|書籍|コミック|プレゼント企画/;
+const SKIP =
+  /メンテナンス|不具合|アップデートのお知らせ|お詫び|WebStore|グッズ|出走が決定|放送|配信|コラボカフェ|発売|予約|募集|ライブ|声優|アニメ|書籍|コミック|プレゼント企画/;
 /** 예고 공지(같은 이벤트의 "개최!" 공지가 따로 있음) */
 const PREVIEW = /開催決定|【予告】|予告/;
 
@@ -66,7 +67,8 @@ const KIND_KO: Record<FutureEventKind, string> = {
 export const eventKindLabel = (k: FutureEventKind): string => KIND_KO[k];
 
 /** 반년치 대전 레이스 일정 공지(예: 「12月～5月対戦レースイベント」) */
-export const isRaceSchedule = (title: string): boolean => /対戦レースイベント/.test(title) && !/開催！|決定/.test(title);
+export const isRaceSchedule = (title: string): boolean =>
+  /対戦レースイベント/.test(title) && !/開催！|決定/.test(title);
 
 export function classifyNotice(n: Pick<NewsNotice, 'title' | 'label'>): FutureEventKind | null {
   if (n.label !== 1) return null;
@@ -97,10 +99,16 @@ const TRACK_KO: Record<string, string> = {
 
 /** 본문에서 코스(경기장·마장·거리) */
 export function parseCourse(text: string): FutureEvent['course'] {
-  const m = new RegExp(`(${TRACKS})(?:レース場)?\\s*[：:・ ]?\\s*(芝|ダート)\\s*([0-9０-９]{3,4})\\s*m`).exec(text);
+  const m = new RegExp(
+    `(${TRACKS})(?:レース場)?\\s*[：:・ ]?\\s*(芝|ダート)\\s*([0-9０-９]{3,4})\\s*m`,
+  ).exec(text);
   if (!m) return null;
   const dist = Number(m[3]!.replace(/[０-９]/g, (d) => String(d.charCodeAt(0) - 0xff10)));
-  return { trackName: TRACK_KO[m[1]!] ?? m[1]!, distance: dist, ground: m[2] === '芝' ? 'turf' : 'dirt' };
+  return {
+    trackName: TRACK_KO[m[1]!] ?? m[1]!,
+    distance: dist,
+    ground: m[2] === '芝' ? 'turf' : 'dirt',
+  };
 }
 
 /** 제목 속 「…」 이름(없으면 제목 전체) */
@@ -118,7 +126,10 @@ function durationDays(from: string | null, to: string | null): number | null {
 }
 
 /** 공지에 기간이 없으면 본문 첫 "M/D HH:MM ～ M/D" 를 게시 연도 기준으로 읽는다 */
-export function periodFromText(text: string, postAt: string): { from: string | null; to: string | null } {
+export function periodFromText(
+  text: string,
+  postAt: string,
+): { from: string | null; to: string | null } {
   const m = /(\d{1,2})\/(\d{1,2})\s*\d{1,2}:\d{2}\s*[～~〜-]\s*(\d{1,2})\/(\d{1,2})/.exec(text);
   if (!m) return { from: null, to: null };
   const year = Number(postAt.slice(0, 4));
@@ -146,7 +157,11 @@ export interface CardName {
 /** 본문에서 [칭호]이름 형태를 찾아 도감 이름으로 */
 export function mapCards(text: string, cards: readonly CardName[]): CardName[] {
   const found: CardName[] = [];
-  const norm = (s: string) => s.replace(/[［[]/g, '[').replace(/[］\]]/g, ']').replace(/\s+/g, '');
+  const norm = (s: string) =>
+    s
+      .replace(/[［[]/g, '[')
+      .replace(/[］\]]/g, ']')
+      .replace(/\s+/g, '');
   const body = norm(text);
   // 칭호까지 맞아야 한다(이름만으로는 보너스 대상 목록 등에 잘못 걸림)
   const at = new Map<CardName, number>();
@@ -174,7 +189,8 @@ export function noticesToEvents(
     const kind = classifyNotice(n);
     if (!kind) continue;
     if (isRaceSchedule(n.title)) {
-      for (const e of parseRaceSchedule(n, opts.checkedAt)) if (!isDuplicate(out, e)) out.set(e.id, e);
+      for (const e of parseRaceSchedule(n, opts.checkedAt))
+        if (!isDuplicate(out, e)) out.set(e.id, e);
       continue;
     }
     // 공지의 from/to는 공지 게시 기간이라 이벤트 기간은 본문에서 먼저 찾는다
@@ -198,14 +214,20 @@ export function noticesToEvents(
       dates: { krDate: null, krEstimated: null, jpDate },
       durationDays: durationDays(period.from, period.to),
       summary: summarize(n.text),
-      course: kind === 'champions-meeting' || kind === 'league-of-heroes' || kind === 'legend-race' ? parseCourse(n.text) : null,
+      course:
+        kind === 'champions-meeting' || kind === 'league-of-heroes' || kind === 'legend-race'
+          ? parseCourse(n.text)
+          : null,
       incomeIds: [],
-      sources: [{ name: '우마무스메 일본 공식 공지', url: noticeUrl(n.id), checkedAt: opts.checkedAt }],
+      sources: [
+        { name: '우마무스메 일본 공식 공지', url: noticeUrl(n.id), checkedAt: opts.checkedAt },
+      ],
     };
     if (!isDuplicate(out, event)) out.set(event.id, event);
   }
   return [...out.values()].sort(
-    (a, b) => (a.dates.jpDate ?? '').localeCompare(b.dates.jpDate ?? '') || a.id.localeCompare(b.id),
+    (a, b) =>
+      (a.dates.jpDate ?? '').localeCompare(b.dates.jpDate ?? '') || a.id.localeCompare(b.id),
   );
 }
 
@@ -232,7 +254,10 @@ function isDuplicate(events: Map<string, FutureEvent>, e: FutureEvent): boolean 
 
 /** "チャンピオンズミーティング MILE" → "MILE" */
 const raceLabel = (ja: string): string =>
-  ja.replace(/チャンピオンズミーティング|リーグ\s*オブ\s*ヒーローズ|レースイベント/g, '').replace(/[「」『』]/g, '').trim();
+  ja
+    .replace(/チャンピオンズミーティング|リーグ\s*オブ\s*ヒーローズ|レースイベント/g, '')
+    .replace(/[「」『』]/g, '')
+    .trim();
 
 const DISTANCE_KO: Record<string, string> = {
   短距離: '단거리',
@@ -252,23 +277,32 @@ export function parseRaceSchedule(n: NewsNotice, checkedAt: string): FutureEvent
   const year = Number(n.postAt.slice(0, 4));
   const postMonth = Number(n.postAt.slice(5, 7));
   for (let i = 0; i < lines.length; i++) {
-    const m = /^(\d{1,2})(?:\/(\d{1,2})|月(上旬|中旬|下旬))[：:]\s*(チャンピオンズミーティング|リーグ\s*オブ\s*ヒーローズ)\s*(.*)$/.exec(
-      lines[i]!,
-    );
+    const m =
+      /^(\d{1,2})(?:\/(\d{1,2})|月(上旬|中旬|下旬))[：:]\s*(チャンピオンズミーティング|リーグ\s*オブ\s*ヒーローズ)\s*(.*)$/.exec(
+        lines[i]!,
+      );
     if (!m) continue;
     const month = Number(m[1]);
     const day = m[2] ? Number(m[2]) : { 上旬: 5, 中旬: 15, 下旬: 25 }[m[3] as '上旬'];
     const y = month < postMonth ? year + 1 : year;
     const jpDate = `${y}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-    const kind: FutureEventKind = m[4]!.startsWith('チャンピオンズ') ? 'champions-meeting' : 'league-of-heroes';
+    const kind: FutureEventKind = m[4]!.startsWith('チャンピオンズ')
+      ? 'champions-meeting'
+      : 'league-of-heroes';
     const label = m[5]!.trim();
     const courseLine = lines[i + 1] ?? '';
     const course = parseCourse(courseLine);
     const loose = /^(芝|ダート)\s*(短距離|マイル|中距離|長距離)/.exec(courseLine);
     const rule = /特殊ルール[：:](.+)/.exec(lines[i + 2] ?? '')?.[1];
     const parts = [
-      m[3] ? `일본 ${month}월 ${m[3] === '上旬' ? '상순' : m[3] === '中旬' ? '중순' : '하순'}(대략)` : null,
-      course ? null : loose ? `${loose[1] === '芝' ? '잔디' : '더트'} ${DISTANCE_KO[loose[2]!]}` : null,
+      m[3]
+        ? `일본 ${month}월 ${m[3] === '上旬' ? '상순' : m[3] === '中旬' ? '중순' : '하순'}(대략)`
+        : null,
+      course
+        ? null
+        : loose
+          ? `${loose[1] === '芝' ? '잔디' : '더트'} ${DISTANCE_KO[loose[2]!]}`
+          : null,
       rule ? `특수 규칙: ${rule.replace('デバフなし', '디버프 없음')}` : null,
     ].filter(Boolean);
     out.push({
@@ -279,9 +313,15 @@ export function parseRaceSchedule(n: NewsNotice, checkedAt: string): FutureEvent
       dates: { krDate: null, krEstimated: null, jpDate },
       durationDays: null,
       summary: parts.length ? parts.join(', ') : null,
-      course: course ?? (loose ? { trackName: null, distance: null, ground: loose[1] === '芝' ? 'turf' : 'dirt' } : null),
+      course:
+        course ??
+        (loose
+          ? { trackName: null, distance: null, ground: loose[1] === '芝' ? 'turf' : 'dirt' }
+          : null),
       incomeIds: [],
-      sources: [{ name: '우마무스메 일본 공식 공지(대전 레이스 일정)', url: noticeUrl(n.id), checkedAt }],
+      sources: [
+        { name: '우마무스메 일본 공식 공지(대전 레이스 일정)', url: noticeUrl(n.id), checkedAt },
+      ],
     });
   }
   return out;
@@ -289,7 +329,10 @@ export function parseRaceSchedule(n: NewsNotice, checkedAt: string): FutureEvent
 
 /** 요약: 본문 첫 문장(80자) */
 export function summarize(text: string): string | null {
-  const first = text.split(/\n|。/).map((s) => s.trim()).find((s) => s.length > 0);
+  const first = text
+    .split(/\n|。/)
+    .map((s) => s.trim())
+    .find((s) => s.length > 0);
   if (!first) return null;
   return first.length > 80 ? `${first.slice(0, 79)}…` : first;
 }

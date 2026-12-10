@@ -30,11 +30,36 @@ export function ScenarioTab({
         rows={scenarios}
         rowKey={(r) => r.id}
         columns={[
-          { key: 'label', header: m.scenarios.name, cell: (r) => (r.id === 'current' ? <strong>{r.label}</strong> : r.label) },
-          { key: 'final', header: m.scenarios.final, numeric: true, sortValue: (r) => r.final.jewels, cell: (r) => m.n(r.final.jewels) },
-          { key: 'char', header: m.resShort.charTickets, numeric: true, cell: (r) => m.n(r.final.charTickets) },
-          { key: 'sup', header: m.resShort.supportTickets, numeric: true, cell: (r) => m.n(r.final.supportTickets) },
-          { key: 'short', header: m.scenarios.short, numeric: true, cell: (r) => String(r.shortBanners) },
+          {
+            key: 'label',
+            header: m.scenarios.name,
+            cell: (r) => (r.id === 'current' ? <strong>{r.label}</strong> : r.label),
+          },
+          {
+            key: 'final',
+            header: m.scenarios.final,
+            numeric: true,
+            sortValue: (r) => r.final.jewels,
+            cell: (r) => m.n(r.final.jewels),
+          },
+          {
+            key: 'char',
+            header: m.resShort.charTickets,
+            numeric: true,
+            cell: (r) => m.n(r.final.charTickets),
+          },
+          {
+            key: 'sup',
+            header: m.resShort.supportTickets,
+            numeric: true,
+            cell: (r) => m.n(r.final.supportTickets),
+          },
+          {
+            key: 'short',
+            header: m.scenarios.short,
+            numeric: true,
+            cell: (r) => String(r.shortBanners),
+          },
           ...pulled.map((b) => ({
             key: `odds-${b.id}`,
             header: b.name.length > 8 ? `${b.name.slice(0, 7)}…` : b.name,

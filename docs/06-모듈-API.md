@@ -31,7 +31,7 @@
 | `IntentMap`, `IntentName`, `IntentPayload<K>`, `IntentResult<K>`, `LimitBreak`, `MediaId`, `RoutePath` | 모든 intent의 이름 → 입력·출력 타입 표(4장) | 총괄 | 구현 |
 | `StoreDefinition`(`SingleStoreDefinition`·`KeyedStoreDefinition`), `Migration`, `BackupSlice`(`export`·`import`·선택 `validate`), `BackupPayload`, `BackupMedia` | 저장·백업 계약(구현은 `@uma/storage`) | T00 | 구현 |
 | `@uma/schema/data`: `CardsFile`·`Card`, `SupportsFile`·`Support`·`SupportType`, `CharactersFile`, `SkillIndexFile`·`SkillDetailsFile`·`SkillConditionsFile`·`InheritedSkillsFile`, `SupportPerformanceFile`·`SupportPerformanceDetailFile`, `LimitBreakFile`, `AffinityFile`, `FactorCatalogFile`·`FactorDetailsFile`, `CompetitionsFile`·`Competition`·`BanPolicy`, `CourseFile`·`CoursesIndex`, `MarginsFile`·`MarginsIndex`, `GuidesManifest`·`GuideFile`, `TrainingEventsFile`, `KrJpOffsetModel`, `ServerDates`, `KrOverridesFile`, `OrbTemplateIndex`, `AssetsManifest`, `DataManifest` | 데이터 파일 스키마(파일 공통 래퍼 `{schemaVersion, meta, items}`, id는 숫자 문자열) | T01 | 구현 |
-| `@uma/schema/data`: 미래시 `future/*` (FutureItem …) | 미래시 데이터 스키마 | T14 | 계획 |
+| `@uma/schema/data`: 미래시 `Resources`, `IncomeCategory`·`INCOME_CATEGORIES`, `RewardTable`·`RewardTableId`, `RewardSpec`, `PurchaseCondition`, `IncomeItem`, `IncomeRule`, `FutureIncomeFile`, `BannerKind`, `FutureBanner`·`FutureBannersFile`, `FutureEvent`·`FutureEventKind`·`FUTURE_EVENT_KINDS`·`FutureEventsFile`, `GachaPoolRule`·`GachaRulesFile` | 미래시 데이터 스키마(`future/{income,banners,events,gacha-rules}.json`). 날짜 해석: krDate → krEstimated → 격차 모델 | T14 | 구현 |
 | `GoalProfile`, `SkillGrade`, `BalanceRule` | 목표 프로필 | T06 | 계획 |
 | `FactorIndividual`, `FactorEntry` | 인자 개체 | T12 | 계획 |
 | `Frame`, `ScreenKind`, `RecognitionEvent` | 화면 인식 | T04 | 계획 |
@@ -85,7 +85,7 @@
 | 공개 이름 | 형태 | 설명 | 상태 |
 |---|---|---|---|
 | `createDataClient({ fetchJson, validate? })` | `=> DataClient` | 지연 로딩·캐시·zod 검증 로더. 실패는 캐시하지 않음. 기능은 직접 fetch하지 않고 이것만 쓴다 | 구현 |
-| `client.load(key)` | `(key: DataFileKey) => Promise<…File>` | 고정 파일: `cards` `supports` `characters` `skillIndex` `skillDetails` `skillConditions` `inheritedSkills` `supportPerformance` `supportPerformanceDetail` `limitBreak` `affinity` `factorCatalog` `factorDetails` `competitions` `guidesManifest` `marginsIndex` `coursesIndex` `krJpOffset` `manifest` | 구현 |
+| `client.load(key)` | `(key: DataFileKey) => Promise<…File>` | 고정 파일: `cards` `supports` `characters` `skillIndex` `skillDetails` `skillConditions` `inheritedSkills` `supportPerformance` `supportPerformanceDetail` `limitBreak` `affinity` `factorCatalog` `factorDetails` `competitions` `guidesManifest` `marginsIndex` `coursesIndex` `krJpOffset` `manifest`, 미래시(T14) `futureIncome` `futureBanners` `futureEvents` `gachaRules` | 구현 |
 | `client.catalog()` | `=> Promise<CatalogView>` | 카드·서포트·캐릭터 뷰모델: `display{name,title,label,localized}`(한국어 우선, 없으면 일본어), `release`(resolveKrDate 결과), `card(id)`·`support(id)`·`character(id)`, `visibleCards/visibleSupports({ includeUpcoming, today? })` | 구현 |
 | `client.course(key)`, `client.margins(key)`, `client.guide(key)` | | 코스 형상 / 코스별 마신차(없으면 null) / 공략 본문 | 구현 |
 | `client.trainingEvents(kind, id)` | `('support' \| 'chara', id) => Promise<TrainingEventsFile \| null>` | 육성 이벤트(TRN). 한국어 데이터 수집 전이라 지금은 null | 구현(데이터 미확보) |
@@ -93,7 +93,7 @@
 | `resolveKrDate(dates, model?, { userAnchors? })` | `=> { date, estimated, source: 'kr'\|'model'\|'build-estimate'\|'none' }` | 한국 서버 기준 날짜(DOM-08). 사용자 보정 기준점 반영 | 구현 |
 | `estimateKrDate`, `todayKst`, `isoToKstDate`, `isReleasedKr`, `isVisible`, `releaseState`, `mergeAnchors` | 순수 함수 | KST 날짜·격차 모델·출시 판정(`@uma/core` 날짜 유틸과 겹치면 T00이 이쪽을 재사용) | 구현 |
 | `DATA_FILES`, `schemaForPath(path)`, `DataLoadError` | | 경로 ↔ 스키마 대응, 오류 타입 | 구현 |
-| `loadFuture()` | | 미래시 수입원·픽업·이벤트·가챠 규칙(T14가 `future/*` 추가 시 `client.load` 키로) | 계획 |
+| (미래시) | | 별도 함수 없이 `client.load('futureIncome' \| 'futureBanners' \| 'futureEvents' \| 'gachaRules')`로 읽는다(T14) | 구현 |
 
 ### `@uma/assets` (T01)
 
@@ -162,9 +162,9 @@
 | `domain/lineage-search` | `searchLineage(input, { budgetMs, onProgress })` | T09 | 계획 |
 | `domain/factors` | `parseFactorText(s)`, `judgeIndividual(ind, criteria)`, `goalScore(ind, profile)` | T12 | 계획 |
 | `domain/budget` | `parsePurchaseScreen(lines)`, `cost(skill, hintLv, discount)`, `optimizeBudget(cands, pt, profile)` | T13 | 계획 |
-| `domain/income` | `incomeTimeline(items, state, range)` | T14 | 계획 |
-| `domain/gacha` | `pullsDistribution(rules, target)`, `successProbability(rules, budget, target)` | T14 | 계획 |
-| `domain/future-plan` | `projectBalances(plan, timeline)` | T14 | 계획 |
+| `domain/income` | `expandIncome(data, state, {from,to}, resolve) => IncomeEntry[]`(기간 (from, to]), `sumIncome`, `incomeByCategory`, `incomeTimeline`, `ruleDates`, `resolveReward`, `futureDateResolver(estimate?)`, `addRes`·`subRes`·`ZERO`·`RESOURCE_KEYS`, `IncomeState`·`DEFAULT_INCOME_STATE`, 날짜 `addDays`·`diffDays`·`dayNumber` | T14 | 구현 |
+| `domain/gacha` | `GachaModel`(`exactModel`, `monteCarloModel(runs, seed)`), `exactPullDistribution(rule, copies)`·`monteCarloPullDistribution` → `{cdf, mean, median, p90, max}`, `successProbability(dist, pulls)`, `pullsFromBudget`, `copiesNeeded`, `planOdds`, `allocationTable`, `seededRandom` | T14 | 구현 |
+| `domain/future-plan` | `projectBalances(base, holdings, banners, plans, income, opts) => BannerProjection[]`, `plannedJewels`, `summarizePlan`, `balanceSeries`, `projectionOptions(rules)`, `BannerPlan`·`EMPTY_PLAN`·`PlanBanner` | T14 | 구현 |
 | `domain/training` | `reduce(state, event) => state`, `remainingEvents(state, data)` | T15 | 계획 |
 
 ## 4. intent (기능 간 요청)
@@ -195,4 +195,4 @@
 | `ownership.selectors` | `{ hasCard(id), supportLB(id), level(id), all() }` | collection(T02) | 계획 |
 | `activeGoalProfile` | `ReadonlySignal<GoalProfile \| null>` | goal(T06) | 계획 |
 | `factorIndividuals.selectors` | `{ list(), byId(id), scored(profile) }` | factors(T12) | 계획 |
-| `futureEvents.upcoming` | `ReadonlySignal<FutureItem[]>` | future(T14) | 계획 |
+| `futureEvents.upcoming`, `futureEvents.competitions` | `ReadonlySignal<{ event: FutureEvent, date, estimated }[]>`(한국 날짜순, 오늘 이후 / 그중 CM·LOH) | future(T14) | 구현 |
