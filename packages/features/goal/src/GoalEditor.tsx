@@ -177,7 +177,7 @@ export function GoalEditor({ open, goal, base, today, onClose }: GoalEditorProps
           </Field>
         )}
         {target.kind === 'race' && (
-          <div class="goal-grid">
+          <div class="goal-grid" key="race">
             <Field label={m.editor.track}>
               {(id) => (
                 <Select
@@ -225,7 +225,7 @@ export function GoalEditor({ open, goal, base, today, onClose }: GoalEditorProps
           </div>
         )}
         {target.kind === 'custom' && (
-          <div class="goal-grid">
+          <div class="goal-grid" key="custom">
             <NumSelect
               label={m.editor.ground}
               value={target.ground}

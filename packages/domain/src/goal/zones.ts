@@ -7,6 +7,33 @@ import { parseCondition, type Term } from '../conditions/index.ts';
 
 type Op = '==' | '!=' | '>=' | '<=' | '>' | '<';
 
+/** 발동 구간 지도로 바꾸는 위치 조건 키(근거 표시에서 "레이스 중 조건"으로 따로 세지 않는다) */
+export const ZONE_KEYS: ReadonlySet<string> = new Set([
+  'phase',
+  'phase_random',
+  'phase_firsthalf_random',
+  'phase_laterhalf_random',
+  'phase_firstquarter_random',
+  'phase_corner_random',
+  'distance_rate',
+  'distance_rate_after_random',
+  'remain_distance',
+  'is_lastspurt',
+  'corner',
+  'corner_random',
+  'all_corner_random',
+  'is_finalcorner',
+  'is_finalcorner_laterhalf',
+  'is_finalcorner_random',
+  'straight_random',
+  'is_straight',
+  'is_last_straight',
+  'is_last_straight_onetime',
+  'slope',
+  'up_slope_random',
+  'down_slope_random',
+]);
+
 /** 겹치는 구간을 합치고 정렬한다 */
 export function mergeSpans(spans: readonly Span[]): Span[] {
   const sorted = spans.filter((s) => s.end > s.start).sort((a, b) => a.start - b.start);

@@ -29,7 +29,7 @@ import {
   type SkillValuator,
   type ValuableSkill,
 } from './valuators.ts';
-import { skillZones, spanLength } from './zones.ts';
+import { skillZones, spanLength, ZONE_KEYS } from './zones.ts';
 
 export * from './balance.ts';
 export * from './course.ts';
@@ -354,8 +354,9 @@ function reasonsFor(
       r.push({ code: 'recovery', pct: d.recoveryPct, requiredPct: o.recovery });
     if (d.lateAccel) r.push({ code: 'late-accel' });
     if (d.weight !== 1) r.push({ code: 'weight', weight: d.weight });
-    if (j.verdict === 'dynamic' && j.unknownKeys.length > 0)
-      r.push({ code: 'dynamic', keys: j.unknownKeys });
+    const dynamicKeys = j.unknownKeys.filter((k) => !ZONE_KEYS.has(k));
+    if (j.verdict === 'dynamic' && dynamicKeys.length > 0)
+      r.push({ code: 'dynamic', keys: dynamicKeys });
     if (d.rank != null) r.push({ code: 'rank', rank: d.rank, of: o.total });
   }
   return r;

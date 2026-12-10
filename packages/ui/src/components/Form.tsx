@@ -1,5 +1,5 @@
 import type { ComponentChildren, JSX, RefObject } from 'preact';
-import { useId } from 'preact/hooks';
+import { useUniqueId } from './uid.ts';
 import { IconButton } from './Button.tsx';
 import { Icon } from './Icon.tsx';
 import { HelpIcon } from './Tooltip.tsx';
@@ -142,7 +142,7 @@ export interface FieldProps {
 
 /** 라벨 + 컨트롤 + (ⓘ 도움말) + 오류 한 줄. */
 export function Field({ label, help, error, children }: FieldProps) {
-  const id = useId();
+  const id = useUniqueId();
   return (
     <div class="uma-field">
       <span class="uma-field__label">
