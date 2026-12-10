@@ -370,7 +370,14 @@ importers:
         specifier: 0.34.4
         version: 0.34.4
 
-  tools/golden: {}
+  tools/golden:
+    dependencies:
+      '@uma/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
 
   tools/lint-styles: {}
 

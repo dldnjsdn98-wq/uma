@@ -6,5 +6,9 @@
   "scripts": {
     "build": "node src/generate.mjs",
     "check": "node src/generate.mjs --check"
+  },
+  "dependencies": {
+    "@uma/domain": "workspace:*",
+    "@uma/schema": "workspace:*"
   }
 }
