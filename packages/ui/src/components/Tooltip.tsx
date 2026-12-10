@@ -1,0 +1,110 @@
+import type { ComponentChildren, VNode } from 'preact';
+import { cloneElement } from 'preact';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { Icon } from './Icon.tsx';
+
+export interface TooltipProps {
+  /** 툴팁 내용(짧게) */
+  content: ComponentChildren;
+  /** 툴팁을 붙일 요소 하나(포커스 가능한 요소여야 키보드로도 보인다) */
+  children: VNode;
+  placement?: 'top' | 'bottom';
+}
+
+/** 마우스를 올리거나 포커스하면 보이는 짧은 설명. 대상에 aria-describedby를 붙인다. */
+export function Tooltip({ content, children, placement = 'top' }: TooltipProps) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const show = () => setOpen(true);
+  const hide = () => setOpen(false);
+  return (
+    <span
+      class="uma-tooltip-anchor"
+      onMouseEnter={show}
+      onMouseLeave={hide}
+      onFocusIn={show}
+      onFocusOut={hide}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) {
+          e.stopPropagation();
+          hide();
+        }
+      }}
+    >
+      {cloneElement(children, { 'aria-describedby': id })}
+      <span
+        id={id}
+        role="tooltip"
+        class={`uma-tooltip${placement === 'bottom' ? ' uma-tooltip--bottom' : ''}`}
+        hidden={!open}
+      >
+        {content}
+      </span>
+    </span>
+  );
+}
+
+export interface HelpIconProps {
+  /** 도움말 내용. 긴 설명문 대신 이 아이콘을 쓴다. */
+  children: ComponentChildren;
+  /** 스크린리더용 이름. 기본 '도움말' */
+  label?: string;
+  placement?: 'top' | 'bottom';
+}
+
+/**
+ * (?) 도움말 아이콘. 데스크톱은 마우스를 올리면, 터치 기기는 누르면 열린다. 바깥을 누르거나 ESC로 닫힌다.
+ */
+export function HelpIcon({ children, label = '도움말', placement = 'top' }: HelpIconProps) {
+  const id = useId();
+  const [hover, setHover] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  const open = hover || pinned;
+
+  useEffect(() => {
+    if (!pinned) return;
+    const onDown = (e: PointerEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setPinned(false);
+    };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [pinned]);
+
+  return (
+    <span
+      ref={ref}
+      class="uma-tooltip-anchor"
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+    >
+      <button
+        type="button"
+        class="uma-help"
+        aria-label={label}
+        aria-expanded={open}
+        aria-describedby={id}
+        onClick={() => setPinned((p) => !p)}
+        onFocus={() => setHover(true)}
+        onBlur={() => setHover(false)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && open) {
+            e.stopPropagation();
+            setPinned(false);
+            setHover(false);
+          }
+        }}
+      >
+        <Icon name="help" />
+      </button>
+      <span
+        id={id}
+        role="tooltip"
+        class={`uma-tooltip${placement === 'bottom' ? ' uma-tooltip--bottom' : ''}`}
+        hidden={!open}
+      >
+        {children}
+      </span>
+    </span>
+  );
+}

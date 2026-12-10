@@ -1,0 +1,106 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { useState } from 'preact/hooks';
+import { pageItems } from './Pagination.tsx';
+import { Picker } from './Picker.tsx';
+import { Tabs } from './Tabs.tsx';
+import { HelpIcon } from './Tooltip.tsx';
+
+afterEach(cleanup);
+
+describe('pageItems', () => {
+  it('처음·끝·주변만 보이고 나머지는 생략', () => {
+    expect(pageItems(1, 1)).toEqual([1]);
+    expect(pageItems(5, 10)).toEqual([1, 'gap', 4, 5, 6, 'gap', 10]);
+    expect(pageItems(1, 10)).toEqual([1, 2, 'gap', 10]);
+    expect(pageItems(3, 10)).toEqual([1, 2, 3, 4, 'gap', 10]); // 한 칸 틈은 숫자로
+    expect(pageItems(1, 0)).toEqual([]);
+  });
+});
+
+const OPTS = [
+  { value: 'sw', label: '스페셜 위크', keywords: ['Special Week'] },
+  { value: 'ss', label: '사일런스 스즈카' },
+  { value: 'tt', label: '토카이 테이오' },
+];
+
+function PickerHost() {
+  const [v, setV] = useState<string | null>(null);
+  return (
+    <>
+      <Picker label="캐릭터" options={OPTS} value={v} onChange={setV} />
+      <output data-testid="value">{v}</output>
+    </>
+  );
+}
+
+describe('Picker', () => {
+  it('초성으로 걸러 Enter로 고른다', () => {
+    render(<PickerHost />);
+    const input = screen.getByRole('combobox', { name: '캐릭터' });
+    fireEvent.input(input, { target: { value: 'ㅌㅋㅇ' } });
+    expect(screen.getAllByRole('option')).toHaveLength(1);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(screen.getByTestId('value').textContent).toBe('tt');
+  });
+
+  it('↓↑로 옮기고 별칭으로도 찾는다', () => {
+    render(<PickerHost />);
+    const input = screen.getByRole('combobox');
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(screen.getByTestId('value').textContent).toBe('ss');
+    fireEvent.input(input, { target: { value: 'special' } });
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['스페셜 위크']);
+  });
+
+  it('결과가 없으면 안내', () => {
+    render(<PickerHost />);
+    fireEvent.input(screen.getByRole('combobox'), { target: { value: '없는이름' } });
+    expect(screen.getByText('찾는 항목이 없습니다')).toBeTruthy();
+  });
+});
+
+describe('Tabs', () => {
+  it('방향키로 옮기면 선택된다(비활성 건너뜀)', () => {
+    function Host() {
+      const [v, setV] = useState('a');
+      return (
+        <Tabs
+          label="t"
+          value={v}
+          onChange={setV}
+          items={[
+            { value: 'a', label: 'A' },
+            { value: 'b', label: 'B', disabled: true },
+            { value: 'c', label: 'C' },
+          ]}
+        >
+          패널 {v}
+        </Tabs>
+      );
+    }
+    render(<Host />);
+    const a = screen.getByRole('tab', { name: 'A' });
+    a.focus();
+    fireEvent.keyDown(a, { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: 'C' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tabpanel').textContent).toBe('패널 c');
+    fireEvent.keyDown(document.activeElement!, { key: 'Home' });
+    expect(screen.getByRole('tab', { name: 'A' }).getAttribute('aria-selected')).toBe('true');
+  });
+});
+
+describe('HelpIcon', () => {
+  it('누르면 열리고 ESC로 닫힌다', () => {
+    render(<HelpIcon>설명</HelpIcon>);
+    const btn = screen.getByRole('button', { name: '도움말' });
+    const tip = screen.getByRole('tooltip', { hidden: true });
+    expect(tip.hidden).toBe(true);
+    fireEvent.click(btn);
+    expect(tip.hidden).toBe(false);
+    fireEvent.keyDown(btn, { key: 'Escape' });
+    expect(tip.hidden).toBe(true);
+  });
+});

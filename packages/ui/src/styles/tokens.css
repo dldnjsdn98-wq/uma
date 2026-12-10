@@ -1,0 +1,169 @@
+/*
+ * 인자 공방 디자인 토큰.
+ * 모든 색·간격·글꼴은 여기 변수만 쓴다. 다크 모드는 같은 이름을 다시 정의한다.
+ */
+:root {
+  color-scheme: light;
+
+  /* 색: 바탕 */
+  --uma-color-bg: #f5f7f6;
+  --uma-color-surface: #ffffff;
+  --uma-color-surface-raised: #ffffff;
+  --uma-color-surface-sunken: #eef1f0;
+  --uma-color-border: #dbe1de;
+  --uma-color-border-strong: #b9c3be;
+  --uma-color-overlay: rgb(16 24 20 / 0.45);
+
+  /* 색: 글자 */
+  --uma-color-text: #17201b;
+  --uma-color-text-muted: #5b6862;
+  --uma-color-text-subtle: #84918b;
+
+  /* 색: 의미 */
+  --uma-color-primary: #16835a;
+  --uma-color-primary-hover: #126e4b;
+  --uma-color-primary-soft: #e3f4ec;
+  --uma-color-on-primary: #ffffff;
+  --uma-color-accent: #d9488b;
+  --uma-color-accent-soft: #fbe7f0;
+  --uma-color-success: #1d8a4e;
+  --uma-color-success-soft: #e2f5e9;
+  --uma-color-warning: #b26a00;
+  --uma-color-warning-soft: #fff1d6;
+  --uma-color-danger: #c8353b;
+  --uma-color-danger-soft: #fde6e6;
+  --uma-color-info: #2b6cc4;
+  --uma-color-info-soft: #e4eefb;
+  --uma-color-focus: #2b6cc4;
+
+  /* 색: 서포트 유형 */
+  --uma-color-type-speed: #2f7fe0;
+  --uma-color-type-stamina: #e2493f;
+  --uma-color-type-power: #e08a1e;
+  --uma-color-type-guts: #e3567f;
+  --uma-color-type-wit: #1aa37a;
+  --uma-color-type-friend: #c79a12;
+  --uma-color-type-group: #8a5bd6;
+
+  /* 간격(4px 기준) */
+  --uma-space-1: 4px;
+  --uma-space-2: 8px;
+  --uma-space-3: 12px;
+  --uma-space-4: 16px;
+  --uma-space-5: 20px;
+  --uma-space-6: 24px;
+  --uma-space-8: 32px;
+
+  /* 모서리 */
+  --uma-radius-sm: 6px;
+  --uma-radius-md: 10px;
+  --uma-radius-lg: 16px;
+  --uma-radius-full: 999px;
+
+  /* 그림자 */
+  --uma-shadow-sm: 0 1px 2px rgb(16 24 20 / 0.06), 0 1px 1px rgb(16 24 20 / 0.04);
+  --uma-shadow-md: 0 4px 12px rgb(16 24 20 / 0.08), 0 1px 3px rgb(16 24 20 / 0.06);
+  --uma-shadow-lg: 0 16px 40px rgb(16 24 20 / 0.18), 0 2px 8px rgb(16 24 20 / 0.08);
+
+  /* 글꼴 — 폰트 라이선스 확인(T01) 전까지 시스템 한글 폰트 */
+  --uma-font-sans:
+    'Pretendard', 'Pretendard Variable', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo',
+    'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif;
+  --uma-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --uma-text-xs: 12px;
+  --uma-text-sm: 13px;
+  --uma-text-md: 15px;
+  --uma-text-lg: 18px;
+  --uma-text-xl: 22px;
+  --uma-text-2xl: 28px;
+  --uma-leading: 1.5;
+  --uma-weight-regular: 400;
+  --uma-weight-medium: 500;
+  --uma-weight-bold: 700;
+
+  /* 크기 */
+  --uma-control-h: 36px;
+  --uma-control-h-sm: 28px;
+  --uma-touch-min: 44px;
+  --uma-sidebar-w: 232px;
+  --uma-header-h: 56px;
+  --uma-bottom-nav-h: 60px;
+
+  /* 움직임 */
+  --uma-duration-fast: 120ms;
+  --uma-duration: 200ms;
+  --uma-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* 겹침 순서 */
+  --uma-z-nav: 10;
+  --uma-z-popover: 30;
+  --uma-z-dialog: 40;
+  --uma-z-toast: 50;
+  --uma-z-tooltip: 60;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --uma-color-bg: #0f1412;
+    --uma-color-surface: #171d1a;
+    --uma-color-surface-raised: #1e2522;
+    --uma-color-surface-sunken: #121715;
+    --uma-color-border: #2b3430;
+    --uma-color-border-strong: #3e4a45;
+    --uma-color-overlay: rgb(0 0 0 / 0.6);
+    --uma-color-text: #e6ece9;
+    --uma-color-text-muted: #a3b0aa;
+    --uma-color-text-subtle: #75827c;
+    --uma-color-primary: #3cc58c;
+    --uma-color-primary-hover: #5ad3a0;
+    --uma-color-primary-soft: #173327;
+    --uma-color-on-primary: #06140e;
+    --uma-color-accent: #f07ab0;
+    --uma-color-accent-soft: #3a1c2a;
+    --uma-color-success: #4cc884;
+    --uma-color-success-soft: #16301f;
+    --uma-color-warning: #f0b14a;
+    --uma-color-warning-soft: #352712;
+    --uma-color-danger: #f0767a;
+    --uma-color-danger-soft: #3a1a1b;
+    --uma-color-info: #6aa6f2;
+    --uma-color-info-soft: #172739;
+    --uma-color-focus: #6aa6f2;
+    --uma-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+    --uma-shadow-md: 0 4px 12px rgb(0 0 0 / 0.45);
+    --uma-shadow-lg: 0 16px 40px rgb(0 0 0 / 0.6);
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --uma-color-bg: #0f1412;
+  --uma-color-surface: #171d1a;
+  --uma-color-surface-raised: #1e2522;
+  --uma-color-surface-sunken: #121715;
+  --uma-color-border: #2b3430;
+  --uma-color-border-strong: #3e4a45;
+  --uma-color-overlay: rgb(0 0 0 / 0.6);
+  --uma-color-text: #e6ece9;
+  --uma-color-text-muted: #a3b0aa;
+  --uma-color-text-subtle: #75827c;
+  --uma-color-primary: #3cc58c;
+  --uma-color-primary-hover: #5ad3a0;
+  --uma-color-primary-soft: #173327;
+  --uma-color-on-primary: #06140e;
+  --uma-color-accent: #f07ab0;
+  --uma-color-accent-soft: #3a1c2a;
+  --uma-color-success: #4cc884;
+  --uma-color-success-soft: #16301f;
+  --uma-color-warning: #f0b14a;
+  --uma-color-warning-soft: #352712;
+  --uma-color-danger: #f0767a;
+  --uma-color-danger-soft: #3a1a1b;
+  --uma-color-info: #6aa6f2;
+  --uma-color-info-soft: #172739;
+  --uma-color-focus: #6aa6f2;
+  --uma-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+  --uma-shadow-md: 0 4px 12px rgb(0 0 0 / 0.45);
+  --uma-shadow-lg: 0 16px 40px rgb(0 0 0 / 0.6);
+}

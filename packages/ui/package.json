@@ -1,0 +1,23 @@
+{
+  "name": "@uma/ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./styles.css": "./src/styles/index.css",
+    "./tokens": "./src/tokens.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@uma/core": "workspace:*",
+    "@uma/schema": "workspace:*",
+    "@preact/signals": "^2.11.4",
+    "preact": "^10.29.8"
+  }
+}
