@@ -1,4 +1,5 @@
 import type { Capability } from '@uma/schema';
+import type { CaptureSourceInfo, FrameSource } from '@uma/schema/capture';
 
 export type PlatformKind = 'web' | 'desktop' | 'android';
 
@@ -90,9 +91,36 @@ export interface PlatformFolders {
   open(kind: AppFolderKind): Promise<void>;
 }
 
+export interface CaptureStartOptions {
+  /** 표시용 이름(없으면 창 이름) */
+  label?: string;
+}
+
+/**
+ * 게임 화면 캡처(`has('screenCapture')`일 때만 있다, T04·T19). 읽기 전용이다: 입력 자동화·메모리 접근 없음.
+ * 프레임은 기기 안에서만 처리하고 저장·전송하지 않는다.
+ */
+export interface PlatformCapture {
+  /**
+   * 'app': 앱이 창 목록을 보여 준다(데스크톱, listSources 사용).
+   * 'browser': 브라우저가 공유할 창을 고르게 한다(웹, listSources는 빈 배열).
+   */
+  readonly picker: 'app' | 'browser';
+  /** 캡처할 수 있는 창·화면(데스크톱). 썸네일은 메모리에만 */
+  listSources(): Promise<CaptureSourceInfo[]>;
+  /**
+   * 캡처 시작. 데스크톱은 sourceId(없으면 지난번에 고른 창, 없으면 null), 웹은 브라우저 선택 창.
+   * 사용자가 취소하거나 창을 찾지 못하면 null. 고른 창은 다음 실행을 위해 기억한다(데스크톱).
+   */
+  start(sourceId?: string, opts?: CaptureStartOptions): Promise<FrameSource | null>;
+  /** 기억한 창 이름(없으면 null) */
+  remembered(): Promise<string | null>;
+  forget(): Promise<void>;
+}
+
 /**
  * 플랫폼 차이를 감추는 인터페이스. 기능 코드는 `@uma/runtime`의 `usePlatform()`으로 받는다.
- * 화면 캡처(FrameSource)는 T04, 오버레이 창은 T15·T19가 이 인터페이스에 더한다(계약 변경).
+ * 화면 캡처(capture)는 T04가 채웠다. 오버레이 창은 T15·T19가 이 인터페이스에 더한다(계약 변경).
  */
 export interface Platform {
   readonly kind: PlatformKind;
@@ -107,6 +135,8 @@ export interface Platform {
   readonly updater?: PlatformUpdater;
   /** 데이터·백업·로그 폴더(데스크톱, T17) */
   readonly folders?: PlatformFolders;
+  /** 게임 화면 캡처(데스크톱 창 캡처·웹 화면 공유·안드로이드, T04·T19) */
+  readonly capture?: PlatformCapture;
 }
 
 export function capabilitySet(caps: readonly Capability[]): Pick<Platform, 'capabilities' | 'has'> {

@@ -10,6 +10,7 @@
  */
 import type { GrayImage, RgbaImage } from './image.ts';
 import { groupByPosition, type CandidateGroup, type MatchHit } from './group.ts';
+import { createLshIndex, type LshIndex } from './lsh.ts';
 
 // OpenCV.js는 타입 선언이 없어 느슨하게 받는다(주입 계약: @techstark/opencv-js 5.x 모듈 객체).
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -283,4 +284,241 @@ function rescale(g: CandidateGroup, scale: number): CandidateGroup {
   if (scale === 1) return g;
   const f = (h: MatchHit): MatchHit => ({ ...h, x: h.x / scale, y: h.y / scale });
   return { x: g.x / scale, y: g.y / scale, hits: g.hits.map(f) };
+}
+
+/**
+ * 실시간 인식(T04)용 ORB 대조: 모든 템플릿 기술자를 LSH 색인(lsh.ts) 하나에 넣고, 사진 특징점마다 후보 버킷만
+ * 해밍 거리로 비교해 가까운 이웃을 찾는다. 전수 비교(createOrbMatcher)보다 계산이 수백 배 적어 프레임 영역 대조에 쓴다.
+ * LSH라 좋은 매치 일부를 놓칠 수 있지만, homography 확인에는 inlier 8개면 충분하다.
+ * - Lowe ratio는 "다른 템플릿의 가장 가까운 이웃"과 비교한다(같은 템플릿 안 반복 무늬로 버려지지 않게).
+ * - 좋은 매치가 minGoodMatches 이상인 템플릿만 RANSAC homography(현행과 같은 inlier 조건)로 확인한다.
+ * - 결과 형식·좌표는 createOrbMatcher와 같다.
+ */
+export function createPooledOrbMatcher(cv: OpenCv, base?: Partial<MatchParams>): FeatureMatcher {
+  let cache: {
+    key: readonly OrbTemplateView[];
+    index: LshIndex;
+    /** 기술자 행 → 템플릿 번호 */
+    owner: Uint32Array;
+    /** 템플릿별 첫 행 */
+    start: Uint32Array;
+  } | null = null;
+  const release = () => {
+    cache = null;
+  };
+  const pooled = (templates: readonly OrbTemplateView[]) => {
+    if (cache?.key === templates) return cache;
+    release();
+    const rows = templates.reduce((s, t) => s + t.count, 0);
+    const all = new Uint8Array(rows * 32);
+    const owner = new Uint32Array(rows);
+    const start = new Uint32Array(templates.length);
+    let r = 0;
+    templates.forEach((t, i) => {
+      start[i] = r;
+      all.set(t.descriptors.subarray(0, t.count * 32), r * 32);
+      owner.fill(i, r, r + t.count);
+      r += t.count;
+    });
+    cache = { key: templates, index: createLshIndex(all, rows), owner, start };
+    return cache;
+  };
+
+  return {
+    dispose: release,
+    async match(image, templates, opts = {}) {
+      const p: MatchParams = { ...DEFAULT_MATCH_PARAMS, ...base, ...opts.params };
+      if (opts.signal?.aborted) throw new AbortError();
+      const src = isRgba(image)
+        ? cv.matFromArray(image.height, image.width, cv.CV_8UC4, image.data)
+        : cv.matFromArray(image.height, image.width, cv.CV_8UC1, image.data);
+      const gray = new cv.Mat();
+      if (isRgba(image)) cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+      else src.copyTo(gray);
+      src.delete();
+      const scale = Math.min(1, p.maxWidth / image.width);
+      if (scale < 1)
+        cv.resize(
+          gray,
+          gray,
+          new cv.Size(Math.round(image.width * scale), Math.round(image.height * scale)),
+          0,
+          0,
+          cv.INTER_AREA,
+        );
+      const kp = new cv.KeyPointVector();
+      const des = new cv.Mat();
+      const mask = new cv.Mat();
+      const orb = new cv.ORB(
+        featureCount(gray.cols, gray.rows, p),
+        1.2,
+        8,
+        15,
+        0,
+        2,
+        enumValue(cv.ORB_HARRIS_SCORE),
+        31,
+        10,
+      );
+      try {
+        orb.detectAndCompute(gray, mask, kp, des);
+      } finally {
+        gray.delete();
+        mask.delete();
+        orb.delete();
+      }
+      const keypoints = kp.size() as number;
+      const kx = new Float32Array(keypoints);
+      const ky = new Float32Array(keypoints);
+      for (let i = 0; i < keypoints; i++) {
+        const pt = kp.get(i).pt;
+        kx[i] = pt.x;
+        ky[i] = pt.y;
+      }
+      kp.delete();
+      opts.onProgress?.(0, templates.length);
+      // 템플릿별 좋은 매치(템플릿 좌표 → 사진 좌표)
+      const goods = new Map<number, number[]>();
+      if (keypoints >= 2 && templates.length) {
+        const { index, owner, start } = pooled(templates);
+        const q = des.data as Uint8Array;
+        for (let j = 0; j < keypoints; j++) {
+          if (j % 2000 === 1999) {
+            await yieldTask();
+            if (opts.signal?.aborted) {
+              des.delete();
+              throw new AbortError();
+            }
+          }
+          const nn = index.knn(q, j * 32, 4);
+          const m0 = nn[0];
+          if (!m0) continue;
+          const t0 = owner[m0.row]!;
+          const other = nn.find((x) => owner[x.row] !== t0)?.dist ?? Infinity;
+          if (other === Infinity ? m0.dist >= 40 : m0.dist >= p.ratio * other) continue;
+          const tpl = templates[t0]!;
+          const local = m0.row - start[t0]!;
+          let list = goods.get(t0);
+          if (!list) goods.set(t0, (list = []));
+          list.push(tpl.points[local * 2]!, tpl.points[local * 2 + 1]!, kx[j]!, ky[j]!);
+        }
+      }
+      des.delete();
+      const hits: MatchHit[] = [];
+      for (const [ti, list] of goods) {
+        const good = list.length / 4;
+        if (good < p.minGoodMatches) continue;
+        const a: number[] = [];
+        const b: number[] = [];
+        for (let j = 0; j < list.length; j += 4) {
+          a.push(list[j]!, list[j + 1]!);
+          b.push(list[j + 2]!, list[j + 3]!);
+        }
+        const hit = verifyHomography(
+          cv,
+          templates[ti]!.id,
+          a,
+          b,
+          p,
+          templateCenter(templates[ti]!),
+        );
+        if (hit) hits.push(hit);
+      }
+      opts.onProgress?.(templates.length, templates.length);
+      const groups = groupByPosition(hits, p.groupRadius).map((g) => rescale(g, scale));
+      return { groups, scale, keypoints };
+    },
+  };
+}
+
+const centers = new WeakMap<OrbTemplateView, [number, number]>();
+/** 템플릿 특징점 범위의 중심(템플릿 그림 중심 근사) */
+function templateCenter(t: OrbTemplateView): [number, number] {
+  let c = centers.get(t);
+  if (!c) {
+    let x0 = Infinity,
+      y0 = Infinity,
+      x1 = -Infinity,
+      y1 = -Infinity;
+    for (let i = 0; i < t.count; i++) {
+      const x = t.points[i * 2]!;
+      const y = t.points[i * 2 + 1]!;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+    c = [(x0 + x1) / 2, (y0 + y1) / 2];
+    centers.set(t, c);
+  }
+  return c;
+}
+
+/**
+ * RANSAC homography 확인. center(템플릿 좌표)를 주면 결과 위치를 그 점의 투영으로 한다(inlier 평균보다 카드 중심에 가깝다).
+ * 투영이 inlier 범위에서 크게 벗어나면(퇴화한 변환) inlier 평균을 쓴다.
+ */
+function verifyHomography(
+  cv: OpenCv,
+  id: string,
+  a: number[],
+  b: number[],
+  p: MatchParams,
+  center?: [number, number],
+): MatchHit | null {
+  const good = a.length / 2;
+  const srcPts = cv.matFromArray(good, 1, cv.CV_32FC2, a);
+  const dstPts = cv.matFromArray(good, 1, cv.CV_32FC2, b);
+  const inliers = new cv.Mat();
+  let h: OpenCv = null;
+  try {
+    h = cv.findHomography(srcPts, dstPts, cv.RANSAC, p.ransacReprojThreshold, inliers);
+    if (!h || h.empty()) return null;
+    let count = 0;
+    let x = 0;
+    let y = 0;
+    const mask = inliers.data as Uint8Array;
+    for (let j = 0; j < inliers.rows; j++) {
+      if (mask[j]) {
+        count++;
+        x += b[j * 2]!;
+        y += b[j * 2 + 1]!;
+      }
+    }
+    const ratio = count / good;
+    if (count < p.minInliers || ratio < p.minInlierRatio) return null;
+    let px = x / count;
+    let py = y / count;
+    if (center) {
+      const m = h.data64F as Float64Array;
+      const w = m[6]! * center[0] + m[7]! * center[1] + m[8]!;
+      if (Math.abs(w) > 1e-9) {
+        const qx = (m[0]! * center[0] + m[1]! * center[1] + m[2]!) / w;
+        const qy = (m[3]! * center[0] + m[4]! * center[1] + m[5]!) / w;
+        let bx0 = Infinity,
+          by0 = Infinity,
+          bx1 = -Infinity,
+          by1 = -Infinity;
+        for (let j = 0; j < inliers.rows; j++) {
+          if (!mask[j]) continue;
+          bx0 = Math.min(bx0, b[j * 2]!);
+          bx1 = Math.max(bx1, b[j * 2]!);
+          by0 = Math.min(by0, b[j * 2 + 1]!);
+          by1 = Math.max(by1, b[j * 2 + 1]!);
+        }
+        const mx = Math.max(20, (bx1 - bx0) * 0.5);
+        const my = Math.max(20, (by1 - by0) * 0.5);
+        if (qx > bx0 - mx && qx < bx1 + mx && qy > by0 - my && qy < by1 + my) {
+          px = qx;
+          py = qy;
+        }
+      }
+    }
+    return { id, count, ratio, x: px, y: py };
+  } finally {
+    srcPts.delete();
+    dstPts.delete();
+    inliers.delete();
+    h?.delete();
+  }
 }

@@ -1,0 +1,22 @@
+{
+  "name": "@uma/capture",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./profiles/default.json": "./profiles/default.json"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@uma/core": "workspace:*",
+    "@uma/schema": "workspace:*",
+    "@uma/vision": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  }
+}

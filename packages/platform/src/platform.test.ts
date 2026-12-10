@@ -33,8 +33,30 @@ describe('웹 파일 열기', () => {
     expect(await createWebPlatform().files.open()).toEqual([]);
   });
 
-  it('웹판에는 화면 캡처 능력이 없다', () => {
-    expect(createWebPlatform().has('screenCapture')).toBe(false);
+  it('화면 공유 API가 없는 브라우저(모바일)는 화면 캡처 능력이 없다', () => {
+    const p = createWebPlatform();
+    expect(p.has('screenCapture')).toBe(false);
+    expect(p.capture).toBeUndefined();
+  });
+
+  it('화면 공유 API가 있으면 screenCapture, 취소하면 null', async () => {
+    const getDisplayMedia = vi.fn(async () => {
+      throw new DOMException('no', 'NotAllowedError');
+    });
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: { getDisplayMedia },
+      configurable: true,
+    });
+    const p = createWebPlatform();
+    expect(p.has('screenCapture')).toBe(true);
+    expect(p.capture!.picker).toBe('browser');
+    expect(await p.capture!.listSources()).toEqual([]);
+    expect(await p.capture!.start()).toBeNull();
+    expect(getDisplayMedia).toHaveBeenCalledWith({
+      video: { frameRate: { ideal: 5, max: 10 } },
+      audio: false,
+    });
+    Object.defineProperty(navigator, 'mediaDevices', { value: undefined, configurable: true });
   });
 });
 
@@ -70,6 +92,15 @@ describe('데스크톱 구현', () => {
       choose: vi.fn(async () => null),
       open: vi.fn(async () => {}),
     },
+    capture: {
+      listSources: vi.fn(async () => [
+        { id: 'window:1', name: 'umamusume', kind: 'window' as const, remembered: true },
+        { id: 'screen:0', name: '화면 1', kind: 'screen' as const },
+      ]),
+      select: vi.fn(async (id: string) => id !== 'gone'),
+      remembered: vi.fn(async () => 'umamusume'),
+      forget: vi.fn(async () => {}),
+    },
   });
   const bridge = makeBridge(true);
   const p = createElectronPlatform(bridge);
@@ -102,6 +133,23 @@ describe('데스크톱 구현', () => {
     const dev = createElectronPlatform(makeBridge(false));
     expect(dev.has('autoUpdate')).toBe(false);
     expect(dev.updater).toBeUndefined();
+  });
+  it('창 캡처: 기억한 창을 고르고, 목록에 없는 창이나 취소는 null', async () => {
+    expect(p.has('screenCapture')).toBe(true);
+    expect(p.capture!.picker).toBe('app');
+    expect(await p.capture!.remembered()).toBe('umamusume');
+    const getDisplayMedia = vi.fn(async () => {
+      throw new DOMException('no', 'NotAllowedError');
+    });
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: { getDisplayMedia },
+      configurable: true,
+    });
+    expect(await p.capture!.start()).toBeNull();
+    expect(bridge.capture.select).toHaveBeenCalledWith('window:1');
+    expect(await p.capture!.start('gone')).toBeNull();
+    expect(getDisplayMedia).toHaveBeenCalledTimes(1);
+    Object.defineProperty(navigator, 'mediaDevices', { value: undefined, configurable: true });
   });
   it('폴더 위치를 다리로 묻는다', async () => {
     expect(await p.folders!.get()).toEqual(folders);

@@ -6,11 +6,13 @@ import {
   app,
   BrowserWindow,
   crashReporter,
+  desktopCapturer,
   dialog,
   ipcMain,
   net,
   Notification,
   protocol,
+  session,
   shell,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
@@ -31,10 +33,11 @@ import { CONFIG_FILE, loadConfig, saveConfig, type DesktopConfig } from './confi
 import { checkDataTarget, DATA_MARKER, resolveDataDir } from './locations.ts';
 import { createLogger, describeError } from './log.ts';
 import { createUpdateService } from './updates.ts';
+import { createCaptureService } from './capture.ts';
 
 /**
  * main 프로세스: 창, 앱 자원(app://), 파일 대화상자, 알림, 폴더 위치, 자동 업데이트, 로컬 충돌 기록.
- * 게임 창 캡처(T04)·오버레이 창(T15)은 여기에 더한다.
+ * 게임 창 캡처(T04, 읽기 전용: 창 그림만 받는다)는 capture.ts. 오버레이 창(T15)은 여기에 더한다.
  * 보안: contextIsolation·sandbox 켬, nodeIntegration 끔, 외부 링크는 기본 브라우저로, 앱 밖 이동 차단,
  * IPC는 앱 화면에서 온 요청만 받는다.
  */
@@ -121,6 +124,41 @@ const updates = createUpdateService({
     }
   },
 });
+
+// ── 게임 창 캡처(T04) ───────────────────────────────────────────────────────
+const capture = createCaptureService({
+  getSources: () =>
+    desktopCapturer.getSources({
+      types: ['window', 'screen'],
+      thumbnailSize: { width: 320, height: 200 },
+      fetchWindowIcons: false,
+    }),
+  remembered: () => config.captureWindow,
+  remember: (name) =>
+    updateConfig((c) => {
+      if (name) c.captureWindow = name.slice(0, 200);
+      else delete c.captureWindow;
+      return c;
+    }),
+});
+
+/** 렌더러의 getDisplayMedia 요청: 앱 화면이 select로 미리 고른 창만 넘긴다(오디오 없음) */
+function handleDisplayMedia(): void {
+  session.defaultSession.setDisplayMediaRequestHandler(
+    (request, callback) => {
+      const frame = request.frame;
+      if (!frame || frame.parent || !isAppUrl(frame.url)) {
+        callback({});
+        return;
+      }
+      void capture.take().then(
+        (source) => callback(source ? { video: source as Electron.DesktopCapturerSource } : {}),
+        () => callback({}),
+      );
+    },
+    { useSystemPicker: false },
+  );
+}
 
 // ── 창 ──────────────────────────────────────────────────────────────────────
 const isAppUrl = (url: string) => isSameOrigin(url, appOrigin);
@@ -349,6 +387,12 @@ function registerIpc(): void {
     }
     return folders();
   });
+  // 게임 창 캡처
+  handle(IPC.captureList, () => capture.list());
+  handle(IPC.captureSelect, (_e, id: unknown) => capture.select(id));
+  handle(IPC.captureRemembered, () => capture.remembered());
+  handle(IPC.captureForget, () => capture.forget());
+
   handle(IPC.foldersOpen, async (_e, kind: unknown) => {
     if (kind !== 'data' && kind !== 'backup' && kind !== 'logs') throw new Error('bad folder kind');
     const target = getFolder(kind);
@@ -378,6 +422,7 @@ if (!app.requestSingleInstanceLock()) {
 
   void app.whenReady().then(() => {
     handleAppProtocol();
+    handleDisplayMedia();
     registerIpc();
     createWindow();
     updates.start();

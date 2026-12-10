@@ -1,0 +1,22 @@
+{
+  "name": "@uma/tool-capture-check",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "measure": "tsx src/measure.ts"
+  },
+  "devDependencies": {
+    "@techstark/opencv-js": "5.0.0-release.1",
+    "@tesseract.js-data/kor": "1.0.0",
+    "@types/node": "^22.20.7",
+    "@uma/capture": "workspace:*",
+    "@uma/schema": "workspace:*",
+    "@uma/vision": "workspace:*",
+    "sharp": "0.34.4",
+    "tesseract.js": "7.0.0",
+    "tsx": "^4.20.6",
+    "vitest": "^5.1.2"
+  }
+}

@@ -2,11 +2,11 @@
 
 플랫폼 차이를 감추는 인터페이스. 기능 코드는 `@uma/runtime`의 `usePlatform()`으로 받는다.
 
-| 구현       | 위치                                        | 능력                                                                                           |
-| ---------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| 웹         | `createWebPlatform()`                       | `notifications`(브라우저 지원 시)                                                              |
-| 데스크톱   | `createElectronPlatform(window.umaDesktop)` | `notifications`, `autoUpdate`(설치본만) (T04: `screenCapture`, T15: `overlayWindow` 추가 예정) |
-| 안드로이드 | (T19)                                       | `screenCapture`, `overlayWindow`, `nativeOcr`                                                  |
+| 구현       | 위치                                        | 능력                                                                                                    |
+| ---------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| 웹         | `createWebPlatform()`                       | `notifications`(브라우저 지원 시), `screenCapture`(화면 공유 API가 있는 PC 브라우저, T04)               |
+| 데스크톱   | `createElectronPlatform(window.umaDesktop)` | `notifications`, `screenCapture`(게임 창 캡처, T04), `autoUpdate`(설치본만) (T15: `overlayWindow` 예정) |
+| 안드로이드 | (T19)                                       | `screenCapture`, `overlayWindow`, `nativeOcr`                                                           |
 
 ```ts
 import { usePlatform } from '@uma/runtime';
@@ -43,6 +43,26 @@ const f = await platform.folders?.get(); // { data, pendingData?, backup | null,
 await platform.folders?.choose('backup'); // 취소하면 null
 await platform.folders?.open('logs');
 ```
+
+## 게임 화면 캡처(T04, `has('screenCapture')`)
+
+읽기 전용이다. 창 그림만 받고 입력 자동화·메모리 접근은 하지 않는다. 프레임은 저장·전송하지 않는다.
+
+```ts
+const cap = platform.capture; // has('screenCapture')일 때만
+if (cap?.picker === 'app') {
+  // 데스크톱: 앱이 창 목록을 보여 준다(썸네일은 메모리에만). 고른 창 이름을 기억한다
+  const list = await cap.listSources(); // [{ id, name, kind: 'window'|'screen', thumbnail?, remembered? }]
+  const src = await cap.start(list[0].id); // 취소·창 없음이면 null
+  const again = await cap.start(); // 다음 실행: 기억한 창(없으면 null)
+} else if (cap) {
+  const src = await cap.start(); // 웹: 브라우저의 공유 창 선택(세션마다)
+}
+// src: FrameSource(@uma/schema/capture) — @uma/capture 파이프라인에 넘긴다
+```
+
+- 데스크톱 흐름: `bridge.capture.select(id)`로 그 창을 **한 번(15초 안)** 허락 → 렌더러 `getDisplayMedia` → main의 `setDisplayMediaRequestHandler`가 앱 화면(메인 프레임) 요청에만 그 창을 넘긴다. 고르지 않은 요청·다른 출처는 거부. 오디오 없음.
+- `streamFrameSource(stream, { kind, label })`: MediaStream → 당겨 오는 FrameSource(새 프레임이 올 때만 ImageBitmap 하나). 창이 닫히거나 공유를 멈추면 `onEnded('ended')`.
 
 ## 데스크톱 다리(`@uma/platform/bridge`)
 

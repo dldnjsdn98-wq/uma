@@ -12,3 +12,6 @@ playwright-report/
 .env.*
 # 원본 개인정보는 절대 커밋하지 않는다
 data/private/
+
+# 실제 게임 녹화(개인정보 확인 전에는 커밋하지 않음, T04)
+fixtures/capture/recordings/*/

@@ -16,6 +16,8 @@ export interface DesktopConfig {
   pendingDataDir?: string;
   /** 자동 백업 폴더 */
   backupDir?: string;
+  /** 게임 화면 인식(T04): 지난번에 고른 캡처 창 이름(다음 실행에 자동 선택) */
+  captureWindow?: string;
 }
 
 export const CONFIG_FILE = 'desktop-config.json';
@@ -36,6 +38,9 @@ export function parseConfig(raw: unknown): DesktopConfig {
   if (dataDir) cfg.dataDir = dataDir;
   if (pendingDataDir) cfg.pendingDataDir = pendingDataDir;
   if (backupDir) cfg.backupDir = backupDir;
+  const captureWindow = o['captureWindow'];
+  if (typeof captureWindow === 'string' && captureWindow.length > 0 && captureWindow.length <= 200)
+    cfg.captureWindow = captureWindow;
   return cfg;
 }
 
