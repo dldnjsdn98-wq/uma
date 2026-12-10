@@ -20,6 +20,7 @@ import { buildCourses } from './steps/courses';
 import { buildMargins } from './steps/margins';
 import { fitKrJpOffset } from './steps/offset';
 import { applyOverrides } from './steps/overrides';
+import { buildFuture, cardNames } from './steps/future';
 
 export interface OutFile {
   path: string;
@@ -382,6 +383,26 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
     },
     { pretty: true },
   );
+
+  // ── 미래시(T14) ───────────────────────────────────────
+  const futureSrc = (f: string) => {
+    const p = path.join(SOURCES, 'future', f);
+    return fs.existsSync(p) ? readJson(p) : null;
+  };
+  const fut = buildFuture(
+    {
+      income: futureSrc('income.json'),
+      banners: futureSrc('banners.json'),
+      gachaRules: futureSrc('gacha-rules.json'),
+      news: futureSrc('news-notices.json'),
+    },
+    model,
+    cardNames(cat.cards, cat.supports),
+  );
+  emit('future/income.json', S.FutureIncomeFile, fut.income);
+  emit('future/banners.json', S.FutureBannersFile, fut.banners, { pretty: true });
+  emit('future/events.json', S.FutureEventsFile, fut.events, { pretty: true });
+  emit('future/gacha-rules.json', S.GachaRulesFile, fut.gachaRules, { pretty: true });
 
   // ── 교차 검증 ─────────────────────────────────────────
   crossCheck(cat, sk, perf, warnings);

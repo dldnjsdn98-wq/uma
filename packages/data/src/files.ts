@@ -27,6 +27,10 @@ export const DATA_FILES = {
   krJpOffset: { path: 'kr-jp-offset.json', schema: S.KrJpOffsetModel },
   limitBreak: { path: 'limit-break.json', schema: S.LimitBreakFile },
   manifest: { path: 'manifest.json', schema: S.DataManifest },
+  futureIncome: { path: 'future/income.json', schema: S.FutureIncomeFile },
+  futureBanners: { path: 'future/banners.json', schema: S.FutureBannersFile },
+  futureEvents: { path: 'future/events.json', schema: S.FutureEventsFile },
+  gachaRules: { path: 'future/gacha-rules.json', schema: S.GachaRulesFile },
 } as const satisfies Record<string, { path: string; schema: z.ZodTypeAny }>;
 
 export type DataFileKey = keyof typeof DATA_FILES;

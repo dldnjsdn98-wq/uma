@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "sources": [
+      {
+        "name": "게임 내 가챠 제공 비율(픽업 가챠 상세)",
+        "checkedAt": "2026-12-10",
+        "note": "SSR 3%, 픽업 대상 1장당 0.75%, 뽑기 1회당 교환 포인트 1pt·200pt로 픽업 교환. 한국 서버도 같은 규칙"
+      },
+      {
+        "name": "사용자 시트 「말딸 미래시 계산기 v6.1.1」 계산기 탭",
+        "checkedAt": "2026-12-10",
+        "note": "단순 모드 고정 기대값(말 19,500 / 서포트 45,000 쥬얼), 한계돌파석 1개 = 무지개 조각 20개"
+      }
+    ],
+    "notes": [
+      "픽업 대상이 여럿이면 각각 0.75%. 서포트 풀돌은 5장(4돌)."
+    ]
+  },
+  "pullCost": 150,
+  "tenPullCost": 1500,
+  "pools": {
+    "chara": {
+      "ssrRate": 0.03,
+      "pickupRate": 0.0075,
+      "exchangePulls": 200,
+      "maxCopies": 1
+    },
+    "support": {
+      "ssrRate": 0.03,
+      "pickupRate": 0.0075,
+      "exchangePulls": 200,
+      "maxCopies": 5
+    }
+  },
+  "shardsPerStone": 20,
+  "simpleExpected": {
+    "chara": 19500,
+    "support": 45000
+  }
+}

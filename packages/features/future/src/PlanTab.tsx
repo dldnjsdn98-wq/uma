@@ -1,0 +1,310 @@
+import { useSignal } from '@preact/signals';
+import type { PersistedValue } from '@uma/runtime';
+import { keyedStore } from '@uma/runtime';
+import { createId } from '@uma/core';
+import { RESOURCE_KEYS } from '@uma/domain/income';
+import { EMPTY_PLAN, balanceSeries, type BannerPlan, type PlanBanner } from '@uma/domain/future-plan';
+import {
+  Badge,
+  Button,
+  Chart,
+  Collapsible,
+  CourseRail,
+  Drawer,
+  EmptyState,
+  Field,
+  Input,
+  Segmented,
+  Stat,
+  StatRow,
+  Switch,
+  Table,
+  ThemeProvider,
+  toast,
+} from '@uma/ui';
+import { m } from './messages.ts';
+import { bannerOdds, type FutureData, type PlanView } from './model.ts';
+import { futureOverridesStore, type FutureOverride, type FuturePlan } from './store.ts';
+import { DateField, FieldGrid, NumberField } from './fields.tsx';
+
+const days = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 86_400_000);
+
+export function PlanTab({
+  data,
+  plan,
+  view,
+  overrides,
+}: {
+  data: FutureData;
+  plan: PersistedValue<FuturePlan>;
+  view: PlanView;
+  overrides: readonly FutureOverride[];
+}) {
+  const selected = useSignal<string | null>(null);
+  const adding = useSignal(false);
+  const { summary, projections, upcoming, base, horizon } = view;
+  const series = balanceSeries(base, plan.value.value.holdings, projections, view.entries, horizon);
+  // 그래프는 주 단위로 줄인다
+  const weekly = series.filter((_, i) => i % 7 === 0 || i === series.length - 1);
+  const min = Math.min(...series.map((s) => s.value));
+  const length = Math.max(1, days(horizon, base));
+  const shortRanges = projections
+    .filter((p) => p.after.jewels < 0)
+    .map((p) => ({ from: days(p.start, base), to: Math.min(length, days(p.start, base) + 3), tone: 'danger' as const }));
+
+  const savePlan = (id: string, next: BannerPlan) =>
+    void plan
+      .update((c) => ({ ...c, plans: { ...c.plans, [id]: next } }))
+      .catch(() => toast.error(m.actions.saveFailed));
+
+  const sel = upcoming.find((b) => b.id === selected.value) ?? null;
+
+  if (!upcoming.length)
+    return (
+      <EmptyState
+        icon="calendar"
+        title={m.plan.empty}
+        action={<Button onClick={() => (adding.value = true)}>{m.plan.addBanner}</Button>}
+      />
+    );
+
+  return (
+    <div class="future-stack">
+      <StatRow>
+        <Stat label={m.plan.income} value={m.n(summary.income.jewels)} unit={m.res.jewels} />
+        <Stat label={m.plan.spend} value={m.n(summary.spend.jewels)} unit={m.res.jewels} />
+        <Stat label={m.plan.final} value={m.n(summary.final.jewels)} unit={m.res.jewels} accent />
+        <Stat label={m.plan.shortBanners} value={String(summary.shortBanners)} />
+      </StatRow>
+      <CourseRail
+        label={m.plan.chartTitle}
+        length={length}
+        step={30}
+        format={(d) => {
+          const date = new Date(Date.parse(base) + d * 86_400_000);
+          return `${date.getUTCMonth() + 1}월`;
+        }}
+        markers={upcoming.map((b) => ({
+          at: days(b.start, base),
+          label: b.name.length > 10 ? `${b.name.slice(0, 9)}…` : b.name,
+          tone: view.plans[b.id]?.pull ? ('accent' as const) : ('ink' as const),
+        }))}
+        ranges={shortRanges}
+      />
+      <Chart
+        label={m.plan.chart(min)}
+        labels={weekly.map((s) => s.date.slice(5))}
+        series={[{ name: m.plan.chartTitle, data: weekly.map((s) => s.value) }]}
+        baseline={{ value: 0 }}
+      />
+      <ThemeProvider density="compact">
+        <Table<PlanView['projections'][number]>
+          caption={m.tabs.plan}
+          rows={projections}
+          rowKey={(p) => p.bannerId}
+          selectedKey={selected.value}
+          onRowClick={(p) => (selected.value = p.bannerId)}
+          columns={[
+            {
+              key: 'name',
+              header: m.plan.bannerName,
+              cell: (p) => {
+                const b = upcoming.find((x) => x.id === p.bannerId)!;
+                const bp = view.plans[b.id]!;
+                const short = Object.entries(p.shortfall);
+                return (
+                  <span class="future-cell" data-testid="future-banner-row">
+                    <strong>{b.name}</strong>
+                    <span class="future-badges">
+                      <Badge>{m.plan.dDay(-p.daysUntil)}</Badge>
+                      {b.estimated && <Badge tone="warn" icon="info">{m.badge.estimated}</Badge>}
+                      {b.freePulls > 0 && <Badge tone="accent">{m.plan.free(b.freePulls)}</Badge>}
+                      {bp.pull && <Badge tone="ok" icon="check">{m.plan.pull}</Badge>}
+                      {short.length > 0 && (
+                        <Badge tone="danger" icon="warning">
+                          {short.map(([k, v]) => m.plan.shortBy(v!, m.resShort[k as keyof typeof m.resShort])).join(', ')}
+                        </Badge>
+                      )}
+                    </span>
+                  </span>
+                );
+              },
+            },
+            { key: 'start', header: m.plan.start, sortValue: (p) => p.start, cell: (p) => p.start },
+            ...RESOURCE_KEYS.map((k) => ({
+              key: k,
+              header: m.resShort[k],
+              numeric: true,
+              cell: (p: PlanView['projections'][number]) =>
+                p.after[k] < 0 ? <Badge tone="danger">{m.n(p.after[k])}</Badge> : m.n(p.after[k]),
+            })),
+            {
+              key: 'odds',
+              header: m.scenarios.odds,
+              cell: (p) => {
+                const b = upcoming.find((x) => x.id === p.bannerId)!;
+                return bannerOdds(b, view.plans[b.id]!, p, data.gachaRules, view.options).map((o) => (
+                  <div key={o.pool}>
+                    {o.pool === 'chara' ? m.plan.poolChara : m.plan.poolSupport} {m.plan.odds(o.one, o.target, o.copies)}
+                  </div>
+                ));
+              },
+            },
+          ]}
+        />
+      </ThemeProvider>
+      <div>
+        <Button variant="ghost" icon="plus" onClick={() => (adding.value = true)}>
+          {m.plan.addBanner}
+        </Button>
+      </div>
+      {sel && (
+        <PlanDrawer
+          banner={sel}
+          value={view.plans[sel.id] ?? { ...EMPTY_PLAN, pool: sel.kind }}
+          projection={projections.find((p) => p.bannerId === sel.id)!}
+          shardsPerStone={data.gachaRules.shardsPerStone}
+          custom={overrides.some((o) => o.id === sel.id)}
+          onChange={(v) => savePlan(sel.id, v)}
+          onClose={() => (selected.value = null)}
+        />
+      )}
+      <AddBannerDrawer open={adding.value} onClose={() => (adding.value = false)} />
+    </div>
+  );
+}
+
+function PlanDrawer(props: {
+  banner: PlanBanner;
+  value: BannerPlan;
+  projection: PlanView['projections'][number];
+  shardsPerStone: number;
+  custom: boolean;
+  onChange: (v: BannerPlan) => void;
+  onClose: () => void;
+}) {
+  const { banner, value: v, projection: p, onChange } = props;
+  const set = (patch: Partial<BannerPlan>) => onChange({ ...v, ...patch });
+  const hide = async () => {
+    const store = keyedStore(futureOverridesStore);
+    if (props.custom) await store.delete(banner.id);
+    else {
+      const id = createId('hide-');
+      await store.put(id, { id, kind: 'hide', target: banner.id });
+    }
+    toast.show(m.actions.hidden);
+    props.onClose();
+  };
+  return (
+    <Drawer
+      open
+      onClose={props.onClose}
+      title={banner.name}
+      titleExtra={banner.estimated ? <Badge tone="warn">{m.badge.estimated}</Badge> : undefined}
+      footer={
+        <Button variant="ghost" icon="trash" onClick={hide}>
+          {m.actions.hide}
+        </Button>
+      }
+    >
+      <div class="future-stack">
+        <Switch label={m.plan.pull} checked={v.pull} onChange={(pull) => set({ pull })} />
+        <Segmented
+          label={m.plan.pool}
+          value={v.pool}
+          onChange={(pool) => set({ pool })}
+          items={[
+            { value: 'chara', label: m.plan.poolChara },
+            { value: 'support', label: m.plan.poolSupport },
+            { value: 'both', label: m.plan.poolBoth },
+          ]}
+        />
+        <FieldGrid>
+          <NumberField label={m.plan.useChar} value={v.useCharTickets} testId="future-use-char" onChange={(x) => set({ useCharTickets: x ?? 0 })} />
+          <NumberField label={m.plan.useSupport} value={v.useSupportTickets} onChange={(x) => set({ useSupportTickets: x ?? 0 })} />
+          <NumberField label={m.plan.extra} help={m.plan.extraHelp} value={v.extraJewels} onChange={(x) => set({ extraJewels: x ?? 0 })} />
+          <NumberField label={m.plan.stones} help={m.plan.stonesHelp(props.shardsPerStone)} value={v.useStones} max={10} onChange={(x) => set({ useStones: x ?? 0 })} />
+        </FieldGrid>
+        <Collapsible title={m.plan.override}>
+          <FieldGrid>
+            <NumberField label={m.plan.override} help={m.plan.overrideHelp} allowEmpty value={v.jewelsOverride} onChange={(x) => set({ jewelsOverride: x })} />
+            <NumberField label={m.plan.targetLb} value={v.targetLimitBreak} max={4} onChange={(x) => set({ targetLimitBreak: x ?? 4 })} />
+          </FieldGrid>
+        </Collapsible>
+        <Table
+          caption={m.plan.available}
+          rows={RESOURCE_KEYS.map((k) => ({ k, a: p.available[k], b: p.after[k] }))}
+          rowKey={(r) => r.k}
+          columns={[
+            { key: 'k', header: '', cell: (r) => m.res[r.k] },
+            { key: 'a', header: m.plan.available, numeric: true, cell: (r) => m.n(r.a) },
+            {
+              key: 'b',
+              header: m.plan.after,
+              numeric: true,
+              cell: (r) => (r.b < 0 ? <Badge tone="danger">{m.n(r.b)}</Badge> : m.n(r.b)),
+            },
+          ]}
+        />
+        <Badge>{m.plan.planned(p.spend.jewels)}</Badge>
+      </div>
+    </Drawer>
+  );
+}
+
+function AddBannerDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const name = useSignal('');
+  const start = useSignal<string | null>(null);
+  const end = useSignal<string | null>(null);
+  const kind = useSignal<'chara' | 'support' | 'both'>('chara');
+  const free = useSignal<number | null>(0);
+  const save = async () => {
+    if (!name.value.trim() || !start.value) return;
+    const id = createId('user-banner-');
+    await keyedStore(futureOverridesStore).put(id, {
+      id,
+      kind: 'banner',
+      name: name.value.trim().slice(0, 80),
+      start: start.value,
+      end: end.value,
+      bannerKind: kind.value,
+      freePulls: free.value ?? 0,
+    });
+    toast.success(m.actions.added);
+    name.value = '';
+    onClose();
+  };
+  return (
+    <Drawer
+      open={open}
+      onClose={onClose}
+      title={m.plan.addBanner}
+      footer={
+        <Button variant="primary" icon="plus" onClick={save} disabled={!name.value.trim() || !start.value}>
+          {m.actions.add}
+        </Button>
+      }
+    >
+      <div class="future-stack">
+        <Field label={m.plan.bannerName}>
+          {(id) => <Input id={id} value={name.value} maxLength={80} onChange={(v) => (name.value = v)} />}
+        </Field>
+        <FieldGrid>
+          <DateField label={m.plan.start} value={start.value} onChange={(v) => (start.value = v)} />
+          <DateField label={m.plan.end} value={end.value} onChange={(v) => (end.value = v)} />
+        </FieldGrid>
+        <Segmented
+          label={m.plan.kind}
+          value={kind.value}
+          onChange={(v) => (kind.value = v)}
+          items={[
+            { value: 'chara', label: m.plan.poolChara },
+            { value: 'support', label: m.plan.poolSupport },
+            { value: 'both', label: m.plan.poolBoth },
+          ]}
+        />
+        <NumberField label={m.plan.freeLabel} value={free.value} max={300} onChange={(v) => (free.value = v)} />
+      </div>
+    </Drawer>
+  );
+}

@@ -14,9 +14,18 @@ import { collectSkillEffects } from './skill-effects';
 
 export async function collect(
   name: string | undefined,
-  opts: { out?: string; raw?: string },
+  opts: { out?: string; raw?: string; src?: string },
 ): Promise<void> {
   switch (name) {
+    case 'future-sheet': {
+      if (!opts.src) throw new Error('--src <미래시 계산기 xlsx>가 필요합니다');
+      const { convertSheet } = await import('../future/sheet');
+      return convertSheet(opts.src, { out: opts.out });
+    }
+    case 'future-news': {
+      const { collectFutureNews } = await import('../future/collect-news');
+      return collectFutureNews({ out: opts.out });
+    }
     case 'courses':
       return collectCourses(opts);
     case 'training-events':
@@ -24,6 +33,8 @@ export async function collect(
     case 'skill-effects':
       return collectSkillEffects(opts);
     default:
-      throw new Error('수집 대상: courses | training-events | skill-effects');
+      throw new Error(
+        '수집 대상: courses | training-events | skill-effects | future-sheet | future-news',
+      );
   }
 }

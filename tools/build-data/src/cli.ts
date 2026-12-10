@@ -55,6 +55,7 @@ async function main(): Promise<void> {
       await collect(rest[0]?.startsWith('--') ? undefined : rest[0], {
         out: arg('out'),
         raw: arg('raw'),
+        src: arg('src'),
       });
       return;
     }
