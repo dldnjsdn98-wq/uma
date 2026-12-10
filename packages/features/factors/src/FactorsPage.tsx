@@ -112,7 +112,7 @@ function FactorList() {
           <Checkbox
             checked={selected.has(r.individual.id)}
             onChange={() => toggle(r.individual.id)}
-            label={m.compare}
+            label={<span class="uma-visually-hidden">{`${r.individual.name} ${m.compare}`}</span>}
           />
         </span>
       ),
