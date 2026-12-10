@@ -1,0 +1,53 @@
+# @uma/capture — 게임 화면 실시간 인식 파이프라인(T04)
+
+`FrameSource → 샘플러 → 분석기(판별·스크롤) → 화면 종류별 인식기 → RecognitionEvent`. 계약 타입은 `@uma/schema/capture`가 단일 출처다.
+프레임은 기기 안 메모리에서만 다루고 저장·전송하지 않는다. 게임 입력 자동화·메모리 접근은 하지 않는다(화면을 보기만 한다).
+
+```ts
+import {
+  createCapturePipeline,
+  createRecognizerRegistry,
+  registerDefaultRecognizers,
+  loadScreenProfiles,
+  videoFileSource,
+} from '@uma/capture';
+import { frameAnalyzerClient, absoluteAssetBase } from '@uma/workers/vision';
+import { ocrEngine } from '@uma/workers/ocr';
+
+const registry = createRecognizerRegistry();
+registerDefaultRecognizers(registry); // 말 보유 · 서포트+돌파 · 인자
+const source = (await platform.capture?.start()) ?? videoFileSource(file); // 창 캡처·화면 공유 / 녹화 영상
+const pipeline = createCapturePipeline({
+  source,
+  analyzer: frameAnalyzerClient(absoluteAssetBase(ASSET_BASE)), // 픽셀 일은 모두 Worker
+  profiles: loadScreenProfiles(),
+  registry,
+  ocr: ocrEngine(base),
+  recognizer: { factorNames }, // OCR 보정 사전
+  sampler: { fps: 3 },
+  onEvent: (e) => (review = applyEvent(review, e)),
+});
+await pipeline.run(); // pause() · resume() · stop()
+```
+
+| 공개 이름                                                                                   | 설명                                                                                                                   |
+| ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `FrameSource`, `Frame`, `ScreenKind`, `RecognitionEvent`, `ScreenProfile` …                 | `@uma/schema/capture` 재수출                                                                                           |
+| `createSampler(source, { fps, skipSimilar, threshold, keepAliveMs })`                       | 프레임 시각 기준 초당 fps장, 16×16 서명 차이가 작으면 건너뜀(2초마다 한 장은 통과 — 다수결 표). 건너뛴 프레임은 닫는다 |
+| `arraySource`, `imageFileSource`, `videoFileSource`                                         | 메모리 RGBA(측정·테스트) / 이미지 파일 / 녹화 영상(seek로 결정적 추출, CAP-06)                                         |
+| `loadScreenProfiles(raw?)`                                                                  | `profiles/default.json` 검증 읽기(합성 기준 초안 — 실제 녹화로 보정)                                                   |
+| `ScreenRecognizer` `{ id, kinds, recognize(frame, ctx), finish? }`                          | 화면 종류별 인식기 계약. `ctx`: `analyzer`(FrameAnalyzerPort), `ocr`, `signal`, `options`                              |
+| `createRecognizerRegistry()`, `recognizers`, `registerRecognizer(id, factory)`              | 등록표(세션마다 factory로 새 인스턴스). T15는 육성 HUD 인식기를 여기 등록한다                                          |
+| `registerDefaultRecognizers(registry)`, `ownershipRecognizer(target)`, `factorRecognizer()` | 기본 인식기                                                                                                            |
+| `createCapturePipeline(opts)`                                                               | 한 번에 한 프레임(밀린 프레임은 만들지 않음), `screen` 사건, `beforeIngest`(미리보기용), 통계                          |
+| `localAnalyzer(createFrameAnalyzer(...))`                                                   | Node·테스트에서 Worker 없이                                                                                            |
+| `createNameDictionary`, `factorKey`, `fixTrailingSymbol`, `matchScore`                      | 인자 이름 보정(○·◎·× 보존), 일치도(inlier/40)                                                                          |
+
+## 인식기 동작
+
+- **말 보유·서포트(CAP-03·04)**: 스크롤 추정으로 목록 좌표를 유지하고 새로 드러난 부분(타일 중심 기준 구간)만 ORB 대조. 같은 자리 또는 같은 대표 id면 같은 후보(중복 제거). 추적이 깨지면 새 구간으로 보이는 목록 전체를 다시 대조. 서포트는 보이는 카드마다 돌파 표시를 읽어 다수결(최대 7표), 상세 화면은 그림 대조 + 돌파 2표.
+- **인자(CAP-05)**: 카드마다 이름 OCR(카드당 3표가 모이면 그만, 최대 6번), 별·색은 매 프레임 표. 사전 보정이 애매하면(○/◎) 충돌. 같은 화면에서 추적이 크게 깨지면 `individual-change`(자동 분리 안 함).
+
+## 화면 프로필(데이터)
+
+`profiles/default.json` — 비율별(`portrait-9x16` PC, `portrait-tall` 폰) 화면 종류마다 탐침(정규화 사각형 평균색·질감), 목록 영역, 타일 크기, 돌파 마름모 위치·색, 인자 열 수. 게임 UI가 바뀌면 이 파일만 고친다. 측정은 `tools/capture-check`.

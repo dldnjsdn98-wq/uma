@@ -1,0 +1,238 @@
+/**
+ * 구입장 상태 변경(순수 함수). 화면·intent·백업이 같이 쓴다.
+ */
+import { createId } from '@uma/core';
+import { MAX_POINTS, type PurchaseRead } from '@uma/domain/budget';
+import type { IntentPayload, IntentResult } from '@uma/schema';
+import { budgetStateSchema, type BudgetState, type RowSource, type StoredRow } from './store.ts';
+
+/** 행 계산·기본값에 쓰는 스킬 정보(SkillIndex의 SkillEntry가 이 모양을 따른다) */
+export interface SkillInfo {
+  id: string;
+  name: string;
+  cost: number | null;
+  rarity: number;
+  inherited: boolean;
+}
+export type SkillLookup = (id: string) => SkillInfo | undefined;
+
+/** 금색(레어) 스킬·계승기는 기본 필수 구매 */
+export const defaultRequired = (s: Pick<SkillInfo, 'rarity' | 'inherited'> | undefined): boolean =>
+  !!s && (s.rarity === 2 || s.inherited);
+
+const clampPt = (n: number) => Math.min(MAX_POINTS, Math.max(0, Math.round(n)));
+const clampHint = (n: number) => Math.min(5, Math.max(0, Math.round(n)));
+
+function newRow(o: Partial<StoredRow> & Pick<StoredRow, 'skillId' | 'name' | 'source'>): StoredRow {
+  return {
+    key: createId('row'),
+    options: o.skillId ? [o.skillId] : [],
+    hintLv: null,
+    cost: null,
+    screenCost: null,
+    reviewed: false,
+    owned: false,
+    required: false,
+    raw: '',
+    ...o,
+  };
+}
+
+/** 사진·텍스트에서 읽은 후보를 더한다. 같은 스킬이 확인 전이면 값이 다를 때 충돌로 비운다 */
+export function mergeReads(
+  state: BudgetState,
+  reads: readonly PurchaseRead[],
+  source: Extract<RowSource, 'photo' | 'text'>,
+  lookup: SkillLookup,
+): { state: BudgetState; added: number; conflicts: number } {
+  const rows = [...state.rows];
+  let added = 0;
+  let conflicts = 0;
+  for (const r of reads) {
+    const raw = r.raw.slice(0, 400);
+    const at = r.skillId ? rows.findIndex((x) => x.skillId === r.skillId) : -1;
+    if (at >= 0) {
+      const prev = rows[at]!;
+      if (prev.reviewed || prev.owned) continue;
+      const hintClash = r.hintLv != null && prev.hintLv != null && r.hintLv !== prev.hintLv;
+      const costClash =
+        r.screenCost != null && prev.screenCost != null && r.screenCost !== prev.screenCost;
+      if (hintClash || costClash) conflicts++;
+      rows[at] = {
+        ...prev,
+        hintLv: hintClash ? null : (prev.hintLv ?? r.hintLv),
+        screenCost: costClash ? null : (prev.screenCost ?? r.screenCost),
+        cost: costClash ? null : (prev.cost ?? r.screenCost),
+        raw: `${prev.raw}\n${raw}`.slice(0, 400),
+      };
+      continue;
+    }
+    const skill = r.skillId ? lookup(r.skillId) : undefined;
+    rows.push(
+      newRow({
+        skillId: r.skillId,
+        name: skill?.name ?? r.name,
+        options: [...r.options],
+        hintLv: r.hintLv,
+        screenCost: r.screenCost,
+        // 화면 비용이 있으면 그것을 총비용 후보로(확인 전까지 계산 제외)
+        cost: r.screenCost,
+        required: defaultRequired(skill),
+        source,
+        raw,
+      }),
+    );
+    added++;
+  }
+  return { state: { ...state, rows }, added, conflicts };
+}
+
+/** 직접 추가(힌트 Lv0, 확인됨). 이미 있으면 null */
+export function addSkill(state: BudgetState, skill: SkillInfo): BudgetState | null {
+  if (state.rows.some((r) => r.skillId === skill.id)) return null;
+  const row = newRow({
+    skillId: skill.id,
+    name: skill.name,
+    hintLv: 0,
+    reviewed: true,
+    required: defaultRequired(skill),
+    source: 'manual',
+  });
+  return { ...state, rows: [...state.rows, row] };
+}
+
+export function updateRow(
+  state: BudgetState,
+  key: string,
+  patch: Partial<Omit<StoredRow, 'key'>>,
+): BudgetState {
+  return { ...state, rows: state.rows.map((r) => (r.key === key ? { ...r, ...patch } : r)) };
+}
+
+/** 이름(스킬) 고르기: 같은 이름 후보 중 하나로 정하거나 바꾼다. 필수 기본값도 다시 정한다 */
+export function chooseSkill(state: BudgetState, key: string, skill: SkillInfo): BudgetState {
+  return updateRow(state, key, {
+    skillId: skill.id,
+    name: skill.name,
+    required: defaultRequired(skill),
+  });
+}
+
+export const removeRow = (state: BudgetState, key: string): BudgetState => ({
+  ...state,
+  rows: state.rows.filter((r) => r.key !== key),
+});
+
+/** 초기화(SPB-07): 후보와 보유 Pt를 비우고 할인·균형 설정은 둔다 */
+export const resetState = (state: BudgetState): BudgetState => ({ ...state, points: 0, rows: [] });
+
+/**
+ * intent skillBudget.importCandidates(육성 도우미 힌트) 반영.
+ * 힌트로 들어온 행은 구조화된 값이라 확인된 행으로 넣고, 비용은 힌트 Lv로 자동 계산한다.
+ */
+export function applyImport(
+  state: BudgetState,
+  payload: IntentPayload<'skillBudget.importCandidates'>,
+  lookup: SkillLookup,
+): { state: BudgetState; result: IntentResult<'skillBudget.importCandidates'> } {
+  let rows = payload.mode === 'replace' ? [] : [...state.rows];
+  const unknown: string[] = [];
+  let added = 0;
+  let updated = 0;
+  const known = (id: string) => {
+    const s = lookup(id);
+    if (!s || s.cost == null) {
+      if (!unknown.includes(id)) unknown.push(id);
+      return undefined;
+    }
+    return s;
+  };
+  // 같은 스킬 힌트가 여러 번 오면 큰 Lv
+  const hints = new Map<string, number>();
+  for (const h of payload.hints) {
+    if (!Number.isFinite(h.hintLv)) continue;
+    hints.set(h.skillId, Math.max(hints.get(h.skillId) ?? 0, clampHint(h.hintLv)));
+  }
+  for (const [id, lv] of hints) {
+    const skill = known(id);
+    if (!skill) continue;
+    const at = rows.findIndex((r) => r.skillId === id);
+    if (at >= 0) {
+      const prev = rows[at]!;
+      const hintLv = Math.max(prev.hintLv ?? 0, lv);
+      if (hintLv !== prev.hintLv) {
+        // 직접 확인한 비용이 아니면 새 힌트로 다시 계산되게 비운다
+        rows[at] = { ...prev, hintLv, cost: prev.reviewed ? prev.cost : null, reviewed: true };
+        updated++;
+      }
+      continue;
+    }
+    rows.push(
+      newRow({
+        skillId: id,
+        name: skill.name,
+        hintLv: lv,
+        reviewed: true,
+        required: defaultRequired(skill),
+        source: 'training',
+      }),
+    );
+    added++;
+  }
+  for (const id of new Set(payload.owned ?? [])) {
+    const skill = known(id);
+    if (!skill) continue;
+    const at = rows.findIndex((r) => r.skillId === id);
+    if (at >= 0) {
+      if (!rows[at]!.owned || !rows[at]!.reviewed) updated++;
+      rows[at] = { ...rows[at]!, owned: true, reviewed: true };
+    } else {
+      rows.push(
+        newRow({ skillId: id, name: skill.name, owned: true, reviewed: true, source: 'training' }),
+      );
+      added++;
+    }
+  }
+  rows = rows.slice(0, 2000);
+  const points =
+    payload.points != null && Number.isFinite(payload.points)
+      ? clampPt(payload.points)
+      : state.points;
+  return { state: { ...state, rows, points }, result: { added, updated, unknown } };
+}
+
+// ─── 백업(SPB-08) ─────────────────────────────────────
+
+export const BACKUP_KIND = 'skill-budget-v1';
+export const backupFileName = () => '인자공방-스킬구입장.json';
+
+export function toBackupJson(state: BudgetState): string {
+  return JSON.stringify({ kind: BACKUP_KIND, version: 1, ...state }, null, 2);
+}
+
+export type BackupError = 'json' | 'kind' | 'invalid' | 'unknown-skill';
+
+/** 백업 읽기: 형식·범위·스킬 id를 검사한다(사진은 들어 있지 않다) */
+export function parseBackup(
+  text: string,
+  lookup: SkillLookup,
+): { ok: true; state: BudgetState } | { ok: false; error: BackupError } {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return { ok: false, error: 'json' };
+  }
+  if (!data || typeof data !== 'object') return { ok: false, error: 'kind' };
+  const { kind, version, ...rest } = data as Record<string, unknown>;
+  if (kind !== BACKUP_KIND || version !== 1) return { ok: false, error: 'kind' };
+  const parsed = budgetStateSchema.safeParse(rest);
+  if (!parsed.success) return { ok: false, error: 'invalid' };
+  const keys = new Set<string>();
+  for (const r of parsed.data.rows) {
+    if (keys.has(r.key)) return { ok: false, error: 'invalid' };
+    keys.add(r.key);
+    if (r.skillId && !lookup(r.skillId)) return { ok: false, error: 'unknown-skill' };
+  }
+  return { ok: true, state: parsed.data };
+}

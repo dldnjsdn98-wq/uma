@@ -17,6 +17,7 @@
     "@preact/preset-vite": "^2.10.6",
     "@uma/app": "workspace:*",
     "@uma/platform": "workspace:*",
+    "@uma/schema": "workspace:*",
     "@uma/tool-vite-static": "workspace:*",
     "@uma/ui": "workspace:*",
     "electron": "^45.7.0",

@@ -101,6 +101,7 @@ export function planBanners(
         estimated,
         freePulls: b.freePulls,
         kind: b.kind,
+        targets: b.targets,
       },
     ];
   });
@@ -180,8 +181,21 @@ export function buildPlanView(
   return { base, horizon, banners, upcoming: shown, entries, projections, summary, options, plans };
 }
 
+/** 보유 조회(`@uma/feature-collection/selectors`의 ownership과 같은 모양) */
+export interface OwnershipLookup {
+  hasCard(id: string): boolean;
+  /** 미보유 undefined, 돌파 미입력 null */
+  supportLB(id: string): number | null | undefined;
+}
+
 export interface BannerOdds {
   pool: 'chara' | 'support';
+  /** 목표 카드 id(대상 매핑이 있을 때) */
+  targetId: string | null;
+  /** 보유 정보: manual(직접 입력) · collection(보유 목록) · unknown(보유 목록에 돌파 미입력) · null(정보 없음) */
+  ownedFrom: 'manual' | 'collection' | 'unknown' | null;
+  /** 보유 돌파(서포트) 또는 보유 여부(말: 0 = 보유) */
+  ownedLimitBreak: number | null;
   pulls: number;
   copies: number;
   /** 1장 확보 확률 */
@@ -201,6 +215,7 @@ export function bannerOdds(
   rules: GachaRulesFile,
   o: ProjectionOptions,
   model: GachaModel = exactModel,
+  owned?: OwnershipLookup,
 ): BannerOdds[] {
   if (!plan.pull) return [];
   const jewels = Math.max(0, Math.min(p.spend.jewels, p.available.jewels));
@@ -218,12 +233,36 @@ export function bannerOdds(
         : 0;
   const out: BannerOdds[] = [];
   const add = (pool: 'chara' | 'support', jw: number, tickets: number, free: number) => {
+    const targetId = (pool === 'chara' ? b.targets?.cards[0] : b.targets?.supports[0]) ?? null;
+    let ownedFrom: BannerOdds['ownedFrom'] = null;
+    let ownedLB: number | null = null;
+    if (pool === 'support' && plan.ownedLimitBreak !== undefined && plan.ownedLimitBreak !== null) {
+      ownedFrom = 'manual';
+      ownedLB = plan.ownedLimitBreak;
+    } else if (targetId && owned) {
+      if (pool === 'chara') {
+        if (owned.hasCard(targetId)) {
+          ownedFrom = 'collection';
+          ownedLB = 0;
+        }
+      } else {
+        const lb = owned.supportLB(targetId);
+        if (lb === null) ownedFrom = 'unknown';
+        else if (lb !== undefined) {
+          ownedFrom = 'collection';
+          ownedLB = lb;
+        }
+      }
+    }
     const copies =
       pool === 'chara'
-        ? 1
+        ? ownedLB === null
+          ? 1
+          : 0
         : copiesNeeded({
             pool,
-            owned: false,
+            owned: ownedLB !== null,
+            limitBreak: ownedLB,
             targetLimitBreak: plan.targetLimitBreak,
             stones: plan.useStones,
           });
@@ -231,9 +270,12 @@ export function bannerOdds(
     const rule = rules.pools[pool];
     out.push({
       pool,
+      targetId,
+      ownedFrom,
+      ownedLimitBreak: ownedLB,
       pulls,
       copies,
-      one: successProbability(model.distribution(rule, 1), pulls),
+      one: ownedLB !== null ? 1 : successProbability(model.distribution(rule, 1), pulls),
       target: copies === 0 ? 1 : successProbability(model.distribution(rule, copies), pulls),
     });
   };
@@ -265,6 +307,7 @@ export function buildScenarios(
     noPull: string;
     skip: (name: string) => string;
   },
+  owned?: OwnershipLookup,
 ): Scenario[] {
   const variants: { id: ScenarioId; label: string; plan: FuturePlan }[] = [
     { id: 'current', label: labels.current, plan },
@@ -317,7 +360,15 @@ export function buildScenarios(
       shortBanners: pv.summary.shortBanners,
       odds: pv.projections.flatMap((p) => {
         const b = pv.upcoming.find((x) => x.id === p.bannerId)!;
-        const odds = bannerOdds(b, pv.plans[b.id]!, p, data.gachaRules, pv.options);
+        const odds = bannerOdds(
+          b,
+          pv.plans[b.id]!,
+          p,
+          data.gachaRules,
+          pv.options,
+          exactModel,
+          owned,
+        );
         return odds.length ? [{ bannerId: b.id, one: Math.min(...odds.map((x) => x.one)) }] : [];
       }),
     };

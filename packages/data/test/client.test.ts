@@ -60,6 +60,55 @@ describe('createDataClient', () => {
     await expect(c.guide('../../package')).rejects.toThrow(/잘못된 키/);
     await expect(c.course('abc')).rejects.toThrow(/잘못된 키/);
   });
+  it('guides(eventId): 매니페스트 순서로 본문을 읽고 키가 다르면 실패한다', async () => {
+    const body = (key: string, eventId: string) => ({
+      schemaVersion: 2,
+      key,
+      eventId,
+      kind: 'campaign',
+      title: key,
+      publishedAt: null,
+      checkedAt: null,
+      links: [],
+      scenario: null,
+      groups: [
+        {
+          id: 'leader',
+          pace: '2',
+          note: null,
+          source: null,
+          required: [],
+          recommended: [],
+          conditional: [],
+          parentSkills: [],
+          presets: [],
+        },
+      ],
+      runners: [],
+    });
+    const entry = (key: string, eventId: string) => ({
+      key,
+      eventId,
+      kind: 'campaign',
+      title: key,
+      file: `guides/${key}.json`,
+      checkedAt: null,
+      sources: [],
+    });
+    const files: Record<string, unknown> = {
+      'guides/manifest.json': {
+        schemaVersion: 1,
+        meta: { sources: [] },
+        items: [entry('cm1/b', 'cm1'), entry('cm1/a', 'cm1'), entry('cm2/a', 'cm2')],
+      },
+      'guides/cm1/b.json': body('cm1/b', 'cm1'),
+      'guides/cm1/a.json': body('cm1/a', 'cm1'),
+      'guides/cm2/a.json': body('cm1/a', 'cm2'),
+    };
+    const c = createDataClient({ fetchJson: async (p) => files[p] ?? null });
+    expect((await c.guides('cm1')).map((g) => g.key)).toEqual(['cm1/b', 'cm1/a']);
+    await expect(c.guides()).rejects.toThrow(/키가 다름/);
+  });
   it('fetchFromBaseUrl: 404는 null, 그 외 오류는 throw', async () => {
     const fake = vi.fn(async (url: string) => {
       if (url.endsWith('missing.json')) return new Response('', { status: 404 });

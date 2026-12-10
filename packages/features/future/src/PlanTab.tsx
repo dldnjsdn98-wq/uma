@@ -27,6 +27,7 @@ import {
   ThemeProvider,
   toast,
 } from '@uma/ui';
+import { ownership } from '@uma/feature-collection/selectors';
 import { m } from './messages.ts';
 import { bannerOdds, type FutureData, type PlanView } from './model.ts';
 import { futureOverridesStore, type FutureOverride, type FuturePlan } from './store.ts';
@@ -127,7 +128,15 @@ export function PlanTab({
                 const b = upcoming.find((x) => x.id === p.bannerId)!;
                 const bp = view.plans[b.id]!;
                 const short = Object.entries(p.shortfall);
-                const odds = bannerOdds(b, bp, p, data.gachaRules, view.options);
+                const odds = bannerOdds(
+                  b,
+                  bp,
+                  p,
+                  data.gachaRules,
+                  view.options,
+                  undefined,
+                  ownership,
+                );
                 return (
                   <span class="future-cell" data-testid="future-banner-row">
                     <strong>{b.name}</strong>
@@ -159,7 +168,7 @@ export function PlanTab({
                         {odds
                           .map(
                             (o) =>
-                              `${o.pool === 'chara' ? m.plan.poolChara : m.plan.poolSupport} ${m.plan.odds(o.one, o.target, o.copies)}`,
+                              `${o.pool === 'chara' ? m.plan.poolChara : m.plan.poolSupport} ${m.plan.ownedNote(o)}${m.plan.odds(o.one, o.target, o.copies)}`,
                           )
                           .join(', ')}
                       </small>
@@ -285,6 +294,14 @@ function PlanDrawer(props: {
               value={v.targetLimitBreak}
               max={4}
               onChange={(x) => set({ targetLimitBreak: x ?? 4 })}
+            />
+            <NumberField
+              label={m.plan.ownedLb}
+              help={m.plan.ownedLbHelp}
+              allowEmpty
+              value={v.ownedLimitBreak ?? null}
+              max={4}
+              onChange={(x) => set({ ownedLimitBreak: x })}
             />
           </FieldGrid>
         </Collapsible>

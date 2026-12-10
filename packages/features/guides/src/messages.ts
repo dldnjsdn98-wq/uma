@@ -1,0 +1,62 @@
+/**
+ * 공략 모음 문구(docs/05 6장): 버튼은 동사 2~5자, 라벨은 명사, 메시지는 한 줄, 값이 들어가는 문구는 함수.
+ */
+import type { GuidePace } from '@uma/schema/data';
+
+export const m = {
+  title: '공략',
+  search: '주자·스킬 검색',
+  event: '대회',
+  pace: '각질',
+  all: '전체',
+  paces: {
+    escape: '대도주',
+    '1': '도주',
+    '2': '선행',
+    '3': '선입',
+    '4': '추입',
+  } satisfies Record<GuidePace, string>,
+  ended: '종료',
+  estimated: '예상',
+  empty: '일치하는 공략이 없어요',
+  none: '등록된 공략이 없어요',
+  loadFailed: '공략을 불러오지 못했어요',
+  retry: '다시 시도',
+  list: '공략 목록',
+  links: '참고 자료',
+  scenarioLink: (name: string) => `${name} 도움말`,
+  common: (pace: string) => `${pace} 공통`,
+  presetCount: (n: number) => `편성 ${n}개`,
+  checkedAt: (d: string) => `확인 ${d}`,
+  publishedAt: (d: string) => `게시 ${d}`,
+  detail: {
+    condition: '주자 조건',
+    required: '필수 스킬',
+    recommended: '추천 스킬',
+    conditional: '조건부 후보',
+    parentSkills: '계승기',
+    presets: '편성',
+    notes: '메모',
+    source: '원문',
+    purpose: { main: '본육성', factor: '인자작' },
+    rental: '대여',
+    targets: '노리는 스킬',
+    unresolved: '스킬 데이터와 맞추지 못한 이름이에요. 표시만 하고 목표·덱에는 넣지 않아요',
+    owned: (n: number, total: number) => `보유 ${n}/${total}`,
+  },
+  actions: {
+    goal: '목표로 설정',
+    goalHelp: '이 대회와 각질로 목표를 바꾸고 필수 스킬을 넣어요',
+    deck: '덱 설계',
+    deckHelp: '이 주자의 인자작 덱을 설계해요',
+    deckNoRunner: '목표에 주자를 정하면 덱을 설계할 수 있어요',
+    goalSet: (name: string) => `'${name}' 목표로 설정됨`,
+    viewGoal: '목표 보기',
+    failed: '요청을 처리하지 못했어요',
+  },
+  goalName: (event: string, runner: string) => `${event} ${runner}`,
+  command: {
+    group: '공략',
+    runner: (name: string, pace: string) => `공략: ${name} (${pace})`,
+  },
+};

@@ -1,0 +1,227 @@
+/**
+ * 게임 화면 실시간 인식(CAP, T04) 공유 계약. 데스크톱 창 캡처·웹 화면 공유·영상·이미지·안드로이드(T19)가
+ * 같은 FrameSource를 내고, capture 파이프라인이 화면 종류를 판별해 등록된 ScreenRecognizer에 넘긴다.
+ *
+ * 프레임은 기기 안에서만 처리한다. 저장·전송하지 않는다(사용자가 스냅샷을 요청한 경우만 보관함에 남김).
+ * DOM 타입을 쓰지 않는다(vision·Worker·Node 공용). 브라우저의 ImageBitmap은 FrameBitmap 모양을 만족한다.
+ */
+import { z } from 'zod';
+
+/**
+ * 화면 종류. 판별기가 하나를 고르고, 아무것도 맞지 않으면 'other'(대기).
+ * T15(육성 HUD·이벤트)·T13(스킬 구입 상세)이 종류를 더할 때는 이 목록에 추가한다(계약 변경).
+ */
+export const SCREEN_KINDS = [
+  /** 보유 우마무스메 목록(CAP-03) */
+  'owned-cards',
+  /** 서포트 카드 목록(CAP-04) */
+  'support-list',
+  /** 서포트 카드 상세(CAP-04 교차 확인) */
+  'support-detail',
+  /** 계승(인자) 상세·육성 결과 인자 목록(CAP-05) */
+  'factor-detail',
+  /** 스킬 구입 화면(판별만, 처리는 T13 SPB-02) */
+  'skill-purchase',
+  /** 그 밖의 화면(대기) */
+  'other',
+] as const;
+export type ScreenKind = (typeof SCREEN_KINDS)[number];
+
+/** RGBA 8비트 픽셀(ImageData와 같은 모양) */
+export interface RgbaPixels {
+  width: number;
+  height: number;
+  data: Uint8ClampedArray | Uint8Array;
+}
+
+/** 브라우저 ImageBitmap과 같은 모양(Worker로 소유권을 넘길 수 있는 그림). 다 쓰면 close() */
+export interface FrameBitmap {
+  readonly width: number;
+  readonly height: number;
+  close(): void;
+}
+
+/** 프레임 하나. 소유권은 받는 쪽으로 넘어간다(다 쓰면 bitmap.close()). */
+export interface Frame {
+  /** 소스 안 순번(0부터) */
+  index: number;
+  /** 소스 기준 시각(ms). 실시간 캡처는 시작부터 지난 시간, 영상은 재생 위치 */
+  at: number;
+  width: number;
+  height: number;
+  pixels: FrameBitmap | RgbaPixels;
+}
+
+export const isRgbaPixels = (p: Frame['pixels']): p is RgbaPixels =>
+  'data' in p && (p as RgbaPixels).data != null;
+
+export type FrameSourceKind = 'window' | 'display' | 'video' | 'images' | 'android';
+
+/**
+ * 프레임 공급원. **당겨 오는 방식**: 소비자가 다음 프레임을 요청할 때만 만든다(처리가 밀리면 중간 프레임은 버린다).
+ * 저프레임(안드로이드·영상)과 세로 화면을 그대로 낸다. stop() 뒤 frames()는 끝난다.
+ */
+export interface FrameSource {
+  readonly kind: FrameSourceKind;
+  /** 표시용 이름(창 제목·파일 이름) */
+  readonly label: string;
+  frames(): AsyncIterable<Frame>;
+  stop(): void;
+  /** 소스가 스스로 끝나면(창 닫힘·영상 끝·공유 중지) 부른다. 돌려준 함수로 구독을 끊는다. */
+  onEnded?(cb: (reason: 'stopped' | 'ended' | 'error') => void): () => void;
+}
+
+/** 캡처할 수 있는 창·화면(데스크톱 창 선택 목록) */
+export interface CaptureSourceInfo {
+  id: string;
+  name: string;
+  kind: 'window' | 'screen';
+  /** 미리보기 그림(data URL, 메모리에만). 없을 수 있다 */
+  thumbnail?: string;
+  /** 지난번에 고른 창이면 true */
+  remembered?: boolean;
+}
+
+/** 프레임 안 사각형(정규화 0~1: x·width는 폭 기준, y·height는 높이 기준) */
+export const NormRect = z.tuple([
+  z.number().min(0).max(1),
+  z.number().min(0).max(1),
+  z.number().min(0).max(1),
+  z.number().min(0).max(1),
+]);
+export type NormRect = z.infer<typeof NormRect>;
+
+const Rgb = z.tuple([
+  z.number().int().min(0).max(255),
+  z.number().int().min(0).max(255),
+  z.number().int().min(0).max(255),
+]);
+
+/**
+ * 판별 탐침: 영역 평균색이 color에서 tolerance(채널별 최대 차) 안이면 맞음.
+ * texture를 주면 영역 회색조 표준편차 조건(min·max)도 본다.
+ */
+export const ScreenProbe = z.object({
+  at: NormRect,
+  color: Rgb.optional(),
+  tolerance: z.number().min(0).max(255).default(36),
+  texture: z.object({ min: z.number().optional(), max: z.number().optional() }).optional(),
+});
+export type ScreenProbe = z.infer<typeof ScreenProbe>;
+
+/** 서포트 돌파 표시(마름모 n개)의 위치와 색. 좌표는 카드 그림 사각형 기준 비율 */
+export const LimitBreakSpec = z.object({
+  /** 첫 마름모 중심(그림 왼쪽 위 기준, 그림 폭·높이 비율) */
+  first: z.tuple([z.number(), z.number()]),
+  /** 마름모 사이 간격(그림 폭 비율) */
+  step: z.number(),
+  /** 표본 반경(그림 폭 비율) */
+  radius: z.number(),
+  count: z.number().int().min(1).max(8).default(4),
+  /** 켜진 마름모 색 후보 */
+  lit: z.array(Rgb).min(1),
+  /** 꺼진 마름모 색 */
+  unlit: z.array(Rgb).min(1),
+  tolerance: z.number().default(60),
+});
+export type LimitBreakSpec = z.infer<typeof LimitBreakSpec>;
+
+/** 화면 종류 하나의 레이아웃 */
+export const ScreenLayout = z.object({
+  kind: z.enum(SCREEN_KINDS),
+  /** 모두 맞아야 이 화면이다 */
+  probes: z.array(ScreenProbe).min(1),
+  /** 스크롤되는 목록 영역(없으면 고정 화면) */
+  list: NormRect.optional(),
+  /** 목록 열 수(인자 2열 등) */
+  columns: z.number().int().min(1).max(8).optional(),
+  /** 목록 타일(카드 그림) 크기: 폭 비율, 세로/가로 비 */
+  tile: z.object({ width: z.number(), aspect: z.number() }).optional(),
+  /** 고정 화면의 카드 그림 영역(서포트 상세) */
+  art: NormRect.optional(),
+  limitBreak: LimitBreakSpec.optional(),
+});
+export type ScreenLayout = z.infer<typeof ScreenLayout>;
+
+/** 해상도 비율 하나의 화면 프로필(좌표는 게임 영역 기준 정규화) */
+export const ScreenProfile = z.object({
+  id: z.string().min(1),
+  label: z.string(),
+  /** 폭/높이 */
+  aspect: z.number().positive(),
+  /** 비율 허용 오차(절대값) */
+  tolerance: z.number().positive().default(0.03),
+  screens: z.array(ScreenLayout).min(1),
+});
+export type ScreenProfile = z.infer<typeof ScreenProfile>;
+
+/** 화면 프로필 데이터 파일(코드 수정 없이 게임 UI 변경에 맞춰 갱신) */
+export const ScreenProfilesFile = z.object({
+  schemaVersion: z.literal(1),
+  /** 기준 게임 버전·작성일 등 메모 */
+  meta: z.object({ note: z.string().optional(), updated: z.string().optional() }).default({}),
+  profiles: z.array(ScreenProfile).min(1),
+});
+export type ScreenProfilesFile = z.infer<typeof ScreenProfilesFile>;
+
+/** 인식 대상 */
+export type RecognitionTarget = 'cards' | 'supports' | 'factors';
+
+/** 후보의 대안(같은 자리에서 경쟁한 다른 id) */
+export interface CandidateAlternative {
+  id: string;
+  /** 일치도 0~1 */
+  score: number;
+  /** 특징점 일치 수 등 원값 */
+  count: number;
+}
+
+/** 인자 색 분류 후보 */
+export type FactorColor = 'blue' | 'red' | 'green' | 'white';
+
+/**
+ * 인식기가 내는 사건. 검토 패널(CAP-07)이 key로 모아 후보 목록을 만든다.
+ * 같은 key의 사건이 다시 오면 갱신이다(일치도·돌파·다수결이 바뀜).
+ */
+export type RecognitionEvent =
+  | { type: 'screen'; at: number; kind: ScreenKind; profileId: string | null }
+  | {
+      type: 'candidate';
+      at: number;
+      target: 'cards' | 'supports';
+      /** 세션 안 고유(위치 추적으로 같은 카드면 같은 key) */
+      key: string;
+      /** 대표 후보가 첫 번째 */
+      alternatives: CandidateAlternative[];
+      /** 서포트 돌파(읽지 못하면 null). 카드는 undefined */
+      limitBreak?: 0 | 1 | 2 | 3 | 4 | null;
+      /** 돌파 읽기 표 수(다수결) */
+      limitBreakVotes?: number;
+      /** 그 카드를 본 프레임 썸네일(RGBA, 메모리에만) */
+      thumb?: RgbaPixels;
+      /** 몇 프레임에서 봤는지 */
+      seen: number;
+    }
+  | {
+      type: 'factor';
+      at: number;
+      key: string;
+      /** 다수결 이름(사전 보정 후). 못 읽으면 null */
+      name: string | null;
+      /** 다수결 별 수 */
+      stars: 1 | 2 | 3 | null;
+      color: FactorColor | null;
+      /** 이름·별 표: 득표/전체 */
+      votes: { name: number; stars: number; total: number };
+      /** 프레임마다 다르게 읽혀 다수가 없으면 true */
+      conflict: boolean;
+      /** 읽은 원문(최다 순) */
+      raw: string[];
+      thumb?: RgbaPixels;
+    }
+  | { type: 'list-end'; at: number; target: RecognitionTarget }
+  | {
+      /** 개체가 바뀐 듯함(부모·조부모 탭 전환 등): 새 개체로 나눌지 묻는다. 자동 분리하지 않음 */
+      type: 'individual-change';
+      at: number;
+    };

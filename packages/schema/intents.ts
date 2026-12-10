@@ -48,10 +48,26 @@ export type IntentMap = {
     payload: { images: MediaId[]; returnTo?: RoutePath };
     result: { composite?: MediaId };
   };
-  /** 힌트 → 구입 후보. 받는 쪽: skill-budget — T13 */
+  /**
+   * 힌트 → 구입 후보. 받는 쪽: skill-budget — T13, 보내는 쪽: training(T15)
+   * - `hints`: 스킬별 누적 힌트 레벨(0~5). T01b 이벤트 데이터 보상의 "힌트 LV+n"을 그 스킬에 대해 합한 값과 같은 뜻이다
+   *   (구입 화면의 힌트 Lv). 이미 있는 후보는 큰 값으로 올린다. 사진과 달리 확인된 행으로 들어간다
+   * - `owned`: 이미 습득한 스킬(후보에서 빠지고, 상위 단계 비용에서 하위 비용이 빠진다)
+   * - `points`: 현재 스킬 Pt(HUD) → 보유 Pt
+   * - `mode`: 'merge'(기본) | 'replace'(새 육성: 기존 후보를 비우고 넣는다)
+   * - `open`: 기본 true(#/skill-budget로 이동). false면 화면 이동 없이 반영하고
+   *   추천은 `@uma/feature-skill-budget/selectors`의 `budgetPlan`으로 읽는다
+   * 결과 `unknown`은 스킬 데이터에 없거나 구입할 수 없는(비용 없음) id(무시됨)
+   */
   'skillBudget.importCandidates': {
-    payload: { hints: { skillId: string; hintLv: number }[] };
-    result: void;
+    payload: {
+      hints: { skillId: string; hintLv: number }[];
+      owned?: string[];
+      points?: number;
+      mode?: 'merge' | 'replace';
+      open?: boolean;
+    };
+    result: { added: number; updated: number; unknown: string[] };
   };
   /** 새로 육성할 개체의 인자작 덱 설계. 받는 쪽: deck — T07 */
   'deck.designFor': { payload: { cardId: string; targetSkills?: string[] }; result: void };

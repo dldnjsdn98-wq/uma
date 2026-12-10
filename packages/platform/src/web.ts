@@ -1,5 +1,27 @@
 import type { Capability } from '@uma/schema';
-import { capabilitySet, type FileFilter, type Platform } from './types.ts';
+import { capabilitySet, type FileFilter, type Platform, type PlatformCapture } from './types.ts';
+import { DISPLAY_MEDIA_CONSTRAINTS, isCaptureCancel, streamFrameSource } from './stream-source.ts';
+
+const hasDisplayMedia = () =>
+  typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
+
+/** 웹판 화면 공유(CAP-01 웹): 세션마다 브라우저의 공유 창 선택이 필요하고 기억하지 않는다. */
+const webCapture: PlatformCapture = {
+  picker: 'browser',
+  listSources: async () => [],
+  async start(_id, opts = {}) {
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia(DISPLAY_MEDIA_CONSTRAINTS);
+      const label = opts.label ?? stream.getVideoTracks()[0]?.label ?? '공유 화면';
+      return streamFrameSource(stream, { kind: 'display', label });
+    } catch (e) {
+      if (isCaptureCancel(e)) return null;
+      throw e;
+    }
+  },
+  remembered: async () => null,
+  forget: async () => {},
+};
 
 interface PickerWindow {
   showSaveFilePicker?: (opts: {
@@ -51,6 +73,9 @@ export function downloadBlob(blob: Blob, name: string): void {
 export function createWebPlatform(opts: { appVersion?: string } = {}): Platform {
   const caps: Capability[] = [];
   if (typeof Notification !== 'undefined') caps.push('notifications');
+  // PC 브라우저(Chrome·Edge·Firefox)의 화면 공유. 모바일 브라우저는 없어서 꺼진다(영상 업로드로 대신).
+  const capture = hasDisplayMedia();
+  if (capture) caps.push('screenCapture');
 
   return {
     kind: 'web',
@@ -92,6 +117,7 @@ export function createWebPlatform(opts: { appVersion?: string } = {}): Platform 
       new Notification(title, body ? { body } : undefined);
       return true;
     },
+    ...(capture ? { capture: webCapture } : {}),
     window: {
       setTitle: (t) => {
         document.title = t;

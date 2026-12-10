@@ -102,6 +102,21 @@ export const m = {
     override: '사용 쥬얼 직접 입력',
     overrideHelp: '비우면 기대값에서 티켓과 무료 연차 몫을 뺀 값',
     targetLb: '목표 돌파',
+    ownedLb: '보유 돌파',
+    ownedLbHelp: '비우면 보유 목록에서 읽어요. 직접 넣으면 이 값이 우선',
+    /** 확률 앞에 붙는 보유 표시 */
+    ownedNote: (o: {
+      pool: 'chara' | 'support';
+      ownedFrom: string | null;
+      ownedLimitBreak: number | null;
+    }) =>
+      o.ownedFrom === 'unknown'
+        ? '(돌파 미입력) '
+        : o.ownedLimitBreak === null
+          ? ''
+          : o.pool === 'chara'
+            ? '(보유) '
+            : `(보유 ${o.ownedLimitBreak}돌) `,
     available: '시작 시점 보유',
     after: '사용 후',
     planned: (v: number) => `사용 예정 ${n(v)}`,

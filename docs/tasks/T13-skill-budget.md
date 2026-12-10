@@ -2,7 +2,7 @@
 
 | 상태 | 선행 작업 | 명세 | 작업 브랜치 |
 |---|---|---|---|
-| ⬜ 대기 | T03, T06 | SPB-01~08, SPB 변경 상자 | `feat/t13-skill-budget` |
+| 🟨 리뷰 | T03, T06 | SPB-01~08, SPB 변경 상자 | `feat/t13-skill-budget` |
 
 **시작 문구** (새 채팅에 붙여 넣기)
 
@@ -44,10 +44,25 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 - 없음
 
+## 완료 기준 확인
+
+1. ✅ 균형 끔 + 한신 2200: `tools/golden/test/mckp.test.ts`(현행 optimizePurchases 골든 80케이스, 오류 문구 숫자까지 일치), `tools/golden/test/budget-hanshin.test.ts`(새 골든 `fixtures/golden/mckp-hanshin.json`: cm39 × 각질 4 × 8, 실제 스킬·마신차로 preparePurchases+optimizePurchases 전 과정. 32개 중 29개 일치, 나머지 3개는 T05의 의도된 수정(자기 페널티 스킬 부적합)이 들어간 케이스라 건너뜀)
+2. ✅ 대도주: 조건 판정은 도주로, 마신차는 도주 행으로 본다(T05·T06 계약). 모든 구입 가능 스킬 후보로 계산해 값·비율·결과에 NaN 없음(`budget-hanshin.test.ts`)
+3. ✅ 균형 경고: `packages/domain/src/budget/budget.test.ts`(회복 목표 충족 조합 선택, 습득분 반영, 가속 최소 개수, 못 채우면 가치 최대 + 미충족 표시, evaluateBalance fail 일치)
+
 ## 열린 질문
 
-- (작업 중 기록)
+- 실제 게임 구입 화면 캡처가 없어 OCR 파서·2열 묶기는 **합성 글자**로만 시험했다. 녹화 샘플(04 문서 5장)을 받으면 PSM·줄 묶기 기준을 다시 맞춘다.
 
 ## 결정 기록
 
-- (작업 중 기록)
+- **계약 변경(총괄 승인, 2026-12-10)**: `skillBudget.importCandidates` payload에 `owned`·`points`·`mode`·`open` 추가, result `{ added, updated, unknown }`. `hintLv`는 누적 힌트 레벨(T01b "힌트 LV+n"의 합). `@uma/feature-skill-budget/selectors`에 `budgetPlan` 공개. 영향: T15.
+- 우선순위 단계는 하나의 DP로 푼다: 상태 = (사용 Pt, 회복량 0.5% 단위, 종반 가속 개수)를 목표치까지 추적하고, 필수는 강제 선택, 균형 목표를 채우는 상태 중 가치 최대를 고른다(못 채우면 전체 중 가치 최대 + 경고). 균형을 끄면 상태가 Pt 하나라 현행 MCKP와 같다.
+- 균형 규칙 중 체감(diminishing)은 배분 제약에 넣지 않았다(가치 합은 더하기). 결과의 `report`(evaluateBalance)로 체감 점수를 따로 보여 줄 수 있다. 적성 규칙은 구입으로 바꿀 수 없어 제외.
+- 가치 = 목표 프로필의 `score`(평가기 값 × 사용자 가중치). 수집 마신차가 없는 스킬은 휴리스틱 추정값으로 계산된다(현행은 '마신차 없음'으로 제외). 평가기 값이 없으면(`confidence: 'none'`) '가치 없음'으로 제외.
+- 비용: 확인한 총비용이 없으면 힌트 Lv + 상태 할인 + **아직 사지 않은 하위 단계 비용**으로 자동 계산한다(현행은 하위 단계가 있으면 자동 계산하지 않았다). 하위 단계 힌트를 모르면 Lv0으로 본다.
+- 사진 OCR 행은 현행처럼 '확인' 전에는 계산에서 뺀다. 육성 도우미 힌트·직접 추가 행은 확인된 행으로 넣는다.
+- 한 줄 여러 스킬: 정규화 위치 맵으로 원문을 스킬별로 자르고, 아래 줄의 숫자·힌트는 순서대로 나눈다. OCR 조각은 `joinOcrRows`로 같은 높이끼리 묶는다.
+- 같은 이름이 여럿이면 구입 가능한(비용 있는) 스킬을 고르고, 그래도 여럿이면 `options`로 남겨 화면에서 고른다.
+- 오류·제외 사유는 도메인이 코드로 내고 문구는 `messages.ts`가 만든다.
+- store 이름은 저장소 규칙(소문자·하이픈)에 맞춰 `skill-budget.state`.

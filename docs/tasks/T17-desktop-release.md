@@ -57,6 +57,8 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 ## 결정 기록
 
+- **코드 서명 = 당분간 없음**(사용자 결정, 2026-12-10). Windows는 서명 없이 배포한다(SmartScreen 경고 안내를 배포 안내문에 넣는다). 사용자가 늘면 Azure Trusted Signing부터 다시 검토한다. macOS는 요청이 있을 때 정한다.
+
 - **업데이트 배포처 = 공개 GitHub 저장소**(사용자 결정, 2026-12-10). 이 저장소는 비공개로 두고, 설치 파일과 업데이트 메타(latest.yml 등)만 별도 공개 저장소(예: `uma-releases`)의 Releases에 올린다. electron-updater provider는 `github`(owner/repo 설정값), 설정 하나로 generic URL로 바꿀 수 있게 둔다. 올리기는 CI에서 공개 저장소 쓰기 권한 토큰(Actions 비밀값)으로 하고, 토큰은 커밋하지 않는다. 공개 저장소 생성과 토큰 등록은 사용자가 한다.
 
 - **배포본 자원 = `app://bundle/` 커스텀 프로토콜**(T00에서 넘김). `out/renderer`를 서빙하고 root 밖 경로·다른 호스트는 404. `file://`은 fetch·origin이 불안정해서 쓰지 않는다. DATA_BASE·ASSET_BASE 상대 경로는 그대로 동작(e2e로 `data/cards.json` fetch 확인). 주의: Node의 `URL.origin`은 비표준 scheme에서 `"null"`이라 출처 비교는 scheme+host로 한다(`isSameOrigin`).
