@@ -7,3 +7,9 @@ packages:
 onlyBuiltDependencies:
   - electron
   - esbuild
+
+# electron-builder(T17) 의존성 @peculiar/utils가 tslib를 선언하지 않아 실행 시 못 찾는다.
+packageExtensions:
+  '@peculiar/utils@2':
+    dependencies:
+      tslib: '^2.8.1'

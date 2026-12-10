@@ -1,0 +1,203 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createMediaStore,
+  createMemoryBackend,
+  createStorage,
+  mediaBlobStore,
+  mediaInfoStore,
+  mediaThumbStore,
+  thumbDimensions,
+  type ImageCodec,
+  type StorageBackend,
+} from '@uma/storage';
+import {
+  addScreens,
+  MAX_BYTES,
+  reconcileScreens,
+  removeScreens,
+  screensBackupSlice,
+  updateScreen,
+  type ScreensDeps,
+} from './actions.ts';
+import { screensStore } from './store.ts';
+
+const codec: ImageCodec = {
+  async analyze(blob, spec) {
+    const m = /^img:(\d+)x(\d+)/.exec(await blob.text());
+    if (!m) throw new Error('not an image');
+    const t = thumbDimensions(Number(m[1]), Number(m[2]), spec);
+    return {
+      width: Number(m[1]),
+      height: Number(m[2]),
+      thumb: new Blob([`t:${t.width}x${t.height}`], { type: 'image/webp' }),
+    };
+  },
+};
+
+const png = (name: string, w = 1080, h = 2340) =>
+  new File([`img:${w}x${h}:${name}`], name, { type: 'image/png' });
+
+async function setup(backend: StorageBackend = createMemoryBackend()) {
+  const storage = createStorage(backend);
+  await storage.register([screensStore]);
+  const media = createMediaStore(storage, { codec });
+  let t = Date.parse('2026-12-10T00:00:00Z');
+  const deps: ScreensDeps = {
+    items: storage.keyed(screensStore),
+    media,
+    now: () => new Date((t += 1000)),
+  };
+  return { backend, storage, media, deps };
+}
+
+async function mediaResidue(backend: StorageBackend) {
+  let n = 0;
+  for (const def of [mediaInfoStore, mediaBlobStore, mediaThumbStore])
+    n += (await backend.entries(def.name)).length;
+  return n;
+}
+
+describe('screens actions', () => {
+  it('이미지만 보관하고 레코드를 하나씩 만든다', async () => {
+    const { deps, media } = await setup();
+    const r = await addScreens(
+      deps,
+      [png('a.png'), new File(['x'], 'b.txt', { type: 'text/plain' }), png('image.png')],
+      'file',
+    );
+    expect(r.added).toHaveLength(2);
+    expect(r.rejected).toBe(1);
+    expect(r.added[0]!.value).toMatchObject({ name: 'a.png', width: 1080, height: 2340 });
+    expect(r.added[1]!.value.name).toBe(''); // 붙여넣기 기본 이름은 비운다
+    expect(await deps.items.list()).toHaveLength(2);
+    expect(await media.list()).toHaveLength(2);
+  });
+
+  it('이미지 형식이지만 읽지 못하면 남기지 않는다', async () => {
+    const { deps, backend } = await setup();
+    const r = await addScreens(
+      deps,
+      [new File(['broken'], 'x.png', { type: 'image/png' })],
+      'drop',
+    );
+    expect(r).toMatchObject({ added: [], rejected: 1 });
+    expect(await mediaResidue(backend)).toBe(0);
+  });
+
+  it('너무 큰 파일은 받지 않는다', async () => {
+    const { deps } = await setup();
+    const big = { type: 'image/png', size: MAX_BYTES + 1 } as Blob;
+    const r = await addScreens(deps, [big], 'file');
+    expect(r.tooLarge).toBe(1);
+  });
+
+  it('완료 기준 1: 삭제 후 media 잔존 0', async () => {
+    const { deps, backend } = await setup();
+    const { added } = await addScreens(deps, [png('1.png'), png('2.png'), png('3.png')], 'file');
+    expect(await mediaResidue(backend)).toBe(9);
+    expect(
+      await removeScreens(
+        deps,
+        added.map((e) => e.id),
+      ),
+    ).toBe(3);
+    expect(await deps.items.list()).toEqual([]);
+    expect(await mediaResidue(backend)).toBe(0);
+  });
+
+  it('다른 기능이 retain한 사진은 보관함에서 지워도 남고, 그쪽이 놓으면 사라진다', async () => {
+    const { deps, media, backend } = await setup();
+    const { added } = await addScreens(deps, [png('1.png')], 'file');
+    const mediaId = added[0]!.value.mediaId;
+    await media.retain(mediaId, 'receipts:w1');
+    await removeScreens(deps, [added[0]!.id]);
+    expect(await media.get(mediaId)).toBeDefined();
+    await media.release(mediaId, 'receipts:w1');
+    expect(await mediaResidue(backend)).toBe(0);
+  });
+
+  it('이름·태그·메모를 고친다', async () => {
+    const { deps } = await setup();
+    const { added } = await addScreens(deps, [png('1.png')], 'paste');
+    const next = await updateScreen(deps, added[0]!.id, { tags: ['인자'], memo: '3성' });
+    expect(next).toMatchObject({ tags: ['인자'], memo: '3성', name: '1.png' });
+    expect(await updateScreen(deps, 'nope', { memo: '' })).toBeNull();
+  });
+
+  it('레코드 없는 보관함 참조를 정리한다', async () => {
+    const { deps, media, backend } = await setup();
+    await media.put(png('x.png'), { owner: 'screens:ghost' });
+    expect(await reconcileScreens(deps)).toBe(1);
+    expect(await mediaResidue(backend)).toBe(0);
+  });
+
+  it('백업을 내보내고 다시 들여오면 같고, 고아가 없다', async () => {
+    const a = await setup();
+    const { added } = await addScreens(a.deps, [png('1.png'), png('2.png')], 'file');
+    await updateScreen(a.deps, added[0]!.id, { tags: ['영수증'] });
+    const slice = screensBackupSlice(() => a.deps);
+    const payload = await slice.export();
+    expect(payload.media).toHaveLength(2);
+    expect(payload.media![0]!.path).toMatch(/\.png$/);
+
+    // 다른 저장소(다른 사진이 이미 있음)에 복원
+    const b = await setup();
+    const { added: old } = await addScreens(b.deps, [png('old.png')], 'file');
+    const keep = await b.media.put(png('factor.png'), { owner: 'factors:i1' });
+    const sliceB = screensBackupSlice(() => b.deps);
+    await sliceB.validate!(payload);
+    await sliceB.import(payload);
+
+    const items = await b.deps.items.list();
+    expect(items.map((e) => e.id).sort()).toEqual(added.map((e) => e.id).sort());
+    expect(items.find((e) => e.id === added[0]!.id)!.value.tags).toEqual(['영수증']);
+    expect(await b.media.get(old[0]!.value.mediaId)).toBeUndefined(); // 옛 보관함 사진은 지워짐
+    expect(await b.media.get(keep.id)).toBeDefined(); // 다른 기능 사진은 남음
+    expect((await b.media.list()).length).toBe(3);
+
+    // 다시 모두 지우면 보관함 사진은 남지 않는다
+    await removeScreens(
+      b.deps,
+      items.map((e) => e.id),
+    );
+    expect((await b.media.list()).map((i) => i.id)).toEqual([keep.id]);
+  });
+
+  it('형식이 틀린 백업은 검증에서 거부한다', async () => {
+    const { deps } = await setup();
+    const slice = screensBackupSlice(() => deps);
+    await expect(slice.validate!({ version: 2, data: { items: [] } })).rejects.toThrow();
+    await expect(
+      slice.validate!({
+        version: 1,
+        data: { items: [{ id: 'a', value: { bad: 1 }, media: 'x.png' }] },
+        media: [],
+      }),
+    ).rejects.toThrow();
+    await expect(
+      slice.validate!({
+        version: 1,
+        data: {
+          items: [
+            {
+              id: 'a',
+              value: {
+                mediaId: 'm1',
+                name: '',
+                createdAt: '2026-12-10T00:00:00.000Z',
+                tags: [],
+                memo: '',
+                width: 1,
+                height: 1,
+                size: 1,
+                source: 'file',
+              },
+              media: 'missing.png',
+            },
+          ],
+        },
+        media: [],
+      }),
+    ).rejects.toThrow(/사진이 없습니다/);
+  });
+});

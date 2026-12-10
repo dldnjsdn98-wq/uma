@@ -1,0 +1,89 @@
+/* 배치만(docs/05 10.2): 색·글꼴·모서리는 @uma/ui가 맡는다 */
+.screens-page {
+  display: grid;
+  gap: var(--uma-space-4);
+}
+.screens-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-3);
+}
+.screens-toolbar__search {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.screens-selectbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
+  position: sticky;
+  top: var(--uma-topbar-h);
+  z-index: var(--uma-z-nav);
+}
+.screens-selectbar__spacer {
+  flex: 1;
+}
+.screens-grid {
+  position: relative;
+  width: 100%;
+}
+.screens-grid__rows {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--screens-cols, 1), var(--screens-cell));
+  gap: var(--uma-space-3);
+  justify-content: start;
+}
+.screens-drop {
+  position: fixed;
+  inset: var(--uma-space-6);
+  z-index: var(--uma-z-dialog);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.screens-detail {
+  display: grid;
+  gap: var(--uma-space-4);
+}
+.screens-preview {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0; /* uma-style-ok: 미리보기 버튼의 브라우저 기본 테두리 제거 */
+  cursor: zoom-in;
+}
+.screens-preview img,
+.screens-lightbox img {
+  display: block;
+  width: 100%;
+  max-height: 60vh;
+  object-fit: contain;
+}
+.screens-lightbox img {
+  max-height: 72vh;
+}
+.screens-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--uma-space-2);
+}
+.screens-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
+.screens-actions__spacer {
+  flex: 1;
+}
+.screens-check {
+  position: absolute;
+  top: var(--uma-space-2);
+  left: var(--uma-space-2);
+}

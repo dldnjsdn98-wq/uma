@@ -2,6 +2,7 @@ import type { FeatureModule } from '@uma/schema';
 import shell from '@uma/feature-shell';
 import example from '@uma/feature-example';
 import uiGallery from '@uma/feature-ui-gallery';
+import screens from '@uma/feature-screens';
 import skills from '@uma/feature-skills';
 
 /**
@@ -12,5 +13,6 @@ export const registry: readonly FeatureModule[] = [
   example, // 샘플(T00) — 출시 전(T18)에 뺀다
   uiGallery, // 디자인 시스템 갤러리(개발용, #/ui-gallery) — 출시 전(T18)에 뺀다
   shell,
+  screens,
   skills,
 ];

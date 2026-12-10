@@ -35,6 +35,7 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 ## 계약
 
 - 사용: OcrEngine, `activeGoalProfile`, `receipts.openWithImages` / 내놓음: 인자 개체 selector, `factors.addIndividual`
+- 사진(media): 넘겨받은 사진을 계속 보관·표시하려면 `retain(id, owner)`를 직접 호출하고, 지울 때 `release(id, owner)`한다(T10 확정, `packages/storage/README.md` "사진(media)"). `_media.*` store는 media가 스스로 등록하니 FeatureModule.storage에 넣지 않는다.
 
 ## 완료 기준
 

@@ -1,0 +1,98 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { CONFIG_FILE, loadConfig, parseConfig, saveConfig } from './config.ts';
+import { checkDataTarget, DATA_MARKER, resolveDataDir } from './locations.ts';
+
+let tmp: string;
+let base: string;
+beforeEach(() => {
+  tmp = mkdtempSync(join(tmpdir(), 'uma-loc-'));
+  base = join(tmp, 'base');
+  mkdirSync(base);
+});
+afterEach(() => rmSync(tmp, { recursive: true, force: true }));
+
+describe('데스크톱 설정 파일', () => {
+  it('잘못된 값은 버리고 기본값', () => {
+    expect(parseConfig(null)).toEqual({ updateChannel: 'stable' });
+    expect(
+      parseConfig({ updateChannel: 'nightly', dataDir: 'relative/x', backupDir: 3, extra: 1 }),
+    ).toEqual({ updateChannel: 'stable' });
+    const abs = join(tmp, 'd');
+    expect(parseConfig({ updateChannel: 'beta', dataDir: abs })).toEqual({
+      updateChannel: 'beta',
+      dataDir: abs,
+    });
+  });
+  it('저장했다 다시 읽기, 깨진 파일은 기본값', () => {
+    const f = join(base, CONFIG_FILE);
+    expect(loadConfig(f)).toEqual({ updateChannel: 'stable' });
+    saveConfig(f, { updateChannel: 'beta', backupDir: tmp });
+    expect(loadConfig(f)).toEqual({ updateChannel: 'beta', backupDir: tmp });
+    writeFileSync(f, '{oops');
+    expect(loadConfig(f)).toEqual({ updateChannel: 'stable' });
+  });
+});
+
+describe('데이터 폴더 고르기', () => {
+  it('비었거나 없거나 표식이 있는 폴더만', () => {
+    expect(checkDataTarget(join(tmp, 'new'), base)).toBe('ok');
+    expect(checkDataTarget(base, base)).toBe('same');
+    expect(checkDataTarget(join(base, 'sub'), base)).toBe('nested');
+    expect(checkDataTarget(tmp, base)).toBe('nested');
+    expect(checkDataTarget('rel', base)).toBe('not-absolute');
+    const full = join(tmp, 'full');
+    mkdirSync(full);
+    writeFileSync(join(full, 'a.txt'), 'x');
+    expect(checkDataTarget(full, base)).toBe('not-empty');
+    writeFileSync(join(full, DATA_MARKER), '');
+    expect(checkDataTarget(full, base)).toBe('ok');
+  });
+});
+
+describe('시작 때 데이터 폴더 옮기기', () => {
+  it('옮길 것이 없으면 그대로', () => {
+    expect(resolveDataDir(base, { updateChannel: 'stable' })).toEqual({
+      dataDir: base,
+      config: { updateChannel: 'stable' },
+      changed: false,
+    });
+  });
+  it('복사하고 잠금·설정 파일은 빼며 원본은 남긴다', () => {
+    mkdirSync(join(base, 'IndexedDB'));
+    writeFileSync(join(base, 'IndexedDB', 'db.ldb'), 'data');
+    writeFileSync(join(base, 'SingletonLock'), '');
+    writeFileSync(join(base, CONFIG_FILE), '{}');
+    const to = join(tmp, 'moved');
+    const r = resolveDataDir(base, { updateChannel: 'stable', pendingDataDir: to });
+    expect(r.error).toBeUndefined();
+    expect(r.dataDir).toBe(to);
+    expect(r.config).toEqual({ updateChannel: 'stable', dataDir: to });
+    expect(r.moved).toEqual({ from: base, to, copied: true });
+    expect(readFileSync(join(to, 'IndexedDB', 'db.ldb'), 'utf8')).toBe('data');
+    expect(existsSync(join(to, 'SingletonLock'))).toBe(false);
+    expect(existsSync(join(to, CONFIG_FILE))).toBe(false);
+    expect(existsSync(join(to, DATA_MARKER))).toBe(true);
+    expect(existsSync(join(base, 'IndexedDB', 'db.ldb'))).toBe(true);
+  });
+  it('예전 데이터 폴더로 돌아가면 복사하지 않고 기본 폴더면 dataDir을 지운다', () => {
+    writeFileSync(join(base, DATA_MARKER), '');
+    const cur = join(tmp, 'cur');
+    mkdirSync(cur);
+    const r = resolveDataDir(base, { updateChannel: 'beta', dataDir: cur, pendingDataDir: base });
+    expect(r.dataDir).toBe(base);
+    expect(r.config).toEqual({ updateChannel: 'beta' });
+    expect(r.moved?.copied).toBe(false);
+  });
+  it('쓸 수 없는 폴더면 옮기지 않고 예약만 지운다', () => {
+    const full = join(tmp, 'full');
+    mkdirSync(full);
+    writeFileSync(join(full, 'a.txt'), 'x');
+    const r = resolveDataDir(base, { updateChannel: 'stable', pendingDataDir: full });
+    expect(r.dataDir).toBe(base);
+    expect(r.config).toEqual({ updateChannel: 'stable' });
+    expect(r.error).toContain('not-empty');
+  });
+});
