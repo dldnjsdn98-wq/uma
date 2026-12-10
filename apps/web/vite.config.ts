@@ -10,8 +10,5 @@ export default defineConfig({
   preview: { port: 4173, strictPort: true },
   build: {
     target: 'es2022',
-    rollupOptions: {
-      input: { main: 'index.html', gallery: 'gallery.html' },
-    },
   },
 });

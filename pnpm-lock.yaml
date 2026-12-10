@@ -110,6 +110,9 @@ importers:
       '@uma/feature-shell':
         specifier: workspace:*
         version: link:../features/shell
+      '@uma/feature-ui-gallery':
+        specifier: workspace:*
+        version: link:../features/ui-gallery
       '@uma/platform':
         specifier: workspace:*
         version: link:../platform
@@ -199,6 +202,27 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/features/ui-gallery:
+    dependencies:
+      '@preact/signals':
+        specifier: ^2.11.4
+        version: 2.12.0(preact@10.29.8)
+      '@uma/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@uma/runtime':
+        specifier: workspace:*
+        version: link:../../runtime
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../../schema
+      '@uma/ui':
+        specifier: workspace:*
+        version: link:../../ui
+      preact:
+        specifier: ^10.29.8
+        version: 10.29.8
+
   packages/platform:
     dependencies:
       '@uma/schema':
@@ -268,6 +292,9 @@ importers:
       '@uma/schema':
         specifier: workspace:*
         version: link:../schema
+      lucide-preact:
+        specifier: ^1.89.0
+        version: 1.89.0(preact@10.29.8)
       preact:
         specifier: ^10.29.8
         version: 10.29.8
@@ -1426,6 +1453,11 @@ packages:
 
   lru-cache@5.1.1:
     resolution: {integrity: sha512-KpNARQA3Iwv+jTA0utUVVbrh+Jlrr1Fv0e56GGzAFOXN7dk/FviaDW8LHmK52DlcH4WP2n6gI8vN1aesBFgo9w==}
+
+  lucide-preact@1.89.0:
+    resolution: {integrity: sha512-w+XHTknq9Q/2Q8cYaX2BNnMXThhFG4iIbAcgD/sxayxfDSxKmwnoOjtA8zTzf+7H6j0Jmu49c2y72ADFM71SHw==}
+    peerDependencies:
+      preact: ^10.27.2 || ^11.0.0-0
 
   lz-string@1.5.0:
     resolution: {integrity: sha512-h5bgJWpxJNswbU7qCrV0tIKQCaS3blPDrqKWx+QxzuzL1zGUzij9XCWLrSLsJPu5t+eWA/ycetzYAO5IOMcWAQ==}
@@ -3029,6 +3061,10 @@ snapshots:
   lru-cache@5.1.1:
     dependencies:
       yallist: 3.1.1
+
+  lucide-preact@1.89.0(preact@10.29.8):
+    dependencies:
+      preact: 10.29.8
 
   lz-string@1.5.0: {}
 

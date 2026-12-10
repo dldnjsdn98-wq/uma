@@ -4,24 +4,19 @@ import { Icon } from './Icon.tsx';
 
 export interface EmptyStateProps {
   icon?: IconName;
-  /** 짧은 한 줄: "아직 등록한 개체가 없습니다" */
+  /** 한 줄: "보유한 말이 없어요" */
   title: string;
-  /** 선택: 다음 행동 한 줄 */
-  description?: ComponentChildren;
-  /** 다음 행동 버튼 */
+  /** 동작 버튼 하나: [가져오기] */
   action?: ComponentChildren;
 }
 
-/** 빈 화면 안내. 긴 설명 대신 한 줄 + 행동 버튼을 쓴다. */
-export function EmptyState({ icon = 'info', title, description, action }: EmptyStateProps) {
+/** 빈 상태 = 한 줄 + 동작 버튼(docs/05 6장). 설명 문단은 두지 않는다. */
+export function EmptyState({ icon = 'info', title, action }: EmptyStateProps) {
   return (
     <div class="uma-empty">
-      <div class="uma-empty__icon">
-        <Icon name={icon} />
-      </div>
+      <Icon name={icon} />
       <p class="uma-empty__title">{title}</p>
-      {description && <p class="uma-empty__desc">{description}</p>}
-      {action && <div class="uma-empty__action">{action}</div>}
+      {action}
     </div>
   );
 }

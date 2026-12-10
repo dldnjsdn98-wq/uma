@@ -18,6 +18,7 @@
     "@uma/ui": "workspace:*",
     "@uma/feature-shell": "workspace:*",
     "@uma/feature-example": "workspace:*",
-    "preact": "^10.29.8"
+    "preact": "^10.29.8",
+    "@uma/feature-ui-gallery": "workspace:*"
   }
 }

@@ -1,7 +1,6 @@
 /**
- * packages/ui/README.md 스크린샷을 다시 찍는다.
+ * UI 갤러리(#/ui-gallery) 라이트·다크 캡처. packages/ui/docs/에 저장한다.
  *   pnpm build:web && pnpm ui:screenshots
- * vite preview(4173)를 띄워 갤러리(gallery.html)와 셸 화면을 찍어 packages/ui/docs/에 저장한다.
  */
 import { spawn } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
@@ -11,6 +10,19 @@ import { chromium, devices } from '@playwright/test';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const out = `${root}packages/ui/docs`;
 const base = 'http://localhost:4173';
+const STILL = '*{animation:none!important;transition:none!important}';
+const SECTIONS = [
+  'color',
+  'type',
+  'rail',
+  'pedigree',
+  'cards',
+  'controls',
+  'data',
+  'picker',
+  'feedback',
+  'icons',
+];
 
 async function waitFor(url, ms = 30_000) {
   const start = Date.now();
@@ -37,46 +49,44 @@ try {
 
   for (const theme of ['light', 'dark']) {
     const page = await browser.newPage({
-      viewport: { width: 1100, height: 900 },
+      viewport: { width: 1440, height: 900 },
       deviceScaleFactor: 2,
     });
-    await page.goto(`${base}/gallery.html${theme === 'dark' ? '#dark' : ''}`);
-    await page.waitForSelector('[data-shot="tokens"]');
-    await page.addStyleTag({ content: '*{animation:none!important;transition:none!important}' });
-    for (const id of ['tokens', 'icons', 'buttons', 'tabs', 'picker', 'feedback']) {
+    await page.goto(`${base}/#/ui-gallery?theme=${theme}`);
+    await page.locator('[data-shot="icons"]').waitFor();
+    await page.addStyleTag({ content: STILL });
+    await page.screenshot({ path: `${out}/gallery-${theme}.png` }); // 첫 화면(셸 포함)
+    await page.screenshot({ path: `${out}/gallery-full-${theme}.png`, fullPage: true });
+    for (const id of SECTIONS) {
       await page.locator(`[data-shot="${id}"]`).screenshot({ path: `${out}/${id}-${theme}.png` });
     }
-    if (theme === 'light') {
-      await page.getByRole('button', { name: '토스트', exact: true }).click();
-      await page.getByRole('button', { name: '성공' }).click();
-      await page.getByRole('button', { name: '오류' }).click();
-      await page.getByRole('button', { name: '대화상자', exact: true }).click();
-      await page.waitForTimeout(150);
-      await page.screenshot({ path: `${out}/dialog-toast-light.png` });
-    }
+    // 드로어 + 토스트
+    await page.getByRole('row', { name: /직선 가속/ }).click();
+    await page.getByRole('button', { name: '토스트' }).click();
+    await page.waitForTimeout(100);
+    await page.screenshot({ path: `${out}/drawer-${theme}.png` });
+    await page.keyboard.press('Escape');
+    // 명령 팔레트
+    await page.keyboard.press('Control+K');
+    await page.getByRole('dialog', { name: '명령 팔레트' }).waitFor();
+    await page.keyboard.type('ㅅ');
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: `${out}/palette-${theme}.png` });
     await page.close();
   }
 
-  // 셸: 데스크톱 폭, 폰 세로
-  const desk = await browser.newPage({
-    viewport: { width: 1280, height: 760 },
-    deviceScaleFactor: 2,
-  });
-  await desk.goto(`${base}/#/example/components`);
-  await desk.getByRole('heading', { level: 1 }).waitFor();
-  await desk.addStyleTag({ content: '*{animation:none!important;transition:none!important}' });
-  await desk.screenshot({ path: `${out}/shell-desktop.png` });
-  await desk.close();
-
   const phone = await browser.newPage({ ...devices['Pixel 7'] });
-  await phone.goto(`${base}/#/example/components`);
-  await phone.getByRole('heading', { level: 1 }).waitFor();
-  await phone.addStyleTag({ content: '*{animation:none!important;transition:none!important}' });
-  await phone.screenshot({ path: `${out}/shell-phone.png` });
+  await phone.goto(`${base}/#/ui-gallery?theme=light`);
+  await phone.locator('[data-shot="icons"]').waitFor();
+  await phone.addStyleTag({ content: STILL });
+  await phone.screenshot({ path: `${out}/phone-light.png` });
+  await phone.goto(`${base}/#/ui-gallery?theme=dark`);
+  await phone.locator('[data-shot="rail"]').scrollIntoViewIfNeeded();
+  await phone.screenshot({ path: `${out}/phone-dark.png` });
   await phone.close();
 
   await browser.close();
-  console.log(`저장: ${out}`);
+  process.stdout.write(`저장: ${out}\n`);
 } finally {
   process.kill(-server.pid);
 }

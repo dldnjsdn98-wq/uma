@@ -22,14 +22,17 @@ export interface TableProps<R> {
   caption?: string;
   /** 행이 없을 때(EmptyState 권장) */
   empty?: ComponentChildren;
+  /** 행을 누르면(Enter·Space 포함) — 보통 Drawer로 상세를 연다 */
   onRowClick?: (row: R) => void;
+  /** 선택한 행(황동 옅은 배경) */
+  selectedKey?: string | null;
   /** 처음 정렬 */
   initialSort?: { key: string; dir: 'asc' | 'desc' };
   /** 표 높이 제한(넘치면 스크롤, 머리글 고정) */
   maxHeight?: string;
 }
 
-/** 데이터 표. 좁은 화면에서는 가로 스크롤된다. */
+/** 데이터 표: 카드 대신 레일선 행(docs/05 5.3). 행 높이는 밀도를 따른다. 좁은 화면에서는 가로 스크롤. */
 export function Table<R>({
   columns,
   rows,
@@ -37,6 +40,7 @@ export function Table<R>({
   caption,
   empty,
   onRowClick,
+  selectedKey,
   initialSort,
   maxHeight,
 }: TableProps<R>) {
@@ -109,7 +113,19 @@ export function Table<R>({
           {sorted.map((r) => (
             <tr
               key={rowKey(r)}
+              aria-selected={selectedKey !== undefined ? rowKey(r) === selectedKey : undefined}
+              tabIndex={onRowClick ? 0 : undefined}
               onClick={onRowClick ? () => onRowClick(r) : undefined}
+              onKeyDown={
+                onRowClick
+                  ? (e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onRowClick(r);
+                      }
+                    }
+                  : undefined
+              }
               style={onRowClick ? { cursor: 'pointer' } : undefined}
             >
               {columns.map((c) => (

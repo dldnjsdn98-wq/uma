@@ -3,7 +3,7 @@
   min-height: 100dvh;
 }
 
-/* ── 사이드 내비 ─────────────────────────────── */
+/* ── 사이드바 ─────────────────────────────────── */
 .shell-side {
   position: sticky;
   top: 0;
@@ -12,160 +12,243 @@
   width: var(--uma-sidebar-w);
   height: 100dvh;
   flex: none;
-  padding: var(--uma-space-4) var(--uma-space-3);
-  border-right: 1px solid var(--uma-color-border);
-  background: var(--uma-color-surface);
+  padding: var(--uma-space-3) var(--uma-space-2);
+  border-right: 1px solid var(--uma-rail);
+  background: var(--uma-paper);
   z-index: var(--uma-z-nav);
+  transition: width var(--uma-duration) var(--uma-ease);
 }
 .shell-brand {
   display: flex;
   align-items: center;
-  gap: var(--uma-space-2);
-  padding: 0 var(--uma-space-2) var(--uma-space-4);
-  font-weight: var(--uma-weight-bold);
-  font-size: var(--uma-text-lg);
+  gap: 10px;
+  height: 36px;
+  margin-bottom: var(--uma-space-4);
+  padding: 0 6px;
+  color: var(--uma-ink);
+  font-size: var(--uma-text-md);
+  font-weight: var(--uma-weight-heavy);
+  letter-spacing: var(--uma-tracking-tight);
+  text-decoration: none;
+  white-space: nowrap;
 }
 .shell-brand__mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--uma-radius-md);
-  background: var(--uma-color-primary);
-  color: var(--uma-color-on-primary);
-  font-size: var(--uma-text-md);
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: var(--uma-radius-sm);
+  background: var(--uma-ink);
+  color: var(--uma-brass);
 }
 .shell-nav {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--uma-space-4);
+  overflow-y: auto;
+  scrollbar-width: none;
 }
-.shell-nav--footer {
-  margin-top: auto;
-  padding-top: var(--uma-space-3);
-  border-top: 1px solid var(--uma-color-border);
+.shell-nav__section {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.shell-nav__group {
+  padding: 0 10px 4px;
+  color: var(--uma-subtle);
+  font-size: var(--uma-text-xs);
+  font-weight: var(--uma-weight-strong);
+  white-space: nowrap;
 }
 .shell-nav__link {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--uma-space-3);
-  min-height: 40px;
-  padding: 0 var(--uma-space-3);
-  border: 0;
-  border-radius: var(--uma-radius-md);
-  background: none;
-  color: var(--uma-color-text-muted);
+  gap: 10px;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: var(--uma-radius-sm);
+  color: var(--uma-muted);
   font-size: var(--uma-text-sm);
-  font-weight: var(--uma-weight-medium);
+  font-weight: var(--uma-weight-strong);
   text-decoration: none;
-  cursor: pointer;
+  white-space: nowrap;
 }
 .shell-nav__link:hover {
-  background: var(--uma-color-surface-sunken);
-  color: var(--uma-color-text);
+  background: var(--uma-surface-2);
+  color: var(--uma-ink);
 }
 .shell-nav__link[aria-current='page'] {
-  background: var(--uma-color-primary-soft);
-  color: var(--uma-color-primary);
+  background: var(--uma-surface);
+  color: var(--uma-ink);
+  box-shadow: 0 0 0 1px var(--uma-rail);
+}
+.shell-nav__link[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--uma-brass);
+}
+.shell-nav__link[aria-current='page'] .uma-icon {
+  color: var(--uma-brass);
+}
+.shell-side__foot {
+  margin-top: auto;
+  padding-top: var(--uma-space-2);
 }
 
-/* ── 본문 ────────────────────────────────────── */
+/* 접힘: 아이콘만 */
+.shell--collapsed .shell-side {
+  width: var(--uma-sidebar-w-collapsed);
+}
+.shell--collapsed .shell-brand__name,
+.shell--collapsed .shell-side .shell-nav__text {
+  display: none;
+}
+.shell--collapsed .shell-side .shell-nav__group {
+  height: 1px;
+  margin: 0 10px 6px;
+  padding: 0;
+  overflow: hidden;
+  background: var(--uma-rail);
+  color: transparent;
+}
+.shell--collapsed .shell-side .shell-nav__link {
+  justify-content: center;
+  padding: 0;
+  min-height: 38px;
+}
+.shell--collapsed .shell-brand {
+  justify-content: center;
+  padding: 0;
+}
+.shell--collapsed .shell-side__foot {
+  display: flex;
+  justify-content: center;
+}
+
+/* ── 본문 ─────────────────────────────────────── */
 .shell-body {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-width: 0;
 }
-.shell-header {
+.shell-top {
   position: sticky;
   top: 0;
   display: flex;
   align-items: center;
-  gap: var(--uma-space-3);
-  min-height: var(--uma-header-h);
-  padding: 0 var(--uma-space-6);
-  border-bottom: 1px solid var(--uma-color-border);
-  background: color-mix(in srgb, var(--uma-color-bg) 88%, transparent);
+  gap: var(--uma-space-2);
+  height: var(--uma-topbar-h);
+  padding: 0 var(--uma-space-4) 0 var(--uma-space-6);
+  border-bottom: 1px solid var(--uma-rail);
+  background: color-mix(in srgb, var(--uma-paper) 90%, transparent);
   backdrop-filter: blur(8px);
   z-index: var(--uma-z-nav);
 }
-.shell-header__title {
+.shell-top__brand {
+  display: none;
+  text-decoration: none;
+}
+.shell-top__goal {
+  display: flex;
   flex: 1;
   min-width: 0;
-  font-size: var(--uma-text-xl);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.shell-header__slot {
-  display: flex;
   align-items: center;
   gap: var(--uma-space-2);
 }
 .shell-goal {
   display: inline-flex;
   align-items: center;
-  gap: var(--uma-space-1);
-  padding: var(--uma-space-1) var(--uma-space-3);
-  border: 1px dashed var(--uma-color-border-strong);
-  border-radius: var(--uma-radius-full);
-  color: var(--uma-color-text-subtle);
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px dashed var(--uma-rail-strong);
+  border-radius: var(--uma-radius-sm);
+  color: var(--uma-subtle);
   font-size: var(--uma-text-xs);
+  font-weight: var(--uma-weight-strong);
+}
+.shell-search {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--uma-space-2);
+  width: 240px;
+  height: 32px;
+  padding: 0 6px 0 10px;
+  border: 1px solid var(--uma-rail);
+  border-radius: var(--uma-radius-sm);
+  background: var(--uma-surface);
+  color: var(--uma-subtle);
+  font-size: var(--uma-text-sm);
+  cursor: pointer;
+}
+.shell-search:hover {
+  border-color: var(--uma-rail-strong);
+  color: var(--uma-muted);
+}
+.shell-search__text {
+  flex: 1;
+  text-align: left;
+}
+.shell-search__keys {
+  display: inline-flex;
+  gap: 2px;
+}
+.shell-top .uma-btn[aria-current='page'] {
+  color: var(--uma-brass);
 }
 .shell-main {
   flex: 1;
   width: 100%;
-  max-width: 1280px;
-  padding: var(--uma-space-6);
+  max-width: var(--uma-content-max);
+  padding: var(--uma-space-8) var(--uma-space-8) var(--uma-space-12);
 }
 
-/* ── 하단 탭(폰) ─────────────────────────────── */
-.shell-bottom {
+/* ── 하단 탭(폰) ──────────────────────────────── */
+.shell-tabs {
   display: none;
 }
 
-/* 중간 폭: 아이콘만 보이는 좁은 사이드 */
-@media (max-width: 1023px) and (min-width: 641px) {
-  .shell-side {
-    width: 72px;
-    padding-inline: var(--uma-space-2);
-  }
-  .shell-brand {
-    justify-content: center;
-    padding-inline: 0;
-  }
-  .shell-brand__name,
-  .shell-side .shell-nav__text {
-    display: none;
-  }
-  .shell-side .shell-nav__link {
-    justify-content: center;
-    padding: 0;
-    min-height: 44px;
+@media (max-width: 1023px) {
+  .shell-main {
+    padding: var(--uma-space-6);
   }
 }
 
-/* 폰 세로 화면 */
 @media (max-width: 640px) {
   .shell-side {
     display: none;
   }
-  .shell-header {
-    padding: 0 var(--uma-space-4);
-    min-height: 52px;
+  .shell-top {
+    padding: 0 var(--uma-space-2) 0 var(--uma-space-4);
   }
-  .shell-header__title {
-    font-size: var(--uma-text-lg);
+  .shell-top__brand {
+    display: inline-flex;
   }
   .shell-goal__text {
     display: none;
   }
+  .shell-search {
+    width: auto;
+    border-color: transparent;
+    background: none;
+  }
+  .shell-search__text,
+  .shell-search__keys {
+    display: none;
+  }
   .shell-main {
     padding: var(--uma-space-4) var(--uma-space-4)
-      calc(var(--uma-bottom-nav-h) + var(--uma-space-4) + env(safe-area-inset-bottom));
+      calc(var(--uma-bottom-nav-h) + var(--uma-space-6) + env(safe-area-inset-bottom));
   }
-  .shell-bottom {
+  .shell-tabs {
     position: fixed;
     left: 0;
     right: 0;
@@ -173,40 +256,56 @@
     display: flex;
     height: calc(var(--uma-bottom-nav-h) + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom);
-    border-top: 1px solid var(--uma-color-border);
-    background: var(--uma-color-surface);
+    border-top: 1px solid var(--uma-rail);
+    background: var(--uma-paper);
     z-index: var(--uma-z-nav);
   }
-  .shell-nav__link--compact {
+  .shell-tabs__item {
+    position: relative;
+    display: flex;
     flex: 1;
     flex-direction: column;
+    align-items: center;
     justify-content: center;
-    gap: 2px;
+    gap: 3px;
     min-width: 0;
     padding: 0 2px;
-    border-radius: 0;
+    border: 0;
+    background: none;
+    color: var(--uma-muted);
     font-size: 11px;
+    font-weight: var(--uma-weight-strong);
+    text-decoration: none;
+    cursor: pointer;
   }
-  .shell-nav__link--compact .shell-nav__text {
+  .shell-tabs__item span {
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .shell-nav__link--compact[aria-current='page'] {
-    background: none;
+  .shell-tabs__item[aria-current='page'] {
+    color: var(--uma-ink);
+  }
+  .shell-tabs__item[aria-current='page'] .uma-icon {
+    color: var(--uma-brass);
+  }
+  .shell-tabs__item[aria-current='page']::before {
+    content: '';
+    position: absolute;
+    top: -1px;
+    left: 30%;
+    right: 30%;
+    height: 2px;
+    background: var(--uma-brass);
   }
 }
 
-/* ── 설정 화면 ───────────────────────────────── */
+/* ── 설정 화면 ────────────────────────────────── */
 .shell-settings {
   display: grid;
-  gap: var(--uma-space-4);
+  gap: var(--uma-space-8);
   max-width: 720px;
-}
-.shell-settings__heading {
-  margin-bottom: var(--uma-space-2);
-  font-size: var(--uma-text-md);
 }
 .shell-settings__row {
   display: flex;
@@ -214,15 +313,15 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--uma-space-3);
-  padding: var(--uma-space-3) 0;
-  border-top: 1px solid var(--uma-color-border);
-}
-.shell-settings__row:first-of-type {
-  border-top: 0;
+  min-height: var(--uma-row-h);
+  padding: var(--uma-space-2) 0;
+  border-bottom: 1px solid var(--uma-rail);
 }
 .shell-settings__label {
   display: flex;
   align-items: center;
   gap: var(--uma-space-1);
-  font-size: var(--uma-text-sm);
+}
+.shell-settings__value {
+  color: var(--uma-muted);
 }

@@ -1,4 +1,4 @@
-import type { FeatureModule } from '@uma/schema';
+import { NAV_GROUPS, NAV_GROUP_LABELS, type FeatureModule, type NavGroup } from '@uma/schema';
 import { isAvailable, matchRoute } from '@uma/runtime';
 import type { Platform } from '@uma/platform';
 
@@ -7,12 +7,40 @@ export interface NavFilter {
   showPreview: boolean;
 }
 
-/** 메뉴에 보일 기능(순서대로). requires를 못 채우거나 preview(설정 꺼짐)면 숨긴다. */
-export function visibleFeatures(modules: readonly FeatureModule[], f: NavFilter): FeatureModule[] {
+/** 이 플랫폼·설정에서 열 수 있는 기능(메뉴에 없는 기능 포함), order 순. */
+export function routableFeatures(modules: readonly FeatureModule[], f: NavFilter): FeatureModule[] {
   return modules
     .filter((m) => isAvailable(m, f.platform) && (!m.preview || f.showPreview))
     .sort((a, b) => a.order - b.order);
 }
+
+/** 메뉴에 보일 기능(nav.hidden 제외). */
+export function menuFeatures(modules: readonly FeatureModule[], f: NavFilter): FeatureModule[] {
+  return routableFeatures(modules, f).filter((m) => !m.nav?.hidden);
+}
+
+export interface MenuSection {
+  group: NavGroup | null;
+  label: string | null;
+  items: FeatureModule[];
+}
+
+/** 메뉴를 그룹으로 묶는다: 그룹 없는 것(홈) 먼저, 그다음 준비·계획·육성·도구. 빈 그룹은 뺀다. */
+export function menuSections(menu: readonly FeatureModule[]): MenuSection[] {
+  const sections: MenuSection[] = [
+    { group: null, label: null, items: menu.filter((m) => !m.nav?.group) },
+    ...NAV_GROUPS.map((g) => ({
+      group: g,
+      label: NAV_GROUP_LABELS[g],
+      items: menu.filter((m) => m.nav?.group === g),
+    })),
+  ];
+  return sections.filter((s) => s.items.length > 0);
+}
+
+/** 메뉴 순서대로 펼친 목록(하단 탭·첫 화면용). */
+export const flatMenu = (menu: readonly FeatureModule[]) =>
+  menuSections(menu).flatMap((s) => s.items);
 
 export type Resolution =
   | { kind: 'page'; module: FeatureModule; subpath: string }
@@ -26,20 +54,26 @@ export function resolveRoute(
   all: readonly FeatureModule[],
   f: NavFilter & { lastRoute: string | null },
 ): Resolution {
-  const visible = visibleFeatures(all, f);
+  const routable = routableFeatures(all, f);
   if (path === '/' || path === '') {
     const last = f.lastRoute && f.lastRoute !== '/' ? f.lastRoute : null;
-    if (last && visible.some((m) => matchRoute(m.route, last) !== null))
+    if (last && routable.some((m) => matchRoute(m.route, last) !== null))
       return { kind: 'redirect', to: last };
-    const first = visible.find((m) => (m.nav ?? 'main') === 'main') ?? visible[0];
+    const first = flatMenu(menuFeatures(all, f))[0] ?? routable[0];
     return first ? { kind: 'redirect', to: first.route } : { kind: 'notFound' };
   }
   const byLength = [...all].sort((a, b) => b.route.length - a.route.length);
   for (const m of byLength) {
     const sub = matchRoute(m.route, path);
     if (sub === null) continue;
-    if (!visible.includes(m)) return { kind: 'unavailable', module: m };
+    if (!routable.includes(m)) return { kind: 'unavailable', module: m };
     return { kind: 'page', module: m, subpath: sub };
   }
   return { kind: 'notFound' };
+}
+
+/** 메뉴에서 강조할 기능 id: 메뉴에 없는 화면이면 nav.parent */
+export function activeMenuId(res: Resolution): string | null {
+  if (res.kind !== 'page' && res.kind !== 'unavailable') return null;
+  return res.module.nav?.parent ?? res.module.id;
 }

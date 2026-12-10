@@ -3,77 +3,10 @@ import { createPortal } from 'preact/compat';
 import { useId, useLayoutEffect, useRef } from 'preact/hooks';
 import { IconButton } from './Button.tsx';
 
-/**
- * 열린 대화상자 스택. ESC와 포커스 가두기는 맨 위 대화상자만 처리한다(중첩 지원).
- */
-interface StackEntry {
-  id: string;
-  panel: RefObject<HTMLElement>;
-  onEscape: () => void;
-}
-const stack: StackEntry[] = [];
+import { focusables, openLayerCount, pushLayer } from './layers.ts';
 
-/** 열린 대화상자 개수(테스트·디버그용) */
-export function openDialogCount(): number {
-  return stack.length;
-}
-
-const FOCUSABLE =
-  'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
-
-function focusables(root: HTMLElement): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-    (el) => !el.hasAttribute('inert') && el.getAttribute('aria-hidden') !== 'true',
-  );
-}
-
-let listening = false;
-function onKeyDown(e: KeyboardEvent) {
-  const top = stack[stack.length - 1];
-  if (!top) return;
-  if (e.key === 'Escape') {
-    e.preventDefault();
-    e.stopPropagation();
-    top.onEscape();
-    return;
-  }
-  if (e.key === 'Tab') {
-    const panel = top.panel.current;
-    if (!panel) return;
-    const items = focusables(panel);
-    if (items.length === 0) {
-      e.preventDefault();
-      panel.focus();
-      return;
-    }
-    const first = items[0]!;
-    const last = items[items.length - 1]!;
-    const active = document.activeElement as HTMLElement | null;
-    const inside = active && panel.contains(active);
-    if (e.shiftKey && (active === first || !inside)) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && (active === last || !inside)) {
-      e.preventDefault();
-      first.focus();
-    }
-  }
-}
-function onFocusIn(e: FocusEvent) {
-  const top = stack[stack.length - 1];
-  const panel = top?.panel.current;
-  if (!panel) return;
-  const target = e.target as Node | null;
-  if (target && !panel.contains(target)) {
-    (focusables(panel)[0] ?? panel).focus();
-  }
-}
-function ensureListening() {
-  if (listening) return;
-  listening = true;
-  document.addEventListener('keydown', onKeyDown, true);
-  document.addEventListener('focusin', onFocusIn);
-}
+/** 열린 층(대화상자·드로어·팝오버) 개수(테스트·디버그용) */
+export const openDialogCount = openLayerCount;
 
 export interface DialogProps {
   open: boolean;
@@ -81,7 +14,7 @@ export interface DialogProps {
   title: ComponentChildren;
   children?: ComponentChildren;
   footer?: ComponentChildren;
-  size?: 'sm' | 'md' | 'lg' | 'full';
+  size?: 'sm' | 'md' | 'lg';
   /** 바깥(배경)을 누르면 닫기. 기본 true */
   closeOnBackdrop?: boolean;
   /** false면 ESC·배경·닫기 버튼으로 닫을 수 없다(진행 중 작업 등) */
@@ -93,7 +26,8 @@ export interface DialogProps {
 }
 
 /**
- * 모달 대화상자. 포커스를 안에 가두고, ESC로 닫히며, 닫히면 열기 전 포커스로 돌아간다.
+ * 모달 대화상자 — **확인(삭제 등)과 선택기에만** 쓴다(docs/05 4장). 상세 정보는 Drawer.
+ * 포커스를 안에 가두고, ESC로 닫히며, 닫히면 열기 전 포커스로 돌아간다.
  * 중첩하면 맨 위 것만 ESC에 반응한다. 폰 화면에서는 아래에서 올라오는 시트로 보인다.
  */
 export function Dialog(props: DialogProps) {
@@ -121,16 +55,14 @@ function DialogInner({
 
   // 화면에 붙자마자(그리기 전) 스택에 올린다. useEffect면 열린 직후 누른 ESC가 바깥 대화상자로 간다.
   useLayoutEffect(() => {
-    ensureListening();
     const previous = document.activeElement as HTMLElement | null;
-    const entry: StackEntry = {
-      id,
+    const pop = pushLayer({
       panel,
+      modal: true,
       onEscape: () => {
         if (dismissRef.current) closeRef.current();
       },
-    };
-    stack.push(entry);
+    });
     // 처음 포커스: 지정 요소 → 본문 → 아래 버튼 → 닫기 버튼(제목 옆 도움말 아이콘은 건너뜀: 툴팁이 저절로 열리지 않게)
     const p = panel.current;
     const pick = (sel: string) =>
@@ -145,8 +77,7 @@ function DialogInner({
       p;
     target?.focus();
     return () => {
-      const i = stack.indexOf(entry);
-      if (i >= 0) stack.splice(i, 1);
+      pop();
       if (previous && previous.isConnected) previous.focus();
     };
   }, []);

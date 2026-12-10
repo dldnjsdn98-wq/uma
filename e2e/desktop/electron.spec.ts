@@ -32,7 +32,7 @@ test('데스크톱 셸이 뜨고 메뉴 이동·새로고침 유지', async () =
     await win.evaluate(() => typeof (window as unknown as { require?: unknown }).require),
   ).toBe('undefined');
 
-  await win.getByRole('complementary').getByRole('link', { name: '설정' }).click();
+  await win.getByRole('banner').getByRole('link', { name: '설정' }).click();
   await expect(win.getByText('데스크톱 앱')).toBeVisible();
   await win.reload();
   await expect(win.getByRole('heading', { level: 1, name: '설정' })).toBeVisible();

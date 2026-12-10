@@ -9,33 +9,40 @@
 /** 서포트 돌파: 0~4, 모르면 null(계산은 풀돌 취급) */
 export type LimitBreak = 0 | 1 | 2 | 3 | 4 | null;
 
-/** 보유 변경분(초안 — T02가 확정) */
-export interface OwnershipDiff {
-  cards?: { id: string; owned: boolean }[];
-  supports?: { id: string; owned: boolean; limitBreak?: LimitBreak }[];
-}
+/** `@uma/storage` media 저장소의 이미지 id(T10이 만든다). */
+export type MediaId = string;
 
 /** 화면 이동용 경로(해시 라우트). 예: '/factors' */
 export type RoutePath = string;
 
+/** 형식은 docs/06-모듈-API.md 4장을 따른다. `unknown`은 소유 작업이 확정할 자리. */
 export type IntentMap = {
-  /** 목표 전환(미래 대회를 목표로). 받는 쪽: goal — T06 */
-  'goal.setActive': { payload: { goalId: string }; result: void };
+  /** 목표 전환(미래 대회를 목표로). 받는 쪽: goal — T06 (race 형식은 T06이 확정) */
+  'goal.setActive': { payload: { goalId: string } | { race: unknown }; result: void };
   /** 보유·돌파 반영. 받는 쪽: collection — T02 */
-  'collection.applyOwnership': { payload: { diff: OwnershipDiff }; result: { applied: number } };
-  /** 인자 개체 등록. 받는 쪽: factors — T12 (factors 형식은 T12가 확정) */
+  'collection.applyOwnership': {
+    payload: { cards: string[]; supports: { id: string; limitBreak: LimitBreak }[] };
+    result: { added: number; changed: number };
+  };
+  /** 사진 보유 등록으로 넘기기. 받는 쪽: import — T03 */
+  'imports.openWithImages': { payload: { images: MediaId[] }; result: void };
+  /** 인자 개체 등록. 받는 쪽: factors — T12 (FactorEntry 형식은 T12가 확정) */
   'factors.addIndividual': {
-    payload: { images?: Blob[]; factors?: unknown };
-    result: { id: string };
+    payload: { images?: MediaId[]; factors?: unknown[]; source: string };
+    result: { individualId: string };
   };
   /** 영수증 합치기로 넘기기. 받는 쪽: receipts — T11 */
-  'receipts.openWithImages': { payload: { images: Blob[]; returnTo?: RoutePath }; result: void };
-  /** 힌트 → 구입 후보. 받는 쪽: skill-budget — T13 (hints 형식은 T13이 확정) */
-  'skillBudget.importCandidates': { payload: { hints: unknown[] }; result: void };
-  /** 새로 육성할 개체의 인자작 덱 설계. 받는 쪽: deck — T07 (plan 형식은 T07이 확정) */
-  'deck.designFor': { payload: { plan: unknown }; result: void };
-  /** 사진 보유 등록으로 넘기기. 받는 쪽: import — T03 */
-  'imports.openWithImages': { payload: { images: Blob[] }; result: void };
+  'receipts.openWithImages': {
+    payload: { images: MediaId[]; returnTo?: RoutePath };
+    result: { composite?: MediaId };
+  };
+  /** 힌트 → 구입 후보. 받는 쪽: skill-budget — T13 */
+  'skillBudget.importCandidates': {
+    payload: { hints: { skillId: string; hintLv: number }[] };
+    result: void;
+  };
+  /** 새로 육성할 개체의 인자작 덱 설계. 받는 쪽: deck — T07 */
+  'deck.designFor': { payload: { cardId: string; targetSkills?: string[] }; result: void };
 
   /** 샘플: T00 계약 시연용(features/_example). 실제 기능은 쓰지 않는다. */
   '_example.echo': { payload: { text: string }; result: { text: string; at: string } };

@@ -14,6 +14,7 @@ export default defineFeature({
   icon: 'flask',
   order: 900,
   route: '/example',
+  nav: { group: 'tools' },
   Page: lazyPage(() => import('./ExamplePage.tsx')),
   storage: [memoStore],
   backup: storeBackupSlice(getStorage, { id: '_example', title: '샘플 메모', stores: [memoStore] }),

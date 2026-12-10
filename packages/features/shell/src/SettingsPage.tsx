@@ -1,6 +1,14 @@
 import type { ComponentChildren } from 'preact';
 import { persisted, usePlatform } from '@uma/runtime';
-import { applyTheme, HelpIcon, Segmented, Switch, toast, type ThemeMode } from '@uma/ui';
+import {
+  HelpIcon,
+  PageHeader,
+  Segmented,
+  Switch,
+  toast,
+  type Density,
+  type ThemeMode,
+} from '@uma/ui';
 import { settingsStore } from './settings.ts';
 
 const settings = persisted(settingsStore);
@@ -16,11 +24,11 @@ function Row({
 }) {
   return (
     <div class="shell-settings__row">
-      <div class="shell-settings__label">
-        <span>{label}</span>
-        {help && <HelpIcon>{help}</HelpIcon>}
-      </div>
-      <div>{children}</div>
+      <span class="shell-settings__label">
+        {label}
+        {help && <HelpIcon label={`${label} 도움말`}>{help}</HelpIcon>}
+      </span>
+      {children}
     </div>
   );
 }
@@ -31,56 +39,71 @@ export default function SettingsPage() {
   const save = (patch: Partial<typeof s>) =>
     settings
       .update((c) => ({ ...c, ...patch }))
-      .catch(() => toast.error('설정을 저장하지 못했습니다'));
+      .catch(() => toast.error('설정을 저장하지 못했어요'));
 
   return (
-    <div class="shell-settings">
-      <section class="uma-card">
-        <h2 class="shell-settings__heading">화면</h2>
-        <Row label="테마">
-          <Segmented<ThemeMode>
-            label="테마"
-            value={s.theme}
-            onChange={(theme) => {
-              applyTheme(theme);
-              void save({ theme });
-            }}
-            items={[
-              { value: 'system', label: '시스템' },
-              { value: 'light', label: '밝게', icon: 'sun' },
-              { value: 'dark', label: '어둡게', icon: 'moon' },
-            ]}
-          />
-        </Row>
-        <Row
-          label="미출시 카드 포함"
-          help="한국 서버 출시 전이거나 출시일을 모르는 카드도 목록에 보입니다."
-        >
-          <Switch
-            label={<span class="uma-visually-hidden">미출시 카드 포함</span>}
-            checked={s.includeUnreleased}
-            onChange={(v) => void save({ includeUnreleased: v })}
-          />
-        </Row>
-        <Row label="개발 중 기능 보기" help="아직 완성되지 않은 메뉴를 보입니다.">
-          <Switch
-            label={<span class="uma-visually-hidden">개발 중 기능 보기</span>}
-            checked={s.showPreview}
-            onChange={(v) => void save({ showPreview: v })}
-          />
-        </Row>
-      </section>
-      <section class="uma-card">
-        <h2 class="shell-settings__heading">정보</h2>
-        <Row label="실행 형태">
-          {platform.kind === 'desktop'
-            ? '데스크톱 앱'
-            : platform.kind === 'android'
-              ? '안드로이드 앱'
-              : '웹'}
-        </Row>
-        <Row label="버전">{platform.info.appVersion}</Row>
-      </section>
-    </div>
+    <>
+      <PageHeader title="설정" />
+      <div class="shell-settings">
+        <section>
+          <h2 class="uma-section-title">화면</h2>
+          <Row label="테마">
+            <Segmented<ThemeMode>
+              label="테마"
+              value={s.theme}
+              onChange={(theme) => void save({ theme })}
+              items={[
+                { value: 'system', label: '시스템' },
+                { value: 'light', label: '밝게', icon: 'sun' },
+                { value: 'dark', label: '어둡게', icon: 'moon' },
+              ]}
+            />
+          </Row>
+          <Row label="밀도" help="조밀하게 하면 한 화면에 행이 더 많이 보여요">
+            <Segmented<Density>
+              label="밀도"
+              value={s.density}
+              onChange={(density) => void save({ density })}
+              items={[
+                { value: 'comfortable', label: '기본' },
+                { value: 'compact', label: '조밀' },
+              ]}
+            />
+          </Row>
+          <Row
+            label="미출시 카드 포함"
+            help="한국 서버 출시 전이거나 출시일을 모르는 카드도 보여요"
+          >
+            <Switch
+              label={<span class="uma-visually-hidden">미출시 카드 포함</span>}
+              checked={s.includeUnreleased}
+              onChange={(v) => void save({ includeUnreleased: v })}
+            />
+          </Row>
+          <Row label="개발 중 기능">
+            <Switch
+              label={<span class="uma-visually-hidden">개발 중 기능</span>}
+              checked={s.showPreview}
+              onChange={(v) => void save({ showPreview: v })}
+            />
+          </Row>
+        </section>
+        <section>
+          <h2 class="uma-section-title">정보</h2>
+          <Row label="실행 형태">
+            <span class="shell-settings__value">
+              {platform.kind === 'desktop'
+                ? '데스크톱 앱'
+                : platform.kind === 'android'
+                  ? '안드로이드 앱'
+                  : '웹'}
+            </span>
+          </Row>
+          <Row label="버전">
+            <span class="shell-settings__value uma-num">{platform.info.appVersion}</span>
+          </Row>
+        </section>
+      </div>
+    </>
   );
 }

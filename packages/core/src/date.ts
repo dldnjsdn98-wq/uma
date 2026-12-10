@@ -27,3 +27,14 @@ export function kstStamp(at: Date | number = Date.now()): string {
   const iso = new Date(ms + KST_OFFSET_MS).toISOString();
   return `${iso.slice(0, 10).replaceAll('-', '')}-${iso.slice(11, 13)}${iso.slice(14, 16)}`;
 }
+
+/**
+ * 한국 서버 출시 여부. 출시일이 없으면(미확인) 미출시로 본다(APP-04).
+ * today는 보통 `@uma/runtime`의 `todayKst.value`를 넘긴다(자정에 갱신).
+ */
+export function isReleased(
+  krDate: IsoDate | null | undefined,
+  today: IsoDate = kstDate(),
+): boolean {
+  return !!krDate && krDate <= today;
+}

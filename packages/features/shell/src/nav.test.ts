@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FeatureModule } from '@uma/schema';
-import { resolveRoute, visibleFeatures } from './nav.ts';
+import { activeMenuId, menuFeatures, menuSections, resolveRoute, routableFeatures } from './nav.ts';
 
 const Page = () => null;
 const m = (id: string, over: Partial<FeatureModule> = {}): FeatureModule => ({
@@ -16,44 +16,59 @@ const web = { has: () => false };
 const desktop = { has: (c: string) => c === 'screenCapture' };
 
 const all = [
-  m('collection', { order: 1 }),
-  m('training', { order: 2, requires: ['screenCapture'] }),
-  m('future', { order: 3, preview: true }),
-  m('settings', { order: 99, nav: 'footer' }),
+  m('home', { order: 0 }),
+  m('collection', { order: 20, nav: { group: 'prepare' } }),
+  m('goal', { order: 10, nav: { group: 'prepare' } }),
+  m('training', { order: 50, nav: { group: 'train' }, requires: ['screenCapture'] }),
+  m('factors', { order: 60, nav: { group: 'train' } }),
+  m('receipts', { order: 61, nav: { hidden: true, parent: 'factors' } }),
+  m('future', { order: 80, nav: { group: 'tools' }, preview: true }),
+  m('settings', { order: 999, nav: { hidden: true } }),
 ];
 
-describe('visibleFeatures', () => {
-  it('웹판은 requires를 못 채운 메뉴를 숨긴다', () => {
-    expect(visibleFeatures(all, { platform: web, showPreview: false }).map((x) => x.id)).toEqual([
+describe('메뉴', () => {
+  it('웹판은 requires를 못 채운 기능을, 기본 설정은 preview를 숨긴다', () => {
+    expect(menuFeatures(all, { platform: web, showPreview: false }).map((x) => x.id)).toEqual([
+      'home',
+      'goal',
       'collection',
-      'settings',
+      'factors',
     ]);
-    expect(visibleFeatures(all, { platform: desktop, showPreview: true }).map((x) => x.id)).toEqual(
-      ['collection', 'training', 'future', 'settings'],
-    );
+    expect(
+      routableFeatures(all, { platform: desktop, showPreview: true }).map((x) => x.id),
+    ).toContain('receipts');
+  });
+  it('그룹으로 묶고 빈 그룹은 뺀다', () => {
+    const s = menuSections(menuFeatures(all, { platform: web, showPreview: false }));
+    expect(s.map((x) => x.label)).toEqual([null, '준비', '육성']);
+    expect(s[1]!.items.map((x) => x.id)).toEqual(['goal', 'collection']);
   });
 });
 
 describe('resolveRoute', () => {
   const f = { platform: web, showPreview: false, lastRoute: null };
-  it('/는 마지막 화면, 없으면 첫 주 메뉴로', () => {
-    expect(resolveRoute('/', all, f)).toEqual({ kind: 'redirect', to: '/collection' });
+  it('/는 마지막 화면, 없으면 첫 메뉴', () => {
+    expect(resolveRoute('/', all, f)).toEqual({ kind: 'redirect', to: '/home' });
     expect(resolveRoute('/', all, { ...f, lastRoute: '/settings' })).toEqual({
       kind: 'redirect',
       to: '/settings',
     });
-    // 마지막 화면이 지금 숨겨진 기능이면 무시
     expect(resolveRoute('/', all, { ...f, lastRoute: '/training' })).toEqual({
       kind: 'redirect',
-      to: '/collection',
+      to: '/home',
     });
   });
-  it('하위 경로를 넘긴다', () => {
+  it('하위 경로, 메뉴에 없는 기능도 열린다', () => {
     const r = resolveRoute('/collection/supports', all, f);
     expect(r.kind === 'page' && r.subpath).toBe('supports');
+    expect(resolveRoute('/receipts', all, f).kind).toBe('page');
   });
   it('쓸 수 없는 기능·없는 화면', () => {
     expect(resolveRoute('/training', all, f).kind).toBe('unavailable');
     expect(resolveRoute('/nope', all, f).kind).toBe('notFound');
+  });
+  it('메뉴에 없는 화면은 부모 메뉴를 강조', () => {
+    expect(activeMenuId(resolveRoute('/receipts', all, f))).toBe('factors');
+    expect(activeMenuId(resolveRoute('/goal', all, f))).toBe('goal');
   });
 });

@@ -71,18 +71,41 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 | 3 | dependency-cruiser가 기능 간 import, domain의 DOM 사용을 잡음(실패 예시) | ✅ `tools/lint-tests/boundaries.test.ts`: fixtures의 위반 파일을 dependency-cruiser·ESLint가 잡는지 확인 |
 | 4 | Toast 연속 호출, Dialog 중첩·ESC 단위 테스트 | ✅ `ui/src/components/Toast.test.tsx`, `Dialog.test.tsx` (+ E2E 중첩 ESC) |
 | 5 | CI가 PR에서 lint·test·build | ✅ `.github/workflows/ci.yml`: lint·format·typecheck·test·build + E2E(xvfb) |
-| 6 | 토큰·컴포넌트 목록 `packages/ui/README.md`(스크린샷) | ✅ `packages/ui/docs/*.png`, `pnpm ui:screenshots`로 다시 찍음 |
+| 6 | 토큰·컴포넌트 목록 `packages/ui/README.md`(스크린샷) | ✅ 05 문서 기준으로 다시 만듦. `#/ui-gallery` 라이트·다크·폰 캡처 `packages/ui/docs/*.png`(`pnpm ui:screenshots`) |
+| + | 05 UI 전면 개편 반영(2026-12-10 총괄 요청) | 🟨 **사용자 스타일 확정 대기**(05 문서 9장). 아래 열린 질문 4 |
 
 ## 열린 질문
 
 1. **다른 기능 상태 읽기 경로**(총괄 확인 필요): 3.2의 "소유 패키지의 selector로만 읽는다"를 "다른 기능은 그 기능의 `src/selectors.ts`(`@uma/feature-<id>/selectors`)만 import할 수 있다"로 구현했다. dependency-cruiser가 그 밖의 기능 간 import를 막는다. 이 방식으로 확정할지.
-2. **intent payload 초안**: `intents.ts`의 기존 7개는 payload를 객체로 감쌌고(`{ goalId }`, `{ diff }`, `{ images: Blob[] }` 등), 형식을 모르는 부분(`factors`, `hints`, `plan`)은 `unknown`으로 뒀다. 각 소유 작업(T02·T07·T11·T12·T13)이 계약 변경 PR로 확정하면 된다.
+2. ~~intent payload 초안~~ → 해결: `intents.ts`를 `docs/06-모듈-API.md` 4장 형식으로 맞췄다(`MediaId` = string 자리 표시, T10이 확정). 형식을 아직 정할 수 없는 부분(`race`, `factors`)만 `unknown`으로 남겼다.
 3. **T01과 이름 맞추기**: 루트 `pnpm build:data`는 `@uma/tool-build-data` 패키지의 `build` 스크립트를 부른다. `tools/build-data/package.json`, `packages/data/package.json`은 이름만 있는 빈 파일이고, `packages/schema/package.json`은 `./data`, `./data/*` exports와 zod 의존성을 미리 열어 뒀다. T01이 이 이름을 그대로 쓰면 충돌이 없다.
+
+4. **UI 스타일 확정**(사용자): `#/ui-gallery` 캡처(`packages/ui/docs/gallery-*.png`, `drawer-*`, `palette-*`, `phone-*`)를 보고 색·글꼴·밀도를 확정해 주세요. 확정 전까지 기능 화면 작업은 시작하지 않는다(05 문서 9장).
+5. **글꼴 번들**: 05 문서는 SUIT Variable(OFL)을 정했지만, 폰트 파일 배포는 T01이 확인한다. 그때까지 토큰은 SUIT → Pretendard → 시스템 폰트 순서로 두고 파일은 넣지 않았다. 그래서 캡처는 시스템 대체 글꼴로 보인다.
+6. **Table 가상 스크롤**: 05 문서 4·7장이 요구하지만, 행이 많은 실제 데이터가 아직 없어서 이번에는 넣지 않았다. 처음 필요한 작업(T02 보유·T05 스킬)에서 `Table`에 추가할지 정해 주세요.
 
 ## 결정 기록
 
+### UI 전면 개편(05 문서 반영, 2026-12-10)
+
+- **시각 언어**: 05 문서 5장의 색(Paper·Surface·Ink·Rail·Muted·Brass, 라이트·다크 hex 그대로)을 쓴다. 인자 색은 정보 전용이고, 상태색(청록·주황·자홍)은 인자 색과 겹치지 않게 따로 뒀다. 주요 버튼은 잉크 배경이고, 선택·현재·핵심 숫자만 황동이다. 그라데이션은 없다.
+- **토큰 이름을 바꿨다**: `--uma-color-*` 대신 `--uma-paper`·`--uma-ink`·`--uma-rail`·`--uma-brass`처럼 소재 이름을 쓴다. 간격은 4/8/12/16/24/32/48, 모서리는 4/8/12, 글자는 12~40 일곱 단계, 굵기는 400/600/800이다. 밀도 두 단계는 `[data-density="compact"]`로 정했다.
+- **아이콘**: 직접 그린 SVG를 버리고 `lucide-preact`(ISC)로 바꿨다. 선 굵기는 1.5px다. `IconName` 목록을 메뉴(05 3장)에 맞춰 다시 짰다(계약 변경).
+- **FeatureModule 계약 변경**: `nav`를 `'main'|'footer'|'hidden'`에서 05 문서의 `{ group?, hidden?, parent? }`로 바꿨다. 그룹은 `prepare`·`plan`·`train`·`tools`이고, 그룹이 없으면 맨 위(홈)에 둔다. 명령 팔레트용 `commands?: CommandSource`를 추가했다(`Command`·`CommandSource` 타입은 schema에 있다).
+- **셸 배치**: 접이식 사이드바(그룹 라벨, 접힘 상태 저장, 활성 항목은 황동 표시), 상단 바(목표 칩·검색·⚙만), 명령 팔레트(Ctrl/⌘+K), 폰 하단 탭 4개 + 더보기로 바꿨다. 화면 제목은 셸이 아니라 각 기능이 `PageHeader`로 그린다. 설정은 메뉴에서 빼고 상단 바 ⚙에서 연다.
+- **설정 store v2**: `density`·`sidebarCollapsed`를 추가했다. v1→v2 마이그레이션은 실제 store 첫 사례다.
+- **추가 컴포넌트**: Input·SearchInput·Select·Checkbox·Field, Chip·ChipGroup, Popover, Drawer(비모달 상세 패널), CommandPalette, ImageCard(+돌파 마름모), Stat, Skeleton, Collapsible, PageHeader, Panel, Kbd, Chart, ThemeProvider·useDensity. 대표 요소로 **CourseRail**(코스 레일)과 **PedigreeLines**(혈통서 괄호선)를 넣었다. Card(일반 카드)는 지웠다. 카드는 이미지에만 쓰고, 일반 면은 `Panel`로 바꿨다.
+- **떠 있는 층 스택 통합**(`layers.ts`): Dialog·Drawer·Popover·CommandPalette가 같은 스택을 써서 ESC는 맨 위 층만 닫는다. 포커스 가두기는 모달(Dialog·팔레트)만 한다.
+- **EmptyState**: 설명 문단(`description`)을 없앴다. 한 줄 + 동작 버튼만 둔다(05 6장).
+- **갤러리**: 별도 `gallery.html` 대신 앱 안 화면 `features/ui-gallery`(`#/ui-gallery`, 메뉴 없음)로 옮겼다. `?theme=`로 저장하지 않고 미리 볼 수 있다. 출시 전(T18)에 등록표에서 뺀다.
+- **작업 중 고친 버그**: 그래프·코스 레일이 좁은 드로어에서 글자까지 같이 줄어드는 문제는 실제 너비를 재서 그리게 고쳤다. 선택기가 처음 그려질 때 페이지 전체를 스크롤하던 문제(`scrollIntoView`)는 목록 안에서만 스크롤하게 고쳤다. 드로어가 열릴 때 포커스가 첫 요소가 아닌 패널로 가던 문제도 고쳤다.
+- **API 대장**: `docs/06-모듈-API.md`의 core·schema·platform·storage·ui 줄을 실제 이름으로 고치고 상태를 "구현"으로 바꿨다. 대장에 없던 `@uma/runtime` 절을 추가했다. 대장에서 계획했던 이름(`registerStores`·`repo`·`logger`·`kstNow`)은 실제 API(`startFeatures`가 store 등록, `persisted`·`keyedStore`, `createLogger`, `kstDate`)로 바꿔 적었다.
+- 05 문서 7장 중 `Table` 가상 스크롤은 미룬다(열린 질문 6).
+
+### 첫 판(T00 기본)
+
 - **패키지 추가**: 02-3.1에 없는 `packages/runtime`(기능이 쓰는 실행 도구: intent 버스 인스턴스, 해시 라우터, store 시그널 `persisted`, `lazyPage`, `todayKst`, `startFeatures`)과 `packages/app`(등록표 + 부트스트랩)을 만들었다. 기능은 셸을 import할 수 없어서 버스·라우터를 셸 밖에 두어야 했고, 웹·데스크톱(·안드로이드)이 등록표를 같이 쓰도록 `app`으로 뺐다. 셸은 이 둘을 써서 레이아웃·메뉴·설정만 맡는다.
-- **FeatureModule 필드 추가**(02-3.2 대비): `nav`(main/footer/hidden), `preview`(개발 중 기능), `HeaderWidget`(헤더 "현재 목표" 자리, goal용), `setup`(시작 훅). `Page`는 `lazyPage(() => import(...))`로 지연 로딩한다. 시작 시 `validateFeatures`가 id·route·store 이름(`<id>` 또는 `<id>.*`)·backup.id·intent 접두어를 검사한다.
+- **FeatureModule 필드 추가**(02-3.2 대비): `nav`(→ UI 개편에서 `{ group, hidden, parent }`로 바뀜), `preview`(개발 중 기능), `HeaderWidget`(상단 바 "현재 목표" 자리, goal용), `setup`(시작 훅). `Page`는 `lazyPage(() => import(...))`로 지연 로딩한다. 시작 시 `validateFeatures`가 id·route·store 이름(`<id>` 또는 `<id>.*`)·backup.id·intent 접두어를 검사한다.
 - **store 등록 범위**: 플랫폼에서 숨겨진 기능의 store도 모두 등록한다(PC↔폰 백업 호환). intent·setup은 쓸 수 있는 기능만.
 - **IndexedDB 구조 고정**: DB `uma-gongbang`, object store `records`(키 `[store, key]`)·`meta`(버전) 2개. 기능이 store를 추가해도 DB 버전을 올리지 않는다. 마이그레이션은 "도착 버전"을 키로 하는 동기 순수 함수 체인이고(트랜잭션 안에서 실행), 빠진 단계는 `defineStore`가 바로 거부한다. 저장 버전이 앱보다 높으면 `StoreVersionError`.
 - **백업 수집기**: `collectBackup`/`restoreBackup`(형식·버전을 먼저 모두 확인, 실패 시 아무것도 바꾸지 않음)과 media 없는 기능용 `storeBackupSlice`를 만들었다. ZIP 묶기·풀기와 화면은 T02.
@@ -93,4 +116,4 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - **schema 파일 배치**: 문서의 `packages/schema/intents.ts` 경로에 맞춰 schema는 `src/` 없이 패키지 루트에 둔다.
 - **샘플 기능**은 메뉴에 보이게 두고(완료 기준 1) 출시 전(T18)에 등록표에서 뺀다.
 - **버전**: TypeScript 6.0(typescript-eslint가 <6.1 지원), Preact 10.29(11은 테스트 도구 호환을 확인하지 않음), Vite 8, Vitest 5, Electron 45, electron-vite 6, Playwright 1.63, zod 4, Node 22.
-- **폰트**: 시스템 한글 폰트 스택(Pretendard 우선, 번들하지 않음). T01 라이선스 확인 뒤 결정.
+- **폰트**: (개편 후) SUIT → Pretendard → 시스템 순서이고 번들하지 않는다. T01 라이선스 확인 뒤 결정.

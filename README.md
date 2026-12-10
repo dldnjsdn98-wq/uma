@@ -7,7 +7,7 @@
 
 ```bash
 pnpm install
-pnpm dev:web         # 웹판 http://localhost:5173 (UI 갤러리: /gallery.html)
+pnpm dev:web         # 웹판 http://localhost:5173 (UI 갤러리: #/ui-gallery, Ctrl+K → "UI 갤러리")
 pnpm dev:desktop     # 데스크톱 앱(리눅스 root 컨테이너에서는 apps/desktop에서 `pnpm exec electron-vite dev --noSandbox`)
 pnpm test            # 단위 테스트(Vitest)
 pnpm lint            # ESLint + 의존 규칙(dependency-cruiser)
@@ -23,7 +23,7 @@ pnpm ui:screenshots  # packages/ui/docs 스크린샷 다시 찍기(먼저 pnpm b
 ```
 apps/web, apps/desktop     진입점(플랫폼 구현만 다름) → packages/app
 packages/app               기능 등록표(registry.ts) + 부트스트랩
-packages/features/*        기능 패키지(FeatureModule 하나씩). shell = 레이아웃·설정, _example = 샘플
+packages/features/*        기능 패키지(FeatureModule 하나씩). shell = 레이아웃·설정·명령 팔레트, _example = 샘플, ui-gallery = 디자인 시스템 갤러리
 packages/runtime           기능이 쓰는 실행 도구: intent 버스, 라우터, store 시그널, lazyPage
 packages/ui                디자인 시스템(토큰·컴포넌트)
 packages/storage           IndexedDB store·마이그레이션·백업 수집
@@ -41,6 +41,8 @@ packages/data, schema/data, tools/build-data   데이터(T01)
 [packages/features/_example/README.md](packages/features/_example/README.md)를 본다. 요약: 폴더 복사 → `FeatureModule` 수정 → `packages/app/src/registry.ts`에 한 줄 추가.
 
 ## 계약 문서
+
+공개 API 대장: [docs/06-모듈-API.md](docs/06-모듈-API.md). UI 원칙: [docs/05-UI-디자인-원칙.md](docs/05-UI-디자인-원칙.md).
 
 | 계약                                     | 문서                                                         |
 | ---------------------------------------- | ------------------------------------------------------------ |

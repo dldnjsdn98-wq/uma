@@ -2,6 +2,7 @@ import { matchText } from '@uma/core';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 import { Icon } from './Icon.tsx';
+import { scrollWithin } from './scroll.ts';
 
 export interface PickerOption<V extends string = string> {
   value: V;
@@ -63,11 +64,7 @@ export function Picker<V extends string>({
   useEffect(() => {
     if (autoFocus) inputRef.current?.focus();
   }, []);
-  useEffect(() => {
-    listRef.current
-      ?.querySelector<HTMLElement>(`[data-index="${active}"]`)
-      ?.scrollIntoView?.({ block: 'nearest' });
-  }, [active]);
+  useEffect(() => scrollWithin(listRef.current, active), [active]);
 
   const choose = (o: PickerOption<V> | undefined) => {
     if (!o || o.disabled) return;
@@ -128,7 +125,7 @@ export function Picker<V extends string>({
 
   return (
     <div class={`uma-picker${mode === 'popover' ? ' uma-picker--popover' : ''}`}>
-      <div class="uma-picker__search">
+      <div class="uma-search">
         <Icon name="search" />
         <input
           ref={inputRef}

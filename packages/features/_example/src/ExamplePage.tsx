@@ -6,6 +6,8 @@ import {
   Button,
   Dialog,
   HelpIcon,
+  PageHeader,
+  Input,
   Pagination,
   Picker,
   ProgressBar,
@@ -36,7 +38,7 @@ function StoreDemo() {
   const save = async () => {
     await memo.set({ text, count: m.count + 1, updatedAt: new Date().toISOString() });
     draft.value = null;
-    toast.success('저장했습니다');
+    toast.success('저장됨');
   };
   return (
     <div class="example-stack">
@@ -44,12 +46,11 @@ function StoreDemo() {
         <span>
           메모 <HelpIcon>새로고침해도 남습니다(store: _example.memo, v2).</HelpIcon>
         </span>
-        <input
-          class="uma-input"
+        <Input
           data-testid="memo-input"
           value={text}
           maxLength={500}
-          onInput={(e) => (draft.value = (e.target as HTMLInputElement).value)}
+          onChange={(v) => (draft.value = v)}
         />
       </label>
       <div class="example-row">
@@ -57,9 +58,7 @@ function StoreDemo() {
           저장
         </Button>
         <Badge>저장 {m.count}회</Badge>
-        {m.updatedAt && (
-          <Badge tone="primary">{new Date(m.updatedAt).toLocaleString('ko-KR')}</Badge>
-        )}
+        {m.updatedAt && <Badge tone="brass">{new Date(m.updatedAt).toLocaleString('ko-KR')}</Badge>}
       </div>
     </div>
   );
@@ -92,7 +91,7 @@ function ComponentsDemo() {
   return (
     <div class="example-stack">
       <div class="example-row">
-        <Button onClick={() => toast.show('첫 번째 알림')}>토스트</Button>
+        <Button onClick={() => toast.show('반영됨')}>토스트</Button>
         <Button onClick={() => toast.error('실패 예시')}>오류 토스트</Button>
         <Button onClick={() => (outer.value = true)}>대화상자</Button>
       </div>
@@ -140,7 +139,15 @@ export default function ExamplePage({ subpath }: FeaturePageProps) {
     ? (subpath as TabId)
     : 'store';
   return (
-    <div class="uma-card">
+    <>
+      <PageHeader
+        title="샘플 기능"
+        actions={
+          <Button variant="primary" icon="plus" onClick={() => toast.show('샘플 동작')}>
+            추가
+          </Button>
+        }
+      />
       <Tabs<TabId>
         label="샘플"
         value={tab}
@@ -155,6 +162,6 @@ export default function ExamplePage({ subpath }: FeaturePageProps) {
         {tab === 'intent' && <IntentDemo />}
         {tab === 'components' && <ComponentsDemo />}
       </Tabs>
-    </div>
+    </>
   );
 }
