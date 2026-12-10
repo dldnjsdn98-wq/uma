@@ -2,7 +2,7 @@
 
 | 상태 | 선행 작업 | 명세 | 작업 브랜치 |
 |---|---|---|---|
-| 🟨 리뷰 | T03 (T00 Platform) | CAP-01~07, IMP 변경 상자 | `feat/t04-screen-capture` |
+| 🟨 리뷰 ([PR #16](https://github.com/dldnjsdn98-wq/uma/pull/16)) | T03 (T00 Platform) | CAP-01~07, IMP 변경 상자 | `feat/t04-screen-capture` |
 
 **시작 문구** (새 채팅에 붙여 넣기)
 
