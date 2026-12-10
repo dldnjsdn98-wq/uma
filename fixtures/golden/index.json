@@ -16,6 +16,11 @@
       "sha256": "252530ff05c11f65c5fcb5b44add19224b713be9777580788471c992de1c2aa7"
     },
     {
+      "file": "mckp-hanshin.json",
+      "bytes": 128612,
+      "sha256": "ce885acfd70eb1818ea36a3451345b696bdd8d6e3f9046ecd90a4b46d2313bc7"
+    },
+    {
       "file": "balanced-deck.json",
       "bytes": 11854,
       "sha256": "5e82329265faf6b93900a1a9fcce5dc88deec5a7357fa33905d81778f95f1780"

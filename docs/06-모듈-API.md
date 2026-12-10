@@ -177,7 +177,7 @@
 | `domain/lineage` | 트리 유틸, `evaluateTree(tree, profile)`, `validateOwnership(tree)` | T09 | 계획 |
 | `domain/lineage-search` | `searchLineage(input, { budgetMs, onProgress })` | T09 | 계획 |
 | `domain/factors` | `parseFactorText(s)`, `judgeIndividual(ind, criteria)`, `goalScore(ind, profile)` | T12 | 계획 |
-| `domain/budget` | `parsePurchaseScreen(lines)`, `cost(skill, hintLv, discount)`, `optimizeBudget(cands, pt, profile)` | T13 | 계획 |
+| `domain/budget` | 해석 `parsePurchaseScreen(text \| lines, skills \| NameDictionary) => PurchaseRead[]`(한 줄 여러 스킬·아래 줄 숫자 분배, 같은 이름은 `options`)·`buildNameDictionary`·`normalizeSkillName`·`joinOcrRows(ocrLines)`(2열 조각을 가로줄로) / 비용 `hintCost(base, hintLv, discount)`·`purchaseCost(self, lower[], discount)`(상위 단계 = 자기 + 아직 사지 않은 하위)·`costCheck`·`HINT_DISCOUNT`·`STATUS_DISCOUNTS`·`MAX_POINTS` / 준비 `prepareCandidates(rows: BudgetRow[], { skills, profile, discount }) => Candidate[]`(가치 = 목표 프로필 score, 습득 같은 계열 차감, 제외 사유 `ExcludeReason` 코드)·`autoCost` / 배분 `optimizeBudget(items, points, BalanceTargets \| null) => { ok, items, cost, value, remaining, excluded, why: PickReason('required'\|'recovery'\|'acceleration'\|'value'), balance, balanceMet } \| { ok: false, error: OptimizeError }`(계열 배타 MCKP, 균형 끄면 현행과 동일) / 묶음 `planBudget(rows, points, { skills, profile, discount, balance }) => { candidates, result, report: BalanceResult }`·`balanceTargets(profile, ownedIds)`·`ownedSkillIds` | T13 | 구현 |
 | `domain/income` | `expandIncome(data, state, {from,to}, resolve) => IncomeEntry[]`(기간 (from, to]), `sumIncome`, `incomeByCategory`, `incomeTimeline`, `ruleDates`, `resolveReward`, `futureDateResolver(estimate?)`, `addRes`·`subRes`·`ZERO`·`RESOURCE_KEYS`, `IncomeState`·`DEFAULT_INCOME_STATE`, 날짜 `addDays`·`diffDays`·`dayNumber` | T14 | 구현 |
 | `domain/gacha` | `GachaModel`(`exactModel`, `monteCarloModel(runs, seed)`), `exactPullDistribution(rule, copies)`·`monteCarloPullDistribution` → `{cdf, mean, median, p90, max}`, `successProbability(dist, pulls)`, `pullsFromBudget`, `copiesNeeded`, `planOdds`, `allocationTable`, `seededRandom` | T14 | 구현 |
 | `domain/future-plan` | `projectBalances(base, holdings, banners, plans, income, opts) => BannerProjection[]`, `plannedJewels`, `summarizePlan`, `balanceSeries`, `projectionOptions(rules)`, `BannerPlan`·`EMPTY_PLAN`·`PlanBanner` | T14 | 구현 |
@@ -195,7 +195,7 @@
 | `imports.openWithImages` | `{ images: MediaId[] }` | `void` | imports(T03, `#/import/photo`로 이동, media를 `imports:<사진 id>`로 retain·사용 후 release) | 구현 |
 | `factors.addIndividual` | `{ images?: MediaId[], factors?: FactorEntry[], source }` | `{ individualId }` | factors | 구현(타입) |
 | `receipts.openWithImages` | `{ images: MediaId[], returnTo? }` | `{ composite?: MediaId }` | receipts | 구현(타입) |
-| `skillBudget.importCandidates` | `{ hints: { skillId, hintLv }[] }` | `void` | skill-budget | 구현(타입) |
+| `skillBudget.importCandidates` | `{ hints: { skillId, hintLv }[], owned?: string[], points?: number, mode?: 'merge' \| 'replace', open?: boolean }` | `{ added, updated, unknown: string[] }` | skill-budget | 구현(T13, 계약 변경). `hintLv` = 누적 힌트 레벨(T01b 이벤트 보상 "힌트 LV+n"의 합, 0~5). 힌트 행은 확인된 행으로 들어가고 비용은 힌트 Lv·상태 할인으로 계산. 같은 스킬은 큰 Lv. `owned`는 습득 표시(상위 단계 비용에서 하위 빠짐), `points`는 보유 Pt, `replace`는 기존 후보를 비움, `open: false`면 화면 이동 없음(추천은 `budgetPlan`). `unknown` = 데이터에 없거나 구입 불가(비용 없음) id |
 | `deck.designFor` | `{ cardId, targetSkills?: string[] }` | `void` | deck | 구현(타입) |
 
 ## 5. 공개 시그널·selector (읽기 전용)
@@ -212,6 +212,7 @@
 | `ownership` (`@uma/feature-collection/selectors`) | `{ hasCard(id), hasSupport(id), supportLB(id), level(id), all() => { cards: Set, ssr: Map }, ready: ReadonlySignal<boolean> }` | collection(T02) | 구현 |
 | `activeGoalProfile`, `goalProfileStatus`(`'none'\|'loading'\|'ready'\|'error'`), `goalList`(`{ id, name, active }[]`) | `ReadonlySignal`(`@uma/feature-goal/selectors`). 프로필은 목표 전환 직후·계산 중 `null` | goal(T06) | 구현 |
 | `factorIndividuals.selectors` | `{ list(), byId(id), scored(profile) }` | factors(T12) | 계획 |
+| `budgetPlan` (`@uma/feature-skill-budget/selectors`) | `ReadonlySignal<BudgetPlanSummary \| null>` 읽기 전용 computed: `{ goalId, points, error: OptimizeError \| null, picks: { skillId, name, cost, why: 'required'\|'recovery'\|'acceleration'\|'value' }[], cost, remaining, balance: { kind: 'recovery'\|'acceleration', required, actual, met }[], balanceMet, excluded }`. 스킬 데이터를 아직 불러오지 않았으면 null(intent를 보내면 불러옴) | skill-budget(T13) | 구현 |
 | `screenCount` | `ReadonlySignal<number>` | screens(T10) | 구현 |
 | `futureEvents.upcoming`, `futureEvents.competitions` | `ReadonlySignal<{ event: FutureEvent, date, estimated }[]>`(한국 날짜순, 오늘 이후 / 그중 CM·LOH) | future(T14) | 구현 |
 
