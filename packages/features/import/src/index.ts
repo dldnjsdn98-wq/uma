@@ -1,10 +1,12 @@
 import { defineFeature } from '@uma/schema';
-import { lazyPage, navigate } from '@uma/runtime';
+import { getStorage, lazyPage, navigate } from '@uma/runtime';
+import { storeBackupSlice } from '@uma/storage';
+import { liveStore } from './live-store.ts';
 import { m } from './messages.ts';
 import { pendingMedia } from './pending.ts';
 
 /**
- * 가져오기(IMP): 사진 보유 등록, 보유목록 JSON. id는 intent 접두어(imports.)와 같아야 해서 'imports'. [게임 화면에서 가져오기]는 T04가 채운다.
+ * 가져오기(IMP·CAP): 게임 화면 실시간 인식(T04), 사진 보유 등록, 보유목록 JSON. id는 intent 접두어(imports.)와 같아야 해서 'imports'.
  * 메뉴에는 없고 보유 화면의 [가져오기] 버튼·명령 팔레트·intent로 연다(docs/05 3장).
  */
 export default defineFeature({
@@ -15,7 +17,17 @@ export default defineFeature({
   route: '/import',
   nav: { hidden: true, parent: 'collection' },
   Page: lazyPage(() => import('./ImportPage.tsx')),
+  storage: [liveStore],
+  backup: storeBackupSlice(getStorage, { id: 'imports', title: '가져오기', stores: [liveStore] }),
   commands: () => [
+    {
+      id: 'import.live',
+      title: m.command.live,
+      icon: 'activity',
+      group: '이동',
+      keywords: ['게임 화면', '실시간', '캡처', '녹화', '영상', '인자', '돌파'],
+      run: () => navigate('/import/live'),
+    },
     {
       id: 'import.photo',
       title: m.command.photo,

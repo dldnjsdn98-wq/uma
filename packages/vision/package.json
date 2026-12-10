@@ -10,7 +10,8 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@uma/core": "workspace:*"
+    "@uma/core": "workspace:*",
+    "@uma/schema": "workspace:*"
   },
   "devDependencies": {
     "vitest": "^5.1.2"

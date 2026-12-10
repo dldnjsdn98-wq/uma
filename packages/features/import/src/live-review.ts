@@ -1,0 +1,318 @@
+/**
+ * 게임 화면 인식 공통 검토 패널(CAP-07)의 상태(순수 함수).
+ *
+ * - 인식 사건(RecognitionEvent)을 key로 모아 대상(말·서포트·인자)별 행을 만든다. 같은 key가 다시 오면 갱신.
+ * - 선택: 사용자가 건드리지 않은 행은 "높은 일치도 자동 선택" 기준값으로 정한다. 건드린 행은 그대로 둔다.
+ * - 사용자가 고친 값(다른 후보·돌파·인자 이름·별)은 이후 사건이 와도 덮어쓰지 않는다.
+ * - 같은 id를 가리키는 행이 여럿이면(대안을 바꿔서) 반영할 때 하나로 합친다.
+ */
+import type {
+  CandidateAlternative,
+  FactorColor,
+  RecognitionEvent,
+  RgbaPixels,
+} from '@uma/schema/capture';
+import type { LimitBreak } from '@uma/schema';
+
+export type LiveTarget = 'cards' | 'supports' | 'factors';
+
+export interface OwnRow {
+  key: string;
+  target: 'cards' | 'supports';
+  alternatives: CandidateAlternative[];
+  /** 사용자가 고른 후보(없으면 대표) */
+  chosen?: string;
+  /** 인식한 돌파(서포트) */
+  limitBreakRead?: LimitBreak;
+  /** 사용자가 고친 돌파 */
+  limitBreakEdit?: LimitBreak;
+  thumb?: RgbaPixels;
+  seen: number;
+  /** 사용자가 정한 선택(없으면 자동 기준) */
+  pick?: boolean;
+  at: number;
+}
+
+export interface FactorRow {
+  key: string;
+  name: string | null;
+  stars: 1 | 2 | 3 | null;
+  color: FactorColor | null;
+  conflict: boolean;
+  votes: { name: number; stars: number; total: number };
+  raw: string[];
+  thumb?: RgbaPixels;
+  /** 사용자가 고친 값 */
+  edit?: { name?: string; stars?: 1 | 2 | 3 };
+  pick?: boolean;
+  at: number;
+}
+
+export interface LiveReview {
+  own: Map<string, OwnRow>;
+  factors: Map<string, FactorRow>;
+  /** 자동 선택 기준(일치도 0~1) */
+  threshold: number;
+  /** 다른 개체로 보인다는 알림이 왔는지(사용자가 닫을 때까지) */
+  individualChange: boolean;
+}
+
+export const DEFAULT_THRESHOLD = 0.5;
+
+export const emptyLive = (threshold = DEFAULT_THRESHOLD): LiveReview => ({
+  own: new Map(),
+  factors: new Map(),
+  threshold,
+  individualChange: false,
+});
+
+export const ownId = (r: OwnRow): string => r.chosen ?? r.alternatives[0]?.id ?? '';
+export const ownScore = (r: OwnRow): number =>
+  r.alternatives.find((a) => a.id === ownId(r))?.score ?? 0;
+export const ownLimitBreak = (r: OwnRow): LimitBreak =>
+  r.limitBreakEdit !== undefined ? r.limitBreakEdit : (r.limitBreakRead ?? null);
+
+export const factorName = (r: FactorRow): string | null => r.edit?.name ?? r.name;
+export const factorStars = (r: FactorRow): 1 | 2 | 3 | null => r.edit?.stars ?? r.stars;
+/** 고쳐서 확정했거나, 충돌 없이 이름·별이 정해졌으면 믿을 만함 */
+export const factorConfident = (r: FactorRow): boolean =>
+  !!factorName(r) && !!factorStars(r) && (!!r.edit || (!r.conflict && r.votes.name >= 2));
+
+export function isPicked(s: LiveReview, r: OwnRow | FactorRow): boolean {
+  if (r.pick !== undefined) return r.pick;
+  if ('target' in r) return ownScore(r) >= s.threshold;
+  return factorConfident(r);
+}
+
+export function applyEvent(s: LiveReview, e: RecognitionEvent): LiveReview {
+  if (e.type === 'individual-change') return { ...s, individualChange: true };
+  if (e.type === 'candidate') {
+    const own = new Map(s.own);
+    const prev = own.get(e.key);
+    const row: OwnRow = {
+      ...(prev ?? {}),
+      key: e.key,
+      target: e.target,
+      alternatives: e.alternatives,
+      seen: e.seen,
+      at: prev?.at ?? e.at,
+      ...(e.thumb ? { thumb: e.thumb } : prev?.thumb ? { thumb: prev.thumb } : {}),
+      ...(e.target === 'supports' ? { limitBreakRead: e.limitBreak ?? null } : {}),
+    };
+    // 고른 후보가 대안에서 사라지면 대표로 돌아간다
+    if (row.chosen && !row.alternatives.some((a) => a.id === row.chosen)) delete row.chosen;
+    own.set(e.key, row);
+    return { ...s, own };
+  }
+  if (e.type === 'factor') {
+    const factors = new Map(s.factors);
+    const prev = factors.get(e.key);
+    factors.set(e.key, {
+      ...(prev ?? {}),
+      key: e.key,
+      name: e.name,
+      stars: e.stars,
+      color: e.color,
+      conflict: e.conflict,
+      votes: e.votes,
+      raw: e.raw,
+      at: prev?.at ?? e.at,
+      ...(e.thumb ? { thumb: e.thumb } : prev?.thumb ? { thumb: prev.thumb } : {}),
+    });
+    return { ...s, factors };
+  }
+  return s;
+}
+
+const patchOwn = (s: LiveReview, key: string, patch: Partial<OwnRow>): LiveReview => {
+  const row = s.own.get(key);
+  if (!row) return s;
+  const own = new Map(s.own);
+  own.set(key, { ...row, ...patch });
+  return { ...s, own };
+};
+const patchFactor = (s: LiveReview, key: string, patch: Partial<FactorRow>): LiveReview => {
+  const row = s.factors.get(key);
+  if (!row) return s;
+  const factors = new Map(s.factors);
+  factors.set(key, { ...row, ...patch });
+  return { ...s, factors };
+};
+
+export function togglePick(s: LiveReview, key: string, on: boolean): LiveReview {
+  return s.own.has(key) ? patchOwn(s, key, { pick: on }) : patchFactor(s, key, { pick: on });
+}
+export const chooseCandidate = (s: LiveReview, key: string, id: string): LiveReview =>
+  patchOwn(s, key, { chosen: id, pick: true });
+export const editLimitBreak = (s: LiveReview, key: string, lb: LimitBreak): LiveReview =>
+  patchOwn(s, key, { limitBreakEdit: lb });
+export function editFactor(
+  s: LiveReview,
+  key: string,
+  edit: { name?: string; stars?: 1 | 2 | 3 },
+): LiveReview {
+  const row = s.factors.get(key);
+  if (!row) return s;
+  return patchFactor(s, key, { edit: { ...row.edit, ...edit }, pick: true });
+}
+export const setThreshold = (s: LiveReview, t: number): LiveReview => ({
+  ...s,
+  threshold: Math.min(1, Math.max(0, t)),
+});
+/** 대상 하나의 선택을 모두 켜거나 끈다 */
+export function pickAll(s: LiveReview, target: LiveTarget, on: boolean): LiveReview {
+  if (target === 'factors') {
+    const factors = new Map([...s.factors].map(([k, r]) => [k, { ...r, pick: on }]));
+    return { ...s, factors };
+  }
+  const own = new Map(
+    [...s.own].map(([k, r]) => [k, r.target === target ? { ...r, pick: on } : r]),
+  );
+  return { ...s, own };
+}
+
+/** 화면 순서(처음 본 순서) */
+export function rowsOf(s: LiveReview, target: 'cards' | 'supports'): OwnRow[] {
+  return [...s.own.values()].filter((r) => r.target === target).sort((a, b) => a.at - b.at);
+}
+export const factorRows = (s: LiveReview): FactorRow[] =>
+  [...s.factors.values()].sort((a, b) => a.at - b.at);
+
+/**
+ * 인자 평가로 보내는 항목. T12가 확정한 `factors.addIndividual`의 FactorEntryInput 모양
+ * (name, stars?, colorCategory?, raw?, confidence?, position?)에 맞춘 로컬 타입이다.
+ * `@uma/schema/factors`가 main에 들어오면 그 타입으로 바꾼다.
+ */
+export interface FactorEntryOut {
+  name: string;
+  stars: 1 | 2 | 3;
+  /** 버튼 색 분류 후보(청·적·녹·흰) */
+  colorCategory?: FactorColor;
+  /** 인식 원문(최다 순, ' / '로 연결) */
+  raw?: string;
+  /** 이름 표 비율(0~1). 사용자가 고쳤으면 1 */
+  confidence?: number;
+}
+
+export interface LivePayload {
+  cards: string[];
+  supports: { id: string; limitBreak: LimitBreak }[];
+  factors: FactorEntryOut[];
+  /** 대상별로 이 반영에 들어간 행 key(반영 뒤 이 행만 지운다) */
+  keys: Record<LiveTarget, string[]>;
+}
+
+/** 저장 형식 상한(live-store)과 맞춘다 */
+const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n) : t);
+
+/** 반영할 값: 선택한 행만, id 중복은 합친다(돌파는 큰 값, 모르면 아는 값) */
+export function payloadOf(s: LiveReview): LivePayload {
+  const cards = new Set<string>();
+  const supports = new Map<string, LimitBreak>();
+  const keys: LivePayload['keys'] = { cards: [], supports: [], factors: [] };
+  for (const r of s.own.values()) {
+    if (!isPicked(s, r)) continue;
+    const id = ownId(r);
+    if (!id) continue;
+    keys[r.target].push(r.key);
+    if (r.target === 'cards') cards.add(id);
+    else {
+      const lb = ownLimitBreak(r);
+      const prev = supports.get(id);
+      supports.set(
+        id,
+        prev === undefined || prev === null
+          ? lb
+          : lb === null
+            ? prev
+            : (Math.max(prev, lb) as LimitBreak),
+      );
+    }
+  }
+  const factors: FactorEntryOut[] = [];
+  const seen = new Set<string>();
+  for (const r of factorRows(s)) {
+    if (!isPicked(s, r)) continue;
+    const name = factorName(r);
+    const stars = factorStars(r);
+    if (!name || !stars) continue;
+    keys.factors.push(r.key);
+    // 추적이 끊겨 같은 카드가 두 행이 된 경우를 합친다(같은 이름·별)
+    const k = `${name}|${stars}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const raw = clip(r.raw.slice(0, 3).join(' / '), 200);
+    factors.push({
+      name: clip(name, 80),
+      stars,
+      ...(r.color ? { colorCategory: r.color } : {}),
+      ...(raw ? { raw } : {}),
+      confidence: r.edit?.name ? 1 : r.votes.total ? r.votes.name / r.votes.total : 0,
+    });
+  }
+  return {
+    cards: [...cards],
+    supports: [...supports].map(([id, limitBreak]) => ({ id, limitBreak })),
+    factors,
+    keys,
+  };
+}
+
+export interface LiveSummary {
+  cards: number;
+  supports: number;
+  /** 돌파를 아는 서포트 수 */
+  limitBreaks: number;
+  factors: number;
+}
+
+export function summaryOf(s: LiveReview): LiveSummary {
+  const p = payloadOf(s);
+  return {
+    cards: p.cards.length,
+    supports: p.supports.length,
+    limitBreaks: p.supports.filter((x) => x.limitBreak !== null).length,
+    factors: p.factors.length,
+  };
+}
+
+/** 반영한 행은 목록에서 뺀다(같은 화면을 계속 인식하면 다시 들어온다) */
+/**
+ * 반영한 행만 지운다(반영 중에 새로 들어오거나 바뀐 행, 이름이 없어 보내지 않은 행은 남긴다).
+ * keys는 반영할 때 payloadOf가 돌려준 것.
+ */
+export function clearApplied(s: LiveReview, keys: readonly string[]): LiveReview {
+  const done = new Set(keys);
+  const own = new Map([...s.own].filter(([k]) => !done.has(k)));
+  const factors = new Map([...s.factors].filter(([k]) => !done.has(k)));
+  return { ...s, own, factors };
+}
+
+export interface OwnershipLike {
+  cards: ReadonlySet<string>;
+  /** 보유 SSR → 돌파(null 미입력) */
+  ssr: ReadonlyMap<string, LimitBreak>;
+}
+
+export interface ChangeSummary {
+  /** 새로 보유에 들어갈 카드·서포트 수 */
+  added: number;
+  /** 이미 보유한 서포트 중 돌파가 바뀔 수(collection.applyOwnership 병합 규칙: 큰 값·미입력이면 채움) */
+  limitBreaks: number;
+  factors: number;
+}
+
+/** 반영 전 변경 요약(CAP-07): "보유 +12, 돌파 변경 3, 인자 28종" */
+export function changeSummary(p: LivePayload, owned: OwnershipLike): ChangeSummary {
+  let added = p.cards.filter((id) => !owned.cards.has(id)).length;
+  let limitBreaks = 0;
+  for (const { id, limitBreak } of p.supports) {
+    if (!owned.ssr.has(id)) {
+      added++;
+      continue;
+    }
+    const cur = owned.ssr.get(id) ?? null;
+    if (limitBreak !== null && (cur === null || limitBreak > cur)) limitBreaks++;
+  }
+  return { added, limitBreaks, factors: p.factors.length };
+}

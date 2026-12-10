@@ -37,6 +37,12 @@ const bridge: DesktopBridge = {
     choose: (kind) => ipcRenderer.invoke(IPC.foldersChoose, kind),
     open: (kind) => ipcRenderer.invoke(IPC.foldersOpen, kind),
   },
+  capture: {
+    listSources: () => ipcRenderer.invoke(IPC.captureList),
+    select: (id) => ipcRenderer.invoke(IPC.captureSelect, id),
+    remembered: () => ipcRenderer.invoke(IPC.captureRemembered),
+    forget: () => ipcRenderer.invoke(IPC.captureForget),
+  },
   folderWatch: {
     start: (onFiles) => {
       const listener = (_e: IpcRendererEvent, files: BridgeWatchedFile[]) => onFiles(files);

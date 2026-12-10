@@ -1,0 +1,341 @@
+import { describe, expect, it } from 'vitest';
+import type { LimitBreakSpec, ScreenProfile } from '@uma/schema/capture';
+import type { RgbaImage } from './image.ts';
+import { classifyScreen, detectGameArea, normRect, regionStats, selectProfile } from './screen.ts';
+import { limitBreakFromMarks, readLimitBreak, readLimitBreakNear } from './limit-break.ts';
+import { createTracker, estimateScroll, majorityVote, scrollSample } from './track.ts';
+import {
+  binarizeFactorName,
+  countStars,
+  factorColor,
+  findFactorCards,
+  findStarBands,
+} from './factor.ts';
+import { createFrameAnalyzer } from './analyzer.ts';
+import type { FeatureMatcher } from './orb.ts';
+
+type Rgb = [number, number, number];
+function canvas(w: number, h: number, rgb: Rgb = [250, 248, 242]): RgbaImage {
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) data.set([...rgb, 255], i * 4);
+  return { width: w, height: h, data };
+}
+function fill(img: RgbaImage, x: number, y: number, w: number, h: number, rgb: Rgb) {
+  for (let yy = Math.max(0, y); yy < Math.min(img.height, y + h); yy++)
+    for (let xx = Math.max(0, x); xx < Math.min(img.width, x + w); xx++)
+      img.data.set(rgb, (yy * img.width + xx) * 4);
+}
+/** 결정적 무늬(스크롤 추정용 텍스처) */
+function pattern(w: number, h: number, seed = 3): RgbaImage {
+  const img = canvas(w, h);
+  let s = seed;
+  const r = () => (s = (s * 1103515245 + 12345) >>> 0) / 2 ** 32;
+  for (let i = 0; i < 400; i++)
+    fill(
+      img,
+      Math.floor(r() * w),
+      Math.floor(r() * h),
+      4 + Math.floor(r() * 30),
+      3 + Math.floor(r() * 20),
+      [Math.floor(r() * 200), Math.floor(r() * 200), Math.floor(r() * 200)],
+    );
+  return img;
+}
+function window(src: RgbaImage, top: number, h: number): RgbaImage {
+  const out = canvas(src.width, h);
+  out.data.set(src.data.subarray(top * src.width * 4, (top + h) * src.width * 4));
+  return out;
+}
+
+const profile: ScreenProfile = {
+  id: 'p',
+  label: 'p',
+  aspect: 0.5,
+  tolerance: 0.03,
+  screens: [
+    {
+      kind: 'owned-cards',
+      probes: [{ at: [0, 0, 1, 0.05], color: [110, 190, 70], tolerance: 30 }],
+      list: [0, 0.1, 1, 0.8],
+    },
+    {
+      kind: 'support-list',
+      probes: [
+        { at: [0, 0, 1, 0.05], color: [110, 190, 70], tolerance: 30 },
+        { at: [0.4, 0.06, 0.2, 0.02], color: [240, 140, 40], tolerance: 30 },
+      ],
+    },
+  ],
+};
+
+describe('screen', () => {
+  it('detectGameArea는 검은 여백·테두리를 걷어 낸다', () => {
+    const img = canvas(300, 200, [10, 10, 12]);
+    fill(img, 100, 20, 100, 160, [200, 210, 220]);
+    fill(img, 120, 40, 20, 20, [20, 90, 30]);
+    expect(detectGameArea(img)).toEqual({ x: 100, y: 20, width: 100, height: 160 });
+    const full = canvas(50, 50, [200, 200, 200]);
+    expect(detectGameArea(full)).toEqual({ x: 0, y: 0, width: 50, height: 50 });
+  });
+  it('selectProfile은 허용 오차 안에서 가장 가까운 비율', () => {
+    const q = { ...profile, id: 'q', aspect: 0.46 };
+    expect(selectProfile([profile, q], 500, 1000)?.id).toBe('p');
+    expect(selectProfile([profile, q], 470, 1000)?.id).toBe('q');
+    expect(selectProfile([profile], 1000, 500)).toBeNull();
+  });
+  it('classifyScreen은 탐침이 모두 맞는 가장 구체적인 레이아웃', () => {
+    const img = canvas(200, 400);
+    const area = { x: 0, y: 0, width: 200, height: 400 };
+    expect(classifyScreen(img, area, profile).kind).toBe('other');
+    fill(img, 0, 0, 200, 20, [112, 188, 72]);
+    expect(classifyScreen(img, area, profile).kind).toBe('owned-cards');
+    fill(img, 80, 24, 40, 8, [238, 142, 44]);
+    expect(classifyScreen(img, area, profile).kind).toBe('support-list');
+    expect(classifyScreen(img, area, null).kind).toBe('other');
+  });
+  it('regionStats·normRect', () => {
+    const img = canvas(10, 10, [0, 0, 0]);
+    fill(img, 0, 0, 5, 10, [255, 255, 255]);
+    const s = regionStats(img, { x: 0, y: 0, width: 10, height: 10 });
+    expect(s.mean[0]).toBeCloseTo(127.5, 0);
+    expect(s.std).toBeGreaterThan(100);
+    expect(normRect([0.5, 0.5, 0.25, 0.1], { x: 10, y: 0, width: 100, height: 200 })).toEqual({
+      x: 60,
+      y: 100,
+      width: 25,
+      height: 20,
+    });
+  });
+});
+
+describe('readLimitBreak', () => {
+  const spec: LimitBreakSpec = {
+    first: [0.2, 1.1],
+    step: 0.2,
+    radius: 0.05,
+    count: 4,
+    lit: [[250, 200, 50]],
+    unlit: [[170, 170, 180]],
+    tolerance: 50,
+  };
+  const art = { x: 10, y: 10, width: 100, height: 130 };
+  const draw = (n: number) => {
+    const img = canvas(140, 180);
+    for (let i = 0; i < 4; i++)
+      fill(
+        img,
+        10 + 20 + i * 20 - 6,
+        10 + 143 - 6,
+        12,
+        12,
+        i < n ? [250, 200, 50] : [170, 170, 180],
+      );
+    return img;
+  };
+  it.each([0, 1, 2, 3, 4])('%i돌', (n) => {
+    expect(readLimitBreak(draw(n), art, spec).value).toBe(n);
+  });
+  it('모양이 틀리거나 색을 모르면 null', () => {
+    expect(limitBreakFromMarks([true, false, true, false])).toBeNull();
+    expect(limitBreakFromMarks([true, null, false, false])).toBeNull();
+    const img = draw(2);
+    fill(img, 10 + 80 - 6, 10 + 143 - 6, 12, 12, [20, 30, 200]);
+    expect(readLimitBreak(img, art, spec).value).toBeNull();
+    // 그림 밖으로 나가면 모름
+    expect(readLimitBreak(draw(2), { ...art, y: 100 }, spec).value).toBeNull();
+  });
+  it('조금 어긋난 자리도 근처를 찾아 읽는다', () => {
+    const off = { ...art, x: art.x + 6, y: art.y - 5 };
+    expect(readLimitBreak(draw(3), off, spec).value).toBeNull();
+    expect(readLimitBreakNear(draw(3), off, spec).value).toBe(3);
+  });
+});
+
+describe('estimateScroll', () => {
+  const list = pattern(240, 900);
+  it('아래·위 스크롤 양을 찾는다', () => {
+    const a = window(list, 100, 300);
+    const b = window(list, 160, 300);
+    const r = estimateScroll(
+      scrollSample(a, { x: 0, y: 0, width: 240, height: 300 }),
+      scrollSample(b, { x: 0, y: 0, width: 240, height: 300 }),
+    );
+    expect(r).toMatchObject({ dy: 60, ok: true });
+    expect(
+      estimateScroll(
+        scrollSample(b, { x: 0, y: 0, width: 240, height: 300 }),
+        scrollSample(a, { x: 0, y: 0, width: 240, height: 300 }),
+      ).dy,
+    ).toBe(-60);
+    expect(
+      estimateScroll(
+        scrollSample(a, { x: 0, y: 0, width: 240, height: 300 }),
+        scrollSample(a, { x: 0, y: 0, width: 240, height: 300 }),
+      ).dy,
+    ).toBe(0);
+  });
+  it('평평한 화면은 믿을 수 없음', () => {
+    const flat = scrollSample(canvas(240, 300), { x: 0, y: 0, width: 240, height: 300 });
+    expect(estimateScroll(flat, flat).ok).toBe(false);
+  });
+  it('축소 표본 배율', () => {
+    const s = scrollSample(canvas(480, 300), { x: 0, y: 0, width: 480, height: 300 });
+    expect(s.scale).toBe(0.5);
+    expect([s.width, s.height]).toEqual([240, 150]);
+  });
+});
+
+describe('tracker·majorityVote', () => {
+  it('반경 안이면 같은 key, 밖이면 새 key', () => {
+    const t = createTracker<string>(40, 'c');
+    const a = t.assign({ x: 100, y: 100 }, () => 'A');
+    const b = t.assign({ x: 110, y: 120 }, () => 'B');
+    const c = t.assign({ x: 300, y: 100 }, () => 'C');
+    expect([a.isNew, b.isNew, c.isNew]).toEqual([true, false, true]);
+    expect(b.track.key).toBe(a.track.key);
+    expect(b.track.seen).toBe(2);
+    expect(t.all().map((x) => x.data)).toEqual(['A', 'C']);
+    expect(t.find({ x: 500, y: 500 })).toBeNull();
+    t.clear();
+    expect(t.all()).toEqual([]);
+  });
+  it('다수결: null 무시, 과반 없으면 충돌', () => {
+    expect(majorityVote(['a', 'a', 'b', null])).toMatchObject({
+      value: 'a',
+      votes: 2,
+      total: 3,
+      conflict: false,
+    });
+    expect(majorityVote(['a', 'b'])).toMatchObject({ value: 'a', conflict: true });
+    expect(majorityVote([null, undefined])).toMatchObject({
+      value: null,
+      total: 0,
+      conflict: false,
+    });
+    expect(majorityVote([1, 2, 2]).tally).toEqual([
+      { value: 2, votes: 2 },
+      { value: 1, votes: 1 },
+    ]);
+  });
+});
+
+describe('factor cards', () => {
+  const GOLD: Rgb = [240, 190, 40];
+  /** 2열 인자 카드: 이름 띠(색) + 아래 가운데 별 */
+  function factorList(cards: { col: number; y: number; bg: Rgb; stars: number }[]) {
+    const img = canvas(600, 600);
+    for (const c of cards) {
+      const x = c.col * 300 + 20;
+      fill(img, x, c.y, 260, 80, c.bg);
+      // 이름 글씨처럼 짧은 막대
+      for (let i = 0; i < 6; i++)
+        fill(
+          img,
+          x + 40 + i * 25,
+          c.y + 12,
+          12,
+          18,
+          c.bg[0] > 200 && c.bg[2] > 200 ? [120, 70, 50] : [255, 255, 255],
+        );
+      for (let s = 0; s < 3; s++)
+        fill(
+          img,
+          c.col * 300 + 110 + s * 30,
+          c.y + 50,
+          18,
+          18,
+          s < c.stars ? GOLD : [200, 200, 205],
+        );
+    }
+    return img;
+  }
+  it('열별로 카드·별 수·색을 찾는다', () => {
+    const img = factorList([
+      { col: 0, y: 40, bg: [70, 130, 210], stars: 3 },
+      { col: 1, y: 40, bg: [215, 80, 110], stars: 1 },
+      { col: 0, y: 200, bg: [90, 175, 95], stars: 2 },
+      { col: 1, y: 200, bg: [240, 238, 232], stars: 2 },
+    ]);
+    const cards = findFactorCards(img, { x: 0, y: 0, width: 600, height: 600 }, 2);
+    expect(cards.map((c) => [c.column, c.stars, c.color, c.whiteText])).toEqual([
+      [0, 3, 'blue', true],
+      [1, 1, 'red', true],
+      [0, 2, 'green', true],
+      [1, 2, 'white', false],
+    ]);
+    expect(cards[0]!.name.y).toBeLessThan(90);
+    const bin = binarizeFactorName(img, cards[0]!.name, true);
+    expect(bin.width).toBe(cards[0]!.name.width * 2 + 20);
+    // 잉크(검정) 픽셀이 있다
+    let ink = 0;
+    for (let i = 0; i < bin.data.length; i += 4) if (bin.data[i] === 0) ink++;
+    expect(ink).toBeGreaterThan(100);
+  });
+  it('이름이 목록 위로 잘린 카드는 건너뛴다', () => {
+    const img = factorList([{ col: 0, y: -40, bg: [70, 130, 210], stars: 2 }]);
+    expect(findFactorCards(img, { x: 0, y: 0, width: 600, height: 600 }, 2)).toEqual([]);
+  });
+  it('색 규칙·별 줄', () => {
+    expect(factorColor([70, 130, 210])).toBe('blue');
+    expect(factorColor([215, 80, 110])).toBe('red');
+    expect(factorColor([90, 175, 95])).toBe('green');
+    expect(factorColor([230, 230, 230])).toBe('white');
+    const img = factorList([{ col: 0, y: 40, bg: [70, 130, 210], stars: 2 }]);
+    const col = { x: 0, y: 0, width: 300, height: 600 };
+    const bands = findStarBands(img, col);
+    expect(bands).toHaveLength(1);
+    expect(countStars(img, col, bands[0]!)).toBe(2);
+  });
+});
+
+describe('createFrameAnalyzer', () => {
+  const matcher: FeatureMatcher = {
+    async match(img) {
+      return {
+        groups: [
+          {
+            x: img.width / 2,
+            y: img.height / 2,
+            hits: [{ id: 'x', count: 9, ratio: 0.5, x: img.width / 2, y: img.height / 2 }],
+          },
+        ],
+        scale: 1,
+        keypoints: 0,
+      };
+    },
+    dispose() {},
+  };
+  it('판별·스크롤·영역 대조 좌표·프레임 해제', async () => {
+    const a = createFrameAnalyzer({ matcher, templates: async () => [], keep: 2 });
+    const list = pattern(200, 1200);
+    const frame = (top: number) => {
+      const img = canvas(200, 400);
+      fill(img, 0, 0, 200, 20, [110, 190, 70]);
+      const w = window(list, top, 320);
+      img.data.set(w.data, 40 * 200 * 4);
+      return img;
+    };
+    const f1 = await a.ingest(frame(0), { profiles: [profile] });
+    expect(f1).toMatchObject({
+      kind: 'owned-cards',
+      profileId: 'p',
+      scroll: null,
+      list: { x: 0, y: 40, width: 200, height: 320 },
+    });
+    const f2 = await a.ingest(frame(60), { profiles: [profile] });
+    expect(f2.scroll?.ok).toBe(true);
+    expect(Math.abs(f2.scroll!.dy - 60)).toBeLessThanOrEqual(2);
+    const g = await a.match(f2.id, { x: 0, y: 100, width: 200, height: 100 }, 'cards');
+    expect([g[0]!.x, g[0]!.y]).toEqual([100, 150]);
+    const thumb = await a.crop(f2.id, { x: 0, y: 0, width: 200, height: 100 }, 50);
+    expect([thumb.width, thumb.height]).toEqual([50, 25]);
+    await a.ingest(frame(120), { profiles: [profile] });
+    await expect(a.crop(f1.id, { x: 0, y: 0, width: 5, height: 5 })).rejects.toThrow();
+    // 수동 영역
+    const f4 = await a.ingest(frame(0), { profiles: [profile], manualArea: [0, 0, 0.5, 0.5] });
+    expect(f4.area).toEqual({ x: 0, y: 0, width: 100, height: 200 });
+    a.reset();
+    const f5 = await a.ingest(frame(0), { profiles: [profile] });
+    expect(f5.scroll).toBeNull();
+  });
+});

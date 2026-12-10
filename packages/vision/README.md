@@ -33,5 +33,30 @@ const { lines } = await ocr.recognize(rgba, { psm: 7, rect, signal }); // lines:
 | `RgbaImage`, `GrayImage`, `Rect`, `CropPercent`, `cropRect`, `toGray`, `cropRgba`, `resizeRgba`, `resampleRegion` | 이미지 버퍼 유틸                                                       |
 | `AbortError`, `resolveOpenCv`                                                                                     | 취소 오류, OpenCV 모듈 준비                                            |
 
+## 실시간 인식(T04)
+
+```ts
+import { createFrameAnalyzer, createPooledOrbMatcher } from '@uma/vision';
+const analyzer = createFrameAnalyzer({
+  matcher: createPooledOrbMatcher(cv),
+  templates: (kind) => load(kind),
+});
+const info = await analyzer.ingest(rgba, { profiles, manualArea: null }); // { id, area, profileId, kind, layout, list, scroll }
+await analyzer.match(info.id, rect, 'cards'); // 영역 대조(좌표는 프레임 기준). 게임 영역 폭 < 1000이면 확대 후 대조
+await analyzer.limitBreaks(info.id, arts, layout.limitBreak, 0.08); // 돌파 0~4 | null
+await analyzer.factorCards(info.id, info.list, 2); // 인자 카드(이름 영역·별·색) → factorNames로 OCR용 이진화
+analyzer.release(info.id);
+```
+
+| 공개 이름                                                                                                       | 설명                                                                                                           |
+| --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `detectGameArea`, `selectProfile`, `classifyScreen`, `probeMatches`, `regionStats`, `normRect`, `colorDistance` | 게임 영역 자동 자르기(어둡고 평평한 가장자리), 비율별 프로필, 탐침(평균색·질감) 판별                           |
+| `readLimitBreak`, `readLimitBreakNear`, `limitBreakFromMarks`                                                   | 돌파 마름모 색 판정(켜짐이 앞에서부터 이어져야 함, 아니면 null)                                                |
+| `scrollSample`, `estimateScroll`                                                                                | 목록 영역 축소 회색조 → 세로 이동량(에지 픽셀, 모호하면 ok:false)                                              |
+| `createTracker`, `majorityVote`                                                                                 | 목록 좌표 위치 추적(중복 제거), 다수결(null 무시, 과반 없으면 충돌)                                            |
+| `findFactorCards`, `findStarBands`, `countStars`, `factorColor`, `binarizeFactorName`, `isGold`                 | 인자 카드(현행 FAC-03 카드 단위 규칙)                                                                          |
+| `createPooledOrbMatcher`, `createLshIndex`, `hamming`                                                           | 실시간용 ORB 대조: 템플릿 기술자 LSH 색인(전수 비교 대비 약 20배 빠름), 위치는 homography로 투영한 템플릿 중심 |
+| `createFrameAnalyzer`, `MIN_GAME_WIDTH`                                                                         | 위를 묶은 프레임 분석기(프레임 id·최근 3장)                                                                    |
+
 - 테스트: 순수 부분은 `src/*.test.ts`. OpenCV·fixture를 쓰는 검증은 `tools/vision-check`(현행 대비 비교표 포함).
 - 이미지는 기기 안에서만 처리한다. 이 패키지는 네트워크·저장소를 쓰지 않는다.

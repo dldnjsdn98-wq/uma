@@ -35,7 +35,7 @@
 | `@uma/schema/data`: 미래시 `Resources`, `IncomeCategory`·`INCOME_CATEGORIES`, `RewardTable`·`RewardTableId`, `RewardSpec`, `PurchaseCondition`, `IncomeItem`, `IncomeRule`, `FutureIncomeFile`, `BannerKind`, `FutureBanner`·`FutureBannersFile`, `FutureEvent`·`FutureEventKind`·`FUTURE_EVENT_KINDS`·`FutureEventsFile`, `GachaPoolRule`·`GachaRulesFile` | 미래시 데이터 스키마(`future/{income,banners,events,gacha-rules}.json`). 날짜 해석: krDate → krEstimated → 격차 모델 | T14 | 구현 |
 | `@uma/schema/goal`(루트에서도 내보냄): 저장 `Goal`·`GoalTarget`(competition·race·custom)·`GoalPace`·`GoalAdjustments`(필수·제외·가중치)·`BalanceRule`(recovery·acceleration·diminishing·aptitude)·`SkillCategory`·`AptitudeTarget`(zod) / 결과 `GoalProfile`(`schemaVersion: 1`: goal·race·course·statProfile·recovery·valuator·skills·index·balance·adjustments)·`SkillValuation`(judgement·suitable·obtainable·category·lateAccel·recoveryPct·value·source·confidence·weight·score·grade·rank·zones·reasons)·`SkillGrade`·`SKILL_GRADES`·`GradeReason`·`CourseAnalysis`·`RecoveryEstimate`·`StatProfile`·`Span` | 목표 프로필 | T06 | 구현 |
 | `FactorIndividual`, `FactorEntry` | 인자 개체 | T12 | 계획 |
-| `Frame`, `ScreenKind`, `RecognitionEvent` | 화면 인식 | T04 | 계획 |
+| `@uma/schema/capture`: `Frame`(`index, at, width, height, pixels: FrameBitmap \| RgbaPixels`), `FrameSource`(`kind, label, frames(): AsyncIterable<Frame>, stop(), onEnded?`, 당겨 오는 방식), `FrameSourceKind`, `CaptureSourceInfo`, `ScreenKind`·`SCREEN_KINDS`(`owned-cards`·`support-list`·`support-detail`·`factor-detail`·`skill-purchase`·`other`), `RecognitionEvent`(`screen`·`candidate`·`factor`·`list-end`·`individual-change`), `CandidateAlternative`, `FactorColor`, `ScreenProfile`·`ScreenProfilesFile`·`ScreenLayout`·`ScreenProbe`·`LimitBreakSpec`·`NormRect`(zod), `isRgbaPixels` | 화면 인식 계약(DOM 타입 없음) | T04 | 구현 |
 
 ### `@uma/platform` (T00, 캡처 T04, 안드로이드 T19)
 
@@ -46,14 +46,14 @@
 | `platform.notify({ title, body? })` | `=> Promise<boolean>` | 시스템 알림 | 구현 |
 | `platform.window` | `{ setTitle(t), setAlwaysOnTop(on), minimize() }` | 창 기본 동작 | 구현 |
 | `platform.windows` | `{ openOverlay(route, opts), closeOverlay() }` | 오버레이 창(데스크톱·안드로이드) | 계획(T15) |
-| `platform.capture` | `{ listSources(), start(sourceId): FrameSource }` | 화면 캡처(T04·T19) | 계획(T04) |
+| `platform.capture?` | `{ picker: 'app'\|'browser', listSources() => CaptureSourceInfo[], start(sourceId?, { label? }) => FrameSource \| null, remembered() => string \| null, forget() }` | 게임 화면 캡처(읽기 전용, `has('screenCapture')`). 데스크톱: main `desktopCapturer` 목록 → `bridge.capture.select(id)`가 한 번(15초) 허락 → `getDisplayMedia`를 `setDisplayMediaRequestHandler`가 그 창으로, 창 이름 기억(`desktop-config.json`). 웹: `getDisplayMedia`가 있으면(PC 브라우저) 능력 켬. `streamFrameSource(stream, opts)`, `DISPLAY_MEDIA_CONSTRAINTS`, `isCaptureCancel`. 안드로이드는 T19 | 구현(T04) |
 | `platform.folders?` | `{ get() => AppFolders, choose('data'\|'backup'\|'screenshots') => AppFolders \| null, open('data'\|'backup'\|'logs'\|'screenshots') }`, `AppFolders = { data, pendingData?, backup \| null, logs, screenshots \| null }` | 데스크톱 폴더 위치 설정·열기. 대화상자로 고른 폴더만 허용, 취소는 `null`. 데이터 폴더는 다시 시작할 때 옮긴다(원본 유지). main의 `getFolder(kind)`로 T02가 백업 경로를, T10b가 스크린샷 경로를 읽는다 | 구현(T17, screenshots T10b) |
 | `platform.folderWatch?` | `{ start(onFiles: (files: File[]) => void) => stop }` | `folders.screenshots` 폴더 **바로 아래**(하위 폴더·링크 제외) 새 `.png`·`.jpg`·`.jpeg`·`.webp`, 30MB 이하, 크기 안정 뒤 알림. 경로 없이 이름·바이트·수정 시각만. 기준 시각(처음 켠 때·폴더 바꾼 때·끈 때, 알릴 때마다 올림) 이전 파일은 알리지 않는다. capability `folderWatch`(데스크톱만) | 구현(T10b) |
 | `platform.backupFolder?` | `{ write(name, data: Blob), list() => { name, modifiedAt }[], remove(name) }` | `folders.backup`으로 설정된 폴더 **바로 아래 `.zip`만** 쓰기·목록·지우기(경로 인자 없음). capability `backupFolder`. 폴더 미설정이면 오류 메시지에 `BACKUP_FOLDER_UNSET`(`isBackupFolderUnset(e)`). main은 `registerBackupFolderIpc(handle, resolveBackupDir)`(`getFolder('backup')`에 연결, T17의 보낸 쪽 검사 `handle`로 등록) | 구현 |
 | `platform.updater?` | `{ status() => UpdateStatus, onStatus(cb) => off, check(), getChannel(), setChannel('stable'\|'beta'), installAndRestart() }`, `UpdateStatus.state = idle\|unsupported\|checking\|latest\|downloading\|ready\|error` | 자동 업데이트. 설치본에서만 있다(capability `autoUpdate`). 확인은 시작 10초 뒤·6시간마다, 받은 업데이트는 종료 때 설치 | 구현(T17) |
 | `createWebPlatform(opts?)`, `createElectronPlatform(bridge)`, `detectPlatform(opts?)` | `=> Platform` | 구현 고르기. 기능 코드는 `@uma/runtime`의 `usePlatform()` | 구현 |
 | `pickFiles(opts)`, `downloadBlob(blob, name)` | 웹 헬퍼 | 같은 파일 재선택 가능 | 구현 |
-| `@uma/platform/bridge`: `DesktopBridge`, `IPC`, `BRIDGE_ARG` | 계약 | Electron preload ↔ main. T17: `packaged`, `update.*`, `folders.*`, appVersion은 main `app.getVersion()`. T10b: `folderWatch.start(cb)`(`IPC.folderWatchStart`·`Stop`·`Files`) | 구현 |
+| `@uma/platform/bridge`: `DesktopBridge`, `IPC`, `BRIDGE_ARG` | 계약 | Electron preload ↔ main. T17: `packaged`, `update.*`, `folders.*`, appVersion은 main `app.getVersion()`. T10b: `folderWatch.start(cb)`(`IPC.folderWatchStart`·`Stop`·`Files`). T04: `capture.{listSources, select, remembered, forget}`, `IPC.capture*` | 구현 |
 
 ### `@uma/storage` (T00 골격, 백업 ZIP T02, media T10)
 
@@ -136,6 +136,7 @@
 | `WorkerError`, `isAbort(e)`, `WorkerLike`, `ToWorker`·`FromWorker` | | 프로토콜 타입 | 구현 |
 | `createTemplateLoader({ assetBase, fetch?, cache? })`, `cacheStorageBinCache()` | `.load(kind) => { templates, sha256, downloaded }` | ORB 템플릿 로딩: 메모리 + Cache Storage(binSha256), 재다운로드 없음 | 구현 |
 | `@uma/workers/vision`: `visionWorker()`, `absoluteAssetBase(base)`, `VisionApi` | `call('matchOwnership' \| 'stitch' \| 'warmup', …)` | OpenCV.js 비전 Worker(앱 전체 하나). 진행률 `{ stage: 'engine' \| 'templates' \| 'match', done?, total? }` | 구현 |
+| `@uma/workers/vision`: `frameAnalyzerClient(assetBase, signal?)`, `VisionApi.frame*`(`frameIngest`·`frameMatch`·`frameLimitBreaks`·`frameFactorCards`·`frameFactorNames`·`frameCrop`·`frameRelease`·`frameReset`), `FrameIngestArgs` | `@uma/capture` `FrameAnalyzerPort` 모양 | 실시간 인식(T04): ImageBitmap을 Worker로 이전, 판별·스크롤·LSH ORB·돌파·인자 카드는 Worker(OffscreenCanvas)에서. 프레임은 최근 3장만 | 구현(T04) |
 | `@uma/workers/ocr`: `ocrEngine(assetBase)`, `disposeOcr()` | `=> OcrEngine` | tesseract.js + 동봉 kor 데이터(`assets/ocr/`), 인스턴스 재사용 | 구현 |
 | `ENGINE_LICENSES` | `{ name, license, path }[]` | 동봉 엔진 라이선스(설정 > 정보) | 구현 |
 
@@ -148,19 +149,26 @@
 | `stitch(inputs, opts)` / `planStitch` / `renderStitch` | `inputs: { image, crop }[] => { order, seams[{ cut }], draws, width, height, resultCrop, image } \| { ok: false, code, images? }` | 이어붙이기(640px 순서 → 원본 ±5px 정밀, 헤더·푸터 유지). `STITCH_ERROR_MESSAGES`. (T11 추가) `opts.order`(수동 순서)·`opts.cuts`(이음매별 잘라 낼 원본 높이, null = 자동) → `seams[k].manual` | 구현 |
 | `matchOverlap`, `checkSequencePair`, `orderScreens`, `sampleScreen`, `groupByPosition` | | 하위 단계(현행 규칙) | 구현 |
 | `RgbaImage`, `GrayImage`, `Rect`, `CropPercent`, `cropRect`, `toGray`, `cropRgba`, `resizeRgba`, `AbortError` | | 이미지 버퍼 유틸 | 구현 |
-| `classifyScreen(frame, profiles)` | `=> ScreenKind` | 화면 종류 판별(T04) | 계획 |
-| `readLimitBreak(tile)` | `=> 0..4 \| null` | 서포트 돌파 아이콘(T04) | 계획 |
-| `createTracker()`, `majorityVote(reads)` | | 프레임 간 추적·다수결(T04) | 계획 |
+| `detectGameArea(img)`, `selectProfile(profiles, w, h)`, `classifyScreen(img, area, profile) => { kind, layout }`, `probeMatches`, `regionStats`, `normRect`, `colorDistance` | | 게임 영역 자동 자르기·프로필·화면 종류 판별(T04) | 구현 |
+| `readLimitBreak(img, art, spec)`, `readLimitBreakNear(img, art, spec, slack)`, `limitBreakFromMarks` | `=> { value: 0..4 \| null, marks }` | 서포트 돌파 마름모(T04) | 구현 |
+| `createTracker(radius)`, `majorityVote(reads, key?)`, `scrollSample`, `estimateScroll(prev, cur)` | | 위치 추적·다수결(null 무시, 과반 없으면 conflict)·스크롤 이동량(T04) | 구현 |
+| `findFactorCards(img, list, columns)`, `findStarBands`, `countStars`, `factorColor`, `binarizeFactorName`, `isGold` | | 인자 카드(이름 영역·별·색, T04) | 구현 |
+| `createPooledOrbMatcher(cv, params?)`, `createLshIndex(data, rows, opts?)`, `hamming` | `FeatureMatcher` | 실시간용 ORB(템플릿 LSH 색인, 위치 = homography 투영 중심). T03 `createOrbMatcher`는 그대로 | 구현 |
+| `createFrameAnalyzer({ matcher, templates, keep? }) => FrameAnalyzer`, `FrameInfo`, `IngestOptions`, `MIN_GAME_WIDTH` | `ingest`·`match`·`limitBreaks`·`factorCards`·`factorNames`·`crop`·`release`·`reset` | 프레임 분석기(Worker·Node 공용, T04) | 구현 |
 
 ### `@uma/capture` (T04, 안드로이드 T19)
 
 | 공개 이름 | 형태 | 설명 | 상태 |
 |---|---|---|---|
-| `FrameSource` | `{ frames(): AsyncIterable<Frame>, stop() }` | 창 캡처·화면 공유·영상·이미지·안드로이드 | 계획 |
-| `createSampler(source, { fps, skipSimilar })` | | 샘플링 | 계획 |
-| `ScreenRecognizer` | `{ kind, recognize(frame, ctx) => RecognitionEvent[] }` | 화면별 인식기 계약 | 계획 |
-| `registerRecognizer(r)` | | 인식기 등록 | 계획 |
-| `loadScreenProfiles()` | | 해상도·비율별 레이아웃(데이터) | 계획 |
+| `FrameSource`, `Frame`, `ScreenKind`, `RecognitionEvent` … | `@uma/schema/capture` 재수출 | 창 캡처·화면 공유(`platform.capture`)·영상·이미지·안드로이드(T19) | 구현 |
+| `createSampler(source, { fps, skipSimilar, threshold, keepAliveMs, signature })`, `rgbaSignature`, `signatureDistance`, `defaultSignature` | `=> { frames(), stats }` | 프레임 시각 기준 fps, 16×16 서명으로 비슷한 프레임 건너뜀(닫음) | 구현 |
+| `arraySource(frames, opts)`, `imageFileSource(files)`, `videoFileSource(file, { fps })` | `=> FrameSource` | 메모리 RGBA / 이미지 / 녹화 영상(CAP-06, seek) | 구현 |
+| `ScreenRecognizer` | `{ id, kinds: ScreenKind[], recognize(frame: AnalyzedFrame, ctx: RecognizerContext) => Promise<RecognitionEvent[]>, finish?(at) }` | 화면별 인식기 계약. `ctx = { analyzer: FrameAnalyzerPort, ocr, signal, options: { factorNames? } }` | 구현 |
+| `createRecognizerRegistry()`, `recognizers`, `registerRecognizer(id, factory)`, `registerDefaultRecognizers(registry)` | | 등록(세션마다 factory로 새 인스턴스). 기본 3종: `ownershipRecognizer('cards'\|'supports')`, `factorRecognizer()` | 구현 |
+| `createCapturePipeline({ source, analyzer, profiles, registry, ocr?, sampler?, recognizer?, manualArea?, onEvent, beforeIngest?, onFrame? })` | `=> { run(), pause(), resume(), stop(), paused, stats }` | 판별 → 인식기 → 사건. 한 번에 한 프레임 | 구현 |
+| `FrameAnalyzerPort`, `localAnalyzer(analyzer)` | | 분석기 손잡이(Worker 클라이언트 / Node) | 구현 |
+| `loadScreenProfiles(raw?)` | `=> ScreenProfile[]` | `profiles/default.json`(비율별 레이아웃 데이터, 합성 기준 초안) | 구현 |
+| `createNameDictionary(names)`, `factorKey`, `fixTrailingSymbol`, `cleanOcrText`, `editDistance`, `matchScore`, `alternativesOf`, `addRange`, `subtractRanges` | | 인자 이름 보정(○·◎·× 보존)·일치도·구간 도우미 | 구현 |
 
 ## 3. 계산 패키지 `@uma/domain` (하위 경로 export, 전부 순수 함수)
 
@@ -178,7 +186,7 @@
 | `domain/lineage` | 트리 유틸, `evaluateTree(tree, profile)`, `validateOwnership(tree)` | T09 | 계획 |
 | `domain/lineage-search` | `searchLineage(input, { budgetMs, onProgress })` | T09 | 계획 |
 | `domain/factors` | `parseFactorText(s)`, `judgeIndividual(ind, criteria)`, `goalScore(ind, profile)` | T12 | 계획 |
-| `domain/budget` | `parsePurchaseScreen(lines)`, `cost(skill, hintLv, discount)`, `optimizeBudget(cands, pt, profile)` | T13 | 계획 |
+| `domain/budget` | 해석 `parsePurchaseScreen(text \| lines, skills \| NameDictionary) => PurchaseRead[]`(한 줄 여러 스킬·아래 줄 숫자 분배, 같은 이름은 `options`)·`buildNameDictionary`·`normalizeSkillName`·`joinOcrRows(ocrLines)`(2열 조각을 가로줄로) / 비용 `hintCost(base, hintLv, discount)`·`purchaseCost(self, lower[], discount)`(상위 단계 = 자기 + 아직 사지 않은 하위)·`costCheck`·`HINT_DISCOUNT`·`STATUS_DISCOUNTS`·`MAX_POINTS` / 준비 `prepareCandidates(rows: BudgetRow[], { skills, profile, discount }) => Candidate[]`(가치 = 목표 프로필 score, 습득 같은 계열 차감, 제외 사유 `ExcludeReason` 코드)·`autoCost` / 배분 `optimizeBudget(items, points, BalanceTargets \| null) => { ok, items, cost, value, remaining, excluded, why: PickReason('required'\|'recovery'\|'acceleration'\|'value'), balance, balanceMet } \| { ok: false, error: OptimizeError }`(계열 배타 MCKP, 균형 끄면 현행과 동일) / 묶음 `planBudget(rows, points, { skills, profile, discount, balance }) => { candidates, result, report: BalanceResult }`·`balanceTargets(profile, ownedIds)`·`ownedSkillIds` | T13 | 구현 |
 | `domain/income` | `expandIncome(data, state, {from,to}, resolve) => IncomeEntry[]`(기간 (from, to]), `sumIncome`, `incomeByCategory`, `incomeTimeline`, `ruleDates`, `resolveReward`, `futureDateResolver(estimate?)`, `addRes`·`subRes`·`ZERO`·`RESOURCE_KEYS`, `IncomeState`·`DEFAULT_INCOME_STATE`, 날짜 `addDays`·`diffDays`·`dayNumber` | T14 | 구현 |
 | `domain/gacha` | `GachaModel`(`exactModel`, `monteCarloModel(runs, seed)`), `exactPullDistribution(rule, copies)`·`monteCarloPullDistribution` → `{cdf, mean, median, p90, max}`, `successProbability(dist, pulls)`, `pullsFromBudget`, `copiesNeeded`, `planOdds`, `allocationTable`, `seededRandom` | T14 | 구현 |
 | `domain/future-plan` | `projectBalances(base, holdings, banners, plans, income, opts) => BannerProjection[]`, `plannedJewels`, `summarizePlan`, `balanceSeries`, `projectionOptions(rules)`, `BannerPlan`(선택 `ownedLimitBreak`)·`EMPTY_PLAN`·`PlanBanner`(선택 `targets`) | T14 | 구현 |
@@ -196,7 +204,7 @@
 | `imports.openWithImages` | `{ images: MediaId[] }` | `void` | imports(T03, `#/import/photo`로 이동, media를 `imports:<사진 id>`로 retain·사용 후 release) | 구현 |
 | `factors.addIndividual` | `{ images?: MediaId[], factors?: FactorEntry[], source }` | `{ individualId }` | factors | 구현(타입) |
 | `receipts.openWithImages` | `{ images: MediaId[], returnTo? }` | `{ composite?: MediaId }` | receipts(T11, `#/receipts`로 이동, media를 `receipts:<작업 id>`로 retain. **결과 Promise는 사용자가 [보내기]·[돌아가기]를 누를 때 끝난다(총괄 확정, 보내는 쪽은 await하지 않아도 된다)**: [보내기] = `{ composite }`, [돌아가기]·삭제 = `{}`. 앱 재시작 뒤 [보내기]는 `returnTo?receiptComposite=<id>`로 이동. 합성본은 작업이 소유하니 받는 쪽이 retain) | 구현 |
-| `skillBudget.importCandidates` | `{ hints: { skillId, hintLv }[] }` | `void` | skill-budget | 구현(타입) |
+| `skillBudget.importCandidates` | `{ hints: { skillId, hintLv }[], owned?: string[], points?: number, mode?: 'merge' \| 'replace', open?: boolean }` | `{ added, updated, unknown: string[] }` | skill-budget | 구현(T13, 계약 변경). `hintLv` = 누적 힌트 레벨(T01b 이벤트 보상 "힌트 LV+n"의 합, 0~5). 힌트 행은 확인된 행으로 들어가고 비용은 힌트 Lv·상태 할인으로 계산. 같은 스킬은 큰 Lv. `owned`는 습득 표시(상위 단계 비용에서 하위 빠짐), `points`는 보유 Pt, `replace`는 기존 후보를 비움, `open: false`면 화면 이동 없음(추천은 `budgetPlan`). `unknown` = 데이터에 없거나 구입 불가(비용 없음) id |
 | `deck.designFor` | `{ cardId, targetSkills?: string[] }` | `void` | deck | 구현(타입). 보내는 쪽: guides(T08, 처리기가 없으면 버튼 숨김) |
 
 ## 5. 공개 시그널·selector (읽기 전용)
@@ -213,6 +221,7 @@
 | `ownership` (`@uma/feature-collection/selectors`) | `{ hasCard(id), hasSupport(id), supportLB(id), level(id), all() => { cards: Set, ssr: Map }, ready: ReadonlySignal<boolean> }` | collection(T02) | 구현 |
 | `activeGoalProfile`, `goalProfileStatus`(`'none'\|'loading'\|'ready'\|'error'`), `goalList`(`{ id, name, active }[]`) | `ReadonlySignal`(`@uma/feature-goal/selectors`). 프로필은 목표 전환 직후·계산 중 `null` | goal(T06) | 구현 |
 | `factorIndividuals.selectors` | `{ list(), byId(id), scored(profile) }` | factors(T12) | 계획 |
+| `budgetPlan` (`@uma/feature-skill-budget/selectors`) | `ReadonlySignal<BudgetPlanSummary \| null>` 읽기 전용 computed: `{ goalId, points, error: OptimizeError \| null, picks: { skillId, name, cost, why: 'required'\|'recovery'\|'acceleration'\|'value' }[], cost, remaining, balance: { kind: 'recovery'\|'acceleration', required, actual, met }[], balanceMet, excluded }`. 스킬 데이터를 아직 불러오지 않았으면 null(intent를 보내면 불러옴) | skill-budget(T13) | 구현 |
 | `screenCount` | `ReadonlySignal<number>` | screens(T10) | 구현 |
 | `futureEvents.upcoming`, `futureEvents.competitions` | `ReadonlySignal<{ event: FutureEvent, date, estimated }[]>`(한국 날짜순, 오늘 이후 / 그중 CM·LOH) | future(T14) | 구현 |
 

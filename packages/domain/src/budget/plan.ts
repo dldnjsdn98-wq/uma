@@ -1,0 +1,79 @@
+/**
+ * 구입장 계산 한 번에: 행 → 후보 준비 → 균형 목표 → 배분 → 균형 평가.
+ */
+import type { BalanceRule, GoalProfile } from '@uma/schema/goal';
+import { evaluateBalance, type BalanceResult } from '../goal/balance.ts';
+import { optimizeBudget, type BalanceTargets, type OptimizeResult } from './optimize.ts';
+import {
+  prepareCandidates,
+  type BudgetRow,
+  type BudgetSkills,
+  type Candidate,
+  type ProfileLike,
+} from './prepare.ts';
+
+type BalanceProfile = ProfileLike & Pick<GoalProfile, 'balance'>;
+
+/** 습득한 스킬 id(확인한 행만) */
+export const ownedSkillIds = (rows: readonly BudgetRow[]): string[] =>
+  rows.filter((r) => r.owned && r.reviewed && r.skillId).map((r) => r.skillId!);
+
+/**
+ * 프로필의 균형 규칙 중 구입으로 채울 수 있는 것(회복량·종반 가속)과 습득 스킬로 이미 채운 양.
+ * 체감(diminishing)은 제약이 아니라 점수 규칙이고, 적성은 구입으로 바꿀 수 없어 빠진다.
+ */
+export function balanceTargets(
+  profile: BalanceProfile,
+  ownedIds: readonly string[],
+  rules: readonly BalanceRule[] = profile.balance,
+): BalanceTargets {
+  const owned = [...new Set(ownedIds)]
+    .map((id) => profile.skills[profile.index[id] ?? -1])
+    .filter((s) => s != null && s.suitable);
+  const out: BalanceTargets = {};
+  for (const rule of rules) {
+    if (!rule.enabled) continue;
+    if (rule.kind === 'recovery' && rule.minPct > 0)
+      out.recovery = {
+        minPct: rule.minPct,
+        ownedPct: owned.reduce((n, s) => n + (s?.recoveryPct ?? 0), 0),
+      };
+    if (rule.kind === 'acceleration' && rule.minCount > 0)
+      out.acceleration = {
+        minCount: rule.minCount,
+        ownedCount: owned.filter((s) => s?.lateAccel).length,
+      };
+  }
+  return out;
+}
+
+export interface PlanOptions {
+  skills: BudgetSkills;
+  profile: BalanceProfile | null;
+  discount?: number;
+  /** 균형 규칙 적용(기본 true). false면 ① 필수 → ③ 가치 최대만 */
+  balance?: boolean;
+}
+
+export interface BudgetPlan {
+  candidates: Candidate[];
+  result: OptimizeResult<Candidate>;
+  /** 습득 + 추천 스킬의 균형 평가(목표가 없거나 실패면 null) */
+  report: BalanceResult | null;
+}
+
+export function planBudget(
+  rows: readonly BudgetRow[],
+  points: number,
+  { skills, profile, discount = 0, balance = true }: PlanOptions,
+): BudgetPlan {
+  const candidates = prepareCandidates(rows, { skills, profile, discount });
+  const owned = ownedSkillIds(rows);
+  const targets = balance && profile ? balanceTargets(profile, owned) : null;
+  const result = optimizeBudget(candidates, points, targets);
+  const report =
+    profile && result.ok
+      ? evaluateBalance({ skillIds: [...owned, ...result.items.map((c) => c.id)] }, profile)
+      : null;
+  return { candidates, result, report };
+}
