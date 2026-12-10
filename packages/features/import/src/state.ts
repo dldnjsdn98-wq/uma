@@ -3,7 +3,8 @@
  */
 import { batch, computed, signal } from '@preact/signals';
 import { createId } from '@uma/core';
-import { ASSET_BASE, intents } from '@uma/runtime';
+import { ASSET_BASE, getStorage, intents } from '@uma/runtime';
+import { mediaOf, type MediaStore } from '@uma/storage';
 import { absoluteAssetBase, visionWorker, type VisionProgress } from '@uma/workers/vision';
 import { isAbort } from '@uma/workers';
 import type { ImportKind } from './catalog.ts';
@@ -28,7 +29,13 @@ export interface Photo {
   matched?: ImageBitmap;
   /** 마지막 대조의 자르기(바뀌면 다시 대조 필요) */
   matchedCrop?: PhotoCrop;
+  /** 보관함(media)에서 넘겨받은 사진: 쓰는 동안 retain, 빼면 release */
+  media?: { id: string; owner: string };
 }
+
+/** media 저장소 중 이 화면이 쓰는 부분(@uma/storage mediaOf) */
+export type MediaAccess = Pick<MediaStore, 'get' | 'retain' | 'release'>;
+const defaultMedia = (): MediaAccess => mediaOf(getStorage());
 
 export const kind = signal<ImportKind>('cards');
 export const photos = signal<Photo[]>([]);
@@ -62,6 +69,55 @@ export async function addFiles(files: readonly File[]): Promise<void> {
       failed = true;
     }
   }
+  commitAdded(added, failed);
+}
+
+/**
+ * 다른 기능이 넘긴 보관함 사진(imports.openWithImages)을 연다.
+ * 먼저 retain(id, 'imports:<사진 id>')으로 붙잡고 원본을 읽는다. 읽지 못하면 바로 release.
+ */
+export async function addFromMedia(ids: readonly string[], media: MediaAccess = defaultMedia()) {
+  const added: Photo[] = [];
+  let failed = false;
+  for (const mediaId of ids) {
+    if (photos.value.some((p) => p.media?.id === mediaId)) continue;
+    const id = createId('photo');
+    const owner = `imports:${id}`;
+    try {
+      await media.retain(mediaId, owner);
+    } catch {
+      failed = true;
+      continue;
+    }
+    try {
+      const blob = await media.get(mediaId);
+      if (!blob) throw new Error('missing');
+      const source = await decodeImage(blob);
+      added.push({
+        id,
+        name: m.photo.photoN(photos.value.length + added.length + 1),
+        source,
+        crop: { top: 0, bottom: 0 },
+        media: { id: mediaId, owner },
+      });
+    } catch {
+      failed = true;
+      await media.release(mediaId, owner).catch(() => false);
+    }
+  }
+  commitAdded(added, failed);
+}
+
+let releaseMedia: MediaAccess['release'] = (id, owner) => defaultMedia().release(id, owner);
+/** 테스트용: release 대상을 바꾼다 */
+export function setMediaReleaser(fn: MediaAccess['release']): void {
+  releaseMedia = fn;
+}
+function releasePhoto(p: Photo): void {
+  if (p.media) void releaseMedia(p.media.id, p.media.owner).catch(() => false);
+}
+
+function commitAdded(added: Photo[], failed: boolean): void {
   batch(() => {
     if (added.length) {
       photos.value = [...photos.value, ...added];
@@ -84,6 +140,7 @@ export function removePhoto(id: string): void {
   const p = photos.value.find((x) => x.id === id);
   p?.source.close();
   p?.matched?.close();
+  if (p) releasePhoto(p);
   batch(() => {
     const rest = photos.value.filter((x) => x.id !== id);
     photos.value = rest;
@@ -203,6 +260,7 @@ export function resetAll(): void {
   for (const p of photos.value) {
     p.source.close();
     p.matched?.close();
+    releasePhoto(p);
   }
   batch(() => {
     photos.value = [];

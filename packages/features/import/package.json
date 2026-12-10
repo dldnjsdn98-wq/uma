@@ -19,6 +19,7 @@
     "@uma/ui": "workspace:*",
     "@uma/vision": "workspace:*",
     "@uma/workers": "workspace:*",
-    "preact": "^10.29.8"
+    "preact": "^10.29.8",
+    "@uma/storage": "workspace:*"
   }
 }

@@ -64,7 +64,11 @@ export function buildSkills(skills: any, details: any, inheritedSrc: any): Skill
         baseTime: typeof g.base_time === 'number' ? g.base_time : null,
         precondition: groups[i]?.condition === g.condition ? (groups[i]?.precondition ?? '') : '',
         condition: g.condition ?? '',
-        effects: (g.effects ?? []).map((e: any) => ({ type: e.type, value: e.value })),
+        effects: (g.effects ?? []).map((e: any) => ({
+          type: e.type,
+          value: e.value,
+          target: typeof e.target === 'number' ? e.target : null,
+        })),
       })),
     });
   }

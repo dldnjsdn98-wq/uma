@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "인자 공방 · 인벤 친구 필터",
+  "version": "2.0.0",
+  "description": "인벤 친구 목록에 흰인자·GⅠ 승수·기간·청적인자 조건과 대표·부모 초상화를 더합니다.",
+  "permissions": ["storage"],
+  "content_scripts": [
+    {
+      "matches": ["https://uma.inven.co.kr/dataninfo/friends/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": { "default_title": "인자 공방 필터", "default_popup": "popup.html" },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'"
+  }
+}

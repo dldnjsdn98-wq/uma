@@ -34,6 +34,7 @@ import {
 import {
   activePhoto,
   addFiles,
+  addFromMedia,
   apply,
   cancel,
   kind,
@@ -332,12 +333,13 @@ export function PhotoImport() {
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
   }, []);
+  // 보관함에서 넘어온 사진(imports.openWithImages): 화면이 열려 있는 동안 도착해도 연다
+  const pending = pendingMedia.value;
   useEffect(() => {
-    if (pendingMedia.value.length) {
-      toast.show(m.media.unavailable);
-      pendingMedia.value = [];
-    }
-  }, []);
+    if (!pending.length) return;
+    pendingMedia.value = [];
+    void addFromMedia(pending);
+  }, [pending]);
   const stale = stalePhotos.value.length;
   const hasResults = review.value.rows.length > 0;
   return (

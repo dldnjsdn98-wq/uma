@@ -8,16 +8,22 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "dist": "electron-vite build && electron-builder --config electron-builder.config.cjs --publish never",
+    "release": "electron-vite build && electron-builder --config electron-builder.config.cjs --publish always",
+    "icon": "node scripts/make-icon.mjs"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
     "@uma/app": "workspace:*",
     "@uma/platform": "workspace:*",
-    "electron": "^45.7.0",
-    "electron-vite": "^6.0.0",
-    "vite": "^8.4.2",
+    "@uma/tool-vite-static": "workspace:*",
     "@uma/ui": "workspace:*",
-    "@uma/tool-vite-static": "workspace:*"
-  }
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
+    "electron-vite": "^6.0.0",
+    "vite": "^8.4.2"
+  },
+  "author": "인자 공방"
 }

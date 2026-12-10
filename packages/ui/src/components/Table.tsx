@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useMemo, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Icon } from './Icon.tsx';
 
 export interface Column<R> {
@@ -30,6 +30,32 @@ export interface TableProps<R> {
   initialSort?: { key: string; dir: 'asc' | 'desc' };
   /** 표 높이 제한(넘치면 스크롤, 머리글 고정) */
   maxHeight?: string;
+  /**
+   * 가상 스크롤: 보이는 행(+ 앞뒤 여유)만 그린다. maxHeight와 함께 쓴다.
+   * 행 높이는 첫 행을 재서 쓰므로 행마다 높이가 같아야 한다(한 줄 셀).
+   */
+  virtual?: boolean;
+}
+
+/** 이 수보다 행이 적으면 가상 스크롤을 켜도 전부 그린다 */
+const VIRTUAL_MIN_ROWS = 60;
+const OVERSCAN = 8;
+
+/** 보이는 행 범위 계산(순수, 테스트용 export) */
+export function virtualWindow(
+  total: number,
+  scrollTop: number,
+  viewport: number,
+  rowHeight: number,
+  overscan = OVERSCAN,
+): { start: number; end: number } {
+  if (rowHeight <= 0) return { start: 0, end: total };
+  const count = Math.ceil(viewport / rowHeight);
+  // 목록이 줄어 스크롤 위치가 끝을 넘으면 마지막 화면을 보인다
+  const first = Math.min(Math.floor(scrollTop / rowHeight), Math.max(0, total - count));
+  const start = Math.max(0, first - overscan);
+  const end = Math.min(total, first + count + overscan);
+  return { start, end: Math.max(start, end) };
 }
 
 /** 데이터 표: 카드 대신 레일선 행(docs/05 5.3). 행 높이는 밀도를 따른다. 좁은 화면에서는 가로 스크롤. */
@@ -43,8 +69,13 @@ export function Table<R>({
   selectedKey,
   initialSort,
   maxHeight,
+  virtual,
 }: TableProps<R>) {
   const [sort, setSort] = useState(initialSort ?? null);
+  const wrap = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLTableSectionElement>(null);
+  const [scroll, setScroll] = useState({ top: 0, viewport: 600 });
+  const [rowHeight, setRowHeight] = useState(0);
   const sorted = useMemo(() => {
     if (!sort) return rows;
     const col = columns.find((c) => c.key === sort.key);
@@ -58,11 +89,46 @@ export function Table<R>({
     });
   }, [rows, columns, sort]);
 
+  const virtualOn = !!virtual && sorted.length >= VIRTUAL_MIN_ROWS;
+  useLayoutEffect(() => {
+    if (!virtualOn) return;
+    const el = wrap.current;
+    if (!el) return;
+    const measure = () => {
+      setScroll((s) => ({ ...s, viewport: el.clientHeight || s.viewport }));
+      const row = body.current?.querySelector<HTMLElement>('tr[data-row]');
+      if (row && row.offsetHeight > 0) setRowHeight(row.offsetHeight);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [virtualOn]);
+
   if (rows.length === 0 && empty) return <>{empty}</>;
 
+  const height = rowHeight || 40;
+  const { start, end } = virtualOn
+    ? virtualWindow(sorted.length, scroll.top, scroll.viewport, height)
+    : { start: 0, end: sorted.length };
+  const visible = virtualOn ? sorted.slice(start, end) : sorted;
+
   return (
-    <div class="uma-table-wrap" style={maxHeight ? { maxHeight } : undefined}>
-      <table class="uma-table">
+    <div
+      ref={wrap}
+      class="uma-table-wrap"
+      style={maxHeight ? { maxHeight } : undefined}
+      onScroll={
+        virtualOn
+          ? (e) => {
+              const el = e.currentTarget;
+              setScroll({ top: el.scrollTop, viewport: el.clientHeight || scroll.viewport });
+            }
+          : undefined
+      }
+    >
+      <table class="uma-table" aria-rowcount={virtualOn ? sorted.length + 1 : undefined}>
         {caption && <caption class="uma-visually-hidden">{caption}</caption>}
         <thead>
           <tr>
@@ -109,10 +175,19 @@ export function Table<R>({
             })}
           </tr>
         </thead>
-        <tbody>
-          {sorted.map((r) => (
+        <tbody ref={body}>
+          {virtualOn && start > 0 && (
+            <tr
+              aria-hidden="true"
+              class="uma-table__spacer"
+              style={{ height: `${start * height}px` }}
+            />
+          )}
+          {visible.map((r, i) => (
             <tr
               key={rowKey(r)}
+              data-row=""
+              aria-rowindex={virtualOn ? start + i + 2 : undefined}
               aria-selected={selectedKey !== undefined ? rowKey(r) === selectedKey : undefined}
               tabIndex={onRowClick ? 0 : undefined}
               onClick={onRowClick ? () => onRowClick(r) : undefined}
@@ -135,6 +210,13 @@ export function Table<R>({
               ))}
             </tr>
           ))}
+          {virtualOn && end < sorted.length && (
+            <tr
+              aria-hidden="true"
+              class="uma-table__spacer"
+              style={{ height: `${(sorted.length - end) * height}px` }}
+            />
+          )}
         </tbody>
       </table>
     </div>

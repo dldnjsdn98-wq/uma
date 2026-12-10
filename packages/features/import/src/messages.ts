@@ -75,8 +75,5 @@ export const m = {
       'not-ssr': (ids: string[]) => `SSR이 아닌 서포트: ${ids.slice(0, 5).join(', ')}`,
     },
   },
-  media: {
-    unavailable: '보관함 사진을 아직 열 수 없어요. 사진을 직접 추가하세요',
-  },
   command: { photo: '사진으로 보유 등록', json: '보유목록 JSON 가져오기' },
 };

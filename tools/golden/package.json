@@ -9,6 +9,10 @@
     "vision": "node src/vision.mjs",
     "vision:check": "node src/vision.mjs --check"
   },
+  "dependencies": {
+    "@uma/domain": "workspace:*",
+    "@uma/schema": "workspace:*"
+  },
   "devDependencies": {
     "@techstark/opencv-js": "5.0.0-release.1",
     "sharp": "0.34.4"
