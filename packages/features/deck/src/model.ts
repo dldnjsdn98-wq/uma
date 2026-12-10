@@ -1,0 +1,176 @@
+/**
+ * 화면용 계산(순수 함수): 데이터 + 목표 프로필 + 저장 상태 + 보유 → 추천 덱·확보 리포트·인자 비교.
+ */
+import type { CardView, SupportView } from '@uma/data';
+import {
+  acquisition,
+  designFactorDeck,
+  extraCandidates,
+  factorBenefit,
+  factorEligible,
+  type AcquireRoute,
+  type ExtraCandidate,
+  type FactorBenefit,
+  type FactorDeckResult,
+  type OwnershipLookup,
+} from '@uma/domain/deck';
+import type { GoalProfile, SkillValuation } from '@uma/schema/goal';
+import type { DeckData } from './data.ts';
+import type { DeckState } from './store.ts';
+
+export interface DesignContext {
+  data: DeckData;
+  profile: GoalProfile;
+  state: DeckState;
+  ownership: OwnershipLookup;
+  /** 미출시 카드 포함(설정) */
+  includeUpcoming: boolean;
+  today?: string;
+  /** 스킬 도감의 필수·북마크 */
+  skillRequired: ReadonlySet<string>;
+  skillBookmarks: ReadonlySet<string>;
+}
+
+export interface Design extends FactorDeckResult {
+  trainee: CardView | null;
+  /** 가계도 계획의 목표 스킬(있으면) */
+  targetSkills: readonly string[];
+  extra: readonly ExtraCandidate[];
+  /** 필수(도감 + 덮어쓰기 + 계획) */
+  mustSkills: ReadonlySet<string>;
+  bookmarkSkills: ReadonlySet<string>;
+}
+
+/** 지금 인자작 대상(가계도 계획이 우선) */
+export function traineeId(state: DeckState): string | null {
+  return state.plan?.cardId ?? state.trainee;
+}
+
+const union = (a: Iterable<string>, b: Iterable<string>) => new Set([...a, ...b]);
+
+/** 본육성(최종 주자 + 본육성 덱)에서 얻는 스킬 경로 */
+export function mainRoutes(ctx: Pick<DesignContext, 'data' | 'profile' | 'state'>) {
+  const { catalog } = ctx.data;
+  const supports = ctx.state.mainDeck.flatMap((id) =>
+    id ? [catalog.support(id)!].filter(Boolean) : [],
+  );
+  const runner = ctx.profile.goal.runnerCardId ? catalog.card(ctx.profile.goal.runnerCardId) : null;
+  return acquisition(supports, runner);
+}
+
+export function computeDesign(ctx: DesignContext): Design {
+  const { data, state, profile } = ctx;
+  const id = traineeId(state);
+  const trainee = id ? (data.catalog.card(id) ?? null) : null;
+  const visible = new Set(
+    data.catalog
+      .visibleSupports({ includeUpcoming: ctx.includeUpcoming, today: ctx.today })
+      .map((s) => s.id),
+  );
+  const required = union(ctx.skillRequired, state.required);
+  const bookmarked = union(ctx.skillBookmarks, state.bookmarked);
+  const targetSkills = state.plan && state.plan.cardId === id ? state.plan.targetSkills : [];
+  const main = mainRoutes(ctx);
+  const result = designFactorDeck(
+    {
+      supports: data.catalog.supports,
+      performance: data.performance,
+      ownership: ctx.ownership,
+      basis: state.basis,
+      includeLowerRarity: state.includeLowerRarity,
+      allowed: (sid) => visible.has(sid),
+      index: data.index,
+      trainee: trainee ? { characterId: trainee.characterId, innate: trainee.skills.innate } : null,
+      mainSkills: new Set(main.keys()),
+      required,
+      bookmarked,
+      excluded: new Set(state.excluded),
+      targetSkills,
+      weighting: state.weighting,
+      search: {
+        weights: state.weights,
+        fixed: state.locked.flatMap((cardId, i) => (cardId ? [{ cardId, rental: i === 5 }] : [])),
+      },
+    },
+    profile,
+  );
+  return {
+    ...result,
+    trainee,
+    targetSkills,
+    mustSkills: new Set([...required, ...targetSkills]),
+    bookmarkSkills: bookmarked,
+    extra: extraCandidates(result, result.candidates, result.skills, {
+      traineeCharacterId: trainee?.characterId ?? null,
+    }),
+  };
+}
+
+/** 덱 카드 id(빈칸 제외) */
+export const deckCardIds = (d: Pick<Design, 'slots'>) =>
+  d.slots.flatMap((s) => (s ? [s.cardId] : []));
+
+export interface CompareRow {
+  skillId: string;
+  valuation: SkillValuation;
+  benefit: FactorBenefit;
+  factor: readonly AcquireRoute[];
+  main: readonly AcquireRoute[];
+  required: boolean;
+  bookmarked: boolean;
+  excluded: boolean;
+}
+
+const BENEFIT_ORDER: Record<FactorBenefit, number> = {
+  priority: 0,
+  'main-dup': 1,
+  fixed: 2,
+  'no-route': 3,
+};
+
+/**
+ * 인자 비교(DECK-10): 목표에 맞는 흰 인자 후보 스킬마다 인자작 경로·본육성 경로·이득.
+ * scope: 추천 후보(적합 + 등급 있음 또는 덮어쓰기) / 전체(적합)
+ */
+export function compareRows(
+  ctx: Pick<DesignContext, 'data' | 'profile' | 'state'>,
+  design: Pick<Design, 'slots' | 'trainee' | 'mustSkills' | 'bookmarkSkills'>,
+  scope: 'priority' | 'all',
+): CompareRow[] {
+  const { catalog, index } = ctx.data;
+  const eligible = factorEligible(index);
+  const factor = acquisition(
+    deckCardIds(design).flatMap((id) => [catalog.support(id)!].filter(Boolean)),
+    design.trainee,
+  );
+  const main = mainRoutes(ctx);
+  const excluded = new Set(ctx.state.excluded);
+  return ctx.profile.skills
+    .filter((v) => v.suitable && eligible(v.skillId))
+    .filter(
+      (v) =>
+        scope === 'all' ||
+        v.grade !== 'none' ||
+        design.mustSkills.has(v.skillId) ||
+        design.bookmarkSkills.has(v.skillId),
+    )
+    .map((v) => ({
+      skillId: v.skillId,
+      valuation: v,
+      benefit: factorBenefit(v.skillId, factor, main, index),
+      factor: factor.get(v.skillId) ?? [],
+      main: main.get(v.skillId) ?? [],
+      required: design.mustSkills.has(v.skillId),
+      bookmarked: design.bookmarkSkills.has(v.skillId),
+      excluded: excluded.has(v.skillId),
+    }))
+    .sort(
+      (a, b) =>
+        BENEFIT_ORDER[a.benefit] - BENEFIT_ORDER[b.benefit] ||
+        b.valuation.score - a.valuation.score ||
+        a.skillId.localeCompare(b.skillId),
+    );
+}
+
+/** 서포트 선택기 옵션 이름 */
+export const supportLabel = (s: SupportView) => s.display.label;

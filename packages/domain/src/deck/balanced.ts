@@ -44,6 +44,8 @@ export interface DeckSkill {
   /** 필수: 가치와 별개로 사전식 최우선 */
   must: boolean;
   category?: SkillCategory;
+  /** 같은 분야 체감에서 빼기(분야 수에는 센다). 목표 핵심 대상 */
+  noDecay?: boolean;
 }
 
 export interface DeckWeights {
@@ -199,7 +201,10 @@ export function balancedDeck(
         const n = local.get(cat) ?? 0;
         local.set(cat, n + 1);
         const over = n + 1 - rule.softCap;
-        return { ...h, gain: over > 0 ? h.value * rule.decay ** over : h.value };
+        return {
+          ...h,
+          gain: over > 0 && !h.skill.noDecay ? h.value * rule.decay ** over : h.value,
+        };
       });
   };
 

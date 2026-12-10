@@ -81,28 +81,67 @@ export interface GoalOverrides {
   duplicate?: ReadonlySet<string>;
 }
 
-/** 북마크 하한 = 최고 점수 × 이 비율(목표의 '핵심' 기준과 같음) */
+/** 북마크 하한 = 덱 대상 최고 점수 × 이 비율(목표의 '핵심' 기준과 같음) */
 export const BOOKMARK_FLOOR = 0.5;
 export const GOAL_DUPLICATE = LEGACY_WEIGHTS.duplicate;
 
 /**
- * 목표 프로필 → 덱 스킬 가치. 적합하고 얻을 수 있는 스킬만, 가치 = 프로필 점수(가치 × 사용자 가중치).
- * 필수 등급(사용자·공략)과 덮어쓰기 필수는 must.
+ * 덱의 '핵심' 대상. 목표 프로필의 핵심 등급은 전체 스킬 상위라 대부분 금색(흰 인자 대상 아님)이다.
+ * 그래서 흰 인자로 남길 수 있는 스킬 안에서 다시 정한다: 최고 점수 × ratio 이상, 최대 top개.
+ * 금색 스킬 가치의 upperShare만큼은 그 하위(흰 인자 대상) 스킬에 넘긴다(하위 힌트가 상위 구입의 선행).
+ * 핵심 대상은 가치에 boost를 곱해 덱이 먼저 덮게 한다.
+ */
+export const DECK_CORE = { ratio: 0.5, top: 15, boost: 4, upperShare: 0.5 } as const;
+
+export interface GoalDeckSkill extends DeckSkill {
+  /** 덱 핵심 대상(확보 리포트 대상) */
+  core: boolean;
+}
+
+/**
+ * 목표 프로필 → 덱 스킬 가치. 적합하고 얻을 수 있는 흰 인자 대상만.
+ * 가치 = max(프로필 점수, 상위 스킬 점수 × upperShare), 핵심 대상 ×boost.
+ * 필수 등급(사용자·공략)과 덮어쓰기 필수는 must(핵심 대상에도 포함).
  */
 export function goalSkillValues(
   profile: GoalProfile,
   eligible: (id: string) => boolean,
-  o: GoalOverrides = {},
-): DeckSkill[] {
-  const top = Math.max(0, ...profile.skills.filter((s) => s.rank != null).map((s) => s.score));
-  const floor = top * BOOKMARK_FLOOR;
-  return profile.skills.flatMap((v) => {
-    if (o.excluded?.has(v.skillId) || !eligible(v.skillId)) return [];
-    const must = (v.grade === 'required' || !!o.required?.has(v.skillId)) && v.suitable;
-    if (!v.suitable || (!v.obtainable && !must)) return [];
-    let value = v.score;
-    if (o.bookmarked?.has(v.skillId)) value = Math.max(value, floor);
+  o: GoalOverrides & { upper?: (id: string) => readonly string[] } = {},
+): GoalDeckSkill[] {
+  const scoreOf = new Map(
+    profile.skills.map((v) => [v.skillId, v.suitable && v.obtainable ? v.score : 0]),
+  );
+  const rows = profile.skills.flatMap((v) => {
+    if (o.excluded?.has(v.skillId) || !eligible(v.skillId) || !v.suitable) return [];
+    const must = v.grade === 'required' || !!o.required?.has(v.skillId);
+    if (!v.obtainable && !must) return [];
+    const inherited = Math.max(0, ...(o.upper?.(v.skillId) ?? []).map((u) => scoreOf.get(u) ?? 0));
+    return [{ v, must, base: Math.max(v.score, inherited * DECK_CORE.upperShare) }];
+  });
+  const top = Math.max(0, ...rows.map((r) => r.base));
+  const core = new Set(
+    rows
+      .filter((r) => r.base > 0 && r.base >= top * DECK_CORE.ratio)
+      .sort((a, b) => b.base - a.base || a.v.skillId.localeCompare(b.v.skillId))
+      .slice(0, DECK_CORE.top)
+      .map((r) => r.v.skillId),
+  );
+  return rows.flatMap(({ v, must, base }) => {
+    let value = base;
+    if (o.bookmarked?.has(v.skillId)) value = Math.max(value, top * BOOKMARK_FLOOR);
+    if (core.has(v.skillId)) value *= DECK_CORE.boost;
     if (o.duplicate?.has(v.skillId) && !must) value *= GOAL_DUPLICATE;
-    return value > 0 || must ? [{ id: v.skillId, value, must, category: v.category }] : [];
+    return value > 0 || must
+      ? [
+          {
+            id: v.skillId,
+            value,
+            must,
+            core: must || core.has(v.skillId),
+            noDecay: must || core.has(v.skillId),
+            category: v.category,
+          },
+        ]
+      : [];
   });
 }

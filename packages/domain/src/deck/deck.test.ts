@@ -12,6 +12,7 @@ import {
   fixedScore,
   fixedSkillValues,
   goalSkillValues,
+  DECK_CORE,
   LEGACY_WEIGHTS,
   mainDeckWarnings,
   supportSkills,
@@ -313,11 +314,28 @@ describe('goalSkillValues', () => {
   it('북마크는 최고 점수의 절반까지 올리고, 제외·본육성 중복을 반영', () => {
     const v = goalSkillValues(p, () => true, {
       bookmarked: new Set(['b']),
-      excluded: new Set(['a']),
       duplicate: new Set(['b']),
     });
     expect(v.find((s) => s.id === 'b')!.value).toBeCloseTo(10 * 0.5 * 0.15);
-    expect(v.some((s) => s.id === 'a')).toBe(false);
+    const ex = goalSkillValues(p, () => true, { excluded: new Set(['a']) });
+    expect(ex.some((s) => s.id === 'a')).toBe(false);
+  });
+
+  it('덱 핵심 대상: 흰 인자 대상 안에서 최고 점수의 절반 이상, 가치 ×boost', () => {
+    const v = goalSkillValues(p, () => true);
+    const a = v.find((s) => s.id === 'a')!;
+    expect(a).toMatchObject({ core: true, noDecay: true, value: 10 * DECK_CORE.boost });
+    expect(v.find((s) => s.id === 'b')!.core).toBe(false);
+    expect(v.find((s) => s.id === 'req')!.core).toBe(true); // 필수는 항상 대상
+  });
+
+  it('금색(흰 인자 대상 아님) 가치의 일부를 하위 스킬에 넘긴다', () => {
+    const gold = profile([valuation('gold', 20), valuation('white', 1)]);
+    const v = goalSkillValues(gold, (id) => id !== 'gold', {
+      upper: (id) => (id === 'white' ? ['gold'] : []),
+    });
+    expect(v.map((s) => s.id)).toEqual(['white']);
+    expect(v[0]!.value).toBeCloseTo(20 * DECK_CORE.upperShare * DECK_CORE.boost);
   });
 });
 

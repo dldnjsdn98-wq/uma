@@ -24,7 +24,13 @@ import {
   type PerfScores,
   type Route,
 } from './balanced.ts';
-import { fixedSkillValues, goalSkillValues, LEGACY_WEIGHTS, type FixedWeights } from './weights.ts';
+import {
+  fixedSkillValues,
+  goalSkillValues,
+  LEGACY_WEIGHTS,
+  type FixedWeights,
+  type GoalDeckSkill,
+} from './weights.ts';
 
 /** 보유 조회(collection의 ownership selector 모양) */
 export interface OwnershipLookup {
@@ -109,10 +115,10 @@ export interface DesignInput extends CandidateInput {
   search?: Omit<DeckSearchOptions, 'excludedCharacters' | 'covered'>;
 }
 
-/** 목표 기반 기본 탐색 설정: 이벤트 경로는 힌트보다 낮게(현행 추가 후보와 같은 0.65), 스탯 보정 0.5 */
+/** 목표 기반 기본 탐색 설정: 이벤트 경로는 힌트보다 낮게(현행 추가 후보와 같은 0.65), 스탯 보정 0.2(확보율 리포트로 정함) */
 export const GOAL_SEARCH: Readonly<Pick<DeckSearchOptions, 'routeFactor' | 'statBalance'>> = {
   routeFactor: { hint: 1, event: 0.65 },
-  statBalance: 0.5,
+  statBalance: 0.2,
 };
 
 /** 목표 대상 스킬 상태 */
@@ -212,15 +218,17 @@ export function designFactorDeck(input: DesignInput, profile: GoalProfile): Fact
     ...(input.targetSkills ?? []),
     ...profile.skills.filter((v) => v.grade === 'required').map((v) => v.skillId),
   ]);
+  const targets = goalSkillValues(profile, eligible, {
+    required: must,
+    bookmarked: input.bookmarked,
+    excluded: input.excluded,
+    duplicate,
+    upper: (id) => input.index.upper(id),
+  });
   const skills =
     input.weighting === 'fixed'
       ? fixedFromProfile(profile, eligible, input, duplicate, must)
-      : goalSkillValues(profile, eligible, {
-          required: must,
-          bookmarked: input.bookmarked,
-          excluded: input.excluded,
-          duplicate,
-        });
+      : targets;
   const candidates = buildCandidates(input);
   const goalMode = input.weighting !== 'fixed';
   const result = balancedDeck(candidates, skills, {
@@ -239,33 +247,22 @@ export function designFactorDeck(input: DesignInput, profile: GoalProfile): Fact
     ...result,
     candidates,
     skills,
-    coverage: coverageReport(result, candidates, profile, {
-      eligible,
-      must,
-      excluded: input.excluded,
-      trainee: input.trainee ?? null,
-    }),
+    coverage: coverageReport(result, candidates, targets, input.trainee ?? null),
   };
 }
 
 /**
- * 목표 핵심 스킬 확보 리포트. 대상 = 필수·핵심 등급(+덮어쓰기 필수) 중 적합하고 흰 인자로 남길 수 있는 스킬.
+ * 목표 핵심 스킬 확보 리포트. 대상 = 덱 핵심 대상(흰 인자로 남길 수 있는 목표 상위 스킬)과 필수.
  */
 export function coverageReport(
   result: DeckSearchResult,
   candidates: readonly DeckCandidate[],
-  profile: GoalProfile,
-  o: {
-    eligible: (id: string) => boolean;
-    must?: ReadonlySet<string>;
-    excluded?: ReadonlySet<string>;
-    trainee?: { characterId: string; innate: readonly string[] } | null;
-  },
+  skills: readonly GoalDeckSkill[],
+  trainee?: { characterId: string; innate: readonly string[] } | null,
 ): CoverageReport {
-  const deckCards = result.slots.filter((r) => r != null);
-  const deckIds = new Set(deckCards.map((r) => r.cardId));
-  const innate = new Set(o.trainee?.innate ?? []);
-  const traineeChar = o.trainee?.characterId ?? null;
+  const deckIds = new Set(result.slots.flatMap((r) => (r ? [r.cardId] : [])));
+  const innate = new Set(trainee?.innate ?? []);
+  const traineeChar = trainee?.characterId ?? null;
   const providers = new Map<string, { card: DeckCandidate; route: Route }[]>();
   for (const card of candidates)
     for (const { id, route } of card.skills) {
@@ -274,16 +271,14 @@ export function coverageReport(
       providers.set(id, list);
     }
   const targets: TargetSkill[] = [];
-  for (const v of profile.skills) {
-    const must = !!o.must?.has(v.skillId);
-    if (!v.suitable || o.excluded?.has(v.skillId) || !o.eligible(v.skillId)) continue;
-    if (!must && v.grade !== 'required' && v.grade !== 'core') continue;
-    const list = (providers.get(v.skillId) ?? []).filter((p) => p.card.characterId !== traineeChar);
+  for (const t of skills) {
+    if (!t.core) continue;
+    const list = (providers.get(t.id) ?? []).filter((p) => p.card.characterId !== traineeChar);
     const inDeck = list.filter((p) => deckIds.has(p.card.id));
-    const status: TargetStatus = inDeck.length
-      ? 'deck'
-      : innate.has(v.skillId)
-        ? 'body'
+    const status: TargetStatus = innate.has(t.id)
+      ? 'body'
+      : inDeck.length
+        ? 'deck'
         : list.some((p) => p.card.owned)
           ? 'owned'
           : list.length
@@ -292,9 +287,9 @@ export function coverageReport(
     const shown =
       status === 'deck' ? inDeck : status === 'owned' ? list.filter((p) => p.card.owned) : list;
     targets.push({
-      skillId: v.skillId,
-      grade: must ? 'required' : v.grade,
-      must,
+      skillId: t.id,
+      grade: t.must ? 'required' : 'core',
+      must: t.must,
       status,
       cards: shown.map((p) => ({ cardId: p.card.id, route: p.route })),
     });

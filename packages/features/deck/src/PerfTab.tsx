@@ -1,0 +1,136 @@
+import { useMemo, useState } from 'preact/hooks';
+import {
+  effectAt,
+  peerMaxima,
+  PERF_GROUP_KEYS,
+  PERF_GROUPS,
+  relativePerformance,
+  stepOf,
+  type LimitBreakStep,
+  type PerfCard,
+} from '@uma/domain/support-perf';
+import type { PerformanceMetricKey } from '@uma/schema/data';
+import {
+  HelpIcon,
+  Picker,
+  Select,
+  Stat,
+  StatRow,
+  Table,
+  type Column,
+  type PickerOption,
+} from '@uma/ui';
+import { m } from './messages.ts';
+import type { DesignContext } from './model.ts';
+
+const METRICS = PERF_GROUP_KEYS.flatMap((g) => PERF_GROUPS[g]);
+type StepChoice = 'mine' | '0' | '1' | '2' | '3' | '4';
+
+/** 성능 비교(DECK-12): 두 카드를 내 돌파 또는 지정 돌파에서 비교 */
+export function PerfTab({ ctx }: { ctx: DesignContext }) {
+  const { data } = ctx;
+  const [ids, setIds] = useState<[string | null, string | null]>([null, null]);
+  const [choice, setChoice] = useState<StepChoice>('mine');
+
+  const { cards, maxima, options } = useMemo(() => {
+    const visible = data.catalog.visibleSupports({
+      includeUpcoming: ctx.includeUpcoming,
+      today: ctx.today,
+    });
+    const perf = new Map(data.performance.map((p) => [p.id, p]));
+    const cards = new Map<string, PerfCard>();
+    for (const s of visible) {
+      const p = perf.get(s.id);
+      if (p) cards.set(s.id, { ...p, type: s.type });
+    }
+    const options: PickerOption[] = visible
+      .filter((s) => cards.has(s.id))
+      .map((s) => ({
+        value: s.id,
+        label: s.display.label,
+        keywords: [s.nameJa, s.id],
+        description: `${['R', 'SR', 'SSR'][s.rarity - 1]} ${m.types[s.type]}`,
+      }));
+    return { cards, maxima: peerMaxima([...cards.values()]), options };
+  }, [data, ctx.includeUpcoming, ctx.today]);
+
+  const stepFor = (id: string): LimitBreakStep => {
+    const c = cards.get(id)!;
+    if (choice !== 'mine') return Number(choice) as LimitBreakStep;
+    if (!ctx.ownership.hasSupport(id)) return 4;
+    return stepOf(c.rarity, ctx.ownership.supportLB(id) ?? null);
+  };
+  const picked = ids.filter((id): id is string => !!id && cards.has(id));
+
+  const fmt = (v: number | null) => (v == null ? m.perf.missing : String(v));
+  const columns: Column<PerformanceMetricKey>[] = [
+    { key: 'metric', header: m.perf.metric, cell: (k) => m.metrics[k] },
+    ...picked.map((id, i) => ({
+      key: `c${i}`,
+      header: `${data.catalog.support(id)?.display.name ?? id} (${m.perf.step(stepFor(id))})`,
+      numeric: true,
+      cell: (k: PerformanceMetricKey) => fmt(effectAt(cards.get(id)!, k, stepFor(id))),
+    })),
+  ];
+
+  return (
+    <div class="deck-stack">
+      <div class="deck-row">
+        {[0, 1].map((i) => (
+          <div key={i} class="deck-grow">
+            <Picker
+              label={i === 0 ? m.perf.cardA : m.perf.cardB}
+              mode="popover"
+              limit={30}
+              options={options}
+              value={ids[i]!}
+              onChange={(v) => setIds((cur) => (i === 0 ? [v, cur[1]] : [cur[0], v]))}
+            />
+          </div>
+        ))}
+        <Select
+          label={m.perf.level}
+          value={choice}
+          onChange={setChoice}
+          options={[
+            { value: 'mine', label: m.perf.mine },
+            ...([0, 1, 2, 3, 4] as const).map((s) => ({
+              value: String(s) as StepChoice,
+              label: m.perf.step(s),
+            })),
+          ]}
+        />
+      </div>
+      {picked.length === 0 ? (
+        <p class="uma-muted">{m.perf.pick}</p>
+      ) : (
+        <>
+          {picked.map((id) => {
+            const r = relativePerformance(cards.get(id)!, stepFor(id), maxima);
+            return (
+              <StatRow key={id}>
+                <Stat
+                  label={data.catalog.support(id)?.display.name ?? id}
+                  value={m.perf.step(stepFor(id))}
+                />
+                {PERF_GROUP_KEYS.map((g) => (
+                  <Stat
+                    key={g}
+                    label={m.groups[g]}
+                    value={r[g].score == null ? '–' : m.n0(r[g].score)}
+                    unit="/100"
+                  />
+                ))}
+              </StatRow>
+            );
+          })}
+          <div class="deck-row">
+            <span class="uma-muted">{m.perf.relative}</span>
+            <HelpIcon>{m.perf.relativeHelp}</HelpIcon>
+          </div>
+          <Table caption={m.tabs.perf} columns={columns} rows={METRICS} rowKey={(k) => k} />
+        </>
+      )}
+    </div>
+  );
+}

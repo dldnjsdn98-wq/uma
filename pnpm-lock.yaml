@@ -147,6 +147,9 @@ importers:
       '@uma/feature-collection':
         specifier: workspace:*
         version: link:../features/collection
+      '@uma/feature-deck':
+        specifier: workspace:*
+        version: link:../features/deck
       '@uma/feature-example':
         specifier: workspace:*
         version: link:../features/_example
@@ -295,6 +298,54 @@ importers:
       '@uma/platform':
         specifier: workspace:*
         version: link:../../platform
+
+  packages/features/deck:
+    dependencies:
+      '@preact/signals':
+        specifier: ^2.11.4
+        version: 2.12.0(preact@10.29.8)
+      '@uma/assets':
+        specifier: workspace:*
+        version: link:../../assets
+      '@uma/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@uma/data':
+        specifier: workspace:*
+        version: link:../../data
+      '@uma/domain':
+        specifier: workspace:*
+        version: link:../../domain
+      '@uma/feature-collection':
+        specifier: workspace:*
+        version: link:../collection
+      '@uma/feature-goal':
+        specifier: workspace:*
+        version: link:../goal
+      '@uma/feature-shell':
+        specifier: workspace:*
+        version: link:../shell
+      '@uma/feature-skills':
+        specifier: workspace:*
+        version: link:../skills
+      '@uma/runtime':
+        specifier: workspace:*
+        version: link:../../runtime
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../../schema
+      '@uma/storage':
+        specifier: workspace:*
+        version: link:../../storage
+      '@uma/ui':
+        specifier: workspace:*
+        version: link:../../ui
+      preact:
+        specifier: ^10.29.8
+        version: 10.29.8
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/features/future:
     dependencies:

@@ -1,0 +1,85 @@
+/* 배치만(docs/05 10장): 색·글꼴·px 여백은 @uma/ui가 맡는다 */
+.deck-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-4);
+}
+.deck-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
+.deck-grow {
+  flex: 1 1 16rem;
+  min-width: 12rem;
+}
+.deck-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-2);
+}
+.deck-h {
+  margin: 0;
+}
+.deck-lines {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.deck-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
+  padding: var(--uma-space-2) 0;
+}
+.deck-line__end {
+  display: flex;
+  gap: var(--uma-space-3);
+  margin-left: auto;
+}
+.deck-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--uma-space-1);
+}
+.deck-slot__badges {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--uma-space-1);
+}
+.deck-weights {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: var(--uma-space-3);
+}
+.deck-main {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: var(--uma-space-4);
+}
+.deck-main__slot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-2);
+}
+.deck-dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--uma-space-1) var(--uma-space-3);
+  margin: 0;
+}
+.deck-dl dd {
+  margin: 0;
+}
+.deck-clip {
+  display: inline-block;
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

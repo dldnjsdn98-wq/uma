@@ -1,0 +1,70 @@
+import { z } from 'zod';
+import { defineStore } from '@uma/storage';
+
+const Id = z.string().regex(/^\d+$/);
+const Slot = Id.nullable();
+
+/**
+ * 인자작 덱 설정(store: deck.state, v1). 추천 결과는 저장하지 않고 다시 계산한다.
+ * - trainee: 인자작 대상 육성 카드. plan은 가계도가 deck.designFor로 넘긴 계획(목표 스킬 포함)
+ * - locked: 인자작 덱에서 직접 고정한 카드(칸 0~5, 5 = 대여). 나머지는 자동 설계로 채운다
+ * - mainDeck: 본육성 덱 6장(5 = 대여)
+ * - required·bookmarked·excluded: 덱 계산에서만 쓰는 덮어쓰기(스킬 도감의 필수·북마크와 합친다)
+ */
+export const deckStateSchema = z.object({
+  trainee: Id.nullable(),
+  plan: z.object({ cardId: Id, targetSkills: z.array(Id) }).nullable(),
+  basis: z.enum(['mine', 'max']),
+  weighting: z.enum(['goal', 'fixed']),
+  includeLowerRarity: z.boolean(),
+  weights: z.object({
+    skill: z.number().min(0).max(100),
+    hint: z.number().min(0).max(100),
+    pt: z.number().min(0).max(100),
+    training: z.number().min(0).max(100),
+  }),
+  locked: z.array(Slot).length(6),
+  mainDeck: z.array(Slot).length(6),
+  required: z.array(Id),
+  bookmarked: z.array(Id),
+  excluded: z.array(Id),
+});
+export type DeckState = z.infer<typeof deckStateSchema>;
+
+export const EMPTY_SLOTS: readonly (string | null)[] = [null, null, null, null, null, null];
+
+export const DEFAULT_DECK_STATE: DeckState = {
+  trainee: null,
+  plan: null,
+  basis: 'mine',
+  weighting: 'goal',
+  includeLowerRarity: false,
+  weights: { skill: 40, hint: 20, pt: 25, training: 15 },
+  locked: [...EMPTY_SLOTS],
+  mainDeck: [...EMPTY_SLOTS],
+  required: [],
+  bookmarked: [],
+  excluded: [],
+};
+
+export const deckStore = defineStore<DeckState>({
+  name: 'deck.state',
+  version: 1,
+  schema: deckStateSchema,
+  defaults: () => structuredClone(DEFAULT_DECK_STATE),
+});
+
+/** 목록에 id를 넣거나 뺀다(순서 유지, 중복 없음) */
+export function toggleId(list: readonly string[], id: string, on: boolean): string[] {
+  const rest = list.filter((x) => x !== id);
+  return on ? [...rest, id] : rest;
+}
+
+/** 칸 하나를 바꾼 새 배열. 같은 카드가 다른 칸에 있으면 그 칸은 비운다 */
+export function setSlot(
+  slots: readonly (string | null)[],
+  index: number,
+  id: string | null,
+): (string | null)[] {
+  return slots.map((s, i) => (i === index ? id : id != null && s === id ? null : s));
+}
