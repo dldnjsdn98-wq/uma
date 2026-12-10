@@ -2,14 +2,15 @@
 
 공유 계약 타입의 단일 출처. **바꾸려면 PR에 "계약 변경"을 적고 영향받는 작업을 나열한다.**
 
-| 파일            | 내용                                                                | 소유                       |
-| --------------- | ------------------------------------------------------------------- | -------------------------- |
-| `feature.ts`    | `FeatureModule`, `FeaturePageProps`, `defineFeature`                | T00                        |
-| `capability.ts` | `Capability` 목록                                                   | T00                        |
-| `icons.ts`      | `IconName` 목록(`@uma/ui` `<Icon>`이 그림)                          | T00                        |
-| `storage.ts`    | `StoreDefinition`, `Migration`, `BackupSlice`, `BackupPayload` 타입 | T00(구현은 `@uma/storage`) |
-| `intents.ts`    | 기능 간 요청 목록 `IntentMap`                                       | 총괄                       |
-| `data/`         | 데이터 파일 스키마                                                  | T01                        |
+| 파일            | 내용                                                                                                        | 소유                       |
+| --------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------- |
+| `feature.ts`    | `FeatureModule`, `FeaturePageProps`, `defineFeature`                                                        | T00                        |
+| `capability.ts` | `Capability` 목록                                                                                           | T00                        |
+| `icons.ts`      | `IconName` 목록(`@uma/ui` `<Icon>`이 그림)                                                                  | T00                        |
+| `storage.ts`    | `StoreDefinition`, `Migration`, `BackupSlice`, `BackupPayload` 타입                                         | T00(구현은 `@uma/storage`) |
+| `intents.ts`    | 기능 간 요청 목록 `IntentMap`                                                                               | 총괄                       |
+| `capture.ts`    | 화면 인식 계약 `Frame`·`FrameSource`·`ScreenKind`·`RecognitionEvent`·`ScreenProfile`(`@uma/schema/capture`) | T04                        |
+| `data/`         | 데이터 파일 스키마                                                                                          | T01                        |
 
 ## FeatureModule
 

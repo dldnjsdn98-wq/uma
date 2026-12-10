@@ -4,7 +4,8 @@
 
 | 경로             | 화면                                                                                                                                                                          |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `#/import`       | 진입: [게임 화면](T04가 채움, 지금은 준비 중) / [사진] / [JSON]                                                                                                               |
+| `#/import`       | 진입: [게임 화면] / [사진] / [JSON]                                                                                                                                           |
+| `#/import/live`  | 게임 화면 실시간 인식(CAP, T04): [게임 창 연결](데스크톱, 지난번 창 기억) · [화면 공유](웹) · [녹화 영상](CAP-06) → 미리보기·화면 종류 → 공통 검토 패널(CAP-07) → [N개 반영]  |
 | `#/import/photo` | 사진 보유 등록(IMP-01): 사진 추가(파일·Ctrl+V) → 위·아래 제외 미리보기 → [대조](Worker, 진행률·중단) → 후보 검토(대안 드롭다운, 기본 선택 안 됨, 이름 검색 추가) → [N개 반영] |
 | `#/import/json`  | 보유목록 JSON 가져오기(IMP-02). 내보내기는 T02 selector 병합 후 연결(`EXPORT_ENABLED`)                                                                                        |
 
@@ -16,8 +17,18 @@
 - 사진 하나를 빼면 그 사진의 결과만 지운다(`src/review.ts`, 테스트 있음). 같은 사진을 다시 대조하면 그 사진 결과만 바뀌고, 자르기를 바꾼 사진만 다시 대조한다.
 - 사진은 메모리에만 둔다(저장·전송 없음). 새로고침하면 사라진다.
 
-| 밝게                      | 어둡게                   |
-| ------------------------- | ------------------------ |
-| ![](docs/entry-light.png) | ![](docs/entry-dark.png) |
-| ![](docs/photo-light.png) | ![](docs/photo-dark.png) |
-| ![](docs/json-light.png)  | ![](docs/json-dark.png)  |
+### 게임 화면(T04)
+
+- 파이프라인: `platform.capture` 또는 `videoFileSource` → `@uma/capture` 샘플러(3fps, 비슷하면 건너뜀) → 비전 Worker(`frameAnalyzerClient`) → 인식기 3종(말·서포트+돌파·인자) → `live-review.ts`(순수, 테스트).
+- 검토 패널: 대상별 탭, 프레임 썸네일 | 도감 그림 | 이름 | 일치도, 서포트 돌파 고치기, 다른 후보, 인자 이름·별 고치기(충돌·표 수 표시). **자동 선택 기준**(기본 50%)은 `imports.live` store에 저장. 사용자가 건드린 행은 그대로 둔다.
+- 반영: 보유·돌파 → `collection.applyOwnership`(반영 전 `ownership` selector와 비교해 "보유 +N, 돌파 변경 M, 인자 K종"), 인자 → `factors.addIndividual`(`{ factors: [{ name, stars, colorCategory?, raw?, confidence? }], source: 'capture' }`(T12 FactorEntryInput)). 인자 평가(T12)가 없으면 `imports.live.pendingFactors`에 임시 보관하고 나중에 [보내기]. 백업 slice `imports`.
+- 화면·프레임은 저장하지 않는다. 미리보기(폭 220)와 후보 썸네일도 메모리에만.
+- 인식 영역 수동 지정(위·아래·왼쪽·오른쪽 %), 일시정지(재개 시 스크롤 기준 초기화), 다른 개체로 보이면 알림(자동 분리 안 함).
+
+| 밝게                           | 어둡게                        |
+| ------------------------------ | ----------------------------- |
+| ![](docs/entry-light.png)      | ![](docs/entry-dark.png)      |
+| ![](docs/photo-light.png)      | ![](docs/photo-dark.png)      |
+| ![](docs/json-light.png)       | ![](docs/json-dark.png)       |
+| ![](docs/live-empty-light.png) | ![](docs/live-empty-dark.png) |
+| ![](docs/live-light.png)       | ![](docs/live-dark.png)       |

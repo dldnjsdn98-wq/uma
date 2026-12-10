@@ -5,21 +5,36 @@
  */
 import cvModule from '@techstark/opencv-js';
 import {
+  createFrameAnalyzer,
   createOrbMatcher,
+  createPooledOrbMatcher,
   resolveOpenCv,
   stitch,
   type FeatureMatcher,
+  type FrameAnalyzer,
   type OpenCv,
+  type RgbaImage,
 } from '@uma/vision';
 import { exposeWorker } from './expose.ts';
 import { withTransfer, type CallContext } from './protocol.ts';
 import { createTemplateLoader, type TemplateLoader } from './templates.ts';
-import type { MatchOwnershipArgs, MatchOwnershipResult, VisionProgress } from './vision-api.ts';
+import type {
+  FrameIngestArgs,
+  MatchOwnershipArgs,
+  MatchOwnershipResult,
+  VisionApi,
+  VisionProgress,
+} from './vision-api.ts';
 import type { StitchInput, StitchOptions } from '@uma/vision';
 
-let engine: Promise<{ cv: OpenCv; matcher: FeatureMatcher }> | null = null;
+let engine: Promise<{ cv: OpenCv; matcher: FeatureMatcher; live: FeatureMatcher }> | null = null;
 const getEngine = () =>
-  (engine ??= resolveOpenCv(cvModule).then(({ cv }) => ({ cv, matcher: createOrbMatcher(cv) })));
+  (engine ??= resolveOpenCv(cvModule).then(({ cv }) => ({
+    cv,
+    matcher: createOrbMatcher(cv),
+    // 실시간 인식(T04): LSH 색인 대조(프레임 영역을 1초 안팎에)
+    live: createPooledOrbMatcher(cv),
+  })));
 // 실패하면 다음 요청에서 다시 시도
 const loaders = new Map<string, TemplateLoader>();
 const loaderFor = (assetBase: string) => {
@@ -29,6 +44,38 @@ const loaderFor = (assetBase: string) => {
 };
 
 const progress = (ctx: CallContext, p: VisionProgress) => ctx.progress(p);
+
+// ── 실시간 인식(T04) ─────────────────────────────────────────────────────────
+// 분석기는 하나만 둔다(프레임을 id로 공유). ORB 엔진은 영역 대조 때만 준비하고(판별·돌파·인자 카드는 OpenCV 없이),
+// 템플릿은 마지막으로 받은 assetBase에서 읽는다.
+let frameAssetBase = '';
+const lazyMatcher: FeatureMatcher = {
+  async match(image, templates, opts) {
+    const { live } = await getEngine().catch((e) => {
+      engine = null;
+      throw e;
+    });
+    return live.match(image, templates, opts);
+  },
+  dispose() {},
+};
+let analyzer: FrameAnalyzer | null = null;
+const current = (): FrameAnalyzer =>
+  (analyzer ??= createFrameAnalyzer({
+    matcher: lazyMatcher,
+    templates: async (kind) => (await loaderFor(frameAssetBase).load(kind)).templates,
+  }));
+
+/** ImageBitmap → RGBA(OffscreenCanvas). 다 읽으면 bitmap을 닫는다 */
+function toRgba(p: ImageBitmap | RgbaImage): RgbaImage {
+  if ('data' in p) return p;
+  const c = new OffscreenCanvas(p.width, p.height);
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(p, 0, 0);
+  const d = ctx.getImageData(0, 0, p.width, p.height);
+  p.close();
+  return { width: d.width, height: d.height, data: d.data };
+}
 
 exposeWorker(
   {
@@ -51,6 +98,39 @@ exposeWorker(
       if (!r.ok) return r;
       const buf = r.image.data.buffer as ArrayBuffer;
       return withTransfer(r, [buf]);
+    },
+    async frameIngest(args: FrameIngestArgs) {
+      return current().ingest(toRgba(args.pixels), {
+        profiles: args.profiles,
+        manualArea: args.manualArea ?? null,
+      });
+    },
+    async frameMatch(args: Parameters<VisionApi['frameMatch']>[0]) {
+      frameAssetBase = args.assetBase;
+      return current().match(args.id, args.rect, args.kind, args.params);
+    },
+    frameLimitBreaks: (args: Parameters<VisionApi['frameLimitBreaks']>[0]) =>
+      current().limitBreaks(args.id, args.arts, args.spec, args.slack),
+    frameFactorCards: (args: Parameters<VisionApi['frameFactorCards']>[0]) =>
+      current().factorCards(args.id, args.rect, args.columns),
+    async frameFactorNames(args: Parameters<VisionApi['frameFactorNames']>[0]) {
+      const imgs = await current().factorNames(args.id, args.cards);
+      return withTransfer(
+        imgs,
+        imgs.map((i) => i.data.buffer as ArrayBuffer),
+      );
+    },
+    async frameCrop(args: Parameters<VisionApi['frameCrop']>[0]) {
+      const img = await current().crop(args.id, args.rect, args.maxWidth);
+      return withTransfer(img, [img.data.buffer as ArrayBuffer]);
+    },
+    frameRelease(args: { id: number }) {
+      current().release(args.id);
+      return { ok: true as const };
+    },
+    frameReset() {
+      current().reset();
+      return { ok: true as const };
     },
     async warmup(args: { assetBase: string; kinds: ('cards' | 'supports')[] }) {
       await getEngine();
