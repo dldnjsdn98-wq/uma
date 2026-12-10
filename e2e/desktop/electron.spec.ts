@@ -24,6 +24,10 @@ test('데스크톱 셸이 뜨고 메뉴 이동·새로고침 유지', async () =
   const win = await app.firstWindow();
   // 앱 데이터가 실행 사이에 남아 마지막 화면이 열릴 수 있으므로 시작 화면을 정한다.
   await win.waitForLoadState('domcontentloaded');
+  // 셸이 시작할 때 '/'를 첫 기능(또는 마지막 화면)으로 바꾸는 것을 기다린 뒤 옮긴다.
+  // 먼저 옮기면 그 리다이렉트가 덮어쓴다(첫 기능이 샘플이 아니게 되면서 드러남).
+  await expect(win.getByRole('heading', { level: 1 })).toBeVisible();
+  await win.waitForFunction(() => location.hash.length > 2);
   await win.evaluate(() => (location.hash = '#/example'));
   await expect(win.getByRole('heading', { level: 1, name: '샘플 기능' })).toBeVisible();
   expect(await win.evaluate(() => typeof window.umaDesktop?.saveFile)).toBe('function');

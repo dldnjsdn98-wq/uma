@@ -1038,6 +1038,11 @@ button.uma-image-card {
 .uma-table tbody tr[aria-selected='true'] td {
   background: var(--uma-accent-soft);
 }
+.uma-table__spacer,
+.uma-table__spacer:hover {
+  border: 0;
+  background: none;
+}
 .uma-table__num {
   text-align: right !important;
   font-variant-numeric: tabular-nums;
