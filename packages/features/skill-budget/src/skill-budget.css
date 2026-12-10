@@ -1,0 +1,51 @@
+/* 배치만(docs/05 10장): 색·글꼴·px 여백은 @uma/ui가 맡는다 */
+.spb-page,
+.spb-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-4);
+}
+.spb-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
+.spb-row--spread {
+  justify-content: space-between;
+}
+.spb-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--uma-space-4);
+}
+.spb-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-1);
+}
+.spb-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--uma-space-1);
+}
+.spb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--uma-space-3);
+}
+.spb-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--uma-space-1);
+}
+.spb-text {
+  width: 100%;
+  resize: vertical;
+}
+.spb-raw {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+}

@@ -172,6 +172,75 @@ const outputs = {};
   };
 }
 
+// ── 3b) 구입장 전 과정(한신 2200, 실제 스킬·마신차) — T13 ──
+{
+  const { preparePurchases, optimizePurchases } = await legacy('skill-budget-engine.js');
+  const marginData = data('skill-margins.json');
+  const ev = events.find((e) => e.id === 'cm39');
+  const byId = new Map(skillsDb.skills.map((s) => [String(s.id), s]));
+  const r = rng(13);
+  const cases = [];
+  for (const style of ['1', '2', '3', '4']) {
+    const measured = [
+      ...new Set(marginData.rows.filter((m) => m.style === style).map((m) => m.skillId)),
+    ].filter((id) => byId.has(id));
+    const others = skillsDb.skills.map((s) => String(s.id));
+    for (let i = 0; i < 8; i++) {
+      // 수집값 있는 스킬 위주 + 아무 스킬 몇 개(조건 불일치·값 없음 포함)
+      const ids = [...pick(r, measured, 14 + Math.floor(r() * 12)), ...pick(r, others, 3)];
+      const rows = ids.map((id) => ({
+        id,
+        name: byId.get(id).name,
+        cost: [60, 90, 102, 110, 119, 136, 153, 170, 180, 200, 240, 300][Math.floor(r() * 12)],
+        hintLevel: null,
+        reviewed: true,
+        owned: r() < 0.08,
+        required: r() < 0.06,
+      }));
+      const budget = 300 + Math.floor(r() * 2200);
+      const prepared = preparePurchases(
+        rows.map((x) => ({ ...x })),
+        skillsDb.skills,
+        marginData,
+        ev,
+        style,
+      );
+      let expected;
+      try {
+        const res = optimizePurchases(prepared, budget);
+        expected = {
+          ok: true,
+          ids: res.items.map((x) => x.id).sort(),
+          cost: res.cost,
+          value: round(res.value),
+          remaining: res.remaining,
+        };
+      } catch (e) {
+        expected = { ok: false, error: String(e.message) };
+      }
+      cases.push({
+        eventId: ev.id,
+        style,
+        budget,
+        rows,
+        prepared: prepared.map((p) => ({ id: p.id, value: round(p.value), reason: p.reason })),
+        expected,
+      });
+    }
+  }
+  outputs['mckp-hanshin.json'] = {
+    meta: meta(
+      '스킬 구입장 전 과정(한신 2200)',
+      'skill-budget-engine.js preparePurchases(rows, skills, skill-margins, cm39, style) + optimizePurchases',
+    ),
+    notes: [
+      '대회 cm39(한신 잔디 2200m 우) × 각질 1~4 × 8케이스. 행은 모두 확인(reviewed)된 상태, 비용은 직접 입력값',
+      'prepared: 행별 증분 가치(습득 같은 계열 차감)와 제외 사유(현행 문구)',
+    ],
+    cases,
+  };
+}
+
 // ── 4) 균형 덱 ──────────────────────────────────────────
 {
   const { balancedDeck, BALANCED_WEIGHTS } = await legacy('balanced-deck.js');
