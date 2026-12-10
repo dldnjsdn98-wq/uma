@@ -46,6 +46,9 @@
 | `platform.window` | `{ setTitle(t), setAlwaysOnTop(on), minimize() }` | 창 기본 동작 | 구현 |
 | `platform.windows` | `{ openOverlay(route, opts), closeOverlay() }` | 오버레이 창(데스크톱·안드로이드) | 계획(T15) |
 | `platform.capture` | `{ listSources(), start(sourceId): FrameSource }` | 화면 캡처(T04·T19) | 계획(T04) |
+| `platform.folders?` | `{ get() => { data, backup \| null, logs, pendingData? }, choose('data'\|'backup') => string \| null, open('data'\|'backup'\|'logs') }` | 데스크톱 폴더 위치 설정·열기. 대화상자로 고른 폴더만 허용 | 계획(T17) |
+| `platform.backupFolder?` | `{ write(name, data: Blob), list() => { name, modifiedAt }[], remove(name) }` | `folders.backup`으로 설정된 폴더 **바로 아래 `.zip`만** 쓰기·목록·지우기(경로 인자 없음). capability `backupFolder` | 계획(T02) |
+| `platform.updater?` | `{ status(), onStatus(cb), check(), getChannel(), setChannel('stable'\|'beta'), installAndRestart() }` | 자동 업데이트. capability `autoUpdate` | 계획(T17) |
 | `createWebPlatform(opts?)`, `createElectronPlatform(bridge)`, `detectPlatform(opts?)` | `=> Platform` | 구현 고르기. 기능 코드는 `@uma/runtime`의 `usePlatform()` | 구현 |
 | `pickFiles(opts)`, `downloadBlob(blob, name)` | 웹 헬퍼 | 같은 파일 재선택 가능 | 구현 |
 | `@uma/platform/bridge`: `DesktopBridge`, `IPC` | 계약 | Electron preload ↔ main | 구현 |
