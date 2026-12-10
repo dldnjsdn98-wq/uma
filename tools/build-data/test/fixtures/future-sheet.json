@@ -1,0 +1,976 @@
+{
+  "_comment": "사용자 시트 계산기 탭의 입력·결과(개인 메모 제외). tools/build-data/src/future/sheet.ts가 만든다. 대조 테스트: test/future-parity.test.ts",
+  "source": {
+    "name": "사용자 시트 「말딸 미래시 계산기 v6.1.1 (2026.11.10)」",
+    "checkedAt": "2026-12-10",
+    "note": "수입원 시트 20여 개 + PVP 보상 + 가챠 정보. 한섭 날짜는 시트의 일섭 날짜 + 카테고리별 격차(대부분 476일, 리그 오브 히어로스 474일, GⅠ 미션 365일)"
+  },
+  "calculator": {
+    "base": "2026-12-10",
+    "holdings": {
+      "jewels": 110000,
+      "charTickets": 17,
+      "supportTickets": 89,
+      "shards": 120
+    },
+    "income": {
+      "ranks": {
+        "circle": "A+",
+        "teamRace": "CLASS 5",
+        "cm": "【그레이드】 A결 3위",
+        "loh": "【플레티넘 3】"
+      },
+      "pass": "premium",
+      "purchases": {
+        "dailyPack": true,
+        "dailyPackDate": "2025-08-08",
+        "selectTicket": true,
+        "heukwoo": false,
+        "medalShop": true
+      },
+      "monthlyShop": {
+        "charTickets": 7,
+        "supportTickets": 7
+      }
+    },
+    "expectedJewels": {
+      "chara": 19500,
+      "support": 45000
+    },
+    "blocks": [
+      {
+        "bannerId": "b-2026-12-13-40c7c1",
+        "start": "2026-12-13",
+        "plan": {
+          "pool": "both",
+          "pull": true,
+          "useCharTickets": 22,
+          "useSupportTickets": 94,
+          "extraJewels": 10000,
+          "useStones": 2
+        },
+        "expected": {
+          "plannedJewels": 42100,
+          "after": {
+            "jewels": 85750,
+            "charTickets": -2,
+            "supportTickets": -2,
+            "shards": 83
+          }
+        }
+      },
+      {
+        "bannerId": "b-2026-12-18-8d2240",
+        "start": "2026-12-18",
+        "plan": {
+          "pool": "support",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 92810,
+            "charTickets": 4,
+            "supportTickets": 4,
+            "shards": 87
+          }
+        }
+      },
+      {
+        "bannerId": "b-2026-12-29-a473b8",
+        "start": "2026-12-29",
+        "plan": {
+          "pool": "chara",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 98060,
+            "charTickets": 6,
+            "supportTickets": 6,
+            "shards": 89
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-01-08-856bca",
+        "start": "2027-01-08",
+        "plan": {
+          "pool": "chara",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 101510,
+            "charTickets": 13,
+            "supportTickets": 13,
+            "shards": 90
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-01-18-6aeb25",
+        "start": "2027-01-18",
+        "plan": {
+          "pool": "support",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 109370,
+            "charTickets": 22,
+            "supportTickets": 22,
+            "shards": 94
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-01-29-996d5a",
+        "start": "2027-01-29",
+        "plan": {
+          "pool": "support",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 111820,
+            "charTickets": 22,
+            "supportTickets": 22,
+            "shards": 97
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-02-06-07f768",
+        "start": "2027-02-06",
+        "plan": {
+          "pool": "chara",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 115570,
+            "charTickets": 29,
+            "supportTickets": 29,
+            "shards": 99
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-02-17-a28abe",
+        "start": "2027-02-17",
+        "plan": {
+          "pool": "support",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 15000,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 15000,
+          "after": {
+            "jewels": 110570,
+            "charTickets": 41,
+            "supportTickets": 41,
+            "shards": 104
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-03-01-7bdf10",
+        "start": "2027-03-01",
+        "plan": {
+          "pool": "support",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 116070,
+            "charTickets": 48,
+            "supportTickets": 48,
+            "shards": 107
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-03-10-fc7d61",
+        "start": "2027-03-10",
+        "plan": {
+          "pool": "chara",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 117120,
+            "charTickets": 48,
+            "supportTickets": 48,
+            "shards": 107
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-03-19-3b7cee",
+        "start": "2027-03-19",
+        "plan": {
+          "pool": "chara",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 130680,
+            "charTickets": 56,
+            "supportTickets": 56,
+            "shards": 118
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-04-01-702128",
+        "start": "2027-04-01",
+        "plan": {
+          "pool": "chara",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 136580,
+            "charTickets": 63,
+            "supportTickets": 63,
+            "shards": 121
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-04-11-34d5f4",
+        "start": "2027-04-11",
+        "plan": {
+          "pool": "chara",
+          "pull": true,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 19500,
+          "after": {
+            "jewels": 118530,
+            "charTickets": 63,
+            "supportTickets": 63,
+            "shards": 121
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-04-16-240a08",
+        "start": "2027-04-16",
+        "plan": {
+          "pool": "support",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 126040,
+            "charTickets": 72,
+            "supportTickets": 72,
+            "shards": 125
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-04-29-5a2856",
+        "start": "2027-04-29",
+        "plan": {
+          "pool": "chara",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 133490,
+            "charTickets": 72,
+            "supportTickets": 72,
+            "shards": 126
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-05-10-ca539d",
+        "start": "2027-05-10",
+        "plan": {
+          "pool": "chara",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 138440,
+            "charTickets": 79,
+            "supportTickets": 79,
+            "shards": 128
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-05-21-1710cc",
+        "start": "2027-05-21",
+        "plan": {
+          "pool": "chara",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 146550,
+            "charTickets": 88,
+            "supportTickets": 88,
+            "shards": 132
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-06-05-f94bf8",
+        "start": "2027-06-05",
+        "plan": {
+          "pool": "support",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 151600,
+            "charTickets": 95,
+            "supportTickets": 95,
+            "shards": 134
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-06-15-f13029",
+        "start": "2027-06-15",
+        "plan": {
+          "pool": "both",
+          "pull": true,
+          "useCharTickets": 109,
+          "useSupportTickets": 109,
+          "extraJewels": 20000,
+          "useStones": 2
+        },
+        "expected": {
+          "plannedJewels": 33800,
+          "after": {
+            "jewels": 144500,
+            "charTickets": -2,
+            "supportTickets": -2,
+            "shards": 100
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-06-30-defe87",
+        "start": "2027-06-30",
+        "plan": {
+          "pool": "support",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 151500,
+            "charTickets": -2,
+            "supportTickets": -2,
+            "shards": 102
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-07-08-c4b969",
+        "start": "2027-07-08",
+        "plan": {
+          "pool": "chara",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 155450,
+            "charTickets": 5,
+            "supportTickets": 5,
+            "shards": 103
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-07-19-0df65f",
+        "start": "2027-07-19",
+        "plan": {
+          "pool": "chara",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 168060,
+            "charTickets": 14,
+            "supportTickets": 14,
+            "shards": 112
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-07-30-ff9b2a",
+        "start": "2027-07-30",
+        "plan": {
+          "pool": "chara",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 170310,
+            "charTickets": 14,
+            "supportTickets": 14,
+            "shards": 113
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-08-09-3348ff",
+        "start": "2027-08-09",
+        "plan": {
+          "pool": "chara",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 174610,
+            "charTickets": 21,
+            "supportTickets": 21,
+            "shards": 115
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-08-19-de5309",
+        "start": "2027-08-19",
+        "plan": {
+          "pool": "chara",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 182320,
+            "charTickets": 30,
+            "supportTickets": 30,
+            "shards": 119
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-08-30-49009b",
+        "start": "2027-08-30",
+        "plan": {
+          "pool": "chara",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 185920,
+            "charTickets": 30,
+            "supportTickets": 30,
+            "shards": 121
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-09-08-b14cbf",
+        "start": "2027-09-08",
+        "plan": {
+          "pool": "chara",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 188770,
+            "charTickets": 37,
+            "supportTickets": 37,
+            "shards": 122
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-09-17-c402f0",
+        "start": "2027-09-17",
+        "plan": {
+          "pool": "chara",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 197830,
+            "charTickets": 45,
+            "supportTickets": 45,
+            "shards": 128
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-10-04-ef9c7c",
+        "start": "2027-10-04",
+        "plan": {
+          "pool": "chara",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 203980,
+            "charTickets": 52,
+            "supportTickets": 52,
+            "shards": 131
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-10-18-f04408",
+        "start": "2027-10-18",
+        "plan": {
+          "pool": "support",
+          "pull": true,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 33000,
+          "after": {
+            "jewels": 180630,
+            "charTickets": 64,
+            "supportTickets": 64,
+            "shards": 136
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-10-29-abd7fb",
+        "start": "2027-10-29",
+        "plan": {
+          "pool": "support",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 184080,
+            "charTickets": 64,
+            "supportTickets": 64,
+            "shards": 138
+          }
+        }
+      },
+      {
+        "bannerId": "b-2027-11-09-b79ee6",
+        "start": "2027-11-09",
+        "plan": {
+          "pool": "support",
+          "pull": false,
+          "useCharTickets": 0,
+          "useSupportTickets": 0,
+          "extraJewels": 0,
+          "useStones": 0
+        },
+        "expected": {
+          "plannedJewels": 0,
+          "after": {
+            "jewels": 187280,
+            "charTickets": 71,
+            "supportTickets": 71,
+            "shards": 139
+          }
+        }
+      }
+    ]
+  },
+  "period": {
+    "start": "2026-10-02",
+    "end": "2026-10-16",
+    "rows": [
+      {
+        "label": "일일 미션",
+        "total": {
+          "jewels": 0,
+          "charTickets": 0,
+          "supportTickets": 0,
+          "shards": 0
+        }
+      },
+      {
+        "label": "데일리 쥬얼팩",
+        "total": {
+          "jewels": 1250,
+          "charTickets": 0,
+          "supportTickets": 0,
+          "shards": 0
+        }
+      },
+      {
+        "label": "팀레 보상",
+        "total": {
+          "jewels": 300,
+          "charTickets": 0,
+          "supportTickets": 0,
+          "shards": 0
+        }
+      },
+      {
+        "label": "서클 보상",
+        "total": {
+          "jewels": 0,
+          "charTickets": 0,
+          "supportTickets": 0,
+          "shards": 0
+        }
+      },
+      {
+        "label": "시나리오, 로그인 보상",
+        "total": {
+          "jewels": 2300,
+          "charTickets": 2,
+          "supportTickets": 2,
+          "shards": 3
+        }
+      },
+      {
+        "label": "g1 미션 사료",
+        "total": {
+          "jewels": 450,
+          "charTickets": 0,
+          "supportTickets": 0,
+          "shards": 0
+        }
+      },
+      {
+        "label": "신캐 사료",
+        "total": {
+          "jewels": 80,
+          "charTickets": 0,
+          "supportTickets": 0,
+          "shards": 0
+        }
+      },
+      {
+        "label": "파카라이브 사료",
+        "total": {
+          "jewels": 0,
+          "charTickets": 0,
+          "supportTickets": 0,
+          "shards": 0
+        }
+      },
+      {
+        "label": "챔미 사료",
+        "total": {
+          "jewels": 1800,
+          "charTickets": 3,
+          "supportTickets": 3,
+          "shards": 0
+        }
+      },
+      {
+        "label": "말오스 사료",
+        "total": {
+          "jewels": 0,
+          "charTickets": 0,
+          "supportTickets": 0,
+          "shards": 0
+        }
+      },
+      {
+        "label": "먼슬리 매치 사료",
+        "total": {
+          "jewels": 0,
+          "charTickets": 0,
+          "supportTickets": 0,
+          "shards": 0
+        }
+      },
+      {
+        "label": "트레이닝 패스",
+        "total": {
+          "jewels": 1850,
+          "charTickets": 4,
+          "supportTickets": 4,
+          "shards": 1
+        }
+      },
+      {
+        "label": "이벤트 사료",
+        "total": {
+          "jewels": 0,
+          "charTickets": 0,
+          "supportTickets": 0,
+          "shards": 0
+        }
+      },
+      {
+        "label": "레이싱 카니발 사료",
+        "total": {
+          "jewels": 0,
+          "charTickets": 0,
+          "supportTickets": 0,
+          "shards": 0
+        }
+      },
+      {
+        "label": "레전드 레이스 사료",
+        "total": {
+          "jewels": 500,
+          "charTickets": 0,
+          "supportTickets": 0,
+          "shards": 1
+        }
+      },
+      {
+        "label": "노려라! 최강팀 사료",
+        "total": {
+          "jewels": 0,
+          "charTickets": 0,
+          "supportTickets": 0,
+          "shards": 0
+        }
+      },
+      {
+        "label": "타키온 인자연구 사료",
+        "total": {
+          "jewels": 0,
+          "charTickets": 0,
+          "supportTickets": 0,
+          "shards": 0
+        }
+      },
+      {
+        "label": "트레이닝 기능 시험 사료",
+        "total": {
+          "jewels": 2000,
+          "charTickets": 3,
+          "supportTickets": 3,
+          "shards": 1
+        }
+      },
+      {
+        "label": "기타 잡 사료",
+        "total": {
+          "jewels": 0,
+          "charTickets": 0,
+          "supportTickets": 0,
+          "shards": 0
+        }
+      },
+      {
+        "label": "마스터 챌린지 사료",
+        "total": {
+          "jewels": 0,
+          "charTickets": 0,
+          "supportTickets": 0,
+          "shards": 0
+        }
+      },
+      {
+        "label": "선택권 주얼",
+        "total": {
+          "jewels": 0,
+          "charTickets": 0,
+          "supportTickets": 0,
+          "shards": 0
+        }
+      },
+      {
+        "label": "흑우팩 주얼",
+        "total": {
+          "jewels": 0,
+          "charTickets": 0,
+          "supportTickets": 0,
+          "shards": 0
+        }
+      },
+      {
+        "label": "월초 상점",
+        "total": {
+          "jewels": 0,
+          "charTickets": 0,
+          "supportTickets": 0,
+          "shards": 0
+        }
+      }
+    ],
+    "total": {
+      "jewels": 10530,
+      "charTickets": 12,
+      "supportTickets": 12,
+      "shards": 6
+    }
+  },
+  "rawRanges": [
+    {
+      "from": "2026-12-10",
+      "to": "2027-01-10",
+      "total": {
+        "jewels": 33810,
+        "charTickets": 18,
+        "supportTickets": 18,
+        "shards": 10
+      }
+    },
+    {
+      "from": "2027-01-10",
+      "to": "2027-04-30",
+      "total": {
+        "jewels": 67180,
+        "charTickets": 59,
+        "supportTickets": 59,
+        "shards": 36
+      }
+    },
+    {
+      "from": "2026-12-10",
+      "to": "2027-12-31",
+      "total": {
+        "jewels": 269190,
+        "charTickets": 212,
+        "supportTickets": 212,
+        "shards": 117
+      }
+    },
+    {
+      "from": "2025-12-31",
+      "to": "2026-06-30",
+      "total": {
+        "jewels": 116480,
+        "charTickets": 109,
+        "supportTickets": 109,
+        "shards": 55
+      }
+    }
+  ]
+}

@@ -15,7 +15,9 @@
   },
   "dependencies": {
     "@uma/data": "workspace:*",
+    "@uma/domain": "workspace:*",
     "@uma/schema": "workspace:*",
+    "fflate": "0.8.2",
     "zod": "^4.6.7"
   },
   "optionalDependencies": {
@@ -23,8 +25,8 @@
     "sharp": "0.34.4"
   },
   "devDependencies": {
+    "@types/node": "^22.20.7",
     "tsx": "^4.20.6",
-    "vitest": "^5.1.2",
-    "@types/node": "^22.20.7"
+    "vitest": "^5.1.2"
   }
 }
