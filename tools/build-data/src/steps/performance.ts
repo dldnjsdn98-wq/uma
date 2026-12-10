@@ -1,6 +1,9 @@
-import type { PerformanceMetricKey, SupportPerformanceDetail, SupportPerformanceSlim } from '@uma/schema/data';
+import type {
+  PerformanceMetricKey,
+  SupportPerformanceDetail,
+  SupportPerformanceSlim,
+} from '@uma/schema/data';
 import { byId, cleanText, sid } from '../util';
-
 
 export interface PerformanceOutput {
   slim: SupportPerformanceSlim[];
@@ -20,7 +23,10 @@ export function buildPerformance(src: any, limitBreak: Map<number, number[]>): P
     const id = sid(c.id);
     const levels = limitBreak.get(c.rarity);
     if (!levels) throw new Error(`support-performance ${id}: rarity ${c.rarity}`);
-    if (levels[4] !== c.maxLevel) throw new Error(`support-performance ${id}: 최대 레벨 ${c.maxLevel} ≠ 풀돌 레벨 ${levels[4]}`);
+    if (levels[4] !== c.maxLevel)
+      throw new Error(
+        `support-performance ${id}: 최대 레벨 ${c.maxLevel} ≠ 풀돌 레벨 ${levels[4]}`,
+      );
     const values = {} as SupportPerformanceSlim['values'];
     const effects = {} as SupportPerformanceDetail['effects'];
     for (const [key, e] of Object.entries<any>(c.effects)) {

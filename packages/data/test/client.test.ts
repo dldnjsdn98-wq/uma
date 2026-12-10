@@ -35,7 +35,10 @@ describe('createDataClient', () => {
   it('스키마가 맞지 않으면 DataLoadError', async () => {
     const c = createDataClient({ fetchJson: async () => ({ ...offset, anchors: [] }) });
     await expect(c.load('krJpOffset')).rejects.toThrow(/스키마 불일치/);
-    const loose = createDataClient({ fetchJson: async () => ({ ...offset, anchors: [] }), validate: false });
+    const loose = createDataClient({
+      fetchJson: async () => ({ ...offset, anchors: [] }),
+      validate: false,
+    });
     await expect(loose.load('krJpOffset')).resolves.toBeTruthy();
   });
   it('없는 필수 파일은 오류, 선택 파일(마신차·이벤트)은 null', async () => {

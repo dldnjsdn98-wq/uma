@@ -29,7 +29,8 @@ export const sid = (v: unknown): string => {
 
 export const cmpStr = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-export const byId = <T extends { id: string }>(a: T, b: T): number => a.id.length - b.id.length || cmpStr(a.id, b.id);
+export const byId = <T extends { id: string }>(a: T, b: T): number =>
+  a.id.length - b.id.length || cmpStr(a.id, b.id);
 
 export const numericSort = (a: string, b: string): number => Number(a) - Number(b) || cmpStr(a, b);
 

@@ -89,7 +89,9 @@ const outputs = {};
   }
   outputs['affinity.json'] = {
     meta: meta('상성 점수', 'campaign-engine.js makeAffinity / affinityBreakdown(G1 보너스 없음)'),
-    notes: ['value: 캐릭터 2명·3명이 함께 속한 상성 그룹 point 합. 같은 캐릭터 중복 0, 데이터 없는 캐릭터 null'],
+    notes: [
+      'value: 캐릭터 2명·3명이 함께 속한 상성 그룹 point 합. 같은 캐릭터 중복 0, 데이터 없는 캐릭터 null',
+    ],
     cases: { pairs, triples, trees },
   };
 }
@@ -97,7 +99,8 @@ const outputs = {};
 // ── 2) 조건 판정(대회·각질 정적 판정) ──────────────────
 {
   const { compatibility } = await legacy('recommendation-engine.js');
-  const code = (res) => (res.banned ? 'B' : res.unknown && res.valid ? 'U' : res.valid ? 'V' : res.unknown ? 'u' : 'X');
+  const code = (res) =>
+    res.banned ? 'B' : res.unknown && res.valid ? 'U' : res.valid ? 'V' : res.unknown ? 'u' : 'X';
   const cases = [];
   const ids = skillsDb.skills.map((s) => s.id);
   for (const ev of events) {
@@ -144,8 +147,17 @@ const outputs = {};
     const budget = 200 + Math.floor(r() * 1200);
     let expected;
     try {
-      const res = optimizePurchases(rows.map((x) => ({ ...x })), budget);
-      expected = { ok: true, ids: res.items.map((x) => x.id).sort(), cost: res.cost, value: round(res.value), remaining: res.remaining };
+      const res = optimizePurchases(
+        rows.map((x) => ({ ...x })),
+        budget,
+      );
+      expected = {
+        ok: true,
+        ids: res.items.map((x) => x.id).sort(),
+        cost: res.cost,
+        value: round(res.value),
+        remaining: res.remaining,
+      };
     } catch (e) {
       expected = { ok: false, error: String(e.message) };
     }
@@ -153,7 +165,9 @@ const outputs = {};
   }
   outputs['mckp.json'] = {
     meta: meta('스킬 구입 최적화(MCKP)', 'skill-budget-engine.js optimizePurchases(rows, budget)'),
-    notes: ['같은 group은 하나만 구입(계열 배타), required는 반드시 포함, value=null은 가치 미상, reason이 있으면 제외 대상'],
+    notes: [
+      '같은 group은 하나만 구입(계열 배타), required는 반드시 포함, value=null은 가치 미상, reason이 있으면 제외 대상',
+    ],
     cases,
   };
 }
@@ -173,8 +187,17 @@ const outputs = {};
       for (const includeLower of [false, true]) {
         const ownedSsr = pick(r, ssr, 40 + Math.floor(r() * 60)).sort();
         const runnerCharacterId = chars[Math.floor(r() * chars.length)];
-        const ranked = rankSkills(skillsDb.skills, { event: ev, style, bookmarks: [], required: [], mainSkills: new Set(), familyMap });
-        const trainable = ranked.filter((s) => s.localized && s.factorEligible && (s.hint.length || s.event.length));
+        const ranked = rankSkills(skillsDb.skills, {
+          event: ev,
+          style,
+          bookmarks: [],
+          required: [],
+          mainSkills: new Set(),
+          familyMap,
+        });
+        const trainable = ranked.filter(
+          (s) => s.localized && s.factorEligible && (s.hint.length || s.event.length),
+        );
         const own = allSupports.filter((c) => c.rarity < 3 || ownedSsr.includes(c.id));
         const allowed = recommendationPool(allSupports, includeLower);
         const report = balancedDeck({
@@ -200,7 +223,10 @@ const outputs = {};
     }
   }
   outputs['balanced-deck.json'] = {
-    meta: meta('균형 덱', 'balanced-deck.js balancedDeck (rankSkills → 육성 가능 스킬, level 50, 기본 가중치)'),
+    meta: meta(
+      '균형 덱',
+      'balanced-deck.js balancedDeck (rankSkills → 육성 가능 스킬, level 50, 기본 가중치)',
+    ),
     notes: [
       'owned = R·SR 전부 + ownedSsr, includeLowerRarity=false면 SSR만 후보',
       `기본 가중치: ${JSON.stringify(BALANCED_WEIGHTS)}`,
@@ -215,13 +241,21 @@ const outputs = {};
   const fcat = makeCatalog(skillsDb.skills, [
     ...factorDetails.entries.filter((f) => f.localized !== false),
     ...factorCatalog.entries,
-    ...factorCatalog.raceNames.map((name) => ({ name, category: '경기장', evidence: factorCatalog.raceEvidence, verified: false })),
+    ...factorCatalog.raceNames.map((name) => ({
+      name,
+      category: '경기장',
+      evidence: factorCatalog.raceEvidence,
+      verified: false,
+    })),
   ]);
   const names = [...new Set([...fcat.values()].map((e) => e.name))].sort();
   const r = rng(5);
   const cases = [];
   const run = (i, ev, style, factors, criteria) => {
-    const res = evaluateIndividual({ id: `g${i}`, name: `G${i}`, complete: true, factors }, { catalog: fcat, event: ev, style, criteria });
+    const res = evaluateIndividual(
+      { id: `g${i}`, name: `G${i}`, complete: true, factors },
+      { catalog: fcat, event: ev, style, criteria },
+    );
     cases.push({
       eventId: ev.id,
       style,
@@ -234,7 +268,11 @@ const outputs = {};
         counts: res.counts,
         summary: res.summary,
         reasons: res.reasons,
-        rows: res.rows.map((row) => ({ name: row.name, category: row.category, status: row.status })),
+        rows: res.rows.map((row) => ({
+          name: row.name,
+          category: row.category,
+          status: row.status,
+        })),
       },
     });
   };
@@ -242,30 +280,56 @@ const outputs = {};
   for (let i = 0; i < 50; i++) {
     const ev = events[i % events.length];
     const style = String(1 + (i % 4));
-    const factors = pick(r, names, 3 + Math.floor(r() * 25)).map((name) => ({ name, stars: 1 + Math.floor(r() * 3), reviewed: true, sources: ['golden'] }));
-    const criteria = { minSkills: Math.floor(r() * 8), minHidden: Math.floor(r() * 2), required: [] };
-    if (i % 5 === 0 && factors.length) criteria.required.push({ name: factors[0].name, stars: 1 + Math.floor(r() * 3) });
+    const factors = pick(r, names, 3 + Math.floor(r() * 25)).map((name) => ({
+      name,
+      stars: 1 + Math.floor(r() * 3),
+      reviewed: true,
+      sources: ['golden'],
+    }));
+    const criteria = {
+      minSkills: Math.floor(r() * 8),
+      minHidden: Math.floor(r() * 2),
+      required: [],
+    };
+    if (i % 5 === 0 && factors.length)
+      criteria.required.push({ name: factors[0].name, stars: 1 + Math.floor(r() * 3) });
     run(i, ev, style, factors, criteria);
   }
   // 확정 대회에서 유효한 인자만 골라 '통과'·'미달' 경계를 고정
   const confirmed = events.find((e) => e.status === 'confirmed');
   for (let i = 0; i < 20; i++) {
     const style = String(1 + (i % 4));
-    const valid = names.filter((name) => classifyFactor({ name, stars: 3, reviewed: true }, fcat, confirmed, style).status === '유효');
-    const factors = pick(r, valid, 2 + Math.floor(r() * 12)).map((name) => ({ name, stars: 1 + Math.floor(r() * 3), reviewed: true, sources: ['golden'] }));
+    const valid = names.filter(
+      (name) =>
+        classifyFactor({ name, stars: 3, reviewed: true }, fcat, confirmed, style).status ===
+        '유효',
+    );
+    const factors = pick(r, valid, 2 + Math.floor(r() * 12)).map((name) => ({
+      name,
+      stars: 1 + Math.floor(r() * 3),
+      reviewed: true,
+      sources: ['golden'],
+    }));
     const criteria = { minSkills: Math.floor(r() * 6), minHidden: 0, required: [] };
     run(50 + i, confirmed, style, factors, criteria);
   }
   outputs['factor-evaluation.json'] = {
     meta: meta('인자 평가', 'factor-engine.js makeCatalog + evaluateIndividual'),
-    notes: ['인자 사전은 현행 앱과 같이 skills + factor-details(localized) + factor-catalog + 레이스명으로 구성', '개체는 complete=true, 모든 인자 reviewed=true'],
+    notes: [
+      '인자 사전은 현행 앱과 같이 skills + factor-details(localized) + factor-catalog + 레이스명으로 구성',
+      '개체는 complete=true, 모든 인자 reviewed=true',
+    ],
     cases,
   };
 }
 
 // ── 쓰기/비교 ───────────────────────────────────────────
 const texts = Object.entries(outputs).map(([file, value]) => [file, JSON.stringify(value) + '\n']);
-const index = texts.map(([file, text]) => ({ file, bytes: Buffer.byteLength(text), sha256: createHash('sha256').update(text).digest('hex') }));
+const index = texts.map(([file, text]) => ({
+  file,
+  bytes: Buffer.byteLength(text),
+  sha256: createHash('sha256').update(text).digest('hex'),
+}));
 texts.push(['index.json', JSON.stringify({ files: index }, null, 2) + '\n']);
 let diffs = 0;
 fs.mkdirSync(OUT, { recursive: true });
@@ -278,4 +342,5 @@ for (const [file, text] of texts) {
   }
 }
 if (check && diffs) process.exit(1);
-for (const f of index) console.log(`golden${check ? ' check' : ''}: ${f.file} ${(f.bytes / 1024).toFixed(1)}KB`);
+for (const f of index)
+  console.log(`golden${check ? ' check' : ''}: ${f.file} ${(f.bytes / 1024).toFixed(1)}KB`);

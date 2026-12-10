@@ -1,4 +1,9 @@
-import type { InheritedSkill, SkillConditionDefinition, SkillDetail, SkillIndexItem } from '@uma/schema/data';
+import type {
+  InheritedSkill,
+  SkillConditionDefinition,
+  SkillDetail,
+  SkillIndexItem,
+} from '@uma/schema/data';
 import type { z } from 'zod';
 import { byId, cmpStr, sid, uniqSorted } from '../util';
 
@@ -24,7 +29,10 @@ export function buildSkills(skills: any, details: any, inheritedSrc: any): Skill
     // 계승 스킬 등은 conditionGroups가 비어 있고 conditions만 있다 → precondition 없이 채운다
     const groups: { precondition: string; condition: string }[] =
       Array.isArray(s.conditionGroups) && s.conditionGroups.length
-        ? s.conditionGroups.map((g: any) => ({ precondition: g.precondition ?? '', condition: g.condition ?? '' }))
+        ? s.conditionGroups.map((g: any) => ({
+            precondition: g.precondition ?? '',
+            condition: g.condition ?? '',
+          }))
         : (s.conditions ?? []).map((c: string) => ({ precondition: '', condition: c }));
     index.push({
       id,
@@ -44,7 +52,10 @@ export function buildSkills(skills: any, details: any, inheritedSrc: any): Skill
       eventSupports: uniqSorted((s.event ?? []).map(sid)),
     });
     const dg: any[] = d?.groups ?? [];
-    if (d && dg.length !== groups.length) warnings.push(`skill ${id}: 조건 묶음 수 불일치(skills ${groups.length}, details ${dg.length})`);
+    if (d && dg.length !== groups.length)
+      warnings.push(
+        `skill ${id}: 조건 묶음 수 불일치(skills ${groups.length}, details ${dg.length})`,
+      );
     out.push({
       id,
       nameJa: d?.japaneseName ?? null,

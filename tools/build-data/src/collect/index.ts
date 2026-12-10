@@ -12,7 +12,10 @@ import { collectCourses } from './courses';
 import { collectTrainingEvents } from './training-events';
 import { collectSkillEffects } from './skill-effects';
 
-export async function collect(name: string | undefined, opts: { out?: string; raw?: string }): Promise<void> {
+export async function collect(
+  name: string | undefined,
+  opts: { out?: string; raw?: string },
+): Promise<void> {
   switch (name) {
     case 'courses':
       return collectCourses(opts);

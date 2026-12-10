@@ -8,7 +8,9 @@ describe('build-data', () => {
   const first = buildAll();
   it('두 번 빌드해도 바이트 단위로 같다', () => {
     const second = buildAll();
-    expect(second.files.map((f) => [f.path, f.content])).toEqual(first.files.map((f) => [f.path, f.content]));
+    expect(second.files.map((f) => [f.path, f.content])).toEqual(
+      first.files.map((f) => [f.path, f.content]),
+    );
   });
   it('커밋된 packages/data/generated와 같다', () => {
     expect(diffAll(first.files)).toEqual([]);

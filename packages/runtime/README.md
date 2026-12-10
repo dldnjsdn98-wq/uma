@@ -1,0 +1,78 @@
+# @uma/runtime
+
+기능 패키지가 쓰는 실행 도구. 셸과 기능이 모두 이것을 쓰고, 기능끼리는 서로 import하지 않는다.
+
+## intent 버스
+
+```ts
+import { intents } from '@uma/runtime';
+
+// 보내기(받는 기능이 없으면 IntentError)
+await intents.send('goal.setActive', { goalId: 'cm40' });
+const { applied } = await intents.send('collection.applyOwnership', { diff });
+
+// 버튼을 보일지: 받는 기능이 있는지
+intents.has('receipts.openWithImages');
+```
+
+받기는 `FeatureModule.intents`에 처리기를 넣으면 앱이 등록한다(직접 `register` 호출 불필요). 같은 intent를 두 기능이 받으면 시작 때 오류.
+
+## 라우터(해시)
+
+```ts
+import { navigate, currentLocation, matchRoute } from '@uma/runtime';
+
+navigate('/planner/abc', { query: { focus: 'p1' } }); // #/planner/abc?focus=p1
+navigate('/example/store', { replace: true }); // 기록 남기지 않음
+currentLocation.value.path; // '/planner/abc' (시그널)
+```
+
+화면은 `FeaturePageProps`로 `subpath`·`query`를 받는다. 새로고침·뒤로가기·딥링크가 그대로 된다.
+
+## store 시그널
+
+```ts
+import { persisted, keyedStore } from '@uma/runtime';
+import { ownershipStore } from './store.ts';
+
+const ownership = persisted(ownershipStore); // single store → 시그널
+ownership.value.value; // 현재 값(불러오기 전엔 defaults)
+ownership.loaded.value; // 불러왔는지
+await ownership.update((o) => ({ ...o, ownedCards: [...o.ownedCards, id] })); // 화면 즉시 반영 + 저장(실패 시 되돌림)
+
+const individuals = keyedStore(individualsStore); // keyed store 핸들(시작 뒤 사용)
+await individuals.put(id, value);
+```
+
+같은 정의에는 항상 같은 객체가 돌아온다. 다른 탭·화면에서 저장해도(같은 storage 인스턴스) 자동으로 다시 읽는다.
+
+### 다른 기능에 상태 공개: selectors.ts
+
+다른 기능은 **`@uma/feature-<id>/selectors`만** import할 수 있다(총괄 결정, `pnpm lint`가 강제). 기능 `package.json`의 `exports["./selectors"]`로 공개하고, 읽기 전용 computed·순수 함수만 내보낸다. store 쓰기는 금지(바꾸려면 intent).
+
+```ts
+// packages/features/collection/src/selectors.ts
+import { computed } from '@preact/signals';
+import { persisted } from '@uma/runtime';
+import { ownershipStore } from './store.ts';
+const ownership = persisted(ownershipStore);
+export const ownedCardIds = computed(() => new Set(ownership.value.value.ownedCards));
+```
+
+```ts
+// 다른 기능에서
+import { ownedCardIds } from '@uma/feature-collection/selectors';
+```
+
+## 그 밖에
+
+```ts
+import { lazyPage, usePlatform, getStorage, todayKst, features, backupSlices } from '@uma/runtime';
+
+Page: lazyPage(() => import('./Page.tsx')); // 지연 로딩
+const platform = usePlatform(); // 파일 저장·알림 (@uma/platform)
+todayKst.value; // 'YYYY-MM-DD', KST 자정에 갱신 → 출시 판정 computed의 기준
+backupSlices(); // 시작한 기능의 BackupSlice 목록(T02 백업 화면)
+```
+
+앱 시작 순서(`packages/app`가 함): `initRuntime({ storage, platform })` → `installRouter()` → `startTodayClock()` → `startFeatures(registry)`.

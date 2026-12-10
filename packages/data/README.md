@@ -6,13 +6,13 @@
 import { createDataClient, fetchFromBaseUrl, resolveKrDate, todayKst } from '@uma/data';
 
 const data = createDataClient({ fetchJson: fetchFromBaseUrl('/data/') }); // 앱이 generated/를 /data/로 내보낸다고 가정
-const skills = await data.load('skillIndex');          // 지연 로딩 + 캐시 + zod 검증
-const detail = await data.load('skillDetails');        // 상세는 필요할 때
+const skills = await data.load('skillIndex'); // 지연 로딩 + 캐시 + zod 검증
+const detail = await data.load('skillDetails'); // 상세는 필요할 때
 const course = await data.course('10906');
-const margins = await data.margins('10906');           // 없으면 null
-const catalog = await data.catalog();                  // 카드·서포트·캐릭터 뷰모델
-catalog.card(100101)?.display.label;                   // '스페셜 위크 [스페셜 드리머]' (한국어 없으면 일본어 + localized=false)
-catalog.visibleSupports({ includeUpcoming: false });   // "미출시 포함" 토글(KST 오늘)
+const margins = await data.margins('10906'); // 없으면 null
+const catalog = await data.catalog(); // 카드·서포트·캐릭터 뷰모델
+catalog.card(100101)?.display.label; // '스페셜 위크 [스페셜 드리머]' (한국어 없으면 일본어 + localized=false)
+catalog.visibleSupports({ includeUpcoming: false }); // "미출시 포함" 토글(KST 오늘)
 
 // 서버 기준 날짜(DOM-08)
 const model = await data.load('krJpOffset');

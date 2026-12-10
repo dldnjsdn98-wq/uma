@@ -1,0 +1,193 @@
+# @uma/ui: 디자인 시스템 "경기장과 혈통서"
+
+기준 문서는 [docs/05-UI-디자인-원칙.md](../../docs/05-UI-디자인-원칙.md)이다. 기능 화면은 여기 토큰과 컴포넌트만 쓴다(기능 안에서 임의 색·크기 금지).
+움직이는 예시는 앱의 **`#/ui-gallery`** 화면에 있다. 메뉴에는 없고 명령 팔레트에서 "UI 갤러리"로 연다. `?theme=dark|light`를 붙이면 테마를 저장하지 않고 미리 볼 수 있다.
+캡처를 다시 찍으려면 `pnpm build:web && pnpm ui:screenshots`를 돌린다(결과는 `docs/`에 저장).
+
+| 밝게                        | 어둡게                     |
+| --------------------------- | -------------------------- |
+| ![](docs/gallery-light.png) | ![](docs/gallery-dark.png) |
+| ![](docs/drawer-light.png)  | ![](docs/drawer-dark.png)  |
+| ![](docs/palette-light.png) | ![](docs/palette-dark.png) |
+
+<img src="docs/phone-light.png" alt="폰 밝게" width="280"> <img src="docs/phone-dark.png" alt="폰 어둡게" width="280">
+
+전체 페이지 캡처: [밝게](docs/gallery-full-light.png), [어둡게](docs/gallery-full-dark.png)
+
+```ts
+import '@uma/ui/styles.css'; // 앱 진입점에서 한 번(packages/app이 이미 함)
+import { Button, Drawer, PageHeader, toast } from '@uma/ui';
+```
+
+## 원칙 요약
+
+- **화면 머리는 `PageHeader` 하나**: 제목 한 줄과 주요 동작 1~2개만 둔다. 부제나 설명 문단은 넣지 않는다.
+- **설명은 ⓘ(`HelpIcon`)나 빈 상태 한 줄(`EmptyState`)로만** 한다. 고급 설정은 `Collapsible`(기본 닫힘)에 넣는다.
+- **상세 정보는 `Drawer`**로 보여 준다. `Dialog`는 확인(삭제 등)과 선택기에만 쓴다.
+- **카드는 이미지에만**(`ImageCard`) 쓴다. 나머지 목록은 `Table`이나 레일선 행으로 만든다.
+- **강조색은 하나**(`accent`, 지금 테마에서는 황동)다. 별, 현재 목표, 선택 상태, 핵심 숫자에만 쓴다. 인자 색(`factor-*`)은 정보를 나타낼 때만 쓴다.
+- 상태(통과·주의·미달)는 색만으로 구분하지 않는다. `Badge`에 아이콘을 함께 붙인다.
+
+## 토큰과 테마
+
+토큰은 `src/tokens/` 한 곳에서 정의한다(docs/05 10장).
+
+| 파일                          | 역할                                                                                                                                      |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `tokens/names.ts`             | 토큰 **이름** 목록(의미 이름만): `COLOR_TOKENS`, `SCALE_TOKENS`, `DENSITY_TOKENS`                                                         |
+| `tokens/themes/racecourse.ts` | 지금 테마 "경기장과 혈통서"의 **값**(라이트·다크 두 벌 + 크기·글꼴 + 조밀 값). 원시 색 이름(Paper·Ink·Rail·Brass)은 이 파일 안에서만 쓴다 |
+| `tokens/themes/index.ts`      | 고를 수 있는 테마 목록 `THEMES`, `getTheme(id)`                                                                                           |
+| `tokens/theme.ts`             | `defineTheme`, `themeToCss`, `installTheme`(`<style id="uma-theme">`에 CSS 변수를 넣는다)                                                 |
+| `tokens/fonts.ts`             | 글꼴 등록 `FONTS` + `installFonts()`(한 곳)                                                                                               |
+| `components/icon-set.ts`      | `IconName` → 아이콘 매핑(한 곳, 지금은 Lucide)                                                                                            |
+
+기능 코드와 컴포넌트 CSS는 **의미 이름**만 쓴다. CSS에서는 `var(--uma-<이름>)`, TS에서는 `color.accent`, `space[4]`, `font.family.base`처럼 쓴다.
+
+### 토큰 이름 목록
+
+| 분류                   | 이름(`--uma-…`)                                                                                                                                   |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 바탕·면·선             | `bg` `surface` `surface-hover` `line` `line-strong` `overlay`                                                                                     |
+| 글자                   | `text` `text-muted` `text-subtle`                                                                                                                 |
+| 주요 버튼              | `primary` `primary-hover` `on-primary`                                                                                                            |
+| 뒤집힌 면(토스트·툴팁) | `inverse` `on-inverse`                                                                                                                            |
+| 강조(유일)             | `accent` `accent-strong` `accent-soft` `on-accent` `focus`                                                                                        |
+| 인자 색(정보 전용)     | `factor-stat`(청) `factor-aptitude`(적) `factor-unique`(녹) `factor-skill`(흰)                                                                    |
+| 상태                   | `ok` `ok-soft` `warn` `warn-soft` `danger` `danger-soft` `on-danger`                                                                              |
+| 돌파 마름모            | `limit-break-on` `limit-break-off` `limit-break-bg`                                                                                               |
+| 대표 요소              | `rail-line` `rail-post` `rail-line-width` `pedigree-line` `pedigree-line-width`                                                                   |
+| 그림자                 | `shadow-float`                                                                                                                                    |
+| 글꼴                   | `font-base` · 크기 `text-xs`~`text-3xl`(12·14·16·19·23·28·40) · 굵기 `weight-regular`·`weight-strong`·`weight-heavy` · `leading` `tracking-tight` |
+| 간격                   | `space-1·2·3·4·6·8·12`(4·8·12·16·24·32·48)                                                                                                        |
+| 모서리                 | `radius-sm·md·lg·full`(4·8·12)                                                                                                                    |
+| 움직임                 | `duration-fast` `duration` `ease`                                                                                                                 |
+| 크기                   | `control-h` `row-h` `row-pad`(밀도로 바뀜) `touch-min` `sidebar-w` `sidebar-w-collapsed` `topbar-h` `bottom-nav-h` `content-max` `drawer-w`       |
+| 겹침                   | `z-nav` `z-drawer` `z-popover` `z-dialog` `z-toast` `z-tooltip`                                                                                   |
+
+색 모드(시스템·밝게·어둡게)는 `<html data-theme>`로 정하고(`applyColorMode`), 밀도는 `[data-density="compact"]`로 정한다. 셸은 설정 값으로 `<ThemeProvider theme={uiTheme} mode={colorMode} density={density}>`를 둔다. 영역 하나만 조밀하게 하려면 `<ThemeProvider density="compact">`로 감싸고, 이 값은 `useDensity()`로 읽는다.
+
+![색](docs/color-light.png)
+![글자](docs/type-light.png)
+
+### 테마 바꾸는 법
+
+**지금 테마의 값을 바꿀 때**(예: "강조색을 남색으로", "모서리를 더 둥글게")
+
+1. `tokens/themes/racecourse.ts`의 값만 고친다. 강조색은 `light`·`dark` 팔레트의 `brass…` 값을 바꾼다. 모서리는 `scale`의 `radius-*` 값이다.
+2. `pnpm build:web && pnpm ui:screenshots`로 `#/ui-gallery` 캡처를 다시 찍어 전후를 비교한다.
+3. 기능 코드는 고치지 않는다. `pnpm test`의 토큰 검사가 빠진 값이나 모르는 변수를 잡는다.
+
+**새 테마를 추가할 때**
+
+1. `tokens/themes/<id>.ts`를 만든다. 보통 `racecourse.ts`를 복사한다. `defineTheme({ id, name, light, dark, scale, compact })` 형태이고, 토큰을 하나라도 빠뜨리면 컴파일 오류가 난다.
+2. `tokens/themes/index.ts`의 `THEMES`에 추가한다. 그러면 설정 > 화면 > 테마에 나타난다(store `shell.settings`의 `uiTheme`).
+3. 갤러리 캡처를 찍어 PR에 첨부한다.
+
+**글꼴을 바꿀 때**: `tokens/fonts.ts`의 `FONTS`(파일 등록)·`FONT_LICENSES`와 테마 `scale['font-base']`만 고친다. 지금 글꼴은 SUIT Variable(SIL OFL 1.1)이다. 원본 `@uma/assets/fonts/SUIT-Variable.woff2`와 `SUIT-LICENSE.txt`를 그대로 쓰고(서브셋·변환 금지), `?url` import라 빌드 결과에 두 파일이 같이 나간다. 라이선스는 설정 > 정보에서 열 수 있다.
+
+**아이콘 세트를 바꿀 때**: `components/icon-set.ts`의 매핑만 고친다(`IconName`은 `@uma/schema`).
+
+**새 토큰이 필요할 때**: `tokens/names.ts`에 이름을 추가하고, 모든 테마 파일에 값을 넣는다. 그다음 `docs/06-모듈-API.md`의 ui 줄을 고친다.
+
+### 자동 검사(`pnpm lint` → `lint:styles`)
+
+- `packages/features/**`와 `apps/**/src`에서 색 값(#hex, rgb(), hsl())을 쓰면 오류다. 토큰만 쓴다.
+- 기능 CSS는 배치만 쓸 수 있다. 색·배경·글꼴·모서리·테두리·그림자 속성과 px 여백·간격·글자 크기를 쓰면 오류다. 인라인 스타일도 같다.
+- 디자인 시스템 전시 화면(`features/ui-gallery`)은 배치 규칙만 예외다.
+- 불가피한 줄은 `uma-style-ok: <이유>` 주석을 단다.
+- 실패 예시 테스트는 `tools/lint-tests/styles.test.ts`에 있다.
+
+## 컴포넌트
+
+| 컴포넌트                                                        | 요점                                                                                                                                                                      |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Button`, `IconButton`                                          | 기본(잉크)·보조·고스트·위험. `icon`, `loading`, `size="sm"`. IconButton은 `label` 필수                                                                                    |
+| `Input`, `SearchInput`, `Select`, `Checkbox`, `Switch`, `Field` | 값은 `value`/`onChange(value)`로 주고받는다. `Field`는 라벨 + ⓘ + 오류 한 줄, `SearchInput`은 ESC로 지운다                                                                |
+| `Segmented`, `Tabs`                                             | 몇 개 중 하나 고르기 / 탭(선택 표시는 황동 밑줄). 방향키로 옮긴다                                                                                                         |
+| `Chip`, `ChipGroup`                                             | 필터·선택(`selected`, `count`) 또는 표시용(`factor="blue"`는 인자 색 띠)                                                                                                  |
+| `Badge`, `Kbd`                                                  | `예상`·`확인 필요`·`종료`(neutral·accent·ok·warn·danger + `icon`) / 단축키 표시                                                                                           |
+| `Tooltip`, `HelpIcon`                                           | 한 줄 설명 / ⓘ(마우스·포커스·탭으로 열고 ESC로 닫음)                                                                                                                      |
+| `Popover`                                                       | 버튼 아래 작은 패널(보기 설정, 메뉴는 `.uma-menu-item`)                                                                                                                   |
+| `Dialog`                                                        | 확인·선택기 전용. 포커스를 가두고 ESC로 닫으며, 중첩되면 맨 위 것만 닫힌다. 폰에서는 시트로 뜬다                                                                          |
+| `Drawer`                                                        | 상세 패널(비모달). 오른쪽에 뜨고 폰에서는 아래 시트가 된다. ESC로 닫으면 포커스가 돌아간다                                                                                |
+| `CommandPalette`, `filterCommands`                              | Ctrl/⌘+K(셸이 연결). 소스(`CommandSource`)마다 결과를 받아 group으로 묶는다                                                                                               |
+| `toast`                                                         | 큐 방식이고 토스트마다 타이머가 따로 돈다. 문구는 "12종 반영됨"처럼 한 줄                                                                                                 |
+| `PageHeader`, `Panel`                                           | 화면 머리 / 1px 레일 테두리 면                                                                                                                                            |
+| `Table`                                                         | 레일선 행, 정렬, `selectedKey`, `onRowClick`(Enter 포함). 행 높이는 밀도를 따른다                                                                                         |
+| `Picker`                                                        | 검색 선택기(공백·초성·별칭, ↑↓·Enter·Esc)                                                                                                                                 |
+| `ImageCard`, `LimitBreakMarks`                                  | 크기 32/48/72/112와 비율을 고정한다. 미보유는 채도를 낮추고 투명도 60%. 돌파는 마름모 4개(미입력은 점선)                                                                  |
+| `Stat`, `StatRow`                                               | 핵심 숫자 800 굵기에 작은 단위. `accent`는 화면에 하나만                                                                                                                  |
+| `Skeleton`, `ProgressBar`, `EmptyState`                         | 불러오기 자리 / 진행률 / 한 줄 + 동작 버튼                                                                                                                                |
+| `Collapsible`                                                   | 고급 설정(기본 닫힘)                                                                                                                                                      |
+| `Chart`                                                         | 가벼운 선·막대 그래프. `label`(요약) 필수, `baseline` 점선                                                                                                                |
+| **`CourseRail`**                                                | 대표 요소. 레일과 거리 눈금 띠로, 코스 분석·육성 진행·미래시 타임라인에 공용으로 쓴다. `step`(눈금), `lineWidth`, `lineColor`(토큰 이름), `tickHeight`, `minLabelSpacing` |
+| **`PedigreeLines`**                                             | 대표 요소. 혈통서 괄호선으로 가계도와 덱의 카드에서 얻는 스킬을 잇는다. `draw`(선이 한 번 그려짐), `gap`, `lineWidth`, `lineColor`                                        |
+| `Icon`                                                          | 선 아이콘 1.5px. 이름은 `@uma/schema`의 `IconName`, 매핑은 `components/icon-set.ts`                                                                                       |
+
+| 코스 레일                | 혈통서 괄호선                |
+| ------------------------ | ---------------------------- |
+| ![](docs/rail-light.png) | ![](docs/pedigree-light.png) |
+
+![컨트롤](docs/controls-light.png)
+![표·숫자](docs/data-light.png)
+
+## 사용 예
+
+```tsx
+import {
+  Badge, Button, Chip, ChipGroup, Collapsible, CourseRail, Drawer, EmptyState,
+  ImageCard, PageHeader, PedigreeLines, SearchInput, Stat, StatRow, Table, ThemeProvider, toast,
+} from '@uma/ui';
+
+// 화면 머리: 제목 + 주요 동작 1~2개
+<PageHeader title="보유" actions={<Button variant="primary" icon="import">가져오기</Button>} />
+
+// 통계는 Stat 한 줄로
+<StatRow>
+  <Stat label="보유" value="124" unit="/ 210" />
+  <Stat label="풀돌 SSR" value="31" accent />
+</StatRow>
+
+// 필터 칩 + 검색
+<SearchInput label="캐릭터 검색" value={q} onChange={setQ} />
+<ChipGroup label="필터">
+  <Chip selected={owned} onClick={toggleOwned} count={124}>보유</Chip>
+  <Chip selected={unset} onClick={toggleUnset} count={6}>돌파 미입력</Chip>
+</ChipGroup>
+
+// 이미지 격자
+<ImageCard alt={c.name} title={c.name} src={assetUrl('supports', c.id, 72)} size={72} ratio={0.75}
+  owned={has(c.id)} limitBreak={lb(c.id)} onClick={() => open(c.id)} />
+
+// 표가 많은 화면은 조밀하게, 행을 누르면 드로어
+<ThemeProvider density="compact">
+  <Table rows={rows} rowKey={(r) => r.id} selectedKey={sel} onRowClick={(r) => setSel(r.id)}
+    columns={[{ key: 'name', header: '스킬' }, { key: 'pt', header: 'Pt', numeric: true }]}
+    empty={<EmptyState icon="book" title="조건에 맞는 스킬이 없어요" />} />
+</ThemeProvider>
+<Drawer open={!!sel} onClose={() => setSel(null)} title={name}
+  footer={<Button variant="primary" onClick={add}>추가</Button>}>
+  …
+  <Collapsible title="계산 근거">…</Collapsible>
+</Drawer>
+
+// 코스 레일: 거리·시간이 있는 정보
+<CourseRail label="한신 2200m" length={2200} format={(v) => `${v}m`}
+  segments={[{ from: 1100, to: 1700, kind: 'corner', label: '3~4코너' }]}
+  ranges={[{ from: 1850, to: 2050, label: '직선 가속' }]}
+  markers={[{ at: 1467, label: '종반', tone: 'accent' }]} />
+
+// 혈통서 괄호선: 자동 설계 결과가 나올 때 한 번 그린다
+<PedigreeLines label="추천 가계도" draw root={{ id: 'me', content: '주인공', parents: [...] }} />
+
+// 알림: 한 줄, 같은 동작은 같은 이름([반영] 버튼, "반영됨" 알림). 문구는 기능의 messages.ts에 둔다
+toast.success('12종 반영됨');
+toast.error('이 파일은 읽을 수 없어요. 인자 공방 ZIP 백업을 선택하세요');
+```
+
+## 새 컴포넌트를 더할 때
+
+1. 토큰만 쓰고 클래스는 `uma-` 접두어를 붙인다(`src/styles/components.css`).
+2. 키보드·스크린리더(role·aria)를 넣고 jsdom 테스트(`*.test.tsx`, 맨 위에 `// @vitest-environment jsdom`)를 붙인다.
+3. 떠 있는 층이면 `layers.ts`의 `pushLayer`로 ESC 순서를 맞춘다.
+4. `packages/features/ui-gallery`에 예시를 추가하고 캡처를 다시 찍는다. `docs/06-모듈-API.md`의 ui 목록도 갱신한다.

@@ -1,0 +1,14 @@
+import type { FeatureModule } from '@uma/schema';
+import shell from '@uma/feature-shell';
+import example from '@uma/feature-example';
+import uiGallery from '@uma/feature-ui-gallery';
+
+/**
+ * 기능 등록표. 새 기능은 여기에 한 줄 추가하면 메뉴·라우트·저장소·intent·백업이 붙는다.
+ * 순서는 각 기능의 order로 정해진다(여기 순서는 상관없음).
+ */
+export const registry: readonly FeatureModule[] = [
+  example, // 샘플(T00) — 출시 전(T18)에 뺀다
+  uiGallery, // 디자인 시스템 갤러리(개발용, #/ui-gallery) — 출시 전(T18)에 뺀다
+  shell,
+];

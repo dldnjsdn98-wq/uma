@@ -14,7 +14,10 @@ export async function collectCourses({ out }: { out?: string }): Promise<void> {
   for (const name of ['racetracks', 'races']) {
     const url = await gametoraDataUrl(name);
     const data = await politeJson(url);
-    writeFile(path.join(out, `${name}.json`), stringify({ source: url, collectedAt: todayKst(), data }, true));
+    writeFile(
+      path.join(out, `${name}.json`),
+      stringify({ source: url, collectedAt: todayKst(), data }, true),
+    );
     console.log(`courses: ${name} → ${out}`);
   }
 }

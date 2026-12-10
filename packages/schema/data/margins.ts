@@ -13,7 +13,9 @@ export const MarginRow = z
     lengths: z.number(),
     basePointCost: z.number().int().nullable(),
     /** 하위 스킬 단계 → { id, pt } */
-    lowerSkills: z.array(z.object({ step: z.number().int(), id: NumericId, pt: z.number().int() }).strict()),
+    lowerSkills: z.array(
+      z.object({ step: z.number().int(), id: NumericId, pt: z.number().int() }).strict(),
+    ),
   })
   .strict();
 export type MarginRow = z.infer<typeof MarginRow>;
@@ -27,7 +29,13 @@ export const MarginsFile = z
     scope: z.string(),
     assumptions: z.record(z.string(), z.unknown()),
     coverage: z.array(
-      z.object({ style: RunningStyle, rows: z.number().int(), baseline: z.array(z.array(z.number())) }).strict(),
+      z
+        .object({
+          style: RunningStyle,
+          rows: z.number().int(),
+          baseline: z.array(z.array(z.number())),
+        })
+        .strict(),
     ),
     items: z.array(MarginRow),
   })
@@ -35,5 +43,7 @@ export const MarginsFile = z
 export type MarginsFile = z.infer<typeof MarginsFile>;
 
 /** margins/index.json */
-export const MarginsIndex = dataFile(z.object({ courseKey: NumericId, file: z.string(), rows: z.number().int() }).strict());
+export const MarginsIndex = dataFile(
+  z.object({ courseKey: NumericId, file: z.string(), rows: z.number().int() }).strict(),
+);
 export type MarginsIndex = z.infer<typeof MarginsIndex>;

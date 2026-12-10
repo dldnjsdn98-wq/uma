@@ -1,0 +1,259 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { useState } from 'preact/hooks';
+import type { Command } from '@uma/schema';
+import { niceTicks } from './Chart.tsx';
+import { Chip } from './Chip.tsx';
+import { Collapsible } from './Collapsible.tsx';
+import { CommandPalette, filterCommands } from './CommandPalette.tsx';
+import { CourseRail } from './CourseRail.tsx';
+import { Dialog } from './Dialog.tsx';
+import { Drawer } from './Drawer.tsx';
+import { SearchInput } from './Form.tsx';
+import { LimitBreakMarks } from './ImageCard.tsx';
+import { openLayerCount } from './layers.ts';
+import { PedigreeLines } from './PedigreeLines.tsx';
+import { Popover } from './Popover.tsx';
+
+afterEach(cleanup);
+const esc = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+
+describe('Drawer', () => {
+  it('열면 안으로 포커스, ESC로 닫고 포커스 복귀, 포커스를 가두지 않는다', () => {
+    function Host() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>상세</button>
+          <button>목록 다른 항목</button>
+          <Drawer open={open} onClose={() => setOpen(false)} title="스페셜 위크">
+            <button>편집</button>
+          </Drawer>
+        </>
+      );
+    }
+    render(<Host />);
+    const opener = screen.getByText('상세');
+    opener.focus();
+    fireEvent.click(opener);
+    expect(document.activeElement?.textContent).toBe('편집');
+    // 비모달: 바깥으로 포커스를 옮겨도 되돌리지 않는다
+    screen.getByText('목록 다른 항목').focus();
+    expect(document.activeElement?.textContent).toBe('목록 다른 항목');
+    screen.getByText('편집').focus();
+    esc();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('드로어 위 확인 대화상자: ESC는 대화상자만 닫는다', () => {
+    function Host() {
+      const [confirm, setConfirm] = useState(false);
+      const [drawer, setDrawer] = useState(true);
+      return (
+        <Drawer open={drawer} onClose={() => setDrawer(false)} title="상세">
+          <button onClick={() => setConfirm(true)}>삭제</button>
+          <Dialog open={confirm} onClose={() => setConfirm(false)} title="삭제할까요?">
+            <button>확인</button>
+          </Dialog>
+        </Drawer>
+      );
+    }
+    render(<Host />);
+    fireEvent.click(screen.getByText('삭제'));
+    expect(openLayerCount()).toBe(2);
+    esc();
+    expect(screen.getByRole('dialog', { name: '상세' })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: '삭제할까요?' })).toBeNull();
+  });
+});
+
+describe('Popover', () => {
+  it('버튼으로 열고 ESC·바깥 누르기로 닫는다', () => {
+    render(
+      <div>
+        <Popover trigger={<button>보기</button>} label="보기 설정">
+          <button>조밀</button>
+        </Popover>
+        <span>바깥</span>
+      </div>,
+    );
+    const trigger = screen.getByText('보기');
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    esc();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(trigger);
+    fireEvent.pointerDown(screen.getByText('바깥'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('CommandPalette', () => {
+  const ran: string[] = [];
+  const cmds: Command[] = [
+    { id: 'go-home', title: '홈', group: '이동', icon: 'home', run: () => void ran.push('home') },
+    {
+      id: 'go-collection',
+      title: '보유',
+      group: '이동',
+      keywords: ['collection'],
+      run: () => void ran.push('col'),
+    },
+    { id: 'theme', title: '어두운 테마', group: '설정', run: () => void ran.push('dark') },
+  ];
+  const source = (q: string) => filterCommands(cmds, q);
+
+  it('검색해 Enter로 실행하고 닫는다', async () => {
+    const onClose = vi.fn();
+    render(<CommandPalette open onClose={onClose} sources={[source]} />);
+    const input = screen.getByRole('combobox');
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(3));
+    fireEvent.input(input, { target: { value: 'ㅂㅇ' } });
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(1));
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(ran).toContain('col');
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('↓로 옮겨 실행, 그룹 이름을 보인다', async () => {
+    render(<CommandPalette open onClose={() => {}} sources={[source]} />);
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(3));
+    expect(screen.getByText('설정')).toBeTruthy();
+    const input = screen.getByRole('combobox');
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(ran).toContain('dark');
+  });
+
+  it('결과가 없으면 한 줄 안내, 소스 오류는 무시', async () => {
+    render(
+      <CommandPalette
+        open
+        onClose={() => {}}
+        sources={[source, () => Promise.reject(new Error('x'))]}
+      />,
+    );
+    fireEvent.input(screen.getByRole('combobox'), { target: { value: '없는것' } });
+    await waitFor(() => expect(screen.getByText('결과가 없어요')).toBeTruthy());
+  });
+});
+
+describe('작은 컴포넌트', () => {
+  it('Chip: 누르면 aria-pressed, 표시용은 버튼이 아님', () => {
+    const onClick = vi.fn();
+    render(
+      <>
+        <Chip selected onClick={onClick}>
+          보유
+        </Chip>
+        <Chip factor="blue">스피드 3</Chip>
+      </>,
+    );
+    const btn = screen.getByRole('button', { name: '보유' });
+    expect(btn.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(btn);
+    expect(onClick).toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: '스피드 3' })).toBeNull();
+  });
+
+  it('Collapsible: 기본 닫힘, 누르면 열림', () => {
+    render(<Collapsible title="고급">가중치</Collapsible>);
+    const t = screen.getByRole('button', { name: '고급' });
+    expect(t.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('가중치')).toBeNull();
+    fireEvent.click(t);
+    expect(screen.getByText('가중치')).toBeTruthy();
+  });
+
+  it('SearchInput: ESC로 지운다', () => {
+    function Host() {
+      const [v, setV] = useState('스페');
+      return <SearchInput label="검색" value={v} onChange={setV} />;
+    }
+    render(<Host />);
+    const input = screen.getByRole('searchbox', { name: '검색' }) as HTMLInputElement;
+    act(() => {
+      fireEvent.keyDown(input, { key: 'Escape' });
+    });
+    expect(input.value).toBe('');
+  });
+
+  it('LimitBreakMarks: 마름모 수와 이름', () => {
+    render(
+      <>
+        <LimitBreakMarks value={3} />
+        <LimitBreakMarks value={null} />
+      </>,
+    );
+    expect(
+      screen.getByRole('img', { name: '3돌파' }).querySelectorAll('.uma-lb__d--on'),
+    ).toHaveLength(3);
+    expect(screen.getByRole('img', { name: '돌파 미입력' })).toBeTruthy();
+  });
+
+  it('CourseRail: 200m 눈금과 표지', () => {
+    render(
+      <CourseRail
+        label="한신 2200m"
+        length={2200}
+        format={(v) => `${v}m`}
+        markers={[{ at: 1467, label: '종반', tone: 'accent' }]}
+        segments={[{ from: 0, to: 400, kind: 'straight', label: '직선' }]}
+      />,
+    );
+    const svg = screen.getByRole('img', { name: '한신 2200m' });
+    expect(svg.querySelectorAll('.uma-rail__post')).toHaveLength(12);
+    expect(svg.textContent).toContain('2200m');
+    expect(svg.textContent).toContain('종반');
+  });
+
+  it('PedigreeLines: 세대를 중첩해 그린다', () => {
+    render(
+      <PedigreeLines
+        label="가계도"
+        root={{
+          id: 'c',
+          content: '주인공',
+          parents: [
+            {
+              id: 'p1',
+              content: '부모1',
+              parents: [
+                { id: 'g1', content: '조부모1' },
+                { id: 'g2', content: '조부모2' },
+              ],
+            },
+            { id: 'p2', content: '부모2' },
+          ],
+        }}
+      />,
+    );
+    const root = screen.getByRole('img', { name: '가계도' });
+    expect(root.querySelectorAll('.uma-pedigree__parent')).toHaveLength(4);
+    expect(root.textContent).toContain('조부모2');
+  });
+
+  it('niceTicks: 보기 좋은 눈금', () => {
+    expect(niceTicks(0, 1000)).toEqual([0, 250, 500, 750, 1000]);
+    expect(niceTicks(0, 37)).toEqual([0, 10, 20, 30, 40]);
+  });
+});
+
+describe('CommandPalette 입력 직후 Enter', () => {
+  it('이전 결과가 아니라 새 질의 결과의 첫 항목을 실행한다', async () => {
+    const ran: string[] = [];
+    const cmds: Command[] = [
+      { id: 'a', title: '샘플 기능', run: () => void ran.push('a') },
+      { id: 'b', title: '설정', run: () => void ran.push('b') },
+    ];
+    render(<CommandPalette open onClose={() => {}} sources={[(q) => filterCommands(cmds, q)]} />);
+    const input = screen.getByRole('combobox');
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(2));
+    fireEvent.input(input, { target: { value: 'ㅅㅈ' } });
+    fireEvent.keyDown(input, { key: 'Enter' }); // 디바운스 전에 Enter
+    await waitFor(() => expect(ran).toEqual(['b']));
+  });
+});

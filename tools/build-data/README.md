@@ -4,14 +4,14 @@
 
 ## 명령
 
-| 명령 | 입력 | 출력 | 비고 |
-|---|---|---|---|
-| `pnpm build:data` (= `pnpm --filter @uma/build-data build`) | `legacy/dist/data`, `sources/`, `overrides/` | `packages/data/generated/**` | 오프라인·결정적. 깨끗한 환경에서 같은 바이트 |
-| `pnpm --filter @uma/build-data check` | 같음 | (비교만) | 커밋된 generated가 빌드 결과와 다르면 실패. CI용 |
-| `… snapshot -- --raw <압축본>/data/raw` | 원본 압축본 `data/raw` | `sources/*.json` | raw 갱신 때만. 결과를 커밋 |
-| `… assets -- --src <압축본>/dist/assets` | 카드·서포트 PNG | `packages/assets/images/**`, `manifest.json` | 약 4분. 결과를 커밋 |
-| `… vision -- --src <압축본>/dist/assets` | 같음 | `packages/assets/vision/orb-*.{bin,json}` | 결과를 커밋 |
-| `… collect -- <courses\|training-events\|skill-effects> --out <폴더>` | 웹·legacy | `--out` 초안 | 검토 후 `sources/`로 옮긴다 |
+| 명령                                                                  | 입력                                         | 출력                                         | 비고                                             |
+| --------------------------------------------------------------------- | -------------------------------------------- | -------------------------------------------- | ------------------------------------------------ |
+| `pnpm build:data` (= `pnpm --filter @uma/build-data build`)           | `legacy/dist/data`, `sources/`, `overrides/` | `packages/data/generated/**`                 | 오프라인·결정적. 깨끗한 환경에서 같은 바이트     |
+| `pnpm --filter @uma/build-data check`                                 | 같음                                         | (비교만)                                     | 커밋된 generated가 빌드 결과와 다르면 실패. CI용 |
+| `… snapshot -- --raw <압축본>/data/raw`                               | 원본 압축본 `data/raw`                       | `sources/*.json`                             | raw 갱신 때만. 결과를 커밋                       |
+| `… assets -- --src <압축본>/dist/assets`                              | 카드·서포트 PNG                              | `packages/assets/images/**`, `manifest.json` | 약 4분. 결과를 커밋                              |
+| `… vision -- --src <압축본>/dist/assets`                              | 같음                                         | `packages/assets/vision/orb-*.{bin,json}`    | 결과를 커밋                                      |
+| `… collect -- <courses\|training-events\|skill-effects> --out <폴더>` | 웹·legacy                                    | `--out` 초안                                 | 검토 후 `sources/`로 옮긴다                      |
 
 - 원본 압축본은 저장소에 넣지 않는다(링크는 총괄·사용자에게). 저장소 밖 임시 폴더에 풀고 `data/private`는 열지 않는다.
 - `build`는 압축본 없이 돈다. 압축본이 필요한 단계(`snapshot`·`assets`·`vision`)는 결과물을 커밋한다.
@@ -19,21 +19,21 @@
 
 ## 산출물 (`packages/data/generated`)
 
-| 파일 | 원본 | 내용 |
-|---|---|---|
-| `limit-break.json` | `sources/limit-break.json`(사람이 확인해 적는 표) | 서포트 돌파 0~4 레벨 상한. 빌드가 서포트 563장 최대 레벨과 대조 |
-| `cards.json`, `supports.json`, `characters.json` | catalog + ko + skills + `sources/releases.json` | 한국어 병합, id 문자열 통일, `dates{krDate,krEstimated,jpDate}` |
-| `skills/index.json` · `details.json` · `conditions.json` | skills + skill-details | 목록·조건 판정용 슬림 인덱스 / 효과·지속시간(지연 로딩) / 조건 키 정의 |
-| `inherited-skills.json` | inherited-skills | 계승 스킬과 카드 |
-| `support-performance.json` · `-detail.json` | support-performance | 돌파 0~4 레벨 값만 담은 추천용 슬림본(185KB) / 레벨별 전체·고유효과·이벤트 Pt 상세본 |
-| `affinity.json` | affinity | 상성 그룹 3,037개 |
-| `factor-catalog.json` · `factor-details.json` | factor-catalog · factor-details | 인자 분류 사전 / 인자 도감 |
-| `competitions.json` | `sources/kr-champions-meetings.json` + legacy events | 대회 44개(한국 CM 1~43 + LOH 예상). 금지 스킬·금지 정책 |
-| `courses/index.json`, `courses/{courseKey}.json` | `sources/racetracks.json` + `tracks.json` | 경기장 17개·코스 138개 형상(GOAL-02) |
-| `margins/index.json`, `margins/{courseKey}.json` | skill-margins | 코스별 마신차(현재 10906 한신 2200m 1개) |
-| `guides/manifest.json`, `guides/{eventId}/*.json` | cm39-guide · leader-guide-6191261 | 공략 본문은 원형 보존(T08에서 일반화) |
-| `kr-jp-offset.json` | `sources/releases.json` | 한·일 격차 모델 |
-| `manifest.json` | — | 파일별 크기·SHA-256·항목 수, 전체 `contentHash` |
+| 파일                                                     | 원본                                                 | 내용                                                                                 |
+| -------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `limit-break.json`                                       | `sources/limit-break.json`(사람이 확인해 적는 표)    | 서포트 돌파 0~4 레벨 상한. 빌드가 서포트 563장 최대 레벨과 대조                      |
+| `cards.json`, `supports.json`, `characters.json`         | catalog + ko + skills + `sources/releases.json`      | 한국어 병합, id 문자열 통일, `dates{krDate,krEstimated,jpDate}`                      |
+| `skills/index.json` · `details.json` · `conditions.json` | skills + skill-details                               | 목록·조건 판정용 슬림 인덱스 / 효과·지속시간(지연 로딩) / 조건 키 정의               |
+| `inherited-skills.json`                                  | inherited-skills                                     | 계승 스킬과 카드                                                                     |
+| `support-performance.json` · `-detail.json`              | support-performance                                  | 돌파 0~4 레벨 값만 담은 추천용 슬림본(185KB) / 레벨별 전체·고유효과·이벤트 Pt 상세본 |
+| `affinity.json`                                          | affinity                                             | 상성 그룹 3,037개                                                                    |
+| `factor-catalog.json` · `factor-details.json`            | factor-catalog · factor-details                      | 인자 분류 사전 / 인자 도감                                                           |
+| `competitions.json`                                      | `sources/kr-champions-meetings.json` + legacy events | 대회 44개(한국 CM 1~43 + LOH 예상). 금지 스킬·금지 정책                              |
+| `courses/index.json`, `courses/{courseKey}.json`         | `sources/racetracks.json` + `tracks.json`            | 경기장 17개·코스 138개 형상(GOAL-02)                                                 |
+| `margins/index.json`, `margins/{courseKey}.json`         | skill-margins                                        | 코스별 마신차(현재 10906 한신 2200m 1개)                                             |
+| `guides/manifest.json`, `guides/{eventId}/*.json`        | cm39-guide · leader-guide-6191261                    | 공략 본문은 원형 보존(T08에서 일반화)                                                |
+| `kr-jp-offset.json`                                      | `sources/releases.json`                              | 한·일 격차 모델                                                                      |
+| `manifest.json`                                          | —                                                    | 파일별 크기·SHA-256·항목 수, 전체 `contentHash`                                      |
 
 "events(대회)"는 육성 이벤트(`events/support|chara`)와 이름이 겹쳐 `competitions.json`으로 했다.
 
@@ -47,12 +47,12 @@
 
 ## 출처·라이선스·갱신
 
-| 데이터 | 출처 | 비고 |
-|---|---|---|
-| 카드·서포트·스킬 원본, 서포트 효과표, 마신차 | ウマ娘.攻略.tools (`xn--gck1f423k.xn--1bvt37a.tools`) | 일본 DB. 비공식 팬 사이트 — 재배포 허락 없음, 앱 내부 계산용 요약 데이터만 사용 |
-| 한국어 명칭·출시일, 스킬·인자, 상성, 코스, 한국 CM 일정 | GameTora (`gametora.com/ko/umamusume`) | 비공식 팬 사이트. 동일 |
-| 금지 스킬 | 카카오게임즈 공식 안내 | |
-| 공략 | 디시 우마무스메 갤러리 글 | 글 번호·URL을 출처로 보존 |
+| 데이터                                                  | 출처                                                  | 비고                                                                            |
+| ------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------- |
+| 카드·서포트·스킬 원본, 서포트 효과표, 마신차            | ウマ娘.攻略.tools (`xn--gck1f423k.xn--1bvt37a.tools`) | 일본 DB. 비공식 팬 사이트 — 재배포 허락 없음, 앱 내부 계산용 요약 데이터만 사용 |
+| 한국어 명칭·출시일, 스킬·인자, 상성, 코스, 한국 CM 일정 | GameTora (`gametora.com/ko/umamusume`)                | 비공식 팬 사이트. 동일                                                          |
+| 금지 스킬                                               | 카카오게임즈 공식 안내                                |                                                                                 |
+| 공략                                                    | 디시 우마무스메 갤러리 글                             | 글 번호·URL을 출처로 보존                                                       |
 
 - 원본 게임 데이터·이미지의 권리는 Cygames에 있다. 팬 도구 용도로만 쓰고 이미지·데이터를 따로 배포하지 않는다.
 - 갱신 순서: 압축본 갱신(또는 `collect`로 초안) → `snapshot` → `build:data` → `assets`·`vision`(카드 추가 시) → 테스트 → 커밋.
@@ -60,11 +60,11 @@
 
 ## 이미지 (`packages/assets`)
 
-| 종류 | 장수 | 원본 PNG | WebP(원본 크기) | 비율 | 썸네일 sm(가로 96) | 썸네일 md(가로 224) |
-|---|---|---|---|---|---|---|
-| 육성 카드 512×512 | 271 | 46.2MB | 10.4MB | 22.5% | 1.25MB | 3.86MB |
-| 서포트 384×512 | 563 | 173.5MB | 27.8MB | 16.0% | 3.16MB | 11.80MB |
-| **합계** | 834 | **219.7MB** | **38.2MB** | 17.4% | **4.41MB** | **15.66MB** |
+| 종류              | 장수 | 원본 PNG    | WebP(원본 크기) | 비율  | 썸네일 sm(가로 96) | 썸네일 md(가로 224) |
+| ----------------- | ---- | ----------- | --------------- | ----- | ------------------ | ------------------- |
+| 육성 카드 512×512 | 271  | 46.2MB      | 10.4MB          | 22.5% | 1.25MB             | 3.86MB              |
+| 서포트 384×512    | 563  | 173.5MB     | 27.8MB          | 16.0% | 3.16MB             | 11.80MB             |
+| **합계**          | 834  | **219.7MB** | **38.2MB**      | 17.4% | **4.41MB**         | **15.66MB**         |
 
 썸네일은 05 문서 5.3의 크기 단계 32/48/72/112를 2배 해상도로 덮는다: `sm` → 32·48, `md` → 72·112(`assetUrl(kind, id, size)`가 고른다).
 
@@ -79,5 +79,6 @@
 ## vendor (참고)
 
 `dist/vendor`(26MB)는 저장소에 넣지 않았다. 모두 npm·공개 저장소에서 같은 파일을 받을 수 있다(T03에서 패키지 의존성으로 처리 권장).
+
 - `opencv.js` = `@techstark/opencv-js@5.0.0-release.1` `dist/opencv.js`(바이트 동일 확인)
 - tesseract: `tesseract.js@6.0.1`, `tesseract.js-core@6.0.0`, 언어 모델 `tessdata_fast`(kor, eng) — 출처·SHA-256은 압축본 `vendor/factor-ocr/manifest.json`

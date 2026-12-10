@@ -10,7 +10,9 @@ import { createDataClient } from '../src/client';
 import { schemaForPath } from '../src/files';
 import { GENERATED_DIR, readFromDirectory } from '../src/node';
 
-const manifest = DataManifest.parse(JSON.parse(readFileSync(path.join(GENERATED_DIR, 'manifest.json'), 'utf8')));
+const manifest = DataManifest.parse(
+  JSON.parse(readFileSync(path.join(GENERATED_DIR, 'manifest.json'), 'utf8')),
+);
 const read = (rel: string) => readFileSync(path.join(GENERATED_DIR, rel), 'utf8');
 
 describe('generated 데이터', () => {
@@ -21,7 +23,13 @@ describe('generated 데이터', () => {
     const schema = schemaForPath(rel);
     expect(schema, `스키마 없음: ${rel}`).not.toBeNull();
     const r = schema!.safeParse(JSON.parse(text));
-    if (!r.success) throw new Error(r.error.issues.slice(0, 5).map((i) => `${i.path.join('.')}: ${i.message}`).join('\n'));
+    if (!r.success)
+      throw new Error(
+        r.error.issues
+          .slice(0, 5)
+          .map((i) => `${i.path.join('.')}: ${i.message}`)
+          .join('\n'),
+      );
   });
 
   it('참조 무결성: 대회 코스·마신차 코스·카드 캐릭터', async () => {

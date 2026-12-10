@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+import { resolveStatic, STATIC_MOUNTS } from './index.ts';
+
+describe('정적 자산 서빙(T01 산출물)', () => {
+  it('data/·assets/ 경로를 실제 파일로 바꾼다', () => {
+    expect(resolveStatic('data/cards.json')).toMatch(/packages\/data\/generated\/cards\.json$/);
+    expect(resolveStatic('/assets/images/supports/md/30001.webp?v=1')).toMatch(
+      /packages\/assets\/images\/supports\/md\/30001\.webp$/,
+    );
+  });
+  it('마운트 밖·없는 파일은 거부', () => {
+    expect(resolveStatic('data/../../package.json')).toBeNull();
+    expect(resolveStatic('data/%2e%2e/%2e%2e/package.json')).toBeNull();
+    expect(resolveStatic('data/없는파일.json')).toBeNull();
+    expect(resolveStatic('src/main.ts')).toBeNull();
+  });
+  it('경로 이름은 runtime의 DATA_BASE·ASSET_BASE와 같다', async () => {
+    const { ASSET_BASE, DATA_BASE } = await import('@uma/runtime');
+    expect(STATIC_MOUNTS.map((m) => m.url)).toEqual([
+      DATA_BASE,
+      `${ASSET_BASE}/images`,
+      `${ASSET_BASE}/vision`,
+    ]);
+  });
+});

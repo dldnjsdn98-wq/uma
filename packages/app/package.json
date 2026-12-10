@@ -1,0 +1,24 @@
+{
+  "name": "@uma/app",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@uma/core": "workspace:*",
+    "@uma/schema": "workspace:*",
+    "@uma/storage": "workspace:*",
+    "@uma/platform": "workspace:*",
+    "@uma/runtime": "workspace:*",
+    "@uma/ui": "workspace:*",
+    "@uma/feature-shell": "workspace:*",
+    "@uma/feature-example": "workspace:*",
+    "preact": "^10.29.8",
+    "@uma/feature-ui-gallery": "workspace:*"
+  }
+}

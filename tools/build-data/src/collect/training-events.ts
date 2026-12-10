@@ -28,16 +28,28 @@ export function legacySupportEvents(support: any): TrainingEventsFile['items'] {
       skillHints: (c.results ?? [])
         .flatMap((r: any) => r.effects ?? [])
         .filter((x: any) => x.skillId != null)
-        .map((x: any) => ({ skillId: sid(x.skillId), level: typeof x.val === 'number' ? x.val : null })),
+        .map((x: any) => ({
+          skillId: sid(x.skillId),
+          level: typeof x.val === 'number' ? x.val : null,
+        })),
     })),
   }));
 }
 
-export async function collectTrainingEvents({ out, raw }: { out?: string; raw?: string }): Promise<void> {
+export async function collectTrainingEvents({
+  out,
+  raw,
+}: {
+  out?: string;
+  raw?: string;
+}): Promise<void> {
   if (!out) throw new Error('--out <폴더>가 필요합니다');
   const dir = path.join(LEGACY_DATA, 'supports');
   let files = 0;
-  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) {
+  for (const f of fs
+    .readdirSync(dir)
+    .filter((x) => x.endsWith('.json'))
+    .sort()) {
     const s = readJson(path.join(dir, f));
     const items = legacySupportEvents(s);
     if (!items.length) continue;
@@ -54,5 +66,8 @@ export async function collectTrainingEvents({ out, raw }: { out?: string; raw?: 
     files++;
   }
   console.log(`training-events: 서포트 이벤트 초안 ${files}개 → ${out}/support (한국어 미기입)`);
-  if (raw) console.log('training-events: GameTora 한국어 대조는 수집 파일 형식 확정 후 구현(지시서 미확보 항목 참고)');
+  if (raw)
+    console.log(
+      'training-events: GameTora 한국어 대조는 수집 파일 형식 확정 후 구현(지시서 미확보 항목 참고)',
+    );
 }

@@ -1,0 +1,23 @@
+{
+  "name": "@uma/runtime",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@preact/signals": "^2.11.4",
+    "@uma/core": "workspace:*",
+    "@uma/platform": "workspace:*",
+    "@uma/schema": "workspace:*",
+    "@uma/storage": "workspace:*",
+    "preact": "^10.29.8"
+  },
+  "devDependencies": {
+    "zod": "^4.6.7"
+  }
+}

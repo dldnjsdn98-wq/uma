@@ -18,14 +18,18 @@ async function main(): Promise<void> {
       const { files, warnings } = buildAll();
       const { written, removed } = writeAll(files);
       for (const w of warnings) console.warn(`경고: ${w}`);
-      console.log(`build-data: ${files.length}개 파일(변경 ${written}, 삭제 ${removed}), 경고 ${warnings.length}건`);
+      console.log(
+        `build-data: ${files.length}개 파일(변경 ${written}, 삭제 ${removed}), 경고 ${warnings.length}건`,
+      );
       return;
     }
     case 'check': {
       const { files } = buildAll();
       const diffs = diffAll(files);
       if (diffs.length) {
-        console.error(`산출물이 빌드 결과와 다릅니다. pnpm build:data 후 커밋하세요.\n${diffs.join('\n')}`);
+        console.error(
+          `산출물이 빌드 결과와 다릅니다. pnpm build:data 후 커밋하세요.\n${diffs.join('\n')}`,
+        );
         process.exit(1);
       }
       console.log(`build-data check: ${files.length}개 파일 일치`);

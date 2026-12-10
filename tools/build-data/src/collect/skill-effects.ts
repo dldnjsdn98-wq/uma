@@ -11,10 +11,17 @@ import { stringify, writeFile } from '../util';
 
 export async function collectSkillEffects({ out }: { out?: string }): Promise<void> {
   if (!out) throw new Error('--out <폴더>가 필요합니다');
-  for (const name of ['static/skill_effect_values', 'static/skill_conditions', 'static/skill_condition_values']) {
+  for (const name of [
+    'static/skill_effect_values',
+    'static/skill_conditions',
+    'static/skill_condition_values',
+  ]) {
     const url = await gametoraDataUrl(name);
     const data = await politeJson(url);
-    writeFile(path.join(out, `${name.replace('/', '-')}.json`), stringify({ source: url, collectedAt: todayKst(), data }, true));
+    writeFile(
+      path.join(out, `${name.replace('/', '-')}.json`),
+      stringify({ source: url, collectedAt: todayKst(), data }, true),
+    );
     console.log(`skill-effects: ${name} → ${out}`);
   }
 }

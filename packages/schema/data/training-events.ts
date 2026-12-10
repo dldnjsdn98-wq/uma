@@ -12,7 +12,9 @@ export const TrainingEventChoice = z
     /** 결과 요약(스탯·체력·의욕 등, 한국어) */
     outcome: z.string(),
     /** 힌트·획득 스킬 */
-    skillHints: z.array(z.object({ skillId: NumericId, level: z.number().int().nullable() }).strict()),
+    skillHints: z.array(
+      z.object({ skillId: NumericId, level: z.number().int().nullable() }).strict(),
+    ),
   })
   .strict();
 export const TrainingEvent = z

@@ -4,9 +4,21 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./data": "./data/index.ts"
+    ".": "./index.ts",
+    "./intents": "./intents.ts",
+    "./feature": "./feature.ts",
+    "./storage": "./storage.ts",
+    "./data": "./data/index.ts",
+    "./data/*": "./data/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "zod": "^4.1.12"
+    "@uma/core": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "preact": "^10.29.8"
   }
 }

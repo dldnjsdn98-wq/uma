@@ -13,7 +13,10 @@ export const DATA_FILES = {
   skillConditions: { path: 'skills/conditions.json', schema: S.SkillConditionsFile },
   inheritedSkills: { path: 'inherited-skills.json', schema: S.InheritedSkillsFile },
   supportPerformance: { path: 'support-performance.json', schema: S.SupportPerformanceFile },
-  supportPerformanceDetail: { path: 'support-performance-detail.json', schema: S.SupportPerformanceDetailFile },
+  supportPerformanceDetail: {
+    path: 'support-performance-detail.json',
+    schema: S.SupportPerformanceDetailFile,
+  },
   affinity: { path: 'affinity.json', schema: S.AffinityFile },
   factorCatalog: { path: 'factor-catalog.json', schema: S.FactorCatalogFile },
   factorDetails: { path: 'factor-details.json', schema: S.FactorDetailsFile },
@@ -42,4 +45,5 @@ export function schemaForPath(path: string): z.ZodTypeAny | null {
 export const coursePath = (courseKey: string): string => `courses/${courseKey}.json`;
 export const marginsPath = (courseKey: string): string => `margins/${courseKey}.json`;
 export const guidePath = (key: string): string => `guides/${key}.json`;
-export const trainingEventsPath = (kind: 'support' | 'chara', id: string): string => `events/${kind}/${id}.json`;
+export const trainingEventsPath = (kind: 'support' | 'chara', id: string): string =>
+  `events/${kind}/${id}.json`;

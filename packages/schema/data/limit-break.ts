@@ -22,10 +22,25 @@ export const LimitBreakFile = z
   .strict()
   .superRefine((file, ctx) => {
     const rarities = file.items.map((r) => r.rarity).sort();
-    if (rarities.join() !== '1,2,3') ctx.addIssue({ code: 'custom', path: ['items'], message: '등급 1·2·3이 한 번씩 있어야 합니다' });
+    if (rarities.join() !== '1,2,3')
+      ctx.addIssue({
+        code: 'custom',
+        path: ['items'],
+        message: '등급 1·2·3이 한 번씩 있어야 합니다',
+      });
     file.items.forEach((r, i) => {
-      if (r.label !== LABELS[r.rarity - 1]) ctx.addIssue({ code: 'custom', path: ['items', i, 'label'], message: `등급 ${r.rarity}의 이름은 ${LABELS[r.rarity - 1]}` });
-      if (r.levels.some((v, j) => j > 0 && v <= r.levels[j - 1]!)) ctx.addIssue({ code: 'custom', path: ['items', i, 'levels'], message: '레벨 상한은 돌파마다 커져야 합니다' });
+      if (r.label !== LABELS[r.rarity - 1])
+        ctx.addIssue({
+          code: 'custom',
+          path: ['items', i, 'label'],
+          message: `등급 ${r.rarity}의 이름은 ${LABELS[r.rarity - 1]}`,
+        });
+      if (r.levels.some((v, j) => j > 0 && v <= r.levels[j - 1]!))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['items', i, 'levels'],
+          message: '레벨 상한은 돌파마다 커져야 합니다',
+        });
     });
   });
 export type LimitBreakFile = z.infer<typeof LimitBreakFile>;

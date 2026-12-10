@@ -12,7 +12,7 @@ export async function politeJson(url: string, minIntervalMs = 1000): Promise<unk
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return await res.json();
     } catch (e) {
-      if (attempt >= 3) throw new Error(`${url}: ${(e as Error).message}`);
+      if (attempt >= 3) throw new Error(`${url}: ${(e as Error).message}`, { cause: e });
       await new Promise((r) => setTimeout(r, 2000 * attempt));
     }
   }
@@ -20,7 +20,9 @@ export async function politeJson(url: string, minIntervalMs = 1000): Promise<unk
 
 /** GameTora 데이터 파일 URL: 매니페스트의 해시를 붙인다(예: skills.0cf99aff.json). */
 export async function gametoraDataUrl(name: string): Promise<string> {
-  const manifest = (await politeJson('https://gametora.com/data/manifests/umamusume.json')) as Record<string, string>;
+  const manifest = (await politeJson(
+    'https://gametora.com/data/manifests/umamusume.json',
+  )) as Record<string, string>;
   const hash = manifest[name];
   if (!hash) throw new Error(`GameTora 매니페스트에 ${name} 없음`);
   return `https://gametora.com/data/umamusume/${name}.${hash}.json`;

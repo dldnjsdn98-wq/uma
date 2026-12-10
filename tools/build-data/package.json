@@ -10,12 +10,13 @@
     "assets": "tsx src/cli.ts assets",
     "vision": "tsx src/cli.ts vision",
     "test": "vitest run",
-    "collect": "tsx src/cli.ts collect"
+    "collect": "tsx src/cli.ts collect",
+    "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@uma/data": "workspace:*",
     "@uma/schema": "workspace:*",
-    "zod": "^4.1.12"
+    "zod": "^4.6.7"
   },
   "optionalDependencies": {
     "@techstark/opencv-js": "5.0.0-release.1",
@@ -23,6 +24,7 @@
   },
   "devDependencies": {
     "tsx": "^4.20.6",
-    "vitest": "^3.2.4"
+    "vitest": "^5.1.2",
+    "@types/node": "^22.20.7"
   }
 }
