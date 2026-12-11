@@ -108,6 +108,18 @@ const Rgb = z.tuple([
 ]);
 
 /**
+ * 기준점(세로 배치 규칙). 게임은 화면비가 길어지면 UI를 위·아래로 벌리고 목록을 늘린다.
+ * 좌표는 프로필 기준 비율(`ScreenProfile.aspect`)로 적고, 다른 화면비에서는 기준점에 맞춰 y·높이를 다시 계산한다
+ * (가로는 늘 폭 비례). 폭 단위로 잰 거리를 유지한다:
+ * - `top`: 위 가장자리에서의 거리 · `bottom`: 아래 가장자리에서의 거리 · `center`: 화면 가운데에서의 거리
+ * - `fill`: 위 여백은 위 기준, 아래 여백은 아래 기준(목록처럼 늘어나는 영역)
+ * - `scale`: 높이 비례(기준점 없음, 예전 동작) — 필드가 없으면 이것
+ */
+export const ANCHORS = ['top', 'bottom', 'center', 'fill', 'scale'] as const;
+export const Anchor = z.enum(ANCHORS);
+export type Anchor = z.infer<typeof Anchor>;
+
+/**
  * 판별 탐침: 영역 평균색이 color에서 tolerance(채널별 최대 차) 안이면 맞음.
  * texture를 주면 영역 회색조 표준편차 조건(min·max)도 본다.
  */
@@ -116,8 +128,23 @@ export const ScreenProbe = z.object({
   color: Rgb.optional(),
   tolerance: z.number().min(0).max(255).default(36),
   texture: z.object({ min: z.number().optional(), max: z.number().optional() }).optional(),
+  /** 기준점(선택, 없으면 레이아웃의 anchors.default → scale) */
+  anchor: Anchor.optional(),
 });
 export type ScreenProbe = z.infer<typeof ScreenProbe>;
+
+/**
+ * 보정 기준 요소(선택): 위치가 정해진 색 띠(헤더·하단 메뉴 등). 실제 화면에서 띠의 세로 중심을 찾아
+ * 기대 위치와의 차이로 배율·오프셋을 스스로 맞춘다(띠 둘이면 배율+오프셋, 하나면 오프셋).
+ * `at`은 띠 전체 사각형(기대 위치), 찾는 범위는 기대 위치 ± 높이 6%.
+ */
+export const ScreenLandmark = z.object({
+  at: NormRect,
+  color: Rgb,
+  tolerance: z.number().min(0).max(255).default(40),
+  anchor: Anchor.optional(),
+});
+export type ScreenLandmark = z.infer<typeof ScreenLandmark>;
 
 /** 서포트 돌파 표시(마름모 n개)의 위치와 색. 좌표는 카드 그림 사각형 기준 비율 */
 export const LimitBreakSpec = z.object({
@@ -155,6 +182,20 @@ export const ScreenLayout = z.object({
    * (예: 육성 HUD의 'date'·'turns'·'stat0'~'stat4'·'pt'·'mood'·'energy').
    */
   regions: z.record(z.string(), NormRect).optional(),
+  /**
+   * 영역별 기준점(선택). `default`는 이 레이아웃에서 기준점을 따로 적지 않은 탐침·영역에 쓴다.
+   * 없으면 모두 `scale`(예전 동작).
+   */
+  anchors: z
+    .object({
+      default: Anchor.optional(),
+      list: Anchor.optional(),
+      art: Anchor.optional(),
+      regions: z.record(z.string(), Anchor).optional(),
+    })
+    .optional(),
+  /** 배율·오프셋 자동 보정 기준(선택) */
+  landmarks: z.array(ScreenLandmark).optional(),
 });
 export type ScreenLayout = z.infer<typeof ScreenLayout>;
 
@@ -167,6 +208,12 @@ export const ScreenProfile = z.object({
   /** 비율 허용 오차(절대값) */
   tolerance: z.number().positive().default(0.03),
   screens: z.array(ScreenLayout).min(1),
+  /**
+   * 기준점 모델(선택): 이 프로필을 다른 화면비로 옮겨 쓸 수 있는 범위(폭/높이). 있으면 이 프로필이 기준이 되고,
+   * 범위 안의 어떤 화면비에서도 기준점에 맞춰 계산한 레이아웃을 쓴다. 그 화면비에 맞는 다른 프로필이 있으면
+   * 그 프로필의 화면을 먼저 시도한다(예외 덮어쓰기). 없으면 예전처럼 tolerance 안에서만 쓴다.
+   */
+  adapt: z.object({ min: z.number().positive(), max: z.number().positive() }).optional(),
 });
 export type ScreenProfile = z.infer<typeof ScreenProfile>;
 
