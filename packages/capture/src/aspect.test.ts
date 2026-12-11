@@ -156,3 +156,27 @@ describe('위치 오차 흡수', () => {
     expect(fresh.list).not.toEqual(first.list);
   });
 });
+
+describe('판정 진단(개발용, diagnostics)', () => {
+  it('켜면 후보별 탐침 결과를 담고, 끄면 담지 않는다', async () => {
+    const a = analyzer();
+    const aspect = 720 / 1640; // 실기기 진단값의 비율(0.4390)
+    const H = 1640;
+    const img = frame('owned-cards', aspect);
+    // 하단 메뉴를 다른 색으로 바꾼 화면: 보유 화면 탐침 3개 중 2개만 맞는다
+    for (let y = Math.round(0.9 * H); y < H; y++)
+      for (let x = 0; x < W; x++) img.data.set([200, 30, 30, 255], (y * W + x) * 4);
+    const off = await a.ingest(img, { profiles, manualArea: null });
+    expect(off.candidates).toBeUndefined();
+    const on = await a.ingest(img, { profiles, manualArea: null, diagnostics: true });
+    expect(on.kind).toBe('other');
+    const top = on.candidates![0]!;
+    expect(top).toMatchObject({ kind: 'owned-cards', origin: 'base', hits: 2, total: 3 });
+    expect(top.misses).toEqual([{ index: 2, want: [40, 40, 50], got: expect.any(Array) }]);
+    expect(top.misses[0]!.got[0]).toBeGreaterThan(150);
+    // 그 비율의 예외 프로필(phone.json portrait-tall 육성 화면)은 'override'로 표시
+    expect(on.candidates!.some((c) => c.origin === 'override') || on.candidates!.length === 4).toBe(
+      true,
+    );
+  });
+});

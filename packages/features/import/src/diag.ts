@@ -2,7 +2,7 @@
  * 개발용 인식 진단(안드로이드 + 설정 '개발 중 기능', T19): 마지막 프레임의 화면 판정·프로필·크기를 한 줄로.
  * 프레임 자체는 남기지 않고 숫자·이름만 다룬다. 프로필이 없으면 비율을 보여 줘 폰 프로필 보정에 쓴다.
  */
-import type { FrameInfo } from '@uma/vision';
+import type { FrameInfo, ScreenCandidate } from '@uma/vision';
 import type { AndroidGameArea } from '@uma/capture/android';
 
 export interface FrameDiag {
@@ -11,6 +11,8 @@ export interface FrameDiag {
   width: number;
   height: number;
   area: { width: number; height: number };
+  /** 판정 진단(진단을 켰을 때만): 화면 후보별 탐침 결과 */
+  candidates?: ScreenCandidate[];
 }
 
 export const toFrameDiag = (i: FrameInfo): FrameDiag => ({
@@ -19,7 +21,27 @@ export const toFrameDiag = (i: FrameInfo): FrameDiag => ({
   width: i.width,
   height: i.height,
   area: { width: Math.round(i.area.width), height: Math.round(i.area.height) },
+  ...(i.candidates ? { candidates: i.candidates } : {}),
 });
+
+const colorText = (c: readonly number[] | null) => (c ? `(${c.join(',')})` : '(질감)');
+
+/**
+ * 화면 후보 진단: "후보 owned-cards(기준) 1/3 #2 (40,40,50)≠(52,60,71) …" 맞은 비율이 높은 후보 둘까지.
+ * 안 맞은 탐침마다 기대 색 ≠ 실제 평균색(탐침 자리). 보정 때 프로필의 탐침 색·위치를 고치는 근거로 쓴다.
+ */
+export function candidatesText(cs: readonly ScreenCandidate[], limit = 2): string {
+  return cs
+    .slice(0, limit)
+    .map((c) => {
+      const misses = c.misses
+        .slice(0, 3)
+        .map((m) => `#${m.index} ${colorText(m.want)}≠${colorText(m.got)}`)
+        .join(' ');
+      return `${c.kind}(${c.origin === 'override' ? '예외' : '기준'}) ${c.hits}/${c.total}${misses ? ` ${misses}` : ''}`;
+    })
+    .join(' / ');
+}
 
 const ratio = (w: number, h: number) => (h ? (w / h).toFixed(4) : '—');
 
@@ -32,5 +54,6 @@ export function diagText(d: FrameDiag, game?: AndroidGameArea | null): string {
   const head = game
     ? `원본 ${game.fullWidth}×${game.fullHeight} → 게임 ${game.x},${game.y} ${game.width}×${game.height}(${ratio(game.width, game.height)}) · `
     : '';
-  return `${head}${d.kind} · ${profile} · ${d.width}×${d.height} · 영역 ${d.area.width}×${d.area.height}`;
+  const cands = d.candidates?.length ? ` · 후보 ${candidatesText(d.candidates)}` : '';
+  return `${head}${d.kind} · ${profile} · ${d.width}×${d.height} · 영역 ${d.area.width}×${d.area.height}${cands}`;
 }
