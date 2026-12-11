@@ -109,6 +109,29 @@ test.describe('보유 관리·백업', () => {
     await goal.getByLabel('이름').fill('한신');
     await goal.getByRole('button', { name: '저장' }).click();
     await expect(page.getByTestId('goal-chip')).toContainText('한신');
+    // 저장이 끝난 뒤 새로고침한다(저장 전에 새로고침하면 목표가 없어 덱이 "목표를 정하면" 화면이 된다)
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            new Promise<string | null>((resolve, reject) => {
+              const open = indexedDB.open('uma-gongbang');
+              open.onerror = () => reject(open.error);
+              open.onsuccess = () => {
+                const req = open.result
+                  .transaction('records')
+                  .objectStore('records')
+                  .get(['goal.state', '']);
+                req.onsuccess = () =>
+                  resolve(
+                    (req.result as { activeId?: string | null } | undefined)?.activeId ?? null,
+                  );
+                req.onerror = () => reject(req.error);
+              };
+            }),
+        ),
+      )
+      .not.toBeNull();
 
     // 새로고침 후 첫 화면을 덱으로(보유 selector를 처음 읽는 곳이 ready)
     await page.goto('./#/deck');

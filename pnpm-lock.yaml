@@ -307,6 +307,9 @@ importers:
 
   packages/data:
     dependencies:
+      '@uma/domain':
+        specifier: workspace:*
+        version: link:../domain
       '@uma/schema':
         specifier: workspace:*
         version: link:../schema
@@ -371,6 +374,9 @@ importers:
       '@uma/data':
         specifier: workspace:*
         version: link:../../data
+      '@uma/domain':
+        specifier: workspace:*
+        version: link:../../domain
       '@uma/feature-shell':
         specifier: workspace:*
         version: link:../shell

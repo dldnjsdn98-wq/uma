@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
+import { listedCards } from '@uma/feature-collection/selectors';
 import type { DeckRow, RequiredSkillStatus, RequiredState, TargetSkill } from '@uma/domain/deck';
 import type { IconName } from '@uma/schema';
 import { ASSET_BASE } from '@uma/runtime';
@@ -45,16 +46,16 @@ export function FactorTab({ ctx, design }: Props) {
 
   const traineeOptions = useMemo<PickerOption[]>(
     () =>
-      data.catalog
-        .visibleCards({ includeUpcoming: ctx.includeUpcoming, today: ctx.today })
-        .map((c) => ({
+      listedCards(data.catalog, { includeUpcoming: ctx.includeUpcoming, today: ctx.today }).map(
+        (c) => ({
           value: c.id,
           label: c.display.label,
           keywords: [c.nameJa, c.id],
           prefix: (
             <img src={assetUrl('cards', c.id, 32, ASSET_BASE)} alt="" width={24} height={24} />
           ),
-        })),
+        }),
+      ),
     [data, ctx.includeUpcoming, ctx.today],
   );
 
