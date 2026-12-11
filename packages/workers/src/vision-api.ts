@@ -41,6 +41,8 @@ export interface FrameIngestArgs {
   pixels: ImageBitmap | RgbaImage;
   profiles: readonly ScreenProfile[];
   manualArea?: NormRect | null;
+  /** 개발용 판정 진단(FrameInfo.candidates) */
+  diagnostics?: boolean;
 }
 
 export type VisionApi = {

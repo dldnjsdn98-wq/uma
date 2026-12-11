@@ -72,6 +72,7 @@ import {
   stopLive,
   summary,
   changes,
+  diagEnabled,
 } from './live-state.ts';
 import { m } from './messages.ts';
 
@@ -308,6 +309,13 @@ function Status() {
   const s = session.value;
   // 개발용 진단: 안드로이드 + 설정 '개발 중 기능'일 때만(폰 프로필 보정용)
   const showDiag = usePlatform().kind === 'android' && appSettings.value.showPreview;
+  // 진단 줄을 보일 때만 판정 진단(후보별 탐침 결과)을 계산한다
+  useEffect(() => {
+    diagEnabled.value = showDiag;
+    return () => {
+      diagEnabled.value = false;
+    };
+  }, [showDiag]);
   const kind = screenKind.value;
   if (!s)
     return (
