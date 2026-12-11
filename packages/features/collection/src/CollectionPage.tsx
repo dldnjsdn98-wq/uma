@@ -411,7 +411,8 @@ export default function CollectionPage({ subpath }: FeaturePageProps) {
     cards: cards.length,
     ssr: supports.filter((s) => s.rarity === SSR).length,
   });
-  const canImport = features.value.some((f) => f.id === 'import');
+  // 기능 id가 아니라 이동할 경로로 찾는다(가져오기 기능 id는 'imports')
+  const canImport = features.value.some((f) => f.route === '/import');
 
   return (
     <>
