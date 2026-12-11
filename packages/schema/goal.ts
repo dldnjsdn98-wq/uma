@@ -167,13 +167,27 @@ export interface CourseAnalysis {
 }
 
 /** 필요 회복량 추정(GOAL-02). 단위는 최대 HP 대비 % */
+/** 회복 스킬의 발동 시점: 지구력 온존 판정 구간 이전 / 안 / 이후 */
+export type RecoveryTiming = 'before' | 'inside' | 'after';
+
 export interface RecoveryEstimate {
-  /** 기준 스태미나(거리 구분별 프리셋)에서 모자라는 HP % */
+  /**
+   * 필요한 회복(최대 HP %). 지구력 온존을 피하는 기준(conservePct)이다.
+   * 온존 판정 구간 뒤에 발동하는 회복은 이 기준을 채우지 못한다.
+   */
   requiredPct: number;
+  /** 온존 판정 시작 시점에 남은 HP ≥ 남은 풀 스퍼트 필요량 × 계수가 되도록 필요한 회복 */
+  conservePct: number;
+  /** 끝까지 풀 스퍼트만 보면 필요한 회복(온존 규칙 전 기준) */
+  spurtPct: number;
+  /** 온존 판정 구간(미터) */
+  conserveWindow: Span;
   referenceStamina: number;
   referenceGuts: number;
-  /** 회복 스킬 없이 완주하는 데 필요한 스태미나(추정) */
+  /** 회복 스킬 없이 온존을 피하는 스태미나(추정) */
   staminaWithoutRecovery: number;
+  /** 스태미나 승부(거리 2101m 이상): 스태미나가 threshold를 넘으면 라스트 스퍼트 속도 상한이 오른다 */
+  staminaDuel: { eligible: boolean; threshold: number };
 }
 
 export interface StatProfile {
@@ -201,7 +215,7 @@ export type GradeReason =
   | { code: 'dynamic'; keys: readonly string[] }
   | { code: 'measured'; lengths: number }
   | { code: 'estimated'; lengths: number }
-  | { code: 'recovery'; pct: number; requiredPct: number }
+  | { code: 'recovery'; pct: number; requiredPct: number; timing?: RecoveryTiming }
   | { code: 'late-accel' }
   | { code: 'weight'; weight: number }
   | { code: 'rank'; rank: number; of: number };
@@ -221,6 +235,8 @@ export interface SkillValuation {
   lateAccel: boolean;
   /** 회복량(최대 HP %, 회복 스킬만) */
   recoveryPct: number;
+  /** 회복 스킬의 발동 시점(온존 판정 구간 기준). 회복이 아니면 없음 */
+  recoveryTiming?: RecoveryTiming | null;
   /** 평가기 값(마신 환산, 발동 불가면 0) */
   value: number;
   /** 값을 낸 평가기 id */

@@ -41,6 +41,8 @@ export interface FrameIngestArgs {
   pixels: ImageBitmap | RgbaImage;
   profiles: readonly ScreenProfile[];
   manualArea?: NormRect | null;
+  /** 개발용 판정 진단(FrameInfo.candidates) */
+  diagnostics?: boolean;
 }
 
 export type VisionApi = {
@@ -73,5 +75,5 @@ export type VisionApi = {
   frameCrop(args: { id: number; rect: Rect; maxWidth?: number }): RgbaImage;
   frameRelease(args: { id: number }): { ok: true };
   /** 스크롤 기준·프레임을 모두 버린다(세션 시작·재개) */
-  frameReset(args: Record<string, never>): { ok: true };
+  frameReset(args: { keepCalibration?: boolean }): { ok: true };
 };

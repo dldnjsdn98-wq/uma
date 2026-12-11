@@ -51,7 +51,12 @@ export function frameAnalyzerClient(assetBase: string, signal?: AbortSignal) {
       const transfer: Transferable[] = 'data' in p ? [p.data.buffer as ArrayBuffer] : [p];
       return w.call(
         'frameIngest',
-        { pixels: p, profiles: opts.profiles, manualArea: opts.manualArea ?? null },
+        {
+          pixels: p,
+          profiles: opts.profiles,
+          manualArea: opts.manualArea ?? null,
+          diagnostics: opts.diagnostics ?? false,
+        },
         { ...o, transfer },
       );
     },
@@ -72,8 +77,8 @@ export function frameAnalyzerClient(assetBase: string, signal?: AbortSignal) {
     release(id: number): void {
       void w.call('frameRelease', { id }).catch(() => undefined);
     },
-    reset(): void {
-      void w.call('frameReset', {}).catch(() => undefined);
+    reset(opts?: { keepCalibration?: boolean }): void {
+      void w.call('frameReset', opts ?? {}).catch(() => undefined);
     },
   };
 }

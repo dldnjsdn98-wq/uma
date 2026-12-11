@@ -39,7 +39,11 @@ export const m = {
     required: '필수',
     deck: '덱 점수',
     coverageHelp: '목표의 필수·핵심 스킬 중 이 덱과 인자작 대상 본체로 얻는 비율',
+    guideHelp: '공략의 스킬 우선순위를 덱 대상으로 써요. 금색 스킬은 하위 흰 스킬로 바꿔요',
   },
+  guideBasis: '공략 기준',
+  guideTitle: (key: string, source: 'guide' | 'lists') =>
+    `${key}: ${source === 'guide' ? '공략 우선순위' : '공략 필수·추천 순서'}`,
   slot: {
     rental: '대여',
     empty: '빈칸',

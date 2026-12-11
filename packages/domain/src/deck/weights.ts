@@ -111,7 +111,15 @@ export interface GoalValueOptions extends GoalOverrides {
   upperShare?: (lowerId: string, upperId: string) => number;
   /** 덱 핵심 대상 기준(기본 DECK_CORE) */
   core?: { ratio: number; top: number };
+  /**
+   * 공략의 스킬 우선순위(흰 인자 대상 id, 앞이 높음). 주면 이 목록이 덱 핵심 대상이 되고
+   * 목표 점수 기준(ratio·top)은 쓰지 않는다. 비었거나 없으면 목표 점수 기준
+   */
+  priority?: readonly string[];
 }
+
+/** 공략 우선순위 핵심 가치: 1위 = 최고 × boost, 꼴찌 = 그 절반(순위에 따라 고르게 줄임) */
+export const PRIORITY_TAIL = 0.5;
 
 /**
  * 목표 프로필 → 덱 스킬 가치. 적합하고 얻을 수 있는 흰 인자 대상만.
@@ -128,8 +136,12 @@ export function goalSkillValues(
   );
   const share = o.upperShare ?? (() => UPPER_SHARE);
   const { ratio, top: topN } = o.core ?? DECK_CORE;
+  const priority = (o.priority ?? []).filter((id) => eligible(id) && !o.excluded?.has(id));
+  const rank = new Map(priority.slice(0, topN).map((id, i) => [id, i]));
   const rows = profile.skills.flatMap((v) => {
-    if (o.excluded?.has(v.skillId) || !eligible(v.skillId) || !v.suitable) return [];
+    // 공략이 고른 스킬은 정적 판정과 상관없이 대상으로 둔다(공략 작성자의 판단)
+    if (o.excluded?.has(v.skillId) || !eligible(v.skillId)) return [];
+    if (!v.suitable && !rank.has(v.skillId)) return [];
     const must = v.grade === 'required' || !!o.required?.has(v.skillId);
     if (!v.obtainable && !must) return [];
     const inherited = Math.max(
@@ -140,17 +152,23 @@ export function goalSkillValues(
   });
   const top = Math.max(0, ...rows.map((r) => r.base));
   const core = new Set(
-    rows
-      .filter((r) => r.base > 0 && r.base >= top * ratio)
-      .sort((a, b) => b.base - a.base || a.v.skillId.localeCompare(b.v.skillId))
-      .slice(0, topN)
-      .map((r) => r.v.skillId),
+    rank.size
+      ? rank.keys()
+      : rows
+          .filter((r) => r.base > 0 && r.base >= top * ratio)
+          .sort((a, b) => b.base - a.base || a.v.skillId.localeCompare(b.v.skillId))
+          .slice(0, topN)
+          .map((r) => r.v.skillId),
   );
+  const unit = top > 0 ? top : 1;
   return rows.flatMap(({ v, must, base }) => {
     let value = base;
     if (o.bookmarked?.has(v.skillId)) value = Math.max(value, top * BOOKMARK_FLOOR);
     // 핵심 대상은 √(가치 × 최고)로 차이를 줄인다: 순서는 지키되 대상을 고르게 덮는다(대상을 넓힌 뒤 확보율로 정함)
-    if (core.has(v.skillId)) value = Math.sqrt(value * top) * DECK_CORE.boost;
+    const r = rank.get(v.skillId);
+    if (r !== undefined)
+      value = unit * DECK_CORE.boost * (1 - (PRIORITY_TAIL * r) / Math.max(1, rank.size - 1));
+    else if (core.has(v.skillId)) value = Math.sqrt(value * top) * DECK_CORE.boost;
     if (o.duplicate?.has(v.skillId) && !must) value *= GOAL_DUPLICATE;
     return value > 0 || must
       ? [

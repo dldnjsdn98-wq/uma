@@ -103,6 +103,7 @@ exposeWorker(
       return current().ingest(toRgba(args.pixels), {
         profiles: args.profiles,
         manualArea: args.manualArea ?? null,
+        diagnostics: args.diagnostics ?? false,
       });
     },
     async frameMatch(args: Parameters<VisionApi['frameMatch']>[0]) {
@@ -128,8 +129,8 @@ exposeWorker(
       current().release(args.id);
       return { ok: true as const };
     },
-    frameReset() {
-      current().reset();
+    frameReset(args: { keepCalibration?: boolean }) {
+      current().reset(args);
       return { ok: true as const };
     },
     async warmup(args: { assetBase: string; kinds: ('cards' | 'supports')[] }) {

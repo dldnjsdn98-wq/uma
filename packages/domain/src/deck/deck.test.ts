@@ -14,6 +14,8 @@ import {
   goalSkillValues,
   DECK_CORE,
   UPPER_SHARE,
+  PRIORITY_TAIL,
+  priorityTargets,
   upperShareFor,
   LEGACY_WEIGHTS,
   mainDeckWarnings,
@@ -165,6 +167,40 @@ describe('balancedDeck', () => {
       statWeights: { speed: 0.1, stamina: 0.2, power: 0.2, guts: 0.1, wit: 0.4 },
     });
     expect(r.slots.filter(Boolean)[0]!.cardId).toBe('2');
+  });
+
+  it('핵심 대상: 핵심을 많이 주는 카드에서도 시작하고, 핵심을 더 덮는 덱을 고른다', () => {
+    // 탐욕은 성능이 높은 A(핵심 1)를 먼저 골라 같은 캐릭터 B(핵심 2)를 못 쓴다
+    const cards = [
+      cand('1', { characterId: 'x', skills: sk('c1') }),
+      cand('2', {
+        characterId: 'x',
+        skills: sk('c2', 'c3'),
+        perf: { hint: 0, pt: 0, training: 0 },
+      }),
+      cand('3', { characterId: 'y', skills: sk('n') }),
+    ];
+    const core = (id: string, value: number) => ({ ...val(id, value), core: true });
+    const skills = [core('c1', 10), core('c2', 1), core('c3', 1), val('n', 1)];
+    const r = balancedDeck(cards, skills, { slots: 2 });
+    expect(
+      r.slots
+        .filter(Boolean)
+        .map((x) => x!.cardId)
+        .sort(),
+    ).toEqual(['2', '3']);
+    // 핵심 표시가 없으면(현행 골든과 같은 경우) 가중 합계로 고른다
+    const plain = balancedDeck(
+      cards,
+      skills.map(({ core: _, ...s }) => s),
+      { slots: 2 },
+    );
+    expect(
+      plain.slots
+        .filter(Boolean)
+        .map((x) => x!.cardId)
+        .sort(),
+    ).toEqual(['1', '3']);
   });
 
   it('다중 시작: 첫 카드 편향을 줄인다(필수를 더 많이 덮는 시작을 고름)', () => {
@@ -350,6 +386,35 @@ describe('goalSkillValues', () => {
     // white = 20 × 0.25 = 5 → 최고 5, 0.9 기준·1개라 id 순으로 white만 핵심
     expect(v.find((s) => s.id === 'white')).toMatchObject({ core: true });
     expect(v.find((s) => s.id === 'x')).toMatchObject({ core: false, value: 5 });
+  });
+
+  it('공략 우선순위가 있으면 그 목록이 핵심 대상이고 순위대로 가치가 줄어든다', () => {
+    const p2 = profile([
+      valuation('a', 10),
+      valuation('b', 1),
+      valuation('c', 2, { suitable: false }),
+      valuation('d', 9),
+    ]);
+    const v = goalSkillValues(p2, () => true, { priority: ['c', 'b'] });
+    const by = Object.fromEntries(v.map((s) => [s.id, s]));
+    // 공략이 고른 c는 정적 판정이 부적합이어도 대상
+    expect(by.c).toMatchObject({ core: true, value: 10 * DECK_CORE.boost });
+    expect(by.b).toMatchObject({ core: true, value: 10 * DECK_CORE.boost * (1 - PRIORITY_TAIL) });
+    // 목표 점수가 높아도 공략에 없으면 핵심이 아니다
+    expect(by.a!.core).toBe(false);
+    expect(by.d!.core).toBe(false);
+  });
+
+  it('공략 우선순위의 금색 스킬은 하위 흰 스킬로 바꾼다', () => {
+    const index = buildSkillIndex(
+      file([
+        skillItem('w', { versions: ['g'] }),
+        skillItem('g', { rarity: 2, versions: ['w'], factorEligible: false }),
+        skillItem('x'),
+      ]),
+    );
+    const eligible = (id: string) => index.byId(id)!.factorEligible;
+    expect(priorityTargets(['g', 'x', 'w'], index, eligible)).toEqual(['w', 'x']);
   });
 
   it('수완가(스킬 Pt 할인)면 금색 구입 비용 비율만큼 더 넘긴다', () => {

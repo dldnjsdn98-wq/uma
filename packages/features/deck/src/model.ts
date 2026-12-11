@@ -3,6 +3,7 @@
  */
 import type { CardView, SupportView } from '@uma/data';
 import { STATUS_DISCOUNTS } from '@uma/domain/budget';
+import { guideTargetsFor, type GuideTargets } from '@uma/domain/guides';
 import {
   acquisition,
   designFactorDeck,
@@ -36,6 +37,8 @@ export interface DesignContext {
 }
 
 export interface Design extends FactorDeckResult {
+  /** 덱 대상을 정한 공략(우선순위가 있을 때만). null = 목표 점수 기준 */
+  guide: GuideTargets | null;
   trainee: CardView | null;
   /** 가계도 계획의 목표 스킬(있으면) */
   targetSkills: readonly string[];
@@ -75,6 +78,8 @@ export function computeDesign(ctx: DesignContext): Design {
   const bookmarked = union(ctx.skillBookmarks, state.bookmarked);
   const targetSkills = state.plan && state.plan.cardId === id ? state.plan.targetSkills : [];
   const main = mainRoutes(ctx);
+  const found = guideTargetsFor(data.guides, profile.goal);
+  const guide = found?.prioritizedSkillIds.length ? found : null;
   const result = designFactorDeck(
     {
       supports: data.catalog.supports,
@@ -92,6 +97,7 @@ export function computeDesign(ctx: DesignContext): Design {
       targetSkills,
       weighting: state.weighting,
       discount: state.shrewd ? SHREWD_DISCOUNT : 0,
+      guidePriority: guide?.prioritizedSkillIds,
       search: {
         weights: state.weights,
         fixed: state.locked.flatMap((cardId, i) => (cardId ? [{ cardId, rental: i === 5 }] : [])),
@@ -101,6 +107,7 @@ export function computeDesign(ctx: DesignContext): Design {
   );
   return {
     ...result,
+    guide,
     trainee,
     targetSkills,
     mustSkills: new Set([...required, ...targetSkills]),

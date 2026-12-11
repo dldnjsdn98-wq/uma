@@ -39,4 +39,38 @@ describe('diagText', () => {
       '원본 720×1680 → 게임 0,40 720×1560(0.4615) · owned-cards · portrait-tall · 720×1560 · 영역 720×1560',
     );
   });
+
+  it('판정 진단: 맞은 비율 높은 후보 둘, 안 맞은 탐침의 기대 색≠실제 색', () => {
+    expect(
+      diagText({
+        kind: 'other',
+        profileId: 'portrait-tall+portrait-9x16',
+        width: 720,
+        height: 1640,
+        area: { width: 720, height: 1640 },
+        candidates: [
+          {
+            kind: 'owned-cards',
+            origin: 'base',
+            hits: 1,
+            total: 3,
+            misses: [
+              { index: 1, want: [110, 190, 70], got: [52, 60, 71] },
+              { index: 3, want: [240, 140, 40], got: [230, 230, 230] },
+            ],
+          },
+          {
+            kind: 'training-hud',
+            origin: 'override',
+            hits: 0,
+            total: 2,
+            misses: [{ index: 1, want: null, got: [1, 2, 3] }],
+          },
+          { kind: 'support-list', origin: 'base', hits: 0, total: 3, misses: [] },
+        ],
+      }),
+    ).toBe(
+      'other · portrait-tall+portrait-9x16 · 720×1640 · 영역 720×1640 · 후보 owned-cards(기준) 1/3 #1 (110,190,70)≠(52,60,71) #3 (240,140,40)≠(230,230,230) / training-hud(예외) 0/2 #1 (질감)≠(1,2,3)',
+    );
+  });
 });

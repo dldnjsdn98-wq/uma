@@ -9,7 +9,7 @@
 | ![](docs/detail-light.png)        | ![](docs/detail-dark.png)    |
 | ![](docs/filter-escape-light.png) | ![](docs/goal-set-light.png) |
 
-목표 값(v3) 표시 — 입력 예시 파일로 찍은 캡처(커밋된 데이터에는 아직 목표 값이 없다):
+목표 값(v3) 표시 — 입력 예시 파일로 찍은 캡처. cm39 실제 값은 `tools/build-data/sources/guides/cm39/campaign.json`(디시 일섭 공략 기준):
 
 | 밝게                        | 어둡게                     |
 | --------------------------- | -------------------------- |
@@ -41,8 +41,9 @@ const t = activeGuideTargets.value; // 현재 목표에 맞는 공략 값, 없�
 //   accelMin: number | null,         // 종반 가속 최소 개수
 //   prioritizedSkillIds: string[],   // 앞이 가장 높음
 //   prioritySource: 'guide' | 'lists',
+//   pendingCategories: ('early-accel' | 'heal')[], // 프로필이 없어 못 펼친 분류 참조
 // }
-guideTargetsFor(guides, goal); // 같은 계산의 순수 함수(goal은 target·pace·runnerCardId)
+guideTargetsFor(guides, goal, { profile }); // 같은 계산의 순수 함수(goal은 target·pace·runnerCardId, profile = 목표 프로필, 선택)
 // 순수 계산은 @uma/domain/guides에 있다. 목표 기능(T06)은 순환 import를 피해 그쪽과 client.guides()를 직접 쓴다
 ```
 
@@ -50,6 +51,12 @@ guideTargetsFor(guides, goal); // 같은 계산의 순수 함수(goal은 target�
 - 값이 null이면 공략이 정하지 않은 것이다. 이때는 각 기능의 기존 계산(목표 프로필의 회복량·균형 규칙 등)을 그대로 쓴다.
 - `prioritySource: 'lists'`면 공략에 우선순위가 없어 필수 → 추천 → 조건부 순서로 만든 값이다.
 - 목표를 바꾼 직후·목표 계산 중·공략을 처음 읽는 동안은 null이다.
+
+## 직접 작성한 공략
+
+| 파일                                                 | 내용                                                                                                                                                                                                 |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tools/build-data/sources/guides/cm39/campaign.json` | cm39 주자별 공략(legacy 변환본을 덮음). 대도주·도주·선행·선입·추입 목표 스탯·온존 컷·스킬 우선순위 — 출처: 디시 우마무스메 갤러리 "26.11 클챔 일섭 공략" 시리즈(6084766~6084776, **일본 서버 기준**) |
 
 ## 새 공략 등록하기 (JSON 추가만으로)
 
@@ -140,6 +147,7 @@ guideTargetsFor(guides, goal); // 같은 계산의 순수 함수(goal은 target�
 
 - 온존 컷 근거(커뮤니티 정리, 미검증): 개선문 시나리오 이후 레이스 규칙에서 진행 45.8~62.5% 구간에 남은 체력이 풀 스퍼트 필요량의 약 1.03~1.04배 미만이면 목표 속도를 낮춘다(2초 지속, 4초 쿨). 참고: https://m.dcinside.com/board/umamusu/4014884
 - 같은 각질 주자 모두에 해당하면 그룹에, 특정 주자만이면 그 주자에 적는다.
+- 특정 스킬이 아닌 묶음("초반 가속", "힐 스킬")은 분류 참조로 쓴다: `{ "id": null, "name": "초반 가속", "category": "early-accel" }`, `{ "id": null, "name": "힐 스킬", "category": "heal" }`. 우선순위에서 목표 프로필의 스킬 분류로 펼쳐진다(분류마다 적합한 상위 3개, 프로필 순서). 초반 가속 = 가속 스킬 중 발동 구간이 초반(0~1/6)과 겹치는 것, 힐 = 회복 스킬. 필수에 넣어도 목표 필수에는 들어가지 않는다.
 - 스킬 id는 `packages/data/generated/skills/index.json`이나 앱의 스킬 도감에서 찾는다. 이름만 알면 `"id": null`로 둔다(표시만 되고 우선순위 id 목록에서는 빠짐).
 - schemaVersion 2 파일은 그대로 읽힌다(목표 값이 비어 있는 v3로 바뀜). 새 파일은 3으로 쓴다.
 

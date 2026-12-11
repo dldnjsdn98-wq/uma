@@ -184,8 +184,21 @@ export function FactorTab({ ctx, design }: Props) {
         <Stat
           label={m.stat.coverage}
           value={m.pct(design.coverage.ratio)}
-          hint={m.coverageValue(design.coverage.covered, design.coverage.targets.length)}
-          help={m.stat.coverageHelp}
+          hint={
+            <span class="deck-row">
+              {m.coverageValue(design.coverage.covered, design.coverage.targets.length)}
+              {design.guide && (
+                <Badge
+                  tone="accent"
+                  icon="map"
+                  title={m.guideTitle(design.guide.guideKey, design.guide.prioritySource)}
+                >
+                  {m.guideBasis}
+                </Badge>
+              )}
+            </span>
+          }
+          help={design.guide ? m.stat.guideHelp : m.stat.coverageHelp}
           accent
         />
         {requiredTotal > 0 && (

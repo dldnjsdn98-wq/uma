@@ -31,6 +31,8 @@ export interface PipelineOptions {
   recognizer?: RecognizerOptions;
   /** 사용자가 지정한 인식 영역(프레임마다 다시 읽는다). null이면 자동 */
   manualArea?: () => NormRect | null;
+  /** 개발용 판정 진단(FrameInfo.candidates)을 켤지(프레임마다 다시 읽는다). 비용이 커서 진단 화면에서만 */
+  diagnostics?: () => boolean;
   onEvent(e: RecognitionEvent): void;
   /**
    * 분석기로 넘기기 직전(소유권이 넘어가기 전). 미리보기 축소본을 만들 때 쓴다.
@@ -136,7 +138,8 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
           }
           if (resetPending) {
             resetPending = false;
-            o.analyzer.reset();
+            // 같은 소스: 위치 보정값은 남기고 스크롤 기준만 버린다
+            o.analyzer.reset({ keepCalibration: true });
             lastKind = null;
           }
           const started = performance.now();
@@ -150,6 +153,7 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
             info = await o.analyzer.ingest(frame, {
               profiles: o.profiles,
               manualArea: o.manualArea?.() ?? null,
+              diagnostics: o.diagnostics?.() ?? false,
             });
           } catch {
             stats.errors++;
