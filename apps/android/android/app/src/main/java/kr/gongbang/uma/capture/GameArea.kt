@@ -209,6 +209,17 @@ object GameArea {
         return Explained(base, top, bottom, left, right, keep, p)
     }
 
+    /**
+     * 안전 영역 후보(보낸 프레임 좌표): 상태 표시줄·컷아웃 위 두께(원본 프레임 px)만큼 위를 뺀 영역.
+     * 접은 화면 등에서 게임이 배경은 전체에 그리고 UI는 그 아래에 놓는다(자동 자르기로는 걷히지 않음).
+     * 이미 그만큼 잘랐거나, 두께가 없거나 너무 크면(보낸 높이의 1/4 이상) null.
+     */
+    fun safeArea(topInset: Int, crop: Rect?, outW: Int, outH: Int): Rect? {
+        val t = topInset - (crop?.y ?: 0)
+        if (t <= 0 || outW <= 0 || t >= outH / 4) return null
+        return Rect(0, t, outW, outH - t)
+    }
+
     /** 사각형을 다른 해상도로(축소 프레임에서 찾은 값을 원본에) */
     fun scale(r: Rect, fromW: Int, fromH: Int, toW: Int, toH: Int): Rect {
         val x0 = r.x * toW / fromW

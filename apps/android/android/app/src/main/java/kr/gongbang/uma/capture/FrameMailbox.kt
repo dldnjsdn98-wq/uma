@@ -20,6 +20,8 @@ class FrameMailbox {
         val areaNote: String? = null,
         /** 영역 후보(보낸 프레임 좌표, 예: 넓은 화면의 가운데 기둥). 파이프라인이 전체와 겨뤄 고른다 */
         val candidates: List<GameArea.Rect> = emptyList(),
+        /** 지금까지 알림 겹침으로 보내지 않은 프레임 수(진단용) */
+        val held: Int = 0,
     )
 
     class Waiter internal constructor(val afterSeq: Int, internal val cb: (Frame?) -> Unit) {
@@ -53,9 +55,10 @@ class FrameMailbox {
         fullHeight: Int = height,
         areaNote: String? = null,
         candidates: List<GameArea.Rect> = emptyList(),
+        held: Int = 0,
     ): Frame {
         val (frame, ready) = synchronized(lock) {
-            val f = Frame(nextSeq++, at, width, height, mime, data, area, fullWidth, fullHeight, areaNote, candidates)
+            val f = Frame(nextSeq++, at, width, height, mime, data, area, fullWidth, fullHeight, areaNote, candidates, held)
             latest = f
             val ready = waiters.filter { it.afterSeq < f.seq }
             ready.forEach { it.done = true }
@@ -80,6 +83,7 @@ class FrameMailbox {
             last.fullHeight,
             last.areaNote,
             last.candidates,
+            last.held,
         )
     }
 
