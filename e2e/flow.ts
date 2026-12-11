@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { encodePng } from './web/png.ts';
 
 /**
  * T18 전체 흐름: 보유 등록 → 목표 → 덱 → 가계도 → 평가 → 구입장.
@@ -16,6 +17,10 @@ export interface FlowEnv {
   go: (route: string) => Promise<void>;
   /** open을 누르면 뜨는 파일 고르기에 file을 넣는다(웹: 파일 선택 창, 데스크톱: 네이티브 대화상자) */
   chooseFile: (open: () => Promise<void>, file: FlowFile) => Promise<void>;
+  /** save를 누르면 저장되는 파일을 받아 그 내용을 돌려준다(웹: 다운로드, 데스크톱: 저장 대화상자) */
+  saveFile: (save: () => Promise<void>) => Promise<Buffer>;
+  /** 화면을 다시 불러온다 */
+  reload: () => Promise<void>;
 }
 
 const OWNED = {
@@ -110,4 +115,86 @@ export async function runFullFlow(page: Page, env: FlowEnv): Promise<void> {
   await expect(picks.getByRole('cell', { name: '코너 회복○' })).toBeVisible();
   await expect(picks.getByRole('cell', { name: '균형: 회복' })).toBeVisible();
   await expect(page.getByText('남는 Pt')).toBeVisible();
+}
+
+/** 앱 저장소(IndexedDB)의 모든 기록을 지운다. 연결이 열려 있어도 되도록 DB를 지우지 않고 store를 비운다. */
+async function clearAppData(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('uma-gongbang');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const names = [...db.objectStoreNames];
+          const tx = db.transaction(names, 'readwrite');
+          for (const n of names) tx.objectStore(n).clear();
+          tx.oncomplete = () => (db.close(), resolve());
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+  );
+}
+
+/**
+ * 새 ZIP 백업 왕복(T18 6단계): runFullFlow가 만든 상태를 내보내고, 저장소를 비운 뒤 가져와
+ * 보유·목표·가계도·인자 개체·구입장이 그대로 돌아오는지 본다.
+ */
+export async function backupRoundTrip(page: Page, env: FlowEnv): Promise<void> {
+  const { go } = env;
+  // 사진(media)도 ZIP에 들어가는지 보려고 보관함에 한 장 넣는다
+  await go('/screens');
+  await expect(page.getByRole('heading', { level: 1, name: '보관함' })).toBeVisible();
+  const data = new Uint8ClampedArray(64 * 64 * 4).fill(200);
+  await env.chooseFile(
+    () => page.getByRole('button', { name: '추가', exact: true }).first().click(),
+    {
+      name: 'flow-shot.png',
+      mimeType: 'image/png',
+      buffer: encodePng({ width: 64, height: 64, data }),
+    },
+  );
+  await expect(page.getByText(/1장 추가됨/)).toBeVisible();
+  const shots = await page.getByTestId('screens-tile').count();
+  expect(shots).toBeGreaterThan(0);
+
+  await go('/settings');
+  const zip = await env.saveFile(() => page.getByRole('button', { name: '내보내기' }).click());
+  expect(zip.subarray(0, 2).toString()).toBe('PK');
+  await expect(page.getByRole('status').last()).toContainText(/영역/);
+
+  await clearAppData(page);
+  await env.reload();
+  await go('/factors');
+  await expect(page.getByText('E2E 개체', { exact: true })).toHaveCount(0);
+  await expect(page.getByTestId('goal-chip').filter({ hasText: '한신' })).toHaveCount(0);
+
+  await go('/settings');
+  await env.chooseFile(() => page.getByRole('button', { name: '가져오기' }).click(), {
+    name: 'backup.zip',
+    mimeType: 'application/zip',
+    buffer: zip,
+  });
+  const confirm = page.getByRole('dialog', { name: '백업으로 교체' });
+  await confirm.getByRole('button', { name: '교체' }).click();
+  await expect(page.getByRole('status').last()).toContainText('영역 복원됨');
+
+  await expect(page.getByTestId('goal-chip')).toContainText('한신');
+  await go('/factors');
+  await expect(page.getByText('E2E 개체', { exact: true }).first()).toBeVisible();
+  await go('/skill-budget');
+  await expect(
+    page.getByRole('table', { name: '추천 구입 목록' }).getByRole('cell', { name: '코너 회복○' }),
+  ).toBeVisible();
+  await go('/planner');
+  await expect
+    .poll(() => page.getByRole('button', { name: '이동', exact: true }).count())
+    .toBeGreaterThanOrEqual(6);
+  await go('/screens');
+  await expect(page.getByTestId('screens-tile')).toHaveCount(shots);
+  await expect(page.getByTestId('screens-tile').locator('img').first()).toBeVisible();
+  // 보유 통계: 육성 8종, SSR 9장(OWNED)
+  await go('/collection/cards');
+  await expect(page.getByRole('main')).toContainText(/육성.*8\/\s*\d+/s);
+  await expect(page.getByRole('main')).toContainText(/SSR\s*9\/\s*\d+/);
 }

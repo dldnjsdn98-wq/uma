@@ -32,6 +32,7 @@ import {
 } from './bundle-path.ts';
 import { CONFIG_FILE, loadConfig, saveConfig, type DesktopConfig } from './config.ts';
 import { checkDataTarget, DATA_MARKER, resolveDataDir } from './locations.ts';
+import { fileTypeOf } from './file-types.ts';
 import { createLogger, describeError } from './log.ts';
 import { registerScreenshotWatchIpc } from './screenshot-watch.ts';
 import { createUpdateService } from './updates.ts';
@@ -370,7 +371,7 @@ function registerIpc(): void {
       r.filePaths.map(async (p) => {
         const buf = await readFileAsync(p);
         const data = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-        return { name: basename(p), type: '', data, lastModified: Date.now() };
+        return { name: basename(p), type: fileTypeOf(p), data, lastModified: Date.now() };
       }),
     );
   });
