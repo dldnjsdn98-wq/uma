@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "6d1ceb864ca0ddb77cc4ef4877a19fd1ae10a7adab279f49832ff4be3c601898",
+  "contentHash": "5d517cbe3d4ebfd84b5acc6953db204b922ed95fd42299edb47a30ff432365bc",
   "files": [
     {
       "path": "affinity.json",
@@ -5074,20 +5074,20 @@
     },
     {
       "path": "guides/cm39/campaign.json",
-      "bytes": 7141,
-      "sha256": "5f81351bad5ddce46b3e5b628d648dc6dbc851acc7403470478da748b0eb994b",
+      "bytes": 7446,
+      "sha256": "5014181f2191daf70f72dbf2d4c731cd52b7b93eb082970c1111ec29033dba11",
       "items": null
     },
     {
       "path": "guides/cm39/revision-6191261.json",
-      "bytes": 5926,
-      "sha256": "6549cd61f622ba701ae270a9355cad136178917551c44f800294c96ff0307319",
+      "bytes": 5987,
+      "sha256": "203b9010b16b7367492fe5ff5c29f525ea5e8066696ace761e7109203223270d",
       "items": null
     },
     {
       "path": "guides/manifest.json",
-      "bytes": 1182,
-      "sha256": "836b3b1d604e79c5d579135f9e32963862e6bd93011b728f2c014b531fdbb50d",
+      "bytes": 1196,
+      "sha256": "503a49942a1f5ead1adaa5fbba4e18ff7082e3ec73d2d149522d3c0c0645171f",
       "items": 2
     },
     {

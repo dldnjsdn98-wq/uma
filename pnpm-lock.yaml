@@ -578,6 +578,9 @@ importers:
       '@uma/data':
         specifier: workspace:*
         version: link:../../data
+      '@uma/domain':
+        specifier: workspace:*
+        version: link:../../domain
       '@uma/feature-collection':
         specifier: workspace:*
         version: link:../collection
