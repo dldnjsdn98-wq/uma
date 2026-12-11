@@ -5,6 +5,7 @@ import {
   applySetActive,
   createGoal,
   MAX_GOALS,
+  runnerOptions,
   removeGoal,
   sameTarget,
   setBalanceRule,
@@ -146,5 +147,41 @@ describe('sameTarget(필드 비교)', () => {
     };
     expect(sameTarget(a, b)).toBe(true);
     expect(sameTarget(a, { ...b, distance: 2400 })).toBe(false);
+  });
+});
+
+describe('runnerOptions(최종 주자 후보)', () => {
+  const card = (id: string, label: string, released = true) => ({
+    id,
+    nameJa: `${label}JA`,
+    titleJa: 't',
+    display: { label },
+    released,
+  });
+  const cards = [
+    card('100101', '나', true),
+    card('100201', '가', true),
+    card('100301', '다', false),
+  ];
+  const catalog = {
+    visibleCards: ({ includeUpcoming }: { includeUpcoming: boolean }) =>
+      cards.filter((c) => includeUpcoming || c.released) as never[],
+    card: (id: string | number) => cards.find((c) => c.id === String(id)) as never,
+  };
+
+  it('보유 먼저, 그다음 이름순', () => {
+    const r = runnerOptions(catalog, (id) => id === '100101', false, null);
+    expect(r.map((o) => [o.id, o.owned])).toEqual([
+      ['100101', true],
+      ['100201', false],
+    ]);
+    expect(r[0]!.keywords).toContain('나JA');
+  });
+
+  it('미출시는 설정을 따르되, 이미 고른 카드는 목록에 둔다', () => {
+    expect(runnerOptions(catalog, () => false, true, null).map((o) => o.id)).toContain('100301');
+    expect(runnerOptions(catalog, () => false, false, '100301').map((o) => o.id)).toContain(
+      '100301',
+    );
   });
 });

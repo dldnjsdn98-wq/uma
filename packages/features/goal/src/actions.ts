@@ -24,8 +24,12 @@ const now = () => new Date().toISOString();
 
 export const setActive = (id: string) => goalState.update((s) => activate(s, id));
 export const deleteGoal = (id: string) => goalState.update((s) => removeGoal(s, id));
-export const saveNewGoal = (input: { name: string; target: GoalTarget; pace: GoalPace }) =>
-  goalState.update((s) => addGoal(s, createGoal(input, now())));
+export const saveNewGoal = (input: {
+  name: string;
+  target: GoalTarget;
+  pace: GoalPace;
+  runnerCardId?: string | null;
+}) => goalState.update((s) => addGoal(s, createGoal(input, now())));
 export const editGoal = (id: string, patch: (g: Goal) => Goal) =>
   goalState.update((s) => updateGoal(s, id, patch, now()));
 

@@ -4,6 +4,7 @@ import { GoalTarget as GoalTargetSchema } from '@uma/schema/goal';
 import { coursesByTrack } from '@uma/data';
 import { Button, Collapsible, Dialog, Field, Input, Segmented, Select, toast } from '@uma/ui';
 import { editGoal, saveNewGoal, targetName } from './actions.ts';
+import { RunnerPicker } from './RunnerPicker.tsx';
 import type { BaseData } from './data.ts';
 import { m } from './messages.ts';
 import { competitionStart, defaultCompetition, sortedCompetitions } from './model.ts';
@@ -58,6 +59,7 @@ export function GoalEditor({ open, goal, base, today, onClose }: GoalEditorProps
   const [pace, setPace] = useState<GoalPace>(goal?.pace ?? '2');
   const [name, setName] = useState(goal?.name ?? '');
   const [valuator, setValuator] = useState<Goal['valuator']>(goal?.valuator ?? 'auto');
+  const [runner, setRunner] = useState<string | null>(goal?.runnerCardId ?? null);
   const [bannedText, setBannedText] = useState(
     goal?.target.kind === 'custom' ? goal.target.banned.join('\n') : '',
   );
@@ -73,6 +75,7 @@ export function GoalEditor({ open, goal, base, today, onClose }: GoalEditorProps
     setPace(goal?.pace ?? '2');
     setName(goal?.name ?? '');
     setValuator(goal?.valuator ?? 'auto');
+    setRunner(goal?.runnerCardId ?? null);
     setBannedText(goal?.target.kind === 'custom' ? goal.target.banned.join('\n') : '');
   }, [openKey]);
 
@@ -117,11 +120,12 @@ export function GoalEditor({ open, goal, base, today, onClose }: GoalEditorProps
           target: parsed.data,
           pace,
           valuator,
+          runnerCardId: runner,
           // 대상·각질이 바뀌면 균형 규칙은 새 프리셋으로
           balance: changed ? null : g.balance,
         }));
       } else {
-        await saveNewGoal({ name: finalName, target: parsed.data, pace });
+        await saveNewGoal({ name: finalName, target: parsed.data, pace, runnerCardId: runner });
       }
       toast.success(m.saved);
       onClose();
@@ -306,6 +310,7 @@ export function GoalEditor({ open, goal, base, today, onClose }: GoalEditorProps
           onChange={setPace}
           items={PACES.map((v) => ({ value: v, label: m.paces[v] }))}
         />
+        <RunnerPicker value={runner} onChange={setRunner} />
         <Field label={m.editor.name}>
           {(id) => (
             <Input id={id} value={name} placeholder={autoName} maxLength={40} onChange={setName} />

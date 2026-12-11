@@ -78,7 +78,17 @@ export async function goalData(goal: Goal): Promise<GoalData> {
       ])
     : [null, null];
   const trackId = goal.target.kind === 'custom' ? goal.target.trackId || null : null;
+  const runnerSkillIds = goal.runnerCardId
+    ? await data()
+        .catalog()
+        .then((c) => {
+          const card = c.card(goal.runnerCardId!);
+          return card ? [...card.skills.unique, ...card.skills.evolution] : null;
+        })
+        .catch(() => null)
+    : null;
   return {
+    runnerSkillIds,
     skills: b.index.all,
     details: b.details,
     competitions: b.competitions,
