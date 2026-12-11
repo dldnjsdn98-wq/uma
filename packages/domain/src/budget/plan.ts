@@ -53,6 +53,8 @@ export interface PlanOptions {
   discount?: number;
   /** 균형 규칙 적용(기본 true). false면 ① 필수 → ③ 가치 최대만 */
   balance?: boolean;
+  /** 공략 우선순위(스킬 id, 앞이 높음. domain/guides의 prioritizedSkillIds). 없으면 가치만 */
+  priority?: readonly string[];
 }
 
 export interface BudgetPlan {
@@ -65,12 +67,12 @@ export interface BudgetPlan {
 export function planBudget(
   rows: readonly BudgetRow[],
   points: number,
-  { skills, profile, discount = 0, balance = true }: PlanOptions,
+  { skills, profile, discount = 0, balance = true, priority = [] }: PlanOptions,
 ): BudgetPlan {
   const candidates = prepareCandidates(rows, { skills, profile, discount });
   const owned = ownedSkillIds(rows);
   const targets = balance && profile ? balanceTargets(profile, owned) : null;
-  const result = optimizeBudget(candidates, points, targets);
+  const result = optimizeBudget(candidates, points, targets, priority);
   const report =
     profile && result.ok
       ? evaluateBalance({ skillIds: [...owned, ...result.items.map((c) => c.id)] }, profile)
