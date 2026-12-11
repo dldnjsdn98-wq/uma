@@ -14,7 +14,17 @@ export const m = {
   overlayOpen: '오버레이 열기',
   overlayClose: '오버레이 닫기',
   clickThrough: '클릭 통과',
-  clickThroughHelp: '켜면 오버레이 위 클릭이 게임 창으로 가요. 끄기는 이 화면에서',
+  clickThroughOn: '클릭 통과 켜기',
+  clickThroughOff: '클릭 통과 끄기',
+  clickThroughActive: '클릭 통과 중',
+  /** 설정 도움말(플랫폼마다 끄는 곳이 다르다) */
+  clickThroughHelp: (kind: string) =>
+    kind === 'android'
+      ? '켜면 패널을 눌러도 게임이 반응해요. 끄기는 버블 길게 누르기'
+      : '켜면 오버레이 위 클릭이 게임 창으로 가요. 끄기는 이 화면에서',
+  /** 오버레이에 띄우는 짧은 힌트(클릭 통과 중에는 오버레이를 누를 수 없다) */
+  clickThroughOffHint: (kind: string) =>
+    kind === 'android' ? '버블을 길게 눌러 끄기' : '육성 화면에서 끄기',
   empty: '진행 중인 육성이 없어요',
   live: {
     on: '인식 중',

@@ -221,6 +221,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
 function LiveBar({ onVideo, canCapture }: { onVideo: () => void; canCapture: boolean }) {
   void canCapture;
   const on = !!live.value;
+  const platform = usePlatform();
   return (
     <div class="training-bar">
       <Badge
@@ -254,7 +255,7 @@ function LiveBar({ onVideo, canCapture }: { onVideo: () => void; canCapture: boo
             onChange={(v) => void setClickThrough(v)}
             label={m.clickThrough}
           />
-          <HelpIcon label={m.clickThrough}>{m.clickThroughHelp}</HelpIcon>
+          <HelpIcon label={m.clickThrough}>{m.clickThroughHelp(platform.kind)}</HelpIcon>
         </span>
       )}
       {!state.value.ended && (

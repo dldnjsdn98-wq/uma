@@ -35,6 +35,7 @@ import {
   Moon,
   Network,
   PanelLeft,
+  PointerOff,
   Plus,
   Receipt,
   Search,
@@ -102,4 +103,5 @@ export const ICON_SET: Record<IconName, IconComponent> = {
   upload: Upload,
   external: ExternalLink,
   flask: FlaskConical,
+  'click-through': PointerOff,
 };

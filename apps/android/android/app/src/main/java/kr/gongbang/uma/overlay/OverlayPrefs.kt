@@ -24,6 +24,10 @@ class OverlayPrefs(ctx: Context) {
     var panelH: Float
         get() = sp.getFloat("panelH", 0.42f)
         set(v) = sp.edit().putFloat("panelH", v).apply()
+    /** 클릭 통과를 처음 켰을 때 "버블을 길게 눌러 끄기"를 한 번 알렸는지 */
+    var clickThroughHintShown: Boolean
+        get() = sp.getBoolean("clickThroughHintShown", false)
+        set(v) = sp.edit().putBoolean("clickThroughHintShown", v).apply()
     var opacity: Float
         get() = sp.getFloat("opacity", 0.94f)
         set(v) = sp.edit().putFloat("opacity", v).apply()

@@ -52,6 +52,7 @@ const panelOverlay: PlatformOverlay = {
   publish: () => {},
 };
 
-const platform: Platform = { ...createWebPlatform(), overlay: panelOverlay };
+// kind 'android': 오버레이가 안드로이드용 문구(끄기 = 버블 길게 누르기)를 고른다
+const platform: Platform = { ...createWebPlatform(), kind: 'android', overlay: panelOverlay };
 mountTrainingOverlay(document.getElementById('overlay')!, platform, { subscribe: subscribePanel });
 send({ type: 'ready' });

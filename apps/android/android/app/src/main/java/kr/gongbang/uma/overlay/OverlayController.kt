@@ -55,6 +55,8 @@ object OverlayController {
     private var wm: WindowManager? = null
 
     private var bubble: FrameLayout? = null
+    private var bubbleBg: GradientDrawable? = null
+    private var bubbleIcon: ImageView? = null
     private var badge: TextView? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
     private var panel: FrameLayout? = null
@@ -95,8 +97,11 @@ object OverlayController {
     /**
      * 클릭 통과: 패널이 터치를 받지 않고 모두 게임으로 보낸다(FLAG_NOT_TOUCHABLE). 버블은 계속 눌러 접을 수 있다.
      */
-    fun setClickThrough(on: Boolean) {
+    fun setClickThrough(on: Boolean, fromBubble: Boolean = false) {
+        val was = clickThrough
         clickThrough = on
+        styleBubble()
+        if (on != was) announceClickThrough(on, fromBubble)
         val v = panel ?: return changed()
         val pp = panelParams ?: return changed()
         pp.flags = if (on) {
@@ -106,6 +111,32 @@ object OverlayController {
         }
         wm?.updateViewLayout(v, pp)
         changed()
+    }
+
+    /** 버블 겉모습: 클릭 통과 중이면 강조색 테두리를 두르고 아이콘을 흐리게(패널을 누를 수 없다는 표시) */
+    private fun styleBubble() {
+        val a = app ?: return
+        val bg = bubbleBg ?: return
+        val s = ClickThroughUi.bubble(clickThrough)
+        bg.setStroke(dp(s.ringDp), ContextCompat.getColor(a, R.color.overlay_clickthrough))
+        bubbleIcon?.alpha = s.iconAlpha
+        bubbleIcon?.contentDescription = a.getString(
+            if (clickThrough) R.string.overlay_bubble_clickthrough else R.string.overlay_bubble,
+        )
+    }
+
+    /** 처음 켤 때는 끄는 방법을, 버블로 바꿀 때는 지금 상태를 짧게 알린다 */
+    private fun announceClickThrough(on: Boolean, fromBubble: Boolean) {
+        val a = app ?: return
+        val p = prefs ?: return
+        val msg = ClickThroughUi.toast(on, fromBubble, p.clickThroughHintShown) ?: return
+        if (msg == ClickThroughUi.Toast.HOW_TO_OFF) p.clickThroughHintShown = true
+        val res = when (msg) {
+            ClickThroughUi.Toast.HOW_TO_OFF -> R.string.overlay_clickthrough_hint
+            ClickThroughUi.Toast.TURNED_ON -> R.string.overlay_clickthrough_on
+            ClickThroughUi.Toast.TURNED_OFF -> R.string.overlay_clickthrough_off
+        }
+        android.widget.Toast.makeText(a, res, android.widget.Toast.LENGTH_SHORT).show()
     }
 
     val shown: Boolean get() = bubble != null
@@ -177,12 +208,13 @@ object OverlayController {
         if (bubble != null) return true
         val size = dp(52)
         val root = FrameLayout(a)
+        val iconBg = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(ContextCompat.getColor(a, R.color.overlay_bubble))
+        }
         val icon = ImageView(a).apply {
             setImageResource(R.mipmap.ic_launcher_round)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(ContextCompat.getColor(a, R.color.overlay_bubble))
-            }
+            background = iconBg
             elevation = dp(4).toFloat()
             contentDescription = a.getString(R.string.overlay_bubble)
         }
@@ -230,6 +262,9 @@ object OverlayController {
         bubble = root
         badge = b
         bubbleParams = params
+        bubbleBg = iconBg
+        bubbleIcon = icon
+        styleBubble()
         a.registerComponentCallbacks(rotation)
         changed()
         return true
@@ -255,6 +290,8 @@ object OverlayController {
         expanded = false
         app?.unregisterComponentCallbacks(rotation)
         bubble = null
+        bubbleBg = null
+        bubbleIcon = null
         badge = null
         bubbleParams = null
     }
@@ -274,6 +311,8 @@ object OverlayController {
         }
         val wasShown = bubble != null
         bubble = null
+        bubbleBg = null
+        bubbleIcon = null
         badge = null
         bubbleParams = null
         if (wasShown) changed()
@@ -474,7 +513,7 @@ object OverlayController {
                 MotionEvent.ACTION_UP -> {
                     if (!dragging && e.eventTime - downAt >= ViewConfiguration.getLongPressTimeout()) {
                         // 길게 누르기: 클릭 통과 켜고 끄기(통과 중에는 패널을 누를 수 없으므로 버블로 끈다)
-                        setClickThrough(!clickThrough)
+                        setClickThrough(!clickThrough, fromBubble = true)
                     } else if (!dragging) {
                         v.performClick()
                         setExpanded(!expanded)
