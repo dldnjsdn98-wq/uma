@@ -39,13 +39,18 @@ import { m } from './messages.ts';
 const log = createLogger('imports.live');
 
 /**
- * 화면 프로필: 앱 기본(실기기 보정값). e2e는 합성 녹화 영상을 쓰므로 페이지에 합성 화면 프로필을
- * `__umaScreenProfiles`로 넣어 바꾼다(검증해 읽고, 형식이 틀리면 예외).
+ * 화면 프로필: 앱 기본(실기기 보정값). 자동화 브라우저(e2e, `navigator.webdriver`)에서만 페이지가 넣은
+ * 합성 화면 프로필(`__umaScreenProfiles`)로 바꿀 수 있다(합성 녹화 영상 시험용, 검증해 읽음).
+ * 일반 브라우저·앱에서는 전역 값을 보지 않는다.
  */
 function screenProfiles() {
-  const override = (globalThis as { __umaScreenProfiles?: unknown }).__umaScreenProfiles;
+  const automated = typeof navigator !== 'undefined' && navigator.webdriver === true;
+  const override = automated
+    ? (globalThis as { __umaScreenProfiles?: unknown }).__umaScreenProfiles
+    : undefined;
   return override === undefined ? loadScreenProfiles() : loadScreenProfiles(override);
 }
+
 export const settings = persisted(liveStore);
 
 export interface LiveSession {

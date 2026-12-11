@@ -7,7 +7,14 @@
  * - 스크롤 추정이 실패하면 새 구간으로 보고 보이는 목록 전체를 다시 대조한다(id로 중복 제거).
  */
 import type { CandidateAlternative, RecognitionEvent, RgbaPixels } from '@uma/schema/capture';
-import { createTracker, majorityVote, normRect, type CandidateGroup, type Rect } from '@uma/vision';
+import {
+  createTracker,
+  findColorBand,
+  majorityVote,
+  normRect,
+  type CandidateGroup,
+  type Rect,
+} from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
 import { addRange, subtractRanges, type Range } from './ranges.ts';
 
@@ -49,10 +56,13 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
   let covered: Range[] = [];
   let nextKey = 0;
 
+  /** 목록 끝 띠(미해방 구분 등)의 목록 내용 좌표: 이 아래 카드는 세지 않는다(구간마다) */
+  let stopAt: number | null = null;
   const newSegment = (radius: number) => {
     segment++;
     offset = 0;
     covered = [];
+    stopAt = null;
     tracker = createTracker<Candidate>(radius, `${target}:s${segment}:`);
   };
 
@@ -198,6 +208,15 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
       else offset += info.scroll.dy;
 
       const out: RecognitionEvent[] = [];
+      if (layout.listStop) {
+        const small = await ctx.analyzer.crop(info.id, list, 160);
+        const s = layout.listStop;
+        const row = findColorBand(small, s.color, s.tolerance, s.minFraction);
+        if (row !== null) {
+          const y = offset + (row / small.height) * list.height;
+          stopAt = stopAt === null ? y : Math.min(stopAt, y);
+        }
+      }
       const visibleCenters: Range = [offset + half, offset + list.height - half];
       const gaps = subtractRanges(visibleCenters, covered);
       const gapTotal = gaps.reduce((s, [a, b]) => s + (b - a), 0);
@@ -216,6 +235,8 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
           const groups = await ctx.analyzer.match(info.id, rect, target);
           for (const g of groups) {
             const content = { x: g.x, y: g.y - list.y + offset };
+            // 목록 끝 띠 아래(미해방 회색 카드 등)는 보유가 아니다
+            if (stopAt !== null && content.y > stopAt) continue;
             const tileRect = { x: g.x - tw / 2, y: g.y - half, width: tw, height: th };
             touched.add(await upsert(g, content, tileRect, info.id, ctx));
           }

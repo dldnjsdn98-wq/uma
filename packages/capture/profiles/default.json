@@ -47,6 +47,7 @@
             "width": 0.156,
             "aspect": 1
           },
+          "listStop": { "color": [121, 200, 11], "tolerance": 40, "minFraction": 0.6 },
           "anchors": {
             "default": "top",
             "list": "fill"
