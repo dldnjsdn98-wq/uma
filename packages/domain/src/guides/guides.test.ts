@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { GuideFile } from '@uma/schema/data';
 import type { Goal } from '@uma/schema/goal';
-import { guideItems, guideTargetsFor, hasTargets, itemTargets } from './index.ts';
+import {
+  expandCategory,
+  expandSkillRefs,
+  guideItems,
+  guideTargetsFor,
+  hasTargets,
+  itemTargets,
+} from './index.ts';
 
 const ref = (id: string) => ({ id, name: `s${id}` });
 const preset = {
@@ -97,7 +104,7 @@ describe('itemTargets: 주자 값이 그룹 값을 덮는다', () => {
       runner('100201', 'leader', { priority: [ref('10')] }),
     ],
   });
-  const [a, b] = guideItems([g]).map(itemTargets);
+  const [a, b] = guideItems([g]).map((i) => itemTargets(i));
   it('스탯은 항목별, 온존 컷·가속은 값이 있을 때만 덮는다', () => {
     expect(a!.stats).toEqual({ speed: 1100, stamina: 950, power: null, guts: null, wit: 1000 });
     expect(a!.staminaCut).toBe(850);
@@ -162,5 +169,61 @@ describe('guideTargetsFor(목표)', () => {
       prioritySource: 'lists',
       prioritizedSkillIds: ['10', '20', '30'],
     });
+  });
+});
+
+describe('분류 참조(초반 가속·힐 스킬) 펼치기', () => {
+  // 거리 1800m: 초반 = 0~300m
+  const v = (skillId: string, category: string, zones: [number, number][], suitable = true) => ({
+    skillId,
+    category,
+    suitable,
+    zones: zones.map(([start, end]) => ({ start, end })),
+  });
+  const profile = {
+    course: { distance: 1800 },
+    skills: [
+      v('1', 'acceleration', [[0, 200]]),
+      v('2', 'recovery', [[600, 900]]),
+      v('3', 'acceleration', [[1200, 1500]]), // 종반 가속 → 초반 아님
+      v('4', 'recovery', [[0, 1800]], false), // 부적합
+      v('5', 'recovery', [[300, 600]]),
+      v('6', 'acceleration', [[250, 400]]), // 초반 끝과 겹침
+    ],
+  } as unknown as Parameters<typeof expandCategory>[1];
+
+  it('expandCategory: 프로필 순서대로, 적합한 것만, 분류·구간 조건', () => {
+    expect(expandCategory('early-accel', profile)).toEqual(['1', '6']);
+    expect(expandCategory('heal', profile)).toEqual(['2', '5']);
+    expect(expandCategory('heal', profile, 1)).toEqual(['2']);
+  });
+  it('expandSkillRefs: 제자리에 펼치고 중복 제거, 프로필이 없으면 pending', () => {
+    const list = [
+      { id: '9', name: 'a' },
+      { id: null, name: '힐 스킬', category: 'heal' as const },
+      { id: '5', name: 'dup' },
+      { id: null, name: '모름' },
+      { id: null, name: '초반 가속', category: 'early-accel' as const },
+    ];
+    expect(expandSkillRefs(list, profile)).toEqual({ ids: ['9', '2', '5', '1', '6'], pending: [] });
+    expect(expandSkillRefs(list)).toEqual({ ids: ['9', '5'], pending: ['heal', 'early-accel'] });
+  });
+  it('분류 참조는 id를 null로 둬야 한다(스키마)', () => {
+    expect(() =>
+      file({
+        groups: [group('leader', '2', { priority: [{ id: '1', name: 'x', category: 'heal' }] })],
+      }),
+    ).toThrow();
+    const g = file({
+      groups: [
+        group('leader', '2', {
+          priority: [{ id: null, name: '힐 스킬', category: 'heal' }, ref('20')],
+        }),
+      ],
+    });
+    const t = guideTargetsFor([g], goal('2'), profile)!;
+    expect(t.prioritizedSkillIds).toEqual(['2', '5', '20']);
+    expect(t.pendingCategories).toEqual([]);
+    expect(guideTargetsFor([g], goal('2'))!.pendingCategories).toEqual(['heal']);
   });
 });

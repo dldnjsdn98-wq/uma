@@ -153,14 +153,25 @@ describe('GuideFile v3: cm39 목표 값(디시 일섭 공략 6084769·6084770·6
     expect(row('cm39/campaign:group-stalker')).toEqual([1850, 1400, 1700, 1200, 1300, null, null]);
     expect(row('cm39/campaign:group-closer')).toEqual([1850, 1500, 1700, 1200, 1300, null, null]);
   });
-  it('우선순위: 원문이 있으면 공략 순서, 선입은 원문에 없어 목록 순서', () => {
-    expect(t('cm39/campaign:100202')).toMatchObject({ prioritySource: 'guide' });
-    expect(t('cm39/campaign:100202').prioritizedSkillIds.slice(0, 3)).toEqual([
+  it('우선순위: 원문 순서, "초반 가속"·"힐 스킬"은 분류 참조(프로필 없으면 pending)', () => {
+    const esc = t('cm39/campaign:100202');
+    expect(esc.prioritySource).toBe('guide');
+    expect(esc.prioritizedSkillIds.slice(0, 3)).toEqual([
       '900201', // 앵글링×스키밍
-      '201262', // 위험 회피(사행 3종 펼침)
+      '201262', // 위험 회피(사행 3종 펼침, 초반 가속은 프로필이 없어 건너뜀)
       '200452',
     ]);
-    expect(t('cm39/campaign:group-stalker').prioritySource).toBe('lists');
+    expect(esc.pendingCategories).toEqual(['early-accel', 'heal']);
+    const group = items.find((i) => i.id === 'cm39/campaign:100202')!.group;
+    expect(group.priority[1]).toEqual({ id: null, name: '초반 가속', category: 'early-accel' });
+    expect(group.priority.find((r) => r.name === '반짝이는 별의 보드빌')?.id).toBe('900051');
+  });
+  it('선입 우선순위는 선입·추입 글에서 합성(추입 전용 스킬 없음)', () => {
+    const st = t('cm39/campaign:group-stalker');
+    expect(st.prioritySource).toBe('guide');
+    expect(st.prioritizedSkillIds[0]).toBe('900591'); // 저편, 그 너머로…
+    expect(st.prioritizedSkillIds).toContain('201382'); // 선입 직선○
+    expect(st.prioritizedSkillIds).not.toContain('201452'); // 추입 직선○
     expect(hasTargets(t(REVISION))).toBe(false);
   });
 });

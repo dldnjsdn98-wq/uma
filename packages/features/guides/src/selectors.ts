@@ -8,7 +8,14 @@ import { guidesLoaded, requestGuides } from './data.ts';
 import { guideTargetsFor } from '@uma/domain/guides';
 
 // 순수 계산은 domain/guides에 있다(목표 기능이 이 패키지를 import하지 않고 쓰도록). 여기서는 다시 내보내기만 한다
-export { guideTargetsFor, hasTargets, STAT_KEYS } from '@uma/domain/guides';
+export {
+  CATEGORY_LIMIT,
+  expandCategory,
+  expandSkillRefs,
+  guideTargetsFor,
+  hasTargets,
+  STAT_KEYS,
+} from '@uma/domain/guides';
 export type { GuideStatKey, GuideTargets } from '@uma/domain/guides';
 
 /**
@@ -16,9 +23,10 @@ export type { GuideStatKey, GuideTargets } from '@uma/domain/guides';
  * 맞는 공략이 없으면 null. 공략에 없는 값은 null이므로 각 기능은 그때 기존 계산을 쓴다.
  */
 export const activeGuideTargets = computed(() => {
-  const goal = activeGoalProfile.value?.goal;
-  if (!goal) return null;
+  const profile = activeGoalProfile.value;
+  if (!profile) return null;
   const list = guidesLoaded.value;
   if (!list) requestGuides();
-  return list ? guideTargetsFor(list, goal) : null;
+  // 목표 프로필로 분류 참조("초반 가속"·"힐 스킬")를 실제 스킬로 펼친다
+  return list ? guideTargetsFor(list, profile.goal, profile) : null;
 });
