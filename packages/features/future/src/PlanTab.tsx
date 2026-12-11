@@ -2,7 +2,7 @@ import { useSignal } from '@preact/signals';
 import type { PersistedValue } from '@uma/runtime';
 import { keyedStore } from '@uma/runtime';
 import { createId } from '@uma/core';
-import { RESOURCE_KEYS } from '@uma/domain/income';
+import { RESOURCE_KEYS, isZero } from '@uma/domain/income';
 import {
   EMPTY_PLAN,
   balanceSeries,
@@ -29,7 +29,8 @@ import {
 } from '@uma/ui';
 import { ownership } from '@uma/feature-collection/selectors';
 import { m } from './messages.ts';
-import { bannerOdds, type FutureData, type PlanView } from './model.ts';
+import { ResourceBadges } from './rewards.tsx';
+import { bannerOdds, incomeBefore, type FutureData, type PlanView } from './model.ts';
 import { futureOverridesStore, type FutureOverride, type FuturePlan } from './store.ts';
 import { DateField, FieldGrid, NumberField } from './fields.tsx';
 
@@ -97,9 +98,9 @@ export function PlanTab({
         }}
         markers={(upcoming.some((b) => view.plans[b.id]?.pull)
           ? upcoming.filter((b) => view.plans[b.id]?.pull)
-          : upcoming.slice(0, 3)
+          : upcoming.slice(0, 1)
         )
-          // 표지는 뽑을 픽업만(없으면 다음 3개). CourseRail은 표지 글자 겹침을 피하지 않는다
+          // 표지는 뽑을 픽업만(없으면 다음 1개). CourseRail은 표지 글자 겹침을 피하지 않는다
           .map((b) => ({
             at: days(b.start, base),
             label: b.name.length > 10 ? `${b.name.slice(0, 9)}…` : b.name,
@@ -198,6 +199,7 @@ export function PlanTab({
           banner={sel}
           value={view.plans[sel.id] ?? { ...EMPTY_PLAN, pool: sel.kind }}
           projection={projections.find((p) => p.bannerId === sel.id)!}
+          before={incomeBefore(view, sel.id)}
           shardsPerStone={data.gachaRules.shardsPerStone}
           custom={overrides.some((o) => o.id === sel.id)}
           onChange={(v) => savePlan(sel.id, v)}
@@ -213,6 +215,7 @@ function PlanDrawer(props: {
   banner: PlanBanner;
   value: BannerPlan;
   projection: PlanView['projections'][number];
+  before: ReturnType<typeof incomeBefore>;
   shardsPerStone: number;
   custom: boolean;
   onChange: (v: BannerPlan) => void;
@@ -321,6 +324,45 @@ function PlanDrawer(props: {
           ]}
         />
         <Badge>{m.plan.planned(p.spend.jewels)}</Badge>
+        {props.before && (
+          <>
+            <h3 class="future-subhead">{m.reward.between}</h3>
+            <Table
+              caption={m.reward.between}
+              rows={[
+                ...(isZero(props.before.daily)
+                  ? []
+                  : [
+                      {
+                        key: 'daily',
+                        date: '',
+                        name: m.reward.daily,
+                        reward: props.before.daily,
+                        rankBased: false,
+                      },
+                    ]),
+                ...props.before.items.map((e, i) => ({
+                  key: `${e.sourceId}-${e.date}-${i}`,
+                  date: e.date,
+                  name: e.name,
+                  reward: e.reward,
+                  rankBased: e.rankBased ?? false,
+                })),
+              ]}
+              rowKey={(r) => r.key}
+              columns={[
+                { key: 'date', header: m.income.date, cell: (r) => r.date },
+                { key: 'name', header: m.income.itemName, cell: (r) => r.name },
+                {
+                  key: 'reward',
+                  header: m.events.reward,
+                  cell: (r) => <ResourceBadges reward={r.reward} rankBased={r.rankBased} />,
+                },
+              ]}
+              empty={<Badge>{m.income.empty}</Badge>}
+            />
+          </>
+        )}
       </div>
     </Drawer>
   );

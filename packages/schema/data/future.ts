@@ -87,8 +87,8 @@ export const RewardSpec = z.discriminatedUnion('kind', [
 ]);
 export type RewardSpec = z.infer<typeof RewardSpec>;
 
-/** 과금 상품 조건: 해당 상품을 샀을 때만 들어오는 수입 */
-export const PurchaseCondition = z.enum(['dailyPack', 'selectTicket', 'heukwoo']);
+/** 과금 상품 조건: 해당 상품을 산 기간에만 들어오는 수입(패키지 effect 'offers'가 가리킨다) */
+export const PurchaseCondition = z.enum(['selectTicket', 'heukwoo']);
 export type PurchaseCondition = z.infer<typeof PurchaseCondition>;
 
 /** 날짜가 정해진 단발 수입(시트 수입원 시트의 한 줄). */
@@ -108,9 +108,7 @@ export type IncomeItem = z.infer<typeof IncomeItem>;
 
 /**
  * 반복 수입 규칙(매일·매주·매월). 날짜는 한국 서버 기준.
- * start가 null이면 처음부터, startFrom='dailyPackPurchase'면 사용자가 입력한 쥬얼팩 구매일부터.
- * firstReward는 시작일(cycleDays가 있으면 그 주기마다 다시 시작하는 날)에 reward 대신 들어오는 값
- * — 데일리 쥬얼팩: 30일마다 다시 사서 첫날 550, 나머지 날 50.
+ * start가 null이면 처음부터. 과금 상품(데일리 쥬얼팩 등)은 규칙이 아니라 패키지(FuturePackage)와 구매 일정으로 만든다.
  */
 export const IncomeRule = z
   .object({
@@ -119,25 +117,61 @@ export const IncomeRule = z
     name: z.string(),
     every: z.enum(['day', 'week', 'month']),
     start: IsoDate.nullable(),
-    startFrom: z.literal('dailyPackPurchase').optional(),
     end: IsoDate.nullable(),
     /** every=month일 때 지급일(1~28) */
     dayOfMonth: z.number().int().min(1).max(28).optional(),
     reward: RewardSpec,
-    firstReward: Resources.optional(),
-    /** firstReward가 반복되는 주기(일) */
-    cycleDays: z.number().int().positive().optional(),
     condition: PurchaseCondition.optional(),
     note: z.string().optional(),
   })
   .strict();
 export type IncomeRule = z.infer<typeof IncomeRule>;
 
+/**
+ * 과금 상품의 효과(FUT-01 구매 계획). 사용자는 패키지와 구매 기간(시작~끝, 횟수)을 고른다.
+ * - dailyJewels: 산 날부터 days일 동안 매일 지급(첫날 first, 나머지 daily). 기간 안에서 days일마다 다시 산다
+ * - offers: 그 기간에 나온 해당 조건 수입 항목(선택권·흑우팩 보너스 쥬얼)을 받는다
+ * - tableRank: 그 기간의 보상표 랭크를 바꾼다(트레이닝 패스 프리미엄, 기본은 fallback)
+ * - monthlyShopShard: 그 기간의 월초 상점에서 무지개 조각을 더 받는다(메달 상점)
+ */
+export const PackageEffect = z.discriminatedUnion('kind', [
+  z
+    .object({
+      kind: z.literal('dailyJewels'),
+      days: z.number().int().positive(),
+      first: Resources,
+      daily: Resources,
+    })
+    .strict(),
+  z.object({ kind: z.literal('offers'), condition: PurchaseCondition }).strict(),
+  z
+    .object({
+      kind: z.literal('tableRank'),
+      table: RewardTableId,
+      rank: z.string(),
+      fallback: z.string(),
+    })
+    .strict(),
+  z.object({ kind: z.literal('monthlyShopShard'), shards: z.number().int().min(0) }).strict(),
+]);
+export type PackageEffect = z.infer<typeof PackageEffect>;
+
+export const FuturePackage = z
+  .object({
+    id: z.string().regex(/^[a-z0-9-]+$/),
+    name: z.string(),
+    effect: PackageEffect,
+    sources: z.array(SourceRef),
+  })
+  .strict();
+export type FuturePackage = z.infer<typeof FuturePackage>;
+
 export const FutureIncomeFile = z
   .object({
     schemaVersion: z.literal(1),
     meta: FileMeta,
     tables: z.array(RewardTable),
+    packages: z.array(FuturePackage),
     rules: z.array(IncomeRule),
     items: z.array(IncomeItem),
   })

@@ -486,6 +486,97 @@
       ]
     }
   ],
+  "packages": [
+    {
+      "id": "daily-jewel-pack",
+      "name": "데일리 쥬얼팩",
+      "effect": {
+        "kind": "dailyJewels",
+        "days": 30,
+        "first": {
+          "jewels": 550,
+          "charTickets": 0,
+          "supportTickets": 0,
+          "shards": 0
+        },
+        "daily": {
+          "jewels": 50,
+          "charTickets": 0,
+          "supportTickets": 0,
+          "shards": 0
+        }
+      },
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」 — 데일리 쥬얼팩",
+          "checkedAt": "2026-12-10",
+          "note": "산 날 첫 보상(F2), 이후 일일 보상(F3). 첫쥬얼 행 간격이 지급 일수"
+        }
+      ]
+    },
+    {
+      "id": "training-pass-premium",
+      "name": "트레이닝 패스 - 프리미엄",
+      "effect": {
+        "kind": "tableRank",
+        "table": "training-pass",
+        "rank": "premium",
+        "fallback": "normal"
+      },
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」 — 트레이닝 패스",
+          "checkedAt": "2026-12-10",
+          "note": "프리미엄(B2) 보상, 안 사면 트레이닝 패스 - 일반(B3)"
+        }
+      ]
+    },
+    {
+      "id": "select-ticket",
+      "name": "선택권",
+      "effect": {
+        "kind": "offers",
+        "condition": "selectTicket"
+      },
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」 — 패키지(선택권,흑우팩)",
+          "checkedAt": "2026-12-10",
+          "note": "A~D열: 주년 선택권 보너스 쥬얼"
+        }
+      ]
+    },
+    {
+      "id": "heukwoo-pack",
+      "name": "흑우팩",
+      "effect": {
+        "kind": "offers",
+        "condition": "heukwoo"
+      },
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」 — 패키지(선택권,흑우팩)",
+          "checkedAt": "2026-12-10",
+          "note": "F~I열: 흑우팩 쥬얼"
+        }
+      ]
+    },
+    {
+      "id": "medal-shop",
+      "name": "메달 상점",
+      "effect": {
+        "kind": "monthlyShopShard",
+        "shards": 1
+      },
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」 — 월초 상점",
+          "checkedAt": "2026-12-10",
+          "note": "E열: 메달 상점 구매 시 무지개 조각 1"
+        }
+      ]
+    }
+  ],
   "rules": [
     {
       "id": "daily-mission",
@@ -503,32 +594,6 @@
           "shards": 0
         }
       }
-    },
-    {
-      "id": "daily-jewel-pack",
-      "category": "daily-jewel-pack",
-      "name": "데일리 쥬얼팩",
-      "every": "day",
-      "start": null,
-      "startFrom": "dailyPackPurchase",
-      "end": null,
-      "reward": {
-        "kind": "fixed",
-        "value": {
-          "jewels": 50,
-          "charTickets": 0,
-          "supportTickets": 0,
-          "shards": 0
-        }
-      },
-      "firstReward": {
-        "jewels": 550,
-        "charTickets": 0,
-        "supportTickets": 0,
-        "shards": 0
-      },
-      "cycleDays": 30,
-      "condition": "dailyPack"
     },
     {
       "id": "team-race",

@@ -10,7 +10,9 @@ import {
   expandIncome,
   futureDateResolver,
   sumIncome,
+  legacyPurchases,
   type IncomeState,
+  type LegacyPurchases,
 } from '@uma/domain/income';
 import {
   EMPTY_PLAN,
@@ -36,7 +38,8 @@ const fixture = readJson(path.join(__dirname, 'fixtures/future-sheet.json')) as 
   calculator: {
     base: string;
     holdings: Resources;
-    income: IncomeState;
+    /** 시트 입력 그대로(옛 전역 구매 여부) */
+    income: Omit<IncomeState, 'purchases'> & LegacyPurchases;
     expectedJewels: { chara: number; support: number };
     blocks: Block[];
   };
@@ -46,9 +49,15 @@ const fixture = readJson(path.join(__dirname, 'fixtures/future-sheet.json')) as 
 const income = readJson(path.join(GENERATED, 'future/income.json')) as FutureIncomeFile;
 const bannersFile = readJson(path.join(GENERATED, 'future/banners.json')) as FutureBannersFile;
 const calc = fixture.calculator;
+// 시트의 전역 구매 여부를 구매 일정으로 옮긴다(store v1 → v2 마이그레이션과 같은 함수)
+const state: IncomeState = {
+  ranks: calc.income.ranks,
+  monthlyShop: calc.income.monthlyShop,
+  purchases: legacyPurchases(calc.income),
+};
 const entries = expandIncome(
   income,
-  calc.income,
+  state,
   { from: '2020-01-01', to: '2035-12-31' },
   futureDateResolver(),
 );

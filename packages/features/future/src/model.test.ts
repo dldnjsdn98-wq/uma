@@ -8,16 +8,33 @@ import type {
   GachaRulesFile,
   KrJpOffsetModel,
 } from '@uma/schema/data';
-import { createMemoryBackend, createStorage } from '@uma/storage';
+import {
+  collectBackup,
+  createMemoryBackend,
+  createStorage,
+  defineStore,
+  restoreBackup,
+  storeBackupSlice,
+} from '@uma/storage';
 import {
   buildPlanView,
   buildScenarios,
   bannerOdds,
+  eventReward,
+  incomeBefore,
+  togglePackage,
   expectedJewels,
   goalTargetFor,
   type FutureData,
 } from './model.ts';
-import { DEFAULT_PLAN, futureOverridesStore, futurePlanStore, type FuturePlan } from './store.ts';
+import {
+  futureOverridesStore,
+  futurePlanStore,
+  FuturePlanV1Schema,
+  migratePlanV1,
+  type FuturePlan,
+  type FuturePlanV1,
+} from './store.ts';
 import { csvCell, planCsv } from './csv.ts';
 import { m } from './messages.ts';
 
@@ -39,11 +56,15 @@ const fixture = JSON.parse(
 const calc = fixture.calculator;
 
 /** 시트 계산기 탭과 같은 입력 */
-const sheetPlan: FuturePlan = {
-  ...DEFAULT_PLAN,
+/** 시트 계산기 탭 입력을 옛 저장 형식(v1, 전역 구매 여부)으로 만들고 v2로 옮긴다 */
+const sheetPlanV1: FuturePlanV1 = {
   base: calc.base,
   holdings: calc.holdings,
-  ...calc.income,
+  ranks: calc.income.ranks,
+  pass: calc.income.pass,
+  purchases: calc.income.purchases,
+  monthlyShop: calc.income.monthlyShop,
+  expectedMode: 'simple',
   simpleExpected: calc.expectedJewels,
   plans: Object.fromEntries(
     calc.blocks.map((b: { bannerId: string; plan: object }) => [
@@ -53,6 +74,7 @@ const sheetPlan: FuturePlan = {
   ),
   horizon: '2027-11-30',
 };
+const sheetPlan: FuturePlan = migratePlanV1(sheetPlanV1);
 
 describe('미래시 화면 계산(시트 입력)', () => {
   const view = buildPlanView(data, sheetPlan, [], '2026-12-10');
@@ -238,5 +260,180 @@ describe('보유 돌파 자동 반영(T02 ownership)', () => {
       copies: 0,
       one: 1,
     });
+  });
+});
+
+describe('패키지 구매 일정(FUT-01)', () => {
+  const plain: FuturePlan = { ...sheetPlan, purchases: [] };
+  const view0 = buildPlanView(data, plain, [], '2026-12-10');
+  const first = view0.projections[0]!;
+
+  it('픽업 전에 산 데일리 쥬얼팩 쥬얼이 그 픽업 시작 시점 보유에 들어간다', () => {
+    const buy = '2026-12-11';
+    const withPack = buildPlanView(
+      data,
+      {
+        ...plain,
+        purchases: [{ id: 'p', packageId: 'daily-jewel-pack', from: buy, to: null, count: 1 }],
+      },
+      [],
+      '2026-12-10',
+    );
+    const days = (Date.parse(first.start) - Date.parse(buy)) / 86_400_000 + 1;
+    const p = withPack.projections[0]!;
+    expect(p.available.jewels - first.available.jewels).toBe(550 + (days - 1) * 50);
+  });
+
+  it('1~3월 패스 프리미엄, 4월부터 일반: 패스 보상만 기간대로 달라진다', () => {
+    const premium = {
+      id: 'p',
+      packageId: 'training-pass-premium',
+      from: '2027-01-01',
+      to: '2027-03-31',
+      count: null,
+    };
+    const v = buildPlanView(data, { ...plain, purchases: [premium] }, [], '2026-12-10');
+    const pass = (vv: typeof v) => vv.entries.filter((e) => e.category === 'training-pass');
+    const diff = pass(v).map((e, i) => e.reward.jewels - pass(view0)[i]!.reward.jewels);
+    const premiumDays = pass(v).filter(
+      (e) => e.date >= '2027-01-01' && e.date <= '2027-03-31',
+    ).length;
+    expect(diff.filter((d) => d > 0)).toHaveLength(premiumDays);
+    expect(premiumDays).toBeGreaterThan(0);
+  });
+
+  it('시나리오: 패스·쥬얼팩을 계획 전체에서 켜고 끈다', () => {
+    expect(togglePackage([], 'medal-shop')).toEqual([
+      { id: 'scenario-medal-shop', packageId: 'medal-shop', from: null, to: null, count: null },
+    ]);
+    expect(
+      togglePackage(sheetPlan.purchases, 'training-pass-premium').some(
+        (e) => e.packageId === 'training-pass-premium',
+      ),
+    ).toBe(false);
+  });
+});
+
+describe('이벤트 보상·픽업 사이 수입(FUT-03b·04)', () => {
+  const view = buildPlanView(data, sheetPlan, [], '2026-12-10');
+  const find = (kind: string) =>
+    data.events.items.find((e) => e.kind === kind && e.incomeIds.length > 0)!;
+
+  it('랭크 보상(챔피언스 미팅)은 지금 랭크로 계산하고 랭크 기준 표시', () => {
+    const cm = find('champions-meeting');
+    const a = eventReward(cm, '2027-01-01', data, sheetPlan);
+    expect(a.rankBased).toBe(true);
+    expect(a.reward!.jewels).toBeGreaterThan(0);
+    const lower = eventReward(cm, '2027-01-01', data, {
+      ...sheetPlan,
+      ranks: { ...sheetPlan.ranks, cm: '【오픈】 B결 3위' },
+    });
+    expect(lower.reward!.jewels).toBeLessThan(a.reward!.jewels);
+  });
+
+  it('고정 보상(스토리 이벤트)은 쥬얼·티켓·조각 모두', () => {
+    const ev = eventReward(find('story-event'), '2027-01-01', data, sheetPlan);
+    expect(ev.rankBased).toBe(false);
+    expect(ev.reward).toMatchObject({ jewels: expect.any(Number), shards: expect.any(Number) });
+    expect(ev.reward!.charTickets + ev.reward!.supportTickets + ev.reward!.shards).toBeGreaterThan(
+      0,
+    );
+  });
+
+  it('보상 데이터가 없는 이벤트는 미확인(null)', () => {
+    const none = data.events.items.find((e) => e.incomeIds.length === 0)!;
+    expect(eventReward(none, '2027-01-01', data, sheetPlan)).toEqual({
+      reward: null,
+      rankBased: false,
+    });
+  });
+
+  it('픽업 사이 수입: 매일 수입 합계 + 항목 = 그 구간 수입', () => {
+    for (const p of view.projections.slice(0, 5)) {
+      const b = incomeBefore(view, p.bannerId)!;
+      const sum = b.items.reduce(
+        (s, e) => ({
+          jewels: s.jewels + e.reward.jewels,
+          charTickets: s.charTickets + e.reward.charTickets,
+          supportTickets: s.supportTickets + e.reward.supportTickets,
+          shards: s.shards + e.reward.shards,
+        }),
+        b.daily,
+      );
+      expect(sum).toEqual(p.income);
+    }
+  });
+});
+
+describe('저장 형식 v1 → v2, 백업 왕복(FUT-08)', () => {
+  const v1Store = defineStore<FuturePlanV1>({
+    name: 'future.plan',
+    version: 1,
+    schema: FuturePlanV1Schema,
+    defaults: () => sheetPlanV1,
+  });
+
+  it('옛 앱(v1)이 저장한 계획을 새 앱이 읽으면 구매 일정으로 옮겨진다', async () => {
+    const backend = createMemoryBackend();
+    const oldApp = createStorage(backend);
+    await oldApp.register([v1Store]);
+    await oldApp.single(v1Store).set(sheetPlanV1);
+    const newApp = createStorage(backend);
+    await newApp.register([futurePlanStore]);
+    const got = await newApp.single(futurePlanStore).get();
+    expect(got.purchases.map((e) => [e.packageId, e.from, e.to])).toEqual([
+      ['daily-jewel-pack', '2025-08-08', null],
+      ['training-pass-premium', null, null],
+      ['select-ticket', null, null],
+      ['medal-shop', null, null],
+    ]);
+    expect(got.holdings).toEqual(sheetPlanV1.holdings);
+    expect(Object.keys(got.plans)).toHaveLength(calc.blocks.length);
+    // 옮긴 뒤 계산도 시트와 같다
+    const v = buildPlanView(data, got, [], '2026-12-10');
+    for (const b of calc.blocks)
+      expect(v.projections.find((x) => x.bannerId === b.bannerId)?.after).toEqual(b.expected.after);
+  });
+
+  it('백업 내보내기 → 다른 저장소로 가져오기: 계획·구매 일정·오버라이드 그대로', async () => {
+    const plan: FuturePlan = {
+      ...sheetPlan,
+      purchases: [
+        {
+          id: 'a',
+          packageId: 'training-pass-premium',
+          from: '2027-01-01',
+          to: '2027-03-31',
+          count: null,
+        },
+        { id: 'b', packageId: 'daily-jewel-pack', from: '2027-02-15', to: null, count: 1 },
+      ],
+    };
+    const src = createStorage(createMemoryBackend());
+    await src.register([futurePlanStore, futureOverridesStore]);
+    await src.single(futurePlanStore).set(plan);
+    await src.keyed(futureOverridesStore).put('h', { id: 'h', kind: 'hide', target: 'x' });
+    const slice = (st: typeof src) =>
+      storeBackupSlice(st, {
+        id: 'future',
+        title: '미래시',
+        stores: [futurePlanStore, futureOverridesStore],
+      });
+    const backup = await collectBackup([slice(src)]);
+    const dst = createStorage(createMemoryBackend());
+    await dst.register([futurePlanStore, futureOverridesStore]);
+    // ZIP에 쓰는 것처럼 JSON으로 직렬화했다가 되읽는다(payloads는 slice id → 내용 Map)
+    const wire = JSON.parse(
+      JSON.stringify({ manifest: backup.manifest, payloads: [...backup.payloads] }),
+    ) as { manifest: typeof backup.manifest; payloads: [string, never][] };
+    const report = await restoreBackup([slice(dst)], {
+      manifest: wire.manifest,
+      payloads: new Map(wire.payloads),
+    });
+    expect(report.restored).toContain('future');
+    expect(await dst.single(futurePlanStore).get()).toEqual(plan);
+    expect(await dst.keyed(futureOverridesStore).list()).toEqual([
+      { id: 'h', value: { id: 'h', kind: 'hide', target: 'x' } },
+    ]);
   });
 });
