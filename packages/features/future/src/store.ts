@@ -120,6 +120,8 @@ export const OverrideSchema = z.discriminatedUnion('kind', [
     end: IsoDate.nullable(),
     bannerKind: z.enum(['chara', 'support', 'both']),
     freePulls: z.number().int().min(0),
+    /** 메모(FUT-03). 나중에 더한 선택 필드라 v1 그대로 읽힌다 */
+    note: z.string().max(200).optional(),
   }),
 ]);
 export type FutureOverride = z.infer<typeof OverrideSchema>;
