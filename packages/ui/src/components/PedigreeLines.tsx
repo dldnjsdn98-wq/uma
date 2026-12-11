@@ -65,7 +65,7 @@ export function PedigreeLines({
   return (
     <div
       class={`uma-pedigree${draw ? ' uma-pedigree--draw' : ''}`}
-      role="img"
+      role="group"
       aria-label={label}
       style={vars}
     >

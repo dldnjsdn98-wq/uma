@@ -150,6 +150,18 @@ describe('공략 형식·참조 검사', () => {
     expect(errors.join('\n')).toMatch(/없는 서포트 2/);
     expect(errors.join('\n')).toMatch(/없는 스킬 1/);
   });
+  it('스킬 우선순위(v3)의 id도 검사한다', () => {
+    const g = sample();
+    const withPriority = GuideFile.parse({
+      ...g,
+      groups: [{ ...g.groups[0]!, priority: [{ id: '999', name: '없는 스킬' }] }],
+      runners: [{ ...g.runners[0]!, priority: [{ id: '998', name: '없는 스킬' }] }],
+    });
+    expect(withPriority.schemaVersion).toBe(3);
+    const errors = checkGuide(withPriority, refs).join('\n');
+    expect(errors).toMatch(/그룹 leader: 없는 스킬 999/);
+    expect(errors).toMatch(/주자 100101: 없는 스킬 998/);
+  });
   it('스키마가 없는 그룹·편성에 없는 대여 카드·6장 아닌 편성을 거부한다', () => {
     const base = sample();
     const bad = (patch: (g: GuideFile) => void) => {

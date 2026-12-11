@@ -29,6 +29,11 @@ object CaptureSession {
         stats = Stats(s.frames + 1, s.black + if (black) 1 else 0, width, height)
     }
 
+    /** 지금 쓰는 게임 영역(원본 프레임 좌표, 점검 화면·진단용). 아직 못 찾았으면 null */
+    @Volatile
+    var area: GameArea.Rect? = null
+        internal set
+
     private val endListeners = CopyOnWriteArraySet<(String) -> Unit>()
 
     fun addEndListener(l: (String) -> Unit) {
@@ -42,6 +47,7 @@ object CaptureSession {
     internal fun starting() {
         mailbox.reset()
         stats = Stats(0, 0, 0, 0)
+        area = null
         pending = true
     }
 

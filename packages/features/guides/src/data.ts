@@ -1,4 +1,5 @@
 /** 이 기능이 쓰는 데이터(T01 로더 + 공략 로더). 한 번 불러와 캐시한다. */
+import { signal } from '@preact/signals';
 import { createDataClient, fetchFromBaseUrl, type CatalogView, type DataClient } from '@uma/data';
 import { DATA_BASE } from '@uma/runtime';
 import type { Competition, GuideFile } from '@uma/schema/data';
@@ -25,4 +26,18 @@ export function loadGuidesData(): Promise<GuidesData> {
       throw e;
     });
   return loaded;
+}
+
+/** 공략 본문만(selector용, 카탈로그 없이). 읽은 뒤 guidesLoaded에 넣는다 */
+export const guidesLoaded = signal<readonly GuideFile[] | null>(null);
+let guidesRequested = false;
+export function requestGuides(): void {
+  if (guidesRequested) return;
+  guidesRequested = true;
+  data()
+    .guides()
+    .then(
+      (g) => (guidesLoaded.value = g),
+      () => (guidesRequested = false), // 실패하면 다음에 다시 읽는다
+    );
 }

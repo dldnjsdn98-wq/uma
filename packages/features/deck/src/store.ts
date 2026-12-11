@@ -5,11 +5,12 @@ const Id = z.string().regex(/^\d+$/);
 const Slot = Id.nullable();
 
 /**
- * 인자작 덱 설정(store: deck.state, v1). 추천 결과는 저장하지 않고 다시 계산한다.
+ * 인자작 덱 설정(store: deck.state, v2). 추천 결과는 저장하지 않고 다시 계산한다.
  * - trainee: 인자작 대상 육성 카드. plan은 가계도가 deck.designFor로 넘긴 계획(목표 스킬 포함)
  * - locked: 인자작 덱에서 직접 고정한 카드(칸 0~5, 5 = 대여). 나머지는 자동 설계로 채운다
  * - mainDeck: 본육성 덱 6장(5 = 대여)
  * - required·bookmarked·excluded: 덱 계산에서만 쓰는 덮어쓰기(스킬 도감의 필수·북마크와 합친다)
+ * - shrewd: 육성 중 '수완가'(스킬 Pt 10% 할인)를 가정할지(v2)
  */
 export const deckStateSchema = z.object({
   trainee: Id.nullable(),
@@ -28,6 +29,7 @@ export const deckStateSchema = z.object({
   required: z.array(Id),
   bookmarked: z.array(Id),
   excluded: z.array(Id),
+  shrewd: z.boolean(),
 });
 export type DeckState = z.infer<typeof deckStateSchema>;
 
@@ -45,13 +47,18 @@ export const DEFAULT_DECK_STATE: DeckState = {
   required: [],
   bookmarked: [],
   excluded: [],
+  shrewd: false,
 };
 
 export const deckStore = defineStore<DeckState>({
   name: 'deck.state',
-  version: 1,
+  version: 2,
   schema: deckStateSchema,
   defaults: () => structuredClone(DEFAULT_DECK_STATE),
+  migrations: {
+    // v2: 수완가 토글 추가(기본 꺼짐)
+    2: (prev) => ({ ...(prev as Omit<DeckState, 'shrewd'>), shrewd: false }),
+  },
 });
 
 /** 목록에 id를 넣거나 뺀다(순서 유지, 중복 없음) */

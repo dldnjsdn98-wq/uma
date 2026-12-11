@@ -17,6 +17,7 @@
     "@uma/core": "workspace:*",
     "@uma/data": "workspace:*",
     "@uma/feature-collection": "workspace:*",
+    "@uma/feature-shell": "workspace:*",
     "@uma/runtime": "workspace:*",
     "@uma/schema": "workspace:*",
     "@uma/storage": "workspace:*",

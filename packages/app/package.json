@@ -13,7 +13,6 @@
     "@uma/core": "workspace:*",
     "@uma/feature-collection": "workspace:*",
     "@uma/feature-deck": "workspace:*",
-    "@uma/feature-example": "workspace:*",
     "@uma/feature-factors": "workspace:*",
     "@uma/feature-future": "workspace:*",
     "@uma/feature-goal": "workspace:*",

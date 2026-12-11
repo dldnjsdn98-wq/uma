@@ -13,7 +13,7 @@ interface ScreenCapturePlugin {
   nextFrame(req: { afterSeq: number; timeoutMs: number }): Promise<{ frame?: AndroidEncodedFrame }>;
   stop(): Promise<void>;
   isRunning(): Promise<{ running: boolean }>;
-  stats(): Promise<{ frames: number; black: number; width: number; height: number }>;
+  stats(): ReturnType<AndroidBridge['capture']['stats']>;
   addListener(ev: 'ended', cb: (e: { reason: EndReason }) => void): Promise<PluginListenerHandle>;
 }
 
