@@ -60,7 +60,10 @@ const TRUTH: Record<string, ScreenKind> = {
 const FOLD_SAFE: NormRect = [0, 101 / 2520, 1, 1 - 101 / 2520];
 const candidatesFor = (name: string): NormRect[] => (name.startsWith('fold_') ? [FOLD_SAFE] : []);
 
-async function load(name: string, shortSide?: number): Promise<RgbaPixels> {
+async function load(
+  name: string,
+  shortSide?: number,
+): Promise<RgbaPixels & { data: Uint8ClampedArray }> {
   let img = sharp(path.join(DIR, `${name}.jpg`));
   if (shortSide) img = img.resize({ width: shortSide });
   const { data, info } = await img.ensureAlpha().raw().toBuffer({ resolveWithObject: true });
