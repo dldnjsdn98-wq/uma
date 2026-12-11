@@ -16,6 +16,9 @@ on:
       - 'packages/capture/**'
       - 'packages/vision/src/native-ocr.ts'
       - 'packages/core/src/base64.ts'
+      - 'packages/workers/src/ocr-service.ts'
+      - 'packages/features/training/src/overlay-entry.tsx'
+      - 'packages/features/import/src/selectors.ts'
   push:
     branches: [main]
     paths:
@@ -25,6 +28,9 @@ on:
       - 'packages/capture/**'
       - 'packages/vision/src/native-ocr.ts'
       - 'packages/core/src/base64.ts'
+      - 'packages/workers/src/ocr-service.ts'
+      - 'packages/features/training/src/overlay-entry.tsx'
+      - 'packages/features/import/src/selectors.ts'
   workflow_dispatch:
 
 concurrency:

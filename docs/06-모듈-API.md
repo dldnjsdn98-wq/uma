@@ -47,7 +47,7 @@
 | `platform.files` | `{ save({ suggestedName, data: Blob, filters? }) => { saved, path? }, open({ filters?, multiple? }) => File[] }` | 파일 저장·열기(취소 시 `saved:false`/`[]`) | 구현 |
 | `platform.notify({ title, body? })` | `=> Promise<boolean>` | 시스템 알림 | 구현 |
 | `platform.window` | `{ setTitle(t), setAlwaysOnTop(on), minimize() }` | 창 기본 동작 | 구현 |
-| `platform.overlay?` | `{ open(page: 'training', { clickThrough? }) => boolean, close(), setClickThrough(on), onState(cb: ({ open, clickThrough }) => void) => off, publish(page, data) }`, 오버레이 쪽 `subscribeOverlay(page, cb) => off`, `createOverlayPublisher`, `OverlayPage`·`OverlayState`·`OverlayOpenOptions` | 항상 위 오버레이 창(capability `overlayWindow`). 데스크톱: main이 테두리 없는 창 하나(위치·크기 `desktop-config.json` 기억, 클릭 통과 `setIgnoreMouseEvents(…, { forward })`, 오버레이 창은 overlay.* IPC만 허용), 내용은 같은 출처 BroadcastChannel(`uma-overlay:<page>`, 새로 열리면 hello로 마지막 값). Bridge `overlay?.{open, close, setClickThrough, state, onState}`, `IPC.overlay*`. 안드로이드 버블은 T19가 같은 계약으로 | 변경 예정(T15) |
+| `platform.overlay?` | `{ open(page: 'training', { clickThrough? }) => boolean, close(), setClickThrough(on), onState(cb: ({ open, clickThrough }) => void) => off, publish(page, data) }`, 오버레이 쪽 `subscribeOverlay(page, cb) => off`, `createOverlayPublisher`, `OverlayPage`·`OverlayState`·`OverlayOpenOptions` | 항상 위 오버레이 창(capability `overlayWindow`). 데스크톱: main이 테두리 없는 창 하나(위치·크기 `desktop-config.json` 기억, 클릭 통과 `setIgnoreMouseEvents(…, { forward })`, 오버레이 창은 overlay.* IPC만 허용), 내용은 같은 출처 BroadcastChannel(`uma-overlay:<page>`, 새로 열리면 hello로 마지막 값). Bridge `overlay?.{open, close, setClickThrough, state, onState}`, `IPC.overlay*`. 안드로이드(T19): 버블 + 접이식 패널, `open` = 버블 띄우고 패널 펼침, `onState.open` = 버블 표시, 패널이 'ready'를 보내면 마지막 값 다시 보냄 | 변경 예정(T15), 안드로이드 구현(T19) |
 | `platform.capture?` | `{ picker: 'app'\|'browser', listSources() => CaptureSourceInfo[], start(sourceId?, { label? }) => FrameSource \| null, remembered() => string \| null, forget() }` | 게임 화면 캡처(읽기 전용, `has('screenCapture')`). 데스크톱: main `desktopCapturer` 목록 → `bridge.capture.select(id)`가 한 번(15초) 허락 → `getDisplayMedia`를 `setDisplayMediaRequestHandler`가 그 창으로, 창 이름 기억(`desktop-config.json`). 웹: `getDisplayMedia`가 있으면(PC 브라우저) 능력 켬. `streamFrameSource(stream, opts)`, `DISPLAY_MEDIA_CONSTRAINTS`, `isCaptureCancel`. 안드로이드는 T19 | 구현(T04) |
 | `platform.folders?` | `{ get() => AppFolders, choose('data'\|'backup'\|'screenshots') => AppFolders \| null, open('data'\|'backup'\|'logs'\|'screenshots') }`, `AppFolders = { data, pendingData?, backup \| null, logs, screenshots \| null }` | 데스크톱 폴더 위치 설정·열기. 대화상자로 고른 폴더만 허용, 취소는 `null`. 데이터 폴더는 다시 시작할 때 옮긴다(원본 유지). main의 `getFolder(kind)`로 T02가 백업 경로를, T10b가 스크린샷 경로를 읽는다 | 구현(T17, screenshots T10b) |
 | `platform.folderWatch?` | `{ start(onFiles: (files: File[]) => void) => stop }` | `folders.screenshots` 폴더 **바로 아래**(하위 폴더·링크 제외) 새 `.png`·`.jpg`·`.jpeg`·`.webp`, 30MB 이하, 크기 안정 뒤 알림. 경로 없이 이름·바이트·수정 시각만. 기준 시각(처음 켠 때·폴더 바꾼 때·끈 때, 알릴 때마다 올림) 이전 파일은 알리지 않는다. capability `folderWatch`(데스크톱만) | 구현(T10b) |
@@ -55,8 +55,7 @@
 | `platform.updater?` | `{ status() => UpdateStatus, onStatus(cb) => off, check(), getChannel(), setChannel('stable'\|'beta'), installAndRestart() }`, `UpdateStatus.state = idle\|unsupported\|checking\|latest\|downloading\|ready\|error` | 자동 업데이트. 설치본에서만 있다(capability `autoUpdate`). 확인은 시작 10초 뒤·6시간마다, 받은 업데이트는 종료 때 설치 | 구현(T17) |
 | `createWebPlatform(opts?)`, `createElectronPlatform(bridge)`, `detectPlatform(opts?)` | `=> Platform` | 구현 고르기. 기능 코드는 `@uma/runtime`의 `usePlatform()` | 구현 |
 | `pickFiles(opts)`, `downloadBlob(blob, name)`, `acceptAttr(filters)` | 웹 헬퍼 | 같은 파일 재선택 가능 | 구현 |
-| `createAndroidPlatform(bridge, { capture? })` | `=> AndroidPlatform` (`Platform & { overlay: PlatformOverlayDraft }`) | 안드로이드(Capacitor). 능력 `notifications`·`screenCapture`·`overlayWindow`·`nativeOcr`. 파일 열기 = WebView input, 저장 = 시스템 문서 창(SAF), 알림 = 네이티브 | 구현(T19) |
-| `PlatformOverlayDraft`, `OverlayStateDraft` | `{ open(page, { expanded?, opacity? }) => boolean, close(), setClickThrough(on), onState(cb: { open, expanded, clickThrough, page }), publish(page, data) }` | T15가 더할 `Platform.overlay?` 예고 모양의 **임시 사본**(버블 + 패널). 패널 WebView가 늦게 떠도 'ready'에 지금 페이지·마지막 데이터를 다시 보낸다. 패널 쪽 `subscribeOverlay(page, cb)`는 `apps/android/src/overlay/subscribe.ts`. T15 병합 뒤 공용 정의로 바꾼다 | 임시(T19) |
+| `createAndroidPlatform(bridge, { capture? })` | `=> Platform` (`overlay` 포함) | 안드로이드(Capacitor). 능력 `notifications`·`screenCapture`·`overlayWindow`·`nativeOcr`. 파일 열기 = WebView input, 저장 = 시스템 문서 창(SAF), 알림 = 네이티브 | 구현(T19) |
 | `createAndroidOcr(bridge)` | `=> OcrEngine` | ML Kit 한국어(기기 안) → `@uma/vision` `createNativeOcr` | 구현(T19) |
 | `ANDROID_CAPTURE_DEFAULTS` | `{ maxWidth: 720, fps: 2, format: 'jpeg', quality: 90, diffThreshold: 1.5, keepAliveMs: 2000 }` | 폰 캡처 기본값(짧은 변 720px, 초당 2장, 16×16 서명 차 1.5 미만 건너뜀, 2초마다 한 장) | 구현(T19) |
 | `AndroidBridge` (`@uma/platform`, `@uma/platform/android-bridge`) | `{ appVersion, os, capture, overlay, ocr, device }` | 앱(Capacitor 플러그인) ↔ 플랫폼 계약. `capture.{start, nextFrame, stop, isRunning, stats, onEnded}`, `overlay.{state, requestPermission, show, hide, setBadge, setExpanded, setClickThrough, setOpacity, post, onMessage, onState}`, `ocr.recognize`, `device.{permissions, requestNotifications, requestBatteryUnrestricted, openAppSettings, saveFile, notify}`. 그림·파일은 base64 | 구현(T19) |
@@ -124,6 +123,7 @@
 
 - 토큰·테마(`@uma/ui`와 `@uma/ui/tokens`): 이름 `COLOR_TOKENS`·`SCALE_TOKENS`·`DENSITY_TOKENS`·`cssVar(name)`, 참조 `color`·`space`·`radius`·`text`·`font.family.base`(의미 이름만), 테마 `THEMES`·`getTheme(id)`·`DEFAULT_THEME_ID`·`defineTheme`·`themeToCss`·`installTheme`, 글꼴 `FONTS`·`FONT_LICENSES`·`installFonts()`(SUIT, `@uma/ui` 루트에서만), 색 모드 `applyColorMode(mode)`, `ThemeProvider({ theme?, mode?, density? })`, `useDensity()`, `breakpoint`, `THUMB_SIZES`, CSS `@uma/ui/styles.css`(컴포넌트·셸 모양)
 - 아이콘: `Icon`, 매핑 `ICON_SET`(`components/icon-set.ts`, 한 곳)
+- 시스템 뒤로가기(T19): 앱이 `window`에 `new CustomEvent('uma:back', { cancelable: true })`를 보내면 떠 있는 층(Dialog·Drawer·Popover·명령 팔레트) 중 맨 위 하나를 ESC처럼 닫고 `preventDefault`로 처리했음을 알린다. 층이 없으면 그대로 둔다(안드로이드 `MainActivity`가 보낸다, 웹·데스크톱은 보내지 않음)
 - 동작: `Button`, `IconButton`, `Input`, `SearchInput`, `Select`, `Checkbox`, `Switch`, `Field`, `Segmented`, `Tabs`, `Chip`·`ChipGroup`, `Badge`, `Kbd`, `Tooltip`, `HelpIcon`(ⓘ), `Popover`, `Picker`, `Pagination`·`pageItems`, `Collapsible`
 - 층: `Dialog`(확인·선택기), `Drawer`(상세 패널, `docked`: 넓은 화면에서 본문 옆 패널로 본문 폭을 줄임 — T02), `CommandPalette`·`filterCommands`, `toast`·`createToaster`·`Toaster`
 - 표시: `Panel`, `PageHeader`, `Table`(정렬·선택 행·밀도), `ImageCard`·`LimitBreakMarks`, `Stat`·`StatRow`, `Skeleton`, `ProgressBar`, `EmptyState`, `Icon`(Lucide), `Chart`·`niceTicks`
@@ -145,6 +145,7 @@
 | `@uma/workers/vision`: `visionWorker()`, `absoluteAssetBase(base)`, `VisionApi` | `call('matchOwnership' \| 'stitch' \| 'warmup', …)` | OpenCV.js 비전 Worker(앱 전체 하나). 진행률 `{ stage: 'engine' \| 'templates' \| 'match', done?, total? }` | 구현 |
 | `@uma/workers/vision`: `frameAnalyzerClient(assetBase, signal?)`, `VisionApi.frame*`(`frameIngest`·`frameMatch`·`frameLimitBreaks`·`frameFactorCards`·`frameFactorNames`·`frameCrop`·`frameRelease`·`frameReset`), `FrameIngestArgs` | `@uma/capture` `FrameAnalyzerPort` 모양 | 실시간 인식(T04): ImageBitmap을 Worker로 이전, 판별·스크롤·LSH ORB·돌파·인자 카드는 Worker(OffscreenCanvas)에서. 프레임은 최근 3장만 | 구현(T04) |
 | `@uma/workers/ocr`: `ocrEngine(assetBase)`, `disposeOcr()` | `=> OcrEngine` | tesseract.js + 동봉 kor 데이터(`assets/ocr/`), 인스턴스 재사용 | 구현 |
+| `@uma/workers/ocr`: `setOcrProvider(provider: ((assetBase) => OcrEngine) \| null)`, `OcrProvider` | | 앱 주입(T19 결정): 앱 진입점이 넣은 공급자가 있으면 `ocrEngine()`이 그 엔진을 돌려준다(안드로이드 ML Kit). null이면 tesseract로 | 구현(T19) |
 | `ENGINE_LICENSES` | `{ name, license, path }[]` | 동봉 엔진 라이선스(설정 > 정보) | 구현 |
 
 ### `@uma/vision` (T03, 인식기 추가 T04·T15·T19)
@@ -176,9 +177,10 @@
 | `createRecognizerRegistry()`, `recognizers`, `registerRecognizer(id, factory)`, `registerDefaultRecognizers(registry)` | | 등록(세션마다 factory로 새 인스턴스). 기본 3종: `ownershipRecognizer('cards'\|'supports')`, `factorRecognizer()` | 구현 |
 | `createCapturePipeline({ source, analyzer, profiles, registry, ocr?, sampler?, recognizer?, manualArea?, onEvent, beforeIngest?, onFrame? })` | `=> { run(), pause(), resume(), stop(), paused, stats }` | 판별 → 인식기 → 사건. 한 번에 한 프레임 | 구현 |
 | `FrameAnalyzerPort`, `localAnalyzer(analyzer)` | | 분석기 손잡이(Worker 클라이언트 / Node) | 구현 |
-| `loadScreenProfiles(raw?)` | `=> ScreenProfile[]` | `profiles/default.json`(비율별 레이아웃 데이터, 합성 기준 초안) | 구현 |
+| `loadScreenProfiles(raw?)` | `=> ScreenProfile[]` | `profiles/default.json`(비율별 레이아웃 데이터, 합성 기준 초안) + `profiles/phone.json`(T19, `mergeProfiles`로 합침). raw를 주면 그것만 | 구현 |
+| `mergeProfiles(base, extra)` | `=> ScreenProfile[]` | 같은 id는 base에 없는 화면 종류만 더하고(base가 이김), 새 id는 뒤에 붙인다 | 구현(T19) |
 | `registerTrainingRecognizers(registry)`, `trainingHudRecognizer`, `trainingEventRecognizer`, `trainingHintRecognizer`, `trainingSkillsRecognizer`, `trainingStartRecognizer` | `=> off` | 육성 화면 인식기 5종 + 결과 인자(`factorRecognizer`) 등록(T15, T19 재사용). 프로필 `regions`에서 글자 영역을 읽고, HUD는 영역 서명이 바뀔 때만 OCR, 이벤트·힌트·스킬 줄은 표 2개가 같으면 그만 읽음. 시작 화면은 칸마다 ORB(3프레임) | 변경 예정(T15) |
-| `loadPhoneProfiles()` | `=> ScreenProfile[]` | `profiles/phone.json`: 폰 세로 18:9·20:9·21:9 틀(19.5:9는 default의 `portrait-tall`). 안드로이드는 `[...loadScreenProfiles(), ...loadPhoneProfiles()]` | 구현(T19, 틀) |
+| `loadPhoneProfiles()` | `=> ScreenProfile[]` | `profiles/phone.json`만: 18:9·20:9·21:9 전체 + 19.5:9(`portrait-tall`) 육성 화면(`training-*`). **좌표는 실기기 보정 전 추정치**. `loadScreenProfiles()`가 이미 합치므로 보통은 따로 부르지 않는다 | 구현(T19, 추정치) |
 | `androidFrameSource(port: AndroidFramePort, { label?, timeoutMs?, decode? })` (`@uma/capture`, `@uma/capture/android`) | `=> FrameSource` (kind `'android'`) | 네이티브가 축소·인코딩한 프레임을 `port.nextFrame({ afterSeq, timeoutMs })`로 당겨 온다(기본 디코드 `createImageBitmap`). `AndroidEncodedFrame { seq, at, width, height, mime, data: base64 \| bytes }`. 네이티브 종료는 `port.onEnded` | 구현(T19) |
 | `createNameDictionary(names)`, `factorKey`, `fixTrailingSymbol`, `cleanOcrText`, `editDistance`, `matchScore`, `alternativesOf`, `addRange`, `subtractRanges` | | 인자 이름 보정(○·◎·× 보존)·일치도·구간 도우미 | 구현 |
 
@@ -236,6 +238,8 @@
 | `budgetPlan` (`@uma/feature-skill-budget/selectors`) | `ReadonlySignal<BudgetPlanSummary \| null>` 읽기 전용 computed: `{ goalId, points, error: OptimizeError \| null, picks: { skillId, name, cost, why: 'required'\|'recovery'\|'acceleration'\|'value' }[], cost, remaining, balance: { kind: 'recovery'\|'acceleration', required, actual, met }[], balanceMet, excluded }`. 스킬 데이터를 아직 불러오지 않았으면 null(intent를 보내면 불러옴) | skill-budget(T13) | 구현 |
 | `screenCount` | `ReadonlySignal<number>` | screens(T10) | 구현 |
 | `futureEvents.upcoming`, `futureEvents.competitions` | `ReadonlySignal<{ event: FutureEvent, date, estimated }[]>`(한국 날짜순, 오늘 이후 / 그중 CM·LOH) | future(T14) | 구현 |
+| `liveFound` (`@uma/feature-import/selectors`) | `ReadonlySignal<{ running: boolean, count: number }>` — 실시간 인식 중인지, 검토 목록 종류 수(육성 카드 + 서포트 + 인자) | imports(T04, T19가 추가) | 구현(T19) |
+| `mountTrainingOverlay(root, platform, { subscribe? })` (`@uma/feature-training/overlay`) | 오버레이 진입점. `subscribe(page, cb) => off`를 주면 BroadcastChannel 대신 그것으로 받는다(안드로이드 패널, T19 추가) | training(T15) | 구현(T19 추가) |
 
 ## 6. 앱 `@uma/extension` (T16, 크롬 확장)
 
@@ -260,4 +264,6 @@
 | Capacitor 플러그인 `Overlay` | `state()`, `requestPermission()`, `show()`, `hide()`, `setBadge({ text })`, `setExpanded({ expanded })`, `setClickThrough({ on })`, `setOpacity({ opacity })`, `post({ message })`, 이벤트 `message { message }`·`state` | 버블 + 접이식 패널 WebView(`overlay.html`, `https://appassets.androidplatform.net` 출처만, 이동·외부 요청 차단) | 구현(1단계) |
 | Capacitor 플러그인 `NativeOcr` | `recognize({ data, rect? }) => { lines }` | ML Kit 한국어(번들 모델) | 구현(1단계) |
 | Capacitor 플러그인 `UmaDevice` | `info()`, `permissions()`, `requestNotifications()`, `requestBatteryUnrestricted()`, `openAppSettings()`, `saveFile({ name, mime, data })`, `notify({ title, body? })` | 권한·설정·파일 저장·알림 | 구현(1단계) |
-| 패널 메시지(`src/overlay/protocol.ts`) | 앱 → 패널 `route`·`status`·`data { page, data }`, 패널 → 앱 `ready`·`open-setup`(네이티브 처리 `open-app`·`collapse`) | 2단계에 육성 도우미 오버레이 라우트 메시지를 더한다 | 구현(1단계) |
+| 패널 메시지(`src/overlay/protocol.ts`) | 앱 → 패널 `data { page, data }`, 네이티브 → 패널 `state { open, clickThrough }`, 패널 → 네이티브 `close`·`click-through { on }`·`collapse`·`open-app`, 패널 → 앱 `ready` | 패널은 `mountTrainingOverlay(root, platform, { subscribe })`로 T15 오버레이를 그린다 | 구현(2단계) |
+| 버블 알림(`src/bubble.ts`) | `wireBubble(bridge, platform) => Platform` | 가져오기 `liveFound`로 배지 "N"(처음 발견하면 버블 띄움), 육성 오버레이 값에 이벤트가 생기면 패널 펼침 + 배지 "!". 버블 길게 누르기 = 클릭 통과 켜고 끄기 | 구현(2단계) |
+| OCR 주입(`src/main.tsx`) | `setOcrProvider(() => createAndroidOcr(bridge))` | 앱 주입 결정 | 구현(2단계) |

@@ -3,7 +3,7 @@ import { bytesToBase64 } from '@uma/core';
 import type { RgbaPixels } from '@uma/schema/capture';
 import { selectProfile } from '@uma/vision';
 import { androidFrameSource, type AndroidEncodedFrame, type AndroidFramePort } from './android.ts';
-import { loadPhoneProfiles, loadScreenProfiles } from './profiles.ts';
+import { loadPhoneProfiles, loadScreenProfiles, mergeProfiles } from './profiles.ts';
 
 const px = (w: number, h: number): RgbaPixels => ({
   width: w,
@@ -109,11 +109,21 @@ describe('androidFrameSource', () => {
   });
 });
 
-describe('폰 화면 프로필 틀', () => {
-  it('형식이 맞고, 폰 해상도마다 가장 가까운 비율 프로필을 고른다', () => {
-    const all = [...loadScreenProfiles(), ...loadPhoneProfiles()];
-    const pick = (w: number, h: number) => selectProfile(all, w, h)?.id ?? null;
+describe('폰 화면 프로필(추정치)', () => {
+  const all = loadScreenProfiles();
+  const pick = (w: number, h: number) => selectProfile(all, w, h)?.id ?? null;
+  const kindsOf = (id: string) => all.find((p) => p.id === id)!.screens.map((s) => s.kind);
+  const TRAINING = [
+    'training-hud',
+    'training-hint',
+    'training-event',
+    'training-skills',
+    'training-start',
+  ];
+
+  it('기본 프로필에 합쳐지고, 폰 해상도마다 가장 가까운 비율 프로필을 고른다', () => {
     expect(loadPhoneProfiles().map((p) => p.id)).toEqual([
+      'portrait-tall',
       'phone-18x9',
       'phone-20x9',
       'phone-21x9',
@@ -125,11 +135,37 @@ describe('폰 화면 프로필 틀', () => {
     expect(pick(1080, 2520)).toBe('phone-21x9');
     // 축소 프레임(720폭)도 비율이 같으면 같은 프로필
     expect(pick(720, 1600)).toBe('phone-20x9');
-    for (const p of loadPhoneProfiles())
-      expect(p.screens.map((s) => s.kind)).toEqual(
-        loadScreenProfiles()
-          .find((x) => x.id === 'portrait-tall')!
-          .screens.map((s) => s.kind),
+    // 실기기(2026-12-11): 축소 프레임 720×1680 = 21:9
+    expect(pick(720, 1680)).toBe('phone-21x9');
+  });
+
+  it('폰 프로필마다 보유·인자 화면과 육성 화면(training-*)이 모두 있다', () => {
+    const tall = kindsOf('portrait-tall');
+    expect(tall.slice(0, 5)).toEqual(kindsOf('portrait-9x16').slice(0, 5));
+    for (const id of ['portrait-tall', 'phone-18x9', 'phone-20x9', 'phone-21x9']) {
+      expect(kindsOf(id)).toEqual(expect.arrayContaining(TRAINING));
+      expect(new Set(kindsOf(id)).size).toBe(kindsOf(id).length);
+    }
+    // 육성 HUD 영역 이름은 PC와 같다(인식기가 같은 이름으로 읽는다)
+    const regions = (id: string) =>
+      Object.keys(
+        all.find((p) => p.id === id)!.screens.find((s) => s.kind === 'training-hud')!.regions!,
       );
+    expect(regions('phone-20x9')).toEqual(regions('portrait-9x16'));
+  });
+
+  it('mergeProfiles: 같은 id는 없는 화면 종류만 더하고 기존 화면을 덮어쓰지 않는다', () => {
+    const base = loadScreenProfiles().filter((p) => p.id === 'portrait-9x16');
+    const extra = [
+      {
+        ...base[0]!,
+        screens: [
+          { ...base[0]!.screens[0]!, list: [0, 0, 1, 1] as [number, number, number, number] },
+        ],
+      },
+    ];
+    const merged = mergeProfiles(base, extra);
+    expect(merged[0]!.screens).toHaveLength(base[0]!.screens.length);
+    expect(merged[0]!.screens[0]!.list).toEqual(base[0]!.screens[0]!.list);
   });
 });

@@ -1,29 +1,17 @@
 /**
- * 떠 있는 패널(OverlayPlugin의 작은 WebView). 지금은 공용 라우트를 띄울 자리만 둔다(T19 1단계).
- * 2단계: 'route' 메시지를 받으면 features/training의 오버레이 라우트를 이 자리에 그린다.
+ * 떠 있는 패널(OverlayPlugin의 작은 WebView). T15 육성 도우미 오버레이(`@uma/feature-training/overlay`)를 그대로 그린다.
+ * 셸·저장소·캡처 없이 앱이 보낸 OverlaySnapshot만 받는다. 닫기·클릭 통과는 네이티브(버블·패널 창)에 맡긴다.
  */
-import { render } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { mountTrainingOverlay } from '@uma/feature-training/overlay';
 import {
-  Badge,
-  EmptyState,
-  IconButton,
-  DEFAULT_THEME_ID,
-  getTheme,
-  installFonts,
-  installTheme,
-} from '@uma/ui';
-import '@uma/ui/styles.css';
+  createWebPlatform,
+  type OverlayState,
+  type Platform,
+  type PlatformOverlay,
+} from '@uma/platform';
 import './overlay.css';
-import {
-  isPanelInbound,
-  parseMessage,
-  type OverlayHost,
-  type PanelInbound,
-  type PanelOutbound,
-} from './protocol.ts';
-import { M } from './messages.ts';
-import { deliver } from './subscribe.ts';
+import { isPanelInbound, parseMessage, type OverlayHost, type PanelOutbound } from './protocol.ts';
+import { deliver, subscribePanel } from './subscribe.ts';
 
 declare global {
   interface Window {
@@ -34,55 +22,36 @@ declare global {
 const host = window.UmaOverlayHost;
 const send = (m: PanelOutbound) => host?.postMessage(JSON.stringify(m));
 
-function Panel() {
-  const [status, setStatus] = useState<string | null>(null);
-  const [route, setRoute] = useState<string | null>(null);
+let state: OverlayState | null = null;
+const stateCbs = new Set<(s: OverlayState) => void>();
 
-  useEffect(() => {
-    const on = (e: { data: string }) => {
-      const m = parseMessage(e.data);
-      if (!isPanelInbound(m)) return;
-      const msg: PanelInbound = m;
-      if (msg.type === 'status') setStatus(msg.text);
-      else if (msg.type === 'route') setRoute(msg.route);
-      else deliver(msg.page, msg.data);
-    };
-    host?.addEventListener('message', on);
-    send({ type: 'ready' });
-    return () => host?.removeEventListener('message', on);
-  }, []);
+host?.addEventListener('message', (e) => {
+  const m = parseMessage(e.data);
+  if (!isPanelInbound(m)) return;
+  if (m.type === 'data') deliver(m.page, m.data);
+  else {
+    state = { open: m.open, clickThrough: m.clickThrough };
+    for (const cb of stateCbs) cb(state);
+  }
+});
 
-  return (
-    <div class="android-panel">
-      <header class="android-panel__head">
-        <strong>{M.title}</strong>
-        {status && <Badge>{status}</Badge>}
-        <span class="android-panel__actions">
-          <IconButton
-            icon="settings"
-            label={M.setup}
-            onClick={() => send({ type: 'open-setup' })}
-          />
-          <IconButton icon="external" label={M.open} onClick={() => send({ type: 'open-app' })} />
-          <IconButton
-            icon="chevron-down"
-            label={M.collapse}
-            onClick={() => send({ type: 'collapse' })}
-          />
-        </span>
-      </header>
-      {/* 2단계: 공용 오버레이 라우트(features/training)를 이 자리에 그린다 */}
-      <section class="android-panel__slot" data-route={route ?? ''}>
-        <EmptyState
-          icon="activity"
-          title={M.slotEmpty}
-          action={<Badge tone="accent">{M.soon}</Badge>}
-        />
-      </section>
-    </div>
-  );
-}
+/** 패널 안에서 쓰는 오버레이 손잡이: 닫기·클릭 통과를 네이티브로 보낸다 */
+const panelOverlay: PlatformOverlay = {
+  open: async () => true,
+  async close() {
+    send({ type: 'close' });
+  },
+  async setClickThrough(on) {
+    send({ type: 'click-through', on });
+  },
+  onState(cb) {
+    stateCbs.add(cb);
+    if (state) cb(state);
+    return () => void stateCbs.delete(cb);
+  },
+  publish: () => {},
+};
 
-installTheme(getTheme(DEFAULT_THEME_ID));
-installFonts();
-render(<Panel />, document.getElementById('overlay')!);
+const platform: Platform = { ...createWebPlatform(), overlay: panelOverlay };
+mountTrainingOverlay(document.getElementById('overlay')!, platform, { subscribe: subscribePanel });
+send({ type: 'ready' });

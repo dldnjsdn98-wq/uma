@@ -1,7 +1,9 @@
 package kr.gongbang.uma
 
 import android.os.Bundle
+import androidx.activity.OnBackPressedCallback
 import android.view.ViewGroup
+import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -23,7 +25,40 @@ class MainActivity : BridgeActivity() {
         registerPlugin(DevicePlugin::class.java)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // 게임 화면에 있는 동안(앱이 뒤에 있어도) 인식 파이프라인이 돌도록 WebView 렌더러 우선순위를 낮추지 않는다
+        bridge?.webView?.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         fitWebViewToSafeArea()
+        handleBackInApp()
+    }
+
+    /**
+     * 시스템 뒤로가기: 떠 있는 층(대화상자·드로어·메뉴) 닫기 → 앱 안 이전 화면 → 첫 화면이면 기본 동작(앱을 뒤로).
+     * 판단은 BackNavigation(순수 함수, JVM 테스트). 공용 라우터는 pushState + hashchange라 goBack으로 이전 화면이 된다.
+     */
+    private fun handleBackInApp() {
+        val callback = object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val web = bridge?.webView
+                if (web == null) {
+                    fallBack()
+                    return
+                }
+                web.evaluateJavascript(BackNavigation.SCRIPT) { result ->
+                    when (BackNavigation.decide(BackNavigation.pageHandled(result), web.canGoBack())) {
+                        BackNavigation.Action.HANDLED_BY_PAGE -> Unit
+                        BackNavigation.Action.GO_BACK -> web.goBack()
+                        BackNavigation.Action.DEFAULT -> fallBack()
+                    }
+                }
+            }
+
+            private fun fallBack() {
+                isEnabled = false
+                onBackPressedDispatcher.onBackPressed()
+                isEnabled = true
+            }
+        }
+        onBackPressedDispatcher.addCallback(this, callback)
     }
 
     /**

@@ -2,7 +2,7 @@
 
 | 상태 | 선행 작업 | 명세 | 작업 브랜치 |
 |---|---|---|---|
-| 🟨 1단계 리뷰([PR #22](https://github.com/dldnjsdn98-wq/uma/pull/22)) · 2단계 대기(T15) | T04, T15 (T00 셸, T03 엔진) | TRN-07, CAP-01~07, 02 문서 2.4, 결정 17 | `feat/t19-android-live` |
+| ✅ 1단계([PR #22](https://github.com/dldnjsdn98-wq/uma/pull/22)) · 🟨 2단계 리뷰([PR #24](https://github.com/dldnjsdn98-wq/uma/pull/24)) · 실기기 확인 남음 | T04, T15 (T00 셸, T03 엔진) | TRN-07, CAP-01~07, 02 문서 2.4, 결정 17 | `feat/t19-android-live` |
 
 **시작 문구** (새 채팅에 붙여 넣기)
 
@@ -64,7 +64,7 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 ## 열린 질문
 
-- (1단계, 총괄) **기능 코드가 네이티브 OCR을 고르는 방법.** 지금은 `@uma/platform`의 `createAndroidOcr(bridge)`로만 만든다. 2단계에서 육성 도우미·CAP가 `has('nativeOcr')`일 때 이것을 쓰려면 (가) `Platform.ocr?: OcrEngine` 추가(계약 변경) 또는 (나) 앱(`apps/android`)이 만들어 runtime에 주입, 중 하나가 필요하다. 2단계 착수 전에 정한다.
+- ~~(1단계, 총괄) 기능 코드가 네이티브 OCR을 고르는 방법~~ → 결정: 앱 주입(아래 2단계 결정). 원래 질문: 지금은 `@uma/platform`의 `createAndroidOcr(bridge)`로만 만든다. 2단계에서 육성 도우미·CAP가 `has('nativeOcr')`일 때 이것을 쓰려면 (가) `Platform.ocr?: OcrEngine` 추가(계약 변경) 또는 (나) 앱(`apps/android`)이 만들어 runtime에 주입, 중 하나가 필요하다. 2단계 착수 전에 정한다.
 - ~~(1단계, 총괄·T15) 오버레이를 Platform에 넣는 모양~~ → 총괄 예고(2026-12-10): T15가 `platform.overlay?`(`open(page, opts)`·`close()`·`setClickThrough(on)`·`onState(cb)`·`publish(page, data)`, 패널 쪽 `subscribeOverlay(page, cb)`)를 더한다. 1단계는 같은 모양의 임시 타입 `PlatformOverlayDraft`로 구현했고, T15 병합 뒤 main을 합칠 때 공용 정의로 바꾼다. `SCREEN_KINDS` `training-*`·`ScreenLayout.regions?`도 그때 폰 프로필 틀에 자리만 둔다.
 
 ## 결정 기록
@@ -81,3 +81,17 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
   - **CI 액션**: 공식 액션을 주 버전으로 고정(checkout·setup-node·setup-java·gradle/actions/setup-gradle·cache·upload-artifact @v4). `android-actions/setup-android@v3`는 러너의 `sdkmanager --licenses`에서 실패해 빼고, 러너에 깔린 SDK(+ Gradle 자동 설치)를 쓴다.
   - **서명·버전**: PR 실행은 공용 키에 손대지 않고 그 실행에서만 쓰는 임시 키로 서명한다(보안 검토: 포크 PR이 캐시에서 키를 빼 갈 수 있음). main push·수동 실행은 비밀값 `ANDROID_DEV_KEYSTORE_B64`가 있으면 그 키, 없으면 Actions 캐시에 둔 개발 키(처음 실행 때 생성)로 서명한다. 키 파일은 커밋하지 않는다. `versionCode` = 실행 번호(덮어 설치 가능). 캐시는 브랜치마다 따로라 main에서 처음 만든 APK는 키가 달라 지우고 다시 설치해야 한다 → 고정하려면 비밀값 등록(README).
   - **남은 한계(2단계에서 본다)**: 오버레이 창은 앱 프로세스에 붙어 있어 캡처 서비스 없이 앱을 오래 백그라운드에 두면 시스템이 거둘 수 있다(캡처 중에는 포그라운드 서비스가 프로세스를 지킨다). ZIP 저장은 base64 한 번에 넘겨 큰 백업(사진 많음)은 메모리를 많이 쓴다. APK 약 100MB(공용 데이터·이미지 포함).
+- **2단계 구현 결정**(2026-12-11, T15 병합 뒤)
+  - **OCR은 앱 주입**(총괄 결정, 2026-12-10): `Platform` 계약은 그대로 두고 `@uma/workers/ocr`에 `setOcrProvider(provider | null)`을 더했다. `apps/android` 진입점이 `setOcrProvider(() => createAndroidOcr(bridge))`로 ML Kit 엔진을 넣고, 기능 코드(육성·가져오기·인자·구입장)는 지금처럼 `ocrEngine(base)`로 받는다. 공급자가 없으면 tesseract.js(데스크톱·웹 그대로).
+  - **오버레이 = 공용 `PlatformOverlay`**(T15 `types.ts`): 1단계 임시 타입 `PlatformOverlayDraft`·`OverlayStateDraft`·`AndroidPlatform`을 지웠다. 안드로이드 `platform.overlay`: `open('training', { clickThrough })` = 버블 띄우기 + 클릭 통과 맞추기 + 패널 펼치기, `close` = 버블·패널 내리기, `onState` = `{ open: 버블 표시, clickThrough }`, `publish` = 패널로 보내고 마지막 값을 기억해 패널이 'ready'를 보내면 다시 보냄.
+  - **패널 = T15 오버레이 그대로**: `overlay.html`이 `mountTrainingOverlay(root, platform, { subscribe })`를 부른다. 패널 WebView는 앱과 출처가 달라 BroadcastChannel이 닿지 않으므로 T15 진입점에 구독 함수 주입(`MountOverlayOptions.subscribe`, 추가만)을 더하고, 패널은 네이티브 다리 메시지로 받는다. 패널의 닫기·클릭 통과 단추는 네이티브로 가고, 네이티브가 상태(`state`)를 패널에 돌려준다. 클릭 통과 중에는 패널을 누를 수 없으므로 **버블 길게 누르기**로 끈다.
+  - **CAP 실시간 인식**: 육성(T15)·가져오기(T04)의 `startLive`가 모두 `platform.capture.start()`(picker 'browser')를 쓰므로 안드로이드에서는 `androidFrameSource` → 기존 파이프라인 → `registerTrainingRecognizers`·기본 인식기 → `entryFromRecognition`·`replay`로 그대로 이어진다(기능 코드 수정 없음). 앱이 뒤에 있어도 돌도록 WebView 렌더러 우선순위를 IMPORTANT로 둔다(파이프라인은 타이머가 아니라 네이티브 콜백·Worker 메시지로 돈다).
+  - **"N종 발견"·이벤트 알림(TRN-07 일부)**: `@uma/feature-import/selectors`의 `liveFound`(추가, 읽기 전용: 인식 중인지·검토 목록 종류 수)를 앱이 읽어 버블 배지 "N"으로 띄우고, 처음 발견하면 버블을 띄운다. 육성 오버레이 값에 이벤트가 생기면 패널을 저절로 펼치고 배지 "!". 알림 방식 설정(소리·진동 등)은 하지 않았다(실기기 확인 뒤 필요하면).
+  - **폰 육성 프로필(추정치)**: `phone.json`에 19.5:9(`portrait-tall`)·18:9·20:9·21:9의 `training-*` 5종을 넣었다. PC 9:16 레이아웃이 폭에 맞춰 세로 가운데 놓인다고 보고 y·높이만 비율로 옮긴 값이라 **실기기 보정 필요**. `loadScreenProfiles()`가 이제 `default.json` + `phone.json`을 합친다(`mergeProfiles`: 같은 id는 없는 화면 종류만 더하고 기존 값을 덮어쓰지 않음). 데스크톱·웹은 9:16이 고르므로 영향 없음.
+  - **흰 화면 재발 방지**(총괄 수정 1eadff2 반영): JS `registerPlugin` 이름이 Kotlin과 달라(Device ↔ UmaDevice) 시작이 실패하던 1단계 버그. `plugin-names.test.ts`가 플러그인 이름에 더해 **JS에서 부르는 메서드가 그 Kotlin 플러그인의 `@PluginMethod`인지**도 검사한다. 시작 실패는 오류 화면(main().catch).
+  - **WebView 디버깅은 디버그 빌드에서만**: `capacitor.config.json`의 `webContentsDebuggingEnabled: false`를 지워 Capacitor 기본값(APK가 debuggable일 때만 켬)을 쓴다. 개발용 APK는 `chrome://inspect`로 볼 수 있고 릴리스 빌드는 꺼진다.
+- **완료 기준 1 통과: 게임이 화면 캡처를 막지 않는다**(실기기, 2026-12-11, APK #12 = 1eadff2). 폰 준비 > 화면 캡처 점검 결과 "정상 720×1680 · 223장", 검은 프레임 0 → FLAG_SECURE 없음. 축소 프레임 720×1680은 **21:9**(폰 원본 약 1080×2520)이라 `phone-21x9` 프로필이 고른다(테스트로 고정). 2단계 폰 프로필은 21:9를 우선 보정한다(육성 화면 영역은 아직 추정치). 기종·Android 버전: (사용자 확인 후 기록)
+  - **버블·패널은 안전 영역 안에**(실기기 2차 피드백): 위치·크기를 화면 전체가 아니라 시스템 막대·노치(컷아웃)를 뺀 영역으로 맞춘다(`OverlayGeometry.inset`, 보이지 않는 막대 자리도 비움 — 몰입 모드 게임에서도 노치를 덮지 않게). 메인 앱의 상단바 겹침은 총괄 수정(`fitWebViewToSafeArea`·`setSystemBars`)을 main에서 받아 살린다.
+- **1단계 실기기 체크리스트 완료**(실기기 3차, 2026-12-11, APK #15 = ddc34a6): 설치·권한, 캡처 점검(검은 프레임 0), 상시 알림·[중지], 버블 이동·위치 기억, 패널 펼침·이동·크기·밖 터치 통과, 회전, 패널 버튼([점검]), 안전 영역·하단 탭·막대 색, 백업 ZIP 저장 모두 통과.
+- **시스템 뒤로가기**(사용자 요청, 2026-12-11): 전에는 뒤로가기를 처리하는 곳이 없어 앱이 바로 뒤로 갔다. `MainActivity`가 `OnBackPressedCallback`으로 받아 ① 페이지에 `uma:back`(cancelable)을 보내 떠 있는 층이 닫혔으면 끝 ② `webView.canGoBack()`이면 `goBack()`(공용 라우터는 pushState + hashchange라 그대로 이전 화면) ③ 첫 화면이면 기본 동작(앱을 뒤로). 판단은 `BackNavigation`(순수 함수, JVM 테스트). `@uma/ui` `layers.ts`가 `uma:back`을 들어 맨 위 층(대화상자·드로어·팝오버·명령 팔레트)을 ESC와 같이 닫는다(웹·데스크톱에는 이 이벤트가 오지 않아 영향 없음). 안드로이드에는 앞으로가기 제스처가 없어 다루지 않는다.
+

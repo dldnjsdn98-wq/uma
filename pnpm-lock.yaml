@@ -70,12 +70,21 @@ importers:
       '@capacitor/core':
         specifier: 9.1.0
         version: 9.1.0
+      '@preact/signals':
+        specifier: ^2.11.4
+        version: 2.12.0(preact@10.29.8)
       '@uma/app':
         specifier: workspace:*
         version: link:../../packages/app
       '@uma/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@uma/feature-import':
+        specifier: workspace:*
+        version: link:../../packages/features/import
+      '@uma/feature-training':
+        specifier: workspace:*
+        version: link:../../packages/features/training
       '@uma/platform':
         specifier: workspace:*
         version: link:../../packages/platform
@@ -85,6 +94,9 @@ importers:
       '@uma/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@uma/workers':
+        specifier: workspace:*
+        version: link:../../packages/workers
       preact:
         specifier: ^10.29.8
         version: 10.29.8

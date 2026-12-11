@@ -87,5 +87,6 @@ const ocr = createAndroidOcr(bridge); // ML Kit 한국어 → OcrEngine(캡처 �
 
 - `capture.picker`는 `'browser'`(시스템이 화면을 고른다), `listSources()`는 빈 배열, 기억하지 않는다.
 - 파일 열기는 WebView 파일 선택, 저장은 시스템 문서 창(SAF), 알림은 네이티브.
-- 오버레이(버블·패널)는 T15가 정할 `Platform.overlay?` 예고 모양의 임시 `platform.overlay`(`PlatformOverlayDraft`: `open(page)`·`close()`·`setClickThrough(on)`·`onState(cb)`·`publish(page, data)`). T15 병합 뒤 공용 정의로 바꾼다. 권한 안내는 앱이 `bridge.device`로 직접 다룬다.
+- 오버레이(`platform.overlay`, 공용 `PlatformOverlay`)는 버블 + 접이식 패널이다. `open('training')` = 버블 띄우고 패널 펼침, `onState`의 `open` = 버블 표시, `publish`는 패널로 보내고 패널이 'ready'를 보내면 마지막 값을 다시 보낸다. 패널은 `mountTrainingOverlay(root, platform, { subscribe })`로 T15 오버레이를 그린다. 권한 안내는 앱이 `bridge.device`로 직접 다룬다.
+- OCR은 앱 주입: 앱 진입점이 `setOcrProvider(() => createAndroidOcr(bridge))`(`@uma/workers/ocr`)를 부르면 기능 코드의 `ocrEngine()`이 ML Kit를 쓴다.
 - 프레임은 base64로 메모리에서만 넘긴다. 저장·전송하지 않는다.

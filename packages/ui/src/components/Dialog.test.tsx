@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
 import { Dialog, openDialogCount } from './Dialog.tsx';
 
@@ -25,8 +25,27 @@ const esc = () => fireEvent.keyDown(document.activeElement ?? document.body, { k
 const tab = (shift = false) =>
   fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Tab', shiftKey: shift });
 
+const back = () => {
+  const e = new CustomEvent('uma:back', { cancelable: true });
+  act(() => {
+    window.dispatchEvent(e);
+  });
+  return e.defaultPrevented;
+};
+
 describe('Dialog', () => {
   afterEach(cleanup);
+
+  it('시스템 뒤로가기(uma:back)는 맨 위 층만 닫고, 열린 층이 없으면 처리하지 않는다', () => {
+    render(<Nested />);
+    fireEvent.click(screen.getByText('열기'));
+    fireEvent.click(screen.getByText('안쪽 열기'));
+    expect(back()).toBe(true);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(back()).toBe(true);
+    expect(screen.queryAllByRole('dialog')).toHaveLength(0);
+    expect(back()).toBe(false);
+  });
 
   it('ESC는 맨 위 대화상자만 닫는다(중첩)', () => {
     render(<Nested />);

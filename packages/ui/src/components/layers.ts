@@ -69,12 +69,24 @@ function onFocusIn(e: FocusEvent) {
   if (target && !panel.contains(target)) (focusables(panel)[0] ?? panel).focus();
 }
 
+/** 앱이 시스템 뒤로가기를 알리는 이벤트(안드로이드, T19). 처리하면 preventDefault로 알려 준다 */
+export const BACK_EVENT = 'uma:back';
+
+/** 시스템 뒤로가기: 떠 있는 층이 있으면 ESC처럼 맨 위 층만 닫는다(웹·데스크톱에서는 이 이벤트가 오지 않는다) */
+function onBack(e: Event) {
+  const top = stack[stack.length - 1];
+  if (!top) return;
+  e.preventDefault();
+  top.onEscape();
+}
+
 /** 층을 올린다. 내리는 함수를 돌려준다. 컴포넌트에서는 useLayoutEffect 안에서 부른다. */
 export function pushLayer(layer: Layer): () => void {
   if (!listening) {
     listening = true;
     document.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('focusin', onFocusIn);
+    window.addEventListener(BACK_EVENT, onBack);
   }
   stack.push(layer);
   return () => {
