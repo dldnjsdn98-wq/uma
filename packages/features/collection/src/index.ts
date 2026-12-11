@@ -2,6 +2,7 @@ import { defineFeature } from '@uma/schema';
 import { getStorage, lazyPage } from '@uma/runtime';
 import { storeBackupSlice } from '@uma/storage';
 import { applyOwnership } from './actions.ts';
+import { loadCollectionData } from './data.ts';
 import { m } from './messages.ts';
 import { ownershipStore } from './store.ts';
 
@@ -20,6 +21,10 @@ export default defineFeature({
     title: '보유 목록',
     stores: [ownershipStore],
   }),
+  // 보유 selector(ready·hasSupport 등)를 어느 화면에서 먼저 읽어도 바로 준비되게 미리 불러온다
+  setup() {
+    void loadCollectionData().catch(() => undefined);
+  },
   intents: {
     'collection.applyOwnership': (diff) => applyOwnership(diff),
   },
