@@ -15,6 +15,7 @@ import {
   type GuideItem,
 } from './model.ts';
 import { m } from './messages.ts';
+import { hasTargets, itemTargets } from '@uma/domain/guides';
 
 const client = createDataClient({ fetchJson: readFromDirectory() });
 const guides = await client.guides('cm39');
@@ -117,5 +118,13 @@ describe('대회 선택', () => {
     expect(defaultEvent(eventOptions([g('a'), g('b')], comps, '2026-12-10'))).toBe('b');
     expect(defaultEvent(eventOptions([g('a')], comps, '2026-12-10'))).toBe('a');
     expect(defaultEvent([])).toBeNull();
+  });
+});
+
+describe('GuideFile v3', () => {
+  it('현행 cm39 공략은 v3로 읽히고 목표 값은 비어 있다', async () => {
+    const guides = await client.guides('cm39');
+    expect(guides.every((g) => g.schemaVersion === 3)).toBe(true);
+    expect(guideItems(guides).map(itemTargets).some(hasTargets)).toBe(false);
   });
 });
