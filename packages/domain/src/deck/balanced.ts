@@ -59,10 +59,10 @@ export interface DeckWeights {
   pt: number;
   training: number;
 }
-/** 현행 기본 가중치 */
 /** 핵심 대상 시작점 수 */
 export const CORE_STARTS = 12;
 
+/** 현행 기본 가중치 */
 export const BALANCED_WEIGHTS: Readonly<DeckWeights> = {
   skill: 40,
   hint: 20,
