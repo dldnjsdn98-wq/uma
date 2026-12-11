@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "d610b41133cebf03ab66ac4fc8fe7cbddaf139b19376fd1a6a06f29fd13bdbb0",
+  "contentHash": "26bedda7b737a2e5ca416ddefe226f18b8d3f94fbbea39515da5cafdb01bea8f",
   "files": [
     {
       "path": "affinity.json",
@@ -5344,8 +5344,8 @@
     },
     {
       "path": "skills/details.json",
-      "bytes": 868567,
-      "sha256": "2d6c8c99b9cce3554f40b889dd11f35e2063a72ddb97e8ed730ad75b9e79daab",
+      "bytes": 912489,
+      "sha256": "dc720a48c946993b00b33d1f09b4682687aff6e38d8bc0bb0f2ad68959aa10e6",
       "items": 2220
     },
     {

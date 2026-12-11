@@ -57,6 +57,11 @@ export const SkillDetail = z
         .object({
           /** 기본 지속시간(1/10000초) */
           baseTime: z.number().nullable(),
+          /**
+           * 재발동 간격(1/10000초, 거리 보정 전). null = 원본에 없음(재발동 정보 미제공).
+           * (T05 SKL-04, 계약 변경: 추가)
+           */
+          cooldown: z.number().nullable(),
           precondition: z.string(),
           condition: z.string(),
           effects: z.array(SkillEffect),
