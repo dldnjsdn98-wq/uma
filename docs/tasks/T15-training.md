@@ -2,7 +2,7 @@
 
 | 상태 | 선행 작업 | 명세 | 작업 브랜치 |
 |---|---|---|---|
-| 🟨 리뷰 | T04, T06, T13 | TRN-01~06 | `feat/t15-training` · [PR #23](https://github.com/dldnjsdn98-wq/uma/pull/23) |
+| ✅ 완료(후속: 덱·가계도 불러오기 리뷰) | T04, T06, T13 | TRN-01~06 | `feat/t15-training` · [PR #23](https://github.com/dldnjsdn98-wq/uma/pull/23) 병합 · 후속 PR |
 
 **시작 문구** (새 채팅에 붙여 넣기)
 
@@ -96,6 +96,6 @@ PC 육성 중 게임 창을 보며 진행 상황, 스킬 힌트 레벨, 남은 �
 - **연속 이벤트 같은 제목**은 아직 안 본 가장 이른 단계로 본다.
 - **월을 잘못 읽은 HUD**(예: 11월 → 14월)는 직전 턴 다음의 같은 전반·후반 턴으로 추정(같은 해 안에서만).
 - **오버레이 계약**: docs/06 계획의 `platform.windows { openOverlay(route), closeOverlay }` 대신 `platform.overlay { open(page), close, setClickThrough, onState, publish }`. 오버레이는 저장소·캡처 없이 앱 창이 보낸 `OverlaySnapshot`만 그린다(데스크톱 BroadcastChannel, 안드로이드는 T19 버블). 오버레이 창은 overlay.* IPC만 허용.
-- **덱·가계도에서 불러오기**: T07·T09가 아직 없어 직접 고르기 + 시작 확인 화면 자동 인식만. 그 기능이 selector를 내면 `DeckDialog`에 붙인다.
+- **덱·가계도에서 불러오기(후속, 2026-12-11, T18 재점검 TRN-01)**: 육성 시작·덱 고치기 대화상자의 [불러오기]에서 고른다. **계약 변경(추가)**: `@uma/feature-deck/selectors`의 `deckSelection`(`{ trainee: 계획 카드 ?? 인자작 대상, mainDeck: 6칸, factorDeck: 고정 6칸 }`, 추천 결과는 저장하지 않아 제외), `@uma/feature-planner/selectors`의 `plannerTrainings`(지금 초안에서 대상 카드와 부모가 있는 육성 단계 `{ index, depth, trainee, parents }`, 최종 주자 칸이 비면 목표 주자). 본육성 덱 = 서포트 6장, 인자작 덱 = 육성마 + 고정 칸, 가계도 단계 = 육성마 + 부모 2명. 빈 칸은 덮어쓰지 않는다(`sources.ts`). 저장 슬롯·대여는 범위 밖.
 - **구입장 연결(T13, 총괄 권장안)**: 힌트 탭 [추천 받기] = `skillBudget.importCandidates({ hints, points: 지금 스킬 Pt, mode: 'merge', open: false })` 후 `@uma/feature-skill-budget/selectors`의 `budgetPlan`(추천 구입·사용/남은 Pt·균형 경고)을 같은 탭에 보여 준다. [구입장으로 보내기]는 `open: true`. 처리기 없으면 둘 다 숨김. 결과 인자는 `factors.addIndividual({ factors: [{ name, stars, colorCategory(청 stat·적 aptitude·녹 unique, 흰색 생략), confidence 0~100 }], source: 'training' })`(T12 병합 후 FactorEntryInput 형식), 처리기가 없으면 숨긴다.
 - **시나리오**: 턴 표 데이터가 없어 이름 선택만 기록(턴 계산은 3년 × 24턴 + 파이널즈 공통).

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { APTITUDE_KEYS, type AptitudeKey } from '@uma/domain/grades';
+import { cardAliases } from '@uma/feature-collection/selectors';
 import { asFailure, normalizeRental, type RentalRecord } from '@uma/domain/lineage';
 import {
   Button,
@@ -45,7 +46,11 @@ export function RentalDialog({
   }, [id, open]);
   const options = useMemo<PickerOption[]>(
     () =>
-      ctx.cards.map((c) => ({ value: c.id, label: c.display.label, keywords: [c.nameJa, c.id] })),
+      ctx.cards.map((c) => ({
+        value: c.id,
+        label: c.display.label,
+        keywords: [c.nameJa, c.id, ...cardAliases(c.id)],
+      })),
     [ctx.cards],
   );
   const setRow = (

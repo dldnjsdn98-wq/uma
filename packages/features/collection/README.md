@@ -19,6 +19,10 @@ ownership.supportLB('30001'); // 미보유 undefined, 미입력 null, R·SR은 4
 ownership.level('30001'); // 계산용 레벨 상한(SSR 미입력은 0돌 레벨). 데이터를 불러오기 전에는 undefined
 ownership.all(); // { cards: Set, ssr: Map<id, LimitBreak> } — SSR만 들어 있다
 ownership.ready.value; // 저장된 보유 목록과 카탈로그를 모두 불러왔는지
+
+// 카드 별명(COL-05, 순수 함수): Picker keywords에 더한다
+import { cardAliases } from '@uma/feature-collection/selectors';
+const keywords = [c.nameJa, c.id, ...cardAliases(c.id)]; // '수스즈' → 100202
 ```
 
 시그널을 읽으므로 `computed`나 컴포넌트 안에서 부르면 보유가 바뀔 때 다시 계산된다.
