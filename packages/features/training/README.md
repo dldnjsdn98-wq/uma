@@ -16,6 +16,6 @@
 - 상태는 언제나 `replay(log, 대조표)`(이벤트 소싱, `@uma/domain/training`). 인식이 틀리면 기록에 `reject`·`assign-*`·`set-*`를 더해 고친다.
 - 보내는 intent: `skillBudget.importCandidates({ hints, points, mode: 'merge', open })`(T13, 육성 중 [추천 받기]는 open:false + `budgetPlan` 표시), `factors.addIndividual({ factors, source: 'training' })`(T12). 처리기가 없으면 버튼을 숨긴다.
 - 읽는 selector: `activeGoalProfile`(목표 등급·스탯 비중), `budgetPlan`(T13 추천 구입).
-- 덱·가계도에서 불러오기(T07·T09)는 그 기능이 selector를 내면 `DeckDialog`에 붙인다.
+- 덱·가계도에서 불러오기: `@uma/feature-deck/selectors`의 `deckSelection`, `@uma/feature-planner/selectors`의 `plannerTrainings`를 읽어 `sources.ts`가 육성 덱으로 바꾼다(빈 칸은 덮어쓰지 않음).
 
 캡처: `docs/*.png`(라이트·다크, 합성 육성 영상을 웹판에 넣어 인식한 결과. 오버레이는 데스크톱 렌더러 빌드).

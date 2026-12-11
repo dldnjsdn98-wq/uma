@@ -7,7 +7,7 @@
 
 | 집계 | ✅ | 🟡 | ➖ | ⏳ | ⛔ |
 |---|---|---|---|---|---|
-| 행 수(한 행에 둘 이상 붙은 것 포함) | 78 | 20 | 7 | 18 | 0 |
+| 행 수(한 행에 둘 이상 붙은 것 포함) | 78 | 19 | 7 | 18 | 0 |
 
 - ⛔(미구현)는 없다. 🟡은 아래 "후속 작업"에 사유와 함께 모았다.
 - `COL-10`은 명세 머리말의 표기 예시일 뿐 기능 절이 없어 대조에서 뺐다.
@@ -138,7 +138,7 @@
 | FUT-06 | 가챠 기대값 | OddsTab, domain/gacha | ✅ | |
 | FUT-07 | 시나리오 비교 | ScenarioTab | ✅ | |
 | FUT-08 | 저장·내보내기 | future csv, backup slice | ✅ | 시트 CSV 가져오기는 파이프라인(T14 결정) |
-| TRN-01 | 세션 시작 | training/DeckDialog, capture/recognizers/training | 🟡 ⏳ | 덱·가계도에서 불러오기 없음(deck·planner selector 미공개) → 후속. 자동 인식은 실기기 대기 |
+| TRN-01 | 세션 시작 | training/DeckDialog·sources, deck·planner selectors, capture/recognizers/training | ⏳ | 덱(본육성·인자작)·가계도 육성 단계에서 불러오기 완료(T15 후속, deck·planner 공개 selector 추가). 자동 인식은 실기기 대기(docs/07) |
 | TRN-02 | 진행 상황 | domain/training, TrainingPage | ⏳ | 합성 정확도만. 실기기 확인 대기(docs/07) |
 | TRN-03 | 스킬 힌트 추적 | TrainingPage 힌트, skillBudget.importCandidates | ⏳ | 실기기 확인 대기. 힌트 할인 계산이 domain/budget/cost와 따로(후속) |
 | TRN-04 | 서포트 이벤트 잔여 | domain/training/events, T01b 데이터 | ⏳ | 실기기 확인 대기(docs/07) |
@@ -187,7 +187,7 @@ T09 조사(총괄 전달): 스킬 2,220개 중 한국어 이름이 없는 것 �
 | FAC-09 | T12 | 11분류·히든 열, 마장 유효/제외/확인 집계, 통과 개체만 보기 | M |
 | FUT-02 | T14(+T01) | PVP 수입원 분류(스키마·데이터·라벨) | S |
 | FUT-03 | T14 | 픽업 대상 카드 이미지·메모(`note`) 표시 | S |
-| TRN-01 | T15(+T07·T09) | deck·planner 공개 selector와 덱·가계도에서 불러오기. 자동 인식은 실기기 대기 | M |
+| ~~TRN-01~~ | T15(+T07·T09) | ✅ 완료(T15 후속): `deckSelection`·`plannerTrainings` selector, 육성 시작 [불러오기]. 자동 인식은 실기기 대기 | M |
 | TRN-07 | T19 | 버블 자동 접힘(시간 설정)·알림 방식(자동 펼침/배지만/진동). 실기기 대기 | M |
 
 ## 새 기능 대조(2026-12-11, main 2160a6d)
