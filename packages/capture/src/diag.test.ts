@@ -73,4 +73,29 @@ describe('diagText', () => {
       'other · portrait-tall+portrait-9x16 · 720×1640 · 영역 720×1640 · 후보 owned-cards(기준) 1/3 #1 (110,190,70)≠(52,60,71) #3 (240,140,40)≠(230,230,230) / training-hud(예외) 0/2 #1 (질감)≠(1,2,3)',
     );
   });
+
+  it('안드로이드: 자른 이유(검정·막대·기둥)를 게임 영역 뒤에 붙인다', () => {
+    expect(
+      diagText(
+        {
+          kind: 'other',
+          profileId: 'portrait-tall',
+          width: 720,
+          height: 1640,
+          area: { width: 720, height: 1640 },
+        },
+        {
+          x: 0,
+          y: 40,
+          width: 720,
+          height: 1640,
+          fullWidth: 720,
+          fullHeight: 1680,
+          note: '위 40(막대 40)',
+        },
+      ),
+    ).toBe(
+      '원본 720×1680 → 게임 0,40 720×1640(0.4390) [위 40(막대 40)] · other · portrait-tall · 720×1640 · 영역 720×1640',
+    );
+  });
 });

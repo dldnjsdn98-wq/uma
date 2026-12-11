@@ -31,12 +31,20 @@ export function defaultBalanceRules(
   course: Pick<CourseAnalysis, 'distanceType'>,
   _pace: Pace,
   recovery: Pick<RecoveryEstimate, 'requiredPct'>,
+  /** 공략 값: accelMin이 있으면 종반 가속 최소 개수로 쓴다 */
+  guide: { accelMin?: number | null } = {},
 ): BalanceRule[] {
   const short = course.distanceType === 'short' || course.distanceType === 'mile';
+  const accelMin = guide.accelMin ?? (short ? 2 : 1);
   const minPct = Math.ceil(recovery.requiredPct * 2) / 2;
   return [
     { kind: 'recovery', id: 'recovery', enabled: minPct > 0, minPct },
-    { kind: 'acceleration', id: 'acceleration', enabled: true, minCount: short ? 2 : 1 },
+    {
+      kind: 'acceleration',
+      id: 'acceleration',
+      enabled: true,
+      minCount: Math.min(5, Math.max(0, Math.round(accelMin))),
+    },
     {
       kind: 'diminishing',
       id: 'speed-cap',

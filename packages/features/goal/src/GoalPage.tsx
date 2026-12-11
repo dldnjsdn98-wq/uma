@@ -1,7 +1,7 @@
 import { useSignal } from '@preact/signals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { FeaturePageProps } from '@uma/schema';
-import type { Goal, GoalProfile, SkillGrade } from '@uma/schema/goal';
+import type { Goal, GoalProfile, SkillGrade, SkillValuation } from '@uma/schema/goal';
 import { raceContext } from '@uma/domain/race';
 import { navigate, todayKst } from '@uma/runtime';
 import {
@@ -14,6 +14,7 @@ import {
   Dialog,
   EmptyState,
   HelpIcon,
+  Icon,
   IconButton,
   PageHeader,
   SearchInput,
@@ -23,6 +24,7 @@ import {
   Table,
   ThemeProvider,
   toast,
+  Tooltip,
   type Column,
 } from '@uma/ui';
 import { activeGoal, deleteGoal, editGoal, goalState, setActive } from './actions.ts';
@@ -100,6 +102,22 @@ function Summary({ profile, today }: { profile: GoalProfile; today: string }) {
       {r.banned.length > 0 && (
         <Badge title={r.banned.join(', ')}>{m.summary.banned(r.banned.length)}</Badge>
       )}
+      {profile.guide && profile.guide.skillCount > 0 && (
+        <Tooltip
+          content={m.summary.guideHelp(
+            profile.guide.guideKey,
+            profile.guide.skillCount,
+            profile.guide.accelMin,
+            profile.guide.referenceStamina,
+          )}
+        >
+          <span tabIndex={0} data-testid="goal-guide-badge">
+            <Badge tone="accent" icon="map">
+              {m.summary.guide}
+            </Badge>
+          </span>
+        </Tooltip>
+      )}
       {profile.course.estimated && <Badge>{m.summary.courseEstimated}</Badge>}
     </div>
   );
@@ -128,6 +146,27 @@ function StatsPanel({ profile }: { profile: GoalProfile }) {
         accent
       />
     </StatRow>
+  );
+}
+
+/** 등급 근거 출처: 공략 우선순위 / 수집 마신차 / 추정(아이콘 + 툴팁) */
+function BasisIcon({ v }: { v: SkillValuation }) {
+  const kind =
+    v.guideRank != null
+      ? 'guide'
+      : v.confidence === 'measured'
+        ? 'measured'
+        : v.confidence === 'estimated'
+          ? 'estimated'
+          : null;
+  if (!kind) return null;
+  const icon = kind === 'guide' ? 'map' : kind === 'measured' ? 'check' : 'flask';
+  return (
+    <Tooltip content={m.basis[kind]}>
+      <span tabIndex={0} aria-label={m.basis[kind]} data-basis={kind}>
+        <Icon name={icon} />
+      </span>
+    </Tooltip>
   );
 }
 
@@ -178,6 +217,12 @@ function SkillTable({
       numeric: true,
       width: '5rem',
       cell: (r) => (r.v.suitable ? r.v.score.toFixed(2) : ''),
+    },
+    {
+      key: 'basis',
+      header: <span class="uma-visually-hidden">{m.basis.label}</span>,
+      width: '2.5rem',
+      cell: (r) => <BasisIcon v={r.v} />,
     },
     {
       key: 'zone',

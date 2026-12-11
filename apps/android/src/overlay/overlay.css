@@ -1,6 +1,33 @@
-/* 배치만(docs/05 10.2). 패널 WebView 전체를 채운다 */
+/* 배치만(docs/05 10.2). 패널 WebView 전체를 채운다: 위쪽 가져오기 카드(있을 때) + 육성 도우미 */
 html,
-body,
-#overlay {
+body {
   height: 100%;
+}
+body {
+  display: flex;
+  flex-direction: column;
+}
+#overlay {
+  flex: 1;
+  min-height: 0;
+}
+#overlay .training-overlay {
+  height: 100%;
+}
+.android-import {
+  display: grid;
+  gap: var(--uma-space-1);
+  padding: var(--uma-space-2) var(--uma-space-3);
+}
+.android-import__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--uma-space-2);
+}
+.android-import__spacer {
+  flex: 1;
+}
+.android-import__diag {
+  overflow-wrap: anywhere;
 }

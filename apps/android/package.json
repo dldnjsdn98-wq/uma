@@ -20,6 +20,7 @@
     "@uma/feature-import": "workspace:*",
     "@uma/feature-training": "workspace:*",
     "@uma/platform": "workspace:*",
+    "@uma/runtime": "workspace:*",
     "@uma/schema": "workspace:*",
     "@uma/ui": "workspace:*",
     "@uma/workers": "workspace:*",

@@ -9,7 +9,9 @@ import {
   type Platform,
   type PlatformOverlay,
 } from '@uma/platform';
+import { render } from 'preact';
 import './overlay.css';
+import { ImportCard } from './ImportCard.tsx';
 import { isPanelInbound, parseMessage, type OverlayHost, type PanelOutbound } from './protocol.ts';
 import { deliver, subscribePanel } from './subscribe.ts';
 
@@ -52,6 +54,15 @@ const panelOverlay: PlatformOverlay = {
   publish: () => {},
 };
 
-const platform: Platform = { ...createWebPlatform(), overlay: panelOverlay };
+// kind 'android': 오버레이가 안드로이드용 문구(끄기 = 버블 길게 누르기)를 고른다
+const platform: Platform = { ...createWebPlatform(), kind: 'android', overlay: panelOverlay };
 mountTrainingOverlay(document.getElementById('overlay')!, platform, { subscribe: subscribePanel });
+// 가져오기(실시간 인식) 중이면 위쪽에 상태 카드
+render(
+  <ImportCard
+    subscribe={(cb) => subscribePanel('imports', cb)}
+    onPause={(paused) => send({ type: 'imports-pause', paused })}
+  />,
+  document.getElementById('imports')!,
+);
 send({ type: 'ready' });

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/preact';
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/preact';
 import { validateFeatures } from '@uma/runtime';
 import {
   buildEventIndex,
@@ -23,6 +23,7 @@ import {
   turnLabel,
 } from './model.ts';
 import { OverlayView } from './Overlay.tsx';
+import { m } from './messages.ts';
 
 const event: TrainingEvent = {
   id: 's30001-00000001',
@@ -182,5 +183,45 @@ describe('오버레이 화면', () => {
   it('내용이 없으면 빈 상태', () => {
     render(<OverlayView snap={null} clickThrough={false} />);
     expect(screen.getByText('진행 중인 육성이 없어요')).toBeTruthy();
+  });
+
+  it('클릭 통과: 꺼져 있으면 띠가 없고 단추는 [켜기], 켜지면 띠와 끄는 방법, 단추는 [끄기]', () => {
+    const toggle = vi.fn();
+    const { rerender } = render(
+      <OverlayView
+        snap={null}
+        clickThrough={false}
+        offHint="버블을 길게 눌러 끄기"
+        onClickThrough={toggle}
+      />,
+    );
+    expect(screen.queryByRole('status')).toBeNull();
+    const on = screen.getByRole('button', { name: '클릭 통과 켜기' });
+    expect(on.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(on);
+    expect(toggle).toHaveBeenCalledWith(true);
+    rerender(
+      <OverlayView
+        snap={null}
+        clickThrough={true}
+        offHint="버블을 길게 눌러 끄기"
+        onClickThrough={toggle}
+      />,
+    );
+    expect(screen.getByRole('status').textContent).toContain('클릭 통과 중');
+    expect(screen.getByText('버블을 길게 눌러 끄기')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: '클릭 통과 끄기' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+  });
+});
+
+describe('클릭 통과 문구(플랫폼별)', () => {
+  it('안드로이드는 버블 길게 누르기, 데스크톱·웹은 육성 화면에서 끈다', () => {
+    expect(m.clickThroughOffHint('android')).toBe('버블을 길게 눌러 끄기');
+    expect(m.clickThroughOffHint('desktop')).toBe('육성 화면에서 끄기');
+    expect(m.clickThroughHelp('android')).toContain('버블 길게 누르기');
+    expect(m.clickThroughHelp('desktop')).toContain('이 화면에서');
+    expect(m.clickThroughHelp('web')).toBe(m.clickThroughHelp('desktop'));
   });
 });

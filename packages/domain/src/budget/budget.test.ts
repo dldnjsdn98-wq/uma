@@ -505,3 +505,44 @@ describe('공략 우선순위', () => {
     expect(plan.result.ok && plan.result.items.map((x) => x.id)).toEqual(['4']);
   });
 });
+
+describe("회복 발동 시점 'after'(온존 판정 구간 뒤)", () => {
+  const P = profileOf(
+    [
+      val('1', { score: 0.4, category: 'recovery', recoveryPct: 3.5, recoveryTiming: 'inside' }),
+      val('2', { score: 1.2, category: 'recovery', recoveryPct: 5.5, recoveryTiming: 'after' }),
+      val('3', { score: 0.3, category: 'recovery', recoveryPct: 1.5, recoveryTiming: 'before' }),
+      val('5', { score: 2.0 }),
+    ],
+    rules(5, 0),
+  );
+
+  it('후보의 회복량에 셈하지 않는다(발동 시점은 남긴다)', () => {
+    const c = prepareCandidates([row('2'), row('1')], { skills, profile: P });
+    expect(c[0]).toMatchObject({ recoveryPct: 0, recoveryTiming: 'after' });
+    expect(c[1]).toMatchObject({ recoveryPct: 3.5, recoveryTiming: 'inside' });
+  });
+
+  it('습득한 after 회복은 이미 채운 회복량에 들지 않는다', () => {
+    expect(balanceTargets(P, ['2', '3']).recovery).toEqual({ minPct: 5, ownedPct: 1.5 });
+  });
+
+  it('회복 제약은 before·inside 회복으로만 채운다', () => {
+    // 2(after, 5.5%)는 가치가 커도 회복 목표를 채우지 못한다 → 1 + 3(3.5 + 1.5 = 5%)
+    const plan = planBudget([row('2'), row('1'), row('3'), row('5')], 400, {
+      skills,
+      profile: P,
+    });
+    expect(plan.result.ok).toBe(true);
+    if (!plan.result.ok) return;
+    expect(plan.result.items.map((x) => x.id).sort()).toEqual(['1', '3']);
+    expect(plan.result.balance[0]).toEqual({ kind: 'recovery', required: 5, actual: 5, met: true });
+    expect(plan.report?.rules.find((r) => r.ruleId === 'recovery')?.status).toBe('pass');
+  });
+
+  it('after 회복만 있으면 회복 부족 경고', () => {
+    const plan = planBudget([row('2'), row('5')], 1000, { skills, profile: P });
+    expect(plan.result.ok && plan.result.balanceMet).toBe(false);
+    expect(plan.report?.rules.find((r) => r.ruleId === 'recovery')?.status).toBe('fail');
+  });
+});

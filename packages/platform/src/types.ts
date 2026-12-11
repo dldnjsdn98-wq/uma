@@ -151,8 +151,11 @@ export interface PlatformFolderWatch {
   start(onFiles: (files: File[]) => void): () => void;
 }
 
-/** 오버레이 창 이름(창마다 보여 줄 화면). 지금은 육성 도우미(T15)만 */
-export type OverlayPage = 'training';
+/**
+ * 오버레이 내용 이름. 'training' = 육성 도우미(T15, 데스크톱 오버레이 창·안드로이드 패널),
+ * 'imports' = 실시간 인식 상태(T19, 안드로이드 패널의 가져오기 카드. 데스크톱 창은 열지 않는다)
+ */
+export type OverlayPage = 'training' | 'imports';
 
 export interface OverlayOpenOptions {
   /** 클릭 통과(마우스가 아래 게임 창으로 간다). 기본 false */

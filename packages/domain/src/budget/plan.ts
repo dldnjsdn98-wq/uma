@@ -5,6 +5,7 @@ import type { BalanceRule, GoalProfile } from '@uma/schema/goal';
 import { evaluateBalance, type BalanceResult } from '../goal/balance.ts';
 import { optimizeBudget, type BalanceTargets, type OptimizeResult } from './optimize.ts';
 import {
+  countedRecovery,
   prepareCandidates,
   type BudgetRow,
   type BudgetSkills,
@@ -20,6 +21,7 @@ export const ownedSkillIds = (rows: readonly BudgetRow[]): string[] =>
 
 /**
  * 프로필의 균형 규칙 중 구입으로 채울 수 있는 것(회복량·종반 가속)과 습득 스킬로 이미 채운 양.
+ * 온존 판정 구간 뒤에 발동하는 회복('after')은 회복량에 셈하지 않는다.
  * 체감(diminishing)은 제약이 아니라 점수 규칙이고, 적성은 구입으로 바꿀 수 없어 빠진다.
  */
 export function balanceTargets(
@@ -36,7 +38,7 @@ export function balanceTargets(
     if (rule.kind === 'recovery' && rule.minPct > 0)
       out.recovery = {
         minPct: rule.minPct,
-        ownedPct: owned.reduce((n, s) => n + (s?.recoveryPct ?? 0), 0),
+        ownedPct: owned.reduce((n, s) => n + (s ? countedRecovery(s) : 0), 0),
       };
     if (rule.kind === 'acceleration' && rule.minCount > 0)
       out.acceleration = {

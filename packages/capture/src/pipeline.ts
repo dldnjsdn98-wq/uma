@@ -33,6 +33,11 @@ export interface PipelineOptions {
   manualArea?: () => NormRect | null;
   /** 개발용 판정 진단(FrameInfo.candidates)을 켤지(프레임마다 다시 읽는다). 비용이 커서 진단 화면에서만 */
   diagnostics?: () => boolean;
+  /**
+   * 게임 영역 후보(정규화, 프레임 기준, 프레임마다 다시 읽는다). 예: 안드로이드(T19)의 "가운데 9:16 기둥" 후보.
+   * 분석기 자체 후보(자동 자르기·전체·가운데 기둥)와 판정 점수로 겨루고, 이기면 같은 소스 동안 고정된다.
+   */
+  areaCandidates?: () => readonly NormRect[];
   onEvent(e: RecognitionEvent): void;
   /**
    * 분석기로 넘기기 직전(소유권이 넘어가기 전). 미리보기 축소본을 만들 때 쓴다.
@@ -154,6 +159,7 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
               profiles: o.profiles,
               manualArea: o.manualArea?.() ?? null,
               diagnostics: o.diagnostics?.() ?? false,
+              areaCandidates: o.areaCandidates?.() ?? [],
             });
           } catch {
             stats.errors++;

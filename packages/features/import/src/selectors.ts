@@ -3,7 +3,13 @@
  * 안드로이드 버블(T19)이 게임 화면에서 "N종 발견"을 띄울 때 쓴다.
  */
 import { computed } from '@preact/signals';
-import { session, summary } from './live-state.ts';
+import type { AndroidGameArea } from '@uma/capture/android';
+import { appSettings } from '@uma/feature-shell/selectors';
+import { frames, lastFrame, paused, screenKind, session, summary } from './live-state.ts';
+import { diagText } from '@uma/capture';
+import { toLiveStatus, type LiveStatus } from './live-status.ts';
+
+export type { LiveStatus } from './live-status.ts';
 
 export interface LiveFound {
   /** 지금 화면을 읽는 중인지 */
@@ -15,4 +21,25 @@ export interface LiveFound {
 export const liveFound = computed<LiveFound>(() => {
   const s = summary.value;
   return { running: session.value !== null, count: s.cards + s.supports + s.factors };
+});
+
+/**
+ * 실시간 인식 상태(안드로이드 버블 패널의 "가져오기" 카드, T19). 버블 배지(liveFound)와 같은 상태에서 만든다.
+ * 진단 줄은 설정 '개발 중 기능'일 때만 채운다. 숫자·이름만 담는다(프레임·그림 없음).
+ */
+export const liveStatus = computed<LiveStatus>(() => {
+  const s = summary.value;
+  const sess = session.value;
+  const last = lastFrame.value;
+  const game = (
+    sess?.source as { gameArea?: () => AndroidGameArea | null } | undefined
+  )?.gameArea?.();
+  return toLiveStatus({
+    running: sess !== null,
+    paused: paused.value,
+    kind: screenKind.value,
+    counts: { cards: s.cards, supports: s.supports, factors: s.factors },
+    frames: frames.value,
+    diag: appSettings.value.showPreview && last ? diagText(last, game) : null,
+  });
 });

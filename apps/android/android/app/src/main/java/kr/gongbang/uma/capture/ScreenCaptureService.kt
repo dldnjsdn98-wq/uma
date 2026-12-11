@@ -224,6 +224,7 @@ class ScreenCaptureService : Service() {
                 if (crop) game else null,
                 w,
                 h,
+                CaptureSession.areaNote,
             )
         }
     }
@@ -240,8 +241,11 @@ class ScreenCaptureService : Service() {
         val px = IntArray(sw * sh)
         small.getPixels(px, 0, sw, 0, 0, sw, sh)
         if (small !== frame) small.recycle()
-        val found = GameArea.detect(px, sw, sh, barHints(sw, sh))
-        return area.offer(GameArea.scale(found, sw, sh, w, h))
+        val found = GameArea.explain(px, sw, sh, barHints(sw, sh))
+        val fixed = area.offer(GameArea.scale(found.rect, sw, sh, w, h))
+        // 고정되기 전까지는 마지막 판단의 이유를, 고정되면 고정 순간의 이유를 남긴다(진단용)
+        CaptureSession.areaNote = GameArea.note(found, w.toDouble() / sw)
+        return fixed
     }
 
     private fun dimenPx(name: String): Int {

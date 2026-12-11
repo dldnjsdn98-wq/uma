@@ -13,14 +13,15 @@ export const budgetState = persisted(budgetStore);
 
 /** 현재 목표에 맞는 공략 값(공략이 없거나 아직 불러오지 않았으면 null) */
 export const guideTargets = computed<GuideTargets | null>(() => {
-  const goal = activeGoalProfile.value?.goal;
-  if (!goal) return null;
+  const profile = activeGoalProfile.value;
+  if (!profile) return null;
   const guides = budgetGuides.value;
   if (!guides) {
     requestGuides();
     return null;
   }
-  return guideTargetsFor(guides, goal);
+  // 프로필을 넘겨 공략의 분류 참조(초반 가속·힐 등)를 실제 스킬 id로 펼친다
+  return guideTargetsFor(guides, profile.goal, { profile });
 });
 
 /** 현재 행·보유 Pt·목표로 계산한 추천(데이터가 없으면 null). 입력이 바뀌면 다시 계산된다 */

@@ -239,6 +239,17 @@ describe('계산(model)', () => {
       profile: { ...profile, goal: { ...profile.goal, pace: '3' } },
     });
     expect(other.guide).toBeNull();
+    // 우선순위에 흰 인자 대상이 하나도 없으면 공략을 쓰지 않는다(목표 점수 기준)
+    const noWhite = {
+      ...guide,
+      groups: [{ ...guide.groups[0]!, required: [{ id: '999', name: '없음' }], recommended: [] }],
+    } as GuideFile;
+    const fallback = computeDesign({
+      ...ctxOf({ ...DEFAULT_DECK_STATE, trainee: '100101' }),
+      data: { ...data, guides: [noWhite] },
+    });
+    expect(fallback.guide).toBeNull();
+    expect(fallback.coverage.targets.length).toBeGreaterThan(0);
   });
 
   it('직접 고정한 카드는 들어가고, 덮어쓰기 필수는 확보한다', () => {

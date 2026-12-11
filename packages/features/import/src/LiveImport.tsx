@@ -28,7 +28,7 @@ import {
 } from '@uma/ui';
 import { appSettings } from '@uma/feature-shell/selectors';
 import { catalog } from './catalog.ts';
-import { diagText } from './diag.ts';
+import { diagText } from '@uma/capture';
 import type { AndroidGameArea } from '@uma/capture/android';
 import {
   chooseCandidate,

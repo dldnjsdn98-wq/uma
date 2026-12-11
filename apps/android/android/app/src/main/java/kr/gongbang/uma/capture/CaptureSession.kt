@@ -34,6 +34,11 @@ object CaptureSession {
     var area: GameArea.Rect? = null
         internal set
 
+    /** 게임 영역을 그렇게 정한 이유(진단용, 예: "위 40(막대 40)") */
+    @Volatile
+    var areaNote: String? = null
+        internal set
+
     private val endListeners = CopyOnWriteArraySet<(String) -> Unit>()
 
     fun addEndListener(l: (String) -> Unit) {
@@ -48,6 +53,7 @@ object CaptureSession {
         mailbox.reset()
         stats = Stats(0, 0, 0, 0)
         area = null
+        areaNote = null
         pending = true
     }
 
