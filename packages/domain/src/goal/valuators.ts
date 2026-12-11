@@ -7,12 +7,19 @@
  * 값의 단위는 모두 "마신 환산"이다. 휴리스틱 계수는 한신 2200(수집 데이터 1,998행)에 맞춰
  * 최소제곱으로 정했다(각질 4종에서 계수가 거의 같았다: 결정 기록 참고).
  */
-import type { CourseAnalysis, RecoveryEstimate, SkillCategory, Span } from '@uma/schema/goal';
+import type {
+  CourseAnalysis,
+  RecoveryEstimate,
+  RecoveryTiming,
+  SkillCategory,
+  Span,
+} from '@uma/schema/goal';
 import type { MarginsFile, SkillDetail } from '@uma/schema/data';
 import type { SkillJudgement } from '../conditions/index.ts';
 import { parseCondition } from '../conditions/index.ts';
 import type { SkillHarm } from '../event-rules/index.ts';
 import { conditionStyle, type Pace } from '../race/index.ts';
+import { recoveryTiming } from './course.ts';
 import { intersectSpans, spanLength } from './zones.ts';
 
 /** 평가에 필요한 스킬 값 */
@@ -239,7 +246,7 @@ export const HEURISTIC = {
   neededHeal: 0.25,
   /** 남는 회복 1%당 */
   spareHeal: 0.02,
-  /** 종반 이후에만 발동하는 회복의 효율 */
+  /** 온존 판정 구간 뒤에만 발동하는 회복의 효율(RECOVERY_TIMING_FACTOR.after) */
   lateHeal: 0.5,
 } as const;
 
@@ -293,12 +300,32 @@ function cmp(a: number, op: string, b: number): boolean {
   }
 }
 
-/** 회복 효과의 가치: 필요 회복량까지는 크게, 남는 회복은 작게 */
-export function recoveryValue(healPct: number, required: number, lateOnly: boolean): number {
+/**
+ * 발동 시점별 회복 효율(온존 판정 구간 기준, course.ts CONSERVE).
+ * - before: 온존을 막는 회복(필요 회복 conservePct를 채운다)
+ * - inside: 판정 중에 발동해 막을 때도 못 막을 때도 있다
+ * - after: 온존은 못 막고 스퍼트 부족분(spurtPct)만 채운다
+ */
+export const RECOVERY_TIMING_FACTOR: Readonly<Record<RecoveryTiming, number>> = {
+  before: 1,
+  inside: 0.6,
+  after: HEURISTIC.lateHeal,
+};
+
+/**
+ * 회복 효과의 가치: 필요한 회복까지는 크게(1%당 neededHeal), 남는 회복은 작게(spareHeal).
+ * 온존 판정 뒤 회복은 스퍼트 부족분만 필요분으로 본다.
+ */
+export function recoveryValue(
+  healPct: number,
+  recovery: Pick<RecoveryEstimate, 'conservePct' | 'spurtPct'>,
+  timing: RecoveryTiming,
+): number {
   if (healPct <= 0) return 0;
+  const required = timing === 'after' ? recovery.spurtPct : recovery.conservePct;
   const needed = Math.min(healPct, required);
   const v = needed * HEURISTIC.neededHeal + (healPct - needed) * HEURISTIC.spareHeal;
-  return lateOnly ? v * HEURISTIC.lateHeal : v;
+  return v * RECOVERY_TIMING_FACTOR[timing];
 }
 
 export function createHeuristicValuator(): SkillValuator {
@@ -311,14 +338,14 @@ export function createHeuristicValuator(): SkillValuator {
       const s = ctx.effects;
       if (spanLength(ctx.zones) <= 0) return { value: 0, confidence: 'estimated' };
       const fit = conditionFitness(skill.detail.groups, ctx.pace);
-      const lateOnly = (ctx.zones[0]?.start ?? 0) >= ctx.course.spurtStart;
+      const timing = recoveryTiming(ctx.zones, ctx.recovery) ?? 'inside';
       const v =
         (HEURISTIC.speed * s.speed +
           HEURISTIC.current * s.current +
           HEURISTIC.accel * s.accel +
           HEURISTIC.stat * s.stat +
           HEURISTIC.minorStat * s.minorStat +
-          recoveryValue(s.healPct, ctx.recovery.requiredPct, lateOnly) +
+          recoveryValue(s.healPct, ctx.recovery, timing) +
           s.position * 0.01) *
         fit;
       return { value: Math.max(0, round4(v)), confidence: 'estimated' };
