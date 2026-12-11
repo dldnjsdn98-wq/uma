@@ -78,11 +78,11 @@ export function EventsTab({
           end,
           estimated,
           overlap: pulled.some((b) => overlaps(date, end, b.start, b.end)),
-          ...eventReward(e, date, data, plan),
+          ...eventReward(e, date, data, plan, today),
         },
       ];
     });
-  }, [data, view, plan]);
+  }, [data, view, plan, today]);
 
   const counts = new Map<FutureEventKind, number>();
   for (const r of rows) counts.set(r.e.kind, (counts.get(r.e.kind) ?? 0) + 1);
