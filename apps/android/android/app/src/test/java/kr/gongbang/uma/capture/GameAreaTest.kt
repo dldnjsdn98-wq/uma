@@ -89,6 +89,48 @@ class GameAreaTest {
         assertEquals("자르지 않음", GameArea.note(black))
     }
 
+    /** 폴드 펼침: 좌우를 배경 아트(어둡고 부드러운 그라데이션)로 채우고, 가운데에 밝은 세로 UI 기둥 */
+    private fun unfolded(w: Int, h: Int, pillarX: Int, pillarW: Int, seed: Int = 3): IntArray {
+        val rnd = Random(seed)
+        val px = IntArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val v = 50 + (x * 30 / w) + (y * 20 / h)
+            px[y * w + x] = argb(v, v + 5, v + 15)
+        }
+        // 기둥: 8px 덩어리마다 다른 밝은 색(열 사이 밝기 차는 덩어리 경계에서만, 기둥 경계보다 작다)
+        for (y in 0 until h) {
+            var x = pillarX
+            while (x < pillarX + pillarW) {
+                val c = 180 + rnd.nextInt(60)
+                for (k in x until minOf(x + 8, pillarX + pillarW)) px[y * w + k] = argb(c, c, c - 10)
+                x += 8
+            }
+        }
+        return px
+    }
+
+    @Test
+    fun `넓은 화면은 가운데 9대16 기둥을 게임 영역으로 내고 경계로 x를 보정한다`() {
+        val w = 180
+        val h = 200 // 폭/높이 0.9(폴드 펼침)
+        val pw = (h * 9 / 16) // 112
+        val x = (w - pw) / 2 + 6 // 가운데에서 조금 비켜 있음
+        val e = GameArea.explain(unfolded(w, h, x, pw), w, h)
+        assertEquals(GameArea.Pillar(x, pw, true), e.pillar)
+        assertEquals(Rect(x, 0, pw, h), e.rect)
+        assertEquals("기둥 40+112(경계 보정)", GameArea.note(e))
+    }
+
+    @Test
+    fun `경계가 흐리면 가운데 정렬 기둥, 세로 화면은 기둥을 내지 않는다`() {
+        val w = 180
+        val h = 200
+        val flat = IntArray(w * h) { i -> argb(120 + (i % 7), 120, 120) }
+        val e = GameArea.explain(flat, w, h)
+        assertEquals(GameArea.Pillar((w - 112) / 2, 112, false), e.pillar)
+        assertNull(GameArea.explain(frame(Rect(0, 0, W, H)), W, H).pillar)
+    }
+
     @Test
     fun `축소 프레임에서 찾은 영역을 원본 크기로`() {
         assertEquals(Rect(0, 40, 720, 1560), GameArea.scale(Rect(0, 10, 180, 390), 180, 420, 720, 1680))

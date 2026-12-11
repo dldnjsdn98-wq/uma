@@ -18,7 +18,7 @@ import { acceptAttr, pickFiles } from './web.ts';
  */
 export const ANDROID_SETUP_HASH = '#/android-setup';
 
-/** 폰 캡처 기본값: 세로 720px 폭, 초당 2장, 변화 없으면 건너뜀(2초마다 한 장은 보냄) */
+/** 폰 캡처 기본값: 게임 영역 폭 720px, 초당 2장, 변화 없으면 건너뜀(2초마다 한 장은 보냄) */
 export const ANDROID_CAPTURE_DEFAULTS: Required<AndroidCaptureStartOptions> = {
   maxWidth: 720,
   fps: 2,

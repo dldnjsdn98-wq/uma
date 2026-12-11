@@ -8,7 +8,10 @@
 import type { AndroidEncodedFrame, AndroidEndReason } from '@uma/capture/android';
 
 export interface AndroidCaptureStartOptions {
-  /** 축소 프레임 최대 폭(px, 기본 720). 세로 화면 기준 */
+  /**
+   * 게임 영역 폭 목표(px, 기본 720): 게임 폭 ≈ min(화면 폭, 화면 높이 × 9/16)이 이 값이 되게 줄인다(늘리지 않음).
+   * 폰 세로는 짧은 변 720, 폴드 펼침·태블릿은 가운데 9:16 기둥 폭 720. 긴 변은 1920까지
+   */
   maxWidth?: number;
   /** 초당 최대 프레임(1~3, 기본 2) */
   fps?: number;

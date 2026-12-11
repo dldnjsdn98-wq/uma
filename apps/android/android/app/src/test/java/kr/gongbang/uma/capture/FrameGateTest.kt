@@ -53,9 +53,15 @@ class FrameGateTest {
     }
 
     @Test
-    fun `캡처 크기는 짧은 변 기준으로 줄이고 짝수로 맞춘다`() {
+    fun `캡처 크기는 게임 영역 폭이 720이 되게, 긴 변은 1920까지, 짝수로 맞춘다`() {
+        // 폰 세로: 게임 폭 = 화면 폭 → 짧은 변 720(예전과 같다)
         assertEquals(720 to 1560, FrameGate.scaledSize(1080, 2340, 720))
-        assertEquals(1560 to 720, FrameGate.scaledSize(2340, 1080, 720)) // 가로
-        assertEquals(640 to 1386, FrameGate.scaledSize(640, 1387, 720)) // 늘리지 않음
+        assertEquals(720 to 1680, FrameGate.scaledSize(1080, 2520, 720))
+        // 폴드 펼침(폭/높이 0.9): 게임 폭 = 높이 × 9/16 → 가운데 기둥이 720이 되게(예전 720×798이면 기둥 ≈ 449)
+        assertEquals(1154 to 1280, FrameGate.scaledSize(1812, 2008, 720))
+        // 가로 화면은 긴 변 1920에서 멈춘다
+        assertEquals(1920 to 886, FrameGate.scaledSize(2340, 1080, 720))
+        // 늘리지 않는다
+        assertEquals(640 to 1386, FrameGate.scaledSize(640, 1387, 720))
     }
 }

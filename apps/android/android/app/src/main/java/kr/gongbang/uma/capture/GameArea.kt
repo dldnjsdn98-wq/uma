@@ -102,7 +102,67 @@ object GameArea {
     }
 
     /** 찾은 영역과 가장자리별 이유(진단용). cropped=false면 자르지 않았다(edges는 참고값) */
-    data class Explained(val rect: Rect, val top: Edge, val bottom: Edge, val left: Edge, val right: Edge, val cropped: Boolean)
+    data class Explained(
+        val rect: Rect,
+        val top: Edge,
+        val bottom: Edge,
+        val left: Edge,
+        val right: Edge,
+        val cropped: Boolean,
+        /** 넓은 화면에서 가운데 세로 기둥을 게임 영역으로 냈는지(배경 아트로 채운 필러박스) */
+        val pillar: Pillar? = null,
+    )
+
+    /** 가운데 기둥: x·폭과 경계를 그림에서 찾아 보정했는지 */
+    data class Pillar(val x: Int, val w: Int, val refined: Boolean)
+
+    /** 이보다 넓은 화면(폭/높이)은 게임이 세로 UI를 가운데 두고 좌우를 배경 아트로 채운다고 본다(폴드 펼침·태블릿) */
+    const val WIDE = 0.7
+    /** 가운데 기둥 비율(폭/높이). 게임 세로 UI 기준 9:16 */
+    const val PILLAR_ASPECT = 9.0 / 16.0
+    private const val EDGE_MIN = 24
+
+    /**
+     * 가운데 세로 기둥 찾기: 높이 기준 9:16 폭을 가운데 두고, 기둥 경계(배경 아트 ↔ UI 패널)에서 생기는
+     * 세로 경계선(열 사이 밝기 차의 합이 큰 곳)을 예상 위치 ±15% 안에서 찾아 x를 보정한다.
+     * 양쪽 경계가 예상 폭 ±8% 안에서 맞으면 보정값, 아니면 가운데 정렬값.
+     */
+    fun pillar(px: IntArray, w: Int, area: Rect): Pillar {
+        val pw = (area.h * PILLAR_ASPECT).toInt().coerceIn(1, area.w)
+        val cx = area.x + (area.w - pw) / 2
+        val win = (pw * 0.15).toInt().coerceAtLeast(2)
+        // 열 경계 세기: x열과 x-1열의 밝기 차를 몇 줄 걸러 더한다
+        fun edge(x: Int): Long {
+            if (x <= area.x || x >= area.x + area.w) return 0
+            var e = 0L
+            var y = area.y
+            val step = max(1, area.h / 120)
+            while (y < area.y + area.h) {
+                e += abs(lum(px[y * w + x]) - lum(px[y * w + x - 1]))
+                y += step
+            }
+            return e
+        }
+        fun best(center: Int): Pair<Int, Long> {
+            var bx = center
+            var be = -1L
+            for (x in center - win..center + win) {
+                val e = edge(x)
+                if (e > be) {
+                    be = e
+                    bx = x
+                }
+            }
+            return bx to be
+        }
+        val (l, le) = best(cx)
+        val (r, re) = best(cx + pw)
+        val width = r - l
+        // 경계라고 할 만큼 뚜렷해야 한다: 줄마다 평균 밝기 차 ≥ EDGE_MIN
+        val rows = (area.h + max(1, area.h / 120) - 1) / max(1, area.h / 120)
+        val strong = le >= EDGE_MIN * rows && re >= EDGE_MIN * rows
+        return if (strong && abs(width - pw) <= pw * 0.08) Pillar(l, width, true) else Pillar(cx, pw, false)
+    }
 
     /**
      * 진단 문구: 자른 가장자리마다 "위 40(검정 10·막대 30)". 프레임 크기가 다르면 scale로 원본 줄 수로 환산해 넣는다.
@@ -110,6 +170,9 @@ object GameArea {
      */
     fun note(e: Explained, scale: Double = 1.0): String {
         if (!e.cropped) return "자르지 않음"
+        val pillar = e.pillar?.let {
+            "기둥 ${(it.x * scale).toInt()}+${(it.w * scale).toInt()}(${if (it.refined) "경계 보정" else "가운데"})"
+        }
         fun one(name: String, g: Edge): String? {
             if (g.depth == 0) return null
             val parts = listOfNotNull(
@@ -118,8 +181,8 @@ object GameArea {
             )
             return "$name ${(g.depth * scale).toInt()}(${parts.joinToString("·")})"
         }
-        return listOfNotNull(one("위", e.top), one("아래", e.bottom), one("왼쪽", e.left), one("오른쪽", e.right))
-            .ifEmpty { listOf("가장자리 띠 없음") }
+        val edges = listOfNotNull(one("위", e.top), one("아래", e.bottom), one("왼쪽", e.left), one("오른쪽", e.right))
+        return (edges.ifEmpty { if (pillar == null) listOf("가장자리 띠 없음") else emptyList() } + listOfNotNull(pillar))
             .joinToString(" ")
     }
 
@@ -139,7 +202,12 @@ object GameArea {
         val keep = !(r.w <= w * MIN_KEEP || r.h <= h * MIN_KEEP) &&
             // 남은 가운데도 거의 검으면(로딩·암전) 자를 근거가 없다
             line(px, w, (r.y + r.h / 2) * w + r.x, 1, r.w).darkShare < DARK_SHARE
-        return Explained(if (keep) r else full, top, bottom, left, right, keep)
+        val base = if (keep) r else full
+        if (base.w.toDouble() / base.h > WIDE) {
+            val p = pillar(px, w, base)
+            return Explained(Rect(p.x, base.y, p.w, base.h), top, bottom, left, right, true, p)
+        }
+        return Explained(base, top, bottom, left, right, keep)
     }
 
     /** 사각형을 다른 해상도로(축소 프레임에서 찾은 값을 원본에) */
