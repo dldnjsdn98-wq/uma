@@ -15,7 +15,7 @@ import {
   marginsPath,
   trainingEventsPath,
 } from '@uma/data';
-import { isoToKstDate, makeKrEstimator } from '@uma/data/server-date';
+import { addDays, isoToKstDate, makeKrEstimator, todayKst } from '@uma/data/server-date';
 import { cmpStr, readJson, sha256, stringify, writeFile } from './util';
 import { buildCatalog } from './steps/catalog';
 import { buildSkills } from './steps/skills';
@@ -56,7 +56,35 @@ const UT = 'ウマ娘.攻略.tools';
 const kstDay = (v: unknown): string | undefined =>
   typeof v === 'string' && v ? isoToKstDate(v) : undefined;
 
-export function buildAll(): { files: OutFile[]; warnings: string[] } {
+/** 추정일이 이만큼(일) 지났는데 krDate가 없으면 경고한다 */
+export const STALE_ESTIMATE_DAYS = 7;
+
+/**
+ * 재발 방지 경고: 한국 예상일이 오늘(KST)보다 STALE_ESTIMATE_DAYS일 이상 지났는데 krDate가 없는 항목.
+ * 출시됐는데 출시일 수집이 빠졌을 가능성이 높다(→ collect kr-presence 또는 overrides). 실패로 막지 않는다.
+ * 산출물이 아니라 경고라 오늘 날짜에 따라 달라져도 결정적 출력에 영향이 없다.
+ */
+export function staleEstimates(
+  groups: Record<string, readonly { id: string; dates: S.ServerDates }[]>,
+  today: string = todayKst(),
+  days = STALE_ESTIMATE_DAYS,
+): string[] {
+  const limit = addDays(today, -days);
+  const out: string[] = [];
+  for (const [kind, items] of Object.entries(groups)) {
+    for (const x of items) {
+      const est = x.dates.krEstimated;
+      if (!x.dates.krDate && est && est <= limit) out.push(`${kind} ${x.id}(예상 ${est})`);
+    }
+  }
+  return out;
+}
+
+export function buildAll(today: string = todayKst()): {
+  files: OutFile[];
+  warnings: string[];
+  stale: string[];
+} {
   const files: OutFile[] = [];
   const warnings: string[] = [];
   const emit = <T extends z.ZodTypeAny>(
@@ -89,6 +117,10 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
   const skills = legacy('skills.json');
   const skillDetails = legacy('skill-details.json');
   const releases = source('releases.json');
+  // 인벤 한국 목록 스냅숏(collect kr-presence). 없으면 보충하지 않는다
+  const presence = fs.existsSync(path.join(SOURCES, 'kr-presence.json'))
+    ? source('kr-presence.json')
+    : null;
   const racetracks = source('racetracks.json');
   const tracksSrc = source('tracks.json');
   const krCms = source('kr-champions-meetings.json');
@@ -121,7 +153,7 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
   });
 
   // ── 카탈로그 ──────────────────────────────────────────
-  const cat = buildCatalog({ catalog, ko, skills, releases, model });
+  const cat = buildCatalog({ catalog, ko, skills, releases, model, presence });
   warnings.push(...cat.warnings);
   const overrides = loadOverrides();
   applyOverrides(
@@ -135,9 +167,23 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
     sources: [
       { name: `${UT} (일본 DB)`, url: catalog.source, checkedAt: kstDay(catalog.collectedAt) },
       { name: `${GT} 한국어 명칭·출시일`, url: ko.source, checkedAt: kstDay(ko.collectedAt) },
+      ...(presence
+        ? [
+            {
+              name: '인벤 이벤트 선택지 검색기 목록(한국 출시 여부)',
+              url: presence.source,
+              checkedAt: presence.checkedAt,
+            },
+          ]
+        : []),
     ],
     notes: [
       'dates.krDate = 한국 출시일, jpDate = 일본 출시일, krEstimated = 한국 미출시 항목의 격차 모델 예상일',
+      ...(cat.presenceFilled.length
+        ? [
+            `다음 항목은 한국 출시일 원본이 없어 인벤 한국 목록으로 출시를 확인하고 krDate에 격차 모델 추정일(확인일 이전)을 넣었다. 정확한 날짜가 확인되면 overrides로 고친다: ${cat.presenceFilled.join(', ')}`,
+          ]
+        : []),
     ],
   };
   emit('characters.json', S.CharactersFile, {
@@ -531,7 +577,11 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
   };
   S.DataManifest.parse(manifest);
   files.push({ path: 'manifest.json', content: stringify(manifest, true), items: entries.length });
-  return { files, warnings };
+  const stale = staleEstimates(
+    { card: cat.cards, support: cat.supports, competition: competitions },
+    today,
+  );
+  return { files, warnings, stale };
 }
 
 function loadOverrides(): KrOverride[] {

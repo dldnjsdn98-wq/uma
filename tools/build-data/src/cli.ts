@@ -1,5 +1,5 @@
 import { snapshot } from './snapshot';
-import { buildAll, diffAll, writeAll } from './build';
+import { STALE_ESTIMATE_DAYS, buildAll, diffAll, writeAll } from './build';
 
 const [cmd = 'build', ...rest] = process.argv.slice(2);
 const arg = (name: string): string | undefined => {
@@ -12,19 +12,29 @@ const required = (name: string, what: string): string => {
   return v;
 };
 
+/** 추정일이 지났는데 한국 출시일이 없는 항목(경고만, 실패 아님) */
+function reportStale(stale: string[]): void {
+  if (!stale.length) return;
+  console.warn(
+    `경고: 한국 예상일이 ${STALE_ESTIMATE_DAYS}일 이상 지났는데 krDate가 없는 항목 ${stale.length}건 — 출시됐다면 \`collect kr-presence\` 후 다시 빌드하거나 overrides에 적으세요:\n  ${stale.join('\n  ')}`,
+  );
+}
+
 async function main(): Promise<void> {
   switch (cmd) {
     case 'build': {
-      const { files, warnings } = buildAll();
+      const { files, warnings, stale } = buildAll();
       const { written, removed } = writeAll(files);
       for (const w of warnings) console.warn(`경고: ${w}`);
+      reportStale(stale);
       console.log(
         `build-data: ${files.length}개 파일(변경 ${written}, 삭제 ${removed}), 경고 ${warnings.length}건`,
       );
       return;
     }
     case 'check': {
-      const { files } = buildAll();
+      const { files, stale } = buildAll();
+      reportStale(stale);
       const diffs = diffAll(files);
       if (diffs.length) {
         console.error(
