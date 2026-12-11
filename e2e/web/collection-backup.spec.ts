@@ -97,4 +97,25 @@ test.describe('보유 관리·백업', () => {
       'true',
     );
   });
+
+  test('새로고침 뒤 보유 화면을 거치지 않고 #/deck로 바로 들어가도 로딩이 끝난다', async ({
+    page,
+  }) => {
+    // 덱 화면은 목표가 있어야 보유 데이터를 기다린다
+    await page.goto('./#/goal');
+    await page.getByRole('button', { name: '새 목표' }).first().click();
+    const goal = page.getByRole('dialog', { name: '새 목표' });
+    await goal.getByLabel('대회').selectOption('cm39');
+    await goal.getByLabel('이름').fill('한신');
+    await goal.getByRole('button', { name: '저장' }).click();
+    await expect(page.getByTestId('goal-chip')).toContainText('한신');
+
+    // 새로고침 후 첫 화면을 덱으로(보유 selector를 처음 읽는 곳이 ready)
+    await page.goto('./#/deck');
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1, name: '인자작 덱' })).toBeVisible();
+    // 보유가 없어도 추천 결과(덱 그룹)가 나오면 로딩이 끝난 것
+    await expect(page.getByRole('group', { name: /^추천 덱/ })).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  });
 });

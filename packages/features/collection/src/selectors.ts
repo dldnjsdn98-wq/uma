@@ -34,8 +34,15 @@ function rarityOf(id: string): number | undefined {
 }
 
 export const ownership = {
-  /** 저장된 보유 목록과 카탈로그를 모두 불러왔는지 */
-  ready: computed(() => store.loaded.value && collectionData.value !== null),
+  /**
+   * 저장된 보유 목록과 카탈로그를 모두 불러왔는지. 처음 읽을 때 카탈로그 불러오기를 시작한다
+   * (다른 조회 없이 ready부터 기다리는 화면도 끝나게). 앱 시작 때도 setup이 미리 불러온다.
+   */
+  ready: computed(() => {
+    const loaded = collectionData.value !== null;
+    if (!loaded) void loadCollectionData().catch(() => undefined);
+    return store.loaded.value && loaded;
+  }),
   /** 육성 카드 보유 */
   hasCard(id: string): boolean {
     return cardSet.value.has(String(id));
