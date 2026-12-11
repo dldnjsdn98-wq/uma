@@ -1,7 +1,7 @@
 /**
  * 설정 > 정보에 보이는 데이터 출처·오픈소스 라이선스 모음(T01 결정, T18).
  *
- * 출처 목록은 데이터 파일의 `meta.sources`를 묶어 적은 것이다. `about.test.ts`가
+ * 출처 목록은 데이터 파일의 `sources`(파일 meta와 항목별 근거)를 묶어 적은 것이다. `about.test.ts`가
  * `packages/data/generated`의 모든 출처가 아래 묶음 중 하나에 들어가는지, 확인일이 최신 값과 같은지 검사하므로
  * 데이터를 다시 수집하면 테스트가 알려 준다.
  */
@@ -50,7 +50,13 @@ export const DATA_SOURCES: readonly DataSourceGroup[] = [
     name: '사용자 시트 「말딸 미래시 계산기」',
     use: '미래시 수입원·계산 기준',
     checkedAt: '2026-12-10',
-    match: /사용자 시트/,
+    match: /사용자 시트|미래시 계산기/,
+  },
+  {
+    name: '시트가 인용한 공략·위키',
+    use: 'GameWith·kamigame·wikiru 등, 미래시 항목별 근거',
+    checkedAt: null,
+    match: /^시트 출처$/,
   },
   {
     name: '카카오게임즈 공식 안내',
@@ -85,11 +91,18 @@ export interface LibraryLicense {
 export const LIBRARY_LICENSES: readonly LibraryLicense[] = [
   { name: 'Preact', license: 'MIT', path: 'licenses/preact.txt' },
   { name: '@preact/signals', license: 'MIT', path: 'licenses/preact-signals.txt' },
+  { name: '@preact/signals-core', license: 'MIT', path: 'licenses/preact-signals-core.txt' },
   { name: 'Lucide', license: 'ISC', path: 'licenses/lucide.txt' },
   { name: 'Zod', license: 'MIT', path: 'licenses/zod.txt' },
   { name: 'idb', license: 'ISC', path: 'licenses/idb.txt' },
   { name: 'fflate', license: 'MIT', path: 'licenses/fflate.txt' },
-  { name: 'Electron', license: 'MIT', path: 'licenses/electron.txt', only: 'desktop' },
+  // Chromium 등 번들 구성 요소 고지는 electron-builder가 설치 폴더에 LICENSES.chromium.html로 함께 넣는다
+  {
+    name: 'Electron(Chromium 포함)',
+    license: 'MIT',
+    path: 'licenses/electron.txt',
+    only: 'desktop',
+  },
   {
     name: 'electron-updater',
     license: 'MIT',

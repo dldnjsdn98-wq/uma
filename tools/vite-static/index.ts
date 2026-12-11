@@ -1,4 +1,4 @@
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, realpathSync, statSync } from 'node:fs';
 import { cp } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +23,11 @@ export const STATIC_MOUNTS = [
  * 원본은 @uma/workers의 의존성(pnpm 링크) 안에 있다. `@uma/workers/ocr`가 `assets/ocr/`를 쓴다.
  */
 const WORKERS_NM = join(ROOT, 'packages/workers/node_modules');
+/** pnpm 링크를 따라간 실제 패키지 폴더 옆의 파일(그 패키지의 의존성). 없으면 원래 경로 기준 */
+function siblingPackageFile(linkedPkg: string, rel: string): string {
+  const pkg = join(ROOT, linkedPkg);
+  return join(existsSync(pkg) ? realpathSync(pkg) : pkg, '..', rel);
+}
 const TESS_CORE = join(WORKERS_NM, 'tesseract.js-core');
 export const STATIC_FILES: readonly { url: string; file: string }[] = [
   { url: 'assets/ocr/worker.min.js', file: join(WORKERS_NM, 'tesseract.js/dist/worker.min.js') },
@@ -50,6 +55,14 @@ export const STATIC_FILES: readonly { url: string; file: string }[] = [
       ['capacitor', 'apps/android/node_modules/@capacitor/core/LICENSE'],
     ] as const
   ).map(([name, file]) => ({ url: `assets/licenses/${name}.txt`, file: join(ROOT, file) })),
+  // signals가 번들에 함께 넣는 의존성(pnpm 실제 위치의 형제 폴더)
+  {
+    url: 'assets/licenses/preact-signals-core.txt',
+    file: siblingPackageFile(
+      'packages/runtime/node_modules/@preact/signals',
+      'signals-core/LICENSE',
+    ),
+  },
 ];
 
 const TYPES: Record<string, string> = {
