@@ -167,6 +167,7 @@
 | `createPooledOrbMatcher(cv, params?)`, `createLshIndex(data, rows, opts?)`, `hamming` | `FeatureMatcher` | 실시간용 ORB(템플릿 LSH 색인, 위치 = homography 투영 중심). T03 `createOrbMatcher`는 그대로 | 구현 |
 | `binarizeForOcr(img, targetHeight?)`, `regionSignature(img)`, `signatureDiff`, `signatureMaxDiff`, `barFill(img)`, `meanColor(img)` | | 글자 영역 이진화(Otsu, 배경 흰색), 영역 서명(바뀐 때만 다시 읽기), 체력 막대 채움 %(T15) | 변경 예정(T15) |
 | `createFrameAnalyzer({ matcher, templates, keep? }) => FrameAnalyzer`, `FrameInfo`, `IngestOptions`, `MIN_GAME_WIDTH` | `ingest`·`match`·`limitBreaks`·`factorCards`·`factorNames`·`crop`·`release`·`reset({ keepCalibration? })` | 프레임 분석기(Worker·Node 공용, T04). 프로필은 `resolveProfile`, 위치 보정값은 같은 소스 동안 재사용 | 구현 |
+| `pillarCandidates(area, aspect?)`, `edgeContrast(img, rect)`, `PILLAR_MIN_ASPECT`, `IngestOptions.areaCandidates` | | 넓은 화면(폭/높이 > 0.7, 폴더블 펼침·태블릿)에서 게임이 가운데 9:16 UI를 그리고 좌우를 배경 아트로 채울 때: 가운데 기둥(높이 × 0.5625, 가로 ±3%)과 외부 후보(T19)를 판정 점수·기준 띠·경계 대비로 겨뤄 고르고, 이긴 영역은 같은 소스 동안 고정(연속 12프레임 실패 시 해제, 새 세션에서 해제). 기둥 탐색 실패 후 4프레임 쉼 | 구현 |
 | `resolveProfile(profiles, w, h)`, `adaptRect(rect, anchor, from, to)`, `adaptLayout(layout, from, to)` | `=> ScreenProfile \| null` | 화면비 전체 커버(T04): `adapt` 프로필을 대상 비율로 기준점 계산, 그 비율에 맞는 프로필 화면은 예외로 앞에(맞지 않으면 기준점 레이아웃). `adapt`가 없으면 예전 `selectProfile` | 구현 |
 | `searchProbe(img, area, probe, match, search?)`, `DEFAULT_PROBE_SEARCH`, `MAX_PROBE_SEARCH`, `findLandmark`, `calibrateLayout`, `applyCalibration`, `Calibration` | | 위치 오차 흡수: 탐침 주변 탐색(세로 ±2%·0.5%, 가로 ±1%, 탐침당 최대 45곳), 기준 띠로 배율·오프셋 보정(y' = s·y + o) | 구현 |
 
