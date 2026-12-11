@@ -61,13 +61,21 @@ export const DEFAULT_MATCH_PARAMS: MatchParams = Object.freeze({
 export function photoMatchPlan(
   width: number,
   height: number,
-): { scale: number; width: number; height: number; params: Partial<MatchParams> } {
+): {
+  scale: number;
+  width: number;
+  height: number;
+  /** 크기 조정 뒤 좌표의 게임 열 폭(미해방 띠 찾기에 쓴다) */
+  gameWidth: number;
+  params: Partial<MatchParams>;
+} {
   const scale = photoMatchScale(width, height);
   const w = Math.round(width * scale);
   return {
     scale,
     width: w,
     height: Math.max(1, Math.round(height * scale)),
+    gameWidth: Math.min(width, (height * 9) / 16) * scale,
     params: {
       maxWidth: Math.max(w, DEFAULT_MATCH_PARAMS.maxWidth),
       groupRadius: DEFAULT_MATCH_PARAMS.groupRadius * Math.max(1, scale),

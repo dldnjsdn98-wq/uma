@@ -26,6 +26,11 @@ export interface MatchOwnershipArgs {
    * groupRadius(같은 위치로 묶는 거리, 키운 배율만큼)를 준다.
    */
   params?: Partial<MatchParams>;
+  /**
+   * 육성 우마무스메 목록의 「미해방」 구분 띠 아래를 빼고 대조한다(띠 폭은 이 게임 열 폭 기준).
+   * 서포트에는 쓰지 않는다.
+   */
+  stopAtUnreleased?: { gameWidth: number };
 }
 
 export interface MatchOwnershipResult {
@@ -35,6 +40,8 @@ export interface MatchOwnershipResult {
   keypoints: number;
   /** 이번 요청에서 템플릿을 네트워크로 받았는지(캐시·메모리면 false) */
   templatesDownloaded: boolean;
+  /** 미해방 띠를 찾아 그 아래를 뺐으면 띠 윗변 y(입력 좌표), 아니면 null */
+  cutAt?: number | null;
 }
 
 /** 진행률: 엔진 준비 → 템플릿 → 대조(done/total) */

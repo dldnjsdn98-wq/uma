@@ -188,7 +188,13 @@ export async function run(): Promise<void> {
       const prepared = await preparePhoto(p.source, p.crop);
       const r = await visionWorker().call(
         'matchOwnership',
-        { image: prepared.image, kind: kind.value, assetBase, params: prepared.params },
+        {
+          image: prepared.image,
+          kind: kind.value,
+          assetBase,
+          params: prepared.params,
+          stopAtUnreleased: { gameWidth: prepared.gameWidth },
+        },
         {
           signal: signal_,
           transfer: [prepared.image.data.buffer as ArrayBuffer],

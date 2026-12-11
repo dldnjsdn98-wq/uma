@@ -1,7 +1,7 @@
 /**
  * 사진 보유 등록(IMP-01)을 실기기 프레임(갤럭시 폴드, fixtures/capture/fold, 사용자 승인)으로 검사한다.
  * 정답: fixtures/golden/vision-fold-photo.json(합의 + 프레임 확인, 만든 방법은 파일 meta).
- * 사진 등록과 같은 경로: 원본 → photoMatchPlan(게임 열 폭 기준 배율) → ORB 대조.
+ * 사진 등록과 같은 경로: 원본 → photoMatchPlan(게임 열 폭 기준 배율) → (육성 우마무스메) 미해방 띠 아래 제외 → ORB 대조.
  * 기본은 펼친 화면 보유 말 1장만 돈다(장당 수십 초). 전부와 예전 방식(1배) 비교표: VISION_FOLD=1
  */
 import fs from 'node:fs';
@@ -9,7 +9,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createOrbMatcher, photoMatchPlan, resizeRgba, type OpenCv } from '@uma/vision';
+import {
+  createOrbMatcher,
+  cutAboveUnreleased,
+  photoMatchPlan,
+  resizeRgba,
+  type OpenCv,
+} from '@uma/vision';
 import { loadCvForTest, readTemplatesForTest } from './support.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -46,8 +52,10 @@ async function load(name: string) {
 async function score(name: string, t: FrameTruth, mode: 'plan' | 'legacy') {
   const img = await load(name);
   const plan = photoMatchPlan(img.width, img.height);
-  const input =
-    mode === 'plan' && plan.scale !== 1 ? resizeRgba(img, plan.width, plan.height) : img;
+  let input = mode === 'plan' && plan.scale !== 1 ? resizeRgba(img, plan.width, plan.height) : img;
+  // 사진 등록과 같이: 육성 우마무스메는 미해방 띠 아래를 뺀다
+  if (mode === 'plan' && t.kind === 'cards')
+    input = cutAboveUnreleased(input, plan.gameWidth).image;
   const t0 = Date.now();
   const r = await createOrbMatcher(cv).match(
     input,

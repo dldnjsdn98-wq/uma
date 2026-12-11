@@ -23,12 +23,14 @@ describe('photoMatchPlan', () => {
       scale: 1,
       width: 1080,
       height: 2520,
+      gameWidth: 1080,
       params: { maxWidth: 1100, groupRadius: 35 },
     });
   });
   it('넓은 화면은 키운 폭을 줄이지 않고 묶음 거리도 같은 배율로', () => {
     const p = photoMatchPlan(1080, 1200);
     expect(p.width).toBe(1600);
+    expect(p.gameWidth).toBeCloseTo(1000, 6);
     expect(p.params.maxWidth).toBe(1600);
     expect(p.params.groupRadius).toBeCloseTo(35 * (1000 / 675), 6);
   });

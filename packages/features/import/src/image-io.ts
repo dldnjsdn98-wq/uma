@@ -33,6 +33,8 @@ export interface PreparedPhoto {
   bitmap: ImageBitmap;
   /** 대조 파라미터: 키운 폭은 줄이지 않고, 묶음 거리는 원본 기준(35px)을 유지 */
   params: Partial<MatchParams>;
+  /** 이 이미지 좌표의 게임 열 폭(미해방 띠 찾기) */
+  gameWidth: number;
 }
 
 /** 자르기 → 대조 배율(photoMatchScale)로 크기 조정 → RGBA. 배율 계산은 자르기 전 크기로 */
@@ -50,7 +52,12 @@ export async function preparePhoto(src: ImageBitmap, crop: PhotoCrop): Promise<P
   ctx.drawImage(src, 0, sy, src.width, sh, 0, 0, w, h);
   const data = ctx.getImageData(0, 0, w, h);
   const bitmap = await createImageBitmap(c);
-  return { image: { width: w, height: h, data: data.data }, bitmap, params: plan.params };
+  return {
+    image: { width: w, height: h, data: data.data },
+    bitmap,
+    params: plan.params,
+    gameWidth: plan.gameWidth,
+  };
 }
 
 /** 클립보드 붙여넣기에서 이미지 파일만 */
