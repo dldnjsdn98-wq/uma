@@ -34,10 +34,30 @@ export type GuidesManifest = z.infer<typeof GuidesManifest>;
 export const GuidePace = z.enum(['escape', '1', '2', '3', '4']);
 export type GuidePace = z.infer<typeof GuidePace>;
 
-/** 스킬 참조. 이름은 원문 표기, id는 스킬 데이터와 맞춘 값(못 맞추면 null — 표시만 하고 지정에서는 뺀다) */
+/**
+ * 스킬 분류 참조(v3): 공략글의 "초반 가속", "힐 스킬"처럼 특정 스킬이 아닌 묶음.
+ * - early-accel: 초반(0~1/6 구간)에 발동하는 가속 스킬
+ * - heal: 회복 스킬
+ * 목표 프로필의 스킬 분류로 실제 스킬 목록에 펼친다(`@uma/domain/guides`의 expandSkillRefs).
+ */
+export const GuideSkillCategory = z.enum(['early-accel', 'heal']);
+export type GuideSkillCategory = z.infer<typeof GuideSkillCategory>;
+
+/**
+ * 스킬 참조. 이름은 원문 표기, id는 스킬 데이터와 맞춘 값(못 맞추면 null — 표시만 하고 지정에서는 뺀다).
+ * category가 있으면 분류 참조다(이때 id는 null). 필수(required)에 넣으면 목표 필수에는 들어가지 않고
+ * 우선순위에서만 펼쳐진다.
+ */
 export const GuideSkillRef = z
-  .object({ id: NumericId.nullable(), name: z.string().min(1) })
-  .strict();
+  .object({
+    id: NumericId.nullable(),
+    name: z.string().min(1),
+    category: GuideSkillCategory.optional(),
+  })
+  .strict()
+  .refine((r) => r.category == null || r.id == null, {
+    message: '분류 참조(category)는 id를 null로 둔다',
+  });
 export type GuideSkillRef = z.infer<typeof GuideSkillRef>;
 
 /** 원문·참고 링크 */
