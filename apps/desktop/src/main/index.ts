@@ -56,8 +56,10 @@ const rendererRoot = join(__dirname, '../renderer');
 
 // ── 폴더: Chromium이 저장소를 열기 전에 정한다 ──────────────────────────────
 // 기본 폴더는 ASCII 이름으로 고정(패키지 이름 "@uma/desktop"이 폴더 이름이 되지 않게).
-// 개발 실행은 설치본과 데이터를 섞지 않는다.
-const baseDir = join(app.getPath('appData'), app.isPackaged ? 'uma-gongbang' : 'uma-gongbang-dev');
+// 개발 실행은 설치본과 데이터를 섞지 않는다. 개발 실행만 UMA_DEV_BASE_DIR로 폴더를 바꿀 수 있다(e2e가 빈 임시 프로필로 돌 때).
+const devBaseDir = !app.isPackaged ? process.env['UMA_DEV_BASE_DIR'] || '' : '';
+const baseDir =
+  devBaseDir || join(app.getPath('appData'), app.isPackaged ? 'uma-gongbang' : 'uma-gongbang-dev');
 const configFile = join(baseDir, CONFIG_FILE);
 let config: DesktopConfig = loadConfig(configFile);
 const resolved = resolveDataDir(baseDir, config);

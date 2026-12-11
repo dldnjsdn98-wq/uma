@@ -15,7 +15,12 @@ test.beforeAll(async () => {
   app = await electron.launch({
     executablePath: electronPath,
     args: [appDir, ...(process.env.CI ? ['--no-sandbox'] : [])],
-    env: { ...process.env, ELECTRON_RENDERER_URL: '' },
+    // 개발자의 개발 프로필을 건드리지 않게 빈 임시 프로필로 돈다
+    env: {
+      ...process.env,
+      ELECTRON_RENDERER_URL: '',
+      UMA_DEV_BASE_DIR: mkdtempSync(join(tmpdir(), 'uma-e2e-profile-')),
+    },
   });
 });
 

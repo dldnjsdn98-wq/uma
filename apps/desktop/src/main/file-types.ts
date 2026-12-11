@@ -10,6 +10,7 @@ const TYPES: Readonly<Record<string, string>> = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.avif': 'image/avif',
   '.gif': 'image/gif',
   '.bmp': 'image/bmp',
   '.json': 'application/json',
@@ -18,6 +19,8 @@ const TYPES: Readonly<Record<string, string>> = {
   '.txt': 'text/plain',
   '.webm': 'video/webm',
   '.mp4': 'video/mp4',
+  '.mov': 'video/quicktime',
+  '.mkv': 'video/x-matroska',
 };
 
 export function fileTypeOf(name: string): string {
