@@ -7,6 +7,7 @@
     <string name="capture_channel">화면 읽기</string>
     <string name="capture_running">게임 화면을 읽는 중</string>
     <string name="capture_stop">중지</string>
+    <string name="capture_show_bubble">버블 띄우기</string>
     <string name="general_channel">알림</string>
     <string name="overlay_bubble">인자 공방 버블</string>
     <string name="overlay_move">패널 옮기기</string>

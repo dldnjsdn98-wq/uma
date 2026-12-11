@@ -7,11 +7,16 @@ const thumb = (empty = false) => ({
   toDataURL: () => 'data:image/png;base64,AA',
 });
 
-function setup(sources: DesktopSourceLike[]) {
+function setup(sources: DesktopSourceLike[] | (() => DesktopSourceLike[])) {
   let remembered: string | undefined = 'umamusume';
   let t = 0;
+  let calls = 0;
   const svc = createCaptureService({
-    getSources: async () => sources,
+    getSources: async () => {
+      calls++;
+      return typeof sources === 'function' ? sources() : sources;
+    },
+    retryDelayMs: 0,
     remembered: () => remembered,
     remember: (n) => (remembered = n),
     grantTtlMs: 1000,
@@ -23,6 +28,9 @@ function setup(sources: DesktopSourceLike[]) {
       return remembered;
     },
     tick: (ms: number) => (t += ms),
+    get calls() {
+      return calls;
+    },
   };
 }
 
@@ -67,6 +75,35 @@ describe('게임 창 캡처 서비스', () => {
     expect(await s.svc.take()).toBeNull();
     s.svc.forget();
     expect(s.svc.remembered()).toBeNull();
+  });
+
+  it('나열이 가끔 빈 목록이어도(X11·가상 화면) 목록에서 고른 창은 허락이 흔들리지 않는다', async () => {
+    // 실제 Xvfb에서 getSources가 [] 와 [화면]을 번갈아 돌려줬다(e2e 간헐 실패의 원인)
+    let n = 0;
+    const flaky = () => (n++ % 2 === 0 ? [] : [{ id: 'screen:400:0', name: 'Entire screen' }]);
+    const s = setup(flaky);
+    const list = await s.svc.list(); // 빈 목록이면 다시 묻는다
+    expect(list.map((x) => x.id)).toEqual(['screen:400:0']);
+    const before = s.calls;
+    expect(await s.svc.select('screen:400:0')).toBe(true); // 최근 목록에서 찾음(다시 나열 안 함)
+    expect((await s.svc.take())?.id).toBe('screen:400:0'); // 고를 때 얻은 객체를 그대로
+    expect(s.calls).toBe(before);
+  });
+
+  it('최근 목록이 오래됐거나 없으면 다시 나열해 확인하고, 목록에 없는 창은 거부', async () => {
+    const s = setup(sources);
+    expect(await s.svc.select('window:11:0')).toBe(true); // 목록 없이 바로 고름 → 나열해 확인
+    expect(s.calls).toBe(1);
+    await s.svc.list();
+    s.tick(61_000);
+    const before = s.calls;
+    expect(await s.svc.select('window:12:0')).toBe(true);
+    expect(s.calls).toBe(before + 1);
+    expect(await s.svc.select('window:nope')).toBe(false);
+    // 계속 비어 있으면 몇 번만 묻고 포기한다
+    const empty = setup([]);
+    expect(await empty.svc.list()).toEqual([]);
+    expect(empty.calls).toBe(3);
   });
 
   it('설정 파일의 창 이름 검증', () => {

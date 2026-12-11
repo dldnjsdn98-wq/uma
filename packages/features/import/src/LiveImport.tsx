@@ -26,7 +26,9 @@ import {
   Tabs,
   toast,
 } from '@uma/ui';
+import { appSettings } from '@uma/feature-shell/selectors';
 import { catalog } from './catalog.ts';
+import { diagText } from './diag.ts';
 import {
   chooseCandidate,
   editFactor,
@@ -53,6 +55,7 @@ import {
   ended,
   frames,
   lastMs,
+  lastFrame,
   live,
   manualArea,
   pauseLive,
@@ -302,6 +305,8 @@ function Toolbar() {
 
 function Status() {
   const s = session.value;
+  // 개발용 진단: 안드로이드 + 설정 '개발 중 기능'일 때만(폰 프로필 보정용)
+  const showDiag = usePlatform().kind === 'android' && appSettings.value.showPreview;
   const kind = screenKind.value;
   if (!s)
     return (
@@ -321,6 +326,9 @@ function Status() {
       <div class="import-live__state" role="status">
         <strong>{paused.value ? m.live.paused : kind ? m.live.kinds[kind] : m.live.waiting}</strong>
         <span class="uma-stat__hint">{m.live.frames(frames.value, lastMs.value)}</span>
+        {showDiag && lastFrame.value && (
+          <span class="uma-stat__hint uma-num">{diagText(lastFrame.value)}</span>
+        )}
         {ended.value === 'ended' && s.source.kind === 'video' && (
           <Badge tone="ok">{m.live.videoDone}</Badge>
         )}

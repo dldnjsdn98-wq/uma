@@ -3,12 +3,24 @@ import { assetUrl } from '@uma/assets';
 import type { CatalogView } from '@uma/data';
 import { ASSET_BASE } from '@uma/runtime';
 import type { GuideDeckPreset, GuideSkillRef } from '@uma/schema/data';
-import { Badge, Button, Chip, ChipGroup, Drawer, HelpIcon, Icon, ImageCard } from '@uma/ui';
+import {
+  Badge,
+  Button,
+  Chip,
+  ChipGroup,
+  Drawer,
+  HelpIcon,
+  Icon,
+  ImageCard,
+  Stat,
+  StatRow,
+} from '@uma/ui';
 import { ownership } from '@uma/feature-collection/selectors';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { canDesignDeck, canSetGoal, designDeckFrom, setGoalFrom } from './actions.ts';
 import { deckRequest, type GuideItem } from './model.ts';
 import { m } from './messages.ts';
+import { itemTargets, STAT_KEYS } from '@uma/domain/guides';
 
 export interface GuideDrawerProps {
   item: GuideItem | null;
@@ -18,6 +30,51 @@ export interface GuideDrawerProps {
   /** 항목 제목: 주자 이름 또는 '선행 공통' */
   title: (item: GuideItem) => string;
   onClose: () => void;
+}
+
+/** 공략 목표 값(v3): 있을 때만 숫자 한 줄 + 우선순위 */
+function Targets({ item }: { item: GuideItem }) {
+  const t = itemTargets(item);
+  const stats = STAT_KEYS.filter((k) => t.stats[k] != null);
+  const priority = item.runner?.priority.length ? item.runner.priority : item.group.priority;
+  if (!stats.length && t.staminaCut == null && t.accelMin == null && !priority.length) return null;
+  return (
+    <>
+      {(stats.length > 0 || t.staminaCut != null || t.accelMin != null) && (
+        <section aria-label={m.targets.title}>
+          <StatRow>
+            {stats.map((k) => (
+              <Stat key={k} label={m.targets.stats[k]} value={t.stats[k]} />
+            ))}
+            {t.staminaCut != null && (
+              <Stat
+                label={m.targets.staminaCut}
+                value={t.staminaCut}
+                hint={m.targets.staminaCutHint}
+                accent
+              />
+            )}
+            {t.accelMin != null && (
+              <Stat label={m.targets.accelMin} value={t.accelMin} unit={m.targets.countUnit} />
+            )}
+          </StatRow>
+        </section>
+      )}
+      {priority.length > 0 && (
+        <section>
+          <h3>{m.targets.priority}</h3>
+          <ol class="guides-list" data-testid="guide-priority">
+            {priority.map((s, i) => (
+              <li key={`${i}-${s.name}`}>
+                {s.name}
+                {s.id == null && <span class="uma-muted"> ({m.targets.unresolvedShort})</span>}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+    </>
+  );
 }
 
 function Skills({ label, list }: { label: string; list: readonly GuideSkillRef[] }) {
@@ -172,6 +229,7 @@ export function GuideDrawer({ item, catalog, eventName, title, onClose }: GuideD
               )}
             </section>
           )}
+          <Targets item={item} />
           <Skills label={m.detail.required} list={item.group.required} />
           <Skills label={m.detail.recommended} list={item.group.recommended} />
           <Skills label={m.detail.conditional} list={item.group.conditional} />
