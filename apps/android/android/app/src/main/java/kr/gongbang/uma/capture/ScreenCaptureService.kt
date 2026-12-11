@@ -127,6 +127,8 @@ class ScreenCaptureService : Service() {
             h,
         )
         scheduleKeepAlive()
+        // 캡처 중에는 버블을 띄워 둔다(발견 0건이어도). 허락 창에서 시스템이 버블을 떼어 냈으면 다시 만든다
+        Handler(mainLooper).post { OverlayController.show(this) }
     }
 
     private fun screenSize(): Pair<Int, Int> {

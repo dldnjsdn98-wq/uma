@@ -624,6 +624,9 @@ importers:
       '@uma/feature-collection':
         specifier: workspace:*
         version: link:../collection
+      '@uma/feature-shell':
+        specifier: workspace:*
+        version: link:../shell
       '@uma/runtime':
         specifier: workspace:*
         version: link:../../runtime
