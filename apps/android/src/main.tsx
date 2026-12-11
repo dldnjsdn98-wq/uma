@@ -5,12 +5,18 @@
  */
 import { render } from 'preact';
 import { bootstrap } from '@uma/app';
-import { createAndroidPlatform, createWebPlatform, type AndroidBridge } from '@uma/platform';
+import {
+  createAndroidOcr,
+  createAndroidPlatform,
+  createWebPlatform,
+  type AndroidBridge,
+} from '@uma/platform';
 import { DEFAULT_THEME_ID, getTheme, installFonts, installTheme } from '@uma/ui';
 import '@uma/ui/styles.css';
 import { createNativeBridge, isNativeAndroid } from './native.ts';
 import { SetupScreen, needsSetup } from './setup/SetupScreen.tsx';
-import { isPanelToApp } from './overlay/protocol.ts';
+import { setOcrProvider } from '@uma/workers/ocr';
+import { wireBubble } from './bubble.ts';
 
 const root = document.getElementById('app')!;
 /** 권한 안내 화면 주소(공용 라우터보다 먼저 가로챈다) */
@@ -53,12 +59,11 @@ async function main() {
     return;
   }
   const bridge = await createNativeBridge();
-  const platform = createAndroidPlatform(bridge);
+  const platform = wireBubble(bridge, createAndroidPlatform(bridge));
 
-  // 패널의 [점검] → 권한 안내 화면으로
-  bridge.overlay.onMessage((m) => {
-    if (isPanelToApp(m) && m.type === 'open-setup') location.hash = SETUP_HASH;
-  });
+  // OCR은 앱 주입(T19 결정): 기능 코드의 ocrEngine()이 tesseract 대신 기기 안 ML Kit를 쓴다
+  const ocr = createAndroidOcr(bridge);
+  setOcrProvider(() => ocr);
   window.addEventListener('hashchange', () => {
     if (location.hash === SETUP_HASH) location.reload();
   });

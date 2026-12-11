@@ -135,48 +135,45 @@ describe('createAndroidPlatform', () => {
   });
 });
 
-describe('overlay(임시 계약)', () => {
-  it('open: 버블을 띄우고 패널을 펼쳐 페이지를 보낸다. 권한이 없으면 false', async () => {
+describe('overlay(Platform.overlay, 버블 + 패널)', () => {
+  it('open: 버블을 띄우고 클릭 통과를 맞춘 뒤 패널을 펼친다. 권한이 없으면 false', async () => {
     const b = fakeBridge();
     const p = createAndroidPlatform(b);
-    expect(await p.overlay.open('/training/overlay', { opacity: 0.8 })).toBe(true);
-    expect(b.overlay.setOpacity).toHaveBeenCalledWith(0.8);
+    expect(p.has('overlayWindow')).toBe(true);
+    expect(await p.overlay!.open('training', { clickThrough: true })).toBe(true);
+    expect(b.overlay.setClickThrough).toHaveBeenCalledWith(true);
     expect(b.overlay.setExpanded).toHaveBeenCalledWith(true);
-    expect(b.overlay.post).toHaveBeenCalledWith({ type: 'route', route: '/training/overlay' });
     const denied = createAndroidPlatform(fakeBridge({ overlayPermitted: false }));
-    expect(await denied.overlay.open('/x')).toBe(false);
+    expect(await denied.overlay!.open('training')).toBe(false);
   });
 
-  it('publish: 지금 페이지에만 보내고, 패널이 ready를 보내면 페이지와 마지막 데이터를 다시 보낸다', async () => {
+  it('publish는 바로 보내고, 패널이 ready를 보내면 마지막 값을 다시 보낸다', async () => {
     const b = fakeBridge();
     const p = createAndroidPlatform(b);
-    await p.overlay.publish('/a', { n: 1 }); // 아직 열지 않음 → 보내지 않고 기억
-    expect(b.overlay.post).not.toHaveBeenCalled();
-    await p.overlay.open('/a');
-    expect(b.overlay.post).toHaveBeenLastCalledWith({ type: 'data', page: '/a', data: { n: 1 } });
-    await p.overlay.publish('/b', 2);
-    expect(b.overlay.post).not.toHaveBeenCalledWith({ type: 'data', page: '/b', data: 2 });
+    p.overlay!.publish('training', { n: 1 });
+    p.overlay!.publish('training', { n: 2 });
+    expect(b.overlay.post).toHaveBeenLastCalledWith({
+      type: 'data',
+      page: 'training',
+      data: { n: 2 },
+    });
     b.overlay.post.mockClear();
     panelMsg!({ type: 'ready' });
-    await new Promise((r) => setTimeout(r, 0));
+    panelMsg!({ type: 'other' });
     expect(b.overlay.post.mock.calls.map((c) => c[0])).toEqual([
-      { type: 'route', route: '/a' },
-      { type: 'data', page: '/a', data: { n: 1 } },
+      { type: 'data', page: 'training', data: { n: 2 } },
     ]);
   });
 
-  it('onState는 페이지를 붙여 알리고, close는 버블을 내린다', async () => {
+  it('onState는 open = 버블 표시로 알리고, close는 버블을 내린다', async () => {
     const b = fakeBridge();
     const p = createAndroidPlatform(b);
     const seen: unknown[] = [];
-    p.overlay.onState((s) => seen.push(s));
-    await p.overlay.open('/a');
-    stateCb!({ permitted: true, shown: true, expanded: true, clickThrough: false });
-    await p.overlay.setClickThrough(true);
-    expect(b.overlay.setClickThrough).toHaveBeenCalledWith(true);
-    await p.overlay.close();
+    p.overlay!.onState((s) => seen.push(s));
+    stateCb!({ permitted: true, shown: true, expanded: false, clickThrough: true });
+    await p.overlay!.close();
     expect(b.overlay.hide).toHaveBeenCalled();
-    expect(seen).toEqual([{ open: true, expanded: true, clickThrough: false, page: '/a' }]);
+    expect(seen).toEqual([{ open: true, clickThrough: true }]);
   });
 });
 

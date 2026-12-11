@@ -1,6 +1,7 @@
 package kr.gongbang.uma
 
 import android.os.Bundle
+import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import com.getcapacitor.BridgeActivity
 import kr.gongbang.uma.capture.ScreenCapturePlugin
@@ -20,5 +21,7 @@ class MainActivity : BridgeActivity() {
         registerPlugin(DevicePlugin::class.java)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // 게임 화면에 있는 동안(앱이 뒤에 있어도) 인식 파이프라인이 돌도록 WebView 렌더러 우선순위를 낮추지 않는다
+        bridge?.webView?.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
     }
 }

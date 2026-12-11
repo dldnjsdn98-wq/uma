@@ -72,7 +72,13 @@ describe('sampler', () => {
 describe('profiles', () => {
   it('기본 프로필을 검증해 읽고, 틀린 형식은 거부한다', () => {
     const p = loadScreenProfiles();
-    expect(p.map((x) => x.id)).toEqual(['portrait-9x16', 'portrait-tall']);
+    expect(p.map((x) => x.id)).toEqual([
+      'portrait-9x16',
+      'portrait-tall',
+      'phone-18x9',
+      'phone-20x9',
+      'phone-21x9',
+    ]);
     expect(p[0]!.screens.map((s) => s.kind)).toContain('factor-detail');
     expect(() => loadScreenProfiles({ schemaVersion: 1, profiles: [] })).toThrow();
   });

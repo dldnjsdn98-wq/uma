@@ -17,9 +17,6 @@ export {
   createAndroidOcr,
   ANDROID_CAPTURE_DEFAULTS,
   type AndroidPlatformOptions,
-  type AndroidPlatform,
-  type PlatformOverlayDraft,
-  type OverlayStateDraft,
 } from './android.ts';
 export { streamFrameSource, DISPLAY_MEDIA_CONSTRAINTS, isCaptureCancel } from './stream-source.ts';
 

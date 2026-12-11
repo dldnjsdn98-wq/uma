@@ -75,6 +75,8 @@ object OverlayController {
 
     private fun changed() {
         onStateChange?.invoke()
+        // 패널(T15 오버레이)의 클릭 통과 단추가 지금 상태를 보이게 한다
+        postToPanel(JSONObject().put("type", "state").put("open", shown).put("clickThrough", clickThrough).toString())
     }
 
     /**
@@ -328,6 +330,9 @@ object OverlayController {
         when (type) {
             "open-app" -> openApp()
             "collapse" -> collapse()
+            // 패널 WebView 콜백 안에서 그 WebView를 없애지 않도록 다음 차례에 닫는다
+            "close" -> main.post { hide() }
+            "click-through" -> setClickThrough(JSONObject(json).optBoolean("on", false))
             else -> onPanelMessage?.invoke(json)
         }
     }
@@ -375,6 +380,7 @@ object OverlayController {
         private var downX = 0f
         private var downY = 0f
         private var dragging = false
+        private var downAt = 0L
 
         override fun onTouch(v: View, e: MotionEvent): Boolean {
             val slop = ViewConfiguration.get(v.context).scaledTouchSlop.toFloat()
@@ -385,6 +391,7 @@ object OverlayController {
                     downX = e.rawX
                     downY = e.rawY
                     dragging = false
+                    downAt = e.eventTime
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - downX
@@ -397,7 +404,10 @@ object OverlayController {
                     }
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!dragging) {
+                    if (!dragging && e.eventTime - downAt >= ViewConfiguration.getLongPressTimeout()) {
+                        // 길게 누르기: 클릭 통과 켜고 끄기(통과 중에는 패널을 누를 수 없으므로 버블로 끈다)
+                        setClickThrough(!clickThrough)
+                    } else if (!dragging) {
                         v.performClick()
                         setExpanded(!expanded)
                     } else {
