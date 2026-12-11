@@ -132,6 +132,54 @@ export interface Classification {
   layout: ScreenLayout | null;
 }
 
+/** 판정 진단(개발용): 화면 후보 하나의 탐침 결과 */
+export interface ScreenCandidate {
+  kind: ScreenKind;
+  /** 'override' = 그 비율 프로필의 예외 화면, 'base' = 기준점 모델로 옮긴 화면(또는 기준점 모델이 없는 프로필) */
+  origin: 'override' | 'base';
+  hits: number;
+  total: number;
+  /** 맞지 않은 탐침: 번호(1부터)·기대 색·실제 평균색(탐침 자리, 주변 탐색 전) */
+  misses: { index: number; want: [number, number, number] | null; got: [number, number, number] }[];
+}
+
+/**
+ * 개발용 진단: 프로필의 모든 화면 후보를 끝까지 평가해 탐침 몇 개 중 몇 개가 맞았는지와 안 맞은 탐침의 색을 돌려준다
+ * (맞은 비율 → 탐침 수 순). 판정과 같은 주변 탐색을 쓴다. 비용이 커서 진단을 켰을 때만 부른다.
+ */
+export function explainScreen(
+  img: RgbaImage,
+  area: Rect,
+  profile: ScreenProfile | null,
+  opts: { search?: ProbeSearch | false; isOverride?: (l: ScreenLayout) => boolean } = {},
+): ScreenCandidate[] {
+  if (!profile) return [];
+  const search = opts.search === undefined ? DEFAULT_PROBE_SEARCH : opts.search;
+  const out: ScreenCandidate[] = profile.screens.map((layout) => {
+    const misses: ScreenCandidate['misses'] = [];
+    layout.probes.forEach((p, i) => {
+      const ok = search
+        ? searchProbe(img, area, p, probeMatches, search) !== null
+        : probeMatches(img, area, p);
+      if (ok) return;
+      const m = regionStats(img, normRect(p.at, area)).mean;
+      misses.push({
+        index: i + 1,
+        want: p.color ? [p.color[0], p.color[1], p.color[2]] : null,
+        got: [Math.round(m[0]), Math.round(m[1]), Math.round(m[2])],
+      });
+    });
+    return {
+      kind: layout.kind,
+      origin: opts.isOverride?.(layout) ? 'override' : 'base',
+      hits: layout.probes.length - misses.length,
+      total: layout.probes.length,
+      misses,
+    };
+  });
+  return out.sort((a, b) => b.hits / b.total - a.hits / a.total || b.total - a.total);
+}
+
 /**
  * 화면 종류 판별: 탐침이 모두 맞는(주변 탐색 포함) 레이아웃 중
  * 1) 탐침이 가장 많은(가장 구체적인) 것, 2) 같으면 제자리에서 맞은 탐침이 많은 것, 3) 그래도 같으면 앞의 것.

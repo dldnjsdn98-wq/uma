@@ -17,8 +17,20 @@ import { cropRgba, resizeRgba, type Rect, type RgbaImage } from './image.ts';
 import { readLimitBreak, readLimitBreakNear, type LimitBreakRead } from './limit-break.ts';
 import type { FeatureMatcher, MatchParams, OrbTemplateView } from './orb.ts';
 import { binarizeFactorName, findFactorCards, type FactorCardHit } from './factor.ts';
-import { classifyScreen, detectGameArea, normRect } from './screen.ts';
-import { applyCalibration, calibrateLayout, resolveProfile, type Calibration } from './layout.ts';
+import {
+  classifyScreen,
+  detectGameArea,
+  explainScreen,
+  normRect,
+  type ScreenCandidate,
+} from './screen.ts';
+import {
+  applyCalibration,
+  calibrateLayout,
+  isOverrideLayout,
+  resolveProfile,
+  type Calibration,
+} from './layout.ts';
 import { estimateScroll, scrollSample, type ScrollEstimate } from './track.ts';
 import type { GrayImage } from './image.ts';
 
@@ -28,6 +40,8 @@ export interface IngestOptions {
   profiles: readonly ScreenProfile[];
   /** 사용자가 지정한 인식 영역(정규화, 프레임 기준). 없으면 자동 자르기 */
   manualArea?: NormRect | null;
+  /** 개발용 판정 진단을 FrameInfo.candidates에 담는다(비용이 커서 진단 화면에서만) */
+  diagnostics?: boolean;
 }
 
 export interface FrameInfo {
@@ -46,6 +60,8 @@ export interface FrameInfo {
    * 첫 프레임·화면이 바뀐 경우·추정 실패면 null
    */
   scroll: { dy: number; ok: boolean; error: number } | null;
+  /** 개발용 판정 진단(IngestOptions.diagnostics일 때만): 화면 후보별 탐침 결과, 맞은 비율 순 최대 4개 */
+  candidates?: ScreenCandidate[];
 }
 
 export interface FrameAnalyzer {
@@ -153,6 +169,9 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
         if (!pick || (!pick.profile && profile)) pick = cand;
       }
       const { area, profile, kind } = pick!;
+      const screenCandidates = opts.diagnostics
+        ? explainScreen(pixels, area, profile, { isOverride: isOverrideLayout }).slice(0, 4)
+        : undefined;
       // 위치 보정(기준 띠): 한 번 맞춘 값은 같은 소스(같은 영역 크기·프로필·화면 종류) 동안 재사용
       let layout = pick!.layout;
       if (layout?.landmarks?.length) {
@@ -194,6 +213,7 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
         layout,
         list,
         scroll,
+        ...(screenCandidates ? { candidates: screenCandidates } : {}),
       };
     },
     async match(id, rect, kind, params) {

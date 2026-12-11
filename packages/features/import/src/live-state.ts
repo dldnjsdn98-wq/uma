@@ -32,7 +32,7 @@ import {
   type LiveTarget,
 } from './live-review.ts';
 import { liveStore } from './live-store.ts';
-import { toFrameDiag, type FrameDiag } from './diag.ts';
+import { toFrameDiag, type FrameDiag } from '@uma/capture';
 import { ownership } from '@uma/feature-collection/selectors';
 import { m } from './messages.ts';
 
@@ -52,6 +52,8 @@ export const frames = signal(0);
 export const lastMs = signal(0);
 /** 마지막 프레임 판정 요약(개발용 진단, 숫자·이름만) */
 export const lastFrame = signal<FrameDiag | null>(null);
+/** 개발용 진단 줄을 보이는 중인지(화면이 정한다). 켜져 있을 때만 판정 진단을 계산한다 */
+export const diagEnabled = signal(false);
 export const ended = signal<'ended' | 'error' | null>(null);
 export const preview = signal<ImageBitmap | null>(null);
 /** 사용자가 지정한 인식 영역(정규화). null이면 자동 */
@@ -143,6 +145,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     recognizer: { factorNames: names },
     sampler: { fps: 3 },
     manualArea: () => manualArea.value,
+    diagnostics: () => diagEnabled.value,
     onEvent: onEvent,
     async beforeIngest(frame) {
       // 미리보기: 1초에 한 장, 폭 220 축소본(메모리에만)

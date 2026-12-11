@@ -87,6 +87,10 @@ export function adaptLayout(layout: ScreenLayout, from: number, to: number): Scr
 }
 
 const resolved = new Map<string, ScreenProfile | null>();
+/** resolveProfile이 예외(그 비율 프로필)로 앞에 둔 화면 */
+const overrideLayouts = new WeakSet<ScreenLayout>();
+/** 진단용: 이 화면이 그 비율 프로필의 예외 화면인지 */
+export const isOverrideLayout = (l: ScreenLayout): boolean => overrideLayouts.has(l);
 let resolvedFor: readonly ScreenProfile[] | null = null;
 
 /**
@@ -130,6 +134,7 @@ export function resolveProfile(
       tolerance: base.tolerance,
       screens: [...overrides.flatMap((p) => p.screens), ...adapted],
     };
+    for (const p of overrides) for (const s of p.screens) overrideLayouts.add(s);
   }
   resolved.set(key, out);
   return out;
