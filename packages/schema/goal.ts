@@ -212,6 +212,8 @@ export type GradeReason =
   | { code: 'unique' }
   /** 시나리오 전용 등 구입·인자로 얻을 수 없는 스킬 */
   | { code: 'scenario' }
+  /** 육성할 우마무스메(목표 주자)가 가진 고유·진화 스킬 */
+  | { code: 'runner' }
   | { code: 'dynamic'; keys: readonly string[] }
   | { code: 'measured'; lengths: number }
   | { code: 'estimated'; lengths: number }

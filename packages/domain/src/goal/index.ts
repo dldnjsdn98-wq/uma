@@ -75,6 +75,10 @@ export interface GoalData {
    * 필요 회복 계산의 기준 스탯(공략의 목표 스탯·스태미나 컷). 없으면 거리 구분 프리셋(REFERENCE_STATS)
    */
   referenceStats?: { stamina: number; guts: number } | null;
+  /**
+   * 목표 주자(runnerCardId) 카드가 가진 고유·진화 스킬 id. 본체 고유·진화라도 이 스킬은 얻을 수 있다고 본다
+   */
+  runnerSkillIds?: readonly string[] | null;
 }
 
 export const toPace = (p: Goal['pace']): Pace =>
@@ -278,9 +282,11 @@ export function buildGoalProfile(
   );
 
   const ctx = conditionContext(resolved.context, pace);
+  const runnerOwn = new Set(data.runnerSkillIds ?? []);
   type Draft = Omit<SkillValuation, 'grade' | 'rank' | 'reasons'> & {
     guide: boolean;
     limit: 'unique' | 'scenario' | null;
+    runner: boolean;
   };
   const drafts: Draft[] = data.skills.map((skill) => {
     const judgement = judgeSkill(skill, resolved.context, pace);
@@ -303,8 +309,9 @@ export function buildGoalProfile(
       skillId: skill.id,
       judgement: { ...judgement },
       suitable,
-      obtainable: unobtainableReason(skill) == null,
-      limit: unobtainableReason(skill),
+      obtainable: unobtainableReason(skill) == null || runnerOwn.has(skill.id),
+      limit: runnerOwn.has(skill.id) ? null : unobtainableReason(skill),
+      runner: runnerOwn.has(skill.id),
       category: skillCategory(effects, skill.harm),
       lateAccel: isLateAccel(effects, zones, course),
       recoveryPct: Math.max(0, Math.round(effects.healPct * 10) / 10),
@@ -332,7 +339,7 @@ export function buildGoalProfile(
   let rank = 0;
   const ranked = ordered.map((d) => ({ ...d, rank: rankable(d) ? ++rank : null }));
   const total = rank;
-  const skills: SkillValuation[] = ranked.map(({ guide: isGuide, limit, ...d }) => {
+  const skills: SkillValuation[] = ranked.map(({ guide: isGuide, limit, runner, ...d }) => {
     const isRequired = required.has(d.skillId);
     const isExcluded = excluded.has(d.skillId);
     let g = grade(d, isRequired, isExcluded);
@@ -346,6 +353,7 @@ export function buildGoalProfile(
         isExcluded,
         isGuide,
         limit,
+        runner,
         total,
         recovery: recovery.requiredPct,
       }),
@@ -382,6 +390,7 @@ function reasonsFor(
     isExcluded: boolean;
     isGuide: boolean;
     limit: 'unique' | 'scenario' | null;
+    runner: boolean;
     total: number;
     recovery: number;
   },
@@ -395,6 +404,7 @@ function reasonsFor(
   else if (j.verdict === 'ng') r.push({ code: 'mismatch' });
   else if (!d.suitable) r.push({ code: 'no-zone' });
   if (o.limit && !o.isRequired) r.push({ code: o.limit });
+  if (o.runner) r.push({ code: 'runner' });
   if (o.isGuide) r.push({ code: 'guide' });
   if (d.suitable) {
     if (d.confidence === 'measured') r.push({ code: 'measured', lengths: d.value });

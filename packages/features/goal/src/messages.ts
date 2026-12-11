@@ -35,6 +35,17 @@ export const m = {
     switchTo: (name: string) => `목표 바꾸기: ${name}`,
     create: '새 목표 만들기',
   },
+  runner: {
+    label: '육성할 우마무스메',
+    help: '고르면 그 카드의 고유 스킬을 얻을 수 있는 스킬로 보고, 그 주자의 공략을 먼저 써요',
+    none: '미정',
+    clear: '비우기',
+    search: '우마무스메 검색',
+    placeholder: '이름 또는 의상',
+    owned: '보유',
+    notOwned: '미보유',
+    empty: '찾는 우마무스메가 없어요',
+  },
   editor: {
     titleNew: '새 목표',
     titleEdit: '목표 수정',
@@ -173,6 +184,8 @@ export const m = {
         return '이 코스에는 발동할 구간이 없어요';
       case 'unique':
         return '본체 고유 스킬이라 그 카드로 육성할 때만 얻어요';
+      case 'runner':
+        return '육성할 우마무스메의 고유 스킬이에요';
       case 'scenario':
         return '시나리오 전용이라 구입이나 인자로 얻을 수 없어요';
       case 'dynamic':

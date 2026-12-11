@@ -236,3 +236,19 @@ describe('실측 마신차가 있는 모든 코스(T06b)', () => {
     }
   });
 });
+
+describe('최종 주자(runnerCardId)', () => {
+  it('고른 카드의 고유 스킬은 얻을 수 있는 스킬이 된다', async () => {
+    const catalog = await client.catalog();
+    const card = catalog.cards.find((c) => c.skills.unique.length > 0)!;
+    const uniqueId = card.skills.unique[0]!;
+    const without = buildGoalProfile(goal('cm39', '2'), await goalData(goal('cm39', '2')))!;
+    const g = { ...goal('cm39', '2'), runnerCardId: card.id };
+    const data = await goalData(g);
+    expect(data.runnerSkillIds).toContain(uniqueId);
+    const p = buildGoalProfile(g, data)!;
+    expect(valuationOf(without, uniqueId)?.obtainable).toBe(false);
+    expect(valuationOf(p, uniqueId)).toMatchObject({ obtainable: true });
+    expect(valuationOf(p, uniqueId)!.reasons).toContainEqual({ code: 'runner' });
+  });
+});
