@@ -115,4 +115,30 @@ describe('diagText', () => {
       '원본 720×1680 → 게임 0,0 720×1680(0.4286) · 알림 보류 3 · training-hud · phone-21x9 · 720×1680 · 영역 720×1680',
     );
   });
+
+  it('안드로이드: 네이티브 프레임 번호와 받은 수(뒤에서 처리가 밀리는지)', () => {
+    expect(
+      diagText(
+        {
+          kind: 'other',
+          profileId: 'p',
+          width: 720,
+          height: 1680,
+          area: { width: 720, height: 1680 },
+        },
+        {
+          x: 0,
+          y: 0,
+          width: 720,
+          height: 1680,
+          fullWidth: 720,
+          fullHeight: 1680,
+          seq: 120,
+          received: 58,
+        },
+      ),
+    ).toBe(
+      '원본 720×1680 → 게임 0,0 720×1680(0.4286) · 네이티브 #120 받음 58 · other · p · 720×1680 · 영역 720×1680',
+    );
+  });
 });

@@ -137,8 +137,22 @@ export function featureCount(width: number, height: number, p = DEFAULT_MATCH_PA
 const isRgba = (img: RgbaImage | GrayImage): boolean =>
   img.data.length === img.width * img.height * 4;
 
-/** 다음 작업 틈에 양보(취소 메시지를 받을 수 있게) */
-const yieldTask = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+/**
+ * 다음 작업 틈에 양보(취소 메시지를 받을 수 있게). setTimeout이 아니라 MessageChannel로 깨운다:
+ * 앱이 뒤에 있으면(안드로이드에서 게임을 앞에 둠) 브라우저가 숨은 페이지의 타이머를 1초~1분에 한 번으로 묶어,
+ * 프레임 하나에 수십 번 양보하는 매칭이 사실상 멈췄다(T19 실기기). 메시지는 타이머 제한을 받지 않는다.
+ */
+export const yieldTask = (): Promise<void> => {
+  if (typeof MessageChannel === 'undefined') return new Promise((r) => setTimeout(r, 0));
+  return new Promise((resolve) => {
+    const ch = new MessageChannel();
+    ch.port1.onmessage = () => {
+      ch.port1.close();
+      resolve();
+    };
+    ch.port2.postMessage(null);
+  });
+};
 
 const enumValue = (v: unknown): number =>
   typeof v === 'number' ? v : ((v as { value?: number } | undefined)?.value ?? 0);

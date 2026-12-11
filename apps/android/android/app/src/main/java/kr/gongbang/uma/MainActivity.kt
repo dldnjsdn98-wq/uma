@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.getcapacitor.BridgeActivity
+import kr.gongbang.uma.capture.CaptureSession
 import kr.gongbang.uma.capture.ScreenCapturePlugin
 import kr.gongbang.uma.device.DevicePlugin
 import kr.gongbang.uma.ocr.NativeOcrPlugin
@@ -27,8 +28,29 @@ class MainActivity : BridgeActivity() {
         enableEdgeToEdge()
         // 게임 화면에 있는 동안(앱이 뒤에 있어도) 인식 파이프라인이 돌도록 WebView 렌더러 우선순위를 낮추지 않는다
         bridge?.webView?.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+        keepPageVisibleWhileCapturing()
         fitWebViewToSafeArea()
         handleBackInApp()
+    }
+
+    private var onCaptureRunning: ((Boolean) -> Unit)? = null
+
+    /**
+     * 화면을 읽는 동안에는 앱이 뒤에 있어도 페이지를 '보이는 중'으로 둔다(KeepVisibleWebView).
+     * 그래야 Chromium이 뒤에 있는 페이지의 타이머를 1분에 한 번까지 묶지 않아 인식이 이어진다.
+     */
+    private fun keepPageVisibleWhileCapturing() {
+        val web = bridge?.webView as? KeepVisibleWebView ?: return
+        val l: (Boolean) -> Unit = { on -> web.post { web.keepVisible = on } }
+        onCaptureRunning = l
+        CaptureSession.addRunningListener(l)
+        web.keepVisible = CaptureSession.running
+    }
+
+    override fun onDestroy() {
+        onCaptureRunning?.let { CaptureSession.removeRunningListener(it) }
+        onCaptureRunning = null
+        super.onDestroy()
     }
 
     /**
