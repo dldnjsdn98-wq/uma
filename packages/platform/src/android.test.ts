@@ -173,7 +173,12 @@ describe('overlay(Platform.overlay, 버블 + 패널)', () => {
     stateCb!({ permitted: true, shown: true, expanded: false, clickThrough: true });
     await p.overlay!.close();
     expect(b.overlay.hide).toHaveBeenCalled();
-    expect(seen).toEqual([{ open: true, clickThrough: true }]);
+    // 패널의 닫기·버블 닫기로 네이티브가 버블을 내리면 open:false로 알린다(육성 화면 버튼이 [오버레이 열기]로 돌아간다)
+    stateCb!({ permitted: true, shown: false, expanded: false, clickThrough: true });
+    expect(seen).toEqual([
+      { open: true, clickThrough: true },
+      { open: false, clickThrough: true },
+    ]);
   });
 });
 

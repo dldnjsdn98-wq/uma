@@ -74,8 +74,20 @@ object OverlayController {
     private var clickThrough = false
     val isClickThrough: Boolean get() = clickThrough
 
+    /** 상태 변화를 듣는 쪽(OverlayPlugin 말고도: 캡처 서비스의 상시 알림이 [버블 띄우기]를 보였다 숨긴다) */
+    private val stateListeners = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+
+    fun addStateListener(l: () -> Unit) {
+        stateListeners.add(l)
+    }
+
+    fun removeStateListener(l: () -> Unit) {
+        stateListeners.remove(l)
+    }
+
     private fun changed() {
         onStateChange?.invoke()
+        stateListeners.forEach { it() }
         // 패널(T15 오버레이)의 클릭 통과 단추가 지금 상태를 보이게 한다
         postToPanel(JSONObject().put("type", "state").put("open", shown).put("clickThrough", clickThrough).toString())
     }

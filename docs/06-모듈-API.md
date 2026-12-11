@@ -58,6 +58,7 @@
 | `createAndroidPlatform(bridge, { capture? })` | `=> Platform` (`overlay` 포함) | 안드로이드(Capacitor). 능력 `notifications`·`screenCapture`·`overlayWindow`·`nativeOcr`. 파일 열기 = WebView input, 저장 = 시스템 문서 창(SAF), 알림 = 네이티브 | 구현(T19) |
 | `createAndroidOcr(bridge)` | `=> OcrEngine` | ML Kit 한국어(기기 안) → `@uma/vision` `createNativeOcr` | 구현(T19) |
 | `ANDROID_CAPTURE_DEFAULTS` | `{ maxWidth: 720, fps: 2, format: 'jpeg', quality: 90, diffThreshold: 1.5, keepAliveMs: 2000 }` | 폰 캡처 기본값(짧은 변 720px, 초당 2장, 16×16 서명 차 1.5 미만 건너뜀, 2초마다 한 장) | 구현(T19) |
+| `ANDROID_SETUP_HASH` | `'#/android-setup'` | 안드로이드 '폰 준비'(권한·캡처 점검·버블 띄우기) 화면 주소. 앱 진입점이 공용 라우터보다 먼저 가로챈다. 설정 > 폰 > 폰 준비가 이 해시로 연다 | 구현(T19) |
 | `AndroidBridge` (`@uma/platform`, `@uma/platform/android-bridge`) | `{ appVersion, os, capture, overlay, ocr, device }` | 앱(Capacitor 플러그인) ↔ 플랫폼 계약. `capture.{start, nextFrame, stop, isRunning, stats, onEnded}`, `overlay.{state, requestPermission, show, hide, setBadge, setExpanded, setClickThrough, setOpacity, post, onMessage, onState}`, `ocr.recognize`, `device.{permissions, requestNotifications, requestBatteryUnrestricted, openAppSettings, saveFile, notify}`. 그림·파일은 base64 | 구현(T19) |
 | `@uma/platform/bridge`: `DesktopBridge`, `IPC`, `BRIDGE_ARG` | 계약 | Electron preload ↔ main. T17: `packaged`, `update.*`, `folders.*`, appVersion은 main `app.getVersion()`. T10b: `folderWatch.start(cb)`(`IPC.folderWatchStart`·`Stop`·`Files`). T04: `capture.{listSources, select, remembered, forget}`, `IPC.capture*` | 구현 |
 
