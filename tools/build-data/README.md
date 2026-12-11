@@ -4,17 +4,19 @@
 
 ## 명령
 
-| 명령                                                                                | 입력                                           | 출력                                                 | 비고                                                                           |
-| ----------------------------------------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `pnpm build:data` (= `pnpm --filter @uma/build-data build`)                         | `legacy/dist/data`, `sources/`, `overrides/`   | `packages/data/generated/**`                         | 오프라인·결정적. 깨끗한 환경에서 같은 바이트                                   |
-| `pnpm --filter @uma/build-data check`                                               | 같음                                           | (비교만)                                             | 커밋된 generated가 빌드 결과와 다르면 실패. CI용                               |
-| `… snapshot -- --raw <압축본>/data/raw`                                             | 원본 압축본 `data/raw`                         | `sources/*.json`                                     | raw 갱신 때만. 결과를 커밋                                                     |
-| `… assets -- --src <압축본>/dist/assets`                                            | 카드·서포트 PNG                                | `packages/assets/images/**`, `manifest.json`         | 약 4분. 결과를 커밋                                                            |
-| `… vision -- --src <압축본>/dist/assets`                                            | 같음                                           | `packages/assets/vision/orb-*.{bin,json}`            | 결과를 커밋                                                                    |
-| `… collect -- <courses\|training-events\|skill-effects> --out <폴더>`               | 웹·legacy                                      | `--out` 초안                                         | 검토 후 `sources/`로 옮긴다                                                    |
-| `… collect -- training-events --source inven [--refresh\|--refresh-all\|--offline]` | 인벤 이벤트 선택지 검색기(캐시 `cache/inven/`) | `sources/training-events-kr/*.json` + `REPORT.md`    | 약 720건, 1.1초 간격·동시 1개. 캐시가 있으면 `--offline`으로 재현. 결과를 커밋 |
-| `… collect -- future-sheet --src <시트.xlsx>`                                       | 사용자 시트 '말딸 미래시 계산기' xlsx          | `sources/future/{income,banners}.json`, 대조 fixture | 시트 갱신 때만. 개인 메모는 넣지 않음(T14)                                     |
-| `… collect -- future-news`                                                          | umamusume.jp 공지 API(1초 간격, 캐시)          | `sources/future/news-notices.json`                   | 빌드 시점에만. 공지 본문 텍스트 앞부분만 저장                                  |
+| 명령                                                                                | 입력                                           | 출력                                                       | 비고                                                                                             |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `pnpm build:data` (= `pnpm --filter @uma/build-data build`)                         | `legacy/dist/data`, `sources/`, `overrides/`   | `packages/data/generated/**`                               | 오프라인·결정적. 깨끗한 환경에서 같은 바이트                                                     |
+| `pnpm --filter @uma/build-data check`                                               | 같음                                           | (비교만)                                                   | 커밋된 generated가 빌드 결과와 다르면 실패. CI용                                                 |
+| `… snapshot -- --raw <압축본>/data/raw`                                             | 원본 압축본 `data/raw`                         | `sources/*.json`                                           | raw 갱신 때만. 결과를 커밋                                                                       |
+| `… assets -- --src <압축본>/dist/assets`                                            | 카드·서포트 PNG                                | `packages/assets/images/**`, `manifest.json`               | 약 4분. 결과를 커밋                                                                              |
+| `… vision -- --src <압축본>/dist/assets`                                            | 같음                                           | `packages/assets/vision/orb-*.{bin,json}`                  | 결과를 커밋                                                                                      |
+| `… collect -- <courses\|training-events\|skill-effects> --out <폴더>`               | 웹·legacy                                      | `--out` 초안                                               | 검토 후 `sources/`로 옮긴다                                                                      |
+| `… collect -- training-events --source inven [--refresh\|--refresh-all\|--offline]` | 인벤 이벤트 선택지 검색기(캐시 `cache/inven/`) | `sources/training-events-kr/*.json` + `REPORT.md`          | 약 720건, 1.1초 간격·동시 1개. 캐시가 있으면 `--offline`으로 재현. 결과를 커밋                   |
+| `… collect -- utools-margins [--refresh]`                                           | u-tools 코스별 스킬 효과 페이지(각질 4종)      | `sources/utools-margins/{courseKey}.json` + `_status.json` | 2초 간격·동시 1개, 코스마다 바로 저장해 중단 후 이어받기. 원본 HTML은 저장하지 않음. 결과를 커밋 |
+| `… fit-heuristic [--out <보고서.md>]`                                               | `generated/margins/*`                          | 휴리스틱 계수 재적합 표(stdout)                            | 실측 전 코스로 최소제곱·거리 구분별·코스 하나 빼고 맞추기                                        |
+| `… collect -- future-sheet --src <시트.xlsx>`                                       | 사용자 시트 '말딸 미래시 계산기' xlsx          | `sources/future/{income,banners}.json`, 대조 fixture       | 시트 갱신 때만. 개인 메모는 넣지 않음(T14)                                                       |
+| `… collect -- future-news`                                                          | umamusume.jp 공지 API(1초 간격, 캐시)          | `sources/future/news-notices.json`                         | 빌드 시점에만. 공지 본문 텍스트 앞부분만 저장                                                    |
 
 - 원본 압축본은 저장소에 넣지 않는다(링크는 총괄·사용자에게). 저장소 밖 임시 폴더에 풀고 `data/private`는 열지 않는다.
 - `build`는 압축본 없이 돈다. 압축본이 필요한 단계(`snapshot`·`assets`·`vision`)는 결과물을 커밋한다.
@@ -22,26 +24,26 @@
 
 ## 산출물 (`packages/data/generated`)
 
-| 파일                                                                                  | 원본                                                 | 내용                                                                                 |
-| ------------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `limit-break.json`                                                                    | `sources/limit-break.json`(사람이 확인해 적는 표)    | 서포트 돌파 0~4 레벨 상한. 빌드가 서포트 563장 최대 레벨과 대조                      |
-| `cards.json`, `supports.json`, `characters.json`                                      | catalog + ko + skills + `sources/releases.json`      | 한국어 병합, id 문자열 통일, `dates{krDate,krEstimated,jpDate}`                      |
-| `skills/index.json` · `details.json` · `conditions.json`                              | skills + skill-details                               | 목록·조건 판정용 슬림 인덱스 / 효과·지속시간(지연 로딩) / 조건 키 정의               |
-| `inherited-skills.json`                                                               | inherited-skills                                     | 계승 스킬과 카드                                                                     |
-| `support-performance.json` · `-detail.json`                                           | support-performance                                  | 돌파 0~4 레벨 값만 담은 추천용 슬림본(185KB) / 레벨별 전체·고유효과·이벤트 Pt 상세본 |
-| `affinity.json`                                                                       | affinity                                             | 상성 그룹 3,037개                                                                    |
-| `factor-catalog.json` · `factor-details.json`                                         | factor-catalog · factor-details                      | 인자 분류 사전 / 인자 도감                                                           |
-| `competitions.json`                                                                   | `sources/kr-champions-meetings.json` + legacy events | 대회 44개(한국 CM 1~43 + LOH 예상). 금지 스킬·금지 정책                              |
-| `courses/index.json`, `courses/{courseKey}.json`                                      | `sources/racetracks.json` + `tracks.json`            | 경기장 17개·코스 138개 형상(GOAL-02)                                                 |
-| `margins/index.json`, `margins/{courseKey}.json`                                      | skill-margins                                        | 코스별 마신차(현재 10906 한신 2200m 1개)                                             |
-| `guides/manifest.json`, `guides/{eventId}/*.json`                                     | cm39-guide · leader-guide-6191261                    | 공략 본문은 원형 보존(T08에서 일반화)                                                |
-| `kr-jp-offset.json`                                                                   | `sources/releases.json`                              | 한·일 격차 모델                                                                      |
-| `events/chara/{cardId}.json`, `events/support/{supportId}.json`, `events/common.json` | `sources/training-events-kr/` (인벤)                 | 육성 이벤트 한국어(T01b). 카탈로그 id 대조 결과 `idCheck`, 출처 표기 `attribution`   |
-| `future/income.json`                                                                  | `sources/future/income.json`(시트 변환)              | 미래시 수입원: 랭크 보상표 7개, 반복 규칙(매일·매주·매월), 날짜별 항목               |
-| `future/banners.json`                                                                 | 시트 가챠 정보 + 일본 픽업 공지                      | 픽업 일정(시트 이후는 일본 공지 + 격차 모델 예상)                                    |
-| `future/events.json`                                                                  | 일본 공지 + 시트 수입원                              | 이벤트 미래시(대회 코스, 출처 URL·확인일)                                            |
-| `future/gacha-rules.json`                                                             | `sources/future/gacha-rules.json`                    | 가챠 확률·천장·조각 교환·단순 모드 기대값                                            |
-| `manifest.json`                                                                       | —                                                    | 파일별 크기·SHA-256·항목 수, 전체 `contentHash`                                      |
+| 파일                                                                                  | 원본                                                                | 내용                                                                                                               |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `limit-break.json`                                                                    | `sources/limit-break.json`(사람이 확인해 적는 표)                   | 서포트 돌파 0~4 레벨 상한. 빌드가 서포트 563장 최대 레벨과 대조                                                    |
+| `cards.json`, `supports.json`, `characters.json`                                      | catalog + ko + skills + `sources/releases.json`                     | 한국어 병합, id 문자열 통일, `dates{krDate,krEstimated,jpDate}`                                                    |
+| `skills/index.json` · `details.json` · `conditions.json`                              | skills + skill-details                                              | 목록·조건 판정용 슬림 인덱스 / 효과·지속시간(지연 로딩) / 조건 키 정의                                             |
+| `inherited-skills.json`                                                               | inherited-skills                                                    | 계승 스킬과 카드                                                                                                   |
+| `support-performance.json` · `-detail.json`                                           | support-performance                                                 | 돌파 0~4 레벨 값만 담은 추천용 슬림본(185KB) / 레벨별 전체·고유효과·이벤트 Pt 상세본                               |
+| `affinity.json`                                                                       | affinity                                                            | 상성 그룹 3,037개                                                                                                  |
+| `factor-catalog.json` · `factor-details.json`                                         | factor-catalog · factor-details                                     | 인자 분류 사전 / 인자 도감                                                                                         |
+| `competitions.json`                                                                   | `sources/kr-champions-meetings.json` + legacy events                | 대회 44개(한국 CM 1~43 + LOH 예상). 금지 스킬·금지 정책                                                            |
+| `courses/index.json`, `courses/{courseKey}.json`                                      | `sources/racetracks.json` + `tracks.json`                           | 경기장 17개·코스 138개 형상(GOAL-02)                                                                               |
+| `margins/index.json`, `margins/{courseKey}.json`                                      | `sources/utools-margins/{courseKey}.json`(`collect utools-margins`) | 코스·각질별 스킬 마신차(u-tools 효과 페이지가 있는 코스 전부). 건너뛴 코스는 `sources/utools-margins/_status.json` |
+| `guides/manifest.json`, `guides/{eventId}/*.json`                                     | cm39-guide · leader-guide-6191261                                   | 공략 본문은 원형 보존(T08에서 일반화)                                                                              |
+| `kr-jp-offset.json`                                                                   | `sources/releases.json`                                             | 한·일 격차 모델                                                                                                    |
+| `events/chara/{cardId}.json`, `events/support/{supportId}.json`, `events/common.json` | `sources/training-events-kr/` (인벤)                                | 육성 이벤트 한국어(T01b). 카탈로그 id 대조 결과 `idCheck`, 출처 표기 `attribution`                                 |
+| `future/income.json`                                                                  | `sources/future/income.json`(시트 변환)                             | 미래시 수입원: 랭크 보상표 7개, 반복 규칙(매일·매주·매월), 날짜별 항목                                             |
+| `future/banners.json`                                                                 | 시트 가챠 정보 + 일본 픽업 공지                                     | 픽업 일정(시트 이후는 일본 공지 + 격차 모델 예상)                                                                  |
+| `future/events.json`                                                                  | 일본 공지 + 시트 수입원                                             | 이벤트 미래시(대회 코스, 출처 URL·확인일)                                                                          |
+| `future/gacha-rules.json`                                                             | `sources/future/gacha-rules.json`                                   | 가챠 확률·천장·조각 교환·단순 모드 기대값                                                                          |
+| `manifest.json`                                                                       | —                                                                   | 파일별 크기·SHA-256·항목 수, 전체 `contentHash`                                                                    |
 
 "events(대회)"는 육성 이벤트(`events/support|chara`)와 이름이 겹쳐 `competitions.json`으로 했다.
 
@@ -65,7 +67,7 @@
 
 - 원본 게임 데이터·이미지의 권리는 Cygames에 있다. 팬 도구 용도로만 쓰고 이미지·데이터를 따로 배포하지 않는다.
 - 갱신 순서: 압축본 갱신(또는 `collect`로 초안) → `snapshot` → `build:data` → `assets`·`vision`(카드 추가 시) → 테스트 → 커밋.
-- 이 개발 환경에서는 GameTora·攻略.tools 호스트가 네트워크 정책으로 막혀 있다. `collect`는 허용된 환경에서 실행한다.
+- 기본 개발 환경에서는 GameTora·攻略.tools 호스트가 네트워크 정책으로 막혀 있을 수 있다. `collect`는 허용된 환경에서 실행한다(uma 환경은 攻略.tools 허용).
 
 ## 이미지 (`packages/assets`)
 

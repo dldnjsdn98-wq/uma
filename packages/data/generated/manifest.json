@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "2f640a5c41a02f474869be3b6449be890b19dddc1ea3baa631c272c5a2535750",
+  "contentHash": "a28d5a50ebfce51a1b387c9f0eb5d68c09ac10e2130c9b87938e154d2ced625b",
   "files": [
     {
       "path": "affinity.json",
@@ -5109,16 +5109,46 @@
       "items": 3
     },
     {
-      "path": "margins/10906.json",
-      "bytes": 214469,
-      "sha256": "60ac4e8ed7f8cab176131f0bed97b1db6b70f4a01b772497fe2dedeb8572fe1f",
-      "items": 1998
+      "path": "margins/10105.json",
+      "bytes": 171486,
+      "sha256": "97ceb8a8bf90738d96b2980e1f08c2ead82d011d2cc3c73ea72a7320272efaec",
+      "items": 1730
+    },
+    {
+      "path": "margins/10301.json",
+      "bytes": 121122,
+      "sha256": "333593ff451732c599a1030b3e878158c097e2912f888ebb2b1f7e1b6a2a0cc0",
+      "items": 1206
+    },
+    {
+      "path": "margins/10302.json",
+      "bytes": 141157,
+      "sha256": "419463f9e486cf5c5ea7a380b21b948d68baf23917377b039f325751581762db",
+      "items": 1415
+    },
+    {
+      "path": "margins/10501.json",
+      "bytes": 144263,
+      "sha256": "357ed1d66b39a6a3ef49736c7a10b7665ed315e143ee60197e9277b4b6928eee",
+      "items": 1443
+    },
+    {
+      "path": "margins/10504.json",
+      "bytes": 198598,
+      "sha256": "fc58eacc39a3bb2802ffd96e8e4ac6dff043ae7c2fdd8abf6b50cbaa869cde3f",
+      "items": 1982
+    },
+    {
+      "path": "margins/10506.json",
+      "bytes": 177055,
+      "sha256": "8e6de2d3277d516862c21d1298c3306ef19afc64885f3ac60209d97a22c4469d",
+      "items": 1777
     },
     {
       "path": "margins/index.json",
-      "bytes": 237,
-      "sha256": "e0a0b8b342caff5bc98ccf9f0eb905a97da18a9611ee1259a8fc1024223e596d",
-      "items": 1
+      "bytes": 714,
+      "sha256": "402ec316c654f867134b910576f43530fdc4fa07374c1ce1335f8d5d514c5f1b",
+      "items": 6
     },
     {
       "path": "skills/conditions.json",
