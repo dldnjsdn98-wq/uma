@@ -14,7 +14,7 @@ import type {
 import type { GoalProfile, SkillValuation } from '@uma/schema/goal';
 import { createMemoryBackend, createStorage, migrateValue } from '@uma/storage';
 import deck from './index.ts';
-import { deckState } from './actions.ts';
+import { deckState, mainDeckFromIntent } from './actions.ts';
 import type { DeckData } from './data.ts';
 import { compareRows, computeDesign, type DesignContext } from './model.ts';
 import { SlotDrawer } from './SlotDrawer.tsx';
@@ -332,6 +332,23 @@ describe('intent deck.designFor', () => {
     expect(s.plan).toEqual({ cardId: '100101', targetSkills: ['2'] });
     expect(s.trainee).toBe('100101');
     expect(s.locked.every((x) => x === null)).toBe(true);
+  });
+  it('본육성 덱 제안은 본육성 덱이 비어 있을 때만 적용한다(GDE-03)', async () => {
+    const proposal = ['30001', '30002', null, null, null, '30003'];
+    await deckState.set({ ...DEFAULT_DECK_STATE });
+    await intents.send('deck.designFor', { cardId: '100101', mainDeck: proposal });
+    expect(deckState.value.value.mainDeck).toEqual(proposal);
+    const mine = setSlot(DEFAULT_DECK_STATE.mainDeck, 0, '30009');
+    await deckState.set({ ...DEFAULT_DECK_STATE, mainDeck: mine });
+    await intents.send('deck.designFor', { cardId: '100101', mainDeck: proposal });
+    expect(deckState.value.value.mainDeck).toEqual(mine);
+  });
+  it('잘못된 제안(칸 수·id 형식·전부 빈 칸)은 무시한다', () => {
+    const empty = [...DEFAULT_DECK_STATE.mainDeck];
+    expect(mainDeckFromIntent(empty, undefined)).toBeNull();
+    expect(mainDeckFromIntent(empty, ['1', '2'])).toBeNull();
+    expect(mainDeckFromIntent(empty, ['x', null, null, null, null, null])).toBeNull();
+    expect(mainDeckFromIntent(empty, [null, null, null, null, null, null])).toBeNull();
   });
 });
 

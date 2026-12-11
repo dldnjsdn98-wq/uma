@@ -100,7 +100,7 @@
 | GOAL-06 | 온존 계산 | features/stamina(StaminaPage, store), domain/goal/stamina, intent `stamina.open` | ✅ | #51·#56·#60. 명세 항목 전부 구현, 계산기 6건 대조(T06 결정). 문구·주석 정리는 아래 "새 기능 대조" |
 | GDE-01 | 공략 목록 | guides/GuidesPage | ✅ | |
 | GDE-02 | 공략 상세 | guides/GuideDrawer | ✅ | |
-| GDE-03 | 주자 프로필 전환 | guides/actions | 🟡 | 목표 전환으로 대체. "덱이 비면 첫 프리셋 적용" 미구현 → 후속(작음) |
+| GDE-03 | 주자 프로필 전환 | guides/actions, deck/actions | ✅ | 목표 전환으로 대체. 덱이 비면 첫 본육성 프리셋 적용(미보유는 첫 장만 대여 칸): `deck.designFor`의 `mainDeck` 제안(T08 후속) |
 | SKL-01 | 대회·주자 설정 | skills/RacePanel | ✅ | |
 | SKL-02 | 스킬 목록 | skills/SkillsPage, domain/conditions | ✅ | |
 | SKL-03 | 북마크 / 필수 지정 | skills/store | 🟡 | 주자·목표별 분리 없음 → 후속(큼) |
@@ -181,7 +181,7 @@ T09 조사(총괄 전달): 스킬 2,220개 중 한국어 이름이 없는 것 �
 | DECK-05 | T07 | 획득 가능 스킬 목록, 공략 편성 비교(증감·미보유)·"이 편성 적용", 유형/등급/보유 필터 | L |
 | ~~DECK-07~~ | T07 | ~~대회 금지·조건 불일치·고유/상위 상태를 따로 표시~~ 완료(T07 결정 16) | S |
 | ~~DECK-10~~ | T07 | ~~비교 범위 "필수(충돌 포함)"·"별도 획득 경로"~~ 완료(T07 결정 17) | M |
-| GDE-03 | T08(+T07) | 덱이 비면 첫 본육성 프리셋 적용(미보유는 첫 장만 대여 칸) | S |
+| GDE-03 | T08(+T07) | 덱이 비면 첫 본육성 프리셋 적용(미보유는 첫 장만 대여 칸) — ✅ 반영(`deck.designFor` mainDeck) | S |
 | SKL-03 | T05(+T06) | 북마크·필수를 주자·목표별로 분리 | L |
 | SKL-04 | T05(+T01) | 재발동 간격(스키마 추가)·출처 링크 | M |
 | FAC-09 | T12 | 11분류·히든 열, 마장 유효/제외/확인 집계, 통과 개체만 보기 | M |
@@ -198,8 +198,8 @@ T09 조사(총괄 전달): 스킬 2,220개 중 한국어 이름이 없는 것 �
 
 | # | 내용 | 담당 | 크기 |
 |---|---|---|---|
-| G1 | 코드 주석이 이 기능을 GOAL-05라고 부른다(GOAL-05는 목표 프로필 공유·설명): `domain/src/goal/stamina.ts` 머리·`:337`, `features/stamina/src/index.ts:10`, `features/stamina/src/store.ts:10`, `schema/intents.ts:85`(주석만, 계약 변화 없음) → GOAL-06 | T06 | S |
-| G2 | 1200 초과분 절반은 코드가 **모든 스탯**에 적용한다(게임 규칙). 명세·도움말(`stamina/messages.ts`)은 스태미나만 말한다 → 명세 문구를 "표시 스탯(1200 초과분 절반)"으로. 메뉴 위치(도구, `#/stamina`)·'여유 있음' 기준(라인의 2% 이상) 한 줄 추가(선택) | T06 | S |
+| G1 | 코드 주석이 이 기능을 GOAL-05라고 부른다(GOAL-05는 목표 프로필 공유·설명): `domain/src/goal/stamina.ts` 머리·`:337`, `features/stamina/src/index.ts:10`, `features/stamina/src/store.ts:10`, `schema/intents.ts:85`(주석만, 계약 변화 없음) → GOAL-06. ✅ 고침(T06 후속 PR) | T06 | S |
+| G2 | 1200 초과분 절반은 코드가 **모든 스탯**에 적용한다(게임 규칙). 명세·도움말(`stamina/messages.ts`)은 스태미나만 말한다 → 명세 문구를 "표시 스탯(1200 초과분 절반)"으로. 메뉴 위치(도구, `#/stamina`)·'여유 있음' 기준(라인의 2% 이상) 한 줄 추가(선택). ✅ 고침(T06 후속 PR): 명세·메뉴 위치·기준 한 줄, 도움말은 스탯 묶음 아이콘에 '어느 스탯이든', 계산기 표시와 다른 점은 T06 결정 기록 | T06 | S |
 
 ### 미래시 패키지 일정·보상(#59, FUT-01·03b·04·05·07 ▶ 상자)
 
