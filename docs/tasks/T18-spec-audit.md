@@ -1,0 +1,184 @@
+# T18 명세 ID 전수 대조표
+
+기준: `docs/01-기능명세.md`의 기능 ID 118개(머리말 예시 COL-10 제외, APP·BAK·COL·IMP·CAP·SCR·RCP·EXT·DOM·PLN·DECK·GOAL·GDE·SKL·FAC·SPB·FUT·TRN), main 716d9e8 + T18.
+확인 방법: 명세 절(▶ 리빌드 변경 상자 포함), 각 작업 지시서의 완료 기준·결정 기록, 코드 위치를 대조했다(2026-12-11).
+
+상태: ✅ 구현 · 🟡 부분(빠진 것과 후속을 메모에) · ➖ 리빌드에서 제외·이동(근거 결정) · ⏳ 코드는 있고 실기기 확인 대기(docs/07) · ⛔ 미구현
+
+| 집계 | ✅ | 🟡 | ➖ | ⏳ | ⛔ |
+|---|---|---|---|---|---|
+| 행 수(한 행에 둘 이상 붙은 것 포함) | 76 | 21 | 7 | 18 | 0 |
+
+- ⛔(미구현)는 없다. 🟡은 아래 "후속 작업"에 사유와 함께 모았다.
+- `COL-10`은 명세 머리말의 표기 예시일 뿐 기능 절이 없어 대조에서 뺐다.
+
+## 공통·보유·가져오기·화면 인식·보관함·영수증·확장·도메인
+
+| ID | 이름 | 구현 위치 | 상태 | 메모 |
+|---|---|---|---|---|
+| APP-01 | 레이아웃 | shell/Shell, ui/app-shell.css·tokens | ✅ | 하단 고지 "비공식 팬 도구 · 캐릭터 이미지 © Cygames, Inc."는 설정 > 정보로 옮김(T18) |
+| APP-02 | 탭 전환 | runtime/router, shell 마지막 화면 | ✅ | e2e |
+| APP-03 | 헤더 액션 | 보유 [가져오기], shell/BackupSection | ✅ | 개선 상자대로 분리 |
+| APP-04 | 미출시 포함 토글 | shell/settings, data/server-date | ✅ | KST 자정 갱신 |
+| APP-05 | 사용 설명서 / 툴팁 | ui Tooltip·HelpIcon | 🟡 | 탭 설명서는 삭제(05 문서). 대신 정한 "첫 실행 둘러보기"는 미구현 → 후속(큼) |
+| APP-06 | 토스트 | ui/Toast | ✅ | |
+| APP-07 | 전역 붙여넣기 | screens·receipts·import·factors 편집기 | 🟡 | 인자 평가 목록 화면에서 붙여넣으면 새 개체 편집기를 여는 동작 없음 → 후속(작음) |
+| APP-08 | 로컬 저장 | storage idb·define·media | ✅ | |
+| BAK-01 | 통합 프로필 내보내기 | storage/backup-zip, shell/BackupSection | ✅ | 현행 JSON 형식은 제외(변경 상자), 새 ZIP |
+| BAK-02 | 백업 불러오기 | storage/backup, BackupSection | ✅ | 현행 JSON은 읽지 않음(결정 16). e2e |
+| BAK-03 | 영역별 개별 백업 | ZIP 영역 고르기, 구입장 JSON, factors | ✅ | |
+| COL-01 | 컬렉션 통계 | collection/CollectionPage | ✅ | |
+| COL-02 | 육성 우마무스메 목록 | collection | ✅ | |
+| COL-03 | 서포트 카드 목록 | collection, ownership | ✅ | |
+| COL-04 | 검색·필터 | collection/search, core matchText | ✅ | |
+| COL-05 | 캐릭터 검색 보강 | ui/Picker | 🟡 | 별칭(수스즈·터보 등)이 보유 검색에만 있고 공용 Picker엔 없음 → 후속(작음) |
+| COL-06 | 서포트 돌파 입력 | collection ownership, limit-break.json | ✅ | 미입력은 0돌(총괄 확정) |
+| IMP-01 | 사진으로 보유 등록 | features/import PhotoImport, vision | ✅ ⏳ | 실제 스크린샷 비교는 실기기 확인 대기(docs/07 PC #8) |
+| IMP-02 | 보유목록 JSON 등록 | import JsonImport | ✅ | 내보내기 추가 |
+| CAP-01 | 화면 연결 | platform capture, import LiveImport | ⏳ | 실제 창 확인 대기(docs/07 PC #2·#5) |
+| CAP-02 | 화면 종류 판별 | packages/capture 프로필 | ⏳ | 합성 기준 100%. 실기기 확인 대기 |
+| CAP-03 | 우마무스메 보유 자동 입력 | vision, import live-review | ⏳ | 합성 기준. "보유에 없던 N종" 요약 없음 → 후속(작음) |
+| CAP-04 | 서포트+돌파 자동 입력 | vision, capture | ⏳ | 상세 화면 카드명 OCR 교차 확인 미구현(T04 열린 질문) → 후속(큼) |
+| CAP-05 | 인자 자동 입력 | vision OCR, factors.addIndividual | ⏳ | 실기기 확인 대기 |
+| CAP-06 | 녹화 영상 업로드 | capture 영상 FrameSource | ✅ | e2e live.spec |
+| CAP-07 | 공통 검토 패널 | import LiveImport, live-review | ✅ | |
+| SCR-01 | 이미지 보관 | features/screens, storage media, T10b | ✅ | |
+| RCP-01 | 작업 공간 | features/receipts | ✅ | |
+| RCP-02 | 사진 추가·영역 지정 | receipts | ✅ | |
+| RCP-03 | 겹침 검사 후 이어붙이기 | vision planStitch | ✅ ⏳ | golden 일치. 실사진은 docs/07 PC #8 |
+| RCP-04 | 결과 활용 | receipts | ✅ | |
+| EXT-01 | 설치·실행 | apps/extension | ⏳ | 실제 인벤 페이지 확인 대기(docs/07 PC #7) |
+| EXT-02 | 추가 필터 | extension engine | ⏳ | fixture 테스트 32개 |
+| EXT-03 | 결과 표시 | extension content | ⏳ | |
+| DOM-01 | 적성 등급 | domain/grades | ✅ | |
+| DOM-02 | 인자로 적성 올리기 | domain/grades | ✅ | |
+| DOM-03 | 거리 구분 | domain/race | ✅ | |
+| DOM-04 | 적인자 종류 | domain/grades | ✅ | |
+| DOM-05 | 가계도 기본 검증 | domain/lineage | ✅ | |
+| DOM-06 | 스킬 조건 판정 | domain/conditions | ✅ | |
+| DOM-07 | 보유 판정 | collection ownership | ✅ | |
+| DOM-08 | 서버 기준(한국) | data/server-date, kr-jp-offset | 🟡 | 사용자 격차 보정은 API만 있고 화면 없음 → 후속(큼) |
+| DOM-09 | 목표 모델 | domain/goal, features/goal | ✅ | |
+
+## 가계도·덱·목표·공략·스킬
+
+| ID | 이름 | 구현 위치 | 상태 | 메모 |
+|---|---|---|---|---|
+| PLN-01 | 기본 입력 | planner/Advanced, model | ✅ | |
+| PLN-02 | 반드시 포함할 계승기 | planner/Advanced | 🟡 | 슬롯에 의상 초상화·보유/대여 필요 표시 없음 → 후속(작음) |
+| PLN-03 | 대여 인자 등록·위치 고정 | planner/RentalDialog, store | ✅ | |
+| PLN-04 | 자동 가계도 생성 | planner/Results, domain/lineage-search, workers/planner | ✅ | 결과는 이력 1칸(T09 결정) |
+| PLN-05 | 기본 상성 계산 | domain/affinity | ✅ | 골든 일치 |
+| PLN-06 | 트리 워크스페이스 | planner/Tree | 🟡 | 줌·대응표·상세표는 제외(T09 결정). "처음 입력으로 복귀" 없음 → 후속(작음) |
+| PLN-07 | 노드 카드 | planner/Tree | 🟡 | 시작 보정 요약·준비 안내(`seedAdvice` 문구만 있음)가 카드에 없음 → 후속(작음) |
+| PLN-08 | 위치 조건 모드 | planner/NodeDrawer, domain/lineage | ✅ | |
+| PLN-09 | 캐릭터 선택 / 칸 이동 | planner/NodeDrawer, Tree | ✅ | |
+| PLN-10 | 노드 상세·고정 설정 | planner/NodeDrawer | 🟡 | "이 육성의 대여·대여 원본" 표시 없음 → 후속(작음) |
+| PLN-11 | 한 칸 추천 | planner/RecommendDialog | ✅ | |
+| PLN-12 | 저장·출력 | planner/ImageDialog, image, SlotsDialog | ✅ | 임시 스톡·대응표·레거시 동기화 제외(T09 결정) |
+| PLN-13 | 대회 공략 프리셋(가계도) | guides → goal.setActive | ➖ | T09 결정: 공략에서 목표로 연결 |
+| PLN-14 | 기본 상성 패널 | planner/Tree 배지+도움말 | 🟡 | 7항 근거·산식·출처 링크 미표시 → 후속(작음) |
+| PLN-15 | 레거시 7칸 플래너 | — | ➖ | 명세상 삭제 |
+| DECK-01 | 공략 주자 프리셋 | guides | ➖ | T07 결정 8: GDE·goal.setActive로 이동 |
+| DECK-02 | 공략 기본값 패널 | guides/GuideDrawer | ➖ | T07 결정 8 |
+| DECK-03 | 대회와 주자 설정 | goal/GoalEditor | ➖ | T07 결정 8: 목표로 이동 |
+| DECK-04 | 직접 입력 대회 | goal/GoalEditor(custom) | ➖ | 목표로 이동 |
+| DECK-05 | 본육성 덱 | deck/MainTab | 🟡 | 획득 가능 스킬 목록·편성 비교·"이 편성 적용"·유형 필터 없음 → 후속(큼) |
+| DECK-06 | 인자작 덱 추천 | domain/deck, deck/FactorTab | ✅ | |
+| DECK-07 | 필수 스킬 확보 상세 | deck/FactorTab | 🟡 | 금지·조건 불일치·고유 상태 별도 표시 없음 → 후속(작음) |
+| DECK-08 | 카드별 추천 근거 | deck/SlotDrawer | ✅ | |
+| DECK-09 | 추가 후보 카드 | deck/FactorTab | ✅ | |
+| DECK-10 | 인자 비교 | deck/CompareTab | 🟡 | 범위 "필수(충돌)"·"별도 경로" 없음 → 후속 |
+| DECK-11 | 선행 개정 공략 오버레이 | guides 데이터 | ➖ | T07 결정 8, T08: 공략 데이터로 일반화 |
+| DECK-12 | 서포트 성능 DB 비교 | deck/PerfTab | ✅ | |
+| DECK-13 | 상세 다이얼로그화 | deck/SlotDrawer | ✅ | |
+| GOAL-01 | 목표 설정 | goal/GoalEditor, GoalChip | 🟡 | **최종 주자 선택 UI 없음(runnerCardId가 늘 null)** → 본육성 주자 스킬, 공략 [덱 설계], 가계도 주자 대체값이 동작 안 함. 후속(중간) |
+| GOAL-02 | 코스 분석 | domain/goal, GoalPage | ✅ | |
+| GOAL-03 | 스킬 우선순위 | domain/goal, WhyDrawer | ✅ | |
+| GOAL-04 | 균형 규칙 | domain/goal, BalanceEditor | ✅ | |
+| GOAL-05 | 공유·설명 | WhyDrawer 등 | ✅ | |
+| GDE-01 | 공략 목록 | guides/GuidesPage | ✅ | |
+| GDE-02 | 공략 상세 | guides/GuideDrawer | ✅ | |
+| GDE-03 | 주자 프로필 전환 | guides/actions | 🟡 | 목표 전환으로 대체. "덱이 비면 첫 프리셋 적용" 미구현 → 후속(작음) |
+| SKL-01 | 대회·주자 설정 | skills/RacePanel | ✅ | |
+| SKL-02 | 스킬 목록 | skills/SkillsPage, domain/conditions | ✅ | |
+| SKL-03 | 북마크 / 필수 지정 | skills/store | 🟡 | 주자·목표별 분리 없음 → 후속(큼) |
+| SKL-04 | 스킬 상세 | skills/SkillDrawer | 🟡 | 재발동 간격(스키마에 없음)·출처 링크 없음 → 후속 |
+| SKL-05 | 인자 도감 | skills/FactorsTab | ✅ | |
+
+## 인자 평가·스킬 구입·미래시·육성 도우미
+
+| ID | 이름 | 구현 위치 | 상태 | 메모 |
+|---|---|---|---|---|
+| FAC-01 | 개체 등록 진입 | features/factors(FactorsPage, legacy-import) | ✅ | 인자 도감은 스킬 탭 `#/skills/factors`(T12 결정) |
+| FAC-02 | 편집기: 사진 | factors/FactorEditor, image-io | ✅ | 인식 전 필수 체크 삭제(T12 결정) |
+| FAC-03 | 사진 인식(OCR) | factors/recognize, workers/ocr | ⏳ | 합성 fixture 정확도만. 실기기 확인 대기(docs/07 PC #8) |
+| FAC-04 | 텍스트로 추가 | FactorEditor, domain/factors/parse | ✅ | |
+| FAC-05 | 인자 영수증 뷰 | FactorGrid, view | ✅ | |
+| FAC-06 | 확인 절차 | FactorEditor | ✅ | |
+| FAC-07 | 임시 저장 | factors/actions(saveDraft) | ✅ | |
+| FAC-08 | 평가 기준 | CriteriaDialog, domain/factors/evaluate | ✅ | 대회·각질·마장은 목표로 이관(변경상자) |
+| FAC-09 | 결과 표·비교 | FactorsPage 표, CompareDrawer | 🟡 | 목록은 청·적·녹·흰 4열. 11분류·히든 열, 마장 유효/제외/확인 집계 없음 → 후속 |
+| FAC-10 | 평가 데이터 JSON | factorsBackupSlice, legacy-import | ✅ | 저장은 ZIP, 현행 JSON은 가져오기만(T12 결정) |
+| SPB-01 | 기준 설정 | SkillBudgetPage | ✅ | 대회·각질은 목표로(변경상자) |
+| SPB-02 | 구입 화면 OCR | ImportDrawer, domain/budget/parse | ⏳ | 합성 글자로만 시험. 실기기 확인 대기(docs/07) |
+| SPB-03 | 목록 편집 | SkillBudgetPage, RowDrawer | ✅ | |
+| SPB-04 | 비용 계산 | domain/budget/cost | ✅ | |
+| SPB-05 | 포인트 배분 | domain/budget/optimize | ✅ | MCKP 골든 일치 |
+| SPB-06 | 저장 | store skill-budget.state | ✅ | |
+| SPB-07 | 초기화 | resetState | ✅ | |
+| SPB-08 | 구입장 백업 | model toBackupJson/parseBackup | ✅ | ZIP 백업에도 포함 |
+| FUT-01 | 현재 상태 입력 | future/StateDrawer | ✅ | |
+| FUT-02 | 수입원 데이터 | domain/income, data/future, 오버라이드 | 🟡 | PVP 분류 없음(데이터·라벨) → 후속 |
+| FUT-03 | 픽업 일정 | future/PlanTab, build-data banner-map | 🟡 | 대상 카드 이미지·메모 표시 없음 → 후속(작음) |
+| FUT-03b | 이벤트 미래시 | EventsTab, collect future-news | ✅ | |
+| FUT-04 | 가챠 계획 | PlanTab | ✅ | 카드 대신 표 행(UI 재설계) |
+| FUT-05 | 기간 수입 | IncomeTab | ✅ | |
+| FUT-06 | 가챠 기대값 | OddsTab, domain/gacha | ✅ | |
+| FUT-07 | 시나리오 비교 | ScenarioTab | ✅ | |
+| FUT-08 | 저장·내보내기 | future csv, backup slice | ✅ | 시트 CSV 가져오기는 파이프라인(T14 결정) |
+| TRN-01 | 세션 시작 | training/DeckDialog, capture/recognizers/training | 🟡 ⏳ | 덱·가계도에서 불러오기 없음(deck·planner selector 미공개) → 후속. 자동 인식은 실기기 대기 |
+| TRN-02 | 진행 상황 | domain/training, TrainingPage | ⏳ | 합성 정확도만. 실기기 확인 대기(docs/07) |
+| TRN-03 | 스킬 힌트 추적 | TrainingPage 힌트, skillBudget.importCandidates | ⏳ | 실기기 확인 대기. 힌트 할인 계산이 domain/budget/cost와 따로(후속) |
+| TRN-04 | 서포트 이벤트 잔여 | domain/training/events, T01b 데이터 | ⏳ | 실기기 확인 대기(docs/07) |
+| TRN-05 | 표시 방식 | apps/desktop overlay, training/Overlay | ⏳ | 실기기 확인 대기(docs/07 PC #6) |
+| TRN-06 | 육성 기록 연결 | 기록 탭, factors.addIndividual | ✅ | |
+| TRN-07 | 안드로이드 | apps/android(OverlayController, bubble) | 🟡 ⏳ | 자동 접힘·알림 방식 설정 없음(T19 결정 범위 밖) → 후속. 실기기 대기 |
+
+## 화면에 일본어 원문·숫자 id가 보이는 곳
+
+T09 조사(총괄 전달): 스킬 2,220개 중 한국어 이름이 없는 것 — 자리표시자 225개, 일본어 이름 그대로 164개. 우선 8개: 계승 91101411, 911161, 911271, 91101351(黄金を訪ねて) / 흰 204892, 204452, 204442, 204012(力業). 이름 보강은 출처(인벤 등)로 확인된 것만 넣는 별도 데이터 PR로 한다.
+
+| 위치 | 보이는 것 | 비고 |
+|---|---|---|
+| `skills/src/SkillDrawer.tsx` 설명 | 스킬 설명 일본어(상세 설명 680개에 가나, 그중 약 505개는 이름은 한국어인 스킬) | **기본 상태에서 보이는 것 중 가장 큼.** 설명 한국어 데이터 필요 |
+| `data/src/catalog-view.ts` `name ?? nameJa`, `title ?? titleJa` | 카드 의상명 26·서포트 칭호 37·이름 5·캐릭터 1 | 모두 미출시라 '미출시 포함'을 켰을 때만. 덱·가계도·그림 저장(`planner/src/image.ts`)·Picker로 번짐 |
+| 명칭 미확인 스킬 이름(배지 없음) | `planner/src/Advanced.tsx`·`data.ts`(계승기 30개), `deck/src/FactorTab.tsx`·`CompareTab.tsx`·`SlotDrawer.tsx`, `skills/src/SkillDrawer.tsx`(계열)·`FactorsTab.tsx`, `goal/src/GoalPage.tsx`(미확인 포함·필수일 때), `skill-budget/src/SkillBudgetPage.tsx`(스킬 추가 선택지·표, 구입 가능 226개), `training/src/TrainingPage.tsx`(스킬 선택) | 스킬 도감 목록은 켰을 때만 '명칭 미확인' 배지와 함께(명세대로) |
+| 이름 조회 실패 시 `?? id` | planner(Advanced·data·RecommendDialog alt), deck(SlotDrawer·FactorTab·CompareTab·PerfTab·MainTab alt), guides(model 대회 이름·GuideDrawer), skills(SkillDrawer·FactorsTab·model `스킬 ${id}`), import(LiveImport) | 데이터가 맞으면 보이지 않는 대체값. 공용 "이름 없음" 표기로 바꾸는 후속 |
+| `domain/src/skills/describe.ts` | 사전에 없는 조건 키·값 원문 | 조건 문장 안 |
+| `skills/src/RacePanel.tsx` 직접 입력 대회 | 경기장을 숫자 id로 입력 | 목표 편집기는 이름 선택지. 스킬 탭 임시 선택만 해당 |
+| `future/src/EventsTab.tsx`·`PlanTab.tsx` | 이벤트 이름 39/176·요약 48건, 픽업 이름 7/96에 일본어 | 일본 공지 원문(`nameJa`는 `lang="ja"`로 의도 표시). 번역 데이터 후속 |
+| `skill-budget/src/messages.ts` reasonText | 모르는 이유 코드 원문 | 대체값 |
+| 의도된 id 표시 | `skills/src/messages.ts` `#id`(SKL-02), `planner/src/Results.tsx` `#칸번호` | 명세대로 |
+
+## 후속 작업
+
+T18 안에서 넣은 것: APP-01 비공식 팬 도구·저작권 고지(설정 > 정보). 나머지 🟡은 크기·영향 때문에 별도 작업으로 넘긴다.
+
+| 항목 | 할 일 | 크기 | 비고 |
+|---|---|---|---|
+| **GOAL-01** | 목표에 최종 주자 선택 UI. 지금 `runnerCardId`가 늘 null이라 본육성 주자 스킬(DECK-05), 공략 [덱 설계] 버튼(GDE), 가계도 주자 대체값이 동작하지 않는다 | 중간 | 우선 처리 권장(T06·T07·T08·T09 영향) |
+| DECK-05 | 본육성 획득 가능 스킬 목록, 편성 비교·적용, 유형 필터 | 큼 | T07 |
+| SKL-03 | 북마크·필수를 주자·목표별로 분리 | 큼 | goal 모델 연동 |
+| APP-05 | 첫 실행 둘러보기(05 문서 2장) | 큼 | |
+| DOM-08 | 사용자 격차 보정 화면 | 큼 | API만 있음 |
+| CAP-04 | 서포트 상세 카드명 OCR 교차 확인 | 큼 | T04 열린 질문 |
+| TRN-07 | 버블 자동 접힘·알림 방식 설정 | 중간 | T19 |
+| TRN-01 | 덱·가계도에서 육성 덱 불러오기 | 작음~중간 | deck·planner가 selector 공개 필요 |
+| PLN-02·06·07·10·14 | 계승기 칩 초상화, 처음 입력으로 복귀, 노드 카드 보정 요약·준비 안내, 대여 원본 표시, 상성 7항 근거·출처 | 작음(각각) | T09 |
+| DECK-07·10, GDE-03 | 금지·불일치 상태 표시, 비교 범위 2개, 빈 덱에 첫 프리셋 적용 | 작음 | T07·T08 |
+| SKL-04 | 출처 링크(재발동 간격은 스키마 먼저) | 작음 | |
+| FAC-09 | 11분류·히든 열, 마장 유효/제외/확인 집계 | 작음 | T12 |
+| FUT-02·03 | PVP 분류, 픽업 대상 이미지·메모 | 작음 | T14 |
+| APP-07, COL-05, CAP-03 | 인자 목록에서 붙여넣기, 공용 Picker 별칭, "보유에 없던 N종" 요약 | 작음 | |
+| 데이터 | 스킬 한국어 이름(우선 8개)·설명, 미래시 일본어 이름 | 데이터 PR | 출처 확인된 것만 |

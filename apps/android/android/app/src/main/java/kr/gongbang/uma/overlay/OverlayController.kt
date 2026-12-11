@@ -74,8 +74,20 @@ object OverlayController {
     private var clickThrough = false
     val isClickThrough: Boolean get() = clickThrough
 
+    /** 상태 변화를 듣는 쪽(OverlayPlugin 말고도: 캡처 서비스의 상시 알림이 [버블 띄우기]를 보였다 숨긴다) */
+    private val stateListeners = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+
+    fun addStateListener(l: () -> Unit) {
+        stateListeners.add(l)
+    }
+
+    fun removeStateListener(l: () -> Unit) {
+        stateListeners.remove(l)
+    }
+
     private fun changed() {
         onStateChange?.invoke()
+        stateListeners.forEach { it() }
         // 패널(T15 오버레이)의 클릭 통과 단추가 지금 상태를 보이게 한다
         postToPanel(JSONObject().put("type", "state").put("open", shown).put("clickThrough", clickThrough).toString())
     }
@@ -198,6 +210,22 @@ object OverlayController {
             y = box.y
         }
         root.setOnTouchListener(bubbleDrag(params))
+        root.addOnAttachStateChangeListener(
+            object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) = Unit
+
+                override fun onViewDetachedFromWindow(v: View) {
+                    // hide()가 아닌데 떨어졌으면(시스템이 떼어 냄) 참조를 버리고 상태를 알린다.
+                    // hide()는 removeView 뒤 bubble을 비우므로, 다음 차례에 확인하면 둘을 가를 수 있다.
+                    main.post {
+                        if (bubble === v) {
+                            dropDetached()
+                            changed()
+                        }
+                    }
+                }
+            },
+        )
         wm!!.addView(root, params)
         bubble = root
         badge = b
@@ -207,17 +235,41 @@ object OverlayController {
         return true
     }
 
+    /** 이미 떨어진 창이면 removeView가 예외를 던진다: 무시한다 */
+    private fun safeRemove(v: View) {
+        try {
+            wm?.removeView(v)
+        } catch (e: IllegalArgumentException) {
+            // 시스템이 먼저 떼어 냈다
+        }
+    }
+
+    /** 시스템이 버블을 떼어 냈을 때(캡처 허락 창 등): 붙잡고 있던 참조를 버려 다음 show()가 새로 만들게 한다 */
+    private fun dropDetached() {
+        panel?.let { safeRemove(it) }
+        web?.destroy()
+        panel = null
+        panelParams = null
+        web = null
+        reply = null
+        expanded = false
+        app?.unregisterComponentCallbacks(rotation)
+        bubble = null
+        badge = null
+        bubbleParams = null
+    }
+
     fun hide() {
         val w = wm ?: return
         collapse()
-        panel?.let { w.removeView(it) }
+        panel?.let { safeRemove(it) }
         web?.destroy()
         panel = null
         panelParams = null
         web = null
         reply = null
         bubble?.let {
-            w.removeView(it)
+            safeRemove(it)
             app?.unregisterComponentCallbacks(rotation)
         }
         val wasShown = bubble != null

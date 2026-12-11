@@ -1,7 +1,6 @@
 import type { FeatureModule } from '@uma/schema';
 import shell from '@uma/feature-shell';
 import collection from '@uma/feature-collection';
-import example from '@uma/feature-example';
 import uiGallery from '@uma/feature-ui-gallery';
 import future from '@uma/feature-future';
 import importFeature from '@uma/feature-import';
@@ -21,8 +20,7 @@ import training from '@uma/feature-training';
  * 순서는 각 기능의 order로 정해진다(여기 순서는 상관없음).
  */
 export const registry: readonly FeatureModule[] = [
-  example, // 샘플(T00) — 출시 전(T18)에 뺀다
-  uiGallery, // 디자인 시스템 갤러리(개발용, #/ui-gallery) — 출시 전(T18)에 뺀다
+  uiGallery, // 디자인 시스템 갤러리(개발용, #/ui-gallery). preview라 '개발 중 기능'을 켜야 열린다
   shell,
   collection,
   importFeature,

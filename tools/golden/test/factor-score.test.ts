@@ -10,12 +10,14 @@ import {
   buildFactorCatalog,
   classifyFactor,
   factorContextFromProfile,
+  SCORE_TUNING,
+  SCORE_WEIGHTS,
   goalScore,
   type GoalScore,
 } from '@uma/domain/factors';
 import { buildSkillIndex } from '@uma/domain/skills';
 import type { Course, FactorCatalogFile, FactorDetailsFile, MarginsFile } from '@uma/schema/data';
-import type { FactorEntry, FactorStars } from '@uma/schema/factors';
+import type { FactorStars } from '@uma/schema/factors';
 import type { Goal } from '@uma/schema/goal';
 import { competitionsFile, readJson, skillDetailsFile, skillIndexFile } from './load.ts';
 
@@ -105,17 +107,33 @@ const specs: Spec[] = [
   ],
 ];
 
-const results = specs.map(([name, desc, factors]) => {
-  const rows = factors.map(([n, s], i): FactorEntry => ({
-    id: `${i}`,
-    name: n,
-    stars: s as FactorStars,
-    reviewed: true,
-    sources: ['예시'],
-  }));
-  const classified = rows.map((r) => classifyFactor(r, catalog, ctx));
-  return { name, desc, factors, score: goalScore(classified, profile, catalog) };
-});
+type Options = Parameters<typeof goalScore>[3];
+const classify = (factors: [string, number][]) =>
+  factors.map((([n, s], i) =>
+    classifyFactor(
+      { id: `${i}`, name: n, stars: s as FactorStars, reviewed: true, sources: ['예시'] },
+      catalog,
+      ctx,
+    )) as (f: [string, number], i: number) => ReturnType<typeof classifyFactor>);
+const scoreOf = (factors: [string, number][], options?: Options) =>
+  goalScore(classify(factors), profile, catalog, options);
+const results = specs.map(([name, desc, factors]) => ({
+  name,
+  desc,
+  factors,
+  score: scoreOf(factors),
+}));
+/** 사용자 검토 전 값(45/25/15/15, 스킬 기준 상위 4개) — 변경 전후 비교용 */
+const BEFORE: Options = {
+  weights: { skills: 45, aptitude: 25, stats: 15, unique: 15 },
+  tuning: { skillTopN: 4 },
+};
+/** 흰 스킬만 상위 k종 3★인 개체의 스킬 점수 */
+const whiteOnly = (k: number, options?: Options) =>
+  scoreOf(
+    topWhite.slice(0, k).map((n): [string, number] => [n, 3]),
+    options,
+  ).parts.skills.points;
 const byName = (n: string) => results.find((r) => r.name === n)!.score;
 
 describe('목표 적합 점수(실제 데이터, cm39 선행)', () => {
@@ -130,6 +148,19 @@ describe('목표 적합 점수(실제 데이터, cm39 선행)', () => {
     for (const r of results) expect(r.score.score).toBeLessThanOrEqual(100);
   });
 
+  it('흰 스킬이 많을수록 높고, 검토 전보다 흰 인자 비중이 크다(사용자 검토 3-2·3-3)', () => {
+    const ks = [1, 2, 3, 4, 6, 8, 10];
+    const pts = ks.map((k) => whiteOnly(k));
+    for (let i = 1; i < pts.length; i++) expect(pts[i]!).toBeGreaterThan(pts[i - 1]!);
+    // 포화가 늦다: 10종/4종 비가 검토 전보다 크다
+    expect(whiteOnly(10) / whiteOnly(4)).toBeGreaterThan(
+      whiteOnly(10, BEFORE) / whiteOnly(4, BEFORE),
+    );
+    // 흰 인자 많은 개체(스킬 몰빵)는 검토 전보다 높다
+    const before = scoreOf(specs.find((x) => x[0] === '스킬 몰빵')![2], BEFORE).score;
+    expect(byName('스킬 몰빵').score).toBeGreaterThan(before);
+  });
+
   it('보고서', () => {
     if (!process.env.FACTORS_SCORE_REPORT) return;
     const part = (s: GoalScore, p: keyof GoalScore['parts']) =>
@@ -139,14 +170,15 @@ describe('목표 적합 점수(실제 데이터, cm39 선행)', () => {
       '',
       `- 목표: **${profile.race.name}** (한신 잔디 2200m, 확정), 각질 선행, 평가기 ${profile.valuator.label}`,
       `- 생성: \`FACTORS_SCORE_REPORT=1 pnpm vitest run tools/golden/test/factor-score.test.ts\` (실제 데이터, 예시 개체는 가상)`,
-      '- 점수 = 목표 스킬 45 + 적성 25 + 능력치 15 + 고유·시나리오 15. 분야마다 `1 - e^(-ln10·x/기준)`으로 포화(기준에서 90%)',
-      `- 기준값: 목표 스킬 = 상위 4개 score 합 ${profile.skills
+      `- 점수 = 목표 스킬 ${SCORE_WEIGHTS.skills} + 적성 ${SCORE_WEIGHTS.aptitude} + 능력치 ${SCORE_WEIGHTS.stats} + 고유·시나리오 ${SCORE_WEIGHTS.unique}. 분야마다 \`1 - e^(-ln10·x/기준)\`으로 포화(기준에서 90%)`,
+      `- 기준값: 목표 스킬 = 상위 ${SCORE_TUNING.skillTopN}개 score 합 ${profile.skills
         .filter((v) => v.suitable && v.obtainable && v.score > 0)
-        .slice(0, 4)
+        .slice(0, SCORE_TUNING.skillTopN)
         .reduce((n, v) => n + v.score, 0)
         .toFixed(
           2,
-        )}, 적성 3★, 능력치 3★(가장 중요한 스탯 = ${profile.statProfile.order[0]}), 고유 = 상위 10개 평균 score`,
+        )}, 적성 3★, 능력치 3★(가장 중요한 스탯 = ${profile.statProfile.order[0]}), 고유 = 상위 ${SCORE_TUNING.uniqueTopN}개 평균 score`,
+      '- 사용자 검토(2026-12-11): 순서 승인, 흰 인자를 더 강하게(가중치 45/25/15/15 → 55/20/15/10), 흰 스킬이 늦게 포화되게(스킬 기준 상위 4개 → 6개)',
       '',
       '| 개체 | 구성 | 점수 | 목표 스킬 | 적성 | 능력치 | 고유·시나리오 | 빠진 적성 |',
       '|---|---|---:|---:|---:|---:|---:|---|',
@@ -154,6 +186,32 @@ describe('목표 적합 점수(실제 데이터, cm39 선행)', () => {
         (r) =>
           `| ${r.name} | ${r.desc} | **${r.score.score}** | ${part(r.score, 'skills')} | ${part(r.score, 'aptitude')} | ${part(r.score, 'stats')} | ${part(r.score, 'unique')} | ${r.score.missingAptitudes.join(', ') || '—'} |`,
       ),
+      '',
+      '## 변경 전후(사용자 검토 반영)',
+      '',
+      '| 개체 | 전(45/25/15/15, 상위 4) | 후 | 목표 스킬 전 → 후 |',
+      '|---|---:|---:|---:|',
+      ...results.map((r) => {
+        const b = scoreOf(r.factors, BEFORE);
+        return `| ${r.name} | ${b.score} | **${r.score.score}** | ${part(b, 'skills')} → ${part(r.score, 'skills')} |`;
+      }),
+      '',
+      '### 스킬 기준(상위 N개) 측정',
+      '',
+      `가중치 ${SCORE_WEIGHTS.skills}/${SCORE_WEIGHTS.aptitude}/${SCORE_WEIGHTS.stats}/${SCORE_WEIGHTS.unique}에서 N만 바꾼 값. 오른쪽은 흰 스킬만 상위 k종 3★인 개체의 목표 스킬 점수(k = 1·4·10)와 10종/4종 비.`,
+      '',
+      '| N | 균형형 | 스킬 몰빵 | 적성만 | 엉뚱 | 고급 부모 | 흰 1·4·10종 | 10종/4종 |',
+      '|---:|---:|---:|---:|---:|---:|---|---:|',
+      ...[4, 5, 6, 8, 10, 12, 15, 20].map((n) => {
+        const o: Options = { tuning: { skillTopN: n } };
+        const sc = (name: string) => scoreOf(specs.find((x) => x[0] === name)![2], o).score;
+        const w = [1, 4, 10].map((k) => whiteOnly(k, o));
+        const mark = n === SCORE_TUNING.skillTopN ? ' (채택)' : '';
+        return `| ${n}${mark} | ${sc('균형형')} | ${sc('스킬 몰빵')} | ${sc('적성만')} | ${sc('엉뚱')} | ${sc('고급 부모')} | ${w.map((x) => x.toFixed(1)).join(' · ')} | ${(w[2]! / w[1]!).toFixed(2)} |`;
+      }),
+      '',
+      '- N을 키우면 많은 흰 스킬의 추가 가치가 커지지만(10종/4종 비 증가) 모든 개체의 스킬 점수 절대값이 줄어든다. N = 20에서는 스킬 몰빵이 적성만보다 낮아져 승인된 순서가 깨진다.',
+      '- N = 6: 스킬 몰빵이 검토 전보다 오르고(흰 인자 강화), 10종/4종 비가 1.29 → 1.41로 늘며(포화 지연), 순서는 여유 있게 유지된다.',
       '',
       '## 개체별 인자와 기여',
       '',
@@ -169,11 +227,10 @@ describe('목표 적합 점수(실제 데이터, cm39 선행)', () => {
         ),
         '',
       ]),
-      '## 확인할 점(사용자)',
+      '## 남은 일',
       '',
-      '- 분야 가중치(45/25/15/15)와 포화 기준이 감각에 맞는지',
-      '- 스킬 몰빵 개체가 균형형보다 낮게 나오는 정도(체감·포화 강도)가 적당한지',
-      '- 유전자는 적인자의 절반, 각성(능력치)은 청인자의 절반, 시나리오 3★ = 고유 기준의 30%로 본 값',
+      '- 능력치 항목은 공략(T08 GuideFile v3)의 목표 스탯이 병합되면 "공략이 있으면 공략 스탯 비중, 없으면 코스 추정"으로 바꾼다',
+      '- 유전자 = 적인자의 절반, 각성(능력치) = 청인자의 절반, 시나리오 3★ = 고유 기준의 30%는 그대로',
       '',
     ];
     writeFileSync(

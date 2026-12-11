@@ -6,6 +6,7 @@
 import { render } from 'preact';
 import { bootstrap } from '@uma/app';
 import {
+  ANDROID_SETUP_HASH,
   createAndroidOcr,
   createAndroidPlatform,
   createWebPlatform,
@@ -20,7 +21,7 @@ import { wireBubble } from './bubble.ts';
 
 const root = document.getElementById('app')!;
 /** 권한 안내 화면 주소(공용 라우터보다 먼저 가로챈다) */
-const SETUP_HASH = '#/android-setup';
+const SETUP_HASH = ANDROID_SETUP_HASH;
 const SEEN_KEY = 'uma.android.setupSeen';
 
 const seen = () => {

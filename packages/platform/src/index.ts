@@ -16,6 +16,7 @@ export {
   createAndroidPlatform,
   createAndroidOcr,
   ANDROID_CAPTURE_DEFAULTS,
+  ANDROID_SETUP_HASH,
   type AndroidPlatformOptions,
 } from './android.ts';
 export { streamFrameSource, DISPLAY_MEDIA_CONSTRAINTS, isCaptureCancel } from './stream-source.ts';

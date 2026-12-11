@@ -25,11 +25,11 @@ test('데스크톱 셸이 뜨고 메뉴 이동·새로고침 유지', async () =
   // 앱 데이터가 실행 사이에 남아 마지막 화면이 열릴 수 있으므로 시작 화면을 정한다.
   await win.waitForLoadState('domcontentloaded');
   // 셸이 시작할 때 '/'를 첫 기능(또는 마지막 화면)으로 바꾸는 것을 기다린 뒤 옮긴다.
-  // 먼저 옮기면 그 리다이렉트가 덮어쓴다(첫 기능이 샘플이 아니게 되면서 드러남).
+  // 먼저 옮기면 그 리다이렉트가 덮어쓴다.
   await expect(win.getByRole('heading', { level: 1 })).toBeVisible();
   await win.waitForFunction(() => location.hash.length > 2);
-  await win.evaluate(() => (location.hash = '#/example'));
-  await expect(win.getByRole('heading', { level: 1, name: '샘플 기능' })).toBeVisible();
+  await win.evaluate(() => (location.hash = '#/goal'));
+  await expect(win.getByRole('heading', { level: 1, name: '목표' })).toBeVisible();
   expect(await win.evaluate(() => typeof window.umaDesktop?.saveFile)).toBe('function');
   // Node API가 렌더러에 새지 않았는지(contextIsolation)
   expect(
@@ -69,6 +69,7 @@ test('배포 자원은 app://bundle/에서 읽고 데이터 JSON을 fetch한다'
 test('글꼴 라이선스는 앱 안 새 창으로 연다', async () => {
   const win = await app.firstWindow();
   await win.evaluate(() => (location.hash = '#/settings'));
+  await win.getByRole('button', { name: '오픈소스 라이선스' }).click();
   const link = win.getByRole('link', { name: 'SIL Open Font License 1.1' });
   const [child] = await Promise.all([app.waitForEvent('window'), link.click()]);
   await child.waitForLoadState();
