@@ -181,64 +181,125 @@ describe('판정 진단(개발용, diagnostics)', () => {
   });
 });
 
-describe('넓은 화면의 가운데 9:16 기둥(폴더블 펼침, 0.90)', () => {
-  /** 0.90 화면: 가운데에 9:16 게임 UI, 좌우는 무늬 있는 배경 아트(검은 띠가 아님) */
-  function unfolded(o: { shift?: number; kind?: ScreenKind } = {}) {
+describe('넓은 화면: 높이 기준 배율 + 가로 기준점(폴더블 펼침 0.90·태블릿)', () => {
+  const H = 800;
+  const WIDE: [string, number][] = [
+    ['3:4 태블릿(0.75)', 0.75],
+    ['폴드 펼침(0.90)', 0.9],
+    ['정사각(1.0)', 1],
+  ];
+  const wideFrame = (kind: ScreenKind, aspect: number, seed = 1) => {
+    const Wd = Math.round(H * aspect);
+    const img = chrome(kind, Wd, H, seed);
+    if (kind === 'support-detail') fillA(img, 0.05, 0.6, 0.15, 0.2, 'center', [60, 60, 80]);
+    return img;
+  };
+
+  for (const [label, aspect] of WIDE) {
+    it(`${label}: 다섯 화면 판별 + 목록 영역(가운데, 폭 = 높이 비례)`, async () => {
+      const a = analyzer();
+      const Wd = Math.round(H * aspect);
+      for (const kind of KINDS) {
+        const info = await ingest(a, wideFrame(kind, aspect));
+        expect(info.kind, `${label} ${kind}`).toBe(kind);
+        expect(info.area.width, `${label} ${kind} 영역`).toBe(Wd);
+        if (!info.list || kind === 'factor-detail') continue;
+        const want = listWindow(Wd, H);
+        expect(Math.abs(info.list.x - want.left), `${kind} left`).toBeLessThanOrEqual(Wd * 0.01);
+        expect(Math.abs(info.list.width - want.width), `${kind} width`).toBeLessThanOrEqual(
+          Wd * 0.01,
+        );
+        expect(Math.abs(info.list.y - want.top), `${kind} top`).toBeLessThanOrEqual(H * 0.01);
+      }
+    });
+  }
+
+  it('제목 띠는 왼쪽 끝, 하단 메뉴·목록은 가운데에 옮기고 타일 폭도 높이 비례로 줄인다', () => {
+    const p = resolveProfile(profiles, 900, 1000)!;
+    const s = p.screens.find((x) => x.kind === 'owned-cards')!;
+    const k = 0.5625 / 0.9;
+    const header = s.probes[0]!.at;
+    expect(header[0]).toBeCloseTo(0.42 * k, 6); // 왼쪽 기준: 높이 단위 거리
+    expect(header[1]).toBeCloseTo(0.008, 6); // 세로는 높이 비례
+    expect(s.list![0]).toBeCloseTo(0.5 - 0.5 * k, 6);
+    expect(s.list![2]).toBeCloseTo(k, 6);
+    expect(s.list![1]).toBeCloseTo(0.1, 6);
+    expect(s.tile!.width).toBeCloseTo(0.157 * k, 6);
+    // 기준점이 없는(scale) 육성 화면은 예전처럼 전체 비례
+    const hud = p.screens.find((x) => x.kind === 'training-hud')!;
+    expect(hud.probes[0]!.at).toEqual([0.42, 0.008, 0.33, 0.035]);
+  });
+
+  it('가운데 9:16 기둥만 잘라 보면 왼쪽 끝 제목 띠가 잘려 판별하지 않는다(기둥 자르기를 쓰지 않는 이유)', async () => {
+    const img = wideFrame('owned-cards', 0.9);
+    const gw = Math.round(H * 0.5625);
+    const x0 = Math.round((img.width - gw) / 2);
+    const info = await analyzer().ingest(img, {
+      profiles,
+      manualArea: [x0 / img.width, 0, gw / img.width, 1],
+    });
+    expect(info.kind).toBe('other');
+  });
+
+  for (const [label, o] of [
+    ['아래로 1%', { dy: 0.01 }],
+    ['오른쪽 1%', { dx: 0.01 }],
+    ['세로 2% 늘어남', { sy: 1.02 }],
+  ] as [string, { dx?: number; dy?: number; sy?: number }][]) {
+    it(`폴드 펼침 · ${label}: 판별되고 목록 위치가 보정된다`, async () => {
+      const a = analyzer();
+      const Wd = Math.round(H * 0.9);
+      for (const kind of ['owned-cards', 'support-detail', 'factor-detail'] as ScreenKind[]) {
+        const info = await ingest(a, perturb(wideFrame(kind, 0.9), o));
+        expect(info.kind, kind).toBe(kind);
+        if (!info.list) continue;
+        const want = listWindow(Wd, H);
+        const top = want.top * (o.sy ?? 1) + (o.dy ?? 0) * H;
+        expect(Math.abs(info.list.y - top), `${kind} top`).toBeLessThanOrEqual(H * 0.006);
+      }
+    });
+  }
+});
+
+describe('외부 게임 영역 후보(areaCandidates, 검은 띠 없는 필러박스)', () => {
+  /** 0.90 프레임 가운데에 9:16 게임 화면 전체를 넣고 좌우는 무늬 배경(게임이 기둥으로 그려지는 경우) */
+  function boxed(kind: ScreenKind = 'owned-cards') {
     const H = 800;
     const Wf = 720;
     const gw = Math.round(H * (9 / 16));
-    const kind = o.kind ?? 'owned-cards';
     const game = chrome(kind, gw, H, 1);
-    if (kind === 'support-detail') fillA(game, 0.05, 0.6, 0.15, 0.2, 'center', [60, 60, 80]);
     const data = new Uint8ClampedArray(Wf * H * 4);
     for (let y = 0; y < H; y++)
       for (let x = 0; x < Wf; x++) {
-        // 줄무늬·격자 배경(평평하지 않아 자동 자르기가 걷지 못함)
         const v = ((x >> 3) + (y >> 3)) % 2 ? 150 : 90;
         data.set([v, (v + x) % 255, 200 - (y % 60), 255], (y * Wf + x) * 4);
       }
-    const x0 = Math.round((Wf - gw) / 2 + (o.shift ?? 0) * Wf);
+    const x0 = Math.round((Wf - gw) / 2);
     for (let y = 0; y < H; y++)
       data.set(game.data.subarray(y * gw * 4, (y + 1) * gw * 4), (y * Wf + x0) * 4);
-    return { img: { width: Wf, height: H, data }, x0, gw, H };
+    const r = [x0 / Wf, 0, gw / Wf, 1] as [number, number, number, number];
+    return { img: { width: Wf, height: H, data }, x0, r };
   }
 
-  it('가운데 기둥을 게임 영역으로 찾아 판정하고, 같은 소스 동안 고정한다', async () => {
+  it('후보 영역을 같은 점수로 겨뤄 이기면 판정하고, 같은 소스 동안 고정한다', async () => {
     const a = analyzer();
-    const u = unfolded();
-    const info = await ingest(a, u.img);
+    const u = boxed();
+    const info = await a.ingest(u.img, { profiles, manualArea: null, areaCandidates: [u.r] });
     expect(info.kind).toBe('owned-cards');
-    expect(Math.abs(info.area.x - u.x0)).toBeLessThanOrEqual(u.gw * 0.03);
-    expect(info.area.width).toBe(u.gw);
-    // 다음 프레임(다른 화면)도 고정된 기둥에서 판정
-    const next = await ingest(a, unfolded({ kind: 'factor-detail' }).img);
+    expect(Math.abs(info.area.x - u.x0)).toBeLessThanOrEqual(1);
+    // 후보 없이 와도 고정된 영역에서 판정
+    const next = await ingest(a, boxed('factor-detail').img);
     expect(next.kind).toBe('factor-detail');
     expect(next.area).toEqual(info.area);
   });
 
-  it('UI가 가로로 2% 어긋나도 기둥 탐색(±3%)으로 찾는다', async () => {
-    const u = unfolded({ shift: 0.02 });
-    const info = await ingest(analyzer(), u.img);
-    expect(info.kind).toBe('owned-cards');
-    expect(Math.abs(info.area.x - u.x0)).toBeLessThanOrEqual(u.img.width * 0.01);
-  });
-
-  it('외부(T19) 후보 영역을 받아 같은 점수로 겨룬다', async () => {
-    const u = unfolded();
-    const a = analyzer();
-    const r = [u.x0 / u.img.width, 0, u.gw / u.img.width, 1] as [number, number, number, number];
-    const info = await a.ingest(u.img, { profiles, manualArea: null, areaCandidates: [r] });
-    expect(info.kind).toBe('owned-cards');
-    expect(Math.abs(info.area.x - u.x0)).toBeLessThanOrEqual(1);
-  });
-
   it('새 세션(reset)은 고정을 풀고, 재개(keepCalibration)는 유지한다', async () => {
     const a = analyzer();
-    const first = await ingest(a, unfolded().img);
+    const u = boxed();
+    const first = await a.ingest(u.img, { profiles, manualArea: null, areaCandidates: [u.r] });
     a.reset({ keepCalibration: true });
-    expect((await ingest(a, unfolded({ kind: 'support-list' }).img)).area).toEqual(first.area);
+    expect((await ingest(a, boxed('support-list').img)).area).toEqual(first.area);
     a.reset();
-    // 고정이 풀려도 다시 찾는다
-    expect((await ingest(a, unfolded().img)).kind).toBe('owned-cards');
+    expect((await ingest(a, boxed('support-list').img)).area).not.toEqual(first.area);
   });
 });
