@@ -88,4 +88,6 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
   - **CAP 실시간 인식**: 육성(T15)·가져오기(T04)의 `startLive`가 모두 `platform.capture.start()`(picker 'browser')를 쓰므로 안드로이드에서는 `androidFrameSource` → 기존 파이프라인 → `registerTrainingRecognizers`·기본 인식기 → `entryFromRecognition`·`replay`로 그대로 이어진다(기능 코드 수정 없음). 앱이 뒤에 있어도 돌도록 WebView 렌더러 우선순위를 IMPORTANT로 둔다(파이프라인은 타이머가 아니라 네이티브 콜백·Worker 메시지로 돈다).
   - **"N종 발견"·이벤트 알림(TRN-07 일부)**: `@uma/feature-import/selectors`의 `liveFound`(추가, 읽기 전용: 인식 중인지·검토 목록 종류 수)를 앱이 읽어 버블 배지 "N"으로 띄우고, 처음 발견하면 버블을 띄운다. 육성 오버레이 값에 이벤트가 생기면 패널을 저절로 펼치고 배지 "!". 알림 방식 설정(소리·진동 등)은 하지 않았다(실기기 확인 뒤 필요하면).
   - **폰 육성 프로필(추정치)**: `phone.json`에 19.5:9(`portrait-tall`)·18:9·20:9·21:9의 `training-*` 5종을 넣었다. PC 9:16 레이아웃이 폭에 맞춰 세로 가운데 놓인다고 보고 y·높이만 비율로 옮긴 값이라 **실기기 보정 필요**. `loadScreenProfiles()`가 이제 `default.json` + `phone.json`을 합친다(`mergeProfiles`: 같은 id는 없는 화면 종류만 더하고 기존 값을 덮어쓰지 않음). 데스크톱·웹은 9:16이 고르므로 영향 없음.
+  - **흰 화면 재발 방지**(총괄 수정 1eadff2 반영): JS `registerPlugin` 이름이 Kotlin과 달라(Device ↔ UmaDevice) 시작이 실패하던 1단계 버그. `plugin-names.test.ts`가 플러그인 이름에 더해 **JS에서 부르는 메서드가 그 Kotlin 플러그인의 `@PluginMethod`인지**도 검사한다. 시작 실패는 오류 화면(main().catch).
+  - **WebView 디버깅은 디버그 빌드에서만**: `capacitor.config.json`의 `webContentsDebuggingEnabled: false`를 지워 Capacitor 기본값(APK가 debuggable일 때만 켬)을 쓴다. 개발용 APK는 `chrome://inspect`로 볼 수 있고 릴리스 빌드는 꺼진다.
 

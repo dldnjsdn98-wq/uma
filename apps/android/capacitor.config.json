@@ -5,8 +5,7 @@
   "android": {
     "path": "android",
     "allowMixedContent": false,
-    "captureInput": false,
-    "webContentsDebuggingEnabled": false
+    "captureInput": false
   },
   "server": {
     "androidScheme": "https"

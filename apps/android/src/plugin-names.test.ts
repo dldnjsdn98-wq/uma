@@ -29,3 +29,31 @@ describe('Capacitor 플러그인 이름', () => {
     for (const name of called) expect(declared).toContain(name);
   });
 });
+
+describe('Capacitor 플러그인 메서드', () => {
+  it('JS에서 부르는 메서드는 모두 그 Kotlin 플러그인의 @PluginMethod다', () => {
+    const js = readFileSync(join(here, 'native.ts'), 'utf8');
+    const vars = new Map(
+      [...js.matchAll(/const (\w+) = registerPlugin<[^>]+>\('([^']+)'\)/g)].map((m) => [
+        m[1]!,
+        m[2]!,
+      ]),
+    );
+    const methods = new Map<string, Set<string>>();
+    for (const f of kotlinFiles(javaRoot)) {
+      const src = readFileSync(f, 'utf8');
+      const name = /@CapacitorPlugin\(\s*name\s*=\s*"([^"]+)"/.exec(src)?.[1];
+      if (!name) continue;
+      methods.set(name, new Set([...src.matchAll(/@PluginMethod\s+fun (\w+)/g)].map((m) => m[1]!)));
+    }
+    let checked = 0;
+    for (const [v, plugin] of vars) {
+      for (const m of js.matchAll(new RegExp(`\\b${v}\\.(\\w+)\\(`, 'g'))) {
+        if (m[1] === 'addListener') continue;
+        expect(methods.get(plugin), `${plugin}.${m[1]}`).toContain(m[1]);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(10);
+  });
+});
