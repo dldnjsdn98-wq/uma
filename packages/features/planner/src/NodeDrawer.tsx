@@ -247,6 +247,7 @@ export function NodeDrawer({ ctx, index, onClose, onRecommend }: Props) {
             ))}
           </div>
         )}
+        <RentalInfo ctx={ctx} index={i} />
         <NoteFields
           key={node.instanceId}
           note={node.note ?? ''}
@@ -307,5 +308,36 @@ function NoteFields({
         {(id) => <Input id={id} value={b} maxLength={40} onChange={setB} onBlur={flush} />}
       </Field>
     </div>
+  );
+}
+
+/** 이 육성의 대여와 등록 대여 원본(PLN-10) */
+function RentalInfo({ ctx, index }: { ctx: PlannerCtx; index: number }) {
+  const label = (cardId: string | undefined) =>
+    (cardId && ctx.card(cardId)?.display.label) || cardId || '';
+  const stages = ctx.evaluation.rentalStages.filter((r) => r.trainingIndex === index);
+  const at = (i: number) => ctx.editDraft.find((n) => n.index === i)?.cardId;
+  const lock = ctx.state.base?.rentalLocks[String(index)];
+  return (
+    <dl class="pln-dl">
+      <dt>{m.node.rentals}</dt>
+      <dd>
+        {stages.length
+          ? stages.map((r) => `#${r.position} ${label(at(r.position))}`).join(', ')
+          : m.node.rentalsNone}
+      </dd>
+      {lock && (
+        <>
+          <dt class="pln-row">
+            {m.node.rentalSource}
+            <HelpIcon>{m.node.rentalSourceHelp}</HelpIcon>
+          </dt>
+          <dd>
+            {label(lock.cardId)}
+            {lock.factor ? `, ${apt(lock.factor.type)} ${lock.factor.stars}★` : ''}
+          </dd>
+        </>
+      )}
+    </dl>
   );
 }
