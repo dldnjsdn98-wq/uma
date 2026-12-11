@@ -13,6 +13,7 @@ import {
   factorDictionary,
   type CaptureScenario,
 } from '../../../fixtures/capture/screens.mjs';
+import { loadScreenProfiles } from '@uma/capture';
 import {
   finalCandidates,
   finalFactors,
@@ -55,7 +56,12 @@ async function measureSet(
   const ocr = hasKoreanFont || set.startsWith('실제') ? nodeOcr() : null;
   const rows: Row[] = [];
   for (const s of scenarios) {
-    const r = await runFrames(s.frames, { ocr, factorNames: dict });
+    // 실제 녹화는 앱 기본 프로필(실기기 보정값), 합성 녹화는 합성 화면 전용 프로필
+    const r = await runFrames(s.frames, {
+      ocr,
+      factorNames: dict,
+      ...(set.startsWith('실제') ? { profiles: loadScreenProfiles() } : {}),
+    });
     let score: Score | null = null;
     if (s.truth.cards)
       score = scoreOwnership('보유 말', finalCandidates(r.events, 'cards'), s.truth.cards);
