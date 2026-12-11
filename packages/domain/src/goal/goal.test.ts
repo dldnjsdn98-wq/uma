@@ -15,6 +15,7 @@ import {
   defaultBalanceRules,
   estimateRecovery,
   evaluateBalance,
+  guideReferenceStats,
   liveCondition,
   mergeSpans,
   phaseSpans,
@@ -589,6 +590,90 @@ describe('buildGoalProfile', () => {
     const h = buildGoalProfile(goal({ valuator: 'heuristic' }), data({ margins }))!;
     expect(valuationOf(h, '8')!.source).toBe('heuristic');
     expect(h.valuator.measured).toBe(false);
+  });
+});
+
+describe('목표 공략(T08 GuideFile v3) 반영', () => {
+  const guide = (
+    ids: string[],
+    o: Partial<Parameters<typeof buildGoalProfile>[1]['guide']> = {},
+  ) => ({
+    guideKey: 'cm-test/campaign',
+    itemId: 'cm-test/campaign:group-a',
+    prioritizedSkillIds: ids,
+    prioritySource: 'guide' as const,
+    accelMin: null,
+    ...o,
+  });
+
+  it('공략 우선순위가 순위·핵심을 정하고, 나머지는 계산 가치 순으로 뒤에 붙는다', () => {
+    const p = buildGoalProfile(goal(), data({ guide: guide(['8', '7']) }))!;
+    expect(p.skills.slice(0, 2).map((s) => s.skillId)).toEqual(['8', '7']);
+    expect(valuationOf(p, '8')).toMatchObject({ grade: 'core', rank: 1, guideRank: 1 });
+    expect(valuationOf(p, '8')!.reasons).toContainEqual({
+      code: 'guide-priority',
+      rank: 1,
+      of: 2,
+      source: 'guide',
+    });
+    // 값이 큰 스킬도 공략에 없으면 핵심이 아니고 공략 스킬 뒤
+    const big = valuationOf(p, '1')!;
+    expect(big.grade).toBe('nice');
+    expect(big.rank).toBe(3);
+    // 대회 추천(recommendedByStyle) 부스트는 공략이 있으면 쓰지 않는다
+    expect(valuationOf(p, '7')!.reasons).not.toContainEqual({ code: 'guide' });
+    expect(p.guide).toMatchObject({ skillCount: 2, prioritySource: 'guide', accelMin: null });
+  });
+
+  it('공략이 고른 스킬은 정적 판정이 맞지 않아도 핵심(공략 작성자의 판단), 금지·제외는 빠진다', () => {
+    const p = buildGoalProfile(
+      goal({ adjustments: { required: [], excluded: ['8'], weights: {} } }),
+      data({ guide: guide(['6', '5', '8']) }),
+    )!;
+    expect(valuationOf(p, '6')).toMatchObject({ grade: 'core', rank: 1 }); // 더트(불일치)
+    expect(valuationOf(p, '5')).toMatchObject({ grade: 'none', rank: null }); // 대회 금지
+    expect(valuationOf(p, '8')).toMatchObject({ grade: 'none', rank: null }); // 직접 제외
+  });
+
+  it('직접 필수는 공략보다 앞', () => {
+    const p = buildGoalProfile(
+      goal({ adjustments: { required: ['3'], excluded: [], weights: {} } }),
+      data({ guide: guide(['8']) }),
+    )!;
+    expect(p.skills.slice(0, 2).map((s) => [s.skillId, s.grade])).toEqual([
+      ['3', 'required'],
+      ['8', 'core'],
+    ]);
+  });
+
+  it('accelMin은 종반 가속 프리셋, 사용자 규칙이 있으면 사용자 값', () => {
+    const p = buildGoalProfile(goal(), data({ guide: guide(['8'], { accelMin: 3 }) }))!;
+    expect(p.balance.find((r) => r.kind === 'acceleration')).toMatchObject({ minCount: 3 });
+    const user = buildGoalProfile(
+      goal({ balance: [{ kind: 'acceleration', id: 'acceleration', enabled: true, minCount: 1 }] }),
+      data({ guide: guide(['8'], { accelMin: 3 }) }),
+    )!;
+    expect(user.balance).toEqual([
+      { kind: 'acceleration', id: 'acceleration', enabled: true, minCount: 1 },
+    ]);
+  });
+
+  it('기준 스탯: 공략 목표 스태미나 → 온존 컷 → 프리셋', () => {
+    expect(
+      guideReferenceStats({ stats: { stamina: 1100, guts: 600 }, staminaCut: 900 }, 2400),
+    ).toEqual({ stamina: 1100, guts: 600 });
+    expect(
+      guideReferenceStats({ stats: { stamina: null, guts: null }, staminaCut: 900 }, 2400),
+    ).toEqual({ stamina: 900, guts: 450 });
+    expect(guideReferenceStats({ stats: null, staminaCut: null }, 2400)).toBeNull();
+    const base = buildGoalProfile(goal(), data())!;
+    const cut = buildGoalProfile(goal(), data({ guide: guide([], { staminaCut: 1200 }) }))!;
+    expect(cut.recovery.referenceStamina).toBe(1200);
+    expect(cut.recovery.requiredPct).toBeLessThan(base.recovery.requiredPct);
+    expect(cut.guide?.referenceStamina).toBe(1200);
+    // 우선순위가 비면 공략 순위가 없다(회복 기준만 바뀌어 회복 스킬 가치만 달라진다)
+    expect(cut.skills.every((s) => s.guideRank == null)).toBe(true);
+    expect(valuationOf(cut, '1')!.grade).toBe(valuationOf(base, '1')!.grade);
   });
 });
 

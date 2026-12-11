@@ -25,9 +25,21 @@ import {
   type Term,
 } from '../conditions/index.ts';
 import { isOriginalUniqueOrEvolution } from '../event-rules/index.ts';
-import { customRace, raceContext, type Pace, type RaceContext } from '../race/index.ts';
+import {
+  customRace,
+  distanceType,
+  raceContext,
+  type Pace,
+  type RaceContext,
+} from '../race/index.ts';
 import { defaultBalanceRules } from './balance.ts';
-import { analyzeCourse, estimateRecovery, recoveryTiming, statProfile } from './course.ts';
+import {
+  analyzeCourse,
+  estimateRecovery,
+  recoveryTiming,
+  REFERENCE_STATS,
+  statProfile,
+} from './course.ts';
 import {
   analyzeEffects,
   chainValuators,
@@ -75,6 +87,38 @@ export interface GoalData {
    * 필요 회복 계산의 기준 스탯(공략의 목표 스탯·스태미나 컷). 없으면 거리 구분 프리셋(REFERENCE_STATS)
    */
   referenceStats?: { stamina: number; guts: number } | null;
+  /**
+   * 목표 공략 값(`@uma/domain/guides`의 guideTargetsFor 결과가 이 모양을 따른다).
+   * 우선순위 스킬이 있으면 그 순서가 순위·핵심 등급을 정하고, accelMin은 종반 가속 프리셋이 된다
+   */
+  guide?: GoalGuideInput | null;
+}
+
+/** 목표 공략 값 중 프로필이 쓰는 것(GuideTargets의 부분집합) */
+export interface GoalGuideInput {
+  guideKey: string;
+  itemId: string;
+  prioritizedSkillIds: readonly string[];
+  prioritySource: 'guide' | 'lists';
+  accelMin: number | null;
+  stats?: { stamina: number | null; guts: number | null } | null;
+  staminaCut?: number | null;
+}
+
+/**
+ * 공략 값 → 필요 회복 기준 스탯. 스태미나는 공략 목표 스탯 → 온존 컷 순, 근성은 공략 값이 없으면
+ * 거리 구분 프리셋. 공략에 스태미나 값이 없으면 null(프리셋을 쓴다)
+ */
+export function guideReferenceStats(
+  guide: Pick<GoalGuideInput, 'stats' | 'staminaCut'> | null | undefined,
+  distance: number,
+): { stamina: number; guts: number } | null {
+  const stamina = guide?.stats?.stamina ?? guide?.staminaCut ?? null;
+  if (stamina == null) return null;
+  return {
+    stamina,
+    guts: guide?.stats?.guts ?? REFERENCE_STATS[distanceType(distance)].guts,
+  };
 }
 
 export const toPace = (p: Goal['pace']): Pace =>
@@ -226,12 +270,26 @@ export function liveGroups<G extends { precondition: string; condition: string }
 }
 
 function grade(
-  s: { suitable: boolean; obtainable: boolean; score: number; rank: number | null },
+  s: {
+    suitable: boolean;
+    obtainable: boolean;
+    score: number;
+    rank: number | null;
+    guideRank?: number | null;
+  },
   required: boolean,
   excluded: boolean,
+  hasGuide: boolean,
 ): SkillGrade {
-  if (excluded || !s.suitable) return 'none';
-  if (required) return 'required';
+  if (excluded) return 'none';
+  if (required && (s.suitable || s.guideRank != null)) return 'required';
+  // 공략이 있으면 공략 우선순위 스킬이 핵심, 나머지는 가치가 있어도 '있으면 좋음'까지
+  if (hasGuide) {
+    if (s.guideRank != null && s.rank != null) return 'core';
+    if (!s.suitable || !s.obtainable) return 'none';
+    return s.score >= GRADE_THRESHOLDS.nice ? 'nice' : 'none';
+  }
+  if (!s.suitable) return 'none';
   if (!s.obtainable) return 'none';
   if (s.score >= GRADE_THRESHOLDS.core && s.rank != null && s.rank <= CORE_TOP) return 'core';
   if (s.score >= GRADE_THRESHOLDS.nice) return 'nice';
@@ -262,7 +320,12 @@ export function buildGoalProfile(
     trackId: resolved.profile.trackId,
     trackName: data.course?.trackName ?? resolved.competition?.trackName ?? data.trackName ?? null,
   });
-  const recovery = estimateRecovery(course.distance, pace, data.referenceStats ?? undefined);
+  const refStats = data.referenceStats ?? guideReferenceStats(data.guide, course.distance);
+  const recovery = estimateRecovery(course.distance, pace, refStats ?? undefined);
+  const guidePriority = new Map(
+    (data.guide?.prioritizedSkillIds ?? []).map((id, i) => [id, i + 1] as const),
+  );
+  const hasGuide = guidePriority.size > 0;
   const valuator =
     options.valuator ??
     (goal.valuator === 'auto' && data.margins
@@ -316,16 +379,25 @@ export function buildGoalProfile(
       score: value * weight,
       zones,
       guide: guide.has(normalizeText(skill.name)),
+      guideRank: guidePriority.get(skill.id) ?? null,
     };
   });
 
-  // 순위 대상: 적합 + 제외 아님 + (얻을 수 있음 또는 직접 필수)
+  // 순위 대상: 제외·금지 아님 + 적합(공략이 고른 스킬은 정적 판정과 상관없이: 공략 작성자의 판단)
+  //   + (얻을 수 있음 또는 직접 필수 또는 공략 우선순위)
+  const inGuide = (d: Draft) => d.guideRank != null;
   const rankable = (d: Draft) =>
-    d.suitable && !excluded.has(d.skillId) && (d.obtainable || required.has(d.skillId));
+    !excluded.has(d.skillId) &&
+    d.judgement.verdict !== 'banned' &&
+    (d.suitable || inGuide(d)) &&
+    (d.obtainable || required.has(d.skillId) || inGuide(d));
+  // 순서: 순위 대상 → 직접 필수 → 공략 우선순위(공략 순서) → 계산 가치
+  const guideOrder = (d: Draft) => d.guideRank ?? Number.POSITIVE_INFINITY;
   const ordered = [...drafts].sort(
     (a, b) =>
       Number(rankable(b)) - Number(rankable(a)) ||
       Number(required.has(b.skillId)) - Number(required.has(a.skillId)) ||
+      (inGuide(a) || inGuide(b) ? guideOrder(a) - guideOrder(b) : 0) ||
       b.score - a.score ||
       Number(a.skillId) - Number(b.skillId),
   );
@@ -335,9 +407,9 @@ export function buildGoalProfile(
   const skills: SkillValuation[] = ranked.map(({ guide: isGuide, limit, ...d }) => {
     const isRequired = required.has(d.skillId);
     const isExcluded = excluded.has(d.skillId);
-    let g = grade(d, isRequired, isExcluded);
-    // 대회 추천 스킬은 적합하고 얻을 수 있으면 최소 '핵심'
-    if (isGuide && (g === 'nice' || g === 'none') && d.rank != null) g = 'core';
+    let g = grade(d, isRequired, isExcluded, hasGuide);
+    // 대회 추천 스킬은 적합하고 얻을 수 있으면 최소 '핵심'(공략이 있으면 공략 우선순위가 대신 정한다)
+    if (!hasGuide && isGuide && (g === 'nice' || g === 'none') && d.rank != null) g = 'core';
     return {
       ...d,
       grade: g,
@@ -348,12 +420,15 @@ export function buildGoalProfile(
         limit,
         total,
         recovery: recovery.requiredPct,
+        guide: hasGuide ? { of: guidePriority.size, source: data.guide!.prioritySource } : null,
       }),
     };
   });
   const index: Record<string, number> = {};
   skills.forEach((s, i) => (index[s.skillId] = i));
-  const balance: BalanceRule[] = goal.balance ?? defaultBalanceRules(course, pace, recovery);
+  const balance: BalanceRule[] =
+    goal.balance ??
+    defaultBalanceRules(course, pace, recovery, { accelMin: data.guide?.accelMin ?? null });
   return {
     schemaVersion: 1,
     goal: {
@@ -372,6 +447,16 @@ export function buildGoalProfile(
     index,
     balance,
     adjustments: adj,
+    guide: data.guide
+      ? {
+          guideKey: data.guide.guideKey,
+          itemId: data.guide.itemId,
+          prioritySource: data.guide.prioritySource,
+          skillCount: guidePriority.size,
+          accelMin: data.guide.accelMin,
+          referenceStamina: guideReferenceStats(data.guide, course.distance)?.stamina ?? null,
+        }
+      : null,
   };
 }
 
@@ -384,6 +469,7 @@ function reasonsFor(
     limit: 'unique' | 'scenario' | null;
     total: number;
     recovery: number;
+    guide: { of: number; source: 'guide' | 'lists' } | null;
   },
 ): GradeReason[] {
   const r: GradeReason[] = [];
@@ -395,7 +481,9 @@ function reasonsFor(
   else if (j.verdict === 'ng') r.push({ code: 'mismatch' });
   else if (!d.suitable) r.push({ code: 'no-zone' });
   if (o.limit && !o.isRequired) r.push({ code: o.limit });
-  if (o.isGuide) r.push({ code: 'guide' });
+  if (o.guide && d.guideRank != null)
+    r.push({ code: 'guide-priority', rank: d.guideRank, of: o.guide.of, source: o.guide.source });
+  if (o.isGuide && !o.guide) r.push({ code: 'guide' });
   if (d.suitable) {
     if (d.confidence === 'measured') r.push({ code: 'measured', lengths: d.value });
     else if (d.confidence === 'estimated') r.push({ code: 'estimated', lengths: d.value });

@@ -218,7 +218,9 @@ export type GradeReason =
   | { code: 'recovery'; pct: number; requiredPct: number; timing?: RecoveryTiming }
   | { code: 'late-accel' }
   | { code: 'weight'; weight: number }
-  | { code: 'rank'; rank: number; of: number };
+  | { code: 'rank'; rank: number; of: number }
+  /** 목표 공략의 스킬 우선순위 안 순위(1부터). source: guide = 공략이 정한 순서, lists = 필수·추천 목록 순서 */
+  | { code: 'guide-priority'; rank: number; of: number; source: 'guide' | 'lists' };
 
 export interface SkillValuation {
   skillId: string;
@@ -235,6 +237,8 @@ export interface SkillValuation {
   lateAccel: boolean;
   /** 회복량(최대 HP %, 회복 스킬만) */
   recoveryPct: number;
+  /** 목표 공략의 스킬 우선순위 안 순위(1부터). 공략이 없거나 목록에 없으면 null·없음 */
+  guideRank?: number | null;
   /** 회복 스킬의 발동 시점(온존 판정 구간 기준). 회복이 아니면 없음 */
   recoveryTiming?: RecoveryTiming | null;
   /** 평가기 값(마신 환산, 발동 불가면 0) */
@@ -296,4 +300,19 @@ export interface GoalProfile {
   index: Readonly<Record<string, number>>;
   balance: readonly BalanceRule[];
   adjustments: GoalAdjustments;
+  /**
+   * 등급·순위·균형 규칙에 쓴 목표 공략(GOAL-01 공략 프리셋, T08). 없으면 null·없음.
+   * 공략이 있으면 우선순위 스킬이 앞(핵심)이고 나머지는 계산 가치 순으로 뒤에 붙는다
+   */
+  guide?: {
+    guideKey: string;
+    itemId: string;
+    prioritySource: 'guide' | 'lists';
+    /** 우선순위 스킬 수 */
+    skillCount: number;
+    /** 종반 가속 최소 개수(균형 규칙 프리셋에 씀) */
+    accelMin: number | null;
+    /** 필요 회복 기준 스태미나(공략 목표 스탯 또는 온존 컷). 없으면 null */
+    referenceStamina: number | null;
+  } | null;
 }
