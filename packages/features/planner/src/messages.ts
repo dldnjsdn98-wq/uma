@@ -4,6 +4,8 @@ import type { LineageFailure, PositionMode, TreeWarning } from '@uma/domain/line
 import type { RecommendReason } from '@uma/domain/lineage';
 
 export const n0 = (v: number) => Math.round(v).toLocaleString('ko-KR');
+/** 기본 상성 산식 출처(ウマ娘.tools 공지) */
+export const AFFINITY_FORMULA_URL = 'https://xn--gck1f423k.xn--1bvt37a.tools/announcements/4';
 const sec = (ms: number) => `${(ms / 1000).toFixed(1)}초`;
 export const apt = (k: AptitudeKey) => APTITUDE_NAMES[k];
 export const grade = (g: number) => GRADE_LABELS[g] ?? '?';
@@ -143,6 +145,16 @@ export const m = {
     moveHint: (i: number) => `#${i} 이동할 칸을 고르세요. Esc로 취소`,
     moved: (a: number, b: number) => `#${a} → #${b} 이동함`,
     hidden: '실제 개체 아래',
+    reset: '처음으로',
+    resetHelp: '이 화면을 연 때의 트리와 설정으로 돌아가요. 되돌리기로 다시 올 수 있어요',
+    resetDone: '처음 입력으로 돌아감',
+    why: '상성 근거',
+    term: (slots: readonly number[]) => slots.map((i) => `#${i}`).join(' ↔ '),
+    termNone: '미확정',
+    formula:
+      '7항 = 주자-부모1 + 주자-부모2 + 부모1-부모2 + (주자, 부모, 조부모) 4항. 2인은 함께 속한 관계 그룹 점수 합, 3인은 셋이 모두 속한 그룹 합이에요. GⅠ 보정은 넣지 않아요',
+    formulaLink: '산식',
+    sourceLink: '관계 데이터',
   },
   gen: (i: number) => GEN[Math.floor(Math.log2(i + 1))] ?? '',
   slotName: (i: number, path: string) =>
@@ -169,6 +181,7 @@ export const m = {
   } as Record<string, string>,
   owned: '보유',
   unowned: '미보유',
+  rentalNeeded: '대여 필요',
   ownedOnly: '보유만',
   node: {
     title: (i: number, name: string) => `#${i} ${name}`,
@@ -195,6 +208,13 @@ export const m = {
     badge: '배지',
     target: '대상 칸',
     seedAdvice: '준비 안내(필수 조건 아님)',
+    correction: '시작 보정',
+    correctionNone: '추가 보정 0★',
+    unreachable: '도달 불가',
+    rentals: '이 육성의 대여',
+    rentalsNone: '없음',
+    rentalSource: '대여 원본',
+    rentalSourceHelp: '등록한 대여 이력이에요. 원본은 바꾸지 않아요',
   },
   recommend: {
     title: (i: number) => `#${i} 한 칸 추천`,
