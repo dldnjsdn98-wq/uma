@@ -2,15 +2,15 @@
  * 목표 적합 점수(FAC 리빌드 변경, 0~100). 판정(통과/미달)과 별개로 개체를 정렬·비교하는 값이다.
  *
  * 네 분야를 합산한다(만점 = 가중치):
- * - skills 45: 흰 인자(스킬·레이스·각성 힌트)의 목표 스킬 가치(GOAL-03 score = 가치 × 가중치) × 별/3.
+ * - skills 55: 흰 인자(스킬·레이스·각성 힌트)의 목표 스킬 가치(GOAL-03 score = 가치 × 가중치) × 별/3.
  *   분야별 체감(목표 균형 규칙 diminishing)을 먼저 적용한다.
- * - aptitude 25: 목표 마장·거리·각질에 맞는 적인자 별(유전자는 절반).
+ * - aptitude 20: 목표 마장·거리·각질에 맞는 적인자 별(유전자는 절반).
  * - stats 15: 청인자 별 × 목표 스탯 비중(statProfile.weights, 가장 큰 스탯 = 1).
- * - unique 15: 녹인자(고유 계승 스킬 가치 × 별/3) + 시나리오 인자.
+ * - unique 10: 녹인자(고유 계승 스킬 가치 × 별/3) + 시나리오 인자.
  *
  * 분야 점수는 `fill(x) = 1 - e^(-ln10 · x / 기준)`으로 포화한다(기준에서 90%, 두 배여도 99%).
  * 그래서 한 분야만 높은 개체보다 고르게 갖춘 개체가 높게 나온다.
- * 기준값: skills = 얻을 수 있는 적합 스킬 상위 4개 score 합, aptitude 3★, stats 3★(가장 중요한 스탯),
+ * 기준값: skills = 얻을 수 있는 적합 스킬 상위 6개 score 합, aptitude 3★, stats 3★(가장 중요한 스탯),
  * unique = 상위 10개 평균 score(3★ 녹인자 하나가 기준).
  * 별이 없거나(미확인) 충돌인 인자는 넣지 않는다. 확인 여부는 판정이 따로 보여 준다.
  */
@@ -23,10 +23,10 @@ import { isValidStars } from './parse.ts';
 export type ScorePart = 'skills' | 'aptitude' | 'stats' | 'unique';
 
 export const SCORE_WEIGHTS: Record<ScorePart, number> = {
-  skills: 45,
-  aptitude: 25,
+  skills: 55,
+  aptitude: 20,
   stats: 15,
-  unique: 15,
+  unique: 10,
 };
 
 /**
@@ -34,7 +34,7 @@ export const SCORE_WEIGHTS: Record<ScorePart, number> = {
  */
 export const SCORE_TUNING = {
   /** 목표 스킬 기준 = 얻을 수 있는 적합 스킬 상위 N개 score 합 */
-  skillTopN: 4,
+  skillTopN: 6,
   /** 고유 기준 = 상위 N개 평균 score */
   uniqueTopN: 10,
   /** 적성·능력치 기준 별 수 */
@@ -48,7 +48,8 @@ export const SCORE_TUNING = {
   awakeningStatRatio: 0.5,
   /** 시나리오 3★ = 고유 기준의 몇 배 */
   scenarioRatio: 0.3,
-} as const;
+};
+export type ScoreTuning = { readonly [K in keyof typeof SCORE_TUNING]: number };
 
 export interface ScorePartResult {
   /** 체감 적용 원값 */
@@ -161,7 +162,11 @@ export function goalScore(
   rows: readonly ScoreRow[],
   profile: ProfileLike,
   catalog: FactorCatalog,
+  /** 측정·비교용으로 가중치·조정값 일부를 바꿔 계산한다(기본은 상수) */
+  options: { weights?: Partial<Record<ScorePart, number>>; tuning?: Partial<ScoreTuning> } = {},
 ): GoalScore {
+  const T: ScoreTuning = { ...SCORE_TUNING, ...options.tuning };
+  const W: Record<ScorePart, number> = { ...SCORE_WEIGHTS, ...options.weights };
   const contributions: ScoreContribution[] = [];
   const skillItems: { category: SkillCategory; value: number }[] = [];
   let uniqueRaw = 0;
@@ -170,7 +175,7 @@ export function goalScore(
   const want = goalAptitudes(profile);
   const statMax = Math.max(...Object.values(profile.statProfile.weights), 1e-9);
   const uniqueTarget = (() => {
-    const top = topScores(profile, SCORE_TUNING.uniqueTopN);
+    const top = topScores(profile, T.uniqueTopN);
     return top.length ? sum(top) / top.length : 0;
   })();
 
@@ -212,8 +217,8 @@ export function goalScore(
         if (row.category === 'awakening' && known?.stat && STAT_KEYS[known.stat]) {
           // 각성(능력치): 청인자의 절반으로 본다
           const w = profile.statProfile.weights[STAT_KEYS[known.stat]!] / statMax;
-          statRaw += stars * w * SCORE_TUNING.awakeningStatRatio;
-          add('stats', stars * w * SCORE_TUNING.awakeningStatRatio);
+          statRaw += stars * w * T.awakeningStatRatio;
+          add('stats', stars * w * T.awakeningStatRatio);
         }
         break;
       }
@@ -228,7 +233,7 @@ export function goalScore(
       }
       case 'scenario': {
         // 시나리오 인자: 능력치 소폭(3★ = 고유 기준의 30%)
-        const value = (uniqueTarget * SCORE_TUNING.scenarioRatio * stars) / 3;
+        const value = (uniqueTarget * T.scenarioRatio * stars) / 3;
         uniqueRaw += value;
         add('unique', value);
         break;
@@ -248,7 +253,7 @@ export function goalScore(
         const key = normalizeFactorName(name);
         for (const g of ['ground', 'distance', 'style'] as const) {
           if (want[g] && normalizeFactorName(want[g]!) === key) {
-            const value = row.category === 'aptitude' ? stars : stars * SCORE_TUNING.geneRatio;
+            const value = row.category === 'aptitude' ? stars : stars * T.geneRatio;
             aptitudeStars[g] += value;
             add('aptitude', value);
           }
@@ -264,21 +269,21 @@ export function goalScore(
   const aptitudeRaw =
     Math.min(3, aptitudeStars.ground) +
     Math.min(3, aptitudeStars.distance) +
-    SCORE_TUNING.styleWeight * Math.min(3, aptitudeStars.style);
+    T.styleWeight * Math.min(3, aptitudeStars.style);
   const raws: Record<ScorePart, { raw: number; target: number }> = {
     skills: {
       raw: diminished(skillItems, profile),
-      target: sum(topScores(profile, SCORE_TUNING.skillTopN)),
+      target: sum(topScores(profile, T.skillTopN)),
     },
-    aptitude: { raw: aptitudeRaw, target: SCORE_TUNING.aptitudeTarget },
-    stats: { raw: statRaw, target: SCORE_TUNING.statTarget },
+    aptitude: { raw: aptitudeRaw, target: T.aptitudeTarget },
+    stats: { raw: statRaw, target: T.statTarget },
     unique: { raw: uniqueRaw, target: uniqueTarget },
   };
   const parts = Object.fromEntries(
-    (Object.keys(SCORE_WEIGHTS) as ScorePart[]).map((p) => {
+    (Object.keys(W) as ScorePart[]).map((p) => {
       const { raw, target } = raws[p];
       const fill = fillOf(raw, target);
-      const max = SCORE_WEIGHTS[p];
+      const max = W[p];
       return [
         p,
         {
