@@ -118,6 +118,46 @@ export function signatureMaxDiff(
 }
 
 /**
+ * 채도 높은 바탕(띠·단추) 위 흰 글씨용 이진화: 밝고(가장 어두운 채널 ≥ minValue) 무채색에 가까운
+ * (최대−최소 ≤ maxSaturation) 픽셀을 잉크로. 높이 targetHeight로 부드럽게 키우고 여백 8px.
+ * 실기기 이벤트 제목(연두·분홍 띠)·기분 단추(크림색 글자)에서 Otsu는 띠와 배경 장면을 가르고,
+ * 흰색만(>225) 보면 안티에일리어싱 글자가 조각난다.
+ */
+export function binarizeWhitish(
+  img: RgbaImage,
+  minValue = 170,
+  maxSaturation = 60,
+  targetHeight = 48,
+): RgbaImage {
+  const scale = Math.min(3, Math.max(1, targetHeight / Math.max(1, img.height)));
+  const w = Math.max(1, Math.round(img.width * scale));
+  const h = Math.max(1, Math.round(img.height * scale));
+  const src =
+    scale > 1.05
+      ? resampleRegion(img, 4, { x: 0, y: 0, width: img.width, height: img.height }, w, h)
+      : img.data;
+  const sw = scale > 1.05 ? w : img.width;
+  const sh = scale > 1.05 ? h : img.height;
+  const pad = 8;
+  const W = sw + pad * 2;
+  const out = new Uint8ClampedArray(W * (sh + pad * 2) * 4).fill(255);
+  for (let y = 0; y < sh; y++)
+    for (let x = 0; x < sw; x++) {
+      const i = (y * sw + x) * 4;
+      const r = src[i]!;
+      const g = src[i + 1]!;
+      const b = src[i + 2]!;
+      const lo = Math.min(r, g, b);
+      if (lo < minValue || Math.max(r, g, b) - lo > maxSaturation) continue;
+      const o = ((y + pad) * W + x + pad) * 4;
+      out[o] = 0;
+      out[o + 1] = 0;
+      out[o + 2] = 0;
+    }
+  return { width: W, height: sh + pad * 2, data: out };
+}
+
+/**
  * 가로 막대 채움 비율 0~100(체력 막대): 세로 가운데 줄에서 채도(최대−최소)가 minSaturation 이상이고
  * 밝기(최대 채널)가 minValue 이상인 열의 비율. 채워진 부분은 밝은 색, 빈 부분은 회색이나 어두운 색이라고 본다.
  * 막대가 안 보이면(그런 열이 전혀 없음) 0.

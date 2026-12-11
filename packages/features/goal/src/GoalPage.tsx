@@ -20,6 +20,7 @@ import {
   SearchInput,
   Skeleton,
   Stat,
+  Switch,
   StatRow,
   Table,
   ThemeProvider,
@@ -142,6 +143,8 @@ function StatsPanel({ profile }: { profile: GoalProfile }) {
           stamina: rec.referenceStamina,
           free: rec.staminaWithoutRecovery,
           duel: rec.staminaDuel.eligible ? rec.staminaDuel.threshold : null,
+          duelCoef: rec.staminaDuel.coefficient,
+          extreme: rec.conserveMode === 'extreme',
         })}
         accent
       />
@@ -363,8 +366,21 @@ function ProfileView({
       </Collapsible>
       <Collapsible title={m.balance.title}>
         <div class="goal-stack">
-          <div class="goal-row">
+          <div class="goal-row goal-row--spread">
             <HelpIcon label={m.balance.title}>{m.balance.help}</HelpIcon>
+            <div class="goal-row">
+              <Switch
+                checked={goal.conserveMode === 'extreme'}
+                onChange={(on) =>
+                  void editGoal(goal.id, (g) => ({
+                    ...g,
+                    conserveMode: on ? 'extreme' : 'normal',
+                  })).catch(fail)
+                }
+                label={m.balance.extreme}
+              />
+              <HelpIcon label={m.balance.extreme}>{m.balance.extremeHelp}</HelpIcon>
+            </div>
           </div>
           <BalanceEditor
             rules={profile.balance}

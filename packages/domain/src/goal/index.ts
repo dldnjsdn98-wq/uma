@@ -327,7 +327,12 @@ export function buildGoalProfile(
     trackName: data.course?.trackName ?? resolved.competition?.trackName ?? data.trackName ?? null,
   });
   const refStats = data.referenceStats ?? guideReferenceStats(data.guide, course.distance);
-  const estimated = estimateRecovery(course.distance, pace, refStats ?? undefined);
+  const estimated = estimateRecovery(
+    course.distance,
+    pace,
+    refStats ?? undefined,
+    goal.conserveMode ?? 'normal',
+  );
   // 공략이 온존 컷을 주면 기준 스태미나가 컷에 못 미치는 만큼은 회복이 필요하다(모델 추정과 큰 쪽)
   const cut = data.referenceStats ? null : (data.guide?.staminaCut ?? null);
   const cutPct =

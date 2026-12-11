@@ -3,7 +3,8 @@ import { groupByPosition } from './group.ts';
 import { cropRect, cropRgba, resampleRegion, resizeRgba, toGray } from './image.ts';
 import { createTesseractOcr, encodeBmp, toResult, type TesseractWorkerLike } from './ocr.ts';
 import { AbortError } from './orb.ts';
-import { barFill } from './text.ts';
+import { findColorBand } from './screen.ts';
+import { barFill, binarizeWhitish } from './text.ts';
 
 describe('groupByPosition', () => {
   it('inlier 순으로 대표를 정하고 35px 미만은 대안으로 묶는다', () => {
@@ -147,5 +148,52 @@ describe('barFill', () => {
     expect(barFill(bar([...Array(6).fill(BRIGHT), ...Array(4).fill(gray)]))).toBe(60);
     // 밝기 조건을 끄면 예전처럼 채도만 본다
     expect(barFill(bar([...Array(8).fill(BRIGHT), dimBrown, dimBrown]), 50, 0)).toBe(100);
+  });
+});
+
+describe('findColorBand', () => {
+  const img = (rows: [number, number, number][][]) => {
+    const h = rows.length;
+    const w = rows[0]!.length;
+    const data = new Uint8ClampedArray(w * h * 4);
+    rows.forEach((row, y) => row.forEach((c, x) => data.set([...c, 255], (y * w + x) * 4)));
+    return { width: w, height: h, data };
+  };
+  const G: [number, number, number] = [121, 200, 11];
+  const W: [number, number, number] = [250, 250, 250];
+  it('띠 색 줄이 2줄 이상 이어지는 첫 구간의 윗줄(글자가 섞여도 60% 이상이면 띠)', () => {
+    const rows = [
+      [W, W, W, W, W],
+      [G, W, W, W, W], // 한 칸뿐: 띠 아님
+      [W, G, G, G, G],
+      [G, G, W, G, G],
+      [W, W, W, W, W],
+    ];
+    expect(findColorBand(img(rows), G)).toBe(2);
+    expect(
+      findColorBand(
+        img([
+          [W, W],
+          [W, W],
+        ]),
+        G,
+      ),
+    ).toBeNull();
+  });
+});
+
+describe('binarizeWhitish', () => {
+  it('밝고 무채색에 가까운 픽셀만 잉크: 흰·크림색 글자는 검정, 연두 띠·주황 단추는 흰색', () => {
+    const src = new Uint8ClampedArray(4 * 4);
+    [
+      [255, 255, 255],
+      [255, 245, 205],
+      [121, 200, 11],
+      [250, 180, 30],
+    ].forEach((c, i) => src.set([...c, 255], i * 4));
+    // 목표 높이 1(확대 없음) + 여백 8
+    const out = binarizeWhitish({ width: 4, height: 1, data: src }, 170, 60, 1);
+    const at = (x: number) => out.data[(8 * out.width + 8 + x) * 4]!;
+    expect([at(0), at(1), at(2), at(3)]).toEqual([0, 0, 255, 255]);
   });
 });
