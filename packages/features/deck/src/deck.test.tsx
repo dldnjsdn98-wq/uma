@@ -155,6 +155,7 @@ const profile = {
     order: [],
   },
   balance: [],
+  index: { '1': 0, '2': 1, '3': 2, '4': 3 },
 } as unknown as GoalProfile;
 const owned = new Set(['30001', '30002']);
 const ctxOf = (state: DeckState): DesignContext => ({
@@ -263,6 +264,14 @@ describe('계산(model)', () => {
     expect(d.slots[5]).toMatchObject({ cardId: '30003', reason: 'fixed', rental: true });
     expect(d.missingRequired).toEqual([]);
     expect(d.mustSkills.has('2')).toBe(true);
+  });
+
+  it('필수 스킬마다 상태를 낸다(DECK-07)', () => {
+    const d = computeDesign(
+      ctxOf({ ...DEFAULT_DECK_STATE, trainee: '100101', required: ['1', '3', '4'] }),
+    );
+    const state = Object.fromEntries(d.requiredStatus.map((r) => [r.skillId, r.state]));
+    expect(state).toEqual({ '1': 'deck', '3': 'body', '4': 'inherit' });
   });
 
   it('인자 비교: 우선 후보부터', () => {

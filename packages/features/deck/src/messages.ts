@@ -1,5 +1,11 @@
 /** 인자작 덱 화면 문구(docs/05 6장: 버튼은 동사, 라벨은 명사, 메시지는 한 줄) */
-import type { FactorBenefit, MainDeckWarning, PickReason, TargetStatus } from '@uma/domain/deck';
+import type {
+  FactorBenefit,
+  MainDeckWarning,
+  PickReason,
+  RequiredState,
+  TargetStatus,
+} from '@uma/domain/deck';
 import type { SupportType } from '@uma/schema/data';
 
 const n0 = (v: number) => Math.round(v).toLocaleString('ko-KR');
@@ -72,6 +78,29 @@ export const m = {
     inherit: '어느 서포트로도 얻을 수 없어요. 가계도 계승이 필요해요',
   } as Partial<Record<TargetStatus, string>>,
   missing: { title: '못 얻는 목표 스킬', none: '목표 핵심 스킬을 모두 덮어요' },
+  required: {
+    title: '필수 스킬',
+    state: {
+      banned: '대회 금지',
+      mismatch: '조건 불일치',
+      unique: '고유',
+      upper: '상위 스킬',
+      deck: '덱',
+      body: '본체',
+      owned: '자리 부족',
+      rental: '대여 후보',
+      inherit: '경로 미확인',
+    } satisfies Record<RequiredState, string>,
+    help: {
+      banned: '이 대회에서 금지된 스킬이에요',
+      mismatch: '이 레이스·각질에서는 발동 조건이 맞지 않아요',
+      unique: '본체 고유·진화 스킬이라 인자나 구입으로 얻을 수 없어요. 따로 확인하세요',
+      upper: '금색 등 흰 인자로 남길 수 없는 스킬이에요. 하위 흰 스킬로 이어지는지 따로 확인하세요',
+      owned: '보유 카드에 있지만 덱에 자리가 없어요',
+      rental: '보유하지 않은 카드에만 있어요. 대여 칸 후보예요',
+      inherit: '서포트 카드 경로를 찾지 못했어요. 획득 불가로 단정하지는 않아요',
+    } as Partial<Record<RequiredState, string>>,
+  },
   extra: { title: '추가 후보', none: '더 얻을 수 있는 카드가 없어요' },
   advanced: {
     title: '고급',
