@@ -2,6 +2,7 @@ name: Release (desktop)
 
 # 데스크톱 설치본(T17).
 #  - 태그 v1.2.3 / v1.2.3-beta.1 push: 설치본을 만들어 공개 배포 저장소의 Releases에 올린다(-beta는 사전 릴리스).
+#  - 수동 실행(workflow_dispatch, main에서만): version 입력값(1.2.3)으로 태그 push와 똑같이 만들어 올린다.
 #  - 패키징 설정을 바꾸는 PR: 설치본만 만들어 보고(올리지 않음) 아티팩트로 남긴다.
 # 비밀값·변수(저장소 Settings > Secrets and variables > Actions):
 #  - secrets.RELEASES_TOKEN: 공개 배포 저장소 Contents 읽기·쓰기 권한 fine-grained 토큰(없으면 올리지 않고 아티팩트만)
@@ -12,6 +13,11 @@ name: Release (desktop)
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '배포할 버전(예: 0.1.0, 0.2.0-beta.1)'
+        required: true
   pull_request:
     paths:
       - '.github/workflows/release.yml'
@@ -51,27 +57,39 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
 
-      - name: Version from tag
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Version from tag or input
+        id: ver
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          v="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+              echo "::error::수동 배포는 main에서만 실행합니다: $GITHUB_REF"; exit 1
+            fi
+            v="${INPUT_VERSION#v}"
+          else
+            v="${GITHUB_REF_NAME#v}"
+          fi
           if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]]; then
-            echo "::error::태그는 v1.2.3 또는 v1.2.3-beta.1 형식이어야 합니다: $GITHUB_REF_NAME"; exit 1
+            echo "::error::버전은 1.2.3 또는 1.2.3-beta.1 형식이어야 합니다: $v"; exit 1
           fi
           cd apps/desktop && npm pkg set version="$v"
+          echo "release=true" >> "$GITHUB_OUTPUT"
 
       - name: Decide publish
         id: mode
         shell: bash
         env:
           HAS_TOKEN: ${{ secrets.RELEASES_TOKEN != '' }}
+          IS_RELEASE: ${{ steps.ver.outputs.release == 'true' }}
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* && "$HAS_TOKEN" == "true" ]]; then
+          if [[ "$IS_RELEASE" == "true" && "$HAS_TOKEN" == "true" ]]; then
             echo "publish=always" >> "$GITHUB_OUTPUT"
           else
             echo "publish=never" >> "$GITHUB_OUTPUT"
-            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            if [[ "$IS_RELEASE" == "true" ]]; then
               echo "::warning::RELEASES_TOKEN이 없어 Releases에 올리지 않고 아티팩트만 남깁니다."
             fi
           fi
