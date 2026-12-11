@@ -37,7 +37,7 @@ const eff = (type: number, value: number, target: number | null = null) => ({
   target,
 });
 const detail = (...effects: ReturnType<typeof eff>[]) => ({
-  groups: [{ baseTime: 0, precondition: '', condition: '', effects }],
+  groups: [{ baseTime: 0, cooldown: null, precondition: '', condition: '', effects }],
 });
 
 describe('event-rules', () => {

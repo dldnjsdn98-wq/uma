@@ -62,6 +62,7 @@ const detailsFile = {
       groups: [
         {
           baseTime: -1,
+          cooldown: 300000,
           precondition: '',
           condition: 'rotation==1',
           effects: [{ type: 1, value: -400000, target: null }],
@@ -137,6 +138,16 @@ describe('describe', () => {
     expect(g!.duration.text).toBe('상시');
     expect(g!.condition).toEqual(['회전 = 우회전']);
     expect(g!.precondition).toBeNull();
+    // 재발동 간격: 지속시간과 같은 거리 보정(30초 × 2200/1000)
+    expect(g!.cooldown!.text).toBe('30초(2200m 기준 66초)');
+    const none = describeSkillGroups(
+      {
+        ...detailsFile.items[0]!,
+        groups: [{ ...detailsFile.items[0]!.groups[0]!, cooldown: null }],
+      },
+      2200,
+    );
+    expect(none[0]!.cooldown).toBeNull();
   });
 });
 

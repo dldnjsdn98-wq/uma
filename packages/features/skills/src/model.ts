@@ -19,7 +19,7 @@ import {
   type SkillKind,
   type SkillSort,
 } from '@uma/domain/skills';
-import type { Competition } from '@uma/schema/data';
+import type { Competition, FileMeta } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
 import type { SkillPrefs } from './store.ts';
 
@@ -229,4 +229,37 @@ export function factorColor(f: {
   if (f.kind === 'skill') return 'white';
   if (f.category === '녹인자') return 'green';
   return undefined;
+}
+
+export interface SourceLink {
+  label: string;
+  url: string;
+  checkedAt: string | null;
+}
+
+const isWebUrl = (u: string | null | undefined): u is string => !!u && /^https?:\/\//.test(u);
+
+/**
+ * 스킬 상세의 출처 링크(SKL-04): 스킬 데이터 출처(파일 meta), 금지 스킬이면 공식 금지 안내.
+ * http(s) 주소만, 같은 주소는 한 번만.
+ */
+export function skillSourceLinks(
+  meta: FileMeta | null | undefined,
+  competition: Competition | null,
+  banned: boolean,
+  banLabel: string,
+): SourceLink[] {
+  const out: SourceLink[] = [];
+  const seen = new Set<string>();
+  const add = (label: string, url: string | null | undefined, checkedAt?: string | null) => {
+    if (!isWebUrl(url) || seen.has(url)) return;
+    seen.add(url);
+    out.push({ label, url, checkedAt: checkedAt ?? null });
+  };
+  if (banned && competition) {
+    const p = competition.banPolicy;
+    add(banLabel, p?.source ?? competition.source, p?.checkedAt);
+  }
+  for (const s of meta?.sources ?? []) add(s.name, s.url, s.checkedAt);
+  return out;
 }
