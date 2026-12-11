@@ -63,6 +63,11 @@ async function main(): Promise<void> {
       });
       return;
     }
+    case 'fit-heuristic': {
+      const { fitHeuristic } = await import('./analysis/heuristic-fit');
+      await fitHeuristic({ out: arg('out') });
+      return;
+    }
     default:
       throw new Error(`알 수 없는 명령: ${cmd}`);
   }
