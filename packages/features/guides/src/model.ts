@@ -12,6 +12,8 @@ import type {
 import type { IntentPayload } from '@uma/schema';
 import type { GuideItem } from '@uma/domain/guides';
 
+import { presetMainDeck } from '@uma/domain/guides';
+
 export { guideItems, type GuideItem } from '@uma/domain/guides';
 
 export const PACE_ORDER: readonly GuidePace[] = ['escape', '1', '2', '3', '4'];
@@ -83,18 +85,31 @@ export function goalRequest(
   };
 }
 
+/** 덱에 넣을 본육성 편성: 고른 편성이 본육성이면 그것, 아니면 첫 본육성 편성(없으면 null) */
+export function mainPresetOf(
+  item: GuideItem,
+  selected: GuideDeckPreset | null,
+): GuideDeckPreset | null {
+  if (selected?.purpose === 'main') return selected;
+  return item.presets.find((p) => p.purpose === 'main') ?? null;
+}
+
 /**
- * 덱 설계 요청(deck.designFor): 육성할 주자 + 노릴 스킬.
+ * 덱 설계 요청(deck.designFor): 육성할 주자 + 노릴 스킬 (+ 본육성 덱 제안).
  * 노릴 스킬 = 필수 → (고른 편성의 목표 스킬) → 추천 순서, id를 맞춘 것만.
  * 주자가 없으면(각질 공통 공략) fallbackCardId(현재 목표의 주자)를 쓰고, 그것도 없으면 null.
+ * owned(서포트 보유 판정)를 주면 본육성 편성으로 덱 6칸 제안(mainDeck)을 붙인다(GDE-03).
+ * 덱은 자기 본육성 덱이 비어 있을 때만 이 제안을 적용한다.
  */
 export function deckRequest(
   item: GuideItem,
   preset: GuideDeckPreset | null,
   fallbackCardId: string | null,
+  owned?: (supportId: string) => boolean,
 ): IntentPayload<'deck.designFor'> | null {
   const cardId = item.runner?.cardId ?? fallbackCardId;
   if (!cardId) return null;
+  const main = owned ? mainPresetOf(item, preset) : null;
   return {
     cardId,
     targetSkills: uniq([
@@ -102,6 +117,7 @@ export function deckRequest(
       ...ids(preset?.targets ?? []),
       ...ids(item.group.recommended),
     ]),
+    ...(main && owned ? { mainDeck: presetMainDeck(main, owned).slots } : {}),
   };
 }
 

@@ -7,7 +7,7 @@ const Stat = z.number().int().min(1).max(2500);
 const Mode = z.enum(['off', 'expected']);
 const Counts = z.record(z.string(), z.number().int().min(0).max(20));
 
-/** 온존 계산 입력(GOAL-05). 마지막 입력을 기억한다 */
+/** 온존 계산 입력(GOAL-06). 마지막 입력을 기억한다 */
 export const staminaInputSchema = z.object({
   courseKey: z.string(),
   /** 고른 대회 프리셋(없으면 직접 고른 코스) */

@@ -104,6 +104,22 @@ describe('목표·덱 요청(intent payload)', () => {
     expect(rr.cardId).toBe('113301');
     expect(rr.targetSkills!.slice(0, 4)).toEqual(preset.targets.map((t) => t.id));
   });
+  it('덱 설계에 본육성 편성 제안을 붙인다(GDE-03: 미보유는 첫 장만 대여 칸)', () => {
+    const chrono = items.find((i) => i.id === 'cm39/campaign:113301')!;
+    // 첫 본육성 편성 '공략 기반 기본 편성' = 30242·30209·30256·30234·30233·30257
+    const owned = (id: string) => ['30242', '30256', '30257'].includes(id);
+    const r = deckRequest(chrono, null, null, owned)!;
+    expect(r.mainDeck).toEqual(['30242', '30256', '30257', null, null, '30209']);
+    // 보유 판정을 넘기지 않으면 제안하지 않는다
+    expect(deckRequest(chrono, null, null)!.mainDeck).toBeUndefined();
+    // 고른 편성이 본육성이면 그 편성(fine)
+    const fine = chrono.presets[1]!;
+    expect(deckRequest(chrono, fine, null, () => true)!.mainDeck).toEqual(fine.cards);
+    // 인자작 편성만 있는 공략(개정 공략)은 제안 없음
+    expect(
+      deckRequest(revision, revision.presets[0]!, '113301', () => true)!.mainDeck,
+    ).toBeUndefined();
+  });
   it('주자 없는 공략은 현재 목표의 주자가 없으면 덱으로 보낼 수 없다', () => {
     expect(deckRequest(revision, null, null)).toBeNull();
   });

@@ -62,6 +62,7 @@ export function buildSkills(skills: any, details: any, inheritedSrc: any): Skill
       description: d?.description ?? s.description ?? '',
       groups: dg.map((g, i) => ({
         baseTime: typeof g.base_time === 'number' ? g.base_time : null,
+        cooldown: typeof g.cd === 'number' ? g.cd : null,
         precondition: groups[i]?.condition === g.condition ? (groups[i]?.precondition ?? '') : '',
         condition: g.condition ?? '',
         effects: (g.effects ?? []).map((e: any) => ({
