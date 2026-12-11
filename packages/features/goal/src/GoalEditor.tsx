@@ -1,13 +1,15 @@
-import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import type { Goal, GoalPace, GoalTarget } from '@uma/schema/goal';
 import { GoalTarget as GoalTargetSchema } from '@uma/schema/goal';
 import { coursesByTrack } from '@uma/data';
 import { Button, Collapsible, Dialog, Field, Input, Segmented, Select, toast } from '@uma/ui';
 import { editGoal, saveNewGoal, targetName } from './actions.ts';
 import { RunnerPicker } from './RunnerPicker.tsx';
+import type { RunnerFitTarget } from '@uma/domain/goal';
+import { guideRunnerIds } from './data.ts';
 import type { BaseData } from './data.ts';
 import { m } from './messages.ts';
-import { competitionStart, defaultCompetition, sortedCompetitions } from './model.ts';
+import { competitionStart, defaultCompetition, sortedCompetitions, targetRace } from './model.ts';
 
 type Kind = GoalTarget['kind'];
 const PACES = ['escape', '1', '2', '3', '4'] as const;
@@ -88,6 +90,20 @@ export function GoalEditor({ open, goal, base, today, onClose }: GoalEditorProps
       alive = false;
     };
   }, [target, pace]);
+
+  // 보유 주자 추천에 쓰는 목표 적성 칸(마장·거리·각질)과 공략 주자
+  const [guideRunners, setGuideRunners] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    void guideRunnerIds({ target, pace }).then((ids) => alive && setGuideRunners(ids));
+    return () => {
+      alive = false;
+    };
+  }, [target, pace]);
+  const fit = useMemo<RunnerFitTarget | null>(() => {
+    const race = targetRace(target, base);
+    return race ? { ...race, pace, guideRunnerIds: guideRunners } : null;
+  }, [target, pace, base, guideRunners]);
 
   const patch = (p: Partial<GoalTarget>) => setTarget((t) => ({ ...t, ...p }) as GoalTarget);
   const tracks = coursesByTrack(base.courses);
@@ -310,7 +326,7 @@ export function GoalEditor({ open, goal, base, today, onClose }: GoalEditorProps
           onChange={setPace}
           items={PACES.map((v) => ({ value: v, label: m.paces[v] }))}
         />
-        <RunnerPicker value={runner} onChange={setRunner} />
+        <RunnerPicker value={runner} onChange={setRunner} fit={fit} />
         <Field label={m.editor.name}>
           {(id) => (
             <Input id={id} value={name} placeholder={autoName} maxLength={40} onChange={setName} />
