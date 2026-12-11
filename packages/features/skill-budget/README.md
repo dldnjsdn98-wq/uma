@@ -4,10 +4,10 @@
 
 ## 공개
 
-| 이름                                  | 형태                                                                                                                 | 설명                                                                                                                                                                                                |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| intent `skillBudget.importCandidates` | `{ hints: { skillId, hintLv }[], owned?, points?, mode?: 'merge'\|'replace', open? } => { added, updated, unknown }` | 육성 도우미(T15) → 구입 후보. `hintLv`는 누적 힌트 레벨(이벤트 "힌트 LV+n"의 합, 0~5). 힌트 행은 확인된 행으로 들어가고 비용은 힌트 Lv·상태 할인으로 계산된다. `open: false`면 화면을 바꾸지 않는다 |
-| `budgetPlan` (`./selectors`)          | `ReadonlySignal<BudgetPlanSummary \| null>`                                                                          | 현재 추천: `{ goalId, points, error, picks: { skillId, name, cost, why }[], cost, remaining, balance, balanceMet, excluded }`. 스킬 데이터를 아직 불러오지 않았으면 null(intent를 보내면 불러온다)  |
+| 이름                                  | 형태                                                                                                                 | 설명                                                                                                                                                                                                                                                         |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| intent `skillBudget.importCandidates` | `{ hints: { skillId, hintLv }[], owned?, points?, mode?: 'merge'\|'replace', open? } => { added, updated, unknown }` | 육성 도우미(T15) → 구입 후보. `hintLv`는 누적 힌트 레벨(이벤트 "힌트 LV+n"의 합, 0~5). 힌트 행은 확인된 행으로 들어가고 비용은 힌트 Lv·상태 할인으로 계산된다. `open: false`면 화면을 바꾸지 않는다                                                          |
+| `budgetPlan` (`./selectors`)          | `ReadonlySignal<BudgetPlanSummary \| null>`                                                                          | 현재 추천: `{ goalId, points, error, picks: { skillId, name, cost, why: 'required'\|'recovery'\|'acceleration'\|'guide'\|'value' }[], cost, remaining, balance, balanceMet, excluded }`. 스킬 데이터를 아직 불러오지 않았으면 null(intent를 보내면 불러온다) |
 
 ## 저장
 
@@ -17,3 +17,5 @@
 ## 화면
 
 추천 구입 목록(필수 → 균형 → 가치, 이유 배지), 남는 Pt, 균형 경고를 상시 보이고 전체 후보 표는 접어 둔다. 사진 OCR은 `@uma/workers/ocr`을 필요할 때만 불러온다.
+
+공략(`@uma/domain/guides` `guideTargetsFor`)이 현재 목표에 맞으면 그 스킬 우선순위를 균형 다음 기준으로 쓴다.

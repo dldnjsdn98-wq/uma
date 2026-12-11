@@ -15,6 +15,7 @@ export const WHY_TONE: Record<PickReason, BadgeTone> = {
   required: 'accent',
   recovery: 'ok',
   acceleration: 'ok',
+  guide: 'accent',
   value: 'neutral',
 };
 
@@ -24,15 +25,28 @@ export interface PickRow {
   why: PickReason;
 }
 
-/** 추천 목록: 필수 → 균형 → 가치 순, 같은 이유 안에서는 가치 큰 순 */
-export function pickRows(plan: BudgetPlan | null): PickRow[] {
+/**
+ * 추천 목록: 필수 → 균형 → 공략 우선 → 가치 순. 같은 이유 안에서는 공략 우선순위(있으면) → 가치 큰 순
+ */
+export function pickRows(plan: BudgetPlan | null, priority: readonly string[] = []): PickRow[] {
   if (!plan?.result.ok) return [];
   const r = plan.result;
-  const order: Record<PickReason, number> = { required: 0, recovery: 1, acceleration: 2, value: 3 };
+  const order: Record<PickReason, number> = {
+    required: 0,
+    recovery: 1,
+    acceleration: 2,
+    guide: 3,
+    value: 4,
+  };
+  const rank = new Map(priority.map((id, i) => [id, i]));
+  const rankOf = (id: string) => rank.get(id) ?? Infinity;
   return r.items
     .map((c) => ({ key: c.key, candidate: c, why: r.why[c.key]! }))
     .sort(
-      (a, b) => order[a.why] - order[b.why] || (b.candidate.value ?? 0) - (a.candidate.value ?? 0),
+      (a, b) =>
+        order[a.why] - order[b.why] ||
+        rankOf(a.candidate.id) - rankOf(b.candidate.id) ||
+        (b.candidate.value ?? 0) - (a.candidate.value ?? 0),
     );
 }
 
