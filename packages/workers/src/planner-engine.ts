@@ -6,6 +6,7 @@ import { buildAffinityIndex, type AffinityIndex } from '@uma/domain/affinity';
 import type { LineageCard } from '@uma/domain/lineage';
 import {
   buildObjective,
+  objectivePool,
   candidateBatch,
   preciseSearch,
   searchPlans,
@@ -59,6 +60,8 @@ function baseInput(d: Loaded, req: Omit<PlannerRequest, 'runnerId' | 'draft'>) {
           race: req.race,
           output: req.output,
           isOwned,
+          affinity: d.affinity,
+          pool: objectivePool(d.cards, req.individuals, runner, (id) => d.byId.get(id)),
         })
       : null;
   return {

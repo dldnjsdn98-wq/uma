@@ -212,7 +212,7 @@ describe('모델', () => {
     expect(t.map((x) => x.id)).toEqual(['900011', '200031', '200021']);
     expect(t[0]!.cards).toEqual(['100101']);
   });
-  it('상성만(가중치 기본값 아님)이면 목적 함수 없이 보낸다', () => {
+  it('상성만 프리셋은 목적 함수 없이(현행 탐색), 직접 조정은 상성 가중치 없이 보낸다', () => {
     const inputs = {
       runner: { id: '1' },
       race: { surface: 'turf', distance: 2000, pace: '2' },
@@ -226,11 +226,24 @@ describe('모델', () => {
       ...plannerState.value.value,
       settings: {
         ...plannerState.value.value.settings,
-        preset: 'custom' as const,
-        weights: { affinity: 1, skill: 0, red: 0, newTraining: 0 },
+        preset: 'affinity' as const,
       },
     };
     expect(buildRequest(inputs, state, [], [])!.objective).toBeNull();
+    const custom = buildRequest(
+      inputs,
+      {
+        ...state,
+        settings: {
+          ...state.settings,
+          preset: 'custom',
+          weights: { affinity: 3, skill: 1, red: 0, newTraining: 0 },
+        },
+      },
+      [],
+      [],
+    )!;
+    expect(custom.objective!.weights.affinity).toBe(0);
     expect(
       buildRequest(
         inputs,

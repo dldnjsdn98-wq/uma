@@ -19,6 +19,7 @@ import {
   mergeInheritedSkills,
   newTrainingSlots,
   OBJECTIVE_PRESETS,
+  objectivePool,
   searchPlans,
   toIndividualSource,
   type ObjectiveWeights,
@@ -220,6 +221,8 @@ interface Row {
   total: number | null;
   affinity: number | null;
   skill: number | null;
+  skillRaw: number | null;
+  undeliverable: string;
   red: number | null;
   newTrainings: number | null;
   individuals: string;
@@ -271,6 +274,8 @@ function runExample(ex: Example) {
       output,
       targets,
       isOwned: (id) => owned.has(id),
+      affinity,
+      pool: objectivePool(cards, useInd ? individuals : [], runner, (id) => byId.get(id)),
     });
     const out = searchPlans({
       runner,
@@ -289,6 +294,8 @@ function runExample(ex: Example) {
         total: null,
         affinity: null,
         skill: null,
+        skillRaw: null,
+        undeliverable: '',
         red: null,
         newTrainings: null,
         individuals: '',
@@ -311,7 +318,9 @@ function runExample(ex: Example) {
       label,
       total: Math.round(a.objective!.total),
       affinity: parts.affinity,
-      skill: Math.round(parts.skill),
+      skill: Math.round(Math.min(100, parts.skill)),
+      skillRaw: Math.round(parts.skillRaw),
+      undeliverable: objective.scale.undeliverable.map((t) => t.name).join(', ') || '없음',
       red: Math.round(parts.red),
       newTrainings: fresh.length,
       individuals:
@@ -351,8 +360,9 @@ describe('목표 기반 자동 설계 예시(실제 개체 포함)', () => {
     for (const r of results)
       for (const row of r.rows) expect(row.error, `${r.example.title} ${row.label}`).toBeNull();
   });
-  it('개체를 쓰면 같은 프리셋 합계가 같거나 높고, 적어도 한 예시는 개체를 부모로 쓴다', () => {
-    for (const r of results) expect(r.rows[2]!.total!).toBeGreaterThanOrEqual(r.rows[1]!.total!);
+  it('스킬 우선은 상성만보다 스킬 기대값이 같거나 높고, 적어도 한 예시는 개체를 부모로 쓴다', () => {
+    for (const r of results)
+      expect(r.rows[3]!.skillRaw!).toBeGreaterThanOrEqual(r.rows[0]!.skillRaw!);
     expect(results.some((r) => r.rows.slice(2).some((row) => row.individuals !== '없음'))).toBe(
       true,
     );
@@ -363,7 +373,7 @@ describe('목표 기반 자동 설계 예시(실제 개체 포함)', () => {
       '',
       '`PLANNER_REPORT=1 pnpm vitest run tools/golden/test/planner-report.test.ts`로 다시 만든다. 빠른 탐색(빔 40·검증 300) 결과다.',
       '보유는 카드 목록 4장 중 3장(id 순 규칙), 실제 개체는 합성(인자 사전 정식명, 개인 데이터 아님)이다.',
-      '합계 = 상성×wA + 스킬×wS + 적인자×wR − 새 육성×wN. 스킬·적인자는 0~100(%) 지표, 스킬 확보는 추정치(한섭 미검증).',
+      '합계 = 스킬×wS + 적인자×wR − 새 육성×wN(상성만은 상성). 스킬 = 목표 가치 × 확보 확률(상성 배율 반영) 기대값을 도달 가능 상한(목표마다 후보 풀 최대 단일 출처 확률) 대비로(상한 대비), 원래 값 = 전체 목표 가치 대비. 확률은 추정치(한섭 미검증).',
       '',
       ...results.flatMap((r) => [
         `## ${r.example.title}`,
@@ -374,11 +384,11 @@ describe('목표 기반 자동 설계 예시(실제 개체 포함)', () => {
           .join(', ')} …)`,
         `- 실제 개체: ${r.individuals.map((i) => `${i.name}(${i.factors.map((f) => `${APTITUDE_NAMES[f.type]}${f.stars}★`).join(' ')}, 흰 인자 ${Object.keys(i.skills).length})`).join(' / ')}`,
         '',
-        '| 설정 | 합계 | 상성 | 스킬 | 적인자 | 새 육성 | 쓴 개체 | 부모·조부모 |',
-        '|---|---:|---:|---:|---:|---:|---|---|',
+        '| 설정 | 합계 | 상성 | 스킬(상한 대비) | 스킬(원래 값) | 적인자 | 새 육성 | 쓴 개체 | 덱으로 챙길 스킬 | 부모·조부모 |',
+        '|---|---:|---:|---:|---:|---:|---:|---|---|---|',
         ...r.rows.map(
           (x) =>
-            `| ${x.label} | ${x.total ?? '—'} | ${x.affinity ?? '—'} | ${x.skill ?? '—'}% | ${x.red ?? '—'}% | ${x.newTrainings ?? '—'} | ${x.individuals} | ${x.top} |`,
+            `| ${x.label} | ${x.total ?? '—'} | ${x.affinity ?? '—'} | ${x.skill ?? '—'}% | ${x.skillRaw ?? '—'}% | ${x.red ?? '—'}% | ${x.newTrainings ?? '—'} | ${x.individuals} | ${x.undeliverable} | ${x.top} |`,
         ),
         '',
       ]),

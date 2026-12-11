@@ -64,12 +64,12 @@ export interface SearchObjective {
   /** 상성 가중치(빔 점수에 곱한다) */
   affinityWeight: number;
   /** 칸에 후보를 둘 때 가점(가중 적용, 상성 제외). 빔 순서를 정하는 어림값 */
-  slotBonus(entry: TopEntry, slot: number): number;
+  slotBonus(entry: TopEntry, slot: number, top?: readonly (TopEntry | null | undefined)[]): number;
   /**
    * 정밀 탐색 상한용 칸 가점: 완성 가계도 평가(evaluate)에서 그 칸이 낼 수 있는 몫보다 작지 않아야 한다.
    * 없으면 slotBonus를 쓴다
    */
-  slotBound?(entry: TopEntry, slot: number): number;
+  slotBound?(entry: TopEntry, slot: number, top?: readonly (TopEntry | null | undefined)[]): number;
   /** 정밀 탐색 상한에 더하는 상수(칸과 무관하게 평가에 들어가는 몫) */
   boundConstant?: number;
   /** 완성 가계도 평가(정렬 기준 total) */
@@ -81,7 +81,8 @@ export interface SearchObjective {
 }
 export interface ObjectiveScore {
   total: number;
-  parts: { affinity: number; skill: number; red: number; newTrainings: number };
+  /** skill = 도달 가능 상한 대비(0~100, 여러 출처면 넘을 수 있다), skillRaw = 전체 목표 가치 대비 기대값(0~100) */
+  parts: { affinity: number; skill: number; skillRaw: number; red: number; newTrainings: number };
 }
 
 export interface SearchInput {
@@ -359,12 +360,13 @@ function searchBranch(input: SearchInput, p: Prepared, branch: 1 | 2): SearchOut
 
   const charOf = (e: TopEntry | null | undefined) => e?.card.characterId;
   const bonusCache = new Map<string, number>();
-  const bonus = (e: TopEntry, slot: number) => {
+  // 칸 가점은 주자와 (조부모 칸이면) 그 부모에 따라 달라진다(상성 배율)
+  const bonus = (e: TopEntry, slot: number, nodes: readonly (TopEntry | null)[]) => {
     if (!obj) return 0;
-    const k = e.key + '@' + slot;
+    const k = e.key + '@' + slot + (slot >= 3 ? '@' + (nodes[PARENT_OF[slot]!]?.key ?? '') : '');
     let v = bonusCache.get(k);
     if (v === undefined) {
-      v = obj.slotBonus(e, slot);
+      v = obj.slotBonus(e, slot, nodes);
       bonusCache.set(k, v);
     }
     return v;
@@ -466,7 +468,7 @@ function searchBranch(input: SearchInput, p: Prepared, branch: 1 | 2): SearchOut
         push({
           nodes,
           mask,
-          score: beam.score + wA * gained + bonus(c, slot),
+          score: beam.score + wA * gained + bonus(c, slot, nodes),
           key: beam.key ? beam.key + ',' + c.key : c.key,
         });
       }
