@@ -2,6 +2,7 @@ import { watch as fsWatch, constants, type FSWatcher } from 'node:fs';
 import { lstat, open, readdir } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { IPC, type BridgeWatchedFile } from '@uma/platform/bridge';
+import { fileTypeOf } from './file-types.ts';
 
 /**
  * 스크린샷 폴더 자동 가져오기(T10b, Platform.folderWatch)의 main 쪽.
@@ -13,12 +14,10 @@ import { IPC, type BridgeWatchedFile } from '@uma/platform/bridge';
  * - 렌더러에는 이름·바이트·수정 시각만 넘긴다(경로 없음).
  */
 
-export const SCREENSHOT_EXTS: Readonly<Record<string, string>> = {
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-};
+/** 폴더 자동 가져오기가 받는 확장자(형식은 열기 대화상자와 같은 표 `fileTypeOf`에서) */
+export const SCREENSHOT_EXTS: Readonly<Record<string, string>> = Object.fromEntries(
+  ['.png', '.jpg', '.jpeg', '.webp'].map((ext) => [ext, fileTypeOf(`file${ext}`)]),
+);
 /** 한 장 상한 */
 export const MAX_SCREENSHOT_BYTES = 30 * 1024 * 1024;
 /** 크기가 이 시간 동안 바뀌지 않으면 쓰기가 끝난 것으로 본다 */

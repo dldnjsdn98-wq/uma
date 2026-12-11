@@ -12,6 +12,10 @@ class FrameMailbox {
         val height: Int,
         val mime: String,
         val data: String,
+        /** 잘라 낸 게임 영역(원본 프레임 좌표). 자르지 않았으면 null */
+        val area: GameArea.Rect? = null,
+        val fullWidth: Int = width,
+        val fullHeight: Int = height,
     )
 
     class Waiter internal constructor(val afterSeq: Int, internal val cb: (Frame?) -> Unit) {
@@ -34,9 +38,18 @@ class FrameMailbox {
     }
 
     /** 프레임을 올린다(순번은 여기서 매긴다). 기다리던 요청에 바로 넘긴다 */
-    fun publish(at: Long, width: Int, height: Int, mime: String, data: String): Frame {
+    fun publish(
+        at: Long,
+        width: Int,
+        height: Int,
+        mime: String,
+        data: String,
+        area: GameArea.Rect? = null,
+        fullWidth: Int = width,
+        fullHeight: Int = height,
+    ): Frame {
         val (frame, ready) = synchronized(lock) {
-            val f = Frame(nextSeq++, at, width, height, mime, data)
+            val f = Frame(nextSeq++, at, width, height, mime, data, area, fullWidth, fullHeight)
             latest = f
             val ready = waiters.filter { it.afterSeq < f.seq }
             ready.forEach { it.done = true }
@@ -50,7 +63,7 @@ class FrameMailbox {
     /** 마지막 프레임을 새 순번·시각으로 다시 올린다(화면이 멈췄을 때 keepAlive). 없으면 null */
     fun republish(at: Long): Frame? {
         val last = synchronized(lock) { latest } ?: return null
-        return publish(at, last.width, last.height, last.mime, last.data)
+        return publish(at, last.width, last.height, last.mime, last.data, last.area, last.fullWidth, last.fullHeight)
     }
 
     /**

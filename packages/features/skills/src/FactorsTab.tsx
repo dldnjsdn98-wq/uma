@@ -89,7 +89,8 @@ export function FactorsTab({ index }: { index: SkillIndex }) {
     },
     {
       key: 'verified',
-      header: '',
+      // 보이는 제목은 비우고 스크린 리더에만 열 이름을 준다
+      header: <span class="uma-visually-hidden">{m.factor.verifiedCol}</span>,
       width: '6rem',
       cell: (f) => (!f.verified ? <Badge>{m.factor.unverified}</Badge> : null),
     },

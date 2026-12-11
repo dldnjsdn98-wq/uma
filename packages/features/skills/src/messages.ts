@@ -121,5 +121,6 @@ export const m = {
     note: '메모',
     empty: '조건에 맞는 인자가 없어요',
     unverified: '확인 필요',
+    verifiedCol: '확인 상태',
   },
 } as const;

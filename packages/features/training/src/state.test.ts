@@ -165,3 +165,32 @@ describe('세션 기록', () => {
     expect(S.records.value.find((r) => r.id === id)).toBeUndefined();
   });
 });
+
+describe('오버레이 상태 동기화', () => {
+  it('오버레이를 다른 곳에서 닫으면(안드로이드 패널 닫기·버블 닫기) overlayState.open이 false가 된다', () => {
+    let push: (s: { open: boolean; clickThrough: boolean }) => void = () => {};
+    const overlay = {
+      open: vi.fn(async () => true),
+      close: vi.fn(async () => {}),
+      setClickThrough: vi.fn(async () => {}),
+      onState: vi.fn((cb: typeof push) => {
+        push = cb;
+        return () => {};
+      }),
+      publish: vi.fn(),
+    };
+    const p = platform as { overlay?: unknown };
+    p.overlay = overlay;
+    try {
+      const off = S.wireOverlay()!;
+      push({ open: true, clickThrough: false });
+      expect(S.overlayState.value.open).toBe(true);
+      expect(overlay.publish).toHaveBeenCalledWith('training', expect.anything());
+      push({ open: false, clickThrough: false });
+      expect(S.overlayState.value.open).toBe(false);
+      off();
+    } finally {
+      delete p.overlay;
+    }
+  });
+});
