@@ -382,11 +382,28 @@ object OverlayController {
         }
         // 손잡이는 보이는 막대(36×4dp)보다 넓게 잡히도록 터치 영역을 둔다
         val gripArea = FrameLayout(a).apply { addView(grip, FrameLayout.LayoutParams(dp(36), dp(4), Gravity.CENTER)) }
-        root.addView(gripArea, FrameLayout.LayoutParams(dp(96), dp(14), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        root.addView(gripArea, FrameLayout.LayoutParams(dp(96), dp(OverlayGeometry.GRIP_TOUCH_DP), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         gripArea.setOnTouchListener(panelMove(params))
-        val resize = View(a).apply { contentDescription = a.getString(R.string.overlay_resize) }
-        root.addView(resize, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.BOTTOM or Gravity.END))
+        excludeFromSystemGestures(gripArea)
+        // 크기 손잡이: 보이는 빗금(20dp) + 48dp 터치 영역. 화면 가장자리의 시스템 뒤로가기 제스처가 끌기를 가로채지 않게 제외 영역으로 둔다
+        val resize = FrameLayout(a).apply {
+            contentDescription = a.getString(R.string.overlay_resize)
+            addView(
+                ImageView(a).apply {
+                    setImageResource(R.drawable.ic_resize_handle)
+                    setColorFilter(ContextCompat.getColor(a, R.color.overlay_grip))
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                },
+                FrameLayout.LayoutParams(dp(20), dp(20), Gravity.BOTTOM or Gravity.END).apply {
+                    marginEnd = dp(4)
+                    bottomMargin = dp(4)
+                },
+            )
+        }
+        val handle = dp(OverlayGeometry.HANDLE_TOUCH_DP)
+        root.addView(resize, FrameLayout.LayoutParams(handle, handle, Gravity.BOTTOM or Gravity.END))
         resize.setOnTouchListener(panelResize(params))
+        excludeFromSystemGestures(resize)
         wm!!.addView(root, params)
         panel = root
         panelParams = params
@@ -394,7 +411,14 @@ object OverlayController {
         if (clickThrough) setClickThrough(true) else changed()
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
+    /** 손잡이 영역에서는 시스템 제스처(가장자리 뒤로가기 등)를 받지 않는다(Android 10+) */
+    private fun excludeFromSystemGestures(v: View) {
+        v.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+            view.systemGestureExclusionRects = listOf(android.graphics.Rect(0, 0, view.width, view.height))
+        }
+    }
+
+        @SuppressLint("SetJavaScriptEnabled")
     private fun createWebView(a: Context): WebView {
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(a))
@@ -586,17 +610,18 @@ object OverlayController {
                 }
                 MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
                     val (sw, sh) = screen()
-                    val min = dp(200)
-                    val box = safe(OverlayGeometry.clamp(
-                        OverlayGeometry.Box(
-                            params.x,
-                            params.y,
-                            (startW + (e.rawX - downX).toInt()).coerceAtLeast(min),
-                            (startH + (e.rawY - downY).toInt()).coerceAtLeast(min),
-                        ),
-                        sw,
-                        sh,
-                    ))
+                    val i = insets()
+                    // 안전 영역 오른쪽·아래 끝까지만 늘린다(왼쪽 위 모서리는 그대로)
+                    val box = OverlayGeometry.resized(
+                        OverlayGeometry.Box(params.x, params.y, startW, startH),
+                        (e.rawX - downX).toInt(),
+                        (e.rawY - downY).toInt(),
+                        dp(200),
+                        sw - i.right,
+                        sh - i.bottom,
+                    )
+                    params.x = box.x
+                    params.y = box.y
                     params.width = box.w
                     params.height = box.h
                     wm?.updateViewLayout(root, params)
