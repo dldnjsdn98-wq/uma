@@ -108,6 +108,7 @@ describe.skipIf(!fs.existsSync(DIR))('실기기 프레임(갤럭시 폴드)', ()
   }, 60_000);
 
   it('카드·돌파: 접은·펼친 화면이 같은 보유 목록을 같게 읽는다(짧은 변 720)', async () => {
+    const scores = new Map<string, number>();
     const read = async (name: string) => {
       const img = await load(name, 720);
       const r = await runFrames([async () => img], {
@@ -116,7 +117,10 @@ describe.skipIf(!fs.existsSync(DIR))('실기기 프레임(갤럭시 폴드)', ()
       });
       const out = new Map<string, number | null | undefined>();
       for (const e of r.events)
-        if (e.type === 'candidate') out.set(e.alternatives[0]!.id, e.limitBreak);
+        if (e.type === 'candidate') {
+          out.set(e.alternatives[0]!.id, e.limitBreak);
+          scores.set(`${name}:${e.alternatives[0]!.id}`, e.alternatives[0]!.score);
+        }
       return out;
     };
     for (const [unfold, fold, minUnfold] of [
@@ -133,6 +137,11 @@ describe.skipIf(!fs.existsSync(DIR))('실기기 프레임(갤럭시 폴드)', ()
       // 펼친 화면에서 찾은 카드는 접은 화면(더 많이 보임)에서도 찾는다
       const shared = [...a.keys()].filter((id) => b.has(id));
       expect(shared.length / a.size, `${unfold} ⊂ ${fold}`).toBeGreaterThanOrEqual(0.85);
+      // 두 화면에서 모두 찾은(맞는) 보유 말은 대부분 자동 선택 점수(0.5) 이상이다(접은 화면 720폭, 실기기 경로)
+      if (unfold === 'unfold_owned_01') {
+        const auto = shared.filter((id) => (scores.get(`${fold}:${id}`) ?? 0) >= 0.5).length;
+        expect(auto / shared.length, `${fold} 자동 선택`).toBeGreaterThanOrEqual(0.7);
+      }
       // 돌파: 양쪽에서 읽힌 카드는 같은 값
       const both = shared.filter((id) => a.get(id) != null && b.get(id) != null);
       if (unfold.startsWith('unfold_support')) {

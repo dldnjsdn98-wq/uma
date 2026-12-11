@@ -21,7 +21,16 @@ import { addRange, subtractRanges, type Range } from './ranges.ts';
 type LB = 0 | 1 | 2 | 3 | 4;
 
 /** inlier 수 → 일치도(0~1). 40개 이상이면 1 */
-export const matchScore = (count: number): number => Math.min(1, Math.max(0, count / 40));
+/**
+ * 대조 점수 0~1 = inlier / full. 기본 40.
+ * 보유 말 목록 카드(작은 정사각 초상)는 실기기 크기(접은 화면 720폭에서 약 110px)에서 inlier가 적다:
+ * 폴드 실측·합성 스크롤에서 맞는 카드의 30%가 20 미만(점수 0.5 미만이라 자동 선택이 안 됨, 사용자 "약 50%만 인식").
+ * 그래서 보유 말은 28을 만점으로 본다(14 inlier = 0.5: 맞는 카드 86% 자동 선택, 틀린 후보는 거의 그대로 남는다).
+ */
+export const matchScore = (count: number, full = 40): number =>
+  Math.min(1, Math.max(0, count / full));
+/** 보유 말 목록 카드의 만점 inlier(위 설명) */
+export const CARD_FULL_INLIERS = 28;
 
 interface Candidate {
   key: string;
@@ -65,13 +74,14 @@ export function limitBreakVote(votes: readonly (LB | null)[]): {
   return { value: all.value, votes: all.votes, conflict: all.conflict };
 }
 
-export function alternativesOf(c: Pick<Candidate, 'hits'>): CandidateAlternative[] {
+export function alternativesOf(c: Pick<Candidate, 'hits'>, full = 40): CandidateAlternative[] {
   return [...c.hits.entries()]
     .sort((a, b) => b[1] - a[1])
-    .map(([id, count]) => ({ id, count, score: matchScore(count) }));
+    .map(([id, count]) => ({ id, count, score: matchScore(count, full) }));
 }
 
 export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecognizer {
+  const full = target === 'cards' ? CARD_FULL_INLIERS : 40;
   const kinds =
     target === 'cards' ? (['owned-cards'] as const) : (['support-list', 'support-detail'] as const);
   const byId = new Map<string, Candidate>();
@@ -92,7 +102,7 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
     tracker = createTracker<Candidate>(radius, `${target}:s${segment}:`);
   };
 
-  const topId = (c: Candidate) => alternativesOf(c)[0]?.id ?? '';
+  const topId = (c: Candidate) => alternativesOf(c, full)[0]?.id ?? '';
 
   const toEvent = (c: Candidate, at: number): RecognitionEvent => {
     const lb = limitBreakVote(c.lbVotes);
@@ -101,7 +111,7 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
       at,
       target,
       key: c.key,
-      alternatives: alternativesOf(c),
+      alternatives: alternativesOf(c, full),
       ...(target === 'supports'
         ? { limitBreak: lb.conflict ? null : lb.value, limitBreakVotes: lb.votes }
         : {}),
@@ -113,7 +123,7 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
   /** 바뀐 후보만 사건으로 */
   const emitIfChanged = (c: Candidate, at: number, out: RecognitionEvent[]) => {
     const lb = limitBreakVote(c.lbVotes);
-    const sig = `${alternativesOf(c)
+    const sig = `${alternativesOf(c, full)
       .map((a) => `${a.id}:${a.count}`)
       .join(',')}|${lb.value}:${lb.votes}:${lb.conflict}|${c.seen}`;
     if (sig === c.lastEmitted) return;
