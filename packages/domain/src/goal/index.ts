@@ -27,7 +27,7 @@ import {
 import { isOriginalUniqueOrEvolution } from '../event-rules/index.ts';
 import { customRace, raceContext, type Pace, type RaceContext } from '../race/index.ts';
 import { defaultBalanceRules } from './balance.ts';
-import { analyzeCourse, estimateRecovery, statProfile } from './course.ts';
+import { analyzeCourse, estimateRecovery, recoveryTiming, statProfile } from './course.ts';
 import {
   analyzeEffects,
   chainValuators,
@@ -71,6 +71,10 @@ export interface GoalData {
   margins: MarginsFile | null;
   /** 레이스·직접 입력의 경기장 이름(코스 데이터에 없을 때) */
   trackName?: string | null;
+  /**
+   * 필요 회복 계산의 기준 스탯(공략의 목표 스탯·스태미나 컷). 없으면 거리 구분 프리셋(REFERENCE_STATS)
+   */
+  referenceStats?: { stamina: number; guts: number } | null;
 }
 
 export const toPace = (p: Goal['pace']): Pace =>
@@ -258,7 +262,7 @@ export function buildGoalProfile(
     trackId: resolved.profile.trackId,
     trackName: data.course?.trackName ?? resolved.competition?.trackName ?? data.trackName ?? null,
   });
-  const recovery = estimateRecovery(course.distance, pace);
+  const recovery = estimateRecovery(course.distance, pace, data.referenceStats ?? undefined);
   const valuator =
     options.valuator ??
     (goal.valuator === 'auto' && data.margins
@@ -304,6 +308,7 @@ export function buildGoalProfile(
       category: skillCategory(effects, skill.harm),
       lateAccel: isLateAccel(effects, zones, course),
       recoveryPct: Math.max(0, Math.round(effects.healPct * 10) / 10),
+      recoveryTiming: effects.healPct > 0 ? recoveryTiming(zones, recovery) : null,
       value,
       source,
       confidence: v?.confidence ?? 'none',
@@ -395,7 +400,12 @@ function reasonsFor(
     if (d.confidence === 'measured') r.push({ code: 'measured', lengths: d.value });
     else if (d.confidence === 'estimated') r.push({ code: 'estimated', lengths: d.value });
     if (d.recoveryPct > 0)
-      r.push({ code: 'recovery', pct: d.recoveryPct, requiredPct: o.recovery });
+      r.push({
+        code: 'recovery',
+        pct: d.recoveryPct,
+        requiredPct: o.recovery,
+        ...(d.recoveryTiming ? { timing: d.recoveryTiming } : {}),
+      });
     if (d.lateAccel) r.push({ code: 'late-accel' });
     if (d.weight !== 1) r.push({ code: 'weight', weight: d.weight });
     const dynamicKeys = j.unknownKeys.filter((k) => !ZONE_KEYS.has(k));

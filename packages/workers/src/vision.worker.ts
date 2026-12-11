@@ -103,6 +103,7 @@ exposeWorker(
       return current().ingest(toRgba(args.pixels), {
         profiles: args.profiles,
         manualArea: args.manualArea ?? null,
+        diagnostics: args.diagnostics ?? false,
       });
     },
     async frameMatch(args: Parameters<VisionApi['frameMatch']>[0]) {
