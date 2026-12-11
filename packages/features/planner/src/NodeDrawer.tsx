@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
+import { cardAliases } from '@uma/feature-collection/selectors';
 import { treeAffinity } from '@uma/domain/affinity';
 import { APTITUDE_KEYS, type AptitudeKey } from '@uma/domain/grades';
 import {
@@ -55,7 +56,7 @@ export function NodeDrawer({ ctx, index, onClose, onRecommend }: Props) {
         .map((c) => ({
           value: c.id,
           label: c.display.label,
-          keywords: [c.nameJa, c.id],
+          keywords: [c.nameJa, c.id, ...cardAliases(c.id)],
           description: ctx.isOwned(c.id) ? m.owned : m.unowned,
           prefix: (
             <img src={assetUrl('cards', c.id, 32, ASSET_BASE)} alt="" width={24} height={24} />

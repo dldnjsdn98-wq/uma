@@ -28,7 +28,8 @@
     "@uma/vision": "workspace:*",
     "@uma/workers": "workspace:*",
     "preact": "^10.29.8",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@uma/feature-collection": "workspace:*"
   },
   "devDependencies": {
     "@testing-library/preact": "^3.2.6",

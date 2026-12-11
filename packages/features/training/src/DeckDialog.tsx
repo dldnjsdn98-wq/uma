@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
+import { cardAliases } from '@uma/feature-collection/selectors';
 import { EMPTY_DECK, type TrainingDeck } from '@uma/domain/training';
 import { ASSET_BASE } from '@uma/runtime';
 import { Button, Dialog, Field, ImageCard, Picker, Select } from '@uma/ui';
@@ -44,7 +45,7 @@ export function DeckDialog({
       cards: view.cards.map((c) => ({
         value: c.id,
         label: c.display.label,
-        keywords: [c.display.name],
+        keywords: [c.display.name, ...cardAliases(c.id)],
       })),
       supports: view.supports
         .filter((s) => s.rarity >= 2)

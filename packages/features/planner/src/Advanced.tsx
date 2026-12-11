@@ -1,5 +1,6 @@
 import { useMemo } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
+import { cardAliases } from '@uma/feature-collection/selectors';
 import type { AptitudeKey } from '@uma/domain/grades';
 import { raceTypes, type LineageRace } from '@uma/domain/lineage';
 import { PARENT_PIN_MAX, REQUIRED_MAX } from '@uma/domain/lineage-search';
@@ -40,7 +41,7 @@ export function Advanced({ ctx, hasGoal, goalRace, onRentals }: Props) {
       ctx.cards.map((c) => ({
         value: c.id,
         label: c.display.label,
-        keywords: [c.nameJa, c.id],
+        keywords: [c.nameJa, c.id, ...cardAliases(c.id)],
         prefix: <img src={assetUrl('cards', c.id, 32, ASSET_BASE)} alt="" width={24} height={24} />,
       })),
     [ctx.cards],

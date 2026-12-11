@@ -7,7 +7,7 @@
 
 | 집계 | ✅ | 🟡 | ➖ | ⏳ | ⛔ |
 |---|---|---|---|---|---|
-| 행 수(한 행에 둘 이상 붙은 것 포함) | 78 | 20 | 7 | 18 | 0 |
+| 행 수(한 행에 둘 이상 붙은 것 포함) | 79 | 19 | 7 | 18 | 0 |
 
 - ⛔(미구현)는 없다. 🟡은 아래 "후속 작업"에 사유와 함께 모았다.
 - `COL-10`은 명세 머리말의 표기 예시일 뿐 기능 절이 없어 대조에서 뺐다.
@@ -31,7 +31,7 @@
 | COL-02 | 육성 우마무스메 목록 | collection | ✅ | |
 | COL-03 | 서포트 카드 목록 | collection, ownership | ✅ | |
 | COL-04 | 검색·필터 | collection/search, core matchText | ✅ | |
-| COL-05 | 캐릭터 검색 보강 | ui/Picker | 🟡 | 별칭(수스즈·터보 등)이 보유 검색에만 있고 공용 Picker엔 없음 → 후속(작음) |
+| COL-05 | 캐릭터 검색 보강 | ui/Picker, collection selectors `cardAliases` | ✅ | 별칭(수스즈·터보 등)을 `cardAliases(id)`로 공개, 목표 RunnerPicker·가계도(NodeDrawer·RentalDialog·고급)·육성 DeckDialog keywords에 넣음(T02 후속) |
 | COL-06 | 서포트 돌파 입력 | collection ownership, limit-break.json | ✅ | 미입력은 0돌(총괄 확정) |
 | IMP-01 | 사진으로 보유 등록 | features/import PhotoImport, vision | ✅ ⏳ | 실제 스크린샷 비교는 실기기 확인 대기(docs/07 PC #8) |
 | IMP-02 | 보유목록 JSON 등록 | import JsonImport | ✅ | 내보내기 추가 |
@@ -171,7 +171,6 @@ T09 조사(총괄 전달): 스킬 2,220개 중 한국어 이름이 없는 것 �
 |---|---|---|---|
 | APP-05 | T00 | 첫 실행 둘러보기(05 문서 2장): 대화상자, 첫 실행 여부 저장, 문구 | L |
 | APP-07 | T12 | 인자 평가 목록에서 붙여넣으면 새 개체 편집기를 열고 이미지 넘기기 | S |
-| COL-05 | T02(+T00) | 별칭 표 `CARD_ALIASES`를 공용 selector로 내고 목표·가계도·육성 Picker keywords에 넣기 | S |
 | DOM-08 | T01(+T14) | 사용자 한일 격차 보정(날짜 쌍) 입력 화면·저장, catalog·미래시 연결 | L |
 | PLN-02 | T09 | 필수 계승기 칩에 의상 초상화·보유/대여 필요 표시 | S |
 | PLN-06 | T09 | "처음 입력으로 복귀" | S |
