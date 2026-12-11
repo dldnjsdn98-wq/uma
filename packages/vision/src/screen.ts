@@ -130,6 +130,8 @@ export function probeMatches(img: RgbaImage, area: Rect, probe: ScreenProbe): bo
 export interface Classification {
   kind: ScreenKind;
   layout: ScreenLayout | null;
+  /** 판정 점수(탐침 수 × 1000 + 제자리에서 맞은 탐침 수). 'other'면 0. 게임 영역 후보끼리 겨룰 때 쓴다 */
+  score?: number;
 }
 
 /** 판정 진단(개발용): 화면 후보 하나의 탐침 결과 */
@@ -216,7 +218,9 @@ export function classifyScreen(
     const score = n * 1000 + exact;
     if (!best || score > best.score) best = { layout, score };
   }
-  return best ? { kind: best.layout.kind, layout: best.layout } : { kind: 'other', layout: null };
+  return best
+    ? { kind: best.layout.kind, layout: best.layout, score: best.score }
+    : { kind: 'other', layout: null, score: 0 };
 }
 
 export interface ProbeSearch {
