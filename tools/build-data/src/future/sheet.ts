@@ -15,6 +15,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type {
+  FuturePackage,
   FutureBanner,
   FutureBannersFile,
   FutureIncomeFile,
@@ -210,9 +211,57 @@ function packCycle(pack: Sheet): number {
   return [...gaps][0]!;
 }
 
+/**
+ * 과금 상품(FUT-01 구매 계획): 시트 상품 시트 → 패키지 효과.
+ * 시트는 구매 여부를 전역으로 켜고 껐지만, 앱은 패키지와 구매 기간으로 나눈다.
+ */
+function readPackages(book: Map<string, Sheet>, checkedAt: string): FuturePackage[] {
+  const pack = book.get('데일리 쥬얼팩')!;
+  const pass = book.get('트레이닝 패스')!;
+  const src = (sheet: string, note?: string) => [
+    { name: `사용자 시트 「말딸 미래시 계산기」 — ${sheet}`, checkedAt, ...(note ? { note } : {}) },
+  ];
+  return [
+    {
+      id: 'daily-jewel-pack',
+      name: '데일리 쥬얼팩',
+      effect: {
+        kind: 'dailyJewels',
+        days: packCycle(pack),
+        first: res({ jewels: num(get(pack, 'F2')?.v) }),
+        daily: res({ jewels: num(get(pack, 'F3')?.v) }),
+      },
+      sources: src('데일리 쥬얼팩', '산 날 첫 보상(F2), 이후 일일 보상(F3). 첫쥬얼 행 간격이 지급 일수'),
+    },
+    {
+      id: 'training-pass-premium',
+      name: str(pass, 'B2') ?? '트레이닝 패스 - 프리미엄',
+      effect: { kind: 'tableRank', table: 'training-pass', rank: 'premium', fallback: 'normal' },
+      sources: src('트레이닝 패스', `프리미엄(B2) 보상, 안 사면 ${str(pass, 'B3') ?? '일반'}(B3)`),
+    },
+    {
+      id: 'select-ticket',
+      name: '선택권',
+      effect: { kind: 'offers', condition: 'selectTicket' },
+      sources: src('패키지(선택권,흑우팩)', 'A~D열: 주년 선택권 보너스 쥬얼'),
+    },
+    {
+      id: 'heukwoo-pack',
+      name: '흑우팩',
+      effect: { kind: 'offers', condition: 'heukwoo' },
+      sources: src('패키지(선택권,흑우팩)', 'F~I열: 흑우팩 쥬얼'),
+    },
+    {
+      id: 'medal-shop',
+      name: '메달 상점',
+      effect: { kind: 'monthlyShopShard', shards: 1 },
+      sources: src('월초 상점', 'E열: 메달 상점 구매 시 무지개 조각 1'),
+    },
+  ];
+}
+
 function readRules(book: Map<string, Sheet>): IncomeRule[] {
   const daily = book.get('일일 미션')!;
-  const pack = book.get('데일리 쥬얼팩')!;
   const ct = book.get('서클 팀레 보상')!;
   const shop = book.get('월초 상점')!;
   const team = series(columnDates(ct, 'A', 2), 'week', '팀레 보상');
@@ -227,19 +276,6 @@ function readRules(book: Map<string, Sheet>): IncomeRule[] {
       start: null,
       end: null,
       reward: { kind: 'fixed', value: res({ jewels: num(get(daily, 'C2')?.v) }) },
-    },
-    {
-      id: 'daily-jewel-pack',
-      category: 'daily-jewel-pack',
-      name: '데일리 쥬얼팩',
-      every: 'day',
-      start: null,
-      startFrom: 'dailyPackPurchase',
-      end: null,
-      reward: { kind: 'fixed', value: res({ jewels: num(get(pack, 'F3')?.v) }) },
-      firstReward: res({ jewels: num(get(pack, 'F2')?.v) }),
-      cycleDays: packCycle(pack),
-      condition: 'dailyPack',
     },
     {
       id: 'team-race',
@@ -568,6 +604,7 @@ export function convertSheet(file: string, opts: { out?: string; checkedAt?: str
     schemaVersion: 1,
     meta,
     tables: readTables(book),
+    packages: readPackages(book, checkedAt),
     rules: readRules(book),
     items: readItems(book, checkedAt),
   });

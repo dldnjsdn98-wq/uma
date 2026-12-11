@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "18e831bd46cd0a6ab97936b77063a45f8a2299286b9463a421902c4318013a8a",
+  "contentHash": "d610b41133cebf03ab66ac4fc8fe7cbddaf139b19376fd1a6a06f29fd13bdbb0",
   "files": [
     {
       "path": "affinity.json",
@@ -5068,8 +5068,8 @@
     },
     {
       "path": "future/income.json",
-      "bytes": 194358,
-      "sha256": "e06910dbc6600ee60962f99cff72027981ec0a19a8b9820285b46d5409f04c96",
+      "bytes": 195630,
+      "sha256": "079460fc9aa13a985d75a4cb6a73391c4d7e78ee63f2e24a46bbb3a5640e5140",
       "items": 641
     },
     {

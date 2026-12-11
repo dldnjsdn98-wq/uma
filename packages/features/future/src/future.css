@@ -15,10 +15,27 @@
   grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
   gap: var(--uma-space-3);
 }
+.future-holdings {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  align-items: end;
+  gap: var(--uma-space-3);
+  margin-bottom: var(--uma-space-4);
+}
+.future-holdings__action {
+  display: flex;
+  align-items: flex-end;
+}
+.future-rewards {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--uma-space-1);
+}
 .future-subhead {
   margin: var(--uma-space-2) 0 0;
 }
 .future-cell {
+  white-space: normal;
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;

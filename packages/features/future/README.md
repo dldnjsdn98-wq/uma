@@ -11,7 +11,9 @@
 | 시나리오  | `/future/scenarios` | 패스·쥬얼팩·뽑지 않기·픽업 건너뛰기 비교                                                                                    |
 
 - 픽업 대상 카드(빌드 때 시트 약칭에서 자동 매핑)의 보유·돌파는 `@uma/feature-collection/selectors`의 `ownership`에서 읽는다. 계획 드로어의 "보유 돌파"를 직접 넣으면 그 값이 우선이다.
-- 현재 상태(보유·랭크·구매 여부·월초 상점·기대값 모드)는 머리의 [현재 상태] 드로어에서 바꾼다.
+- 첫 화면 위 보유 줄에서 기준일·재화 4종을 바로 고친다. 패키지 구매 일정(패키지·시작~끝·횟수, 여러 줄)은 [현재 상태] 드로어에서 넣는다(store `future.plan` v2, v1 전역 구매 여부는 마이그레이션).
+- 일정 탭과 픽업 상세 '이 픽업 전 수입'은 이벤트 보상(쥬얼·티켓·조각)을 아이콘과 숫자로 보여 준다. 랭크표 보상은 '랭크 기준'.
+- 현재 상태(랭크·구매 여부·월초 상점·기대값 모드)는 머리의 [현재 상태] 드로어에서 바꾼다.
 - store: `future.plan`(single), `future.overrides`(keyed: 숨김·사용자 수입·사용자 픽업). 백업 slice `future`.
 - 계산은 `@uma/domain/{income,gacha,future-plan}`, 화면 조립은 `src/model.ts`(순수, 테스트 `model.test.ts`).
 - 데이터는 `@uma/data`의 `futureIncome`·`futureBanners`·`futureEvents`·`gachaRules`·`krJpOffset`만 읽는다(앱은 외부 사이트를 읽지 않음).
@@ -30,11 +32,13 @@ futureEvents.competitions.value; // 그중 챔피언스 미팅·리그 오브 �
 
 ## 화면
 
-| 밝게                       | 어둡게                    |
-| -------------------------- | ------------------------- |
-| ![](docs/plan-light.png)   | ![](docs/plan-dark.png)   |
-| ![](docs/income-light.png) | ![](docs/income-dark.png) |
-| ![](docs/odds-light.png)   | ![](docs/odds-dark.png)   |
-| ![](docs/events-light.png) | ![](docs/events-dark.png) |
+| 밝게                            | 어둡게                         |
+| ------------------------------- | ------------------------------ |
+| ![](docs/plan-light.png)        | ![](docs/plan-dark.png)        |
+| ![](docs/state-light.png)       | ![](docs/state-dark.png)       |
+| ![](docs/plan-drawer-light.png) | ![](docs/plan-drawer-dark.png) |
+| ![](docs/income-light.png)      | ![](docs/income-dark.png)      |
+| ![](docs/odds-light.png)        | ![](docs/odds-dark.png)        |
+| ![](docs/events-light.png)      | ![](docs/events-dark.png)      |
 
 <img src="docs/plan-phone.png" alt="폰 화면" width="280">

@@ -17,8 +17,13 @@ import { findCourse } from '@uma/data';
 import { makeKrEstimator } from '@uma/data/server-date';
 import type { GoalTarget } from '@uma/schema/goal';
 import {
+  PACKAGE_IDS,
+  ZERO,
   addDays,
+  addRes,
   expandIncome,
+  resolveReward,
+  rewardDependsOnRank,
   futureDateResolver,
   type DateResolver,
   type IncomeEntry,
@@ -47,10 +52,19 @@ export interface FutureData {
 
 export const incomeState = (p: FuturePlan): IncomeState => ({
   ranks: p.ranks,
-  pass: p.pass,
   purchases: p.purchases,
   monthlyShop: p.monthlyShop,
 });
+
+/** 이 패키지를 계획 전체(끝 없이)에서 켜고 끈 구매 일정(시나리오용) */
+export function togglePackage(
+  purchases: FuturePlan['purchases'],
+  packageId: string,
+): FuturePlan['purchases'] {
+  return purchases.some((e) => e.packageId === packageId)
+    ? purchases.filter((e) => e.packageId !== packageId)
+    : [...purchases, { id: `scenario-${packageId}`, packageId, from: null, to: null, count: null }];
+}
 
 export function dateResolver(data: FutureData): DateResolver {
   return futureDateResolver(makeKrEstimator(data.offset));
@@ -188,6 +202,32 @@ export interface OwnershipLookup {
   supportLB(id: string): number | null | undefined;
 }
 
+/** 매일 들어오는 수입(픽업 사이 목록에서는 한 줄로 묶는다) */
+const DAILY_CATEGORIES = new Set(['daily-mission', 'daily-jewel-pack']);
+
+/**
+ * 픽업 시작 전 수입(FUT-04): 직전 픽업(첫 픽업은 기준일) 다음 날 ~ 이 픽업 시작일.
+ * 매일 수입은 합계 한 줄, 나머지(이벤트·대회·패키지 보너스 등)는 항목별.
+ */
+export function incomeBefore(
+  view: Pick<PlanView, 'base' | 'projections' | 'entries'>,
+  bannerId: string,
+): { from: string; to: string; daily: Resources; items: IncomeEntry[] } | null {
+  const i = view.projections.findIndex((p) => p.bannerId === bannerId);
+  if (i < 0) return null;
+  const to = view.projections[i]!.start;
+  const prev = i > 0 ? view.projections[i - 1]!.start : view.base;
+  const from = prev > view.base ? prev : view.base;
+  let daily: Resources = ZERO;
+  const items: IncomeEntry[] = [];
+  for (const e of view.entries) {
+    if (e.date <= from || e.date > to) continue;
+    if (DAILY_CATEGORIES.has(e.category)) daily = addRes(daily, e.reward);
+    else items.push(e);
+  }
+  return { from, to, daily, items };
+}
+
 export interface BannerOdds {
   pool: 'chara' | 'support';
   /** 목표 카드 id(대상 매핑이 있을 때) */
@@ -309,24 +349,18 @@ export function buildScenarios(
   },
   owned?: OwnershipLookup,
 ): Scenario[] {
+  const has = (id: string) => plan.purchases.some((e) => e.packageId === id);
   const variants: { id: ScenarioId; label: string; plan: FuturePlan }[] = [
     { id: 'current', label: labels.current, plan },
     {
       id: 'pass',
-      label: labels.pass(plan.pass !== 'premium'),
-      plan: { ...plan, pass: plan.pass === 'premium' ? 'normal' : 'premium' },
+      label: labels.pass(!has(PACKAGE_IDS.passPremium)),
+      plan: { ...plan, purchases: togglePackage(plan.purchases, PACKAGE_IDS.passPremium) },
     },
     {
       id: 'pack',
-      label: labels.pack(!plan.purchases.dailyPack),
-      plan: {
-        ...plan,
-        purchases: {
-          ...plan.purchases,
-          dailyPack: !plan.purchases.dailyPack,
-          dailyPackDate: plan.purchases.dailyPackDate ?? addDays(plan.base ?? today, 1),
-        },
-      },
+      label: labels.pack(!has(PACKAGE_IDS.dailyPack)),
+      plan: { ...plan, purchases: togglePackage(plan.purchases, PACKAGE_IDS.dailyPack) },
     },
     {
       id: 'noPull',
@@ -381,6 +415,28 @@ export function eventDate(
   resolve: DateResolver,
 ): { date: string | null; estimated: boolean } {
   return resolve(e.dates);
+}
+
+/**
+ * 이벤트 미래시 항목의 보상(FUT-03b): 연결된 수입원 항목을 지금 랭크·구매 일정으로 계산해 더한다.
+ * 연결된 항목이 없으면 reward = null(보상 미확인). 랭크표 보상이 섞였으면 rankBased.
+ */
+export function eventReward(
+  e: FutureEvent,
+  date: string,
+  data: Pick<FutureData, 'income'>,
+  plan: FuturePlan,
+): { reward: Resources | null; rankBased: boolean } {
+  const items = e.incomeIds.flatMap((id) => data.income.items.filter((i) => i.id === id));
+  if (!items.length) return { reward: null, rankBased: false };
+  const state = incomeState(plan);
+  let reward: Resources = ZERO;
+  for (const i of items)
+    reward = addRes(
+      reward,
+      resolveReward(i.reward, state, data.income.tables, date, data.income.packages),
+    );
+  return { reward, rankBased: items.some((i) => rewardDependsOnRank(i.reward)) };
 }
 
 /** 한국 종료일 예상: 일본 기간(일) 그대로 */
