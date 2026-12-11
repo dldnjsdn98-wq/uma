@@ -47,6 +47,16 @@ class OverlayGeometryTest {
     }
 
     @Test
+    fun `크기 손잡이 - 왼쪽 위는 그대로, 끈 만큼 늘리고 줄이며 최소 크기와 화면 끝을 지킨다`() {
+        val start = Box(100, 300, 600, 800)
+        assertEquals(Box(100, 300, 750, 900), OverlayGeometry.resized(start, 150, 100, 400, 1080, 2520))
+        assertEquals(Box(100, 300, 400, 400), OverlayGeometry.resized(start, -500, -700, 400, 1080, 2520))
+        // 화면 오른쪽·아래를 넘으면 자른다(옮기지 않음)
+        assertEquals(Box(100, 300, 980, 2220), OverlayGeometry.resized(start, 900, 3000, 400, 1080, 2520))
+        assertTrue(OverlayGeometry.HANDLE_TOUCH_DP >= 48)
+    }
+
+    @Test
     fun `탭과 끌기를 가른다`() {
         assertTrue(OverlayGeometry.isTap(3f, 4f, 8f))
         assertFalse(OverlayGeometry.isTap(10f, 0f, 8f))

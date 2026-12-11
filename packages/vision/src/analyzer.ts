@@ -27,6 +27,7 @@ import {
 import {
   applyCalibration,
   calibrateLayout,
+  findLandmark,
   isOverrideLayout,
   resolveProfile,
   type Calibration,
@@ -42,6 +43,12 @@ export interface IngestOptions {
   manualArea?: NormRect | null;
   /** 개발용 판정 진단을 FrameInfo.candidates에 담는다(비용이 커서 진단 화면에서만) */
   diagnostics?: boolean;
+  /**
+   * 게임 영역 후보(정규화, 프레임 기준)를 더한다. 예: 안드로이드(T19)가 아는 검은 띠 없는 필러박스 영역.
+   * 자동 자르기·전체 프레임과 같은 판정 점수로 겨루고, 이기면 같은 소스 동안 고정한다.
+   * (넓은 화면 자체는 가로 기준점 레이아웃으로 처리한다. 기둥으로 자르면 가장자리에 붙은 UI가 잘린다)
+   */
+  areaCandidates?: readonly NormRect[];
 }
 
 export interface FrameInfo {
@@ -114,6 +121,9 @@ const clampRect = (r: Rect, w: number, h: number): Rect => {
   };
 };
 
+/** 고정한 외부 후보 영역이 이만큼 연속으로 판정에 실패하면 풀고 다시 찾는다 */
+const LOCK_MISSES = 12;
+
 /** 게임 영역 폭이 이보다 작으면(에뮬레이터 가로 창 등) 대조·OCR 전에 확대한다 */
 export const MIN_GAME_WIDTH = 1000;
 
@@ -122,6 +132,8 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
   const frames = new Map<number, RgbaImage>();
   /** 프레임별 확대 배율(게임 영역 폭 기준, 1 이상) */
   const upscale = new Map<number, number>();
+  /** 이긴 외부 후보 영역: 프레임 크기별로 같은 소스 동안 고정 */
+  const lockedArea = new Map<string, { area: Rect; misses: number }>();
   /** 위치 보정값(소스 동안 재사용) */
   const calibration = new Map<string, Calibration | null>();
   let nextId = 1;
@@ -148,25 +160,64 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
           upscale.delete(k);
         }
       const full: Rect = { x: 0, y: 0, width: pixels.width, height: pixels.height };
-      // 후보 영역: 수동 지정 > (자동 자르기, 전체) — 화면 종류가 판별되는 쪽, 없으면 프로필이 맞는 쪽
-      const candidates = opts.manualArea
-        ? [clampRect(normRect(opts.manualArea, full), pixels.width, pixels.height)]
-        : [detectGameArea(pixels), full];
-      let pick: {
+      type Pick = {
         area: Rect;
         profile: ScreenProfile | null;
         kind: ScreenKind;
         layout: ScreenLayout | null;
-      } | null = null;
-      for (const area of candidates) {
+        score: number;
+      };
+      const tryArea = (area: Rect): Pick => {
         const profile = resolveProfile(opts.profiles, area.width, area.height);
         const c = classifyScreen(pixels, area, profile);
-        const cand = { area, profile, ...c };
-        if (c.kind !== 'other') {
-          pick = cand;
-          break;
+        let score = c.score ?? 0;
+        // 기준 띠가 실제로 보이면 가산(영역이 맞을수록 많이 찾힌다)
+        if (c.layout?.landmarks)
+          for (const lm of c.layout.landmarks) if (findLandmark(pixels, area, lm)) score += 10;
+        return { area, profile, kind: c.kind, layout: c.layout, score };
+      };
+      /** 판정된 쪽 중 점수가 높은 것, 없으면 프로필이 있는 쪽, 그다음 앞의 것 */
+      const better = (a: Pick | null, b: Pick): Pick => {
+        if (!a) return b;
+        if (b.kind !== 'other' && (a.kind === 'other' || b.score > a.score)) return b;
+        if (a.kind === 'other' && b.kind === 'other' && !a.profile && b.profile) return b;
+        return a;
+      };
+      const sizeKey = `${pixels.width}x${pixels.height}`;
+      let pick: Pick | null = null;
+      if (opts.manualArea) {
+        pick = tryArea(clampRect(normRect(opts.manualArea, full), pixels.width, pixels.height));
+      } else {
+        // 고정된 외부 후보 영역이 있으면 먼저(같은 소스 동안)
+        const locked = lockedArea.get(sizeKey);
+        if (locked) {
+          const p = tryArea(locked.area);
+          if (p.kind !== 'other') {
+            locked.misses = 0;
+            pick = p;
+          } else if (++locked.misses >= LOCK_MISSES) lockedArea.delete(sizeKey);
         }
-        if (!pick || (!pick.profile && profile)) pick = cand;
+        if (!pick || pick.kind === 'other') {
+          const auto = detectGameArea(pixels);
+          const extra = (opts.areaCandidates ?? []).map((r) =>
+            clampRect(normRect(r, full), pixels.width, pixels.height),
+          );
+          let best: Pick | null = pick;
+          let fromExtra = false;
+          for (const area of [auto, full]) {
+            best = better(best, tryArea(area));
+            if (best.kind !== 'other') break;
+          }
+          for (const area of extra) {
+            const p = tryArea(area);
+            const b = better(best, p);
+            if (b === p) fromExtra = true;
+            best = b;
+          }
+          if (best && fromExtra && best.kind !== 'other')
+            lockedArea.set(sizeKey, { area: best.area, misses: 0 });
+          pick = best;
+        }
       }
       const { area, profile, kind } = pick!;
       const screenCandidates = opts.diagnostics
@@ -263,7 +314,10 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
       prev = null;
       frames.clear();
       upscale.clear();
-      if (!o?.keepCalibration) calibration.clear();
+      if (!o?.keepCalibration) {
+        calibration.clear();
+        lockedArea.clear();
+      }
     },
   };
 }

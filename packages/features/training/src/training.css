@@ -121,9 +121,17 @@
 
 /* 오버레이 창 */
 .training-overlay {
-  display: grid;
-  grid-template-rows: auto 1fr;
+  display: flex;
+  flex-direction: column;
   height: 100vh;
+}
+/* 클릭 통과 중 띠: 상태 배지 + 끄는 방법(짧게) */
+.training-overlay__band {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--uma-space-2);
+  padding: 0 var(--uma-space-3) var(--uma-space-2);
 }
 .training-overlay__head {
   display: flex;
@@ -137,6 +145,8 @@
   -webkit-app-region: no-drag;
 }
 .training-overlay__body {
+  flex: 1;
+  min-height: 0;
   display: grid;
   align-content: start;
   gap: var(--uma-space-3);

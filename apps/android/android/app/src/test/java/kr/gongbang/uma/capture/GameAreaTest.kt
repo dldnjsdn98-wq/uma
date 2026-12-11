@@ -77,6 +77,19 @@ class GameAreaTest {
     }
 
     @Test
+    fun `진단 문구는 가장자리마다 걷은 줄 수와 이유(검정·막대)를 보인다`() {
+        val game = Rect(0, 30, W, H - 60)
+        val e = GameArea.explain(frame(game, statusBar = 10, navBar = 12), W, H, Hints(top = 10, bottom = 12))
+        assertEquals("위 30(검정 20·막대 10) 아래 30(검정 28·막대 2)", GameArea.note(e))
+        // 축소 프레임(1/4)에서 찾았으면 원본 줄 수로 환산
+        assertEquals("위 120(검정 80·막대 40) 아래 120(검정 112·막대 8)", GameArea.note(e, scale = 4.0))
+        val full = GameArea.explain(frame(Rect(0, 0, W, H)), W, H, Hints(top = 10))
+        assertEquals("가장자리 띠 없음", GameArea.note(full))
+        val black = GameArea.explain(IntArray(W * H) { argb(0, 0, 0) }, W, H)
+        assertEquals("자르지 않음", GameArea.note(black))
+    }
+
+    @Test
     fun `축소 프레임에서 찾은 영역을 원본 크기로`() {
         assertEquals(Rect(0, 40, 720, 1560), GameArea.scale(Rect(0, 10, 180, 390), 180, 420, 720, 1680))
     }

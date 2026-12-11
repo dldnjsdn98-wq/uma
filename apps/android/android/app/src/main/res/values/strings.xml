@@ -12,4 +12,8 @@
     <string name="overlay_bubble">인자 공방 버블</string>
     <string name="overlay_move">패널 옮기기</string>
     <string name="overlay_resize">패널 크기 바꾸기</string>
+    <string name="overlay_bubble_clickthrough">인자 공방 버블, 클릭 통과 중. 길게 눌러 끄기</string>
+    <string name="overlay_clickthrough_hint">클릭 통과 중 · 버블을 길게 눌러 끄기</string>
+    <string name="overlay_clickthrough_on">클릭 통과 켜짐</string>
+    <string name="overlay_clickthrough_off">클릭 통과 꺼짐</string>
 </resources>

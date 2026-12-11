@@ -46,6 +46,14 @@ export function anchorY(
   W: number,
   H: number,
 ): [number, number];
+/** 기준 9:16 정규화 (x, w) → 폭 W 픽셀 [x, w]. 기준보다 넓은 화면에서만 높이 기준 가로 기준점 */
+export function anchorX(
+  x: number,
+  w: number,
+  ax: 'left' | 'center' | 'right',
+  W: number,
+  H: number,
+): [number, number];
 export function fillA(
   img: Rgba,
   x: number,
@@ -54,8 +62,12 @@ export function fillA(
   h: number,
   anchor: 'top' | 'bottom' | 'center' | 'fill' | 'scale',
   rgb: [number, number, number],
+  ax?: 'left' | 'center' | 'right',
 ): void;
 /** 화면 틀(헤더·탭 마커·하단 메뉴)만 그린 프레임 */
 export function chrome(kind: string, W: number, H: number, seed: number): Rgba;
 /** 목록 창(픽셀) */
-export function listWindow(W: number, H: number): { top: number; height: number };
+export function listWindow(
+  W: number,
+  H: number,
+): { top: number; height: number; left: number; width: number };

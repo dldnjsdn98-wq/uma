@@ -9,6 +9,10 @@ import kotlin.math.roundToInt
  * 위치는 화면 크기에 대한 비율로 기억해 회전·해상도 변경 뒤에도 같은 자리 근처에 둔다.
  */
 object OverlayGeometry {
+    /** 손잡이 터치 영역(dp): 크기 바꾸기 48 이상(접근성 최소 터치 크기), 옮기기 막대 줄 높이 */
+    const val HANDLE_TOUCH_DP = 48
+    const val GRIP_TOUCH_DP = 24
+
     data class Box(val x: Int, val y: Int, val w: Int, val h: Int)
 
     /** 시스템 막대·노치(컷아웃)가 차지하는 화면 가장자리 두께 */
@@ -65,6 +69,18 @@ object OverlayGeometry {
         val w = (fw.coerceIn(0.3f, 1f) * screenW).roundToInt().coerceIn(min(minPx, screenW), screenW)
         val h = (fh.coerceIn(0.2f, 1f) * screenH).roundToInt().coerceIn(min(minPx, screenH), screenH)
         return w to h
+    }
+
+    /**
+     * 오른쪽 아래 손잡이로 크기 바꾸기: 왼쪽 위 모서리는 그대로 두고 끈 만큼 늘리거나 줄인다.
+     * 최소 크기를 지키고, 화면(또는 안전 영역) 오른쪽·아래를 넘지 않게 자른다(옮기지 않음).
+     */
+    fun resized(start: Box, dx: Int, dy: Int, minPx: Int, screenW: Int, screenH: Int): Box {
+        val maxW = (screenW - start.x).coerceAtLeast(1)
+        val maxH = (screenH - start.y).coerceAtLeast(1)
+        val w = (start.w + dx).coerceAtLeast(min(minPx, maxW)).coerceAtMost(maxW)
+        val h = (start.h + dy).coerceAtLeast(min(minPx, maxH)).coerceAtMost(maxH)
+        return start.copy(w = w, h = h)
     }
 
     /** 탭과 끌기를 가른다 */
