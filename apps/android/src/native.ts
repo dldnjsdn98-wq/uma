@@ -47,7 +47,7 @@ interface DevicePlugin {
 const ScreenCapture = registerPlugin<ScreenCapturePlugin>('ScreenCapture');
 const Overlay = registerPlugin<OverlayPlugin>('Overlay');
 const NativeOcr = registerPlugin<NativeOcrPlugin>('NativeOcr');
-const Device = registerPlugin<DevicePlugin>('Device');
+const Device = registerPlugin<DevicePlugin>('UmaDevice');
 
 /** Capacitor 리스너(Promise 핸들)를 동기 해제 함수로 */
 function listen<T>(
