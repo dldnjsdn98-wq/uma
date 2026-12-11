@@ -81,6 +81,11 @@ export type IntentMap = {
     };
     result: { added: number; updated: number; unknown: string[] };
   };
+  /**
+   * 온존 계산 열기(GOAL-05). 받는 쪽: stamina — T06
+   * - `fromGoal`: true면 현재 목표의 코스·각질·마장·기준 스탯(공략 목표 스탯)으로 입력을 채운다
+   */
+  'stamina.open': { payload: { fromGoal?: boolean }; result: void };
   /** 새로 육성할 개체의 인자작 덱 설계. 받는 쪽: deck — T07 */
   'deck.designFor': { payload: { cardId: string; targetSkills?: string[] }; result: void };
 
