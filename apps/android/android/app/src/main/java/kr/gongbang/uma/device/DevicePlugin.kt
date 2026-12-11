@@ -10,6 +10,9 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.Settings
 import android.view.View
 import android.util.Base64
@@ -206,6 +209,22 @@ class DevicePlugin : Plugin() {
         } catch (e: SecurityException) {
             call.resolve(JSObject().put("shown", false))
         }
+    }
+
+    /** 짧게 진동(버블 알림 방식 '진동', TRN-07). 진동기가 없으면 아무것도 하지 않는다 */
+    @PluginMethod
+    fun vibrate(call: PluginCall) {
+        val ms = (call.getInt("ms") ?: 200).coerceIn(20, 1000).toLong()
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Vibrator::class.java)
+        }
+        if (vibrator?.hasVibrator() == true) {
+            vibrator.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
+        }
+        call.resolve()
     }
 
     companion object {
