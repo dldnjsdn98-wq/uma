@@ -88,6 +88,7 @@ exposeWorker(
       progress(ctx, { stage: 'templates' });
       const loaded = await loaderFor(args.assetBase).load(args.kind);
       const r = await matcher.match(args.image, loaded.templates, {
+        ...(args.params ? { params: args.params } : {}),
         signal: ctx.signal,
         onProgress: (done, total) => progress(ctx, { stage: 'match', done, total }),
       });

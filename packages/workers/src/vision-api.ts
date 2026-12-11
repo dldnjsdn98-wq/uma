@@ -21,6 +21,11 @@ export interface MatchOwnershipArgs {
   kind: TemplateKind;
   /** @uma/assets 폴더의 절대 URL */
   assetBase: string;
+  /**
+   * 대조 파라미터 덮어쓰기(기본 = 현행). 넓은 화면 사진을 키워 보낼 때 maxWidth(줄이지 않을 폭)와
+   * groupRadius(같은 위치로 묶는 거리, 키운 배율만큼)를 준다.
+   */
+  params?: Partial<MatchParams>;
 }
 
 export interface MatchOwnershipResult {

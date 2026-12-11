@@ -10,6 +10,7 @@ export {
   createOrbMatcher,
   createPooledOrbMatcher,
   featureCount,
+  photoMatchPlan,
   resolveOpenCv,
   type FeatureMatcher,
   type MatchOptions,
