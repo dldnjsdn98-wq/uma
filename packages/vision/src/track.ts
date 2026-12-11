@@ -5,7 +5,11 @@
 import { resampleRegion, type GrayImage, type Rect, type RgbaImage } from './image.ts';
 
 /** 목록 영역을 폭 width의 회색조로 줄인다(스크롤 추정용 표본) */
-export function scrollSample(img: RgbaImage, r: Rect, width = 240): GrayImage & { scale: number } {
+export function scrollSample(
+  img: RgbaImage,
+  r: Rect,
+  width = 240,
+): GrayImage & { scale: number; scaleY: number } {
   const scale = Math.min(1, width / r.width);
   const w = Math.max(8, Math.round(r.width * scale));
   const h = Math.max(8, Math.round(r.height * scale));
@@ -15,7 +19,7 @@ export function scrollSample(img: RgbaImage, r: Rect, width = 240): GrayImage & 
     const o = i * 4;
     data[i] = Math.round(rgba[o]! * 0.299 + rgba[o + 1]! * 0.587 + rgba[o + 2]! * 0.114);
   }
-  return { width: w, height: h, data, scale };
+  return { width: w, height: h, data, scale, scaleY: h / r.height };
 }
 
 export interface ScrollEstimate {
@@ -70,7 +74,18 @@ export function estimateScroll(prev: GrayImage, cur: GrayImage, maxShift = 0.7):
   const ok =
     best.error <= 22 &&
     (second === Infinity || second - best.error >= Math.max(3, best.error * 0.35));
-  return { dy: best.dy, error: best.error, ok };
+  // 소수 자리: 표본 1px가 프레임 몇 px라 정수만 쓰면 스크롤마다 오차가 쌓인다(실기기에서 돌파 칸이 마름모를 벗어남).
+  // 오차가 절댓값 합(V자)이라 포물선보다 등각 직선 맞춤이 치우침이 적다
+  const at = (d: number) => scores.find((s) => s.dy === d)?.error;
+  const l = at(best.dy - 1);
+  const r = at(best.dy + 1);
+  let frac = 0;
+  // 거의 완전히 맞으면(같은 그림·정수 이동) 정수 그대로
+  if (l !== undefined && r !== undefined && best.error > 0.5) {
+    const den = Math.max(l, r) - best.error;
+    if (den > 1e-9) frac = Math.max(-0.5, Math.min(0.5, (0.5 * (l - r)) / den));
+  }
+  return { dy: best.dy + frac, error: best.error, ok };
 }
 
 export interface TrackPoint {

@@ -965,6 +965,9 @@ importers:
       '@uma/domain':
         specifier: workspace:*
         version: link:../../domain
+      '@uma/feature-collection':
+        specifier: workspace:*
+        version: link:../collection
       '@uma/feature-deck':
         specifier: workspace:*
         version: link:../deck

@@ -22,7 +22,7 @@
 | APP-04 | 미출시 포함 토글 | shell/settings, data/server-date | ✅ | KST 자정 갱신 |
 | APP-05 | 사용 설명서 / 툴팁 | ui Tooltip·HelpIcon | 🟡 | 탭 설명서는 삭제(05 문서). 대신 정한 "첫 실행 둘러보기"는 미구현 → 후속(큼) |
 | APP-06 | 토스트 | ui/Toast | ✅ | |
-| APP-07 | 전역 붙여넣기 | screens·receipts·import·factors 편집기 | 🟡 | 인자 평가 목록 화면에서 붙여넣으면 새 개체 편집기를 여는 동작 없음 → 후속(작음) |
+| APP-07 | 전역 붙여넣기 | screens·receipts·import·factors 목록·편집기 | ✅ | 인자 평가 목록에서 이미지를 붙여넣으면 새 개체 편집기를 열고 사진을 넘긴다(T12 후속) |
 | APP-08 | 로컬 저장 | storage idb·define·media | ✅ | |
 | BAK-01 | 통합 프로필 내보내기 | storage/backup-zip, shell/BackupSection | ✅ | 현행 JSON 형식은 제외(변경 상자), 새 ZIP |
 | BAK-02 | 백업 불러오기 | storage/backup, BackupSection | ✅ | 현행 JSON은 읽지 않음(결정 16). e2e |
@@ -31,7 +31,7 @@
 | COL-02 | 육성 우마무스메 목록 | collection | ✅ | |
 | COL-03 | 서포트 카드 목록 | collection, ownership | ✅ | |
 | COL-04 | 검색·필터 | collection/search, core matchText | ✅ | |
-| COL-05 | 캐릭터 검색 보강 | ui/Picker | 🟡 | 별칭(수스즈·터보 등)이 보유 검색에만 있고 공용 Picker엔 없음 → 후속(작음) |
+| COL-05 | 캐릭터 검색 보강 | ui/Picker, collection selectors `cardAliases` | ✅ | 별칭(수스즈·터보 등)을 `cardAliases(id)`로 공개, 목표 RunnerPicker·가계도(NodeDrawer·RentalDialog·고급)·육성 DeckDialog keywords에 넣음(T02 후속) |
 | COL-06 | 서포트 돌파 입력 | collection ownership, limit-break.json | ✅ | 미입력은 0돌(총괄 확정) |
 | IMP-01 | 사진으로 보유 등록 | features/import PhotoImport, vision | ✅ ⏳ | 실제 스크린샷 비교는 실기기 확인 대기(docs/07 PC #8) |
 | IMP-02 | 보유목록 JSON 등록 | import JsonImport | ✅ | 내보내기 추가 |
@@ -65,19 +65,19 @@
 | ID | 이름 | 구현 위치 | 상태 | 메모 |
 |---|---|---|---|---|
 | PLN-01 | 기본 입력 | planner/Advanced, model | ✅ | |
-| PLN-02 | 반드시 포함할 계승기 | planner/Advanced | 🟡 | 슬롯에 의상 초상화·보유/대여 필요 표시 없음 → 후속(작음) |
+| PLN-02 | 반드시 포함할 계승기 | planner/Advanced | ✅ | 칩 옆에 의상 초상화(미보유는 흐리게)와 보유/대여 필요 배지(#69) |
 | PLN-03 | 대여 인자 등록·위치 고정 | planner/RentalDialog, store | ✅ | |
 | PLN-04 | 자동 가계도 생성 | planner/Results, domain/lineage-search, workers/planner | ✅ | 결과는 이력 1칸(T09 결정) |
 | PLN-05 | 기본 상성 계산 | domain/affinity | ✅ | 골든 일치 |
-| PLN-06 | 트리 워크스페이스 | planner/Tree | 🟡 | 줌·대응표·상세표는 제외(T09 결정). "처음 입력으로 복귀" 없음 → 후속(작음) |
-| PLN-07 | 노드 카드 | planner/Tree | 🟡 | 시작 보정 요약·준비 안내(`seedAdvice` 문구만 있음)가 카드에 없음 → 후속(작음) |
+| PLN-06 | 트리 워크스페이스 | planner/Tree | ✅ | 줌·대응표·상세표는 제외(T09 결정). "처음으로"(화면을 연 때로 복귀, 되돌리기 가능, #69) |
+| PLN-07 | 노드 카드 | planner/Tree | ✅ | 카드에 시작 보정 요약(필요/현재/부족, 도달 불가)·깊이 3 이상 준비 안내(#69) |
 | PLN-08 | 위치 조건 모드 | planner/NodeDrawer, domain/lineage | ✅ | |
 | PLN-09 | 캐릭터 선택 / 칸 이동 | planner/NodeDrawer, Tree | ✅ | |
-| PLN-10 | 노드 상세·고정 설정 | planner/NodeDrawer | 🟡 | "이 육성의 대여·대여 원본" 표시 없음 → 후속(작음) |
+| PLN-10 | 노드 상세·고정 설정 | planner/NodeDrawer | ✅ | 이 육성의 대여·등록 대여 원본(#69) |
 | PLN-11 | 한 칸 추천 | planner/RecommendDialog | ✅ | |
 | PLN-12 | 저장·출력 | planner/ImageDialog, image, SlotsDialog | ✅ | 임시 스톡·대응표·레거시 동기화 제외(T09 결정) |
 | PLN-13 | 대회 공략 프리셋(가계도) | guides → goal.setActive | ➖ | T09 결정: 공략에서 목표로 연결 |
-| PLN-14 | 기본 상성 패널 | planner/Tree 배지+도움말 | 🟡 | 상성을 계승 확률에 반영(#28). 트리 패널은 합계·도움말뿐, 7항 근거·산식·출처 링크 없음 |
+| PLN-14 | 기본 상성 패널 | planner/Tree 배지+"상성 근거" 펼침 | ✅ | 상성을 계승 확률에 반영(#28). 7항 근거·산식·출처 링크는 펼침으로(#69) |
 | PLN-15 | 레거시 7칸 플래너 | — | ➖ | 명세상 삭제 |
 | DECK-01 | 공략 주자 프리셋 | guides | ➖ | T07 결정 8: GDE·goal.setActive로 이동 |
 | DECK-02 | 공략 기본값 패널 | guides/GuideDrawer | ➖ | T07 결정 8 |
@@ -164,20 +164,20 @@ T09 조사(총괄 전달): 스킬 2,220개 중 한국어 이름이 없는 것 �
 
 ## 후속 작업(재점검 2026-12-11, main 2160a6d)
 
-해결: **GOAL-01**(#52 주자 선택, #57 보유 주자 추천). 일부 개선: DECK-05(#52), PLN-14(#28). 나머지 18개는 코드가 그대로다.
+해결: **GOAL-01**(#52 주자 선택, #57 보유 주자 추천), **PLN-02·06·07·10·14**(#69). 일부 개선: DECK-05(#52), PLN-14(#28). 나머지 18개는 코드가 그대로다.
 크기: S = 한 화면·하루 안, M = 여러 파일·스키마 조금, L = 새 흐름·여러 작업에 걸침. 담당은 총괄이 배정한다(제안).
 
 | ID | 담당(제안) | 남은 일 | 크기 |
 |---|---|---|---|
 | APP-05 | T00 | 첫 실행 둘러보기(05 문서 2장): 대화상자, 첫 실행 여부 저장, 문구 | L |
-| APP-07 | T12 | 인자 평가 목록에서 붙여넣으면 새 개체 편집기를 열고 이미지 넘기기 | S |
-| COL-05 | T02(+T00) | 별칭 표 `CARD_ALIASES`를 공용 selector로 내고 목표·가계도·육성 Picker keywords에 넣기 | S |
+| APP-07 | T12 | ✅ 해결(T12 후속): 인자 평가 목록에서 붙여넣으면 새 개체 편집기를 열고 이미지를 넘긴다 | S |
+| COL-05 | T02(+T00) | ✅ 해결(T02 후속, #70): `cardAliases(id)`·`CARD_ALIASES`를 collection selectors로 공개하고 목표·가계도·육성 Picker keywords에 넣었다 | S |
 | DOM-08 | T01(+T14) | 사용자 한일 격차 보정(날짜 쌍) 입력 화면·저장, catalog·미래시 연결 | L |
-| PLN-02 | T09 | 필수 계승기 칩에 의상 초상화·보유/대여 필요 표시 | S |
-| PLN-06 | T09 | "처음 입력으로 복귀" | S |
-| PLN-07 | T09 | 노드 카드에 시작 보정 요약·준비 안내(`seedAdvice` 연결) | S |
-| PLN-10 | T09 | 노드 상세에 이 육성의 대여·대여 원본 | S |
-| PLN-14 | T09 | 상성 7항 근거·산식·출처 링크 | S |
+| PLN-02 | T09 | 해결(#69) ~~필수 계승기 칩에 의상 초상화·보유/대여 필요 표시~~ | S |
+| PLN-06 | T09 | 해결(#69) ~~"처음 입력으로 복귀"~~ | S |
+| PLN-07 | T09 | 해결(#69) ~~노드 카드에 시작 보정 요약·준비 안내(`seedAdvice` 연결)~~ | S |
+| PLN-10 | T09 | 해결(#69) ~~노드 상세에 이 육성의 대여·대여 원본~~ | S |
+| PLN-14 | T09 | 해결(#69) ~~상성 7항 근거·산식·출처 링크~~ | S |
 | DECK-05 | T07 | 획득 가능 스킬 목록, 공략 편성 비교(증감·미보유)·"이 편성 적용", 유형/등급/보유 필터 | L |
 | DECK-07 | T07 | 대회 금지·조건 불일치·고유/상위 상태를 따로 표시 | S |
 | DECK-10 | T07 | 비교 범위 "필수(충돌 포함)"·"별도 획득 경로" | M |

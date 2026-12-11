@@ -96,3 +96,13 @@ export function guideStatsFor(profile: GoalProfile | null): GuideTargets['stats'
   }
   return guideTargetsFor(files, profile.goal)?.stats ?? null;
 }
+
+/**
+ * 목록 화면에서 붙여넣은 사진(APP-07). 새 개체 편집기가 열리면서 한 번 가져간다(메모리에만 둠).
+ */
+export const pastedImages = signal<readonly File[]>([]);
+export function takePastedImages(): File[] {
+  const files = [...pastedImages.value];
+  pastedImages.value = [];
+  return files;
+}

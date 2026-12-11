@@ -36,6 +36,19 @@ export const setDraft = (draft: readonly DraftNode[]) => commit(() => ({ draft: 
 export const setSettings = (patch: Partial<PlannerSettings>) =>
   commit((s) => ({ settings: { ...s.settings, ...patch } }));
 
+/** 이 화면을 연 때의 상태(PLN-06 '처음 입력으로 복귀'). 메모리에만 */
+let original: Snapshot | null = null;
+export const rememberOriginal = () =>
+  void (original ??= structuredClone(snapshot(plannerState.value.value)));
+export const forgetOriginal = () => void (original = null);
+export const hasOriginal = () => original !== null;
+/** 처음 입력으로 복귀(되돌리기로 다시 올 수 있다) */
+export function resetToOriginal() {
+  const o = original;
+  if (!o) return Promise.resolve();
+  return commit(() => ({ draft: [...o.draft], base: o.base, settings: { ...o.settings } }));
+}
+
 export function undo() {
   const prev = history.undo(snapshot(plannerState.value.value));
   if (prev) void write((s) => ({ ...s, ...prev, draft: [...prev.draft] }));

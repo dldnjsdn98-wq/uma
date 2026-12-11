@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
 import type { CatalogView } from '@uma/data';
 import { runnerOptions } from './model.ts';
-import { ownership } from '@uma/feature-collection/selectors';
+import { cardAliases, ownership } from '@uma/feature-collection/selectors';
 import { includeUnreleased } from '@uma/feature-shell/selectors';
 import { ASSET_BASE } from '@uma/runtime';
 import { GRADE_LABELS } from '@uma/domain/grades';
@@ -50,7 +50,7 @@ export function RunnerPicker({ value, onChange, fit }: RunnerPickerProps) {
         ? runnerOptions(catalog, (id) => ownership.hasCard(id), upcoming, value).map((o) => ({
             value: o.id,
             label: o.label,
-            keywords: o.keywords,
+            keywords: [...o.keywords, ...cardAliases(o.id)],
             description: o.owned ? m.runner.owned : m.runner.notOwned,
             prefix: (
               <ImageCard

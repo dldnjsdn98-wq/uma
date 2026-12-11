@@ -8,7 +8,7 @@
  *  4) 좋은 매치 8개 이상이면 RANSAC homography(재투영 4px) → inlier 8개 이상, 비율 0.4 이상만 후보
  *  5) inlier 수 내림차순 정렬 후 35px 이내 결과를 같은 위치의 대안으로 묶음
  */
-import type { GrayImage, RgbaImage } from './image.ts';
+import { photoMatchScale, type GrayImage, type RgbaImage } from './image.ts';
 import { groupByPosition, type CandidateGroup, type MatchHit } from './group.ts';
 import { createLshIndex, type LshIndex } from './lsh.ts';
 
@@ -53,6 +53,35 @@ export const DEFAULT_MATCH_PARAMS: MatchParams = Object.freeze({
   minInlierRatio: 0.4,
   groupRadius: 35,
 }) as MatchParams;
+
+/**
+ * 사진 등록(IMP-01)의 대조 계획: 크기 배율과 matcher 파라미터.
+ * 넓은 화면은 키우므로 그 폭을 줄이지 않게 maxWidth를 올리고, 묶음 거리는 원본 기준(35px)을 유지한다.
+ */
+export function photoMatchPlan(
+  width: number,
+  height: number,
+): {
+  scale: number;
+  width: number;
+  height: number;
+  /** 크기 조정 뒤 좌표의 게임 열 폭(미해방 띠 찾기에 쓴다) */
+  gameWidth: number;
+  params: Partial<MatchParams>;
+} {
+  const scale = photoMatchScale(width, height);
+  const w = Math.round(width * scale);
+  return {
+    scale,
+    width: w,
+    height: Math.max(1, Math.round(height * scale)),
+    gameWidth: Math.min(width, (height * 9) / 16) * scale,
+    params: {
+      maxWidth: Math.max(w, DEFAULT_MATCH_PARAMS.maxWidth),
+      groupRadius: DEFAULT_MATCH_PARAMS.groupRadius * Math.max(1, scale),
+    },
+  };
+}
 
 export interface MatchOptions {
   signal?: AbortSignal;
