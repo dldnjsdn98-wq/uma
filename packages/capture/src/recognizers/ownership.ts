@@ -243,13 +243,17 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
           covered = addRange(covered, [lo + half, hi - half]);
         }
       }
-      // 돌파: 이 구간에서 자리를 아는 카드 중 화면 안에 다 보이는 것
+      // 돌파: 이 구간에서 자리를 아는 카드 중 마름모 줄이 목록 안에 보이는 것.
+      // 아래쪽은 카드 전체가 아니라 마름모 줄(그림 위에서 first[1] 높이 + 여유 5%)만 보면 된다: 실기기 목록은
+      // 아래 끝이 필터 줄이라 마지막 줄 카드가 더 올라가지 않는다(전에는 카드 중심이 아래에서 0.65장 위여야 해서
+      // 목록 끝 1~2줄이 끝까지 읽히지 않았다)
       if (target === 'supports' && layout.limitBreak) {
+        const lbRow = th * (layout.limitBreak.first[1] - 0.5 + 0.05);
         const visible = all.filter(
           (c) =>
             c.segment === segment &&
             c.y >= visibleCenters[0] &&
-            c.y <= visibleCenters[1] - th * 0.15 &&
+            c.y + lbRow <= offset + list.height &&
             c.lbVotes.length < MAX_LB_VOTES,
         );
         if (visible.length) {
