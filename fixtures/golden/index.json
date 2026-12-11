@@ -34,11 +34,6 @@
       "file": "lineage-search.json",
       "bytes": 26277,
       "sha256": "bfc8adbe8f05d2262eb817624e0502fd9bd9ba272c290e53c12e46913c517d20"
-    },
-    {
-      "file": "margins-10906-legacy.json",
-      "bytes": 214469,
-      "sha256": "60ac4e8ed7f8cab176131f0bed97b1db6b70f4a01b772497fe2dedeb8572fe1f"
     }
   ]
 }
