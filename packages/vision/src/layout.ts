@@ -1,14 +1,18 @@
 /**
  * 화면비 전체 커버(T04): 기준점 레이아웃과 위치 보정. 순수 계산이다.
  *
- * - 기준점 모델: 프로필 좌표는 기준 화면비로 적고, 다른 화면비에서는 기준점(top·bottom·center·fill·scale)에 맞춰
- *   y·높이만 다시 계산한다(가로는 폭 비례). 폭 단위 거리를 유지한다 → 긴 화면에서 UI가 위·아래로 벌어진다.
+ * - 기준점 모델: 프로필 좌표는 기준 화면비로 적고, 다른 화면비에서는 기준점에 맞춰 다시 계산한다.
+ *   긴 화면: 세로 기준점(top·bottom·center·fill·scale)으로 y·높이만(가로는 폭 비례, 폭 단위 거리 유지)
+ *   → UI가 위·아래로 벌어진다.
+ *   넓은 화면: 높이 기준 배율 + 가로 기준점(left·center·right)으로 x·폭만(세로는 높이 비례, 높이 단위 거리 유지)
+ *   → UI가 좌우 가장자리로 벌어진다(폴더블 펼침 실측).
  * - 프로필 고르기: 기준점 모델 프로필(adapt)을 대상 비율로 옮기고, 그 비율에 맞는 다른 프로필(tolerance)의 화면을
  *   앞에 둔다(예외 덮어쓰기 → 맞지 않으면 기준점 레이아웃으로). 맞는 기준점 모델이 없으면 예전처럼 tolerance만.
  * - 위치 보정: 기준 띠(landmarks)의 실제 세로 중심을 찾아 y' = s·y + o 를 구하고 레이아웃의 모든 사각형에 적용한다.
  */
 import type {
   Anchor,
+  AnchorX,
   NormRect,
   ScreenLandmark,
   ScreenLayout,
@@ -21,16 +25,22 @@ const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 /**
  * 사각형 하나를 기준 화면비(from)에서 대상 화면비(to)로 옮긴다. 화면비 = 폭/높이.
- * 높이를 폭 단위로 재면 기준 H0 = 1/from, 대상 H1 = 1/to 이므로 k = H0/H1 = to/from.
+ * - 긴 화면(to < from): 높이를 폭 단위로 재면 기준 H0 = 1/from, 대상 H1 = 1/to 이므로 k = H0/H1 = to/from.
+ *   세로 기준점으로 y·높이를 계산한다.
+ * - 넓은 화면(to > from): 폭을 높이 단위로 재면 기준 W0 = from, 대상 W1 = to 이므로 k = from/to.
+ *   가로 기준점(anchorX)으로 x·폭을 계산한다.
+ * 세로 기준점이 `scale`이면 어느 쪽이든 그대로(전체 비례).
  */
 export function adaptRect(
   r: NormRect | readonly number[],
   anchor: Anchor,
   from: number,
   to: number,
+  anchorX: AnchorX = 'center',
 ): NormRect {
   const [x, y, w, h] = r as [number, number, number, number];
   if (anchor === 'scale' || Math.abs(from - to) < 1e-9) return [x, y, w, h];
+  if (to > from) return adaptRectX([x, y, w, h], anchorX, from / to);
   const k = to / from;
   let y1: number;
   let h1: number;
@@ -59,30 +69,59 @@ export function adaptRect(
   return [x, yy, w, Math.max(0.001, Math.min(1 - yy, h1))];
 }
 
+/** 넓은 화면: 폭 k배(높이 비례), x는 가로 기준점에서 높이 단위 거리 유지. y·높이는 그대로 */
+function adaptRectX(r: NormRect, anchorX: AnchorX, k: number): NormRect {
+  const [x, y, w, h] = r;
+  const w1 = w * k;
+  let x1: number;
+  switch (anchorX) {
+    case 'left':
+      x1 = x * k;
+      break;
+    case 'right':
+      x1 = 1 - (1 - x) * k;
+      break;
+    case 'center':
+      x1 = 0.5 + (x - 0.5) * k;
+      break;
+  }
+  const xx = clamp01(x1);
+  return [xx, y, Math.max(0.001, Math.min(1 - xx, w1)), h];
+}
+
 /** 레이아웃 전체를 옮긴다(탐침·목록·그림·영역·기준 띠). 같은 비율이면 그대로 */
 export function adaptLayout(layout: ScreenLayout, from: number, to: number): ScreenLayout {
   if (Math.abs(from - to) < 1e-9) return layout;
   const def: Anchor = layout.anchors?.default ?? 'scale';
+  const defX: AnchorX = layout.anchorsX?.default ?? 'center';
   const a = (v: Anchor | undefined) => v ?? def;
+  const ax = (v: AnchorX | undefined) => v ?? defX;
+  const ad = layout.anchors;
+  const adX = layout.anchorsX;
   const out: ScreenLayout = {
     ...layout,
-    probes: layout.probes.map((p) => ({ ...p, at: adaptRect(p.at, a(p.anchor), from, to) })),
+    probes: layout.probes.map((p) => ({
+      ...p,
+      at: adaptRect(p.at, a(p.anchor), from, to, ax(p.anchorX)),
+    })),
   };
-  if (layout.list) out.list = adaptRect(layout.list, a(layout.anchors?.list), from, to);
-  if (layout.art) out.art = adaptRect(layout.art, a(layout.anchors?.art), from, to);
+  if (layout.list) out.list = adaptRect(layout.list, a(ad?.list), from, to, ax(adX?.list));
+  if (layout.art) out.art = adaptRect(layout.art, a(ad?.art), from, to, ax(adX?.art));
   if (layout.regions)
     out.regions = Object.fromEntries(
       Object.entries(layout.regions).map(([k, r]) => [
         k,
-        adaptRect(r, a(layout.anchors?.regions?.[k]), from, to),
+        adaptRect(r, a(ad?.regions?.[k]), from, to, ax(adX?.regions?.[k])),
       ]),
     );
   if (layout.landmarks)
     out.landmarks = layout.landmarks.map((l) => ({
       ...l,
-      at: adaptRect(l.at, a(l.anchor), from, to),
+      at: adaptRect(l.at, a(l.anchor), from, to, ax(l.anchorX)),
     }));
-  // 타일 크기는 폭 비례라 그대로. 세로/가로 비(tile.aspect)도 그대로
+  // 타일 폭은 영역 폭 비율: 넓은 화면에서는 높이 비례라 비율이 줄어든다. 긴 화면·세로/가로 비는 그대로
+  if (layout.tile && to > from && a(ad?.list) !== 'scale')
+    out.tile = { ...layout.tile, width: layout.tile.width * (from / to) };
   return out;
 }
 

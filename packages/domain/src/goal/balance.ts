@@ -135,7 +135,8 @@ export function evaluateBalance(
     }
     switch (rule.kind) {
       case 'recovery': {
-        const heal = skills.filter((s) => s.recoveryPct > 0);
+        // 온존 판정 뒤에 발동하는 회복은 온존을 막지 못해 기준에 넣지 않는다
+        const heal = skills.filter((s) => s.recoveryPct > 0 && s.recoveryTiming !== 'after');
         const actual = round1(heal.reduce((n, s) => n + s.recoveryPct, 0));
         results.push({
           ruleId: rule.id,

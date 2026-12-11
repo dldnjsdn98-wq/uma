@@ -146,6 +146,9 @@ export async function startLive(source: FrameSource): Promise<void> {
     sampler: { fps: 3 },
     manualArea: () => manualArea.value,
     diagnostics: () => diagEnabled.value,
+    // 소스가 게임 영역 후보를 내면(안드로이드 T19: 가운데 9:16 기둥 등) 분석기 후보에 더한다
+    areaCandidates: () =>
+      (source as { areaCandidates?: () => readonly NormRect[] }).areaCandidates?.() ?? [],
     onEvent: onEvent,
     async beforeIngest(frame) {
       // 미리보기: 1초에 한 장, 폭 220 축소본(메모리에만)

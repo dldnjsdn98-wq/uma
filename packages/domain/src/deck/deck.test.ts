@@ -169,6 +169,40 @@ describe('balancedDeck', () => {
     expect(r.slots.filter(Boolean)[0]!.cardId).toBe('2');
   });
 
+  it('핵심 대상: 핵심을 많이 주는 카드에서도 시작하고, 핵심을 더 덮는 덱을 고른다', () => {
+    // 탐욕은 성능이 높은 A(핵심 1)를 먼저 골라 같은 캐릭터 B(핵심 2)를 못 쓴다
+    const cards = [
+      cand('1', { characterId: 'x', skills: sk('c1') }),
+      cand('2', {
+        characterId: 'x',
+        skills: sk('c2', 'c3'),
+        perf: { hint: 0, pt: 0, training: 0 },
+      }),
+      cand('3', { characterId: 'y', skills: sk('n') }),
+    ];
+    const core = (id: string, value: number) => ({ ...val(id, value), core: true });
+    const skills = [core('c1', 10), core('c2', 1), core('c3', 1), val('n', 1)];
+    const r = balancedDeck(cards, skills, { slots: 2 });
+    expect(
+      r.slots
+        .filter(Boolean)
+        .map((x) => x!.cardId)
+        .sort(),
+    ).toEqual(['2', '3']);
+    // 핵심 표시가 없으면(현행 골든과 같은 경우) 가중 합계로 고른다
+    const plain = balancedDeck(
+      cards,
+      skills.map(({ core: _, ...s }) => s),
+      { slots: 2 },
+    );
+    expect(
+      plain.slots
+        .filter(Boolean)
+        .map((x) => x!.cardId)
+        .sort(),
+    ).toEqual(['1', '3']);
+  });
+
   it('다중 시작: 첫 카드 편향을 줄인다(필수를 더 많이 덮는 시작을 고름)', () => {
     // 탐욕(시작 없음)은 must1+big(1)을 먼저 고르면 같은 캐릭터라 must2를 못 얻는다
     const cards = [
@@ -381,6 +415,8 @@ describe('goalSkillValues', () => {
     );
     const eligible = (id: string) => index.byId(id)!.factorEligible;
     expect(priorityTargets(['g', 'x', 'w'], index, eligible)).toEqual(['w', 'x']);
+    // 인덱스에 없는 id는 건너뛴다
+    expect(priorityTargets(['nope', 'x'], index, eligible)).toEqual(['x']);
   });
 
   it('수완가(스킬 Pt 할인)면 금색 구입 비용 비율만큼 더 넘긴다', () => {

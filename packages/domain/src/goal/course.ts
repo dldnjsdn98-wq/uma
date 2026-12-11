@@ -5,6 +5,7 @@
 import type {
   CourseAnalysis,
   RecoveryEstimate,
+  RecoveryTiming,
   Span,
   StatKeyName,
   StatProfile,
@@ -164,9 +165,28 @@ function consumption(d: number, v: number, base: number, mod = 1): number {
 }
 
 /**
+ * 지구력 온존(개선문 시나리오 이후 규칙). 진행 45.8~62.5% 구간에서 남은 HP가 풀 스퍼트 필요량의
+ * 약 1.03~1.04배 미만이면 목표 속도를 낮춘다(2초 지속, 4초 쿨, 반복). 손해가 커서 이 구간 전에
+ * 회복해 두어야 한다. 출처: 커뮤니티 정리 https://m.dcinside.com/board/umamusu/4014884 — 미검증.
+ * 판정은 구간 시작이 가장 엄격하다(이후로는 남은 HP와 필요량이 같이 줄고 계수만큼 여유가 생긴다).
+ */
+export const CONSERVE = { from: 0.458, to: 0.625, factor: 1.035 } as const;
+
+/**
+ * 스태미나 승부: 2101m 이상에서 스태미나가 1200을 넘으면 라스트 스퍼트 목표 속도 상한이 오른다
+ * (2400m에서 1200 대 1250이 약 0.7마신). 출처는 위와 같다 — 미검증.
+ */
+export const STAMINA_DUEL = { minDistance: 2101, threshold: 1200 } as const;
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+/**
  * 필요 회복량 추정(GOAL-02). 거리·각질·기준 스태미나로 소모 HP와 최대 HP를 비교한다.
- * 단순화: 초반·중반은 각질 계수 속도, 종반은 스퍼트 속도 + 근성 보정, 포지션 경쟁·마장 상태 제외.
- * 결과는 최대 HP 대비 %(회복 스킬 효과 단위와 같다: 금 회복 5.5%, 흰 회복 3.5%).
+ * 단순화: 초반(0~1/6)·중반(~2/3)은 각질 계수 속도, 종반은 스퍼트 속도 + 근성 보정, 포지션 경쟁·마장 상태 제외.
+ * - spurtPct: 끝까지 쓰는 HP가 최대 HP를 넘는 만큼
+ * - conservePct: 온존 판정 시작 시점에 남은 HP가 남은 필요량 × CONSERVE.factor가 되도록 필요한 만큼
+ * requiredPct는 conservePct(더 엄격한 쪽)다. 단위는 최대 HP %(금 회복 5.5%, 흰 회복 3.5%).
+ * 기준 스탯은 공략의 목표 스탯이 있으면 그것을, 없으면 REFERENCE_STATS를 쓴다.
  */
 export function estimateRecovery(
   distance: number,
@@ -177,18 +197,53 @@ export function estimateRecovery(
   const base = 20 - (distance - 2000) / 1000;
   const [early, mid] = PACE_SPEED[key] ?? PACE_SPEED[2]!;
   const gutsMod = 1 + 200 / Math.sqrt(600 * Math.max(1, stats.guts));
-  const used =
-    consumption(distance / 6, base * early, base) +
-    consumption(distance / 2, base * mid, base) +
-    consumption(distance / 3, base + SPURT_GAIN, base, gutsMod);
+  // [시작 비율, 끝 비율, 소모 함수]
+  const legs: [number, number, (d: number) => number][] = [
+    [0, 1 / 6, (d) => consumption(d, base * early, base)],
+    [1 / 6, 2 / 3, (d) => consumption(d, base * mid, base)],
+    [2 / 3, 1, (d) => consumption(d, base + SPURT_GAIN, base, gutsMod)],
+  ];
+  const usedBetween = (a: number, b: number) =>
+    legs.reduce(
+      (n, [s, e, f]) => n + f(Math.max(0, Math.min(b, e) - Math.max(a, s)) * distance),
+      0,
+    );
+  const total = usedBetween(0, 1);
+  const conserveNeed =
+    usedBetween(0, CONSERVE.from) + CONSERVE.factor * usedBetween(CONSERVE.from, 1);
   const hpCoef = HP_COEF[key] ?? 1;
   const maxHp = 0.8 * hpCoef * stats.stamina + distance;
-  const requiredPct = Math.max(0, ((used - maxHp) / maxHp) * 100);
-  const staminaWithoutRecovery = Math.max(0, Math.ceil((used - distance) / (0.8 * hpCoef)));
+  const pct = (need: number) => round1(Math.max(0, ((need - maxHp) / maxHp) * 100));
+  const conservePct = pct(conserveNeed);
   return {
-    requiredPct: Math.round(requiredPct * 10) / 10,
+    requiredPct: conservePct,
+    conservePct,
+    spurtPct: pct(total),
+    conserveWindow: {
+      start: Math.round(distance * CONSERVE.from),
+      end: Math.round(distance * CONSERVE.to),
+    },
     referenceStamina: stats.stamina,
     referenceGuts: stats.guts,
-    staminaWithoutRecovery,
+    staminaWithoutRecovery: Math.max(0, Math.ceil((conserveNeed - distance) / (0.8 * hpCoef))),
+    staminaDuel: {
+      eligible: distance >= STAMINA_DUEL.minDistance,
+      threshold: STAMINA_DUEL.threshold,
+    },
   };
+}
+
+/**
+ * 회복 스킬의 발동 시점: 발동 구간이 모두 온존 판정 구간 시작 전이면 before, 모두 구간 끝 이후면 after,
+ * 그 밖(구간에 걸치거나 위치 조건 없음)은 inside. 구간이 없으면 null.
+ */
+export function recoveryTiming(
+  zones: readonly Span[],
+  recovery: Pick<RecoveryEstimate, 'conserveWindow'>,
+): RecoveryTiming | null {
+  if (zones.length === 0) return null;
+  const w = recovery.conserveWindow;
+  if (zones.every((z) => z.end <= w.start)) return 'before';
+  if (zones.every((z) => z.start >= w.end)) return 'after';
+  return 'inside';
 }

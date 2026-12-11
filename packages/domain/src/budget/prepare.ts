@@ -3,7 +3,7 @@
  * 가치는 목표 프로필(GOAL-03)의 스킬 점수(평가기 값 × 가중치)를 쓰고,
  * 이미 습득한 같은 계열이 있으면 그 점수를 뺀 증분 가치로 본다.
  */
-import type { GoalProfile, SkillCategory, SkillGrade } from '@uma/schema/goal';
+import type { GoalProfile, RecoveryTiming, SkillCategory, SkillGrade } from '@uma/schema/goal';
 import { costCheck, MAX_POINTS, purchaseCost, type CostStatus } from './cost.ts';
 
 /** 구입장 한 줄(저장 형식과 같은 모양) */
@@ -76,7 +76,13 @@ export interface Candidate {
   /** 목표 등급(목표가 없으면 null) */
   grade: SkillGrade | null;
   category: SkillCategory | null;
+  /**
+   * 회복 제약에 셈하는 회복량(최대 HP %). 온존 판정 구간 뒤('after')에 발동하는 회복은
+   * 지구력 온존을 막지 못하므로 0이다(evaluateBalance와 같은 규칙)
+   */
   recoveryPct: number;
+  /** 회복 스킬의 발동 시점(목표 프로필 값, 회복이 아니면 null) */
+  recoveryTiming: RecoveryTiming | null;
   lateAccel: boolean;
   suitable: boolean;
 }
@@ -88,6 +94,12 @@ export interface PrepareOptions {
   /** 상태 할인(0·4·10) */
   discount?: number;
 }
+
+/** 회복 제약에 셈하는 회복량: 온존 판정 구간 뒤('after')에 발동하면 0 */
+export const countedRecovery = (v: {
+  recoveryPct: number;
+  recoveryTiming?: RecoveryTiming | null;
+}): number => (v.recoveryTiming === 'after' ? 0 : v.recoveryPct);
 
 const isCost = (n: number | null): n is number =>
   Number.isInteger(n) && n! >= 0 && n! <= MAX_POINTS;
@@ -184,7 +196,8 @@ export function prepareCandidates(
       reason,
       grade: v?.grade ?? null,
       category: v?.category ?? null,
-      recoveryPct: v?.suitable ? v.recoveryPct : 0,
+      recoveryPct: v?.suitable ? countedRecovery(v) : 0,
+      recoveryTiming: v?.recoveryTiming ?? null,
       lateAccel: v?.suitable ? v.lateAccel : false,
       suitable: v?.suitable ?? false,
     });

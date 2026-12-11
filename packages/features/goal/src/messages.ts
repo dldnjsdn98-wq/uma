@@ -69,6 +69,7 @@ export const m = {
     courseEstimated: '코스 추정',
     courseEstimatedHelp: '이 코스의 형상 데이터가 없어 거리 비율로 구간을 나눴어요',
     spurt: '종반',
+    conserve: '온존 판정',
     finalCorner: '마지막 코너',
     lastStraight: (len: number) => `마지막 직선 ${len}m`,
     uphill: '오르막',
@@ -89,8 +90,21 @@ export const m = {
     } satisfies Record<StatKeyName, string>,
     recovery: '필요 회복',
     recoveryUnit: '%',
-    recoveryHelp: (stamina: number, free: number) =>
-      `스태미나 ${stamina} 기준 추정이에요. 스태미나 ${free}면 회복 스킬 없이 완주해요`,
+    recoveryHelp: (r: {
+      start: number;
+      end: number;
+      spurt: number;
+      stamina: number;
+      free: number;
+      duel: number | null;
+    }) =>
+      [
+        `지구력 온존 판정(${r.start}~${r.end}m) 전까지 필요한 회복이에요. 끝까지 스퍼트만 보면 ${r.spurt}%예요.`,
+        `스태미나 ${r.stamina} 기준이고, ${r.free}면 회복 없이 온존을 피해요.`,
+        r.duel ? `스태미나 ${r.duel}을 넘기면 스퍼트 상한이 올라요(스태미나 승부).` : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
     valuator: '가치 기준',
   },
   skills: {
@@ -167,10 +181,21 @@ export const m = {
         return `수집 마신차 ${n1(r.lengths)}마신(일본판 참고값)`;
       case 'estimated':
         return `효과와 발동 구간으로 추정한 ${n1(r.lengths)}마신`;
-      case 'recovery':
-        return r.requiredPct > 0
-          ? `회복 ${r.pct}%, 이 목표는 약 ${r.requiredPct}%가 필요해요`
-          : `회복 ${r.pct}%, 이 목표는 회복이 거의 필요 없어요`;
+      case 'recovery': {
+        const need =
+          r.requiredPct > 0
+            ? `회복 ${r.pct}%, 이 목표는 온존 전까지 약 ${r.requiredPct}%가 필요해요`
+            : `회복 ${r.pct}%, 이 목표는 회복이 거의 필요 없어요`;
+        const when =
+          r.timing === 'before'
+            ? '온존 판정 전에 발동해요'
+            : r.timing === 'after'
+              ? '온존 판정 뒤에 발동해 온존은 못 막아요'
+              : r.timing === 'inside'
+                ? '온존 판정 중에 발동할 수 있어요'
+                : '';
+        return when ? `${need}. ${when}` : need;
+      }
       case 'late-accel':
         return '종반 가속 스킬이에요';
       case 'weight':
@@ -186,7 +211,7 @@ export const m = {
     resetDone: '기본값으로 돌림',
     preset: '프리셋',
     custom: '수정됨',
-    recovery: '회복',
+    recovery: '회복(온존 기준)',
     recoveryMin: '최소 회복(%)',
     acceleration: '종반 가속',
     accelerationMin: '최소 개수',

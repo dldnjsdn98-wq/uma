@@ -138,7 +138,7 @@ export function priorityTargets(
   const out: string[] = [];
   const seen = new Set<string>();
   for (const id of priority)
-    for (const x of eligible(id) ? [id] : index.lower(id).filter(eligible))
+    for (const x of !index.byId(id) ? [] : eligible(id) ? [id] : index.lower(id).filter(eligible))
       if (!seen.has(x)) {
         seen.add(x);
         out.push(x);

@@ -11,6 +11,10 @@ import {
   conditionFitness,
   conditionZones,
   createHeuristicValuator,
+  HEURISTIC,
+  HEURISTIC_BY_DISTANCE,
+  HEURISTIC_LEGACY,
+  heuristicCoefficients,
   createMarginsValuator,
   defaultBalanceRules,
   estimateRecovery,
@@ -18,6 +22,7 @@ import {
   liveCondition,
   mergeSpans,
   phaseSpans,
+  recoveryTiming,
   recoveryValue,
   statProfile,
   valuationOf,
@@ -269,6 +274,29 @@ describe('필요 회복량', () => {
     );
   });
 
+  it('온존 기준은 스퍼트 기준보다 엄격하고, 판정 구간은 진행 45.8~62.5%', () => {
+    for (const d of [2000, 2400, 3200]) {
+      const r = estimateRecovery(d, 2);
+      expect(r.requiredPct).toBe(r.conservePct);
+      expect(r.conservePct).toBeGreaterThan(r.spurtPct);
+    }
+    expect(estimateRecovery(2400, 2).conserveWindow).toEqual({ start: 1099, end: 1500 });
+  });
+
+  it('스태미나 승부는 2101m부터', () => {
+    expect(estimateRecovery(2100, 2).staminaDuel.eligible).toBe(false);
+    expect(estimateRecovery(2200, 2).staminaDuel).toEqual({ eligible: true, threshold: 1200 });
+  });
+
+  it('발동 시점: 온존 판정 구간 전·안·뒤', () => {
+    const r = estimateRecovery(2400, 2); // 1099~1500m
+    expect(recoveryTiming([{ start: 400, end: 1000 }], r)).toBe('before');
+    expect(recoveryTiming([{ start: 1000, end: 1200 }], r)).toBe('inside');
+    expect(recoveryTiming([{ start: 0, end: 2400 }], r)).toBe('inside');
+    expect(recoveryTiming([{ start: 1600, end: 2400 }], r)).toBe('after');
+    expect(recoveryTiming([], r)).toBeNull();
+  });
+
   it('회복 없이 완주하는 스태미나를 돌려준다', () => {
     const r = estimateRecovery(2400, 2);
     expect(
@@ -380,10 +408,40 @@ describe('평가기', () => {
     const [s2, d2] = SKILLS.small!;
     const small = h.value({ ...s2, detail: d2 }, ctx(d2))!.value;
     expect(big).toBeGreaterThan(small * 5);
-    // 0.35 m/s × 3초 × 2.2 × 0.45 ≈ 1.04마신
-    expect(big).toBeCloseTo(0.35 * 3 * 2.2 * 0.45, 2);
+    // 0.35 m/s × 3초 × 2.2 × 중거리 speed 계수(거리별 0.4435, 처음 0.45) ≈ 1.02~1.04마신
+    expect(big).toBeCloseTo(0.35 * 3 * 2.2 * heuristicCoefficients('middle').speed, 2);
     expect(h.value({ ...s, detail: d }, { ...ctx(d), zones: [] })!.value).toBe(0);
     expect(h.value({ ...s, detail: null }, ctx(d))).toBeNull();
+  });
+
+  it.each(['by-distance', 'legacy'] as const)('휴리스틱 계수 스위치 %s', (profile) => {
+    const h = createHeuristicValuator({ profile });
+    const [s, d] = SKILLS.late!;
+    const at = (distanceType: 'short' | 'mile' | 'middle' | 'long') =>
+      h.value({ ...s, detail: d }, { ...ctx(d), course: { ...c, distanceType } })!.value;
+    for (const dt of ['short', 'mile', 'middle', 'long'] as const)
+      expect(at(dt), dt).toBeCloseTo(0.35 * 3 * 2.2 * heuristicCoefficients(dt, profile).speed, 2);
+    if (profile === 'legacy') {
+      // 처음 단일 계수: 거리와 무관하게 같은 값
+      expect(at('short')).toBe(at('long'));
+      expect(heuristicCoefficients('mile', profile)).toBe(HEURISTIC_LEGACY);
+    } else {
+      expect(at('mile')).toBeLessThan(at('middle'));
+      // 단·마일은 가속 계수가 중·장거리보다 크다(실측 37코스 적합)
+      expect(HEURISTIC_BY_DISTANCE.short.accel).toBeGreaterThan(HEURISTIC_BY_DISTANCE.long.accel);
+    }
+  });
+
+  it('처음 계수는 T06 단일 계수 그대로이고 분야 판정 계수(HEURISTIC)와 같다', () => {
+    expect(HEURISTIC_LEGACY).toEqual({
+      speed: 0.45,
+      current: 0.5,
+      accel: 0.55,
+      stat: 0.0075,
+      minorStat: 0.0015,
+    });
+    for (const k of Object.keys(HEURISTIC_LEGACY) as (keyof typeof HEURISTIC_LEGACY)[])
+      expect(HEURISTIC[k]).toBe(HEURISTIC_LEGACY[k]);
   });
 
   it('조건 적합도: 확률·순위 조건', () => {
@@ -399,10 +457,17 @@ describe('평가기', () => {
     expect(conditionFitness([{ condition: 'order==1' }], 1)).toBe(1);
   });
 
-  it('회복 가치는 필요 회복량까지 크다', () => {
-    expect(recoveryValue(5.5, 0, false)).toBeLessThan(0.2);
-    expect(recoveryValue(5.5, 10, false)).toBeGreaterThan(1);
-    expect(recoveryValue(5.5, 10, true)).toBeCloseTo(recoveryValue(5.5, 10, false) / 2);
+  it('회복 가치: 필요량까지 크고, 온존 구간 전 > 안 > 뒤', () => {
+    const none = { conservePct: 0, spurtPct: 0 };
+    const need = { conservePct: 10, spurtPct: 4 };
+    expect(recoveryValue(5.5, none, 'before')).toBeLessThan(0.2);
+    expect(recoveryValue(5.5, need, 'before')).toBeGreaterThan(1);
+    expect(recoveryValue(5.5, need, 'inside')).toBeCloseTo(
+      recoveryValue(5.5, need, 'before') * 0.6,
+    );
+    // 구간 뒤 회복은 온존을 못 막고 스퍼트 부족분(4%)만 필요분으로 본다
+    expect(recoveryValue(5.5, need, 'after')).toBeCloseTo((4 * 0.25 + 1.5 * 0.02) * 0.5);
+    expect(recoveryValue(5.5, need, 'after')).toBeLessThan(recoveryValue(5.5, need, 'inside'));
   });
 
   it('chainValuators: 수집값 우선, 없으면 추정', () => {
@@ -480,7 +545,7 @@ describe('buildGoalProfile', () => {
     })!;
     const v = valuationOf(p, '12')!;
     expect(v.zones).toEqual([{ start: 1467, end: 1833 }]);
-    expect(v.value).toBeCloseTo(0.15 * 3 * 2.2 * 0.45, 3);
+    expect(v.value).toBeCloseTo(0.15 * 3 * 2.2 * heuristicCoefficients('middle').speed, 3);
     expect(
       liveCondition('distance_type==2&phase==1@distance_type==3&phase==2', { distance_type: 3 }),
     ).toBe('distance_type==3&phase==2');
@@ -567,12 +632,12 @@ describe('균형 규칙', () => {
     return buildGoalProfile(goal(), data({ competitions: [c], course: null }))!;
   };
 
-  it('프리셋: 장거리는 회복 규칙이 켜지고 기준이 크다, 마일은 꺼진다', () => {
+  it('프리셋: 장거리는 회복 규칙이 켜지고 기준이 크다, 단거리는 꺼진다', () => {
     const long = profileFor(3200).balance.find((r) => r.kind === 'recovery')!;
-    const mile = profileFor(1600).balance.find((r) => r.kind === 'recovery')!;
+    const short = profileFor(1200).balance.find((r) => r.kind === 'recovery')!;
     expect(long.enabled).toBe(true);
     expect(long.kind === 'recovery' && long.minPct).toBeGreaterThan(8);
-    expect(mile.enabled).toBe(false);
+    expect(short.enabled).toBe(false);
     const acc = (d: number) => {
       const r = profileFor(d).balance.find((x) => x.kind === 'acceleration');
       return r?.kind === 'acceleration' ? r.minCount : -1;
@@ -591,6 +656,39 @@ describe('균형 규칙', () => {
     const rules = p.balance.map((r) => (r.kind === 'recovery' ? { ...r, minPct: 10 } : r));
     const twoHeals = evaluateBalance({ skillIds: ['3', '3'] }, p, rules); // 같은 id는 한 번
     expect(twoHeals.rules.find((r) => r.kind === 'recovery')!.actual).toBe(5.5);
+  });
+
+  it('온존 판정 뒤에 발동하는 회복은 회복 규칙에 넣지 않는다', () => {
+    const late = skill('13', '종반 회복', 'phase>=2');
+    const base = data();
+    const c: Competition = { ...competition, distance: 3200, courseKey: '0', banned: [] };
+    const p = buildGoalProfile(goal(), {
+      ...base,
+      competitions: [c],
+      course: null,
+      skills: [...base.skills, late],
+      details: new Map([...base.details, ['13', detail('phase>=2', [{ type: 9, value: 550 }], 0)]]),
+    })!;
+    expect(valuationOf(p, '13')!.recoveryTiming).toBe('after');
+    expect(valuationOf(p, '3')!.recoveryTiming).not.toBe('after'); // 코너 회복(코스 추정이라 전 구간)
+    expect(valuationOf(p, '13')!.value).toBeLessThan(valuationOf(p, '3')!.value);
+    const r = evaluateBalance({ skillIds: ['3', '13'] }, p).rules.find(
+      (x) => x.kind === 'recovery',
+    )!;
+    expect(r.actual).toBe(5.5);
+    expect(r.skills).toEqual(['3']);
+  });
+
+  it('공략 기준 스탯이 있으면 그것으로 필요 회복을 계산한다', () => {
+    const c: Competition = { ...competition, distance: 3200, courseKey: '0', banned: [] };
+    const base = { ...data(), competitions: [c], course: null };
+    const preset = buildGoalProfile(goal(), base)!.recovery;
+    const high = buildGoalProfile(goal(), {
+      ...base,
+      referenceStats: { stamina: 1300, guts: 600 },
+    })!.recovery;
+    expect(high.referenceStamina).toBe(1300);
+    expect(high.requiredPct).toBeLessThan(preset.requiredPct);
   });
 
   it('종반 가속 개수', () => {
