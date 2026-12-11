@@ -55,4 +55,8 @@ export const m = {
     assumed: '모두 보유, 풀돌 가정',
   },
   lbOption: (n: number) => `${n}`,
+  release: {
+    estimated: '출시(추정)',
+    estimatedTip: (date: string) => `한국 출시일 미확인, 예상 ${date}`,
+  },
 } as const;

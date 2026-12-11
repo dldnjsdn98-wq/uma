@@ -3,6 +3,7 @@
  * 모든 날짜는 'YYYY-MM-DD' 달력 날짜 문자열이다(시간대 없는 날짜). 한국 날짜는 KST, 일본 날짜는 JST.
  */
 import type { KrJpAnchor, KrJpOffsetModel, ServerDates } from '@uma/schema/data';
+import { isListed, releaseStatus } from '@uma/domain/release';
 
 const DAY_MS = 86_400_000;
 const KST_OFFSET_MS = 9 * 3_600_000;
@@ -142,25 +143,31 @@ export function isReleasedKr(dates: ServerDates, today: string = todayKst()): bo
 }
 
 /**
- * "미출시 포함" 토글 기준(DOM-08): includeUpcoming이 false면 출시된 항목만 보인다.
- * true면 미출시(krDate가 미래이거나 예상일만 있거나 일본 전용)도 보인다.
+ * "미출시 포함" 토글 기준(DOM-08): includeUpcoming이 false면 출시·출시(추정)만 보인다
+ * (`@uma/domain/release`: 예상일이 7일 이상 지나면 출시 추정). true면 미출시도 보인다.
+ * 보유한 항목은 항상 보이게 하는 예외는 `@uma/feature-collection/selectors`의 listedCards·listedSupports.
  */
 export function isVisible(
   dates: ServerDates,
   includeUpcoming: boolean,
   today: string = todayKst(),
 ): boolean {
-  return includeUpcoming || isReleasedKr(dates, today);
+  return isListed(dates, { includeUpcoming, today });
 }
 
-export type ReleaseState = 'released' | 'scheduled' | 'estimated' | 'unknown';
+export type ReleaseState =
+  'released' | 'released-estimated' | 'scheduled' | 'estimated' | 'unknown';
 
-/** 출시 상태: released(출시) / scheduled(한국 날짜 확정, 미래) / estimated(예상일만) / unknown */
+/**
+ * 출시 상태: released(출시) / released-estimated(예상일이 7일 이상 지남, 출시 추정) /
+ * scheduled(한국 날짜 확정, 미래) / estimated(예상일만) / unknown
+ */
 export function releaseState(
   dates: ServerDates,
   today: string = todayKst(),
   model?: Pick<KrJpOffsetModel, 'anchors' | 'extrapolation'> | null,
 ): ReleaseState {
   if (dates.krDate) return dayNumber(dates.krDate) <= dayNumber(today) ? 'released' : 'scheduled';
+  if (releaseStatus(dates, today) === 'released-estimated') return 'released-estimated';
   return resolveKrDate(dates, model).date ? 'estimated' : 'unknown';
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { releaseStatus } from '@uma/domain/release';
 import { createDataClient } from '../src/client';
 import { readFromDirectory } from '../src/node';
 
@@ -30,7 +31,13 @@ describe('카탈로그 뷰모델(실데이터)', async () => {
     const all = catalog.visibleCards({ includeUpcoming: true, today });
     expect(all.length).toBe(catalog.cards.length);
     expect(released.length).toBeLessThan(all.length);
-    expect(released.every((c) => c.dates.krDate !== null && c.dates.krDate <= today)).toBe(true);
+    // 출시(krDate가 오늘 이전) 또는 출시 추정(krDate 없이 예상일이 7일 이상 지남)만 보인다
+    expect(
+      released.every((c) =>
+        ['released', 'released-estimated'].includes(releaseStatus(c.dates, today)),
+      ),
+    ).toBe(true);
+    expect(released.some((c) => c.dates.krDate !== null && c.dates.krDate > today)).toBe(false);
     // 한국 미출시 카드는 모델로 예상일을 받는다
     const upcoming = catalog.cards.find((c) => c.dates.krDate === null)!;
     expect(upcoming.release.estimated).toBe(true);

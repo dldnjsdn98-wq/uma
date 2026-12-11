@@ -1,8 +1,9 @@
 /**
  * 화면용 계산(순수 함수): 데이터 + 목표 프로필 + 저장 상태 + 보유 → 추천 덱·확보 리포트·인자 비교.
  */
-import type { CardView, SupportView } from '@uma/data';
+import { todayKst, type CardView, type SupportView } from '@uma/data';
 import { STATUS_DISCOUNTS } from '@uma/domain/budget';
+import { isListed } from '@uma/domain/release';
 import { guideItems, guideTargetsFor, presetMainDeck, type GuideTargets } from '@uma/domain/guides';
 import type { GuideDeckPreset } from '@uma/schema/data';
 import {
@@ -75,8 +76,15 @@ export function computeDesign(ctx: DesignContext): Design {
   const id = traineeId(state);
   const trainee = id ? (data.catalog.card(id) ?? null) : null;
   const visible = new Set(
-    data.catalog
-      .visibleSupports({ includeUpcoming: ctx.includeUpcoming, today: ctx.today })
+    data.catalog.supports
+      .filter((s) =>
+        // 출시·출시(추정) + 보유로 등록한 SSR(보유 selector와 같은 규칙, DOM-08)
+        isListed(s.dates, {
+          includeUpcoming: ctx.includeUpcoming,
+          today: ctx.today ?? todayKst(),
+          owned: s.rarity === 3 && ctx.ownership.supportLB(s.id) !== undefined,
+        }),
+      )
       .map((s) => s.id),
   );
   const required = union(ctx.skillRequired, state.required);

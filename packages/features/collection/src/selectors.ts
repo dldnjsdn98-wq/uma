@@ -4,6 +4,8 @@
  */
 import { computed } from '@preact/signals';
 import type { LimitBreak } from '@uma/schema';
+import { todayKst, type CardView, type CatalogView, type SupportView } from '@uma/data';
+import { isListed } from '@uma/domain/release';
 import { persisted } from '@uma/runtime';
 import { collectionData, loadCollectionData } from './data.ts';
 import { levelOf, SSR } from './ownership.ts';
@@ -83,4 +85,31 @@ export { CARD_ALIASES };
  */
 export function cardAliases(id: string): readonly string[] {
   return CARD_ALIASES[String(id)] ?? [];
+}
+
+export interface ListedOptions {
+  /** '미출시 포함' 설정 */
+  includeUpcoming: boolean;
+  /** 오늘(KST). 없으면 지금 KST 날짜 */
+  today?: string | undefined;
+}
+
+/**
+ * 목록·Picker에 보일 육성 카드(DOM-08): 출시·출시(추정) + **보유한 카드는 항상**.
+ * `catalog.visibleCards` 대신 쓴다. 보유 시그널을 읽으므로 보유가 바뀌면 다시 계산된다.
+ */
+export function listedCards(catalog: Pick<CatalogView, 'cards'>, opts: ListedOptions): CardView[] {
+  const owned = cardSet.value;
+  const base = { includeUpcoming: opts.includeUpcoming, today: opts.today ?? todayKst() };
+  return catalog.cards.filter((c) => isListed(c.dates, { ...base, owned: owned.has(c.id) }));
+}
+
+/** 목록·Picker에 보일 서포트 카드: 출시·출시(추정) + 보유로 등록한 SSR은 항상 */
+export function listedSupports(
+  catalog: Pick<CatalogView, 'supports'>,
+  opts: ListedOptions,
+): SupportView[] {
+  const owned = ssrMap.value;
+  const base = { includeUpcoming: opts.includeUpcoming, today: opts.today ?? todayKst() };
+  return catalog.supports.filter((s) => isListed(s.dates, { ...base, owned: owned.has(s.id) }));
 }

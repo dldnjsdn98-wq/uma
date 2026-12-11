@@ -6,7 +6,7 @@ import type { FactorCatalog } from '@uma/domain/factors';
 import type { FeaturePageProps } from '@uma/schema';
 import { ASSET_BASE, navigate, todayKst } from '@uma/runtime';
 import { Badge, Button, EmptyState, ImageCard, PageHeader, Segmented, Skeleton } from '@uma/ui';
-import { ownership } from '@uma/feature-collection/selectors';
+import { listedCards, ownership } from '@uma/feature-collection/selectors';
 import { factorIndividuals } from '@uma/feature-factors/selectors';
 import { activeGoalProfile, goalProfileStatus } from '@uma/feature-goal/selectors';
 import { includeUnreleased } from '@uma/feature-shell/selectors';
@@ -86,7 +86,7 @@ export default function PlannerPage(_: FeaturePageProps) {
   const requestRef = useRef('');
 
   const cards = useMemo(
-    () => (data ? data.catalog.visibleCards({ includeUpcoming, today }) : []),
+    () => (data ? listedCards(data.catalog, { includeUpcoming, today }) : []),
     [data, includeUpcoming, today],
   );
   const individuals = useMemo(
