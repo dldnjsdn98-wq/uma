@@ -7,7 +7,7 @@
       }
     ],
     "notes": [
-      "공략 본문은 GuideFile v2. 새 공략은 tools/build-data/sources/guides/{eventId}/{slug}.json에 추가(packages/features/guides/README.md)"
+      "공략 본문은 GuideFile v3(v2도 읽힘). 새 공략은 tools/build-data/sources/guides/{eventId}/{slug}.json에 추가(packages/features/guides/README.md)"
     ]
   },
   "items": [
