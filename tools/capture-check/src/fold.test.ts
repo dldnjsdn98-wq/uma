@@ -58,6 +58,8 @@ const TRUTH: Record<string, ScreenKind> = {
 };
 /** 접은 화면 안전 영역(상단 인셋 제외) */
 const FOLD_SAFE: NormRect = [0, 101 / 2520, 1, 1 - 101 / 2520];
+/** 한글 음절만(OCR 문장 부호·잡티 무시) */
+const hangul = (s: string | null | undefined) => (s ?? '').replace(/[^가-힣]/g, '');
 const candidatesFor = (name: string): NormRect[] => (name.startsWith('fold_') ? [FOLD_SAFE] : []);
 
 async function load(
@@ -118,8 +120,9 @@ describe.skipIf(!fs.existsSync(DIR))('실기기 프레임(갤럭시 폴드)', ()
       return out;
     };
     for (const [unfold, fold, minUnfold] of [
-      ['unfold_owned_01', 'fold_owned_uma_01', 12],
-      ['unfold_owned_08', 'fold_owned_uma_12', 8],
+      // 펼친 화면 보유 말: 게임 열 폭 기준 확대(16 → 22장), 미해방 구분 띠 아래 회색 카드는 세지 않는다
+      ['unfold_owned_01', 'fold_owned_uma_01', 20],
+      ['unfold_owned_08', 'fold_owned_uma_12', 12],
       ['unfold_support_01', 'fold_owned_card_01', 18],
       ['unfold_support_11', 'fold_owned_card_11', 15],
     ] as const) {
@@ -188,17 +191,22 @@ describe.skipIf(!fs.existsSync(DIR) || !hasKoreanFont)(
         expect(hud.stats, name).toEqual(w.stats);
         expect(hud.skillPt, name).toBe(w.pt);
         expect(Math.abs((hud.energy ?? -99) - w.energy), name).toBeLessThanOrEqual(3);
+        // 기분: 색 단추 위 크림색 글자(흰빛 이진화)
+        expect(hangul(hud.moodText), name).toBe('보통');
       }
     }, 300_000);
 
-    it('이벤트: 제목(띠 위 흰 글씨)·선택지', async () => {
-      const last = async (name: string) =>
-        (await run(name)).findLast((e) => e.type === 'training-event');
-      const support = await last('unfold_training_10');
-      expect(support?.type === 'training-event' && support.title).toContain('어려운 일');
+    it('이벤트: 제목(띠 위 흰 글씨, 세 가지 띠 색)·선택지', async () => {
+      const last = async (name: string) => {
+        const e = (await run(name)).findLast((x) => x.type === 'training-event');
+        if (e?.type !== 'training-event') throw new Error(`${name}: 이벤트 없음`);
+        return e;
+      };
+      // 한글만 비교(문장 부호·띠 옆 그림 조각은 OCR마다 다르다)
+      expect(hangul((await last('fold_training_16')).title)).toBe('무인도프로젝트시동');
+      expect(hangul((await last('unfold_training_10')).title)).toBe('어려운일정말좋아해요');
       const trainee = await last('fold_training_30');
-      if (trainee?.type !== 'training-event') throw new Error('event');
-      expect(trainee.title).toContain('알고 싶어');
+      expect(hangul(trainee.title)).toBe('외계인알고싶어');
       expect(trainee.choices).toEqual(['수습하는 편이 좋겠어', '중간까지는 좋았는데…']);
     }, 300_000);
   },

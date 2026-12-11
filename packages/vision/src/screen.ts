@@ -74,6 +74,31 @@ const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 export const colorDistance = (a: readonly number[], b: readonly number[]): number =>
   Math.max(Math.abs(a[0]! - b[0]!), Math.abs(a[1]! - b[1]!), Math.abs(a[2]! - b[2]!));
 
+/**
+ * 그림 안 가로 색 띠의 맨 윗줄(없으면 null): 줄마다 color에서 tolerance(채널별 최대 차) 안인 픽셀 비율이
+ * minFraction 이상인 줄이 minRows줄 이상 이어지는 첫 구간.
+ */
+export function findColorBand(
+  img: { width: number; height: number; data: ArrayLike<number> },
+  color: readonly number[],
+  tolerance = 40,
+  minFraction = 0.6,
+  minRows = 2,
+): number | null {
+  let run = 0;
+  for (let y = 0; y < img.height; y++) {
+    let n = 0;
+    for (let x = 0; x < img.width; x++) {
+      const o = (y * img.width + x) * 4;
+      if (colorDistance([img.data[o]!, img.data[o + 1]!, img.data[o + 2]!], color) <= tolerance)
+        n++;
+    }
+    run = n >= img.width * minFraction ? run + 1 : 0;
+    if (run >= minRows) return y - minRows + 1;
+  }
+  return null;
+}
+
 const isBorderLine = (stats: RegionStats) => stats.std < 8 && Math.max(...stats.mean) < 40;
 
 /**

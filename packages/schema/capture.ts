@@ -220,6 +220,18 @@ export const ScreenLayout = z.object({
     .optional(),
   /** 배율·오프셋 자동 보정 기준(선택) */
   landmarks: z.array(ScreenLandmark).optional(),
+  /**
+   * 목록 끝 표시(선택): 목록 안에 이 색 가로 띠가 보이면 그 아래 카드는 세지 않는다
+   * (예: 보유 말 목록의 "미해방 육성 우마무스메" 구분 띠 아래 회색 카드는 보유가 아니다).
+   * 한 줄에서 띠 색 픽셀이 minFraction 이상인 줄이 2줄 이상 이어지면 띠.
+   */
+  listStop: z
+    .object({
+      color: Rgb,
+      tolerance: z.number().min(0).max(255).default(40),
+      minFraction: z.number().min(0).max(1).default(0.6),
+    })
+    .optional(),
 });
 export type ScreenLayout = z.infer<typeof ScreenLayout>;
 

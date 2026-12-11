@@ -10,8 +10,8 @@
 import type { CandidateAlternative, RecognitionEvent, ScreenLayout } from '@uma/schema/capture';
 import {
   barFill,
-  binarizeFactorName,
   binarizeForOcr,
+  binarizeWhitish,
   majorityVote,
   normRect,
   regionSignature,
@@ -32,7 +32,6 @@ const AGREE = 2;
 const MAX_TEXT_READS = 5;
 
 const voteKey = (s: string) => s.replace(/\s+/g, '');
-const hangulCount = (s: string) => (s.match(/[가-힣]/g) ?? []).length;
 
 function region(frame: AnalyzedFrame, name: string): Rect | null {
   const r = frame.info.layout?.regions?.[name];
@@ -47,7 +46,7 @@ async function readRegion(
   opts: {
     numeric?: boolean;
     skipIf?: Uint8Array | null;
-    /** 채도 높은 바탕 위 흰 글씨일 수 있음: 밝기 이진화와 흰 글씨 이진화를 둘 다 읽어 한글이 많은 쪽 */
+    /** 채도 높은 바탕 위 흰 글씨일 수 있음: 밝기 이진화와 흰빛 이진화를 둘 다 읽어 OCR 신뢰도가 높은 쪽 */
     white?: boolean;
   } = {},
 ): Promise<{ text: string | null; sig: Uint8Array; skipped: boolean }> {
@@ -64,23 +63,21 @@ async function readRegion(
     hi = Math.max(hi, v);
   }
   if (hi - lo < 12) return { text: null, sig, skipped: false };
-  const scale = Math.min(3, Math.max(1, 48 / Math.max(1, img.height)));
-  const full = { x: 0, y: 0, width: img.width, height: img.height };
-  const read = async (white: boolean) =>
-    cleanOcrText(
-      (
-        await ctx.ocr!.recognize(
-          white ? binarizeFactorName(img, full, true, scale) : binarizeForOcr(img),
-          { psm: 7, signal: ctx.signal },
-        )
-      ).text,
-    );
-  // 실기기 이벤트 제목은 채도 높은 띠 위 흰 글씨다: 밝기 이진화가 띠와 배경 장면을 가르면 글자가 깨진다
-  let text = await read(false);
+  const read = async (bin: typeof img) => {
+    const res = await ctx.ocr!.recognize(bin, { psm: 7, signal: ctx.signal });
+    const conf = res.lines.length
+      ? res.lines.reduce((sum, l) => sum + l.confidence, 0) / res.lines.length
+      : 0;
+    return { text: cleanOcrText(res.text), conf };
+  };
+  // 실기기 이벤트 제목·기분은 채도 높은 띠·단추 위 흰 글씨다: 밝기(Otsu) 이진화가 띠와 배경 장면을 가르면
+  // 글자가 깨진다. 흰빛 이진화도 읽어 신뢰도가 높은 쪽(폴드 실측: 제목 3/3·기분 3/3)
+  let best = await read(binarizeForOcr(img));
   if (opts.white) {
-    const alt = await read(true);
-    if (hangulCount(alt) > hangulCount(text)) text = alt;
+    const alt = await read(binarizeWhitish(img));
+    if (alt.text && (!best.text || alt.conf > best.conf)) best = alt;
   }
+  let text = best.text;
   if (opts.numeric) text = text.replace(/[^\dOolI|]/g, '');
   return { text: text || null, sig, skipped: false };
 }
@@ -113,7 +110,12 @@ export function trainingHudRecognizer(): ScreenRecognizer {
         const rect = region(frame, name);
         if (!rect) return null;
         const prev = cache.get(name);
-        const r = await readRegion(frame, ctx, rect, { numeric, skipIf: prev?.sig ?? null });
+        const r = await readRegion(frame, ctx, rect, {
+          numeric,
+          skipIf: prev?.sig ?? null,
+          // 기분 단추는 색 바탕 위 흰(크림색) 글씨
+          white: name === 'mood',
+        });
         if (r.skipped) return prev!.text;
         // 못 읽었으면 이전 값을 지우지 않는다(서명만 갱신하면 다음에 다시 읽지 않으므로 그대로 둔다)
         if (r.text !== null || !prev) cache.set(name, { sig: r.sig, text: r.text });

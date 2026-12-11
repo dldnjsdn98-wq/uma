@@ -132,6 +132,8 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
   const frames = new Map<number, RgbaImage>();
   /** 프레임별 확대 배율(게임 영역 폭 기준, 1 이상) */
   const upscale = new Map<number, number>();
+  /** 보유 말 카드 대조용 확대 배율(게임 열 폭 기준) */
+  const cardUpscale = new Map<number, number>();
   /** 이긴 외부 후보 영역: 프레임 크기별로 같은 소스 동안 고정 */
   const lockedArea = new Map<string, { area: Rect; misses: number }>();
   /** 위치 보정값(소스 동안 재사용) */
@@ -158,6 +160,7 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
         if (frames.size > keep && k !== id) {
           frames.delete(k);
           upscale.delete(k);
+          cardUpscale.delete(k);
         }
       const full: Rect = { x: 0, y: 0, width: pixels.width, height: pixels.height };
       type Pick = {
@@ -236,6 +239,10 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
         if (cal) layout = applyCalibration(layout, cal);
       }
       upscale.set(id, Math.min(3, Math.max(1, MIN_GAME_WIDTH / area.width)));
+      // 넓은 화면은 게임이 높이 기준 9:16 열로 그려진다: 보유 말 카드(작은 정사각 그림)는 그 열 폭 기준으로 키워야
+      // 대조가 된다(폴드 펼침 720폭: 16 → 22/25장). 서포트는 돌파 읽기 자리가 흔들려 예전 배율을 쓴다
+      const gameWidth = Math.min(area.width, area.height * (9 / 16));
+      cardUpscale.set(id, Math.min(3, Math.max(1, MIN_GAME_WIDTH / gameWidth)));
       const list = layout?.list
         ? clampRect(normRect(layout.list, area), pixels.width, pixels.height)
         : null;
@@ -271,7 +278,7 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
       const img = get(id);
       const r = clampRect(rect, img.width, img.height);
       const templates = await deps.templates(kind);
-      const k = upscale.get(id) ?? 1;
+      const k = (kind === 'cards' ? cardUpscale : upscale).get(id) ?? 1;
       let crop = cropRgba(img, r);
       if (k > 1.05)
         crop = resizeRgba(crop, Math.round(crop.width * k), Math.round(crop.height * k));
@@ -309,11 +316,13 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
     release(id) {
       frames.delete(id);
       upscale.delete(id);
+      cardUpscale.delete(id);
     },
     reset(o) {
       prev = null;
       frames.clear();
       upscale.clear();
+      cardUpscale.clear();
       if (!o?.keepCalibration) {
         calibration.clear();
         lockedArea.clear();
