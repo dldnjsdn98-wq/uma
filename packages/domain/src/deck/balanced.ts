@@ -46,6 +46,11 @@ export interface DeckSkill {
   category?: SkillCategory;
   /** 같은 분야 체감에서 빼기(분야 수에는 센다). 목표 핵심 대상 */
   noDecay?: boolean;
+  /**
+   * 목표 핵심 대상(필수 다음 우선). 있으면 핵심 대상을 많이 주는 카드도 시작점으로 쓰고,
+   * 여러 시작점 결과 중 핵심 대상을 더 많이 덮는 덱을 고른다(같으면 가중 합계)
+   */
+  core?: boolean;
 }
 
 export interface DeckWeights {
@@ -55,6 +60,9 @@ export interface DeckWeights {
   training: number;
 }
 /** 현행 기본 가중치 */
+/** 핵심 대상 시작점 수 */
+export const CORE_STARTS = 12;
+
 export const BALANCED_WEIGHTS: Readonly<DeckWeights> = {
   skill: 40,
   hint: 20,
@@ -73,6 +81,8 @@ export interface DeckSearchOptions {
   sameTypePenalty?: number;
   /** 다중 시작 수(필수를 가진 카드 중, 현행 24) */
   multiStart?: number;
+  /** 핵심 대상을 많이 주는 카드에서 더 시작하는 수(기본 CORE_STARTS) */
+  coreStarts?: number;
   slots?: number;
   rentalSlots?: number;
   /** 경로별 계수(획득 확률). 현행 덱 추천은 둘 다 1 */
@@ -158,6 +168,7 @@ export function balancedDeck(
   const skillMap = new Map(skills.filter((s) => s.value > 0 || s.must).map((s) => [s.id, s]));
   const body = new Set(opts.covered ?? []);
   const required = [...skillMap.values()].filter((s) => s.must && !body.has(s.id)).map((s) => s.id);
+  const coreIds = [...skillMap.values()].filter((s) => s.core && !body.has(s.id)).map((s) => s.id);
   const excluded = new Set(opts.excludedCharacters ?? []);
 
   const pool: PoolRow[] = [];
@@ -314,16 +325,18 @@ export function balancedDeck(
       add(best, best.must ? 'must' : best.gains.length ? 'fresh' : 'performance');
     }
     const requiredCovered = required.filter((id) => covered.has(id)).length;
+    const coreCovered = coreIds.filter((id) => covered.has(id)).length;
     return {
       chosen,
       reasons,
       covered,
       requiredCovered,
+      coreCovered,
       total: chosen.reduce((n, c) => n + c.total, 0),
     };
   };
 
-  const seeds = pool
+  const mustSeeds = pool
     .filter((r) => r.hits.some((h) => h.skill.must && !body.has(h.skill.id)))
     .map((r) => ({
       id: r.card.id,
@@ -332,14 +345,33 @@ export function balancedDeck(
     .sort((a, b) => b.s - a.s || a.id.localeCompare(b.id))
     .slice(0, opts.multiStart ?? 24)
     .map((x) => x.id);
+  // 핵심 대상을 많이 주는 카드도 시작점으로(현행 골든처럼 핵심 표시가 없으면 추가 없음)
+  const coreSeeds = pool
+    .map((r) => ({
+      id: r.card.id,
+      n: r.hits.filter((h) => h.skill.core && !body.has(h.skill.id)).length,
+    }))
+    .filter((x) => x.n > 0 && !mustSeeds.includes(x.id))
+    .sort((a, b) => b.n - a.n || a.id.localeCompare(b.id))
+    .slice(0, opts.coreStarts ?? CORE_STARTS)
+    .map((x) => x.id);
+  const seeds = [...mustSeeds, ...coreSeeds];
   // 보유 카드 대여는 대여 칸을 써 버리므로, 쓰는 탐색과 안 쓰는 탐색을 둘 다 돌려 나은 쪽을 고른다
   const rentModes = pool.some((r) => r.card.owned && r.card.step < 4) ? [false, true] : [false];
   const runs = rentModes.flatMap((mode) => [null, ...seeds].map((seed) => choose(seed, mode)));
+  // 필수 확보 → 핵심 대상 확보 → 가중 합계
   const best = runs.reduce((a, b) =>
-    b.requiredCovered > a.requiredCovered ||
-    (b.requiredCovered === a.requiredCovered && b.total > a.total)
-      ? b
-      : a,
+    b.requiredCovered !== a.requiredCovered
+      ? b.requiredCovered > a.requiredCovered
+        ? b
+        : a
+      : b.coreCovered !== a.coreCovered
+        ? b.coreCovered > a.coreCovered
+          ? b
+          : a
+        : b.total > a.total
+          ? b
+          : a,
   );
 
   const rows: DeckRow[] = best.chosen.map((c, i) => ({
