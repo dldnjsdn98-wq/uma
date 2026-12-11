@@ -123,7 +123,7 @@ export default function SettingsPage() {
           </Row>
         </section>
         <DesktopSettings platform={platform} />
-        <AndroidSettings platform={platform} />
+        <AndroidSettings platform={platform} value={s} onChange={(patch) => void save(patch)} />
         <BackupSection />
         <section>
           <h2 class="uma-section-title">정보</h2>

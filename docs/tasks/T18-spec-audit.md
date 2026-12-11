@@ -144,7 +144,7 @@
 | TRN-04 | 서포트 이벤트 잔여 | domain/training/events, T01b 데이터 | ⏳ | 실기기 확인 대기(docs/07) |
 | TRN-05 | 표시 방식 | apps/desktop overlay, training/Overlay | ⏳ | 실기기 확인 대기(docs/07 PC #6) |
 | TRN-06 | 육성 기록 연결 | 기록 탭, factors.addIndividual | ✅ | |
-| TRN-07 | 안드로이드 | apps/android(OverlayController, bubble) | 🟡 ⏳ | 자동 접힘·알림 방식 설정 없음(T19 결정 범위 밖) → 후속. 실기기 대기 |
+| TRN-07 | 안드로이드 | apps/android(OverlayController, bubble), 설정 > 폰 | ⏳ | 자동 접힘(시간)·알림 방식(자동 펼침/배지만/진동) 설정 추가(T19 후속). 실기기 대기 |
 
 ## 화면에 일본어 원문·숫자 id가 보이는 곳
 
@@ -188,7 +188,7 @@ T09 조사(총괄 전달): 스킬 2,220개 중 한국어 이름이 없는 것 �
 | FUT-02 | T14(+T01) | PVP 수입원 분류(스키마·데이터·라벨) | S |
 | FUT-03 | T14 | 픽업 대상 카드 이미지·메모(`note`) 표시 | S |
 | ~~TRN-01~~ | T15(+T07·T09) | ✅ 완료(T15 후속): `deckSelection`·`plannerTrainings` selector, 육성 시작 [불러오기]. 자동 인식은 실기기 대기 | M |
-| TRN-07 | T19 | 버블 자동 접힘(시간 설정)·알림 방식(자동 펼침/배지만/진동). 실기기 대기 | M |
+| ~~TRN-07~~ | T19 | ✅ 완료(T19 후속, #73): 버블 자동 접힘(시간 설정)·알림 방식(자동 펼침/배지만/진동). 실기기 대기 | M |
 
 ## 새 기능 대조(2026-12-11, main 2160a6d)
 

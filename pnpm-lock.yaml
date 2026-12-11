@@ -85,6 +85,9 @@ importers:
       '@uma/feature-import':
         specifier: workspace:*
         version: link:../../packages/features/import
+      '@uma/feature-shell':
+        specifier: workspace:*
+        version: link:../../packages/features/shell
       '@uma/feature-training':
         specifier: workspace:*
         version: link:../../packages/features/training

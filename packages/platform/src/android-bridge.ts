@@ -130,6 +130,8 @@ export interface AndroidDeviceBridge {
   /** 저장 위치 고르기(시스템 문서 창)로 파일 저장. 취소하면 saved=false */
   saveFile(req: { name: string; mime: string; data: string }): Promise<{ saved: boolean }>;
   notify(req: { title: string; body?: string }): Promise<boolean>;
+  /** 짧게 진동(ms, 20~1000). 진동기가 없으면 조용히 넘어간다 */
+  vibrate(ms?: number): Promise<void>;
 }
 
 export interface AndroidBridge {
