@@ -2,16 +2,25 @@ import { useEffect, useState } from 'preact/hooks';
 import { conditionStyle } from '@uma/domain/race';
 import { conditionKeyLabel, describeSkillGroups, type SkillIndex } from '@uma/domain/skills';
 import type { CatalogView } from '@uma/data';
-import type { FactorDetail, MarginsFile, SkillDetail } from '@uma/schema/data';
-import { Badge, Chip, ChipGroup, Drawer, HelpIcon, Skeleton } from '@uma/ui';
+import type { FactorDetail, FileMeta, MarginsFile, SkillDetail } from '@uma/schema/data';
+import { Badge, Chip, ChipGroup, Drawer, HelpIcon, Icon, Skeleton } from '@uma/ui';
 import { loadCatalog, loadDetails, loadFactors, loadMargins } from './data.ts';
 import { m } from './messages.ts';
-import { factorColor, factorEffectLines, toPace, type ActiveRace, type SkillRow } from './model.ts';
+import {
+  factorColor,
+  factorEffectLines,
+  skillSourceLinks,
+  toPace,
+  type ActiveRace,
+  type SkillRow,
+} from './model.ts';
 import { VerdictBadge } from './VerdictBadge.tsx';
 import type { SkillPrefs } from './store.ts';
 
 interface Loaded {
   detail: SkillDetail | null;
+  /** 스킬 상세 파일의 출처 */
+  meta: FileMeta | null;
   catalog: CatalogView | null;
   factors: FactorDetail[];
   margins: MarginsFile | null;
@@ -42,6 +51,7 @@ function useLoaded(id: string | undefined, courseKey: string | null): Loaded | n
       if (!alive) return;
       setState({
         detail: details?.items.find((d) => d.id === id) ?? null,
+        meta: details?.meta ?? null,
         catalog,
         factors:
           factors?.items.filter((f) => f.hintSkillIds.includes(id) || f.skillId === id) ?? [],
@@ -92,6 +102,14 @@ export function SkillDrawer({ row, index, race, pace, onClose, onSelect }: Skill
   const others = index
     .family(s.id)
     .filter((x) => x !== s.id && !upper.includes(x) && !lower.includes(x));
+  const sources = loaded
+    ? skillSourceLinks(
+        loaded.meta,
+        race.competition,
+        row.judgement.verdict === 'banned',
+        d.banSource,
+      )
+    : [];
   const supportName = (id: string) => loaded?.catalog?.support(id)?.display.label ?? id;
   return (
     <Drawer
@@ -169,6 +187,12 @@ export function SkillDrawer({ row, index, race, pace, onClose, onSelect }: Skill
               <dl class="skills-dl">
                 <dt>{d.duration}</dt>
                 <dd>{g.duration.text}</dd>
+                {g.cooldown && (
+                  <>
+                    <dt>{d.cooldown}</dt>
+                    <dd>{g.cooldown.text}</dd>
+                  </>
+                )}
                 {g.precondition && (
                   <>
                     <dt>{d.precondition}</dt>
@@ -232,6 +256,21 @@ export function SkillDrawer({ row, index, race, pace, onClose, onSelect }: Skill
                 </ul>
               </div>
             ))}
+          </section>
+        )}
+        {sources.length > 0 && (
+          <section>
+            <h3>{d.sources}</h3>
+            <ul class="skills-list">
+              {sources.map((l) => (
+                <li key={l.url}>
+                  <a href={l.url} target="_blank" rel="noopener noreferrer">
+                    {l.label} <Icon name="external" />
+                  </a>
+                  {l.checkedAt && <> ({d.checkedAt(l.checkedAt)})</>}
+                </li>
+              ))}
+            </ul>
           </section>
         )}
       </div>

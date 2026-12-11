@@ -42,7 +42,14 @@ import { MAX_PIXELS, autoCrop, cropForRecognize, imagesFromClipboard } from './i
 import { m } from './messages.ts';
 import { scoreIndividual } from './model.ts';
 import { RecognizeError, recognizeFactorImages } from './recognize/recognize.ts';
-import { catalog, deps, draftVersion, ensureCatalog, guideStatsFor } from './state.ts';
+import {
+  catalog,
+  deps,
+  draftVersion,
+  ensureCatalog,
+  guideStatsFor,
+  takePastedImages,
+} from './state.ts';
 import { EDIT_OWNER, prefsStore } from './store.ts';
 import { STATUS_TONE, ScoreBreakdown } from './view.tsx';
 import { Thumb } from './Thumb.tsx';
@@ -195,6 +202,13 @@ function Editor({
     }
     change(next);
   };
+
+  // 목록에서 붙여넣어 열었으면 그 사진을 넣는다(APP-07)
+  useEffect(() => {
+    if (!isNew || fromDraft) return;
+    const files = takePastedImages();
+    if (files.length) void addFiles(files);
+  }, []);
 
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
