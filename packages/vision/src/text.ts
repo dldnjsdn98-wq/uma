@@ -118,23 +118,28 @@ export function signatureMaxDiff(
 }
 
 /**
- * 가로 막대 채움 비율 0~100(체력 막대): 세로 가운데 줄에서 채도(최대−최소)가 minSaturation 이상인 열의 비율.
- * 채워진 부분은 색이 있고 빈 부분은 회색이라고 본다. 막대가 안 보이면(색 있는 열이 전혀 없음) 0.
+ * 가로 막대 채움 비율 0~100(체력 막대): 세로 가운데 줄에서 채도(최대−최소)가 minSaturation 이상이고
+ * 밝기(최대 채널)가 minValue 이상인 열의 비율. 채워진 부분은 밝은 색, 빈 부분은 회색이나 어두운 색이라고 본다.
+ * 막대가 안 보이면(그런 열이 전혀 없음) 0.
  */
-export function barFill(img: RgbaImage, minSaturation = 50): number {
+export function barFill(img: RgbaImage, minSaturation = 50, minValue = 180): number {
   const y0 = Math.floor(img.height * 0.3);
   const y1 = Math.max(y0 + 1, Math.ceil(img.height * 0.7));
   let filled = 0;
   for (let x = 0; x < img.width; x++) {
     let sat = 0;
+    let val = 0;
     for (let y = y0; y < y1; y++) {
       const o = (y * img.width + x) * 4;
       const r = img.data[o]!;
       const g = img.data[o + 1]!;
       const b = img.data[o + 2]!;
-      sat += Math.max(r, g, b) - Math.min(r, g, b);
+      const max = Math.max(r, g, b);
+      sat += max - Math.min(r, g, b);
+      val += max;
     }
-    if (sat / (y1 - y0) >= minSaturation) filled++;
+    // 채워진 칸은 밝고 채도가 높다(실기기: 줄어든 칸은 어두운 갈색으로 남아 채도만으로는 채워진 것처럼 보인다)
+    if (sat / (y1 - y0) >= minSaturation && val / (y1 - y0) >= minValue) filled++;
   }
   return Math.round((filled / Math.max(1, img.width)) * 100);
 }

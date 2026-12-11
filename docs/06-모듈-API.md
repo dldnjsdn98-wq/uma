@@ -165,7 +165,7 @@
 | `createTracker(radius)`, `majorityVote(reads, key?)`, `scrollSample`, `estimateScroll(prev, cur)` | | 위치 추적·다수결(null 무시, 과반 없으면 conflict)·스크롤 이동량(T04) | 구현 |
 | `findFactorCards(img, list, columns)`, `findStarBands`, `countStars`, `factorColor`, `binarizeFactorName`, `isGold` | | 인자 카드(이름 영역·별·색, T04) | 구현 |
 | `createPooledOrbMatcher(cv, params?)`, `createLshIndex(data, rows, opts?)`, `hamming` | `FeatureMatcher` | 실시간용 ORB(템플릿 LSH 색인, 위치 = homography 투영 중심). T03 `createOrbMatcher`는 그대로 | 구현 |
-| `binarizeForOcr(img, targetHeight?)`, `regionSignature(img)`, `signatureDiff`, `signatureMaxDiff`, `barFill(img)`, `meanColor(img)` | | 글자 영역 이진화(Otsu, 배경 흰색), 영역 서명(바뀐 때만 다시 읽기), 체력 막대 채움 %(T15) | 변경 예정(T15) |
+| `binarizeForOcr(img, targetHeight?)`, `regionSignature(img)`, `signatureDiff`, `signatureMaxDiff`, `barFill(img, minSaturation?, minValue?)`, `meanColor(img)` | | 글자 영역 이진화(Otsu, 배경 흰색), 영역 서명(바뀐 때만 다시 읽기), 체력 막대 채움 %(T15, 밝고 채도 높은 열만: 실기기의 줄어든 칸은 어두운 갈색) | 변경 예정(T15) |
 | `createFrameAnalyzer({ matcher, templates, keep? }) => FrameAnalyzer`, `FrameInfo`, `IngestOptions`, `MIN_GAME_WIDTH` | `ingest`·`match`·`limitBreaks`·`factorCards`·`factorNames`·`crop`·`release`·`reset({ keepCalibration? })` | 프레임 분석기(Worker·Node 공용, T04). 프로필은 `resolveProfile`, 위치 보정값은 같은 소스 동안 재사용 | 구현 |
 | `IngestOptions.areaCandidates` | `readonly NormRect[]` | 외부 게임 영역 후보(T19, 예: 검은 띠 없는 필러박스). 자동 자르기·전체 프레임과 같은 판정 점수로 겨루고, 이긴 영역은 같은 소스 동안 고정(연속 12프레임 실패 시 해제, 새 세션에서 해제, 재개는 유지). 넓은 화면 자체는 가로 기준점 레이아웃으로 처리한다(기둥 자르기 없음) | 구현 |
 | `resolveProfile(profiles, w, h)`, `adaptRect(rect, anchor, from, to, anchorX?)`, `adaptLayout(layout, from, to)` | `=> ScreenProfile \| null` | 화면비 전체 커버(T04): `adapt` 프로필을 대상 비율로 기준점 계산(긴 화면: 폭 기준 + 세로 기준점, 넓은 화면: 높이 기준 + 가로 기준점), 그 비율에 맞는 프로필 화면은 예외로 앞에(맞지 않으면 기준점 레이아웃). `adapt`가 없으면 예전 `selectProfile` | 구현 |
@@ -182,7 +182,7 @@
 | `createRecognizerRegistry()`, `recognizers`, `registerRecognizer(id, factory)`, `registerDefaultRecognizers(registry)` | | 등록(세션마다 factory로 새 인스턴스). 기본 3종: `ownershipRecognizer('cards'\|'supports')`, `factorRecognizer()` | 구현 |
 | `createCapturePipeline({ source, analyzer, profiles, registry, ocr?, sampler?, recognizer?, manualArea?, onEvent, beforeIngest?, onFrame? })` | `=> { run(), pause(), resume(), stop(), paused, stats }` | 판별 → 인식기 → 사건. 한 번에 한 프레임 | 구현 |
 | `FrameAnalyzerPort`, `localAnalyzer(analyzer)` | | 분석기 손잡이(Worker 클라이언트 / Node) | 구현 |
-| `loadScreenProfiles(raw?)` | `=> ScreenProfile[]` | `profiles/default.json`(비율별 레이아웃 데이터, 합성 기준 초안) + `profiles/phone.json`(T19, `mergeProfiles`로 합침). raw를 주면 그것만 | 구현 |
+| `loadScreenProfiles(raw?)` | `=> ScreenProfile[]` | `profiles/default.json`(비율별 레이아웃 데이터, 실기기 보정: 갤럭시 폴드 접은·펼친 화면 실측) + `profiles/phone.json`(T19, `mergeProfiles`로 합침). raw를 주면 그것만 | 구현 |
 | `mergeProfiles(base, extra)` | `=> ScreenProfile[]` | 같은 id는 base에 없는 화면 종류만 더하고(base가 이김), 새 id는 뒤에 붙인다 | 구현(T19) |
 | `registerTrainingRecognizers(registry)`, `trainingHudRecognizer`, `trainingEventRecognizer`, `trainingHintRecognizer`, `trainingSkillsRecognizer`, `trainingStartRecognizer` | `=> off` | 육성 화면 인식기 5종 + 결과 인자(`factorRecognizer`) 등록(T15, T19 재사용). 프로필 `regions`에서 글자 영역을 읽고, HUD는 영역 서명이 바뀔 때만 OCR, 이벤트·힌트·스킬 줄은 표 2개가 같으면 그만 읽음. 시작 화면은 칸마다 ORB(3프레임) | 변경 예정(T15) |
 | `loadPhoneProfiles()` | `=> ScreenProfile[]` | `profiles/phone.json`만: 18:9·20:9·21:9 전체 + 19.5:9(`portrait-tall`) 육성 화면(`training-*`). **좌표는 실기기 보정 전 추정치**. `loadScreenProfiles()`가 이미 합치므로 보통은 따로 부르지 않는다 | 구현(T19, 추정치) |

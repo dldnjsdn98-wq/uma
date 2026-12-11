@@ -10,6 +10,7 @@
 import type { CandidateAlternative, RecognitionEvent, ScreenLayout } from '@uma/schema/capture';
 import {
   barFill,
+  binarizeFactorName,
   binarizeForOcr,
   majorityVote,
   normRect,
@@ -31,6 +32,7 @@ const AGREE = 2;
 const MAX_TEXT_READS = 5;
 
 const voteKey = (s: string) => s.replace(/\s+/g, '');
+const hangulCount = (s: string) => (s.match(/[가-힣]/g) ?? []).length;
 
 function region(frame: AnalyzedFrame, name: string): Rect | null {
   const r = frame.info.layout?.regions?.[name];
@@ -42,7 +44,12 @@ async function readRegion(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
   rect: Rect,
-  opts: { numeric?: boolean; skipIf?: Uint8Array | null } = {},
+  opts: {
+    numeric?: boolean;
+    skipIf?: Uint8Array | null;
+    /** 채도 높은 바탕 위 흰 글씨일 수 있음: 밝기 이진화와 흰 글씨 이진화를 둘 다 읽어 한글이 많은 쪽 */
+    white?: boolean;
+  } = {},
 ): Promise<{ text: string | null; sig: Uint8Array; skipped: boolean }> {
   const img = await ctx.analyzer.crop(frame.info.id, rect, 4096);
   const sig = regionSignature(img);
@@ -57,8 +64,23 @@ async function readRegion(
     hi = Math.max(hi, v);
   }
   if (hi - lo < 12) return { text: null, sig, skipped: false };
-  const res = await ctx.ocr.recognize(binarizeForOcr(img), { psm: 7, signal: ctx.signal });
-  let text = cleanOcrText(res.text);
+  const scale = Math.min(3, Math.max(1, 48 / Math.max(1, img.height)));
+  const full = { x: 0, y: 0, width: img.width, height: img.height };
+  const read = async (white: boolean) =>
+    cleanOcrText(
+      (
+        await ctx.ocr!.recognize(
+          white ? binarizeFactorName(img, full, true, scale) : binarizeForOcr(img),
+          { psm: 7, signal: ctx.signal },
+        )
+      ).text,
+    );
+  // 실기기 이벤트 제목은 채도 높은 띠 위 흰 글씨다: 밝기 이진화가 띠와 배경 장면을 가르면 글자가 깨진다
+  let text = await read(false);
+  if (opts.white) {
+    const alt = await read(true);
+    if (hangulCount(alt) > hangulCount(text)) text = alt;
+  }
   if (opts.numeric) text = text.replace(/[^\dOolI|]/g, '');
   return { text: text || null, sig, skipped: false };
 }
@@ -157,7 +179,7 @@ export function trainingEventRecognizer(): ScreenRecognizer {
       const v0 = vote();
       const done = v0.votes >= AGREE && !v0.conflict;
       if (!done && tries < MAX_TEXT_READS) {
-        const r = await readRegion(frame, ctx, tr);
+        const r = await readRegion(frame, ctx, tr, { white: true });
         if (titleSig && signatureDiff(r.sig, titleSig) > NEW_TEXT) reset();
         titleSig ??= r.sig;
         tries++;

@@ -38,6 +38,14 @@ import { m } from './messages.ts';
 
 const log = createLogger('imports.live');
 
+/**
+ * 화면 프로필: 앱 기본(실기기 보정값). e2e는 합성 녹화 영상을 쓰므로 페이지에 합성 화면 프로필을
+ * `__umaScreenProfiles`로 넣어 바꾼다(검증해 읽고, 형식이 틀리면 예외).
+ */
+function screenProfiles() {
+  const override = (globalThis as { __umaScreenProfiles?: unknown }).__umaScreenProfiles;
+  return override === undefined ? loadScreenProfiles() : loadScreenProfiles(override);
+}
 export const settings = persisted(liveStore);
 
 export interface LiveSession {
@@ -139,7 +147,7 @@ export async function startLive(source: FrameSource): Promise<void> {
   const pipeline = createCapturePipeline({
     source,
     analyzer: frameAnalyzerClient(assetBase),
-    profiles: loadScreenProfiles(),
+    profiles: screenProfiles(),
     registry,
     ocr: ocrEngine(assetBase),
     recognizer: { factorNames: names },
