@@ -90,22 +90,59 @@ const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, 
 const MARKER_X = { 'owned-cards': 0.05, 'support-list': 0.375, 'support-detail': 0.375, 'factor-detail': 0.7, 'skill-purchase': 0.7 };
 const MARKER_COLOR = { 'factor-detail': BLUE };
 
-function chrome(kind, W, H, seed) {
+/**
+ * 기준점 배치(T04 화면비 전체 커버): 기준 9:16 정규화 좌표 (y, h)를 실제 화면 높이 H의 픽셀로.
+ * 게임처럼 긴 화면에서는 UI를 위·아래로 벌리고 목록을 늘린다(폭 단위 거리 유지).
+ * 9:16이면 예전 배치와 같다. anchor: top·bottom·center·fill
+ */
+export const BASE_ASPECT = 0.5625;
+export function anchorY(y, h, anchor, W, H) {
+  const H0 = W / BASE_ASPECT;
+  switch (anchor) {
+    case 'top':
+      return [y * H0, h * H0];
+    case 'bottom':
+      return [H - (1 - y - h) * H0 - h * H0, h * H0];
+    case 'center':
+      return [H / 2 + (y + h / 2 - 0.5) * H0 - (h * H0) / 2, h * H0];
+    case 'fill': {
+      const top = y * H0;
+      return [top, H - top - (1 - y - h) * H0];
+    }
+    default:
+      return [y * H, h * H];
+  }
+}
+
+/** 기준 좌표로 채우기 */
+export function fillA(img, x, y, w, h, anchor, rgb) {
+  const [py, ph] = anchorY(y, h, anchor, img.width, img.height);
+  fill(img, x * img.width, py, w * img.width, ph, rgb);
+}
+
+/** 화면 틀(헤더·탭·하단 메뉴). 정답 판별용 화면 종류 표시(탭 마커)를 그린다. 화면비가 달라도 기준점대로 */
+export function chrome(kind, W, H, seed) {
   const r = rng(seed);
   const img = image(W, H, PAPER);
-  fill(img, 0, 0, W, 0.06 * H, GREEN);
-  fill(img, 0.03 * W, 0.015 * H, 0.35 * W, 0.03 * H, [255, 255, 255]);
+  fillA(img, 0, 0, 1, 0.06, 'top', GREEN);
+  fillA(img, 0.03, 0.015, 0.35, 0.03, 'top', [255, 255, 255]);
   // 시계·재화 표시(프레임마다 조금 다름)
-  fill(img, 0.8 * W, 0.02 * H, 0.05 * W + r() * 0.08 * W, 0.015 * H, [255, 255, 255]);
-  fill(img, 0, 0.06 * H, W, 0.025 * H, [235, 240, 228]);
-  for (let t = 0; t < 4; t++) fill(img, (0.05 + t * 0.235) * W, 0.065 * H, 0.21 * W, 0.015 * H, [205, 212, 198]);
-  if (MARKER_X[kind] !== undefined) fill(img, (MARKER_X[kind] + 0.02) * W, 0.065 * H, 0.21 * W, 0.015 * H, MARKER_COLOR[kind] ?? ORANGE);
-  fill(img, 0, 0.9 * H, W, 0.1 * H, [40, 40, 50]);
-  for (let b = 0; b < 5; b++) fill(img, (0.04 + b * 0.195) * W, 0.92 * H, 0.15 * W, 0.06 * H, [70, 70, 84]);
+  fillA(img, 0.8, 0.02, 0.05 + r() * 0.08, 0.015, 'top', [255, 255, 255]);
+  fillA(img, 0, 0.06, 1, 0.025, 'top', [235, 240, 228]);
+  for (let t = 0; t < 4; t++) fillA(img, 0.05 + t * 0.235, 0.065, 0.21, 0.015, 'top', [205, 212, 198]);
+  if (MARKER_X[kind] !== undefined)
+    fillA(img, MARKER_X[kind] + 0.02, 0.065, 0.21, 0.015, 'top', MARKER_COLOR[kind] ?? ORANGE);
+  fillA(img, 0, 0.9, 1, 0.1, 'bottom', [40, 40, 50]);
+  for (let b = 0; b < 5; b++) fillA(img, 0.04 + b * 0.195, 0.92, 0.15, 0.06, 'bottom', [70, 70, 84]);
   return img;
 }
 
 const LIST = { top: 0.1, height: 0.79 };
+/** 목록 창(픽셀): 위 여백은 위 기준, 아래 여백은 아래 기준(fill) */
+export const listWindow = (W, H) => {
+  const [top, h] = anchorY(LIST.top, LIST.height, 'fill', W, H);
+  return { top: Math.round(top), height: Math.round(h) };
+};
 
 // ── 목록 내용 ───────────────────────────────────────────────────────────────
 
@@ -204,8 +241,7 @@ async function factorsContent(sharp, factors, W, seed) {
 /** 목록 내용을 화면 창으로 잘라 한 프레임 */
 function listFrame(kind, content, offset, W, H, seed) {
   const img = chrome(kind, W, H, seed);
-  const top = Math.round(LIST.top * H);
-  const h = Math.round(LIST.height * H);
+  const { top, height: h } = listWindow(W, H);
   for (let y = 0; y < h; y++) {
     const sy = offset + y;
     if (sy < 0 || sy >= content.height) continue;
@@ -302,7 +338,7 @@ export async function captureScenarios(sharp, o = {}) {
   const H = o.height ?? 1920;
   const t = truthData(o.seed ?? 1);
   const post = { jpeg: o.jpeg ?? 82, letterbox: o.letterbox };
-  const windowH = Math.round(LIST.height * H);
+  const windowH = listWindow(W, H).height;
   const make = (kind, content, offsets, seed) =>
     offsets.map((off, i) => () => finish(sharp, listFrame(kind, content, off, W, H, seed + i), post));
 
@@ -320,13 +356,13 @@ export async function captureScenarios(sharp, o = {}) {
     detailFrames.push(async () => {
       const img = chrome('support-detail', W, H, 50 + i);
       const ax = Math.round(0.25 * W);
-      const ay = Math.round(0.14 * H);
+      const ay = Math.round(anchorY(0.14, 0.375, 'top', W, H)[0]);
       fill(img, ax - 6, ay - 6, aw + 12, ah + 12, [200, 160, 60]);
       blit(img, big, ax, ay);
       for (let d = 0; d < 4; d++)
         diamond(img, Math.round(ax + (0.2 + d * 0.2) * aw), Math.round(ay + 1.06 * ah), Math.round(aw * 0.065), d < s.limitBreak ? LIT : UNLIT);
-      fill(img, 0.05 * W, 0.6 * H, 0.15 * W, 0.2 * H, [60, 60, 80]);
-      fill(img, 0.25 * W, 0.66 * H, 0.65 * W, 0.2 * H, [235, 232, 222]);
+      fillA(img, 0.05, 0.6, 0.15, 0.2, 'center', [60, 60, 80]);
+      fillA(img, 0.25, 0.66, 0.65, 0.2, 'center', [235, 232, 222]);
       return finish(sharp, img, post);
     });
   }

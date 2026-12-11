@@ -2,6 +2,7 @@
 import { createDataClient, fetchFromBaseUrl, type DataClient } from '@uma/data';
 import { DATA_BASE } from '@uma/runtime';
 import { buildFactorCatalog, type FactorCatalog } from '@uma/domain/factors';
+import type { GuideFile } from '@uma/schema/data';
 
 let client: DataClient | null = null;
 const data = (): DataClient =>
@@ -23,4 +24,20 @@ export function loadCatalog(): Promise<FactorCatalog> {
       throw e;
     });
   return catalog;
+}
+
+const guides = new Map<string, Promise<GuideFile[]>>();
+/** 대회 공략(T08). 대회별로 한 번 읽고, 실패하면 캐시하지 않는다 */
+export function loadGuides(eventId: string): Promise<GuideFile[]> {
+  let p = guides.get(eventId);
+  if (!p) {
+    p = data()
+      .guides(eventId)
+      .catch((e: unknown) => {
+        guides.delete(eventId);
+        throw e;
+      });
+    guides.set(eventId, p);
+  }
+  return p;
 }

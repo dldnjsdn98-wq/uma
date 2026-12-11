@@ -5,7 +5,8 @@
  * - skills 55: 흰 인자(스킬·레이스·각성 힌트)의 목표 스킬 가치(GOAL-03 score = 가치 × 가중치) × 별/3.
  *   분야별 체감(목표 균형 규칙 diminishing)을 먼저 적용한다.
  * - aptitude 20: 목표 마장·거리·각질에 맞는 적인자 별(유전자는 절반).
- * - stats 15: 청인자 별 × 목표 스탯 비중(statProfile.weights, 가장 큰 스탯 = 1).
+ * - stats 15: 청인자 별 × 목표 스탯 비중(가장 큰 스탯 = 1). 목표에 맞는 공략이 목표 스탯을 정했으면 그 값,
+ *   없으면 코스 추정(statProfile.weights). 공략이 일부 스탯만 정했으면 나머지는 코스 추정 비중으로 채운다(statWeightsFor).
  * - unique 10: 녹인자(고유 계승 스킬 가치 × 별/3) + 시나리오 인자.
  *
  * 분야 점수는 `fill(x) = 1 - e^(-ln10 · x / 기준)`으로 포화한다(기준에서 90%, 두 배여도 99%).
@@ -80,6 +81,44 @@ export interface GoalScore {
   contributions: ScoreContribution[];
   /** 목표 적성 중 맞는 적인자·유전자가 없는 것 */
   missingAptitudes: AptitudeGroup[];
+  /** 능력치 비중을 정한 곳: 공략 목표 스탯 / 코스 추정 */
+  statSource: 'guide' | 'course';
+  /** 쓴 능력치 비중(가장 큰 스탯 = 1) */
+  statWeights: Record<StatKeyName, number>;
+}
+
+const STAT_NAMES: readonly StatKeyName[] = ['speed', 'stamina', 'power', 'guts', 'wit'];
+
+/**
+ * 능력치 비중(가장 큰 스탯 = 1). 공략 목표 스탯(`guideStats`, 값이 없으면 null)이 하나라도 있으면
+ * 그 값 ÷ 가장 큰 목표 스탯, 공략이 정하지 않은 스탯은 코스 추정 비중(÷ 가장 큰 비중). 없으면 코스 추정.
+ */
+export function statWeightsFor(
+  profile: Pick<GoalProfile, 'statProfile'>,
+  guideStats?: Partial<Record<StatKeyName, number | null>> | null,
+): { weights: Record<StatKeyName, number>; source: 'guide' | 'course' } {
+  const course = profile.statProfile.weights;
+  const courseMax = Math.max(...STAT_NAMES.map((k) => course[k]), 1e-9);
+  const given = STAT_NAMES.filter((k) => {
+    const v = guideStats?.[k];
+    return v != null && Number.isFinite(v) && v > 0;
+  });
+  const fromCourse = (k: StatKeyName) => course[k] / courseMax;
+  if (!given.length)
+    return {
+      weights: Object.fromEntries(STAT_NAMES.map((k) => [k, fromCourse(k)])) as Record<
+        StatKeyName,
+        number
+      >,
+      source: 'course',
+    };
+  const guideMax = Math.max(...given.map((k) => guideStats![k]!));
+  return {
+    weights: Object.fromEntries(
+      STAT_NAMES.map((k) => [k, given.includes(k) ? guideStats![k]! / guideMax : fromCourse(k)]),
+    ) as Record<StatKeyName, number>,
+    source: 'guide',
+  };
 }
 
 type ProfileLike = Pick<
@@ -163,7 +202,12 @@ export function goalScore(
   profile: ProfileLike,
   catalog: FactorCatalog,
   /** 측정·비교용으로 가중치·조정값 일부를 바꿔 계산한다(기본은 상수) */
-  options: { weights?: Partial<Record<ScorePart, number>>; tuning?: Partial<ScoreTuning> } = {},
+  options: {
+    weights?: Partial<Record<ScorePart, number>>;
+    tuning?: Partial<ScoreTuning>;
+    /** 목표에 맞는 공략의 목표 스탯(`domain/guides`의 GuideTargets.stats). 없으면 코스 추정 */
+    guideStats?: Partial<Record<StatKeyName, number | null>> | null;
+  } = {},
 ): GoalScore {
   const T: ScoreTuning = { ...SCORE_TUNING, ...options.tuning };
   const W: Record<ScorePart, number> = { ...SCORE_WEIGHTS, ...options.weights };
@@ -173,7 +217,7 @@ export function goalScore(
   let statRaw = 0;
   const aptitudeStars: Record<AptitudeGroup, number> = { ground: 0, distance: 0, style: 0 };
   const want = goalAptitudes(profile);
-  const statMax = Math.max(...Object.values(profile.statProfile.weights), 1e-9);
+  const stat = statWeightsFor(profile, options.guideStats);
   const uniqueTarget = (() => {
     const top = topScores(profile, T.uniqueTopN);
     return top.length ? sum(top) / top.length : 0;
@@ -216,7 +260,7 @@ export function goalScore(
         }
         if (row.category === 'awakening' && known?.stat && STAT_KEYS[known.stat]) {
           // 각성(능력치): 청인자의 절반으로 본다
-          const w = profile.statProfile.weights[STAT_KEYS[known.stat]!] / statMax;
+          const w = stat.weights[STAT_KEYS[known.stat]!];
           statRaw += stars * w * T.awakeningStatRatio;
           add('stats', stars * w * T.awakeningStatRatio);
         }
@@ -241,7 +285,7 @@ export function goalScore(
       case 'stat': {
         const key = STAT_KEYS[known?.name ?? row.name];
         if (!key) break;
-        const value = (stars * profile.statProfile.weights[key]) / statMax;
+        const value = stars * stat.weights[key];
         statRaw += value;
         add('stats', value);
         break;
@@ -300,7 +344,14 @@ export function goalScore(
   const missingAptitudes = (['ground', 'distance', 'style'] as const).filter(
     (g) => want[g] && aptitudeStars[g] === 0,
   );
-  return { score: Math.min(100, score), parts, contributions, missingAptitudes };
+  return {
+    score: Math.min(100, score),
+    parts,
+    contributions,
+    missingAptitudes,
+    statSource: stat.source,
+    statWeights: stat.weights,
+  };
 }
 
 const max0 = (n: number) => (n > 0 ? n : 0);

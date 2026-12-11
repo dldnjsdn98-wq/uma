@@ -98,6 +98,16 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 ## 결정 기록
 
+- **화면비 전체 커버(2026-12-11, 기준점 레이아웃)**: 좌표는 이미 게임 영역 기준 정규화라 픽셀 해상도는 문제가 아니고, 화면비가 문제였다(프로필 tolerance 사이 비율은 어느 프로필에도 걸리지 않음, 실제 21:9 폰은 추정치 좌표라 `other`).
+  - 계약(선택 필드만 추가, 기존 의미 그대로): `ScreenProbe.anchor`, `ScreenLayout.anchors`·`landmarks`, `ScreenProfile.adapt`. 기존 프로필 파일은 그대로 읽힌다.
+  - 기준점: `top`·`bottom`·`center`·`fill`(위 여백 위 기준·아래 여백 아래 기준, 목록용 — 지시의 세 가지에 더함)·`scale`(예전 동작, 기본). 기준 9:16 좌표에서 대상 비율로 y·높이만 다시 계산(가로는 폭 비례).
+  - 프로필 고르기(`resolveProfile`): `adapt` 프로필을 대상 비율로 옮긴 화면 + 그 비율에 tolerance로 맞는 프로필 화면(예외, 앞에). 판별은 탐침 수 → 제자리에서 맞은 탐침 수 → 순서로 고르므로, 추정치 예외가 어긋나면 기준점 레이아웃이 이긴다. `adapt` 범위 밖이면 예전처럼 tolerance만.
+  - 위치 오차: 탐침 주변 탐색(세로 ±2%를 0.5% 간격, 가로 ±1%, 탐침당 최대 45곳). 기준 띠(헤더 가운데·하단 메뉴)를 찾아 y' = s·y + o로 보정하고(배율 0.9~1.1·오프셋 ±5% 안만), 같은 소스(영역 크기·프로필·화면 종류) 동안 재사용. 일시정지 후 재개는 보정값을 남기고(`reset({ keepCalibration: true })`), 새 세션은 지운다. 띠는 화면 끝에 붙은 쪽 반대 가장자리로 잰다(끝이 잘려도 흔들리지 않게).
+  - 데이터: `default.json`의 `portrait-9x16`에 `adapt: 0.40~0.80`, 보유·서포트·인자·스킬 구입 화면에 기준점과 기준 띠를 넣었다. 예전 합성 추정치 `portrait-tall`(높이 비례 복사본)은 기준점 모델이 대신하므로 뺐다(`phone.json`의 `portrait-tall` 육성 화면은 T19 데이터로 그대로). 육성 화면(training-*)은 실측 전이라 기준점 미지정(`scale`) — T15·T19가 실측 후 채운다.
+  - 합성 fixture 화면 틀도 기준점 배치를 따른다(9:16에서는 예전과 같음).
+  - 검증(합성, 프레임 단위 `packages/capture/src/aspect.test.ts`): 9:16·0.52·0.47·19.5:9·20:9·21:9에서 다섯 화면 판별 + 목록 위·아래 끝이 높이 1% 안. 9:16·21:9·0.47에서 1~2% 위치 오차(아래 1.5%, 위 1%, 오른쪽 1%+아래 1%, 세로 2% 늘어남, 2% 줄고 1% 내려감) 판별 + 목록 끝 0.6% 안. 보정값 재사용·재개·새 세션 동작.
+  - 비용: 아무 화면도 맞지 않는 프레임에서 판별이 약 1ms → 약 27ms(1080×2340, Worker 안). 맞는 화면은 대부분 제자리에서 끝난다.
+  - 분담: 폰 게임 영역 자르기(상태 표시줄·내비게이션 바·검은 여백)는 T19. T04는 잘린 게임 영역이 들어온다고 보고 레이아웃 계산·판별을 맡는다(만나는 곳: 분석기의 게임 영역 rect).
 - **계약(계획 → 구현)**: `@uma/schema/capture`(Frame·FrameSource·ScreenKind·RecognitionEvent·ScreenProfile, DOM 타입 없음), `Platform.capture?`(`picker`·`listSources`·`start`·`remembered`·`forget`), `DesktopBridge.capture`, 웹 `screenCapture` 능력(PC 브라우저의 `getDisplayMedia`가 있을 때만 — 모바일 브라우저는 계속 꺼짐), `VisionApi.frame*`. intent는 바꾸지 않았다. PR에 "계약 변경"으로 적는다. 영향: T15(같은 파이프라인·등록표에 육성 인식기 추가, `ScreenKind` 확장), T19(안드로이드 `FrameSource`·`platform.capture`), T13(`skill-purchase` 판별 재사용), T12(FactorEntryInput 모양으로 보냄).
 - **FrameSource는 당겨 오는 방식**: 소비자가 다음 프레임을 요청할 때만 ImageBitmap을 만든다. 처리가 밀려도 버퍼가 쌓이지 않고, 저프레임(안드로이드·영상)과 세로 화면을 그대로 받는다.
 - **데스크톱 창 캡처**: Electron 권장 방식(`setDisplayMediaRequestHandler`)으로, 앱 화면이 `select(id)`로 고른 창만 **한 번(15초 안)** 허락한다. 창 id는 실행마다 바뀌어 **창 이름**을 기억한다. 썸네일은 목록을 보여 줄 때만(메모리).
