@@ -21,6 +21,28 @@ export interface AndroidEncodedFrame {
   mime: string;
   /** base64 문자열 또는 바이트 */
   data: string | Uint8Array;
+  /**
+   * 네이티브가 잘라 낸 게임 영역(원본 프레임 좌표: 상태 표시줄·내비게이션 바·레터박스를 뺀 곳).
+   * 있으면 width·height는 잘린 크기다. 자르지 않았으면 없다
+   */
+  area?: { x: number; y: number; width: number; height: number };
+  fullWidth?: number;
+  fullHeight?: number;
+}
+
+/** 마지막 프레임의 게임 영역(진단용) */
+export interface AndroidGameArea {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  fullWidth: number;
+  fullHeight: number;
+}
+
+/** 안드로이드 FrameSource: FrameSource + 마지막 프레임의 게임 영역(진단용 읽기 전용) */
+export interface AndroidFrameSource extends FrameSource {
+  gameArea(): AndroidGameArea | null;
 }
 
 export type AndroidEndReason = 'stopped' | 'ended' | 'error';
@@ -49,7 +71,7 @@ const defaultDecode = (bytes: Uint8Array, mime: string): Promise<FrameBitmap> =>
 export function androidFrameSource(
   port: AndroidFramePort,
   opts: AndroidFrameSourceOptions = {},
-): FrameSource {
+): AndroidFrameSource {
   const timeoutMs = opts.timeoutMs ?? 1500;
   const decode = opts.decode ?? defaultDecode;
   const ended = endedEmitter();
@@ -60,6 +82,7 @@ export function androidFrameSource(
     ended.fire(reason);
   };
   const offNative = port.onEnded?.((r) => finish(r));
+  let lastArea: AndroidGameArea | null = null;
 
   return {
     kind: 'android',
@@ -78,6 +101,14 @@ export function androidFrameSource(
         if (done) break;
         if (!f || f.seq <= afterSeq) continue;
         afterSeq = f.seq;
+        lastArea = {
+          x: f.area?.x ?? 0,
+          y: f.area?.y ?? 0,
+          width: f.area?.width ?? f.width,
+          height: f.area?.height ?? f.height,
+          fullWidth: f.fullWidth ?? f.width,
+          fullHeight: f.fullHeight ?? f.height,
+        };
         const bytes = typeof f.data === 'string' ? base64ToBytes(f.data) : f.data;
         let pixels: FrameBitmap | RgbaPixels;
         try {
@@ -106,5 +137,6 @@ export function androidFrameSource(
       void Promise.resolve(port.stop()).catch(() => undefined);
     },
     onEnded: ended.on,
+    gameArea: () => lastArea,
   };
 }
