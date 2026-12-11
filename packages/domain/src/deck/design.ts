@@ -5,6 +5,7 @@
 import type { LimitBreak } from '@uma/schema';
 import type { Support, SupportPerformanceSlim } from '@uma/schema/data';
 import type { GoalProfile, SkillGrade, StatWeights } from '@uma/schema/goal';
+import { purchaseCost } from '../budget/index.ts';
 import type { SkillIndex } from '../skills/index.ts';
 import {
   FULL_LB,
@@ -30,6 +31,7 @@ import {
   LEGACY_WEIGHTS,
   type FixedWeights,
   type GoalDeckSkill,
+  UPPER_SHARE,
 } from './weights.ts';
 
 /** 보유 조회(collection의 ownership selector 모양) */
@@ -113,6 +115,32 @@ export interface DesignInput extends CandidateInput {
   /** 한국어 명칭이 확인된 스킬만(현행) */
   requireLocalized?: boolean;
   search?: Omit<DeckSearchOptions, 'excludedCharacters' | 'covered'>;
+  /**
+   * 육성 중 스킬 Pt 상태 할인(%): 0 / 4 / 10(수완가). domain/budget의 STATUS_DISCOUNTS.
+   * 할인이 크면 하위 흰 스킬에서 금색까지 올리기 쉬워 금색 가치를 더 넘긴다.
+   */
+  discount?: number;
+  /** 덱 핵심 대상 기준(기본 DECK_CORE) */
+  core?: { ratio: number; top: number };
+}
+
+/** 상위 구입 비용 계산에 쓰는 힌트 Lv(흰 인자 계승·서포트 힌트 1회 = Lv1로 본다) */
+export const ASSUMED_HINT_LV = 1;
+
+/**
+ * 금색 가치 중 하위 흰 스킬에 넘기는 비율. 기본 UPPER_SHARE(할인 없음)에
+ * '할인 없음 비용 ÷ 할인 비용'(domain/budget의 purchaseCost: 상위 + 아직 안 산 하위 합)을 곱한다.
+ * Pt 예산이 같으면 비용이 싼 만큼 상위까지 올릴 수 있는 경우가 늘어난다고 본다. 비용을 모르면 기본값.
+ */
+export function upperShareFor(index: SkillIndex, discount: number) {
+  return (_lower: string, upper: string): number => {
+    if (!discount) return UPPER_SHARE;
+    const tier = (id: string) => ({ base: index.byId(id)?.cost ?? null, hintLv: ASSUMED_HINT_LV });
+    const lowers = index.lower(upper).map(tier);
+    const full = purchaseCost(tier(upper), lowers, 0);
+    const cut = purchaseCost(tier(upper), lowers, discount);
+    return full && cut ? Math.min(1, (UPPER_SHARE * full) / cut) : UPPER_SHARE;
+  };
 }
 
 /** 목표 기반 기본 탐색 설정: 이벤트 경로는 힌트보다 낮게(현행 추가 후보와 같은 0.65), 스탯 보정 0.2(확보율 리포트로 정함) */
@@ -227,6 +255,8 @@ export function designFactorDeck(input: DesignInput, profile: GoalProfile): Fact
     excluded: input.excluded,
     duplicate,
     upper: (id) => input.index.upper(id),
+    upperShare: upperShareFor(input.index, input.discount ?? 0),
+    core: input.core,
   });
   const skills =
     input.weighting === 'fixed'

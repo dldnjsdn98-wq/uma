@@ -44,7 +44,7 @@ const profile = buildGoalProfile(goal, {
   details: new Map(detailsFile.items.map((d) => [d.id, d])),
   competitions: competitionsFile().items,
   course: readJson<{ course: Course }>('packages/data/generated/courses/10906.json').course,
-  margins: readJson<MarginsFile>('packages/data/generated/margins/10906.json'),
+  margins: readJson<MarginsFile>('fixtures/golden/margins-10906-legacy.json'),
 })!;
 const ctx = factorContextFromProfile(profile);
 

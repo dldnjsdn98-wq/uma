@@ -145,9 +145,17 @@ export function* preciseSearch(
   const locks = { ...p.fixedDesign, ...rental?.locks };
   const parentMask = groups.reduce((m, g, i) => m | (g.parentFixed ? 1 << i : 0), 0);
   const slotMask = (e: TopEntry, i: number) => p.mask(e) & (i <= 2 ? fullMask : ~parentMask);
-  const bonus = (e: TopEntry, i: number) => (obj ? obj.slotBonus(e, i) : 0);
+  /** 칸 가점의 문맥(주자 + 조부모 칸이면 그 부모) */
+  const contextOf = (parent: TopEntry | undefined, i: number) => {
+    const t: (TopEntry | null)[] = [main];
+    if (parent && i >= 3) t[PARENT_OF[i]!] = parent;
+    return t;
+  };
+  const bonus = (e: TopEntry, i: number, parent?: TopEntry) =>
+    obj ? obj.slotBonus(e, i, contextOf(parent, i)) : 0;
   /** 상한용 가점(실제 평가보다 작지 않게) */
-  const optimistic = (e: TopEntry, i: number) => (obj ? (obj.slotBound ?? obj.slotBonus)(e, i) : 0);
+  const optimistic = (e: TopEntry, i: number, parent?: TopEntry) =>
+    obj ? (obj.slotBound ?? obj.slotBonus)(e, i, contextOf(parent, i)) : 0;
   const domains: TopEntry[][] = [];
   for (let i = 1; i <= 6; i++)
     domains[i] = pool.filter(
@@ -191,7 +199,7 @@ export function* preciseSearch(
         .map((e) => {
           const points =
             aff.triple(main.card.characterId, parent.card.characterId, e.card.characterId) ?? 0;
-          return { e, points, gain: wA * points + bonus(e, slot) };
+          return { e, points, gain: wA * points + bonus(e, slot, parent) };
         })
         .sort((a, b) => b.gain - a.gain || a.e.key.localeCompare(b.e.key));
       gpCache.set(key, list);
@@ -208,7 +216,10 @@ export function* preciseSearch(
     const key = parent.key + ':' + slot;
     let v = gpBoundCache.get(key);
     if (v === undefined) {
-      v = Math.max(0, ...gpList(parent, slot).map((x) => wA * x.points + optimistic(x.e, slot)));
+      v = Math.max(
+        0,
+        ...gpList(parent, slot).map((x) => wA * x.points + optimistic(x.e, slot, parent)),
+      );
       gpBoundCache.set(key, v);
     }
     return v;
@@ -238,7 +249,7 @@ export function* preciseSearch(
       n += e
         ? wA *
             (aff.triple(main.card.characterId, parent.card.characterId, e.card.characterId) ?? 0) +
-          optimistic(e, i)
+          optimistic(e, i, parent)
         : gpBound(parent, i);
     }
     return n;

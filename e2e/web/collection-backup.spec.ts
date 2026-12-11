@@ -14,6 +14,14 @@ test.describe('보유 관리·백업', () => {
     });
   });
 
+  test('보유 화면에 [가져오기] 버튼이 있고 가져오기 화면으로 간다', async ({ page }) => {
+    await page.goto('./#/collection/cards');
+    const button = page.getByRole('button', { name: '가져오기' });
+    await expect(button).toBeVisible();
+    await button.click();
+    await expect(page).toHaveURL(/#\/import/);
+  });
+
   test('보유·돌파 → 내보내기 → 초기화 → 가져오기 두 번', async ({ page }) => {
     await page.goto('./#/collection/cards');
     await expect(page.getByRole('heading', { level: 1, name: '보유' })).toBeVisible();

@@ -89,3 +89,8 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - 메뉴: 목표 order 10(준비 그룹, 보유 20보다 앞, 05 문서 메뉴 순서의 첫 기능). 셸 e2e "첫 화면 = 메뉴 첫 기능"은 그대로 통과.
 - ui 작은 추가(T00 소유): 상단 칩 모양 `.uma-shell-goal--button`·`--set`, 글자 유틸 `.uma-muted`·`.uma-strong`, `Field`·`Switch`의 라벨 id를 `useUniqueId`로 교체(Preact `useId`가 조건부 형제 트리에서 같은 id를 내줘 라벨이 다른 컨트롤에 붙던 버그).
 - `@uma/data`에 `findCourse(index, { trackId, distance, ground })`, `coursesByTrack(index)` 추가(직접 입력 목표의 코스 형상 찾기).
+- **T06b 실측 마신차 전 코스 확장(2026-12-11)**: `collect utools-margins`가 u-tools 코스별 효과 페이지(각질 4종)에서 추출한 행만 `tools/build-data/sources/utools-margins/{courseKey}.json`에 저장하고, `build:data`가 그것으로 `margins/{courseKey}.json`·`index.json`을 만든다(legacy `skill-margins.json` 의존 제거). 요청 간격 2초·동시 1개·코스 단위 저장으로 이어받기. 코스 138개 중 **37개 수집**, 101개는 u-tools에 효과 페이지가 없어(404) 건너뜀(`_status.json`). 코스 불일치·구조 다름 0건. 대회 코스 23개 중 22개에 실측이 있다(없음: 10914).
+  - 마신 값은 소수 4자리로 반올림(0.0001마신 미만은 의미 없음). 스키마(`MarginsFile` v1)는 그대로 — 계약 변경 없음. 크기: generated 6.4MB(코스당 평균 174KB, gzip 14KB), sources 2.6MB. 더 줄이는 안(비용·하위 스킬 제거 87KB/코스, 각질별 `{skillId: 마신}` 맵 28KB/코스)은 계약 변경이라 총괄 판단으로 남김.
+  - 새로 받은 한신 2200은 2026-10-28 스냅숏과 1,974행이 겹치고 평균 차이 0.0004마신(최대 0.24, 새 행 23개). legacy 대조 골든(`budget-hanshin`, `factor-score`)은 생성 당시 입력인 이전 스냅숏 `fixtures/golden/margins-10906-legacy.json`을 쓴다.
+  - 런타임: 목표 코스에 마신차 파일이 있으면 레이스·직접 입력 목표 모두 `margins+heuristic`이 수집값을 먼저 쓴다(`features/goal/src/valuation.test.ts` "실측 마신차가 있는 모든 코스"). 검토표 샘플 3코스 중 2곳(10302, 10506)에 실측이 생겨, 그 테스트는 평가기를 '추정만'으로 고정해 휴리스틱 경로를 계속 검사한다.
+  - 휴리스틱 계수 재검토: `pnpm --filter @uma/build-data fit-heuristic`, 결과 [T06-heuristic-fit.md](T06-heuristic-fit.md). 전 코스(61,397행) 계수는 현행과 가깝고(가속만 0.55→0.75), 단거리·마일은 가속 ≈1.0·스탯 계수가 작고 장거리는 스탯 계수가 크다. 거리 구분별 계수가 코스 하나 빼고 맞추기에서도 안정적이다. **계수는 바꾸지 않았다**(총괄·사용자 승인 대기).

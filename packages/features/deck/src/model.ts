@@ -2,6 +2,7 @@
  * 화면용 계산(순수 함수): 데이터 + 목표 프로필 + 저장 상태 + 보유 → 추천 덱·확보 리포트·인자 비교.
  */
 import type { CardView, SupportView } from '@uma/data';
+import { STATUS_DISCOUNTS } from '@uma/domain/budget';
 import {
   acquisition,
   designFactorDeck,
@@ -16,6 +17,9 @@ import {
 } from '@uma/domain/deck';
 import type { GoalProfile, SkillGrade, SkillValuation } from '@uma/schema/goal';
 import type { DeckData } from './data.ts';
+
+/** 수완가 스킬 Pt 할인(%): domain/budget의 상태 할인 중 가장 큰 값 */
+export const SHREWD_DISCOUNT = Math.max(...STATUS_DISCOUNTS);
 import type { DeckState } from './store.ts';
 
 export interface DesignContext {
@@ -87,6 +91,7 @@ export function computeDesign(ctx: DesignContext): Design {
       excluded: new Set(state.excluded),
       targetSkills,
       weighting: state.weighting,
+      discount: state.shrewd ? SHREWD_DISCOUNT : 0,
       search: {
         weights: state.weights,
         fixed: state.locked.flatMap((cardId, i) => (cardId ? [{ cardId, rental: i === 5 }] : [])),

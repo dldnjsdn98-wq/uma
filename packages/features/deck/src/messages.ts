@@ -29,6 +29,10 @@ export const m = {
     max: '풀돌',
     help: '내 돌파: 보유 돌파로 계산(미입력은 0돌, 대여 칸은 풀돌). 풀돌: 모두 풀돌로 계산',
   },
+  shrewd: {
+    label: '수완가',
+    help: '육성 중 수완가(스킬 Pt 10% 할인)를 가정해요. 금색 스킬까지 올리기 쉬워져 그 하위 흰 스킬을 더 높게 봐요',
+  },
   actions: { reset: '고정 해제', clearOverrides: '덮어쓰기 해제' },
   stat: {
     coverage: '목표 핵심 스킬',

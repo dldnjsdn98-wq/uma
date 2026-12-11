@@ -170,6 +170,14 @@ export function FactorTab({ ctx, design }: Props) {
           />
           <HelpIcon>{m.basis.help}</HelpIcon>
         </span>
+        <span class="deck-row">
+          <Switch
+            checked={state.shrewd}
+            onChange={(shrewd) => void save({ shrewd })}
+            label={m.shrewd.label}
+          />
+          <HelpIcon>{m.shrewd.help}</HelpIcon>
+        </span>
       </div>
 
       <StatRow>
