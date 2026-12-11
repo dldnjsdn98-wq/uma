@@ -17,6 +17,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -133,6 +134,21 @@ object OverlayController {
         }
     }
 
+    /** 시스템 막대·노치 두께(보이지 않을 때도 자리를 비운다: 몰입 모드 게임에서도 노치를 덮지 않게) */
+    private fun insets(): OverlayGeometry.Insets {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return OverlayGeometry.Insets()
+        val i = wm!!.currentWindowMetrics.windowInsets.getInsetsIgnoringVisibility(
+            WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
+        )
+        return OverlayGeometry.Insets(i.left, i.top, i.right, i.bottom)
+    }
+
+    /** 안전 영역 안으로 */
+    private fun safe(b: OverlayGeometry.Box): OverlayGeometry.Box {
+        val (sw, sh) = screen()
+        return OverlayGeometry.inset(b, sw, sh, insets())
+    }
+
     private fun overlayParams(w: Int, h: Int) = WindowManager.LayoutParams(
         w,
         h,
@@ -176,7 +192,7 @@ object OverlayController {
         val total = size + dp(8)
         val (sw, sh) = screen()
         val p = prefs!!
-        val box = OverlayGeometry.fromFraction(p.bubbleX, p.bubbleY, total, total, sw, sh)
+        val box = safe(OverlayGeometry.fromFraction(p.bubbleX, p.bubbleY, total, total, sw, sh))
         val params = overlayParams(total, total).apply {
             x = box.x
             y = box.y
@@ -248,7 +264,7 @@ object OverlayController {
         val p = prefs!!
         val (sw, sh) = screen()
         val (pw, ph) = OverlayGeometry.panelSize(p.panelW, p.panelH, sw, sh, dp(200))
-        val box = OverlayGeometry.fromFraction(p.panelX, p.panelY, pw, ph, sw, sh)
+        val box = safe(OverlayGeometry.fromFraction(p.panelX, p.panelY, pw, ph, sw, sh))
         val params = overlayParams(box.w, box.h).apply {
             x = box.x
             y = box.y
@@ -357,7 +373,7 @@ object OverlayController {
         val (sw, sh) = screen()
         bubble?.let { v ->
             val bp = bubbleParams!!
-            val box = OverlayGeometry.fromFraction(p.bubbleX, p.bubbleY, bp.width, bp.height, sw, sh)
+            val box = safe(OverlayGeometry.fromFraction(p.bubbleX, p.bubbleY, bp.width, bp.height, sw, sh))
             bp.x = box.x
             bp.y = box.y
             w.updateViewLayout(v, bp)
@@ -365,7 +381,7 @@ object OverlayController {
         panel?.let { v ->
             val pp = panelParams!!
             val (pw, ph) = OverlayGeometry.panelSize(p.panelW, p.panelH, sw, sh, dp(200))
-            val box = OverlayGeometry.fromFraction(p.panelX, p.panelY, pw, ph, sw, sh)
+            val box = safe(OverlayGeometry.fromFraction(p.panelX, p.panelY, pw, ph, sw, sh))
             pp.x = box.x
             pp.y = box.y
             pp.width = box.w
@@ -412,7 +428,7 @@ object OverlayController {
                         setExpanded(!expanded)
                     } else {
                         val (sw, sh) = screen()
-                        val box = OverlayGeometry.snapToEdge(OverlayGeometry.Box(params.x, params.y, params.width, params.height), sw, sh)
+                        val box = safe(OverlayGeometry.snapToEdge(OverlayGeometry.Box(params.x, params.y, params.width, params.height), sw, sh))
                         params.x = box.x
                         params.y = box.y
                         wm?.updateViewLayout(v, params)
@@ -443,11 +459,11 @@ object OverlayController {
                 }
                 MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
                     val (sw, sh) = screen()
-                    val box = OverlayGeometry.clamp(
+                    val box = safe(OverlayGeometry.clamp(
                         OverlayGeometry.Box(startX + (e.rawX - downX).toInt(), startY + (e.rawY - downY).toInt(), params.width, params.height),
                         sw,
                         sh,
-                    )
+                    ))
                     params.x = box.x
                     params.y = box.y
                     wm?.updateViewLayout(root, params)
@@ -480,7 +496,7 @@ object OverlayController {
                 MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
                     val (sw, sh) = screen()
                     val min = dp(200)
-                    val box = OverlayGeometry.clamp(
+                    val box = safe(OverlayGeometry.clamp(
                         OverlayGeometry.Box(
                             params.x,
                             params.y,
@@ -489,7 +505,7 @@ object OverlayController {
                         ),
                         sw,
                         sh,
-                    )
+                    ))
                     params.width = box.w
                     params.height = box.h
                     wm?.updateViewLayout(root, params)

@@ -36,6 +36,17 @@ class OverlayGeometryTest {
     }
 
     @Test
+    fun `안전 영역 밖(상단바·노치·내비게이션 바)으로 나가지 않는다`() {
+        val i = OverlayGeometry.Insets(top = 120, bottom = 60)
+        assertEquals(Box(0, 120, 300, 300), OverlayGeometry.inset(Box(0, 0, 300, 300), 1080, 2520, i))
+        assertEquals(Box(10, 2160, 300, 300), OverlayGeometry.inset(Box(10, 2400, 300, 300), 1080, 2520, i))
+        // 안전 영역보다 크면 줄인다
+        assertEquals(Box(0, 120, 1080, 2340), OverlayGeometry.inset(Box(0, 0, 1080, 2520), 1080, 2520, i))
+        // 가로: 왼쪽 노치
+        assertEquals(90, OverlayGeometry.inset(Box(0, 0, 140, 140), 2520, 1080, OverlayGeometry.Insets(left = 90)).x)
+    }
+
+    @Test
     fun `탭과 끌기를 가른다`() {
         assertTrue(OverlayGeometry.isTap(3f, 4f, 8f))
         assertFalse(OverlayGeometry.isTap(10f, 0f, 8f))

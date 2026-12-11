@@ -91,4 +91,5 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
   - **흰 화면 재발 방지**(총괄 수정 1eadff2 반영): JS `registerPlugin` 이름이 Kotlin과 달라(Device ↔ UmaDevice) 시작이 실패하던 1단계 버그. `plugin-names.test.ts`가 플러그인 이름에 더해 **JS에서 부르는 메서드가 그 Kotlin 플러그인의 `@PluginMethod`인지**도 검사한다. 시작 실패는 오류 화면(main().catch).
   - **WebView 디버깅은 디버그 빌드에서만**: `capacitor.config.json`의 `webContentsDebuggingEnabled: false`를 지워 Capacitor 기본값(APK가 debuggable일 때만 켬)을 쓴다. 개발용 APK는 `chrome://inspect`로 볼 수 있고 릴리스 빌드는 꺼진다.
 - **완료 기준 1 통과: 게임이 화면 캡처를 막지 않는다**(실기기, 2026-12-11, APK #12 = 1eadff2). 폰 준비 > 화면 캡처 점검 결과 "정상 720×1680 · 223장", 검은 프레임 0 → FLAG_SECURE 없음. 축소 프레임 720×1680은 **21:9**(폰 원본 약 1080×2520)이라 `phone-21x9` 프로필이 고른다(테스트로 고정). 2단계 폰 프로필은 21:9를 우선 보정한다(육성 화면 영역은 아직 추정치). 기종·Android 버전: (사용자 확인 후 기록)
+  - **버블·패널은 안전 영역 안에**(실기기 2차 피드백): 위치·크기를 화면 전체가 아니라 시스템 막대·노치(컷아웃)를 뺀 영역으로 맞춘다(`OverlayGeometry.inset`, 보이지 않는 막대 자리도 비움 — 몰입 모드 게임에서도 노치를 덮지 않게). 메인 앱의 상단바 겹침은 총괄 수정(`fitWebViewToSafeArea`·`setSystemBars`)을 main에서 받아 살린다.
 

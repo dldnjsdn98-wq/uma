@@ -11,6 +11,22 @@ import kotlin.math.roundToInt
 object OverlayGeometry {
     data class Box(val x: Int, val y: Int, val w: Int, val h: Int)
 
+    /** 시스템 막대·노치(컷아웃)가 차지하는 화면 가장자리 두께 */
+    data class Insets(val left: Int = 0, val top: Int = 0, val right: Int = 0, val bottom: Int = 0)
+
+    /**
+     * 안전 영역(화면에서 막대·노치를 뺀 곳) 안으로 맞춘다. 크기가 안전 영역보다 크면 줄인다.
+     * 버블·패널이 상단바·노치·내비게이션 바를 덮지 않게 한다.
+     */
+    fun inset(b: Box, screenW: Int, screenH: Int, i: Insets): Box {
+        val left = i.left.coerceIn(0, screenW - 1)
+        val top = i.top.coerceIn(0, screenH - 1)
+        val aw = (screenW - left - i.right.coerceAtLeast(0)).coerceAtLeast(1)
+        val ah = (screenH - top - i.bottom.coerceAtLeast(0)).coerceAtLeast(1)
+        val c = clamp(Box(b.x - left, b.y - top, b.w, b.h), aw, ah)
+        return c.copy(x = c.x + left, y = c.y + top)
+    }
+
     /** 화면 안으로 맞춘다(크기가 화면보다 크면 줄인다) */
     fun clamp(b: Box, screenW: Int, screenH: Int): Box {
         val w = min(b.w, screenW).coerceAtLeast(1)
