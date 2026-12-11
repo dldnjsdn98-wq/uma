@@ -15,6 +15,7 @@ import {
   type Density,
 } from '@uma/ui';
 import { DesktopSettings } from './DesktopSettings.tsx';
+import { AndroidSettings } from './AndroidSettings.tsx';
 import { settingsStore } from './settings.ts';
 import { BackupSection } from './BackupSection.tsx';
 
@@ -104,6 +105,7 @@ export default function SettingsPage() {
           </Row>
         </section>
         <DesktopSettings platform={platform} />
+        <AndroidSettings platform={platform} />
         <BackupSection />
         <section>
           <h2 class="uma-section-title">정보</h2>
