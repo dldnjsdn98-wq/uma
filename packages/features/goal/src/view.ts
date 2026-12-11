@@ -38,6 +38,7 @@ export function courseRail(p: GoalProfile): RailModel {
     })),
   ].sort((a, b) => a.from - b.from);
   const markers: RailModel['markers'] = [
+    { at: p.recovery.conserveWindow.start, label: m.summary.conserve, tone: 'ink' },
     { at: c.spurtStart, label: m.summary.spurt, tone: 'accent' },
     ...c.uphills.map((u) => ({ at: u.start, label: m.summary.uphill, tone: 'ink' as const })),
   ];

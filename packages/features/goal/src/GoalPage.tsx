@@ -117,7 +117,14 @@ function StatsPanel({ profile }: { profile: GoalProfile }) {
         label={m.stats.recovery}
         value={rec.requiredPct}
         unit={m.stats.recoveryUnit}
-        help={m.stats.recoveryHelp(rec.referenceStamina, rec.staminaWithoutRecovery)}
+        help={m.stats.recoveryHelp({
+          start: rec.conserveWindow.start,
+          end: rec.conserveWindow.end,
+          spurt: rec.spurtPct,
+          stamina: rec.referenceStamina,
+          free: rec.staminaWithoutRecovery,
+          duel: rec.staminaDuel.eligible ? rec.staminaDuel.threshold : null,
+        })}
         accent
       />
     </StatRow>
