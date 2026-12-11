@@ -57,3 +57,16 @@ export function diagText(d: FrameDiag, game?: AndroidGameArea | null): string {
   const cands = d.candidates?.length ? ` · 후보 ${candidatesText(d.candidates)}` : '';
   return `${head}${d.kind} · ${profile} · ${d.width}×${d.height} · 영역 ${d.area.width}×${d.area.height}${cands}`;
 }
+
+/**
+ * 진단 로그 한 줄(logcat·콘솔용, 숫자와 id만): 화면 종류·프로필·프레임 크기·게임 영역과 출처·처리 ms·알림 보류.
+ * 예: "UmaCapture frame id=12 kind=support-list profile=… size=720x1680 area=0,67,720x1613 from=candidate ms=412 held=0"
+ */
+export function frameLogLine(i: FrameInfo, ms: number, game?: AndroidGameArea | null): string {
+  const a = i.area;
+  const area = `${Math.round(a.x)},${Math.round(a.y)},${Math.round(a.width)}x${Math.round(a.height)}`;
+  const native = game
+    ? ` native=${game.x},${game.y},${game.width}x${game.height}/${game.fullWidth}x${game.fullHeight} held=${game.held ?? 0}`
+    : '';
+  return `UmaCapture frame id=${i.id} kind=${i.kind} profile=${i.profileId ?? '-'} size=${i.width}x${i.height} area=${area} from=${i.areaFrom ?? '-'} ms=${Math.round(ms)}${native}`;
+}

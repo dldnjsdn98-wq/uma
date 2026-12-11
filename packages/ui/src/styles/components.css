@@ -560,9 +560,13 @@ button.uma-image-card {
   background: var(--uma-limit-break-on);
   border-color: var(--uma-limit-break-on);
 }
-.uma-lb--unknown .uma-lb__d {
-  border-style: dashed;
-  opacity: 0.7;
+.uma-lb__q {
+  min-width: 26px;
+  font-size: var(--uma-text-xs);
+  font-weight: 700;
+  line-height: 8px;
+  text-align: center;
+  color: var(--uma-limit-break-off);
 }
 
 /* ═══ Dialog · Drawer · Popover (떠 있는 층) ═════════════ */
