@@ -219,7 +219,7 @@ export async function fitHeuristic(opts: { out?: string }): Promise<void> {
     '',
     `| 범위 | 코스 | 표본 | ${FEATURES.join(' | ')} |`,
     `|---|---|---|${FEATURES.map(() => '---').join('|')}|`,
-    `| 현행 | 한신 2200 | 1998 | ${current.map(f4).join(' | ')} |`,
+    `| 처음(HEURISTIC) | 한신 2200 | 1998 | ${current.map(f4).join(' | ')} |`,
     `| 전체 | ${courses.size} | ${samples.length} | ${all.map(f4).join(' | ')} |`,
   );
   const fits = new Map<string, number[]>();
@@ -243,7 +243,7 @@ export async function fitHeuristic(opts: { out?: string }): Promise<void> {
     '',
     'MAE·RMSE·bias(예측−실측 평균)는 행 단위, ρ는 코스·각질별 스피어만 순위 상관의 평균.',
     '',
-    '| 범위 | 표본 | 현행 MAE | 현행 RMSE | 현행 bias | 현행 ρ | 전체계수 MAE | 전체계수 RMSE | 전체계수 bias | 전체계수 ρ | 구분계수 MAE | 구분계수 ρ |',
+    '| 범위 | 표본 | 처음 MAE | 처음 RMSE | 처음 bias | 처음 ρ | 전체계수 MAE | 전체계수 RMSE | 전체계수 bias | 전체계수 ρ | 구분계수 MAE | 구분계수 ρ |',
     '|---|---|---|---|---|---|---|---|---|---|---|---|',
   );
   const row = (name: string, sub: Sample[], own?: number[]) => {
