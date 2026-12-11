@@ -13,7 +13,7 @@ import {
 } from '@uma/platform';
 import { DEFAULT_THEME_ID, getTheme, installFonts, installTheme } from '@uma/ui';
 import '@uma/ui/styles.css';
-import { createNativeBridge, isNativeAndroid } from './native.ts';
+import { createNativeBridge, isNativeAndroid, syncSystemBars } from './native.ts';
 import { SetupScreen, needsSetup } from './setup/SetupScreen.tsx';
 import { setOcrProvider } from '@uma/workers/ocr';
 import { wireBubble } from './bubble.ts';
@@ -59,6 +59,7 @@ async function main() {
     return;
   }
   const bridge = await createNativeBridge();
+  syncSystemBars();
   const platform = wireBubble(bridge, createAndroidPlatform(bridge));
 
   // OCR은 앱 주입(T19 결정): 기능 코드의 ocrEngine()이 tesseract 대신 기기 안 ML Kit를 쓴다
