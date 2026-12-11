@@ -68,4 +68,22 @@ async function main() {
   await bootstrap({ root, platform });
 }
 
-void main();
+/** 시작 실패를 흰 화면 대신 보여 준다(네이티브 플러그인 이름 불일치 등) */
+function showStartupError(e: unknown) {
+  const msg = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+  console.error('[uma] 시작 실패', e);
+  render(
+    // uma-style-ok: 테마를 불러오기 전 실패 화면이라 토큰을 쓸 수 없다
+    <div style={{ padding: '24px', fontFamily: 'system-ui, sans-serif', lineHeight: 1.5 }}>
+      <strong>앱을 시작하지 못했어요</strong>
+      {/* uma-style-ok: 테마 전 실패 화면 */}
+      <pre style={{ whiteSpace: 'pre-wrap', fontSize: '12px', marginTop: '12px' }}>{msg}</pre>
+      <button type="button" onClick={() => location.reload()} style={{ marginTop: '12px' }}>
+        다시 시도
+      </button>
+    </div>,
+    root,
+  );
+}
+
+main().catch(showStartupError);
