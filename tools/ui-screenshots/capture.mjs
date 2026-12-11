@@ -37,6 +37,29 @@ async function waitFor(url, ms = 30_000) {
   throw new Error(`서버가 뜨지 않았습니다: ${url}`);
 }
 
+/** UI 갤러리는 preview 기능이라 '개발 중 기능'을 먼저 켠다(새 페이지는 저장소가 비어 있다). */
+async function enablePreview(page) {
+  await page.goto(`${base}/#/settings`);
+  await page.getByRole('switch', { name: '개발 중 기능' }).click();
+  await page.getByRole('switch', { name: '개발 중 기능', checked: true }).waitFor();
+  // 저장(IndexedDB)이 끝난 뒤에 옮긴다
+  await page.waitForFunction(
+    () =>
+      new Promise((done) => {
+        const open = indexedDB.open('uma-gongbang');
+        open.onsuccess = () => {
+          const req = open.result
+            .transaction('records')
+            .objectStore('records')
+            .get(['shell.settings', '']);
+          req.onsuccess = () => done(req.result?.showPreview === true);
+          req.onerror = () => done(false);
+        };
+        open.onerror = () => done(false);
+      }),
+  );
+}
+
 const server = spawn('pnpm', ['--filter', '@uma/web', 'preview'], {
   cwd: root,
   stdio: 'ignore',
@@ -52,6 +75,7 @@ try {
       viewport: { width: 1440, height: 900 },
       deviceScaleFactor: 2,
     });
+    await enablePreview(page);
     await page.goto(`${base}/#/ui-gallery?theme=${theme}`);
     await page.locator('[data-shot="icons"]').waitFor();
     await page.addStyleTag({ content: STILL });
@@ -76,6 +100,7 @@ try {
   }
 
   const phone = await browser.newPage({ ...devices['Pixel 7'] });
+  await enablePreview(phone);
   await phone.goto(`${base}/#/ui-gallery?theme=light`);
   await phone.locator('[data-shot="icons"]').waitFor();
   await phone.addStyleTag({ content: STILL });

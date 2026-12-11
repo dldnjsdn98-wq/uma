@@ -57,7 +57,7 @@
 }
 .uma-shell-nav__group {
   padding: 0 10px 4px;
-  color: var(--uma-text-subtle);
+  color: var(--uma-text-muted);
   font-size: var(--uma-text-xs);
   font-weight: var(--uma-weight-strong);
   white-space: nowrap;
@@ -172,7 +172,7 @@
   padding: 0 10px;
   border: 1px dashed var(--uma-line-strong);
   border-radius: var(--uma-radius-sm);
-  color: var(--uma-text-subtle);
+  color: var(--uma-text-muted);
   font-size: var(--uma-text-xs);
   font-weight: var(--uma-weight-strong);
 }
@@ -207,7 +207,7 @@
   border: 1px solid var(--uma-line);
   border-radius: var(--uma-radius-sm);
   background: var(--uma-surface);
-  color: var(--uma-text-subtle);
+  color: var(--uma-text-muted);
   font-size: var(--uma-text-sm);
   cursor: pointer;
 }
@@ -321,6 +321,26 @@
     height: 2px;
     background: var(--uma-accent);
   }
+}
+
+/* ── 본문으로 건너뛰기: 초점을 받을 때만 보인다 ── */
+.uma-skip-link {
+  position: fixed;
+  top: var(--uma-space-2);
+  left: var(--uma-space-2);
+  z-index: 1000;
+  padding: var(--uma-space-2) var(--uma-space-3);
+  border-radius: var(--uma-radius-sm);
+  background: var(--uma-surface);
+  color: var(--uma-text);
+  box-shadow: var(--uma-shadow-float);
+  transform: translateY(-200%);
+}
+.uma-skip-link:focus {
+  transform: none;
+}
+.uma-shell-main:focus {
+  outline: none;
 }
 
 /* ── 설정 화면 ────────────────────────────────── */

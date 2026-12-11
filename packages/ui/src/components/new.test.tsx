@@ -247,7 +247,7 @@ describe('작은 컴포넌트', () => {
         }}
       />,
     );
-    const root = screen.getByRole('img', { name: '가계도' });
+    const root = screen.getByRole('group', { name: '가계도' });
     expect(root.querySelectorAll('.uma-pedigree__parent')).toHaveLength(4);
     expect(root.textContent).toContain('조부모2');
   });

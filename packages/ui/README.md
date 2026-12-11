@@ -48,7 +48,7 @@ import { Button, Drawer, PageHeader, toast } from '@uma/ui';
 | 분류                   | 이름(`--uma-…`)                                                                                                                                   |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 바탕·면·선             | `bg` `surface` `surface-hover` `line` `line-strong` `overlay`                                                                                     |
-| 글자                   | `text` `text-muted` `text-subtle`                                                                                                                 |
+| 글자                   | `text` `text-muted` `text-subtle` — 읽어야 하는 글자는 `text-muted`까지(4.5:1). `text-subtle`은 자리표시자·아이콘·장식용                          |
 | 주요 버튼              | `primary` `primary-hover` `on-primary`                                                                                                            |
 | 뒤집힌 면(토스트·툴팁) | `inverse` `on-inverse`                                                                                                                            |
 | 강조(유일)             | `accent` `accent-strong` `accent-soft` `on-accent` `focus`                                                                                        |
