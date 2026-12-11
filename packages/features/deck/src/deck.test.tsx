@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { buildCatalogView } from '@uma/data';
 import { buildSkillIndex } from '@uma/domain/skills';
@@ -16,8 +16,17 @@ import { createMemoryBackend, createStorage, migrateValue } from '@uma/storage';
 import deck from './index.ts';
 import { deckState, mainDeckFromIntent } from './actions.ts';
 import type { DeckData } from './data.ts';
-import { compareRows, computeDesign, type DesignContext } from './model.ts';
+import {
+  compareRows,
+  comparePresets,
+  computeDesign,
+  mainPresets,
+  obtainableRows,
+  type DesignContext,
+} from './model.ts';
+import { MainTab } from './MainTab.tsx';
 import { SlotDrawer } from './SlotDrawer.tsx';
+import { toast } from '@uma/ui';
 import {
   DEFAULT_DECK_STATE,
   deckStore,
@@ -282,6 +291,90 @@ describe('계산(model)', () => {
     expect(rows.find((r) => r.skillId === '4')!.benefit).toBe('no-route');
   });
 
+  it('인자 비교 범위: 필수(충돌 포함)·별도 경로(DECK-10)', () => {
+    const banned = {
+      ...profile,
+      skills: profile.skills.map((v) =>
+        v.skillId === '4'
+          ? {
+              ...v,
+              suitable: false,
+              judgement: { ...v.judgement, verdict: 'banned' as const, reason: 'banned' },
+            }
+          : v,
+      ),
+    } as GoalProfile;
+    const ctx = {
+      ...ctxOf({ ...DEFAULT_DECK_STATE, trainee: '100101', required: ['1', '4'] }),
+      profile: banned,
+    };
+    const d = computeDesign(ctx);
+    const req = compareRows(ctx, d, 'required');
+    // 필수 전부, 충돌(금지)이 먼저
+    expect(req.map((r) => [r.skillId, r.conflict])).toEqual([
+      ['4', 'banned'],
+      ['1', null],
+    ]);
+    expect(req.every((r) => r.required && r.grade === 'required')).toBe(true);
+    // 별도 경로: 인자작 대상 본체 기본 스킬 3
+    const special = compareRows(ctx, d, 'special');
+    expect(special.map((r) => r.skillId)).toEqual(['3']);
+    expect(special[0]!.factor.map((r) => r.kind)).toContain('innate');
+    // 추천 후보·전체에는 금지된 4가 없다
+    expect(compareRows(ctx, d, 'all').some((r) => r.skillId === '4')).toBe(false);
+  });
+
+  it('본육성 덱: 획득 가능 스킬과 공략 편성 비교(DECK-05)', () => {
+    const state = {
+      ...DEFAULT_DECK_STATE,
+      mainDeck: setSlot(DEFAULT_DECK_STATE.mainDeck, 0, '30001'),
+    };
+    const rows = obtainableRows(ctxOf(state));
+    expect(rows.map((r) => [r.skillId, r.routes[0]!.kind])).toEqual([['1', 'hint']]);
+
+    const preset = {
+      id: 'main-a',
+      label: '편성 A',
+      purpose: 'main',
+      cards: ['30003', '30001', '30002', '10001', '10002', '10003'],
+      rental: null,
+      targets: [],
+      note: null,
+      source: null,
+    };
+    const guide = {
+      key: 'cm/cm1',
+      eventId: 'cm1',
+      groups: [
+        {
+          id: 'leader',
+          pace: '2',
+          required: [],
+          recommended: [],
+          conditional: [],
+          priority: [],
+          stats: null,
+          staminaCut: null,
+          accelMin: null,
+          presets: [preset, { ...preset, id: 'factor-a', purpose: 'factor' }],
+        },
+      ],
+      runners: [],
+    } as unknown as GuideFile;
+    const ctx = { ...ctxOf(state), data: { ...data, guides: [guide] } };
+    expect(mainPresets(ctx).map((p) => p.preset.id)).toEqual(['main-a']);
+    const [cmp] = comparePresets(ctx);
+    // 보유 30001·30002는 1~5번, 첫 미보유 30003은 대여 칸, 나머지 미보유는 넣지 않음
+    expect(cmp!.slots).toEqual(['30001', '30002', null, null, null, '30003']);
+    expect(cmp!.missing).toEqual(['10001', '10002', '10003']);
+    // 지금 덱(30001: 스킬 1) 대비: 2·3을 새로 얻고(점수 순) 잃는 것 없음
+    expect(cmp!.delta).toMatchObject({ gained: ['3', '2'], lost: [] });
+    // 다른 각질 목표면 편성이 없다
+    expect(
+      mainPresets({ ...ctx, profile: { ...profile, goal: { ...profile.goal, pace: '3' } } }),
+    ).toEqual([]);
+  });
+
   it('목록 도우미', () => {
     expect(toggleId(['a'], 'b', true)).toEqual(['a', 'b']);
     expect(setSlot(['a', 'b', null], 2, 'a')).toEqual([null, 'b', 'a']);
@@ -346,5 +439,60 @@ describe('카드 상세(완료 기준 3)', () => {
     });
     expect(deckState.value.value.bookmarked).toEqual(['2']);
     expect(screen.getByText('서포트30002 [테스트]')).toBeTruthy();
+  });
+});
+
+describe('공략 편성 적용(DECK-05)', () => {
+  it('적용하면 6칸을 바꾸고, 토스트의 되돌리기로 이전 덱으로 돌아간다', async () => {
+    const before = setSlot(DEFAULT_DECK_STATE.mainDeck, 0, '30002');
+    await deckState.set({ ...DEFAULT_DECK_STATE, mainDeck: before });
+    const preset = {
+      id: 'main-a',
+      label: '편성 A',
+      purpose: 'main',
+      cards: ['30001', '30003', '10001', '10002', '10003', '10004'],
+      rental: null,
+      targets: [],
+      note: null,
+      source: null,
+    };
+    const guide = {
+      key: 'cm/cm1',
+      eventId: 'cm1',
+      groups: [
+        {
+          id: 'leader',
+          pace: '2',
+          required: [],
+          recommended: [],
+          conditional: [],
+          priority: [],
+          stats: null,
+          staminaCut: null,
+          accelMin: null,
+          presets: [preset],
+        },
+      ],
+      runners: [],
+    } as unknown as GuideFile;
+    const spy = vi.spyOn(toast, 'success');
+    function Harness() {
+      return (
+        <MainTab ctx={{ ...ctxOf(deckState.value.value), data: { ...data, guides: [guide] } }} />
+      );
+    }
+    render(<Harness />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '이 편성 적용' }));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(deckState.value.value.mainDeck).toEqual(['30001', null, null, null, null, '30003']);
+    const undo = spy.mock.calls.at(-1)![1]!.action!;
+    expect(undo.label).toBe('되돌리기');
+    await act(async () => {
+      undo.onClick();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(deckState.value.value.mainDeck).toEqual(before);
   });
 });

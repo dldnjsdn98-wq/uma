@@ -3,7 +3,8 @@
  */
 import type { CardView, SupportView } from '@uma/data';
 import { STATUS_DISCOUNTS } from '@uma/domain/budget';
-import { guideTargetsFor, type GuideTargets } from '@uma/domain/guides';
+import { guideItems, guideTargetsFor, presetMainDeck, type GuideTargets } from '@uma/domain/guides';
+import type { GuideDeckPreset } from '@uma/schema/data';
 import {
   acquisition,
   designFactorDeck,
@@ -15,7 +16,10 @@ import {
   type ExtraCandidate,
   type FactorBenefit,
   type FactorDeckResult,
+  routeDelta,
   type OwnershipLookup,
+  type RouteDelta,
+  type RequiredState,
 } from '@uma/domain/deck';
 import type { GoalProfile, SkillGrade, SkillValuation } from '@uma/schema/goal';
 import type { DeckData } from './data.ts';
@@ -139,7 +143,27 @@ export interface CompareRow {
   main: readonly AcquireRoute[];
   required: boolean;
   bookmarked: boolean;
+  /** 필수인데 덱으로 챙길 수 없는 이유(DECK-07 상태 중 금지·불일치·고유·상위) */
+  conflict: Extract<RequiredState, 'banned' | 'mismatch' | 'unique' | 'upper'> | null;
+  /** 시나리오 전용 등 구입·인자 밖 경로 */
+  scenario: boolean;
 }
+
+/**
+ * 인자 비교 범위(DECK-10): 추천 후보(기본) / 모든 스킬 / 필수 지정(충돌 포함) / 별도 획득 경로
+ */
+export type CompareScope = 'priority' | 'all' | 'required' | 'special';
+export const COMPARE_SCOPES: readonly CompareScope[] = ['priority', 'all', 'required', 'special'];
+
+/** 서포트 힌트·이벤트가 아닌 경로(육성 카드 본체) */
+const BODY_KINDS: ReadonlySet<AcquireRoute['kind']> = new Set([
+  'innate',
+  'awakening',
+  'unique',
+  'evolution',
+  'cardEvent',
+]);
+const CONFLICTS = new Set(['banned', 'mismatch', 'unique', 'upper']);
 
 const BENEFIT_ORDER: Record<FactorBenefit, number> = {
   priority: 0,
@@ -150,13 +174,18 @@ const BENEFIT_ORDER: Record<FactorBenefit, number> = {
 const GRADE_ORDER: Record<SkillGrade, number> = { required: 0, core: 1, nice: 2, none: 3 };
 
 /**
- * 인자 비교(DECK-10): 목표에 맞는 흰 인자 후보 스킬마다 인자작 경로·본육성 경로·이득.
- * scope: 추천 후보(덱 대상 = 가치가 있거나 필수) / 전체(적합한 흰 인자 대상)
+ * 인자 비교(DECK-10): 스킬마다 인자작 경로·본육성 경로·이득.
+ * - priority: 덱 대상(가치가 있거나 필수) / all: 적합한 흰 인자 대상 전체
+ * - required: 필수 지정 전부(금지·조건 불일치·고유·상위 같은 충돌도 포함, 흰 인자 대상이 아니어도)
+ * - special: 서포트 카드가 아닌 경로(인자작 대상·최종 주자 본체, 시나리오 전용)가 있는 적합 스킬
  */
 export function compareRows(
   ctx: Pick<DesignContext, 'data' | 'profile' | 'state'>,
-  design: Pick<Design, 'slots' | 'trainee' | 'mustSkills' | 'bookmarkSkills' | 'targets'>,
-  scope: 'priority' | 'all',
+  design: Pick<
+    Design,
+    'slots' | 'trainee' | 'mustSkills' | 'bookmarkSkills' | 'targets' | 'requiredStatus'
+  >,
+  scope: CompareScope,
 ): CompareRow[] {
   const { catalog, index } = ctx.data;
   const eligible = factorEligible(index);
@@ -166,30 +195,147 @@ export function compareRows(
   );
   const main = mainRoutes(ctx);
   const targets = new Map(design.targets.map((t) => [t.id, t]));
+  const required = new Map(design.requiredStatus.map((r) => [r.skillId, r.state]));
   const gradeOf = (id: string): SkillGrade => {
     const t = targets.get(id);
+    if (required.has(id)) return 'required';
     return !t ? 'none' : t.must ? 'required' : t.core ? 'core' : t.value > 0 ? 'nice' : 'none';
   };
+  const scenarioOnly = (v: SkillValuation) => v.reasons.some((r) => r.code === 'scenario');
+  const bodyRoute = (id: string) =>
+    [...(factor.get(id) ?? []), ...(main.get(id) ?? [])].some((r) => BODY_KINDS.has(r.kind));
+  const pick = (v: SkillValuation): boolean => {
+    switch (scope) {
+      case 'required':
+        return required.has(v.skillId);
+      case 'special':
+        return v.suitable && (bodyRoute(v.skillId) || scenarioOnly(v));
+      case 'all':
+        return v.suitable && eligible(v.skillId);
+      default:
+        return v.suitable && eligible(v.skillId) && targets.has(v.skillId);
+    }
+  };
   return ctx.profile.skills
-    .filter((v) => v.suitable && eligible(v.skillId))
-    .filter((v) => scope === 'all' || targets.has(v.skillId))
-    .map((v) => ({
-      skillId: v.skillId,
-      valuation: v,
-      grade: gradeOf(v.skillId),
-      benefit: factorBenefit(v.skillId, factor, main, index),
-      factor: factor.get(v.skillId) ?? [],
-      main: main.get(v.skillId) ?? [],
-      required: design.mustSkills.has(v.skillId),
-      bookmarked: design.bookmarkSkills.has(v.skillId),
-    }))
+    .filter(pick)
+    .map((v) => {
+      const state = required.get(v.skillId);
+      return {
+        skillId: v.skillId,
+        valuation: v,
+        grade: gradeOf(v.skillId),
+        benefit: factorBenefit(v.skillId, factor, main, index),
+        factor: factor.get(v.skillId) ?? [],
+        main: main.get(v.skillId) ?? [],
+        required: design.mustSkills.has(v.skillId) || required.has(v.skillId),
+        bookmarked: design.bookmarkSkills.has(v.skillId),
+        conflict: state && CONFLICTS.has(state) ? (state as CompareRow['conflict']) : null,
+        scenario: scenarioOnly(v),
+      };
+    })
     .sort(
       (a, b) =>
+        Number(!!b.conflict) - Number(!!a.conflict) ||
         BENEFIT_ORDER[a.benefit] - BENEFIT_ORDER[b.benefit] ||
         GRADE_ORDER[a.grade] - GRADE_ORDER[b.grade] ||
         b.valuation.score - a.valuation.score ||
         a.skillId.localeCompare(b.skillId),
     );
+}
+
+// ─── 본육성 덱(DECK-05) ───────────────────────────────
+
+export interface ObtainableRow {
+  skillId: string;
+  routes: readonly AcquireRoute[];
+  /** 목표 평가(없으면 목표 밖 스킬) */
+  valuation: SkillValuation | null;
+}
+
+/** 본육성(최종 주자 본체 + 본육성 덱)에서 얻는 스킬. 적합한 것 → 목표 점수 순 */
+export function obtainableRows(
+  ctx: Pick<DesignContext, 'data' | 'profile' | 'state'>,
+): ObtainableRow[] {
+  const at = ctx.profile.index;
+  return [...mainRoutes(ctx)]
+    .map(([skillId, routes]) => ({
+      skillId,
+      routes,
+      valuation: at[skillId] != null ? ctx.profile.skills[at[skillId]]! : null,
+    }))
+    .sort(
+      (a, b) =>
+        Number(!!b.valuation?.suitable) - Number(!!a.valuation?.suitable) ||
+        (b.valuation?.score ?? 0) - (a.valuation?.score ?? 0) ||
+        a.skillId.localeCompare(b.skillId),
+    );
+}
+
+export interface MainPreset {
+  preset: GuideDeckPreset;
+  guideKey: string;
+  /** 주자 공략에서 온 편성이면 주자 카드 id */
+  runnerCardId: string | null;
+}
+
+/**
+ * 목표에 맞는 공략(같은 대회·각질)의 본육성 편성. 목표 주자 공략 → 주자 한정 없는 공략 → 다른 주자 공략 순, 같은 id는 한 번
+ */
+export function mainPresets(ctx: Pick<DesignContext, 'data' | 'profile'>): MainPreset[] {
+  const goal = ctx.profile.goal;
+  if (goal.target.kind !== 'competition') return [];
+  const eventId = goal.target.competitionId;
+  const items = guideItems(ctx.data.guides.filter((g) => g.eventId === eventId)).filter(
+    (i) => i.group.pace === goal.pace,
+  );
+  const runner = goal.runnerCardId;
+  const ordered = [
+    ...items.filter((i) => runner != null && i.runner?.cardId === runner),
+    ...items.filter((i) => i.runner == null),
+    ...items.filter((i) => i.runner != null && i.runner.cardId !== runner),
+  ];
+  const seen = new Set<string>();
+  const out: MainPreset[] = [];
+  for (const i of ordered)
+    for (const preset of i.presets)
+      if (preset.purpose === 'main' && !seen.has(`${i.guide.key}:${preset.id}`)) {
+        seen.add(`${i.guide.key}:${preset.id}`);
+        out.push({ preset, guideKey: i.guide.key, runnerCardId: i.runner?.cardId ?? null });
+      }
+  return out;
+}
+
+export interface PresetComparison extends MainPreset {
+  /** [이 편성 적용]으로 넣을 6칸과 넣지 못하는 미보유 카드 */
+  slots: (string | null)[];
+  missing: string[];
+  delta: RouteDelta;
+}
+
+/** 공략 편성마다 지금 본육성 덱 대비 획득 경로 증감(목표에 적합한 스킬, 점수 순 12개) */
+export function comparePresets(ctx: DesignContext): PresetComparison[] {
+  const { catalog } = ctx.data;
+  const runner = ctx.profile.goal.runnerCardId ? catalog.card(ctx.profile.goal.runnerCardId) : null;
+  const current = mainRoutes(ctx);
+  const at = ctx.profile.index;
+  const val = (id: string) => (at[id] != null ? ctx.profile.skills[at[id]]! : null);
+  const owned = (id: string) => ctx.ownership.hasSupport(id);
+  return mainPresets(ctx).map((p) => {
+    const supports = p.preset.cards.flatMap((id) => [catalog.support(id)!].filter(Boolean));
+    const next = acquisition(supports, runner);
+    const { slots, missing } = presetMainDeck(p.preset, owned);
+    return {
+      ...p,
+      slots,
+      missing,
+      delta: routeDelta(
+        current,
+        next,
+        (id) => !!val(id)?.suitable,
+        (id) => -(val(id)?.score ?? 0),
+      ),
+    };
+  });
 }
 
 /** 서포트 선택기 옵션 이름 */
