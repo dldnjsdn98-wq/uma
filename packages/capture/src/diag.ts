@@ -52,7 +52,7 @@ const ratio = (w: number, h: number) => (h ? (w / h).toFixed(4) : '—');
 export function diagText(d: FrameDiag, game?: AndroidGameArea | null): string {
   const profile = d.profileId ?? `프로필 없음(비율 ${ratio(d.area.width, d.area.height)})`;
   const head = game
-    ? `원본 ${game.fullWidth}×${game.fullHeight} → 게임 ${game.x},${game.y} ${game.width}×${game.height}(${ratio(game.width, game.height)})${game.note ? ` [${game.note}]` : ''}${game.held ? ` · 알림 보류 ${game.held}` : ''} · `
+    ? `원본 ${game.fullWidth}×${game.fullHeight} → 게임 ${game.x},${game.y} ${game.width}×${game.height}(${ratio(game.width, game.height)})${game.note ? ` [${game.note}]` : ''}${game.held ? ` · 알림 보류 ${game.held}` : ''}${game.seq ? ` · 네이티브 #${game.seq} 받음 ${game.received ?? 0}` : ''} · `
     : '';
   const cands = d.candidates?.length ? ` · 후보 ${candidatesText(d.candidates)}` : '';
   return `${head}${d.kind} · ${profile} · ${d.width}×${d.height} · 영역 ${d.area.width}×${d.area.height}${cands}`;
