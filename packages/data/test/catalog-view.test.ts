@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { releaseStatus } from '@uma/domain/release';
+import { releaseStatus } from '@uma/domain/kr-release';
 import { createDataClient } from '../src/client';
 import { readFromDirectory } from '../src/node';
 

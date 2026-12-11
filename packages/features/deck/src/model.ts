@@ -3,7 +3,7 @@
  */
 import { todayKst, type CardView, type SupportView } from '@uma/data';
 import { STATUS_DISCOUNTS } from '@uma/domain/budget';
-import { isListed } from '@uma/domain/release';
+import { isListed } from '@uma/domain/kr-release';
 import { guideItems, guideTargetsFor, presetMainDeck, type GuideTargets } from '@uma/domain/guides';
 import type { GuideDeckPreset } from '@uma/schema/data';
 import {

@@ -5,7 +5,7 @@
 import { computed } from '@preact/signals';
 import type { LimitBreak } from '@uma/schema';
 import { todayKst, type CardView, type CatalogView, type SupportView } from '@uma/data';
-import { isListed } from '@uma/domain/release';
+import { isListed } from '@uma/domain/kr-release';
 import { persisted } from '@uma/runtime';
 import { collectionData, loadCollectionData } from './data.ts';
 import { levelOf, SSR } from './ownership.ts';

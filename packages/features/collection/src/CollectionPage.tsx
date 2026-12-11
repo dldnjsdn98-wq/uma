@@ -5,7 +5,7 @@ import { assetUrl } from '@uma/assets';
 import type { CardView, CharacterView, SupportView } from '@uma/data';
 import { includeUnreleased } from '@uma/feature-shell/selectors';
 import { ASSET_BASE, features, navigate, persisted, todayKst } from '@uma/runtime';
-import { releaseStatus } from '@uma/domain/release';
+import { releaseStatus } from '@uma/domain/kr-release';
 import {
   Badge,
   Button,
