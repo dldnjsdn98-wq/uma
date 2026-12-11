@@ -3,6 +3,7 @@ import { groupByPosition } from './group.ts';
 import { cropRect, cropRgba, resampleRegion, resizeRgba, toGray } from './image.ts';
 import { createTesseractOcr, encodeBmp, toResult, type TesseractWorkerLike } from './ocr.ts';
 import { AbortError } from './orb.ts';
+import { barFill } from './text.ts';
 
 describe('groupByPosition', () => {
   it('inlier 순으로 대표를 정하고 35px 미만은 대안으로 묶는다', () => {
@@ -125,5 +126,26 @@ describe('OCR 어댑터', () => {
     expect(bmp.length).toBe(54 + 4 * 2);
     expect([...bmp.subarray(54, 57)]).toEqual([60, 50, 40]);
     expect([...bmp.subarray(58, 61)]).toEqual([30, 20, 10]);
+  });
+});
+
+describe('barFill', () => {
+  /** 폭 10칸 막대: 칸마다 색을 준다 */
+  const bar = (cols: [number, number, number][]) => {
+    const w = cols.length;
+    const h = 6;
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) cols.forEach((c, x) => data.set([...c, 255], (y * w + x) * 4));
+    return { width: w, height: h, data };
+  };
+  const BRIGHT: [number, number, number] = [250, 150, 30];
+  it('밝고 채도 높은 칸만 채움으로 센다: 회색·어두운 갈색(줄어든 칸)은 빈 칸', () => {
+    const gray: [number, number, number] = [116, 116, 116];
+    const dimBrown: [number, number, number] = [162, 93, 19];
+    expect(barFill(bar(Array(10).fill(BRIGHT)))).toBe(100);
+    expect(barFill(bar([...Array(8).fill(BRIGHT), dimBrown, dimBrown]))).toBe(80);
+    expect(barFill(bar([...Array(6).fill(BRIGHT), ...Array(4).fill(gray)]))).toBe(60);
+    // 밝기 조건을 끄면 예전처럼 채도만 본다
+    expect(barFill(bar([...Array(8).fill(BRIGHT), dimBrown, dimBrown]), 50, 0)).toBe(100);
   });
 });

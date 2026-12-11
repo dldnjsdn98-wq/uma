@@ -237,7 +237,11 @@ class ScreenCaptureService : Service() {
                 w,
                 h,
                 CaptureSession.areaNote,
-                listOfNotNull(pillarCandidate?.let { relativeTo(it, if (crop) game else null, sent.width, sent.height) }),
+                listOfNotNull(
+                    pillarCandidate?.let { relativeTo(it, if (crop) game else null, sent.width, sent.height) },
+                    GameArea.safeArea(barHints(w, h).top, if (crop) game else null, sent.width, sent.height),
+                ),
+                CaptureSession.stats.held,
             )
         }
     }

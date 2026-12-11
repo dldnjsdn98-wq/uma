@@ -1,0 +1,418 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "note": "합성 화면 전용 프로필(테스트·측정용, fixtures/capture/screens.mjs·training-screens.mjs와 맞춤). 앱 기본 프로필(packages/capture/profiles/default.json)은 실기기 보정값이다. 원래 설명: 합성 화면 기준 초안(T04). 좌표는 게임 영역 기준 정규화 [x, y, w, h], 기준 비율 9:16. 다른 화면비는 기준점(anchor: top·bottom·center·fill·scale)으로 y·높이를 계산하고, 기준보다 넓은 화면은 높이 기준 배율 + 가로 기준점(anchorX: left·center·right, 기본 center)으로 x·폭을 계산한다(adapt 범위). 넓은 화면 배치는 폴더블 펼침 실측(제목 띠 왼쪽 끝, 패널·하단 메뉴 가운데)을 따른다. landmarks(헤더·하단 메뉴 띠)로 배율·오프셋을 스스로 보정한다. 육성 화면(training-*)은 기준점 미지정(scale) — 실측 후 T15·T19가 채운다. 실제 PC·폰 녹화로 탐침 색·위치를 보정해야 한다.",
+    "updated": "2026-12-11"
+  },
+  "profiles": [
+    {
+      "id": "portrait-9x16",
+      "label": "세로 9:16 기준(PC 클라이언트 1080×1920) — 다른 화면비는 기준점으로 계산",
+      "aspect": 0.5625,
+      "tolerance": 0.03,
+      "screens": [
+        {
+          "kind": "owned-cards",
+          "probes": [
+            {
+              "at": [0.42, 0.008, 0.33, 0.04],
+              "color": [110, 190, 70],
+              "tolerance": 40,
+              "anchor": "top",
+              "anchorX": "left"
+            },
+            {
+              "at": [0.0, 0.902, 1.0, 0.014],
+              "color": [40, 40, 50],
+              "tolerance": 40,
+              "anchor": "bottom"
+            },
+            {
+              "at": [0.07, 0.065, 0.21, 0.015],
+              "color": [240, 140, 40],
+              "tolerance": 40,
+              "anchor": "top"
+            }
+          ],
+          "list": [0.0, 0.1, 1.0, 0.79],
+          "tile": {
+            "width": 0.157,
+            "aspect": 1.0
+          },
+          "anchors": {
+            "default": "top",
+            "list": "fill"
+          },
+          "landmarks": [
+            {
+              "at": [0.42, 0.0, 0.33, 0.06],
+              "color": [110, 190, 70],
+              "tolerance": 40,
+              "anchor": "top",
+              "anchorX": "left"
+            },
+            {
+              "at": [0.0, 0.9, 1.0, 0.1],
+              "color": [40, 40, 50],
+              "tolerance": 40,
+              "anchor": "bottom"
+            }
+          ]
+        },
+        {
+          "kind": "support-list",
+          "probes": [
+            {
+              "at": [0.42, 0.008, 0.33, 0.04],
+              "color": [110, 190, 70],
+              "tolerance": 40,
+              "anchor": "top",
+              "anchorX": "left"
+            },
+            {
+              "at": [0.0, 0.902, 1.0, 0.014],
+              "color": [40, 40, 50],
+              "tolerance": 40,
+              "anchor": "bottom"
+            },
+            {
+              "at": [0.395, 0.065, 0.21, 0.015],
+              "color": [240, 140, 40],
+              "tolerance": 40,
+              "anchor": "top"
+            }
+          ],
+          "list": [0.0, 0.1, 1.0, 0.79],
+          "tile": {
+            "width": 0.185,
+            "aspect": 1.3333
+          },
+          "limitBreak": {
+            "first": [0.2, 1.06],
+            "step": 0.2,
+            "radius": 0.03,
+            "count": 4,
+            "lit": [[250, 200, 50]],
+            "unlit": [[150, 150, 165]],
+            "tolerance": 55
+          },
+          "anchors": {
+            "default": "top",
+            "list": "fill"
+          },
+          "landmarks": [
+            {
+              "at": [0.42, 0.0, 0.33, 0.06],
+              "color": [110, 190, 70],
+              "tolerance": 40,
+              "anchor": "top",
+              "anchorX": "left"
+            },
+            {
+              "at": [0.0, 0.9, 1.0, 0.1],
+              "color": [40, 40, 50],
+              "tolerance": 40,
+              "anchor": "bottom"
+            }
+          ]
+        },
+        {
+          "kind": "support-detail",
+          "probes": [
+            {
+              "at": [0.42, 0.008, 0.33, 0.04],
+              "color": [110, 190, 70],
+              "tolerance": 40,
+              "anchor": "top",
+              "anchorX": "left"
+            },
+            {
+              "at": [0.0, 0.902, 1.0, 0.014],
+              "color": [40, 40, 50],
+              "tolerance": 40,
+              "anchor": "bottom"
+            },
+            {
+              "at": [0.395, 0.065, 0.21, 0.015],
+              "color": [240, 140, 40],
+              "tolerance": 40,
+              "anchor": "top"
+            },
+            {
+              "at": [0.05, 0.6, 0.15, 0.2],
+              "color": [60, 60, 80],
+              "tolerance": 30,
+              "anchor": "center"
+            }
+          ],
+          "art": [0.25, 0.14, 0.5, 0.375],
+          "limitBreak": {
+            "first": [0.2, 1.06],
+            "step": 0.2,
+            "radius": 0.03,
+            "count": 4,
+            "lit": [[250, 200, 50]],
+            "unlit": [[150, 150, 165]],
+            "tolerance": 55
+          },
+          "anchors": {
+            "default": "top",
+            "art": "top"
+          },
+          "landmarks": [
+            {
+              "at": [0.42, 0.0, 0.33, 0.06],
+              "color": [110, 190, 70],
+              "tolerance": 40,
+              "anchor": "top",
+              "anchorX": "left"
+            },
+            {
+              "at": [0.0, 0.9, 1.0, 0.1],
+              "color": [40, 40, 50],
+              "tolerance": 40,
+              "anchor": "bottom"
+            }
+          ]
+        },
+        {
+          "kind": "factor-detail",
+          "probes": [
+            {
+              "at": [0.42, 0.008, 0.33, 0.04],
+              "color": [110, 190, 70],
+              "tolerance": 40,
+              "anchor": "top",
+              "anchorX": "left"
+            },
+            {
+              "at": [0.0, 0.902, 1.0, 0.014],
+              "color": [40, 40, 50],
+              "tolerance": 40,
+              "anchor": "bottom"
+            },
+            {
+              "at": [0.72, 0.065, 0.21, 0.015],
+              "color": [80, 140, 210],
+              "tolerance": 40,
+              "anchor": "top"
+            }
+          ],
+          "list": [0.04, 0.1, 0.92, 0.79],
+          "columns": 2,
+          "anchors": {
+            "default": "top",
+            "list": "fill"
+          },
+          "landmarks": [
+            {
+              "at": [0.42, 0.0, 0.33, 0.06],
+              "color": [110, 190, 70],
+              "tolerance": 40,
+              "anchor": "top",
+              "anchorX": "left"
+            },
+            {
+              "at": [0.0, 0.9, 1.0, 0.1],
+              "color": [40, 40, 50],
+              "tolerance": 40,
+              "anchor": "bottom"
+            }
+          ]
+        },
+        {
+          "kind": "skill-purchase",
+          "probes": [
+            {
+              "at": [0.42, 0.008, 0.33, 0.04],
+              "color": [110, 190, 70],
+              "tolerance": 40,
+              "anchor": "top",
+              "anchorX": "left"
+            },
+            {
+              "at": [0.0, 0.902, 1.0, 0.014],
+              "color": [40, 40, 50],
+              "tolerance": 40,
+              "anchor": "bottom"
+            },
+            {
+              "at": [0.72, 0.065, 0.21, 0.015],
+              "color": [240, 140, 40],
+              "tolerance": 40,
+              "anchor": "top"
+            }
+          ],
+          "anchors": {
+            "default": "top"
+          },
+          "landmarks": [
+            {
+              "at": [0.42, 0.0, 0.33, 0.06],
+              "color": [110, 190, 70],
+              "tolerance": 40,
+              "anchor": "top",
+              "anchorX": "left"
+            },
+            {
+              "at": [0.0, 0.9, 1.0, 0.1],
+              "color": [40, 40, 50],
+              "tolerance": 40,
+              "anchor": "bottom"
+            }
+          ]
+        },
+        {
+          "kind": "training-hud",
+          "probes": [
+            {
+              "at": [0.42, 0.008, 0.33, 0.035],
+              "color": [45, 70, 130],
+              "tolerance": 40
+            },
+            {
+              "at": [0.02, 0.787, 0.96, 0.01],
+              "color": [235, 120, 160],
+              "tolerance": 40
+            }
+          ],
+          "regions": {
+            "date": [0.03, 0.055, 0.42, 0.045],
+            "turns": [0.47, 0.055, 0.18, 0.045],
+            "mood": [0.7, 0.055, 0.27, 0.045],
+            "energy": [0.1, 0.12, 0.6, 0.02],
+            "stat0": [0.02, 0.808, 0.15, 0.04],
+            "stat1": [0.18, 0.808, 0.15, 0.04],
+            "stat2": [0.34, 0.808, 0.15, 0.04],
+            "stat3": [0.5, 0.808, 0.15, 0.04],
+            "stat4": [0.66, 0.808, 0.15, 0.04],
+            "pt": [0.82, 0.808, 0.16, 0.04]
+          }
+        },
+        {
+          "kind": "training-hint",
+          "probes": [
+            {
+              "at": [0.42, 0.008, 0.33, 0.035],
+              "color": [45, 70, 130],
+              "tolerance": 40
+            },
+            {
+              "at": [0.02, 0.787, 0.96, 0.01],
+              "color": [235, 120, 160],
+              "tolerance": 40
+            },
+            {
+              "at": [0.06, 0.405, 0.015, 0.06],
+              "color": [255, 232, 120],
+              "tolerance": 40
+            }
+          ],
+          "regions": {
+            "date": [0.03, 0.055, 0.42, 0.045],
+            "turns": [0.47, 0.055, 0.18, 0.045],
+            "mood": [0.7, 0.055, 0.27, 0.045],
+            "energy": [0.1, 0.12, 0.6, 0.02],
+            "stat0": [0.02, 0.808, 0.15, 0.04],
+            "stat1": [0.18, 0.808, 0.15, 0.04],
+            "stat2": [0.34, 0.808, 0.15, 0.04],
+            "stat3": [0.5, 0.808, 0.15, 0.04],
+            "stat4": [0.66, 0.808, 0.15, 0.04],
+            "pt": [0.82, 0.808, 0.16, 0.04],
+            "hint": [0.08, 0.41, 0.84, 0.05]
+          }
+        },
+        {
+          "kind": "training-event",
+          "probes": [
+            {
+              "at": [0.42, 0.008, 0.33, 0.035],
+              "color": [45, 70, 130],
+              "tolerance": 40
+            },
+            {
+              "at": [0.045, 0.185, 0.02, 0.045],
+              "color": [245, 150, 50],
+              "tolerance": 40
+            },
+            {
+              "at": [0.02, 0.3, 0.06, 0.15],
+              "color": [90, 100, 120],
+              "tolerance": 30
+            }
+          ],
+          "regions": {
+            "title": [0.09, 0.185, 0.86, 0.045],
+            "choice0": [0.12, 0.525, 0.76, 0.048],
+            "choice1": [0.12, 0.6, 0.76, 0.048],
+            "choice2": [0.12, 0.675, 0.76, 0.048],
+            "choice3": [0.12, 0.75, 0.76, 0.048],
+            "choice4": [0.12, 0.825, 0.76, 0.048]
+          }
+        },
+        {
+          "kind": "training-skills",
+          "probes": [
+            {
+              "at": [0.42, 0.008, 0.33, 0.035],
+              "color": [45, 70, 130],
+              "tolerance": 40
+            },
+            {
+              "at": [0.3, 0.055, 0.4, 0.025],
+              "color": [120, 90, 200],
+              "tolerance": 40
+            },
+            {
+              "at": [0.0, 0.902, 1.0, 0.014],
+              "color": [60, 50, 110],
+              "tolerance": 40
+            }
+          ],
+          "list": [0.03, 0.1, 0.94, 0.79],
+          "regions": {
+            "row0.name": [0.07, 0.12, 0.55, 0.04],
+            "row0.lv": [0.07, 0.16, 0.25, 0.03],
+            "row0.cost": [0.75, 0.13, 0.18, 0.045],
+            "row1.name": [0.07, 0.22, 0.55, 0.04]
+          }
+        },
+        {
+          "kind": "training-start",
+          "probes": [
+            {
+              "at": [0.42, 0.008, 0.33, 0.035],
+              "color": [45, 70, 130],
+              "tolerance": 40
+            },
+            {
+              "at": [0.3, 0.055, 0.4, 0.025],
+              "color": [60, 170, 170],
+              "tolerance": 40
+            },
+            {
+              "at": [0.0, 0.33, 0.04, 0.2],
+              "color": [230, 236, 242],
+              "tolerance": 30
+            }
+          ],
+          "regions": {
+            "trainee": [0.32, 0.11, 0.36, 0.2025],
+            "support0": [0.06, 0.36, 0.25, 0.1875],
+            "support1": [0.375, 0.36, 0.25, 0.1875],
+            "support2": [0.69, 0.36, 0.25, 0.1875],
+            "support3": [0.06, 0.57, 0.25, 0.1875],
+            "support4": [0.375, 0.57, 0.25, 0.1875],
+            "support5": [0.69, 0.57, 0.25, 0.1875],
+            "parent0": [0.25, 0.8, 0.16, 0.09],
+            "parent1": [0.59, 0.8, 0.16, 0.09]
+          }
+        }
+      ],
+      "adapt": {
+        "min": 0.4,
+        "max": 1.0
+      }
+    }
+  ]
+}

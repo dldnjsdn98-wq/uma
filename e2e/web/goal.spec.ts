@@ -79,3 +79,23 @@ test('온존 극한 모드를 켜면 필요 회복이 줄어든다', async ({ pa
   await page.getByRole('switch', { name: '온존 극한 모드' }).click();
   await expect(stat).toContainText('2.3');
 });
+
+test('보유 카드 중 목표에 맞는 육성 우마무스메를 추천한다', async ({ page }) => {
+  // 보유 등록(스페셜 위크 의상 하나)
+  await page.goto('./#/collection/cards');
+  await page.getByRole('searchbox', { name: '이름, 의상, ID 검색' }).fill('스페셜위크');
+  const first = page.getByTestId('card-grid').getByRole('button').first();
+  await first.click();
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+
+  await page.goto('./#/goal');
+  await page.getByRole('button', { name: '새 목표' }).first().click();
+  const dialog = page.getByRole('dialog', { name: '새 목표' });
+  await dialog.getByLabel('대회').selectOption('cm39');
+  const chips = dialog.getByTestId('runner-suggestion');
+  await expect(chips.first()).toBeVisible();
+  await chips.first().getByRole('button').click();
+  await expect(dialog.getByTestId('runner-picker').locator('.uma-strong')).toContainText(
+    '스페셜 위크',
+  );
+});

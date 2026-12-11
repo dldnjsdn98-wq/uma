@@ -171,7 +171,7 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
       })());
     merge(cand, g);
     if (layout.limitBreak) {
-      const [read] = await ctx.analyzer.limitBreaks(info.id, [art], layout.limitBreak, 0.03);
+      const [read] = await ctx.analyzer.limitBreaks(info.id, [art], layout.limitBreak, 0.08);
       // 상세 화면은 크고 또렷하므로 두 표
       if (read && read.value !== null) cand.lbVotes.push(read.value, read.value);
       while (cand.lbVotes.length > MAX_LB_VOTES) cand.lbVotes.shift();
@@ -232,8 +232,17 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
             c.lbVotes.length < MAX_LB_VOTES,
         );
         if (visible.length) {
+          // 카드는 열 격자에 놓인다: 대조 중심의 가로 오차(실기기에서 카드 폭의 10% 안팎)를 열 가운데로 맞춘다
+          const cols = layout.columns;
+          const snapX = (x: number) => {
+            if (!cols) return x;
+            const pitch = list.width / cols;
+            const i = Math.min(cols - 1, Math.max(0, Math.floor((x - list.x) / pitch)));
+            const cx = list.x + (i + 0.5) * pitch;
+            return Math.abs(cx - x) <= pitch * 0.25 ? cx : x;
+          };
           const arts = visible.map((c) => ({
-            x: c.x - tw / 2,
+            x: snapX(c.x) - tw / 2,
             y: list.y + (c.y - offset) - half,
             width: tw,
             height: th,

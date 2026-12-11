@@ -3,6 +3,7 @@ import { createDataClient, fetchFromBaseUrl, findCourse, type DataClient } from 
 import { DATA_BASE } from '@uma/runtime';
 import { buildSkillIndex, type SkillIndex } from '@uma/domain/skills';
 import { targetCourseKey, type GoalData } from '@uma/domain/goal';
+import { guideItems } from '@uma/domain/guides';
 import type { Competition, CoursesIndex, GuideFile, SkillDetail } from '@uma/schema/data';
 import type { Goal } from '@uma/schema/goal';
 
@@ -107,4 +108,15 @@ export async function goalGuides(goal: Goal): Promise<GuideFile[]> {
   return data()
     .guides(goal.target.competitionId)
     .catch(() => []);
+}
+
+/** 목표 공략(같은 대회·각질)에 주자로 나오는 카드 id(보유 주자 추천용). 대회 목표가 아니면 빈 목록 */
+export async function guideRunnerIds(goal: Pick<Goal, 'target' | 'pace'>): Promise<string[]> {
+  if (goal.target.kind !== 'competition') return [];
+  const files = await data()
+    .guides(goal.target.competitionId)
+    .catch(() => []);
+  return guideItems(files)
+    .filter((i) => i.group.pace === goal.pace && i.runner)
+    .map((i) => i.runner!.cardId);
 }

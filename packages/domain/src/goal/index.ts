@@ -57,6 +57,7 @@ export * from './balance.ts';
 export * from './course.ts';
 export * from './valuators.ts';
 export * from './zones.ts';
+export * from './runner.ts';
 
 /** 목표 계산에 쓰는 스킬(SkillEntry가 이 모양을 따른다) */
 export type GoalSkill = JudgeableSkill &

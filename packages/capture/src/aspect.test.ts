@@ -7,9 +7,11 @@ import { describe, expect, it } from 'vitest';
 import type { RgbaPixels, ScreenKind } from '@uma/schema/capture';
 import { createFrameAnalyzer, resolveProfile, type FeatureMatcher } from '@uma/vision';
 import { chrome, fillA, listWindow } from '../../../fixtures/capture/screens.mjs';
-import { loadScreenProfiles } from './profiles.ts';
+import synthetic from '../../../fixtures/capture/synthetic-profiles.json' with { type: 'json' };
+import { loadPhoneProfiles, loadScreenProfiles, mergeProfiles } from './profiles.ts';
 
-const profiles = loadScreenProfiles();
+/** 합성 화면 전용 프로필(+ 폰 프로필 예외): 기준점 모델 자체를 합성 틀로 본다. 앱 기본 프로필은 실기기 보정값 */
+const profiles = mergeProfiles(loadScreenProfiles(synthetic), loadPhoneProfiles());
 const matcher: FeatureMatcher = {
   match: async () => ({ groups: [], scale: 1, keypoints: 0 }),
   dispose() {},
