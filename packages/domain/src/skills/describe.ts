@@ -195,6 +195,8 @@ export function describeCondition(expr: string): string[] {
 export interface SkillGroupText {
   effects: EffectLine[];
   duration: DurationText;
+  /** 재발동 간격(거리 보정). 원본에 없으면 null */
+  cooldown: DurationText | null;
   precondition: string[] | null;
   condition: string[];
   raw: { precondition: string; condition: string };
@@ -205,6 +207,7 @@ export function describeSkillGroups(detail: SkillDetail, distance?: number): Ski
   return detail.groups.map((g) => ({
     effects: g.effects.map(describeEffect),
     duration: describeDuration(g.baseTime, distance),
+    cooldown: g.cooldown != null && g.cooldown > 0 ? describeDuration(g.cooldown, distance) : null,
     precondition: g.precondition ? describeCondition(g.precondition) : null,
     condition: describeCondition(g.condition),
     raw: { precondition: g.precondition, condition: g.condition },

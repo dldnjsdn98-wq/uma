@@ -69,5 +69,5 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - 백업 화면은 설정 화면의 "백업" 섹션(`features/shell/src/BackupSection.tsx`). 가져오기는 풀기 → 영역별 확인 대화상자(이 앱에 없는 영역은 "이 앱에 없음") → 교체. 부분 내보내기는 "영역 고르기"에서 끈다.
 - 자동 백업 설정은 새 store `shell.backup`(자동 여부·주기 매일/매주·보관 개수·마지막 시각). 기기마다 달라 백업에 넣지 않는다. 파일 이름 `인자공방-자동백업-YYYY-MM-DD.zip`(KST), 같은 날은 덮어쓰고, 보관 개수를 넘는 자동 백업만 지운다(직접 만든 ZIP은 그대로).
 - ZIP: `fflate`. 내보내기는 스트리밍(`Zip` + `ZipPassThrough`로 사진은 압축 없이), 가져오기는 `unzipSync`(선언 크기로 한도 검사).
-- 별칭은 현행의 세 개(수스즈·터보·크로노)만 카드 id 기준으로 옮겼다.
+- 별칭은 현행의 세 개(수스즈·터보·크로노)만 카드 id 기준으로 옮겼다. 후속(COL-05, T18 재점검): `cardAliases(id)`·`CARD_ALIASES`를 selectors로 공개하고 목표 RunnerPicker, 가계도 NodeDrawer·RentalDialog·고급 주자, 육성 DeckDialog의 keywords에 넣었다(training에 collection 의존 추가).
 - 보유 화면이 첫 메뉴(order 20)가 되어 앱 첫 화면이 `#/collection`이 됐다. E2E 셸 테스트의 첫 화면 기대값을 고쳤다.

@@ -101,3 +101,15 @@ describe('collection 기능', () => {
     expect(ownership.supportLB('30001')).toBe(4);
   });
 });
+
+describe('별명 공개(COL-05)', () => {
+  it('cardAliases: Picker keywords에 더하면 별명으로 찾는다', async () => {
+    const { matchText } = await import('@uma/core');
+    const { cardAliases, CARD_ALIASES } = await import('./selectors.ts');
+    expect(cardAliases('100202')).toEqual(CARD_ALIASES['100202']);
+    expect(cardAliases('nope')).toEqual([]);
+    const keywords = ['サイレンススズカ', '100202', ...cardAliases('100202')];
+    expect(matchText('수스즈', ['사일런스 스즈카 [수영복]', ...keywords])).toBe(true);
+    expect(matchText('ㅌㅂ', ['트윈 터보', ...cardAliases('106601')])).toBe(true);
+  });
+});

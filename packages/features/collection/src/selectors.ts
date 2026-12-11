@@ -7,6 +7,7 @@ import type { LimitBreak } from '@uma/schema';
 import { persisted } from '@uma/runtime';
 import { collectionData, loadCollectionData } from './data.ts';
 import { levelOf, SSR } from './ownership.ts';
+import { CARD_ALIASES } from './search.ts';
 import { ownershipStore } from './store.ts';
 
 const store = persisted(ownershipStore);
@@ -65,3 +66,14 @@ export const ownership = {
     return { cards: cardSet.value, ssr: ssrMap.value };
   },
 };
+
+/** 육성 카드 별명 표(COL-05): 카드 id → 별명. 보유 검색과 같은 표 */
+export { CARD_ALIASES };
+
+/**
+ * 카드 별명(수스즈·터보 등). Picker의 keywords에 더해 쓴다:
+ * `keywords: [c.nameJa, c.id, ...cardAliases(c.id)]`. 없으면 빈 배열(순수 함수, 시그널 아님)
+ */
+export function cardAliases(id: string): readonly string[] {
+  return CARD_ALIASES[String(id)] ?? [];
+}
