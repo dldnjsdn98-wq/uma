@@ -381,6 +381,8 @@ describe('goalSkillValues', () => {
     );
     const eligible = (id: string) => index.byId(id)!.factorEligible;
     expect(priorityTargets(['g', 'x', 'w'], index, eligible)).toEqual(['w', 'x']);
+    // 인덱스에 없는 id는 건너뛴다
+    expect(priorityTargets(['nope', 'x'], index, eligible)).toEqual(['x']);
   });
 
   it('수완가(스킬 Pt 할인)면 금색 구입 비용 비율만큼 더 넘긴다', () => {

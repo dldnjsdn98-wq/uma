@@ -10,6 +10,7 @@ import {
   extraCandidates,
   factorBenefit,
   factorEligible,
+  priorityTargets,
   type AcquireRoute,
   type ExtraCandidate,
   type FactorBenefit,
@@ -79,7 +80,12 @@ export function computeDesign(ctx: DesignContext): Design {
   const targetSkills = state.plan && state.plan.cardId === id ? state.plan.targetSkills : [];
   const main = mainRoutes(ctx);
   const found = guideTargetsFor(data.guides, profile.goal);
-  const guide = found?.prioritizedSkillIds.length ? found : null;
+  // 우선순위 중 흰 인자로 남길 수 있는 스킬이 하나도 없으면 목표 점수 기준을 쓴다
+  const guide =
+    found &&
+    priorityTargets(found.prioritizedSkillIds, data.index, factorEligible(data.index)).length
+      ? found
+      : null;
   const result = designFactorDeck(
     {
       supports: data.catalog.supports,
