@@ -103,7 +103,7 @@
 | GDE-03 | 주자 프로필 전환 | guides/actions, deck/actions | ✅ | 목표 전환으로 대체. 덱이 비면 첫 본육성 프리셋 적용(미보유는 첫 장만 대여 칸): `deck.designFor`의 `mainDeck` 제안(T08 후속) |
 | SKL-01 | 대회·주자 설정 | skills/RacePanel | ✅ | |
 | SKL-02 | 스킬 목록 | skills/SkillsPage, domain/conditions | ✅ | |
-| SKL-03 | 북마크 / 필수 지정 | skills/store | 🟡 | 주자·목표별 분리 없음 → 후속(큼) |
+| SKL-03 | 북마크 / 필수 지정 | skills/store, marks | ✅ | 목표별 분리: 필수 = 목표의 adjustments.required(intent `goal.setSkillRequired`), 북마크 = 목표별(copy-on-write). 목표 없으면 기본 세트 — T05 후속 |
 | SKL-04 | 스킬 상세 | skills/SkillDrawer | ✅ | 재발동 간격(`SkillDetail.groups[].cooldown`, 거리 보정)·출처 링크(데이터 출처, 금지 시 공식 안내) — T05 후속 |
 | SKL-05 | 인자 도감 | skills/FactorsTab | ✅ | |
 
@@ -182,7 +182,7 @@ T09 조사(총괄 전달): 스킬 2,220개 중 한국어 이름이 없는 것 �
 | ~~DECK-07~~ | T07 | ~~대회 금지·조건 불일치·고유/상위 상태를 따로 표시~~ 완료(T07 결정 16) | S |
 | DECK-10 | T07 | 비교 범위 "필수(충돌 포함)"·"별도 획득 경로" | M |
 | GDE-03 | T08(+T07) | 덱이 비면 첫 본육성 프리셋 적용(미보유는 첫 장만 대여 칸) — ✅ 반영(`deck.designFor` mainDeck) | S |
-| SKL-03 | T05(+T06) | 북마크·필수를 주자·목표별로 분리 | L |
+| SKL-03 | T05(+T06) | 북마크·필수를 주자·목표별로 분리 | L (처리: T05 후속) |
 | SKL-04 | T05(+T01) | 재발동 간격(스키마 추가)·출처 링크 | M (처리: T05 후속) |
 | FAC-09 | T12 | ✅ 해결(T12 후속): 11분류·히든 열, 마장 유효/제외/확인 집계, 통과 개체만 보기 | M |
 | FUT-02 | T14(+T01) | PVP 수입원 분류(스키마·데이터·라벨) | S |

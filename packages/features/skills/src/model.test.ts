@@ -143,7 +143,7 @@ describe('현재 목표(T06) 연동', () => {
   it('목표를 바꾸면 판정이 바로 바뀐다(GOAL 완료 기준 4)', () => {
     const verdict = (g: ReturnType<typeof profile>, id: string) => {
       const race = activeRace(prefs(), left, '2026-11-15', g)!;
-      return buildRows(index, race, prefs()).find((r) => r.id === id)!.judgement.verdict;
+      return buildRows(index, race, prefs().base).find((r) => r.id === id)!.judgement.verdict;
     };
     const rightTurn = profile('a', '2');
     const leftTurn = profile('left', '2');
@@ -158,7 +158,7 @@ describe('현재 목표(T06) 연동', () => {
 
 describe('목록', () => {
   const race = activeRace(prefs(), comps, '2026-11-15')!;
-  const rows = buildRows(index, race, prefs({ bookmarks: ['2'], required: ['3'] }));
+  const rows = buildRows(index, race, { bookmarks: ['2'], required: ['3'] });
 
   it('판정·표시 플래그', () => {
     const by = (id: string) => rows.find((r) => r.id === id)!;
