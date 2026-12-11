@@ -13,7 +13,7 @@
 | `src/recognize/`       | 사진 인식(별 줄·금색 성분·카드 색·이름 이진화, 이름 칸을 쌓아 한 번에 OCR). `./recognize`로도 내보낸다(정확도 검증 `tools/vision-check` 전용) |
 | `src/*.tsx`            | 목록(목표 점수순·비교·기준·백업), 편집기(사진·인자 칩·점수), 칩 수정                                                                          |
 
-- 계산은 `@uma/domain/factors`(사전·파싱·판정·목표 점수), 대회·각질은 현재 목표(`activeGoalProfile`).
+- 계산은 `@uma/domain/factors`(사전·파싱·판정·목표 점수), 대회·각질은 현재 목표(`activeGoalProfile`). 능력치 비중은 목표에 맞는 공략의 목표 스탯(`domain/guides`의 `guideTargetsFor` + `client.guides(eventId)`, feature-guides는 import하지 않음), 없으면 코스 추정.
 - 사진: 개체 `factors:<id>`, 임시 입력 `factors:draft`, 편집 중 새 사진 `factors:edit`. 개체를 지우거나 사진을 빼면 release한다.
 - 영수증 왕복: `receipts.openWithImages`가 있을 때만 버튼이 보인다. 보내기 전 임시 입력에 저장하고, 결과 합성본을 임시 입력에 붙여 `#/factors/draft`로 돌아온다.
 - 인자 도감은 스킬 화면의 인자 탭(`#/skills/factors`, T05)을 쓴다.

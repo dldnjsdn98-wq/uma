@@ -8,7 +8,7 @@ import {
   type GoalScore,
 } from '@uma/domain/factors';
 import type { FactorCriteria, FactorIndividual } from '@uma/schema/factors';
-import type { GoalProfile } from '@uma/schema/goal';
+import type { GoalProfile, StatKeyName } from '@uma/schema/goal';
 import type { FactorSort } from './store.ts';
 
 export interface ScoredIndividual {
@@ -18,11 +18,15 @@ export interface ScoredIndividual {
   score: GoalScore | null;
 }
 
+/** 공략 목표 스탯(GuideTargets.stats). null = 공략 없음(코스 추정) */
+type GuideStats = Partial<Record<StatKeyName, number | null>> | null;
+
 export function scoreIndividual(
   individual: FactorIndividual,
   catalog: FactorCatalog,
   profile: GoalProfile | null,
   criteria: FactorCriteria,
+  guideStats: GuideStats = null,
 ): ScoredIndividual {
   const evaluation = evaluateIndividual(individual, {
     catalog,
@@ -32,15 +36,17 @@ export function scoreIndividual(
   return {
     individual,
     evaluation,
-    score: profile ? goalScore(evaluation.rows, profile, catalog) : null,
+    score: profile ? goalScore(evaluation.rows, profile, catalog, { guideStats }) : null,
   };
 }
 
+/** guideStats: 목표에 맞는 공략의 목표 스탯(없으면 코스 추정) */
 export function scoreAll(
   list: readonly FactorIndividual[],
   catalog: FactorCatalog,
   profile: GoalProfile | null,
   criteria: FactorCriteria,
+  guideStats: GuideStats = null,
 ): ScoredIndividual[] {
   const ctx = factorContextFromProfile(profile);
   return list.map((individual) => {
@@ -48,7 +54,7 @@ export function scoreAll(
     return {
       individual,
       evaluation,
-      score: profile ? goalScore(evaluation.rows, profile, catalog) : null,
+      score: profile ? goalScore(evaluation.rows, profile, catalog, { guideStats }) : null,
     };
   });
 }
