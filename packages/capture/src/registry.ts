@@ -34,6 +34,10 @@ export interface RecognizerContext {
   ocr: OcrEngine | null;
   signal: AbortSignal;
   options: RecognizerOptions;
+  /**
+   * 진단 로그 한 줄(선택, 진단을 켰을 때만): 숫자와 id만 넣는다(그림·픽셀 금지). 파이프라인이 프레임당 줄 수를 제한한다.
+   */
+  debug?: (line: string) => void;
 }
 
 export interface ScreenRecognizer {

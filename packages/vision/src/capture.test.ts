@@ -160,13 +160,17 @@ describe('estimateScroll', () => {
       scrollSample(a, { x: 0, y: 0, width: 240, height: 300 }),
       scrollSample(b, { x: 0, y: 0, width: 240, height: 300 }),
     );
-    expect(r).toMatchObject({ dy: 60, ok: true });
+    // 소수 자리까지 추정한다(표본 1px보다 작은 오차)
+    expect(r.ok).toBe(true);
+    expect(Math.abs(r.dy - 60)).toBeLessThan(0.25);
     expect(
-      estimateScroll(
-        scrollSample(b, { x: 0, y: 0, width: 240, height: 300 }),
-        scrollSample(a, { x: 0, y: 0, width: 240, height: 300 }),
-      ).dy,
-    ).toBe(-60);
+      Math.abs(
+        estimateScroll(
+          scrollSample(b, { x: 0, y: 0, width: 240, height: 300 }),
+          scrollSample(a, { x: 0, y: 0, width: 240, height: 300 }),
+        ).dy + 60,
+      ),
+    ).toBeLessThan(0.25);
     expect(
       estimateScroll(
         scrollSample(a, { x: 0, y: 0, width: 240, height: 300 }),
