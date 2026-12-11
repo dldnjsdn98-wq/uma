@@ -49,10 +49,14 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 ## 열린 질문
 
-- **사용자 확인 대기**(병합을 막지 않음, 총괄이 모아서 묻는다): 목표 적합 점수의 분야 가중치(목표 스킬 45·적성 25·능력치 15·고유 15)와 포화 기준. 지금 값이 기본값이고, 바꿀 값은 `packages/domain/src/factors/score.ts` 맨 위 상수(`SCORE_WEIGHTS`, `SCORE_TUNING`)에 모여 있다. 근거는 예시 리포트 `docs/tasks/T12-score-report.md`
+- 실제 공략 데이터에 목표 스탯이 채워지면 예시 리포트의 공략 표를 실제 값으로 다시 만든다
 - 실제 게임 캡처로 OCR 정확도표를 다시 만들기(지금은 합성 fixture)
 
 ## 결정 기록
+
+- **능력치 = 공략 목표 스탯 우선(총괄 지시, T08 GuideFile v3 뒤)**: 목표에 맞는 공략(`domain/guides`의 `guideTargetsFor(guides, goal)`, 대회 목표·같은 각질·주자 우선)이 목표 스탯을 정했으면 청인자·각성(능력치) 비중 = 목표 스탯 ÷ 가장 큰 목표 스탯, 공략이 정하지 않은 스탯은 코스 추정 비중(÷ 가장 큰 비중)으로 채운다. 공략이 없거나 목표 스탯이 없으면 지금처럼 코스 추정(`statWeightsFor`). `goalScore(..., { guideStats })`, 결과에 `statSource`·`statWeights`. 공략은 feature-guides를 import하지 않고 `@uma/data`의 `client.guides(eventId)`로 대회별 한 번 읽는다(실패하면 코스 추정). 화면은 능력치 막대 이름이 "능력치(공략)"으로 바뀐다. 지금 실제 공략에는 목표 스탯이 없어 리포트는 가상 공략으로 보였다
+
+- **사용자 검토(2026-12-11, 총괄 전달)**: 예시 순서(고급 부모 > 균형형 > 스킬 몰빵 > 적성만 > 엉뚱) 승인. 흰 인자를 더 강하게 → `SCORE_WEIGHTS` 45/25/15/15 → **55/20/15/10**. 흰 스킬이 금방 포화되지 않게 → `SCORE_TUNING.skillTopN` 4 → **6**(N = 4~20 측정표는 `T12-score-report.md`. N을 키우면 많은 흰 스킬의 추가 가치가 커지지만 절대값이 줄고, N = 20에서 스킬 몰빵이 적성만보다 낮아진다. 6은 스킬 몰빵이 검토 전보다 오르고 10종/4종 비가 1.29 → 1.41로 늘며 순서를 지키는 값). 점수: 균형형 66 → 57, 스킬 몰빵 42 → 45, 적성만 34 → 30, 엉뚱 5 → 5, 고급 부모 84 → 75. 측정용으로 `goalScore(rows, profile, catalog, { weights?, tuning? })` 선택 인자를 더했다(기본은 상수)
 
 - **계약 변경(총괄 승인)**: `@uma/schema/factors` 신설(`FactorEntry`·`FactorEntryInput`·`FactorIndividual`·`FactorCriteria`·`FactorCategory`·`FACTOR_TONE`). `factors.addIndividual` payload를 `{ images?, factors?: FactorEntryInput[], source, name? }`로 확정. 분류 코드 청·적·녹은 디자인 토큰 이름(`stat`·`aptitude`·`unique`), 흰 인자 세부 분류의 색은 `skill`(흰색)
 - 판정 엔진은 현행 factor-engine 규칙 그대로 옮겼다. 대회·각질은 사용자 선택 대신 현재 목표(GoalProfile)를 쓰고, 목표가 없으면 모든 조건 미확인 + "확인 필요". 레이스·직접 입력 목표는 확정 조건으로 본다. 직접 입력 대회(customEvent)는 목표의 직접 입력으로 옮겼다

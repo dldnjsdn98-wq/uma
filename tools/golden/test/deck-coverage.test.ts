@@ -8,11 +8,20 @@
  */
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DECK_CORE, designFactorDeck, type Weighting } from '@uma/domain/deck';
+import {
+  DECK_CORE,
+  designFactorDeck,
+  factorEligible,
+  priorityTargets,
+  type Weighting,
+} from '@uma/domain/deck';
+import { guideTargetsFor } from '@uma/domain/guides';
 import { buildGoalProfile } from '@uma/domain/goal';
 import { buildSkillIndex } from '@uma/domain/skills';
 import type { LimitBreak } from '@uma/schema';
 import type {
+  GuideFile,
+  GuidesManifest,
   CourseFile,
   MarginsFile,
   SupportPerformanceFile,
@@ -143,6 +152,69 @@ function run(): Row[] {
   });
 }
 
+const guides = readJson<GuidesManifest>('packages/data/generated/guides/manifest.json').items.map(
+  (e) => readJson<GuideFile>(`packages/data/generated/guides/${e.key}.json`),
+);
+
+interface GuideRow {
+  goal: string;
+  guideKey: string;
+  targets: number;
+  /** 공략 우선순위로 설계한 덱이 공략 대상을 덮는 수 */
+  withGuide: number;
+  /** 목표 점수 기준 덱이 같은 공략 대상을 덮는 수 */
+  withScore: number;
+  /** 공략 상위 10개 중 덮는 수 */
+  top10Guide: number;
+  top10Score: number;
+}
+
+/** 공략이 있는 목표: 공략 대상(우선순위 → 흰 인자 대상)을 공략 기준 / 목표 점수 기준 덱이 덮는 수 */
+function runGuides(): GuideRow[] {
+  const eligible = factorEligible(index);
+  return GOALS.flatMap(([id, pace]) => {
+    const profile = profileFor(id, pace);
+    const t = guideTargetsFor(guides, profile.goal);
+    if (!t?.prioritizedSkillIds.length) return [];
+    const targets = priorityTargets(t.prioritizedSkillIds, index, eligible).slice(0, DECK_CORE.top);
+    const top10 = targets.slice(0, 10);
+    let withGuide = 0;
+    let withScore = 0;
+    let top10Guide = 0;
+    let top10Score = 0;
+    for (const owned of scenarios) {
+      const base = {
+        supports,
+        performance,
+        index,
+        basis: 'mine' as const,
+        ownership: ownershipOf(owned),
+      };
+      const g = designFactorDeck(
+        { ...base, guidePriority: t.prioritizedSkillIds },
+        profile,
+      ).covered;
+      const sc = designFactorDeck(base, profile).covered;
+      withGuide += targets.filter((x) => g.has(x)).length;
+      withScore += targets.filter((x) => sc.has(x)).length;
+      top10Guide += top10.filter((x) => g.has(x)).length;
+      top10Score += top10.filter((x) => sc.has(x)).length;
+    }
+    const n = scenarios.length;
+    return [
+      {
+        goal: `${profile.race.name} · 각질 ${pace}`,
+        guideKey: t.guideKey,
+        targets: targets.length,
+        withGuide: withGuide / n,
+        withScore: withScore / n,
+        top10Guide: top10Guide / n,
+        top10Score: top10Score / n,
+      },
+    ];
+  });
+}
+
 describe('목표 핵심 스킬 확보율', () => {
   const rows = run();
 
@@ -150,6 +222,16 @@ describe('목표 핵심 스킬 확보율', () => {
     for (const r of rows) {
       expect(r.after.targets, r.goal).toBeGreaterThan(0);
       expect(r.after.ratio, r.goal).toBeGreaterThanOrEqual(r.fixed.ratio - 1e-9); // 같은 확보율의 평균 부동소수 오차 허용;
+    }
+  });
+
+  const guideRows = runGuides();
+
+  it('공략이 있으면 공략 기준 덱이 목표 점수 기준 덱보다 공략 대상을 덜 덮지 않는다', () => {
+    expect(guideRows.length).toBeGreaterThan(0);
+    for (const r of guideRows) {
+      expect(r.withGuide, r.goal).toBeGreaterThanOrEqual(r.withScore - 1e-9);
+      expect(r.top10Guide, r.goal).toBeGreaterThanOrEqual(r.top10Score - 1e-9);
     }
   });
 
@@ -187,6 +269,17 @@ describe('목표 핵심 스킬 확보율', () => {
             `| ${r.goal} | ${cell(r.before)} | ${cell(r.after)} | ${cell(r.shrewd)} | ${cell(r.fixed)} |`,
         ),
         `| **평균** | ${cell(meanStat('before'))} | ${cell(meanStat('after'))} | ${cell(meanStat('shrewd'))} | ${cell(meanStat('fixed'))} |`,
+        '',
+        '## 공략이 있는 목표',
+        '',
+        '목표에 맞는 공략(같은 대회·각질)의 스킬 우선순위가 있으면 그 목록(흰 인자 대상으로 바꾼 것)이 덱 대상이 된다. 칸 = 덱이 덮는 공략 대상 수(16세트 평균).',
+        '',
+        '| 목표 | 공략 | 공략 대상 | 공략 기준 덱 | 목표 점수 기준 덱 | 상위 10개: 공략 기준 / 목표 점수 기준 |',
+        '|---|---|---:|---:|---:|---:|',
+        ...guideRows.map(
+          (r) =>
+            `| ${r.goal} | ${r.guideKey} | ${r.targets} | ${n1(r.withGuide)} | ${n1(r.withScore)} | ${n1(r.top10Guide)} / ${n1(r.top10Score)} |`,
+        ),
         '',
       ];
       writeFileSync(

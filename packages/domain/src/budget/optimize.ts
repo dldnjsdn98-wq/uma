@@ -1,8 +1,9 @@
 /**
- * 포인트 배분(SPB-05): 우선순위 단계 ① 필수 → ② 균형 충족 → ③ 가치 합 최대.
+ * 포인트 배분(SPB-05): 우선순위 단계 ① 필수 → ② 균형 충족 → ③ 공략 우선순위 → ④ 가치 합 최대.
  *
  * 같은 계열에서 하나만 고르는 배낭(multiple-choice knapsack) DP다(탐욕법 아님).
  * - 균형을 끄면 상태 = 사용 Pt 하나이고 현행 optimizePurchases와 같은 결과를 낸다(골든 대조).
+ * - 공략 우선순위를 주면 균형 다음 기준으로, 앞 순위 스킬을 뒤 순위 전부보다 먼저 산다(사전식).
  * - 균형을 켜면 상태에 회복량(0.5% 단위)·종반 가속 개수를 목표치까지 더해,
  *   목표를 채우는 조합 중 가치가 가장 큰 것을 고른다. 채울 수 없으면 가치 최대 조합과 경고를 낸다.
  */
@@ -37,8 +38,8 @@ export type OptimizeError =
   | { code: 'required-same-family'; group: string }
   | { code: 'infeasible' };
 
-/** 고른 이유: 필수 / 균형(회복·가속) / 가치 */
-export type PickReason = 'required' | 'recovery' | 'acceleration' | 'value';
+/** 고른 이유: 필수 / 균형(회복·가속) / 공략 우선순위 / 가치 */
+export type PickReason = 'required' | 'recovery' | 'acceleration' | 'guide' | 'value';
 
 export interface BalanceStatus {
   kind: 'recovery' | 'acceleration';
@@ -67,6 +68,8 @@ export type OptimizeResult<T extends OptimizeItem> =
   OptimizeSuccess<T> | { ok: false; error: OptimizeError };
 
 interface State<T> {
+  /** 공략 우선순위 점수(높은 순위일수록 큰 2의 거듭제곱 합) */
+  prio: number;
   value: number;
   items: T[];
 }
@@ -74,11 +77,26 @@ interface State<T> {
 /** 회복량 단위: 0.5% */
 const healUnits = (pct: number) => Math.floor(pct * 2 + 1e-9);
 
+/** 공략 우선순위로 볼 최대 개수(2의 거듭제곱 합이 double 정수 범위 안에 들도록) */
+export const MAX_PRIORITY = 50;
+
+/**
+ * 우선순위 점수: 순위 r(0부터)에 2^(n-1-r). 앞 순위 하나가 뒤 순위 전부보다 크므로
+ * 점수 비교 = 우선순위 순서대로의 사전식 비교다.
+ */
+function priorityWeights(priority: readonly string[]): Map<string, number> {
+  const list = [...new Set(priority)].slice(0, MAX_PRIORITY);
+  return new Map(list.map((id, r) => [id, 2 ** (list.length - 1 - r)]));
+}
+
 export function optimizeBudget<T extends OptimizeItem>(
   rows: readonly T[],
   points: number,
   balance: BalanceTargets | null = null,
+  /** 공략 우선순위(스킬 id, 앞이 높음). 균형 다음, 가치 합보다 먼저 본다. 비우면 가치만 */
+  priority: readonly string[] = [],
 ): OptimizeResult<T> {
+  const weights = priorityWeights(priority);
   if (!Number.isInteger(points) || points < 0 || points > MAX_POINTS)
     return { ok: false, error: { code: 'invalid-points', points } };
   const badRequired = rows.find((r) => r.required && r.reason);
@@ -132,7 +150,7 @@ export function optimizeBudget<T extends OptimizeItem>(
     return { cost: (rest - rec) / R, rec, acc };
   };
 
-  let dp = new Map<number, State<T>>([[0, { value: 0, items: [] }]]);
+  let dp = new Map<number, State<T>>([[0, { prio: 0, value: 0, items: [] }]]);
   for (const [group, list] of groups) {
     const must = list.filter((r) => r.required);
     if (must.length > 1) return { ok: false, error: { code: 'required-same-family', group } };
@@ -147,9 +165,10 @@ export function optimizeBudget<T extends OptimizeItem>(
         const acc = Math.min(accNeed, s.acc + (row?.lateAccel ? 1 : 0));
         const k = tracked ? keyOf(c, rec, acc) : c;
         const value = entry.value + (row?.value ?? 0);
+        const prio = entry.prio + (row ? (weights.get(row.id) ?? 0) : 0);
         const prev = next.get(k);
-        if (!prev || prev.value < value)
-          next.set(k, { value, items: row ? [...entry.items, row] : entry.items });
+        if (!prev || prev.prio < prio || (prev.prio === prio && prev.value < value))
+          next.set(k, { prio, value, items: row ? [...entry.items, row] : entry.items });
       }
     }
     dp = next;
@@ -162,7 +181,9 @@ export function optimizeBudget<T extends OptimizeItem>(
   }));
   const feasible = all.filter((x) => x.rec >= recNeed && x.acc >= accNeed);
   const pool = feasible.length ? feasible : all;
-  const best = [...pool].sort((a, b) => b.st.value - a.st.value || a.cost - b.cost)[0]!;
+  const best = [...pool].sort(
+    (a, b) => b.st.prio - a.st.prio || b.st.value - a.st.value || a.cost - b.cost,
+  )[0]!;
   const items = best.st.items;
 
   const status: BalanceStatus[] = [];
@@ -197,6 +218,7 @@ export function optimizeBudget<T extends OptimizeItem>(
       why[k] = 'recovery';
     else if (accNeed > 0 && r.lateAccel && accTotal - 1 < balance!.acceleration!.minCount)
       why[k] = 'acceleration';
+    else if (weights.has(r.id)) why[k] = 'guide';
     else why[k] = 'value';
   }
   return {

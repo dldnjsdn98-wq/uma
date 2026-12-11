@@ -4,7 +4,13 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact
 import { buildCatalogView } from '@uma/data';
 import { buildSkillIndex } from '@uma/domain/skills';
 import { initRuntime, intents, startFeatures } from '@uma/runtime';
-import type { Card, Support, SupportPerformanceSlim, SkillIndexItem } from '@uma/schema/data';
+import type {
+  Card,
+  GuideFile,
+  Support,
+  SupportPerformanceSlim,
+  SkillIndexItem,
+} from '@uma/schema/data';
 import type { GoalProfile, SkillValuation } from '@uma/schema/goal';
 import { createMemoryBackend, createStorage, migrateValue } from '@uma/storage';
 import deck from './index.ts';
@@ -106,6 +112,7 @@ const data: DeckData = {
   }),
   index: buildSkillIndex(file(['1', '2', '3', '4'].map(skill))),
   performance: supports.map((s) => perf(s.id)),
+  guides: [],
 };
 const valuation = (
   skillId: string,
@@ -196,6 +203,42 @@ describe('계산(model)', () => {
     const status = Object.fromEntries(d.coverage.targets.map((t) => [t.skillId, t.status]));
     expect(status).toEqual({ '1': 'deck', '2': 'deck', '3': 'body', '4': 'inherit' });
     expect(d.coverage.ratio).toBeCloseTo(3 / 4);
+  });
+
+  it('목표에 맞는 공략에 우선순위가 있으면 그 스킬을 덱 대상으로 쓴다', () => {
+    const guide = {
+      key: 'cm/cm1',
+      eventId: 'cm1',
+      groups: [
+        {
+          id: 'leader',
+          pace: '2',
+          required: [{ id: '2', name: '스킬2' }],
+          recommended: [{ id: '1', name: '스킬1' }],
+          conditional: [],
+          priority: [],
+          stats: null,
+          staminaCut: null,
+          accelMin: null,
+          presets: [],
+        },
+      ],
+      runners: [],
+    } as unknown as GuideFile;
+    const d = computeDesign({
+      ...ctxOf({ ...DEFAULT_DECK_STATE, trainee: '100101' }),
+      data: { ...data, guides: [guide] },
+    });
+    expect(d.guide).toMatchObject({ guideKey: 'cm/cm1', prioritizedSkillIds: ['2', '1'] });
+    // 목표 점수가 높은 4는 공략에 없으니 대상이 아니다
+    expect(d.coverage.targets.map((t) => t.skillId).sort()).toEqual(['1', '2']);
+    // 다른 각질 목표면 공략을 쓰지 않는다
+    const other = computeDesign({
+      ...ctxOf({ ...DEFAULT_DECK_STATE, trainee: '100101' }),
+      data: { ...data, guides: [guide] },
+      profile: { ...profile, goal: { ...profile.goal, pace: '3' } },
+    });
+    expect(other.guide).toBeNull();
   });
 
   it('직접 고정한 카드는 들어가고, 덮어쓰기 필수는 확보한다', () => {

@@ -34,6 +34,7 @@ import {
   deps,
   draftVersion,
   ensureCatalog,
+  guideStatsFor,
   individuals,
   loaded,
 } from './state.ts';
@@ -70,6 +71,7 @@ function FactorList() {
       cat,
       activeGoalProfile.value,
       prefs.value.value.criteria,
+      guideStatsFor(activeGoalProfile.value),
     );
     return sortScored(list, prefs.value.value.sort);
   });

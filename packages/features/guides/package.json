@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./selectors": "./src/selectors.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
@@ -13,11 +14,12 @@
     "@uma/assets": "workspace:*",
     "@uma/core": "workspace:*",
     "@uma/data": "workspace:*",
-    "@uma/schema": "workspace:*",
-    "@uma/runtime": "workspace:*",
-    "@uma/ui": "workspace:*",
+    "@uma/domain": "workspace:*",
     "@uma/feature-collection": "workspace:*",
     "@uma/feature-goal": "workspace:*",
+    "@uma/runtime": "workspace:*",
+    "@uma/schema": "workspace:*",
+    "@uma/ui": "workspace:*",
     "@preact/signals": "^2.11.4",
     "preact": "^10.29.8"
   },

@@ -5,7 +5,10 @@ import type { FactorIndividual } from '@uma/schema/factors';
 import { mediaOf } from '@uma/storage';
 import type { FactorCatalog } from '@uma/domain/factors';
 import type { FactorDeps } from './actions.ts';
-import { loadCatalog } from './data.ts';
+import { loadCatalog, loadGuides } from './data.ts';
+import { guideTargetsFor, type GuideTargets } from '@uma/domain/guides';
+import type { GuideFile } from '@uma/schema/data';
+import type { GoalProfile } from '@uma/schema/goal';
 import { draftStore, individualsStore, prefsStore } from './store.ts';
 
 const log = createLogger('factors');
@@ -64,3 +67,32 @@ onRuntimeReady((ctx) => {
 
 /** 영수증에서 돌아와 임시 입력이 바뀌면 올린다(편집기를 다시 읽게) */
 export const draftVersion = signal(0);
+
+/** 대회 id → 그 대회 공략(불러온 것만). 공략이 없거나 실패하면 빈 배열 */
+const guidesByEvent = signal<ReadonlyMap<string, readonly GuideFile[]>>(new Map());
+const guideRequests = new Set<string>();
+
+/**
+ * 목표에 맞는 공략의 목표 스탯(T08 GuideTargets.stats). 대회 목표가 아니거나 맞는 공략이 없으면 null.
+ * 아직 안 읽었으면 읽기를 시작하고 null(읽으면 시그널이 바뀌어 다시 계산된다).
+ */
+export function guideStatsFor(profile: GoalProfile | null): GuideTargets['stats'] | null {
+  if (!profile || profile.goal.target.kind !== 'competition') return null;
+  const eventId = profile.goal.target.competitionId;
+  const files = guidesByEvent.value.get(eventId);
+  if (!files) {
+    if (!guideRequests.has(eventId)) {
+      guideRequests.add(eventId);
+      loadGuides(eventId).then(
+        (g) => (guidesByEvent.value = new Map(guidesByEvent.value).set(eventId, g)),
+        (e: unknown) => {
+          log.warn('공략을 불러오지 못했습니다(코스 추정 스탯 사용)', e);
+          guideRequests.delete(eventId);
+          guidesByEvent.value = new Map(guidesByEvent.value).set(eventId, []);
+        },
+      );
+    }
+    return null;
+  }
+  return guideTargetsFor(files, profile.goal)?.stats ?? null;
+}

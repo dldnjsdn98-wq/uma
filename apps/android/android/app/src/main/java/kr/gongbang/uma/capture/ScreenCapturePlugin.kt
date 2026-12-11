@@ -86,7 +86,13 @@ class ScreenCapturePlugin : Plugin() {
                         .put("width", f.width)
                         .put("height", f.height)
                         .put("mime", f.mime)
-                        .put("data", f.data),
+                        .put("data", f.data)
+                        .also { o ->
+                            f.area?.let { a ->
+                                o.put("area", JSObject().put("x", a.x).put("y", a.y).put("width", a.w).put("height", a.h))
+                                o.put("fullWidth", f.fullWidth).put("fullHeight", f.fullHeight)
+                            }
+                        },
                 )
             }
             call.resolve(out)
@@ -103,9 +109,11 @@ class ScreenCapturePlugin : Plugin() {
     @PluginMethod
     fun stats(call: PluginCall) {
         val s = CaptureSession.stats
-        call.resolve(
-            JSObject().put("frames", s.frames).put("black", s.black).put("width", s.width).put("height", s.height),
-        )
+        val out = JSObject().put("frames", s.frames).put("black", s.black).put("width", s.width).put("height", s.height)
+        CaptureSession.area?.let { a ->
+            out.put("area", JSObject().put("x", a.x).put("y", a.y).put("width", a.w).put("height", a.h))
+        }
+        call.resolve(out)
     }
 
     @PluginMethod

@@ -9,16 +9,53 @@
 | ![](docs/detail-light.png)        | ![](docs/detail-dark.png)    |
 | ![](docs/filter-escape-light.png) | ![](docs/goal-set-light.png) |
 
+목표 값(v3) 표시 — 입력 예시 파일로 찍은 캡처. cm39 실제 값은 `tools/build-data/sources/guides/cm39/campaign.json`(디시 일섭 공략 기준):
+
+| 밝게                        | 어둡게                     |
+| --------------------------- | -------------------------- |
+| ![](docs/targets-light.png) | ![](docs/targets-dark.png) |
+
 <img src="docs/phone-light.png" alt="폰 밝게" width="280">
 
 ## 동작
 
 - **목록(GDE-01)**: 공략이 있는 대회만 고를 수 있고, 기본은 끝나지 않은 가장 가까운 대회(없으면 가장 최근). 검색(이름·각질·그룹 메모·필수/추천 스킬·편성 이름, 초성 가능)과 각질 필터. 각질 선택지는 데이터에 있는 각질로 만든다(현행 "대도주" 옵션 누락 버그 수정).
 - 칸은 주자 공략(주자별) 또는 **주자 한정 없는 각질 공략**(예: "선행 공통", 그룹에 주자가 없을 때)이다.
-- **상세(GDE-02)**: 그룹 메모·주자 조건·필수/추천/조건부/계승기·편성(서포트 6장, 보유 표시, 대여 칸)·메모·원문 링크.
+- **상세(GDE-02)**: 목표 값(스탯·온존 컷·종반 가속·스킬 우선순위, 공략에 있을 때만)·그룹 메모·주자 조건·필수/추천/조건부/계승기·편성(서포트 6장, 보유 표시, 대여 칸)·메모·원문 링크.
 - **[목표로 설정](GDE-03)**: `goal.setActive({ race: { kind: 'competition', competitionId: eventId }, pace, name, required })`. 같은 대회·각질 목표가 있으면 그것으로 전환하고 필수 스킬을 더한다(T06 계약).
 - **[덱 설계]**: 목표를 맞춘 뒤 `deck.designFor({ cardId, targetSkills })`. 노릴 스킬 = 필수 → 고른 편성의 목표 스킬 → 추천(id 있는 것만). 주자 한정 없는 공략은 현재 목표의 주자를 쓰고, 그것도 없으면 버튼을 끈다. `deck.designFor` 처리기(T07)가 없으면 버튼을 숨긴다.
-- 다른 기능과는 intent와 `@uma/feature-collection/selectors`(보유)·`@uma/feature-goal/selectors`(현재 목표 주자)로만 연결한다. 공개 selector는 없다.
+- 다른 기능과는 intent와 `@uma/feature-collection/selectors`(보유)·`@uma/feature-goal/selectors`(현재 목표)로만 연결한다.
+
+## 공개 selector (`@uma/feature-guides/selectors`)
+
+다른 기능(목표·덱·인자 점수·스킬 구입)은 공략 값을 이것으로만 읽는다.
+
+```ts
+import { activeGuideTargets, guideTargetsFor } from '@uma/feature-guides/selectors';
+
+const t = activeGuideTargets.value; // 현재 목표에 맞는 공략 값, 없으면 null
+// t = {
+//   guideKey, itemId,                 // 값을 꺼낸 공략 칸(근거 표시용)
+//   stats: { speed, stamina, power, guts, wit },  // 각 number | null
+//   staminaCut: number | null,       // 온존 컷(스태미나 기준)
+//   accelMin: number | null,         // 종반 가속 최소 개수
+//   prioritizedSkillIds: string[],   // 앞이 가장 높음
+//   prioritySource: 'guide' | 'lists',
+// }
+guideTargetsFor(guides, goal); // 같은 계산의 순수 함수(goal은 target·pace·runnerCardId)
+// 순수 계산은 @uma/domain/guides에 있다. 목표 기능(T06)은 순환 import를 피해 그쪽과 client.guides()를 직접 쓴다
+```
+
+- 대회 목표만 대상이고 공략의 대회·각질이 목표와 같아야 한다. 고르는 순서: 목표 주자의 공략 → 주자 한정 없는 각질 공략 → 같은 각질의 다른 주자 공략(그룹 값만). 그 안에서 목표 값을 정한 칸을 먼저 쓴다.
+- 값이 null이면 공략이 정하지 않은 것이다. 이때는 각 기능의 기존 계산(목표 프로필의 회복량·균형 규칙 등)을 그대로 쓴다.
+- `prioritySource: 'lists'`면 공략에 우선순위가 없어 필수 → 추천 → 조건부 순서로 만든 값이다.
+- 목표를 바꾼 직후·목표 계산 중·공략을 처음 읽는 동안은 null이다.
+
+## 직접 작성한 공략
+
+| 파일                                                 | 내용                                                                                                                                                                                                 |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tools/build-data/sources/guides/cm39/campaign.json` | cm39 주자별 공략(legacy 변환본을 덮음). 대도주·도주·선행·선입·추입 목표 스탯·온존 컷·스킬 우선순위 — 출처: 디시 우마무스메 갤러리 "26.11 클챔 일섭 공략" 시리즈(6084766~6084776, **일본 서버 기준**) |
 
 ## 새 공략 등록하기 (JSON 추가만으로)
 
@@ -28,13 +65,13 @@
 2. `pnpm build:data`를 돌린다. 공략 파일 검사 → `packages/data/generated/guides/{eventId}/{slug}.json` 생성 → 매니페스트(`guides/manifest.json`)를 다시 만든다. 코드는 고치지 않는다.
 3. `pnpm test`(빌드 결과가 커밋본과 같은지 확인)를 돌리고 생성 파일과 함께 커밋한다.
 
-빌드가 검사하는 것: 형식(`@uma/schema/data`의 `GuideFile`, schemaVersion 2), 키 = 파일 경로, 대회·육성 카드·서포트·스킬 id가 데이터에 있는지, 주자가 가리키는 그룹, 편성 6장·중복 없음·대여 카드가 편성 안에 있는지. 같은 키의 legacy 변환 공략(`cm39/campaign`, `cm39/revision-6191261`)보다 직접 작성한 파일이 이긴다.
+빌드가 검사하는 것: 형식(`@uma/schema/data`의 `GuideFile`, schemaVersion 3 — 2도 읽힘), 키 = 파일 경로, 대회·육성 카드·서포트·스킬 id(우선순위 포함)가 데이터에 있는지, 목표 값 범위(스탯·온존 컷 0~2000, 가속 0~10), 주자가 가리키는 그룹, 편성 6장·중복 없음·대여 카드가 편성 안에 있는지. 같은 키의 legacy 변환 공략(`cm39/campaign`, `cm39/revision-6191261`)보다 직접 작성한 파일이 이긴다.
 
 ### 형식
 
 ```jsonc
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "key": "cm40/campaign", // = 파일 경로
   "eventId": "cm40",
   "kind": "campaign", // campaign = 주자별 공략, revision = 특정 글의 편성 선택안
@@ -54,6 +91,15 @@
       "conditional": [],
       "parentSkills": [{ "id": "910681", "name": "훌륭한 진수성찬!" }], // 계승기
       "presets": [], // 주자를 가리지 않는 편성(아래 형식)
+      // ↓ 목표 값(v3, 모두 선택 — 모르면 빼거나 null)
+      "stats": { "speed": 1200, "stamina": 800, "power": 1000, "guts": 600, "wit": 1000 },
+      "staminaCut": 850, // 온존 컷: 지구력 온존을 피하는 스태미나 기준
+      "accelMin": 2, // 종반 가속 스킬 최소 개수
+      "priority": [
+        // 스킬 우선순위(앞이 가장 높음). 비우면 required → recommended → conditional 순서
+        { "id": "201591", "name": "우마무스메 애호가" },
+        { "id": "200362", "name": "직선 달인" },
+      ],
     },
   ],
   "runners": [
@@ -75,6 +121,9 @@
           "source": null,
         },
       ],
+      // 주자 값이 그룹 값을 덮는다: 스탯은 항목별, priority는 비어 있지 않으면 통째로
+      "stats": { "stamina": 900 },
+      "accelMin": 3,
     },
   ],
   "inherited": [], // 선택: [{ id, name, cards }] 계승기와 그 스킬을 가진 카드
@@ -86,12 +135,27 @@
 - 스킬 `id`를 모르면 `null`로 둔다. 화면에는 ⓘ 표시와 함께 이름만 보이고 목표·덱에는 넣지 않는다.
 - 주자가 없는 그룹은 "{각질} 공통" 칸으로 보인다(편성은 `groups[].presets`).
 
+### 목표 값 입력 요령(v3)
+
+| 필드         | 형식                                                             | 공략글에서 옮길 값                                                           |
+| ------------ | ---------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `stats`      | `{ speed, stamina, power, guts, wit }`, 각 0~2000 정수 또는 null | "필요 스탯", "목표 스탯". 모르는 항목은 빼면 null                            |
+| `staminaCut` | 0~2000 정수 또는 null                                            | "온존 컷", "지구력 컷". 이보다 스태미나가 낮으면 회복 스킬이 필요하다는 기준 |
+| `accelMin`   | 0~10 정수 또는 null                                              | "가속 n개 이상"                                                              |
+| `priority`   | 스킬 참조 배열(순서 = 우선순위)                                  | "스킬 우선순위", "먼저 살 스킬". 계승기·고유도 넣을 수 있다                  |
+
+- 온존 컷 근거(커뮤니티 정리, 미검증): 개선문 시나리오 이후 레이스 규칙에서 진행 45.8~62.5% 구간에 남은 체력이 풀 스퍼트 필요량의 약 1.03~1.04배 미만이면 목표 속도를 낮춘다(2초 지속, 4초 쿨). 참고: https://m.dcinside.com/board/umamusu/4014884
+- 같은 각질 주자 모두에 해당하면 그룹에, 특정 주자만이면 그 주자에 적는다.
+- 스킬 id는 `packages/data/generated/skills/index.json`이나 앱의 스킬 도감에서 찾는다. 이름만 알면 `"id": null`로 둔다(표시만 되고 우선순위 id 목록에서는 빠짐).
+- schemaVersion 2 파일은 그대로 읽힌다(목표 값이 비어 있는 v3로 바뀜). 새 파일은 3으로 쓴다.
+
 ## 파일
 
-| 파일              | 내용                                                                    |
-| ----------------- | ----------------------------------------------------------------------- |
-| `model.ts`        | 순수 함수: 공략 → 칸, 각질 선택지, 검색·필터, intent payload, 대회 선택 |
-| `actions.ts`      | intent 보내기(`goal.setActive`, `deck.designFor`)                       |
-| `data.ts`         | `client.guides()`·대회·카탈로그 로딩                                    |
-| `GuidesPage.tsx`  | 목록 화면                                                               |
-| `GuideDrawer.tsx` | 상세 패널                                                               |
+| 파일              | 내용                                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------------------ |
+| `model.ts`        | 순수 함수(공략 → 칸·목표 값은 `@uma/domain/guides`): 각질 선택지, 검색·필터, intent payload, 대회 선택 |
+| `actions.ts`      | intent 보내기(`goal.setActive`, `deck.designFor`)                                                      |
+| `selectors.ts`    | 공개: `activeGuideTargets`, `guideTargetsFor`                                                          |
+| `data.ts`         | `client.guides()`·대회·카탈로그 로딩                                                                   |
+| `GuidesPage.tsx`  | 목록 화면                                                                                              |
+| `GuideDrawer.tsx` | 상세 패널                                                                                              |

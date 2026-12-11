@@ -7,7 +7,7 @@
       }
     ],
     "notes": [
-      "공략 본문은 GuideFile v2. 새 공략은 tools/build-data/sources/guides/{eventId}/{slug}.json에 추가(packages/features/guides/README.md)"
+      "공략 본문은 GuideFile v3(v2도 읽힘). 새 공략은 tools/build-data/sources/guides/{eventId}/{slug}.json에 추가(packages/features/guides/README.md)"
     ]
   },
   "items": [
@@ -17,11 +17,15 @@
       "kind": "campaign",
       "title": "주자별 공략",
       "file": "guides/cm39/campaign.json",
-      "checkedAt": "2026-10-26",
+      "checkedAt": "2026-12-11",
       "sources": [
         "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6084768",
         "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6084769",
-        "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6084770"
+        "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6084770",
+        "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6084766",
+        "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6084767",
+        "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6084775",
+        "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6084776"
       ]
     },
     {

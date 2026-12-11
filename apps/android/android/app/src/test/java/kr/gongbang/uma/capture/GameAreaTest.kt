@@ -1,0 +1,94 @@
+package kr.gongbang.uma.capture
+
+import kr.gongbang.uma.capture.GameArea.Hints
+import kr.gongbang.uma.capture.GameArea.Rect
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import kotlin.random.Random
+
+/** 합성 프레임: 무늬 있는 게임 화면 + 상태 표시줄 + 내비게이션 바 + 레터박스 조합 */
+class GameAreaTest {
+    private val W = 180
+    private val H = 420
+
+    private fun argb(r: Int, g: Int, b: Int) = (0xff shl 24) or (r shl 16) or (g shl 8) or b
+
+    private fun frame(
+        game: Rect,
+        statusBar: Int = 0,
+        statusColor: Int = argb(230, 230, 235),
+        navBar: Int = 0,
+        navColor: Int = argb(0, 0, 0),
+        seed: Int = 1,
+    ): IntArray {
+        val rnd = Random(seed)
+        val px = IntArray(W * H) { argb(0, 0, 0) } // 바깥은 검은 레터박스
+        for (y in game.y until game.y + game.h) for (x in game.x until game.x + game.w)
+            px[y * W + x] = argb(60 + rnd.nextInt(180), 60 + rnd.nextInt(180), 60 + rnd.nextInt(180))
+        // 상태 표시줄: 한 색 + 왼쪽 시계·오른쪽 아이콘(가로 25%)
+        for (y in 0 until statusBar) for (x in 0 until W) {
+            val icon = (x in 6..24 || x in W - 30 until W - 6) && y in statusBar / 4 until statusBar * 3 / 4
+            px[y * W + x] = if (icon) argb(20, 20, 20) else statusColor
+        }
+        // 내비게이션 바: 한 색 + 가운데 제스처 막대(가로 30%, 2줄)
+        for (y in H - navBar until H) for (x in 0 until W) {
+            val pill = x in W * 35 / 100 until W * 65 / 100 && y in H - navBar / 2 - 1..H - navBar / 2
+            px[y * W + x] = if (pill) argb(240, 240, 240) else navColor
+        }
+        return px
+    }
+
+    @Test
+    fun `레터박스 없는 전체 화면 게임은 그대로`() {
+        val px = frame(Rect(0, 0, W, H))
+        assertEquals(Rect(0, 0, W, H), GameArea.detect(px, W, H, Hints(top = 10, bottom = 12)))
+    }
+
+    @Test
+    fun `밝은 상태 표시줄과 검은 내비게이션 바(제스처 막대)를 걷어 낸다`() {
+        val px = frame(Rect(0, 10, W, H - 22), statusBar = 10, navBar = 12)
+        assertEquals(Rect(0, 10, W, H - 22), GameArea.detect(px, W, H, Hints(top = 10, bottom = 12)))
+    }
+
+    @Test
+    fun `위아래·좌우 검은 레터박스를 걷어 낸다(힌트 없이도)`() {
+        val game = Rect(12, 40, W - 24, H - 80)
+        assertEquals(game, GameArea.detect(frame(game), W, H))
+    }
+
+    @Test
+    fun `상태 표시줄 + 레터박스 + 내비게이션 바 조합`() {
+        val game = Rect(0, 30, W, H - 60)
+        val px = frame(game, statusBar = 10, navBar = 12)
+        assertEquals(game, GameArea.detect(px, W, H, Hints(top = 10, bottom = 12)))
+    }
+
+    @Test
+    fun `힌트가 없으면 색 있는 띠는 게임 머리줄일 수 있어 걷지 않는다`() {
+        val px = frame(Rect(0, 10, W, H - 10), statusBar = 10)
+        assertEquals(Rect(0, 0, W, H), GameArea.detect(px, W, H))
+    }
+
+    @Test
+    fun `거의 다 검은 화면(로딩)은 자르지 않는다`() {
+        val px = IntArray(W * H) { argb(0, 0, 0) }
+        assertEquals(Rect(0, 0, W, H), GameArea.detect(px, W, H, Hints(top = 10, bottom = 12)))
+    }
+
+    @Test
+    fun `축소 프레임에서 찾은 영역을 원본 크기로`() {
+        assertEquals(Rect(0, 40, 720, 1560), GameArea.scale(Rect(0, 10, 180, 390), 180, 420, 720, 1680))
+    }
+
+    @Test
+    fun `같은 값이 이어져야 고정하고, 고정 뒤에는 흔들리지 않으며 reset으로 다시 찾는다`() {
+        val s = GameArea.Stabilizer(need = 3, tol = 2)
+        assertNull(s.offer(Rect(0, 10, 180, 400)))
+        assertNull(s.offer(Rect(0, 11, 180, 399)))
+        assertEquals(Rect(0, 10, 180, 400), s.offer(Rect(1, 10, 179, 400)))
+        assertEquals(Rect(0, 10, 180, 400), s.offer(Rect(0, 60, 180, 300)))
+        s.reset()
+        assertNull(s.offer(Rect(0, 0, 420, 180)))
+    }
+}

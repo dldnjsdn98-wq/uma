@@ -58,7 +58,7 @@ export function ScoreBreakdown({ score, compact }: { score: GoalScore; compact?:
           key={p}
           value={score.parts[p].points}
           max={score.parts[p].max}
-          label={m.scoreParts[p]}
+          label={p === 'stats' && score.statSource === 'guide' ? m.statsFromGuide : m.scoreParts[p]}
           valueText={`${Math.round(score.parts[p].points)}/${score.parts[p].max}`}
         />
       ))}

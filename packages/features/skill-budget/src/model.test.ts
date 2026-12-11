@@ -142,3 +142,21 @@ describe('백업·초기화', () => {
     expect(resetState(s)).toEqual({ ...s, points: 0, rows: [] });
   });
 });
+
+describe('pickRows 정렬', () => {
+  it('같은 이유 안에서 공략 우선순위 → 가치', async () => {
+    const { pickRows } = await import('./view.ts');
+    const c = (id: string, value: number) => ({ key: id, id, value }) as never;
+    const plan = {
+      candidates: [],
+      report: null,
+      result: {
+        ok: true,
+        items: [c('x', 1), c('y', 0.1), c('z', 0.5)],
+        why: { x: 'value', y: 'guide', z: 'guide' },
+      },
+    } as never;
+    expect(pickRows(plan, ['z', 'y']).map((r) => r.key)).toEqual(['z', 'y', 'x']);
+    expect(pickRows(plan).map((r) => r.key)).toEqual(['z', 'y', 'x']);
+  });
+});

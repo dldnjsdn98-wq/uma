@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { bytesToBase64 } from '@uma/core';
 import type { RgbaPixels } from '@uma/schema/capture';
-import { selectProfile } from '@uma/vision';
+import { resolveProfile, selectProfile } from '@uma/vision';
 import { androidFrameSource, type AndroidEncodedFrame, type AndroidFramePort } from './android.ts';
 import { loadPhoneProfiles, loadScreenProfiles, mergeProfiles } from './profiles.ts';
 
@@ -73,6 +73,29 @@ describe('androidFrameSource', () => {
     expect(ended).toHaveBeenCalledWith('ended');
   });
 
+  it('네이티브가 잘라 낸 게임 영역을 gameArea()로 보인다(자르지 않았으면 전체)', async () => {
+    const { port } = fakePort([
+      frame(1, 0),
+      {
+        ...frame(2, 500),
+        width: 720,
+        height: 1560,
+        area: { x: 0, y: 40, width: 720, height: 1560 },
+        fullWidth: 720,
+        fullHeight: 1680,
+      },
+      'end',
+    ]);
+    const src = androidFrameSource(port, { decode: async () => px(4, 8) });
+    expect(src.gameArea()).toBeNull();
+    const areas = [];
+    for await (const _ of src.frames()) areas.push(src.gameArea());
+    expect(areas).toEqual([
+      { x: 0, y: 0, width: 36, height: 78, fullWidth: 36, fullHeight: 78 },
+      { x: 0, y: 40, width: 720, height: 1560, fullWidth: 720, fullHeight: 1680 },
+    ]);
+  });
+
   it('stop()은 네이티브 세션을 끝내고 반복을 멈춘다', async () => {
     const { port } = fakePort([frame(1, 0), frame(2, 400), frame(3, 800)]);
     const src = androidFrameSource(port, { decode: async () => px(4, 8) });
@@ -140,9 +163,24 @@ describe('폰 화면 프로필(추정치)', () => {
   });
 
   it('폰 프로필마다 보유·인자 화면과 육성 화면(training-*)이 모두 있다', () => {
-    const tall = kindsOf('portrait-tall');
-    expect(tall.slice(0, 5)).toEqual(kindsOf('portrait-9x16').slice(0, 5));
-    for (const id of ['portrait-tall', 'phone-18x9', 'phone-20x9', 'phone-21x9']) {
+    // 보유·인자 화면은 기준점 모델(9:16 기준을 그 비율로 옮김)에서 오고, 폰 프로필 화면은 예외로 앞에 선다(T04)
+    const OWN = [
+      'owned-cards',
+      'support-list',
+      'support-detail',
+      'factor-detail',
+      'skill-purchase',
+    ];
+    for (const [w, h] of [
+      [1080, 2340],
+      [1080, 2160],
+      [1080, 2400],
+      [1080, 2520],
+    ] as const) {
+      const kinds = resolveProfile(all, w, h)!.screens.map((s) => s.kind);
+      expect(kinds).toEqual(expect.arrayContaining([...OWN, ...TRAINING]));
+    }
+    for (const id of ['phone-18x9', 'phone-20x9', 'phone-21x9']) {
       expect(kindsOf(id)).toEqual(expect.arrayContaining(TRAINING));
       expect(new Set(kindsOf(id)).size).toBe(kindsOf(id).length);
     }
