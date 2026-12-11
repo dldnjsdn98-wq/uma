@@ -73,8 +73,9 @@ export function targetSkills(
     });
 }
 
+/** 프리셋 가중치. 직접 조정은 스킬·적인자·새 육성만(상성은 확률 배율로 들어가고 동점일 때만 순서를 가린다) */
 export const weightsOf = (s: PlannerSettings): ObjectiveWeights =>
-  s.preset === 'custom' ? s.weights : OBJECTIVE_PRESETS[s.preset];
+  s.preset === 'custom' ? { ...s.weights, affinity: 0 } : OBJECTIVE_PRESETS[s.preset];
 
 export interface ResolvedInputs {
   runner: CardView | null;
