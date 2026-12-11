@@ -67,6 +67,7 @@ import {
   endSession,
   ended,
   frames,
+  liveDiag,
   live,
   markEvent,
   openSession,
@@ -231,6 +232,10 @@ function LiveBar({ onVideo, canCapture }: { onVideo: () => void; canCapture: boo
         {on ? (paused.value ? m.live.paused : m.live.on) : m.live.off}
       </Badge>
       {on && <span class="uma-muted">{frames.value}</span>}
+      {/* 개발 중 기능: 판정 진단 한 줄(원본 → 게임 영역 · 화면 종류 · 프로필 · 후보 탐침) */}
+      {on && liveDiag.value && (
+        <span class="uma-muted uma-num training-bar__diag">{liveDiag.value}</span>
+      )}
       <HelpIcon label={m.live.privacy}>{m.live.privacy}</HelpIcon>
       {ended.value && (
         <Badge tone="warn" icon="warning">

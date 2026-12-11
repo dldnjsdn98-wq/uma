@@ -216,6 +216,36 @@ describe('오버레이 화면', () => {
   });
 });
 
+describe('개발용 진단 줄', () => {
+  it('스냅숏에 diag가 있으면 오버레이 아래에 보이고, 없으면 생략한다', () => {
+    const base = overlaySnapshot({
+      state: null,
+      live: 'on',
+      eventOnScreen: false,
+      events: null,
+      skills: null,
+      profile: null,
+      names: null,
+      attribution: null,
+    });
+    expect('diag' in base).toBe(false);
+    const withDiag = overlaySnapshot({
+      state: null,
+      live: 'on',
+      eventOnScreen: false,
+      events: null,
+      skills: null,
+      profile: null,
+      names: null,
+      attribution: null,
+      diag: '원본 720×1680 → 게임 0,40 720×1640(0.4390) · other · portrait-tall',
+    });
+    expect(isOverlaySnapshot(withDiag)).toBe(true);
+    render(<OverlayView snap={withDiag} clickThrough={false} />);
+    expect(screen.getByText(/other · portrait-tall/)).toBeTruthy();
+  });
+});
+
 describe('클릭 통과 문구(플랫폼별)', () => {
   it('안드로이드는 버블 길게 누르기, 데스크톱·웹은 육성 화면에서 끈다', () => {
     expect(m.clickThroughOffHint('android')).toBe('버블을 길게 눌러 끄기');

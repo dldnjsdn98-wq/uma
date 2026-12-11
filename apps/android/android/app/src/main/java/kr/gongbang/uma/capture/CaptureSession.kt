@@ -17,8 +17,8 @@ object CaptureSession {
     @Volatile
     internal var pending: Boolean = false
 
-    /** 점검용 통계(본 프레임 수·검은 프레임 수·마지막 크기). 그림은 남기지 않는다 */
-    data class Stats(val frames: Int, val black: Int, val width: Int, val height: Int)
+    /** 점검용 통계(본 프레임 수·검은 프레임 수·마지막 크기·알림이 겹쳐 버린 수). 그림은 남기지 않는다 */
+    data class Stats(val frames: Int, val black: Int, val width: Int, val height: Int, val held: Int = 0)
 
     @Volatile
     var stats = Stats(0, 0, 0, 0)
@@ -26,7 +26,11 @@ object CaptureSession {
 
     internal fun count(black: Boolean, width: Int, height: Int) {
         val s = stats
-        stats = Stats(s.frames + 1, s.black + if (black) 1 else 0, width, height)
+        stats = s.copy(frames = s.frames + 1, black = s.black + if (black) 1 else 0, width = width, height = height)
+    }
+
+    internal fun held() {
+        stats = stats.copy(held = stats.held + 1)
     }
 
     /** 지금 쓰는 게임 영역(원본 프레임 좌표, 점검 화면·진단용). 아직 못 찾았으면 null */

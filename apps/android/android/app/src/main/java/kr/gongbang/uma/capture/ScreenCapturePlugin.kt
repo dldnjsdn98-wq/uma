@@ -56,6 +56,7 @@ class ScreenCapturePlugin : Plugin() {
             call.getInt("quality"),
             call.getDouble("diffThreshold"),
             call.getDouble("keepAliveMs")?.toLong(),
+            call.getBoolean("areaCandidates"),
         )
         CaptureSession.starting()
         try {
@@ -89,6 +90,13 @@ class ScreenCapturePlugin : Plugin() {
                         .put("data", f.data)
                         .also { o ->
                             f.areaNote?.let { o.put("areaNote", it) }
+                            if (f.candidates.isNotEmpty()) {
+                                val list = com.getcapacitor.JSArray()
+                                for (c in f.candidates) {
+                                    list.put(JSObject().put("x", c.x).put("y", c.y).put("width", c.w).put("height", c.h))
+                                }
+                                o.put("candidates", list)
+                            }
                             f.area?.let { a ->
                                 o.put("area", JSObject().put("x", a.x).put("y", a.y).put("width", a.w).put("height", a.h))
                                 o.put("fullWidth", f.fullWidth).put("fullHeight", f.fullHeight)
@@ -110,7 +118,7 @@ class ScreenCapturePlugin : Plugin() {
     @PluginMethod
     fun stats(call: PluginCall) {
         val s = CaptureSession.stats
-        val out = JSObject().put("frames", s.frames).put("black", s.black).put("width", s.width).put("height", s.height)
+        val out = JSObject().put("frames", s.frames).put("black", s.black).put("width", s.width).put("height", s.height).put("held", s.held)
         CaptureSession.area?.let { a ->
             out.put("area", JSObject().put("x", a.x).put("y", a.y).put("width", a.w).put("height", a.h))
         }

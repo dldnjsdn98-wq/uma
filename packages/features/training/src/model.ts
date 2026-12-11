@@ -100,6 +100,8 @@ export interface OverlaySnapshot {
   /** 서포트 카드별 남은 이벤트 */
   remaining: { label: string; remaining: number; total: number; important: number }[];
   attribution: string | null;
+  /** 개발용 진단 한 줄(설정 '개발 중 기능'일 때만, 숫자·이름만). 없으면 생략 */
+  diag?: string | null;
 }
 
 export interface SnapshotInput {
@@ -111,6 +113,7 @@ export interface SnapshotInput {
   profile: GoalProfile | null;
   names: OwnerLabelSource | null;
   attribution: string | null;
+  diag?: string | null;
 }
 
 export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
@@ -174,6 +177,7 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
     hints,
     remaining,
     attribution: i.attribution,
+    ...(i.diag ? { diag: i.diag } : {}),
   };
 }
 

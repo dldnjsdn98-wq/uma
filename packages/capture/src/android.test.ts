@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { bytesToBase64 } from '@uma/core';
 import type { RgbaPixels } from '@uma/schema/capture';
 import { resolveProfile, selectProfile } from '@uma/vision';
-import { androidFrameSource, type AndroidEncodedFrame, type AndroidFramePort } from './android.ts';
+import {
+  androidFrameSource,
+  normalizeRect,
+  type AndroidEncodedFrame,
+  type AndroidFramePort,
+} from './android.ts';
 import { loadPhoneProfiles, loadScreenProfiles, mergeProfiles } from './profiles.ts';
 
 const px = (w: number, h: number): RgbaPixels => ({
@@ -93,6 +98,27 @@ describe('androidFrameSource', () => {
     expect(areas).toEqual([
       { x: 0, y: 0, width: 36, height: 78, fullWidth: 36, fullHeight: 78 },
       { x: 0, y: 40, width: 720, height: 1560, fullWidth: 720, fullHeight: 1680 },
+    ]);
+  });
+
+  it('영역 후보(넓은 화면 가운데 기둥)를 프레임 정규화 좌표로 보인다', async () => {
+    const { port } = fakePort([
+      {
+        ...frame(1, 0),
+        width: 1154,
+        height: 1280,
+        candidates: [{ x: 217, y: 0, width: 720, height: 1280 }],
+      },
+      'end',
+    ]);
+    const src = androidFrameSource(port, { decode: async () => px(4, 8) });
+    expect(src.areaCandidates()).toEqual([]);
+    const seen = [];
+    for await (const _ of src.frames()) seen.push(src.areaCandidates());
+    expect(seen[0]![0]![0]).toBeCloseTo(217 / 1154);
+    expect(seen[0]![0]!.slice(1)).toEqual([0, 720 / 1154, 1]);
+    expect(normalizeRect({ x: -5, y: 0, width: 2000, height: 10 }, 1000, 100)).toEqual([
+      0, 0, 1, 0.1,
     ]);
   });
 

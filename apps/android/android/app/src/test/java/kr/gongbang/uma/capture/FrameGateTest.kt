@@ -53,9 +53,18 @@ class FrameGateTest {
     }
 
     @Test
-    fun `캡처 크기는 짧은 변 기준으로 줄이고 짝수로 맞춘다`() {
+    fun `캡처 크기는 짧은 변 720(넓은 화면 1080), 긴 변은 1920까지, 짝수로 맞춘다`() {
+        // 폰 세로: 짧은 변 720(예전과 같다)
         assertEquals(720 to 1560, FrameGate.scaledSize(1080, 2340, 720))
-        assertEquals(1560 to 720, FrameGate.scaledSize(2340, 1080, 720)) // 가로
-        assertEquals(640 to 1386, FrameGate.scaledSize(640, 1387, 720)) // 늘리지 않음
+        assertEquals(720 to 1680, FrameGate.scaledSize(1080, 2520, 720))
+        // 폴드 펼침(폭/높이 0.9): 짧은 변 1080(예전 720×798)
+        assertEquals(1080 to 1196, FrameGate.scaledSize(1812, 2008, 720))
+        assertEquals(1080 to 1200, FrameGate.scaledSize(1080, 1200, 720))
+        // maxShort가 1080보다 크면 그 값을 쓴다
+        assertEquals(1440 to 1600, FrameGate.scaledSize(2160, 2400, 1440))
+        // 가로 폰은 짧은 변 720
+        assertEquals(1560 to 720, FrameGate.scaledSize(2340, 1080, 720))
+        // 늘리지 않는다
+        assertEquals(640 to 1386, FrameGate.scaledSize(640, 1387, 720))
     }
 }
