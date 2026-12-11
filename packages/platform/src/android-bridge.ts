@@ -9,8 +9,8 @@ import type { AndroidEncodedFrame, AndroidEndReason } from '@uma/capture/android
 
 export interface AndroidCaptureStartOptions {
   /**
-   * 게임 영역 폭 목표(px, 기본 720): 게임 폭 ≈ min(화면 폭, 화면 높이 × 9/16)이 이 값이 되게 줄인다(늘리지 않음).
-   * 폰 세로는 짧은 변 720, 폴드 펼침·태블릿은 가운데 9:16 기둥 폭 720. 긴 변은 1920까지
+   * 짧은 변 목표(px, 기본 720): 짧은 변이 이 값이 되게 줄인다(늘리지 않음). 넓은 화면(짧은 변/긴 변 > 0.7,
+   * 폴드 펼침)은 글자 판독을 위해 짧은 변 1080까지 둔다. 긴 변은 1920까지
    */
   maxWidth?: number;
   /** 초당 최대 프레임(1~3, 기본 2) */
@@ -23,6 +23,8 @@ export interface AndroidCaptureStartOptions {
   diffThreshold?: number;
   /** 변화가 없어도 이 간격마다 한 장은 보낸다(ms, 기본 2000 — 다수결 표) */
   keepAliveMs?: number;
+  /** 넓은 화면 가운데 9:16 기둥을 영역 후보(frame.candidates)로 보낼지(기본 false) */
+  areaCandidates?: boolean;
 }
 
 /** ScreenCapturePlugin: MediaProjection + 포그라운드 서비스(type mediaProjection) */
@@ -44,6 +46,8 @@ export interface AndroidCaptureBridge {
     black: number;
     width: number;
     height: number;
+    /** 위쪽에 알림·상태 표시줄이 겹쳐 보내지 않은 프레임 수 */
+    held?: number;
     /** 찾은 게임 영역(원본 프레임 좌표). 아직 못 찾았으면 없다 */
     area?: { x: number; y: number; width: number; height: number };
   }>;
