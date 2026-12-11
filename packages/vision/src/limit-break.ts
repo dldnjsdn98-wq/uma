@@ -12,6 +12,8 @@ export interface LimitBreakRead {
   value: LimitBreakValue;
   /** 마름모별: true 켜짐, false 꺼짐, null 모름 */
   marks: (boolean | null)[];
+  /** 마름모별 표본 평균색(진단 로그용 숫자, 그림 밖이면 null) */
+  means?: ([number, number, number] | null)[];
 }
 
 export function readLimitBreak(img: RgbaImage, art: Rect, spec: LimitBreakSpec): LimitBreakRead {
@@ -19,21 +21,24 @@ export function readLimitBreak(img: RgbaImage, art: Rect, spec: LimitBreakSpec):
   const tol = spec.tolerance ?? 60;
   const r = Math.max(1, Math.round(spec.radius * art.width));
   const marks: (boolean | null)[] = [];
+  const means: ([number, number, number] | null)[] = [];
   for (let i = 0; i < count; i++) {
     const cx = art.x + (spec.first[0] + i * spec.step) * art.width;
     const cy = art.y + spec.first[1] * art.height;
     if (cx - r < 0 || cy - r < 0 || cx + r > img.width || cy + r > img.height) {
       marks.push(null);
+      means.push(null);
       continue;
     }
     const { mean } = regionStats(img, { x: cx - r, y: cy - r, width: r * 2, height: r * 2 });
+    means.push([Math.round(mean[0]!), Math.round(mean[1]!), Math.round(mean[2]!)]);
     const dLit = Math.min(...spec.lit.map((c) => colorDistance(mean, c)));
     const dUnlit = Math.min(...spec.unlit.map((c) => colorDistance(mean, c)));
     if (dLit <= tol && dLit < dUnlit) marks.push(true);
     else if (dUnlit <= tol) marks.push(false);
     else marks.push(null);
   }
-  return { value: limitBreakFromMarks(marks), marks };
+  return { value: limitBreakFromMarks(marks), marks, means };
 }
 
 /** 켜짐이 앞에서부터 이어지고 모르는 것이 없을 때만 개수(0~4) */

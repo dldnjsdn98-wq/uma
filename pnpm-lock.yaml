@@ -968,9 +968,15 @@ importers:
       '@uma/feature-collection':
         specifier: workspace:*
         version: link:../collection
+      '@uma/feature-deck':
+        specifier: workspace:*
+        version: link:../deck
       '@uma/feature-goal':
         specifier: workspace:*
         version: link:../goal
+      '@uma/feature-planner':
+        specifier: workspace:*
+        version: link:../planner
       '@uma/feature-shell':
         specifier: workspace:*
         version: link:../shell

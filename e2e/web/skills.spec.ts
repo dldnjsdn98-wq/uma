@@ -37,4 +37,17 @@ test.describe('스킬 도감', () => {
     await page.getByRole('button', { name: '북마크·필수' }).click();
     await expect(page.getByTestId('skill-count')).toHaveText('1개');
   });
+
+  test('상세: 재발동 간격과 출처 링크(SKL-04)', async ({ page }) => {
+    await page.goto('./#/skills');
+    await page.getByRole('searchbox', { name: '스킬 검색' }).fill('코너 달인○');
+    await expect(page.getByTestId('skill-count')).toHaveText('1개');
+    await page.getByRole('cell', { name: '코너 달인○', exact: true }).click();
+    const drawer = page.getByRole('dialog');
+    await expect(drawer).toContainText('재발동 간격');
+    await expect(drawer).toContainText(/30초\(\d+m 기준 [\d.]+초\)/);
+    const link = drawer.getByRole('link', { name: /GameTora/ }).first();
+    await expect(link).toHaveAttribute('href', /^https:\/\/gametora\.com\//);
+    await expect(link).toHaveAttribute('target', '_blank');
+  });
 });

@@ -300,13 +300,15 @@ function BuildPanel({ form, save }: PanelArgs) {
   return (
     <Panel>
       <div class="stamina-section">
-        <h2 class="uma-section-title">{m.section.build}</h2>
+        <div class="stamina-row">
+          <h2 class="uma-section-title">{m.section.build}</h2>
+          <HelpIcon label={m.section.build}>{m.stats.help}</HelpIcon>
+        </div>
         <div class="stamina-grid">
           {STAT_KEYS.map((k) => (
             <NumberField
               key={k}
               label={m.stats[k]}
-              help={k === 'stamina' ? m.stats.staminaHelp : undefined}
               value={form.stats[k]}
               min={1}
               max={2500}
