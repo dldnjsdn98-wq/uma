@@ -57,3 +57,18 @@ describe('Capacitor 플러그인 메서드', () => {
     expect(checked).toBeGreaterThan(10);
   });
 });
+
+describe('캡처 서비스 상시 알림 동작', () => {
+  it('알림 단추가 보내는 동작(setAction)은 모두 onStartCommand가 처리한다', () => {
+    const src = readFileSync(
+      join(javaRoot, 'kr/gongbang/uma/capture/ScreenCaptureService.kt'),
+      'utf8',
+    );
+    const sent = new Set([...src.matchAll(/setAction\((ACTION_\w+)\)/g)].map((m) => m[1]!));
+    const start = src.indexOf('override fun onStartCommand');
+    const body = src.slice(start, src.indexOf('\n    }\n', start));
+    expect(sent).toContain('ACTION_SHOW_BUBBLE');
+    for (const a of sent)
+      if (a !== 'ACTION_START') expect(body, a).toMatch(new RegExp(`action == ${a}\\b`));
+  });
+});

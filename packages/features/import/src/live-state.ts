@@ -32,6 +32,7 @@ import {
   type LiveTarget,
 } from './live-review.ts';
 import { liveStore } from './live-store.ts';
+import { toFrameDiag, type FrameDiag } from './diag.ts';
 import { ownership } from '@uma/feature-collection/selectors';
 import { m } from './messages.ts';
 
@@ -49,6 +50,8 @@ export const screenKind = signal<ScreenKind | null>(null);
 export const paused = signal(false);
 export const frames = signal(0);
 export const lastMs = signal(0);
+/** 마지막 프레임 판정 요약(개발용 진단, 숫자·이름만) */
+export const lastFrame = signal<FrameDiag | null>(null);
 export const ended = signal<'ended' | 'error' | null>(null);
 export const preview = signal<ImageBitmap | null>(null);
 /** 사용자가 지정한 인식 영역(정규화). null이면 자동 */
@@ -156,8 +159,9 @@ export async function startLive(source: FrameSource): Promise<void> {
       preview.value?.close();
       preview.value = small;
     },
-    onFrame(_info, stats) {
+    onFrame(info, stats) {
       frames.value = stats.processed;
+      lastFrame.value = toFrameDiag(info);
       lastMs.value = Math.round(stats.lastMs);
     },
   });
@@ -166,6 +170,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     paused.value = false;
     ended.value = null;
     frames.value = 0;
+    lastFrame.value = null;
     screenKind.value = null;
   });
   lastPreviewAt = -Infinity;

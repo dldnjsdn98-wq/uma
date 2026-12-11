@@ -30,6 +30,7 @@ import androidx.core.content.IntentCompat
 import java.io.ByteArrayOutputStream
 import kr.gongbang.uma.MainActivity
 import kr.gongbang.uma.R
+import kr.gongbang.uma.overlay.OverlayController
 
 /**
  * 화면 캡처 포그라운드 서비스(type mediaProjection, 상시 알림).
@@ -56,6 +57,11 @@ class ScreenCaptureService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_SHOW_BUBBLE) {
+            // 상시 알림의 [버블 띄우기]: 패널을 닫아 버블이 사라졌을 때 다시 띄운다(캡처 중일 때만 알림이 있다)
+            if (projection == null) stopSelf() else OverlayController.show(this)
+            return START_NOT_STICKY
+        }
         if (intent == null || intent.action == ACTION_STOP) {
             endReason = if (intent?.getBooleanExtra(EXTRA_FROM_APP, false) == true) "stopped" else "ended"
             stopSelf()
@@ -121,6 +127,8 @@ class ScreenCaptureService : Service() {
             h,
         )
         scheduleKeepAlive()
+        // 캡처 중에는 버블을 띄워 둔다(발견 0건이어도). 허락 창에서 시스템이 버블을 떼어 냈으면 다시 만든다
+        Handler(mainLooper).post { OverlayController.show(this) }
     }
 
     private fun screenSize(): Pair<Int, Int> {
@@ -242,10 +250,20 @@ class ScreenCaptureService : Service() {
             Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val b = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_capture)
             .setContentTitle(getString(R.string.capture_running))
             .setContentIntent(open)
+        if (CaptureNotification.showBubbleAction(OverlayController.shown, OverlayController.permitted(this))) {
+            val bubble = PendingIntent.getService(
+                this,
+                2,
+                Intent(this, ScreenCaptureService::class.java).setAction(ACTION_SHOW_BUBBLE),
+                PendingIntent.FLAG_IMMUTABLE,
+            )
+            b.addAction(0, getString(R.string.capture_show_bubble), bubble)
+        }
+        return b
             .addAction(0, getString(R.string.capture_stop), stop)
             .setOngoing(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
@@ -253,7 +271,20 @@ class ScreenCaptureService : Service() {
             .build()
     }
 
+    /** 버블이 뜨고 사라질 때 상시 알림을 다시 그린다([버블 띄우기]를 보였다 숨김) */
+    private val refreshNotification: () -> Unit = {
+        if (projection != null) {
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        OverlayController.addStateListener(refreshNotification)
+    }
+
     override fun onDestroy() {
+        OverlayController.removeStateListener(refreshNotification)
         handler?.removeCallbacksAndMessages(null)
         try {
             display?.release()
@@ -278,6 +309,7 @@ class ScreenCaptureService : Service() {
         private const val NOTIFICATION_ID = 0x7519
         const val ACTION_START = "kr.gongbang.uma.capture.START"
         const val ACTION_STOP = "kr.gongbang.uma.capture.STOP"
+        const val ACTION_SHOW_BUBBLE = "kr.gongbang.uma.capture.SHOW_BUBBLE"
         const val EXTRA_RESULT_CODE = "resultCode"
         const val EXTRA_DATA = "data"
         const val EXTRA_FROM_APP = "fromApp"
