@@ -119,7 +119,7 @@
 | FAC-06 | 확인 절차 | FactorEditor | ✅ | |
 | FAC-07 | 임시 저장 | factors/actions(saveDraft) | ✅ | |
 | FAC-08 | 평가 기준 | CriteriaDialog, domain/factors/evaluate | ✅ | 대회·각질·마장은 목표로 이관(변경상자) |
-| FAC-09 | 결과 표·비교 | FactorsPage 표, CompareDrawer | 🟡 | 목록은 청·적·녹·흰 4열. 11분류·히든 열, 마장 유효/제외/확인 집계 없음 → 후속 |
+| FAC-09 | 결과 표·비교 | FactorsPage 표(요약·분류별 보기), CompareDrawer | ✅ | 분류별 보기에서 11분류 열("N종 S★" + 별 미확인), 요약 보기에 히든 열, 마장 판정 "유효 a · 제외 b · 확인 c", 통과만 + shown/all개체(T12 후속) |
 | FAC-10 | 평가 데이터 JSON | factorsBackupSlice, legacy-import | ✅ | 저장은 ZIP, 현행 JSON은 가져오기만(T12 결정) |
 | SPB-01 | 기준 설정 | SkillBudgetPage | ✅ | 대회·각질은 목표로(변경상자) |
 | SPB-02 | 구입 화면 OCR | ImportDrawer, domain/budget/parse | ⏳ | 합성 글자로만 시험. 실기기 확인 대기(docs/07) |
@@ -184,7 +184,7 @@ T09 조사(총괄 전달): 스킬 2,220개 중 한국어 이름이 없는 것 �
 | GDE-03 | T08(+T07) | 덱이 비면 첫 본육성 프리셋 적용(미보유는 첫 장만 대여 칸) — ✅ 반영(`deck.designFor` mainDeck) | S |
 | SKL-03 | T05(+T06) | 북마크·필수를 주자·목표별로 분리 | L |
 | SKL-04 | T05(+T01) | 재발동 간격(스키마 추가)·출처 링크 | M (처리: T05 후속) |
-| FAC-09 | T12 | 11분류·히든 열, 마장 유효/제외/확인 집계, 통과 개체만 보기 | M |
+| FAC-09 | T12 | ✅ 해결(T12 후속): 11분류·히든 열, 마장 유효/제외/확인 집계, 통과 개체만 보기 | M |
 | FUT-02 | T14(+T01) | PVP 수입원 분류(스키마·데이터·라벨) | S |
 | FUT-03 | T14 | 픽업 대상 카드 이미지·메모(`note`) 표시 | S |
 | ~~TRN-01~~ | T15(+T07·T09) | ✅ 완료(T15 후속): `deckSelection`·`plannerTrainings` selector, 육성 시작 [불러오기]. 자동 인식은 실기기 대기 | M |
