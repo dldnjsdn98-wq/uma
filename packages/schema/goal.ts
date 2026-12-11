@@ -119,6 +119,11 @@ export const Goal = z.object({
   balance: z.array(BalanceRule).nullable(),
   /** 평가기 선택. auto = 수집 데이터가 있으면 그것, 없으면 휴리스틱 */
   valuator: z.enum(['auto', 'heuristic']),
+  /**
+   * 지구력 온존 판정 여유. normal = 안전율(×1.05)을 더 둔 평소 기준, extreme = 게임 판정 그대로(×1).
+   * 없으면 normal(예전 저장값 호환)
+   */
+  conserveMode: z.enum(['normal', 'extreme']).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -187,7 +192,14 @@ export interface RecoveryEstimate {
   /** 회복 스킬 없이 온존을 피하는 스태미나(추정) */
   staminaWithoutRecovery: number;
   /** 스태미나 승부(거리 2101m 이상): 스태미나가 threshold를 넘으면 라스트 스퍼트 속도 상한이 오른다 */
-  staminaDuel: { eligible: boolean; threshold: number };
+  staminaDuel: {
+    eligible: boolean;
+    threshold: number;
+    /** 거리별 효과 계수(정보 표시용, 비공식 도구 기준): 2101m 미만 0 … 2601m 이상 1.8 */
+    coefficient: number;
+  };
+  /** 온존 판정에 쓴 여유(normal = 안전율 포함, extreme = 게임 판정 그대로) */
+  conserveMode?: 'normal' | 'extreme';
 }
 
 export interface StatProfile {
