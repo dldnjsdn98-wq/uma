@@ -121,7 +121,7 @@ export const DEFAULT_SETTINGS: PlannerSettings = {
   required: [],
   pins: [],
   preset: 'balanced',
-  weights: { affinity: 0.7, skill: 0.8, red: 0.3, newTraining: 3 },
+  weights: { affinity: 0, skill: 1, red: 0.5, newTraining: 5 },
   mode: 'precise',
   budgetMs: 15000,
   useIndividuals: true,

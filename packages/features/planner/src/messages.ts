@@ -52,9 +52,9 @@ export const m = {
     output: '남길 적인자',
     preset: '목적',
   },
-  presets: { affinity: '상성 우선', skill: '스킬 우선', balanced: '균형', custom: '직접' },
+  presets: { affinity: '상성만', skill: '스킬 우선', balanced: '균형', custom: '직접' },
   presetHelp:
-    '합계 = 상성×가중치 + 목표 스킬 확보×가중치 + 적인자 충족×가중치 − 새로 육성할 개체 수×가중치',
+    '합계 = 목표 스킬 확보율×가중치 + 적인자 충족×가중치 − 새로 육성할 개체 수×가중치. 상성은 계승 확률을 올리고 동점일 때 순서를 가려요. 상성만은 현행과 같은 탐색이에요',
   advanced: {
     title: '고급',
     runner: '최종 주자',
@@ -116,7 +116,13 @@ export const m = {
     rank: (i: number) => `${i + 1}안`,
     total: '합계',
     affinity: '상성',
-    skill: '스킬',
+    skill: '스킬 확보율',
+    skillHelp:
+      '목표 스킬 가치 × 확보 확률(상성 반영)을 도달 가능 상한 대비로 나타내요. 추정치예요(한섭 미검증)',
+    skillRaw: (v: number) => `전체 목표 대비 ${Math.round(v)}%`,
+    deckSkills: '덱으로 챙길 스킬',
+    deckSkillsHelp:
+      '후보 부모 중 아무도 줄 수 없는 목표 스킬이에요. 인자작 덱에서 흰 인자로 챙기세요',
     red: '적인자',
     newTrainings: '새 육성',
     why: '근거',
