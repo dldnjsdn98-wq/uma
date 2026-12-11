@@ -44,8 +44,8 @@
    "unknown": 0,
    "notOwned": "",
    "expect": {
-    "found": 0,
-    "extra": 99
+    "found": 25,
+    "extra": 1
    }
   },
   "fold_owned_uma_01": {
@@ -96,8 +96,8 @@
    "unknown": 0,
    "notOwned": "",
    "expect": {
-    "found": 0,
-    "extra": 99
+    "found": 35,
+    "extra": 1
    }
   },
   "unfold_owned_08": {
@@ -121,8 +121,8 @@
    "unknown": 0,
    "notOwned": "gray",
    "expect": {
-    "found": 0,
-    "extra": 99
+    "found": 13,
+    "extra": 4
    }
   },
   "fold_owned_uma_12": {
@@ -155,8 +155,8 @@
    "unknown": 1,
    "notOwned": "gray",
    "expect": {
-    "found": 0,
-    "extra": 99
+    "found": 22,
+    "extra": 0
    }
   },
   "unfold_support_01": {
@@ -195,8 +195,8 @@
    "unknown": 0,
    "notOwned": "",
    "expect": {
-    "found": 0,
-    "extra": 99
+    "found": 20,
+    "extra": 0
    }
   },
   "fold_owned_card_01": {
@@ -243,8 +243,8 @@
    "unknown": 0,
    "notOwned": "",
    "expect": {
-    "found": 0,
-    "extra": 99
+    "found": 30,
+    "extra": 0
    }
   },
   "unfold_support_11": {
@@ -277,8 +277,8 @@
    "unknown": 0,
    "notOwned": "",
    "expect": {
-    "found": 0,
-    "extra": 99
+    "found": 20,
+    "extra": 0
    }
   },
   "fold_owned_card_11": {
@@ -316,8 +316,8 @@
    "unknown": 0,
    "notOwned": "",
    "expect": {
-    "found": 0,
-    "extra": 99
+    "found": 20,
+    "extra": 0
    }
   }
  }
