@@ -58,6 +58,8 @@ export interface PlanBanner {
   kind: BannerKind;
   /** 대상 카드(도감 id, 시트 약칭 순서). 첫 번째가 기본 목표 */
   targets?: { cards: readonly string[]; supports: readonly string[] };
+  /** 메모(시트 비고·사용자 입력) */
+  note?: string | null;
 }
 
 export interface ProjectionOptions {
