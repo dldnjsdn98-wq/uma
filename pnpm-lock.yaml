@@ -532,6 +532,9 @@ importers:
       '@preact/signals':
         specifier: ^2.11.4
         version: 2.12.0(preact@10.29.8)
+      '@uma/assets':
+        specifier: workspace:*
+        version: link:../../assets
       '@uma/core':
         specifier: workspace:*
         version: link:../../core
@@ -541,6 +544,12 @@ importers:
       '@uma/domain':
         specifier: workspace:*
         version: link:../../domain
+      '@uma/feature-collection':
+        specifier: workspace:*
+        version: link:../collection
+      '@uma/feature-shell':
+        specifier: workspace:*
+        version: link:../shell
       '@uma/runtime':
         specifier: workspace:*
         version: link:../../runtime

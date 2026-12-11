@@ -46,3 +46,23 @@ test.describe('목표', () => {
     await expect(row).not.toContainText('불일치');
   });
 });
+
+test('목표 편집에서 육성할 우마무스메를 고른다', async ({ page }) => {
+  await page.goto('./#/goal');
+  await page.getByRole('button', { name: '새 목표' }).first().click();
+  const dialog = page.getByRole('dialog', { name: '새 목표' });
+  await dialog.getByLabel('대회').selectOption('cm39');
+  const picker = dialog.getByTestId('runner-picker');
+  await expect(picker).toContainText('미정');
+  await picker.getByRole('combobox').fill('스페셜');
+  await page.getByRole('listbox').getByRole('option').first().click();
+  await expect(picker).not.toContainText('미정');
+  const chosen = (await picker.locator('.uma-strong').textContent())!;
+  await dialog.getByRole('button', { name: '저장' }).click();
+  await expect(page.getByTestId('goal-chip')).toBeVisible();
+  // 다시 열면 고른 값이 남아 있다
+  await page.getByRole('button', { name: '수정' }).click();
+  await expect(
+    page.getByRole('dialog', { name: '목표 수정' }).getByTestId('runner-picker'),
+  ).toContainText(chosen);
+});

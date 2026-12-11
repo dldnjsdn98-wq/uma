@@ -2,6 +2,7 @@
  * 목표 목록 조작(순수). 저장은 store.ts, 화면은 *.tsx.
  */
 import { createId } from '@uma/core';
+import type { CatalogView } from '@uma/data';
 import type { Competition } from '@uma/schema/data';
 import type { BalanceRule, Goal, GoalPace, GoalTarget } from '@uma/schema/goal';
 import type { GoalState } from './store.ts';
@@ -75,6 +76,7 @@ export interface NewGoal {
   target: GoalTarget;
   pace: GoalPace;
   required?: readonly string[];
+  runnerCardId?: string | null;
 }
 
 export function createGoal(input: NewGoal, now: string): Goal {
@@ -83,7 +85,7 @@ export function createGoal(input: NewGoal, now: string): Goal {
     name: input.name.trim().slice(0, 40) || '목표',
     target: input.target,
     pace: input.pace,
-    runnerCardId: null,
+    runnerCardId: input.runnerCardId ?? null,
     adjustments: { required: [...new Set(input.required ?? [])], excluded: [], weights: {} },
     balance: null,
     valuator: 'auto',
@@ -205,4 +207,24 @@ export function setBalanceRule(
 ): Goal {
   const base = goal.balance ?? current;
   return { ...goal, balance: base.map((r) => (r.id === rule.id ? rule : r)) };
+}
+
+/** 육성할 우마무스메 후보: 보유 먼저, 그다음 이름순. 선택한 카드는 미출시여도 목록에 둔다 */
+export function runnerOptions(
+  catalog: Pick<CatalogView, 'visibleCards' | 'card'>,
+  owned: (id: string) => boolean,
+  includeUpcoming: boolean,
+  selected: string | null,
+): { id: string; label: string; owned: boolean; keywords: string[] }[] {
+  const cards = catalog.visibleCards({ includeUpcoming });
+  const sel = selected ? catalog.card(selected) : undefined;
+  if (sel && !cards.some((c) => c.id === sel.id)) cards.push(sel);
+  return cards
+    .map((c) => ({
+      id: c.id,
+      label: c.display.label,
+      owned: owned(c.id),
+      keywords: [c.nameJa, c.titleJa, c.id],
+    }))
+    .sort((a, b) => Number(b.owned) - Number(a.owned) || a.label.localeCompare(b.label, 'ko'));
 }

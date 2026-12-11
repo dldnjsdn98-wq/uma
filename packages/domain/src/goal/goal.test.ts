@@ -554,6 +554,16 @@ describe('buildGoalProfile', () => {
     expect(liveCondition('distance_type==2', { distance_type: 3 })).toBeNull();
   });
 
+  it('목표 주자의 고유 스킬은 얻을 수 있는 스킬로 본다', () => {
+    const p = buildGoalProfile(goal({ runnerCardId: '100101' }), data({ runnerSkillIds: ['10'] }))!;
+    const u = valuationOf(p, '10')!;
+    expect(u).toMatchObject({ obtainable: true });
+    expect(u.rank).not.toBeNull();
+    expect(u.grade).not.toBe('none');
+    expect(u.reasons).toContainEqual({ code: 'runner' });
+    expect(u.reasons).not.toContainEqual({ code: 'unique' });
+  });
+
   it('시나리오 전용(비용 없음·인자 불가)도 얻을 수 없는 스킬로 본다', () => {
     const scen = skill('11', '시나리오 스킬', '', { cost: null, factorEligible: false });
     const p = buildGoalProfile(goal(), data({ skills: [...data().skills, scen] }))!;
