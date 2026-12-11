@@ -19,6 +19,7 @@ import {
   upperShareFor,
   LEGACY_WEIGHTS,
   mainDeckWarnings,
+  routeDelta,
   supportSkills,
   type DeckCandidate,
   type DeckSkill,
@@ -631,6 +632,20 @@ describe('본육성 덱·인자 비교', () => {
       { code: 'empty', slot: 3 },
       { code: 'unowned', slot: 4 },
     ]);
+  });
+
+  it('본육성 편성 증감: 관련 스킬만, 순서대로, 최대 개수', () => {
+    const cur = acquisition([support('1', ['a', 'b', 'x'])]);
+    const next = acquisition([support('2', ['b', 'c', 'd', 'e'])]);
+    const order: Record<string, number> = { c: 2, d: 1, e: 3, a: 1 };
+    const r = routeDelta(
+      cur,
+      next,
+      (id) => id !== 'x',
+      (id) => order[id] ?? 9,
+      2,
+    );
+    expect(r).toEqual({ gained: ['d', 'c'], lost: ['a'], gainedTotal: 3, lostTotal: 1 });
   });
 
   it('인자 이득: 본체 고정 / 본육성 중복(계열) / 우선 / 경로 없음', () => {

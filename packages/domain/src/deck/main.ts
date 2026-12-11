@@ -91,3 +91,38 @@ export function factorBenefit(
   if (exact.some((r) => r.kind === 'innate' || r.kind === 'awakening')) return 'fixed';
   return index.family(skillId).some((id) => mainRoutes.get(id)?.length) ? 'main-dup' : 'priority';
 }
+
+export interface RouteDelta {
+  /** 편성을 바꾸면 새로 얻는 스킬(관련 스킬만, 앞이 중요) */
+  gained: string[];
+  /** 편성을 바꾸면 잃는 스킬 */
+  lost: string[];
+  /** 잘리기 전 전체 수 */
+  gainedTotal: number;
+  lostTotal: number;
+}
+
+/**
+ * 본육성 편성 비교(DECK-05): 지금 경로(current)와 새 편성 경로(next)의 스킬 증감.
+ * relevant가 true인 스킬만 보고, order(작을수록 앞)로 정렬해 각각 limit개까지 낸다(현행 12).
+ */
+export function routeDelta(
+  current: ReadonlyMap<string, readonly AcquireRoute[]>,
+  next: ReadonlyMap<string, readonly AcquireRoute[]>,
+  relevant: (skillId: string) => boolean,
+  order: (skillId: string) => number = () => 0,
+  limit = 12,
+): RouteDelta {
+  const has = (m: ReadonlyMap<string, readonly AcquireRoute[]>, id: string) =>
+    (m.get(id)?.length ?? 0) > 0;
+  const sort = (ids: string[]) =>
+    ids.filter(relevant).sort((a, b) => order(a) - order(b) || a.localeCompare(b));
+  const gained = sort([...next.keys()].filter((id) => has(next, id) && !has(current, id)));
+  const lost = sort([...current.keys()].filter((id) => has(current, id) && !has(next, id)));
+  return {
+    gained: gained.slice(0, limit),
+    lost: lost.slice(0, limit),
+    gainedTotal: gained.length,
+    lostTotal: lost.length,
+  };
+}

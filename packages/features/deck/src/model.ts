@@ -3,7 +3,8 @@
  */
 import type { CardView, SupportView } from '@uma/data';
 import { STATUS_DISCOUNTS } from '@uma/domain/budget';
-import { guideTargetsFor, type GuideTargets } from '@uma/domain/guides';
+import { guideItems, guideTargetsFor, presetMainDeck, type GuideTargets } from '@uma/domain/guides';
+import type { GuideDeckPreset } from '@uma/schema/data';
 import {
   acquisition,
   designFactorDeck,
@@ -15,7 +16,9 @@ import {
   type ExtraCandidate,
   type FactorBenefit,
   type FactorDeckResult,
+  routeDelta,
   type OwnershipLookup,
+  type RouteDelta,
   type RequiredState,
 } from '@uma/domain/deck';
 import type { GoalProfile, SkillGrade, SkillValuation } from '@uma/schema/goal';
@@ -238,6 +241,101 @@ export function compareRows(
         b.valuation.score - a.valuation.score ||
         a.skillId.localeCompare(b.skillId),
     );
+}
+
+// ─── 본육성 덱(DECK-05) ───────────────────────────────
+
+export interface ObtainableRow {
+  skillId: string;
+  routes: readonly AcquireRoute[];
+  /** 목표 평가(없으면 목표 밖 스킬) */
+  valuation: SkillValuation | null;
+}
+
+/** 본육성(최종 주자 본체 + 본육성 덱)에서 얻는 스킬. 적합한 것 → 목표 점수 순 */
+export function obtainableRows(
+  ctx: Pick<DesignContext, 'data' | 'profile' | 'state'>,
+): ObtainableRow[] {
+  const at = ctx.profile.index;
+  return [...mainRoutes(ctx)]
+    .map(([skillId, routes]) => ({
+      skillId,
+      routes,
+      valuation: at[skillId] != null ? ctx.profile.skills[at[skillId]]! : null,
+    }))
+    .sort(
+      (a, b) =>
+        Number(!!b.valuation?.suitable) - Number(!!a.valuation?.suitable) ||
+        (b.valuation?.score ?? 0) - (a.valuation?.score ?? 0) ||
+        a.skillId.localeCompare(b.skillId),
+    );
+}
+
+export interface MainPreset {
+  preset: GuideDeckPreset;
+  guideKey: string;
+  /** 주자 공략에서 온 편성이면 주자 카드 id */
+  runnerCardId: string | null;
+}
+
+/**
+ * 목표에 맞는 공략(같은 대회·각질)의 본육성 편성. 목표 주자 공략 → 주자 한정 없는 공략 → 다른 주자 공략 순, 같은 id는 한 번
+ */
+export function mainPresets(ctx: Pick<DesignContext, 'data' | 'profile'>): MainPreset[] {
+  const goal = ctx.profile.goal;
+  if (goal.target.kind !== 'competition') return [];
+  const eventId = goal.target.competitionId;
+  const items = guideItems(ctx.data.guides.filter((g) => g.eventId === eventId)).filter(
+    (i) => i.group.pace === goal.pace,
+  );
+  const runner = goal.runnerCardId;
+  const ordered = [
+    ...items.filter((i) => runner != null && i.runner?.cardId === runner),
+    ...items.filter((i) => i.runner == null),
+    ...items.filter((i) => i.runner != null && i.runner.cardId !== runner),
+  ];
+  const seen = new Set<string>();
+  const out: MainPreset[] = [];
+  for (const i of ordered)
+    for (const preset of i.presets)
+      if (preset.purpose === 'main' && !seen.has(`${i.guide.key}:${preset.id}`)) {
+        seen.add(`${i.guide.key}:${preset.id}`);
+        out.push({ preset, guideKey: i.guide.key, runnerCardId: i.runner?.cardId ?? null });
+      }
+  return out;
+}
+
+export interface PresetComparison extends MainPreset {
+  /** [이 편성 적용]으로 넣을 6칸과 넣지 못하는 미보유 카드 */
+  slots: (string | null)[];
+  missing: string[];
+  delta: RouteDelta;
+}
+
+/** 공략 편성마다 지금 본육성 덱 대비 획득 경로 증감(목표에 적합한 스킬, 점수 순 12개) */
+export function comparePresets(ctx: DesignContext): PresetComparison[] {
+  const { catalog } = ctx.data;
+  const runner = ctx.profile.goal.runnerCardId ? catalog.card(ctx.profile.goal.runnerCardId) : null;
+  const current = mainRoutes(ctx);
+  const at = ctx.profile.index;
+  const val = (id: string) => (at[id] != null ? ctx.profile.skills[at[id]]! : null);
+  const owned = (id: string) => ctx.ownership.hasSupport(id);
+  return mainPresets(ctx).map((p) => {
+    const supports = p.preset.cards.flatMap((id) => [catalog.support(id)!].filter(Boolean));
+    const next = acquisition(supports, runner);
+    const { slots, missing } = presetMainDeck(p.preset, owned);
+    return {
+      ...p,
+      slots,
+      missing,
+      delta: routeDelta(
+        current,
+        next,
+        (id) => !!val(id)?.suitable,
+        (id) => -(val(id)?.score ?? 0),
+      ),
+    };
+  });
 }
 
 /** 서포트 선택기 옵션 이름 */
