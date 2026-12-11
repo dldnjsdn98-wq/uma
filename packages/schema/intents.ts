@@ -32,6 +32,16 @@ export type IntentMap = {
       | { race: GoalTarget; pace?: GoalPace; name?: string; required?: string[] };
     result: void;
   };
+  /**
+   * 목표의 필수 스킬 하나를 켜고 끈다(GOAL-03 adjustments.required). 받는 쪽: goal — T06, 보내는 쪽: skills(SKL-03).
+   * - required=true: 필수에 넣는다(제외 목록에 있으면 뺀다, 필수·제외는 배타).
+   * - required=false: 필수에서만 뺀다(제외·가중치는 그대로).
+   * - 없는 목표면 IntentError. (T05, 계약 변경: 추가)
+   */
+  'goal.setSkillRequired': {
+    payload: { goalId: string; skillId: string; required: boolean };
+    result: void;
+  };
   /** 보유·돌파 반영. 받는 쪽: collection — T02 */
   'collection.applyOwnership': {
     payload: { cards: string[]; supports: { id: string; limitBreak: LimitBreak }[] };

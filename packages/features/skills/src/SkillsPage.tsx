@@ -2,7 +2,7 @@ import { useSignal } from '@preact/signals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { FeaturePageProps } from '@uma/schema';
 import type { SkillKind, SkillSort } from '@uma/domain/skills';
-import { navigate, persisted, todayKst } from '@uma/runtime';
+import { intents, navigate, persisted, todayKst } from '@uma/runtime';
 import {
   Badge,
   Button,
@@ -34,7 +34,9 @@ import {
 } from './model.ts';
 import { RacePanel } from './RacePanel.tsx';
 import { SkillDrawer } from './SkillDrawer.tsx';
-import { prefsStore, toggleId, type SkillPrefs } from './store.ts';
+import { effectiveMarks, setBaseRequired, setBookmark } from './marks.ts';
+import { activeGoalMarks } from './selectors.ts';
+import { prefsStore, type SkillPrefs } from './store.ts';
 import { VerdictBadge } from './VerdictBadge.tsx';
 import './skills.css';
 
@@ -94,9 +96,21 @@ function SkillsTab({ data }: { data: SkillsData }) {
   const update = (patch: Partial<SkillPrefs>) =>
     prefs.update((cur) => ({ ...cur, ...patch })).catch(() => toast.error(m.loadFailed));
 
+  const goalMarks = activeGoalMarks.value;
+  const marks = useMemo(() => effectiveMarks(p, goalMarks), [p, goalMarks]);
+  const goalId = goalMarks?.goalId ?? null;
+  const toggleBookmark = (id: string, on: boolean) =>
+    prefs.update((cur) => setBookmark(cur, goalId, id, on)).catch(() => toast.error(m.saveFailed));
+  // 목표가 있으면 필수는 목표의 것(goal.setSkillRequired), 없으면 도감의 기본 세트
+  const toggleRequired = (id: string, on: boolean) =>
+    (goalId
+      ? intents.send('goal.setSkillRequired', { goalId, skillId: id, required: on })
+      : prefs.update((cur) => setBaseRequired(cur, id, on))
+    ).catch(() => toast.error(m.saveFailed));
+
   const goal = activeGoalProfile.value;
   const race = useMemo(() => activeRace(p, data.competitions, today, goal), [p, data, today, goal]);
-  const rows = useMemo(() => (race ? buildRows(data.index, race, p) : []), [data, race, p]);
+  const rows = useMemo(() => (race ? buildRows(data.index, race, marks) : []), [data, race, marks]);
   const f = filters.value;
   const visible = useMemo(() => filterRows(rows, f), [rows, f]);
   const goalStatus = goalProfileStatus.value;
@@ -127,7 +141,7 @@ function SkillsTab({ data }: { data: SkillsData }) {
         <Mark
           checked={r.bookmarked}
           label={m.bookmark(r.name)}
-          onChange={(on) => update({ bookmarks: toggleId(p.bookmarks, r.id, on) })}
+          onChange={(on) => void toggleBookmark(r.id, on)}
         />
       ),
     },
@@ -139,7 +153,7 @@ function SkillsTab({ data }: { data: SkillsData }) {
         <Mark
           checked={r.required}
           label={m.required(r.name)}
-          onChange={(on) => update({ required: toggleId(p.required, r.id, on) })}
+          onChange={(on) => void toggleRequired(r.id, on)}
         />
       ),
     },
@@ -216,7 +230,7 @@ function SkillsTab({ data }: { data: SkillsData }) {
           <Chip
             selected={f.savedOnly}
             onClick={() => setFilters({ savedOnly: !f.savedOnly })}
-            count={p.bookmarks.length + p.required.length}
+            count={marks.bookmarks.length + marks.required.length}
           >
             {m.filter.saved}
           </Chip>

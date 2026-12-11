@@ -218,6 +218,7 @@
 
 | intent | 입력 | 출력 | 받는 기능 | 상태 |
 |---|---|---|---|---|
+| `goal.setSkillRequired` | `{ goalId, skillId, required: boolean }` | `void` | goal | 구현(T05 SKL-03, 계약 변경: 추가). 켜면 필수에 넣고 제외에서 뺌, 끄면 필수에서만 뺌. 없는 goalId는 IntentError. 보내는 쪽: skills |
 | `goal.setActive` | `{ goalId } \| { race: GoalTarget, pace?, name?, required?: string[] }` | `void` | goal | 구현(T06). `race`는 같은 대상(각질을 주면 각질까지) 목표가 있으면 전환하고 `required`를 필수에 더함, 없으면 새로 만듦. 없는 goalId는 IntentError |
 | `collection.applyOwnership` | `{ cards: string[], supports: { id, limitBreak }[] }` | `{ added, changed }` | collection | 구현(타입) |
 
@@ -240,9 +241,9 @@
 
 | 이름 | 타입 | 소유 | 상태 |
 |---|---|---|---|
-| `skillBookmarks`, `requiredSkills` | `ReadonlySignal<ReadonlySet<string>>`(`@uma/feature-skills/selectors`) | skills(T05) | 구현 |
+| `skillBookmarks`, `requiredSkills` | `ReadonlySignal<ReadonlySet<string>>`(`@uma/feature-skills/selectors`). **현재 목표 기준**(SKL-03): 목표가 있으면 필수 = 목표의 `adjustments.required`, 북마크 = 목표별. 없으면 도감 기본 세트 | skills(T05) | 구현 |
 | `ownership` (`@uma/feature-collection/selectors`) | `{ hasCard(id), hasSupport(id), supportLB(id), level(id), all() => { cards: Set, ssr: Map }, ready: ReadonlySignal<boolean> }` | collection(T02) | 구현 |
-| `activeGoalProfile`, `goalProfileStatus`(`'none'\|'loading'\|'ready'\|'error'`), `goalList`(`{ id, name, active }[]`) | `ReadonlySignal`(`@uma/feature-goal/selectors`). 프로필은 목표 전환 직후·계산 중 `null` | goal(T06) | 구현 |
+| `activeGoalProfile`, `goalProfileStatus`(`'none'\|'loading'\|'ready'\|'error'`), `goalList`(`{ id, name, active }[]`), `activeGoalAdjustments`(`{ goalId, adjustments } \| null`, 저장값을 바로 읽음. T05 SKL-03) | `ReadonlySignal`(`@uma/feature-goal/selectors`). 프로필은 목표 전환 직후·계산 중 `null` | goal(T06) | 구현 |
 | `activeGuideTargets`(`ReadonlySignal<GuideTargets \| null>`), `guideTargetsFor(guides, goal)`·`hasTargets`·`STAT_KEYS`(`domain/guides` 다시 내보내기) — `GuideTargets { guideKey, itemId, stats: { speed, stamina, power, guts, wit: number \| null }, staminaCut: number \| null, accelMin: number \| null, prioritizedSkillIds: string[], prioritySource: 'guide' \| 'lists', pendingCategories: GuideSkillCategory[] }`(activeGuideTargets는 현재 목표 프로필로 분류 참조를 펼침) | `@uma/feature-guides/selectors`. 현재 목표(대회·각질·주자)에 맞는 공략 값. 맞는 공략이 없거나 목표 계산 중이면 null, 공략이 정하지 않은 값은 null(기존 계산 사용). 읽는 쪽: T07·T12·T13. 목표(T06)는 순환을 피해 이 selector 대신 `domain/guides`의 `guideTargetsFor` + `client.guides()`를 쓴다 | guides(T08) | 구현 |
 | `factorIndividuals` (`@uma/feature-factors/selectors`) | `{ list: ReadonlySignal<FactorIndividual[]>, ready, byId(id), scored(profile) => ScoredIndividual[] { individual, evaluation, score }(점수 내림차순, 사용자 판정 기준 미적용, 능력치는 목표에 맞는 공략의 목표 스탯 → 없으면 코스 추정), active: ReadonlySignal<ScoredIndividual[]> }` | factors(T12) | 변경 예정(PR) |
 | `budgetPlan` (`@uma/feature-skill-budget/selectors`) | `ReadonlySignal<BudgetPlanSummary \| null>` 읽기 전용 computed: `{ goalId, points, error: OptimizeError \| null, picks: { skillId, name, cost, why: 'required'\|'recovery'\|'acceleration'\|'guide'\|'value' }[], cost, remaining, balance: { kind: 'recovery'\|'acceleration', required, actual, met }[], balanceMet, excluded }`. 스킬 데이터를 아직 불러오지 않았으면 null(intent를 보내면 불러옴) | skill-budget(T13) | 구현 |

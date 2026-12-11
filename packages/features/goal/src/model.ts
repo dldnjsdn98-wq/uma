@@ -191,6 +191,14 @@ export function setSkillMark(
   };
 }
 
+/** 필수 하나만 켜고 끈다(goal.setSkillRequired). 켤 때는 제외에서 빼고, 끌 때는 제외를 건드리지 않는다 */
+export function setSkillRequired(goal: Goal, skillId: string, required: boolean): Goal {
+  if (required) return setSkillMark(goal, skillId, 'required');
+  const a = goal.adjustments;
+  if (!a.required.includes(skillId)) return goal;
+  return { ...goal, adjustments: { ...a, required: toggleId(a.required, skillId, false) } };
+}
+
 /** 가중치 1은 기본값이라 지운다 */
 export function setSkillWeight(goal: Goal, skillId: string, weight: number): Goal {
   const weights = { ...goal.adjustments.weights };
