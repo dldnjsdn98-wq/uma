@@ -22,34 +22,41 @@ const guides = await client.guides('cm39');
 const items = guideItems(guides);
 const targets = (i: GuideItem) => searchTargets(i, i.runner?.name ?? null, m.paces[i.group.pace]);
 
+const REVISION = 'cm39/revision-6191261:group-leader';
+
 describe('현행 공략 2종(cm39)이 데이터로 보인다', () => {
-  it('주자 3명 + 주자 한정 없는 선행 공략', () => {
+  it('주자 3명 + 주자 한정 없는 도주·선입·추입·선행 공략', () => {
     expect(items.map((i) => i.id)).toEqual([
       'cm39/campaign:100202',
       'cm39/campaign:106601',
       'cm39/campaign:113301',
-      'cm39/revision-6191261:group-leader',
+      'cm39/campaign:group-front',
+      'cm39/campaign:group-stalker',
+      'cm39/campaign:group-closer',
+      REVISION,
     ]);
     const chrono = items[2]!;
     expect(chrono.group.pace).toBe('2');
     expect(chrono.presets.map((p) => p.id)).toEqual(['guide', 'fine']);
-    expect(items[3]!.presets).toHaveLength(4);
+    expect(items.find((i) => i.id === REVISION)!.presets).toHaveLength(4);
   });
   it('각질 필터에 대도주와 선행이 모두 있다(현행 마크업 버그 수정)', () => {
-    expect(paceOptions(items)).toEqual(['all', 'escape', '2']);
+    expect(paceOptions(items)).toEqual(['all', 'escape', '1', '2', '3', '4']);
     const escape = filterItems(items, { query: '', pace: 'escape' }, targets);
     expect(escape.map((i) => i.runner?.name)).toEqual(['수영복 사일런스 스즈카', '트윈 터보']);
     const leader = filterItems(items, { query: '', pace: '2' }, targets);
-    expect(leader.map((i) => i.id)).toEqual([
-      'cm39/campaign:113301',
-      'cm39/revision-6191261:group-leader',
-    ]);
+    expect(leader.map((i) => i.id)).toEqual(['cm39/campaign:113301', REVISION]);
   });
   it('검색: 주자 이름·각질·필수 스킬·초성', () => {
     const q = (query: string) =>
       filterItems(items, { query, pace: 'all' }, targets).map((i) => i.id);
     expect(q('트윈')).toEqual(['cm39/campaign:106601']);
-    expect(q('대도주')).toEqual(['cm39/campaign:100202', 'cm39/campaign:106601']);
+    // 도주 공통 칸은 메모에 '대도주·도주'가 있어 함께 걸린다
+    expect(q('대도주')).toEqual([
+      'cm39/campaign:100202',
+      'cm39/campaign:106601',
+      'cm39/campaign:group-front',
+    ]);
     expect(q('우마무스메 애호가')).toEqual([
       'cm39/campaign:113301',
       'cm39/revision-6191261:group-leader',
@@ -62,13 +69,14 @@ describe('현행 공략 2종(cm39)이 데이터로 보인다', () => {
 
 describe('목표·덱 요청(intent payload)', () => {
   const suzuka = items[0]!;
-  const revision = items[3]!;
+  const revision = items.find((i) => i.id === REVISION)!;
   it('goal.setActive: 대회 + 각질 + 필수 스킬 id', () => {
     expect(goalRequest(suzuka, '이름')).toEqual({
       race: { kind: 'competition', competitionId: 'cm39' },
       pace: 'escape',
       name: '이름',
-      required: ['201262', '200452', '210052', '201601'],
+      // 원래 필수 4개 + 원문 우선순위의 필수(앵글링×스키밍·훌륭한 진수성찬! 계승)
+      required: ['201262', '200452', '210052', '201601', '900201', '910681'],
     });
     expect(goalRequest(revision, 'x').required).toEqual([]);
   });
@@ -121,10 +129,38 @@ describe('대회 선택', () => {
   });
 });
 
-describe('GuideFile v3', () => {
-  it('현행 cm39 공략은 v3로 읽히고 목표 값은 비어 있다', async () => {
-    const guides = await client.guides('cm39');
+describe('GuideFile v3: cm39 목표 값(디시 일섭 공략 6084769·6084770·6084775·6084776)', () => {
+  const t = (id: string) => itemTargets(items.find((i) => i.id === id)!);
+  it('모든 공략이 v3로 읽힌다', () => {
     expect(guides.every((g) => g.schemaVersion === 3)).toBe(true);
-    expect(guideItems(guides).map(itemTargets).some(hasTargets)).toBe(false);
+  });
+  it('각질별 목표 스탯·온존 컷(대도주·도주만 1700), 가속 개수는 원문에 없어 null', () => {
+    const row = (id: string) => {
+      const x = t(id);
+      return [
+        x.stats.speed,
+        x.stats.stamina,
+        x.stats.power,
+        x.stats.guts,
+        x.stats.wit,
+        x.staminaCut,
+        x.accelMin,
+      ];
+    };
+    expect(row('cm39/campaign:100202')).toEqual([1850, 1700, 1600, 1100, 1300, 1700, null]);
+    expect(row('cm39/campaign:group-front')).toEqual([1850, 1700, 1600, 1100, 1300, 1700, null]);
+    expect(row('cm39/campaign:113301')).toEqual([1850, 1500, 1700, 1200, 1300, null, null]);
+    expect(row('cm39/campaign:group-stalker')).toEqual([1850, 1400, 1700, 1200, 1300, null, null]);
+    expect(row('cm39/campaign:group-closer')).toEqual([1850, 1500, 1700, 1200, 1300, null, null]);
+  });
+  it('우선순위: 원문이 있으면 공략 순서, 선입은 원문에 없어 목록 순서', () => {
+    expect(t('cm39/campaign:100202')).toMatchObject({ prioritySource: 'guide' });
+    expect(t('cm39/campaign:100202').prioritizedSkillIds.slice(0, 3)).toEqual([
+      '900201', // 앵글링×스키밍
+      '201262', // 위험 회피(사행 3종 펼침)
+      '200452',
+    ]);
+    expect(t('cm39/campaign:group-stalker').prioritySource).toBe('lists');
+    expect(hasTargets(t(REVISION))).toBe(false);
   });
 });
