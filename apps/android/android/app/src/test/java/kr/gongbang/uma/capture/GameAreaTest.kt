@@ -115,7 +115,7 @@ class GameAreaTest {
         val h = 200 // 폭/높이 0.9(폴드 펼침)
         val pw = (h * 9 / 16) // 112
         val x = (w - pw) / 2 + 6 // 가운데에서 조금 비켜 있음
-        val e = GameArea.explain(unfolded(w, h, x, pw), w, h)
+        val e = GameArea.explain(unfolded(w, h, x, pw), w, h, findPillar = true)
         assertEquals(GameArea.Pillar(x, pw, true), e.pillar)
         assertEquals(Rect(0, 0, w, h), e.rect)
         assertEquals("기둥 40+112(경계 보정)", GameArea.note(e))
@@ -126,9 +126,11 @@ class GameAreaTest {
         val w = 180
         val h = 200
         val flat = IntArray(w * h) { i -> argb(120 + (i % 7), 120, 120) }
-        val e = GameArea.explain(flat, w, h)
+        val e = GameArea.explain(flat, w, h, findPillar = true)
         assertEquals(GameArea.Pillar((w - 112) / 2, 112, false), e.pillar)
-        assertNull(GameArea.explain(frame(Rect(0, 0, W, H)), W, H).pillar)
+        assertNull(GameArea.explain(frame(Rect(0, 0, W, H)), W, H, findPillar = true).pillar)
+        // 기본은 찾지 않는다
+        assertNull(GameArea.explain(flat, w, h).pillar)
     }
 
     @Test

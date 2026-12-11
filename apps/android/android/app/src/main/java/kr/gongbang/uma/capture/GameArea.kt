@@ -189,7 +189,8 @@ object GameArea {
     /** ARGB 픽셀(w×h)에서 게임 영역 */
     fun detect(px: IntArray, w: Int, h: Int, hints: Hints = Hints()): Rect = explain(px, w, h, hints).rect
 
-    fun explain(px: IntArray, w: Int, h: Int, hints: Hints = Hints()): Explained {
+    /** findPillar: 넓은 화면 가운데 9:16 기둥을 후보로 찾을지(기본 꺼짐 — 실제 게임은 기둥이 아니라 가장자리 붙임 배치) */
+    fun explain(px: IntArray, w: Int, h: Int, hints: Hints = Hints(), findPillar: Boolean = false): Explained {
         val full = Rect(0, 0, w, h)
         val none = Edge(0, 0, 0)
         if (w < 8 || h < 8) return Explained(full, none, none, none, none, false)
@@ -204,7 +205,7 @@ object GameArea {
             line(px, w, (r.y + r.h / 2) * w + r.x, 1, r.w).darkShare < DARK_SHARE
         val base = if (keep) r else full
         // 넓은 화면: 가운데 기둥은 자르지 않고 후보로만 낸다(파이프라인이 전체와 겨뤄 고른다, T04 areaCandidates)
-        val p = if (base.w.toDouble() / base.h > WIDE) pillar(px, w, base) else null
+        val p = if (findPillar && base.w.toDouble() / base.h > WIDE) pillar(px, w, base) else null
         return Explained(base, top, bottom, left, right, keep, p)
     }
 

@@ -55,6 +55,7 @@ class ScreenCaptureService : Service() {
     private var endReason = "stopped"
     /** 게임 영역(상태 표시줄·내비게이션 바·레터박스를 뺀 곳). 몇 프레임 같아야 고정하고, 회전·크기 변화 때 다시 찾는다 */
     private val area = GameArea.Stabilizer()
+    private val guard = OverlayGuard()
     /** 넓은 화면에서 찾은 가운데 기둥(원본 프레임 좌표). 자르지 않고 파이프라인에 영역 후보로 보낸다 */
     private var pillarCandidate: GameArea.Rect? = null
 
@@ -172,6 +173,7 @@ class ScreenCaptureService : Service() {
         old?.close()
         padded = null
         area.reset()
+        guard.reset()
         pillarCandidate = null
     }
 
@@ -213,6 +215,13 @@ class ScreenCaptureService : Service() {
             val game = gameArea(frame, w, h)
             val crop = game != null && (game.w != w || game.h != h)
             val sent = if (crop) Bitmap.createBitmap(frame, game!!.x, game.y, game.w, game.h) else frame
+            if (!guard.offer(now, overlayGrid(sent))) {
+                // 위쪽에 알림·상태 표시줄이 겹쳤다: 이 프레임은 버리고 다음 프레임을 기다린다
+                CaptureSession.held()
+                if (sent !== frame) sent.recycle()
+                if (frame !== bmp) frame.recycle()
+                return
+            }
             val out = ByteArrayOutputStream(64 * 1024)
             sent.compress(if (opts.png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, opts.quality, out)
             if (sent !== frame) sent.recycle()
@@ -245,12 +254,21 @@ class ScreenCaptureService : Service() {
         val px = IntArray(sw * sh)
         small.getPixels(px, 0, sw, 0, 0, sw, sh)
         if (small !== frame) small.recycle()
-        val found = GameArea.explain(px, sw, sh, barHints(sw, sh))
+        val found = GameArea.explain(px, sw, sh, barHints(sw, sh), findPillar = opts.areaCandidates)
         val fixed = area.offer(GameArea.scale(found.rect, sw, sh, w, h))
         pillarCandidate = found.pillar?.let { GameArea.scale(GameArea.Rect(it.x, found.rect.y, it.w, found.rect.h), sw, sh, w, h) }
         // 고정되기 전까지는 마지막 판단의 이유를, 고정되면 고정 순간의 이유를 남긴다(진단용)
         CaptureSession.areaNote = GameArea.note(found, w.toDouble() / sw)
         return fixed
+    }
+
+    /** 알림 겹침 판단용 밝기 격자(게임 영역을 16×40으로) */
+    private fun overlayGrid(b: Bitmap): IntArray {
+        val small = Bitmap.createScaledBitmap(b, OverlayGuard.COLS, OverlayGuard.ROWS, true)
+        val px = IntArray(OverlayGuard.COLS * OverlayGuard.ROWS)
+        small.getPixels(px, 0, OverlayGuard.COLS, 0, 0, OverlayGuard.COLS, OverlayGuard.ROWS)
+        if (small !== b) small.recycle()
+        return OverlayGuard.grid(px)
     }
 
     /** 원본 프레임 좌표 사각형 → 보낸(잘린) 프레임 좌표 */

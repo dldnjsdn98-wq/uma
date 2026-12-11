@@ -98,19 +98,24 @@ class FrameGate(fps: Double, private val threshold: Double, private val keepAliv
             return s.toDouble() / a.size
         }
 
-        /** 캡처 프레임 긴 변 상한(px): 넓은 화면에서 게임 폭을 맞추느라 너무 커지지 않게(메모리·인코딩 시간) */
+        /** 캡처 프레임 긴 변 상한(px): 넓은 화면에서 너무 커지지 않게(메모리·인코딩 시간) */
         const val MAX_LONG = 1920
 
+        /** 넓은 화면(짧은 변/긴 변 > WIDE, 폴드 펼침 등)의 짧은 변 상한: 글자 판독용으로 1080까지 */
+        const val WIDE_SHORT = 1080
+        const val WIDE = 0.7
+
         /**
-         * 캡처 크기: **게임 영역 폭**이 maxGameWidth가 되게 줄인다(늘리지 않음). 게임은 세로 UI라
-         * 게임 폭 ≈ min(화면 폭, 화면 높이 × 9/16) — 폰 세로는 화면 폭, 폴드 펼침·태블릿은 가운데 9:16 기둥 폭.
+         * 캡처 크기: 짧은 변이 maxShort(폰 세로 = 화면 폭 720)가 되게 줄인다(늘리지 않음).
+         * 넓은 화면은 게임이 높이 기준 배율에 UI를 좌우 가장자리에 붙이므로 글자가 작다 → 짧은 변 WIDE_SHORT까지 둔다.
          * 긴 변은 MAX_LONG을 넘지 않는다. 인코더를 위해 짝수로 맞춘다.
          */
-        fun scaledSize(width: Int, height: Int, maxGameWidth: Int): Pair<Int, Int> {
+        fun scaledSize(width: Int, height: Int, maxShort: Int): Pair<Int, Int> {
             fun even(v: Long) = max(2L, (v / 2) * 2).toInt()
-            val gameW = min(width.toDouble(), height * 9.0 / 16.0).coerceAtLeast(1.0)
-            val long = max(width, height).toDouble()
-            val scale = min(1.0, min(maxGameWidth / gameW, MAX_LONG / long))
+            val short = min(width, height).coerceAtLeast(1).toDouble()
+            val long = max(width, height).coerceAtLeast(1).toDouble()
+            val target = if (short / long > WIDE) max(maxShort, WIDE_SHORT) else maxShort
+            val scale = min(1.0, min(target / short, MAX_LONG / long))
             if (scale >= 1.0) return even(width.toLong()) to even(height.toLong())
             return even((width * scale).toLong()) to even((height * scale).toLong())
         }
