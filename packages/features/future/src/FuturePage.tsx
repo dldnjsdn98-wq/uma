@@ -9,6 +9,7 @@ import { buildPlanView } from './model.ts';
 import { futureOverridesStore, futurePlanStore, type FutureOverride } from './store.ts';
 import { planCsv } from './csv.ts';
 import { StateDrawer } from './StateDrawer.tsx';
+import { HoldingsBar } from './HoldingsBar.tsx';
 import { PlanTab } from './PlanTab.tsx';
 import { IncomeTab } from './IncomeTab.tsx';
 import { OddsTab } from './OddsTab.tsx';
@@ -107,34 +108,39 @@ export default function FuturePage({ subpath }: FeaturePageProps) {
           <Skeleton height={240} />
         </div>
       ) : (
-        <Tabs<TabId>
-          label={m.tabs.label}
-          value={tab}
-          onChange={(t) => navigate(`/future/${t}`, { replace: true })}
-          items={tabs}
-        >
-          {tab === 'plan' && (
-            <PlanTab data={data} plan={plan} view={view.value} overrides={overrides.value} />
-          )}
-          {tab === 'income' && (
-            <IncomeTab
-              data={data}
-              plan={plan.value.value}
-              overrides={overrides.value}
-              base={view.value.base}
-            />
-          )}
-          {tab === 'odds' && <OddsTab data={data} />}
-          {tab === 'events' && <EventsTab data={data} view={view.value} />}
-          {tab === 'scenarios' && (
-            <ScenarioTab
-              data={data}
-              plan={plan.value.value}
-              overrides={overrides.value}
-              view={view.value}
-            />
-          )}
-        </Tabs>
+        <>
+          <HoldingsBar plan={plan} onOpenState={() => (stateOpen.value = true)} />
+          <Tabs<TabId>
+            label={m.tabs.label}
+            value={tab}
+            onChange={(t) => navigate(`/future/${t}`, { replace: true })}
+            items={tabs}
+          >
+            {tab === 'plan' && (
+              <PlanTab data={data} plan={plan} view={view.value} overrides={overrides.value} />
+            )}
+            {tab === 'income' && (
+              <IncomeTab
+                data={data}
+                plan={plan.value.value}
+                overrides={overrides.value}
+                base={view.value.base}
+              />
+            )}
+            {tab === 'odds' && <OddsTab data={data} />}
+            {tab === 'events' && (
+              <EventsTab data={data} view={view.value} plan={plan.value.value} />
+            )}
+            {tab === 'scenarios' && (
+              <ScenarioTab
+                data={data}
+                plan={plan.value.value}
+                overrides={overrides.value}
+                view={view.value}
+              />
+            )}
+          </Tabs>
+        </>
       )}
       <StateDrawer open={stateOpen.value} onClose={() => (stateOpen.value = false)} plan={plan} />
     </>

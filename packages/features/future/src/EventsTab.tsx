@@ -1,7 +1,12 @@
 import { useSignal } from '@preact/signals';
 import { useMemo } from 'preact/hooks';
 import { intents, todayKst } from '@uma/runtime';
-import { FUTURE_EVENT_KINDS, type FutureEvent, type FutureEventKind } from '@uma/schema/data';
+import {
+  FUTURE_EVENT_KINDS,
+  type FutureEvent,
+  type FutureEventKind,
+  type Resources,
+} from '@uma/schema/data';
 import { addDays } from '@uma/domain/income';
 import {
   Badge,
@@ -19,10 +24,13 @@ import {
   toast,
 } from '@uma/ui';
 import { EVENT_KIND_LABEL, m } from './messages.ts';
+import { ResourceBadges } from './rewards.tsx';
+import type { FuturePlan } from './store.ts';
 import { loadCoursesIndex } from './data.ts';
 import {
   dateResolver,
   eventEnd,
+  eventReward,
   goalTargetFor,
   overlaps,
   type FutureData,
@@ -35,10 +43,20 @@ interface Row {
   end: string | null;
   estimated: boolean;
   overlap: boolean;
+  reward: Resources | null;
+  rankBased: boolean;
 }
 
 /** 이벤트 미래시(FUT-03b): 한국 서버에 올 일정 전체, 목록·달력 */
-export function EventsTab({ data, view }: { data: FutureData; view: PlanView }) {
+export function EventsTab({
+  data,
+  view,
+  plan,
+}: {
+  data: FutureData;
+  view: PlanView;
+  plan: FuturePlan;
+}) {
   const mode = useSignal<'list' | 'calendar'>('list');
   const kinds = useSignal<Set<FutureEventKind>>(new Set());
   const includePast = useSignal(false);
@@ -60,10 +78,11 @@ export function EventsTab({ data, view }: { data: FutureData; view: PlanView }) 
           end,
           estimated,
           overlap: pulled.some((b) => overlaps(date, end, b.start, b.end)),
+          ...eventReward(e, date, data, plan),
         },
       ];
     });
-  }, [data, view]);
+  }, [data, view, plan]);
 
   const counts = new Map<FutureEventKind, number>();
   for (const r of rows) counts.set(r.e.kind, (counts.get(r.e.kind) ?? 0) + 1);
@@ -129,6 +148,7 @@ export function EventsTab({ data, view }: { data: FutureData; view: PlanView }) 
               {
                 key: 'date',
                 header: m.events.date,
+                width: '8rem',
                 sortValue: (r) => r.date,
                 cell: (r) => (
                   <span class="future-cell">
@@ -137,28 +157,32 @@ export function EventsTab({ data, view }: { data: FutureData; view: PlanView }) 
                   </span>
                 ),
               },
-              { key: 'kind', header: m.events.kinds, cell: (r) => EVENT_KIND_LABEL[r.e.kind] },
               {
                 key: 'name',
                 header: m.events.name,
-                cell: (r) => (
-                  <span class="future-cell">
-                    {r.e.name}
-                    {r.overlap && (
-                      <Badge tone="accent" icon="star">
-                        {m.events.overlap}
-                      </Badge>
-                    )}
-                  </span>
-                ),
+                cell: (r) => {
+                  const detail = r.e.course
+                    ? m.events.course(r.e.course.trackName, r.e.course.ground, r.e.course.distance)
+                    : r.e.summary;
+                  return (
+                    <span class="future-cell">
+                      <small>{EVENT_KIND_LABEL[r.e.kind]}</small>
+                      {r.e.name}
+                      {r.overlap && (
+                        <Badge tone="accent" icon="star">
+                          {m.events.overlap}
+                        </Badge>
+                      )}
+                      {detail && <small>{detail}</small>}
+                    </span>
+                  );
+                },
               },
               {
-                key: 'summary',
-                header: m.events.summary,
-                cell: (r) =>
-                  r.e.course
-                    ? m.events.course(r.e.course.trackName, r.e.course.ground, r.e.course.distance)
-                    : (r.e.summary ?? ''),
+                key: 'reward',
+                header: m.events.reward,
+                width: '19rem',
+                cell: (r) => <ResourceBadges reward={r.reward} rankBased={r.rankBased} />,
               },
             ]}
             empty={<EmptyState icon="calendar" title={m.events.empty} />}
@@ -228,21 +252,10 @@ export function EventsTab({ data, view }: { data: FutureData; view: PlanView }) 
                 </dd>
               </>
             )}
-            {sel.e.incomeIds.length > 0 && (
-              <>
-                <dt>{m.events.reward}</dt>
-                <dd>
-                  {sel.e.incomeIds
-                    .map((id) => data.income.items.find((i) => i.id === id))
-                    .filter((i) => i && i.reward.kind === 'fixed')
-                    .map((i) => {
-                      const r = (i!.reward as { value: { jewels: number } }).value;
-                      return `${m.res.jewels} ${m.n(r.jewels)}`;
-                    })
-                    .join(', ') || data.income.items.find((i) => i.id === sel.e.incomeIds[0])?.name}
-                </dd>
-              </>
-            )}
+            <dt>{m.events.reward}</dt>
+            <dd>
+              <ResourceBadges reward={sel.reward} rankBased={sel.rankBased} />
+            </dd>
             <dt>{m.events.source}</dt>
             <dd>
               {sel.e.sources.map((s, i) =>
