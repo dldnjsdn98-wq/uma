@@ -2,11 +2,21 @@
  * 버블 알림(TRN-07·CAP, T19 2단계). 앱이 화면을 읽는 동안 게임 위 버블로 알린다.
  * - 보유·인자 실시간 인식(가져오기): 화면을 읽기 시작하면 버블을 띄우고, 검토 목록에 모인 종류 수를 배지 "N"으로.
  * - 육성 도우미: 이벤트 화면이 뜨면 패널을 펼치고 배지 "!"(선택지 자동 펼침).
+ * - 패널의 "가져오기" 카드: 인식 상태(화면 종류·발견 수·진단)를 `overlay.publish('imports', …)`로 보내고,
+ *   카드의 [일시정지]는 `imports.setPaused` intent로 넘긴다.
  * 프레임·그림은 다루지 않는다(숫자·요약 값만).
  */
 import { effect } from '@preact/signals';
 import type { AndroidBridge, Platform, PlatformOverlay } from '@uma/platform';
-import { liveFound } from '@uma/feature-import/selectors';
+import { intents } from '@uma/runtime';
+import { liveFound, liveStatus } from '@uma/feature-import/selectors';
+
+/** 패널의 가져오기 카드 → 앱: 일시정지·다시 시작 */
+export const isImportsPause = (m: unknown): m is { type: 'imports-pause'; paused: boolean } =>
+  !!m &&
+  typeof m === 'object' &&
+  (m as { type?: unknown }).type === 'imports-pause' &&
+  typeof (m as { paused?: unknown }).paused === 'boolean';
 
 /** 육성 오버레이 값(OverlaySnapshot) 중 버블이 보는 부분만 */
 const eventOnScreen = (data: unknown): boolean | null => {
@@ -48,6 +58,12 @@ export function wireBubble(bridge: AndroidBridge, platform: Platform): Platform 
 
   const base = platform.overlay;
   if (!base) return platform;
+  // 가져오기 카드: 배지와 같은 상태에서 만든 요약을 패널로(숫자·이름만)
+  effect(() => base.publish('imports', liveStatus.value));
+  bridge.overlay.onMessage((m) => {
+    if (isImportsPause(m))
+      void intents.send('imports.setPaused', { paused: m.paused }).catch(() => undefined);
+  });
   const overlay: PlatformOverlay = {
     ...base,
     publish(page, data) {

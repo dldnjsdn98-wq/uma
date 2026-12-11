@@ -19,6 +19,8 @@ on:
       - 'packages/workers/src/ocr-service.ts'
       - 'packages/features/training/src/overlay-entry.tsx'
       - 'packages/features/import/src/selectors.ts'
+      - 'packages/features/import/src/live-status.ts'
+      - 'packages/features/import/src/diag.ts'
   push:
     branches: [main]
     paths:
@@ -31,6 +33,8 @@ on:
       - 'packages/workers/src/ocr-service.ts'
       - 'packages/features/training/src/overlay-entry.tsx'
       - 'packages/features/import/src/selectors.ts'
+      - 'packages/features/import/src/live-status.ts'
+      - 'packages/features/import/src/diag.ts'
   workflow_dispatch:
 
 concurrency:

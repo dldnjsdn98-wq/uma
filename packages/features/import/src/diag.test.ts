@@ -39,4 +39,33 @@ describe('diagText', () => {
       '원본 720×1680 → 게임 0,40 720×1560(0.4615) · owned-cards · portrait-tall · 720×1560 · 영역 720×1560',
     );
   });
+
+  it('자른 이유와 판정 실패 후보(탐침 맞은 수)를 붙인다', () => {
+    expect(
+      diagText(
+        {
+          kind: 'other',
+          profileId: 'portrait-tall',
+          width: 720,
+          height: 1640,
+          area: { width: 720, height: 1640 },
+          hits: [
+            { kind: 'support-list', hit: 1, total: 3 },
+            { kind: 'owned-cards', hit: 2, total: 3 },
+          ],
+        },
+        {
+          x: 0,
+          y: 40,
+          width: 720,
+          height: 1640,
+          fullWidth: 720,
+          fullHeight: 1680,
+          note: '위 40(막대 40)',
+        },
+      ),
+    ).toBe(
+      '원본 720×1680 → 게임 0,40 720×1640(0.4390) [위 40(막대 40)] · other · portrait-tall · 720×1640 · 영역 720×1640 · 후보 owned-cards 2/3, support-list 1/3',
+    );
+  });
 });

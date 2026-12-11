@@ -91,6 +91,9 @@ importers:
       '@uma/platform':
         specifier: workspace:*
         version: link:../../packages/platform
+      '@uma/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
       '@uma/schema':
         specifier: workspace:*
         version: link:../../packages/schema
