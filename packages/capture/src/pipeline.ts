@@ -21,8 +21,8 @@ import type {
 } from './registry.ts';
 import type { OcrEngine } from '@uma/vision';
 
-/** 진단 로그: 프레임당 인식기 줄 상한 */
-export const DEBUG_LINES_PER_FRAME = 12;
+/** 진단 로그: 프레임당 인식기 줄 상한(목록 첫 화면은 카드 줄 + 돌파 줄이 카드 수의 두 배쯤이라 12줄이면 돌파 줄이 잘렸다) */
+export const DEBUG_LINES_PER_FRAME = 60;
 
 export interface PipelineOptions {
   source: FrameSource;
