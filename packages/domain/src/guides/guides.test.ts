@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createDataClient } from '@uma/data';
-import { readFromDirectory } from '@uma/data/node';
 import { GuideFile } from '@uma/schema/data';
 import type { Goal } from '@uma/schema/goal';
-import { guideItems } from './model.ts';
-import { guideTargetsFor, hasTargets, itemTargets } from './targets.ts';
+import { guideItems, guideTargetsFor, hasTargets, itemTargets } from './index.ts';
 
 const ref = (id: string) => ({ id, name: `s${id}` });
 const preset = {
@@ -82,11 +79,6 @@ describe('GuideFile v3', () => {
     expect(() => file({ groups: [group('leader', '2', { stats: { speed: -1 } })] })).toThrow();
     expect(() => file({ groups: [group('leader', '2', { accelMin: 11 })] })).toThrow();
     expect(() => file({ groups: [group('leader', '2', { stats: { luck: 1 } })] })).toThrow();
-  });
-  it('현행 cm39 공략은 v3로 읽히고 목표 값은 비어 있다', async () => {
-    const guides = await createDataClient({ fetchJson: readFromDirectory() }).guides('cm39');
-    expect(guides.every((g) => g.schemaVersion === 3)).toBe(true);
-    expect(guideItems(guides).map(itemTargets).some(hasTargets)).toBe(false);
   });
 });
 

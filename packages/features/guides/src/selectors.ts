@@ -5,10 +5,11 @@
 import { computed } from '@preact/signals';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { guidesLoaded, requestGuides } from './data.ts';
-import { guideTargetsFor } from './targets.ts';
+import { guideTargetsFor } from '@uma/domain/guides';
 
-export { guideTargetsFor, hasTargets, STAT_KEYS } from './targets.ts';
-export type { GuideStatKey, GuideTargets } from './targets.ts';
+// 순수 계산은 domain/guides에 있다(목표 기능이 이 패키지를 import하지 않고 쓰도록). 여기서는 다시 내보내기만 한다
+export { guideTargetsFor, hasTargets, STAT_KEYS } from '@uma/domain/guides';
+export type { GuideStatKey, GuideTargets } from '@uma/domain/guides';
 
 /**
  * 현재 목표에 맞는 공략 값(스탯·온존 컷·가속 개수·스킬 우선순위). 목표가 없거나 계산 중이거나

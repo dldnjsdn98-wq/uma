@@ -71,7 +71,7 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - **v2 호환**: 스키마가 schemaVersion 2와 3을 모두 받고 읽은 결과를 3으로 올린다(v3에서 더한 필드만 빈 값으로 채움). 별도 변환 함수가 필요 없을 만큼 차이가 필드 추가뿐이다. 생성 파일(cm39 2종)은 v3로 다시 만들었고 목표 값은 비어 있다.
 - **우선순위 형식: 순서 목록(`priority: GuideSkillRef[]`)을 골랐다.** `GuideSkillRef.priority?: number` 안은 같은 순위·빈 번호·목록 사이 비교 규칙이 필요하고, 우선순위에 넣을 스킬이 required/recommended에 없을 때 둘 곳이 없다. 순서 목록은 공략글의 "먼저 살 스킬" 표를 그대로 옮기기 쉽다. 비어 있으면 required → recommended → conditional 순서(id 있는 것만, 중복 제거).
 - **주자 > 그룹**: 스탯은 항목별로 주자 값이 있으면 주자 값, `staminaCut`·`accelMin`은 주자 값이 null이 아니면 주자 값, `priority`는 주자 목록이 비어 있지 않으면 주자 목록 전체.
-- **공개 selector** `@uma/feature-guides/selectors`: `activeGuideTargets`(현재 목표 프로필의 goal로 계산), 순수 함수 `guideTargetsFor(guides, goal)`. 대회 목표만 대상, 대회·각질이 같아야 한다. 고르는 순서: 목표 주자 공략 → 주자 한정 없는 각질 공략 → 다른 주자 공략의 그룹 값. 그 안에서 목표 값을 정한 칸을 먼저 쓴다. 공략이 정하지 않은 값은 null로 두어 각 기능이 기존 계산을 쓰게 한다. domain이 아닌 guides 기능에 둔 이유: 공략 데이터 로딩과 현재 목표를 함께 읽는 selector이고, 계산은 짧은 병합 규칙뿐이다.
+- **공개 selector** `@uma/feature-guides/selectors`: `activeGuideTargets`(현재 목표 프로필의 goal로 계산), 순수 함수 `guideTargetsFor(guides, goal)`. 대회 목표만 대상, 대회·각질이 같아야 한다. 고르는 순서: 목표 주자 공략 → 주자 한정 없는 각질 공략 → 다른 주자 공략의 그룹 값. 그 안에서 목표 값을 정한 칸을 먼저 쓴다. 공략이 정하지 않은 값은 null로 두어 각 기능이 기존 계산을 쓰게 한다. 순수 계산(`guideItems`·`itemTargets`·`guideTargetsFor`)은 `domain/guides`에 두고 selector는 다시 내보내기만 한다(총괄 검토: 목표가 다음 작업에서 공략 값을 쓰면 goal ↔ guides 순환이 되므로, 목표는 `domain/guides` + `client.guides()`만으로 구한다).
 - 영향받는 작업: T06 목표(온존 컷·가속·스탯을 균형 규칙에 반영할지), T07 덱(우선순위·스탯), T12 인자 점수(목표 스탯·우선순위), T13 스킬 구입(우선순위). 이번 PR은 값을 내놓기만 하고 각 기능의 계산은 바꾸지 않는다.
 - 공략 화면 상세에 목표 값(스탯·온존 컷·종반 가속 Stat 한 줄, 우선순위 번호 목록)을 값이 있을 때만 보인다.
 

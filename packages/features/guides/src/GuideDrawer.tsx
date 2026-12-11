@@ -20,7 +20,7 @@ import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { canDesignDeck, canSetGoal, designDeckFrom, setGoalFrom } from './actions.ts';
 import { deckRequest, type GuideItem } from './model.ts';
 import { m } from './messages.ts';
-import { itemTargets, STAT_KEYS } from './targets.ts';
+import { itemTargets, STAT_KEYS } from '@uma/domain/guides';
 
 export interface GuideDrawerProps {
   item: GuideItem | null;

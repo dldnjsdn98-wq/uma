@@ -43,6 +43,7 @@ const t = activeGuideTargets.value; // 현재 목표에 맞는 공략 값, 없�
 //   prioritySource: 'guide' | 'lists',
 // }
 guideTargetsFor(guides, goal); // 같은 계산의 순수 함수(goal은 target·pace·runnerCardId)
+// 순수 계산은 @uma/domain/guides에 있다. 목표 기능(T06)은 순환 import를 피해 그쪽과 client.guides()를 직접 쓴다
 ```
 
 - 대회 목표만 대상이고 공략의 대회·각질이 목표와 같아야 한다. 고르는 순서: 목표 주자의 공략 → 주자 한정 없는 각질 공략 → 같은 각질의 다른 주자 공략(그룹 값만). 그 안에서 목표 값을 정한 칸을 먼저 쓴다.
@@ -144,12 +145,11 @@ guideTargetsFor(guides, goal); // 같은 계산의 순수 함수(goal은 target�
 
 ## 파일
 
-| 파일              | 내용                                                                    |
-| ----------------- | ----------------------------------------------------------------------- |
-| `model.ts`        | 순수 함수: 공략 → 칸, 각질 선택지, 검색·필터, intent payload, 대회 선택 |
-| `actions.ts`      | intent 보내기(`goal.setActive`, `deck.designFor`)                       |
-| `targets.ts`      | 순수 함수: 공략 목표 값(주자 > 그룹 병합, 목표에 맞는 공략 고르기)      |
-| `selectors.ts`    | 공개: `activeGuideTargets`, `guideTargetsFor`                           |
-| `data.ts`         | `client.guides()`·대회·카탈로그 로딩                                    |
-| `GuidesPage.tsx`  | 목록 화면                                                               |
-| `GuideDrawer.tsx` | 상세 패널                                                               |
+| 파일              | 내용                                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------------------ |
+| `model.ts`        | 순수 함수(공략 → 칸·목표 값은 `@uma/domain/guides`): 각질 선택지, 검색·필터, intent payload, 대회 선택 |
+| `actions.ts`      | intent 보내기(`goal.setActive`, `deck.designFor`)                                                      |
+| `selectors.ts`    | 공개: `activeGuideTargets`, `guideTargetsFor`                                                          |
+| `data.ts`         | `client.guides()`·대회·카탈로그 로딩                                                                   |
+| `GuidesPage.tsx`  | 목록 화면                                                                                              |
+| `GuideDrawer.tsx` | 상세 패널                                                                                              |
