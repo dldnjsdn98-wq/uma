@@ -157,8 +157,20 @@ export const m = {
   },
   compare: {
     scope: '범위',
-    priority: '추천 후보',
-    all: '모든 스킬',
+    scopes: {
+      priority: '추천 후보',
+      all: '모든 스킬',
+      required: '필수(충돌 포함)',
+      special: '별도 경로',
+    },
+    scopeHelp: {
+      priority: '덱이 노리는 목표 스킬',
+      all: '이 목표에서 발동하는 흰 인자 스킬 전부',
+      required:
+        '필수로 지정한 스킬 전부. 금지·조건 불일치·고유처럼 덱으로 챙길 수 없는 것도 보여 줘요',
+      special: '서포트 카드가 아닌 경로(육성 카드 본체, 시나리오 전용)로 얻는 스킬',
+    },
+    scenario: '시나리오 전용',
     search: '스킬 검색',
     col: {
       name: '스킬',

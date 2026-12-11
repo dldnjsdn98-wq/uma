@@ -282,6 +282,39 @@ describe('계산(model)', () => {
     expect(rows.find((r) => r.skillId === '4')!.benefit).toBe('no-route');
   });
 
+  it('인자 비교 범위: 필수(충돌 포함)·별도 경로(DECK-10)', () => {
+    const banned = {
+      ...profile,
+      skills: profile.skills.map((v) =>
+        v.skillId === '4'
+          ? {
+              ...v,
+              suitable: false,
+              judgement: { ...v.judgement, verdict: 'banned' as const, reason: 'banned' },
+            }
+          : v,
+      ),
+    } as GoalProfile;
+    const ctx = {
+      ...ctxOf({ ...DEFAULT_DECK_STATE, trainee: '100101', required: ['1', '4'] }),
+      profile: banned,
+    };
+    const d = computeDesign(ctx);
+    const req = compareRows(ctx, d, 'required');
+    // 필수 전부, 충돌(금지)이 먼저
+    expect(req.map((r) => [r.skillId, r.conflict])).toEqual([
+      ['4', 'banned'],
+      ['1', null],
+    ]);
+    expect(req.every((r) => r.required && r.grade === 'required')).toBe(true);
+    // 별도 경로: 인자작 대상 본체 기본 스킬 3
+    const special = compareRows(ctx, d, 'special');
+    expect(special.map((r) => r.skillId)).toEqual(['3']);
+    expect(special[0]!.factor.map((r) => r.kind)).toContain('innate');
+    // 추천 후보·전체에는 금지된 4가 없다
+    expect(compareRows(ctx, d, 'all').some((r) => r.skillId === '4')).toBe(false);
+  });
+
   it('목록 도우미', () => {
     expect(toggleId(['a'], 'b', true)).toEqual(['a', 'b']);
     expect(setSlot(['a', 'b', null], 2, 'a')).toEqual([null, 'b', 'a']);
