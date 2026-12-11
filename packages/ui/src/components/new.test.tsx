@@ -207,7 +207,10 @@ describe('작은 컴포넌트', () => {
     expect(
       screen.getByRole('img', { name: '3돌파' }).querySelectorAll('.uma-lb__d--on'),
     ).toHaveLength(3);
-    expect(screen.getByRole('img', { name: '돌파 미입력' })).toBeTruthy();
+    // 미입력은 빈 마름모(0돌처럼 보임) 대신 "?"
+    const unknown = screen.getByRole('img', { name: '돌파 미입력' });
+    expect(unknown.querySelectorAll('.uma-lb__d')).toHaveLength(0);
+    expect(unknown.textContent).toBe('?');
   });
 
   it('CourseRail: 200m 눈금과 표지', () => {

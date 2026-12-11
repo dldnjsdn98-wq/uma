@@ -227,5 +227,6 @@ export const m = {
   coverageValue: (covered: number, total: number) => `${covered}/${total}`,
   deckLabel: (n: number, ratio: number) => `추천 덱 ${n}장, 목표 핵심 스킬 ${pct(ratio)}`,
   planApplied: '가계도 계획으로 설계해요',
+  mainDeckApplied: '본육성 덱에 공략 편성을 넣었어요',
   overridden: (n: number) => `덮어쓰기 ${n}개`,
 };

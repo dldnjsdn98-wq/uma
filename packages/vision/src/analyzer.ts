@@ -51,12 +51,16 @@ export interface IngestOptions {
   areaCandidates?: readonly NormRect[];
 }
 
+export type AreaSource = 'manual' | 'locked' | 'auto' | 'full' | 'candidate';
+
 export interface FrameInfo {
   id: number;
   width: number;
   height: number;
   /** 게임 영역(프레임 좌표) */
   area: Rect;
+  /** 게임 영역을 어디서 얻었나(진단): 사용자 지정·고정된 후보·자동 자르기·전체 프레임·외부 후보 */
+  areaFrom?: AreaSource;
   profileId: string | null;
   kind: ScreenKind;
   layout: ScreenLayout | null;
@@ -142,7 +146,7 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
   let prev: {
     kind: ScreenKind;
     profileId: string | null;
-    sample: GrayImage & { scale: number };
+    sample: GrayImage & { scale: number; scaleY: number };
     list: Rect;
   } | null = null;
 
@@ -169,15 +173,16 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
         kind: ScreenKind;
         layout: ScreenLayout | null;
         score: number;
+        from: AreaSource;
       };
-      const tryArea = (area: Rect): Pick => {
+      const tryArea = (area: Rect, from: AreaSource): Pick => {
         const profile = resolveProfile(opts.profiles, area.width, area.height);
         const c = classifyScreen(pixels, area, profile);
         let score = c.score ?? 0;
         // 기준 띠가 실제로 보이면 가산(영역이 맞을수록 많이 찾힌다)
         if (c.layout?.landmarks)
           for (const lm of c.layout.landmarks) if (findLandmark(pixels, area, lm)) score += 10;
-        return { area, profile, kind: c.kind, layout: c.layout, score };
+        return { area, profile, kind: c.kind, layout: c.layout, score, from };
       };
       /** 판정된 쪽 중 점수가 높은 것, 없으면 프로필이 있는 쪽, 그다음 앞의 것 */
       const better = (a: Pick | null, b: Pick): Pick => {
@@ -189,12 +194,15 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
       const sizeKey = `${pixels.width}x${pixels.height}`;
       let pick: Pick | null = null;
       if (opts.manualArea) {
-        pick = tryArea(clampRect(normRect(opts.manualArea, full), pixels.width, pixels.height));
+        pick = tryArea(
+          clampRect(normRect(opts.manualArea, full), pixels.width, pixels.height),
+          'manual',
+        );
       } else {
         // 고정된 외부 후보 영역이 있으면 먼저(같은 소스 동안)
         const locked = lockedArea.get(sizeKey);
         if (locked) {
-          const p = tryArea(locked.area);
+          const p = tryArea(locked.area, 'locked');
           if (p.kind !== 'other') {
             locked.misses = 0;
             pick = p;
@@ -207,12 +215,15 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
           );
           let best: Pick | null = pick;
           let fromExtra = false;
-          for (const area of [auto, full]) {
-            best = better(best, tryArea(area));
+          for (const [area, from] of [
+            [auto, 'auto'],
+            [full, 'full'],
+          ] as const) {
+            best = better(best, tryArea(area, from));
             if (best.kind !== 'other') break;
           }
           for (const area of extra) {
-            const p = tryArea(area);
+            const p = tryArea(area, 'candidate');
             const b = better(best, p);
             if (b === p) fromExtra = true;
             best = b;
@@ -257,7 +268,8 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
           prev.sample.height === sample.height
         ) {
           const e: ScrollEstimate = estimateScroll(prev.sample, sample);
-          scroll = { dy: e.dy / sample.scale, ok: e.ok, error: e.error };
+          // 세로 이동은 세로 축척으로(표본 높이 반올림 때문에 가로 축척과 조금 다르다)
+          scroll = { dy: e.dy / sample.scaleY, ok: e.ok, error: e.error };
         }
         prev = { kind, profileId: profile?.id ?? null, sample, list };
       } else prev = null;
@@ -266,6 +278,7 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
         width: pixels.width,
         height: pixels.height,
         area,
+        areaFrom: pick!.from,
         profileId: profile?.id ?? null,
         kind,
         layout,

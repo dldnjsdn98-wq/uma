@@ -8,3 +8,7 @@
 - 공략: 목표에 맞는 공략(`@uma/domain/guides` `guideTargetsFor`)에 스킬 우선순위가 있으면 덱 대상으로 쓴다. 공략 데이터는 `client.guides()`로 읽는다(feature-guides import 없음)
 - 공개 selector 없음
 - 확보율 리포트: `DECK_REPORT=1 pnpm vitest run tools/golden/test/deck-coverage.test.ts` → `docs/tasks/img/T07-coverage.md`
+
+## 공개 selector(`@uma/feature-deck/selectors`)
+
+- `deckSelection`: 저장된 인자작 대상(계획 카드 우선)·본육성 덱 6칸·인자작 덱 고정 6칸(읽기 전용, 저장소를 읽기 전 null). 육성 도우미(T15)의 [불러오기]가 쓴다. 추천 결과는 저장하지 않아 공개하지 않는다.

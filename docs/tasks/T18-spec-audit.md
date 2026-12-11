@@ -7,7 +7,7 @@
 
 | 집계 | ✅ | 🟡 | ➖ | ⏳ | ⛔ |
 |---|---|---|---|---|---|
-| 행 수(한 행에 둘 이상 붙은 것 포함) | 78 | 20 | 7 | 18 | 0 |
+| 행 수(한 행에 둘 이상 붙은 것 포함) | 78 | 19 | 7 | 18 | 0 |
 
 - ⛔(미구현)는 없다. 🟡은 아래 "후속 작업"에 사유와 함께 모았다.
 - `COL-10`은 명세 머리말의 표기 예시일 뿐 기능 절이 없어 대조에서 뺐다.
@@ -22,7 +22,7 @@
 | APP-04 | 미출시 포함 토글 | shell/settings, data/server-date | ✅ | KST 자정 갱신 |
 | APP-05 | 사용 설명서 / 툴팁 | ui Tooltip·HelpIcon | 🟡 | 탭 설명서는 삭제(05 문서). 대신 정한 "첫 실행 둘러보기"는 미구현 → 후속(큼) |
 | APP-06 | 토스트 | ui/Toast | ✅ | |
-| APP-07 | 전역 붙여넣기 | screens·receipts·import·factors 편집기 | 🟡 | 인자 평가 목록 화면에서 붙여넣으면 새 개체 편집기를 여는 동작 없음 → 후속(작음) |
+| APP-07 | 전역 붙여넣기 | screens·receipts·import·factors 목록·편집기 | ✅ | 인자 평가 목록에서 이미지를 붙여넣으면 새 개체 편집기를 열고 사진을 넘긴다(T12 후속) |
 | APP-08 | 로컬 저장 | storage idb·define·media | ✅ | |
 | BAK-01 | 통합 프로필 내보내기 | storage/backup-zip, shell/BackupSection | ✅ | 현행 JSON 형식은 제외(변경 상자), 새 ZIP |
 | BAK-02 | 백업 불러오기 | storage/backup, BackupSection | ✅ | 현행 JSON은 읽지 않음(결정 16). e2e |
@@ -100,11 +100,11 @@
 | GOAL-06 | 온존 계산 | features/stamina(StaminaPage, store), domain/goal/stamina, intent `stamina.open` | ✅ | #51·#56·#60. 명세 항목 전부 구현, 계산기 6건 대조(T06 결정). 문구·주석 정리는 아래 "새 기능 대조" |
 | GDE-01 | 공략 목록 | guides/GuidesPage | ✅ | |
 | GDE-02 | 공략 상세 | guides/GuideDrawer | ✅ | |
-| GDE-03 | 주자 프로필 전환 | guides/actions | 🟡 | 목표 전환으로 대체. "덱이 비면 첫 프리셋 적용" 미구현 → 후속(작음) |
+| GDE-03 | 주자 프로필 전환 | guides/actions, deck/actions | ✅ | 목표 전환으로 대체. 덱이 비면 첫 본육성 프리셋 적용(미보유는 첫 장만 대여 칸): `deck.designFor`의 `mainDeck` 제안(T08 후속) |
 | SKL-01 | 대회·주자 설정 | skills/RacePanel | ✅ | |
 | SKL-02 | 스킬 목록 | skills/SkillsPage, domain/conditions | ✅ | |
 | SKL-03 | 북마크 / 필수 지정 | skills/store | 🟡 | 주자·목표별 분리 없음 → 후속(큼) |
-| SKL-04 | 스킬 상세 | skills/SkillDrawer | 🟡 | 재발동 간격(스키마에 없음)·출처 링크 없음 → 후속 |
+| SKL-04 | 스킬 상세 | skills/SkillDrawer | ✅ | 재발동 간격(`SkillDetail.groups[].cooldown`, 거리 보정)·출처 링크(데이터 출처, 금지 시 공식 안내) — T05 후속 |
 | SKL-05 | 인자 도감 | skills/FactorsTab | ✅ | |
 
 ## 인자 평가·스킬 구입·미래시·육성 도우미
@@ -138,7 +138,7 @@
 | FUT-06 | 가챠 기대값 | OddsTab, domain/gacha | ✅ | |
 | FUT-07 | 시나리오 비교 | ScenarioTab | ✅ | |
 | FUT-08 | 저장·내보내기 | future csv, backup slice | ✅ | 시트 CSV 가져오기는 파이프라인(T14 결정) |
-| TRN-01 | 세션 시작 | training/DeckDialog, capture/recognizers/training | 🟡 ⏳ | 덱·가계도에서 불러오기 없음(deck·planner selector 미공개) → 후속. 자동 인식은 실기기 대기 |
+| TRN-01 | 세션 시작 | training/DeckDialog·sources, deck·planner selectors, capture/recognizers/training | ⏳ | 덱(본육성·인자작)·가계도 육성 단계에서 불러오기 완료(T15 후속, deck·planner 공개 selector 추가). 자동 인식은 실기기 대기(docs/07) |
 | TRN-02 | 진행 상황 | domain/training, TrainingPage | ⏳ | 합성 정확도만. 실기기 확인 대기(docs/07) |
 | TRN-03 | 스킬 힌트 추적 | TrainingPage 힌트, skillBudget.importCandidates | ⏳ | 실기기 확인 대기. 힌트 할인 계산이 domain/budget/cost와 따로(후속) |
 | TRN-04 | 서포트 이벤트 잔여 | domain/training/events, T01b 데이터 | ⏳ | 실기기 확인 대기(docs/07) |
@@ -170,7 +170,7 @@ T09 조사(총괄 전달): 스킬 2,220개 중 한국어 이름이 없는 것 �
 | ID | 담당(제안) | 남은 일 | 크기 |
 |---|---|---|---|
 | APP-05 | T00 | 첫 실행 둘러보기(05 문서 2장): 대화상자, 첫 실행 여부 저장, 문구 | L |
-| APP-07 | T12 | 인자 평가 목록에서 붙여넣으면 새 개체 편집기를 열고 이미지 넘기기 | S |
+| APP-07 | T12 | ✅ 해결(T12 후속): 인자 평가 목록에서 붙여넣으면 새 개체 편집기를 열고 이미지를 넘긴다 | S |
 | COL-05 | T02(+T00) | 별칭 표 `CARD_ALIASES`를 공용 selector로 내고 목표·가계도·육성 Picker keywords에 넣기 | S |
 | DOM-08 | T01(+T14) | 사용자 한일 격차 보정(날짜 쌍) 입력 화면·저장, catalog·미래시 연결 | L |
 | PLN-02 | T09 | 필수 계승기 칩에 의상 초상화·보유/대여 필요 표시 | S |
@@ -181,13 +181,13 @@ T09 조사(총괄 전달): 스킬 2,220개 중 한국어 이름이 없는 것 �
 | DECK-05 | T07 | 획득 가능 스킬 목록, 공략 편성 비교(증감·미보유)·"이 편성 적용", 유형/등급/보유 필터 | L |
 | ~~DECK-07~~ | T07 | ~~대회 금지·조건 불일치·고유/상위 상태를 따로 표시~~ 완료(T07 결정 16) | S |
 | DECK-10 | T07 | 비교 범위 "필수(충돌 포함)"·"별도 획득 경로" | M |
-| GDE-03 | T08(+T07) | 덱이 비면 첫 본육성 프리셋 적용(미보유는 첫 장만 대여 칸) | S |
+| GDE-03 | T08(+T07) | 덱이 비면 첫 본육성 프리셋 적용(미보유는 첫 장만 대여 칸) — ✅ 반영(`deck.designFor` mainDeck) | S |
 | SKL-03 | T05(+T06) | 북마크·필수를 주자·목표별로 분리 | L |
-| SKL-04 | T05(+T01) | 재발동 간격(스키마 추가)·출처 링크 | M |
+| SKL-04 | T05(+T01) | 재발동 간격(스키마 추가)·출처 링크 | M (처리: T05 후속) |
 | FAC-09 | T12 | 11분류·히든 열, 마장 유효/제외/확인 집계, 통과 개체만 보기 | M |
 | FUT-02 | T14(+T01) | PVP 수입원 분류(스키마·데이터·라벨) | S |
 | FUT-03 | T14 | 픽업 대상 카드 이미지·메모(`note`) 표시 | S |
-| TRN-01 | T15(+T07·T09) | deck·planner 공개 selector와 덱·가계도에서 불러오기. 자동 인식은 실기기 대기 | M |
+| ~~TRN-01~~ | T15(+T07·T09) | ✅ 완료(T15 후속): `deckSelection`·`plannerTrainings` selector, 육성 시작 [불러오기]. 자동 인식은 실기기 대기 | M |
 | TRN-07 | T19 | 버블 자동 접힘(시간 설정)·알림 방식(자동 펼침/배지만/진동). 실기기 대기 | M |
 
 ## 새 기능 대조(2026-12-11, main 2160a6d)
@@ -198,8 +198,8 @@ T09 조사(총괄 전달): 스킬 2,220개 중 한국어 이름이 없는 것 �
 
 | # | 내용 | 담당 | 크기 |
 |---|---|---|---|
-| G1 | 코드 주석이 이 기능을 GOAL-05라고 부른다(GOAL-05는 목표 프로필 공유·설명): `domain/src/goal/stamina.ts` 머리·`:337`, `features/stamina/src/index.ts:10`, `features/stamina/src/store.ts:10`, `schema/intents.ts:85`(주석만, 계약 변화 없음) → GOAL-06 | T06 | S |
-| G2 | 1200 초과분 절반은 코드가 **모든 스탯**에 적용한다(게임 규칙). 명세·도움말(`stamina/messages.ts`)은 스태미나만 말한다 → 명세 문구를 "표시 스탯(1200 초과분 절반)"으로. 메뉴 위치(도구, `#/stamina`)·'여유 있음' 기준(라인의 2% 이상) 한 줄 추가(선택) | T06 | S |
+| G1 | 코드 주석이 이 기능을 GOAL-05라고 부른다(GOAL-05는 목표 프로필 공유·설명): `domain/src/goal/stamina.ts` 머리·`:337`, `features/stamina/src/index.ts:10`, `features/stamina/src/store.ts:10`, `schema/intents.ts:85`(주석만, 계약 변화 없음) → GOAL-06. ✅ 고침(T06 후속 PR) | T06 | S |
+| G2 | 1200 초과분 절반은 코드가 **모든 스탯**에 적용한다(게임 규칙). 명세·도움말(`stamina/messages.ts`)은 스태미나만 말한다 → 명세 문구를 "표시 스탯(1200 초과분 절반)"으로. 메뉴 위치(도구, `#/stamina`)·'여유 있음' 기준(라인의 2% 이상) 한 줄 추가(선택). ✅ 고침(T06 후속 PR): 명세·메뉴 위치·기준 한 줄, 도움말은 스탯 묶음 아이콘에 '어느 스탯이든', 계산기 표시와 다른 점은 T06 결정 기록 | T06 | S |
 
 ### 미래시 패키지 일정·보상(#59, FUT-01·03b·04·05·07 ▶ 상자)
 
