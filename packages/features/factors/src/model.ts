@@ -3,6 +3,7 @@ import {
   evaluateIndividual,
   factorContextFromProfile,
   goalScore,
+  type CategorySummary,
   type FactorCatalog,
   type FactorEvaluation,
   type GoalScore,
@@ -81,3 +82,14 @@ export function sortScored(
 /** 개체의 별 합계(목록 한 줄 요약) */
 export const totalStars = (e: FactorEvaluation) =>
   Object.values(e.summary).reduce((n, s) => n + s.stars, 0);
+
+/** 분류 칸 문구(FAC-09): "N종 S★", 별 미확인 수는 따로. 없으면 null */
+export function categoryCell(s: CategorySummary): { text: string; unknown: number } | null {
+  if (!s.types) return null;
+  return { text: `${s.types}종 ${s.stars}★`, unknown: s.unknownStars };
+}
+
+/** 마장 판정 집계(FAC-09): 유효 / 제외(대회·각질 조건 불일치) / 확인 필요 */
+export function courseCounts(e: Pick<FactorEvaluation, 'counts'>) {
+  return { valid: e.counts.valid, excluded: e.counts.mismatch, check: e.counts.pending };
+}
