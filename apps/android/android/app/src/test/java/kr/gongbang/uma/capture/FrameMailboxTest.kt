@@ -49,6 +49,11 @@ class FrameMailboxTest {
         assertEquals(3, again.seq)
         assertEquals(5L, again.at)
         assertEquals("b", again.data)
+        // 잘라 낸 게임 영역도 다시 올릴 때 유지
+        m.publish(8, 720, 1560, "image/jpeg", "d", GameArea.Rect(0, 40, 720, 1560), 720, 1680)
+        val kept = m.republish(9)!!
+        assertEquals(GameArea.Rect(0, 40, 720, 1560), kept.area)
+        assertEquals(1680, kept.fullHeight)
         m.reset()
         assertNull(m.republish(6))
         assertEquals(1, m.publish(7, 1, 1, "image/png", "c").seq)

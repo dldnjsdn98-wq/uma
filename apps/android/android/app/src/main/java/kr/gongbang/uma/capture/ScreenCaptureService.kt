@@ -53,6 +53,8 @@ class ScreenCaptureService : Service() {
     /** 단일 앱 캡처(Android 14+)에서 알려 준 내용 크기. 없으면 화면 크기 */
     private var contentSize: Pair<Int, Int>? = null
     private var endReason = "stopped"
+    /** 게임 영역(상태 표시줄·내비게이션 바·레터박스를 뺀 곳). 몇 프레임 같아야 고정하고, 회전·크기 변화 때 다시 찾는다 */
+    private val area = GameArea.Stabilizer()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -167,6 +169,7 @@ class ScreenCaptureService : Service() {
         d.surface = r.surface
         old?.close()
         padded = null
+        area.reset()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -204,17 +207,66 @@ class ScreenCaptureService : Service() {
             CaptureSession.count(FrameGate.isBlack(sig), w, h)
             if (!g.offer(now, sig)) return
             val frame = if (rowPx == w) bmp else Bitmap.createBitmap(bmp, 0, 0, w, h)
+            val game = gameArea(frame, w, h)
+            val crop = game != null && (game.w != w || game.h != h)
+            val sent = if (crop) Bitmap.createBitmap(frame, game!!.x, game.y, game.w, game.h) else frame
             val out = ByteArrayOutputStream(64 * 1024)
-            frame.compress(if (opts.png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, opts.quality, out)
+            sent.compress(if (opts.png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, opts.quality, out)
+            if (sent !== frame) sent.recycle()
             if (frame !== bmp) frame.recycle()
+            CaptureSession.area = game
             CaptureSession.mailbox.publish(
                 now - startedAt,
-                w,
-                h,
+                sent.width,
+                sent.height,
                 if (opts.png) "image/png" else "image/jpeg",
                 Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP),
+                if (crop) game else null,
+                w,
+                h,
             )
         }
+    }
+
+    /**
+     * 게임 영역 찾기(고정되기 전까지만): 폭 1/4로 줄인 그림에서 가장자리 띠를 걷고, 같은 값이 이어지면 고정한다.
+     * 시스템 막대 두께는 힌트로 쓴다(상태 표시줄·노치·내비게이션 바, 프레임 크기로 환산).
+     */
+    private fun gameArea(frame: Bitmap, w: Int, h: Int): GameArea.Rect? {
+        area.fixed?.let { return it }
+        val sw = (w / 4).coerceAtLeast(8)
+        val sh = (h * sw / w).coerceAtLeast(8)
+        val small = Bitmap.createScaledBitmap(frame, sw, sh, true)
+        val px = IntArray(sw * sh)
+        small.getPixels(px, 0, sw, 0, 0, sw, sh)
+        if (small !== frame) small.recycle()
+        val found = GameArea.detect(px, sw, sh, barHints(sw, sh))
+        return area.offer(GameArea.scale(found, sw, sh, w, h))
+    }
+
+    private fun dimenPx(name: String): Int {
+        val id = resources.getIdentifier(name, "dimen", "android")
+        return if (id > 0) resources.getDimensionPixelSize(id) else 0
+    }
+
+    /** 시스템 막대·컷아웃 두께(화면 픽셀) → 이 프레임 픽셀. 세로면 위·아래, 가로면 위·오른쪽에 내비게이션 바 */
+    private fun barHints(fw: Int, fh: Int): GameArea.Hints {
+        val (screenW, screenH) = screenSize()
+        val k = fw.toDouble() / screenW.coerceAtLeast(1)
+        val cutout = try {
+            getSystemService(DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY)?.cutout
+        } catch (e: Exception) {
+            null
+        }
+        val status = maxOf(dimenPx("status_bar_height"), cutout?.safeInsetTop ?: 0)
+        val nav = dimenPx("navigation_bar_height")
+        val portrait = screenH >= screenW
+        return GameArea.Hints(
+            top = (status * k).toInt(),
+            bottom = if (portrait) (nav * k).toInt() else 0,
+            left = ((cutout?.safeInsetLeft ?: 0) * k).toInt(),
+            right = if (portrait) ((cutout?.safeInsetRight ?: 0) * k).toInt() else (nav * k).toInt(),
+        ).let { if (fh <= 0) GameArea.Hints() else it }
     }
 
     /** 화면이 멈추면 새 그림이 오지 않는다: keepAliveMs마다 마지막 프레임을 다시 올린다(다수결 표) */

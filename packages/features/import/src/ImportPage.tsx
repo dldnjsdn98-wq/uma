@@ -20,17 +20,17 @@ function Entry() {
   return (
     <div class="import-entry" role="list" aria-label={m.entry.label}>
       {items.map((it) => (
-        <button
-          key={it.id}
-          role="listitem"
-          type="button"
-          class="import-entry__item uma-panel uma-panel--pad"
-          onClick={() => navigate(`/import/${it.id}`)}
-        >
-          <Icon name={it.icon} />
-          <strong>{it.label}</strong>
-          <span class="uma-stat__hint">{it.hint}</span>
-        </button>
+        <div key={it.id} role="listitem" class="import-entry__cell">
+          <button
+            type="button"
+            class="import-entry__item uma-panel uma-panel--pad"
+            onClick={() => navigate(`/import/${it.id}`)}
+          >
+            <Icon name={it.icon} />
+            <strong>{it.label}</strong>
+            <span class="uma-stat__hint">{it.hint}</span>
+          </button>
+        </div>
       ))}
     </div>
   );

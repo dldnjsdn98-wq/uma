@@ -29,6 +29,7 @@ import {
 import { appSettings } from '@uma/feature-shell/selectors';
 import { catalog } from './catalog.ts';
 import { diagText } from './diag.ts';
+import type { AndroidGameArea } from '@uma/capture/android';
 import {
   chooseCandidate,
   editFactor,
@@ -327,7 +328,12 @@ function Status() {
         <strong>{paused.value ? m.live.paused : kind ? m.live.kinds[kind] : m.live.waiting}</strong>
         <span class="uma-stat__hint">{m.live.frames(frames.value, lastMs.value)}</span>
         {showDiag && lastFrame.value && (
-          <span class="uma-stat__hint uma-num">{diagText(lastFrame.value)}</span>
+          <span class="uma-stat__hint uma-num">
+            {diagText(
+              lastFrame.value,
+              (s.source as { gameArea?: () => AndroidGameArea | null }).gameArea?.(),
+            )}
+          </span>
         )}
         {ended.value === 'ended' && s.source.kind === 'video' && (
           <Badge tone="ok">{m.live.videoDone}</Badge>
