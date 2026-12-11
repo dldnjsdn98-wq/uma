@@ -1,7 +1,7 @@
 /**
  * GOAL-03 스킬 효과 수치(휴리스틱 SkillValuator용).
- * 확보: skills/details.json의 효과 종류(type)·값·기본 지속시간(GameTora 스킬 데이터), margins/10906.json(한신 2200m 마신차 1코스).
- * 미확보: 효과 type 코드 → 의미 사전(공식 자료 없음, GameTora static/skill_effect_values는 값 목록만), 다른 코스 마신차.
+ * 확보: skills/details.json의 효과 종류(type)·값·기본 지속시간(GameTora 스킬 데이터), margins/{courseKey}.json(u-tools 실측 마신차, collect utools-margins).
+ * 미확보: 효과 type 코드 → 의미 사전(공식 자료 없음, GameTora static/skill_effect_values는 값 목록만).
  * 이 골격은 GameTora static 사전 2종을 --out에 받는다.
  */
 import path from 'node:path';

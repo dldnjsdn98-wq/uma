@@ -151,7 +151,7 @@ describe('휴리스틱 평가기', () => {
   });
 });
 
-describe('데이터 없는 코스(휴리스틱 기본값) 샘플', () => {
+describe('휴리스틱만 쓴 샘플 3코스(검토표, 실측이 생긴 뒤에도 휴리스틱 경로를 검사)', () => {
   const profiles: Record<string, GoalProfile> = {};
   beforeAll(async () => {
     for (const [id, pace] of [
@@ -159,10 +159,10 @@ describe('데이터 없는 코스(휴리스틱 기본값) 샘플', () => {
       ['cm42', '2'],
       ['cm43', '3'],
     ] as const)
-      profiles[id] = buildGoalProfile(goal(id, pace), await goalData(goal(id, pace)))!;
+      profiles[id] = buildGoalProfile(goal(id, pace, 'heuristic'), await goalData(goal(id, pace)))!;
   });
 
-  it('수집값이 없어 휴리스틱으로 계산하고 코스 형상은 실제 데이터', () => {
+  it('휴리스틱으로 계산하고 코스 형상은 실제 데이터', () => {
     for (const p of Object.values(profiles)) {
       expect(p.valuator.measured).toBe(false);
       expect(p.course.estimated).toBe(false);
@@ -190,5 +190,49 @@ describe('데이터 없는 코스(휴리스틱 기본값) 샘플', () => {
     );
     if (longOnly) expect(valuationOf(p, longOnly.id)!.grade).toBe('none');
     expect(createHeuristicValuator().measured).toBe(false);
+  });
+});
+
+describe('실측 마신차가 있는 모든 코스(T06b)', () => {
+  it('목표 코스에 마신차 파일이 있으면 수집값을 먼저 쓴다(레이스·직접 입력 목표)', async () => {
+    const base = await loadBase();
+    const index = await client.load('marginsIndex');
+    expect(index.items.length).toBeGreaterThan(1);
+    for (const { courseKey } of index.items) {
+      const m = (await client.margins(courseKey))!;
+      const course = base.courses.items.find((c) => c.courseKey === courseKey)!;
+      const targets: Goal['target'][] = [
+        { kind: 'race', courseKey, season: 0, weather: 0, condition: 0 },
+        {
+          kind: 'custom',
+          ground: course.terrain,
+          distance: course.length,
+          trackId: Number(course.trackId),
+          turn: 0,
+          season: 0,
+          weather: 0,
+          condition: 0,
+          banned: [],
+        },
+      ];
+      for (const target of targets) {
+        const g: Goal = { ...goal('x', '2'), target };
+        const data = await goalData(g);
+        // 직접 입력은 같은 경기장·거리·마장의 첫 코스를 찾는다(내·외 코스가 둘이면 다른 코스일 수 있다)
+        if (data.margins?.courseKey !== courseKey) continue;
+        const p = buildGoalProfile(g, data)!;
+        expect(p.valuator.id, courseKey).toBe('margins+heuristic');
+        const rows = new Map(
+          m.items.filter((r) => r.style === '2').map((r) => [r.skillId, r.lengths]),
+        );
+        const measured = p.skills.filter((s) => s.source === 'margins');
+        expect(measured.length, courseKey).toBeGreaterThan(100);
+        for (const s of measured)
+          expect(s.value, `${courseKey}:${s.skillId}`).toBeCloseTo(
+            Math.max(0, rows.get(s.skillId)!),
+            6,
+          );
+      }
+    }
   });
 });
