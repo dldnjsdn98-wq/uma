@@ -38,7 +38,7 @@ import { ImportDrawer } from './ImportDrawer.tsx';
 import { m } from './messages.ts';
 import { addSkill, backupFileName, parseBackup, resetState, toBackupJson } from './model.ts';
 import { RowDrawer } from './RowDrawer.tsx';
-import { budgetState, currentPlan } from './state.ts';
+import { budgetState, currentPlan, guideTargets } from './state.ts';
 import {
   candidateRows,
   fmtValue,
@@ -143,6 +143,9 @@ function GoalLine() {
       <Badge tone={profile.valuator.measured ? 'ok' : 'neutral'}>
         {profile.valuator.measured ? m.goal.measured : m.goal.estimated}
       </Badge>
+      {(guideTargets.value?.prioritizedSkillIds.length ?? 0) > 0 && (
+        <Badge tone="accent">{m.goal.guide}</Badge>
+      )}
     </div>
   );
 }
@@ -422,7 +425,7 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
       </div>
     );
 
-  const picks = pickRows(plan);
+  const picks = pickRows(plan, guideTargets.value?.prioritizedSkillIds);
   const all = candidateRows(s.rows, plan);
   const excluded = plan?.candidates.filter((c) => c.reason != null).length ?? 0;
   const selRow = s.rows.find((r) => r.key === selected.value) ?? null;
