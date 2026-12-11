@@ -15,7 +15,9 @@ import {
 } from '@uma/domain/goal';
 import type { MarginsFile } from '@uma/schema/data';
 import type { Goal, GoalProfile } from '@uma/schema/goal';
-import { goalData, setDataClient, loadBase } from './data.ts';
+import { guideTargetsFor } from '@uma/domain/guides';
+import { goalData, goalGuides, setDataClient, loadBase } from './data.ts';
+import { buildWithGuide } from './engine.ts';
 
 const goal = (
   competitionId: string,
@@ -234,5 +236,38 @@ describe('실측 마신차가 있는 모든 코스(T06b)', () => {
           );
       }
     }
+  });
+});
+
+describe('공략 반영(T08 GuideFile v3, 2단계 계산)', () => {
+  it('공략이 있는 목표(11월 챔미 선행): 공략 우선순위가 핵심·순위를 정한다', async () => {
+    const g = goal('cm39', '2');
+    const [data, guides] = await Promise.all([goalData(g), goalGuides(g)]);
+    expect(guides.length).toBeGreaterThan(0);
+    const p = buildWithGuide(g, data, guides)!;
+    const t = guideTargetsFor(guides, g, { profile: buildGoalProfile(g, data)! })!;
+    expect(p.guide?.guideKey).toBe(t.guideKey);
+    expect(p.guide?.skillCount).toBe(t.prioritizedSkillIds.length);
+    // 순위 앞쪽은 공략 순서(금지·제외된 것은 빠짐)
+    const ranked = p.skills.filter((s) => s.rank != null);
+    const guided = ranked.filter((s) => s.guideRank != null);
+    expect(guided.length).toBeGreaterThan(5);
+    expect(ranked.slice(0, guided.length).every((s) => s.guideRank != null)).toBe(true);
+    const ranks = guided.map((s) => s.guideRank!);
+    expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+    expect(guided.every((s) => s.grade === 'core')).toBe(true);
+    // 공략에 없는 스킬은 핵심이 아니다
+    expect(ranked.filter((s) => s.guideRank == null).some((s) => s.grade === 'core')).toBe(false);
+    if (t.accelMin != null)
+      expect(p.balance.find((r) => r.kind === 'acceleration')).toMatchObject({
+        minCount: t.accelMin,
+      });
+  });
+
+  it('공략이 없는 목표는 1단계 결과 그대로', async () => {
+    const g = goal('cm43', '3');
+    const [data, guides] = await Promise.all([goalData(g), goalGuides(g)]);
+    expect(guides).toEqual([]);
+    expect(buildWithGuide(g, data, guides)).toEqual(buildGoalProfile(g, data));
   });
 });

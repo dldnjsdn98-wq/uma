@@ -66,6 +66,15 @@ export const m = {
     ended: '종료',
     debuffBan: '디버프 금지',
     banned: (n: number) => `금지 ${n}`,
+    guide: '공략 기준',
+    guideHelp: (key: string, n: number, accel: number | null, stamina: number | null) =>
+      [
+        `${key} 공략의 우선순위 ${n}개를 핵심으로 써요. 나머지는 계산 가치 순으로 뒤에 붙어요.`,
+        accel != null ? `종반 가속은 ${accel}개 이상을 기준으로 해요.` : '',
+        stamina != null ? `필요 회복은 공략 스태미나 ${stamina} 기준이에요.` : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
     courseEstimated: '코스 추정',
     courseEstimatedHelp: '이 코스의 형상 데이터가 없어 거리 비율로 구간을 나눴어요',
     spurt: '종반',
@@ -141,6 +150,13 @@ export const m = {
     debuff: '방해',
     other: '기타',
   } satisfies Record<SkillCategory, string>,
+  basis: {
+    label: '근거',
+    guide: '공략 우선순위',
+    measured: '수집 마신차',
+    estimated: '효과·구간 추정',
+    none: '값 없음',
+  },
   why: {
     title: '왜 이 등급인가',
     mark: '지정',
@@ -200,6 +216,10 @@ export const m = {
         return '종반 가속 스킬이에요';
       case 'weight':
         return `가중치 ×${r.weight}`;
+      case 'guide-priority':
+        return r.source === 'guide'
+          ? `공략 우선순위 ${r.of}개 중 ${r.rank}위라 핵심이에요`
+          : `공략의 필수·추천 목록 ${r.of}개 중 ${r.rank}번째라 핵심이에요`;
       case 'rank':
         return `적합한 ${r.of.toLocaleString('ko-KR')}개 중 ${r.rank}위`;
     }

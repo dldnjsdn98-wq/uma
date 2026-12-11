@@ -234,6 +234,22 @@ export function estimateRecovery(
 }
 
 /**
+ * 공략의 온존 컷으로 본 필요 회복(최대 HP %): 스태미나가 컷보다 낮으면 그 차이만큼의 최대 HP를
+ * 회복으로 채워야 온존을 피한다. 컷 이상이면 0.
+ */
+export function staminaCutGapPct(
+  stamina: number,
+  cut: number,
+  distance: number,
+  pace: Pace,
+): number {
+  if (stamina >= cut) return 0;
+  const hpCoef = HP_COEF[String(pace)] ?? 1;
+  const maxHp = 0.8 * hpCoef * stamina + distance;
+  return round1(((0.8 * hpCoef * (cut - stamina)) / maxHp) * 100);
+}
+
+/**
  * 회복 스킬의 발동 시점: 발동 구간이 모두 온존 판정 구간 시작 전이면 before, 모두 구간 끝 이후면 after,
  * 그 밖(구간에 걸치거나 위치 조건 없음)은 inside. 구간이 없으면 null.
  */
