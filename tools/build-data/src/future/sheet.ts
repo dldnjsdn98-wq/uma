@@ -231,7 +231,10 @@ function readPackages(book: Map<string, Sheet>, checkedAt: string): FuturePackag
         first: res({ jewels: num(get(pack, 'F2')?.v) }),
         daily: res({ jewels: num(get(pack, 'F3')?.v) }),
       },
-      sources: src('데일리 쥬얼팩', '산 날 첫 보상(F2), 이후 일일 보상(F3). 첫쥬얼 행 간격이 지급 일수'),
+      sources: src(
+        '데일리 쥬얼팩',
+        '산 날 첫 보상(F2), 이후 일일 보상(F3). 첫쥬얼 행 간격이 지급 일수',
+      ),
     },
     {
       id: 'training-pass-premium',

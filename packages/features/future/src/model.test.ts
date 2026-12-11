@@ -28,7 +28,6 @@ import {
   type FutureData,
 } from './model.ts';
 import {
-  DEFAULT_PLAN,
   futureOverridesStore,
   futurePlanStore,
   FuturePlanV1Schema,
