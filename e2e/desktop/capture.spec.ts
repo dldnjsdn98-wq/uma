@@ -24,7 +24,10 @@ test('창 목록을 받고, 고르지 않은 getDisplayMedia는 거부, 고른 �
   const win = await app.firstWindow();
   await win.waitForLoadState('domcontentloaded');
   await expect(win.getByRole('heading', { level: 1 })).toBeVisible();
-  const sources = await win.evaluate(() => window.umaDesktop!.capture.listSources());
+  // 가상 화면(Xvfb)에서는 나열이 가끔 빈다: 몇 번 다시 물어 환경에 화면이 정말 없을 때만 건너뛴다
+  let sources: { id: string; kind: 'window' | 'screen' }[] = [];
+  for (let i = 0; i < 5 && !sources.length; i++)
+    sources = await win.evaluate(() => window.umaDesktop!.capture.listSources());
   test.skip(sources.length === 0, '이 환경은 캡처할 창·화면이 없다');
   // 고르지 않으면 main이 허락하지 않는다
   const denied = await win.evaluate(async () => {
