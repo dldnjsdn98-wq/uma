@@ -29,7 +29,7 @@ export const DATA_SOURCES: readonly DataSourceGroup[] = [
     name: 'ウマ娘.攻略.tools',
     use: '카드·서포트 효과표, 스킬 마신차',
     url: 'https://xn--gck1f423k.xn--1bvt37a.tools',
-    checkedAt: '2026-10-28',
+    checkedAt: '2026-12-11',
     match: /攻略\.tools|xn--gck1f423k/,
   },
   {
