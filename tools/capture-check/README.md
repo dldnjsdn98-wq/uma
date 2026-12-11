@@ -8,5 +8,6 @@
 | `pnpm --filter @uma/tool-capture-check measure [-- --quick \| --only=9x16\|phone\|letterbox]` | 측정표(마크다운). 합성 3종 + `fixtures/capture/recordings/`의 실제 녹화                  |
 | `pnpm --filter @uma/tool-capture-check exec tsx src/make-video.ts`                            | 합성 녹화 영상(`fixtures/capture/synthetic-owned-cards.webm`, E2E용) 다시 만들기(ffmpeg) |
 
-- 합성 녹화: `fixtures/capture/screens.mjs`(도감 이미지·공개 스킬 이름으로 그린 목록, 개인정보 없음). **실제 게임 화면이 아니므로 결과는 "합성 기준"이다.**
+- 합성 녹화: `fixtures/capture/screens.mjs`(도감 이미지·공개 스킬 이름으로 그린 목록, 개인정보 없음). **실제 게임 화면이 아니므로 결과는 "합성 기준"이다.** 합성 녹화는 합성 전용 프로필(`fixtures/capture/synthetic-profiles.json`, `syntheticProfiles()`)로, 실제 녹화는 앱 기본 프로필(실기기 보정값)로 잰다.
+- 실기기 프레임 회귀: `src/fold.test.ts`(`fixtures/capture/fold`, 갤럭시 폴드 접은·펼친 화면 24장): 화면 판별(원본·짧은 변 720), 목록 위치, 카드·돌파(두 화면 사이 일치), 육성 HUD·이벤트 글자(한글 글꼴이 있을 때).
 - 실제 녹화 넣는 법: `fixtures/capture/recordings/README.md`.

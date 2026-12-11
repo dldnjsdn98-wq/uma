@@ -9,7 +9,6 @@ import {
   arraySource,
   createCapturePipeline,
   createRecognizerRegistry,
-  loadScreenProfiles,
   localAnalyzer,
   registerTrainingRecognizers,
   type RecognitionEvent,
@@ -26,7 +25,7 @@ import {
   type TrainingState,
 } from '@uma/domain/training';
 import type { TrainingEventsCommonFile, TrainingEventsFile } from '@uma/schema/data';
-import { loadCv, readTemplates, ROOT } from './harness.ts';
+import { loadCv, readTemplates, ROOT, syntheticProfiles } from './harness.ts';
 
 const DATA = path.join(ROOT, 'packages/data/generated');
 const readJson = <T>(p: string): T => JSON.parse(fs.readFileSync(path.join(DATA, p), 'utf8')) as T;
@@ -97,7 +96,7 @@ export async function runTraining(
   const pipeline = createCapturePipeline({
     source: arraySource(frames, { intervalMs: 1000 / 3 }),
     analyzer,
-    profiles: loadScreenProfiles(),
+    profiles: syntheticProfiles(),
     registry,
     ocr,
     // 합성 프레임은 바로 앞 프레임과 같을 수 있다: 측정은 모든 프레임을 처리한다
