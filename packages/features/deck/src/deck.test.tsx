@@ -6,13 +6,20 @@ import { buildSkillIndex } from '@uma/domain/skills';
 import { initRuntime, intents, startFeatures } from '@uma/runtime';
 import type { Card, Support, SupportPerformanceSlim, SkillIndexItem } from '@uma/schema/data';
 import type { GoalProfile, SkillValuation } from '@uma/schema/goal';
-import { createMemoryBackend, createStorage } from '@uma/storage';
+import { createMemoryBackend, createStorage, migrateValue } from '@uma/storage';
 import deck from './index.ts';
 import { deckState } from './actions.ts';
 import type { DeckData } from './data.ts';
 import { compareRows, computeDesign, type DesignContext } from './model.ts';
 import { SlotDrawer } from './SlotDrawer.tsx';
-import { DEFAULT_DECK_STATE, setSlot, toggleId, type DeckState } from './store.ts';
+import {
+  DEFAULT_DECK_STATE,
+  deckStore,
+  deckStateSchema,
+  setSlot,
+  toggleId,
+  type DeckState,
+} from './store.ts';
 
 afterEach(cleanup);
 
@@ -169,6 +176,14 @@ beforeAll(async () => {
 });
 afterAll(() => stop());
 
+describe('저장 형식', () => {
+  it('v1 → v2: 수완가는 꺼진 채로 더한다', () => {
+    const { shrewd: _, ...v1 } = DEFAULT_DECK_STATE;
+    const v2 = migrateValue(deckStore, { ...v1, trainee: '100101' }, 1);
+    expect(deckStateSchema.parse(v2)).toMatchObject({ trainee: '100101', shrewd: false });
+  });
+});
+
 describe('계산(model)', () => {
   it('목표 핵심 스킬을 덮는 덱과 확보 리포트', () => {
     const d = computeDesign(ctxOf({ ...DEFAULT_DECK_STATE, trainee: '100101' }));
@@ -179,8 +194,8 @@ describe('계산(model)', () => {
     expect(d.slots.find((s) => s?.cardId === '30003')!.reason).toBe('performance');
     // 3: 본체 기본 스킬, 4: 어느 카드에도 없음
     const status = Object.fromEntries(d.coverage.targets.map((t) => [t.skillId, t.status]));
-    expect(status).toEqual({ '1': 'deck', '3': 'body', '4': 'inherit' });
-    expect(d.coverage.ratio).toBeCloseTo(2 / 3);
+    expect(status).toEqual({ '1': 'deck', '2': 'deck', '3': 'body', '4': 'inherit' });
+    expect(d.coverage.ratio).toBeCloseTo(3 / 4);
   });
 
   it('직접 고정한 카드는 들어가고, 덮어쓰기 필수는 확보한다', () => {
