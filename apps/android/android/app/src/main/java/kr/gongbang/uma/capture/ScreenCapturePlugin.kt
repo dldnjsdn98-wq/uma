@@ -90,6 +90,7 @@ class ScreenCapturePlugin : Plugin() {
                         .put("data", f.data)
                         .also { o ->
                             f.areaNote?.let { o.put("areaNote", it) }
+                            if (f.held > 0) o.put("held", f.held)
                             if (f.candidates.isNotEmpty()) {
                                 val list = com.getcapacitor.JSArray()
                                 for (c in f.candidates) {

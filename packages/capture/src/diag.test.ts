@@ -98,4 +98,21 @@ describe('diagText', () => {
       '원본 720×1680 → 게임 0,40 720×1640(0.4390) [위 40(막대 40)] · other · portrait-tall · 720×1640 · 영역 720×1640',
     );
   });
+
+  it('안드로이드: 알림 겹침으로 보내지 않은 프레임 수를 보인다', () => {
+    expect(
+      diagText(
+        {
+          kind: 'training-hud',
+          profileId: 'phone-21x9',
+          width: 720,
+          height: 1680,
+          area: { width: 720, height: 1680 },
+        },
+        { x: 0, y: 0, width: 720, height: 1680, fullWidth: 720, fullHeight: 1680, held: 3 },
+      ),
+    ).toBe(
+      '원본 720×1680 → 게임 0,0 720×1680(0.4286) · 알림 보류 3 · training-hud · phone-21x9 · 720×1680 · 영역 720×1680',
+    );
+  });
 });

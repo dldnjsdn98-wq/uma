@@ -122,6 +122,27 @@ describe('androidFrameSource', () => {
     ]);
   });
 
+  it('안전 영역 후보(상태 표시줄 아래)와 보류 수를 넘긴다', async () => {
+    const { port } = fakePort([
+      {
+        ...frame(1, 0),
+        width: 720,
+        height: 1680,
+        candidates: [{ x: 0, y: 67, width: 720, height: 1613 }],
+        held: 2,
+      },
+      'end',
+    ]);
+    const src = androidFrameSource(port, { decode: async () => px(4, 8) });
+    const seen = [];
+    for await (const _ of src.frames()) seen.push({ c: src.areaCandidates(), g: src.gameArea() });
+    const [x, y, w, h] = seen[0]!.c[0]!;
+    expect([x, w]).toEqual([0, 1]);
+    expect(y).toBeCloseTo(67 / 1680);
+    expect(h).toBeCloseTo(1613 / 1680);
+    expect(seen[0]!.g?.held).toBe(2);
+  });
+
   it('stop()은 네이티브 세션을 끝내고 반복을 멈춘다', async () => {
     const { port } = fakePort([frame(1, 0), frame(2, 400), frame(3, 800)]);
     const src = androidFrameSource(port, { decode: async () => px(4, 8) });

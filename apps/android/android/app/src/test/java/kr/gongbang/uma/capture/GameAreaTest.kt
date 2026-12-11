@@ -162,4 +162,16 @@ class GameAreaTest {
         s.reset()
         assertNull(s.offer(Rect(0, 0, 420, 180)))
     }
+
+    @Test
+    fun `안전 영역 후보는 상태 표시줄 두께만큼 위를 뺀다(이미 잘랐으면 남은 만큼만)`() {
+        // 접은 화면 1080×2520을 720×1680으로 받음, 상태 표시줄 101px → 67px
+        assertEquals(Rect(0, 67, 720, 1613), GameArea.safeArea(67, null, 720, 1680))
+        // 위를 40 잘랐으면 27만
+        assertEquals(Rect(0, 27, 720, 1613), GameArea.safeArea(67, Rect(0, 40, 720, 1640), 720, 1640))
+        // 이미 다 잘랐거나 두께가 없으면 없음, 너무 크면(1/4 이상) 없음
+        assertNull(GameArea.safeArea(67, Rect(0, 67, 720, 1613), 720, 1613))
+        assertNull(GameArea.safeArea(0, null, 720, 1680))
+        assertNull(GameArea.safeArea(500, null, 720, 1680))
+    }
 }

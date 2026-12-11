@@ -30,8 +30,13 @@ export interface AndroidEncodedFrame {
   fullHeight?: number;
   /** 게임 영역을 그렇게 정한 이유(진단용, 예: "위 40(막대 40)" = 상태 표시줄로 보고 40줄 걷음) */
   areaNote?: string;
-  /** 영역 후보(이 프레임 픽셀 좌표). 넓은 화면(폴드 펼침)의 가운데 9:16 기둥 등 */
+  /**
+   * 영역 후보(이 프레임 픽셀 좌표). 기본: 상태 표시줄·컷아웃 아래 안전 영역(WindowInsets top).
+   * 선택: 넓은 화면(폴드 펼침)의 가운데 9:16 기둥(start 옵션 areaCandidates)
+   */
   candidates?: { x: number; y: number; width: number; height: number }[];
+  /** 지금까지 알림 겹침으로 네이티브가 보내지 않은 프레임 수(진단용) */
+  held?: number;
 }
 
 /** 마지막 프레임의 게임 영역(진단용) */
@@ -44,6 +49,8 @@ export interface AndroidGameArea {
   fullHeight: number;
   /** 자른 이유(검정 = 레터박스, 막대 = 시스템 막대 두께 안에서 걷음) */
   note?: string;
+  /** 알림 겹침으로 보내지 않은 프레임 수(0이면 없음) */
+  held?: number;
 }
 
 /** 안드로이드 FrameSource: FrameSource + 마지막 프레임의 게임 영역(진단용 읽기 전용) */
@@ -131,6 +138,7 @@ export function androidFrameSource(
           fullWidth: f.fullWidth ?? f.width,
           fullHeight: f.fullHeight ?? f.height,
           ...(f.areaNote ? { note: f.areaNote } : {}),
+          ...(f.held ? { held: f.held } : {}),
         };
         lastCandidates = (f.candidates ?? []).map((c) => normalizeRect(c, f.width, f.height));
         const bytes = typeof f.data === 'string' ? base64ToBytes(f.data) : f.data;
