@@ -32,7 +32,7 @@ import {
   type LiveTarget,
 } from './live-review.ts';
 import { liveStore } from './live-store.ts';
-import { toFrameDiag, type FrameDiag } from '@uma/capture';
+import { frameLogLine, toFrameDiag, type AndroidGameArea, type FrameDiag } from '@uma/capture';
 import { ownership } from '@uma/feature-collection/selectors';
 import { m } from './messages.ts';
 
@@ -67,6 +67,9 @@ export const lastMs = signal(0);
 export const lastFrame = signal<FrameDiag | null>(null);
 /** 개발용 진단 줄을 보이는 중인지(화면이 정한다). 켜져 있을 때만 판정 진단을 계산한다 */
 export const diagEnabled = signal(false);
+
+/** 진단 로그 출력(숫자·id만, 프레임 그림·픽셀은 넣지 않는다) */
+const debugLog = (line: string) => console.info(line);
 export const ended = signal<'ended' | 'error' | null>(null);
 export const preview = signal<ImageBitmap | null>(null);
 /** 사용자가 지정한 인식 영역(정규화). null이면 자동 */
@@ -159,6 +162,8 @@ export async function startLive(source: FrameSource): Promise<void> {
     sampler: { fps: 3 },
     manualArea: () => manualArea.value,
     diagnostics: () => diagEnabled.value,
+    // 진단을 켰을 때만 숫자·id 로그(안드로이드 디버그 빌드는 logcat "Capacitor/Console"로 나간다: grep UmaCapture)
+    debug: () => (diagEnabled.value ? debugLog : null),
     // 소스가 게임 영역 후보를 내면(안드로이드 T19: 가운데 9:16 기둥 등) 분석기 후보에 더한다
     areaCandidates: () =>
       (source as { areaCandidates?: () => readonly NormRect[] }).areaCandidates?.() ?? [],
@@ -182,6 +187,10 @@ export async function startLive(source: FrameSource): Promise<void> {
       frames.value = stats.processed;
       lastFrame.value = toFrameDiag(info);
       lastMs.value = Math.round(stats.lastMs);
+      if (diagEnabled.value) {
+        const game = (source as { gameArea?: () => AndroidGameArea | null }).gameArea?.() ?? null;
+        debugLog(frameLogLine(info, stats.lastMs, game));
+      }
     },
   });
   batch(() => {

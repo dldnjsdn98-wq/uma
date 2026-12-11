@@ -140,6 +140,10 @@ describe.skipIf(!fs.existsSync(DIR))('실기기 프레임(갤럭시 폴드)', ()
         const same = both.filter((id) => a.get(id) === b.get(id)).length;
         expect(same / both.length, `${unfold} 돌파 일치`).toBeGreaterThanOrEqual(0.9);
       }
+      // 목록 끝 줄(마름모는 필터 줄 위에 보임)도 돌파를 읽는다: 접은 화면 값과 같다
+      if (unfold === 'unfold_support_01')
+        for (const id of ['30023', '30075', '30177', '30194'])
+          expect(a.get(id) ?? 'unread', `${unfold} 끝 줄 ${id}`).toBe(b.get(id) ?? 'fold unread');
     }
   }, 300_000);
 });

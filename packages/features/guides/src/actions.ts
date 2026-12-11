@@ -4,6 +4,7 @@
 import { intents, navigate } from '@uma/runtime';
 import { toast } from '@uma/ui';
 import type { GuideDeckPreset } from '@uma/schema/data';
+import { ownership } from '@uma/feature-collection/selectors';
 import { deckRequest, goalRequest, type GuideItem } from './model.ts';
 import { m } from './messages.ts';
 
@@ -32,7 +33,8 @@ export async function designDeckFrom(
   name: string,
   fallbackCardId: string | null,
 ): Promise<void> {
-  const req = deckRequest(item, preset, fallbackCardId);
+  // 보유는 collection selector로 읽는다(R·SR은 항상 보유)
+  const req = deckRequest(item, preset, fallbackCardId, (id) => ownership.hasSupport(id));
   if (!req) return;
   try {
     if (canSetGoal()) await intents.send('goal.setActive', goalRequest(item, name));

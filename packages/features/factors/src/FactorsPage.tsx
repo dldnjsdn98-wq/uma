@@ -36,10 +36,12 @@ import {
   ensureCatalog,
   guideStatsFor,
   individuals,
+  pastedImages,
   loaded,
 } from './state.ts';
 import { SORTS, draftStore, prefsStore, type FactorSort } from './store.ts';
 import { STATUS_TONE, ScoreBreakdown } from './view.tsx';
+import { imagesFromClipboard } from './image-io.ts';
 import './factors.css';
 
 const prefs = persisted(prefsStore);
@@ -60,6 +62,19 @@ export default function FactorsPage({ subpath, query }: FeaturePageProps) {
 
 function FactorList() {
   const platform = usePlatform();
+  // 목록에서 이미지를 붙여넣으면 새 개체 편집기를 열고 사진을 넘긴다(APP-07). 열린 대화상자 안에서는 하지 않는다
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (document.querySelector('dialog[open]')) return;
+      const files = imagesFromClipboard(e);
+      if (!files.length) return;
+      e.preventDefault();
+      pastedImages.value = files;
+      navigate('/factors/new');
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, []);
   const criteriaOpen = useSignal(false);
   const compareOpen = useSignal(false);
   const p = prefs.value.value;
