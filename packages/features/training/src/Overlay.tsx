@@ -5,6 +5,8 @@ import type { OverlaySnapshot } from './model.ts';
 export interface OverlayViewProps {
   snap: OverlaySnapshot | null;
   clickThrough: boolean;
+  /** 클릭 통과 중에 보이는 짧은 끄는 방법(플랫폼마다 다르다, m.clickThroughOffHint) */
+  offHint?: string;
   onClickThrough?: (on: boolean) => void;
   onClose?: () => void;
 }
@@ -13,7 +15,13 @@ export interface OverlayViewProps {
  * 오버레이 창 내용(TRN-05): 지금 턴·스탯, 이벤트 선택지 결과(이벤트 화면일 때), 새 힌트, 카드별 남은 이벤트.
  * 앱 창이 보낸 값만 그린다(저장소·캡처 없음). 창을 끄는 버튼과 끌어 옮기는 머리줄만 있다.
  */
-export function OverlayView({ snap, clickThrough, onClickThrough, onClose }: OverlayViewProps) {
+export function OverlayView({
+  snap,
+  clickThrough,
+  offHint,
+  onClickThrough,
+  onClose,
+}: OverlayViewProps) {
   return (
     <div class="training-overlay">
       <header class="training-overlay__head">
@@ -26,15 +34,24 @@ export function OverlayView({ snap, clickThrough, onClickThrough, onClose }: Ove
         <span class="training-spacer" />
         {onClickThrough && (
           <IconButton
-            icon="panel-left"
+            icon="click-through"
             size="sm"
             variant={clickThrough ? 'primary' : 'ghost'}
-            label={m.clickThrough}
+            label={clickThrough ? m.clickThroughOff : m.clickThroughOn}
+            aria-pressed={clickThrough}
             onClick={() => onClickThrough(!clickThrough)}
           />
         )}
         {onClose && <IconButton icon="close" size="sm" label={m.overlayClose} onClick={onClose} />}
       </header>
+      {clickThrough && (
+        <div class="training-overlay__band" role="status">
+          <Badge tone="accent" icon="click-through">
+            {m.clickThroughActive}
+          </Badge>
+          {offHint && <span class="uma-muted">{offHint}</span>}
+        </div>
+      )}
       {!snap ? (
         <EmptyState icon="activity" title={m.empty} />
       ) : (

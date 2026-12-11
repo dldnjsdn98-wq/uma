@@ -50,5 +50,9 @@ export default defineFeature({
       pendingMedia.value = [...images];
       navigate('/import/photo');
     },
+    'imports.setPaused': async ({ paused }) => {
+      const { pauseLive } = await import('./live-state.ts');
+      pauseLive(paused);
+    },
   },
 });

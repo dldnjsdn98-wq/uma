@@ -32,7 +32,7 @@ import {
   type LiveTarget,
 } from './live-review.ts';
 import { liveStore } from './live-store.ts';
-import { toFrameDiag, type FrameDiag } from './diag.ts';
+import { toFrameDiag, type FrameDiag } from '@uma/capture';
 import { ownership } from '@uma/feature-collection/selectors';
 import { m } from './messages.ts';
 

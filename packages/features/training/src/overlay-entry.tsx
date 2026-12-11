@@ -10,6 +10,7 @@ import { DEFAULT_THEME_ID, getTheme, installFonts, installTheme, ThemeProvider }
 import '@uma/ui/styles.css';
 import { isOverlaySnapshot, type OverlaySnapshot } from './model.ts';
 import { OverlayView } from './Overlay.tsx';
+import { m } from './messages.ts';
 import './training.css';
 
 export type OverlaySubscribe = (page: OverlayPage, cb: (data: unknown) => void) => () => void;
@@ -35,6 +36,7 @@ function OverlayApp({ platform, subscribe }: { platform: Platform; subscribe: Ov
       <OverlayView
         snap={snap}
         clickThrough={clickThrough}
+        offHint={m.clickThroughOffHint(platform.kind)}
         onClickThrough={(on) => void platform.overlay?.setClickThrough(on)}
         onClose={() => void platform.overlay?.close()}
       />

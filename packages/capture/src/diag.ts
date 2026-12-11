@@ -1,9 +1,9 @@
 /**
- * 개발용 인식 진단(안드로이드 + 설정 '개발 중 기능', T19): 마지막 프레임의 화면 판정·프로필·크기를 한 줄로.
- * 프레임 자체는 남기지 않고 숫자·이름만 다룬다. 프로필이 없으면 비율을 보여 줘 폰 프로필 보정에 쓴다.
+ * 개발용 인식 진단(설정 '개발 중 기능', T19·T04): 마지막 프레임의 화면 판정·프로필·크기·후보 탐침을 한 줄로.
+ * 가져오기(T04)와 육성 도우미(T15)가 같이 쓴다. 프레임 자체는 남기지 않고 숫자·이름만 다룬다.
  */
 import type { FrameInfo, ScreenCandidate } from '@uma/vision';
-import type { AndroidGameArea } from '@uma/capture/android';
+import type { AndroidGameArea } from './android.ts';
 
 export interface FrameDiag {
   kind: string;
@@ -52,7 +52,7 @@ const ratio = (w: number, h: number) => (h ? (w / h).toFixed(4) : '—');
 export function diagText(d: FrameDiag, game?: AndroidGameArea | null): string {
   const profile = d.profileId ?? `프로필 없음(비율 ${ratio(d.area.width, d.area.height)})`;
   const head = game
-    ? `원본 ${game.fullWidth}×${game.fullHeight} → 게임 ${game.x},${game.y} ${game.width}×${game.height}(${ratio(game.width, game.height)}) · `
+    ? `원본 ${game.fullWidth}×${game.fullHeight} → 게임 ${game.x},${game.y} ${game.width}×${game.height}(${ratio(game.width, game.height)})${game.note ? ` [${game.note}]` : ''} · `
     : '';
   const cands = d.candidates?.length ? ` · 후보 ${candidatesText(d.candidates)}` : '';
   return `${head}${d.kind} · ${profile} · ${d.width}×${d.height} · 영역 ${d.area.width}×${d.area.height}${cands}`;

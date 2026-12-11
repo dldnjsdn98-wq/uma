@@ -40,6 +40,11 @@ export type IntentMap = {
   /** 사진 보유 등록으로 넘기기. 받는 쪽: import — T03 */
   'imports.openWithImages': { payload: { images: MediaId[] }; result: void };
   /**
+   * 실시간 인식 일시정지·다시 시작. 받는 쪽: import — T04, 보내는 쪽: 안드로이드 버블 패널(T19).
+   * 인식 중이 아니면 아무 일도 하지 않는다.
+   */
+  'imports.setPaused': { payload: { paused: boolean }; result: void };
+  /**
    * 인자 개체 등록. 받는 쪽: factors — T12
    * - 새 개체를 "확인 전"으로 만든다(인자는 모두 reviewed=false, 이름은 사전 정식명 후보로만 보정).
    * - `images`는 받는 쪽이 `factors:<개체 id>`로 retain한다(보낸 쪽은 자기 참조를 그대로 둬도 된다).

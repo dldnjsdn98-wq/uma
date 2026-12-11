@@ -16,6 +16,8 @@ class FrameMailbox {
         val area: GameArea.Rect? = null,
         val fullWidth: Int = width,
         val fullHeight: Int = height,
+        /** 게임 영역을 정한 이유(진단용) */
+        val areaNote: String? = null,
     )
 
     class Waiter internal constructor(val afterSeq: Int, internal val cb: (Frame?) -> Unit) {
@@ -47,9 +49,10 @@ class FrameMailbox {
         area: GameArea.Rect? = null,
         fullWidth: Int = width,
         fullHeight: Int = height,
+        areaNote: String? = null,
     ): Frame {
         val (frame, ready) = synchronized(lock) {
-            val f = Frame(nextSeq++, at, width, height, mime, data, area, fullWidth, fullHeight)
+            val f = Frame(nextSeq++, at, width, height, mime, data, area, fullWidth, fullHeight, areaNote)
             latest = f
             val ready = waiters.filter { it.afterSeq < f.seq }
             ready.forEach { it.done = true }
@@ -63,7 +66,7 @@ class FrameMailbox {
     /** 마지막 프레임을 새 순번·시각으로 다시 올린다(화면이 멈췄을 때 keepAlive). 없으면 null */
     fun republish(at: Long): Frame? {
         val last = synchronized(lock) { latest } ?: return null
-        return publish(at, last.width, last.height, last.mime, last.data, last.area, last.fullWidth, last.fullHeight)
+        return publish(at, last.width, last.height, last.mime, last.data, last.area, last.fullWidth, last.fullHeight, last.areaNote)
     }
 
     /**

@@ -69,15 +69,21 @@ object GameArea {
      *  - 힌트 깊이(+30%) 안: 60% 이상이 어둡거나 한 색이면 띠(상태 표시줄 시계·아이콘, 제스처 막대 줄도 넘어간다)
      *  - 그 밖: 거의 전부(97%) 어두운 줄만 띠(레터박스), 최대 25%
      */
-    private fun depth(count: Int, lineAt: (Int) -> Line, hint: Int): Int {
+    /** 한 가장자리에서 걷어 낸 줄 수와 그 이유(진단용): 검은 띠 규칙 줄 수, 시스템 막대 규칙 줄 수 */
+    data class Edge(val depth: Int, val darkRows: Int, val barRows: Int)
+
+    private fun depth(count: Int, lineAt: (Int) -> Line, hint: Int): Edge {
         val darkLimit = (count * MAX_DARK_DEPTH).toInt()
         val hintLimit = (hint * 1.3).toInt()
         var i = 0
+        var dark = 0
+        var bar = 0
         var bandBase: Int? = null
         while (i < count / 2) {
             val l = lineAt(i)
             if (l.darkShare >= DARK_SHARE && i < darkLimit) {
                 i++
+                dark++
                 continue
             }
             if (i < hintLimit) {
@@ -86,28 +92,54 @@ object GameArea {
                 if (darkish || solid) {
                     if (!darkish && bandBase == null) bandBase = l.base
                     i++
+                    bar++
                     continue
                 }
             }
             break
         }
-        return i
+        return Edge(i, dark, bar)
+    }
+
+    /** 찾은 영역과 가장자리별 이유(진단용). cropped=false면 자르지 않았다(edges는 참고값) */
+    data class Explained(val rect: Rect, val top: Edge, val bottom: Edge, val left: Edge, val right: Edge, val cropped: Boolean)
+
+    /**
+     * 진단 문구: 자른 가장자리마다 "위 40(검정 10·막대 30)". 프레임 크기가 다르면 scale로 원본 줄 수로 환산해 넣는다.
+     * 막대 = 시스템 막대 두께 힌트 안에서 걷은 줄(상태 표시줄·내비 바로 본 것), 검정 = 거의 검은 줄(레터박스).
+     */
+    fun note(e: Explained, scale: Double = 1.0): String {
+        if (!e.cropped) return "자르지 않음"
+        fun one(name: String, g: Edge): String? {
+            if (g.depth == 0) return null
+            val parts = listOfNotNull(
+                if (g.darkRows > 0) "검정 ${(g.darkRows * scale).toInt()}" else null,
+                if (g.barRows > 0) "막대 ${(g.barRows * scale).toInt()}" else null,
+            )
+            return "$name ${(g.depth * scale).toInt()}(${parts.joinToString("·")})"
+        }
+        return listOfNotNull(one("위", e.top), one("아래", e.bottom), one("왼쪽", e.left), one("오른쪽", e.right))
+            .ifEmpty { listOf("가장자리 띠 없음") }
+            .joinToString(" ")
     }
 
     /** ARGB 픽셀(w×h)에서 게임 영역 */
-    fun detect(px: IntArray, w: Int, h: Int, hints: Hints = Hints()): Rect {
+    fun detect(px: IntArray, w: Int, h: Int, hints: Hints = Hints()): Rect = explain(px, w, h, hints).rect
+
+    fun explain(px: IntArray, w: Int, h: Int, hints: Hints = Hints()): Explained {
         val full = Rect(0, 0, w, h)
-        if (w < 8 || h < 8) return full
+        val none = Edge(0, 0, 0)
+        if (w < 8 || h < 8) return Explained(full, none, none, none, none, false)
         val top = depth(h, { line(px, w, it * w, 1, w) }, hints.top)
         val bottom = depth(h, { line(px, w, (h - 1 - it) * w, 1, w) }, hints.bottom)
-        val inner = max(1, h - top - bottom)
-        val left = depth(w, { line(px, w, top * w + it, w, inner) }, hints.left)
-        val right = depth(w, { line(px, w, top * w + (w - 1 - it), w, inner) }, hints.right)
-        val r = Rect(left, top, w - left - right, h - top - bottom)
-        if (r.w <= w * MIN_KEEP || r.h <= h * MIN_KEEP) return full
-        // 남은 가운데도 거의 검으면(로딩·암전) 자를 근거가 없다
-        if (line(px, w, (r.y + r.h / 2) * w + r.x, 1, r.w).darkShare >= DARK_SHARE) return full
-        return r
+        val inner = max(1, h - top.depth - bottom.depth)
+        val left = depth(w, { line(px, w, top.depth * w + it, w, inner) }, hints.left)
+        val right = depth(w, { line(px, w, top.depth * w + (w - 1 - it), w, inner) }, hints.right)
+        val r = Rect(left.depth, top.depth, w - left.depth - right.depth, h - top.depth - bottom.depth)
+        val keep = !(r.w <= w * MIN_KEEP || r.h <= h * MIN_KEEP) &&
+            // 남은 가운데도 거의 검으면(로딩·암전) 자를 근거가 없다
+            line(px, w, (r.y + r.h / 2) * w + r.x, 1, r.w).darkShare < DARK_SHARE
+        return Explained(if (keep) r else full, top, bottom, left, right, keep)
     }
 
     /** 사각형을 다른 해상도로(축소 프레임에서 찾은 값을 원본에) */

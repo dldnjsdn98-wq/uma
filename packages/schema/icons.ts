@@ -51,6 +51,8 @@ export const ICON_NAMES = [
   'upload',
   'external',
   'flask',
+  /** 클릭 통과(오버레이 위 터치·클릭이 아래 게임으로) */
+  'click-through',
 ] as const;
 
 export type IconName = (typeof ICON_NAMES)[number];
