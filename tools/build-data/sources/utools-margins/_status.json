@@ -1,0 +1,611 @@
+{
+  "source": "https://xn--gck1f423k.xn--1bvt37a.tools",
+  "skipped": [
+    {
+      "courseKey": "10101",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10102",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10103",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10104",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10106",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10107",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10108",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10201",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10202",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10203",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10204",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10205",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10206",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10207",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10208",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10303",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10304",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10305",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10306",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10307",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10308",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10309",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10310",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10311",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10312",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10401",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10402",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10403",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10404",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10405",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10406",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10407",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10502",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10503",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10505",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10508",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10509",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10510",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10511",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10601",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10605",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10607",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10608",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10609",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10610",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10612",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10613",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10702",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10703",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10704",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10705",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10706",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10707",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10709",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10802",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10803",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10804",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10806",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10809",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10812",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10813",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10814",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10815",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10904",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10908",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10909",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10910",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10911",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10912",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10913",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "10914",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11001",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11002",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11003",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11004",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11005",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11006",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11007",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11301",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11401",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11403",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11404",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11501",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11503",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11612",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11613",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11614",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11615",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11616",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11617",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11618",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11619",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11620",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11621",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11701",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11702",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11704",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11705",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11706",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11707",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "courseKey": "11708",
+      "reason": "not-found",
+      "detail": "runner 404",
+      "checkedAt": "2026-12-11"
+    }
+  ]
+}

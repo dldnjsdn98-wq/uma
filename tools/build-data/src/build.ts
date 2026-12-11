@@ -23,7 +23,9 @@ import { buildPerformance } from './steps/performance';
 import { buildAffinity, buildFactorCatalog, buildFactorDetails } from './steps/misc';
 import { buildCompetitions } from './steps/competitions';
 import { buildCourses } from './steps/courses';
-import { buildMargins } from './steps/margins';
+import { MARGINS_SCOPE, buildMargins } from './steps/margins';
+import { UTOOLS_MARGINS_DIR, type UtoolsMarginsSource } from './collect/utools-margins';
+import { UTOOLS_BASE } from './collect/utools-parse';
 import { fitKrJpOffset } from './steps/offset';
 import { applyOverrides } from './steps/overrides';
 import { buildFuture, cardNames } from './steps/future';
@@ -333,24 +335,48 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
   );
 
   // ── 마신차 ────────────────────────────────────────────
-  const m = buildMargins(legacy('skill-margins.json'));
-  if (!courseKeys.has(m.courseKey)) throw new Error(`마신차: 없는 코스 ${m.courseKey}`);
-  const mMeta: FileMeta = {
-    sources: [{ name: `${UT} 스킬 마신차`, url: m.source, checkedAt: m.checkedAt }],
-  };
-  emit(marginsPath(m.courseKey), S.MarginsFile, {
-    schemaVersion: 1,
-    meta: mMeta,
-    courseKey: m.courseKey,
-    scope: m.scope,
-    assumptions: m.assumptions,
-    coverage: m.coverage,
-    items: m.items,
-  });
+  // sources/utools-margins/{courseKey}.json(collect utools-margins가 받은 행) → margins/{courseKey}.json
+  const marginSources = fs.existsSync(UTOOLS_MARGINS_DIR)
+    ? fs
+        .readdirSync(UTOOLS_MARGINS_DIR)
+        .filter((f) => /^\d+\.json$/.test(f))
+        .map((f) => readJson<UtoolsMarginsSource>(path.join(UTOOLS_MARGINS_DIR, f)))
+        .sort((a, b) => Number(a.courseKey) - Number(b.courseKey))
+    : [];
+  const marginIndex: { courseKey: string; file: string; rows: number }[] = [];
+  let marginsChecked = '';
+  for (const src of marginSources) {
+    const m = buildMargins(src);
+    if (!courseKeys.has(m.courseKey)) throw new Error(`마신차: 없는 코스 ${m.courseKey}`);
+    if (m.checkedAt > marginsChecked) marginsChecked = m.checkedAt;
+    emit(marginsPath(m.courseKey), S.MarginsFile, {
+      schemaVersion: 1,
+      meta: { sources: [{ name: `${UT} 스킬 마신차`, url: m.source, checkedAt: m.checkedAt }] },
+      courseKey: m.courseKey,
+      scope: m.scope,
+      assumptions: m.assumptions,
+      coverage: m.coverage,
+      items: m.items,
+    });
+    marginIndex.push({
+      courseKey: m.courseKey,
+      file: marginsPath(m.courseKey),
+      rows: m.items.length,
+    });
+  }
   emit('margins/index.json', S.MarginsIndex, {
     schemaVersion: 1,
-    meta: mMeta,
-    items: [{ courseKey: m.courseKey, file: marginsPath(m.courseKey), rows: m.items.length }],
+    meta: {
+      sources: [
+        {
+          name: `${UT} 스킬 마신차`,
+          url: UTOOLS_BASE,
+          ...(marginsChecked ? { checkedAt: marginsChecked } : {}),
+        },
+      ],
+      notes: [MARGINS_SCOPE],
+    },
+    items: marginIndex,
   });
 
   // ── 공략(T08) ─────────────────────────────────────────
