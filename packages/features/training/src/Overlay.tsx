@@ -122,6 +122,7 @@ export function OverlayView({
             </section>
           )}
           {snap.attribution && <p class="uma-muted training-overlay__foot">{snap.attribution}</p>}
+          {snap.diag && <p class="uma-muted uma-num training-overlay__foot">{snap.diag}</p>}
         </div>
       )}
     </div>

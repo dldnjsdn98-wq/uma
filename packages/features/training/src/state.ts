@@ -10,12 +10,17 @@ import { createId, createLogger } from '@uma/core';
 import {
   createCapturePipeline,
   createRecognizerRegistry,
+  diagText,
   loadScreenProfiles,
   registerTrainingRecognizers,
+  toFrameDiag,
+  type AndroidGameArea,
   type CapturePipeline,
+  type FrameDiag,
   type FrameSource,
   type ScreenKind,
 } from '@uma/capture';
+import { appSettings } from '@uma/feature-shell/selectors';
 import {
   compactLog,
   EMPTY_DECK,
@@ -246,6 +251,18 @@ export const paused = signal(false);
 export const ended = signal<'ended' | 'error' | null>(null);
 export const screenKind = signal<ScreenKind | null>(null);
 export const frames = signal(0);
+/** 마지막 프레임 판정 요약(개발용 진단, 숫자·이름만) */
+export const lastFrame = signal<FrameDiag | null>(null);
+/** 설정 '개발 중 기능'이면 판정 진단(후보별 탐침)을 켜고 진단 줄을 보인다(가져오기와 같은 형식) */
+const diagOn = computed(() => appSettings.value.showPreview);
+export const liveDiag = computed<string | null>(() => {
+  const last = lastFrame.value;
+  if (!diagOn.value || !last) return null;
+  const game = (
+    live.value?.source as { gameArea?: () => AndroidGameArea | null } | undefined
+  )?.gameArea?.();
+  return diagText(last, game);
+});
 let generation = 0;
 
 /** 소스로 인식을 시작한다(진행 중 세션이 없으면 새로 만든다) */
@@ -280,8 +297,10 @@ export async function startLive(source: FrameSource): Promise<void> {
       const x = entryFromRecognition(e);
       if (x) append(x.body, `${conn}:${x.key}`);
     },
-    onFrame(_info, stats) {
+    diagnostics: () => diagOn.value,
+    onFrame(info, stats) {
       frames.value = stats.processed;
+      lastFrame.value = toFrameDiag(info);
     },
   });
   batch(() => {
@@ -289,6 +308,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     paused.value = false;
     ended.value = null;
     frames.value = 0;
+    lastFrame.value = null;
     screenKind.value = null;
   });
   source.onEnded?.((reason) => {
@@ -338,6 +358,7 @@ export const snapshot = computed<OverlaySnapshot>(() =>
     profile: activeGoalProfile.value,
     names,
     attribution: deckEvents.value?.attribution ?? null,
+    diag: liveDiag.value,
   }),
 );
 

@@ -18,6 +18,8 @@ class FrameMailbox {
         val fullHeight: Int = height,
         /** 게임 영역을 정한 이유(진단용) */
         val areaNote: String? = null,
+        /** 영역 후보(보낸 프레임 좌표, 예: 넓은 화면의 가운데 기둥). 파이프라인이 전체와 겨뤄 고른다 */
+        val candidates: List<GameArea.Rect> = emptyList(),
     )
 
     class Waiter internal constructor(val afterSeq: Int, internal val cb: (Frame?) -> Unit) {
@@ -50,9 +52,10 @@ class FrameMailbox {
         fullWidth: Int = width,
         fullHeight: Int = height,
         areaNote: String? = null,
+        candidates: List<GameArea.Rect> = emptyList(),
     ): Frame {
         val (frame, ready) = synchronized(lock) {
-            val f = Frame(nextSeq++, at, width, height, mime, data, area, fullWidth, fullHeight, areaNote)
+            val f = Frame(nextSeq++, at, width, height, mime, data, area, fullWidth, fullHeight, areaNote, candidates)
             latest = f
             val ready = waiters.filter { it.afterSeq < f.seq }
             ready.forEach { it.done = true }
@@ -66,7 +69,18 @@ class FrameMailbox {
     /** 마지막 프레임을 새 순번·시각으로 다시 올린다(화면이 멈췄을 때 keepAlive). 없으면 null */
     fun republish(at: Long): Frame? {
         val last = synchronized(lock) { latest } ?: return null
-        return publish(at, last.width, last.height, last.mime, last.data, last.area, last.fullWidth, last.fullHeight, last.areaNote)
+        return publish(
+            at,
+            last.width,
+            last.height,
+            last.mime,
+            last.data,
+            last.area,
+            last.fullWidth,
+            last.fullHeight,
+            last.areaNote,
+            last.candidates,
+        )
     }
 
     /**

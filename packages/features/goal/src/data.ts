@@ -3,7 +3,7 @@ import { createDataClient, fetchFromBaseUrl, findCourse, type DataClient } from 
 import { DATA_BASE } from '@uma/runtime';
 import { buildSkillIndex, type SkillIndex } from '@uma/domain/skills';
 import { targetCourseKey, type GoalData } from '@uma/domain/goal';
-import type { Competition, CoursesIndex, SkillDetail } from '@uma/schema/data';
+import type { Competition, CoursesIndex, GuideFile, SkillDetail } from '@uma/schema/data';
 import type { Goal } from '@uma/schema/goal';
 
 let client: DataClient | null = null;
@@ -86,4 +86,15 @@ export async function goalData(goal: Goal): Promise<GoalData> {
     margins,
     trackName: trackName(b, trackId),
   };
+}
+
+/**
+ * 목표 대회의 공략 파일(T08 GuideFile v3). 대회 목표가 아니거나 못 읽으면 빈 목록
+ * (공략이 없으면 목표 프로필은 계산 가치만으로 만든다).
+ */
+export async function goalGuides(goal: Goal): Promise<GuideFile[]> {
+  if (goal.target.kind !== 'competition') return [];
+  return data()
+    .guides(goal.target.competitionId)
+    .catch(() => []);
 }
