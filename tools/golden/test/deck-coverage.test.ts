@@ -174,7 +174,7 @@ function runGuides(): GuideRow[] {
   const eligible = factorEligible(index);
   return GOALS.flatMap(([id, pace]) => {
     const profile = profileFor(id, pace);
-    const t = guideTargetsFor(guides, profile.goal);
+    const t = guideTargetsFor(guides, profile.goal, { profile });
     if (!t?.prioritizedSkillIds.length) return [];
     const targets = priorityTargets(t.prioritizedSkillIds, index, eligible).slice(0, DECK_CORE.top);
     // 흰 인자 대상이 하나도 없으면 덱은 목표 점수 기준을 쓴다(공략 기준 아님)

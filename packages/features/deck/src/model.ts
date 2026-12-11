@@ -79,7 +79,8 @@ export function computeDesign(ctx: DesignContext): Design {
   const bookmarked = union(ctx.skillBookmarks, state.bookmarked);
   const targetSkills = state.plan && state.plan.cardId === id ? state.plan.targetSkills : [];
   const main = mainRoutes(ctx);
-  const found = guideTargetsFor(data.guides, profile.goal);
+  // profile을 넘기면 공략의 분류(초반 가속·회복)를 실제 스킬로 펼친다
+  const found = guideTargetsFor(data.guides, profile.goal, { profile });
   // 우선순위 중 흰 인자로 남길 수 있는 스킬이 하나도 없으면 목표 점수 기준을 쓴다
   const guide =
     found &&
