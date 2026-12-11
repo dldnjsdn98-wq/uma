@@ -128,6 +128,7 @@ export const m = {
       wit: '지능',
     } satisfies Record<StatKeyName, string>,
     recovery: '필요 회복',
+    openStamina: '온존 계산 열기',
     recoveryUnit: '%',
     recoveryHelp: (r: {
       start: number;

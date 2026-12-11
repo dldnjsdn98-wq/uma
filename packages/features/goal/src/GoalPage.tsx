@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { FeaturePageProps } from '@uma/schema';
 import type { Goal, GoalProfile, SkillGrade, SkillValuation } from '@uma/schema/goal';
 import { raceContext } from '@uma/domain/race';
-import { navigate, todayKst } from '@uma/runtime';
+import { intents, navigate, todayKst } from '@uma/runtime';
 import {
   Badge,
   Button,
@@ -303,7 +303,17 @@ function ProfileView({
             : []
         }
       />
-      <StatsPanel profile={profile} />
+      <div class="goal-row goal-row--spread">
+        <StatsPanel profile={profile} />
+        <Button
+          variant="ghost"
+          size="sm"
+          icon="flask"
+          onClick={() => void intents.send('stamina.open', { fromGoal: true }).catch(fail)}
+        >
+          {m.stats.openStamina}
+        </Button>
+      </div>
       <section class="goal-section" aria-labelledby="goal-top">
         <div class="goal-row goal-row--spread">
           <h2 id="goal-top" class="uma-section-title">

@@ -1226,6 +1226,41 @@ button.uma-image-card {
   background: var(--uma-primary);
   transition: width var(--uma-duration) var(--uma-ease);
 }
+.uma-progress--ok .uma-progress__bar {
+  background: var(--uma-ok);
+}
+.uma-progress--warn .uma-progress__bar {
+  background: var(--uma-warn);
+}
+.uma-progress--danger .uma-progress__bar {
+  background: var(--uma-danger);
+}
+.uma-progress__rail {
+  position: relative;
+}
+.uma-progress--marked .uma-progress__track {
+  height: 8px;
+}
+.uma-progress--marked .uma-progress__rail {
+  padding-bottom: calc(var(--uma-text-xs) * 1.6);
+}
+.uma-progress__marker {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 14px;
+  transform: translateX(-1px);
+  background: var(--uma-text);
+}
+.uma-progress__marker-label {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--uma-text-muted);
+  font-size: var(--uma-text-xs);
+  white-space: nowrap;
+}
 .uma-progress--indeterminate .uma-progress__bar {
   position: absolute;
   width: 30%;

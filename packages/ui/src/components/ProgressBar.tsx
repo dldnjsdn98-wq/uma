@@ -7,30 +7,62 @@ export interface ProgressBarProps {
   label?: ComponentChildren;
   /** 오른쪽에 보일 값 문구. 기본 백분율 */
   valueText?: string;
+  /** 막대 색: 기본 primary, 상태는 ok·warn·danger */
+  tone?: 'primary' | 'ok' | 'warn' | 'danger';
+  /** 기준선(0~max 위치에 세로 눈금과 이름) */
+  markers?: readonly { value: number; label: string }[];
 }
 
-export function ProgressBar({ value, max = 100, label, valueText }: ProgressBarProps) {
+export function ProgressBar({
+  value,
+  max = 100,
+  label,
+  valueText,
+  tone = 'primary',
+  markers,
+}: ProgressBarProps) {
   const indeterminate = value === undefined;
-  const pct = indeterminate ? 0 : Math.round((Math.min(max, Math.max(0, value)) / max) * 100);
+  const at = (v: number) => (Math.min(max, Math.max(0, v)) / max) * 100;
+  const pct = indeterminate ? 0 : Math.round(at(value));
   const text = valueText ?? (indeterminate ? undefined : `${pct}%`);
+  const cls = [
+    'uma-progress',
+    indeterminate && 'uma-progress--indeterminate',
+    tone !== 'primary' && `uma-progress--${tone}`,
+    markers?.length && 'uma-progress--marked',
+  ]
+    .filter(Boolean)
+    .join(' ');
   return (
-    <div class={`uma-progress${indeterminate ? ' uma-progress--indeterminate' : ''}`}>
+    <div class={cls}>
       {(label || text) && (
         <div class="uma-progress__label">
           <span>{label}</span>
           {text && <span>{text}</span>}
         </div>
       )}
-      <div
-        class="uma-progress__track"
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={max}
-        aria-valuenow={indeterminate ? undefined : value}
-        aria-valuetext={text}
-        aria-label={typeof label === 'string' ? label : undefined}
-      >
-        <div class="uma-progress__bar" style={indeterminate ? undefined : { width: `${pct}%` }} />
+      <div class="uma-progress__rail">
+        <div
+          class="uma-progress__track"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={max}
+          aria-valuenow={indeterminate ? undefined : value}
+          aria-valuetext={text}
+          aria-label={typeof label === 'string' ? label : undefined}
+        >
+          <div class="uma-progress__bar" style={indeterminate ? undefined : { width: `${pct}%` }} />
+        </div>
+        {markers?.map((mk) => (
+          <span
+            key={mk.label}
+            class="uma-progress__marker"
+            style={{ left: `${at(mk.value)}%` }}
+            aria-hidden="true"
+          >
+            <span class="uma-progress__marker-label">{mk.label}</span>
+          </span>
+        ))}
       </div>
     </div>
   );
