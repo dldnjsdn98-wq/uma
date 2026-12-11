@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import type { Goal, GoalPace, GoalTarget } from '@uma/schema/goal';
 import { GoalTarget as GoalTargetSchema } from '@uma/schema/goal';
 import { coursesByTrack } from '@uma/data';
@@ -64,14 +64,17 @@ export function GoalEditor({ open, goal, base, today, onClose }: GoalEditorProps
   const [autoName, setAutoName] = useState('');
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (!open) return;
+  // 열 때(또는 고칠 목표가 바뀔 때)만 입력을 초기화한다. 그리기 전에 해야 사용자가 먼저 고른 값을
+  // 늦게 도는 초기화가 덮지 않는다. 열려 있는 동안 같은 목표 객체가 새로 만들어져도 입력은 그대로 둔다.
+  const openKey = open ? (goal?.id ?? '') : null;
+  useLayoutEffect(() => {
+    if (openKey === null) return;
     setTarget(goal?.target ?? initialTarget('competition', base, today));
     setPace(goal?.pace ?? '2');
     setName(goal?.name ?? '');
     setValuator(goal?.valuator ?? 'auto');
     setBannedText(goal?.target.kind === 'custom' ? goal.target.banned.join('\n') : '');
-  }, [open, goal]);
+  }, [openKey]);
 
   useEffect(() => {
     let alive = true;

@@ -212,6 +212,17 @@ export function Shell({ brand = '인자 공방' }: { brand?: string }) {
   return (
     <ThemeProvider theme={s.uiTheme} mode={s.colorMode} density={s.density}>
       <div class={`uma-shell${collapsed ? ' uma-shell--collapsed' : ''}`}>
+        {/* 키보드 사용자가 메뉴를 건너뛰는 첫 Tab 대상. 해시 라우팅이라 주소를 바꾸지 않고 본문에 초점만 옮긴다 */}
+        <a
+          class="uma-skip-link"
+          href="#main"
+          onClick={(e) => {
+            e.preventDefault();
+            document.getElementById('main')?.focus();
+          }}
+        >
+          본문으로 건너뛰기
+        </a>
         <aside class="uma-shell-side" aria-label="주 메뉴">
           <a class="uma-shell-brand" href="#/" title={brand}>
             <span class="uma-shell-brand__mark" aria-hidden="true">
@@ -279,7 +290,7 @@ export function Shell({ brand = '인자 공방' }: { brand?: string }) {
               <Icon name="settings" />
             </a>
           </header>
-          <main class="uma-shell-main" id="main">
+          <main class="uma-shell-main" id="main" tabIndex={-1}>
             {content}
           </main>
         </div>

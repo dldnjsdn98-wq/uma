@@ -7,7 +7,7 @@
 
 ```bash
 pnpm install
-pnpm dev:web         # 웹판 http://localhost:5173 (UI 갤러리: #/ui-gallery, Ctrl+K → "UI 갤러리")
+pnpm dev:web         # 웹판 http://localhost:5173 (UI 갤러리: 설정 '개발 중 기능'을 켜고 #/ui-gallery)
 pnpm dev:desktop     # 데스크톱 앱(리눅스 root 컨테이너에서는 apps/desktop에서 `pnpm exec electron-vite dev --noSandbox`)
 pnpm test            # 단위 테스트(Vitest)
 pnpm lint            # ESLint + 의존 규칙(dependency-cruiser)
@@ -41,6 +41,10 @@ packages/data, schema/data, packages/assets, tools/build-data, tools/golden   �
 ## 새 기능 만들기
 
 [packages/features/_example/README.md](packages/features/_example/README.md)를 본다. 요약: 폴더 복사 → `FeatureModule` 수정 → `packages/app/src/registry.ts`에 한 줄 추가.
+
+## 배포
+
+사용자용 설치·업데이트 안내(Windows 서명 없음 → SmartScreen "추가 정보 → 실행", 업데이트는 공개 저장소 `uma-releases`): [docs/08-배포-안내.md](docs/08-배포-안내.md). 릴리스 절차는 [T17 지시서](docs/tasks/T17-desktop-release.md).
 
 ## 계약 문서
 
