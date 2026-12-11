@@ -11,6 +11,7 @@
     "vision": "tsx src/cli.ts vision",
     "test": "vitest run",
     "collect": "tsx src/cli.ts collect",
+    "fit-heuristic": "tsx src/cli.ts fit-heuristic",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

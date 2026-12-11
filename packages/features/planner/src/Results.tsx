@@ -4,6 +4,7 @@ import {
   altScore,
   buildObjective,
   newTrainingSlots,
+  objectivePool,
   type Alternative,
 } from '@uma/domain/lineage-search';
 import { ASSET_BASE } from '@uma/runtime';
@@ -61,13 +62,21 @@ export function Results({ ctx }: { ctx: PlannerCtx }) {
   const best = s.alternatives[0];
   const score = altScore;
   const gain = s.scope?.initialScore != null && best ? score(best) - s.scope.initialScore : null;
+  const runner = ctx.inputs.runner ?? ctx.cards[0]!;
   const objective = buildObjective({
     weights: weightsOf(ctx.state.settings),
-    runner: ctx.inputs.runner ?? ctx.cards[0]!,
+    runner,
     race: ctx.inputs.race,
     output: ctx.inputs.output,
     targets: ctx.inputs.targets,
     isOwned: ctx.isOwned,
+    affinity: ctx.affinity,
+    pool: objectivePool(
+      ctx.cards,
+      ctx.state.settings.useIndividuals ? ctx.individuals : [],
+      runner,
+      ctx.card,
+    ),
   });
   const a = s.alternatives[sel];
   const top = a ? topOf(ctx, a) : [];
@@ -133,6 +142,11 @@ export function Results({ ctx }: { ctx: PlannerCtx }) {
               <Badge tone="accent">
                 {m.result.total} {n0(score(alt))}
               </Badge>
+              {alt.objective && (
+                <Badge tone="neutral">
+                  {m.result.skill} {Math.round(Math.min(100, alt.objective.parts.skill))}%
+                </Badge>
+              )}
               <Badge tone="neutral">
                 {m.result.affinity} {alt.score.base}
               </Badge>
@@ -154,7 +168,13 @@ export function Results({ ctx }: { ctx: PlannerCtx }) {
           <StatRow>
             <Stat label={m.result.affinity} value={a.score.base} help={m.result.affinityOnly} />
             {a.objective && (
-              <Stat label={m.result.skill} value={Math.round(a.objective.parts.skill)} unit="%" />
+              <Stat
+                label={m.result.skill}
+                value={Math.round(Math.min(100, a.objective.parts.skill))}
+                unit="%"
+                hint={m.result.skillRaw(a.objective.parts.skillRaw)}
+                help={m.result.skillHelp}
+              />
             )}
             {a.objective && (
               <Stat label={m.result.red} value={Math.round(a.objective.parts.red)} unit="%" />
@@ -171,6 +191,17 @@ export function Results({ ctx }: { ctx: PlannerCtx }) {
                   title={c.slots.map((x) => `#${x}`).join(', ')}
                 >
                   {c.name} {Math.round(c.chance * 100)}%
+                </Chip>
+              ))}
+            </div>
+          )}
+          {objective.scale.undeliverable.length > 0 && (
+            <div class="pln-row">
+              <strong>{m.result.deckSkills}</strong>
+              <HelpIcon>{m.result.deckSkillsHelp}</HelpIcon>
+              {objective.scale.undeliverable.map((t) => (
+                <Chip key={t.id} factor="white">
+                  {t.name}
                 </Chip>
               ))}
             </div>

@@ -3,6 +3,12 @@ import { makeWorld } from '../lineage/fixture.test-util.ts';
 import { fillDraft, individualKey } from '../lineage/index.ts';
 import {
   AFFINITY_ONLY,
+  AFFINITY_REF,
+  AFFINITY_TIEBREAK,
+  affinityFactor,
+  skillScale,
+  sourceChance,
+  STAR_CHANCE,
   buildObjective,
   candidateBatch,
   OBJECTIVE_PRESETS,
@@ -196,5 +202,63 @@ describe('후보 기준 재설계', () => {
     );
     expect(r.complete).toBe(true);
     expect(events).toEqual([`${cards[4]!.id}:${cards[4]!.id}`, `${cards[5]!.id}:${cards[5]!.id}`]);
+  });
+});
+
+describe('상성 반영 확보 확률과 도달 가능 상한(B안)', () => {
+  const target = { id: '9', name: '목표', value: 10, cards: [cards[9]!.id] };
+  const white = { id: '8', name: '흰', value: 5 };
+  it('기준 상성이면 배율 1, 높으면 오르고 1을 넘지 않는다', () => {
+    expect(affinityFactor(AFFINITY_REF.parent, 1)).toBeCloseTo(1);
+    expect(affinityFactor(AFFINITY_REF.grandparent, 3)).toBeCloseTo(1);
+    expect(affinityFactor(150, 1)).toBeGreaterThan(1);
+    const e = { card: cards[9]!, key: cards[9]!.id };
+    expect(sourceChance(e, 1, target, 100)).toBe(1);
+    expect(sourceChance(e, 3, target)).toBeCloseTo(STAR_CHANCE[2] * 0.5);
+  });
+  it('출처 없는 목표는 분모에서 빼고 덱으로 넘긴다', () => {
+    const pool = cards.slice(1).map((c) => ({ card: c, key: c.id }));
+    const sc = skillScale([target, white], cards[0]!, pool, affinity);
+    expect(sc.deliverable.map((t) => t.id)).toEqual(['9']);
+    expect(sc.undeliverable.map((t) => t.id)).toEqual(['8']);
+    expect(sc.ceiling).toBeGreaterThan(0);
+  });
+  it('스킬 우선: 목표 계승기 의상을 쓰고, 상한 대비 스킬이 원래 값 이상', () => {
+    const pool = cards.slice(1).map((c) => ({ card: c, key: c.id }));
+    const objective = buildObjective({
+      weights: OBJECTIVE_PRESETS.skill,
+      runner: cards[0]!,
+      race,
+      output: 'middle',
+      isOwned: base.isOwned,
+      targets: [target, white],
+      affinity,
+      pool,
+    });
+    const a = searchPlans({ ...base, objective }).alternatives[0]!;
+    expect(a.slots.slice(1, 7)).toContain(cards[9]!.id);
+    expect(a.objective!.parts.skill).toBeGreaterThanOrEqual(a.objective!.parts.skillRaw);
+    expect(objective.affinityWeight).toBe(AFFINITY_TIEBREAK);
+  });
+  it('정밀 탐색은 목적 함수가 있어도 빠른 결과보다 나빠지지 않는다', () => {
+    const pool = cards.slice(1).map((c) => ({ card: c, key: c.id }));
+    const objective = buildObjective({
+      weights: OBJECTIVE_PRESETS.balanced,
+      runner: cards[0]!,
+      race,
+      output: 'middle',
+      isOwned: base.isOwned,
+      targets: [target],
+      affinity,
+      pool,
+    });
+    let t = 0;
+    const fast = searchPlans({ ...base, objective }).alternatives[0]!;
+    const out = runToEnd(
+      preciseSearch({ ...base, objective }, { budgetMs: 5_000, now: () => (t += 0.05) }),
+    );
+    expect(out.alternatives[0]!.objective!.total).toBeGreaterThanOrEqual(
+      fast.objective!.total - 1e-9,
+    );
   });
 });

@@ -34,7 +34,7 @@ const detailsFile = skillDetailsFile();
 const index = buildSkillIndex(skillIndexFile(), detailsFile);
 const details = new Map(detailsFile.items.map((d) => [d.id, d]));
 const competitions = competitionsFile().items;
-const margins = readJson<MarginsFile>('packages/data/generated/margins/10906.json');
+const margins = readJson<MarginsFile>('fixtures/golden/margins-10906-legacy.json');
 const course = readJson<CourseFile>('packages/data/generated/courses/10906.json').course;
 
 const goal = (pace: Goal['pace']): Goal => ({
