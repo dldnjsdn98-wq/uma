@@ -1,6 +1,6 @@
 import { createReadStream, existsSync, realpathSync, statSync } from 'node:fs';
 import { cp } from 'node:fs/promises';
-import { extname, join, normalize, resolve, sep } from 'node:path';
+import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 
@@ -23,10 +23,41 @@ export const STATIC_MOUNTS = [
  * 원본은 @uma/workers의 의존성(pnpm 링크) 안에 있다. `@uma/workers/ocr`가 `assets/ocr/`를 쓴다.
  */
 const WORKERS_NM = join(ROOT, 'packages/workers/node_modules');
-/** pnpm 링크를 따라간 실제 패키지 폴더 옆의 파일(그 패키지의 의존성). 없으면 원래 경로 기준 */
-function siblingPackageFile(linkedPkg: string, rel: string): string {
-  const pkg = join(ROOT, linkedPkg);
-  return join(existsSync(pkg) ? realpathSync(pkg) : pkg, '..', rel);
+/**
+ * Node 해석 규칙대로 `from` 폴더(실제 위치)에서 위로 올라가며 `node_modules/<name>`을 찾는다.
+ * pnpm 링크·hoisting이 바뀌어도 그 의존성을 쓰는 패키지 기준으로 찾는다. 못 찾으면 null.
+ */
+function packageDir(from: string, name: string): string | null {
+  let dir = existsSync(from) ? realpathSync(from) : from;
+  for (;;) {
+    const cand = join(dir, 'node_modules', name);
+    if (existsSync(cand)) return realpathSync(cand);
+    const up = dirname(dir);
+    if (up === dir) return null;
+    dir = up;
+  }
+}
+/**
+ * 라이브러리 라이선스 전문: [공개 이름, 찾기 시작할 패키지, 라이브러리].
+ * 시작 위치는 '패키지>라이브러리'처럼 이어 쓸 수 있다(signals가 번들에 넣는 signals-core는 signals 위치에서 찾는다).
+ */
+const LIBRARY_LICENSE_SOURCES: readonly (readonly [string, string, string])[] = [
+  ['preact', 'packages/ui', 'preact'],
+  ['preact-signals', 'packages/runtime', '@preact/signals'],
+  ['preact-signals-core', 'packages/runtime>@preact/signals', '@preact/signals-core'],
+  ['lucide', 'packages/ui', 'lucide-preact'],
+  ['zod', 'packages/schema', 'zod'],
+  ['idb', 'packages/storage', 'idb'],
+  ['fflate', 'packages/storage', 'fflate'],
+  ['electron', 'apps/desktop', 'electron'],
+  ['electron-updater', 'apps/desktop', 'electron-updater'],
+  ['capacitor', 'apps/android', '@capacitor/core'],
+];
+function libraryLicenseFile(from: string, name: string): string {
+  const [first, ...hops] = from.split('>');
+  let base: string | null = join(ROOT, first!);
+  for (const hop of [...hops, name]) base = base && packageDir(base, hop);
+  return join(base ?? join(ROOT, 'missing', name), 'LICENSE');
 }
 const TESS_CORE = join(WORKERS_NM, 'tesseract.js-core');
 export const STATIC_FILES: readonly { url: string; file: string }[] = [
@@ -41,28 +72,11 @@ export const STATIC_FILES: readonly { url: string; file: string }[] = [
   { url: 'assets/licenses/opencv-js.txt', file: join(WORKERS_NM, '@techstark/opencv-js/LICENSE') },
   { url: 'assets/licenses/tesseract-js.txt', file: join(WORKERS_NM, 'tesseract.js/LICENSE.md') },
   { url: 'assets/licenses/tesseract-core.txt', file: join(TESS_CORE, 'LICENSE') },
-  // 앱 라이브러리 라이선스 전문(설정 > 정보, shell의 LIBRARY_LICENSES와 같은 경로)
-  ...(
-    [
-      ['preact', 'packages/ui/node_modules/preact/LICENSE'],
-      ['preact-signals', 'packages/runtime/node_modules/@preact/signals/LICENSE'],
-      ['lucide', 'packages/ui/node_modules/lucide-preact/LICENSE'],
-      ['zod', 'packages/schema/node_modules/zod/LICENSE'],
-      ['idb', 'packages/storage/node_modules/idb/LICENSE'],
-      ['fflate', 'packages/storage/node_modules/fflate/LICENSE'],
-      ['electron', 'apps/desktop/node_modules/electron/LICENSE'],
-      ['electron-updater', 'apps/desktop/node_modules/electron-updater/LICENSE'],
-      ['capacitor', 'apps/android/node_modules/@capacitor/core/LICENSE'],
-    ] as const
-  ).map(([name, file]) => ({ url: `assets/licenses/${name}.txt`, file: join(ROOT, file) })),
-  // signals가 번들에 함께 넣는 의존성(pnpm 실제 위치의 형제 폴더)
-  {
-    url: 'assets/licenses/preact-signals-core.txt',
-    file: siblingPackageFile(
-      'packages/runtime/node_modules/@preact/signals',
-      'signals-core/LICENSE',
-    ),
-  },
+  // 앱 라이브러리 라이선스 전문(설정 > 정보, shell의 LIBRARY_LICENSES와 같은 경로 — index.test.ts가 대조)
+  ...LIBRARY_LICENSE_SOURCES.map(([slug, from, name]) => ({
+    url: `assets/licenses/${slug}.txt`,
+    file: libraryLicenseFile(from, name),
+  })),
 ];
 
 const TYPES: Record<string, string> = {

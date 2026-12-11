@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { resolveStatic, STATIC_FILES, STATIC_MOUNTS } from './index.ts';
 
@@ -27,6 +28,20 @@ describe('정적 자산 서빙(T01 산출물)', () => {
     const licenses = STATIC_FILES.filter((f) => f.url.startsWith('assets/licenses/'));
     expect(licenses.length).toBeGreaterThanOrEqual(12);
     for (const f of licenses) expect(resolveStatic(f.url), f.url).not.toBeNull();
+  });
+  it('설정 화면이 여는 라이선스 경로와 내보내는 파일이 서로 같다(shell·workers 목록 대조)', () => {
+    const linked = ['packages/features/shell/src/about.ts', 'packages/workers/src/index.ts']
+      .flatMap((f) => [
+        ...readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').matchAll(
+          /'(licenses\/[\w.-]+\.txt)'/g,
+        ),
+      ])
+      .map((m) => `assets/${m[1]}`)
+      .sort();
+    const shipped = STATIC_FILES.map((f) => f.url)
+      .filter((u) => u.startsWith('assets/licenses/'))
+      .sort();
+    expect(shipped).toEqual(linked);
   });
   it('경로 이름은 runtime의 DATA_BASE·ASSET_BASE와 같다', async () => {
     const { ASSET_BASE, DATA_BASE } = await import('@uma/runtime');

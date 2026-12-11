@@ -40,11 +40,24 @@ async function waitFor(url, ms = 30_000) {
 /** UI 갤러리는 preview 기능이라 '개발 중 기능'을 먼저 켠다(새 페이지는 저장소가 비어 있다). */
 async function enablePreview(page) {
   await page.goto(`${base}/#/settings`);
-  const sw = page.getByRole('switch', { name: '개발 중 기능' });
-  if ((await sw.getAttribute('aria-checked')) !== 'true') await sw.click();
-  for (let i = 0; i < 50 && (await sw.getAttribute('aria-checked')) !== 'true'; i++)
-    await page.waitForTimeout(100);
-  await page.waitForTimeout(300); // 설정 저장
+  await page.getByRole('switch', { name: '개발 중 기능' }).click();
+  await page.getByRole('switch', { name: '개발 중 기능', checked: true }).waitFor();
+  // 저장(IndexedDB)이 끝난 뒤에 옮긴다
+  await page.waitForFunction(
+    () =>
+      new Promise((done) => {
+        const open = indexedDB.open('uma-gongbang');
+        open.onsuccess = () => {
+          const req = open.result
+            .transaction('records')
+            .objectStore('records')
+            .get(['shell.settings', '']);
+          req.onsuccess = () => done(req.result?.showPreview === true);
+          req.onerror = () => done(false);
+        };
+        open.onerror = () => done(false);
+      }),
+  );
 }
 
 const server = spawn('pnpm', ['--filter', '@uma/web', 'preview'], {

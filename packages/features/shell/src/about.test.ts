@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DATA_SOURCES, LIBRARY_LICENSES } from './about.ts';
@@ -12,24 +12,22 @@ interface Source {
   checkedAt?: string;
 }
 
-function* jsonFiles(dir: string): Generator<string> {
-  for (const name of readdirSync(dir)) {
-    const p = path.join(dir, name);
-    if (statSync(p).isDirectory()) yield* jsonFiles(p);
-    else if (name.endsWith('.json')) yield p;
-  }
-}
-
-/** 데이터 파일 meta.sources 전부(이름·주소가 같은 것은 하나로) */
+/** 데이터 파일 안의 모든 `sources` 배열(파일 meta·항목별 근거). 이름·주소·확인일이 같은 것은 하나로 */
 function generatedSources(): Source[] {
   const seen = new Map<string, Source>();
-  for (const file of jsonFiles(GENERATED)) {
-    const meta = (JSON.parse(readFileSync(file, 'utf8')) as { meta?: { sources?: Source[] } }).meta;
-    for (const s of meta?.sources ?? []) {
-      const key = `${s.name}|${s.url ?? ''}|${s.checkedAt ?? ''}`;
-      seen.set(key, s);
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) return v.forEach(walk);
+    if (!v || typeof v !== 'object') return;
+    for (const [k, child] of Object.entries(v)) {
+      if (k === 'sources' && Array.isArray(child)) {
+        for (const s of child as Source[])
+          if (typeof s?.name === 'string')
+            seen.set(`${s.name}|${s.url ?? ''}|${s.checkedAt ?? ''}`, s);
+      } else walk(child);
     }
-  }
+  };
+  for (const rel of readdirSync(GENERATED, { recursive: true, encoding: 'utf8' }))
+    if (rel.endsWith('.json')) walk(JSON.parse(readFileSync(path.join(GENERATED, rel), 'utf8')));
   return [...seen.values()];
 }
 
@@ -42,6 +40,14 @@ describe('설정 > 정보 데이터 출처', () => {
   it('데이터 파일의 모든 출처가 묶음 하나에 들어간다', () => {
     expect(sources.length).toBeGreaterThan(10);
     expect(sources.filter((s) => !groupOf(s)).map((s) => s.name)).toEqual([]);
+  });
+
+  it('묶음마다 실제 출처가 하나 이상 있다(항목별 근거 포함)', () => {
+    for (const g of DATA_SOURCES)
+      expect(
+        sources.some((s) => groupOf(s) === g),
+        g.name,
+      ).toBe(true);
   });
 
   it('묶음 확인일이 데이터의 가장 늦은 확인일과 같다', () => {
