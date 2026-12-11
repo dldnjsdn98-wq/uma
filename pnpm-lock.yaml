@@ -202,9 +202,6 @@ importers:
       '@uma/feature-deck':
         specifier: workspace:*
         version: link:../features/deck
-      '@uma/feature-example':
-        specifier: workspace:*
-        version: link:../features/_example
       '@uma/feature-factors':
         specifier: workspace:*
         version: link:../features/factors

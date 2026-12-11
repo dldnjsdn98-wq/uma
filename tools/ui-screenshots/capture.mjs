@@ -37,6 +37,16 @@ async function waitFor(url, ms = 30_000) {
   throw new Error(`서버가 뜨지 않았습니다: ${url}`);
 }
 
+/** UI 갤러리는 preview 기능이라 '개발 중 기능'을 먼저 켠다(새 페이지는 저장소가 비어 있다). */
+async function enablePreview(page) {
+  await page.goto(`${base}/#/settings`);
+  const sw = page.getByRole('switch', { name: '개발 중 기능' });
+  if ((await sw.getAttribute('aria-checked')) !== 'true') await sw.click();
+  for (let i = 0; i < 50 && (await sw.getAttribute('aria-checked')) !== 'true'; i++)
+    await page.waitForTimeout(100);
+  await page.waitForTimeout(300); // 설정 저장
+}
+
 const server = spawn('pnpm', ['--filter', '@uma/web', 'preview'], {
   cwd: root,
   stdio: 'ignore',
@@ -52,6 +62,7 @@ try {
       viewport: { width: 1440, height: 900 },
       deviceScaleFactor: 2,
     });
+    await enablePreview(page);
     await page.goto(`${base}/#/ui-gallery?theme=${theme}`);
     await page.locator('[data-shot="icons"]').waitFor();
     await page.addStyleTag({ content: STILL });
@@ -76,6 +87,7 @@ try {
   }
 
   const phone = await browser.newPage({ ...devices['Pixel 7'] });
+  await enablePreview(phone);
   await phone.goto(`${base}/#/ui-gallery?theme=light`);
   await phone.locator('[data-shot="icons"]').waitFor();
   await phone.addStyleTag({ content: STILL });

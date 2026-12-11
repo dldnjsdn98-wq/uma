@@ -2,7 +2,7 @@
 
 | 상태 | 선행 작업 | 명세 | 작업 브랜치 |
 |---|---|---|---|
-| ⬜ 대기 | 전체 | 전체 | `feat/t18-finish` |
+| 🟦 진행 중 | 전체 | 전체 | `feat/t18-finish` |
 
 **시작 문구** (새 채팅에 붙여 넣기)
 
@@ -54,4 +54,7 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 ## 결정 기록
 
-- (작업 중 기록)
+- **샘플 기능 제거(1단계)**: `@uma/feature-example`을 앱 등록표·`@uma/app` 의존성에서 뺐다(메뉴·라우트·백업 조각 없음). 패키지 폴더는 새 기능 템플릿이자 의존 규칙 검사(`tools/lint-tests`) 자료로 남긴다. `packages/schema/intents.ts`의 `_example.echo`는 공유 계약이라 그대로 두었다(받는 기능이 없을 뿐, 보내는 곳도 없음). 예전 백업 ZIP의 `_example` 조각은 기존 규칙대로 "이 앱에 없는 영역"으로 알리고 건너뛴다.
+- **UI 갤러리**: 캡처 도구(`pnpm ui:screenshots`)와 디자인 점검에 계속 쓰므로 등록표에 남기되 `preview: true`로 바꿨다. 설정 '개발 중 기능'을 켜야 주소·명령 팔레트로 열린다. 캡처 도구와 e2e가 그 스위치를 먼저 켠다.
+- **셸 e2e 기준**: 첫 화면은 메뉴 첫 기능(현재 목표)을 메뉴에서 읽는다. 샘플 store·intent·중첩 대화상자 e2e는 지웠다. store 저장·복원은 각 기능 e2e(보유·목표·보관함 등)가, 중첩 대화상자·ESC는 `ui/Dialog.test.tsx`가 맡는다. 대신 "샘플 기능이 없다" e2e를 넣었다.
+- **설정 > 정보(2단계)**: 실행 형태·버전 아래에 펼치기 두 개. "데이터 출처"는 데이터 파일 `meta.sources`를 8묶음(GameTora·攻略.tools·인벤·일본 공식 공지·사용자 시트·카카오게임즈·커뮤니티 공략·교차 확인)으로 묶어 이름·용도·확인일을 보인다. 목록은 `features/shell/src/about.ts`에 적고, `about.test.ts`가 생성 데이터의 모든 출처가 묶음에 들어가는지와 묶음 확인일이 가장 늦은 확인일과 같은지 검사한다(데이터를 다시 모으면 테스트가 알려 줌). "오픈소스 라이선스"는 글꼴·인식 엔진·앱 라이브러리(Preact·signals·Lucide·Zod·idb·fflate, 데스크톱 Electron·electron-updater, 안드로이드 Capacitor) 전문을 앱 안 파일(`assets/licenses/*.txt`, `tools/vite-static`)로 연다. 실행 형태에 없는 라이브러리는 숨긴다.

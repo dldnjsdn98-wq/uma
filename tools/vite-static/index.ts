@@ -36,6 +36,20 @@ export const STATIC_FILES: readonly { url: string; file: string }[] = [
   { url: 'assets/licenses/opencv-js.txt', file: join(WORKERS_NM, '@techstark/opencv-js/LICENSE') },
   { url: 'assets/licenses/tesseract-js.txt', file: join(WORKERS_NM, 'tesseract.js/LICENSE.md') },
   { url: 'assets/licenses/tesseract-core.txt', file: join(TESS_CORE, 'LICENSE') },
+  // 앱 라이브러리 라이선스 전문(설정 > 정보, shell의 LIBRARY_LICENSES와 같은 경로)
+  ...(
+    [
+      ['preact', 'packages/ui/node_modules/preact/LICENSE'],
+      ['preact-signals', 'packages/runtime/node_modules/@preact/signals/LICENSE'],
+      ['lucide', 'packages/ui/node_modules/lucide-preact/LICENSE'],
+      ['zod', 'packages/schema/node_modules/zod/LICENSE'],
+      ['idb', 'packages/storage/node_modules/idb/LICENSE'],
+      ['fflate', 'packages/storage/node_modules/fflate/LICENSE'],
+      ['electron', 'apps/desktop/node_modules/electron/LICENSE'],
+      ['electron-updater', 'apps/desktop/node_modules/electron-updater/LICENSE'],
+      ['capacitor', 'apps/android/node_modules/@capacitor/core/LICENSE'],
+    ] as const
+  ).map(([name, file]) => ({ url: `assets/licenses/${name}.txt`, file: join(ROOT, file) })),
 ];
 
 const TYPES: Record<string, string> = {

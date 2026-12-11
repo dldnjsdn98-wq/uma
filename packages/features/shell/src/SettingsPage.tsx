@@ -3,6 +3,7 @@ import { joinUrl } from '@uma/assets';
 import { ASSET_BASE, persisted, usePlatform } from '@uma/runtime';
 import { ENGINE_LICENSES } from '@uma/workers';
 import {
+  Collapsible,
   HelpIcon,
   PageHeader,
   FONT_LICENSES,
@@ -17,6 +18,8 @@ import {
 import { DesktopSettings } from './DesktopSettings.tsx';
 import { settingsStore } from './settings.ts';
 import { BackupSection } from './BackupSection.tsx';
+import { DATA_SOURCES, LIBRARY_LICENSES } from './about.ts';
+import './about.css';
 
 const settings = persisted(settingsStore);
 
@@ -116,28 +119,61 @@ export default function SettingsPage() {
                   : '웹'}
             </span>
           </Row>
-          {FONT_LICENSES.map((f) => (
-            <Row key={f.family} label={`글꼴 ${f.family}`}>
-              <a class="uma-shell-settings__value" href={f.url} target="_blank" rel="noreferrer">
-                {f.license}
-              </a>
-            </Row>
-          ))}
-          {ENGINE_LICENSES.map((l) => (
-            <Row key={l.name} label={l.name}>
-              <a
-                class="uma-shell-settings__value"
-                href={joinUrl(ASSET_BASE, l.path)}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {l.license}
-              </a>
-            </Row>
-          ))}
           <Row label="버전">
             <span class="uma-shell-settings__value uma-num">{platform.info.appVersion}</span>
           </Row>
+          <Collapsible title="데이터 출처">
+            <p class="uma-muted">요청이 있으면 해당 데이터를 뺍니다.</p>
+            <ul class="shell-about__list" aria-label="데이터 출처">
+              {DATA_SOURCES.map((d) => (
+                <li key={d.name} class="uma-shell-settings__row">
+                  <span class="shell-about__name">
+                    {d.url ? (
+                      <a href={d.url} target="_blank" rel="noreferrer">
+                        {d.name}
+                      </a>
+                    ) : (
+                      d.name
+                    )}
+                    <span class="uma-muted">{d.use}</span>
+                  </span>
+                  <span class="uma-shell-settings__value uma-num">
+                    {d.checkedAt ? `확인 ${d.checkedAt}` : '확인일 없음'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Collapsible>
+          <Collapsible title="오픈소스 라이선스">
+            <ul class="shell-about__list" aria-label="오픈소스 라이선스">
+              {[
+                ...FONT_LICENSES.map((f) => ({
+                  name: `글꼴 ${f.family}`,
+                  license: f.license,
+                  href: f.url,
+                })),
+                ...[...ENGINE_LICENSES, ...LIBRARY_LICENSES]
+                  .filter((l) => !('only' in l) || l.only === platform.kind)
+                  .map((l) => ({
+                    name: l.name,
+                    license: l.license,
+                    href: joinUrl(ASSET_BASE, l.path),
+                  })),
+              ].map((l) => (
+                <li key={l.name} class="uma-shell-settings__row">
+                  <span>{l.name}</span>
+                  <a
+                    class="uma-shell-settings__value"
+                    href={l.href}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {l.license}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </Collapsible>
         </section>
       </div>
     </>

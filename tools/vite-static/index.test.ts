@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveStatic, STATIC_MOUNTS } from './index.ts';
+import { resolveStatic, STATIC_FILES, STATIC_MOUNTS } from './index.ts';
 
 describe('정적 자산 서빙(T01 산출물)', () => {
   it('data/·assets/ 경로를 실제 파일로 바꾼다', () => {
@@ -22,6 +22,11 @@ describe('정적 자산 서빙(T01 산출물)', () => {
     expect(resolveStatic('assets/ocr/tesseract-core-simd-lstm.wasm.js')).not.toBeNull();
     expect(resolveStatic('assets/licenses/opencv-js.txt')).not.toBeNull();
     expect(resolveStatic('assets/ocr/../vision/orb-cards.json')).toBeNull();
+  });
+  it('라이선스 전문은 모두 실제 파일이 있다(설정 > 정보 링크)', () => {
+    const licenses = STATIC_FILES.filter((f) => f.url.startsWith('assets/licenses/'));
+    expect(licenses.length).toBeGreaterThanOrEqual(12);
+    for (const f of licenses) expect(resolveStatic(f.url), f.url).not.toBeNull();
   });
   it('경로 이름은 runtime의 DATA_BASE·ASSET_BASE와 같다', async () => {
     const { ASSET_BASE, DATA_BASE } = await import('@uma/runtime');
