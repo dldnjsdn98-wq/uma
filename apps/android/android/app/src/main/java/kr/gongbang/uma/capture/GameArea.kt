@@ -8,9 +8,10 @@ import kotlin.math.min
  * 폰 화면 프레임에서 실제 게임 영역 찾기(T19). 안드로이드 API 없음(JVM 단위 테스트).
  *
  * 가장자리부터 "띠"인 행·열을 걷어 낸다.
- *  - 어두운 띠(검은 레터박스·노치 쪽 여백·검은 내비게이션 바): 거의 전부 어두운 색이면 띠. 깊이 제한 25%.
- *  - 시스템 막대(상태 표시줄·내비게이션 바): 막대 두께 힌트(+30%) 안에서는 60% 이상이 어둡거나 한 색이면 띠
- *    (시계·아이콘·제스처 막대 줄 허용). 게임 머리줄을 잘못 자르지 않게 힌트 깊이까지만. 힌트가 없으면 어두운 띠만 걷는다.
+ *  - 검은 띠(레터박스·노치 쪽 여백·검은 내비게이션 바): 거의 전부 순검정이면 띠. 깊이 제한 25%.
+ *  - 시스템 막대(상태 표시줄·내비게이션 바): 막대 두께 힌트(+30%) 안에서는 60% 이상이 검으면 띠
+ *    (시계·아이콘·제스처 막대 줄 허용). 밝은 단색 막대는 게임 헤더 띠와 구별이 안 돼 걷지 않는다
+ *    (실기기 폴드: 전체 화면 게임의 헤더를 상태 표시줄로 오인해 위를 16~92px 잘랐다, fixtures/capture/fold).
  * 남은 영역이 너무 작으면(가로·세로 50% 미만) 자르지 않는다(로딩 중 검은 화면 등).
  */
 object GameArea {
@@ -19,7 +20,8 @@ object GameArea {
     /** 시스템 막대 두께 힌트(프레임 픽셀). 0이면 그쪽 색 띠는 걷지 않는다(어두운 띠는 걷는다) */
     data class Hints(val top: Int = 0, val bottom: Int = 0, val left: Int = 0, val right: Int = 0)
 
-    private const val DARK = 40
+    // 레터박스·검은 막대는 거의 순검정(JPEG에서도 16 미만). 어두워진 게임 장면(밝기 25~35)은 넘지 않는다
+    private const val DARK = 16
     private const val TOL = 24
     private const val LOOSE = 0.6
     private const val DARK_SHARE = 0.97
@@ -66,7 +68,7 @@ object GameArea {
 
     /**
      * 한 가장자리에서 걷어 낼 깊이. lineAt(i) = 가장자리에서 i번째 줄, hint = 그쪽 시스템 막대 두께.
-     *  - 힌트 깊이(+30%) 안: 60% 이상이 어둡거나 한 색이면 띠(상태 표시줄 시계·아이콘, 제스처 막대 줄도 넘어간다)
+     *  - 힌트 깊이(+30%) 안: 60% 이상이 검으면 띠(검은 상태 표시줄의 시계·아이콘, 제스처 막대 줄도 넘어간다). 단색 띠는 게임 헤더와 구별이 안 돼 보지 않는다
      *  - 그 밖: 거의 전부(97%) 어두운 줄만 띠(레터박스), 최대 25%
      */
     /** 한 가장자리에서 걷어 낸 줄 수와 그 이유(진단용): 검은 띠 규칙 줄 수, 시스템 막대 규칙 줄 수 */
@@ -78,7 +80,6 @@ object GameArea {
         var i = 0
         var dark = 0
         var bar = 0
-        var bandBase: Int? = null
         while (i < count / 2) {
             val l = lineAt(i)
             if (l.darkShare >= DARK_SHARE && i < darkLimit) {
@@ -87,10 +88,9 @@ object GameArea {
                 continue
             }
             if (i < hintLimit) {
-                val darkish = l.darkShare >= LOOSE
-                val solid = l.baseShare >= LOOSE && (bandBase == null || near(bandBase, l.base))
-                if (darkish || solid) {
-                    if (!darkish && bandBase == null) bandBase = l.base
+                // 힌트 두께 안에서는 어두운 줄(반투명 검정 막대)만 막대로 본다. 단색 띠는 게임 헤더와 구별이 안 돼
+                // 자르지 않는다(실기기 폴드 프레임: 전체 화면 게임의 헤더 띠를 상태 표시줄로 오인해 위를 16~92px 잘랐다)
+                if (l.darkShare >= LOOSE) {
                     i++
                     bar++
                     continue
