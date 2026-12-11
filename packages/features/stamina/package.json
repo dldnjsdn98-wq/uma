@@ -1,0 +1,29 @@
+{
+  "name": "@uma/feature-stamina",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@uma/core": "workspace:*",
+    "@uma/schema": "workspace:*",
+    "@uma/storage": "workspace:*",
+    "@uma/runtime": "workspace:*",
+    "@uma/data": "workspace:*",
+    "@uma/domain": "workspace:*",
+    "@uma/ui": "workspace:*",
+    "@uma/feature-goal": "workspace:*",
+    "@preact/signals": "^2.11.4",
+    "preact": "^10.29.8",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "vitest": "^5.1.2"
+  }
+}

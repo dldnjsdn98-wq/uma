@@ -1,0 +1,68 @@
+/* 배치만(docs/05 10장): 색·글꼴·px 여백은 @uma/ui가 맡는다 */
+.stamina-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(18rem, 1fr);
+  gap: var(--uma-space-4);
+  align-items: start;
+}
+@media (max-width: 960px) {
+  .stamina-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.stamina-result {
+  position: sticky;
+  top: var(--uma-space-4);
+}
+.stamina-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-4);
+}
+.stamina-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-3);
+}
+.stamina-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
+.stamina-row--spread {
+  justify-content: space-between;
+}
+.stamina-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: var(--uma-space-3);
+}
+.stamina-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: var(--uma-space-2);
+}
+.stamina-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--uma-space-1);
+}
+.stamina-flags {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: var(--uma-space-2) var(--uma-space-3);
+}
+.stamina-grid__wide {
+  grid-column: span 2;
+}
+.stamina-flags > :nth-child(2n) {
+  justify-self: start;
+}
+@media (max-width: 520px) {
+  .stamina-grid__wide {
+    grid-column: 1 / -1;
+  }
+}
