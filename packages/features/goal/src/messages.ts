@@ -45,6 +45,25 @@ export const m = {
     owned: '보유',
     notOwned: '미보유',
     empty: '찾는 우마무스메가 없어요',
+    suggest: '보유 중 추천',
+    suggestHelp: (r: {
+      ground: string;
+      distance: string;
+      style: string;
+      stars: number | null;
+      guide: boolean;
+    }) =>
+      [
+        `마장 ${r.ground}, 거리 ${r.distance}, 각질 ${r.style}.`,
+        r.stars == null
+          ? '인자로 A까지 올릴 수 없는 적성이 있어요.'
+          : r.stars === 0
+            ? '모두 A 이상이에요.'
+            : `A까지 적인자 ${r.stars}★가 필요해요.`,
+        r.guide ? '목표 공략의 주자예요.' : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
   },
   editor: {
     titleNew: '새 목표',

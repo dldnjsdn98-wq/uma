@@ -9,6 +9,7 @@ import { createDataClient } from '@uma/data';
 import { readFromDirectory } from '@uma/data/node';
 import {
   buildGoalProfile,
+  suggestRunners,
   createHeuristicValuator,
   createMarginsValuator,
   valuationOf,
@@ -16,7 +17,8 @@ import {
 import type { MarginsFile } from '@uma/schema/data';
 import type { Goal, GoalProfile } from '@uma/schema/goal';
 import { guideTargetsFor } from '@uma/domain/guides';
-import { goalData, goalGuides, setDataClient, loadBase } from './data.ts';
+import { goalData, goalGuides, guideRunnerIds, setDataClient, loadBase } from './data.ts';
+import { targetRace } from './model.ts';
 import { buildWithGuide } from './engine.ts';
 
 const goal = (
@@ -285,5 +287,36 @@ describe('최종 주자(runnerCardId)', () => {
     expect(valuationOf(without, uniqueId)?.obtainable).toBe(false);
     expect(valuationOf(p, uniqueId)).toMatchObject({ obtainable: true });
     expect(valuationOf(p, uniqueId)!.reasons).toContainEqual({ code: 'runner' });
+  });
+});
+
+describe('보유 주자 추천 입력', () => {
+  it('목표 대상 → 마장·거리, 공략 주자 id(11월 챔미 선행)', async () => {
+    const base = await loadBase();
+    expect(targetRace({ kind: 'competition', competitionId: 'cm39' }, base)).toEqual({
+      ground: 1,
+      distance: 2200,
+    });
+    expect(
+      targetRace({ kind: 'race', courseKey: '10906', season: 0, weather: 0, condition: 0 }, base),
+    ).toEqual({ ground: 1, distance: 2200 });
+    expect(targetRace({ kind: 'competition', competitionId: 'nope' }, base)).toBeNull();
+    const ids = await guideRunnerIds({
+      target: { kind: 'competition', competitionId: 'cm39' },
+      pace: '2',
+    });
+    expect(ids.length).toBeGreaterThan(0);
+    expect(
+      await guideRunnerIds({ target: { kind: 'competition', competitionId: 'cm43' }, pace: '2' }),
+    ).toEqual([]);
+    // 공략 주자는 적성이 같으면 앞
+    const catalog = await client.catalog();
+    const top = suggestRunners(
+      catalog.cards,
+      { ground: 1, distance: 2200, pace: '2', guideRunnerIds: ids },
+      5,
+    );
+    expect(top).toHaveLength(5);
+    expect(top[0]!.starsNeeded).not.toBeNull();
   });
 });

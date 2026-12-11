@@ -3,7 +3,7 @@
  */
 import { createId } from '@uma/core';
 import type { CatalogView } from '@uma/data';
-import type { Competition } from '@uma/schema/data';
+import type { Competition, CoursesIndex } from '@uma/schema/data';
 import type { BalanceRule, Goal, GoalPace, GoalTarget } from '@uma/schema/goal';
 import type { GoalState } from './store.ts';
 
@@ -227,4 +227,20 @@ export function runnerOptions(
       keywords: [c.nameJa, c.titleJa, c.id],
     }))
     .sort((a, b) => Number(b.owned) - Number(a.owned) || a.label.localeCompare(b.label, 'ko'));
+}
+
+/** 목표 대상의 마장·거리(추천용). 대회·코스를 못 찾으면 null */
+export function targetRace(
+  target: GoalTarget,
+  base: { competitions: readonly Competition[]; courses: Pick<CoursesIndex, 'items'> },
+): { ground: number; distance: number } | null {
+  if (target.kind === 'competition') {
+    const c = base.competitions.find((x) => x.id === target.competitionId);
+    return c ? { ground: c.ground, distance: c.distance } : null;
+  }
+  if (target.kind === 'race') {
+    const c = base.courses.items.find((x) => x.courseKey === target.courseKey);
+    return c ? { ground: c.terrain, distance: c.length } : null;
+  }
+  return { ground: target.ground, distance: target.distance };
 }
