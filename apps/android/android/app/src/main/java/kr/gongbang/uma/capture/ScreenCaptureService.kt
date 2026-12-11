@@ -55,6 +55,8 @@ class ScreenCaptureService : Service() {
     private var endReason = "stopped"
     /** 게임 영역(상태 표시줄·내비게이션 바·레터박스를 뺀 곳). 몇 프레임 같아야 고정하고, 회전·크기 변화 때 다시 찾는다 */
     private val area = GameArea.Stabilizer()
+    /** 넓은 화면에서 찾은 가운데 기둥(원본 프레임 좌표). 자르지 않고 파이프라인에 영역 후보로 보낸다 */
+    private var pillarCandidate: GameArea.Rect? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -170,6 +172,7 @@ class ScreenCaptureService : Service() {
         old?.close()
         padded = null
         area.reset()
+        pillarCandidate = null
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -225,6 +228,7 @@ class ScreenCaptureService : Service() {
                 w,
                 h,
                 CaptureSession.areaNote,
+                listOfNotNull(pillarCandidate?.let { relativeTo(it, if (crop) game else null, sent.width, sent.height) }),
             )
         }
     }
@@ -243,9 +247,19 @@ class ScreenCaptureService : Service() {
         if (small !== frame) small.recycle()
         val found = GameArea.explain(px, sw, sh, barHints(sw, sh))
         val fixed = area.offer(GameArea.scale(found.rect, sw, sh, w, h))
+        pillarCandidate = found.pillar?.let { GameArea.scale(GameArea.Rect(it.x, found.rect.y, it.w, found.rect.h), sw, sh, w, h) }
         // 고정되기 전까지는 마지막 판단의 이유를, 고정되면 고정 순간의 이유를 남긴다(진단용)
         CaptureSession.areaNote = GameArea.note(found, w.toDouble() / sw)
         return fixed
+    }
+
+    /** 원본 프레임 좌표 사각형 → 보낸(잘린) 프레임 좌표 */
+    private fun relativeTo(r: GameArea.Rect, crop: GameArea.Rect?, outW: Int, outH: Int): GameArea.Rect {
+        val ox = crop?.x ?: 0
+        val oy = crop?.y ?: 0
+        val x = (r.x - ox).coerceIn(0, outW - 1)
+        val y = (r.y - oy).coerceIn(0, outH - 1)
+        return GameArea.Rect(x, y, r.w.coerceAtMost(outW - x), r.h.coerceAtMost(outH - y))
     }
 
     private fun dimenPx(name: String): Int {

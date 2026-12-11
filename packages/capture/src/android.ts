@@ -6,7 +6,7 @@
  * Capacitor에 의존하지 않도록 네이티브 다리는 `AndroidFramePort`로 받는다(@uma/platform의 android 구현이 만든다).
  */
 import { base64ToBytes } from '@uma/core';
-import type { Frame, FrameBitmap, FrameSource, RgbaPixels } from '@uma/schema/capture';
+import type { Frame, FrameBitmap, FrameSource, NormRect, RgbaPixels } from '@uma/schema/capture';
 import { endedEmitter } from './sources.ts';
 
 /** 네이티브가 보내는 인코딩된 프레임 하나 */
@@ -30,6 +30,8 @@ export interface AndroidEncodedFrame {
   fullHeight?: number;
   /** 게임 영역을 그렇게 정한 이유(진단용, 예: "위 40(막대 40)" = 상태 표시줄로 보고 40줄 걷음) */
   areaNote?: string;
+  /** 영역 후보(이 프레임 픽셀 좌표). 넓은 화면(폴드 펼침)의 가운데 9:16 기둥 등 */
+  candidates?: { x: number; y: number; width: number; height: number }[];
 }
 
 /** 마지막 프레임의 게임 영역(진단용) */
@@ -47,6 +49,21 @@ export interface AndroidGameArea {
 /** 안드로이드 FrameSource: FrameSource + 마지막 프레임의 게임 영역(진단용 읽기 전용) */
 export interface AndroidFrameSource extends FrameSource {
   gameArea(): AndroidGameArea | null;
+  /**
+   * 마지막 프레임의 영역 후보(프레임 정규화 [x, y, w, h]). 캡처 파이프라인 옵션 `areaCandidates`(T04)에 그대로 넘긴다:
+   * 파이프라인이 자기 후보(자동 자르기·전체)와 같은 판정 점수로 겨뤄 고른다. 없으면 빈 배열
+   */
+  areaCandidates(): NormRect[];
+}
+
+/** 픽셀 사각형 → 프레임 정규화 [x, y, w, h](0~1로 자름) */
+export function normalizeRect(
+  r: { x: number; y: number; width: number; height: number },
+  frameW: number,
+  frameH: number,
+): NormRect {
+  const c = (v: number) => Math.min(1, Math.max(0, v));
+  return [c(r.x / frameW), c(r.y / frameH), c(r.width / frameW), c(r.height / frameH)];
 }
 
 export type AndroidEndReason = 'stopped' | 'ended' | 'error';
@@ -87,6 +104,7 @@ export function androidFrameSource(
   };
   const offNative = port.onEnded?.((r) => finish(r));
   let lastArea: AndroidGameArea | null = null;
+  let lastCandidates: NormRect[] = [];
 
   return {
     kind: 'android',
@@ -114,6 +132,7 @@ export function androidFrameSource(
           fullHeight: f.fullHeight ?? f.height,
           ...(f.areaNote ? { note: f.areaNote } : {}),
         };
+        lastCandidates = (f.candidates ?? []).map((c) => normalizeRect(c, f.width, f.height));
         const bytes = typeof f.data === 'string' ? base64ToBytes(f.data) : f.data;
         let pixels: FrameBitmap | RgbaPixels;
         try {
@@ -143,5 +162,6 @@ export function androidFrameSource(
     },
     onEnded: ended.on,
     gameArea: () => lastArea,
+    areaCandidates: () => lastCandidates,
   };
 }

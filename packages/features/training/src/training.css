@@ -176,3 +176,9 @@
   color: inherit; /* uma-style-ok: 글자색은 바깥을 따른다 */
   font: inherit; /* uma-style-ok: 글꼴은 바깥을 따른다 */
 }
+
+/* 개발용 진단 줄: 줄바꿈해서 다 보이게(배치만) */
+.training-bar__diag {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}

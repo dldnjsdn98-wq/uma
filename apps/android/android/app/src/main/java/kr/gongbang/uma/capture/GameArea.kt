@@ -109,7 +109,7 @@ object GameArea {
         val left: Edge,
         val right: Edge,
         val cropped: Boolean,
-        /** 넓은 화면에서 가운데 세로 기둥을 게임 영역으로 냈는지(배경 아트로 채운 필러박스) */
+        /** 넓은 화면에서 찾은 가운데 세로 기둥(배경 아트로 채운 필러박스). 자르지 않고 영역 후보로 낸다 */
         val pillar: Pillar? = null,
     )
 
@@ -169,7 +169,7 @@ object GameArea {
      * 막대 = 시스템 막대 두께 힌트 안에서 걷은 줄(상태 표시줄·내비 바로 본 것), 검정 = 거의 검은 줄(레터박스).
      */
     fun note(e: Explained, scale: Double = 1.0): String {
-        if (!e.cropped) return "자르지 않음"
+        if (!e.cropped && e.pillar == null) return "자르지 않음"
         val pillar = e.pillar?.let {
             "기둥 ${(it.x * scale).toInt()}+${(it.w * scale).toInt()}(${if (it.refined) "경계 보정" else "가운데"})"
         }
@@ -203,11 +203,9 @@ object GameArea {
             // 남은 가운데도 거의 검으면(로딩·암전) 자를 근거가 없다
             line(px, w, (r.y + r.h / 2) * w + r.x, 1, r.w).darkShare < DARK_SHARE
         val base = if (keep) r else full
-        if (base.w.toDouble() / base.h > WIDE) {
-            val p = pillar(px, w, base)
-            return Explained(Rect(p.x, base.y, p.w, base.h), top, bottom, left, right, true, p)
-        }
-        return Explained(base, top, bottom, left, right, keep)
+        // 넓은 화면: 가운데 기둥은 자르지 않고 후보로만 낸다(파이프라인이 전체와 겨뤄 고른다, T04 areaCandidates)
+        val p = if (base.w.toDouble() / base.h > WIDE) pillar(px, w, base) else null
+        return Explained(base, top, bottom, left, right, keep, p)
     }
 
     /** 사각형을 다른 해상도로(축소 프레임에서 찾은 값을 원본에) */

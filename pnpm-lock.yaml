@@ -913,6 +913,9 @@ importers:
       '@uma/feature-goal':
         specifier: workspace:*
         version: link:../goal
+      '@uma/feature-shell':
+        specifier: workspace:*
+        version: link:../shell
       '@uma/feature-skill-budget':
         specifier: workspace:*
         version: link:../skill-budget

@@ -89,6 +89,13 @@ class ScreenCapturePlugin : Plugin() {
                         .put("data", f.data)
                         .also { o ->
                             f.areaNote?.let { o.put("areaNote", it) }
+                            if (f.candidates.isNotEmpty()) {
+                                val list = com.getcapacitor.JSArray()
+                                for (c in f.candidates) {
+                                    list.put(JSObject().put("x", c.x).put("y", c.y).put("width", c.w).put("height", c.h))
+                                }
+                                o.put("candidates", list)
+                            }
                             f.area?.let { a ->
                                 o.put("area", JSObject().put("x", a.x).put("y", a.y).put("width", a.w).put("height", a.h))
                                 o.put("fullWidth", f.fullWidth).put("fullHeight", f.fullHeight)

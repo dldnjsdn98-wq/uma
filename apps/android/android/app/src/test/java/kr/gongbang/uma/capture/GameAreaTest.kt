@@ -110,14 +110,14 @@ class GameAreaTest {
     }
 
     @Test
-    fun `넓은 화면은 가운데 9대16 기둥을 게임 영역으로 내고 경계로 x를 보정한다`() {
+    fun `넓은 화면은 가운데 9대16 기둥을 후보로 내고 경계로 x를 보정한다(자르지는 않는다)`() {
         val w = 180
         val h = 200 // 폭/높이 0.9(폴드 펼침)
         val pw = (h * 9 / 16) // 112
         val x = (w - pw) / 2 + 6 // 가운데에서 조금 비켜 있음
         val e = GameArea.explain(unfolded(w, h, x, pw), w, h)
         assertEquals(GameArea.Pillar(x, pw, true), e.pillar)
-        assertEquals(Rect(x, 0, pw, h), e.rect)
+        assertEquals(Rect(0, 0, w, h), e.rect)
         assertEquals("기둥 40+112(경계 보정)", GameArea.note(e))
     }
 
