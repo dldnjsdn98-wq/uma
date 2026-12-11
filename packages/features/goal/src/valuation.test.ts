@@ -172,9 +172,11 @@ describe('휴리스틱만 쓴 샘플 3코스(검토표, 실측이 생긴 뒤에�
     }
   });
 
-  it('단거리는 회복이 필요 없고 장거리는 필요하다', () => {
-    expect(profiles.cm41!.recovery.requiredPct).toBe(0);
-    expect(profiles.cm43!.recovery.requiredPct).toBeGreaterThan(0);
+  it('장거리가 단거리보다 회복이 더 필요하다(단거리 도주는 극한 모드에서 0)', () => {
+    expect(profiles.cm43!.recovery.requiredPct).toBeGreaterThan(
+      profiles.cm41!.recovery.requiredPct,
+    );
+    expect(profiles.cm41!.recovery.requiredPct).toBeLessThan(3);
     const coreHeal = (p: GoalProfile) =>
       p.skills.filter(
         (s) => (s.grade === 'core' || s.grade === 'nice') && s.category === 'recovery',

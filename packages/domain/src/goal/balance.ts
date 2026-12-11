@@ -143,7 +143,8 @@ export function evaluateBalance(
     }
     switch (rule.kind) {
       case 'recovery': {
-        // 온존 판정 뒤에 발동하는 회복은 온존을 막지 못해 기준에 넣지 않는다
+        // 온존 판정 뒤에 발동하는 회복은 온존을 막지 못해 기준에 넣지 않는다. 판정 구간 안 회복은
+        // 2초마다 하는 재판정 일부를 막을 수 있어 넣는다(T13 구입장과 같은 기준, 결정 기록 참고)
         const heal = skills.filter((s) => s.recoveryPct > 0 && s.recoveryTiming !== 'after');
         const actual = round1(heal.reduce((n, s) => n + s.recoveryPct, 0));
         results.push({

@@ -117,11 +117,18 @@ export const m = {
       stamina: number;
       free: number;
       duel: number | null;
+      duelCoef: number;
+      extreme: boolean;
     }) =>
       [
         `지구력 온존 판정(${r.start}~${r.end}m) 전까지 필요한 회복이에요. 끝까지 스퍼트만 보면 ${r.spurt}%예요.`,
         `스태미나 ${r.stamina} 기준이고, ${r.free}면 회복 없이 온존을 피해요.`,
-        r.duel ? `스태미나 ${r.duel}을 넘기면 스퍼트 상한이 올라요(스태미나 승부).` : '',
+        r.extreme
+          ? '극한 모드: 여유 없이 게임 판정 그대로예요.'
+          : '평소 모드: 판정에 5% 여유를 더 뒀어요.',
+        r.duel
+          ? `스태미나 ${r.duel}을 넘기면 스퍼트 상한이 올라요(스태미나 승부, 거리 계수 ${r.duelCoef}).`
+          : '',
       ]
         .filter(Boolean)
         .join(' '),
@@ -240,6 +247,9 @@ export const m = {
   balance: {
     title: '균형 규칙',
     help: '가계도, 덱, 인자 평가, 구입장이 이 규칙으로 한 분야 쏠림을 막아요',
+    extreme: '온존 극한 모드',
+    extremeHelp:
+      '켜면 지구력 온존을 게임 판정 그대로 봐요. 끄면(평소) 5% 여유를 더 둬서 필요 회복이 조금 커져요',
     reset: '기본값',
     resetDone: '기본값으로 돌림',
     preset: '프리셋',

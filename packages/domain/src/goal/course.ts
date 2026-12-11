@@ -165,24 +165,60 @@ function consumption(d: number, v: number, base: number, mod = 1): number {
 }
 
 /**
- * 지구력 온존(개선문 시나리오 이후 규칙). 진행 45.8~62.5% 구간에서 남은 HP가 풀 스퍼트 필요량의
- * 약 1.03~1.04배 미만이면 목표 속도를 낮춘다(2초 지속, 4초 쿨, 반복). 손해가 커서 이 구간 전에
- * 회복해 두어야 한다. 판정은 구간 시작이 가장 엄격하다(이후로는 남은 HP와 필요량이 같이 줄고
- * 계수만큼 여유가 생긴다).
- * 출처: 우마무스메 마이너 갤러리 정리글(2024-11-22)
- * https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=4014884 — 구간 45.8~62.5%,
- * "풀스퍼트에 필요한 스태미나보다 1.03~1.04 … 미만", 2초 지속·4초 쿨과 일치(2026-12-11 대조).
- * 계수 1.035는 그 범위의 가운데 값이다. 독립 출처·게임 데이터로는 확인하지 못했다(namu.wiki 접근 불가).
- * 속도 감소량은 글에 없어 이 모델은 감소량을 쓰지 않고 "온존을 피하는 회복량"만 계산한다.
+ * 지구력 온존(개선문 시나리오 이후 규칙): 판정 구간에서 남은 HP가 "남은 필요 HP × factor" 미만이면
+ * 목표 속도를 낮춘다(2초마다 재판정). 남은 필요 HP = 남은 중반(2/3 지점까지)을 중반 속도로 +
+ * 마지막 1/3을 스퍼트 속도로 달리는 데 드는 HP. 판정은 구간 시작이 가장 엄격하다(이후로는 남은 HP와
+ * 필요량이 같이 줄고 계수만큼 여유가 생긴다).
+ * 값은 비공식 도구 기준, 사용자 결정(2026-12-11): ゴリラゲーム「ウマ娘スタミナ計算機β」
+ * https://gorillagame.jp/Umamusume-Stamina-Calculator/ — 구간 10/24~15/24, 배수 1.04, 평소 모드는
+ * 안전율 ×1.05를 더 둔다(게임 상수가 아닌 도구의 여유, 극한 모드는 ×1).
+ * 보조 출처(디시 정리글, 구간 45.8% 시작·배수 1.03~1.04): 결정 기록의 출처 비교표 참고.
  */
-export const CONSERVE = { from: 0.458, to: 0.625, factor: 1.035 } as const;
+export const CONSERVE = { from: 10 / 24, to: 15 / 24, factor: 1.04, safety: 1.05 } as const;
 
 /**
- * 스태미나 승부: 2101m 이상에서 스태미나가 1200을 넘으면 라스트 스퍼트 목표 속도 상한이 오른다
- * (2400m에서 1200 대 1250이 약 0.7마신). 출처는 위 정리글("1200스태가 넘으면 2101미터 이상의
- * 레이스에서 발동")과 일치(2026-12-11 대조). 상한 공식은 글에도 없어 정보 표시에만 쓴다.
+ * 표시 스태미나 → HP 계산용 스태미나: 1200을 넘은 분은 1/2로 본다(표시 상한 2500).
+ * 비공식 도구 기준(위 계산기), 사용자 결정.
  */
-export const STAMINA_DUEL = { minDistance: 2101, threshold: 1200 } as const;
+export const STAMINA_SOFT_CAP = { from: 1200, rate: 0.5, max: 2500 } as const;
+export function effectiveStamina(display: number): number {
+  const d = Math.min(STAMINA_SOFT_CAP.max, Math.max(0, display));
+  return d <= STAMINA_SOFT_CAP.from
+    ? d
+    : STAMINA_SOFT_CAP.from + (d - STAMINA_SOFT_CAP.from) * STAMINA_SOFT_CAP.rate;
+}
+/** effectiveStamina의 역(필요한 표시 스태미나) */
+export function displayStamina(effective: number): number {
+  return effective <= STAMINA_SOFT_CAP.from
+    ? effective
+    : STAMINA_SOFT_CAP.from + (effective - STAMINA_SOFT_CAP.from) / STAMINA_SOFT_CAP.rate;
+}
+
+/** 온존 판정 여유: normal = 안전율 포함(기본), extreme = 게임 판정 그대로 */
+export type ConserveMode = 'normal' | 'extreme';
+
+/**
+ * 스태미나 승부: 2101m 이상에서 스태미나가 1200을 넘으면 라스트 스퍼트 목표 속도 상한이 오른다.
+ * 거리 계수는 위 도구의 값이다(출처 미확인 추정치, 정보 표시에만 쓴다).
+ */
+export const STAMINA_DUEL = {
+  minDistance: 2101,
+  threshold: 1200,
+  /** [이 거리 미만, 계수] — 마지막 항목 뒤로는 tail */
+  coefficients: [
+    [2101, 0],
+    [2201, 0.5],
+    [2401, 1],
+    [2601, 1.5],
+  ] as const,
+  tail: 1.8,
+} as const;
+
+/** 스태미나 승부 거리 계수 */
+export function staminaDuelCoefficient(distance: number): number {
+  for (const [below, c] of STAMINA_DUEL.coefficients) if (distance < below) return c;
+  return STAMINA_DUEL.tail;
+}
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -198,6 +234,7 @@ export function estimateRecovery(
   distance: number,
   pace: Pace,
   stats: { stamina: number; guts: number } = REFERENCE_STATS[distanceType(distance)],
+  mode: ConserveMode = 'normal',
 ): RecoveryEstimate {
   const key = String(pace);
   const base = 20 - (distance - 2000) / 1000;
@@ -215,10 +252,10 @@ export function estimateRecovery(
       0,
     );
   const total = usedBetween(0, 1);
-  const conserveNeed =
-    usedBetween(0, CONSERVE.from) + CONSERVE.factor * usedBetween(CONSERVE.from, 1);
+  const factor = CONSERVE.factor * (mode === 'extreme' ? 1 : CONSERVE.safety);
+  const conserveNeed = usedBetween(0, CONSERVE.from) + factor * usedBetween(CONSERVE.from, 1);
   const hpCoef = HP_COEF[key] ?? 1;
-  const maxHp = 0.8 * hpCoef * stats.stamina + distance;
+  const maxHp = 0.8 * hpCoef * effectiveStamina(stats.stamina) + distance;
   const pct = (need: number) => round1(Math.max(0, ((need - maxHp) / maxHp) * 100));
   const conservePct = pct(conserveNeed);
   return {
@@ -231,11 +268,16 @@ export function estimateRecovery(
     },
     referenceStamina: stats.stamina,
     referenceGuts: stats.guts,
-    staminaWithoutRecovery: Math.max(0, Math.ceil((conserveNeed - distance) / (0.8 * hpCoef))),
+    staminaWithoutRecovery: Math.max(
+      0,
+      Math.ceil(displayStamina((conserveNeed - distance) / (0.8 * hpCoef))),
+    ),
     staminaDuel: {
       eligible: distance >= STAMINA_DUEL.minDistance,
       threshold: STAMINA_DUEL.threshold,
+      coefficient: staminaDuelCoefficient(distance),
     },
+    conserveMode: mode,
   };
 }
 
@@ -251,8 +293,9 @@ export function staminaCutGapPct(
 ): number {
   if (stamina >= cut) return 0;
   const hpCoef = HP_COEF[String(pace)] ?? 1;
-  const maxHp = 0.8 * hpCoef * stamina + distance;
-  return round1(((0.8 * hpCoef * (cut - stamina)) / maxHp) * 100);
+  const have = effectiveStamina(stamina);
+  const maxHp = 0.8 * hpCoef * have + distance;
+  return round1(((0.8 * hpCoef * (effectiveStamina(cut) - have)) / maxHp) * 100);
 }
 
 /**

@@ -66,3 +66,16 @@ test('목표 편집에서 육성할 우마무스메를 고른다', async ({ page
     page.getByRole('dialog', { name: '목표 수정' }).getByTestId('runner-picker'),
   ).toContainText(chosen);
 });
+
+test('온존 극한 모드를 켜면 필요 회복이 줄어든다', async ({ page }) => {
+  await page.goto('./#/goal');
+  await page.getByRole('button', { name: '새 목표' }).first().click();
+  const dialog = page.getByRole('dialog', { name: '새 목표' });
+  await dialog.getByLabel('대회').selectOption('cm42');
+  await dialog.getByRole('button', { name: '저장' }).click();
+  const stat = page.locator('.uma-stat', { hasText: '필요 회복' }).locator('.uma-stat__value');
+  await expect(stat).toContainText('5.8');
+  await page.getByRole('button', { name: '균형 규칙' }).click();
+  await page.getByRole('switch', { name: '온존 극한 모드' }).click();
+  await expect(stat).toContainText('2.3');
+});
