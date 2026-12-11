@@ -59,6 +59,7 @@ class MainActivity : BridgeActivity() {
             }
         }
         onBackPressedDispatcher.addCallback(this, callback)
+    }
 
     /**
      * 상단바·노치(디스플레이 컷아웃)·하단 내비게이션 바·키보드 자리를 WebView 바깥 여백으로 비운다.
