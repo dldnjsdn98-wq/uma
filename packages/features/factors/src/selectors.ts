@@ -7,7 +7,7 @@ import type { FactorIndividual } from '@uma/schema/factors';
 import type { GoalProfile } from '@uma/schema/goal';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { scoreAll, sortScored, type ScoredIndividual } from './model.ts';
-import { catalog, ensureCatalog, individuals, loaded } from './state.ts';
+import { catalog, ensureCatalog, guideStatsFor, individuals, loaded } from './state.ts';
 
 export type { ScoredIndividual } from './model.ts';
 
@@ -21,7 +21,7 @@ export const factorIndividuals: {
   ready: ReadonlySignal<boolean>;
   byId(id: string): FactorIndividual | undefined;
   /**
-   * 목표 프로필 기준 판정·목표 적합 점수(점수 내림차순). 인자 사전을 아직 못 읽었으면 []이고,
+   * 목표 프로필 기준 판정·목표 적합 점수(점수 내림차순). 능력치는 목표에 맞는 공략의 목표 스탯(없으면 코스 추정). 인자 사전을 아직 못 읽었으면 []이고,
    * 읽으면 다시 계산된다(computed 안에서 부르면 반응형). 사용자 판정 기준은 넣지 않는다.
    */
   scored(profile: GoalProfile | null): readonly ScoredIndividual[];
@@ -37,7 +37,10 @@ export const factorIndividuals: {
       void ensureCatalog();
       return [];
     }
-    return sortScored(scoreAll(individuals.value, cat, profile, NO_CRITERIA), 'score');
+    return sortScored(
+      scoreAll(individuals.value, cat, profile, NO_CRITERIA, guideStatsFor(profile)),
+      'score',
+    );
   },
   active: computed(() => factorIndividuals.scored(activeGoalProfile.value)),
 };

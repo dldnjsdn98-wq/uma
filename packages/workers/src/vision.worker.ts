@@ -128,8 +128,8 @@ exposeWorker(
       current().release(args.id);
       return { ok: true as const };
     },
-    frameReset() {
-      current().reset();
+    frameReset(args: { keepCalibration?: boolean }) {
+      current().reset(args);
       return { ok: true as const };
     },
     async warmup(args: { assetBase: string; kinds: ('cards' | 'supports')[] }) {

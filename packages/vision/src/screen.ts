@@ -69,6 +69,8 @@ export function normRect(n: NormRect | readonly number[], area: Rect): Rect {
 }
 
 /** 채널별 최대 차 */
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+
 export const colorDistance = (a: readonly number[], b: readonly number[]): number =>
   Math.max(Math.abs(a[0]! - b[0]!), Math.abs(a[1]! - b[1]!), Math.abs(a[2]! - b[2]!));
 
@@ -131,18 +133,95 @@ export interface Classification {
 }
 
 /**
- * 화면 종류 판별: 탐침이 모두 맞는 레이아웃 중 탐침이 가장 많은(가장 구체적인) 것. 없으면 'other'.
+ * 화면 종류 판별: 탐침이 모두 맞는(주변 탐색 포함) 레이아웃 중
+ * 1) 탐침이 가장 많은(가장 구체적인) 것, 2) 같으면 제자리에서 맞은 탐침이 많은 것, 3) 그래도 같으면 앞의 것.
+ * 같은 화면 종류의 예외 레이아웃(화면비별 추정치)과 기준점 레이아웃이 함께 있을 때, 실제로 더 잘 맞는 쪽을 고른다.
+ * 없으면 'other'.
  */
 export function classifyScreen(
   img: RgbaImage,
   area: Rect,
   profile: ScreenProfile | null,
+  opts: { search?: ProbeSearch | false } = {},
 ): Classification {
   if (!profile) return { kind: 'other', layout: null };
-  let best: ScreenLayout | null = null;
+  const search = opts.search === undefined ? DEFAULT_PROBE_SEARCH : opts.search;
+  let best: { layout: ScreenLayout; score: number } | null = null;
   for (const layout of profile.screens) {
-    if (best && layout.probes.length <= best.probes.length) continue;
-    if (layout.probes.every((p) => probeMatches(img, area, p))) best = layout;
+    const n = layout.probes.length;
+    if (best && n * 1000 + n < best.score) continue;
+    let exact = 0;
+    let ok = true;
+    for (const p of layout.probes) {
+      const hit = search
+        ? searchProbe(img, area, p, probeMatches, search)
+        : probeMatches(img, area, p)
+          ? { dx: 0, dy: 0 }
+          : null;
+      if (!hit) {
+        ok = false;
+        break;
+      }
+      if (hit.dx === 0 && hit.dy === 0) exact++;
+    }
+    if (!ok) continue;
+    const score = n * 1000 + exact;
+    if (!best || score > best.score) best = { layout, score };
   }
-  return best ? { kind: best.kind, layout: best } : { kind: 'other', layout: null };
+  return best ? { kind: best.layout.kind, layout: best.layout } : { kind: 'other', layout: null };
+}
+
+export interface ProbeSearch {
+  /** 세로 탐색 범위(높이 비율, 기본 0.02 = ±2%)와 간격(기본 0.005) */
+  slack: number;
+  step: number;
+  /** 가로 탐색 범위(폭 비율, 기본 0.01)와 간격(기본 0.01) */
+  slackX?: number;
+  stepX?: number;
+}
+
+/** 기본: 세로 ±2%를 0.5% 간격, 가로 ±1%를 1% 간격 → 탐침 하나에 최대 9×3 = 27번 */
+export const DEFAULT_PROBE_SEARCH: ProbeSearch = Object.freeze({
+  slack: 0.02,
+  step: 0.005,
+  slackX: 0.01,
+  stepX: 0.01,
+});
+/** 탐침 하나에 보는 위치 수 상한(설정이 커도 넘지 않는다) */
+export const MAX_PROBE_SEARCH = 45;
+
+/**
+ * 탐침을 기대 위치에서 먼저 보고, 안 맞으면 주변(±slack)을 step 간격으로 본다.
+ * 비용 상한: 한 탐침당 (2·slack/step+1)² ≤ 25번(기본 설정). 맞은 이동량(정규화)을 돌려준다.
+ */
+export function searchProbe(
+  img: RgbaImage,
+  area: Rect,
+  probe: ScreenProbe,
+  match: (img: RgbaImage, area: Rect, probe: ScreenProbe) => boolean,
+  search: ProbeSearch = DEFAULT_PROBE_SEARCH,
+): { dx: number; dy: number } | null {
+  if (match(img, area, probe)) return { dx: 0, dy: 0 };
+  const ny = Math.max(0, Math.round(search.slack / search.step));
+  const sx = search.stepX ?? search.step;
+  const nx = Math.max(0, Math.round((search.slackX ?? search.slack) / sx));
+  // 가까운 이동부터, 상한 MAX_PROBE_SEARCH
+  const steps: [number, number][] = [];
+  for (let iy = -ny; iy <= ny; iy++)
+    for (let ix = -nx; ix <= nx; ix++) if (ix || iy) steps.push([ix, iy]);
+  steps.sort(
+    (a, b) =>
+      Math.abs(a[0] * sx) +
+      Math.abs(a[1] * search.step) -
+      (Math.abs(b[0] * sx) + Math.abs(b[1] * search.step)),
+  );
+  for (const [ix, iy] of steps.slice(0, MAX_PROBE_SEARCH - 1)) {
+    const dx = ix * sx;
+    const dy = iy * search.step;
+    const [x, y, w, h] = probe.at;
+    const at: NormRect = [clamp01(x + dx), clamp01(y + dy), w, h];
+    if (at[0] + w > 1 || at[1] + h > 1) continue;
+    if (match(img, area, { ...probe, at })) return { dx, dy };
+  }
+  return null;
 }

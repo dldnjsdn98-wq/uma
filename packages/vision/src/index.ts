@@ -28,3 +28,4 @@ export * from './factor.ts';
 export * from './analyzer.ts';
 export { createLshIndex, hamming, type LshIndex, type LshOptions } from './lsh.ts';
 export * from './text.ts';
+export * from './layout.ts';
