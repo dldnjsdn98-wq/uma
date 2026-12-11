@@ -47,6 +47,17 @@
 
 "events(대회)"는 육성 이벤트(`events/support|chara`)와 이름이 겹쳐 `competitions.json`으로 했다.
 
+## 휴리스틱 계수 다시 맞추기 (GOAL-03)
+
+실측 마신차가 없는 코스는 휴리스틱 평가기가 `packages/domain/src/goal/valuators.ts`의 `HEURISTIC_BY_DISTANCE`(거리 구분별 효과 계수)로 값을 낸다. 수집 자료가 늘면 다음 순서로 다시 맞춘다.
+
+1. `pnpm --filter @uma/build-data collect utools-margins --refresh`(또는 이어받기) → `pnpm build:data`
+2. `pnpm --filter @uma/build-data fit-heuristic --out docs/tasks/T06-heuristic-fit.md`
+3. 보고서 "계수" 표의 `단거리`·`마일`·`중거리`·`장거리` 줄 값(speed·current·accel·stat·minorStat, 소수 4자리)을 `HEURISTIC_BY_DISTANCE`의 `short`·`mile`·`middle`·`long`에 그대로 옮긴다. "코스 하나 빼고 맞추기" 표에서 구분별 MAE·ρ가 전체 계수보다 나쁘지 않은지 확인한다.
+4. `pnpm test`(검토표 샘플·한신 순위 상관 테스트 포함) → 결정 기록(`docs/tasks/T06-goal.md`)에 날짜·코스 수·표본 수를 적는다.
+
+문제가 생기면 `HEURISTIC_PROFILE`을 `'legacy'`로 바꿔 처음 한신 단일 계수(`HEURISTIC_LEGACY`)로 되돌린다(한 줄).
+
 ## 한국 서버 날짜 (DOM-08)
 
 - `krDate`: 한국 출시일(`ko.json`, 없으면 GameTora `release_ko`). `jpDate`: GameTora 일본 출시일(없으면 catalog 공개 시각의 JST 날짜).

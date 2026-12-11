@@ -11,7 +11,10 @@ import {
   conditionFitness,
   conditionZones,
   createHeuristicValuator,
+  HEURISTIC,
   HEURISTIC_BY_DISTANCE,
+  HEURISTIC_LEGACY,
+  heuristicCoefficients,
   createMarginsValuator,
   defaultBalanceRules,
   estimateRecovery,
@@ -381,22 +384,40 @@ describe('평가기', () => {
     const [s2, d2] = SKILLS.small!;
     const small = h.value({ ...s2, detail: d2 }, ctx(d2))!.value;
     expect(big).toBeGreaterThan(small * 5);
-    // 0.35 m/s × 3초 × 2.2 × 중거리 speed 계수(0.4435) ≈ 1.02마신
-    expect(big).toBeCloseTo(0.35 * 3 * 2.2 * HEURISTIC_BY_DISTANCE.middle.speed, 2);
+    // 0.35 m/s × 3초 × 2.2 × 중거리 speed 계수(거리별 0.4435, 처음 0.45) ≈ 1.02~1.04마신
+    expect(big).toBeCloseTo(0.35 * 3 * 2.2 * heuristicCoefficients('middle').speed, 2);
     expect(h.value({ ...s, detail: d }, { ...ctx(d), zones: [] })!.value).toBe(0);
     expect(h.value({ ...s, detail: null }, ctx(d))).toBeNull();
   });
 
-  it('휴리스틱: 같은 효과도 거리 구분별 계수로 값이 다르다', () => {
-    const h = createHeuristicValuator();
+  it.each(['by-distance', 'legacy'] as const)('휴리스틱 계수 스위치 %s', (profile) => {
+    const h = createHeuristicValuator({ profile });
     const [s, d] = SKILLS.late!;
     const at = (distanceType: 'short' | 'mile' | 'middle' | 'long') =>
       h.value({ ...s, detail: d }, { ...ctx(d), course: { ...c, distanceType } })!.value;
-    expect(at('middle')).toBeCloseTo(0.35 * 3 * 2.2 * HEURISTIC_BY_DISTANCE.middle.speed, 2);
-    expect(at('long')).toBeCloseTo(0.35 * 3 * 2.2 * HEURISTIC_BY_DISTANCE.long.speed, 2);
-    expect(at('mile')).toBeLessThan(at('middle'));
-    // 단·마일은 가속 계수가 중·장거리보다 크다(실측 37코스 적합)
-    expect(HEURISTIC_BY_DISTANCE.short.accel).toBeGreaterThan(HEURISTIC_BY_DISTANCE.long.accel);
+    for (const dt of ['short', 'mile', 'middle', 'long'] as const)
+      expect(at(dt), dt).toBeCloseTo(0.35 * 3 * 2.2 * heuristicCoefficients(dt, profile).speed, 2);
+    if (profile === 'legacy') {
+      // 처음 단일 계수: 거리와 무관하게 같은 값
+      expect(at('short')).toBe(at('long'));
+      expect(heuristicCoefficients('mile', profile)).toBe(HEURISTIC_LEGACY);
+    } else {
+      expect(at('mile')).toBeLessThan(at('middle'));
+      // 단·마일은 가속 계수가 중·장거리보다 크다(실측 37코스 적합)
+      expect(HEURISTIC_BY_DISTANCE.short.accel).toBeGreaterThan(HEURISTIC_BY_DISTANCE.long.accel);
+    }
+  });
+
+  it('처음 계수는 T06 단일 계수 그대로이고 분야 판정 계수(HEURISTIC)와 같다', () => {
+    expect(HEURISTIC_LEGACY).toEqual({
+      speed: 0.45,
+      current: 0.5,
+      accel: 0.55,
+      stat: 0.0075,
+      minorStat: 0.0015,
+    });
+    for (const k of Object.keys(HEURISTIC_LEGACY) as (keyof typeof HEURISTIC_LEGACY)[])
+      expect(HEURISTIC[k]).toBe(HEURISTIC_LEGACY[k]);
   });
 
   it('조건 적합도: 확률·순위 조건', () => {
@@ -493,7 +514,7 @@ describe('buildGoalProfile', () => {
     })!;
     const v = valuationOf(p, '12')!;
     expect(v.zones).toEqual([{ start: 1467, end: 1833 }]);
-    expect(v.value).toBeCloseTo(0.15 * 3 * 2.2 * HEURISTIC_BY_DISTANCE.middle.speed, 3);
+    expect(v.value).toBeCloseTo(0.15 * 3 * 2.2 * heuristicCoefficients('middle').speed, 3);
     expect(
       liveCondition('distance_type==2&phase==1@distance_type==3&phase==2', { distance_type: 3 }),
     ).toBe('distance_type==3&phase==2');
