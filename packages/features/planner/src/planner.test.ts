@@ -254,3 +254,58 @@ describe('모델', () => {
     ).not.toBeNull();
   });
 });
+
+describe('T18 후속(PLN-06·07)', () => {
+  it('처음 입력으로 복귀는 이력 한 칸으로 되돌린다', async () => {
+    const { rememberOriginal, forgetOriginal, resetToOriginal } = await import('./actions.ts');
+    forgetOriginal();
+    await setDraft(fillDraft([], 'middle'));
+    rememberOriginal();
+    await setDraft(
+      plannerState.value.value.draft.map((n) => (n.index === 1 ? { ...n, cardId: '100901' } : n)),
+    );
+    history.clear();
+    await resetToOriginal();
+    expect(plannerState.value.value.draft.find((n) => n.index === 1)?.cardId).toBe('');
+    expect(history.size()).toBe(1);
+  });
+  it('노드 카드 시작 보정·준비 안내 요약', async () => {
+    const { correctionSummary, adviceSummary } = await import('./Tree.tsx');
+    const metric = (target: number | undefined, needed: number | null, applied: number) => ({
+      native: 1,
+      start: 1,
+      target,
+      needed,
+      applied,
+      shortage: needed === null ? null : Math.max(0, needed - applied),
+      contributors: [],
+    });
+    const base = Object.fromEntries(
+      [
+        'turf',
+        'dirt',
+        'short',
+        'mile',
+        'middle',
+        'long',
+        'runner',
+        'leader',
+        'betweener',
+        'chaser',
+      ].map((k) => [k, metric(undefined, null, 0)]),
+    );
+    const ev = {
+      metrics: { ...base, dirt: metric(4, 7, 3), mile: metric(6, 0, 0), long: metric(6, null, 0) },
+    } as never;
+    expect(correctionSummary(ev)).toBe('시작 보정 더트 7/3/4★, 장거리 도달 불가');
+    expect(correctionSummary({ metrics: { ...base, mile: metric(6, 0, 0) } } as never)).toBe(
+      '추가 보정 0★',
+    );
+    expect(
+      adviceSummary({
+        dirt: { target: 4, needed: 7, applied: 6, shortage: 1 },
+        mile: { target: 6, needed: 0, applied: 0, shortage: 0 },
+      } as never),
+    ).toBe('준비 안내(필수 조건 아님) 더트 1★');
+  });
+});
