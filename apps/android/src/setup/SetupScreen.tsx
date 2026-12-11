@@ -40,7 +40,14 @@ function Allow(props: { ok: boolean; onAllow: () => void }) {
 
 type CaptureState =
   | { state: 'idle' | 'canceled' | 'none' | 'running' }
-  | { state: 'done'; frames: number; black: number; width: number; height: number };
+  | {
+      state: 'done';
+      frames: number;
+      black: number;
+      width: number;
+      height: number;
+      area?: { width: number; height: number };
+    };
 
 /**
  * 캡처 점검(완료 기준 1): [시험]으로 캡처를 켜고, 게임으로 가서 몇 초 뒤 돌아와 [확인]을 누른다.
@@ -74,7 +81,7 @@ function CaptureRow({ bridge }: { bridge: AndroidBridge }) {
     <Row label={M.capture} help={M.captureHelp}>
       {r.state === 'done' && r.black === 0 && (
         <Badge tone="ok" icon="check">
-          {M.captureOk(r.width, r.height, r.frames)}
+          {M.captureOk(r.width, r.height, r.frames, r.area)}
         </Badge>
       )}
       {r.state === 'done' && r.black > 0 && (

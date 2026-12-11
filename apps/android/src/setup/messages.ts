@@ -24,7 +24,10 @@ export const M = {
   later: '나중에',
   appSettings: '앱 설정',
   denied: '거절됨',
-  captureOk: (w: number, h: number, n: number) => `정상 ${w}×${h} · ${n}장`,
+  captureOk: (w: number, h: number, n: number, game?: { width: number; height: number }) =>
+    game && (game.width !== w || game.height !== h)
+      ? `정상 ${w}×${h} · 게임 ${game.width}×${game.height} · ${n}장`
+      : `정상 ${w}×${h} · ${n}장`,
   captureBlack: (black: number, n: number) => `검은 화면 ${black}/${n}`,
   captureBlackHelp: '게임이 화면 캡처를 막는 듯해요.',
   captureNone: '프레임 없음',
