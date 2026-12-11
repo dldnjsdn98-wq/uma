@@ -1,0 +1,113 @@
+import { expect, type Page } from '@playwright/test';
+
+/**
+ * T18 전체 흐름: 보유 등록 → 목표 → 덱 → 가계도 → 평가 → 구입장.
+ * web·desktop e2e가 같은 단계를 돈다. 각 화면이 앞 단계의 결과(보유·목표)를 이어받는지만 보고,
+ * 화면별 세부는 각 기능 e2e·단위 테스트가 맡는다.
+ */
+export interface FlowFile {
+  name: string;
+  mimeType: string;
+  buffer: Buffer;
+}
+
+export interface FlowEnv {
+  /** 주소(해시 경로)로 옮긴다 */
+  go: (route: string) => Promise<void>;
+  /** open을 누르면 뜨는 파일 고르기에 file을 넣는다(웹: 파일 선택 창, 데스크톱: 네이티브 대화상자) */
+  chooseFile: (open: () => Promise<void>, file: FlowFile) => Promise<void>;
+}
+
+const OWNED = {
+  kind: 'owned-from-screenshots',
+  // 스페셜 위크·사일런스 스즈카·토카이 테이오·골드 쉽 등 한국 출시 의상
+  cards: ['100101', '100201', '100301', '100501', '101301', '100601', '100701', '100801'],
+  // SSR 서포트
+  supports: ['30001', '30002', '30003', '30004', '30005', '30006', '30007', '30008', '30009'],
+};
+
+export async function runFullFlow(page: Page, env: FlowEnv): Promise<void> {
+  const { go } = env;
+  // 1) 보유 등록(JSON) → 보유 화면에 반영
+  await go('/import/json');
+  await env.chooseFile(() => page.getByRole('button', { name: '파일 열기' }).click(), {
+    name: 'owned.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(OWNED)),
+  });
+  await page.getByRole('button', { name: '반영', exact: true }).click();
+  await expect(page.getByText(/\d+종 반영됨/)).toBeVisible();
+  await go('/collection/cards');
+  await expect(page.getByRole('heading', { level: 1, name: '보유' })).toBeVisible();
+
+  // 2) 목표: 11월 챔미(한신 2200) 선행
+  await go('/goal');
+  await page.getByRole('button', { name: '새 목표' }).first().click();
+  const goal = page.getByRole('dialog', { name: '새 목표' });
+  await goal.getByLabel('대회').selectOption('cm39');
+  await goal.getByLabel('이름').fill('한신');
+  await goal.getByRole('button', { name: '저장' }).click();
+  await expect(page.getByTestId('goal-chip')).toContainText('한신');
+
+  // 3) 인자작 덱: 목표로 6장 추천이 바로 나온다
+  await go('/deck');
+  await expect(page.getByRole('heading', { level: 1, name: '인자작 덱' })).toBeVisible();
+  await expect(page.getByTestId('goal-chip')).toContainText('한신');
+  const deck = page.getByLabel(/^추천 덱 6장/);
+  await expect(deck).toBeVisible();
+  await expect(deck.getByRole('button', { name: /돌파/ })).toHaveCount(6);
+
+  // 4) 가계도: 주자를 고르고 자동 설계 → 결과를 트리에 반영
+  await go('/planner');
+  // 데스크톱은 실행 사이에 데이터가 남으므로 이미 주자가 있으면 그대로 쓴다
+  await expect(page.getByRole('heading', { name: '가계도 트리' })).toBeVisible();
+  const pickRunner = page.getByRole('button', { name: '주자 고르기' });
+  if (await pickRunner.isVisible()) {
+    await pickRunner.click();
+    await page.getByRole('combobox', { name: '캐릭터 선택' }).fill('스페셜 위크');
+    await page.getByRole('option').first().click();
+    await page.keyboard.press('Escape');
+  }
+  // 정밀 개선은 수 분 걸리므로 빠른 추천만
+  const advanced = page.getByRole('button', { name: '고급' });
+  if ((await advanced.getAttribute('aria-expanded')) !== 'true') await advanced.click();
+  await page.getByLabel('탐색', { exact: true }).selectOption({ label: '빠른 추천만' });
+  const design = page.getByRole('button', { name: '자동 설계' });
+  await expect(design).toBeEnabled();
+  await design.click();
+  await expect(page.getByText('빠른 추천 완료')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/최고 [\d,]+점/)).toBeVisible();
+  await page.getByRole('button', { name: '트리에 표시' }).first().click();
+  // 부모·조부모 6칸이 채워진다(채운 칸마다 [이동])
+  await expect
+    .poll(() => page.getByRole('button', { name: '이동', exact: true }).count())
+    .toBeGreaterThanOrEqual(6);
+
+  // 5) 인자 평가: 개체를 하나 만들고 텍스트로 인자를 넣으면 목표 점수가 붙는다
+  await go('/factors');
+  await page.getByRole('button', { name: '추가' }).first().click();
+  await page.getByRole('button', { name: '텍스트로 추가' }).click();
+  await page.getByRole('textbox').last().fill('스피드 3\n코너 회복○ 2');
+  await page.getByRole('button', { name: '추가', exact: true }).last().click();
+  await expect(page.getByText(/\d+종 추가됨/)).toBeVisible();
+  // 목표(한신 2200)에 맞춘 목표 점수가 바로 붙는다
+  await expect(page.getByRole('progressbar', { name: '목표 스킬' })).toBeVisible();
+  await page.getByLabel('개체 이름').fill('E2E 개체');
+  await page.getByRole('button', { name: '모두 확인' }).click();
+  await page.getByRole('checkbox', { name: '전체 목록 확인' }).check();
+  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await page.getByRole('button', { name: '목록' }).click();
+  await expect(page.getByText('E2E 개체', { exact: true }).first()).toBeVisible();
+
+  // 6) 스킬 구입: 보유 Pt와 후보 → 추천 구입 목록
+  await go('/skill-budget');
+  await page.getByRole('spinbutton', { name: '보유 Pt' }).fill('1200');
+  await page.getByRole('button', { name: '스킬 추가' }).click();
+  await page.getByRole('combobox', { name: '추가할 스킬' }).fill('코너 회복○');
+  await page.getByRole('option', { name: '코너 회복○', exact: true }).click();
+  // 목표(균형 규칙: 회복)로 고른 추천 구입 목록
+  const picks = page.getByRole('table', { name: '추천 구입 목록' });
+  await expect(picks.getByRole('cell', { name: '코너 회복○' })).toBeVisible();
+  await expect(picks.getByRole('cell', { name: '균형: 회복' })).toBeVisible();
+  await expect(page.getByText('남는 Pt')).toBeVisible();
+}
