@@ -1,5 +1,5 @@
 /**
- * 온존 계산(GOAL-05): 코스·각질·스탯·적성·컨디션·회복·디버프로 한 레이스를 시간 단위로 달려 보고
+ * 온존 계산(GOAL-06): 코스·각질·스탯·적성·컨디션·회복·디버프로 한 레이스를 시간 단위로 달려 보고
  * 지구력 온존 회피 라인·완주 라인 대비 HP 여유, 라스트 스퍼트·스태미나 승부·전력 스퍼트를 낸다.
  *
  * 규칙·상수는 비공식 스태미나 계산기(https://gorillagame.jp/Umamusume-Stamina-Calculator/,
@@ -334,7 +334,7 @@ interface Run {
 
 // ─── 본체 ──────────────────────────────────────────────
 
-/** 온존 계산(GOAL-05) */
+/** 온존 계산(GOAL-06) */
 export function simulateStamina(input: StaminaInput): StaminaResult {
   const S = STAMINA_SIM;
   const D = input.course.distance;

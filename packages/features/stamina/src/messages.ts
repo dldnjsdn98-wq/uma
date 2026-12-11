@@ -38,7 +38,7 @@ export const m = {
     power: '파워',
     guts: '근성',
     wit: '지능',
-    staminaHelp: '표시값. 1200을 넘은 분은 절반으로 계산해요',
+    help: '육성 화면의 표시값. 어느 스탯이든 1200을 넘은 분은 절반으로 계산해요',
     bonusSpeed: '스피드 더하기',
     bonusStamina: '스태미나 더하기',
     bonusHelp: '녹색 스킬처럼 레이스에서 더해지는 값',
