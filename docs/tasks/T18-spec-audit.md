@@ -22,7 +22,7 @@
 | APP-04 | 미출시 포함 토글 | shell/settings, data/server-date | ✅ | KST 자정 갱신 |
 | APP-05 | 사용 설명서 / 툴팁 | ui Tooltip·HelpIcon | 🟡 | 탭 설명서는 삭제(05 문서). 대신 정한 "첫 실행 둘러보기"는 미구현 → 후속(큼) |
 | APP-06 | 토스트 | ui/Toast | ✅ | |
-| APP-07 | 전역 붙여넣기 | screens·receipts·import·factors 편집기 | 🟡 | 인자 평가 목록 화면에서 붙여넣으면 새 개체 편집기를 여는 동작 없음 → 후속(작음) |
+| APP-07 | 전역 붙여넣기 | screens·receipts·import·factors 목록·편집기 | ✅ | 인자 평가 목록에서 이미지를 붙여넣으면 새 개체 편집기를 열고 사진을 넘긴다(T12 후속) |
 | APP-08 | 로컬 저장 | storage idb·define·media | ✅ | |
 | BAK-01 | 통합 프로필 내보내기 | storage/backup-zip, shell/BackupSection | ✅ | 현행 JSON 형식은 제외(변경 상자), 새 ZIP |
 | BAK-02 | 백업 불러오기 | storage/backup, BackupSection | ✅ | 현행 JSON은 읽지 않음(결정 16). e2e |
@@ -170,7 +170,7 @@ T09 조사(총괄 전달): 스킬 2,220개 중 한국어 이름이 없는 것 �
 | ID | 담당(제안) | 남은 일 | 크기 |
 |---|---|---|---|
 | APP-05 | T00 | 첫 실행 둘러보기(05 문서 2장): 대화상자, 첫 실행 여부 저장, 문구 | L |
-| APP-07 | T12 | 인자 평가 목록에서 붙여넣으면 새 개체 편집기를 열고 이미지 넘기기 | S |
+| APP-07 | T12 | ✅ 해결(T12 후속): 인자 평가 목록에서 붙여넣으면 새 개체 편집기를 열고 이미지를 넘긴다 | S |
 | COL-05 | T02(+T00) | 별칭 표 `CARD_ALIASES`를 공용 selector로 내고 목표·가계도·육성 Picker keywords에 넣기 | S |
 | DOM-08 | T01(+T14) | 사용자 한일 격차 보정(날짜 쌍) 입력 화면·저장, catalog·미래시 연결 | L |
 | PLN-02 | T09 | 필수 계승기 칩에 의상 초상화·보유/대여 필요 표시 | S |
