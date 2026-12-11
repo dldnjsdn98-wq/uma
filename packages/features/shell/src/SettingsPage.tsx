@@ -134,6 +134,11 @@ export default function SettingsPage() {
                   : '웹'}
             </span>
           </Row>
+          <Row label="고지">
+            <span class="uma-shell-settings__value">
+              비공식 팬 도구 · 캐릭터 이미지 © Cygames, Inc.
+            </span>
+          </Row>
           <Row label="버전">
             <span class="uma-shell-settings__value uma-num">{platform.info.appVersion}</span>
           </Row>
