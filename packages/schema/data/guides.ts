@@ -7,7 +7,7 @@ import { IsoDate, NumericId, dataFile } from './common';
  * - 매니페스트 `guides/manifest.json`: 공략 목록. 빌드(`pnpm build:data`)가 공략 파일을 모아 만든다.
  * - 공략 파일 `guides/{eventId}/{slug}.json`: 아래 `GuideFile`. 새 공략은
  *   `tools/build-data/sources/guides/{eventId}/{slug}.json`에 이 형식으로 넣기만 하면 등록된다
- *   (작성법: packages/features/guides/README.md).
+ *   (작성법: packages/features/guides/README.md). 형식 v3(v2도 읽힘).
  */
 export const GuideKind = z.enum(['campaign', 'revision']);
 export type GuideKind = z.infer<typeof GuideKind>;
@@ -64,6 +64,30 @@ export const GuideDeckPreset = z
   .strict();
 export type GuideDeckPreset = z.infer<typeof GuideDeckPreset>;
 
+const Stat = z.number().int().min(0).max(2000).nullable().default(null);
+
+/** 목표 스탯(v3). 모르는 값은 null(빼도 된다) */
+export const GuideStats = z
+  .object({ speed: Stat, stamina: Stat, power: Stat, guts: Stat, wit: Stat })
+  .strict();
+export type GuideStats = z.infer<typeof GuideStats>;
+
+/**
+ * 공략이 정한 목표 값(v3, 모두 선택). 그룹과 주자 양쪽에 둘 수 있고 주자 값이 그룹 값을 덮는다
+ * (스탯은 항목별, priority는 비어 있지 않으면 통째로).
+ * - stats: 목표 스탯
+ * - staminaCut: 온존 컷. 지구력 온존(중반 45.8~62.5% 구간에서 남은 체력이 풀 스퍼트 필요량의
+ *   약 1.03~1.04배 미만이면 목표 속도를 낮춤)을 피하는 스태미나 기준. 회복 스킬 필요 판단에 쓴다
+ * - accelMin: 종반 가속 스킬 최소 개수
+ * - priority: 스킬 우선순위(앞이 가장 높음). 비어 있으면 required → recommended → conditional 순서
+ */
+const targetFields = {
+  stats: GuideStats.nullable().default(null),
+  staminaCut: z.number().int().min(0).max(2000).nullable().default(null),
+  accelMin: z.number().int().min(0).max(10).nullable().default(null),
+  priority: z.array(GuideSkillRef).default([]),
+};
+
 /**
  * 각질 그룹: 같은 각질 주자가 함께 쓰는 스킬 목록.
  * required → 목표의 필수 스킬, recommended·conditional은 표시와 덱 설계 대상, parentSkills = 계승기.
@@ -80,6 +104,7 @@ export const GuideGroup = z
     conditional: z.array(GuideSkillRef),
     parentSkills: z.array(GuideSkillRef),
     presets: z.array(GuideDeckPreset),
+    ...targetFields,
   })
   .strict();
 export type GuideGroup = z.infer<typeof GuideGroup>;
@@ -96,6 +121,7 @@ export const GuideRunner = z
     condition: z.string().nullable(),
     conditionSource: z.string().url().nullable(),
     presets: z.array(GuideDeckPreset),
+    ...targetFields,
   })
   .strict();
 export type GuideRunner = z.infer<typeof GuideRunner>;
@@ -110,10 +136,15 @@ export const GuideScenario = z
   .strict();
 export type GuideScenario = z.infer<typeof GuideScenario>;
 
-/** 공략 본문(schemaVersion 2, T08에서 일반화). 목표 대상은 eventId(대회 데이터 competitions.json의 id)다 */
+/**
+ * 공략 본문(schemaVersion 3). 목표 대상은 eventId(대회 데이터 competitions.json의 id)다.
+ * v2 파일도 읽는다: v3에서 더한 목표 값(stats·staminaCut·accelMin·priority)이 없을 뿐이라
+ * 빈 값으로 채우고 schemaVersion을 3으로 올린다(읽은 결과는 항상 v3).
+ */
+export const GUIDE_SCHEMA_VERSION = 3;
 export const GuideFile = z
   .object({
-    schemaVersion: z.literal(2),
+    schemaVersion: z.union([z.literal(2), z.literal(3)]),
     key: z.string().regex(/^[a-z0-9-]+\/[a-z0-9-]+$/),
     eventId: z.string().min(1),
     kind: GuideKind,
@@ -153,5 +184,6 @@ export const GuideFile = z
       });
     g.groups.forEach((x, i) => presets(x.presets, ['groups', i, 'presets']));
     g.runners.forEach((r, i) => presets(r.presets, ['runners', i, 'presets']));
-  });
+  })
+  .transform((g) => ({ ...g, schemaVersion: 3 as const }));
 export type GuideFile = z.infer<typeof GuideFile>;

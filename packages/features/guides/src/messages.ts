@@ -54,6 +54,16 @@ export const m = {
     viewGoal: '목표 보기',
     failed: '요청을 처리하지 못했어요',
   },
+  targets: {
+    title: '목표 값',
+    stats: { speed: '스피드', stamina: '스태미나', power: '파워', guts: '근성', wit: '지능' },
+    staminaCut: '온존 컷',
+    staminaCutHint: '못 미치면 회복 스킬 필요',
+    accelMin: '종반 가속 최소',
+    countUnit: '개',
+    priority: '스킬 우선순위',
+    unresolvedShort: '데이터 없음',
+  },
   goalName: (event: string, runner: string) => `${event} ${runner}`,
   command: {
     group: '공략',

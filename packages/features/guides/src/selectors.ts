@@ -1,0 +1,23 @@
+/**
+ * 공략 기능이 공개하는 읽기 전용 값(다른 기능은 `@uma/feature-guides/selectors`만 import).
+ * 공략 데이터는 처음 읽을 때 불러온다(그 전과 실패 시 null).
+ */
+import { computed } from '@preact/signals';
+import { activeGoalProfile } from '@uma/feature-goal/selectors';
+import { guidesLoaded, requestGuides } from './data.ts';
+import { guideTargetsFor } from './targets.ts';
+
+export { guideTargetsFor, hasTargets, STAT_KEYS } from './targets.ts';
+export type { GuideStatKey, GuideTargets } from './targets.ts';
+
+/**
+ * 현재 목표에 맞는 공략 값(스탯·온존 컷·가속 개수·스킬 우선순위). 목표가 없거나 계산 중이거나
+ * 맞는 공략이 없으면 null. 공략에 없는 값은 null이므로 각 기능은 그때 기존 계산을 쓴다.
+ */
+export const activeGuideTargets = computed(() => {
+  const goal = activeGoalProfile.value?.goal;
+  if (!goal) return null;
+  const list = guidesLoaded.value;
+  if (!list) requestGuides();
+  return list ? guideTargetsFor(list, goal) : null;
+});

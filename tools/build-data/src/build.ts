@@ -396,7 +396,7 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
       meta: {
         sources: [{ name: '커뮤니티 공략(디시 우마무스메 갤러리 등)' }],
         notes: [
-          '공략 본문은 GuideFile v2. 새 공략은 tools/build-data/sources/guides/{eventId}/{slug}.json에 추가(packages/features/guides/README.md)',
+          '공략 본문은 GuideFile v3(v2도 읽힘). 새 공략은 tools/build-data/sources/guides/{eventId}/{slug}.json에 추가(packages/features/guides/README.md)',
         ],
       },
       items: guides.map((g) => guideEntry(g, guidePath(g.key))),
