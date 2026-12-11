@@ -90,4 +90,5 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
   - **폰 육성 프로필(추정치)**: `phone.json`에 19.5:9(`portrait-tall`)·18:9·20:9·21:9의 `training-*` 5종을 넣었다. PC 9:16 레이아웃이 폭에 맞춰 세로 가운데 놓인다고 보고 y·높이만 비율로 옮긴 값이라 **실기기 보정 필요**. `loadScreenProfiles()`가 이제 `default.json` + `phone.json`을 합친다(`mergeProfiles`: 같은 id는 없는 화면 종류만 더하고 기존 값을 덮어쓰지 않음). 데스크톱·웹은 9:16이 고르므로 영향 없음.
   - **흰 화면 재발 방지**(총괄 수정 1eadff2 반영): JS `registerPlugin` 이름이 Kotlin과 달라(Device ↔ UmaDevice) 시작이 실패하던 1단계 버그. `plugin-names.test.ts`가 플러그인 이름에 더해 **JS에서 부르는 메서드가 그 Kotlin 플러그인의 `@PluginMethod`인지**도 검사한다. 시작 실패는 오류 화면(main().catch).
   - **WebView 디버깅은 디버그 빌드에서만**: `capacitor.config.json`의 `webContentsDebuggingEnabled: false`를 지워 Capacitor 기본값(APK가 debuggable일 때만 켬)을 쓴다. 개발용 APK는 `chrome://inspect`로 볼 수 있고 릴리스 빌드는 꺼진다.
+- **완료 기준 1 통과: 게임이 화면 캡처를 막지 않는다**(실기기, 2026-12-11, APK #12 = 1eadff2). 폰 준비 > 화면 캡처 점검 결과 "정상 720×1680 · 223장", 검은 프레임 0 → FLAG_SECURE 없음. 축소 프레임 720×1680은 **21:9**(폰 원본 약 1080×2520)이라 `phone-21x9` 프로필이 고른다(테스트로 고정). 2단계 폰 프로필은 21:9를 우선 보정한다(육성 화면 영역은 아직 추정치). 기종·Android 버전: (사용자 확인 후 기록)
 
