@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "028b84a3f65a22c533171b2b101f306f01b88b4d7cc07400027107265724f999",
+  "contentHash": "18e831bd46cd0a6ab97936b77063a45f8a2299286b9463a421902c4318013a8a",
   "files": [
     {
       "path": "affinity.json",
@@ -5074,8 +5074,8 @@
     },
     {
       "path": "guides/cm39/campaign.json",
-      "bytes": 21346,
-      "sha256": "24a79a8fecdce046c3fb07e8f21d8e1e885f8c436e3391b5f19ab96ddbf47766",
+      "bytes": 25298,
+      "sha256": "bcfbc66b2285393964f841000dad8b9e7cbf76f01873afb78adba4d7a5d395d9",
       "items": null
     },
     {
@@ -5350,8 +5350,8 @@
     },
     {
       "path": "skills/index.json",
-      "bytes": 850152,
-      "sha256": "3aba75facf17fda9d499670d6f9afef5855914da59aa54eac38c530f2726fe25",
+      "bytes": 850158,
+      "sha256": "757d32ecbb94e9c65d7b53bef0c8dc0a24b8a3947b98755810e5ea10c9fbe9ab",
       "items": 2220
     },
     {
