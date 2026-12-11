@@ -72,8 +72,8 @@ export function frameAnalyzerClient(assetBase: string, signal?: AbortSignal) {
     release(id: number): void {
       void w.call('frameRelease', { id }).catch(() => undefined);
     },
-    reset(): void {
-      void w.call('frameReset', {}).catch(() => undefined);
+    reset(opts?: { keepCalibration?: boolean }): void {
+      void w.call('frameReset', opts ?? {}).catch(() => undefined);
     },
   };
 }

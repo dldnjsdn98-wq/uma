@@ -52,7 +52,7 @@ await pipeline.run(); // pause() · resume() · stop()
 
 ## 화면 프로필(데이터)
 
-`profiles/default.json` — 비율별(`portrait-9x16` PC, `portrait-tall` 폰). `profiles/phone.json` — 폰 18:9·20:9·21:9 틀(T19, portrait-tall 복사본, 폰 녹화로 보정) 화면 종류마다 탐침(정규화 사각형 평균색·질감), 목록 영역, 타일 크기, 돌파 마름모 위치·색, 인자 열 수. 게임 UI가 바뀌면 이 파일만 고친다. 측정은 `tools/capture-check`.
+`profiles/default.json` — 기준 `portrait-9x16`(PC, `adapt: 0.40~0.80`). 다른 화면비는 **기준점 모델**로 계산한다: 탐침·영역마다 `anchor`(`top`·`bottom`·`center`·`fill`·`scale`, 없으면 레이아웃의 `anchors.default` → `scale`)를 두고 폭 단위 거리를 유지해 y·높이를 다시 정한다(긴 화면에서 UI가 위·아래로 벌어지고 목록은 늘어남). 그 비율에 맞는 프로필(예: `phone.json`의 `phone-21x9`)이 있으면 그 화면을 먼저 시도하고, 실제로 더 잘 맞는 쪽(제자리 일치 탐침이 많은 쪽)을 고른다. `landmarks`(헤더·하단 메뉴 띠)로 배율·오프셋을 스스로 보정하고 같은 소스 동안 재사용한다. 실측 계수는 데이터만 바꾸면 된다. `profiles/phone.json` — 폰 18:9·20:9·21:9 틀(T19, portrait-tall 복사본, 폰 녹화로 보정) 화면 종류마다 탐침(정규화 사각형 평균색·질감), 목록 영역, 타일 크기, 돌파 마름모 위치·색, 인자 열 수. 게임 UI가 바뀌면 이 파일만 고친다. 측정은 `tools/capture-check`.
 
 ## 육성 화면 인식기(T15)
 

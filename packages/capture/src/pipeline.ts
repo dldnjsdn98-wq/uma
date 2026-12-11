@@ -136,7 +136,8 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
           }
           if (resetPending) {
             resetPending = false;
-            o.analyzer.reset();
+            // 같은 소스: 위치 보정값은 남기고 스크롤 기준만 버린다
+            o.analyzer.reset({ keepCalibration: true });
             lastKind = null;
           }
           const started = performance.now();
