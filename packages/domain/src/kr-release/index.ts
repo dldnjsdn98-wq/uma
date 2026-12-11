@@ -12,7 +12,8 @@ import type { ServerDates } from '@uma/schema/data';
 /** 예상일이 지나고 이만큼 더 지나면 출시로 본다(격차 모델 오차·일정 변동 여유) */
 export const RELEASE_GRACE_DAYS = 7;
 
-export type ReleaseStatus = 'released' | 'released-estimated' | 'scheduled' | 'estimated' | 'unknown';
+export type ReleaseStatus =
+  'released' | 'released-estimated' | 'scheduled' | 'estimated' | 'unknown';
 
 type Dates = Pick<ServerDates, 'krDate' | 'krEstimated'>;
 
