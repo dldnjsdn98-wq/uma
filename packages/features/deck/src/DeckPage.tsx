@@ -45,9 +45,6 @@ export default function DeckPage(_: FeaturePageProps) {
   // 시그널은 렌더에서 읽어 바뀌면 다시 계산한다
   const owned = ownership.all();
   const ownershipReady = ownership.ready.value;
-  // ownership.ready는 보유 데이터를 누군가 한 번 조회해야 불러오기 시작한다(collection selector).
-  // 보유 화면을 거치지 않고 덱으로 바로 오면 계속 기다리므로, 준비 전이면 한 번 조회해 불러오기를 시작한다
-  if (!ownershipReady) ownership.hasSupport('0');
   const includeUpcoming = includeUnreleased.value;
   const today = todayKst.value;
   const skillRequired = requiredSkills.value;
