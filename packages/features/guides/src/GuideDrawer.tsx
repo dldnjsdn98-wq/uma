@@ -67,7 +67,11 @@ function Targets({ item }: { item: GuideItem }) {
             {priority.map((s, i) => (
               <li key={`${i}-${s.name}`}>
                 {s.name}
-                {s.id == null && <span class="uma-muted"> ({m.targets.unresolvedShort})</span>}
+                {s.category ? (
+                  <span class="uma-muted"> ({m.targets.categoryShort})</span>
+                ) : (
+                  s.id == null && <span class="uma-muted"> ({m.targets.unresolvedShort})</span>
+                )}
               </li>
             ))}
           </ol>
@@ -84,7 +88,11 @@ function Skills({ label, list }: { label: string; list: readonly GuideSkillRef[]
       <h3>{label}</h3>
       <ChipGroup label={label}>
         {list.map((s) =>
-          s.id == null ? (
+          s.category ? (
+            <Chip key={s.name} title={m.detail.category} icon="filter">
+              {s.name}
+            </Chip>
+          ) : s.id == null ? (
             <Chip key={s.name} title={m.detail.unresolved} icon="help">
               {s.name}
             </Chip>

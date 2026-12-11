@@ -42,6 +42,7 @@ export const m = {
     rental: '대여',
     targets: '노리는 스킬',
     unresolved: '스킬 데이터와 맞추지 못한 이름이에요. 표시만 하고 목표·덱에는 넣지 않아요',
+    category: '특정 스킬이 아닌 분류예요. 우선순위에서 목표에 맞는 스킬로 펼쳐요',
     owned: (n: number, total: number) => `보유 ${n}/${total}`,
   },
   actions: {
@@ -63,6 +64,7 @@ export const m = {
     countUnit: '개',
     priority: '스킬 우선순위',
     unresolvedShort: '데이터 없음',
+    categoryShort: '분류 — 목표에 맞는 스킬로 펼침',
   },
   goalName: (event: string, runner: string) => `${event} ${runner}`,
   command: {
