@@ -6,15 +6,18 @@ import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.View
 import android.util.Base64
 import androidx.activity.result.ActivityResult
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import com.getcapacitor.JSObject
 import com.getcapacitor.PermissionState
 import com.getcapacitor.Plugin
@@ -153,6 +156,31 @@ class DevicePlugin : Plugin() {
             call.resolve(JSObject().put("saved", true))
         } catch (e: Exception) {
             call.reject("저장하지 못했어요", e)
+        }
+    }
+
+    /**
+     * 상단바·하단 내비게이션 바 뒤 색과 아이콘 밝기를 앱 테마에 맞춘다(MainActivity가 WebView를 막대 밖으로 비운 자리).
+     * color: "#RRGGBB", dark: 어두운 테마면 true(밝은 아이콘).
+     */
+    @PluginMethod
+    fun setSystemBars(call: PluginCall) {
+        val parsed = try {
+            Color.parseColor(call.getString("color") ?: "")
+        } catch (e: IllegalArgumentException) {
+            call.reject("color는 #RRGGBB 형식이어야 해요")
+            return
+        }
+        val dark = call.getBoolean("dark", false) == true
+        val act = activity
+        act.runOnUiThread {
+            (bridge.webView.parent as? View)?.setBackgroundColor(parsed)
+            act.window.decorView.setBackgroundColor(parsed)
+            WindowCompat.getInsetsController(act.window, act.window.decorView).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+            call.resolve()
         }
     }
 

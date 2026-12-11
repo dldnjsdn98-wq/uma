@@ -8,7 +8,7 @@ import { bootstrap } from '@uma/app';
 import { createAndroidPlatform, createWebPlatform, type AndroidBridge } from '@uma/platform';
 import { DEFAULT_THEME_ID, getTheme, installFonts, installTheme } from '@uma/ui';
 import '@uma/ui/styles.css';
-import { createNativeBridge, isNativeAndroid } from './native.ts';
+import { createNativeBridge, isNativeAndroid, syncSystemBars } from './native.ts';
 import { SetupScreen, needsSetup } from './setup/SetupScreen.tsx';
 import { isPanelToApp } from './overlay/protocol.ts';
 
@@ -53,6 +53,7 @@ async function main() {
     return;
   }
   const bridge = await createNativeBridge();
+  syncSystemBars();
   const platform = createAndroidPlatform(bridge);
 
   // 패널의 [점검] → 권한 안내 화면으로
