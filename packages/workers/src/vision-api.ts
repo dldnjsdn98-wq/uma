@@ -43,6 +43,8 @@ export interface FrameIngestArgs {
   manualArea?: NormRect | null;
   /** 개발용 판정 진단(FrameInfo.candidates) */
   diagnostics?: boolean;
+  /** 게임 영역 후보(정규화) */
+  areaCandidates?: readonly NormRect[];
 }
 
 export type VisionApi = {
