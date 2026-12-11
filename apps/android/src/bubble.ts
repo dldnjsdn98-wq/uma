@@ -1,6 +1,6 @@
 /**
  * 버블 알림(TRN-07·CAP, T19 2단계). 앱이 화면을 읽는 동안 게임 위 버블로 알린다.
- * - 보유·인자 실시간 인식(가져오기): 검토 목록에 모인 종류 수를 버블 배지 "N"으로(처음 발견하면 버블을 띄운다).
+ * - 보유·인자 실시간 인식(가져오기): 화면을 읽기 시작하면 버블을 띄우고, 검토 목록에 모인 종류 수를 배지 "N"으로.
  * - 육성 도우미: 이벤트 화면이 뜨면 패널을 펼치고 배지 "!"(선택지 자동 펼침).
  * 프레임·그림은 다루지 않는다(숫자·요약 값만).
  */
@@ -37,7 +37,8 @@ export function wireBubble(bridge: AndroidBridge, platform: Platform): Platform 
   effect(() => {
     const { running, count } = liveFound.value;
     if (!running) announced = false;
-    if (running && count > 0 && !announced) {
+    // 화면을 읽기 시작하면(발견 0건이어도) 버블을 띄운다. 배지는 발견이 있을 때만
+    if (running && !announced) {
       announced = true;
       void bridge.overlay.show().catch(() => false);
     }

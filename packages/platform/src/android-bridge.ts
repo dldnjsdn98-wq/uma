@@ -36,7 +36,14 @@ export interface AndroidCaptureBridge {
    * 점검용 통계: 이번 세션에서 본 프레임 수, 그중 거의 검은 프레임 수(게임이 FLAG_SECURE로 막으면 검게 온다),
    * 마지막 프레임 크기. 앱이 백그라운드여도 네이티브가 센다.
    */
-  stats(): Promise<{ frames: number; black: number; width: number; height: number }>;
+  stats(): Promise<{
+    frames: number;
+    black: number;
+    width: number;
+    height: number;
+    /** 찾은 게임 영역(원본 프레임 좌표). 아직 못 찾았으면 없다 */
+    area?: { x: number; y: number; width: number; height: number };
+  }>;
   /** 네이티브가 세션을 끝냈을 때(알림의 중지 버튼, 시스템이 회수, 오류). 돌려준 함수로 구독을 끊는다 */
   onEnded(cb: (reason: AndroidEndReason) => void): () => void;
 }

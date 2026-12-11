@@ -1,0 +1,11 @@
+/* 설정 > 정보: 출처·라이선스 목록 배치만 */
+.shell-about__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shell-about__name {
+  display: grid;
+  gap: var(--uma-space-1);
+  min-width: 0;
+}

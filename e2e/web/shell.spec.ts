@@ -48,31 +48,10 @@ test.describe('웹판 셸', () => {
     await expect(page).toHaveURL(/#\/settings$/);
   });
 
-  test('샘플 store: 저장 → 새로고침 → 복원', async ({ page }) => {
-    await page.goto('./#/example/store');
-    await page.getByTestId('memo-input').fill('E2E 메모');
-    await page.getByRole('button', { name: '저장' }).click();
-    await expect(page.getByRole('status')).toContainText('저장됨'); // 저장이 끝난 뒤에 뜬다
-    await page.reload();
-    await expect(page.getByTestId('memo-input')).toHaveValue('E2E 메모');
-    await expect(page.getByText('저장 1회')).toBeVisible();
-  });
-
-  test('intent 버스', async ({ page }) => {
-    await page.goto('./#/example/intent');
-    await page.getByRole('button', { name: '_example.echo 보내기' }).click();
-    await expect(page.getByTestId('echo-result')).toContainText('안녕');
-  });
-
-  test('대화상자 중첩·ESC', async ({ page }) => {
-    await page.goto('./#/example/components');
-    await page.getByRole('button', { name: '대화상자' }).click();
-    await page.getByRole('button', { name: '안쪽 열기' }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(2);
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog')).toHaveCount(1);
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+  test('개발용 샘플 기능은 출시판에 없다', async ({ page }) => {
+    await page.goto('./#/example');
+    await expect(page.getByText('없는 화면이에요')).toBeVisible();
+    await expect(page.locator('.uma-shell-nav').getByText('샘플 기능')).toHaveCount(0);
   });
 
   test('설정: 다크 테마가 저장된다', async ({ page }) => {
@@ -84,14 +63,33 @@ test.describe('웹판 셸', () => {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   });
 
+  test('설정 > 정보: 데이터 출처·라이선스는 펼쳐서 보고, 전문 파일이 열린다', async ({ page }) => {
+    await page.goto('./#/settings');
+    await page.getByRole('button', { name: '데이터 출처' }).click();
+    const sources = page.getByRole('list', { name: '데이터 출처' });
+    for (const n of ['GameTora', 'ウマ娘.攻略.tools', '인벤', '우마무스메 일본 공식 공지'])
+      await expect(sources.getByText(n, { exact: true })).toBeVisible();
+    await expect(sources.getByText(/사용자 시트/)).toBeVisible();
+    await expect(sources.getByText(/^확인 \d{4}-\d{2}-\d{2}$/).first()).toBeVisible();
+
+    await page.getByRole('button', { name: '오픈소스 라이선스' }).click();
+    const licenses = page.getByRole('list', { name: '오픈소스 라이선스' });
+    await expect(licenses.getByText('Electron', { exact: true })).toHaveCount(0); // 웹판에는 없음
+    const hrefs = await licenses
+      .getByRole('link')
+      .evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href));
+    expect(hrefs.length).toBeGreaterThanOrEqual(10);
+    for (const href of hrefs) expect((await page.request.get(href)).ok(), href).toBe(true);
+  });
+
   test('없는 화면', async ({ page }) => {
     await page.goto('./#/nope');
     await expect(page.getByText('없는 화면이에요')).toBeVisible();
   });
 
   test('명령 팔레트: Ctrl+K로 열어 이동', async ({ page }) => {
-    await page.goto('./#/example');
-    await expect(page.getByRole('heading', { level: 1, name: '샘플 기능' })).toBeVisible();
+    await page.goto('./#/goal');
+    await expect(page.getByRole('heading', { level: 1, name: '목표' })).toBeVisible();
     await page.keyboard.press('Control+K');
     const input = page.getByRole('combobox', { name: undefined }).last();
     await expect(page.getByRole('dialog', { name: '명령 팔레트' })).toBeVisible();
@@ -106,7 +104,7 @@ test.describe('웹판 셸', () => {
 
   test('사이드바 접기가 저장된다', async ({ page, isMobile }) => {
     test.skip(!!isMobile, '데스크톱 폭에서만');
-    await page.goto('./#/example');
+    await page.goto('./#/goal');
     await page.getByRole('button', { name: '사이드바 접기' }).click();
     await expect(page.locator('.uma-shell')).toHaveClass(/uma-shell--collapsed/);
     await expect.poll(async () => (await storedSettings(page))?.sidebarCollapsed).toBe(true);
@@ -115,7 +113,12 @@ test.describe('웹판 셸', () => {
     await page.getByRole('button', { name: '사이드바 펴기' }).click();
   });
 
-  test('UI 갤러리: 상세 드로어 열고 ESC로 닫기', async ({ page }) => {
+  test('UI 갤러리: 개발 중 기능을 켜야 열리고, 상세 드로어를 ESC로 닫는다', async ({ page }) => {
+    await page.goto('./#/ui-gallery');
+    await expect(page.getByRole('heading', { level: 1, name: /UI 갤러리/ })).toHaveCount(0);
+    await page.goto('./#/settings');
+    await page.getByRole('switch', { name: '개발 중 기능' }).click();
+    await expect.poll(async () => (await storedSettings(page))?.showPreview).toBe(true);
     await page.goto('./#/ui-gallery');
     await expect(page.getByRole('heading', { level: 1, name: /UI 갤러리/ })).toBeVisible();
     await page.getByRole('button', { name: '상세 드로어' }).click();
@@ -131,8 +134,8 @@ test.describe('웹판 셸', () => {
     await expect(tabs).toBeVisible();
     await expect(page.locator('.uma-shell-side')).toBeHidden();
     await tabs.getByRole('button', { name: '더보기' }).click();
-    await page.getByRole('dialog').getByRole('link', { name: '샘플 기능' }).click();
-    await expect(page).toHaveURL(/#\/example$/);
+    await page.getByRole('dialog').getByRole('link', { name: '보관함' }).click();
+    await expect(page).toHaveURL(/#\/screens$/);
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 });

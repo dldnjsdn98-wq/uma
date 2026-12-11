@@ -12,7 +12,7 @@ const light = {
   railStrong: '#b8c0b9',
   ink: '#1b2420',
   inkHover: '#2e3b35',
-  muted: '#66716b',
+  muted: '#606b65', // 회색 바탕(surface2) 위에서도 4.5:1(T18 접근성)
   subtle: '#8b958f',
   brass: '#a9761c',
   brassStrong: '#8c6014',

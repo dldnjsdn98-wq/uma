@@ -73,6 +73,29 @@ describe('androidFrameSource', () => {
     expect(ended).toHaveBeenCalledWith('ended');
   });
 
+  it('네이티브가 잘라 낸 게임 영역을 gameArea()로 보인다(자르지 않았으면 전체)', async () => {
+    const { port } = fakePort([
+      frame(1, 0),
+      {
+        ...frame(2, 500),
+        width: 720,
+        height: 1560,
+        area: { x: 0, y: 40, width: 720, height: 1560 },
+        fullWidth: 720,
+        fullHeight: 1680,
+      },
+      'end',
+    ]);
+    const src = androidFrameSource(port, { decode: async () => px(4, 8) });
+    expect(src.gameArea()).toBeNull();
+    const areas = [];
+    for await (const _ of src.frames()) areas.push(src.gameArea());
+    expect(areas).toEqual([
+      { x: 0, y: 0, width: 36, height: 78, fullWidth: 36, fullHeight: 78 },
+      { x: 0, y: 40, width: 720, height: 1560, fullWidth: 720, fullHeight: 1680 },
+    ]);
+  });
+
   it('stop()은 네이티브 세션을 끝내고 반복을 멈춘다', async () => {
     const { port } = fakePort([frame(1, 0), frame(2, 400), frame(3, 800)]);
     const src = androidFrameSource(port, { decode: async () => px(4, 8) });
