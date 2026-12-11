@@ -1,6 +1,7 @@
 /** 이 기능이 쓰는 데이터(T01 로더): 스킬 인덱스(이름·비용·계열·단계). 한 번 불러와 캐시한다. */
 import { signal } from '@preact/signals';
 import { createDataClient, fetchFromBaseUrl, type DataClient } from '@uma/data';
+import type { GuideFile } from '@uma/schema/data';
 import { buildNameDictionary, type NameDictionary } from '@uma/domain/budget';
 import { buildSkillIndex, type SkillIndex } from '@uma/domain/skills';
 import { DATA_BASE } from '@uma/runtime';
@@ -39,4 +40,18 @@ export function loadData(): Promise<BudgetData> {
 export function setBudgetData(d: BudgetData | null) {
   budgetData.value = d;
   loading = d ? Promise.resolve(d) : null;
+}
+
+/** 공략 본문(우선순위용). 실패하거나 아직이면 null — 그때는 가치만으로 계산한다 */
+export const budgetGuides = signal<readonly GuideFile[] | null>(null);
+let guidesRequested = false;
+export function requestGuides(): void {
+  if (guidesRequested) return;
+  guidesRequested = true;
+  data()
+    .guides()
+    .then(
+      (g) => (budgetGuides.value = g),
+      () => (guidesRequested = false), // 실패하면 다음 계산 때 다시 읽는다
+    );
 }

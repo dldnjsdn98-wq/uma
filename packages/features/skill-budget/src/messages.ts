@@ -36,6 +36,7 @@ export const m = {
     loading: '목표 계산 중',
     measured: '수집 마신차',
     estimated: '추정 가치',
+    guide: '공략 우선순위 적용',
   },
   stats: {
     used: '사용',
@@ -59,6 +60,7 @@ export const m = {
     required: '필수',
     recovery: '균형: 회복',
     acceleration: '균형: 가속',
+    guide: '공략 우선',
     value: '가치',
   } satisfies Record<PickReason, string>,
   balance: {

@@ -122,6 +122,28 @@ export interface DesignInput extends CandidateInput {
   discount?: number;
   /** 덱 핵심 대상 기준(기본 DECK_CORE) */
   core?: { ratio: number; top: number };
+  /**
+   * 공략의 스킬 우선순위(domain/guides `guideTargetsFor(...).prioritizedSkillIds`, 앞이 높음).
+   * 있으면 덱 핵심 대상을 이 목록으로 정한다. 흰 인자 대상이 아닌 스킬(금색)은 그 하위 흰 스킬로 바꾼다
+   */
+  guidePriority?: readonly string[];
+}
+
+/** 공략 우선순위 → 덱 대상 id(흰 인자 대상만, 금색은 하위 흰 스킬로, 순서 유지·중복 없음) */
+export function priorityTargets(
+  priority: readonly string[],
+  index: SkillIndex,
+  eligible: (id: string) => boolean,
+): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const id of priority)
+    for (const x of eligible(id) ? [id] : index.lower(id).filter(eligible))
+      if (!seen.has(x)) {
+        seen.add(x);
+        out.push(x);
+      }
+  return out;
 }
 
 /** 상위 구입 비용 계산에 쓰는 힌트 Lv(흰 인자 계승·서포트 힌트 1회 = Lv1로 본다) */
@@ -257,6 +279,9 @@ export function designFactorDeck(input: DesignInput, profile: GoalProfile): Fact
     upper: (id) => input.index.upper(id),
     upperShare: upperShareFor(input.index, input.discount ?? 0),
     core: input.core,
+    priority: input.guidePriority?.length
+      ? priorityTargets(input.guidePriority, input.index, eligible)
+      : undefined,
   });
   const skills =
     input.weighting === 'fixed'

@@ -432,3 +432,76 @@ describe('joinOcrRows', () => {
     ]);
   });
 });
+
+describe('공략 우선순위', () => {
+  const item = (
+    id: string,
+    group: string,
+    cost: number,
+    value: number,
+    o: Partial<OptimizeItem> = {},
+  ): OptimizeItem => ({
+    id,
+    group,
+    cost,
+    value,
+    reason: null,
+    required: false,
+    unvaluedRequired: false,
+    ...o,
+  });
+  const rows = [
+    item('a', 'g1', 100, 3),
+    item('b', 'g2', 100, 2.5),
+    item('p1', 'g3', 100, 0.2),
+    item('p2', 'g4', 100, 0.1),
+  ];
+
+  it('비우면 가치만(기존과 같음)', () => {
+    const res = optimizeBudget(rows, 200, null, []);
+    expect(res.ok && res.items.map((x) => x.id).sort()).toEqual(['a', 'b']);
+  });
+
+  it('앞 순위가 가치보다 먼저, 앞 순위 하나가 뒤 순위 전부보다 우선', () => {
+    const one = optimizeBudget(rows, 100, null, ['p2', 'p1']);
+    expect(one.ok && one.items.map((x) => x.id)).toEqual(['p2']);
+    const two = optimizeBudget(rows, 200, null, ['p1', 'p2']);
+    expect(two.ok && two.items.map((x) => x.id).sort()).toEqual(['p1', 'p2']);
+    expect(two.ok && two.why).toEqual({ p1: 'guide', p2: 'guide' });
+    // 우선순위를 채우고 남은 Pt는 가치로
+    const three = optimizeBudget(rows, 300, null, ['p1']);
+    expect(three.ok && three.items.map((x) => x.id).sort()).toEqual(['a', 'b', 'p1']);
+    expect(three.ok && three.why).toEqual({ a: 'value', b: 'value', p1: 'guide' });
+  });
+
+  it('필수·균형이 우선순위보다 먼저', () => {
+    const heal = item('heal', 'g5', 100, 0.1, { recoveryPct: 5.5 });
+    const res = optimizeBudget([...rows, heal], 100, { recovery: { minPct: 5, ownedPct: 0 } }, [
+      'p1',
+    ]);
+    expect(res.ok && res.items.map((x) => x.id)).toEqual(['heal']);
+    const req = optimizeBudget(
+      [...rows.slice(0, 3), item('r', 'g9', 100, 0, { required: true })],
+      100,
+      null,
+      ['p1'],
+    );
+    expect(req.ok && req.items.map((x) => x.id)).toEqual(['r']);
+  });
+
+  it('같은 계열 안에서도 우선순위 단계를 고른다', () => {
+    const fam = [item('low', 'g', 100, 1), item('high', 'g', 150, 3)];
+    const res = optimizeBudget(fam, 200, null, ['low']);
+    expect(res.ok && res.items.map((x) => x.id)).toEqual(['low']);
+  });
+
+  it('planBudget에 priority를 넘긴다', () => {
+    const plan = planBudget([row('5'), row('4')], 160, {
+      skills,
+      profile: PROFILE,
+      balance: false,
+      priority: ['4'],
+    });
+    expect(plan.result.ok && plan.result.items.map((x) => x.id)).toEqual(['4']);
+  });
+});
