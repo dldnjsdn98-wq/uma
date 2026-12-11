@@ -22,7 +22,7 @@
 | APP-04 | 미출시 포함 토글 | shell/settings, data/server-date | ✅ | KST 자정 갱신 |
 | APP-05 | 사용 설명서 / 툴팁 | ui Tooltip·HelpIcon | 🟡 | 탭 설명서는 삭제(05 문서). 대신 정한 "첫 실행 둘러보기"는 미구현 → 후속(큼) |
 | APP-06 | 토스트 | ui/Toast | ✅ | |
-| APP-07 | 전역 붙여넣기 | screens·receipts·import·factors 편집기 | 🟡 | 인자 평가 목록 화면에서 붙여넣으면 새 개체 편집기를 여는 동작 없음 → 후속(작음) |
+| APP-07 | 전역 붙여넣기 | screens·receipts·import·factors 목록·편집기 | ✅ | 인자 평가 목록에서 이미지를 붙여넣으면 새 개체 편집기를 열고 사진을 넘긴다(T12 후속) |
 | APP-08 | 로컬 저장 | storage idb·define·media | ✅ | |
 | BAK-01 | 통합 프로필 내보내기 | storage/backup-zip, shell/BackupSection | ✅ | 현행 JSON 형식은 제외(변경 상자), 새 ZIP |
 | BAK-02 | 백업 불러오기 | storage/backup, BackupSection | ✅ | 현행 JSON은 읽지 않음(결정 16). e2e |
@@ -180,5 +180,5 @@ T18 안에서 넣은 것: APP-01 비공식 팬 도구·저작권 고지(설정 >
 | SKL-04 | 출처 링크(재발동 간격은 스키마 먼저) | 작음 | |
 | FAC-09 | 11분류·히든 열, 마장 유효/제외/확인 집계 | 작음 | T12 |
 | FUT-02·03 | PVP 분류, 픽업 대상 이미지·메모 | 작음 | T14 |
-| APP-07, COL-05, CAP-03 | 인자 목록에서 붙여넣기, 공용 Picker 별칭, "보유에 없던 N종" 요약 | 작음 | |
+| COL-05, CAP-03 | 공용 Picker 별칭, "보유에 없던 N종" 요약(APP-07 인자 목록 붙여넣기는 T12 후속에서 해결) | 작음 | |
 | 데이터 | 스킬 한국어 이름(우선 8개)·설명, 미래시 일본어 이름 | 데이터 PR | 출처 확인된 것만 |
