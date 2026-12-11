@@ -71,5 +71,6 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - **설치본**: electron-builder JS 설정(`electron-builder.config.cjs`). Windows NSIS(x64, 설치 폴더 선택, 지울 때 사용자 데이터 유지), macOS dmg(arm64·x64, 인증서 없으면 서명 생략), Linux AppImage(검증용). 이름 "인자 공방", 실행 파일 `uma-gongbang`, 언어 팩 ko·en-US만. 아이콘은 `build/icon.svg`(테마 ink·brass + SUIT "인자") → `scripts/make-icon.mjs`.
 - electron-builder가 쓰는 `@peculiar/utils`가 `tslib`를 선언하지 않아 `pnpm-workspace.yaml`의 `packageExtensions`로 보탰다.
 - **릴리스 워크플로**: 태그 `v*` push일 때만 Releases에 올린다(`RELEASES_TOKEN` 없으면 아티팩트만). 패키징 설정을 바꾸는 PR에서는 올리지 않고 세 OS 설치본을 만들어 본다(완료 기준 1 확인용).
+- **수동 배포(2026-12-11, 총괄)**: `workflow_dispatch`(main 전용, `version` 입력)를 추가했다. 태그 push와 같은 경로로 Releases에 올린다. 클라우드 세션은 태그를 push할 수 없어 이 경로로 배포한다.
 - **웹 배포**: `deploy-web.yml` — main push 때 `wrangler pages deploy`. Cloudflare 비밀값이 없으면 빌드만 하고 건너뛴다. dist는 약 2,700개 파일·82MB로 Pages 한도(파일 2만 개, 파일당 25MiB) 안.
 - T10b가 폴더 종류에 `screenshots`를 더했다(`folders.choose/open('screenshots')`, 설정 `screenshotsDir`·`screenshotsSince`). 감시 처리기는 `apps/desktop/src/main/screenshot-watch.ts`, index.ts에는 등록 한 줄.
