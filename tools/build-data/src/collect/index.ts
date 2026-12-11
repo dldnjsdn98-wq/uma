@@ -3,6 +3,7 @@
  *
  *   pnpm --filter @uma/build-data collect -- <courses|training-events|skill-effects> [--out <폴더>] [--raw <data/raw>]
  *   pnpm --filter @uma/build-data collect -- training-events --source inven [--refresh|--refresh-all|--offline]
+ *   pnpm --filter @uma/build-data collect -- kr-presence [--offline]   (인벤 목록으로 한국 출시 여부)
  *   pnpm --filter @uma/build-data collect -- utools-margins [--refresh]   (u-tools 코스별 마신차, 2초 간격·이어받기)
  *   pnpm --filter @uma/build-data collect -- future-sheet --src <시트.xlsx> | future-news   (미래시, T14)
  *
@@ -38,9 +39,14 @@ export async function collect(name: string | undefined, opts: CollectOptions): P
       return collectSkillEffects(opts);
     case 'utools-margins':
       return collectUtoolsMargins(opts);
+    case 'kr-presence': {
+      const { collectKrPresence } = await import('./kr-presence');
+      await collectKrPresence(opts);
+      return;
+    }
     default:
       throw new Error(
-        '수집 대상: courses | training-events | skill-effects | utools-margins | future-sheet | future-news',
+        '수집 대상: courses | training-events | skill-effects | utools-margins | kr-presence | future-sheet | future-news',
       );
   }
 }

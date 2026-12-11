@@ -28,6 +28,8 @@ export interface CatalogInput {
     supports: { id: string; jp: string | null; kr: string | null }[];
   };
   model: Pick<KrJpOffsetModel, 'anchors' | 'extrapolation'>;
+  /** 인벤 한국 목록 스냅숏(sources/kr-presence.json). 있으면 한국 출시 여부 보충에 쓴다 */
+  presence?: { checkedAt: string; cards: string[]; supports: string[] } | null;
 }
 
 export interface CatalogOutput {
@@ -35,6 +37,14 @@ export interface CatalogOutput {
   cards: Card[];
   supports: Support[];
   warnings: string[];
+  /** 한국 날짜가 없었지만 인벤 한국 목록에 있어 krDate를 채운 항목("card 110902" 형식) */
+  presenceFilled: string[];
+}
+
+/** 출시 확인 정보(인벤 목록) */
+interface Presence {
+  present: boolean;
+  checkedAt: string;
 }
 
 function makeDates(
@@ -42,10 +52,11 @@ function makeDates(
   krFromKo: string | null,
   release: { jp: string | null; kr: string | null } | undefined,
   estimate: (jpDate: string) => string,
-  mismatches: string[],
-  warnings: string[],
+  presence: Presence | null,
+  log: { mismatches: string[]; warnings: string[]; filled: string[]; absent: string[] },
   label: string,
 ): ServerDates {
+  const { mismatches, warnings } = log;
   // 일본 날짜는 격차 모델과 같은 출처(GameTora)를 우선한다. 없으면 일본 DB(catalog) 공개 시각.
   const catalogJp = jpIso ? isoToKstDate(jpIso) : null;
   const jpDate = release?.jp ?? catalogJp;
@@ -55,6 +66,19 @@ function makeDates(
   if (krFromKo && release?.kr && release.kr !== krFromKo) {
     warnings.push(`${label}: 한국 출시일 불일치 ko=${krFromKo} gametora=${release.kr} (ko 사용)`);
   }
+  if (!krDate && presence?.present) {
+    // 한국 출시일 원본이 비었지만 인벤 한국 목록에 있다 = 이미 출시됨.
+    // 정확한 날짜를 주는 출처가 없어 격차 모델 추정일을 쓰되, 확인일보다 늦을 수는 없으므로 확인일로 자른다.
+    const guess = jpDate ? estimate(jpDate) : presence.checkedAt;
+    log.filled.push(label);
+    return {
+      krDate: guess < presence.checkedAt ? guess : presence.checkedAt,
+      krEstimated: null,
+      jpDate,
+    };
+  }
+  if (krDate && presence && !presence.present && krDate <= presence.checkedAt)
+    log.absent.push(label);
   return {
     krDate,
     krEstimated: !krDate && jpDate ? estimate(jpDate) : null,
@@ -63,9 +87,14 @@ function makeDates(
 }
 
 export function buildCatalog(input: CatalogInput): CatalogOutput {
-  const { catalog, ko, skills, releases, model } = input;
+  const { catalog, ko, skills, releases, model, presence = null } = input;
   const warnings: string[] = [];
   const mismatches: string[] = [];
+  const log = { mismatches, warnings, filled: [] as string[], absent: [] as string[] };
+  const presentCards = new Set(presence?.cards ?? []);
+  const presentSupports = new Set(presence?.supports ?? []);
+  const presenceOf = (set: Set<string>, id: string): Presence | null =>
+    presence ? { present: set.has(id), checkedAt: presence.checkedAt } : null;
   const estimate = makeKrEstimator(model);
   const relCards = new Map(releases.cards.map((r) => [r.id, r]));
   const relSupports = new Map(releases.supports.map((r) => [r.id, r]));
@@ -127,8 +156,8 @@ export function buildCatalog(input: CatalogInput): CatalogOutput {
         k.release ?? null,
         relCards.get(id),
         estimate,
-        mismatches,
-        warnings,
+        presenceOf(presentCards, id),
+        log,
         `card ${id}`,
       ),
     };
@@ -172,8 +201,8 @@ export function buildCatalog(input: CatalogInput): CatalogOutput {
         k.release ?? null,
         relSupports.get(id),
         estimate,
-        mismatches,
-        warnings,
+        presenceOf(presentSupports, id),
+        log,
         `support ${id}`,
       ),
     };
@@ -193,5 +222,15 @@ export function buildCatalog(input: CatalogInput): CatalogOutput {
       `일본 출시일 GameTora/catalog 불일치 ${mismatches.length}건(GameTora 사용): ${mismatches.slice(0, 5).join(', ')}${mismatches.length > 5 ? ' …' : ''}`,
     );
   }
-  return { characters, cards, supports, warnings };
+  if (log.filled.length) {
+    warnings.push(
+      `한국 출시일 없음 → 인벤 한국 목록(${presence!.checkedAt})으로 출시 확인, krDate=격차 모델 추정일 ${log.filled.length}건: ${log.filled.join(', ')}`,
+    );
+  }
+  if (log.absent.length) {
+    warnings.push(
+      `한국 출시일은 있지만 인벤 한국 목록에 없음 ${log.absent.length}건(확인 필요): ${log.absent.slice(0, 10).join(', ')}${log.absent.length > 10 ? ' …' : ''}`,
+    );
+  }
+  return { characters, cards, supports, warnings, presenceFilled: log.filled };
 }
