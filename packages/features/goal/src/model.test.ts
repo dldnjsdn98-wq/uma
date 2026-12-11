@@ -10,6 +10,7 @@ import {
   sameTarget,
   setBalanceRule,
   setSkillMark,
+  setSkillRequired,
   setSkillWeight,
 } from './model.ts';
 import { goalStore, type GoalState } from './store.ts';
@@ -183,5 +184,27 @@ describe('runnerOptions(최종 주자 후보)', () => {
     expect(runnerOptions(catalog, () => false, false, '100301').map((o) => o.id)).toContain(
       '100301',
     );
+  });
+});
+
+describe('setSkillRequired(intent goal.setSkillRequired, SKL-03)', () => {
+  const base = createGoal(
+    { name: '목표', target: { kind: 'competition', competitionId: 'cm39' }, pace: '2' },
+    '2026-12-11T00:00:00.000Z',
+  );
+  const g = { ...base, adjustments: { required: ['1'], excluded: ['2'], weights: { '2': 2 } } };
+
+  it('켜면 필수에 넣고 제외에서 뺀다', () => {
+    const r = setSkillRequired(g, '2', true);
+    expect(r.adjustments.required).toEqual(['1', '2']);
+    expect(r.adjustments.excluded).toEqual([]);
+    // 같은 요청을 두 번 보내도 그대로(토글이 아니다)
+    expect(setSkillRequired(r, '2', true).adjustments.required).toEqual(['1', '2']);
+  });
+
+  it('끄면 필수에서만 뺀다(제외·가중치 그대로)', () => {
+    const r = setSkillRequired(g, '1', false);
+    expect(r.adjustments).toEqual({ required: [], excluded: ['2'], weights: { '2': 2 } });
+    expect(setSkillRequired(g, '3', false)).toBe(g);
   });
 });

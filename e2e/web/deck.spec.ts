@@ -1,0 +1,49 @@
+import { expect, test } from '@playwright/test';
+
+/** 인자작 덱(T07): 본육성 덱의 획득 가능 스킬 드로어(DECK-05) — 넓은 화면과 폰 화면 모두 */
+test.describe('인자작 덱', () => {
+  test('본육성 덱: 카드를 넣으면 획득 가능 스킬 드로어가 열리고 화면 안에 들어온다 @phone', async ({
+    page,
+    isMobile,
+  }) => {
+    await page.goto('./#/goal');
+    await page.getByRole('button', { name: '새 목표' }).first().click();
+    const dialog = page.getByRole('dialog', { name: '새 목표' });
+    await dialog.getByLabel('대회').selectOption('cm39');
+    await dialog.getByLabel('이름').fill('한신');
+    await dialog.getByRole('button', { name: '저장' }).click();
+    await expect(page.getByTestId('goal-chip')).toContainText('한신');
+
+    await page.goto('./#/deck');
+    await page.getByRole('tab', { name: '본육성 덱' }).click();
+    // R 카드는 항상 보유: 유형 필터(근성)로 좁힌 뒤 1번에 넣는다
+    await page.getByRole('group', { name: '유형' }).getByRole('button', { name: '근성' }).click();
+    const picker = page.getByPlaceholder('서포트 이름').first();
+    await picker.fill('스페셜 위크');
+    await page.keyboard.press('Enter');
+    const open = page.getByRole('button', { name: /획득 가능 스킬 [1-9]/ });
+    await expect(open).toBeVisible();
+    await open.click();
+
+    const drawer = page.getByRole('dialog', { name: /본육성 획득 가능 스킬/ });
+    await expect(drawer).toBeVisible();
+    await expect(drawer.locator('.deck-line').first()).toBeVisible();
+    // 드로어가 화면 폭을 넘지 않는다(폰에서는 아래 시트)
+    // (열릴 때 미끄러져 들어오므로 자리를 잡을 때까지 기다린다)
+    const vw = page.viewportSize()!.width;
+    await expect
+      .poll(async () => {
+        const b = (await drawer.boundingBox())!;
+        return b.x >= 0 && b.x + b.width <= vw + 1;
+      })
+      .toBe(true);
+    if (isMobile) expect((await drawer.boundingBox())!.width).toBeGreaterThan(vw * 0.9);
+
+    // 결과 안 검색
+    await drawer.getByRole('searchbox', { name: '스킬 검색' }).fill('존재하지않는스킬');
+    await expect(drawer.getByText('조건에 맞는 스킬이 없어요')).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+  });
+});

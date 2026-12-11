@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
-import type { DeckRow, TargetSkill } from '@uma/domain/deck';
+import type { DeckRow, RequiredSkillStatus, RequiredState, TargetSkill } from '@uma/domain/deck';
+import type { IconName } from '@uma/schema';
 import { ASSET_BASE } from '@uma/runtime';
 import {
   Badge,
@@ -17,6 +18,7 @@ import {
   Stat,
   StatRow,
   Switch,
+  type BadgeTone,
   type PedigreeNode,
   type PickerOption,
 } from '@uma/ui';
@@ -64,7 +66,10 @@ export function FactorTab({ ctx, design }: Props) {
 
   const cards = design.slots.filter((s): s is DeckRow => s != null);
   const requiredTotal = design.required.length;
-  const missing = design.coverage.targets.filter((t) => t.status !== 'deck' && t.status !== 'body');
+  // 필수 스킬은 '필수 스킬'에서 따로 보여 준다(DECK-07)
+  const missing = design.coverage.targets.filter(
+    (t) => t.status !== 'deck' && t.status !== 'body' && !t.must,
+  );
   const id = traineeId(state);
   const lockedCount = state.locked.filter(Boolean).length;
 
@@ -216,6 +221,25 @@ export function FactorTab({ ctx, design }: Props) {
         label={m.deckLabel(cards.length, design.coverage.ratio)}
       />
 
+      {design.requiredStatus.length > 0 && (
+        <section class="deck-section" aria-labelledby="deck-required">
+          <h3 id="deck-required" class="deck-h">
+            {m.required.title}
+          </h3>
+          <ul class="deck-lines">
+            {design.requiredStatus.map((r) => (
+              <RequiredLine
+                key={r.skillId}
+                r={r}
+                skillName={skillName}
+                supportLabel={supportLabel}
+                onPick={setSelected}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section class="deck-section" aria-labelledby="deck-missing">
         <h3 id="deck-missing" class="deck-h">
           {m.missing.title}
@@ -267,6 +291,50 @@ export function FactorTab({ ctx, design }: Props) {
 
       <SlotDrawer ctx={ctx} design={design} cardId={selected} onClose={() => setSelected(null)} />
     </div>
+  );
+}
+
+const REQUIRED_TONE: Record<RequiredState, { tone: BadgeTone; icon: IconName }> = {
+  banned: { tone: 'danger', icon: 'error' },
+  mismatch: { tone: 'warn', icon: 'warning' },
+  unique: { tone: 'neutral', icon: 'info' },
+  upper: { tone: 'neutral', icon: 'info' },
+  deck: { tone: 'ok', icon: 'success' },
+  body: { tone: 'ok', icon: 'success' },
+  owned: { tone: 'neutral', icon: 'info' },
+  rental: { tone: 'neutral', icon: 'info' },
+  inherit: { tone: 'warn', icon: 'warning' },
+};
+
+function RequiredLine({
+  r,
+  skillName,
+  supportLabel,
+  onPick,
+}: {
+  r: RequiredSkillStatus;
+  skillName: (id: string) => string;
+  supportLabel: (id: string) => string;
+  onPick: (cardId: string) => void;
+}) {
+  const look = REQUIRED_TONE[r.state];
+  const help = m.required.help[r.state];
+  return (
+    <li class="deck-line">
+      <span class="uma-strong">{skillName(r.skillId)}</span>
+      <Badge tone={look.tone} icon={look.icon}>
+        {m.required.state[r.state]}
+      </Badge>
+      {help && <HelpIcon label={m.required.state[r.state]}>{help}</HelpIcon>}
+      <span class="deck-chips">
+        {r.cards.slice(0, 3).map((c) => (
+          <Button key={c.cardId} size="sm" variant="ghost" onClick={() => onPick(c.cardId)}>
+            {supportLabel(c.cardId)}
+          </Button>
+        ))}
+        {r.cards.length > 3 && <span class="uma-muted">+{r.cards.length - 3}</span>}
+      </span>
+    </li>
   );
 }
 

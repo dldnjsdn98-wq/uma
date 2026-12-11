@@ -18,7 +18,7 @@ import {
 } from './registry.ts';
 import { createCapturePipeline } from './pipeline.ts';
 import { addRange, subtractRanges } from './recognizers/ranges.ts';
-import { ownershipRecognizer, matchScore } from './recognizers/ownership.ts';
+import { CARD_FULL_INLIERS, ownershipRecognizer, matchScore } from './recognizers/ownership.ts';
 import {
   cleanOcrText,
   createNameDictionary,
@@ -317,7 +317,10 @@ describe('ownershipRecognizer', () => {
     expect(cands.map((c) => c.alternatives[0]!.id).sort()).toEqual(items.map((i) => i.id).sort());
     expect(new Set(cands.map((c) => c.key)).size).toBe(40);
     expect(cands[0]!.alternatives.map((a) => a.id)).toEqual(['c0', 'c0-alt']);
-    expect(cands[0]!.alternatives[0]!.score).toBe(matchScore(30));
+    // 보유 말은 28 inlier가 만점
+    expect(cands[0]!.alternatives[0]!.score).toBe(matchScore(30, CARD_FULL_INLIERS));
+    expect(matchScore(14, CARD_FULL_INLIERS)).toBe(0.5);
+    expect(matchScore(20)).toBe(0.5);
     // 멈춘 프레임(600 반복)에서는 대조하지 않는다
     expect(port.matched.length).toBeLessThanOrEqual(6);
     // 대조 영역이 겹치는 양은 타일 한 줄 남짓

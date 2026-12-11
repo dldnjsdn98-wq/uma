@@ -107,3 +107,6 @@
   display: inline-block;
   min-width: 4.5rem;
 }
+.factors-nowrap {
+  white-space: nowrap;
+}

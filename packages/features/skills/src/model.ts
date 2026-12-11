@@ -21,7 +21,7 @@ import {
 } from '@uma/domain/skills';
 import type { Competition, FileMeta } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
-import type { SkillPrefs } from './store.ts';
+import type { Marks, SkillPrefs } from './store.ts';
 
 export const toPace = (p: SkillPrefs['pace']): Pace =>
   p === 'escape' ? 'escape' : (Number(p) as 1 | 2 | 3 | 4);
@@ -120,11 +120,11 @@ export interface SkillRow extends RankedSkill {
 }
 
 /** 모든 스킬을 판정해 행으로 만든다(정렬 전) */
-export function buildRows(index: SkillIndex, race: ActiveRace, prefs: SkillPrefs): SkillRow[] {
+export function buildRows(index: SkillIndex, race: ActiveRace, marks: Marks): SkillRow[] {
   const pace = toPace(race.pace);
   const guides = guideNames(race.competition?.recommendedByStyle, conditionStyle(pace));
-  const bookmarks = new Set(prefs.bookmarks);
-  const required = new Set(prefs.required);
+  const bookmarks = new Set(marks.bookmarks);
+  const required = new Set(marks.required);
   return index.all.map((s) => {
     const judgement: SkillJudgement = judgeSkill(s, race.context, pace);
     return {

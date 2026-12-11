@@ -84,6 +84,7 @@ export const m = {
   empty: '조건에 맞는 스킬이 없어요',
   clearFilters: '필터 지우기',
   loadFailed: '스킬 자료를 불러오지 못했어요. 다시 시도하세요',
+  saveFailed: '저장하지 못했어요. 다시 시도하세요',
   retry: '다시 시도',
   detail: {
     cost: '필요 Pt',

@@ -21,6 +21,7 @@ import {
   ZERO,
   addDays,
   addRes,
+  conditionMet,
   expandIncome,
   resolveReward,
   rewardDependsOnRank,
@@ -50,10 +51,14 @@ export interface FutureData {
   offset: KrJpOffsetModel;
 }
 
-export const incomeState = (p: FuturePlan): IncomeState => ({
+/**
+ * 계획 → 수입 계산 상태. 시작일이 빈 기간형 패키지는 기준일 다음 날 처음 산 것으로 고정한다(조회 구간과 무관).
+ */
+export const incomeState = (p: FuturePlan, today: string): IncomeState => ({
   ranks: p.ranks,
   purchases: p.purchases,
   monthlyShop: p.monthlyShop,
+  purchaseAnchor: addDays(p.base ?? today, 1),
 });
 
 /** 이 패키지를 계획 전체(끝 없이)에서 켜고 끈 구매 일정(시나리오용) */
@@ -116,6 +121,7 @@ export function planBanners(
         freePulls: b.freePulls,
         kind: b.kind,
         targets: b.targets,
+        note: b.note,
       },
     ];
   });
@@ -130,6 +136,7 @@ export function planBanners(
             estimated: false,
             freePulls: o.freePulls,
             kind: o.bannerKind,
+            note: o.note ?? null,
           },
         ]
       : [],
@@ -178,7 +185,7 @@ export function buildPlanView(
   const income = incomeWithOverrides(data, overrides);
   const entries = expandIncome(
     income,
-    incomeState(plan),
+    incomeState(plan, today),
     { from: base, to: addDays(horizon, 1) },
     resolve,
   );
@@ -426,16 +433,20 @@ export function eventReward(
   date: string,
   data: Pick<FutureData, 'income'>,
   plan: FuturePlan,
+  today: string,
 ): { reward: Resources | null; rankBased: boolean } {
   const items = e.incomeIds.flatMap((id) => data.income.items.filter((i) => i.id === id));
   if (!items.length) return { reward: null, rankBased: false };
-  const state = incomeState(plan);
+  const state = incomeState(plan, today);
   let reward: Resources = ZERO;
-  for (const i of items)
+  for (const i of items) {
+    // 구매 조건부 항목(선택권·흑우팩 보너스)은 그날 산 일정이 있을 때만(기간 수입과 같은 규칙)
+    if (!conditionMet(i.condition, state, date, data.income.packages)) continue;
     reward = addRes(
       reward,
       resolveReward(i.reward, state, data.income.tables, date, data.income.packages),
     );
+  }
   return { reward, rankBased: items.some((i) => rewardDependsOnRank(i.reward)) };
 }
 

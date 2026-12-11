@@ -7,9 +7,10 @@
 
 | 집계 | ✅ | 🟡 | ➖ | ⏳ | ⛔ |
 |---|---|---|---|---|---|
-| 행 수(한 행에 둘 이상 붙은 것 포함) | 78 | 19 | 7 | 18 | 0 |
+| 행 수(한 행에 둘 이상 붙은 것 포함) | 94 | 2 | 7 | 18 | 0 |
 
 - ⛔(미구현)는 없다. 🟡은 아래 "후속 작업"에 사유와 함께 모았다.
+- 집계는 main aecdb4f에서 상태 칸을 직접 다시 셌다(후속 PR #68~#80 반영). 남은 🟡: APP-05 첫 실행 둘러보기, DOM-08 한일 격차 보정 화면.
 - `COL-10`은 명세 머리말의 표기 예시일 뿐 기능 절이 없어 대조에서 뺐다.
 
 ## 공통·보유·가져오기·화면 인식·보관함·영수증·확장·도메인
@@ -83,12 +84,12 @@
 | DECK-02 | 공략 기본값 패널 | guides/GuideDrawer | ➖ | T07 결정 8 |
 | DECK-03 | 대회와 주자 설정 | goal/GoalEditor | ➖ | T07 결정 8: 목표로 이동 |
 | DECK-04 | 직접 입력 대회 | goal/GoalEditor(custom) | ➖ | 목표로 이동 |
-| DECK-05 | 본육성 덱 | deck/MainTab | 🟡 | 주자가 생겨 획득 가능 수 배지는 동작(#52). 획득 가능 스킬 목록·공략 편성 비교·"이 편성 적용"·유형/등급/보유 필터 없음 |
+| DECK-05 | 본육성 덱 | deck/MainTab, domain/deck `routeDelta` | ✅ | T07 결정 18: 획득 가능 스킬 드로어, 공략 편성 비교(증감·미보유)·"이 편성 적용"(되돌리기), 유형/등급/보유 필터 |
 | DECK-06 | 인자작 덱 추천 | domain/deck, deck/FactorTab | ✅ | |
-| DECK-07 | 필수 스킬 확보 상세 | deck/FactorTab | 🟡 | 금지·조건 불일치·고유 상태 별도 표시 없음 → 후속(작음) |
+| DECK-07 | 필수 스킬 확보 상세 | deck/FactorTab, domain/deck `requiredStatusOf` | ✅ | T07 결정 16: 필수마다 대회 금지·조건 불일치·고유·상위·덱 상태(경로 미확인은 단정 안 함) |
 | DECK-08 | 카드별 추천 근거 | deck/SlotDrawer | ✅ | |
 | DECK-09 | 추가 후보 카드 | deck/FactorTab | ✅ | |
-| DECK-10 | 인자 비교 | deck/CompareTab | 🟡 | 범위 "필수(충돌)"·"별도 경로" 없음 → 후속 |
+| DECK-10 | 인자 비교 | deck/CompareTab | ✅ | T07 결정 17: 범위 추천 후보·모든 스킬·필수(충돌 포함)·별도 경로 |
 | DECK-11 | 선행 개정 공략 오버레이 | guides 데이터 | ➖ | T07 결정 8, T08: 공략 데이터로 일반화 |
 | DECK-12 | 서포트 성능 DB 비교 | deck/PerfTab | ✅ | |
 | DECK-13 | 상세 다이얼로그화 | deck/SlotDrawer | ✅ | |
@@ -103,7 +104,7 @@
 | GDE-03 | 주자 프로필 전환 | guides/actions, deck/actions | ✅ | 목표 전환으로 대체. 덱이 비면 첫 본육성 프리셋 적용(미보유는 첫 장만 대여 칸): `deck.designFor`의 `mainDeck` 제안(T08 후속) |
 | SKL-01 | 대회·주자 설정 | skills/RacePanel | ✅ | |
 | SKL-02 | 스킬 목록 | skills/SkillsPage, domain/conditions | ✅ | |
-| SKL-03 | 북마크 / 필수 지정 | skills/store | 🟡 | 주자·목표별 분리 없음 → 후속(큼) |
+| SKL-03 | 북마크 / 필수 지정 | skills/store, marks | ✅ | 목표별 분리: 필수 = 목표의 adjustments.required(intent `goal.setSkillRequired`), 북마크 = 목표별(copy-on-write). 목표 없으면 기본 세트 — T05 후속 |
 | SKL-04 | 스킬 상세 | skills/SkillDrawer | ✅ | 재발동 간격(`SkillDetail.groups[].cooldown`, 거리 보정)·출처 링크(데이터 출처, 금지 시 공식 안내) — T05 후속 |
 | SKL-05 | 인자 도감 | skills/FactorsTab | ✅ | |
 
@@ -119,7 +120,7 @@
 | FAC-06 | 확인 절차 | FactorEditor | ✅ | |
 | FAC-07 | 임시 저장 | factors/actions(saveDraft) | ✅ | |
 | FAC-08 | 평가 기준 | CriteriaDialog, domain/factors/evaluate | ✅ | 대회·각질·마장은 목표로 이관(변경상자) |
-| FAC-09 | 결과 표·비교 | FactorsPage 표, CompareDrawer | 🟡 | 목록은 청·적·녹·흰 4열. 11분류·히든 열, 마장 유효/제외/확인 집계 없음 → 후속 |
+| FAC-09 | 결과 표·비교 | FactorsPage 표(요약·분류별 보기), CompareDrawer | ✅ | 분류별 보기에서 11분류 열("N종 S★" + 별 미확인), 요약 보기에 히든 열, 마장 판정 "유효 a · 제외 b · 확인 c", 통과만 + shown/all개체(T12 후속) |
 | FAC-10 | 평가 데이터 JSON | factorsBackupSlice, legacy-import | ✅ | 저장은 ZIP, 현행 JSON은 가져오기만(T12 결정) |
 | SPB-01 | 기준 설정 | SkillBudgetPage | ✅ | 대회·각질은 목표로(변경상자) |
 | SPB-02 | 구입 화면 OCR | ImportDrawer, domain/budget/parse | ⏳ | 합성 글자로만 시험. 실기기 확인 대기(docs/07) |
@@ -130,8 +131,8 @@
 | SPB-07 | 초기화 | resetState | ✅ | |
 | SPB-08 | 구입장 백업 | model toBackupJson/parseBackup | ✅ | ZIP 백업에도 포함 |
 | FUT-01 | 현재 상태 입력 | future/StateDrawer | ✅ | |
-| FUT-02 | 수입원 데이터 | domain/income, data/future, 오버라이드 | 🟡 | PVP 분류 없음(데이터·라벨) → 후속 |
-| FUT-03 | 픽업 일정 | future/PlanTab, build-data banner-map | 🟡 | 대상 카드 이미지·메모 표시 없음 → 후속(작음) |
+| FUT-02 | 수입원 데이터 | domain/income, data/future, 오버라이드 | ✅ | PVP는 분류(`INCOME_CATEGORY_GROUP`), T14 결정 20 |
+| FUT-03 | 픽업 일정 | future/PlanTab, build-data banner-map | ✅ | 대상 카드 이미지·메모, T14 결정 21 |
 | FUT-03b | 이벤트 미래시 | EventsTab, collect future-news | ✅ | |
 | FUT-04 | 가챠 계획 | PlanTab | ✅ | 카드 대신 표 행(UI 재설계) |
 | FUT-05 | 기간 수입 | IncomeTab | ✅ | |
@@ -144,7 +145,7 @@
 | TRN-04 | 서포트 이벤트 잔여 | domain/training/events, T01b 데이터 | ⏳ | 실기기 확인 대기(docs/07) |
 | TRN-05 | 표시 방식 | apps/desktop overlay, training/Overlay | ⏳ | 실기기 확인 대기(docs/07 PC #6) |
 | TRN-06 | 육성 기록 연결 | 기록 탭, factors.addIndividual | ✅ | |
-| TRN-07 | 안드로이드 | apps/android(OverlayController, bubble) | 🟡 ⏳ | 자동 접힘·알림 방식 설정 없음(T19 결정 범위 밖) → 후속. 실기기 대기 |
+| TRN-07 | 안드로이드 | apps/android(OverlayController, bubble), 설정 > 폰 | ⏳ | 자동 접힘(시간)·알림 방식(자동 펼침/배지만/진동) 설정 추가(T19 후속). 실기기 대기 |
 
 ## 화면에 일본어 원문·숫자 id가 보이는 곳
 
@@ -178,17 +179,17 @@ T09 조사(총괄 전달): 스킬 2,220개 중 한국어 이름이 없는 것 �
 | PLN-07 | T09 | 해결(#69) ~~노드 카드에 시작 보정 요약·준비 안내(`seedAdvice` 연결)~~ | S |
 | PLN-10 | T09 | 해결(#69) ~~노드 상세에 이 육성의 대여·대여 원본~~ | S |
 | PLN-14 | T09 | 해결(#69) ~~상성 7항 근거·산식·출처 링크~~ | S |
-| DECK-05 | T07 | 획득 가능 스킬 목록, 공략 편성 비교(증감·미보유)·"이 편성 적용", 유형/등급/보유 필터 | L |
-| DECK-07 | T07 | 대회 금지·조건 불일치·고유/상위 상태를 따로 표시 | S |
-| DECK-10 | T07 | 비교 범위 "필수(충돌 포함)"·"별도 획득 경로" | M |
+| ~~DECK-05~~ | T07 | ~~획득 가능 스킬 목록, 공략 편성 비교(증감·미보유)·"이 편성 적용", 유형/등급/보유 필터~~ 완료(T07 결정 18) | L |
+| ~~DECK-07~~ | T07 | ~~대회 금지·조건 불일치·고유/상위 상태를 따로 표시~~ 완료(T07 결정 16) | S |
+| ~~DECK-10~~ | T07 | ~~비교 범위 "필수(충돌 포함)"·"별도 획득 경로"~~ 완료(T07 결정 17) | M |
 | GDE-03 | T08(+T07) | 덱이 비면 첫 본육성 프리셋 적용(미보유는 첫 장만 대여 칸) — ✅ 반영(`deck.designFor` mainDeck) | S |
-| SKL-03 | T05(+T06) | 북마크·필수를 주자·목표별로 분리 | L |
+| SKL-03 | T05(+T06) | 북마크·필수를 주자·목표별로 분리 | L (처리: T05 후속) |
 | SKL-04 | T05(+T01) | 재발동 간격(스키마 추가)·출처 링크 | M (처리: T05 후속) |
-| FAC-09 | T12 | 11분류·히든 열, 마장 유효/제외/확인 집계, 통과 개체만 보기 | M |
-| FUT-02 | T14(+T01) | PVP 수입원 분류(스키마·데이터·라벨) | S |
-| FUT-03 | T14 | 픽업 대상 카드 이미지·메모(`note`) 표시 | S |
+| FAC-09 | T12 | ✅ 해결(T12 후속): 11분류·히든 열, 마장 유효/제외/확인 집계, 통과 개체만 보기 | M |
+| ~~FUT-02~~ | T14(+T01) | ✅ 완료(T14 후속 4): PVP 수입원 분류(스키마·데이터·라벨). T14 결정 20 | S |
+| ~~FUT-03~~ | T14 | ✅ 완료(T14 후속 4): 픽업 대상 카드 이미지·메모(`note`) 표시. T14 결정 21 | S |
 | ~~TRN-01~~ | T15(+T07·T09) | ✅ 완료(T15 후속): `deckSelection`·`plannerTrainings` selector, 육성 시작 [불러오기]. 자동 인식은 실기기 대기 | M |
-| TRN-07 | T19 | 버블 자동 접힘(시간 설정)·알림 방식(자동 펼침/배지만/진동). 실기기 대기 | M |
+| ~~TRN-07~~ | T19 | ✅ 완료(T19 후속, #73): 버블 자동 접힘(시간 설정)·알림 방식(자동 펼침/배지만/진동). 실기기 대기 | M |
 
 ## 새 기능 대조(2026-12-11, main 2160a6d)
 
@@ -207,10 +208,10 @@ T09 조사(총괄 전달): 스킬 2,220개 중 한국어 이름이 없는 것 �
 
 | # | 내용 | 담당 | 크기 |
 |---|---|---|---|
-| F1 | 데일리 쥬얼팩 일정의 시작일을 비우면 30일 주기 기준일이 조회 구간 시작(`domain/src/income/index.ts`의 `addDays(range.from, 1)`)이 되어, 계획 화면과 기간 수입 탭에서 지급일·합계가 어긋날 수 있다 → 시작일 필수 또는 기준일 고정 | T14 | S |
-| F2 | `eventReward`(`future/src/model.ts`)가 수입 항목의 구매 조건(`conditionMet`)을 보지 않는다. 지금 데이터에는 조건부 항목이 이벤트에 연결된 것이 0건이라 잠재 문제 | T14 | S |
-| F3 | 구매 일정 줄은 고칠 수 없고 지우고 다시 넣어야 한다(명세 위반 아님, 선택) | T14 | S |
-| F4 | `docs/01` 정리: FUT-01 원래 항목(트레이닝 패스 없음/일반/프리미엄, 구매 여부·구매일), FUT-02 `condition` 설명, FUT-05 "구매 여부", FUT-07 문구를 "구매 일정" 기준으로. 데일리 쥬얼팩이 반복 규칙이 아니라 패키지가 된 것(T14 결정 16)도 반영. 코드는 ▶ 상자대로 '없음' 없이 프리미엄 아니면 일반 | T14 | S |
+| F1 | 데일리 쥬얼팩 일정의 시작일을 비우면 30일 주기 기준일이 조회 구간 시작(`domain/src/income/index.ts`의 `addDays(range.from, 1)`)이 되어, 계획 화면과 기간 수입 탭에서 지급일·합계가 어긋날 수 있다 → 시작일 필수 또는 기준일 고정. ✅ 기준일 고정(T14 결정 19) | T14 | S |
+| F2 | `eventReward`(`future/src/model.ts`)가 수입 항목의 구매 조건(`conditionMet`)을 보지 않는다. 지금 데이터에는 조건부 항목이 이벤트에 연결된 것이 0건이라 잠재 문제. ✅ 조건 확인 + 테스트 | T14 | S |
+| F3 | 구매 일정 줄은 고칠 수 없고 지우고 다시 넣어야 한다(명세 위반 아님, 선택). ✅ 줄을 눌러 고침 | T14 | S |
+| F4 | `docs/01` 정리: FUT-01 원래 항목(트레이닝 패스 없음/일반/프리미엄, 구매 여부·구매일), FUT-02 `condition` 설명, FUT-05 "구매 여부", FUT-07 문구를 "구매 일정" 기준으로. 데일리 쥬얼팩이 반복 규칙이 아니라 패키지가 된 것(T14 결정 16)도 반영. 코드는 ▶ 상자대로 '없음' 없이 프리미엄 아니면 일반. ✅ | T14 | S |
 
 ⏳ 항목 중 코드도 남은 것: CAP-03 "보유에 없던 N종" 요약(T04, S), CAP-04 서포트 상세 카드명 OCR 교차 확인(T04, L).
 

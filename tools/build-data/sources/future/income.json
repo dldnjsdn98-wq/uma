@@ -17,6 +17,7 @@
       "id": "cm-legacy",
       "rankKey": "cm",
       "label": "챔피언스 미팅(24년 4월 이전)",
+      "group": "pvp",
       "rows": [
         {
           "rank": "【그레이드】 A결 1위",
@@ -132,6 +133,7 @@
       "id": "cm",
       "rankKey": "cm",
       "label": "챔피언스 미팅",
+      "group": "pvp",
       "rows": [
         {
           "rank": "【그레이드】 A결 1위",
@@ -247,6 +249,7 @@
       "id": "loh-legacy",
       "rankKey": "loh",
       "label": "리그 오브 히어로스(24년 5월 이전)",
+      "group": "pvp",
       "rows": [
         {
           "rank": "【플레티넘 4】",
@@ -290,6 +293,7 @@
       "id": "loh",
       "rankKey": "loh",
       "label": "리그 오브 히어로스",
+      "group": "pvp",
       "rows": [
         {
           "rank": "【플레티넘 4】",
@@ -333,6 +337,7 @@
       "id": "team-race",
       "rankKey": "teamRace",
       "label": "팀 레이스(주간)",
+      "group": "pvp",
       "rows": [
         {
           "rank": "CLASS 6",
@@ -358,6 +363,7 @@
       "id": "circle",
       "rankKey": "circle",
       "label": "서클(월간)",
+      "group": "routine",
       "rows": [
         {
           "rank": "SS",
@@ -464,6 +470,7 @@
       "id": "training-pass",
       "rankKey": "pass",
       "label": "트레이닝 패스",
+      "group": "routine",
       "rows": [
         {
           "rank": "premium",

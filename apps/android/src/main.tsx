@@ -18,6 +18,7 @@ import { createNativeBridge, isNativeAndroid, syncSystemBars } from './native.ts
 import { SetupScreen, needsSetup } from './setup/SetupScreen.tsx';
 import { setOcrProvider } from '@uma/workers/ocr';
 import { wireBubble } from './bubble.ts';
+import { appSettings } from '@uma/feature-shell/selectors';
 
 const root = document.getElementById('app')!;
 /** 권한 안내 화면 주소(공용 라우터보다 먼저 가로챈다) */
@@ -61,7 +62,10 @@ async function main() {
   }
   const bridge = await createNativeBridge();
   syncSystemBars();
-  const platform = wireBubble(bridge, createAndroidPlatform(bridge));
+  const platform = wireBubble(bridge, createAndroidPlatform(bridge), () => ({
+    alert: appSettings.value.bubbleAlert,
+    collapseSec: appSettings.value.bubbleCollapseSec,
+  }));
 
   // OCR은 앱 주입(T19 결정): 기능 코드의 ocrEngine()이 tesseract 대신 기기 안 ML Kit를 쓴다
   const ocr = createAndroidOcr(bridge);
