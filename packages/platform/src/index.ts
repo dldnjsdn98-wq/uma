@@ -6,6 +6,11 @@ export * from './types.ts';
 export type { DesktopBridge } from './bridge.ts';
 export { createWebPlatform, pickFiles, downloadBlob } from './web.ts';
 export { createElectronPlatform } from './electron.ts';
+export {
+  subscribeOverlay,
+  createOverlayPublisher,
+  type ChannelFactory,
+} from './overlay-channel.ts';
 export type * from './android-bridge.ts';
 export {
   createAndroidPlatform,

@@ -22,6 +22,16 @@ export const SCREEN_KINDS = [
   'factor-detail',
   /** 스킬 구입 화면(판별만, 처리는 T13 SPB-02) */
   'skill-purchase',
+  /** 육성 HUD(시기·남은 턴·스탯·스킬 Pt·의욕·체력, TRN-02) — T15 */
+  'training-hud',
+  /** 육성 이벤트 화면(제목·선택지, TRN-04) — T15 */
+  'training-event',
+  /** 힌트 획득 문구가 뜬 화면(TRN-03) — T15 */
+  'training-hint',
+  /** 육성 중 스킬 화면(스킬별 힌트 Lv·비용, TRN-03) — T15 */
+  'training-skills',
+  /** 육성 시작 확인 화면(육성마·서포트 6장·부모 2명, TRN-01) — T15 */
+  'training-start',
   /** 그 밖의 화면(대기) */
   'other',
 ] as const;
@@ -140,6 +150,11 @@ export const ScreenLayout = z.object({
   /** 고정 화면의 카드 그림 영역(서포트 상세) */
   art: NormRect.optional(),
   limitBreak: LimitBreakSpec.optional(),
+  /**
+   * 이름 붙은 영역(T15): 글자(OCR)·막대·그림을 읽을 자리. 이름은 인식기가 정한다
+   * (예: 육성 HUD의 'date'·'turns'·'stat0'~'stat4'·'pt'·'mood'·'energy').
+   */
+  regions: z.record(z.string(), NormRect).optional(),
 });
 export type ScreenLayout = z.infer<typeof ScreenLayout>;
 
@@ -220,8 +235,77 @@ export type RecognitionEvent =
       thumb?: RgbaPixels;
     }
   | { type: 'list-end'; at: number; target: RecognitionTarget }
+  | TrainingRecognitionEvent
   | {
       /** 개체가 바뀐 듯함(부모·조부모 탭 전환 등): 새 개체로 나눌지 묻는다. 자동 분리하지 않음 */
       type: 'individual-change';
       at: number;
+    };
+
+/**
+ * 육성 화면 인식 사건(T15, TRN-01~04). 인식기는 화면의 글자·숫자·그림 대조 결과만 낸다.
+ * 이벤트·스킬 DB 대조와 세션 상태 계산은 `@uma/domain/training`이 한다(안드로이드 T19도 같은 사건을 쓴다).
+ * 같은 key가 다시 오면 갱신이다(표가 더 모임). 화면을 벗어났다 돌아오면 새 key.
+ */
+export type TrainingRecognitionEvent =
+  | {
+      type: 'training-hud';
+      at: number;
+      key: string;
+      /** 시기 원문(예: "클래식급 4월 후반"). 해석은 domain */
+      dateText: string | null;
+      /** 남은 턴(표시될 때) */
+      turnsLeft: number | null;
+      /** 스피드·스태미나·파워·근성·지능 순. 못 읽은 칸은 null */
+      stats: (number | null)[];
+      skillPt: number | null;
+      /** 의욕 원문(예: "절호조") */
+      moodText: string | null;
+      /** 체력 막대 비율 0~100(보이는 경우) */
+      energy: number | null;
+    }
+  | {
+      type: 'training-event';
+      at: number;
+      key: string;
+      /** 다수결 제목 원문(정리 후). 못 읽으면 null */
+      title: string | null;
+      /** 읽은 제목 원문(최다 순) */
+      titleRaw: string[];
+      /** 화면 위에서부터 선택지 원문 */
+      choices: string[];
+      /** 제목 표: 득표/전체 */
+      votes: { title: number; total: number };
+    }
+  | {
+      type: 'training-hint';
+      at: number;
+      key: string;
+      /** 다수결 문구 원문(예: "외장 탱크의 힌트 Lv이 올랐다!") */
+      text: string | null;
+      raw: string[];
+      votes: { text: number; total: number };
+    }
+  | {
+      type: 'training-skill';
+      at: number;
+      key: string;
+      /** 스킬 이름 원문(다수결) */
+      name: string | null;
+      /** 화면의 힌트 Lv 표시(없으면 null) */
+      hintLv: number | null;
+      /** 표시된 필요 Pt */
+      cost: number | null;
+      raw: string[];
+    }
+  | {
+      type: 'training-start';
+      at: number;
+      key: string;
+      /** 육성마(카드) 후보, 대표가 첫 번째 */
+      trainee: CandidateAlternative[];
+      /** 서포트 6칸(화면 순서). 못 읽은 칸은 빈 배열 */
+      supports: CandidateAlternative[][];
+      /** 부모 2칸 */
+      parents: CandidateAlternative[][];
     };

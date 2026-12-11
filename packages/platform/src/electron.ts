@@ -2,6 +2,29 @@ import type { Capability } from '@uma/schema';
 import type { DesktopBridge } from './bridge.ts';
 import { capabilitySet, type Platform, type PlatformCapture } from './types.ts';
 import { DISPLAY_MEDIA_CONSTRAINTS, isCaptureCancel, streamFrameSource } from './stream-source.ts';
+import { createOverlayPublisher, type ChannelFactory } from './overlay-channel.ts';
+import type { PlatformOverlay } from './types.ts';
+
+/** 오버레이 창(T15): 창은 main이 띄우고, 내용은 같은 출처 BroadcastChannel로 보낸다 */
+function electronOverlay(
+  overlay: NonNullable<DesktopBridge['overlay']>,
+  channel?: ChannelFactory,
+): PlatformOverlay {
+  let publisher: ReturnType<typeof createOverlayPublisher> | null = null;
+  return {
+    open: (page, opts = {}) => overlay.open(page, !!opts.clickThrough),
+    close: () => overlay.close(),
+    setClickThrough: (on) => overlay.setClickThrough(on),
+    onState: (cb) => {
+      void overlay.state().then(cb, () => undefined);
+      return overlay.onState(cb);
+    },
+    publish(page, data) {
+      publisher ??= createOverlayPublisher(channel);
+      publisher.publish(page, data);
+    },
+  };
+}
 
 /** 데스크톱 창 캡처: main이 창 목록과 허락을 맡고, 렌더러는 getDisplayMedia로 스트림을 받는다. */
 function electronCapture(bridge: DesktopBridge): PlatformCapture {
@@ -34,11 +57,15 @@ function electronCapture(bridge: DesktopBridge): PlatformCapture {
 
 /**
  * 데스크톱(Electron) 렌더러 쪽 구현. 실제 일은 preload의 `window.umaDesktop` 다리를 거쳐 main이 한다.
- * autoUpdate는 설치본에서만 켠다(T17). screenCapture는 게임 창 캡처(T04). overlayWindow는 T15가 더한다.
+ * autoUpdate는 설치본에서만 켠다(T17). screenCapture는 게임 창 캡처(T04). overlayWindow는 오버레이 창(T15).
  */
-export function createElectronPlatform(bridge: DesktopBridge): Platform {
+export function createElectronPlatform(
+  bridge: DesktopBridge,
+  opts: { overlayChannel?: ChannelFactory } = {},
+): Platform {
   const caps: Capability[] = ['notifications', 'backupFolder', 'folderWatch'];
   if (bridge.capture) caps.push('screenCapture');
+  if (bridge.overlay) caps.push('overlayWindow');
   if (bridge.packaged) caps.push('autoUpdate');
   return {
     kind: 'desktop',
@@ -86,6 +113,7 @@ export function createElectronPlatform(bridge: DesktopBridge): Platform {
         }
       : {}),
     ...(bridge.capture ? { capture: electronCapture(bridge) } : {}),
+    ...(bridge.overlay ? { overlay: electronOverlay(bridge.overlay, opts.overlayChannel) } : {}),
     folders: {
       get: () => bridge.folders.get(),
       choose: (kind) => bridge.folders.choose(kind),

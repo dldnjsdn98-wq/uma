@@ -1,0 +1,168 @@
+/* 배치만(색·글꼴·모서리는 @uma/ui 토큰과 컴포넌트) */
+.training-page,
+.training-stack {
+  display: grid;
+  gap: var(--uma-space-4);
+}
+.training-bar,
+.training-cell,
+.training-bar__switch,
+.training-stepper,
+.training-head__deck,
+.training-head__supports,
+.training-owner,
+.training-choice__label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--uma-space-2);
+}
+.training-spacer {
+  flex: 1;
+}
+.training-head {
+  display: grid;
+  gap: var(--uma-space-3);
+}
+.training-head__trainee,
+.training-owner,
+.training-slot,
+.training-source {
+  cursor: pointer;
+  text-align: left;
+}
+.training-owner {
+  width: 100%;
+}
+.training-rows {
+  display: grid;
+  gap: var(--uma-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.training-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--uma-space-2);
+  padding: var(--uma-space-1) 0;
+}
+.training-row__main {
+  flex: 1;
+  min-width: 0;
+}
+.training-choice {
+  display: grid;
+  gap: var(--uma-space-1);
+  padding: var(--uma-space-2) 0;
+}
+.training-goal {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--uma-space-3);
+}
+.training-form {
+  display: grid;
+  gap: var(--uma-space-2);
+}
+.training-form__row {
+  display: grid;
+  grid-template-columns: 6em 1fr;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
+.training-deck {
+  display: grid;
+  gap: var(--uma-space-4);
+}
+.training-deck__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--uma-space-6);
+}
+.training-deck__group {
+  display: grid;
+  gap: var(--uma-space-2);
+  justify-items: start;
+}
+.training-deck__slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--uma-space-2);
+}
+.training-slot {
+  display: grid;
+  justify-items: center;
+  gap: var(--uma-space-1);
+}
+.training-slot--active {
+  opacity: 0.7;
+}
+.training-deck__picker {
+  display: grid;
+  gap: var(--uma-space-2);
+}
+.training-sources {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--uma-space-3);
+}
+.training-source {
+  display: grid;
+  gap: var(--uma-space-2);
+}
+.training-source img,
+.training-source__blank {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+}
+
+/* 오버레이 창 */
+.training-overlay {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100vh;
+}
+.training-overlay__head {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-2);
+  padding: var(--uma-space-2) var(--uma-space-3);
+  -webkit-app-region: drag;
+  user-select: none;
+}
+.training-overlay__head button {
+  -webkit-app-region: no-drag;
+}
+.training-overlay__body {
+  display: grid;
+  align-content: start;
+  gap: var(--uma-space-3);
+  padding: 0 var(--uma-space-3) var(--uma-space-3);
+  overflow-y: auto;
+}
+.training-overlay__turn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--uma-space-2);
+}
+.training-overlay__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--uma-space-3);
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+/* 행·칸 전체를 누르는 버튼: 브라우저 기본 버튼 모양 제거(모양은 안의 컴포넌트가 낸다) */
+.training-head__trainee,
+.training-owner,
+.training-slot {
+  padding: 0;
+  border: 0; /* uma-style-ok: 브라우저 기본 버튼 테두리 제거 */
+  background: none; /* uma-style-ok: 브라우저 기본 버튼 바탕 제거 */
+  color: inherit; /* uma-style-ok: 글자색은 바깥을 따른다 */
+  font: inherit; /* uma-style-ok: 글꼴은 바깥을 따른다 */
+}

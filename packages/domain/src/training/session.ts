@@ -1,0 +1,422 @@
+/**
+ * 육성 세션 상태(TRN-01~06): **이벤트 소싱**. 인식 결과와 사용자 수정을 모두 기록(entry)으로 남기고,
+ * 상태는 기록을 처음부터 다시 접어서(replay) 만든다. 그래서 인식이 늦거나 틀려도 기록을 고치면(거절·수정)
+ * 언제든 같은 상태로 돌아온다.
+ *
+ * 규칙
+ * - 모든 기록은 key를 가진다. 같은 key의 자동 기록이 다시 오면 **갱신**이다(표가 더 모인 인식 결과):
+ *   처음 자리(순서)는 그대로 두고 내용만 바꾼다.
+ * - `reject`는 key로 자동 기록을 무시한다(오인식). 다시 살리려면 `restore`.
+ * - 힌트 Lv = 가장 최근의 절대값(스킬 화면에서 본 Lv·사용자 지정) + 그 뒤에 오른 단계 합.
+ * - 이벤트 발생 체크는 기록 순서대로: 자동 인식은 켜고, 사용자 표시는 켜거나 끈다.
+ * - OCR 원문은 기록에 그대로 두고, id 대조는 상태 계산 때 대조표(ctx)로 한다(데이터가 늦게 와도 다시 계산).
+ */
+import { matchEventTitle, type EventIndex, type SkillDictionary } from './catalog.ts';
+import {
+  parseHintText,
+  parseMood,
+  parseTrainingDate,
+  STAT_KEYS,
+  type Mood,
+  type StatValues,
+} from './text.ts';
+
+/** 덱(TRN-01). id는 카탈로그 id(카드·서포트), 모르면 null */
+export interface TrainingDeck {
+  scenario: string | null;
+  trainee: string | null;
+  /** 서포트 6칸 */
+  supports: (string | null)[];
+  /** 부모 2칸(카드 id) */
+  parents: (string | null)[];
+}
+
+export const EMPTY_DECK: TrainingDeck = {
+  scenario: null,
+  trainee: null,
+  supports: [null, null, null, null, null, null],
+  parents: [null, null],
+};
+
+export interface FactorRead {
+  name: string | null;
+  stars: 1 | 2 | 3 | null;
+  color: 'blue' | 'red' | 'green' | 'white' | null;
+  conflict: boolean;
+}
+
+/** 기록 하나. auto = 화면 인식, 나머지는 사용자 */
+export type TrainingEntryBody =
+  // ── 자동(화면 인식) ──
+  | {
+      kind: 'hud';
+      dateText: string | null;
+      turnsLeft: number | null;
+      stats: StatValues;
+      skillPt: number | null;
+      moodText: string | null;
+      energy: number | null;
+    }
+  | { kind: 'event'; title: string | null; choices: readonly string[] }
+  | { kind: 'hint'; text: string | null }
+  | { kind: 'skill-seen'; name: string | null; hintLv: number | null; cost: number | null }
+  | { kind: 'deck-seen'; deck: Partial<TrainingDeck> }
+  | ({ kind: 'factor' } & FactorRead)
+  // ── 사용자 ──
+  | { kind: 'deck'; deck: Partial<TrainingDeck> }
+  | { kind: 'reject'; target: string }
+  | { kind: 'restore'; target: string }
+  /** 힌트 Lv 지정(0 = 표에서 뺌) */
+  | { kind: 'set-hint'; skillId: string; hintLv: number }
+  /** 이벤트 발생 표시 켜기·끄기 */
+  | { kind: 'mark-event'; eventId: string; seen: boolean }
+  /** 자동 이벤트 기록의 대조 결과를 고침(null = 대조 안 함) */
+  | { kind: 'assign-event'; target: string; eventId: string | null }
+  /** 힌트 기록의 스킬을 고침 */
+  | { kind: 'assign-hint'; target: string; skillId: string | null }
+  /** 그 턴의 값 고치기(빈 칸은 그대로) */
+  | {
+      kind: 'set-turn';
+      turn: number;
+      stats?: StatValues;
+      skillPt?: number | null;
+      mood?: Mood | null;
+    }
+  | { kind: 'end' };
+
+export type TrainingEntry = TrainingEntryBody & {
+  /** 기록 순번(세션 안에서 증가) */
+  seq: number;
+  /** 같은 key의 자동 기록은 갱신 */
+  key: string;
+  /** 시각(ms) */
+  at: number;
+};
+
+export const AUTO_KINDS: ReadonlySet<TrainingEntryBody['kind']> = new Set([
+  'hud',
+  'event',
+  'hint',
+  'skill-seen',
+  'deck-seen',
+  'factor',
+]);
+
+export const isAuto = (e: Pick<TrainingEntry, 'kind'>): boolean => AUTO_KINDS.has(e.kind);
+
+export interface TurnSnapshot {
+  turn: number;
+  /** 시기 원문 */
+  dateText: string | null;
+  turnsLeft: number | null;
+  stats: (number | null)[];
+  skillPt: number | null;
+  mood: Mood | null;
+  energy: number | null;
+  at: number;
+  /** 사용자가 고친 칸이 있으면 true */
+  edited: boolean;
+}
+
+export interface HintState {
+  skillId: string;
+  hintLv: number;
+  /** 힌트를 준 이벤트 id(아는 것만) */
+  sources: string[];
+  /** 애매한 대조(사용자 확인 필요) */
+  uncertain: boolean;
+  /** 사용자가 Lv를 지정했으면 true */
+  manual: boolean;
+}
+
+/** 대조하지 못한 인식 기록(확인 필요) */
+export interface Unresolved {
+  key: string;
+  kind: 'event' | 'hint' | 'skill-seen';
+  text: string;
+  at: number;
+}
+
+export interface SeenEvent {
+  eventId: string;
+  at: number;
+  /** 자동 기록 key(사용자 표시면 null) */
+  key: string | null;
+}
+
+export interface CurrentEvent {
+  key: string;
+  eventId: string | null;
+  title: string | null;
+  choices: readonly string[];
+  at: number;
+}
+
+export interface TrainingState {
+  deck: TrainingDeck;
+  /** 턴 순 */
+  turns: TurnSnapshot[];
+  /** 스킬 id → 힌트 */
+  hints: Record<string, HintState>;
+  /** 이벤트 id → 발생 */
+  seen: Record<string, SeenEvent>;
+  current: CurrentEvent | null;
+  factors: (FactorRead & { key: string })[];
+  unresolved: Unresolved[];
+  /** 무시한(거절한) 자동 기록 key */
+  rejected: string[];
+  ended: boolean;
+}
+
+export interface TrainingContext {
+  events?: EventIndex | null;
+  skills?: SkillDictionary | null;
+}
+
+/** 같은 key 자동 기록은 처음 자리에 최신 내용으로(갱신), 사용자 기록은 그대로 */
+export function compactLog(entries: readonly TrainingEntry[]): TrainingEntry[] {
+  const pos = new Map<string, number>();
+  const out: TrainingEntry[] = [];
+  for (const e of [...entries].sort((a, b) => a.seq - b.seq)) {
+    if (isAuto(e)) {
+      const i = pos.get(e.key);
+      if (i !== undefined) {
+        out[i] = { ...e, seq: out[i]!.seq };
+        continue;
+      }
+      pos.set(e.key, out.length);
+    }
+    out.push(e);
+  }
+  return out;
+}
+
+const STAT_MAX = 2000;
+const cleanStat = (v: number | null | undefined) =>
+  v != null && Number.isFinite(v) && v > 0 && v <= STAT_MAX ? Math.round(v) : null;
+
+/** 기록 → 상태(처음부터 다시 접기) */
+export function replay(
+  entries: readonly TrainingEntry[],
+  ctx: TrainingContext = {},
+): TrainingState {
+  const log = compactLog(entries);
+  // 거절·복원: key별 마지막 사용자 판단
+  const rejected = new Set<string>();
+  for (const e of log) {
+    if (e.kind === 'reject') rejected.add(e.target);
+    else if (e.kind === 'restore') rejected.delete(e.target);
+  }
+  const eventAssign = new Map<string, string | null>();
+  const hintAssign = new Map<string, string | null>();
+  for (const e of log) {
+    if (e.kind === 'assign-event') eventAssign.set(e.target, e.eventId);
+    if (e.kind === 'assign-hint') hintAssign.set(e.target, e.skillId);
+  }
+
+  const deck: TrainingDeck = {
+    ...EMPTY_DECK,
+    supports: [...EMPTY_DECK.supports],
+    parents: [...EMPTY_DECK.parents],
+  };
+  const turns = new Map<number, TurnSnapshot>();
+  const hints = new Map<string, HintState>();
+  const seen = new Map<string, SeenEvent>();
+  const unresolved: Unresolved[] = [];
+  const factors = new Map<string, FactorRead & { key: string }>();
+  let current: CurrentEvent | null = null;
+  let ended = false;
+  let lastTurn: number | null = null;
+
+  const mergeDeck = (d: Partial<TrainingDeck>, fillOnly: boolean) => {
+    const put = <T>(cur: T | null, v: T | null | undefined) =>
+      v === undefined ? cur : fillOnly && cur != null ? cur : (v ?? cur);
+    deck.scenario = put(deck.scenario, d.scenario);
+    deck.trainee = put(deck.trainee, d.trainee);
+    d.supports?.forEach((v, i) => {
+      if (i < 6) deck.supports[i] = put(deck.supports[i] ?? null, v);
+    });
+    d.parents?.forEach((v, i) => {
+      if (i < 2) deck.parents[i] = put(deck.parents[i] ?? null, v);
+    });
+  };
+
+  const hint = (skillId: string) => {
+    let h = hints.get(skillId);
+    if (!h) {
+      h = { skillId, hintLv: 0, sources: [], uncertain: false, manual: false };
+      hints.set(skillId, h);
+    }
+    return h;
+  };
+
+  for (const e of log) {
+    if (isAuto(e) && rejected.has(e.key)) continue;
+    switch (e.kind) {
+      case 'hud': {
+        const date = parseTrainingDate(e.dateText, lastTurn);
+        const turn: number | null = date?.turn ?? lastTurn;
+        if (turn == null) break;
+        lastTurn = turn;
+        const prev = turns.get(turn);
+        const stats = STAT_KEYS.map((_, i) => cleanStat(e.stats[i]) ?? prev?.stats[i] ?? null);
+        turns.set(turn, {
+          turn,
+          dateText: e.dateText ?? prev?.dateText ?? null,
+          turnsLeft: e.turnsLeft ?? prev?.turnsLeft ?? null,
+          stats: prev?.edited ? prev.stats.map((v, i) => v ?? stats[i]!) : stats,
+          skillPt:
+            prev?.edited && prev.skillPt != null
+              ? prev.skillPt
+              : (e.skillPt ?? prev?.skillPt ?? null),
+          mood: parseMood(e.moodText) ?? prev?.mood ?? null,
+          energy: e.energy ?? prev?.energy ?? null,
+          at: e.at,
+          edited: prev?.edited ?? false,
+        });
+        break;
+      }
+      case 'set-turn': {
+        const prev = turns.get(e.turn);
+        const base: TurnSnapshot = prev ?? {
+          turn: e.turn,
+          dateText: null,
+          turnsLeft: null,
+          stats: [null, null, null, null, null],
+          skillPt: null,
+          mood: null,
+          energy: null,
+          at: e.at,
+          edited: false,
+        };
+        turns.set(e.turn, {
+          ...base,
+          stats: e.stats
+            ? STAT_KEYS.map((_, i) => cleanStat(e.stats![i]) ?? base.stats[i] ?? null)
+            : base.stats,
+          skillPt: e.skillPt !== undefined ? e.skillPt : base.skillPt,
+          mood: e.mood !== undefined ? e.mood : base.mood,
+          edited: true,
+        });
+        break;
+      }
+      case 'event': {
+        let eventId: string | null = null;
+        if (eventAssign.has(e.key)) eventId = eventAssign.get(e.key)!;
+        else if (ctx.events) {
+          const cands = matchEventTitle(ctx.events, e.title);
+          // 같은 제목(연속 이벤트 단계)이면 아직 안 본 가장 이른 단계, 같은 기록이 이미 본 것이면 그것
+          const pick =
+            cands.find((c) => seen.get(c.id)?.key === e.key) ??
+            [...cands]
+              .sort(
+                (a, b) =>
+                  (ctx.events!.byId(a.id)!.event.step ?? 0) -
+                  (ctx.events!.byId(b.id)!.event.step ?? 0),
+              )
+              .find((c) => !seen.has(c.id)) ??
+            cands[0];
+          eventId = pick?.id ?? null;
+        }
+        current = { key: e.key, eventId, title: e.title, choices: e.choices, at: e.at };
+        if (eventId) {
+          if (!seen.has(eventId)) seen.set(eventId, { eventId, at: e.at, key: e.key });
+        } else if (e.title) unresolved.push({ key: e.key, kind: 'event', text: e.title, at: e.at });
+        break;
+      }
+      case 'mark-event':
+        if (e.seen) seen.set(e.eventId, { eventId: e.eventId, at: e.at, key: null });
+        else seen.delete(e.eventId);
+        break;
+      case 'hint': {
+        const parsed = parseHintText(e.text);
+        let skillId: string | null = null;
+        let uncertain = false;
+        if (hintAssign.has(e.key)) skillId = hintAssign.get(e.key)!;
+        else if (parsed && ctx.skills) {
+          const m = ctx.skills.match(parsed.name);
+          skillId = m?.skill.id ?? null;
+          uncertain = !!m && (m.ambiguous || m.score < 0.85);
+        }
+        if (!skillId) {
+          if (e.text) unresolved.push({ key: e.key, kind: 'hint', text: e.text, at: e.at });
+          break;
+        }
+        const h = hint(skillId);
+        h.hintLv = Math.min(5, h.hintLv + (parsed?.delta ?? 1));
+        h.uncertain ||= uncertain;
+        if (current?.eventId && !h.sources.includes(current.eventId))
+          h.sources.push(current.eventId);
+        break;
+      }
+      case 'skill-seen': {
+        if (!e.name || e.hintLv == null) break;
+        const m = ctx.skills?.match(e.name);
+        if (!m) {
+          unresolved.push({ key: e.key, kind: 'skill-seen', text: e.name, at: e.at });
+          break;
+        }
+        const h = hint(m.skill.id);
+        h.hintLv = Math.min(5, Math.max(0, e.hintLv));
+        h.uncertain = m.ambiguous || m.score < 0.85;
+        break;
+      }
+      case 'set-hint': {
+        const h = hint(e.skillId);
+        h.hintLv = Math.min(5, Math.max(0, Math.round(e.hintLv)));
+        h.manual = true;
+        h.uncertain = false;
+        break;
+      }
+      case 'deck-seen':
+        mergeDeck(e.deck, true);
+        break;
+      case 'deck':
+        mergeDeck(e.deck, false);
+        break;
+      case 'factor':
+        factors.set(e.key, {
+          key: e.key,
+          name: e.name,
+          stars: e.stars,
+          color: e.color,
+          conflict: e.conflict,
+        });
+        break;
+      case 'end':
+        ended = true;
+        break;
+      default:
+        break;
+    }
+  }
+
+  return {
+    deck,
+    turns: [...turns.values()].sort((a, b) => a.turn - b.turn),
+    hints: Object.fromEntries([...hints].filter(([, h]) => h.hintLv > 0)),
+    seen: Object.fromEntries(seen),
+    current,
+    factors: [...factors.values()],
+    unresolved: unresolved.filter((u) => !rejected.has(u.key)),
+    rejected: [...rejected],
+    ended,
+  };
+}
+
+/** 기록을 하나 더한 상태(= replay(log + entry)). 기록 배열과 상태를 함께 돌려준다 */
+export function reduce(
+  log: readonly TrainingEntry[],
+  entry: TrainingEntry,
+  ctx: TrainingContext = {},
+): { log: TrainingEntry[]; state: TrainingState } {
+  const next = compactLog([...log, entry]);
+  return { log: next, state: replay(next, ctx) };
+}
+
+/** 다음 기록 순번 */
+export const nextSeq = (log: readonly TrainingEntry[]): number =>
+  log.reduce((m, e) => Math.max(m, e.seq), 0) + 1;
+
+/** 마지막 턴 스냅숏(현재 상황) */
+export const latestTurn = (s: TrainingState): TurnSnapshot | null => s.turns.at(-1) ?? null;

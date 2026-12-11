@@ -3,7 +3,14 @@
  * preload(apps/desktop/src/preload)와 렌더러 구현(electron.ts)이 같이 쓰는 계약이다.
  * Node·Electron 객체는 넘기지 않고 직렬화 가능한 값만 주고받는다.
  */
-import type { AppFolderKind, AppFolders, UpdateChannel, UpdateStatus } from './types.ts';
+import type {
+  AppFolderKind,
+  AppFolders,
+  OverlayPage,
+  OverlayState,
+  UpdateChannel,
+  UpdateStatus,
+} from './types.ts';
 import type { CaptureSourceInfo } from '@uma/schema/capture';
 
 export interface BridgeFileFilter {
@@ -70,6 +77,18 @@ export interface DesktopBridge {
   folderWatch: {
     start(onFiles: (files: BridgeWatchedFile[]) => void): () => void;
   };
+  /**
+   * 오버레이 창(T15). main이 테두리 없는 항상 위 창을 하나만 띄운다(위치·크기는 desktop-config.json에 기억).
+   * 없으면(이전 preload) 오버레이 능력을 켜지 않는다.
+   */
+  overlay?: {
+    open(page: OverlayPage, clickThrough: boolean): Promise<boolean>;
+    close(): Promise<void>;
+    setClickThrough(on: boolean): Promise<void>;
+    state(): Promise<OverlayState>;
+    /** main이 보내는 상태 변경 */
+    onState(cb: (s: OverlayState) => void): () => void;
+  };
 }
 
 export { BACKUP_FOLDER_UNSET } from './backup-folder-error.ts';
@@ -103,6 +122,12 @@ export const IPC = {
   folderWatchStop: 'uma:folder-watch:stop',
   /** main → 렌더러 새 파일 알림 */
   folderWatchFiles: 'uma:folder-watch:files',
+  overlayOpen: 'uma:overlay:open',
+  overlayClose: 'uma:overlay:close',
+  overlayClickThrough: 'uma:overlay:click-through',
+  overlayState: 'uma:overlay:state',
+  /** main → 렌더러 오버레이 상태 알림 */
+  overlayChanged: 'uma:overlay:changed',
 } as const;
 
 /** main이 preload에 앱 정보를 넘기는 명령줄 인자(sandbox preload는 app을 못 쓴다) */

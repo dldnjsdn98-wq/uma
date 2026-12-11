@@ -1,0 +1,177 @@
+/**
+ * 육성 화면 글자 해석(TRN-02·03): HUD 시기·의욕·힌트 문구, OCR 원문 대조용 비슷함.
+ * 한국 서버 문구 기준. 게임 문구가 바뀌면 이 파일의 표만 고친다.
+ */
+import { normalizeText } from '@uma/core';
+
+export const STAT_KEYS = ['speed', 'stamina', 'power', 'guts', 'wit'] as const;
+export type StatName = (typeof STAT_KEYS)[number];
+
+/** 스피드·스태미나·파워·근성·지능 순. 모르면 null */
+export type StatValues = readonly (number | null)[];
+
+export const MOODS = ['worst', 'bad', 'normal', 'good', 'best'] as const;
+export type Mood = (typeof MOODS)[number];
+
+/** 의욕 표시 문구(한국 서버). 긴 것부터 대조한다(절호조 ⊃ 호조) */
+export const MOOD_LABELS: Readonly<Record<Mood, string>> = {
+  best: '절호조',
+  good: '호조',
+  normal: '보통',
+  bad: '부조',
+  worst: '절부조',
+};
+
+/** 육성 시기. turn은 1~72(3년 × 12개월 × 전반·후반), 파이널즈는 73~ */
+export interface TrainingDate {
+  year: 1 | 2 | 3 | 4;
+  month: number;
+  half: 0 | 1;
+  turn: number;
+}
+
+export const YEAR_LABELS = ['주니어', '클래식', '시니어', '파이널즈'] as const;
+
+/** 편집 거리 */
+export function editDistance(a: string, b: string): number {
+  if (a === b) return 0;
+  const m = a.length;
+  const n = b.length;
+  if (!m) return n;
+  if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++)
+      cur[j] = Math.min(
+        prev[j]! + 1,
+        cur[j - 1]! + 1,
+        prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+    prev = cur;
+  }
+  return prev[n]!;
+}
+
+/** 대조 키: NFKC·공백·기호 제거, 원문자·단계 표시(①·(1)·1회차) 제거 */
+export function textKey(s: string): string {
+  return normalizeText(
+    s
+      .replace(/[①-⑳]/g, '')
+      .replace(/\(\d\)|\d+회차/g, '')
+      // 가운뎃점류(・·ㆍ•)와 음표·별 같은 장식 기호
+      .replace(/[·・ㆍ•♪♫☆★]/g, ''),
+  );
+}
+
+/** 한글만 남긴 키(라틴·숫자를 잘못 읽은 제목 대조용) */
+export const hangulKey = (s: string): string => textKey(s).replace(/[^가-힣]/g, '');
+
+/** OCR이 흔히 틀리는 끝 등급 기호를 고친다: "()"·"("·")"·"0" → ○, "@"·"0@"·"©" → ◎ (한글 뒤에서만) */
+export function fixGradeSymbol(s: string): string {
+  return s
+    .replace(/([가-힣])\s*(0?@|©|◎)[.\s]*$/, '$1◎')
+    .replace(/([가-힣])\s*(\(\)|\(.?|\)|[oO0]|◯|○)[.\s]*$/, '$1○')
+    .replace(/([가-힣])\s*[xX×]\s*$/, '$1×');
+}
+
+/** 두 키의 비슷함 0~1. 한쪽이 다른 쪽에 들어 있으면(잘린 제목) 0.85 */
+export function similarity(a: string, b: string): number {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  const sim = 1 - editDistance(a, b) / Math.max(a.length, b.length);
+  const short = a.length < b.length ? a : b;
+  const long = a.length < b.length ? b : a;
+  if (short.length >= 5 && long.includes(short)) return Math.max(sim, 0.85);
+  return sim;
+}
+
+/** "클래식급 4월 후반" → { year: 2, month: 4, half: 1, turn: 32 }. 못 읽으면 null */
+export function parseTrainingDate(
+  text: string | null | undefined,
+  /** 월을 못 읽었을 때 추정에 쓰는 직전 턴 */
+  prevTurn?: number | null,
+): TrainingDate | null {
+  if (!text) return null;
+  const t = text.normalize('NFKC').replace(/\s+/g, '');
+  if (/파이널|finals?/i.test(t)) {
+    const round = /준결승|semi/i.test(t) ? 2 : /결승/.test(t) ? 3 : 1;
+    return { year: 4, month: 0, half: 0, turn: 72 + round };
+  }
+  const yi = YEAR_LABELS.slice(0, 3).findIndex((y) => t.includes(y));
+  const month = /(\d{1,2})월/.exec(t);
+  const half = t.includes('후반') ? 1 : t.includes('전반') ? 0 : null;
+  if (yi < 0 || half === null) return null;
+  const year = (yi + 1) as 1 | 2 | 3;
+  const m = month ? Number(month[1]) : NaN;
+  if (m >= 1 && m <= 12)
+    return { year, month: m, half, turn: (year - 1) * 24 + (m - 1) * 2 + half + 1 };
+  // 월을 잘못 읽음(예: 11월 → 14월): 직전 턴 바로 다음의 같은 전반·후반 턴으로 본다(같은 해 안에서만)
+  if (prevTurn == null) return null;
+  const next = prevTurn + ((prevTurn + 1 - 1) % 2 === half ? 1 : 2);
+  if (Math.floor((next - 1) / 24) !== yi) return null;
+  const mo = Math.floor(((next - 1) % 24) / 2) + 1;
+  return { year, month: mo, half, turn: next };
+}
+
+/** 의욕 원문 → 단계. 못 읽으면 null */
+export function parseMood(text: string | null | undefined): Mood | null {
+  if (!text) return null;
+  const t = textKey(text);
+  if (!t) return null;
+  // 정확히 들어 있는 것 중 가장 긴 것
+  const order: Mood[] = ['best', 'worst', 'good', 'bad', 'normal'];
+  for (const m of order) if (t.includes(textKey(MOOD_LABELS[m]))) return m;
+  let best: Mood | null = null;
+  let bestSim = 0.6;
+  for (const m of order) {
+    const s = similarity(t, textKey(MOOD_LABELS[m]));
+    if (s > bestSim) {
+      best = m;
+      bestSim = s;
+    }
+  }
+  return best;
+}
+
+/** 힌트 문구 해석 결과 */
+export interface HintText {
+  /** 스킬 이름 원문(정리 후) */
+  name: string;
+  /** 오른 단계(표시가 없으면 1) */
+  delta: number;
+}
+
+/**
+ * 힌트 획득 문구 → 스킬 이름과 오른 단계.
+ * "외장 탱크의 힌트 Lv이 올랐다!", "『외장 탱크』 힌트 LV+2", "외장 탱크 힌트 레벨 2 상승"
+ */
+export function parseHintText(text: string | null | undefined): HintText | null {
+  if (!text) return null;
+  const t = text.normalize('NFKC').replace(/\s+/g, ' ').trim();
+  const at = t.search(/힌트/);
+  if (at <= 0) return null;
+  const name = t
+    .slice(0, at)
+    .replace(/[『』「」"'“”<>《》[\]]/g, '')
+    .replace(/\s*의\s*$/, '')
+    .trim();
+  if (normalizeText(name).length < 2) return null;
+  const rest = t.slice(at);
+  const plus = /\+\s*(\d)/.exec(rest) ?? /(\d)\s*(?:단계|레벨)?\s*(?:상승|올)/.exec(rest);
+  const delta = plus ? Math.min(5, Math.max(1, Number(plus[1]))) : 1;
+  return { name, delta };
+}
+
+/** OCR 숫자 원문 → 정수(흔한 오인식 O→0, l→1 보정). 범위 밖이면 null */
+export function parseNumber(text: string | null | undefined, max = 9999): number | null {
+  if (!text) return null;
+  const t = text
+    .normalize('NFKC')
+    .replace(/[oO]/g, '0')
+    .replace(/[lI|]/g, '1')
+    .replace(/[^\d]/g, '');
+  if (!t) return null;
+  const n = Number(t);
+  return Number.isFinite(n) && n >= 0 && n <= max ? n : null;
+}

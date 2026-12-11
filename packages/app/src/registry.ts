@@ -14,6 +14,7 @@ import deck from '@uma/feature-deck';
 import planner from '@uma/feature-planner';
 import skillBudget from '@uma/feature-skill-budget';
 import guides from '@uma/feature-guides';
+import training from '@uma/feature-training';
 
 /**
  * 기능 등록표. 새 기능은 여기에 한 줄 추가하면 메뉴·라우트·저장소·intent·백업이 붙는다.
@@ -34,5 +35,6 @@ export const registry: readonly FeatureModule[] = [
   planner,
   guides,
   future,
+  training,
   skillBudget,
 ];

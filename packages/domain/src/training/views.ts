@@ -1,0 +1,164 @@
+/**
+ * 상태 → 표시용 계산(TRN-02~04): 카드별 남은 이벤트, 힌트 표, 턴 타임라인(행동 추정), 목표 비중 대비 진행.
+ */
+import {
+  discountedCost,
+  eventHints,
+  type EventIndex,
+  type EventOwner,
+  type IndexedEvent,
+  type SkillDictionary,
+} from './catalog.ts';
+import type { HintState, TrainingState, TurnSnapshot } from './session.ts';
+import { STAT_KEYS, type StatName } from './text.ts';
+
+export interface RemainingEvent {
+  id: string;
+  nameKo: string;
+  step: number | null;
+  seen: boolean;
+  hints: { skillId: string | null; name: string }[];
+}
+
+export interface OwnerEvents {
+  owner: EventOwner;
+  events: RemainingEvent[];
+  total: number;
+  remaining: number;
+  /** 아직 안 본 이벤트가 주는 힌트 스킬 id */
+  remainingHintSkills: string[];
+}
+
+/** 소유자(덱 칸·육성마·공통)별 이벤트 목록과 남은 수 */
+export function remainingEvents(state: TrainingState, index: EventIndex): OwnerEvents[] {
+  return index.owners.map(({ owner, events }) => {
+    const list = events.map((e: IndexedEvent) => ({
+      id: e.event.id,
+      nameKo: e.event.nameKo,
+      step: e.event.step,
+      seen: !!state.seen[e.event.id],
+      hints: eventHints(e.event),
+    }));
+    const left = list.filter((e) => !e.seen);
+    return {
+      owner,
+      events: list,
+      total: list.length,
+      remaining: left.length,
+      remainingHintSkills: [
+        ...new Set(
+          left.flatMap((e) => e.hints.map((h) => h.skillId).filter((x): x is string => !!x)),
+        ),
+      ],
+    };
+  });
+}
+
+export interface HintRow {
+  skillId: string;
+  name: string;
+  hintLv: number;
+  baseCost: number | null;
+  cost: number | null;
+  uncertain: boolean;
+  manual: boolean;
+  sources: string[];
+}
+
+/** 힌트 표(할인 반영 비용). 정렬은 화면이 정한다(목표 등급 등) */
+export function hintRows(state: TrainingState, skills: SkillDictionary | null): HintRow[] {
+  return Object.values(state.hints).map((h: HintState) => {
+    const s = skills?.byId(h.skillId);
+    const base = s?.cost ?? null;
+    return {
+      skillId: h.skillId,
+      name: s?.name ?? h.skillId,
+      hintLv: h.hintLv,
+      baseCost: base,
+      cost: discountedCost(base, h.hintLv),
+      uncertain: h.uncertain,
+      manual: h.manual,
+      sources: h.sources,
+    };
+  });
+}
+
+/** 구입장으로 보낼 힌트(skillBudget.importCandidates payload의 hints) */
+export const hintsForBudget = (state: TrainingState): { skillId: string; hintLv: number }[] =>
+  Object.values(state.hints)
+    .filter((h) => h.hintLv > 0)
+    .map((h) => ({ skillId: h.skillId, hintLv: h.hintLv }));
+
+export type TurnAction = { kind: 'train'; stat: StatName } | { kind: 'rest' } | { kind: 'unknown' };
+
+export interface TimelineRow extends TurnSnapshot {
+  /** 직전 기록 턴 대비 스탯 변화(모르면 null) */
+  delta: (number | null)[];
+  /** 화면 변화로 추정한 행동(직전 턴 → 이 턴) */
+  action: TurnAction | null;
+}
+
+/** 스탯 변화로 행동 추정: 한 스탯이 가장 크게(5 이상) 오르면 그 훈련, 스탯이 그대로고 체력이 오르면 휴식 */
+export function inferAction(prev: TurnSnapshot, cur: TurnSnapshot): TurnAction {
+  const d = STAT_KEYS.map((_, i) => {
+    const a = prev.stats[i];
+    const b = cur.stats[i];
+    return a != null && b != null ? b - a : null;
+  });
+  const known = d.filter((x): x is number => x !== null);
+  if (!known.length) return { kind: 'unknown' };
+  const max = Math.max(...known);
+  const at = d.indexOf(max);
+  const second = [...known].sort((a, b) => b - a)[1] ?? -Infinity;
+  if (max >= 5 && max > second) return { kind: 'train', stat: STAT_KEYS[at]! };
+  if (max <= 0 && prev.energy != null && cur.energy != null && cur.energy - prev.energy >= 15)
+    return { kind: 'rest' };
+  return { kind: 'unknown' };
+}
+
+export function timeline(state: TrainingState): TimelineRow[] {
+  return state.turns.map((t, i) => {
+    const prev = i > 0 ? state.turns[i - 1]! : null;
+    return {
+      ...t,
+      delta: STAT_KEYS.map((_, k) => {
+        const a = prev?.stats[k];
+        const b = t.stats[k];
+        return a != null && b != null ? b - a : null;
+      }),
+      action: prev ? inferAction(prev, t) : null,
+    };
+  });
+}
+
+export interface StatProgress {
+  stat: StatName;
+  value: number | null;
+  /** 지금 합계 중 이 스탯 몫 0~1 */
+  share: number | null;
+  /** 목표 비중 0~1 */
+  target: number;
+  /** 같은 합계를 목표 비중대로 나눴을 때 값 */
+  targetValue: number | null;
+}
+
+/** 목표 스탯 비중(GOAL-02 statProfile.weights) 대비 지금 스탯 분포 */
+export function statProgress(
+  stats: readonly (number | null)[],
+  weights: Readonly<Record<StatName, number>>,
+): StatProgress[] {
+  const known = stats.every((v) => v != null);
+  const total = known ? (stats as number[]).reduce((a, b) => a + b, 0) : null;
+  const wsum = STAT_KEYS.reduce((a, k) => a + (weights[k] ?? 0), 0) || 1;
+  return STAT_KEYS.map((stat, i) => {
+    const value = stats[i] ?? null;
+    const target = (weights[stat] ?? 0) / wsum;
+    return {
+      stat,
+      value,
+      share: total && value != null ? value / total : null,
+      target,
+      targetValue: total != null ? Math.round(total * target) : null,
+    };
+  });
+}

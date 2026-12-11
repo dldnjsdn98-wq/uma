@@ -16,6 +16,7 @@
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
     "@uma/app": "workspace:*",
+    "@uma/feature-training": "workspace:*",
     "@uma/platform": "workspace:*",
     "@uma/schema": "workspace:*",
     "@uma/tool-vite-static": "workspace:*",

@@ -4,6 +4,7 @@
  */
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import type { AndroidBridge, AndroidEncodedFrame, AndroidOverlayState } from '@uma/platform';
+import { parseCssColor } from './css-color.ts';
 
 type EndReason = 'stopped' | 'ended' | 'error';
 
@@ -42,12 +43,13 @@ interface DevicePlugin {
   openAppSettings(): Promise<void>;
   saveFile(req: { name: string; mime: string; data: string }): Promise<{ saved: boolean }>;
   notify(req: { title: string; body?: string }): Promise<{ shown: boolean }>;
+  setSystemBars(req: { color: string; dark: boolean }): Promise<void>;
 }
 
 const ScreenCapture = registerPlugin<ScreenCapturePlugin>('ScreenCapture');
 const Overlay = registerPlugin<OverlayPlugin>('Overlay');
 const NativeOcr = registerPlugin<NativeOcrPlugin>('NativeOcr');
-const Device = registerPlugin<DevicePlugin>('Device');
+const Device = registerPlugin<DevicePlugin>('UmaDevice');
 
 /** Capacitor 리스너(Promise 핸들)를 동기 해제 함수로 */
 function listen<T>(
@@ -120,4 +122,29 @@ export async function createNativeBridge(): Promise<AndroidBridge> {
       notify: async (req) => (await Device.notify(req)).shown,
     },
   };
+}
+
+/**
+ * 시스템 막대(상단바·하단 내비게이션 바) 뒤 색을 지금 화면 배경(body)에 맞춘다.
+ * 테마·밝기 전환을 따라가도록 html·body의 속성 변화와 시스템 다크 모드 변화를 지켜본다.
+ */
+export function syncSystemBars(): void {
+  let last = '';
+  const apply = () => {
+    const c = parseCssColor(getComputedStyle(document.body).backgroundColor);
+    if (!c) return;
+    const dark = c.luminance < 0.5;
+    const key = `${c.hex}:${dark}`;
+    if (key === last) return;
+    last = key;
+    void Device.setSystemBars({ color: c.hex, dark }).catch(() => {
+      last = ''; // 실패하면 다음 변화 때 다시 시도
+    });
+  };
+  apply();
+  const mo = new MutationObserver(() => requestAnimationFrame(apply));
+  mo.observe(document.documentElement, { attributes: true, childList: true, subtree: false });
+  mo.observe(document.head, { childList: true, subtree: true, characterData: true });
+  mo.observe(document.body, { attributes: true });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', apply);
 }
