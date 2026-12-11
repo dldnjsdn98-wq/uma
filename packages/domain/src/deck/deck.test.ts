@@ -13,6 +13,8 @@ import {
   fixedSkillValues,
   goalSkillValues,
   DECK_CORE,
+  UPPER_SHARE,
+  upperShareFor,
   LEGACY_WEIGHTS,
   mainDeckWarnings,
   supportSkills,
@@ -335,7 +337,39 @@ describe('goalSkillValues', () => {
       upper: (id) => (id === 'white' ? ['gold'] : []),
     });
     expect(v.map((s) => s.id)).toEqual(['white']);
-    expect(v[0]!.value).toBeCloseTo(20 * DECK_CORE.upperShare * DECK_CORE.boost);
+    expect(v[0]!.value).toBeCloseTo(20 * UPPER_SHARE * DECK_CORE.boost);
+  });
+
+  it('넘기는 비율 함수를 주면 그 값을 쓰고, 핵심 기준을 바꿀 수 있다', () => {
+    const gold = profile([valuation('gold', 20), valuation('white', 1), valuation('x', 5)]);
+    const v = goalSkillValues(gold, (id) => id !== 'gold', {
+      upper: (id) => (id === 'white' ? ['gold'] : []),
+      upperShare: () => 0.25,
+      core: { ratio: 0.9, top: 1 },
+    });
+    // white = 20 × 0.25 = 5 → 최고 5, 0.9 기준·1개라 id 순으로 white만 핵심
+    expect(v.find((s) => s.id === 'white')).toMatchObject({ core: true });
+    expect(v.find((s) => s.id === 'x')).toMatchObject({ core: false, value: 5 });
+  });
+
+  it('수완가(스킬 Pt 할인)면 금색 구입 비용 비율만큼 더 넘긴다', () => {
+    const index = buildSkillIndex(
+      file([
+        skillItem('w', { cost: 170, versions: ['g'] }),
+        skillItem('g', { rarity: 2, cost: 180, versions: ['w'], factorEligible: false }),
+      ]),
+    );
+    expect(upperShareFor(index, 0)('w', 'g')).toBe(UPPER_SHARE);
+    // 힌트 Lv1: 할인 없음 floor(180×0.9)+floor(170×0.9)=315, 수완가 floor(180×0.8)+floor(170×0.8)=280
+    expect(upperShareFor(index, 10)('w', 'g')).toBeCloseTo((UPPER_SHARE * 315) / 280);
+    // 비용을 모르면 기본값
+    const unknown = buildSkillIndex(
+      file([
+        skillItem('w', { versions: ['g'] }),
+        skillItem('g', { rarity: 2, cost: null, versions: ['w'] }),
+      ]),
+    );
+    expect(upperShareFor(unknown, 10)('w', 'g')).toBe(UPPER_SHARE);
   });
 });
 

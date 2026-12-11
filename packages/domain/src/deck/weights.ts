@@ -88,48 +88,69 @@ export const GOAL_DUPLICATE = LEGACY_WEIGHTS.duplicate;
 /**
  * 덱의 '핵심' 대상. 목표 프로필의 핵심 등급은 전체 스킬 상위라 대부분 금색(흰 인자 대상 아님)이다.
  * 그래서 흰 인자로 남길 수 있는 스킬 안에서 다시 정한다: 최고 점수 × ratio 이상, 최대 top개.
- * 금색 스킬 가치의 upperShare만큼은 그 하위(흰 인자 대상) 스킬에 넘긴다(하위 힌트가 상위 구입의 선행).
- * 핵심 대상은 가치에 boost를 곱해 덱이 먼저 덮게 한다.
+ * 핵심 대상은 가치를 √(가치 × 최고 점수)로 고르게 한 뒤 boost를 곱해 덱이 먼저 덮게 한다. ratio·top은 확보율 리포트로 정했다(T07 결정 기록).
  */
-export const DECK_CORE = { ratio: 0.5, top: 15, boost: 4, upperShare: 0.5 } as const;
+export const DECK_CORE = { ratio: 0.2, top: 40, boost: 4 } as const;
+
+/**
+ * 금색(상위) 스킬 가치 중 하위 흰 스킬에 넘기는 기본 비율(수완가 없음).
+ * 하위 흰 인자의 힌트는 상위 구입의 선행 조건이라 상위 가치의 일부를 하위가 갖는다.
+ * 수완가처럼 스킬 Pt 할인이 있으면 design.ts의 upperShareFor가 구입 비용 비율만큼 올린다.
+ */
+export const UPPER_SHARE = 0.5;
 
 export interface GoalDeckSkill extends DeckSkill {
   /** 덱 핵심 대상(확보 리포트 대상) */
   core: boolean;
 }
 
+export interface GoalValueOptions extends GoalOverrides {
+  /** 흰 스킬 id → 그 상위(금색 등) 스킬 id */
+  upper?: (id: string) => readonly string[];
+  /** 상위 가치 중 하위 흰 스킬에 넘기는 비율. 기본 UPPER_SHARE */
+  upperShare?: (lowerId: string, upperId: string) => number;
+  /** 덱 핵심 대상 기준(기본 DECK_CORE) */
+  core?: { ratio: number; top: number };
+}
+
 /**
  * 목표 프로필 → 덱 스킬 가치. 적합하고 얻을 수 있는 흰 인자 대상만.
- * 가치 = max(프로필 점수, 상위 스킬 점수 × upperShare), 핵심 대상 ×boost.
+ * 가치 = max(프로필 점수, 상위 스킬 점수 × 넘기는 비율), 핵심 대상은 √(가치 × 최고) × boost.
  * 필수 등급(사용자·공략)과 덮어쓰기 필수는 must(핵심 대상에도 포함).
  */
 export function goalSkillValues(
   profile: GoalProfile,
   eligible: (id: string) => boolean,
-  o: GoalOverrides & { upper?: (id: string) => readonly string[] } = {},
+  o: GoalValueOptions = {},
 ): GoalDeckSkill[] {
   const scoreOf = new Map(
     profile.skills.map((v) => [v.skillId, v.suitable && v.obtainable ? v.score : 0]),
   );
+  const share = o.upperShare ?? (() => UPPER_SHARE);
+  const { ratio, top: topN } = o.core ?? DECK_CORE;
   const rows = profile.skills.flatMap((v) => {
     if (o.excluded?.has(v.skillId) || !eligible(v.skillId) || !v.suitable) return [];
     const must = v.grade === 'required' || !!o.required?.has(v.skillId);
     if (!v.obtainable && !must) return [];
-    const inherited = Math.max(0, ...(o.upper?.(v.skillId) ?? []).map((u) => scoreOf.get(u) ?? 0));
-    return [{ v, must, base: Math.max(v.score, inherited * DECK_CORE.upperShare) }];
+    const inherited = Math.max(
+      0,
+      ...(o.upper?.(v.skillId) ?? []).map((u) => (scoreOf.get(u) ?? 0) * share(v.skillId, u)),
+    );
+    return [{ v, must, base: Math.max(v.score, inherited) }];
   });
   const top = Math.max(0, ...rows.map((r) => r.base));
   const core = new Set(
     rows
-      .filter((r) => r.base > 0 && r.base >= top * DECK_CORE.ratio)
+      .filter((r) => r.base > 0 && r.base >= top * ratio)
       .sort((a, b) => b.base - a.base || a.v.skillId.localeCompare(b.v.skillId))
-      .slice(0, DECK_CORE.top)
+      .slice(0, topN)
       .map((r) => r.v.skillId),
   );
   return rows.flatMap(({ v, must, base }) => {
     let value = base;
     if (o.bookmarked?.has(v.skillId)) value = Math.max(value, top * BOOKMARK_FLOOR);
-    if (core.has(v.skillId)) value *= DECK_CORE.boost;
+    // 핵심 대상은 √(가치 × 최고)로 차이를 줄인다: 순서는 지키되 대상을 고르게 덮는다(대상을 넓힌 뒤 확보율로 정함)
+    if (core.has(v.skillId)) value = Math.sqrt(value * top) * DECK_CORE.boost;
     if (o.duplicate?.has(v.skillId) && !must) value *= GOAL_DUPLICATE;
     return value > 0 || must
       ? [

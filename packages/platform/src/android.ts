@@ -12,6 +12,12 @@ import {
 } from './types.ts';
 import { acceptAttr, pickFiles } from './web.ts';
 
+/**
+ * 안드로이드 '폰 준비'(권한·캡처 점검·버블 띄우기) 화면 주소(해시). 앱 진입점이 공용 라우터보다 먼저 가로챈다.
+ * 설정 화면에서 `location.hash = ANDROID_SETUP_HASH`로 연다(T19).
+ */
+export const ANDROID_SETUP_HASH = '#/android-setup';
+
 /** 폰 캡처 기본값: 세로 720px 폭, 초당 2장, 변화 없으면 건너뜀(2초마다 한 장은 보냄) */
 export const ANDROID_CAPTURE_DEFAULTS: Required<AndroidCaptureStartOptions> = {
   maxWidth: 720,
