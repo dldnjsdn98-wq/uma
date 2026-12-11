@@ -8,10 +8,12 @@ import type {
   GuideFile,
   GuideGroup,
   GuideRunner,
+  GuideSkillCategory,
   GuideSkillRef,
   GuideStats,
 } from '@uma/schema/data';
-import type { Goal } from '@uma/schema/goal';
+import type { Goal, GoalProfile } from '@uma/schema/goal';
+import { intersectSpans, phaseSpans, spanLength } from '../goal/index.ts';
 
 /** 화면에 보이는 공략 한 칸: 주자 공략, 또는 주자 한정 없는 각질 공략(그룹) */
 export interface GuideItem {
@@ -76,11 +78,53 @@ export interface GuideTargets {
   prioritizedSkillIds: string[];
   /** 'guide' = 공략이 우선순위를 정함, 'lists' = 스킬 목록 순서로 만든 값 */
   prioritySource: 'guide' | 'lists';
+  /**
+   * 목표 프로필이 없어 펼치지 못한 분류 참조("초반 가속"·"힐 스킬"). 프로필을 넘기면 빈 배열.
+   * 이 분류의 스킬은 prioritizedSkillIds에 빠져 있다
+   */
+  pendingCategories: GuideSkillCategory[];
 }
 
-const ids = (list: readonly GuideSkillRef[]) => [
-  ...new Set(list.flatMap((s) => (s.id == null ? [] : [s.id]))),
-];
+/** 분류 참조 하나를 펼칠 때 넣는 스킬 수(목표 프로필 순위가 높은 것부터) */
+export const CATEGORY_LIMIT = 3;
+
+/**
+ * 분류 참조를 목표 프로필의 스킬로 펼친다(프로필 순서 = 적합·점수 높은 순, 적합한 스킬만).
+ * - heal: 분류가 회복(recovery)
+ * - early-accel: 분류가 가속(acceleration)이고 발동 구간이 초반(0~1/6)과 겹침
+ */
+export function expandCategory(
+  category: GuideSkillCategory,
+  profile: Pick<GoalProfile, 'skills' | 'course'>,
+  limit = CATEGORY_LIMIT,
+): string[] {
+  const early = phaseSpans(profile.course.distance).filter((p) => p.id === 0);
+  const hit = profile.skills.filter((v) => {
+    if (!v.suitable) return false;
+    if (category === 'heal') return v.category === 'recovery';
+    return v.category === 'acceleration' && spanLength(intersectSpans(v.zones, early)) > 0;
+  });
+  return hit.slice(0, limit).map((v) => v.skillId);
+}
+
+/**
+ * 스킬 참조 목록 → 스킬 id(순서 유지, 중복 없음). 분류 참조는 profile이 있으면 그 자리에 펼치고,
+ * 없으면 건너뛰고 pending에 적는다. id 없는 이름은 뺀다.
+ */
+export function expandSkillRefs(
+  list: readonly GuideSkillRef[],
+  profile?: Pick<GoalProfile, 'skills' | 'course'> | null,
+): { ids: string[]; pending: GuideSkillCategory[] } {
+  const out = new Set<string>();
+  const pending = new Set<GuideSkillCategory>();
+  for (const r of list) {
+    if (r.category) {
+      if (profile) for (const id of expandCategory(r.category, profile)) out.add(id);
+      else pending.add(r.category);
+    } else if (r.id != null) out.add(r.id);
+  }
+  return { ids: [...out], pending: [...pending] };
+}
 
 function mergeStats(
   group: GuideStats | null,
@@ -91,21 +135,32 @@ function mergeStats(
   return out;
 }
 
-/** 공략 칸 하나의 목표 값(주자 값이 그룹 값을 덮음) */
-export function itemTargets(item: GuideItem): GuideTargets {
+/**
+ * 공략 칸 하나의 목표 값(주자 값이 그룹 값을 덮음).
+ * options.profile(목표 프로필)을 주면 우선순위의 분류 참조("초반 가속"·"힐 스킬")를 실제 스킬로 펼친다.
+ */
+export interface GuideTargetsOptions {
+  /** 목표 프로필. 주면 우선순위의 분류 참조를 실제 스킬로 펼친다 */
+  profile?: Pick<GoalProfile, 'skills' | 'course'> | null;
+}
+
+export function itemTargets(item: GuideItem, { profile }: GuideTargetsOptions = {}): GuideTargets {
   const g = item.group;
   const r = item.runner;
   const custom = r?.priority.length ? r.priority : g.priority;
+  const prioritized = expandSkillRefs(
+    custom.length ? custom : [...g.required, ...g.recommended, ...g.conditional],
+    profile,
+  );
   return {
     guideKey: item.guide.key,
     itemId: item.id,
     stats: mergeStats(g.stats, r?.stats ?? null),
     staminaCut: r?.staminaCut ?? g.staminaCut,
     accelMin: r?.accelMin ?? g.accelMin,
-    prioritizedSkillIds: custom.length
-      ? ids(custom)
-      : ids([...g.required, ...g.recommended, ...g.conditional]),
+    prioritizedSkillIds: prioritized.ids,
     prioritySource: custom.length ? 'guide' : 'lists',
+    pendingCategories: prioritized.pending,
   };
 }
 
@@ -128,6 +183,7 @@ export function hasTargets(t: GuideTargets): boolean {
 export function guideTargetsFor(
   guides: readonly GuideFile[],
   goal: Pick<Goal, 'target' | 'pace' | 'runnerCardId'>,
+  options: GuideTargetsOptions = {},
 ): GuideTargets | null {
   if (goal.target.kind !== 'competition') return null;
   const eventId = goal.target.competitionId;
@@ -141,7 +197,7 @@ export function guideTargetsFor(
     // 다른 주자 칸은 주자 값을 빼고 그룹 값만 쓴다
     ...items.filter((i) => i.runner != null && i.runner.cardId !== runner).map(groupOnly),
   ];
-  const all = ordered.map(itemTargets);
+  const all = ordered.map((i) => itemTargets(i, options));
   return all.find(hasTargets) ?? all[0] ?? null;
 }
 
