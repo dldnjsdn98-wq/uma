@@ -66,7 +66,7 @@ export function convertLegacyCampaign(raw: any): GuideInput {
     };
   });
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     key: `${raw.event}/campaign`,
     eventId: String(raw.event),
     kind: 'campaign',
@@ -120,7 +120,7 @@ export function convertLegacyRevision(raw: any): GuideInput {
   if (runnerIds.length)
     throw new Error('개정 공략: 주자 한정 변환은 아직 없음(주자 이름이 원본에 없음)');
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     key: `${s.event}/revision-${String(raw.id).replace(/^\D+-/, '')}`,
     eventId: String(s.event),
     kind: 'revision',
@@ -211,9 +211,13 @@ export function checkGuide(g: GuideFile, refs: GuideRefs): string[] {
   };
   for (const gr of g.groups) {
     const where = `그룹 ${gr.id}`;
-    [...gr.required, ...gr.recommended, ...gr.conditional, ...gr.parentSkills].forEach((s) =>
-      skill(s, where),
-    );
+    [
+      ...gr.required,
+      ...gr.recommended,
+      ...gr.conditional,
+      ...gr.parentSkills,
+      ...gr.priority,
+    ].forEach((s) => skill(s, where));
     presets(gr.presets, where);
   }
   const seen = new Set<string>();
@@ -223,6 +227,7 @@ export function checkGuide(g: GuideFile, refs: GuideRefs): string[] {
     if (seen.has(r.cardId)) errors.push(`${at}: 주자 ${r.cardId}가 두 번`);
     seen.add(r.cardId);
     presets(r.presets, where);
+    r.priority.forEach((s) => skill(s, where));
   }
   g.factorSupports.forEach((id) => support(id, '인자작 서포트'));
   for (const x of g.inherited) {
