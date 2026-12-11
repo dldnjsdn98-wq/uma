@@ -54,6 +54,7 @@ export const m = {
     stats: '능력치',
     unique: '고유·시나리오',
   } satisfies Record<ScorePart, string>,
+  statsFromGuide: '능력치(공략)',
   scoreHelp: '목표 스킬 인자 × 별, 적인자, 청인자, 고유 인자를 분야별 상한으로 합친 0~100 점수',
   missingAptitude: '맞는 적인자 없음',
   editor: {

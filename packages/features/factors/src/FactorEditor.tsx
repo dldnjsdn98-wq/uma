@@ -42,7 +42,7 @@ import { MAX_PIXELS, autoCrop, cropForRecognize, imagesFromClipboard } from './i
 import { m } from './messages.ts';
 import { scoreIndividual } from './model.ts';
 import { RecognizeError, recognizeFactorImages } from './recognize/recognize.ts';
-import { catalog, deps, draftVersion, ensureCatalog } from './state.ts';
+import { catalog, deps, draftVersion, ensureCatalog, guideStatsFor } from './state.ts';
 import { EDIT_OWNER, prefsStore } from './store.ts';
 import { STATUS_TONE, ScoreBreakdown } from './view.tsx';
 import { Thumb } from './Thumb.tsx';
@@ -151,9 +151,11 @@ function Editor({
     [],
   );
 
+  // 공략은 늦게 읽힐 수 있어 렌더에서 읽는다(시그널 구독 → 읽히면 다시 계산)
+  const guideStats = guideStatsFor(profile);
   const scored = useMemo(
-    () => (cat ? scoreIndividual(ind, cat, profile, prefs.value.value.criteria) : null),
-    [ind, cat, profile, prefs.value.value.criteria],
+    () => (cat ? scoreIndividual(ind, cat, profile, prefs.value.value.criteria, guideStats) : null),
+    [ind, cat, profile, prefs.value.value.criteria, guideStats],
   );
 
   // ── 사진 ─────────────────────────────────────────

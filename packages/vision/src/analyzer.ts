@@ -17,7 +17,8 @@ import { cropRgba, resizeRgba, type Rect, type RgbaImage } from './image.ts';
 import { readLimitBreak, readLimitBreakNear, type LimitBreakRead } from './limit-break.ts';
 import type { FeatureMatcher, MatchParams, OrbTemplateView } from './orb.ts';
 import { binarizeFactorName, findFactorCards, type FactorCardHit } from './factor.ts';
-import { classifyScreen, detectGameArea, normRect, selectProfile } from './screen.ts';
+import { classifyScreen, detectGameArea, normRect } from './screen.ts';
+import { applyCalibration, calibrateLayout, resolveProfile, type Calibration } from './layout.ts';
 import { estimateScroll, scrollSample, type ScrollEstimate } from './track.ts';
 import type { GrayImage } from './image.ts';
 
@@ -72,8 +73,11 @@ export interface FrameAnalyzer {
   /** 썸네일 등: 영역을 잘라 폭 maxWidth 이하로 */
   crop(id: number, rect: Rect, maxWidth?: number): Promise<RgbaImage>;
   release(id: number): void;
-  /** 직전 프레임 기억(스크롤 기준)을 지운다(세션 시작) */
-  reset(): void;
+  /**
+   * 직전 프레임 기억(스크롤 기준)을 지운다(세션 시작). `keepCalibration`이면 위치 보정값은 남긴다
+   * (같은 소스를 일시정지했다 재개할 때).
+   */
+  reset(opts?: { keepCalibration?: boolean }): void;
 }
 
 export interface AnalyzerDeps {
@@ -102,6 +106,8 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
   const frames = new Map<number, RgbaImage>();
   /** 프레임별 확대 배율(게임 영역 폭 기준, 1 이상) */
   const upscale = new Map<number, number>();
+  /** 위치 보정값(소스 동안 재사용) */
+  const calibration = new Map<string, Calibration | null>();
   let nextId = 1;
   let prev: {
     kind: ScreenKind;
@@ -137,7 +143,7 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
         layout: ScreenLayout | null;
       } | null = null;
       for (const area of candidates) {
-        const profile = selectProfile(opts.profiles, area.width, area.height);
+        const profile = resolveProfile(opts.profiles, area.width, area.height);
         const c = classifyScreen(pixels, area, profile);
         const cand = { area, profile, ...c };
         if (c.kind !== 'other') {
@@ -146,7 +152,19 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
         }
         if (!pick || (!pick.profile && profile)) pick = cand;
       }
-      const { area, profile, kind, layout } = pick!;
+      const { area, profile, kind } = pick!;
+      // 위치 보정(기준 띠): 한 번 맞춘 값은 같은 소스(같은 영역 크기·프로필·화면 종류) 동안 재사용
+      let layout = pick!.layout;
+      if (layout?.landmarks?.length) {
+        const key = `${area.width}x${area.height}|${profile?.id}|${kind}|${profile?.screens.indexOf(layout)}`;
+        let cal = calibration.get(key);
+        if (cal === undefined) {
+          cal = calibrateLayout(pixels, area, layout);
+          // 못 찾으면 다음 프레임에서 다시 시도(null은 기억하지 않음)
+          if (cal) calibration.set(key, cal);
+        }
+        if (cal) layout = applyCalibration(layout, cal);
+      }
       upscale.set(id, Math.min(3, Math.max(1, MIN_GAME_WIDTH / area.width)));
       const list = layout?.list
         ? clampRect(normRect(layout.list, area), pixels.width, pixels.height)
@@ -221,10 +239,11 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
       frames.delete(id);
       upscale.delete(id);
     },
-    reset() {
+    reset(o) {
       prev = null;
       frames.clear();
       upscale.clear();
+      if (!o?.keepCalibration) calibration.clear();
     },
   };
 }
