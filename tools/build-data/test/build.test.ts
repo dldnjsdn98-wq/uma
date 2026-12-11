@@ -41,3 +41,26 @@ describe('build-data', () => {
     }
   });
 });
+
+describe('추정일 경과 경고', () => {
+  it('예상일이 7일 이상 지났는데 krDate가 없는 항목만 나열한다', async () => {
+    const { staleEstimates } = await import('../src/build');
+    const d = (krDate: string | null, krEstimated: string | null) => ({
+      krDate,
+      krEstimated,
+      jpDate: null,
+    });
+    const out = staleEstimates(
+      {
+        card: [
+          { id: 'a', dates: d(null, '2026-12-04') }, // 7일 지남 → 경고
+          { id: 'b', dates: d(null, '2026-12-05') }, // 6일 → 아직
+          { id: 'c', dates: d('2026-11-01', null) }, // 확정
+        ],
+        competition: [{ id: 'cm1', dates: d(null, '2026-01-01') }],
+      },
+      '2026-12-11',
+    );
+    expect(out).toEqual(['card a(예상 2026-12-04)', 'competition cm1(예상 2026-01-01)']);
+  });
+});
