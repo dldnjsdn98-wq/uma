@@ -8,6 +8,7 @@ import {
   guideTargetsFor,
   hasTargets,
   itemTargets,
+  presetMainDeck,
   type GuideTargets,
 } from './index.ts';
 
@@ -230,5 +231,36 @@ describe('분류 참조(초반 가속·힐 스킬) 펼치기', () => {
     const item = guideItems([g])[0]!;
     const viaMap = [item].map(itemTargets as (i: typeof item, n: unknown) => GuideTargets)[0]!;
     expect(viaMap.pendingCategories).toEqual(['heal']);
+  });
+});
+
+describe('presetMainDeck(GDE-03: 덱이 비면 첫 본육성 편성)', () => {
+  const cards = ['1', '2', '3', '4', '5', '6'];
+  const has = (ids: string[]) => (id: string) => ids.includes(id);
+  it('모두 보유면 그대로', () => {
+    expect(presetMainDeck({ cards, rental: null }, () => true)).toEqual({
+      slots: cards,
+      missing: [],
+    });
+    expect(presetMainDeck({ cards, rental: '2' }, () => true).slots).toEqual([
+      '1',
+      '3',
+      '4',
+      '5',
+      '6',
+      '2',
+    ]);
+  });
+  it('미보유가 있으면 보유 카드 먼저, 빈 칸, 첫 미보유만 대여 칸', () => {
+    expect(presetMainDeck({ cards, rental: null }, has(['1', '3', '6']))).toEqual({
+      slots: ['1', '3', '6', null, null, '2'],
+      missing: ['4', '5'],
+    });
+  });
+  it('대여 카드가 정해져 있으면 그 카드를 대여 칸에', () => {
+    expect(presetMainDeck({ cards, rental: '5' }, has(['1', '2']))).toEqual({
+      slots: ['1', '2', null, null, null, '5'],
+      missing: ['3', '4', '6'],
+    });
   });
 });

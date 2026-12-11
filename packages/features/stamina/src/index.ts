@@ -7,7 +7,7 @@ import { pendingGoalFill } from './state.ts';
 import { staminaStore } from './store.ts';
 
 /**
- * 온존 계산(GOAL-05): 코스·각질·스탯·적성·컨디션·회복·디버프로 지구력 온존 회피와 완주 여유를 본다.
+ * 온존 계산(GOAL-06): 코스·각질·스탯·적성·컨디션·회복·디버프로 지구력 온존 회피와 완주 여유를 본다.
  * 계산은 `@uma/domain/goal`의 simulateStamina. 목표는 `@uma/feature-goal/selectors`로만 읽는다.
  */
 export default defineFeature({

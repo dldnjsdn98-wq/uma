@@ -3,8 +3,11 @@ import { assetUrl } from '@uma/assets';
 import { EMPTY_DECK, type TrainingDeck } from '@uma/domain/training';
 import { ASSET_BASE } from '@uma/runtime';
 import { Button, Dialog, Field, ImageCard, Picker, Select } from '@uma/ui';
+import { deckSelection } from '@uma/feature-deck/selectors';
+import { plannerTrainings } from '@uma/feature-planner/selectors';
 import { catalog } from './data.ts';
 import { m } from './messages.ts';
+import { applySource, sourceOptions } from './sources.ts';
 
 type Slot = { kind: 'trainee' } | { kind: 'support'; i: number } | { kind: 'parent'; i: number };
 
@@ -16,7 +19,7 @@ const clone = (d: TrainingDeck): TrainingDeck => ({
 
 /**
  * 육성 시작·덱 고치기(TRN-01): 시나리오·육성마·서포트 6장·부모 2명. 자동 인식(시작 확인 화면)은 빈 칸만 채운다.
- * 인자작 덱(T07)·가계도(T09)에서 불러오기는 그 기능이 공개 selector를 내면 붙인다.
+ * [불러오기]: 인자작 덱 기능(T07)의 본육성 덱·인자작 덱, 가계도(T09) 초안의 육성 단계(공개 selector로 읽는다).
  */
 export function DeckDialog({
   open,
@@ -56,6 +59,23 @@ export function DeckDialog({
         })),
     };
   }, [view]);
+
+  const sources = sourceOptions(deckSelection.value, plannerTrainings.value);
+  const cardName = (id: string | null) =>
+    id ? (view?.card(id)?.display.name ?? m.unknownCard) : '';
+  const sourceLabel = (o: (typeof sources)[number]) => {
+    if (o.kind === 'main') return m.deck.fromMain;
+    if (o.kind === 'factor')
+      return o.trainee ? `${m.deck.fromFactor} · ${cardName(o.trainee)}` : m.deck.fromFactor;
+    const parents = (o.parents ?? []).filter(Boolean).map(cardName).join(', ');
+    return `${m.deck.fromPlan} · ${m.deck.depth[o.depth ?? 0] ?? ''} ${cardName(o.trainee)}${parents ? ` (${parents})` : ''}`;
+  };
+  const load = (value: string) => {
+    const o = sources.find((x) => x.value === value);
+    if (!o) return;
+    setDeck((d) => applySource(d, o.source, deckSelection.value, plannerTrainings.value));
+    setSlot(null);
+  };
 
   const set = (id: string | null) => {
     if (!slot) return;
@@ -103,6 +123,21 @@ export function DeckDialog({
       }
     >
       <div class="training-deck">
+        {sources.length > 0 && (
+          <Field label={m.deck.load} help={m.deck.loadHelp}>
+            {(id) => (
+              <Select
+                id={id}
+                value=""
+                onChange={load}
+                options={[
+                  { value: '', label: m.deck.loadPick },
+                  ...sources.map((o) => ({ value: o.value, label: sourceLabel(o) })),
+                ]}
+              />
+            )}
+          </Field>
+        )}
         <Field label={m.deck.scenario}>
           {(id) => (
             <Select
