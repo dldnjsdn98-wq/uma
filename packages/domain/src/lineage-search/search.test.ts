@@ -1,0 +1,200 @@
+import { describe, expect, it } from 'vitest';
+import { makeWorld } from '../lineage/fixture.test-util.ts';
+import { fillDraft, individualKey } from '../lineage/index.ts';
+import {
+  AFFINITY_ONLY,
+  buildObjective,
+  candidateBatch,
+  OBJECTIVE_PRESETS,
+  preciseSearch,
+  resolveRequired,
+  runToEnd,
+  searchPlans,
+  toIndividualSource,
+  type SearchInput,
+} from './index.ts';
+
+const race = { surface: 'turf' as const, distance: 2400, pace: '2' as const };
+const { cards, affinity } = makeWorld(18);
+const owned = new Set(cards.slice(0, 14).map((c) => c.id));
+const base: SearchInput = {
+  runner: cards[0]!,
+  cards,
+  isOwned: (id) => owned.has(id),
+  affinity,
+  race,
+  output: 'middle',
+};
+
+describe('빠른 탐색', () => {
+  it('성립 후보와 점수', () => {
+    const out = searchPlans(base);
+    expect(out.error).toBeNull();
+    expect(out.alternatives.length).toBeGreaterThan(0);
+    const a = out.alternatives[0]!;
+    expect(a.score.complete).toBe(true);
+    expect(a.plan.checks.every((c) => c.passed)).toBe(true);
+    // 점수 내림차순
+    const s = out.alternatives.map((x) => x.score.base);
+    expect([...s].sort((x, y) => y - x)).toEqual(s);
+  });
+  it('위치 고정은 지킨다', () => {
+    const draft = fillDraft([], 'middle').map((n) =>
+      n.index === 2 ? { ...n, cardId: cards[5]!.id, mode: 'exact' as const } : n,
+    );
+    const out = searchPlans({ ...base, draft });
+    expect(out.alternatives[0]!.slots[2]).toBe(cards[5]!.id);
+  });
+  it('필수 계승기: 배치 실패는 코드로', () => {
+    const catalog = [
+      { id: '900001', originalIds: ['100001'], name: '계승기', cards: [cards[0]!.id] },
+    ];
+    const r = resolveRequired(['900001'], [], catalog, () => true);
+    expect('groups' in r).toBe(true);
+    if ('groups' in r)
+      expect(searchPlans({ ...base, required: r.groups }).error?.code).toBe('required-unplaceable');
+    expect(
+      resolveRequired(['1', '2', '3', '4', '5', '6', '7'], [], catalog, () => true),
+    ).toMatchObject({ error: { code: 'required-too-many' } });
+  });
+  it('중단 요청', () => {
+    expect(searchPlans({ ...base, shouldStop: () => true }).error?.code).toBe('interrupted');
+  });
+});
+
+describe('정밀 탐색', () => {
+  it('초기 결과보다 나빠지지 않고 끝나면 범위 내 최고점', () => {
+    let t = 0;
+    const events: string[] = [];
+    const out = runToEnd(
+      preciseSearch(base, { budgetMs: 60_000, now: () => (t += 0.01) }),
+      (e) => e && events.push(e.phase),
+    );
+    expect(events[0]).toBe('initial');
+    const fast = searchPlans(base).alternatives[0]!.score.base;
+    expect(out.alternatives[0]!.score.base).toBeGreaterThanOrEqual(fast);
+    expect(out.preciseScope.completed).toBe(true);
+    expect(out.preciseScope.optimalWithinScope).toBe(true);
+  });
+  it('취소하면 마지막 최고 결과 유지', () => {
+    let calls = 0;
+    const out = runToEnd(
+      preciseSearch(base, { budgetMs: 60_000, now: () => 0, cancelled: () => ++calls > 50 }),
+    );
+    expect(out.preciseScope.stopped).toBe('cancelled');
+    expect(out.preciseScope.completed).toBe(false);
+  });
+  it('시간 예산', () => {
+    let t = 0;
+    const out = runToEnd(preciseSearch(base, { budgetMs: 5, now: () => (t += 1) }));
+    expect(out.preciseScope.stopped).toBe('time-limit');
+  });
+});
+
+describe('실제 개체와 목표 목적 함수', () => {
+  const ind = toIndividualSource(
+    {
+      id: 'ind1',
+      name: '내 개체',
+      complete: true,
+      images: [],
+      composite: null,
+      imageSettings: { crop: { top: 0, bottom: 0, left: 0, right: 0 }, columns: 1 },
+      source: 'manual',
+      cardId: cards[3]!.id,
+      memo: '',
+      createdAt: '',
+      updatedAt: '',
+      factors: [
+        { id: 'a', name: '중거리', stars: 3, reviewed: true, sources: [] },
+        { id: 'b', name: '중거리', stars: 2, reviewed: true, sources: [] },
+        { id: 'c', name: '선행', stars: 1, reviewed: true, sources: [] },
+      ],
+    } as never,
+    null,
+  )!;
+  it('개체 변환: 적인자·본인 추정', () => {
+    expect(ind.factors.length).toBe(3);
+    expect(ind.own).toEqual({ type: 'middle', stars: 3 });
+  });
+  it('새 육성 감점이 크면 실제 개체를 부모로 쓰고 그 아래 칸은 비운다', () => {
+    const objective = buildObjective({
+      weights: { ...OBJECTIVE_PRESETS.balanced, newTraining: 30 },
+      runner: cards[0]!,
+      race,
+      output: 'middle',
+      targets: [],
+      isOwned: base.isOwned,
+    });
+    const out = searchPlans({ ...base, individuals: [ind], objective });
+    const a = out.alternatives[0]!;
+    const slot = a.slots.indexOf(individualKey('ind1'));
+    expect([1, 2]).toContain(slot);
+    expect(a.slots[slot * 2 + 1]).toBe('');
+    expect(a.objective!.parts.newTrainings).toBeLessThan(6);
+  });
+  it('상성만(가중치 0)은 목적 함수 없음과 같은 점수', () => {
+    const objective = buildObjective({
+      weights: AFFINITY_ONLY,
+      runner: cards[0]!,
+      race,
+      output: 'middle',
+      targets: [],
+      isOwned: base.isOwned,
+    });
+    expect(searchPlans({ ...base, objective }).alternatives[0]!.score.base).toBe(
+      searchPlans(base).alternatives[0]!.score.base,
+    );
+  });
+  it('스킬 우선: 목표 계승기를 가진 의상을 부모로', () => {
+    const target = cards[9]!;
+    const objective = buildObjective({
+      weights: OBJECTIVE_PRESETS.skill,
+      runner: cards[0]!,
+      race,
+      output: 'middle',
+      isOwned: base.isOwned,
+      targets: [{ id: '9', name: '목표', value: 10, cards: [target.id] }],
+    });
+    const a = searchPlans({ ...base, objective }).alternatives[0]!;
+    expect(a.slots.slice(1, 7)).toContain(target.id);
+    expect(a.objective!.parts.skill).toBeGreaterThan(0);
+  });
+});
+
+describe('후보 기준 재설계', () => {
+  it('후보마다 정밀 탐색 결과', () => {
+    const draft = fillDraft(
+      [
+        {
+          index: 0,
+          instanceId: 'slot-0',
+          cardId: cards[0]!.id,
+          mode: 'auto',
+          factor: null,
+          factorLocked: false,
+        },
+      ],
+      'middle',
+    );
+    let t = 0;
+    const events = [] as string[];
+    const r = runToEnd(
+      candidateBatch(
+        { ...base, runnerFor: (d) => cards.find((c) => c.id === d[0]!.cardId) },
+        draft,
+        1,
+        [cards[4]!.id, cards[5]!.id],
+        null,
+        { now: () => (t += 0.05), candidateBudgetMs: 1000 },
+      ),
+      (e) =>
+        e &&
+        e.kind === 'result' &&
+        e.finished &&
+        events.push(e.cardId + ':' + e.outcome?.alternatives[0]?.slots[1]),
+    );
+    expect(r.complete).toBe(true);
+    expect(events).toEqual([`${cards[4]!.id}:${cards[4]!.id}`, `${cards[5]!.id}:${cards[5]!.id}`]);
+  });
+});

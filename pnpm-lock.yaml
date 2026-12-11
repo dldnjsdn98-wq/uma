@@ -220,6 +220,9 @@ importers:
       '@uma/feature-import':
         specifier: workspace:*
         version: link:../features/import
+      '@uma/feature-planner':
+        specifier: workspace:*
+        version: link:../features/planner
       '@uma/feature-receipts':
         specifier: workspace:*
         version: link:../features/receipts
@@ -646,6 +649,57 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/features/planner:
+    dependencies:
+      '@preact/signals':
+        specifier: ^2.11.4
+        version: 2.12.0(preact@10.29.8)
+      '@uma/assets':
+        specifier: workspace:*
+        version: link:../../assets
+      '@uma/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@uma/data':
+        specifier: workspace:*
+        version: link:../../data
+      '@uma/domain':
+        specifier: workspace:*
+        version: link:../../domain
+      '@uma/feature-collection':
+        specifier: workspace:*
+        version: link:../collection
+      '@uma/feature-factors':
+        specifier: workspace:*
+        version: link:../factors
+      '@uma/feature-goal':
+        specifier: workspace:*
+        version: link:../goal
+      '@uma/feature-shell':
+        specifier: workspace:*
+        version: link:../shell
+      '@uma/runtime':
+        specifier: workspace:*
+        version: link:../../runtime
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../../schema
+      '@uma/storage':
+        specifier: workspace:*
+        version: link:../../storage
+      '@uma/ui':
+        specifier: workspace:*
+        version: link:../../ui
+      '@uma/workers':
+        specifier: workspace:*
+        version: link:../../workers
+      preact:
+        specifier: ^10.29.8
+        version: 10.29.8
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/features/receipts:
     dependencies:
       '@preact/signals':
@@ -1036,6 +1090,9 @@ importers:
       '@uma/core':
         specifier: workspace:*
         version: link:../core
+      '@uma/domain':
+        specifier: workspace:*
+        version: link:../domain
       '@uma/schema':
         specifier: workspace:*
         version: link:../schema

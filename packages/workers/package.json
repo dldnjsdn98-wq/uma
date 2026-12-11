@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./vision": "./src/vision-client.ts",
-    "./ocr": "./src/ocr-service.ts"
+    "./ocr": "./src/ocr-service.ts",
+    "./planner": "./src/planner-client.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
@@ -16,6 +17,7 @@
     "@tesseract.js-data/kor": "1.0.0",
     "@uma/assets": "workspace:*",
     "@uma/core": "workspace:*",
+    "@uma/domain": "workspace:*",
     "@uma/schema": "workspace:*",
     "@uma/vision": "workspace:*",
     "tesseract.js": "7.0.0",

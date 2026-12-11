@@ -1,0 +1,118 @@
+/* 배치만(docs/05 10장): 색·글꼴·px 여백은 @uma/ui가 맡는다 */
+.pln-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-4);
+}
+.pln-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-2);
+}
+.pln-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
+.pln-row--end {
+  margin-left: auto;
+}
+.pln-h {
+  margin: 0;
+}
+.pln-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--uma-space-3);
+}
+.pln-lines {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pln-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
+  padding: var(--uma-space-2) 0;
+}
+.pln-line__end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
+  margin-left: auto;
+}
+.pln-scroll {
+  overflow: auto;
+  max-width: 100%;
+  padding-bottom: var(--uma-space-2);
+}
+.pln-node {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-1);
+  min-width: 9rem;
+  max-width: 12rem;
+}
+.pln-node__head {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-1);
+}
+.pln-node__body {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
+.pln-node__meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-1);
+  min-width: 0;
+}
+.pln-node--blocked {
+  opacity: 0.5;
+}
+.pln-clip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pln-dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--uma-space-1) var(--uma-space-3);
+  margin: 0;
+}
+.pln-dl dd {
+  margin: 0;
+}
+.pln-table {
+  width: 100%;
+}
+.pln-table th,
+.pln-table td {
+  padding: var(--uma-space-1) var(--uma-space-2);
+  text-align: right;
+}
+.pln-table th:first-child,
+.pln-table td:first-child {
+  text-align: left;
+}
+.pln-rental {
+  display: grid;
+  grid-template-columns:
+    minmax(7rem, max-content) minmax(10rem, 2fr) minmax(6rem, 1fr) minmax(5rem, max-content)
+    minmax(8rem, 2fr);
+  align-items: center;
+  gap: var(--uma-space-2);
+}
+.pln-list {
+  max-height: 50vh;
+  overflow: auto;
+}

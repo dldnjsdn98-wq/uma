@@ -12,23 +12,13 @@ import type {
 } from '@uma/schema/goal';
 import type { Pace } from '../race/index.ts';
 
-/** 적성 A(1~8 = G~S) */
-export const GRADE_A = 7;
-
-/** DOM-02: 인자 별 합계 → 적성 상승 단계(1★ +1, 4★ +2, 7★ +3, 10★ +4) */
-export function boostFromStars(stars: number): number {
-  if (stars >= 10) return 4;
-  if (stars >= 7) return 3;
-  if (stars >= 4) return 2;
-  if (stars >= 1) return 1;
-  return 0;
-}
+// 적성·인자 보정 공식은 domain/grades가 단일 출처(T09)
+import { GRADE_A, boostFromStars, startGrade } from '../grades/index.ts';
+export { GRADE_A, boostFromStars };
 
 /** 인자로 올린 적성(인자로는 A까지, 이미 A 이상이면 그대로) */
-export function aptitudeWithFactors(grade: number, stars: number): number {
-  if (grade >= GRADE_A) return grade;
-  return Math.min(GRADE_A, grade + boostFromStars(stars));
-}
+export const aptitudeWithFactors = (grade: number, stars: number): number =>
+  startGrade(grade, stars);
 
 /**
  * 거리·각질 프리셋.
