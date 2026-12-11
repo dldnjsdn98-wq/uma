@@ -16,7 +16,7 @@ export {
   hasTargets,
   STAT_KEYS,
 } from '@uma/domain/guides';
-export type { GuideStatKey, GuideTargets } from '@uma/domain/guides';
+export type { GuideStatKey, GuideTargets, GuideTargetsOptions } from '@uma/domain/guides';
 
 /**
  * 현재 목표에 맞는 공략 값(스탯·온존 컷·가속 개수·스킬 우선순위). 목표가 없거나 계산 중이거나
@@ -28,5 +28,5 @@ export const activeGuideTargets = computed(() => {
   const list = guidesLoaded.value;
   if (!list) requestGuides();
   // 목표 프로필로 분류 참조("초반 가속"·"힐 스킬")를 실제 스킬로 펼친다
-  return list ? guideTargetsFor(list, profile.goal, profile) : null;
+  return list ? guideTargetsFor(list, profile.goal, { profile }) : null;
 });

@@ -8,6 +8,7 @@ import {
   guideTargetsFor,
   hasTargets,
   itemTargets,
+  type GuideTargets,
 } from './index.ts';
 
 const ref = (id: string) => ({ id, name: `s${id}` });
@@ -221,9 +222,13 @@ describe('분류 참조(초반 가속·힐 스킬) 펼치기', () => {
         }),
       ],
     });
-    const t = guideTargetsFor([g], goal('2'), profile)!;
+    const t = guideTargetsFor([g], goal('2'), { profile })!;
     expect(t.prioritizedSkillIds).toEqual(['2', '5', '20']);
     expect(t.pendingCategories).toEqual([]);
     expect(guideTargetsFor([g], goal('2'))!.pendingCategories).toEqual(['heal']);
+    // 두 번째 인자는 옵션 객체: 배열 map의 index가 들어와도 펼치지 않을 뿐 깨지지 않는다
+    const item = guideItems([g])[0]!;
+    const viaMap = [item].map(itemTargets as (i: typeof item, n: unknown) => GuideTargets)[0]!;
+    expect(viaMap.pendingCategories).toEqual(['heal']);
   });
 });

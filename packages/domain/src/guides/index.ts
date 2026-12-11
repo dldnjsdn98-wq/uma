@@ -137,12 +137,14 @@ function mergeStats(
 
 /**
  * 공략 칸 하나의 목표 값(주자 값이 그룹 값을 덮음).
- * profile(목표 프로필)을 주면 우선순위의 분류 참조("초반 가속"·"힐 스킬")를 실제 스킬로 펼친다.
+ * options.profile(목표 프로필)을 주면 우선순위의 분류 참조("초반 가속"·"힐 스킬")를 실제 스킬로 펼친다.
  */
-export function itemTargets(
-  item: GuideItem,
-  profile?: Pick<GoalProfile, 'skills' | 'course'> | null,
-): GuideTargets {
+export interface GuideTargetsOptions {
+  /** 목표 프로필. 주면 우선순위의 분류 참조를 실제 스킬로 펼친다 */
+  profile?: Pick<GoalProfile, 'skills' | 'course'> | null;
+}
+
+export function itemTargets(item: GuideItem, { profile }: GuideTargetsOptions = {}): GuideTargets {
   const g = item.group;
   const r = item.runner;
   const custom = r?.priority.length ? r.priority : g.priority;
@@ -181,8 +183,7 @@ export function hasTargets(t: GuideTargets): boolean {
 export function guideTargetsFor(
   guides: readonly GuideFile[],
   goal: Pick<Goal, 'target' | 'pace' | 'runnerCardId'>,
-  /** 목표 프로필(있으면 분류 참조를 펼침) */
-  profile?: Pick<GoalProfile, 'skills' | 'course'> | null,
+  options: GuideTargetsOptions = {},
 ): GuideTargets | null {
   if (goal.target.kind !== 'competition') return null;
   const eventId = goal.target.competitionId;
@@ -196,7 +197,7 @@ export function guideTargetsFor(
     // 다른 주자 칸은 주자 값을 빼고 그룹 값만 쓴다
     ...items.filter((i) => i.runner != null && i.runner.cardId !== runner).map(groupOnly),
   ];
-  const all = ordered.map((i) => itemTargets(i, profile));
+  const all = ordered.map((i) => itemTargets(i, options));
   return all.find(hasTargets) ?? all[0] ?? null;
 }
 

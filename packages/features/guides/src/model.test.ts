@@ -134,7 +134,7 @@ describe('GuideFile v3: cm39 목표 값(디시 일섭 공략 6084769·6084770·6
   it('모든 공략이 v3로 읽힌다', () => {
     expect(guides.every((g) => g.schemaVersion === 3)).toBe(true);
   });
-  it('각질별 목표 스탯·온존 컷(대도주·도주만 1700), 가속 개수는 원문에 없어 null', () => {
+  it('각질별 목표 스탯·온존 컷(사용자 지정: 도주·선행 1700, 선입·추입 1650), 가속 개수는 원문에 없어 null', () => {
     const row = (id: string) => {
       const x = t(id);
       return [
@@ -149,9 +149,9 @@ describe('GuideFile v3: cm39 목표 값(디시 일섭 공략 6084769·6084770·6
     };
     expect(row('cm39/campaign:100202')).toEqual([1850, 1700, 1600, 1100, 1300, 1700, null]);
     expect(row('cm39/campaign:group-front')).toEqual([1850, 1700, 1600, 1100, 1300, 1700, null]);
-    expect(row('cm39/campaign:113301')).toEqual([1850, 1500, 1700, 1200, 1300, null, null]);
-    expect(row('cm39/campaign:group-stalker')).toEqual([1850, 1400, 1700, 1200, 1300, null, null]);
-    expect(row('cm39/campaign:group-closer')).toEqual([1850, 1500, 1700, 1200, 1300, null, null]);
+    expect(row('cm39/campaign:113301')).toEqual([1850, 1500, 1700, 1200, 1300, 1700, null]);
+    expect(row('cm39/campaign:group-stalker')).toEqual([1850, 1400, 1700, 1200, 1300, 1650, null]);
+    expect(row('cm39/campaign:group-closer')).toEqual([1850, 1500, 1700, 1200, 1300, 1650, null]);
   });
   it('우선순위: 원문 순서, "초반 가속"·"힐 스킬"은 분류 참조(프로필 없으면 pending)', () => {
     const esc = t('cm39/campaign:100202');

@@ -43,7 +43,7 @@ const t = activeGuideTargets.value; // 현재 목표에 맞는 공략 값, 없�
 //   prioritySource: 'guide' | 'lists',
 //   pendingCategories: ('early-accel' | 'heal')[], // 프로필이 없어 못 펼친 분류 참조
 // }
-guideTargetsFor(guides, goal, profile?); // 같은 계산의 순수 함수(goal은 target·pace·runnerCardId, profile = 목표 프로필)
+guideTargetsFor(guides, goal, { profile }); // 같은 계산의 순수 함수(goal은 target·pace·runnerCardId, profile = 목표 프로필, 선택)
 // 순수 계산은 @uma/domain/guides에 있다. 목표 기능(T06)은 순환 import를 피해 그쪽과 client.guides()를 직접 쓴다
 ```
 
