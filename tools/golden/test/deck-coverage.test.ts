@@ -149,7 +149,7 @@ describe('목표 핵심 스킬 확보율', () => {
   it('목표마다 목표 기반이 현행 고정 가중치보다 목표 핵심 스킬을 덜 덮지 않는다', () => {
     for (const r of rows) {
       expect(r.after.targets, r.goal).toBeGreaterThan(0);
-      expect(r.after.ratio, r.goal).toBeGreaterThanOrEqual(r.fixed.ratio);
+      expect(r.after.ratio, r.goal).toBeGreaterThanOrEqual(r.fixed.ratio - 1e-9); // 같은 확보율의 평균 부동소수 오차 허용;
     }
   });
 

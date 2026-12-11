@@ -2,7 +2,7 @@ import { useMemo } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
 import type { AptitudeKey } from '@uma/domain/grades';
 import { raceTypes, type LineageRace } from '@uma/domain/lineage';
-import { OBJECTIVE_PRESETS, PARENT_PIN_MAX, REQUIRED_MAX } from '@uma/domain/lineage-search';
+import { PARENT_PIN_MAX, REQUIRED_MAX } from '@uma/domain/lineage-search';
 import { ASSET_BASE } from '@uma/runtime';
 import {
   Button,
@@ -207,7 +207,7 @@ export function Advanced({ ctx, hasGoal, goalRace, onRentals }: Props) {
           )}
         </Field>
         <div class="pln-grid">
-          {(Object.keys(OBJECTIVE_PRESETS.balanced) as (keyof typeof w)[]).map((k) => (
+          {(['skill', 'red', 'newTraining'] as const).map((k) => (
             <Field key={k} label={`${m.advanced.weights}: ${m.advanced.weight[k]}`}>
               {(id) => (
                 <Input
