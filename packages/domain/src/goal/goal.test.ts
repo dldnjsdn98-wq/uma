@@ -16,6 +16,7 @@ import {
   estimateRecovery,
   evaluateBalance,
   guideReferenceStats,
+  staminaCutGapPct,
   liveCondition,
   mergeSpans,
   phaseSpans,
@@ -671,6 +672,15 @@ describe('목표 공략(T08 GuideFile v3) 반영', () => {
     expect(cut.recovery.referenceStamina).toBe(1200);
     expect(cut.recovery.requiredPct).toBeLessThan(base.recovery.requiredPct);
     expect(cut.guide?.referenceStamina).toBe(1200);
+    // 목표 스탯이 온존 컷보다 낮으면 그 차이만큼 회복이 필요하다
+    const gap = buildGoalProfile(
+      goal(),
+      data({ guide: guide([], { stats: { stamina: 1500, guts: 600 }, staminaCut: 1700 }) }),
+    )!;
+    expect(gap.recovery.referenceStamina).toBe(1500);
+    expect(gap.recovery.requiredPct).toBeCloseTo(staminaCutGapPct(1500, 1700, 2200, 2), 5);
+    expect(gap.recovery.requiredPct).toBeGreaterThan(4);
+    expect(staminaCutGapPct(1800, 1700, 2200, 2)).toBe(0);
     // 우선순위가 비면 공략 순위가 없다(회복 기준만 바뀌어 회복 스킬 가치만 달라진다)
     expect(cut.skills.every((s) => s.guideRank == null)).toBe(true);
     expect(valuationOf(cut, '1')!.grade).toBe(valuationOf(base, '1')!.grade);

@@ -38,6 +38,7 @@ import {
   estimateRecovery,
   recoveryTiming,
   REFERENCE_STATS,
+  staminaCutGapPct,
   statProfile,
 } from './course.ts';
 import {
@@ -321,7 +322,15 @@ export function buildGoalProfile(
     trackName: data.course?.trackName ?? resolved.competition?.trackName ?? data.trackName ?? null,
   });
   const refStats = data.referenceStats ?? guideReferenceStats(data.guide, course.distance);
-  const recovery = estimateRecovery(course.distance, pace, refStats ?? undefined);
+  const estimated = estimateRecovery(course.distance, pace, refStats ?? undefined);
+  // 공략이 온존 컷을 주면 기준 스태미나가 컷에 못 미치는 만큼은 회복이 필요하다(모델 추정과 큰 쪽)
+  const cut = data.referenceStats ? null : (data.guide?.staminaCut ?? null);
+  const cutPct =
+    cut != null ? staminaCutGapPct(estimated.referenceStamina, cut, course.distance, pace) : 0;
+  const recovery =
+    cutPct > estimated.conservePct
+      ? { ...estimated, requiredPct: cutPct, conservePct: cutPct }
+      : estimated;
   const guidePriority = new Map(
     (data.guide?.prioritizedSkillIds ?? []).map((id, i) => [id, i + 1] as const),
   );
