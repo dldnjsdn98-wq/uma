@@ -821,7 +821,7 @@ button.uma-image-card {
 }
 .uma-palette__hint {
   margin-left: auto;
-  color: var(--uma-text-subtle);
+  color: var(--uma-text-muted);
   font-size: var(--uma-text-xs);
 }
 .uma-palette__empty {
@@ -834,7 +834,7 @@ button.uma-image-card {
   gap: var(--uma-space-4);
   padding: var(--uma-space-2) var(--uma-space-4);
   border-top: 1px solid var(--uma-line);
-  color: var(--uma-text-subtle);
+  color: var(--uma-text-muted);
   font-size: var(--uma-text-xs);
 }
 .uma-palette__foot span {
@@ -1160,7 +1160,7 @@ button.uma-image-card {
 }
 .uma-pagination__gap {
   padding: 0 4px;
-  color: var(--uma-text-subtle);
+  color: var(--uma-text-muted);
 }
 .uma-pagination__status {
   display: none;

@@ -8,8 +8,12 @@
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: var(--uma-space-4);
 }
+.import-entry__cell {
+  display: grid;
+}
 .import-entry__item {
   display: grid;
+  width: 100%;
   justify-items: start;
   gap: var(--uma-space-2);
   text-align: left;

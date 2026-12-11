@@ -3,6 +3,7 @@ import { joinUrl } from '@uma/assets';
 import { ASSET_BASE, persisted, usePlatform } from '@uma/runtime';
 import { ENGINE_LICENSES } from '@uma/workers';
 import {
+  Collapsible,
   HelpIcon,
   PageHeader,
   FONT_LICENSES,
@@ -18,27 +19,44 @@ import { DesktopSettings } from './DesktopSettings.tsx';
 import { AndroidSettings } from './AndroidSettings.tsx';
 import { settingsStore } from './settings.ts';
 import { BackupSection } from './BackupSection.tsx';
+import { DATA_SOURCES, LIBRARY_LICENSES, type LibraryLicense } from './about.ts';
+import './about.css';
 
 const settings = persisted(settingsStore);
 
 function Row({
   label,
   help,
+  as: Tag = 'div',
   children,
 }: {
-  label: string;
+  label: ComponentChildren;
+  /** 도움말(문자열 label일 때만) */
   help?: string;
+  /** 목록 안에 둘 때 'li' */
+  as?: 'div' | 'li';
   children: ComponentChildren;
 }) {
   return (
-    <div class="uma-shell-settings__row">
+    <Tag class="uma-shell-settings__row">
       <span class="uma-shell-settings__label">
         {label}
-        {help && <HelpIcon label={`${label} 도움말`}>{help}</HelpIcon>}
+        {help && <HelpIcon label={`${String(label)} 도움말`}>{help}</HelpIcon>}
       </span>
       {children}
-    </div>
+    </Tag>
   );
+}
+
+/** 이 실행 형태에서 보일 라이선스(글꼴·인식 엔진·라이브러리) */
+function licensesFor(kind: string) {
+  const files: readonly LibraryLicense[] = [...ENGINE_LICENSES, ...LIBRARY_LICENSES];
+  return [
+    ...FONT_LICENSES.map((f) => ({ name: `글꼴 ${f.family}`, license: f.license, href: f.url })),
+    ...files
+      .filter((l) => !l.only || l.only === kind)
+      .map((l) => ({ name: l.name, license: l.license, href: joinUrl(ASSET_BASE, l.path) })),
+  ];
 }
 
 export default function SettingsPage() {
@@ -118,28 +136,57 @@ export default function SettingsPage() {
                   : '웹'}
             </span>
           </Row>
-          {FONT_LICENSES.map((f) => (
-            <Row key={f.family} label={`글꼴 ${f.family}`}>
-              <a class="uma-shell-settings__value" href={f.url} target="_blank" rel="noreferrer">
-                {f.license}
-              </a>
-            </Row>
-          ))}
-          {ENGINE_LICENSES.map((l) => (
-            <Row key={l.name} label={l.name}>
-              <a
-                class="uma-shell-settings__value"
-                href={joinUrl(ASSET_BASE, l.path)}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {l.license}
-              </a>
-            </Row>
-          ))}
+          <Row label="고지">
+            <span class="uma-shell-settings__value">
+              비공식 팬 도구 · 캐릭터 이미지 © Cygames, Inc.
+            </span>
+          </Row>
           <Row label="버전">
             <span class="uma-shell-settings__value uma-num">{platform.info.appVersion}</span>
           </Row>
+          <Collapsible title="데이터 출처">
+            <p class="uma-muted">요청이 있으면 해당 데이터를 뺍니다.</p>
+            <ul class="shell-about__list" aria-label="데이터 출처">
+              {DATA_SOURCES.map((d) => (
+                <Row
+                  key={d.name}
+                  as="li"
+                  label={
+                    <span class="shell-about__name">
+                      {d.url ? (
+                        <a href={d.url} target="_blank" rel="noreferrer">
+                          {d.name}
+                        </a>
+                      ) : (
+                        d.name
+                      )}
+                      <span class="uma-muted">{d.use}</span>
+                    </span>
+                  }
+                >
+                  <span class="uma-shell-settings__value uma-num">
+                    {d.checkedAt ? `확인 ${d.checkedAt}` : '확인일 없음'}
+                  </span>
+                </Row>
+              ))}
+            </ul>
+          </Collapsible>
+          <Collapsible title="오픈소스 라이선스">
+            <ul class="shell-about__list" aria-label="오픈소스 라이선스">
+              {licensesFor(platform.kind).map((l) => (
+                <Row key={l.name} as="li" label={l.name}>
+                  <a
+                    class="uma-shell-settings__value"
+                    href={l.href}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {l.license}
+                  </a>
+                </Row>
+              ))}
+            </ul>
+          </Collapsible>
         </section>
       </div>
     </>
