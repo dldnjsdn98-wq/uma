@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "meta": {
-    "note": "합성 화면 기준 초안(T04). 실제 PC 클라이언트 녹화로 탐침 색·위치를 보정해야 한다. 좌표는 게임 영역 기준 정규화 [x, y, w, h]. 육성 화면(training-*, T15)도 합성 기준 초안이다(regions = 글자·그림 영역).",
-    "updated": "2026-12-10"
+    "note": "합성 화면 기준 초안(T04). 좌표는 게임 영역 기준 정규화 [x, y, w, h], 기준 비율 9:16. 다른 화면비는 기준점(anchor: top·bottom·center·fill·scale)으로 y·높이를 계산한다(adapt 범위). landmarks(헤더·하단 메뉴 띠)로 배율·오프셋을 스스로 보정한다. 육성 화면(training-*)은 기준점 미지정(scale) — 실측 후 T15·T19가 채운다. 실제 PC·폰 녹화로 탐침 색·위치를 보정해야 한다.",
+    "updated": "2026-12-11"
   },
   "profiles": [
     {
       "id": "portrait-9x16",
-      "label": "세로 9:16 (PC 클라이언트 1080×1920)",
+      "label": "세로 9:16 기준(PC 클라이언트 1080×1920) — 다른 화면비는 기준점으로 계산",
       "aspect": 0.5625,
       "tolerance": 0.03,
       "screens": [
@@ -17,24 +17,45 @@
             {
               "at": [0.42, 0.008, 0.33, 0.04],
               "color": [110, 190, 70],
-              "tolerance": 40
+              "tolerance": 40,
+              "anchor": "top"
             },
             {
               "at": [0.0, 0.902, 1.0, 0.014],
               "color": [40, 40, 50],
-              "tolerance": 40
+              "tolerance": 40,
+              "anchor": "bottom"
             },
             {
               "at": [0.07, 0.065, 0.21, 0.015],
               "color": [240, 140, 40],
-              "tolerance": 40
+              "tolerance": 40,
+              "anchor": "top"
             }
           ],
           "list": [0.0, 0.1, 1.0, 0.79],
           "tile": {
             "width": 0.157,
             "aspect": 1.0
-          }
+          },
+          "anchors": {
+            "default": "top",
+            "list": "fill"
+          },
+          "landmarks": [
+            {
+              "at": [0.42, 0.0, 0.33, 0.06],
+              "color": [110, 190, 70],
+              "tolerance": 40,
+              "anchor": "top"
+            },
+            {
+              "at": [0.0, 0.9, 1.0, 0.1],
+              "color": [40, 40, 50],
+              "tolerance": 40,
+              "anchor": "bottom"
+            }
+          ]
         },
         {
           "kind": "support-list",
@@ -42,17 +63,20 @@
             {
               "at": [0.42, 0.008, 0.33, 0.04],
               "color": [110, 190, 70],
-              "tolerance": 40
+              "tolerance": 40,
+              "anchor": "top"
             },
             {
               "at": [0.0, 0.902, 1.0, 0.014],
               "color": [40, 40, 50],
-              "tolerance": 40
+              "tolerance": 40,
+              "anchor": "bottom"
             },
             {
               "at": [0.395, 0.065, 0.21, 0.015],
               "color": [240, 140, 40],
-              "tolerance": 40
+              "tolerance": 40,
+              "anchor": "top"
             }
           ],
           "list": [0.0, 0.1, 1.0, 0.79],
@@ -68,7 +92,25 @@
             "lit": [[250, 200, 50]],
             "unlit": [[150, 150, 165]],
             "tolerance": 55
-          }
+          },
+          "anchors": {
+            "default": "top",
+            "list": "fill"
+          },
+          "landmarks": [
+            {
+              "at": [0.42, 0.0, 0.33, 0.06],
+              "color": [110, 190, 70],
+              "tolerance": 40,
+              "anchor": "top"
+            },
+            {
+              "at": [0.0, 0.9, 1.0, 0.1],
+              "color": [40, 40, 50],
+              "tolerance": 40,
+              "anchor": "bottom"
+            }
+          ]
         },
         {
           "kind": "support-detail",
@@ -76,22 +118,26 @@
             {
               "at": [0.42, 0.008, 0.33, 0.04],
               "color": [110, 190, 70],
-              "tolerance": 40
+              "tolerance": 40,
+              "anchor": "top"
             },
             {
               "at": [0.0, 0.902, 1.0, 0.014],
               "color": [40, 40, 50],
-              "tolerance": 40
+              "tolerance": 40,
+              "anchor": "bottom"
             },
             {
               "at": [0.395, 0.065, 0.21, 0.015],
               "color": [240, 140, 40],
-              "tolerance": 40
+              "tolerance": 40,
+              "anchor": "top"
             },
             {
               "at": [0.05, 0.6, 0.15, 0.2],
               "color": [60, 60, 80],
-              "tolerance": 30
+              "tolerance": 30,
+              "anchor": "center"
             }
           ],
           "art": [0.25, 0.14, 0.5, 0.375],
@@ -103,7 +149,25 @@
             "lit": [[250, 200, 50]],
             "unlit": [[150, 150, 165]],
             "tolerance": 55
-          }
+          },
+          "anchors": {
+            "default": "top",
+            "art": "top"
+          },
+          "landmarks": [
+            {
+              "at": [0.42, 0.0, 0.33, 0.06],
+              "color": [110, 190, 70],
+              "tolerance": 40,
+              "anchor": "top"
+            },
+            {
+              "at": [0.0, 0.9, 1.0, 0.1],
+              "color": [40, 40, 50],
+              "tolerance": 40,
+              "anchor": "bottom"
+            }
+          ]
         },
         {
           "kind": "factor-detail",
@@ -111,21 +175,42 @@
             {
               "at": [0.42, 0.008, 0.33, 0.04],
               "color": [110, 190, 70],
-              "tolerance": 40
+              "tolerance": 40,
+              "anchor": "top"
             },
             {
               "at": [0.0, 0.902, 1.0, 0.014],
               "color": [40, 40, 50],
-              "tolerance": 40
+              "tolerance": 40,
+              "anchor": "bottom"
             },
             {
               "at": [0.72, 0.065, 0.21, 0.015],
               "color": [80, 140, 210],
-              "tolerance": 40
+              "tolerance": 40,
+              "anchor": "top"
             }
           ],
           "list": [0.04, 0.1, 0.92, 0.79],
-          "columns": 2
+          "columns": 2,
+          "anchors": {
+            "default": "top",
+            "list": "fill"
+          },
+          "landmarks": [
+            {
+              "at": [0.42, 0.0, 0.33, 0.06],
+              "color": [110, 190, 70],
+              "tolerance": 40,
+              "anchor": "top"
+            },
+            {
+              "at": [0.0, 0.9, 1.0, 0.1],
+              "color": [40, 40, 50],
+              "tolerance": 40,
+              "anchor": "bottom"
+            }
+          ]
         },
         {
           "kind": "skill-purchase",
@@ -133,17 +218,37 @@
             {
               "at": [0.42, 0.008, 0.33, 0.04],
               "color": [110, 190, 70],
-              "tolerance": 40
+              "tolerance": 40,
+              "anchor": "top"
             },
             {
               "at": [0.0, 0.902, 1.0, 0.014],
               "color": [40, 40, 50],
-              "tolerance": 40
+              "tolerance": 40,
+              "anchor": "bottom"
             },
             {
               "at": [0.72, 0.065, 0.21, 0.015],
               "color": [240, 140, 40],
-              "tolerance": 40
+              "tolerance": 40,
+              "anchor": "top"
+            }
+          ],
+          "anchors": {
+            "default": "top"
+          },
+          "landmarks": [
+            {
+              "at": [0.42, 0.0, 0.33, 0.06],
+              "color": [110, 190, 70],
+              "tolerance": 40,
+              "anchor": "top"
+            },
+            {
+              "at": [0.0, 0.9, 1.0, 0.1],
+              "color": [40, 40, 50],
+              "tolerance": 40,
+              "anchor": "bottom"
             }
           ]
         },
@@ -293,151 +398,11 @@
             "parent1": [0.59, 0.8, 0.16, 0.09]
           }
         }
-      ]
-    },
-    {
-      "id": "portrait-tall",
-      "label": "세로 긴 폰 (1080×2340, 안드로이드)",
-      "aspect": 0.4615,
-      "tolerance": 0.03,
-      "screens": [
-        {
-          "kind": "owned-cards",
-          "probes": [
-            {
-              "at": [0.42, 0.008, 0.33, 0.04],
-              "color": [110, 190, 70],
-              "tolerance": 40
-            },
-            {
-              "at": [0.0, 0.902, 1.0, 0.014],
-              "color": [40, 40, 50],
-              "tolerance": 40
-            },
-            {
-              "at": [0.07, 0.065, 0.21, 0.015],
-              "color": [240, 140, 40],
-              "tolerance": 40
-            }
-          ],
-          "list": [0.0, 0.1, 1.0, 0.79],
-          "tile": {
-            "width": 0.157,
-            "aspect": 1.0
-          }
-        },
-        {
-          "kind": "support-list",
-          "probes": [
-            {
-              "at": [0.42, 0.008, 0.33, 0.04],
-              "color": [110, 190, 70],
-              "tolerance": 40
-            },
-            {
-              "at": [0.0, 0.902, 1.0, 0.014],
-              "color": [40, 40, 50],
-              "tolerance": 40
-            },
-            {
-              "at": [0.395, 0.065, 0.21, 0.015],
-              "color": [240, 140, 40],
-              "tolerance": 40
-            }
-          ],
-          "list": [0.0, 0.1, 1.0, 0.79],
-          "tile": {
-            "width": 0.185,
-            "aspect": 1.3333
-          },
-          "limitBreak": {
-            "first": [0.2, 1.06],
-            "step": 0.2,
-            "radius": 0.03,
-            "count": 4,
-            "lit": [[250, 200, 50]],
-            "unlit": [[150, 150, 165]],
-            "tolerance": 55
-          }
-        },
-        {
-          "kind": "support-detail",
-          "probes": [
-            {
-              "at": [0.42, 0.008, 0.33, 0.04],
-              "color": [110, 190, 70],
-              "tolerance": 40
-            },
-            {
-              "at": [0.0, 0.902, 1.0, 0.014],
-              "color": [40, 40, 50],
-              "tolerance": 40
-            },
-            {
-              "at": [0.395, 0.065, 0.21, 0.015],
-              "color": [240, 140, 40],
-              "tolerance": 40
-            },
-            {
-              "at": [0.05, 0.6, 0.15, 0.2],
-              "color": [60, 60, 80],
-              "tolerance": 30
-            }
-          ],
-          "art": [0.25, 0.14, 0.5, 0.3077],
-          "limitBreak": {
-            "first": [0.2, 1.06],
-            "step": 0.2,
-            "radius": 0.03,
-            "count": 4,
-            "lit": [[250, 200, 50]],
-            "unlit": [[150, 150, 165]],
-            "tolerance": 55
-          }
-        },
-        {
-          "kind": "factor-detail",
-          "probes": [
-            {
-              "at": [0.42, 0.008, 0.33, 0.04],
-              "color": [110, 190, 70],
-              "tolerance": 40
-            },
-            {
-              "at": [0.0, 0.902, 1.0, 0.014],
-              "color": [40, 40, 50],
-              "tolerance": 40
-            },
-            {
-              "at": [0.72, 0.065, 0.21, 0.015],
-              "color": [80, 140, 210],
-              "tolerance": 40
-            }
-          ],
-          "list": [0.04, 0.1, 0.92, 0.79],
-          "columns": 2
-        },
-        {
-          "kind": "skill-purchase",
-          "probes": [
-            {
-              "at": [0.42, 0.008, 0.33, 0.04],
-              "color": [110, 190, 70],
-              "tolerance": 40
-            },
-            {
-              "at": [0.0, 0.902, 1.0, 0.014],
-              "color": [40, 40, 50],
-              "tolerance": 40
-            },
-            {
-              "at": [0.72, 0.065, 0.21, 0.015],
-              "color": [240, 140, 40],
-              "tolerance": 40
-            }
-          ]
-        }
-      ]
+      ],
+      "adapt": {
+        "min": 0.4,
+        "max": 0.8
+      }
     }
   ]
 }
