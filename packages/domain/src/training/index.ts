@@ -7,3 +7,4 @@ export * from './catalog.ts';
 export * from './session.ts';
 export * from './views.ts';
 export * from './events.ts';
+export * from './scenario.ts';

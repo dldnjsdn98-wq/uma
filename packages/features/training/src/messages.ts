@@ -121,7 +121,6 @@ export const m = {
     title: '육성 시작',
     edit: '덱 고치기',
     scenario: '시나리오',
-    scenarios: ['URA 파이널즈', '아오하루배', '그랜드 라이브', '그랜드 마스터즈', "프로젝트 L'Arc"],
     trainee: '육성마',
     supports: '서포트 카드',
     parents: '부모',

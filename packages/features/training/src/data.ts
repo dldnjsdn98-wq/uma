@@ -11,6 +11,7 @@ import {
   type SkillDictionary,
   type TrainingDeck,
 } from '@uma/domain/training';
+import type { TrainingScenario } from '@uma/schema/data';
 import { buildSkillIndex, type SkillIndex } from '@uma/domain/skills';
 import { DATA_BASE } from '@uma/runtime';
 
@@ -19,6 +20,8 @@ const dataClient = () => (client ??= createDataClient({ fetchJson: fetchFromBase
 
 export const catalog = signal<CatalogView | null>(null);
 export const skills = signal<SkillDictionary | null>(null);
+/** 육성 시나리오(이름·출시일, DOM-08). 덱 설정의 시나리오 선택지 */
+export const scenarios = signal<readonly TrainingScenario[]>([]);
 /** 스킬 계열(상위·하위 단계): 힌트 표 필요 Pt를 구입장(T13)과 같은 규칙으로 계산할 때 쓴다 */
 export const tiers = signal<SkillIndex | null>(null);
 /** 스킬 이름 목록(결과 인자 OCR 보정에도 쓴다) */
@@ -27,8 +30,15 @@ export const dataError = signal(false);
 
 let base: Promise<void> | null = null;
 export function loadBase(): Promise<void> {
-  base ??= Promise.all([dataClient().catalog(), dataClient().load('skillIndex')])
-    .then(([view, index]) => {
+  base ??= Promise.all([
+    dataClient().catalog(),
+    dataClient().load('skillIndex'),
+    dataClient()
+      .load('scenarios')
+      .catch(() => null),
+  ])
+    .then(([view, index, scenarioFile]) => {
+      if (scenarioFile) scenarios.value = scenarioFile.items;
       catalog.value = view;
       tiers.value = buildSkillIndex(index);
       skills.value = buildSkillDictionary(

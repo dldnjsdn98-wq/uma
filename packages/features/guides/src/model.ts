@@ -10,6 +10,8 @@ import type {
   GuideSkillRef,
 } from '@uma/schema/data';
 import type { IntentPayload } from '@uma/schema';
+import type { ScenarioGimmick, TrainingScenario } from '@uma/schema/data';
+import { gimmicksFor } from '@uma/domain/guides';
 import type { GuideItem } from '@uma/domain/guides';
 
 import { presetMainDeck } from '@uma/domain/guides';
@@ -150,4 +152,21 @@ export function eventOptions(
 export function defaultEvent(opts: readonly EventOption[]): string | null {
   const live = opts.filter((o) => !o.ended);
   return (live.length ? live[live.length - 1] : opts[0])?.id ?? null;
+}
+
+/**
+ * "시나리오" 탭(GDE-04)의 시나리오 선택지와 기본 선택.
+ * listed: 이미 출시 판정(DOM-08 isListed)을 통과한 시나리오. 최근 출시 순으로 돌려준다.
+ * 기본 = 요청한 id → 기믹이 있는 가장 최근 시나리오 → 가장 최근 시나리오.
+ */
+export function scenarioChoice(
+  listed: readonly TrainingScenario[],
+  gimmicks: readonly ScenarioGimmick[],
+  requested: string | null,
+): { options: TrainingScenario[]; current: TrainingScenario | null } {
+  const options = [...listed].sort((a, b) => b.order - a.order);
+  const has = (s: TrainingScenario) => gimmicksFor(gimmicks, s.id).length > 0;
+  const current =
+    options.find((s) => s.id === requested) ?? options.find(has) ?? options[0] ?? null;
+  return { options, current };
 }

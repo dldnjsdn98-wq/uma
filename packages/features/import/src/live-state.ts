@@ -18,7 +18,7 @@ import {
 } from '@uma/capture';
 import { createDataClient, fetchFromBaseUrl, isVisible } from '@uma/data';
 import type { ServerDates } from '@uma/schema/data';
-import { ASSET_BASE, DATA_BASE, intents, persisted } from '@uma/runtime';
+import { ASSET_BASE, DATA_BASE, getPlatform, intents, persisted } from '@uma/runtime';
 import { absoluteAssetBase, frameAnalyzerClient } from '@uma/workers/vision';
 import { ocrEngine } from '@uma/workers/ocr';
 import {
@@ -39,7 +39,7 @@ import {
 import { liveStore } from './live-store.ts';
 import { frameLogLine, toFrameDiag, type AndroidGameArea, type FrameDiag } from '@uma/capture';
 import { ownership } from '@uma/feature-collection/selectors';
-import { includeUnreleased } from '@uma/feature-shell/selectors';
+import { appSettings, includeUnreleased } from '@uma/feature-shell/selectors';
 import { catalog, loadCatalog } from './catalog.ts';
 import { m } from './messages.ts';
 
@@ -73,7 +73,19 @@ export const lastMs = signal(0);
 /** 마지막 프레임 판정 요약(개발용 진단, 숫자·이름만) */
 export const lastFrame = signal<FrameDiag | null>(null);
 /** 개발용 진단 줄을 보이는 중인지(화면이 정한다). 켜져 있을 때만 판정 진단을 계산한다 */
-export const diagEnabled = signal(false);
+/**
+ * 개발용 진단(안드로이드 + 설정 '개발 중 기능'). 화면 수명과 무관하게 설정을 따른다: 전에는 가져오기 화면의
+ * 상태 줄이 켜고 화면을 벗어나면 껐기 때문에, 다른 화면으로 가면 인식은 계속되는데 진단 줄(frame·card·lb)만 멈췄다(APK 106).
+ */
+export const diagEnabled = computed(() => {
+  let android = false;
+  try {
+    android = getPlatform().kind === 'android';
+  } catch {
+    /* 실행 환경 준비 전 */
+  }
+  return android && appSettings.value.showPreview;
+});
 
 /** 진단 로그 출력(숫자·id만, 프레임 그림·픽셀은 넣지 않는다) */
 const debugLog = (line: string) => console.info(line);

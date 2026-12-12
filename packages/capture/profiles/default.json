@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "meta": {
-    "note": "실기기 보정(T04, 갤럭시 폴드 접은·펼친 화면 실측, fixtures/capture/fold): owned-cards·support-list·factor-detail·training-hud·training-event(제목 띠 색별 3종). 좌표는 기준 비율 9:16(= 펼친 화면 가운데 9:16 열) 정규화 [x, y, w, h]. 긴 화면은 세로 기준점(top·bottom·center·fill·scale)으로 y·높이를, 넓은 화면은 높이 기준 배율 + 가로 기준점(anchorX: left·center·right, 기본 center)으로 x·폭을 계산한다(adapt 범위). 목록 화면 UI는 안전 영역(상단 인셋 제외) 기준이고 다이얼로그는 화면 전체 기준이다: 상단 인셋이 있는 기기는 소스가 안전 영역을 게임 영역 후보(areaCandidates)로 준다. support-detail·skill-purchase·training-hint·training-skills·training-start는 합성 초안(실측 없음). 선택지는 2개 배치만 실측(choice0·1), 3개 이상 배치는 실측 필요.",
-    "updated": "2026-12-11"
+    "note": "실기기 보정(T04, 갤럭시 폴드 접은·펼친 화면 실측, fixtures/capture/fold): owned-cards·support-list·factor-detail·training-hud·training-event(제목 띠 색별 3종). 좌표는 기준 비율 9:16(= 펼친 화면 가운데 9:16 열) 정규화 [x, y, w, h]. 긴 화면은 세로 기준점(top·bottom·center·fill·scale)으로 y·높이를, 넓은 화면은 높이 기준 배율 + 가로 기준점(anchorX: left·center·right, 기본 center)으로 x·폭을 계산한다(adapt 범위). 목록 화면 UI는 안전 영역(상단 인셋 제외) 기준이고 다이얼로그는 화면 전체 기준이다: 상단 인셋이 있는 기기는 소스가 안전 영역을 게임 영역 후보(areaCandidates)로 준다. support-detail(실측 인자 상세 대화상자 틀 + 이름 칸 추정, 2026-12-12)·skill-purchase·training-hint·training-skills·training-start는 합성 초안(실측 없음). 선택지는 2개 배치만 실측(choice0·1), 3개 이상 배치는 실측 필요.",
+    "updated": "2026-12-12"
   },
   "profiles": [
     {
@@ -47,7 +47,11 @@
             "width": 0.156,
             "aspect": 1
           },
-          "listStop": { "color": [121, 200, 11], "tolerance": 40, "minFraction": 0.6 },
+          "listStop": {
+            "color": [121, 200, 11],
+            "tolerance": 40,
+            "minFraction": 0.6
+          },
           "anchors": {
             "default": "top",
             "list": "fill"
@@ -156,6 +160,11 @@
             {
               "at": [0.33, 0.92, 0.06, 0.02],
               "color": [236, 234, 240],
+              "tolerance": 30
+            },
+            {
+              "at": [0.05, 0.242, 0.9, 0.012],
+              "color": [140, 216, 74],
               "tolerance": 30
             }
           ],
@@ -331,62 +340,34 @@
           "kind": "support-detail",
           "probes": [
             {
-              "at": [0.42, 0.008, 0.33, 0.04],
-              "color": [110, 190, 70],
-              "tolerance": 40,
-              "anchor": "top",
-              "anchorX": "left"
+              "at": [0.041, 0.033, 0.1, 0.02],
+              "color": [122, 199, 6],
+              "tolerance": 36
             },
             {
-              "at": [0, 0.902, 1, 0.014],
-              "color": [40, 40, 50],
-              "tolerance": 40,
-              "anchor": "bottom"
+              "at": [0.352, 0.417, 0.045, 0.02],
+              "color": [142, 211, 7],
+              "tolerance": 36
             },
             {
-              "at": [0.395, 0.065, 0.21, 0.015],
-              "color": [240, 140, 40],
-              "tolerance": 40,
-              "anchor": "top"
-            },
-            {
-              "at": [0.05, 0.6, 0.15, 0.2],
-              "color": [60, 60, 80],
-              "tolerance": 30,
-              "anchor": "center"
+              "at": [0.33, 0.92, 0.06, 0.02],
+              "color": [236, 234, 240],
+              "tolerance": 30
             }
           ],
-          "art": [0.25, 0.14, 0.5, 0.375],
-          "limitBreak": {
-            "first": [0.2, 1.06],
-            "step": 0.2,
-            "radius": 0.03,
-            "count": 4,
-            "lit": [[250, 200, 50]],
-            "unlit": [[150, 150, 165]],
-            "tolerance": 55
-          },
+          "art": [0.02, 0.075, 0.96, 0.4],
           "regions": {
-            "title": [0.08, 0.086, 0.84, 0.02],
-            "name": [0.08, 0.108, 0.84, 0.026]
+            "nameBlock": [0.3, 0.075, 0.68, 0.1]
           },
           "anchors": {
-            "default": "top",
-            "art": "top"
+            "default": "center"
           },
           "landmarks": [
             {
-              "at": [0.42, 0, 0.33, 0.06],
-              "color": [110, 190, 70],
+              "at": [0.041, 0.025, 0.1, 0.0375],
+              "color": [122, 199, 6],
               "tolerance": 40,
-              "anchor": "top",
-              "anchorX": "left"
-            },
-            {
-              "at": [0, 0.9, 1, 0.1],
-              "color": [40, 40, 50],
-              "tolerance": 40,
-              "anchor": "bottom"
+              "anchor": "center"
             }
           ]
         },

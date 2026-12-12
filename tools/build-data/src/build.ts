@@ -231,6 +231,19 @@ export function buildAll(today: string = todayKst()): {
     items: sk.inherited,
   });
 
+  // ── 육성 시나리오(T15 TRN-01): 손으로 정리한 원본 그대로, 출처는 meta.sources ──
+  const scenarioSrc = source('scenarios.json');
+  emit(
+    'scenarios.json',
+    S.ScenariosFile,
+    {
+      schemaVersion: 1,
+      meta: { sources: scenarioSrc.sources, notes: [scenarioSrc.note] },
+      items: [...scenarioSrc.items].sort((a: any, b: any) => a.order - b.order),
+    },
+    { pretty: true },
+  );
+
   // ── 서포트 성능 ───────────────────────────────────────
   const lbSrc = source('limit-break.json');
   const limitBreak: S.LimitBreakFile = {
@@ -472,6 +485,26 @@ export function buildAll(today: string = todayKst()): {
         ],
       },
       items: guides.map((g) => guideEntry(g, guidePath(g.key))),
+    },
+    { pretty: true },
+  );
+
+  // ── 시나리오 기믹 공략(GDE-04, T08) ───────────────────
+  // 원본은 sources/scenario-gimmicks.json(직접 작성). 없으면 빈 목록. 시나리오 순서 → 시점 순서로 정렬
+  const gimmickSrc = path.join(SOURCES, 'scenario-gimmicks.json');
+  const gimmicks: S.ScenarioGimmick[] = fs.existsSync(gimmickSrc) ? readJson(gimmickSrc).items : [];
+  emit(
+    'guides/scenario-gimmicks.json',
+    S.ScenarioGimmicksFile,
+    {
+      schemaVersion: 1,
+      meta: {
+        sources: [{ name: '공개 공략 요약(인벤·나무위키 등, 항목마다 원문 링크)' }],
+        notes: [
+          '원문 문장을 옮기지 않고 항목으로 요약. 기믹마다 source·checkedAt 필수. 작성법은 packages/features/guides/README.md',
+        ],
+      },
+      items: [...gimmicks].sort((a, b) => cmpStr(a.scenarioId, b.scenarioId) || cmpStr(a.id, b.id)),
     },
     { pretty: true },
   );

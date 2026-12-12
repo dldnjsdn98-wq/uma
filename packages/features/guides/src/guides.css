@@ -9,6 +9,7 @@
 }
 .guides-stack {
   gap: var(--uma-space-6);
+  padding-top: var(--uma-space-4);
 }
 .guides-detail {
   gap: var(--uma-space-6);
@@ -55,4 +56,23 @@
 }
 .guides-links h2 {
   margin: 0 0 var(--uma-space-2);
+}
+
+/* 시나리오 기믹(GDE-04) */
+.guides-gimmicks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.guides-gimmick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-2);
+}
+.guides-choices {
+  margin: 0;
+  padding-left: var(--uma-space-6);
 }

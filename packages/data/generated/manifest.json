@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "7d3b5974ef623030a909d9fb5dfe8248410b0623ad5baebfecec81056c63ac80",
+  "contentHash": "e2b2f582da0c37c6cc3efae7437e5dcc0d6e382cd6352826315b374ae9950a83",
   "files": [
     {
       "path": "affinity.json",
@@ -5091,6 +5091,12 @@
       "items": 2
     },
     {
+      "path": "guides/scenario-gimmicks.json",
+      "bytes": 361,
+      "sha256": "d192b5ee2f690e5fa3468d03cd1acc298c5dc439be5e99b6a18e4b31db9839da",
+      "items": 0
+    },
+    {
       "path": "inherited-skills.json",
       "bytes": 70081,
       "sha256": "75107cb6b540607a1798cc86cd0d980b5939b131939c27d25367bf926430f883",
@@ -5335,6 +5341,12 @@
       "bytes": 2636,
       "sha256": "0a7b6f984b7373ef7fc97713df2aff769aed187c747d2eb61f8adeb7a30774bd",
       "items": 37
+    },
+    {
+      "path": "scenarios.json",
+      "bytes": 7762,
+      "sha256": "16f75647da2d23e78688e834c523ff02167427dfed0704a443102c9d44c2b71f",
+      "items": 14
     },
     {
       "path": "skills/conditions.json",

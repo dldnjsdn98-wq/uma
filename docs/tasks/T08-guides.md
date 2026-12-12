@@ -2,7 +2,7 @@
 
 | 상태 | 선행 작업 | 명세 | 작업 브랜치 |
 |---|---|---|---|
-| 🟨 리뷰(GDE-03 후속) | T06 | GDE-01~03 | `feat/t08-guides` |
+| 🟨 리뷰(GDE-04 2부) | T06 | GDE-01~04 | `feat/t08-guides` |
 
 **시작 문구** (새 채팅에 붙여 넣기)
 
@@ -103,4 +103,22 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - 보내는 쪽(공략): 고른 편성이 본육성이면 그것, 아니면 첫 본육성 편성으로 덱 6칸을 만든다(`domain/guides`의 `presetMainDeck`). 현행 규칙 그대로 — 6장 모두 보유면 편성 그대로, 아니면 [보유 카드…, 빈 칸…, 첫 미보유(대여 칸)], 대여 카드가 정해져 있으면 그 카드를 대여 칸에. 보유는 `@uma/feature-collection/selectors`의 `ownership.hasSupport`(R·SR은 보유).
 - 받는 쪽(덱, T07 패키지): 자기 본육성 덱이 **비어 있을 때만** 적용한다(`mainDeckFromIntent`: 6칸·숫자 id·전부 빈 칸 아님 검사). 이미 채운 덱은 바꾸지 않는다. 적용하면 토스트 "본육성 덱에 공략 편성을 넣었어요". 덱 상태를 아는 쪽이 판단해야 해서 덱에 두었고, 공략은 intent로만 보낸다.
 - 인자작 편성만 있는 공략(개정 공략)은 제안하지 않는다.
+
+### GDE-04 시나리오 기믹 공략(2026-12-12, 1부)
+
+- **계약 변경(추가)**: `@uma/schema/data`에 `ScenarioGimmicksFile`·`ScenarioGimmick`·`GimmickTiming`, 로더 키 `scenarioGimmicks`(`guides/scenario-gimmicks.json`). 영향: T15(TRN-08이 이 데이터와 판정을 씀).
+- 형식은 대회 공략(GuideFile)과 별도 파일로 뒀다. 대회 공략은 대회(eventId)별, 기믹은 시나리오별이고 육성 도우미가 매 턴 읽으므로 한 파일(dataFile 래퍼)이 단순하다. 원본은 `tools/build-data/sources/scenario-gimmicks.json`(없으면 빈 목록).
+- 시나리오 id는 T15 시나리오 목록과 맞췄다(T15 확인): 영문 소문자 슬러그, 무인도 = `mujinto`(cm39 공략의 scenario.id `island`와 다름).
+- 시점: 턴 기믹은 **현재 턴 번호**(1~72, 파이널즈 73~, `parseTrainingDate`의 turn). HUD의 "남은 턴"은 다음 목표까지라 쓰지 않는다(T15 권고). 화면 기믹은 화면 종류 슬러그(T15 화면 인식과 맞춤).
+- 판정(`domain/guides`): `gimmicksFor`(턴 시작 순 → 화면 기믹), `activeGimmicks`(턴 범위 포함·같은 화면, 시나리오 모르면 빈 목록), `turnLabel`·`timingLabel`, `isGimmickStale`(확인 120일 초과 또는 그 뒤 한국 패치 → "확인 필요"; 패치 날짜 데이터가 생기면 `lastPatch`로 넘긴다).
+- **견본(무인도) 데이터는 비워 두었다(총괄 결정 c).** 이 환경에서 출처에 닿지 못했다: 공식 도움말(kakaogames.oqupie.com)·GameTora는 네트워크 정책에 막힘, 나무위키는 Cloudflare 확인에 막힘, 인벤 공략 가이드에 무인도 글 없음, 인벤·디시 검색은 잡담뿐. 출처 없이 기억으로 시점을 쓰지 않는다(GDE-04 규칙). 원문 링크·요약을 받으면 후속으로 넣는다.
+- 공략 "시나리오" 탭은 T15 시나리오 목록(`scenarios.json`, 이름·출시 날짜)이 main에 들어온 뒤 붙인다(2부).
+
+### GDE-04 2부: 공략 "시나리오" 탭(2026-12-12)
+
+- 공략 화면에 탭(대회 / 시나리오)을 두고 주소로 나눴다: `#/guides/scenario[/{시나리오 id}]`. 대회 공략 주소(`#/guides/{eventId}`)는 그대로다.
+- 시나리오 목록은 T15의 `scenarios.json`(`load('scenarios')`). 한국 서버에 나온 시나리오만 고른다: `isListed(krDates(dates), { includeUpcoming: 설정 '미출시 포함', today })`(DOM-08, 사용자 보정 포함). 최근 출시 순.
+- 기본 선택: 주소의 시나리오 → 기믹이 있는 가장 최근 시나리오 → 가장 최근 시나리오(`scenarioChoice`, 단위 테스트). 기믹이 없는 시나리오는 선택지에 "(공략 없음)".
+- 줄 하나 = 시점(턴 범위 라벨 또는 "화면") · 기믹 이름 · ⓘ 이유 · "확인 필요"(120일 초과) / 추천 선택 번호 목록 / 확인 날짜 · 원문 링크. 문단 설명 없음.
+- 견본 데이터는 여전히 비어 있다(총괄 결정). README 캡처 중 목록이 보이는 것은 캡처 때만 넣은 입력 예시다.
 

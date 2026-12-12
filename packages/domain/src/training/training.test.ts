@@ -13,6 +13,8 @@ import {
   parseMood,
   parseNumber,
   parseTrainingDate,
+  resolveScenario,
+  scenarioOptions,
   reduce,
   remainingEvents,
   replay,
@@ -636,5 +638,87 @@ describe('힌트 표 필요 Pt = 구입장 계산(상위 단계는 하위 합산
   });
   it('계열 사전이 없으면 힌트 할인만', () => {
     expect(hintRows(hints({ '200331': 2 }), skills)[0]!.cost).toBe(160);
+  });
+});
+
+describe('육성 시나리오(출시 규칙·저장값 호환)', () => {
+  const d = (krDate: string | null, krEstimated: string | null = null) => ({
+    krDate,
+    krEstimated,
+    jpDate: null,
+  });
+  const sc = (
+    id: string,
+    nameKo: string,
+    order: number,
+    dates: ReturnType<typeof d>,
+    aliases: string[] = [],
+  ) => ({
+    id,
+    nameKo,
+    aliases,
+    order,
+    dates,
+    evidence: ['x'],
+  });
+  const items = [
+    sc('ura', 'URA', 1, d('2022-06-20'), ['URA 파이널즈']),
+    sc('larc', '개선문', 6, d(null, '2024-12-11'), ["프로젝트 L'Arc"]),
+    sc('mujinto', '무인도', 11, d('2026-10-16')),
+    sc('onsen', '온천', 12, d(null, '2027-02-17')),
+  ];
+  it('id·이름·별칭으로 읽는다(공백·기호 무시)', () => {
+    expect(resolveScenario('URA 파이널즈', items)?.id).toBe('ura');
+    expect(resolveScenario("프로젝트 L'Arc", items)?.id).toBe('larc');
+    expect(resolveScenario('프로젝트L Arc', items)?.id).toBe('larc');
+    expect(resolveScenario('mujinto', items)?.nameKo).toBe('무인도');
+    expect(resolveScenario('없음', items)).toBeNull();
+    expect(resolveScenario(null, items)).toBeNull();
+  });
+  it('출시된 것만 최신이 위, 예상일 + 7일이면 저절로, 미출시 포함이면 전부, 저장값은 남긴다', () => {
+    const ids = (o: Parameters<typeof scenarioOptions>[1]) =>
+      scenarioOptions(items, o).map((s) => s.id);
+    expect(ids({ includeUpcoming: false, today: '2026-12-12' })).toEqual([
+      'mujinto',
+      'larc',
+      'ura',
+    ]);
+    expect(ids({ includeUpcoming: false, today: '2027-02-24' })[0]).toBe('onsen');
+    expect(ids({ includeUpcoming: true, today: '2026-12-12' })).toHaveLength(4);
+    expect(ids({ includeUpcoming: false, today: '2026-12-12', current: 'onsen' })[0]).toBe('onsen');
+  });
+});
+
+describe('실기기 HUD·힌트 문구(APK 106 확인 결과)', () => {
+  it('"주니어급 데뷔 이전": 남은 턴(데뷔전까지)으로 턴을 정한다', () => {
+    expect(parseTrainingDate('주니어급 데뷔 이전', null, 11)).toMatchObject({ year: 1, turn: 1 });
+    expect(parseTrainingDate('주니어급 데뷔이전', null, 8)!.turn).toBe(4);
+    expect(parseTrainingDate('주니어급 데뷔 이전', 3, null)!.turn).toBe(3);
+    expect(parseTrainingDate('주니어급 데뷔 이전', null, null)).toBeNull();
+  });
+  it('시기를 못 읽어도 스탯은 남는다(패널이 "아직 HUD를 읽지 못했어요"로 남지 않게)', () => {
+    const s = replay(
+      [hud('h', '???', [116, 126, 112, 83, 133], { skillPt: 180, turnsLeft: 11 })],
+      ctx,
+    );
+    expect(s.turns).toHaveLength(1);
+    expect(s.turns[0]).toMatchObject({ turn: 0, stats: [116, 126, 112, 83, 133], skillPt: 180 });
+    // 나중에 시기를 읽으면 그 턴이 최신
+    const s2 = replay(
+      [
+        hud('a', '???', [116, 126, 112, 83, 133]),
+        hud('b', '주니어급 데뷔 이전', [120, 126, 112, 83, 133], { turnsLeft: 10 }),
+      ],
+      ctx,
+    );
+    expect(s2.turns.at(-1)!.turn).toBe(2);
+  });
+  it('"힌트 Lv UP: 이름 +n" 문구', () => {
+    expect(parseHintText('힌트 Lv UP: 확실한 발걸음 +1')).toEqual({
+      name: '확실한 발걸음',
+      delta: 1,
+    });
+    expect(parseHintText('힌트 LvUP 코너 회복○ +2')).toEqual({ name: '코너 회복○', delta: 2 });
+    expect(parseHintText('힌트 Lv UP:')).toBeNull();
   });
 });
