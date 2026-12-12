@@ -461,7 +461,7 @@ describe.skipIf(!fs.existsSync(DIR) || !hasKoreanFont)(
     it('서포트 상세 5장(같은 캐릭터 다른 의상 포함): 서포트 상세로 판별하고 카드를 맞힌다', async () => {
       const ids = ['30001', '30081', '30105', '30127', '30002'];
       const detailLines: string[] = [];
-      const imgs = await Promise.all(ids.map(supportDetail));
+      const imgs = await Promise.all(ids.map((id) => supportDetail(id)));
       // 실기기: 넘기는 순간 1~2프레임은 다른 화면(other)으로 판별된다 → 어둡게 흐린 전환 프레임을 끼운다
       const blank = await raw(
         await sharp(await base())
