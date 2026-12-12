@@ -92,8 +92,7 @@ export function applyEvent(s: LiveReview, e: RecognitionEvent): LiveReview {
   if (e.type === 'individual-change') return { ...s, individualChange: true };
   if (e.type === 'list-end') {
     // 인자 목록 끝은 요약하지 않는다. 목록을 비운 뒤 늦게 온 끝 사건(후보 0개)도 무시한다
-    if (e.target === 'factors' || s.listEnd.has(e.target) || !rowsOf(s, e.target).length)
-      return s;
+    if (e.target === 'factors' || s.listEnd.has(e.target) || !rowsOf(s, e.target).length) return s;
     return { ...s, listEnd: new Set([...s.listEnd, e.target]) };
   }
   if (e.type === 'candidate') {
