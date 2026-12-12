@@ -1505,3 +1505,54 @@ button.uma-image-card {
     opacity: 0;
   }
 }
+
+/* ═══ StepDialog(단계형 대화상자: 첫 실행 둘러보기) ═════ */
+.uma-steps {
+  display: grid;
+  justify-items: start;
+  gap: var(--uma-space-4);
+  color: var(--uma-text-muted);
+}
+.uma-steps__art {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--uma-radius-md);
+  background: var(--uma-accent-soft);
+  color: var(--uma-accent-strong);
+}
+.uma-steps__art .uma-icon {
+  width: 28px;
+  height: 28px;
+}
+.uma-steps__body {
+  font-size: var(--uma-text-md);
+  line-height: var(--uma-leading);
+}
+.uma-steps__dots {
+  display: flex;
+  gap: 6px;
+}
+.uma-steps__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--uma-radius-full);
+  background: var(--uma-line-strong);
+  transition:
+    width var(--uma-duration-fast) var(--uma-ease),
+    background var(--uma-duration-fast) var(--uma-ease);
+}
+.uma-steps__dot--on {
+  width: 18px;
+  background: var(--uma-accent);
+}
+.uma-steps__footer {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-2);
+  width: 100%;
+}
+.uma-steps__spacer {
+  flex: 1;
+}

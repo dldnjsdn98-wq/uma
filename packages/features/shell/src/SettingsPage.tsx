@@ -3,6 +3,7 @@ import { joinUrl } from '@uma/assets';
 import { ASSET_BASE, persisted, usePlatform } from '@uma/runtime';
 import { ENGINE_LICENSES } from '@uma/workers';
 import {
+  Button,
   Collapsible,
   HelpIcon,
   PageHeader,
@@ -18,6 +19,8 @@ import {
 import { DesktopSettings } from './DesktopSettings.tsx';
 import { AndroidSettings } from './AndroidSettings.tsx';
 import { settingsStore } from './settings.ts';
+import { openTour } from './onboarding.ts';
+import { tourMessages } from './tour-messages.ts';
 import { BackupSection } from './BackupSection.tsx';
 import { DATA_SOURCES, LIBRARY_LICENSES, type LibraryLicense } from './about.ts';
 import './about.css';
@@ -146,6 +149,11 @@ export default function SettingsPage() {
           </Row>
           <Row label="버전">
             <span class="uma-shell-settings__value uma-num">{platform.info.appVersion}</span>
+          </Row>
+          <Row label={tourMessages.settingsRow}>
+            <Button size="sm" icon="help" onClick={openTour}>
+              {tourMessages.reopen}
+            </Button>
           </Row>
           <Collapsible title="데이터 출처">
             <p class="uma-muted">요청이 있으면 해당 데이터를 뺍니다.</p>
