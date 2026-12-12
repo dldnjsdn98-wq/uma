@@ -16,7 +16,8 @@ import {
   type ScreenKind,
   type SupportName,
 } from '@uma/capture';
-import { createDataClient, fetchFromBaseUrl } from '@uma/data';
+import { createDataClient, fetchFromBaseUrl, isVisible } from '@uma/data';
+import type { ServerDates } from '@uma/schema/data';
 import { ASSET_BASE, DATA_BASE, intents, persisted } from '@uma/runtime';
 import { absoluteAssetBase, frameAnalyzerClient } from '@uma/workers/vision';
 import { ocrEngine } from '@uma/workers/ocr';
@@ -28,13 +29,17 @@ import {
   setThreshold,
   summaryOf,
   changeSummary,
+  newSummary,
   toFactorEntryInput,
+  type NewSummary,
+  type OwnershipLike,
   type LiveReview,
   type LiveTarget,
 } from './live-review.ts';
 import { liveStore } from './live-store.ts';
 import { frameLogLine, toFrameDiag, type AndroidGameArea, type FrameDiag } from '@uma/capture';
 import { ownership } from '@uma/feature-collection/selectors';
+import { includeUnreleased } from '@uma/feature-shell/selectors';
 import { catalog, loadCatalog } from './catalog.ts';
 import { m } from './messages.ts';
 
@@ -78,9 +83,39 @@ export const preview = signal<ImageBitmap | null>(null);
 export const manualArea = signal<NormRect | null>(null);
 export const live = signal<LiveReview>(emptyLive());
 export const summary = computed(() => summaryOf(live.value));
+/** 지금 보유(보유를 다 읽기 전이면 null) */
+export const ownedNow = computed<OwnershipLike | null>(() =>
+  ownership.ready.value ? ownership.all() : null,
+);
+
+/** 보유가 아닐 때 목록에서 숨는지('미출시 포함' 설정 기준, DOM-08) */
+const hiddenWhenNotOwned = computed(() => {
+  const view = catalog.value?.view;
+  const inc = includeUnreleased.value;
+  const dates: Record<'cards' | 'supports', Map<string, ServerDates>> = {
+    cards: new Map(view?.cards.map((c) => [c.id, c.dates])),
+    supports: new Map(view?.supports.map((s) => [s.id, s.dates])),
+  };
+  return (target: 'cards' | 'supports', id: string) => {
+    const d = dates[target].get(id);
+    return d ? !isVisible(d, inc) : false;
+  };
+});
+
+/** "보유에 없던 N종"(CAP-03): 대상별. 보유를 다 읽기 전이면 null */
+export const newCounts = computed<Record<'cards' | 'supports', NewSummary> | null>(() => {
+  const owned = ownedNow.value;
+  if (!owned) return null;
+  const hidden = hiddenWhenNotOwned.value;
+  return {
+    cards: newSummary(live.value, 'cards', owned, (id) => hidden('cards', id)),
+    supports: newSummary(live.value, 'supports', owned, (id) => hidden('supports', id)),
+  };
+});
+
 /** 반영 전 변경 요약(보유 selector를 읽으므로 보유가 바뀌면 다시 계산) */
 export const changes = computed(() =>
-  ownership.ready.value ? changeSummary(payloadOf(live.value), ownership.all()) : null,
+  ownedNow.value ? changeSummary(payloadOf(live.value), ownedNow.value) : null,
 );
 
 // 자동 선택 기준은 저장된 설정을 따른다

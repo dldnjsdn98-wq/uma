@@ -339,3 +339,44 @@ export function changeSummary(p: LivePayload, owned: OwnershipLike): ChangeSumma
   }
   return { added, limitBreaks, factors: p.factors.length };
 }
+
+/** 보유에 없던 행(CAP-03): 지금 고른(없으면 대표) 후보가 보유에 없다. 선택 여부와 관계없다 */
+export function isNewRow(r: OwnRow, owned: OwnershipLike): boolean {
+  const id = ownId(r);
+  if (!id) return false;
+  return r.target === 'cards' ? !owned.cards.has(id) : !owned.ssr.has(id);
+}
+
+export interface NewSummary {
+  /** 보유에 없던 종류 수(같은 id는 한 번) */
+  kinds: number;
+  /** 그중 선택해서 반영될 종류 수 */
+  picked: number;
+  /** 그중 지금 목록에서 숨은(미출시) 종류 수. 보유로 반영하면 항상 보인다(DOM-08, listedCards 기준) */
+  hidden: number;
+}
+
+/**
+ * "보유에 없던 N종" 요약(CAP-03). hidden(id)은 보유가 아닐 때 목록에서 숨는지(isVisible의 반대)를 알려 준다.
+ * 숨은 항목도 보유로 반영하면 listedCards·listedSupports가 항상 보여 준다.
+ */
+export function newSummary(
+  s: LiveReview,
+  target: 'cards' | 'supports',
+  owned: OwnershipLike,
+  hidden: (id: string) => boolean = () => false,
+): NewSummary {
+  const kinds = new Set<string>();
+  const picked = new Set<string>();
+  for (const r of rowsOf(s, target)) {
+    if (!isNewRow(r, owned)) continue;
+    const id = ownId(r);
+    kinds.add(id);
+    if (isPicked(s, r)) picked.add(id);
+  }
+  return {
+    kinds: kinds.size,
+    picked: picked.size,
+    hidden: [...kinds].filter((id) => hidden(id)).length,
+  };
+}
