@@ -370,7 +370,7 @@ describe.skipIf(!fs.existsSync(DIR) || !hasKoreanFont)(
         .png()
         .toBuffer();
     }
-    const raw = async (buf: Buffer): Promise<RgbaPixels> => {
+    const raw = async (buf: Buffer): Promise<RgbaPixels & { data: Uint8ClampedArray }> => {
       const { data, info } = await sharp(buf)
         .jpeg({ quality: 88 })
         .toBuffer()
@@ -393,7 +393,7 @@ describe.skipIf(!fs.existsSync(DIR) || !hasKoreanFont)(
       left: r.left,
       top: r.top,
     });
-    async function supportDetail(id: string): Promise<RgbaPixels> {
+    async function supportDetail(id: string): Promise<RgbaPixels & { data: Uint8ClampedArray }> {
       const s = list.find((x) => x.id === id)!;
       const art = px(0.04, 0.08, 0.24, 0.14);
       const block = px(0.3, 0.075, 0.68, 0.1);
