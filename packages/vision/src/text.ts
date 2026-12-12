@@ -197,3 +197,71 @@ export function meanColor(img: RgbaImage): [number, number, number] {
   }
   return n ? [r / n, g / n, b / n] : [0, 0, 0];
 }
+
+export interface Band {
+  /** 위쪽 행(이미지 안) */
+  y: number;
+  height: number;
+}
+
+/**
+ * 밝은 가로 띠 찾기(T15 이벤트 선택지 단추·대화창): 행마다 가운데 폭(left~right 비율)에서 밝고(최솟값 ≥ minBright)
+ * 채도가 낮은(최대−최소 ≤ maxSat) 픽셀 비율이 minFraction 이상이면 밝은 행. 이어진 밝은 행 묶음을 띠로 낸다.
+ * 글자 줄이 섞여도 바탕이 밝으면 비율이 유지된다. 기기마다 위치가 달라도 색으로 찾는다.
+ */
+export function findLightBands(
+  img: RgbaImage,
+  opts: {
+    minBright?: number;
+    maxSat?: number;
+    minFraction?: number;
+    left?: number;
+    right?: number;
+    /** 이보다 낮은 띠는 버린다(행 수) */
+    minHeight?: number;
+  } = {},
+): Band[] {
+  const minBright = opts.minBright ?? 200;
+  const maxSat = opts.maxSat ?? 60;
+  const minFraction = opts.minFraction ?? 0.6;
+  const x0 = Math.max(0, Math.floor(img.width * (opts.left ?? 0.15)));
+  const x1 = Math.min(img.width, Math.ceil(img.width * (opts.right ?? 0.85)));
+  const step = Math.max(1, Math.floor((x1 - x0) / 120));
+  const light: boolean[] = [];
+  for (let y = 0; y < img.height; y++) {
+    let n = 0;
+    let ok = 0;
+    for (let x = x0; x < x1; x += step) {
+      const o = (y * img.width + x) * 4;
+      const r = img.data[o]!;
+      const g = img.data[o + 1]!;
+      const b = img.data[o + 2]!;
+      const lo = Math.min(r, g, b);
+      const hi = Math.max(r, g, b);
+      if (lo >= minBright - 40 && hi >= minBright && hi - lo <= maxSat) ok++;
+      n++;
+    }
+    light.push(n > 0 && ok / n >= minFraction);
+  }
+  const out: Band[] = [];
+  const minHeight = opts.minHeight ?? 4;
+  let start = -1;
+  // 한두 줄 끊김(글자 획·테두리)은 이어 붙인다
+  let gap = 0;
+  for (let y = 0; y <= img.height; y++) {
+    const on = y < img.height && light[y];
+    if (on) {
+      if (start < 0) start = y;
+      gap = 0;
+    } else if (start >= 0) {
+      gap++;
+      if (gap > 2 || y === img.height) {
+        const end = y - gap + 1;
+        if (end - start >= minHeight) out.push({ y: start, height: end - start });
+        start = -1;
+        gap = 0;
+      }
+    }
+  }
+  return out;
+}
