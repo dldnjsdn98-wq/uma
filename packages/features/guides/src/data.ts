@@ -2,7 +2,7 @@
 import { signal } from '@preact/signals';
 import { createDataClient, fetchFromBaseUrl, type CatalogView, type DataClient } from '@uma/data';
 import { DATA_BASE } from '@uma/runtime';
-import type { Competition, GuideFile } from '@uma/schema/data';
+import type { Competition, GuideFile, ScenarioGimmick } from '@uma/schema/data';
 
 let client: DataClient | null = null;
 function data(): DataClient {
@@ -39,5 +39,19 @@ export function requestGuides(): void {
     .then(
       (g) => (guidesLoaded.value = g),
       () => (guidesRequested = false), // 실패하면 다음에 다시 읽는다
+    );
+}
+
+/** 시나리오 기믹 공략(GDE-04, selector용). 읽은 뒤 gimmicksLoaded에 넣는다 */
+export const gimmicksLoaded = signal<readonly ScenarioGimmick[] | null>(null);
+let gimmicksRequested = false;
+export function requestGimmicks(): void {
+  if (gimmicksRequested) return;
+  gimmicksRequested = true;
+  data()
+    .load('scenarioGimmicks')
+    .then(
+      (f) => (gimmicksLoaded.value = f.items),
+      () => (gimmicksRequested = false), // 실패하면 다음에 다시 읽는다
     );
 }

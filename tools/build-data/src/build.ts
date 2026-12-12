@@ -476,6 +476,26 @@ export function buildAll(today: string = todayKst()): {
     { pretty: true },
   );
 
+  // ── 시나리오 기믹 공략(GDE-04, T08) ───────────────────
+  // 원본은 sources/scenario-gimmicks.json(직접 작성). 없으면 빈 목록. 시나리오 순서 → 시점 순서로 정렬
+  const gimmickSrc = path.join(SOURCES, 'scenario-gimmicks.json');
+  const gimmicks: S.ScenarioGimmick[] = fs.existsSync(gimmickSrc) ? readJson(gimmickSrc).items : [];
+  emit(
+    'guides/scenario-gimmicks.json',
+    S.ScenarioGimmicksFile,
+    {
+      schemaVersion: 1,
+      meta: {
+        sources: [{ name: '공개 공략 요약(인벤·나무위키 등, 항목마다 원문 링크)' }],
+        notes: [
+          '원문 문장을 옮기지 않고 항목으로 요약. 기믹마다 source·checkedAt 필수. 작성법은 packages/features/guides/README.md',
+        ],
+      },
+      items: [...gimmicks].sort((a, b) => cmpStr(a.scenarioId, b.scenarioId) || cmpStr(a.id, b.id)),
+    },
+    { pretty: true },
+  );
+
   // ── 미래시(T14) ───────────────────────────────────────
   const futureSrc = (f: string) => {
     const p = path.join(SOURCES, 'future', f);
