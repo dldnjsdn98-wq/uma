@@ -4,7 +4,6 @@
  */
 import type { Frame, RecognitionEvent, ScreenKind } from '@uma/schema/capture';
 import type { FrameAnalyzer, FrameInfo, IngestOptions, OcrEngine } from '@uma/vision';
-import type { SupportName } from './recognizers/support-name.ts';
 
 /**
  * 프레임 분석기(메인 스레드 쪽 손잡이). 브라우저에서는 비전 Worker 클라이언트(@uma/workers/vision의
@@ -22,6 +21,15 @@ export interface AnalyzedFrame {
   info: FrameInfo;
   /** 직전 처리 프레임과 화면 종류가 다르면 true */
   kindChanged: boolean;
+}
+
+/** SSR 서포트 카드 이름·칭호(서포트 상세 카드명 OCR 교차 확인, CAP-04) */
+export interface SupportName {
+  id: string;
+  /** 캐릭터 이름(한국어) */
+  name: string;
+  /** 칭호(대괄호 포함 가능). 한국어 칭호가 없으면 null */
+  title: string | null;
 }
 
 export interface RecognizerOptions {

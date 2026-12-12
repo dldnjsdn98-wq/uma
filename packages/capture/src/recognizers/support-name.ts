@@ -7,15 +7,10 @@
  * - 이름을 못 읽었으면 칭호만으로 정할 수 있다(칭호는 거의 겹치지 않는다).
  * 결과는 그림 대조(ORB) 후보와 합친다(`crossCheck`): 글자가 확실하면 글자를 따르고, 캐릭터만 알면 그 캐릭터의 ORB 후보로 좁힌다.
  */
+import type { SupportName } from '../registry.ts';
 import { editDistance } from './factor.ts';
 
-export interface SupportName {
-  id: string;
-  /** 캐릭터 이름(한국어) */
-  name: string;
-  /** 칭호(대괄호 포함 가능). 한국어 칭호가 없으면 null */
-  title: string | null;
-}
+export type { SupportName };
 
 /** 비교용 키: 공백·괄호·문장부호를 지우고 소문자 */
 export function nameKey(s: string | null | undefined): string {
