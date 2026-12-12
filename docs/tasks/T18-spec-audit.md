@@ -7,10 +7,10 @@
 
 | 집계 | ✅ | 🟡 | ➖ | ⏳ | ⛔ |
 |---|---|---|---|---|---|
-| 행 수(한 행에 둘 이상 붙은 것 포함) | 94 | 2 | 7 | 18 | 0 |
+| 행 수(한 행에 둘 이상 붙은 것 포함) | 95 | 1 | 7 | 18 | 0 |
 
 - ⛔(미구현)는 없다. 🟡은 아래 "후속 작업"에 사유와 함께 모았다.
-- 집계는 main aecdb4f에서 상태 칸을 직접 다시 셌다(후속 PR #68~#80 반영). 남은 🟡: APP-05 첫 실행 둘러보기, DOM-08 한일 격차 보정 화면.
+- 집계는 main aecdb4f에서 상태 칸을 직접 다시 셌다(후속 PR #68~#80 반영). 남은 🟡: DOM-08 한일 격차 보정 화면(APP-05 첫 실행 둘러보기는 T00 후속 `feat/t00-foundation`에서 해결).
 - `COL-10`은 명세 머리말의 표기 예시일 뿐 기능 절이 없어 대조에서 뺐다.
 
 ## 공통·보유·가져오기·화면 인식·보관함·영수증·확장·도메인
@@ -21,7 +21,7 @@
 | APP-02 | 탭 전환 | runtime/router, shell 마지막 화면 | ✅ | e2e |
 | APP-03 | 헤더 액션 | 보유 [가져오기], shell/BackupSection | ✅ | 개선 상자대로 분리 |
 | APP-04 | 미출시 포함 토글 | shell/settings, data/server-date | ✅ | KST 자정 갱신 |
-| APP-05 | 사용 설명서 / 툴팁 | ui Tooltip·HelpIcon | 🟡 | 탭 설명서는 삭제(05 문서). 대신 정한 "첫 실행 둘러보기"는 미구현 → 후속(큼) |
+| APP-05 | 사용 설명서 / 툴팁 | ui Tooltip·HelpIcon, ui StepDialog, shell Tour | ✅ | 탭 설명서는 삭제(05 문서). 첫 실행 둘러보기 4단계(보유, 목표, 덱과 가계도, 육성), 건너뛰기, 다시 보기(설정 > 정보, 명령 팔레트). store `shell.onboarding`(백업 제외) |
 | APP-06 | 토스트 | ui/Toast | ✅ | |
 | APP-07 | 전역 붙여넣기 | screens·receipts·import·factors 목록·편집기 | ✅ | 인자 평가 목록에서 이미지를 붙여넣으면 새 개체 편집기를 열고 사진을 넘긴다(T12 후속) |
 | APP-08 | 로컬 저장 | storage idb·define·media | ✅ | |
@@ -170,7 +170,7 @@ T09 조사(총괄 전달): 스킬 2,220개 중 한국어 이름이 없는 것 �
 
 | ID | 담당(제안) | 남은 일 | 크기 |
 |---|---|---|---|
-| APP-05 | T00 | 첫 실행 둘러보기(05 문서 2장): 대화상자, 첫 실행 여부 저장, 문구 | L |
+| APP-05 | T00 | ✅ 해결(T00 후속): ui `StepDialog` + shell `Tour`. 첫 실행 여부는 store `shell.onboarding`(판 번호), 문구는 `tour-messages.ts`. e2e `e2e/web/tour.spec.ts`(데스크톱 폭·폰) | L |
 | APP-07 | T12 | ✅ 해결(T12 후속): 인자 평가 목록에서 붙여넣으면 새 개체 편집기를 열고 이미지를 넘긴다 | S |
 | COL-05 | T02(+T00) | ✅ 해결(T02 후속, #70): `cardAliases(id)`·`CARD_ALIASES`를 collection selectors로 공개하고 목표·가계도·육성 Picker keywords에 넣었다 | S |
 | DOM-08 | T01(+T14) | 사용자 한일 격차 보정(날짜 쌍) 입력 화면·저장, catalog·미래시 연결 | L |

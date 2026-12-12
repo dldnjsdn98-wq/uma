@@ -127,7 +127,7 @@
 - 아이콘: `Icon`, 매핑 `ICON_SET`(`components/icon-set.ts`, 한 곳)
 - 시스템 뒤로가기(T19): 앱이 `window`에 `new CustomEvent('uma:back', { cancelable: true })`를 보내면 떠 있는 층(Dialog·Drawer·Popover·명령 팔레트) 중 맨 위 하나를 ESC처럼 닫고 `preventDefault`로 처리했음을 알린다. 층이 없으면 그대로 둔다(안드로이드 `MainActivity`가 보낸다, 웹·데스크톱은 보내지 않음)
 - 동작: `Button`, `IconButton`, `Input`, `SearchInput`, `Select`, `Checkbox`, `Switch`, `Field`, `Segmented`, `Tabs`, `Chip`·`ChipGroup`, `Badge`, `Kbd`, `Tooltip`, `HelpIcon`(ⓘ), `Popover`, `Picker`, `Pagination`·`pageItems`, `Collapsible`
-- 층: `Dialog`(확인·선택기), `Drawer`(상세 패널, `docked`: 넓은 화면에서 본문 옆 패널로 본문 폭을 줄임 — T02), `CommandPalette`·`filterCommands`, `toast`·`createToaster`·`Toaster`
+- 층: `Dialog`(확인·선택기), `StepDialog`(단계형 대화상자: `steps`·`onClose('done'|'skip')`·`labels`, 첫 실행 둘러보기 — T00 APP-05), `Drawer`(상세 패널, `docked`: 넓은 화면에서 본문 옆 패널로 본문 폭을 줄임 — T02), `CommandPalette`·`filterCommands`, `toast`·`createToaster`·`Toaster`
 - 표시: `Panel`, `PageHeader`, `Table`(정렬·선택 행·밀도), `ImageCard`·`LimitBreakMarks`, `Stat`·`StatRow`, `Skeleton`, `ProgressBar`(`tone`·`markers` 기준선), `EmptyState`, `Icon`(Lucide), `Chart`·`niceTicks`
 - 대표 요소: `CourseRail`(코스 레일: `step`·`lineWidth`·`lineColor`·`tickHeight`·`minLabelSpacing`), `PedigreeLines`(혈통서 괄호선: `draw`·`gap`·`lineWidth`·`lineColor`)
 - (T06) 상단 목표 칩 클래스 `.uma-shell-goal--button`·`--set`, 글자 유틸 `.uma-muted`·`.uma-strong`. `Field`·`Switch` 라벨 id는 마운트마다 고유(`useUniqueId`, 내부)
