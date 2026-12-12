@@ -52,6 +52,7 @@ import {
 import {
   applyLive,
   changeThreshold,
+  closeListEnd,
   dismissIndividualChange,
   ended,
   frames,
@@ -73,6 +74,7 @@ import {
   summary,
   changes,
   diagEnabled,
+  listEndSummary,
 } from './live-state.ts';
 import { m } from './messages.ts';
 
@@ -507,6 +509,20 @@ function Review() {
           />
         </div>
       )}
+      {listEndSummary.value.map(({ target, count }) => (
+        <div class="import-results__bar import-live__notice" role="status" key={target}>
+          <Badge tone={count ? 'ok' : 'neutral'} icon="check">
+            {m.live.listEnd(m.live.tabs[target], count)}
+          </Badge>
+          <span class="import-spacer" />
+          <IconButton
+            icon="close"
+            size="sm"
+            label={m.live.listEndClose}
+            onClick={() => closeListEnd(target)}
+          />
+        </div>
+      ))}
       <div class="import-results__bar">
         <Tabs<LiveTarget>
           label={m.review.title}

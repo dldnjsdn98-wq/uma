@@ -131,6 +131,9 @@ export const m = {
     unnamed: '이름 미인식',
     votes: (a: number, b: number) => `${a}/${b}표`,
     individual: '다른 개체로 보여요. 지금 목록을 먼저 반영하고 새로 읽으세요',
+    listEnd: (target: string, n: number) =>
+      n ? `${target}: 보유 목록에 없던 ${n}종 발견` : `${target}: 보유 목록에 없던 종류 없음`,
+    listEndClose: '요약 닫기',
     summary: (c: number, s: number, lb: number, f: number) =>
       [c ? `우마무스메 ${c}` : '', s ? `서포트 ${s}(돌파 ${lb})` : '', f ? `인자 ${f}종` : '']
         .filter(Boolean)

@@ -5,11 +5,13 @@ import {
   changeSummary,
   chooseCandidate,
   clearApplied,
+  dismissListEnd,
   editFactor,
   editLimitBreak,
   emptyLive,
   factorRows,
   isPicked,
+  newKindsOf,
   payloadOf,
   pickAll,
   rowsOf,
@@ -226,5 +228,49 @@ describe('인자 평가로 보내는 형식(T12 공유 타입)', () => {
       name: '코너 회복○',
       stars: 1,
     });
+  });
+});
+
+describe('목록 끝 요약(CAP-03)', () => {
+  const end = (target: 'cards' | 'supports' | 'factors'): RecognitionEvent => ({
+    type: 'list-end',
+    at: 9,
+    target,
+  });
+  const owned = {
+    cards: new Set(['100101']),
+    ssr: new Map<string, 0 | 1 | 2 | 3 | 4 | null>([['30001', 2]]),
+  };
+
+  it('list-end가 오면 그 대상만 표시하고, 인자 목록 끝과 후보 없는 대상은 무시한다', () => {
+    let s = applyEvent(emptyLive(), cand('a', 'cards', [['100101', 0.9]]));
+    s = applyEvent(s, fac('f', '스피드', 3));
+    s = applyEvent(s, end('cards'));
+    s = applyEvent(s, end('factors'));
+    s = applyEvent(s, end('supports'));
+    expect([...s.listEnd]).toEqual(['cards']);
+    expect(applyEvent(s, end('cards'))).toBe(s);
+  });
+
+  it('선택한 후보 중 보유에 없던 종류만 센다(같은 id는 하나)', () => {
+    let s = emptyLive();
+    s = applyEvent(s, cand('a', 'cards', [['100101', 0.9]]));
+    s = applyEvent(s, cand('b', 'cards', [['100201', 0.9]]));
+    s = applyEvent(s, cand('c', 'cards', [['100201', 0.8]]));
+    s = applyEvent(s, cand('d', 'cards', [['100301', 0.2]])); // 기준 미만, 선택 안 됨
+    s = applyEvent(s, cand('e', 'supports', [['30001', 0.9]], 3));
+    s = applyEvent(s, cand('f', 'supports', [['30002', 0.9]], 0));
+    expect(newKindsOf(s, 'cards', owned)).toBe(1);
+    expect(newKindsOf(s, 'supports', owned)).toBe(1);
+  });
+
+  it('닫으면 그 대상만 사라지고, 목록을 비우면 모두 사라진다', () => {
+    let s = applyEvent(emptyLive(), cand('a', 'cards', [['100101', 0.9]]));
+    s = applyEvent(s, cand('b', 'supports', [['30001', 0.9]], 1));
+    s = applyEvent(applyEvent(s, end('cards')), end('supports'));
+    s = dismissListEnd(s, 'cards');
+    expect([...s.listEnd]).toEqual(['supports']);
+    expect(dismissListEnd(s, 'cards')).toBe(s);
+    expect(emptyLive(s.threshold).listEnd.size).toBe(0);
   });
 });
