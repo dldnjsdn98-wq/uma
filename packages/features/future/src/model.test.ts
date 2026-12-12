@@ -543,3 +543,17 @@ describe('수입원 분류·픽업 대상(FUT-02·03)', () => {
     expect(list.find((x) => x.id === 'user-banner-1')!.note).toBe('메모');
   });
 });
+
+describe('사용자 한·일 격차 보정(DOM-08)', () => {
+  it('설정의 날짜 쌍은 격차 모델로 셀 때만 쓴다(시트의 한국 날짜가 우선)', () => {
+    const onlyJp = { krDate: null, krEstimated: null, jpDate: '2026-09-01' };
+    const sheet = { krDate: null, krEstimated: '2027-12-21', jpDate: '2026-09-01' };
+    const user: FutureData = {
+      ...data,
+      userAnchors: [{ jpDate: '2026-09-01', krDate: '2027-10-01' }],
+    };
+    expect(dateResolver(data)(onlyJp).date).not.toBe('2027-10-01');
+    expect(dateResolver(user)(onlyJp)).toEqual({ date: '2027-10-01', estimated: true });
+    expect(dateResolver(user)(sheet)).toEqual({ date: '2027-12-21', estimated: true });
+  });
+});

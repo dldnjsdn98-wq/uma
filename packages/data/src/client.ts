@@ -26,6 +26,7 @@ import {
   TRAINING_EVENTS_COMMON_PATH,
 } from './files';
 import { buildCatalogView, type CatalogView } from './catalog-view';
+import { getKrJpUserAnchors } from './user-anchors';
 
 /** 상대 경로(예: 'cards.json')를 받아 JSON을 돌려준다. 웹은 fetch, 데스크톱·테스트는 파일 읽기 등으로 주입. */
 export type JsonFetcher = (path: string) => Promise<unknown>;
@@ -67,7 +68,10 @@ export interface DataClient {
    */
   trainingEvents(kind: 'common'): Promise<TrainingEventsCommonFile>;
   trainingEvents(kind: 'support' | 'chara', id: string): Promise<TrainingEventsFile | null>;
-  /** 카탈로그 뷰모델(카드·서포트·캐릭터 + 서버 기준 날짜) */
+  /**
+   * 카탈로그 뷰모델(카드·서포트·캐릭터 + 서버 기준 날짜).
+   * 사용자 격차 보정(`setKrJpUserAnchors`)이 바뀌면 다음 호출에서 다시 만든다.
+   */
   catalog(): Promise<CatalogView>;
   /** 캐시 비우기(경로를 주면 그 파일만) */
   clear(path?: string): void;
@@ -77,6 +81,7 @@ export function createDataClient(options: DataClientOptions): DataClient {
   const { fetchJson, validate = true } = options;
   const cache = new Map<string, Promise<unknown>>();
   let catalogPromise: Promise<CatalogView> | null = null;
+  let catalogAnchors = getKrJpUserAnchors();
 
   function get<T>(path: string, schema: z.ZodTypeAny, optional = false): Promise<T> {
     const hit = cache.get(path);
@@ -145,6 +150,11 @@ export function createDataClient(options: DataClientOptions): DataClient {
         ? keyed(TRAINING_EVENTS_COMMON_PATH)
         : keyed(trainingEventsPath(kind, id ?? ''), true)) as DataClient['trainingEvents'],
     catalog() {
+      const userAnchors = getKrJpUserAnchors();
+      if (userAnchors !== catalogAnchors) {
+        catalogAnchors = userAnchors;
+        catalogPromise = null;
+      }
       if (!catalogPromise) {
         catalogPromise = Promise.all([
           client.load('cards'),
@@ -152,7 +162,7 @@ export function createDataClient(options: DataClientOptions): DataClient {
           client.load('characters'),
           client.load('krJpOffset'),
         ]).then(([cards, supports, characters, model]) =>
-          buildCatalogView({ cards, supports, characters, model }),
+          buildCatalogView({ cards, supports, characters, model, estimate: { userAnchors } }),
         );
         catalogPromise.catch(() => {
           catalogPromise = null;

@@ -19,6 +19,7 @@ import { DesktopSettings } from './DesktopSettings.tsx';
 import { AndroidSettings } from './AndroidSettings.tsx';
 import { settingsStore } from './settings.ts';
 import { BackupSection } from './BackupSection.tsx';
+import { KrJpSection } from './KrJpSection.tsx';
 import { DATA_SOURCES, LIBRARY_LICENSES, type LibraryLicense } from './about.ts';
 import './about.css';
 
@@ -125,6 +126,7 @@ export default function SettingsPage() {
             />
           </Row>
         </section>
+        <KrJpSection pairs={s.krJpAnchors} onChange={(krJpAnchors) => void save({ krJpAnchors })} />
         <DesktopSettings platform={platform} />
         <AndroidSettings platform={platform} value={s} onChange={(patch) => void save(patch)} />
         <BackupSection />

@@ -100,7 +100,7 @@
 |---|---|---|---|
 | `createDataClient({ fetchJson, validate? })` | `=> DataClient` | 지연 로딩·캐시·zod 검증 로더. 실패는 캐시하지 않음. 기능은 직접 fetch하지 않고 이것만 쓴다 | 구현 |
 | `client.load(key)` | `(key: DataFileKey) => Promise<…File>` | 고정 파일: `cards` `supports` `characters` `skillIndex` `skillDetails` `skillConditions` `inheritedSkills` `supportPerformance` `supportPerformanceDetail` `limitBreak` `affinity` `factorCatalog` `factorDetails` `competitions` `guidesManifest` `marginsIndex` `coursesIndex` `krJpOffset` `manifest`, 미래시(T14) `futureIncome` `futureBanners` `futureEvents` `gachaRules` | 구현 |
-| `client.catalog()` | `=> Promise<CatalogView>` | 카드·서포트·캐릭터 뷰모델: `display{name,title,label,localized}`(한국어 우선, 없으면 일본어), `release`(resolveKrDate 결과), `card(id)`·`support(id)`·`character(id)`, `visibleCards/visibleSupports({ includeUpcoming, today? })`(출시·출시(추정)만. 보유 항목까지 보이려면 collection의 `listedCards`·`listedSupports`) | 구현 |
+| `client.catalog()` | `=> Promise<CatalogView>` | 카드·서포트·캐릭터 뷰모델: `display{name,title,label,localized}`(한국어 우선, 없으면 일본어), `release`(resolveKrDate 결과, 사용자 격차 보정 반영. 보정이 바뀌면 다음 호출에서 다시 만든다), `card(id)`·`support(id)`·`character(id)`, `visibleCards/visibleSupports({ includeUpcoming, today? })`(출시·출시(추정)만. 보유 항목까지 보이려면 collection의 `listedCards`·`listedSupports`) | 구현 |
 | `client.course(key)`, `client.margins(key)`, `client.guide(key)` | | 코스 형상 / 코스별 마신차(없으면 null, T06b: u-tools 효과 페이지가 있는 37코스) / 공략 본문 | 구현 |
 | `client.guides(eventId?)` | `=> Promise<GuideFile[]>` | 공략 로더(T08): 매니페스트 순서로 본문을 읽음(eventId로 거름). 하나라도 실패하거나 매니페스트와 키가 다르면 실패 | 구현 |
 | `client.trainingEvents(kind, id?)` | `('support' \| 'chara', id) => Promise<TrainingEventsFile \| null>`, `('common') => Promise<TrainingEventsCommonFile>` | **이벤트 데이터를 읽는 유일한 입구**(인벤 삭제 요청 시 실행 시 받기로 이 안에서만 바꾼다). 육성 이벤트(TRN-04, 한국어·인벤, T01b): 이벤트명(`nameKo`)·단계(`step`)·발생 조건·선택지(`kind: choice\|none\|condition`)·결과 분기(`outcomes[{when, rewards, raw}]`)·보상(스탯·체력·컨디션·스킬 Pt·힌트 `{skillId, hintLv, hintLvMax?, fix?}`·우정도·상태·연속 이벤트 종료), `jpRef`, `idCheck`, `attribution`(앱 안 출처 표기 필수: "이벤트 데이터: 인벤 우마무스메 DB"). 육성마 파일의 공통 이벤트는 `commonEventIds` → `trainingEvents('common')`. 자료 없는 카드는 null | 구현 |
@@ -109,6 +109,7 @@
 | `resolveKrDate(dates, model?, { userAnchors? })` | `=> { date, estimated, source: 'kr'\|'model'\|'build-estimate'\|'none' }` | 한국 서버 기준 날짜(DOM-08). 사용자 보정 기준점 반영 | 구현 |
 | `estimateKrDate`, `todayKst`, `isoToKstDate`, `isReleasedKr`, `isVisible`, `releaseState`, `mergeAnchors` | 순수 함수 | KST 날짜·격차 모델·출시 판정(`@uma/core` 날짜 유틸과 겹치면 T00이 이쪽을 재사용). `isVisible`·`releaseState`는 `@uma/domain/kr-release` 규칙을 따른다: 예상일이 7일 이상 지나고 krDate가 없으면 `'released-estimated'`(출시 추정, 미출시 포함이 꺼져도 보임) | 구현 |
 | `DATA_FILES`, `schemaForPath(path)`, `DataLoadError` | | 경로 ↔ 스키마 대응, 오류 타입 | 구현 |
+| `setKrJpUserAnchors(pairs)`, `getKrJpUserAnchors()`, 타입 `KrJpUserAnchor` | `({ jpDate, krDate }[]) => void` | 사용자 한·일 격차 보정(DOM-08, 앱 전체 값 하나). 셸이 설정 값을 넣고 `catalog()`가 읽는다. 기능은 직접 부르지 않는다 | 구현 |
 | (미래시) | | 별도 함수 없이 `client.load('futureIncome' \| 'futureBanners' \| 'futureEvents' \| 'gachaRules')`로 읽는다(T14) | 구현 |
 
 ### `@uma/assets` (T01)
@@ -240,7 +241,7 @@
 > - 각 기능은 `package.json`의 `exports["./selectors"]`(`src/selectors.ts`)로만 상태를 공개한다. 다른 기능은 `import { … } from '@uma/feature-<id>/selectors'`로만 읽는다.
 > - selectors는 읽기 전용 시그널(`computed`)·순수 함수만 내보내고 store 쓰기는 금지한다. 바꾸려면 intent를 보낸다.
 > - 위반은 `pnpm lint`가 잡는다(dependency-cruiser + ESLint).
-> - 구현 예: `@uma/feature-shell/selectors`의 `appSettings`, `includeUnreleased`(T00, 구현)
+> - 구현 예: `@uma/feature-shell/selectors`의 `appSettings`, `includeUnreleased`(T00, 구현), `krJpUserAnchors`(한·일 격차 사용자 보정 날짜 쌍, DOM-08, 구현)
 
 | 이름 | 타입 | 소유 | 상태 |
 |---|---|---|---|
