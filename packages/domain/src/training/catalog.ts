@@ -147,17 +147,6 @@ export function buildSkillDictionary(skills: readonly SkillEntry[]): SkillDictio
   };
 }
 
-/** 힌트 Lv별 할인율(0~5) */
-export const HINT_DISCOUNT = [0, 0.1, 0.2, 0.3, 0.35, 0.4] as const;
-export const MAX_HINT_LV = 5;
-
-/** 힌트 할인 반영 필요 Pt(추정, 다른 할인 효과는 빼고). 기본 비용을 모르면 null */
-export function discountedCost(cost: number | null, hintLv: number): number | null {
-  if (cost == null) return null;
-  const lv = Math.max(0, Math.min(MAX_HINT_LV, Math.floor(hintLv)));
-  return Math.round(cost * (1 - HINT_DISCOUNT[lv]!));
-}
-
 // ── 선택지 요약(이벤트 선택지 도우미) ─────────────────────────────────────
 
 export interface Range {

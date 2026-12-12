@@ -80,7 +80,8 @@ export const m = {
     planBalance: '균형 미달',
     planError: '추천을 만들지 못했어요',
     budgetDone: (n: number) => `${n}개를 구입장으로 보냈어요`,
-    costHelp: '힌트 할인만 반영한 추정값이에요',
+    costHelp:
+      '구입장과 같은 계산이에요. 힌트 할인에 상위 단계는 아직 안 산 하위 단계를 더해요(상태 할인 제외)',
     check: '확인 필요',
     manual: '직접 지정',
   },

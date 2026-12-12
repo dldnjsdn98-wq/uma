@@ -141,7 +141,7 @@
 | FUT-08 | 저장·내보내기 | future csv, backup slice | ✅ | 시트 CSV 가져오기는 파이프라인(T14 결정) |
 | TRN-01 | 세션 시작 | training/DeckDialog·sources, deck·planner selectors, capture/recognizers/training | ⏳ | 덱(본육성·인자작)·가계도 육성 단계에서 불러오기 완료(T15 후속, deck·planner 공개 selector 추가). 자동 인식은 실기기 대기(docs/07) |
 | TRN-02 | 진행 상황 | domain/training, TrainingPage | ⏳ | 합성 정확도만. 실기기 확인 대기(docs/07) |
-| TRN-03 | 스킬 힌트 추적 | TrainingPage 힌트, skillBudget.importCandidates | ⏳ | 실기기 확인 대기. 힌트 할인 계산이 domain/budget/cost와 따로(후속) |
+| TRN-03 | 스킬 힌트 추적 | TrainingPage 힌트, skillBudget.importCandidates, domain/budget autoCost | ⏳ | 실기기 확인 대기. 힌트 표 필요 Pt를 domain/budget(`autoCost`·`hintCost`) 한 곳으로 합침(T15 후속): 구입장과 같은 입력이면 같은 SP(단위 테스트, 상태 할인 0·4·10) |
 | TRN-04 | 서포트 이벤트 잔여 | domain/training/events, T01b 데이터 | ⏳ | 실기기 확인 대기(docs/07) |
 | TRN-05 | 표시 방식 | apps/desktop overlay, training/Overlay | ⏳ | 실기기 확인 대기(docs/07 PC #6) |
 | TRN-06 | 육성 기록 연결 | 기록 탭, factors.addIndividual | ✅ | |

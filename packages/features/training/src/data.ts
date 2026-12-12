@@ -11,6 +11,7 @@ import {
   type SkillDictionary,
   type TrainingDeck,
 } from '@uma/domain/training';
+import { buildSkillIndex, type SkillIndex } from '@uma/domain/skills';
 import { DATA_BASE } from '@uma/runtime';
 
 let client: DataClient | null = null;
@@ -18,6 +19,8 @@ const dataClient = () => (client ??= createDataClient({ fetchJson: fetchFromBase
 
 export const catalog = signal<CatalogView | null>(null);
 export const skills = signal<SkillDictionary | null>(null);
+/** 스킬 계열(상위·하위 단계): 힌트 표 필요 Pt를 구입장(T13)과 같은 규칙으로 계산할 때 쓴다 */
+export const tiers = signal<SkillIndex | null>(null);
 /** 스킬 이름 목록(결과 인자 OCR 보정에도 쓴다) */
 export const skillNames = signal<string[]>([]);
 export const dataError = signal(false);
@@ -27,6 +30,7 @@ export function loadBase(): Promise<void> {
   base ??= Promise.all([dataClient().catalog(), dataClient().load('skillIndex')])
     .then(([view, index]) => {
       catalog.value = view;
+      tiers.value = buildSkillIndex(index);
       skills.value = buildSkillDictionary(
         index.items.map((s) => ({ id: s.id, name: s.name, cost: s.cost })),
       );

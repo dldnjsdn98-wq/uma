@@ -85,7 +85,7 @@ PC 육성 중 게임 창을 보며 진행 상황, 스킬 힌트 레벨, 남은 �
 ## 열린 질문
 
 - 실제 PC 클라이언트 녹화로 `profiles/default.json`의 training-* 탐침·영역 보정 필요(지금은 합성 초안). 폰 비율(`portrait-tall`) 육성 레이아웃은 T19에서.
-- 힌트 할인율(Lv1~5: 10/20/30/35/40%)은 일반 공략 값으로 넣었다. T13 `domain/budget`의 비용 계산이 병합되면 그쪽으로 합친다.
+- ~~힌트 할인율을 T13 비용 계산으로 합치기~~ → 해결(결정 기록 "힌트 비용 한 곳")
 - 의욕 문구(절호조·호조·보통·부조·절부조)·시기 문구(주니어급·클래식급·시니어급, 전반·후반)는 한국 서버 실제 표기로 확인 필요.
 
 ## 결정 기록
@@ -99,3 +99,4 @@ PC 육성 중 게임 창을 보며 진행 상황, 스킬 힌트 레벨, 남은 �
 - **덱·가계도에서 불러오기(후속, 2026-12-11, T18 재점검 TRN-01)**: 육성 시작·덱 고치기 대화상자의 [불러오기]에서 고른다. **계약 변경(추가)**: `@uma/feature-deck/selectors`의 `deckSelection`(`{ trainee: 계획 카드 ?? 인자작 대상, mainDeck: 6칸, factorDeck: 고정 6칸 }`, 추천 결과는 저장하지 않아 제외), `@uma/feature-planner/selectors`의 `plannerTrainings`(지금 초안에서 대상 카드와 부모가 있는 육성 단계 `{ index, depth, trainee, parents }`, 최종 주자 칸이 비면 목표 주자). 본육성 덱 = 서포트 6장, 인자작 덱 = 육성마 + 고정 칸, 가계도 단계 = 육성마 + 부모 2명. 빈 칸은 덮어쓰지 않는다(`sources.ts`). 저장 슬롯·대여는 범위 밖.
 - **구입장 연결(T13, 총괄 권장안)**: 힌트 탭 [추천 받기] = `skillBudget.importCandidates({ hints, points: 지금 스킬 Pt, mode: 'merge', open: false })` 후 `@uma/feature-skill-budget/selectors`의 `budgetPlan`(추천 구입·사용/남은 Pt·균형 경고)을 같은 탭에 보여 준다. [구입장으로 보내기]는 `open: true`. 처리기 없으면 둘 다 숨김. 결과 인자는 `factors.addIndividual({ factors: [{ name, stars, colorCategory(청 stat·적 aptitude·녹 unique, 흰색 생략), confidence 0~100 }], source: 'training' })`(T12 병합 후 FactorEntryInput 형식), 처리기가 없으면 숨긴다.
 - **시나리오**: 턴 표 데이터가 없어 이름 선택만 기록(턴 계산은 3년 × 24턴 + 파이널즈 공통).
+- **힌트 비용 한 곳(후속, 2026-12-12, T18 TRN-03)**: 육성 도우미 자체 할인표(`HINT_DISCOUNT`·`discountedCost`, 반올림)를 지우고 힌트 표 필요 Pt를 `@uma/domain/budget`의 `autoCost`(상위 단계 = 아직 안 산 하위 단계 합산)·`hintCost`(내림)로 계산한다. `hintRows(state, skills, { tiers?: 스킬 계열 사전, discount?, owned? })`. 같은 힌트를 구입장으로 보내면(`applyImport` → `prepareCandidates`) 같은 SP가 나오는지 실제 스킬 데이터로 테스트(`skill-budget/model.test.ts`, 상태 할인 0·4·10). 상태 할인은 육성 화면에서 0으로 둔다(구입장 설정은 공개되어 있지 않음). **계약 변경(완화)**: `autoCost`의 `rows` 인자 타입을 `Pick<BudgetRow, 'skillId' \| 'hintLv' \| 'owned'>[]`로 넓혔다(기존 호출 그대로 동작).
