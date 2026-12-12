@@ -182,7 +182,7 @@ export function buildAll(today: string = todayKst()): {
       'dates.krDate = 한국 출시일, jpDate = 일본 출시일, krEstimated = 한국 미출시 항목의 격차 모델 예상일',
       ...(cat.presenceFilled.length
         ? [
-            `다음 항목은 한국 출시일 원본이 없어 인벤 한국 목록으로 출시를 확인하고 krDate에 격차 모델 추정일(확인일 이전)을 넣었다. 정확한 날짜가 확인되면 overrides로 고친다: ${cat.presenceFilled.join(', ')}`,
+            `다음 항목은 한국 출시일 원본이 없고 인벤 한국 목록(발표·출시분)에만 있어 krEstimated에 격차 모델 추정일을 넣었다(확정 아님). 공식 날짜가 확인되면 overrides로 krDate를 적는다: ${cat.presenceFilled.join(', ')}`,
           ]
         : []),
     ],
@@ -629,10 +629,12 @@ export function buildAll(today: string = todayKst()): {
   };
   S.DataManifest.parse(manifest);
   files.push({ path: 'manifest.json', content: stringify(manifest, true), items: entries.length });
+  // 인벤 한국 목록에 있는 항목은 출시(또는 발표)는 확인됐고 공식 날짜만 없다 → 표시해 실제로 확인이 필요한 것과 구분
+  const listed = new Set(cat.presenceFilled);
   const stale = staleEstimates(
     { card: cat.cards, support: cat.supports, competition: competitions },
     today,
-  );
+  ).map((s) => (listed.has(s.replace(/\(.*$/, '')) ? s.replace(/\)$/, ', 인벤 목록 있음)') : s));
   return { files, warnings, stale };
 }
 
