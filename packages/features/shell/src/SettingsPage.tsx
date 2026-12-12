@@ -3,6 +3,7 @@ import { joinUrl } from '@uma/assets';
 import { ASSET_BASE, persisted, usePlatform } from '@uma/runtime';
 import { ENGINE_LICENSES } from '@uma/workers';
 import {
+  Button,
   Collapsible,
   HelpIcon,
   PageHeader,
@@ -19,6 +20,7 @@ import { DesktopSettings } from './DesktopSettings.tsx';
 import { AndroidSettings } from './AndroidSettings.tsx';
 import { settingsStore } from './settings.ts';
 import { BackupSection } from './BackupSection.tsx';
+import { markTourSeen } from './Tour.tsx';
 import { DATA_SOURCES, LIBRARY_LICENSES, type LibraryLicense } from './about.ts';
 import './about.css';
 
@@ -123,6 +125,11 @@ export default function SettingsPage() {
               checked={s.showPreview}
               onChange={(v) => void save({ showPreview: v })}
             />
+          </Row>
+          <Row label="둘러보기" help="처음 실행할 때 본 안내 3장을 화면 위에 다시 보여 줘요">
+            <Button size="sm" variant="secondary" onClick={() => void markTourSeen(false)}>
+              다시 보기
+            </Button>
           </Row>
         </section>
         <DesktopSettings platform={platform} />
