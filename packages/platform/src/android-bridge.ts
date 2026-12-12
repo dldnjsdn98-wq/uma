@@ -48,6 +48,10 @@ export interface AndroidCaptureBridge {
     height: number;
     /** 위쪽에 알림·상태 표시줄이 겹쳐 보내지 않은 프레임 수 */
     held?: number;
+    /** 네이티브가 올린 수 · JS가 nextFrame으로 요청한 수 · 넘긴 수(앱이 뒤에 있을 때 처리가 멈추는지 진단) */
+    published?: number;
+    requests?: number;
+    delivered?: number;
     /** 찾은 게임 영역(원본 프레임 좌표). 아직 못 찾았으면 없다 */
     area?: { x: number; y: number; width: number; height: number };
   }>;

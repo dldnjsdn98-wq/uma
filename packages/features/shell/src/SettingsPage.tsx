@@ -114,7 +114,10 @@ export default function SettingsPage() {
               onChange={(v) => void save({ includeUnreleased: v })}
             />
           </Row>
-          <Row label="개발 중 기능">
+          <Row
+            label="개발 중 기능"
+            help="개발 중인 화면과 인식 진단을 켜요(가져오기 화면 진단 줄, 안드로이드 adb 로그 UmaCapture)"
+          >
             <Switch
               label={<span class="uma-visually-hidden">개발 중 기능</span>}
               checked={s.showPreview}

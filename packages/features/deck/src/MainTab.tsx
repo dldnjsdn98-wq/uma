@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
+import { listedSupports } from '@uma/feature-collection/selectors';
 import { matchText } from '@uma/core';
 import { mainDeckWarnings, type AcquireRoute } from '@uma/domain/deck';
 import { ASSET_BASE } from '@uma/runtime';
@@ -70,13 +71,14 @@ export function MainTab({ ctx }: { ctx: DesignContext }) {
   const [skillsOpen, setSkillsOpen] = useState(false);
 
   const { owned, all } = useMemo(() => {
-    const list = data.catalog
-      .visibleSupports({ includeUpcoming: ctx.includeUpcoming, today: ctx.today })
-      .filter(
-        (s) =>
-          (!filter.types.size || filter.types.has(s.type)) &&
-          (!filter.rarities.size || filter.rarities.has(s.rarity)),
-      );
+    const list = listedSupports(data.catalog, {
+      includeUpcoming: ctx.includeUpcoming,
+      today: ctx.today,
+    }).filter(
+      (s) =>
+        (!filter.types.size || filter.types.has(s.type)) &&
+        (!filter.rarities.size || filter.rarities.has(s.rarity)),
+    );
     const opt = (s: (typeof list)[number]): PickerOption => ({
       value: s.id,
       label: s.display.label,

@@ -4,7 +4,8 @@ import type { FeaturePageProps } from '@uma/schema';
 import { assetUrl } from '@uma/assets';
 import type { CardView, CharacterView, SupportView } from '@uma/data';
 import { includeUnreleased } from '@uma/feature-shell/selectors';
-import { ASSET_BASE, features, navigate, persisted } from '@uma/runtime';
+import { ASSET_BASE, features, navigate, persisted, todayKst } from '@uma/runtime';
+import { releaseStatus } from '@uma/domain/kr-release';
 import {
   Badge,
   Button,
@@ -37,6 +38,7 @@ import {
 } from './ownership.ts';
 import { matchItem } from './search.ts';
 import { ownershipStore } from './store.ts';
+import { listedCards, listedSupports } from './selectors.ts';
 import './collection.css';
 
 const owned = persisted(ownershipStore);
@@ -51,6 +53,16 @@ const LB_ITEMS: { value: LbValue; label: string }[] = [
   { value: 'unset', label: m.support.unset },
   ...[0, 1, 2, 3, 4].map((n) => ({ value: String(n) as LbValue, label: m.lbOption(n) })),
 ];
+
+/** 한국 날짜 없이 예상일이 7일 이상 지난 항목: "출시(추정)" 배지(예상일은 툴팁) */
+function releaseBadge(dates: { krDate: string | null; krEstimated: string | null }) {
+  if (releaseStatus(dates, todayKst.value) !== 'released-estimated') return undefined;
+  return (
+    <span class="collection-badge">
+      <Badge title={m.release.estimatedTip(dates.krEstimated!)}>{m.release.estimated}</Badge>
+    </span>
+  );
+}
 
 const fail = (e: unknown) => {
   console.error(e);
@@ -150,6 +162,7 @@ function CardsTab({
               owned={maps.cards.has(c.id)}
               selected={maps.cards.has(c.id)}
               onClick={() => void setCards([c.id], !maps.cards.has(c.id)).catch(fail)}
+              overlay={releaseBadge(c.dates)}
             />
           ))}
         </div>
@@ -328,6 +341,7 @@ function SupportsTab({ supports }: { supports: SupportView[] }) {
                 size={112}
                 ratio={0.75}
                 owned={!!st}
+                overlay={releaseBadge(s.dates)}
                 {...(ssr && st ? { limitBreak: st.limitBreak } : {})}
                 {...(ssr
                   ? { selected: openId.value === s.id, onClick: () => (openId.value = s.id) }
@@ -405,8 +419,10 @@ export default function CollectionPage({ subpath }: FeaturePageProps) {
   if (!data && !error) void loadCollectionData().catch(() => undefined);
 
   const includeUpcoming = includeUnreleased.value;
-  const cards = data ? data.catalog.visibleCards({ includeUpcoming }) : [];
-  const supports = data ? data.catalog.visibleSupports({ includeUpcoming }) : [];
+  const today = todayKst.value;
+  // 출시·출시(추정) + 보유한 카드는 '미출시 포함'과 관계없이 항상 보인다(DOM-08)
+  const cards = data ? listedCards(data.catalog, { includeUpcoming, today }) : [];
+  const supports = data ? listedSupports(data.catalog, { includeUpcoming, today }) : [];
   const stats = collectionStats(owned.value.value, {
     cards: cards.length,
     ssr: supports.filter((s) => s.rarity === SSR).length,

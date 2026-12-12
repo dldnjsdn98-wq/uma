@@ -51,6 +51,10 @@ export interface AndroidGameArea {
   note?: string;
   /** 알림 겹침으로 보내지 않은 프레임 수(0이면 없음) */
   held?: number;
+  /** 네이티브 프레임 번호(올린 순번). 받음과 차이가 크게 벌어지면 JS 처리가 밀린 것 */
+  seq?: number;
+  /** 이 소스가 지금까지 받아 간 프레임 수 */
+  received?: number;
 }
 
 /** 안드로이드 FrameSource: FrameSource + 마지막 프레임의 게임 영역(진단용 읽기 전용) */
@@ -139,6 +143,8 @@ export function androidFrameSource(
           fullHeight: f.fullHeight ?? f.height,
           ...(f.areaNote ? { note: f.areaNote } : {}),
           ...(f.held ? { held: f.held } : {}),
+          seq: f.seq,
+          received: index + 1,
         };
         lastCandidates = (f.candidates ?? []).map((c) => normalizeRect(c, f.width, f.height));
         const bytes = typeof f.data === 'string' ? base64ToBytes(f.data) : f.data;
