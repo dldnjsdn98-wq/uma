@@ -1,6 +1,13 @@
 import { z } from 'zod';
 import { defineStore } from '@uma/storage';
+import { IsoDate } from '@uma/schema/data';
 import { DEFAULT_THEME_ID } from '@uma/ui';
+
+/** 한·일 격차 보정 날짜 쌍(DOM-08): 같은 콘텐츠의 일본 서버 날짜와 한국 서버 날짜 */
+export const krJpPairSchema = z.object({ jpDate: IsoDate, krDate: IsoDate }).strict();
+export type KrJpPair = z.infer<typeof krJpPairSchema>;
+/** 보정 날짜 쌍을 이만큼까지 둔다 */
+export const KR_JP_PAIRS_MAX = 30;
 
 /** 앱 설정(store: shell.settings). 다른 기능은 selectors.ts로만 읽는다. */
 export const settingsSchema = z.object({
@@ -22,6 +29,8 @@ export const settingsSchema = z.object({
   bubbleAlert: z.enum(['expand', 'badge', 'vibrate']),
   /** 안드로이드 버블: 자동으로 펼친 패널을 몇 초 뒤 접을지(0 = 접지 않음, 기본) */
   bubbleCollapseSec: z.number().int().min(0).max(120),
+  /** 한·일 격차 사용자 보정(DOM-08). 일본 날짜순, 같은 일본 날짜는 하나만. 기본 없음 */
+  krJpAnchors: z.array(krJpPairSchema).max(KR_JP_PAIRS_MAX),
 });
 
 export type AppSettings = z.infer<typeof settingsSchema>;
@@ -39,12 +48,14 @@ const v2Schema = v1Schema.extend({
   density: z.enum(['comfortable', 'compact']),
   sidebarCollapsed: z.boolean(),
 });
+/** v4: + 버블 설정(격차 보정 없음) */
+const v4Schema = settingsSchema.omit({ krJpAnchors: true });
 /** v3: 색 모드 이름이 colorMode, + uiTheme (버블 설정 없음) */
-const v3Schema = settingsSchema.omit({ bubbleAlert: true, bubbleCollapseSec: true });
+const v3Schema = v4Schema.omit({ bubbleAlert: true, bubbleCollapseSec: true });
 
 export const settingsStore = defineStore<AppSettings>({
   name: 'shell.settings',
-  version: 4,
+  version: 5,
   schema: settingsSchema,
   defaults: () => ({
     includeUnreleased: false,
@@ -56,6 +67,7 @@ export const settingsStore = defineStore<AppSettings>({
     lastRoute: null,
     bubbleAlert: 'expand',
     bubbleCollapseSec: 0,
+    krJpAnchors: [],
   }),
   migrations: {
     2: (prev) => ({ ...v1Schema.parse(prev), density: 'comfortable', sidebarCollapsed: false }),
@@ -64,5 +76,13 @@ export const settingsStore = defineStore<AppSettings>({
       return { ...rest, colorMode: theme, uiTheme: DEFAULT_THEME_ID };
     },
     4: (prev) => ({ ...v3Schema.parse(prev), bubbleAlert: 'expand', bubbleCollapseSec: 0 }),
+    5: (prev) => ({ ...v4Schema.parse(prev), krJpAnchors: [] }),
   },
 });
+
+/** 날짜 쌍을 넣는다: 같은 일본 날짜는 새 값으로 바꾸고 일본 날짜순으로 정렬한다 */
+export function upsertKrJpPair(pairs: readonly KrJpPair[], pair: KrJpPair): KrJpPair[] {
+  return [...pairs.filter((p) => p.jpDate !== pair.jpDate), pair].sort((a, b) =>
+    a.jpDate.localeCompare(b.jpDate),
+  );
+}

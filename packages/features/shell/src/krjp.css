@@ -1,0 +1,10 @@
+/* 설정 > 한·일 격차 보정 */
+.shell-krjp__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shell-krjp__add {
+  align-items: flex-end;
+  justify-content: flex-start;
+}

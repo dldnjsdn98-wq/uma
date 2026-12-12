@@ -21,6 +21,7 @@
     "preact": "^10.29.8",
     "zod": "^4.6.7",
     "@uma/assets": "workspace:*",
-    "@uma/workers": "workspace:*"
+    "@uma/workers": "workspace:*",
+    "@uma/data": "workspace:*"
   }
 }

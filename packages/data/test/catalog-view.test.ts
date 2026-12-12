@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { releaseStatus } from '@uma/domain/kr-release';
 import { createDataClient } from '../src/client';
 import { readFromDirectory } from '../src/node';
+import { addDays } from '../src/server-date';
+import { setKrJpUserAnchors } from '../src/user-anchors';
 
 describe('카탈로그 뷰모델(실데이터)', async () => {
   const data = createDataClient({ fetchJson: readFromDirectory() });
@@ -42,5 +44,26 @@ describe('카탈로그 뷰모델(실데이터)', async () => {
     const upcoming = catalog.cards.find((c) => c.dates.krDate === null)!;
     expect(upcoming.release.estimated).toBe(true);
     expect(upcoming.release.date).toBe(upcoming.dates.krEstimated);
+  });
+
+  it('사용자 격차 보정(DOM-08): 기준점이 바뀌면 카탈로그를 다시 만든다', async () => {
+    const upcoming = catalog.cards.find((c) => c.dates.krDate === null && c.dates.jpDate)!;
+    const jp = upcoming.dates.jpDate!;
+    setKrJpUserAnchors([{ jpDate: jp, krDate: addDays(jp, 300) }]);
+    try {
+      const next = await data.catalog();
+      expect(next).not.toBe(catalog);
+      expect(next.card(upcoming.id)?.release).toEqual({
+        date: addDays(jp, 300),
+        estimated: true,
+        source: 'model',
+      });
+      // 같은 값을 다시 넣으면 다시 만들지 않는다
+      setKrJpUserAnchors([{ jpDate: jp, krDate: addDays(jp, 300) }]);
+      expect(await data.catalog()).toBe(next);
+    } finally {
+      setKrJpUserAnchors([]);
+    }
+    expect((await data.catalog()).card(upcoming.id)?.release).toEqual(upcoming.release);
   });
 });

@@ -10,6 +10,7 @@ import type {
   FutureIncomeFile,
   GachaRulesFile,
   IncomeItem,
+  KrJpAnchor,
   KrJpOffsetModel,
   Resources,
 } from '@uma/schema/data';
@@ -49,6 +50,8 @@ export interface FutureData {
   events: FutureEventsFile;
   gachaRules: GachaRulesFile;
   offset: KrJpOffsetModel;
+  /** 사용자 한·일 격차 보정(설정, DOM-08). 같은 일본 날짜면 모델 기준점보다 우선 */
+  userAnchors?: readonly Pick<KrJpAnchor, 'jpDate' | 'krDate'>[];
 }
 
 /**
@@ -72,7 +75,7 @@ export function togglePackage(
 }
 
 export function dateResolver(data: FutureData): DateResolver {
-  return futureDateResolver(makeKrEstimator(data.offset));
+  return futureDateResolver(makeKrEstimator(data.offset, { userAnchors: data.userAnchors }));
 }
 
 /** 오버라이드 반영: 숨김 제외 + 사용자 수입 항목 추가 */

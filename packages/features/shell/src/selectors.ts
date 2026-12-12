@@ -11,3 +11,5 @@ const settings = persisted(settingsStore);
 export const appSettings = computed(() => settings.value.value);
 /** 미출시·출시일 미확인 포함 여부(APP-04) */
 export const includeUnreleased = computed(() => settings.value.value.includeUnreleased);
+/** 한·일 격차 사용자 보정 날짜 쌍(DOM-08). 미래시 등은 `makeKrEstimator(model, { userAnchors })`에 넘긴다 */
+export const krJpUserAnchors = computed(() => settings.value.value.krJpAnchors);
