@@ -4,6 +4,7 @@
  * - events: 일본 공식 공지(collect future-news) + 수입원 중 이벤트성 항목을 하나의 타임라인으로 합친다.
  *   일본 날짜만 있는 항목은 격차 모델(kr-jp-offset)로 krEstimated를 붙인다(DOM-08).
  * - banners: 시트 마지막 픽업 이후의 일본 픽업 공지는 예상 픽업으로 덧붙인다.
+ * - 한국 공지(sources/future/kr-notices.json): 확정된 수입원·픽업의 krDate와 한국 일정을 먼저 반영한다.
  */
 import crypto from 'node:crypto';
 import type {
@@ -21,6 +22,7 @@ import type {
 } from '@uma/schema/data';
 import { makeKrEstimator } from '@uma/data/server-date';
 import { mapCards, noticesToEvents, type CardName, type NewsNotice } from '../future/news';
+import { applyKrNotices, type KrNoticesFile } from '../future/kr-notices';
 
 /** 수입원 카테고리 → 이벤트 종류(이벤트 미래시에 함께 보이는 것) */
 const EVENT_OF: Partial<Record<IncomeCategory, FutureEventKind>> = {
@@ -41,6 +43,8 @@ export interface FutureSources {
   banners: FutureBannersFile;
   gachaRules: GachaRulesFile;
   news: { meta: FutureEventsFile['meta']; items: NewsNotice[] } | null;
+  /** 한국 공지로 확정한 항목(없으면 시트·격차 모델만) */
+  kr?: KrNoticesFile | null;
 }
 
 const day = (d: string): number => Date.parse(d) / 86_400_000;
@@ -68,7 +72,7 @@ export function cardNames(cards: readonly Card[], supports: readonly Support[]):
 }
 
 export function buildFuture(
-  src: FutureSources,
+  input: FutureSources,
   model: KrJpOffsetModel,
   cards: CardName[],
 ): {
@@ -78,6 +82,10 @@ export function buildFuture(
   gachaRules: GachaRulesFile;
 } {
   const estimate = makeKrEstimator(model);
+  const kr = input.kr
+    ? applyKrNotices(input.income, input.banners, input.kr)
+    : { income: input.income, banners: input.banners, events: [] };
+  const src: FutureSources = { ...input, income: kr.income, banners: kr.banners };
   const checkedAt =
     src.news?.meta.sources[0]?.checkedAt ?? src.income.meta.sources[0]?.checkedAt ?? '2026-12-10';
   const withKr = (e: FutureEvent): FutureEvent =>
@@ -111,7 +119,7 @@ export function buildFuture(
     });
   }
   // 같은 일본 날짜(±3일)·같은 종류면 공지 항목에 수입원 id를 붙이고 수입원 쪽은 뺀다
-  const merged: FutureEvent[] = [...news];
+  const merged: FutureEvent[] = [...news, ...kr.events];
   for (const inc of fromIncome) {
     const jp = inc.dates.jpDate;
     const hit = jp

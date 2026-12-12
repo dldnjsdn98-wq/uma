@@ -31,6 +31,7 @@ import { applyOverrides } from './steps/overrides';
 import { buildFuture, cardNames } from './steps/future';
 import { mapSheetBanners, type MapCandidate } from './future/banner-map';
 import { parseBannerName } from './future/sheet';
+import { KrNoticesFile } from './future/kr-notices';
 import { buildTrainingEvents } from './steps/training-events';
 import {
   checkGuide,
@@ -567,6 +568,7 @@ export function buildAll(today: string = todayKst()): {
       },
       gachaRules: futureSrc('gacha-rules.json'),
       news: futureSrc('news-notices.json'),
+      kr: futureSrc('kr-notices.json') ? KrNoticesFile.parse(futureSrc('kr-notices.json')) : null,
     },
     model,
     cardNames(cat.cards, cat.supports),
