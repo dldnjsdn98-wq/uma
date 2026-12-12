@@ -322,7 +322,7 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
 
   /** 서포트 상세 카드명(CAP-04): 도감 색인(옵션 배열이 바뀌면 다시 만든다)과 마지막 판독(글자 영역 서명이 같으면 다시 읽지 않는다) */
   let nameIndex: { src: readonly SupportName[]; index: SupportNameIndex } | null = null;
-  let lastName: { sig: Uint8Array; match: NameMatch | null } | null = null;
+  let lastName: { sig: Uint8Array; orbTop: string; match: NameMatch | null } | null = null;
 
   /** 영역 하나를 한 줄 OCR(밝기 이진화와 흰빛 이진화 중 신뢰도 높은 쪽). 글자 없는 평평한 영역은 null */
   async function readLine(frameId: number, rect: Rect, ctx: RecognizerContext) {
@@ -351,21 +351,40 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
   async function readDetailName(
     frame: AnalyzedFrame,
     ctx: RecognizerContext,
+    orbTop: string,
   ): Promise<NameMatch | null> {
     const list = ctx.options.supportNames;
     const regions = frame.info.layout?.regions;
     if (!ctx.ocr || !list?.length || !regions?.name) return null;
     if (nameIndex?.src !== list) nameIndex = { src: list, index: createSupportNameIndex(list) };
     const nameRect = normRect(regions.name, frame.info.area);
-    // 같은 카드를 보고 있으면(이름 줄 서명이 거의 같음) 지난 판독을 쓴다
-    const probe = regionSignature(await ctx.analyzer.crop(frame.info.id, nameRect, 4096));
-    if (lastName && signatureMaxDiff(probe, lastName.sig) <= NAME_SAME) return lastName.match;
+    const titleRect = regions.title ? normRect(regions.title, frame.info.area) : null;
+    // 같은 카드를 보고 있으면(칭호~이름 줄 서명이 거의 같음) 지난 판독을 쓴다.
+    // 이름 줄만 보면 같은 캐릭터의 다른 의상(이름이 같다)을 같은 카드로 착각한다
+    const top = titleRect ? Math.min(titleRect.y, nameRect.y) : nameRect.y;
+    const both: Rect = titleRect
+      ? {
+          x: Math.min(titleRect.x, nameRect.x),
+          y: top,
+          width:
+            Math.max(titleRect.x + titleRect.width, nameRect.x + nameRect.width) -
+            Math.min(titleRect.x, nameRect.x),
+          height: Math.max(titleRect.y + titleRect.height, nameRect.y + nameRect.height) - top,
+        }
+      : nameRect;
+    const probe = regionSignature(await ctx.analyzer.crop(frame.info.id, both, 4096), 48, 8);
+    // 그림 대조 1위가 바뀌었으면(다음 카드로 넘김) 글자 줄이 비슷해도 다시 읽는다
+    if (
+      lastName &&
+      lastName.orbTop === orbTop &&
+      signatureMaxDiff(probe, lastName.sig) <= NAME_SAME
+    )
+      return lastName.match;
     const name = await readLine(frame.info.id, nameRect, ctx);
-    const title = regions.title
-      ? await readLine(frame.info.id, normRect(regions.title, frame.info.area), ctx)
-      : null;
-    const match = name.text || title?.text ? nameIndex.index.match(title?.text ?? null, name.text) : null;
-    lastName = { sig: probe, match };
+    const title = titleRect ? await readLine(frame.info.id, titleRect, ctx) : null;
+    const match =
+      name.text || title?.text ? nameIndex.index.match(title?.text ?? null, name.text) : null;
+    lastName = { sig: probe, orbTop, match };
     return match;
   }
 
@@ -388,14 +407,16 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
     const groups = await ctx.analyzer.match(info.id, art, 'supports');
     const g = groups.sort((a, b) => b.hits[0]!.count - a.hits[0]!.count)[0];
     const orb = g?.hits ?? [];
-    const text = await readDetailName(frame, ctx);
+    const text = await readDetailName(frame, ctx, orb[0]?.id ?? '');
     const decided = crossCheck(orb, text);
     if (!decided) return [];
     ctx.debug?.(
       `detail orb=${orb
         .slice(0, 3)
         .map((h) => `${h.id}:${h.count}`)
-        .join(',')} text=${text?.id ?? (text?.character.length ? `char${text.character.length}` : '-')} pick=${decided.id} src=${decided.source}`,
+        .join(
+          ',',
+        )} text=${text?.id ?? (text?.character.length ? `char${text.character.length}` : '-')} pick=${decided.id} src=${decided.source}`,
     );
     const c = byId.get(decided.id);
     const cand =
