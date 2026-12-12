@@ -43,6 +43,11 @@ export interface NameMatch {
 
 export interface SupportNameIndex {
   match(title: string | null, name: string | null): NameMatch;
+  /**
+   * 여러 줄을 읽었는데 어느 줄이 칭호·이름인지 모를 때(실기기 위치 미보정): 줄 쌍(칭호, 이름)과 한 줄씩을 모두 맞춰
+   * 카드를 정한 것 중 비슷함이 가장 높은 것. 정한 것이 없으면 캐릭터 후보가 가장 좁은 것(없으면 빈 결과).
+   */
+  matchLines(lines: readonly string[]): NameMatch;
 }
 
 /** 칭호 비교: 일본어 칭호(한국 미출시)는 키가 한국어가 아니라 거의 맞지 않는다 */
@@ -80,7 +85,27 @@ export function createSupportNameIndex(list: readonly SupportName[]): SupportNam
     return a;
   };
 
-  return {
+  const empty: NameMatch = { id: null, character: [], score: 0 };
+  const index: SupportNameIndex = {
+    matchLines(lines) {
+      const ls = lines.filter((l) => nameKey(l).length >= 2).slice(0, 6);
+      const tries: NameMatch[] = [];
+      for (let i = 0; i < ls.length; i++) {
+        tries.push(index.match(null, ls[i]!), index.match(ls[i]!, null));
+        for (let j = 0; j < ls.length; j++) if (i !== j) tries.push(index.match(ls[i]!, ls[j]!));
+      }
+      const decided = tries.filter((t) => t.id).sort((a, b) => b.score - a.score);
+      if (decided.length) {
+        // 서로 다른 카드로 정한 것이 비슷한 점수로 겹치면 정하지 않는다
+        const [a, b] = decided;
+        if (b && b.id !== a!.id && a!.score - b.score < 0.1) return empty;
+        return a!;
+      }
+      const chars = tries
+        .filter((t) => t.character.length)
+        .sort((a, b) => a.character.length - b.character.length);
+      return chars[0] ?? empty;
+    },
     match(title, name) {
       const tk = title ? nameKey(title) : '';
       const nk = name ? nameKey(name) : '';
@@ -126,6 +151,7 @@ export function createSupportNameIndex(list: readonly SupportName[]): SupportNam
       return { id: null, character: [], score: 0 };
     },
   };
+  return index;
 }
 
 export interface OrbHit {
