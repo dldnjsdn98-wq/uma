@@ -40,7 +40,7 @@ import { ocrEngine } from '@uma/workers/ocr';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import type { OverlayState } from '@uma/platform';
 import { deckEvents, loadBase, loadDeckEvents, names, skillNames, skills } from './data.ts';
-import { overlaySnapshot, summarize, type OverlaySnapshot } from './model.ts';
+import { matchDiag, overlaySnapshot, summarize, type OverlaySnapshot } from './model.ts';
 import { sessionsStore, settingsStore, type TrainingSessionRecord } from './store.ts';
 
 const log = createLogger('training');
@@ -253,6 +253,7 @@ export const screenKind = signal<ScreenKind | null>(null);
 export const frames = signal(0);
 /** 마지막 프레임 판정 요약(개발용 진단, 숫자·이름만) */
 export const lastFrame = signal<FrameDiag | null>(null);
+const debugLog = (line: string) => console.info(line);
 /** 설정 '개발 중 기능'이면 판정 진단(후보별 탐침)을 켜고 진단 줄을 보인다(가져오기와 같은 형식) */
 const diagOn = computed(() => appSettings.value.showPreview);
 export const liveDiag = computed<string | null>(() => {
@@ -295,9 +296,19 @@ export async function startLive(source: FrameSource): Promise<void> {
         return;
       }
       const x = entryFromRecognition(e);
-      if (x) append(x.body, `${conn}:${x.key}`);
+      if (!x) return;
+      append(x.body, `${conn}:${x.key}`);
+      if (diagOn.value) {
+        const line = matchDiag(x.body, {
+          events: deckEvents.value?.index ?? null,
+          skills: skills.value,
+        });
+        if (line) debugLog(line);
+      }
     },
     diagnostics: () => diagOn.value,
+    // 진단을 켰을 때만 숫자·id 로그(안드로이드 디버그 빌드는 logcat "Capacitor/Console": grep UmaCapture)
+    debug: () => (diagOn.value ? debugLog : null),
     onFrame(info, stats) {
       frames.value = stats.processed;
       lastFrame.value = toFrameDiag(info);

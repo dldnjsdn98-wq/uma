@@ -16,6 +16,7 @@ import feature from './index.ts';
 import {
   describeChoice,
   isOverlaySnapshot,
+  matchDiag,
   overlaySnapshot,
   sameDeck,
   statTotal,
@@ -253,5 +254,37 @@ describe('클릭 통과 문구(플랫폼별)', () => {
     expect(m.clickThroughHelp('android')).toContain('버블 길게 누르기');
     expect(m.clickThroughHelp('desktop')).toContain('이 화면에서');
     expect(m.clickThroughHelp('web')).toBe(m.clickThroughHelp('desktop'));
+  });
+});
+
+describe('진단 한 줄(숫자·id만)', () => {
+  const ctx = { events: index, skills };
+  it('대조 결과를 id·점수로, 원문은 남기지 않는다', () => {
+    const ev = matchDiag({ kind: 'event', title: '모퉁이에선 조심할게요!', choices: ['a'] }, ctx)!;
+    expect(ev).toBe('UmaCapture match event id=s30001-00000001 conf=1.00 cands=1');
+    const hint = matchDiag({ kind: 'hint', text: '외장 탱크의 힌트 Lv이 올랐다!' }, ctx)!;
+    expect(hint).toBe('UmaCapture match hint ids=200762 lv=+1 conf=1.00');
+    expect(hint).not.toContain('외장');
+    expect(matchDiag({ kind: 'skill-seen', name: '외장 탱크', hintLv: 2, cost: 144 }, ctx)).toBe(
+      'UmaCapture match skill ids=200762 lv=2 sp=144 conf=1.00',
+    );
+    expect(
+      matchDiag(
+        {
+          kind: 'hud',
+          dateText: '클래식급 4월 후반',
+          stats: [],
+          skillPt: null,
+          moodText: null,
+          energy: null,
+          turnsLeft: null,
+        },
+        ctx,
+      ),
+    ).toBe('UmaCapture match hud turn=32');
+    expect(matchDiag({ kind: 'event', title: '전혀 없는 제목입니다', choices: [] }, ctx)).toBe(
+      'UmaCapture match event id=n conf=n cands=0',
+    );
+    expect(matchDiag({ kind: 'end' }, ctx)).toBeNull();
   });
 });
