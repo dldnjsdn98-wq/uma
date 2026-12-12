@@ -1,15 +1,15 @@
 # T18 명세 ID 전수 대조표
 
-기준: `docs/01-기능명세.md`의 기능 ID 119개(GOAL-06 추가, 머리말 예시 COL-10 제외, APP·BAK·COL·IMP·CAP·SCR·RCP·EXT·DOM·PLN·DECK·GOAL·GDE·SKL·FAC·SPB·FUT·TRN), main 716d9e8 + T18. **재점검: main 2160a6d(2026-12-11)** — 🟡 21개를 그 뒤 병합된 PR(#28~#60)과 대조했다.
+기준: `docs/01-기능명세.md`의 기능 ID 121개(2026-12-12 GDE-04·TRN-08 추가)(GOAL-06 추가, 머리말 예시 COL-10 제외, APP·BAK·COL·IMP·CAP·SCR·RCP·EXT·DOM·PLN·DECK·GOAL·GDE·SKL·FAC·SPB·FUT·TRN), main 716d9e8 + T18. **재점검: main 2160a6d(2026-12-11)** — 🟡 21개를 그 뒤 병합된 PR(#28~#60)과 대조했다.
 확인 방법: 명세 절(▶ 리빌드 변경 상자 포함), 각 작업 지시서의 완료 기준·결정 기록, 코드 위치를 대조했다(2026-12-11).
 
 상태: ✅ 구현 · 🟡 부분(빠진 것과 후속을 메모에) · ➖ 리빌드에서 제외·이동(근거 결정) · ⏳ 코드는 있고 실기기 확인 대기(docs/07) · ⛔ 미구현
 
 | 집계 | ✅ | 🟡 | ➖ | ⏳ | ⛔ |
 |---|---|---|---|---|---|
-| 행 수(한 행에 둘 이상 붙은 것 포함) | 96 | 0 | 7 | 18 | 0 |
+| 행 수(한 행에 둘 이상 붙은 것 포함) | 96 | 0 | 7 | 18 | 2 |
 
-- ⛔(미구현)는 없다. 🟡은 아래 "후속 작업"에 사유와 함께 모았다.
+- ⛔(미구현)는 2026-12-12에 새로 넣은 GDE-04·TRN-08 둘이다(T08·T15 배정). 🟡은 아래 "후속 작업"에 사유와 함께 모았다.
 - 집계는 main aecdb4f에서 상태 칸을 직접 다시 셌고, 이후 APP-05(T00 후속)·DOM-08(T01 후속)이 ✅가 되어 남은 🟡은 없다.
 - `COL-10`은 명세 머리말의 표기 예시일 뿐 기능 절이 없어 대조에서 뺐다.
 
@@ -102,6 +102,7 @@
 | GDE-01 | 공략 목록 | guides/GuidesPage | ✅ | |
 | GDE-02 | 공략 상세 | guides/GuideDrawer | ✅ | |
 | GDE-03 | 주자 프로필 전환 | guides/actions, deck/actions | ✅ | 목표 전환으로 대체. 덱이 비면 첫 본육성 프리셋 적용(미보유는 첫 장만 대여 칸): `deck.designFor`의 `mainDeck` 제안(T08 후속) |
+| GDE-04 | 시나리오 기믹 공략 | (계획) guides | ⛔ | 2026-12-12 추가. T08: 형식·공략 탭, 무인도 견본 |
 | SKL-01 | 대회·주자 설정 | skills/RacePanel | ✅ | |
 | SKL-02 | 스킬 목록 | skills/SkillsPage, domain/conditions | ✅ | |
 | SKL-03 | 북마크 / 필수 지정 | skills/store, marks | ✅ | 목표별 분리: 필수 = 목표의 adjustments.required(intent `goal.setSkillRequired`), 북마크 = 목표별(copy-on-write). 목표 없으면 기본 세트 — T05 후속 |
@@ -146,6 +147,7 @@
 | TRN-05 | 표시 방식 | apps/desktop overlay, training/Overlay | ⏳ | 실기기 확인 대기(docs/07 PC #6) |
 | TRN-06 | 육성 기록 연결 | 기록 탭, factors.addIndividual | ✅ | |
 | TRN-07 | 안드로이드 | apps/android(OverlayController, bubble), 설정 > 폰 | ⏳ | 자동 접힘(시간)·알림 방식(자동 펼침/배지만/진동) 설정 추가(T19 후속). 실기기 대기 |
+| TRN-08 | 기믹 시점 공략 표시 | (계획) training | ⛔ | 2026-12-12 추가. T15: 턴 기준 시점부터, 화면 기준은 녹화 확보 뒤 |
 
 ## 화면에 일본어 원문·숫자 id가 보이는 곳
 
