@@ -31,6 +31,7 @@ describe('build-data', () => {
       'factor-details.json',
       'competitions.json',
       'guides/manifest.json',
+      'guides/scenario-gimmicks.json',
       'margins/index.json',
       'courses/index.json',
       'kr-jp-offset.json',

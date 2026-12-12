@@ -40,6 +40,16 @@ describe('서포트 카드명 교차 확인(CAP-04)', () => {
     expect(idx.match(null, '전혀 없는 이름').id).toBeNull();
   });
 
+  it('여러 줄(칭호·이름 위치 모름): 줄 쌍을 모두 맞춰 정한다', () => {
+    expect(idx.matchLines(['RANK 별명', '[불굴의 테이오 스텝]', '토카이 테이오']).id).toBe('30020');
+    expect(idx.matchLines(['토카이 테이오', '[꿈은 끝나지 않아!]']).id).toBe('30010');
+    expect(idx.matchLines(['키타산 블랙']).id).toBe('30040');
+    const m = idx.matchLines(['토카이 테이오', 'Lv.50']);
+    expect(m.id).toBeNull();
+    expect(m.character).toHaveLength(3);
+    expect(idx.matchLines([]).id).toBeNull();
+  });
+
   it('그림 대조와 합치기: 같음·바로잡음·좁힘·그대로', () => {
     const orb = [
       { id: '30010', count: 30 },

@@ -355,8 +355,28 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
   ): Promise<NameMatch | null> {
     const list = ctx.options.supportNames;
     const regions = frame.info.layout?.regions;
-    if (!ctx.ocr || !list?.length || !regions?.name) return null;
+    if (!ctx.ocr || !list?.length || (!regions?.name && !regions?.nameBlock)) return null;
     if (nameIndex?.src !== list) nameIndex = { src: list, index: createSupportNameIndex(list) };
+    if (!regions.name && regions.nameBlock) {
+      // 실기기 위치를 아직 모르는 화면: 칭호·이름이 있을 넓은 칸을 여러 줄로 읽고 줄마다 맞춰 본다
+      const rect = normRect(regions.nameBlock, frame.info.area);
+      const img = await ctx.analyzer.crop(frame.info.id, rect, 4096);
+      const sig = regionSignature(img, 48, 8);
+      if (
+        lastName &&
+        lastName.orbTop === orbTop &&
+        signatureMaxDiff(sig, lastName.sig) <= NAME_SAME
+      )
+        return lastName.match;
+      // 대화상자 본문은 밝은 바탕 위 어두운 글씨(실측 우마무스메 상세): 밝기 이진화, 줄 2~3개 높이
+      const res = await ctx.ocr.recognize(binarizeForOcr(img, 144), { psm: 6, signal: ctx.signal });
+      const lines = res.lines.map((l) => cleanOcrText(l.text)).filter(Boolean);
+      const best = lines.length ? { lines } : null;
+      const match = best ? nameIndex.index.matchLines(best.lines) : null;
+      lastName = { sig, orbTop, match };
+      return match;
+    }
+    if (!regions.name) return null;
     const nameRect = normRect(regions.name, frame.info.area);
     const titleRect = regions.title ? normRect(regions.title, frame.info.area) : null;
     // 같은 카드를 보고 있으면(칭호~이름 줄 서명이 거의 같음) 지난 판독을 쓴다.
@@ -510,9 +530,14 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
             const full = tileRect.y >= list.y && tileRect.y + th <= list.y + list.height;
             const cand = await upsert(g, content, tileRect, info.id, ctx, full);
             touched.add(cand);
-            ctx.debug?.(
-              `UmaCapture card t=${target} id=${g.hits[0]!.id} inl=${g.hits[0]!.count} top=${topId(cand)} x=${Math.round(g.x)} y=${Math.round(g.y)} full=${full ? 1 : 0}`,
-            );
+            if (ctx.debug) {
+              // 서포트는 지금까지 모은 돌파 표도 붙인다: 같은 자리를 다시 읽으면 lb 줄이 나오지 않으므로
+              // (진단을 켜기 전에 이미 표를 모은 카드, APK 106 "lb 줄 0개") 카드 줄에서 돌파 상태를 본다
+              const lb = target === 'supports' ? limitBreakVote(cand.lbVotes) : null;
+              ctx.debug(
+                `UmaCapture card t=${target} id=${g.hits[0]!.id} inl=${g.hits[0]!.count} top=${topId(cand)} x=${Math.round(g.x)} y=${Math.round(g.y)} full=${full ? 1 : 0}${lb ? ` lb=${lb.conflict ? 'null' : lb.value} votes=${cand.lbVotes.map((x) => x ?? 'n').join(',') || '-'}` : ''}`,
+              );
+            }
           }
           covered = addRange(covered, [lo + half, hi - half]);
         }

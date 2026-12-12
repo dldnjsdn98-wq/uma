@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "sources": [
+      {
+        "name": "공개 공략 요약(인벤·나무위키 등, 항목마다 원문 링크)"
+      }
+    ],
+    "notes": [
+      "원문 문장을 옮기지 않고 항목으로 요약. 기믹마다 source·checkedAt 필수. 작성법은 packages/features/guides/README.md"
+    ]
+  },
+  "items": []
+}

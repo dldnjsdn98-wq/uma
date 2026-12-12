@@ -22,6 +22,8 @@ export const DATA_FILES = {
   factorDetails: { path: 'factor-details.json', schema: S.FactorDetailsFile },
   competitions: { path: 'competitions.json', schema: S.CompetitionsFile },
   guidesManifest: { path: 'guides/manifest.json', schema: S.GuidesManifest },
+  /** 시나리오 기믹 공략(GDE-04, T08) */
+  scenarioGimmicks: { path: 'guides/scenario-gimmicks.json', schema: S.ScenarioGimmicksFile },
   marginsIndex: { path: 'margins/index.json', schema: S.MarginsIndex },
   coursesIndex: { path: 'courses/index.json', schema: S.CoursesIndex },
   krJpOffset: { path: 'kr-jp-offset.json', schema: S.KrJpOffsetModel },

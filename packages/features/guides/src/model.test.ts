@@ -15,6 +15,8 @@ import {
   type GuideItem,
 } from './model.ts';
 import { m } from './messages.ts';
+import { scenarioChoice } from './model.ts';
+import { ScenarioGimmick, type TrainingScenario } from '@uma/schema/data';
 import { hasTargets, itemTargets } from '@uma/domain/guides';
 
 const client = createDataClient({ fetchJson: readFromDirectory() });
@@ -189,5 +191,38 @@ describe('GuideFile v3: cm39 목표 값(디시 일섭 공략 6084769·6084770·6
     expect(st.prioritizedSkillIds).toContain('201382'); // 선입 직선○
     expect(st.prioritizedSkillIds).not.toContain('201452'); // 추입 직선○
     expect(hasTargets(t(REVISION))).toBe(false);
+  });
+});
+
+describe('시나리오 탭 선택(GDE-04)', () => {
+  const sc = (id: string, order: number) =>
+    ({
+      id,
+      nameKo: id,
+      aliases: [],
+      order,
+      dates: { krDate: '2026-01-01', krEstimated: null, jpDate: null },
+      evidence: ['x'],
+    }) as TrainingScenario;
+  const listed = [sc('ura', 1), sc('mujinto', 11), sc('legends', 10)];
+  const gim = ScenarioGimmick.parse({
+    id: 'a',
+    scenarioId: 'legends',
+    name: 'a',
+    timing: { kind: 'turns', from: 1, to: 2 },
+    choices: ['x'],
+    reason: 'r',
+    source: 'https://example.com',
+    checkedAt: '2026-12-12',
+  });
+  it('최근 출시 순, 기본은 기믹이 있는 가장 최근 시나리오', () => {
+    const r = scenarioChoice(listed, [gim], null);
+    expect(r.options.map((s) => s.id)).toEqual(['mujinto', 'legends', 'ura']);
+    expect(r.current?.id).toBe('legends');
+  });
+  it('요청한 시나리오 우선, 기믹이 없으면 가장 최근, 목록이 비면 null', () => {
+    expect(scenarioChoice(listed, [gim], 'ura').current?.id).toBe('ura');
+    expect(scenarioChoice(listed, [], null).current?.id).toBe('mujinto');
+    expect(scenarioChoice([], [gim], null).current).toBeNull();
   });
 });

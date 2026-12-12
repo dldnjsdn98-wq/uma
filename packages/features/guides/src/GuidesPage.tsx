@@ -28,6 +28,8 @@ import {
   searchTargets,
   type GuideItem,
 } from './model.ts';
+import { GuideTabs } from './GuideTabs.tsx';
+import { ScenarioTab } from './ScenarioTab.tsx';
 import './guides.css';
 
 function useGuidesData() {
@@ -47,12 +49,20 @@ function useGuidesData() {
 }
 
 /** 공략 모음(GDE-01): 대회별 공략 목록 · 검색 · 각질 필터 → 상세(GDE-02) */
+/** 주소로 탭을 나눈다: #/guides/scenario[/{시나리오 id}] = 시나리오 기믹(GDE-04), 그 밖 = 대회 공략 */
 export default function GuidesPage({ subpath, query }: FeaturePageProps) {
+  const [head, rest] = subpath.split('/');
+  if (head === 'scenario') return <ScenarioTab scenarioId={rest || null} />;
+  return <CompetitionTab subpath={subpath} query={query} />;
+}
+
+function CompetitionTab({ subpath, query }: FeaturePageProps) {
   const { data, error, retry } = useGuidesData();
   if (error)
     return (
       <>
         <PageHeader title={m.title} />
+        <GuideTabs value="competition" />
         <EmptyState
           icon="warning"
           title={m.loadFailed}
@@ -64,6 +74,7 @@ export default function GuidesPage({ subpath, query }: FeaturePageProps) {
     return (
       <>
         <PageHeader title={m.title} />
+        <GuideTabs value="competition" />
         <Skeleton lines={6} />
       </>
     );
@@ -121,6 +132,7 @@ function GuidesView({
     return (
       <>
         <PageHeader title={m.title} />
+        <GuideTabs value="competition" />
         <EmptyState icon="map" title={m.none} />
       </>
     );
@@ -136,6 +148,7 @@ function GuidesView({
           </>
         }
       />
+      <GuideTabs value="competition" />
       <div class="guides-stack">
         <div class="guides-row guides-toolbar">
           {events.length > 1 && (

@@ -60,4 +60,38 @@ describe('설정 > 한국 서버 일정 보정', () => {
     expect(screen.getByTestId('kr-calibration-status').textContent).toBe('기본 모델 사용 중');
     expect(krCalibration.value).toBeNull();
   });
+
+  it('날짜를 한 칸만 고른 행은 저장소가 다시 읽혀도 남는다(실기기 버그 재현)', async () => {
+    await store.set({ pairs: [] });
+    cleanup();
+    render(<KrCalibrationSection />);
+    fireEvent.click(screen.getByRole('button', { name: '추가' }));
+    fireEvent.input(screen.getByLabelText('일본 날짜'), { target: { value: '2025-09-01' } });
+    // 안드로이드(IndexedDB)처럼 저장 뒤 같은 내용을 새 객체로 다시 읽어 온다
+    await store.reload();
+    await settle();
+    expect(screen.getAllByTestId('kr-calibration-pair')).toHaveLength(1);
+    expect((screen.getByLabelText('일본 날짜') as HTMLInputElement).value).toBe('2025-09-01');
+    expect(screen.getByTestId('kr-calibration-status').textContent).toBe('기본 모델 사용 중');
+    expect(store.value.value.pairs).toEqual([]); // 반쪽 쌍은 계산·저장에 쓰지 않는다
+
+    // 한국 날짜 칸만 먼저 고른 행도 같다
+    fireEvent.click(screen.getByRole('button', { name: '추가' }));
+    fireEvent.input(screen.getAllByLabelText('한국 날짜')[1]!, { target: { value: '2026-12-01' } });
+    await store.reload();
+    await settle();
+    expect(screen.getAllByTestId('kr-calibration-pair')).toHaveLength(2);
+
+    // 첫 행을 마저 채우면 그 쌍만 저장된다
+    fireEvent.input(screen.getAllByLabelText('한국 날짜')[0]!, { target: { value: '2026-12-11' } });
+    await waitFor(() =>
+      expect(store.value.value.pairs).toEqual([
+        { jpDate: '2025-09-01', krDate: '2026-12-11', note: '' },
+      ]),
+    );
+    await store.reload();
+    await settle();
+    expect(screen.getAllByTestId('kr-calibration-pair')).toHaveLength(2);
+    expect(screen.getByTestId('kr-calibration-status').textContent).toBe('보정 1개 적용 중');
+  });
 });

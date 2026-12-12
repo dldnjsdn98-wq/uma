@@ -231,3 +231,5 @@ export function presetMainDeck(
     missing: unowned.filter((id) => id !== rental),
   };
 }
+
+export * from './gimmicks.ts';
