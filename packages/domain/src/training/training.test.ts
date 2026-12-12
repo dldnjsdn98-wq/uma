@@ -11,6 +11,8 @@ import {
   matchEventTitle,
   parseHintText,
   parseMood,
+  HINT_REPEAT_MS,
+  buildTitleLookup,
   parseNumber,
   parseTrainingDate,
   resolveScenario,
@@ -169,6 +171,11 @@ describe('글자 해석', () => {
     expect(parseMood('절부조')).toBe('worst');
     expect(parseMood('부조')).toBe('bad');
     expect(parseMood('보 통')).toBe('normal');
+    // 한국 서버 표기(실기기: 최상)
+    expect(parseMood('최상')).toBe('best');
+    expect(parseMood('좋음')).toBe('good');
+    expect(parseMood('나쁨')).toBe('bad');
+    expect(parseMood('최악')).toBe('worst');
     expect(parseMood('')).toBeNull();
   });
   it('힌트 문구', () => {
@@ -280,6 +287,27 @@ describe('세션 상태(이벤트 소싱)', () => {
     expect(s.hints['200762']!.hintLv).toBe(3);
     expect(hintRows(s, skills)[0]).toMatchObject({ name: '외장 탱크', cost: 126, baseCost: 180 });
     expect(hintsForBudget(s)).toEqual([{ skillId: '200762', hintLv: 3 }]);
+  });
+
+  it('힌트: 같은 결과 창을 두 번 읽은 것(원문이 조금 달라 key가 다름)은 한 번만 더한다', () => {
+    // 실기기 APK 107: 「선입 견제」 +1 한 번이 conf 1.00·0.75로 두 번 들어와 Lv 2가 됐다
+    const s = replay(
+      [
+        E('e5:1', { kind: 'hint', text: '힌트 Lv UP: 외장 탱크 +1' }, 1000),
+        E('e5:2', { kind: 'hint', text: '힌트 Lv UP: 외장 탕크 +1' }, 2500),
+      ],
+      ctx,
+    );
+    expect(s.hints['200762']!.hintLv).toBe(1);
+    // 턴이 바뀌었거나 오래 지났으면 따로 센다
+    const t = replay(
+      [
+        E('e5:1', { kind: 'hint', text: '힌트 Lv UP: 외장 탱크 +1' }, 1000),
+        E('e9:1', { kind: 'hint', text: '힌트 Lv UP: 외장 탱크 +1' }, 1000 + HINT_REPEAT_MS + 1),
+      ],
+      ctx,
+    );
+    expect(t.hints['200762']!.hintLv).toBe(2);
   });
 
   it('대조 못 한 이벤트·힌트는 확인 필요로 남는다', () => {
@@ -720,5 +748,31 @@ describe('실기기 HUD·힌트 문구(APK 106 확인 결과)', () => {
     });
     expect(parseHintText('힌트 LvUP 코너 회복○ +2')).toEqual({ name: '코너 회복○', delta: 2 });
     expect(parseHintText('힌트 Lv UP:')).toBeNull();
+  });
+});
+
+describe('buildTitleLookup', () => {
+  const t = (
+    id: string,
+    nameKo: string,
+    ownerId: string,
+    owner: 'support' | 'chara' = 'support',
+  ) => ({
+    id,
+    nameKo,
+    owner,
+    ownerId,
+  });
+  it('가장 비슷한 제목의 주인, 흔한 제목(주인 4명 이상)은 고르지 않는다', () => {
+    const lookup = buildTitleLookup([
+      t('a', '모퉁이에선 조심할게요!', '30001'),
+      t('b', '새해의 포부', '100101', 'chara'),
+      t('c', '새해의 포부', '100201', 'chara'),
+      t('d', '새해의 포부', '100301', 'chara'),
+      t('e', '새해의 포부', '100401', 'chara'),
+    ]);
+    expect(lookup('모퉁이에선 조심할게요')).toEqual([{ kind: 'support', id: '30001' }]);
+    expect(lookup('새해의 포부')).toEqual([]);
+    expect(lookup('전혀 다른 글자들')).toEqual([]);
   });
 });

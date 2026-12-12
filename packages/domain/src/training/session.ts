@@ -198,6 +198,9 @@ const STAT_MAX = 2000;
 const cleanStat = (v: number | null | undefined) =>
   v != null && Number.isFinite(v) && v > 0 && v <= STAT_MAX ? Math.round(v) : null;
 
+/** 같은 힌트 결과를 다시 읽은 것으로 보는 간격(ms). 같은 턴·같은 스킬·같은 +n일 때만 */
+export const HINT_REPEAT_MS = 30_000;
+
 /** 기록 → 상태(처음부터 다시 접기) */
 export function replay(
   entries: readonly TrainingEntry[],
@@ -230,6 +233,8 @@ export function replay(
   let current: CurrentEvent | null = null;
   let ended = false;
   let lastTurn: number | null = null;
+  // 같은 결과 창을 두 번 읽은 힌트(OCR 원문이 조금 달라 key가 다름)를 한 번으로: 직전 자동 힌트와 스킬·+n·턴이 같고 가까우면 건너뜀
+  let lastHint: { skillId: string; delta: number; turn: number | null; at: number } | null = null;
 
   const mergeDeck = (d: Partial<TrainingDeck>, fillOnly: boolean) => {
     const put = <T>(cur: T | null, v: T | null | undefined) =>
@@ -345,14 +350,26 @@ export function replay(
           if (e.text) unresolved.push({ key: e.key, kind: 'hint', text: e.text, at: e.at });
           break;
         }
+        const delta = parsed?.delta ?? 1;
+        if (!hintAssign.has(e.key)) {
+          const dup =
+            lastHint &&
+            lastHint.skillId === skillId &&
+            lastHint.delta === delta &&
+            lastHint.turn === lastTurn &&
+            Math.abs(e.at - lastHint.at) <= HINT_REPEAT_MS;
+          lastHint = { skillId, delta, turn: lastTurn, at: e.at };
+          if (dup) break;
+        }
         const h = hint(skillId);
-        h.hintLv = Math.min(5, h.hintLv + (parsed?.delta ?? 1));
+        h.hintLv = Math.min(5, h.hintLv + delta);
         h.uncertain ||= uncertain;
         if (current?.eventId && !h.sources.includes(current.eventId))
           h.sources.push(current.eventId);
         break;
       }
       case 'skill-seen': {
+        lastHint = null;
         if (!e.name || e.hintLv == null) break;
         const m = ctx.skills?.match(e.name);
         if (!m) {

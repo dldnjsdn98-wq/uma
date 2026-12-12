@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { diagText } from './diag.ts';
+import type { ScreenKind } from '@uma/schema/capture';
+import type { ScreenCandidate } from '@uma/vision';
+import { diagText, focusCandidates } from './diag.ts';
 
 describe('diagText', () => {
   it('판정·프로필·크기를 한 줄로, 프로필이 없으면 비율을 보인다', () => {
@@ -140,5 +142,45 @@ describe('diagText', () => {
     ).toBe(
       '원본 720×1680 → 게임 0,0 720×1680(0.4286) · 네이티브 #120 받음 58 · other · p · 720×1680 · 영역 720×1680',
     );
+  });
+});
+
+describe('focusCandidates', () => {
+  const c = (kind: ScreenKind, hits: number): ScreenCandidate => ({
+    kind,
+    origin: 'base',
+    hits,
+    total: 3,
+    misses: [],
+  });
+  it('앞 둘에 없는 관심 화면 종류를 종류마다 가장 잘 맞은 것 하나씩', () => {
+    const cs = [
+      c('support-detail', 2),
+      c('factor-detail', 2),
+      c('training-event', 1),
+      c('training-start', 1),
+      c('training-event', 0),
+      c('owned-cards', 0),
+    ];
+    expect(focusCandidates(cs, (k) => k.startsWith('training-')).map((x) => x.kind)).toEqual([
+      'training-event',
+      'training-start',
+    ]);
+  });
+
+  it('diagText에 "육성 후보"로 붙는다', () => {
+    const text = diagText(
+      {
+        kind: 'other',
+        profileId: 'p',
+        width: 720,
+        height: 1148,
+        area: { width: 720, height: 1148 },
+        candidates: [c('support-detail', 2), c('factor-detail', 2), c('training-start', 1)],
+      },
+      null,
+      (k) => k.startsWith('training-'),
+    );
+    expect(text).toContain(' · 육성 후보 training-start(기준) 1/3');
   });
 });

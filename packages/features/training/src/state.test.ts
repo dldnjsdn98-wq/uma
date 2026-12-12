@@ -17,7 +17,12 @@ vi.mock('./data.ts', async () => {
     dataError: signal(false),
     deckEvents: signal(null),
     loadBase: async () => {},
-    loadDeckEvents: async () => {},
+    loadDeckEvents: vi.fn(async () => {}),
+    // 제목 색인: '매끈매끈' 제목만 서포트 20077로
+    titleLookup: signal((t: string | null) =>
+      t?.includes('매끈매끈') ? [{ kind: 'support', id: '20077' }] : [],
+    ),
+    loadTitleLookup: () => {},
     names: { card: () => undefined, support: () => undefined },
   };
 });
@@ -163,6 +168,16 @@ describe('세션 기록', () => {
     await S.removeSession(id);
     expect(S.activeId.value).toBeNull();
     expect(S.records.value.find((r) => r.id === id)).toBeUndefined();
+  });
+
+  it('덱이 비어 대조 못 한 이벤트 제목은 색인으로 주인을 찾아 대조표에 더한다', async () => {
+    const data = await import('./data.ts');
+    const load = vi.mocked(data.loadDeckEvents);
+    await S.startSession({});
+    S.append({ kind: 'event', title: '매끈매끈. 탱글탱글.', choices: [] }, 'c1:event:e2');
+    expect(load).toHaveBeenLastCalledWith(expect.anything(), { supports: ['20077'], chara: null });
+    // 덱이 비어도 공통 이벤트 대조표는 만든다(주인 없이도 불렀다)
+    expect(load.mock.calls.some(([, x]) => x?.supports.length === 0)).toBe(true);
   });
 });
 
