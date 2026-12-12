@@ -63,6 +63,46 @@ test.describe('웹판 셸', () => {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   });
 
+  test('설정 > 한국 서버 일정 보정: 날짜를 한 칸만 골라도 행이 남고, 다 채우면 적용된다', async ({
+    page,
+  }) => {
+    await page.goto('./#/settings');
+    const section = page.getByRole('region', { name: '한국 서버 일정 보정' });
+    const status = section.getByTestId('kr-calibration-status');
+    const rows = section.getByTestId('kr-calibration-pair');
+    await expect(status).toHaveText('기본 모델 사용 중');
+
+    await section.getByRole('button', { name: '추가' }).click();
+    // 실기기 버그: 달력에서 한 칸만 고르면 저장소 다시 읽기 뒤 행이 사라졌다
+    await rows.first().getByLabel('일본 날짜').fill('2025-09-01');
+    await page.waitForTimeout(500); // IndexedDB 쓰기·변경 알림·다시 읽기가 지나가도록
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first().getByLabel('일본 날짜')).toHaveValue('2025-09-01');
+    await expect(status).toHaveText('기본 모델 사용 중');
+
+    // 한국 날짜만 먼저 고른 두 번째 행도 남는다
+    await section.getByRole('button', { name: '추가' }).click();
+    await rows.nth(1).getByLabel('한국 날짜').fill('2026-12-20');
+    await page.waitForTimeout(500);
+    await expect(rows).toHaveCount(2);
+
+    // 첫 행을 마저 채우면 그 쌍만 저장·적용된다
+    await rows.first().getByLabel('한국 날짜').fill('2026-12-11');
+    await expect(status).toHaveText('보정 1개 적용 중');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first().getByText('기본보다 -10일')).toBeVisible();
+
+    // 새로고침하면 완성된 쌍만 남는다
+    await page.reload();
+    await expect(status).toHaveText('보정 1개 적용 중');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first().getByLabel('일본 날짜')).toHaveValue('2025-09-01');
+
+    await section.getByRole('button', { name: '초기화' }).click();
+    await expect(status).toHaveText('기본 모델 사용 중');
+    await expect(rows).toHaveCount(0);
+  });
+
   test('설정 > 정보: 데이터 출처·라이선스는 펼쳐서 보고, 전문 파일이 열린다', async ({ page }) => {
     await page.goto('./#/settings');
     await page.getByRole('button', { name: '데이터 출처' }).click();

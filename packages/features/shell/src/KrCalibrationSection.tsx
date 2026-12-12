@@ -50,11 +50,12 @@ export function KrCalibrationSection() {
   const saved = store.value.value.pairs;
   const loaded = store.loaded.value;
   const [drafts, setDrafts] = useState<Draft[]>(saved);
-  // 내가 저장한 값. 저장소 값이 이것과 다르면(시작 직후 늦게 읽힘·백업 복원) 입력을 다시 맞춘다.
-  // 내가 저장한 경우엔 맞추지 않는다(입력 중인 빈 행·오류 행을 지우지 않도록)
-  const written = useRef<readonly Draft[] | null>(null);
+  // 마지막으로 내가 저장한 내용(JSON). 저장소 값의 "내용"이 이것과 다를 때만(시작 직후 늦게 읽힘·백업 복원·초기화)
+  // 입력을 저장소 값으로 다시 맞춘다. 저장 뒤 저장소가 같은 내용을 새 객체로 다시 읽어 와도(IndexedDB 알림)
+  // 입력 중인 반쪽 행·오류 행은 그대로 둔다(실기기 버그: 날짜 한 칸만 고르면 행이 사라짐).
+  const written = useRef<string | null>(null);
   useEffect(() => {
-    if (saved !== written.current) setDrafts(saved);
+    if (JSON.stringify(saved) !== written.current) setDrafts(saved);
   }, [loaded, saved]);
   useEffect(() => void loadKrBaseModel(), []);
 
@@ -70,9 +71,8 @@ export function KrCalibrationSection() {
     const pairs = next
       .filter((d, i) => complete(d) && v[i] === null)
       .map((d) => ({ ...d, note: d.note.trim() }));
-    const value = { pairs };
-    written.current = value.pairs;
-    store.set(value).catch(() => toast.error(m.saveFailed));
+    written.current = JSON.stringify(pairs);
+    store.set({ pairs }).catch(() => toast.error(m.saveFailed));
   };
   const edit = (i: number, patch: Partial<Draft>) =>
     persist(drafts.map((d, j) => (j === i ? { ...d, ...patch } : d)));
