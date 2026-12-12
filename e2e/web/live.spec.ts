@@ -61,4 +61,10 @@ test('녹화 영상: 보유 목록을 인식해 후보가 쌓이고, 메인 스�
   expect(Math.max(0, ...long)).toBeLessThan(100);
   // 반영 버튼은 자동 선택된 후보 수를 보여 준다
   await expect(page.getByRole('button', { name: /개 반영/ })).toBeEnabled();
+  // 빈 보유에서 시작했으니 찾은 후보가 모두 "보유에 없던" 종류다(CAP-03). 눌러서 그것만 모아 본다
+  const fresh = page.getByRole('button', { name: /보유에 없던 \d+종/ });
+  await expect(fresh).toHaveAttribute('aria-pressed', 'false');
+  await fresh.click();
+  await expect(fresh).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.import-live__row').first()).toContainText('새로');
 });
