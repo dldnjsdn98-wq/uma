@@ -67,6 +67,8 @@ interface Candidate {
 const MAX_LB_VOTES = 7;
 /** 상세 화면 이름 줄 서명이 이만큼 안쪽이면 같은 카드로 보고 다시 읽지 않는다 */
 const NAME_SAME = 10;
+/** 상세 화면 그림 칸 서명이 이만큼 안쪽이면 같은 화면으로 보고 건너뛴다 */
+const DETAIL_SAME = 8;
 
 /**
  * 돌파 표 모으기: 다수결이지만, 0이 이겨도 0이 아닌 같은 값이 2표 이상이면 그 값을 쓴다.
@@ -323,6 +325,8 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
   /** 서포트 상세 카드명(CAP-04): 도감 색인(옵션 배열이 바뀌면 다시 만든다)과 마지막 판독(글자 영역 서명이 같으면 다시 읽지 않는다) */
   let nameIndex: { src: readonly SupportName[]; index: SupportNameIndex } | null = null;
   let lastName: { sig: Uint8Array; orbTop: string; match: NameMatch | null } | null = null;
+  /** 마지막으로 처리한 상세 화면의 그림 칸 서명 */
+  let lastDetailSig: Uint8Array | null = null;
 
   /** 영역 하나를 한 줄 OCR(밝기 이진화와 흰빛 이진화 중 신뢰도 높은 쪽). 글자 없는 평평한 영역은 null */
   async function readLine(frameId: number, rect: Rect, ctx: RecognizerContext) {
@@ -424,20 +428,32 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
     const layout = info.layout!;
     if (!layout.art) return [];
     const art = normRect(layout.art, info.area);
+    // 멈춘 상세 화면은 다시 대조·판독하지 않는다(그림 칸 서명이 같으면 건너뜀). 실기기 APK 107: 상세 화면에서
+    // 매 프레임 넓은 칸 ORB + 여러 줄 OCR을 다시 해 프레임당 1.3~1.5초가 걸렸다
+    const sig = regionSignature(await ctx.analyzer.crop(info.id, art, 96), 24, 16);
+    if (!frame.kindChanged && lastDetailSig && signatureMaxDiff(sig, lastDetailSig) <= DETAIL_SAME)
+      return [];
+    lastDetailSig = sig;
+    const t0 = Date.now();
     const groups = await ctx.analyzer.match(info.id, art, 'supports');
     const g = groups.sort((a, b) => b.hits[0]!.count - a.hits[0]!.count)[0];
     const orb = g?.hits ?? [];
-    const text = await readDetailName(frame, ctx, orb[0]?.id ?? '');
+    const t1 = Date.now();
+    // 그림 대조가 확실하면(만점 이상, 2위의 두 배 이상) 글자를 읽지 않는다
+    const sure = !!orb[0] && orb[0].count >= full && (orb[1]?.count ?? 0) * 2 <= orb[0].count;
+    const text = sure ? null : await readDetailName(frame, ctx, orb[0]?.id ?? '');
     const decided = crossCheck(orb, text);
-    if (!decided) return [];
     ctx.debug?.(
-      `detail orb=${orb
-        .slice(0, 3)
-        .map((h) => `${h.id}:${h.count}`)
-        .join(
-          ',',
-        )} text=${text?.id ?? (text?.character.length ? `char${text.character.length}` : '-')} pick=${decided.id} src=${decided.source}`,
+      `UmaCapture detail groups=${groups.length} orb=${
+        orb
+          .slice(0, 3)
+          .map((h) => `${h.id}:${h.count}`)
+          .join(',') || '-'
+      } ocr=${sure ? 'skip' : text ? 'read' : 'none'} text=${
+        text?.id ?? (text?.character.length ? `char${text.character.length}` : '-')
+      } score=${text ? text.score.toFixed(2) : '-'} pick=${decided?.id ?? '-'} src=${decided?.source ?? '-'} ms=${t1 - t0}/${Date.now() - t1}`,
     );
+    if (!decided) return [];
     const c = byId.get(decided.id);
     const cand =
       c ??
