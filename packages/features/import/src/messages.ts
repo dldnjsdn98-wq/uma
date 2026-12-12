@@ -137,6 +137,14 @@ export const m = {
         .join(' · ') || '선택한 항목 없음',
     changes: (added: number, lb: number, f: number) =>
       [`보유 +${added}`, `돌파 변경 ${lb}`, f ? `인자 ${f}종` : ''].filter(Boolean).join(', '),
+    newBadge: '새로',
+    newKinds: (n: number, picked: number) =>
+      picked < n ? `보유에 없던 ${n}종 · 선택 ${picked}` : `보유에 없던 ${n}종`,
+    newOnly: '보유에 없던 것만 보기',
+    newHelp: (hidden: number) =>
+      hidden
+        ? `지금 보유 목록에 없는 후보예요. 그중 ${hidden}종은 미출시라 숨어 있다가 반영하면 보여요`
+        : '지금 보유 목록에 없는 후보예요. 눌러서 이것만 모아 봐요',
     apply: '반영',
     applyN: (n: number) => `${n}개 반영`,
     appliedOwnership: (added: number, changed: number) => `보유 +${added}, 돌파 변경 ${changed}`,

@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import type { ThumbSize } from '../tokens/index.ts';
 
 export interface LimitBreakMarksProps {
-  /** 0~4, null이면 모름(점선 마름모) */
+  /** 0~4, null이면 모름("?")*/
   value: LimitBreak;
 }
 
@@ -17,9 +17,16 @@ export function LimitBreakMarks({ value }: LimitBreakMarksProps) {
       aria-label={label}
       title={label}
     >
-      {[0, 1, 2, 3].map((i) => (
-        <i key={i} class={`uma-lb__d${value !== null && i < value ? ' uma-lb__d--on' : ''}`} />
-      ))}
+      {value === null ? (
+        // 미입력·못 읽음은 0돌(빈 마름모 넷)과 헷갈리지 않게 "?"로
+        <b class="uma-lb__q" aria-hidden="true">
+          ?
+        </b>
+      ) : (
+        [0, 1, 2, 3].map((i) => (
+          <i key={i} class={`uma-lb__d${i < value ? ' uma-lb__d--on' : ''}`} />
+        ))
+      )}
     </span>
   );
 }

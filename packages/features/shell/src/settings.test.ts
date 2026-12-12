@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { settingsStore } from './settings.ts';
 
 describe('shell.settings', () => {
-  it('v1 → v3: 밀도·사이드바 기본값, theme → colorMode, uiTheme 기본값', async () => {
+  it('v1 → v4: 밀도·사이드바 기본값, theme → colorMode, uiTheme 기본값, 버블은 지금 동작(자동 펼침·접지 않음)', async () => {
     const v1 = defineStore({
       name: 'shell.settings',
       version: 1,
@@ -27,6 +27,8 @@ describe('shell.settings', () => {
       sidebarCollapsed: false,
       showPreview: false,
       lastRoute: '/goal',
+      bubbleAlert: 'expand',
+      bubbleCollapseSec: 0,
     });
   });
 });

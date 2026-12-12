@@ -146,6 +146,10 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       const sig = JSON.stringify({ ...e, at: 0 });
       if (sig === last) return [];
       last = sig;
+      // 진단(숫자만): 글자 원문은 남기지 않고 길이만
+      ctx.debug?.(
+        `UmaCapture hud key=${e.key} date_len=${e.dateText?.length ?? 0} left=${e.turnsLeft ?? 'n'} hp=${e.energy ?? 'n'} stats=${e.stats.map((v) => v ?? 'n').join(',')} pt=${e.skillPt ?? 'n'} mood_len=${e.moodText?.length ?? 0}`,
+      );
       return [e];
     },
   };
@@ -219,6 +223,9 @@ export function trainingEventRecognizer(): ScreenRecognizer {
       const sig = JSON.stringify({ ...e, at: 0 });
       if (sig === last || (!v.value && !choices.length)) return [];
       last = sig;
+      ctx.debug?.(
+        `UmaCapture event key=${e.key} title_len=${v.value?.length ?? 0} votes=${v.votes}/${v.total} choices=${choices.length}`,
+      );
       return [e];
     },
   };
@@ -271,6 +278,9 @@ export function trainingHintRecognizer(): ScreenRecognizer {
       const s = JSON.stringify({ ...e, at: 0 });
       if (s === last) return [];
       last = s;
+      ctx.debug?.(
+        `UmaCapture hint key=${e.key} text_len=${v.value.length} votes=${v.votes}/${v.total}`,
+      );
       return [e];
     },
   };
@@ -355,6 +365,9 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
         const s = JSON.stringify({ ...e, at: 0 });
         if (s === t.last) continue;
         t.last = s;
+        ctx.debug?.(
+          `UmaCapture skill key=${e.key} name_len=${nv.value.length} votes=${nv.votes}/${nv.total} lv=${e.hintLv ?? 'n'} sp=${e.cost ?? 'n'}`,
+        );
         out.push(e);
       }
       return out;
@@ -416,16 +429,20 @@ export function trainingStartRecognizer(): ScreenRecognizer {
         if (names.includes(`support${i}`)) await match(`support${i}`, 'supports');
       for (let i = 0; i < 2; i++)
         if (names.includes(`parent${i}`)) await match(`parent${i}`, 'cards');
-      return [
-        {
-          type: 'training-start',
-          at: frame.at,
-          key: `s${segment}`,
-          trainee: alts('trainee'),
-          supports: [0, 1, 2, 3, 4, 5].map((i) => alts(`support${i}`)),
-          parents: [0, 1].map((i) => alts(`parent${i}`)),
-        },
-      ];
+      const e = {
+        type: 'training-start' as const,
+        at: frame.at,
+        key: `s${segment}`,
+        trainee: alts('trainee'),
+        supports: [0, 1, 2, 3, 4, 5].map((i) => alts(`support${i}`)),
+        parents: [0, 1].map((i) => alts(`parent${i}`)),
+      };
+      const top = (a: CandidateAlternative[]) =>
+        a[0] ? `${a[0].id}:${a[0].score.toFixed(2)}` : 'n';
+      ctx.debug?.(
+        `UmaCapture start key=${e.key} frame=${frames} trainee=${top(e.trainee)} supports=${e.supports.map(top).join(',')} parents=${e.parents.map(top).join(',')}`,
+      );
+      return [e];
     },
   };
 }

@@ -23,9 +23,23 @@ export interface AnalyzedFrame {
   kindChanged: boolean;
 }
 
+/** SSR 서포트 카드 이름·칭호(서포트 상세 카드명 OCR 교차 확인, CAP-04) */
+export interface SupportName {
+  id: string;
+  /** 캐릭터 이름(한국어) */
+  name: string;
+  /** 칭호(대괄호 포함 가능). 한국어 칭호가 없으면 null */
+  title: string | null;
+}
+
 export interface RecognizerOptions {
   /** 인자 이름 사전(OCR 보정). 청·적 인자, 고유기·스킬 이름 등 */
   factorNames?: readonly string[];
+  /**
+   * SSR 서포트 카드 이름·칭호(서포트 상세 화면 카드명 OCR 교차 확인, CAP-04). 없으면 그림 대조 + 돌파만 쓴다.
+   * 화면 프로필의 support-detail에 `regions.name`(캐릭터 이름 줄)이 있어야 읽는다(`regions.title`은 선택).
+   */
+  supportNames?: readonly SupportName[];
 }
 
 export interface RecognizerContext {
@@ -34,6 +48,10 @@ export interface RecognizerContext {
   ocr: OcrEngine | null;
   signal: AbortSignal;
   options: RecognizerOptions;
+  /**
+   * 진단 로그 한 줄(선택, 진단을 켰을 때만): 숫자와 id만 넣는다(그림·픽셀 금지). 파이프라인이 프레임당 줄 수를 제한한다.
+   */
+  debug?: (line: string) => void;
 }
 
 export interface ScreenRecognizer {

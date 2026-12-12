@@ -3,6 +3,10 @@
  * DOM·저장소 없음(단위 테스트 대상). 오버레이 창과 안드로이드 버블(T19)이 같은 OverlaySnapshot을 그린다.
  */
 import {
+  matchEventTitle,
+  parseHintText,
+  parseTrainingDate,
+  type TrainingEntryBody,
   hintRows,
   latestTurn,
   remainingEvents,
@@ -214,3 +218,33 @@ export const statTotal = (stats: readonly (number | null)[]): number | null =>
   stats.length === 5 && stats.every((v) => v != null)
     ? (stats as number[]).reduce((a, b) => a + b, 0)
     : null;
+
+/**
+ * 진단 한 줄(개발 중 기능을 켰을 때만): 인식 기록을 대조한 결과를 숫자·id로만. OCR 원문·그림은 남기지 않는다.
+ * 예: "UmaCapture match event id=s30001-af8941e6 conf=0.92 cands=1"
+ */
+export function matchDiag(
+  body: TrainingEntryBody,
+  ctx: { events: EventIndex | null; skills: SkillDictionary | null },
+): string | null {
+  const conf = (n: number | undefined) => (n == null ? 'n' : n.toFixed(2));
+  switch (body.kind) {
+    case 'hud':
+      return `UmaCapture match hud turn=${parseTrainingDate(body.dateText)?.turn ?? 'n'}`;
+    case 'event': {
+      const c = ctx.events ? matchEventTitle(ctx.events, body.title) : [];
+      return `UmaCapture match event id=${c[0]?.id ?? 'n'} conf=${conf(c[0]?.score)} cands=${c.length}`;
+    }
+    case 'hint': {
+      const h = parseHintText(body.text);
+      const s = h && ctx.skills ? ctx.skills.match(h.name) : null;
+      return `UmaCapture match hint ids=${s?.skill.id ?? 'n'} lv=+${h?.delta ?? 'n'} conf=${conf(s?.score)}`;
+    }
+    case 'skill-seen': {
+      const s = body.name && ctx.skills ? ctx.skills.match(body.name) : null;
+      return `UmaCapture match skill ids=${s?.skill.id ?? 'n'} lv=${body.hintLv ?? 'n'} sp=${body.cost ?? 'n'} conf=${conf(s?.score)}`;
+    }
+    default:
+      return null;
+  }
+}

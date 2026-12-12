@@ -14,8 +14,10 @@ import {
   type NormRect,
   type RecognitionEvent,
   type ScreenKind,
+  type SupportName,
 } from '@uma/capture';
-import { createDataClient, fetchFromBaseUrl } from '@uma/data';
+import { createDataClient, fetchFromBaseUrl, isVisible } from '@uma/data';
+import type { ServerDates } from '@uma/schema/data';
 import { ASSET_BASE, DATA_BASE, intents, persisted } from '@uma/runtime';
 import { absoluteAssetBase, frameAnalyzerClient } from '@uma/workers/vision';
 import { ocrEngine } from '@uma/workers/ocr';
@@ -27,13 +29,18 @@ import {
   setThreshold,
   summaryOf,
   changeSummary,
+  newSummary,
   toFactorEntryInput,
+  type NewSummary,
+  type OwnershipLike,
   type LiveReview,
   type LiveTarget,
 } from './live-review.ts';
 import { liveStore } from './live-store.ts';
-import { toFrameDiag, type FrameDiag } from '@uma/capture';
+import { frameLogLine, toFrameDiag, type AndroidGameArea, type FrameDiag } from '@uma/capture';
 import { ownership } from '@uma/feature-collection/selectors';
+import { includeUnreleased } from '@uma/feature-shell/selectors';
+import { catalog, loadCatalog } from './catalog.ts';
 import { m } from './messages.ts';
 
 const log = createLogger('imports.live');
@@ -67,15 +74,48 @@ export const lastMs = signal(0);
 export const lastFrame = signal<FrameDiag | null>(null);
 /** 개발용 진단 줄을 보이는 중인지(화면이 정한다). 켜져 있을 때만 판정 진단을 계산한다 */
 export const diagEnabled = signal(false);
+
+/** 진단 로그 출력(숫자·id만, 프레임 그림·픽셀은 넣지 않는다) */
+const debugLog = (line: string) => console.info(line);
 export const ended = signal<'ended' | 'error' | null>(null);
 export const preview = signal<ImageBitmap | null>(null);
 /** 사용자가 지정한 인식 영역(정규화). null이면 자동 */
 export const manualArea = signal<NormRect | null>(null);
 export const live = signal<LiveReview>(emptyLive());
 export const summary = computed(() => summaryOf(live.value));
+/** 지금 보유(보유를 다 읽기 전이면 null) */
+export const ownedNow = computed<OwnershipLike | null>(() =>
+  ownership.ready.value ? ownership.all() : null,
+);
+
+/** 보유가 아닐 때 목록에서 숨는지('미출시 포함' 설정 기준, DOM-08) */
+const hiddenWhenNotOwned = computed(() => {
+  const view = catalog.value?.view;
+  const inc = includeUnreleased.value;
+  const dates: Record<'cards' | 'supports', Map<string, ServerDates>> = {
+    cards: new Map(view?.cards.map((c) => [c.id, c.dates])),
+    supports: new Map(view?.supports.map((s) => [s.id, s.dates])),
+  };
+  return (target: 'cards' | 'supports', id: string) => {
+    const d = dates[target].get(id);
+    return d ? !isVisible(d, inc) : false;
+  };
+});
+
+/** "보유에 없던 N종"(CAP-03): 대상별. 보유를 다 읽기 전이면 null */
+export const newCounts = computed<Record<'cards' | 'supports', NewSummary> | null>(() => {
+  const owned = ownedNow.value;
+  if (!owned) return null;
+  const hidden = hiddenWhenNotOwned.value;
+  return {
+    cards: newSummary(live.value, 'cards', owned, (id) => hidden('cards', id)),
+    supports: newSummary(live.value, 'supports', owned, (id) => hidden('supports', id)),
+  };
+});
+
 /** 반영 전 변경 요약(보유 selector를 읽으므로 보유가 바뀌면 다시 계산) */
 export const changes = computed(() =>
-  ownership.ready.value ? changeSummary(payloadOf(live.value), ownership.all()) : null,
+  ownedNow.value ? changeSummary(payloadOf(live.value), ownedNow.value) : null,
 );
 
 // 자동 선택 기준은 저장된 설정을 따른다
@@ -135,6 +175,23 @@ let lastPreviewAt = -Infinity;
 /** startLive 호출 순번(겹친 호출 중 마지막 것만 산다) */
 let generation = 0;
 
+/**
+ * 서포트 상세 카드명 OCR 교차 확인(CAP-04)용 SSR 이름·칭호. 한국어 칭호가 없는(일본어뿐인) 카드는 칭호 없이.
+ * 도감을 못 읽으면 빈 목록(그림 대조 + 돌파만).
+ */
+async function supportNameList(): Promise<SupportName[]> {
+  await loadCatalog();
+  const view = catalog.value?.view;
+  if (!view) return [];
+  return view.supports
+    .filter((s) => s.rarity === 3)
+    .map((s) => ({
+      id: s.id,
+      name: s.display.name,
+      title: /[가-힣]/.test(s.display.title) ? s.display.title : null,
+    }));
+}
+
 /** 새 소스로 인식을 시작한다(기존 세션은 끝낸다) */
 export async function startLive(source: FrameSource): Promise<void> {
   stopLive(); // 이전 세션을 끝내고 순번을 올린다
@@ -143,7 +200,7 @@ export async function startLive(source: FrameSource): Promise<void> {
   const assetBase = absoluteAssetBase(ASSET_BASE);
   const registry = createRecognizerRegistry();
   registerDefaultRecognizers(registry);
-  const names = await factorDictionary();
+  const [names, supportNames] = await Promise.all([factorDictionary(), supportNameList()]);
   if (gen !== generation) {
     // 사전을 읽는 사이 다른 소스로 다시 시작했다: 이 소스는 버린다
     source.stop();
@@ -155,10 +212,12 @@ export async function startLive(source: FrameSource): Promise<void> {
     profiles: screenProfiles(),
     registry,
     ocr: ocrEngine(assetBase),
-    recognizer: { factorNames: names },
+    recognizer: { factorNames: names, supportNames },
     sampler: { fps: 3 },
     manualArea: () => manualArea.value,
     diagnostics: () => diagEnabled.value,
+    // 진단을 켰을 때만 숫자·id 로그(안드로이드 디버그 빌드는 logcat "Capacitor/Console"로 나간다: grep UmaCapture)
+    debug: () => (diagEnabled.value ? debugLog : null),
     // 소스가 게임 영역 후보를 내면(안드로이드 T19: 가운데 9:16 기둥 등) 분석기 후보에 더한다
     areaCandidates: () =>
       (source as { areaCandidates?: () => readonly NormRect[] }).areaCandidates?.() ?? [],
@@ -182,6 +241,10 @@ export async function startLive(source: FrameSource): Promise<void> {
       frames.value = stats.processed;
       lastFrame.value = toFrameDiag(info);
       lastMs.value = Math.round(stats.lastMs);
+      if (diagEnabled.value) {
+        const game = (source as { gameArea?: () => AndroidGameArea | null }).gameArea?.() ?? null;
+        debugLog(frameLogLine(info, stats.lastMs, game));
+      }
     },
   });
   batch(() => {

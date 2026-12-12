@@ -34,9 +34,9 @@ export const DATA_SOURCES: readonly DataSourceGroup[] = [
   },
   {
     name: '인벤',
-    use: '육성 이벤트 한국어(선택지·보상)',
+    use: '육성 이벤트 한국어(선택지·보상), 한국 출시 여부',
     url: 'https://uma.inven.co.kr/dataninfo/deckbuilder/',
-    checkedAt: '2026-12-10',
+    checkedAt: '2026-12-11',
     match: /인벤|inven\.co\.kr/,
   },
   {

@@ -40,6 +40,12 @@ export { Switch, type SwitchProps } from './components/Switch.tsx';
 export { Chip, ChipGroup, type ChipProps, type FactorColor } from './components/Chip.tsx';
 export { Tooltip, HelpIcon, type TooltipProps, type HelpIconProps } from './components/Tooltip.tsx';
 export { Dialog, openDialogCount, type DialogProps } from './components/Dialog.tsx';
+export {
+  StepDialog,
+  type StepDialogLabels,
+  type StepDialogProps,
+  type StepDialogStep,
+} from './components/StepDialog.tsx';
 export { Drawer, type DrawerProps } from './components/Drawer.tsx';
 export { Popover, type PopoverProps } from './components/Popover.tsx';
 export {

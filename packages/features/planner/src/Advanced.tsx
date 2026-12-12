@@ -1,15 +1,18 @@
 import { useMemo } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
+import { cardAliases } from '@uma/feature-collection/selectors';
 import type { AptitudeKey } from '@uma/domain/grades';
 import { raceTypes, type LineageRace } from '@uma/domain/lineage';
 import { PARENT_PIN_MAX, REQUIRED_MAX } from '@uma/domain/lineage-search';
 import { ASSET_BASE } from '@uma/runtime';
 import {
+  Badge,
   Button,
   Checkbox,
   Chip,
   Collapsible,
   Field,
+  ImageCard,
   Input,
   Picker,
   Select,
@@ -40,7 +43,7 @@ export function Advanced({ ctx, hasGoal, goalRace, onRentals }: Props) {
       ctx.cards.map((c) => ({
         value: c.id,
         label: c.display.label,
-        keywords: [c.nameJa, c.id],
+        keywords: [c.nameJa, c.id, ...cardAliases(c.id)],
         prefix: <img src={assetUrl('cards', c.id, 32, ASSET_BASE)} alt="" width={24} height={24} />,
       })),
     [ctx.cards],
@@ -181,6 +184,7 @@ export function Advanced({ ctx, hasGoal, goalRace, onRentals }: Props) {
                     >
                       {skillName(id)}
                     </Chip>
+                    <RequiredCostumes ctx={ctx} skillId={id} />
                     <Checkbox
                       checked={s.pins.includes(id)}
                       disabled={!s.pins.includes(id) && s.pins.length >= PARENT_PIN_MAX}
@@ -279,5 +283,28 @@ export function Advanced({ ctx, hasGoal, goalRace, onRentals }: Props) {
         </div>
       </div>
     </Collapsible>
+  );
+}
+
+/** 필수 계승기를 가진 의상 초상화와 보유/대여 필요(PLN-02) */
+function RequiredCostumes({ ctx, skillId }: { ctx: PlannerCtx; skillId: string }) {
+  const cards = (ctx.data.inherited.find((x) => x.id === skillId)?.cards ?? []).flatMap(
+    (id) => ctx.card(id) ?? [],
+  );
+  if (!cards.length) return null;
+  const anyOwned = cards.some((c) => ctx.isOwned(c.id));
+  return (
+    <span class="pln-row">
+      {cards.map((c) => (
+        <ImageCard
+          key={c.id}
+          size={32}
+          src={assetUrl('cards', c.id, 32, ASSET_BASE)}
+          alt={`${c.display.label} ${ctx.isOwned(c.id) ? m.owned : m.rentalNeeded}`}
+          owned={ctx.isOwned(c.id)}
+        />
+      ))}
+      <Badge tone={anyOwned ? 'ok' : 'warn'}>{anyOwned ? m.owned : m.rentalNeeded}</Badge>
+    </span>
   );
 }

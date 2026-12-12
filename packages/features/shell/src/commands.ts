@@ -21,6 +21,7 @@ export interface ShellActions {
   toggleTheme: () => void;
   toggleDensity: () => void;
   toggleSidebar: () => void;
+  openTour: () => void;
 }
 
 /** 명령 팔레트 "설정" 동작 */
@@ -49,6 +50,14 @@ export function shellActionSource(a: ShellActions): CommandSource {
       icon: 'panel-left',
       keywords: ['sidebar'],
       run: a.toggleSidebar,
+    },
+    {
+      id: 'shell:tour',
+      title: '둘러보기 다시 보기',
+      group: '도움말',
+      icon: 'help',
+      keywords: ['도움말', '안내', '처음', 'tour', 'help'],
+      run: a.openTour,
     },
   ];
   // 빈 질의에는 동작을 보이지 않는다(이동이 먼저)

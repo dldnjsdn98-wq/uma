@@ -31,6 +31,10 @@
   flex-wrap: wrap;
   gap: var(--uma-space-1);
 }
+.future-note {
+  margin: 0;
+  white-space: pre-line;
+}
 .future-subhead {
   margin: var(--uma-space-2) 0 0;
 }

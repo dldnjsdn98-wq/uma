@@ -1,12 +1,16 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type {
-  FutureBannersFile,
-  FutureEventsFile,
-  FutureIncomeFile,
-  GachaRulesFile,
-  KrJpOffsetModel,
+import { expandIncome } from '@uma/domain/income';
+import {
+  INCOME_CATEGORIES,
+  INCOME_CATEGORY_GROUP,
+  INCOME_GROUPS,
+  type FutureBannersFile,
+  type FutureEventsFile,
+  type FutureIncomeFile,
+  type GachaRulesFile,
+  type KrJpOffsetModel,
 } from '@uma/schema/data';
 import {
   collectBackup,
@@ -19,9 +23,13 @@ import {
 import {
   buildPlanView,
   buildScenarios,
+  dateResolver,
+  incomeState,
+  incomeWithOverrides,
   bannerOdds,
   eventReward,
   incomeBefore,
+  planBanners,
   togglePackage,
   expectedJewels,
   goalTargetFor,
@@ -36,7 +44,9 @@ import {
   type FuturePlanV1,
 } from './store.ts';
 import { csvCell, planCsv } from './csv.ts';
-import { m } from './messages.ts';
+import { GROUP_LABEL, m } from './messages.ts';
+import { makeKrCalibration } from '@uma/domain/kr-release';
+import { addDays } from '@uma/data/server-date';
 
 const GEN = path.resolve(__dirname, '../../../data/generated');
 const read = <T>(f: string): T => JSON.parse(readFileSync(path.join(GEN, f), 'utf8')) as T;
@@ -321,18 +331,24 @@ describe('이벤트 보상·픽업 사이 수입(FUT-03b·04)', () => {
 
   it('랭크 보상(챔피언스 미팅)은 지금 랭크로 계산하고 랭크 기준 표시', () => {
     const cm = find('champions-meeting');
-    const a = eventReward(cm, '2027-01-01', data, sheetPlan);
+    const a = eventReward(cm, '2027-01-01', data, sheetPlan, '2026-12-10');
     expect(a.rankBased).toBe(true);
     expect(a.reward!.jewels).toBeGreaterThan(0);
-    const lower = eventReward(cm, '2027-01-01', data, {
-      ...sheetPlan,
-      ranks: { ...sheetPlan.ranks, cm: '【오픈】 B결 3위' },
-    });
+    const lower = eventReward(
+      cm,
+      '2027-01-01',
+      data,
+      {
+        ...sheetPlan,
+        ranks: { ...sheetPlan.ranks, cm: '【오픈】 B결 3위' },
+      },
+      '2026-12-10',
+    );
     expect(lower.reward!.jewels).toBeLessThan(a.reward!.jewels);
   });
 
   it('고정 보상(스토리 이벤트)은 쥬얼·티켓·조각 모두', () => {
-    const ev = eventReward(find('story-event'), '2027-01-01', data, sheetPlan);
+    const ev = eventReward(find('story-event'), '2027-01-01', data, sheetPlan, '2026-12-10');
     expect(ev.rankBased).toBe(false);
     expect(ev.reward).toMatchObject({ jewels: expect.any(Number), shards: expect.any(Number) });
     expect(ev.reward!.charTickets + ev.reward!.supportTickets + ev.reward!.shards).toBeGreaterThan(
@@ -342,7 +358,7 @@ describe('이벤트 보상·픽업 사이 수입(FUT-03b·04)', () => {
 
   it('보상 데이터가 없는 이벤트는 미확인(null)', () => {
     const none = data.events.items.find((e) => e.incomeIds.length === 0)!;
-    expect(eventReward(none, '2027-01-01', data, sheetPlan)).toEqual({
+    expect(eventReward(none, '2027-01-01', data, sheetPlan, '2026-12-10')).toEqual({
       reward: null,
       rankBased: false,
     });
@@ -435,5 +451,117 @@ describe('저장 형식 v1 → v2, 백업 왕복(FUT-08)', () => {
     expect(await dst.keyed(futureOverridesStore).list()).toEqual([
       { id: 'h', value: { id: 'h', kind: 'hide', target: 'x' } },
     ]);
+  });
+});
+
+describe('T18 재점검 후속(F1·F2)', () => {
+  it('F1: 시작일이 빈 쥬얼팩도 계획 화면과 기간 수입 탭의 지급일·합계가 같다', () => {
+    const plan: FuturePlan = {
+      ...sheetPlan,
+      purchases: [{ id: 'p', packageId: 'daily-jewel-pack', from: null, to: null, count: null }],
+    };
+    const view = buildPlanView(data, plan, [], '2026-12-10');
+    const pack = (es: typeof view.entries, from: string, to: string) =>
+      es.filter((e) => e.category === 'daily-jewel-pack' && e.date > from && e.date <= to);
+    // 기간 수입 탭처럼 다른 구간으로 다시 계산
+    const from = '2027-02-02';
+    const to = '2027-04-30';
+    const tab = expandIncome(
+      incomeWithOverrides(data, []),
+      incomeState(plan, view.base),
+      { from, to },
+      dateResolver(data),
+    );
+    expect(pack(tab, from, to)).toEqual(pack(view.entries, from, to));
+    // 첫 구매일은 기준일 다음 날로 고정
+    expect(pack(view.entries, '2026-12-10', '2026-12-11')[0]).toMatchObject({
+      date: '2026-12-11',
+      reward: { jewels: 550 },
+    });
+  });
+
+  it('F2: 이벤트 보상도 구매 조건을 본다(선택권을 산 기간에만)', () => {
+    const item = data.income.items.find((i) => i.condition === 'selectTicket')!;
+    const ev = { ...data.events.items[0]!, incomeIds: [item.id] };
+    const on: FuturePlan = {
+      ...sheetPlan,
+      purchases: [{ id: 's', packageId: 'select-ticket', from: null, to: null, count: null }],
+    };
+    const off: FuturePlan = { ...sheetPlan, purchases: [] };
+    expect(eventReward(ev, '2027-01-01', data, on, '2026-12-10').reward!.jewels).toBeGreaterThan(0);
+    expect(eventReward(ev, '2027-01-01', data, off, '2026-12-10').reward).toEqual({
+      jewels: 0,
+      charTickets: 0,
+      supportTickets: 0,
+      shards: 0,
+    });
+  });
+});
+
+describe('수입원 분류·픽업 대상(FUT-02·03)', () => {
+  it('모든 수입원이 분류를 갖고, PVP는 대전 콘텐츠 4종이다', () => {
+    for (const c of INCOME_CATEGORIES) expect(INCOME_GROUPS).toContain(INCOME_CATEGORY_GROUP[c]);
+    for (const g of INCOME_GROUPS) expect(GROUP_LABEL[g]).toBeTruthy();
+    expect(INCOME_CATEGORIES.filter((c) => INCOME_CATEGORY_GROUP[c] === 'pvp').sort()).toEqual(
+      ['champions-meeting', 'league-of-heroes', 'monthly-match', 'team-race'].sort(),
+    );
+  });
+
+  it('보상표에도 분류가 붙는다(대전 보상표 = PVP)', () => {
+    const pvp = data.income.tables.filter((t) => t.group === 'pvp').map((t) => t.id);
+    expect(pvp).toEqual(expect.arrayContaining(['cm', 'loh', 'team-race']));
+    expect(data.income.tables.find((t) => t.id === 'circle')!.group).toBe('routine');
+  });
+
+  it('픽업에 대상 카드와 메모가 따라온다(사용자 픽업 메모 포함)', () => {
+    const resolve = dateResolver(data);
+    const src = data.banners.items.find((b) => b.targets.cards.length > 0)!;
+    const withNote: FutureData = {
+      ...data,
+      banners: {
+        ...data.banners,
+        items: data.banners.items.map((b) => (b.id === src.id ? { ...b, note: '복각' } : b)),
+      },
+    };
+    const list = planBanners(
+      withNote,
+      [
+        {
+          id: 'user-banner-1',
+          kind: 'banner',
+          name: '내 픽업',
+          start: '2027-01-01',
+          end: null,
+          bannerKind: 'chara',
+          freePulls: 0,
+          note: '메모',
+        },
+      ],
+      resolve,
+    );
+    const b = list.find((x) => x.id === src.id)!;
+    expect(b.targets!.cards).toEqual(src.targets.cards);
+    expect(b.note).toBe('복각');
+    expect(list.find((x) => x.id === 'user-banner-1')!.note).toBe('메모');
+  });
+});
+
+describe('한국 서버 일정 보정(DOM-08)', () => {
+  it('보정을 넘기면 일본 날짜가 있는 항목의 예상일이 보정만큼 옮겨지고, 확정·일본 날짜 없는 항목은 그대로', () => {
+    // 기본 모델보다 10일 빠른 쌍
+    const base = makeKrCalibration(data.offset, []).base;
+    const jp = '2025-08-01';
+    const kr = addDays(base(jp), -10);
+    const cal = makeKrCalibration(data.offset, [{ jpDate: jp, krDate: kr }]);
+    const plain = dateResolver(data, null);
+    const calibrated = dateResolver(data, cal);
+    const later = { krDate: null, krEstimated: null, jpDate: '2025-09-01' };
+    expect(calibrated(later)).toEqual({ date: addDays(plain(later).date!, -10), estimated: true });
+    const sheet = { krDate: null, krEstimated: '2026-12-25', jpDate: '2025-09-01' };
+    expect(calibrated(sheet).date).toBe('2026-12-15');
+    const noJp = { krDate: null, krEstimated: '2026-12-25', jpDate: null };
+    expect(calibrated(noJp)).toEqual(plain(noJp));
+    const confirmed = { krDate: '2026-11-10', krEstimated: null, jpDate: '2025-07-22' };
+    expect(calibrated(confirmed)).toEqual({ date: '2026-11-10', estimated: false });
   });
 });

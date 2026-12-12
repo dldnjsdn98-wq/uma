@@ -1,10 +1,26 @@
 import { useMemo, useState } from 'preact/hooks';
 import { matchText } from '@uma/core';
 import type { AcquireRoute } from '@uma/domain/deck';
-import { Badge, Checkbox, EmptyState, SearchInput, Segmented, Table, type Column } from '@uma/ui';
+import {
+  Badge,
+  Checkbox,
+  EmptyState,
+  HelpIcon,
+  SearchInput,
+  Segmented,
+  Table,
+  type Column,
+} from '@uma/ui';
 import { save } from './actions.ts';
 import { m } from './messages.ts';
-import { compareRows, type CompareRow, type Design, type DesignContext } from './model.ts';
+import {
+  COMPARE_SCOPES,
+  compareRows,
+  type CompareRow,
+  type CompareScope,
+  type Design,
+  type DesignContext,
+} from './model.ts';
 import { toggleId } from './store.ts';
 
 /** 체크박스 칸 */
@@ -31,7 +47,7 @@ function Mark({
 
 /** 인자 비교(DECK-10): 무엇을 인자로 남기면 이득인가 */
 export function CompareTab({ ctx, design }: { ctx: DesignContext; design: Design }) {
-  const [scope, setScope] = useState<'priority' | 'all'>('priority');
+  const [scope, setScope] = useState<CompareScope>('priority');
   const [query, setQuery] = useState('');
   const { index, catalog } = ctx.data;
   const name = (id: string) => index.byId(id)?.name ?? id;
@@ -91,14 +107,23 @@ export function CompareTab({ ctx, design }: { ctx: DesignContext; design: Design
     {
       key: 'benefit',
       header: m.compare.col.benefit,
-      cell: (r) => (
-        <Badge
-          tone={r.benefit === 'priority' ? 'ok' : 'neutral'}
-          icon={r.benefit === 'priority' ? 'success' : undefined}
-        >
-          {m.benefit[r.benefit]}
-        </Badge>
-      ),
+      cell: (r) =>
+        r.conflict ? (
+          <Badge
+            tone={r.conflict === 'banned' ? 'danger' : 'warn'}
+            icon={r.conflict === 'banned' ? 'error' : 'warning'}
+            title={m.required.help[r.conflict]}
+          >
+            {m.required.state[r.conflict]}
+          </Badge>
+        ) : (
+          <Badge
+            tone={r.benefit === 'priority' ? 'ok' : 'neutral'}
+            icon={r.benefit === 'priority' ? 'success' : undefined}
+          >
+            {m.benefit[r.benefit]}
+          </Badge>
+        ),
     },
     {
       key: 'factor',
@@ -108,7 +133,11 @@ export function CompareTab({ ctx, design }: { ctx: DesignContext; design: Design
     {
       key: 'main',
       header: m.compare.col.main,
-      cell: (r) => <span class="deck-clip">{routeText(r.main)}</span>,
+      cell: (r) => (
+        <span class="deck-clip">
+          {[routeText(r.main), r.scenario ? m.compare.scenario : ''].filter(Boolean).join(', ')}
+        </span>
+      ),
     },
   ];
 
@@ -117,13 +146,11 @@ export function CompareTab({ ctx, design }: { ctx: DesignContext; design: Design
       <div class="deck-row">
         <Segmented
           label={m.compare.scope}
-          items={[
-            { value: 'priority', label: m.compare.priority },
-            { value: 'all', label: m.compare.all },
-          ]}
+          items={COMPARE_SCOPES.map((value) => ({ value, label: m.compare.scopes[value] }))}
           value={scope}
           onChange={setScope}
         />
+        <HelpIcon label={m.compare.scope}>{m.compare.scopeHelp[scope]}</HelpIcon>
         <div class="deck-grow">
           <SearchInput
             value={query}

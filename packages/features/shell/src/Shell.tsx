@@ -22,7 +22,9 @@ import {
   resolveRoute,
   routableFeatures,
 } from './nav.ts';
+import { openTour } from './onboarding.ts';
 import { settingsStore } from './settings.ts';
+import { Tour } from './Tour.tsx';
 
 const settings = persisted(settingsStore);
 const BOTTOM_TAB_COUNT = 4;
@@ -146,6 +148,7 @@ export function Shell({ brand = '인자 공방' }: { brand?: string }) {
         toggleDensity: () =>
           save({ density: settings.value.value.density === 'compact' ? 'comfortable' : 'compact' }),
         toggleSidebar: () => save({ sidebarCollapsed: !settings.value.value.sidebarCollapsed }),
+        openTour,
       }),
       ...routable.value.flatMap((m) => (m.commands ? [m.commands] : [])),
     ],
@@ -324,6 +327,7 @@ export function Shell({ brand = '인자 공방' }: { brand?: string }) {
             <Menu menu={menu.value} activeId={activeId} />
           </nav>
         </Dialog>
+        <Tour />
         <CommandPalette
           open={paletteOpen}
           onClose={() => setPaletteOpen(false)}

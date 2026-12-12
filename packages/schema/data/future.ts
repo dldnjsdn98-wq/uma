@@ -47,6 +47,41 @@ export const INCOME_CATEGORIES = [
 export const IncomeCategory = z.enum(INCOME_CATEGORIES);
 export type IncomeCategory = z.infer<typeof IncomeCategory>;
 
+/**
+ * 수입원 분류(FUT-02). 시트의 'PVP 보상' 탭처럼 대전 콘텐츠 보상을 PVP로 묶는다.
+ * routine 매일·매월 고정 / pvp 대전(팀 레이스·챔피언스 미팅·리그 오브 히어로스·먼슬리 매치)
+ * event 기간 이벤트 / campaign 시나리오·로그인·캠페인 / purchase 과금 상품
+ */
+export const INCOME_GROUPS = ['routine', 'pvp', 'event', 'campaign', 'purchase'] as const;
+export const IncomeGroup = z.enum(INCOME_GROUPS);
+export type IncomeGroup = z.infer<typeof IncomeGroup>;
+
+export const INCOME_CATEGORY_GROUP: Readonly<Record<IncomeCategory, IncomeGroup>> = {
+  'daily-mission': 'routine',
+  circle: 'routine',
+  'training-pass': 'routine',
+  'monthly-shop': 'routine',
+  'team-race': 'pvp',
+  'champions-meeting': 'pvp',
+  'league-of-heroes': 'pvp',
+  'monthly-match': 'pvp',
+  event: 'event',
+  'racing-carnival': 'event',
+  'legend-race': 'event',
+  'strongest-team': 'event',
+  'takion-research': 'event',
+  'trainer-exam': 'event',
+  'masters-challenge': 'event',
+  'new-chara': 'event',
+  'scenario-login': 'campaign',
+  'g1-mission': 'campaign',
+  'paka-live': 'campaign',
+  misc: 'campaign',
+  'daily-jewel-pack': 'purchase',
+  'package-select': 'purchase',
+  'package-heukwoo': 'purchase',
+};
+
 /** 랭크·등급별 보상표 id */
 export const REWARD_TABLE_IDS = [
   'cm',
@@ -69,6 +104,8 @@ export const RewardTable = z
     id: RewardTableId,
     rankKey: RankKey,
     label: z.string(),
+    /** 분류(PVP 보상 탭의 챔피언스 미팅·리그 오브 히어로스·팀 레이스 = pvp) */
+    group: IncomeGroup,
     rows: z.array(z.object({ rank: z.string(), reward: Resources }).strict()).min(1),
   })
   .strict();

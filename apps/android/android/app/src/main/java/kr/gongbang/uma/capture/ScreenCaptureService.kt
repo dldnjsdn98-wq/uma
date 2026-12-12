@@ -227,6 +227,7 @@ class ScreenCaptureService : Service() {
             if (sent !== frame) sent.recycle()
             if (frame !== bmp) frame.recycle()
             CaptureSession.area = game
+            CaptureSession.flow.onPublished()
             CaptureSession.mailbox.publish(
                 now - startedAt,
                 sent.width,
@@ -317,12 +318,27 @@ class ScreenCaptureService : Service() {
                 override fun run() {
                     val g = gate ?: return
                     val now = SystemClock.elapsedRealtime()
-                    if (g.keepAliveDue(now) && CaptureSession.mailbox.republish(now - startedAt) != null) g.markSent(now)
+                    if (g.keepAliveDue(now) && CaptureSession.mailbox.republish(now - startedAt) != null) {
+                        g.markSent(now)
+                        CaptureSession.flow.onPublished()
+                    }
+                    logFlow(now)
                     h.postDelayed(this, opts.keepAliveMs / 2)
                 }
             },
             opts.keepAliveMs,
         )
+    }
+
+    private var lastFlowLog = 0L
+
+    /** 진단 로그(logcat, 태그 UmaCapture): 30초마다 올림·요청·넘김 수, JS 처리가 멈추면 한 번 경고. 그림은 남기지 않는다 */
+    private fun logFlow(now: Long) {
+        val f = CaptureSession.flow
+        if (f.stalledOnce(now)) Log.w(TAG, "JS 처리 멈춤 의심: " + f.summary(f.snapshot(now)))
+        if (now - lastFlowLog < FLOW_LOG_MS) return
+        lastFlowLog = now
+        Log.i(TAG, f.summary(f.snapshot(now)))
     }
 
     private fun buildNotification(): Notification {
@@ -397,6 +413,7 @@ class ScreenCaptureService : Service() {
 
     companion object {
         private const val TAG = "UmaCapture"
+        private const val FLOW_LOG_MS = 30_000L
         private const val CHANNEL_ID = "capture"
         private const val NOTIFICATION_ID = 0x7519
         const val ACTION_START = "kr.gongbang.uma.capture.START"

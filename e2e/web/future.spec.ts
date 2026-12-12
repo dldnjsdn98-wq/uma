@@ -46,4 +46,31 @@ test.describe('미래시', () => {
     await editor.getByRole('button', { name: '구매 일정 지우기' }).click();
     await expect.poll(() => finalJewels(page)).toBe(before);
   });
+
+  test('구매 계획: 줄을 눌러 고치면 같은 줄이 바뀐다', async ({ page }) => {
+    await page.goto('./#/future/plan');
+    await expect(page.getByTestId('future-holdings')).toBeVisible();
+    await page.getByTestId('future-open-state').click();
+    const editor = page.getByTestId('future-purchases');
+    await editor.getByRole('combobox', { name: '패키지' }).selectOption({ label: '데일리 쥬얼팩' });
+    await page.getByTestId('purchase-add').click();
+    await expect.poll(() => finalJewels(page)).toBeGreaterThan(0);
+    const repeat = await finalJewels(page);
+
+    await editor.getByRole('row').filter({ hasText: '데일리 쥬얼팩' }).click();
+    await expect(page.getByTestId('purchase-add')).toHaveText(/저장/);
+    await page.getByTestId('purchase-count').fill('1');
+    await page.getByTestId('purchase-add').click();
+    await expect(page.getByTestId('purchase-add')).toHaveText(/추가/);
+    await expect(page.getByTestId('future-open-state')).toHaveText(/구매 계획 1건/);
+    await expect.poll(() => finalJewels(page)).toBeLessThan(repeat);
+  });
+
+  test('픽업을 열면 대상 카드 이미지가 보인다', async ({ page }) => {
+    await page.goto('./#/future/plan');
+    await page.getByTestId('future-banner-row').first().click();
+    const pickup = page.getByTestId('future-pickup');
+    await expect(pickup).toBeVisible();
+    await expect(pickup.locator('img').first()).toBeVisible();
+  });
 });

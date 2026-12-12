@@ -35,6 +35,7 @@ import {
   overlaps,
   type FutureData,
   type PlanView,
+  estimatedTip,
 } from './model.ts';
 
 interface Row {
@@ -78,11 +79,11 @@ export function EventsTab({
           end,
           estimated,
           overlap: pulled.some((b) => overlaps(date, end, b.start, b.end)),
-          ...eventReward(e, date, data, plan),
+          ...eventReward(e, date, data, plan, today),
         },
       ];
     });
-  }, [data, view, plan]);
+  }, [data, view, plan, today]);
 
   const counts = new Map<FutureEventKind, number>();
   for (const r of rows) counts.set(r.e.kind, (counts.get(r.e.kind) ?? 0) + 1);
@@ -153,7 +154,11 @@ export function EventsTab({
                 cell: (r) => (
                   <span class="future-cell">
                     {r.date}
-                    {r.estimated && <Badge tone="warn">{m.badge.estimated}</Badge>}
+                    {r.estimated && (
+                      <Badge tone="warn" title={estimatedTip(r.e.dates)}>
+                        {m.badge.estimated}
+                      </Badge>
+                    )}
                   </span>
                 ),
               },
@@ -201,7 +206,13 @@ export function EventsTab({
         open={!!sel}
         onClose={() => (selected.value = null)}
         title={sel?.e.name ?? ''}
-        titleExtra={sel?.estimated ? <Badge tone="warn">{m.badge.estimated}</Badge> : undefined}
+        titleExtra={
+          sel?.estimated ? (
+            <Badge tone="warn" title={estimatedTip(sel.e.dates)}>
+              {m.badge.estimated}
+            </Badge>
+          ) : undefined
+        }
         footer={
           sel &&
           canSetGoal &&

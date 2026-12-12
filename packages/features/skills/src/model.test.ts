@@ -11,6 +11,7 @@ import {
   factorColor,
   factorEffectLines,
   filterRows,
+  skillSourceLinks,
 } from './model.ts';
 import { prefsStore, toggleId, type SkillPrefs } from './store.ts';
 
@@ -142,7 +143,7 @@ describe('현재 목표(T06) 연동', () => {
   it('목표를 바꾸면 판정이 바로 바뀐다(GOAL 완료 기준 4)', () => {
     const verdict = (g: ReturnType<typeof profile>, id: string) => {
       const race = activeRace(prefs(), left, '2026-11-15', g)!;
-      return buildRows(index, race, prefs()).find((r) => r.id === id)!.judgement.verdict;
+      return buildRows(index, race, prefs().base).find((r) => r.id === id)!.judgement.verdict;
     };
     const rightTurn = profile('a', '2');
     const leftTurn = profile('left', '2');
@@ -157,7 +158,7 @@ describe('현재 목표(T06) 연동', () => {
 
 describe('목록', () => {
   const race = activeRace(prefs(), comps, '2026-11-15')!;
-  const rows = buildRows(index, race, prefs({ bookmarks: ['2'], required: ['3'] }));
+  const rows = buildRows(index, race, { bookmarks: ['2'], required: ['3'] });
 
   it('판정·표시 플래그', () => {
     const by = (id: string) => rows.find((r) => r.id === id)!;
@@ -200,5 +201,55 @@ describe('기타', () => {
   });
   it('store 기본값은 스키마를 통과', () => {
     expect(prefsStore.schema.safeParse(prefsStore.defaults()).success).toBe(true);
+  });
+});
+
+describe('출처 링크(SKL-04)', () => {
+  const meta = {
+    sources: [
+      {
+        name: 'GameTora 스킬',
+        url: 'https://gametora.com/ko/umamusume/skills',
+        checkedAt: '2026-10-26',
+      },
+      { name: '같은 주소', url: 'https://gametora.com/ko/umamusume/skills' },
+      { name: '주소 없음' },
+      { name: '웹 주소 아님', url: 'javascript:alert(1)' },
+    ],
+  };
+  const banned = comp('cm', '2026-11-13', '2026-11-19', {
+    source: 'https://example.com/cm',
+    banPolicy: {
+      name: '디버프 없음',
+      source: 'https://example.com/ban',
+      checkedAt: '2026-10-28',
+      inheritedOnly: [],
+      exemptOriginalUniqueAndEvolution: true,
+      notice: null,
+    },
+  });
+
+  it('데이터 출처: http(s)만, 같은 주소는 한 번', () => {
+    expect(skillSourceLinks(meta, null, false, '금지')).toEqual([
+      {
+        label: 'GameTora 스킬',
+        url: 'https://gametora.com/ko/umamusume/skills',
+        checkedAt: '2026-10-26',
+      },
+    ]);
+  });
+
+  it('금지 스킬이면 공식 금지 안내를 먼저, 정책 출처가 없으면 대회 출처', () => {
+    expect(skillSourceLinks(meta, banned, true, '금지')[0]).toEqual({
+      label: '금지',
+      url: 'https://example.com/ban',
+      checkedAt: '2026-10-28',
+    });
+    const noPolicySource = { ...banned, banPolicy: { ...banned.banPolicy!, source: null } };
+    expect(skillSourceLinks(meta, noPolicySource, true, '금지')[0]!.url).toBe(
+      'https://example.com/cm',
+    );
+    expect(skillSourceLinks(meta, banned, false, '금지')).toHaveLength(1);
+    expect(skillSourceLinks(null, null, false, '금지')).toEqual([]);
   });
 });

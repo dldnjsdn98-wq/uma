@@ -6,11 +6,11 @@ import type { FactorCatalog } from '@uma/domain/factors';
 import type { FeaturePageProps } from '@uma/schema';
 import { ASSET_BASE, navigate, todayKst } from '@uma/runtime';
 import { Badge, Button, EmptyState, ImageCard, PageHeader, Segmented, Skeleton } from '@uma/ui';
-import { ownership } from '@uma/feature-collection/selectors';
+import { listedCards, ownership } from '@uma/feature-collection/selectors';
 import { factorIndividuals } from '@uma/feature-factors/selectors';
 import { activeGoalProfile, goalProfileStatus } from '@uma/feature-goal/selectors';
 import { includeUnreleased } from '@uma/feature-shell/selectors';
-import { plannerState, setSettings } from './actions.ts';
+import { forgetOriginal, plannerState, rememberOriginal, setSettings } from './actions.ts';
 import { Advanced } from './Advanced.tsx';
 import type { PlannerCtx } from './context.ts';
 import { loadFactorCatalog, loadPlannerData, type PlannerData } from './data.ts';
@@ -86,7 +86,7 @@ export default function PlannerPage(_: FeaturePageProps) {
   const requestRef = useRef('');
 
   const cards = useMemo(
-    () => (data ? data.catalog.visibleCards({ includeUpcoming, today }) : []),
+    () => (data ? listedCards(data.catalog, { includeUpcoming, today }) : []),
     [data, includeUpcoming, today],
   );
   const individuals = useMemo(
@@ -160,6 +160,12 @@ export default function PlannerPage(_: FeaturePageProps) {
   }, [ctx?.inputs, ctx?.editDraft, ctx?.state, ctx?.individuals, ctx?.cards]);
   requestRef.current = useMemo(() => requestSignature(request), [request]);
   useEffect(() => watchSignature(() => requestRef.current), []);
+  // 처음 입력으로 복귀: 화면을 열고 저장 상태를 읽은 시점을 기억한다
+  const loaded = plannerState.loaded.value;
+  useEffect(() => {
+    if (loaded) rememberOriginal();
+  }, [loaded]);
+  useEffect(() => forgetOriginal, []);
 
   const header = (actions?: preact.ComponentChildren) => (
     <PageHeader title={m.title} actions={actions} />

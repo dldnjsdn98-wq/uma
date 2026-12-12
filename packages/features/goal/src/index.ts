@@ -2,7 +2,7 @@ import { defineFeature, type Command } from '@uma/schema';
 import { matchText } from '@uma/core';
 import { getStorage, lazyPage, navigate } from '@uma/runtime';
 import { storeBackupSlice } from '@uma/storage';
-import { goalState, handleSetActive, setActive } from './actions.ts';
+import { goalState, handleSetActive, handleSetSkillRequired, setActive } from './actions.ts';
 import { startEngine } from './engine.ts';
 import { GoalChip } from './GoalChip.tsx';
 import { m } from './messages.ts';
@@ -23,7 +23,10 @@ export default defineFeature({
   HeaderWidget: GoalChip,
   storage: [goalStore],
   backup: storeBackupSlice(getStorage, { id: 'goal', title: '목표', stores: [goalStore] }),
-  intents: { 'goal.setActive': handleSetActive },
+  intents: {
+    'goal.setActive': handleSetActive,
+    'goal.setSkillRequired': handleSetSkillRequired,
+  },
   commands: (query): Command[] => {
     const s = goalState.value.value;
     const switches = s.goals

@@ -16,6 +16,21 @@ export function PurchaseEditor({ plan }: { plan: PersistedValue<FuturePlan> }) {
   const from = useSignal<string | null>(null);
   const to = useSignal<string | null>(null);
   const count = useSignal<number | null>(null);
+  /** 고치는 중인 줄(없으면 새로 추가) */
+  const editing = useSignal<string | null>(null);
+  const resetForm = () => {
+    editing.value = null;
+    from.value = null;
+    to.value = null;
+    count.value = null;
+  };
+  const startEdit = (e: PurchaseEntryValue) => {
+    editing.value = e.id;
+    pkgId.value = e.packageId;
+    from.value = e.from;
+    to.value = e.to;
+    count.value = e.count;
+  };
   const pkgOf = (id: string): FuturePackage | undefined => packages.find((p) => p.id === id);
   const save = (next: PurchaseEntryValue[]) =>
     void plan
@@ -26,17 +41,21 @@ export function PurchaseEditor({ plan }: { plan: PersistedValue<FuturePlan> }) {
   const invalid = !selected || (from.value !== null && to.value !== null && from.value > to.value);
   const add = () => {
     if (invalid) return;
-    save([
-      ...entries,
-      {
-        id: createId('buy-'),
-        packageId: pkgId.value,
-        from: from.value,
-        to: to.value,
-        count: periodic ? count.value : null,
-      },
-    ]);
-    toast.success(m.actions.added);
+    const row = {
+      id: editing.value ?? createId('buy-'),
+      packageId: pkgId.value,
+      from: from.value,
+      to: to.value,
+      count: periodic ? count.value : null,
+    };
+    if (editing.value) {
+      save(entries.map((e) => (e.id === editing.value ? row : e)));
+      toast.success(m.actions.saved);
+    } else {
+      save([...entries, row]);
+      toast.success(m.actions.added);
+    }
+    resetForm();
   };
   return (
     <div class="future-stack" data-testid="future-purchases">
@@ -44,6 +63,8 @@ export function PurchaseEditor({ plan }: { plan: PersistedValue<FuturePlan> }) {
         caption={m.purchase.title}
         rows={entries}
         rowKey={(e) => e.id}
+        selectedKey={editing.value}
+        onRowClick={startEdit}
         columns={[
           {
             key: 'pkg',
@@ -75,7 +96,11 @@ export function PurchaseEditor({ plan }: { plan: PersistedValue<FuturePlan> }) {
                 icon="trash"
                 label={m.purchase.remove}
                 size="sm"
-                onClick={() => save(entries.filter((x) => x.id !== e.id))}
+                onClick={(ev: Event) => {
+                  ev.stopPropagation();
+                  if (editing.value === e.id) resetForm();
+                  save(entries.filter((x) => x.id !== e.id));
+                }}
               />
             ),
           },
@@ -117,15 +142,26 @@ export function PurchaseEditor({ plan }: { plan: PersistedValue<FuturePlan> }) {
             allowEmpty
             min={1}
             max={99}
+            testId="purchase-count"
             value={count.value}
             onChange={(v) => (count.value = v)}
           />
         )}
       </FieldGrid>
-      <div>
-        <Button icon="plus" onClick={add} disabled={invalid} data-testid="purchase-add">
-          {m.actions.add}
+      <div class="future-inline">
+        <Button
+          icon={editing.value ? 'check' : 'plus'}
+          onClick={add}
+          disabled={invalid}
+          data-testid="purchase-add"
+        >
+          {editing.value ? m.actions.save : m.actions.add}
         </Button>
+        {editing.value && (
+          <Button variant="ghost" onClick={resetForm} data-testid="purchase-cancel">
+            {m.actions.cancel}
+          </Button>
+        )}
       </div>
     </div>
   );

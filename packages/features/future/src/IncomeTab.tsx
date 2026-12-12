@@ -2,7 +2,13 @@ import { useSignal } from '@preact/signals';
 import { useMemo } from 'preact/hooks';
 import { createId } from '@uma/core';
 import { keyedStore } from '@uma/runtime';
-import type { IncomeCategory, Resources } from '@uma/schema/data';
+import {
+  INCOME_CATEGORY_GROUP,
+  INCOME_GROUPS,
+  type IncomeCategory,
+  type IncomeGroup,
+  type Resources,
+} from '@uma/schema/data';
 import { RESOURCE_KEYS, addDays, expandIncome, incomeByCategory } from '@uma/domain/income';
 import {
   Badge,
@@ -15,12 +21,26 @@ import {
   ThemeProvider,
   toast,
 } from '@uma/ui';
-import { CATEGORY_LABEL, m } from './messages.ts';
-import { dateResolver, incomeState, incomeWithOverrides, type FutureData } from './model.ts';
+import { CATEGORY_LABEL, GROUP_LABEL, m } from './messages.ts';
+import {
+  dateResolver,
+  estimatedTip,
+  incomeState,
+  incomeWithOverrides,
+  type FutureData,
+} from './model.ts';
 import { futureOverridesStore, type FutureOverride, type FuturePlan } from './store.ts';
 import { DateField, FieldGrid, NumberField } from './fields.tsx';
 
-type Row = { id: IncomeCategory | 'total'; label: string; total: Resources; count: number };
+type Row = {
+  id: IncomeCategory | 'total';
+  label: string;
+  group: IncomeGroup | null;
+  total: Resources;
+  count: number;
+};
+
+const groupOrder = (g: IncomeGroup | null) => (g ? INCOME_GROUPS.indexOf(g) : INCOME_GROUPS.length);
 
 /** 기간 수입 계산기(FUT-05). 시트 '기간 사료 계산기'처럼 시작일·끝일을 모두 포함한다. */
 export function IncomeTab({
@@ -42,17 +62,19 @@ export function IncomeTab({
     from.value && to.value && from.value <= to.value
       ? { from: addDays(from.value, -1), to: to.value }
       : null;
+  // '예상' 배지 툴팁(근거)용: 수입 항목 id → 원본 날짜
+  const itemDates = useMemo(() => new Map(data.income.items.map((i) => [i.id, i.dates])), [data]);
   const entries = useMemo(
     () =>
       range
         ? expandIncome(
             incomeWithOverrides(data, overrides),
-            incomeState(plan),
+            incomeState(plan, base),
             range,
             dateResolver(data),
           )
         : [],
-    [data, plan, overrides, range?.from, range?.to],
+    [data, plan, overrides, range?.from, range?.to, base],
   );
   const by = range ? incomeByCategory(entries, range.from, range.to) : null;
   const rows: Row[] = by
@@ -61,13 +83,17 @@ export function IncomeTab({
           .map((r) => ({
             id: r.category,
             label: CATEGORY_LABEL[r.category],
+            group: INCOME_CATEGORY_GROUP[r.category],
             total: r.total,
             count: r.count,
           }))
-          .sort((a, b) => b.total.jewels - a.total.jewels),
+          .sort(
+            (a, b) => groupOrder(a.group) - groupOrder(b.group) || b.total.jewels - a.total.jewels,
+          ),
         {
           id: 'total' as const,
           label: m.income.total,
+          group: null,
           total: by.total,
           count: by.rows.reduce((s, r) => s + r.count, 0),
         },
@@ -104,6 +130,12 @@ export function IncomeTab({
               header: m.income.category,
               cell: (r) => (r.id === 'total' ? <strong>{r.label}</strong> : r.label),
             },
+            {
+              key: 'group',
+              header: m.income.group,
+              sortValue: (r) => groupOrder(r.group),
+              cell: (r) => (r.group ? <Badge tone="neutral">{GROUP_LABEL[r.group]}</Badge> : null),
+            },
             ...RESOURCE_KEYS.map((k) => ({
               key: k,
               header: m.resShort[k],
@@ -138,7 +170,11 @@ export function IncomeTab({
               cell: (e) => (
                 <span class="future-cell">
                   {e.name}
-                  {e.estimated && <Badge tone="warn">{m.badge.estimated}</Badge>}
+                  {e.estimated && (
+                    <Badge tone="warn" title={estimatedTip(itemDates.get(e.sourceId))}>
+                      {m.badge.estimated}
+                    </Badge>
+                  )}
                 </span>
               ),
             },

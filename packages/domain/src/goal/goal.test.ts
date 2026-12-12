@@ -123,6 +123,7 @@ const detail = (
   groups: [
     {
       baseTime,
+      cooldown: null,
       precondition: '',
       condition,
       effects: effects.map((e) => ({ ...e, target: 1 })),
@@ -560,12 +561,14 @@ describe('buildGoalProfile', () => {
       groups: [
         {
           baseTime: 50000,
+          cooldown: null,
           precondition: '',
           condition: 'running_style==1&phase==0',
           effects: [{ type: 27, value: 5500, target: 1 }],
         },
         {
           baseTime: 30000,
+          cooldown: null,
           precondition: '',
           condition: 'running_style==4&phase==2',
           effects: [{ type: 27, value: 1500, target: 1 }],

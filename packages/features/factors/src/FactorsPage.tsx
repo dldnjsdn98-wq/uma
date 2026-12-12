@@ -2,10 +2,15 @@ import { useComputed, useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { backupSlices, navigate, persisted, usePlatform } from '@uma/runtime';
 import type { FeaturePageProps } from '@uma/schema';
-import { FACTOR_TONE } from '@uma/schema/factors';
+import { FACTOR_CATEGORIES, FACTOR_TONE, type FactorCategory } from '@uma/schema/factors';
 import { exportBackup } from '@uma/storage';
 import { activeGoalProfile, goalProfileStatus } from '@uma/feature-goal/selectors';
-import { FACTOR_STATUS_LABELS, describeReason, type FactorEvaluation } from '@uma/domain/factors';
+import {
+  FACTOR_CATEGORY_LABELS,
+  FACTOR_STATUS_LABELS,
+  describeReason,
+  type FactorEvaluation,
+} from '@uma/domain/factors';
 import {
   Badge,
   Button,
@@ -15,6 +20,7 @@ import {
   IconButton,
   PageHeader,
   Popover,
+  Segmented,
   Select,
   Skeleton,
   Table,
@@ -27,7 +33,13 @@ import { CriteriaDialog } from './CriteriaDialog.tsx';
 import { FactorEditor } from './FactorEditor.tsx';
 import { importLegacyFile } from './legacy-import.ts';
 import { m } from './messages.ts';
-import { scoreAll, sortScored, type ScoredIndividual } from './model.ts';
+import {
+  categoryCell,
+  courseCounts,
+  scoreAll,
+  sortScored,
+  type ScoredIndividual,
+} from './model.ts';
 import {
   catalog,
   catalogFailed,
@@ -36,10 +48,12 @@ import {
   ensureCatalog,
   guideStatsFor,
   individuals,
+  pastedImages,
   loaded,
 } from './state.ts';
 import { SORTS, draftStore, prefsStore, type FactorSort } from './store.ts';
 import { STATUS_TONE, ScoreBreakdown } from './view.tsx';
+import { imagesFromClipboard } from './image-io.ts';
 import './factors.css';
 
 const prefs = persisted(prefsStore);
@@ -60,7 +74,21 @@ export default function FactorsPage({ subpath, query }: FeaturePageProps) {
 
 function FactorList() {
   const platform = usePlatform();
+  // 목록에서 이미지를 붙여넣으면 새 개체 편집기를 열고 사진을 넘긴다(APP-07). 열린 대화상자 안에서는 하지 않는다
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (document.querySelector('dialog[open]')) return;
+      const files = imagesFromClipboard(e);
+      if (!files.length) return;
+      e.preventDefault();
+      pastedImages.value = files;
+      navigate('/factors/new');
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, []);
   const criteriaOpen = useSignal(false);
+  const view = useSignal<'summary' | 'categories'>('summary');
   const compareOpen = useSignal(false);
   const p = prefs.value.value;
   const scored = useComputed<ScoredIndividual[] | null>(() => {
@@ -146,25 +174,56 @@ function FactorList() {
           <span class="uma-muted">—</span>
         ),
     },
-    { key: 'stat', header: m.col.stat, numeric: true, cell: (r) => starsOf(r.evaluation, 'stat') },
+    ...(view.value === 'categories'
+      ? FACTOR_CATEGORIES.map((c): Column<ScoredIndividual> => ({
+          key: `cat-${c}`,
+          header: FACTOR_CATEGORY_LABELS[c],
+          numeric: true,
+          sortValue: (r) => r.evaluation.summary[c].types,
+          cell: (r) => categoryText(r.evaluation, c),
+        }))
+      : [
+          {
+            key: 'stat',
+            header: m.col.stat,
+            numeric: true,
+            cell: (r: ScoredIndividual) => starsOf(r.evaluation, 'stat'),
+          },
+          {
+            key: 'aptitude',
+            header: m.col.aptitude,
+            numeric: true,
+            cell: (r: ScoredIndividual) => starsOf(r.evaluation, 'aptitude'),
+          },
+          {
+            key: 'unique',
+            header: m.col.unique,
+            numeric: true,
+            cell: (r: ScoredIndividual) => starsOf(r.evaluation, 'unique'),
+          },
+          {
+            key: 'white',
+            header: m.col.white,
+            numeric: true,
+            sortValue: (r: ScoredIndividual) => whiteTypes(r.evaluation),
+            cell: (r: ScoredIndividual) => whiteText(r.evaluation),
+          },
+          {
+            key: 'hidden',
+            header: m.col.hidden,
+            numeric: true,
+            sortValue: (r: ScoredIndividual) => r.evaluation.summary.hidden.types,
+            cell: (r: ScoredIndividual) => categoryText(r.evaluation, 'hidden'),
+          },
+        ]),
     {
-      key: 'aptitude',
-      header: m.col.aptitude,
-      numeric: true,
-      cell: (r) => starsOf(r.evaluation, 'aptitude'),
-    },
-    {
-      key: 'unique',
-      header: m.col.unique,
-      numeric: true,
-      cell: (r) => starsOf(r.evaluation, 'unique'),
-    },
-    {
-      key: 'white',
-      header: m.col.white,
-      numeric: true,
-      sortValue: (r) => whiteTypes(r.evaluation),
-      cell: (r) => whiteText(r.evaluation),
+      key: 'course',
+      header: <span title={m.courseHelp}>{m.col.course}</span>,
+      sortValue: (r) => r.evaluation.counts.valid,
+      cell: (r) => {
+        const c = courseCounts(r.evaluation);
+        return <span class="factors-nowrap">{m.courseCounts(c.valid, c.excluded, c.check)}</span>;
+      },
     },
     {
       key: 'status',
@@ -241,6 +300,16 @@ function FactorList() {
             onChange={(passOnly) => void prefs.update((v) => ({ ...v, passOnly }))}
             label={m.passOnly}
           />
+          <span class="uma-muted">{m.shown(rows.length, scored.value?.length ?? 0)}</span>
+          <Segmented<'summary' | 'categories'>
+            label={m.view.label}
+            value={view.value}
+            onChange={(v) => (view.value = v)}
+            items={[
+              { value: 'summary', label: m.view.summary },
+              { value: 'categories', label: m.view.categories },
+            ]}
+          />
         </div>
         <Button
           size="sm"
@@ -291,6 +360,18 @@ function FactorList() {
         onClose={() => (compareOpen.value = false)}
       />
     </div>
+  );
+}
+
+/** 분류 칸: "N종 S★"(+ 별 미확인 수), 없으면 — */
+function categoryText(e: FactorEvaluation, cat: FactorCategory) {
+  const c = categoryCell(e.summary[cat]);
+  if (!c) return <span class="uma-muted">—</span>;
+  return (
+    <span class="factors-nowrap">
+      {c.text}
+      {c.unknown > 0 && <span class="uma-muted"> ({m.unknownStars(c.unknown)})</span>}
+    </span>
   );
 }
 
