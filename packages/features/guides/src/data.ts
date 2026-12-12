@@ -2,7 +2,7 @@
 import { signal } from '@preact/signals';
 import { createDataClient, fetchFromBaseUrl, type CatalogView, type DataClient } from '@uma/data';
 import { DATA_BASE } from '@uma/runtime';
-import type { Competition, GuideFile, ScenarioGimmick } from '@uma/schema/data';
+import type { Competition, GuideFile, ScenarioGimmick, TrainingScenario } from '@uma/schema/data';
 
 let client: DataClient | null = null;
 function data(): DataClient {
@@ -54,4 +54,21 @@ export function requestGimmicks(): void {
       (f) => (gimmicksLoaded.value = f.items),
       () => (gimmicksRequested = false), // 실패하면 다음에 다시 읽는다
     );
+}
+
+export interface ScenarioData {
+  scenarios: readonly TrainingScenario[];
+  gimmicks: readonly ScenarioGimmick[];
+}
+
+let scenarioData: Promise<ScenarioData> | null = null;
+/** "시나리오" 탭: 시나리오 목록(TRN-01, T15)과 기믹 공략 */
+export function loadScenarioData(): Promise<ScenarioData> {
+  scenarioData ??= Promise.all([data().load('scenarios'), data().load('scenarioGimmicks')])
+    .then(([s, g]) => ({ scenarios: s.items, gimmicks: g.items }))
+    .catch((e: unknown) => {
+      scenarioData = null;
+      throw e;
+    });
+  return scenarioData;
 }
