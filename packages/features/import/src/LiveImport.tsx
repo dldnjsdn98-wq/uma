@@ -13,6 +13,7 @@ import {
   Badge,
   Button,
   Checkbox,
+  Chip,
   Dialog,
   EmptyState,
   HelpIcon,
@@ -38,6 +39,7 @@ import {
   factorName,
   factorRows,
   factorStars,
+  isNewRow,
   isPicked,
   ownId,
   ownLimitBreak,
@@ -73,6 +75,8 @@ import {
   summary,
   changes,
   diagEnabled,
+  newCounts,
+  ownedNow,
 } from './live-state.ts';
 import { m } from './messages.ts';
 
@@ -382,6 +386,11 @@ function OwnRowView({ row, target }: { row: OwnRow; target: 'cards' | 'supports'
           <Badge tone={ownScore(row) >= s.threshold ? 'ok' : 'warn'}>
             {m.live.score(Math.round(ownScore(row) * 100))}
           </Badge>
+          {ownedNow.value && isNewRow(row, ownedNow.value) && (
+            <Badge tone="accent" icon="plus">
+              {m.live.newBadge}
+            </Badge>
+          )}
           {target === 'supports' && <LimitBreakMarks value={lb} />}
         </div>
       </div>
@@ -469,7 +478,15 @@ function FactorRowView({ row }: { row: FactorRow }) {
 
 function Review() {
   const [tab, setTab] = useState<LiveTarget>('cards');
+  const [onlyNew, setOnlyNew] = useState(false);
   const s = live.value;
+  const owned = ownedNow.value;
+  const fresh = tab === 'factors' ? null : (newCounts.value?.[tab] ?? null);
+  const filterNew = onlyNew && !!owned && !!fresh?.kinds;
+  const ownRows = (t: 'cards' | 'supports') => {
+    const all = rowsOf(s, t);
+    return filterNew && owned ? all.filter((r) => isNewRow(r, owned)) : all;
+  };
   const cards = rowsOf(s, 'cards');
   const supports = rowsOf(s, 'supports');
   const factors = factorRows(s);
@@ -491,7 +508,8 @@ function Review() {
     if (r.ok) toast.success(r.text);
     else if (r.text) toast.error(r.text);
   };
-  const rows = tab === 'factors' ? factors : tab === 'cards' ? cards : supports;
+  const shown = tab === 'factors' ? null : ownRows(tab);
+  const rows = shown ?? factors;
   return (
     <Panel class="import-results" padded={false}>
       {s.individualChange && (
@@ -518,6 +536,19 @@ function Review() {
             { value: 'factors', label: `${m.live.tabs.factors} ${factors.length}` },
           ]}
         />
+        {fresh && fresh.kinds > 0 && (
+          <>
+            <Chip
+              icon="filter"
+              selected={filterNew}
+              onClick={() => setOnlyNew(!filterNew)}
+              title={m.live.newOnly}
+            >
+              {m.live.newKinds(fresh.kinds, fresh.picked)}
+            </Chip>
+            <HelpIcon>{m.live.newHelp(fresh.hidden)}</HelpIcon>
+          </>
+        )}
         <span class="import-spacer" />
         <Button
           size="sm"
@@ -539,7 +570,7 @@ function Review() {
         <div class="import-results__list">
           {tab === 'factors'
             ? factors.map((r) => <FactorRowView key={r.key} row={r} />)
-            : (tab === 'cards' ? cards : supports).map((r) => (
+            : (shown ?? []).map((r) => (
                 <OwnRowView key={r.key} row={r} target={tab as 'cards' | 'supports'} />
               ))}
         </div>
