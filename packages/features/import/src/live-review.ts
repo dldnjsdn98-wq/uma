@@ -56,6 +56,8 @@ export interface LiveReview {
   threshold: number;
   /** 다른 개체로 보인다는 알림이 왔는지(사용자가 닫을 때까지) */
   individualChange: boolean;
+  /** 목록을 끝까지 읽었다는 사건(list-end)이 온 보유 대상(사용자가 닫을 때까지, CAP-03 요약) */
+  listEnd: ReadonlySet<'cards' | 'supports'>;
 }
 
 export const DEFAULT_THRESHOLD = 0.5;
@@ -65,6 +67,7 @@ export const emptyLive = (threshold = DEFAULT_THRESHOLD): LiveReview => ({
   factors: new Map(),
   threshold,
   individualChange: false,
+  listEnd: new Set(),
 });
 
 export const ownId = (r: OwnRow): string => r.chosen ?? r.alternatives[0]?.id ?? '';
@@ -87,6 +90,11 @@ export function isPicked(s: LiveReview, r: OwnRow | FactorRow): boolean {
 
 export function applyEvent(s: LiveReview, e: RecognitionEvent): LiveReview {
   if (e.type === 'individual-change') return { ...s, individualChange: true };
+  if (e.type === 'list-end') {
+    // 인자 목록 끝은 요약하지 않는다. 목록을 비운 뒤 늦게 온 끝 사건(후보 0개)도 무시한다
+    if (e.target === 'factors' || s.listEnd.has(e.target) || !rowsOf(s, e.target).length) return s;
+    return { ...s, listEnd: new Set([...s.listEnd, e.target]) };
+  }
   if (e.type === 'candidate') {
     const own = new Map(s.own);
     const prev = own.get(e.key);
@@ -323,6 +331,29 @@ export interface ChangeSummary {
   /** 이미 보유한 서포트 중 돌파가 바뀔 수(collection.applyOwnership 병합 규칙: 큰 값·미입력이면 채움) */
   limitBreaks: number;
   factors: number;
+}
+
+/** 목록 끝 요약을 닫는다 */
+export function dismissListEnd(s: LiveReview, target: 'cards' | 'supports'): LiveReview {
+  if (!s.listEnd.has(target)) return s;
+  const listEnd = new Set(s.listEnd);
+  listEnd.delete(target);
+  return { ...s, listEnd };
+}
+
+/**
+ * 목록 끝 요약(CAP-03): 선택한 후보 중 보유 목록에 없던 종류 수.
+ * 반영할 값(payloadOf)과 같은 기준이라 반영하면 "보유 +N"의 그 대상 몫과 같다.
+ */
+export function newKindsOf(
+  s: LiveReview,
+  target: 'cards' | 'supports',
+  owned: OwnershipLike,
+): number {
+  const p = payloadOf(s);
+  return target === 'cards'
+    ? p.cards.filter((id) => !owned.cards.has(id)).length
+    : p.supports.filter(({ id }) => !owned.ssr.has(id)).length;
 }
 
 /** 반영 전 변경 요약(CAP-07): "보유 +12, 돌파 변경 3, 인자 28종" */

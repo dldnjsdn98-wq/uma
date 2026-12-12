@@ -27,6 +27,8 @@ import {
   setThreshold,
   summaryOf,
   changeSummary,
+  dismissListEnd,
+  newKindsOf,
   toFactorEntryInput,
   type LiveReview,
   type LiveTarget,
@@ -80,6 +82,20 @@ export const summary = computed(() => summaryOf(live.value));
 export const changes = computed(() =>
   ownership.ready.value ? changeSummary(payloadOf(live.value), ownership.all()) : null,
 );
+
+/** 목록 끝 요약(CAP-03): 끝까지 읽은 보유 대상별 "보유 목록에 없던 N종" */
+export const listEndSummary = computed(() => {
+  const s = live.value;
+  if (!s.listEnd.size || !ownership.ready.value) return [];
+  const owned = ownership.all();
+  return (['cards', 'supports'] as const)
+    .filter((t) => s.listEnd.has(t))
+    .map((target) => ({ target, count: newKindsOf(s, target, owned) }));
+});
+
+export function closeListEnd(target: 'cards' | 'supports'): void {
+  live.value = dismissListEnd(live.value, target);
+}
 
 // 자동 선택 기준은 저장된 설정을 따른다
 let thresholdSynced = false;
@@ -301,10 +317,13 @@ export async function applyLive(targets: readonly LiveTarget[]): Promise<ApplyOu
     }
   }
   if (!applied.length) return { ok: false, text: '' };
-  live.value = clearApplied(
+  let next = clearApplied(
     live.value,
     applied.flatMap((t) => p.keys[t]),
   );
+  // 반영한 대상의 목록 끝 요약은 할 일을 마쳤으니 닫는다
+  for (const t of applied) if (t !== 'factors') next = dismissListEnd(next, t);
+  live.value = next;
   return { ok: true, text: parts.join(' · ') };
 }
 

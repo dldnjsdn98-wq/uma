@@ -183,3 +183,4 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - **인자 결과**: `factors.addIndividual` 처리기가 있으면 T12가 확정한 FactorEntryInput 모양 `{ factors: [{ name, stars, colorCategory?, raw?, confidence? }], source: 'capture' }`로 보내고(`@uma/schema/factors`가 main에 들어오면 로컬 타입을 그 타입으로 바꾼다), 없으면(T12 전) `imports.live.pendingFactors`에 임시 보관(백업 포함) 후 [보내기]. 프레임·화면은 저장하지 않는다.
 - **녹화 영상(CAP-06)**은 재생 대신 위치 이동(seek)으로 초당 3장 뽑는다(결정적, 저장 없음). E2E용 합성 영상(108KB)을 `fixtures/capture/`에 넣었다.
 - 총괄에게 착수 알림(send_message)을 보내려 했으나 이 세션의 권한 정책으로 막혀 PR 설명·사용자 보고로 대신했다.
+- **목록 끝 요약(CAP-03, 후속 2026-12-12)**: 인식기의 `list-end` 사건(소스가 끝나거나 연결을 끊을 때)을 받으면 검토 패널 위에 대상별로 "보유 목록에 없던 N종 발견"을 띄운다. N은 선택한 후보 중 보유에 없는 종류 수라 반영 뒤 "보유 +N"의 그 대상 몫과 같다. 닫거나, 그 대상을 반영하거나, 목록을 비우면 사라진다. 인자 목록 끝은 요약하지 않는다.
