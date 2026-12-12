@@ -1,12 +1,18 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
 import { cardAliases } from '@uma/feature-collection/selectors';
-import { EMPTY_DECK, type TrainingDeck } from '@uma/domain/training';
-import { ASSET_BASE } from '@uma/runtime';
+import {
+  EMPTY_DECK,
+  resolveScenario,
+  scenarioOptions,
+  type TrainingDeck,
+} from '@uma/domain/training';
+import { includeUnreleased } from '@uma/feature-shell/selectors';
+import { ASSET_BASE, todayKst } from '@uma/runtime';
 import { Button, Dialog, Field, ImageCard, Picker, Select } from '@uma/ui';
 import { deckSelection } from '@uma/feature-deck/selectors';
 import { plannerTrainings } from '@uma/feature-planner/selectors';
-import { catalog } from './data.ts';
+import { catalog, scenarios } from './data.ts';
 import { m } from './messages.ts';
 import { applySource, sourceOptions } from './sources.ts';
 
@@ -78,6 +84,20 @@ export function DeckDialog({
     setSlot(null);
   };
 
+  // 시나리오: 데이터(출시 표시 규칙으로 거름, 최신이 위). 저장된 값은 예전 이름 문자열이어도 읽힌다
+  const current = resolveScenario(deck.scenario, scenarios.value);
+  const scenarioValue = current?.id ?? deck.scenario ?? '';
+  const scenarioChoices = [
+    { value: '', label: '—' },
+    ...scenarioOptions(scenarios.value, {
+      includeUpcoming: includeUnreleased.value,
+      today: todayKst.value,
+      current: deck.scenario,
+    }).map((s) => ({ value: s.id, label: s.nameKo })),
+    // 데이터에 없는 예전 값은 그대로 보여 준다(지우지 않음)
+    ...(deck.scenario && !current ? [{ value: deck.scenario, label: deck.scenario }] : []),
+  ];
+
   const set = (id: string | null) => {
     if (!slot) return;
     setDeck((d) => {
@@ -143,12 +163,9 @@ export function DeckDialog({
           {(id) => (
             <Select
               id={id}
-              value={deck.scenario ?? ''}
+              value={scenarioValue}
               onChange={(v) => setDeck((d) => ({ ...d, scenario: v || null }))}
-              options={[
-                { value: '', label: '—' },
-                ...m.deck.scenarios.map((s) => ({ value: s, label: s })),
-              ]}
+              options={scenarioChoices}
             />
           )}
         </Field>
