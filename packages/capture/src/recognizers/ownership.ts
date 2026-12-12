@@ -8,15 +8,27 @@
  */
 import type { CandidateAlternative, RecognitionEvent, RgbaPixels } from '@uma/schema/capture';
 import {
+  binarizeForOcr,
+  binarizeWhitish,
   createTracker,
   findColorBand,
   majorityVote,
   normRect,
+  regionSignature,
+  signatureMaxDiff,
   type CandidateGroup,
   type Rect,
 } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
 import { addRange, subtractRanges, type Range } from './ranges.ts';
+import { cleanOcrText } from './factor.ts';
+import {
+  createSupportNameIndex,
+  crossCheck,
+  type NameMatch,
+  type SupportName,
+  type SupportNameIndex,
+} from './support-name.ts';
 
 type LB = 0 | 1 | 2 | 3 | 4;
 
@@ -53,6 +65,8 @@ interface Candidate {
 }
 
 const MAX_LB_VOTES = 7;
+/** 상세 화면 이름 줄 서명이 이만큼 안쪽이면 같은 카드로 보고 다시 읽지 않는다 */
+const NAME_SAME = 10;
 
 /**
  * 돌파 표 모으기: 다수결이지만, 0이 이겨도 0이 아닌 같은 값이 2표 이상이면 그 값을 쓴다.
@@ -306,6 +320,66 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
     return c;
   }
 
+  /** 서포트 상세 카드명(CAP-04): 도감 색인(옵션 배열이 바뀌면 다시 만든다)과 마지막 판독(글자 영역 서명이 같으면 다시 읽지 않는다) */
+  let nameIndex: { src: readonly SupportName[]; index: SupportNameIndex } | null = null;
+  let lastName: { sig: Uint8Array; match: NameMatch | null } | null = null;
+
+  /** 영역 하나를 한 줄 OCR(밝기 이진화와 흰빛 이진화 중 신뢰도 높은 쪽). 글자 없는 평평한 영역은 null */
+  async function readLine(frameId: number, rect: Rect, ctx: RecognizerContext) {
+    const img = await ctx.analyzer.crop(frameId, rect, 4096);
+    const sig = regionSignature(img);
+    let lo = 255;
+    let hi = 0;
+    for (const v of sig) {
+      lo = Math.min(lo, v);
+      hi = Math.max(hi, v);
+    }
+    if (hi - lo < 12 || !ctx.ocr) return { text: null, sig };
+    let best: { text: string; conf: number } | null = null;
+    for (const bin of [binarizeForOcr(img), binarizeWhitish(img)]) {
+      const res = await ctx.ocr.recognize(bin, { psm: 7, signal: ctx.signal });
+      const conf = res.lines.length
+        ? res.lines.reduce((sum, l) => sum + l.confidence, 0) / res.lines.length
+        : 0;
+      const text = cleanOcrText(res.text);
+      if (text && (!best || conf > best.conf)) best = { text, conf };
+    }
+    return { text: best?.text ?? null, sig };
+  }
+
+  /** 상세 화면 칭호·이름 판독 → 도감 대조. 읽을 수 없으면 null */
+  async function readDetailName(
+    frame: AnalyzedFrame,
+    ctx: RecognizerContext,
+  ): Promise<NameMatch | null> {
+    const list = ctx.options.supportNames;
+    const regions = frame.info.layout?.regions;
+    if (!ctx.ocr || !list?.length || !regions?.name) return null;
+    if (nameIndex?.src !== list) nameIndex = { src: list, index: createSupportNameIndex(list) };
+    const nameRect = normRect(regions.name, frame.info.area);
+    // 같은 카드를 보고 있으면(이름 줄 서명이 거의 같음) 지난 판독을 쓴다
+    const probe = regionSignature(await ctx.analyzer.crop(frame.info.id, nameRect, 4096));
+    if (lastName && signatureMaxDiff(probe, lastName.sig) <= NAME_SAME) return lastName.match;
+    const name = await readLine(frame.info.id, nameRect, ctx);
+    const title = regions.title
+      ? await readLine(frame.info.id, normRect(regions.title, frame.info.area), ctx)
+      : null;
+    const match = name.text || title?.text ? nameIndex.index.match(title?.text ?? null, name.text) : null;
+    lastName = { sig: probe, match };
+    return match;
+  }
+
+  /** 글자로 정한 카드를 대표 후보로 올린다(byId 갱신) */
+  const promote = (c: Candidate, id: string, count: number) => {
+    const before = topId(c);
+    c.hits.set(id, Math.max(c.hits.get(id) ?? 0, count));
+    const after = topId(c);
+    if (after !== before) {
+      if (byId.get(before) === c) byId.delete(before);
+      byId.set(after, c);
+    }
+  };
+
   async function detail(frame: AnalyzedFrame, ctx: RecognizerContext): Promise<RecognitionEvent[]> {
     const { info } = frame;
     const layout = info.layout!;
@@ -313,8 +387,17 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
     const art = normRect(layout.art, info.area);
     const groups = await ctx.analyzer.match(info.id, art, 'supports');
     const g = groups.sort((a, b) => b.hits[0]!.count - a.hits[0]!.count)[0];
-    if (!g) return [];
-    const c = byId.get(g.hits[0]!.id);
+    const orb = g?.hits ?? [];
+    const text = await readDetailName(frame, ctx);
+    const decided = crossCheck(orb, text);
+    if (!decided) return [];
+    ctx.debug?.(
+      `detail orb=${orb
+        .slice(0, 3)
+        .map((h) => `${h.id}:${h.count}`)
+        .join(',')} text=${text?.id ?? (text?.character.length ? `char${text.character.length}` : '-')} pick=${decided.id} src=${decided.source}`,
+    );
+    const c = byId.get(decided.id);
     const cand =
       c ??
       (await (async () => {
@@ -335,11 +418,16 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
         } catch {
           /* 없이 */
         }
-        byId.set(g.hits[0]!.id, n);
+        byId.set(decided.id, n);
         all.push(n);
         return n;
       })());
-    merge(cand, g);
+    if (g) merge(cand, g);
+    else cand.seen++;
+    // 글자가 카드를 정했으면 확인된 것으로(만점), 캐릭터로 좁혔으면 그림 1위보다 하나 위로
+    if (decided.source === 'both' || decided.source === 'text') promote(cand, decided.id, full);
+    else if (decided.source === 'narrowed')
+      promote(cand, decided.id, Math.max(...cand.hits.values()) + 1);
     if (layout.limitBreak) {
       const [read] = await ctx.analyzer.limitBreaks(info.id, [art], layout.limitBreak, 0.08);
       // 상세 화면은 크고 또렷하므로 두 표

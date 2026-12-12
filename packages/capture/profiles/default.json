@@ -366,6 +366,10 @@
             "unlit": [[150, 150, 165]],
             "tolerance": 55
           },
+          "regions": {
+            "title": [0.08, 0.086, 0.84, 0.02],
+            "name": [0.08, 0.108, 0.84, 0.026]
+          },
           "anchors": {
             "default": "top",
             "art": "top"

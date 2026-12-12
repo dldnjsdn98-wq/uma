@@ -20,6 +20,7 @@ import {
   localAnalyzer,
   registerDefaultRecognizers,
   type RecognitionEvent,
+  type SupportName,
 } from '@uma/capture';
 import {
   createFrameAnalyzer,
@@ -111,6 +112,8 @@ export async function runFrames(
   o: {
     ocr?: OcrEngine | null;
     factorNames?: readonly string[];
+    /** SSR 서포트 이름·칭호(상세 화면 카드명 OCR 교차 확인) */
+    supportNames?: readonly SupportName[];
     /** 기본은 합성 화면 전용 프로필 */
     profiles?: readonly ScreenProfile[];
     /** 게임 영역 후보(실기기 안전 영역 등) */
@@ -134,7 +137,10 @@ export async function runFrames(
     ...(o.areaCandidates ? { areaCandidates: () => o.areaCandidates! } : {}),
     registry,
     ocr: o.ocr ?? null,
-    recognizer: o.factorNames ? { factorNames: o.factorNames } : {},
+    recognizer: {
+      ...(o.factorNames ? { factorNames: o.factorNames } : {}),
+      ...(o.supportNames ? { supportNames: o.supportNames } : {}),
+    },
     sampler: { fps: 3 },
     onEvent: (e) => events.push(e),
     onFrame: (info, s) => {

@@ -4,6 +4,7 @@
  */
 import type { Frame, RecognitionEvent, ScreenKind } from '@uma/schema/capture';
 import type { FrameAnalyzer, FrameInfo, IngestOptions, OcrEngine } from '@uma/vision';
+import type { SupportName } from './recognizers/support-name.ts';
 
 /**
  * 프레임 분석기(메인 스레드 쪽 손잡이). 브라우저에서는 비전 Worker 클라이언트(@uma/workers/vision의
@@ -26,6 +27,11 @@ export interface AnalyzedFrame {
 export interface RecognizerOptions {
   /** 인자 이름 사전(OCR 보정). 청·적 인자, 고유기·스킬 이름 등 */
   factorNames?: readonly string[];
+  /**
+   * SSR 서포트 카드 이름·칭호(서포트 상세 화면 카드명 OCR 교차 확인, CAP-04). 없으면 그림 대조 + 돌파만 쓴다.
+   * 화면 프로필의 support-detail에 `regions.name`(캐릭터 이름 줄)이 있어야 읽는다(`regions.title`은 선택).
+   */
+  supportNames?: readonly SupportName[];
 }
 
 export interface RecognizerContext {

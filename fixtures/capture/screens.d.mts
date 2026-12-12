@@ -26,6 +26,20 @@ export function scrollOffsets(
   windowH: number,
   o?: { step?: number; pauses?: number; seed?: number },
 ): number[];
+/** SSR 서포트 한국어 이름·칭호(칭호가 일본어뿐이면 null) */
+export function supportNames(): Map<string, { name: string; title: string | null }>;
+/** 서포트 상세 한 프레임(칭호·이름 글자 + 그림 + 돌파) */
+export function detailFrame(
+  sharp: unknown,
+  item: { id: string; limitBreak: number; name?: string; title?: string | null },
+  o: {
+    W: number;
+    H: number;
+    post?: { jpeg?: number; letterbox?: { width: number; height: number } };
+    seed?: number;
+    art?: 'clean' | 'degraded' | 'none';
+  },
+): Promise<Rgba>;
 export function captureScenarios(
   sharp: unknown,
   o?: {
