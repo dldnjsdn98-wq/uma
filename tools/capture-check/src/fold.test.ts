@@ -331,3 +331,132 @@ describe.skipIf(!fs.existsSync(DIR) || !hasKoreanFont)(
     }, 300_000);
   },
 );
+
+/**
+ * 서포트 상세 판별·카드명(APK 106, OnePlus 태블릿 720×1148): 실기기 서포트 상세가 인자 상세로 판별되었다.
+ * 실기기 상세 프레임이 없어, 실측 우마무스메 상세(펼친 화면)를 태블릿 비율로 자르고 5스탯 표를 지운 뒤
+ * 초상 자리에 서포트 그림, 이름 칸에 칭호·이름을 그려 서포트 상세를 흉내 낸다. 원래 프레임은 인자 상세 그대로여야 한다.
+ */
+describe.skipIf(!fs.existsSync(DIR) || !hasKoreanFont)(
+  '실기기 대화상자: 서포트 상세와 인자 상세 가르기(태블릿 720×1148)',
+  () => {
+    const ocr = nodeOcr();
+    afterAll(() => ocr.dispose());
+    const W = 720;
+    const H = 1148;
+    const k = 0.5625 / (W / H);
+    /** 기준 9:16 정규화(가운데 기준점) → 태블릿 픽셀 */
+    const px = (x: number, y: number, w: number, h: number) => ({
+      left: Math.round((0.5 + (x - 0.5) * k) * W),
+      top: Math.round(y * H),
+      width: Math.round(w * k * W),
+      height: Math.round(h * H),
+    });
+    const supports = JSON.parse(
+      fs.readFileSync(path.join(ROOT, 'packages/data/generated/supports.json'), 'utf8'),
+    ) as { items: { id: string; rarity: number; name: string; title: string | null }[] };
+    const list = supports.items
+      .filter((s) => s.rarity === 3)
+      .map((s) => ({
+        id: s.id,
+        name: s.name ?? '',
+        title: s.title && /[가-힣]/.test(s.title) ? s.title : null,
+      }));
+
+    async function base(): Promise<Buffer> {
+      return sharp(path.join(DIR, 'unfold_factor_01.jpg'))
+        .extract({ left: 164, top: 0, width: 752, height: 1200 })
+        .resize({ width: W, height: H, fit: 'fill' })
+        .png()
+        .toBuffer();
+    }
+    const raw = async (buf: Buffer): Promise<RgbaPixels> => {
+      const { data, info } = await sharp(buf)
+        .jpeg({ quality: 88 })
+        .toBuffer()
+        .then((b) => sharp(b).ensureAlpha().raw().toBuffer({ resolveWithObject: true }));
+      return {
+        width: info.width,
+        height: info.height,
+        data: new Uint8ClampedArray(data.buffer, data.byteOffset, data.length),
+      };
+    };
+    const box = (r: ReturnType<typeof px>, rgb: [number, number, number]) => ({
+      input: {
+        create: {
+          width: r.width,
+          height: r.height,
+          channels: 3 as const,
+          background: { r: rgb[0], g: rgb[1], b: rgb[2] },
+        },
+      },
+      left: r.left,
+      top: r.top,
+    });
+    async function supportDetail(id: string): Promise<RgbaPixels> {
+      const s = list.find((x) => x.id === id)!;
+      const art = px(0.04, 0.08, 0.24, 0.14);
+      const block = px(0.3, 0.075, 0.68, 0.1);
+      const pic = await sharp(path.join(ROOT, 'packages/assets/images/supports', `${id}.webp`))
+        .resize(art.width, art.height, { fit: 'cover' })
+        .png()
+        .toBuffer();
+      const esc = (t: string) =>
+        t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const cx = block.left + block.width / 2;
+      const fs1 = Math.round(0.02 * H);
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${
+        s.title
+          ? `<text x="${cx}" y="${block.top + fs1 * 1.4}" text-anchor="middle" font-size="${fs1}" font-family="WenQuanYi Zen Hei, Noto Sans CJK KR, sans-serif" font-weight="bold" fill="rgb(60,50,45)">${esc(s.title)}</text>`
+          : ''
+      }<text x="${cx}" y="${block.top + fs1 * 3.1}" text-anchor="middle" font-size="${fs1}" font-family="WenQuanYi Zen Hei, Noto Sans CJK KR, sans-serif" font-weight="bold" fill="rgb(60,50,45)">${esc(s.name)}</text></svg>`;
+      const buf = await sharp(await base())
+        .composite([
+          // 5스탯 표(우마무스메 상세에만 있는 초록 머리줄과 값 줄)를 지운다
+          box(px(0.03, 0.232, 0.94, 0.06), [250, 250, 250]),
+          box(block, [246, 246, 248]),
+          { input: pic, left: art.left, top: art.top },
+          { input: Buffer.from(svg), left: 0, top: 0 },
+        ])
+        .png()
+        .toBuffer();
+      return raw(buf);
+    }
+
+    it('원래 우마무스메 상세는 인자 상세로 남는다', async () => {
+      const img = await raw(await base());
+      const info = await createFrameAnalyzer({
+        matcher: noMatch,
+        templates: async () => [],
+      }).ingest(img, { profiles, manualArea: null, diagnostics: true });
+      expect(info.kind).toBe('factor-detail');
+    }, 60_000);
+
+    it('서포트 상세 5장(같은 캐릭터 다른 의상 포함): 서포트 상세로 판별하고 카드를 맞힌다', async () => {
+      const ids = ['30001', '30081', '30105', '30127', '30002'];
+      const imgs = await Promise.all(ids.map(supportDetail));
+      // 실기기: 넘기는 순간 1~2프레임은 다른 화면(other)으로 판별된다 → 어둡게 흐린 전환 프레임을 끼운다
+      const blank = await raw(
+        await sharp(await base())
+          .blur(12)
+          .modulate({ brightness: 0.5 })
+          .png()
+          .toBuffer(),
+      );
+      const frames = imgs.flatMap((img) => [async () => blank, async () => img, async () => img]);
+      const r = await runFrames(frames, {
+        ocr,
+        profiles,
+        supportNames: list,
+        debug: process.env.DBG ? (l) => console.log(l) : undefined,
+      });
+      expect(r.kinds.filter((k) => k !== 'other').every((k) => k === 'support-detail')).toBe(true);
+      expect(r.kinds.filter((k) => k === 'support-detail').length).toBeGreaterThanOrEqual(5);
+      const tops = new Map<string, string>();
+      for (const e of r.events)
+        if (e.type === 'candidate' && e.target === 'supports')
+          tops.set(e.key, e.alternatives[0]!.id);
+      expect([...new Set(tops.values())].sort()).toEqual([...ids].sort());
+    }, 300_000);
+  },
+);

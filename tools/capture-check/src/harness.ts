@@ -118,6 +118,8 @@ export async function runFrames(
     profiles?: readonly ScreenProfile[];
     /** 게임 영역 후보(실기기 안전 영역 등) */
     areaCandidates?: readonly NormRect[];
+    /** 진단 줄 받기(숫자·id만) */
+    debug?: (line: string) => void;
   } = {},
 ): Promise<RunResult> {
   const { cv } = await loadCv();
@@ -142,6 +144,7 @@ export async function runFrames(
       ...(o.supportNames ? { supportNames: o.supportNames } : {}),
     },
     sampler: { fps: 3 },
+    ...(o.debug ? { debug: () => o.debug! } : {}),
     onEvent: (e) => events.push(e),
     onFrame: (info, s) => {
       kinds.push(info.kind);
