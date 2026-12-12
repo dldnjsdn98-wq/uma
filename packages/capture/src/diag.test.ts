@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { ScreenKind } from '@uma/schema/capture';
+import type { ScreenCandidate } from '@uma/vision';
 import { diagText, focusCandidates } from './diag.ts';
 
 describe('diagText', () => {
@@ -144,8 +146,13 @@ describe('diagText', () => {
 });
 
 describe('focusCandidates', () => {
-  const c = (kind: string, hits: number) =>
-    ({ kind, origin: 'base', hits, total: 3, misses: [] }) as const;
+  const c = (kind: ScreenKind, hits: number): ScreenCandidate => ({
+    kind,
+    origin: 'base',
+    hits,
+    total: 3,
+    misses: [],
+  });
   it('앞 둘에 없는 관심 화면 종류를 종류마다 가장 잘 맞은 것 하나씩', () => {
     const cs = [
       c('support-detail', 2),
