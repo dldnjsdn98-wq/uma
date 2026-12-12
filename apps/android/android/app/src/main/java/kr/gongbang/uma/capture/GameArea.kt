@@ -71,8 +71,22 @@ object GameArea {
      *  - 힌트 깊이(+30%) 안: 60% 이상이 검으면 띠(검은 상태 표시줄의 시계·아이콘, 제스처 막대 줄도 넘어간다). 단색 띠는 게임 헤더와 구별이 안 돼 보지 않는다
      *  - 그 밖: 거의 전부(97%) 어두운 줄만 띠(레터박스), 최대 25%
      */
-    /** 한 가장자리에서 걷어 낸 줄 수와 그 이유(진단용): 검은 띠 규칙 줄 수, 시스템 막대 규칙 줄 수 */
-    data class Edge(val depth: Int, val darkRows: Int, val barRows: Int)
+    /**
+     * 한 가장자리에서 걷어 낸 줄 수와 그 이유(진단용): 검은 띠 규칙 줄 수, 시스템 막대 규칙 줄 수.
+     * kept = 위 상태 표시줄 두께 안의 검은 띠라 자르지 않고 남긴 줄 수(depth는 0).
+     */
+    data class Edge(val depth: Int, val darkRows: Int, val barRows: Int, val kept: Int = 0)
+
+    /**
+     * 위 가장자리: 검은 띠가 상태 표시줄 두께 힌트(+30%) 안에서 끝나면 자르지 않고 남긴다.
+     * 전체 화면 공유(MediaProjection)는 상태 표시줄·컷아웃 자리를 순검정으로 칠해 보내는데, 게임은 아래로
+     * 밀린 게 아니라 그 자리가 가려진 것이다(프레임 높이가 단일 앱 공유와 같다). 자르면 비율이 바뀌어 세로
+     * 기준점이 밀린다(실기기 OnePlus 태블릿: 위 32 → 영역 비율 0.626 → 0.645, 제목 띠 탐침 빗나감).
+     * 그 자리를 뺀 영역은 안전 영역 후보(safeArea)로 따로 보내 파이프라인이 판정 점수로 고른다.
+     * 힌트보다 두꺼운 검은 띠(진짜 레터박스)는 그대로 자른다.
+     */
+    fun keepMaskedTop(e: Edge, hint: Int): Edge =
+        if (hint > 0 && e.depth in 1..(hint * 1.3).toInt()) Edge(0, 0, 0, kept = e.depth) else e
 
     private fun depth(count: Int, lineAt: (Int) -> Line, hint: Int): Edge {
         val darkLimit = (count * MAX_DARK_DEPTH).toInt()
@@ -169,7 +183,10 @@ object GameArea {
      * 막대 = 시스템 막대 두께 힌트 안에서 걷은 줄(상태 표시줄·내비 바로 본 것), 검정 = 거의 검은 줄(레터박스).
      */
     fun note(e: Explained, scale: Double = 1.0): String {
-        if (!e.cropped && e.pillar == null) return "자르지 않음"
+        val kept = listOf("위" to e.top, "아래" to e.bottom, "왼쪽" to e.left, "오른쪽" to e.right)
+            .filter { it.second.kept > 0 }
+            .map { (name, g) -> "$name ${(g.kept * scale).toInt()}(검정 막대 ${(g.kept * scale).toInt()}, 남김)" }
+        if (!e.cropped && e.pillar == null) return (listOf("자르지 않음") + kept).joinToString(" ")
         val pillar = e.pillar?.let {
             "기둥 ${(it.x * scale).toInt()}+${(it.w * scale).toInt()}(${if (it.refined) "경계 보정" else "가운데"})"
         }
@@ -182,8 +199,10 @@ object GameArea {
             return "$name ${(g.depth * scale).toInt()}(${parts.joinToString("·")})"
         }
         val edges = listOfNotNull(one("위", e.top), one("아래", e.bottom), one("왼쪽", e.left), one("오른쪽", e.right))
-        return (edges.ifEmpty { if (pillar == null) listOf("가장자리 띠 없음") else emptyList() } + listOfNotNull(pillar))
-            .joinToString(" ")
+        return (
+            edges.ifEmpty { if (pillar == null && kept.isEmpty()) listOf("가장자리 띠 없음") else emptyList() } +
+                kept + listOfNotNull(pillar)
+            ).joinToString(" ")
     }
 
     /** ARGB 픽셀(w×h)에서 게임 영역 */
@@ -194,7 +213,7 @@ object GameArea {
         val full = Rect(0, 0, w, h)
         val none = Edge(0, 0, 0)
         if (w < 8 || h < 8) return Explained(full, none, none, none, none, false)
-        val top = depth(h, { line(px, w, it * w, 1, w) }, hints.top)
+        val top = keepMaskedTop(depth(h, { line(px, w, it * w, 1, w) }, hints.top), hints.top)
         val bottom = depth(h, { line(px, w, (h - 1 - it) * w, 1, w) }, hints.bottom)
         val inner = max(1, h - top.depth - bottom.depth)
         val left = depth(w, { line(px, w, top.depth * w + it, w, inner) }, hints.left)
