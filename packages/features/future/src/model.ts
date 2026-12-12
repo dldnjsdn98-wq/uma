@@ -15,6 +15,9 @@ import type {
 } from '@uma/schema/data';
 import { findCourse } from '@uma/data';
 import { makeKrEstimator } from '@uma/data/server-date';
+import type { ServerDates } from '@uma/schema/data';
+import { calibrateDates, type KrCalibration } from '@uma/domain/kr-release';
+import { krBasis, krCalibration } from '@uma/feature-shell/selectors';
 import type { GoalTarget } from '@uma/schema/goal';
 import {
   PACKAGE_IDS,
@@ -71,8 +74,23 @@ export function togglePackage(
     : [...purchases, { id: `scenario-${packageId}`, packageId, from: null, to: null, count: null }];
 }
 
-export function dateResolver(data: FutureData): DateResolver {
-  return futureDateResolver(makeKrEstimator(data.offset));
+/**
+ * 미래시 날짜 해석. 한국 서버 일정 보정(설정)이 있으면 일본 날짜가 있는 항목의 예상일을 보정만큼 옮긴다.
+ * 보정 시그널을 읽으므로 렌더·useMemo 안에서 부르면 보정이 바뀔 때 다시 계산된다.
+ */
+export function dateResolver(
+  data: FutureData,
+  cal: KrCalibration | null = krCalibration.value,
+): DateResolver {
+  const base = futureDateResolver(cal ? cal.estimate : makeKrEstimator(data.offset));
+  return cal ? (d) => base(calibrateDates(d, cal)) : base;
+}
+
+/** '예상' 배지 툴팁: 이 항목 예상일의 근거(기본 모델/사용자 보정) */
+export function estimatedTip(dates: ServerDates | undefined): string {
+  return dates && krBasis(dates) === 'user'
+    ? '한국 일정 예상(사용자 보정 반영)'
+    : '한국 일정 예상(기본 모델)';
 }
 
 /** 오버라이드 반영: 숨김 제외 + 사용자 수입 항목 추가 */

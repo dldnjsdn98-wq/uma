@@ -22,6 +22,7 @@ import { settingsStore } from './settings.ts';
 import { openTour } from './onboarding.ts';
 import { tourMessages } from './tour-messages.ts';
 import { BackupSection } from './BackupSection.tsx';
+import { KrCalibrationSection } from './KrCalibrationSection.tsx';
 import { DATA_SOURCES, LIBRARY_LICENSES, type LibraryLicense } from './about.ts';
 import './about.css';
 
@@ -128,6 +129,7 @@ export default function SettingsPage() {
             />
           </Row>
         </section>
+        <KrCalibrationSection />
         <DesktopSettings platform={platform} />
         <AndroidSettings platform={platform} value={s} onChange={(patch) => void save(patch)} />
         <BackupSection />

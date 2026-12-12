@@ -6,6 +6,7 @@ import { computed } from '@preact/signals';
 import type { LimitBreak } from '@uma/schema';
 import { todayKst, type CardView, type CatalogView, type SupportView } from '@uma/data';
 import { isListed } from '@uma/domain/kr-release';
+import { krDates } from '@uma/feature-shell/selectors';
 import { persisted } from '@uma/runtime';
 import { collectionData, loadCollectionData } from './data.ts';
 import { levelOf, SSR } from './ownership.ts';
@@ -101,7 +102,10 @@ export interface ListedOptions {
 export function listedCards(catalog: Pick<CatalogView, 'cards'>, opts: ListedOptions): CardView[] {
   const owned = cardSet.value;
   const base = { includeUpcoming: opts.includeUpcoming, today: opts.today ?? todayKst() };
-  return catalog.cards.filter((c) => isListed(c.dates, { ...base, owned: owned.has(c.id) }));
+  // 한국 서버 일정 보정(설정)을 반영한 예상일로 판정한다
+  return catalog.cards.filter((c) =>
+    isListed(krDates(c.dates), { ...base, owned: owned.has(c.id) }),
+  );
 }
 
 /** 목록·Picker에 보일 서포트 카드: 출시·출시(추정) + 보유로 등록한 SSR은 항상 */
@@ -111,5 +115,7 @@ export function listedSupports(
 ): SupportView[] {
   const owned = ssrMap.value;
   const base = { includeUpcoming: opts.includeUpcoming, today: opts.today ?? todayKst() };
-  return catalog.supports.filter((s) => isListed(s.dates, { ...base, owned: owned.has(s.id) }));
+  return catalog.supports.filter((s) =>
+    isListed(krDates(s.dates), { ...base, owned: owned.has(s.id) }),
+  );
 }
