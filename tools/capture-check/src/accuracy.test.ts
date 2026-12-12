@@ -6,7 +6,9 @@ import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   captureScenarios,
+  detailFrame,
   factorDictionary,
+  supportNames,
   type CaptureScenario,
 } from '../../../fixtures/capture/screens.mjs';
 import {
@@ -17,6 +19,7 @@ import {
   runFrames,
   scoreFactors,
   scoreKinds,
+  readTemplates,
   scoreOwnership,
 } from './harness.ts';
 
@@ -75,5 +78,53 @@ describe('합성 9:16 녹화', () => {
       expect(sc.extra['색 정답']).toEqual([sc.found, sc.found]);
       expect(sc.duplicates).toBe(0);
     }, 180_000);
+
+    /**
+     * 서포트 상세 카드명 교차 확인(CAP-04): 그림 대조가 약하거나(흐림 + 절반 가림) 템플릿에 없는 카드도
+     * 칭호·이름으로 찾고, 같은 캐릭터의 다른 의상(연속 3장씩)을 칭호로 가린다. 다른 카드로 정하는 일은 없다.
+     */
+    describe('서포트 상세 카드명(OCR)', () => {
+      const names = supportNames();
+      const list = [...names].map(([id, v]) => ({ id, ...v }));
+      const tmpl = new Set(readTemplates('supports').map((t) => t.id));
+      const byChar = new Map<string, string[]>();
+      for (const s of list)
+        if (s.title && tmpl.has(s.id)) byChar.set(s.name, [...(byChar.get(s.name) ?? []), s.id]);
+      const multi = [...byChar.values()]
+        .filter((v) => v.length >= 3)
+        .slice(0, 2)
+        .flatMap((v) => v.slice(0, 3));
+      const single = list
+        .filter((s) => s.title && tmpl.has(s.id) && !multi.includes(s.id))
+        .filter((_, i) => i % 17 === 3)
+        .slice(0, 4);
+      const items = [...multi.map((id) => list.find((s) => s.id === id)!), ...single].map(
+        (s, i) => ({ ...s, limitBreak: i % 5 }),
+      );
+      const run = async (art: 'degraded' | 'none', W: number, H: number) => {
+        const frames = items.flatMap((it, i) =>
+          [0, 1].map(
+            (k) => () =>
+              detailFrame(sharp, it, { W, H, post: { jpeg: 75 }, seed: 50 + i * 2 + k, art }),
+          ),
+        );
+        const r = await runFrames(frames, { ocr, supportNames: list });
+        const tops = finalCandidates(r.events, 'supports').map((c) => c.alternatives[0]?.id);
+        return {
+          ok: items.filter((t) => tops.includes(t.id)).length,
+          wrong: tops.filter((id) => !items.some((t) => t.id === id)).length,
+        };
+      };
+      it('흐리고 가린 그림(720×1280): 90% 이상, 오답 0', async () => {
+        const r = await run('degraded', 720, 1280);
+        expect(r.ok / items.length).toBeGreaterThanOrEqual(0.9);
+        expect(r.wrong).toBe(0);
+      }, 240_000);
+      it('템플릿에 없는 그림(540×960): 글자만으로 80% 이상, 오답 0', async () => {
+        const r = await run('none', 540, 960);
+        expect(r.ok / items.length).toBeGreaterThanOrEqual(0.8);
+        expect(r.wrong).toBe(0);
+      }, 240_000);
+    });
   });
 });

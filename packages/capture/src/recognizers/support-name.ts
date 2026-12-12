@@ -55,9 +55,7 @@ function bestTitles(
   key: string,
   entries: readonly { id: string; title: string }[],
 ): { id: string; s: number }[] {
-  return entries
-    .map((e) => ({ id: e.id, s: similarity(key, e.title) }))
-    .sort((a, b) => b.s - a.s);
+  return entries.map((e) => ({ id: e.id, s: similarity(key, e.title) })).sort((a, b) => b.s - a.s);
 }
 
 export function createSupportNameIndex(list: readonly SupportName[]): SupportNameIndex {
