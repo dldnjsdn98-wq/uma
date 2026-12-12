@@ -3,6 +3,7 @@ import { backupSlices, getPlatform, getStorage, lazyPage } from '@uma/runtime';
 import { storeBackupSlice } from '@uma/storage';
 import { settingsStore } from './settings.ts';
 import { backupSettingsStore } from './backup-store.ts';
+import { tourStore } from './tour.ts';
 import { startAutoBackupScheduler } from './auto-backup.ts';
 
 export { Shell } from './Shell.tsx';
@@ -18,8 +19,8 @@ export default defineFeature({
   route: '/settings',
   nav: { hidden: true },
   Page: lazyPage(() => import('./SettingsPage.tsx')),
-  storage: [settingsStore, backupSettingsStore],
-  // shell.backup(자동 백업 설정)은 기기마다 달라 백업에 넣지 않는다
+  storage: [settingsStore, backupSettingsStore, tourStore],
+  // shell.backup(자동 백업 설정)·shell.tour(첫 실행 둘러보기)는 기기마다 달라 백업에 넣지 않는다
   backup: storeBackupSlice(getStorage, { id: 'shell', title: '설정', stores: [settingsStore] }),
   setup() {
     const folder = getPlatform().backupFolder;

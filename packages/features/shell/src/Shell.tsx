@@ -23,6 +23,7 @@ import {
   routableFeatures,
 } from './nav.ts';
 import { settingsStore } from './settings.ts';
+import { FirstRunTour } from './Tour.tsx';
 
 const settings = persisted(settingsStore);
 const BOTTOM_TAB_COUNT = 4;
@@ -291,6 +292,7 @@ export function Shell({ brand = '인자 공방' }: { brand?: string }) {
             </a>
           </header>
           <main class="uma-shell-main" id="main" tabIndex={-1}>
+            <FirstRunTour />
             {content}
           </main>
         </div>

@@ -1,0 +1,27 @@
+/* 첫 실행 둘러보기(APP-05): 화면 위 한 장. 배치만 둔다(색·테두리는 uma-panel) */
+.shell-tour {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-3);
+  max-width: 40rem;
+  margin-bottom: var(--uma-space-6);
+}
+.shell-tour__head,
+.shell-tour__foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--uma-space-2);
+}
+.shell-tour__head {
+  justify-content: space-between;
+}
+.shell-tour__body {
+  margin: 0;
+}
+.shell-tour__spacer {
+  flex: 1;
+}
+.shell-tour__head .uma-section-title {
+  margin: 0;
+}
