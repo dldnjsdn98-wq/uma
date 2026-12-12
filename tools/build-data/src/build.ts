@@ -587,6 +587,23 @@ export function buildAll(today: string = todayKst()): {
     for (const o of te.owners)
       emit(trainingEventsPath(o.kind, o.file.owner.id), S.TrainingEventsFile, o.file);
     emit(TRAINING_EVENTS_COMMON_PATH, S.TrainingEventsCommonFile, te.common);
+    // 제목 색인(덱을 모를 때 대조): 주인 파일 순서 그대로, id 중복 없음
+    emit('events/titles.json', S.TrainingEventTitlesFile, {
+      schemaVersion: 1,
+      meta: {
+        ...te.common.meta,
+        notes: ['서포트·육성마 이벤트의 id·제목·주인만 모은 색인(T15, 덱을 모를 때 제목 대조)'],
+      },
+      attribution: te.common.attribution,
+      items: te.owners.flatMap((o) =>
+        o.file.items.map((e) => ({
+          id: e.id,
+          nameKo: e.nameKo,
+          owner: o.kind,
+          ownerId: o.file.owner.id,
+        })),
+      ),
+    });
   } else {
     warnings.push(
       '육성 이벤트 소스 없음(sources/training-events-kr): collect training-events --source inven 필요',

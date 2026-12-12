@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "e2b2f582da0c37c6cc3efae7437e5dcc0d6e382cd6352826315b374ae9950a83",
+  "contentHash": "f80634790d1cad302c997adac139928a88d6660dd42c932f8d2600e537fe6fcb",
   "files": [
     {
       "path": "affinity.json",
@@ -5035,6 +5035,12 @@
       "bytes": 3036,
       "sha256": "3cf8a53c5f5117416297139be6c7f223326f5e3803f7694aa8f49afae55d858f",
       "items": 5
+    },
+    {
+      "path": "events/titles.json",
+      "bytes": 556663,
+      "sha256": "5beb8c126d4c3c48314ebe81d93cec76d0169762d1de0df21784470c8c8c288c",
+      "items": 5647
     },
     {
       "path": "factor-catalog.json",

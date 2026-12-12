@@ -8,6 +8,7 @@ import type {
   TrainingEvent,
   TrainingEventsCommonFile,
   TrainingEventsFile,
+  TrainingEventTitle,
 } from '@uma/schema/data';
 import { fixGradeSymbol, hangulKey, similarity, textKey } from './text.ts';
 
@@ -103,6 +104,48 @@ export function matchEventTitle(index: EventIndex, raw: string | null): EventMat
   const top = out[0]?.score ?? 0;
   // 확실히 낮은 후보는 버린다(같은 점수대만 남김)
   return out.filter((m) => m.score >= top - 0.02);
+}
+
+/** 덱을 모를 때 제목 색인 대조 최소 비슷함(전체 카드라 덱 대조보다 높게) */
+export const TITLE_LOOKUP_MIN = 0.8;
+/** 같은 제목을 가진 주인이 이보다 많으면(흔한 제목) 고르지 않는다 */
+export const TITLE_LOOKUP_MAX_OWNERS = 3;
+
+export interface TitleOwner {
+  kind: 'support' | 'chara';
+  id: string;
+}
+
+/**
+ * 이벤트 제목 색인(`events/titles.json`) → 제목 원문으로 주인(서포트·육성마)을 찾는 함수. 덱이 비었거나 덱 밖 카드의
+ * 이벤트일 때, 맞은 주인의 이벤트 파일만 더 불러와 대조표에 넣는 데 쓴다(실기기: 시작 화면을 못 읽어 덱이 비면 0건).
+ * 가장 비슷한 묶음(최고점 −0.02 안)의 주인이 TITLE_LOOKUP_MAX_OWNERS 이하일 때만 돌려준다.
+ */
+export function buildTitleLookup(
+  items: readonly TrainingEventTitle[],
+): (raw: string | null) => TitleOwner[] {
+  const entries = items
+    .map((t) => ({ t, key: textKey(t.nameKo) }))
+    .filter((e) => e.key.length >= 2);
+  return (raw) => {
+    if (!raw) return [];
+    const key = textKey(raw);
+    if (key.length < 4) return [];
+    let top = 0;
+    const scored: { t: TrainingEventTitle; score: number }[] = [];
+    for (const e of entries) {
+      const score = similarity(key, e.key);
+      if (score >= TITLE_LOOKUP_MIN) {
+        scored.push({ t: e.t, score });
+        top = Math.max(top, score);
+      }
+    }
+    const owners = new Map<string, TitleOwner>();
+    for (const x of scored)
+      if (x.score >= top - 0.02)
+        owners.set(`${x.t.owner}:${x.t.ownerId}`, { kind: x.t.owner, id: x.t.ownerId });
+    return owners.size <= TITLE_LOOKUP_MAX_OWNERS ? [...owners.values()] : [];
+  };
 }
 
 export interface SkillEntry {

@@ -342,7 +342,7 @@ export type TrainingRecognitionEvent =
       /** 스피드·스태미나·파워·근성·지능 순. 못 읽은 칸은 null */
       stats: (number | null)[];
       skillPt: number | null;
-      /** 의욕 원문(예: "절호조") */
+      /** 의욕 원문(예: "최상") */
       moodText: string | null;
       /** 체력 막대 비율 0~100(보이는 경우) */
       energy: number | null;
