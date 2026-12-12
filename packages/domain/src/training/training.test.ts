@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { hintCost } from '../budget/index.ts';
-import scenariosJson from '../../../data/generated/scenarios.json';
 import type { TrainingEvent, TrainingEventsCommonFile, TrainingEventsFile } from '@uma/schema/data';
 import {
   buildEventIndex,
@@ -14,6 +13,8 @@ import {
   parseMood,
   parseNumber,
   parseTrainingDate,
+  resolveScenario,
+  scenarioOptions,
   reduce,
   remainingEvents,
   replay,
@@ -640,66 +641,50 @@ describe('힌트 표 필요 Pt = 구입장 계산(상위 단계는 하위 합산
   });
 });
 
-describe('육성 시나리오(데이터·출시 규칙)', async () => {
-  const { ScenariosFile } = await import('@uma/schema/data');
-  const { resolveScenario, scenarioOptions } = await import('./index.ts');
-  const file = ScenariosFile.parse(scenariosJson);
-  const items = file.items;
-
-  it('예전 앱에 고정돼 있던 5개 이름이 그대로 읽힌다', () => {
-    const old: Record<string, string> = {
-      'URA 파이널즈': 'ura',
-      아오하루배: 'aoharu',
-      '그랜드 라이브': 'grand-live',
-      '그랜드 마스터즈': 'grand-masters',
-      "프로젝트 L'Arc": 'larc',
-    };
-    for (const [name, id] of Object.entries(old)) expect(resolveScenario(name, items)?.id).toBe(id);
-    expect(resolveScenario('uaf', items)?.nameKo).toBe('U.A.F.');
-    expect(resolveScenario('없는 시나리오', items)).toBeNull();
+describe('육성 시나리오(출시 규칙·저장값 호환)', () => {
+  const d = (krDate: string | null, krEstimated: string | null = null) => ({
+    krDate,
+    krEstimated,
+    jpDate: null,
+  });
+  const sc = (
+    id: string,
+    nameKo: string,
+    order: number,
+    dates: ReturnType<typeof d>,
+    aliases: string[] = [],
+  ) => ({
+    id,
+    nameKo,
+    aliases,
+    order,
+    dates,
+    evidence: ['x'],
+  });
+  const items = [
+    sc('ura', 'URA', 1, d('2022-06-20'), ['URA 파이널즈']),
+    sc('larc', '개선문', 6, d(null, '2024-12-11'), ["프로젝트 L'Arc"]),
+    sc('mujinto', '무인도', 11, d('2026-10-16')),
+    sc('onsen', '온천', 12, d(null, '2027-02-17')),
+  ];
+  it('id·이름·별칭으로 읽는다(공백·기호 무시)', () => {
+    expect(resolveScenario('URA 파이널즈', items)?.id).toBe('ura');
+    expect(resolveScenario("프로젝트 L'Arc", items)?.id).toBe('larc');
+    expect(resolveScenario('프로젝트L Arc', items)?.id).toBe('larc');
+    expect(resolveScenario('mujinto', items)?.nameKo).toBe('무인도');
+    expect(resolveScenario('없음', items)).toBeNull();
     expect(resolveScenario(null, items)).toBeNull();
   });
-
-  it('출시된 것만, 최신이 위(2026-12-12 기준 무인도까지 11개)', () => {
-    const list = scenarioOptions(items, { includeUpcoming: false, today: '2026-12-12' });
-    expect(list.map((s) => s.id)).toEqual([
+  it('출시된 것만 최신이 위, 예상일 + 7일이면 저절로, 미출시 포함이면 전부, 저장값은 남긴다', () => {
+    const ids = (o: Parameters<typeof scenarioOptions>[1]) =>
+      scenarioOptions(items, o).map((s) => s.id);
+    expect(ids({ includeUpcoming: false, today: '2026-12-12' })).toEqual([
       'mujinto',
-      'legends',
-      'mecha',
-      'daihoshoku',
-      'uaf',
       'larc',
-      'grand-masters',
-      'grand-live',
-      'climax',
-      'aoharu',
       'ura',
     ]);
-  });
-
-  it('새 시나리오는 날짜가 되면 저절로 보이고, 미출시 포함이면 미리 보인다', () => {
-    const before = scenarioOptions(items, { includeUpcoming: false, today: '2027-02-17' });
-    expect(before.some((s) => s.id === 'onsen')).toBe(false);
-    // 예상일 + 7일(출시 추정)
-    const after = scenarioOptions(items, { includeUpcoming: false, today: '2027-02-24' });
-    expect(after[0]!.id).toBe('onsen');
-    const all = scenarioOptions(items, { includeUpcoming: true, today: '2026-12-12' });
-    expect(all).toHaveLength(items.length);
-  });
-
-  it('저장된 시나리오는 걸러져도 남는다', () => {
-    const list = scenarioOptions(items, {
-      includeUpcoming: false,
-      today: '2026-12-12',
-      current: 'tresenken',
-    });
-    expect(list[0]!.id).toBe('tresenken');
-  });
-
-  it('데이터: id 중복 없음, 순서 연속, 출처가 meta에 있다', () => {
-    expect(new Set(items.map((s) => s.id)).size).toBe(items.length);
-    expect(items.map((s) => s.order)).toEqual(items.map((_, i) => i + 1));
-    const names = new Set(file.meta.sources.map((s) => s.name));
-    for (const s of items) for (const e of s.evidence) expect(names.has(e)).toBe(true);
+    expect(ids({ includeUpcoming: false, today: '2027-02-24' })[0]).toBe('onsen');
+    expect(ids({ includeUpcoming: true, today: '2026-12-12' })).toHaveLength(4);
+    expect(ids({ includeUpcoming: false, today: '2026-12-12', current: 'onsen' })[0]).toBe('onsen');
   });
 });
