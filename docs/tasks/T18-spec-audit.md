@@ -7,9 +7,10 @@
 
 | 집계 | ✅ | 🟡 | ➖ | ⏳ | ⛔ |
 |---|---|---|---|---|---|
-| 행 수(한 행에 둘 이상 붙은 것 포함) | 78 | 19 | 7 | 18 | 0 |
+| 행 수(한 행에 둘 이상 붙은 것 포함) | 94 | 2 | 7 | 18 | 0 |
 
 - ⛔(미구현)는 없다. 🟡은 아래 "후속 작업"에 사유와 함께 모았다.
+- 집계는 main aecdb4f에서 상태 칸을 직접 다시 셌다(후속 PR #68~#80 반영). 남은 🟡: APP-05 첫 실행 둘러보기, DOM-08 한일 격차 보정 화면.
 - `COL-10`은 명세 머리말의 표기 예시일 뿐 기능 절이 없어 대조에서 뺐다.
 
 ## 공통·보유·가져오기·화면 인식·보관함·영수증·확장·도메인
@@ -22,7 +23,7 @@
 | APP-04 | 미출시 포함 토글 | shell/settings, data/server-date | ✅ | KST 자정 갱신 |
 | APP-05 | 사용 설명서 / 툴팁 | ui Tooltip·HelpIcon | 🟡 | 탭 설명서는 삭제(05 문서). 대신 정한 "첫 실행 둘러보기"는 미구현 → 후속(큼) |
 | APP-06 | 토스트 | ui/Toast | ✅ | |
-| APP-07 | 전역 붙여넣기 | screens·receipts·import·factors 편집기 | 🟡 | 인자 평가 목록 화면에서 붙여넣으면 새 개체 편집기를 여는 동작 없음 → 후속(작음) |
+| APP-07 | 전역 붙여넣기 | screens·receipts·import·factors 목록·편집기 | ✅ | 인자 평가 목록에서 이미지를 붙여넣으면 새 개체 편집기를 열고 사진을 넘긴다(T12 후속) |
 | APP-08 | 로컬 저장 | storage idb·define·media | ✅ | |
 | BAK-01 | 통합 프로필 내보내기 | storage/backup-zip, shell/BackupSection | ✅ | 현행 JSON 형식은 제외(변경 상자), 새 ZIP |
 | BAK-02 | 백업 불러오기 | storage/backup, BackupSection | ✅ | 현행 JSON은 읽지 않음(결정 16). e2e |
@@ -31,7 +32,7 @@
 | COL-02 | 육성 우마무스메 목록 | collection | ✅ | |
 | COL-03 | 서포트 카드 목록 | collection, ownership | ✅ | |
 | COL-04 | 검색·필터 | collection/search, core matchText | ✅ | |
-| COL-05 | 캐릭터 검색 보강 | ui/Picker | 🟡 | 별칭(수스즈·터보 등)이 보유 검색에만 있고 공용 Picker엔 없음 → 후속(작음) |
+| COL-05 | 캐릭터 검색 보강 | ui/Picker, collection selectors `cardAliases` | ✅ | 별칭(수스즈·터보 등)을 `cardAliases(id)`로 공개, 목표 RunnerPicker·가계도(NodeDrawer·RentalDialog·고급)·육성 DeckDialog keywords에 넣음(T02 후속) |
 | COL-06 | 서포트 돌파 입력 | collection ownership, limit-break.json | ✅ | 미입력은 0돌(총괄 확정) |
 | IMP-01 | 사진으로 보유 등록 | features/import PhotoImport, vision | ✅ ⏳ | 실제 스크린샷 비교는 실기기 확인 대기(docs/07 PC #8) |
 | IMP-02 | 보유목록 JSON 등록 | import JsonImport | ✅ | 내보내기 추가 |
@@ -65,30 +66,30 @@
 | ID | 이름 | 구현 위치 | 상태 | 메모 |
 |---|---|---|---|---|
 | PLN-01 | 기본 입력 | planner/Advanced, model | ✅ | |
-| PLN-02 | 반드시 포함할 계승기 | planner/Advanced | 🟡 | 슬롯에 의상 초상화·보유/대여 필요 표시 없음 → 후속(작음) |
+| PLN-02 | 반드시 포함할 계승기 | planner/Advanced | ✅ | 칩 옆에 의상 초상화(미보유는 흐리게)와 보유/대여 필요 배지(#69) |
 | PLN-03 | 대여 인자 등록·위치 고정 | planner/RentalDialog, store | ✅ | |
 | PLN-04 | 자동 가계도 생성 | planner/Results, domain/lineage-search, workers/planner | ✅ | 결과는 이력 1칸(T09 결정) |
 | PLN-05 | 기본 상성 계산 | domain/affinity | ✅ | 골든 일치 |
-| PLN-06 | 트리 워크스페이스 | planner/Tree | 🟡 | 줌·대응표·상세표는 제외(T09 결정). "처음 입력으로 복귀" 없음 → 후속(작음) |
-| PLN-07 | 노드 카드 | planner/Tree | 🟡 | 시작 보정 요약·준비 안내(`seedAdvice` 문구만 있음)가 카드에 없음 → 후속(작음) |
+| PLN-06 | 트리 워크스페이스 | planner/Tree | ✅ | 줌·대응표·상세표는 제외(T09 결정). "처음으로"(화면을 연 때로 복귀, 되돌리기 가능, #69) |
+| PLN-07 | 노드 카드 | planner/Tree | ✅ | 카드에 시작 보정 요약(필요/현재/부족, 도달 불가)·깊이 3 이상 준비 안내(#69) |
 | PLN-08 | 위치 조건 모드 | planner/NodeDrawer, domain/lineage | ✅ | |
 | PLN-09 | 캐릭터 선택 / 칸 이동 | planner/NodeDrawer, Tree | ✅ | |
-| PLN-10 | 노드 상세·고정 설정 | planner/NodeDrawer | 🟡 | "이 육성의 대여·대여 원본" 표시 없음 → 후속(작음) |
+| PLN-10 | 노드 상세·고정 설정 | planner/NodeDrawer | ✅ | 이 육성의 대여·등록 대여 원본(#69) |
 | PLN-11 | 한 칸 추천 | planner/RecommendDialog | ✅ | |
 | PLN-12 | 저장·출력 | planner/ImageDialog, image, SlotsDialog | ✅ | 임시 스톡·대응표·레거시 동기화 제외(T09 결정) |
 | PLN-13 | 대회 공략 프리셋(가계도) | guides → goal.setActive | ➖ | T09 결정: 공략에서 목표로 연결 |
-| PLN-14 | 기본 상성 패널 | planner/Tree 배지+도움말 | 🟡 | 상성을 계승 확률에 반영(#28). 트리 패널은 합계·도움말뿐, 7항 근거·산식·출처 링크 없음 |
+| PLN-14 | 기본 상성 패널 | planner/Tree 배지+"상성 근거" 펼침 | ✅ | 상성을 계승 확률에 반영(#28). 7항 근거·산식·출처 링크는 펼침으로(#69) |
 | PLN-15 | 레거시 7칸 플래너 | — | ➖ | 명세상 삭제 |
 | DECK-01 | 공략 주자 프리셋 | guides | ➖ | T07 결정 8: GDE·goal.setActive로 이동 |
 | DECK-02 | 공략 기본값 패널 | guides/GuideDrawer | ➖ | T07 결정 8 |
 | DECK-03 | 대회와 주자 설정 | goal/GoalEditor | ➖ | T07 결정 8: 목표로 이동 |
 | DECK-04 | 직접 입력 대회 | goal/GoalEditor(custom) | ➖ | 목표로 이동 |
-| DECK-05 | 본육성 덱 | deck/MainTab | 🟡 | 주자가 생겨 획득 가능 수 배지는 동작(#52). 획득 가능 스킬 목록·공략 편성 비교·"이 편성 적용"·유형/등급/보유 필터 없음 |
+| DECK-05 | 본육성 덱 | deck/MainTab, domain/deck `routeDelta` | ✅ | T07 결정 18: 획득 가능 스킬 드로어, 공략 편성 비교(증감·미보유)·"이 편성 적용"(되돌리기), 유형/등급/보유 필터 |
 | DECK-06 | 인자작 덱 추천 | domain/deck, deck/FactorTab | ✅ | |
-| DECK-07 | 필수 스킬 확보 상세 | deck/FactorTab | 🟡 | 금지·조건 불일치·고유 상태 별도 표시 없음 → 후속(작음) |
+| DECK-07 | 필수 스킬 확보 상세 | deck/FactorTab, domain/deck `requiredStatusOf` | ✅ | T07 결정 16: 필수마다 대회 금지·조건 불일치·고유·상위·덱 상태(경로 미확인은 단정 안 함) |
 | DECK-08 | 카드별 추천 근거 | deck/SlotDrawer | ✅ | |
 | DECK-09 | 추가 후보 카드 | deck/FactorTab | ✅ | |
-| DECK-10 | 인자 비교 | deck/CompareTab | 🟡 | 범위 "필수(충돌)"·"별도 경로" 없음 → 후속 |
+| DECK-10 | 인자 비교 | deck/CompareTab | ✅ | T07 결정 17: 범위 추천 후보·모든 스킬·필수(충돌 포함)·별도 경로 |
 | DECK-11 | 선행 개정 공략 오버레이 | guides 데이터 | ➖ | T07 결정 8, T08: 공략 데이터로 일반화 |
 | DECK-12 | 서포트 성능 DB 비교 | deck/PerfTab | ✅ | |
 | DECK-13 | 상세 다이얼로그화 | deck/SlotDrawer | ✅ | |
@@ -100,11 +101,11 @@
 | GOAL-06 | 온존 계산 | features/stamina(StaminaPage, store), domain/goal/stamina, intent `stamina.open` | ✅ | #51·#56·#60. 명세 항목 전부 구현, 계산기 6건 대조(T06 결정). 문구·주석 정리는 아래 "새 기능 대조" |
 | GDE-01 | 공략 목록 | guides/GuidesPage | ✅ | |
 | GDE-02 | 공략 상세 | guides/GuideDrawer | ✅ | |
-| GDE-03 | 주자 프로필 전환 | guides/actions | 🟡 | 목표 전환으로 대체. "덱이 비면 첫 프리셋 적용" 미구현 → 후속(작음) |
+| GDE-03 | 주자 프로필 전환 | guides/actions, deck/actions | ✅ | 목표 전환으로 대체. 덱이 비면 첫 본육성 프리셋 적용(미보유는 첫 장만 대여 칸): `deck.designFor`의 `mainDeck` 제안(T08 후속) |
 | SKL-01 | 대회·주자 설정 | skills/RacePanel | ✅ | |
 | SKL-02 | 스킬 목록 | skills/SkillsPage, domain/conditions | ✅ | |
-| SKL-03 | 북마크 / 필수 지정 | skills/store | 🟡 | 주자·목표별 분리 없음 → 후속(큼) |
-| SKL-04 | 스킬 상세 | skills/SkillDrawer | 🟡 | 재발동 간격(스키마에 없음)·출처 링크 없음 → 후속 |
+| SKL-03 | 북마크 / 필수 지정 | skills/store, marks | ✅ | 목표별 분리: 필수 = 목표의 adjustments.required(intent `goal.setSkillRequired`), 북마크 = 목표별(copy-on-write). 목표 없으면 기본 세트 — T05 후속 |
+| SKL-04 | 스킬 상세 | skills/SkillDrawer | ✅ | 재발동 간격(`SkillDetail.groups[].cooldown`, 거리 보정)·출처 링크(데이터 출처, 금지 시 공식 안내) — T05 후속 |
 | SKL-05 | 인자 도감 | skills/FactorsTab | ✅ | |
 
 ## 인자 평가·스킬 구입·미래시·육성 도우미
@@ -119,7 +120,7 @@
 | FAC-06 | 확인 절차 | FactorEditor | ✅ | |
 | FAC-07 | 임시 저장 | factors/actions(saveDraft) | ✅ | |
 | FAC-08 | 평가 기준 | CriteriaDialog, domain/factors/evaluate | ✅ | 대회·각질·마장은 목표로 이관(변경상자) |
-| FAC-09 | 결과 표·비교 | FactorsPage 표, CompareDrawer | 🟡 | 목록은 청·적·녹·흰 4열. 11분류·히든 열, 마장 유효/제외/확인 집계 없음 → 후속 |
+| FAC-09 | 결과 표·비교 | FactorsPage 표(요약·분류별 보기), CompareDrawer | ✅ | 분류별 보기에서 11분류 열("N종 S★" + 별 미확인), 요약 보기에 히든 열, 마장 판정 "유효 a · 제외 b · 확인 c", 통과만 + shown/all개체(T12 후속) |
 | FAC-10 | 평가 데이터 JSON | factorsBackupSlice, legacy-import | ✅ | 저장은 ZIP, 현행 JSON은 가져오기만(T12 결정) |
 | SPB-01 | 기준 설정 | SkillBudgetPage | ✅ | 대회·각질은 목표로(변경상자) |
 | SPB-02 | 구입 화면 OCR | ImportDrawer, domain/budget/parse | ⏳ | 합성 글자로만 시험. 실기기 확인 대기(docs/07) |
@@ -130,8 +131,8 @@
 | SPB-07 | 초기화 | resetState | ✅ | |
 | SPB-08 | 구입장 백업 | model toBackupJson/parseBackup | ✅ | ZIP 백업에도 포함 |
 | FUT-01 | 현재 상태 입력 | future/StateDrawer | ✅ | |
-| FUT-02 | 수입원 데이터 | domain/income, data/future, 오버라이드 | 🟡 | PVP 분류 없음(데이터·라벨) → 후속 |
-| FUT-03 | 픽업 일정 | future/PlanTab, build-data banner-map | 🟡 | 대상 카드 이미지·메모 표시 없음 → 후속(작음) |
+| FUT-02 | 수입원 데이터 | domain/income, data/future, 오버라이드 | ✅ | PVP는 분류(`INCOME_CATEGORY_GROUP`), T14 결정 20 |
+| FUT-03 | 픽업 일정 | future/PlanTab, build-data banner-map | ✅ | 대상 카드 이미지·메모, T14 결정 21 |
 | FUT-03b | 이벤트 미래시 | EventsTab, collect future-news | ✅ | |
 | FUT-04 | 가챠 계획 | PlanTab | ✅ | 카드 대신 표 행(UI 재설계) |
 | FUT-05 | 기간 수입 | IncomeTab | ✅ | |
@@ -144,7 +145,7 @@
 | TRN-04 | 서포트 이벤트 잔여 | domain/training/events, T01b 데이터 | ⏳ | 실기기 확인 대기(docs/07) |
 | TRN-05 | 표시 방식 | apps/desktop overlay, training/Overlay | ⏳ | 실기기 확인 대기(docs/07 PC #6) |
 | TRN-06 | 육성 기록 연결 | 기록 탭, factors.addIndividual | ✅ | |
-| TRN-07 | 안드로이드 | apps/android(OverlayController, bubble) | 🟡 ⏳ | 자동 접힘·알림 방식 설정 없음(T19 결정 범위 밖) → 후속. 실기기 대기 |
+| TRN-07 | 안드로이드 | apps/android(OverlayController, bubble), 설정 > 폰 | ⏳ | 자동 접힘(시간)·알림 방식(자동 펼침/배지만/진동) 설정 추가(T19 후속). 실기기 대기 |
 
 ## 화면에 일본어 원문·숫자 id가 보이는 곳
 
@@ -164,31 +165,31 @@ T09 조사(총괄 전달): 스킬 2,220개 중 한국어 이름이 없는 것 �
 
 ## 후속 작업(재점검 2026-12-11, main 2160a6d)
 
-해결: **GOAL-01**(#52 주자 선택, #57 보유 주자 추천). 일부 개선: DECK-05(#52), PLN-14(#28). 나머지 18개는 코드가 그대로다.
+해결: **GOAL-01**(#52 주자 선택, #57 보유 주자 추천), **PLN-02·06·07·10·14**(#69). 일부 개선: DECK-05(#52), PLN-14(#28). 나머지 18개는 코드가 그대로다.
 크기: S = 한 화면·하루 안, M = 여러 파일·스키마 조금, L = 새 흐름·여러 작업에 걸침. 담당은 총괄이 배정한다(제안).
 
 | ID | 담당(제안) | 남은 일 | 크기 |
 |---|---|---|---|
 | APP-05 | T00 | 첫 실행 둘러보기(05 문서 2장): 대화상자, 첫 실행 여부 저장, 문구 | L |
-| APP-07 | T12 | 인자 평가 목록에서 붙여넣으면 새 개체 편집기를 열고 이미지 넘기기 | S |
-| COL-05 | T02(+T00) | 별칭 표 `CARD_ALIASES`를 공용 selector로 내고 목표·가계도·육성 Picker keywords에 넣기 | S |
+| APP-07 | T12 | ✅ 해결(T12 후속): 인자 평가 목록에서 붙여넣으면 새 개체 편집기를 열고 이미지를 넘긴다 | S |
+| COL-05 | T02(+T00) | ✅ 해결(T02 후속, #70): `cardAliases(id)`·`CARD_ALIASES`를 collection selectors로 공개하고 목표·가계도·육성 Picker keywords에 넣었다 | S |
 | DOM-08 | T01(+T14) | 사용자 한일 격차 보정(날짜 쌍) 입력 화면·저장, catalog·미래시 연결 | L |
-| PLN-02 | T09 | 필수 계승기 칩에 의상 초상화·보유/대여 필요 표시 | S |
-| PLN-06 | T09 | "처음 입력으로 복귀" | S |
-| PLN-07 | T09 | 노드 카드에 시작 보정 요약·준비 안내(`seedAdvice` 연결) | S |
-| PLN-10 | T09 | 노드 상세에 이 육성의 대여·대여 원본 | S |
-| PLN-14 | T09 | 상성 7항 근거·산식·출처 링크 | S |
-| DECK-05 | T07 | 획득 가능 스킬 목록, 공략 편성 비교(증감·미보유)·"이 편성 적용", 유형/등급/보유 필터 | L |
-| DECK-07 | T07 | 대회 금지·조건 불일치·고유/상위 상태를 따로 표시 | S |
-| DECK-10 | T07 | 비교 범위 "필수(충돌 포함)"·"별도 획득 경로" | M |
-| GDE-03 | T08(+T07) | 덱이 비면 첫 본육성 프리셋 적용(미보유는 첫 장만 대여 칸) | S |
-| SKL-03 | T05(+T06) | 북마크·필수를 주자·목표별로 분리 | L |
-| SKL-04 | T05(+T01) | 재발동 간격(스키마 추가)·출처 링크 | M |
-| FAC-09 | T12 | 11분류·히든 열, 마장 유효/제외/확인 집계, 통과 개체만 보기 | M |
-| FUT-02 | T14(+T01) | PVP 수입원 분류(스키마·데이터·라벨) | S |
-| FUT-03 | T14 | 픽업 대상 카드 이미지·메모(`note`) 표시 | S |
+| PLN-02 | T09 | 해결(#69) ~~필수 계승기 칩에 의상 초상화·보유/대여 필요 표시~~ | S |
+| PLN-06 | T09 | 해결(#69) ~~"처음 입력으로 복귀"~~ | S |
+| PLN-07 | T09 | 해결(#69) ~~노드 카드에 시작 보정 요약·준비 안내(`seedAdvice` 연결)~~ | S |
+| PLN-10 | T09 | 해결(#69) ~~노드 상세에 이 육성의 대여·대여 원본~~ | S |
+| PLN-14 | T09 | 해결(#69) ~~상성 7항 근거·산식·출처 링크~~ | S |
+| ~~DECK-05~~ | T07 | ~~획득 가능 스킬 목록, 공략 편성 비교(증감·미보유)·"이 편성 적용", 유형/등급/보유 필터~~ 완료(T07 결정 18) | L |
+| ~~DECK-07~~ | T07 | ~~대회 금지·조건 불일치·고유/상위 상태를 따로 표시~~ 완료(T07 결정 16) | S |
+| ~~DECK-10~~ | T07 | ~~비교 범위 "필수(충돌 포함)"·"별도 획득 경로"~~ 완료(T07 결정 17) | M |
+| GDE-03 | T08(+T07) | 덱이 비면 첫 본육성 프리셋 적용(미보유는 첫 장만 대여 칸) — ✅ 반영(`deck.designFor` mainDeck) | S |
+| SKL-03 | T05(+T06) | 북마크·필수를 주자·목표별로 분리 | L (처리: T05 후속) |
+| SKL-04 | T05(+T01) | 재발동 간격(스키마 추가)·출처 링크 | M (처리: T05 후속) |
+| FAC-09 | T12 | ✅ 해결(T12 후속): 11분류·히든 열, 마장 유효/제외/확인 집계, 통과 개체만 보기 | M |
+| ~~FUT-02~~ | T14(+T01) | ✅ 완료(T14 후속 4): PVP 수입원 분류(스키마·데이터·라벨). T14 결정 20 | S |
+| ~~FUT-03~~ | T14 | ✅ 완료(T14 후속 4): 픽업 대상 카드 이미지·메모(`note`) 표시. T14 결정 21 | S |
 | ~~TRN-01~~ | T15(+T07·T09) | ✅ 완료(T15 후속): `deckSelection`·`plannerTrainings` selector, 육성 시작 [불러오기]. 자동 인식은 실기기 대기 | M |
-| TRN-07 | T19 | 버블 자동 접힘(시간 설정)·알림 방식(자동 펼침/배지만/진동). 실기기 대기 | M |
+| ~~TRN-07~~ | T19 | ✅ 완료(T19 후속, #73): 버블 자동 접힘(시간 설정)·알림 방식(자동 펼침/배지만/진동). 실기기 대기 | M |
 
 ## 새 기능 대조(2026-12-11, main 2160a6d)
 
@@ -198,8 +199,8 @@ T09 조사(총괄 전달): 스킬 2,220개 중 한국어 이름이 없는 것 �
 
 | # | 내용 | 담당 | 크기 |
 |---|---|---|---|
-| G1 | 코드 주석이 이 기능을 GOAL-05라고 부른다(GOAL-05는 목표 프로필 공유·설명): `domain/src/goal/stamina.ts` 머리·`:337`, `features/stamina/src/index.ts:10`, `features/stamina/src/store.ts:10`, `schema/intents.ts:85`(주석만, 계약 변화 없음) → GOAL-06 | T06 | S |
-| G2 | 1200 초과분 절반은 코드가 **모든 스탯**에 적용한다(게임 규칙). 명세·도움말(`stamina/messages.ts`)은 스태미나만 말한다 → 명세 문구를 "표시 스탯(1200 초과분 절반)"으로. 메뉴 위치(도구, `#/stamina`)·'여유 있음' 기준(라인의 2% 이상) 한 줄 추가(선택) | T06 | S |
+| G1 | 코드 주석이 이 기능을 GOAL-05라고 부른다(GOAL-05는 목표 프로필 공유·설명): `domain/src/goal/stamina.ts` 머리·`:337`, `features/stamina/src/index.ts:10`, `features/stamina/src/store.ts:10`, `schema/intents.ts:85`(주석만, 계약 변화 없음) → GOAL-06. ✅ 고침(T06 후속 PR) | T06 | S |
+| G2 | 1200 초과분 절반은 코드가 **모든 스탯**에 적용한다(게임 규칙). 명세·도움말(`stamina/messages.ts`)은 스태미나만 말한다 → 명세 문구를 "표시 스탯(1200 초과분 절반)"으로. 메뉴 위치(도구, `#/stamina`)·'여유 있음' 기준(라인의 2% 이상) 한 줄 추가(선택). ✅ 고침(T06 후속 PR): 명세·메뉴 위치·기준 한 줄, 도움말은 스탯 묶음 아이콘에 '어느 스탯이든', 계산기 표시와 다른 점은 T06 결정 기록 | T06 | S |
 
 ### 미래시 패키지 일정·보상(#59, FUT-01·03b·04·05·07 ▶ 상자)
 
@@ -207,10 +208,10 @@ T09 조사(총괄 전달): 스킬 2,220개 중 한국어 이름이 없는 것 �
 
 | # | 내용 | 담당 | 크기 |
 |---|---|---|---|
-| F1 | 데일리 쥬얼팩 일정의 시작일을 비우면 30일 주기 기준일이 조회 구간 시작(`domain/src/income/index.ts`의 `addDays(range.from, 1)`)이 되어, 계획 화면과 기간 수입 탭에서 지급일·합계가 어긋날 수 있다 → 시작일 필수 또는 기준일 고정 | T14 | S |
-| F2 | `eventReward`(`future/src/model.ts`)가 수입 항목의 구매 조건(`conditionMet`)을 보지 않는다. 지금 데이터에는 조건부 항목이 이벤트에 연결된 것이 0건이라 잠재 문제 | T14 | S |
-| F3 | 구매 일정 줄은 고칠 수 없고 지우고 다시 넣어야 한다(명세 위반 아님, 선택) | T14 | S |
-| F4 | `docs/01` 정리: FUT-01 원래 항목(트레이닝 패스 없음/일반/프리미엄, 구매 여부·구매일), FUT-02 `condition` 설명, FUT-05 "구매 여부", FUT-07 문구를 "구매 일정" 기준으로. 데일리 쥬얼팩이 반복 규칙이 아니라 패키지가 된 것(T14 결정 16)도 반영. 코드는 ▶ 상자대로 '없음' 없이 프리미엄 아니면 일반 | T14 | S |
+| F1 | 데일리 쥬얼팩 일정의 시작일을 비우면 30일 주기 기준일이 조회 구간 시작(`domain/src/income/index.ts`의 `addDays(range.from, 1)`)이 되어, 계획 화면과 기간 수입 탭에서 지급일·합계가 어긋날 수 있다 → 시작일 필수 또는 기준일 고정. ✅ 기준일 고정(T14 결정 19) | T14 | S |
+| F2 | `eventReward`(`future/src/model.ts`)가 수입 항목의 구매 조건(`conditionMet`)을 보지 않는다. 지금 데이터에는 조건부 항목이 이벤트에 연결된 것이 0건이라 잠재 문제. ✅ 조건 확인 + 테스트 | T14 | S |
+| F3 | 구매 일정 줄은 고칠 수 없고 지우고 다시 넣어야 한다(명세 위반 아님, 선택). ✅ 줄을 눌러 고침 | T14 | S |
+| F4 | `docs/01` 정리: FUT-01 원래 항목(트레이닝 패스 없음/일반/프리미엄, 구매 여부·구매일), FUT-02 `condition` 설명, FUT-05 "구매 여부", FUT-07 문구를 "구매 일정" 기준으로. 데일리 쥬얼팩이 반복 규칙이 아니라 패키지가 된 것(T14 결정 16)도 반영. 코드는 ▶ 상자대로 '없음' 없이 프리미엄 아니면 일반. ✅ | T14 | S |
 
 ⏳ 항목 중 코드도 남은 것: CAP-03 "보유에 없던 N종" 요약(T04, S), CAP-04 서포트 상세 카드명 OCR 교차 확인(T04, L).
 

@@ -1,5 +1,11 @@
 /** 인자작 덱 화면 문구(docs/05 6장: 버튼은 동사, 라벨은 명사, 메시지는 한 줄) */
-import type { FactorBenefit, MainDeckWarning, PickReason, TargetStatus } from '@uma/domain/deck';
+import type {
+  FactorBenefit,
+  MainDeckWarning,
+  PickReason,
+  RequiredState,
+  TargetStatus,
+} from '@uma/domain/deck';
 import type { SupportType } from '@uma/schema/data';
 
 const n0 = (v: number) => Math.round(v).toLocaleString('ko-KR');
@@ -72,6 +78,29 @@ export const m = {
     inherit: '어느 서포트로도 얻을 수 없어요. 가계도 계승이 필요해요',
   } as Partial<Record<TargetStatus, string>>,
   missing: { title: '못 얻는 목표 스킬', none: '목표 핵심 스킬을 모두 덮어요' },
+  required: {
+    title: '필수 스킬',
+    state: {
+      banned: '대회 금지',
+      mismatch: '조건 불일치',
+      unique: '고유',
+      upper: '상위 스킬',
+      deck: '덱',
+      body: '본체',
+      owned: '자리 부족',
+      rental: '대여 후보',
+      inherit: '경로 미확인',
+    } satisfies Record<RequiredState, string>,
+    help: {
+      banned: '이 대회에서 금지된 스킬이에요',
+      mismatch: '이 레이스·각질에서는 발동 조건이 맞지 않아요',
+      unique: '본체 고유·진화 스킬이라 인자나 구입으로 얻을 수 없어요. 따로 확인하세요',
+      upper: '금색 등 흰 인자로 남길 수 없는 스킬이에요. 하위 흰 스킬로 이어지는지 따로 확인하세요',
+      owned: '보유 카드에 있지만 덱에 자리가 없어요',
+      rental: '보유하지 않은 카드에만 있어요. 대여 칸 후보예요',
+      inherit: '서포트 카드 경로를 찾지 못했어요. 획득 불가로 단정하지는 않아요',
+    } as Partial<Record<RequiredState, string>>,
+  },
   extra: { title: '추가 후보', none: '더 얻을 수 있는 카드가 없어요' },
   advanced: {
     title: '고급',
@@ -111,6 +140,24 @@ export const m = {
     clear: '비우기',
     obtainable: (n: number) => `획득 가능 스킬 ${n}`,
     help: '본육성에서 얻는 스킬과 같은 계열은 인자작 추천 우선순위를 낮춰요(×0.15)',
+    skillsTitle: (n: number) => `본육성 획득 가능 스킬 ${n}개`,
+    unsuitable: '목표 부적합',
+    filter: {
+      title: '카드 필터',
+      type: '유형',
+      rarity: '등급',
+      ownedOnly: '대여 칸도 보유만',
+      help: '유형·등급을 고르면 선택기에 그 카드만 나와요. 1~5번은 항상 보유 카드만이에요',
+    },
+    presetsTitle: '공략 편성',
+    applyPreset: '이 편성 적용',
+    presetApplied: (label: string) => `${label} 적용됨`,
+    undo: '되돌리기',
+    missing: (n: number) => `미보유 ${n}장`,
+    missingHelp: '대여 칸 1장 말고 더 없는 카드는 빈칸으로 둬요',
+    gained: '새로 얻는 스킬',
+    lost: '잃는 스킬',
+    noDelta: '지금 덱과 얻는 목표 스킬이 같아요',
   },
   warnings: {
     empty: (s: number) => `${s + 1}번이 비었어요`,
@@ -128,8 +175,20 @@ export const m = {
   },
   compare: {
     scope: '범위',
-    priority: '추천 후보',
-    all: '모든 스킬',
+    scopes: {
+      priority: '추천 후보',
+      all: '모든 스킬',
+      required: '필수(충돌 포함)',
+      special: '별도 경로',
+    },
+    scopeHelp: {
+      priority: '덱이 노리는 목표 스킬',
+      all: '이 목표에서 발동하는 흰 인자 스킬 전부',
+      required:
+        '필수로 지정한 스킬 전부. 금지·조건 불일치·고유처럼 덱으로 챙길 수 없는 것도 보여 줘요',
+      special: '서포트 카드가 아닌 경로(육성 카드 본체, 시나리오 전용)로 얻는 스킬',
+    },
+    scenario: '시나리오 전용',
     search: '스킬 검색',
     col: {
       name: '스킬',
@@ -198,5 +257,6 @@ export const m = {
   coverageValue: (covered: number, total: number) => `${covered}/${total}`,
   deckLabel: (n: number, ratio: number) => `추천 덱 ${n}장, 목표 핵심 스킬 ${pct(ratio)}`,
   planApplied: '가계도 계획으로 설계해요',
+  mainDeckApplied: '본육성 덱에 공략 편성을 넣었어요',
   overridden: (n: number) => `덮어쓰기 ${n}개`,
 };

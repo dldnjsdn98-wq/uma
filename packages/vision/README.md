@@ -22,16 +22,17 @@ const ocr = createTesseractOcr({ createWorker, workerOptions: { workerPath, core
 const { lines } = await ocr.recognize(rgba, { psm: 7, rect, signal }); // lines: [{ text, confidence, bbox }] y순
 ```
 
-| 공개 이름                                                                                                         | 설명                                                                   |
-| ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `createOrbMatcher(cv, params?)` → `FeatureMatcher`                                                                | `match(image, templates, { signal, onProgress, params })`, `dispose()` |
-| `DEFAULT_MATCH_PARAMS`, `featureCount(w, h)`                                                                      | 현행 파라미터, 특징점 개수 규칙                                        |
-| `groupByPosition(hits, radius)`                                                                                   | inlier 순 대표 + 반경 안 대안 묶기                                     |
-| `matchOverlap`, `checkSequencePair`, `orderScreens`                                                               | 시프트 매칭·순서(현행 receipt-matcher 규칙과 같음)                     |
-| `sampleScreen`, `planStitch`, `renderStitch`, `stitch`, `STITCH_ERROR_MESSAGES`                                   | 샘플링·계획·합성                                                       |
-| `createTesseractOcr`, `OcrEngine`, `encodeBmp`, `toResult`                                                        | OCR 계약·어댑터                                                        |
-| `RgbaImage`, `GrayImage`, `Rect`, `CropPercent`, `cropRect`, `toGray`, `cropRgba`, `resizeRgba`, `resampleRegion` | 이미지 버퍼 유틸                                                       |
-| `AbortError`, `resolveOpenCv`                                                                                     | 취소 오류, OpenCV 모듈 준비                                            |
+| 공개 이름                                                                                                         | 설명                                                                                              |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `createOrbMatcher(cv, params?)` → `FeatureMatcher`                                                                | `match(image, templates, { signal, onProgress, params })`, `dispose()`                            |
+| `DEFAULT_MATCH_PARAMS`, `featureCount(w, h)`                                                                      | 현행 파라미터, 특징점 개수 규칙                                                                   |
+| `photoMatchPlan(w, h)`, `photoMatchScale(w, h)`                                                                   | 사진 등록 대조 배율(게임 열 폭 1000px 기준, 세로 화면은 폭 1100 이하로만 축소)과 matcher 파라미터 |
+| `groupByPosition(hits, radius)`                                                                                   | inlier 순 대표 + 반경 안 대안 묶기                                                                |
+| `matchOverlap`, `checkSequencePair`, `orderScreens`                                                               | 시프트 매칭·순서(현행 receipt-matcher 규칙과 같음)                                                |
+| `sampleScreen`, `planStitch`, `renderStitch`, `stitch`, `STITCH_ERROR_MESSAGES`                                   | 샘플링·계획·합성                                                                                  |
+| `createTesseractOcr`, `OcrEngine`, `encodeBmp`, `toResult`                                                        | OCR 계약·어댑터                                                                                   |
+| `RgbaImage`, `GrayImage`, `Rect`, `CropPercent`, `cropRect`, `toGray`, `cropRgba`, `resizeRgba`, `resampleRegion` | 이미지 버퍼 유틸                                                                                  |
+| `AbortError`, `resolveOpenCv`                                                                                     | 취소 오류, OpenCV 모듈 준비                                                                       |
 
 ## 실시간 인식(T04)
 

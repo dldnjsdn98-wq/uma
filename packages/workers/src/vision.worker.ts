@@ -5,6 +5,7 @@
  */
 import cvModule from '@techstark/opencv-js';
 import {
+  cutAboveUnreleased,
   createFrameAnalyzer,
   createOrbMatcher,
   createPooledOrbMatcher,
@@ -87,11 +88,24 @@ exposeWorker(
       });
       progress(ctx, { stage: 'templates' });
       const loaded = await loaderFor(args.assetBase).load(args.kind);
-      const r = await matcher.match(args.image, loaded.templates, {
+      const cut =
+        args.kind === 'cards' && args.stopAtUnreleased
+          ? cutAboveUnreleased(args.image, args.stopAtUnreleased.gameWidth)
+          : { image: args.image, cutAt: null };
+      if (cut.image.height < 8)
+        return {
+          groups: [],
+          scale: 1,
+          keypoints: 0,
+          templatesDownloaded: loaded.downloaded,
+          cutAt: cut.cutAt,
+        };
+      const r = await matcher.match(cut.image, loaded.templates, {
+        ...(args.params ? { params: args.params } : {}),
         signal: ctx.signal,
         onProgress: (done, total) => progress(ctx, { stage: 'match', done, total }),
       });
-      return { ...r, templatesDownloaded: loaded.downloaded };
+      return { ...r, templatesDownloaded: loaded.downloaded, cutAt: cut.cutAt };
     },
     stitch(args: { inputs: StitchInput[]; opts?: StitchOptions }) {
       const r = stitch(args.inputs, args.opts);

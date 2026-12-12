@@ -62,6 +62,11 @@ export interface IncomeState {
   /** 패키지 구매 일정(여러 줄) */
   purchases: readonly PurchaseEntry[];
   monthlyShop: { charTickets: number; supportTickets: number };
+  /**
+   * 시작일이 빈 기간형 패키지(데일리 쥬얼팩)의 첫 구매일. 보통 계획 기준일 다음 날.
+   * 이 값이 있어야 조회 구간이 달라도(계획 화면·기간 수입 탭) 30일 주기가 같다. 없으면 조회 구간 다음 날
+   */
+  purchaseAnchor?: string;
 }
 
 export interface IncomeData {
@@ -308,7 +313,12 @@ export function expandIncome(
     const pkg = data.packages.find((p) => p.id === entry.packageId);
     if (!pkg || pkg.effect.kind !== 'dailyJewels') continue;
     const { days, first, daily } = pkg.effect;
-    for (const p of purchaseDates(entry, days, addDays(range.from, 1), range.to)) {
+    for (const p of purchaseDates(
+      entry,
+      days,
+      state.purchaseAnchor ?? addDays(range.from, 1),
+      range.to,
+    )) {
       for (let k = 0; k < days; k++) {
         const date = addDays(p, k);
         if (date <= range.from || date > range.to) continue;

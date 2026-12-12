@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
 import type { CatalogView } from '@uma/data';
 import { runnerOptions } from './model.ts';
-import { ownership } from '@uma/feature-collection/selectors';
+import { cardAliases, listedCards, ownership } from '@uma/feature-collection/selectors';
 import { includeUnreleased } from '@uma/feature-shell/selectors';
-import { ASSET_BASE } from '@uma/runtime';
+import { ASSET_BASE, todayKst } from '@uma/runtime';
 import { GRADE_LABELS } from '@uma/domain/grades';
 import { suggestRunners, type RunnerFitTarget } from '@uma/domain/goal';
 import {
@@ -47,10 +47,23 @@ export function RunnerPicker({ value, onChange, fit }: RunnerPickerProps) {
   const options = useMemo<PickerOption[]>(
     () =>
       catalog
-        ? runnerOptions(catalog, (id) => ownership.hasCard(id), upcoming, value).map((o) => ({
+        ? runnerOptions(
+            {
+              card: (id) => catalog.card(id),
+              // 출시·출시(추정) + 보유한 카드는 항상(DOM-08)
+              visibleCards: (o) =>
+                listedCards(catalog, {
+                  includeUpcoming: o.includeUpcoming,
+                  today: o.today ?? todayKst.value,
+                }),
+            },
+            (id) => ownership.hasCard(id),
+            upcoming,
+            value,
+          ).map((o) => ({
             value: o.id,
             label: o.label,
-            keywords: o.keywords,
+            keywords: [...o.keywords, ...cardAliases(o.id)],
             description: o.owned ? m.runner.owned : m.runner.notOwned,
             prefix: (
               <ImageCard

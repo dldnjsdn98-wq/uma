@@ -1,6 +1,7 @@
 import { useSignal } from '@preact/signals';
 import type { PersistedValue } from '@uma/runtime';
-import { keyedStore } from '@uma/runtime';
+import { ASSET_BASE, keyedStore } from '@uma/runtime';
+import { assetUrl } from '@uma/assets';
 import { createId } from '@uma/core';
 import { RESOURCE_KEYS, isZero } from '@uma/domain/income';
 import {
@@ -18,6 +19,7 @@ import {
   Drawer,
   EmptyState,
   Field,
+  ImageCard,
   Input,
   Segmented,
   Stat,
@@ -246,6 +248,7 @@ function PlanDrawer(props: {
       }
     >
       <div class="future-stack">
+        <PickupTargets banner={banner} />
         <Switch label={m.plan.pull} checked={v.pull} onChange={(pull) => set({ pull })} />
         <Segmented
           label={m.plan.pool}
@@ -368,12 +371,54 @@ function PlanDrawer(props: {
   );
 }
 
+/** 픽업 대상 카드 이미지와 메모(FUT-03). 보유 여부·서포트 돌파는 보유 목록 selector로 읽는다. */
+function PickupTargets({ banner }: { banner: PlanBanner }) {
+  const cards = banner.targets?.cards ?? [];
+  const supports = banner.targets?.supports ?? [];
+  if (!cards.length && !supports.length && !banner.note) return null;
+  const alt = (i: number) => m.plan.targetAlt(banner.name, i + 1);
+  return (
+    <section class="future-stack" aria-label={m.plan.targets} data-testid="future-pickup">
+      {(cards.length > 0 || supports.length > 0) && (
+        <div class="future-inline">
+          {cards.map((id, i) => (
+            <ImageCard
+              key={`c${id}`}
+              src={assetUrl('cards', id, 72, ASSET_BASE)}
+              alt={alt(i)}
+              size={72}
+              owned={ownership.hasCard(id)}
+            />
+          ))}
+          {supports.map((id, i) => (
+            <ImageCard
+              key={`s${id}`}
+              src={assetUrl('supports', id, 72, ASSET_BASE)}
+              alt={alt(cards.length + i)}
+              size={72}
+              ratio={0.75}
+              owned={ownership.hasSupport(id)}
+              limitBreak={ownership.supportLB(id)}
+            />
+          ))}
+        </div>
+      )}
+      {banner.note && (
+        <p class="future-note" data-testid="future-pickup-note">
+          {banner.note}
+        </p>
+      )}
+    </section>
+  );
+}
+
 function AddBannerDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const name = useSignal('');
   const start = useSignal<string | null>(null);
   const end = useSignal<string | null>(null);
   const kind = useSignal<'chara' | 'support' | 'both'>('chara');
   const free = useSignal<number | null>(0);
+  const note = useSignal('');
   const save = async () => {
     if (!name.value.trim() || !start.value) return;
     const id = createId('user-banner-');
@@ -385,9 +430,11 @@ function AddBannerDrawer({ open, onClose }: { open: boolean; onClose: () => void
       end: end.value,
       bannerKind: kind.value,
       freePulls: free.value ?? 0,
+      ...(note.value.trim() ? { note: note.value.trim().slice(0, 200) } : {}),
     });
     toast.success(m.actions.added);
     name.value = '';
+    note.value = '';
     onClose();
   };
   return (
@@ -432,6 +479,11 @@ function AddBannerDrawer({ open, onClose }: { open: boolean; onClose: () => void
           max={300}
           onChange={(v) => (free.value = v)}
         />
+        <Field label={m.plan.note}>
+          {(id) => (
+            <Input id={id} value={note.value} maxLength={200} onChange={(v) => (note.value = v)} />
+          )}
+        </Field>
       </div>
     </Drawer>
   );

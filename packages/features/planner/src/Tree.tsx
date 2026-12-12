@@ -1,25 +1,43 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
-import { treeAffinity } from '@uma/domain/affinity';
-import { asFailure, moveNode, slotPath, type DraftNode } from '@uma/domain/lineage';
+import { treeAffinity, type AffinityBreakdown } from '@uma/domain/affinity';
+import {
+  asFailure,
+  moveNode,
+  slotPath,
+  type DraftNode,
+  type NodeEvaluation,
+} from '@uma/domain/lineage';
+import type { AptitudeKey } from '@uma/domain/grades';
 import { ASSET_BASE } from '@uma/runtime';
 import {
   Badge,
   Button,
   Chip,
+  Collapsible,
   HelpIcon,
+  Icon,
   IconButton,
   ImageCard,
   PedigreeLines,
   Switch,
   toast,
+  Tooltip,
   type BadgeTone,
   type PedigreeNode,
 } from '@uma/ui';
-import { clearTree, history, redo, setDraft, undo } from './actions.ts';
+import {
+  clearTree,
+  hasOriginal,
+  history,
+  redo,
+  resetToOriginal,
+  setDraft,
+  undo,
+} from './actions.ts';
 import type { PlannerCtx } from './context.ts';
 import { factorText } from './image.ts';
-import { m } from './messages.ts';
+import { AFFINITY_FORMULA_URL, apt, m } from './messages.ts';
 
 interface Props {
   ctx: PlannerCtx;
@@ -188,6 +206,16 @@ export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
                 {n?.badge && <Badge tone="accent">{n.badge}</Badge>}
               </span>
             )}
+            {ev && ev.status !== 'registered' && (
+              <small class="pln-clip" title={m.node.correction}>
+                {correctionSummary(ev)}
+              </small>
+            )}
+            {ev?.preparation && (
+              <small class="pln-clip" title={m.node.seedAdvice}>
+                {adviceSummary(ev.preparation)}
+              </small>
+            )}
           </div>
         </div>
       </div>
@@ -238,6 +266,19 @@ export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
             onClick={redo}
           />
           <Switch checked={full} onChange={setFull} label={m.actions.full} />
+          {hasOriginal() && (
+            <Tooltip content={m.tree.resetHelp}>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="chevron-left"
+                disabled={previewing}
+                onClick={() => void resetToOriginal().then(() => toast.success(m.tree.resetDone))}
+              >
+                {m.tree.reset}
+              </Button>
+            </Tooltip>
+          )}
           <Button
             size="sm"
             variant="ghost"
@@ -255,6 +296,7 @@ export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
           </Button>
         </div>
       </div>
+      <AffinityBasis score={score} ctx={ctx} />
       {moving !== null && <p role="status">{m.tree.moveHint(moving)}</p>}
       {errors.length > 0 && (
         <p role="status" class="pln-row">
@@ -268,5 +310,61 @@ export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
         <PedigreeLines root={build(0)} label={m.tree.label} draw={previewing} />
       </div>
     </section>
+  );
+}
+
+/** 시작 보정 요약(PLN-07): 목표가 있는 종류 중 보정이 필요한 것 "더트 7/3/4★", 도달 불가, 없으면 "추가 보정 0★" */
+export function correctionSummary(ev: NodeEvaluation): string {
+  const parts = (
+    Object.entries(ev.metrics) as [AptitudeKey, NodeEvaluation['metrics'][AptitudeKey]][]
+  )
+    .filter(([, x]) => x.target !== undefined && x.needed !== 0)
+    .map(([k, x]) =>
+      x.needed === null
+        ? `${apt(k)} ${m.node.unreachable}`
+        : `${apt(k)} ${x.needed}/${x.applied}/${x.shortage ?? 0}★`,
+    );
+  return parts.length ? `${m.node.correction} ${parts.join(', ')}` : m.node.correctionNone;
+}
+
+/** 깊이 3 이상 준비 안내(필수 조건 아님): 클래식 기준 대비 부족한 것만 */
+export function adviceSummary(prep: NonNullable<NodeEvaluation['preparation']>): string {
+  const short = (Object.entries(prep) as [AptitudeKey, NonNullable<(typeof prep)[AptitudeKey]>][])
+    .filter(([, v]) => v.needed === null || (v.shortage ?? 0) > 0)
+    .map(([k, v]) =>
+      v.needed === null ? `${apt(k)} ${m.node.unreachable}` : `${apt(k)} ${v.shortage}★`,
+    );
+  return `${m.node.seedAdvice} ${short.length ? short.join(', ') : '0★'}`;
+}
+
+/** 상성 7항 근거·산식·출처(PLN-14). 기본 접힘 */
+function AffinityBasis({ score, ctx }: { score: AffinityBreakdown; ctx: PlannerCtx }) {
+  const source = ctx.data.affinityFile.meta.sources[0];
+  return (
+    <Collapsible title={m.tree.why}>
+      <div class="pln-section">
+        <ul class="pln-lines">
+          {score.terms.map((t) => (
+            <li key={t.slots.join()} class="pln-line">
+              <span>{m.tree.term(t.slots)}</span>
+              <span class="pln-line__end">
+                <strong>{t.points ?? m.tree.termNone}</strong>
+              </span>
+            </li>
+          ))}
+        </ul>
+        <small>{m.tree.formula}</small>
+        <span class="pln-row">
+          <a href={AFFINITY_FORMULA_URL} target="_blank" rel="noopener noreferrer">
+            {m.tree.formulaLink} <Icon name="external" size={14} />
+          </a>
+          {source && (
+            <a href={source.url} target="_blank" rel="noopener noreferrer">
+              {m.tree.sourceLink} ({source.checkedAt}) <Icon name="external" size={14} />
+            </a>
+          )}
+        </span>
+      </div>
+    </Collapsible>
   );
 }

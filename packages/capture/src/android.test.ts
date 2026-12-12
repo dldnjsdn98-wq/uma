@@ -96,8 +96,17 @@ describe('androidFrameSource', () => {
     const areas = [];
     for await (const _ of src.frames()) areas.push(src.gameArea());
     expect(areas).toEqual([
-      { x: 0, y: 0, width: 36, height: 78, fullWidth: 36, fullHeight: 78 },
-      { x: 0, y: 40, width: 720, height: 1560, fullWidth: 720, fullHeight: 1680 },
+      { x: 0, y: 0, width: 36, height: 78, fullWidth: 36, fullHeight: 78, seq: 1, received: 1 },
+      {
+        x: 0,
+        y: 40,
+        width: 720,
+        height: 1560,
+        fullWidth: 720,
+        fullHeight: 1680,
+        seq: 2,
+        received: 2,
+      },
     ]);
   });
 

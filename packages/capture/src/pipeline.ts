@@ -21,6 +21,9 @@ import type {
 } from './registry.ts';
 import type { OcrEngine } from '@uma/vision';
 
+/** 진단 로그: 프레임당 인식기 줄 상한(목록 첫 화면은 카드 줄 + 돌파 줄이 카드 수의 두 배쯤이라 12줄이면 돌파 줄이 잘렸다) */
+export const DEBUG_LINES_PER_FRAME = 60;
+
 export interface PipelineOptions {
   source: FrameSource;
   analyzer: FrameAnalyzerPort;
@@ -38,6 +41,11 @@ export interface PipelineOptions {
    * 분석기 자체 후보(자동 자르기·전체·가운데 기둥)와 판정 점수로 겨루고, 이기면 같은 소스 동안 고정된다.
    */
   areaCandidates?: () => readonly NormRect[];
+  /**
+   * 진단 로그(프레임마다 다시 읽는다, 없거나 null이면 끔): 인식기가 숫자·id만 담은 줄을 보낸다.
+   * 프레임마다 DEBUG_LINES_PER_FRAME줄까지만 보내고 나머지는 개수만 한 줄로 알린다.
+   */
+  debug?: () => ((line: string) => void) | null;
   onEvent(e: RecognitionEvent): void;
   /**
    * 분석기로 넘기기 직전(소유권이 넘어가기 전). 미리보기 축소본을 만들 때 쓴다.
@@ -171,11 +179,20 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
             o.onEvent({ type: 'screen', at: frame.at, kind: info.kind, profileId: info.profileId });
             lastKind = info.kind;
           }
+          const sink = o.debug?.() ?? null;
+          let lines = 0;
+          let dropped = 0;
+          const debug = sink
+            ? (line: string) => {
+                if (lines++ < DEBUG_LINES_PER_FRAME) sink(line);
+                else dropped++;
+              }
+            : undefined;
           for (const r of forKind(info.kind)) {
             try {
               const events = await r.recognize(
                 { index: frame.index, at: frame.at, info, kindChanged },
-                ctx,
+                debug ? { ...ctx, debug } : ctx,
               );
               for (const e of events) o.onEvent(e);
             } catch (e) {
@@ -184,6 +201,7 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
               void e;
             }
           }
+          if (sink && dropped) sink(`UmaCapture frame=${frame.index} more=${dropped}`);
           o.analyzer.release(info.id);
           stats.processed++;
           stats.byKind[info.kind] = (stats.byKind[info.kind] ?? 0) + 1;

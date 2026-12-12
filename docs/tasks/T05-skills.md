@@ -2,7 +2,7 @@
 
 | 상태 | 선행 작업 | 명세 | 작업 브랜치 |
 |---|---|---|---|
-| 🟨 리뷰 | T01 | SKL-01~05, DOM-06, 스킬·인자 상세 다이얼로그 | `feat/t05-skills` |
+| 🟨 후속 리뷰(SKL-03) | T01 | SKL-01~05, DOM-06, 스킬·인자 상세 다이얼로그 | `feat/t05-skills` |
 
 **시작 문구** (새 채팅에 붙여 넣기)
 
@@ -61,12 +61,18 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 |---|---|
 | ![](img/t05-skills-light.png) | ![](img/t05-skills-dark.png) |
 
+## 후속 (T18 재점검)
+
+| 항목 | 상태 | 내용 |
+|---|---|---|
+| SKL-04 재발동 간격·출처 링크 | ✅ [#67](https://github.com/dldnjsdn98-wq/uma/pull/67) | **계약 변경(추가)**: `SkillDetail.groups[].cooldown: number \| null`(1/10000초, 거리 보정 전, 원본 `cd`). 65개 분기에 값이 있다(모두 기본 30초). 상세 패널에 지속시간처럼 거리 보정한 "재발동 간격"과 "출처"(스킬 데이터 출처, 금지 스킬이면 공식 금지 안내 먼저)를 넣었다 |
+| SKL-03 목표별 북마크·필수 | 🟨 리뷰 | 총괄 결정 A안 + copy-on-write. **계약 변경(추가)**: intent `goal.setSkillRequired`, selector `activeGoalAdjustments`(goal). store `skills.prefs` v2(마이그레이션·백업 왕복 테스트). 아래 결정 기록 |
+
 ## 열린 질문
 
 - 거리 구분 경계(DOM-03): 현행대로 1600 미만을 단거리로 둠(게임 기준 ≤1400, 1500m 처리 확인 필요). `domain/race` `distanceType` 한 곳만 고치면 된다.
 - 금지 정책에 '디버프 금지' 플래그가 없다. 지금은 `banPolicyForbidsDebuff(policy)`가 정책 이름에 '디버프'가 있는지로 판단한다(총괄 임시 허용). `BanPolicy`에 플래그를 넣으면 이 함수만 바꾼다.
-- 북마크·필수의 주자 프로필별 분리(SKL-03)와 대회·각질 선택은 목표 모델(T06, DOM-09)로 옮길 대상이다. 지금은 `skills.prefs` 하나에 둔다.
-- "필수"라는 이름이 가계도·구입장·인자 평가와 겹치는 문제(SKL-03 개선)는 T06에서 목표 우선순위로 정리할 때 함께 정한다.
+- "필수"라는 이름이 가계도(필수 계승기)·구입장(필수 구매)·인자 평가(필수 인자)와 겹치는 문제는 남는다. 도감과 목표의 필수는 SKL-03에서 하나로 합쳤다.
 
 ## 결정 기록
 
@@ -83,3 +89,21 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - 기능 order 500(메뉴 '계획' 그룹). 첫 화면이 order 최솟값 기능이 되므로 `e2e/web/shell.spec.ts`의 "첫 화면 = 샘플 기능" 단정을 "메뉴의 첫 기능"으로 바꿨다(다른 기능이 붙어도 깨지지 않게).
 - 상세는 05 원칙대로 Drawer(비모달)로 띄우고, 인자 상세는 같은 패널의 '인자' 절과 인자 탭의 패널로 보여 준다(모달 대신).
 - 표가 많은 화면이라 표는 조밀 밀도(docs/05 5.5).
+- (SKL-04) 재발동 간격은 원본에 `cd`가 있는 분기만 보인다(legacy와 같다). 값이 없는 분기를 "한 번만 발동"으로 단정하지 않는다: 원본이 기본값을 생략했는지 확인되지 않았다.
+- (SKL-04) 출처는 스킬별 주소가 아니라 데이터 파일 출처(`skills/details.json` meta)다. 원본의 스킬별 `source`가 모두 같은 목록 주소라 따로 저장하지 않았다. 링크는 http(s)만 보인다.
+- **SKL-03(총괄 결정 A안, 2026-12-11)**: 필수는 목표의 `adjustments.required` 하나로 통일했다.
+  - 목표가 있을 때: 도감의 필수 체크는 intent `goal.setSkillRequired({ goalId, skillId, required })`로 목표를 고친다(**계약 변경: 추가**).
+  - 목표가 없을 때: 도감의 기본 세트(`base.required`)를 고친다.
+  - "주자별"은 "목표별"로 처리한다. 목표가 `runnerCardId`를 가져서, 주자가 다르면 목표가 다르다.
+- **SKL-03 저장 형식**: `skills.prefs` v2 = `{ raceId, pace, useCustom, custom, base: { bookmarks, required }, byGoal: Record<goalId, { bookmarks: string[] | null }> }`.
+  - v1→v2 마이그레이션은 전역 `bookmarks`·`required`를 `base`로 옮긴다(손실 없음).
+  - 옛 v1 백업도 복원할 때 같은 체인으로 올라간다(테스트: `store.test.ts`).
+- **SKL-03 목표별 북마크(copy-on-write)**: `byGoal[g].bookmarks`가 null이면 base를 보인다. 그 목표에서 처음 고칠 때 base를 복사해 반영하고, 그 뒤에는 base가 바뀌어도 따라가지 않는다.
+- **SKL-03 목표가 없을 때 고친 필수 → 나중에 만든 목표(총괄 권장안)**: 새 목표의 필수 시작값은 `base.required`다.
+  - 동작: 도감이 목표를 처음 볼 때 한 번(`byGoal`에 항목이 없을 때), `base.required` 중 목표에 없는 것만 `goal.setSkillRequired`로 더하고 항목을 만든다(`marks.ts` `seedGoal`).
+  - 앱 시작 때(`FeatureModule.setup`) 켜서 도감을 열지 않아도 같다. 항목이 생긴 뒤에는 다시 넣지 않으므로, 목표에서 뺀 필수가 되살아나지 않는다.
+  - 업데이트 직후 기존 목표들도 처음 볼 때 같은 방식으로 이전 전역 필수를 받는다. 예전에는 필수가 모든 목표에 공통이었으므로 동작이 이어진다.
+  - goal이 skills를 읽으면 기능 패키지가 서로 의존하게 되므로, 시작값은 skills 쪽에서 intent로 넣는다.
+- **SKL-03 공개 값**: `skillBookmarks`·`requiredSkills`(skills selectors)는 이름과 형식을 그대로 두고 "현재 목표 기준"으로 바꿨다. 덱(T07)은 수정이 없다.
+  - 목표의 필수는 프로필 계산을 기다리지 않도록 goal의 새 selector `activeGoalAdjustments`(저장값을 바로 읽음)에서 읽는다.
+  - 없어진 목표의 `byGoal` 항목은 다음 시드 때 정리한다.

@@ -80,6 +80,7 @@ function fakeBridge(over: { started?: boolean; overlayPermitted?: boolean } = {}
         saved: true,
       })),
       notify: vi.fn(async () => true),
+      vibrate: vi.fn(async () => {}),
     },
   } satisfies AndroidBridge;
   return bridge;

@@ -18,9 +18,14 @@ export const settingsSchema = z.object({
   showPreview: z.boolean(),
   /** 마지막으로 연 화면('/'로 들어오면 여기로) */
   lastRoute: z.string().nullable(),
+  /** 안드로이드 버블: 이벤트 화면이 뜨면 어떻게 알릴지(TRN-07). 기본 자동 펼침 */
+  bubbleAlert: z.enum(['expand', 'badge', 'vibrate']),
+  /** 안드로이드 버블: 자동으로 펼친 패널을 몇 초 뒤 접을지(0 = 접지 않음, 기본) */
+  bubbleCollapseSec: z.number().int().min(0).max(120),
 });
 
 export type AppSettings = z.infer<typeof settingsSchema>;
+export type BubbleAlert = AppSettings['bubbleAlert'];
 
 /** v1(T00 첫 판): density·sidebarCollapsed 없음, 색 모드 이름이 theme */
 const v1Schema = z.object({
@@ -34,10 +39,12 @@ const v2Schema = v1Schema.extend({
   density: z.enum(['comfortable', 'compact']),
   sidebarCollapsed: z.boolean(),
 });
+/** v3: 색 모드 이름이 colorMode, + uiTheme (버블 설정 없음) */
+const v3Schema = settingsSchema.omit({ bubbleAlert: true, bubbleCollapseSec: true });
 
 export const settingsStore = defineStore<AppSettings>({
   name: 'shell.settings',
-  version: 3,
+  version: 4,
   schema: settingsSchema,
   defaults: () => ({
     includeUnreleased: false,
@@ -47,6 +54,8 @@ export const settingsStore = defineStore<AppSettings>({
     sidebarCollapsed: false,
     showPreview: false,
     lastRoute: null,
+    bubbleAlert: 'expand',
+    bubbleCollapseSec: 0,
   }),
   migrations: {
     2: (prev) => ({ ...v1Schema.parse(prev), density: 'comfortable', sidebarCollapsed: false }),
@@ -54,5 +63,6 @@ export const settingsStore = defineStore<AppSettings>({
       const { theme, ...rest } = v2Schema.parse(prev);
       return { ...rest, colorMode: theme, uiTheme: DEFAULT_THEME_ID };
     },
+    4: (prev) => ({ ...v3Schema.parse(prev), bubbleAlert: 'expand', bubbleCollapseSec: 0 }),
   },
 });

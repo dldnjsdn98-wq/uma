@@ -45,7 +45,13 @@ export const m = {
     white: '흰 인자',
     hidden: '히든',
     status: '판정',
+    course: '마장 판정',
   },
+  view: { label: '보기', summary: '요약', categories: '분류별' },
+  courseCounts: (v: number, x: number, c: number) => `유효 ${v} · 제외 ${x} · 확인 ${c}`,
+  courseHelp:
+    '유효: 목표 대회·각질에서 쓰이는 인자, 제외: 조건이 맞지 않는 인자, 확인: 확인 전이거나 효과 미확인',
+  shown: (n: number, all: number) => `${n}/${all}개체`,
   types: (n: number, stars: number) => `${n}종 ${stars}★`,
   unknownStars: (n: number) => `별 미확인 ${n}`,
   scoreParts: {

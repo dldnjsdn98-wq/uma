@@ -61,6 +61,8 @@
 ## 한국 서버 날짜 (DOM-08)
 
 - `krDate`: 한국 출시일(`ko.json`, 없으면 GameTora `release_ko`). `jpDate`: GameTora 일본 출시일(없으면 catalog 공개 시각의 JST 날짜).
+- 한국 출시 여부 보충: `collect kr-presence`가 인벤 "이벤트 선택지 검색기" 목록(한국 서버)에 실린 code(= 게임 id)를 `sources/kr-presence.json`에 저장한다. 한국 출시일 원본이 비었는데 이 목록에 있는 항목은 출시된 것으로 보고, `krDate`에 격차 모델 추정일을 넣는다. 추정일이 확인일보다 늦으면 확인일로 당긴다. 해당 id는 `cards.json`·`supports.json`의 `meta.notes`와 빌드 경고에 나열한다. 정확한 날짜가 확인되면 `overrides/`로 고친다.
+- 재발 방지 경고: `build`·`check`는 한국 예상일이 오늘(KST)보다 7일 이상 지났는데 `krDate`가 없는 항목(카드·서포트·대회)을 경고로 나열한다. 실패로 막지는 않는다. 새 카드가 나오면 `collect kr-presence` → `build:data`.
 - `krEstimated`: 한국 날짜가 없는 항목만, 빌드 때 격차 모델로 계산. 런타임에서는 `resolveKrDate(dates, model, {userAnchors})`가 사용자 보정을 반영해 다시 계산한다.
 - 격차 모델: 카드·서포트 681쌍 → 같은 일본 날짜끼리 중앙값 → 한국 날짜 단조 증가 유지 → 격차가 같은 구간은 끝점만 남김(기준점 15개). 2021년 말 이후 격차는 476일로 일정하며, 마지막 기준점 이후는 최근 1년 기울기(현재 1.0)로 외삽한다.
 - 대회: GameTora 한국 일정 중 스냅숏 수집일(2026-10-26) 이후 시작은 `estimated`, legacy events.json의 공식 확인분(cm39)이 우선.

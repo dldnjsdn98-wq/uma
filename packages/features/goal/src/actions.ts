@@ -14,6 +14,7 @@ import {
   createGoal,
   findMatchingGoal,
   removeGoal,
+  setSkillRequired,
   updateGoal,
 } from './model.ts';
 import { goalStore, type GoalState } from './store.ts';
@@ -65,4 +66,14 @@ export async function handleSetActive(payload: IntentPayload<'goal.setActive'>):
     reuse?.name ??
     m.editor.defaultName(await targetName(payload.race), m.paces[pace]);
   await goalState.update((s) => applySetActive(s, payload, { name, pace }, now()));
+}
+
+/** intent goal.setSkillRequired 처리(SKL-03: 도감의 필수 체크가 목표의 필수를 바꾼다) */
+export async function handleSetSkillRequired(
+  payload: IntentPayload<'goal.setSkillRequired'>,
+): Promise<void> {
+  await goalState.reload();
+  if (!goalState.value.value.goals.some((g) => g.id === payload.goalId))
+    throw new IntentError(`없는 목표: ${payload.goalId}`, 'goal.setSkillRequired');
+  await editGoal(payload.goalId, (g) => setSkillRequired(g, payload.skillId, payload.required));
 }

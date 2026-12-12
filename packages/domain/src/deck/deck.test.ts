@@ -19,6 +19,7 @@ import {
   upperShareFor,
   LEGACY_WEIGHTS,
   mainDeckWarnings,
+  routeDelta,
   supportSkills,
   type DeckCandidate,
   type DeckSkill,
@@ -279,6 +280,7 @@ function profile(skills: SkillValuation[]): GoalProfile {
       order: [],
     },
     balance: [],
+    index: Object.fromEntries(skills.map((v, i) => [v.skillId, i])),
   } as unknown as GoalProfile;
 }
 function skillItem(id: string, over: Partial<SkillIndexItem> = {}): SkillIndexItem {
@@ -497,6 +499,57 @@ describe('designFactorDeck', () => {
     expect(r.coverage.byStatus.inherit).toBe(1);
   });
 
+  it('필수 스킬마다 금지·불일치·고유·흰 인자 아님·덱 상태를 따로 낸다(DECK-07)', () => {
+    const judgement = (verdict: 'banned' | 'ng') =>
+      ({
+        verdict,
+        reason: verdict === 'banned' ? 'banned' : 'mismatch',
+        matches: 0,
+        unknownKeys: [],
+      }) as const;
+    const p2 = profile([
+      ...p.skills,
+      valuation('ban', 9, { suitable: false, judgement: judgement('banned') }),
+      valuation('ng', 9, { suitable: false, judgement: judgement('ng') }),
+      valuation('uq', 9, { obtainable: false }),
+    ]);
+    const idx2 = buildSkillIndex(
+      file([
+        ...['a', 'b', 'c', 'd', 'inn', 'ban', 'ng', 'uq'].map((id) => skillItem(id)),
+        skillItem('e', { factorEligible: false }),
+      ]),
+    );
+    const r = designFactorDeck(
+      {
+        supports,
+        performance,
+        index: idx2,
+        basis: 'mine',
+        ownership: {
+          hasSupport: (id) => owned.has(id),
+          supportLB: (id) => (owned.has(id) ? 2 : undefined),
+        },
+        trainee: { characterId: 'zz', innate: ['inn'] },
+        required: new Set(['a', 'd', 'inn', 'ban', 'ng', 'uq', 'e', 'x']),
+        excluded: new Set(['x']),
+      },
+      p2,
+    );
+    const state = Object.fromEntries(r.requiredStatus.map((s) => [s.skillId, s.state]));
+    expect(state).toEqual({
+      a: 'deck',
+      d: 'inherit',
+      inn: 'body',
+      ban: 'banned',
+      ng: 'mismatch',
+      uq: 'unique',
+      e: 'upper',
+    });
+    expect(r.requiredStatus.find((s) => s.skillId === 'a')!.cards.map((c) => c.cardId)).toEqual([
+      '11',
+    ]);
+  });
+
   it('흰 인자 대상이 아닌 스킬은 대상·후보에서 빠진다', () => {
     const r = run();
     expect(r.coverage.targets.some((t) => t.skillId === 'e')).toBe(false);
@@ -579,6 +632,20 @@ describe('본육성 덱·인자 비교', () => {
       { code: 'empty', slot: 3 },
       { code: 'unowned', slot: 4 },
     ]);
+  });
+
+  it('본육성 편성 증감: 관련 스킬만, 순서대로, 최대 개수', () => {
+    const cur = acquisition([support('1', ['a', 'b', 'x'])]);
+    const next = acquisition([support('2', ['b', 'c', 'd', 'e'])]);
+    const order: Record<string, number> = { c: 2, d: 1, e: 3, a: 1 };
+    const r = routeDelta(
+      cur,
+      next,
+      (id) => id !== 'x',
+      (id) => order[id] ?? 9,
+      2,
+    );
+    expect(r).toEqual({ gained: ['d', 'c'], lost: ['a'], gainedTotal: 3, lostTotal: 1 });
   });
 
   it('인자 이득: 본체 고정 / 본육성 중복(계열) / 우선 / 경로 없음', () => {

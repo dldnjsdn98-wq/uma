@@ -23,11 +23,16 @@ test('사진 대조: 후보를 찾고, 사진을 빼면 그 결과만 지운다'
   await expect(page.getByRole('option', { name: /collection-cards-6/ })).toBeVisible();
   await page.getByRole('button', { name: '대조', exact: true }).click();
   await expect(page.locator('.import-status')).toContainText('후보', { timeout: 170_000 });
-  await expect(page.getByRole('checkbox')).toHaveCount(6);
+  // 배치한 6장은 모두 후보로 나온다. 가로로 넓은 사진은 게임 열 폭 기준으로 키워 대조해서(photoMatchPlan)
+  // 같은 칸에 다른 의상이 낮은 일치로 따로 잡힐 수 있다(실기기 비교표 참고) → 6개 이상
+  for (const id of ['100101', '100302', '101001', '102101', '100801', '101703'])
+    await expect(page.locator(`.import-results img[src*="/${id}.webp"]`)).toHaveCount(1);
+  const n = await page.getByRole('checkbox').count();
+  expect(n).toBeGreaterThanOrEqual(6);
   // 기본은 선택 안 됨
   await expect(page.getByRole('button', { name: '반영' })).toBeDisabled();
   await page.getByRole('button', { name: '전체 선택' }).click();
-  await expect(page.getByRole('button', { name: '6개 반영' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: `${n}개 반영` })).toBeEnabled();
   await page.getByRole('button', { name: '사진 빼기 1' }).click();
   await expect(page.getByRole('checkbox')).toHaveCount(0);
 });
