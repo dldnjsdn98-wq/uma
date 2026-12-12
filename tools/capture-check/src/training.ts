@@ -80,6 +80,8 @@ export async function runTraining(
   frames: (() => Promise<{ width: number; height: number; data: Uint8ClampedArray }>)[],
   deck: TrainingTruth['deck'],
   ocr: OcrEngine | null,
+  /** 진단 줄 받기(인식기 ctx.debug) */
+  debug?: (line: string) => void,
 ): Promise<TrainingRun> {
   const { cv } = await loadCv();
   const matcher = createPooledOrbMatcher(cv);
@@ -101,6 +103,7 @@ export async function runTraining(
     ocr,
     // 합성 프레임은 바로 앞 프레임과 같을 수 있다: 측정은 모든 프레임을 처리한다
     sampler: { fps: 3, skipSimilar: false },
+    ...(debug ? { debug: () => debug } : {}),
     onEvent: (e) => {
       events.push(e);
       const x = entryFromRecognition(e);

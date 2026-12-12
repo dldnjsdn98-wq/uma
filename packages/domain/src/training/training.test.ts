@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { hintCost } from '../budget/index.ts';
 import type { TrainingEvent, TrainingEventsCommonFile, TrainingEventsFile } from '@uma/schema/data';
 import {
   buildEventIndex,
   buildSkillDictionary,
-  discountedCost,
   entryFromRecognition,
   hintRows,
   hintsForBudget,
@@ -209,12 +209,12 @@ describe('대조표', () => {
     expect(skills.match('외장 탕크')!.skill.id).toBe('200762');
     expect(skills.match('없는 스킬 이름입니다')).toBeNull();
   });
-  it('힌트 할인 비용', () => {
-    expect(discountedCost(180, 0)).toBe(180);
-    expect(discountedCost(180, 1)).toBe(162);
-    expect(discountedCost(200, 5)).toBe(120);
-    expect(discountedCost(200, 9)).toBe(120);
-    expect(discountedCost(null, 3)).toBeNull();
+  it('힌트 할인 비용은 domain/budget 한 곳(내림)', () => {
+    expect(hintCost(180, 0)).toBe(180);
+    expect(hintCost(180, 1)).toBe(162);
+    expect(hintCost(200, 5)).toBe(120);
+    expect(hintCost(170, 4)).toBe(110); // 170 × 0.65 = 110.5 → 내림
+    expect(hintCost(null, 3)).toBeNull();
   });
   it('선택지 요약: 범위와 분기', () => {
     const [a, b] = SUPPORT_A.items[0]!.choices.map(summarizeChoice);
@@ -599,5 +599,42 @@ describe('시기 추정', () => {
     expect(parseTrainingDate('주니어급 14월 후반')).toBeNull();
     // 해가 바뀌면 추정하지 않는다
     expect(parseTrainingDate('주니어급 14월 전반', 24)).toBeNull();
+  });
+});
+
+describe('힌트 표 필요 Pt = 구입장 계산(상위 단계는 하위 합산)', () => {
+  const tiers = {
+    byId: (id: string) =>
+      ({
+        '200331': { id: '200331', name: '코너 회복◎', cost: 200 },
+        '200332': { id: '200332', name: '코너 회복○', cost: 200 },
+        '200762': { id: '200762', name: '외장 탱크', cost: 180 },
+      })[id],
+    family: (id: string) => (id.startsWith('20033') ? ['200331', '200332'] : [id]),
+    lower: (id: string) => (id === '200331' ? ['200332'] : []),
+  };
+  const hints = (lvs: Record<string, number>) =>
+    replay(
+      Object.entries(lvs).map(([skillId, hintLv], i) =>
+        E(`m${i}`, { kind: 'set-hint', skillId, hintLv }),
+      ),
+      ctx,
+    );
+  it('◎만 힌트: 하위 ○는 Lv0으로 더한다', () => {
+    const r = hintRows(hints({ '200331': 2 }), skills, { tiers });
+    expect(r[0]!.cost).toBe(160 + 200);
+  });
+  it('하위 ○도 힌트가 있으면 그 Lv, 습득했으면 빼고, 상태 할인은 같이', () => {
+    const s = hints({ '200331': 2, '200332': 3 });
+    expect(hintRows(s, skills, { tiers }).find((x) => x.skillId === '200331')!.cost).toBe(
+      160 + 140,
+    );
+    expect(
+      hintRows(s, skills, { tiers, owned: ['200332'] }).find((x) => x.skillId === '200331')!.cost,
+    ).toBe(160);
+    expect(hintRows(hints({ '200762': 1 }), skills, { tiers, discount: 10 })[0]!.cost).toBe(144);
+  });
+  it('계열 사전이 없으면 힌트 할인만', () => {
+    expect(hintRows(hints({ '200331': 2 }), skills)[0]!.cost).toBe(160);
   });
 });

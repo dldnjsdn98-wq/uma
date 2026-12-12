@@ -160,3 +160,63 @@ describe('pickRows 정렬', () => {
     expect(pickRows(plan).map((r) => r.key)).toEqual(['z', 'y', 'x']);
   });
 });
+
+/**
+ * T15 육성 도우미 힌트 표와 구입장이 같은 SP를 내는지(TRN-03 후속): 육성 상태 → importCandidates와 같은
+ * 행(applyImport) → 구입장 후보 비용(prepareCandidates)을, 육성 도우미 힌트 표(hintRows)와 실제 스킬 데이터로 비교한다.
+ */
+describe('육성 도우미 힌트 표 = 구입장 비용', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { fileURLToPath } = await import('node:url');
+  const { buildSkillIndex } = await import('@uma/domain/skills');
+  const { prepareCandidates } = await import('@uma/domain/budget');
+  const { buildSkillDictionary, hintRows, hintsForBudget, replay } =
+    await import('@uma/domain/training');
+  const file = JSON.parse(
+    readFileSync(
+      fileURLToPath(new URL('../../../data/generated/skills/index.json', import.meta.url)),
+      'utf8',
+    ),
+  );
+  const index = buildSkillIndex(file);
+  const dict = buildSkillDictionary(
+    file.items.map((s: { id: string; name: string; cost: number | null }) => ({
+      id: s.id,
+      name: s.name,
+      cost: s.cost,
+    })),
+  );
+  // 상위·하위 단계가 섞인 힌트: 금색(하위 ◎·○ 미힌트), ◎(하위 ○ 힌트), 단독 스킬
+  const lvs: Record<string, number> = { '200014': 2, '200021': 1, '200022': 3, '200762': 4 };
+  const state = replay(
+    Object.entries(lvs).map(([skillId, hintLv], i) => ({
+      kind: 'set-hint' as const,
+      skillId,
+      hintLv,
+      key: `m${i}`,
+      seq: i + 1,
+      at: i,
+    })),
+  );
+
+  for (const discount of [0, 4, 10] as const) {
+    it(`상태 할인 ${discount}%`, () => {
+      const imported = applyImport(empty(), { hints: hintsForBudget(state) }, index.byId).state;
+      const budget = new Map(
+        prepareCandidates(imported.rows, { skills: index, profile: null, discount }).map((c) => [
+          c.id,
+          c.cost,
+        ]),
+      );
+      const training = hintRows(state, dict, { tiers: index, discount });
+      expect(training.map((r) => r.skillId).sort()).toEqual(Object.keys(lvs).sort());
+      for (const r of training) {
+        expect(r.cost).not.toBeNull();
+        expect(r.cost).toBe(budget.get(r.skillId));
+      }
+      // 금색은 하위 단계 합산이 들어간다(단독 비용보다 크다)
+      const gold = training.find((r) => r.skillId === '200014')!;
+      expect(gold.cost!).toBeGreaterThan(gold.baseCost!);
+    });
+  }
+});

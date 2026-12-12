@@ -45,7 +45,7 @@ import {
   toast,
   type Column,
 } from '@uma/ui';
-import { deckEvents, loadBase, names, skills } from './data.ts';
+import { deckEvents, loadBase, names, skills, tiers } from './data.ts';
 import { m } from './messages.ts';
 import {
   describeChoice,
@@ -519,7 +519,7 @@ function FactorsPanel() {
 
 function HintsTab() {
   const profile = activeGoalProfile.value;
-  const rows = hintRows(state.value, skills.value).sort((a, b) => {
+  const rows = hintRows(state.value, skills.value, { tiers: tiers.value }).sort((a, b) => {
     const ga = isImportant(gradeOf(profile, a.skillId));
     const gb = isImportant(gradeOf(profile, b.skillId));
     return Number(gb) - Number(ga) || b.hintLv - a.hintLv;

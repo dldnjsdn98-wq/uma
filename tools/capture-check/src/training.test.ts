@@ -16,7 +16,8 @@ describe.skipIf(!hasKoreanFont)('합성 육성 녹화(9:16)', () => {
 
   it('판별·덱·HUD·이벤트·힌트 하한, 오인식 없음', async () => {
     const s = await trainingScenario(sharp, { seed: 3 });
-    const run = await runTraining(s.frames, s.truth.deck, ocr);
+    const lines: string[] = [];
+    const run = await runTraining(s.frames, s.truth.deck, ocr, (l) => lines.push(l));
     const { rows, wrong } = scoreTraining(run, s.truth, s.frameKinds);
     expect(rate(rows['화면 판별']!)).toBe(1);
     expect(rate(rows['덱(육성마·서포트 6·부모 2)']!)).toBeGreaterThanOrEqual(8 / 9);
@@ -28,5 +29,9 @@ describe.skipIf(!hasKoreanFont)('합성 육성 녹화(9:16)', () => {
     expect(rate(rows['스킬 화면 줄(이름)']!)).toBeGreaterThanOrEqual(0.8);
     expect(wrong['이벤트']).toBe(0);
     expect(wrong['HUD 턴']).toBe(0);
+    // 진단 줄: 화면 종류마다 나오고, OCR 원문(한글)은 담지 않는다(숫자·id·길이만)
+    for (const kind of ['hud', 'event', 'hint', 'skill', 'start'])
+      expect(lines.some((l) => l.startsWith(`UmaCapture ${kind} `))).toBe(true);
+    expect(lines.filter((l) => /[가-힣]/.test(l))).toEqual([]);
   }, 300_000);
 });
