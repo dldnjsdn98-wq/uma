@@ -617,6 +617,9 @@ importers:
       '@uma/feature-goal':
         specifier: workspace:*
         version: link:../goal
+      '@uma/feature-shell':
+        specifier: workspace:*
+        version: link:../shell
       '@uma/runtime':
         specifier: workspace:*
         version: link:../../runtime

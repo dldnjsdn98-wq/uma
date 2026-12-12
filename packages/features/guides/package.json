@@ -17,6 +17,7 @@
     "@uma/domain": "workspace:*",
     "@uma/feature-collection": "workspace:*",
     "@uma/feature-goal": "workspace:*",
+    "@uma/feature-shell": "workspace:*",
     "@uma/runtime": "workspace:*",
     "@uma/schema": "workspace:*",
     "@uma/ui": "workspace:*",

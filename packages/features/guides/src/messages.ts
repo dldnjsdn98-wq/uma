@@ -66,6 +66,18 @@ export const m = {
     unresolvedShort: '데이터 없음',
     categoryShort: '분류 — 목표에 맞는 스킬로 펼침',
   },
+  tabs: { label: '공략 종류', competition: '대회', scenario: '시나리오' },
+  scenario: {
+    label: '시나리오',
+    none: '보이는 시나리오가 없어요',
+    empty: (name: string) => `${name} 기믹 공략이 아직 없어요`,
+    emptyOption: (name: string) => `${name} (공략 없음)`,
+    list: (name: string) => `${name} 기믹`,
+    screen: '화면',
+    reason: '이유',
+    choices: '추천 선택',
+    stale: '확인 필요',
+  },
   goalName: (event: string, runner: string) => `${event} ${runner}`,
   command: {
     group: '공략',

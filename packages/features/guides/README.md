@@ -158,6 +158,15 @@ guideTargetsFor(guides, goal, { profile }); // 같은 계산의 순수 함수(go
 시나리오 고유 기믹(무인도의 시설, 대풍식제의 요리, 메카의 튜닝 등)의 추천 선택을 데이터로 둔다. 문단 설명은 쓰지 않는다.
 공략 화면 "시나리오" 탭에서 시점 순으로 보이고, 육성 도우미(TRN-08, T15)는 기믹 시점에만 카드 하나로 띄운다.
 
+주소: `#/guides/scenario`(기본: 기믹이 있는 가장 최근 시나리오) · `#/guides/scenario/{시나리오 id}`. 한국 서버에 나온 시나리오만 고를 수 있다(DOM-08, 설정 '미출시 포함'을 따름). 기믹이 없는 시나리오는 "(공략 없음)"으로 보인다.
+
+| 밝게                                 | 어둡게                              |
+| ------------------------------------ | ----------------------------------- |
+| ![](docs/scenario-empty-light.png)   | ![](docs/scenario-empty-dark.png)   |
+| ![](docs/scenario-example-light.png) | ![](docs/scenario-example-dark.png) |
+
+(아래 줄은 캡처용 입력 예시 — 실제 공략 아님. 확인 날짜가 오래된 항목에 "확인 필요"가 붙는다.)
+
 ### 등록하기
 
 `tools/build-data/sources/scenario-gimmicks.json`에 항목을 넣고 `pnpm build:data`를 돌린다(생성: `guides/scenario-gimmicks.json`).
