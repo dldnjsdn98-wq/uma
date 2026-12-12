@@ -523,6 +523,9 @@ importers:
       '@uma/feature-collection':
         specifier: workspace:*
         version: link:../collection
+      '@uma/feature-shell':
+        specifier: workspace:*
+        version: link:../shell
       '@uma/runtime':
         specifier: workspace:*
         version: link:../../runtime
@@ -804,6 +807,12 @@ importers:
       '@uma/core':
         specifier: workspace:*
         version: link:../../core
+      '@uma/data':
+        specifier: workspace:*
+        version: link:../../data
+      '@uma/domain':
+        specifier: workspace:*
+        version: link:../../domain
       '@uma/platform':
         specifier: workspace:*
         version: link:../../platform

@@ -9,6 +9,8 @@
  */
 import type { ServerDates } from '@uma/schema/data';
 
+export * from './offset.ts';
+
 /** 예상일이 지나고 이만큼 더 지나면 출시로 본다(격차 모델 오차·일정 변동 여유) */
 export const RELEASE_GRACE_DAYS = 7;
 

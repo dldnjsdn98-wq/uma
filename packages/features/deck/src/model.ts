@@ -4,6 +4,7 @@
 import { todayKst, type CardView, type SupportView } from '@uma/data';
 import { STATUS_DISCOUNTS } from '@uma/domain/budget';
 import { isListed } from '@uma/domain/kr-release';
+import { krDates } from '@uma/feature-shell/selectors';
 import { guideItems, guideTargetsFor, presetMainDeck, type GuideTargets } from '@uma/domain/guides';
 import type { GuideDeckPreset } from '@uma/schema/data';
 import {
@@ -79,7 +80,7 @@ export function computeDesign(ctx: DesignContext): Design {
     data.catalog.supports
       .filter((s) =>
         // 출시·출시(추정) + 보유로 등록한 SSR(보유 selector와 같은 규칙, DOM-08)
-        isListed(s.dates, {
+        isListed(krDates(s.dates), {
           includeUpcoming: ctx.includeUpcoming,
           today: ctx.today ?? todayKst(),
           owned: s.rarity === 3 && ctx.ownership.supportLB(s.id) !== undefined,

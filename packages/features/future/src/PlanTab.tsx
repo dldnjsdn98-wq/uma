@@ -32,7 +32,8 @@ import {
 import { ownership } from '@uma/feature-collection/selectors';
 import { m } from './messages.ts';
 import { ResourceBadges } from './rewards.tsx';
-import { bannerOdds, incomeBefore, type FutureData, type PlanView } from './model.ts';
+import type { ServerDates } from '@uma/schema/data';
+import { bannerOdds, estimatedTip, incomeBefore, type FutureData, type PlanView } from './model.ts';
 import { futureOverridesStore, type FutureOverride, type FuturePlan } from './store.ts';
 import { DateField, FieldGrid, NumberField } from './fields.tsx';
 
@@ -52,6 +53,8 @@ export function PlanTab({
   const selected = useSignal<string | null>(null);
   const adding = useSignal(false);
   const { summary, projections, upcoming, base, horizon } = view;
+  // '예상' 배지 툴팁(근거)용: 픽업 id → 원본 날짜
+  const bannerDates = new Map(data.banners.items.map((b) => [b.id, b.dates]));
   const series = balanceSeries(base, plan.value.value.holdings, projections, view.entries, horizon);
   // 그래프는 주 단위로 줄인다
   const weekly = series.filter((_, i) => i % 7 === 0 || i === series.length - 1);
@@ -146,7 +149,7 @@ export function PlanTab({
                     <span class="future-badges">
                       <Badge>{m.plan.dDay(-p.daysUntil)}</Badge>
                       {b.estimated && (
-                        <Badge tone="warn" icon="info">
+                        <Badge tone="warn" icon="info" title={estimatedTip(bannerDates.get(b.id))}>
                           {m.badge.estimated}
                         </Badge>
                       )}
@@ -204,6 +207,7 @@ export function PlanTab({
           before={incomeBefore(view, sel.id)}
           shardsPerStone={data.gachaRules.shardsPerStone}
           custom={overrides.some((o) => o.id === sel.id)}
+          dates={bannerDates.get(sel.id)}
           onChange={(v) => savePlan(sel.id, v)}
           onClose={() => (selected.value = null)}
         />
@@ -220,6 +224,8 @@ function PlanDrawer(props: {
   before: ReturnType<typeof incomeBefore>;
   shardsPerStone: number;
   custom: boolean;
+  /** 원본 날짜(예상일 근거 툴팁). 사용자가 추가한 픽업은 없음 */
+  dates: ServerDates | undefined;
   onChange: (v: BannerPlan) => void;
   onClose: () => void;
 }) {
@@ -240,7 +246,13 @@ function PlanDrawer(props: {
       open
       onClose={props.onClose}
       title={banner.name}
-      titleExtra={banner.estimated ? <Badge tone="warn">{m.badge.estimated}</Badge> : undefined}
+      titleExtra={
+        banner.estimated ? (
+          <Badge tone="warn" title={estimatedTip(props.dates)}>
+            {m.badge.estimated}
+          </Badge>
+        ) : undefined
+      }
       footer={
         <Button variant="ghost" icon="trash" onClick={hide}>
           {m.actions.hide}

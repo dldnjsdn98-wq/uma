@@ -45,6 +45,8 @@ import {
 } from './store.ts';
 import { csvCell, planCsv } from './csv.ts';
 import { GROUP_LABEL, m } from './messages.ts';
+import { makeKrCalibration } from '@uma/domain/kr-release';
+import { addDays } from '@uma/data/server-date';
 
 const GEN = path.resolve(__dirname, '../../../data/generated');
 const read = <T>(f: string): T => JSON.parse(readFileSync(path.join(GEN, f), 'utf8')) as T;
@@ -541,5 +543,25 @@ describe('수입원 분류·픽업 대상(FUT-02·03)', () => {
     expect(b.targets!.cards).toEqual(src.targets.cards);
     expect(b.note).toBe('복각');
     expect(list.find((x) => x.id === 'user-banner-1')!.note).toBe('메모');
+  });
+});
+
+describe('한국 서버 일정 보정(DOM-08)', () => {
+  it('보정을 넘기면 일본 날짜가 있는 항목의 예상일이 보정만큼 옮겨지고, 확정·일본 날짜 없는 항목은 그대로', () => {
+    // 기본 모델보다 10일 빠른 쌍
+    const base = makeKrCalibration(data.offset, []).base;
+    const jp = '2025-08-01';
+    const kr = addDays(base(jp), -10);
+    const cal = makeKrCalibration(data.offset, [{ jpDate: jp, krDate: kr }]);
+    const plain = dateResolver(data, null);
+    const calibrated = dateResolver(data, cal);
+    const later = { krDate: null, krEstimated: null, jpDate: '2025-09-01' };
+    expect(calibrated(later)).toEqual({ date: addDays(plain(later).date!, -10), estimated: true });
+    const sheet = { krDate: null, krEstimated: '2026-12-25', jpDate: '2025-09-01' };
+    expect(calibrated(sheet).date).toBe('2026-12-15');
+    const noJp = { krDate: null, krEstimated: '2026-12-25', jpDate: null };
+    expect(calibrated(noJp)).toEqual(plain(noJp));
+    const confirmed = { krDate: '2026-11-10', krEstimated: null, jpDate: '2025-07-22' };
+    expect(calibrated(confirmed)).toEqual({ date: '2026-11-10', estimated: false });
   });
 });

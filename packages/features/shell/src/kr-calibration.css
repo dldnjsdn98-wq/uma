@@ -1,0 +1,27 @@
+/* 설정 > 한국 서버 일정 보정: 배치만 */
+.shell-kr-cal__list {
+  display: grid;
+  gap: var(--uma-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shell-kr-cal__row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto auto;
+  align-items: end;
+  gap: var(--uma-space-2);
+}
+.shell-kr-cal__delta {
+  align-self: center;
+}
+.shell-kr-cal__actions {
+  display: flex;
+  gap: var(--uma-space-2);
+  margin-top: var(--uma-space-3);
+}
+@media (max-width: 640px) {
+  .shell-kr-cal__row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

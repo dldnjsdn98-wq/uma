@@ -107,7 +107,7 @@
 | `findCourse(coursesIndex, { trackId, distance, ground })`, `coursesByTrack(coursesIndex)` | `=> 항목 \| null` / `Map<trackId, 항목[]>` | 경기장·거리·마장으로 코스 찾기(직접 입력 목표), 경기장별 코스 목록(T06) | 구현 |
 | `fetchFromBaseUrl(base)` / `readFromDirectory(dir?)`(`@uma/data/node`) | `=> JsonFetcher` | 웹·렌더러용 / Node·테스트용 fetcher | 구현 |
 | `resolveKrDate(dates, model?, { userAnchors? })` | `=> { date, estimated, source: 'kr'\|'model'\|'build-estimate'\|'none' }` | 한국 서버 기준 날짜(DOM-08). 사용자 보정 기준점 반영 | 구현 |
-| `estimateKrDate`, `todayKst`, `isoToKstDate`, `isReleasedKr`, `isVisible`, `releaseState`, `mergeAnchors` | 순수 함수 | KST 날짜·격차 모델·출시 판정(`@uma/core` 날짜 유틸과 겹치면 T00이 이쪽을 재사용). `isVisible`·`releaseState`는 `@uma/domain/kr-release` 규칙을 따른다: 예상일이 7일 이상 지나고 krDate가 없으면 `'released-estimated'`(출시 추정, 미출시 포함이 꺼져도 보임) | 구현 |
+| `estimateKrDate`, `makeKrEstimator(model, { userAnchors? })`, `todayKst`, `isoToKstDate`, `isReleasedKr`, `isVisible`, `releaseState`, `mergeAnchors` | 순수 함수 | KST 날짜·격차 모델·출시 판정. 격차 모델 계산(`makeKrEstimator`·`mergeAnchors`)은 `@uma/domain/kr-release`에 있고 data는 같은 이름으로 다시 내보낸다(T01 후속)(`@uma/core` 날짜 유틸과 겹치면 T00이 이쪽을 재사용). `isVisible`·`releaseState`는 `@uma/domain/kr-release` 규칙을 따른다: 예상일이 7일 이상 지나고 krDate가 없으면 `'released-estimated'`(출시 추정, 미출시 포함이 꺼져도 보임) | 구현 |
 | `DATA_FILES`, `schemaForPath(path)`, `DataLoadError` | | 경로 ↔ 스키마 대응, 오류 타입 | 구현 |
 | (미래시) | | 별도 함수 없이 `client.load('futureIncome' \| 'futureBanners' \| 'futureEvents' \| 'gachaRules')`로 읽는다(T14) | 구현 |
 
@@ -198,6 +198,7 @@
 | 하위 경로 | 주요 공개 이름 | 소유 | 상태 |
 |---|---|---|---|
 | `domain/grades` | `requiredStars(from, to)`(1·4·7·10★, 5단계 이상 null), `boostFromStars(n)`, `startGrade(base, stars)`(A까지, S 유지), `startAptitudes(aptitudes, factors)`, `starTotals`, `GRADE_A`·`GRADE_LABELS`, 적성 키 `APTITUDE_KEYS`·`AptitudeKey`·`isAptitudeKey`·`APTITUDE_NAMES`·`aptitudeKeyOf(이름)`, `RedFactor`. `domain/goal`의 `boostFromStars`·`aptitudeWithFactors`·`GRADE_A`는 여기를 다시 내보낸다 | T09 | 구현 |
+| `domain/kr-release`(격차 모델·보정, T01 후속) | `mergeAnchors(base, pairs?)`, `makeKrEstimator(model, pairs?) => (jpDate) => krDate`, `validateCalibrationPairs(pairs) => ('date'\|'order'\|'range'\|'duplicate'\|null)[]`, `makeKrCalibration(model, pairs) => KrCalibration { pairs, base, estimate, shift }`(잘못된 쌍은 무시, 최대 `MAX_CALIBRATION_PAIRS`=3), `calibrationDeltas(model, pairs)`(기본 모델 대비 일수), `calibrateDates(dates, cal)`(확정은 그대로, 빌드 예상일은 보정만큼 이동, 일본 날짜만 있으면 새로 추정), `estimateBasis(dates, cal) => 'confirmed'\|'model'\|'user'\|'none'`, `isIsoDate`, `CALIBRATION_OFFSET_RANGE` | T01 | 구현 |
 | `domain/kr-release` | `releaseStatus(dates, today, graceDays?) => 'released'\|'released-estimated'\|'scheduled'\|'estimated'\|'unknown'`, `isListed(dates, { includeUpcoming, today, owned?, graceDays? })`(보유는 항상 보임), `isShownWhenUpcomingHidden(status)`, `RELEASE_GRACE_DAYS`(7) — DOM-08 표시 규칙(총괄 승인 2026-12-11) | T02 | 구현 |
 | `domain/race` | `distanceType(m)`, `distanceTypeId(m)`, `isBasisDistance(m)`, `conditionStyle(pace)`(대도주 → 도주), `raceContext(race: RaceInput, overrides?) => RaceContext`(Competition을 그대로 받음, 0·null = 미확인, 금지 규칙 포함), `customRace(fields)`(금지 정책 상속 안 함), 타입 `RaceContext`·`RaceInput`·`Pace`·`RunningStyle` | T05 | 구현 |
 | `domain/conditions` | `parseCondition(expr) => ConditionAst`(캐시), `conditionContext(race, pace)`, `evaluateCondition(ast, ctx)`, `judgeSkill(skill, race, pace) => SkillJudgement { verdict: 'ok'\|'dynamic'\|'ng'\|'banned', reason, matches, unknownKeys }`, `judgeWithContext`, `isSuitable(j)`, `STATIC_CONDITION_KEYS` | T05 | 구현 |
@@ -241,6 +242,7 @@
 > - selectors는 읽기 전용 시그널(`computed`)·순수 함수만 내보내고 store 쓰기는 금지한다. 바꾸려면 intent를 보낸다.
 > - 위반은 `pnpm lint`가 잡는다(dependency-cruiser + ESLint).
 > - 구현 예: `@uma/feature-shell/selectors`의 `appSettings`, `includeUnreleased`(T00, 구현)
+> - `@uma/feature-shell/selectors`의 한국 서버 일정 보정(DOM-08, T01 후속, 구현): `krCalibration`(`ReadonlySignal<KrCalibration \| null>`, 보정이 없으면 null), `krDates(dates)`(보정 반영 날짜. 출시 판정·예상일 표시에 넘긴다), `krBasis(dates)`(툴팁 근거). 보정값은 store `shell.krCalibration`(설정 백업에 포함). 쓰는 곳: collection `listedCards`·`listedSupports`·출시(추정) 배지, deck 후보, future `dateResolver`
 
 | 이름 | 타입 | 소유 | 상태 |
 |---|---|---|---|

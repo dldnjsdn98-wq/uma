@@ -3,9 +3,10 @@ import type { LimitBreak } from '@uma/schema';
 import type { FeaturePageProps } from '@uma/schema';
 import { assetUrl } from '@uma/assets';
 import type { CardView, CharacterView, SupportView } from '@uma/data';
-import { includeUnreleased } from '@uma/feature-shell/selectors';
+import { includeUnreleased, krBasis, krDates } from '@uma/feature-shell/selectors';
 import { ASSET_BASE, features, navigate, persisted, todayKst } from '@uma/runtime';
 import { releaseStatus } from '@uma/domain/kr-release';
+import type { ServerDates } from '@uma/schema/data';
 import {
   Badge,
   Button,
@@ -54,12 +55,15 @@ const LB_ITEMS: { value: LbValue; label: string }[] = [
   ...[0, 1, 2, 3, 4].map((n) => ({ value: String(n) as LbValue, label: m.lbOption(n) })),
 ];
 
-/** 한국 날짜 없이 예상일이 7일 이상 지난 항목: "출시(추정)" 배지(예상일은 툴팁) */
-function releaseBadge(dates: { krDate: string | null; krEstimated: string | null }) {
+/** 한국 날짜 없이 예상일이 7일 이상 지난 항목: "출시(추정)" 배지(예상일·근거는 툴팁). 일정 보정 반영 */
+function releaseBadge(raw: ServerDates) {
+  const dates = krDates(raw);
   if (releaseStatus(dates, todayKst.value) !== 'released-estimated') return undefined;
   return (
     <span class="collection-badge">
-      <Badge title={m.release.estimatedTip(dates.krEstimated!)}>{m.release.estimated}</Badge>
+      <Badge title={m.release.estimatedTip(dates.krEstimated!, krBasis(raw) === 'user')}>
+        {m.release.estimated}
+      </Badge>
     </span>
   );
 }
