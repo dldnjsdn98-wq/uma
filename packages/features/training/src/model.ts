@@ -64,7 +64,7 @@ export const isImportant = (g: SkillGrade | null): boolean => g === 'required' |
 
 /** 시기 표시: 턴 번호 → "클래식 4월 후반" */
 export function turnLabel(turn: number | null | undefined): string | null {
-  if (turn == null) return null;
+  if (turn == null || turn <= 0) return null;
   if (turn > 72) return `${m.years[3]} ${turn - 72}`;
   const y = Math.floor((turn - 1) / 24);
   const mo = Math.floor(((turn - 1) % 24) / 2) + 1;

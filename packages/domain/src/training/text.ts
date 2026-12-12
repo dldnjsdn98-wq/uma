@@ -87,16 +87,33 @@ export function similarity(a: string, b: string): number {
 }
 
 /** "클래식급 4월 후반" → { year: 2, month: 4, half: 1, turn: 32 }. 못 읽으면 null */
+/** 주니어급 데뷔전 턴(6월 후반). 그 전 턴은 HUD에 "주니어급 데뷔 이전"으로만 나온다 */
+export const DEBUT_TURN = 12;
+
 export function parseTrainingDate(
   text: string | null | undefined,
   /** 월을 못 읽었을 때 추정에 쓰는 직전 턴 */
   prevTurn?: number | null,
+  /** HUD의 "N턴"(다음 목표까지 남은 턴). 데뷔 이전 턴 계산에 쓴다 */
+  turnsLeft?: number | null,
 ): TrainingDate | null {
   if (!text) return null;
   const t = text.normalize('NFKC').replace(/\s+/g, '');
   if (/파이널|finals?/i.test(t)) {
     const round = /준결승|semi/i.test(t) ? 2 : /결승/.test(t) ? 3 : 1;
     return { year: 4, month: 0, half: 0, turn: 72 + round };
+  }
+  // 실기기: 첫 목표(데뷔전) 전에는 "주니어급 데뷔 이전". 남은 턴 = 데뷔전까지 → 턴 = 12 − 남은 턴
+  if (/데뷔(?:이전|전$|前)/.test(t)) {
+    const turn =
+      turnsLeft != null && turnsLeft >= 0 && turnsLeft < DEBUT_TURN
+        ? DEBUT_TURN - turnsLeft
+        : prevTurn != null && prevTurn < DEBUT_TURN
+          ? prevTurn
+          : null;
+    if (turn == null) return null;
+    const mo = Math.floor((turn - 1) / 2) + 1;
+    return { year: 1, month: mo, half: ((turn - 1) % 2) as 0 | 1, turn };
   }
   const yi = YEAR_LABELS.slice(0, 3).findIndex((y) => t.includes(y));
   const month = /(\d{1,2})월/.exec(t);
@@ -149,6 +166,13 @@ export interface HintText {
 export function parseHintText(text: string | null | undefined): HintText | null {
   if (!text) return null;
   const t = text.normalize('NFKC').replace(/\s+/g, ' ').trim();
+  // 실기기 결과 문구: "힌트 Lv UP: 확실한 발걸음 +1" (이름이 '힌트' 뒤에 온다)
+  const up = /힌트\s*L\s*[vV]\.?\s*U\s*P\s*[:：]?\s*(.+?)\s*(?:\+\s*(\d))?\s*!?$/.exec(t);
+  if (up) {
+    const name = up[1]!.replace(/[『』「」"'“”<>《》[\]]/g, '').trim();
+    if (normalizeText(name).length < 2) return null;
+    return { name, delta: up[2] ? Math.min(5, Math.max(1, Number(up[2]))) : 1 };
+  }
   const at = t.search(/힌트/);
   if (at <= 0) return null;
   const name = t

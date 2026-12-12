@@ -231,6 +231,19 @@ export function buildAll(today: string = todayKst()): {
     items: sk.inherited,
   });
 
+  // ── 육성 시나리오(T15 TRN-01): 손으로 정리한 원본 그대로, 출처는 meta.sources ──
+  const scenarioSrc = source('scenarios.json');
+  emit(
+    'scenarios.json',
+    S.ScenariosFile,
+    {
+      schemaVersion: 1,
+      meta: { sources: scenarioSrc.sources, notes: [scenarioSrc.note] },
+      items: [...scenarioSrc.items].sort((a: any, b: any) => a.order - b.order),
+    },
+    { pretty: true },
+  );
+
   // ── 서포트 성능 ───────────────────────────────────────
   const lbSrc = source('limit-break.json');
   const limitBreak: S.LimitBreakFile = {

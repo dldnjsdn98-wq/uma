@@ -26,6 +26,7 @@ export const DATA_FILES = {
   coursesIndex: { path: 'courses/index.json', schema: S.CoursesIndex },
   krJpOffset: { path: 'kr-jp-offset.json', schema: S.KrJpOffsetModel },
   limitBreak: { path: 'limit-break.json', schema: S.LimitBreakFile },
+  scenarios: { path: 'scenarios.json', schema: S.ScenariosFile },
   manifest: { path: 'manifest.json', schema: S.DataManifest },
   futureIncome: { path: 'future/income.json', schema: S.FutureIncomeFile },
   futureBanners: { path: 'future/banners.json', schema: S.FutureBannersFile },

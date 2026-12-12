@@ -173,6 +173,9 @@ export interface TrainingContext {
   skills?: SkillDictionary | null;
 }
 
+/** 시기를 읽지 못한 HUD 기록의 턴(표시는 '—'). 나중에 시기를 읽은 턴이 오면 그쪽이 최신이 된다 */
+export const UNKNOWN_TURN = 0;
+
 /** 같은 key 자동 기록은 처음 자리에 최신 내용으로(갱신), 사용자 기록은 그대로 */
 export function compactLog(entries: readonly TrainingEntry[]): TrainingEntry[] {
   const pos = new Map<string, number>();
@@ -254,10 +257,10 @@ export function replay(
     if (isAuto(e) && rejected.has(e.key)) continue;
     switch (e.kind) {
       case 'hud': {
-        const date = parseTrainingDate(e.dateText, lastTurn);
-        const turn: number | null = date?.turn ?? lastTurn;
-        if (turn == null) break;
-        lastTurn = turn;
+        const date = parseTrainingDate(e.dateText, lastTurn, e.turnsLeft);
+        // 시기를 못 읽어도(실기기 글꼴·위치 차이) 스탯은 남긴다: 직전 턴, 그것도 없으면 0(시기 모름)
+        const turn: number = date?.turn ?? lastTurn ?? UNKNOWN_TURN;
+        if (turn !== UNKNOWN_TURN) lastTurn = turn;
         const prev = turns.get(turn);
         const stats = STAT_KEYS.map((_, i) => cleanStat(e.stats[i]) ?? prev?.stats[i] ?? null);
         turns.set(turn, {

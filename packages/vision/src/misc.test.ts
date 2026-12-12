@@ -4,7 +4,7 @@ import { cropRect, cropRgba, resampleRegion, resizeRgba, toGray } from './image.
 import { createTesseractOcr, encodeBmp, toResult, type TesseractWorkerLike } from './ocr.ts';
 import { AbortError } from './orb.ts';
 import { findColorBand } from './screen.ts';
-import { barFill, binarizeWhitish } from './text.ts';
+import { barFill, binarizeWhitish, findLightBands } from './text.ts';
 
 describe('groupByPosition', () => {
   it('inlier 순으로 대표를 정하고 35px 미만은 대안으로 묶는다', () => {
@@ -195,5 +195,43 @@ describe('binarizeWhitish', () => {
     const out = binarizeWhitish({ width: 4, height: 1, data: src }, 170, 60, 1);
     const at = (x: number) => out.data[(8 * out.width + 8 + x) * 4]!;
     expect([at(0), at(1), at(2), at(3)]).toEqual([0, 0, 255, 255]);
+  });
+});
+
+describe('findLightBands', () => {
+  const img = (rows: [number, number, number][]) => {
+    const width = 40;
+    const data = new Uint8ClampedArray(width * rows.length * 4);
+    rows.forEach((c, y) => {
+      for (let x = 0; x < width; x++) data.set([...c, 255], (y * width + x) * 4);
+    });
+    return { width, height: rows.length, data };
+  };
+  const dark: [number, number, number] = [60, 50, 70];
+  const cream: [number, number, number] = [250, 246, 235];
+  const green: [number, number, number] = [120, 220, 90];
+
+  it('밝고 채도 낮은 띠만 찾고, 두 줄 이하 끊김은 잇는다', () => {
+    const rows = [
+      ...Array(5).fill(dark),
+      ...Array(6).fill(cream),
+      dark,
+      dark,
+      ...Array(4).fill(cream),
+      ...Array(5).fill(dark),
+      ...Array(8).fill(green),
+      ...Array(3).fill(dark),
+      ...Array(10).fill(cream),
+    ];
+    expect(findLightBands(img(rows))).toEqual([
+      { y: 5, height: 12 },
+      { y: 33, height: 10 },
+    ]);
+  });
+
+  it('minHeight보다 낮은 띠는 버린다', () => {
+    const rows = [...Array(3).fill(dark), ...Array(3).fill(cream), ...Array(3).fill(dark)];
+    expect(findLightBands(img(rows))).toEqual([]);
+    expect(findLightBands(img(rows), { minHeight: 2 })).toEqual([{ y: 3, height: 3 }]);
   });
 });
