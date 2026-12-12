@@ -14,6 +14,7 @@ import {
   type NormRect,
   type RecognitionEvent,
   type ScreenKind,
+  type SupportName,
 } from '@uma/capture';
 import { createDataClient, fetchFromBaseUrl, isVisible } from '@uma/data';
 import type { ServerDates } from '@uma/schema/data';
@@ -39,7 +40,7 @@ import { liveStore } from './live-store.ts';
 import { frameLogLine, toFrameDiag, type AndroidGameArea, type FrameDiag } from '@uma/capture';
 import { ownership } from '@uma/feature-collection/selectors';
 import { includeUnreleased } from '@uma/feature-shell/selectors';
-import { catalog } from './catalog.ts';
+import { catalog, loadCatalog } from './catalog.ts';
 import { m } from './messages.ts';
 
 const log = createLogger('imports.live');
@@ -174,6 +175,23 @@ let lastPreviewAt = -Infinity;
 /** startLive 호출 순번(겹친 호출 중 마지막 것만 산다) */
 let generation = 0;
 
+/**
+ * 서포트 상세 카드명 OCR 교차 확인(CAP-04)용 SSR 이름·칭호. 한국어 칭호가 없는(일본어뿐인) 카드는 칭호 없이.
+ * 도감을 못 읽으면 빈 목록(그림 대조 + 돌파만).
+ */
+async function supportNameList(): Promise<SupportName[]> {
+  await loadCatalog();
+  const view = catalog.value?.view;
+  if (!view) return [];
+  return view.supports
+    .filter((s) => s.rarity === 3)
+    .map((s) => ({
+      id: s.id,
+      name: s.display.name,
+      title: /[가-힣]/.test(s.display.title) ? s.display.title : null,
+    }));
+}
+
 /** 새 소스로 인식을 시작한다(기존 세션은 끝낸다) */
 export async function startLive(source: FrameSource): Promise<void> {
   stopLive(); // 이전 세션을 끝내고 순번을 올린다
@@ -182,7 +200,7 @@ export async function startLive(source: FrameSource): Promise<void> {
   const assetBase = absoluteAssetBase(ASSET_BASE);
   const registry = createRecognizerRegistry();
   registerDefaultRecognizers(registry);
-  const names = await factorDictionary();
+  const [names, supportNames] = await Promise.all([factorDictionary(), supportNameList()]);
   if (gen !== generation) {
     // 사전을 읽는 사이 다른 소스로 다시 시작했다: 이 소스는 버린다
     source.stop();
@@ -194,7 +212,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     profiles: screenProfiles(),
     registry,
     ocr: ocrEngine(assetBase),
-    recognizer: { factorNames: names },
+    recognizer: { factorNames: names, supportNames },
     sampler: { fps: 3 },
     manualArea: () => manualArea.value,
     diagnostics: () => diagEnabled.value,
