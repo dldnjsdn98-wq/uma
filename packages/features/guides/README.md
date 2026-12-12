@@ -52,6 +52,8 @@ guideTargetsFor(guides, goal, { profile }); // 같은 계산의 순수 함수(go
 - `prioritySource: 'lists'`면 공략에 우선순위가 없어 필수 → 추천 → 조건부 순서로 만든 값이다.
 - 목표를 바꾼 직후·목표 계산 중·공략을 처음 읽는 동안은 null이다.
 
+시나리오 기믹(GDE-04): `scenarioGimmicks`(모든 기믹, 처음 읽는 동안 null), 순수 함수 `gimmicksFor(items, scenarioId)`(시점 순), `activeGimmicks(items, { scenarioId, turn, screen })`(지금 해당 기믹, 시나리오를 모르면 빈 목록), `turnLabel`·`timingLabel`·`isGimmickStale`. 육성 도우미(T15)는 `activeGimmicks(scenarioGimmicks.value ?? [], …)`로 쓴다(순수 함수는 `@uma/domain/guides`).
+
 ## 직접 작성한 공략
 
 | 파일                                                 | 내용                                                                                                                                                                                                 |
@@ -150,6 +152,39 @@ guideTargetsFor(guides, goal, { profile }); // 같은 계산의 순수 함수(go
 - 특정 스킬이 아닌 묶음("초반 가속", "힐 스킬")은 분류 참조로 쓴다: `{ "id": null, "name": "초반 가속", "category": "early-accel" }`, `{ "id": null, "name": "힐 스킬", "category": "heal" }`. 우선순위에서 목표 프로필의 스킬 분류로 펼쳐진다(분류마다 적합한 상위 3개, 프로필 순서). 초반 가속 = 가속 스킬 중 발동 구간이 초반(0~1/6)과 겹치는 것, 힐 = 회복 스킬. 필수에 넣어도 목표 필수에는 들어가지 않는다.
 - 스킬 id는 `packages/data/generated/skills/index.json`이나 앱의 스킬 도감에서 찾는다. 이름만 알면 `"id": null`로 둔다(표시만 되고 우선순위 id 목록에서는 빠짐).
 - schemaVersion 2 파일은 그대로 읽힌다(목표 값이 비어 있는 v3로 바뀜). 새 파일은 3으로 쓴다.
+
+## 시나리오 기믹 공략 (GDE-04)
+
+시나리오 고유 기믹(무인도의 시설, 대풍식제의 요리, 메카의 튜닝 등)의 추천 선택을 데이터로 둔다. 문단 설명은 쓰지 않는다.
+공략 화면 "시나리오" 탭에서 시점 순으로 보이고, 육성 도우미(TRN-08, T15)는 기믹 시점에만 카드 하나로 띄운다.
+
+### 등록하기
+
+`tools/build-data/sources/scenario-gimmicks.json`에 항목을 넣고 `pnpm build:data`를 돌린다(생성: `guides/scenario-gimmicks.json`).
+
+```jsonc
+{
+  "items": [
+    {
+      "id": "facility-first", // 시나리오 안에서 고유한 슬러그
+      "scenarioId": "mujinto", // TRN-01 시나리오 목록(scenarios.json)의 id
+      "name": "첫 시설 선택", // 기믹 이름(게임 표기, 40자 이내)
+      "timing": { "kind": "turns", "from": 13, "to": 13 }, // 육성 턴 번호 범위(포함)
+      // 또는 화면으로 나오는 기믹: { "kind": "screen", "screen": "mujinto-facility" }
+      "choices": ["트레이닝 시설", "휴식 시설"], // 추천 선택 1~3개(앞이 우선)
+      "reason": "초반 스피드 훈련 효율이 가장 높다", // 이유 한 줄(80자 이내, ⓘ 툴팁)
+      "source": "https://…", // 요약한 원문 링크
+      "checkedAt": "2026-12-12", // 확인한 날(KST)
+    },
+  ],
+}
+```
+
+- **턴 번호**: 1~72 = 주니어·클래식·시니어 × 12개월 × 전반·후반((년−1)·24 + (월−1)·2 + 반 + 1, 전반 0·후반 1), 73~ = 파이널즈. 예: 클래식 7월 전반 = 37. HUD의 "남은 턴"은 다음 목표까지라 쓰지 않는다.
+- **화면 기믹**: `screen` 이름은 화면 인식(T15)과 맞춘다. 인식이 없는 동안은 공략 화면에서만 보인다.
+- **원문 문장을 옮기지 않는다.** 항목으로 요약하고 `source`를 단다. 시점이 확실하지 않은 기믹은 넣지 않는다.
+- **확인 필요**: `checkedAt`이 120일보다 오래됐거나(`GIMMICK_STALE_DAYS`) 그 뒤 한국 서버 패치가 있으면 화면에 "확인 필요"가 붙는다. 다시 확인하면 날짜를 고친다.
+- 출시되지 않은 시나리오(DOM-08)의 기믹은 화면에 보이지 않는다.
 
 ## 파일
 

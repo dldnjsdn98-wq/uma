@@ -4,7 +4,8 @@
  */
 import { computed } from '@preact/signals';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
-import { guidesLoaded, requestGuides } from './data.ts';
+import type { ScenarioGimmick } from '@uma/schema/data';
+import { gimmicksLoaded, guidesLoaded, requestGimmicks, requestGuides } from './data.ts';
 import { guideTargetsFor } from '@uma/domain/guides';
 
 // 순수 계산은 domain/guides에 있다(목표 기능이 이 패키지를 import하지 않고 쓰도록). 여기서는 다시 내보내기만 한다
@@ -29,4 +30,27 @@ export const activeGuideTargets = computed(() => {
   if (!list) requestGuides();
   // 목표 프로필로 분류 참조("초반 가속"·"힐 스킬")를 실제 스킬로 펼친다
   return list ? guideTargetsFor(list, profile.goal, { profile }) : null;
+});
+
+// ─── 시나리오 기믹 공략(GDE-04) ─────────────────────────
+// 순수 판정은 domain/guides(육성 도우미 T15도 같은 함수를 쓴다)
+export {
+  activeGimmicks,
+  gimmicksFor,
+  isGimmickStale,
+  timingLabel,
+  turnLabel,
+  GIMMICK_STALE_DAYS,
+  type GimmickMoment,
+} from '@uma/domain/guides';
+
+/**
+ * 모든 시나리오 기믹 공략(처음 읽을 때 불러온다, 그 전과 실패 시 null).
+ * 시나리오별 목록 = `gimmicksFor(scenarioGimmicks.value ?? [], scenarioId)`,
+ * 지금 해당 기믹 = `activeGimmicks(scenarioGimmicks.value ?? [], { scenarioId, turn, screen })`.
+ */
+export const scenarioGimmicks = computed<readonly ScenarioGimmick[] | null>(() => {
+  const list = gimmicksLoaded.value;
+  if (!list) requestGimmicks();
+  return list;
 });

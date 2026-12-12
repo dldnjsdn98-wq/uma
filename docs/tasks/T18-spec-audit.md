@@ -102,7 +102,7 @@
 | GDE-01 | 공략 목록 | guides/GuidesPage | ✅ | |
 | GDE-02 | 공략 상세 | guides/GuideDrawer | ✅ | |
 | GDE-03 | 주자 프로필 전환 | guides/actions, deck/actions | ✅ | 목표 전환으로 대체. 덱이 비면 첫 본육성 프리셋 적용(미보유는 첫 장만 대여 칸): `deck.designFor`의 `mainDeck` 제안(T08 후속) |
-| GDE-04 | 시나리오 기믹 공략 | (계획) guides | ⛔ | 2026-12-12 추가. T08: 형식·공략 탭, 무인도 견본 |
+| GDE-04 | 시나리오 기믹 공략 | guides(selectors), domain/guides(gimmicks) | 🟡 | 형식(`ScenarioGimmicksFile`)·판정(`gimmicksFor`·`activeGimmicks`)·selector(`scenarioGimmicks`)·작성법 완료. 공략 "시나리오" 탭은 T15 시나리오 목록 병합 뒤, 무인도 견본 데이터는 출처 확보 뒤(이 환경에서 공식 도움말·나무위키 접근 불가) |
 | SKL-01 | 대회·주자 설정 | skills/RacePanel | ✅ | |
 | SKL-02 | 스킬 목록 | skills/SkillsPage, domain/conditions | ✅ | |
 | SKL-03 | 북마크 / 필수 지정 | skills/store, marks | ✅ | 목표별 분리: 필수 = 목표의 adjustments.required(intent `goal.setSkillRequired`), 북마크 = 목표별(copy-on-write). 목표 없으면 기본 세트 — T05 후속 |
