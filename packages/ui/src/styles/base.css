@@ -32,6 +32,21 @@ p {
   margin: 0;
 }
 
+/*
+ * 링크(외부 원문·출처): 강조색은 황동 하나라(05 5.1) 링크에 따로 색을 두지 않는다.
+ * 글자는 본문 색, 밑줄은 레일 색 → 가리키면 글자 색으로. 브라우저 기본 파란색·보라색을 쓰지 않는다.
+ */
+a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--uma-line-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+a:hover {
+  text-decoration-color: currentColor;
+}
+
 button,
 input,
 select,
