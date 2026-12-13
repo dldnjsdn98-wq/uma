@@ -29,6 +29,7 @@ import {
   EMPTY_DECK,
   entryFromRecognition,
   isNewRun,
+  NEW_RUN_FRAMES,
   hintsForBudget,
   latestTurn,
   nextSeq,
@@ -179,6 +180,7 @@ export function append(body: TrainingEntryBody, key?: string): void {
 
 /** 새 세션(덱을 주면 사용자 지정 덱으로 시작) */
 export async function startSession(deck?: Partial<TrainingDeck>): Promise<void> {
+  rolledFrom.value = null;
   await persistNow();
   const id = createId('trn');
   batch(() => {
@@ -192,6 +194,7 @@ export async function startSession(deck?: Partial<TrainingDeck>): Promise<void> 
 }
 
 export async function openSession(id: string): Promise<void> {
+  rolledFrom.value = null;
   await persistNow();
   const rec = records.value.find((r) => r.id === id) ?? (await sessions().get(id));
   if (!rec) {
@@ -207,6 +210,7 @@ export async function openSession(id: string): Promise<void> {
 }
 
 export async function closeSession(): Promise<void> {
+  rolledFrom.value = null;
   await persistNow();
   stopLive();
   batch(() => {
@@ -314,6 +318,19 @@ const isTrainingKind = (k: string) => k.startsWith('training-') || k === 'skill-
 let generation = 0;
 /** 새 육성을 감지해 새 세션을 여는 중(그동안 들어온 기록은 그 뒤에) */
 let rollover: Promise<void> | null = null;
+let newRunHits = 0;
+/** 새 육성으로 자동으로 넘어갔을 때 그 전 세션 id([되돌리기]용). 사용자가 다른 세션을 열면 지운다 */
+export const rolledFrom = signal<string | null>(null);
+
+/** 자동 새 육성 되돌리기: 이전 세션을 다시 열고 방금 만든 세션은 지운다 */
+export async function undoRollover(): Promise<void> {
+  const prev = rolledFrom.value;
+  const cur = activeId.value;
+  rolledFrom.value = null;
+  if (!prev) return;
+  await openSession(prev);
+  if (cur && cur !== prev) await removeSession(cur);
+}
 
 /** 소스로 인식을 시작한다(진행 중 세션이 없으면 새로 만든다) */
 export async function startLive(source: FrameSource): Promise<void> {
@@ -352,14 +369,24 @@ export async function startLive(source: FrameSource): Promise<void> {
         void rollover.then(() => append(x.body, `${conn}:${x.key}`));
         return;
       }
-      // 턴이 되돌아가거나 스탯 합이 크게 줄면 새 육성: 새 세션으로(덱은 비운 채)
-      if (x.body.kind === 'hud' && isNewRun(state.value, x.body)) {
-        if (diagOn.value) debugLog('UmaCapture session new-run');
-        rollover = startSession().then(() => {
-          rollover = null;
-          append(x.body, `${conn}:${x.key}`);
-        });
-        return;
+      // 새 육성: 턴 되돌아감 + 스탯 합 감소가 연속 HUD NEW_RUN_FRAMES번 맞을 때만 새 세션으로(덱은 비운 채).
+      // 그 전까지 의심 HUD는 적지 않는다. 이전 세션은 지우지 않고 남겨 [되돌리기]로 돌아갈 수 있다
+      if (x.body.kind === 'hud') {
+        if (isNewRun(state.value, x.body)) {
+          newRunHits++;
+          if (diagOn.value) debugLog(`UmaCapture session new-run? ${newRunHits}/${NEW_RUN_FRAMES}`);
+          if (newRunHits < NEW_RUN_FRAMES) return;
+          newRunHits = 0;
+          const prev = activeId.value;
+          if (diagOn.value) debugLog('UmaCapture session new-run');
+          rollover = startSession().then(() => {
+            rollover = null;
+            rolledFrom.value = prev;
+            append(x.body, `${conn}:${x.key}`);
+          });
+          return;
+        }
+        newRunHits = 0;
       }
       append(x.body, `${conn}:${x.key}`);
       if (diagOn.value) {

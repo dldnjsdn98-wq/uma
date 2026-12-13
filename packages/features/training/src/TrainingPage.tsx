@@ -89,6 +89,8 @@ import {
   stopLive,
   toggleOverlay,
   editDeck,
+  rolledFrom,
+  undoRollover,
 } from './state.ts';
 import './training.css';
 
@@ -241,6 +243,16 @@ function LiveBar({ onVideo, canCapture }: { onVideo: () => void; canCapture: boo
         <Badge tone="warn" icon="warning">
           {m.live.ended}
         </Badge>
+      )}
+      {rolledFrom.value && (
+        <span class="training-bar__switch" role="status">
+          <Badge tone="accent" icon="info">
+            {m.live.newRun}
+          </Badge>
+          <Button size="sm" variant="ghost" onClick={() => void undoRollover()}>
+            {m.live.undoNewRun}
+          </Button>
+        </span>
       )}
       <span class="training-spacer" />
       {on && (

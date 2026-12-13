@@ -798,9 +798,15 @@ describe('isNewRun(새 육성 감지)', () => {
     expect(isNewRun(prev, body('주니어급 데뷔 이전', [90, 80, 85, 70, 80], 11))).toBe(true);
   });
 
-  it('스탯 합이 크게 줄면 새 육성, 한 칸 잘못 읽은 정도는 아니다', () => {
-    expect(isNewRun(prev, body('', [90, 80, 85, 70, 80]))).toBe(true);
+  it('근거 하나로는 아니다: 스탯 합만 줄거나, 턴만 되돌아가면(실기기 APK 109 가짜 new-run)', () => {
+    expect(isNewRun(prev, body('', [90, 80, 85, 70, 80]))).toBe(false);
     expect(isNewRun(prev, body('', [140, 141, 1, 83, 143]))).toBe(false);
+    expect(isNewRun(prev, body('주니어급 데뷔 이전', [140, 141, 121, 83, 143], 11))).toBe(false);
+  });
+
+  it('트레이닝 화면의 남은 턴 0은 턴을 정하지 않는다(턴 12로 뛰지 않음)', () => {
+    expect(parseTrainingDate('주니어급 데뷔 이전', null, 0)).toBeNull();
+    expect(parseTrainingDate('주니어급 데뷔 이전', 5, 0)?.turn).toBe(5);
   });
 
   it('같은 육성의 다음 턴·기록이 없을 때는 아니다', () => {
@@ -822,5 +828,27 @@ describe('스탯 자릿수 잃은 OCR', () => {
     );
     expect(s.turns.at(-1)!.stats).toEqual([140, 141, 113, 83, 143]);
     expect(s.turns[0]!.stats[2]).toBe(113);
+  });
+});
+
+describe('스킬 Pt 오독', () => {
+  it('직전 값의 절반 아래는 한 번은 오독(직전 값), 다음 HUD에서도 같으면 받아들인다', () => {
+    const one = replay(
+      [
+        hud('h1', '주니어급 7월 전반', [100, 100, 100, 100, 100], { skillPt: 190 }),
+        hud('h2', '주니어급 7월 후반', [100, 100, 100, 100, 100], { skillPt: 6 }),
+      ],
+      ctx,
+    );
+    expect(one.turns.at(-1)!.skillPt).toBe(190);
+    const twice = replay(
+      [
+        hud('h1', '주니어급 7월 전반', [100, 100, 100, 100, 100], { skillPt: 190 }),
+        hud('h2', '주니어급 7월 후반', [100, 100, 100, 100, 100], { skillPt: 40 }),
+        hud('h3', '주니어급 8월 전반', [100, 100, 100, 100, 100], { skillPt: 42 }),
+      ],
+      ctx,
+    );
+    expect(twice.turns.map((t) => t.skillPt)).toEqual([190, 190, 42]);
   });
 });
