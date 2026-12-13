@@ -37,7 +37,9 @@ import { bannerOdds, estimatedTip, incomeBefore, type FutureData, type PlanView 
 import { futureOverridesStore, type FutureOverride, type FuturePlan } from './store.ts';
 import { DateField, FieldGrid, NumberField } from './fields.tsx';
 
-const days = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 86_400_000);
+/** a − b(일). 진행 중 픽업은 기준일 전에 시작하므로 그래프·레일 위치는 0에서 자른다 */
+const days = (a: string, b: string) =>
+  Math.max(0, Math.round((Date.parse(a) - Date.parse(b)) / 86_400_000));
 
 export function PlanTab({
   data,
@@ -147,7 +149,11 @@ export function PlanTab({
                   <span class="future-cell" data-testid="future-banner-row">
                     <strong>{b.name}</strong>
                     <span class="future-badges">
-                      <Badge>{m.plan.dDay(-p.daysUntil)}</Badge>
+                      {p.daysUntil > 0 ? (
+                        <Badge tone="ok">{m.plan.ongoing(b.end)}</Badge>
+                      ) : (
+                        <Badge>{m.plan.dDay(-p.daysUntil)}</Badge>
+                      )}
                       {b.estimated && (
                         <Badge tone="warn" icon="info" title={estimatedTip(bannerDates.get(b.id))}>
                           {m.badge.estimated}
