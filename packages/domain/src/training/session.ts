@@ -59,7 +59,14 @@ export type TrainingEntryBody =
     }
   | { kind: 'event'; title: string | null; choices: readonly string[] }
   | { kind: 'hint'; text: string | null }
-  | { kind: 'skill-seen'; name: string | null; hintLv: number | null; cost: number | null }
+  | {
+      kind: 'skill-seen';
+      name: string | null;
+      hintLv: number | null;
+      cost: number | null;
+      /** 습득 화면에서 '획득'으로 보였는지(모르면 생략) */
+      acquired?: boolean | null;
+    }
   | { kind: 'deck-seen'; deck: Partial<TrainingDeck> }
   | ({ kind: 'factor' } & FactorRead)
   // ── 사용자 ──
@@ -74,6 +81,10 @@ export type TrainingEntryBody =
   | { kind: 'assign-event'; target: string; eventId: string | null }
   /** 힌트 기록의 스킬을 고침 */
   | { kind: 'assign-hint'; target: string; skillId: string | null }
+  /** 스킬 획득 직접 체크·해제(null = 직접 값을 지우고 인식 값으로) */
+  | { kind: 'set-acquired'; skillId: string; acquired: boolean | null }
+  /** 부모 칸(0·1)에 인자 평가 개체를 연결(null = 연결 끊기). 연결이 있을 때만 흰 인자를 보인다 */
+  | { kind: 'link-parent'; slot: 0 | 1; individualId: string | null }
   /** 그 턴의 값 고치기(빈 칸은 그대로) */
   | {
       kind: 'set-turn';
@@ -166,6 +177,16 @@ export interface TrainingState {
   /** 무시한(거절한) 자동 기록 key */
   rejected: string[];
   ended: boolean;
+  /** 스킬 id → 획득(직접 체크가 인식보다 우선) */
+  acquired: Record<string, AcquiredState>;
+  /** 부모 칸 → 연결한 인자 평가 개체 id(사용자가 직접 연결했을 때만) */
+  parentLinks: [string | null, string | null];
+}
+
+export interface AcquiredState {
+  acquired: boolean;
+  /** 사용자가 직접 체크·해제함 */
+  manual: boolean;
 }
 
 export interface TrainingContext {
@@ -237,6 +258,8 @@ export function replay(
   let current: CurrentEvent | null = null;
   let ended = false;
   let lastTurn: number | null = null;
+  const acquired = new Map<string, AcquiredState>();
+  const parentLinks: [string | null, string | null] = [null, null];
   const lastStats: (number | null)[] = [null, null, null, null, null];
   let lastPt: number | null = null;
   let ptPending: number | null = null;
@@ -398,6 +421,11 @@ export function replay(
       }
       case 'skill-seen': {
         lastHint = null;
+        if (e.name && e.acquired != null) {
+          const a = ctx.skills?.match(e.name);
+          if (a && !a.ambiguous && !acquired.get(a.skill.id)?.manual)
+            acquired.set(a.skill.id, { acquired: e.acquired, manual: false });
+        }
         if (!e.name || e.hintLv == null) break;
         const m = ctx.skills?.match(e.name);
         if (!m) {
@@ -409,6 +437,13 @@ export function replay(
         h.uncertain = m.ambiguous || m.score < 0.85;
         break;
       }
+      case 'set-acquired':
+        if (e.acquired == null) acquired.delete(e.skillId);
+        else acquired.set(e.skillId, { acquired: e.acquired, manual: true });
+        break;
+      case 'link-parent':
+        if (e.slot === 0 || e.slot === 1) parentLinks[e.slot] = e.individualId;
+        break;
       case 'set-hint': {
         const h = hint(e.skillId);
         h.hintLv = Math.min(5, Math.max(0, Math.round(e.hintLv)));
@@ -449,6 +484,8 @@ export function replay(
     unresolved: unresolved.filter((u) => !rejected.has(u.key)),
     rejected: [...rejected],
     ended,
+    acquired: Object.fromEntries(acquired),
+    parentLinks,
   };
 }
 

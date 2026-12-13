@@ -14,6 +14,8 @@ import type { TrainingEvent, TrainingEventsFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
 import feature from './index.ts';
 import {
+  deckSlotViews,
+  overlayDeck,
   describeChoice,
   isOverlaySnapshot,
   matchDiag,
@@ -286,5 +288,96 @@ describe('진단 한 줄(숫자·id만)', () => {
       'UmaCapture match event id=n conf=n cands=0',
     );
     expect(matchDiag({ kind: 'end' }, ctx)).toBeNull();
+  });
+});
+
+describe('덱 카드·인자별 스킬(TRN-09)', () => {
+  const sk = buildSkillDictionary([
+    { id: '200762', name: '외장 탱크', cost: 180 },
+    { id: '200012', name: '좋은 출발', cost: 120 },
+  ]);
+  const st = replay(
+    [
+      ...log,
+      E('m:a', { kind: 'set-acquired', skillId: '200012', acquired: true }),
+      E('m:p', { kind: 'link-parent', slot: 0, individualId: 'ind-1' }),
+      E('deck2', { kind: 'deck', deck: { parents: ['100201', '100301'] } }),
+    ],
+    { events: index, skills: sk },
+  );
+  const slots = deckSlotViews({
+    state: st,
+    card: () => ({ skills: { unique: [], innate: ['200012'], awakening: [], event: [] } }),
+    support: () => ({ hintSkills: ['200012', '200762'], eventSkills: [] }),
+    individual: (id) =>
+      id === 'ind-1' ? [{ name: '외장 탱크', stars: 3, category: 'skill' }] : undefined,
+    skills: sk,
+    profile,
+  });
+
+  it('칸 9개, 목표 스킬 먼저, 힌트 Lv·획득', () => {
+    expect(slots.map((x) => x.ref.kind)).toEqual([
+      'trainee',
+      ...Array(6).fill('support'),
+      'parent',
+      'parent',
+    ]);
+    const sup = slots[1]!.rows!;
+    expect(sup.map((r) => [r.name, r.hintLv, r.acquired, r.important])).toEqual([
+      ['외장 탱크', 1, false, true],
+      ['좋은 출발', 0, true, false],
+    ]);
+  });
+
+  it('부모: 연결한 칸만 흰 인자, 연결 없으면 null(인자 정보 없음)', () => {
+    expect(slots[7]!.rows!.map((r) => [r.name, r.stars])).toEqual([['외장 탱크', 3]]);
+    expect(slots[8]!.rows).toBeNull();
+    expect(slots[7]!.linked).toBe('ind-1');
+  });
+
+  it('부모: 연결한 개체가 지워졌으면 연결 없음(다시 고를 수 있게)', () => {
+    const gone = deckSlotViews({
+      state: st,
+      card: () => undefined,
+      support: () => undefined,
+      individual: () => undefined,
+      skills: sk,
+      profile,
+    });
+    expect(gone[7]).toMatchObject({ rows: null, linked: null });
+  });
+
+  it('오버레이: 빈 칸은 빼고 이름·스킬만', () => {
+    const d = overlayDeck(slots, { card: (id) => `카드${id}`, support: (id) => `서포트${id}` });
+    expect(d.map((x) => [x.kind, x.label])).toEqual([
+      ['trainee', '카드100101'],
+      ['support', '서포트30001'],
+      ['parent', '카드100201'],
+      ['parent', '카드100301'],
+    ]);
+    expect(d[3]!.skills).toBeNull();
+    render(
+      <OverlayView
+        snap={{
+          ...overlaySnapshot({
+            state: st,
+            live: 'on',
+            eventOnScreen: false,
+            events: index,
+            skills: sk,
+            profile,
+            names: null,
+            attribution: null,
+          }),
+          deck: d,
+        }}
+        clickThrough={false}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '서포트30001' }));
+    expect(screen.getByText('좋은 출발')).toBeTruthy();
+    expect(screen.getByText(m.deckSkills.acquired)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '카드100301' }));
+    expect(screen.getByText(m.deckSkills.noFactors)).toBeTruthy();
   });
 });
