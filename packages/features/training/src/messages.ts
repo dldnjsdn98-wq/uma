@@ -27,6 +27,8 @@ export const m = {
     kind === 'android' ? '버블을 길게 눌러 끄기' : '육성 화면에서 끄기',
   empty: '진행 중인 육성이 없어요',
   live: {
+    newRun: '새 육성으로 넘어갔어요',
+    undoNewRun: '되돌리기',
     on: '인식 중',
     paused: '일시 정지',
     off: '연결 안 됨',

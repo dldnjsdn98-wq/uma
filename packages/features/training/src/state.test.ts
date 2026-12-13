@@ -248,3 +248,47 @@ describe('실시간 연결', () => {
     S.stopLive();
   });
 });
+
+describe('새 육성 자동 감지(실기기 APK 108·109)', () => {
+  const hudEvent = (key: string, dateText: string, stats: number[], turnsLeft: number) => ({
+    type: 'training-hud',
+    at: 0,
+    key,
+    dateText,
+    turnsLeft,
+    stats,
+    skillPt: 100,
+    moodText: null,
+    energy: 80,
+  });
+
+  it('근거가 두 HUD 연속일 때만 새 세션, [되돌리기]로 이전 세션', async () => {
+    await S.startSession({ trainee: '100101' });
+    const first = S.activeId.value!;
+    await S.startLive({
+      kind: 'video',
+      label: 'v',
+      frames: async function* () {},
+      stop: () => {},
+    } as never);
+    const onEvent = pipelineOpts.at(-1)!.onEvent as (e: unknown) => void;
+    onEvent(hudEvent('h1', '주니어급 9월 전반', [140, 141, 121, 83, 143], 4));
+    expect(S.state.value.turns.at(-1)!.turn).toBe(17);
+    // 트레이닝 화면 오독(남은 턴 0): 근거가 하나뿐 → 넘어가지 않음
+    onEvent(hudEvent('h2', '주니어급 데뷔 이전', [140, 141, 121, 83, 143], 0));
+    expect(S.activeId.value).toBe(first);
+    // 새 육성 HUD 한 번: 아직(적지도 않음)
+    onEvent(hudEvent('h3', '주니어급 데뷔 이전', [90, 80, 85, 70, 80], 11));
+    expect(S.activeId.value).toBe(first);
+    expect(S.state.value.turns.at(-1)!.turn).toBe(17);
+    // 두 번째: 새 세션
+    onEvent(hudEvent('h4', '주니어급 데뷔 이전', [90, 80, 85, 70, 80], 10));
+    await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+    expect(S.rolledFrom.value).toBe(first);
+    await S.undoRollover();
+    expect(S.activeId.value).toBe(first);
+    expect(S.rolledFrom.value).toBeNull();
+    expect(S.state.value.turns.at(-1)!.turn).toBe(17);
+    S.stopLive();
+  });
+});

@@ -118,7 +118,8 @@ export function parseTrainingDate(
   // 실기기: 첫 목표(데뷔전) 전에는 "주니어급 데뷔 이전". 남은 턴 = 데뷔전까지 → 턴 = 12 − 남은 턴
   if (/데뷔(?:이전|전$|前)/.test(t)) {
     const turn =
-      turnsLeft != null && turnsLeft >= 0 && turnsLeft < DEBUT_TURN
+      // 0은 쓰지 않는다(실기기 APK 109: 트레이닝 화면에서 남은 턴이 0으로 읽혀 턴 12로 뛰었다)
+      turnsLeft != null && turnsLeft >= 1 && turnsLeft < DEBUT_TURN
         ? DEBUT_TURN - turnsLeft
         : prevTurn != null && prevTurn < DEBUT_TURN
           ? prevTurn

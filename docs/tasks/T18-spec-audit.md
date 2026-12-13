@@ -141,7 +141,7 @@
 | FUT-07 | 시나리오 비교 | ScenarioTab | ✅ | |
 | FUT-08 | 저장·내보내기 | future csv, backup slice | ✅ | 시트 CSV 가져오기는 파이프라인(T14 결정) |
 | TRN-01 | 세션 시작 | training/DeckDialog·sources, deck·planner selectors, capture/recognizers/training | ⏳ | 덱(본육성·인자작)·가계도 육성 단계에서 불러오기 완료(T15 후속, deck·planner 공개 selector 추가). 자동 인식은 실기기 대기(docs/07) 시작 화면 판별은 실기기 탐침 색 필요(진단 줄 추가, 107). |
-| TRN-02 | 진행 상황 | domain/training, TrainingPage | ⏳ | 합성 정확도만. 실기기(APK 106 태블릿) 결과 반영: "데뷔 이전" 시기·못 읽은 HUD도 스탯 표시, 체력 글자 우선(T15 후속). 재확인 대기(docs/07) 107 반영: 남은 턴(평가회 칸 구분)·체력 글자·의욕 '최상'. 108 반영: 새 육성이면 새 세션, 스탯 자릿수 손실 거름, 의욕 양호. |
+| TRN-02 | 진행 상황 | domain/training, TrainingPage | ⏳ | 합성 정확도만. 실기기(APK 106 태블릿) 결과 반영: "데뷔 이전" 시기·못 읽은 HUD도 스탯 표시, 체력 글자 우선(T15 후속). 재확인 대기(docs/07) 107 반영: 남은 턴(평가회 칸 구분)·체력 글자·의욕 '최상'. 108 반영: 새 육성이면 새 세션, 스탯 자릿수 손실 거름, 의욕 양호. 109 반영: 가짜 새 육성 막기(두 근거·연속·되돌리기), 스킬 Pt 오독 거름. |
 | TRN-03 | 스킬 힌트 추적 | TrainingPage 힌트, skillBudget.importCandidates, domain/budget autoCost | ⏳ | 실기기 확인 대기. 이벤트 결과 대화창 "힌트 Lv UP"도 읽음(T15 후속). 스킬·힌트 화면 판별은 실기기 프레임 필요. 힌트 표 필요 Pt를 domain/budget(`autoCost`·`hintCost`) 한 곳으로 합침(T15 후속): 구입장과 같은 입력이면 같은 SP(단위 테스트, 상태 할인 0·4·10) 107 반영: 같은 결과 창 중복 힌트 한 번. 108 반영: 선택지 있던 이벤트의 결과 창 힌트도 읽음. |
 | TRN-04 | 서포트 이벤트 잔여 | domain/training/events, T01b 데이터 | ⏳ | 선택지 단추를 밝은 띠로 찾음(태블릿 choices=0 수정, T15 후속). 덱 미설정 시 전체 제목 대조는 후속. 실기기 재확인 대기(docs/07) 107 반영: 덱이 비어도 공통 대조, 제목 색인으로 덱 밖 카드 이벤트 대조. |
 | TRN-05 | 표시 방식 | apps/desktop overlay, training/Overlay | ⏳ | 실기기 확인 대기(docs/07 PC #6) |
