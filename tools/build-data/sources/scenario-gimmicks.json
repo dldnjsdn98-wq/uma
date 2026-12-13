@@ -1,0 +1,241 @@
+{
+  "items": [
+    {
+      "id": "with-partner",
+      "scenarioId": "larc",
+      "name": "With 이벤트 파트너 선택",
+      "timing": {
+        "kind": "turns",
+        "from": 25,
+        "to": 25
+      },
+      "choices": [
+        "엘 콘도르 파사"
+      ],
+      "reason": "고민되면 엘콘. 다른 후보는 도주용 등 쓰임이 좁다",
+      "source": "https://uma.inven.co.kr/dataninfo/guide/?bidx=301688",
+      "checkedAt": "2026-12-14"
+    },
+    {
+      "id": "classic-camp-rest",
+      "scenarioId": "larc",
+      "name": "합숙 전 체력 채우기",
+      "timing": {
+        "kind": "turns",
+        "from": 35,
+        "to": 36
+      },
+      "choices": [
+        "사타케 메이와 외출",
+        "휴식"
+      ],
+      "reason": "원정 첫 턴 휴식은 스탯·적성 포인트 손해가 크다",
+      "source": "https://uma.inven.co.kr/dataninfo/guide/?bidx=301688",
+      "checkedAt": "2026-12-14"
+    },
+    {
+      "id": "classic-camp-skillpt",
+      "scenarioId": "larc",
+      "name": "원정 첫 턴 적성 올리기",
+      "timing": {
+        "kind": "turns",
+        "from": 37,
+        "to": 37
+      },
+      "choices": [
+        "스킬 Pt 보너스 적성 Lv.3"
+      ],
+      "reason": "원정에서 돌아와도 남는 효과. 600pt를 미리 모아 둔다",
+      "source": "https://uma.inven.co.kr/dataninfo/guide/?bidx=301688",
+      "checkedAt": "2026-12-14"
+    },
+    {
+      "id": "classic-mental",
+      "scenarioId": "larc",
+      "name": "니엘상 뒤 적성",
+      "timing": {
+        "kind": "turns",
+        "from": 41,
+        "to": 44
+      },
+      "choices": [
+        "개선문상 페널티 해제",
+        "정신력 Lv.3"
+      ],
+      "reason": "페널티를 먼저 풀고, 여유분으로 우정 트레이닝 효과를 올린다",
+      "source": "https://uma.inven.co.kr/dataninfo/guide/?bidx=301688",
+      "checkedAt": "2026-12-14"
+    },
+    {
+      "id": "senior-camp-rest",
+      "scenarioId": "larc",
+      "name": "시니어 합숙 전 체력",
+      "timing": {
+        "kind": "turns",
+        "from": 58,
+        "to": 59
+      },
+      "choices": [
+        "체력 가득 채우기"
+      ],
+      "reason": "6월 후반 타카라즈카 출전으로 회복 턴이 없다",
+      "source": "https://uma.inven.co.kr/dataninfo/guide/?bidx=301688",
+      "checkedAt": "2026-12-14"
+    },
+    {
+      "id": "senior-camp-aptitude",
+      "scenarioId": "larc",
+      "name": "시니어 원정 적성",
+      "timing": {
+        "kind": "turns",
+        "from": 61,
+        "to": 64
+      },
+      "choices": [
+        "누를 우정 훈련의 적성 Lv.3",
+        "원정 포인트 350 남기기"
+      ],
+      "reason": "그 턴 훈련에 맞춰 올리고, 9월 해금용 350pt는 남긴다",
+      "source": "https://uma.inven.co.kr/dataninfo/guide/?bidx=301688",
+      "checkedAt": "2026-12-14"
+    },
+    {
+      "id": "senior-larc-hope",
+      "scenarioId": "larc",
+      "name": "9월 적성 해금",
+      "timing": {
+        "kind": "turns",
+        "from": 65,
+        "to": 66
+      },
+      "choices": [
+        "L'Arc의 희망 Lv.2",
+        "개선문상 연패의 꿈 Lv.2"
+      ],
+      "reason": "희망 Lv.2를 못 배우면 올스탯 -250 페널티",
+      "source": "https://uma.inven.co.kr/dataninfo/guide/?bidx=301688",
+      "checkedAt": "2026-12-14"
+    },
+    {
+      "id": "songs-junior",
+      "scenarioId": "grand-live",
+      "name": "곡 습득(주니어)",
+      "timing": {
+        "kind": "turns",
+        "from": 1,
+        "to": 24
+      },
+      "choices": [
+        "기적을 믿고서!",
+        "Go This Way",
+        "포지션은 센터! 순위는 1등!"
+      ],
+      "reason": "스탯 보너스 곡 먼저. 덱 편성에 맞춰 순서를 바꾼다",
+      "source": "https://uma.inven.co.kr/dataninfo/guide/?bidx=291480",
+      "checkedAt": "2026-12-14"
+    },
+    {
+      "id": "songs-classic-1",
+      "scenarioId": "grand-live",
+      "name": "곡 습득(클래식 전반)",
+      "timing": {
+        "kind": "turns",
+        "from": 25,
+        "to": 36
+      },
+      "choices": [
+        "꿈을 걸어!",
+        "우정 트레이닝 5% 곡"
+      ],
+      "reason": "스킬 Pt 보너스 필수 곡. 다음 라이브 전에 꼭 배운다",
+      "source": "https://uma.inven.co.kr/dataninfo/guide/?bidx=291480",
+      "checkedAt": "2026-12-14"
+    },
+    {
+      "id": "songs-classic-2",
+      "scenarioId": "grand-live",
+      "name": "곡 습득(클래식 후반)",
+      "timing": {
+        "kind": "turns",
+        "from": 37,
+        "to": 48
+      },
+      "choices": [
+        "그로우 업·샤인",
+        "우정 트레이닝 5% 곡"
+      ],
+      "reason": "필수 곡 먼저, 남는 자리는 우정 보너스 곡",
+      "source": "https://uma.inven.co.kr/dataninfo/guide/?bidx=291480",
+      "checkedAt": "2026-12-14"
+    },
+    {
+      "id": "songs-senior",
+      "scenarioId": "grand-live",
+      "name": "곡 습득(시니어)",
+      "timing": {
+        "kind": "turns",
+        "from": 49,
+        "to": 72
+      },
+      "choices": [
+        "사랑 가득한 보물상자",
+        "Fanfare for Future!",
+        "우정 트레이닝 5% 곡"
+      ],
+      "reason": "우정 +10% 곡은 프리징하지 말고 바로 배운다",
+      "source": "https://uma.inven.co.kr/dataninfo/guide/?bidx=291480",
+      "checkedAt": "2026-12-14"
+    },
+    {
+      "id": "senior-link-skill",
+      "scenarioId": "grand-live",
+      "name": "링크 멤버 레어 스킬 선택",
+      "timing": {
+        "kind": "turns",
+        "from": 69,
+        "to": 69
+      },
+      "choices": [
+        "도주: 링크 멤버 스킬",
+        "후방 각질: 5번째(레인의 마술사)"
+      ],
+      "reason": "4번째(타키온)와 5번째 말고는 사실상 도주용",
+      "source": "https://uma.inven.co.kr/dataninfo/guide/?bidx=291390",
+      "checkedAt": "2026-12-14"
+    },
+    {
+      "id": "prophecy-early",
+      "scenarioId": "grand-masters",
+      "name": "여신의 예지 색(초반)",
+      "timing": {
+        "kind": "turns",
+        "from": 1,
+        "to": 36
+      },
+      "choices": [
+        "파랑 예지",
+        "빨강 예지"
+      ],
+      "reason": "초반엔 파랑으로 정열존·힌트, 빨강은 언제 모아도 좋다",
+      "source": "https://uma.inven.co.kr/dataninfo/guide/?bidx=296470",
+      "checkedAt": "2026-12-14"
+    },
+    {
+      "id": "prophecy-late",
+      "scenarioId": "grand-masters",
+      "name": "여신의 예지 색(후반)",
+      "timing": {
+        "kind": "turns",
+        "from": 37,
+        "to": 72
+      },
+      "choices": [
+        "노랑 예지",
+        "빨강 예지"
+      ],
+      "reason": "후반엔 노랑으로 강제 우정 훈련. 지식표 1·5번 색을 맞춘다",
+      "source": "https://uma.inven.co.kr/dataninfo/guide/?bidx=296470",
+      "checkedAt": "2026-12-14"
+    }
+  ]
+}
