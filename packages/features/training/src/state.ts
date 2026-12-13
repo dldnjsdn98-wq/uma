@@ -20,6 +20,7 @@ import {
   type CapturePipeline,
   type FrameDiag,
   type FrameSource,
+  type NormRect,
   type ScreenKind,
 } from '@uma/capture';
 import { appSettings } from '@uma/feature-shell/selectors';
@@ -370,6 +371,11 @@ export async function startLive(source: FrameSource): Promise<void> {
       }
     },
     diagnostics: () => diagOn.value,
+    // 안드로이드 소스(T19): 영역 후보(상태 표시줄 아래 안전 영역 등)와 프레임에 찍힌 앱 오버레이(전체 화면 공유:
+    // 버블·패널). 가져오기와 같은 연결 — 패널을 연 채 육성해도 패널 아래 탐침을 판정에서 뺀다
+    areaCandidates: () =>
+      (source as { areaCandidates?: () => readonly NormRect[] }).areaCandidates?.() ?? [],
+    occlusions: () => (source as { occlusions?: () => readonly NormRect[] }).occlusions?.() ?? [],
     // 진단을 켰을 때만 숫자·id 로그(안드로이드 디버그 빌드는 logcat "Capacitor/Console": grep UmaCapture)
     debug: () => (diagOn.value ? debugLog : null),
     onFrame(info, stats) {

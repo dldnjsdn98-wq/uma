@@ -57,6 +57,7 @@ export function frameAnalyzerClient(assetBase: string, signal?: AbortSignal) {
           manualArea: opts.manualArea ?? null,
           diagnostics: opts.diagnostics ?? false,
           areaCandidates: opts.areaCandidates ?? [],
+          occlusions: opts.occlusions ?? [],
         },
         { ...o, transfer },
       );

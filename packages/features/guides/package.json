@@ -20,9 +20,11 @@
     "@uma/feature-shell": "workspace:*",
     "@uma/runtime": "workspace:*",
     "@uma/schema": "workspace:*",
+    "@uma/storage": "workspace:*",
     "@uma/ui": "workspace:*",
     "@preact/signals": "^2.11.4",
-    "preact": "^10.29.8"
+    "preact": "^10.29.8",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

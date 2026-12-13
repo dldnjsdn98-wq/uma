@@ -14,4 +14,6 @@ packages/assets/manifest.json
 packages/assets/vision/
 packages/assets/images/
 tools/build-data/.cache/
+# 인벤 수집 캐시(collect training-events·kr-presence, gitignore)
+tools/build-data/cache/
 apps/android/android/

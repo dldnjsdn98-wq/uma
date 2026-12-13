@@ -39,3 +39,15 @@ export function toLiveStatus(i: {
     diag: i.diag,
   };
 }
+
+/** 진단 줄이 이만큼 지난 프레임이면 옛 값이라고 붙인다 */
+export const STALE_MS = 5000;
+
+/**
+ * 진단 줄 뒤에 붙일 "마지막 프레임 N초 전"(오래됐을 때만). 다른 기능(육성 도우미)이 화면 캡처를 가져가면
+ * 가져오기 세션은 프레임을 받지 못해 진단 줄이 옛 값에 멈춘다(APK 108): 멈춘 줄임을 드러낸다.
+ */
+export function staleNote(lastAt: number | null, now: number): string | null {
+  if (lastAt === null || now - lastAt < STALE_MS) return null;
+  return m.live.stale(Math.round((now - lastAt) / 1000));
+}

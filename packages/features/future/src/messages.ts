@@ -114,6 +114,8 @@ export const m = {
     chartTitle: '쥬얼 잔액',
     empty: '앞으로 예정된 픽업이 없어요',
     dDay: (d: number) => (d === 0 ? 'D-day' : `D-${d}`),
+    ongoing: (end: string | null) =>
+      end ? `진행 중 ~${end.slice(5).replace('-', '.')}` : '진행 중',
     free: (v: number) => `무료 ${n(v)}연`,
     freeLabel: '무료 연차',
     pull: '뽑기',

@@ -57,6 +57,8 @@ export interface FrameIngestArgs {
   diagnostics?: boolean;
   /** 게임 영역 후보(정규화) */
   areaCandidates?: readonly NormRect[];
+  /** 앱 자신의 오버레이(정규화) */
+  occlusions?: readonly NormRect[];
 }
 
 export type VisionApi = {

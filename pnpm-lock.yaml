@@ -626,12 +626,18 @@ importers:
       '@uma/schema':
         specifier: workspace:*
         version: link:../../schema
+      '@uma/storage':
+        specifier: workspace:*
+        version: link:../../storage
       '@uma/ui':
         specifier: workspace:*
         version: link:../../ui
       preact:
         specifier: ^10.29.8
         version: 10.29.8
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: ^22.20.7

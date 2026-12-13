@@ -1,14 +1,14 @@
 package kr.gongbang.uma.capture
 
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import kr.gongbang.uma.capture.CaptureNotification.BubbleAction
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CaptureNotificationTest {
     @Test
-    fun `버블이 꺼져 있고 권한이 있을 때만 버블 띄우기 단추를 보인다`() {
-        assertTrue(CaptureNotification.showBubbleAction(bubbleShown = false, overlayPermitted = true))
-        assertFalse(CaptureNotification.showBubbleAction(bubbleShown = true, overlayPermitted = true))
-        assertFalse(CaptureNotification.showBubbleAction(bubbleShown = false, overlayPermitted = false))
+    fun bubbleButtonShowsWhenHiddenAndHidesWhenShown() {
+        assertEquals(BubbleAction.SHOW, CaptureNotification.bubbleAction(bubbleShown = false, overlayPermitted = true))
+        assertEquals(BubbleAction.HIDE, CaptureNotification.bubbleAction(bubbleShown = true, overlayPermitted = true))
+        assertEquals(BubbleAction.NONE, CaptureNotification.bubbleAction(bubbleShown = false, overlayPermitted = false))
     }
 }
