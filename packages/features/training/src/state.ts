@@ -64,6 +64,7 @@ import {
 import {
   deckSlotViews,
   gimmickCards,
+  gimmickScreenOf,
   type GimmickCard,
   matchDiag,
   overlaySnapshot,
@@ -516,6 +517,8 @@ export const gimmickNow = computed<GimmickCard[]>(() => {
   return gimmickCards(scenarioGimmicks.value, {
     scenarioId,
     turn: latestTurn(s)?.turn ?? null,
+    // 화면 기믹: 인식 중이고 그 화면이 떠 있을 때만
+    screen: live.value ? gimmickScreenOf(screenKind.value) : null,
   });
 });
 
