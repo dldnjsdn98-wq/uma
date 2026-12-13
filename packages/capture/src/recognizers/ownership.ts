@@ -14,6 +14,7 @@ import {
   findColorBand,
   majorityVote,
   normRect,
+  overlaps,
   regionSignature,
   signatureMaxDiff,
   type CandidateGroup,
@@ -548,6 +549,8 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
             // 목록 끝 띠 아래(미해방 회색 카드 등)는 보유가 아니다
             if (stopAt !== null && content.y > stopAt) continue;
             const tileRect = { x: g.x - tw / 2, y: g.y - half, width: tw, height: th };
+            // 앱 자신의 오버레이(버블·패널)에 걸린 카드는 읽지 않는다(전체 화면 공유, APK 108)
+            if (info.occlusions?.some((o) => overlaps(tileRect, o))) continue;
             const full = tileRect.y >= list.y && tileRect.y + th <= list.y + list.height;
             const cand = await upsert(g, content, tileRect, info.id, ctx, full);
             touched.add(cand);
@@ -650,6 +653,8 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
           await alignRowsToBottomEdge(ctx, info.id, arts, th, list);
           const reads = await ctx.analyzer.limitBreaks(info.id, arts, layout.limitBreak, 0.08);
           visible.forEach((c, i) => {
+            // 오버레이(패널 흰 바탕)에 걸린 카드의 돌파는 표로 세지 않는다(APK 108: 패널을 읽어 marks=0000)
+            if (info.occlusions?.some((o) => overlaps(arts[i]!, o))) return;
             // 같은 화면 자리를 다시 읽은 것은 한 표로(멈춘 화면에서 틀린 자리 하나가 7표가 되지 않게)
             const at = `${Math.round(arts[i]!.x)},${Math.round(arts[i]!.y)}`;
             if (c.lastVoteAt === at) return;

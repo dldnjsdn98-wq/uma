@@ -177,7 +177,12 @@ const supportLayout: ScreenLayout = {
 /** 프레임마다 { offset, kind }를 주면 그 창에 보이는 항목만 대조 결과로 돌려준다 */
 function fakeAnalyzer(
   items: FakeItem[],
-  script: { offset: number; kind?: FrameInfo['kind']; scrollOk?: boolean }[],
+  script: {
+    offset: number;
+    kind?: FrameInfo['kind'];
+    scrollOk?: boolean;
+    occlusions?: { x: number; y: number; width: number; height: number }[];
+  }[],
 ) {
   const W = 500;
   const H = 1000;
@@ -218,6 +223,7 @@ function fakeAnalyzer(
         layout,
         list: layout ? list : null,
         scroll,
+        ...(s.occlusions ? { occlusions: s.occlusions } : {}),
       };
     },
     async match(id, rect): Promise<CandidateGroup[]> {
@@ -347,6 +353,18 @@ describe('ownershipRecognizer', () => {
     expect(c5.alternatives[0]!.id).toBe('c5');
     // 점수가 높은 다른 카드는 다시 대조하지 않는다: 첫 대조 1번 + 재대조 2번
     expect(port.matched.length).toBe(3);
+  });
+
+  it('앱 오버레이에 걸린 카드는 대조·돌파를 읽지 않는다', async () => {
+    const items = grid(8);
+    // 오른쪽 위 카드(c3: x 420, 목록 y 70 → 프레임 y 170)를 패널이 가린다
+    const panel = { x: 380, y: 100, width: 120, height: 150 };
+    const script = [{ offset: 0, kind: 'support-list' as const, occlusions: [panel] }];
+    const port = fakeAnalyzer(items, script);
+    const ev = await runFrames(ownershipRecognizer('supports'), port, script.length);
+    const ids = latest(ev).map((c) => c.alternatives[0]!.id);
+    expect(ids).not.toContain('c3');
+    expect(ids).toContain('c2');
   });
 
   it('추적이 깨지면 다시 대조하지만 id로 중복을 없앤다', async () => {

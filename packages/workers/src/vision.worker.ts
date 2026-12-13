@@ -119,6 +119,7 @@ exposeWorker(
         manualArea: args.manualArea ?? null,
         diagnostics: args.diagnostics ?? false,
         areaCandidates: args.areaCandidates ?? [],
+        occlusions: args.occlusions ?? [],
       });
     },
     async frameMatch(args: Parameters<VisionApi['frameMatch']>[0]) {

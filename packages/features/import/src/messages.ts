@@ -156,6 +156,7 @@ export const m = {
     send: '보내기',
     remove: '지우기',
     previewAlt: '연결한 화면 미리보기',
+    stale: (sec: number) => `마지막 프레임 ${sec}초 전(다른 기능이 화면을 쓰는 중일 수 있어요)`,
   },
   command: {
     photo: '사진으로 보유 등록',
