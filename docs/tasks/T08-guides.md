@@ -2,7 +2,7 @@
 
 | 상태 | 선행 작업 | 명세 | 작업 브랜치 |
 |---|---|---|---|
-| 🟨 리뷰(GDE-04 2부) | T06 | GDE-01~04 | `feat/t08-guides` |
+| 🟨 리뷰(GDE-04 편집) | T06 | GDE-01~04 | `feat/t08-guides` |
 
 **시작 문구** (새 채팅에 붙여 넣기)
 
@@ -121,4 +121,13 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - 기본 선택: 주소의 시나리오 → 기믹이 있는 가장 최근 시나리오 → 가장 최근 시나리오(`scenarioChoice`, 단위 테스트). 기믹이 없는 시나리오는 선택지에 "(공략 없음)".
 - 줄 하나 = 시점(턴 범위 라벨 또는 "화면") · 기믹 이름 · ⓘ 이유 · "확인 필요"(120일 초과) / 추천 선택 번호 목록 / 확인 날짜 · 원문 링크. 문단 설명 없음.
 - 견본 데이터는 여전히 비어 있다(총괄 결정). README 캡처 중 목록이 보이는 것은 캡처 때만 넣은 입력 예시다.
+
+### GDE-04 사용자 편집(2026-12-13, 사용자 결정 2026-12-12)
+
+- **계약 변경(공개 API)**: `@uma/feature-guides/selectors`의 `scenarioGimmicks`가 기본 데이터 대신 **합친 값** `MergedGimmick[]`을 돌려준다(choices = 보이는 추천 선택만 순서대로, `reason`·`memo`·`origin`·`defaultChanged`·`hiddenChoices`, 사용자 기믹은 source·checkedAt null). `gimmicksFor`·`activeGimmicks`는 제네릭이 되어 기본·합친 기믹 모두 받는다. 영향: T15(TRN-08이 이 selector를 쓰면 고친 값이 나옴 — 아직 쓰는 곳 없음).
+- 저장: store `guides.gimmickEdits` v1(`edits`: 기본 기믹 키 → { choices[{text, hidden}], reason|null, memo, base{choices, reason} }, `added`: 사용자 기믹). FeatureModule `storage`·`backup`(storeBackupSlice "공략 기믹 편집")에 넣었다.
+- 합치기 규칙(`domain/guides` `mergeGimmicks`, 단위 테스트): 편집이 있으면 편집의 추천 선택(빈 글자 제외, 숨김은 hiddenChoices로)·이유(비우면 기본 이유)·메모를 쓴다. 데이터가 갱신돼도 편집은 그대로고, 고칠 때 남긴 `base`와 지금 기본값(추천 선택 순서·이유)이 다르면 `defaultChanged`. [기본값으로] = 편집 삭제.
+- 사용자 기믹: 견본 데이터가 없는 시나리오에도 [기믹 추가]로 적는다. 시점은 턴 범위만(화면 기믹은 화면 인식 이름이 사용자에게 보이지 않아 뺐다). id는 `u-` + 무작위.
+- 추천 선택 상한: 기본 데이터는 1~3개지만 사용자는 6개까지(`MAX_EDIT_CHOICES`) 적어 두고 숨김으로 고를 수 있게 했다.
+- 편집 화면(Drawer): 추천 선택 줄마다 글자·▲▼·숨김·빼기, [선택 추가], 이유 한 줄(80자), 내 메모(200자), 기본 기믹은 지금 기본 추천을 한 줄로 보여 준다. 저장은 [저장]을 눌렀을 때만.
 

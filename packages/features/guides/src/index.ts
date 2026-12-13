@@ -1,8 +1,10 @@
 import { defineFeature, type Command } from '@uma/schema';
-import { lazyPage, navigate } from '@uma/runtime';
+import { getStorage, lazyPage, navigate } from '@uma/runtime';
+import { storeBackupSlice } from '@uma/storage';
 import { loadGuidesData } from './data.ts';
 import { m } from './messages.ts';
 import { filterItems, guideItems, searchTargets } from './model.ts';
+import { gimmickEditsStore } from './store.ts';
 
 /**
  * 공략 모음(GDE, T08): 대회별 공략을 데이터(guides/{eventId}/*.json)로 보여 주고,
@@ -17,6 +19,13 @@ export default defineFeature({
   route: '/guides',
   nav: { group: 'prepare', hidden: true, parent: 'goal' },
   Page: lazyPage(() => import('./GuidesPage.tsx')),
+  // 시나리오 기믹 공략 사용자 편집(GDE-04): 기기 저장 + 백업
+  storage: [gimmickEditsStore],
+  backup: storeBackupSlice(getStorage, {
+    id: 'guides',
+    title: '공략 기믹 편집',
+    stores: [gimmickEditsStore],
+  }),
   // 주자·스킬 이름으로 공략 찾기(화면 이동 명령은 셸이 넣는다)
   async commands(q) {
     if (!q.trim()) return [];

@@ -34,4 +34,6 @@ export interface NormalizedInven {
   common: KrOwnerEvents;
   variants: string[];
   jp: JpFixStats;
+  /** 상세 API에 없고 검색 결과에만 있어 보충한 이벤트("s30257 무인도발, 미래행") */
+  searchFilled: string[];
 }

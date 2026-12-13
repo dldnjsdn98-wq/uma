@@ -4,6 +4,7 @@ import { initRuntime, intents } from '@uma/runtime';
 import { createMemoryBackend, createStorage, exportBackup, importBackup } from '@uma/storage';
 import type { FeatureModule } from '@uma/schema';
 import type * as StateNs from './state.ts';
+import type * as CaptureNs from '@uma/capture';
 
 type StateModule = typeof StateNs;
 
@@ -31,6 +32,15 @@ vi.mock('@uma/workers/vision', () => ({
   frameAnalyzerClient: () => ({}),
 }));
 vi.mock('@uma/workers/ocr', () => ({ ocrEngine: () => null }));
+// 파이프라인은 받은 옵션만 기록한다(실제 프레임 처리는 하지 않음)
+const pipelineOpts = vi.hoisted(() => [] as Record<string, unknown>[]);
+vi.mock('@uma/capture', async (orig) => ({
+  ...(await orig<typeof CaptureNs>()),
+  createCapturePipeline: (o: Record<string, unknown>) => {
+    pipelineOpts.push(o);
+    return { run: async () => {}, pause() {}, resume() {}, stop() {}, paused: false, stats: {} };
+  },
+}));
 vi.mock('@uma/feature-skill-budget/selectors', async () => {
   const { signal } = await import('@preact/signals');
   return { budgetPlan: signal(null) };
@@ -207,5 +217,34 @@ describe('오버레이 상태 동기화', () => {
     } finally {
       delete p.overlay;
     }
+  });
+});
+
+describe('실시간 연결', () => {
+  it('안드로이드 소스의 영역 후보·오버레이 가림을 파이프라인에 넘긴다(가져오기와 같은 연결)', async () => {
+    const source = {
+      kind: 'android',
+      label: '폰',
+      frames: async function* () {},
+      stop: () => {},
+      areaCandidates: () => [[0, 0.04, 1, 0.96]],
+      occlusions: () => [[0.5, 0, 0.5, 0.34]],
+    };
+    await S.startLive(source as never);
+    const o = pipelineOpts.at(-1)!;
+    expect((o.areaCandidates as () => unknown)()).toEqual([[0, 0.04, 1, 0.96]]);
+    expect((o.occlusions as () => unknown)()).toEqual([[0.5, 0, 0.5, 0.34]]);
+    S.stopLive();
+    // 메서드가 없는 소스(데스크톱·웹)는 빈 배열
+    await S.startLive({
+      kind: 'screen',
+      label: '화면',
+      frames: async function* () {},
+      stop: () => {},
+    } as never);
+    const p = pipelineOpts.at(-1)!;
+    expect((p.areaCandidates as () => unknown)()).toEqual([]);
+    expect((p.occlusions as () => unknown)()).toEqual([]);
+    S.stopLive();
   });
 });
