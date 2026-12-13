@@ -243,10 +243,17 @@ export const editDeck = (deck: Partial<TrainingDeck>) => append({ kind: 'deck', 
 /** 부모 칸에 인자 평가 개체를 연결·해제(TRN-09: 연결이 있을 때만 흰 인자를 보인다) */
 export const linkParent = (slot: 0 | 1, individualId: string | null) =>
   append({ kind: 'link-parent', slot, individualId });
-/** 가계도에서 불러온 연결(있는 칸만) */
+/**
+ * 가계도에서 불러온 연결(있는 칸만). 가계도 초안에는 지운 개체 id가 남을 수 있고, 칸 카드를 바꾼 직후면 개체 카드와 다를 수 있다:
+ * 인자 평가에 없는 개체, 개체 카드와 부모 칸 카드가 다르면 연결하지 않는다
+ */
 export const linkParents = (links: readonly (string | null)[]) =>
   links.forEach((id, i) => {
-    if (id && (i === 0 || i === 1)) linkParent(i, id);
+    if (!id || (i !== 0 && i !== 1)) return;
+    const ind = factorIndividuals.byId(id);
+    const card = state.value.deck.parents[i];
+    if (!ind || (ind.cardId && card && ind.cardId !== card)) return;
+    linkParent(i, id);
   });
 /** 스킬 획득 직접 체크·해제(null = 직접 값 지움) */
 export const setAcquired = (skillId: string, acquired: boolean | null) =>

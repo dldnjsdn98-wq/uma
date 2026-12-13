@@ -332,6 +332,19 @@ describe('덱 카드·인자별 스킬(TRN-09)', () => {
   it('부모: 연결한 칸만 흰 인자, 연결 없으면 null(인자 정보 없음)', () => {
     expect(slots[7]!.rows!.map((r) => [r.name, r.stars])).toEqual([['외장 탱크', 3]]);
     expect(slots[8]!.rows).toBeNull();
+    expect(slots[7]!.linked).toBe('ind-1');
+  });
+
+  it('부모: 연결한 개체가 지워졌으면 연결 없음(다시 고를 수 있게)', () => {
+    const gone = deckSlotViews({
+      state: st,
+      card: () => undefined,
+      support: () => undefined,
+      individual: () => undefined,
+      skills: sk,
+      profile,
+    });
+    expect(gone[7]).toMatchObject({ rows: null, linked: null });
   });
 
   it('오버레이: 빈 칸은 빼고 이름·스킬만', () => {

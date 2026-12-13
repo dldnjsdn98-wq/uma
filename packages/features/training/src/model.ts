@@ -355,8 +355,9 @@ export function deckSlotViews(i: DeckSlotInput): DeckSlotView[] {
     });
   });
   ([0, 1] as const).forEach((index) => {
-    const linked = s.parentLinks[index];
-    const factors = linked ? i.individual(linked) : undefined;
+    // 연결한 개체가 지워졌으면 연결 없음으로 본다(다시 고를 수 있게)
+    const factors = s.parentLinks[index] ? i.individual(s.parentLinks[index]!) : undefined;
+    const linked = factors ? s.parentLinks[index]! : null;
     out.push({
       ref: { kind: 'parent', index },
       id: s.deck.parents[index] ?? null,
