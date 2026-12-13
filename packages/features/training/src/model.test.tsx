@@ -17,6 +17,7 @@ import feature from './index.ts';
 import {
   deckSlotViews,
   gimmickCards,
+  gimmickScreenOf,
   overlayDeck,
   describeChoice,
   isOverlaySnapshot,
@@ -420,6 +421,20 @@ describe('기믹 시점 공략(TRN-08)', () => {
     expect(gimmickCards(items, { scenarioId: 'mujinto', turn: 25 })[0]!.timing).toBe(
       '클래식 1월 전반 ~ 1월 후반',
     );
+  });
+
+  it('화면 기믹은 그 화면이 떠 있을 때만(턴과 함께여도), 화면 종류 대응은 fixture 뒤에 채운다', () => {
+    expect(
+      gimmickCards(items, { scenarioId: 'mujinto', turn: null, screen: 'build' }).map(
+        (c) => c.name,
+      ),
+    ).toEqual(['화면 기믹']);
+    expect(
+      gimmickCards(items, { scenarioId: 'mujinto', turn: 25, screen: 'build' }).map((c) => c.name),
+    ).toEqual(['건설 계획', '화면 기믹']);
+    expect(gimmickCards(items, { scenarioId: 'mujinto', turn: 30, screen: 'other' })).toEqual([]);
+    expect(gimmickScreenOf('training-hud')).toBeNull();
+    expect(gimmickScreenOf(null)).toBeNull();
   });
 
   it('시점이 지났거나 시나리오·턴을 모르면 없다', () => {

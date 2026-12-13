@@ -392,15 +392,27 @@ export interface GimmickCard {
 }
 
 /**
- * 지금 기믹 시점인 공략 카드(턴 기준). 시나리오를 모르거나 턴을 모르면 아무것도 없다.
- * 보이는 추천 선택이 하나도 없는 기믹(사용자가 모두 숨김)은 뺀다. 화면 기준 기믹은 화면 인식 뒤(지금은 screen 없음)
+ * 화면 종류(캡처 판별) → 기믹 화면 슬러그(`timing.screen`). 화면 기준 기믹은 이 화면이 떠 있을 때만 나온다.
+ * 무인도 건설 계획 등은 실기기 fixture로 화면 판별을 넣은 뒤 여기에 한 줄씩 더한다(TRN-08 화면 기준)
+ */
+export const GIMMICK_SCREENS: Readonly<Record<string, string>> = {};
+
+export const gimmickScreenOf = (kind: string | null): string | null =>
+  (kind && GIMMICK_SCREENS[kind]) ?? null;
+
+/**
+ * 지금 기믹 시점인 공략 카드. 턴 기믹은 턴이 범위 안일 때, 화면 기믹은 그 화면이 떠 있을 때(screen).
+ * 시나리오를 모르면 아무것도 없다. 보이는 추천 선택이 하나도 없는 기믹(사용자가 모두 숨김)은 뺀다
  */
 export function gimmickCards(
   gimmicks: readonly MergedGimmick[] | null,
-  at: { scenarioId: string | null; turn: number | null },
+  at: { scenarioId: string | null; turn: number | null; screen?: string | null },
 ): GimmickCard[] {
-  if (!gimmicks || !at.scenarioId || at.turn == null || at.turn <= 0) return [];
-  return activeGimmicks(gimmicks, { scenarioId: at.scenarioId, turn: at.turn })
+  if (!gimmicks || !at.scenarioId) return [];
+  const turn = at.turn != null && at.turn > 0 ? at.turn : null;
+  const screen = at.screen ?? null;
+  if (turn == null && screen == null) return [];
+  return activeGimmicks(gimmicks, { scenarioId: at.scenarioId, turn, screen })
     .filter((g) => g.choices.length > 0)
     .map((g) => ({
       key: g.key,
