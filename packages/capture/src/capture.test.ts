@@ -367,6 +367,22 @@ describe('ownershipRecognizer', () => {
     expect(ids).toContain('c2');
   });
 
+  it('오버레이가 크게 가린 줄은 대조한 것으로 치지 않아, 가림이 걷히면 다시 대조한다', async () => {
+    const items = grid(8);
+    // 첫 프레임: 둘째 줄(c4~c7, 목록 y 210 → 프레임 y 310)을 패널이 덮는다. 둘째 프레임: 패널을 닫았다
+    const panel = { x: 0, y: 250, width: 500, height: 130 };
+    const script = [
+      { offset: 0, kind: 'support-list' as const, occlusions: [panel] },
+      { offset: 0, kind: 'support-list' as const },
+    ];
+    const port = fakeAnalyzer(items, script);
+    const r = ownershipRecognizer('supports');
+    const first = await runFrames(r, port, 1);
+    expect(latest(first).map((c) => c.alternatives[0]!.id)).not.toContain('c5');
+    const both = await runFrames(ownershipRecognizer('supports'), fakeAnalyzer(items, script), 2);
+    expect(latest(both).map((c) => c.alternatives[0]!.id)).toContain('c5');
+  });
+
   it('추적이 깨지면 다시 대조하지만 id로 중복을 없앤다', async () => {
     const items = grid(24);
     const script = [
