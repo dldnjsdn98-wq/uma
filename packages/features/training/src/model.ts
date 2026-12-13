@@ -27,6 +27,7 @@ import {
   type FactorLike,
   type SupportSkills,
 } from '@uma/domain/training';
+import { activeGimmicks, timingLabel, type MergedGimmick } from '@uma/domain/guides';
 import type { GoalProfile, SkillGrade } from '@uma/schema/goal';
 import { m } from './messages.ts';
 import type { SessionSummary } from './store.ts';
@@ -117,6 +118,8 @@ export interface OverlaySnapshot {
   diag?: string | null;
   /** 덱 칸(TRN-09): 육성마·서포트·부모. 누르면 그 칸의 스킬(보기만, 체크는 앱 창에서). 빈 칸은 뺀다 */
   deck?: OverlayDeckSlot[];
+  /** 지금 기믹 시점인 공략 카드(TRN-08). 시점이 아니면 생략 */
+  gimmicks?: GimmickCard[];
 }
 
 export interface OverlayDeckSlot {
@@ -137,6 +140,7 @@ export interface SnapshotInput {
   attribution: string | null;
   diag?: string | null;
   deck?: readonly DeckSlotView[] | null;
+  gimmicks?: readonly GimmickCard[] | null;
 }
 
 export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
@@ -202,6 +206,7 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
     attribution: i.attribution,
     ...(i.diag ? { diag: i.diag } : {}),
     ...(i.deck ? { deck: overlayDeck(i.deck, i.names) } : {}),
+    ...(i.gimmicks?.length ? { gimmicks: [...i.gimmicks] } : {}),
   };
 }
 
@@ -369,4 +374,41 @@ export function deckSlotViews(i: DeckSlotInput): DeckSlotView[] {
     });
   });
   return out;
+}
+
+// ── 기믹 시점 공략(TRN-08) ──────────────────────────────────────────────────
+
+export interface GimmickCard {
+  key: string;
+  name: string;
+  /** '클래식 7월 전반 ~ 8월 후반'(턴 기믹) */
+  timing: string | null;
+  /** 추천 선택(앞이 우선). 사용자가 숨긴 것은 이미 빠졌다 */
+  choices: string[];
+  reason: string;
+  memo: string | null;
+  /** 원문 링크(사용자 기믹은 없음) */
+  source: string | null;
+}
+
+/**
+ * 지금 기믹 시점인 공략 카드(턴 기준). 시나리오를 모르거나 턴을 모르면 아무것도 없다.
+ * 보이는 추천 선택이 하나도 없는 기믹(사용자가 모두 숨김)은 뺀다. 화면 기준 기믹은 화면 인식 뒤(지금은 screen 없음)
+ */
+export function gimmickCards(
+  gimmicks: readonly MergedGimmick[] | null,
+  at: { scenarioId: string | null; turn: number | null },
+): GimmickCard[] {
+  if (!gimmicks || !at.scenarioId || at.turn == null || at.turn <= 0) return [];
+  return activeGimmicks(gimmicks, { scenarioId: at.scenarioId, turn: at.turn })
+    .filter((g) => g.choices.length > 0)
+    .map((g) => ({
+      key: g.key,
+      name: g.name,
+      timing: timingLabel(g.timing),
+      choices: [...g.choices],
+      reason: g.reason,
+      memo: g.memo,
+      source: g.source,
+    }));
 }

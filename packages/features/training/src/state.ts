@@ -32,6 +32,7 @@ import {
   NEW_RUN_FRAMES,
   hintsForBudget,
   latestTurn,
+  resolveScenario,
   nextSeq,
   replay,
   type TrainingDeck,
@@ -45,9 +46,11 @@ import { absoluteAssetBase, frameAnalyzerClient } from '@uma/workers/vision';
 import { ocrEngine } from '@uma/workers/ocr';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { factorIndividuals } from '@uma/feature-factors/selectors';
+import { scenarioGimmicks } from '@uma/feature-guides/selectors';
 import type { OverlayState } from '@uma/platform';
 import {
   catalog,
+  scenarios,
   deckEvents,
   loadBase,
   loadDeckEvents,
@@ -60,6 +63,8 @@ import {
 } from './data.ts';
 import {
   deckSlotViews,
+  gimmickCards,
+  type GimmickCard,
   matchDiag,
   overlaySnapshot,
   summarize,
@@ -503,6 +508,17 @@ export const deckSlots = computed<DeckSlotView[]>(() =>
   }),
 );
 
+/** 지금 기믹 시점인 공략 카드(TRN-08): 덱 설정의 시나리오 + 마지막 HUD 턴. 시나리오를 모르면 없음 */
+export const gimmickNow = computed<GimmickCard[]>(() => {
+  const s = state.value;
+  const scenarioId = resolveScenario(s.deck.scenario, scenarios.value)?.id ?? null;
+  if (!scenarioId) return [];
+  return gimmickCards(scenarioGimmicks.value, {
+    scenarioId,
+    turn: latestTurn(s)?.turn ?? null,
+  });
+});
+
 export const snapshot = computed<OverlaySnapshot>(() =>
   overlaySnapshot({
     state: activeId.value ? state.value : null,
@@ -515,6 +531,7 @@ export const snapshot = computed<OverlaySnapshot>(() =>
     attribution: deckEvents.value?.attribution ?? null,
     diag: liveDiag.value,
     deck: activeId.value ? deckSlots.value : null,
+    gimmicks: activeId.value ? gimmickNow.value : null,
   }),
 );
 

@@ -57,6 +57,7 @@ import {
   turnLabel,
 } from './model.ts';
 import { DeckSkillRow } from './DeckSkills.tsx';
+import { GimmickCards } from './Gimmicks.tsx';
 import { DeckDialog } from './DeckDialog.tsx';
 import {
   activeId,
@@ -90,6 +91,7 @@ import {
   stopLive,
   toggleOverlay,
   editDeck,
+  gimmickNow,
   rolledFrom,
   undoRollover,
   linkParents,
@@ -168,6 +170,11 @@ export default function TrainingPage(_props: FeaturePageProps) {
         <>
           <LiveBar onVideo={onVideo} canCapture={canCapture} />
           <SessionHeader onEditDeck={() => setDeckOpen('edit')} />
+          {gimmickNow.value.length > 0 && (
+            <Panel>
+              <GimmickCards cards={gimmickNow.value} />
+            </Panel>
+          )}
           <Tabs<Tab>
             label={m.title}
             value={tab}
