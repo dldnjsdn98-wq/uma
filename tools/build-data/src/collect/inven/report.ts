@@ -115,6 +115,11 @@ export function buildReport(
   p(
     `- 공통 이벤트: 육성마 상세에 섞여 나오는 공통 이벤트는 검색 API(type=common)로 확인해 \`events/common.json\`으로 분리했다. 육성마 파일은 \`commonEventIds\`로 가리킨다.`,
   );
+  p(
+    norm.searchFilled.length
+      ? `- 상세 API에 없고 검색 결과에만 있어 보충한 이벤트 ${norm.searchFilled.length}건: ${norm.searchFilled.slice(0, 30).join(', ')}${norm.searchFilled.length > 30 ? ' …' : ''}`
+      : '- 상세 API에 없고 검색 결과에만 있는 이벤트: 0건(검색 대조)',
+  );
   if (norm.variants.length)
     p(
       `- 공통 이벤트와 이름은 같지만 내용이 달라 캐릭터 쪽에 남긴 것 ${norm.variants.length}건: ${norm.variants.slice(0, 20).join(', ')}${norm.variants.length > 20 ? ' …' : ''}`,

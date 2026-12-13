@@ -18,6 +18,14 @@ export interface InvenRaw {
   supportCard: Map<string, { fetchedAt: string; events: RawEvent[] | null }>;
   /** 공통 이벤트(이벤트명 → 원문). 검색 결과 중 type=common만 */
   common: Map<string, RawEvent>;
+  /**
+   * 검색 결과에 나온 육성마(chara)·서포트(scard) 이벤트(code → 이벤트명 → 원문).
+   * 상세 API에 빠진 이벤트를 찾아 보충하는 대조용(T01b 후속: 30257 '무인도발, 미래행')
+   */
+  searchOwners: {
+    umamusume: Map<string, Map<string, RawEvent>>;
+    supportCard: Map<string, Map<string, RawEvent>>;
+  };
   searches: { keyword: string; fetchedAt: string; commonHits: number }[];
 }
 
@@ -105,12 +113,36 @@ export async function fetchInven(
   const supportCard = await detail('supportCard', list.supportCard);
 
   const common = new Map<string, RawEvent>();
+  const searchOwners: InvenRaw['searchOwners'] = { umamusume: new Map(), supportCard: new Map() };
   const searches: InvenRaw['searches'] = [];
   const keywords = [...new Set([...COMMON_SWEEP, ...commonCandidates(umamusume)])];
   for (const keyword of keywords) {
     const e = await cache.search(keyword);
     let hits = 0;
     for (const group of Array.isArray(e.response) ? e.response : []) {
+      // 카드 이벤트 한 건(type scard/chara, code = 카드 id): 대조용으로 모아 둔다
+      if (
+        group &&
+        (group.type === 'scard' || group.type === 'chara') &&
+        Array.isArray(group.detail)
+      ) {
+        const code = String(group.code ?? '');
+        if (!/^\d+$/.test(code)) continue;
+        const owners = group.type === 'scard' ? searchOwners.supportCard : searchOwners.umamusume;
+        let byName = owners.get(code);
+        if (!byName) owners.set(code, (byName = new Map()));
+        for (const ev of asEvents(group.detail) ?? []) {
+          const name = stripHighlight(ev.name);
+          const content = ev.content.map(stripHighlight);
+          // 기호 검색어('?' 등)는 서버 강조가 한글 바이트를 깨뜨린다: 깨진 글자(U+FFFD)가 있거나
+          // 이름이 원문 이벤트명(eventname)과 다르면 버린다(다른 검색어에서 온전한 것이 잡힌다)
+          if (`${name}${content.join('')}`.includes('�')) continue;
+          if (typeof group.eventname === 'string' && textOf(name) !== textOf(group.eventname))
+            continue;
+          if (!byName.has(textOf(name))) byName.set(textOf(name), { name, content });
+        }
+        continue;
+      }
       if (!group || group.type !== 'common' || !Array.isArray(group.detail)) continue;
       for (const ev of asEvents(group.detail) ?? []) {
         // 키는 강조(<span class="highlight">)를 걷어 낸 이름, 값은 원문(디코드는 정규화에서 한 번만)
@@ -125,5 +157,27 @@ export async function fetchInven(
   log(
     `공통 이벤트 ${common.size}개(검색 ${keywords.length}회), 이번 실행 요청 ${cache.requests}건`,
   );
-  return { list, listFetchedAt: listEntry.fetchedAt, umamusume, supportCard, common, searches };
+  return {
+    list,
+    listFetchedAt: listEntry.fetchedAt,
+    umamusume,
+    supportCard,
+    common,
+    searchOwners,
+    searches,
+  };
+}
+
+/**
+ * 상세 API 이벤트에 검색 결과에만 있는 이벤트를 뒤에 붙인다(이름 기준, 순수 함수).
+ * 반환: 합친 목록과 보충한 이벤트 이름
+ */
+export function mergeSearchEvents(
+  detail: readonly RawEvent[],
+  search: ReadonlyMap<string, RawEvent> | undefined,
+): { events: RawEvent[]; added: string[] } {
+  if (!search?.size) return { events: [...detail], added: [] };
+  const have = new Set(detail.map((e) => textOf(stripHighlight(e.name))));
+  const extra = [...search.entries()].filter(([name]) => !have.has(name));
+  return { events: [...detail, ...extra.map(([, e]) => e)], added: extra.map(([n]) => n) };
 }
