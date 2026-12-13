@@ -1,5 +1,8 @@
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
+import { mkdtempSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const appDir = fileURLToPath(new URL('../../apps/desktop/', import.meta.url));
@@ -12,7 +15,13 @@ test.beforeAll(async () => {
   app = await electron.launch({
     executablePath: electronPath,
     args: [appDir, ...(process.env.CI ? ['--no-sandbox'] : [])],
-    env: { ...process.env, ELECTRON_RENDERER_URL: '' },
+    // 빈 임시 프로필: 공용 개발 프로필(~/.config/uma-gongbang-dev)에 다른 브랜치가 더 새 버전 store를 써 두면
+    // 이 트리의 셸이 그 store를 열지 못해 시작에 실패한다(APK 108 검증 중 #107의 설정 v5 → #106 트리 v4)
+    env: {
+      ...process.env,
+      ELECTRON_RENDERER_URL: '',
+      UMA_DEV_BASE_DIR: mkdtempSync(join(tmpdir(), 'uma-e2e-profile-')),
+    },
   });
 });
 
