@@ -133,8 +133,13 @@ export async function fetchInven(
         if (!byName) owners.set(code, (byName = new Map()));
         for (const ev of asEvents(group.detail) ?? []) {
           const name = stripHighlight(ev.name);
-          if (!byName.has(textOf(name)))
-            byName.set(textOf(name), { name, content: ev.content.map(stripHighlight) });
+          const content = ev.content.map(stripHighlight);
+          // 기호 검색어('?' 등)는 서버 강조가 한글 바이트를 깨뜨린다: 깨진 글자(U+FFFD)가 있거나
+          // 이름이 원문 이벤트명(eventname)과 다르면 버린다(다른 검색어에서 온전한 것이 잡힌다)
+          if (`${name}${content.join('')}`.includes('�')) continue;
+          if (typeof group.eventname === 'string' && textOf(name) !== textOf(group.eventname))
+            continue;
+          if (!byName.has(textOf(name))) byName.set(textOf(name), { name, content });
         }
         continue;
       }
