@@ -231,7 +231,9 @@ export function classifyScreen(
   if (!profile) return { kind: 'other', layout: null };
   const search = opts.search === undefined ? DEFAULT_PROBE_SEARCH : opts.search;
   const occluded = opts.occluded ?? [];
-  let best: { layout: ScreenLayout; score: number } | null = null;
+  let best: { layout: ScreenLayout; score: number; hidden: number } | null = null;
+  /** 가린 탐침이 있을 때: 맞은 화면 종류들(가려서 서로 구별이 안 되는지 본다) */
+  const matchedKinds = new Set<ScreenKind>();
   for (const layout of profile.screens) {
     const probes = occluded.length
       ? layout.probes.filter((p) => !occluded.some((o) => overlaps(normRect(p.at, area), o)))
@@ -243,7 +245,7 @@ export function classifyScreen(
     )
       continue;
     const n = probes.length;
-    if (best && n * 1000 + n < best.score) continue;
+    if (!occluded.length && best && n * 1000 + n < best.score) continue;
     let exact = 0;
     let ok = true;
     for (const p of probes) {
@@ -259,9 +261,15 @@ export function classifyScreen(
       if (hit.dx === 0 && hit.dy === 0) exact++;
     }
     if (!ok) continue;
+    matchedKinds.add(layout.kind);
     const score = n * 1000 + exact;
-    if (!best || score > best.score) best = { layout, score };
+    if (!best || score > best.score)
+      best = { layout, score, hidden: layout.probes.length - probes.length };
   }
+  // 이긴 화면의 탐침 일부가 가렸고 다른 종류의 화면도 남은 탐침이 모두 맞으면, 가른 지점이 가려졌을 수 있다:
+  // 정하지 않는다(APK 109: 패널을 연 채 서포트 목록을 보유 목록으로 오판 — 두 화면은 제목 띠 탐침 하나만 다르다)
+  if (best && best.hidden > 0 && [...matchedKinds].some((k) => k !== best!.layout.kind))
+    return { kind: 'other', layout: null, score: 0 };
   return best
     ? { kind: best.layout.kind, layout: best.layout, score: best.score }
     : { kind: 'other', layout: null, score: 0 };
