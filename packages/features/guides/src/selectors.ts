@@ -4,9 +4,10 @@
  */
 import { computed } from '@preact/signals';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
-import type { ScenarioGimmick } from '@uma/schema/data';
+import { persisted } from '@uma/runtime';
 import { gimmicksLoaded, guidesLoaded, requestGimmicks, requestGuides } from './data.ts';
-import { guideTargetsFor } from '@uma/domain/guides';
+import { guideTargetsFor, mergeGimmicks, type MergedGimmick } from '@uma/domain/guides';
+import { gimmickEditsStore } from './store.ts';
 
 // 순수 계산은 domain/guides에 있다(목표 기능이 이 패키지를 import하지 않고 쓰도록). 여기서는 다시 내보내기만 한다
 export {
@@ -42,15 +43,20 @@ export {
   turnLabel,
   GIMMICK_STALE_DAYS,
   type GimmickMoment,
+  type MergedGimmick,
 } from '@uma/domain/guides';
 
+const edits = persisted(gimmickEditsStore);
+
 /**
- * 모든 시나리오 기믹 공략(처음 읽을 때 불러온다, 그 전과 실패 시 null).
+ * 모든 시나리오 기믹 공략: 기본 데이터 + 사용자 편집을 합친 값(MergedGimmick, GDE-04).
+ * 고친 기믹은 고친 값(보이는 추천 선택만, 이유·메모 포함), 사용자가 추가한 기믹도 들어 있다.
+ * 처음 읽을 때 불러온다(그 전과 실패 시 null).
  * 시나리오별 목록 = `gimmicksFor(scenarioGimmicks.value ?? [], scenarioId)`,
  * 지금 해당 기믹 = `activeGimmicks(scenarioGimmicks.value ?? [], { scenarioId, turn, screen })`.
  */
-export const scenarioGimmicks = computed<readonly ScenarioGimmick[] | null>(() => {
+export const scenarioGimmicks = computed<readonly MergedGimmick[] | null>(() => {
   const list = gimmicksLoaded.value;
   if (!list) requestGimmicks();
-  return list;
+  return list ? mergeGimmicks(list, edits.value.value) : null;
 });
