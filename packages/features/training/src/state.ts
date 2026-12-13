@@ -5,7 +5,7 @@
  * - 화면 인식 사건은 기록이 되고(같은 key는 갱신), 사용자 수정도 기록이 된다(거절·지정·표시).
  * - 프레임은 Worker 메모리에서만 처리하고 저장·전송하지 않는다. 저장되는 것은 읽은 글자·숫자뿐이다.
  */
-import { batch, computed, effect, signal } from '@preact/signals';
+import { batch, computed, effect, signal, untracked } from '@preact/signals';
 import { createId, createLogger } from '@uma/core';
 import {
   createCapturePipeline,
@@ -14,6 +14,8 @@ import {
   loadScreenProfiles,
   registerTrainingRecognizers,
   toFrameDiag,
+  frameLogLine,
+  candidatesLogLine,
   type AndroidGameArea,
   type CapturePipeline,
   type FrameDiag,
@@ -25,6 +27,7 @@ import {
   compactLog,
   EMPTY_DECK,
   entryFromRecognition,
+  isNewRun,
   hintsForBudget,
   latestTurn,
   nextSeq,
@@ -32,6 +35,7 @@ import {
   type TrainingDeck,
   type TrainingEntry,
   type TrainingEntryBody,
+  type TitleOwner,
   type TrainingState,
 } from '@uma/domain/training';
 import { ASSET_BASE, getPlatform, intents, keyedStore, persisted } from '@uma/runtime';
@@ -39,7 +43,17 @@ import { absoluteAssetBase, frameAnalyzerClient } from '@uma/workers/vision';
 import { ocrEngine } from '@uma/workers/ocr';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import type { OverlayState } from '@uma/platform';
-import { deckEvents, loadBase, loadDeckEvents, names, skillNames, skills } from './data.ts';
+import {
+  deckEvents,
+  loadBase,
+  loadDeckEvents,
+  loadTitleLookup,
+  names,
+  skillNames,
+  skills,
+  titleLookup,
+  type ExtraOwners,
+} from './data.ts';
 import { matchDiag, overlaySnapshot, summarize, type OverlaySnapshot } from './model.ts';
 import { sessionsStore, settingsStore, type TrainingSessionRecord } from './store.ts';
 
@@ -82,9 +96,40 @@ export async function initTraining(): Promise<void> {
   if (id && !activeId.value) await openSession(id);
 }
 
+/** 제목 원문 → 색인 대조 결과(같은 원문을 다시 대조하지 않는다) */
+const titleOwnerCache = new Map<string, TitleOwner[]>();
+/** 덱 밖 이벤트 주인(제목 색인으로 찾음). 세션이 바뀌면 비운다 */
+const extraOwners = signal<ExtraOwners>({ supports: [], chara: null });
 effect(() => {
-  const d = state.value.deck;
-  if (d.trainee || d.supports.some(Boolean)) void loadDeckEvents(d);
+  void activeId.value;
+  extraOwners.value = { supports: [], chara: null };
+});
+
+effect(() => {
+  // 덱이 비어도 공통 이벤트 대조표는 만든다. 제목으로 찾은 주인이 있으면 그 파일도 넣는다
+  void loadDeckEvents(state.value.deck, extraOwners.value);
+});
+
+// 대조 못 한 이벤트 제목 → 제목 색인으로 주인을 찾아 대조표에 더한다(덱을 모르거나 덱 밖 카드)
+effect(() => {
+  const titles = state.value.unresolved.filter((u) => u.kind === 'event').map((u) => u.text);
+  if (!titles.length) return;
+  const lookup = titleLookup.value;
+  if (!lookup) return void loadTitleLookup();
+  const cur = untracked(() => extraOwners.value);
+  const deck = state.value.deck;
+  const supports = new Set(cur.supports);
+  let chara = cur.chara;
+  for (const t of titles) {
+    let owners = titleOwnerCache.get(t);
+    if (!owners) titleOwnerCache.set(t, (owners = lookup(t)));
+    for (const o of owners) {
+      if (o.kind === 'support' && !deck.supports.includes(o.id)) supports.add(o.id);
+      if (o.kind === 'chara' && !deck.trainee && !chara) chara = o.id;
+    }
+  }
+  if (supports.size !== cur.supports.length || chara !== cur.chara)
+    extraOwners.value = { supports: [...supports], chara };
 });
 
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
@@ -262,15 +307,19 @@ export const liveDiag = computed<string | null>(() => {
   const game = (
     live.value?.source as { gameArea?: () => AndroidGameArea | null } | undefined
   )?.gameArea?.();
-  return diagText(last, game);
+  return diagText(last, game, isTrainingKind);
 });
+const isTrainingKind = (k: string) => k.startsWith('training-') || k === 'skill-purchase';
 let generation = 0;
+/** 새 육성을 감지해 새 세션을 여는 중(그동안 들어온 기록은 그 뒤에) */
+let rollover: Promise<void> | null = null;
 
 /** 소스로 인식을 시작한다(진행 중 세션이 없으면 새로 만든다) */
 export async function startLive(source: FrameSource): Promise<void> {
   stopLive();
   const gen = ++generation;
-  if (!activeId.value) await startSession();
+  // 끝낸 세션에는 이어 쓰지 않는다(실기기: '육성 끝내기' 뒤 다시 연결해도 이전 육성 값에 머묾)
+  if (!activeId.value || state.value.ended) await startSession();
   await loadBase();
   if (gen !== generation) {
     source.stop();
@@ -297,6 +346,20 @@ export async function startLive(source: FrameSource): Promise<void> {
       }
       const x = entryFromRecognition(e);
       if (!x) return;
+      // 새 세션을 여는 중이면 그 뒤에 이어 적는다
+      if (rollover) {
+        void rollover.then(() => append(x.body, `${conn}:${x.key}`));
+        return;
+      }
+      // 턴이 되돌아가거나 스탯 합이 크게 줄면 새 육성: 새 세션으로(덱은 비운 채)
+      if (x.body.kind === 'hud' && isNewRun(state.value, x.body)) {
+        if (diagOn.value) debugLog('UmaCapture session new-run');
+        rollover = startSession().then(() => {
+          rollover = null;
+          append(x.body, `${conn}:${x.key}`);
+        });
+        return;
+      }
       append(x.body, `${conn}:${x.key}`);
       if (diagOn.value) {
         const line = matchDiag(x.body, {
@@ -312,6 +375,15 @@ export async function startLive(source: FrameSource): Promise<void> {
     onFrame(info, stats) {
       frames.value = stats.processed;
       lastFrame.value = toFrameDiag(info);
+      // 진단: 가져오기와 같은 frame 줄 + 판정 못 한 화면은 육성 화면 후보별 탐침 색(시작·스킬 화면 보정 근거)
+      if (diagOn.value) {
+        const game = (source as { gameArea?: () => AndroidGameArea | null }).gameArea?.() ?? null;
+        debugLog(frameLogLine(info, stats.lastMs, game));
+        if (info.kind === 'other' && info.candidates?.length) {
+          const cs = info.candidates.filter((c) => isTrainingKind(c.kind));
+          if (cs.length) debugLog(candidatesLogLine(info, cs));
+        }
+      }
     },
   });
   batch(() => {

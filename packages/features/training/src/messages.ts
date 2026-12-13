@@ -45,7 +45,7 @@ export const m = {
   },
   stats: ['스피드', '스태미나', '파워', '근성', '지능'],
   statsShort: ['스피', '스태', '파워', '근성', '지능'],
-  mood: { best: '절호조', good: '호조', normal: '보통', bad: '부조', worst: '절부조' } as Record<
+  mood: { best: '최상', good: '양호', normal: '보통', bad: '부조', worst: '절부조' } as Record<
     string,
     string
   >,

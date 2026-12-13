@@ -98,6 +98,14 @@ describe('픽업별 잔액 누적', () => {
     expect(series.at(-1)!.value).toBe(s.final.jewels);
   });
 
+  it('진행 중 픽업(기준일 전 시작)의 사용은 그래프 첫날에 반영', () => {
+    const plan = { live: { ...EMPTY_PLAN, pull: true, jewelsOverride: 3000 } };
+    const q = projectBalances('2026-12-13', R(10000), [banner('live', '2026-12-10')], plan, [], o);
+    expect(q[0]!.after.jewels).toBe(7000);
+    const series = balanceSeries('2026-12-13', R(10000), q, [], '2026-12-15');
+    expect(series.map((x) => x.value)).toEqual([7000, 7000, 7000]);
+  });
+
   it('기준일 이전 픽업은 수입 없이 사용만', () => {
     const q = projectBalances('2026-12-10', R(1000), [banner('old', '2026-12-01')], {}, income, o);
     expect(q[0]!.income).toEqual(R());

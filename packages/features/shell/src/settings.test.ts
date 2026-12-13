@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { settingsStore } from './settings.ts';
 
 describe('shell.settings', () => {
-  it('v1 → v4: 밀도·사이드바 기본값, theme → colorMode, uiTheme 기본값, 버블은 지금 동작(자동 펼침·접지 않음)', async () => {
+  it('v1 → v5: 밀도·사이드바 기본값, theme → colorMode, uiTheme 기본값, 버블은 배지만·접지 않음', async () => {
     const v1 = defineStore({
       name: 'shell.settings',
       version: 1,
@@ -27,8 +27,49 @@ describe('shell.settings', () => {
       sidebarCollapsed: false,
       showPreview: false,
       lastRoute: '/goal',
-      bubbleAlert: 'expand',
+      bubbleAlert: 'badge',
       bubbleCollapseSec: 0,
     });
+  });
+
+  it('v4 → v5: 기본값(자동 펼침·접지 않음)은 배지만으로, 고른 값은 그대로', async () => {
+    const v4 = defineStore({
+      name: 'shell.settings',
+      version: 4,
+      schema: z.any(),
+      defaults: () => ({}),
+      migrations: { 2: (p) => p, 3: (p) => p, 4: (p) => p },
+    });
+    const base = {
+      includeUnreleased: false,
+      colorMode: 'system',
+      uiTheme: 'racecourse',
+      density: 'comfortable',
+      sidebarCollapsed: false,
+      showPreview: false,
+      lastRoute: null,
+    };
+    for (const [before, after] of [
+      [
+        { bubbleAlert: 'expand', bubbleCollapseSec: 0 },
+        { bubbleAlert: 'badge', bubbleCollapseSec: 0 },
+      ],
+      [
+        { bubbleAlert: 'expand', bubbleCollapseSec: 10 },
+        { bubbleAlert: 'expand', bubbleCollapseSec: 10 },
+      ],
+      [
+        { bubbleAlert: 'vibrate', bubbleCollapseSec: 0 },
+        { bubbleAlert: 'vibrate', bubbleCollapseSec: 0 },
+      ],
+    ] as const) {
+      const backend = createMemoryBackend();
+      const old = createStorage(backend);
+      await old.register([v4]);
+      await old.single(v4).set({ ...base, ...before });
+      const next = createStorage(backend);
+      await next.register([settingsStore]);
+      expect(await next.single(settingsStore).get()).toEqual({ ...base, ...after });
+    }
   });
 });

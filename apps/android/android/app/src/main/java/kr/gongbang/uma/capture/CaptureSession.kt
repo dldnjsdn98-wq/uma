@@ -41,6 +41,11 @@ object CaptureSession {
     var area: GameArea.Rect? = null
         internal set
 
+    /** 이 세션의 캡처에 우리 오버레이가 찍히는지(전체 화면 공유). 패널이 열린 프레임에서 정한다. 모르면 null */
+    @Volatile
+    var overlayCaptured: Boolean? = null
+        internal set
+
     /** 게임 영역을 그렇게 정한 이유(진단용, 예: "위 40(막대 40)") */
     @Volatile
     var areaNote: String? = null
@@ -72,6 +77,7 @@ object CaptureSession {
         stats = Stats(0, 0, 0, 0)
         area = null
         areaNote = null
+        overlayCaptured = null
         flow.reset(android.os.SystemClock.elapsedRealtime())
         pending = true
     }

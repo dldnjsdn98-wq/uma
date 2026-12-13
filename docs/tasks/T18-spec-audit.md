@@ -1,15 +1,15 @@
 # T18 명세 ID 전수 대조표
 
-기준: `docs/01-기능명세.md`의 기능 ID 121개(2026-12-12 GDE-04·TRN-08 추가)(GOAL-06 추가, 머리말 예시 COL-10 제외, APP·BAK·COL·IMP·CAP·SCR·RCP·EXT·DOM·PLN·DECK·GOAL·GDE·SKL·FAC·SPB·FUT·TRN), main 716d9e8 + T18. **재점검: main 2160a6d(2026-12-11)** — 🟡 21개를 그 뒤 병합된 PR(#28~#60)과 대조했다.
+기준: `docs/01-기능명세.md`의 기능 ID 122개(2026-12-12 GDE-04·TRN-08·TRN-09 추가)(GOAL-06 추가, 머리말 예시 COL-10 제외, APP·BAK·COL·IMP·CAP·SCR·RCP·EXT·DOM·PLN·DECK·GOAL·GDE·SKL·FAC·SPB·FUT·TRN), main 716d9e8 + T18. **재점검: main 2160a6d(2026-12-11)** — 🟡 21개를 그 뒤 병합된 PR(#28~#60)과 대조했다.
 확인 방법: 명세 절(▶ 리빌드 변경 상자 포함), 각 작업 지시서의 완료 기준·결정 기록, 코드 위치를 대조했다(2026-12-11).
 
 상태: ✅ 구현 · 🟡 부분(빠진 것과 후속을 메모에) · ➖ 리빌드에서 제외·이동(근거 결정) · ⏳ 코드는 있고 실기기 확인 대기(docs/07) · ⛔ 미구현
 
 | 집계 | ✅ | 🟡 | ➖ | ⏳ | ⛔ |
 |---|---|---|---|---|---|
-| 행 수(한 행에 둘 이상 붙은 것 포함) | 96 | 0 | 7 | 18 | 2 |
+| 행 수(한 행에 둘 이상 붙은 것 포함) | 96 | 1 | 7 | 18 | 2 |
 
-- ⛔(미구현)는 2026-12-12에 새로 넣은 GDE-04·TRN-08 둘이다(T08·T15 배정). 🟡은 아래 "후속 작업"에 사유와 함께 모았다.
+- ⛔(미구현)는 2026-12-12에 새로 넣은 TRN-08·TRN-09 둘이다(T15 배정). 🟡 GDE-04는 화면·형식은 됐고 견본 내용(출처 대기)만 남았다. 🟡은 아래 "후속 작업"에 사유와 함께 모았다.
 - 집계는 main aecdb4f에서 상태 칸을 직접 다시 셌고, 이후 APP-05(T00 후속)·DOM-08(T01 후속)이 ✅가 되어 남은 🟡은 없다.
 - `COL-10`은 명세 머리말의 표기 예시일 뿐 기능 절이 없어 대조에서 뺐다.
 
@@ -140,14 +140,15 @@
 | FUT-06 | 가챠 기대값 | OddsTab, domain/gacha | ✅ | |
 | FUT-07 | 시나리오 비교 | ScenarioTab | ✅ | |
 | FUT-08 | 저장·내보내기 | future csv, backup slice | ✅ | 시트 CSV 가져오기는 파이프라인(T14 결정) |
-| TRN-01 | 세션 시작 | training/DeckDialog·sources, deck·planner selectors, capture/recognizers/training | ⏳ | 덱(본육성·인자작)·가계도 육성 단계에서 불러오기 완료(T15 후속, deck·planner 공개 selector 추가). 자동 인식은 실기기 대기(docs/07) |
-| TRN-02 | 진행 상황 | domain/training, TrainingPage | ⏳ | 합성 정확도만. 실기기(APK 106 태블릿) 결과 반영: "데뷔 이전" 시기·못 읽은 HUD도 스탯 표시, 체력 글자 우선(T15 후속). 재확인 대기(docs/07) |
-| TRN-03 | 스킬 힌트 추적 | TrainingPage 힌트, skillBudget.importCandidates, domain/budget autoCost | ⏳ | 실기기 확인 대기. 이벤트 결과 대화창 "힌트 Lv UP"도 읽음(T15 후속). 스킬·힌트 화면 판별은 실기기 프레임 필요. 힌트 표 필요 Pt를 domain/budget(`autoCost`·`hintCost`) 한 곳으로 합침(T15 후속): 구입장과 같은 입력이면 같은 SP(단위 테스트, 상태 할인 0·4·10) |
-| TRN-04 | 서포트 이벤트 잔여 | domain/training/events, T01b 데이터 | ⏳ | 선택지 단추를 밝은 띠로 찾음(태블릿 choices=0 수정, T15 후속). 덱 미설정 시 전체 제목 대조는 후속. 실기기 재확인 대기(docs/07) |
+| TRN-01 | 세션 시작 | training/DeckDialog·sources, deck·planner selectors, capture/recognizers/training | ⏳ | 덱(본육성·인자작)·가계도 육성 단계에서 불러오기 완료(T15 후속, deck·planner 공개 selector 추가). 자동 인식은 실기기 대기(docs/07) 시작 화면 판별은 실기기 탐침 색 필요(진단 줄 추가, 107). |
+| TRN-02 | 진행 상황 | domain/training, TrainingPage | ⏳ | 합성 정확도만. 실기기(APK 106 태블릿) 결과 반영: "데뷔 이전" 시기·못 읽은 HUD도 스탯 표시, 체력 글자 우선(T15 후속). 재확인 대기(docs/07) 107 반영: 남은 턴(평가회 칸 구분)·체력 글자·의욕 '최상'. 108 반영: 새 육성이면 새 세션, 스탯 자릿수 손실 거름, 의욕 양호. |
+| TRN-03 | 스킬 힌트 추적 | TrainingPage 힌트, skillBudget.importCandidates, domain/budget autoCost | ⏳ | 실기기 확인 대기. 이벤트 결과 대화창 "힌트 Lv UP"도 읽음(T15 후속). 스킬·힌트 화면 판별은 실기기 프레임 필요. 힌트 표 필요 Pt를 domain/budget(`autoCost`·`hintCost`) 한 곳으로 합침(T15 후속): 구입장과 같은 입력이면 같은 SP(단위 테스트, 상태 할인 0·4·10) 107 반영: 같은 결과 창 중복 힌트 한 번. 108 반영: 선택지 있던 이벤트의 결과 창 힌트도 읽음. |
+| TRN-04 | 서포트 이벤트 잔여 | domain/training/events, T01b 데이터 | ⏳ | 선택지 단추를 밝은 띠로 찾음(태블릿 choices=0 수정, T15 후속). 덱 미설정 시 전체 제목 대조는 후속. 실기기 재확인 대기(docs/07) 107 반영: 덱이 비어도 공통 대조, 제목 색인으로 덱 밖 카드 이벤트 대조. |
 | TRN-05 | 표시 방식 | apps/desktop overlay, training/Overlay | ⏳ | 실기기 확인 대기(docs/07 PC #6) |
 | TRN-06 | 육성 기록 연결 | 기록 탭, factors.addIndividual | ✅ | |
 | TRN-07 | 안드로이드 | apps/android(OverlayController, bubble), 설정 > 폰 | ⏳ | 자동 접힘(시간)·알림 방식(자동 펼침/배지만/진동) 설정 추가(T19 후속). 실기기 대기 |
 | TRN-08 | 기믹 시점 공략 표시 | (계획) training | ⛔ | 2026-12-12 추가. T15: 턴 기준 시점부터, 화면 기준은 녹화 확보 뒤 |
+| TRN-09 | 덱 카드·인자별 스킬 보기 | (계획) training | ⛔ | 2026-12-12 추가. T15: 107 인식 수정 뒤. 부모 인자는 사용자가 입력·연결했을 때만 |
 
 ## 화면에 일본어 원문·숫자 id가 보이는 곳
 

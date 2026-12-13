@@ -23,6 +23,7 @@ import {
   PACKAGE_IDS,
   ZERO,
   addDays,
+  diffDays,
   addRes,
   conditionMet,
   expandIncome,
@@ -164,6 +165,39 @@ export function planBanners(
   );
 }
 
+/**
+ * 일정 탭의 '픽업' 행(FUT-03b): 계획 픽업(시트·한국 공지·사용자 추가)을 일정 항목 모양으로 바꾼다.
+ * 일본 픽업 공지로 만든 픽업은 같은 공지가 일정에 이미 있어 뺀다.
+ */
+export function bannerEvents(data: FutureData, banners: readonly PlanBanner[]): FutureEvent[] {
+  const fromJp = new Set(
+    data.banners.items
+      .filter((b) => b.sources.some((s) => s.url?.includes('umamusume.jp')))
+      .map((b) => b.id),
+  );
+  return banners
+    .filter((b) => !fromJp.has(b.id))
+    .map((b) => ({
+      id: `${PICKUP_EVENT_PREFIX}${b.id}`,
+      kind: 'gacha' as const,
+      name: b.name,
+      nameJa: null,
+      dates: b.estimated
+        ? { krDate: null, krEstimated: b.start, jpDate: null }
+        : { krDate: b.start, krEstimated: null, jpDate: null },
+      durationDays: b.end && b.end >= b.start ? diffDays(b.end, b.start) : null,
+      summary: b.note ?? null,
+      course: null,
+      incomeIds: [],
+      sources: [],
+    }));
+}
+export const PICKUP_EVENT_PREFIX = 'pickup-';
+
+/** 오늘 시작·진행 중(시작 ≤ 기준일 ≤ 종료)·앞으로의 픽업 */
+export const activeOrUpcoming = (b: PlanBanner, base: string): boolean =>
+  b.start >= base || (b.end !== null && b.end >= base);
+
 /** 계산 기대값 모드: 말 1장, 서포트 풀돌(5장) 기대 횟수 × 1회 비용 */
 export function expectedJewels(
   p: FuturePlan,
@@ -197,7 +231,8 @@ export function buildPlanView(
   const base = plan.base ?? today;
   const resolve = dateResolver(data);
   const banners = planBanners(data, overrides, resolve);
-  const upcoming = banners.filter((b) => b.start > base);
+  // 진행 중인 픽업도 남긴다(남은 기간에 뽑을 수 있다)
+  const upcoming = banners.filter((b) => activeOrUpcoming(b, base));
   // 기본 계획 끝: 1년(픽업 일정은 그보다 길게 들어 있다)
   const horizon = plan.horizon && plan.horizon > base ? plan.horizon : addDays(base, 365);
   const income = incomeWithOverrides(data, overrides);

@@ -13,13 +13,25 @@ export type StatValues = readonly (number | null)[];
 export const MOODS = ['worst', 'bad', 'normal', 'good', 'best'] as const;
 export type Mood = (typeof MOODS)[number];
 
-/** 의욕 표시 문구(한국 서버). 긴 것부터 대조한다(절호조 ⊃ 호조) */
+/** 의욕 표시 문구. 최상·양호·보통은 한국 서버 화면에서 확인(실기기 APK 107·108), 나머지는 아직 확인 전 */
 export const MOOD_LABELS: Readonly<Record<Mood, string>> = {
-  best: '절호조',
-  good: '호조',
+  best: '최상',
+  good: '양호',
   normal: '보통',
   bad: '부조',
   worst: '절부조',
+};
+
+/**
+ * 의욕 글자 대조용 다른 표기: 일본판 직역(절호조 등)과 한국 서버의 다섯 단계 표기 후보(좋음·나쁨·최악).
+ * 화면에 무엇이 나와도 읽도록 둘 다 받는다(실기기에서 최상을 절호조로 기대해 못 읽었다)
+ */
+const MOOD_ALIASES: Readonly<Record<Mood, readonly string[]>> = {
+  best: ['최상', '절호조'],
+  good: ['양호', '좋음', '호조'],
+  normal: ['보통'],
+  bad: ['나쁨', '부조'],
+  worst: ['최악', '절부조'],
 };
 
 /** 육성 시기. turn은 1~72(3년 × 12개월 × 전반·후반), 파이널즈는 73~ */
@@ -138,11 +150,15 @@ export function parseMood(text: string | null | undefined): Mood | null {
   if (!t) return null;
   // 정확히 들어 있는 것 중 가장 긴 것
   const order: Mood[] = ['best', 'worst', 'good', 'bad', 'normal'];
-  for (const m of order) if (t.includes(textKey(MOOD_LABELS[m]))) return m;
+  // 긴 표기부터(절호조 ⊃ 호조)
+  const labels = order
+    .flatMap((m) => MOOD_ALIASES[m].map((l) => ({ m, k: textKey(l) })))
+    .sort((a, b) => b.k.length - a.k.length);
+  for (const { m, k } of labels) if (t.includes(k)) return m;
   let best: Mood | null = null;
   let bestSim = 0.6;
-  for (const m of order) {
-    const s = similarity(t, textKey(MOOD_LABELS[m]));
+  for (const { m, k } of labels) {
+    const s = similarity(t, k);
     if (s > bestSim) {
       best = m;
       bestSim = s;

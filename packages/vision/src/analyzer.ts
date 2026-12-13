@@ -49,6 +49,11 @@ export interface IngestOptions {
    * (넓은 화면 자체는 가로 기준점 레이아웃으로 처리한다. 기둥으로 자르면 가장자리에 붙은 UI가 잘린다)
    */
   areaCandidates?: readonly NormRect[];
+  /**
+   * 프레임에 찍힌 앱 자신의 오버레이(정규화, 프레임 기준). 화면 판정에서 이와 겹치는 탐침을 빼고,
+   * FrameInfo.occlusions(프레임 좌표)로 인식기에 넘긴다.
+   */
+  occlusions?: readonly NormRect[];
 }
 
 export type AreaSource = 'manual' | 'locked' | 'auto' | 'full' | 'candidate';
@@ -71,6 +76,8 @@ export interface FrameInfo {
    * 첫 프레임·화면이 바뀐 경우·추정 실패면 null
    */
   scroll: { dy: number; ok: boolean; error: number } | null;
+  /** 앱 자신의 오버레이(프레임 좌표, IngestOptions.occlusions가 있을 때만). 인식기는 이와 겹치는 카드를 읽지 않는다 */
+  occlusions?: Rect[];
   /** 개발용 판정 진단(IngestOptions.diagnostics일 때만): 화면 후보별 탐침 결과, 맞은 비율 순 최대 4개 */
   candidates?: ScreenCandidate[];
 }
@@ -167,6 +174,9 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
           cardUpscale.delete(k);
         }
       const full: Rect = { x: 0, y: 0, width: pixels.width, height: pixels.height };
+      const occluded = (opts.occlusions ?? []).map((r) =>
+        clampRect(normRect(r, full), pixels.width, pixels.height),
+      );
       type Pick = {
         area: Rect;
         profile: ScreenProfile | null;
@@ -177,7 +187,7 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
       };
       const tryArea = (area: Rect, from: AreaSource): Pick => {
         const profile = resolveProfile(opts.profiles, area.width, area.height);
-        const c = classifyScreen(pixels, area, profile);
+        const c = classifyScreen(pixels, area, profile, occluded.length ? { occluded } : {});
         let score = c.score ?? 0;
         // 기준 띠가 실제로 보이면 가산(영역이 맞을수록 많이 찾힌다)
         if (c.layout?.landmarks)
@@ -235,7 +245,8 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
       }
       const { area, profile, kind } = pick!;
       const screenCandidates = opts.diagnostics
-        ? explainScreen(pixels, area, profile, { isOverride: isOverrideLayout }).slice(0, 4)
+        ? // 전부 넘긴다(육성 도우미는 육성 화면 후보를 따로 본다: 앞 4개만 두면 실기기에서 training-start가 빠졌다)
+          explainScreen(pixels, area, profile, { isOverride: isOverrideLayout })
         : undefined;
       // 위치 보정(기준 띠): 한 번 맞춘 값은 같은 소스(같은 영역 크기·프로필·화면 종류) 동안 재사용
       let layout = pick!.layout;
@@ -285,6 +296,7 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
         list,
         scroll,
         ...(screenCandidates ? { candidates: screenCandidates } : {}),
+        ...(occluded.length ? { occlusions: occluded } : {}),
       };
     },
     async match(id, rect, kind, params) {

@@ -37,11 +37,15 @@ host?.addEventListener('message', (e) => {
   }
 });
 
-/** 패널 안에서 쓰는 오버레이 손잡이: 닫기·클릭 통과를 네이티브로 보낸다 */
+/**
+ * 패널 안에서 쓰는 오버레이 손잡이: 닫기·클릭 통과를 네이티브로 보낸다.
+ * 패널의 [닫기]는 패널만 접어 버블로 돌아간다(오버레이 전체 종료가 아님). 실기기에서 패널을 닫으려다
+ * 버블까지 사라져 앱에서 다시 띄워야 했다. 버블 숨기기는 캡처 알림의 [버블 숨기기]나 앱에서 한다.
+ */
 const panelOverlay: PlatformOverlay = {
   open: async () => true,
   async close() {
-    send({ type: 'close' });
+    send({ type: 'collapse' });
   },
   async setClickThrough(on) {
     send({ type: 'click-through', on });

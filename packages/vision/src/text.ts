@@ -158,6 +158,33 @@ export function binarizeWhitish(
 }
 
 /**
+ * 이진화된 그림(검정 글자·흰 바탕)에서 긴 가로 검정 줄(테두리·밑줄)을 지운다: 한 행에서 폭의 minFraction 이상 이어진
+ * 검정 구간을 흰색으로. 글자 획은 그보다 짧다(T15 체력 글자: 막대 아래 테두리가 글자를 가로지른다)
+ */
+export function stripHorizontalLines(img: RgbaImage, minFraction = 0.12): RgbaImage {
+  const data = new Uint8ClampedArray(img.data);
+  const minRun = Math.max(2, Math.round(img.width * minFraction));
+  for (let y = 0; y < img.height; y++) {
+    let x = 0;
+    while (x < img.width) {
+      if (data[(y * img.width + x) * 4]! >= 128) {
+        x++;
+        continue;
+      }
+      let e = x;
+      while (e < img.width && data[(y * img.width + e) * 4]! < 128) e++;
+      if (e - x >= minRun)
+        for (let k = x; k < e; k++) {
+          const o = (y * img.width + k) * 4;
+          data[o] = data[o + 1] = data[o + 2] = 255;
+        }
+      x = e;
+    }
+  }
+  return { width: img.width, height: img.height, data };
+}
+
+/**
  * 가로 막대 채움 비율 0~100(체력 막대): 세로 가운데 줄에서 채도(최대−최소)가 minSaturation 이상이고
  * 밝기(최대 채널)가 minValue 이상인 열의 비율. 채워진 부분은 밝은 색, 빈 부분은 회색이나 어두운 색이라고 본다.
  * 막대가 안 보이면(그런 열이 전혀 없음) 0.

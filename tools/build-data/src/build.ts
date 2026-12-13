@@ -31,6 +31,7 @@ import { applyOverrides } from './steps/overrides';
 import { buildFuture, cardNames } from './steps/future';
 import { mapSheetBanners, type MapCandidate } from './future/banner-map';
 import { parseBannerName } from './future/sheet';
+import { KrNoticesFile } from './future/kr-notices';
 import { buildTrainingEvents } from './steps/training-events';
 import {
   checkGuide,
@@ -181,7 +182,7 @@ export function buildAll(today: string = todayKst()): {
       'dates.krDate = 한국 출시일, jpDate = 일본 출시일, krEstimated = 한국 미출시 항목의 격차 모델 예상일',
       ...(cat.presenceFilled.length
         ? [
-            `다음 항목은 한국 출시일 원본이 없어 인벤 한국 목록으로 출시를 확인하고 krDate에 격차 모델 추정일(확인일 이전)을 넣었다. 정확한 날짜가 확인되면 overrides로 고친다: ${cat.presenceFilled.join(', ')}`,
+            `다음 항목은 한국 출시일 원본이 없고 인벤 한국 목록(발표·출시분)에만 있어 krEstimated에 격차 모델 추정일을 넣었다(확정 아님). 공식 날짜가 확인되면 overrides로 krDate를 적는다: ${cat.presenceFilled.join(', ')}`,
           ]
         : []),
     ],
@@ -567,6 +568,7 @@ export function buildAll(today: string = todayKst()): {
       },
       gachaRules: futureSrc('gacha-rules.json'),
       news: futureSrc('news-notices.json'),
+      kr: futureSrc('kr-notices.json') ? KrNoticesFile.parse(futureSrc('kr-notices.json')) : null,
     },
     model,
     cardNames(cat.cards, cat.supports),
@@ -587,6 +589,23 @@ export function buildAll(today: string = todayKst()): {
     for (const o of te.owners)
       emit(trainingEventsPath(o.kind, o.file.owner.id), S.TrainingEventsFile, o.file);
     emit(TRAINING_EVENTS_COMMON_PATH, S.TrainingEventsCommonFile, te.common);
+    // 제목 색인(덱을 모를 때 대조): 주인 파일 순서 그대로, id 중복 없음
+    emit('events/titles.json', S.TrainingEventTitlesFile, {
+      schemaVersion: 1,
+      meta: {
+        ...te.common.meta,
+        notes: ['서포트·육성마 이벤트의 id·제목·주인만 모은 색인(T15, 덱을 모를 때 제목 대조)'],
+      },
+      attribution: te.common.attribution,
+      items: te.owners.flatMap((o) =>
+        o.file.items.map((e) => ({
+          id: e.id,
+          nameKo: e.nameKo,
+          owner: o.kind,
+          ownerId: o.file.owner.id,
+        })),
+      ),
+    });
   } else {
     warnings.push(
       '육성 이벤트 소스 없음(sources/training-events-kr): collect training-events --source inven 필요',
@@ -610,10 +629,12 @@ export function buildAll(today: string = todayKst()): {
   };
   S.DataManifest.parse(manifest);
   files.push({ path: 'manifest.json', content: stringify(manifest, true), items: entries.length });
+  // 인벤 한국 목록에 있는 항목은 출시(또는 발표)는 확인됐고 공식 날짜만 없다 → 표시해 실제로 확인이 필요한 것과 구분
+  const listed = new Set(cat.presenceFilled);
   const stale = staleEstimates(
     { card: cat.cards, support: cat.supports, competition: competitions },
     today,
-  );
+  ).map((s) => (listed.has(s.replace(/\(.*$/, '')) ? s.replace(/\)$/, ', 인벤 목록 있음)') : s));
   return { files, warnings, stale };
 }
 

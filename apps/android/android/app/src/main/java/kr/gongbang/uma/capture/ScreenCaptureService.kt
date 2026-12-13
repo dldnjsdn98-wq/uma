@@ -67,6 +67,11 @@ class ScreenCaptureService : Service() {
             if (projection == null) stopSelf() else OverlayController.show(this)
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_HIDE_BUBBLE) {
+            // 상시 알림의 [버블 숨기기]: 오버레이(버블·패널)를 끈다. 캡처는 계속한다
+            if (projection == null) stopSelf() else OverlayController.hide()
+            return START_NOT_STICKY
+        }
         if (intent == null || intent.action == ACTION_STOP) {
             endReason = if (intent?.getBooleanExtra(EXTRA_FROM_APP, false) == true) "stopped" else "ended"
             stopSelf()
@@ -222,6 +227,7 @@ class ScreenCaptureService : Service() {
                 if (frame !== bmp) frame.recycle()
                 return
             }
+            val occluded = occlusions(frame, w, h, if (crop) game else null, sent.width, sent.height)
             val out = ByteArrayOutputStream(64 * 1024)
             sent.compress(if (opts.png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, opts.quality, out)
             if (sent !== frame) sent.recycle()
@@ -243,6 +249,7 @@ class ScreenCaptureService : Service() {
                     GameArea.safeArea(barHints(w, h).top, if (crop) game else null, sent.width, sent.height),
                 ),
                 CaptureSession.stats.held,
+                occluded,
             )
         }
     }
@@ -274,6 +281,26 @@ class ScreenCaptureService : Service() {
         small.getPixels(px, 0, OverlayGuard.COLS, 0, 0, OverlayGuard.COLS, OverlayGuard.ROWS)
         if (small !== b) small.recycle()
         return OverlayGuard.grid(px)
+    }
+
+    /**
+     * 이 프레임에 찍힌 우리 오버레이(버블·패널) 사각형(보낸 프레임 좌표). 전체 화면 공유만 오버레이를 찍으므로,
+     * 패널이 열려 있을 때 그 위 여백 띠가 프레임에서 패널 바탕색인지로 "찍힘"을 정해 두고(세션 동안),
+     * 찍힐 때만 보낸다(단일 앱 공유에서 게임을 괜히 가리지 않게). 파이프라인(T04)이 그 안 탐침을 뺀다.
+     */
+    private fun occlusions(frame: Bitmap, w: Int, h: Int, crop: GameArea.Rect?, outW: Int, outH: Int): List<GameArea.Rect> {
+        val o = OverlayController.occluders
+        if (o.bubble == null && o.panel == null) return emptyList()
+        val (sw, sh) = screenSize()
+        o.panel?.let { p ->
+            OverlayOcclusion.probeStrip(p, o.panelMarginPx, sw, sh, w, h)?.let { s ->
+                val px = IntArray(s.w * s.h)
+                frame.getPixels(px, 0, s.w, s.x, s.y, s.w, s.h)
+                CaptureSession.overlayCaptured = OverlayOcclusion.matchesColor(px, o.panelColor)
+            }
+        }
+        if (CaptureSession.overlayCaptured != true) return emptyList()
+        return listOfNotNull(o.bubble, o.panel).mapNotNull { OverlayOcclusion.toFrame(it, sw, sh, w, h, crop, outW, outH) }
     }
 
     /** 원본 프레임 좌표 사각형 → 보낸(잘린) 프레임 좌표 */
@@ -362,14 +389,28 @@ class ScreenCaptureService : Service() {
             .setSmallIcon(R.drawable.ic_stat_capture)
             .setContentTitle(getString(R.string.capture_running))
             .setContentIntent(open)
-        if (CaptureNotification.showBubbleAction(OverlayController.shown, OverlayController.permitted(this))) {
-            val bubble = PendingIntent.getService(
-                this,
-                2,
-                Intent(this, ScreenCaptureService::class.java).setAction(ACTION_SHOW_BUBBLE),
-                PendingIntent.FLAG_IMMUTABLE,
+        when (CaptureNotification.bubbleAction(OverlayController.shown, OverlayController.permitted(this))) {
+            CaptureNotification.BubbleAction.SHOW -> b.addAction(
+                0,
+                getString(R.string.capture_show_bubble),
+                PendingIntent.getService(
+                    this,
+                    2,
+                    Intent(this, ScreenCaptureService::class.java).setAction(ACTION_SHOW_BUBBLE),
+                    PendingIntent.FLAG_IMMUTABLE,
+                ),
             )
-            b.addAction(0, getString(R.string.capture_show_bubble), bubble)
+            CaptureNotification.BubbleAction.HIDE -> b.addAction(
+                0,
+                getString(R.string.capture_hide_bubble),
+                PendingIntent.getService(
+                    this,
+                    3,
+                    Intent(this, ScreenCaptureService::class.java).setAction(ACTION_HIDE_BUBBLE),
+                    PendingIntent.FLAG_IMMUTABLE,
+                ),
+            )
+            CaptureNotification.BubbleAction.NONE -> Unit
         }
         return b
             .addAction(0, getString(R.string.capture_stop), stop)
@@ -419,6 +460,7 @@ class ScreenCaptureService : Service() {
         const val ACTION_START = "kr.gongbang.uma.capture.START"
         const val ACTION_STOP = "kr.gongbang.uma.capture.STOP"
         const val ACTION_SHOW_BUBBLE = "kr.gongbang.uma.capture.SHOW_BUBBLE"
+        const val ACTION_HIDE_BUBBLE = "kr.gongbang.uma.capture.HIDE_BUBBLE"
         const val EXTRA_RESULT_CODE = "resultCode"
         const val EXTRA_DATA = "data"
         const val EXTRA_FROM_APP = "fromApp"
