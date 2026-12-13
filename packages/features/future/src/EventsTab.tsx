@@ -28,6 +28,8 @@ import { ResourceBadges } from './rewards.tsx';
 import type { FuturePlan } from './store.ts';
 import { loadCoursesIndex } from './data.ts';
 import {
+  PICKUP_EVENT_PREFIX,
+  bannerEvents,
   dateResolver,
   eventEnd,
   eventReward,
@@ -46,6 +48,14 @@ interface Row {
   overlap: boolean;
   reward: Resources | null;
   rankBased: boolean;
+  /** 계획 픽업 행이면 무료 연차 수(보상 대신 표시), 일정 항목이면 null */
+  freePulls: number | null;
+}
+
+/** 보상 칸: 픽업 행은 무료 연차, 일정은 재화 */
+function RewardCell({ r }: { r: Row }) {
+  if (r.freePulls === null) return <ResourceBadges reward={r.reward} rankBased={r.rankBased} />;
+  return r.freePulls > 0 ? <Badge tone="accent">{m.plan.free(r.freePulls)}</Badge> : null;
 }
 
 /** 이벤트 미래시(FUT-03b): 한국 서버에 올 일정 전체, 목록·달력 */
@@ -68,7 +78,22 @@ export function EventsTab({
   const rows = useMemo<Row[]>(() => {
     const resolve = dateResolver(data);
     const pulled = view.upcoming.filter((b) => view.plans[b.id]?.pull);
-    return data.events.items.flatMap((e) => {
+    // 계획 픽업(시트·한국 공지·사용자 추가)도 '픽업' 일정으로 보여 준다
+    const byEvent = new Map(view.banners.map((b) => [`${PICKUP_EVENT_PREFIX}${b.id}`, b]));
+    const pickupRows: Row[] = bannerEvents(data, view.banners).map((e) => {
+      const b = byEvent.get(e.id)!;
+      return {
+        e,
+        date: b.start,
+        end: b.end,
+        estimated: b.estimated,
+        overlap: false,
+        reward: null,
+        rankBased: false,
+        freePulls: b.freePulls,
+      };
+    });
+    const eventRows = data.events.items.flatMap((e) => {
       const { date, estimated } = resolve(e.dates);
       if (!date) return [];
       const end = eventEnd(date, e);
@@ -80,9 +105,11 @@ export function EventsTab({
           estimated,
           overlap: pulled.some((b) => overlaps(date, end, b.start, b.end)),
           ...eventReward(e, date, data, plan, today),
+          freePulls: null,
         },
       ];
     });
+    return [...pickupRows, ...eventRows];
   }, [data, view, plan, today]);
 
   const counts = new Map<FutureEventKind, number>();
@@ -187,7 +214,7 @@ export function EventsTab({
                 key: 'reward',
                 header: m.events.reward,
                 width: '19rem',
-                cell: (r) => <ResourceBadges reward={r.reward} rankBased={r.rankBased} />,
+                cell: (r) => <RewardCell r={r} />,
               },
             ]}
             empty={<EmptyState icon="calendar" title={m.events.empty} />}
@@ -265,7 +292,7 @@ export function EventsTab({
             )}
             <dt>{m.events.reward}</dt>
             <dd>
-              <ResourceBadges reward={sel.reward} rankBased={sel.rankBased} />
+              <RewardCell r={sel} />
             </dd>
             <dt>{m.events.source}</dt>
             <dd>
