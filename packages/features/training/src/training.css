@@ -10,6 +10,10 @@
 .training-stepper,
 .training-head__deck,
 .training-head__supports,
+.training-deckrow,
+.training-deckskills__link,
+.training-gimmick__head,
+.training-gimmick__link,
 .training-owner,
 .training-choice__label {
   display: flex;
@@ -181,4 +185,23 @@
 .training-bar__diag {
   flex-basis: 100%;
   overflow-wrap: anywhere;
+}
+
+/* 덱 줄(TRN-09): 칸 아이콘을 한 줄로, 좁으면 줄바꿈 */
+.training-deckrow {
+  flex: 1;
+}
+.training-deckskills__link {
+  margin-bottom: var(--uma-space-3);
+}
+
+/* 기믹 시점 공략 카드(TRN-08) */
+.training-gimmicks,
+.training-gimmick {
+  display: grid;
+  gap: var(--uma-space-2);
+}
+.training-gimmick__choices {
+  margin: 0;
+  padding-left: var(--uma-space-6);
 }

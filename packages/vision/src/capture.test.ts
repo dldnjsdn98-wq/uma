@@ -120,6 +120,38 @@ describe('screen', () => {
     const big = { x: 0, y: 0, width: 200, height: 40 };
     expect(classifyScreen(img, area, three, { occluded: [big, panel] }).kind).toBe('other');
   });
+  it('classifyScreen: 두 화면을 가르는 탐침이 가려 둘 다 맞으면 정하지 않는다', () => {
+    const twin: ScreenProfile = {
+      ...profile,
+      screens: [
+        {
+          kind: 'owned-cards',
+          probes: [
+            { at: [0, 0, 1, 0.05], color: [110, 190, 70], tolerance: 30 },
+            { at: [0.4, 0.06, 0.2, 0.02], color: [250, 250, 250], tolerance: 30 },
+            { at: [0.8, 0.9, 0.15, 0.05], color: [240, 240, 240], tolerance: 30 },
+          ],
+        },
+        {
+          kind: 'support-list',
+          probes: [
+            { at: [0, 0, 1, 0.05], color: [110, 190, 70], tolerance: 30 },
+            { at: [0.4, 0.06, 0.2, 0.02], color: [240, 140, 40], tolerance: 30 },
+            { at: [0.8, 0.9, 0.15, 0.05], color: [240, 240, 240], tolerance: 30 },
+          ],
+        },
+      ],
+    };
+    const img = canvas(200, 400);
+    const area = { x: 0, y: 0, width: 200, height: 400 };
+    fill(img, 0, 0, 200, 20, [112, 188, 72]);
+    fill(img, 80, 24, 40, 8, [238, 142, 44]);
+    fill(img, 150, 340, 50, 60, [240, 240, 240]);
+    expect(classifyScreen(img, area, twin).kind).toBe('support-list');
+    // 가르는 탐침(가운데 주황) 자리에 패널
+    const panel = { x: 70, y: 20, width: 60, height: 16 };
+    expect(classifyScreen(img, area, twin, { occluded: [panel] }).kind).toBe('other');
+  });
   it('regionStats·normRect', () => {
     const img = canvas(10, 10, [0, 0, 0]);
     fill(img, 0, 0, 5, 10, [255, 255, 255]);

@@ -14,7 +14,7 @@ import { deckSelection } from '@uma/feature-deck/selectors';
 import { plannerTrainings } from '@uma/feature-planner/selectors';
 import { catalog, scenarios } from './data.ts';
 import { m } from './messages.ts';
-import { applySource, sourceOptions } from './sources.ts';
+import { applySource, planParentLinks, sourceOptions, type ParentLinks } from './sources.ts';
 
 type Slot = { kind: 'trainee' } | { kind: 'support'; i: number } | { kind: 'parent'; i: number };
 
@@ -37,13 +37,16 @@ export function DeckDialog({
   open: boolean;
   initial: TrainingDeck | null;
   onClose: () => void;
-  onSave: (deck: TrainingDeck) => void;
+  /** links: 가계도에서 불러온 부모 칸의 인자 평가 개체 연결(가계도에서 사용자가 연결한 것만) */
+  onSave: (deck: TrainingDeck, links: ParentLinks) => void;
 }) {
   const [deck, setDeck] = useState<TrainingDeck>(clone(EMPTY_DECK));
+  const [links, setLinks] = useState<ParentLinks>([null, null]);
   const [slot, setSlot] = useState<Slot | null>(null);
   useEffect(() => {
     if (open) {
       setDeck(clone(initial ?? EMPTY_DECK));
+      setLinks([null, null]);
       setSlot(null);
     }
   }, [open]);
@@ -81,6 +84,7 @@ export function DeckDialog({
     const o = sources.find((x) => x.value === value);
     if (!o) return;
     setDeck((d) => applySource(d, o.source, deckSelection.value, plannerTrainings.value));
+    setLinks(planParentLinks(o.source, plannerTrainings.value));
     setSlot(null);
   };
 
@@ -138,7 +142,7 @@ export function DeckDialog({
       title={initial ? m.deck.edit : m.deck.title}
       size="lg"
       footer={
-        <Button variant="primary" onClick={() => onSave(deck)}>
+        <Button variant="primary" onClick={() => onSave(deck, links)}>
           {initial ? m.deck.apply : m.deck.save}
         </Button>
       }

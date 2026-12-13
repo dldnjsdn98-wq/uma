@@ -1001,9 +1001,15 @@ importers:
       '@uma/feature-deck':
         specifier: workspace:*
         version: link:../deck
+      '@uma/feature-factors':
+        specifier: workspace:*
+        version: link:../factors
       '@uma/feature-goal':
         specifier: workspace:*
         version: link:../goal
+      '@uma/feature-guides':
+        specifier: workspace:*
+        version: link:../guides
       '@uma/feature-planner':
         specifier: workspace:*
         version: link:../planner

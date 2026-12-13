@@ -78,3 +78,14 @@ export function applySource(
   fill(next.supports, source.kind === 'main' ? deck.mainDeck : deck.factorDeck);
   return next;
 }
+
+export type ParentLinks = readonly [string | null, string | null];
+
+/** 가계도 단계를 불러올 때 그 부모 칸에 가계도에서 연결해 둔 인자 평가 개체(TRN-09). 다른 출처는 연결 없음 */
+export function planParentLinks(
+  source: DeckSource,
+  trainings: readonly PlannerTraining[],
+): ParentLinks {
+  if (source.kind !== 'plan') return [null, null];
+  return trainings.find((t) => t.index === source.index)?.parentIndividuals ?? [null, null];
+}

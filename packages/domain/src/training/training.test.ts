@@ -13,6 +13,11 @@ import {
   parseMood,
   HINT_REPEAT_MS,
   isNewRun,
+  supportSkillRows,
+  traineeSkillRows,
+  parentSkillRows,
+  parentSkillFactors,
+  skillRowsSummary,
   buildTitleLookup,
   parseNumber,
   parseTrainingDate,
@@ -798,9 +803,15 @@ describe('isNewRun(새 육성 감지)', () => {
     expect(isNewRun(prev, body('주니어급 데뷔 이전', [90, 80, 85, 70, 80], 11))).toBe(true);
   });
 
-  it('스탯 합이 크게 줄면 새 육성, 한 칸 잘못 읽은 정도는 아니다', () => {
-    expect(isNewRun(prev, body('', [90, 80, 85, 70, 80]))).toBe(true);
+  it('근거 하나로는 아니다: 스탯 합만 줄거나, 턴만 되돌아가면(실기기 APK 109 가짜 new-run)', () => {
+    expect(isNewRun(prev, body('', [90, 80, 85, 70, 80]))).toBe(false);
     expect(isNewRun(prev, body('', [140, 141, 1, 83, 143]))).toBe(false);
+    expect(isNewRun(prev, body('주니어급 데뷔 이전', [140, 141, 121, 83, 143], 11))).toBe(false);
+  });
+
+  it('트레이닝 화면의 남은 턴 0은 턴을 정하지 않는다(턴 12로 뛰지 않음)', () => {
+    expect(parseTrainingDate('주니어급 데뷔 이전', null, 0)).toBeNull();
+    expect(parseTrainingDate('주니어급 데뷔 이전', 5, 0)?.turn).toBe(5);
   });
 
   it('같은 육성의 다음 턴·기록이 없을 때는 아니다', () => {
@@ -822,5 +833,100 @@ describe('스탯 자릿수 잃은 OCR', () => {
     );
     expect(s.turns.at(-1)!.stats).toEqual([140, 141, 113, 83, 143]);
     expect(s.turns[0]!.stats[2]).toBe(113);
+  });
+});
+
+describe('스킬 Pt 오독', () => {
+  it('직전 값의 절반 아래는 한 번은 오독(직전 값), 다음 HUD에서도 같으면 받아들인다', () => {
+    const one = replay(
+      [
+        hud('h1', '주니어급 7월 전반', [100, 100, 100, 100, 100], { skillPt: 190 }),
+        hud('h2', '주니어급 7월 후반', [100, 100, 100, 100, 100], { skillPt: 6 }),
+      ],
+      ctx,
+    );
+    expect(one.turns.at(-1)!.skillPt).toBe(190);
+    const twice = replay(
+      [
+        hud('h1', '주니어급 7월 전반', [100, 100, 100, 100, 100], { skillPt: 190 }),
+        hud('h2', '주니어급 7월 후반', [100, 100, 100, 100, 100], { skillPt: 40 }),
+        hud('h3', '주니어급 8월 전반', [100, 100, 100, 100, 100], { skillPt: 42 }),
+      ],
+      ctx,
+    );
+    expect(twice.turns.map((t) => t.skillPt)).toEqual([190, 190, 42]);
+  });
+});
+
+describe('덱 카드·인자별 스킬(TRN-09)', () => {
+  const s = replay(
+    [
+      E('hint:1', { kind: 'hint', text: '외장 탱크의 힌트 Lv이 올랐다!' }),
+      E('m:a', { kind: 'set-acquired', skillId: '200012', acquired: true }),
+      E('m:p', { kind: 'link-parent', slot: 1, individualId: 'ind-1' }),
+    ],
+    ctx,
+  );
+
+  it('획득 직접 체크·부모 연결이 상태에 남는다', () => {
+    expect(s.acquired['200012']).toEqual({ acquired: true, manual: true });
+    expect(s.parentLinks).toEqual([null, 'ind-1']);
+  });
+
+  it('직접 체크가 습득 화면 인식보다 우선, null이면 인식 값으로', () => {
+    const t = replay(
+      [
+        E('m:a', { kind: 'set-acquired', skillId: '200762', acquired: false }),
+        E('k1', { kind: 'skill-seen', name: '외장 탱크', hintLv: 1, cost: 144, acquired: true }),
+      ],
+      ctx,
+    );
+    expect(t.acquired['200762']).toEqual({ acquired: false, manual: true });
+    const u = replay(
+      [
+        E('m:a', { kind: 'set-acquired', skillId: '200762', acquired: false }),
+        E('m:b', { kind: 'set-acquired', skillId: '200762', acquired: null }),
+        E('k1', { kind: 'skill-seen', name: '외장 탱크', hintLv: 1, cost: 144, acquired: true }),
+      ],
+      ctx,
+    );
+    expect(u.acquired['200762']).toEqual({ acquired: true, manual: false });
+  });
+
+  it('서포트: 힌트 → 이벤트, 같은 스킬은 한 번', () => {
+    const rows = supportSkillRows(s, {
+      hintSkills: ['200762', '200332'],
+      eventSkills: ['200012', '200762'],
+    });
+    expect(rows.map((r) => [r.skillId, r.source, r.hintLv, r.acquired])).toEqual([
+      ['200762', 'hint', 1, false],
+      ['200332', 'hint', 0, false],
+      ['200012', 'event', 0, true],
+    ]);
+    expect(skillRowsSummary(rows)).toEqual({ total: 3, hinted: 1, acquired: 1 });
+  });
+
+  it('육성마: 고유 → 초기 → 각성 → 이벤트', () => {
+    const rows = traineeSkillRows(s, {
+      skills: { unique: ['100011'], innate: ['200012'], awakening: ['200332'], event: ['200012'] },
+    });
+    expect(rows.map((r) => r.source)).toEqual(['unique', 'innate', 'awakening']);
+  });
+
+  it('부모: 흰 인자만 스킬로, 별 많은 것 먼저', () => {
+    const f = parentSkillFactors(
+      [
+        { name: '스피드', stars: 3, colorCategory: 'stat' },
+        { name: '좋은 출발', stars: 1 },
+        { name: '외장 탱크', stars: 3, category: 'skill' },
+        { name: '좋은 출발', stars: 2 },
+        { name: '도쿄 레이스', stars: 2, category: 'race' },
+      ],
+      skills,
+    );
+    expect(parentSkillRows(s, f).map((r) => [r.skillId, r.stars])).toEqual([
+      ['200762', 3],
+      ['200012', 2],
+    ]);
   });
 });
