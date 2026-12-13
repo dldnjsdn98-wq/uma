@@ -54,8 +54,9 @@ export function IncomeTab({
   overrides: readonly FutureOverride[];
   base: string;
 }) {
-  const from = useSignal<string | null>(addDays(base, 1));
-  const to = useSignal<string | null>(addDays(base, 30));
+  // 기본: 오늘(기준일)부터 30일, 오늘 받는 보상도 포함
+  const from = useSignal<string | null>(base);
+  const to = useSignal<string | null>(addDays(base, 29));
   const selected = useSignal<IncomeCategory | null>(null);
   const adding = useSignal(false);
   const range =

@@ -270,12 +270,12 @@ describe.skipIf(!fs.existsSync(DIR) || !hasKoreanFont)(
     const ocr = nodeOcr();
     afterAll(() => ocr.dispose());
 
-    const run = async (name: string, profileSet = profiles) => {
+    const run = async (name: string, profileSet = profiles, width = 720) => {
       const { cv } = await loadCv();
       const matcher = createPooledOrbMatcher(cv);
       const registry = createRecognizerRegistry();
       registerTrainingRecognizers(registry);
-      const img = await load(name, 720);
+      const img = await load(name, width);
       const events: RecognitionEvent[] = [];
       const p = createCapturePipeline({
         source: arraySource([async () => img, async () => img, async () => img], {

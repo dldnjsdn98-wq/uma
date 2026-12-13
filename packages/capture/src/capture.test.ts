@@ -150,6 +150,8 @@ interface FakeItem {
   x: number;
   y: number;
   lb?: 0 | 1 | 2 | 3 | 4;
+  /** 대조할 때마다 차례로 쓰는 inlier(없으면 30, 끝나면 마지막 값) */
+  counts?: number[];
 }
 
 const ownedLayout: ScreenLayout = {
@@ -175,7 +177,12 @@ const supportLayout: ScreenLayout = {
 /** 프레임마다 { offset, kind }를 주면 그 창에 보이는 항목만 대조 결과로 돌려준다 */
 function fakeAnalyzer(
   items: FakeItem[],
-  script: { offset: number; kind?: FrameInfo['kind']; scrollOk?: boolean }[],
+  script: {
+    offset: number;
+    kind?: FrameInfo['kind'];
+    scrollOk?: boolean;
+    occlusions?: { x: number; y: number; width: number; height: number }[];
+  }[],
 ) {
   const W = 500;
   const H = 1000;
@@ -183,6 +190,12 @@ function fakeAnalyzer(
   let prevOffset: number | null = null;
   let prevKind: string | null = null;
   const matched: { lo: number; hi: number }[] = [];
+  const calls = new Map<string, number>();
+  const countOf = (it: FakeItem) => {
+    const k = calls.get(it.id) ?? 0;
+    calls.set(it.id, k + 1);
+    return it.counts ? it.counts[Math.min(k, it.counts.length - 1)]! : 30;
+  };
   const port: FrameAnalyzerPort & { matched: typeof matched } = {
     matched,
     async ingest(frame) {
@@ -210,6 +223,7 @@ function fakeAnalyzer(
         layout,
         list: layout ? list : null,
         scroll,
+        ...(s.occlusions ? { occlusions: s.occlusions } : {}),
       };
     },
     async match(id, rect): Promise<CandidateGroup[]> {
@@ -226,7 +240,7 @@ function fakeAnalyzer(
             x: it.x,
             y,
             hits: [
-              { id: it.id, count: 30, ratio: 0.5, x: it.x, y },
+              { id: it.id, count: countOf(it), ratio: 0.5, x: it.x, y },
               { id: `${it.id}-alt`, count: 9, ratio: 0.4, x: it.x, y },
             ],
           };
@@ -326,6 +340,47 @@ describe('ownershipRecognizer', () => {
     // 대조 영역이 겹치는 양은 타일 한 줄 남짓
     const total = port.matched.reduce((s, m) => s + (m.hi - m.lo), 0);
     expect(total).toBeLessThan(1400 + 800);
+  });
+
+  it('점수가 낮은 카드는 멈춘 화면에서 다 보일 때 둘레만 최대 2번 다시 대조해 최대 inlier를 올린다', async () => {
+    const items = grid(8).map((it, k) => (k === 5 ? { ...it, counts: [10, 12, 17, 25] } : it));
+    const script = [0, 0, 0, 0, 0].map((offset) => ({ offset }));
+    const port = fakeAnalyzer(items, script);
+    const ev = await runFrames(ownershipRecognizer('cards'), port, script.length);
+    const c5 = latest(ev).find((c) => c.alternatives[0]!.id === 'c5')!;
+    // 처음 10 → 재대조 12, 17(2번 상한) → 17/28
+    expect(c5.alternatives[0]!.score).toBe(matchScore(17, CARD_FULL_INLIERS));
+    expect(c5.alternatives[0]!.id).toBe('c5');
+    // 점수가 높은 다른 카드는 다시 대조하지 않는다: 첫 대조 1번 + 재대조 2번
+    expect(port.matched.length).toBe(3);
+  });
+
+  it('앱 오버레이에 걸린 카드는 대조·돌파를 읽지 않는다', async () => {
+    const items = grid(8);
+    // 오른쪽 위 카드(c3: x 420, 목록 y 70 → 프레임 y 170)를 패널이 가린다
+    const panel = { x: 380, y: 100, width: 120, height: 150 };
+    const script = [{ offset: 0, kind: 'support-list' as const, occlusions: [panel] }];
+    const port = fakeAnalyzer(items, script);
+    const ev = await runFrames(ownershipRecognizer('supports'), port, script.length);
+    const ids = latest(ev).map((c) => c.alternatives[0]!.id);
+    expect(ids).not.toContain('c3');
+    expect(ids).toContain('c2');
+  });
+
+  it('오버레이가 크게 가린 줄은 대조한 것으로 치지 않아, 가림이 걷히면 다시 대조한다', async () => {
+    const items = grid(8);
+    // 첫 프레임: 둘째 줄(c4~c7, 목록 y 210 → 프레임 y 310)을 패널이 덮는다. 둘째 프레임: 패널을 닫았다
+    const panel = { x: 0, y: 250, width: 500, height: 130 };
+    const script = [
+      { offset: 0, kind: 'support-list' as const, occlusions: [panel] },
+      { offset: 0, kind: 'support-list' as const },
+    ];
+    const port = fakeAnalyzer(items, script);
+    const r = ownershipRecognizer('supports');
+    const first = await runFrames(r, port, 1);
+    expect(latest(first).map((c) => c.alternatives[0]!.id)).not.toContain('c5');
+    const both = await runFrames(ownershipRecognizer('supports'), fakeAnalyzer(items, script), 2);
+    expect(latest(both).map((c) => c.alternatives[0]!.id)).toContain('c5');
   });
 
   it('추적이 깨지면 다시 대조하지만 id로 중복을 없앤다', async () => {

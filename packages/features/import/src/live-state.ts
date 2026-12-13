@@ -94,6 +94,11 @@ export const preview = signal<ImageBitmap | null>(null);
 /** 사용자가 지정한 인식 영역(정규화). null이면 자동 */
 export const manualArea = signal<NormRect | null>(null);
 export const live = signal<LiveReview>(emptyLive());
+/** 마지막으로 처리한 프레임 시각(ms). 진단 줄이 옛 값인지 보이는 데 쓴다 */
+export const lastFrameAt = signal<number | null>(null);
+/** 진단 줄의 "N초 전"을 갱신하는 1초 시계(인식 중에만 돈다) */
+export const clock = signal(Date.now());
+let clockTimer: ReturnType<typeof setInterval> | null = null;
 export const summary = computed(() => summaryOf(live.value));
 /** 지금 보유(보유를 다 읽기 전이면 null) */
 export const ownedNow = computed<OwnershipLike | null>(() =>
@@ -233,6 +238,8 @@ export async function startLive(source: FrameSource): Promise<void> {
     // 소스가 게임 영역 후보를 내면(안드로이드 T19: 가운데 9:16 기둥 등) 분석기 후보에 더한다
     areaCandidates: () =>
       (source as { areaCandidates?: () => readonly NormRect[] }).areaCandidates?.() ?? [],
+    // 프레임에 찍힌 앱 오버레이(안드로이드 전체 화면 공유: 버블·패널, T19 소스의 occlusions())
+    occlusions: () => (source as { occlusions?: () => readonly NormRect[] }).occlusions?.() ?? [],
     onEvent: onEvent,
     async beforeIngest(frame) {
       // 미리보기: 1초에 한 장, 폭 220 축소본(메모리에만)
@@ -252,6 +259,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     onFrame(info, stats) {
       frames.value = stats.processed;
       lastFrame.value = toFrameDiag(info);
+      lastFrameAt.value = Date.now();
       lastMs.value = Math.round(stats.lastMs);
       if (diagEnabled.value) {
         const game = (source as { gameArea?: () => AndroidGameArea | null }).gameArea?.() ?? null;
@@ -259,6 +267,8 @@ export async function startLive(source: FrameSource): Promise<void> {
       }
     },
   });
+  if (clockTimer) clearInterval(clockTimer);
+  clockTimer = setInterval(() => (clock.value = Date.now()), 1000);
   batch(() => {
     session.value = { source, pipeline };
     paused.value = false;
@@ -297,6 +307,10 @@ export function pauseLive(on: boolean): void {
 /** 연결 해제. 후보 목록은 남긴다 */
 export function stopLive(): void {
   generation++;
+  if (clockTimer) {
+    clearInterval(clockTimer);
+    clockTimer = null;
+  }
   const s = session.value;
   if (!s) return;
   s.pipeline.stop();

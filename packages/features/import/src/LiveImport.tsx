@@ -76,7 +76,10 @@ import {
   diagEnabled,
   newCounts,
   ownedNow,
+  lastFrameAt,
+  clock,
 } from './live-state.ts';
+import { staleNote } from './live-status.ts';
 import { m } from './messages.ts';
 
 /** RGBA 썸네일(메모리) */
@@ -333,10 +336,15 @@ function Status() {
         <span class="uma-stat__hint">{m.live.frames(frames.value, lastMs.value)}</span>
         {showDiag && lastFrame.value && (
           <span class="uma-stat__hint uma-num">
-            {diagText(
-              lastFrame.value,
-              (s.source as { gameArea?: () => AndroidGameArea | null }).gameArea?.(),
-            )}
+            {[
+              diagText(
+                lastFrame.value,
+                (s.source as { gameArea?: () => AndroidGameArea | null }).gameArea?.(),
+              ),
+              staleNote(lastFrameAt.value, clock.value),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </span>
         )}
         {ended.value === 'ended' && s.source.kind === 'video' && (

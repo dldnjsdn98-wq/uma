@@ -10,8 +10,8 @@ import type {
   GuideSkillRef,
 } from '@uma/schema/data';
 import type { IntentPayload } from '@uma/schema';
-import type { ScenarioGimmick, TrainingScenario } from '@uma/schema/data';
-import { gimmicksFor } from '@uma/domain/guides';
+import type { TrainingScenario } from '@uma/schema/data';
+import { gimmicksFor, type TimedGimmick } from '@uma/domain/guides';
 import type { GuideItem } from '@uma/domain/guides';
 
 import { presetMainDeck } from '@uma/domain/guides';
@@ -161,7 +161,7 @@ export function defaultEvent(opts: readonly EventOption[]): string | null {
  */
 export function scenarioChoice(
   listed: readonly TrainingScenario[],
-  gimmicks: readonly ScenarioGimmick[],
+  gimmicks: readonly TimedGimmick[],
   requested: string | null,
 ): { options: TrainingScenario[]; current: TrainingScenario | null } {
   const options = [...listed].sort((a, b) => b.order - a.order);

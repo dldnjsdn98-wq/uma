@@ -27,6 +27,8 @@ export const m = {
     kind === 'android' ? '버블을 길게 눌러 끄기' : '육성 화면에서 끄기',
   empty: '진행 중인 육성이 없어요',
   live: {
+    newRun: '새 육성으로 넘어갔어요',
+    undoNewRun: '되돌리기',
     on: '인식 중',
     paused: '일시 정지',
     off: '연결 안 됨',
@@ -45,7 +47,7 @@ export const m = {
   },
   stats: ['스피드', '스태미나', '파워', '근성', '지능'],
   statsShort: ['스피', '스태', '파워', '근성', '지능'],
-  mood: { best: '최상', good: '호조', normal: '보통', bad: '부조', worst: '절부조' } as Record<
+  mood: { best: '최상', good: '양호', normal: '보통', bad: '부조', worst: '절부조' } as Record<
     string,
     string
   >,
@@ -137,6 +139,35 @@ export const m = {
     depth: ['최종 주자', '부모', '조부모', '증조부', '현조부'],
     save: '시작',
     apply: '반영',
+  },
+  gimmick: {
+    title: '기믹',
+    reason: '추천 이유',
+    choices: '추천 선택(앞이 우선)',
+    source: '원문',
+  },
+  deckSkills: {
+    row: '덱',
+    empty: '스킬 정보가 없어요',
+    source: {
+      hint: '힌트',
+      event: '이벤트',
+      unique: '고유',
+      innate: '초기',
+      awakening: '각성',
+      factor: '인자',
+    } as Record<string, string>,
+    acquired: '획득',
+    goal: '목표',
+    acquiredHelp: '습득 화면을 읽으면 채워요. 눌러서 직접 고칠 수 있어요',
+    manual: '직접 지정',
+    noFactors: '인자 정보 없음',
+    link: '연결',
+    linkPick: '인자 평가 개체',
+    unlink: '연결 끊기',
+    linked: (name: string) => `연결: ${name}`,
+    noIndividuals: '인자 평가에 등록한 개체가 없어요',
+    stars: (n: number) => '★'.repeat(n),
   },
   factors: {
     title: '결과 인자',

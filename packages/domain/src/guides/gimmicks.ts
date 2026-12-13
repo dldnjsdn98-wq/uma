@@ -20,11 +20,14 @@ function timingOrder(t: GimmickTiming): number {
   return t.kind === 'turns' ? t.from * 100 + t.to : 100_000;
 }
 
+/** 시점 판정에 필요한 최소 모양(기본 기믹·합친 기믹 둘 다) */
+export type TimedGimmick = Pick<ScenarioGimmick, 'scenarioId' | 'name' | 'timing'>;
+
 /** 시나리오의 기믹을 시점 순으로 */
-export function gimmicksFor(
-  items: readonly ScenarioGimmick[],
+export function gimmicksFor<T extends TimedGimmick>(
+  items: readonly T[],
   scenarioId: string | null,
-): ScenarioGimmick[] {
+): T[] {
   if (!scenarioId) return [];
   return items
     .filter((g) => g.scenarioId === scenarioId)
@@ -36,10 +39,10 @@ export function gimmicksFor(
 }
 
 /** 지금 해당하는 기믹(턴 범위 안이거나 같은 화면). 시나리오를 모르면 빈 목록 */
-export function activeGimmicks(
-  items: readonly ScenarioGimmick[],
+export function activeGimmicks<T extends TimedGimmick>(
+  items: readonly T[],
   at: GimmickMoment,
-): ScenarioGimmick[] {
+): T[] {
   return gimmicksFor(items, at.scenarioId).filter((g) =>
     g.timing.kind === 'turns'
       ? at.turn != null && at.turn >= g.timing.from && at.turn <= g.timing.to
@@ -79,4 +82,159 @@ export function isGimmickStale(
   if (opts.lastPatch && checkedAt < opts.lastPatch) return true;
   const day = (d: string) => Math.floor(Date.parse(`${d}T00:00:00Z`) / 86_400_000);
   return day(today) - day(checkedAt) > (opts.staleDays ?? GIMMICK_STALE_DAYS);
+}
+
+// ─── 사용자 편집(GDE-04, 2026-12-12 사용자 결정) ─────────────────────
+// 공략의 방향(추천 선택의 순서·교체·추가·숨김, 이유 한 줄, 내 메모)을 사용자가 고친다.
+// 고친 값은 기능(guides)의 저장소에 두고, 여기서는 기본 데이터와 합치는 규칙만 둔다.
+
+/** 추천 선택 하나(편집본). hidden이면 화면·육성 도우미에 보이지 않는다 */
+export interface GimmickChoiceEdit {
+  text: string;
+  hidden: boolean;
+}
+
+/** 기본 기믹 하나에 대한 사용자 편집. base = 고칠 때의 기본값(이후 데이터가 바뀌었는지 비교용) */
+export interface GimmickEdit {
+  choices: GimmickChoiceEdit[];
+  /** null = 기본 이유 그대로 */
+  reason: string | null;
+  memo: string;
+  base: { choices: string[]; reason: string };
+}
+
+/** 사용자가 직접 추가한 기믹(견본 데이터가 없어도 쓴다). 턴 기믹만 */
+export interface UserGimmick {
+  id: string;
+  scenarioId: string;
+  name: string;
+  timing: { kind: 'turns'; from: number; to: number };
+  choices: GimmickChoiceEdit[];
+  reason: string;
+  memo: string;
+}
+
+export interface GimmickEdits {
+  /** gimmickKey(기본 기믹) → 편집 */
+  edits: Record<string, GimmickEdit>;
+  added: UserGimmick[];
+}
+
+export const EMPTY_GIMMICK_EDITS: GimmickEdits = { edits: {}, added: [] };
+
+/** 편집에서 보이는 추천 선택 상한(기본 데이터는 1~3개, 사용자는 더 적어 둘 수 있다) */
+export const MAX_EDIT_CHOICES = 6;
+
+/**
+ * 합친 기믹(공략 화면·육성 도우미가 쓰는 값). choices는 보이는 것만 순서대로.
+ * origin: default(기본 그대로)·edited(기본을 고침)·user(사용자가 추가)
+ */
+export interface MergedGimmick {
+  key: string;
+  id: string;
+  scenarioId: string;
+  name: string;
+  timing: GimmickTiming;
+  choices: string[];
+  /** 숨긴 추천 선택(편집 화면용) */
+  hiddenChoices: string[];
+  reason: string;
+  memo: string | null;
+  /** 사용자 기믹은 null */
+  source: string | null;
+  checkedAt: string | null;
+  origin: 'default' | 'edited' | 'user';
+  /** 고친 뒤 기본 데이터(추천 선택·이유)가 바뀌었다 → "기본 공략이 바뀌었어요" */
+  defaultChanged: boolean;
+}
+
+/** 기본 기믹의 저장 키 */
+export const gimmickKey = (g: Pick<ScenarioGimmick, 'scenarioId' | 'id'>): string =>
+  `${g.scenarioId}/${g.id}`;
+
+/** 편집 시작값: 기본 추천 선택을 그대로 옮기고 지금 기본값을 base로 남긴다 */
+export function editFromDefault(g: ScenarioGimmick): GimmickEdit {
+  return {
+    choices: g.choices.map((text) => ({ text, hidden: false })),
+    reason: null,
+    memo: '',
+    base: { choices: [...g.choices], reason: g.reason },
+  };
+}
+
+const sameList = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((x, i) => x === b[i]);
+
+/** 고친 뒤 기본 데이터가 바뀌었는지 */
+export function defaultChangedSince(g: ScenarioGimmick, edit: GimmickEdit): boolean {
+  return !sameList(g.choices, edit.base.choices) || g.reason !== edit.base.reason;
+}
+
+/** 편집본 추천 선택 → 보이는 것·숨긴 것(빈 글자는 뺀다) */
+function splitChoices(list: readonly GimmickChoiceEdit[]) {
+  const clean = list.map((c) => ({ ...c, text: c.text.trim() })).filter((c) => c.text);
+  return {
+    choices: clean.filter((c) => !c.hidden).map((c) => c.text),
+    hiddenChoices: clean.filter((c) => c.hidden).map((c) => c.text),
+  };
+}
+
+/**
+ * 기본 기믹 + 사용자 편집 → 합친 기믹. 데이터가 갱신돼도 고친 기믹은 덮어쓰지 않고(defaultChanged만 표시)
+ * 사용자 기믹은 그대로 더한다. 순서는 입력 순서(시점 정렬은 gimmicksFor).
+ */
+export function mergeGimmicks(
+  defaults: readonly ScenarioGimmick[],
+  edits: GimmickEdits,
+): MergedGimmick[] {
+  const out: MergedGimmick[] = defaults.map((g) => {
+    const key = gimmickKey(g);
+    const e = edits.edits[key];
+    if (!e)
+      return {
+        key,
+        id: g.id,
+        scenarioId: g.scenarioId,
+        name: g.name,
+        timing: g.timing,
+        choices: [...g.choices],
+        hiddenChoices: [],
+        reason: g.reason,
+        memo: null,
+        source: g.source,
+        checkedAt: g.checkedAt,
+        origin: 'default',
+        defaultChanged: false,
+      };
+    return {
+      key,
+      id: g.id,
+      scenarioId: g.scenarioId,
+      name: g.name,
+      timing: g.timing,
+      ...splitChoices(e.choices),
+      reason: e.reason?.trim() || g.reason,
+      memo: e.memo.trim() || null,
+      source: g.source,
+      checkedAt: g.checkedAt,
+      origin: 'edited',
+      defaultChanged: defaultChangedSince(g, e),
+    };
+  });
+  for (const u of edits.added)
+    out.push({
+      key: `${u.scenarioId}/${u.id}`,
+      id: u.id,
+      scenarioId: u.scenarioId,
+      name: u.name,
+      timing: u.timing,
+      ...splitChoices(u.choices),
+      reason: u.reason.trim(),
+      memo: u.memo.trim() || null,
+      source: null,
+      checkedAt: null,
+      origin: 'user',
+      defaultChanged: false,
+    });
+  return out;
 }

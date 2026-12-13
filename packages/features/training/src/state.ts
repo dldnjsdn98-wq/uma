@@ -20,6 +20,7 @@ import {
   type CapturePipeline,
   type FrameDiag,
   type FrameSource,
+  type NormRect,
   type ScreenKind,
 } from '@uma/capture';
 import { appSettings } from '@uma/feature-shell/selectors';
@@ -27,8 +28,11 @@ import {
   compactLog,
   EMPTY_DECK,
   entryFromRecognition,
+  isNewRun,
+  NEW_RUN_FRAMES,
   hintsForBudget,
   latestTurn,
+  resolveScenario,
   nextSeq,
   replay,
   type TrainingDeck,
@@ -41,8 +45,12 @@ import { ASSET_BASE, getPlatform, intents, keyedStore, persisted } from '@uma/ru
 import { absoluteAssetBase, frameAnalyzerClient } from '@uma/workers/vision';
 import { ocrEngine } from '@uma/workers/ocr';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
+import { factorIndividuals } from '@uma/feature-factors/selectors';
+import { scenarioGimmicks } from '@uma/feature-guides/selectors';
 import type { OverlayState } from '@uma/platform';
 import {
+  catalog,
+  scenarios,
   deckEvents,
   loadBase,
   loadDeckEvents,
@@ -53,7 +61,16 @@ import {
   titleLookup,
   type ExtraOwners,
 } from './data.ts';
-import { matchDiag, overlaySnapshot, summarize, type OverlaySnapshot } from './model.ts';
+import {
+  deckSlotViews,
+  gimmickCards,
+  type GimmickCard,
+  matchDiag,
+  overlaySnapshot,
+  summarize,
+  type DeckSlotView,
+  type OverlaySnapshot,
+} from './model.ts';
 import { sessionsStore, settingsStore, type TrainingSessionRecord } from './store.ts';
 
 const log = createLogger('training');
@@ -177,6 +194,7 @@ export function append(body: TrainingEntryBody, key?: string): void {
 
 /** 새 세션(덱을 주면 사용자 지정 덱으로 시작) */
 export async function startSession(deck?: Partial<TrainingDeck>): Promise<void> {
+  rolledFrom.value = null;
   await persistNow();
   const id = createId('trn');
   batch(() => {
@@ -190,6 +208,7 @@ export async function startSession(deck?: Partial<TrainingDeck>): Promise<void> 
 }
 
 export async function openSession(id: string): Promise<void> {
+  rolledFrom.value = null;
   await persistNow();
   const rec = records.value.find((r) => r.id === id) ?? (await sessions().get(id));
   if (!rec) {
@@ -205,6 +224,7 @@ export async function openSession(id: string): Promise<void> {
 }
 
 export async function closeSession(): Promise<void> {
+  rolledFrom.value = null;
   await persistNow();
   stopLive();
   batch(() => {
@@ -229,6 +249,24 @@ export function endSession(): void {
 // ── 사용자 수정 ─────────────────────────────────────────────────────────────
 
 export const editDeck = (deck: Partial<TrainingDeck>) => append({ kind: 'deck', deck });
+/** 부모 칸에 인자 평가 개체를 연결·해제(TRN-09: 연결이 있을 때만 흰 인자를 보인다) */
+export const linkParent = (slot: 0 | 1, individualId: string | null) =>
+  append({ kind: 'link-parent', slot, individualId });
+/**
+ * 가계도에서 불러온 연결(있는 칸만). 가계도 초안에는 지운 개체 id가 남을 수 있고, 칸 카드를 바꾼 직후면 개체 카드와 다를 수 있다:
+ * 인자 평가에 없는 개체, 개체 카드와 부모 칸 카드가 다르면 연결하지 않는다
+ */
+export const linkParents = (links: readonly (string | null)[]) =>
+  links.forEach((id, i) => {
+    if (!id || (i !== 0 && i !== 1)) return;
+    const ind = factorIndividuals.byId(id);
+    const card = state.value.deck.parents[i];
+    if (!ind || (ind.cardId && card && ind.cardId !== card)) return;
+    linkParent(i, id);
+  });
+/** 스킬 획득 직접 체크·해제(null = 직접 값 지움) */
+export const setAcquired = (skillId: string, acquired: boolean | null) =>
+  append({ kind: 'set-acquired', skillId, acquired });
 export const rejectEntry = (key: string) => append({ kind: 'reject', target: key });
 export const restoreEntry = (key: string) => append({ kind: 'restore', target: key });
 export const setHint = (skillId: string, hintLv: number) =>
@@ -310,12 +348,28 @@ export const liveDiag = computed<string | null>(() => {
 });
 const isTrainingKind = (k: string) => k.startsWith('training-') || k === 'skill-purchase';
 let generation = 0;
+/** 새 육성을 감지해 새 세션을 여는 중(그동안 들어온 기록은 그 뒤에) */
+let rollover: Promise<void> | null = null;
+let newRunHits = 0;
+/** 새 육성으로 자동으로 넘어갔을 때 그 전 세션 id([되돌리기]용). 사용자가 다른 세션을 열면 지운다 */
+export const rolledFrom = signal<string | null>(null);
+
+/** 자동 새 육성 되돌리기: 이전 세션을 다시 열고 방금 만든 세션은 지운다 */
+export async function undoRollover(): Promise<void> {
+  const prev = rolledFrom.value;
+  const cur = activeId.value;
+  rolledFrom.value = null;
+  if (!prev) return;
+  await openSession(prev);
+  if (cur && cur !== prev) await removeSession(cur);
+}
 
 /** 소스로 인식을 시작한다(진행 중 세션이 없으면 새로 만든다) */
 export async function startLive(source: FrameSource): Promise<void> {
   stopLive();
   const gen = ++generation;
-  if (!activeId.value) await startSession();
+  // 끝낸 세션에는 이어 쓰지 않는다(실기기: '육성 끝내기' 뒤 다시 연결해도 이전 육성 값에 머묾)
+  if (!activeId.value || state.value.ended) await startSession();
   await loadBase();
   if (gen !== generation) {
     source.stop();
@@ -342,6 +396,30 @@ export async function startLive(source: FrameSource): Promise<void> {
       }
       const x = entryFromRecognition(e);
       if (!x) return;
+      // 새 세션을 여는 중이면 그 뒤에 이어 적는다
+      if (rollover) {
+        void rollover.then(() => append(x.body, `${conn}:${x.key}`));
+        return;
+      }
+      // 새 육성: 턴 되돌아감 + 스탯 합 감소가 연속 HUD NEW_RUN_FRAMES번 맞을 때만 새 세션으로(덱은 비운 채).
+      // 그 전까지 의심 HUD는 적지 않는다. 이전 세션은 지우지 않고 남겨 [되돌리기]로 돌아갈 수 있다
+      if (x.body.kind === 'hud') {
+        if (isNewRun(state.value, x.body)) {
+          newRunHits++;
+          if (diagOn.value) debugLog(`UmaCapture session new-run? ${newRunHits}/${NEW_RUN_FRAMES}`);
+          if (newRunHits < NEW_RUN_FRAMES) return;
+          newRunHits = 0;
+          const prev = activeId.value;
+          if (diagOn.value) debugLog('UmaCapture session new-run');
+          rollover = startSession().then(() => {
+            rollover = null;
+            rolledFrom.value = prev;
+            append(x.body, `${conn}:${x.key}`);
+          });
+          return;
+        }
+        newRunHits = 0;
+      }
       append(x.body, `${conn}:${x.key}`);
       if (diagOn.value) {
         const line = matchDiag(x.body, {
@@ -352,6 +430,11 @@ export async function startLive(source: FrameSource): Promise<void> {
       }
     },
     diagnostics: () => diagOn.value,
+    // 안드로이드 소스(T19): 영역 후보(상태 표시줄 아래 안전 영역 등)와 프레임에 찍힌 앱 오버레이(전체 화면 공유:
+    // 버블·패널). 가져오기와 같은 연결 — 패널을 연 채 육성해도 패널 아래 탐침을 판정에서 뺀다
+    areaCandidates: () =>
+      (source as { areaCandidates?: () => readonly NormRect[] }).areaCandidates?.() ?? [],
+    occlusions: () => (source as { occlusions?: () => readonly NormRect[] }).occlusions?.() ?? [],
     // 진단을 켰을 때만 숫자·id 로그(안드로이드 디버그 빌드는 logcat "Capacitor/Console": grep UmaCapture)
     debug: () => (diagOn.value ? debugLog : null),
     onFrame(info, stats) {
@@ -413,6 +496,29 @@ export function stopLive(): void {
 
 export const overlayState = signal<OverlayState>({ open: false, clickThrough: false });
 
+/** 덱 줄(TRN-09): 칸 9개와 칸마다의 스킬. 부모는 연결한 인자 개체가 있을 때만 */
+export const deckSlots = computed<DeckSlotView[]>(() =>
+  deckSlotViews({
+    state: state.value,
+    card: (id) => catalog.value?.card(id),
+    support: (id) => catalog.value?.support(id),
+    individual: (id) => factorIndividuals.byId(id)?.factors,
+    skills: skills.value,
+    profile: activeGoalProfile.value,
+  }),
+);
+
+/** 지금 기믹 시점인 공략 카드(TRN-08): 덱 설정의 시나리오 + 마지막 HUD 턴. 시나리오를 모르면 없음 */
+export const gimmickNow = computed<GimmickCard[]>(() => {
+  const s = state.value;
+  const scenarioId = resolveScenario(s.deck.scenario, scenarios.value)?.id ?? null;
+  if (!scenarioId) return [];
+  return gimmickCards(scenarioGimmicks.value, {
+    scenarioId,
+    turn: latestTurn(s)?.turn ?? null,
+  });
+});
+
 export const snapshot = computed<OverlaySnapshot>(() =>
   overlaySnapshot({
     state: activeId.value ? state.value : null,
@@ -424,6 +530,8 @@ export const snapshot = computed<OverlaySnapshot>(() =>
     names,
     attribution: deckEvents.value?.attribution ?? null,
     diag: liveDiag.value,
+    deck: activeId.value ? deckSlots.value : null,
+    gimmicks: activeId.value ? gimmickNow.value : null,
   }),
 );
 
