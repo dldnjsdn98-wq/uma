@@ -127,6 +127,9 @@ export const m = {
     supports: '서포트 카드',
     parents: '부모',
     slot: (i: number) => `${i + 1}번`,
+    /** 스크린 리더용 칸 이름(부모 1번과 서포트 1번을 구별) */
+    parentSlot: (i: number) => `부모 ${i + 1}번`,
+    supportSlot: (i: number) => `서포트 ${i + 1}번`,
     pick: '고르기',
     clear: '비우기',
     auto: '시작 확인 화면을 연결하면 자동으로 채워요',

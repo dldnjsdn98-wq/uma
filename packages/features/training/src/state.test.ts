@@ -170,12 +170,22 @@ describe('세션 기록', () => {
     ]);
   });
 
-  it('백업에 세션이 들어가고 되살아난다', async () => {
+  it('백업에 세션이 들어가고 되살아난다(획득 체크·부모 인자 연결 포함, TRN-09)', async () => {
+    const id = S.activeId.value!;
+    S.setAcquired('200012', true);
+    S.linkParent(0, 'ind-e2e');
     await S.persistNow();
     const slices = [feature.backup!];
     const { blob } = await exportBackup(slices, { only: ['training'] });
+    // 지운 뒤 백업으로 되살린다
+    await S.removeSession(id);
+    expect(S.records.value.find((r) => r.id === id)).toBeUndefined();
     const report = await importBackup(slices, new File([blob], 'b.zip'), { only: ['training'] });
     expect(report.restored).toContain('training');
+    await S.loadRecords();
+    await S.openSession(id);
+    expect(S.state.value.acquired['200012']).toEqual({ acquired: true, manual: true });
+    expect(S.state.value.parentLinks).toEqual(['ind-e2e', null]);
   });
 
   it('삭제', async () => {
