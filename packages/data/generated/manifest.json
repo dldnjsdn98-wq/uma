@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "544afd9f14b7d866c6ab57457d25eea0a6c60bf00f5dca8207b7b0a7b13af0f5",
+  "contentHash": "875a057d93edb962fbf9840ef7c1b32a2eb43d8b28c67dc74b9f840a258484ad",
   "files": [
     {
       "path": "affinity.json",
@@ -5140,9 +5140,9 @@
     },
     {
       "path": "guides/scenario-gimmicks.json",
-      "bytes": 7272,
-      "sha256": "098879e8c544f680f62fee499975941102b4bc4440d610081f2da042ea80d53b",
-      "items": 14
+      "bytes": 14094,
+      "sha256": "3c64f605d7f1ce6bc04f05340ef813532aab9636b6a6b3d48e821ea01a1f3ff7",
+      "items": 27
     },
     {
       "path": "inherited-skills.json",

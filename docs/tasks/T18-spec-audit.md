@@ -102,7 +102,7 @@
 | GDE-01 | 공략 목록 | guides/GuidesPage | ✅ | |
 | GDE-02 | 공략 상세 | guides/GuideDrawer | ✅ | |
 | GDE-03 | 주자 프로필 전환 | guides/actions, deck/actions | ✅ | 목표 전환으로 대체. 덱이 비면 첫 본육성 프리셋 적용(미보유는 첫 장만 대여 칸): `deck.designFor`의 `mainDeck` 제안(T08 후속) |
-| GDE-04 | 시나리오 기믹 공략 | guides(ScenarioTab·GimmickEditor·selectors·store), domain/guides(gimmicks) | 🟡 | 형식·판정·selector·탭·작성법·사용자 편집 완료. 기본 데이터: 개선문·그랜드 라이브·그랜드 마스터즈 14개(인벤). **무인도**는 접근 가능한 출처가 없어 비어 있음(나무위키 Cloudflare 확인 불가, 인벤 공략 없음, GameTora 허용 대기). 사용자가 [기믹 추가]로 직접 적을 수 있음 |
+| GDE-04 | 시나리오 기믹 공략 | guides(ScenarioTab·GimmickEditor·selectors·store), domain/guides(gimmicks) | 🟡 | 형식·판정·selector·탭·작성법·사용자 편집 완료. 기본 데이터 27개: 개선문·그랜드 라이브·그랜드 마스터즈(인벤), 무인도·메카·대풍식제·트윙클 레전드(GameTora). 아오하루·클라이맥스·U.A.F.는 턴별 선택 근거가 없어 비움. JP 이벤트명 3개는 한국명 확인 필요 |
 | SKL-01 | 대회·주자 설정 | skills/RacePanel | ✅ | |
 | SKL-02 | 스킬 목록 | skills/SkillsPage, domain/conditions | ✅ | |
 | SKL-03 | 북마크 / 필수 지정 | skills/store, marks | ✅ | 목표별 분리: 필수 = 목표의 adjustments.required(intent `goal.setSkillRequired`), 북마크 = 목표별(copy-on-write). 목표 없으면 기본 세트 — T05 후속 |
