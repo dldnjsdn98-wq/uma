@@ -140,6 +140,12 @@ export const m = {
     save: '시작',
     apply: '반영',
   },
+  gimmick: {
+    title: '기믹',
+    reason: '추천 이유',
+    choices: '추천 선택(앞이 우선)',
+    source: '원문',
+  },
   deckSkills: {
     row: '덱',
     empty: '스킬 정보가 없어요',

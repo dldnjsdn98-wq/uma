@@ -12,9 +12,11 @@ import {
 } from '@uma/domain/training';
 import type { TrainingEvent, TrainingEventsFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
+import type { MergedGimmick } from '@uma/domain/guides';
 import feature from './index.ts';
 import {
   deckSlotViews,
+  gimmickCards,
   overlayDeck,
   describeChoice,
   isOverlaySnapshot,
@@ -379,5 +381,89 @@ describe('덱 카드·인자별 스킬(TRN-09)', () => {
     expect(screen.getByText(m.deckSkills.acquired)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '카드100301' }));
     expect(screen.getByText(m.deckSkills.noFactors)).toBeTruthy();
+  });
+});
+
+describe('기믹 시점 공략(TRN-08)', () => {
+  const g = (over: Partial<MergedGimmick>): MergedGimmick => ({
+    key: 'mujinto/a',
+    id: 'a',
+    scenarioId: 'mujinto',
+    name: '건설 계획',
+    timing: { kind: 'turns', from: 25, to: 26 },
+    choices: ['식당', '도서관'],
+    hiddenChoices: [],
+    reason: '초반 스탯',
+    memo: null,
+    source: 'https://example.com/a',
+    checkedAt: '2026-12-12',
+    origin: 'default',
+    defaultChanged: false,
+    ...over,
+  });
+  const items = [
+    g({}),
+    g({ key: 'mujinto/b', id: 'b', name: '모두 숨김', choices: [], hiddenChoices: ['x'] }),
+    g({
+      key: 'mujinto/c',
+      id: 'c',
+      name: '화면 기믹',
+      timing: { kind: 'screen', screen: 'build' },
+    }),
+    g({ key: 'ura/d', id: 'd', scenarioId: 'ura', name: '다른 시나리오' }),
+  ];
+
+  it('시나리오·턴이 맞는 턴 기믹만, 사용자가 선택을 모두 숨긴 것은 뺀다', () => {
+    expect(gimmickCards(items, { scenarioId: 'mujinto', turn: 25 }).map((c) => c.name)).toEqual([
+      '건설 계획',
+    ]);
+    expect(gimmickCards(items, { scenarioId: 'mujinto', turn: 25 })[0]!.timing).toBe(
+      '클래식 1월 전반 ~ 1월 후반',
+    );
+  });
+
+  it('시점이 지났거나 시나리오·턴을 모르면 없다', () => {
+    expect(gimmickCards(items, { scenarioId: 'mujinto', turn: 27 })).toEqual([]);
+    expect(gimmickCards(items, { scenarioId: null, turn: 25 })).toEqual([]);
+    expect(gimmickCards(items, { scenarioId: 'mujinto', turn: null })).toEqual([]);
+    expect(gimmickCards(null, { scenarioId: 'mujinto', turn: 25 })).toEqual([]);
+  });
+
+  it('오버레이에 카드: 첫 추천이 앞, 이유는 ⓘ, 원문 링크', () => {
+    const cards = gimmickCards(items, { scenarioId: 'mujinto', turn: 26 });
+    const snap = overlaySnapshot({
+      state: null,
+      live: 'on',
+      eventOnScreen: false,
+      events: null,
+      skills: null,
+      profile: null,
+      names: null,
+      attribution: null,
+      gimmicks: cards,
+    });
+    expect(snap.gimmicks).toHaveLength(1);
+    render(<OverlayView snap={snap} clickThrough={false} />);
+    expect(screen.getByText('건설 계획')).toBeTruthy();
+    const list = screen.getByRole('list', { name: m.gimmick.choices });
+    expect([...list.querySelectorAll('li')].map((l) => l.textContent)).toEqual(['식당', '도서관']);
+    expect(screen.getByRole('link', { name: /원문/ }).getAttribute('href')).toBe(
+      'https://example.com/a',
+    );
+    expect(
+      overlaySnapshot({
+        ...{
+          state: null,
+          live: 'on',
+          eventOnScreen: false,
+          events: null,
+          skills: null,
+          profile: null,
+          names: null,
+          attribution: null,
+        },
+        gimmicks: [],
+      }).gimmicks,
+    ).toBeUndefined();
   });
 });

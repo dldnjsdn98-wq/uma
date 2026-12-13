@@ -12,6 +12,8 @@
 .training-head__supports,
 .training-deckrow,
 .training-deckskills__link,
+.training-gimmick__head,
+.training-gimmick__link,
 .training-owner,
 .training-choice__label {
   display: flex;
@@ -191,4 +193,15 @@
 }
 .training-deckskills__link {
   margin-bottom: var(--uma-space-3);
+}
+
+/* 기믹 시점 공략 카드(TRN-08) */
+.training-gimmicks,
+.training-gimmick {
+  display: grid;
+  gap: var(--uma-space-2);
+}
+.training-gimmick__choices {
+  margin: 0;
+  padding-left: var(--uma-space-6);
 }

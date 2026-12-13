@@ -17,6 +17,7 @@ vi.mock('./data.ts', async () => {
     skillNames: signal([]),
     dataError: signal(false),
     deckEvents: signal(null),
+    scenarios: signal([]),
     loadBase: async () => {},
     loadDeckEvents: vi.fn(async () => {}),
     // 제목 색인: '매끈매끈' 제목만 서포트 20077로
@@ -44,6 +45,10 @@ vi.mock('@uma/capture', async (orig) => ({
 vi.mock('@uma/feature-skill-budget/selectors', async () => {
   const { signal } = await import('@preact/signals');
   return { budgetPlan: signal(null) };
+});
+vi.mock('@uma/feature-guides/selectors', async () => {
+  const { signal } = await import('@preact/signals');
+  return { scenarioGimmicks: signal(null) };
 });
 vi.mock('@uma/feature-goal/selectors', async () => {
   const { signal } = await import('@preact/signals');

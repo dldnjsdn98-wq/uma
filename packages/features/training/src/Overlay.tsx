@@ -1,5 +1,6 @@
 import { Badge, Chip, ChipGroup, EmptyState, IconButton } from '@uma/ui';
 import { useState } from 'preact/hooks';
+import { GimmickCards } from './Gimmicks.tsx';
 import { m } from './messages.ts';
 import type { OverlayDeckSlot, OverlaySnapshot } from './model.ts';
 
@@ -122,6 +123,7 @@ export function OverlayView({
               </ul>
             </section>
           )}
+          {snap.gimmicks && <GimmickCards cards={snap.gimmicks} />}
           {snap.deck && snap.deck.length > 0 && <OverlayDeck deck={snap.deck} />}
           {snap.attribution && <p class="uma-muted training-overlay__foot">{snap.attribution}</p>}
           {snap.diag && <p class="uma-muted uma-num training-overlay__foot">{snap.diag}</p>}

@@ -146,3 +146,8 @@ PC 육성 중 게임 창을 보며 진행 상황, 스킬 힌트 레벨, 남은 �
   - 부모 인자: 새 기록 `link-parent`(칸 ↔ 인자 평가 개체 id). 연결이 없으면 "인자 정보 없음"과 개체 고르기·[연결]만 보인다. 연결 길은 둘이다. (1) 칸 대화상자에서 인자 평가 개체를 고름(같은 카드로 등록한 개체가 앞). (2) 덱 설정에서 가계도 단계를 불러오면, 가계도에서 그 부모 칸에 연결해 둔 개체를 같이 넘긴다(**계약 변경(추가)**: `@uma/feature-planner/selectors` `PlannerTraining.parentIndividuals`). 자동 추정은 하지 않는다.
   - 흰 인자 판정(`parentSkillFactors`): 인자 분류가 'skill'이거나, 분류·카드 색이 없고 이름이 스킬 이름과 0.85 이상 같고 애매하지 않을 때만. 청·적·녹(색 있음)·경기장 등은 뺀다. 인자 개체는 `@uma/feature-factors/selectors`의 `factorIndividuals`로만 읽는다.
   - 캡처: `docs/tasks/img/t15-trn09-{light,dark}-{support,parent}.png`(웹판, 합성 덱).
+- **TRN-08 기믹 시점 공략 표시, 턴 기준(후속, 2026-12-13)**: 기믹 공략(GDE-04)을 기믹 시점에만 보인다. 육성 도우미 머리 아래 카드와 오버레이·버블 패널에 같은 카드가 나온다(기믹 이름·시점, 추천 선택(앞이 우선), ⓘ 이유, 메모, 원문 링크).
+  - 시점: `@uma/feature-guides/selectors`의 `scenarioGimmicks`(기본 + 사용자 편집을 합친 `MergedGimmick[]`)를 `activeGimmicks`(domain/guides)로 거른다. 기준은 덱 설정의 시나리오(`resolveScenario`로 id, 예전 저장 문자열 포함)와 마지막 HUD 턴이다. 시나리오나 턴을 모르면 아무것도 띄우지 않고, 시점이 지나면 사라진다.
+  - 사용자가 숨긴 추천 선택은 `MergedGimmick.choices`에서 이미 빠져 있다. 보이는 선택이 하나도 없는 기믹은 카드를 띄우지 않는다.
+  - 화면 기준 기믹(시설·요리 선택 등, `timing.kind = 'screen'`)은 화면 인식이 없어 지금은 띄우지 않는다. 무인도 건설 계획 화면 fixture가 오면 화면 종류를 더해 넣는다(결정 기록 "실기기 결과 반영 3" D).
+  - 기본 기믹 데이터는 아직 비어 있어(출처 대기) 캡처는 사용자 추가 기믹으로 찍었다: `docs/tasks/img/t15-trn08-{light,dark}.png`.
