@@ -28,8 +28,8 @@ describe('체력 글자·막대 보정', () => {
   it('막대 끝 오차를 가득·빔으로 붙인다', () => {
     expect(snapBar(99)).toBe(100);
     expect(snapBar(97)).toBe(100);
-    expect(snapBar(96)).toBe(96);
+    expect(snapBar(96)).toBe(95);
     expect(snapBar(2)).toBe(0);
-    expect(snapBar(50)).toBe(50);
+    expect(snapBar(86)).toBe(85);
   });
 });

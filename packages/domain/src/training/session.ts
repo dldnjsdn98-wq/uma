@@ -195,6 +195,8 @@ export function compactLog(entries: readonly TrainingEntry[]): TrainingEntry[] {
 }
 
 const STAT_MAX = 2000;
+/** 직전 값 대비 이 비율 아래로 떨어진 스탯은 잘못 읽은 것으로 본다 */
+export const STAT_DROP_MIN = 0.6;
 const cleanStat = (v: number | null | undefined) =>
   v != null && Number.isFinite(v) && v > 0 && v <= STAT_MAX ? Math.round(v) : null;
 
@@ -233,6 +235,7 @@ export function replay(
   let current: CurrentEvent | null = null;
   let ended = false;
   let lastTurn: number | null = null;
+  const lastStats: (number | null)[] = [null, null, null, null, null];
   // 같은 결과 창을 두 번 읽은 힌트(OCR 원문이 조금 달라 key가 다름)를 한 번으로: 직전 자동 힌트와 스킬·+n·턴이 같고 가까우면 건너뜀
   let lastHint: { skillId: string; delta: number; turn: number | null; at: number } | null = null;
 
@@ -267,7 +270,18 @@ export function replay(
         const turn: number = date?.turn ?? lastTurn ?? UNKNOWN_TURN;
         if (turn !== UNKNOWN_TURN) lastTurn = turn;
         const prev = turns.get(turn);
-        const stats = STAT_KEYS.map((_, i) => cleanStat(e.stats[i]) ?? prev?.stats[i] ?? null);
+        // 스탯은 육성 안에서 크게 줄지 않는다: 직전에 아는 값의 60% 아래면 자릿수를 잃은 OCR로 보고 버린다(직전 값을 둔다)
+        // (실기기 APK 108: 파워 113 → "1")
+        const stats = STAT_KEYS.map((_, i) => {
+          const v = cleanStat(e.stats[i]);
+          const known = lastStats[i];
+          const ok = v != null && (known == null || v >= known * STAT_DROP_MIN);
+          // 잘못 읽은 값은 버리고 같은 턴 값, 없으면 직전에 아는 값
+          return ok ? v : (prev?.stats[i] ?? known);
+        });
+        stats.forEach((v, i) => {
+          if (v != null) lastStats[i] = v;
+        });
         turns.set(turn, {
           turn,
           dateText: e.dateText ?? prev?.dateText ?? null,
@@ -440,3 +454,28 @@ export const nextSeq = (log: readonly TrainingEntry[]): number =>
 
 /** 마지막 턴 스냅숏(현재 상황) */
 export const latestTurn = (s: TrainingState): TurnSnapshot | null => s.turns.at(-1) ?? null;
+
+/** 새 육성으로 보는 기준: 턴이 이만큼 이상 되돌아가거나, 스탯 합이 이 비율 아래로 떨어지면 */
+export const NEW_RUN_TURN_BACK = 3;
+export const NEW_RUN_STAT_RATIO = 0.75;
+
+/**
+ * 들어온 HUD가 지금 세션과 다른(새) 육성인지. 육성 안에서 턴은 되돌아가지 않고 스탯 합은 크게 줄지 않는다.
+ * 실기기(APK 108): 같은 세션에 새 육성을 이어 기록해, 패널이 이전 육성의 가장 늦은 턴 값에 머물렀다.
+ */
+export function isNewRun(
+  state: TrainingState,
+  hud: Extract<TrainingEntryBody, { kind: 'hud' }>,
+): boolean {
+  const last = state.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
+  if (!last) return false;
+  const date = parseTrainingDate(hud.dateText, null, hud.turnsLeft);
+  if (date && date.turn <= last.turn - NEW_RUN_TURN_BACK) return true;
+  const sum = (v: readonly (number | null | undefined)[]) =>
+    v.length === 5 && v.every((x) => x != null && x > 0)
+      ? (v as number[]).reduce((a, b) => a + b, 0)
+      : null;
+  const before = sum(last.stats);
+  const now = sum(hud.stats.map((x) => cleanStat(x)));
+  return before != null && now != null && now < before * NEW_RUN_STAT_RATIO;
+}

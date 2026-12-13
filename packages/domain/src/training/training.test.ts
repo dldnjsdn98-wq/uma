@@ -12,6 +12,7 @@ import {
   parseHintText,
   parseMood,
   HINT_REPEAT_MS,
+  isNewRun,
   buildTitleLookup,
   parseNumber,
   parseTrainingDate,
@@ -174,6 +175,7 @@ describe('글자 해석', () => {
     // 한국 서버 표기(실기기: 최상)
     expect(parseMood('최상')).toBe('best');
     expect(parseMood('좋음')).toBe('good');
+    expect(parseMood('양호')).toBe('good');
     expect(parseMood('나쁨')).toBe('bad');
     expect(parseMood('최악')).toBe('worst');
     expect(parseMood('')).toBeNull();
@@ -774,5 +776,51 @@ describe('buildTitleLookup', () => {
     expect(lookup('모퉁이에선 조심할게요')).toEqual([{ kind: 'support', id: '30001' }]);
     expect(lookup('새해의 포부')).toEqual([]);
     expect(lookup('전혀 다른 글자들')).toEqual([]);
+  });
+});
+
+describe('isNewRun(새 육성 감지)', () => {
+  const body = (dateText: string, stats: (number | null)[], turnsLeft: number | null = null) => ({
+    kind: 'hud' as const,
+    dateText,
+    stats,
+    skillPt: null,
+    moodText: null,
+    energy: null,
+    turnsLeft,
+  });
+  const prev = replay(
+    [hud('h1', '주니어급 4월 후반', [140, 141, 121, 83, 143], { turnsLeft: 4 })],
+    ctx,
+  );
+
+  it('데뷔 이전으로 턴이 되돌아가면 새 육성(실기기 APK 108)', () => {
+    expect(isNewRun(prev, body('주니어급 데뷔 이전', [90, 80, 85, 70, 80], 11))).toBe(true);
+  });
+
+  it('스탯 합이 크게 줄면 새 육성, 한 칸 잘못 읽은 정도는 아니다', () => {
+    expect(isNewRun(prev, body('', [90, 80, 85, 70, 80]))).toBe(true);
+    expect(isNewRun(prev, body('', [140, 141, 1, 83, 143]))).toBe(false);
+  });
+
+  it('같은 육성의 다음 턴·기록이 없을 때는 아니다', () => {
+    expect(isNewRun(prev, body('주니어급 5월 전반', [142, 141, 125, 83, 143]))).toBe(false);
+    expect(isNewRun(replay([], ctx), body('주니어급 데뷔 이전', [90, 80, 85, 70, 80], 11))).toBe(
+      false,
+    );
+  });
+});
+
+describe('스탯 자릿수 잃은 OCR', () => {
+  it('직전 값의 60% 아래로 떨어진 스탯은 버리고 앞 값을 둔다(실기기: 파워 113 → 1)', () => {
+    const s = replay(
+      [
+        hud('h1', '주니어급 7월 전반', [134, 141, 113, 83, 133]),
+        hud('h2', '주니어급 7월 후반', [140, 141, 1, 83, 143]),
+      ],
+      ctx,
+    );
+    expect(s.turns.at(-1)!.stats).toEqual([140, 141, 113, 83, 143]);
+    expect(s.turns[0]!.stats[2]).toBe(113);
   });
 });
