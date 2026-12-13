@@ -61,10 +61,15 @@ interface Candidate {
   placedFull: boolean;
   /** 마지막으로 돌파 표를 넣은 화면 자리(같은 자리를 다시 읽은 표는 세지 않는다) */
   lastVoteAt?: string;
+  /** 점수가 낮아 멈춘 화면에서 다시 대조한 횟수 */
+  retries?: number;
   lastEmitted: string;
 }
 
 const MAX_LB_VOTES = 7;
+/** 자동 선택 기준(기본 0.5) 미만 카드를 다시 대조하는 최대 횟수 */
+const LOW_RETRIES = 2;
+const LOW_SCORE = 0.5;
 /** 상세 화면 이름 줄 서명이 이만큼 안쪽이면 같은 카드로 보고 다시 읽지 않는다 */
 const NAME_SAME = 10;
 /** 상세 화면 그림 칸 서명이 이만큼 안쪽이면 같은 화면으로 보고 건너뛴다 */
@@ -556,6 +561,37 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
             }
           }
           covered = addRange(covered, [lo + half, hi - half]);
+        }
+      }
+      // 점수가 낮은 카드(자동 선택 기준 미만)는 멈춘 화면에서 목록 안에 다 보일 때 그 카드 둘레만 다시 대조한다(최대 2번).
+      // 점수는 프레임마다의 최대 inlier라, 한 프레임에서 낮게 나온 카드(실기기 하루 우라라 inl 8 → 29%)도
+      // 다른 프레임(등장 애니메이션이 끝난 뒤·JPEG 잡음이 다른 프레임)에서 오를 수 있다. 다른 카드로 바꾸지는 않는다
+      if (info.scroll?.ok && Math.abs(info.scroll.dy) < 1) {
+        for (const c of all) {
+          if (c.segment !== segment || (c.retries ?? 0) >= LOW_RETRIES) continue;
+          const best = alternativesOf(c, full)[0];
+          if (!best || best.score >= LOW_SCORE) continue;
+          const top = list.y + (c.y - offset) - half;
+          if (top < list.y || top + th > list.y + list.height) continue;
+          c.retries = (c.retries ?? 0) + 1;
+          const x0 = Math.max(list.x, Math.round(c.x - tw * 0.7));
+          const y0 = Math.max(list.y, Math.round(top - th * 0.2));
+          const x1 = Math.min(list.x + list.width, Math.round(c.x + tw * 0.7));
+          const y1 = Math.min(list.y + list.height, Math.round(top + th * 1.2));
+          const again = await ctx.analyzer.match(
+            info.id,
+            { x: x0, y: y0, width: x1 - x0, height: y1 - y0 },
+            target,
+          );
+          const g = again.find((x) => x.hits.some((h) => h.id === best.id));
+          const inl = g?.hits.find((h) => h.id === best.id)?.count ?? 0;
+          if (inl > (c.hits.get(best.id) ?? 0)) {
+            c.hits.set(best.id, inl);
+            touched.add(c);
+          }
+          ctx.debug?.(
+            `UmaCapture retry t=${target} id=${best.id} try=${c.retries} inl=${inl} best=${c.hits.get(best.id) ?? 0}`,
+          );
         }
       }
       // 돌파: 이 구간에서 자리를 아는 카드 중 마름모 줄이 목록 안에 보이는 것.

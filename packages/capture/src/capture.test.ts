@@ -150,6 +150,8 @@ interface FakeItem {
   x: number;
   y: number;
   lb?: 0 | 1 | 2 | 3 | 4;
+  /** 대조할 때마다 차례로 쓰는 inlier(없으면 30, 끝나면 마지막 값) */
+  counts?: number[];
 }
 
 const ownedLayout: ScreenLayout = {
@@ -183,6 +185,12 @@ function fakeAnalyzer(
   let prevOffset: number | null = null;
   let prevKind: string | null = null;
   const matched: { lo: number; hi: number }[] = [];
+  const calls = new Map<string, number>();
+  const countOf = (it: FakeItem) => {
+    const k = calls.get(it.id) ?? 0;
+    calls.set(it.id, k + 1);
+    return it.counts ? it.counts[Math.min(k, it.counts.length - 1)]! : 30;
+  };
   const port: FrameAnalyzerPort & { matched: typeof matched } = {
     matched,
     async ingest(frame) {
@@ -226,7 +234,7 @@ function fakeAnalyzer(
             x: it.x,
             y,
             hits: [
-              { id: it.id, count: 30, ratio: 0.5, x: it.x, y },
+              { id: it.id, count: countOf(it), ratio: 0.5, x: it.x, y },
               { id: `${it.id}-alt`, count: 9, ratio: 0.4, x: it.x, y },
             ],
           };
@@ -326,6 +334,19 @@ describe('ownershipRecognizer', () => {
     // 대조 영역이 겹치는 양은 타일 한 줄 남짓
     const total = port.matched.reduce((s, m) => s + (m.hi - m.lo), 0);
     expect(total).toBeLessThan(1400 + 800);
+  });
+
+  it('점수가 낮은 카드는 멈춘 화면에서 다 보일 때 둘레만 최대 2번 다시 대조해 최대 inlier를 올린다', async () => {
+    const items = grid(8).map((it, k) => (k === 5 ? { ...it, counts: [10, 12, 17, 25] } : it));
+    const script = [0, 0, 0, 0, 0].map((offset) => ({ offset }));
+    const port = fakeAnalyzer(items, script);
+    const ev = await runFrames(ownershipRecognizer('cards'), port, script.length);
+    const c5 = latest(ev).find((c) => c.alternatives[0]!.id === 'c5')!;
+    // 처음 10 → 재대조 12, 17(2번 상한) → 17/28
+    expect(c5.alternatives[0]!.score).toBe(matchScore(17, CARD_FULL_INLIERS));
+    expect(c5.alternatives[0]!.id).toBe('c5');
+    // 점수가 높은 다른 카드는 다시 대조하지 않는다: 첫 대조 1번 + 재대조 2번
+    expect(port.matched.length).toBe(3);
   });
 
   it('추적이 깨지면 다시 대조하지만 id로 중복을 없앤다', async () => {
