@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "b352c02534750743c1992e9a59350af29972ea73415233523bada9feded8b37b",
+  "contentHash": "8485b5be22fdac009928e835fb3383db59ddd5ffbdc73b1913be6d9fbb9f0a35",
   "files": [
     {
       "path": "affinity.json",
@@ -10,14 +10,14 @@
     },
     {
       "path": "cards.json",
-      "bytes": 179948,
-      "sha256": "9ed396777f1679b47e0bea7f11cb326ea3dad9545de2ff5a7a9fa8c7a412d2c0",
+      "bytes": 179960,
+      "sha256": "af3737d2ea10531f61615c4fbac5bf691ff6cdfb9c2a969cc20d50860ad1ccc5",
       "items": 271
     },
     {
       "path": "characters.json",
-      "bytes": 20121,
-      "sha256": "26c5382972428d0855912bf49fbea7214ced3c0d83dcd745a553350a440f3abe",
+      "bytes": 20133,
+      "sha256": "ab32388b40fcdd2448f5d5091bc10fa8e94eb2db3e11a6f3ec01ca38b5b1a552",
       "items": 135
     },
     {
@@ -5037,6 +5037,12 @@
       "items": 5
     },
     {
+      "path": "events/titles.json",
+      "bytes": 556663,
+      "sha256": "5beb8c126d4c3c48314ebe81d93cec76d0169762d1de0df21784470c8c8c288c",
+      "items": 5647
+    },
+    {
       "path": "factor-catalog.json",
       "bytes": 18749,
       "sha256": "4929c6e06dcab3d0ff38170cd824ab46da6438800af09bb21b887f1ae63f149c",
@@ -5380,8 +5386,8 @@
     },
     {
       "path": "supports.json",
-      "bytes": 211550,
-      "sha256": "8f97ae0f78af37ea11d2e68d7be6d62841db0ef33d62bec5ccb97f1ed55309d5",
+      "bytes": 211562,
+      "sha256": "2b41c272de4a0288ff49ce69d9bbd4acb533bcafb30fb6598daa8b45f61310d5",
       "items": 563
     }
   ]

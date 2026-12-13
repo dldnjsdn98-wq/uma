@@ -37,7 +37,7 @@ export interface CatalogOutput {
   cards: Card[];
   supports: Support[];
   warnings: string[];
-  /** 한국 날짜가 없었지만 인벤 한국 목록에 있어 krDate를 채운 항목("card 110902" 형식) */
+  /** 한국 날짜 원본이 없고 인벤 한국 목록에만 있는 항목("card 110902" 형식). 날짜는 krEstimated(격차 모델) */
   presenceFilled: string[];
 }
 
@@ -67,15 +67,11 @@ function makeDates(
     warnings.push(`${label}: 한국 출시일 불일치 ko=${krFromKo} gametora=${release.kr} (ko 사용)`);
   }
   if (!krDate && presence?.present) {
-    // 한국 출시일 원본이 비었지만 인벤 한국 목록에 있다 = 이미 출시됨.
-    // 정확한 날짜를 주는 출처가 없어 격차 모델 추정일을 쓰되, 확인일보다 늦을 수는 없으므로 확인일로 자른다.
-    const guess = jpDate ? estimate(jpDate) : presence.checkedAt;
+    // 한국 출시일 원본은 비었지만 인벤 한국 목록에 있다. 인벤은 발표만 된(출시 전) 카드도 미리 싣고 날짜를 주지 않으므로
+    // 확정일(krDate)로 쓰지 않고 격차 모델 추정일을 krEstimated에 둔다(DOM-08 확정/추정 구분, 총괄 결정 2026-12-13).
+    // 출시 판정은 추정+7일 규칙(domain/kr-release)이 맡고, 공식 날짜가 확인되면 overrides로 krDate를 적는다.
     log.filled.push(label);
-    return {
-      krDate: guess < presence.checkedAt ? guess : presence.checkedAt,
-      krEstimated: null,
-      jpDate,
-    };
+    return { krDate: null, krEstimated: jpDate ? estimate(jpDate) : presence.checkedAt, jpDate };
   }
   if (krDate && presence && !presence.present && krDate <= presence.checkedAt)
     log.absent.push(label);
@@ -224,7 +220,7 @@ export function buildCatalog(input: CatalogInput): CatalogOutput {
   }
   if (log.filled.length) {
     warnings.push(
-      `한국 출시일 없음 → 인벤 한국 목록(${presence!.checkedAt})으로 출시 확인, krDate=격차 모델 추정일 ${log.filled.length}건: ${log.filled.join(', ')}`,
+      `한국 출시일 없음, 인벤 한국 목록(${presence!.checkedAt})에만 있음 → krEstimated=격차 모델 추정일(공식 날짜 확인 시 overrides) ${log.filled.length}건: ${log.filled.join(', ')}`,
     );
   }
   if (log.absent.length) {

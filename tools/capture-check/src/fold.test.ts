@@ -270,7 +270,7 @@ describe.skipIf(!fs.existsSync(DIR) || !hasKoreanFont)(
     const ocr = nodeOcr();
     afterAll(() => ocr.dispose());
 
-    const run = async (name: string) => {
+    const run = async (name: string, profileSet = profiles) => {
       const { cv } = await loadCv();
       const matcher = createPooledOrbMatcher(cv);
       const registry = createRecognizerRegistry();
@@ -284,7 +284,7 @@ describe.skipIf(!fs.existsSync(DIR) || !hasKoreanFont)(
         analyzer: localAnalyzer(
           createFrameAnalyzer({ matcher, templates: async (k) => readTemplates(k) }),
         ),
-        profiles,
+        profiles: profileSet,
         registry,
         ocr,
         sampler: { fps: 3, skipSimilar: false },
@@ -310,11 +310,29 @@ describe.skipIf(!fs.existsSync(DIR) || !hasKoreanFont)(
         expect(hud.turnsLeft, name).toBe(w.turns);
         expect(hud.stats, name).toEqual(w.stats);
         expect(hud.skillPt, name).toBe(w.pt);
-        expect(Math.abs((hud.energy ?? -99) - w.energy), name).toBeLessThanOrEqual(3);
+        // 막대 안 "현재/최대" 글자를 읽어 정확히(막대 비율만이면 ±1, 실기기 APK 107)
+        expect(hud.energy, name).toBe(w.energy);
         // 기분: 색 단추 위 크림색 글자(흰빛 이진화)
         expect(hangul(hud.moodText), name).toBe('보통');
       }
     }, 300_000);
+
+    it('남은 턴: 칸이 아래 "평가회까지 N턴"(주황 바탕) 쪽으로 밀려도 흰 카드 본문 숫자를 읽는다', async () => {
+      // 실기기 태블릿: 고정 칸이 평가회 칸 숫자를 읽었다. 칸을 높이 1.2배만큼 내려 같은 상황을 만든다
+      const shifted = profiles.map((p) => ({
+        ...p,
+        screens: p.screens.map((l) => {
+          const t = l.kind === 'training-hud' ? l.regions?.['turns'] : undefined;
+          if (!t) return l;
+          const [x, y, w, h] = t;
+          return { ...l, regions: { ...l.regions, turns: [x, y + h * 1.2, w, h] as NormRect } };
+        }),
+      }));
+      const hud = (await run('unfold_training_16', shifted)).findLast(
+        (e) => e.type === 'training-hud',
+      );
+      expect(hud?.type === 'training-hud' ? hud.turnsLeft : null).toBe(8);
+    }, 120_000);
 
     it('이벤트: 제목(띠 위 흰 글씨, 세 가지 띠 색)·선택지', async () => {
       const last = async (name: string) => {
@@ -393,12 +411,16 @@ describe.skipIf(!fs.existsSync(DIR) || !hasKoreanFont)(
       left: r.left,
       top: r.top,
     });
-    async function supportDetail(id: string): Promise<RgbaPixels & { data: Uint8ClampedArray }> {
+    async function supportDetail(
+      id: string,
+      blurArt = false,
+    ): Promise<RgbaPixels & { data: Uint8ClampedArray }> {
       const s = list.find((x) => x.id === id)!;
       const art = px(0.04, 0.08, 0.24, 0.14);
       const block = px(0.3, 0.075, 0.68, 0.1);
       const pic = await sharp(path.join(ROOT, 'packages/assets/images/supports', `${id}.webp`))
         .resize(art.width, art.height, { fit: 'cover' })
+        .blur(blurArt ? 4 : 0.3)
         .png()
         .toBuffer();
       const esc = (t: string) =>
@@ -432,9 +454,32 @@ describe.skipIf(!fs.existsSync(DIR) || !hasKoreanFont)(
       expect(info.kind).toBe('factor-detail');
     }, 60_000);
 
+    it('그림 대조가 약하면(흐린 그림) 칭호·이름 칸을 여러 줄로 읽어 같은 캐릭터 의상을 가린다', async () => {
+      const ids = ['30001', '30105'];
+      const lines: string[] = [];
+      const imgs = await Promise.all(ids.map((id) => supportDetail(id, true)));
+      const blank = await raw(
+        await sharp(await base())
+          .blur(12)
+          .modulate({ brightness: 0.5 })
+          .png()
+          .toBuffer(),
+      );
+      const r = await runFrames(
+        imgs.flatMap((img) => [async () => blank, async () => img]),
+        { ocr, profiles, supportNames: list, debug: (l) => l.includes('detail') && lines.push(l) },
+      );
+      const tops = new Set<string>();
+      for (const e of r.events)
+        if (e.type === 'candidate' && e.target === 'supports') tops.add(e.alternatives[0]!.id);
+      expect([...tops].sort()).toEqual(ids);
+      expect(lines.every((l) => / ocr=read /.test(l))).toBe(true);
+    }, 300_000);
+
     it('서포트 상세 5장(같은 캐릭터 다른 의상 포함): 서포트 상세로 판별하고 카드를 맞힌다', async () => {
       const ids = ['30001', '30081', '30105', '30127', '30002'];
-      const imgs = await Promise.all(ids.map(supportDetail));
+      const detailLines: string[] = [];
+      const imgs = await Promise.all(ids.map((id) => supportDetail(id)));
       // 실기기: 넘기는 순간 1~2프레임은 다른 화면(other)으로 판별된다 → 어둡게 흐린 전환 프레임을 끼운다
       const blank = await raw(
         await sharp(await base())
@@ -448,8 +493,14 @@ describe.skipIf(!fs.existsSync(DIR) || !hasKoreanFont)(
         ocr,
         profiles,
         supportNames: list,
-        debug: process.env.DBG ? (l) => console.log(l) : undefined,
+        debug: (l) => {
+          if (l.startsWith('UmaCapture detail')) detailLines.push(l);
+          if (process.env.DBG) console.log(l);
+        },
       });
+      // 진단 줄은 'UmaCapture'로 시작하고(adb grep), 멈춘 화면(같은 카드 두 번째 프레임)은 다시 대조하지 않는다
+      expect(detailLines).toHaveLength(ids.length);
+      expect(detailLines.every((l) => /pick=3\d{4} /.test(l))).toBe(true);
       expect(r.kinds.filter((k) => k !== 'other').every((k) => k === 'support-detail')).toBe(true);
       expect(r.kinds.filter((k) => k === 'support-detail').length).toBeGreaterThanOrEqual(5);
       const tops = new Map<string, string>();

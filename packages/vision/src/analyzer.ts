@@ -235,7 +235,8 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
       }
       const { area, profile, kind } = pick!;
       const screenCandidates = opts.diagnostics
-        ? explainScreen(pixels, area, profile, { isOverride: isOverrideLayout }).slice(0, 4)
+        ? // 전부 넘긴다(육성 도우미는 육성 화면 후보를 따로 본다: 앞 4개만 두면 실기기에서 training-start가 빠졌다)
+          explainScreen(pixels, area, profile, { isOverride: isOverrideLayout })
         : undefined;
       // 위치 보정(기준 띠): 한 번 맞춘 값은 같은 소스(같은 영역 크기·프로필·화면 종류) 동안 재사용
       let layout = pick!.layout;
