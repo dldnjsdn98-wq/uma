@@ -1,6 +1,7 @@
 import { Badge, Chip, ChipGroup, EmptyState, IconButton } from '@uma/ui';
+import { useState } from 'preact/hooks';
 import { m } from './messages.ts';
-import type { OverlaySnapshot } from './model.ts';
+import type { OverlayDeckSlot, OverlaySnapshot } from './model.ts';
 
 export interface OverlayViewProps {
   snap: OverlaySnapshot | null;
@@ -121,10 +122,51 @@ export function OverlayView({
               </ul>
             </section>
           )}
+          {snap.deck && snap.deck.length > 0 && <OverlayDeck deck={snap.deck} />}
           {snap.attribution && <p class="uma-muted training-overlay__foot">{snap.attribution}</p>}
           {snap.diag && <p class="uma-muted uma-num training-overlay__foot">{snap.diag}</p>}
         </div>
       )}
     </div>
+  );
+}
+
+/** 덱 줄(TRN-09): 칸 이름을 누르면 그 칸의 스킬(보기만. 획득 체크는 앱 창에서) */
+function OverlayDeck({ deck }: { deck: OverlayDeckSlot[] }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const cur = open == null ? null : deck[open];
+  return (
+    <section aria-label={m.deckSkills.row}>
+      <ChipGroup label={m.deckSkills.row}>
+        {deck.map((d, i) => (
+          <Chip key={i} selected={open === i} onClick={() => setOpen(open === i ? null : i)}>
+            {d.label}
+          </Chip>
+        ))}
+      </ChipGroup>
+      {cur &&
+        (cur.skills === null ? (
+          <p class="uma-muted">{m.deckSkills.noFactors}</p>
+        ) : (
+          <ul class="training-rows">
+            {cur.skills.map((k) => (
+              <li key={k.name} class="training-row">
+                <span class="training-row__main">{k.name}</span>
+                {k.acquired && (
+                  <Badge tone="ok" icon="check">
+                    {m.deckSkills.acquired}
+                  </Badge>
+                )}
+                {k.lv > 0 && <Badge tone="accent">Lv{k.lv}</Badge>}
+                {k.important && (
+                  <Badge tone="accent" icon="star">
+                    {m.deckSkills.goal}
+                  </Badge>
+                )}
+              </li>
+            ))}
+          </ul>
+        ))}
+    </section>
   );
 }
