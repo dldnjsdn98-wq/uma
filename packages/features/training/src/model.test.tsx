@@ -140,7 +140,7 @@ describe('표시 계산', () => {
     };
     const off = overlaySnapshot({ ...base, eventOnScreen: false });
     expect(off.event).toBeNull();
-    expect(off.turn).toMatchObject({ label: '클래식 4월 후반', skillPt: 340, mood: '호조' });
+    expect(off.turn).toMatchObject({ label: '클래식 4월 후반', skillPt: 340, mood: '양호' });
     expect(off.hints).toEqual([{ name: '외장 탱크', lv: 1, important: true, uncertain: false }]);
     expect(off.remaining).toEqual([{ label: '서포트 A', remaining: 1, total: 2, important: 0 }]);
     const on = overlaySnapshot({ ...base, eventOnScreen: true });

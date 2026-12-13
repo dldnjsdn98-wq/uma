@@ -230,7 +230,7 @@ export function matchDiag(
   const conf = (n: number | undefined) => (n == null ? 'n' : n.toFixed(2));
   switch (body.kind) {
     case 'hud':
-      return `UmaCapture match hud turn=${parseTrainingDate(body.dateText)?.turn ?? 'n'}`;
+      return `UmaCapture match hud turn=${parseTrainingDate(body.dateText, null, body.turnsLeft)?.turn ?? 'n'}`;
     case 'event': {
       const c = ctx.events ? matchEventTitle(ctx.events, body.title) : [];
       return `UmaCapture match event id=${c[0]?.id ?? 'n'} conf=${conf(c[0]?.score)} cands=${c.length}`;

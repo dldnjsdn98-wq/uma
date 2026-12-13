@@ -126,8 +126,11 @@ export function energyFromText(
   return Math.abs(best - bar) <= 6 ? best : null;
 }
 
-/** 막대 비율의 끝 오차(둥근 모서리·테두리) 보정: 97 이상은 가득, 3 이하는 빔 */
-export const snapBar = (v: number): number => (v >= 97 ? 100 : v <= 3 ? 0 : v);
+/**
+ * 막대 비율 보정: 97 이상은 가득, 3 이하는 빔, 그 사이는 1 뺀다. 채운 부분 끝의 둥근 머리 때문에 막대만 재면 1~1.5 높게 나온다
+ * (실기기 APK 108 85→86·90→91, 폴드 80→81). 글자를 읽으면 글자가 우선
+ */
+export const snapBar = (v: number): number => (v >= 97 ? 100 : v <= 3 ? 0 : v - 1);
 
 // ── 육성 HUD ────────────────────────────────────────────────────────────────
 
@@ -223,12 +226,14 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       for (const n of HUD_TEXT) texts[n] = await read(n, false);
       for (const n of HUD_NUM) texts[n] = await read(n, true);
       let energy: number | null = null;
+      let bar: number | null = null;
+      let hpText: string | null = null;
       const er = region(frame, 'energy');
       if (er) {
         // 막대 안 "100/100" 글자가 있으면 그것(실기기: 막대 비율은 끝 둥근 모서리 때문에 99로 읽혔다), 없으면 막대 비율
-        const bar = barFill(await ctx.analyzer.crop(frame.info.id, er, 400));
-        const text = await readEnergyText(frame, ctx, er, cache);
-        energy = energyFromText(text, bar) ?? snapBar(bar);
+        bar = barFill(await ctx.analyzer.crop(frame.info.id, er, 400));
+        hpText = await readEnergyText(frame, ctx, er, cache);
+        energy = energyFromText(hpText, bar) ?? snapBar(bar);
       }
       const dk = voteKey(texts['date'] ?? '');
       if (dk && dk !== dateKey) {
@@ -251,7 +256,7 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       last = sig;
       // 진단(숫자만): 글자 원문은 남기지 않고 길이만
       ctx.debug?.(
-        `UmaCapture hud key=${e.key} date_len=${e.dateText?.length ?? 0} left=${e.turnsLeft ?? 'n'} hp=${e.energy ?? 'n'} stats=${e.stats.map((v) => v ?? 'n').join(',')} pt=${e.skillPt ?? 'n'} mood_len=${e.moodText?.length ?? 0}`,
+        `UmaCapture hud key=${e.key} date_len=${e.dateText?.length ?? 0} left=${e.turnsLeft ?? 'n'} hp=${e.energy ?? 'n'} stats=${e.stats.map((v) => v ?? 'n').join(',')} pt=${e.skillPt ?? 'n'} mood_len=${e.moodText?.length ?? 0} hpbar=${bar ?? 'n'} hptxt=${hpText?.replace(/\D/g, '') || 'n'}`,
       );
       return [e];
     },
@@ -259,6 +264,9 @@ export function trainingHudRecognizer(): ScreenRecognizer {
 }
 
 // ── 이벤트 화면 ─────────────────────────────────────────────────────────────
+
+/** 힌트 결과 문구: "「X」의 힌트 Lv이 N 올랐다", "힌트 Lv UP: X +N"(선택지의 '힌트' 낱말만으로는 고르지 않는다) */
+const HINT_RESULT = /힌트\s*(?:L\s*[vV]|레벨)|힌트.*올랐/;
 
 /** 선택지 칸 두 개로 단추 간격(step)과 탐색 창을 정한다(게임 영역 안으로 자름) */
 function choiceGeometry(frame: AnalyzedFrame) {
@@ -392,7 +400,8 @@ export function trainingEventRecognizer(): ScreenRecognizer {
         );
       }
       // 힌트 문구: 선택 뒤 결과 화면(같은 이벤트 화면)의 대화창에 "힌트 Lv UP: 이름 +n"이 나온다
-      if (!frame.kindChanged && !choices.length && hintReads < MAX_TEXT_READS) {
+      // 선택지가 있었던 이벤트도(실기기: '성장의 힌트' 선택지 1개 → 결과 「X」의 힌트 Lv이 4 올랐다를 놓침) 결과 창을 본다
+      if (!frame.kindChanged && hintReads < MAX_TEXT_READS) {
         const dr = dialogRect(frame);
         if (dr && ctx.ocr) {
           const img = await ctx.analyzer.crop(frame.info.id, dr, 4096);
@@ -404,7 +413,9 @@ export function trainingEventRecognizer(): ScreenRecognizer {
               psm: 6,
               signal: ctx.signal,
             });
-            const lines = res.lines.map((l) => cleanOcrText(l.text)).filter((t) => /힌트/.test(t));
+            const lines = res.lines
+              .map((l) => cleanOcrText(l.text))
+              .filter((t) => HINT_RESULT.test(t));
             for (const text of lines) {
               const k = voteKey(text);
               if (hintSeen.has(k)) continue;

@@ -27,6 +27,7 @@ import {
   compactLog,
   EMPTY_DECK,
   entryFromRecognition,
+  isNewRun,
   hintsForBudget,
   latestTurn,
   nextSeq,
@@ -310,12 +311,15 @@ export const liveDiag = computed<string | null>(() => {
 });
 const isTrainingKind = (k: string) => k.startsWith('training-') || k === 'skill-purchase';
 let generation = 0;
+/** 새 육성을 감지해 새 세션을 여는 중(그동안 들어온 기록은 그 뒤에) */
+let rollover: Promise<void> | null = null;
 
 /** 소스로 인식을 시작한다(진행 중 세션이 없으면 새로 만든다) */
 export async function startLive(source: FrameSource): Promise<void> {
   stopLive();
   const gen = ++generation;
-  if (!activeId.value) await startSession();
+  // 끝낸 세션에는 이어 쓰지 않는다(실기기: '육성 끝내기' 뒤 다시 연결해도 이전 육성 값에 머묾)
+  if (!activeId.value || state.value.ended) await startSession();
   await loadBase();
   if (gen !== generation) {
     source.stop();
@@ -342,6 +346,20 @@ export async function startLive(source: FrameSource): Promise<void> {
       }
       const x = entryFromRecognition(e);
       if (!x) return;
+      // 새 세션을 여는 중이면 그 뒤에 이어 적는다
+      if (rollover) {
+        void rollover.then(() => append(x.body, `${conn}:${x.key}`));
+        return;
+      }
+      // 턴이 되돌아가거나 스탯 합이 크게 줄면 새 육성: 새 세션으로(덱은 비운 채)
+      if (x.body.kind === 'hud' && isNewRun(state.value, x.body)) {
+        if (diagOn.value) debugLog('UmaCapture session new-run');
+        rollover = startSession().then(() => {
+          rollover = null;
+          append(x.body, `${conn}:${x.key}`);
+        });
+        return;
+      }
       append(x.body, `${conn}:${x.key}`);
       if (diagOn.value) {
         const line = matchDiag(x.body, {
