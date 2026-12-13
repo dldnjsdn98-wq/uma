@@ -40,7 +40,7 @@ export interface BubblePrefs {
   collapseSec: number;
 }
 
-const DEFAULT_PREFS: BubblePrefs = { alert: 'expand', collapseSec: 0 };
+const DEFAULT_PREFS: BubblePrefs = { alert: 'badge', collapseSec: 0 };
 
 export function wireBubble(
   bridge: AndroidBridge,
