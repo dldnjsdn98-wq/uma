@@ -277,7 +277,7 @@ export function replay(
           const known = lastStats[i];
           const ok = v != null && (known == null || v >= known * STAT_DROP_MIN);
           // 잘못 읽은 값은 버리고 같은 턴 값, 없으면 직전에 아는 값
-          return ok ? v : (prev?.stats[i] ?? known);
+          return ok ? v : (prev?.stats[i] ?? known ?? null);
         });
         stats.forEach((v, i) => {
           if (v != null) lastStats[i] = v;
