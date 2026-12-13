@@ -148,7 +148,7 @@
 | TRN-06 | 육성 기록 연결 | 기록 탭, factors.addIndividual | ✅ | |
 | TRN-07 | 안드로이드 | apps/android(OverlayController, bubble), 설정 > 폰 | ⏳ | 자동 접힘(시간)·알림 방식(자동 펼침/배지만/진동) 설정 추가(T19 후속). 실기기 대기 |
 | TRN-08 | 기믹 시점 공략 표시 | (계획) training | ⛔ | 2026-12-12 추가. T15: 턴 기준 시점부터, 화면 기준은 녹화 확보 뒤 |
-| TRN-09 | 덱 카드·인자별 스킬 보기 | (계획) training | ⛔ | 2026-12-12 추가. T15: 107 인식 수정 뒤. 부모 인자는 사용자가 입력·연결했을 때만 |
+| TRN-09 | 덱 카드·인자별 스킬 보기 | training/DeckSkills·Overlay, domain/training deck-skills, planner selector parentIndividuals | ⏳ | 덱 줄(육성마·서포트·부모)·칸별 스킬(힌트 Lv·획득 체크·목표 등급)·부모 인자 연결(인자 평가 개체 선택·가계도 연결, 자동 추정 없음) 구현(T15). 습득 화면의 '획득' 인식은 실기기 프레임 대기 |
 
 ## 화면에 일본어 원문·숫자 id가 보이는 곳
 

@@ -13,6 +13,11 @@ import {
   parseMood,
   HINT_REPEAT_MS,
   isNewRun,
+  supportSkillRows,
+  traineeSkillRows,
+  parentSkillRows,
+  parentSkillFactors,
+  skillRowsSummary,
   buildTitleLookup,
   parseNumber,
   parseTrainingDate,
@@ -822,5 +827,78 @@ describe('스탯 자릿수 잃은 OCR', () => {
     );
     expect(s.turns.at(-1)!.stats).toEqual([140, 141, 113, 83, 143]);
     expect(s.turns[0]!.stats[2]).toBe(113);
+  });
+});
+
+describe('덱 카드·인자별 스킬(TRN-09)', () => {
+  const s = replay(
+    [
+      E('hint:1', { kind: 'hint', text: '외장 탱크의 힌트 Lv이 올랐다!' }),
+      E('m:a', { kind: 'set-acquired', skillId: '200012', acquired: true }),
+      E('m:p', { kind: 'link-parent', slot: 1, individualId: 'ind-1' }),
+    ],
+    ctx,
+  );
+
+  it('획득 직접 체크·부모 연결이 상태에 남는다', () => {
+    expect(s.acquired['200012']).toEqual({ acquired: true, manual: true });
+    expect(s.parentLinks).toEqual([null, 'ind-1']);
+  });
+
+  it('직접 체크가 습득 화면 인식보다 우선, null이면 인식 값으로', () => {
+    const t = replay(
+      [
+        E('m:a', { kind: 'set-acquired', skillId: '200762', acquired: false }),
+        E('k1', { kind: 'skill-seen', name: '외장 탱크', hintLv: 1, cost: 144, acquired: true }),
+      ],
+      ctx,
+    );
+    expect(t.acquired['200762']).toEqual({ acquired: false, manual: true });
+    const u = replay(
+      [
+        E('m:a', { kind: 'set-acquired', skillId: '200762', acquired: false }),
+        E('m:b', { kind: 'set-acquired', skillId: '200762', acquired: null }),
+        E('k1', { kind: 'skill-seen', name: '외장 탱크', hintLv: 1, cost: 144, acquired: true }),
+      ],
+      ctx,
+    );
+    expect(u.acquired['200762']).toEqual({ acquired: true, manual: false });
+  });
+
+  it('서포트: 힌트 → 이벤트, 같은 스킬은 한 번', () => {
+    const rows = supportSkillRows(s, {
+      hintSkills: ['200762', '200332'],
+      eventSkills: ['200012', '200762'],
+    });
+    expect(rows.map((r) => [r.skillId, r.source, r.hintLv, r.acquired])).toEqual([
+      ['200762', 'hint', 1, false],
+      ['200332', 'hint', 0, false],
+      ['200012', 'event', 0, true],
+    ]);
+    expect(skillRowsSummary(rows)).toEqual({ total: 3, hinted: 1, acquired: 1 });
+  });
+
+  it('육성마: 고유 → 초기 → 각성 → 이벤트', () => {
+    const rows = traineeSkillRows(s, {
+      skills: { unique: ['100011'], innate: ['200012'], awakening: ['200332'], event: ['200012'] },
+    });
+    expect(rows.map((r) => r.source)).toEqual(['unique', 'innate', 'awakening']);
+  });
+
+  it('부모: 흰 인자만 스킬로, 별 많은 것 먼저', () => {
+    const f = parentSkillFactors(
+      [
+        { name: '스피드', stars: 3, colorCategory: 'stat' },
+        { name: '좋은 출발', stars: 1 },
+        { name: '외장 탱크', stars: 3, category: 'skill' },
+        { name: '좋은 출발', stars: 2 },
+        { name: '도쿄 레이스', stars: 2, category: 'race' },
+      ],
+      skills,
+    );
+    expect(parentSkillRows(s, f).map((r) => [r.skillId, r.stars])).toEqual([
+      ['200762', 3],
+      ['200012', 2],
+    ]);
   });
 });

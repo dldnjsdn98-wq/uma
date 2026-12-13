@@ -56,6 +56,7 @@ import {
   statTotal,
   turnLabel,
 } from './model.ts';
+import { DeckSkillRow } from './DeckSkills.tsx';
 import { DeckDialog } from './DeckDialog.tsx';
 import {
   activeId,
@@ -89,6 +90,7 @@ import {
   stopLive,
   toggleOverlay,
   editDeck,
+  linkParents,
 } from './state.ts';
 import './training.css';
 
@@ -201,9 +203,11 @@ export default function TrainingPage(_props: FeaturePageProps) {
         open={deckOpen !== null}
         initial={deckOpen === 'edit' ? state.value.deck : null}
         onClose={() => setDeckOpen(null)}
-        onSave={(deck) => {
-          if (deckOpen === 'edit') editDeck(deck);
-          else void startSession(deck);
+        onSave={(deck, links) => {
+          if (deckOpen === 'edit') {
+            editDeck(deck);
+            linkParents(links);
+          } else void startSession(deck).then(() => linkParents(links));
           setDeckOpen(null);
         }}
       />
@@ -276,33 +280,12 @@ function LiveBar({ onVideo, canCapture }: { onVideo: () => void; canCapture: boo
 function SessionHeader({ onEditDeck }: { onEditDeck: () => void }) {
   const s = state.value;
   const t = latestTurn(s);
-  const trainee = s.deck.trainee;
   return (
     <Panel class="training-head">
       <div class="training-head__deck">
-        <button
-          type="button"
-          class="training-head__trainee"
-          onClick={onEditDeck}
-          aria-label={m.deck.edit}
-        >
-          <ImageCard
-            alt={trainee ? (names.card(trainee) ?? m.unknownCard) : m.deck.trainee}
-            src={trainee ? assetUrl('cards', trainee, 48, ASSET_BASE) : undefined}
-            size={48}
-          />
-        </button>
-        <div class="training-head__supports">
-          {s.deck.supports.map((id, i) => (
-            <ImageCard
-              key={i}
-              alt={id ? (names.support(id) ?? m.unknownCard) : m.deck.slot(i)}
-              src={id ? assetUrl('supports', id, 32, ASSET_BASE) : undefined}
-              size={32}
-              ratio={0.75}
-            />
-          ))}
-        </div>
+        {/* 덱 줄(TRN-09): 칸을 누르면 그 카드·인자의 스킬. 덱 고치기는 옆 단추 */}
+        <DeckSkillRow />
+        <IconButton icon="deck" size="sm" label={m.deck.edit} onClick={onEditDeck} />
         {s.ended && <Badge tone="neutral">{m.records.ended}</Badge>}
       </div>
       <StatRow>

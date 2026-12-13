@@ -17,6 +17,15 @@ import {
   type Range,
   type SkillDictionary,
   type TrainingState,
+  parentSkillFactors,
+  parentSkillRows,
+  supportSkillRows,
+  traineeSkillRows,
+  type CardSkills,
+  type DeckSkillRow,
+  type DeckSlotRef,
+  type FactorLike,
+  type SupportSkills,
 } from '@uma/domain/training';
 import type { GoalProfile, SkillGrade } from '@uma/schema/goal';
 import { m } from './messages.ts';
@@ -106,6 +115,15 @@ export interface OverlaySnapshot {
   attribution: string | null;
   /** 개발용 진단 한 줄(설정 '개발 중 기능'일 때만, 숫자·이름만). 없으면 생략 */
   diag?: string | null;
+  /** 덱 칸(TRN-09): 육성마·서포트·부모. 누르면 그 칸의 스킬(보기만, 체크는 앱 창에서). 빈 칸은 뺀다 */
+  deck?: OverlayDeckSlot[];
+}
+
+export interface OverlayDeckSlot {
+  kind: 'trainee' | 'support' | 'parent';
+  label: string;
+  /** null = 부모 인자 정보 없음(연결 안 함) */
+  skills: { name: string; lv: number; acquired: boolean; important: boolean }[] | null;
 }
 
 export interface SnapshotInput {
@@ -118,6 +136,7 @@ export interface SnapshotInput {
   names: OwnerLabelSource | null;
   attribution: string | null;
   diag?: string | null;
+  deck?: readonly DeckSlotView[] | null;
 }
 
 export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
@@ -182,7 +201,29 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
     remaining,
     attribution: i.attribution,
     ...(i.diag ? { diag: i.diag } : {}),
+    ...(i.deck ? { deck: overlayDeck(i.deck, i.names) } : {}),
   };
+}
+
+/** 덱 칸 → 오버레이 값(빈 칸 제외, 이름은 짧은 이름) */
+export function overlayDeck(
+  slots: readonly DeckSlotView[],
+  names: OwnerLabelSource | null,
+): OverlayDeckSlot[] {
+  return slots
+    .filter((x) => x.id)
+    .map((x) => ({
+      kind: x.ref.kind,
+      label:
+        (x.ref.kind === 'support' ? names?.support(x.id!) : names?.card(x.id!)) ?? m.unknownCard,
+      skills:
+        x.rows?.map((r) => ({
+          name: r.name,
+          lv: r.hintLv,
+          acquired: r.acquired,
+          important: r.important,
+        })) ?? null,
+    }));
 }
 
 /** 오버레이가 받은 값 검사(다른 버전·깨진 값은 버린다) */
@@ -247,4 +288,84 @@ export function matchDiag(
     default:
       return null;
   }
+}
+
+// ── 덱 카드·인자별 스킬(TRN-09) ─────────────────────────────────────────────
+
+export interface DeckSkillView extends DeckSkillRow {
+  name: string;
+  grade: SkillGrade | null;
+  important: boolean;
+}
+
+export interface DeckSlotView {
+  ref: DeckSlotRef;
+  /** 카드 id(빈 칸 null) */
+  id: string | null;
+  /** 스킬 목록. 부모가 연결되지 않았으면 null("인자 정보 없음") */
+  rows: DeckSkillView[] | null;
+  /** 부모 칸에 연결한 인자 개체 id */
+  linked: string | null;
+}
+
+export interface DeckSlotInput {
+  state: TrainingState;
+  card: (id: string) => CardSkills | undefined;
+  support: (id: string) => SupportSkills | undefined;
+  /** 연결한 인자 개체의 인자 목록(없으면 undefined) */
+  individual: (id: string) => readonly FactorLike[] | undefined;
+  skills: SkillDictionary | null;
+  profile: GoalProfile | null;
+}
+
+/**
+ * 덱 줄의 칸 9개(육성마 1·서포트 6·부모 2)와 칸마다의 스킬(이름·힌트 Lv·획득·목표 등급).
+ * 필요한 등급 스킬(필수·핵심)을 먼저, 그다음 원래 순서
+ */
+export function deckSlotViews(i: DeckSlotInput): DeckSlotView[] {
+  const s = i.state;
+  const view = (rows: DeckSkillRow[]): DeckSkillView[] =>
+    rows
+      .map((r) => {
+        const grade = gradeOf(i.profile, r.skillId);
+        return {
+          ...r,
+          name: i.skills?.byId(r.skillId)?.name ?? r.skillId,
+          grade,
+          important: isImportant(grade),
+        };
+      })
+      .sort((a, b) => Number(b.important) - Number(a.important));
+  const out: DeckSlotView[] = [];
+  const t = s.deck.trainee;
+  const card = t ? i.card(t) : undefined;
+  out.push({
+    ref: { kind: 'trainee' },
+    id: t,
+    rows: card ? view(traineeSkillRows(s, card)) : [],
+    linked: null,
+  });
+  s.deck.supports.forEach((id, index) => {
+    const sup = id ? i.support(id) : undefined;
+    out.push({
+      ref: { kind: 'support', index },
+      id: id ?? null,
+      rows: sup ? view(supportSkillRows(s, sup)) : [],
+      linked: null,
+    });
+  });
+  ([0, 1] as const).forEach((index) => {
+    const linked = s.parentLinks[index];
+    const factors = linked ? i.individual(linked) : undefined;
+    out.push({
+      ref: { kind: 'parent', index },
+      id: s.deck.parents[index] ?? null,
+      rows:
+        factors && i.skills
+          ? view(parentSkillRows(s, parentSkillFactors(factors, i.skills)))
+          : null,
+      linked,
+    });
+  });
+  return out;
 }
