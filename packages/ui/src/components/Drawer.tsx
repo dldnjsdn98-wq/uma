@@ -35,7 +35,7 @@ let dockedCount = 0;
 
 function DrawerInner({ onClose, title, children, footer, titleExtra, docked }: DrawerProps) {
   const id = useId();
-  const panel = useRef<HTMLElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
@@ -63,7 +63,8 @@ function DrawerInner({ onClose, title, children, footer, titleExtra, docked }: D
   return (
     <>
       <div class="uma-drawer-scrim" onClick={onClose} aria-hidden="true" />
-      <aside
+      {/* role=dialog는 <aside>(complementary)에 붙일 수 없다(axe aria-allowed-role) */}
+      <div
         ref={panel}
         class={`uma-drawer${docked ? ' uma-drawer--docked' : ''}`}
         role="dialog"
@@ -79,7 +80,7 @@ function DrawerInner({ onClose, title, children, footer, titleExtra, docked }: D
         </div>
         <div class="uma-drawer__body">{children}</div>
         {footer && <div class="uma-drawer__footer">{footer}</div>}
-      </aside>
+      </div>
     </>
   );
 }

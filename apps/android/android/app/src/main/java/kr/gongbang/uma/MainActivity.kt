@@ -12,6 +12,7 @@ import kr.gongbang.uma.capture.CaptureSession
 import kr.gongbang.uma.capture.ScreenCapturePlugin
 import kr.gongbang.uma.device.DevicePlugin
 import kr.gongbang.uma.ocr.NativeOcrPlugin
+import kr.gongbang.uma.overlay.OverlayKeepAliveService
 import kr.gongbang.uma.overlay.OverlayPlugin
 
 /**
@@ -29,6 +30,7 @@ class MainActivity : BridgeActivity() {
         // 게임 화면에 있는 동안(앱이 뒤에 있어도) 인식 파이프라인이 돌도록 WebView 렌더러 우선순위를 낮추지 않는다
         bridge?.webView?.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         keepPageVisibleWhileCapturing()
+        OverlayKeepAliveService.install(this)
         fitWebViewToSafeArea()
         handleBackInApp()
     }
