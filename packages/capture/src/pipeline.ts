@@ -82,7 +82,11 @@ export interface CapturePipeline {
   readonly stats: PipelineStats;
 }
 
+/** 파이프라인마다 다른 프레임 흐름 이름(같은 분석기를 함께 써도 스크롤 기준이 섞이지 않게) */
+let pipelineSeq = 0;
+
 export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
+  const stream = `pipeline-${++pipelineSeq}`;
   const controller = new AbortController();
   const sampler = createSampler(o.source, o.sampler);
   const recognizers: ScreenRecognizer[] = o.registry.instantiate();
@@ -130,7 +134,7 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
       wake?.();
     },
     async run() {
-      o.analyzer.reset();
+      o.analyzer.reset({ stream });
       const it = sampler.frames()[Symbol.asyncIterator]();
       const frames = {
         [Symbol.asyncIterator]: () => ({
@@ -157,7 +161,7 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
           if (resetPending) {
             resetPending = false;
             // 같은 소스: 위치 보정값은 남기고 스크롤 기준만 버린다
-            o.analyzer.reset({ keepCalibration: true });
+            o.analyzer.reset({ keepCalibration: true, stream });
             lastKind = null;
           }
           const started = performance.now();
@@ -174,6 +178,7 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
               diagnostics: o.diagnostics?.() ?? false,
               areaCandidates: o.areaCandidates?.() ?? [],
               occlusions: o.occlusions?.() ?? [],
+              stream,
             });
           } catch {
             stats.errors++;
