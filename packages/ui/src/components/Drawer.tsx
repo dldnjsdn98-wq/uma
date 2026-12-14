@@ -41,7 +41,7 @@ function DrawerInner({ onClose, title, children, footer, titleExtra, docked }: D
 
   useLayoutEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
-    const pop = pushLayer({ panel, modal: false, onEscape: () => closeRef.current() });
+    const pop = pushLayer({ panel, modal: false, avoid: true, onEscape: () => closeRef.current() });
     const p = panel.current;
     const body = p?.querySelector<HTMLElement>('.uma-drawer__body');
     ((body && focusables(body)[0]) ?? p)?.focus();
