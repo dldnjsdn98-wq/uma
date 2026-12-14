@@ -371,7 +371,7 @@ function ProgressTab() {
     },
     {
       key: 'edit',
-      header: '',
+      header: <span class="uma-visually-hidden">{m.timeline.edit}</span>,
       cell: (r) => (
         <IconButton icon="sliders" size="sm" label={m.timeline.edit} onClick={() => setEdit(r)} />
       ),
@@ -1019,7 +1019,7 @@ function RecordsTab() {
     },
     {
       key: 'act',
-      header: '',
+      header: <span class="uma-visually-hidden">{m.records.remove}</span>,
       cell: (r) => (
         <IconButton
           icon="trash"

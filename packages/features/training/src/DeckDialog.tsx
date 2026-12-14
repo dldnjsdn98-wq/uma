@@ -114,6 +114,12 @@ export function DeckDialog({
     setSlot(null);
   };
 
+  const slotName = (s: Slot) =>
+    s.kind === 'trainee'
+      ? m.deck.trainee
+      : s.kind === 'parent'
+        ? m.deck.parentSlot(s.i)
+        : m.deck.supportSlot(s.i);
   const tile = (s: Slot, id: string | null, label: string) => {
     const support = s.kind === 'support';
     const name = id ? (support ? view?.support(id) : view?.card(id))?.display.label : undefined;
@@ -122,7 +128,7 @@ export function DeckDialog({
         type="button"
         class={`training-slot${slot && JSON.stringify(slot) === JSON.stringify(s) ? ' training-slot--active' : ''}`}
         onClick={() => setSlot(s)}
-        aria-label={`${label}: ${name ?? m.deck.pick}`}
+        aria-label={`${slotName(s)}: ${name ?? m.deck.pick}`}
       >
         <ImageCard
           alt={name ?? label}
