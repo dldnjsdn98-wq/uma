@@ -335,7 +335,6 @@ describe('새 육성 자동 감지(실기기 APK 108·109)', () => {
 describe('[이 이벤트 저장] 요청(TRN-10)', () => {
   it('못 찾은 이벤트가 있을 때만 저장 대화상자를 연다(자동 저장 아님)', async () => {
     await S.startSession({});
-    S.saveEventOpen.value = false;
     S.requestSaveEvent();
     expect(S.saveEventOpen.value).toBe(false);
     S.append({ kind: 'event', title: '처음 보는 이벤트', choices: ['A', 'B'] }, 'c1:event:e7');
@@ -343,6 +342,44 @@ describe('[이 이벤트 저장] 요청(TRN-10)', () => {
     expect(S.saveEventOpen.value).toBe(true);
     expect(S.myEventDraft.value).toMatchObject({ title: '처음 보는 이벤트' });
     expect(S.myEvents.value).toEqual([]);
-    S.saveEventOpen.value = false;
+    S.closeSaveEvent();
+    expect(S.saveEventOpen.value).toBe(false);
+  });
+
+  it('다음 이벤트로 넘어가면 닫히고, 그 뒤 못 찾은 이벤트에서 저절로 다시 열리지 않는다(리뷰 #126)', async () => {
+    await S.startSession({});
+    S.append({ kind: 'event', title: '처음 보는 이벤트', choices: [] }, 'c1:event:e8');
+    S.requestSaveEvent();
+    expect(S.saveEventOpen.value).toBe(true);
+    S.append({ kind: 'event', title: '또 다른 처음 이벤트', choices: [] }, 'c1:event:e9');
+    expect(S.saveEventOpen.value).toBe(false);
+    expect(S.saveEventFor.value).toBeNull();
+    S.append({ kind: 'event', title: '세 번째 처음 이벤트', choices: [] }, 'c1:event:e10');
+    expect(S.saveEventOpen.value).toBe(false);
+  });
+
+  it('내 기록으로 잘못 맞은 이벤트: [다른 이벤트] = 대조 안 함 + 새 저장 대화상자', async () => {
+    await S.startSession({});
+    S.myEvents.value = [
+      {
+        id: 'myev-x',
+        title: '처음 보는 이벤트',
+        choices: [],
+        scenarioId: null,
+        owner: { kind: 'unknown', id: null },
+        trainee: null,
+        picked: null,
+        memo: '',
+        savedAt: 'T',
+        updatedAt: 'T',
+      },
+    ];
+    S.append({ kind: 'event', title: '처음 보는 이벤트!', choices: [] }, 'c1:event:e11');
+    expect(S.state.value.current?.myEventId).toBe('myev-x');
+    S.notThisMyEvent();
+    expect(S.state.value.current?.myEventId).toBeNull();
+    expect(S.saveEventOpen.value).toBe(true);
+    S.closeSaveEvent();
+    S.myEvents.value = [];
   });
 });

@@ -99,3 +99,19 @@ test('보유 카드 중 목표에 맞는 육성 우마무스메를 추천한다'
     '스페셜 위크',
   );
 });
+
+test('레이스 이름으로 목표를 고르면 이름과 코스가 채워진다', async ({ page }) => {
+  await page.goto('./#/goal');
+  await page.getByRole('button', { name: '새 목표' }).first().click();
+  const dialog = page.getByRole('dialog', { name: '새 목표' });
+  await dialog.getByRole('radio', { name: '레이스' }).click();
+  await dialog.getByRole('combobox', { name: '레이스 검색' }).fill('타카라즈카');
+  await page
+    .getByRole('listbox')
+    .getByRole('option', { name: /타카라즈카 기념.*한신/ })
+    .click();
+  await expect(dialog.getByLabel('코스')).toHaveValue('10906');
+  await dialog.getByRole('button', { name: '저장' }).click();
+  await expect(page.getByTestId('goal-chip')).toContainText('타카라즈카 기념');
+  await expect(page.getByTestId('goal-summary')).toContainText('타카라즈카 기념');
+});
