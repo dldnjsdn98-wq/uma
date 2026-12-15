@@ -331,7 +331,22 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
       return res.groups.map((g) => ({
         x: g.x / f + r.x,
         y: g.y / f + r.y,
-        hits: g.hits.map((h) => ({ ...h, x: h.x / f + r.x, y: h.y / f + r.y })),
+        hits: g.hits.map((h) => ({
+          ...h,
+          x: h.x / f + r.x,
+          y: h.y / f + r.y,
+          // 카드 사각형도 프레임 좌표로(확대한 조각 좌표 그대로 두지 않는다)
+          ...(h.box
+            ? {
+                box: {
+                  x: h.box.x / f + r.x,
+                  y: h.box.y / f + r.y,
+                  width: h.box.width / f,
+                  height: h.box.height / f,
+                },
+              }
+            : {}),
+        })),
       }));
     },
     async limitBreaks(id, arts, spec, slack = 0) {

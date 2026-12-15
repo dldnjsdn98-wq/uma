@@ -359,7 +359,16 @@ describe('createFrameAnalyzer', () => {
           {
             x: img.width / 2,
             y: img.height / 2,
-            hits: [{ id: 'x', count: 9, ratio: 0.5, x: img.width / 2, y: img.height / 2 }],
+            hits: [
+              {
+                id: 'x',
+                count: 9,
+                ratio: 0.5,
+                x: img.width / 2,
+                y: img.height / 2,
+                box: { x: 0, y: 0, width: img.width, height: img.height },
+              },
+            ],
           },
         ],
         scale: 1,
@@ -390,6 +399,8 @@ describe('createFrameAnalyzer', () => {
     expect(Math.abs(f2.scroll!.dy - 60)).toBeLessThanOrEqual(2);
     const g = await a.match(f2.id, { x: 0, y: 100, width: 200, height: 100 }, 'cards');
     expect([g[0]!.x, g[0]!.y]).toEqual([100, 150]);
+    // 카드 사각형도 확대한 조각 좌표가 아니라 프레임 좌표
+    expect(g[0]!.hits[0]!.box).toEqual({ x: 0, y: 100, width: 200, height: 100 });
     const thumb = await a.crop(f2.id, { x: 0, y: 0, width: 200, height: 100 }, 50);
     expect([thumb.width, thumb.height]).toEqual([50, 25]);
     await a.ingest(frame(120), { profiles: [profile] });
