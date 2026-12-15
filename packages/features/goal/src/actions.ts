@@ -3,6 +3,7 @@
  */
 import { IntentError } from '@uma/core';
 import { persisted } from '@uma/runtime';
+import { toast } from '@uma/ui';
 import type { IntentPayload } from '@uma/schema';
 import type { Goal, GoalPace, GoalTarget } from '@uma/schema/goal';
 import { loadBase, raceOf, trackName } from './data.ts';
@@ -10,6 +11,8 @@ import { m } from './messages.ts';
 import {
   activate,
   addGoal,
+  evictedGoals,
+  MAX_GOALS,
   applySetActive,
   createGoal,
   findMatchingGoal,
@@ -25,12 +28,23 @@ const now = () => new Date().toISOString();
 
 export const setActive = (id: string) => goalState.update((s) => activate(s, id));
 export const deleteGoal = (id: string) => goalState.update((s) => removeGoal(s, id));
+/**
+ * 목표 개수 상한(MAX_GOALS)을 넘겨 가장 오래 안 고친 목표가 빠졌으면 알린다(조용히 지우지 않는다).
+ */
+async function withEvictionNotice(run: () => Promise<void>): Promise<void> {
+  const before = goalState.value.value.goals;
+  await run();
+  const after = new Set(goalState.value.value.goals.map((g) => g.id));
+  for (const g of evictedGoals(before, after))
+    toast.show(m.evicted(g.name, MAX_GOALS), { tone: 'warning' });
+}
+
 export const saveNewGoal = (input: {
   name: string;
   target: GoalTarget;
   pace: GoalPace;
   runnerCardId?: string | null;
-}) => goalState.update((s) => addGoal(s, createGoal(input, now())));
+}) => withEvictionNotice(() => goalState.update((s) => addGoal(s, createGoal(input, now()))));
 export const editGoal = (id: string, patch: (g: Goal) => Goal) =>
   goalState.update((s) => updateGoal(s, id, patch, now()));
 
@@ -72,7 +86,9 @@ export async function handleSetActive(payload: IntentPayload<'goal.setActive'>):
     payload.name ??
     reuse?.name ??
     m.editor.defaultName(await targetName(payload.race), m.paces[pace]);
-  await goalState.update((s) => applySetActive(s, payload, { name, pace }, now()));
+  await withEvictionNotice(() =>
+    goalState.update((s) => applySetActive(s, payload, { name, pace }, now())),
+  );
 }
 
 /** intent goal.setSkillRequired 처리(SKL-03: 도감의 필수 체크가 목표의 필수를 바꾼다) */

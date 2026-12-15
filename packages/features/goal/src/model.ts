@@ -118,6 +118,11 @@ export function addGoal(state: GoalState, goal: Goal): GoalState {
   return { activeId: goal.id, goals };
 }
 
+/** 저장 전후로 빠진 목표(상한으로 밀려난 목표) */
+export function evictedGoals(before: readonly Goal[], afterIds: ReadonlySet<string>): Goal[] {
+  return before.filter((g) => !afterIds.has(g.id));
+}
+
 export function updateGoal(
   state: GoalState,
   id: string,
