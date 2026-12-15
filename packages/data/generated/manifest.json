@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "875a057d93edb962fbf9840ef7c1b32a2eb43d8b28c67dc74b9f840a258484ad",
+  "contentHash": "ec77c0d25930c8acb13e808783c71a02367bd8f15b1e3ca6cca237519d0a34dc",
   "files": [
     {
       "path": "affinity.json",
@@ -11,13 +11,13 @@
     {
       "path": "cards.json",
       "bytes": 179960,
-      "sha256": "af3737d2ea10531f61615c4fbac5bf691ff6cdfb9c2a969cc20d50860ad1ccc5",
+      "sha256": "4dabe49dc410e5d510e8b750a6953087e706b423a86f63cf88a8e45adfe4d63f",
       "items": 271
     },
     {
       "path": "characters.json",
       "bytes": 20133,
-      "sha256": "ab32388b40fcdd2448f5d5091bc10fa8e94eb2db3e11a6f3ec01ca38b5b1a552",
+      "sha256": "efdb09d663423982c75672f166dde177526c7e387c90f1f1b8f9edd9ec5d1018",
       "items": 135
     },
     {
@@ -5428,8 +5428,8 @@
     },
     {
       "path": "supports.json",
-      "bytes": 211562,
-      "sha256": "2b41c272de4a0288ff49ce69d9bbd4acb533bcafb30fb6598daa8b45f61310d5",
+      "bytes": 212262,
+      "sha256": "9d97f242a9c3c3470a3155e120a9cfb4c9cf5ea2e9c1d303bc9e2ae8a17b8d2b",
       "items": 563
     }
   ]
