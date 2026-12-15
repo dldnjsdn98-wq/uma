@@ -85,15 +85,23 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 ## 열린 질문
 
-- **[T00] 루트 설정**(내 쪽은 커밋하지 않음): `pnpm-workspace.yaml`에 `packages/*`, `tools/*` 포함 / 루트 스크립트 `"build:data": "pnpm --filter @uma/build-data build"` / CI에 `pnpm --filter @uma/build-data check`와 `node tools/golden/src/generate.mjs --check` / `pnpm.onlyBuiltDependencies`에 `esbuild`(sharp는 prebuilt라 없어도 동작) / dependency-cruiser에서 `tools/golden → legacy`만 예외 허용.
-- **[T00] `packages/schema/package.json`**: 로컬 실행을 위해 최소본(`exports: {"./data": "./data/index.ts"}`, zod)을 커밋했다. T00의 schema package.json과 충돌하면 T00 쪽을 살리고 `./data` export와 zod 의존성만 합쳐 주면 된다.
-- **[T00/T17] 정적 자산 배포 방식**: `packages/data/generated/`와 `packages/assets/{images,vision}/`를 앱이 어느 URL로 내보낼지(Vite `publicDir`/복사 플러그인, Electron은 `app://`). 로더는 기준 URL만 받으면 된다.
+- ~~**[T00] 루트 설정**~~ → 해결(T00 통합): 루트 `build:data`·`check:data`·`golden:check` 스크립트와 CI 단계가 들어갔다. 원래 메모: `pnpm-workspace.yaml`에 `packages/*`, `tools/*` 포함 / 루트 스크립트 `"build:data": "pnpm --filter @uma/build-data build"` / CI에 `pnpm --filter @uma/build-data check`와 `node tools/golden/src/generate.mjs --check` / `pnpm.onlyBuiltDependencies`에 `esbuild`(sharp는 prebuilt라 없어도 동작) / dependency-cruiser에서 `tools/golden → legacy`만 예외 허용.
+- ~~**[T00] `packages/schema/package.json`**~~ → 해결(T00이 합침). 원래 메모: 로컬 실행을 위해 최소본(`exports: {"./data": "./data/index.ts"}`, zod)을 커밋했다. T00의 schema package.json과 충돌하면 T00 쪽을 살리고 `./data` export와 zod 의존성만 합쳐 주면 된다.
+- ~~**[T00/T17] 정적 자산 배포 방식**~~ → 해결: 웹은 `data/`·`assets/` 정적 경로(`DATA_BASE = 'data'`), 데스크톱은 `app://bundle/`에서 서빙한다(T17). 원래 메모: `packages/data/generated/`와 `packages/assets/{images,vision}/`를 앱이 어느 URL로 내보낼지(Vite `publicDir`/복사 플러그인, Electron은 `app://`). 로더는 기준 URL만 받으면 된다.
 - ~~**[사용자] 데이터 출처 라이선스**~~ → 결정(사용자, 2026-12-10): 현행처럼 요약 데이터로 계속 쓰고, 앱 정보 화면에 출처(GameTora·攻略.tools·인벤 등)를 표기한다. 출처 측 요청이 있으면 해당 데이터를 뺀다.
 - ~~**[사용자] 폰트**~~ → 해결: 새 UI는 SUIT(OFL)를 쓴다(T00). ChocoCookie는 쓰지 않는다.
 - ~~**[사용자/T15] 육성 이벤트 한국어 데이터**~~ → 해결: 인벤 이벤트 선택지 검색기로 확정, 수집은 후속 작업 **T01b**(`docs/tasks/T01b-training-events-kr.md`)로 분리(아래 결정 기록).
-- 이미지 48MB를 일반 Git으로 커밋했다(파일당 최대 수백 KB). 저장소가 커지는 것이 문제면 LFS 전환을 검토.
+- **[사용자]** 이미지(지금은 약 60MB, 썸네일 2벌 포함)를 일반 Git으로 커밋했다(파일당 최대 수백 KB). 저장소가 커지는 것이 문제면 LFS 전환을 검토(사용자 결정 대기).
 
 ## 결정 기록
+
+### 후속(2026-12-15): 서포트 이벤트 스킬 보충(T07 보고)
+
+- **문제**: `supports.json`의 `hintSkills`·`eventSkills`는 일본 DB `skills.json`의 hint/event 출처만 뒤집어 만들어, 새 카드(4.5주년 30264~30266, R 10132~10134)와 일부 기존 카드(30180·30221·30252·30258 등)에서 이벤트로 얻는 스킬이 빠졌다(30266은 0개).
+- **처리**: 빌드가 한국 이벤트 데이터(인벤, 보정 반영 후 `events/support/*.json`)의 `skillHint`·`skill` 보상 id 중 hint/event 어디에도 없고 스킬 인덱스에 있는 것을 `eventSkills`에 합친다(`src/steps/event-skills.ts`). 스키마는 바꾸지 않았다.
+- **출처 표시**: 합친 카드와 스킬을 `supports.json` `meta.notes`에 `eventSkills 보충(인벤 한국 이벤트 데이터 <확인일>…) 18장: 10084(201552), …` 형식으로 남긴다. 일본 DB 출처 목록은 그대로 둔다.
+- **결과**: 18장 보충(출시 10장 + 미출시·추정 8장). 보고된 10장(30264·30265·30266·10132~10134·30180·30221·30252·30258)이 모두 들어갔다.
+- **재발 방지**: 합친 뒤에도 이벤트 스킬이 빠진 서포트가 있으면 `build`·`check:data`가 실패한다. 단위·회귀 테스트 `test/event-skills.test.ts`.
 
 ### 후속(2026-12-14): 시나리오 이벤트·친구/그룹 카드 보충 출처 조사 — 출처 없음
 
