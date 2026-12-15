@@ -230,7 +230,7 @@
 | intent | 입력 | 출력 | 받는 기능 | 상태 |
 |---|---|---|---|---|
 | `goal.setSkillRequired` | `{ goalId, skillId, required: boolean }` | `void` | goal | 구현(T05 SKL-03, 계약 변경: 추가). 켜면 필수에 넣고 제외에서 뺌, 끄면 필수에서만 뺌. 없는 goalId는 IntentError. 보내는 쪽: skills |
-| `goal.setActive` | `{ goalId } \| { race: GoalTarget, pace?, name?, required?: string[] }` | `void` | goal | 구현(T06). `race`는 같은 대상(각질을 주면 각질까지) 목표가 있으면 전환하고 `required`를 필수에 더함, 없으면 새로 만듦. 없는 goalId는 IntentError |
+| `goal.setActive` | `{ goalId } \| { race: GoalTarget, pace?, name?, required?: string[], runnerCardId?: string }` | `void` | goal | 구현(T06). `race`는 같은 대상(각질을 주면 각질까지) 목표가 있으면 전환하고 `required`를 필수에 더함, 없으면 새로 만듦. `runnerCardId`(주자 한정 공략, 2026-12-15 추가)는 새 목표의 주자가 되고, 기존 목표는 주자가 비어 있을 때만 채움. 없는 goalId는 IntentError |
 | `collection.applyOwnership` | `{ cards: string[], supports: { id, limitBreak }[] }` | `{ added, changed }` | collection | 구현(타입) |
 
 > `applyOwnership` 병합 규칙(총괄 확정): 합집합이라 기존 보유를 지우지 않는다. `limitBreak`가 숫자면 기존 값과 비교해 큰 값을 남긴다(게임에서 돌파는 줄지 않음). `null`은 "돌파 모름"이다. 이미 보유한 카드면 기존 돌파를 그대로 두고, 새 카드면 돌파를 `null`(미입력)로 저장한다. 화면은 미입력 표시를 하고, 계산은 0돌로 본다. 사용자가 보유 화면에서 직접 고친 값은 그대로 덮어쓴다(이 intent와 별개).
