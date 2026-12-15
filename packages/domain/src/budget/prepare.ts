@@ -27,7 +27,9 @@ export interface BudgetRow {
 
 /** 후보 계산에 필요한 스킬 정보(@uma/domain/skills의 SkillIndex가 이 모양을 따른다) */
 export interface BudgetSkills {
-  byId(id: string): { id: string; name: string; cost: number | null } | undefined;
+  byId(
+    id: string,
+  ): { id: string; name: string; cost: number | null; harm?: string | null } | undefined;
   /** 같은 계열(자기 포함) */
   family(id: string): readonly string[];
   /** 자기보다 아래 단계(가까운 순) */
@@ -78,7 +80,8 @@ export interface Candidate {
   category: SkillCategory | null;
   /**
    * 회복 제약에 셈하는 회복량(최대 HP %). 온존 판정 구간 뒤('after')에 발동하는 회복은
-   * 지구력 온존을 막지 못하므로 0이다(evaluateBalance와 같은 규칙)
+   * 지구력 온존을 막지 못하므로 0이다(evaluateBalance와 같은 규칙).
+   * 습득한 같은 계열이 있으면 그 회복량을 뺀 증분이다(상위 단계가 하위를 대신한다)
    */
   recoveryPct: number;
   /** 회복 스킬의 발동 시점(목표 프로필 값, 회복이 아니면 null) */
@@ -105,6 +108,15 @@ const isCost = (n: number | null): n is number =>
   Number.isInteger(n) && n! >= 0 && n! <= MAX_POINTS;
 
 /**
+ * 상위 단계를 사기 전에 사야 하는 하위 단계(가까운 순).
+ * 같은 계열의 자기 페널티 단계(×·서투름 등, `harm === 'penalty'`)는 사는 단계가 아니라서 뺀다.
+ * 페널티를 가리려면 인덱스를 상세와 함께 만들어야 한다(`buildSkillIndex(index, details)`).
+ */
+export function purchaseLower(skills: BudgetSkills, id: string): string[] {
+  return skills.lower(id).filter((l) => skills.byId(l)?.harm !== 'penalty');
+}
+
+/**
  * 행의 자동 비용(힌트 Lv + 아직 사지 않은 하위 단계). 구입장(T13)과 육성 도우미(T15) 힌트 표가 같이 쓴다.
  * rows는 하위 단계의 힌트 Lv·습득 여부를 찾는 데만 쓴다.
  */
@@ -117,7 +129,7 @@ export function autoCost(
   if (!row.skillId) return null;
   const skill = skills.byId(row.skillId);
   if (!skill) return null;
-  const lower = skills.lower(row.skillId).map((id) => {
+  const lower = purchaseLower(skills, row.skillId).map((id) => {
     const r = rows.find((x) => x.skillId === id);
     return { base: skills.byId(id)?.cost ?? null, hintLv: r?.hintLv ?? null, owned: r?.owned };
   });
@@ -178,6 +190,13 @@ export function prepareCandidates(
     if (!reason && profile && ownedScores.some((s) => s == null)) reason = 'owned-unvalued';
     const value =
       score == null ? null : Math.max(0, score - Math.max(0, ...ownedScores.map((s) => s ?? 0)));
+    // 균형 기여도 가치처럼 증분: 습득한 같은 계열을 대신하므로 그 회복량·가속을 뺀다
+    const ownedVals = sameOwned.map((o) => valuation(o.skillId!)).filter((x) => x?.suitable);
+    const ownedRecovery = Math.max(0, ...ownedVals.map((x) => countedRecovery(x!)));
+    const ownedAccel = ownedVals.some((x) => x!.lateAccel);
+    const recoveryPct = v?.suitable
+      ? Math.max(0, Math.round((countedRecovery(v) - ownedRecovery) * 10) / 10)
+      : 0;
     const unvaluedRequired = r.required && value == null;
     if (unvaluedRequired && (reason === 'no-value' || reason === 'no-goal')) reason = null;
     const check = costCheck(expectedCost, r.screenCost);
@@ -199,9 +218,9 @@ export function prepareCandidates(
       reason,
       grade: v?.grade ?? null,
       category: v?.category ?? null,
-      recoveryPct: v?.suitable ? countedRecovery(v) : 0,
+      recoveryPct,
       recoveryTiming: v?.recoveryTiming ?? null,
-      lateAccel: v?.suitable ? v.lateAccel : false,
+      lateAccel: v?.suitable ? v.lateAccel && !ownedAccel : false,
       suitable: v?.suitable ?? false,
     });
   }

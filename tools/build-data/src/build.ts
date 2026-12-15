@@ -106,6 +106,7 @@ export function buildAll(today: string = todayKst()): {
           .join('\n')}`,
       );
     }
+    if (files.some((f) => f.path === rel)) throw new Error(`산출 경로 중복: ${rel}`);
     const v = value as any;
     files.push({
       path: rel,

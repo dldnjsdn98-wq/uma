@@ -64,13 +64,23 @@ export function sameTarget(a: GoalTarget, b: GoalTarget): boolean {
   }
 }
 
-/** goal.setActive({ race })가 재사용할 기존 목표 */
+/**
+ * goal.setActive({ race })가 재사용할 기존 목표.
+ * 주자를 주면 같은 주자 목표 → 주자 미정 목표 순(다른 주자 목표는 쓰지 않는다).
+ */
 export function findMatchingGoal(
   state: GoalState,
   race: GoalTarget,
   pace: GoalPace | undefined,
+  runnerCardId?: string,
 ): Goal | undefined {
-  return state.goals.find((g) => sameTarget(g.target, race) && (pace == null || g.pace === pace));
+  const same = state.goals.filter(
+    (g) => sameTarget(g.target, race) && (pace == null || g.pace === pace),
+  );
+  if (runnerCardId == null) return same[0];
+  return (
+    same.find((g) => g.runnerCardId === runnerCardId) ?? same.find((g) => g.runnerCardId == null)
+  );
 }
 
 export interface NewGoal {
@@ -136,35 +146,50 @@ export function activate(state: GoalState, id: string): GoalState {
  */
 export function applySetActive(
   state: GoalState,
-  input: { race: GoalTarget; pace?: GoalPace; name?: string; required?: readonly string[] },
+  input: {
+    race: GoalTarget;
+    pace?: GoalPace;
+    name?: string;
+    required?: readonly string[];
+    runnerCardId?: string;
+  },
   defaults: { name: string; pace: GoalPace },
   now: string,
 ): GoalState {
   const pace = input.pace ?? defaults.pace;
-  const hit = findMatchingGoal(state, input.race, input.pace);
+  const hit = findMatchingGoal(state, input.race, input.pace, input.runnerCardId);
   if (hit) {
     const add = (input.required ?? []).filter((id) => !hit.adjustments.required.includes(id));
-    const next = add.length
-      ? updateGoal(
-          state,
-          hit.id,
-          (g) => ({
-            ...g,
-            adjustments: {
-              ...g.adjustments,
-              required: [...g.adjustments.required, ...add],
-              excluded: g.adjustments.excluded.filter((id) => !add.includes(id)),
-            },
-          }),
-          now,
-        )
-      : state;
+    const fillRunner = input.runnerCardId != null && hit.runnerCardId == null;
+    const next =
+      add.length || fillRunner
+        ? updateGoal(
+            state,
+            hit.id,
+            (g) => ({
+              ...g,
+              runnerCardId: fillRunner ? input.runnerCardId! : g.runnerCardId,
+              adjustments: {
+                ...g.adjustments,
+                required: [...g.adjustments.required, ...add],
+                excluded: g.adjustments.excluded.filter((id) => !add.includes(id)),
+              },
+            }),
+            now,
+          )
+        : state;
     return activate(next, hit.id);
   }
   return addGoal(
     state,
     createGoal(
-      { name: input.name ?? defaults.name, target: input.race, pace, required: input.required },
+      {
+        name: input.name ?? defaults.name,
+        target: input.race,
+        pace,
+        required: input.required,
+        runnerCardId: input.runnerCardId ?? null,
+      },
       now,
     ),
   );

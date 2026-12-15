@@ -33,7 +33,7 @@ import {
   type PickerOption,
 } from '@uma/ui';
 import { updateState } from './actions.ts';
-import { loadData, type BudgetData } from './data.ts';
+import { loadData, requestGuides, type BudgetData } from './data.ts';
 import { ImportDrawer } from './ImportDrawer.tsx';
 import { m } from './messages.ts';
 import { addSkill, backupFileName, parseBackup, resetState, toBackupJson } from './model.ts';
@@ -53,14 +53,20 @@ import {
 } from './view.ts';
 import './skill-budget.css';
 
-const save = (fn: Parameters<typeof updateState>[0]) =>
-  updateState(fn).catch(() => toast.error(m.saveFailed));
+/** 저장. 실패하면 알리고 false(그때는 성공 알림을 띄우지 않는다) */
+const save = (fn: Parameters<typeof updateState>[0]): Promise<boolean> =>
+  updateState(fn).then(
+    () => true,
+    () => (toast.error(m.saveFailed), false),
+  );
 
 function useData() {
   const [state, setState] = useState<{ data?: BudgetData; error?: unknown }>({});
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
+    // 지난번 공략 읽기가 실패했으면 화면을 열 때 다시 읽는다
+    requestGuides();
     loadData().then(
       (data) => alive && setState({ data }),
       (error: unknown) => alive && setState({ error }),
@@ -361,8 +367,7 @@ function MoreMenu({ data, onReset }: { data: BudgetData; onReset: () => void }) 
       toast.error(m.backup.errors[r.error]);
       return;
     }
-    await save(() => r.state);
-    toast.success(m.backup.restored);
+    if (await save(() => r.state)) toast.success(m.backup.restored);
   };
   return (
     <Popover
@@ -521,7 +526,7 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
               toast.error(m.candidates.duplicate);
               return;
             }
-            void save(() => next).then(() => toast.success(m.candidates.added(skill.name)));
+            void save(() => next).then((ok) => ok && toast.success(m.candidates.added(skill.name)));
           }}
         />
       </Collapsible>
@@ -549,7 +554,7 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
               onClick={() => {
                 resetOpen.value = false;
                 selected.value = null;
-                void save(resetState).then(() => toast.success(m.resetDone));
+                void save(resetState).then((ok) => ok && toast.success(m.resetDone));
               }}
             >
               {m.reset}

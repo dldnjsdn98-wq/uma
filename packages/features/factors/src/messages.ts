@@ -114,6 +114,8 @@ export const m = {
     compositeHelp: '합성본이 있으면 합성본 한 장으로 인식해요',
     useOriginals: '원본으로 인식',
     noPhotos: '사진을 넣거나 붙여 넣으세요',
+    busy: '인식이 끝난 뒤 사진을 넣으세요',
+    receiptsMismatch: '임시 입력이 영수증으로 보낸 개체와 달라 합성본을 붙이지 않았어요',
   },
   factors: {
     title: '인자',
