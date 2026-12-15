@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { Entry, StorageBackend } from './backend.ts';
+import { assertEntryKeys, type Entry, type StorageBackend } from './backend.ts';
 
 /**
  * IndexedDB 구현. DB 구조는 고정이다(object store 2개).
@@ -16,6 +16,21 @@ export const DEFAULT_DB_NAME = 'uma-gongbang';
 
 const rangeOf = (store: string) => IDBKeyRange.bound([store], [store, []]);
 
+/** 요청 하나의 결과는 tx.done으로 본다. 되돌릴 때 각 요청의 거부가 처리되지 않은 오류로 남지 않게 한다 */
+const quiet = (p: Promise<unknown>): void => {
+  p.catch(() => undefined);
+};
+
+/** 트랜잭션을 되돌린다. 이미 끝났으면 무시하고, done의 거부는 삼킨다(호출한 쪽이 원래 오류를 던짐). */
+function abort(tx: { abort(): void; done: Promise<void> }): void {
+  tx.done.catch(() => undefined);
+  try {
+    tx.abort();
+  } catch {
+    // 이미 끝난 트랜잭션
+  }
+}
+
 export async function createIdbBackend(dbName = DEFAULT_DB_NAME): Promise<StorageBackend> {
   const db: IDBPDatabase<UmaDB> = await openDB<UmaDB>(dbName, 1, {
     upgrade(d) {
@@ -23,6 +38,25 @@ export async function createIdbBackend(dbName = DEFAULT_DB_NAME): Promise<Storag
       d.createObjectStore('meta');
     },
   });
+
+  const replaceMany: StorageBackend['replaceMany'] = async (items) => {
+    // 키를 먼저 모두 검사한다(트랜잭션을 열기 전에 실패)
+    for (const { store, entries } of items) assertEntryKeys(store, entries);
+    const tx = db.transaction(['records', 'meta'], 'readwrite');
+    try {
+      const records = tx.objectStore('records');
+      for (const { store, entries, version } of items) {
+        quiet(records.delete(rangeOf(store)));
+        for (const [k, v] of entries) quiet(records.put(v, [store, k]));
+        quiet(tx.objectStore('meta').put({ version }, store));
+      }
+    } catch (e) {
+      // put이 동기 예외(복제할 수 없는 값 등)를 던지면 앞선 삭제·쓰기까지 모두 되돌린다
+      abort(tx);
+      throw e;
+    }
+    await tx.done;
+  };
 
   return {
     async get(store, key) {
@@ -44,13 +78,9 @@ export async function createIdbBackend(dbName = DEFAULT_DB_NAME): Promise<Storag
       return out;
     },
     async replaceAll(store, entries, version) {
-      const tx = db.transaction(['records', 'meta'], 'readwrite');
-      const records = tx.objectStore('records');
-      void records.delete(rangeOf(store));
-      for (const [k, v] of entries) void records.put(v, [store, k]);
-      void tx.objectStore('meta').put({ version }, store);
-      await tx.done;
+      await replaceMany([{ store, entries, version }]);
     },
+    replaceMany,
     async getVersion(store) {
       return (await db.get('meta', store))?.version;
     },
@@ -59,18 +89,25 @@ export async function createIdbBackend(dbName = DEFAULT_DB_NAME): Promise<Storag
     },
     async migrate(store, transform, version) {
       const tx = db.transaction(['records', 'meta'], 'readwrite');
-      const records = tx.objectStore('records');
-      const changed: Entry[] = [];
-      let cursor = await records.openCursor(rangeOf(store));
-      while (cursor) {
-        const key = (cursor.key as [string, string])[1];
-        const [nk, nv] = transform([key, cursor.value]);
-        if (nk !== key) void cursor.delete();
-        changed.push([nk, nv]);
-        cursor = await cursor.continue();
+      try {
+        const records = tx.objectStore('records');
+        const changed: Entry[] = [];
+        let cursor = await records.openCursor(rangeOf(store));
+        while (cursor) {
+          const key = (cursor.key as [string, string])[1];
+          const [nk, nv] = transform([key, cursor.value]);
+          assertEntryKeys(store, [[nk, nv]]);
+          if (nk !== key) quiet(cursor.delete());
+          changed.push([nk, nv]);
+          cursor = await cursor.continue();
+        }
+        for (const [k, v] of changed) quiet(records.put(v, [store, k]));
+        quiet(tx.objectStore('meta').put({ version }, store));
+      } catch (e) {
+        // 변환이 실패하면 지운 키까지 되돌린다(옛 데이터 그대로)
+        abort(tx);
+        throw e;
       }
-      for (const [k, v] of changed) void records.put(v, [store, k]);
-      void tx.objectStore('meta').put({ version }, store);
       await tx.done;
     },
     close() {
