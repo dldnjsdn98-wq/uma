@@ -2,7 +2,8 @@ import type { PersistedValue } from '@uma/runtime';
 import { Collapsible, Drawer, Segmented, Select, toast } from '@uma/ui';
 import { futureData } from './data.ts';
 import { m } from './messages.ts';
-import type { FuturePlan } from './store.ts';
+import type { FutureOverride, FuturePlan } from './store.ts';
+import { OverridesPanel } from './OverridesPanel.tsx';
 import { DateField, FieldGrid, NumberField } from './fields.tsx';
 import { PurchaseEditor } from './PurchaseEditor.tsx';
 
@@ -11,10 +12,12 @@ export function StateDrawer({
   open,
   onClose,
   plan,
+  overrides,
 }: {
   open: boolean;
   onClose: () => void;
   plan: PersistedValue<FuturePlan>;
+  overrides: readonly FutureOverride[];
 }) {
   const p = plan.value.value;
   const tables = futureData.value?.income.tables ?? [];
@@ -103,6 +106,7 @@ export function StateDrawer({
             />
           </div>
         </Collapsible>
+        {futureData.value && <OverridesPanel data={futureData.value} overrides={overrides} />}
       </div>
     </Drawer>
   );
