@@ -18,7 +18,8 @@ vi.mock('@uma/runtime', () => ({
   intents: { send: async (name: string, payload: unknown) => void sent.push([name, payload]) },
 }));
 
-const { badgeText, isImportsPause, isTrainingSaveEvent, wireBubble } = await import('./bubble.ts');
+const { badgeText, eventOnScreen, isImportsPause, isTrainingSaveEvent, wireBubble } =
+  await import('./bubble.ts');
 const sel = (await import('@uma/feature-import/selectors')) as unknown as {
   __set: (v: { running: boolean; count: number }) => void;
   __status: (v: unknown) => void;
@@ -164,5 +165,22 @@ describe('이벤트 알림 방식(TRN-07)', () => {
     expect(vib.overlay.setExpanded).not.toHaveBeenCalled();
     expect(vib.device.vibrate).toHaveBeenCalledTimes(1);
     expect(vib.overlay.setBadge).toHaveBeenLastCalledWith('!');
+  });
+
+  it('데이터에 없는 이벤트(unknownEvent)도 이벤트로 알린다(설정한 방식 그대로)', () => {
+    const unknown = { v: 1, event: null, unknownEvent: { title: '처음 보는 이벤트' } };
+    const exp = setup({ alert: 'expand', collapseSec: 0 });
+    exp.publish('training', unknown);
+    expect(exp.overlay.setExpanded).toHaveBeenLastCalledWith(true);
+    expect(exp.overlay.setBadge).toHaveBeenLastCalledWith('!');
+    const vib = setup({ alert: 'vibrate', collapseSec: 0 });
+    vib.publish('training', unknown);
+    expect(vib.device.vibrate).toHaveBeenCalledTimes(1);
+    expect(vib.overlay.setExpanded).not.toHaveBeenCalled();
+    // 이벤트가 사라지면 배지도 지운다
+    vib.publish('training', { v: 1, event: null });
+    expect(vib.overlay.setBadge).toHaveBeenLastCalledWith(null);
+    expect(eventOnScreen({ v: 1, event: null, unknownEvent: null })).toBe(false);
+    expect(eventOnScreen({ v: 2, unknownEvent: { title: 'x' } })).toBeNull();
   });
 });
