@@ -2,7 +2,7 @@
 
 | 상태 | 선행 작업 | 명세 | 작업 브랜치 |
 |---|---|---|---|
-| ✅ 완료(후속 APP-05 리뷰 중) | 없음 | APP-01~08, 02 문서 2·3장 | `feat/t00-foundation` |
+| ✅ 완료(후속 APP-05·토스트 자리 병합) | 없음 | APP-01~08, 02 문서 2·3장 | `feat/t00-foundation` |
 
 **시작 문구** (새 채팅에 붙여 넣기)
 
@@ -78,11 +78,11 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 1. ~~다른 기능 상태 읽기 경로~~ → 해결(총괄 결정, 아래 결정 기록).
 2. ~~intent payload 초안~~ → 해결: `intents.ts`를 `docs/06-모듈-API.md` 4장 형식으로 맞췄다(`MediaId` = string 자리 표시, T10이 확정). 형식을 아직 정할 수 없는 부분(`race`, `factors`)만 `unknown`으로 남겼다.
-3. **T01과 이름 맞추기**: 루트 `pnpm build:data`는 `@uma/tool-build-data` 패키지의 `build` 스크립트를 부른다. `tools/build-data/package.json`, `packages/data/package.json`은 이름만 있는 빈 파일이고, `packages/schema/package.json`은 `./data`, `./data/*` exports와 zod 의존성을 미리 열어 뒀다. T01이 이 이름을 그대로 쓰면 충돌이 없다.
+3. ~~T01과 이름 맞추기~~ → 해결(T01 통합): 루트 `pnpm build:data`는 `tools/build-data`(`@uma/build-data`)의 `build` 스크립트를 부르고, 데이터는 `packages/data`(`@uma/data`)와 `@uma/schema/data`에 있다.
 
 4. ~~UI 스타일 확정~~ → 해결: 사용자가 확정했다(2026-12-10). 바꾸기 쉬운 구조는 아래 결정 기록에 있다.
 5. ~~글꼴 번들~~ → 해결: SUIT 원본 woff2 + LICENSE를 넣었다(T01 통합).
-6. **Table 가상 스크롤**: 05 문서 4·7장이 요구하지만, 행이 많은 실제 데이터가 아직 없어서 이번에는 넣지 않았다. 처음 필요한 작업(T02 보유·T05 스킬)에서 `Table`에 추가할지 정해 주세요.
+6. ~~Table 가상 스크롤~~ → 해결(T05): `@uma/ui` `Table`에 `virtual`(+ 순수 함수 `virtualWindow`)이 들어갔다. 스킬·덱·목표 등 긴 표가 쓴다.
 
 ## 결정 기록
 
@@ -176,7 +176,7 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - **갤러리**: 별도 `gallery.html` 대신 앱 안 화면 `features/ui-gallery`(`#/ui-gallery`, 메뉴 없음)로 옮겼다. `?theme=`로 저장하지 않고 미리 볼 수 있다. 출시 전(T18)에 등록표에서 뺀다.
 - **작업 중 고친 버그**: 그래프·코스 레일이 좁은 드로어에서 글자까지 같이 줄어드는 문제는 실제 너비를 재서 그리게 고쳤다. 선택기가 처음 그려질 때 페이지 전체를 스크롤하던 문제(`scrollIntoView`)는 목록 안에서만 스크롤하게 고쳤다. 드로어가 열릴 때 포커스가 첫 요소가 아닌 패널로 가던 문제도 고쳤다.
 - **API 대장**: `docs/06-모듈-API.md`의 core·schema·platform·storage·ui 줄을 실제 이름으로 고치고 상태를 "구현"으로 바꿨다. 대장에 없던 `@uma/runtime` 절을 추가했다. 대장에서 계획했던 이름(`registerStores`·`repo`·`logger`·`kstNow`)은 실제 API(`startFeatures`가 store 등록, `persisted`·`keyedStore`, `createLogger`, `kstDate`)로 바꿔 적었다.
-- 05 문서 7장 중 `Table` 가상 스크롤은 미룬다(열린 질문 6).
+- 05 문서 7장 중 `Table` 가상 스크롤은 미뤘다(열린 질문 6, 이후 T05가 `virtual`로 추가).
 - **/code-review 반영**: (1) 백업 복원을 검증 먼저, 교체 나중 순서로 바꿨다. `Storage.prepareRestore`·`commitRestore`를 추가했고, `BackupSlice`에 선택 `validate`를 추가했다(계약 추가). 그래서 store나 slice 하나가 틀리면 아무것도 바뀌지 않는다. (2) `startFeatures`에서 intent 등록이 실패하면 시작을 멈추지 않고 `failed`로 알린다. (3) `persisted.set`이 실패해도 그사이 다른 저장으로 바뀐 값은 되돌리지 않는다.
 
 ### 첫 판(T00 기본)
@@ -194,4 +194,4 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - **샘플 기능**은 메뉴에 보이게 두고(완료 기준 1) 출시 전(T18)에 등록표에서 뺀다.
 - **토스트 자리(T18 재점검)**: 토스트(z-toast)가 열린 드로어·대화상자 하단 버튼 줄을 가리던 문제. `Drawer`·`Dialog`가 층을 올릴 때 `avoid`로 표시하고, `Toaster`가 층이 바뀌거나 토스트·창 크기가 바뀔 때 기본 자리(오른쪽 아래)에서 재 본 뒤 겹치면 패널 왼쪽 → 패널 위 → 화면 위쪽 순으로 처음 비는 자리로 옮긴다(순수 함수 `placeToaster`, 패널 크기는 열림 애니메이션 변환을 뺀 값). 팝오버·명령 팔레트는 잠깐 뜨므로 피하지 않는다. 공개 API는 바뀌지 않았다.
 - **버전**: TypeScript 6.0(typescript-eslint가 <6.1 지원), Preact 10.29(11은 테스트 도구 호환을 확인하지 않음), Vite 8, Vitest 5, Electron 45, electron-vite 6, Playwright 1.63, zod 4, Node 22.
-- **폰트**: (개편 후) SUIT → Pretendard → 시스템 순서이고 번들하지 않는다. T01 라이선스 확인 뒤 결정.
+- **폰트**: (개편 직후) SUIT → Pretendard → 시스템 순서였고, T01 통합 때 SUIT를 번들하기로 바꿨다(위 "글꼴").
