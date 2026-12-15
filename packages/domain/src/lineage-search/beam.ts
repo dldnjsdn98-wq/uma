@@ -306,8 +306,15 @@ export const topAffinity = (top: readonly (TopEntry | null)[], affinity: Affinit
     affinity,
   );
 
-/** 빔 서치(분기 하나). 진입점은 searchPlans */
-function searchBranch(input: SearchInput, p: Prepared, branch: 1 | 2): SearchOutcome {
+/**
+ * 빔 서치(분기 하나). 진입점은 searchPlans.
+ * 단계 함수(제너레이터): 중간중간 null을 내어 정밀 탐색이 Worker에서 취소 메시지를 받을 틈을 준다
+ */
+function* searchBranchSteps(
+  input: SearchInput,
+  p: Prepared,
+  branch: 1 | 2,
+): Generator<null, SearchOutcome> {
   const limits = { ...DEFAULT_LIMITS, ...input.limits };
   const stop = input.shouldStop ?? (() => false);
   const interrupted = (): SearchOutcome => ({
@@ -410,7 +417,10 @@ function searchBranch(input: SearchInput, p: Prepared, branch: 1 | 2): SearchOut
       }
       for (const c of candidates) {
         combinations++;
-        if ((combinations & 255) === 0 && stop()) return interrupted();
+        if ((combinations & 255) === 0) {
+          yield null;
+          if (stop()) return interrupted();
+        }
         const sibling = SIBLING_OF[slot]!;
         if (
           c.card.characterId === charOf(parentEntry) ||
@@ -482,6 +492,7 @@ function searchBranch(input: SearchInput, p: Prepared, branch: 1 | 2): SearchOut
   let lastFailure: LineageFailure | null = null;
   let wasInterrupted = false;
   for (const beam of beams.slice(0, limits.lineageLimit)) {
+    yield null;
     if (stop()) {
       wasInterrupted = true;
       break;
@@ -530,14 +541,8 @@ function searchBranch(input: SearchInput, p: Prepared, branch: 1 | 2): SearchOut
       continue;
     }
     const plan = built.plan;
-    for (const n of plan.nodes) {
-      const original = p.constraints.find(
-        (c) =>
-          matches[c.instanceId] === n.index ||
-          (matches[c.instanceId] === undefined && c.index === n.index),
-      );
-      n.instanceId = original?.instanceId ?? `generated-${n.index}`;
-    }
+    const instanceAt = slotInstances(p.constraints, matches);
+    for (const n of plan.nodes) n.instanceId = instanceAt.get(n.index) ?? `generated-${n.index}`;
     used.add(slotsKey);
     const score = topAffinity(nodes, aff);
     alternatives.push({
@@ -627,15 +632,31 @@ export function searchPlans(input: SearchInput): SearchOutcome {
 }
 
 export function searchPrepared(input: SearchInput, prepared: Prepared): SearchOutcome {
+  const steps = searchPreparedSteps(input, prepared);
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** searchPrepared의 단계 함수(정밀 탐색이 yield*로 이어 돌린다) */
+export function* searchPreparedSteps(
+  input: SearchInput,
+  prepared: Prepared,
+): Generator<null, SearchOutcome> {
   // 실제 개체가 있으면 개체 없는 탐색도 돌려 합친다(개체 조합이 빔을 채워 성립 후보를 놓치지 않게)
   if (prepared.pool.some((e) => e.individual)) {
-    const runs = [
-      searchPool(input, prepared),
-      searchPool(input, { ...prepared, pool: prepared.pool.filter((e) => !e.individual) }),
-    ];
-    return mergeOutcomes(runs, input.limits?.alternatives ?? DEFAULT_LIMITS.alternatives);
+    const withIndividuals = yield* searchPoolSteps(input, prepared);
+    const without = yield* searchPoolSteps(input, {
+      ...prepared,
+      pool: prepared.pool.filter((e) => !e.individual),
+    });
+    return mergeOutcomes(
+      [withIndividuals, without],
+      input.limits?.alternatives ?? DEFAULT_LIMITS.alternatives,
+    );
   }
-  return searchPool(input, prepared);
+  return yield* searchPoolSteps(input, prepared);
 }
 
 function mergeOutcomes(runs: SearchOutcome[], limit: number): SearchOutcome {
@@ -658,12 +679,29 @@ function mergeOutcomes(runs: SearchOutcome[], limit: number): SearchOutcome {
   };
 }
 
-function searchPool(input: SearchInput, prepared: Prepared): SearchOutcome {
+function* searchPoolSteps(input: SearchInput, prepared: Prepared): Generator<null, SearchOutcome> {
   const limit = input.limits?.alternatives ?? DEFAULT_LIMITS.alternatives;
   if (input.searchBranch || prepared.rental)
-    return searchBranch(input, prepared, input.searchBranch ?? 1);
-  return mergeOutcomes(
-    ([1, 2] as const).map((b) => searchBranch(input, prepared, b)),
-    limit,
-  );
+    return yield* searchBranchSteps(input, prepared, input.searchBranch ?? 1);
+  const first = yield* searchBranchSteps(input, prepared, 1);
+  const second = yield* searchBranchSteps(input, prepared, 2);
+  return mergeOutcomes([first, second], limit);
+}
+
+/**
+ * 결과 칸 → 초안 개체(instanceId). 짝지어진 고정 개체가 먼저 자리를 잡고, 남은 칸만 원래 칸의 노드가 이어받는다.
+ * (포함·계통 고정 개체가 앞 칸으로 옮겨 가도 그 칸의 자동 노드에 가려지지 않게)
+ */
+export function slotInstances(
+  constraints: readonly Constraint[],
+  matches: Record<string, number>,
+): Map<number, string> {
+  const out = new Map<number, string>();
+  for (const c of constraints) {
+    const i = matches[c.instanceId];
+    if (i !== undefined) out.set(i, c.instanceId);
+  }
+  for (const c of constraints)
+    if (matches[c.instanceId] === undefined && !out.has(c.index)) out.set(c.index, c.instanceId);
+  return out;
 }

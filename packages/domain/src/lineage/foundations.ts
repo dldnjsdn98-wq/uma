@@ -559,8 +559,11 @@ const seedNode = (
 });
 
 /**
- * 현조 4칸 적인자 배치를 백트래킹으로 열거한다. 요구: 조부모 전체(4칸 + 증조 인자),
- * 증조 1(앞 2칸), 증조 2(뒤 2칸). 잠긴 칸은 그 값, 나머지는 유용 종류 3★.
+ * 현조 4칸 적인자 배치를 열거한다(제너레이터, 먼저 나오는 배치가 우선).
+ *
+ * 네 칸은 세 묶음의 요구를 함께 채워야 한다: 네 칸 전체 + 이미 정해진 증조 인자 → 조부모 목표,
+ * 앞 두 칸 → 증조 1, 뒤 두 칸 → 증조 2. 잠긴 칸은 그 값만, 나머지는 쓸모 있는 종류의 3★ 중에서 고른다.
+ * 앞 칸부터 하나씩 정하고, 아직 안 정한 칸은 '그 칸이 낼 수 있는 최대 별'로 보아 묶음 요구를 못 채우면 그 갈래를 버린다.
  */
 export function* foundationFactorAssignments(
   globalNeed: Needs,
@@ -577,57 +580,56 @@ export function* foundationFactorAssignments(
     allowedTypes?: (i: number) => readonly AptitudeKey[] | null;
   } = {},
 ): Generator<RedFactor[]> {
-  const requirements = [
-    { positions: [0, 1, 2, 3], need: globalNeed, sources: fixedSources },
-    { positions: [0, 1], need: childNeeds[0] ?? {}, sources: [] as readonly RedFactor[] },
-    { positions: [2, 3], need: childNeeds[1] ?? {}, sources: [] as readonly RedFactor[] },
+  const groups = [
+    { at: [0, 1, 2, 3], need: globalNeed, base: fixedSources },
+    { at: [0, 1], need: childNeeds[0] ?? {}, base: [] as readonly RedFactor[] },
+    { at: [2, 3], need: childNeeds[1] ?? {}, base: [] as readonly RedFactor[] },
   ];
-  if (requirements.some((r) => Object.values(r.need).some((v) => v === null))) return;
-  const useful = [
-    ...new Set<AptitudeKey>([
-      ...childNeeds.flatMap((n) =>
-        (Object.keys(n) as AptitudeKey[]).filter((t) => (n[t] ?? 0) > 0),
+  // 보정할 수 없는 요구(null)가 있으면 어떤 배치도 안 된다
+  if (groups.some((g) => Object.values(g.need).includes(null))) return;
+
+  // 고를 종류의 순서가 곧 배치 우선순위다: 증조 요구 → 조부모 요구 → 남길 적인자 → 잔디
+  const wanted = (n: Needs) => (Object.keys(n) as AptitudeKey[]).filter((t) => (n[t] ?? 0) > 0);
+  const typeOrder = [
+    ...new Set<AptitudeKey>([...childNeeds.flatMap(wanted), ...wanted(globalNeed), output, 'turf']),
+  ];
+  const choices: RedFactor[][] = indices.map((i) => {
+    const locked = locks[i]?.factor;
+    if (locked) return [{ ...locked }];
+    const only = allowedTypes(i);
+    return typeOrder.filter((t) => !only || only.includes(t)).map((type) => ({ type, stars: 3 }));
+  });
+  // 칸마다 종류별 최대 별(아직 안 정한 칸의 낙관값)
+  const ceiling = choices.map((list) => {
+    const best = new Map<AptitudeKey, number>();
+    for (const f of list) best.set(f.type, Math.max(best.get(f.type) ?? 0, f.stars));
+    return best;
+  });
+  const picked: (RedFactor | null)[] = [null, null, null, null];
+  const starsAt = (pos: number, type: AptitudeKey) => {
+    const f = picked[pos];
+    if (f) return f.type === type ? f.stars : 0;
+    return ceiling[pos]?.get(type) ?? 0;
+  };
+  const reachable = () =>
+    groups.every((g) =>
+      (Object.entries(g.need) as [AptitudeKey, number][]).every(
+        ([type, want]) =>
+          sum(g.base, type) + g.at.reduce((n, pos) => n + starsAt(pos, type), 0) >= want,
       ),
-      ...(Object.keys(globalNeed) as AptitudeKey[]).filter((t) => (globalNeed[t] ?? 0) > 0),
-      output,
-      'turf',
-    ]),
-  ];
-  const domains = indices.map((i) =>
-    locks[i]?.factor
-      ? [{ ...locks[i]!.factor! }]
-      : useful
-          .filter((t) => !allowedTypes(i) || allowedTypes(i)!.includes(t))
-          .map((type) => ({ type, stars: 3 })),
-  );
-  const assigned: (RedFactor | undefined)[] = [];
-  const possible = () =>
-    requirements.every(({ positions, need, sources }) =>
-      (Object.entries(need) as [AptitudeKey, number][]).every(([type, stars]) => {
-        const available =
-          sum(sources, type) +
-          positions.reduce((s, i) => {
-            const a = assigned[i];
-            if (a) return s + (a.type === type ? a.stars : 0);
-            return (
-              s + Math.max(0, ...domains[i]!.filter((f) => f.type === type).map((f) => f.stars))
-            );
-          }, 0);
-        return available >= stars;
-      }),
     );
-  function* walk(slot: number): Generator<RedFactor[]> {
-    if (shouldStop() || !possible()) return;
-    if (slot === 4) {
-      yield assigned.map((f) => ({ ...f! }));
+  function* extend(pos: number): Generator<RedFactor[]> {
+    if (shouldStop() || !reachable()) return;
+    if (pos === 4) {
+      yield picked.map((f) => ({ ...f! }));
       return;
     }
-    for (const factor of domains[slot]!) {
+    for (const f of choices[pos]!) {
       if (shouldStop()) return;
-      assigned[slot] = factor;
-      yield* walk(slot + 1);
-      assigned[slot] = undefined;
+      picked[pos] = f;
+      yield* extend(pos + 1);
     }
+    picked[pos] = null;
   }
-  yield* walk(0);
+  yield* extend(0);
 }
