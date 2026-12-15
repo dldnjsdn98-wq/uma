@@ -31,7 +31,7 @@ const ROUTES = [
 for (const colorScheme of ['light', 'dark'] as const) {
   test.describe(`접근성 검사(${colorScheme})`, () => {
     test.use({ colorScheme });
-    test('모든 화면에 axe 위반이 없다', async ({ page }) => {
+    test('모든 화면에 axe 위반이 없다 @phone', async ({ page }) => {
       test.setTimeout(120_000);
       const found: string[] = [];
       for (const route of ROUTES) {

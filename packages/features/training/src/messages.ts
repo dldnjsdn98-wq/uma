@@ -149,6 +149,7 @@ export const m = {
     save: '저장',
     saveThis: '이 이벤트 저장',
     saveTitle: '이벤트 저장',
+    editTitle: '이벤트 고치기',
     edit: '고치기',
     delete: '삭제',
     confirmDelete: (t: string) => `「${t}」 기록을 지울까요?`,

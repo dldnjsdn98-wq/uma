@@ -113,6 +113,24 @@ export const m = {
     match: '화면 비용과 일치',
     mismatch: '화면 비용과 다름, 힌트·할인·하위 단계를 확인하세요',
   } satisfies Record<CostStatus, string>,
+  classes: {
+    inherited: '계승 스킬',
+    rare: '레어 스킬',
+    passive: '패시브 스킬',
+    recovery: '회복 스킬',
+    normal: '일반 스킬',
+  },
+  basis: {
+    title: '계산 근거',
+    valuator: (label: string, measured: boolean) =>
+      `가치: ${label}${measured ? '(수집값, 없는 스킬은 추정)' : '(추정값)'}`,
+    noGoal: '가치: 목표가 없어 필수 스킬 비용만 확보해요',
+    formula: '효율 = 가치 ÷ 총비용. 이미 습득한 같은 계열이 있으면 그 가치를 빼요',
+    order: (balance: boolean, guide: boolean) =>
+      `고르는 순서: 필수${balance ? ', 균형(회복·종반 가속)' : ''}${guide ? ', 공략 우선순위' : ''}, 가치 합 최대. 같은 계열은 하나만`,
+    reference: '마신차는 스킬별 참고값이라 합해도 실제 마신 차이는 아니에요',
+    excluded: '계산 제외',
+  },
   candidates: {
     title: (n: number) => `전체 후보 ${n}개`,
     caption: '구입 후보',
@@ -124,6 +142,7 @@ export const m = {
     excluded: (n: number) => `계산 제외 ${n}개`,
     sources: { photo: '사진', text: '텍스트', manual: '직접', training: '육성' },
     owned: '습득',
+    picked: '추천에 포함',
   },
   detail: {
     hintLv: '힌트 Lv',

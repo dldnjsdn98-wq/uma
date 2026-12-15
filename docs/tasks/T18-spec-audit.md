@@ -7,10 +7,10 @@
 
 | 집계 | ✅ | 🟡 | ➖ | ⏳ | ⛔ |
 |---|---|---|---|---|---|
-| 행 수(한 행에 둘 이상 붙은 것 포함) | 96 | 1 | 7 | 20 | 1 |
+| 행 수(한 행에 둘 이상 붙은 것 포함) | 97 | 0 | 7 | 21 | 0 |
 
-- ⛔(미구현)는 없다. TRN-08·TRN-09는 #115·#116으로 구현되어 ⏳(실기기 확인 대기)가 됐다. 🟡은 GDE-04 하나로, 화면·형식·사용자 편집(#112)은 됐고 무인도 견본 데이터만 출처 확보를 기다린다.
-- 집계는 main c825fbe(2026-12-13)에서 상태 칸을 직접 다시 셌다(122개).
+- ⛔(미구현)는 없다. TRN-08·TRN-09(#115·#116)와 TRN-10(#126·#127)은 구현되어 ⏳(실기기 확인 대기)다. 🟡은 없다. GDE-04는 기본 기믹 데이터 27개(#122)가 들어가 ✅다(JP 이벤트명 4개 한국명 확인 필요는 행 메모).
+- 집계는 main d8ece0d(2026-12-15)에서 상태 칸을 직접 다시 셌다(123개, TRN-10 추가).
 - `COL-10`은 명세 머리말의 표기 예시일 뿐 기능 절이 없어 대조에서 뺐다.
 
 ## 공통·보유·가져오기·화면 인식·보관함·영수증·확장·도메인
@@ -102,7 +102,7 @@
 | GDE-01 | 공략 목록 | guides/GuidesPage | ✅ | |
 | GDE-02 | 공략 상세 | guides/GuideDrawer | ✅ | |
 | GDE-03 | 주자 프로필 전환 | guides/actions, deck/actions | ✅ | 목표 전환으로 대체. 덱이 비면 첫 본육성 프리셋 적용(미보유는 첫 장만 대여 칸): `deck.designFor`의 `mainDeck` 제안(T08 후속) |
-| GDE-04 | 시나리오 기믹 공략 | guides(ScenarioTab·GimmickEditor·selectors·store), domain/guides(gimmicks) | 🟡 | 형식·판정·selector·탭·작성법·사용자 편집 완료. 기본 데이터 27개: 개선문·그랜드 라이브·그랜드 마스터즈(인벤), 무인도·메카·대풍식제·트윙클 레전드(GameTora). 아오하루·클라이맥스·U.A.F.는 턴별 선택 근거가 없어 비움. JP 이벤트명 4개는 한국명 확인 필요 |
+| GDE-04 | 시나리오 기믹 공략 | guides(ScenarioTab·GimmickEditor·selectors·store), domain/guides(gimmicks), data `guides/scenario-gimmicks.json` | ✅ | 형식·판정·탭·사용자 편집(#112)·기본 기믹 데이터 27개(#122: 개선문·그랜드 라이브·그랜드 마스터즈는 인벤, 무인도·메카·대풍식제·트윙클 레전드는 GameTora, 항목마다 원문 링크). 메모: JP 이벤트명 4개는 이유에 원문과 '한국명 확인 필요'를 적어 둠(「それぞれの食」「“私の”レースのこと」「4.1 研究レポートの配布」「トレセンのススメ」). 아오하루·클라이맥스·U.A.F.는 고를 것이 없어 비움 |
 | SKL-01 | 대회·주자 설정 | skills/RacePanel | ✅ | |
 | SKL-02 | 스킬 목록 | skills/SkillsPage, domain/conditions | ✅ | |
 | SKL-03 | 북마크 / 필수 지정 | skills/store, marks | ✅ | 목표별 분리: 필수 = 목표의 adjustments.required(intent `goal.setSkillRequired`), 북마크 = 목표별(copy-on-write). 목표 없으면 기본 세트 — T05 후속 |
@@ -149,7 +149,7 @@
 | TRN-07 | 안드로이드 | apps/android(OverlayController, bubble), 설정 > 폰 | ⏳ | 자동 접힘(시간)·알림 방식(자동 펼침/배지만/진동) 설정 추가(T19 후속). 실기기 대기 |
 | TRN-08 | 기믹 시점 공략 표시 | training/Gimmicks·state gimmickNow, guides scenarioGimmicks | ⏳ | 턴 기준 구현(T15): 덱 시나리오 + HUD 턴, 패널·오버레이·버블 카드, 숨긴 선택 제외. 화면 기준은 fixture 대기. 기본 기믹 데이터는 출처 대기 |
 | TRN-09 | 덱 카드·인자별 스킬 보기 | training/DeckSkills·Overlay, domain/training deck-skills, planner selector parentIndividuals | ⏳ | 덱 줄(육성마·서포트·부모)·칸별 스킬(힌트 Lv·획득 체크·목표 등급)·부모 인자 연결(인자 평가 개체 선택·가계도 연결, 자동 추정 없음) 구현(T15). 습득 화면의 '획득' 인식은 실기기 프레임 대기 |
-| TRN-10 | 처음 보는 이벤트 기록 | training/MyEvents·store training.myEvents, domain/training my-events | ⏳ | 앱 창 저장·대조(데이터 → 내 기록)·'내 기록'·'데이터에 있음'·목록(검색·고치기·삭제)·백업 구현(T15). 버블 [이 이벤트 저장]은 오버레이→앱 길(계약 변경) 결정 대기 |
+| TRN-10 | 처음 보는 이벤트 기록 | training/MyEvents·store training.myEvents, domain/training my-events, 버블 [이 이벤트 저장](#127) | ⏳ | 앱 창 저장·대조(데이터 → 내 기록)·'내 기록'·'데이터에 있음'·목록(검색·고치기·삭제)·백업(T15 #126), 버블 패널 [이 이벤트 저장] → 앱 저장 대화상자(T19 #127). 실제 '못 찾음' 이벤트 화면은 실기기 대기 |
 
 ## 화면에 일본어 원문·숫자 id가 보이는 곳
 
@@ -194,6 +194,22 @@ T09 조사(총괄 전달): 스킬 2,220개 중 한국어 이름이 없는 것 �
 | ~~FUT-03~~ | T14 | ✅ 완료(T14 후속 4): 픽업 대상 카드 이미지·메모(`note`) 표시. T14 결정 21 | S |
 | ~~TRN-01~~ | T15(+T07·T09) | ✅ 완료(T15 후속): `deckSelection`·`plannerTrainings` selector, 육성 시작 [불러오기]. 자동 인식은 실기기 대기 | M |
 | ~~TRN-07~~ | T19 | ✅ 완료(T19 후속, #73): 버블 자동 접힘(시간 설정)·알림 방식(자동 펼침/배지만/진동). 실기기 대기 | M |
+
+## 새 화면·폰 폭 점검(2026-12-15, main d8ece0d)
+
+TRN-10 '내 이벤트 기록' 목록(육성 도우미 > 내 이벤트 탭·빈 화면 아래)과 저장·고치기 대화상자를 빌드본에서 데스크톱(1280)·폰(Pixel 7, Android WebView 폭) × 라이트·다크로 axe 검사하고 키보드로 열고 닫았다.
+
+| 화면 | axe | 키보드 | 문구(05 원칙) |
+|---|---|---|---|
+| 내 이벤트 기록 목록 | 위반 0(4가지) | 검색·[고치기]·[삭제] 순서대로 | 짧음. 개인정보 안내는 ⓘ |
+| 저장·고치기 대화상자 | 위반 0(4가지) | 열면 제목 칸에 초점, ESC로 닫으면 [고치기]로 복귀 | 짧음. 대화상자 제목을 '고치기' → '이벤트 고치기'로 |
+
+폰 폭(Pixel 7) 확인:
+- **셸 상단의 목표 칩·검색 단추가 폰 폭에서 이름이 없었다**(axe button-name, critical, 모든 화면): 폰 레이아웃이 글자를 `display: none`으로 숨겨 아이콘만 남았다 → 글자를 화면에서만 숨기고(시각적 숨김) 스크린 리더 이름으로 남겼다(`packages/ui/src/styles/app-shell.css`).
+- 고친 뒤 20개 화면 모두 폰 폭 라이트·다크 axe 위반 0. 회귀 방지로 `e2e/web/a11y.spec.ts`의 axe 검사를 폰 프로젝트에서도 돌게 했다(`@phone`).
+- 전체 흐름(보유 등록 → 목표 → 덱 → 가계도 → 평가 → 구입장 → ZIP 백업 왕복)을 폰 폭에서도 돌게 했다(`e2e/web/full-flow.spec.ts` `@phone`). 통과.
+
+백업 왕복: 내 이벤트 기록(`training.myEvents`)도 ZIP으로 지운 뒤 되살아나는 것을 `features/training/src/state.test.ts`에 더했다.
 
 ## 새 화면 점검(2026-12-13, main c825fbe)
 

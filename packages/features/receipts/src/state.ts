@@ -12,6 +12,7 @@ import {
   createWork,
   deleteWork,
   ensureActive,
+  linkFor,
   sortWorks,
   type AddResult,
   type ReceiptsDeps,
@@ -91,9 +92,10 @@ const pending = new Map<string, (r: Result) => void>();
 export async function openWithImages(
   images: readonly MediaId[],
   returnTo?: RoutePath,
+  individualName?: string,
 ): Promise<{ result: Promise<Result>; added: AddResult }> {
   const d = deps();
-  const id = await createWork(d, returnTo ? { returnTo } : null);
+  const id = await createWork(d, linkFor(returnTo, individualName));
   const added = await addMedia(d, id, images);
   if (!added.added) {
     // 하나도 읽지 못했으면 빈 작업을 남기지 않고 보낸 쪽에 실패로 알린다
@@ -131,6 +133,18 @@ export const ensureWork = () => ensureActive(deps());
 /** 인자 평가(factors.addIndividual)가 등록돼 있는지 */
 export const canSendToFactors = () => intents.has('factors.addIndividual');
 
-export async function sendToFactors(composite: MediaId): Promise<void> {
-  await intents.send('factors.addIndividual', { images: [composite], source: 'receipts' });
+/**
+ * 독립 작업의 합성본을 인자 평가에 새 개체로 넣고 그 개체 화면으로 이동한다(RCP-04).
+ * 합성본 한 장만 보낸다(T12 결정: 합성본이 있으면 합성본 한 장으로 인식). 이름은 현행과 같다.
+ */
+export async function sendToFactors(composite: MediaId): Promise<string> {
+  const { individualId } = await intents.send('factors.addIndividual', {
+    images: [composite],
+    source: 'receipts',
+    name: FACTORS_NAME,
+  });
+  navigate(`/factors/${encodeURIComponent(individualId)}`);
+  return individualId;
 }
+
+export const FACTORS_NAME = '영수증에서 가져온 개체';

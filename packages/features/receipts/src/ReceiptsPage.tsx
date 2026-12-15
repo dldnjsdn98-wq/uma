@@ -131,12 +131,17 @@ function WorkBar({ work }: { work: WorkEntry }) {
             w.value.entries.length,
             KST.format(new Date(w.value.updatedAt)),
             !!w.value.link,
+            w.value.link?.individualName,
           ),
         }))}
       />
       {work.value.link && (
         <span class="receipts-bar__badge">
-          <Badge tone="accent">{m.works.linked}</Badge>
+          <Badge tone="accent">
+            {work.value.link.individualName
+              ? m.works.individual(work.value.link.individualName)
+              : m.works.linked}
+          </Badge>
           <HelpIcon>{m.works.linkedHelp}</HelpIcon>
         </span>
       )}

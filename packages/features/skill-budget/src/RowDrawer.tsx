@@ -1,6 +1,7 @@
 /**
- * 후보 한 줄 상세·수정(SPB-03): 힌트 Lv, 총비용, 확인·필수·습득, 이름 고르기, 인식 원문.
+ * 후보 한 줄 상세·수정(SPB-03): 분류·설명, 힌트 Lv, 총비용, 확인·필수·습득, 이름 고르기, 인식 원문.
  */
+import { useEffect, useState } from 'preact/hooks';
 import type { Candidate } from '@uma/domain/budget';
 import {
   Badge,
@@ -16,14 +17,32 @@ import {
   type PickerOption,
 } from '@uma/ui';
 import { updateState } from './actions.ts';
-import type { BudgetData } from './data.ts';
+import { loadDescriptions, type BudgetData } from './data.ts';
 import { m } from './messages.ts';
 import { chooseSkill, removeRow, updateRow } from './model.ts';
 import type { StoredRow } from './store.ts';
-import { GRADE_TONE } from './view.ts';
+import { CLASS_ICON, GRADE_TONE, skillClass } from './view.ts';
 
 const save = (fn: Parameters<typeof updateState>[0]) =>
   updateState(fn).catch(() => toast.error(m.saveFailed));
+
+/** 스킬 설명(상세 파일은 처음 열 때만 불러온다. 실패하면 설명 없이 둔다) */
+function useDescription(skillId: string | null): string | null {
+  const [text, setText] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setText(null);
+    if (skillId)
+      loadDescriptions().then(
+        (map) => alive && setText(map.get(skillId) ?? null),
+        () => undefined,
+      );
+    return () => {
+      alive = false;
+    };
+  }, [skillId]);
+  return text;
+}
 
 const HINT_OPTIONS = [
   { value: '', label: m.detail.hintNone },
@@ -46,6 +65,9 @@ export function RowDrawer({
   const key = row?.key ?? '';
   const patch = (p: Partial<StoredRow>) => void save((s) => updateRow(s, key, p));
   const ambiguous = row && row.options.length > 1 ? row.options : null;
+  const description = useDescription(row?.skillId ?? null);
+  const skill = row?.skillId ? data.index.byId(row.skillId) : undefined;
+  const cls = skillClass(skill, candidate);
   return (
     <Drawer
       open={!!row}
@@ -72,6 +94,12 @@ export function RowDrawer({
     >
       {row && (
         <div class="spb-stack">
+          {skill && (
+            <div class="spb-row">
+              <Badge icon={CLASS_ICON[cls]}>{m.classes[cls]}</Badge>
+            </div>
+          )}
+          {description && <p class="uma-muted spb-desc">{description}</p>}
           {candidate?.reason && (
             <Badge tone="warn" icon="warning">
               {m.reasonText(candidate.reason)}
