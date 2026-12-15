@@ -1,5 +1,6 @@
 /** 화면용 값 만들기(순수) */
 import type { BudgetPlan, Candidate, PickReason } from '@uma/domain/budget';
+import type { IconName } from '@uma/schema';
 import type { SkillGrade } from '@uma/schema/goal';
 import type { BadgeTone } from '@uma/ui';
 import type { StoredRow } from './store.ts';
@@ -69,3 +70,39 @@ export function candidateRows(rows: readonly StoredRow[], plan: BudgetPlan | nul
 
 /** 점수 표시(소수 둘째 자리) */
 export const fmtValue = (v: number | null | undefined) => (v == null ? '—' : v.toFixed(2));
+
+/** 스킬 분류(SPB-03): 계승 / 레어 / 패시브 / 회복 / 일반. 위에서부터 먼저 맞는 것 */
+export type SkillClass = 'inherited' | 'rare' | 'passive' | 'recovery' | 'normal';
+
+export function skillClass(
+  skill: { rarity: number; inherited: boolean; passive: boolean } | undefined,
+  candidate: Pick<Candidate, 'category'> | null,
+): SkillClass {
+  if (skill?.inherited) return 'inherited';
+  if (skill && skill.rarity === 2) return 'rare';
+  if (skill?.passive) return 'passive';
+  if (candidate?.category === 'recovery') return 'recovery';
+  return 'normal';
+}
+
+export const CLASS_ICON: Record<SkillClass, IconName> = {
+  inherited: 'star',
+  rare: 'star',
+  passive: 'sliders',
+  recovery: 'activity',
+  normal: 'book',
+};
+
+/** 계산 제외 목록(SPB-05): 사유별로 묶어 이름을 모은다(사유 순서는 처음 나온 순) */
+export function excludedGroups(
+  plan: BudgetPlan | null,
+): { reason: NonNullable<Candidate['reason']>; names: string[] }[] {
+  const out = new Map<NonNullable<Candidate['reason']>, string[]>();
+  for (const c of plan?.candidates ?? []) {
+    if (c.reason == null) continue;
+    const l = out.get(c.reason);
+    if (l) l.push(c.name);
+    else out.set(c.reason, [c.name]);
+  }
+  return [...out].map(([reason, names]) => ({ reason, names }));
+}

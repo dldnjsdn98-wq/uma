@@ -11,6 +11,8 @@ import {
   Select,
 } from '@uma/ui';
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import { toast } from '@uma/ui';
+import { MY_EVENT_LIMITS } from '@uma/domain/training';
 import { searchMyEvents } from '@uma/domain/training';
 import { loadTitleLookup, names, scenarios } from './data.ts';
 import { m } from './messages.ts';
@@ -18,8 +20,9 @@ import {
   deleteMyEvent,
   myEvents,
   myEventsInDataIds,
-  saveDraft,
+  notThisMyEvent,
   saveMyEvent,
+  saveNewMyEvent,
   state,
 } from './state.ts';
 
@@ -105,24 +108,20 @@ export function MyEventDialog({
   };
   const save = async () => {
     if (!ev.title.trim()) return;
-    const clean = {
-      ...ev,
-      title: ev.title.trim(),
-      choices: ev.choices.filter((c) => c.label.trim() || c.result),
-    };
-    if (edit) await saveMyEvent(clean);
-    else if (draft)
-      await saveDraft(
-        { ...draft, title: clean.title, choices: clean.choices, owner: clean.owner, picked: null },
-        clean.memo,
-      ).then((rec) => saveMyEvent({ ...rec, picked: clean.picked, scenarioId: clean.scenarioId }));
-    onClose();
+    // 길이 자르기·빈 선택지 빼기·고른 선택지 번호 다시 맞추기는 저장 쪽(cleanMyEvent)이 한다
+    try {
+      if (edit) await saveMyEvent(ev);
+      else await saveNewMyEvent(ev);
+      onClose();
+    } catch {
+      toast.error(m.myEvents.saveFailed);
+    }
   };
   return (
     <Dialog
       open
       onClose={onClose}
-      title={edit ? m.myEvents.edit : m.myEvents.saveTitle}
+      title={edit ? m.myEvents.editTitle : m.myEvents.saveTitle}
       titleExtra={<HelpIcon label={m.myEvents.privacy}>{m.myEvents.privacy}</HelpIcon>}
       size="md"
       footer={
@@ -134,7 +133,11 @@ export function MyEventDialog({
       <div class="training-form">
         <label class="training-form__row">
           <span>{m.myEvents.title}</span>
-          <Input value={ev.title} onChange={(v) => set({ title: v })} />
+          <Input
+            value={ev.title}
+            maxLength={MY_EVENT_LIMITS.title}
+            onChange={(v) => set({ title: v })}
+          />
         </label>
         <label class="training-form__row">
           <span>{m.myEvents.owner}</span>
@@ -161,11 +164,13 @@ export function MyEventDialog({
             <div class="training-form__pair">
               <Input
                 value={c.label}
+                maxLength={MY_EVENT_LIMITS.label}
                 onChange={(v) => setChoice(i, { label: v })}
                 aria-label={`${m.helper.choice(i)} ${m.myEvents.choiceLabel}`}
               />
               <Input
                 value={c.result ?? ''}
+                maxLength={MY_EVENT_LIMITS.result}
                 onChange={(v) => setChoice(i, { result: v || null })}
                 aria-label={`${m.helper.choice(i)} ${m.myEvents.result}`}
                 placeholder={m.myEvents.result}
@@ -177,7 +182,7 @@ export function MyEventDialog({
           size="sm"
           variant="ghost"
           icon="plus"
-          disabled={ev.choices.length >= 8}
+          disabled={ev.choices.length >= MY_EVENT_LIMITS.choices}
           onClick={() => set({ choices: [...ev.choices, { label: '', result: null }] })}
         >
           {m.myEvents.addChoice}
@@ -205,7 +210,11 @@ export function MyEventDialog({
         )}
         <label class="training-form__row">
           <span>{m.myEvents.memo}</span>
-          <Input value={ev.memo} onChange={(v) => set({ memo: v })} />
+          <Input
+            value={ev.memo}
+            maxLength={MY_EVENT_LIMITS.memo}
+            onChange={(v) => set({ memo: v })}
+          />
         </label>
       </div>
     </Dialog>
@@ -221,6 +230,9 @@ export function MyEventView({ ev }: { ev: MyEvent }) {
         <strong>{ev.title}</strong>
         <Badge tone="accent">{m.myEvents.mine}</Badge>
         <span class="training-spacer" />
+        <Button size="sm" variant="ghost" onClick={() => notThisMyEvent()}>
+          {m.myEvents.notThis}
+        </Button>
         <IconButton
           icon="sliders"
           size="sm"

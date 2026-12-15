@@ -36,6 +36,18 @@ export const m = {
     saveFailed: '저장하지 못했어요. 다시 시도하세요',
     retry: '다시 시도',
   },
+  overrides: {
+    title: (n: number) => `내가 바꾼 항목 ${n}`,
+    kind: '변경',
+    kinds: { hidden: '숨김', edited: '고침', added: '추가' },
+    none: '바꾼 항목이 없어요',
+    remove: '지우기',
+    undone: '되돌림',
+    edit: '고치기',
+    editHelp: '고친 값은 내 기기에만 저장돼요. 되돌리면 데이터 값으로 돌아가요',
+    editRank: '랭크 보상은 고치면 고정 보상이 돼요',
+    editDaily: '매일·매주·매월 수입은 고칠 수 없어요',
+  },
   purchase: {
     title: '구매 계획',
     package: '패키지',

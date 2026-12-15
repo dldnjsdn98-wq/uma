@@ -12,6 +12,7 @@ import { cropTooSmall, decodeImage, preparePhoto, type PhotoCrop } from './image
 import { m } from './messages.ts';
 import {
   addPhoto,
+  limitBreakOf,
   clearResults,
   emptyReview,
   removePhoto as removeFromReview,
@@ -194,6 +195,7 @@ export async function run(): Promise<void> {
           assetBase,
           params: prepared.params,
           stopAtUnreleased: { gameWidth: prepared.gameWidth },
+          readLimitBreaks: kind.value === 'supports',
         },
         {
           signal: signal_,
@@ -213,7 +215,11 @@ export async function run(): Promise<void> {
         p.matched?.close();
         const updated: Photo = { ...p, matched: prepared.bitmap, matchedCrop: { ...p.crop } };
         photos.value = photos.value.map((x) => (x.id === p.id ? updated : x));
-        review.value = setPhotoResult(review.value, p.id, r.groups);
+        review.value = setPhotoResult(
+          review.value,
+          p.id,
+          r.groups.map((g, i) => ({ ...g, limitBreak: r.limitBreaks?.[i] ?? null })),
+        );
       });
     }
     const sec = ((performance.now() - started) / 1000).toFixed(1);
@@ -243,7 +249,10 @@ export function cancel(): void {
   controller?.abort();
 }
 
-/** 선택한 항목을 보유에 반영(합집합). 서포트 돌파는 모름(null) */
+/**
+ * 선택한 항목을 보유에 반영(합집합). 서포트 돌파는 사진에서 읽은 값(limitBreakOf, 검토 화면 표시와 같음),
+ * 못 읽었거나 직접 추가한 카드는 모름(null)
+ */
 export async function apply(): Promise<{ ok: true; added: number } | { ok: false; text: string }> {
   const ids = selectedIds(review.value);
   if (!ids.length) return { ok: false, text: '' };
@@ -252,7 +261,10 @@ export async function apply(): Promise<{ ok: true; added: number } | { ok: false
     const payload =
       kind.value === 'cards'
         ? { cards: ids, supports: [] }
-        : { cards: [], supports: ids.map((id) => ({ id, limitBreak: null })) };
+        : {
+            cards: [],
+            supports: ids.map((id) => ({ id, limitBreak: limitBreakOf(review.value, id) })),
+          };
     const r = await intents.send('collection.applyOwnership', payload);
     return { ok: true, added: r.added + r.changed };
   } catch {

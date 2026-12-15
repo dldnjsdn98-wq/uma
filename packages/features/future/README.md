@@ -15,9 +15,10 @@
 - 일정 탭과 픽업 상세 '이 픽업 전 수입'은 이벤트 보상(쥬얼·티켓·조각)을 아이콘과 숫자로 보여 준다. 랭크표 보상은 '랭크 기준'.
 - 픽업 드로어 위에 대상 카드 썸네일(미보유 흐림·서포트 돌파)과 메모를 보여 준다. 사용자 픽업에도 메모를 적는다.
 - 가챠 계획은 진행 중 픽업도 남기고('진행 중' 배지), 일정 탭은 계획 픽업을 '픽업' 행으로 함께 보여 준다. 기간 수입 기본 구간은 오늘부터 30일.
+- 기간 수입 상세 항목·픽업 드로어에서 데이터 값을 고치거나 숨기고, [현재 상태]의 '내가 바꾼 항목'에서 되돌린다(store `future.overrides`: hide·income·banner·editIncome·editBanner).
 - 구매 일정 줄을 누르면 고칠 수 있다([저장]·[취소]). 쥬얼팩 30일 주기는 계획 기준일 다음 날부터 센다(`IncomeState.purchaseAnchor`).
 - 현재 상태(랭크·구매 일정·월초 상점·기대값 모드)는 머리의 [현재 상태] 드로어에서 바꾼다.
-- store: `future.plan`(single), `future.overrides`(keyed: 숨김·사용자 수입·사용자 픽업). 백업 slice `future`.
+- store: `future.plan`(single), `future.overrides`(keyed: 숨김·고치기·사용자 수입·사용자 픽업). 백업 slice `future`.
 - 계산은 `@uma/domain/{income,gacha,future-plan}`, 화면 조립은 `src/model.ts`(순수, 테스트 `model.test.ts`).
 - 데이터는 `@uma/data`의 `futureIncome`·`futureBanners`·`futureEvents`·`gachaRules`·`krJpOffset`만 읽는다(앱은 외부 사이트를 읽지 않음).
 
