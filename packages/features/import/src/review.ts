@@ -24,6 +24,8 @@ export interface ReviewRow {
   alternatives: Alternative[];
   /** 사진 안 위치(입력 이미지 좌표) — 썸네일용 */
   at?: { x: number; y: number };
+  /** 서포트: 사진에서 읽은 그 자리 카드의 돌파(0~4). 읽지 못했거나 직접 추가면 없음 */
+  limitBreak?: 0 | 1 | 2 | 3 | 4 | null;
 }
 
 export interface ReviewState {
@@ -39,6 +41,8 @@ export interface PhotoGroup {
   x: number;
   y: number;
   hits: { id: string; count: number }[];
+  /** 서포트 돌파(사진에서 읽음) */
+  limitBreak?: 0 | 1 | 2 | 3 | 4 | null;
 }
 
 export function addPhoto(s: ReviewState, photoId: string): ReviewState {
@@ -61,6 +65,7 @@ export function setPhotoResult(
       id: alternatives[0]!.id,
       alternatives,
       at: { x: g.x, y: g.y },
+      ...(g.limitBreak != null ? { limitBreak: g.limitBreak } : {}),
     });
   });
   return { ...addPhoto(s, photoId), rows };
@@ -136,4 +141,15 @@ export function selectedIds(s: ReviewState): string[] {
   return visibleRows(s)
     .map((r) => r.id)
     .filter((id) => s.selected.has(id));
+}
+
+/**
+ * 반영할 돌파: 그 후보를 찾은 행 중 사진에서 돌파를 읽은 첫 행(사진 순서)의 값, 없으면 null(모름).
+ * 대안으로 바꿔도 같은 자리 카드의 돌파이므로 그대로 쓴다.
+ */
+export function limitBreakOf(s: ReviewState, id: string): 0 | 1 | 2 | 3 | 4 | null {
+  const rows = s.rows
+    .filter((r) => r.id === id && r.limitBreak != null)
+    .sort((a, b) => photoOrder(s, a) - photoOrder(s, b));
+  return rows[0]?.limitBreak ?? null;
 }

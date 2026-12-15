@@ -215,6 +215,9 @@ function ResultRow({ rowKey }: { rowKey: string }) {
         alt={name}
         size={48}
         ratio={k === 'supports' ? 0.75 : 1}
+        {...(k === 'supports' && row.photoId !== null
+          ? { limitBreak: row.limitBreak ?? null }
+          : {})}
       />
       <div class="import-row__body">
         <strong>{name}</strong>

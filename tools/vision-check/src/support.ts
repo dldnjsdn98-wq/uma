@@ -24,13 +24,15 @@ export function loadCvForTest(): Promise<{ cv: OpenCv }> {
 /** packages/assets/vision/orb-{kind}.{json,bin}을 읽는다(형식: @uma/schema/data OrbTemplateIndex) */
 export function readTemplatesForTest(kind: 'cards' | 'supports'): OrbTemplateView[] {
   const meta = JSON.parse(fs.readFileSync(path.join(VISION, `orb-${kind}.json`), 'utf8')) as {
-    items: { id: string; count: number; offset: number }[];
+    items: { id: string; count: number; offset: number; w: number; h: number }[];
   };
   const buf = fs.readFileSync(path.join(VISION, `orb-${kind}.bin`));
   const bin = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length);
   return meta.items.map((it) => ({
     id: it.id,
     count: it.count,
+    w: it.w,
+    h: it.h,
     points: new Float32Array(bin, it.offset, it.count * 2),
     descriptors: new Uint8Array(bin, it.offset + it.count * 8, it.count * 32),
   }));
