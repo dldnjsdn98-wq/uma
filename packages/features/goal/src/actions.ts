@@ -60,7 +60,12 @@ export async function handleSetActive(payload: IntentPayload<'goal.setActive'>):
   }
   const pace = payload.pace ?? activeGoal(goalState.value.value)?.pace ?? '2';
   // 기존 목표로 전환할 때는 데이터를 읽지 않는다(기본 이름은 새 목표에만 필요)
-  const reuse = findMatchingGoal(goalState.value.value, payload.race, payload.pace);
+  const reuse = findMatchingGoal(
+    goalState.value.value,
+    payload.race,
+    payload.pace,
+    payload.runnerCardId,
+  );
   const name =
     payload.name ??
     reuse?.name ??
