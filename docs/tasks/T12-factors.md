@@ -79,6 +79,6 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - 인자 도감은 T05 스킬 화면의 인자 탭(`#/skills/factors`)이 이미 있어 따로 만들지 않았다
 - 평가 데이터 JSON 저장(FAC-10)은 앱 ZIP 백업의 인자 평가만(`exportBackup({ only: ['factors'] })`)으로 바꿨다. 현행 `인자평가-백업.json`은 가져오기만 지원(새 id, 기존 뒤에 추가, 판정 기준 덮어쓰기, 사진 포함)
 - 개체 삭제 시 사진 참조를 놓는다(현행 버그 수정). 빈 표 colspan 버그는 ui `Table`의 `empty`로 대체되어 없어졌다
-- 영수증(T11) 연결: 보내기 전 임시 입력에 저장하고 `returnTo: '/factors/draft'`로 보낸다. 결과 합성본은 임시 입력(`factors:draft`)이 retain하고 저장하면 `factors:<id>`가 잡는다. 앱을 다시 연 뒤 돌아오면 경로 쿼리 `receiptComposite`로 받아 임시 입력에 붙인다. 합성본이 있으면 합성본 한 장으로 인식한다(총괄 결정: 결과에는 합성본만)
+- 영수증(T11) 연결: 보내기 전 임시 입력에 저장하고 `returnTo: '/factors/draft'`로 보낸다. 결과 합성본은 임시 입력(`factors:draft`)이 retain하고 저장하면 `factors:<id>`가 잡는다. 앱을 다시 연 뒤 돌아오면 경로 쿼리 `receiptComposite`로 받아 임시 입력에 붙인다. 합성본이 있으면 합성본 한 장으로 인식한다(총괄 결정: 결과에는 합성본만). 개체 이름은 `individualName`으로 넘긴다(T11 #137 추가 필드, 비어 있으면 생략)
 - T04(화면 인식)의 인자 전송을 공유 타입으로 바꿨다(총괄 허용 최소 수정): `toFactorEntryInput`이 캡처 색(blue·red·green → stat·aptitude·unique, white는 뺌)과 일치도(0~1 → 0~100)를 바꾼다. 임시 보관 store(`imports.live`)는 저장 형식을 그대로 둔다. 받는 쪽도 모르는 색·범위 밖 일치도는 그 필드만 버린다
 - 사진 픽셀 분석(별 줄·성분)은 아직 메인 스레드에서 돈다(OCR은 tesseract Worker). 큰 사진 여러 장이면 잠깐 멈출 수 있다 → T04 실시간 인식 때 Worker로 옮길 후보
