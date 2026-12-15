@@ -23,6 +23,8 @@ export const m = {
   loadFailed: '목표 데이터를 불러오지 못했어요',
   computeFailed: '목표를 계산하지 못했어요. 다시 시도하거나 목표를 수정하세요',
   retry: '다시 시도',
+  evicted: (name: string, max: number) =>
+    `목표는 ${max}개까지라 가장 오래 안 고친 '${name}'를 지웠어요`,
   saveFailed: '저장하지 못했어요',
   list: '목표 목록',
   header: {

@@ -4,6 +4,7 @@ import {
   addGoal,
   applySetActive,
   createGoal,
+  evictedGoals,
   MAX_GOALS,
   runnerOptions,
   removeGoal,
@@ -28,6 +29,18 @@ describe('목표 목록', () => {
     expect(g.name).toBe('12월 챔미');
     expect(g.adjustments.required).toEqual(['1']);
     expect(goalStore.schema.safeParse({ activeId: g.id, goals: [g] }).success).toBe(true);
+  });
+
+  it('evictedGoals: 상한으로 밀려난 목표를 알려 준다(알림용)', () => {
+    let s = empty();
+    for (let i = 0; i < MAX_GOALS; i++)
+      s = addGoal(s, createGoal({ name: `g${i}`, target: cm(`c${i}`), pace: '2' }, T));
+    const before = s.goals;
+    const next = addGoal(s, createGoal({ name: 'new', target: cm('new'), pace: '2' }, T));
+    const gone = evictedGoals(before, new Set(next.goals.map((g) => g.id)));
+    expect(gone).toHaveLength(1);
+    expect(next.goals.some((g) => g.id === gone[0]!.id)).toBe(false);
+    expect(evictedGoals(next.goals, new Set(next.goals.map((g) => g.id)))).toEqual([]);
   });
 
   it('addGoal은 현재 목표로 만들고, 상한을 넘으면 가장 오래된 목표를 뺀다', () => {

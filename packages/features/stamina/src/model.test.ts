@@ -38,10 +38,11 @@ describe('온존 계산 입력', () => {
       course: { courseKey: '10906' },
       recovery: { referenceStamina: 1500.4, referenceGuts: 1200, conserveMode: 'extreme' },
     } as unknown as GoalProfile;
-    const f = formFromGoal(
+    const { form: f, courseFilled } = formFromGoal(
       { ...DEFAULT_FORM, stats: { ...DEFAULT_FORM.stats, speed: 1777 } },
       profile,
     );
+    expect(courseFilled).toBe(true);
     expect(f).toMatchObject({
       courseKey: '10906',
       competitionId: 'cm39',
@@ -50,6 +51,20 @@ describe('온존 계산 입력', () => {
       mode: 'extreme',
       stats: { speed: 1777, stamina: 1500, guts: 1200 },
     });
+  });
+
+  it('목표 코스를 특정하지 못하면 코스는 그대로 두고 알린다', () => {
+    const profile = {
+      goal: { pace: '4' },
+      race: { competitionId: null, condition: null },
+      course: { courseKey: null },
+      recovery: { referenceStamina: 900, referenceGuts: 600 },
+    } as unknown as GoalProfile;
+    const { form, courseFilled } = formFromGoal({ ...DEFAULT_FORM, courseKey: '10506' }, profile);
+    expect(courseFilled).toBe(false);
+    expect(form.courseKey).toBe('10506');
+    expect(form.condition).toBe(DEFAULT_FORM.condition);
+    expect(form.pace).toBe('4');
   });
 
   it('개수 표: 0이면 지우고 합계는 % 합', () => {
