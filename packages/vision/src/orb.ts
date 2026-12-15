@@ -24,6 +24,9 @@ export interface OrbTemplateView {
   points: Float32Array;
   /** count × 32바이트 */
   descriptors: Uint8Array;
+  /** 템플릿 그림 크기(px). 있으면 대조 결과에 카드 사각형(box)을 붙인다 */
+  w?: number;
+  h?: number;
 }
 
 export interface MatchParams {
@@ -314,7 +317,10 @@ function matchOne(
     }
     const ratio = count / good;
     if (count < p.minInliers || ratio < p.minInlierRatio) return null;
-    return { id: t.id, count, ratio, x: x / count, y: y / count };
+    const hit: MatchHit = { id: t.id, count, ratio, x: x / count, y: y / count };
+    const box = t.w && t.h ? projectBox(h.data64F as Float64Array, t.w, t.h) : null;
+    if (box) hit.box = box;
+    return hit;
   } finally {
     srcPts.delete();
     dstPts.delete();
@@ -323,9 +329,56 @@ function matchOne(
   }
 }
 
+/**
+ * homography(템플릿 → 사진)로 템플릿 네 모서리를 옮긴 사각형(축 정렬). 원근이 심하게 뒤틀렸으면(볼록하지
+ * 않거나 크기가 비정상) null.
+ */
+export function projectBox(
+  m: ArrayLike<number>,
+  w: number,
+  h: number,
+): { x: number; y: number; width: number; height: number } | null {
+  const pts: [number, number][] = [];
+  for (const [u, v] of [
+    [0, 0],
+    [w, 0],
+    [w, h],
+    [0, h],
+  ] as const) {
+    const d = m[6]! * u + m[7]! * v + m[8]!;
+    if (!(Math.abs(d) > 1e-9)) return null;
+    pts.push([(m[0]! * u + m[1]! * v + m[2]!) / d, (m[3]! * u + m[4]! * v + m[5]!) / d]);
+  }
+  const xs = pts.map((q) => q[0]);
+  const ys = pts.map((q) => q[1]);
+  const x0 = Math.min(...xs);
+  const y0 = Math.min(...ys);
+  const width = Math.max(...xs) - x0;
+  const height = Math.max(...ys) - y0;
+  if (!(width > 4 && height > 4) || !Number.isFinite(width + height)) return null;
+  // 가로세로 비가 템플릿과 크게 다르면(원근 붕괴) 쓰지 않는다
+  const r = width / height / (w / h);
+  if (r < 0.7 || r > 1.4) return null;
+  return { x: x0, y: y0, width, height };
+}
+
 function rescale(g: CandidateGroup, scale: number): CandidateGroup {
   if (scale === 1) return g;
-  const f = (h: MatchHit): MatchHit => ({ ...h, x: h.x / scale, y: h.y / scale });
+  const f = (h: MatchHit): MatchHit => ({
+    ...h,
+    x: h.x / scale,
+    y: h.y / scale,
+    ...(h.box
+      ? {
+          box: {
+            x: h.box.x / scale,
+            y: h.box.y / scale,
+            width: h.box.width / scale,
+            height: h.box.height / scale,
+          },
+        }
+      : {}),
+  });
   return { x: g.x / scale, y: g.y / scale, hits: g.hits.map(f) };
 }
 
