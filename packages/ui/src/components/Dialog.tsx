@@ -59,6 +59,7 @@ function DialogInner({
     const pop = pushLayer({
       panel,
       modal: true,
+      avoid: true,
       onEscape: () => {
         if (dismissRef.current) closeRef.current();
       },

@@ -1,7 +1,10 @@
 import { signal, type ReadonlySignal } from '@preact/signals';
 import type { IconName } from '@uma/schema';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { IconButton } from './Button.tsx';
 import { Icon } from './Icon.tsx';
+import { avoidBoxes, layerVersion } from './layers.ts';
+import { placeToaster } from './toast-placement.ts';
 
 export type ToastTone = 'neutral' | 'success' | 'warning' | 'danger';
 
@@ -124,11 +127,53 @@ const TONE_ICON: Record<ToastTone, IconName | null> = {
   danger: 'warning',
 };
 
-/** 토스트를 그리는 자리. 앱 루트에 한 번 둔다(셸이 이미 둠). */
+/** 기본 자리(CSS)에서 재 보고, 열린 드로어·대화상자를 가리면 옆·위로 비킨다 */
+function avoidPanels(el: HTMLElement) {
+  const s = el.style;
+  s.removeProperty('right');
+  s.removeProperty('left');
+  s.removeProperty('bottom');
+  s.removeProperty('top');
+  const obstacles = avoidBoxes();
+  if (obstacles.length === 0 || el.childElementCount === 0) return;
+  const r = el.getBoundingClientRect();
+  const vw = document.documentElement.clientWidth;
+  const at = placeToaster(r, obstacles, { width: vw, height: window.innerHeight }, vw - r.right);
+  if (at.kind === 'left') {
+    s.right = `${at.right}px`;
+    s.left = 'auto';
+  } else if (at.kind === 'above') {
+    s.bottom = `${at.bottom}px`;
+  } else if (at.kind === 'top') {
+    s.top = `${at.top}px`;
+    s.bottom = 'auto';
+  }
+}
+
+/**
+ * 토스트를 그리는 자리. 앱 루트에 한 번 둔다(셸이 이미 둠).
+ * 드로어·대화상자가 열려 있으면 그 패널(아래 버튼 줄 포함)을 가리지 않게 왼쪽·위로 비켜 뜬다.
+ */
 export function Toaster({ toaster = toast }: { toaster?: ToasterApi }) {
+  const root = useRef<HTMLDivElement>(null);
+  const items = toaster.visible.value;
+  const layers = layerVersion.value;
+
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (el) avoidPanels(el);
+  }, [items, layers]);
+
+  useLayoutEffect(() => {
+    if (items.length === 0) return;
+    const onResize = () => root.current && avoidPanels(root.current);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [items.length === 0]);
+
   return (
-    <div class="uma-toaster" role="status" aria-live="polite">
-      {toaster.visible.value.map((t) => {
+    <div ref={root} class="uma-toaster" role="status" aria-live="polite">
+      {items.map((t) => {
         const icon = TONE_ICON[t.tone];
         return (
           <div
