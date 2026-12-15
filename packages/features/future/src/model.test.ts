@@ -574,7 +574,7 @@ describe('한국 서버 일정 보정(DOM-08)', () => {
 });
 
 describe('진행 중 픽업·일정의 픽업 행(APK 108 확인)', () => {
-  const anniv = 'b-2026-12-13-40c7c1';
+  const anniv = 'b-40c7c1';
 
   it('오늘 시작·진행 중 픽업도 가챠 계획에 남는다', () => {
     const b = (start: string, end: string | null) => ({
@@ -591,7 +591,7 @@ describe('진행 중 픽업·일정의 픽업 행(APK 108 확인)', () => {
     expect(activeOrUpcoming(b('2026-12-03', '2026-12-12'), '2026-12-13')).toBe(false);
     expect(activeOrUpcoming(b('2026-12-03', null), '2026-12-13')).toBe(false);
     const on13 = buildPlanView(data, { ...sheetPlan, base: null }, [], '2026-12-13');
-    expect(on13.upcoming[0]!.id).toBe('b-2026-12-03-b61eda');
+    expect(on13.upcoming[0]!.id).toBe('b-b61eda');
     expect(on13.upcoming.map((b) => b.id)).toContain(anniv);
     const after = buildPlanView(data, { ...sheetPlan, base: null }, [], '2026-12-20');
     expect(after.upcoming.map((b) => b.id)).toContain(anniv);
@@ -615,7 +615,7 @@ describe('진행 중 픽업·일정의 픽업 행(APK 108 확인)', () => {
 
 describe('데이터 항목 고치기·되돌리기(FUT-02·03)', () => {
   const item = data.income.items.find((i) => i.id === 'scenario-login-2025-08-24-94ca60')!;
-  const bannerId = 'b-2026-12-13-40c7c1';
+  const bannerId = 'b-40c7c1';
   const R = (jewels: number) => ({ jewels, charTickets: 0, supportTickets: 0, shards: 0 });
 
   it('수입 항목: 날짜·보상을 고치면 확정일·고정 보상이 된다', () => {

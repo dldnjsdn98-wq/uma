@@ -1,0 +1,501 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "sources": [
+      {
+        "name": "T01 미래시 id 안정화(날짜 없는 id로 바꾸기 전 id)",
+        "checkedAt": "2026-12-15"
+      }
+    ],
+    "notes": [
+      "2026-12-15 이전 미래시 픽업·트레이닝 패스 id에는 한국 날짜(추정 포함)가 들어 있었다. 새 id → 옛 id 목록. 빌드가 prevIds로 내보내고, 미래시 화면은 저장된 계획·숨김을 옮길 때 쓴다. 고정 표라 다시 만들지 않는다."
+    ]
+  },
+  "banners": {
+    "b-04437e": [
+      "b-2025-05-09-04437e"
+    ],
+    "b-2209f4": [
+      "b-2025-05-21-2209f4"
+    ],
+    "b-88854b": [
+      "b-2025-06-14-88854b"
+    ],
+    "b-7cac9e": [
+      "b-2025-07-01-7cac9e"
+    ],
+    "b-f00255": [
+      "b-2025-07-10-f00255"
+    ],
+    "b-8758f2": [
+      "b-2025-07-18-8758f2"
+    ],
+    "b-28b475": [
+      "b-2025-07-29-28b475"
+    ],
+    "b-812723": [
+      "b-2025-08-08-812723"
+    ],
+    "b-1a599a": [
+      "b-2025-08-19-1a599a"
+    ],
+    "b-c6fd64": [
+      "b-2025-08-29-c6fd64"
+    ],
+    "b-63f57d": [
+      "b-2025-09-08-63f57d"
+    ],
+    "b-f3f966": [
+      "b-2025-09-18-f3f966"
+    ],
+    "b-b2c47d": [
+      "b-2025-10-02-b2c47d"
+    ],
+    "b-978a1e": [
+      "b-2025-10-15-978a1e"
+    ],
+    "b-a98468": [
+      "b-2025-10-28-a98468"
+    ],
+    "b-189fdf": [
+      "b-2025-11-07-189fdf"
+    ],
+    "b-fa9f2e": [
+      "b-2025-11-17-fa9f2e"
+    ],
+    "b-71dfdd": [
+      "b-2025-12-03-71dfdd"
+    ],
+    "b-eb6a79": [
+      "b-2025-12-13-eb6a79"
+    ],
+    "b-b01e52": [
+      "b-2025-12-19-b01e52"
+    ],
+    "b-cfa34a": [
+      "b-2025-12-30-cfa34a"
+    ],
+    "b-f5ac56": [
+      "b-2026-01-09-f5ac56"
+    ],
+    "b-fb1094": [
+      "b-2026-01-19-fb1094"
+    ],
+    "b-a1a159": [
+      "b-2026-01-30-a1a159"
+    ],
+    "b-08e475": [
+      "b-2026-02-17-08e475"
+    ],
+    "b-8ec3dd": [
+      "b-2026-02-27-8ec3dd"
+    ],
+    "b-771ea9": [
+      "b-2026-03-09-771ea9"
+    ],
+    "b-7d5c66": [
+      "b-2026-03-19-7d5c66"
+    ],
+    "b-d54194": [
+      "b-2026-03-31-d54194"
+    ],
+    "b-25fb09": [
+      "b-2026-04-09-25fb09"
+    ],
+    "b-ea5a42": [
+      "b-2026-04-17-ea5a42"
+    ],
+    "b-ddc778": [
+      "b-2026-05-01-ddc778"
+    ],
+    "b-aa696a": [
+      "b-2026-05-11-aa696a"
+    ],
+    "b-c4f97b": [
+      "b-2026-05-22-c4f97b"
+    ],
+    "b-7a2642": [
+      "b-2026-06-05-7a2642"
+    ],
+    "b-4810ae": [
+      "b-2026-06-15-4810ae"
+    ],
+    "b-59e71d": [
+      "b-2026-06-30-59e71d"
+    ],
+    "b-156a5b": [
+      "b-2026-07-10-156a5b"
+    ],
+    "b-cde042": [
+      "b-2026-07-20-cde042"
+    ],
+    "b-89c3f4": [
+      "b-2026-07-30-89c3f4"
+    ],
+    "b-ed53c9": [
+      "b-2026-08-10-ed53c9"
+    ],
+    "b-f8ae4a": [
+      "b-2026-08-19-f8ae4a"
+    ],
+    "b-d64072": [
+      "b-2026-08-31-d64072"
+    ],
+    "b-40e4ab": [
+      "b-2026-09-09-40e4ab"
+    ],
+    "b-7f4c47": [
+      "b-2026-09-18-7f4c47"
+    ],
+    "b-052070": [
+      "b-2026-10-02-052070"
+    ],
+    "b-fad3d8": [
+      "b-2026-10-16-fad3d8"
+    ],
+    "b-af334c": [
+      "b-2026-10-30-af334c"
+    ],
+    "b-e00c7a": [
+      "b-2026-11-10-e00c7a"
+    ],
+    "b-ad417d": [
+      "b-2026-11-19-ad417d"
+    ],
+    "b-b61eda": [
+      "b-2026-12-03-b61eda"
+    ],
+    "b-40c7c1": [
+      "b-2026-12-13-40c7c1"
+    ],
+    "b-8d2240": [
+      "b-2026-12-18-8d2240"
+    ],
+    "b-a473b8": [
+      "b-2026-12-29-a473b8"
+    ],
+    "b-856bca": [
+      "b-2027-01-08-856bca"
+    ],
+    "b-6aeb25": [
+      "b-2027-01-18-6aeb25"
+    ],
+    "b-996d5a": [
+      "b-2027-01-29-996d5a"
+    ],
+    "b-07f768": [
+      "b-2027-02-06-07f768"
+    ],
+    "b-a28abe": [
+      "b-2027-02-17-a28abe"
+    ],
+    "b-7bdf10": [
+      "b-2027-03-01-7bdf10"
+    ],
+    "b-fc7d61": [
+      "b-2027-03-10-fc7d61"
+    ],
+    "b-3b7cee": [
+      "b-2027-03-19-3b7cee"
+    ],
+    "b-702128": [
+      "b-2027-04-01-702128"
+    ],
+    "b-34d5f4": [
+      "b-2027-04-11-34d5f4"
+    ],
+    "b-240a08": [
+      "b-2027-04-16-240a08"
+    ],
+    "b-5a2856": [
+      "b-2027-04-29-5a2856"
+    ],
+    "b-ca539d": [
+      "b-2027-05-10-ca539d"
+    ],
+    "b-1710cc": [
+      "b-2027-05-21-1710cc"
+    ],
+    "b-f94bf8": [
+      "b-2027-06-05-f94bf8"
+    ],
+    "b-f13029": [
+      "b-2027-06-15-f13029"
+    ],
+    "b-defe87": [
+      "b-2027-06-30-defe87"
+    ],
+    "b-c4b969": [
+      "b-2027-07-08-c4b969"
+    ],
+    "b-0df65f": [
+      "b-2027-07-19-0df65f"
+    ],
+    "b-ff9b2a": [
+      "b-2027-07-30-ff9b2a"
+    ],
+    "b-3348ff": [
+      "b-2027-08-09-3348ff"
+    ],
+    "b-de5309": [
+      "b-2027-08-19-de5309"
+    ],
+    "b-49009b": [
+      "b-2027-08-30-49009b"
+    ],
+    "b-b14cbf": [
+      "b-2027-09-08-b14cbf"
+    ],
+    "b-c402f0": [
+      "b-2027-09-17-c402f0"
+    ],
+    "b-ef9c7c": [
+      "b-2027-10-04-ef9c7c"
+    ],
+    "b-f04408": [
+      "b-2027-10-18-f04408"
+    ],
+    "b-abd7fb": [
+      "b-2027-10-29-abd7fb"
+    ],
+    "b-b79ee6": [
+      "b-2027-11-09-b79ee6"
+    ],
+    "b-jp-3421": [
+      "b-2027-12-21-4c94d5"
+    ],
+    "b-jp-3439": [
+      "b-2027-12-31-e08185"
+    ],
+    "b-jp-3440": [
+      "b-2027-12-31-ed87b2"
+    ],
+    "b-jp-3457": [
+      "b-2028-01-07-cb3de5"
+    ],
+    "b-jp-3468": [
+      "b-2028-01-19-732548"
+    ],
+    "b-jp-3470": [
+      "b-2028-01-20-5cfc9c"
+    ],
+    "b-jp-3490": [
+      "b-2028-02-01-85beab"
+    ],
+    "b-jp-3508": [
+      "b-2028-02-14-5d9ac0"
+    ],
+    "b-jp-3507": [
+      "b-2028-02-21-c8ac7e"
+    ],
+    "b-jp-3536": [
+      "b-2028-02-29-d83d79"
+    ],
+    "b-jp-3547": [
+      "b-2028-03-06-6b65a3"
+    ],
+    "b-jp-3561": [
+      "b-2028-03-20-47c33e"
+    ],
+    "b-jp-3569": [
+      "b-2028-03-21-9a0700"
+    ]
+  },
+  "income": {
+    "training-pass-2025-06": [
+      "training-pass-2025-06-14"
+    ],
+    "training-pass-2025-07": [
+      "training-pass-2025-07-14"
+    ],
+    "training-pass-2025-08": [
+      "training-pass-2025-08-13"
+    ],
+    "training-pass-2025-09": [
+      "training-pass-2025-09-12"
+    ],
+    "training-pass-2025-10": [
+      "training-pass-2025-10-15"
+    ],
+    "training-pass-2025-11": [
+      "training-pass-2025-11-13"
+    ],
+    "training-pass-2025-12": [
+      "training-pass-2025-12-12"
+    ],
+    "training-pass-2026-01": [
+      "training-pass-2026-01-13"
+    ],
+    "training-pass-2026-02": [
+      "training-pass-2026-02-13"
+    ],
+    "training-pass-2026-03": [
+      "training-pass-2026-03-15"
+    ],
+    "training-pass-2026-04": [
+      "training-pass-2026-04-14"
+    ],
+    "training-pass-2026-05": [
+      "training-pass-2026-05-15"
+    ],
+    "training-pass-2026-06": [
+      "training-pass-2026-06-15"
+    ],
+    "training-pass-2026-07": [
+      "training-pass-2026-07-15"
+    ],
+    "training-pass-2026-08": [
+      "training-pass-2026-08-13"
+    ],
+    "training-pass-2026-09": [
+      "training-pass-2026-09-15"
+    ],
+    "training-pass-2026-10": [
+      "training-pass-2026-10-15"
+    ],
+    "training-pass-2026-11": [
+      "training-pass-2026-11-13"
+    ],
+    "training-pass-2026-12": [
+      "training-pass-2026-12-15"
+    ],
+    "training-pass-2027-01": [
+      "training-pass-2027-01-15"
+    ],
+    "training-pass-2027-02": [
+      "training-pass-2027-02-13"
+    ],
+    "training-pass-2027-03": [
+      "training-pass-2027-03-15"
+    ],
+    "training-pass-2027-04": [
+      "training-pass-2027-04-15"
+    ],
+    "training-pass-2027-05": [
+      "training-pass-2027-05-15"
+    ],
+    "training-pass-2027-06": [
+      "training-pass-2027-06-15"
+    ],
+    "training-pass-2027-07": [
+      "training-pass-2027-07-15"
+    ],
+    "training-pass-2027-08": [
+      "training-pass-2027-08-15"
+    ],
+    "training-pass-2027-09": [
+      "training-pass-2027-09-15"
+    ],
+    "training-pass-2027-10": [
+      "training-pass-2027-10-15"
+    ],
+    "training-pass-2027-11": [
+      "training-pass-2027-11-15"
+    ],
+    "training-pass-2027-12": [
+      "training-pass-2027-12-15"
+    ],
+    "training-pass-2028-01": [
+      "training-pass-2028-01-15"
+    ],
+    "training-pass-2028-02": [
+      "training-pass-2028-02-15"
+    ],
+    "training-pass-2028-03": [
+      "training-pass-2028-03-15"
+    ],
+    "training-pass-2028-04": [
+      "training-pass-2028-04-15"
+    ],
+    "training-pass-2028-05": [
+      "training-pass-2028-05-15"
+    ],
+    "training-pass-2028-06": [
+      "training-pass-2028-06-15"
+    ],
+    "training-pass-2028-07": [
+      "training-pass-2028-07-15"
+    ],
+    "training-pass-2028-08": [
+      "training-pass-2028-08-15"
+    ],
+    "training-pass-2028-09": [
+      "training-pass-2028-09-15"
+    ],
+    "training-pass-2028-10": [
+      "training-pass-2028-10-15"
+    ],
+    "training-pass-2028-11": [
+      "training-pass-2028-11-15"
+    ],
+    "training-pass-2028-12": [
+      "training-pass-2028-12-15"
+    ],
+    "training-pass-2029-01": [
+      "training-pass-2029-01-15"
+    ],
+    "training-pass-2029-02": [
+      "training-pass-2029-02-15"
+    ],
+    "training-pass-2029-03": [
+      "training-pass-2029-03-15"
+    ],
+    "training-pass-2029-04": [
+      "training-pass-2029-04-15"
+    ],
+    "training-pass-2029-05": [
+      "training-pass-2029-05-15"
+    ],
+    "training-pass-2029-06": [
+      "training-pass-2029-06-15"
+    ],
+    "training-pass-2029-07": [
+      "training-pass-2029-07-15"
+    ],
+    "training-pass-2029-08": [
+      "training-pass-2029-08-15"
+    ],
+    "training-pass-2029-09": [
+      "training-pass-2029-09-15"
+    ],
+    "training-pass-2029-10": [
+      "training-pass-2029-10-15"
+    ],
+    "training-pass-2029-11": [
+      "training-pass-2029-11-15"
+    ],
+    "training-pass-2029-12": [
+      "training-pass-2029-12-15"
+    ],
+    "training-pass-2030-01": [
+      "training-pass-2030-01-15"
+    ],
+    "training-pass-2030-02": [
+      "training-pass-2030-02-15"
+    ],
+    "training-pass-2030-03": [
+      "training-pass-2030-03-15"
+    ],
+    "training-pass-2030-04": [
+      "training-pass-2030-04-15"
+    ],
+    "training-pass-2030-05": [
+      "training-pass-2030-05-15"
+    ],
+    "training-pass-2030-06": [
+      "training-pass-2030-06-15"
+    ],
+    "training-pass-2030-07": [
+      "training-pass-2030-07-15"
+    ],
+    "training-pass-2030-08": [
+      "training-pass-2030-08-15"
+    ],
+    "training-pass-2030-09": [
+      "training-pass-2030-09-15"
+    ],
+    "training-pass-2030-10": [
+      "training-pass-2030-10-15"
+    ]
+  }
+}

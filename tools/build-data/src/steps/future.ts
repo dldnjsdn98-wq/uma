@@ -6,7 +6,6 @@
  * - banners: 시트 마지막 픽업 이후의 일본 픽업 공지는 예상 픽업으로 덧붙인다.
  * - 한국 공지(sources/future/kr-notices.json): 확정된 수입원·픽업의 krDate와 한국 일정을 먼저 반영한다.
  */
-import crypto from 'node:crypto';
 import type {
   Card,
   FutureBanner,
@@ -23,6 +22,7 @@ import type {
 import { makeKrEstimator } from '@uma/data/server-date';
 import { mapCards, noticesToEvents, type CardName, type NewsNotice } from '../future/news';
 import { applyKrNotices, type KrNoticesFile } from '../future/kr-notices';
+import { cmpStr } from '../util';
 
 /** 수입원 카테고리 → 이벤트 종류(이벤트 미래시에 함께 보이는 것) */
 const EVENT_OF: Partial<Record<IncomeCategory, FutureEventKind>> = {
@@ -138,7 +138,7 @@ export function buildFuture(
     } else merged.push(inc);
   }
   const krOf = (e: FutureEvent) => e.dates.krDate ?? e.dates.krEstimated ?? '';
-  merged.sort((a, b) => krOf(a).localeCompare(krOf(b)) || a.id.localeCompare(b.id));
+  merged.sort((a, b) => cmpStr(krOf(a), krOf(b)) || cmpStr(a.id, b.id));
 
   // ③ 시트 이후 픽업: 일본 픽업 공지(대상 카드가 매핑된 것)
   const lastSheet = src.banners.items.reduce((m, b) => (krStart(b) > m ? krStart(b) : m), '');
@@ -152,7 +152,8 @@ export function buildFuture(
     const supportIds = mapped.filter((c) => c.kind === 'support').map((c) => c.id);
     if (!cardIds.length && !supportIds.length) continue;
     extra.push({
-      id: `b-${ev.dates.krEstimated}-${crypto.createHash('sha1').update(ev.id).digest('hex').slice(0, 6)}`,
+      // 일본 공지 id 기반(추정일을 넣지 않는다)
+      id: `b-${ev.id}`,
       name: mapped.map((c) => c.ko).join(', '),
       kind: cardIds.length && supportIds.length ? 'both' : supportIds.length ? 'support' : 'chara',
       dates: ev.dates,
@@ -171,7 +172,7 @@ export function buildFuture(
       ? { ...src.banners.meta, sources: [...src.banners.meta.sources, ...src.news.meta.sources] }
       : src.banners.meta,
     items: [...src.banners.items, ...extra].sort(
-      (a, b) => krStart(a).localeCompare(krStart(b)) || a.id.localeCompare(b.id),
+      (a, b) => cmpStr(krStart(a), krStart(b)) || cmpStr(a.id, b.id),
     ),
   };
   const events: FutureEventsFile = {
@@ -194,4 +195,35 @@ function krStart(b: FutureBanner): string {
 
 function addDays(date: string, days: number): string {
   return new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** 고정 별칭 표(sources/future/id-aliases.json): 새 id → 옛 id 목록 */
+export interface FutureIdAliases {
+  banners: Record<string, string[]>;
+  income: Record<string, string[]>;
+}
+
+/**
+ * 별칭 표의 옛 id를 prevIds로 붙인다. 옛 id가 지금 쓰는 id와 겹치면 실패(계획이 엉뚱한 픽업으로 옮겨진다).
+ * 표에는 있는데 산출물에 없는 새 id(시트에서 빠진 항목)는 경고만 한다.
+ */
+export function attachPrevIds<T extends { id: string; prevIds?: string[] }>(
+  items: T[],
+  aliases: Record<string, string[]>,
+  label: string,
+  warnings: string[],
+): T[] {
+  const live = new Set(items.map((i) => i.id));
+  if (live.size !== items.length) throw new Error(`${label}: id 중복`);
+  const missing: string[] = [];
+  for (const [id, prev] of Object.entries(aliases)) {
+    for (const p of prev)
+      if (live.has(p) && p !== id) throw new Error(`${label}: 옛 id ${p}가 지금 id와 겹침`);
+    if (!live.has(id)) missing.push(id);
+  }
+  if (missing.length)
+    warnings.push(
+      `${label}: 별칭 표에 있지만 산출물에 없는 id ${missing.length}건: ${missing.join(', ')}`,
+    );
+  return items.map((i) => (aliases[i.id]?.length ? { ...i, prevIds: [...aliases[i.id]!] } : i));
 }

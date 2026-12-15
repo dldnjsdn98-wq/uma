@@ -8,6 +8,7 @@
  * 5. 보정 표(sources/future/banner-targets.json)가 있으면 그것이 우선
  */
 import type { SupportType } from '@uma/schema/data';
+import { cmpStr } from '../util';
 
 export interface MapCandidate {
   id: string;
@@ -183,7 +184,7 @@ export function mapBannerTargets(
       pairs.push({ i, c, score: nameScore(p.core, c.name) });
     }
   });
-  pairs.sort((a, b) => b.score - a.score || a.c.id.localeCompare(b.c.id));
+  pairs.sort((a, b) => b.score - a.score || cmpStr(a.c.id, b.c.id));
   const done = new Set<number>();
   for (const { i, c, score } of pairs) {
     if (score < MIN_SCORE || done.has(i) || used.has(c.id)) continue;

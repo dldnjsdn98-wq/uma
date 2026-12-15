@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { SOURCES, TOOL_ROOT } from '../paths';
-import { stringify } from '../util';
+import { cmpStr, stringify } from '../util';
 import { politeJson } from '../collect/http';
 import { classifyNotice, htmlToText, type NewsNotice } from './news';
 
@@ -103,7 +103,7 @@ export async function collectFutureNews(opts: {
       text: htmlToText(d.message).slice(0, TEXT_LIMIT),
     });
   }
-  notices.sort((a, b) => a.postAt.localeCompare(b.postAt) || a.id - b.id);
+  notices.sort((a, b) => cmpStr(a.postAt, b.postAt) || a.id - b.id);
   fs.mkdirSync(out, { recursive: true });
   const file = path.join(out, 'news-notices.json');
   fs.writeFileSync(

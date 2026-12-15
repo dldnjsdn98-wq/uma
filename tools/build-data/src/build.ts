@@ -30,7 +30,7 @@ import { UTOOLS_MARGINS_DIR, type UtoolsMarginsSource } from './collect/utools-m
 import { UTOOLS_BASE } from './collect/utools-parse';
 import { fitKrJpOffset } from './steps/offset';
 import { applyOverrides } from './steps/overrides';
-import { buildFuture, cardNames } from './steps/future';
+import { attachPrevIds, buildFuture, cardNames, type FutureIdAliases } from './steps/future';
 import { mapSheetBanners, type MapCandidate } from './future/banner-map';
 import { parseBannerName } from './future/sheet';
 import { KrNoticesFile } from './future/kr-notices';
@@ -106,6 +106,7 @@ export function buildAll(today: string = todayKst()): {
           .join('\n')}`,
       );
     }
+    if (files.some((f) => f.path === rel)) throw new Error(`산출 경로 중복: ${rel}`);
     const v = value as any;
     files.push({
       path: rel,
@@ -596,6 +597,13 @@ export function buildAll(today: string = todayKst()): {
     model,
     cardNames(cat.cards, cat.supports),
   );
+  // 날짜 없는 id로 바꾸기 전 id(고정 표) → prevIds. 저장된 뽑기 계획·숨김을 옮길 때 쓴다
+  const aliases = (futureSrc('id-aliases.json') as FutureIdAliases | null) ?? {
+    banners: {},
+    income: {},
+  };
+  fut.income.items = attachPrevIds(fut.income.items, aliases.income, '미래시 수입원', warnings);
+  fut.banners.items = attachPrevIds(fut.banners.items, aliases.banners, '미래시 픽업', warnings);
   emit('future/income.json', S.FutureIncomeFile, fut.income);
   emit('future/banners.json', S.FutureBannersFile, fut.banners, { pretty: true });
   emit('future/events.json', S.FutureEventsFile, fut.events, { pretty: true });

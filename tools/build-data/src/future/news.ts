@@ -3,6 +3,7 @@
  * 입력은 수집 도구(collect-news.ts)가 저장한 공지 원문(sources/future/news-notices.json).
  */
 import type { FutureEvent, FutureEventKind } from '@uma/schema/data';
+import { cmpStr } from '../util';
 
 /** 저장하는 공지 한 건(공식 API 응답에서 필요한 필드만, 본문은 태그를 걷어 낸 텍스트) */
 export interface NewsNotice {
@@ -184,7 +185,7 @@ export function noticesToEvents(
   opts: { checkedAt: string; cards?: readonly CardName[] },
 ): FutureEvent[] {
   const out = new Map<string, FutureEvent>();
-  const sorted = [...notices].sort((a, b) => a.postAt.localeCompare(b.postAt) || a.id - b.id);
+  const sorted = [...notices].sort((a, b) => cmpStr(a.postAt, b.postAt) || a.id - b.id);
   for (const n of sorted) {
     const kind = classifyNotice(n);
     if (!kind) continue;
@@ -226,8 +227,7 @@ export function noticesToEvents(
     if (!isDuplicate(out, event)) out.set(event.id, event);
   }
   return [...out.values()].sort(
-    (a, b) =>
-      (a.dates.jpDate ?? '').localeCompare(b.dates.jpDate ?? '') || a.id.localeCompare(b.id),
+    (a, b) => cmpStr(a.dates.jpDate ?? '', b.dates.jpDate ?? '') || cmpStr(a.id, b.id),
   );
 }
 

@@ -139,6 +139,8 @@ export const IncomeItem = z
     condition: PurchaseCondition.optional(),
     sources: z.array(SourceRef).optional(),
     note: z.string().optional(),
+    /** 예전 id(날짜가 들어 있던 id 등). 저장된 계획·숨김을 새 id로 옮길 때 쓴다 */
+    prevIds: z.array(z.string()).optional(),
   })
   .strict();
 export type IncomeItem = z.infer<typeof IncomeItem>;
@@ -236,6 +238,8 @@ export const FutureBanner = z
     targetNames: z.array(z.string()),
     note: z.string().nullable(),
     sources: z.array(SourceRef),
+    /** 예전 id(날짜가 들어 있던 id 등). 저장된 계획·숨김을 새 id로 옮길 때 쓴다 */
+    prevIds: z.array(z.string()).optional(),
   })
   .strict();
 export type FutureBanner = z.infer<typeof FutureBanner>;
