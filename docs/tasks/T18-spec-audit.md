@@ -149,7 +149,7 @@
 | TRN-07 | 안드로이드 | apps/android(OverlayController, bubble), 설정 > 폰 | ⏳ | 자동 접힘(시간)·알림 방식(자동 펼침/배지만/진동) 설정 추가(T19 후속). 실기기 대기 |
 | TRN-08 | 기믹 시점 공략 표시 | training/Gimmicks·state gimmickNow, guides scenarioGimmicks | ⏳ | 턴 기준 구현(T15): 덱 시나리오 + HUD 턴, 패널·오버레이·버블 카드, 숨긴 선택 제외. 화면 기준은 fixture 대기. 기본 기믹 데이터는 출처 대기 |
 | TRN-09 | 덱 카드·인자별 스킬 보기 | training/DeckSkills·Overlay, domain/training deck-skills, planner selector parentIndividuals | ⏳ | 덱 줄(육성마·서포트·부모)·칸별 스킬(힌트 Lv·획득 체크·목표 등급)·부모 인자 연결(인자 평가 개체 선택·가계도 연결, 자동 추정 없음) 구현(T15). 습득 화면의 '획득' 인식은 실기기 프레임 대기 |
-| TRN-10 | 처음 보는 이벤트 기록 | — | ⛔ | 2026-12-15 사용자 결정으로 추가(T15 배정). 공개 출처에 없는 시나리오·친구/그룹 이벤트를 기기에 기록 |
+| TRN-10 | 처음 보는 이벤트 기록 | training/MyEvents·store training.myEvents, domain/training my-events | ⏳ | 앱 창 저장·대조(데이터 → 내 기록)·'내 기록'·'데이터에 있음'·목록(검색·고치기·삭제)·백업 구현(T15). 버블 [이 이벤트 저장]은 오버레이→앱 길(계약 변경) 결정 대기 |
 
 ## 화면에 일본어 원문·숫자 id가 보이는 곳
 
