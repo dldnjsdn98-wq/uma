@@ -70,12 +70,12 @@
 | 공개 이름 | 형태 | 설명 | 상태 |
 |---|---|---|---|
 | `defineStore(def)` | `=> StoreDefinition<T>` | single(기본값)·keyed store 정의, 마이그레이션 체인 검사 | 구현 |
-| `createStorage(backend)` | `=> Storage` | `register(defs)`(마이그레이션 실행), `single(def)`, `keyed(def)`, `dump`, `prepareRestore`·`commitRestore`·`restore`, `subscribe` | 구현 |
+| `createStorage(backend)` | `=> Storage` | `register(defs)`(마이그레이션 실행), `single(def)`, `keyed(def)`, `dump`(형식이 깨진 항목은 뺌), `prepareRestore`(키 검사: 문자열·중복 없음·single은 `''`만. keyed store의 형식이 틀린 항목은 건너뛰고 `skipped`로 셈)·`commitRestore`·`commitRestoreMany(list)`(한 트랜잭션)·`restore`, `snapshot()`·`restoreSnapshot(s)`(등록된 모든 store, 백업 복원 되돌리기용), `subscribe` | 구현 |
 | `SingleStore<T>` / `KeyedStore<T>` | `{ get, set, update, reset, subscribe }` / `{ get, put, delete, list, clear, subscribe }` | store별 접근(소유 기능만 쓰기) | 구현 |
-| `createIdbBackend(name?)`, `createMemoryBackend()` | `=> StorageBackend` | IndexedDB(고정 구조) / 테스트용 | 구현 |
+| `createIdbBackend(name?)`, `createMemoryBackend()` | `=> StorageBackend` | IndexedDB(고정 구조) / 테스트용. `replaceAll`·`replaceMany(items)`(여러 store를 한 트랜잭션)·`migrate`는 원자적: 키가 잘못되거나 쓰기·변환이 실패하면 트랜잭션을 되돌린다. `assertEntryKeys(store, entries)` | 구현 |
 | `migrateValue(def, value, from)`, `StoreVersionError` | | 버전 올리기(순수), 더 새 버전 거부 | 구현 |
 | `storeBackupSlice(storage, { id, title, stores })` | `=> BackupSlice` | media 없는 기능의 기본 백업 | 구현 |
-| `collectBackup(slices, { only? })` / `restoreBackup(slices, backup, { only? })` | `=> { manifest, payloads }` / `=> { restored, unknown }` | 기능별 BackupSlice 수집·분배(검증 후 교체) | 구현 |
+| `collectBackup(slices, { only? })` / `restoreBackup(slices, backup, { only?, storage? })` | `=> { manifest, payloads }` / `=> { restored, unknown }` | 기능별 BackupSlice 수집·분배(검증 후 교체). `storage`를 주면 가져오기 전 저장소 전체를 떠 두고, 어느 slice든 교체 중 실패하면 그 상태로 되돌린다(`BackupError`) | 구현 |
 | `exportBackup(slices, { only?, app?, now?, fileNamePrefix? })` / `importBackup(slices, file, { only? })` | `=> { blob, fileName, manifest }` / `=> RestoreReport` | 위 수집기 + ZIP 묶기·풀기 | 구현 |
 | `packBackup(collected)` / `unpackBackup(file)`, `backupFileName(manifest, opts)`, `isSafeMediaPath(p)`, `BACKUP_LIMITS` | | ZIP 단계별(화면에서 확인을 받을 때 unpack → restoreBackup) | 구현 |
 | `mediaOf(storage)` → `MediaStore` | `{ put(blob, { owner?, id?, createdAt? }) => MediaInfo, get(id), thumb(id), info(id), list(), retain(id, owner), release(id, owner) => removed, releaseOwners(prefix), gc(), subscribe }` | 사진 원본·썸네일(WebP)·정보, 소유자 참조(`'<기능>:<항목>'`, 멱등). 모두 놓으면 삭제. `createMediaStore(storage, { codec })`(테스트 주입), `MediaInfo`, `MediaError`, `thumbDimensions`, `MEDIA_STORES` | 구현(T10) |
