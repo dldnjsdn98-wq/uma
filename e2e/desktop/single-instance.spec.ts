@@ -77,7 +77,7 @@ test('메인 창을 닫으면 클릭 통과 오버레이도 닫히고 앱이 끝
   const app = await electron.launch({ executablePath: electronPath, args, env });
   const win = await app.firstWindow();
   await win.waitForLoadState('domcontentloaded');
-  expect(await win.evaluate(() => window.umaDesktop!.overlay.open('training', true))).toBe(true);
+  expect(await win.evaluate(() => window.umaDesktop!.overlay!.open('training', true))).toBe(true);
   await expect
     .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length))
     .toBe(2);
