@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { hintCost } from '../budget/index.ts';
 import type { TrainingEvent, TrainingEventsCommonFile, TrainingEventsFile } from '@uma/schema/data';
 import {
   buildEventIndex,
   buildSkillDictionary,
-  discountedCost,
   entryFromRecognition,
   hintRows,
   hintsForBudget,
@@ -11,8 +11,24 @@ import {
   matchEventTitle,
   parseHintText,
   parseMood,
+  HINT_REPEAT_MS,
+  isNewRun,
+  buildMyEventIndex,
+  draftMyEvent,
+  myEventFromDraft,
+  myEventsInData,
+  searchMyEvents,
+  type MyEvent,
+  supportSkillRows,
+  traineeSkillRows,
+  parentSkillRows,
+  parentSkillFactors,
+  skillRowsSummary,
+  buildTitleLookup,
   parseNumber,
   parseTrainingDate,
+  resolveScenario,
+  scenarioOptions,
   reduce,
   remainingEvents,
   replay,
@@ -167,6 +183,12 @@ describe('글자 해석', () => {
     expect(parseMood('절부조')).toBe('worst');
     expect(parseMood('부조')).toBe('bad');
     expect(parseMood('보 통')).toBe('normal');
+    // 한국 서버 표기(실기기: 최상)
+    expect(parseMood('최상')).toBe('best');
+    expect(parseMood('좋음')).toBe('good');
+    expect(parseMood('양호')).toBe('good');
+    expect(parseMood('나쁨')).toBe('bad');
+    expect(parseMood('최악')).toBe('worst');
     expect(parseMood('')).toBeNull();
   });
   it('힌트 문구', () => {
@@ -209,12 +231,12 @@ describe('대조표', () => {
     expect(skills.match('외장 탕크')!.skill.id).toBe('200762');
     expect(skills.match('없는 스킬 이름입니다')).toBeNull();
   });
-  it('힌트 할인 비용', () => {
-    expect(discountedCost(180, 0)).toBe(180);
-    expect(discountedCost(180, 1)).toBe(162);
-    expect(discountedCost(200, 5)).toBe(120);
-    expect(discountedCost(200, 9)).toBe(120);
-    expect(discountedCost(null, 3)).toBeNull();
+  it('힌트 할인 비용은 domain/budget 한 곳(내림)', () => {
+    expect(hintCost(180, 0)).toBe(180);
+    expect(hintCost(180, 1)).toBe(162);
+    expect(hintCost(200, 5)).toBe(120);
+    expect(hintCost(170, 4)).toBe(110); // 170 × 0.65 = 110.5 → 내림
+    expect(hintCost(null, 3)).toBeNull();
   });
   it('선택지 요약: 범위와 분기', () => {
     const [a, b] = SUPPORT_A.items[0]!.choices.map(summarizeChoice);
@@ -278,6 +300,27 @@ describe('세션 상태(이벤트 소싱)', () => {
     expect(s.hints['200762']!.hintLv).toBe(3);
     expect(hintRows(s, skills)[0]).toMatchObject({ name: '외장 탱크', cost: 126, baseCost: 180 });
     expect(hintsForBudget(s)).toEqual([{ skillId: '200762', hintLv: 3 }]);
+  });
+
+  it('힌트: 같은 결과 창을 두 번 읽은 것(원문이 조금 달라 key가 다름)은 한 번만 더한다', () => {
+    // 실기기 APK 107: 「선입 견제」 +1 한 번이 conf 1.00·0.75로 두 번 들어와 Lv 2가 됐다
+    const s = replay(
+      [
+        E('e5:1', { kind: 'hint', text: '힌트 Lv UP: 외장 탱크 +1' }, 1000),
+        E('e5:2', { kind: 'hint', text: '힌트 Lv UP: 외장 탕크 +1' }, 2500),
+      ],
+      ctx,
+    );
+    expect(s.hints['200762']!.hintLv).toBe(1);
+    // 턴이 바뀌었거나 오래 지났으면 따로 센다
+    const t = replay(
+      [
+        E('e5:1', { kind: 'hint', text: '힌트 Lv UP: 외장 탱크 +1' }, 1000),
+        E('e9:1', { kind: 'hint', text: '힌트 Lv UP: 외장 탱크 +1' }, 1000 + HINT_REPEAT_MS + 1),
+      ],
+      ctx,
+    );
+    expect(t.hints['200762']!.hintLv).toBe(2);
   });
 
   it('대조 못 한 이벤트·힌트는 확인 필요로 남는다', () => {
@@ -599,5 +642,376 @@ describe('시기 추정', () => {
     expect(parseTrainingDate('주니어급 14월 후반')).toBeNull();
     // 해가 바뀌면 추정하지 않는다
     expect(parseTrainingDate('주니어급 14월 전반', 24)).toBeNull();
+  });
+});
+
+describe('힌트 표 필요 Pt = 구입장 계산(상위 단계는 하위 합산)', () => {
+  const tiers = {
+    byId: (id: string) =>
+      ({
+        '200331': { id: '200331', name: '코너 회복◎', cost: 200 },
+        '200332': { id: '200332', name: '코너 회복○', cost: 200 },
+        '200762': { id: '200762', name: '외장 탱크', cost: 180 },
+      })[id],
+    family: (id: string) => (id.startsWith('20033') ? ['200331', '200332'] : [id]),
+    lower: (id: string) => (id === '200331' ? ['200332'] : []),
+  };
+  const hints = (lvs: Record<string, number>) =>
+    replay(
+      Object.entries(lvs).map(([skillId, hintLv], i) =>
+        E(`m${i}`, { kind: 'set-hint', skillId, hintLv }),
+      ),
+      ctx,
+    );
+  it('◎만 힌트: 하위 ○는 Lv0으로 더한다', () => {
+    const r = hintRows(hints({ '200331': 2 }), skills, { tiers });
+    expect(r[0]!.cost).toBe(160 + 200);
+  });
+  it('하위 ○도 힌트가 있으면 그 Lv, 습득했으면 빼고, 상태 할인은 같이', () => {
+    const s = hints({ '200331': 2, '200332': 3 });
+    expect(hintRows(s, skills, { tiers }).find((x) => x.skillId === '200331')!.cost).toBe(
+      160 + 140,
+    );
+    expect(
+      hintRows(s, skills, { tiers, owned: ['200332'] }).find((x) => x.skillId === '200331')!.cost,
+    ).toBe(160);
+    expect(hintRows(hints({ '200762': 1 }), skills, { tiers, discount: 10 })[0]!.cost).toBe(144);
+  });
+  it('계열 사전이 없으면 힌트 할인만', () => {
+    expect(hintRows(hints({ '200331': 2 }), skills)[0]!.cost).toBe(160);
+  });
+});
+
+describe('육성 시나리오(출시 규칙·저장값 호환)', () => {
+  const d = (krDate: string | null, krEstimated: string | null = null) => ({
+    krDate,
+    krEstimated,
+    jpDate: null,
+  });
+  const sc = (
+    id: string,
+    nameKo: string,
+    order: number,
+    dates: ReturnType<typeof d>,
+    aliases: string[] = [],
+  ) => ({
+    id,
+    nameKo,
+    aliases,
+    order,
+    dates,
+    evidence: ['x'],
+  });
+  const items = [
+    sc('ura', 'URA', 1, d('2022-06-20'), ['URA 파이널즈']),
+    sc('larc', '개선문', 6, d(null, '2024-12-11'), ["프로젝트 L'Arc"]),
+    sc('mujinto', '무인도', 11, d('2026-10-16')),
+    sc('onsen', '온천', 12, d(null, '2027-02-17')),
+  ];
+  it('id·이름·별칭으로 읽는다(공백·기호 무시)', () => {
+    expect(resolveScenario('URA 파이널즈', items)?.id).toBe('ura');
+    expect(resolveScenario("프로젝트 L'Arc", items)?.id).toBe('larc');
+    expect(resolveScenario('프로젝트L Arc', items)?.id).toBe('larc');
+    expect(resolveScenario('mujinto', items)?.nameKo).toBe('무인도');
+    expect(resolveScenario('없음', items)).toBeNull();
+    expect(resolveScenario(null, items)).toBeNull();
+  });
+  it('출시된 것만 최신이 위, 예상일 + 7일이면 저절로, 미출시 포함이면 전부, 저장값은 남긴다', () => {
+    const ids = (o: Parameters<typeof scenarioOptions>[1]) =>
+      scenarioOptions(items, o).map((s) => s.id);
+    expect(ids({ includeUpcoming: false, today: '2026-12-12' })).toEqual([
+      'mujinto',
+      'larc',
+      'ura',
+    ]);
+    expect(ids({ includeUpcoming: false, today: '2027-02-24' })[0]).toBe('onsen');
+    expect(ids({ includeUpcoming: true, today: '2026-12-12' })).toHaveLength(4);
+    expect(ids({ includeUpcoming: false, today: '2026-12-12', current: 'onsen' })[0]).toBe('onsen');
+  });
+});
+
+describe('실기기 HUD·힌트 문구(APK 106 확인 결과)', () => {
+  it('"주니어급 데뷔 이전": 남은 턴(데뷔전까지)으로 턴을 정한다', () => {
+    expect(parseTrainingDate('주니어급 데뷔 이전', null, 11)).toMatchObject({ year: 1, turn: 1 });
+    expect(parseTrainingDate('주니어급 데뷔이전', null, 8)!.turn).toBe(4);
+    expect(parseTrainingDate('주니어급 데뷔 이전', 3, null)!.turn).toBe(3);
+    expect(parseTrainingDate('주니어급 데뷔 이전', null, null)).toBeNull();
+  });
+  it('시기를 못 읽어도 스탯은 남는다(패널이 "아직 HUD를 읽지 못했어요"로 남지 않게)', () => {
+    const s = replay(
+      [hud('h', '???', [116, 126, 112, 83, 133], { skillPt: 180, turnsLeft: 11 })],
+      ctx,
+    );
+    expect(s.turns).toHaveLength(1);
+    expect(s.turns[0]).toMatchObject({ turn: 0, stats: [116, 126, 112, 83, 133], skillPt: 180 });
+    // 나중에 시기를 읽으면 그 턴이 최신
+    const s2 = replay(
+      [
+        hud('a', '???', [116, 126, 112, 83, 133]),
+        hud('b', '주니어급 데뷔 이전', [120, 126, 112, 83, 133], { turnsLeft: 10 }),
+      ],
+      ctx,
+    );
+    expect(s2.turns.at(-1)!.turn).toBe(2);
+  });
+  it('"힌트 Lv UP: 이름 +n" 문구', () => {
+    expect(parseHintText('힌트 Lv UP: 확실한 발걸음 +1')).toEqual({
+      name: '확실한 발걸음',
+      delta: 1,
+    });
+    expect(parseHintText('힌트 LvUP 코너 회복○ +2')).toEqual({ name: '코너 회복○', delta: 2 });
+    expect(parseHintText('힌트 Lv UP:')).toBeNull();
+  });
+});
+
+describe('buildTitleLookup', () => {
+  const t = (
+    id: string,
+    nameKo: string,
+    ownerId: string,
+    owner: 'support' | 'chara' = 'support',
+  ) => ({
+    id,
+    nameKo,
+    owner,
+    ownerId,
+  });
+  it('가장 비슷한 제목의 주인, 흔한 제목(주인 4명 이상)은 고르지 않는다', () => {
+    const lookup = buildTitleLookup([
+      t('a', '모퉁이에선 조심할게요!', '30001'),
+      t('b', '새해의 포부', '100101', 'chara'),
+      t('c', '새해의 포부', '100201', 'chara'),
+      t('d', '새해의 포부', '100301', 'chara'),
+      t('e', '새해의 포부', '100401', 'chara'),
+    ]);
+    expect(lookup('모퉁이에선 조심할게요')).toEqual([{ kind: 'support', id: '30001' }]);
+    expect(lookup('새해의 포부')).toEqual([]);
+    expect(lookup('전혀 다른 글자들')).toEqual([]);
+  });
+});
+
+describe('isNewRun(새 육성 감지)', () => {
+  const body = (dateText: string, stats: (number | null)[], turnsLeft: number | null = null) => ({
+    kind: 'hud' as const,
+    dateText,
+    stats,
+    skillPt: null,
+    moodText: null,
+    energy: null,
+    turnsLeft,
+  });
+  const prev = replay(
+    [hud('h1', '주니어급 4월 후반', [140, 141, 121, 83, 143], { turnsLeft: 4 })],
+    ctx,
+  );
+
+  it('데뷔 이전으로 턴이 되돌아가면 새 육성(실기기 APK 108)', () => {
+    expect(isNewRun(prev, body('주니어급 데뷔 이전', [90, 80, 85, 70, 80], 11))).toBe(true);
+  });
+
+  it('근거 하나로는 아니다: 스탯 합만 줄거나, 턴만 되돌아가면(실기기 APK 109 가짜 new-run)', () => {
+    expect(isNewRun(prev, body('', [90, 80, 85, 70, 80]))).toBe(false);
+    expect(isNewRun(prev, body('', [140, 141, 1, 83, 143]))).toBe(false);
+    expect(isNewRun(prev, body('주니어급 데뷔 이전', [140, 141, 121, 83, 143], 11))).toBe(false);
+  });
+
+  it('트레이닝 화면의 남은 턴 0은 턴을 정하지 않는다(턴 12로 뛰지 않음)', () => {
+    expect(parseTrainingDate('주니어급 데뷔 이전', null, 0)).toBeNull();
+    expect(parseTrainingDate('주니어급 데뷔 이전', 5, 0)?.turn).toBe(5);
+  });
+
+  it('같은 육성의 다음 턴·기록이 없을 때는 아니다', () => {
+    expect(isNewRun(prev, body('주니어급 5월 전반', [142, 141, 125, 83, 143]))).toBe(false);
+    expect(isNewRun(replay([], ctx), body('주니어급 데뷔 이전', [90, 80, 85, 70, 80], 11))).toBe(
+      false,
+    );
+  });
+});
+
+describe('스탯 자릿수 잃은 OCR', () => {
+  it('직전 값의 60% 아래로 떨어진 스탯은 버리고 앞 값을 둔다(실기기: 파워 113 → 1)', () => {
+    const s = replay(
+      [
+        hud('h1', '주니어급 7월 전반', [134, 141, 113, 83, 133]),
+        hud('h2', '주니어급 7월 후반', [140, 141, 1, 83, 143]),
+      ],
+      ctx,
+    );
+    expect(s.turns.at(-1)!.stats).toEqual([140, 141, 113, 83, 143]);
+    expect(s.turns[0]!.stats[2]).toBe(113);
+  });
+});
+
+describe('스킬 Pt 오독', () => {
+  it('직전 값의 절반 아래는 한 번은 오독(직전 값), 다음 HUD에서도 같으면 받아들인다', () => {
+    const one = replay(
+      [
+        hud('h1', '주니어급 7월 전반', [100, 100, 100, 100, 100], { skillPt: 190 }),
+        hud('h2', '주니어급 7월 후반', [100, 100, 100, 100, 100], { skillPt: 6 }),
+      ],
+      ctx,
+    );
+    expect(one.turns.at(-1)!.skillPt).toBe(190);
+    const twice = replay(
+      [
+        hud('h1', '주니어급 7월 전반', [100, 100, 100, 100, 100], { skillPt: 190 }),
+        hud('h2', '주니어급 7월 후반', [100, 100, 100, 100, 100], { skillPt: 40 }),
+        hud('h3', '주니어급 8월 전반', [100, 100, 100, 100, 100], { skillPt: 42 }),
+      ],
+      ctx,
+    );
+    expect(twice.turns.map((t) => t.skillPt)).toEqual([190, 190, 42]);
+  });
+});
+
+describe('덱 카드·인자별 스킬(TRN-09)', () => {
+  const s = replay(
+    [
+      E('hint:1', { kind: 'hint', text: '외장 탱크의 힌트 Lv이 올랐다!' }),
+      E('m:a', { kind: 'set-acquired', skillId: '200012', acquired: true }),
+      E('m:p', { kind: 'link-parent', slot: 1, individualId: 'ind-1' }),
+    ],
+    ctx,
+  );
+
+  it('획득 직접 체크·부모 연결이 상태에 남는다', () => {
+    expect(s.acquired['200012']).toEqual({ acquired: true, manual: true });
+    expect(s.parentLinks).toEqual([null, 'ind-1']);
+  });
+
+  it('직접 체크가 습득 화면 인식보다 우선, null이면 인식 값으로', () => {
+    const t = replay(
+      [
+        E('m:a', { kind: 'set-acquired', skillId: '200762', acquired: false }),
+        E('k1', { kind: 'skill-seen', name: '외장 탱크', hintLv: 1, cost: 144, acquired: true }),
+      ],
+      ctx,
+    );
+    expect(t.acquired['200762']).toEqual({ acquired: false, manual: true });
+    const u = replay(
+      [
+        E('m:a', { kind: 'set-acquired', skillId: '200762', acquired: false }),
+        E('m:b', { kind: 'set-acquired', skillId: '200762', acquired: null }),
+        E('k1', { kind: 'skill-seen', name: '외장 탱크', hintLv: 1, cost: 144, acquired: true }),
+      ],
+      ctx,
+    );
+    expect(u.acquired['200762']).toEqual({ acquired: true, manual: false });
+  });
+
+  it('서포트: 힌트 → 이벤트, 같은 스킬은 한 번', () => {
+    const rows = supportSkillRows(s, {
+      hintSkills: ['200762', '200332'],
+      eventSkills: ['200012', '200762'],
+    });
+    expect(rows.map((r) => [r.skillId, r.source, r.hintLv, r.acquired])).toEqual([
+      ['200762', 'hint', 1, false],
+      ['200332', 'hint', 0, false],
+      ['200012', 'event', 0, true],
+    ]);
+    expect(skillRowsSummary(rows)).toEqual({ total: 3, hinted: 1, acquired: 1 });
+  });
+
+  it('육성마: 고유 → 초기 → 각성 → 이벤트', () => {
+    const rows = traineeSkillRows(s, {
+      skills: { unique: ['100011'], innate: ['200012'], awakening: ['200332'], event: ['200012'] },
+    });
+    expect(rows.map((r) => r.source)).toEqual(['unique', 'innate', 'awakening']);
+  });
+
+  it('부모: 흰 인자만 스킬로, 별 많은 것 먼저', () => {
+    const f = parentSkillFactors(
+      [
+        { name: '스피드', stars: 3, colorCategory: 'stat' },
+        { name: '좋은 출발', stars: 1 },
+        { name: '외장 탱크', stars: 3, category: 'skill' },
+        { name: '좋은 출발', stars: 2 },
+        { name: '도쿄 레이스', stars: 2, category: 'race' },
+      ],
+      skills,
+    );
+    expect(parentSkillRows(s, f).map((r) => [r.skillId, r.stars])).toEqual([
+      ['200762', 3],
+      ['200012', 2],
+    ]);
+  });
+});
+
+describe('처음 보는 이벤트 기록(TRN-10)', () => {
+  const mine: MyEvent = {
+    id: 'my-1',
+    title: '무인도 프로젝트, 시동!',
+    choices: [
+      { label: '힘차게 간다', result: null },
+      { label: '천천히 간다', result: null },
+    ],
+    scenarioId: 'mujinto',
+    owner: { kind: 'scenario', id: null },
+    trainee: null,
+    picked: null,
+    memo: '',
+    savedAt: '2026-12-15T00:00:00Z',
+    updatedAt: '2026-12-15T00:00:00Z',
+  };
+  const my = buildMyEventIndex([mine]);
+
+  it('데이터 → 내 기록 순: 데이터에 있으면 데이터, 없으면 내 기록(확인 필요에서 빠짐)', () => {
+    const s = replay([E('e:1', { kind: 'event', title: '무인도 프로젝트 시동', choices: [] })], {
+      ...ctx,
+      myEvents: my,
+    });
+    expect(s.current).toMatchObject({ eventId: null, myEventId: 'my-1' });
+    expect(s.unresolved).toEqual([]);
+    const d = replay([E('e:1', { kind: 'event', title: '모퉁이에선 조심할게요!', choices: [] })], {
+      ...ctx,
+      myEvents: buildMyEventIndex([{ ...mine, title: '모퉁이에선 조심할게요!' }]),
+    });
+    expect(d.current).toMatchObject({ eventId: 's30001-00000001', myEventId: null });
+  });
+
+  it('사용자가 "대조 안 함"으로 고친 이벤트는 내 기록으로도 맞추지 않는다', () => {
+    const s = replay(
+      [
+        E('e:1', { kind: 'event', title: '무인도 프로젝트, 시동!', choices: [] }),
+        E('m:x', { kind: 'assign-event', target: 'e:1', eventId: null }),
+      ],
+      { ...ctx, myEvents: my },
+    );
+    expect(s.current?.myEventId).toBeNull();
+  });
+
+  it('저장 초안: 못 찾은 이벤트의 제목·선택지·이어 읽은 결과 문구, 고른 선택지에 결과를 붙인다', () => {
+    const s = replay(
+      [
+        E('deck', { kind: 'deck', deck: { trainee: '100101' } }),
+        E('e:2', { kind: 'event', title: '처음 보는 이벤트', choices: ['A', 'B'] }),
+        E('h:1', { kind: 'hint', text: '「외장 탱크」의 힌트 Lv이 1 올랐다' }),
+      ],
+      ctx,
+    );
+    const d = draftMyEvent(s, { scenarioId: 'mujinto' })!;
+    expect(d).toMatchObject({
+      title: '처음 보는 이벤트',
+      trainee: '100101',
+      results: ['「외장 탱크」의 힌트 Lv이 1 올랐다'],
+    });
+    const rec = myEventFromDraft({ ...d, picked: 1 }, { id: 'my-2', now: 'T' });
+    expect(rec.choices).toEqual([
+      { label: 'A', result: null },
+      { label: 'B', result: '「외장 탱크」의 힌트 Lv이 1 올랐다' },
+    ]);
+    // 이미 맞춘 이벤트는 초안이 없다
+    expect(
+      draftMyEvent(
+        replay([E('e', { kind: 'event', title: '모퉁이에선 조심할게요!', choices: [] })], ctx),
+        { scenarioId: null },
+      ),
+    ).toBeNull();
+  });
+
+  it('데이터에 들어온 기록 표시·검색', () => {
+    expect([...myEventsInData([mine], (t) => t.includes('무인도'))]).toEqual(['my-1']);
+    expect(searchMyEvents([mine], '천천히').map((e) => e.id)).toEqual(['my-1']);
+    expect(searchMyEvents([mine], '없는 글자')).toEqual([]);
   });
 });

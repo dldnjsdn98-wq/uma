@@ -12,7 +12,7 @@ import {
   splitPhoto,
   updateEntry,
 } from './editor.ts';
-import { sortScored, scoreAll } from './model.ts';
+import { categoryCell, courseCounts, sortScored, scoreAll } from './model.ts';
 
 const catalog = buildFactorCatalog({
   skills: [],
@@ -111,5 +111,22 @@ describe('목록 정렬', () => {
     expect(list.every((s) => s.score === null)).toBe(true);
     expect(sortScored(list, 'score').map((s) => s.individual.id)).toEqual(['b', 'a']);
     expect(sortScored(list, 'name').map((s) => s.individual.id)).toEqual(['b', 'a']);
+  });
+});
+
+describe('목록 집계(FAC-09)', () => {
+  it('분류 칸: N종 S★, 별 미확인 수, 없으면 null', () => {
+    expect(categoryCell({ types: 0, stars: 0, unknownStars: 0 })).toBeNull();
+    expect(categoryCell({ types: 3, stars: 7, unknownStars: 1 })).toEqual({
+      text: '3종 7★',
+      unknown: 1,
+    });
+  });
+  it('마장 판정: 유효·제외(불일치)·확인 필요', () => {
+    expect(courseCounts({ counts: { valid: 4, mismatch: 2, pending: 1 } })).toEqual({
+      valid: 4,
+      excluded: 2,
+      check: 1,
+    });
   });
 });

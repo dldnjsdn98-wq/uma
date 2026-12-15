@@ -105,5 +105,12 @@ describe('resolveKrDate · 출시 판정', () => {
     expect(releaseState(kr, '2026-12-01')).toBe('scheduled');
     expect(releaseState(jpOnly, '2026-12-10', model)).toBe('estimated');
     expect(releaseState(none, '2026-12-10', model)).toBe('unknown');
+    // 예상일이 7일 이상 지났는데 krDate가 없으면 출시(추정)
+    expect(releaseState(jpOnly, '2028-01-07')).toBe('released-estimated');
+    expect(releaseState(jpOnly, '2028-01-06')).toBe('estimated');
+  });
+  it('미출시 포함이 꺼져 있어도 출시(추정)는 보인다', () => {
+    expect(isVisible(jpOnly, false, '2028-01-07')).toBe(true);
+    expect(isVisible(jpOnly, false, '2028-01-06')).toBe(false);
   });
 });

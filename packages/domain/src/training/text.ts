@@ -13,13 +13,25 @@ export type StatValues = readonly (number | null)[];
 export const MOODS = ['worst', 'bad', 'normal', 'good', 'best'] as const;
 export type Mood = (typeof MOODS)[number];
 
-/** 의욕 표시 문구(한국 서버). 긴 것부터 대조한다(절호조 ⊃ 호조) */
+/** 의욕 표시 문구. 최상·양호·보통은 한국 서버 화면에서 확인(실기기 APK 107·108), 나머지는 아직 확인 전 */
 export const MOOD_LABELS: Readonly<Record<Mood, string>> = {
-  best: '절호조',
-  good: '호조',
+  best: '최상',
+  good: '양호',
   normal: '보통',
   bad: '부조',
   worst: '절부조',
+};
+
+/**
+ * 의욕 글자 대조용 다른 표기: 일본판 직역(절호조 등)과 한국 서버의 다섯 단계 표기 후보(좋음·나쁨·최악).
+ * 화면에 무엇이 나와도 읽도록 둘 다 받는다(실기기에서 최상을 절호조로 기대해 못 읽었다)
+ */
+const MOOD_ALIASES: Readonly<Record<Mood, readonly string[]>> = {
+  best: ['최상', '절호조'],
+  good: ['양호', '좋음', '호조'],
+  normal: ['보통'],
+  bad: ['나쁨', '부조'],
+  worst: ['최악', '절부조'],
 };
 
 /** 육성 시기. turn은 1~72(3년 × 12개월 × 전반·후반), 파이널즈는 73~ */
@@ -87,16 +99,34 @@ export function similarity(a: string, b: string): number {
 }
 
 /** "클래식급 4월 후반" → { year: 2, month: 4, half: 1, turn: 32 }. 못 읽으면 null */
+/** 주니어급 데뷔전 턴(6월 후반). 그 전 턴은 HUD에 "주니어급 데뷔 이전"으로만 나온다 */
+export const DEBUT_TURN = 12;
+
 export function parseTrainingDate(
   text: string | null | undefined,
   /** 월을 못 읽었을 때 추정에 쓰는 직전 턴 */
   prevTurn?: number | null,
+  /** HUD의 "N턴"(다음 목표까지 남은 턴). 데뷔 이전 턴 계산에 쓴다 */
+  turnsLeft?: number | null,
 ): TrainingDate | null {
   if (!text) return null;
   const t = text.normalize('NFKC').replace(/\s+/g, '');
   if (/파이널|finals?/i.test(t)) {
     const round = /준결승|semi/i.test(t) ? 2 : /결승/.test(t) ? 3 : 1;
     return { year: 4, month: 0, half: 0, turn: 72 + round };
+  }
+  // 실기기: 첫 목표(데뷔전) 전에는 "주니어급 데뷔 이전". 남은 턴 = 데뷔전까지 → 턴 = 12 − 남은 턴
+  if (/데뷔(?:이전|전$|前)/.test(t)) {
+    const turn =
+      // 0은 쓰지 않는다(실기기 APK 109: 트레이닝 화면에서 남은 턴이 0으로 읽혀 턴 12로 뛰었다)
+      turnsLeft != null && turnsLeft >= 1 && turnsLeft < DEBUT_TURN
+        ? DEBUT_TURN - turnsLeft
+        : prevTurn != null && prevTurn < DEBUT_TURN
+          ? prevTurn
+          : null;
+    if (turn == null) return null;
+    const mo = Math.floor((turn - 1) / 2) + 1;
+    return { year: 1, month: mo, half: ((turn - 1) % 2) as 0 | 1, turn };
   }
   const yi = YEAR_LABELS.slice(0, 3).findIndex((y) => t.includes(y));
   const month = /(\d{1,2})월/.exec(t);
@@ -121,11 +151,15 @@ export function parseMood(text: string | null | undefined): Mood | null {
   if (!t) return null;
   // 정확히 들어 있는 것 중 가장 긴 것
   const order: Mood[] = ['best', 'worst', 'good', 'bad', 'normal'];
-  for (const m of order) if (t.includes(textKey(MOOD_LABELS[m]))) return m;
+  // 긴 표기부터(절호조 ⊃ 호조)
+  const labels = order
+    .flatMap((m) => MOOD_ALIASES[m].map((l) => ({ m, k: textKey(l) })))
+    .sort((a, b) => b.k.length - a.k.length);
+  for (const { m, k } of labels) if (t.includes(k)) return m;
   let best: Mood | null = null;
   let bestSim = 0.6;
-  for (const m of order) {
-    const s = similarity(t, textKey(MOOD_LABELS[m]));
+  for (const { m, k } of labels) {
+    const s = similarity(t, k);
     if (s > bestSim) {
       best = m;
       bestSim = s;
@@ -149,6 +183,13 @@ export interface HintText {
 export function parseHintText(text: string | null | undefined): HintText | null {
   if (!text) return null;
   const t = text.normalize('NFKC').replace(/\s+/g, ' ').trim();
+  // 실기기 결과 문구: "힌트 Lv UP: 확실한 발걸음 +1" (이름이 '힌트' 뒤에 온다)
+  const up = /힌트\s*L\s*[vV]\.?\s*U\s*P\s*[:：]?\s*(.+?)\s*(?:\+\s*(\d))?\s*!?$/.exec(t);
+  if (up) {
+    const name = up[1]!.replace(/[『』「」"'“”<>《》[\]]/g, '').trim();
+    if (normalizeText(name).length < 2) return null;
+    return { name, delta: up[2] ? Math.min(5, Math.max(1, Number(up[2]))) : 1 };
+  }
   const at = t.search(/힌트/);
   if (at <= 0) return null;
   const name = t

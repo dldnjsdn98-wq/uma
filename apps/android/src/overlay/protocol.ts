@@ -4,7 +4,7 @@
  *   `window.UmaOverlayHost`(WebViewCompat.addWebMessageListener) — `postMessage(json)` / 'message' 이벤트.
  * 앱 → 패널: `platform.overlay.publish` → OverlayPlugin.post → `data`(패널이 'ready'를 보낸 뒤부터 닿는다).
  * 네이티브 → 패널: 상태가 바뀔 때 `state`.
- * 패널 → 네이티브: `close`·`click-through`·`collapse`·`open-app`은 네이티브가 처리하고, `ready`·`imports-pause`는 앱으로 넘긴다.
+ * 패널 → 네이티브: `close`·`click-through`·`collapse`·`open-app`은 네이티브가 처리하고, `ready`·`imports-pause`·`training-save-event`는 앱으로 넘긴다.
  * 내용(page): 'training' = 육성 도우미 오버레이, 'imports' = 가져오기 카드(LiveStatus).
  */
 import type { OverlayPage, OverlayState } from '@uma/platform';
@@ -19,7 +19,9 @@ export type PanelOutbound =
   | { type: 'collapse' }
   | { type: 'open-app' }
   /** 가져오기 카드의 [일시정지]/[다시 시작](앱이 imports.setPaused로) */
-  | { type: 'imports-pause'; paused: boolean };
+  | { type: 'imports-pause'; paused: boolean }
+  /** 육성 패널의 [이 이벤트 저장](TRN-10): 앱이 training.saveUnknownEvent로 저장 대화상자를 연다 */
+  | { type: 'training-save-event' };
 
 /** 네이티브가 패널 WebView에 넣는 객체(WebMessageListener) */
 export interface OverlayHost {

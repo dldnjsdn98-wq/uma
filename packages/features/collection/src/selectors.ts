@@ -4,9 +4,13 @@
  */
 import { computed } from '@preact/signals';
 import type { LimitBreak } from '@uma/schema';
+import { todayKst, type CardView, type CatalogView, type SupportView } from '@uma/data';
+import { isListed } from '@uma/domain/kr-release';
+import { krDates } from '@uma/feature-shell/selectors';
 import { persisted } from '@uma/runtime';
 import { collectionData, loadCollectionData } from './data.ts';
 import { levelOf, SSR } from './ownership.ts';
+import { CARD_ALIASES } from './search.ts';
 import { ownershipStore } from './store.ts';
 
 const store = persisted(ownershipStore);
@@ -33,8 +37,15 @@ function rarityOf(id: string): number | undefined {
 }
 
 export const ownership = {
-  /** 저장된 보유 목록과 카탈로그를 모두 불러왔는지 */
-  ready: computed(() => store.loaded.value && collectionData.value !== null),
+  /**
+   * 저장된 보유 목록과 카탈로그를 모두 불러왔는지. 처음 읽을 때 카탈로그 불러오기를 시작한다
+   * (다른 조회 없이 ready부터 기다리는 화면도 끝나게). 앱 시작 때도 setup이 미리 불러온다.
+   */
+  ready: computed(() => {
+    const loaded = collectionData.value !== null;
+    if (!loaded) void loadCollectionData().catch(() => undefined);
+    return store.loaded.value && loaded;
+  }),
   /** 육성 카드 보유 */
   hasCard(id: string): boolean {
     return cardSet.value.has(String(id));
@@ -65,3 +76,46 @@ export const ownership = {
     return { cards: cardSet.value, ssr: ssrMap.value };
   },
 };
+
+/** 육성 카드 별명 표(COL-05): 카드 id → 별명. 보유 검색과 같은 표 */
+export { CARD_ALIASES };
+
+/**
+ * 카드 별명(수스즈·터보 등). Picker의 keywords에 더해 쓴다:
+ * `keywords: [c.nameJa, c.id, ...cardAliases(c.id)]`. 없으면 빈 배열(순수 함수, 시그널 아님)
+ */
+export function cardAliases(id: string): readonly string[] {
+  return CARD_ALIASES[String(id)] ?? [];
+}
+
+export interface ListedOptions {
+  /** '미출시 포함' 설정 */
+  includeUpcoming: boolean;
+  /** 오늘(KST). 없으면 지금 KST 날짜 */
+  today?: string | undefined;
+}
+
+/**
+ * 목록·Picker에 보일 육성 카드(DOM-08): 출시·출시(추정) + **보유한 카드는 항상**.
+ * `catalog.visibleCards` 대신 쓴다. 보유 시그널을 읽으므로 보유가 바뀌면 다시 계산된다.
+ */
+export function listedCards(catalog: Pick<CatalogView, 'cards'>, opts: ListedOptions): CardView[] {
+  const owned = cardSet.value;
+  const base = { includeUpcoming: opts.includeUpcoming, today: opts.today ?? todayKst() };
+  // 한국 서버 일정 보정(설정)을 반영한 예상일로 판정한다
+  return catalog.cards.filter((c) =>
+    isListed(krDates(c.dates), { ...base, owned: owned.has(c.id) }),
+  );
+}
+
+/** 목록·Picker에 보일 서포트 카드: 출시·출시(추정) + 보유로 등록한 SSR은 항상 */
+export function listedSupports(
+  catalog: Pick<CatalogView, 'supports'>,
+  opts: ListedOptions,
+): SupportView[] {
+  const owned = ssrMap.value;
+  const base = { includeUpcoming: opts.includeUpcoming, today: opts.today ?? todayKst() };
+  return catalog.supports.filter((s) =>
+    isListed(krDates(s.dates), { ...base, owned: owned.has(s.id) }),
+  );
+}

@@ -1,4 +1,6 @@
+import { signal, type ReadonlySignal } from '@preact/signals';
 import type { RefObject } from 'preact';
+import type { Box } from './toast-placement.ts';
 
 /**
  * 떠 있는 층(대화상자·드로어·팝오버·명령 팔레트) 스택.
@@ -9,9 +11,31 @@ export interface Layer {
   onEscape: () => void;
   /** true면 포커스를 가둔다(대화상자). 드로어·팝오버는 false */
   modal: boolean;
+  /** true면 토스트가 이 패널을 피해 뜬다(대화상자·드로어). 잠깐 뜨는 팝오버·팔레트는 생략 */
+  avoid?: boolean;
 }
 
 const stack: Layer[] = [];
+const version = signal(0);
+
+/** 층이 열리거나 닫힐 때마다 바뀌는 값. 읽는 컴포넌트는 그때 다시 그려진다(토스트 자리 계산) */
+export const layerVersion: ReadonlySignal<number> = version;
+
+/** 변환(애니메이션)을 빼고 잰 요소의 화면 상자. 열리며 미끄러지는 중에도 최종 자리를 준다 */
+function layoutBox(el: HTMLElement): Box {
+  let left = 0;
+  let top = 0;
+  for (let n: HTMLElement | null = el; n; n = n.offsetParent as HTMLElement | null) {
+    left += n.offsetLeft;
+    top += n.offsetTop;
+  }
+  return { left, top, right: left + el.offsetWidth, bottom: top + el.offsetHeight };
+}
+
+/** 토스트가 피해야 할 열린 패널(avoid 층)의 상자들 */
+export function avoidBoxes(): Box[] {
+  return stack.flatMap((l) => (l.avoid && l.panel.current ? [layoutBox(l.panel.current)] : []));
+}
 
 export const FOCUSABLE =
   'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
@@ -89,8 +113,12 @@ export function pushLayer(layer: Layer): () => void {
     window.addEventListener(BACK_EVENT, onBack);
   }
   stack.push(layer);
+  version.value++;
   return () => {
     const i = stack.indexOf(layer);
-    if (i >= 0) stack.splice(i, 1);
+    if (i >= 0) {
+      stack.splice(i, 1);
+      version.value++;
+    }
   };
 }

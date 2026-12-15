@@ -60,6 +60,11 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 ## 결정 기록
 
+- (총괄 승인, T01 #83 제안) 표시 규칙(DOM-08): ① 보유로 등록한 카드·서포트는 '미출시 포함'과 관계없이 항상 보인다(보유가 곧 출시 증거). ② krDate가 없고 krEstimated가 오늘(KST)보다 7일 이상 지난 항목은 '출시(추정)'으로 보고 숨기지 않는다. 보유 화면 타일에 "출시(추정)" 배지, 예상일은 툴팁. 규칙은 `@uma/domain/kr-release`(순수 함수·단위 테스트. 루트 .gitignore의 `release/`에 걸리지 않게 이름을 kr-release로 했다)에 두고 `@uma/data`의 `isVisible`·`releaseState`가 따른다. 보유 예외까지 넣은 목록은 collection selectors `listedCards`·`listedSupports`로 공개했고, 보유 화면, 목표 RunnerPicker, 가계도, 덱(본육성·인자작·성능 비교·추천 후보)이 쓴다.
+
+- 버그 수정(T07 발견): `ownership.ready`는 hasSupport·supportLB·level을 한 번 불러야 카탈로그 불러오기를 시작해서, 덱 화면으로 바로 들어가면 로딩이 끝나지 않았다. ready가 처음 계산될 때 불러오기를 시작하고, collection `setup`이 앱 시작 때 미리 불러오게 했다. 단위 `ready.test.ts`, e2e "#/deck로 바로 들어가도 로딩이 끝난다".
+- 사용자 제보 "라인크래프트" 검색 실패: 원인은 표기 차이(데이터는 인벤 표기 "라인 크라프트")뿐이었다. 가져오기의 직접 추가 목록은 출시·가챠 필터 없이 전체 카드를 보여 준다. 110901·110902에 별칭 "라인 크래프트"를 넣고, 가져오기(T03) 직접 추가 Picker keywords에도 `cardAliases`를 넣었다. 모음 한 글자 차이(래/라 등)를 일반 규칙으로 넓게 잡는 방식은 매/마, 개/가 같은 오탐이 늘어 쓰지 않았다. 새 표기 차이는 별칭으로 더한다.
+
 - (총괄 확정) `collection.applyOwnership`: 합집합, 돌파는 큰 값, `null`은 "모름"(보유 중이면 기존 값 유지, 새 카드는 미입력). 계산용 `ownership.level()`은 미입력을 **0돌**로 본다(02 문서 4.1.1의 "풀돌 취급"을 대체). 화면에는 미입력 배지(점선 마름모)와 ⓘ "돌파를 모르면 0돌로 계산해요".
 - (총괄 조정) 자동 백업은 `Platform.backupFolder`(capability `backupFolder`)로 한다. 폴더 고르기·허용 저장은 T17 `Platform.folders` 몫이고, T02는 폴더 바로 아래 `.zip` 이름만 쓰기·목록·지우기. 폴더 미설정이면 `BACKUP_FOLDER_UNSET` 오류 → 화면에 "폴더를 정하지 않았어요" 배지, `platform.folders`가 있으면 [폴더 선택].
 - (총괄 결정) 상세 드로어가 격자를 가리는 문제: `@uma/ui` Drawer에 opt-in `docked`를 더했다. 넓은 화면(1024px 이상, `breakpoint.wide`)에서는 본문(`.uma-shell-main`) 오른쪽 여백을 드로어 폭만큼 늘려 옆에 붙는 패널이 되고, 좁은 화면에서는 기존처럼 겹쳐 뜬다. 보유 화면의 두 드로어가 쓴다. ui 갤러리에 "옆 패널 드로어(docked)" 예시.
@@ -69,5 +74,5 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - 백업 화면은 설정 화면의 "백업" 섹션(`features/shell/src/BackupSection.tsx`). 가져오기는 풀기 → 영역별 확인 대화상자(이 앱에 없는 영역은 "이 앱에 없음") → 교체. 부분 내보내기는 "영역 고르기"에서 끈다.
 - 자동 백업 설정은 새 store `shell.backup`(자동 여부·주기 매일/매주·보관 개수·마지막 시각). 기기마다 달라 백업에 넣지 않는다. 파일 이름 `인자공방-자동백업-YYYY-MM-DD.zip`(KST), 같은 날은 덮어쓰고, 보관 개수를 넘는 자동 백업만 지운다(직접 만든 ZIP은 그대로).
 - ZIP: `fflate`. 내보내기는 스트리밍(`Zip` + `ZipPassThrough`로 사진은 압축 없이), 가져오기는 `unzipSync`(선언 크기로 한도 검사).
-- 별칭은 현행의 세 개(수스즈·터보·크로노)만 카드 id 기준으로 옮겼다.
+- 별칭은 현행의 세 개(수스즈·터보·크로노)만 카드 id 기준으로 옮겼다. 후속(COL-05, T18 재점검): `cardAliases(id)`·`CARD_ALIASES`를 selectors로 공개하고 목표 RunnerPicker, 가계도 NodeDrawer·RentalDialog·고급 주자, 육성 DeckDialog의 keywords에 넣었다(training에 collection 의존 추가).
 - 보유 화면이 첫 메뉴(order 20)가 되어 앱 첫 화면이 `#/collection`이 됐다. E2E 셸 테스트의 첫 화면 기대값을 고쳤다.

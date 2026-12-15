@@ -1,8 +1,8 @@
 /**
  * 상태 → 표시용 계산(TRN-02~04): 카드별 남은 이벤트, 힌트 표, 턴 타임라인(행동 추정), 목표 비중 대비 진행.
  */
+import { autoCost, hintCost, type BudgetSkills } from '../budget/index.ts';
 import {
-  discountedCost,
   eventHints,
   type EventIndex,
   type EventOwner,
@@ -59,23 +59,56 @@ export interface HintRow {
   name: string;
   hintLv: number;
   baseCost: number | null;
+  /**
+   * 필요 Pt(추정): 구입장(T13)과 같은 계산 — 기본 비용 × (100 − 힌트 할인 − 상태 할인)% 내림,
+   * 상위 단계(◎·금색)는 아직 사지 않은 하위 단계 비용을 더한다(하위 힌트는 이 표의 Lv, 없으면 Lv0).
+   */
   cost: number | null;
   uncertain: boolean;
   manual: boolean;
   sources: string[];
 }
 
-/** 힌트 표(할인 반영 비용). 정렬은 화면이 정한다(목표 등급 등) */
-export function hintRows(state: TrainingState, skills: SkillDictionary | null): HintRow[] {
+export interface HintCostOptions {
+  /** 스킬 계열(하위 단계)을 아는 사전. 없으면 하위 단계 합산 없이 힌트 할인만 */
+  tiers?: BudgetSkills | null;
+  /** 상태 할인(0·4·10, 구입장 설정과 같은 값) */
+  discount?: number;
+  /** 이미 습득한 스킬(하위 단계 비용에서 뺀다) */
+  owned?: readonly string[];
+}
+
+/** 힌트 표(필요 Pt는 `@uma/domain/budget`의 비용 계산 한 곳). 정렬은 화면이 정한다 */
+export function hintRows(
+  state: TrainingState,
+  skills: SkillDictionary | null,
+  opts: HintCostOptions = {},
+): HintRow[] {
+  const discount = opts.discount ?? 0;
+  const owned = new Set(opts.owned ?? []);
+  // 구입장이 힌트를 받아 만드는 행과 같은 모양(힌트 Lv, 습득 여부)
+  const rows = [
+    ...Object.values(state.hints).map((h) => ({
+      skillId: h.skillId,
+      hintLv: h.hintLv,
+      owned: owned.has(h.skillId),
+    })),
+    ...[...owned]
+      .filter((id) => !state.hints[id])
+      .map((id) => ({ skillId: id, hintLv: null, owned: true })),
+  ];
   return Object.values(state.hints).map((h: HintState) => {
     const s = skills?.byId(h.skillId);
     const base = s?.cost ?? null;
+    const cost = opts.tiers
+      ? autoCost({ skillId: h.skillId, hintLv: h.hintLv }, rows, opts.tiers, discount)
+      : hintCost(base, h.hintLv, discount);
     return {
       skillId: h.skillId,
       name: s?.name ?? h.skillId,
       hintLv: h.hintLv,
       baseCost: base,
-      cost: discountedCost(base, h.hintLv),
+      cost,
       uncertain: h.uncertain,
       manual: h.manual,
       sources: h.sources,

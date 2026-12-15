@@ -32,6 +32,16 @@ export type IntentMap = {
       | { race: GoalTarget; pace?: GoalPace; name?: string; required?: string[] };
     result: void;
   };
+  /**
+   * 목표의 필수 스킬 하나를 켜고 끈다(GOAL-03 adjustments.required). 받는 쪽: goal — T06, 보내는 쪽: skills(SKL-03).
+   * - required=true: 필수에 넣는다(제외 목록에 있으면 뺀다, 필수·제외는 배타).
+   * - required=false: 필수에서만 뺀다(제외·가중치는 그대로).
+   * - 없는 목표면 IntentError. (T05, 계약 변경: 추가)
+   */
+  'goal.setSkillRequired': {
+    payload: { goalId: string; skillId: string; required: boolean };
+    result: void;
+  };
   /** 보유·돌파 반영. 받는 쪽: collection — T02 */
   'collection.applyOwnership': {
     payload: { cards: string[]; supports: { id: string; limitBreak: LimitBreak }[] };
@@ -86,6 +96,12 @@ export type IntentMap = {
    * - `fromGoal`: true면 현재 목표의 코스·각질·마장·기준 스탯(공략 목표 스탯)으로 입력을 채운다
    */
   'stamina.open': { payload: { fromGoal?: boolean }; result: void };
+  /**
+   * 지금 화면의 못 찾은 이벤트(데이터·내 기록 어디에도 없음)를 저장 대화상자로 연다(TRN-10). 받는 쪽: training — T15
+   * - 보내는 쪽: 오버레이·버블의 [이 이벤트 저장](데스크톱 오버레이는 training 안, 안드로이드 버블은 T19).
+   * - 자동 저장하지 않는다. 육성 도우미 화면으로 가서 대화상자만 연다. 저장할 이벤트가 없으면 아무 일도 하지 않는다.
+   */
+  'training.saveUnknownEvent': { payload: Record<string, never>; result: void };
   /** 새로 육성할 개체의 인자작 덱 설계. 받는 쪽: deck — T07 */
   /**
    * - mainDeck(선택, GDE-03): 본육성 덱 제안 6칸(5 = 대여, 빈 칸 null). 덱의 본육성 덱이 비어 있을 때만 적용한다.

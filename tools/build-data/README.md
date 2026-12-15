@@ -41,7 +41,7 @@
 | `events/chara/{cardId}.json`, `events/support/{supportId}.json`, `events/common.json` | `sources/training-events-kr/` (인벤)                                | 육성 이벤트 한국어(T01b). 카탈로그 id 대조 결과 `idCheck`, 출처 표기 `attribution`                                 |
 | `future/income.json`                                                                  | `sources/future/income.json`(시트 변환)                             | 미래시 수입원: 랭크 보상표 7개, 반복 규칙(매일·매주·매월), 날짜별 항목, 과금 패키지 5개(`packages`)                |
 | `future/banners.json`                                                                 | 시트 가챠 정보 + 일본 픽업 공지                                     | 픽업 일정(시트 이후는 일본 공지 + 격차 모델 예상)                                                                  |
-| `future/events.json`                                                                  | 일본 공지 + 시트 수입원                                             | 이벤트 미래시(대회 코스, 출처 URL·확인일)                                                                          |
+| `future/events.json`                                                                  | 일본 공지 + 시트 수입원 + 한국 공지(`kr-notices.json`)              | 이벤트 미래시(대회 코스, 출처 URL·확인일)                                                                          |
 | `future/gacha-rules.json`                                                             | `sources/future/gacha-rules.json`                                   | 가챠 확률·천장·조각 교환·단순 모드 기대값                                                                          |
 | `manifest.json`                                                                       | —                                                                   | 파일별 크기·SHA-256·항목 수, 전체 `contentHash`                                                                    |
 
@@ -61,6 +61,8 @@
 ## 한국 서버 날짜 (DOM-08)
 
 - `krDate`: 한국 출시일(`ko.json`, 없으면 GameTora `release_ko`). `jpDate`: GameTora 일본 출시일(없으면 catalog 공개 시각의 JST 날짜).
+- 한국 출시 여부 보충: `collect kr-presence`는 인벤 "이벤트 선택지 검색기" 목록(한국 서버)에 실린 code(= 게임 id)를 `sources/kr-presence.json`에 저장한다. 이 목록은 발표만 되고 아직 출시 전인 카드도 미리 싣고, 날짜를 주지 않는다. 그래서 한국 출시일 원본이 빈 항목이 목록에 있어도 `krDate`(확정)는 비워 두고, `krEstimated`에 격차 모델 추정일을 넣는다(확인일로 당기지 않음). 출시 판정은 추정+7일 규칙(`domain/kr-release`)이 맡는다. 해당 id는 `meta.notes`와 빌드 경고에 나열한다. 공식 날짜가 확인되면 `overrides/`에 `krDate`와 출처를 적는다.
+- 재발 방지 경고: `build`·`check`는 한국 예상일이 오늘(KST)보다 7일 이상 지났는데 `krDate`가 없는 항목(카드·서포트·대회)을 경고로 나열한다. 실패로 막지는 않는다. 새 카드가 나오면 `collect kr-presence` → `build:data`.
 - `krEstimated`: 한국 날짜가 없는 항목만, 빌드 때 격차 모델로 계산. 런타임에서는 `resolveKrDate(dates, model, {userAnchors})`가 사용자 보정을 반영해 다시 계산한다.
 - 격차 모델: 카드·서포트 681쌍 → 같은 일본 날짜끼리 중앙값 → 한국 날짜 단조 증가 유지 → 격차가 같은 구간은 끝점만 남김(기준점 15개). 2021년 말 이후 격차는 476일로 일정하며, 마지막 기준점 이후는 최근 1년 기울기(현재 1.0)로 외삽한다.
 - 대회: GameTora 한국 일정 중 스냅숏 수집일(2026-10-26) 이후 시작은 `estimated`, legacy events.json의 공식 확인분(cm39)이 우선.
@@ -111,7 +113,8 @@
 - 일본 공지(`src/future/news.ts`): 공식 사이트가 쓰는 공지 API(`/api/ajax/pr_info_index`·`pr_info_detail`)의 JSON을 쓴다. 공지의 `from/to`는 게시 기간이라 이벤트 기간은 본문에서 읽는다. 반년 대전 레이스 일정 공지(「12月～5月対戦レースイベント」)는 대회 여러 개로 나눈다. 카드 이름은 `[칭호]이름`이 도감과 맞을 때만 한국어로 바꾸고, 못 바꾸면 원문을 남긴다.
 - 픽업 대상(`src/future/banner-map.ts`): 시트 픽업 약칭("스틸인러브+쓰굴비")을 출시일 창(시작일 ±2일)·능력 접두어·자모 이름 비교로 도감 id에 맞춘다. 틀리거나 못 찾은 것은 `sources/future/banner-targets.json`(근거 칸, id null = 대상 아님)에 적는다. 매핑률·미매핑 목록은 빌드 경고와 `future/banners.json` meta.notes.
 - 공식 사이트는 게임 공지를 약 4개월(2026-08 중순 이후)만 남겨 둔다. 그보다 오래된 일정은 시트 수입원이 채운다.
-- 대조 테스트: `test/future-parity.test.ts`(시트 계산기 탭 32개 픽업·기간 합계), `test/future-news.test.ts`(실제 공지 표본), `test/future-banner-map.test.ts`(약칭 매핑).
+- 한국 공지(`src/future/kr-notices.ts`): 손으로 적는 `sources/future/kr-notices.json`(공지 URL·게시일·근거 요지)으로 수입원·픽업의 한국 날짜를 확정하고 주년 캠페인 같은 한국 일정을 더한다. 공지에 없는 값은 시트 그대로. 없는 id를 가리키면 빌드 실패.
+- 대조 테스트: `test/future-parity.test.ts`(시트 계산기 탭 32개 픽업·기간 합계), `test/future-kr-notices.test.ts`(한국 공지 반영), `test/future-news.test.ts`(실제 공지 표본), `test/future-banner-map.test.ts`(약칭 매핑).
 
 ## 육성 이벤트 한국어 수집 (인벤, T01b)
 

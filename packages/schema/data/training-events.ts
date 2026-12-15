@@ -173,3 +173,27 @@ export const TrainingEventsCommonFile = z
   })
   .strict();
 export type TrainingEventsCommonFile = z.infer<typeof TrainingEventsCommonFile>;
+
+/**
+ * 이벤트 제목 색인(T15, 덱을 모를 때의 대조): 서포트·육성마 이벤트의 id·제목·주인만. 제목이 맞으면 그 주인 파일만 불러온다.
+ * 공통 이벤트는 events/common.json으로 따로 읽어 여기 없다
+ */
+export const TrainingEventTitle = z
+  .object({
+    id: z.string(),
+    nameKo: z.string(),
+    owner: z.enum(['support', 'chara']),
+    ownerId: NumericId,
+  })
+  .strict();
+export type TrainingEventTitle = z.infer<typeof TrainingEventTitle>;
+
+export const TrainingEventTitlesFile = z
+  .object({
+    schemaVersion: z.literal(1),
+    meta: FileMeta,
+    attribution: EventsAttribution,
+    items: z.array(TrainingEventTitle),
+  })
+  .strict();
+export type TrainingEventTitlesFile = z.infer<typeof TrainingEventTitlesFile>;

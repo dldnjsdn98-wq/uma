@@ -15,7 +15,7 @@ import {
   marginsPath,
   trainingEventsPath,
 } from '@uma/data';
-import { isoToKstDate, makeKrEstimator } from '@uma/data/server-date';
+import { addDays, isoToKstDate, makeKrEstimator, todayKst } from '@uma/data/server-date';
 import { cmpStr, readJson, sha256, stringify, writeFile } from './util';
 import { buildCatalog } from './steps/catalog';
 import { buildSkills } from './steps/skills';
@@ -31,6 +31,7 @@ import { applyOverrides } from './steps/overrides';
 import { buildFuture, cardNames } from './steps/future';
 import { mapSheetBanners, type MapCandidate } from './future/banner-map';
 import { parseBannerName } from './future/sheet';
+import { KrNoticesFile } from './future/kr-notices';
 import { buildTrainingEvents } from './steps/training-events';
 import {
   checkGuide,
@@ -56,7 +57,35 @@ const UT = 'ウマ娘.攻略.tools';
 const kstDay = (v: unknown): string | undefined =>
   typeof v === 'string' && v ? isoToKstDate(v) : undefined;
 
-export function buildAll(): { files: OutFile[]; warnings: string[] } {
+/** 추정일이 이만큼(일) 지났는데 krDate가 없으면 경고한다 */
+export const STALE_ESTIMATE_DAYS = 7;
+
+/**
+ * 재발 방지 경고: 한국 예상일이 오늘(KST)보다 STALE_ESTIMATE_DAYS일 이상 지났는데 krDate가 없는 항목.
+ * 출시됐는데 출시일 수집이 빠졌을 가능성이 높다(→ collect kr-presence 또는 overrides). 실패로 막지 않는다.
+ * 산출물이 아니라 경고라 오늘 날짜에 따라 달라져도 결정적 출력에 영향이 없다.
+ */
+export function staleEstimates(
+  groups: Record<string, readonly { id: string; dates: S.ServerDates }[]>,
+  today: string = todayKst(),
+  days = STALE_ESTIMATE_DAYS,
+): string[] {
+  const limit = addDays(today, -days);
+  const out: string[] = [];
+  for (const [kind, items] of Object.entries(groups)) {
+    for (const x of items) {
+      const est = x.dates.krEstimated;
+      if (!x.dates.krDate && est && est <= limit) out.push(`${kind} ${x.id}(예상 ${est})`);
+    }
+  }
+  return out;
+}
+
+export function buildAll(today: string = todayKst()): {
+  files: OutFile[];
+  warnings: string[];
+  stale: string[];
+} {
   const files: OutFile[] = [];
   const warnings: string[] = [];
   const emit = <T extends z.ZodTypeAny>(
@@ -89,6 +118,10 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
   const skills = legacy('skills.json');
   const skillDetails = legacy('skill-details.json');
   const releases = source('releases.json');
+  // 인벤 한국 목록 스냅숏(collect kr-presence). 없으면 보충하지 않는다
+  const presence = fs.existsSync(path.join(SOURCES, 'kr-presence.json'))
+    ? source('kr-presence.json')
+    : null;
   const racetracks = source('racetracks.json');
   const tracksSrc = source('tracks.json');
   const krCms = source('kr-champions-meetings.json');
@@ -121,7 +154,7 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
   });
 
   // ── 카탈로그 ──────────────────────────────────────────
-  const cat = buildCatalog({ catalog, ko, skills, releases, model });
+  const cat = buildCatalog({ catalog, ko, skills, releases, model, presence });
   warnings.push(...cat.warnings);
   const overrides = loadOverrides();
   applyOverrides(
@@ -135,9 +168,23 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
     sources: [
       { name: `${UT} (일본 DB)`, url: catalog.source, checkedAt: kstDay(catalog.collectedAt) },
       { name: `${GT} 한국어 명칭·출시일`, url: ko.source, checkedAt: kstDay(ko.collectedAt) },
+      ...(presence
+        ? [
+            {
+              name: '인벤 이벤트 선택지 검색기 목록(한국 출시 여부)',
+              url: presence.source,
+              checkedAt: presence.checkedAt,
+            },
+          ]
+        : []),
     ],
     notes: [
       'dates.krDate = 한국 출시일, jpDate = 일본 출시일, krEstimated = 한국 미출시 항목의 격차 모델 예상일',
+      ...(cat.presenceFilled.length
+        ? [
+            `다음 항목은 한국 출시일 원본이 없고 인벤 한국 목록(발표·출시분)에만 있어 krEstimated에 격차 모델 추정일을 넣었다(확정 아님). 공식 날짜가 확인되면 overrides로 krDate를 적는다: ${cat.presenceFilled.join(', ')}`,
+          ]
+        : []),
     ],
   };
   emit('characters.json', S.CharactersFile, {
@@ -184,6 +231,19 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
     meta: { sources: [{ name: `${GT} 계승 스킬`, url: inheritedSrc.source }] },
     items: sk.inherited,
   });
+
+  // ── 육성 시나리오(T15 TRN-01): 손으로 정리한 원본 그대로, 출처는 meta.sources ──
+  const scenarioSrc = source('scenarios.json');
+  emit(
+    'scenarios.json',
+    S.ScenariosFile,
+    {
+      schemaVersion: 1,
+      meta: { sources: scenarioSrc.sources, notes: [scenarioSrc.note] },
+      items: [...scenarioSrc.items].sort((a: any, b: any) => a.order - b.order),
+    },
+    { pretty: true },
+  );
 
   // ── 서포트 성능 ───────────────────────────────────────
   const lbSrc = source('limit-break.json');
@@ -430,6 +490,26 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
     { pretty: true },
   );
 
+  // ── 시나리오 기믹 공략(GDE-04, T08) ───────────────────
+  // 원본은 sources/scenario-gimmicks.json(직접 작성). 없으면 빈 목록. 시나리오 순서 → 시점 순서로 정렬
+  const gimmickSrc = path.join(SOURCES, 'scenario-gimmicks.json');
+  const gimmicks: S.ScenarioGimmick[] = fs.existsSync(gimmickSrc) ? readJson(gimmickSrc).items : [];
+  emit(
+    'guides/scenario-gimmicks.json',
+    S.ScenarioGimmicksFile,
+    {
+      schemaVersion: 1,
+      meta: {
+        sources: [{ name: '공개 공략 요약(인벤·나무위키 등, 항목마다 원문 링크)' }],
+        notes: [
+          '원문 문장을 옮기지 않고 항목으로 요약. 기믹마다 source·checkedAt 필수. 작성법은 packages/features/guides/README.md',
+        ],
+      },
+      items: [...gimmicks].sort((a, b) => cmpStr(a.scenarioId, b.scenarioId) || cmpStr(a.id, b.id)),
+    },
+    { pretty: true },
+  );
+
   // ── 미래시(T14) ───────────────────────────────────────
   const futureSrc = (f: string) => {
     const p = path.join(SOURCES, 'future', f);
@@ -488,6 +568,7 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
       },
       gachaRules: futureSrc('gacha-rules.json'),
       news: futureSrc('news-notices.json'),
+      kr: futureSrc('kr-notices.json') ? KrNoticesFile.parse(futureSrc('kr-notices.json')) : null,
     },
     model,
     cardNames(cat.cards, cat.supports),
@@ -508,6 +589,23 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
     for (const o of te.owners)
       emit(trainingEventsPath(o.kind, o.file.owner.id), S.TrainingEventsFile, o.file);
     emit(TRAINING_EVENTS_COMMON_PATH, S.TrainingEventsCommonFile, te.common);
+    // 제목 색인(덱을 모를 때 대조): 주인 파일 순서 그대로, id 중복 없음
+    emit('events/titles.json', S.TrainingEventTitlesFile, {
+      schemaVersion: 1,
+      meta: {
+        ...te.common.meta,
+        notes: ['서포트·육성마 이벤트의 id·제목·주인만 모은 색인(T15, 덱을 모를 때 제목 대조)'],
+      },
+      attribution: te.common.attribution,
+      items: te.owners.flatMap((o) =>
+        o.file.items.map((e) => ({
+          id: e.id,
+          nameKo: e.nameKo,
+          owner: o.kind,
+          ownerId: o.file.owner.id,
+        })),
+      ),
+    });
   } else {
     warnings.push(
       '육성 이벤트 소스 없음(sources/training-events-kr): collect training-events --source inven 필요',
@@ -531,7 +629,13 @@ export function buildAll(): { files: OutFile[]; warnings: string[] } {
   };
   S.DataManifest.parse(manifest);
   files.push({ path: 'manifest.json', content: stringify(manifest, true), items: entries.length });
-  return { files, warnings };
+  // 인벤 한국 목록에 있는 항목은 출시(또는 발표)는 확인됐고 공식 날짜만 없다 → 표시해 실제로 확인이 필요한 것과 구분
+  const listed = new Set(cat.presenceFilled);
+  const stale = staleEstimates(
+    { card: cat.cards, support: cat.supports, competition: competitions },
+    today,
+  ).map((s) => (listed.has(s.replace(/\(.*$/, '')) ? s.replace(/\)$/, ', 인벤 목록 있음)') : s));
+  return { files, warnings, stale };
 }
 
 function loadOverrides(): KrOverride[] {

@@ -1,6 +1,8 @@
-import { Badge, Chip, ChipGroup, EmptyState, IconButton } from '@uma/ui';
+import { Badge, Button, Chip, ChipGroup, EmptyState, IconButton } from '@uma/ui';
+import { useState } from 'preact/hooks';
+import { GimmickCards } from './Gimmicks.tsx';
 import { m } from './messages.ts';
-import type { OverlaySnapshot } from './model.ts';
+import type { OverlayDeckSlot, OverlaySnapshot } from './model.ts';
 
 export interface OverlayViewProps {
   snap: OverlaySnapshot | null;
@@ -9,6 +11,11 @@ export interface OverlayViewProps {
   offHint?: string;
   onClickThrough?: (on: boolean) => void;
   onClose?: () => void;
+  /**
+   * 못 찾은 이벤트 [이 이벤트 저장](TRN-10). 주면 단추를 보인다(누르면 앱 창이 저장 대화상자를 연다).
+   * 오버레이에서 앱으로 보내는 길이 있는 곳만 넘긴다
+   */
+  onSaveEvent?: () => void;
 }
 
 /**
@@ -21,6 +28,7 @@ export function OverlayView({
   offHint,
   onClickThrough,
   onClose,
+  onSaveEvent,
 }: OverlayViewProps) {
   return (
     <div class="training-overlay">
@@ -72,9 +80,22 @@ export function OverlayView({
           ) : (
             <p class="uma-muted">{m.noTurn}</p>
           )}
+          {snap.unknownEvent && (
+            <section aria-label={m.tabs.helper} class="training-overlay__band">
+              <span class="uma-muted">
+                {m.helper.unmatched}: {snap.unknownEvent.title}
+              </span>
+              {onSaveEvent && (
+                <Button size="sm" variant="primary" onClick={onSaveEvent}>
+                  {m.myEvents.saveThis}
+                </Button>
+              )}
+            </section>
+          )}
           {snap.event && (
             <section aria-label={m.tabs.helper}>
               <strong>{snap.event.title}</strong>
+              {snap.event.mine && <Badge tone="accent">{m.myEvents.mine}</Badge>}
               <ul class="training-rows">
                 {snap.event.choices.map((c, i) => (
                   <li key={i} class="training-choice">
@@ -121,10 +142,52 @@ export function OverlayView({
               </ul>
             </section>
           )}
+          {snap.gimmicks && <GimmickCards cards={snap.gimmicks} />}
+          {snap.deck && snap.deck.length > 0 && <OverlayDeck deck={snap.deck} />}
           {snap.attribution && <p class="uma-muted training-overlay__foot">{snap.attribution}</p>}
           {snap.diag && <p class="uma-muted uma-num training-overlay__foot">{snap.diag}</p>}
         </div>
       )}
     </div>
+  );
+}
+
+/** 덱 줄(TRN-09): 칸 이름을 누르면 그 칸의 스킬(보기만. 획득 체크는 앱 창에서) */
+function OverlayDeck({ deck }: { deck: OverlayDeckSlot[] }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const cur = open == null ? null : deck[open];
+  return (
+    <section aria-label={m.deckSkills.row}>
+      <ChipGroup label={m.deckSkills.row}>
+        {deck.map((d, i) => (
+          <Chip key={i} selected={open === i} onClick={() => setOpen(open === i ? null : i)}>
+            {d.label}
+          </Chip>
+        ))}
+      </ChipGroup>
+      {cur &&
+        (cur.skills === null ? (
+          <p class="uma-muted">{m.deckSkills.noFactors}</p>
+        ) : (
+          <ul class="training-rows">
+            {cur.skills.map((k) => (
+              <li key={k.name} class="training-row">
+                <span class="training-row__main">{k.name}</span>
+                {k.acquired && (
+                  <Badge tone="ok" icon="check">
+                    {m.deckSkills.acquired}
+                  </Badge>
+                )}
+                {k.lv > 0 && <Badge tone="accent">Lv{k.lv}</Badge>}
+                {k.important && (
+                  <Badge tone="accent" icon="star">
+                    {m.deckSkills.goal}
+                  </Badge>
+                )}
+              </li>
+            ))}
+          </ul>
+        ))}
+    </section>
   );
 }

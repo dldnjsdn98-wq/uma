@@ -9,7 +9,9 @@ import {
   editLimitBreak,
   emptyLive,
   factorRows,
+  isNewRow,
   isPicked,
+  newSummary,
   payloadOf,
   pickAll,
   rowsOf,
@@ -226,5 +228,51 @@ describe('인자 평가로 보내는 형식(T12 공유 타입)', () => {
       name: '코너 회복○',
       stars: 1,
     });
+  });
+});
+
+describe('보유에 없던 N종(CAP-03)', () => {
+  const owned = { cards: new Set(['100101']), ssr: new Map([['30001', 2 as const]]) };
+  const s0 = [
+    cand('a', 'cards', [['100101', 0.9]], undefined, 1),
+    cand('b', 'cards', [['100201', 0.9]], undefined, 2),
+    cand('c', 'cards', [['100301', 0.3]], undefined, 3),
+    // 추적이 끊겨 같은 카드가 두 행
+    cand('d', 'cards', [['100201', 0.8]], undefined, 4),
+    cand('e', 'supports', [['30001', 0.9]], 3, 5),
+    cand('f', 'supports', [['30002', 0.9]], null, 6),
+  ].reduce(applyEvent, emptyLive(0.5));
+
+  it('대표(또는 고른) 후보가 보유에 없으면 새 행이다', () => {
+    const rows = rowsOf(s0, 'cards');
+    expect(rows.map((r) => isNewRow(r, owned))).toEqual([false, true, true, true]);
+    // 다른 후보를 고르면 그 id 기준
+    const s1 = applyEvent(
+      s0,
+      cand(
+        'a',
+        'cards',
+        [
+          ['100101', 0.9],
+          ['100401', 0.5],
+        ],
+        undefined,
+        1,
+      ),
+    );
+    const r = rowsOf(chooseCandidate(s1, 'a', '100401'), 'cards')[0]!;
+    expect(isNewRow(r, owned)).toBe(true);
+  });
+
+  it('같은 id는 한 번 세고, 선택된 것과 숨은(미출시) 것을 따로 센다', () => {
+    expect(newSummary(s0, 'cards', owned, (id) => id === '100301')).toEqual({
+      kinds: 2,
+      picked: 1,
+      hidden: 1,
+    });
+    expect(newSummary(s0, 'supports', owned)).toEqual({ kinds: 1, picked: 1, hidden: 0 });
+    // 사용자가 끈 행은 picked에서 빠진다
+    const off = togglePick(togglePick(s0, 'b', false), 'd', false);
+    expect(newSummary(off, 'cards', owned).picked).toBe(0);
   });
 });

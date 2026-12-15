@@ -3,6 +3,7 @@ import { joinUrl } from '@uma/assets';
 import { ASSET_BASE, persisted, usePlatform } from '@uma/runtime';
 import { ENGINE_LICENSES } from '@uma/workers';
 import {
+  Button,
   Collapsible,
   HelpIcon,
   PageHeader,
@@ -18,7 +19,10 @@ import {
 import { DesktopSettings } from './DesktopSettings.tsx';
 import { AndroidSettings } from './AndroidSettings.tsx';
 import { settingsStore } from './settings.ts';
+import { openTour } from './onboarding.ts';
+import { tourMessages } from './tour-messages.ts';
 import { BackupSection } from './BackupSection.tsx';
+import { KrCalibrationSection } from './KrCalibrationSection.tsx';
 import { DATA_SOURCES, LIBRARY_LICENSES, type LibraryLicense } from './about.ts';
 import './about.css';
 
@@ -114,7 +118,10 @@ export default function SettingsPage() {
               onChange={(v) => void save({ includeUnreleased: v })}
             />
           </Row>
-          <Row label="개발 중 기능">
+          <Row
+            label="개발 중 기능"
+            help="개발 중인 화면과 인식 진단을 켜요(가져오기 화면 진단 줄, 안드로이드 adb 로그 UmaCapture)"
+          >
             <Switch
               label={<span class="uma-visually-hidden">개발 중 기능</span>}
               checked={s.showPreview}
@@ -122,8 +129,9 @@ export default function SettingsPage() {
             />
           </Row>
         </section>
+        <KrCalibrationSection />
         <DesktopSettings platform={platform} />
-        <AndroidSettings platform={platform} />
+        <AndroidSettings platform={platform} value={s} onChange={(patch) => void save(patch)} />
         <BackupSection />
         <section>
           <h2 class="uma-section-title">정보</h2>
@@ -143,6 +151,11 @@ export default function SettingsPage() {
           </Row>
           <Row label="버전">
             <span class="uma-shell-settings__value uma-num">{platform.info.appVersion}</span>
+          </Row>
+          <Row label={tourMessages.settingsRow}>
+            <Button size="sm" icon="help" onClick={openTour}>
+              {tourMessages.reopen}
+            </Button>
           </Row>
           <Collapsible title="데이터 출처">
             <p class="uma-muted">요청이 있으면 해당 데이터를 뺍니다.</p>

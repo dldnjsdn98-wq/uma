@@ -37,11 +37,15 @@ host?.addEventListener('message', (e) => {
   }
 });
 
-/** 패널 안에서 쓰는 오버레이 손잡이: 닫기·클릭 통과를 네이티브로 보낸다 */
+/**
+ * 패널 안에서 쓰는 오버레이 손잡이: 닫기·클릭 통과를 네이티브로 보낸다.
+ * 패널의 [닫기]는 패널만 접어 버블로 돌아간다(오버레이 전체 종료가 아님). 실기기에서 패널을 닫으려다
+ * 버블까지 사라져 앱에서 다시 띄워야 했다. 버블 숨기기는 캡처 알림의 [버블 숨기기]나 앱에서 한다.
+ */
 const panelOverlay: PlatformOverlay = {
   open: async () => true,
   async close() {
-    send({ type: 'close' });
+    send({ type: 'collapse' });
   },
   async setClickThrough(on) {
     send({ type: 'click-through', on });
@@ -56,7 +60,15 @@ const panelOverlay: PlatformOverlay = {
 
 // kind 'android': 오버레이가 안드로이드용 문구(끄기 = 버블 길게 누르기)를 고른다
 const platform: Platform = { ...createWebPlatform(), kind: 'android', overlay: panelOverlay };
-mountTrainingOverlay(document.getElementById('overlay')!, platform, { subscribe: subscribePanel });
+// [이 이벤트 저장](TRN-10, 못 찾은 이벤트일 때만 보임): 앱에 저장을 맡기고 앱을 앞으로(저장 대화상자는 앱 화면에서 열린다).
+// open-app은 네이티브가 패널을 접고 앱 화면을 띄운다
+mountTrainingOverlay(document.getElementById('overlay')!, platform, {
+  subscribe: subscribePanel,
+  onSaveEvent: () => {
+    send({ type: 'training-save-event' });
+    send({ type: 'open-app' });
+  },
+});
 // 가져오기(실시간 인식) 중이면 위쪽에 상태 카드
 render(
   <ImportCard

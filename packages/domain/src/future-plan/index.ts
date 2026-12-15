@@ -58,6 +58,8 @@ export interface PlanBanner {
   kind: BannerKind;
   /** 대상 카드(도감 id, 시트 약칭 순서). 첫 번째가 기본 목표 */
   targets?: { cards: readonly string[]; supports: readonly string[] };
+  /** 메모(시트 비고·사용자 입력) */
+  note?: string | null;
 }
 
 export interface ProjectionOptions {
@@ -178,6 +180,7 @@ export function summarizePlan(
 
 /**
  * 쥬얼 잔액 추이(그래프): 하루 단위, 픽업 시작일에 사용을 반영.
+ * 기준일 이전에 시작한(진행 중인) 픽업의 사용은 기준일에 반영한다.
  * step일 간격으로 줄여 점 수를 제한한다.
  */
 export function balanceSeries(
@@ -190,12 +193,14 @@ export function balanceSeries(
 ): { date: string; value: number }[] {
   const days = Math.max(0, diffDays(end, base));
   const spendByDate = new Map<string, number>();
-  for (const p of projections)
-    spendByDate.set(p.start, (spendByDate.get(p.start) ?? 0) + p.spend[key]);
+  for (const p of projections) {
+    const at = p.start < base ? base : p.start;
+    spendByDate.set(at, (spendByDate.get(at) ?? 0) + p.spend[key]);
+  }
   const incomeByDate = new Map<string, number>();
   for (const e of income) incomeByDate.set(e.date, (incomeByDate.get(e.date) ?? 0) + e.reward[key]);
-  const out: { date: string; value: number }[] = [{ date: base, value: holdings[key] }];
-  let v = holdings[key];
+  let v = holdings[key] - (spendByDate.get(base) ?? 0);
+  const out: { date: string; value: number }[] = [{ date: base, value: v }];
   let d = base;
   for (let i = 1; i <= days; i++) {
     d = nextDay(d);

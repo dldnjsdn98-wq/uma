@@ -47,9 +47,30 @@ class GameAreaTest {
     }
 
     @Test
-    fun `검은 상태 표시줄(흰 시계·아이콘)과 검은 내비게이션 바(제스처 막대)를 걷어 낸다`() {
+    fun `검은 내비게이션 바(제스처 막대)는 걷고, 위 상태 표시줄 두께 안의 검은 띠는 남긴다`() {
+        // 전체 화면 공유는 상태 표시줄 자리를 검게 칠해 보낸다: 게임이 가려진 것이지 밀린 게 아니라 비율을 지킨다
         val px = frame(Rect(0, 10, W, H - 22), statusBar = 10, navBar = 12)
-        assertEquals(Rect(0, 10, W, H - 22), GameArea.detect(px, W, H, Hints(top = 10, bottom = 12)))
+        val e = GameArea.explain(px, W, H, Hints(top = 10, bottom = 12))
+        assertEquals(Rect(0, 0, W, H - 12), e.rect)
+        assertEquals(10, e.top.kept)
+        assertEquals("아래 12(검정 10·막대 2) 위 10(검정 막대 10, 남김)", GameArea.note(e))
+    }
+
+    @Test
+    fun `위 힌트 안 순검정 줄은 남기고 안전 영역 후보로 보낸다(전체 화면 공유, 실기기 숫자)`() {
+        // 720×1148 프레임 위 32줄이 순검정(상태 표시줄 자리), 힌트 32
+        val w = 72
+        val h = 115
+        val px = IntArray(w * h) { i -> if (i / w < 3) argb(0, 0, 0) else argb(120 + (i % 13), 135, 150) }
+        val e = GameArea.explain(px, w, h, Hints(top = 3))
+        assertEquals(Rect(0, 0, w, h), e.rect)
+        assertEquals("위 3(검정 막대 3, 남김)", GameArea.note(e))
+        assertEquals(Rect(0, 3, w, h - 3), GameArea.safeArea(3, if (e.rect.y > 0) e.rect else null, w, h))
+        // 힌트보다 두꺼운 검은 띠(진짜 레터박스)는 자른다
+        val thick = IntArray(w * h) { i -> if (i / w < 12) argb(0, 0, 0) else argb(120 + (i % 13), 135, 150) }
+        assertEquals(Rect(0, 12, w, h - 12), GameArea.detect(thick, w, h, Hints(top = 3)))
+        // 힌트가 없으면(모르면) 예전처럼 검은 띠를 자른다
+        assertEquals(Rect(0, 3, w, h - 3), GameArea.detect(px, w, h))
     }
 
     @Test

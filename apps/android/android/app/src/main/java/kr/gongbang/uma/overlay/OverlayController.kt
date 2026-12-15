@@ -49,6 +49,9 @@ object OverlayController {
     private const val ORIGIN = "https://appassets.androidplatform.net"
     private const val PANEL_URL = "$ORIGIN/assets/public/overlay.html"
 
+    /** 패널 위 여백(손잡이 줄). 바탕색만 있어 프레임에 패널이 찍혔는지 보는 자리 */
+    private const val PANEL_TOP_MARGIN_DP = 14
+
     private val main = Handler(Looper.getMainLooper())
     private var app: Context? = null
     private var prefs: OverlayPrefs? = null
@@ -87,7 +90,40 @@ object OverlayController {
         stateListeners.remove(l)
     }
 
+    /**
+     * 지금 화면에 떠 있는 버블·패널 사각형(화면 좌표). 캡처 서비스(다른 스레드)가 프레임에 찍힌 우리 오버레이를
+     * 판정에서 빼는 데 쓴다(전체 화면 공유). 위치·크기·열림이 바뀔 때마다 새로 만든다.
+     */
+    data class Occluders(
+        val bubble: kr.gongbang.uma.capture.OverlayOcclusion.Box?,
+        val panel: kr.gongbang.uma.capture.OverlayOcclusion.Box?,
+        /** 패널 바탕색(ARGB)과 위 여백(px) — 프레임에 패널이 찍혔는지 볼 때 */
+        val panelColor: Int,
+        val panelMarginPx: Int,
+    )
+
+    @Volatile
+    var occluders = Occluders(null, null, 0, 0)
+        private set
+
+    private fun snapshotOccluders() {
+        fun box(p: WindowManager.LayoutParams?) = p?.let { kr.gongbang.uma.capture.OverlayOcclusion.Box(it.x, it.y, it.width, it.height) }
+        val a = app
+        occluders = Occluders(
+            bubble = if (bubble != null) box(bubbleParams) else null,
+            panel = if (expanded && panel != null) box(panelParams) else null,
+            panelColor = if (a != null) ContextCompat.getColor(a, R.color.overlay_panel) else 0,
+            panelMarginPx = if (a != null) dp(PANEL_TOP_MARGIN_DP) else 0,
+        )
+    }
+
+    private fun updateLayout(v: View, p: WindowManager.LayoutParams) {
+        wm?.updateViewLayout(v, p)
+        snapshotOccluders()
+    }
+
     private fun changed() {
+        snapshotOccluders()
         onStateChange?.invoke()
         stateListeners.forEach { it() }
         // 패널(T15 오버레이)의 클릭 통과 단추가 지금 상태를 보이게 한다
@@ -109,7 +145,7 @@ object OverlayController {
         } else {
             pp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
         }
-        wm?.updateViewLayout(v, pp)
+        updateLayout(v, pp)
         changed()
     }
 
@@ -315,6 +351,7 @@ object OverlayController {
         bubbleIcon = null
         badge = null
         bubbleParams = null
+        snapshotOccluders()
         if (wasShown) changed()
     }
 
@@ -371,7 +408,7 @@ object OverlayController {
         }
         val w = createWebView(a)
         root.addView(w, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
-            topMargin = dp(14)
+            topMargin = dp(PANEL_TOP_MARGIN_DP)
         })
         val grip = View(a).apply {
             background = GradientDrawable().apply {
@@ -483,7 +520,7 @@ object OverlayController {
 
     /** 회전·화면 크기 변화: 기억한 비율로 다시 놓고 화면 안으로 맞춘다 */
     private fun relayout() {
-        val w = wm ?: return
+        if (wm == null) return
         val p = prefs ?: return
         val (sw, sh) = screen()
         bubble?.let { v ->
@@ -491,7 +528,7 @@ object OverlayController {
             val box = safe(OverlayGeometry.fromFraction(p.bubbleX, p.bubbleY, bp.width, bp.height, sw, sh))
             bp.x = box.x
             bp.y = box.y
-            w.updateViewLayout(v, bp)
+            updateLayout(v, bp)
         }
         panel?.let { v ->
             val pp = panelParams!!
@@ -501,7 +538,7 @@ object OverlayController {
             pp.y = box.y
             pp.width = box.w
             pp.height = box.h
-            w.updateViewLayout(v, pp)
+            updateLayout(v, pp)
         }
     }
 
@@ -531,7 +568,7 @@ object OverlayController {
                     if (dragging) {
                         params.x = startX + dx.toInt()
                         params.y = startY + dy.toInt()
-                        wm?.updateViewLayout(v, params)
+                        updateLayout(v, params)
                     }
                 }
                 MotionEvent.ACTION_UP -> {
@@ -546,7 +583,7 @@ object OverlayController {
                         val box = safe(OverlayGeometry.snapToEdge(OverlayGeometry.Box(params.x, params.y, params.width, params.height), sw, sh))
                         params.x = box.x
                         params.y = box.y
-                        wm?.updateViewLayout(v, params)
+                        updateLayout(v, params)
                         val (fx, fy) = OverlayGeometry.toFraction(box, sw, sh)
                         prefs?.bubbleX = fx
                         prefs?.bubbleY = fy
@@ -581,7 +618,7 @@ object OverlayController {
                     ))
                     params.x = box.x
                     params.y = box.y
-                    wm?.updateViewLayout(root, params)
+                    updateLayout(root, params)
                     if (e.actionMasked == MotionEvent.ACTION_UP) {
                         val (fx, fy) = OverlayGeometry.toFraction(box, sw, sh)
                         prefs?.panelX = fx
@@ -624,7 +661,7 @@ object OverlayController {
                     params.y = box.y
                     params.width = box.w
                     params.height = box.h
-                    wm?.updateViewLayout(root, params)
+                    updateLayout(root, params)
                     if (e.actionMasked == MotionEvent.ACTION_UP) {
                         prefs?.panelW = box.w.toFloat() / sw
                         prefs?.panelH = box.h.toFloat() / sh
