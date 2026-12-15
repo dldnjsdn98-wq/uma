@@ -2,7 +2,7 @@
 
 | 상태 | 선행 작업 | 명세 | 작업 브랜치 |
 |---|---|---|---|
-| 🟨 후속 리뷰(SKL-03) | T01 | SKL-01~05, DOM-06, 스킬·인자 상세 다이얼로그 | `feat/t05-skills` |
+| ✅ 완료(후속 SKL-03·SKL-04 포함) | T01 | SKL-01~05, DOM-06, 스킬·인자 상세 다이얼로그 | `feat/t05-skills` |
 
 **시작 문구** (새 채팅에 붙여 넣기)
 
@@ -66,11 +66,14 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 | 항목 | 상태 | 내용 |
 |---|---|---|
 | SKL-04 재발동 간격·출처 링크 | ✅ [#67](https://github.com/dldnjsdn98-wq/uma/pull/67) | **계약 변경(추가)**: `SkillDetail.groups[].cooldown: number \| null`(1/10000초, 거리 보정 전, 원본 `cd`). 65개 분기에 값이 있다(모두 기본 30초). 상세 패널에 지속시간처럼 거리 보정한 "재발동 간격"과 "출처"(스킬 데이터 출처, 금지 스킬이면 공식 금지 안내 먼저)를 넣었다 |
-| SKL-03 목표별 북마크·필수 | 🟨 리뷰 | 총괄 결정 A안 + copy-on-write. **계약 변경(추가)**: intent `goal.setSkillRequired`, selector `activeGoalAdjustments`(goal). store `skills.prefs` v2(마이그레이션·백업 왕복 테스트). 아래 결정 기록 |
+| SKL-03 목표별 북마크·필수 | ✅ [#77](https://github.com/dldnjsdn98-wq/uma/pull/77) | 총괄 결정 A안 + copy-on-write. **계약 변경(추가)**: intent `goal.setSkillRequired`, selector `activeGoalAdjustments`(goal). store `skills.prefs` v2(마이그레이션·백업 왕복 테스트). 아래 결정 기록 |
 
 ## 열린 질문
 
-- 거리 구분 경계(DOM-03): 현행대로 1600 미만을 단거리로 둠(게임 기준 ≤1400, 1500m 처리 확인 필요). `domain/race` `distanceType` 한 곳만 고치면 된다.
+- 거리 구분 경계(DOM-03): 현행대로 1600 미만을 단거리로 둔다(`domain/race` `distanceType` 한 곳만 고치면 된다). **사용자 결정 필요**.
+  - 2026-12-15 데이터 대조: 코스 데이터(`courses/*.json`의 `distanceCategory`, GameTora 원본)는 1000~1200m를 단거리, 1300~1800m를 마일로 둔다.
+  - 그래서 현행 규칙(<1600 단거리)과 흔히 알려진 규칙(≤1400 단거리)이 모두 이 데이터와 다르다. 현행은 15개 코스, ≤1400 규칙은 14개 코스가 다르다(1300·1400m 전부와 1500m).
+  - 출처끼리 엇갈려 임의로 바꾸지 않았다. 대회 중에는 1400m 대회(예: cm29 한신 1400)의 거리 조건 판정에 영향이 있다.
 - 금지 정책에 '디버프 금지' 플래그가 없다. 지금은 `banPolicyForbidsDebuff(policy)`가 정책 이름에 '디버프'가 있는지로 판단한다(총괄 임시 허용). `BanPolicy`에 플래그를 넣으면 이 함수만 바꾼다.
 - "필수"라는 이름이 가계도(필수 계승기)·구입장(필수 구매)·인자 평가(필수 인자)와 겹치는 문제는 남는다. 도감과 목표의 필수는 SKL-03에서 하나로 합쳤다.
 

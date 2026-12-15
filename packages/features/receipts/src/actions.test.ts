@@ -463,3 +463,33 @@ describe('동시 입력', () => {
     });
   });
 });
+
+describe('넘겨받은 작업의 평가 개체 이름(RCP-01)', () => {
+  it('돌아갈 경로가 있을 때만 연결하고, 이름은 다듬어 저장한다', async () => {
+    const { linkFor } = await import('./actions.ts');
+    expect(linkFor(undefined, '개체 1')).toBeNull();
+    expect(linkFor('/factors/draft')).toEqual({ returnTo: '/factors/draft' });
+    expect(linkFor('/factors/draft', '   ')).toEqual({ returnTo: '/factors/draft' });
+    expect(linkFor('/factors/draft', ' 개체 1 ')).toEqual({
+      returnTo: '/factors/draft',
+      individualName: '개체 1',
+    });
+    expect(linkFor('/x', 'ㄱ'.repeat(200))!.individualName).toHaveLength(120);
+  });
+
+  it('이름이 있는 작업도, 이름 필드가 없는 예전 작업도 그대로 읽힌다', async () => {
+    const backend = createMemoryBackend();
+    const a = await setup(backend);
+    const named = await createWork(a.deps, {
+      returnTo: '/factors/draft',
+      individualName: '개체 1',
+    });
+    const old = await createWork(a.deps, { returnTo: '/screens' });
+    const b = await setup(backend);
+    expect((await b.deps.works.get(named))!.link).toEqual({
+      returnTo: '/factors/draft',
+      individualName: '개체 1',
+    });
+    expect((await b.deps.works.get(old))!.link).toEqual({ returnTo: '/screens' });
+  });
+});

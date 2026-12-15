@@ -122,7 +122,7 @@ export function MyEventDialog({
     <Dialog
       open
       onClose={onClose}
-      title={edit ? m.myEvents.edit : m.myEvents.saveTitle}
+      title={edit ? m.myEvents.editTitle : m.myEvents.saveTitle}
       titleExtra={<HelpIcon label={m.myEvents.privacy}>{m.myEvents.privacy}</HelpIcon>}
       size="md"
       footer={

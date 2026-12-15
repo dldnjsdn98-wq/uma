@@ -31,7 +31,28 @@ interface GoldenDeck {
 }
 
 const golden = readJson<GoldenDeck>('fixtures/golden/balanced-deck.json');
-const supports = readJson<SupportsFile>('packages/data/generated/supports.json').items;
+/**
+ * 현행 데이터의 서포트 힌트·이벤트 스킬 목록. T01이 한국 이벤트(인벤)에 나오는 스킬을 eventSkills에
+ * 합쳤다(T07 보고, 18장). 현행 결과 재현에는 현행 skills.json의 hint/event 역색인을 쓴다.
+ */
+const legacySkillLists = (() => {
+  const lists = new Map<string, { hintSkills: string[]; eventSkills: string[] }>();
+  const of = (id: string) => {
+    if (!lists.has(id)) lists.set(id, { hintSkills: [], eventSkills: [] });
+    return lists.get(id)!;
+  };
+  for (const s of readJson<{ skills: { id: string; hint?: string[]; event?: string[] }[] }>(
+    'legacy/dist/data/skills.json',
+  ).skills) {
+    for (const sup of s.hint ?? []) of(String(sup)).hintSkills.push(String(s.id));
+    for (const sup of s.event ?? []) of(String(sup)).eventSkills.push(String(s.id));
+  }
+  return lists;
+})();
+const supports = readJson<SupportsFile>('packages/data/generated/supports.json').items.map((s) => ({
+  ...s,
+  ...(legacySkillLists.get(s.id) ?? { hintSkills: [], eventSkills: [] }),
+}));
 const performance = readJson<SupportPerformanceFile>(
   'packages/data/generated/support-performance.json',
 ).items;

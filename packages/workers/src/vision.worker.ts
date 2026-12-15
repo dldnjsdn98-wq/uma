@@ -6,6 +6,7 @@
 import cvModule from '@techstark/opencv-js';
 import {
   cutAboveUnreleased,
+  readPhotoLimitBreaks,
   createFrameAnalyzer,
   createOrbMatcher,
   createPooledOrbMatcher,
@@ -105,7 +106,15 @@ exposeWorker(
         signal: ctx.signal,
         onProgress: (done, total) => progress(ctx, { stage: 'match', done, total }),
       });
-      return { ...r, templatesDownloaded: loaded.downloaded, cutAt: cut.cutAt };
+      const limitBreaks = args.readLimitBreaks
+        ? readPhotoLimitBreaks(cut.image, r.groups)
+        : undefined;
+      return {
+        ...r,
+        templatesDownloaded: loaded.downloaded,
+        cutAt: cut.cutAt,
+        ...(limitBreaks ? { limitBreaks } : {}),
+      };
     },
     stitch(args: { inputs: StitchInput[]; opts?: StitchOptions }) {
       const r = stitch(args.inputs, args.opts);

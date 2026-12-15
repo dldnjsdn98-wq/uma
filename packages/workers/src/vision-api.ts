@@ -31,6 +31,8 @@ export interface MatchOwnershipArgs {
    * 서포트에는 쓰지 않는다.
    */
   stopAtUnreleased?: { gameWidth: number };
+  /** 서포트: 대표 카드의 돌파(마름모)도 읽는다(@uma/vision readPhotoLimitBreaks) */
+  readLimitBreaks?: boolean;
 }
 
 export interface MatchOwnershipResult {
@@ -42,6 +44,8 @@ export interface MatchOwnershipResult {
   templatesDownloaded: boolean;
   /** 미해방 띠를 찾아 그 아래를 뺐으면 띠 윗변 y(입력 좌표), 아니면 null */
   cutAt?: number | null;
+  /** readLimitBreaks일 때: groups와 같은 순서의 돌파(0~4, 모르면 null) */
+  limitBreaks?: (0 | 1 | 2 | 3 | 4 | null)[];
 }
 
 /** 진행률: 엔진 준비 → 템플릿 → 대조(done/total) */
