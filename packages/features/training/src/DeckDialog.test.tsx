@@ -16,7 +16,13 @@ vi.mock('@uma/feature-planner/selectors', async () => {
   const { signal } = await import('@preact/signals');
   return {
     plannerTrainings: signal([
-      { index: 0, depth: 0, trainee: '100201', parents: ['100301', '100401'] },
+      {
+        index: 0,
+        depth: 0,
+        trainee: '100201',
+        parents: ['100301', '100401'],
+        parentIndividuals: [null, 'ind-9'],
+      },
     ]),
   };
 });
@@ -121,11 +127,15 @@ describe('육성 시작: 덱·가계도에서 불러오기', () => {
     fireEvent.change(select, { target: { value: 'main' } });
     fireEvent.change(select, { target: { value: 'plan:0' } });
     fireEvent.click(screen.getByRole('button', { name: '시작' }));
-    expect(onSave).toHaveBeenCalledWith({
-      scenario: null,
-      trainee: '100201',
-      supports: ['30010', '30011', null, null, null, null],
-      parents: ['100301', '100401'],
-    });
+    expect(onSave).toHaveBeenCalledWith(
+      {
+        scenario: null,
+        trainee: '100201',
+        supports: ['30010', '30011', null, null, null, null],
+        parents: ['100301', '100401'],
+      },
+      // 가계도에서 부모 칸에 연결해 둔 인자 개체(TRN-09)
+      [null, 'ind-9'],
+    );
   });
 });

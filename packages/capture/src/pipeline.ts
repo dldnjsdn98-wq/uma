@@ -42,6 +42,11 @@ export interface PipelineOptions {
    */
   areaCandidates?: () => readonly NormRect[];
   /**
+   * 프레임에 찍힌 앱 자신의 오버레이(안드로이드 버블·패널, 전체 화면 공유일 때) 사각형(정규화, 프레임 기준, 프레임마다
+   * 다시 읽는다). 화면 판정은 그 안의 탐침을 빼고 하고, 인식기는 그와 겹치는 카드를 읽지 않는다(T19 `occlusions()`).
+   */
+  occlusions?: () => readonly NormRect[];
+  /**
    * 진단 로그(프레임마다 다시 읽는다, 없거나 null이면 끔): 인식기가 숫자·id만 담은 줄을 보낸다.
    * 프레임마다 DEBUG_LINES_PER_FRAME줄까지만 보내고 나머지는 개수만 한 줄로 알린다.
    */
@@ -77,7 +82,11 @@ export interface CapturePipeline {
   readonly stats: PipelineStats;
 }
 
+/** 파이프라인마다 다른 프레임 흐름 이름(같은 분석기를 함께 써도 스크롤 기준이 섞이지 않게) */
+let pipelineSeq = 0;
+
 export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
+  const stream = `pipeline-${++pipelineSeq}`;
   const controller = new AbortController();
   const sampler = createSampler(o.source, o.sampler);
   const recognizers: ScreenRecognizer[] = o.registry.instantiate();
@@ -125,7 +134,7 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
       wake?.();
     },
     async run() {
-      o.analyzer.reset();
+      o.analyzer.reset({ stream });
       const it = sampler.frames()[Symbol.asyncIterator]();
       const frames = {
         [Symbol.asyncIterator]: () => ({
@@ -152,7 +161,7 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
           if (resetPending) {
             resetPending = false;
             // 같은 소스: 위치 보정값은 남기고 스크롤 기준만 버린다
-            o.analyzer.reset({ keepCalibration: true });
+            o.analyzer.reset({ keepCalibration: true, stream });
             lastKind = null;
           }
           const started = performance.now();
@@ -168,6 +177,8 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
               manualArea: o.manualArea?.() ?? null,
               diagnostics: o.diagnostics?.() ?? false,
               areaCandidates: o.areaCandidates?.() ?? [],
+              occlusions: o.occlusions?.() ?? [],
+              stream,
             });
           } catch {
             stats.errors++;

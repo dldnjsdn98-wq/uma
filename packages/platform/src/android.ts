@@ -99,6 +99,30 @@ function androidOverlay(bridge: AndroidBridge): PlatformOverlay {
   };
 }
 
+/** 조각 저장 크기(원본 바이트). 이보다 작은 파일은 한 번에 */
+export const SAVE_CHUNK = 512 * 1024;
+
+/** 저장 위치 고르기 → 조각을 순서대로 → 끝. 중간에 실패하면 반쯤 쓴 파일을 지우고(ok=false) 오류를 다시 던진다 */
+async function saveInChunks(
+  d: Required<Pick<AndroidBridge['device'], 'beginSave' | 'writeChunk' | 'endSave'>>,
+  name: string,
+  mime: string,
+  data: Blob,
+): Promise<{ saved: boolean }> {
+  const { token } = await d.beginSave({ name, mime });
+  if (!token) return { saved: false };
+  try {
+    for (let at = 0; at < data.size; at += SAVE_CHUNK) {
+      const part = new Uint8Array(await data.slice(at, at + SAVE_CHUNK).arrayBuffer());
+      await d.writeChunk({ token, data: bytesToBase64(part) });
+    }
+  } catch (e) {
+    await d.endSave({ token, ok: false }).catch(() => undefined);
+    throw e;
+  }
+  return d.endSave({ token, ok: true });
+}
+
 export interface AndroidPlatformOptions {
   /** 캡처 기본값 덮어쓰기(측정·보정용) */
   capture?: AndroidCaptureStartOptions;
@@ -120,12 +144,13 @@ export function createAndroidPlatform(
     info: { appVersion: bridge.appVersion, os: bridge.os },
     files: {
       async save({ suggestedName, data }) {
+        const mime = data.type || 'application/octet-stream';
+        const d = bridge.device;
+        // 큰 파일은 조각으로(메모리): 한 번에 한 조각만 읽어 base64로 넘긴다
+        if (data.size > SAVE_CHUNK && d.beginSave && d.writeChunk && d.endSave)
+          return saveInChunks(d as Required<typeof d>, suggestedName, mime, data);
         const bytes = new Uint8Array(await data.arrayBuffer());
-        const r = await bridge.device.saveFile({
-          name: suggestedName,
-          mime: data.type || 'application/octet-stream',
-          data: bytesToBase64(bytes),
-        });
+        const r = await d.saveFile({ name: suggestedName, mime, data: bytesToBase64(bytes) });
         return { saved: r.saved };
       },
       open: (req = {}) => pickFiles({ accept: acceptAttr(req.filters), multiple: req.multiple }),

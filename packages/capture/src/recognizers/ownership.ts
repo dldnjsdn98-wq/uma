@@ -14,7 +14,9 @@ import {
   findColorBand,
   majorityVote,
   normRect,
+  overlaps,
   regionSignature,
+  signatureDiff,
   signatureMaxDiff,
   type CandidateGroup,
   type Rect,
@@ -61,14 +63,56 @@ interface Candidate {
   placedFull: boolean;
   /** 마지막으로 돌파 표를 넣은 화면 자리(같은 자리를 다시 읽은 표는 세지 않는다) */
   lastVoteAt?: string;
+  /** 점수가 낮아 멈춘 화면에서 다시 대조한 횟수 */
+  retries?: number;
   lastEmitted: string;
 }
 
 const MAX_LB_VOTES = 7;
+const SIG_COLS = 24;
+const SIG_ROWS = 16;
+
+/** 그림 칸 서명 격자(SIG_COLS×SIG_ROWS) 중 오버레이와 겹치는 칸 */
+function occludedCells(art: Rect, occ: readonly Rect[] | undefined): boolean[] {
+  const out = new Array<boolean>(SIG_COLS * SIG_ROWS).fill(false);
+  if (!occ?.length) return out;
+  for (let r = 0; r < SIG_ROWS; r++)
+    for (let c = 0; c < SIG_COLS; c++) {
+      const cell = {
+        x: art.x + (c * art.width) / SIG_COLS,
+        y: art.y + (r * art.height) / SIG_ROWS,
+        width: art.width / SIG_COLS,
+        height: art.height / SIG_ROWS,
+      };
+      out[r * SIG_COLS + c] = occ.some((o) => overlaps(cell, o));
+    }
+  return out;
+}
+
+/** 가린 칸을 뺀 서명 최대 차이(길이가 다르면 255) */
+function maskedMaxDiff(a: Uint8Array, b: Uint8Array, mask: readonly boolean[]): number {
+  if (a.length !== b.length) return 255;
+  let m = 0;
+  for (let i = 0; i < a.length; i++) if (!mask[i]) m = Math.max(m, Math.abs(a[i]! - b[i]!));
+  return m;
+}
+
+/** 사각형 a 중 b에 가린 넓이 비율(0~1) */
+function overlapFraction(a: Rect, b: Rect): number {
+  const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  return w > 0 && h > 0 ? (w * h) / Math.max(1, a.width * a.height) : 0;
+}
+
+/** 자동 선택 기준(기본 0.5) 미만 카드를 다시 대조하는 최대 횟수 */
+const LOW_RETRIES = 2;
+const LOW_SCORE = 0.5;
 /** 상세 화면 이름 줄 서명이 이만큼 안쪽이면 같은 카드로 보고 다시 읽지 않는다 */
 const NAME_SAME = 10;
 /** 상세 화면 그림 칸 서명이 이만큼 안쪽이면 같은 화면으로 보고 건너뛴다 */
 const DETAIL_SAME = 8;
+/** 목록 그림 서명 평균 차이가 이보다 크면 '바뀜'(카드가 다른 카드로 바뀐 정도, JPEG 잡음은 2~3) */
+const LIST_CHANGED = 12;
 
 /**
  * 돌파 표 모으기: 다수결이지만, 0이 이겨도 0이 아닌 같은 값이 2표 이상이면 그 값을 쓴다.
@@ -327,6 +371,8 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
   let lastName: { sig: Uint8Array; orbTop: string; match: NameMatch | null } | null = null;
   /** 마지막으로 처리한 상세 화면의 그림 칸 서명 */
   let lastDetailSig: Uint8Array | null = null;
+  /** 직전 목록 프레임의 목록 그림 서명(스크롤 추정 확인용) */
+  let lastListSig: Uint8Array | null = null;
 
   /** 영역 하나를 한 줄 OCR(밝기 이진화와 흰빛 이진화 중 신뢰도 높은 쪽). 글자 없는 평평한 영역은 null */
   async function readLine(frameId: number, rect: Rect, ctx: RecognizerContext) {
@@ -430,9 +476,13 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
     const art = normRect(layout.art, info.area);
     // 멈춘 상세 화면은 다시 대조·판독하지 않는다(그림 칸 서명이 같으면 건너뜀). 실기기 APK 107: 상세 화면에서
     // 매 프레임 넓은 칸 ORB + 여러 줄 OCR을 다시 해 프레임당 1.3~1.5초가 걸렸다
-    const sig = regionSignature(await ctx.analyzer.crop(info.id, art, 96), 24, 16);
-    if (!frame.kindChanged && lastDetailSig && signatureMaxDiff(sig, lastDetailSig) <= DETAIL_SAME)
-      return [];
+    const sig = regionSignature(await ctx.analyzer.crop(info.id, art, 96), SIG_COLS, SIG_ROWS);
+    // 우리 버블·패널이 그림 칸에 걸쳐 있으면(전체 화면 공유) 그 칸은 비교하지 않는다: 버블 애니메이션 때문에 서명이
+    // 매 프레임 달라져 넓은 칸 ORB를 계속 다시 했다(APK 109~111 상세 1초대)
+    const mask = occludedCells(art, info.occlusions);
+    const diff = lastDetailSig ? maskedMaxDiff(sig, lastDetailSig, mask) : Infinity;
+    // 같은 카드면(그림 칸 서명이 같으면) 화면이 잠깐 바뀌었다 돌아와도(넘김·오버레이 깜박임) 다시 하지 않는다
+    if (diff <= DETAIL_SAME) return [];
     lastDetailSig = sig;
     const t0 = Date.now();
     const groups = await ctx.analyzer.match(info.id, art, 'supports');
@@ -451,7 +501,7 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
           .join(',') || '-'
       } ocr=${sure ? 'skip' : text ? 'read' : 'none'} text=${
         text?.id ?? (text?.character.length ? `char${text.character.length}` : '-')
-      } score=${text ? text.score.toFixed(2) : '-'} pick=${decided?.id ?? '-'} src=${decided?.source ?? '-'} ms=${t1 - t0}/${Date.now() - t1}`,
+      } score=${text ? text.score.toFixed(2) : '-'} pick=${decided?.id ?? '-'} src=${decided?.source ?? '-'} ms=${t1 - t0}/${Date.now() - t1} sigdiff=${Number.isFinite(diff) ? diff : '-'} masked=${mask.filter(Boolean).length}`,
     );
     if (!decided) return [];
     const c = byId.get(decided.id);
@@ -509,7 +559,15 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
       const tw = layout.tile.width * info.area.width;
       const th = tw * layout.tile.aspect;
       const half = th / 2;
-      if (frame.kindChanged || !info.scroll || !info.scroll.ok) newSegment(Math.max(8, tw * 0.45));
+      // 스크롤 추정이 '멈춤'(dy≈0)인데 목록 그림이 크게 바뀌었으면 추정을 믿지 않고 새 구간으로 다시 대조한다.
+      // (APK 111: 스크롤 뒤 dy=0·match=0으로 새 카드를 대조하지 않았다. 원인이 무엇이든 이 경우는 다시 본다)
+      const listSig = regionSignature(await ctx.analyzer.crop(info.id, list, 64), 8, 24);
+      const change = lastListSig ? signatureDiff(listSig, lastListSig) : 0;
+      lastListSig = listSig;
+      const stillButChanged =
+        !!info.scroll?.ok && Math.abs(info.scroll.dy) < 1 && change > LIST_CHANGED;
+      if (frame.kindChanged || !info.scroll || !info.scroll.ok || stillButChanged)
+        newSegment(Math.max(8, tw * 0.45));
       else offset += info.scroll.dy;
 
       const out: RecognitionEvent[] = [];
@@ -526,7 +584,12 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
       const gaps = subtractRanges(visibleCenters, covered);
       const gapTotal = gaps.reduce((s, [a, b]) => s + (b - a), 0);
       const touched = new Set<Candidate>();
-      if (gaps.length && (gapTotal >= th * 0.3 || covered.length === 0)) {
+      const willMatch = gaps.length > 0 && (gapTotal >= th * 0.3 || covered.length === 0);
+      // 목록 프레임 요약(스크롤 뒤 새 카드가 대조되지 않을 때 원인을 본다: 스크롤 추정·덜 본 높이·가림)
+      ctx.debug?.(
+        `UmaCapture list t=${target} seg=${segment} off=${Math.round(offset)} dy=${info.scroll ? Math.round(info.scroll.dy) : '-'} ok=${info.scroll ? (info.scroll.ok ? 1 : 0) : '-'} chg=${Math.round(change)}${stillButChanged ? '!' : ''} gap=${Math.round(gapTotal)} match=${willMatch ? 1 : 0} occl=${info.occlusions?.length ?? 0}`,
+      );
+      if (willMatch) {
         const pad = th * 0.15;
         const lo = Math.max(offset, gaps[0]![0] - half - pad);
         const hi = Math.min(offset + list.height, gaps[gaps.length - 1]![1] + half + pad);
@@ -538,11 +601,19 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
             height: hi - lo,
           };
           const groups = await ctx.analyzer.match(info.id, rect, target);
+          const skipped: Range[] = [];
           for (const g of groups) {
             const content = { x: g.x, y: g.y - list.y + offset };
             // 목록 끝 띠 아래(미해방 회색 카드 등)는 보유가 아니다
             if (stopAt !== null && content.y > stopAt) continue;
             const tileRect = { x: g.x - tw / 2, y: g.y - half, width: tw, height: th };
+            // 앱 자신의 오버레이(버블·패널)가 카드를 많이(40% 넘게) 가리면 읽지 않고, 그 줄은 대조한 것으로 치지 않는다
+            // (패널을 닫으면 다시 대조. APK 109: 덮인 채 '대조함'으로 남아 일시정지·재개 전까지 안 잡혔다).
+            // 작은 버블이 조금 걸친 카드는 그대로 대조한다(그 카드가 영영 빠지지 않게)
+            if (info.occlusions?.some((o) => overlapFraction(tileRect, o) > 0.4)) {
+              skipped.push([content.y - half, content.y + half]);
+              continue;
+            }
             const full = tileRect.y >= list.y && tileRect.y + th <= list.y + list.height;
             const cand = await upsert(g, content, tileRect, info.id, ctx, full);
             touched.add(cand);
@@ -555,7 +626,41 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
               );
             }
           }
-          covered = addRange(covered, [lo + half, hi - half]);
+          let done: Range[] = [[lo + half, hi - half]];
+          for (const sk of skipped) done = done.flatMap((r) => subtractRanges(r, [sk]));
+          for (const r of done) covered = addRange(covered, r);
+          if (skipped.length) ctx.debug?.(`UmaCapture occl t=${target} skipped=${skipped.length}`);
+        }
+      }
+      // 점수가 낮은 카드(자동 선택 기준 미만)는 멈춘 화면에서 목록 안에 다 보일 때 그 카드 둘레만 다시 대조한다(최대 2번).
+      // 점수는 프레임마다의 최대 inlier라, 한 프레임에서 낮게 나온 카드(실기기 하루 우라라 inl 8 → 29%)도
+      // 다른 프레임(등장 애니메이션이 끝난 뒤·JPEG 잡음이 다른 프레임)에서 오를 수 있다. 다른 카드로 바꾸지는 않는다
+      if (info.scroll?.ok && Math.abs(info.scroll.dy) < 1) {
+        for (const c of all) {
+          if (c.segment !== segment || (c.retries ?? 0) >= LOW_RETRIES) continue;
+          const best = alternativesOf(c, full)[0];
+          if (!best || best.score >= LOW_SCORE) continue;
+          const top = list.y + (c.y - offset) - half;
+          if (top < list.y || top + th > list.y + list.height) continue;
+          c.retries = (c.retries ?? 0) + 1;
+          const x0 = Math.max(list.x, Math.round(c.x - tw * 0.7));
+          const y0 = Math.max(list.y, Math.round(top - th * 0.2));
+          const x1 = Math.min(list.x + list.width, Math.round(c.x + tw * 0.7));
+          const y1 = Math.min(list.y + list.height, Math.round(top + th * 1.2));
+          const again = await ctx.analyzer.match(
+            info.id,
+            { x: x0, y: y0, width: x1 - x0, height: y1 - y0 },
+            target,
+          );
+          const g = again.find((x) => x.hits.some((h) => h.id === best.id));
+          const inl = g?.hits.find((h) => h.id === best.id)?.count ?? 0;
+          if (inl > (c.hits.get(best.id) ?? 0)) {
+            c.hits.set(best.id, inl);
+            touched.add(c);
+          }
+          ctx.debug?.(
+            `UmaCapture retry t=${target} id=${best.id} try=${c.retries} inl=${inl} best=${c.hits.get(best.id) ?? 0}`,
+          );
         }
       }
       // 돌파: 이 구간에서 자리를 아는 카드 중 마름모 줄이 목록 안에 보이는 것.
@@ -614,6 +719,15 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
           await alignRowsToBottomEdge(ctx, info.id, arts, th, list);
           const reads = await ctx.analyzer.limitBreaks(info.id, arts, layout.limitBreak, 0.08);
           visible.forEach((c, i) => {
+            // 오버레이(패널 흰 바탕)에 걸린 카드의 돌파는 표로 세지 않는다(APK 108: 패널을 읽어 marks=0000)
+            const a = arts[i]!;
+            const row = {
+              x: a.x,
+              y: a.y + a.height * 0.75,
+              width: a.width,
+              height: a.height * 0.3,
+            };
+            if (info.occlusions?.some((o) => overlaps(row, o))) return;
             // 같은 화면 자리를 다시 읽은 것은 한 표로(멈춘 화면에서 틀린 자리 하나가 7표가 되지 않게)
             const at = `${Math.round(arts[i]!.x)},${Math.round(arts[i]!.y)}`;
             if (c.lastVoteAt === at) return;

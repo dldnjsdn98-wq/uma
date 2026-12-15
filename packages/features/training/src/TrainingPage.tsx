@@ -56,6 +56,9 @@ import {
   statTotal,
   turnLabel,
 } from './model.ts';
+import { DeckSkillRow } from './DeckSkills.tsx';
+import { GimmickCards } from './Gimmicks.tsx';
+import { MyEventDialog, MyEventView, MyEventsList } from './MyEvents.tsx';
 import { DeckDialog } from './DeckDialog.tsx';
 import {
   activeId,
@@ -89,10 +92,18 @@ import {
   stopLive,
   toggleOverlay,
   editDeck,
+  myEventDraft,
+  requestSaveEvent,
+  saveEventOpen,
+  myEventIndex,
+  gimmickNow,
+  rolledFrom,
+  undoRollover,
+  linkParents,
 } from './state.ts';
 import './training.css';
 
-type Tab = 'progress' | 'hints' | 'events' | 'helper' | 'records';
+type Tab = 'progress' | 'hints' | 'events' | 'helper' | 'records' | 'mine';
 
 export default function TrainingPage(_props: FeaturePageProps) {
   const platform = usePlatform();
@@ -104,6 +115,10 @@ export default function TrainingPage(_props: FeaturePageProps) {
   useEffect(() => {
     if (screenKind.value === 'training-event' && tab !== 'records') setTab('helper');
   }, [screenKind.value]);
+  // 오버레이·버블의 [이 이벤트 저장](TRN-10): 이벤트 선택지 탭에서 대화상자를 연다
+  useEffect(() => {
+    if (saveEventOpen.value) setTab('helper');
+  }, [saveEventOpen.value]);
 
   const hasSession = !!activeId.value;
   const canCapture = !!platform.capture;
@@ -164,6 +179,11 @@ export default function TrainingPage(_props: FeaturePageProps) {
         <>
           <LiveBar onVideo={onVideo} canCapture={canCapture} />
           <SessionHeader onEditDeck={() => setDeckOpen('edit')} />
+          {gimmickNow.value.length > 0 && (
+            <Panel>
+              <GimmickCards cards={gimmickNow.value} />
+            </Panel>
+          )}
           <Tabs<Tab>
             label={m.title}
             value={tab}
@@ -174,6 +194,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
               { value: 'events', label: m.tabs.events },
               { value: 'helper', label: m.tabs.helper },
               { value: 'records', label: m.tabs.records },
+              { value: 'mine', label: m.tabs.mine },
             ]}
           >
             {tab === 'progress' && <ProgressTab />}
@@ -181,6 +202,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
             {tab === 'events' && <EventsTab onEditDeck={() => setDeckOpen('edit')} />}
             {tab === 'helper' && <HelperTab />}
             {tab === 'records' && <RecordsTab />}
+            {tab === 'mine' && <MyEventsList />}
           </Tabs>
         </>
       ) : (
@@ -195,15 +217,18 @@ export default function TrainingPage(_props: FeaturePageProps) {
             }
           />
           <RecordsTab />
+          <MyEventsList />
         </>
       )}
       <DeckDialog
         open={deckOpen !== null}
         initial={deckOpen === 'edit' ? state.value.deck : null}
         onClose={() => setDeckOpen(null)}
-        onSave={(deck) => {
-          if (deckOpen === 'edit') editDeck(deck);
-          else void startSession(deck);
+        onSave={(deck, links) => {
+          if (deckOpen === 'edit') {
+            editDeck(deck);
+            linkParents(links);
+          } else void startSession(deck).then(() => linkParents(links));
           setDeckOpen(null);
         }}
       />
@@ -242,6 +267,16 @@ function LiveBar({ onVideo, canCapture }: { onVideo: () => void; canCapture: boo
           {m.live.ended}
         </Badge>
       )}
+      {rolledFrom.value && (
+        <span class="training-bar__switch" role="status">
+          <Badge tone="accent" icon="info">
+            {m.live.newRun}
+          </Badge>
+          <Button size="sm" variant="ghost" onClick={() => void undoRollover()}>
+            {m.live.undoNewRun}
+          </Button>
+        </span>
+      )}
       <span class="training-spacer" />
       {on && (
         <Button size="sm" variant="ghost" onClick={() => pauseLive(!paused.value)}>
@@ -276,33 +311,12 @@ function LiveBar({ onVideo, canCapture }: { onVideo: () => void; canCapture: boo
 function SessionHeader({ onEditDeck }: { onEditDeck: () => void }) {
   const s = state.value;
   const t = latestTurn(s);
-  const trainee = s.deck.trainee;
   return (
     <Panel class="training-head">
       <div class="training-head__deck">
-        <button
-          type="button"
-          class="training-head__trainee"
-          onClick={onEditDeck}
-          aria-label={m.deck.edit}
-        >
-          <ImageCard
-            alt={trainee ? (names.card(trainee) ?? m.unknownCard) : m.deck.trainee}
-            src={trainee ? assetUrl('cards', trainee, 48, ASSET_BASE) : undefined}
-            size={48}
-          />
-        </button>
-        <div class="training-head__supports">
-          {s.deck.supports.map((id, i) => (
-            <ImageCard
-              key={i}
-              alt={id ? (names.support(id) ?? m.unknownCard) : m.deck.slot(i)}
-              src={id ? assetUrl('supports', id, 32, ASSET_BASE) : undefined}
-              size={32}
-              ratio={0.75}
-            />
-          ))}
-        </div>
+        {/* 덱 줄(TRN-09): 칸을 누르면 그 카드·인자의 스킬. 덱 고치기는 옆 단추 */}
+        <DeckSkillRow />
+        <IconButton icon="deck" size="sm" label={m.deck.edit} onClick={onEditDeck} />
         {s.ended && <Badge tone="neutral">{m.records.ended}</Badge>}
       </div>
       <StatRow>
@@ -369,7 +383,7 @@ function ProgressTab() {
     },
     {
       key: 'edit',
-      header: '',
+      header: <span class="uma-visually-hidden">{m.timeline.edit}</span>,
       cell: (r) => (
         <IconButton icon="sliders" size="sm" label={m.timeline.edit} onClick={() => setEdit(r)} />
       ),
@@ -893,13 +907,31 @@ function HelperTab() {
   const [pick, setPick] = useState(false);
   if (!cur) return <EmptyState icon="info" title={m.helper.none} />;
   const ev = cur.eventId && d ? d.index.byId(cur.eventId) : null;
+  // 데이터에 없고 내 기록(TRN-10)으로 맞춘 이벤트
+  const mine = !ev && cur.myEventId ? myEventIndex.value.byId(cur.myEventId) : undefined;
+  if (mine) return <MyEventView ev={mine} />;
   if (!ev)
     return (
       <>
         <EmptyState
           icon="warning"
           title={`${m.helper.unmatched}: ${cur.title ?? ''}`}
-          action={<Button onClick={() => setPick(true)}>{m.helper.pick}</Button>}
+          action={
+            <span class="training-bar">
+              {/* 처음 보는 이벤트 기록(TRN-10): 자동 저장하지 않고 사용자가 누를 때만 */}
+              {myEventDraft.value && (
+                <Button variant="primary" icon="plus" onClick={() => requestSaveEvent()}>
+                  {m.myEvents.saveThis}
+                </Button>
+              )}
+              <Button onClick={() => setPick(true)}>{m.helper.pick}</Button>
+            </span>
+          }
+        />
+        <MyEventDialog
+          open={saveEventOpen.value}
+          draft={myEventDraft.value}
+          onClose={() => (saveEventOpen.value = false)}
         />
         <EventPickDialog
           open={pick}
@@ -1017,7 +1049,7 @@ function RecordsTab() {
     },
     {
       key: 'act',
-      header: '',
+      header: <span class="uma-visually-hidden">{m.records.remove}</span>,
       cell: (r) => (
         <IconButton
           icon="trash"

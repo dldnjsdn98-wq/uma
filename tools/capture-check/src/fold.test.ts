@@ -270,12 +270,12 @@ describe.skipIf(!fs.existsSync(DIR) || !hasKoreanFont)(
     const ocr = nodeOcr();
     afterAll(() => ocr.dispose());
 
-    const run = async (name: string, profileSet = profiles) => {
+    const run = async (name: string, profileSet = profiles, width = 720) => {
       const { cv } = await loadCv();
       const matcher = createPooledOrbMatcher(cv);
       const registry = createRecognizerRegistry();
       registerTrainingRecognizers(registry);
-      const img = await load(name, 720);
+      const img = await load(name, width);
       const events: RecognitionEvent[] = [];
       const p = createCapturePipeline({
         source: arraySource([async () => img, async () => img, async () => img], {
@@ -453,6 +453,36 @@ describe.skipIf(!fs.existsSync(DIR) || !hasKoreanFont)(
       }).ingest(img, { profiles, manualArea: null, diagnostics: true });
       expect(info.kind).toBe('factor-detail');
     }, 60_000);
+
+    it('같은 카드로 돌아오면(넘김·오버레이 깜박임으로 잠깐 다른 화면) 다시 대조하지 않는다', async () => {
+      // APK 109: 화면 종류가 잠깐 바뀌면 건너뛰기가 풀려 넓은 칸 ORB를 다시 했다(상세 ms 2배)
+      const a = await supportDetail('30001');
+      const b = await supportDetail('30081');
+      const blank = await raw(
+        await sharp(await base())
+          .blur(12)
+          .modulate({ brightness: 0.5 })
+          .png()
+          .toBuffer(),
+      );
+      const lines: string[] = [];
+      const seq = [blank, a, blank, a, blank, a, b, blank, b];
+      const r = await runFrames(
+        seq.map((img) => async () => img),
+        {
+          ocr,
+          profiles,
+          supportNames: list,
+          debug: (l) => l.startsWith('UmaCapture detail') && lines.push(l),
+        },
+      );
+      // 카드마다 한 번씩만 대조한다(30001 세 번 보여도 한 줄)
+      expect(lines.map((l) => /pick=(\d+)/.exec(l)?.[1])).toEqual(['30001', '30081']);
+      const tops = new Set<string>();
+      for (const e of r.events)
+        if (e.type === 'candidate' && e.target === 'supports') tops.add(e.alternatives[0]!.id);
+      expect([...tops].sort()).toEqual(['30001', '30081']);
+    }, 300_000);
 
     it('그림 대조가 약하면(흐린 그림) 칭호·이름 칸을 여러 줄로 읽어 같은 캐릭터 의상을 가린다', async () => {
       const ids = ['30001', '30105'];

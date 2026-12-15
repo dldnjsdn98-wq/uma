@@ -113,7 +113,7 @@ import { Button, Drawer, PageHeader, toast } from '@uma/ui';
 | `Drawer`                                                        | 상세 패널(비모달). 오른쪽에 뜨고 폰에서는 아래 시트가 된다. ESC로 닫으면 포커스가 돌아간다. `docked`면 넓은 화면(1024px 이상)에서 본문 폭을 줄여 목록을 가리지 않는다     |
 | `StepDialog`                                                    | 단계형 대화상자(첫 실행 둘러보기). `steps`(아이콘·제목·본문), `onClose('done'\|'skip')`, `labels`. Esc는 건너뛰기, ←·→로 이동, 단계 안내를 `aria-live`로 알림             |
 | `CommandPalette`, `filterCommands`                              | Ctrl/⌘+K(셸이 연결). 소스(`CommandSource`)마다 결과를 받아 group으로 묶는다                                                                                               |
-| `toast`                                                         | 큐 방식이고 토스트마다 타이머가 따로 돈다. 문구는 "12종 반영됨"처럼 한 줄                                                                                                 |
+| `toast`                                                         | 큐 방식이고 토스트마다 타이머가 따로 돈다. 문구는 "12종 반영됨"처럼 한 줄. 드로어·대화상자가 열려 있으면 그 패널을 피해 왼쪽(폰: 위)으로 비켜 뜬다                        |
 | `PageHeader`, `Panel`                                           | 화면 머리 / 1px 레일 테두리 면                                                                                                                                            |
 | `Table`                                                         | 레일선 행, 정렬, `selectedKey`, `onRowClick`(Enter 포함). 행 높이는 밀도를 따른다                                                                                         |
 | `Picker`                                                        | 검색 선택기(공백·초성·별칭, ↑↓·Enter·Esc)                                                                                                                                 |

@@ -13,10 +13,10 @@ export type StatValues = readonly (number | null)[];
 export const MOODS = ['worst', 'bad', 'normal', 'good', 'best'] as const;
 export type Mood = (typeof MOODS)[number];
 
-/** 의욕 표시 문구. 최상은 한국 서버 화면에서 확인(실기기 APK 107), 나머지는 아직 실기기 확인 전 */
+/** 의욕 표시 문구. 최상·양호·보통은 한국 서버 화면에서 확인(실기기 APK 107·108), 나머지는 아직 확인 전 */
 export const MOOD_LABELS: Readonly<Record<Mood, string>> = {
   best: '최상',
-  good: '호조',
+  good: '양호',
   normal: '보통',
   bad: '부조',
   worst: '절부조',
@@ -28,7 +28,7 @@ export const MOOD_LABELS: Readonly<Record<Mood, string>> = {
  */
 const MOOD_ALIASES: Readonly<Record<Mood, readonly string[]>> = {
   best: ['최상', '절호조'],
-  good: ['좋음', '호조'],
+  good: ['양호', '좋음', '호조'],
   normal: ['보통'],
   bad: ['나쁨', '부조'],
   worst: ['최악', '절부조'],
@@ -118,7 +118,8 @@ export function parseTrainingDate(
   // 실기기: 첫 목표(데뷔전) 전에는 "주니어급 데뷔 이전". 남은 턴 = 데뷔전까지 → 턴 = 12 − 남은 턴
   if (/데뷔(?:이전|전$|前)/.test(t)) {
     const turn =
-      turnsLeft != null && turnsLeft >= 0 && turnsLeft < DEBUT_TURN
+      // 0은 쓰지 않는다(실기기 APK 109: 트레이닝 화면에서 남은 턴이 0으로 읽혀 턴 12로 뛰었다)
+      turnsLeft != null && turnsLeft >= 1 && turnsLeft < DEBUT_TURN
         ? DEBUT_TURN - turnsLeft
         : prevTurn != null && prevTurn < DEBUT_TURN
           ? prevTurn

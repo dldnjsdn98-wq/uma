@@ -5,6 +5,7 @@
  *   자동 펼침(기본, 선택지가 바로 보임 — 설정하면 몇 초 뒤 접힘) / 배지만 / 진동.
  * - 패널의 "가져오기" 카드: 인식 상태(화면 종류·발견 수·진단)를 `overlay.publish('imports', …)`로 보내고,
  *   카드의 [일시정지]는 `imports.setPaused` intent로 넘긴다.
+ * - 육성 패널의 [이 이벤트 저장](TRN-10)은 `training.saveUnknownEvent` intent로 넘긴다.
  * 프레임·그림은 다루지 않는다(숫자·요약 값만).
  */
 import { effect } from '@preact/signals';
@@ -18,6 +19,10 @@ export const isImportsPause = (m: unknown): m is { type: 'imports-pause'; paused
   typeof m === 'object' &&
   (m as { type?: unknown }).type === 'imports-pause' &&
   typeof (m as { paused?: unknown }).paused === 'boolean';
+
+/** 패널의 [이 이벤트 저장](TRN-10) → 앱: 저장 대화상자 열기 */
+export const isTrainingSaveEvent = (m: unknown): m is { type: 'training-save-event' } =>
+  !!m && typeof m === 'object' && (m as { type?: unknown }).type === 'training-save-event';
 
 /** 육성 오버레이 값(OverlaySnapshot) 중 버블이 보는 부분만 */
 const eventOnScreen = (data: unknown): boolean | null => {
@@ -40,7 +45,7 @@ export interface BubblePrefs {
   collapseSec: number;
 }
 
-const DEFAULT_PREFS: BubblePrefs = { alert: 'expand', collapseSec: 0 };
+const DEFAULT_PREFS: BubblePrefs = { alert: 'badge', collapseSec: 0 };
 
 export function wireBubble(
   bridge: AndroidBridge,
@@ -93,6 +98,9 @@ export function wireBubble(
   bridge.overlay.onMessage((m) => {
     if (isImportsPause(m))
       void intents.send('imports.setPaused', { paused: m.paused }).catch(() => undefined);
+    // 패널이 open-app도 함께 보내 앱 화면이 앞으로 온다(대화상자가 거기서 열림)
+    else if (isTrainingSaveEvent(m))
+      void intents.send('training.saveUnknownEvent', {}).catch(() => undefined);
   });
   const overlay: PlatformOverlay = {
     ...base,

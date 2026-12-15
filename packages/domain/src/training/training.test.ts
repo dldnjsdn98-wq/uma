@@ -12,6 +12,18 @@ import {
   parseHintText,
   parseMood,
   HINT_REPEAT_MS,
+  isNewRun,
+  buildMyEventIndex,
+  draftMyEvent,
+  myEventFromDraft,
+  myEventsInData,
+  searchMyEvents,
+  type MyEvent,
+  supportSkillRows,
+  traineeSkillRows,
+  parentSkillRows,
+  parentSkillFactors,
+  skillRowsSummary,
   buildTitleLookup,
   parseNumber,
   parseTrainingDate,
@@ -174,6 +186,7 @@ describe('글자 해석', () => {
     // 한국 서버 표기(실기기: 최상)
     expect(parseMood('최상')).toBe('best');
     expect(parseMood('좋음')).toBe('good');
+    expect(parseMood('양호')).toBe('good');
     expect(parseMood('나쁨')).toBe('bad');
     expect(parseMood('최악')).toBe('worst');
     expect(parseMood('')).toBeNull();
@@ -774,5 +787,231 @@ describe('buildTitleLookup', () => {
     expect(lookup('모퉁이에선 조심할게요')).toEqual([{ kind: 'support', id: '30001' }]);
     expect(lookup('새해의 포부')).toEqual([]);
     expect(lookup('전혀 다른 글자들')).toEqual([]);
+  });
+});
+
+describe('isNewRun(새 육성 감지)', () => {
+  const body = (dateText: string, stats: (number | null)[], turnsLeft: number | null = null) => ({
+    kind: 'hud' as const,
+    dateText,
+    stats,
+    skillPt: null,
+    moodText: null,
+    energy: null,
+    turnsLeft,
+  });
+  const prev = replay(
+    [hud('h1', '주니어급 4월 후반', [140, 141, 121, 83, 143], { turnsLeft: 4 })],
+    ctx,
+  );
+
+  it('데뷔 이전으로 턴이 되돌아가면 새 육성(실기기 APK 108)', () => {
+    expect(isNewRun(prev, body('주니어급 데뷔 이전', [90, 80, 85, 70, 80], 11))).toBe(true);
+  });
+
+  it('근거 하나로는 아니다: 스탯 합만 줄거나, 턴만 되돌아가면(실기기 APK 109 가짜 new-run)', () => {
+    expect(isNewRun(prev, body('', [90, 80, 85, 70, 80]))).toBe(false);
+    expect(isNewRun(prev, body('', [140, 141, 1, 83, 143]))).toBe(false);
+    expect(isNewRun(prev, body('주니어급 데뷔 이전', [140, 141, 121, 83, 143], 11))).toBe(false);
+  });
+
+  it('트레이닝 화면의 남은 턴 0은 턴을 정하지 않는다(턴 12로 뛰지 않음)', () => {
+    expect(parseTrainingDate('주니어급 데뷔 이전', null, 0)).toBeNull();
+    expect(parseTrainingDate('주니어급 데뷔 이전', 5, 0)?.turn).toBe(5);
+  });
+
+  it('같은 육성의 다음 턴·기록이 없을 때는 아니다', () => {
+    expect(isNewRun(prev, body('주니어급 5월 전반', [142, 141, 125, 83, 143]))).toBe(false);
+    expect(isNewRun(replay([], ctx), body('주니어급 데뷔 이전', [90, 80, 85, 70, 80], 11))).toBe(
+      false,
+    );
+  });
+});
+
+describe('스탯 자릿수 잃은 OCR', () => {
+  it('직전 값의 60% 아래로 떨어진 스탯은 버리고 앞 값을 둔다(실기기: 파워 113 → 1)', () => {
+    const s = replay(
+      [
+        hud('h1', '주니어급 7월 전반', [134, 141, 113, 83, 133]),
+        hud('h2', '주니어급 7월 후반', [140, 141, 1, 83, 143]),
+      ],
+      ctx,
+    );
+    expect(s.turns.at(-1)!.stats).toEqual([140, 141, 113, 83, 143]);
+    expect(s.turns[0]!.stats[2]).toBe(113);
+  });
+});
+
+describe('스킬 Pt 오독', () => {
+  it('직전 값의 절반 아래는 한 번은 오독(직전 값), 다음 HUD에서도 같으면 받아들인다', () => {
+    const one = replay(
+      [
+        hud('h1', '주니어급 7월 전반', [100, 100, 100, 100, 100], { skillPt: 190 }),
+        hud('h2', '주니어급 7월 후반', [100, 100, 100, 100, 100], { skillPt: 6 }),
+      ],
+      ctx,
+    );
+    expect(one.turns.at(-1)!.skillPt).toBe(190);
+    const twice = replay(
+      [
+        hud('h1', '주니어급 7월 전반', [100, 100, 100, 100, 100], { skillPt: 190 }),
+        hud('h2', '주니어급 7월 후반', [100, 100, 100, 100, 100], { skillPt: 40 }),
+        hud('h3', '주니어급 8월 전반', [100, 100, 100, 100, 100], { skillPt: 42 }),
+      ],
+      ctx,
+    );
+    expect(twice.turns.map((t) => t.skillPt)).toEqual([190, 190, 42]);
+  });
+});
+
+describe('덱 카드·인자별 스킬(TRN-09)', () => {
+  const s = replay(
+    [
+      E('hint:1', { kind: 'hint', text: '외장 탱크의 힌트 Lv이 올랐다!' }),
+      E('m:a', { kind: 'set-acquired', skillId: '200012', acquired: true }),
+      E('m:p', { kind: 'link-parent', slot: 1, individualId: 'ind-1' }),
+    ],
+    ctx,
+  );
+
+  it('획득 직접 체크·부모 연결이 상태에 남는다', () => {
+    expect(s.acquired['200012']).toEqual({ acquired: true, manual: true });
+    expect(s.parentLinks).toEqual([null, 'ind-1']);
+  });
+
+  it('직접 체크가 습득 화면 인식보다 우선, null이면 인식 값으로', () => {
+    const t = replay(
+      [
+        E('m:a', { kind: 'set-acquired', skillId: '200762', acquired: false }),
+        E('k1', { kind: 'skill-seen', name: '외장 탱크', hintLv: 1, cost: 144, acquired: true }),
+      ],
+      ctx,
+    );
+    expect(t.acquired['200762']).toEqual({ acquired: false, manual: true });
+    const u = replay(
+      [
+        E('m:a', { kind: 'set-acquired', skillId: '200762', acquired: false }),
+        E('m:b', { kind: 'set-acquired', skillId: '200762', acquired: null }),
+        E('k1', { kind: 'skill-seen', name: '외장 탱크', hintLv: 1, cost: 144, acquired: true }),
+      ],
+      ctx,
+    );
+    expect(u.acquired['200762']).toEqual({ acquired: true, manual: false });
+  });
+
+  it('서포트: 힌트 → 이벤트, 같은 스킬은 한 번', () => {
+    const rows = supportSkillRows(s, {
+      hintSkills: ['200762', '200332'],
+      eventSkills: ['200012', '200762'],
+    });
+    expect(rows.map((r) => [r.skillId, r.source, r.hintLv, r.acquired])).toEqual([
+      ['200762', 'hint', 1, false],
+      ['200332', 'hint', 0, false],
+      ['200012', 'event', 0, true],
+    ]);
+    expect(skillRowsSummary(rows)).toEqual({ total: 3, hinted: 1, acquired: 1 });
+  });
+
+  it('육성마: 고유 → 초기 → 각성 → 이벤트', () => {
+    const rows = traineeSkillRows(s, {
+      skills: { unique: ['100011'], innate: ['200012'], awakening: ['200332'], event: ['200012'] },
+    });
+    expect(rows.map((r) => r.source)).toEqual(['unique', 'innate', 'awakening']);
+  });
+
+  it('부모: 흰 인자만 스킬로, 별 많은 것 먼저', () => {
+    const f = parentSkillFactors(
+      [
+        { name: '스피드', stars: 3, colorCategory: 'stat' },
+        { name: '좋은 출발', stars: 1 },
+        { name: '외장 탱크', stars: 3, category: 'skill' },
+        { name: '좋은 출발', stars: 2 },
+        { name: '도쿄 레이스', stars: 2, category: 'race' },
+      ],
+      skills,
+    );
+    expect(parentSkillRows(s, f).map((r) => [r.skillId, r.stars])).toEqual([
+      ['200762', 3],
+      ['200012', 2],
+    ]);
+  });
+});
+
+describe('처음 보는 이벤트 기록(TRN-10)', () => {
+  const mine: MyEvent = {
+    id: 'my-1',
+    title: '무인도 프로젝트, 시동!',
+    choices: [
+      { label: '힘차게 간다', result: null },
+      { label: '천천히 간다', result: null },
+    ],
+    scenarioId: 'mujinto',
+    owner: { kind: 'scenario', id: null },
+    trainee: null,
+    picked: null,
+    memo: '',
+    savedAt: '2026-12-15T00:00:00Z',
+    updatedAt: '2026-12-15T00:00:00Z',
+  };
+  const my = buildMyEventIndex([mine]);
+
+  it('데이터 → 내 기록 순: 데이터에 있으면 데이터, 없으면 내 기록(확인 필요에서 빠짐)', () => {
+    const s = replay([E('e:1', { kind: 'event', title: '무인도 프로젝트 시동', choices: [] })], {
+      ...ctx,
+      myEvents: my,
+    });
+    expect(s.current).toMatchObject({ eventId: null, myEventId: 'my-1' });
+    expect(s.unresolved).toEqual([]);
+    const d = replay([E('e:1', { kind: 'event', title: '모퉁이에선 조심할게요!', choices: [] })], {
+      ...ctx,
+      myEvents: buildMyEventIndex([{ ...mine, title: '모퉁이에선 조심할게요!' }]),
+    });
+    expect(d.current).toMatchObject({ eventId: 's30001-00000001', myEventId: null });
+  });
+
+  it('사용자가 "대조 안 함"으로 고친 이벤트는 내 기록으로도 맞추지 않는다', () => {
+    const s = replay(
+      [
+        E('e:1', { kind: 'event', title: '무인도 프로젝트, 시동!', choices: [] }),
+        E('m:x', { kind: 'assign-event', target: 'e:1', eventId: null }),
+      ],
+      { ...ctx, myEvents: my },
+    );
+    expect(s.current?.myEventId).toBeNull();
+  });
+
+  it('저장 초안: 못 찾은 이벤트의 제목·선택지·이어 읽은 결과 문구, 고른 선택지에 결과를 붙인다', () => {
+    const s = replay(
+      [
+        E('deck', { kind: 'deck', deck: { trainee: '100101' } }),
+        E('e:2', { kind: 'event', title: '처음 보는 이벤트', choices: ['A', 'B'] }),
+        E('h:1', { kind: 'hint', text: '「외장 탱크」의 힌트 Lv이 1 올랐다' }),
+      ],
+      ctx,
+    );
+    const d = draftMyEvent(s, { scenarioId: 'mujinto' })!;
+    expect(d).toMatchObject({
+      title: '처음 보는 이벤트',
+      trainee: '100101',
+      results: ['「외장 탱크」의 힌트 Lv이 1 올랐다'],
+    });
+    const rec = myEventFromDraft({ ...d, picked: 1 }, { id: 'my-2', now: 'T' });
+    expect(rec.choices).toEqual([
+      { label: 'A', result: null },
+      { label: 'B', result: '「외장 탱크」의 힌트 Lv이 1 올랐다' },
+    ]);
+    // 이미 맞춘 이벤트는 초안이 없다
+    expect(
+      draftMyEvent(
+        replay([E('e', { kind: 'event', title: '모퉁이에선 조심할게요!', choices: [] })], ctx),
+        { scenarioId: null },
+      ),
+    ).toBeNull();
+  });
+
+  it('데이터에 들어온 기록 표시·검색', () => {
+    expect([...myEventsInData([mine], (t) => t.includes('무인도'))]).toEqual(['my-1']);
+    expect(searchMyEvents([mine], '천천히').map((e) => e.id)).toEqual(['my-1']);
+    expect(searchMyEvents([mine], '없는 글자')).toEqual([]);
   });
 });

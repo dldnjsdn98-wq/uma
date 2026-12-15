@@ -57,6 +57,10 @@ export interface FrameIngestArgs {
   diagnostics?: boolean;
   /** 게임 영역 후보(정규화) */
   areaCandidates?: readonly NormRect[];
+  /** 앱 자신의 오버레이(정규화) */
+  occlusions?: readonly NormRect[];
+  /** 프레임 흐름 이름(파이프라인마다) */
+  stream?: string;
 }
 
 export type VisionApi = {
@@ -89,5 +93,5 @@ export type VisionApi = {
   frameCrop(args: { id: number; rect: Rect; maxWidth?: number }): RgbaImage;
   frameRelease(args: { id: number }): { ok: true };
   /** 스크롤 기준·프레임을 모두 버린다(세션 시작·재개) */
-  frameReset(args: { keepCalibration?: boolean }): { ok: true };
+  frameReset(args: { keepCalibration?: boolean; stream?: string }): { ok: true };
 };

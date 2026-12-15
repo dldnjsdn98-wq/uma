@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/preact';
 import { validateFeatures } from '@uma/runtime';
 import {
   buildEventIndex,
+  buildMyEventIndex,
   buildSkillDictionary,
   replay,
   summarizeChoice,
@@ -12,8 +13,13 @@ import {
 } from '@uma/domain/training';
 import type { TrainingEvent, TrainingEventsFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
+import type { MergedGimmick } from '@uma/domain/guides';
 import feature from './index.ts';
 import {
+  deckSlotViews,
+  gimmickCards,
+  gimmickScreenOf,
+  overlayDeck,
   describeChoice,
   isOverlaySnapshot,
   matchDiag,
@@ -101,11 +107,16 @@ const log = [
 const state = replay(log, { events: index, skills });
 
 describe('육성 도우미 FeatureModule', () => {
-  it('등록표 검사 통과, 육성 메뉴, 받는 intent 없음', () => {
+  it('등록표 검사 통과, 육성 메뉴, 받는 intent는 training.saveUnknownEvent', () => {
     expect(validateFeatures([feature])).toEqual([]);
     expect(feature.nav).toEqual({ group: 'train' });
-    expect(feature.intents).toBeUndefined();
-    expect(feature.storage?.map((s) => s.name)).toEqual(['training.sessions', 'training.settings']);
+    // TRN-10: 오버레이·버블 [이 이벤트 저장]
+    expect(Object.keys(feature.intents ?? {})).toEqual(['training.saveUnknownEvent']);
+    expect(feature.storage?.map((s) => s.name)).toEqual([
+      'training.sessions',
+      'training.settings',
+      'training.myEvents',
+    ]);
   });
 });
 
@@ -140,7 +151,7 @@ describe('표시 계산', () => {
     };
     const off = overlaySnapshot({ ...base, eventOnScreen: false });
     expect(off.event).toBeNull();
-    expect(off.turn).toMatchObject({ label: '클래식 4월 후반', skillPt: 340, mood: '호조' });
+    expect(off.turn).toMatchObject({ label: '클래식 4월 후반', skillPt: 340, mood: '양호' });
     expect(off.hints).toEqual([{ name: '외장 탱크', lv: 1, important: true, uncertain: false }]);
     expect(off.remaining).toEqual([{ label: '서포트 A', remaining: 1, total: 2, important: 0 }]);
     const on = overlaySnapshot({ ...base, eventOnScreen: true });
@@ -286,5 +297,247 @@ describe('진단 한 줄(숫자·id만)', () => {
       'UmaCapture match event id=n conf=n cands=0',
     );
     expect(matchDiag({ kind: 'end' }, ctx)).toBeNull();
+  });
+});
+
+describe('덱 카드·인자별 스킬(TRN-09)', () => {
+  const sk = buildSkillDictionary([
+    { id: '200762', name: '외장 탱크', cost: 180 },
+    { id: '200012', name: '좋은 출발', cost: 120 },
+  ]);
+  const st = replay(
+    [
+      ...log,
+      E('m:a', { kind: 'set-acquired', skillId: '200012', acquired: true }),
+      E('m:p', { kind: 'link-parent', slot: 0, individualId: 'ind-1' }),
+      E('deck2', { kind: 'deck', deck: { parents: ['100201', '100301'] } }),
+    ],
+    { events: index, skills: sk },
+  );
+  const slots = deckSlotViews({
+    state: st,
+    card: () => ({ skills: { unique: [], innate: ['200012'], awakening: [], event: [] } }),
+    support: () => ({ hintSkills: ['200012', '200762'], eventSkills: [] }),
+    individual: (id) =>
+      id === 'ind-1' ? [{ name: '외장 탱크', stars: 3, category: 'skill' }] : undefined,
+    skills: sk,
+    profile,
+  });
+
+  it('칸 9개, 목표 스킬 먼저, 힌트 Lv·획득', () => {
+    expect(slots.map((x) => x.ref.kind)).toEqual([
+      'trainee',
+      ...Array(6).fill('support'),
+      'parent',
+      'parent',
+    ]);
+    const sup = slots[1]!.rows!;
+    expect(sup.map((r) => [r.name, r.hintLv, r.acquired, r.important])).toEqual([
+      ['외장 탱크', 1, false, true],
+      ['좋은 출발', 0, true, false],
+    ]);
+  });
+
+  it('부모: 연결한 칸만 흰 인자, 연결 없으면 null(인자 정보 없음)', () => {
+    expect(slots[7]!.rows!.map((r) => [r.name, r.stars])).toEqual([['외장 탱크', 3]]);
+    expect(slots[8]!.rows).toBeNull();
+    expect(slots[7]!.linked).toBe('ind-1');
+  });
+
+  it('부모: 연결한 개체가 지워졌으면 연결 없음(다시 고를 수 있게)', () => {
+    const gone = deckSlotViews({
+      state: st,
+      card: () => undefined,
+      support: () => undefined,
+      individual: () => undefined,
+      skills: sk,
+      profile,
+    });
+    expect(gone[7]).toMatchObject({ rows: null, linked: null });
+  });
+
+  it('오버레이: 빈 칸은 빼고 이름·스킬만', () => {
+    const d = overlayDeck(slots, { card: (id) => `카드${id}`, support: (id) => `서포트${id}` });
+    expect(d.map((x) => [x.kind, x.label])).toEqual([
+      ['trainee', '카드100101'],
+      ['support', '서포트30001'],
+      ['parent', '카드100201'],
+      ['parent', '카드100301'],
+    ]);
+    expect(d[3]!.skills).toBeNull();
+    render(
+      <OverlayView
+        snap={{
+          ...overlaySnapshot({
+            state: st,
+            live: 'on',
+            eventOnScreen: false,
+            events: index,
+            skills: sk,
+            profile,
+            names: null,
+            attribution: null,
+          }),
+          deck: d,
+        }}
+        clickThrough={false}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '서포트30001' }));
+    expect(screen.getByText('좋은 출발')).toBeTruthy();
+    expect(screen.getByText(m.deckSkills.acquired)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '카드100301' }));
+    expect(screen.getByText(m.deckSkills.noFactors)).toBeTruthy();
+  });
+});
+
+describe('기믹 시점 공략(TRN-08)', () => {
+  const g = (over: Partial<MergedGimmick>): MergedGimmick => ({
+    key: 'mujinto/a',
+    id: 'a',
+    scenarioId: 'mujinto',
+    name: '건설 계획',
+    timing: { kind: 'turns', from: 25, to: 26 },
+    choices: ['식당', '도서관'],
+    hiddenChoices: [],
+    reason: '초반 스탯',
+    memo: null,
+    source: 'https://example.com/a',
+    checkedAt: '2026-12-12',
+    origin: 'default',
+    defaultChanged: false,
+    ...over,
+  });
+  const items = [
+    g({}),
+    g({ key: 'mujinto/b', id: 'b', name: '모두 숨김', choices: [], hiddenChoices: ['x'] }),
+    g({
+      key: 'mujinto/c',
+      id: 'c',
+      name: '화면 기믹',
+      timing: { kind: 'screen', screen: 'build' },
+    }),
+    g({ key: 'ura/d', id: 'd', scenarioId: 'ura', name: '다른 시나리오' }),
+  ];
+
+  it('시나리오·턴이 맞는 턴 기믹만, 사용자가 선택을 모두 숨긴 것은 뺀다', () => {
+    expect(gimmickCards(items, { scenarioId: 'mujinto', turn: 25 }).map((c) => c.name)).toEqual([
+      '건설 계획',
+    ]);
+    expect(gimmickCards(items, { scenarioId: 'mujinto', turn: 25 })[0]!.timing).toBe(
+      '클래식 1월 전반 ~ 1월 후반',
+    );
+  });
+
+  it('화면 기믹은 그 화면이 떠 있을 때만(턴과 함께여도), 화면 종류 대응은 fixture 뒤에 채운다', () => {
+    expect(
+      gimmickCards(items, { scenarioId: 'mujinto', turn: null, screen: 'build' }).map(
+        (c) => c.name,
+      ),
+    ).toEqual(['화면 기믹']);
+    expect(
+      gimmickCards(items, { scenarioId: 'mujinto', turn: 25, screen: 'build' }).map((c) => c.name),
+    ).toEqual(['건설 계획', '화면 기믹']);
+    expect(gimmickCards(items, { scenarioId: 'mujinto', turn: 30, screen: 'other' })).toEqual([]);
+    expect(gimmickScreenOf('training-hud')).toBeNull();
+    expect(gimmickScreenOf(null)).toBeNull();
+  });
+
+  it('시점이 지났거나 시나리오·턴을 모르면 없다', () => {
+    expect(gimmickCards(items, { scenarioId: 'mujinto', turn: 27 })).toEqual([]);
+    expect(gimmickCards(items, { scenarioId: null, turn: 25 })).toEqual([]);
+    expect(gimmickCards(items, { scenarioId: 'mujinto', turn: null })).toEqual([]);
+    expect(gimmickCards(null, { scenarioId: 'mujinto', turn: 25 })).toEqual([]);
+  });
+
+  it('오버레이에 카드: 첫 추천이 앞, 이유는 ⓘ, 원문 링크', () => {
+    const cards = gimmickCards(items, { scenarioId: 'mujinto', turn: 26 });
+    const snap = overlaySnapshot({
+      state: null,
+      live: 'on',
+      eventOnScreen: false,
+      events: null,
+      skills: null,
+      profile: null,
+      names: null,
+      attribution: null,
+      gimmicks: cards,
+    });
+    expect(snap.gimmicks).toHaveLength(1);
+    render(<OverlayView snap={snap} clickThrough={false} />);
+    expect(screen.getByText('건설 계획')).toBeTruthy();
+    const list = screen.getByRole('list', { name: m.gimmick.choices });
+    expect([...list.querySelectorAll('li')].map((l) => l.textContent)).toEqual(['식당', '도서관']);
+    expect(screen.getByRole('link', { name: /원문/ }).getAttribute('href')).toBe(
+      'https://example.com/a',
+    );
+    expect(
+      overlaySnapshot({
+        ...{
+          state: null,
+          live: 'on',
+          eventOnScreen: false,
+          events: null,
+          skills: null,
+          profile: null,
+          names: null,
+          attribution: null,
+        },
+        gimmicks: [],
+      }).gimmicks,
+    ).toBeUndefined();
+  });
+});
+
+describe('오버레이: 내 이벤트 기록(TRN-10)', () => {
+  const myEv = {
+    id: 'my-1',
+    title: '무인도 프로젝트, 시동!',
+    choices: [{ label: '간다', result: '스피드 +10' }],
+    scenarioId: 'mujinto',
+    owner: { kind: 'scenario' as const, id: null },
+    trainee: null,
+    picked: 0,
+    memo: '',
+    savedAt: 'T',
+    updatedAt: 'T',
+  };
+  const base = {
+    live: 'on' as const,
+    eventOnScreen: true,
+    events: index,
+    skills,
+    profile: null,
+    names: null,
+    attribution: null,
+  };
+
+  it('내 기록으로 맞춘 이벤트는 "내 기록" 표시와 저장한 결과', () => {
+    const my = buildMyEventIndex([myEv]);
+    const st = replay([E('e:9', { kind: 'event', title: '무인도 프로젝트, 시동!', choices: [] })], {
+      events: index,
+      skills,
+      myEvents: my,
+    });
+    const snap = overlaySnapshot({ ...base, state: st, myEvents: my });
+    expect(snap.event).toMatchObject({ title: '무인도 프로젝트, 시동!', mine: true });
+    expect(snap.event!.choices[0]).toMatchObject({ label: '간다', effects: ['스피드 +10'] });
+    expect(snap.unknownEvent).toBeUndefined();
+  });
+
+  it('어디에도 없는 이벤트: 제목만, 저장 단추는 onSaveEvent를 준 곳에서만', () => {
+    const st = replay([E('e:9', { kind: 'event', title: '처음 보는 이벤트', choices: [] })], {
+      events: index,
+      skills,
+    });
+    const snap = overlaySnapshot({ ...base, state: st });
+    expect(snap.unknownEvent).toEqual({ title: '처음 보는 이벤트' });
+    const { unmount } = render(<OverlayView snap={snap} clickThrough={false} />);
+    expect(screen.queryByRole('button', { name: m.myEvents.saveThis })).toBeNull();
+    unmount();
+    const onSave = vi.fn();
+    render(<OverlayView snap={snap} clickThrough={false} onSaveEvent={onSave} />);
+    fireEvent.click(screen.getByRole('button', { name: m.myEvents.saveThis }));
+    expect(onSave).toHaveBeenCalled();
   });
 });

@@ -42,6 +42,9 @@ interface DevicePlugin {
   requestBatteryUnrestricted(): Promise<{ granted: boolean }>;
   openAppSettings(): Promise<void>;
   saveFile(req: { name: string; mime: string; data: string }): Promise<{ saved: boolean }>;
+  beginSave(req: { name: string; mime: string }): Promise<{ token?: string }>;
+  writeChunk(req: { token: string; data: string }): Promise<void>;
+  endSave(req: { token: string; ok: boolean }): Promise<{ saved: boolean }>;
   notify(req: { title: string; body?: string }): Promise<{ shown: boolean }>;
   setSystemBars(req: { color: string; dark: boolean }): Promise<void>;
   vibrate(req: { ms: number }): Promise<void>;
@@ -120,6 +123,9 @@ export async function createNativeBridge(): Promise<AndroidBridge> {
       requestBatteryUnrestricted: async () => (await Device.requestBatteryUnrestricted()).granted,
       openAppSettings: () => Device.openAppSettings(),
       saveFile: (req) => Device.saveFile(req),
+      beginSave: (req) => Device.beginSave(req),
+      writeChunk: (req) => Device.writeChunk(req),
+      endSave: (req) => Device.endSave(req),
       notify: async (req) => (await Device.notify(req)).shown,
       vibrate: (ms = 200) => Device.vibrate({ ms }),
     },

@@ -144,6 +144,11 @@ export function selectProfile(
   return best;
 }
 
+/** 두 사각형이 겹치는가(조금이라도) */
+export function overlaps(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
 export function probeMatches(img: RgbaImage, area: Rect, probe: ScreenProbe): boolean {
   const s = regionStats(img, normRect(probe.at, area));
   if (probe.color && colorDistance(s.mean, probe.color) > (probe.tolerance ?? 36)) return false;
@@ -217,17 +222,33 @@ export function classifyScreen(
   img: RgbaImage,
   area: Rect,
   profile: ScreenProfile | null,
-  opts: { search?: ProbeSearch | false } = {},
+  opts: {
+    search?: ProbeSearch | false;
+    /** 앱 자신의 오버레이(프레임 좌표): 이와 겹치는 탐침은 맞은 것도 틀린 것도 아닌 것으로 뺀다 */
+    occluded?: readonly Rect[];
+  } = {},
 ): Classification {
   if (!profile) return { kind: 'other', layout: null };
   const search = opts.search === undefined ? DEFAULT_PROBE_SEARCH : opts.search;
-  let best: { layout: ScreenLayout; score: number } | null = null;
+  const occluded = opts.occluded ?? [];
+  let best: { layout: ScreenLayout; score: number; hidden: number } | null = null;
+  /** 가린 탐침이 있을 때: 맞은 화면 종류들(가려서 서로 구별이 안 되는지 본다) */
+  const matchedKinds = new Set<ScreenKind>();
   for (const layout of profile.screens) {
-    const n = layout.probes.length;
-    if (best && n * 1000 + n < best.score) continue;
+    const probes = occluded.length
+      ? layout.probes.filter((p) => !occluded.some((o) => overlaps(normRect(p.at, area), o)))
+      : layout.probes;
+    // 가려서 남은 탐침이 너무 적으면(2개 미만 또는 절반 미만) 이 화면으로 정하지 않는다
+    if (
+      probes.length < layout.probes.length &&
+      (probes.length < 2 || probes.length * 2 < layout.probes.length)
+    )
+      continue;
+    const n = probes.length;
+    if (!occluded.length && best && n * 1000 + n < best.score) continue;
     let exact = 0;
     let ok = true;
-    for (const p of layout.probes) {
+    for (const p of probes) {
       const hit = search
         ? searchProbe(img, area, p, probeMatches, search)
         : probeMatches(img, area, p)
@@ -240,9 +261,15 @@ export function classifyScreen(
       if (hit.dx === 0 && hit.dy === 0) exact++;
     }
     if (!ok) continue;
+    matchedKinds.add(layout.kind);
     const score = n * 1000 + exact;
-    if (!best || score > best.score) best = { layout, score };
+    if (!best || score > best.score)
+      best = { layout, score, hidden: layout.probes.length - probes.length };
   }
+  // 이긴 화면의 탐침 일부가 가렸고 다른 종류의 화면도 남은 탐침이 모두 맞으면, 가른 지점이 가려졌을 수 있다:
+  // 정하지 않는다(APK 109: 패널을 연 채 서포트 목록을 보유 목록으로 오판 — 두 화면은 제목 띠 탐침 하나만 다르다)
+  if (best && best.hidden > 0 && [...matchedKinds].some((k) => k !== best!.layout.kind))
+    return { kind: 'other', layout: null, score: 0 };
   return best
     ? { kind: best.layout.kind, layout: best.layout, score: best.score }
     : { kind: 'other', layout: null, score: 0 };
