@@ -222,22 +222,14 @@ function AutoBackupRows() {
   const s = autoSettings.value.value;
   const unset = useSignal(false);
   const busy = useSignal(false);
-  /** 고른 백업 폴더 경로(데스크톱 폴더 설정. 정하지 않았으면 null) */
-  const path = useSignal<string | null>(null);
   const save = (patch: Partial<BackupSettings>) =>
     autoSettings.update((c) => ({ ...c, ...patch })).catch(() => toast.error(bm.auto.failed));
 
   const check = () =>
-    Promise.all([
-      folders?.get().then(
-        (f) => (path.value = f.backup),
-        () => undefined,
-      ),
-      folder.list().then(
-        () => (unset.value = false),
-        (e: unknown) => (unset.value = isBackupFolderUnset(e)),
-      ),
-    ]);
+    folder.list().then(
+      () => (unset.value = false),
+      (e: unknown) => (unset.value = isBackupFolderUnset(e)),
+    );
   useEffect(() => void check(), []);
 
   const runNow = async () => {
@@ -266,27 +258,11 @@ function AutoBackupRows() {
         />
       </Row>
       <Row label={bm.auto.folder}>
-        {path.value && (
-          <span class="uma-shell-settings__value uma-shell-settings__path" title={path.value}>
-            {path.value}
-          </span>
-        )}
         <div class="shell-backup__actions">
           {unset.value && (
             <Badge tone="warn" icon="warning">
               {bm.auto.folderUnset}
             </Badge>
-          )}
-          {folders && path.value && (
-            <Button
-              size="sm"
-              icon="external"
-              onClick={() =>
-                void folders.open('backup').catch(() => toast.error(bm.auto.openFailed))
-              }
-            >
-              {bm.auto.openFolder}
-            </Button>
           )}
           {folders && (
             <Button
@@ -295,7 +271,7 @@ function AutoBackupRows() {
                 if (await folders.choose('backup')) await check();
               }}
             >
-              {path.value ? bm.auto.changeFolder : bm.auto.chooseFolder}
+              {bm.auto.chooseFolder}
             </Button>
           )}
           <Button
