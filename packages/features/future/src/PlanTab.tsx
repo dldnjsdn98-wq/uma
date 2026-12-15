@@ -221,7 +221,6 @@ export function PlanTab({
           projection={projections.find((p) => p.bannerId === sel.id)!}
           before={incomeBefore(view, sel.id)}
           shardsPerStone={data.gachaRules.shardsPerStone}
-          custom={overrides.some((o) => o.id === sel.id)}
           overrides={overrides}
           original={originalBanner(data, overrides, dateResolver(data), sel.id)}
           dates={bannerDates.get(sel.id)}
@@ -240,7 +239,6 @@ function PlanDrawer(props: {
   projection: PlanView['projections'][number];
   before: ReturnType<typeof incomeBefore>;
   shardsPerStone: number;
-  custom: boolean;
   overrides: readonly FutureOverride[];
   /** 고치기 전 픽업(바뀐 필드만 저장하려고 비교) */
   original: PlanBanner | null;
@@ -252,12 +250,10 @@ function PlanDrawer(props: {
   const { banner, value: v, projection: p, onChange } = props;
   const set = (patch: Partial<BannerPlan>) => onChange({ ...v, ...patch });
   const hide = async () => {
+    // 내가 추가한 픽업도 지우지 않고 숨긴다(내가 바꾼 항목에서 되돌리거나 지운다)
     const store = keyedStore(futureOverridesStore);
-    if (props.custom) await store.delete(banner.id);
-    else {
-      const id = createId('hide-');
-      await store.put(id, { id, kind: 'hide', target: banner.id });
-    }
+    const id = createId('hide-');
+    await store.put(id, { id, kind: 'hide', target: banner.id });
     toast.show(m.actions.hidden);
     props.onClose();
   };
@@ -512,8 +508,9 @@ function BannerEditor({
       else
         run(
           () =>
-            store.put(editBannerId(banner.id), {
-              id: editBannerId(banner.id),
+            // 옛 id로 저장된 고치기(픽업 id 변경 전)가 있으면 그 기록을 고친다
+            store.put(existing?.id ?? editBannerId(banner.id), {
+              id: existing?.id ?? editBannerId(banner.id),
               kind: 'editBanner',
               target: banner.id,
               ...patch,

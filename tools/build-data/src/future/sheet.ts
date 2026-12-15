@@ -425,9 +425,18 @@ export function parseBannerName(name: string): {
   };
 }
 
+/** 같은 기본 id가 다시 나오면 `-2`, `-3`을 붙인다 */
+function stableId(base: string, seen: Map<string, number>): string {
+  const n = (seen.get(base) ?? 0) + 1;
+  seen.set(base, n);
+  return n === 1 ? base : `${base}-${n}`;
+}
+
 function readBanners(book: Map<string, Sheet>, checkedAt: string): FutureBanner[] {
   const g = book.get('가챠 정보(평가x)')!;
   const out: FutureBanner[] = [];
+  // id는 날짜 없이 이름으로 만든다(예상일이 움직여도 저장된 계획·숨김이 따라가게). 같은 이름은 순서 번호
+  const seen = new Map<string, number>();
   for (let r = 2; r <= lastRow(g); r++) {
     const name = str(g, `A${r}`);
     const start = dateAt(g, `C${r}`);
@@ -437,7 +446,7 @@ function readBanners(book: Map<string, Sheet>, checkedAt: string): FutureBanner[
     const kind =
       p.charas.length && p.supports.length ? 'both' : p.supports.length ? 'support' : 'chara';
     out.push({
-      id: `b-${start}-${shortHash(name)}`,
+      id: stableId(`b-${shortHash(name)}`, seen),
       name: p.title,
       kind,
       dates: krDates(start, null, checkedAt),
