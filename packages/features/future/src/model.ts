@@ -100,6 +100,7 @@ export function incomeWithOverrides(
   overrides: readonly FutureOverride[],
 ): FutureIncomeFile {
   const hidden = new Set(overrides.flatMap((o) => (o.kind === 'hide' ? [o.target] : [])));
+  const edits = new Map(overrides.flatMap((o) => (o.kind === 'editIncome' ? [[o.target, o]] : [])));
   const custom: IncomeItem[] = overrides.flatMap((o) =>
     o.kind === 'income'
       ? [
@@ -116,7 +117,22 @@ export function incomeWithOverrides(
   );
   return {
     ...data.income,
-    items: [...data.income.items.filter((i) => !hidden.has(i.id)), ...custom],
+    items: [
+      ...data.income.items
+        .filter((i) => !hidden.has(i.id))
+        .map((i) => {
+          const e = edits.get(i.id);
+          if (!e) return i;
+          return {
+            ...i,
+            ...(e.date
+              ? { dates: { krDate: e.date, krEstimated: null, jpDate: i.dates.jpDate } }
+              : {}),
+            ...(e.reward ? { reward: { kind: 'fixed' as const, value: e.reward } } : {}),
+          };
+        }),
+      ...custom,
+    ],
   };
 }
 
@@ -126,21 +142,25 @@ export function planBanners(
   resolve: DateResolver,
 ): PlanBanner[] {
   const hidden = new Set(overrides.flatMap((o) => (o.kind === 'hide' ? [o.target] : [])));
+  const edits = new Map(overrides.flatMap((o) => (o.kind === 'editBanner' ? [[o.target, o]] : [])));
   const fromData = data.banners.items.flatMap((b) => {
     if (hidden.has(b.id)) return [];
-    const { date, estimated } = resolve(b.dates);
+    const e = edits.get(b.id);
+    const resolved = resolve(b.dates);
+    const date = e?.start ?? resolved.date;
     if (!date) return [];
     return [
       {
         id: b.id,
         name: b.name,
         start: date,
-        end: b.endKr,
-        estimated,
-        freePulls: b.freePulls,
+        end: e?.end !== undefined ? e.end : b.endKr,
+        // 사용자가 시작일을 고쳤으면 예상이 아니다
+        estimated: e?.start ? false : resolved.estimated,
+        freePulls: e?.freePulls ?? b.freePulls,
         kind: b.kind,
         targets: b.targets,
-        note: b.note,
+        note: e?.note ?? b.note,
       },
     ];
   });
@@ -197,6 +217,45 @@ export const PICKUP_EVENT_PREFIX = 'pickup-';
 /** 오늘 시작·진행 중(시작 ≤ 기준일 ≤ 종료)·앞으로의 픽업 */
 export const activeOrUpcoming = (b: PlanBanner, base: string): boolean =>
   b.start >= base || (b.end !== null && b.end >= base);
+
+/** 고치기 전 원래 값을 보려고 대상의 고치기 오버라이드만 뺀다 */
+const withoutEdit = (overrides: readonly FutureOverride[], target: string) =>
+  overrides.filter(
+    (o) => !((o.kind === 'editIncome' || o.kind === 'editBanner') && o.target === target),
+  );
+
+/** 고치기 전 픽업(데이터 값 + 일정 보정). 없으면 null */
+export function originalBanner(
+  data: FutureData,
+  overrides: readonly FutureOverride[],
+  resolve: DateResolver,
+  id: string,
+): PlanBanner | null {
+  return planBanners(data, withoutEdit(overrides, id), resolve).find((b) => b.id === id) ?? null;
+}
+
+/** 고치기 전 수입 항목의 날짜·보상(지금 랭크·구매 일정 기준). 날짜가 없으면 null */
+export function originalIncome(
+  data: FutureData,
+  overrides: readonly FutureOverride[],
+  plan: FuturePlan,
+  today: string,
+  id: string,
+  resolve: DateResolver = dateResolver(data),
+): { date: string; reward: Resources } | null {
+  const income = incomeWithOverrides(data, withoutEdit(overrides, id));
+  const item = income.items.find((i) => i.id === id);
+  if (!item) return null;
+  const { date } = resolve(item.dates);
+  if (!date) return null;
+  const hit = expandIncome(
+    { ...income, items: [item], rules: [] },
+    incomeState(plan, today),
+    { from: addDays(date, -1), to: date },
+    resolve,
+  ).find((e) => e.sourceId === id);
+  return hit ? { date, reward: hit.reward } : null;
+}
 
 /** 계산 기대값 모드: 말 1장, 서포트 풀돌(5장) 기대 횟수 × 1회 비용 */
 export function expectedJewels(

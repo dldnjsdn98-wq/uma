@@ -8,6 +8,7 @@ import {
   applyRecognized,
   confirmAll,
   normalizeForSave,
+  receiptsIndividualName,
   removeEntry,
   splitPhoto,
   updateEntry,
@@ -128,5 +129,26 @@ describe('목록 집계(FAC-09)', () => {
       excluded: 2,
       check: 1,
     });
+  });
+});
+
+describe('분류 근거 문장', async () => {
+  const { evidenceText } = await import('./FactorGrid.tsx');
+  it('주소는 빼고 설명만', () => {
+    expect(
+      evidenceText(
+        'https://uma.inven.co.kr/x?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/y · 분류/효과 대조',
+      ),
+    ).toBe('한국어명/ID 대조 · 분류/효과 대조');
+    expect(evidenceText('https://a.b/c')).toBe('');
+    expect(evidenceText('기초 능력치 인자')).toBe('기초 능력치 인자');
+  });
+});
+
+describe('영수증으로 보낼 때 개체 이름(RCP-01)', () => {
+  it('이름을 다듬어 넘기고, 비어 있으면 넘기지 않는다', () => {
+    expect(receiptsIndividualName({ name: ' 키타산 블랙 3번 ' })).toBe('키타산 블랙 3번');
+    expect(receiptsIndividualName({ name: '   ' })).toBeUndefined();
+    expect(receiptsIndividualName({ name: '' })).toBeUndefined();
   });
 });

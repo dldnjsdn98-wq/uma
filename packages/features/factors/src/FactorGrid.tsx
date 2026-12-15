@@ -9,6 +9,7 @@ import {
 } from '@uma/schema/factors';
 import {
   FACTOR_CATEGORY_LABELS,
+  describeFactorEffect,
   describeRowReason,
   type ClassifiedFactor,
   type FactorCatalog,
@@ -24,9 +25,19 @@ import {
   SearchInput,
   Select,
 } from '@uma/ui';
+import { navigate } from '@uma/runtime';
 import { removeEntry, updateEntry } from './editor.ts';
 import { m } from './messages.ts';
 import { FactorChip } from './view.tsx';
+
+/** 분류 근거에서 주소(URL)를 빼고 설명만 남긴다(출처 링크는 인자 도감에서 본다) */
+export function evidenceText(evidence: string): string {
+  return evidence
+    .split(/\s*(?:·|\+)\s*/)
+    .map((p) => p.trim())
+    .filter((p) => p && !/^https?:\/\//.test(p))
+    .join(' · ');
+}
 
 const ORDER: Record<string, number> = { stat: 0, aptitude: 1, unique: 2 };
 
@@ -218,6 +229,37 @@ export function ChipEditDialog({
             {m.chip.reason}: {describeRowReason(classified.reason)}
           </p>
         )}
+        {(() => {
+          // 분류 사유·도감 정보(FAC-05): 사전 근거, 효과, 획득 참고
+          const known = classified?.known ?? catalog.get(name);
+          if (!known) return null;
+          const effect = describeFactorEffect(known);
+          return (
+            <div class="factors-info">
+              {evidenceText(known.evidence) && (
+                <p class="uma-muted">
+                  {m.chip.evidence}:{' '}
+                  {classified?.customCategory ? m.chip.userCategory : evidenceText(known.evidence)}
+                </p>
+              )}
+              {effect && (
+                <p class="uma-muted">
+                  {m.chip.effect}: {effect}
+                </p>
+              )}
+              {known.conditionHint && (
+                <p class="uma-muted">
+                  {m.chip.conditionHint}: {known.conditionHint}
+                </p>
+              )}
+              <div>
+                <Button size="sm" variant="ghost" onClick={() => navigate('/skills/factors')}>
+                  {m.chip.encyclopedia}
+                </Button>
+              </div>
+            </div>
+          );
+        })()}
         {(row.raw || row.nameMethod) && (
           <p class="uma-muted">
             {row.nameMethod ? `${m.chip.nameMethod[row.nameMethod]} · ` : ''}

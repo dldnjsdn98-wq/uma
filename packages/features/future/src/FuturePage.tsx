@@ -142,7 +142,12 @@ export default function FuturePage({ subpath }: FeaturePageProps) {
           </Tabs>
         </>
       )}
-      <StateDrawer open={stateOpen.value} onClose={() => (stateOpen.value = false)} plan={plan} />
+      <StateDrawer
+        open={stateOpen.value}
+        onClose={() => (stateOpen.value = false)}
+        plan={plan}
+        overrides={overrides.value}
+      />
     </>
   );
 }

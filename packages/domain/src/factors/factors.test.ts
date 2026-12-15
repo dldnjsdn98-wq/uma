@@ -466,3 +466,19 @@ describe('목표 적합 점수', () => {
     expect(balanced.score).toBeGreaterThan(lopsided.score);
   });
 });
+
+describe('도감 정보 문장', () => {
+  it('효과 종류별 문장, 힌트 스킬, 없으면 빈 문자열', async () => {
+    const { describeFactorEffect } = await import('./index.ts');
+    expect(describeFactorEffect(catalog.get('잔디 유전자'))).toBe('효과 미검증');
+    expect(
+      describeFactorEffect({ category: 'gene', effectKind: 'aptitude', aptitude: '잔디' }),
+    ).toBe('잔디 적성 상승 · 한섭 발동 확률 미검증');
+    expect(describeFactorEffect({ category: 'hidden', effectKind: 'randomStats' })).toMatch(
+      /무작위/,
+    );
+    expect(describeFactorEffect(catalog.get('가을 각성'))).toBe('가을 우마무스메○ 스킬 힌트');
+    expect(describeFactorEffect(catalog.get('스피드'))).toBe('');
+    expect(describeFactorEffect(undefined)).toBe('');
+  });
+});
