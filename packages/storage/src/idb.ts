@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import { assertEntryKeys, type Entry, type StorageBackend } from './backend.ts';
+import { assertEntryKeys, type Entry, type MigrateResult, type StorageBackend } from './backend.ts';
 
 /**
  * IndexedDB 구현. DB 구조는 고정이다(object store 2개).
@@ -87,9 +87,15 @@ export async function createIdbBackend(dbName = DEFAULT_DB_NAME): Promise<Storag
     async setVersion(store, version) {
       await db.put('meta', { version }, store);
     },
-    async migrate(store, transform, version) {
+    async migrate(store, transform, version, expected): Promise<MigrateResult> {
       const tx = db.transaction(['records', 'meta'], 'readwrite');
       try {
+        // 버전 확인과 변환을 한 트랜잭션에서 한다: 다른 탭이 먼저 했으면 여기서 멈춘다
+        const stored = (await tx.objectStore('meta').get(store))?.version;
+        if (stored === version || stored !== expected) {
+          await tx.done;
+          return stored === version ? { status: 'current' } : { status: 'changed', stored };
+        }
         const records = tx.objectStore('records');
         const changed: Entry[] = [];
         let cursor = await records.openCursor(rangeOf(store));
@@ -109,6 +115,7 @@ export async function createIdbBackend(dbName = DEFAULT_DB_NAME): Promise<Storag
         throw e;
       }
       await tx.done;
+      return { status: 'done' };
     },
     close() {
       db.close();

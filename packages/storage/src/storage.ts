@@ -105,24 +105,29 @@ export function createStorage(backend: StorageBackend): Storage {
       );
   };
 
+  /**
+   * 저장된 버전을 앱 버전으로 올린다. 버전 확인과 변환은 backend.migrate가 한 트랜잭션에서
+   * 다시 확인하므로, 다른 탭이 사이에 먼저 올렸으면 그 결과를 보고 다시 판단한다.
+   * 버전이 없는 store는 v1로 본다(빈 store는 변환할 것이 없어 버전만 적힌다).
+   */
   async function upgrade(def: StoreDefinition<unknown>): Promise<void> {
-    const stored = await backend.getVersion(def.name);
-    if (stored === def.version) return;
-    if (stored === undefined) {
-      const existing = await backend.entries(def.name);
-      if (existing.length === 0) {
-        await backend.setVersion(def.name, def.version);
-        return;
-      }
+    let stored = await backend.getVersion(def.name);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (stored === def.version) return;
+      const from = stored ?? 1;
+      if (from > def.version) throw new StoreVersionError(def.name, from, def.version);
+      if (stored !== undefined)
+        log.info(`store "${def.name}" v${from} → v${def.version} 마이그레이션`);
+      const r = await backend.migrate(
+        def.name,
+        ([k, v]): Entry => [k, migrateValue(def, v, from)],
+        def.version,
+        stored,
+      );
+      if (r.status !== 'changed') return;
+      stored = r.stored;
     }
-    const from = stored ?? 1;
-    if (from > def.version) throw new StoreVersionError(def.name, from, def.version);
-    log.info(`store "${def.name}" v${from} → v${def.version} 마이그레이션`);
-    await backend.migrate(
-      def.name,
-      ([k, v]): Entry => [k, migrateValue(def, v, from)],
-      def.version,
-    );
+    throw new Error(`store "${def.name}" 버전이 계속 바뀌어 마이그레이션을 마치지 못했습니다`);
   }
 
   const storage: Storage = {
