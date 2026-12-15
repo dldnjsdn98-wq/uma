@@ -42,6 +42,7 @@ import { MAX_PIXELS, autoCrop, cropForRecognize, imagesFromClipboard } from './i
 import { m } from './messages.ts';
 import { scoreIndividual } from './model.ts';
 import { RecognizeError, recognizeFactorImages } from './recognize/recognize.ts';
+import { pixelsWorker } from './recognize/worker-client.ts';
 import {
   catalog,
   deps,
@@ -282,6 +283,8 @@ function Editor({
         columns: ind.imageSettings.columns,
         ocr: ocrEngine(absoluteAssetBase(ASSET_BASE)),
         signal: ctrl.signal,
+        // 별 줄·이진화·금색 성분은 Worker에서(메인 스레드를 막지 않게)
+        pixels: pixelsWorker(ctrl.signal),
         onProgress: (done, total) => setBusy({ done, total }),
       });
       const r = applyRecognized(ind, res.rows, c);

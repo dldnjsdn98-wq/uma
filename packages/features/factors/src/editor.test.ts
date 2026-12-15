@@ -130,3 +130,16 @@ describe('목록 집계(FAC-09)', () => {
     });
   });
 });
+
+describe('분류 근거 문장', async () => {
+  const { evidenceText } = await import('./FactorGrid.tsx');
+  it('주소는 빼고 설명만', () => {
+    expect(
+      evidenceText(
+        'https://uma.inven.co.kr/x?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/y · 분류/효과 대조',
+      ),
+    ).toBe('한국어명/ID 대조 · 분류/효과 대조');
+    expect(evidenceText('https://a.b/c')).toBe('');
+    expect(evidenceText('기초 능력치 인자')).toBe('기초 능력치 인자');
+  });
+});
