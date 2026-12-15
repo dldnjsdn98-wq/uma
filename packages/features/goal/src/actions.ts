@@ -6,7 +6,7 @@ import { persisted } from '@uma/runtime';
 import { toast } from '@uma/ui';
 import type { IntentPayload } from '@uma/schema';
 import type { Goal, GoalPace, GoalTarget } from '@uma/schema/goal';
-import { loadBase, trackName } from './data.ts';
+import { loadBase, raceOf, trackName } from './data.ts';
 import { m } from './messages.ts';
 import {
   activate,
@@ -57,6 +57,8 @@ export async function targetName(target: GoalTarget): Promise<string> {
   if (target.kind === 'competition')
     return b.competitions.find((c) => c.id === target.competitionId)?.name ?? '대회';
   if (target.kind === 'race') {
+    const race = raceOf(b, target);
+    if (race) return race.nameKo;
     const c = b.courses.items.find((x) => x.courseKey === target.courseKey);
     return c ? `${trackName(b, c.trackId) ?? ''} ${c.length}m`.trim() : '레이스';
   }
