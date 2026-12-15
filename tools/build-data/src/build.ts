@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { z } from 'zod';
 import * as S from '@uma/schema/data';
-import type { FileMeta, KrJpOffsetModel, KrOverride } from '@uma/schema/data';
+import type { FileMeta, KrJpOffsetModel, KrOverride, TrainingEventsFile } from '@uma/schema/data';
 import { GENERATED, LEGACY_DATA, OVERRIDES, SOURCES } from './paths';
 import {
   TRAINING_EVENTS_COMMON_PATH,
@@ -23,6 +23,8 @@ import { buildPerformance } from './steps/performance';
 import { buildAffinity, buildFactorCatalog, buildFactorDetails } from './steps/misc';
 import { buildCompetitions } from './steps/competitions';
 import { buildCourses } from './steps/courses';
+import { buildRaces } from './steps/races';
+import type { RacesSource } from './collect/races';
 import { MARGINS_SCOPE, buildMargins } from './steps/margins';
 import { UTOOLS_MARGINS_DIR, type UtoolsMarginsSource } from './collect/utools-margins';
 import { UTOOLS_BASE } from './collect/utools-parse';
@@ -33,6 +35,7 @@ import { mapSheetBanners, type MapCandidate } from './future/banner-map';
 import { parseBannerName } from './future/sheet';
 import { KrNoticesFile } from './future/kr-notices';
 import { buildTrainingEvents } from './steps/training-events';
+import { mergeEventSkills, missingEventSkills } from './steps/event-skills';
 import {
   checkGuide,
   convertLegacyCampaign,
@@ -193,7 +196,7 @@ export function buildAll(today: string = todayKst()): {
     items: cat.characters,
   });
   emit('cards.json', S.CardsFile, { schemaVersion: 1, meta: catMeta, items: cat.cards });
-  emit('supports.json', S.SupportsFile, { schemaVersion: 1, meta: catMeta, items: cat.supports });
+  // supports.json은 한국 이벤트 스킬을 합친 뒤(육성 이벤트 단계) 쓴다
 
   // ── 스킬 ──────────────────────────────────────────────
   const inheritedSrc = legacy('inherited-skills.json');
@@ -338,6 +341,26 @@ export function buildAll(today: string = todayKst()): {
       { items: null },
     );
   }
+  // ── 레이스 목록(T06) ──────────────────────────────────
+  const racesSrc = source('races.json') as RacesSource;
+  const races = buildRaces(
+    racesSrc,
+    new Map(courses.map((c) => [c.courseKey, { trackId: c.trackId, length: c.length }])),
+  );
+  emit('races.json', S.RacesFile, {
+    schemaVersion: 1,
+    meta: {
+      sources: [
+        {
+          name: `${GT} 레이스 목록·육성 일정`,
+          url: racesSrc.source,
+          checkedAt: racesSrc.collectedAt,
+        },
+      ],
+      notes: races.notes,
+    },
+    items: races.items,
+  });
   emit('courses/index.json', S.CoursesIndex, {
     schemaVersion: 1,
     meta: {
@@ -578,6 +601,9 @@ export function buildAll(today: string = todayKst()): {
   emit('future/events.json', S.FutureEventsFile, fut.events, { pretty: true });
   emit('future/gacha-rules.json', S.GachaRulesFile, fut.gachaRules, { pretty: true });
   // ── 육성 이벤트(한국어, 인벤) ─────────────────────────
+  const skillIdSet = new Set(sk.index.map((s) => s.id));
+  let supportEvents = new Map<string, TrainingEventsFile>();
+  const supportNotes: string[] = [];
   const krEventsDir = path.join(SOURCES, 'training-events-kr');
   if (fs.existsSync(krEventsDir)) {
     const kr = (k: string) => readJson(path.join(krEventsDir, `${k}.json`));
@@ -589,6 +615,15 @@ export function buildAll(today: string = todayKst()): {
     for (const o of te.owners)
       emit(trainingEventsPath(o.kind, o.file.owner.id), S.TrainingEventsFile, o.file);
     emit(TRAINING_EVENTS_COMMON_PATH, S.TrainingEventsCommonFile, te.common);
+    // 서포트 이벤트에 나오는 스킬 중 hint/event 목록에 없는 것을 eventSkills에 합친다(T07)
+    supportEvents = new Map(
+      te.owners.filter((o) => o.kind === 'support').map((o) => [o.file.owner.id, o.file]),
+    );
+    const merged = mergeEventSkills(cat.supports, supportEvents, skillIdSet);
+    if (merged.length)
+      supportNotes.push(
+        `eventSkills 보충(인벤 한국 이벤트 데이터 ${te.common.meta.sources[0]?.checkedAt ?? ''}, 일본 DB 목록에 없던 스킬) ${merged.length}장: ${merged.map((m) => `${m.supportId}(${m.added.join('·')})`).join(', ')}`,
+      );
     // 제목 색인(덱을 모를 때 대조): 주인 파일 순서 그대로, id 중복 없음
     emit('events/titles.json', S.TrainingEventTitlesFile, {
       schemaVersion: 1,
@@ -612,8 +647,18 @@ export function buildAll(today: string = todayKst()): {
     );
   }
 
+  emit('supports.json', S.SupportsFile, {
+    schemaVersion: 1,
+    meta: { ...catMeta, notes: [...(catMeta.notes ?? []), ...supportNotes] },
+    items: cat.supports,
+  });
+
   // ── 교차 검증 ─────────────────────────────────────────
   crossCheck(cat, sk, perf, warnings);
+  // check:data 규칙: 서포트 이벤트 스킬이 hint/event 목록에서 빠지면 실패
+  const missing = missingEventSkills(cat.supports, supportEvents, skillIdSet);
+  if (missing.length)
+    throw new Error(`서포트 이벤트 스킬이 hintSkills·eventSkills에 없음: ${missing.join(', ')}`);
 
   files.sort((a, b) => cmpStr(a.path, b.path));
   const entries = files.map((f) => ({

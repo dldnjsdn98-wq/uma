@@ -94,6 +94,7 @@ import {
   editDeck,
   myEventDraft,
   requestSaveEvent,
+  closeSaveEvent,
   saveEventOpen,
   myEventIndex,
   gimmickNow,
@@ -220,6 +221,12 @@ export default function TrainingPage(_props: FeaturePageProps) {
           <MyEventsList />
         </>
       )}
+      {/* 이벤트 저장(TRN-10): 탭·분기 밖에 두어 대상 이벤트가 그대로인 동안만 열린다(넘어가면 state가 닫음) */}
+      <MyEventDialog
+        open={saveEventOpen.value}
+        draft={myEventDraft.value}
+        onClose={closeSaveEvent}
+      />
       <DeckDialog
         open={deckOpen !== null}
         initial={deckOpen === 'edit' ? state.value.deck : null}
@@ -927,11 +934,6 @@ function HelperTab() {
               <Button onClick={() => setPick(true)}>{m.helper.pick}</Button>
             </span>
           }
-        />
-        <MyEventDialog
-          open={saveEventOpen.value}
-          draft={myEventDraft.value}
-          onClose={() => (saveEventOpen.value = false)}
         />
         <EventPickDialog
           open={pick}

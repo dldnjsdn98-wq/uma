@@ -254,15 +254,21 @@
   .uma-shell-top__brand {
     display: inline-flex;
   }
-  .uma-shell-goal__text {
-    display: none;
+  /* 폰 폭: 글자는 숨기되 스크린 리더 이름으로는 남긴다(아이콘만 남은 단추에 이름이 없어지지 않게, T18) */
+  .uma-shell-goal__text,
+  .uma-shell-search__text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
   }
   .uma-shell-search {
     width: auto;
     border-color: transparent;
     background: none;
   }
-  .uma-shell-search__text,
   .uma-shell-search__keys {
     display: none;
   }

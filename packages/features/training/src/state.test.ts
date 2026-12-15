@@ -170,10 +170,24 @@ describe('세션 기록', () => {
     ]);
   });
 
-  it('백업에 세션이 들어가고 되살아난다(획득 체크·부모 인자 연결 포함, TRN-09)', async () => {
+  it('백업에 세션이 들어가고 되살아난다(획득 체크·부모 인자 연결·내 이벤트 기록 포함, TRN-09·10)', async () => {
     const id = S.activeId.value!;
     S.setAcquired('200012', true);
     S.linkParent(0, 'ind-e2e');
+    const now = new Date().toISOString();
+    const mine = {
+      id: 'my-backup',
+      title: '백업 왕복 확인용 기록',
+      choices: [{ label: '가자', result: '스피드 +10' }],
+      scenarioId: null,
+      owner: { kind: 'unknown' as const, id: null },
+      trainee: null,
+      picked: 0,
+      memo: '',
+      savedAt: now,
+      updatedAt: now,
+    };
+    await S.saveMyEvent(mine);
     await S.persistNow();
     const slices = [feature.backup!];
     const { blob } = await exportBackup(slices, { only: ['training'] });
@@ -186,6 +200,16 @@ describe('세션 기록', () => {
     await S.openSession(id);
     expect(S.state.value.acquired['200012']).toEqual({ acquired: true, manual: true });
     expect(S.state.value.parentLinks).toEqual(['ind-e2e', null]);
+    // 내 이벤트 기록: 지운 뒤 가져오면 돌아온다
+    await S.deleteMyEvent('my-backup');
+    expect(S.myEvents.value.find((e) => e.id === 'my-backup')).toBeUndefined();
+    await importBackup(slices, new File([blob], 'b.zip'), { only: ['training'] });
+    await S.loadMyEvents();
+    expect(S.myEvents.value.find((e) => e.id === 'my-backup')).toEqual({
+      ...mine,
+      updatedAt: expect.any(String),
+    });
+    await S.deleteMyEvent('my-backup'); // 뒤 테스트에 남기지 않는다
   });
 
   it('삭제', async () => {
@@ -311,7 +335,6 @@ describe('새 육성 자동 감지(실기기 APK 108·109)', () => {
 describe('[이 이벤트 저장] 요청(TRN-10)', () => {
   it('못 찾은 이벤트가 있을 때만 저장 대화상자를 연다(자동 저장 아님)', async () => {
     await S.startSession({});
-    S.saveEventOpen.value = false;
     S.requestSaveEvent();
     expect(S.saveEventOpen.value).toBe(false);
     S.append({ kind: 'event', title: '처음 보는 이벤트', choices: ['A', 'B'] }, 'c1:event:e7');
@@ -319,6 +342,44 @@ describe('[이 이벤트 저장] 요청(TRN-10)', () => {
     expect(S.saveEventOpen.value).toBe(true);
     expect(S.myEventDraft.value).toMatchObject({ title: '처음 보는 이벤트' });
     expect(S.myEvents.value).toEqual([]);
-    S.saveEventOpen.value = false;
+    S.closeSaveEvent();
+    expect(S.saveEventOpen.value).toBe(false);
+  });
+
+  it('다음 이벤트로 넘어가면 닫히고, 그 뒤 못 찾은 이벤트에서 저절로 다시 열리지 않는다(리뷰 #126)', async () => {
+    await S.startSession({});
+    S.append({ kind: 'event', title: '처음 보는 이벤트', choices: [] }, 'c1:event:e8');
+    S.requestSaveEvent();
+    expect(S.saveEventOpen.value).toBe(true);
+    S.append({ kind: 'event', title: '또 다른 처음 이벤트', choices: [] }, 'c1:event:e9');
+    expect(S.saveEventOpen.value).toBe(false);
+    expect(S.saveEventFor.value).toBeNull();
+    S.append({ kind: 'event', title: '세 번째 처음 이벤트', choices: [] }, 'c1:event:e10');
+    expect(S.saveEventOpen.value).toBe(false);
+  });
+
+  it('내 기록으로 잘못 맞은 이벤트: [다른 이벤트] = 대조 안 함 + 새 저장 대화상자', async () => {
+    await S.startSession({});
+    S.myEvents.value = [
+      {
+        id: 'myev-x',
+        title: '처음 보는 이벤트',
+        choices: [],
+        scenarioId: null,
+        owner: { kind: 'unknown', id: null },
+        trainee: null,
+        picked: null,
+        memo: '',
+        savedAt: 'T',
+        updatedAt: 'T',
+      },
+    ];
+    S.append({ kind: 'event', title: '처음 보는 이벤트!', choices: [] }, 'c1:event:e11');
+    expect(S.state.value.current?.myEventId).toBe('myev-x');
+    S.notThisMyEvent();
+    expect(S.state.value.current?.myEventId).toBeNull();
+    expect(S.saveEventOpen.value).toBe(true);
+    S.closeSaveEvent();
+    S.myEvents.value = [];
   });
 });
