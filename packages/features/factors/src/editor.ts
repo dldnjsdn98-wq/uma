@@ -154,3 +154,8 @@ export function normalizeForSave(
   const factors = catalog ? mergeFactors(rows, catalog).factors : rows;
   return { ...ind, name: ind.name.trim() || '새 개체', factors };
 }
+
+/** 영수증으로 보낼 때 함께 넘기는 개체 이름(RCP-01 "평가 개체: {이름}"). 비어 있으면 넘기지 않는다 */
+export function receiptsIndividualName(ind: Pick<FactorIndividual, 'name'>): string | undefined {
+  return ind.name.trim() || undefined;
+}

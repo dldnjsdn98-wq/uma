@@ -36,6 +36,7 @@ import {
   applyRecognized,
   confirmAll,
   normalizeForSave,
+  receiptsIndividualName,
   splitPhoto,
 } from './editor.ts';
 import { MAX_PIXELS, autoCrop, cropForRecognize, imagesFromClipboard } from './image-io.ts';
@@ -305,7 +306,11 @@ function Editor({
     await saveDraft(deps(), ind);
     const images = ind.images;
     void intents
-      .send('receipts.openWithImages', { images, returnTo: '/factors/draft' })
+      .send('receipts.openWithImages', {
+        images,
+        returnTo: '/factors/draft',
+        individualName: receiptsIndividualName(ind),
+      })
       .then(async (r) => {
         const d = deps();
         const draft = (await d.draft.get()).individual;
