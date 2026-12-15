@@ -89,3 +89,6 @@
 .deck-select {
   flex: 0 0 10rem;
 }
+.deck-preset {
+  padding: var(--uma-space-2) 0;
+}

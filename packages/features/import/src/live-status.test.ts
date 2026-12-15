@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toLiveStatus } from './live-status.ts';
+import { STALE_MS, staleNote, toLiveStatus } from './live-status.ts';
 
 const base = {
   running: true,
@@ -23,5 +23,13 @@ describe('toLiveStatus', () => {
     const s = toLiveStatus({ ...base, diag: '원본 720×1680 → …' });
     expect(JSON.parse(JSON.stringify(s))).toEqual(s);
     expect(s.counts).toEqual({ cards: 3, supports: 1, factors: 0 });
+  });
+});
+
+describe('staleNote(진단 줄이 옛 값일 때)', () => {
+  it('마지막 프레임이 5초 넘게 지났을 때만 붙인다', () => {
+    expect(staleNote(null, 10_000)).toBeNull();
+    expect(staleNote(10_000, 10_000 + STALE_MS - 1)).toBeNull();
+    expect(staleNote(10_000, 10_000 + 12_400)).toMatch(/^마지막 프레임 12초 전/);
   });
 });

@@ -18,6 +18,7 @@
     "@uma/app": "workspace:*",
     "@uma/core": "workspace:*",
     "@uma/feature-import": "workspace:*",
+    "@uma/feature-shell": "workspace:*",
     "@uma/feature-training": "workspace:*",
     "@uma/platform": "workspace:*",
     "@uma/runtime": "workspace:*",

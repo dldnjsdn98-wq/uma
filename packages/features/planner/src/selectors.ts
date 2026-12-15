@@ -16,6 +16,8 @@ export interface PlannerTraining {
   trainee: string;
   /** 부모 2명 카드 id(빈 칸 null) */
   parents: readonly [string | null, string | null];
+  /** 부모 칸에 사용자가 연결한 인자 평가 개체 id(연결 없으면 null). T15 TRN-09 부모 흰 인자 */
+  parentIndividuals: readonly [string | null, string | null];
 }
 
 const cardOf = (s: PlannerState, i: number): string | null => {
@@ -32,7 +34,14 @@ export function plannerTrainingsOf(s: PlannerState): PlannerTraining[] {
     const [a, b] = parentsOf(n.index);
     const parents = [cardOf(s, a), cardOf(s, b)] as const;
     if (!parents[0] && !parents[1]) continue;
-    out.push({ index: n.index, depth: depthOf(n.index), trainee, parents });
+    const linked = (i: number) => s.draft.find((x) => x.index === i)?.individualId || null;
+    out.push({
+      index: n.index,
+      depth: depthOf(n.index),
+      trainee,
+      parents,
+      parentIndividuals: [linked(a), linked(b)],
+    });
   }
   return out;
 }

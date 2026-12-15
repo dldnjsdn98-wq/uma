@@ -1,0 +1,87 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import type { MyEvent, MyEventDraft } from '@uma/domain/training';
+
+const saveDraft = vi.fn(
+  async (d: MyEventDraft) => ({ ...d, id: 'myev-new' }) as unknown as MyEvent,
+);
+const saveMyEvent = vi.fn(async () => {});
+const deleteMyEvent = vi.fn(async () => {});
+const ev: MyEvent = {
+  id: 'myev-1',
+  title: '무인도 프로젝트, 시동!',
+  choices: [{ label: '간다', result: null }],
+  scenarioId: 'mujinto',
+  owner: { kind: 'scenario', id: null },
+  trainee: null,
+  picked: null,
+  memo: '',
+  savedAt: 'T',
+  updatedAt: 'T',
+};
+vi.mock('./state.ts', async () => {
+  const { signal } = await import('@preact/signals');
+  return {
+    state: signal({ deck: { trainee: '100101', supports: ['30001', null], parents: [] } }),
+    myEvents: signal([ev, { ...ev, id: 'myev-2', title: '다른 이벤트', scenarioId: null }]),
+    myEventsInDataIds: signal(new Set(['myev-2'])),
+    saveDraft,
+    saveMyEvent,
+    deleteMyEvent,
+  };
+});
+vi.mock('./data.ts', async () => {
+  const { signal } = await import('@preact/signals');
+  return {
+    names: { card: (id: string) => `카드${id}`, support: (id: string) => `서포트${id}` },
+    scenarios: signal([{ id: 'mujinto', nameKo: '무인도' }]),
+    loadTitleLookup: () => {},
+  };
+});
+
+const { MyEventDialog, MyEventsList } = await import('./MyEvents.tsx');
+afterEach(cleanup);
+
+describe('내 이벤트 기록(TRN-10)', () => {
+  it('저장: 초안의 제목·선택지, 고른 선택지에 읽은 결과 문구를 넣는다', async () => {
+    const draft: MyEventDraft = {
+      title: '처음 보는 이벤트',
+      choices: [
+        { label: 'A', result: null },
+        { label: 'B', result: null },
+      ],
+      scenarioId: 'mujinto',
+      owner: { kind: 'unknown', id: null },
+      trainee: '100101',
+      picked: null,
+      results: ['「외장 탱크」의 힌트 Lv이 1 올랐다'],
+    };
+    const onClose = vi.fn();
+    render(<MyEventDialog open draft={draft} onClose={onClose} />);
+    expect((screen.getByDisplayValue('처음 보는 이벤트') as HTMLInputElement).value).toBe(
+      '처음 보는 이벤트',
+    );
+    fireEvent.change(screen.getByLabelText('고른 선택지'), { target: { value: '1' } });
+    expect((screen.getByLabelText('선택지 2 결과') as HTMLInputElement).value).toBe(
+      '「외장 탱크」의 힌트 Lv이 1 올랐다',
+    );
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(saveDraft.mock.calls[0]![0].choices[1]!.result).toBe(
+      '「외장 탱크」의 힌트 Lv이 1 올랐다',
+    );
+    expect(saveMyEvent).toHaveBeenCalledWith(expect.objectContaining({ picked: 1 }));
+  });
+
+  it('목록: 검색, 데이터에 생긴 기록은 "데이터에 있음"(지우지 않음), 삭제', () => {
+    vi.stubGlobal('confirm', () => true);
+    render(<MyEventsList />);
+    expect(screen.getByText('데이터에 있음')).toBeTruthy();
+    fireEvent.input(screen.getByLabelText('내 기록 검색'), { target: { value: '무인도' } });
+    expect(screen.queryByText('다른 이벤트')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '무인도 프로젝트, 시동! 삭제' }));
+    expect(deleteMyEvent).toHaveBeenCalledWith('myev-1');
+    vi.unstubAllGlobals();
+  });
+});

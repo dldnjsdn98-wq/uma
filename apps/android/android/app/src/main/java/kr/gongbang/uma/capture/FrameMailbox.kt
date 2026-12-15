@@ -22,6 +22,8 @@ class FrameMailbox {
         val candidates: List<GameArea.Rect> = emptyList(),
         /** 지금까지 알림 겹침으로 보내지 않은 프레임 수(진단용) */
         val held: Int = 0,
+        /** 이 프레임에 찍힌 우리 오버레이(버블·패널) 사각형(보낸 프레임 좌표). 전체 화면 공유일 때만 */
+        val occlusions: List<GameArea.Rect> = emptyList(),
     )
 
     class Waiter internal constructor(val afterSeq: Int, internal val cb: (Frame?) -> Unit) {
@@ -56,9 +58,10 @@ class FrameMailbox {
         areaNote: String? = null,
         candidates: List<GameArea.Rect> = emptyList(),
         held: Int = 0,
+        occlusions: List<GameArea.Rect> = emptyList(),
     ): Frame {
         val (frame, ready) = synchronized(lock) {
-            val f = Frame(nextSeq++, at, width, height, mime, data, area, fullWidth, fullHeight, areaNote, candidates, held)
+            val f = Frame(nextSeq++, at, width, height, mime, data, area, fullWidth, fullHeight, areaNote, candidates, held, occlusions)
             latest = f
             val ready = waiters.filter { it.afterSeq < f.seq }
             ready.forEach { it.done = true }
@@ -84,6 +87,7 @@ class FrameMailbox {
             last.areaNote,
             last.candidates,
             last.held,
+            last.occlusions,
         )
     }
 

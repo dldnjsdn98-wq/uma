@@ -209,6 +209,54 @@ export interface FactorDeckResult extends DeckSearchResult {
   /** 목표 기반 덱 대상(가중치 모드와 상관없이 같음): 핵심·필수 표시 */
   targets: readonly GoalDeckSkill[];
   coverage: CoverageReport;
+  /** 필수 스킬마다 확보 상태(DECK-07) */
+  requiredStatus: readonly RequiredSkillStatus[];
+}
+
+/**
+ * 필수 스킬 확보 상태(DECK-07).
+ * - banned: 대회 금지 / mismatch: 이 레이스·각질에서 발동하지 않음(정적 조건 불일치)
+ * - unique: 본체 고유·진화 등 인자·구입으로 얻을 수 없음(별도 확인)
+ * - upper: 금색 등 흰 인자 대상이 아님(하위 흰 스킬로 이어 가는지 별도 확인)
+ * - 그 밖: 덱 대상과 같은 상태(deck·body·owned·rental·inherit). inherit은 "경로 미확인"이며 획득 불가로 단정하지 않는다
+ */
+export type RequiredState = 'banned' | 'mismatch' | 'unique' | 'upper' | TargetStatus;
+
+export interface RequiredSkillStatus {
+  skillId: string;
+  state: RequiredState;
+  /** 얻는 카드(덱 안) 또는 후보 카드 */
+  cards: readonly { cardId: string; route: Route }[];
+}
+
+/** 필수 스킬마다 상태: 금지·불일치 → 얻을 수 없음 → 흰 인자 아님 → 덱 확보 리포트 상태 */
+export function requiredStatusOf(
+  must: Iterable<string>,
+  profile: GoalProfile,
+  coverage: CoverageReport,
+  eligible: (id: string) => boolean,
+  excluded?: ReadonlySet<string>,
+): RequiredSkillStatus[] {
+  const targets = new Map(coverage.targets.map((t) => [t.skillId, t]));
+  const out: RequiredSkillStatus[] = [];
+  for (const id of new Set(must)) {
+    if (excluded?.has(id)) continue;
+    const v = profile.skills[profile.index[id] ?? -1];
+    const t = targets.get(id);
+    const verdict = v?.judgement.verdict;
+    const state: RequiredState =
+      verdict === 'banned'
+        ? 'banned'
+        : verdict === 'ng' && !t
+          ? 'mismatch'
+          : v && !v.obtainable
+            ? 'unique'
+            : !eligible(id)
+              ? 'upper'
+              : (t?.status ?? 'inherit');
+    out.push({ skillId: id, state, cards: t?.cards ?? [] });
+  }
+  return out;
 }
 
 /** 덱 후보가 될 수 있는 스킬: 흰 인자 대상(+ 한국어 확인) */
@@ -301,12 +349,14 @@ export function designFactorDeck(input: DesignInput, profile: GoalProfile): Fact
     excludedCharacters: input.trainee ? [input.trainee.characterId] : [],
     covered: input.trainee?.innate ?? [],
   });
+  const coverage = coverageReport(result, candidates, targets, input.trainee ?? null);
   return {
     ...result,
     candidates,
     skills,
     targets,
-    coverage: coverageReport(result, candidates, targets, input.trainee ?? null),
+    coverage,
+    requiredStatus: requiredStatusOf(must, profile, coverage, eligible, input.excluded),
   };
 }
 

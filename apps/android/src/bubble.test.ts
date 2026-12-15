@@ -18,7 +18,7 @@ vi.mock('@uma/runtime', () => ({
   intents: { send: async (name: string, payload: unknown) => void sent.push([name, payload]) },
 }));
 
-const { badgeText, isImportsPause, wireBubble } = await import('./bubble.ts');
+const { badgeText, isImportsPause, isTrainingSaveEvent, wireBubble } = await import('./bubble.ts');
 const sel = (await import('@uma/feature-import/selectors')) as unknown as {
   __set: (v: { running: boolean; count: number }) => void;
   __status: (v: unknown) => void;
@@ -81,5 +81,88 @@ describe('가져오기 카드 연결', () => {
     panel({ type: 'imports-pause', paused: 'yes' });
     expect(sent).toEqual([['imports.setPaused', { paused: true }]]);
     expect(isImportsPause({ type: 'ready' })).toBe(false);
+  });
+
+  it('패널의 [이 이벤트 저장]을 training.saveUnknownEvent intent로 넘긴다(TRN-10)', () => {
+    let panel: (m: unknown) => void = () => {};
+    const overlay = {
+      show: vi.fn(async () => true),
+      setBadge: vi.fn(async () => {}),
+      setExpanded: vi.fn(async () => {}),
+      onMessage: vi.fn((cb: (m: unknown) => void) => {
+        panel = cb;
+        return () => {};
+      }),
+    };
+    wireBubble(
+      { overlay } as unknown as AndroidBridge,
+      { overlay: { publish: vi.fn() } } as unknown as Platform,
+    );
+    sent.length = 0;
+    panel({ type: 'training-save-event' });
+    expect(sent).toEqual([['training.saveUnknownEvent', {}]]);
+    expect(isTrainingSaveEvent({ type: 'imports-pause', paused: true })).toBe(false);
+    expect(isTrainingSaveEvent(null)).toBe(false);
+  });
+});
+
+describe('이벤트 알림 방식(TRN-07)', () => {
+  const ev = { v: 1, event: { title: '이벤트' } };
+  const none = { v: 1, event: null };
+  const setup = (prefs: { alert: 'expand' | 'badge' | 'vibrate'; collapseSec: number }) => {
+    const overlay = {
+      show: vi.fn(async () => true),
+      setBadge: vi.fn(async () => {}),
+      setExpanded: vi.fn(async () => {}),
+      onMessage: vi.fn(() => () => {}),
+    };
+    const device = { vibrate: vi.fn(async () => {}) };
+    const platform = wireBubble(
+      { overlay, device } as unknown as AndroidBridge,
+      { overlay: { publish: vi.fn() } } as unknown as Platform,
+      () => prefs,
+    );
+    return { overlay, device, publish: platform.overlay!.publish };
+  };
+
+  it('기본(자동 펼침·접지 않음): 이벤트가 뜰 때 한 번 펼치고 배지 "!"', () => {
+    vi.useFakeTimers();
+    const { overlay, device, publish } = setup({ alert: 'expand', collapseSec: 0 });
+    publish('training', ev);
+    publish('training', ev);
+    expect(overlay.setExpanded).toHaveBeenCalledTimes(1);
+    expect(overlay.setExpanded).toHaveBeenLastCalledWith(true);
+    expect(overlay.setBadge).toHaveBeenLastCalledWith('!');
+    vi.advanceTimersByTime(60_000);
+    expect(overlay.setExpanded).toHaveBeenCalledTimes(1);
+    expect(device.vibrate).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it('자동 접힘: 정한 시간이 지나면 접고, 새 이벤트면 다시 센다', () => {
+    vi.useFakeTimers();
+    const { overlay, publish } = setup({ alert: 'expand', collapseSec: 5 });
+    publish('training', ev);
+    vi.advanceTimersByTime(4000);
+    publish('training', none);
+    publish('training', ev);
+    vi.advanceTimersByTime(4000);
+    expect(overlay.setExpanded).not.toHaveBeenCalledWith(false);
+    vi.advanceTimersByTime(1000);
+    expect(overlay.setExpanded).toHaveBeenLastCalledWith(false);
+    vi.useRealTimers();
+  });
+
+  it('배지만: 펼치지 않고 배지만, 진동: 펼치지 않고 짧게 진동', () => {
+    const badge = setup({ alert: 'badge', collapseSec: 5 });
+    badge.publish('training', ev);
+    expect(badge.overlay.setExpanded).not.toHaveBeenCalled();
+    expect(badge.overlay.setBadge).toHaveBeenLastCalledWith('!');
+    expect(badge.device.vibrate).not.toHaveBeenCalled();
+    const vib = setup({ alert: 'vibrate', collapseSec: 0 });
+    vib.publish('training', ev);
+    expect(vib.overlay.setExpanded).not.toHaveBeenCalled();
+    expect(vib.device.vibrate).toHaveBeenCalledTimes(1);
+    expect(vib.overlay.setBadge).toHaveBeenLastCalledWith('!');
   });
 });

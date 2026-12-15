@@ -49,7 +49,19 @@ export interface IngestOptions {
    * (넓은 화면 자체는 가로 기준점 레이아웃으로 처리한다. 기둥으로 자르면 가장자리에 붙은 UI가 잘린다)
    */
   areaCandidates?: readonly NormRect[];
+  /**
+   * 프레임에 찍힌 앱 자신의 오버레이(정규화, 프레임 기준). 화면 판정에서 이와 겹치는 탐침을 빼고,
+   * FrameInfo.occlusions(프레임 좌표)로 인식기에 넘긴다.
+   */
+  occlusions?: readonly NormRect[];
+  /**
+   * 프레임 흐름 이름(파이프라인마다 하나). 한 분석기(같은 비전 Worker)를 가져오기·육성 도우미 파이프라인이 함께 쓸 때
+   * 스크롤 기준(직전 목록 프레임)과 프레임 보관을 흐름마다 따로 둔다. 없으면 '' 하나
+   */
+  stream?: string;
 }
+
+export type AreaSource = 'manual' | 'locked' | 'auto' | 'full' | 'candidate';
 
 export interface FrameInfo {
   id: number;
@@ -57,6 +69,8 @@ export interface FrameInfo {
   height: number;
   /** 게임 영역(프레임 좌표) */
   area: Rect;
+  /** 게임 영역을 어디서 얻었나(진단): 사용자 지정·고정된 후보·자동 자르기·전체 프레임·외부 후보 */
+  areaFrom?: AreaSource;
   profileId: string | null;
   kind: ScreenKind;
   layout: ScreenLayout | null;
@@ -67,6 +81,8 @@ export interface FrameInfo {
    * 첫 프레임·화면이 바뀐 경우·추정 실패면 null
    */
   scroll: { dy: number; ok: boolean; error: number } | null;
+  /** 앱 자신의 오버레이(프레임 좌표, IngestOptions.occlusions가 있을 때만). 인식기는 이와 겹치는 카드를 읽지 않는다 */
+  occlusions?: Rect[];
   /** 개발용 판정 진단(IngestOptions.diagnostics일 때만): 화면 후보별 탐침 결과, 맞은 비율 순 최대 4개 */
   candidates?: ScreenCandidate[];
 }
@@ -100,7 +116,7 @@ export interface FrameAnalyzer {
    * 직전 프레임 기억(스크롤 기준)을 지운다(세션 시작). `keepCalibration`이면 위치 보정값은 남긴다
    * (같은 소스를 일시정지했다 재개할 때).
    */
-  reset(opts?: { keepCalibration?: boolean }): void;
+  reset(opts?: { keepCalibration?: boolean; stream?: string }): void;
 }
 
 export interface AnalyzerDeps {
@@ -139,12 +155,19 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
   /** 위치 보정값(소스 동안 재사용) */
   const calibration = new Map<string, Calibration | null>();
   let nextId = 1;
-  let prev: {
+  type Prev = {
     kind: ScreenKind;
     profileId: string | null;
-    sample: GrayImage & { scale: number };
+    sample: GrayImage & { scale: number; scaleY: number };
     list: Rect;
-  } | null = null;
+  };
+  /**
+   * 흐름별 스크롤 기준. 흐름을 하나로 두면 두 파이프라인이 같은 프레임을 차례로 넣을 때 서로의 직전 프레임과 비교해
+   * 이동량이 0으로 나왔다(APK 111: 스크롤 뒤 dy=0, 새 카드 대조 안 됨)
+   */
+  const prevByStream = new Map<string, Prev>();
+  /** 프레임 id → 흐름 */
+  const frameStream = new Map<number, string>();
 
   const get = (id: number) => {
     const f = frames.get(id);
@@ -155,29 +178,39 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
   return {
     async ingest(pixels, opts) {
       const id = nextId++;
+      const stream = opts.stream ?? '';
+      let prev = prevByStream.get(stream) ?? null;
       frames.set(id, pixels);
-      for (const k of [...frames.keys()])
-        if (frames.size > keep && k !== id) {
+      frameStream.set(id, stream);
+      // 보관 상한은 흐름마다(다른 파이프라인이 쓰는 중인 프레임을 지우지 않게)
+      const mine = [...frames.keys()].filter((k) => frameStream.get(k) === stream);
+      for (const k of mine)
+        if (mine.length - (mine.indexOf(k) + 1) >= keep && k !== id) {
           frames.delete(k);
+          frameStream.delete(k);
           upscale.delete(k);
           cardUpscale.delete(k);
         }
       const full: Rect = { x: 0, y: 0, width: pixels.width, height: pixels.height };
+      const occluded = (opts.occlusions ?? []).map((r) =>
+        clampRect(normRect(r, full), pixels.width, pixels.height),
+      );
       type Pick = {
         area: Rect;
         profile: ScreenProfile | null;
         kind: ScreenKind;
         layout: ScreenLayout | null;
         score: number;
+        from: AreaSource;
       };
-      const tryArea = (area: Rect): Pick => {
+      const tryArea = (area: Rect, from: AreaSource): Pick => {
         const profile = resolveProfile(opts.profiles, area.width, area.height);
-        const c = classifyScreen(pixels, area, profile);
+        const c = classifyScreen(pixels, area, profile, occluded.length ? { occluded } : {});
         let score = c.score ?? 0;
         // 기준 띠가 실제로 보이면 가산(영역이 맞을수록 많이 찾힌다)
         if (c.layout?.landmarks)
           for (const lm of c.layout.landmarks) if (findLandmark(pixels, area, lm)) score += 10;
-        return { area, profile, kind: c.kind, layout: c.layout, score };
+        return { area, profile, kind: c.kind, layout: c.layout, score, from };
       };
       /** 판정된 쪽 중 점수가 높은 것, 없으면 프로필이 있는 쪽, 그다음 앞의 것 */
       const better = (a: Pick | null, b: Pick): Pick => {
@@ -189,12 +222,15 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
       const sizeKey = `${pixels.width}x${pixels.height}`;
       let pick: Pick | null = null;
       if (opts.manualArea) {
-        pick = tryArea(clampRect(normRect(opts.manualArea, full), pixels.width, pixels.height));
+        pick = tryArea(
+          clampRect(normRect(opts.manualArea, full), pixels.width, pixels.height),
+          'manual',
+        );
       } else {
         // 고정된 외부 후보 영역이 있으면 먼저(같은 소스 동안)
         const locked = lockedArea.get(sizeKey);
         if (locked) {
-          const p = tryArea(locked.area);
+          const p = tryArea(locked.area, 'locked');
           if (p.kind !== 'other') {
             locked.misses = 0;
             pick = p;
@@ -207,12 +243,15 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
           );
           let best: Pick | null = pick;
           let fromExtra = false;
-          for (const area of [auto, full]) {
-            best = better(best, tryArea(area));
+          for (const [area, from] of [
+            [auto, 'auto'],
+            [full, 'full'],
+          ] as const) {
+            best = better(best, tryArea(area, from));
             if (best.kind !== 'other') break;
           }
           for (const area of extra) {
-            const p = tryArea(area);
+            const p = tryArea(area, 'candidate');
             const b = better(best, p);
             if (b === p) fromExtra = true;
             best = b;
@@ -224,7 +263,8 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
       }
       const { area, profile, kind } = pick!;
       const screenCandidates = opts.diagnostics
-        ? explainScreen(pixels, area, profile, { isOverride: isOverrideLayout }).slice(0, 4)
+        ? // 전부 넘긴다(육성 도우미는 육성 화면 후보를 따로 본다: 앞 4개만 두면 실기기에서 training-start가 빠졌다)
+          explainScreen(pixels, area, profile, { isOverride: isOverrideLayout })
         : undefined;
       // 위치 보정(기준 띠): 한 번 맞춘 값은 같은 소스(같은 영역 크기·프로필·화면 종류) 동안 재사용
       let layout = pick!.layout;
@@ -257,21 +297,25 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
           prev.sample.height === sample.height
         ) {
           const e: ScrollEstimate = estimateScroll(prev.sample, sample);
-          scroll = { dy: e.dy / sample.scale, ok: e.ok, error: e.error };
+          // 세로 이동은 세로 축척으로(표본 높이 반올림 때문에 가로 축척과 조금 다르다)
+          scroll = { dy: e.dy / sample.scaleY, ok: e.ok, error: e.error };
         }
         prev = { kind, profileId: profile?.id ?? null, sample, list };
-      } else prev = null;
+        prevByStream.set(stream, prev);
+      } else prevByStream.delete(stream);
       return {
         id,
         width: pixels.width,
         height: pixels.height,
         area,
+        areaFrom: pick!.from,
         profileId: profile?.id ?? null,
         kind,
         layout,
         list,
         scroll,
         ...(screenCandidates ? { candidates: screenCandidates } : {}),
+        ...(occluded.length ? { occlusions: occluded } : {}),
       };
     },
     async match(id, rect, kind, params) {
@@ -315,14 +359,28 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
     },
     release(id) {
       frames.delete(id);
+      frameStream.delete(id);
       upscale.delete(id);
       cardUpscale.delete(id);
     },
     reset(o) {
-      prev = null;
-      frames.clear();
-      upscale.clear();
-      cardUpscale.clear();
+      if (o?.stream !== undefined) {
+        // 그 흐름만 비운다(다른 파이프라인의 스크롤 기준·프레임은 그대로)
+        prevByStream.delete(o.stream);
+        for (const [k, st] of frameStream)
+          if (st === o.stream) {
+            frames.delete(k);
+            frameStream.delete(k);
+            upscale.delete(k);
+            cardUpscale.delete(k);
+          }
+      } else {
+        prevByStream.clear();
+        frames.clear();
+        frameStream.clear();
+        upscale.clear();
+        cardUpscale.clear();
+      }
       if (!o?.keepCalibration) {
         calibration.clear();
         lockedArea.clear();

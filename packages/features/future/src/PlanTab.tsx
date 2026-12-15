@@ -1,6 +1,7 @@
 import { useSignal } from '@preact/signals';
 import type { PersistedValue } from '@uma/runtime';
-import { keyedStore } from '@uma/runtime';
+import { ASSET_BASE, keyedStore } from '@uma/runtime';
+import { assetUrl } from '@uma/assets';
 import { createId } from '@uma/core';
 import { RESOURCE_KEYS, isZero } from '@uma/domain/income';
 import {
@@ -18,6 +19,7 @@ import {
   Drawer,
   EmptyState,
   Field,
+  ImageCard,
   Input,
   Segmented,
   Stat,
@@ -30,11 +32,14 @@ import {
 import { ownership } from '@uma/feature-collection/selectors';
 import { m } from './messages.ts';
 import { ResourceBadges } from './rewards.tsx';
-import { bannerOdds, incomeBefore, type FutureData, type PlanView } from './model.ts';
+import type { ServerDates } from '@uma/schema/data';
+import { bannerOdds, estimatedTip, incomeBefore, type FutureData, type PlanView } from './model.ts';
 import { futureOverridesStore, type FutureOverride, type FuturePlan } from './store.ts';
 import { DateField, FieldGrid, NumberField } from './fields.tsx';
 
-const days = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 86_400_000);
+/** a − b(일). 진행 중 픽업은 기준일 전에 시작하므로 그래프·레일 위치는 0에서 자른다 */
+const days = (a: string, b: string) =>
+  Math.max(0, Math.round((Date.parse(a) - Date.parse(b)) / 86_400_000));
 
 export function PlanTab({
   data,
@@ -50,6 +55,8 @@ export function PlanTab({
   const selected = useSignal<string | null>(null);
   const adding = useSignal(false);
   const { summary, projections, upcoming, base, horizon } = view;
+  // '예상' 배지 툴팁(근거)용: 픽업 id → 원본 날짜
+  const bannerDates = new Map(data.banners.items.map((b) => [b.id, b.dates]));
   const series = balanceSeries(base, plan.value.value.holdings, projections, view.entries, horizon);
   // 그래프는 주 단위로 줄인다
   const weekly = series.filter((_, i) => i % 7 === 0 || i === series.length - 1);
@@ -142,9 +149,13 @@ export function PlanTab({
                   <span class="future-cell" data-testid="future-banner-row">
                     <strong>{b.name}</strong>
                     <span class="future-badges">
-                      <Badge>{m.plan.dDay(-p.daysUntil)}</Badge>
+                      {p.daysUntil > 0 ? (
+                        <Badge tone="ok">{m.plan.ongoing(b.end)}</Badge>
+                      ) : (
+                        <Badge>{m.plan.dDay(-p.daysUntil)}</Badge>
+                      )}
                       {b.estimated && (
-                        <Badge tone="warn" icon="info">
+                        <Badge tone="warn" icon="info" title={estimatedTip(bannerDates.get(b.id))}>
                           {m.badge.estimated}
                         </Badge>
                       )}
@@ -202,6 +213,7 @@ export function PlanTab({
           before={incomeBefore(view, sel.id)}
           shardsPerStone={data.gachaRules.shardsPerStone}
           custom={overrides.some((o) => o.id === sel.id)}
+          dates={bannerDates.get(sel.id)}
           onChange={(v) => savePlan(sel.id, v)}
           onClose={() => (selected.value = null)}
         />
@@ -218,6 +230,8 @@ function PlanDrawer(props: {
   before: ReturnType<typeof incomeBefore>;
   shardsPerStone: number;
   custom: boolean;
+  /** 원본 날짜(예상일 근거 툴팁). 사용자가 추가한 픽업은 없음 */
+  dates: ServerDates | undefined;
   onChange: (v: BannerPlan) => void;
   onClose: () => void;
 }) {
@@ -238,7 +252,13 @@ function PlanDrawer(props: {
       open
       onClose={props.onClose}
       title={banner.name}
-      titleExtra={banner.estimated ? <Badge tone="warn">{m.badge.estimated}</Badge> : undefined}
+      titleExtra={
+        banner.estimated ? (
+          <Badge tone="warn" title={estimatedTip(props.dates)}>
+            {m.badge.estimated}
+          </Badge>
+        ) : undefined
+      }
       footer={
         <Button variant="ghost" icon="trash" onClick={hide}>
           {m.actions.hide}
@@ -246,6 +266,7 @@ function PlanDrawer(props: {
       }
     >
       <div class="future-stack">
+        <PickupTargets banner={banner} />
         <Switch label={m.plan.pull} checked={v.pull} onChange={(pull) => set({ pull })} />
         <Segmented
           label={m.plan.pool}
@@ -368,12 +389,54 @@ function PlanDrawer(props: {
   );
 }
 
+/** 픽업 대상 카드 이미지와 메모(FUT-03). 보유 여부·서포트 돌파는 보유 목록 selector로 읽는다. */
+function PickupTargets({ banner }: { banner: PlanBanner }) {
+  const cards = banner.targets?.cards ?? [];
+  const supports = banner.targets?.supports ?? [];
+  if (!cards.length && !supports.length && !banner.note) return null;
+  const alt = (i: number) => m.plan.targetAlt(banner.name, i + 1);
+  return (
+    <section class="future-stack" aria-label={m.plan.targets} data-testid="future-pickup">
+      {(cards.length > 0 || supports.length > 0) && (
+        <div class="future-inline">
+          {cards.map((id, i) => (
+            <ImageCard
+              key={`c${id}`}
+              src={assetUrl('cards', id, 72, ASSET_BASE)}
+              alt={alt(i)}
+              size={72}
+              owned={ownership.hasCard(id)}
+            />
+          ))}
+          {supports.map((id, i) => (
+            <ImageCard
+              key={`s${id}`}
+              src={assetUrl('supports', id, 72, ASSET_BASE)}
+              alt={alt(cards.length + i)}
+              size={72}
+              ratio={0.75}
+              owned={ownership.hasSupport(id)}
+              limitBreak={ownership.supportLB(id)}
+            />
+          ))}
+        </div>
+      )}
+      {banner.note && (
+        <p class="future-note" data-testid="future-pickup-note">
+          {banner.note}
+        </p>
+      )}
+    </section>
+  );
+}
+
 function AddBannerDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const name = useSignal('');
   const start = useSignal<string | null>(null);
   const end = useSignal<string | null>(null);
   const kind = useSignal<'chara' | 'support' | 'both'>('chara');
   const free = useSignal<number | null>(0);
+  const note = useSignal('');
   const save = async () => {
     if (!name.value.trim() || !start.value) return;
     const id = createId('user-banner-');
@@ -385,9 +448,11 @@ function AddBannerDrawer({ open, onClose }: { open: boolean; onClose: () => void
       end: end.value,
       bannerKind: kind.value,
       freePulls: free.value ?? 0,
+      ...(note.value.trim() ? { note: note.value.trim().slice(0, 200) } : {}),
     });
     toast.success(m.actions.added);
     name.value = '';
+    note.value = '';
     onClose();
   };
   return (
@@ -432,6 +497,11 @@ function AddBannerDrawer({ open, onClose }: { open: boolean; onClose: () => void
           max={300}
           onChange={(v) => (free.value = v)}
         />
+        <Field label={m.plan.note}>
+          {(id) => (
+            <Input id={id} value={note.value} maxLength={200} onChange={(v) => (note.value = v)} />
+          )}
+        </Field>
       </div>
     </Drawer>
   );

@@ -93,6 +93,65 @@ describe('screen', () => {
     expect(classifyScreen(img, area, profile).kind).toBe('support-list');
     expect(classifyScreen(img, area, null).kind).toBe('other');
   });
+  it('classifyScreen은 앱 오버레이에 가린 탐침을 빼고 판정한다(남은 탐침이 2개·절반 미만이면 그 화면은 제외)', () => {
+    const three: ScreenProfile = {
+      ...profile,
+      screens: [
+        {
+          kind: 'support-list',
+          probes: [
+            { at: [0, 0, 1, 0.05], color: [110, 190, 70], tolerance: 30 },
+            { at: [0.4, 0.06, 0.2, 0.02], color: [240, 140, 40], tolerance: 30 },
+            { at: [0.8, 0.9, 0.15, 0.05], color: [240, 240, 240], tolerance: 30 },
+          ],
+        },
+      ],
+    };
+    const img = canvas(200, 400);
+    const area = { x: 0, y: 0, width: 200, height: 400 };
+    fill(img, 0, 0, 200, 20, [112, 188, 72]);
+    fill(img, 80, 24, 40, 8, [238, 142, 44]);
+    // 오른쪽 아래 탐침 자리에 우리 패널(다른 색)이 찍혔다
+    fill(img, 150, 340, 50, 60, [30, 30, 30]);
+    expect(classifyScreen(img, area, three).kind).toBe('other');
+    const panel = { x: 140, y: 330, width: 60, height: 70 };
+    expect(classifyScreen(img, area, three, { occluded: [panel] }).kind).toBe('support-list');
+    // 탐침 대부분이 가리면 정하지 않는다
+    const big = { x: 0, y: 0, width: 200, height: 40 };
+    expect(classifyScreen(img, area, three, { occluded: [big, panel] }).kind).toBe('other');
+  });
+  it('classifyScreen: 두 화면을 가르는 탐침이 가려 둘 다 맞으면 정하지 않는다', () => {
+    const twin: ScreenProfile = {
+      ...profile,
+      screens: [
+        {
+          kind: 'owned-cards',
+          probes: [
+            { at: [0, 0, 1, 0.05], color: [110, 190, 70], tolerance: 30 },
+            { at: [0.4, 0.06, 0.2, 0.02], color: [250, 250, 250], tolerance: 30 },
+            { at: [0.8, 0.9, 0.15, 0.05], color: [240, 240, 240], tolerance: 30 },
+          ],
+        },
+        {
+          kind: 'support-list',
+          probes: [
+            { at: [0, 0, 1, 0.05], color: [110, 190, 70], tolerance: 30 },
+            { at: [0.4, 0.06, 0.2, 0.02], color: [240, 140, 40], tolerance: 30 },
+            { at: [0.8, 0.9, 0.15, 0.05], color: [240, 240, 240], tolerance: 30 },
+          ],
+        },
+      ],
+    };
+    const img = canvas(200, 400);
+    const area = { x: 0, y: 0, width: 200, height: 400 };
+    fill(img, 0, 0, 200, 20, [112, 188, 72]);
+    fill(img, 80, 24, 40, 8, [238, 142, 44]);
+    fill(img, 150, 340, 50, 60, [240, 240, 240]);
+    expect(classifyScreen(img, area, twin).kind).toBe('support-list');
+    // 가르는 탐침(가운데 주황) 자리에 패널
+    const panel = { x: 70, y: 20, width: 60, height: 16 };
+    expect(classifyScreen(img, area, twin, { occluded: [panel] }).kind).toBe('other');
+  });
   it('regionStats·normRect', () => {
     const img = canvas(10, 10, [0, 0, 0]);
     fill(img, 0, 0, 5, 10, [255, 255, 255]);
@@ -160,13 +219,17 @@ describe('estimateScroll', () => {
       scrollSample(a, { x: 0, y: 0, width: 240, height: 300 }),
       scrollSample(b, { x: 0, y: 0, width: 240, height: 300 }),
     );
-    expect(r).toMatchObject({ dy: 60, ok: true });
+    // 소수 자리까지 추정한다(표본 1px보다 작은 오차)
+    expect(r.ok).toBe(true);
+    expect(Math.abs(r.dy - 60)).toBeLessThan(0.25);
     expect(
-      estimateScroll(
-        scrollSample(b, { x: 0, y: 0, width: 240, height: 300 }),
-        scrollSample(a, { x: 0, y: 0, width: 240, height: 300 }),
-      ).dy,
-    ).toBe(-60);
+      Math.abs(
+        estimateScroll(
+          scrollSample(b, { x: 0, y: 0, width: 240, height: 300 }),
+          scrollSample(a, { x: 0, y: 0, width: 240, height: 300 }),
+        ).dy + 60,
+      ),
+    ).toBeLessThan(0.25);
     expect(
       estimateScroll(
         scrollSample(a, { x: 0, y: 0, width: 240, height: 300 }),
@@ -337,5 +400,30 @@ describe('createFrameAnalyzer', () => {
     a.reset();
     const f5 = await a.ingest(frame(0), { profiles: [profile] });
     expect(f5.scroll).toBeNull();
+  });
+
+  it('흐름(stream)마다 스크롤 기준·프레임 보관·초기화를 따로 둔다', async () => {
+    const a = createFrameAnalyzer({ matcher, templates: async () => [], keep: 2 });
+    const list = pattern(200, 1200);
+    const frame = (top: number) => {
+      const img = canvas(200, 400);
+      fill(img, 0, 0, 200, 20, [110, 190, 70]);
+      img.data.set(window(list, top, 320).data, 40 * 200 * 4);
+      return img;
+    };
+    // 두 파이프라인이 같은 프레임을 차례로 넣는다(가져오기 + 육성 도우미)
+    await a.ingest(frame(0), { profiles: [profile], stream: 'import' });
+    const t0 = await a.ingest(frame(0), { profiles: [profile], stream: 'training' });
+    await a.ingest(frame(60), { profiles: [profile], stream: 'training' });
+    const i1 = await a.ingest(frame(60), { profiles: [profile], stream: 'import' });
+    // 흐름을 섞으면 직전 프레임(같은 그림)과 비교해 0이 나왔다
+    expect(i1.scroll?.ok).toBe(true);
+    expect(Math.abs(i1.scroll!.dy - 60)).toBeLessThanOrEqual(2);
+    // 한 흐름의 초기화·보관 상한이 다른 흐름의 프레임을 지우지 않는다
+    a.reset({ stream: 'import', keepCalibration: true });
+    for (let k = 0; k < 3; k++) await a.ingest(frame(0), { profiles: [profile], stream: 'import' });
+    await expect(a.crop(t0.id + 1, { x: 0, y: 0, width: 5, height: 5 })).resolves.toBeTruthy();
+    const i2 = await a.ingest(frame(0), { profiles: [profile], stream: 'import' });
+    expect(i2.scroll?.dy).toBe(0);
   });
 });

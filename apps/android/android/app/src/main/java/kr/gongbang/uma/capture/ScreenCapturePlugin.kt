@@ -4,6 +4,7 @@ import android.app.Activity
 import android.media.projection.MediaProjectionManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.activity.result.ActivityResult
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -76,7 +77,9 @@ class ScreenCapturePlugin : Plugin() {
             call.resolve(JSObject())
             return
         }
+        CaptureSession.flow.onRequest(SystemClock.elapsedRealtime())
         val waiter = CaptureSession.mailbox.await(afterSeq) { f ->
+            if (f != null) CaptureSession.flow.onDelivered()
             val out = JSObject()
             if (f != null) {
                 out.put(
@@ -91,6 +94,13 @@ class ScreenCapturePlugin : Plugin() {
                         .also { o ->
                             f.areaNote?.let { o.put("areaNote", it) }
                             if (f.held > 0) o.put("held", f.held)
+                            if (f.occlusions.isNotEmpty()) {
+                                val list = com.getcapacitor.JSArray()
+                                for (c in f.occlusions) {
+                                    list.put(JSObject().put("x", c.x).put("y", c.y).put("width", c.w).put("height", c.h))
+                                }
+                                o.put("occlusions", list)
+                            }
                             if (f.candidates.isNotEmpty()) {
                                 val list = com.getcapacitor.JSArray()
                                 for (c in f.candidates) {
@@ -120,6 +130,8 @@ class ScreenCapturePlugin : Plugin() {
     fun stats(call: PluginCall) {
         val s = CaptureSession.stats
         val out = JSObject().put("frames", s.frames).put("black", s.black).put("width", s.width).put("height", s.height).put("held", s.held)
+        val fl = CaptureSession.flow.snapshot(SystemClock.elapsedRealtime())
+        out.put("published", fl.published).put("requests", fl.requests).put("delivered", fl.delivered)
         CaptureSession.area?.let { a ->
             out.put("area", JSObject().put("x", a.x).put("y", a.y).put("width", a.w).put("height", a.h))
         }

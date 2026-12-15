@@ -35,3 +35,8 @@
   display: grid;
   gap: var(--uma-space-2);
 }
+.collection-badge {
+  position: absolute;
+  inset-block-start: var(--uma-space-1);
+  inset-inline-start: var(--uma-space-1);
+}

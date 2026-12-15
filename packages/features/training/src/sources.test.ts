@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EMPTY_DECK } from '@uma/domain/training';
 import { deckSelectionOf } from '@uma/feature-deck/selectors';
 import { plannerTrainingsOf } from '@uma/feature-planner/selectors';
-import { applySource, sourceOptions } from './sources.ts';
+import { applySource, planParentLinks, sourceOptions } from './sources.ts';
 
 const deckState = {
   trainee: '100101',
@@ -32,7 +32,7 @@ const plannerState = {
   settings: { runnerId: '100201' },
   draft: [
     node(0, ''),
-    node(1, '100301'),
+    { ...node(1, '100301'), individualId: 'ind-3' },
     node(2, ''),
     node(3, '100401'),
     node(4, '100501'),
@@ -50,13 +50,31 @@ describe('덱·가계도 공개 selector(순수 함수)', () => {
   });
   it('가계도: 대상 카드와 부모가 있는 육성 단계만(최종 주자는 목표 주자로 채움)', () => {
     expect(plannerTrainingsOf(plannerState)).toEqual([
-      { index: 0, depth: 0, trainee: '100201', parents: ['100301', null] },
-      { index: 1, depth: 1, trainee: '100301', parents: ['100401', '100501'] },
+      {
+        index: 0,
+        depth: 0,
+        trainee: '100201',
+        parents: ['100301', null],
+        parentIndividuals: ['ind-3', null],
+      },
+      {
+        index: 1,
+        depth: 1,
+        trainee: '100301',
+        parents: ['100401', '100501'],
+        parentIndividuals: [null, null],
+      },
     ]);
   });
 });
 
 describe('불러오기', () => {
+  it('가계도 단계: 부모 칸에 연결해 둔 인자 개체를 같이 넘긴다(TRN-09), 다른 출처는 연결 없음', () => {
+    const t = plannerTrainingsOf(plannerState);
+    expect(planParentLinks({ kind: 'plan', index: 0 }, t)).toEqual(['ind-3', null]);
+    expect(planParentLinks({ kind: 'main' }, t)).toEqual([null, null]);
+  });
+
   const deck = deckSelectionOf(deckState);
   const trainings = plannerTrainingsOf(plannerState);
   it('출처 목록', () => {

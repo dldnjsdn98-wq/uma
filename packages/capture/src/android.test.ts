@@ -96,8 +96,17 @@ describe('androidFrameSource', () => {
     const areas = [];
     for await (const _ of src.frames()) areas.push(src.gameArea());
     expect(areas).toEqual([
-      { x: 0, y: 0, width: 36, height: 78, fullWidth: 36, fullHeight: 78 },
-      { x: 0, y: 40, width: 720, height: 1560, fullWidth: 720, fullHeight: 1680 },
+      { x: 0, y: 0, width: 36, height: 78, fullWidth: 36, fullHeight: 78, seq: 1, received: 1 },
+      {
+        x: 0,
+        y: 40,
+        width: 720,
+        height: 1560,
+        fullWidth: 720,
+        fullHeight: 1680,
+        seq: 2,
+        received: 2,
+      },
     ]);
   });
 
@@ -141,6 +150,27 @@ describe('androidFrameSource', () => {
     expect(y).toBeCloseTo(67 / 1680);
     expect(h).toBeCloseTo(1613 / 1680);
     expect(seen[0]!.g?.held).toBe(2);
+  });
+
+  it('프레임에 찍힌 우리 오버레이 사각형을 occlusions()로 보인다(없으면 빈 배열)', async () => {
+    const { port } = fakePort([
+      {
+        ...frame(1, 0),
+        width: 720,
+        height: 1148,
+        occlusions: [{ x: 360, y: 0, width: 360, height: 574 }],
+      },
+      { ...frame(2, 400), width: 720, height: 1148 },
+      'end',
+    ]);
+    const src = androidFrameSource(port, { decode: async () => px(4, 8) });
+    expect(src.occlusions()).toEqual([]);
+    const seen = [];
+    for await (const _ of src.frames()) seen.push({ o: src.occlusions(), g: src.gameArea() });
+    expect(seen[0]!.o).toEqual([[0.5, 0, 0.5, 0.5]]);
+    expect(seen[0]!.g?.occluded).toBe(1);
+    expect(seen[1]!.o).toEqual([]);
+    expect(seen[1]!.g?.occluded).toBeUndefined();
   });
 
   it('stop()은 네이티브 세션을 끝내고 반복을 멈춘다', async () => {

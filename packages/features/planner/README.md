@@ -11,4 +11,4 @@
 
 ## 공개 selector(`@uma/feature-planner/selectors`)
 
-- `plannerTrainings`: 지금 초안에서 대상 카드와 부모가 있는 육성 단계 `{ index, depth, trainee, parents }`(최종 주자부터). 육성 도우미(T15)의 [불러오기]가 쓴다.
+- `plannerTrainings`: 지금 초안에서 대상 카드와 부모가 있는 육성 단계 `{ index, depth, trainee, parents, parentIndividuals }`(최종 주자부터, parentIndividuals = 부모 칸에 연결한 인자 개체 id·없으면 null). 육성 도우미(T15)의 [불러오기]가 쓴다. 개체가 지워졌어도 id가 남을 수 있어 받는 쪽이 확인한다.

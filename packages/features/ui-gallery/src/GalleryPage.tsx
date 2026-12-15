@@ -16,6 +16,7 @@ import {
   CourseRail,
   Dialog,
   Drawer,
+  StepDialog,
   EmptyState,
   Field,
   HelpIcon,
@@ -140,6 +141,7 @@ export default function GalleryPage({ query }: FeaturePageProps) {
   const chk = useSignal(true);
   const sw = useSignal(true);
   const dialog = useSignal(false);
+  const steps = useSignal(false);
   const drawer = useSignal(false);
   const drawerDocked = useSignal(false);
   const selectedRow = useSignal<string | null>('s2');
@@ -603,6 +605,7 @@ export default function GalleryPage({ query }: FeaturePageProps) {
               오류
             </Button>
             <Button onClick={() => (dialog.value = true)}>확인 대화상자</Button>
+            <Button onClick={() => (steps.value = true)}>단계형 대화상자</Button>
             <Button
               onClick={() => {
                 drawerDocked.value = false;
@@ -638,6 +641,18 @@ export default function GalleryPage({ query }: FeaturePageProps) {
         </div>
       </Section>
 
+      <StepDialog
+        open={steps.value}
+        onClose={() => (steps.value = false)}
+        steps={[
+          {
+            icon: 'users',
+            title: '보유부터 등록해요',
+            body: '단계마다 아이콘, 한 줄 제목, 한두 줄 본문을 둬요.',
+          },
+          { icon: 'target', title: '목표를 정해요', body: '방향키로 옮기고 Esc로 건너뛰어요.' },
+        ]}
+      />
       <Dialog
         open={dialog.value}
         onClose={() => (dialog.value = false)}

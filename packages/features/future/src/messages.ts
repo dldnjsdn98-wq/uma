@@ -3,7 +3,7 @@
  * 규칙(docs/05 6장): 버튼은 동사 2~5자, 라벨은 명사·마침표 없음, 메시지는 한 줄,
  * 가운뎃점 나열·화살표 금지. 값이 들어가는 문구는 함수로 둔다.
  */
-import type { FutureEventKind, IncomeCategory } from '@uma/schema/data';
+import type { FutureEventKind, IncomeCategory, IncomeGroup } from '@uma/schema/data';
 
 const n = (v: number) => v.toLocaleString('ko-KR');
 const pct = (p: number) => `${p >= 0.995 && p < 1 ? '99' : Math.round(p * 100)}%`;
@@ -32,6 +32,7 @@ export const m = {
     added: '추가됨',
     save: '저장',
     saved: '저장됨',
+    cancel: '취소',
     saveFailed: '저장하지 못했어요. 다시 시도하세요',
     retry: '다시 시도',
   },
@@ -101,6 +102,9 @@ export const m = {
     horizonHelp: '비우면 기준일부터 1년',
   },
   plan: {
+    targets: '픽업 대상',
+    targetAlt: (banner: string, i: number) => `${banner} 대상 ${i}`,
+    note: '메모',
     summary: '계획 요약',
     income: '기간 수입',
     spend: '지출',
@@ -110,6 +114,8 @@ export const m = {
     chartTitle: '쥬얼 잔액',
     empty: '앞으로 예정된 픽업이 없어요',
     dDay: (d: number) => (d === 0 ? 'D-day' : `D-${d}`),
+    ongoing: (end: string | null) =>
+      end ? `진행 중 ~${end.slice(5).replace('-', '.')}` : '진행 중',
     free: (v: number) => `무료 ${n(v)}연`,
     freeLabel: '무료 연차',
     pull: '뽑기',
@@ -159,6 +165,7 @@ export const m = {
     to: '끝',
     rangeHelp: '시작일과 끝일을 모두 넣어 더해요',
     category: '수입원',
+    group: '분류',
     count: '횟수',
     total: '총합',
     empty: '이 기간에 수입이 없어요',
@@ -284,6 +291,15 @@ export const CATEGORY_LABEL: Record<IncomeCategory, string> = {
   'package-select': '선택권',
   'package-heukwoo': '흑우팩',
   'monthly-shop': '월초 상점',
+};
+
+/** 수입원 분류(FUT-02). */
+export const GROUP_LABEL: Record<IncomeGroup, string> = {
+  routine: '상시',
+  pvp: 'PVP',
+  event: '이벤트',
+  campaign: '캠페인',
+  purchase: '과금',
 };
 
 export const EVENT_KIND_LABEL: Record<FutureEventKind, string> = {

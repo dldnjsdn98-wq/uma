@@ -11,12 +11,14 @@ import type { CandidateAlternative, RecognitionEvent, ScreenLayout } from '@uma/
 import {
   barFill,
   binarizeForOcr,
+  findLightBands,
   binarizeWhitish,
   majorityVote,
   normRect,
   regionSignature,
   signatureDiff,
   signatureMaxDiff,
+  stripHorizontalLines,
   type Rect,
 } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
@@ -90,10 +92,109 @@ const toNumber = (s: string | null, max = 9999): number | null => {
   return n <= max ? n : null;
 };
 
+/**
+ * 체력 글자 "80/100"(최대 체력이 늘면 "100/110") → 0~100. 막대 테두리에 걸쳐 '/'가 5·-로 읽히거나 빠지므로
+ * 숫자만 남겨 끝 세 자리(1xx)를 최대로, 앞에서 1~3자리를 현재로 보는 후보를 만들고,
+ * 막대 비율(bar)이 있으면 그와 6 이내로 가장 가까운 후보를 고른다(막대는 끝 오차로 ±1이 흔하다)
+ */
+export function energyFromText(
+  text: string | null | undefined,
+  bar?: number | null,
+): number | null {
+  if (!text) return null;
+  const t = text.replace(/[oO]/g, '0').replace(/[lI|]/g, '1');
+  const candidates: number[] = [];
+  const push = (hp: number, max: number) => {
+    if (max >= 50 && max <= 200 && hp >= 0 && hp <= max)
+      candidates.push(Math.round((hp / max) * 100));
+  };
+  const m = /(\d{1,3})\s*[/／]\s*(\d{2,3})/.exec(t);
+  if (m) push(Number(m[1]), Number(m[2]));
+  // 막대 비율이 없으면 '/'가 제대로 읽힌 경우만 믿는다
+  if (bar == null) return candidates[0] ?? null;
+  const digits = t.replace(/\D/g, '');
+  const tail = /(1\d\d)$/.exec(digits);
+  if (tail) {
+    const max = Number(tail[1]);
+    const head = digits.slice(0, -3);
+    // 현재 값은 앞에서 1~3자리(앞에 잡티 한 글자가 붙은 경우도)
+    for (const h of [head, head.slice(1)])
+      for (let n = 1; n <= Math.min(3, h.length); n++) push(Number(h.slice(0, n)), max);
+  }
+  if (!candidates.length) return null;
+  const best = candidates.reduce((a, b) => (Math.abs(b - bar) < Math.abs(a - bar) ? b : a));
+  return Math.abs(best - bar) <= 6 ? best : null;
+}
+
+/**
+ * 막대 비율 보정: 97 이상은 가득, 3 이하는 빔, 그 사이는 1 뺀다. 채운 부분 끝의 둥근 머리 때문에 막대만 재면 1~1.5 높게 나온다
+ * (실기기 APK 108 85→86·90→91, 폴드 80→81). 글자를 읽으면 글자가 우선
+ */
+export const snapBar = (v: number): number => (v >= 97 ? 100 : v <= 3 ? 0 : v - 1);
+
 // ── 육성 HUD ────────────────────────────────────────────────────────────────
 
 const HUD_TEXT = ['date', 'turns', 'mood'] as const;
 const HUD_NUM = ['stat0', 'stat1', 'stat2', 'stat3', 'stat4', 'pt'] as const;
+
+/**
+ * 체력 글자: 막대 아래 테두리에 걸친 "현재 / 최대"(가운데 30~75%, 막대 높이 0.5~1.35). 테두리 줄을 지우고 한 줄 OCR.
+ * 영역 서명이 같으면 다시 읽지 않는다
+ */
+async function readEnergyText(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  bar: Rect,
+  cache: Map<string, { sig: Uint8Array; text: string | null }>,
+): Promise<string | null> {
+  if (!ctx.ocr) return null;
+  const rect: Rect = {
+    x: bar.x + bar.width * 0.3,
+    y: bar.y + bar.height * 0.5,
+    width: bar.width * 0.45,
+    height: bar.height * 0.85,
+  };
+  const img = await ctx.analyzer.crop(frame.info.id, rect, 4096);
+  const sig = regionSignature(img);
+  const prev = cache.get('energy');
+  if (prev && signatureMaxDiff(sig, prev.sig) <= CHANGED) return prev.text;
+  const res = await ctx.ocr.recognize(stripHorizontalLines(binarizeForOcr(img)), {
+    psm: 7,
+    signal: ctx.signal,
+  });
+  const text = res.text.trim() || null;
+  cache.set('energy', { sig, text });
+  return text;
+}
+
+/**
+ * 남은 턴 숫자 칸: 칸 위아래(−1.5 ~ +2배 높이)에서 흰 바탕 띠(카드 본문)를 찾아 그 띠만 읽는다.
+ * 무인도 등은 첫 평가회 뒤 바로 아래에 주황 바탕 "평가회까지 N턴" 칸이 생겨, 화면비가 다르면 고정 칸이 그쪽 숫자를 읽었다
+ * (실기기 태블릿: 실제 9·8·7·6턴 → 6·6·6·9). 본문은 흰 바탕이고 평가회 칸은 주황이라 색으로 가른다. 못 찾으면 고정 칸
+ */
+async function turnsBody(frame: AnalyzedFrame, ctx: RecognizerContext): Promise<Rect | null> {
+  const r = region(frame, 'turns');
+  if (!r) return null;
+  const a = frame.info.area;
+  const top = Math.max(a.y, r.y - r.height * 1.5);
+  const bottom = Math.min(a.y + a.height, r.y + r.height * 3);
+  const win: Rect = { x: r.x, y: top, width: r.width, height: Math.max(1, bottom - top) };
+  const img = await ctx.analyzer.crop(frame.info.id, win, 200);
+  const k = img.height / win.height;
+  const h = r.height * k;
+  const centre = (r.y + r.height / 2 - top) * k;
+  const bands = findLightBands(img, {
+    left: 0.05,
+    right: 0.95,
+    minFraction: 0.35,
+    minHeight: Math.max(3, Math.round(h * 0.5)),
+  }).filter((b) => b.height <= h * 1.8);
+  if (!bands.length) return r;
+  const best = bands.reduce((p, b) =>
+    Math.abs(b.y + b.height / 2 - centre) < Math.abs(p.y + p.height / 2 - centre) ? b : p,
+  );
+  return { x: r.x, y: top + best.y / k, width: r.width, height: best.height / k };
+}
 
 /** 육성 HUD(TRN-02): 시기·남은 턴·스탯 5종·스킬 Pt·의욕·체력 막대. 힌트 문구가 떠 있는 화면에서도 읽는다 */
 export function trainingHudRecognizer(): ScreenRecognizer {
@@ -107,7 +208,7 @@ export function trainingHudRecognizer(): ScreenRecognizer {
     kinds: ['training-hud', 'training-hint'],
     async recognize(frame, ctx) {
       const read = async (name: string, numeric: boolean) => {
-        const rect = region(frame, name);
+        const rect = name === 'turns' ? await turnsBody(frame, ctx) : region(frame, name);
         if (!rect) return null;
         const prev = cache.get(name);
         const r = await readRegion(frame, ctx, rect, {
@@ -125,8 +226,15 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       for (const n of HUD_TEXT) texts[n] = await read(n, false);
       for (const n of HUD_NUM) texts[n] = await read(n, true);
       let energy: number | null = null;
+      let bar: number | null = null;
+      let hpText: string | null = null;
       const er = region(frame, 'energy');
-      if (er) energy = barFill(await ctx.analyzer.crop(frame.info.id, er, 400));
+      if (er) {
+        // 막대 안 "100/100" 글자가 있으면 그것(실기기: 막대 비율은 끝 둥근 모서리 때문에 99로 읽혔다), 없으면 막대 비율
+        bar = barFill(await ctx.analyzer.crop(frame.info.id, er, 400));
+        hpText = await readEnergyText(frame, ctx, er, cache);
+        energy = energyFromText(hpText, bar) ?? snapBar(bar);
+      }
       const dk = voteKey(texts['date'] ?? '');
       if (dk && dk !== dateKey) {
         if (dateKey) segment++;
@@ -146,12 +254,77 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       const sig = JSON.stringify({ ...e, at: 0 });
       if (sig === last) return [];
       last = sig;
+      // 진단(숫자만): 글자 원문은 남기지 않고 길이만
+      ctx.debug?.(
+        `UmaCapture hud key=${e.key} date_len=${e.dateText?.length ?? 0} left=${e.turnsLeft ?? 'n'} hp=${e.energy ?? 'n'} stats=${e.stats.map((v) => v ?? 'n').join(',')} pt=${e.skillPt ?? 'n'} mood_len=${e.moodText?.length ?? 0} hpbar=${bar ?? 'n'} hptxt=${hpText?.replace(/\D/g, '') || 'n'}`,
+      );
       return [e];
     },
   };
 }
 
 // ── 이벤트 화면 ─────────────────────────────────────────────────────────────
+
+/** 힌트 결과 문구: "「X」의 힌트 Lv이 N 올랐다", "힌트 Lv UP: X +N"(선택지의 '힌트' 낱말만으로는 고르지 않는다) */
+const HINT_RESULT = /힌트\s*(?:L\s*[vV]|레벨)|힌트.*올랐/;
+
+/** 선택지 칸 두 개로 단추 간격(step)과 탐색 창을 정한다(게임 영역 안으로 자름) */
+function choiceGeometry(frame: AnalyzedFrame) {
+  const c0 = region(frame, 'choice0');
+  const c1 = region(frame, 'choice1');
+  if (!c0 || !c1 || c1.y <= c0.y) return null;
+  const a = frame.info.area;
+  const step = c1.y - c0.y;
+  const clampY = (y: number) => Math.max(a.y, Math.min(a.y + a.height, y));
+  return { c0, c1, step, a, clampY };
+}
+
+/**
+ * 선택지 단추 찾기: 칸 위아래로 넉넉한 창(첫 칸 − 2.5간격 ~ 둘째 칸 + 3간격)에서 밝은 가로 띠를 찾고,
+ * 단추 높이(칸 높이의 0.6~2.2배)인 띠만 단추로 본다(대화창처럼 큰 띠는 뺀다). 가로는 칸 범위(아이콘 제외).
+ */
+async function findChoices(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+): Promise<{ bands: Rect[]; window: Rect | null }> {
+  const g = choiceGeometry(frame);
+  if (!g) return { bands: [], window: null };
+  const top = g.clampY(g.c0.y - 2.5 * g.step);
+  const bottom = g.clampY(g.c1.y + g.c1.height + 3 * g.step);
+  const window: Rect = {
+    x: g.a.x + g.a.width * 0.03,
+    y: top,
+    width: g.a.width * 0.94,
+    height: Math.max(1, bottom - top),
+  };
+  const maxWidth = 400;
+  const img = await ctx.analyzer.crop(frame.info.id, window, maxWidth);
+  const k = img.width / window.width;
+  const slotH = g.c0.height * k;
+  const bands = findLightBands(img, { minHeight: Math.max(3, Math.round(slotH * 0.6)) }).filter(
+    (b) => b.height <= slotH * 2.2,
+  );
+  return {
+    window,
+    // 가로는 보정된 칸 범위(왼쪽 아이콘 제외)를 그대로 쓰고, 세로만 찾은 띠로 바꾼다
+    bands: bands.slice(0, 5).map((b) => ({
+      x: g.c0.x,
+      y: window.y + b.y / k,
+      width: g.c0.width,
+      height: b.height / k,
+    })),
+  };
+}
+
+/** 대화창(선택 결과·힌트 문구) 자리: 둘째 칸 아래 0.8간격부터 3.2간격 */
+function dialogRect(frame: AnalyzedFrame): Rect | null {
+  const g = choiceGeometry(frame);
+  if (!g) return null;
+  const top = g.clampY(g.c1.y + 0.8 * g.step);
+  const bottom = g.clampY(g.c1.y + 4 * g.step);
+  if (bottom - top < g.step) return null;
+  return { x: g.a.x + g.a.width * 0.05, y: top, width: g.a.width * 0.9, height: bottom - top };
+}
 
 /** 이벤트 화면(TRN-04): 제목(다수결)과 선택지 원문 */
 export function trainingEventRecognizer(): ScreenRecognizer {
@@ -161,6 +334,9 @@ export function trainingEventRecognizer(): ScreenRecognizer {
   let tries = 0;
   let choices: string[] = [];
   let choiceReads = 0;
+  let hintReads = 0;
+  let dialogSig: Uint8Array | null = null;
+  let hintSeen = new Set<string>();
   let last = '';
   const reset = () => {
     segment++;
@@ -169,6 +345,9 @@ export function trainingEventRecognizer(): ScreenRecognizer {
     tries = 0;
     choices = [];
     choiceReads = 0;
+    hintReads = 0;
+    dialogSig = null;
+    hintSeen = new Set();
   };
   return {
     id: 'training:event',
@@ -194,17 +373,68 @@ export function trainingEventRecognizer(): ScreenRecognizer {
           return this.recognize(frame, ctx);
         }
       }
-      // 선택지: 들어온 다음 프레임부터(등장 효과가 끝난 뒤) 두 번까지
+      // 선택지: 들어온 다음 프레임부터(등장 효과가 끝난 뒤) 두 번까지.
+      // 단추를 색(밝은 가로 띠)으로 찾는다: 기기 화면비에 따라 단추 높이가 달라 고정 칸이 빗나갔다(태블릿 choices=0)
+      const out: RecognitionEvent[] = [];
       if (!frame.kindChanged && choiceReads < 2) {
-        const read: string[] = [];
-        for (let i = 0; i < 5; i++) {
-          const cr = region(frame, `choice${i}`);
-          if (!cr) break;
-          const r = await readRegion(frame, ctx, cr);
-          if (r.text && r.text.length >= 2) read.push(r.text);
+        const found = await findChoices(frame, ctx);
+        let read: string[] = [];
+        if (found.bands.length) {
+          for (const b of found.bands) {
+            const r = await readRegion(frame, ctx, b);
+            if (r.text && r.text.length >= 2) read.push(r.text);
+          }
+        } else {
+          for (let i = 0; i < 5; i++) {
+            const cr = region(frame, `choice${i}`);
+            if (!cr) break;
+            const r = await readRegion(frame, ctx, cr);
+            if (r.text && r.text.length >= 2) read.push(r.text);
+          }
         }
+        read = read.filter((t) => !/힌트/.test(t));
         choiceReads++;
         if (read.length >= choices.length) choices = read;
+        ctx.debug?.(
+          `UmaCapture choices key=e${segment} bands=${found.bands.length} read=${read.length} window=${found.window ? 1 : 0}`,
+        );
+      }
+      // 힌트 문구: 선택 뒤 결과 화면(같은 이벤트 화면)의 대화창에 "힌트 Lv UP: 이름 +n"이 나온다
+      // 선택지가 있었던 이벤트도(실기기: '성장의 힌트' 선택지 1개 → 결과 「X」의 힌트 Lv이 4 올랐다를 놓침) 결과 창을 본다
+      if (!frame.kindChanged && hintReads < MAX_TEXT_READS) {
+        const dr = dialogRect(frame);
+        if (dr && ctx.ocr) {
+          const img = await ctx.analyzer.crop(frame.info.id, dr, 4096);
+          const sig = regionSignature(img);
+          if (!dialogSig || signatureMaxDiff(sig, dialogSig) > CHANGED) {
+            dialogSig = sig;
+            hintReads++;
+            const res = await ctx.ocr.recognize(binarizeForOcr(img), {
+              psm: 6,
+              signal: ctx.signal,
+            });
+            const lines = res.lines
+              .map((l) => cleanOcrText(l.text))
+              .filter((t) => HINT_RESULT.test(t));
+            for (const text of lines) {
+              const k = voteKey(text);
+              if (hintSeen.has(k)) continue;
+              hintSeen.add(k);
+              const hint: RecognitionEvent = {
+                type: 'training-hint',
+                at: frame.at,
+                key: `e${segment}:${hintSeen.size}`,
+                text,
+                raw: [text],
+                votes: { text: 1, total: 1 },
+              };
+              out.push(hint);
+              ctx.debug?.(
+                `UmaCapture hint key=${hint.key} text_len=${text.length} votes=1/1 from=event`,
+              );
+            }
+          }
+        }
       }
       const v = vote();
       const e: RecognitionEvent = {
@@ -217,9 +447,12 @@ export function trainingEventRecognizer(): ScreenRecognizer {
         votes: { title: v.votes, total: v.total },
       };
       const sig = JSON.stringify({ ...e, at: 0 });
-      if (sig === last || (!v.value && !choices.length)) return [];
+      if (sig === last || (!v.value && !choices.length)) return out;
       last = sig;
-      return [e];
+      ctx.debug?.(
+        `UmaCapture event key=${e.key} title_len=${v.value?.length ?? 0} votes=${v.votes}/${v.total} choices=${choices.length}`,
+      );
+      return [e, ...out];
     },
   };
 }
@@ -271,6 +504,9 @@ export function trainingHintRecognizer(): ScreenRecognizer {
       const s = JSON.stringify({ ...e, at: 0 });
       if (s === last) return [];
       last = s;
+      ctx.debug?.(
+        `UmaCapture hint key=${e.key} text_len=${v.value.length} votes=${v.votes}/${v.total}`,
+      );
       return [e];
     },
   };
@@ -355,6 +591,9 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
         const s = JSON.stringify({ ...e, at: 0 });
         if (s === t.last) continue;
         t.last = s;
+        ctx.debug?.(
+          `UmaCapture skill key=${e.key} name_len=${nv.value.length} votes=${nv.votes}/${nv.total} lv=${e.hintLv ?? 'n'} sp=${e.cost ?? 'n'}`,
+        );
         out.push(e);
       }
       return out;
@@ -416,16 +655,20 @@ export function trainingStartRecognizer(): ScreenRecognizer {
         if (names.includes(`support${i}`)) await match(`support${i}`, 'supports');
       for (let i = 0; i < 2; i++)
         if (names.includes(`parent${i}`)) await match(`parent${i}`, 'cards');
-      return [
-        {
-          type: 'training-start',
-          at: frame.at,
-          key: `s${segment}`,
-          trainee: alts('trainee'),
-          supports: [0, 1, 2, 3, 4, 5].map((i) => alts(`support${i}`)),
-          parents: [0, 1].map((i) => alts(`parent${i}`)),
-        },
-      ];
+      const e = {
+        type: 'training-start' as const,
+        at: frame.at,
+        key: `s${segment}`,
+        trainee: alts('trainee'),
+        supports: [0, 1, 2, 3, 4, 5].map((i) => alts(`support${i}`)),
+        parents: [0, 1].map((i) => alts(`parent${i}`)),
+      };
+      const top = (a: CandidateAlternative[]) =>
+        a[0] ? `${a[0].id}:${a[0].score.toFixed(2)}` : 'n';
+      ctx.debug?.(
+        `UmaCapture start key=${e.key} frame=${frames} trainee=${top(e.trainee)} supports=${e.supports.map(top).join(',')} parents=${e.parents.map(top).join(',')}`,
+      );
+      return [e];
     },
   };
 }

@@ -1,0 +1,267 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "sources": [
+      {
+        "name": "인벤 우마무스메 스킬 DB 「시나리오 전용」 분류",
+        "url": "https://uma.inven.co.kr/db/skill/",
+        "checkedAt": "2026-12-12",
+        "note": "URA·아오하루·클라이맥스·그랜드 라이브·그랜드 마스터즈·개선문·U.A.F.·대풍식제·메카 우마무스메·Legends·무인도"
+      },
+      {
+        "name": "인벤 공략 「시나리오 링크 정리」",
+        "url": "https://uma.inven.co.kr/dataninfo/guide/?bidx=279884",
+        "checkedAt": "2026-12-12",
+        "note": "정식 이름 '아오하루배 ~빛나라 팀의 인연~'"
+      },
+      {
+        "name": "인벤 공략 게시일",
+        "url": "https://uma.inven.co.kr/dataninfo/guide/",
+        "checkedAt": "2026-12-12",
+        "note": "아오하루 시스템 가이드(bidx=279838) 2022-12-13, 뉴트랙 시나리오 변경점(285693) 2023-06-15, 그랜드 라이브 육성 가이드(291390) 2023-12-13, 그랜드 마스터즈 가이드(296470) 2024-06-12, 개선문 시나리오 공략(301688) 2024-12-11"
+      },
+      {
+        "name": "GameTora 한국어 출시일(서비스 시작 카드 krDate)",
+        "note": "URA는 한국 서버 시작부터: supports.json 10001 krDate 2022-06-20(GameTora 한국어 출시일), jpDate 2021-02-24",
+        "url": "https://gametora.com/ko/umamusume",
+        "checkedAt": "2026-10-26"
+      },
+      {
+        "name": "사용자 시트 「말딸 미래시 계산기」 트레이너 기능 시험",
+        "checkedAt": "2026-12-10",
+        "note": "future/events.json: 시험 06 U.A.F.·07 대풍식제·08 메카·09 트윙클·10 무인도(krDate), 11 온천·12 비욘드 드림즈·13 트레센켄(krEstimated)과 jpDate"
+      }
+    ],
+    "notes": [
+      "육성 시나리오(T15 TRN-01). 이름은 출처에서 확인한 한국 서버 표기만 쓴다(추측 금지). 출시일은 DOM-08: krDate(확정)·krEstimated(추정)·jpDate. 인벤 공략 게시일은 출시 직후 작성된 글이라 krEstimated(그 날까지는 출시)로 쓴다."
+    ]
+  },
+  "items": [
+    {
+      "id": "ura",
+      "nameKo": "URA",
+      "aliases": [
+        "URA 파이널즈"
+      ],
+      "order": 1,
+      "dates": {
+        "krDate": "2022-06-20",
+        "krEstimated": null,
+        "jpDate": "2021-02-24"
+      },
+      "evidence": [
+        "인벤 우마무스메 스킬 DB 「시나리오 전용」 분류",
+        "GameTora 한국어 출시일(서비스 시작 카드 krDate)"
+      ]
+    },
+    {
+      "id": "aoharu",
+      "nameKo": "아오하루배 ~빛나라 팀의 인연~",
+      "aliases": [
+        "아오하루배",
+        "아오하루"
+      ],
+      "order": 2,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2022-12-13",
+        "jpDate": null
+      },
+      "evidence": [
+        "인벤 공략 「시나리오 링크 정리」",
+        "인벤 공략 게시일"
+      ]
+    },
+    {
+      "id": "climax",
+      "nameKo": "클라이맥스",
+      "aliases": [
+        "뉴트랙"
+      ],
+      "order": 3,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2023-06-15",
+        "jpDate": null
+      },
+      "evidence": [
+        "인벤 우마무스메 스킬 DB 「시나리오 전용」 분류",
+        "인벤 공략 게시일"
+      ]
+    },
+    {
+      "id": "grand-live",
+      "nameKo": "그랜드 라이브",
+      "aliases": [],
+      "order": 4,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2023-12-13",
+        "jpDate": null
+      },
+      "evidence": [
+        "인벤 우마무스메 스킬 DB 「시나리오 전용」 분류",
+        "인벤 공략 게시일"
+      ]
+    },
+    {
+      "id": "grand-masters",
+      "nameKo": "그랜드 마스터즈",
+      "aliases": [],
+      "order": 5,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2024-06-12",
+        "jpDate": null
+      },
+      "evidence": [
+        "인벤 우마무스메 스킬 DB 「시나리오 전용」 분류",
+        "인벤 공략 게시일"
+      ]
+    },
+    {
+      "id": "larc",
+      "nameKo": "개선문",
+      "aliases": [
+        "프로젝트 L'Arc",
+        "L'Arc"
+      ],
+      "order": 6,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2024-12-11",
+        "jpDate": null
+      },
+      "evidence": [
+        "인벤 우마무스메 스킬 DB 「시나리오 전용」 분류",
+        "인벤 공략 게시일"
+      ]
+    },
+    {
+      "id": "uaf",
+      "nameKo": "U.A.F.",
+      "aliases": [
+        "U.A.F. 시나리오",
+        "UAF"
+      ],
+      "order": 7,
+      "dates": {
+        "krDate": "2025-06-14",
+        "krEstimated": null,
+        "jpDate": "2024-02-24"
+      },
+      "evidence": [
+        "인벤 우마무스메 스킬 DB 「시나리오 전용」 분류",
+        "사용자 시트 「말딸 미래시 계산기」 트레이너 기능 시험"
+      ]
+    },
+    {
+      "id": "daihoshoku",
+      "nameKo": "대풍식제",
+      "aliases": [
+        "대풍식제 시나리오"
+      ],
+      "order": 8,
+      "dates": {
+        "krDate": "2025-10-15",
+        "krEstimated": null,
+        "jpDate": "2024-06-26"
+      },
+      "evidence": [
+        "인벤 우마무스메 스킬 DB 「시나리오 전용」 분류",
+        "사용자 시트 「말딸 미래시 계산기」 트레이너 기능 시험"
+      ]
+    },
+    {
+      "id": "mecha",
+      "nameKo": "메카 우마무스메",
+      "aliases": [
+        "메카"
+      ],
+      "order": 9,
+      "dates": {
+        "krDate": "2026-02-17",
+        "krEstimated": null,
+        "jpDate": "2024-10-29"
+      },
+      "evidence": [
+        "인벤 우마무스메 스킬 DB 「시나리오 전용」 분류",
+        "사용자 시트 「말딸 미래시 계산기」 트레이너 기능 시험"
+      ]
+    },
+    {
+      "id": "legends",
+      "nameKo": "Legends",
+      "aliases": [
+        "트윙클"
+      ],
+      "order": 10,
+      "dates": {
+        "krDate": "2026-06-15",
+        "krEstimated": null,
+        "jpDate": "2025-02-24"
+      },
+      "evidence": [
+        "인벤 우마무스메 스킬 DB 「시나리오 전용」 분류",
+        "사용자 시트 「말딸 미래시 계산기」 트레이너 기능 시험"
+      ]
+    },
+    {
+      "id": "mujinto",
+      "nameKo": "무인도",
+      "aliases": [],
+      "order": 11,
+      "dates": {
+        "krDate": "2026-10-16",
+        "krEstimated": null,
+        "jpDate": "2025-06-27"
+      },
+      "evidence": [
+        "인벤 우마무스메 스킬 DB 「시나리오 전용」 분류",
+        "사용자 시트 「말딸 미래시 계산기」 트레이너 기능 시험"
+      ]
+    },
+    {
+      "id": "onsen",
+      "nameKo": "온천",
+      "aliases": [],
+      "order": 12,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-02-17",
+        "jpDate": "2025-10-29"
+      },
+      "evidence": [
+        "사용자 시트 「말딸 미래시 계산기」 트레이너 기능 시험"
+      ]
+    },
+    {
+      "id": "beyond-dreams",
+      "nameKo": "비욘드 드림즈",
+      "aliases": [],
+      "order": 13,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-06-15",
+        "jpDate": "2026-02-24"
+      },
+      "evidence": [
+        "사용자 시트 「말딸 미래시 계산기」 트레이너 기능 시험"
+      ]
+    },
+    {
+      "id": "tresenken",
+      "nameKo": "트레센켄",
+      "aliases": [],
+      "order": 14,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-10-18",
+        "jpDate": "2026-06-29"
+      },
+      "evidence": [
+        "사용자 시트 「말딸 미래시 계산기」 트레이너 기능 시험"
+      ]
+    }
+  ]
+}

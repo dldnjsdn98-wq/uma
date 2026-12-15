@@ -31,6 +31,7 @@ describe('build-data', () => {
       'factor-details.json',
       'competitions.json',
       'guides/manifest.json',
+      'guides/scenario-gimmicks.json',
       'margins/index.json',
       'courses/index.json',
       'kr-jp-offset.json',
@@ -39,5 +40,52 @@ describe('build-data', () => {
     ]) {
       expect(paths.has(p), p).toBe(true);
     }
+  });
+});
+
+describe('추정일 경과 경고', () => {
+  it('예상일이 7일 이상 지났는데 krDate가 없는 항목만 나열한다', async () => {
+    const { staleEstimates } = await import('../src/build');
+    const d = (krDate: string | null, krEstimated: string | null) => ({
+      krDate,
+      krEstimated,
+      jpDate: null,
+    });
+    const out = staleEstimates(
+      {
+        card: [
+          { id: 'a', dates: d(null, '2026-12-04') }, // 7일 지남 → 경고
+          { id: 'b', dates: d(null, '2026-12-05') }, // 6일 → 아직
+          { id: 'c', dates: d('2026-11-01', null) }, // 확정
+        ],
+        competition: [{ id: 'cm1', dates: d(null, '2026-01-01') }],
+      },
+      '2026-12-11',
+    );
+    expect(out).toEqual(['card a(예상 2026-12-04)', 'competition cm1(예상 2026-01-01)']);
+  });
+});
+
+describe('인벤 한국 목록 보충(DOM-08 확정/추정 구분)', () => {
+  const { files } = buildAll('2026-12-13');
+  const items = (path: string) =>
+    JSON.parse(files.find((f) => f.path === path)!.content).items as {
+      id: string;
+      dates: { krDate: string | null; krEstimated: string | null; jpDate: string | null };
+    }[];
+  const all = new Map(
+    [...items('cards.json'), ...items('supports.json')].map((x) => [x.id, x.dates]),
+  );
+
+  it('인벤 목록에만 있는 항목은 krDate가 아니라 krEstimated(격차 모델)', () => {
+    // 라인 크라프트 110902: 공식 날짜 없음 → 추정
+    expect(all.get('110902')).toMatchObject({ krDate: null, krEstimated: '2026-11-10' });
+    // 확인일(12-11)로 당기지 않는다: 4.5주년 육성 109102 비블로스는 추정 12-03 그대로
+    expect(all.get('109102')).toMatchObject({ krDate: null, krEstimated: '2026-12-03' });
+  });
+
+  it('공식 근거(보도자료, R은 같은 캐릭터 SSR 일정에서 추론)가 있는 4.5주년 7장은 overrides로 krDate 2026-12-13', () => {
+    for (const id of ['109701', '30264', '30265', '30266', '10132', '10133', '10134'])
+      expect(all.get(id), id).toMatchObject({ krDate: '2026-12-13', krEstimated: null });
   });
 });

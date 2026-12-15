@@ -104,10 +104,13 @@ export const countedRecovery = (v: {
 const isCost = (n: number | null): n is number =>
   Number.isInteger(n) && n! >= 0 && n! <= MAX_POINTS;
 
-/** 행의 자동 비용(힌트 Lv + 아직 사지 않은 하위 단계) */
+/**
+ * 행의 자동 비용(힌트 Lv + 아직 사지 않은 하위 단계). 구입장(T13)과 육성 도우미(T15) 힌트 표가 같이 쓴다.
+ * rows는 하위 단계의 힌트 Lv·습득 여부를 찾는 데만 쓴다.
+ */
 export function autoCost(
   row: Pick<BudgetRow, 'skillId' | 'hintLv'>,
-  rows: readonly BudgetRow[],
+  rows: readonly Pick<BudgetRow, 'skillId' | 'hintLv' | 'owned'>[],
   skills: BudgetSkills,
   discount = 0,
 ): number | null {

@@ -37,6 +37,8 @@ export interface AndroidEncodedFrame {
   candidates?: { x: number; y: number; width: number; height: number }[];
   /** 지금까지 알림 겹침으로 네이티브가 보내지 않은 프레임 수(진단용) */
   held?: number;
+  /** 이 프레임에 찍힌 우리 오버레이(버블·패널) 사각형(이 프레임 픽셀 좌표). 전체 화면 공유일 때만 온다 */
+  occlusions?: { x: number; y: number; width: number; height: number }[];
 }
 
 /** 마지막 프레임의 게임 영역(진단용) */
@@ -51,6 +53,12 @@ export interface AndroidGameArea {
   note?: string;
   /** 알림 겹침으로 보내지 않은 프레임 수(0이면 없음) */
   held?: number;
+  /** 네이티브 프레임 번호(올린 순번). 받음과 차이가 크게 벌어지면 JS 처리가 밀린 것 */
+  seq?: number;
+  /** 이 소스가 지금까지 받아 간 프레임 수 */
+  received?: number;
+  /** 이 프레임에서 우리 오버레이가 가린 사각형 수(전체 화면 공유, 0이면 없음) */
+  occluded?: number;
 }
 
 /** 안드로이드 FrameSource: FrameSource + 마지막 프레임의 게임 영역(진단용 읽기 전용) */
@@ -61,6 +69,11 @@ export interface AndroidFrameSource extends FrameSource {
    * 파이프라인이 자기 후보(자동 자르기·전체)와 같은 판정 점수로 겨뤄 고른다. 없으면 빈 배열
    */
   areaCandidates(): NormRect[];
+  /**
+   * 마지막 프레임에 찍힌 우리 오버레이(버블·패널) 사각형(프레임 정규화 [x, y, w, h]). 전체 화면 공유일 때만 차고,
+   * 단일 앱 공유면 빈 배열. 파이프라인(T04)이 이 안의 탐침·영역을 판정에서 뺀다
+   */
+  occlusions(): NormRect[];
 }
 
 /** 픽셀 사각형 → 프레임 정규화 [x, y, w, h](0~1로 자름) */
@@ -112,6 +125,7 @@ export function androidFrameSource(
   const offNative = port.onEnded?.((r) => finish(r));
   let lastArea: AndroidGameArea | null = null;
   let lastCandidates: NormRect[] = [];
+  let lastOcclusions: NormRect[] = [];
 
   return {
     kind: 'android',
@@ -139,8 +153,12 @@ export function androidFrameSource(
           fullHeight: f.fullHeight ?? f.height,
           ...(f.areaNote ? { note: f.areaNote } : {}),
           ...(f.held ? { held: f.held } : {}),
+          seq: f.seq,
+          received: index + 1,
+          ...(f.occlusions?.length ? { occluded: f.occlusions.length } : {}),
         };
         lastCandidates = (f.candidates ?? []).map((c) => normalizeRect(c, f.width, f.height));
+        lastOcclusions = (f.occlusions ?? []).map((c) => normalizeRect(c, f.width, f.height));
         const bytes = typeof f.data === 'string' ? base64ToBytes(f.data) : f.data;
         let pixels: FrameBitmap | RgbaPixels;
         try {
@@ -171,5 +189,6 @@ export function androidFrameSource(
     onEnded: ended.on,
     gameArea: () => lastArea,
     areaCandidates: () => lastCandidates,
+    occlusions: () => lastOcclusions,
   };
 }

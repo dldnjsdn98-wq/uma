@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'preact/hooks';
+import { listedSupports } from '@uma/feature-collection/selectors';
 import {
   effectAt,
   peerMaxima,
@@ -42,7 +43,7 @@ export function PerfTab({
   const [choice, setChoice] = useState<StepChoice>('mine');
 
   const { cards, maxima, options } = useMemo(() => {
-    const visible = data.catalog.visibleSupports({
+    const visible = listedSupports(data.catalog, {
       includeUpcoming: ctx.includeUpcoming,
       today: ctx.today,
     });

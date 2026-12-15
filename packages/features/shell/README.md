@@ -37,3 +37,14 @@ const visibleCards = computed(
 ```
 
 store `shell.settings`(v2) 필드: `includeUnreleased`, `theme`, `density`, `sidebarCollapsed`, `showPreview`, `lastRoute`. v1→v2 마이그레이션 테스트는 `src/settings.test.ts`에 있다. 백업 slice는 `shell`이다.
+
+## 첫 실행 둘러보기(APP-05)
+
+- 처음 실행하면 `Tour`(ui `StepDialog`)가 한 번 뜬다. 4단계로 보유, 목표, 덱과 가계도, 육성을 보여 준다.
+- 상태는 store `shell.onboarding`(`tourVersion`·`closedAt`·`skipped`)에 둔다. 기기마다 다르므로 백업에서 뺀다.
+- 다시 보기: 설정 > 정보 > 둘러보기, 또는 명령 팔레트 "둘러보기 다시 보기"를 쓴다. 코드에서는 `openTour()`를 부른다.
+- 문구는 `src/tour-messages.ts`에 있다. 단계를 크게 바꾸면 `TOUR_VERSION`을 올린다.
+- 자동화 브라우저(`navigator.webdriver`)에서는 저절로 뜨지 않는다(e2e는 `e2e/web/tour.spec.ts`).
+
+![둘러보기 데스크톱](docs/tour-desktop-light.png)
+<img src="docs/tour-phone-dark.png" alt="둘러보기 폰 어둡게" width="280">

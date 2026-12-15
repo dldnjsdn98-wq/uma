@@ -1,0 +1,117 @@
+import type { IconName } from '@uma/schema';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { Button } from './Button.tsx';
+import { Dialog } from './Dialog.tsx';
+import { Icon } from './Icon.tsx';
+
+export interface StepDialogStep {
+  /** 단계 그림 대신 쓰는 아이콘 */
+  icon?: IconName;
+  /** 한 줄 제목(대화상자 이름이 된다) */
+  title: string;
+  /** 한두 줄 본문 */
+  body: ComponentChildren;
+}
+
+export interface StepDialogLabels {
+  skip: string;
+  prev: string;
+  next: string;
+  done: string;
+  /** 스크린리더용 단계 안내: (현재, 전체) → '2단계, 전체 4단계' */
+  progress: (current: number, total: number) => string;
+}
+
+const DEFAULT_LABELS: StepDialogLabels = {
+  skip: '건너뛰기',
+  prev: '이전',
+  next: '다음',
+  done: '시작하기',
+  progress: (c, t) => `${c}단계, 전체 ${t}단계`,
+};
+
+export interface StepDialogProps {
+  open: boolean;
+  steps: readonly StepDialogStep[];
+  /** 닫힐 때: 'done'(마지막 단계까지 봄) 또는 'skip'(건너뛰기·Esc·닫기) */
+  onClose: (reason: 'done' | 'skip') => void;
+  labels?: Partial<StepDialogLabels>;
+}
+
+/**
+ * 단계형 대화상자(첫 실행 둘러보기 등). 단계마다 아이콘·한 줄 제목·한두 줄 본문.
+ * 키보드: Tab으로 버튼, Esc는 건너뛰기, ←·→로 이전·다음. 단계가 바뀌면 스크린리더에 알린다.
+ * 폰 화면에서는 Dialog처럼 아래 시트로 보인다.
+ */
+export function StepDialog({ open, steps, onClose, labels }: StepDialogProps) {
+  const l = { ...DEFAULT_LABELS, ...labels };
+  const [index, setIndex] = useState(0);
+  const nextRef = useRef<HTMLButtonElement>(null);
+
+  // 열 때마다 처음부터
+  useEffect(() => {
+    if (open) setIndex(0);
+  }, [open]);
+  // 단계가 바뀌면 "다음" 버튼에 포커스를 둔다(이전 버튼이 사라져도 포커스를 잃지 않게)
+  useEffect(() => {
+    if (open) nextRef.current?.focus();
+  }, [index, open]);
+
+  if (!open || steps.length === 0) return null;
+  const i = Math.min(index, steps.length - 1);
+  const step = steps[i]!;
+  const last = i === steps.length - 1;
+  const go = (d: 1 | -1) => setIndex((x) => Math.min(steps.length - 1, Math.max(0, x + d)));
+
+  return (
+    <Dialog
+      open
+      size="sm"
+      title={step.title}
+      closeOnBackdrop={false}
+      onClose={() => onClose('skip')}
+      initialFocus={nextRef as never}
+      footer={
+        <div
+          class="uma-steps__footer"
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowRight' && !last) go(1);
+            else if (e.key === 'ArrowLeft' && i > 0) go(-1);
+          }}
+        >
+          <Button variant="ghost" onClick={() => onClose('skip')}>
+            {l.skip}
+          </Button>
+          <span class="uma-steps__spacer" />
+          {i > 0 && <Button onClick={() => go(-1)}>{l.prev}</Button>}
+          <button
+            ref={nextRef}
+            type="button"
+            class="uma-btn uma-btn--primary"
+            onClick={() => (last ? onClose('done') : go(1))}
+          >
+            {last ? l.done : l.next}
+          </button>
+        </div>
+      }
+    >
+      <div class="uma-steps">
+        {step.icon && (
+          <div class="uma-steps__art" aria-hidden="true">
+            <Icon name={step.icon} />
+          </div>
+        )}
+        <div class="uma-steps__body">{step.body}</div>
+        <div class="uma-steps__dots" aria-hidden="true">
+          {steps.map((_, k) => (
+            <span key={k} class={`uma-steps__dot${k === i ? ' uma-steps__dot--on' : ''}`} />
+          ))}
+        </div>
+        <p class="uma-visually-hidden" aria-live="polite">
+          {l.progress(i + 1, steps.length)}
+        </p>
+      </div>
+    </Dialog>
+  );
+}

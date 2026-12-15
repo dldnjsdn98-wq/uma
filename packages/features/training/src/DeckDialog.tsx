@@ -1,13 +1,20 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
-import { EMPTY_DECK, type TrainingDeck } from '@uma/domain/training';
-import { ASSET_BASE } from '@uma/runtime';
+import { cardAliases } from '@uma/feature-collection/selectors';
+import {
+  EMPTY_DECK,
+  resolveScenario,
+  scenarioOptions,
+  type TrainingDeck,
+} from '@uma/domain/training';
+import { includeUnreleased } from '@uma/feature-shell/selectors';
+import { ASSET_BASE, todayKst } from '@uma/runtime';
 import { Button, Dialog, Field, ImageCard, Picker, Select } from '@uma/ui';
 import { deckSelection } from '@uma/feature-deck/selectors';
 import { plannerTrainings } from '@uma/feature-planner/selectors';
-import { catalog } from './data.ts';
+import { catalog, scenarios } from './data.ts';
 import { m } from './messages.ts';
-import { applySource, sourceOptions } from './sources.ts';
+import { applySource, planParentLinks, sourceOptions, type ParentLinks } from './sources.ts';
 
 type Slot = { kind: 'trainee' } | { kind: 'support'; i: number } | { kind: 'parent'; i: number };
 
@@ -30,13 +37,16 @@ export function DeckDialog({
   open: boolean;
   initial: TrainingDeck | null;
   onClose: () => void;
-  onSave: (deck: TrainingDeck) => void;
+  /** links: 가계도에서 불러온 부모 칸의 인자 평가 개체 연결(가계도에서 사용자가 연결한 것만) */
+  onSave: (deck: TrainingDeck, links: ParentLinks) => void;
 }) {
   const [deck, setDeck] = useState<TrainingDeck>(clone(EMPTY_DECK));
+  const [links, setLinks] = useState<ParentLinks>([null, null]);
   const [slot, setSlot] = useState<Slot | null>(null);
   useEffect(() => {
     if (open) {
       setDeck(clone(initial ?? EMPTY_DECK));
+      setLinks([null, null]);
       setSlot(null);
     }
   }, [open]);
@@ -47,7 +57,7 @@ export function DeckDialog({
       cards: view.cards.map((c) => ({
         value: c.id,
         label: c.display.label,
-        keywords: [c.display.name],
+        keywords: [c.display.name, ...cardAliases(c.id)],
       })),
       supports: view.supports
         .filter((s) => s.rarity >= 2)
@@ -74,8 +84,23 @@ export function DeckDialog({
     const o = sources.find((x) => x.value === value);
     if (!o) return;
     setDeck((d) => applySource(d, o.source, deckSelection.value, plannerTrainings.value));
+    setLinks(planParentLinks(o.source, plannerTrainings.value));
     setSlot(null);
   };
+
+  // 시나리오: 데이터(출시 표시 규칙으로 거름, 최신이 위). 저장된 값은 예전 이름 문자열이어도 읽힌다
+  const current = resolveScenario(deck.scenario, scenarios.value);
+  const scenarioValue = current?.id ?? deck.scenario ?? '';
+  const scenarioChoices = [
+    { value: '', label: '—' },
+    ...scenarioOptions(scenarios.value, {
+      includeUpcoming: includeUnreleased.value,
+      today: todayKst.value,
+      current: deck.scenario,
+    }).map((s) => ({ value: s.id, label: s.nameKo })),
+    // 데이터에 없는 예전 값은 그대로 보여 준다(지우지 않음)
+    ...(deck.scenario && !current ? [{ value: deck.scenario, label: deck.scenario }] : []),
+  ];
 
   const set = (id: string | null) => {
     if (!slot) return;
@@ -89,6 +114,12 @@ export function DeckDialog({
     setSlot(null);
   };
 
+  const slotName = (s: Slot) =>
+    s.kind === 'trainee'
+      ? m.deck.trainee
+      : s.kind === 'parent'
+        ? m.deck.parentSlot(s.i)
+        : m.deck.supportSlot(s.i);
   const tile = (s: Slot, id: string | null, label: string) => {
     const support = s.kind === 'support';
     const name = id ? (support ? view?.support(id) : view?.card(id))?.display.label : undefined;
@@ -97,7 +128,7 @@ export function DeckDialog({
         type="button"
         class={`training-slot${slot && JSON.stringify(slot) === JSON.stringify(s) ? ' training-slot--active' : ''}`}
         onClick={() => setSlot(s)}
-        aria-label={`${label}: ${name ?? m.deck.pick}`}
+        aria-label={`${slotName(s)}: ${name ?? m.deck.pick}`}
       >
         <ImageCard
           alt={name ?? label}
@@ -117,7 +148,7 @@ export function DeckDialog({
       title={initial ? m.deck.edit : m.deck.title}
       size="lg"
       footer={
-        <Button variant="primary" onClick={() => onSave(deck)}>
+        <Button variant="primary" onClick={() => onSave(deck, links)}>
           {initial ? m.deck.apply : m.deck.save}
         </Button>
       }
@@ -142,12 +173,9 @@ export function DeckDialog({
           {(id) => (
             <Select
               id={id}
-              value={deck.scenario ?? ''}
+              value={scenarioValue}
               onChange={(v) => setDeck((d) => ({ ...d, scenario: v || null }))}
-              options={[
-                { value: '', label: '—' },
-                ...m.deck.scenarios.map((s) => ({ value: s, label: s })),
-              ]}
+              options={scenarioChoices}
             />
           )}
         </Field>

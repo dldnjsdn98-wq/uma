@@ -9,6 +9,9 @@ import java.util.concurrent.CopyOnWriteArraySet
 object CaptureSession {
     val mailbox = FrameMailbox()
 
+    /** 네이티브가 올린 수 · JS 요청 수 · 넘긴 수(뒤에서 처리가 멈추는지 진단) */
+    val flow = FrameFlow()
+
     @Volatile
     var running: Boolean = false
         internal set
@@ -38,6 +41,11 @@ object CaptureSession {
     var area: GameArea.Rect? = null
         internal set
 
+    /** 이 세션의 캡처에 우리 오버레이가 찍히는지(전체 화면 공유). 패널이 열린 프레임에서 정한다. 모르면 null */
+    @Volatile
+    var overlayCaptured: Boolean? = null
+        internal set
+
     /** 게임 영역을 그렇게 정한 이유(진단용, 예: "위 40(막대 40)") */
     @Volatile
     var areaNote: String? = null
@@ -53,17 +61,31 @@ object CaptureSession {
         endListeners.remove(l)
     }
 
+    private val runningListeners = CopyOnWriteArraySet<(Boolean) -> Unit>()
+
+    /** 캡처가 돌기 시작·끝날 때(true/false). MainActivity가 WebView를 '보이는 중'으로 둘지 정한다 */
+    fun addRunningListener(l: (Boolean) -> Unit) {
+        runningListeners.add(l)
+    }
+
+    fun removeRunningListener(l: (Boolean) -> Unit) {
+        runningListeners.remove(l)
+    }
+
     internal fun starting() {
         mailbox.reset()
         stats = Stats(0, 0, 0, 0)
         area = null
         areaNote = null
+        overlayCaptured = null
+        flow.reset(android.os.SystemClock.elapsedRealtime())
         pending = true
     }
 
     internal fun started() {
         running = true
         pending = false
+        runningListeners.forEach { it(true) }
     }
 
     /** reason: 'stopped'(앱이 멈춤) · 'ended'(알림의 중지·시스템 회수) · 'error' */
@@ -73,5 +95,6 @@ object CaptureSession {
         pending = false
         mailbox.end()
         endListeners.forEach { it(reason) }
+        runningListeners.forEach { it(false) }
     }
 }

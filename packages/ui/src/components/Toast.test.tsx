@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { Drawer } from './Drawer.tsx';
 import { createToaster, Toaster } from './Toast.tsx';
 
 const messages = (t: ReturnType<typeof createToaster>) => t.visible.value.map((v) => v.message);
@@ -81,5 +82,46 @@ describe('토스트 큐', () => {
       fireEvent.click(screen.getByRole('button', { name: '알림 닫기' }));
     });
     expect(screen.getByRole('status').textContent).not.toContain('저장했습니다');
+  });
+
+  it('드로어가 열려 있으면 패널을 피해 왼쪽으로 비키고, 닫히면 제자리로 돌아온다', () => {
+    const t = createToaster();
+    const layout = (el: HTMLElement, l: number, top: number, w: number, h: number) => {
+      Object.defineProperties(el, {
+        offsetLeft: { configurable: true, value: l },
+        offsetTop: { configurable: true, value: top },
+        offsetWidth: { configurable: true, value: w },
+        offsetHeight: { configurable: true, value: h },
+      });
+    };
+    // jsdom에는 배치가 없으므로 자리를 직접 정한다: 화면 1024×768, 토스트는 오른쪽 아래 300×44
+    const root = document.documentElement;
+    Object.defineProperty(root, 'clientWidth', { configurable: true, value: 1024 });
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ left: 708, top: 708, right: 1008, bottom: 752 } as DOMRect);
+    const { rerender } = render(
+      <>
+        <Toaster toaster={t} />
+        <Drawer open onClose={() => {}} title="편집" footer={<button>저장</button>} />
+      </>,
+    );
+    const panel = document.querySelector<HTMLElement>('.uma-drawer')!;
+    layout(panel, 600, 8, 416, 752);
+    act(() => {
+      t.success('저장했습니다');
+    });
+    const toaster = screen.getByRole('status');
+    expect(toaster.style.right).toBe(`${1024 - (600 - 16)}px`);
+
+    rerender(
+      <>
+        <Toaster toaster={t} />
+        <Drawer open={false} onClose={() => {}} title="편집" />
+      </>,
+    );
+    expect(toaster.style.right).toBe('');
+    rect.mockRestore();
+    delete (root as { clientWidth?: number }).clientWidth;
   });
 });
