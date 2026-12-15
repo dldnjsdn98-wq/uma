@@ -387,7 +387,8 @@ export function replay(
         // 데이터 → 내 기록 순. 사용자가 '대조 안 함'으로 고친 기록은 내 기록으로도 맞추지 않는다
         const myEventId =
           !eventId && !eventAssign.has(e.key) && ctx.myEvents
-            ? (ctx.myEvents.match(e.title)?.event.id ?? null)
+            ? (ctx.myEvents.match(e.title, { scenarioId: deck.scenario, trainee: deck.trainee })
+                ?.event.id ?? null)
             : null;
         // 같은 기록의 갱신이면 받아 둔 결과 문구는 이어 간다
         const results: string[] = current?.key === e.key ? (current.results ?? []) : [];

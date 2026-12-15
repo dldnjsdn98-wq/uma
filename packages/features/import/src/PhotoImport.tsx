@@ -26,6 +26,7 @@ import { pendingMedia } from './pending.ts';
 import {
   addManual,
   chooseAlternative,
+  limitBreakOf,
   photosOf,
   selectAll,
   toggle,
@@ -216,7 +217,7 @@ function ResultRow({ rowKey }: { rowKey: string }) {
         size={48}
         ratio={k === 'supports' ? 0.75 : 1}
         {...(k === 'supports' && row.photoId !== null
-          ? { limitBreak: row.limitBreak ?? null }
+          ? { limitBreak: limitBreakOf(s, row.id) }
           : {})}
       />
       <div class="import-row__body">
