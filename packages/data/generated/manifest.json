@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "4041fa85d53d7d5ee4f26131342c3ff1b8954798e528f88bd017d160947fb448",
+  "contentHash": "a84b72f2fdc16e48ff80a1504843381495f8f3d33dcb89d03c4872df9f5d8096",
   "files": [
     {
       "path": "affinity.json",
@@ -5098,8 +5098,8 @@
     },
     {
       "path": "future/banners.json",
-      "bytes": 64347,
-      "sha256": "2a0fa450fb185a3396bbc288a96360db2883907b67ea3384f301283eace339e1",
+      "bytes": 63291,
+      "sha256": "977d95273c61b0c881e85a781392ca5848c6627b825af92d9b207d4b4b61d472",
       "items": 96
     },
     {
