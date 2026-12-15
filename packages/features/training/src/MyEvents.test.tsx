@@ -2,10 +2,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import type { MyEvent, MyEventDraft } from '@uma/domain/training';
+import type * as UiNs from '@uma/ui';
 
-const saveDraft = vi.fn(
-  async (d: MyEventDraft) => ({ ...d, id: 'myev-new' }) as unknown as MyEvent,
-);
+const saveNewMyEvent = vi.fn(async (e: MyEvent) => e);
+const toastError = vi.fn();
 const saveMyEvent = vi.fn(async () => {});
 const deleteMyEvent = vi.fn(async () => {});
 const ev: MyEvent = {
@@ -26,7 +26,8 @@ vi.mock('./state.ts', async () => {
     state: signal({ deck: { trainee: '100101', supports: ['30001', null], parents: [] } }),
     myEvents: signal([ev, { ...ev, id: 'myev-2', title: '다른 이벤트', scenarioId: null }]),
     myEventsInDataIds: signal(new Set(['myev-2'])),
-    saveDraft,
+    saveNewMyEvent,
+    notThisMyEvent: () => {},
     saveMyEvent,
     deleteMyEvent,
   };
@@ -39,6 +40,11 @@ vi.mock('./data.ts', async () => {
     loadTitleLookup: () => {},
   };
 });
+
+vi.mock('@uma/ui', async (orig) => ({
+  ...(await orig<typeof UiNs>()),
+  toast: { error: (...a: unknown[]) => toastError(...a), success: () => {}, info: () => {} },
+}));
 
 const { MyEventDialog, MyEventsList } = await import('./MyEvents.tsx');
 afterEach(cleanup);
@@ -68,10 +74,9 @@ describe('내 이벤트 기록(TRN-10)', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(saveDraft.mock.calls[0]![0].choices[1]!.result).toBe(
-      '「외장 탱크」의 힌트 Lv이 1 올랐다',
-    );
-    expect(saveMyEvent).toHaveBeenCalledWith(expect.objectContaining({ picked: 1 }));
+    const saved = saveNewMyEvent.mock.calls[0]![0];
+    expect(saved.choices[1]!.result).toBe('「외장 탱크」의 힌트 Lv이 1 올랐다');
+    expect(saved.picked).toBe(1);
   });
 
   it('목록: 검색, 데이터에 생긴 기록은 "데이터에 있음"(지우지 않음), 삭제', () => {
@@ -83,5 +88,25 @@ describe('내 이벤트 기록(TRN-10)', () => {
     fireEvent.click(screen.getByRole('button', { name: '무인도 프로젝트, 시동! 삭제' }));
     expect(deleteMyEvent).toHaveBeenCalledWith('myev-1');
     vi.unstubAllGlobals();
+  });
+});
+
+describe('저장 실패(리뷰 #126)', () => {
+  it('저장이 실패하면 오류 안내를 띄우고 대화상자를 닫지 않는다', async () => {
+    saveNewMyEvent.mockRejectedValueOnce(new Error('schema'));
+    const onClose = vi.fn();
+    const draft: MyEventDraft = {
+      title: '실패할 이벤트',
+      choices: [],
+      scenarioId: null,
+      owner: { kind: 'unknown', id: null },
+      trainee: null,
+      picked: null,
+      results: [],
+    };
+    render(<MyEventDialog open draft={draft} onClose={onClose} />);
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('저장하지 못했어요'));
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

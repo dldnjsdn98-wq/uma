@@ -33,10 +33,18 @@ import { ownership } from '@uma/feature-collection/selectors';
 import { m } from './messages.ts';
 import { ResourceBadges } from './rewards.tsx';
 import type { ServerDates } from '@uma/schema/data';
-import { bannerOdds, estimatedTip, incomeBefore, type FutureData, type PlanView } from './model.ts';
+import {
+  bannerOdds,
+  dateResolver,
+  estimatedTip,
+  incomeBefore,
+  originalBanner,
+  type FutureData,
+  type PlanView,
+} from './model.ts';
 import { futureOverridesStore, type FutureOverride, type FuturePlan } from './store.ts';
 import { DateField, FieldGrid, NumberField } from './fields.tsx';
-import { editBannerId } from './overrides.ts';
+import { changedFields, editBannerId } from './overrides.ts';
 
 /** a − b(일). 진행 중 픽업은 기준일 전에 시작하므로 그래프·레일 위치는 0에서 자른다 */
 const days = (a: string, b: string) =>
@@ -215,6 +223,7 @@ export function PlanTab({
           shardsPerStone={data.gachaRules.shardsPerStone}
           custom={overrides.some((o) => o.id === sel.id)}
           overrides={overrides}
+          original={originalBanner(data, overrides, dateResolver(data), sel.id)}
           dates={bannerDates.get(sel.id)}
           onChange={(v) => savePlan(sel.id, v)}
           onClose={() => (selected.value = null)}
@@ -233,6 +242,8 @@ function PlanDrawer(props: {
   shardsPerStone: number;
   custom: boolean;
   overrides: readonly FutureOverride[];
+  /** 고치기 전 픽업(바뀐 필드만 저장하려고 비교) */
+  original: PlanBanner | null;
   /** 원본 날짜(예상일 근거 툴팁). 사용자가 추가한 픽업은 없음 */
   dates: ServerDates | undefined;
   onChange: (v: BannerPlan) => void;
@@ -270,7 +281,13 @@ function PlanDrawer(props: {
     >
       <div class="future-stack">
         <PickupTargets banner={banner} />
-        <BannerEditor key={banner.id} banner={banner} overrides={props.overrides} />
+        <BannerEditor
+          // 저장·되돌리기로 값이 바뀌면 입력칸을 새 값으로 다시 채운다
+          key={[banner.id, banner.start, banner.end, banner.freePulls, banner.note].join('|')}
+          banner={banner}
+          original={props.original}
+          overrides={props.overrides}
+        />
         <Switch label={m.plan.pull} checked={v.pull} onChange={(pull) => set({ pull })} />
         <Segmented
           label={m.plan.pool}
@@ -437,9 +454,11 @@ function PickupTargets({ banner }: { banner: PlanBanner }) {
 /** 픽업 고치기(FUT-03): 기간·무료 연차·메모. 데이터 픽업은 'editBanner', 내가 추가한 픽업은 그대로 고친다 */
 function BannerEditor({
   banner,
+  original,
   overrides,
 }: {
   banner: PlanBanner;
+  original: PlanBanner | null;
   overrides: readonly FutureOverride[];
 }) {
   const own = overrides.find((o) => o.kind === 'banner' && o.id === banner.id);
@@ -469,20 +488,39 @@ function BannerEditor({
           }),
         m.actions.saved,
       );
-    else
-      run(
-        () =>
-          store.put(editBannerId(banner.id), {
-            id: editBannerId(banner.id),
-            kind: 'editBanner',
-            target: banner.id,
-            start: start.value!,
-            end: end.value,
-            freePulls: free.value ?? 0,
-            ...(trimmed ? { note: trimmed } : {}),
-          }),
-        m.actions.saved,
-      );
+    else {
+      // 바꾼 필드만 저장한다. 메모만 고쳐도 시작일을 넣으면 예상일이 확정일로 굳는다
+      const form = {
+        start: start.value!,
+        end: end.value,
+        freePulls: free.value ?? 0,
+        note: trimmed,
+      };
+      const patch = original
+        ? changedFields(
+            {
+              start: original.start,
+              end: original.end,
+              freePulls: original.freePulls,
+              note: original.note ?? '',
+            },
+            form,
+          )
+        : form;
+      if (!Object.keys(patch).length)
+        run(() => (existing ? store.delete(existing.id) : Promise.resolve()), m.actions.saved);
+      else
+        run(
+          () =>
+            store.put(editBannerId(banner.id), {
+              id: editBannerId(banner.id),
+              kind: 'editBanner',
+              target: banner.id,
+              ...patch,
+            }),
+          m.actions.saved,
+        );
+    }
   };
   return (
     <Collapsible title={m.overrides.edit}>
