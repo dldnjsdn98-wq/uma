@@ -273,6 +273,7 @@
 | `liveStatus` (`@uma/feature-import/selectors`) | `ReadonlySignal<LiveStatus { running, paused, screen: 화면 이름, counts: { cards, supports, factors }, frames, diag: string \| null }>` — 안드로이드 패널 가져오기 카드용. diag는 '개발 중 기능'일 때만(게임 영역·자른 이유·프로필·후보별 탐침 맞은 수) | imports(T04, T19가 추가) | 구현(T19) |
 | `liveFound` (`@uma/feature-import/selectors`) | `ReadonlySignal<{ running: boolean, count: number }>` — 실시간 인식 중인지, 검토 목록 종류 수(육성 카드 + 서포트 + 인자) | imports(T04, T19가 추가) | 구현(T19) |
 | `mountTrainingOverlay(root, platform, { subscribe?, onSaveEvent? })` (`@uma/feature-training/overlay`) | 오버레이 진입점. `subscribe(page, cb) => off`를 주면 BroadcastChannel 대신 그것으로 받는다(안드로이드 패널, T19 추가). `onSaveEvent`(T15 TRN-10): 못 찾은 이벤트의 [이 이벤트 저장]을 누를 때. 기본(데스크톱 오버레이 창)은 training 안 채널로 앱 창에 알리고, subscribe를 바꿔 넣은 곳은 이것을 넣어야 단추가 보인다(안드로이드: PanelOutbound → `training.saveUnknownEvent`) | training(T15) | 구현(T19 추가) |
+| `recognizeFactorImages(images, { columns, ocr, signal?, pixels?, onProgress? }) => { rows, raw, skipped }`·`RecognizeError`(code `aborted`\|`no-stars`)·`readingOrder`·`isNameLike`·`mergeRows` / 픽셀 단계 `prepareColumn`·`goldStars`·`PixelBackend`·`localPixels`(Worker 판은 기능 안 `pixelsWorker`) / 픽셀 도구 `starBands`·`countStripStars`·`countGoldStars`·`detectFactorColor`·`isOriginalDetailScreen`·`ORIGINAL_FACTOR_CROP` (`@uma/feature-factors/recognize`) | 인자 사진 인식(순수: RGBA + OcrEngine, DOM 없음). 인자 편집기가 쓰고, 정확도 검증(`tools/vision-check`)도 이 입구로 부른다. 다른 기능은 쓰지 않고 `factors.addIndividual`로 사진을 넘긴다 | factors(T12) | 구현 |
 
 ## 6. 앱 `@uma/extension` (T16, 크롬 확장)
 
