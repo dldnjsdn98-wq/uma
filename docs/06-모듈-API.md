@@ -147,7 +147,7 @@
 | `pool(name, factory, size?)`, `createPool(factory, size)`, `disposePool(name)` | `=> WorkerPool` | Worker 재사용 풀(이름별 하나, 쉬는 Worker 우선) | 구현 |
 | `WorkerError`, `isAbort(e)`, `WorkerLike`, `ToWorker`·`FromWorker` | | 프로토콜 타입 | 구현 |
 | `createTemplateLoader({ assetBase, fetch?, cache? })`, `cacheStorageBinCache()` | `.load(kind) => { templates, sha256, downloaded }` | ORB 템플릿 로딩: 메모리 + Cache Storage(binSha256), 재다운로드 없음 | 구현 |
-| `@uma/workers/vision`: `visionWorker()`, `absoluteAssetBase(base)`, `VisionApi` | `call('matchOwnership' \| 'stitch' \| 'warmup', …)`(matchOwnership은 선택 `params: Partial<MatchParams>`, `stopAtUnreleased: { gameWidth }`·`readLimitBreaks` → 결과 `cutAt`·`limitBreaks`) | OpenCV.js 비전 Worker(앱 전체 하나). 진행률 `{ stage: 'engine' \| 'templates' \| 'match', done?, total? }` | 구현 |
+| `@uma/workers/vision`: `visionWorker()`, `absoluteAssetBase(base)`, `VisionApi` | `call('matchOwnership' \| 'stitch', …)`(실시간용 `frame*`는 T04 절)(matchOwnership은 선택 `params: Partial<MatchParams>`, `stopAtUnreleased: { gameWidth }`·`readLimitBreaks` → 결과 `cutAt`·`limitBreaks`) | OpenCV.js 비전 Worker(앱 전체 하나). 진행률 `{ stage: 'engine' \| 'templates' \| 'match', done?, total? }` | 구현 |
 | `@uma/workers/vision`: `frameAnalyzerClient(assetBase, signal?)`, `VisionApi.frame*`(`frameIngest`·`frameMatch`·`frameLimitBreaks`·`frameFactorCards`·`frameFactorNames`·`frameCrop`·`frameRelease`·`frameReset`), `FrameIngestArgs` | `@uma/capture` `FrameAnalyzerPort` 모양 | 실시간 인식(T04): ImageBitmap을 Worker로 이전, 판별·스크롤·LSH ORB·돌파·인자 카드는 Worker(OffscreenCanvas)에서. 프레임은 최근 3장만 | 구현(T04) |
 | `@uma/workers/ocr`: `ocrEngine(assetBase)`, `disposeOcr()` | `=> OcrEngine` | tesseract.js + 동봉 kor 데이터(`assets/ocr/`), 인스턴스 재사용 | 구현 |
 | `@uma/workers/ocr`: `setOcrProvider(provider: ((assetBase) => OcrEngine) \| null)`, `OcrProvider` | | 앱 주입(T19 결정): 앱 진입점이 넣은 공급자가 있으면 `ocrEngine()`이 그 엔진을 돌려준다(안드로이드 ML Kit). null이면 tesseract로 | 구현(T19) |
@@ -179,6 +179,10 @@
 | `IngestOptions.stream`, `FrameAnalyzer.reset({ keepCalibration?, stream? })` | `string` | 프레임 흐름 이름. 한 분석기(같은 비전 Worker)를 여러 파이프라인이 쓸 때 스크롤 기준·프레임 보관·초기화를 흐름마다 둔다. 파이프라인이 자동으로 붙인다(`pipeline-N`) | 구현(T04, APK 111) |
 | `resolveProfile(profiles, w, h)`, `adaptRect(rect, anchor, from, to, anchorX?)`, `adaptLayout(layout, from, to)` | `=> ScreenProfile \| null` | 화면비 전체 커버(T04): `adapt` 프로필을 대상 비율로 기준점 계산(긴 화면: 폭 기준 + 세로 기준점, 넓은 화면: 높이 기준 + 가로 기준점), 그 비율에 맞는 프로필 화면은 예외로 앞에(맞지 않으면 기준점 레이아웃). `adapt`가 없으면 예전 `selectProfile` | 구현 |
 | `searchProbe(img, area, probe, match, search?)`, `DEFAULT_PROBE_SEARCH`, `MAX_PROBE_SEARCH`, `findLandmark`, `calibrateLayout`, `applyCalibration`, `Calibration` | | 위치 오차 흡수: 탐침 주변 탐색(세로 ±2%·0.5%, 가로 ±1%, 탐침당 최대 45곳), 기준 띠로 배율·오프셋 보정(y' = s·y + o) | 구현 |
+| `encodeBmp(rgba)`, `toResult(page)`, `OcrResetError`(code `ocr-reset`) | | OCR 보조: RGBA → 24비트 BMP, tesseract 결과 정리. 같은 언어 인스턴스를 다른 호출자가 취소·종료하면 진행·대기 중인 요청은 `OcrResetError`로 끝난다(다시 시도하면 새 인스턴스) | 구현 |
+| `featureCount(w, h)`, `DEFAULT_MATCH_PARAMS`, `resampleRegion(src, ch, rect, w, h)` | | ORB 특징점 수 규칙·현행 파라미터, 면적 평균/쌍선형 리샘플 | 구현 |
+| `explainScreen(img, area, profile, opts)`, `isOverrideLayout(layout)`, `IDENTITY_CALIBRATION` | | 화면 판별 진단 후보, 덮어쓰기 배치 판정, 위치 보정 항등값(T04) | 구현 |
+| 타입: `CandidateGroup`, `MatchHit`(선택 `box`), `MatchOptions`, `MatchParams`, `MatchResult`, `OrbTemplateView`(선택 `w`·`h`), `OcrBox`, `OcrLang`, `OcrLine`, `OcrOptions`, `OcrResult`, `OcrSource`, `PageSegMode`, `TesseractCreateWorker`, `TesseractOcrOptions`, `TesseractWorkerLike`, `NativeOcrLine`, `Duplicate`, `OrderResult`, `OverlapMatch`, `ShiftRange`, `SampleError`, `ScreenSample`, `StitchInput`·`StitchOptions`·`StitchPlan`·`StitchSeam`·`StitchDraw`·`StitchResult`·`StitchFailure`·`StitchErrorCode`, `LimitBreakRead`, `LimitBreakValue`, `RegionStats`, `ProbeSearch`, `Classification`, `ScreenCandidate`, `AreaSource`, `AnalyzerDeps`, `FactorCardHit`, `TrackPoint`, `VoteResult`, `ScrollEstimate`, `TemplateKindName`, `LshOptions` | | 위 함수들의 입출력 타입 | 구현 |
 
 ### `@uma/capture` (T04, 안드로이드 T19)
 
@@ -235,7 +239,8 @@
 
 > `applyOwnership` 병합 규칙(총괄 확정): 합집합이라 기존 보유를 지우지 않는다. `limitBreak`가 숫자면 기존 값과 비교해 큰 값을 남긴다(게임에서 돌파는 줄지 않음). `null`은 "돌파 모름"이다. 이미 보유한 카드면 기존 돌파를 그대로 두고, 새 카드면 돌파를 `null`(미입력)로 저장한다. 화면은 미입력 표시를 하고, 계산은 0돌로 본다. 사용자가 보유 화면에서 직접 고친 값은 그대로 덮어쓴다(이 intent와 별개).
 
-| `imports.openWithImages` | `{ images: MediaId[] }` | `void` | imports(T03, `#/import/photo`로 이동, media를 `imports:<사진 id>`로 retain·사용 후 release) | 구현 |
+| `imports.openWithImages` | `{ images: MediaId[] }` | `void` | imports(T03, `#/import/photo`로 이동, media를 `imports:<사진 id>`로 retain·사용 후 release, 앱 시작 때 남은 `imports:` 참조 정리) | 구현 |
+| `imports.setPaused` | `{ paused: boolean }` | `void` | imports(T04 실시간 인식 일시정지·재개, 보내는 쪽 T19 버블 패널. 인식 중이 아니면 무시) | 구현 |
 | `factors.addIndividual` | `{ images?: MediaId[], factors?: FactorEntryInput[], source, name? }` | `{ individualId }` | factors | 구현. 확인 전 개체를 만들고 사진을 `factors:<id>`로 retain, 이름은 사전 후보로만 보정. 화면 이동 없음(편집기 `#/factors/<id>`). 없는 사진은 IntentError |
 | `receipts.openWithImages` | `{ images: MediaId[], returnTo?, individualName? }`(T11 추가: 넘긴 쪽 평가 개체 이름, 있으면 "평가 개체: {이름} · 원본 연결 유지" 표시) | `{ composite?: MediaId }` | receipts(T11, `#/receipts`로 이동, media를 `receipts:<작업 id>`로 retain. **결과 Promise는 사용자가 [보내기]·[돌아가기]를 누를 때 끝난다(총괄 확정, 보내는 쪽은 await하지 않아도 된다)**: [보내기] = `{ composite }`, [돌아가기]·삭제 = `{}`. 앱 재시작 뒤 [보내기]는 `returnTo?receiptComposite=<id>`로 이동. 합성본은 작업이 소유하니 받는 쪽이 retain) | 구현 |
 | `skillBudget.importCandidates` | `{ hints: { skillId, hintLv }[], owned?: string[], points?: number, mode?: 'merge' \| 'replace', open?: boolean }` | `{ added, updated, unknown: string[] }` | skill-budget | 구현(T13, 계약 변경). `hintLv` = 누적 힌트 레벨(T01b 이벤트 보상 "힌트 LV+n"의 합, 0~5). 힌트 행은 확인된 행으로 들어가고 비용은 힌트 Lv·상태 할인으로 계산. 같은 스킬은 큰 Lv. `owned`는 습득 표시(상위 단계 비용에서 하위 빠짐), `points`는 보유 Pt, `replace`는 기존 후보를 비움, `open: false`면 화면 이동 없음(추천은 `budgetPlan`). `unknown` = 데이터에 없거나 구입 불가(비용 없음) id |
