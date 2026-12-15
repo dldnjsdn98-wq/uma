@@ -7,10 +7,14 @@ import { createDataClient, fetchFromBaseUrl, type CatalogView, type DataClient }
 import {
   buildEventIndex,
   buildSkillDictionary,
+  buildTitleLookup,
+  type TitleOwner,
   type EventIndex,
   type SkillDictionary,
   type TrainingDeck,
 } from '@uma/domain/training';
+import type { TrainingScenario } from '@uma/schema/data';
+import { buildSkillIndex, type SkillIndex } from '@uma/domain/skills';
 import { DATA_BASE } from '@uma/runtime';
 
 let client: DataClient | null = null;
@@ -18,15 +22,27 @@ const dataClient = () => (client ??= createDataClient({ fetchJson: fetchFromBase
 
 export const catalog = signal<CatalogView | null>(null);
 export const skills = signal<SkillDictionary | null>(null);
+/** 육성 시나리오(이름·출시일, DOM-08). 덱 설정의 시나리오 선택지 */
+export const scenarios = signal<readonly TrainingScenario[]>([]);
+/** 스킬 계열(상위·하위 단계): 힌트 표 필요 Pt를 구입장(T13)과 같은 규칙으로 계산할 때 쓴다 */
+export const tiers = signal<SkillIndex | null>(null);
 /** 스킬 이름 목록(결과 인자 OCR 보정에도 쓴다) */
 export const skillNames = signal<string[]>([]);
 export const dataError = signal(false);
 
 let base: Promise<void> | null = null;
 export function loadBase(): Promise<void> {
-  base ??= Promise.all([dataClient().catalog(), dataClient().load('skillIndex')])
-    .then(([view, index]) => {
+  base ??= Promise.all([
+    dataClient().catalog(),
+    dataClient().load('skillIndex'),
+    dataClient()
+      .load('scenarios')
+      .catch(() => null),
+  ])
+    .then(([view, index, scenarioFile]) => {
+      if (scenarioFile) scenarios.value = scenarioFile.items;
       catalog.value = view;
+      tiers.value = buildSkillIndex(index);
       skills.value = buildSkillDictionary(
         index.items.map((s) => ({ id: s.id, name: s.name, cost: s.cost })),
       );
@@ -47,26 +63,45 @@ export interface DeckEvents {
 
 export const deckEvents = signal<DeckEvents | null>(null);
 
-const deckKey = (d: TrainingDeck) => [d.trainee ?? '', ...d.supports.map((s) => s ?? '')].join('|');
+/** 덱 밖에서 제목으로 찾은 이벤트 주인(덱이 비었거나 덱에 없는 카드). 대조표에 더 넣는다 */
+export interface ExtraOwners {
+  supports: readonly string[];
+  chara: string | null;
+}
+const NO_EXTRA: ExtraOwners = { supports: [], chara: null };
 
-/** 덱이 바뀌면 이벤트 대조표를 다시 만든다(같은 덱이면 그대로) */
+const deckKey = (d: TrainingDeck, x: ExtraOwners) =>
+  [d.trainee ?? x.chara ?? '', ...d.supports.map((s) => s ?? ''), ...x.supports].join('|');
+
+/**
+ * 덱(+ 제목으로 찾은 주인)이 바뀌면 이벤트 대조표를 다시 만든다(같으면 그대로). 덱이 비어도 공통 이벤트는 넣는다
+ * (실기기: 시작 화면을 못 읽어 덱이 비면 대조표가 없어 모든 이벤트가 0건이었다)
+ */
 let requested = '';
-export async function loadDeckEvents(deck: TrainingDeck): Promise<void> {
-  const key = deckKey(deck);
+export async function loadDeckEvents(
+  deck: TrainingDeck,
+  extra: ExtraOwners = NO_EXTRA,
+): Promise<void> {
+  const key = deckKey(deck, extra);
   if (deckEvents.value?.key === key || requested === key) return;
   requested = key;
   const c = dataClient();
+  const trainee = deck.trainee ?? extra.chara;
+  const supportIds = [
+    ...deck.supports,
+    ...extra.supports.filter((id) => !deck.supports.includes(id)),
+  ];
   try {
     const [supports, chara, common] = await Promise.all([
       Promise.all(
-        deck.supports.map(async (id) =>
+        supportIds.map(async (id) =>
           id ? { id, file: await c.trainingEvents('support', id).catch(() => null) } : null,
         ),
       ),
-      deck.trainee
+      trainee
         ? c
-            .trainingEvents('chara', deck.trainee)
-            .then((file) => ({ id: deck.trainee!, file }))
+            .trainingEvents('chara', trainee)
+            .then((file) => ({ id: trainee, file }))
             .catch(() => null)
         : Promise.resolve(null),
       c.trainingEvents('common').catch(() => null),
@@ -83,6 +118,22 @@ export async function loadDeckEvents(deck: TrainingDeck): Promise<void> {
     if (requested === key) requested = '';
     dataError.value = true;
   }
+}
+
+/** 제목 색인(덱 밖 이벤트 주인 찾기). 처음 필요할 때 한 번 불러온다 */
+export const titleLookup = signal<((raw: string | null) => TitleOwner[]) | null>(null);
+let titlesRequested = false;
+export function loadTitleLookup(): void {
+  if (titlesRequested) return;
+  titlesRequested = true;
+  dataClient()
+    .load('eventTitles')
+    .then((f) => {
+      titleLookup.value = buildTitleLookup(f.items);
+    })
+    .catch(() => {
+      titlesRequested = false;
+    });
 }
 
 /** 이름 찾기(오버레이·표 표시용) */

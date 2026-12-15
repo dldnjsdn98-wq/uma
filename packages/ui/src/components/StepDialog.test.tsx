@@ -1,0 +1,61 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { StepDialog, type StepDialogStep } from './StepDialog.tsx';
+
+afterEach(cleanup);
+
+const steps: StepDialogStep[] = [
+  { icon: 'users', title: '하나', body: '첫 단계' },
+  { icon: 'target', title: '둘', body: '둘째 단계' },
+  { icon: 'tree', title: '셋', body: '마지막 단계' },
+];
+
+describe('StepDialog', () => {
+  it('다음·이전으로 옮기고 마지막에 시작하기 → done', () => {
+    const onClose = vi.fn();
+    render(<StepDialog open steps={steps} onClose={onClose} />);
+    expect(screen.getByRole('dialog', { name: '하나' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '이전' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    expect(screen.getByRole('dialog', { name: '둘' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '이전' }));
+    expect(screen.getByRole('dialog', { name: '하나' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    expect(screen.getByRole('dialog', { name: '셋' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '시작하기' }));
+    expect(onClose).toHaveBeenCalledWith('done');
+  });
+
+  it('건너뛰기와 Esc는 skip', () => {
+    const onClose = vi.fn();
+    render(<StepDialog open steps={steps} onClose={onClose} />);
+    fireEvent.click(screen.getByRole('button', { name: '건너뛰기' }));
+    expect(onClose).toHaveBeenLastCalledWith('skip');
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(onClose).toHaveBeenLastCalledWith('skip');
+  });
+
+  it('포커스는 다음 버튼에, 단계는 스크린리더에 알린다, 방향키로 옮긴다', () => {
+    render(<StepDialog open steps={steps} onClose={() => {}} />);
+    const next = screen.getByRole('button', { name: '다음' });
+    expect(document.activeElement).toBe(next);
+    expect(screen.getByText('1단계, 전체 3단계').getAttribute('aria-live')).toBe('polite');
+    fireEvent.keyDown(next, { key: 'ArrowRight' });
+    expect(screen.getByText('2단계, 전체 3단계')).toBeTruthy();
+    expect(document.activeElement?.textContent).toBe('다음');
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
+    expect(screen.getByRole('dialog', { name: '하나' })).toBeTruthy();
+  });
+
+  it('문구를 바꿀 수 있고, 닫혀 있으면 그리지 않는다', () => {
+    const { rerender } = render(
+      <StepDialog open={false} steps={steps} onClose={() => {}} labels={{ next: 'Next' }} />,
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    rerender(<StepDialog open steps={steps} onClose={() => {}} labels={{ next: 'Next' }} />);
+    expect(screen.getByRole('button', { name: 'Next' })).toBeTruthy();
+  });
+});

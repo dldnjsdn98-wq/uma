@@ -30,6 +30,9 @@ import {
   eventReward,
   incomeBefore,
   planBanners,
+  bannerEvents,
+  activeOrUpcoming,
+  PICKUP_EVENT_PREFIX,
   togglePackage,
   expectedJewels,
   goalTargetFor,
@@ -45,6 +48,8 @@ import {
 } from './store.ts';
 import { csvCell, planCsv } from './csv.ts';
 import { GROUP_LABEL, m } from './messages.ts';
+import { makeKrCalibration } from '@uma/domain/kr-release';
+import { addDays } from '@uma/data/server-date';
 
 const GEN = path.resolve(__dirname, '../../../data/generated');
 const read = <T>(f: string): T => JSON.parse(readFileSync(path.join(GEN, f), 'utf8')) as T;
@@ -274,7 +279,8 @@ describe('보유 돌파 자동 반영(T02 ownership)', () => {
 describe('패키지 구매 일정(FUT-01)', () => {
   const plain: FuturePlan = { ...sheetPlan, purchases: [] };
   const view0 = buildPlanView(data, plain, [], '2026-12-10');
-  const first = view0.projections[0]!;
+  // 진행 중 픽업은 시작 시점 보유에 수입이 없으니 다음 픽업으로 본다
+  const first = view0.projections.find((p) => p.daysUntil < 0)!;
 
   it('픽업 전에 산 데일리 쥬얼팩 쥬얼이 그 픽업 시작 시점 보유에 들어간다', () => {
     const buy = '2026-12-11';
@@ -288,7 +294,7 @@ describe('패키지 구매 일정(FUT-01)', () => {
       '2026-12-10',
     );
     const days = (Date.parse(first.start) - Date.parse(buy)) / 86_400_000 + 1;
-    const p = withPack.projections[0]!;
+    const p = withPack.projections.find((x) => x.bannerId === first.bannerId)!;
     expect(p.available.jewels - first.available.jewels).toBe(550 + (days - 1) * 50);
   });
 
@@ -541,5 +547,65 @@ describe('수입원 분류·픽업 대상(FUT-02·03)', () => {
     expect(b.targets!.cards).toEqual(src.targets.cards);
     expect(b.note).toBe('복각');
     expect(list.find((x) => x.id === 'user-banner-1')!.note).toBe('메모');
+  });
+});
+
+describe('한국 서버 일정 보정(DOM-08)', () => {
+  it('보정을 넘기면 일본 날짜가 있는 항목의 예상일이 보정만큼 옮겨지고, 확정·일본 날짜 없는 항목은 그대로', () => {
+    // 기본 모델보다 10일 빠른 쌍
+    const base = makeKrCalibration(data.offset, []).base;
+    const jp = '2025-08-01';
+    const kr = addDays(base(jp), -10);
+    const cal = makeKrCalibration(data.offset, [{ jpDate: jp, krDate: kr }]);
+    const plain = dateResolver(data, null);
+    const calibrated = dateResolver(data, cal);
+    const later = { krDate: null, krEstimated: null, jpDate: '2025-09-01' };
+    expect(calibrated(later)).toEqual({ date: addDays(plain(later).date!, -10), estimated: true });
+    const sheet = { krDate: null, krEstimated: '2026-12-25', jpDate: '2025-09-01' };
+    expect(calibrated(sheet).date).toBe('2026-12-15');
+    const noJp = { krDate: null, krEstimated: '2026-12-25', jpDate: null };
+    expect(calibrated(noJp)).toEqual(plain(noJp));
+    const confirmed = { krDate: '2026-11-10', krEstimated: null, jpDate: '2025-07-22' };
+    expect(calibrated(confirmed)).toEqual({ date: '2026-11-10', estimated: false });
+  });
+});
+
+describe('진행 중 픽업·일정의 픽업 행(APK 108 확인)', () => {
+  const anniv = 'b-2026-12-13-40c7c1';
+
+  it('오늘 시작·진행 중 픽업도 가챠 계획에 남는다', () => {
+    const b = (start: string, end: string | null) => ({
+      id: 'x',
+      name: 'x',
+      start,
+      end,
+      estimated: false,
+      freePulls: 0,
+      kind: 'chara' as const,
+    });
+    expect(activeOrUpcoming(b('2026-12-13', '2027-01-08'), '2026-12-13')).toBe(true);
+    expect(activeOrUpcoming(b('2026-12-03', '2026-12-13'), '2026-12-13')).toBe(true);
+    expect(activeOrUpcoming(b('2026-12-03', '2026-12-12'), '2026-12-13')).toBe(false);
+    expect(activeOrUpcoming(b('2026-12-03', null), '2026-12-13')).toBe(false);
+    const on13 = buildPlanView(data, { ...sheetPlan, base: null }, [], '2026-12-13');
+    expect(on13.upcoming[0]!.id).toBe('b-2026-12-03-b61eda');
+    expect(on13.upcoming.map((b) => b.id)).toContain(anniv);
+    const after = buildPlanView(data, { ...sheetPlan, base: null }, [], '2026-12-20');
+    expect(after.upcoming.map((b) => b.id)).toContain(anniv);
+    expect(after.projections.find((p) => p.bannerId === anniv)!.daysUntil).toBe(7);
+  });
+
+  it('일정 탭 픽업 행: 시트·한국 공지 픽업은 들어가고 일본 공지로 만든 픽업은 빠진다', () => {
+    const view = buildPlanView(data, sheetPlan, [], '2026-12-13');
+    const ev = bannerEvents(data, view.banners);
+    const ids = new Set(ev.map((e) => e.id));
+    expect(ids.has(`${PICKUP_EVENT_PREFIX}${anniv}`)).toBe(true);
+    const fromJp = data.banners.items.filter((b) =>
+      b.sources.some((s) => s.url?.includes('umamusume.jp')),
+    );
+    for (const b of fromJp) expect(ids.has(`${PICKUP_EVENT_PREFIX}${b.id}`)).toBe(false);
+    const a = ev.find((e) => e.id === `${PICKUP_EVENT_PREFIX}${anniv}`)!;
+    expect(a).toMatchObject({ kind: 'gacha', dates: { krDate: '2026-12-13', krEstimated: null } });
+    expect(a.durationDays).toBe(26);
   });
 });

@@ -2,7 +2,7 @@
 
 | 상태 | 선행 작업 | 명세 | 작업 브랜치 |
 |---|---|---|---|
-| 🟨 리뷰 | 없음 | APP-01~08, 02 문서 2·3장 | `feat/t00-foundation` |
+| ✅ 완료(후속 APP-05 리뷰 중) | 없음 | APP-01~08, 02 문서 2·3장 | `feat/t00-foundation` |
 
 **시작 문구** (새 채팅에 붙여 넣기)
 
@@ -85,6 +85,23 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 6. **Table 가상 스크롤**: 05 문서 4·7장이 요구하지만, 행이 많은 실제 데이터가 아직 없어서 이번에는 넣지 않았다. 처음 필요한 작업(T02 보유·T05 스킬)에서 `Table`에 추가할지 정해 주세요.
 
 ## 결정 기록
+
+### 후속: APP-05 첫 실행 둘러보기(2026-12-12, T18 점검 후속)
+
+- **형태**: 단계형 대화상자 4단계(보유, 목표, 덱과 가계도, 육성). 05 문서 2장은 "3장짜리"라 했지만, 총괄 지시(보유, 목표, 덱/가계도, 육성 흐름 3~5단계)에 맞춰 4단계로 했다.
+  - 단계마다 아이콘, 한 줄 제목, 한두 줄 본문(60자 이하, 테스트로 확인)을 둔다.
+  - 마지막 단계는 기기에 따라 다르다. 실시간 화면 인식(`screenCapture`)이 되면 "육성을 도와요", 아니면 "결과를 정리해요".
+- **새 ui 컴포넌트 `StepDialog`**(공개 API 추가)
+  - `Dialog` 위에 단계 점, 건너뛰기·이전·다음(마지막은 시작하기)을 둔다.
+  - Esc와 닫기는 건너뛰기로 친다. ←·→로 단계를 옮긴다.
+  - 단계가 바뀌면 포커스를 "다음" 버튼에 두고, 단계 안내를 `aria-live`로 알린다.
+  - 배경을 눌러도 닫히지 않는다(실수로 닫히는 것 방지). 폰에서는 아래 시트로 뜬다.
+- **저장**: store `shell.onboarding` v1 `{ tourVersion, closedAt, skipped }`. 설정 store에 넣지 않고 따로 뒀다. 둘러보기를 크게 바꾸면 `TOUR_VERSION`을 올려 한 번 더 보여 줄 수 있다.
+- **백업 제외**: `shell.backup`과 같은 이유다. 기기마다 화면 구성(데스크톱 사이드바, 폰 하단 탭)이 달라서 기기마다 한 번 보여 준다. 백업을 다른 기기에 복원해도 그 기기에서는 처음 한 번 뜬다.
+- **다시 보기**: 설정 > 정보 > 둘러보기 [다시 보기], 그리고 명령 팔레트 "둘러보기 다시 보기"(도움말 묶음).
+- **자동화 브라우저**: `navigator.webdriver`가 참이면(e2e, 캡처 도구) 저절로 띄우지 않는다. 다른 화면 e2e를 가리지 않게 하려는 것이다. 둘러보기 e2e(`e2e/web/tour.spec.ts`)는 이 값을 끄고 실제 사용자처럼 확인한다.
+- **문구**: `packages/features/shell/src/tour-messages.ts`(messages.ts 관례).
+- **캡처**: `packages/features/shell/docs/tour-{desktop,phone}-{light,dark}.png`.
 
 ### T01 통합(main ed2d347, 2026-12-10)
 
@@ -175,5 +192,6 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - **domain DOM 금지 검사**: dependency-cruiser는 import만 보므로, `document`·`window`·`localStorage`·`fetch` 같은 전역은 ESLint `no-restricted-globals`로 잡고 `packages/domain/tsconfig.json`의 `lib`에서 DOM을 뺐다.
 - **schema 파일 배치**: 문서의 `packages/schema/intents.ts` 경로에 맞춰 schema는 `src/` 없이 패키지 루트에 둔다.
 - **샘플 기능**은 메뉴에 보이게 두고(완료 기준 1) 출시 전(T18)에 등록표에서 뺀다.
+- **토스트 자리(T18 재점검)**: 토스트(z-toast)가 열린 드로어·대화상자 하단 버튼 줄을 가리던 문제. `Drawer`·`Dialog`가 층을 올릴 때 `avoid`로 표시하고, `Toaster`가 층이 바뀌거나 토스트·창 크기가 바뀔 때 기본 자리(오른쪽 아래)에서 재 본 뒤 겹치면 패널 왼쪽 → 패널 위 → 화면 위쪽 순으로 처음 비는 자리로 옮긴다(순수 함수 `placeToaster`, 패널 크기는 열림 애니메이션 변환을 뺀 값). 팝오버·명령 팔레트는 잠깐 뜨므로 피하지 않는다. 공개 API는 바뀌지 않았다.
 - **버전**: TypeScript 6.0(typescript-eslint가 <6.1 지원), Preact 10.29(11은 테스트 도구 호환을 확인하지 않음), Vite 8, Vitest 5, Electron 45, electron-vite 6, Playwright 1.63, zod 4, Node 22.
 - **폰트**: (개편 후) SUIT → Pretendard → 시스템 순서이고 번들하지 않는다. T01 라이선스 확인 뒤 결정.

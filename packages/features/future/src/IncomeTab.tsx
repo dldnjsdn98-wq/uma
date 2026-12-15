@@ -22,7 +22,13 @@ import {
   toast,
 } from '@uma/ui';
 import { CATEGORY_LABEL, GROUP_LABEL, m } from './messages.ts';
-import { dateResolver, incomeState, incomeWithOverrides, type FutureData } from './model.ts';
+import {
+  dateResolver,
+  estimatedTip,
+  incomeState,
+  incomeWithOverrides,
+  type FutureData,
+} from './model.ts';
 import { futureOverridesStore, type FutureOverride, type FuturePlan } from './store.ts';
 import { DateField, FieldGrid, NumberField } from './fields.tsx';
 
@@ -48,14 +54,17 @@ export function IncomeTab({
   overrides: readonly FutureOverride[];
   base: string;
 }) {
-  const from = useSignal<string | null>(addDays(base, 1));
-  const to = useSignal<string | null>(addDays(base, 30));
+  // 기본: 오늘(기준일)부터 30일, 오늘 받는 보상도 포함
+  const from = useSignal<string | null>(base);
+  const to = useSignal<string | null>(addDays(base, 29));
   const selected = useSignal<IncomeCategory | null>(null);
   const adding = useSignal(false);
   const range =
     from.value && to.value && from.value <= to.value
       ? { from: addDays(from.value, -1), to: to.value }
       : null;
+  // '예상' 배지 툴팁(근거)용: 수입 항목 id → 원본 날짜
+  const itemDates = useMemo(() => new Map(data.income.items.map((i) => [i.id, i.dates])), [data]);
   const entries = useMemo(
     () =>
       range
@@ -162,7 +171,11 @@ export function IncomeTab({
               cell: (e) => (
                 <span class="future-cell">
                   {e.name}
-                  {e.estimated && <Badge tone="warn">{m.badge.estimated}</Badge>}
+                  {e.estimated && (
+                    <Badge tone="warn" title={estimatedTip(itemDates.get(e.sourceId))}>
+                      {m.badge.estimated}
+                    </Badge>
+                  )}
                 </span>
               ),
             },

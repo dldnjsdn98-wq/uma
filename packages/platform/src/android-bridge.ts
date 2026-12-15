@@ -133,6 +133,14 @@ export interface AndroidDeviceBridge {
   openAppSettings(): Promise<void>;
   /** 저장 위치 고르기(시스템 문서 창)로 파일 저장. 취소하면 saved=false */
   saveFile(req: { name: string; mime: string; data: string }): Promise<{ saved: boolean }>;
+  /**
+   * 큰 파일 조각 저장(백업 ZIP): 저장 위치 고르기 → 조각(base64) 순서대로 → 끝. 취소면 token 없음.
+   * 한 덩어리 saveFile은 문자열·브리지·디코드 버퍼가 겹쳐 큰 파일에서 메모리를 몇 배로 쓴다
+   */
+  beginSave?(req: { name: string; mime: string }): Promise<{ token?: string }>;
+  writeChunk?(req: { token: string; data: string }): Promise<void>;
+  /** ok=false면 반쯤 쓴 파일을 지운다 */
+  endSave?(req: { token: string; ok: boolean }): Promise<{ saved: boolean }>;
   notify(req: { title: string; body?: string }): Promise<boolean>;
   /** 짧게 진동(ms, 20~1000). 진동기가 없으면 조용히 넘어간다 */
   vibrate(ms?: number): Promise<void>;

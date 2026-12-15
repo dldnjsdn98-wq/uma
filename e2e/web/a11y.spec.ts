@@ -24,6 +24,7 @@ const ROUTES = [
   'screens',
   'receipts',
   'guides',
+  'guides/scenario',
   'settings',
 ];
 

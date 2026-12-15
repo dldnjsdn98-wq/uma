@@ -11,6 +11,16 @@
         "name": "사용자 시트 「말딸 미래시 계산기 v6.1.1 (2026.11.10)」",
         "checkedAt": "2026-12-10",
         "note": "수입원 시트 20여 개 + PVP 보상 + 가챠 정보. 한섭 날짜는 시트의 일섭 날짜 + 카테고리별 격차(대부분 476일, 리그 오브 히어로스 474일, GⅠ 미션 365일)"
+      },
+      {
+        "name": "인벤 뉴스(카카오게임즈 보도자료) — 우마무스메 프리티 더비, 4.5주년 캠페인 시작",
+        "url": "https://www.inven.co.kr/webzine/news/?news=324162",
+        "checkedAt": "2026-12-12"
+      },
+      {
+        "name": "인벤 뉴스(카카오게임즈 보도자료) — 우마무스메, 13일 4.5주년 캠페인 2탄 시작",
+        "url": "https://www.inven.co.kr/webzine/news/?news=324509",
+        "checkedAt": "2026-12-12"
       }
     ],
     "notes": [
@@ -1653,6 +1663,40 @@
       ]
     },
     {
+      "id": "kr-anniv-4-5-1",
+      "kind": "anniversary",
+      "name": "4.5th Anniversary 캠페인 제1탄",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-12-03",
+        "krEstimated": null,
+        "jpDate": "2025-08-14"
+      },
+      "durationDays": null,
+      "summary": "카운트다운 로그인 보너스(매일 쥬얼 150, 최대 1,500), 매일 1회 무료 픽업(최대 11회), 기념 미션 제1탄(~2027-01-19), TP 소비 1/2·육성 보상 2배",
+      "course": null,
+      "incomeIds": [
+        "scenario-login-2025-08-14-7a5ddd",
+        "scenario-login-2025-08-15-c1fd30",
+        "scenario-login-2025-08-16-9cc5c0",
+        "scenario-login-2025-08-17-428281",
+        "scenario-login-2025-08-18-431cd5",
+        "scenario-login-2025-08-19-b99478",
+        "scenario-login-2025-08-20-d5510d",
+        "scenario-login-2025-08-21-d0aa31",
+        "scenario-login-2025-08-22-e72c84",
+        "scenario-login-2025-08-23-57fdd5",
+        "scenario-login-2025-08-14-e407e7"
+      ],
+      "sources": [
+        {
+          "name": "인벤 뉴스(카카오게임즈 보도자료) — 우마무스메 프리티 더비, 4.5주년 캠페인 시작",
+          "url": "https://www.inven.co.kr/webzine/news/?news=324162",
+          "checkedAt": "2026-12-12"
+        }
+      ]
+    },
+    {
       "id": "inc-league-of-heroes-2025-08-23-3d9c5d",
       "kind": "league-of-heroes",
       "name": "제12회 리그 오브 히어로즈",
@@ -1672,6 +1716,42 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "kr-anniv-4-5-2",
+      "kind": "anniversary",
+      "name": "4.5th Anniversary 캠페인 제2탄",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-12-13",
+        "krEstimated": null,
+        "jpDate": "2025-08-24"
+      },
+      "durationDays": null,
+      "summary": "매일 10연 무료(최대 100회), 기념 쥬얼 3,000, 로그인 보너스 매일 300(최대 3,000), SSR [앞으로의 미래에서] 크로노 제네시스 최대 5장, 신규 ★3 스틸 인 러브·SSR 스테이 골드·어드마이어 그루브 픽업, [도전] 우마튜브 채널 구독자 수 1억 명 챌린지",
+      "course": null,
+      "incomeIds": [
+        "scenario-login-2025-08-24-94ca60",
+        "scenario-login-2025-08-24-504545",
+        "scenario-login-2025-08-25-c58672",
+        "scenario-login-2025-08-26-1cac13",
+        "scenario-login-2025-08-27-102e81",
+        "scenario-login-2025-08-28-77d2d8",
+        "scenario-login-2025-08-29-8f27b4",
+        "scenario-login-2025-08-30-4190cb",
+        "scenario-login-2025-08-31-46dd4b",
+        "scenario-login-2025-09-01-7c8fb5",
+        "scenario-login-2025-09-02-b3b7d7",
+        "scenario-login-2025-08-24-8f0ba9",
+        "misc-2025-08-24-759196"
+      ],
+      "sources": [
+        {
+          "name": "인벤 뉴스(카카오게임즈 보도자료) — 우마무스메, 13일 4.5주년 캠페인 2탄 시작",
+          "url": "https://www.inven.co.kr/webzine/news/?news=324509",
+          "checkedAt": "2026-12-12"
         }
       ]
     },

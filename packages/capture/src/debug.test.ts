@@ -70,7 +70,7 @@ describe('진단 로그', () => {
       kinds: ['owned-cards'],
       async recognize(_f, ctx) {
         seen.push(ctx.debug);
-        for (let i = 0; i < 20; i++) ctx.debug?.(`UmaCapture card n=${i}`);
+        for (let i = 0; i < DEBUG_LINES_PER_FRAME + 8; i++) ctx.debug?.(`UmaCapture card n=${i}`);
         return [];
       },
     }));

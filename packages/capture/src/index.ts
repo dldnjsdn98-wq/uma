@@ -38,6 +38,14 @@ export {
 } from './recognizers/factor.ts';
 export { addRange, subtractRanges, type Range } from './recognizers/ranges.ts';
 export {
+  createSupportNameIndex,
+  crossCheck,
+  type CrossCheck,
+  type NameMatch,
+  type SupportName,
+  type SupportNameIndex,
+} from './recognizers/support-name.ts';
+export {
   trainingHudRecognizer,
   trainingEventRecognizer,
   trainingHintRecognizer,

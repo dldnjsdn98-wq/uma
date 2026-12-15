@@ -3,7 +3,12 @@
  * 모든 날짜는 'YYYY-MM-DD' 달력 날짜 문자열이다(시간대 없는 날짜). 한국 날짜는 KST, 일본 날짜는 JST.
  */
 import type { KrJpAnchor, KrJpOffsetModel, ServerDates } from '@uma/schema/data';
-import { isListed, releaseStatus } from '@uma/domain/kr-release';
+import {
+  isListed,
+  makeKrEstimator as domainMakeKrEstimator,
+  mergeAnchors as domainMergeAnchors,
+  releaseStatus,
+} from '@uma/domain/kr-release';
 
 const DAY_MS = 86_400_000;
 const KST_OFFSET_MS = 9 * 3_600_000;
@@ -46,56 +51,23 @@ export function isoToKstDate(iso: string): string {
   return todayKst(ms);
 }
 
-/** 사용자 보정 기준점을 모델 기준점과 합친다(같은 jpDate는 사용자 값 우선). 시간순 정렬. */
-export function mergeAnchors(
-  base: readonly KrJpAnchor[],
-  userAnchors: readonly Pick<KrJpAnchor, 'jpDate' | 'krDate'>[] = [],
-): KrJpAnchor[] {
-  const byJp = new Map<string, KrJpAnchor>();
-  for (const a of base) byJp.set(a.jpDate, a);
-  for (const u of userAnchors) {
-    byJp.set(u.jpDate, {
-      jpDate: u.jpDate,
-      krDate: u.krDate,
-      offsetDays: diffDays(u.krDate, u.jpDate),
-      support: 0,
-      label: '사용자 보정',
-    });
-  }
-  return [...byJp.values()].sort((a, b) => dayNumber(a.jpDate) - dayNumber(b.jpDate));
-}
-
 export interface EstimateOptions {
   /** 사용자 보정 기준점(미래시 시트의 "일섭 날짜 / 한섭 날짜" 쌍과 같은 방식) */
   userAnchors?: readonly Pick<KrJpAnchor, 'jpDate' | 'krDate'>[];
 }
 
+/** 사용자 보정 기준점을 모델 기준점과 합친다(같은 jpDate는 사용자 값 우선). 계산은 @uma/domain/kr-release */
+export const mergeAnchors = domainMergeAnchors;
+
 /**
  * 격차 모델(+사용자 보정)을 한 번 정리해 두고 일본 날짜 → 한국 예상일을 계산하는 함수를 돌려준다.
- * 많은 항목을 계산할 때(카탈로그 등) 기준점 병합·정렬을 반복하지 않는다.
+ * 많은 항목을 계산할 때(카탈로그 등) 기준점 병합·정렬을 반복하지 않는다. 계산은 @uma/domain/kr-release.
  */
 export function makeKrEstimator(
   model: Pick<KrJpOffsetModel, 'anchors' | 'extrapolation'>,
   options: EstimateOptions = {},
 ): (jpDate: string) => string {
-  const anchors = mergeAnchors(model.anchors, options.userAnchors).map((a) => ({
-    jp: dayNumber(a.jpDate),
-    kr: dayNumber(a.krDate),
-    off: a.offsetDays,
-  }));
-  if (anchors.length === 0) throw new Error('격차 모델 기준점이 없습니다');
-  const first = anchors[0]!;
-  const last = anchors[anchors.length - 1]!;
-  const rate = model.extrapolation.krDaysPerJpDay;
-  return (jpDate) => {
-    const jp = dayNumber(jpDate);
-    if (jp <= first.jp) return fromDayNumber(jp + first.off);
-    if (jp >= last.jp) return fromDayNumber(last.kr + Math.round((jp - last.jp) * rate));
-    const i = anchors.findIndex((a) => a.jp >= jp);
-    const a = anchors[i - 1]!;
-    const b = anchors[i]!;
-    return fromDayNumber(Math.round(a.kr + ((b.kr - a.kr) * (jp - a.jp)) / (b.jp - a.jp)));
-  };
+  return domainMakeKrEstimator(model, options.userAnchors);
 }
 
 /** 일본 날짜 → 한국 예상일(격차 모델). 여러 항목이면 makeKrEstimator를 쓴다. */
