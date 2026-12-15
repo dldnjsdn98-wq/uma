@@ -17,6 +17,7 @@ import type { MergedGimmick } from '@uma/domain/guides';
 import feature from './index.ts';
 import {
   deckSlotViews,
+  recordDate,
   gimmickCards,
   gimmickScreenOf,
   overlayDeck,
@@ -539,5 +540,13 @@ describe('오버레이: 내 이벤트 기록(TRN-10)', () => {
     render(<OverlayView snap={snap} clickThrough={false} onSaveEvent={onSave} />);
     fireEvent.click(screen.getByRole('button', { name: m.myEvents.saveThis }));
     expect(onSave).toHaveBeenCalled();
+  });
+});
+
+describe('기록 날짜(리뷰 16)', () => {
+  it('저장 시각을 KST 날짜로', () => {
+    expect(recordDate('2026-12-14T16:30:00.000Z')).toBe('2026-12-15');
+    expect(recordDate('2026-12-15T14:59:00.000Z')).toBe('2026-12-15');
+    expect(recordDate('2026-12-15T15:00:00.000Z')).toBe('2026-12-16');
   });
 });
