@@ -67,7 +67,8 @@ export type IntentMap = {
   };
   /** 영수증 합치기로 넘기기. 받는 쪽: receipts — T11 */
   'receipts.openWithImages': {
-    payload: { images: MediaId[]; returnTo?: RoutePath };
+    /** `individualName`: 넘긴 쪽의 평가 개체 이름(선택, T11 추가). 있으면 "평가 개체: {이름}"으로 표시한다 */
+    payload: { images: MediaId[]; returnTo?: RoutePath; individualName?: string };
     result: { composite?: MediaId };
   };
   /**
