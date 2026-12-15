@@ -221,6 +221,8 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
         }
       } finally {
         for (const r of recognizers) for (const e of r.finish?.(lastAt) ?? []) o.onEvent(e);
+        // 이 흐름이 분석기(공용 Worker)에 남긴 스크롤 기준·프레임·보정값을 지운다(흐름 이름은 다시 쓰지 않는다)
+        o.analyzer.reset({ stream });
       }
     },
   };
