@@ -3,7 +3,7 @@
  */
 import { createId } from '@uma/core';
 import type { CatalogView } from '@uma/data';
-import type { Competition, CoursesIndex } from '@uma/schema/data';
+import type { Competition, CoursesIndex, Race } from '@uma/schema/data';
 import type { BalanceRule, Goal, GoalPace, GoalTarget } from '@uma/schema/goal';
 import type { GoalState } from './store.ts';
 
@@ -41,6 +41,8 @@ export function sameTarget(a: GoalTarget, b: GoalTarget): boolean {
       return (
         b.kind === 'race' &&
         a.courseKey === b.courseKey &&
+        // 둘 다 레이스를 골랐을 때만 레이스까지 본다(코스로만 보낸 요청은 같은 코스 목표로 전환)
+        (a.raceId == null || b.raceId == null || a.raceId === b.raceId) &&
         a.season === b.season &&
         a.weather === b.weather &&
         a.condition === b.condition
@@ -251,4 +253,28 @@ export function targetRace(
     return c ? { ground: c.terrain, distance: c.length } : null;
   }
   return { ground: target.ground, distance: target.distance };
+}
+
+// ─── 레이스 이름으로 고르기 ──────────────────────────────
+
+const GRADE_ORDER: Record<Race['grade'], number> = { G1: 0, G2: 1, G3: 2, OP: 3, 'Pre-OP': 4 };
+
+/** 육성 일정 첫 칸의 달 → 계절 코드(1 봄 3~5월, 2 여름, 3 가을, 4 겨울). 일정이 없으면 0(미확인) */
+export function raceSeason(race: Pick<Race, 'schedule'>): number {
+  const month = race.schedule[0]?.month;
+  if (month == null) return 0;
+  if (month >= 3 && month <= 5) return 1;
+  if (month >= 6 && month <= 8) return 2;
+  if (month >= 9 && month <= 11) return 3;
+  return 4;
+}
+
+/** 레이스 선택기 순서: 등급(G1 먼저) → 육성 일정에 있는 것 먼저 → 이름 */
+export function sortedRaces(races: readonly Race[]): Race[] {
+  return [...races].sort(
+    (a, b) =>
+      GRADE_ORDER[a.grade] - GRADE_ORDER[b.grade] ||
+      Number(b.schedule.length > 0) - Number(a.schedule.length > 0) ||
+      a.nameKo.localeCompare(b.nameKo, 'ko'),
+  );
 }
