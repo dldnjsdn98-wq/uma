@@ -110,3 +110,8 @@
 .factors-nowrap {
   white-space: nowrap;
 }
+.factors-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-1);
+}
