@@ -41,6 +41,9 @@ import { RowDrawer } from './RowDrawer.tsx';
 import { budgetState, currentPlan, guideTargets } from './state.ts';
 import {
   candidateRows,
+  CLASS_ICON,
+  excludedGroups,
+  skillClass,
   fmtValue,
   GRADE_TONE,
   pickRows,
@@ -185,6 +188,27 @@ function Summary() {
   );
 }
 
+/** 계산 근거(SPB-01·05): 평가기, 효율 공식, 고르는 순서. 접어 둔다 */
+function Basis() {
+  const profile = activeGoalProfile.value;
+  const s = budgetState.value.value;
+  const guide = (guideTargets.value?.prioritizedSkillIds.length ?? 0) > 0;
+  return (
+    <Collapsible title={m.basis.title}>
+      <ul class="spb-list uma-muted">
+        <li>
+          {profile
+            ? m.basis.valuator(profile.valuator.label, profile.valuator.measured)
+            : m.basis.noGoal}
+        </li>
+        <li>{m.basis.formula}</li>
+        <li>{m.basis.order(s.balance && !!profile, guide)}</li>
+        <li>{m.basis.reference}</li>
+      </ul>
+    </Collapsible>
+  );
+}
+
 function PickTable({
   rows,
   onSelect,
@@ -235,11 +259,15 @@ function CandidateTable({
   rows,
   selected,
   onSelect,
+  data,
 }: {
   rows: readonly CandidateRow[];
   selected: string | null;
   onSelect: (key: string) => void;
+  data: BudgetData;
 }) {
+  const classOf = (r: CandidateRow) =>
+    skillClass(r.row.skillId ? data.index.byId(r.row.skillId) : undefined, r.candidate);
   const columns: Column<CandidateRow>[] = [
     {
       key: 'name',
@@ -247,7 +275,8 @@ function CandidateTable({
       sortValue: (r) => r.row.name,
       cell: (r) => (
         <span class="spb-name">
-          {r.picked && <Icon name="check" />}
+          {r.picked && <Icon name="check" label={m.candidates.picked} />}
+          <Icon name={CLASS_ICON[classOf(r)]} label={m.classes[classOf(r)]} />
           {r.row.name}
         </span>
       ),
@@ -305,6 +334,7 @@ function CandidateTable({
         rowKey={(r) => r.row.key}
         selectedKey={selected}
         onRowClick={(r) => onSelect(r.row.key)}
+        initialSort={{ key: 'ratio', dir: 'desc' }}
         maxHeight="28rem"
         virtual
         empty={<EmptyState icon="coins" title={m.result.emptyNoRows} />}
@@ -428,6 +458,7 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
   const picks = pickRows(plan, guideTargets.value?.prioritizedSkillIds);
   const all = candidateRows(s.rows, plan);
   const excluded = plan?.candidates.filter((c) => c.reason != null).length ?? 0;
+  const excludedList = excludedGroups(plan);
   const selRow = s.rows.find((r) => r.key === selected.value) ?? null;
   const selCandidate = plan?.candidates.find((c) => c.key === selected.value) ?? null;
 
@@ -455,13 +486,24 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
               <div class="spb-row spb-row--spread">
                 <span class="uma-muted">{m.candidates.excluded(excluded)}</span>
               </div>
+              {excludedList.length > 0 && (
+                <ul class="spb-list uma-muted" aria-label={m.basis.excluded}>
+                  {excludedList.map((g) => (
+                    <li key={g.reason}>
+                      {m.reasonText(g.reason)}: {g.names.join(', ')}
+                    </li>
+                  ))}
+                </ul>
+              )}
               <CandidateTable
+                data={data}
                 rows={all}
                 selected={selected.value}
                 onSelect={(k) => (selected.value = k)}
               />
             </div>
           </Collapsible>
+          <Basis />
         </>
       )}
       <Collapsible title={m.candidates.add}>
