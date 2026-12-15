@@ -38,11 +38,18 @@ export const prefsStore = defineStore<FactorPrefs>({
 });
 
 /** 임시 입력(FAC-07): 하나만 둔다. 사진은 소유자 `factors:draft`로 잡는다 */
-export const draftStore = defineStore<{ individual: FactorIndividual | null }>({
+export const draftStore = defineStore<{
+  individual: FactorIndividual | null;
+  /** 영수증(T11)으로 보낸 개체 id. 돌아온 합성본은 임시 입력이 이 개체일 때만 붙인다 */
+  receiptsFor?: string;
+}>({
   kind: 'single',
   name: 'factors.draft',
   version: 1,
-  schema: z.object({ individual: FactorIndividual.nullable() }),
+  schema: z.object({
+    individual: FactorIndividual.nullable(),
+    receiptsFor: z.string().max(100).optional(),
+  }),
   defaults: () => ({ individual: null }),
 });
 

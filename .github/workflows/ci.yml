@@ -50,7 +50,7 @@ jobs:
           path: |
             apps/web/dist
             apps/desktop/out
-            apps/extension/dist
+            apps/extension/release/*.zip
           retention-days: 7
 
   e2e:

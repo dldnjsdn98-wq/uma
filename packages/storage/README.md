@@ -97,6 +97,10 @@ const report = await restoreBackup(backupSlices(), { manifest, payloads }); // {
 ```
 
 `restoreBackup`은 형식·버전을 먼저 모두 확인하고, 문제가 있으면 아무것도 바꾸지 않는다(`BackupError`).
+`{ storage }`를 주면 가져오기 전에 저장소 전체(사진 포함)를 떠 두고(`storage.snapshot()`), 어느 slice든 교체 중 실패하면(용량 초과 등) 그 상태로 되돌린다. 설정 화면의 가져오기가 이렇게 쓴다.
+
+원자성: 백엔드의 `replaceAll`·`replaceMany`·`migrate`는 한 트랜잭션이다. 키가 잘못됐거나 쓰기·변환이 실패하면 트랜잭션을 되돌려 옛 데이터가 그대로 남는다. `storeBackupSlice`는 여러 store를 `commitRestoreMany`로 한 번에 바꾼다.
+형식이 깨진 항목: 내보낼 때(`dump`) 빼고, 가져올 때 keyed store는 그 항목만 건너뛴다(`PreparedRestore.skipped`). single store의 값이 틀리거나 키가 잘못되면 그 영역을 거부한다.
 
 ## 사진(media)
 

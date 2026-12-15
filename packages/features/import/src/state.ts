@@ -155,7 +155,8 @@ export function setKind(k: ImportKind): void {
   batch(() => {
     kind.value = k;
     review.value = clearResults(review.value);
-    for (const p of photos.value) delete p.matchedCrop;
+    // 새 배열·새 객체로 바꿔야 stalePhotos가 다시 계산된다(제자리 수정이면 대조 단추가 꺼진 채로 남았다)
+    photos.value = photos.value.map(({ matchedCrop: _drop, ...p }) => p);
     status.value = null;
   });
 }
@@ -249,7 +250,10 @@ export function cancel(): void {
   controller?.abort();
 }
 
-/** 선택한 항목을 보유에 반영(합집합). 서포트 돌파는 모름(null) */
+/**
+ * 선택한 항목을 보유에 반영(합집합). 서포트 돌파는 사진에서 읽은 값(limitBreakOf, 검토 화면 표시와 같음),
+ * 못 읽었거나 직접 추가한 카드는 모름(null)
+ */
 export async function apply(): Promise<{ ok: true; added: number } | { ok: false; text: string }> {
   const ids = selectedIds(review.value);
   if (!ids.length) return { ok: false, text: '' };

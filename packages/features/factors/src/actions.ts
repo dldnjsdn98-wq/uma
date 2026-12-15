@@ -21,7 +21,7 @@ const log = createLogger('factors');
 export interface FactorDeps {
   individuals: KeyedStore<FactorIndividual>;
   prefs: SingleStore<FactorPrefs>;
-  draft: SingleStore<{ individual: FactorIndividual | null }>;
+  draft: SingleStore<{ individual: FactorIndividual | null; receiptsFor?: string }>;
   media: MediaStore;
   now?: () => Date;
 }
@@ -97,11 +97,43 @@ export async function removeIndividual(deps: FactorDeps, id: string): Promise<bo
 
 // ─── 임시 입력(FAC-07) ───────────────────────────────────
 
-export async function saveDraft(deps: FactorDeps, ind: FactorIndividual): Promise<void> {
-  const prev = (await deps.draft.get()).individual;
+export async function saveDraft(
+  deps: FactorDeps,
+  ind: FactorIndividual,
+  opts: { receipts?: boolean } = {},
+): Promise<void> {
+  const cur = await deps.draft.get();
   const next = FactorIndividual.parse(ind);
-  await swapRefs(deps.media, ownerOf(DRAFT_ID), mediaIdsOf(prev), mediaIdsOf(next));
-  await deps.draft.set({ individual: next });
+  await swapRefs(deps.media, ownerOf(DRAFT_ID), mediaIdsOf(cur.individual), mediaIdsOf(next));
+  // 영수증 표시는 보낼 때 새로 달고, 같은 개체를 다시 임시 저장할 때만 유지한다
+  const receiptsFor = opts.receipts
+    ? next.id
+    : cur.receiptsFor === next.id
+      ? cur.receiptsFor
+      : undefined;
+  await deps.draft.set(receiptsFor ? { individual: next, receiptsFor } : { individual: next });
+}
+
+/**
+ * 영수증에서 돌아온 합성본을 임시 입력에 붙인다.
+ * 임시 입력이 영수증으로 보낸 그 개체일 때만 붙인다(그 사이 다른 개체를 임시 저장했으면 붙이지 않음).
+ */
+export async function attachReceiptComposite(
+  deps: FactorDeps,
+  composite: string,
+  sourceCount?: number,
+): Promise<'attached' | 'same' | 'mismatch' | 'missing'> {
+  const cur = await deps.draft.get();
+  const draft = cur.individual;
+  if (!draft || !(await deps.media.info(composite))) return 'missing';
+  if (cur.receiptsFor !== draft.id) return 'mismatch';
+  if (draft.composite?.mediaId === composite) return 'same';
+  await saveDraft(deps, {
+    ...draft,
+    composite: { mediaId: composite, sourceCount: sourceCount ?? draft.images.length },
+    complete: false,
+  });
+  return 'attached';
 }
 
 export async function clearDraft(deps: FactorDeps): Promise<void> {

@@ -556,6 +556,32 @@ describe('pipeline', () => {
     expect(registry.ids()).toEqual([]);
   });
 
+  it('파이프라인마다 흐름 이름을 붙이고, 끝나면 그 흐름만 분석기에서 지운다', async () => {
+    const streams: (string | undefined)[] = [];
+    const resets: { stream?: string; keepCalibration?: boolean }[] = [];
+    const run = async () => {
+      const base = fakeAnalyzer(grid(4), [{ offset: 0 }]);
+      const port: FrameAnalyzerPort = {
+        ...base,
+        ingest: (f, o) => (streams.push(o.stream), base.ingest(f, o)),
+        reset: (o) => void resets.push({ ...o }),
+      };
+      await createCapturePipeline({
+        source: arraySource([solid(0)], { intervalMs: 1000 }),
+        analyzer: port,
+        profiles: [],
+        registry: createRecognizerRegistry(),
+        onEvent: () => {},
+      }).run();
+    };
+    await run();
+    await run();
+    expect(streams[0]).toMatch(/^pipeline-\d+$/);
+    expect(streams[1]).not.toBe(streams[0]);
+    // 시작할 때 한 번, 끝날 때 한 번: 둘 다 자기 흐름만
+    expect(resets.map((r) => r.stream)).toEqual([streams[0], streams[0], streams[1], streams[1]]);
+  });
+
   it('녹화 영상은 멈춘 동안 다음 프레임을 당기지 않고, 재개하면 이어서 처리한다', async () => {
     const port = fakeAnalyzer(
       grid(4),
