@@ -27,6 +27,8 @@ const { lines } = await ocr.recognize(rgba, { psm: 7, rect, signal }); // lines:
 | `createOrbMatcher(cv, params?)` → `FeatureMatcher`                                                                | `match(image, templates, { signal, onProgress, params })`, `dispose()`                            |
 | `DEFAULT_MATCH_PARAMS`, `featureCount(w, h)`                                                                      | 현행 파라미터, 특징점 개수 규칙                                                                   |
 | `photoMatchPlan(w, h)`, `photoMatchScale(w, h)`                                                                   | 사진 등록 대조 배율(게임 열 폭 1000px 기준, 세로 화면은 폭 1100 이하로만 축소)과 matcher 파라미터 |
+| `findUnreleasedBand`, `cutAboveUnreleased`                                                                        | 육성 우마무스메 목록의 미해방 구분 띠 찾기, 그 위만 남기기                                        |
+| `readPhotoLimitBreaks`, `photoCardRects`, `PHOTO_LIMIT_BREAK`, `projectBox`                                       | 사진 서포트 돌파: 대조 사각형(`MatchHit.box`)을 격자로 다듬어 마름모를 읽는다                     |
 | `groupByPosition(hits, radius)`                                                                                   | inlier 순 대표 + 반경 안 대안 묶기                                                                |
 | `matchOverlap`, `checkSequencePair`, `orderScreens`                                                               | 시프트 매칭·순서(현행 receipt-matcher 규칙과 같음)                                                |
 | `sampleScreen`, `planStitch`, `renderStitch`, `stitch`, `STITCH_ERROR_MESSAGES`                                   | 샘플링·계획·합성                                                                                  |

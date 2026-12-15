@@ -21,7 +21,9 @@
 
 ## intent
 
-`receipts.openWithImages({ images, returnTo? })` → `{ composite?: MediaId }`
+`receipts.openWithImages({ images, returnTo?, individualName? })` → `{ composite?: MediaId }`
+
+`individualName`(선택)을 주면 작업 막대에 "평가 개체: {이름} · 원본 연결 유지"로 표시한다(RCP-01). `returnTo`가 없으면 연결 작업이 아니므로 이름도 쓰지 않는다.
 
 1. 새 작업(넘겨받음, `returnTo` 기억)을 만들고 각 사진을 `retain(id, 'receipts:<작업 id>')`한 뒤 `#/receipts`로 이동한다. 읽지 못한 사진은 바로 release.
 2. 결과 Promise는 사용자가 **[보내기]를 누를 때 `{ composite }`**, [돌아가기]·작업 삭제 때 `{}`로 끝난다. 그리고 `returnTo`로 이동한다.

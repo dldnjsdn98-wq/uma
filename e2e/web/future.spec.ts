@@ -73,4 +73,33 @@ test.describe('미래시', () => {
     await expect(pickup).toBeVisible();
     await expect(pickup.locator('img').first()).toBeVisible();
   });
+
+  test('수입 항목을 고치면 기간 수입이 바뀌고, 내가 바꾼 항목에서 되돌린다', async ({ page }) => {
+    await page.goto('./#/future/income');
+    const table = page.getByRole('table', { name: '기간 수입' });
+    const total = table.getByRole('row').filter({ hasText: '총합' });
+    await expect(total).toBeVisible();
+    const before = await total.textContent();
+
+    // 날짜가 정해진 수입원(일일 미션 같은 매일 규칙이 아닌 것)을 연다
+    await table.getByRole('row').filter({ hasText: '시나리오, 로그인 보상' }).click();
+    const detail = page.getByRole('dialog');
+    await detail.getByRole('table').getByRole('row').nth(1).click();
+    const editor = page.getByRole('dialog').last();
+    await editor.getByLabel('쥬얼', { exact: true }).fill('99999');
+    await editor.getByRole('button', { name: '저장' }).click();
+    // 고치기 드로어는 저장하면 닫히고, 수입원 상세 드로어를 닫는다
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect.poll(() => total.textContent()).not.toBe(before);
+
+    await page.getByTestId('future-open-state').click();
+    const panel = page.getByRole('button', { name: /내가 바꾼 항목 1/ });
+    await panel.click();
+    await page.getByRole('button', { name: '되돌리기' }).first().click();
+    await expect(page.getByRole('button', { name: /내가 바꾼 항목 0/ })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect.poll(() => total.textContent()).toBe(before);
+  });
 });
