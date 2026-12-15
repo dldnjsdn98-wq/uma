@@ -1,6 +1,12 @@
 import { createLogger } from '@uma/core';
 import type { KeyedStoreDefinition, SingleStoreDefinition, StoreDefinition } from '@uma/schema';
-import { SINGLE_KEY, type Entry, type StorageBackend } from './backend.ts';
+import {
+  assertEntryKeys,
+  SINGLE_KEY,
+  type Entry,
+  type StorageBackend,
+  type StoreReplacement,
+} from './backend.ts';
 import { migrateValue, StoreVersionError } from './define.ts';
 
 const log = createLogger('storage');
@@ -39,6 +45,13 @@ export interface StoreDump {
 export interface PreparedRestore {
   readonly def: StoreDefinition<unknown>;
   readonly entries: readonly Entry[];
+  /** 형식이 맞지 않아 건너뛴 항목 수(keyed store만. single store는 형식이 틀리면 거부) */
+  readonly skipped: number;
+}
+
+/** 등록된 모든 store의 그때 내용(복원 실패 시 되돌리기용). 안을 들여다보지 않는다 */
+export interface StorageSnapshot {
+  readonly items: readonly StoreReplacement[];
 }
 
 export interface Storage {
@@ -54,6 +67,12 @@ export interface Storage {
   prepareRestore(def: StoreDefinition<unknown>, dump: StoreDump): PreparedRestore;
   /** 백업 복원 2단계: 준비한 값으로 store를 교체한다. */
   commitRestore(prepared: PreparedRestore): Promise<void>;
+  /** 여러 store를 한 트랜잭션으로 교체한다(하나라도 실패하면 모두 그대로). */
+  commitRestoreMany(prepared: readonly PreparedRestore[]): Promise<void>;
+  /** 등록된 모든 store(사진 포함)의 지금 내용을 뜬다. 백업 가져오기 전에 쓴다. */
+  snapshot(): Promise<StorageSnapshot>;
+  /** snapshot으로 되돌린다(한 트랜잭션). */
+  restoreSnapshot(snapshot: StorageSnapshot): Promise<void>;
   /** prepareRestore + commitRestore. 형식이 틀리면 이 store는 바꾸지 않는다. */
   restore(def: StoreDefinition<unknown>, dump: StoreDump): Promise<void>;
   /** store가 바뀔 때 알림(다른 화면·탭과 동기화용) */
@@ -195,32 +214,91 @@ export function createStorage(backend: StorageBackend): Storage {
 
     async dump(def) {
       ensure(def);
-      return {
-        version: def.version,
-        entries: (await backend.entries(def.name)).map(([k, v]) => [k, v]),
-      };
+      // 형식이 깨진 항목은 백업에 넣지 않는다(복원할 때 백업 전체가 거부되지 않게)
+      const entries: [string, unknown][] = [];
+      let dropped = 0;
+      for (const [k, v] of await backend.entries(def.name)) {
+        if (def.schema.safeParse(v).success) entries.push([k, v]);
+        else dropped += 1;
+      }
+      if (dropped)
+        log.warn(`store "${def.name}" 형식이 깨진 항목 ${dropped}개를 백업에서 뺐습니다`);
+      return { version: def.version, entries };
     },
 
     prepareRestore(def, dump) {
       ensure(def);
-      if (!dump || !Array.isArray(dump.entries) || typeof dump.version !== 'number')
+      if (
+        !dump ||
+        !Array.isArray(dump.entries) ||
+        !Number.isInteger(dump.version) ||
+        dump.version < 1
+      )
         throw new Error(`"${def.name}" 백업 형식이 잘못됐습니다`);
-      const entries: Entry[] = dump.entries.map(([k, raw]) => {
-        const migrated = migrateValue(def, raw, dump.version);
+      if (dump.version > def.version)
+        throw new StoreVersionError(def.name, dump.version, def.version);
+      // 키 검사: 문자열, 중복 없음, single store는 SINGLE_KEY 하나만
+      assertEntryKeys(def.name, dump.entries as Entry[]);
+      const seen = new Set<string>();
+      for (const [k] of dump.entries) {
+        if (seen.has(k)) throw new Error(`백업의 "${def.name}"에 같은 키 "${k}"가 두 번 있습니다`);
+        seen.add(k);
+        if (def.kind === 'single' ? k !== SINGLE_KEY : k === '')
+          throw new Error(`백업의 "${def.name}" 항목 키가 잘못됐습니다`);
+      }
+      const entries: Entry[] = [];
+      let skipped = 0;
+      for (const [k, raw] of dump.entries) {
+        let migrated: unknown;
+        try {
+          migrated = migrateValue(def, raw, dump.version);
+        } catch (e) {
+          if (e instanceof StoreVersionError) throw e;
+          migrated = undefined;
+        }
         const r = def.schema.safeParse(migrated);
-        if (!r.success)
+        if (r.success) {
+          entries.push([k, r.data]);
+          continue;
+        }
+        // single store는 값 하나가 전부라 거부한다. keyed store는 그 항목만 건너뛴다
+        if (def.kind === 'single')
           throw new Error(
-            `백업의 "${def.name}" 항목 "${k}" 형식이 맞지 않습니다: ${r.error.message}`,
+            `백업의 "${def.name}" 값 형식이 맞지 않습니다: ${r.success ? '' : r.error.message}`,
           );
-        return [k, r.data];
-      });
-      return { def, entries };
+        skipped += 1;
+      }
+      if (skipped) log.warn(`백업의 "${def.name}" 항목 ${skipped}개가 형식이 맞지 않아 건너뜁니다`);
+      return { def, entries, skipped };
     },
 
-    async commitRestore({ def, entries }) {
-      ensure(def);
-      await backend.replaceAll(def.name, entries, def.version);
-      emit(def.name);
+    async commitRestore(prepared) {
+      await storage.commitRestoreMany([prepared]);
+    },
+
+    async commitRestoreMany(list) {
+      for (const p of list) ensure(p.def);
+      await backend.replaceMany(
+        list.map(({ def, entries }) => ({ store: def.name, entries, version: def.version })),
+      );
+      for (const p of list) emit(p.def.name);
+    },
+
+    async snapshot() {
+      const items: StoreReplacement[] = [];
+      for (const def of defs.values()) {
+        items.push({
+          store: def.name,
+          entries: await backend.entries(def.name),
+          version: (await backend.getVersion(def.name)) ?? def.version,
+        });
+      }
+      return { items };
+    },
+
+    async restoreSnapshot(snapshot) {
+      await backend.replaceMany(snapshot.items);
+      for (const { store } of snapshot.items) emit(store);
     },
 
     async restore(def, dump) {

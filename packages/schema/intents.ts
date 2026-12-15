@@ -25,11 +25,19 @@ export type IntentMap = {
    * - `{ goalId }`: 저장된 목표로 전환
    * - `{ race }`: 같은 대상의 목표가 있으면 그것으로, 없으면 새로 만들어 전환(미래 대회·공략 프리셋).
    *   `pace`·`name`을 주면 새 목표에 쓰고, `required`(스킬 id)는 그 목표의 필수에 더한다(공략 필수 스킬).
+   *   `runnerCardId`(주자 카드 id, 주자 한정 공략)를 주면 같은 주자 목표 → 주자 미정 목표(주자를 채움) 순으로 찾고,
+   *   다른 주자 목표만 있으면 새로 만든다(T08, 계약 변경: 추가).
    */
   'goal.setActive': {
     payload:
       | { goalId: string }
-      | { race: GoalTarget; pace?: GoalPace; name?: string; required?: string[] };
+      | {
+          race: GoalTarget;
+          pace?: GoalPace;
+          name?: string;
+          required?: string[];
+          runnerCardId?: string;
+        };
     result: void;
   };
   /**

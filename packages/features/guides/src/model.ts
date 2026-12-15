@@ -72,8 +72,9 @@ export function requiredSkillIds(item: GuideItem): string[] {
 }
 
 /**
- * 목표 전환 요청(goal.setActive): 공략의 대회 + 각질 + 필수 스킬.
- * 같은 대회·각질 목표가 있으면 goal이 그것으로 전환하고 필수를 더한다(T06 계약).
+ * 목표 전환 요청(goal.setActive): 공략의 대회 + 각질 + 필수 스킬 (+ 주자 한정 공략이면 주자).
+ * 같은 대회·각질(·주자) 목표가 있으면 goal이 그것으로 전환하고 필수를 더한다(T06 계약).
+ * 주자를 넣어야 목표에 맞는 공략(`guideTargetsFor`)이 그 주자의 공략 값을 고른다.
  */
 export function goalRequest(
   item: GuideItem,
@@ -84,6 +85,7 @@ export function goalRequest(
     pace: item.group.pace,
     name,
     required: requiredSkillIds(item),
+    ...(item.runner ? { runnerCardId: item.runner.cardId } : {}),
   };
 }
 

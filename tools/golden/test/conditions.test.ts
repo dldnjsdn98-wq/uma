@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   conditionContext,
+  parseCondition,
   judgeSkill,
   judgeWithContext,
   type SkillJudgement,
@@ -85,5 +86,19 @@ describe('조건 판정 골든', () => {
     expect(j('201022').verdict).toBe('banned'); // 앞지르기 금지: 목록에 있음
     expect(j('200133').reason).toBe('mismatch'); // 근간거리×: 2200m는 비근간 → 발동 안 함(현행은 키 오타로 통과)
     expect(j('200143')).toMatchObject({ verdict: 'ng', reason: 'penalty' }); // 비근간거리×
+  });
+
+  it('데이터의 모든 조건 항을 문법대로 읽는다(문법 밖 raw 항 0개)', () => {
+    const raw = indexFile.items.flatMap((s) =>
+      s.conditionGroups.flatMap((g) =>
+        [g.precondition, g.condition].flatMap((e) =>
+          parseCondition(e)
+            .branches.flat()
+            .filter((t) => t.kind === 'raw')
+            .map((t) => `${s.id}: ${t.kind === 'raw' ? t.text : ''}`),
+        ),
+      ),
+    );
+    expect(raw).toEqual([]);
   });
 });

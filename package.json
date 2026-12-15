@@ -12,6 +12,7 @@
     "build": "pnpm build:web && pnpm build:desktop",
     "build:web": "pnpm --filter @uma/web build",
     "build:desktop": "pnpm --filter @uma/desktop build",
+    "build:extension": "pnpm --filter @uma/extension package",
     "build:data": "pnpm --filter ./tools/build-data run build",
     "test": "vitest run",
     "test:watch": "vitest",
