@@ -53,6 +53,8 @@ export type StitchSummary = z.infer<typeof resultSchema>;
 export const linkSchema = z.object({
   /** 끝나면 돌아갈 경로 */
   returnTo: z.string().max(500),
+  /** 넘긴 쪽의 평가 개체 이름(receipts.openWithImages `individualName`). 없으면 "넘겨받은 작업" */
+  individualName: z.string().max(NAME_MAX).optional(),
 });
 
 export const workSchema = z.object({
