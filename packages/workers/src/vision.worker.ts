@@ -18,7 +18,6 @@ import {
   type RgbaImage,
 } from '@uma/vision';
 import { exposeWorker } from './expose.ts';
-import { createProfileStabilizer } from './stable-profiles.ts';
 import { withTransfer, type CallContext } from './protocol.ts';
 import { createTemplateLoader, type TemplateLoader } from './templates.ts';
 import type {
@@ -63,8 +62,6 @@ const lazyMatcher: FeatureMatcher = {
   dispose() {},
 };
 let analyzer: FrameAnalyzer | null = null;
-/** 프레임마다 복제되어 오는 프로필을 내용이 같으면 같은 배열로(분석기 프로필 캐시가 살아 있게) */
-const stableProfiles = createProfileStabilizer<FrameIngestArgs['profiles'][number]>();
 const current = (): FrameAnalyzer =>
   (analyzer ??= createFrameAnalyzer({
     matcher: lazyMatcher,
