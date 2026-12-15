@@ -27,6 +27,8 @@ module.exports = {
   asar: true,
   electronLanguages: ['ko', 'en-US'],
   generateUpdatesFilesForAllChannels: true,
+  // 배포 안내(서명 없음 → SmartScreen 안내 등, 사용자 결정 2026-12-10). Releases 본문과 업데이트 메타에 들어간다.
+  releaseInfo: { releaseNotesFile: 'build/release-notes.md' },
   publish: updateUrl
     ? { provider: 'generic', url: updateUrl }
     : { provider: 'github', owner, repo, releaseType: isPrerelease ? 'prerelease' : 'release' },

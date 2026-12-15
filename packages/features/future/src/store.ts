@@ -123,6 +123,24 @@ export const OverrideSchema = z.discriminatedUnion('kind', [
     /** 메모(FUT-03). 나중에 더한 선택 필드라 v1 그대로 읽힌다 */
     note: z.string().max(200).optional(),
   }),
+  /** 데이터 수입 항목 고치기(FUT-02): 날짜·보상만. 나중에 더한 종류라 v1 그대로 읽힌다 */
+  z.object({
+    id: z.string(),
+    kind: z.literal('editIncome'),
+    target: z.string(),
+    date: IsoDate.optional(),
+    reward: Resources.optional(),
+  }),
+  /** 데이터 픽업 고치기(FUT-03): 기간·무료 연차·메모 */
+  z.object({
+    id: z.string(),
+    kind: z.literal('editBanner'),
+    target: z.string(),
+    start: IsoDate.optional(),
+    end: IsoDate.nullable().optional(),
+    freePulls: z.number().int().min(0).optional(),
+    note: z.string().max(200).optional(),
+  }),
 ]);
 export type FutureOverride = z.infer<typeof OverrideSchema>;
 

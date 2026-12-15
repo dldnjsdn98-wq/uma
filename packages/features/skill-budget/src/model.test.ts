@@ -220,3 +220,34 @@ describe('육성 도우미 힌트 표 = 구입장 비용', async () => {
     });
   }
 });
+
+describe('분류·계산 제외 목록', () => {
+  it('skillClass: 계승 → 레어 → 패시브 → 회복 → 일반', async () => {
+    const { skillClass } = await import('./view.ts');
+    const s = (o: Partial<{ rarity: number; inherited: boolean; passive: boolean }>) => ({
+      rarity: 1,
+      inherited: false,
+      passive: false,
+      ...o,
+    });
+    expect(skillClass(s({ inherited: true, rarity: 2 }), null)).toBe('inherited');
+    expect(skillClass(s({ rarity: 2, passive: true }), null)).toBe('rare');
+    expect(skillClass(s({ passive: true }), { category: 'recovery' })).toBe('passive');
+    expect(skillClass(s({}), { category: 'recovery' })).toBe('recovery');
+    expect(skillClass(s({}), { category: 'speed' })).toBe('normal');
+    expect(skillClass(undefined, null)).toBe('normal');
+  });
+
+  it('excludedGroups: 사유별로 이름을 모은다', async () => {
+    const { excludedGroups } = await import('./view.ts');
+    const c = (name: string, reason: string | null) => ({ name, reason }) as never;
+    const plan = {
+      candidates: [c('a', 'unreviewed'), c('b', null), c('c', 'unsuitable'), c('d', 'unreviewed')],
+    } as never;
+    expect(excludedGroups(plan)).toEqual([
+      { reason: 'unreviewed', names: ['a', 'd'] },
+      { reason: 'unsuitable', names: ['c'] },
+    ]);
+    expect(excludedGroups(null)).toEqual([]);
+  });
+});

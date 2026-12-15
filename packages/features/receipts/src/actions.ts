@@ -141,6 +141,13 @@ async function releaseQuiet(deps: ReceiptsDeps, id: MediaId, workId: string) {
   });
 }
 
+/** 돌아갈 경로가 있을 때만 연결한다. 이름은 다듬어(공백·길이) 비면 뺀다 */
+export function linkFor(returnTo?: string, individualName?: string): Work['link'] {
+  if (!returnTo) return null;
+  const name = individualName?.trim().slice(0, NAME_MAX);
+  return name ? { returnTo, individualName: name } : { returnTo };
+}
+
 /** 새 작업을 만들고 연다 */
 export async function createWork(deps: ReceiptsDeps, link: Work['link'] = null): Promise<string> {
   const id = createId('r');

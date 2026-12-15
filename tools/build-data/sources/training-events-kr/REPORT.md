@@ -1,7 +1,7 @@
 # 육성 이벤트 한국어 수집 리포트 (인벤)
 
 - 출처: 인벤 우마무스메 이벤트 선택지 검색기 (https://uma.inven.co.kr/dataninfo/deckbuilder/)
-- 확인일: 2026-12-13 (KST, 캐시 중 가장 늦게 받은 날)
+- 확인일: 2026-12-15 (KST, 캐시 중 가장 늦게 받은 날)
 - 생성: `pnpm --filter @uma/build-data collect -- training-events --source inven` (캐시가 있으면 `--offline`으로 재현)
 
 ## 1. 수집 건수

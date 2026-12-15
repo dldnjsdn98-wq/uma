@@ -36,6 +36,7 @@ describe('build-data', () => {
       'courses/index.json',
       'kr-jp-offset.json',
       'limit-break.json',
+      'races.json',
       'manifest.json',
     ]) {
       expect(paths.has(p), p).toBe(true);

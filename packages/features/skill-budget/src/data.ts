@@ -55,3 +55,16 @@ export function requestGuides(): void {
       () => (guidesRequested = false), // 실패하면 다음 계산 때 다시 읽는다
     );
 }
+
+/** 스킬 설명(상세 파일, 1MB 넘음). 상세 패널을 처음 열 때만 불러온다 */
+let descriptions: Promise<ReadonlyMap<string, string>> | null = null;
+export function loadDescriptions(): Promise<ReadonlyMap<string, string>> {
+  descriptions ??= data()
+    .load('skillDetails')
+    .then((f) => new Map(f.items.map((d) => [d.id, d.description])))
+    .catch((e: unknown) => {
+      descriptions = null;
+      throw e;
+    });
+  return descriptions;
+}

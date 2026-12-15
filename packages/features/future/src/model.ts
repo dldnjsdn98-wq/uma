@@ -100,6 +100,7 @@ export function incomeWithOverrides(
   overrides: readonly FutureOverride[],
 ): FutureIncomeFile {
   const hidden = new Set(overrides.flatMap((o) => (o.kind === 'hide' ? [o.target] : [])));
+  const edits = new Map(overrides.flatMap((o) => (o.kind === 'editIncome' ? [[o.target, o]] : [])));
   const custom: IncomeItem[] = overrides.flatMap((o) =>
     o.kind === 'income'
       ? [
@@ -116,7 +117,22 @@ export function incomeWithOverrides(
   );
   return {
     ...data.income,
-    items: [...data.income.items.filter((i) => !hidden.has(i.id)), ...custom],
+    items: [
+      ...data.income.items
+        .filter((i) => !hidden.has(i.id))
+        .map((i) => {
+          const e = edits.get(i.id);
+          if (!e) return i;
+          return {
+            ...i,
+            ...(e.date
+              ? { dates: { krDate: e.date, krEstimated: null, jpDate: i.dates.jpDate } }
+              : {}),
+            ...(e.reward ? { reward: { kind: 'fixed' as const, value: e.reward } } : {}),
+          };
+        }),
+      ...custom,
+    ],
   };
 }
 
@@ -126,21 +142,25 @@ export function planBanners(
   resolve: DateResolver,
 ): PlanBanner[] {
   const hidden = new Set(overrides.flatMap((o) => (o.kind === 'hide' ? [o.target] : [])));
+  const edits = new Map(overrides.flatMap((o) => (o.kind === 'editBanner' ? [[o.target, o]] : [])));
   const fromData = data.banners.items.flatMap((b) => {
     if (hidden.has(b.id)) return [];
-    const { date, estimated } = resolve(b.dates);
+    const e = edits.get(b.id);
+    const resolved = resolve(b.dates);
+    const date = e?.start ?? resolved.date;
     if (!date) return [];
     return [
       {
         id: b.id,
         name: b.name,
         start: date,
-        end: b.endKr,
-        estimated,
-        freePulls: b.freePulls,
+        end: e?.end !== undefined ? e.end : b.endKr,
+        // 사용자가 시작일을 고쳤으면 예상이 아니다
+        estimated: e?.start ? false : resolved.estimated,
+        freePulls: e?.freePulls ?? b.freePulls,
         kind: b.kind,
         targets: b.targets,
-        note: b.note,
+        note: e?.note ?? b.note,
       },
     ];
   });

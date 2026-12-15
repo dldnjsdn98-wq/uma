@@ -49,9 +49,14 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 ## 열린 질문
 
-- 실제 게임 캡처로 OCR 정확도표를 다시 만들기(지금은 합성 fixture)
+- 실제 게임 캡처로 OCR 정확도표를 다시 만들기(지금은 합성 fixture). 막힘: 실기기 캡처 필요(docs/07 PC #8)
+- 라틴 문자 인자명(영문 고유 스킬 등) 인식: 동봉 OCR 데이터가 kor뿐이라 잘 안 읽힌다(합성표의 주요 실패). eng 데이터를 함께 내보내려면 자원 묶음(`tools/vite-static`, T03 소유)을 바꿔야 해 보류
 
 ## 결정 기록
+
+- **사진 인식 픽셀 단계 Worker 이관(FAC ▶ 개선 "이미지 처리가 메인 스레드에서 돌아 UI가 멈춘다", 2026-12-15)**: 별 줄 찾기·이름 칸 이진화·쌓기·별 수·카드 색(카드 방식)과 금색 가리기·금색 성분 수(블록 방식)를 `recognize/prepare.ts`(순수)로 모으고, 앱은 기능 안 Worker(`recognize/pixels.worker.ts`, `@uma/workers`의 `exposeWorker`·`pool`)에서 돌린다. OCR은 지금처럼 tesseract 자체 Worker. `recognizeFactorImages(..., { pixels })`로 주입하고 기본은 같은 스레드(테스트·정확도 도구). 사진 자르기·축소(캔버스 drawImage)만 메인에 남는다. 합성 정확도표는 그대로이고, 브라우저에서 Worker로 인식되는 것을 확인했다. T04의 `@uma/vision` 인자 카드 인식(`findFactorCards`)은 실시간 프레임 id 기반이라 사진 인식에 쓰지 않았다
+- **FAC-05 칩 수정 창의 분류 근거·도감 정보(2026-12-15)**: 명세의 "분류 사유, 도감 정보"를 채웠다. 분류 근거(사전 근거에서 주소는 빼고 설명만, 사용자 분류면 "사용자 선택 분류"), 효과 한 줄(`describeFactorEffect`, 현행 factorEffect 문구), 획득 참고(conditionHint), [인자 도감] 버튼(`#/skills/factors`). 캡처 `packages/features/factors/docs/chip-info-{light,dark}.png`
+- **T11 연계 열린 질문 답(2026-12-15, main 기준)**: (1) `receipts.openWithImages` 결과에 `resultCrop`·원본을 넣을지 → 넣지 않는다(총괄 결정 유지). 인자 평가는 합성본 한 장을 자르지 않고 인식하고, 카드 방식은 별 줄로 칸을 찾으므로 합성본의 머리띠·버튼이 남아도 영향이 없다. (2) 독립 영수증 작업의 [인자 평가로 보내기]에 원본도 보낼지 → 보내지 않는다. 합성본 하나로 인식하면 충분하고, 원본은 영수증 작업·보관함에 남는다. 계약 변경 없음
 
 - **FAC-09 결과 표(T18 재점검 후속)**: 목록에 보기 전환(요약·분류별)을 두었다. 요약 보기는 청·적·녹·흰 + **히든** 열, 분류별 보기는 **11분류 열**을 모두 보이고 칸은 "N종 S★"(별 미확인이 있으면 함께)이다. 두 보기 모두 **마장 판정** 열 "유효 a · 제외 b · 확인 c"(유효 = 목표 대회·각질에서 쓰임, 제외 = 조건 불일치, 확인 = 확인 전·효과 미확인. 판정 행 상태 집계와 같다)와 판정 배지를 둔다. "통과만" 옆에 "shown/all개체"를 보인다. 보기 선택은 저장하지 않는다(store 버전을 올리지 않으려고). 캡처: `packages/features/factors/docs/fac09-{summary,categories}-{light,dark}.png`
 
