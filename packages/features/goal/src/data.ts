@@ -4,8 +4,8 @@ import { DATA_BASE } from '@uma/runtime';
 import { buildSkillIndex, type SkillIndex } from '@uma/domain/skills';
 import { targetCourseKey, type GoalData } from '@uma/domain/goal';
 import { guideItems } from '@uma/domain/guides';
-import type { Competition, CoursesIndex, GuideFile, SkillDetail } from '@uma/schema/data';
-import type { Goal } from '@uma/schema/goal';
+import type { Competition, CoursesIndex, GuideFile, Race, SkillDetail } from '@uma/schema/data';
+import type { Goal, GoalTarget } from '@uma/schema/goal';
 
 let client: DataClient | null = null;
 export function data(): DataClient {
@@ -23,6 +23,8 @@ export interface BaseData {
   details: ReadonlyMap<string, Pick<SkillDetail, 'groups'>>;
   competitions: readonly Competition[];
   courses: CoursesIndex;
+  /** 레이스 목록(이름으로 레이스 목표 고르기). 못 읽으면 빈 목록 */
+  races: readonly Race[];
 }
 
 let base: Promise<BaseData> | null = null;
@@ -33,12 +35,17 @@ export function loadBase(): Promise<BaseData> {
     data().load('skillDetails'),
     data().load('competitions'),
     data().load('coursesIndex'),
+    data()
+      .load('races')
+      .then((r) => r.items)
+      .catch(() => [] as Race[]),
   ])
-    .then(([idx, details, comps, courses]) => ({
+    .then(([idx, details, comps, courses, races]) => ({
       index: buildSkillIndex(idx, details),
       details: new Map(details.items.map((d) => [d.id, d])),
       competitions: comps.items,
       courses,
+      races,
     }))
     .catch((e: unknown) => {
       base = null;
@@ -63,6 +70,19 @@ export const trackName = (b: BaseData, trackId: string | number | null) =>
     ? null
     : (b.courses.tracks.find((t) => t.trackId === String(trackId))?.name ?? null);
 
+/**
+ * 레이스 목표가 고른 레이스. raceId가 목록에 없거나 코스가 다르면(데이터 갱신·다른 기기 백업) null:
+ * 그때는 courseKey만으로 계산하고 이름은 코스로 보인다.
+ */
+export function raceOf(
+  b: Pick<BaseData, 'races'>,
+  target: Extract<GoalTarget, { kind: 'race' }>,
+): Race | null {
+  if (!target.raceId) return null;
+  const r = b.races.find((x) => x.id === target.raceId);
+  return r && r.courseKey === target.courseKey ? r : null;
+}
+
 /** 목표 하나를 계산할 데이터(코스 형상·수집 마신차는 없으면 null) */
 export async function goalData(goal: Goal): Promise<GoalData> {
   const b = await loadBase();
@@ -79,6 +99,7 @@ export async function goalData(goal: Goal): Promise<GoalData> {
       ])
     : [null, null];
   const trackId = goal.target.kind === 'custom' ? goal.target.trackId || null : null;
+  const raceName = goal.target.kind === 'race' ? (raceOf(b, goal.target)?.nameKo ?? null) : null;
   const runnerSkillIds = goal.runnerCardId
     ? await data()
         .catalog()
@@ -96,6 +117,7 @@ export async function goalData(goal: Goal): Promise<GoalData> {
     course,
     margins,
     trackName: trackName(b, trackId),
+    raceName,
   };
 }
 

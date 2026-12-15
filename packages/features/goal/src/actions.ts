@@ -5,7 +5,7 @@ import { IntentError } from '@uma/core';
 import { persisted } from '@uma/runtime';
 import type { IntentPayload } from '@uma/schema';
 import type { Goal, GoalPace, GoalTarget } from '@uma/schema/goal';
-import { loadBase, trackName } from './data.ts';
+import { loadBase, raceOf, trackName } from './data.ts';
 import { m } from './messages.ts';
 import {
   activate,
@@ -43,6 +43,8 @@ export async function targetName(target: GoalTarget): Promise<string> {
   if (target.kind === 'competition')
     return b.competitions.find((c) => c.id === target.competitionId)?.name ?? '대회';
   if (target.kind === 'race') {
+    const race = raceOf(b, target);
+    if (race) return race.nameKo;
     const c = b.courses.items.find((x) => x.courseKey === target.courseKey);
     return c ? `${trackName(b, c.trackId) ?? ''} ${c.length}m`.trim() : '레이스';
   }
@@ -60,7 +62,12 @@ export async function handleSetActive(payload: IntentPayload<'goal.setActive'>):
   }
   const pace = payload.pace ?? activeGoal(goalState.value.value)?.pace ?? '2';
   // 기존 목표로 전환할 때는 데이터를 읽지 않는다(기본 이름은 새 목표에만 필요)
-  const reuse = findMatchingGoal(goalState.value.value, payload.race, payload.pace);
+  const reuse = findMatchingGoal(
+    goalState.value.value,
+    payload.race,
+    payload.pace,
+    payload.runnerCardId,
+  );
   const name =
     payload.name ??
     reuse?.name ??

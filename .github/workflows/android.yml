@@ -118,6 +118,17 @@ jobs:
           UMA_VERSION_NAME: 0.1.${{ github.run_number }}-dev
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
 
+      # 네트워크 권한이 없는지 빌드한 APK에서 직접 확인한다(라이브러리 매니페스트 병합으로 끼어들 수 있어 매니페스트 원본만으로는 모른다)
+      - name: No network permission in APK
+        run: |
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n1)
+          apk=$(ls apps/android/android/app/build/outputs/apk/debug/*.apk | head -n1)
+          "$aapt2" dump permissions "$apk" | tee apk-permissions.txt
+          if grep -E "android\.permission\.(INTERNET|ACCESS_NETWORK_STATE)" apk-permissions.txt; then
+            echo "::error::APK에 네트워크 권한이 들어 있어요(AndroidManifest.xml의 tools:node=\"remove\" 확인)"
+            exit 1
+          fi
+
       - name: APK summary
         id: apk
         run: |
@@ -125,7 +136,12 @@ jobs:
           name="uma-android-debug-${{ github.run_number }}.apk"
           mkdir -p out-apk && cp "$apk" "out-apk/$name"
           sha=$(sha256sum "out-apk/$name" | cut -d' ' -f1)
-          cert=$(keytool -list -v -keystore "$KEYSTORE" -storepass android -alias androiddebugkey | grep 'SHA256:' | head -n1 | sed 's/.*SHA256: //')
+          # PR 실행은 그 실행에서만 쓰는 임시 키라 인증서 값을 남기지 않는다(설치·업데이트용 키가 아님)
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            cert="(PR 임시 키 — 설치·업데이트용 아님)"
+          else
+            cert=$(keytool -list -v -keystore "$KEYSTORE" -storepass android -alias androiddebugkey | grep 'SHA256:' | head -n1 | sed 's/.*SHA256: //')
+          fi
           size=$(du -h "out-apk/$name" | cut -f1)
           {
             echo "### 안드로이드 개발용 APK"

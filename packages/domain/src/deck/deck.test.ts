@@ -130,6 +130,32 @@ describe('balancedDeck', () => {
     expect(r.slots.filter(Boolean)).toHaveLength(3);
   });
 
+  it('고정 카드가 둘 다 대여면 한 장만 대여 칸에 넣고, 빠진 카드는 확보에 세지 않는다', () => {
+    const cards = [
+      cand('1', { skills: sk('a'), owned: false }),
+      cand('2', { skills: sk('b'), owned: false }),
+      cand('3', { skills: sk('c') }),
+    ];
+    const r = balancedDeck(cards, [val('a', 10), val('b', 10), val('c', 10)], {
+      fixed: [{ cardId: '1' }, { cardId: '2' }],
+      slots: 3,
+    });
+    const ids = r.slots.filter(Boolean).map((s) => s!.cardId);
+    expect(ids).toContain('1');
+    expect(ids).not.toContain('2');
+    expect(r.covered.has('b')).toBe(false);
+  });
+
+  it('대여 칸이 찬 뒤 대여로 고정한 보유 카드는 보유 칸에 둔다', () => {
+    const cards = [cand('1', { skills: sk('a'), owned: false }), cand('2', { skills: sk('b') })];
+    const r = balancedDeck(cards, [val('a', 10), val('b', 10)], {
+      fixed: [{ cardId: '1' }, { cardId: '2', rental: true }],
+      slots: 3,
+    });
+    expect(r.slots.find((s) => s?.cardId === '2')!.rental).toBe(false);
+    expect(r.covered.has('b')).toBe(true);
+  });
+
   it('내 돌파가 낮은 보유 카드는 풀돌 대여가 낫다면 대여 칸으로 쓴다', () => {
     const low = { hint: 10, pt: 10, training: 10 };
     const cards = [cand('1', { skills: sk('a'), step: 0, perf: low, rentalPerf: FULL })];
@@ -351,12 +377,19 @@ describe('goalSkillValues', () => {
     expect(v.map((s) => s.id)).toEqual(['a', 'b', 'req']);
     expect(v.find((s) => s.id === 'req')!.must).toBe(true);
   });
-  it('북마크는 최고 점수의 절반까지 올리고, 제외·본육성 중복을 반영', () => {
+  it('북마크는 최고 점수의 절반까지 올린 뒤 핵심 대상으로 두고, 제외·본육성 중복을 반영', () => {
+    const bm = goalSkillValues(p, () => true, { bookmarked: new Set(['b']) });
+    const b = bm.find((s) => s.id === 'b')!;
+    expect(b).toMatchObject({ core: true, noDecay: true });
+    // 핵심과 같은 보정: √(하한 × 최고) × boost
+    expect(b.value).toBeCloseTo(Math.sqrt(10 * 0.5 * 10) * DECK_CORE.boost);
     const v = goalSkillValues(p, () => true, {
       bookmarked: new Set(['b']),
       duplicate: new Set(['b']),
     });
-    expect(v.find((s) => s.id === 'b')!.value).toBeCloseTo(10 * 0.5 * 0.15);
+    expect(v.find((s) => s.id === 'b')!.value).toBeCloseTo(
+      Math.sqrt(10 * 0.5 * 10) * DECK_CORE.boost * 0.15,
+    );
     const ex = goalSkillValues(p, () => true, { excluded: new Set(['a']) });
     expect(ex.some((s) => s.id === 'a')).toBe(false);
   });
