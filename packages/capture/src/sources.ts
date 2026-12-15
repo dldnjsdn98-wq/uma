@@ -106,7 +106,11 @@ export function videoFileSource(file: Blob, opts: VideoSourceOptions = {}): Fram
   video.muted = true;
   video.playsInline = true;
   video.preload = 'auto';
+  let started = false;
+  let cleaned = false;
   const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
     video.removeAttribute('src');
     video.load();
     URL.revokeObjectURL(url);
@@ -128,6 +132,11 @@ export function videoFileSource(file: Blob, opts: VideoSourceOptions = {}): Fram
     kind: 'video',
     label: opts.label ?? (file instanceof File ? file.name : '영상'),
     async *frames() {
+      started = true;
+      if (stopped) {
+        cleanup();
+        return;
+      }
       try {
         const meta = once('loadedmetadata');
         video.src = url;
@@ -165,6 +174,8 @@ export function videoFileSource(file: Blob, opts: VideoSourceOptions = {}): Fram
     },
     stop() {
       stopped = true;
+      // 프레임을 한 번도 돌리지 않고 멈추면 frames()의 정리가 오지 않는다: 여기서 object URL을 푼다
+      if (!started) cleanup();
       ended.fire('stopped');
     },
     onEnded: ended.on,

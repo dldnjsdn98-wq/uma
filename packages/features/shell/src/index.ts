@@ -7,7 +7,7 @@ import { onboardingStore } from './onboarding.ts';
 import { krCalibrationStore } from './kr-calibration.ts';
 import { startAutoBackupScheduler } from './auto-backup.ts';
 
-export { Shell } from './Shell.tsx';
+export { Shell, whenSettingsLoaded } from './Shell.tsx';
 export { resolveRoute, menuFeatures, routableFeatures, menuSections } from './nav.ts';
 export { settingsStore, type AppSettings } from './settings.ts';
 export { krCalibrationStore } from './kr-calibration.ts';

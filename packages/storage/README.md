@@ -35,7 +35,7 @@ export const individualsStore = defineStore({
 });
 ```
 
-형식을 바꿀 때: `version`을 올리고 `migrations[새 버전]`을 넣고, 옛 형식 값으로 마이그레이션 테스트를 쓴다(예: `packages/features/_example/src/store.test.ts`). 빠진 단계가 있으면 `defineStore`가 바로 오류를 낸다. 저장된 버전이 앱보다 높으면 `StoreVersionError`.
+형식을 바꿀 때: `version`을 올리고 `migrations[새 버전]`을 넣고, 옛 형식 값으로 마이그레이션 테스트를 쓴다(예: `packages/features/_example/src/store.test.ts`). 빠진 단계가 있으면 `defineStore`가 바로 오류를 낸다. 저장된 버전이 앱보다 높으면 `StoreVersionError`. 버전 확인과 변환은 한 트랜잭션에서 하므로, 탭 여러 개가 동시에 시작해도 마이그레이션은 한 번만 돈다. 변환이 실패하면 아무것도 바뀌지 않는다.
 
 기능 코드는 보통 `@uma/runtime`의 `persisted(def)`/`keyedStore(def)`로 쓴다. 직접 쓸 때:
 

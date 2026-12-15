@@ -130,3 +130,81 @@ describe('defineStore', () => {
     expect(migrateValue(def, 1, 2)).toBe(10);
   });
 });
+
+describe('여러 탭이 동시에 시작할 때', () => {
+  const counted = () => {
+    let runs = 0;
+    const def = defineStore({
+      name: 'sample.profile',
+      version: 2,
+      schema: z.object({ displayName: z.string(), tags: z.array(z.string()) }),
+      defaults: () => ({ displayName: '', tags: [] }),
+      migrations: {
+        2: (prev) => {
+          runs++;
+          const p = prev as { name: string };
+          return { displayName: p.name, tags: [] };
+        },
+      },
+    });
+    return { def, runs: () => runs };
+  };
+
+  it('같은 DB를 연 두 탭이 함께 올려도 마이그레이션은 한 번만 돈다(IndexedDB)', async () => {
+    const name = `test-tabs-${Math.random()}`;
+    const seed = createStorage(await createIdbBackend(name));
+    await seed.register([v1]);
+    await seed.single(v1).set({ name: '스페셜 위크' });
+
+    const { def, runs } = counted();
+    const tabA = createStorage(await createIdbBackend(name));
+    const tabB = createStorage(await createIdbBackend(name));
+    await Promise.all([tabA.register([def]), tabB.register([def])]);
+    expect(runs()).toBe(1);
+    expect(await tabB.single(def).get()).toEqual({ displayName: '스페셜 위크', tags: [] });
+  });
+
+  it('읽은 뒤 다른 탭이 더 높은 버전으로 올렸으면 쓰지 않고 거부한다', async () => {
+    const backend = createMemoryBackend();
+    const seed = createStorage(backend);
+    await seed.register([v1]);
+    await seed.single(v1).set({ name: '스페셜 위크' });
+    // getVersion은 1을 읽었지만, migrate 직전에 다른(새 버전) 탭이 v3으로 올렸다
+    const stale: StorageBackend = {
+      ...backend,
+      async getVersion(store) {
+        const v = await backend.getVersion(store);
+        await backend.setVersion(store, 3);
+        return v;
+      },
+    };
+    const { def, runs } = counted();
+    await expect(createStorage(stale).register([def])).rejects.toBeInstanceOf(StoreVersionError);
+    expect(runs()).toBe(0);
+    expect(await backend.getVersion('sample.profile')).toBe(3);
+  });
+
+  it('변환이 실패하면 아무것도 바뀌지 않는다(IndexedDB)', async () => {
+    const backend = await createIdbBackend(`test-fail-${Math.random()}`);
+    const seed = createStorage(backend);
+    await seed.register([notes]);
+    await seed.keyed(notes).put('a', { text: '하나' });
+    await seed.keyed(notes).put('b', { text: '둘' });
+    // a는 키를 바꿔(원래 항목 삭제) 넘기고, b에서 실패한다 → a 삭제도 되돌려야 한다
+    const r = backend.migrate(
+      'sample.notes',
+      ([k, v]) => {
+        if (k === 'b') throw new Error('변환 실패');
+        return [`${k}2`, v];
+      },
+      2,
+      1,
+    );
+    await expect(r).rejects.toThrow('변환 실패');
+    expect(await backend.getVersion('sample.notes')).toBe(1);
+    expect(await backend.entries('sample.notes')).toEqual([
+      ['a', { text: '하나' }],
+      ['b', { text: '둘' }],
+    ]);
+  });
+});

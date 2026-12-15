@@ -129,7 +129,12 @@ export default function FuturePage({ subpath }: FeaturePageProps) {
             )}
             {tab === 'odds' && <OddsTab data={data} />}
             {tab === 'events' && (
-              <EventsTab data={data} view={view.value} plan={plan.value.value} />
+              <EventsTab
+                data={data}
+                view={view.value}
+                plan={plan.value.value}
+                overrides={overrides.value}
+              />
             )}
             {tab === 'scenarios' && (
               <ScenarioTab

@@ -87,6 +87,15 @@ export function fixGradeSymbol(s: string): string {
     .replace(/([가-힣])\s*[xX×]\s*$/, '$1×');
 }
 
+/**
+ * 이름 대조 후보: 원문 먼저, 끝 기호 보정본은 다르면 그다음(리뷰 8: 트릭(앞)·트릭(뒤)·플랜 X·액셀X 같은 실제 이름이
+ * 보정으로 깨졌다). 스킬·인자 이름을 사전과 대조하는 곳이 이 순서로 정확 일치를 찾는다(T04 인자 인식도 같은 규칙)
+ */
+export function gradeSymbolCandidates(raw: string): string[] {
+  const fixed = fixGradeSymbol(raw);
+  return fixed === raw ? [raw] : [raw, fixed];
+}
+
 /** 두 키의 비슷함 0~1. 한쪽이 다른 쪽에 들어 있으면(잘린 제목) 0.85 */
 export function similarity(a: string, b: string): number {
   if (!a || !b) return 0;
@@ -136,9 +145,10 @@ export function parseTrainingDate(
   const m = month ? Number(month[1]) : NaN;
   if (m >= 1 && m <= 12)
     return { year, month: m, half, turn: (year - 1) * 24 + (m - 1) * 2 + half + 1 };
-  // 월을 잘못 읽음(예: 11월 → 14월): 직전 턴 바로 다음의 같은 전반·후반 턴으로 본다(같은 해 안에서만)
+  // 월을 잘못 읽음(예: 11월 → 14월): 전반·후반이 직전 턴과 같으면 같은 화면을 다시 읽은 것으로 보고 같은 턴,
+  // 다르면 바로 다음 턴(같은 해 안에서만). 리뷰 10: 예전에는 같은 반기면 2턴 앞으로 뛰었다
   if (prevTurn == null) return null;
-  const next = prevTurn + ((prevTurn + 1 - 1) % 2 === half ? 1 : 2);
+  const next = (prevTurn - 1) % 2 === half ? prevTurn : prevTurn + 1;
   if (Math.floor((next - 1) / 24) !== yi) return null;
   const mo = Math.floor(((next - 1) % 24) / 2) + 1;
   return { year, month: mo, half, turn: next };

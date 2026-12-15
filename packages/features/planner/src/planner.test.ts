@@ -27,8 +27,16 @@ vi.mock('@uma/workers/planner', () => ({
 
 const { default: planner } = await import('./index.ts');
 const { history, plannerState, setDraft } = await import('./actions.ts');
-const { search, preview, startSearch, watchSignature, showAlternative } =
-  await import('./search.ts');
+const {
+  search,
+  preview,
+  startSearch,
+  watchSignature,
+  showAlternative,
+  cancelSearch,
+  abandonSearch,
+  workerInput,
+} = await import('./search.ts');
 const { buildRequest, targetSkills, autoOutput } = await import('./model.ts');
 const { fillDraft } = await import('@uma/domain/lineage');
 
@@ -145,6 +153,70 @@ describe('자동 설계와 되돌리기 이력(완료 기준 2)', () => {
     resolveSearch(outcome([alt(150, '100501')], 'done'));
     await done;
     expect(history.size()).toBe(0);
+  });
+});
+
+describe('화면을 떠나거나 입력이 바뀐 뒤 끝난 탐색', () => {
+  const start = (request: PlannerRequest) =>
+    startSearch(
+      { catalog: { cards: [] }, affinityFile: { items: [] }, version: 'v' } as never,
+      request,
+      {
+        mode: 'precise',
+        budgetMs: 1000,
+        worker: { version: 'v', data: () => ({ cards: [], affinity: { items: [] } }) },
+      },
+    );
+  it('화면을 떠나면 탐색을 멈추고 결과를 저장 초안에 반영하지 않는다', async () => {
+    await setDraft(fillDraft([], 'middle'));
+    history.clear();
+    const request = { runnerId: '100101', output: 'middle' } as PlannerRequest;
+    const unwatch = watchSignature(() => JSON.stringify(request));
+    const done = start(request);
+    progress.at(-1)!(outcome([alt(160, '100801')], 'improved'));
+    unwatch();
+    abandonSearch();
+    resolveSearch(outcome([alt(160, '100801')], 'done'));
+    await done;
+    await new Promise((r) => setTimeout(r, 20));
+    expect(search.value).toBeNull();
+    expect(preview.value).toBeNull();
+    expect(history.size()).toBe(0);
+    expect(plannerState.value.value.draft.find((n) => n.index === 1)?.cardId).toBe('');
+  });
+  it('해제한 뒤 끝난 탐색은 버린다', async () => {
+    history.clear();
+    const request = { runnerId: '100101', output: 'middle' } as PlannerRequest;
+    const unwatch = watchSignature(() => JSON.stringify(request));
+    const done = start(request);
+    unwatch();
+    resolveSearch(outcome([alt(170, '100901')], 'done'));
+    await done;
+    expect(search.value?.end).toBe('changed');
+    expect(history.size()).toBe(0);
+  });
+  it('취소 직전에 입력이 바뀌었으면 마지막 결과를 반영하지 않는다', async () => {
+    history.clear();
+    const request = { runnerId: '100101', output: 'middle' } as PlannerRequest;
+    let sig = JSON.stringify(request);
+    watchSignature(() => sig);
+    const done = start(request);
+    progress.at(-1)!(outcome([alt(180, '101001')], 'improved'));
+    sig = 'changed';
+    cancelSearch();
+    await done;
+    expect(search.value?.end).toBe('changed');
+    expect(history.size()).toBe(0);
+  });
+});
+
+describe('Worker 데이터 버전', () => {
+  it('카드 수와 마지막 id가 같아도 구성이 다르면 버전이 바뀐다', () => {
+    const c = (id: string) => ({ id, characterId: id.slice(0, 4), aptitudes: {} as never });
+    const a = workerInput([c('100101'), c('100201'), c('100301')], 'v');
+    const b = workerInput([c('100101'), c('100401'), c('100301')], 'v');
+    expect(a.version).not.toBe(b.version);
+    expect(workerInput([c('100101'), c('100201'), c('100301')], 'v').version).toBe(a.version);
   });
 });
 
