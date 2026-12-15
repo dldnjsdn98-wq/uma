@@ -139,13 +139,7 @@ export function activate(state: GoalState, id: string): GoalState {
  */
 export function applySetActive(
   state: GoalState,
-  input: {
-    race: GoalTarget;
-    pace?: GoalPace;
-    name?: string;
-    required?: readonly string[];
-    runnerCardId?: string;
-  },
+  input: { race: GoalTarget; pace?: GoalPace; name?: string; required?: readonly string[] },
   defaults: { name: string; pace: GoalPace },
   now: string,
 ): GoalState {
@@ -153,37 +147,27 @@ export function applySetActive(
   const hit = findMatchingGoal(state, input.race, input.pace);
   if (hit) {
     const add = (input.required ?? []).filter((id) => !hit.adjustments.required.includes(id));
-    // 주자는 기존 목표에 주자가 비어 있을 때만 채운다(사용자가 고른 주자를 덮지 않는다)
-    const runner = input.runnerCardId && !hit.runnerCardId ? input.runnerCardId : null;
-    const next =
-      add.length || runner
-        ? updateGoal(
-            state,
-            hit.id,
-            (g) => ({
-              ...g,
-              runnerCardId: runner ?? g.runnerCardId,
-              adjustments: {
-                ...g.adjustments,
-                required: [...g.adjustments.required, ...add],
-                excluded: g.adjustments.excluded.filter((id) => !add.includes(id)),
-              },
-            }),
-            now,
-          )
-        : state;
+    const next = add.length
+      ? updateGoal(
+          state,
+          hit.id,
+          (g) => ({
+            ...g,
+            adjustments: {
+              ...g.adjustments,
+              required: [...g.adjustments.required, ...add],
+              excluded: g.adjustments.excluded.filter((id) => !add.includes(id)),
+            },
+          }),
+          now,
+        )
+      : state;
     return activate(next, hit.id);
   }
   return addGoal(
     state,
     createGoal(
-      {
-        name: input.name ?? defaults.name,
-        target: input.race,
-        pace,
-        required: input.required,
-        runnerCardId: input.runnerCardId ?? null,
-      },
+      { name: input.name ?? defaults.name, target: input.race, pace, required: input.required },
       now,
     ),
   );

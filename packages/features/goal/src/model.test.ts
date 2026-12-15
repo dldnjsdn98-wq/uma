@@ -103,26 +103,6 @@ describe('goal.setActive({ race })', () => {
     s = applySetActive(s, { race: cm('cm40'), pace: '4' }, defaults, T);
     expect(s.goals.map((g) => g.pace)).toEqual(['2', '4']);
   });
-
-  it('runnerCardId(주자 한정 공략): 새 목표면 주자로 넣는다', () => {
-    const s = applySetActive(empty(), { race: cm('cm40'), runnerCardId: '100101' }, defaults, T);
-    expect(s.goals[0]!.runnerCardId).toBe('100101');
-  });
-
-  it('runnerCardId: 기존 목표는 주자가 비어 있을 때만 채우고, 고른 주자는 덮지 않는다', () => {
-    let s = applySetActive(empty(), { race: cm('cm40') }, defaults, T);
-    s = applySetActive(s, { race: cm('cm40'), runnerCardId: '100101' }, defaults, T);
-    expect(s.goals).toHaveLength(1);
-    expect(s.goals[0]!.runnerCardId).toBe('100101');
-    s = applySetActive(s, { race: cm('cm40'), runnerCardId: '100201' }, defaults, T);
-    expect(s.goals[0]!.runnerCardId).toBe('100101');
-  });
-
-  it('runnerCardId가 없으면(예전 보내는 쪽) 주자는 그대로', () => {
-    let s = applySetActive(empty(), { race: cm('cm40'), runnerCardId: '100101' }, defaults, T);
-    s = applySetActive(s, { race: cm('cm40') }, defaults, T);
-    expect(s.goals[0]!.runnerCardId).toBe('100101');
-  });
 });
 
 describe('스킬 조정·균형 규칙', () => {
