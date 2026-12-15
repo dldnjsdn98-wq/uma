@@ -14,7 +14,9 @@ let stateCb:
   | ((s: { permitted: boolean; shown: boolean; expanded: boolean; clickThrough: boolean }) => void)
   | null = null;
 
-function fakeBridge(over: { started?: boolean; overlayPermitted?: boolean } = {}) {
+function fakeBridge(
+  over: { started?: boolean; overlayPermitted?: boolean; bubbleShown?: boolean } = {},
+) {
   let ended: ((r: 'stopped' | 'ended' | 'error') => void) | null = null;
   const bridge = {
     appVersion: '1.2.3',
@@ -44,7 +46,12 @@ function fakeBridge(over: { started?: boolean; overlayPermitted?: boolean } = {}
       }),
     },
     overlay: {
-      state: vi.fn(),
+      state: vi.fn(async () => ({
+        permitted: true,
+        shown: over.bubbleShown ?? false,
+        expanded: false,
+        clickThrough: false,
+      })),
       requestPermission: vi.fn(),
       show: vi.fn(async () => over.overlayPermitted ?? true),
       hide: vi.fn(async () => {}),
@@ -237,6 +244,15 @@ describe('overlay(Platform.overlay, 버블 + 패널)', () => {
       { open: true, clickThrough: true },
       { open: false, clickThrough: true },
     ]);
+  });
+});
+
+describe('overlay.onState 첫 상태', () => {
+  it('구독하자마자 지금 상태를 한 번 알린다(폰 준비에서 먼저 띄운 버블)', async () => {
+    const p = createAndroidPlatform(fakeBridge({ bubbleShown: true }));
+    const seen: unknown[] = [];
+    p.overlay!.onState((s) => seen.push(s));
+    await vi.waitFor(() => expect(seen).toEqual([{ open: true, clickThrough: false }]));
   });
 });
 

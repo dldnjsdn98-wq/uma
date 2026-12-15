@@ -90,8 +90,24 @@ function androidOverlay(bridge: AndroidBridge): PlatformOverlay {
     },
     close: () => bridge.overlay.hide(),
     setClickThrough: (on) => bridge.overlay.setClickThrough(on),
-    onState: (cb) =>
-      bridge.overlay.onState((s) => cb({ open: s.shown, clickThrough: s.clickThrough })),
+    // 구독하자마자 지금 상태를 한 번 알린다(데스크톱과 같게): 폰 준비 화면에서 먼저 띄운 버블도 육성 도우미가 안다.
+    // 늦게 온 첫 상태가 이미 받은 변화를 덮지 않게, 변화가 먼저 오면 첫 상태는 버린다
+    onState: (cb) => {
+      let changed = false;
+      const off = bridge.overlay.onState((s) => {
+        changed = true;
+        cb({ open: s.shown, clickThrough: s.clickThrough });
+      });
+      void Promise.resolve()
+        .then(() => bridge.overlay.state())
+        .then(
+          (s) => {
+            if (!changed && s) cb({ open: s.shown, clickThrough: s.clickThrough });
+          },
+          () => undefined,
+        );
+      return off;
+    },
     publish(page, data) {
       latest.set(page, data);
       send(page, data);
