@@ -6,7 +6,7 @@
  */
 import { z } from 'zod';
 import { defineStore } from '@uma/storage';
-import type { MyEvent, TrainingEntry } from '@uma/domain/training';
+import { MY_EVENT_LIMITS, type MyEvent, type TrainingEntry } from '@uma/domain/training';
 
 /** 기록 하나(형식 검사는 느슨하게: 순번·key·시각·종류만 확인하고 나머지는 상태 계산이 다룬다) */
 const entrySchema = z
@@ -62,7 +62,10 @@ export const settingsStore = defineStore<TrainingSettings>({
 });
 
 const myEventChoiceSchema = z
-  .object({ label: z.string().max(120), result: z.string().max(400).nullable() })
+  .object({
+    label: z.string().max(MY_EVENT_LIMITS.label),
+    result: z.string().max(MY_EVENT_LIMITS.result).nullable(),
+  })
   .strict();
 
 /**
@@ -72,8 +75,8 @@ const myEventChoiceSchema = z
 export const myEventSchema = z
   .object({
     id: z.string().min(1).max(60),
-    title: z.string().min(1).max(120),
-    choices: z.array(myEventChoiceSchema).max(8),
+    title: z.string().min(1).max(MY_EVENT_LIMITS.title),
+    choices: z.array(myEventChoiceSchema).max(MY_EVENT_LIMITS.choices),
     scenarioId: z.string().max(40).nullable(),
     owner: z
       .object({
@@ -83,7 +86,7 @@ export const myEventSchema = z
       .strict(),
     trainee: z.string().max(40).nullable(),
     picked: z.number().int().min(0).max(7).nullable(),
-    memo: z.string().max(500),
+    memo: z.string().max(MY_EVENT_LIMITS.memo),
     savedAt: z.string(),
     updatedAt: z.string(),
   })

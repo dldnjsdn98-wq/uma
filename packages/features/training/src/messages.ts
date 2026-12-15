@@ -148,6 +148,8 @@ export const m = {
     list: '내 이벤트 기록',
     save: '저장',
     saveThis: '이 이벤트 저장',
+    saveFailed: '저장하지 못했어요',
+    notThis: '다른 이벤트',
     saveTitle: '이벤트 저장',
     editTitle: '이벤트 고치기',
     edit: '고치기',
