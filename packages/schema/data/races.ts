@@ -1,0 +1,48 @@
+import { z } from 'zod';
+import { FileMeta, NumericId } from './common';
+
+/** 레이스 등급 */
+export const RaceGrade = z.enum(['G1', 'G2', 'G3', 'OP', 'Pre-OP']);
+export type RaceGrade = z.infer<typeof RaceGrade>;
+
+/** 육성 일정의 한 칸: year 1=주니어, 2=클래식, 3=시니어 / half 1=전반, 2=후반 */
+export const RaceSlot = z
+  .object({
+    year: z.number().int().min(1).max(3),
+    month: z.number().int().min(1).max(12),
+    half: z.number().int().min(1).max(2),
+  })
+  .strict();
+export type RaceSlot = z.infer<typeof RaceSlot>;
+
+/** races.json 항목(T06 목표 레이스 고르기). 코스 형상은 courses/{courseKey}.json */
+export const Race = z
+  .object({
+    id: NumericId,
+    nameKo: z.string().min(1),
+    nameJa: z.string().min(1),
+    grade: RaceGrade,
+    trackId: NumericId,
+    courseKey: NumericId,
+    terrain: z.enum(['turf', 'dirt']),
+    /** 미터 */
+    distance: z.number().int().positive(),
+    direction: z.enum(['right', 'left', 'straight']),
+    /** 육성 일정에 나오는 칸. 비어 있으면 일정 밖 변형(구판·시나리오·스토리용) */
+    schedule: z.array(RaceSlot),
+  })
+  .strict();
+export type Race = z.infer<typeof Race>;
+
+export const RacesFile = z
+  .object({ schemaVersion: z.literal(1), meta: FileMeta, items: z.array(Race) })
+  .strict()
+  .superRefine((file, ctx) => {
+    const seen = new Set<string>();
+    file.items.forEach((r, i) => {
+      if (seen.has(r.id))
+        ctx.addIssue({ code: 'custom', path: ['items', i, 'id'], message: `중복 id ${r.id}` });
+      seen.add(r.id);
+    });
+  });
+export type RacesFile = z.infer<typeof RacesFile>;

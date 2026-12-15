@@ -20,9 +20,9 @@ export interface DataSourceGroup {
 export const DATA_SOURCES: readonly DataSourceGroup[] = [
   {
     name: 'GameTora',
-    use: '한국어 명칭·출시일, 스킬·인자, 상성, 코스, 챔피언스 미팅 일정',
+    use: '한국어 명칭·출시일, 스킬·인자, 상성, 코스·레이스 목록, 챔피언스 미팅 일정',
     url: 'https://gametora.com/ko/umamusume',
-    checkedAt: '2026-10-28',
+    checkedAt: '2026-12-15',
     match: /gametora/i,
   },
   {

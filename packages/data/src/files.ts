@@ -26,6 +26,8 @@ export const DATA_FILES = {
   scenarioGimmicks: { path: 'guides/scenario-gimmicks.json', schema: S.ScenarioGimmicksFile },
   marginsIndex: { path: 'margins/index.json', schema: S.MarginsIndex },
   coursesIndex: { path: 'courses/index.json', schema: S.CoursesIndex },
+  /** 레이스 목록(T06 목표 레이스 고르기) */
+  races: { path: 'races.json', schema: S.RacesFile },
   krJpOffset: { path: 'kr-jp-offset.json', schema: S.KrJpOffsetModel },
   limitBreak: { path: 'limit-break.json', schema: S.LimitBreakFile },
   scenarios: { path: 'scenarios.json', schema: S.ScenariosFile },

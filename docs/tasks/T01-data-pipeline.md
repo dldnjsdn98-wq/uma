@@ -95,6 +95,13 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 ## 결정 기록
 
+### 후속(2026-12-15): 레이스 목록 `races.json`(T06 요청, 계약 변경(추가) 총괄 승인)
+
+- **출처**: GameTora 공개 데이터 `races`(331건, 한국어 이름 모두 있음)와 `race_instances`(육성 일정). 이름 사전처럼 난독화된 파일은 쓰지 않는다. `collect races`가 필요한 필드만 `sources/races.json`에 저장한다.
+- **스키마**: `RacesFile`·`Race`·`RaceGrade`·`RaceSlot`, 로더 키 `races`. 코드 변환은 등급 100/200/300/400/700 → G1/G2/G3/OP/Pre-OP, 주로 1/2 → turf/dirt, 방향 1/2/4 → right/left/straight이다. 일정 year 1~3은 주니어·클래식·시니어다.
+- **check:data 규칙**: 없는 코스(courseKey), 코스와 다른 경기장이나 거리, 중복 id, 알 수 없는 코드, 없는 레이스의 일정이 있으면 빌드가 실패한다. 331건 모두 기존 코스와 연결되고 거리도 맞는다.
+- **확인 필요**: 출처에 한국 서버 출시 여부가 없다. GameTora의 'pre_nar'(26건), 기타 did_not_exist(6건), 영어판 미출시(13건), 순회 개최(JBC 3건, 대체 코스 없음) 표시는 `meta.notes`에 남겼다. 같은 이름의 변형(구판·시나리오용)은 `schedule`이 비어 있다.
+
 ### 후속(2026-12-15): 서포트 이벤트 스킬 보충(T07 보고)
 
 - **문제**: `supports.json`의 `hintSkills`·`eventSkills`는 일본 DB `skills.json`의 hint/event 출처만 뒤집어 만들어, 새 카드(4.5주년 30264~30266, R 10132~10134)와 일부 기존 카드(30180·30221·30252·30258 등)에서 이벤트로 얻는 스킬이 빠졌다(30266은 0개).
