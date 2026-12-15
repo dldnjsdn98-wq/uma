@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { LimitBreakSpec, ScreenProfile } from '@uma/schema/capture';
+import type { LimitBreakSpec, NormRect, ScreenProfile } from '@uma/schema/capture';
 import type { RgbaImage } from './image.ts';
 import { classifyScreen, detectGameArea, normRect, regionStats, selectProfile } from './screen.ts';
 import { limitBreakFromMarks, readLimitBreak, readLimitBreakNear } from './limit-break.ts';
@@ -359,7 +359,16 @@ describe('createFrameAnalyzer', () => {
           {
             x: img.width / 2,
             y: img.height / 2,
-            hits: [{ id: 'x', count: 9, ratio: 0.5, x: img.width / 2, y: img.height / 2 }],
+            hits: [
+              {
+                id: 'x',
+                count: 9,
+                ratio: 0.5,
+                x: img.width / 2,
+                y: img.height / 2,
+                box: { x: 0, y: 0, width: img.width, height: img.height },
+              },
+            ],
           },
         ],
         scale: 1,
@@ -390,6 +399,8 @@ describe('createFrameAnalyzer', () => {
     expect(Math.abs(f2.scroll!.dy - 60)).toBeLessThanOrEqual(2);
     const g = await a.match(f2.id, { x: 0, y: 100, width: 200, height: 100 }, 'cards');
     expect([g[0]!.x, g[0]!.y]).toEqual([100, 150]);
+    // 카드 사각형도 확대한 조각 좌표가 아니라 프레임 좌표
+    expect(g[0]!.hits[0]!.box).toEqual({ x: 0, y: 100, width: 200, height: 100 });
     const thumb = await a.crop(f2.id, { x: 0, y: 0, width: 200, height: 100 }, 50);
     expect([thumb.width, thumb.height]).toEqual([50, 25]);
     await a.ingest(frame(120), { profiles: [profile] });
@@ -400,6 +411,30 @@ describe('createFrameAnalyzer', () => {
     a.reset();
     const f5 = await a.ingest(frame(0), { profiles: [profile] });
     expect(f5.scroll).toBeNull();
+  });
+
+  it('흐름 하나를 초기화해도 다른 흐름의 고정 영역(보정값)은 남는다', async () => {
+    const a = createFrameAnalyzer({ matcher, templates: async () => [] });
+    // 위 40줄은 회색(게임 밖), 그 아래 영역 맨 위에 초록 머리 띠: 외부 후보 영역만 판정된다
+    const img = () => {
+      const f = canvas(200, 440, [128, 128, 128]);
+      fill(f, 0, 40, 200, 20, [110, 190, 70]);
+      return f;
+    };
+    const cand: NormRect[] = [[0, 40 / 440, 1, 400 / 440]];
+    for (const stream of ['import', 'training']) {
+      const f = await a.ingest(img(), { profiles: [profile], areaCandidates: cand, stream });
+      expect(f.areaFrom).toBe('candidate');
+    }
+    a.reset({ stream: 'import' });
+    // 후보 없이 넣어도 육성 흐름은 고정해 둔 영역을 쓴다
+    expect((await a.ingest(img(), { profiles: [profile], stream: 'training' })).areaFrom).toBe(
+      'locked',
+    );
+    // 초기화한 흐름은 고정이 풀렸다
+    expect((await a.ingest(img(), { profiles: [profile], stream: 'import' })).areaFrom).not.toBe(
+      'locked',
+    );
   });
 
   it('흐름(stream)마다 스크롤 기준·프레임 보관·초기화를 따로 둔다', async () => {

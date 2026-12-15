@@ -218,6 +218,45 @@ export const PICKUP_EVENT_PREFIX = 'pickup-';
 export const activeOrUpcoming = (b: PlanBanner, base: string): boolean =>
   b.start >= base || (b.end !== null && b.end >= base);
 
+/** 고치기 전 원래 값을 보려고 대상의 고치기 오버라이드만 뺀다 */
+const withoutEdit = (overrides: readonly FutureOverride[], target: string) =>
+  overrides.filter(
+    (o) => !((o.kind === 'editIncome' || o.kind === 'editBanner') && o.target === target),
+  );
+
+/** 고치기 전 픽업(데이터 값 + 일정 보정). 없으면 null */
+export function originalBanner(
+  data: FutureData,
+  overrides: readonly FutureOverride[],
+  resolve: DateResolver,
+  id: string,
+): PlanBanner | null {
+  return planBanners(data, withoutEdit(overrides, id), resolve).find((b) => b.id === id) ?? null;
+}
+
+/** 고치기 전 수입 항목의 날짜·보상(지금 랭크·구매 일정 기준). 날짜가 없으면 null */
+export function originalIncome(
+  data: FutureData,
+  overrides: readonly FutureOverride[],
+  plan: FuturePlan,
+  today: string,
+  id: string,
+  resolve: DateResolver = dateResolver(data),
+): { date: string; reward: Resources } | null {
+  const income = incomeWithOverrides(data, withoutEdit(overrides, id));
+  const item = income.items.find((i) => i.id === id);
+  if (!item) return null;
+  const { date } = resolve(item.dates);
+  if (!date) return null;
+  const hit = expandIncome(
+    { ...income, items: [item], rules: [] },
+    incomeState(plan, today),
+    { from: addDays(date, -1), to: date },
+    resolve,
+  ).find((e) => e.sourceId === id);
+  return hit ? { date, reward: hit.reward } : null;
+}
+
 /** 계산 기대값 모드: 말 1장, 서포트 풀돌(5장) 기대 횟수 × 1회 비용 */
 export function expectedJewels(
   p: FuturePlan,
