@@ -111,6 +111,8 @@ const LOW_SCORE = 0.5;
 const NAME_SAME = 10;
 /** 상세 화면 그림 칸 서명이 이만큼 안쪽이면 같은 화면으로 보고 건너뛴다 */
 const DETAIL_SAME = 8;
+/** 카드를 못 정한 상세 그림을 다시 보는 최대 횟수 */
+const DETAIL_TRIES = 3;
 /** 목록 그림 서명 평균 차이가 이보다 크면 '바뀜'(카드가 다른 카드로 바뀐 정도, JPEG 잡음은 2~3) */
 const LIST_CHANGED = 12;
 
@@ -238,20 +240,6 @@ export async function alignRowsToBottomEdge(
       }
       const top = Math.max(...scores);
       if (top > 0 && top >= median(scores) * 1.3) best = scores.indexOf(top) - R;
-      console.log(
-        'EDGE',
-        row.map((i) => Math.round(arts[i]!.y)).join(','),
-        'base',
-        Math.round(base),
-        'gap',
-        gap,
-        'th',
-        Math.round(th),
-        'best',
-        best,
-        'e1',
-        Array.from({ length: 2 * R + 1 }, (_, j) => Math.round(edge(base + th + j - R))).join(','),
-      );
     }
     for (const i of row) arts[i]!.y = base + best;
   }
@@ -371,6 +359,9 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
   let lastName: { sig: Uint8Array; orbTop: string; match: NameMatch | null } | null = null;
   /** 마지막으로 처리한 상세 화면의 그림 칸 서명 */
   let lastDetailSig: Uint8Array | null = null;
+  /** 마지막 상세 그림에서 카드를 정했는지, 같은 그림으로 몇 번 보았는지 */
+  let detailDone = false;
+  let detailTries = 0;
   /** 직전 목록 프레임의 목록 그림 서명(스크롤 추정 확인용) */
   let lastListSig: Uint8Array | null = null;
 
@@ -482,7 +473,10 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
     const mask = occludedCells(art, info.occlusions);
     const diff = lastDetailSig ? maskedMaxDiff(sig, lastDetailSig, mask) : Infinity;
     // 같은 카드면(그림 칸 서명이 같으면) 화면이 잠깐 바뀌었다 돌아와도(넘김·오버레이 깜박임) 다시 하지 않는다
-    if (diff <= DETAIL_SAME) return [];
+    // 실패한 화면(카드를 못 정함)도 같은 그림으로 최대 DETAIL_TRIES번까지는 다시 본다(전환 중 프레임·글자 흐림)
+    if (diff <= DETAIL_SAME && (detailDone || detailTries >= DETAIL_TRIES)) return [];
+    if (diff > DETAIL_SAME) detailTries = 0;
+    detailTries++;
     lastDetailSig = sig;
     const t0 = Date.now();
     const groups = await ctx.analyzer.match(info.id, art, 'supports');
@@ -503,6 +497,7 @@ export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecogni
         text?.id ?? (text?.character.length ? `char${text.character.length}` : '-')
       } score=${text ? text.score.toFixed(2) : '-'} pick=${decided?.id ?? '-'} src=${decided?.source ?? '-'} ms=${t1 - t0}/${Date.now() - t1} sigdiff=${Number.isFinite(diff) ? diff : '-'} masked=${mask.filter(Boolean).length}`,
     );
+    detailDone = !!decided;
     if (!decided) return [];
     const c = byId.get(decided.id);
     const cand =
