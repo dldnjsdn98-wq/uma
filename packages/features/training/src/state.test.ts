@@ -170,10 +170,24 @@ describe('세션 기록', () => {
     ]);
   });
 
-  it('백업에 세션이 들어가고 되살아난다(획득 체크·부모 인자 연결 포함, TRN-09)', async () => {
+  it('백업에 세션이 들어가고 되살아난다(획득 체크·부모 인자 연결·내 이벤트 기록 포함, TRN-09·10)', async () => {
     const id = S.activeId.value!;
     S.setAcquired('200012', true);
     S.linkParent(0, 'ind-e2e');
+    const now = new Date().toISOString();
+    const mine = {
+      id: 'my-backup',
+      title: '백업 왕복 확인용 기록',
+      choices: [{ label: '가자', result: '스피드 +10' }],
+      scenarioId: null,
+      owner: { kind: 'unknown' as const, id: null },
+      trainee: null,
+      picked: 0,
+      memo: '',
+      savedAt: now,
+      updatedAt: now,
+    };
+    await S.saveMyEvent(mine);
     await S.persistNow();
     const slices = [feature.backup!];
     const { blob } = await exportBackup(slices, { only: ['training'] });
@@ -186,6 +200,16 @@ describe('세션 기록', () => {
     await S.openSession(id);
     expect(S.state.value.acquired['200012']).toEqual({ acquired: true, manual: true });
     expect(S.state.value.parentLinks).toEqual(['ind-e2e', null]);
+    // 내 이벤트 기록: 지운 뒤 가져오면 돌아온다
+    await S.deleteMyEvent('my-backup');
+    expect(S.myEvents.value.find((e) => e.id === 'my-backup')).toBeUndefined();
+    await importBackup(slices, new File([blob], 'b.zip'), { only: ['training'] });
+    await S.loadMyEvents();
+    expect(S.myEvents.value.find((e) => e.id === 'my-backup')).toEqual({
+      ...mine,
+      updatedAt: expect.any(String),
+    });
+    await S.deleteMyEvent('my-backup'); // 뒤 테스트에 남기지 않는다
   });
 
   it('삭제', async () => {
