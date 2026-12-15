@@ -219,7 +219,7 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
         if (a.kind === 'other' && b.kind === 'other' && !a.profile && b.profile) return b;
         return a;
       };
-      const sizeKey = `${pixels.width}x${pixels.height}`;
+      const sizeKey = `${stream}|${pixels.width}x${pixels.height}`;
       let pick: Pick | null = null;
       if (opts.manualArea) {
         pick = tryArea(
@@ -269,7 +269,7 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
       // 위치 보정(기준 띠): 한 번 맞춘 값은 같은 소스(같은 영역 크기·프로필·화면 종류) 동안 재사용
       let layout = pick!.layout;
       if (layout?.landmarks?.length) {
-        const key = `${area.width}x${area.height}|${profile?.id}|${kind}|${profile?.screens.indexOf(layout)}`;
+        const key = `${stream}|${area.width}x${area.height}|${profile?.id}|${kind}|${profile?.screens.indexOf(layout)}`;
         let cal = calibration.get(key);
         if (cal === undefined) {
           cal = calibrateLayout(pixels, area, layout);
@@ -331,7 +331,22 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
       return res.groups.map((g) => ({
         x: g.x / f + r.x,
         y: g.y / f + r.y,
-        hits: g.hits.map((h) => ({ ...h, x: h.x / f + r.x, y: h.y / f + r.y })),
+        hits: g.hits.map((h) => ({
+          ...h,
+          x: h.x / f + r.x,
+          y: h.y / f + r.y,
+          // 카드 사각형도 프레임 좌표로(확대한 조각 좌표 그대로 두지 않는다)
+          ...(h.box
+            ? {
+                box: {
+                  x: h.box.x / f + r.x,
+                  y: h.box.y / f + r.y,
+                  width: h.box.width / f,
+                  height: h.box.height / f,
+                },
+              }
+            : {}),
+        })),
       }));
     },
     async limitBreaks(id, arts, spec, slack = 0) {
@@ -381,9 +396,16 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
         upscale.clear();
         cardUpscale.clear();
       }
+      // 위치 보정·고정 영역도 흐름마다(키 앞에 흐름 이름): 한 파이프라인이 시작해도 다른 파이프라인의 보정값은 남는다
       if (!o?.keepCalibration) {
-        calibration.clear();
-        lockedArea.clear();
+        if (o?.stream !== undefined) {
+          const pre = `${o.stream}|`;
+          for (const k of [...calibration.keys()]) if (k.startsWith(pre)) calibration.delete(k);
+          for (const k of [...lockedArea.keys()]) if (k.startsWith(pre)) lockedArea.delete(k);
+        } else {
+          calibration.clear();
+          lockedArea.clear();
+        }
       }
     },
   };

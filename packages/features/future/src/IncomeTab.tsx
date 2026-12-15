@@ -16,7 +16,7 @@ import {
   incomeByCategory,
   type IncomeEntry,
 } from '@uma/domain/income';
-import { editIncomeId } from './overrides.ts';
+import { changedFields, editIncomeId } from './overrides.ts';
 import {
   Badge,
   Button,
@@ -35,6 +35,7 @@ import {
   incomeState,
   incomeWithOverrides,
   type FutureData,
+  originalIncome,
 } from './model.ts';
 import { futureOverridesStore, type FutureOverride, type FuturePlan } from './store.ts';
 import { DateField, FieldGrid, NumberField } from './fields.tsx';
@@ -205,6 +206,7 @@ export function IncomeTab({
         <EditIncomeDrawer
           key={editing.value.sourceId + editing.value.date}
           entry={editing.value}
+          original={originalIncome(data, overrides, plan, base, editing.value.sourceId)}
           data={data}
           overrides={overrides}
           onClose={() => (editing.value = null)}
@@ -220,11 +222,14 @@ export function IncomeTab({
  */
 function EditIncomeDrawer({
   entry,
+  original,
   data,
   overrides,
   onClose,
 }: {
   entry: IncomeEntry;
+  /** 고치기 전 날짜·보상. 바뀐 필드만 저장하려고 비교한다 */
+  original: { date: string; reward: Resources } | null;
   data: FutureData;
   overrides: readonly FutureOverride[];
   onClose: () => void;
@@ -250,18 +255,24 @@ function EditIncomeDrawer({
         () => store.put(own.id, { ...own, date: date.value!, reward: reward.value }),
         m.actions.saved,
       );
-    else
-      run(
-        () =>
-          store.put(editIncomeId(entry.sourceId), {
-            id: editIncomeId(entry.sourceId),
-            kind: 'editIncome',
-            target: entry.sourceId,
-            date: date.value!,
-            reward: reward.value,
-          }),
-        m.actions.saved,
-      );
+    else {
+      // 바꾼 필드만 저장한다(보상만 고치면 날짜는 예상일 그대로 데이터·보정을 따른다)
+      const form = { date: date.value, reward: reward.value };
+      const patch = original ? changedFields(original, form) : form;
+      if (!Object.keys(patch).length)
+        run(() => (existing ? store.delete(existing.id) : Promise.resolve()), m.actions.saved);
+      else
+        run(
+          () =>
+            store.put(editIncomeId(entry.sourceId), {
+              id: editIncomeId(entry.sourceId),
+              kind: 'editIncome',
+              target: entry.sourceId,
+              ...patch,
+            }),
+          m.actions.saved,
+        );
+    }
   };
   const hide = () =>
     own

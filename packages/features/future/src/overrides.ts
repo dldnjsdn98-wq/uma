@@ -5,6 +5,17 @@
 import type { FutureData } from './model.ts';
 import type { FutureOverride } from './store.ts';
 
+/**
+ * 원래 값과 달라진 필드만(FUT-02·03 고치기). 바꾸지 않은 필드를 저장하면 예상일이 확정일로 굳고
+ * 데이터 갱신·일정 보정을 따라가지 않으므로, 고치기 오버라이드에는 이 결과만 넣는다.
+ */
+export function changedFields<T extends object>(original: T, form: T): Partial<T> {
+  const out: Partial<T> = {};
+  for (const k of Object.keys(form) as (keyof T)[])
+    if (JSON.stringify(form[k]) !== JSON.stringify(original[k])) out[k] = form[k];
+  return out;
+}
+
 export const editIncomeId = (target: string): string => `edit-income-${target}`;
 export const editBannerId = (target: string): string => `edit-banner-${target}`;
 

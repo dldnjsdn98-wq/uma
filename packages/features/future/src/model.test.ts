@@ -30,6 +30,8 @@ import {
   eventReward,
   incomeBefore,
   planBanners,
+  originalBanner,
+  originalIncome,
   bannerEvents,
   activeOrUpcoming,
   PICKUP_EVENT_PREFIX,
@@ -47,7 +49,7 @@ import {
   type FuturePlanV1,
 } from './store.ts';
 import { csvCell, planCsv } from './csv.ts';
-import { editBannerId, editIncomeId, overrideRows } from './overrides.ts';
+import { changedFields, editBannerId, editIncomeId, overrideRows } from './overrides.ts';
 import { GROUP_LABEL, m } from './messages.ts';
 import { makeKrCalibration } from '@uma/domain/kr-release';
 import { addDays } from '@uma/data/server-date';
@@ -681,5 +683,51 @@ describe('데이터 항목 고치기·되돌리기(FUT-02·03)', () => {
       ['hidden', 'gone-id'],
       ['added', '가'],
     ]);
+  });
+});
+
+describe('고치기는 바꾼 필드만 저장(리뷰 #139)', () => {
+  const R = (jewels: number) => ({ jewels, charTickets: 0, supportTickets: 0, shards: 0 });
+  const resolve = dateResolver(data, null);
+
+  it('changedFields: 같은 값은 빼고 달라진 필드만', () => {
+    expect(
+      changedFields(
+        { start: '2026-12-18', end: null, freePulls: 0, note: '' },
+        { start: '2026-12-18', end: null, freePulls: 0, note: '복각' },
+      ),
+    ).toEqual({ note: '복각' });
+    expect(changedFields({ reward: R(1) }, { reward: R(1) })).toEqual({});
+    expect(changedFields({ reward: R(1) }, { reward: R(2) })).toEqual({ reward: R(2) });
+  });
+
+  it('예상일 픽업에 메모만 고치면 예상 그대로(시작일은 데이터·보정을 따른다)', () => {
+    const b = data.banners.items.find((x) => x.dates.krEstimated && !x.dates.krDate)!;
+    const orig = originalBanner(data, [], resolve, b.id)!;
+    expect(orig.estimated).toBe(true);
+    const patch = changedFields(
+      { start: orig.start, end: orig.end, freePulls: orig.freePulls, note: orig.note ?? '' },
+      { start: orig.start, end: orig.end, freePulls: orig.freePulls, note: '메모' },
+    );
+    expect(patch).toEqual({ note: '메모' });
+    const edits = [{ id: editBannerId(b.id), kind: 'editBanner' as const, target: b.id, ...patch }];
+    const after = planBanners(data, edits, resolve).find((x) => x.id === b.id)!;
+    expect(after).toMatchObject({ start: orig.start, estimated: true, note: '메모' });
+    // 고친 뒤에도 원래 값은 고치기 전 데이터 값
+    expect(originalBanner(data, edits, resolve, b.id)!.note).toBe(orig.note);
+  });
+
+  it('예상일 수입 항목의 보상만 고치면 날짜는 예상 그대로', () => {
+    const item = data.income.items.find(
+      (i) => i.dates.krEstimated && !i.dates.krDate && i.reward.kind === 'fixed',
+    )!;
+    const orig = originalIncome(data, [], sheetPlan, '2026-12-13', item.id, resolve)!;
+    const patch = changedFields(orig, { date: orig.date, reward: R(77) });
+    expect(patch).toEqual({ reward: R(77) });
+    const edited = incomeWithOverrides(data, [
+      { id: editIncomeId(item.id), kind: 'editIncome', target: item.id, ...patch },
+    ]).items.find((i) => i.id === item.id)!;
+    expect(edited.dates).toEqual(item.dates);
+    expect(edited.reward).toEqual({ kind: 'fixed', value: R(77) });
   });
 });
