@@ -49,6 +49,19 @@ export function balanceTargets(
   return out;
 }
 
+/**
+ * 습득 + 추천 스킬 중 실제로 남는 것. 같은 계열 상위를 사면 습득한 하위를 대신하므로
+ * 하위는 빼고 센다(회복량·가속이 이중으로 세어지지 않게).
+ */
+export function effectiveSkillIds(
+  owned: readonly string[],
+  picked: readonly { id: string }[],
+  skills: Pick<BudgetSkills, 'family'>,
+): string[] {
+  const replaced = new Set(picked.flatMap((p) => skills.family(p.id)));
+  return [...owned.filter((id) => !replaced.has(id)), ...picked.map((p) => p.id)];
+}
+
 export interface PlanOptions {
   skills: BudgetSkills;
   profile: BalanceProfile | null;
@@ -77,7 +90,7 @@ export function planBudget(
   const result = optimizeBudget(candidates, points, targets, priority);
   const report =
     profile && result.ok
-      ? evaluateBalance({ skillIds: [...owned, ...result.items.map((c) => c.id)] }, profile)
+      ? evaluateBalance({ skillIds: effectiveSkillIds(owned, result.items, skills) }, profile)
       : null;
   return { candidates, result, report };
 }
