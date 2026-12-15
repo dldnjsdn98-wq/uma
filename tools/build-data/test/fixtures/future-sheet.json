@@ -39,7 +39,7 @@
     },
     "blocks": [
       {
-        "bannerId": "b-40c7c1",
+        "bannerId": "b-2026-12-13-40c7c1",
         "start": "2026-12-13",
         "plan": {
           "pool": "both",
@@ -60,7 +60,7 @@
         }
       },
       {
-        "bannerId": "b-8d2240",
+        "bannerId": "b-2026-12-18-8d2240",
         "start": "2026-12-18",
         "plan": {
           "pool": "support",
@@ -81,7 +81,7 @@
         }
       },
       {
-        "bannerId": "b-a473b8",
+        "bannerId": "b-2026-12-29-a473b8",
         "start": "2026-12-29",
         "plan": {
           "pool": "chara",
@@ -102,7 +102,7 @@
         }
       },
       {
-        "bannerId": "b-856bca",
+        "bannerId": "b-2027-01-08-856bca",
         "start": "2027-01-08",
         "plan": {
           "pool": "chara",
@@ -123,7 +123,7 @@
         }
       },
       {
-        "bannerId": "b-6aeb25",
+        "bannerId": "b-2027-01-18-6aeb25",
         "start": "2027-01-18",
         "plan": {
           "pool": "support",
@@ -144,7 +144,7 @@
         }
       },
       {
-        "bannerId": "b-996d5a",
+        "bannerId": "b-2027-01-29-996d5a",
         "start": "2027-01-29",
         "plan": {
           "pool": "support",
@@ -165,7 +165,7 @@
         }
       },
       {
-        "bannerId": "b-07f768",
+        "bannerId": "b-2027-02-06-07f768",
         "start": "2027-02-06",
         "plan": {
           "pool": "chara",
@@ -186,7 +186,7 @@
         }
       },
       {
-        "bannerId": "b-a28abe",
+        "bannerId": "b-2027-02-17-a28abe",
         "start": "2027-02-17",
         "plan": {
           "pool": "support",
@@ -207,7 +207,7 @@
         }
       },
       {
-        "bannerId": "b-7bdf10",
+        "bannerId": "b-2027-03-01-7bdf10",
         "start": "2027-03-01",
         "plan": {
           "pool": "support",
@@ -228,7 +228,7 @@
         }
       },
       {
-        "bannerId": "b-fc7d61",
+        "bannerId": "b-2027-03-10-fc7d61",
         "start": "2027-03-10",
         "plan": {
           "pool": "chara",
@@ -249,7 +249,7 @@
         }
       },
       {
-        "bannerId": "b-3b7cee",
+        "bannerId": "b-2027-03-19-3b7cee",
         "start": "2027-03-19",
         "plan": {
           "pool": "chara",
@@ -270,7 +270,7 @@
         }
       },
       {
-        "bannerId": "b-702128",
+        "bannerId": "b-2027-04-01-702128",
         "start": "2027-04-01",
         "plan": {
           "pool": "chara",
@@ -291,7 +291,7 @@
         }
       },
       {
-        "bannerId": "b-34d5f4",
+        "bannerId": "b-2027-04-11-34d5f4",
         "start": "2027-04-11",
         "plan": {
           "pool": "chara",
@@ -312,7 +312,7 @@
         }
       },
       {
-        "bannerId": "b-240a08",
+        "bannerId": "b-2027-04-16-240a08",
         "start": "2027-04-16",
         "plan": {
           "pool": "support",
@@ -333,7 +333,7 @@
         }
       },
       {
-        "bannerId": "b-5a2856",
+        "bannerId": "b-2027-04-29-5a2856",
         "start": "2027-04-29",
         "plan": {
           "pool": "chara",
@@ -354,7 +354,7 @@
         }
       },
       {
-        "bannerId": "b-ca539d",
+        "bannerId": "b-2027-05-10-ca539d",
         "start": "2027-05-10",
         "plan": {
           "pool": "chara",
@@ -375,7 +375,7 @@
         }
       },
       {
-        "bannerId": "b-1710cc",
+        "bannerId": "b-2027-05-21-1710cc",
         "start": "2027-05-21",
         "plan": {
           "pool": "chara",
@@ -396,7 +396,7 @@
         }
       },
       {
-        "bannerId": "b-f94bf8",
+        "bannerId": "b-2027-06-05-f94bf8",
         "start": "2027-06-05",
         "plan": {
           "pool": "support",
@@ -417,7 +417,7 @@
         }
       },
       {
-        "bannerId": "b-f13029",
+        "bannerId": "b-2027-06-15-f13029",
         "start": "2027-06-15",
         "plan": {
           "pool": "both",
@@ -438,7 +438,7 @@
         }
       },
       {
-        "bannerId": "b-defe87",
+        "bannerId": "b-2027-06-30-defe87",
         "start": "2027-06-30",
         "plan": {
           "pool": "support",
@@ -459,7 +459,7 @@
         }
       },
       {
-        "bannerId": "b-c4b969",
+        "bannerId": "b-2027-07-08-c4b969",
         "start": "2027-07-08",
         "plan": {
           "pool": "chara",
@@ -480,7 +480,7 @@
         }
       },
       {
-        "bannerId": "b-0df65f",
+        "bannerId": "b-2027-07-19-0df65f",
         "start": "2027-07-19",
         "plan": {
           "pool": "chara",
@@ -501,7 +501,7 @@
         }
       },
       {
-        "bannerId": "b-ff9b2a",
+        "bannerId": "b-2027-07-30-ff9b2a",
         "start": "2027-07-30",
         "plan": {
           "pool": "chara",
@@ -522,7 +522,7 @@
         }
       },
       {
-        "bannerId": "b-3348ff",
+        "bannerId": "b-2027-08-09-3348ff",
         "start": "2027-08-09",
         "plan": {
           "pool": "chara",
@@ -543,7 +543,7 @@
         }
       },
       {
-        "bannerId": "b-de5309",
+        "bannerId": "b-2027-08-19-de5309",
         "start": "2027-08-19",
         "plan": {
           "pool": "chara",
@@ -564,7 +564,7 @@
         }
       },
       {
-        "bannerId": "b-49009b",
+        "bannerId": "b-2027-08-30-49009b",
         "start": "2027-08-30",
         "plan": {
           "pool": "chara",
@@ -585,7 +585,7 @@
         }
       },
       {
-        "bannerId": "b-b14cbf",
+        "bannerId": "b-2027-09-08-b14cbf",
         "start": "2027-09-08",
         "plan": {
           "pool": "chara",
@@ -606,7 +606,7 @@
         }
       },
       {
-        "bannerId": "b-c402f0",
+        "bannerId": "b-2027-09-17-c402f0",
         "start": "2027-09-17",
         "plan": {
           "pool": "chara",
@@ -627,7 +627,7 @@
         }
       },
       {
-        "bannerId": "b-ef9c7c",
+        "bannerId": "b-2027-10-04-ef9c7c",
         "start": "2027-10-04",
         "plan": {
           "pool": "chara",
@@ -648,7 +648,7 @@
         }
       },
       {
-        "bannerId": "b-f04408",
+        "bannerId": "b-2027-10-18-f04408",
         "start": "2027-10-18",
         "plan": {
           "pool": "support",
@@ -669,7 +669,7 @@
         }
       },
       {
-        "bannerId": "b-abd7fb",
+        "bannerId": "b-2027-10-29-abd7fb",
         "start": "2027-10-29",
         "plan": {
           "pool": "support",
@@ -690,7 +690,7 @@
         }
       },
       {
-        "bannerId": "b-b79ee6",
+        "bannerId": "b-2027-11-09-b79ee6",
         "start": "2027-11-09",
         "plan": {
           "pool": "support",

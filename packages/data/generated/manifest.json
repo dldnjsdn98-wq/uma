@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "b4517e1465072a244922bd4b90ae6451408a57dc80e93cf811c6814967652f29",
+  "contentHash": "4041fa85d53d7d5ee4f26131342c3ff1b8954798e528f88bd017d160947fb448",
   "files": [
     {
       "path": "affinity.json",
@@ -5098,8 +5098,8 @@
     },
     {
       "path": "future/banners.json",
-      "bytes": 68872,
-      "sha256": "33acc96f4474439415b8e466e11bb408dcd94f1cebdee2c4cbcc94c30f90827f",
+      "bytes": 64347,
+      "sha256": "2a0fa450fb185a3396bbc288a96360db2883907b67ea3384f301283eace339e1",
       "items": 96
     },
     {
@@ -5116,8 +5116,8 @@
     },
     {
       "path": "future/income.json",
-      "bytes": 203370,
-      "sha256": "b0c1a48bc6ec29c9cb4de681393d18c7d200dc82749f2f425657daf3359c2397",
+      "bytes": 201030,
+      "sha256": "5d2375d0d78f6ce42b6e3c056a16d426fe8c56503e24010859739d5f66b2bd98",
       "items": 641
     },
     {

@@ -391,8 +391,7 @@ function readItems(book: Map<string, Sheet>, checkedAt: string): IncomeItem[] {
     const title = str(pass, `B${r}`);
     if (!kr || !title) continue;
     push({
-      // 한섭 날짜(추정일 포함)는 날마다 움직일 수 있어 id에는 달(yyyy-mm)만 쓴다. 같은 달 두 번째는 push가 -2를 붙인다
-      id: `training-pass-${kr.slice(0, 7)}`,
+      id: `training-pass-${kr}`,
       category: 'training-pass',
       name: title,
       dates: krDates(kr, null, checkedAt),
@@ -429,7 +428,6 @@ export function parseBannerName(name: string): {
 function readBanners(book: Map<string, Sheet>, checkedAt: string): FutureBanner[] {
   const g = book.get('가챠 정보(평가x)')!;
   const out: FutureBanner[] = [];
-  const ids = new Set<string>();
   for (let r = 2; r <= lastRow(g); r++) {
     const name = str(g, `A${r}`);
     const start = dateAt(g, `C${r}`);
@@ -438,13 +436,8 @@ function readBanners(book: Map<string, Sheet>, checkedAt: string): FutureBanner[
     const p = parseBannerName(name);
     const kind =
       p.charas.length && p.supports.length ? 'both' : p.supports.length ? 'support' : 'chara';
-    // id는 날짜 없이 픽업 이름으로 만든다(추정일이 움직여도 사용자 계획·숨김이 유지되게). 같은 이름이면 -2, -3…
-    const base = `b-${shortHash(name)}`;
-    let id = base;
-    for (let i = 2; ids.has(id); i++) id = `${base}-${i}`;
-    ids.add(id);
     out.push({
-      id,
+      id: `b-${start}-${shortHash(name)}`,
       name: p.title,
       kind,
       dates: krDates(start, null, checkedAt),
