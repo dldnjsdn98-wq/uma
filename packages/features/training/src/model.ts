@@ -28,6 +28,7 @@ import {
   type SupportSkills,
   type MyEventIndex,
 } from '@uma/domain/training';
+import { kstDate } from '@uma/core';
 import { activeGimmicks, timingLabel, type MergedGimmick } from '@uma/domain/guides';
 import type { GoalProfile, SkillGrade } from '@uma/schema/goal';
 import { m } from './messages.ts';
@@ -447,4 +448,10 @@ export function gimmickCards(
       memo: g.memo,
       source: g.source,
     }));
+}
+
+/** 기록 목록 날짜: 저장 시각(ISO, UTC)을 KST 달력 날짜로(리뷰 16: UTC 앞 10글자라 자정~오전 9시 기록이 전날로 보였다) */
+export function recordDate(createdAt: string): string {
+  const t = Date.parse(createdAt);
+  return Number.isFinite(t) ? kstDate(t) : createdAt.slice(0, 10);
 }
