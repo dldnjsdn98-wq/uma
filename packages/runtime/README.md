@@ -71,7 +71,7 @@ import { lazyPage, usePlatform, getStorage, todayKst, features, backupSlices } f
 
 Page: lazyPage(() => import('./Page.tsx')); // 지연 로딩
 const platform = usePlatform(); // 파일 저장·알림 (@uma/platform)
-todayKst.value; // 'YYYY-MM-DD', KST 자정에 갱신 → 출시 판정 computed의 기준
+todayKst.value; // 'YYYY-MM-DD', KST 자정·화면 복귀 때 갱신 → 출시 판정 computed의 기준
 backupSlices(); // 시작한 기능의 BackupSlice 목록(T02 백업 화면)
 ```
 

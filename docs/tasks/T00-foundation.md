@@ -193,5 +193,15 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - **schema 파일 배치**: 문서의 `packages/schema/intents.ts` 경로에 맞춰 schema는 `src/` 없이 패키지 루트에 둔다.
 - **샘플 기능**은 메뉴에 보이게 두고(완료 기준 1) 출시 전(T18)에 등록표에서 뺀다.
 - **토스트 자리(T18 재점검)**: 토스트(z-toast)가 열린 드로어·대화상자 하단 버튼 줄을 가리던 문제. `Drawer`·`Dialog`가 층을 올릴 때 `avoid`로 표시하고, `Toaster`가 층이 바뀌거나 토스트·창 크기가 바뀔 때 기본 자리(오른쪽 아래)에서 재 본 뒤 겹치면 패널 왼쪽 → 패널 위 → 화면 위쪽 순으로 처음 비는 자리로 옮긴다(순수 함수 `placeToaster`, 패널 크기는 열림 애니메이션 변환을 뺀 값). 팝오버·명령 팔레트는 잠깐 뜨므로 피하지 않는다. 공개 API는 바뀌지 않았다.
+- **전체 코드 리뷰 반영(2026-12-15)**
+  - 마이그레이션(리뷰 3): `StorageBackend.migrate`에 `expected`(읽은 버전)를 받아 같은 트랜잭션에서 저장된 버전을 다시 읽는다. 이미 목표 버전이면 `current`, 읽은 뒤 바뀌었으면 `changed`를 돌려주고 아무것도 쓰지 않는다. `storage.upgrade`는 다시 읽고 판단하며, 더 새 버전이면 `StoreVersionError`로 거부한다. 탭 두 개가 동시에 떠도 한 번만 돈다(IndexedDB 두 연결 테스트). 변환 도중 실패하면 `tx.abort()`로 지운 항목까지 되돌린다. 빈 store의 첫 버전 기록도 같은 경로로 한다. 백업 복원(`replaceAll`)은 T02가 고치므로 건드리지 않았다.
+  - `todayKst`(리뷰 4): `visibilitychange`(보일 때)·`focus`·`pageshow`에서 날짜를 다시 읽고 자정 타이머를 새로 건다. 안드로이드 WebView 복귀도 `visibilitychange`로 온다.
+  - ESC(리뷰 24): 층 스택의 ESC 처리를 캡처에서 버블 단계로 옮기고 `defaultPrevented`면 넘긴다. 층 안 컴포넌트(Picker·SearchInput·Tooltip)가 ESC를 먼저 처리하고 `preventDefault`로 알린다. 대화상자 안 선택기에서 ESC는 검색어만 지운다. Tab 가두기는 캡처 단계에 남겨, 안쪽에서 전파를 막아도 포커스가 새지 않게 했다. 스킬 표의 체크박스 칸(`Mark`, T05)이 모든 키의 전파를 막고 있어서 Enter·Space만 막게 고쳤다(ESC로 상세 패널이 닫히게).
+  - 웹 시작 실패(리뷰 26): `@uma/app`의 `showStartupError(root, error)`(공개 API 추가)가 흰 화면 대신 안내·[다시 시도]·[자세히]를 보여 준다. bootstrap이 IndexedDB를 여는 단계의 오류를 `StorageOpenError`로 감싸서, 그 경우만 "브라우저 저장소를 열 수 없어요"(공간 부족은 "저장 공간이 부족해요")로 알린다. 사생활 보호 모드 안내는 [자세히] 안에 둔다. 웹 진입점이 쓰고, 데스크톱 진입점은 총괄 분담대로 T17이 같은 함수를 붙인다.
+  - 첫 화면 깜빡임: `@uma/feature-shell`의 `whenSettingsLoaded()`(공개 API 추가)를 bootstrap이 기다린 뒤 그린다(최대 1.5초, 셸 store가 등록되지 않았으면 바로 넘어감).
+  - Segmented: 방향키가 비활성 항목을 건너뛴다.
+  - CI: 확장 빌드(`pnpm build:extension`)를 CI에 넣었다(T16). 루트 `tsconfig.json`으로 e2e·Playwright·Vitest 설정을 타입체크한다(`pnpm typecheck`에 포함).
+  - domain 순수성 lint: 금지 목록에 더해 허용 목록 방식으로 바꿨다. domain 코드(테스트 제외)는 ES 내장 전역만 정의되어 `self.fetch`·`process`·`setTimeout` 등이 `no-undef`로 잡힌다. `globalThis.*`, `Date.now()`, 인자 없는 `new Date()`, `Math.random()`도 막는다. 실패 예시 테스트를 전역마다, 그리고 selectors 쓰기 메서드마다 늘렸다.
+  - 기능별 데이터 클라이언트 중복(리뷰 사소): 공유 캐시는 `@uma/runtime`에 공개 API(`dataClient()`)를 추가하고 11개 기능을 바꿔야 해서, 구현 전에 총괄에 제안했다(규칙: 공개 API 변경은 먼저 묻기).
 - **버전**: TypeScript 6.0(typescript-eslint가 <6.1 지원), Preact 10.29(11은 테스트 도구 호환을 확인하지 않음), Vite 8, Vitest 5, Electron 45, electron-vite 6, Playwright 1.63, zod 4, Node 22.
 - **폰트**: (개편 직후) SUIT → Pretendard → 시스템 순서였고, T01 통합 때 SUIT를 번들하기로 바꿨다(위 "글꼴").

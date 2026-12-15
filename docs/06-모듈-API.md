@@ -72,7 +72,7 @@
 | `defineStore(def)` | `=> StoreDefinition<T>` | single(기본값)·keyed store 정의, 마이그레이션 체인 검사 | 구현 |
 | `createStorage(backend)` | `=> Storage` | `register(defs)`(마이그레이션 실행), `single(def)`, `keyed(def)`, `dump`, `prepareRestore`·`commitRestore`·`restore`, `subscribe` | 구현 |
 | `SingleStore<T>` / `KeyedStore<T>` | `{ get, set, update, reset, subscribe }` / `{ get, put, delete, list, clear, subscribe }` | store별 접근(소유 기능만 쓰기) | 구현 |
-| `createIdbBackend(name?)`, `createMemoryBackend()` | `=> StorageBackend` | IndexedDB(고정 구조) / 테스트용 | 구현 |
+| `createIdbBackend(name?)`, `createMemoryBackend()` | `=> StorageBackend` | IndexedDB(고정 구조) / 테스트용. `migrate(store, transform, version, expected) => MigrateResult`는 같은 트랜잭션에서 버전을 다시 확인한다(여러 탭이 동시에 시작해도 한 번만 돔, T00 리뷰) | 구현 |
 | `migrateValue(def, value, from)`, `StoreVersionError` | | 버전 올리기(순수), 더 새 버전 거부 | 구현 |
 | `storeBackupSlice(storage, { id, title, stores })` | `=> BackupSlice` | media 없는 기능의 기본 백업 | 구현 |
 | `collectBackup(slices, { only? })` / `restoreBackup(slices, backup, { only? })` | `=> { manifest, payloads }` / `=> { restored, unknown }` | 기능별 BackupSlice 수집·분배(검증 후 교체) | 구현 |
@@ -91,10 +91,19 @@
 | `persisted(def)` | `=> { value, loaded, set, update, reload }` | single store 시그널(같은 정의면 같은 객체). selectors.ts에서 공개 | 구현 |
 | `keyedStore(def)` | `=> KeyedStore<T>` | keyed store 핸들 | 구현 |
 | `lazyPage(loader)` | `=> ComponentType` | 화면 지연 로딩 | 구현 |
-| `todayKst`, `startTodayClock()` | `ReadonlySignal<string>` | KST 오늘, 자정 갱신 | 구현 |
+| `todayKst`, `startTodayClock()` | `ReadonlySignal<string>` | KST 오늘, 자정 갱신. 화면이 다시 보이거나 창이 포커스를 얻으면 다시 읽는다(절전·앱 복귀) | 구현 |
 | `usePlatform()`, `getPlatform()`, `getStorage()`, `initRuntime()`, `onRuntimeReady()` | | 실행 환경 | 구현 |
 | `ASSET_BASE`(`'assets'`), `DATA_BASE`(`'data'`) | 상수 | T01 산출물을 앱이 내보내는 상대 경로(`tools/vite-static`). `assetUrl(kind, id, size, ASSET_BASE)`, `fetchFromBaseUrl(DATA_BASE)` | 구현 |
 | `features`, `startFeatures(modules)`, `validateFeatures(modules)`, `isAvailable(m, platform)`, `backupSlices()` | | 기능 시작·검사·백업 slice 목록 | 구현 |
+
+### `@uma/app` (T00)
+
+| 공개 이름 | 형태 | 설명 | 상태 |
+|---|---|---|---|
+| `bootstrap({ root, platform, backend?, modules? })`, `registry` | `=> Promise<void>` | 앱 시작(저장소 → runtime → 기능 → 저장된 설정을 읽은 뒤 화면). 웹·데스크톱·안드로이드 공용 | 구현 |
+| `showStartupError(root, error)`, `StorageOpenError` | | 시작 실패 안내(다시 시도, 자세히). 진입점이 `bootstrap(...).catch`에서 부른다. bootstrap이 저장소 열기 오류를 `StorageOpenError`로 감싸 따로 알림 | 구현 |
+
+셸(`@uma/feature-shell`)은 앱 진입용으로 `Shell`, `whenSettingsLoaded()`(저장된 설정을 읽을 때까지 기다림, 깜빡임 방지)를 내보낸다. 다른 기능은 selectors만 쓴다.
 
 ### `@uma/data` (T01)
 

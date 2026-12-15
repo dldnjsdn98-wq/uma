@@ -42,12 +42,15 @@ jobs:
         run: pnpm golden:check
       - name: Build (web + desktop)
         run: pnpm build
+      - name: Build (Chrome extension, T16)
+        run: pnpm build:extension
       - uses: actions/upload-artifact@v4
         with:
           name: build
           path: |
             apps/web/dist
             apps/desktop/out
+            apps/extension/dist
           retention-days: 7
 
   e2e:
