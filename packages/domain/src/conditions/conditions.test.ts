@@ -43,6 +43,12 @@ describe('parseCondition', () => {
     expect(parseCondition('').branches).toEqual([[]]);
     expect(parseCondition('foo').branches[0]![0]).toEqual({ kind: 'raw', text: 'foo' });
   });
+  it('숫자가 든 키도 항으로 읽는다', () => {
+    expect(parseCondition('order_rate_in50_continue==1&phase>=2').branches[0]).toEqual([
+      { kind: 'compare', key: 'order_rate_in50_continue', op: '==', value: 1 },
+      { kind: 'compare', key: 'phase', op: '>=', value: 2 },
+    ]);
+  });
 });
 
 describe('evaluateCondition', () => {
