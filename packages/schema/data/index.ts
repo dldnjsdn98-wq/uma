@@ -17,3 +17,4 @@ export * from './overrides';
 export * from './limit-break';
 export * from './future';
 export * from './scenario-gimmicks';
+export * from './races';

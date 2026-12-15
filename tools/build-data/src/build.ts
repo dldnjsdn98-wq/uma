@@ -23,6 +23,8 @@ import { buildPerformance } from './steps/performance';
 import { buildAffinity, buildFactorCatalog, buildFactorDetails } from './steps/misc';
 import { buildCompetitions } from './steps/competitions';
 import { buildCourses } from './steps/courses';
+import { buildRaces } from './steps/races';
+import type { RacesSource } from './collect/races';
 import { MARGINS_SCOPE, buildMargins } from './steps/margins';
 import { UTOOLS_MARGINS_DIR, type UtoolsMarginsSource } from './collect/utools-margins';
 import { UTOOLS_BASE } from './collect/utools-parse';
@@ -339,6 +341,26 @@ export function buildAll(today: string = todayKst()): {
       { items: null },
     );
   }
+  // ── 레이스 목록(T06) ──────────────────────────────────
+  const racesSrc = source('races.json') as RacesSource;
+  const races = buildRaces(
+    racesSrc,
+    new Map(courses.map((c) => [c.courseKey, { trackId: c.trackId, length: c.length }])),
+  );
+  emit('races.json', S.RacesFile, {
+    schemaVersion: 1,
+    meta: {
+      sources: [
+        {
+          name: `${GT} 레이스 목록·육성 일정`,
+          url: racesSrc.source,
+          checkedAt: racesSrc.collectedAt,
+        },
+      ],
+      notes: races.notes,
+    },
+    items: races.items,
+  });
   emit('courses/index.json', S.CoursesIndex, {
     schemaVersion: 1,
     meta: {

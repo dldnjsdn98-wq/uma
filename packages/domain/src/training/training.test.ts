@@ -13,6 +13,8 @@ import {
   parseMood,
   HINT_REPEAT_MS,
   isNewRun,
+  cleanMyEvent,
+  MY_EVENT_LIMITS,
   buildMyEventIndex,
   draftMyEvent,
   myEventFromDraft,
@@ -1013,5 +1015,54 @@ describe('처음 보는 이벤트 기록(TRN-10)', () => {
     expect([...myEventsInData([mine], (t) => t.includes('무인도'))]).toEqual(['my-1']);
     expect(searchMyEvents([mine], '천천히').map((e) => e.id)).toEqual(['my-1']);
     expect(searchMyEvents([mine], '없는 글자')).toEqual([]);
+  });
+});
+
+describe('내 이벤트 기록 리뷰 반영(#126)', () => {
+  const base: MyEvent = {
+    id: 'a',
+    title: '같은 제목',
+    choices: [],
+    scenarioId: 'mujinto',
+    owner: { kind: 'scenario', id: null },
+    trainee: null,
+    picked: null,
+    memo: '',
+    savedAt: 'T',
+    updatedAt: 'T',
+  };
+
+  it('저장 전 정리: 길이 상한 자르기, 빈 선택지를 빼고 고른 선택지 번호를 다시 맞춘다', () => {
+    const c = cleanMyEvent({
+      ...base,
+      title: '  ' + '가'.repeat(200) + '  ',
+      choices: [
+        { label: '', result: null },
+        { label: 'B', result: '  ' },
+        { label: 'C', result: '결과'.repeat(300) },
+      ],
+      picked: 2,
+      memo: 'm'.repeat(600),
+    });
+    expect(c.title).toHaveLength(MY_EVENT_LIMITS.title);
+    expect(c.choices.map((x) => x.label)).toEqual(['B', 'C']);
+    expect(c.choices[0]!.result).toBeNull();
+    expect(c.choices[1]!.result).toHaveLength(MY_EVENT_LIMITS.result);
+    expect(c.picked).toBe(1);
+    expect(c.memo).toHaveLength(MY_EVENT_LIMITS.memo);
+    expect(
+      cleanMyEvent({ ...base, choices: [{ label: '', result: null }], picked: 0 }).picked,
+    ).toBeNull();
+  });
+
+  it('대조: 같은 제목이면 같은 시나리오·육성마의 기록을 우선', () => {
+    const idx = buildMyEventIndex([
+      { ...base, id: 'other', scenarioId: 'larc' },
+      { ...base, id: 'same', scenarioId: 'mujinto' },
+      { ...base, id: 'trainee', scenarioId: null, trainee: '100101' },
+    ]);
+    expect(idx.match('같은 제목', { scenarioId: 'mujinto' })?.event.id).toBe('same');
+    expect(idx.match('같은 제목', { scenarioId: 'larc' })?.event.id).toBe('other');
+    expect(idx.match('같은 제목', { trainee: '100101' })?.event.id).toBe('trainee');
   });
 });

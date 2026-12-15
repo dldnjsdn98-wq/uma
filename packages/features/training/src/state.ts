@@ -41,9 +41,9 @@ import {
   type TitleOwner,
   type TrainingState,
   buildMyEventIndex,
+  cleanMyEvent,
   draftMyEvent,
   matchEventTitle,
-  myEventFromDraft,
   myEventsInData,
   type MyEvent,
   type MyEventDraft,
@@ -122,7 +122,7 @@ export async function loadMyEvents(): Promise<void> {
 
 /** 저장(새로 또는 고침). 자동으로 부르지 않는다: 사용자가 [이 이벤트 저장]·[저장]을 눌렀을 때만 */
 export async function saveMyEvent(e: MyEvent): Promise<void> {
-  const next = { ...e, updatedAt: new Date().toISOString() };
+  const next = cleanMyEvent({ ...e, updatedAt: new Date().toISOString() });
   await myStore().put(next.id, next);
   myEvents.value = [next, ...myEvents.value.filter((x) => x.id !== next.id)];
 }
@@ -139,22 +139,45 @@ export const myEventDraft = computed<MyEventDraft | null>(() =>
   }),
 );
 
-/** 저장 대화상자 열림(앱 창의 [이 이벤트 저장], 오버레이·버블 intent가 같이 쓴다) */
-export const saveEventOpen = signal(false);
+/**
+ * 저장 대화상자를 연 대상 이벤트(기록 key). 열림 = 그 이벤트가 아직 지금 이벤트이고 저장 초안이 있을 때.
+ * 다음 이벤트로 넘어가거나 데이터·내 기록에 맞아 초안이 없어지면 닫히고, 나중에 저절로 다시 열리지 않는다(리뷰 #126)
+ */
+export const saveEventFor = signal<string | null>(null);
+export const saveEventOpen = computed(
+  () =>
+    saveEventFor.value !== null &&
+    myEventDraft.value !== null &&
+    state.value.current?.key === saveEventFor.value,
+);
+effect(() => {
+  if (saveEventFor.value !== null && !saveEventOpen.value) saveEventFor.value = null;
+});
 /** 저장할 이벤트가 있으면 대화상자를 연다(자동 저장 아님) */
 export function requestSaveEvent(): void {
-  if (myEventDraft.value) saveEventOpen.value = true;
+  const key = state.value.current?.key ?? null;
+  if (key && myEventDraft.value) saveEventFor.value = key;
+}
+export function closeSaveEvent(): void {
+  saveEventFor.value = null;
 }
 
-/** 초안 → 새 기록 id·시각을 붙여 저장 */
-export async function saveDraft(d: MyEventDraft, memo?: string): Promise<MyEvent> {
-  const rec = myEventFromDraft(d, {
-    id: createId('myev'),
-    now: new Date().toISOString(),
-    ...(memo !== undefined ? { memo } : {}),
-  });
+/** 새 기록 저장(정리·id·시각을 붙임) */
+export async function saveNewMyEvent(e: MyEvent): Promise<MyEvent> {
+  const now = new Date().toISOString();
+  const rec = cleanMyEvent({ ...e, id: createId('myev'), savedAt: now, updatedAt: now });
   await saveMyEvent(rec);
   return rec;
+}
+
+/**
+ * 내 기록으로 잘못 맞춘 이벤트(리뷰 #126): 이 이벤트는 대조하지 않게 하고(assign-event null) 새로 저장 대화상자를 연다
+ */
+export function notThisMyEvent(): void {
+  const key = state.value.current?.key;
+  if (!key) return;
+  assignEvent(key, null);
+  requestSaveEvent();
 }
 
 /**
