@@ -425,18 +425,30 @@ export function parseBannerName(name: string): {
   };
 }
 
-/** 같은 기본 id가 다시 나오면 `-2`, `-3`을 붙인다 */
-function stableId(base: string, seen: Map<string, number>): string {
-  const n = (seen.get(base) ?? 0) + 1;
-  seen.set(base, n);
-  return n === 1 ? base : `${base}-${n}`;
+/**
+ * 픽업 id(날짜 없음, T14 결정 26·27): `b-<이름 해시>`. 이름이 같은 픽업(복각)만 시작일 순서로 `-2`, `-3`.
+ * 파일 순서가 아니라 시작일 순서라 데이터 순서가 바뀌어도 id가 같다. 입력 순서대로 id를 돌려준다.
+ */
+export function bannerIds(rows: readonly { name: string; start: string }[]): string[] {
+  const base = rows.map((r) => `b-${shortHash(r.name)}`);
+  const byBase = new Map<string, number[]>();
+  base.forEach((b, i) => byBase.set(b, [...(byBase.get(b) ?? []), i]));
+  const out = [...base];
+  for (const [b, idx] of byBase) {
+    if (idx.length < 2) continue;
+    idx
+      .sort((x, y) =>
+        rows[x]!.start < rows[y]!.start ? -1 : rows[x]!.start > rows[y]!.start ? 1 : x - y,
+      )
+      .forEach((i, n) => (out[i] = n === 0 ? b : `${b}-${n + 1}`));
+  }
+  return out;
 }
 
 function readBanners(book: Map<string, Sheet>, checkedAt: string): FutureBanner[] {
   const g = book.get('가챠 정보(평가x)')!;
   const out: FutureBanner[] = [];
-  // id는 날짜 없이 이름으로 만든다(예상일이 움직여도 저장된 계획·숨김이 따라가게). 같은 이름은 순서 번호
-  const seen = new Map<string, number>();
+  const raw: string[] = [];
   for (let r = 2; r <= lastRow(g); r++) {
     const name = str(g, `A${r}`);
     const start = dateAt(g, `C${r}`);
@@ -446,7 +458,7 @@ function readBanners(book: Map<string, Sheet>, checkedAt: string): FutureBanner[
     const kind =
       p.charas.length && p.supports.length ? 'both' : p.supports.length ? 'support' : 'chara';
     out.push({
-      id: stableId(`b-${shortHash(name)}`, seen),
+      id: '',
       name: p.title,
       kind,
       dates: krDates(start, null, checkedAt),
@@ -458,8 +470,13 @@ function readBanners(book: Map<string, Sheet>, checkedAt: string): FutureBanner[
       note: null,
       sources: [{ name: '말딸 미래시 계산기 — 가챠 정보', checkedAt }],
     });
+    raw.push(name);
   }
-  return out;
+  // id는 날짜 없이 이름으로(예상일이 움직여도 저장된 계획·숨김이 따라가게)
+  const ids = bannerIds(
+    out.map((b, i) => ({ name: raw[i]!, start: b.dates.krDate ?? b.dates.krEstimated ?? '' })),
+  );
+  return out.map((b, i) => ({ ...b, id: ids[i]! }));
 }
 
 /** 계산기 탭의 입력·기대값(대조 테스트용). 메모(K·L열)는 넣지 않는다. */
