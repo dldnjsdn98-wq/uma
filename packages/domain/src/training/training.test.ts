@@ -13,6 +13,12 @@ import {
   parseMood,
   HINT_REPEAT_MS,
   isNewRun,
+  buildMyEventIndex,
+  draftMyEvent,
+  myEventFromDraft,
+  myEventsInData,
+  searchMyEvents,
+  type MyEvent,
   supportSkillRows,
   traineeSkillRows,
   parentSkillRows,
@@ -928,5 +934,84 @@ describe('덱 카드·인자별 스킬(TRN-09)', () => {
       ['200762', 3],
       ['200012', 2],
     ]);
+  });
+});
+
+describe('처음 보는 이벤트 기록(TRN-10)', () => {
+  const mine: MyEvent = {
+    id: 'my-1',
+    title: '무인도 프로젝트, 시동!',
+    choices: [
+      { label: '힘차게 간다', result: null },
+      { label: '천천히 간다', result: null },
+    ],
+    scenarioId: 'mujinto',
+    owner: { kind: 'scenario', id: null },
+    trainee: null,
+    picked: null,
+    memo: '',
+    savedAt: '2026-12-15T00:00:00Z',
+    updatedAt: '2026-12-15T00:00:00Z',
+  };
+  const my = buildMyEventIndex([mine]);
+
+  it('데이터 → 내 기록 순: 데이터에 있으면 데이터, 없으면 내 기록(확인 필요에서 빠짐)', () => {
+    const s = replay([E('e:1', { kind: 'event', title: '무인도 프로젝트 시동', choices: [] })], {
+      ...ctx,
+      myEvents: my,
+    });
+    expect(s.current).toMatchObject({ eventId: null, myEventId: 'my-1' });
+    expect(s.unresolved).toEqual([]);
+    const d = replay([E('e:1', { kind: 'event', title: '모퉁이에선 조심할게요!', choices: [] })], {
+      ...ctx,
+      myEvents: buildMyEventIndex([{ ...mine, title: '모퉁이에선 조심할게요!' }]),
+    });
+    expect(d.current).toMatchObject({ eventId: 's30001-00000001', myEventId: null });
+  });
+
+  it('사용자가 "대조 안 함"으로 고친 이벤트는 내 기록으로도 맞추지 않는다', () => {
+    const s = replay(
+      [
+        E('e:1', { kind: 'event', title: '무인도 프로젝트, 시동!', choices: [] }),
+        E('m:x', { kind: 'assign-event', target: 'e:1', eventId: null }),
+      ],
+      { ...ctx, myEvents: my },
+    );
+    expect(s.current?.myEventId).toBeNull();
+  });
+
+  it('저장 초안: 못 찾은 이벤트의 제목·선택지·이어 읽은 결과 문구, 고른 선택지에 결과를 붙인다', () => {
+    const s = replay(
+      [
+        E('deck', { kind: 'deck', deck: { trainee: '100101' } }),
+        E('e:2', { kind: 'event', title: '처음 보는 이벤트', choices: ['A', 'B'] }),
+        E('h:1', { kind: 'hint', text: '「외장 탱크」의 힌트 Lv이 1 올랐다' }),
+      ],
+      ctx,
+    );
+    const d = draftMyEvent(s, { scenarioId: 'mujinto' })!;
+    expect(d).toMatchObject({
+      title: '처음 보는 이벤트',
+      trainee: '100101',
+      results: ['「외장 탱크」의 힌트 Lv이 1 올랐다'],
+    });
+    const rec = myEventFromDraft({ ...d, picked: 1 }, { id: 'my-2', now: 'T' });
+    expect(rec.choices).toEqual([
+      { label: 'A', result: null },
+      { label: 'B', result: '「외장 탱크」의 힌트 Lv이 1 올랐다' },
+    ]);
+    // 이미 맞춘 이벤트는 초안이 없다
+    expect(
+      draftMyEvent(
+        replay([E('e', { kind: 'event', title: '모퉁이에선 조심할게요!', choices: [] })], ctx),
+        { scenarioId: null },
+      ),
+    ).toBeNull();
+  });
+
+  it('데이터에 들어온 기록 표시·검색', () => {
+    expect([...myEventsInData([mine], (t) => t.includes('무인도'))]).toEqual(['my-1']);
+    expect(searchMyEvents([mine], '천천히').map((e) => e.id)).toEqual(['my-1']);
+    expect(searchMyEvents([mine], '없는 글자')).toEqual([]);
   });
 });

@@ -40,6 +40,14 @@ import {
   type TrainingEntryBody,
   type TitleOwner,
   type TrainingState,
+  buildMyEventIndex,
+  draftMyEvent,
+  matchEventTitle,
+  myEventFromDraft,
+  myEventsInData,
+  type MyEvent,
+  type MyEventDraft,
+  type MyEventIndex,
 } from '@uma/domain/training';
 import { ASSET_BASE, getPlatform, intents, keyedStore, persisted } from '@uma/runtime';
 import { absoluteAssetBase, frameAnalyzerClient } from '@uma/workers/vision';
@@ -72,7 +80,12 @@ import {
   type DeckSlotView,
   type OverlaySnapshot,
 } from './model.ts';
-import { sessionsStore, settingsStore, type TrainingSessionRecord } from './store.ts';
+import {
+  myEventsStore,
+  sessionsStore,
+  settingsStore,
+  type TrainingSessionRecord,
+} from './store.ts';
 
 const log = createLogger('training');
 
@@ -88,8 +101,75 @@ export const activeId = signal<string | null>(null);
 export const activeLog = signal<TrainingEntry[]>([]);
 let activeCreatedAt = '';
 
+// ── 내 이벤트 기록(TRN-10) ─────────────────────────────────────────────────
+
+/** 내 이벤트 기록(최근 고친 순). 기기 저장소 training.myEvents */
+export const myEvents = signal<MyEvent[]>([]);
+export const myEventIndex = computed<MyEventIndex>(() => buildMyEventIndex(myEvents.value));
+const myStore = () => keyedStore(myEventsStore);
+
+export async function loadMyEvents(): Promise<void> {
+  try {
+    const list = await myStore().list();
+    myEvents.value = list
+      .map((x) => x.value)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  } catch (e) {
+    log.warn('내 이벤트 기록 읽기 실패', e instanceof Error ? e.name : 'error');
+  }
+}
+
+/** 저장(새로 또는 고침). 자동으로 부르지 않는다: 사용자가 [이 이벤트 저장]·[저장]을 눌렀을 때만 */
+export async function saveMyEvent(e: MyEvent): Promise<void> {
+  const next = { ...e, updatedAt: new Date().toISOString() };
+  await myStore().put(next.id, next);
+  myEvents.value = [next, ...myEvents.value.filter((x) => x.id !== next.id)];
+}
+
+export async function deleteMyEvent(id: string): Promise<void> {
+  await myStore().delete(id);
+  myEvents.value = myEvents.value.filter((x) => x.id !== id);
+}
+
+/** 지금 이벤트(데이터에서 못 찾음)의 저장 초안. 시나리오는 덱 설정 값 */
+export const myEventDraft = computed<MyEventDraft | null>(() =>
+  draftMyEvent(state.value, {
+    scenarioId: resolveScenario(state.value.deck.scenario, scenarios.value)?.id ?? null,
+  }),
+);
+
+/** 초안 → 새 기록 id·시각을 붙여 저장 */
+export async function saveDraft(d: MyEventDraft, memo?: string): Promise<MyEvent> {
+  const rec = myEventFromDraft(d, {
+    id: createId('myev'),
+    now: new Date().toISOString(),
+    ...(memo !== undefined ? { memo } : {}),
+  });
+  await saveMyEvent(rec);
+  return rec;
+}
+
+/**
+ * 공개 데이터에 같은 제목이 생긴 내 기록 id(데이터 우선, 기록은 지우지 않고 '데이터에 있음'만 표시).
+ * 덱 대조표(공통 이벤트 포함)와 전체 제목 색인으로 본다. 색인은 목록을 열 때 불러온다
+ */
+export const myEventsInDataIds = computed<Set<string>>(() => {
+  const idx = deckEvents.value?.index ?? null;
+  const lookup = titleLookup.value;
+  return myEventsInData(
+    myEvents.value,
+    (t) =>
+      (idx ? matchEventTitle(idx, t).some((x) => x.score >= 0.8) : false) ||
+      (lookup ? lookup(t).length > 0 : false),
+  );
+});
+
 export const state = computed<TrainingState>(() =>
-  replay(activeLog.value, { events: deckEvents.value?.index ?? null, skills: skills.value }),
+  replay(activeLog.value, {
+    events: deckEvents.value?.index ?? null,
+    skills: skills.value,
+    myEvents: myEventIndex.value,
+  }),
 );
 
 const sessions = () => keyedStore(sessionsStore);
@@ -107,6 +187,9 @@ export async function loadRecords(): Promise<void> {
 /** 앱 시작 때 한 번: 기록 목록·지난번 세션 복원, 덱이 바뀌면 이벤트 대조표 */
 export async function initTraining(): Promise<void> {
   void loadBase();
+  void loadMyEvents();
+  // 백업 복원 등으로 바뀌면 다시 읽는다
+  myStore().subscribe(() => void loadMyEvents());
   await loadRecords();
   if (!settings.loaded.value) await settings.reload();
   const id = settings.value.value.activeId;
@@ -535,6 +618,7 @@ export const snapshot = computed<OverlaySnapshot>(() =>
     diag: liveDiag.value,
     deck: activeId.value ? deckSlots.value : null,
     gimmicks: activeId.value ? gimmickNow.value : null,
+    myEvents: myEventIndex.value,
   }),
 );
 

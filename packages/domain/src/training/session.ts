@@ -12,6 +12,7 @@
  * - OCR 원문은 기록에 그대로 두고, id 대조는 상태 계산 때 대조표(ctx)로 한다(데이터가 늦게 와도 다시 계산).
  */
 import { matchEventTitle, type EventIndex, type SkillDictionary } from './catalog.ts';
+import type { MyEventIndex } from './my-events.ts';
 import {
   parseHintText,
   parseMood,
@@ -161,6 +162,10 @@ export interface CurrentEvent {
   title: string | null;
   choices: readonly string[];
   at: number;
+  /** 데이터에서 못 찾고 내 이벤트 기록(TRN-10)으로 맞춘 기록 id */
+  myEventId?: string | null;
+  /** 이 이벤트가 떠 있는 동안 읽은 결과 문구("…의 힌트 Lv이 N 올랐다" 등). 저장 초안에 쓴다 */
+  results?: string[];
 }
 
 export interface TrainingState {
@@ -192,6 +197,8 @@ export interface AcquiredState {
 export interface TrainingContext {
   events?: EventIndex | null;
   skills?: SkillDictionary | null;
+  /** 내 이벤트 기록(TRN-10): 데이터에서 못 찾은 제목을 다음으로 대조한다 */
+  myEvents?: MyEventIndex | null;
 }
 
 /** 시기를 읽지 못한 HUD 기록의 턴(표시는 '—'). 나중에 시기를 읽은 턴이 오면 그쪽이 최신이 된다 */
@@ -377,10 +384,26 @@ export function replay(
             cands[0];
           eventId = pick?.id ?? null;
         }
-        current = { key: e.key, eventId, title: e.title, choices: e.choices, at: e.at };
+        // 데이터 → 내 기록 순. 사용자가 '대조 안 함'으로 고친 기록은 내 기록으로도 맞추지 않는다
+        const myEventId =
+          !eventId && !eventAssign.has(e.key) && ctx.myEvents
+            ? (ctx.myEvents.match(e.title)?.event.id ?? null)
+            : null;
+        // 같은 기록의 갱신이면 받아 둔 결과 문구는 이어 간다
+        const results: string[] = current?.key === e.key ? (current.results ?? []) : [];
+        current = {
+          key: e.key,
+          eventId,
+          title: e.title,
+          choices: e.choices,
+          at: e.at,
+          myEventId,
+          results,
+        };
         if (eventId) {
           if (!seen.has(eventId)) seen.set(eventId, { eventId, at: e.at, key: e.key });
-        } else if (e.title) unresolved.push({ key: e.key, kind: 'event', text: e.title, at: e.at });
+        } else if (e.title && !myEventId)
+          unresolved.push({ key: e.key, kind: 'event', text: e.title, at: e.at });
         break;
       }
       case 'mark-event':
@@ -388,6 +411,8 @@ export function replay(
         else seen.delete(e.eventId);
         break;
       case 'hint': {
+        if (current && e.text && !current.results?.includes(e.text))
+          current.results = [...(current.results ?? []), e.text];
         const parsed = parseHintText(e.text);
         let skillId: string | null = null;
         let uncertain = false;

@@ -1,4 +1,4 @@
-import { Badge, Chip, ChipGroup, EmptyState, IconButton } from '@uma/ui';
+import { Badge, Button, Chip, ChipGroup, EmptyState, IconButton } from '@uma/ui';
 import { useState } from 'preact/hooks';
 import { GimmickCards } from './Gimmicks.tsx';
 import { m } from './messages.ts';
@@ -11,6 +11,11 @@ export interface OverlayViewProps {
   offHint?: string;
   onClickThrough?: (on: boolean) => void;
   onClose?: () => void;
+  /**
+   * 못 찾은 이벤트 [이 이벤트 저장](TRN-10). 주면 단추를 보인다(누르면 앱 창이 저장 대화상자를 연다).
+   * 오버레이에서 앱으로 보내는 길이 있는 곳만 넘긴다
+   */
+  onSaveEvent?: () => void;
 }
 
 /**
@@ -23,6 +28,7 @@ export function OverlayView({
   offHint,
   onClickThrough,
   onClose,
+  onSaveEvent,
 }: OverlayViewProps) {
   return (
     <div class="training-overlay">
@@ -74,9 +80,22 @@ export function OverlayView({
           ) : (
             <p class="uma-muted">{m.noTurn}</p>
           )}
+          {snap.unknownEvent && (
+            <section aria-label={m.tabs.helper} class="training-overlay__band">
+              <span class="uma-muted">
+                {m.helper.unmatched}: {snap.unknownEvent.title}
+              </span>
+              {onSaveEvent && (
+                <Button size="sm" variant="primary" onClick={onSaveEvent}>
+                  {m.myEvents.saveThis}
+                </Button>
+              )}
+            </section>
+          )}
           {snap.event && (
             <section aria-label={m.tabs.helper}>
               <strong>{snap.event.title}</strong>
+              {snap.event.mine && <Badge tone="accent">{m.myEvents.mine}</Badge>}
               <ul class="training-rows">
                 {snap.event.choices.map((c, i) => (
                   <li key={i} class="training-choice">

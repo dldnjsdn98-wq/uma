@@ -2,7 +2,7 @@ import { defineFeature } from '@uma/schema';
 import { getStorage, lazyPage, navigate } from '@uma/runtime';
 import { storeBackupSlice } from '@uma/storage';
 import { m } from './messages.ts';
-import { sessionsStore, settingsStore } from './store.ts';
+import { myEventsStore, sessionsStore, settingsStore } from './store.ts';
 
 /**
  * 육성 도우미(TRN, T15): 육성 중 게임 화면을 보기만 하며 진행·스킬 힌트·남은 서포트 이벤트를 보여 준다.
@@ -17,11 +17,11 @@ export default defineFeature({
   route: '/training',
   nav: { group: 'train' },
   Page: lazyPage(() => import('./TrainingPage.tsx')),
-  storage: [sessionsStore, settingsStore],
+  storage: [sessionsStore, settingsStore, myEventsStore],
   backup: storeBackupSlice(getStorage, {
     id: 'training',
     title: m.title,
-    stores: [sessionsStore, settingsStore],
+    stores: [sessionsStore, settingsStore, myEventsStore],
   }),
   commands: () => [
     {

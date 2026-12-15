@@ -58,6 +58,7 @@ import {
 } from './model.ts';
 import { DeckSkillRow } from './DeckSkills.tsx';
 import { GimmickCards } from './Gimmicks.tsx';
+import { MyEventDialog, MyEventView, MyEventsList } from './MyEvents.tsx';
 import { DeckDialog } from './DeckDialog.tsx';
 import {
   activeId,
@@ -91,6 +92,8 @@ import {
   stopLive,
   toggleOverlay,
   editDeck,
+  myEventDraft,
+  myEventIndex,
   gimmickNow,
   rolledFrom,
   undoRollover,
@@ -98,7 +101,7 @@ import {
 } from './state.ts';
 import './training.css';
 
-type Tab = 'progress' | 'hints' | 'events' | 'helper' | 'records';
+type Tab = 'progress' | 'hints' | 'events' | 'helper' | 'records' | 'mine';
 
 export default function TrainingPage(_props: FeaturePageProps) {
   const platform = usePlatform();
@@ -185,6 +188,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
               { value: 'events', label: m.tabs.events },
               { value: 'helper', label: m.tabs.helper },
               { value: 'records', label: m.tabs.records },
+              { value: 'mine', label: m.tabs.mine },
             ]}
           >
             {tab === 'progress' && <ProgressTab />}
@@ -192,6 +196,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
             {tab === 'events' && <EventsTab onEditDeck={() => setDeckOpen('edit')} />}
             {tab === 'helper' && <HelperTab />}
             {tab === 'records' && <RecordsTab />}
+            {tab === 'mine' && <MyEventsList />}
           </Tabs>
         </>
       ) : (
@@ -206,6 +211,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
             }
           />
           <RecordsTab />
+          <MyEventsList />
         </>
       )}
       <DeckDialog
@@ -893,16 +899,31 @@ function HelperTab() {
   const cur = s.current;
   const profile = activeGoalProfile.value;
   const [pick, setPick] = useState(false);
+  const [saving, setSaving] = useState(false);
   if (!cur) return <EmptyState icon="info" title={m.helper.none} />;
   const ev = cur.eventId && d ? d.index.byId(cur.eventId) : null;
+  // 데이터에 없고 내 기록(TRN-10)으로 맞춘 이벤트
+  const mine = !ev && cur.myEventId ? myEventIndex.value.byId(cur.myEventId) : undefined;
+  if (mine) return <MyEventView ev={mine} />;
   if (!ev)
     return (
       <>
         <EmptyState
           icon="warning"
           title={`${m.helper.unmatched}: ${cur.title ?? ''}`}
-          action={<Button onClick={() => setPick(true)}>{m.helper.pick}</Button>}
+          action={
+            <span class="training-bar">
+              {/* 처음 보는 이벤트 기록(TRN-10): 자동 저장하지 않고 사용자가 누를 때만 */}
+              {myEventDraft.value && (
+                <Button variant="primary" icon="plus" onClick={() => setSaving(true)}>
+                  {m.myEvents.saveThis}
+                </Button>
+              )}
+              <Button onClick={() => setPick(true)}>{m.helper.pick}</Button>
+            </span>
+          }
         />
+        <MyEventDialog open={saving} draft={myEventDraft.value} onClose={() => setSaving(false)} />
         <EventPickDialog
           open={pick}
           onClose={() => setPick(false)}
