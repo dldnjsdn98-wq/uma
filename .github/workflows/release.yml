@@ -50,7 +50,7 @@ jobs:
       UMA_UPDATE_URL: ${{ vars.UMA_UPDATE_URL }}
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -94,7 +94,9 @@ jobs:
             fi
           fi
 
-      - name: Build installer
+      # 올리는 빌드(태그·수동 배포)에만 배포 토큰과 서명 인증서를 넘긴다. PR 등 올리지 않는 빌드에는 비밀값이 없다.
+      - name: Build and publish installer
+        if: steps.mode.outputs.publish == 'always'
         shell: bash
         working-directory: apps/desktop
         env:
@@ -103,9 +105,21 @@ jobs:
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
           # 서명 인증서가 없으면 자동 탐색을 끈다(macOS 키체인 등)
           CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.CSC_LINK != '' }}
+          TARGET: ${{ matrix.target }}
         run: |
           pnpm exec electron-vite build
-          pnpm exec electron-builder --config electron-builder.config.cjs ${{ matrix.target }} --publish ${{ steps.mode.outputs.publish }}
+          pnpm exec electron-builder --config electron-builder.config.cjs "$TARGET" --publish always
+
+      - name: Build installer (no publish)
+        if: steps.mode.outputs.publish != 'always'
+        shell: bash
+        working-directory: apps/desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          TARGET: ${{ matrix.target }}
+        run: |
+          pnpm exec electron-vite build
+          pnpm exec electron-builder --config electron-builder.config.cjs "$TARGET" --publish never
 
       - uses: actions/upload-artifact@v4
         with:

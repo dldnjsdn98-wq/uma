@@ -75,3 +75,10 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - **수동 배포(2026-12-11, 총괄)**: `workflow_dispatch`(main 전용, `version` 입력)를 추가했다. 태그 push와 같은 경로로 Releases에 올린다. 클라우드 세션은 태그를 push할 수 없어 이 경로로 배포한다.
 - **웹 배포**: `deploy-web.yml` — main push 때 `wrangler pages deploy`. Cloudflare 비밀값이 없으면 빌드만 하고 건너뛴다. dist는 약 2,700개 파일·82MB로 Pages 한도(파일 2만 개, 파일당 25MiB) 안.
 - T10b가 폴더 종류에 `screenshots`를 더했다(`folders.choose/open('screenshots')`, 설정 `screenshotsDir`·`screenshotsSince`). 감시 처리기는 `apps/desktop/src/main/screenshot-watch.ts`, index.ts에는 등록 한 줄.
+- **전체 코드 리뷰 반영(2026-12-15)**:
+  - I4 단일 인스턴스: 잠금을 데이터 폴더를 정하기 **전에** 기본 폴더(`<appData>/uma-gongbang`) 기준으로 얻는다. 잠금을 얻은 첫 인스턴스만 예약된 데이터 폴더 이동을 실행하고(`startupDataDir`), 두 번째 실행은 아무것도 옮기거나 저장하지 않고 끝난다. 예전에는 잠금이 옮긴 데이터 폴더에 생겨, 앱이 켜진 채 다시 실행하면 두 번째 앱이 열린 프로필을 복사하거나 두 앱이 함께 떴다(e2e `single-instance.spec.ts`로 재현·확인).
+  - 29 메인 창을 닫으면 오버레이도 닫는다(클릭 통과 오버레이만 남는 문제). 두 번째 실행·macOS 독 클릭은 창 목록의 첫 창이 아니라 메인 창을 앞으로 가져온다(없으면 새로).
+  - 28 스크린샷 폴더 감시: 안정된 파일을 수정 시각순으로 8장씩 보내고, 기준 시각은 아직 남은 파일보다 앞에 둔다(9장 이상일 때 빠지던 문제).
+  - 26 데스크톱 진입점: 시작이 실패하면 흰 화면 대신 "앱을 시작하지 못했어요" + 다시 시도(`renderer/startup-error.tsx`). 웹 진입점은 T00 몫이라 손대지 않았다(같은 함수를 옮겨 쓸 수 있다).
+  - 27 백업 폴더 행을 백업 섹션(자동 백업, T02) 한 곳으로 모았다. 경로·열기·바꾸기를 그 행에 두고 설정 > 데스크톱에서는 뺐다.
+  - 사소: 릴리스 워크플로는 올리는 빌드에만 배포 토큰·서명 인증서를 넘긴다(PR 빌드에는 비밀값 없음). 서드파티 액션(`pnpm/action-setup`, `cloudflare/wrangler-action`)을 T17 워크플로에서 커밋 SHA로 고정했다(SHA는 이 저장소 CI 로그의 다운로드 기록에서 확인). `ci.yml`·`android.yml`은 다른 작업 소유라 그대로 두었다.

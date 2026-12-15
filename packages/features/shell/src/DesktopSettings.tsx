@@ -133,7 +133,8 @@ function FolderRows({ folders }: { folders: NonNullable<Platform['folders']> }) 
 
   const open = (kind: AppFolderKind) =>
     folders.open(kind).catch(() => toast.error('폴더를 열지 못했어요'));
-  const choose = (kind: 'data' | 'backup') =>
+  // 백업 폴더는 자동 백업과 함께 백업 섹션(BackupSection)에서 고른다.
+  const choose = (kind: 'data') =>
     folders
       .choose(kind)
       .then((f) => f && setPaths(f))
@@ -151,21 +152,6 @@ function FolderRows({ folders }: { folders: NonNullable<Platform['folders']> }) 
           </Button>
           <Button size="sm" onClick={() => void choose('data')}>
             바꾸기
-          </Button>
-        </span>
-      </Row>
-      <Row label="백업 폴더" help="자동 백업 파일을 넣을 폴더">
-        <span class="uma-shell-settings__value uma-shell-settings__path" title={paths.backup ?? ''}>
-          {paths.backup ?? '정하지 않음'}
-        </span>
-        <span class="uma-shell-settings__actions">
-          {paths.backup && (
-            <Button size="sm" icon="external" onClick={() => void open('backup')}>
-              열기
-            </Button>
-          )}
-          <Button size="sm" onClick={() => void choose('backup')}>
-            {paths.backup ? '바꾸기' : '고르기'}
           </Button>
         </span>
       </Row>

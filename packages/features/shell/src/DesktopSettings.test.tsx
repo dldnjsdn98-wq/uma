@@ -61,14 +61,13 @@ describe('설정 > 데스크톱', () => {
     expect(d.updater.setChannel).toHaveBeenCalledWith('beta');
   });
 
-  it('폴더 경로를 보여 주고 백업 폴더를 고른다', async () => {
+  it('데이터 폴더를 보여 주고 바꾸며, 백업 폴더 행은 두지 않는다(백업 섹션에 있다)', async () => {
     const d = desktop({ state: 'idle' });
     render(<DesktopSettings platform={d.platform} />);
     expect(await screen.findByText('/home/a/data')).toBeTruthy();
-    expect(screen.getByText('정하지 않음')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '고르기' }));
-    expect(await screen.findByText('/b')).toBeTruthy();
-    expect(d.folders.choose).toHaveBeenCalledWith('backup');
+    expect(screen.queryByText('백업 폴더')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '바꾸기' }));
+    expect(d.folders.choose).toHaveBeenCalledWith('data');
   });
 
   it('상태 문구', () => {
