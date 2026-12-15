@@ -26,6 +26,7 @@ import {
   type DeckSlotRef,
   type FactorLike,
   type SupportSkills,
+  type MyEventIndex,
 } from '@uma/domain/training';
 import { activeGimmicks, timingLabel, type MergedGimmick } from '@uma/domain/guides';
 import type { GoalProfile, SkillGrade } from '@uma/schema/goal';
@@ -107,6 +108,8 @@ export interface OverlaySnapshot {
   /** 지금 이벤트 화면이 떠 있으면 선택지 결과 */
   event: {
     title: string;
+    /** 내 이벤트 기록(TRN-10)으로 맞춘 이벤트 */
+    mine?: boolean;
     choices: { label: string; effects: string[]; important: boolean }[];
   } | null;
   /** 최근에 오른 힌트(최대 6) */
@@ -120,6 +123,8 @@ export interface OverlaySnapshot {
   deck?: OverlayDeckSlot[];
   /** 지금 기믹 시점인 공략 카드(TRN-08). 시점이 아니면 생략 */
   gimmicks?: GimmickCard[];
+  /** 이벤트 화면인데 데이터·내 기록 어디에도 없는 이벤트(TRN-10 [이 이벤트 저장] 대상). 없으면 생략 */
+  unknownEvent?: { title: string };
 }
 
 export interface OverlayDeckSlot {
@@ -141,6 +146,7 @@ export interface SnapshotInput {
   diag?: string | null;
   deck?: readonly DeckSlotView[] | null;
   gimmicks?: readonly GimmickCard[] | null;
+  myEvents?: MyEventIndex | null;
 }
 
 export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
@@ -162,6 +168,23 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
         }),
       };
   }
+  // 내 기록으로 맞춘 이벤트(TRN-10): 저장한 선택지와 결과 문구
+  const my = s?.current?.myEventId && i.myEvents ? i.myEvents.byId(s.current.myEventId) : undefined;
+  if (s && i.eventOnScreen && !event && my)
+    event = {
+      title: my.title,
+      mine: true,
+      choices: my.choices.map((c, k) => ({
+        label: c.label || m.helper.choice(k),
+        effects: c.result ? [c.result] : [],
+        important: false,
+      })),
+    };
+  // 데이터에도 내 기록에도 없는 이벤트: 제목만(저장은 앱 창에서, 버블은 단추를 연결한 뒤)
+  const unknownEvent =
+    s && i.eventOnScreen && !event && s.current && !s.current.eventId && s.current.title
+      ? { title: s.current.title }
+      : null;
   const hints = s
     ? hintRows(s, i.skills)
         .map((h) => ({
@@ -207,6 +230,7 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
     ...(i.diag ? { diag: i.diag } : {}),
     ...(i.deck ? { deck: overlayDeck(i.deck, i.names) } : {}),
     ...(i.gimmicks?.length ? { gimmicks: [...i.gimmicks] } : {}),
+    ...(unknownEvent ? { unknownEvent } : {}),
   };
 }
 
@@ -392,15 +416,27 @@ export interface GimmickCard {
 }
 
 /**
- * 지금 기믹 시점인 공략 카드(턴 기준). 시나리오를 모르거나 턴을 모르면 아무것도 없다.
- * 보이는 추천 선택이 하나도 없는 기믹(사용자가 모두 숨김)은 뺀다. 화면 기준 기믹은 화면 인식 뒤(지금은 screen 없음)
+ * 화면 종류(캡처 판별) → 기믹 화면 슬러그(`timing.screen`). 화면 기준 기믹은 이 화면이 떠 있을 때만 나온다.
+ * 무인도 건설 계획 등은 실기기 fixture로 화면 판별을 넣은 뒤 여기에 한 줄씩 더한다(TRN-08 화면 기준)
+ */
+export const GIMMICK_SCREENS: Readonly<Record<string, string>> = {};
+
+export const gimmickScreenOf = (kind: string | null): string | null =>
+  (kind && GIMMICK_SCREENS[kind]) ?? null;
+
+/**
+ * 지금 기믹 시점인 공략 카드. 턴 기믹은 턴이 범위 안일 때, 화면 기믹은 그 화면이 떠 있을 때(screen).
+ * 시나리오를 모르면 아무것도 없다. 보이는 추천 선택이 하나도 없는 기믹(사용자가 모두 숨김)은 뺀다
  */
 export function gimmickCards(
   gimmicks: readonly MergedGimmick[] | null,
-  at: { scenarioId: string | null; turn: number | null },
+  at: { scenarioId: string | null; turn: number | null; screen?: string | null },
 ): GimmickCard[] {
-  if (!gimmicks || !at.scenarioId || at.turn == null || at.turn <= 0) return [];
-  return activeGimmicks(gimmicks, { scenarioId: at.scenarioId, turn: at.turn })
+  if (!gimmicks || !at.scenarioId) return [];
+  const turn = at.turn != null && at.turn > 0 ? at.turn : null;
+  const screen = at.screen ?? null;
+  if (turn == null && screen == null) return [];
+  return activeGimmicks(gimmicks, { scenarioId: at.scenarioId, turn, screen })
     .filter((g) => g.choices.length > 0)
     .map((g) => ({
       key: g.key,

@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/preact';
 import { validateFeatures } from '@uma/runtime';
 import {
   buildEventIndex,
+  buildMyEventIndex,
   buildSkillDictionary,
   replay,
   summarizeChoice,
@@ -17,6 +18,7 @@ import feature from './index.ts';
 import {
   deckSlotViews,
   gimmickCards,
+  gimmickScreenOf,
   overlayDeck,
   describeChoice,
   isOverlaySnapshot,
@@ -105,11 +107,16 @@ const log = [
 const state = replay(log, { events: index, skills });
 
 describe('육성 도우미 FeatureModule', () => {
-  it('등록표 검사 통과, 육성 메뉴, 받는 intent 없음', () => {
+  it('등록표 검사 통과, 육성 메뉴, 받는 intent는 training.saveUnknownEvent', () => {
     expect(validateFeatures([feature])).toEqual([]);
     expect(feature.nav).toEqual({ group: 'train' });
-    expect(feature.intents).toBeUndefined();
-    expect(feature.storage?.map((s) => s.name)).toEqual(['training.sessions', 'training.settings']);
+    // TRN-10: 오버레이·버블 [이 이벤트 저장]
+    expect(Object.keys(feature.intents ?? {})).toEqual(['training.saveUnknownEvent']);
+    expect(feature.storage?.map((s) => s.name)).toEqual([
+      'training.sessions',
+      'training.settings',
+      'training.myEvents',
+    ]);
   });
 });
 
@@ -422,6 +429,20 @@ describe('기믹 시점 공략(TRN-08)', () => {
     );
   });
 
+  it('화면 기믹은 그 화면이 떠 있을 때만(턴과 함께여도), 화면 종류 대응은 fixture 뒤에 채운다', () => {
+    expect(
+      gimmickCards(items, { scenarioId: 'mujinto', turn: null, screen: 'build' }).map(
+        (c) => c.name,
+      ),
+    ).toEqual(['화면 기믹']);
+    expect(
+      gimmickCards(items, { scenarioId: 'mujinto', turn: 25, screen: 'build' }).map((c) => c.name),
+    ).toEqual(['건설 계획', '화면 기믹']);
+    expect(gimmickCards(items, { scenarioId: 'mujinto', turn: 30, screen: 'other' })).toEqual([]);
+    expect(gimmickScreenOf('training-hud')).toBeNull();
+    expect(gimmickScreenOf(null)).toBeNull();
+  });
+
   it('시점이 지났거나 시나리오·턴을 모르면 없다', () => {
     expect(gimmickCards(items, { scenarioId: 'mujinto', turn: 27 })).toEqual([]);
     expect(gimmickCards(items, { scenarioId: null, turn: 25 })).toEqual([]);
@@ -465,5 +486,58 @@ describe('기믹 시점 공략(TRN-08)', () => {
         gimmicks: [],
       }).gimmicks,
     ).toBeUndefined();
+  });
+});
+
+describe('오버레이: 내 이벤트 기록(TRN-10)', () => {
+  const myEv = {
+    id: 'my-1',
+    title: '무인도 프로젝트, 시동!',
+    choices: [{ label: '간다', result: '스피드 +10' }],
+    scenarioId: 'mujinto',
+    owner: { kind: 'scenario' as const, id: null },
+    trainee: null,
+    picked: 0,
+    memo: '',
+    savedAt: 'T',
+    updatedAt: 'T',
+  };
+  const base = {
+    live: 'on' as const,
+    eventOnScreen: true,
+    events: index,
+    skills,
+    profile: null,
+    names: null,
+    attribution: null,
+  };
+
+  it('내 기록으로 맞춘 이벤트는 "내 기록" 표시와 저장한 결과', () => {
+    const my = buildMyEventIndex([myEv]);
+    const st = replay([E('e:9', { kind: 'event', title: '무인도 프로젝트, 시동!', choices: [] })], {
+      events: index,
+      skills,
+      myEvents: my,
+    });
+    const snap = overlaySnapshot({ ...base, state: st, myEvents: my });
+    expect(snap.event).toMatchObject({ title: '무인도 프로젝트, 시동!', mine: true });
+    expect(snap.event!.choices[0]).toMatchObject({ label: '간다', effects: ['스피드 +10'] });
+    expect(snap.unknownEvent).toBeUndefined();
+  });
+
+  it('어디에도 없는 이벤트: 제목만, 저장 단추는 onSaveEvent를 준 곳에서만', () => {
+    const st = replay([E('e:9', { kind: 'event', title: '처음 보는 이벤트', choices: [] })], {
+      events: index,
+      skills,
+    });
+    const snap = overlaySnapshot({ ...base, state: st });
+    expect(snap.unknownEvent).toEqual({ title: '처음 보는 이벤트' });
+    const { unmount } = render(<OverlayView snap={snap} clickThrough={false} />);
+    expect(screen.queryByRole('button', { name: m.myEvents.saveThis })).toBeNull();
+    unmount();
+    const onSave = vi.fn();
+    render(<OverlayView snap={snap} clickThrough={false} onSaveEvent={onSave} />);
+    fireEvent.click(screen.getByRole('button', { name: m.myEvents.saveThis }));
+    expect(onSave).toHaveBeenCalled();
   });
 });

@@ -54,6 +54,11 @@ export interface IngestOptions {
    * FrameInfo.occlusions(프레임 좌표)로 인식기에 넘긴다.
    */
   occlusions?: readonly NormRect[];
+  /**
+   * 프레임 흐름 이름(파이프라인마다 하나). 한 분석기(같은 비전 Worker)를 가져오기·육성 도우미 파이프라인이 함께 쓸 때
+   * 스크롤 기준(직전 목록 프레임)과 프레임 보관을 흐름마다 따로 둔다. 없으면 '' 하나
+   */
+  stream?: string;
 }
 
 export type AreaSource = 'manual' | 'locked' | 'auto' | 'full' | 'candidate';
@@ -111,7 +116,7 @@ export interface FrameAnalyzer {
    * 직전 프레임 기억(스크롤 기준)을 지운다(세션 시작). `keepCalibration`이면 위치 보정값은 남긴다
    * (같은 소스를 일시정지했다 재개할 때).
    */
-  reset(opts?: { keepCalibration?: boolean }): void;
+  reset(opts?: { keepCalibration?: boolean; stream?: string }): void;
 }
 
 export interface AnalyzerDeps {
@@ -150,12 +155,19 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
   /** 위치 보정값(소스 동안 재사용) */
   const calibration = new Map<string, Calibration | null>();
   let nextId = 1;
-  let prev: {
+  type Prev = {
     kind: ScreenKind;
     profileId: string | null;
     sample: GrayImage & { scale: number; scaleY: number };
     list: Rect;
-  } | null = null;
+  };
+  /**
+   * 흐름별 스크롤 기준. 흐름을 하나로 두면 두 파이프라인이 같은 프레임을 차례로 넣을 때 서로의 직전 프레임과 비교해
+   * 이동량이 0으로 나왔다(APK 111: 스크롤 뒤 dy=0, 새 카드 대조 안 됨)
+   */
+  const prevByStream = new Map<string, Prev>();
+  /** 프레임 id → 흐름 */
+  const frameStream = new Map<number, string>();
 
   const get = (id: number) => {
     const f = frames.get(id);
@@ -166,10 +178,16 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
   return {
     async ingest(pixels, opts) {
       const id = nextId++;
+      const stream = opts.stream ?? '';
+      let prev = prevByStream.get(stream) ?? null;
       frames.set(id, pixels);
-      for (const k of [...frames.keys()])
-        if (frames.size > keep && k !== id) {
+      frameStream.set(id, stream);
+      // 보관 상한은 흐름마다(다른 파이프라인이 쓰는 중인 프레임을 지우지 않게)
+      const mine = [...frames.keys()].filter((k) => frameStream.get(k) === stream);
+      for (const k of mine)
+        if (mine.length - (mine.indexOf(k) + 1) >= keep && k !== id) {
           frames.delete(k);
+          frameStream.delete(k);
           upscale.delete(k);
           cardUpscale.delete(k);
         }
@@ -283,7 +301,8 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
           scroll = { dy: e.dy / sample.scaleY, ok: e.ok, error: e.error };
         }
         prev = { kind, profileId: profile?.id ?? null, sample, list };
-      } else prev = null;
+        prevByStream.set(stream, prev);
+      } else prevByStream.delete(stream);
       return {
         id,
         width: pixels.width,
@@ -340,14 +359,28 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
     },
     release(id) {
       frames.delete(id);
+      frameStream.delete(id);
       upscale.delete(id);
       cardUpscale.delete(id);
     },
     reset(o) {
-      prev = null;
-      frames.clear();
-      upscale.clear();
-      cardUpscale.clear();
+      if (o?.stream !== undefined) {
+        // 그 흐름만 비운다(다른 파이프라인의 스크롤 기준·프레임은 그대로)
+        prevByStream.delete(o.stream);
+        for (const [k, st] of frameStream)
+          if (st === o.stream) {
+            frames.delete(k);
+            frameStream.delete(k);
+            upscale.delete(k);
+            cardUpscale.delete(k);
+          }
+      } else {
+        prevByStream.clear();
+        frames.clear();
+        frameStream.clear();
+        upscale.clear();
+        cardUpscale.clear();
+      }
       if (!o?.keepCalibration) {
         calibration.clear();
         lockedArea.clear();

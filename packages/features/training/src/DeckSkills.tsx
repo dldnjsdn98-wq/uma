@@ -38,8 +38,8 @@ export function DeckSkillRow() {
                 : x.ref.kind === 'trainee'
                   ? m.deck.trainee
                   : x.ref.kind === 'parent'
-                    ? m.deck.parents
-                    : m.deck.slot(x.ref.index)
+                    ? m.deck.parentSlot(x.ref.index)
+                    : m.deck.supportSlot(x.ref.index)
             }
             src={x.id ? assetUrl(support ? 'supports' : 'cards', x.id, 32, ASSET_BASE) : undefined}
             size={32}

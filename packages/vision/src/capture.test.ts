@@ -401,4 +401,29 @@ describe('createFrameAnalyzer', () => {
     const f5 = await a.ingest(frame(0), { profiles: [profile] });
     expect(f5.scroll).toBeNull();
   });
+
+  it('흐름(stream)마다 스크롤 기준·프레임 보관·초기화를 따로 둔다', async () => {
+    const a = createFrameAnalyzer({ matcher, templates: async () => [], keep: 2 });
+    const list = pattern(200, 1200);
+    const frame = (top: number) => {
+      const img = canvas(200, 400);
+      fill(img, 0, 0, 200, 20, [110, 190, 70]);
+      img.data.set(window(list, top, 320).data, 40 * 200 * 4);
+      return img;
+    };
+    // 두 파이프라인이 같은 프레임을 차례로 넣는다(가져오기 + 육성 도우미)
+    await a.ingest(frame(0), { profiles: [profile], stream: 'import' });
+    const t0 = await a.ingest(frame(0), { profiles: [profile], stream: 'training' });
+    await a.ingest(frame(60), { profiles: [profile], stream: 'training' });
+    const i1 = await a.ingest(frame(60), { profiles: [profile], stream: 'import' });
+    // 흐름을 섞으면 직전 프레임(같은 그림)과 비교해 0이 나왔다
+    expect(i1.scroll?.ok).toBe(true);
+    expect(Math.abs(i1.scroll!.dy - 60)).toBeLessThanOrEqual(2);
+    // 한 흐름의 초기화·보관 상한이 다른 흐름의 프레임을 지우지 않는다
+    a.reset({ stream: 'import', keepCalibration: true });
+    for (let k = 0; k < 3; k++) await a.ingest(frame(0), { profiles: [profile], stream: 'import' });
+    await expect(a.crop(t0.id + 1, { x: 0, y: 0, width: 5, height: 5 })).resolves.toBeTruthy();
+    const i2 = await a.ingest(frame(0), { profiles: [profile], stream: 'import' });
+    expect(i2.scroll?.dy).toBe(0);
+  });
 });

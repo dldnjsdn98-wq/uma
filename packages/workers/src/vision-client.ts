@@ -58,6 +58,7 @@ export function frameAnalyzerClient(assetBase: string, signal?: AbortSignal) {
           diagnostics: opts.diagnostics ?? false,
           areaCandidates: opts.areaCandidates ?? [],
           occlusions: opts.occlusions ?? [],
+          ...(opts.stream !== undefined ? { stream: opts.stream } : {}),
         },
         { ...o, transfer },
       );
@@ -79,7 +80,7 @@ export function frameAnalyzerClient(assetBase: string, signal?: AbortSignal) {
     release(id: number): void {
       void w.call('frameRelease', { id }).catch(() => undefined);
     },
-    reset(opts?: { keepCalibration?: boolean }): void {
+    reset(opts?: { keepCalibration?: boolean; stream?: string }): void {
       void w.call('frameReset', opts ?? {}).catch(() => undefined);
     },
   };

@@ -76,6 +76,11 @@
   align-items: center;
   gap: var(--uma-space-2);
 }
+/* 내 이벤트 기록: 선택지 문구와 결과를 한 칸에 위아래로 */
+.training-form__pair {
+  display: grid;
+  gap: var(--uma-space-1);
+}
 .training-deck {
   display: grid;
   gap: var(--uma-space-4);

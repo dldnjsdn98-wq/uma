@@ -58,6 +58,7 @@ import {
 } from './model.ts';
 import { DeckSkillRow } from './DeckSkills.tsx';
 import { GimmickCards } from './Gimmicks.tsx';
+import { MyEventDialog, MyEventView, MyEventsList } from './MyEvents.tsx';
 import { DeckDialog } from './DeckDialog.tsx';
 import {
   activeId,
@@ -91,6 +92,10 @@ import {
   stopLive,
   toggleOverlay,
   editDeck,
+  myEventDraft,
+  requestSaveEvent,
+  saveEventOpen,
+  myEventIndex,
   gimmickNow,
   rolledFrom,
   undoRollover,
@@ -98,7 +103,7 @@ import {
 } from './state.ts';
 import './training.css';
 
-type Tab = 'progress' | 'hints' | 'events' | 'helper' | 'records';
+type Tab = 'progress' | 'hints' | 'events' | 'helper' | 'records' | 'mine';
 
 export default function TrainingPage(_props: FeaturePageProps) {
   const platform = usePlatform();
@@ -110,6 +115,10 @@ export default function TrainingPage(_props: FeaturePageProps) {
   useEffect(() => {
     if (screenKind.value === 'training-event' && tab !== 'records') setTab('helper');
   }, [screenKind.value]);
+  // 오버레이·버블의 [이 이벤트 저장](TRN-10): 이벤트 선택지 탭에서 대화상자를 연다
+  useEffect(() => {
+    if (saveEventOpen.value) setTab('helper');
+  }, [saveEventOpen.value]);
 
   const hasSession = !!activeId.value;
   const canCapture = !!platform.capture;
@@ -185,6 +194,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
               { value: 'events', label: m.tabs.events },
               { value: 'helper', label: m.tabs.helper },
               { value: 'records', label: m.tabs.records },
+              { value: 'mine', label: m.tabs.mine },
             ]}
           >
             {tab === 'progress' && <ProgressTab />}
@@ -192,6 +202,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
             {tab === 'events' && <EventsTab onEditDeck={() => setDeckOpen('edit')} />}
             {tab === 'helper' && <HelperTab />}
             {tab === 'records' && <RecordsTab />}
+            {tab === 'mine' && <MyEventsList />}
           </Tabs>
         </>
       ) : (
@@ -206,6 +217,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
             }
           />
           <RecordsTab />
+          <MyEventsList />
         </>
       )}
       <DeckDialog
@@ -371,7 +383,7 @@ function ProgressTab() {
     },
     {
       key: 'edit',
-      header: '',
+      header: <span class="uma-visually-hidden">{m.timeline.edit}</span>,
       cell: (r) => (
         <IconButton icon="sliders" size="sm" label={m.timeline.edit} onClick={() => setEdit(r)} />
       ),
@@ -895,13 +907,31 @@ function HelperTab() {
   const [pick, setPick] = useState(false);
   if (!cur) return <EmptyState icon="info" title={m.helper.none} />;
   const ev = cur.eventId && d ? d.index.byId(cur.eventId) : null;
+  // 데이터에 없고 내 기록(TRN-10)으로 맞춘 이벤트
+  const mine = !ev && cur.myEventId ? myEventIndex.value.byId(cur.myEventId) : undefined;
+  if (mine) return <MyEventView ev={mine} />;
   if (!ev)
     return (
       <>
         <EmptyState
           icon="warning"
           title={`${m.helper.unmatched}: ${cur.title ?? ''}`}
-          action={<Button onClick={() => setPick(true)}>{m.helper.pick}</Button>}
+          action={
+            <span class="training-bar">
+              {/* 처음 보는 이벤트 기록(TRN-10): 자동 저장하지 않고 사용자가 누를 때만 */}
+              {myEventDraft.value && (
+                <Button variant="primary" icon="plus" onClick={() => requestSaveEvent()}>
+                  {m.myEvents.saveThis}
+                </Button>
+              )}
+              <Button onClick={() => setPick(true)}>{m.helper.pick}</Button>
+            </span>
+          }
+        />
+        <MyEventDialog
+          open={saveEventOpen.value}
+          draft={myEventDraft.value}
+          onClose={() => (saveEventOpen.value = false)}
         />
         <EventPickDialog
           open={pick}
@@ -1019,7 +1049,7 @@ function RecordsTab() {
     },
     {
       key: 'act',
-      header: '',
+      header: <span class="uma-visually-hidden">{m.records.remove}</span>,
       cell: (r) => (
         <IconButton
           icon="trash"

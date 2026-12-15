@@ -170,12 +170,22 @@ describe('세션 기록', () => {
     ]);
   });
 
-  it('백업에 세션이 들어가고 되살아난다', async () => {
+  it('백업에 세션이 들어가고 되살아난다(획득 체크·부모 인자 연결 포함, TRN-09)', async () => {
+    const id = S.activeId.value!;
+    S.setAcquired('200012', true);
+    S.linkParent(0, 'ind-e2e');
     await S.persistNow();
     const slices = [feature.backup!];
     const { blob } = await exportBackup(slices, { only: ['training'] });
+    // 지운 뒤 백업으로 되살린다
+    await S.removeSession(id);
+    expect(S.records.value.find((r) => r.id === id)).toBeUndefined();
     const report = await importBackup(slices, new File([blob], 'b.zip'), { only: ['training'] });
     expect(report.restored).toContain('training');
+    await S.loadRecords();
+    await S.openSession(id);
+    expect(S.state.value.acquired['200012']).toEqual({ acquired: true, manual: true });
+    expect(S.state.value.parentLinks).toEqual(['ind-e2e', null]);
   });
 
   it('삭제', async () => {
@@ -295,5 +305,20 @@ describe('새 육성 자동 감지(실기기 APK 108·109)', () => {
     expect(S.rolledFrom.value).toBeNull();
     expect(S.state.value.turns.at(-1)!.turn).toBe(17);
     S.stopLive();
+  });
+});
+
+describe('[이 이벤트 저장] 요청(TRN-10)', () => {
+  it('못 찾은 이벤트가 있을 때만 저장 대화상자를 연다(자동 저장 아님)', async () => {
+    await S.startSession({});
+    S.saveEventOpen.value = false;
+    S.requestSaveEvent();
+    expect(S.saveEventOpen.value).toBe(false);
+    S.append({ kind: 'event', title: '처음 보는 이벤트', choices: ['A', 'B'] }, 'c1:event:e7');
+    S.requestSaveEvent();
+    expect(S.saveEventOpen.value).toBe(true);
+    expect(S.myEventDraft.value).toMatchObject({ title: '처음 보는 이벤트' });
+    expect(S.myEvents.value).toEqual([]);
+    S.saveEventOpen.value = false;
   });
 });

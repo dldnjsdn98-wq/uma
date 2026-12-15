@@ -181,6 +181,8 @@ function fakeAnalyzer(
     offset: number;
     kind?: FrameInfo['kind'];
     scrollOk?: boolean;
+    /** 스크롤 추정을 이 값으로 속인다(실기기 dy=0 재현) */
+    fakeDy?: number;
     occlusions?: { x: number; y: number; width: number; height: number }[];
   }[],
 ) {
@@ -207,7 +209,7 @@ function fakeAnalyzer(
         prevOffset === null || prevKind !== kind
           ? null
           : {
-              dy: s.offset - prevOffset,
+              dy: s.fakeDy ?? s.offset - prevOffset,
               ok: s.scrollOk ?? true,
               error: s.scrollOk === false ? 40 : 3,
             };
@@ -262,8 +264,10 @@ function fakeAnalyzer(
     async factorNames() {
       return [];
     },
-    async crop() {
-      return { width: 1, height: 1, data: new Uint8ClampedArray(4) };
+    async crop(id) {
+      // 목록 그림 서명용: 화면 위치(offset)마다 다른 밝기
+      const v = (script[id - 1]!.offset * 7) % 250;
+      return { width: 8, height: 24, data: new Uint8ClampedArray(8 * 24 * 4).fill(v) };
     },
     release() {},
     reset() {
@@ -381,6 +385,17 @@ describe('ownershipRecognizer', () => {
     expect(latest(first).map((c) => c.alternatives[0]!.id)).not.toContain('c5');
     const both = await runFrames(ownershipRecognizer('supports'), fakeAnalyzer(items, script), 2);
     expect(latest(both).map((c) => c.alternatives[0]!.id)).toContain('c5');
+  });
+
+  it('스크롤 추정이 0인데 목록 그림이 크게 바뀌면 새 구간으로 보고 보이는 카드를 다시 대조한다', async () => {
+    const items = grid(40);
+    // 둘째 프레임에서 실제로는 600 내려갔지만 추정은 0(ok)
+    const script = [{ offset: 0 }, { offset: 600, fakeDy: 0 }];
+    const port = fakeAnalyzer(items, script);
+    const ev = await runFrames(ownershipRecognizer('cards'), port, script.length);
+    const ids = latest(ev).map((c) => c.alternatives[0]!.id);
+    // 600 아래에서 새로 보인 카드(c20: 목록 y 70 + 5×140 = 770)가 잡힌다
+    expect(ids).toContain('c20');
   });
 
   it('추적이 깨지면 다시 대조하지만 id로 중복을 없앤다', async () => {

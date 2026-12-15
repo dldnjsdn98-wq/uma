@@ -1,16 +1,16 @@
 # T18 명세 ID 전수 대조표
 
-기준: `docs/01-기능명세.md`의 기능 ID 122개(2026-12-12 GDE-04·TRN-08·TRN-09 추가)(GOAL-06 추가, 머리말 예시 COL-10 제외, APP·BAK·COL·IMP·CAP·SCR·RCP·EXT·DOM·PLN·DECK·GOAL·GDE·SKL·FAC·SPB·FUT·TRN), main 716d9e8 + T18. **재점검: main 2160a6d(2026-12-11)** — 🟡 21개를 그 뒤 병합된 PR(#28~#60)과 대조했다.
+기준: `docs/01-기능명세.md`의 기능 ID 123개(2026-12-12 GDE-04·TRN-08·TRN-09, 2026-12-15 TRN-10 추가)(GOAL-06 추가, 머리말 예시 COL-10 제외, APP·BAK·COL·IMP·CAP·SCR·RCP·EXT·DOM·PLN·DECK·GOAL·GDE·SKL·FAC·SPB·FUT·TRN), main 716d9e8 + T18. **재점검: main 2160a6d(2026-12-11)** — 🟡 21개를 그 뒤 병합된 PR(#28~#60)과 대조했다. **재점검: main c825fbe(2026-12-13)** — #112 GDE-04 사용자 편집, #115 TRN-09, #116 TRN-08 반영.
 확인 방법: 명세 절(▶ 리빌드 변경 상자 포함), 각 작업 지시서의 완료 기준·결정 기록, 코드 위치를 대조했다(2026-12-11).
 
 상태: ✅ 구현 · 🟡 부분(빠진 것과 후속을 메모에) · ➖ 리빌드에서 제외·이동(근거 결정) · ⏳ 코드는 있고 실기기 확인 대기(docs/07) · ⛔ 미구현
 
 | 집계 | ✅ | 🟡 | ➖ | ⏳ | ⛔ |
 |---|---|---|---|---|---|
-| 행 수(한 행에 둘 이상 붙은 것 포함) | 96 | 1 | 7 | 18 | 2 |
+| 행 수(한 행에 둘 이상 붙은 것 포함) | 96 | 1 | 7 | 20 | 1 |
 
-- ⛔(미구현)는 2026-12-12에 새로 넣은 TRN-08·TRN-09 둘이다(T15 배정). 🟡 GDE-04는 화면·형식은 됐고 견본 내용(출처 대기)만 남았다. 🟡은 아래 "후속 작업"에 사유와 함께 모았다.
-- 집계는 main aecdb4f에서 상태 칸을 직접 다시 셌고, 이후 APP-05(T00 후속)·DOM-08(T01 후속)이 ✅가 되어 남은 🟡은 없다.
+- ⛔(미구현)는 없다. TRN-08·TRN-09는 #115·#116으로 구현되어 ⏳(실기기 확인 대기)가 됐다. 🟡은 GDE-04 하나로, 화면·형식·사용자 편집(#112)은 됐고 무인도 견본 데이터만 출처 확보를 기다린다.
+- 집계는 main c825fbe(2026-12-13)에서 상태 칸을 직접 다시 셌다(122개).
 - `COL-10`은 명세 머리말의 표기 예시일 뿐 기능 절이 없어 대조에서 뺐다.
 
 ## 공통·보유·가져오기·화면 인식·보관함·영수증·확장·도메인
@@ -102,7 +102,7 @@
 | GDE-01 | 공략 목록 | guides/GuidesPage | ✅ | |
 | GDE-02 | 공략 상세 | guides/GuideDrawer | ✅ | |
 | GDE-03 | 주자 프로필 전환 | guides/actions, deck/actions | ✅ | 목표 전환으로 대체. 덱이 비면 첫 본육성 프리셋 적용(미보유는 첫 장만 대여 칸): `deck.designFor`의 `mainDeck` 제안(T08 후속) |
-| GDE-04 | 시나리오 기믹 공략 | guides(ScenarioTab·GimmickEditor·selectors·store), domain/guides(gimmicks) | 🟡 | 형식·판정·selector·탭·작성법, 사용자 편집(순서·교체·추가·숨김·이유·메모, 기기 저장·백업, [기본값으로], "기본 공략이 바뀌었어요", 빈 시나리오에 기믹 추가) 완료. 무인도 견본 데이터만 출처 확보 뒤(GameTora 허용 반영 대기) |
+| GDE-04 | 시나리오 기믹 공략 | guides(ScenarioTab·GimmickEditor·selectors·store), domain/guides(gimmicks) | 🟡 | 형식·판정·selector·탭·작성법·사용자 편집 완료. 기본 데이터 27개: 개선문·그랜드 라이브·그랜드 마스터즈(인벤), 무인도·메카·대풍식제·트윙클 레전드(GameTora). 아오하루·클라이맥스·U.A.F.는 턴별 선택 근거가 없어 비움. JP 이벤트명 4개는 한국명 확인 필요 |
 | SKL-01 | 대회·주자 설정 | skills/RacePanel | ✅ | |
 | SKL-02 | 스킬 목록 | skills/SkillsPage, domain/conditions | ✅ | |
 | SKL-03 | 북마크 / 필수 지정 | skills/store, marks | ✅ | 목표별 분리: 필수 = 목표의 adjustments.required(intent `goal.setSkillRequired`), 북마크 = 목표별(copy-on-write). 목표 없으면 기본 세트 — T05 후속 |
@@ -149,6 +149,7 @@
 | TRN-07 | 안드로이드 | apps/android(OverlayController, bubble), 설정 > 폰 | ⏳ | 자동 접힘(시간)·알림 방식(자동 펼침/배지만/진동) 설정 추가(T19 후속). 실기기 대기 |
 | TRN-08 | 기믹 시점 공략 표시 | training/Gimmicks·state gimmickNow, guides scenarioGimmicks | ⏳ | 턴 기준 구현(T15): 덱 시나리오 + HUD 턴, 패널·오버레이·버블 카드, 숨긴 선택 제외. 화면 기준은 fixture 대기. 기본 기믹 데이터는 출처 대기 |
 | TRN-09 | 덱 카드·인자별 스킬 보기 | training/DeckSkills·Overlay, domain/training deck-skills, planner selector parentIndividuals | ⏳ | 덱 줄(육성마·서포트·부모)·칸별 스킬(힌트 Lv·획득 체크·목표 등급)·부모 인자 연결(인자 평가 개체 선택·가계도 연결, 자동 추정 없음) 구현(T15). 습득 화면의 '획득' 인식은 실기기 프레임 대기 |
+| TRN-10 | 처음 보는 이벤트 기록 | training/MyEvents·store training.myEvents, domain/training my-events | ⏳ | 앱 창 저장·대조(데이터 → 내 기록)·'내 기록'·'데이터에 있음'·목록(검색·고치기·삭제)·백업 구현(T15). 버블 [이 이벤트 저장]은 오버레이→앱 길(계약 변경) 결정 대기 |
 
 ## 화면에 일본어 원문·숫자 id가 보이는 곳
 
@@ -193,6 +194,27 @@ T09 조사(총괄 전달): 스킬 2,220개 중 한국어 이름이 없는 것 �
 | ~~FUT-03~~ | T14 | ✅ 완료(T14 후속 4): 픽업 대상 카드 이미지·메모(`note`) 표시. T14 결정 21 | S |
 | ~~TRN-01~~ | T15(+T07·T09) | ✅ 완료(T15 후속): `deckSelection`·`plannerTrainings` selector, 육성 시작 [불러오기]. 자동 인식은 실기기 대기 | M |
 | ~~TRN-07~~ | T19 | ✅ 완료(T19 후속, #73): 버블 자동 접힘(시간 설정)·알림 방식(자동 펼침/배지만/진동). 실기기 대기 | M |
+
+## 새 화면 점검(2026-12-13, main c825fbe)
+
+대상: 공략 > 시나리오 탭·기믹 편집기(GimmickEditor, GDE-04), 육성 도우미 덱 줄·스킬 보기(DeckSkills, TRN-09), 기믹 카드(TRN-08). 빌드본을 라이트·다크로 띄워 axe-core로 검사하고 키보드로 열고 닫았다. 기믹 카드는 사용자 기믹(전체 턴)을 만들고 합성 육성 녹화(`fixtures/capture/synthetic-training.webm`)로 HUD 턴을 채워 띄웠다.
+
+| 화면 | axe(라이트·다크) | 키보드 | 문구(05 원칙) |
+|---|---|---|---|
+| 시나리오 탭(빈 상태·카드 목록) | 위반 0 | 탭·선택·[기믹 추가]·카드의 [고치기] 순서대로 | 짧음. 이유는 ⓘ 툴팁 |
+| 기믹 편집기(새로·고치기) | 위반 0 (고친 뒤) | 열면 이름 칸에 초점, Tab이 칸 순서대로, ESC로 닫으면 [고치기]로 초점 복귀 | 짧음. 빈 추천 칸은 저장 때 빠짐 |
+| 덱 줄·스킬 보기 대화상자 | 위반 0 | Enter로 열고 ESC로 닫으면 그 카드로 초점 복귀 | 짧음. 획득 설명은 ⓘ |
+| 기믹 카드 | 위반 0 (고친 뒤) | — (읽기 전용, 원문 링크만) | 기믹 이름·시점·추천 선택·ⓘ 이유 |
+
+T18에서 고친 것(작은 것):
+- **Drawer가 `<aside role="dialog">`**였다(axe aria-allowed-role, 모든 드로어 공통) → `<div role="dialog">`(`packages/ui/src/components/Drawer.tsx`).
+- 육성 도우미 진행 표·기록 표의 **빈 열 제목**(axe empty-table-header) → 스크린 리더용 "고치기"·"삭제".
+- 덱 설정에서 **부모 1번과 서포트 1번이 같은 이름**("1번: 고르기")이었다 → "부모 1번: 고르기"·"서포트 1번: 고르기". 덱 줄의 빈 칸 이름도 "부모 1번"·"서포트 2번"으로.
+- 회귀 방지: `e2e/web/a11y.spec.ts` 경로에 `guides/scenario`를 더했다.
+
+남은 것(작음, 담당 제안): 저장 토스트가 기믹 편집기 아래쪽 버튼 줄을 잠깐 가린다(T00 토스트 위치, S).
+
+백업 왕복: `guides.gimmickEdits`(공략 영역)와 육성 세션 기록(`training.sessions`, 획득 체크 `set-acquired`·부모 인자 연결 `link-parent` 포함)이 ZIP 백업에 들어가고 되살아나는 것을 단위 테스트로 확인했다(`features/guides/src/backup.test.ts` 새로, `features/training/src/state.test.ts` 백업 테스트에 지운 뒤 복원·`acquired`·`parentLinks` 확인 추가).
 
 ## 새 기능 대조(2026-12-11, main 2160a6d)
 

@@ -120,6 +120,7 @@ exposeWorker(
         diagnostics: args.diagnostics ?? false,
         areaCandidates: args.areaCandidates ?? [],
         occlusions: args.occlusions ?? [],
+        ...(args.stream !== undefined ? { stream: args.stream } : {}),
       });
     },
     async frameMatch(args: Parameters<VisionApi['frameMatch']>[0]) {
@@ -145,7 +146,7 @@ exposeWorker(
       current().release(args.id);
       return { ok: true as const };
     },
-    frameReset(args: { keepCalibration?: boolean }) {
+    frameReset(args: { keepCalibration?: boolean; stream?: string }) {
       current().reset(args);
       return { ok: true as const };
     },

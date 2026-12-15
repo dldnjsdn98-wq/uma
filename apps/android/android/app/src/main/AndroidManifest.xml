@@ -8,6 +8,8 @@
     -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- 버블만 띄워 둔 동안 프로세스를 지키는 포그라운드 서비스(알림만 띄움, OverlayKeepAliveService) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -43,6 +45,16 @@
             android:name=".capture.ScreenCaptureService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
+
+        <!-- 버블 지킴이: 캡처 없이 버블만 떠 있을 때 상시 알림으로 프로세스를 지킨다(다른 앱이 부를 수 없음) -->
+        <service
+            android:name=".overlay.OverlayKeepAliveService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the user's floating helper bubble (overlay window) alive while another app is in front" />
+        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"
