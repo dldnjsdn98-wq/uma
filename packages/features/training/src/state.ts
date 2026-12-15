@@ -80,6 +80,7 @@ import {
   type DeckSlotView,
   type OverlaySnapshot,
 } from './model.ts';
+import { listenOverlayActions } from './overlay-actions.ts';
 import {
   myEventsStore,
   sessionsStore,
@@ -137,6 +138,13 @@ export const myEventDraft = computed<MyEventDraft | null>(() =>
     scenarioId: resolveScenario(state.value.deck.scenario, scenarios.value)?.id ?? null,
   }),
 );
+
+/** 저장 대화상자 열림(앱 창의 [이 이벤트 저장], 오버레이·버블 intent가 같이 쓴다) */
+export const saveEventOpen = signal(false);
+/** 저장할 이벤트가 있으면 대화상자를 연다(자동 저장 아님) */
+export function requestSaveEvent(): void {
+  if (myEventDraft.value) saveEventOpen.value = true;
+}
 
 /** 초안 → 새 기록 id·시각을 붙여 저장 */
 export async function saveDraft(d: MyEventDraft, memo?: string): Promise<MyEvent> {
@@ -629,12 +637,17 @@ export function wireOverlay(): (() => void) | undefined {
   if (!overlay || overlayWired) return undefined;
   overlayWired = true;
   const off = overlay.onState((s) => (overlayState.value = s));
+  // 데스크톱 오버레이 창의 [이 이벤트 저장](TRN-10): training 안에서만 쓰는 같은 출처 채널
+  const offActions = listenOverlayActions((a) => {
+    if (a.type === 'save-event') void intents.send('training.saveUnknownEvent', {});
+  });
   const stop = effect(() => {
     const snap = snapshot.value;
     if (overlayState.value.open) overlay.publish('training', snap);
   });
   return () => {
     off();
+    offActions();
     stop();
     overlayWired = false;
   };

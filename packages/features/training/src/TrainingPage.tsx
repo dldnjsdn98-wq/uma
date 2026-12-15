@@ -93,6 +93,8 @@ import {
   toggleOverlay,
   editDeck,
   myEventDraft,
+  requestSaveEvent,
+  saveEventOpen,
   myEventIndex,
   gimmickNow,
   rolledFrom,
@@ -113,6 +115,10 @@ export default function TrainingPage(_props: FeaturePageProps) {
   useEffect(() => {
     if (screenKind.value === 'training-event' && tab !== 'records') setTab('helper');
   }, [screenKind.value]);
+  // 오버레이·버블의 [이 이벤트 저장](TRN-10): 이벤트 선택지 탭에서 대화상자를 연다
+  useEffect(() => {
+    if (saveEventOpen.value) setTab('helper');
+  }, [saveEventOpen.value]);
 
   const hasSession = !!activeId.value;
   const canCapture = !!platform.capture;
@@ -899,7 +905,6 @@ function HelperTab() {
   const cur = s.current;
   const profile = activeGoalProfile.value;
   const [pick, setPick] = useState(false);
-  const [saving, setSaving] = useState(false);
   if (!cur) return <EmptyState icon="info" title={m.helper.none} />;
   const ev = cur.eventId && d ? d.index.byId(cur.eventId) : null;
   // 데이터에 없고 내 기록(TRN-10)으로 맞춘 이벤트
@@ -915,7 +920,7 @@ function HelperTab() {
             <span class="training-bar">
               {/* 처음 보는 이벤트 기록(TRN-10): 자동 저장하지 않고 사용자가 누를 때만 */}
               {myEventDraft.value && (
-                <Button variant="primary" icon="plus" onClick={() => setSaving(true)}>
+                <Button variant="primary" icon="plus" onClick={() => requestSaveEvent()}>
                   {m.myEvents.saveThis}
                 </Button>
               )}
@@ -923,7 +928,11 @@ function HelperTab() {
             </span>
           }
         />
-        <MyEventDialog open={saving} draft={myEventDraft.value} onClose={() => setSaving(false)} />
+        <MyEventDialog
+          open={saveEventOpen.value}
+          draft={myEventDraft.value}
+          onClose={() => (saveEventOpen.value = false)}
+        />
         <EventPickDialog
           open={pick}
           onClose={() => setPick(false)}

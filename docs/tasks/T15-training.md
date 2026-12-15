@@ -163,3 +163,7 @@ PC 육성 중 게임 창을 보며 진행 상황, 스킬 힌트 레벨, 남은 �
   - **저장소**: 새 스토어 `training.myEvents`(keyed, v1, `myEventSchema` strict: 글자만, 화면 원본 칸 없음). training 백업 조각에 넣었다. 처음 등록·형식 거부·ZIP 백업 왕복 테스트를 붙였다. 서버로 보내지 않는다.
   - **오버레이·버블**: 스냅숏에 `event.mine`('내 기록')과 `unknownEvent`(못 찾은 이벤트 제목)를 더했다. `OverlayView`에 선택 prop `onSaveEvent`를 두어 넘기는 곳에서만 [이 이벤트 저장] 단추가 보인다. 오버레이 → 앱 길(안드로이드 PanelOutbound + intent)은 계약 변경이라 총괄에 제안했고 답을 기다린다. 그 전까지는 앱 창에서 저장한다.
   - 캡처: `docs/tasks/img/t15-trn10-{light,dark}-{save,list}.png`(웹판, 합성 세션).
+  - **오버레이·버블 저장(2026-12-15 총괄 승인)**: **계약 변경(추가)** intent `training.saveUnknownEvent`(인자 없음)를 더했다. 육성 도우미로 가서 저장 대화상자를 연다(자동 저장 아님).
+    - 데스크톱 오버레이 창은 training 기능 안의 같은 출처 BroadcastChannel(`uma-training-actions`, 동작 이름만)로 앱 창에 알리고, 앱 창이 intent를 부른다. Platform 계약은 그대로다.
+    - 앱 창을 앞으로 띄우는 플랫폼 API가 없어, 앱 창에서 대화상자가 열린 것을 사용자가 창을 옮겨 본다. PC 실기기 확인은 사용자가 PC를 확인할 때 한다.
+    - 안드로이드 버블은 T19가 PanelOutbound → 이 intent로 잇는다(apps/android는 T19 소유라 이 PR에 넣지 않음). 버블 패널은 `mountTrainingOverlay(…, { subscribe, onSaveEvent })`로 단추를 켠다. onSaveEvent를 넘기지 않으면 단추가 보이지 않는다.

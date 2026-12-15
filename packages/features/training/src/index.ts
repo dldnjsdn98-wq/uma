@@ -7,7 +7,7 @@ import { myEventsStore, sessionsStore, settingsStore } from './store.ts';
 /**
  * 육성 도우미(TRN, T15): 육성 중 게임 화면을 보기만 하며 진행·스킬 힌트·남은 서포트 이벤트를 보여 준다.
  * 화면 인식은 데스크톱·웹(화면 공유)에서, 오버레이 창은 데스크톱에서만. 기록은 수동으로도 쓸 수 있다.
- * 내놓는 intent·selector 없음. 보내는 것: skillBudget.importCandidates(T13), factors.addIndividual(T12).
+ * 받는 intent: training.saveUnknownEvent(TRN-10). 보내는 것: skillBudget.importCandidates(T13), factors.addIndividual(T12).
  */
 export default defineFeature({
   id: 'training',
@@ -33,6 +33,14 @@ export default defineFeature({
       run: () => navigate('/training'),
     },
   ],
+  intents: {
+    // 오버레이·버블의 [이 이벤트 저장](TRN-10): 육성 도우미로 가서 저장 대화상자를 연다(자동 저장 아님)
+    'training.saveUnknownEvent': async () => {
+      navigate('/training');
+      const { requestSaveEvent } = await import('./state.ts');
+      requestSaveEvent();
+    },
+  },
   async setup() {
     const { initTraining, wireOverlay, persistNow } = await import('./state.ts');
     void initTraining();

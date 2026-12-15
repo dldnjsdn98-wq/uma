@@ -107,10 +107,11 @@ const log = [
 const state = replay(log, { events: index, skills });
 
 describe('육성 도우미 FeatureModule', () => {
-  it('등록표 검사 통과, 육성 메뉴, 받는 intent 없음', () => {
+  it('등록표 검사 통과, 육성 메뉴, 받는 intent는 training.saveUnknownEvent', () => {
     expect(validateFeatures([feature])).toEqual([]);
     expect(feature.nav).toEqual({ group: 'train' });
-    expect(feature.intents).toBeUndefined();
+    // TRN-10: 오버레이·버블 [이 이벤트 저장]
+    expect(Object.keys(feature.intents ?? {})).toEqual(['training.saveUnknownEvent']);
     expect(feature.storage?.map((s) => s.name)).toEqual([
       'training.sessions',
       'training.settings',
