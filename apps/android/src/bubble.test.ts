@@ -18,7 +18,7 @@ vi.mock('@uma/runtime', () => ({
   intents: { send: async (name: string, payload: unknown) => void sent.push([name, payload]) },
 }));
 
-const { badgeText, isImportsPause, wireBubble } = await import('./bubble.ts');
+const { badgeText, isImportsPause, isTrainingSaveEvent, wireBubble } = await import('./bubble.ts');
 const sel = (await import('@uma/feature-import/selectors')) as unknown as {
   __set: (v: { running: boolean; count: number }) => void;
   __status: (v: unknown) => void;
@@ -81,6 +81,28 @@ describe('가져오기 카드 연결', () => {
     panel({ type: 'imports-pause', paused: 'yes' });
     expect(sent).toEqual([['imports.setPaused', { paused: true }]]);
     expect(isImportsPause({ type: 'ready' })).toBe(false);
+  });
+
+  it('패널의 [이 이벤트 저장]을 training.saveUnknownEvent intent로 넘긴다(TRN-10)', () => {
+    let panel: (m: unknown) => void = () => {};
+    const overlay = {
+      show: vi.fn(async () => true),
+      setBadge: vi.fn(async () => {}),
+      setExpanded: vi.fn(async () => {}),
+      onMessage: vi.fn((cb: (m: unknown) => void) => {
+        panel = cb;
+        return () => {};
+      }),
+    };
+    wireBubble(
+      { overlay } as unknown as AndroidBridge,
+      { overlay: { publish: vi.fn() } } as unknown as Platform,
+    );
+    sent.length = 0;
+    panel({ type: 'training-save-event' });
+    expect(sent).toEqual([['training.saveUnknownEvent', {}]]);
+    expect(isTrainingSaveEvent({ type: 'imports-pause', paused: true })).toBe(false);
+    expect(isTrainingSaveEvent(null)).toBe(false);
   });
 });
 
