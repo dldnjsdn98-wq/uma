@@ -66,3 +66,20 @@ describe('보관함 사진(media) 연결', () => {
     ]);
   });
 });
+
+describe('대조 대상 바꾸기', () => {
+  it('종류를 바꾸면 모든 사진을 다시 대조할 수 있다(stalePhotos 다시 계산)', async () => {
+    const { setKind, stalePhotos } = await import('./state.ts');
+    resetAll();
+    const media = fakeMedia({ m1: 'ok' });
+    setMediaReleaser(media.release);
+    await addFromMedia(['m1'], media);
+    // 대조를 마친 상태로 만든다
+    photos.value = photos.value.map((p) => ({ ...p, matchedCrop: { ...p.crop } }));
+    expect(stalePhotos.value).toHaveLength(0);
+    setKind('supports');
+    expect(stalePhotos.value).toHaveLength(1);
+    setKind('cards');
+    resetAll();
+  });
+});
