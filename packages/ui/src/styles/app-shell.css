@@ -192,8 +192,12 @@
   border-color: var(--uma-line-strong);
   color: var(--uma-text);
 }
-.uma-shell-goal > .uma-icon {
+.uma-shell-goal > .uma-icon,
+.uma-shell-goal__pace {
   flex: none;
+}
+.uma-shell-goal__pace {
+  white-space: pre;
 }
 /* 목표가 정해진 칩: 실선 + 강조색(docs/05 5.1 "현재 목표") */
 .uma-shell-goal--set {

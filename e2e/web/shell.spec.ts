@@ -167,7 +167,13 @@ test.describe('웹판 셸', () => {
     const chip = page.getByTestId('goal-chip');
     const text = chip.locator('.uma-shell-goal__text');
     await expect(text).toBeVisible();
-    await expect(text).toContainText('선행');
+    // 이름은 말줄임되어도 각질은 잘리지 않고 칩 안에 보인다
+    const pace = chip.locator('.uma-shell-goal__pace');
+    await expect(pace).toHaveText(', 선행');
+    const pb = (await pace.boundingBox())!;
+    const cb = (await chip.boundingBox())!;
+    expect(pb.width).toBeGreaterThan(10);
+    expect(pb.x + pb.width).toBeLessThanOrEqual(cb.x + cb.width);
     // 상단 바 밖으로 넘치지 않는다(긴 이름은 말줄임)
     const vw = page.viewportSize()!.width;
     const box = (await chip.boundingBox())!;

@@ -307,5 +307,12 @@ describe('CourseRail 깃발 글자 겹침', () => {
         { x: 130, label: '픽업', accent: false },
       ]),
     ]).toEqual([1]);
+    // 같은 자리 깃발이어도 강조 표지 글자는 보인다
+    expect([
+      ...visibleMarkerLabels([
+        { x: 300, label: '목표', accent: true },
+        { x: 300, label: '픽업 B', accent: false },
+      ]),
+    ]).toEqual([0]);
   });
 });

@@ -21,12 +21,12 @@ describe('홈: 다음 할 일', () => {
     expect(nextTodos(fresh).map((t) => t.id)).toEqual(['collection', 'factors']);
   });
 
-  it('목표가 있으면 덱·가계도를 권하고, 가계도가 있으면 남은 인자작 수를 알린다', () => {
+  it('목표가 있으면 덱을 권하고, 가계도가 있으면 남은 인자작 수를 알린다', () => {
     expect(
       nextTodos({ ...known, deckStarted: false, planner: { steps: 0, parentsLeft: 0 } }).map(
         (t) => t.label,
       ),
-    ).toEqual(['본육성 덱 짜기', '가계도 짜기']);
+    ).toEqual(['본육성 덱 짜기']);
     expect(nextTodos({ ...known, planner: { steps: 2, parentsLeft: 2 } })).toEqual([
       { id: 'breed', label: '인자작 2명 남음', to: '/planner' },
     ]);

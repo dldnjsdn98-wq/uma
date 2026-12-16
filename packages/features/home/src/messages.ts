@@ -12,7 +12,6 @@ export const m = {
     none: '지금 할 일은 모두 마쳤어요',
     collection: '보유 등록하기',
     deck: '본육성 덱 짜기',
-    planner: '가계도 짜기',
     breed: (n: number) => `인자작 ${n}명 남음`,
     factors: '인자 평가에 개체 넣기',
   },

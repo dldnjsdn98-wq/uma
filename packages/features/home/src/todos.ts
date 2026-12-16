@@ -15,7 +15,7 @@ export interface TodoInput {
 }
 
 export interface Todo {
-  id: 'collection' | 'deck' | 'planner' | 'breed' | 'factors';
+  id: 'collection' | 'deck' | 'breed' | 'factors';
   label: string;
   /** 이동할 경로(해시 주소의 # 뒤) */
   to: string;
@@ -25,13 +25,12 @@ export interface Todo {
 export const TODO_ICON: Record<Todo['id'], IconName> = {
   collection: 'cards',
   deck: 'deck',
-  planner: 'tree',
   breed: 'tree',
   factors: 'star',
 };
 
 /**
- * 다음 할 일(최대 3개, 순서대로): 보유 → 본육성 덱 → 가계도(인자작 남은 수) → 인자 평가.
+ * 다음 할 일(최대 3개, 순서대로): 보유 → 본육성 덱 → 인자작 남은 수(가계도) → 인자 평가.
  * 목표가 없을 때는 바로 위 '현재 목표' 줄과 상단 바가 이미 [목표 정하기]를 보이므로 여기에 넣지 않는다.
  * 아직 모르는 값은 건너뛴다(불러오는 중에 할 일이 튀지 않게). 순수 함수.
  */
@@ -41,11 +40,10 @@ export function nextTodos(i: TodoInput, max = 3): Todo[] {
     out.push({ id: 'collection', label: m.todo.collection, to: '/collection' });
   if (i.hasGoal && i.deckStarted === false)
     out.push({ id: 'deck', label: m.todo.deck, to: '/deck' });
-  if (i.hasGoal && i.planner) {
-    if (i.planner.steps === 0) out.push({ id: 'planner', label: m.todo.planner, to: '/planner' });
-    else if (i.planner.parentsLeft > 0)
-      out.push({ id: 'breed', label: m.todo.breed(i.planner.parentsLeft), to: '/planner' });
-  }
+  // 가계도 selector는 불러오는 중과 비어 있음을 가를 수 없어 "가계도 짜기"는 권하지 않는다(깜빡임 방지).
+  // 가계도가 있을 때만 남은 인자작 수를 알린다.
+  if (i.hasGoal && i.planner && i.planner.parentsLeft > 0)
+    out.push({ id: 'breed', label: m.todo.breed(i.planner.parentsLeft), to: '/planner' });
   if (i.individuals === 0) out.push({ id: 'factors', label: m.todo.factors, to: '/factors' });
   return out.slice(0, max);
 }

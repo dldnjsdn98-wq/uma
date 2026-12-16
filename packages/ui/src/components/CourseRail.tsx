@@ -8,7 +8,7 @@ export interface RailSegment {
   to: number;
   kind?: RailSegmentKind;
   label?: string;
-  /** 칸이 좁을 때 쓸 짧은 글자("3코너" → "3"). 없으면 label의 숫자만 쓴다 */
+  /** 칸이 좁을 때 쓸 짧은 글자("3코너" → "3", "1~2코너" → "1~2"). 없으면 label의 숫자와 ~만 쓴다 */
   short?: string;
 }
 
@@ -89,8 +89,9 @@ export function visibleMarkerLabels(
   for (const m of order) {
     const a = m.x;
     const b = m.x + markerLabelWidth(m.label);
-    // 다른 글자와 겹치거나, 글자 자리에 다른 깃발(기둥·머리)이 서 있으면 숨긴다
-    const flagInside = markers.some((o, j) => j !== m.i && o.x > a - 2 && o.x < b + 2);
+    // 다른 글자와 겹치거나, 글자 자리에 다른 깃발(기둥·머리)이 서 있으면 숨긴다.
+    // 강조 표지 글자는 깃발이 있어도 둔다(목표 레이스 이름은 늘 보이게)
+    const flagInside = !m.accent && markers.some((o, j) => j !== m.i && o.x > a - 2 && o.x < b + 2);
     if (flagInside || taken.some(([l, r]) => a < r + gap && l < b + gap)) continue;
     taken.push([a, b]);
     shown.add(m.i);
@@ -99,7 +100,7 @@ export function visibleMarkerLabels(
 }
 
 /** 좁은 칸에 쓸 짧은 글자: short, 없으면 label 속 숫자 */
-const shortOf = (s: RailSegment) => s.short ?? s.label?.replace(/[^0-9]/g, '') ?? '';
+const shortOf = (s: RailSegment) => s.short ?? s.label?.replace(/[^0-9~]/g, '') ?? '';
 
 /**
  * 코스 레일(대표 요소, docs/05 5.4): 경기장 레일처럼 가로선 위에 거리 표지를 둔 띠.
