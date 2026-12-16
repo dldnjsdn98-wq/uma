@@ -225,6 +225,8 @@ function SkillTable({
       key: 'grade',
       header: m.skills.col.grade,
       width: '7rem',
+      // 폰: 이름 아래 둘째 줄로 접는다(핵심 표에서는 모두 '핵심'이라 열을 따로 둘 필요가 없다)
+      phone: { under: 'name' },
       cell: (r) => <Badge tone={GRADE_TONE[r.v.grade]}>{m.grades[r.v.grade]}</Badge>,
     },
     {
@@ -238,12 +240,15 @@ function SkillTable({
       key: 'basis',
       header: <span class="uma-visually-hidden">{m.basis.label}</span>,
       width: '2.5rem',
+      // 근거 아이콘은 행을 누르면 여는 '왜 이 등급인가'에도 나온다
+      phone: 'hide',
       cell: (r) => <BasisIcon v={r.v} />,
     },
     {
       key: 'zone',
       header: m.skills.col.zone,
       width: '9rem',
+      phone: { under: 'name', label: true },
       cell: (r) => <span class="uma-muted">{zoneText(r.v.zones, profile.course.distance)}</span>,
     },
   ];

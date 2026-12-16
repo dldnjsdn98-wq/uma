@@ -27,7 +27,7 @@ export function CompareDrawer({
     },
     ...rows.map((s): Column<CompareRow> => ({
       key: s.individual.id,
-      header: `${s.individual.name}${s.score ? ` (${s.score.score})` : ''}`,
+      header: `${s.individual.name}${s.score ? ` (${m.score(s.score.score)})` : ''}`,
       cell: (r) => {
         const v = r.values[s.individual.id];
         if (!v) return <span class="uma-muted">—</span>;
