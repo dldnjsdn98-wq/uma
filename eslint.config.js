@@ -76,6 +76,8 @@ export default tseslint.config(
       'tools/lint-tests/fixtures/**',
       // Capacitor 네이티브 프로젝트(Gradle·Kotlin, 복사된 웹 번들 포함)
       'apps/android/android/**',
+      // 외부 디자인 스킬(원본 그대로 둔다)
+      '.claude/skills/**',
     ],
   },
   js.configs.recommended,
