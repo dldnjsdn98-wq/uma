@@ -17,6 +17,12 @@ export const STATUS_TONE: Record<FactorStatus, 'ok' | 'warn' | 'danger'> = {
   pending: 'warn',
   fail: 'danger',
 };
+/** 판정 배지 아이콘(색과 글자만으로 구분하지 않는다, 05 5.1장) */
+export const STATUS_ICON: Record<FactorStatus, 'success' | 'warning' | 'error'> = {
+  pass: 'success',
+  pending: 'warning',
+  fail: 'error',
+};
 
 export const starText = (stars: number | null) =>
   stars == null ? '☆☆☆' : '★'.repeat(stars) + '☆'.repeat(3 - stars);
