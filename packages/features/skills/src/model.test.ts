@@ -168,6 +168,23 @@ describe('목록', () => {
     expect(by('2').bookmarked).toBe(true);
   });
 
+  it('목표 가치가 있으면 추천순이 그 값을 따른다(UIUX #15)', () => {
+    const valued = buildRows(
+      index,
+      race,
+      { bookmarks: [], required: [] },
+      new Map([
+        ['3', 5],
+        ['1', 1],
+      ]),
+    );
+    expect(valued.find((r) => r.id === '3')!.value).toBe(5);
+    expect(valued.find((r) => r.id === '2')!.value).toBeNull();
+    expect(filterRows(valued, DEFAULT_FILTERS).map((r) => r.id)).toEqual(['3', '1', '2']);
+    const plain = buildRows(index, race, { bookmarks: [], required: [] });
+    expect(plain.every((r) => r.value === null && r.eventOnly === false)).toBe(true);
+  });
+
   it('필터: 한국어 미확인 기본 숨김, 적합만, 북마크·필수, 검색', () => {
     const ids = (f = {}) => filterRows(rows, { ...DEFAULT_FILTERS, ...f }).map((r) => r.id);
     expect(ids()).toEqual(['3', '1', '2']); // 추천순: 적합(필수 먼저) → 불일치

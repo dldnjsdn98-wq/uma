@@ -22,6 +22,8 @@ export function skillKind(skill: Pick<SkillIndexItem, 'rarity' | 'inherited'>): 
 export interface SkillEntry extends SkillIndexItem {
   kind: SkillKind;
   harm: SkillHarm | null;
+  /** 이벤트(레이싱 카니발 등) 보너스만 있는 스킬. 레이스 효과가 없다(상세가 있을 때만 판별) */
+  eventOnly: boolean;
   /** 검색용 정규화 문자열(이름·id, 상세가 있으면 설명 포함) */
   searchKey: string;
 }
@@ -89,6 +91,15 @@ export function families(
   return out;
 }
 
+/** 효과 종류 501~: 이벤트(레이싱 카니발) 보너스. 레이스 능력이 아니다 */
+const EVENT_EFFECT_MIN = 501;
+
+/** 효과가 모두 이벤트 보너스인 스킬인지(카니발 보너스 등) */
+export function isEventOnly(detail: Pick<SkillDetailsFile['items'][number], 'groups'>): boolean {
+  const effects = detail.groups.flatMap((g) => g.effects);
+  return effects.length > 0 && effects.every((e) => e.type >= EVENT_EFFECT_MIN);
+}
+
 const byNumericId = (a: string, b: string) => Number(a) - Number(b) || a.localeCompare(b);
 
 /** 단계 순서: 등급 높은 것이 위, 같은 등급은 id가 작은 것이 위(◎ → ○ → ×) */
@@ -109,6 +120,7 @@ export function buildSkillIndex(index: SkillIndexFile, details?: SkillDetailsFil
       ...s,
       kind: skillKind(s),
       harm: d ? classifyHarm(d) : null,
+      eventOnly: d ? isEventOnly(d) : false,
       searchKey: normalizeText(`${s.name} ${s.id} ${d?.description ?? ''}`),
     };
   });

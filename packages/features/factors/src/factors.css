@@ -115,3 +115,17 @@
   flex-direction: column;
   gap: var(--uma-space-1);
 }
+
+/* 점수 기준 목표 한 줄(UI 점검 #04): 폰에서도 보이게 말줄임 */
+.factors-basis {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-2);
+  margin: 0;
+  min-width: 0;
+}
+.factors-basis > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
