@@ -1,5 +1,6 @@
+import type { ComponentChildren } from 'preact';
 import { navigate } from '@uma/runtime';
-import { Tabs } from '@uma/ui';
+import { Button, PageHeader, Tabs } from '@uma/ui';
 import { m } from './messages.ts';
 
 export type GuideTab = 'competition' | 'scenario';
@@ -15,6 +16,21 @@ export function GuideTabs({ value }: { value: GuideTab }) {
         { value: 'scenario', label: m.tabs.scenario, icon: 'map' },
       ]}
       onChange={(v) => navigate(v === 'scenario' ? '/guides/scenario' : '/guides')}
+    />
+  );
+}
+
+/** 공략 화면 머리: 메뉴에 없는 화면이라(목표의 [공략에서 시작]으로 들어옴) 목표로 돌아가는 버튼을 둔다(UI/UX #17) */
+export function GuidesHeader({ extra }: { extra?: ComponentChildren }) {
+  return (
+    <PageHeader
+      title={m.title}
+      extra={extra}
+      actions={
+        <Button variant="ghost" icon="chevron-left" onClick={() => navigate('/goal')}>
+          {m.backToGoal}
+        </Button>
+      }
     />
   );
 }
