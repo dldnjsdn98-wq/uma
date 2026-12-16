@@ -120,7 +120,15 @@ export interface SkillRow extends RankedSkill {
 }
 
 /** 모든 스킬을 판정해 행으로 만든다(정렬 전) */
-export function buildRows(index: SkillIndex, race: ActiveRace, marks: Marks): SkillRow[] {
+/**
+ * values: 현재 목표의 스킬 가치(skillId → 값). 있으면 추천순이 목표 가치를 따른다(UIUX #15).
+ */
+export function buildRows(
+  index: SkillIndex,
+  race: ActiveRace,
+  marks: Marks,
+  values: ReadonlyMap<string, number> | null = null,
+): SkillRow[] {
   const pace = toPace(race.pace);
   const guides = guideNames(race.competition?.recommendedByStyle, conditionStyle(pace));
   const bookmarks = new Set(marks.bookmarks);
@@ -137,6 +145,8 @@ export function buildRows(index: SkillIndex, race: ActiveRace, marks: Marks): Sk
       required: required.has(s.id),
       bookmarked: bookmarks.has(s.id),
       guide: guides.has(normalizeText(s.name)),
+      value: values?.get(s.id) ?? null,
+      eventOnly: s.eventOnly,
       entry: s,
       kind: s.kind,
       searchKey: s.searchKey,
