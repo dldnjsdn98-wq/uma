@@ -163,7 +163,7 @@ function ImportButton() {
 
   return (
     <>
-      <Button icon="upload" onClick={() => void pick()}>
+      <Button icon="import" onClick={() => void pick()}>
         {bm.import}
       </Button>
       <Dialog
