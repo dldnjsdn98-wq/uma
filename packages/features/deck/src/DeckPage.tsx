@@ -45,6 +45,7 @@ export default function DeckPage(_: FeaturePageProps) {
   // 시그널은 렌더에서 읽어 바뀌면 다시 계산한다
   const owned = ownership.all();
   const ownershipReady = ownership.ready.value;
+  const ownershipError = ownership.error.value;
   const includeUpcoming = includeUnreleased.value;
   const today = todayKst.value;
   const skillRequired = requiredSkills.value;
@@ -99,6 +100,18 @@ export default function DeckPage(_: FeaturePageProps) {
         />
       </>
     );
+  // 보유 데이터가 실패하면 ready가 오지 않으므로 원인과 다시 시도를 보여 준다(UIUX #01)
+  if (!ownershipReady && ownershipError)
+    return (
+      <>
+        {header}
+        <EmptyState
+          icon="warning"
+          title={m.ownershipFailed}
+          action={<Button onClick={() => ownership.retry()}>{m.retry}</Button>}
+        />
+      </>
+    );
   if (status === 'none')
     return (
       <>
@@ -129,7 +142,17 @@ export default function DeckPage(_: FeaturePageProps) {
     return (
       <>
         {header}
-        <div aria-busy="true" aria-label={m.loading}>
+        <div aria-busy="true" class="deck-stack">
+          {/* 무엇을 기다리는지 짧게 알린다(데이터 → 목표 → 보유 → 설계 순) */}
+          <p class="uma-muted" role="status">
+            {!data
+              ? m.loadingStep.data
+              : !profile
+                ? m.loadingStep.goal
+                : !ownershipReady
+                  ? m.loadingStep.ownership
+                  : m.loadingStep.design}
+          </p>
           <Skeleton lines={8} />
         </div>
       </>
