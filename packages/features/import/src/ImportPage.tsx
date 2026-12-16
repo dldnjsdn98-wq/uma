@@ -19,20 +19,20 @@ function Entry() {
   ] as const;
   // 이미지가 없는 메뉴라 카드 대신 레일선 행(docs/05 5.3). 행 전체가 버튼
   return (
-    <ul class="import-entry uma-rows" aria-label={m.entry.label}>
+    <ul class="uma-rows" aria-label={m.entry.label}>
       {items.map((it) => (
-        <li key={it.id} class="uma-row">
+        <li key={it.id}>
           <button
             type="button"
-            class="import-entry__item uma-row--action"
+            class="uma-row uma-row--action"
             onClick={() => navigate(`/import/${it.id}`)}
           >
             <Icon name={it.icon} />
-            <span class="import-entry__text">
+            <span class="uma-row__main">
               <strong>{it.label}</strong>
               <span class="uma-row__desc">{it.hint}</span>
             </span>
-            <Icon name="chevron-right" />
+            <Icon name="chevron-right" class="uma-row__go" />
           </button>
         </li>
       ))}

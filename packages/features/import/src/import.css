@@ -3,29 +3,6 @@
   display: grid;
   gap: var(--uma-space-4);
 }
-/* 행 모양(레일선·높이·누름 상태)은 @uma/ui의 uma-rows·uma-row. 여기서는 행 안 배치만 */
-.import-entry {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.import-entry__item {
-  display: flex;
-  align-items: center;
-  gap: var(--uma-space-3);
-  width: 100%;
-  text-align: left;
-  cursor: pointer;
-}
-.import-entry__text {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: var(--uma-space-3);
-  row-gap: var(--uma-space-1);
-  min-width: 0;
-}
 .import-photo {
   display: grid;
   gap: var(--uma-space-3);
