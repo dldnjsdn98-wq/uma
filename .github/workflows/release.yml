@@ -74,6 +74,8 @@ jobs:
             echo "::error::버전은 1.2.3 또는 1.2.3-beta.1 형식이어야 합니다: $v"; exit 1
           fi
           cd apps/desktop && npm pkg set version="$v"
+          # 화면에 보이는 버전(tools/vite-static/app-version.ts)도 태그와 같게
+          echo "UMA_APP_VERSION=$v" >> "$GITHUB_ENV"
           echo "release=true" >> "$GITHUB_OUTPUT"
 
       - name: Decide publish

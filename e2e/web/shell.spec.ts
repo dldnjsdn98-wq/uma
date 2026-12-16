@@ -153,6 +153,22 @@ test.describe('웹판 셸', () => {
     await page.getByRole('button', { name: '사이드바 펴기' }).click();
   });
 
+  test('좁은 창(800px)에서는 사이드바가 기본으로 접히고, 펴도 넓은 창 설정은 그대로다', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!!isMobile, '데스크톱 폭에서만');
+    await page.setViewportSize({ width: 800, height: 900 });
+    await page.goto('./#/goal');
+    await expect(page.locator('.uma-shell')).toHaveClass(/uma-shell--collapsed/);
+    await page.getByRole('button', { name: '사이드바 펴기' }).click();
+    await expect(page.locator('.uma-shell')).not.toHaveClass(/uma-shell--collapsed/);
+    // 좁은 창에서 편 것은 저장하지 않는다
+    expect((await storedSettings(page))?.sidebarCollapsed ?? false).toBe(false);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await expect(page.locator('.uma-shell')).not.toHaveClass(/uma-shell--collapsed/);
+  });
+
   test('UI 갤러리: 개발 중 기능을 켜야 열리고, 상세 드로어를 ESC로 닫는다', async ({ page }) => {
     await page.goto('./#/ui-gallery');
     await expect(page.getByRole('heading', { level: 1, name: /UI 갤러리/ })).toHaveCount(0);

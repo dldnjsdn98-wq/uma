@@ -111,6 +111,12 @@ export type IntentMap = {
    * - 자동 저장하지 않는다. 육성 도우미 화면으로 가서 대화상자만 연다. 저장할 이벤트가 없으면 아무 일도 하지 않는다.
    */
   'training.saveUnknownEvent': { payload: Record<string, never>; result: void };
+  /**
+   * 육성 도우미 실시간 인식 일시 정지·다시 시작(UI 점검 #10 버블 [다시 시작]). 받는 쪽: training — T15.
+   * 보내는 쪽: 데스크톱 오버레이 창(training 안 채널), 안드로이드 버블(T19: PanelOutbound → 이 intent).
+   * 인식 중이 아니면 아무 일도 하지 않는다(imports.setPaused와 같은 모양)
+   */
+  'training.setPaused': { payload: { paused: boolean }; result: void };
   /** 새로 육성할 개체의 인자작 덱 설계. 받는 쪽: deck — T07 */
   /**
    * - mainDeck(선택, GDE-03): 본육성 덱 제안 6칸(5 = 대여, 빈 칸 null). 덱의 본육성 덱이 비어 있을 때만 적용한다.
