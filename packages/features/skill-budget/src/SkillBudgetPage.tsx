@@ -18,6 +18,7 @@ import {
   Icon,
   IconButton,
   Input,
+  Notice,
   Picker,
   PageHeader,
   Popover,
@@ -207,10 +208,9 @@ function Summary() {
           {r.balance
             .filter((b) => !b.met)
             .map((b) => (
-              <p key={b.kind} class="spb-alert">
-                <Icon name="warning" label={m.balance.detail(b)} />
-                <span>{m.balance.short(b.kind, pickedIn(r.items, b.kind))}</span>
-              </p>
+              <Notice key={b.kind} tone="warn">
+                {m.balance.short(b.kind, pickedIn(r.items, b.kind))}
+              </Notice>
             ))}
         </div>
       )}
