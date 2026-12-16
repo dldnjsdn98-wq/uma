@@ -234,7 +234,7 @@
   gap: 2px;
 }
 .uma-shell-top .uma-btn[aria-current='page'] {
-  color: var(--uma-accent);
+  color: var(--uma-accent-strong);
 }
 .uma-shell-main {
   flex: 1;
@@ -386,6 +386,12 @@
   display: flex;
   align-items: center;
   gap: var(--uma-space-1);
+}
+/* 설정 행 안 선택 상자는 내용 폭만(행 전체로 늘어나 두 줄이 되지 않게, UI/UX #29) */
+.uma-shell-settings__row .uma-select {
+  width: auto;
+  min-width: 10rem;
+  max-width: 100%;
 }
 .uma-shell-settings__value {
   color: var(--uma-text-muted);

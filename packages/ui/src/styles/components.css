@@ -32,6 +32,11 @@
   opacity: 0.45;
   cursor: not-allowed;
 }
+/* 처리 중인 버튼은 꺼진 버튼보다 또렷하게(글자 대비 유지, UI/UX #12) */
+.uma-btn[aria-busy='true']:disabled {
+  opacity: 0.8;
+  cursor: progress;
+}
 .uma-btn--sm {
   min-height: calc(var(--uma-control-h) - 8px);
   padding: 0 10px;
@@ -105,6 +110,34 @@
   }
   .uma-btn--icon {
     width: var(--uma-touch-min);
+  }
+  /* 터치: 눌리는 영역 44×44 이상(UI/UX #11, WCAG 2.5.5). 줄 높이를 바꿔도 되는 것은 키우고 */
+  .uma-chip,
+  .uma-segmented__item,
+  .uma-check,
+  .uma-switch {
+    min-height: var(--uma-touch-min);
+  }
+  /* 모양을 바꾸면 안 되는 작은 것은 보이지 않는 영역만 넓힌다 */
+  .uma-help,
+  .uma-switch__track,
+  .uma-shell-goal {
+    position: relative;
+  }
+  .uma-help::before,
+  .uma-switch__track::before,
+  .uma-shell-goal::before,
+  .uma-check input::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, var(--uma-touch-min));
+    height: max(100%, var(--uma-touch-min));
+    transform: translate(-50%, -50%);
+  }
+  .uma-check input {
+    position: relative;
   }
 }
 
@@ -372,7 +405,43 @@
 }
 .uma-page-header__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--uma-space-2);
+  max-width: 100%;
+}
+/* 알림 줄(Notice): 문장형 안내·경고. 배지와 달리 줄바꿈 된다 */
+.uma-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--uma-space-2);
+  padding: var(--uma-space-2) var(--uma-space-3);
+  border-radius: var(--uma-radius-sm);
+  background: var(--uma-surface-hover);
+  color: var(--uma-text);
+  font-size: var(--uma-text-sm);
+  line-height: var(--uma-leading);
+}
+.uma-notice > .uma-icon {
+  margin-top: 0.15em;
+  color: var(--uma-text-muted);
+}
+.uma-notice--ok {
+  background: var(--uma-ok-soft);
+}
+.uma-notice--ok > .uma-icon {
+  color: var(--uma-ok);
+}
+.uma-notice--warn {
+  background: var(--uma-warn-soft);
+}
+.uma-notice--warn > .uma-icon {
+  color: var(--uma-warn);
+}
+.uma-notice--danger {
+  background: var(--uma-danger-soft);
+}
+.uma-notice--danger > .uma-icon {
+  color: var(--uma-danger);
 }
 .uma-section-title {
   margin-bottom: var(--uma-space-3);
@@ -768,6 +837,15 @@ button.uma-image-card {
     align-items: flex-end;
     padding: 0;
   }
+  /* 명령 팔레트는 위에서 연다: 아래 시트면 가상 키보드와 겹친다(UI/UX #30) */
+  .uma-dialog-backdrop--top {
+    align-items: flex-start;
+    padding-top: env(safe-area-inset-top);
+  }
+  .uma-dialog-backdrop--top .uma-dialog {
+    border-radius: 0 0 var(--uma-radius-lg) var(--uma-radius-lg);
+    padding-bottom: 0;
+  }
   .uma-dialog {
     max-width: none;
     max-height: 90dvh;
@@ -884,6 +962,12 @@ button.uma-image-card {
   color: var(--uma-text-muted);
   font-size: var(--uma-text-xs);
 }
+/* 터치 기기에서는 키보드 단축키 안내를 숨긴다(UI/UX #30) */
+@media (pointer: coarse) {
+  .uma-palette__foot {
+    display: none;
+  }
+}
 .uma-palette__foot span {
   display: inline-flex;
   align-items: center;
@@ -981,12 +1065,22 @@ button.uma-image-card {
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: var(--uma-text-subtle);
+  /* 아이콘(그래픽)도 바탕과 3:1 이상(UI/UX #12): subtle 대신 muted */
+  color: var(--uma-text-muted);
   cursor: help;
+  /* 제목 안에 넣어도 글자 크기를 따라 커지지 않고, 글자와 붙지 않게(UI/UX #20) */
+  margin-left: var(--uma-space-1);
+  font-size: var(--uma-text-sm);
+  vertical-align: middle;
+}
+.uma-help > .uma-icon {
+  width: 16px;
+  height: 16px;
+  vertical-align: 0;
 }
 .uma-help:hover,
 .uma-help[aria-expanded='true'] {
-  color: var(--uma-accent);
+  color: var(--uma-accent-strong);
 }
 
 /* ═══ Tabs · Segmented ═══════════════════════════════════ */
@@ -996,6 +1090,16 @@ button.uma-image-card {
   overflow-x: auto;
   border-bottom: 1px solid var(--uma-line);
   scrollbar-width: none;
+  /* 탭이 넘치면 가장자리 그림자로 더 있다는 걸 알린다(UI/UX #23, 표와 같은 방식) */
+  background:
+    linear-gradient(to right, var(--uma-table-cover, var(--uma-bg)) 30%, transparent) left / 24px
+      100% no-repeat local,
+    linear-gradient(to left, var(--uma-table-cover, var(--uma-bg)) 30%, transparent) right / 24px
+      100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, var(--uma-scroll-shadow), transparent) left / 10px 100%
+      no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--uma-scroll-shadow), transparent) right / 10px
+      100% no-repeat scroll;
 }
 .uma-tabs__tab {
   position: relative;
@@ -1433,6 +1537,9 @@ button.uma-image-card {
 }
 .uma-rail__seg--corner {
   fill: var(--uma-line);
+  /* 띠 경계가 바탕과 3:1 이상(UI/UX #12) */
+  stroke: var(--uma-line-strong);
+  stroke-width: 1;
 }
 .uma-rail__seg--uphill {
   fill: var(--uma-warn-soft);
@@ -1440,8 +1547,14 @@ button.uma-image-card {
 .uma-rail__seg--downhill {
   fill: var(--uma-ok-soft);
 }
+.uma-rail__slope--uphill {
+  fill: var(--uma-warn);
+}
+.uma-rail__slope--downhill {
+  fill: var(--uma-ok);
+}
 .uma-rail__seg-label {
-  fill: var(--uma-text-muted);
+  fill: var(--uma-text);
   font-weight: var(--uma-weight-strong);
 }
 .uma-rail__range {
@@ -1591,6 +1704,15 @@ button.uma-image-card {
     transform: scaleY(0);
     opacity: 0;
   }
+}
+
+/* 이미지 격자(UI/UX #30): 칸은 화면 폭에 맞춰 늘리되 카드는 칸 왼쪽에 붙여, 첫 열이 본문 왼쪽 선과 맞는다.
+   칸 최소 폭은 --uma-grid-col(기본 7.5rem) */
+.uma-image-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--uma-grid-col, 7.5rem), 1fr));
+  gap: var(--uma-space-4);
+  justify-items: start;
 }
 
 /* ═══ StepDialog(단계형 대화상자: 첫 실행 둘러보기) ═════ */

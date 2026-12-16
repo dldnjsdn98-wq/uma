@@ -78,6 +78,7 @@ export { Skeleton, type SkeletonProps } from './components/Skeleton.tsx';
 export { Collapsible, type CollapsibleProps } from './components/Collapsible.tsx';
 export { PageHeader, type PageHeaderProps } from './components/PageHeader.tsx';
 export { LinkList, LinkRow, type LinkRowProps } from './components/LinkRow.tsx';
+export { Notice, type NoticeProps, type NoticeTone } from './components/Notice.tsx';
 export { EmptyState, type EmptyStateProps } from './components/EmptyState.tsx';
 export { ProgressBar, type ProgressBarProps } from './components/ProgressBar.tsx';
 export { Chart, niceTicks, type ChartProps, type ChartSeries } from './components/Chart.tsx';
@@ -88,6 +89,8 @@ export {
   type RailRange,
   type RailSegment,
   type RailSegmentKind,
+  type RailSlope,
+  visibleMarkerLabels,
 } from './components/CourseRail.tsx';
 export {
   PedigreeLines,

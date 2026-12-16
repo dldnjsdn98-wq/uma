@@ -247,7 +247,7 @@ export function Shell({ brand = '인자 공방' }: { brand?: string }) {
       <EmptyState
         icon="warning"
         title={
-          res.module.requires?.includes('screenCapture')
+          res.module.requires?.some((c) => c === 'screenCapture' || c === 'overlayWindow')
             ? '데스크톱이나 안드로이드 앱에서 쓸 수 있어요'
             : '지금은 쓸 수 없는 기능이에요'
         }

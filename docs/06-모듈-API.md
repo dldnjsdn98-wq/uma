@@ -140,8 +140,10 @@
 - 시스템 뒤로가기(T19): 앱이 `window`에 `new CustomEvent('uma:back', { cancelable: true })`를 보내면 떠 있는 층(Dialog·Drawer·Popover·명령 팔레트) 중 맨 위 하나를 ESC처럼 닫고 `preventDefault`로 처리했음을 알린다. 층이 없으면 그대로 둔다(안드로이드 `MainActivity`가 보낸다, 웹·데스크톱은 보내지 않음)
 - 동작: `Button`, `IconButton`, `Input`, `SearchInput`, `Select`, `Checkbox`, `Switch`, `Field`, `Segmented`, `Tabs`, `Chip`·`ChipGroup`, `Badge`, `Kbd`, `Tooltip`, `HelpIcon`(ⓘ), `Popover`, `Picker`, `Pagination`·`pageItems`, `Collapsible`
 - 층: `Dialog`(확인·선택기), `StepDialog`(단계형 대화상자: `steps`·`onClose('done'|'skip')`·`labels`, 첫 실행 둘러보기 — T00 APP-05), `Drawer`(상세 패널, `docked`: 넓은 화면에서 본문 옆 패널로 본문 폭을 줄임 — T02), `CommandPalette`·`filterCommands`, `toast`·`createToaster`·`Toaster`
+- 알림 줄: `Notice`(`tone` neutral·ok·warn·danger, 문장형 안내·경고. 짧은 상태 낱말은 `Badge`, UI/UX #18)
+- 이미지 격자 클래스 `uma-image-grid`(칸 최소 폭 `--uma-grid-col`, 카드는 칸 왼쪽, UI/UX #30)
 - 표시: `Panel`, `PageHeader`, `LinkList`·`LinkRow`(다른 화면으로 가는 레일선 행: `href`·`icon`·`meta`, T00 UI/UX #03), `Table`(정렬·선택 행·밀도), `ImageCard`·`LimitBreakMarks`, `Stat`·`StatRow`, `Skeleton`, `ProgressBar`(`tone`·`markers` 기준선), `EmptyState`, `Icon`(Lucide), `Chart`·`niceTicks`
-- 대표 요소: `CourseRail`(코스 레일: `step`·`lineWidth`·`lineColor`·`tickHeight`·`minLabelSpacing`), `PedigreeLines`(혈통서 괄호선: `draw`·`gap`·`lineWidth`·`lineColor`)
+- 대표 요소: `CourseRail`(코스 레일: `step`·`lineWidth`·`lineColor`·`tickHeight`·`minLabelSpacing`, `slopes`(오르막·내리막 얇은 띠)·`RailSegment.short`(좁은 칸 짧은 글자), 깃발 글자는 겹치면 강조 표지 먼저 두고 나머지는 숨김(`visibleMarkerLabels`), UI/UX #06·#16), `PedigreeLines`(혈통서 괄호선: `draw`·`gap`·`lineWidth`·`lineColor`)
 - (T08) 링크 기본 모양(`base.css`의 `a`): 본문 색 + `line-strong` 밑줄, 가리키면 글자 색 밑줄. 브라우저 기본 파란색 대신
 - (T06) 상단 목표 칩 클래스 `.uma-shell-goal--button`·`--set`, 글자 유틸 `.uma-muted`·`.uma-strong`. `Field`·`Switch` 라벨 id는 마운트마다 고유(`useUniqueId`, 내부)
 - `Table`의 `virtual`(가상 스크롤, `maxHeight`와 함께, 행 높이 균일·60행 이상에서 켜짐), `virtualWindow(total, scrollTop, viewport, rowHeight)` (T05, 구현)

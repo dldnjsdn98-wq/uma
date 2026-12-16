@@ -8,6 +8,15 @@ export interface RailSegment {
   to: number;
   kind?: RailSegmentKind;
   label?: string;
+  /** 칸이 좁을 때 쓸 짧은 글자("3코너" → "3"). 없으면 label의 숫자만 쓴다 */
+  short?: string;
+}
+
+/** 오르막·내리막 구간: 코너·직선 띠 바로 위 얇은 띠로 겹쳐 그린다 */
+export interface RailSlope {
+  from: number;
+  to: number;
+  kind: 'uphill' | 'downhill';
 }
 
 export interface RailRange {
@@ -37,8 +46,13 @@ export interface CourseRailProps {
   segments?: readonly RailSegment[];
   /** 레일 위 막대: 스킬 발동 구간, 잔액 부족 구간 */
   ranges?: readonly RailRange[];
-  /** 깃발 표지: 종반 시작, 목표 레이스, 픽업 */
+  /**
+   * 깃발 표지: 종반 시작, 목표 레이스, 픽업. 글자가 겹치면 강조(accent) 표지 글자를 먼저 두고
+   * 나머지는 깃발만 남긴다(가리키면 이름이 보인다).
+   */
   markers?: readonly RailMarker[];
+  /** 오르막·내리막 구간(segments와 같은 거리에 겹쳐도 된다) */
+  slopes?: readonly RailSlope[];
   /** 지금 위치(육성 진행의 현재 턴 등) */
   current?: number;
   /** 스크린리더용 요약(필수) */
@@ -58,6 +72,34 @@ const Y_FLAG = 34;
 const Y_RANGE = 44;
 const Y_RAIL = 66;
 const Y_SEG = 80;
+const Y_SLOPE = Y_SEG - 7;
+/** 깃발 글자 폭 어림(12px 글꼴): 한글·영문 모두 글자당 약 12px + 깃발 머리 */
+const markerLabelWidth = (label: string) => 12 + [...label].length * 12;
+
+/** 겹치지 않게 보일 깃발 글자 고르기(강조 먼저, 그다음 왼쪽부터). 순수, 테스트용 export */
+export function visibleMarkerLabels(
+  markers: readonly { x: number; label: string; accent: boolean }[],
+  gap = 8,
+): Set<number> {
+  const order = markers
+    .map((m, i) => ({ ...m, i }))
+    .sort((a, b) => Number(b.accent) - Number(a.accent) || a.x - b.x);
+  const taken: [number, number][] = [];
+  const shown = new Set<number>();
+  for (const m of order) {
+    const a = m.x;
+    const b = m.x + markerLabelWidth(m.label);
+    // 다른 글자와 겹치거나, 글자 자리에 다른 깃발(기둥·머리)이 서 있으면 숨긴다
+    const flagInside = markers.some((o, j) => j !== m.i && o.x > a - 2 && o.x < b + 2);
+    if (flagInside || taken.some(([l, r]) => a < r + gap && l < b + gap)) continue;
+    taken.push([a, b]);
+    shown.add(m.i);
+  }
+  return shown;
+}
+
+/** 좁은 칸에 쓸 짧은 글자: short, 없으면 label 속 숫자 */
+const shortOf = (s: RailSegment) => s.short ?? s.label?.replace(/[^0-9]/g, '') ?? '';
 
 /**
  * 코스 레일(대표 요소, docs/05 5.4): 경기장 레일처럼 가로선 위에 거리 표지를 둔 띠.
@@ -71,6 +113,7 @@ export function CourseRail({
   segments = [],
   ranges = [],
   markers = [],
+  slopes = [],
   current,
   label,
   lineWidth,
@@ -87,7 +130,10 @@ export function CourseRail({
   // 글자 하나에 약 56px: 좁으면 눈금 글자를 건너뛴다
   const maxLabels = Math.max(2, Math.floor((W - 2 * PX) / minLabelSpacing));
   const labelEvery = Math.max(1, Math.ceil(ticks.length / maxLabels));
-  const hasSeg = segments.length > 0;
+  const hasSeg = segments.length > 0 || slopes.length > 0;
+  const shownMarkers = visibleMarkerLabels(
+    markers.map((m) => ({ x: x(m.at), label: m.label, accent: m.tone === 'accent' })),
+  );
   const yTickLabel = hasSeg ? Y_SEG + 32 : Y_RAIL + 22;
   const height = yTickLabel + 8;
 
@@ -119,17 +165,32 @@ export function CourseRail({
               height={18}
               rx={3}
             />
-            {s.label && x(s.to) - x(s.from) > 44 && (
+            {s.label && (x(s.to) - x(s.from) > 44 || (shortOf(s) && x(s.to) - x(s.from) > 14)) && (
               <text
                 class="uma-rail__seg-label"
                 x={(x(s.from) + x(s.to)) / 2}
                 y={Y_SEG + 13}
                 text-anchor="middle"
               >
-                {s.label}
+                {x(s.to) - x(s.from) > 44 ? s.label : shortOf(s)}
               </text>
             )}
+            {s.label && <title>{s.label}</title>}
           </g>
+        ))}
+        {/* 오르막·내리막: 띠 위 얇은 줄 */}
+        {slopes.map((s, i) => (
+          <rect
+            key={`sl${i}`}
+            class={`uma-rail__slope uma-rail__slope--${s.kind}`}
+            x={x(s.from)}
+            y={Y_SLOPE}
+            width={Math.max(2, x(s.to) - x(s.from) - 2)}
+            height={5}
+            rx={2}
+          >
+            <title>{s.kind === 'uphill' ? '오르막' : '내리막'}</title>
+          </rect>
         ))}
         {/* 레일 위 구간 */}
         {ranges.map((r, i) => (
@@ -188,9 +249,12 @@ export function CourseRail({
               y2={Y_RAIL - 6}
             />
             <path class="uma-rail__marker-head" d={`M${x(m.at)},${Y_FLAG - 14} l9,4 l-9,4 z`} />
-            <text class="uma-rail__marker-label" x={x(m.at) + 12} y={Y_FLAG - 7}>
-              {m.label}
-            </text>
+            {shownMarkers.has(i) && (
+              <text class="uma-rail__marker-label" x={x(m.at) + 12} y={Y_FLAG - 7}>
+                {m.label}
+              </text>
+            )}
+            <title>{m.label}</title>
           </g>
         ))}
         {current !== undefined && (
