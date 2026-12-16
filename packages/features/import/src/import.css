@@ -3,25 +3,28 @@
   display: grid;
   gap: var(--uma-space-4);
 }
+/* 행 모양(레일선·높이·누름 상태)은 @uma/ui의 uma-rows·uma-row. 여기서는 행 안 배치만 */
 .import-entry {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: var(--uma-space-4);
-}
-.import-entry__cell {
-  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .import-entry__item {
-  display: grid;
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-3);
   width: 100%;
-  justify-items: start;
-  gap: var(--uma-space-2);
   text-align: left;
   cursor: pointer;
 }
-.import-entry__item:disabled {
-  cursor: default;
-  opacity: 0.6;
+.import-entry__text {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--uma-space-3);
+  row-gap: var(--uma-space-1);
+  min-width: 0;
 }
 .import-photo {
   display: grid;
@@ -180,4 +183,9 @@
 }
 .import-live__pending {
   display: grid;
+}
+.import-json {
+  display: grid;
+  gap: var(--uma-space-3);
+  justify-items: start;
 }

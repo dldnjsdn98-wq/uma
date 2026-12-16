@@ -46,7 +46,7 @@ export default defineFeature({
     {
       id: 'import.json',
       title: m.command.json,
-      icon: 'upload',
+      icon: 'import',
       group: '이동',
       keywords: ['json', '보유'],
       run: () => navigate('/import/json'),
