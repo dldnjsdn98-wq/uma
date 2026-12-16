@@ -44,6 +44,7 @@ import {
   raceSummary,
   skillRows,
   topSkills,
+  shownRanks,
   zoneText,
   type SkillRow,
 } from './view.ts';
@@ -88,6 +89,7 @@ function Summary({ profile, today }: { profile: GoalProfile; today: string }) {
   return (
     <div class="goal-row" data-testid="goal-summary">
       <span class="uma-strong">{r.name}</span>
+      <Badge>{m.paces[profile.goal.pace]}</Badge>
       <span class="uma-muted">{raceSummary(profile)}</span>
       {r.status === 'estimated' && (
         <Badge tone="warn" icon="warning">
@@ -124,6 +126,13 @@ function Summary({ profile, today }: { profile: GoalProfile; today: string }) {
   );
 }
 
+/** 균형 규칙의 최소 회복은 0.5% 단위로 올린 값이라(5.9% → 6%) 다르면 함께 보인다 */
+function ruleHint(profile: GoalProfile): string | undefined {
+  const rule = profile.balance.find((b) => b.kind === 'recovery');
+  if (!rule || rule.kind !== 'recovery' || !rule.enabled) return undefined;
+  return rule.minPct !== profile.recovery.requiredPct ? m.stats.ruleMin(rule.minPct) : undefined;
+}
+
 function StatsPanel({ profile }: { profile: GoalProfile }) {
   const w = profile.statProfile.weights;
   const rec = profile.recovery;
@@ -136,6 +145,7 @@ function StatsPanel({ profile }: { profile: GoalProfile }) {
         label={m.stats.recovery}
         value={rec.requiredPct}
         unit={m.stats.recoveryUnit}
+        hint={ruleHint(profile)}
         help={m.stats.recoveryHelp({
           start: rec.conserveWindow.start,
           end: rec.conserveWindow.end,
@@ -182,6 +192,7 @@ function SkillTable({
   onSelect,
   caption,
   virtual,
+  displayRank,
 }: {
   rows: readonly SkillRow[];
   profile: GoalProfile;
@@ -189,6 +200,8 @@ function SkillTable({
   onSelect: (id: string) => void;
   caption: string;
   virtual?: boolean;
+  /** 화면에 보이는 순위(한국 미출시를 뺀 순서). 없으면 빈칸 */
+  displayRank: ReadonlyMap<string, number>;
 }) {
   const columns: Column<SkillRow>[] = [
     {
@@ -196,7 +209,7 @@ function SkillTable({
       header: m.skills.col.rank,
       numeric: true,
       width: '3.5rem',
-      cell: (r) => r.v.rank ?? '',
+      cell: (r) => displayRank.get(r.v.skillId) ?? '',
     },
     {
       key: 'name',
@@ -266,6 +279,7 @@ function ProfileView({
   const grades = useSignal<ReadonlySet<SkillGrade>>(new Set());
   const unlocalized = useSignal(false);
   const rows = useMemo(() => skillRows(profile, base.index), [profile, base]);
+  const ranks = useMemo(() => shownRanks(rows), [rows]);
   const top = useMemo(
     () => topSkills(rows.filter((r) => r.entry.localized || r.v.grade === 'required')),
     [rows],
@@ -328,6 +342,7 @@ function ProfileView({
         ) : (
           <SkillTable
             rows={top}
+            displayRank={ranks}
             profile={profile}
             selected={selected.value}
             onSelect={(id) => (selected.value = id)}
@@ -366,6 +381,7 @@ function ProfileView({
           </div>
           <SkillTable
             rows={visible}
+            displayRank={ranks}
             profile={profile}
             selected={selected.value}
             onSelect={(id) => (selected.value = id)}
@@ -447,14 +463,17 @@ export default function GoalPage({ query }: FeaturePageProps) {
       <Button icon="map" onClick={() => navigate('/guides')}>
         {m.fromGuide}
       </Button>
-      <Button
-        variant="primary"
-        icon="plus"
-        disabled={!base}
-        onClick={() => setEditor({ open: true, goal: null })}
-      >
-        {m.create}
-      </Button>
+      {/* 목표가 없으면 본문 빈 상태가 같은 주요 버튼을 가진다(주요 버튼은 한 화면에 하나) */}
+      {(goal || !base || !goalState.loaded.value) && (
+        <Button
+          variant="primary"
+          icon="plus"
+          disabled={!base}
+          onClick={() => setEditor({ open: true, goal: null })}
+        >
+          {m.create}
+        </Button>
+      )}
     </>
   );
 
@@ -494,7 +513,7 @@ export default function GoalPage({ query }: FeaturePageProps) {
       <div class="goal-stack">
         <div class="goal-row goal-row--spread">
           <GoalList goals={s.goals} activeId={s.activeId} />
-          <div class="goal-row">
+          <div class="goal-row goal-row--loose">
             <IconButton
               icon="sliders"
               label={m.edit}
