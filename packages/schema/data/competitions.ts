@@ -11,6 +11,11 @@ export const BanPolicy = z
     /** 본체 고유·진화 스킬은 금지 대상에서 제외 */
     exemptOriginalUniqueAndEvolution: z.boolean(),
     notice: z.string().nullable(),
+    /**
+     * 디버프 금지 정책인지(true면 이름 목록에 없는 디버프 스킬도 금지). 데이터 빌드가 채운다.
+     * 없으면 정책 이름으로 판단한다(`banPolicyForbidsDebuff`). (T05, 계약 변경: 추가)
+     */
+    forbidsDebuff: z.boolean().optional(),
   })
   .strict();
 export type BanPolicy = z.infer<typeof BanPolicy>;

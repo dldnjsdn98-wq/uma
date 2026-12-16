@@ -187,9 +187,12 @@ export function screensBackupSlice(getDeps: () => ScreensDeps): BackupSlice {
       const deps = getDeps();
       const data = parseBackup(payload);
       const blobs = new Map((payload.media ?? []).map((m) => [m.path, m.blob]));
-      // 기존 보관함을 비우고 그 참조를 놓는다(다른 기능이 쓰는 사진은 남는다).
-      await deps.items.clear();
-      await deps.media.releaseOwners(OWNER_PREFIX);
+      const old = new Map((await deps.items.list()).map((e) => [e.id, e.value]));
+      const incoming = new Set(data.items.map((i) => i.id));
+
+      // 1) 새 항목을 먼저 모두 넣는다(옛 보관함은 그대로라 중간에 실패해도 비지 않는다).
+      const failed: string[] = [];
+      const restored = new Map<string, string>(); // 항목 id → 새 사진 id
       for (const { id, value, media } of data.items) {
         try {
           const info = await deps.media.put(blobs.get(media)!, {
@@ -198,10 +201,29 @@ export function screensBackupSlice(getDeps: () => ScreensDeps): BackupSlice {
             createdAt: value.createdAt,
           });
           await deps.items.put(id, { ...value, mediaId: info.id });
+          restored.set(id, info.id);
         } catch (e) {
+          failed.push(media);
           log.warn(`백업 사진을 복원하지 못했습니다: ${media}`, (e as Error).message);
         }
       }
+
+      // 2) 그다음 옛 참조를 놓는다: 백업에 없는 항목, 같은 id라도 사진이 바뀐 항목.
+      //    복원에 실패한 id의 옛 항목은 그대로 둔다(다른 기능이 쓰는 사진도 남는다).
+      for (const [id, value] of old) {
+        if (!incoming.has(id)) {
+          await deps.items.delete(id);
+          await deps.media.release(value.mediaId, ownerOf(id));
+        } else {
+          const now = restored.get(id);
+          if (now && now !== value.mediaId) await deps.media.release(value.mediaId, ownerOf(id));
+        }
+      }
+      // 레코드 없이 남은 보관함 참조 정리
+      await reconcileScreens(deps);
+
+      // 3) 하나라도 실패하면 알린다(저장소 전체 되돌리기는 restoreBackup이 한다)
+      if (failed.length) throw new Error(`보관함 사진 ${failed.length}장을 복원하지 못했습니다`);
     },
   };
 }

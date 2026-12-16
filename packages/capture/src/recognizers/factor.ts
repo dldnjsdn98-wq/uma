@@ -90,24 +90,38 @@ export function createNameDictionary(
   const exact = new Map(entries.map((e) => [e.key, e.name]));
   return {
     correct(raw) {
-      const key = factorKey(fixTrailingSymbol(raw));
-      if (key.length < 2) return null;
-      const hit = exact.get(key);
-      if (hit) return { name: hit, similarity: 1, ambiguous: false };
-      let best: NameCorrection | null = null;
-      for (const e of entries) {
-        if (
-          Math.abs(e.key.length - key.length) >
-          Math.max(e.key.length, key.length) * (1 - minSimilarity)
-        )
-          continue;
-        const sim = 1 - editDistance(key, e.key) / Math.max(key.length, e.key.length);
-        if (sim < minSimilarity) continue;
-        if (!best || sim > best.similarity)
-          best = { name: e.name, similarity: sim, ambiguous: false };
-        else if (sim === best.similarity && e.name !== best.name) best.ambiguous = true;
+      // 원문을 먼저 본다: 끝 기호 보정은 "트릭(앞)"·"플랜 X"처럼 괄호·X로 끝나는 진짜 이름을 ○·×로 바꿔
+      // 정확히 읽혀도 대조에 실패하게 했다(리뷰 보통 8). 원문이 정확히 맞지 않을 때만 보정본을 쓴다
+      const rawKey = factorKey(raw);
+      const fixedKey = factorKey(fixTrailingSymbol(raw));
+      if (Math.max(rawKey.length, fixedKey.length) < 2) return null;
+      for (const k of [rawKey, fixedKey]) {
+        const hit = exact.get(k);
+        if (hit) return { name: hit, similarity: 1, ambiguous: false };
       }
-      return best;
+      // 비슷한 이름: 원문·보정본 중 더 가까운 쪽(같으면 원문)
+      const fuzzy = (key: string): NameCorrection | null => {
+        if (key.length < 2) return null;
+        let best: NameCorrection | null = null;
+        for (const e of entries) {
+          if (
+            Math.abs(e.key.length - key.length) >
+            Math.max(e.key.length, key.length) * (1 - minSimilarity)
+          )
+            continue;
+          const sim = 1 - editDistance(key, e.key) / Math.max(key.length, e.key.length);
+          if (sim < minSimilarity) continue;
+          if (!best || sim > best.similarity)
+            best = { name: e.name, similarity: sim, ambiguous: false };
+          else if (sim === best.similarity && e.name !== best.name) best.ambiguous = true;
+        }
+        return best;
+      };
+      const a = fuzzy(rawKey);
+      const b = fixedKey === rawKey ? null : fuzzy(fixedKey);
+      if (!a) return b;
+      if (!b) return a;
+      return b.similarity > a.similarity ? b : a;
     },
   };
 }

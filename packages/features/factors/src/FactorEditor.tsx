@@ -23,6 +23,7 @@ import {
   toast,
 } from '@uma/ui';
 import {
+  attachReceiptComposite,
   clearDraft,
   newIndividual,
   removeIndividual,
@@ -65,18 +66,13 @@ type Loaded =
   | { kind: 'missing' };
 
 /**
- * 앱을 다시 연 뒤 영수증에서 돌아오면 합성본이 경로 쿼리(`receiptComposite`)로 온다(T11).
- * 임시 입력에 붙인다(임시 입력 소유로 retain).
+ * 영수증에서 돌아온 합성본을 임시 입력에 붙인다(임시 입력 소유로 retain).
+ * 앱을 다시 연 뒤 돌아오면 합성본이 경로 쿼리(`receiptComposite`)로 온다(T11).
+ * 임시 입력이 보낸 개체와 다르면 붙이지 않는다(합성본은 영수증 작업에 남는다).
  */
-async function attachComposite(composite: string): Promise<void> {
-  const d = deps();
-  const draft = (await d.draft.get()).individual;
-  if (!draft || draft.composite?.mediaId === composite || !(await d.media.info(composite))) return;
-  await saveDraft(d, {
-    ...draft,
-    composite: { mediaId: composite, sourceCount: draft.images.length },
-    complete: false,
-  });
+async function attachComposite(composite: string, sourceCount?: number): Promise<void> {
+  const r = await attachReceiptComposite(deps(), composite, sourceCount);
+  if (r === 'mismatch') toast.show(m.photos.receiptsMismatch);
 }
 
 async function load(target: string): Promise<Loaded> {
@@ -134,7 +130,13 @@ function Editor({
   fromDraft: boolean;
 }) {
   const platform = usePlatform();
-  const [ind, setInd] = useState(initial);
+  const [ind, setIndState] = useState(initial);
+  /** 마지막으로 반영한 값. 사진 추가·인식처럼 기다린 뒤 바꾸는 곳은 이 값 위에 고친다(그 사이 변경 보존) */
+  const latest = useRef(initial);
+  const setInd = (next: FactorIndividual) => {
+    latest.current = next;
+    setIndState(next);
+  };
   const [dirty, setDirty] = useState(fromDraft);
   const [busy, setBusy] = useState<{ done: number; total: number } | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -168,12 +170,17 @@ function Editor({
   );
 
   // ── 사진 ─────────────────────────────────────────
-  const addFiles = async (files: readonly Blob[]) => {
+  // 사진 넣기는 차례로 한다(연달아 붙여도 앞의 사진이 빠지지 않게)
+  const adding = useRef<Promise<void>>(Promise.resolve());
+  const addFiles = (files: readonly Blob[]) =>
+    (adding.current = adding.current.then(() => addFilesNow(files)).catch(() => undefined));
+  const addFilesNow = async (files: readonly Blob[]) => {
     const images = files.filter((f) => f.type.startsWith('image/'));
     if (images.length < files.length) toast.error(m.photos.notImage);
-    if (ind.images.length + images.length > FACTOR_LIMITS.imagesPerIndividual)
-      return toast.error(m.photos.max);
-    let next = ind;
+    if (latest.current.images.length + images.length > FACTOR_LIMITS.imagesPerIndividual) {
+      toast.error(m.photos.max);
+      return;
+    }
     for (const file of images) {
       let bmp: ImageBitmap;
       try {
@@ -187,22 +194,29 @@ function Editor({
         toast.error(m.photos.tooBig);
         continue;
       }
+      let info: { id: string };
+      try {
+        info = await media().put(file, { owner: EDIT_OWNER });
+      } catch {
+        bmp.close();
+        toast.error(m.photos.notImage);
+        continue;
+      }
+      added.current.add(info.id);
+      const next = latest.current;
       const first = next.images.length === 0;
       const zero = Object.values(next.imageSettings.crop).every((v) => v === 0);
       const crop = first && zero ? autoCrop(bmp) : null;
       bmp.close();
-      const info = await media().put(file, { owner: EDIT_OWNER });
-      added.current.add(info.id);
-      next = {
+      change({
         ...next,
         images: [...next.images, info.id],
         composite: null,
         complete: false,
         ...(crop ? { imageSettings: { ...next.imageSettings, crop } } : {}),
-      };
+      });
       if (crop) toast.success(m.photos.cropAuto);
     }
-    change(next);
   };
 
   // 목록에서 붙여넣어 열었으면 그 사진을 넣는다(APP-07)
@@ -215,10 +229,11 @@ function Editor({
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
       const files = imagesFromClipboard(e);
-      if (files.length) {
-        e.preventDefault();
-        void addFiles(files);
-      }
+      if (!files.length) return;
+      e.preventDefault();
+      // 인식 중에는 사진을 바꾸지 않는다(버튼과 같은 규칙)
+      if (abort.current) return toast.show(m.photos.busy);
+      void addFiles(files);
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
@@ -288,7 +303,8 @@ function Editor({
         pixels: pixelsWorker(ctrl.signal),
         onProgress: (done, total) => setBusy({ done, total }),
       });
-      const r = applyRecognized(ind, res.rows, c);
+      // 인식하는 동안 고친 내용(행 편집·자르기 등) 위에 더한다
+      const r = applyRecognized(latest.current, res.rows, c);
       change(r.individual);
       toast.success(m.photos.recognized(r.added, r.duplicates));
     } catch (e) {
@@ -303,7 +319,7 @@ function Editor({
   };
 
   const toReceipts = async () => {
-    await saveDraft(deps(), ind);
+    await saveDraft(deps(), ind, { receipts: true });
     const images = ind.images;
     void intents
       .send('receipts.openWithImages', {
@@ -312,14 +328,7 @@ function Editor({
         individualName: receiptsIndividualName(ind),
       })
       .then(async (r) => {
-        const d = deps();
-        const draft = (await d.draft.get()).individual;
-        if (draft && r?.composite)
-          await saveDraft(d, {
-            ...draft,
-            composite: { mediaId: r.composite, sourceCount: images.length },
-            complete: false,
-          });
+        if (r?.composite) await attachComposite(r.composite, images.length);
         draftVersion.value++;
         navigate('/factors/draft');
       })

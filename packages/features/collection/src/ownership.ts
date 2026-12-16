@@ -72,6 +72,34 @@ export interface OwnershipDiff {
   supports: readonly { id: string; limitBreak: LimitBreak }[];
 }
 
+/**
+ * intent payload를 런타임에 정리한다(다른 기능·인식 결과에서 오므로 타입만 믿지 않는다).
+ * - id가 문자열이 아닌 항목은 뺀다.
+ * - 돌파가 0~4 정수가 아니면 "모름"(null)으로 본다. 값 하나 때문에 diff 전체가 거부되지 않게 한다.
+ */
+export function sanitizeOwnershipDiff(raw: unknown): OwnershipDiff {
+  const r = (raw ?? {}) as { cards?: unknown; supports?: unknown };
+  const cards = Array.isArray(r.cards)
+    ? r.cards.filter((id): id is string => typeof id === 'string' && id !== '')
+    : [];
+  const supports: { id: string; limitBreak: LimitBreak }[] = [];
+  if (Array.isArray(r.supports)) {
+    for (const s of r.supports as unknown[]) {
+      const { id, limitBreak } = (s ?? {}) as { id?: unknown; limitBreak?: unknown };
+      if (typeof id !== 'string' || !id) continue;
+      const lb =
+        typeof limitBreak === 'number' &&
+        Number.isInteger(limitBreak) &&
+        limitBreak >= 0 &&
+        limitBreak <= 4
+          ? (limitBreak as LimitBreak)
+          : null;
+      supports.push({ id, limitBreak: lb });
+    }
+  }
+  return { cards, supports };
+}
+
 export interface ApplyResult {
   state: OwnershipState;
   /** 새로 보유한 카드·SSR 수 */

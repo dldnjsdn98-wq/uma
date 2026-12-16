@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Frame, RecognitionEvent, ScreenLayout } from '@uma/schema/capture';
 import type {
   CandidateGroup,
@@ -7,7 +7,7 @@ import type {
   LimitBreakRead,
   OcrEngine,
 } from '@uma/vision';
-import { arraySource } from './sources.ts';
+import { arraySource, videoFileSource } from './sources.ts';
 import { createSampler, rgbaSignature, signatureDistance } from './sampler.ts';
 import { loadScreenProfiles } from './profiles.ts';
 import {
@@ -134,6 +134,24 @@ describe('name dictionary', () => {
     expect(dict.correct('직선가솟')?.name).toBe('직선 가속');
     expect(dict.correct('전혀다른말')).toBeNull();
     expect(dict.correct('a')).toBeNull();
+  });
+  it('괄호·X로 끝나는 진짜 이름은 끝 기호 보정 없이 원문으로 맞춘다(트릭(앞)·플랜 X 등)', () => {
+    const d = createNameDictionary([
+      '트릭(앞)',
+      '트릭(뒤)',
+      '플랜 X',
+      '액셀X',
+      '코너 회복○',
+      '장거리 코너○',
+      '장거리 코너×',
+    ]);
+    for (const n of ['트릭(앞)', '트릭(뒤)', '플랜 X', '액셀X'])
+      expect(d.correct(n)).toEqual({ name: n, similarity: 1, ambiguous: false });
+    // 원문이 정확히 맞지 않으면 예전처럼 끝 기호를 고친다
+    expect(d.correct('코너 회복0')?.name).toBe('코너 회복○');
+    expect(d.correct('장거리 코너x')?.name).toBe('장거리 코너×');
+    // 오타가 섞여도 원문 쪽이 더 가까우면 원문을 따른다
+    expect(d.correct('트릭(압)')?.name).toBe('트릭(앞)');
   });
   it('편집 거리·정리', () => {
     expect(editDistance('abc', 'abd')).toBe(1);
@@ -524,6 +542,81 @@ describe('factorRecognizer', () => {
     // 카드당 3표(스피트는 사전으로 스피드가 되므로 3번에 끝)
     expect(ocrCalls).toBe(6);
     expect(r.finish?.(99)).toEqual([{ type: 'list-end', at: 99, target: 'factors' }]);
+  });
+});
+
+describe('영상 소스', () => {
+  it('프레임을 돌리기 전에 멈춰도 object URL을 푼다', () => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+    const video = {
+      muted: false,
+      playsInline: false,
+      preload: '',
+      removeAttribute() {},
+      load() {},
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    vi.stubGlobal('document', { createElement: () => video });
+    try {
+      const src = videoFileSource(new Blob(['x']));
+      src.stop();
+      src.stop();
+      expect(revoke).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+      revoke.mockRestore();
+    }
+  });
+});
+
+describe('서포트 상세', () => {
+  it('카드를 못 정한 상세 그림은 같은 그림이라도 3번까지 다시 보고, 정한 뒤에는 다시 보지 않는다', async () => {
+    const detailLayout: ScreenLayout = {
+      kind: 'support-detail',
+      probes: [],
+      art: [0.1, 0.1, 0.8, 0.5],
+    };
+    let matches = 0;
+    const port: FrameAnalyzerPort = {
+      async ingest(frame) {
+        return {
+          id: frame.index + 1,
+          width: 500,
+          height: 1000,
+          area: { x: 0, y: 0, width: 500, height: 1000 },
+          profileId: 'p',
+          kind: 'support-detail',
+          layout: detailLayout,
+          list: null,
+          scroll: null,
+        };
+      },
+      // 처음 두 번은 대조 실패(전환 중), 세 번째에 찾는다
+      async match(): Promise<CandidateGroup[]> {
+        matches++;
+        if (matches < 3) return [];
+        return [{ x: 250, y: 300, hits: [{ id: '30001', count: 60, ratio: 0.6, x: 250, y: 300 }] }];
+      },
+      async limitBreaks() {
+        return [];
+      },
+      async factorCards() {
+        return [];
+      },
+      async factorNames() {
+        return [];
+      },
+      // 같은 그림(서명이 같다)
+      async crop() {
+        return { width: 8, height: 8, data: new Uint8ClampedArray(8 * 8 * 4).fill(120) };
+      },
+      release() {},
+      reset() {},
+    };
+    const ev = await runFrames(ownershipRecognizer('supports'), port, 6);
+    expect(matches).toBe(3);
+    expect(latest(ev).map((c) => c.alternatives[0]!.id)).toEqual(['30001']);
   });
 });
 

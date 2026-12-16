@@ -114,3 +114,4 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - **기능 id = `imports`**: 등록표 검사가 intent 접두어(`imports.openWithImages`)와 기능 id가 같기를 요구한다. 경로는 `/import`.
 - **서포트 돌파**: 사진 인식은 돌파를 모르므로 `limitBreak: null`로 보낸다(총괄 확정 병합 규칙: null이면 기존 보유는 그대로).
 - **후속 연결**: JSON 내보내기는 T02 병합 뒤 후속 PR에서 `ownershipToJson(ownership.all())`로 연결했다(파일 이름 `보유목록-<KST 날짜>.json`, SSR 서포트만). `imports.openWithImages`는 T10 병합 뒤 main merge에서 연결했다: `retain(id, 'imports:<사진 id>')` → `get` → 사진 빼기·화면 비우기 때 `release`.
+- 2026-12-15 코드 리뷰 반영: OCR은 한 호출자가 취소하면 같은 언어 인스턴스를 끝내므로, 그 인스턴스의 진행·대기 요청은 `OcrResetError`로 끝낸다(멈춤 방지). `cropRect`는 양 끝을 반올림해 원본 밖으로 넘지 않는다. 종류를 바꾸면 모든 사진의 대조 결과를 지워 다시 대조한다. 앱 시작 때 남은 `imports:` media 참조를 정리한다(사진 목록은 저장하지 않음). 쓰이지 않던 `warmup` 호출을 지우고, 실시간 프로필은 Worker에서 같은 내용이면 같은 객체를 쓴다.

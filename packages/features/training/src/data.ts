@@ -38,11 +38,16 @@ export function loadBase(): Promise<void> {
     dataClient()
       .load('scenarios')
       .catch(() => null),
+    // 상세(harm 분류): 상위 단계 필요 Pt에 ×(디버프·페널티) 하위 단계를 더하지 않는 데 쓴다(T13 #157, 리뷰 I1).
+    // 못 읽어도 힌트 표는 보인다(그때는 × 구분 없이)
+    dataClient()
+      .load('skillDetails')
+      .catch(() => undefined),
   ])
-    .then(([view, index, scenarioFile]) => {
+    .then(([view, index, scenarioFile, details]) => {
       if (scenarioFile) scenarios.value = scenarioFile.items;
       catalog.value = view;
-      tiers.value = buildSkillIndex(index);
+      tiers.value = buildSkillIndex(index, details);
       skills.value = buildSkillDictionary(
         index.items.map((s) => ({ id: s.id, name: s.name, cost: s.cost })),
       );
