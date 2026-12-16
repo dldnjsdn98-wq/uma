@@ -129,7 +129,14 @@ export function Segmented<V extends string>({ items, value, onChange, label }: S
           : 0;
     if (!d) return;
     e.preventDefault();
-    const next = items[(i + d + items.length) % items.length]!;
+    // 비활성 항목은 건너뛴다(모두 비활성이면 그대로)
+    const n = items.length;
+    let next: TabItem<V> | undefined;
+    for (let step = 1; step <= n && !next; step++) {
+      const c = items[(i + d * step + n * step) % n]!;
+      if (!c.disabled) next = c;
+    }
+    if (!next || next.value === value) return;
     onChange(next.value);
     const el = (e.currentTarget as HTMLElement).querySelector<HTMLElement>(
       `[data-value="${next.value}"]`,

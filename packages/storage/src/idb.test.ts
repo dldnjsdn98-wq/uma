@@ -81,6 +81,7 @@ describe('IndexedDB 백엔드 원자성', () => {
           return [`new-${k}`, v];
         },
         2,
+        1,
       ),
     ).rejects.toThrow('변환 실패');
     expect(await db.entries('s')).toEqual([

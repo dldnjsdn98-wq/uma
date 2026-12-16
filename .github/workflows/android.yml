@@ -54,7 +54,7 @@ jobs:
       KEYSTORE: ${{ github.workspace }}/.uma-keys/dev.keystore
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       # Capacitor CLI 9는 Node 24 이상이 필요하다
       - uses: actions/setup-node@v4
         with:
@@ -66,7 +66,7 @@ jobs:
           java-version: 21
       # 안드로이드 SDK는 ubuntu-latest 러너에 깔린 것(ANDROID_HOME, 라이선스 동의됨)을 쓰고, 빠진 platform·build-tools는 Gradle이 받는다.
       # android-actions/setup-android@v3는 러너의 sdkmanager --licenses 단계에서 실패해 쓰지 않는다(2026-12-10).
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
 
       - run: pnpm install --frozen-lockfile
 
@@ -160,7 +160,7 @@ jobs:
         with:
           name: uma-android-debug-${{ github.run_number }}
           path: out-apk/*.apk
-          retention-days: 14
+          retention-days: ${{ github.event_name == 'pull_request' && 3 || 14 }}
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
