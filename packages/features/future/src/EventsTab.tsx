@@ -223,6 +223,8 @@ export function EventsTab({
                 key: 'reward',
                 header: m.events.reward,
                 width: '19rem',
+                // 폰: 이름 아래로(UI 점검 #05)
+                phone: { under: 'name' },
                 cell: (r) => <RewardCell r={r} />,
               },
             ]}

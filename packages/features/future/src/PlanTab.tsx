@@ -210,6 +210,8 @@ export function PlanTab({
             {
               key: 'start',
               header: m.plan.start,
+              // 폰: 이름 아래 둘째 줄로(UI 점검 #05)
+              phone: { under: 'name', label: true },
               sortValue: (p) => p.start,
               cell: (p) => fmtDate(p.start, base),
             },
@@ -217,6 +219,8 @@ export function PlanTab({
               key: k,
               header: m.resShort[k],
               numeric: true,
+              // 폰: 쥬얼만 열로 두고 티켓·조각은 이름 아래로(상세 드로어에도 있다)
+              ...(k === 'jewels' ? {} : { phone: { under: 'name', label: true } as const }),
               cell: (p: PlanView['projections'][number]) =>
                 p.after[k] < 0 ? <Badge tone="danger">{m.n(p.after[k])}</Badge> : m.n(p.after[k]),
             })),

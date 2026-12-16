@@ -143,6 +143,7 @@ export function IncomeTab({
             {
               key: 'group',
               header: m.income.group,
+              phone: { under: 'label' },
               sortValue: (r) => groupOrder(r.group),
               cell: (r) => (r.group ? <Badge tone="neutral">{GROUP_LABEL[r.group]}</Badge> : null),
             },
@@ -150,10 +151,18 @@ export function IncomeTab({
               key: k,
               header: m.resShort[k],
               numeric: true,
+              // 폰: 쥬얼만 열로(UI 점검 #05)
+              ...(k === 'jewels' ? {} : { phone: { under: 'label', label: true } as const }),
               sortValue: (r: Row) => r.total[k],
               cell: (r: Row) => m.n(r.total[k]),
             })),
-            { key: 'count', header: m.income.count, numeric: true, cell: (r) => m.n(r.count) },
+            {
+              key: 'count',
+              header: m.income.count,
+              numeric: true,
+              phone: 'hide',
+              cell: (r) => m.n(r.count),
+            },
           ]}
           empty={<EmptyState icon="receipt" title={m.income.empty} />}
         />
