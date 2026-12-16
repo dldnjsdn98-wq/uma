@@ -5,6 +5,7 @@ import {
   collectionStats,
   levelOf,
   matchSupportFilter,
+  sanitizeOwnershipDiff,
   setCardsOwned,
   setSupportOwned,
   type SupportFilter,
@@ -144,6 +145,37 @@ describe('collection.applyOwnership', () => {
       known,
     );
     expect(r).toEqual({ state: start, added: 0, changed: 0 });
+  });
+});
+
+describe('applyOwnership payload 정리', () => {
+  it('범위 밖 돌파는 모름(null), 잘못된 id는 빼고 나머지는 반영한다', () => {
+    expect(
+      sanitizeOwnershipDiff({
+        cards: ['100101', 7, null, ''],
+        supports: [
+          { id: '30001', limitBreak: 9 },
+          { id: '30002', limitBreak: 2.5 },
+          { id: '30003', limitBreak: 3 },
+          { id: 30004, limitBreak: 1 },
+          null,
+          { id: '30005' },
+        ],
+      }),
+    ).toEqual({
+      cards: ['100101'],
+      supports: [
+        { id: '30001', limitBreak: null },
+        { id: '30002', limitBreak: null },
+        { id: '30003', limitBreak: 3 },
+        { id: '30005', limitBreak: null },
+      ],
+    });
+    expect(sanitizeOwnershipDiff(null)).toEqual({ cards: [], supports: [] });
+    expect(sanitizeOwnershipDiff({ cards: 'x', supports: {} })).toEqual({
+      cards: [],
+      supports: [],
+    });
   });
 });
 

@@ -295,7 +295,10 @@ export function balancedDeck(
       const row = byId.get(f.cardId);
       if (!row || chosen.length >= slots) continue;
       if (row.card.characterId != null && chars.has(row.card.characterId)) continue;
-      const rental = !!f.rental || !row.card.owned;
+      // 대여 칸이 다 찼으면 보유 카드는 보유 칸으로 두고, 미보유 카드는 넣지 않는다(배치에서 빠져 확보 집계만 남지 않게)
+      const full = rentals >= rentalSlots;
+      if (!row.card.owned && full) continue;
+      const rental = (!!f.rental || !row.card.owned) && !full;
       add(evaluate(row, rental, chosen, covered, counts), 'fixed');
     }
     while (chosen.length < slots) {

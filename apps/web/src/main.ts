@@ -1,7 +1,7 @@
-import { bootstrap } from '@uma/app';
+import { bootstrap, showStartupError } from '@uma/app';
 import { createWebPlatform } from '@uma/platform';
 
-void bootstrap({
-  root: document.getElementById('app')!,
-  platform: createWebPlatform({ appVersion: __APP_VERSION__ }),
-});
+const root = document.getElementById('app')!;
+bootstrap({ root, platform: createWebPlatform({ appVersion: __APP_VERSION__ }) }).catch((e) =>
+  showStartupError(root, e),
+);

@@ -8,11 +8,11 @@ export type DistanceType = 'short' | 'mile' | 'middle' | 'long';
 export const DISTANCE_TYPES: readonly DistanceType[] = ['short', 'mile', 'middle', 'long'];
 
 /**
- * 거리 구분(DOM-03): 1600 미만 단거리, 1800 이하 마일, 2400 이하 중거리, 그 외 장거리.
- * 현행과 같은 경계다(게임 기준 단거리 ≤1400과 1500m 처리 확인은 지시서 열린 질문).
+ * 거리 구분(DOM-03): 1400 이하 단거리, 1800 이하 마일, 2400 이하 중거리, 그 외 장거리.
+ * 게임 기준이다(사용자 결정 2026-12-16). 현행(legacy)은 1600 미만을 단거리로 봐서 1500m가 달랐다.
  */
 export function distanceType(meters: number): DistanceType {
-  if (meters < 1600) return 'short';
+  if (meters <= 1400) return 'short';
   if (meters <= 1800) return 'mile';
   if (meters <= 2400) return 'middle';
   return 'long';

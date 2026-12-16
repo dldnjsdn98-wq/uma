@@ -25,7 +25,7 @@ import {
 } from '@uma/ui';
 import { EVENT_KIND_LABEL, m } from './messages.ts';
 import { ResourceBadges } from './rewards.tsx';
-import type { FuturePlan } from './store.ts';
+import type { FutureOverride, FuturePlan } from './store.ts';
 import { loadCoursesIndex } from './data.ts';
 import {
   PICKUP_EVENT_PREFIX,
@@ -33,6 +33,7 @@ import {
   dateResolver,
   eventEnd,
   eventReward,
+  incomeWithOverrides,
   goalTargetFor,
   overlaps,
   type FutureData,
@@ -63,10 +64,12 @@ export function EventsTab({
   data,
   view,
   plan,
+  overrides,
 }: {
   data: FutureData;
   view: PlanView;
   plan: FuturePlan;
+  overrides: readonly FutureOverride[];
 }) {
   const mode = useSignal<'list' | 'calendar'>('list');
   const kinds = useSignal<Set<FutureEventKind>>(new Set());
@@ -76,6 +79,8 @@ export function EventsTab({
   const month = useSignal(today.slice(0, 7));
 
   const rows = useMemo<Row[]>(() => {
+    // 수입 항목 고치기·숨김을 보상에도 반영한다
+    const edited = { income: incomeWithOverrides(data, overrides) };
     const resolve = dateResolver(data);
     const pulled = view.upcoming.filter((b) => view.plans[b.id]?.pull);
     // 계획 픽업(시트·한국 공지·사용자 추가)도 '픽업' 일정으로 보여 준다
@@ -104,13 +109,13 @@ export function EventsTab({
           end,
           estimated,
           overlap: pulled.some((b) => overlaps(date, end, b.start, b.end)),
-          ...eventReward(e, date, data, plan, today),
+          ...eventReward(e, date, edited, plan, today),
           freePulls: null,
         },
       ];
     });
     return [...pickupRows, ...eventRows];
-  }, [data, view, plan, today]);
+  }, [data, view, plan, today, overrides]);
 
   const counts = new Map<FutureEventKind, number>();
   for (const r of rows) counts.set(r.e.kind, (counts.get(r.e.kind) ?? 0) + 1);

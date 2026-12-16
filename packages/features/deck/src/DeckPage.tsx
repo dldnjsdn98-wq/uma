@@ -64,9 +64,18 @@ export default function DeckPage(_: FeaturePageProps) {
             skillBookmarks: bookmarks,
           }
         : null,
-    // owned: 보유가 바뀌면 ctx를 새로 만들어 다시 계산한다
-
-    [data, profile, state, owned, includeUpcoming, today, skillRequired, bookmarks],
+    // 보유 집합: all()은 매번 새 객체라 안의 Set·Map(보유가 바뀔 때만 바뀜)을 의존으로 둔다
+    [
+      data,
+      profile,
+      state,
+      owned.cards,
+      owned.ssr,
+      includeUpcoming,
+      today,
+      skillRequired,
+      bookmarks,
+    ],
   );
   const design = useMemo(
     () => (ctx && ownershipReady ? computeDesign(ctx) : null),

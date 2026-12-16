@@ -53,11 +53,13 @@ export const NO_RULES: EventRules = {
 };
 
 /**
- * 금지 정책이 디버프 금지인지. 데이터에 전용 플래그가 없어 정책 이름으로 판단한다
- * (지시서 결정 기록 참고).
+ * 금지 정책이 디버프 금지인지. 데이터의 `forbidsDebuff` 플래그를 먼저 보고,
+ * 플래그가 없을 때만 정책 이름("디버프 없음" 등)으로 판단한다(지시서 결정 기록 참고).
  */
 export function banPolicyForbidsDebuff(policy: BanPolicy | null | undefined): boolean {
-  return policy != null && /디버프/.test(policy.name);
+  if (!policy) return false;
+  if (typeof policy.forbidsDebuff === 'boolean') return policy.forbidsDebuff;
+  return /디버프/.test(policy.name);
 }
 
 export function eventRules(source: RuleSource): EventRules {

@@ -49,6 +49,7 @@ export function SearchInput({
         onChange={onChange}
         onKeyDown={(e) => {
           if (e.key === 'Escape' && value) {
+            e.preventDefault();
             e.stopPropagation();
             onChange('');
           }

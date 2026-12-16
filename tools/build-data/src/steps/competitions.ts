@@ -107,6 +107,11 @@ export function buildCompetitions(
             inheritedOnly: [...(e.banPolicy.inheritedOnly ?? [])],
             exemptOriginalUniqueAndEvolution: Boolean(e.banPolicy.exemptOriginalUniqueAndEvolution),
             notice: e.banPolicy.notice ?? null,
+            // 원본에 플래그가 없으면 정책 이름("디버프 없음" 등)으로 정한다(T05: 판정은 이 플래그를 먼저 본다)
+            forbidsDebuff:
+              typeof e.banPolicy.forbidsDebuff === 'boolean'
+                ? e.banPolicy.forbidsDebuff
+                : /디버프/.test(e.banPolicy.name),
           }
         : null,
       recommendedByStyle: { ...(e.recommendedByStyle ?? {}) },

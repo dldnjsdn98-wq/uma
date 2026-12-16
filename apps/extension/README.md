@@ -10,7 +10,7 @@
 
 ```bash
 pnpm --filter @uma/extension build     # dist/ (압축 해제 로드용 폴더)
-pnpm --filter @uma/extension package   # release/uma-inven-friend-filter-<버전>.zip
+pnpm --filter @uma/extension package   # release/uma-inven-friend-filter-<버전>.zip (루트 pnpm build:extension, CI에서도 실행)
 pnpm test apps/extension               # 파싱·필터 fixture 테스트, 패널 jsdom 테스트
 ```
 
