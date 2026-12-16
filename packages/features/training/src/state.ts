@@ -695,6 +695,7 @@ export function wireOverlay(): (() => void) | undefined {
   // 데스크톱 오버레이 창의 [이 이벤트 저장](TRN-10): training 안에서만 쓰는 같은 출처 채널
   const offActions = listenOverlayActions((a) => {
     if (a.type === 'save-event') void intents.send('training.saveUnknownEvent', {});
+    if (a.type === 'resume') void intents.send('training.setPaused', { paused: false });
   });
   const stop = effect(() => {
     const snap = snapshot.value;

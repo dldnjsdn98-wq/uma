@@ -168,12 +168,28 @@
   align-items: baseline;
   gap: var(--uma-space-2);
 }
-.training-overlay__stats {
+.training-overlay__turnhead {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--uma-space-3);
+  align-items: baseline;
+  gap: var(--uma-space-2);
   width: 100%;
+}
+/* 5스탯 한 줄 격자(UI 점검 #10): 이름 위·값 아래, 300폭에서도 다섯 칸이 한 줄 */
+.training-overlay__stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--uma-space-1);
+  width: 100%;
+  margin: 0;
   font-variant-numeric: tabular-nums;
+}
+.training-overlay__stats > div {
+  display: grid;
+  min-width: 0;
+}
+.training-overlay__stats dd {
+  margin: 0;
 }
 /* 행·칸 전체를 누르는 버튼: 브라우저 기본 버튼 모양 제거(모양은 안의 컴포넌트가 낸다) */
 .training-head__trainee,

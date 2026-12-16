@@ -12,6 +12,15 @@ export interface Column<R> {
   /** 숫자 열(오른쪽 정렬, 고정폭 숫자) */
   numeric?: boolean;
   width?: string;
+  /**
+   * 폰(640px 이하)에서 이 열을 어떻게 할지. 핵심 열이 화면 밖으로 밀리지 않게 보조 열을 줄인다.
+   * - `'hide'`: 열을 숨긴다(상세 드로어 등 다른 곳에서 볼 수 있는 값)
+   * - `{ under: 'name' }`: 열을 숨기고 그 열(key) 셀 아래 둘째 줄로 접어 보인다.
+   *   `label: true`면 머리글을 앞에 붙인다("발동 구간 중반")
+   */
+  phone?: 'hide' | { under: string; label?: boolean };
+  /** 좁은 창(1023px 이하: 세로 태블릿·작은 창)부터 숨긴다. 폰에서도 숨는다 */
+  narrow?: 'hide';
 }
 
 export interface TableProps<R> {
@@ -58,7 +67,20 @@ export function virtualWindow(
   return { start, end: Math.max(start, end) };
 }
 
-/** 데이터 표: 카드 대신 레일선 행(docs/05 5.3). 행 높이는 밀도를 따른다. 좁은 화면에서는 가로 스크롤. */
+/** 열의 숨김 클래스(폰·좁은 창) */
+function colClass<R>(c: Column<R>): string | undefined {
+  const cls = [
+    c.numeric && 'uma-table__num',
+    c.narrow === 'hide' && 'uma-table__col--narrow-hide',
+    c.phone && 'uma-table__col--phone-hide',
+  ].filter(Boolean);
+  return cls.length ? cls.join(' ') : undefined;
+}
+
+/**
+ * 데이터 표: 카드 대신 레일선 행(docs/05 5.3). 행 높이는 밀도를 따른다.
+ * 좁은 화면에서는 열마다 `phone`·`narrow`로 줄이고, 그래도 넘치면 가로 스크롤(가장자리 그림자로 알림).
+ */
 export function Table<R>({
   columns,
   rows,
@@ -106,6 +128,18 @@ export function Table<R>({
     return () => ro.disconnect();
   }, [virtualOn]);
 
+  // 폰에서 다른 열 아래로 접히는 열들(대상 열 key → 접히는 열)
+  const stacked = useMemo(() => {
+    const map = new Map<string, Column<R>[]>();
+    for (const c of columns) {
+      if (typeof c.phone !== 'object') continue;
+      const list = map.get(c.phone.under) ?? [];
+      list.push(c);
+      map.set(c.phone.under, list);
+    }
+    return map;
+  }, [columns]);
+
   if (rows.length === 0 && empty) return <>{empty}</>;
 
   const height = rowHeight || 40;
@@ -143,7 +177,7 @@ export function Table<R>({
                 <th
                   key={c.key}
                   scope="col"
-                  class={c.numeric ? 'uma-table__num' : undefined}
+                  class={colClass(c)}
                   style={c.width ? { width: c.width } : undefined}
                   aria-sort={ariaSort}
                 >
@@ -204,8 +238,16 @@ export function Table<R>({
               style={onRowClick ? { cursor: 'pointer' } : undefined}
             >
               {columns.map((c) => (
-                <td key={c.key} class={c.numeric ? 'uma-table__num' : undefined}>
-                  {c.cell ? c.cell(r) : String((r as Record<string, unknown>)[c.key] ?? '')}
+                <td key={c.key} class={colClass(c)}>
+                  {renderCell(c, r)}
+                  {stacked.get(c.key)?.map((s) => (
+                    <span key={s.key} class="uma-table__stack">
+                      {typeof s.phone === 'object' && s.phone.label && (
+                        <span class="uma-table__stack-label">{s.header}</span>
+                      )}
+                      {renderCell(s, r)}
+                    </span>
+                  ))}
                 </td>
               ))}
             </tr>
@@ -221,4 +263,8 @@ export function Table<R>({
       </table>
     </div>
   );
+}
+
+function renderCell<R>(c: Column<R>, r: R): ComponentChildren {
+  return c.cell ? c.cell(r) : String((r as Record<string, unknown>)[c.key] ?? '');
 }

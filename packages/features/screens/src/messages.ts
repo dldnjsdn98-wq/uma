@@ -5,6 +5,7 @@
 export const m = {
   title: '보관함',
   add: '추가',
+  receipts: '영수증 합치기',
   select: '선택',
   done: '완료',
   search: '이름, 태그, 메모 검색',

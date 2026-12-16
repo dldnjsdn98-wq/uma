@@ -531,11 +531,19 @@ export default function GalleryPage({ query }: FeaturePageProps) {
                   {
                     key: 'grade',
                     header: '등급',
+                    // 폰에서는 스킬 이름 아래 둘째 줄로 접는다
+                    phone: { under: 'name' },
                     cell: (r) => (
                       <Badge tone={r.grade === '필수' ? 'accent' : 'neutral'}>{r.grade}</Badge>
                     ),
                   },
-                  { key: 'pt', header: 'Pt', numeric: true, sortValue: (r) => r.pt },
+                  {
+                    key: 'pt',
+                    header: 'Pt',
+                    numeric: true,
+                    sortValue: (r) => r.pt,
+                    phone: 'hide',
+                  },
                   { key: 'score', header: '점수', numeric: true, sortValue: (r) => r.score },
                 ]}
               />
