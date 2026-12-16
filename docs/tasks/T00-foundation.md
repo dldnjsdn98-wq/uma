@@ -239,5 +239,12 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
     - 이미지 격자용 `uma-image-grid`를 추가했다(기능 격자 교체는 T02·T08 몫).
   - #19: 설정 백업 [가져오기] 아이콘을 `import`로 했다. 중복 아이콘을 나누려면 schema `IconName` 추가(계약)가 필요해 총괄에 확인을 요청했다.
   - 재현 안 됨: #09(링크는 이미 토큰 색), #25(#123에서 고침).
+- **UI/UX 점검 후속(2026-12-16)**
+  - #19: `IconName`에 `compare`(Columns2)·`factor`(Dna)·`screen`(MonitorSmartphone)·`gauge`(Gauge)·`wallet`(Wallet)을 추가했다(총괄 승인, 계약 추가). `pointer`는 T15 #178을 본 뒤로 미뤘다. 기능별 교체는 각 세션 몫이다.
+  - T03 요청(#17): 표가 아닌 목록용 레일선 행 클래스 `uma-rows`·`uma-row`·`uma-row--action`·`uma-row__main`·`__desc`·`__meta`·`__go`를 만들고, `LinkRow`도 이 클래스로 바꿨다.
+  - #02(T01 확인): 빈 네모는 lazy 로딩 전 모습이었다. `ImageCard`는 불러오는 동안에도 첫 글자를 밑에 깔고, 불러오면 지운다.
+  - T08 전달: 이미지 위 중립 배지는 바탕을 채운다(`.uma-image-card__frame .uma-badge`, 색 배지는 그대로).
+  - #11(T11 전달): 작은 아이콘 버튼(`IconButton size="sm"`)도 터치에서 눌림 영역을 44×44로 넓혔다. 그 기준으로 `.uma-btn`에 `position: relative`를 줬다.
+  - `tour.spec` "Esc로 건너뛰고, 명령 팔레트로 다시 연다": 팔레트가 뜨고 입력칸에 포커스가 간 것, 항목이 선택된 것을 기다린 뒤 Enter를 누르게 고쳤다(부하 때 다른 입력칸을 잡던 문제).
 - **버전**: TypeScript 6.0(typescript-eslint가 <6.1 지원), Preact 10.29(11은 테스트 도구 호환을 확인하지 않음), Vite 8, Vitest 5, Electron 45, electron-vite 6, Playwright 1.63, zod 4, Node 22.
 - **폰트**: (개편 직후) SUIT → Pretendard → 시스템 순서였고, T01 통합 때 SUIT를 번들하기로 바꿨다(위 "글꼴").
