@@ -251,3 +251,25 @@ describe('분류·계산 제외 목록', () => {
     expect(excludedGroups(null)).toEqual([]);
   });
 });
+
+describe('숫자 표기·균형 문구(UI 점검 #18·#26)', () => {
+  it('fmtInt·parsePoints: 쉼표 표기와 입력 해석', async () => {
+    const { fmtInt, parsePoints } = await import('./view.ts');
+    expect(fmtInt(1200)).toBe('1,200');
+    expect(parsePoints('1,200')).toBe(1200);
+    expect(parsePoints(' 20000 ')).toBe(20000);
+    expect(parsePoints('20001')).toBeNull();
+    expect(parsePoints('1.5')).toBeNull();
+    expect(parsePoints('')).toBeNull();
+  });
+
+  it('미충족 경고: 내부 수치 없이 해요체, 추천에 이미 있으면 "더 넣거나"', async () => {
+    const { m } = await import('./messages.ts');
+    const some = m.balance.short('recovery', 1);
+    const none = m.balance.short('recovery', 0);
+    expect(some).not.toMatch(/%|권장/);
+    expect(some).toContain('추천한 회복 스킬만으로는');
+    expect(none).toContain('추천에 회복 스킬이 없어요');
+    for (const t of [some, none, m.balance.short('acceleration', 0)]) expect(t).toMatch(/보세요$/);
+  });
+});
