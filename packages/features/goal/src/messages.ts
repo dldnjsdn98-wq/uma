@@ -90,8 +90,9 @@ export const m = {
     }) => `${r.grade} ${r.track} ${r.ground} ${r.distance}m${r.offSchedule ? ', 일정 밖' : ''}`,
     pace: '각질',
     valuator: '가치 기준',
-    valuators: { auto: '수집값 우선', heuristic: '추정만' },
-    valuatorHelp: '수집 마신차가 있는 코스는 그 값을, 없으면 효과와 발동 구간으로 추정해요',
+    valuators: { auto: '실측값 우선', heuristic: '추정만' },
+    valuatorHelp:
+      '실측 마신차(일본판 계산 도구로 잰 값)가 있는 코스는 그 값을, 없으면 효과와 발동 구간으로 추정해요',
     ground: '마장',
     distance: '거리(m)',
     trackId: '경기장 ID',
@@ -109,13 +110,15 @@ export const m = {
     estimated: '예상',
     ended: '종료',
     debuffBan: '디버프 금지',
-    banned: (n: number) => `금지 ${n}`,
+    banned: (n: number) => `금지 스킬 ${n.toLocaleString('ko-KR')}개`,
     guide: '공략 기준',
     guideHelp: (key: string, n: number, accel: number | null, stamina: number | null) =>
       [
         `${key} 공략의 우선순위 ${n}개를 핵심으로 써요. 나머지는 계산 가치 순으로 뒤에 붙어요.`,
         accel != null ? `종반 가속은 ${accel}개 이상을 기준으로 해요.` : '',
-        stamina != null ? `필요 회복은 공략 스태미나 ${stamina} 기준이에요.` : '',
+        stamina != null
+          ? `필요 회복은 공략 스태미나 ${stamina.toLocaleString('ko-KR')} 기준이에요.`
+          : '',
       ]
         .filter(Boolean)
         .join(' '),
@@ -143,6 +146,7 @@ export const m = {
     } satisfies Record<StatKeyName, string>,
     recovery: '필요 회복',
     openStamina: '온존 계산 열기',
+    ruleMin: (pct: number) => `균형 규칙 ${pct}% 이상`,
     recoveryUnit: '%',
     recoveryHelp: (r: {
       start: number;
@@ -156,12 +160,12 @@ export const m = {
     }) =>
       [
         `지구력 온존 판정(${r.start}~${r.end}m) 전까지 필요한 회복이에요. 끝까지 스퍼트만 보면 ${r.spurt}%예요.`,
-        `스태미나 ${r.stamina} 기준이고, ${r.free}면 회복 없이 온존을 피해요.`,
+        `스태미나 ${r.stamina.toLocaleString('ko-KR')} 기준이고, ${r.free.toLocaleString('ko-KR')}면 회복 없이 온존을 피해요.`,
         r.extreme
           ? '극한 모드: 여유 없이 게임 판정 그대로예요.'
           : '평소 모드: 판정에 5% 여유를 더 뒀어요.',
         r.duel
-          ? `스태미나 ${r.duel}을 넘기면 스퍼트 상한이 올라요(스태미나 승부, 거리 계수 ${r.duelCoef}).`
+          ? `스태미나 ${r.duel.toLocaleString('ko-KR')}을 넘기면 스퍼트 상한이 올라요(스태미나 승부, 거리 계수 ${r.duelCoef}).`
           : '',
       ]
         .filter(Boolean)
@@ -205,7 +209,7 @@ export const m = {
   basis: {
     label: '근거',
     guide: '공략 우선순위',
-    measured: '수집 마신차',
+    measured: '실측 마신차',
     estimated: '효과·구간 추정',
     none: '값 없음',
   },
@@ -248,7 +252,7 @@ export const m = {
       case 'dynamic':
         return `레이스 중에 정해지는 조건이 있어요(${r.keys.slice(0, 3).join(', ')})`;
       case 'measured':
-        return `수집 마신차 ${n1(r.lengths)}마신(일본판 참고값)`;
+        return `실측 마신차 ${n1(r.lengths)}마신(일본판 참고값)`;
       case 'estimated':
         return `효과와 발동 구간으로 추정한 ${n1(r.lengths)}마신`;
       case 'recovery': {

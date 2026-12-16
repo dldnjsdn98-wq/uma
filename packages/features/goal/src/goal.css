@@ -10,6 +10,9 @@
   align-items: center;
   gap: var(--uma-space-2);
 }
+.goal-row--loose {
+  gap: var(--uma-space-4);
+}
 .goal-row--spread {
   justify-content: space-between;
 }

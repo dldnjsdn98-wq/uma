@@ -220,7 +220,7 @@ export function createMarginsValuator(margins: MarginsFile): SkillValuator {
   for (const r of margins.items) rows.set(`${r.skillId}:${r.style}`, r.lengths);
   return {
     id: 'margins',
-    label: '수집 마신차',
+    label: '실측 마신차',
     measured: true,
     value(skill, ctx) {
       if (ctx.course.courseKey !== margins.courseKey) return null;
