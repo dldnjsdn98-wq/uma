@@ -79,6 +79,18 @@ export function filterSkillRows(rows: readonly SkillRow[], f: RowFilter): SkillR
 }
 
 /** 핵심 스킬 상위 N개(필수 + 핵심, 한국어 명칭 우선) */
+/**
+ * 화면에 보이는 순위: 순위가 있는 스킬 중 한국에 나온 것(필수는 늘)만 순서대로 1부터.
+ * 프로필 순위(rank)는 미출시 스킬도 세어 표에서 3위가 빠진 것처럼 보이므로 쓰지 않는다.
+ * 미출시 스킬(목록에서 '미출시 포함'으로 볼 때)은 번호가 없다.
+ */
+export function shownRanks(rows: readonly SkillRow[]): Map<string, number> {
+  const ranked = rows
+    .filter((r) => r.v.rank != null && (r.entry.localized || r.v.grade === 'required'))
+    .sort((a, b) => a.v.rank! - b.v.rank!);
+  return new Map(ranked.map((r, i) => [r.v.skillId, i + 1]));
+}
+
 export function topSkills(rows: readonly SkillRow[], n = 10): SkillRow[] {
   return rows.filter((r) => r.v.grade === 'required' || r.v.grade === 'core').slice(0, n);
 }
