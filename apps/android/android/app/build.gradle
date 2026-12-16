@@ -15,7 +15,8 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         // CI가 실행 번호로 versionCode를 올린다(설치본 위에 덮어 설치할 수 있게)
         versionCode Integer.parseInt(System.getenv("UMA_VERSION_CODE") ?: "1")
-        versionName System.getenv("UMA_VERSION_NAME") ?: "0.1.0-dev"
+        // 앱 버전은 저장소 루트 package.json 하나에서 정한다(CI는 UMA_VERSION_NAME으로 넘긴다)
+        versionName System.getenv("UMA_VERSION_NAME") ?: (new groovy.json.JsonSlurper().parse(rootProject.file('../../../package.json')).version + "-dev")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         targetSdkVersion rootProject.ext.targetSdkVersion
         aaptOptions {
