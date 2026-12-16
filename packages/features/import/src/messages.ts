@@ -68,7 +68,7 @@ export const m = {
     summary: (cards: number, supports: number) => `육성 ${cards}종 · SSR 서포트 ${supports}종`,
     errors: {
       'not-json': '이 파일은 읽을 수 없어요. JSON 파일을 고르세요',
-      'wrong-kind': '보유 목록 형식이 아니에요(kind: owned-from-screenshots)',
+      'wrong-kind': '보유목록 형식이 아니에요(kind: owned-from-screenshots)',
       'bad-shape': 'cards·supports는 id 배열이어야 해요',
       'unknown-card': (ids: string[]) => `도감에 없는 카드: ${ids.slice(0, 5).join(', ')}`,
       'unknown-support': (ids: string[]) => `도감에 없는 서포트: ${ids.slice(0, 5).join(', ')}`,
@@ -160,7 +160,7 @@ export const m = {
   },
   command: {
     photo: '사진으로 보유 등록',
-    json: '보유 목록 JSON 가져오기',
+    json: '보유목록 JSON 가져오기',
     live: '게임 화면에서 가져오기',
   },
 };
