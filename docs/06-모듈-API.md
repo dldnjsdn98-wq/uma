@@ -28,7 +28,7 @@
 
 | 공개 이름 | 설명 | 소유 | 상태 |
 |---|---|---|---|
-| `FeatureModule`, `defineFeature`, `FeaturePageProps`, `FeatureNav`(`{ group?, hidden?, parent? }`), `NavGroup`·`NAV_GROUPS`·`NAV_GROUP_LABELS`, `Command`·`CommandSource`, `Capability`·`CAPABILITIES`, `IconName`·`ICON_NAMES` | 기능 등록 계약(02 문서 3.2, 05 문서 3장). 필드: id·title·icon·order·route·nav·requires·preview·Page·HeaderWidget·commands·storage·backup·intents·setup | T00 | 구현 |
+| `FeatureModule`, `defineFeature`, `FeaturePageProps`, `FeatureNav`(`{ group?, hidden?, parent? }`), `NavGroup`·`NAV_GROUPS`·`NAV_GROUP_LABELS`, `Command`·`CommandSource`, `Capability`·`CAPABILITIES`, `IconName`·`ICON_NAMES`(UI/UX #19로 `compare`·`factor`·`screen`·`gauge`·`wallet` 추가, 계약 추가) | 기능 등록 계약(02 문서 3.2, 05 문서 3장). 필드: id·title·icon·order·route·nav·requires·preview·Page·HeaderWidget·commands·storage·backup·intents·setup | T00 | 구현 |
 | `IntentMap`, `IntentName`, `IntentPayload<K>`, `IntentResult<K>`, `LimitBreak`, `MediaId`, `RoutePath` | 모든 intent의 이름 → 입력·출력 타입 표(4장) | 총괄 | 구현 |
 | `StoreDefinition`(`SingleStoreDefinition`·`KeyedStoreDefinition`), `Migration`, `BackupSlice`(`export`·`import`·선택 `validate`), `BackupPayload`, `BackupMedia` | 저장·백업 계약(구현은 `@uma/storage`) | T00 | 구현 |
 | `@uma/schema/data`: (T05) `SkillEffect.target: number \| null` — 효과 대상 원본 코드, null·1 = 자신, 그 밖 = 다른 주자(감소·흥분은 상대, 증가는 아군) | 스킬 효과 대상 | T05 | 구현 |
@@ -141,6 +141,7 @@
 - 동작: `Button`, `IconButton`, `Input`, `SearchInput`, `Select`, `Checkbox`, `Switch`, `Field`, `Segmented`, `Tabs`, `Chip`·`ChipGroup`, `Badge`, `Kbd`, `Tooltip`, `HelpIcon`(ⓘ), `Popover`, `Picker`, `Pagination`·`pageItems`, `Collapsible`
 - 층: `Dialog`(확인·선택기), `StepDialog`(단계형 대화상자: `steps`·`onClose('done'|'skip')`·`labels`, 첫 실행 둘러보기 — T00 APP-05), `Drawer`(상세 패널, `docked`: 넓은 화면에서 본문 옆 패널로 본문 폭을 줄임 — T02), `CommandPalette`·`filterCommands`, `toast`·`createToaster`·`Toaster`
 - 알림 줄: `Notice`(`tone` neutral·ok·warn·danger, 문장형 안내·경고. 짧은 상태 낱말은 `Badge`, UI/UX #18)
+- 레일선 목록 행 클래스(T03 요청, UI/UX #17): `ul.uma-rows > li.uma-row`(보기 전용), `li > (a|button).uma-row.uma-row--action`(행 전체 누름, 44px 이상), 안쪽 `uma-row__main`·`uma-row__desc`(폰에서 다음 줄)·`uma-row__meta`·`uma-row__go`. `LinkList`·`LinkRow`가 이 클래스를 쓴다
 - 이미지 격자 클래스 `uma-image-grid`(칸 최소 폭 `--uma-grid-col`, 카드는 칸 왼쪽, UI/UX #30)
 - 표시: `Panel`, `PageHeader`, `LinkList`·`LinkRow`(다른 화면으로 가는 레일선 행: `href`·`icon`·`meta`, T00 UI/UX #03), `Table`(정렬·선택 행·밀도), `ImageCard`·`LimitBreakMarks`, `Stat`·`StatRow`, `Skeleton`, `ProgressBar`(`tone`·`markers` 기준선), `EmptyState`, `Icon`(Lucide), `Chart`·`niceTicks`
 - 대표 요소: `CourseRail`(코스 레일: `step`·`lineWidth`·`lineColor`·`tickHeight`·`minLabelSpacing`, `slopes`(오르막·내리막 얇은 띠)·`RailSegment.short`(좁은 칸 짧은 글자), 깃발 글자는 겹치면 강조 표지 먼저 두고 나머지는 숨김(`visibleMarkerLabels`), UI/UX #06·#16), `PedigreeLines`(혈통서 괄호선: `draw`·`gap`·`lineWidth`·`lineColor`)

@@ -287,6 +287,14 @@ describe('ImageCard 이미지 실패', () => {
     expect(ph.textContent).toBe('애');
     expect(ph.getAttribute('aria-label')).toBe('애스턴 마짱');
   });
+
+  it('불러오는 동안은 밑에 첫 글자를 깔고, 다 불러오면 지운다', () => {
+    const { container } = render(<ImageCard src="assets/a.webp" alt="크로노 제네시스" />);
+    const under = () => container.querySelector('.uma-image-card__placeholder--under');
+    expect(under()?.textContent).toBe('크');
+    fireEvent.load(container.querySelector('img')!);
+    expect(under()).toBeNull();
+  });
 });
 
 describe('CourseRail 깃발 글자 겹침', () => {
