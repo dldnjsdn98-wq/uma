@@ -1,7 +1,7 @@
 import { useComputed, useSignal } from '@preact/signals';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { IntentName, MediaId } from '@uma/schema';
-import { intents, persisted, usePlatform } from '@uma/runtime';
+import { intents, navigate, persisted, usePlatform } from '@uma/runtime';
 import {
   Badge,
   Button,
@@ -672,9 +672,18 @@ export default function ScreensPage() {
             {platform.has('folderWatch') && platform.folders && (
               <FolderMenu folders={platform.folders} />
             )}
-            <Button variant="primary" icon="plus" onClick={pick}>
-              {m.add}
-            </Button>
+            {intents.has('receipts.openWithImages') && (
+              // 영수증 합치기 바로 가기(#14). 사진을 골라 보내려면 [선택] → [영수증]
+              <Button icon="receipt" onClick={() => navigate('/receipts')}>
+                {m.receipts}
+              </Button>
+            )}
+            {/* 빈 보관함에서는 본문 빈 상태의 [추가] 하나만 둔다(#24) */}
+            {all.length > 0 && (
+              <Button variant="primary" icon="plus" onClick={pick}>
+                {m.add}
+              </Button>
+            )}
           </>
         }
       />

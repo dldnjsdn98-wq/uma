@@ -3,12 +3,15 @@
  * (Platform 계약은 바꾸지 않음, 2026-12-15 총괄 승인). 안드로이드 버블은 T19가 PanelOutbound → intent로 잇는다.
  * 동작 이름만 보낸다(화면·글자 없음).
  */
-export type OverlayAction = { type: 'save-event' };
+/** save-event: [이 이벤트 저장](TRN-10), resume: 일시 정지 중 [다시 시작](UI 점검 #10) */
+export type OverlayAction = { type: 'save-event' } | { type: 'resume' };
 
 export const OVERLAY_ACTIONS_CHANNEL = 'uma-training-actions';
 
-const isAction = (v: unknown): v is OverlayAction =>
-  !!v && typeof v === 'object' && (v as { type?: unknown }).type === 'save-event';
+const isAction = (v: unknown): v is OverlayAction => {
+  const t = !!v && typeof v === 'object' ? (v as { type?: unknown }).type : null;
+  return t === 'save-event' || t === 'resume';
+};
 
 /** 오버레이 창에서: 보낼 수 없으면(BroadcastChannel 없음) false */
 export function postOverlayAction(a: OverlayAction): boolean {

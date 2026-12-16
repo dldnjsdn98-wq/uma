@@ -61,6 +61,7 @@ const colors = (p: Palette, mode: 'light' | 'dark') => ({
   line: p.rail,
   'line-strong': p.railStrong,
   overlay: mode === 'light' ? 'rgb(17 24 20 / 0.42)' : 'rgb(0 0 0 / 0.55)',
+  'scroll-shadow': mode === 'light' ? 'rgb(17 24 20 / 0.14)' : 'rgb(0 0 0 / 0.5)',
   text: p.ink,
   'text-muted': p.muted,
   'text-subtle': p.subtle,
