@@ -145,6 +145,7 @@
 - (T08) 링크 기본 모양(`base.css`의 `a`): 본문 색 + `line-strong` 밑줄, 가리키면 글자 색 밑줄. 브라우저 기본 파란색 대신
 - (T06) 상단 목표 칩 클래스 `.uma-shell-goal--button`·`--set`, 글자 유틸 `.uma-muted`·`.uma-strong`. `Field`·`Switch` 라벨 id는 마운트마다 고유(`useUniqueId`, 내부)
 - `Table`의 `virtual`(가상 스크롤, `maxHeight`와 함께, 행 높이 균일·60행 이상에서 켜짐), `virtualWindow(total, scrollTop, viewport, rowHeight)` (T05, 구현)
+- `Column`의 좁은 화면 옵션(T00, 구현, UI/UX 점검 #05): `phone: 'hide'`(폰 640px 이하에서 숨김), `phone: { under: '<열 key>', label? }`(폰에서 그 열 셀 아래 둘째 줄로 접기, `label`이면 머리글을 앞에 붙임), `narrow: 'hide'`(1023px 이하부터 숨김). 그래도 넘치면 가로 스크롤이고 가장자리 그림자로 알린다. 핵심 열(이름·판정·Pt 등)은 그대로 두고 보조 열에 쓴다
 
 ## 2. 엔진 패키지
 
