@@ -197,28 +197,34 @@ function FactorList() {
           numeric: true,
           sortValue: (r) => r.evaluation.summary[c].types,
           cell: (r) => categoryText(r.evaluation, c),
+          // 폰은 개체·판정·점수만(분류별 값은 편집기에서), UI 점검 #05
+          phone: 'hide',
         }))
       : [
           {
             key: 'stat',
+            phone: 'hide' as const,
             header: m.col.stat,
             numeric: true,
             cell: (r: ScoredIndividual) => starsOf(r.evaluation, 'stat'),
           },
           {
             key: 'aptitude',
+            phone: 'hide' as const,
             header: m.col.aptitude,
             numeric: true,
             cell: (r: ScoredIndividual) => starsOf(r.evaluation, 'aptitude'),
           },
           {
             key: 'unique',
+            phone: 'hide' as const,
             header: m.col.unique,
             numeric: true,
             cell: (r: ScoredIndividual) => starsOf(r.evaluation, 'unique'),
           },
           {
             key: 'white',
+            phone: 'hide' as const,
             header: m.col.white,
             numeric: true,
             sortValue: (r: ScoredIndividual) => whiteTypes(r.evaluation),
@@ -226,6 +232,7 @@ function FactorList() {
           },
           {
             key: 'hidden',
+            narrow: 'hide' as const,
             header: m.col.hidden,
             numeric: true,
             sortValue: (r: ScoredIndividual) => r.evaluation.summary.hidden.types,
@@ -235,6 +242,8 @@ function FactorList() {
     {
       key: 'course',
       header: <span title={m.courseHelp}>{m.col.course}</span>,
+      // 폰에서는 개체 이름 아래 둘째 줄로 접는다
+      phone: { under: 'name', label: true },
       sortValue: (r) => r.evaluation.counts.valid,
       cell: (r) => {
         const c = courseCounts(r.evaluation);
