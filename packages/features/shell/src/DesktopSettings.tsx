@@ -1,13 +1,8 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import type {
-  AppFolderKind,
-  AppFolders,
-  Platform,
-  UpdateChannel,
-  UpdateStatus,
-} from '@uma/platform';
+import type { AppFolderKind, Platform, UpdateChannel, UpdateStatus } from '@uma/platform';
 import { Button, HelpIcon, ProgressBar, Segmented, Tooltip, toast } from '@uma/ui';
+import { appFolders, chooseFolder, loadFolders } from './folders-state.ts';
 
 /**
  * 설정 > 데스크톱(T17): 자동 업데이트·채널, 데이터·백업·로그 폴더.
@@ -119,14 +114,11 @@ function UpdateRows({ updater }: { updater: NonNullable<Platform['updater']> }) 
 }
 
 function FolderRows({ folders }: { folders: NonNullable<Platform['folders']> }) {
-  const [paths, setPaths] = useState<AppFolders | null>(null);
+  // 백업 섹션(자동 백업)과 같은 값을 본다(folders-state)
+  const paths = appFolders.value;
 
   useEffect(() => {
-    let alive = true;
-    void folders.get().then((f) => alive && setPaths(f));
-    return () => {
-      alive = false;
-    };
+    void loadFolders(folders).catch(() => undefined);
   }, [folders]);
 
   if (!paths) return null;
@@ -134,10 +126,7 @@ function FolderRows({ folders }: { folders: NonNullable<Platform['folders']> }) 
   const open = (kind: AppFolderKind) =>
     folders.open(kind).catch(() => toast.error('폴더를 열지 못했어요'));
   const choose = (kind: 'data' | 'backup') =>
-    folders
-      .choose(kind)
-      .then((f) => f && setPaths(f))
-      .catch(() => toast.error('폴더를 바꾸지 못했어요'));
+    chooseFolder(folders, kind).catch(() => toast.error('폴더를 바꾸지 못했어요'));
 
   return (
     <>

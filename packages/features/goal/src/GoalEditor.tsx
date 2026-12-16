@@ -2,14 +2,32 @@ import { useEffect, useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import type { Goal, GoalPace, GoalTarget } from '@uma/schema/goal';
 import { GoalTarget as GoalTargetSchema } from '@uma/schema/goal';
 import { coursesByTrack } from '@uma/data';
-import { Button, Collapsible, Dialog, Field, Input, Segmented, Select, toast } from '@uma/ui';
+import {
+  Button,
+  Collapsible,
+  Dialog,
+  Field,
+  Input,
+  Picker,
+  Segmented,
+  Select,
+  toast,
+  type PickerOption,
+} from '@uma/ui';
 import { editGoal, saveNewGoal, targetName } from './actions.ts';
 import { RunnerPicker } from './RunnerPicker.tsx';
 import type { RunnerFitTarget } from '@uma/domain/goal';
 import { guideRunnerIds } from './data.ts';
 import type { BaseData } from './data.ts';
 import { m } from './messages.ts';
-import { competitionStart, defaultCompetition, sortedCompetitions, targetRace } from './model.ts';
+import {
+  competitionStart,
+  defaultCompetition,
+  raceSeason,
+  sortedCompetitions,
+  sortedRaces,
+  targetRace,
+} from './model.ts';
 
 type Kind = GoalTarget['kind'];
 const PACES = ['escape', '1', '2', '3', '4'] as const;
@@ -106,6 +124,21 @@ export function GoalEditor({ open, goal, base, today, onClose }: GoalEditorProps
   }, [target, pace, base, guideRunners]);
 
   const patch = (p: Partial<GoalTarget>) => setTarget((t) => ({ ...t, ...p }) as GoalTarget);
+  const raceOpts = useMemo<PickerOption[]>(() => {
+    const trackNames = new Map(base.courses.tracks.map((t) => [t.trackId, t.name]));
+    return sortedRaces(base.races).map((r) => ({
+      value: r.id,
+      label: r.nameKo,
+      keywords: [r.nameJa],
+      description: m.editor.raceInfo({
+        grade: r.grade,
+        track: trackNames.get(r.trackId) ?? '',
+        ground: m.grounds[r.terrain === 'dirt' ? 2 : 1] ?? '',
+        distance: r.distance,
+        offSchedule: r.schedule.length === 0,
+      }),
+    }));
+  }, [base]);
   const tracks = coursesByTrack(base.courses);
   const trackOpts = base.courses.tracks
     .filter((t) => tracks.has(t.trackId))
@@ -199,6 +232,25 @@ export function GoalEditor({ open, goal, base, today, onClose }: GoalEditorProps
             )}
           </Field>
         )}
+        {target.kind === 'race' && base.races.length > 0 && (
+          <Field label={m.editor.race} help={m.editor.raceHelp}>
+            {() => (
+              <Picker
+                label={m.editor.raceSearch}
+                placeholder={m.editor.racePlaceholder}
+                options={raceOpts}
+                value={target.raceId ?? null}
+                onChange={(raceId) => {
+                  const r = base.races.find((x) => x.id === raceId);
+                  if (r) patch({ raceId, courseKey: r.courseKey, season: raceSeason(r) });
+                }}
+                mode="popover"
+                limit={60}
+                emptyText={m.editor.raceEmpty}
+              />
+            )}
+          </Field>
+        )}
         {target.kind === 'race' && (
           <div class="goal-grid" key="race">
             <Field label={m.editor.track}>
@@ -209,7 +261,8 @@ export function GoalEditor({ open, goal, base, today, onClose }: GoalEditorProps
                   options={trackOpts}
                   onChange={(trackId) => {
                     const first = tracks.get(trackId)?.[0];
-                    if (first) patch({ courseKey: first.courseKey });
+                    // 코스를 직접 바꾸면 고른 레이스는 풀린다
+                    if (first) patch({ courseKey: first.courseKey, raceId: undefined });
                   }}
                 />
               )}
@@ -221,9 +274,9 @@ export function GoalEditor({ open, goal, base, today, onClose }: GoalEditorProps
                   value={target.courseKey}
                   options={(tracks.get(raceTrack) ?? []).map((c) => ({
                     value: c.courseKey,
-                    label: `${m.grounds[c.terrain] ?? ''} ${c.length}m${c.inout === 2 ? ' 외' : ''}`,
+                    label: `${m.grounds[c.terrain] ?? ''} ${c.length}m${m.inout[c.inout] ?? ''}`,
                   }))}
-                  onChange={(courseKey) => patch({ courseKey })}
+                  onChange={(courseKey) => patch({ courseKey, raceId: undefined })}
                 />
               )}
             </Field>

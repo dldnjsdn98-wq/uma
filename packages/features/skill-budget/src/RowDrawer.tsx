@@ -23,8 +23,12 @@ import { chooseSkill, removeRow, updateRow } from './model.ts';
 import type { StoredRow } from './store.ts';
 import { CLASS_ICON, GRADE_TONE, skillClass } from './view.ts';
 
-const save = (fn: Parameters<typeof updateState>[0]) =>
-  updateState(fn).catch(() => toast.error(m.saveFailed));
+/** 저장. 실패하면 알리고 false(그때는 성공 알림을 띄우지 않는다) */
+const save = (fn: Parameters<typeof updateState>[0]): Promise<boolean> =>
+  updateState(fn).then(
+    () => true,
+    () => (toast.error(m.saveFailed), false),
+  );
 
 /** 스킬 설명(상세 파일은 처음 열 때만 불러온다. 실패하면 설명 없이 둔다) */
 function useDescription(skillId: string | null): string | null {
@@ -85,7 +89,7 @@ export function RowDrawer({
           icon="trash"
           onClick={() => {
             onClose();
-            void save((s) => removeRow(s, key)).then(() => toast.success(m.detail.removed));
+            void save((s) => removeRow(s, key)).then((ok) => ok && toast.success(m.detail.removed));
           }}
         >
           {m.detail.remove}

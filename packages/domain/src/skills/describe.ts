@@ -182,7 +182,7 @@ export function describeCondition(expr: string): string[] {
       .split('&')
       .map((raw) => {
         const term = raw.trim();
-        const m = /^([a-z_]+)(==|!=|>=|<=|>|<)(-?\d+(?:\.\d+)?)$/.exec(term);
+        const m = /^([a-z0-9_]+)(==|!=|>=|<=|>|<)(-?\d+(?:\.\d+)?)$/.exec(term);
         if (!m) return term;
         const [, key, op, value] = m as unknown as [string, string, string, string];
         if (key === 'always' && value === '1') return '항상';

@@ -18,7 +18,8 @@ export type GoalPace = z.infer<typeof GoalPace>;
 /**
  * 목표 대상.
  * - competition: 대회 데이터(competitions.json)의 id. 코스·날씨·마장·금지 스킬이 들어 있다.
- * - race: 단일 레이스. 레이스 목록 데이터가 아직 없어 코스(courseKey) + 계절·날씨·상태로 정한다.
+ * - race: 단일 레이스. 코스(courseKey) + 계절·날씨·상태로 정하고, 레이스 목록(races.json)에서 골랐으면
+ *   raceId도 둔다(선택, 이름 표시용). 계산은 courseKey로 하며 raceId가 목록에 없으면 코스 이름으로 보인다.
  * - custom: 직접 입력(DECK-04). 0 = 미확인. 금지 정책은 물려받지 않는다.
  */
 export const GoalTarget = z.discriminatedUnion('kind', [
@@ -26,6 +27,8 @@ export const GoalTarget = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('race'),
     courseKey: z.string().regex(/^\d+$/),
+    /** races.json의 레이스 id(선택). 없거나 목록에 없으면 courseKey로만 본다 */
+    raceId: z.string().regex(/^\d+$/).optional(),
     season: z.number().int().min(0).max(5),
     weather: z.number().int().min(0).max(4),
     condition: z.number().int().min(0).max(4),

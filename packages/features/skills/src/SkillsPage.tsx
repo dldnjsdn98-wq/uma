@@ -73,8 +73,12 @@ function Mark({
   onChange: (v: boolean) => void;
 }) {
   const stop = (e: Event) => e.stopPropagation();
+  // Enter·Space만 막는다(ESC는 상세 패널을 닫도록 통과시킨다)
+  const stopKey = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+  };
   return (
-    <span onClick={stop} onKeyDown={stop}>
+    <span onClick={stop} onKeyDown={stopKey}>
       <Checkbox
         checked={checked}
         onChange={onChange}

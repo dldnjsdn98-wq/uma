@@ -264,8 +264,9 @@ function EditIncomeDrawer({
       else
         run(
           () =>
-            store.put(editIncomeId(entry.sourceId), {
-              id: editIncomeId(entry.sourceId),
+            // 옛 id로 저장된 고치기(픽업 id 변경 전)가 있으면 그 기록을 고친다
+            store.put(existing?.id ?? editIncomeId(entry.sourceId), {
+              id: existing?.id ?? editIncomeId(entry.sourceId),
               kind: 'editIncome',
               target: entry.sourceId,
               ...patch,

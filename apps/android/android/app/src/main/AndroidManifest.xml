@@ -1,11 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!--
       권한(T19). 네트워크 권한(INTERNET)은 두지 않는다: 화면 프레임·사진은 기기 밖으로 나가지 않는다.
       앱 화면은 APK 안 번들을 WebView가 직접 읽는다.
       접근성 서비스·입력 주입 권한은 쓰지 않는다(게임 조작 금지).
     -->
+    <!--
+      라이브러리가 끌고 오는 네트워크 권한을 병합에서 뺀다: ML Kit(text-recognition-korean)의 사용 통계 전송
+      (transport-backend-cct)이 INTERNET·ACCESS_NETWORK_STATE를 선언한다. 한국어 인식 모델은 APK에 번들돼
+      네트워크 없이 동작하고, 통계 전송은 권한이 없어 조용히 실패한다. CI(android.yml)가 빌드한 APK를 aapt2로 확인한다.
+    -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <!-- 버블만 띄워 둔 동안 프로세스를 지키는 포그라운드 서비스(알림만 띄움, OverlayKeepAliveService) -->

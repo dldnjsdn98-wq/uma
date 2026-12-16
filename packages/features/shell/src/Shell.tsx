@@ -1,7 +1,14 @@
 import { useComputed, useSignalEffect } from '@preact/signals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { CommandSource, FeatureModule } from '@uma/schema';
-import { currentLocation, features, navigate, persisted, usePlatform } from '@uma/runtime';
+import {
+  currentLocation,
+  features,
+  getStorage,
+  navigate,
+  persisted,
+  usePlatform,
+} from '@uma/runtime';
 import {
   Button,
   CommandPalette,
@@ -27,6 +34,25 @@ import { settingsStore } from './settings.ts';
 import { Tour } from './Tour.tsx';
 
 const settings = persisted(settingsStore);
+
+/**
+ * 저장된 설정(색 모드·사이드바·밀도)을 읽을 때까지 기다린다. 앱이 첫 화면을 그리기 전에 불러
+ * 기본값으로 그렸다가 바뀌며 깜빡이지 않게 한다. 저장소가 늦으면 timeoutMs 뒤 그냥 넘어간다.
+ */
+export function whenSettingsLoaded(timeoutMs = 1500): Promise<void> {
+  // 셸 store가 등록되지 않았으면(셸 없이 시작했거나 시작 실패) 기다릴 것이 없다
+  if (settings.loaded.value || !getStorage().isRegistered(settingsStore.name))
+    return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(done, timeoutMs);
+    const stop = settings.loaded.subscribe((v) => v && done());
+    function done() {
+      clearTimeout(timer);
+      queueMicrotask(() => stop());
+      resolve();
+    }
+  });
+}
 const BOTTOM_TAB_COUNT = 4;
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 

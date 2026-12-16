@@ -32,16 +32,18 @@ export interface CropPercent {
   right?: number;
 }
 
-/** 자르기 비율(%)을 픽셀 사각형으로 바꾼다. 반올림 규칙은 현행과 같다. */
+/**
+ * 자르기 비율(%)을 픽셀 사각형으로 바꾼다. 위·왼쪽 경계와 아래·오른쪽 경계를 각각 반올림하고 크기는 뺀 값이라
+ * 이미지 밖으로 넘지 않는다(예: 높이 2340, 위 12.5%·아래 0% → y 293, 높이 2047).
+ */
 export function cropRect(width: number, height: number, crop: CropPercent): Rect {
   const left = crop.left ?? 0;
   const right = crop.right ?? 0;
-  return {
-    x: Math.round((width * left) / 100),
-    y: Math.round((height * crop.top) / 100),
-    width: Math.round((width * (100 - left - right)) / 100),
-    height: Math.round((height * (100 - crop.top - crop.bottom)) / 100),
-  };
+  const x0 = Math.round((width * left) / 100);
+  const x1 = Math.round((width * (100 - right)) / 100);
+  const y0 = Math.round((height * crop.top) / 100);
+  const y1 = Math.round((height * (100 - crop.bottom)) / 100);
+  return { x: x0, y: y0, width: Math.max(0, x1 - x0), height: Math.max(0, y1 - y0) };
 }
 
 /** BT.601 회색조(현행 영수증 샘플과 같은 가중치) */

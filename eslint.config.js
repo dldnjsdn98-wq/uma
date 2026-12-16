@@ -29,6 +29,40 @@ export const DOMAIN_FORBIDDEN_GLOBALS = [
   message: 'packages/domain은 순수 함수만 둡니다(DOM·브라우저 API 금지).',
 }));
 
+/**
+ * domain에서 쓸 수 있는 전역: ES 내장만. 앞 설정이 넣은 브라우저·Node 전역은 'off'로 지워서
+ * `self.fetch`·`process` 같은 것도 no-undef로 잡힌다(금지 목록에 없는 이름까지 막는 허용 목록).
+ */
+const DOMAIN_GLOBALS = {
+  ...Object.fromEntries(
+    Object.keys({ ...globals.browser, ...globals.node }).map((k) => [
+      k,
+      /** @type {const} */ ('off'),
+    ]),
+  ),
+  ...globals.es2023,
+};
+
+const PURE_MESSAGE =
+  'packages/domain은 순수 함수만 둡니다. 시계·난수는 호출자가 값으로 넘겨 주세요.';
+
+/** domain에서 막는 구문: 전역 객체 접근, 시계·난수 */
+export const DOMAIN_FORBIDDEN_SYNTAX = [
+  {
+    selector: "MemberExpression[object.name='globalThis']",
+    message: 'packages/domain은 순수 함수만 둡니다(globalThis로 환경 API에 닿지 않기).',
+  },
+  {
+    selector: "CallExpression[callee.object.name='Date'][callee.property.name='now']",
+    message: PURE_MESSAGE,
+  },
+  { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: PURE_MESSAGE },
+  {
+    selector: "CallExpression[callee.object.name='Math'][callee.property.name='random']",
+    message: PURE_MESSAGE,
+  },
+];
+
 export default tseslint.config(
   {
     ignores: [
@@ -42,6 +76,8 @@ export default tseslint.config(
       'tools/lint-tests/fixtures/**',
       // Capacitor 네이티브 프로젝트(Gradle·Kotlin, 복사된 웹 번들 포함)
       'apps/android/android/**',
+      // 외부 디자인 스킬(원본 그대로 둔다)
+      '.claude/skills/**',
     ],
   },
   js.configs.recommended,
@@ -135,19 +171,15 @@ export default tseslint.config(
     },
   },
   {
-    // 순수 계산 패키지: DOM·브라우저 API 금지
+    // 순수 계산 패키지: 허용 목록 방식. ES 내장 전역만 쓰고(브라우저·Node 전역은 정의되지 않음으로 잡는다),
+    // 시계·난수처럼 결과가 매번 달라지는 호출도 막는다(필요하면 호출자가 값을 넘긴다).
     files: ['packages/domain/**/*.{ts,tsx}'],
-    languageOptions: { globals: { ...globals.es2023 } },
+    ignores: ['packages/domain/**/*.test.{ts,tsx}'],
+    languageOptions: { globals: { ...DOMAIN_GLOBALS } },
     rules: {
+      'no-undef': 'error',
       'no-restricted-globals': ['error', ...DOMAIN_FORBIDDEN_GLOBALS],
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector:
-            "MemberExpression[object.name='globalThis'][property.name=/^(window|document|localStorage|indexedDB|fetch|navigator)$/]",
-          message: 'packages/domain은 순수 함수만 둡니다(DOM·브라우저 API 금지).',
-        },
-      ],
+      'no-restricted-syntax': ['error', ...DOMAIN_FORBIDDEN_SYNTAX],
     },
   },
 );

@@ -133,23 +133,30 @@ export function createScreenshotWatcher(opts: ScreenshotWatcherOptions): Screens
         prev.mtimeMs === s.mtimeMs &&
         t - prev.at >= stableMs
       ) {
-        if (ready.length < BATCH) ready.push({ name, type, seen: prev });
+        ready.push({ name, type, seen: prev });
         continue;
       }
       if (!prev || prev.size !== s.size || prev.mtimeMs !== s.mtimeMs)
         pending.set(name, { size: s.size, mtimeMs: s.mtimeMs, at: t });
     }
 
+    // 오래된 것부터 BATCH장만 보낸다. 남은 파일은 다음 검사에서 보내므로, 기준 시각은
+    // 남은 파일 중 가장 오래된 것보다 앞에 둔다(그러지 않으면 `mtimeMs <= since`로 영영 빠진다).
+    ready.sort((a, b) => a.seen.mtimeMs - b.seen.mtimeMs || a.name.localeCompare(b.name));
+    const batch = ready.slice(0, BATCH);
+    const waitingFrom = ready.length > BATCH ? ready[BATCH]!.seen.mtimeMs : Infinity;
+    if (ready.length > BATCH) again = true; // 남은 것은 이어서 바로 한 번 더
+
     const files: BridgeWatchedFile[] = [];
     let latest = since;
-    for (const { name, type, seen } of ready) {
+    for (const { name, type, seen } of batch) {
       if (closed) return;
       const data = await readStable(join(opts.dir, name), seen).catch(() => null);
       pending.delete(name);
       if (!data) continue; // 바뀌었으면 다음 검사에서 처음부터
       done.add(name);
       files.push({ name, type, data, lastModified: Math.round(seen.mtimeMs) });
-      latest = Math.max(latest, seen.mtimeMs);
+      if (seen.mtimeMs < waitingFrom) latest = Math.max(latest, seen.mtimeMs);
     }
     if (files.length && !closed) {
       opts.onFiles(files);

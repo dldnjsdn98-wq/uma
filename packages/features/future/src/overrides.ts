@@ -37,6 +37,10 @@ export function overrideRows(
     ...data.income.items.map((i) => [i.id, i.name] as const),
     ...data.banners.items.map((b) => [b.id, b.name] as const),
     ...data.events.items.map((e) => [e.id, e.name] as const),
+    // 내가 추가한 항목을 숨긴 경우
+    ...overrides.flatMap((o) =>
+      o.kind === 'income' || o.kind === 'banner' ? [[o.id, o.name] as const] : [],
+    ),
   ]);
   const order: Record<OverrideKindLabel, number> = { edited: 0, hidden: 1, added: 2 };
   return overrides

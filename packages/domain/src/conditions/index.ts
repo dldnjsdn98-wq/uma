@@ -28,7 +28,8 @@ export interface ConditionAst {
   branches: readonly (readonly Term[])[];
 }
 
-const TERM = /^([a-z_]+)\s*(==|!=|>=|<=|>|<)\s*(-?\d+(?:\.\d+)?)$/;
+/** 키에는 숫자가 들어갈 수 있다(예: order_rate_in50_continue) */
+const TERM = /^([a-z0-9_]+)\s*(==|!=|>=|<=|>|<)\s*(-?\d+(?:\.\d+)?)$/;
 const cache = new Map<string, ConditionAst>();
 
 /** 조건식을 구문 트리로 바꾼다. 같은 문자열은 캐시한 결과를 돌려준다. */
