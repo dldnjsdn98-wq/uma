@@ -60,6 +60,8 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 ## 결정 기록
 
+- (계약 변경, 추가만 · T07 요청 · 총괄 승인 2026-12-16) `ownership.error`(보유 데이터 불러오기 오류, 없으면 null)와 `ownership.retry()`를 공개했다. 불러오기가 실패하면 ready만 false로 남아 덱이 Skeleton에서 멈추던 문제를, 소비자가 오류와 [다시 시도]를 띄우게 해서 푼다. 테스트 `error.test.ts`(실패 → retry → 성공).
+
 - 전체 코드 리뷰 반영(2026-12-15):
   - (중요 I3) 손상된 백업이 기존 데이터를 지우던 문제: `prepareRestore`가 키를 검사하고(문자열·중복 없음·single은 `''`만), IndexedDB `replaceAll`·`migrate`가 실패하면 `tx.abort()`로 되돌린다. fake-indexeddb 재현 테스트(`idb.test.ts`)를 추가했다.
   - 복원 원자성: 백엔드에 `replaceMany`(여러 store를 한 트랜잭션)를 더했다(**계약 변경: StorageBackend**). `storeBackupSlice`는 한 트랜잭션으로 바꾼다. 영역 사이(slice마다 다른 방식)는 `BackupSlice` 계약을 바꾸지 않고, `restoreBackup(..., { storage })`가 가져오기 전 저장소 전체를 떠 두었다가 실패하면 되돌리는 방식으로 묶었다.
