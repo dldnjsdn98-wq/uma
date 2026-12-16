@@ -74,6 +74,17 @@ describe('event-rules', () => {
     expect(banPolicyForbidsDebuff(null)).toBe(false);
   });
 
+  it('디버프 금지 플래그가 있으면 이름보다 플래그를 따른다', () => {
+    expect(banPolicyForbidsDebuff({ ...policy, name: '없음', forbidsDebuff: true })).toBe(true);
+    expect(banPolicyForbidsDebuff({ ...policy, forbidsDebuff: false })).toBe(false);
+    expect(banPolicyForbidsDebuff({ ...policy, forbidsDebuff: undefined })).toBe(true); // 이름으로
+    const flagged = eventRules({
+      banned: [],
+      banPolicy: { ...policy, name: '기타 규칙', forbidsDebuff: true },
+    });
+    expect(isBanned(skill('도망 금지령', { rarity: 2, harm: 'debuff' }), flagged)).toBe(true);
+  });
+
   it('해로운 효과 분류', () => {
     expect(classifyHarm(detail(eff(9, -100, 18)))).toBe('debuff'); // 견제
     expect(classifyHarm(detail(eff(13, 50000, 21)))).toBe('debuff'); // 심리전(흥분 유발)
