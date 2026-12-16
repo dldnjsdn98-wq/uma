@@ -34,6 +34,29 @@ export function loadFutureData(): Promise<void> {
   return pending;
 }
 
+/** 픽업 대상 카드의 정식 이름(도감 표시명). 시트 약칭 대신 보여 준다(UI 점검 #23) */
+export interface PickupNames {
+  card(id: string): string | undefined;
+  support(id: string): string | undefined;
+}
+export const pickupNames = signal<PickupNames | null>(null);
+let names: Promise<void> | null = null;
+export function loadPickupNames(): Promise<void> {
+  names ??= createDataClient({ fetchJson: fetchFromBaseUrl(DATA_BASE) })
+    .catalog()
+    .then((c) => {
+      pickupNames.value = {
+        card: (id) => c.card(id)?.display.name,
+        support: (id) => c.support(id)?.display.name,
+      };
+    })
+    .catch(() => {
+      // 이름을 못 읽으면 시트 이름을 그대로 쓴다
+      names = null;
+    });
+  return names;
+}
+
 let courses: Promise<CoursesIndex> | null = null;
 /** 코스 목록(대회를 목표로 보낼 때 경기장·거리로 코스를 찾는다, T06 연동) */
 export function loadCoursesIndex(): Promise<CoursesIndex> {

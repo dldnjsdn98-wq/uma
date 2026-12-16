@@ -28,7 +28,7 @@ import {
   ThemeProvider,
   toast,
 } from '@uma/ui';
-import { CATEGORY_LABEL, GROUP_LABEL, m } from './messages.ts';
+import { CATEGORY_LABEL, GROUP_LABEL, fmtDate, m } from './messages.ts';
 import {
   dateResolver,
   estimatedTip,
@@ -174,7 +174,12 @@ export function IncomeTab({
           rowKey={(e) => e.key}
           onRowClick={(e) => (editing.value = e)}
           columns={[
-            { key: 'date', header: m.income.date, cell: (e) => e.date },
+            {
+              key: 'date',
+              header: m.income.date,
+              sortValue: (e) => e.date,
+              cell: (e) => fmtDate(e.date, base),
+            },
             {
               key: 'name',
               header: m.income.itemName,

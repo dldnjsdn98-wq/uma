@@ -1,4 +1,5 @@
 import { useSignal } from '@preact/signals';
+import { useEffect } from 'preact/hooks';
 import type { PersistedValue } from '@uma/runtime';
 import { ASSET_BASE, keyedStore } from '@uma/runtime';
 import { assetUrl } from '@uma/assets';
@@ -30,7 +31,8 @@ import {
   toast,
 } from '@uma/ui';
 import { ownership } from '@uma/feature-collection/selectors';
-import { m } from './messages.ts';
+import { fmtDate, fmtDay, m } from './messages.ts';
+import { loadPickupNames, pickupNames } from './data.ts';
 import { ResourceBadges } from './rewards.tsx';
 import type { ServerDates } from '@uma/schema/data';
 import {
@@ -39,6 +41,9 @@ import {
   estimatedTip,
   incomeBefore,
   originalBanner,
+  negativeRuns,
+  pickupTitle,
+  railMarkers,
   type FutureData,
   type PlanView,
 } from './model.ts';
@@ -71,13 +76,12 @@ export function PlanTab({
   const weekly = series.filter((_, i) => i % 7 === 0 || i === series.length - 1);
   const min = Math.min(...series.map((s) => s.value));
   const length = Math.max(1, days(horizon, base));
-  const shortRanges = projections
-    .filter((p) => p.after.jewels < 0)
-    .map((p) => ({
-      from: days(p.start, base),
-      to: Math.min(length, days(p.start, base) + 3),
-      tone: 'danger' as const,
-    }));
+  // 잔액이 0보다 작은 날이 이어지는 구간(UI 점검 #06: 픽업마다 따로 그리면 레일이 빽빽해진다)
+  const shortRanges = negativeRuns(series).map((r) => ({
+    from: days(r.from, base),
+    to: Math.min(length, days(r.to, base)),
+    tone: 'danger' as const,
+  }));
 
   const savePlan = (id: string, next: BannerPlan) =>
     void plan
@@ -85,6 +89,12 @@ export function PlanTab({
       .catch(() => toast.error(m.actions.saveFailed));
 
   const sel = upcoming.find((b) => b.id === selected.value) ?? null;
+  const names = pickupNames.value;
+  // 폰 폭에서는 레일 라벨을 2개만(글자 폭 때문에)
+  const narrow = typeof matchMedia === 'function' && matchMedia('(max-width: 640px)').matches;
+  useEffect(() => {
+    void loadPickupNames();
+  }, []);
 
   if (!upcoming.length)
     return (
@@ -112,21 +122,13 @@ export function PlanTab({
           const date = new Date(Date.parse(base) + d * 86_400_000);
           return `${date.getUTCMonth() + 1}월`;
         }}
-        markers={(upcoming.some((b) => view.plans[b.id]?.pull)
-          ? upcoming.filter((b) => view.plans[b.id]?.pull)
-          : upcoming.slice(0, 1)
-        )
-          // 표지는 뽑을 픽업만(없으면 다음 1개). CourseRail은 표지 글자 겹침을 피하지 않는다
-          .map((b) => ({
-            at: days(b.start, base),
-            label: b.name.length > 10 ? `${b.name.slice(0, 9)}…` : b.name,
-            tone: view.plans[b.id]?.pull ? ('accent' as const) : ('ink' as const),
-          }))}
+        // 켠 픽업·다음 픽업·잔액 부족만 표지, 라벨은 겹치지 않게 골라 단다(UI 점검 #06)
+        markers={railMarkers(view, names, narrow ? 2 : 5)}
         ranges={shortRanges}
       />
       <Chart
         label={m.plan.chart(min)}
-        labels={weekly.map((s) => s.date.slice(5))}
+        labels={weekly.map((s) => fmtDay(s.date))}
         series={[{ name: m.plan.chartTitle, data: weekly.map((s) => s.value) }]}
         baseline={{ value: 0 }}
       />
@@ -155,50 +157,62 @@ export function PlanTab({
                   ownership,
                 );
                 return (
-                  <span class="future-cell" data-testid="future-banner-row">
-                    <strong>{b.name}</strong>
-                    <span class="future-badges">
-                      {p.daysUntil > 0 ? (
-                        <Badge tone="ok">{m.plan.ongoing(b.end)}</Badge>
-                      ) : (
-                        <Badge>{m.plan.dDay(-p.daysUntil)}</Badge>
-                      )}
-                      {b.estimated && (
-                        <Badge tone="warn" icon="info" title={estimatedTip(bannerDates.get(b.id))}>
-                          {m.badge.estimated}
-                        </Badge>
-                      )}
-                      {b.freePulls > 0 && <Badge tone="accent">{m.plan.free(b.freePulls)}</Badge>}
-                      {bp.pull && (
-                        <Badge tone="ok" icon="check">
-                          {m.plan.pull}
-                        </Badge>
-                      )}
-                      {short.length > 0 && (
-                        <Badge tone="danger" icon="warning">
-                          {short
-                            .map(([k, v]) =>
-                              m.plan.shortBy(v!, m.resShort[k as keyof typeof m.resShort]),
+                  <span class="future-pickup" data-testid="future-banner-row">
+                    <PickupThumbs banner={b} />
+                    <span class="future-cell">
+                      <strong title={b.name}>{pickupTitle(b, names)}</strong>
+                      <span class="future-badges">
+                        {p.daysUntil > 0 ? (
+                          <Badge tone="ok">{m.plan.ongoing(b.end, base)}</Badge>
+                        ) : (
+                          <Badge>{m.plan.dDay(-p.daysUntil)}</Badge>
+                        )}
+                        {b.estimated && (
+                          <Badge
+                            tone="warn"
+                            icon="info"
+                            title={estimatedTip(bannerDates.get(b.id))}
+                          >
+                            {m.badge.estimated}
+                          </Badge>
+                        )}
+                        {b.freePulls > 0 && <Badge tone="accent">{m.plan.free(b.freePulls)}</Badge>}
+                        {bp.pull && (
+                          <Badge tone="ok" icon="check">
+                            {m.plan.pull}
+                          </Badge>
+                        )}
+                        {short.length > 0 && (
+                          <Badge tone="danger" icon="warning">
+                            {short
+                              .map(([k, v]) =>
+                                m.plan.shortBy(v!, m.resShort[k as keyof typeof m.resShort]),
+                              )
+                              .join(', ')}
+                          </Badge>
+                        )}
+                      </span>
+                      {odds.length > 0 && (
+                        <small>
+                          {odds
+                            .map(
+                              (o) =>
+                                `${o.pool === 'chara' ? m.plan.poolChara : m.plan.poolSupport} ${m.plan.ownedNote(o)}${m.plan.odds(o.one, o.target, o.copies)}`,
                             )
                             .join(', ')}
-                        </Badge>
+                        </small>
                       )}
                     </span>
-                    {odds.length > 0 && (
-                      <small>
-                        {odds
-                          .map(
-                            (o) =>
-                              `${o.pool === 'chara' ? m.plan.poolChara : m.plan.poolSupport} ${m.plan.ownedNote(o)}${m.plan.odds(o.one, o.target, o.copies)}`,
-                          )
-                          .join(', ')}
-                      </small>
-                    )}
                   </span>
                 );
               },
             },
-            { key: 'start', header: m.plan.start, sortValue: (p) => p.start, cell: (p) => p.start },
+            {
+              key: 'start',
+              header: m.plan.start,
+              sortValue: (p) => p.start,
+              cell: (p) => fmtDate(p.start, base),
+            },
             ...RESOURCE_KEYS.map((k) => ({
               key: k,
               header: m.resShort[k],
@@ -261,7 +275,7 @@ function PlanDrawer(props: {
     <Drawer
       open
       onClose={props.onClose}
-      title={banner.name}
+      title={pickupTitle(banner, pickupNames.value)}
       titleExtra={
         banner.estimated ? (
           <Badge tone="warn" title={estimatedTip(props.dates)}>
@@ -389,7 +403,11 @@ function PlanDrawer(props: {
               ]}
               rowKey={(r) => r.key}
               columns={[
-                { key: 'date', header: m.income.date, cell: (r) => r.date },
+                {
+                  key: 'date',
+                  header: m.income.date,
+                  cell: (r) => (r.date ? fmtDate(r.date, props.projection.start) : ''),
+                },
                 { key: 'name', header: m.income.itemName, cell: (r) => r.name },
                 {
                   key: 'reward',
@@ -403,6 +421,32 @@ function PlanDrawer(props: {
         )}
       </div>
     </Drawer>
+  );
+}
+
+/** 픽업 표의 작은 대상 썸네일(최대 3장, UI 점검 #23). 미보유는 흐리게 */
+function PickupThumbs({ banner }: { banner: PlanBanner }) {
+  const cards = (banner.targets?.cards ?? []).map((id) => ({ id, kind: 'cards' as const }));
+  const supports = (banner.targets?.supports ?? []).map((id) => ({
+    id,
+    kind: 'supports' as const,
+  }));
+  const list = [...cards, ...supports].slice(0, 3);
+  if (!list.length) return null;
+  const names = pickupNames.value;
+  return (
+    <span class="future-thumbs" aria-hidden="true">
+      {list.map((t) => (
+        <ImageCard
+          key={`${t.kind}${t.id}`}
+          src={assetUrl(t.kind, t.id, 32, ASSET_BASE)}
+          alt={(t.kind === 'cards' ? names?.card(t.id) : names?.support(t.id)) ?? ''}
+          size={32}
+          ratio={t.kind === 'cards' ? 1 : 0.75}
+          owned={t.kind === 'cards' ? ownership.hasCard(t.id) : ownership.hasSupport(t.id)}
+        />
+      ))}
+    </span>
   );
 }
 
