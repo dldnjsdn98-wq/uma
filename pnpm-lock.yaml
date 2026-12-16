@@ -223,6 +223,9 @@ importers:
       '@uma/feature-guides':
         specifier: workspace:*
         version: link:../features/guides
+      '@uma/feature-home':
+        specifier: workspace:*
+        version: link:../features/home
       '@uma/feature-import':
         specifier: workspace:*
         version: link:../features/import
@@ -645,6 +648,42 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
+  packages/features/home:
+    dependencies:
+      '@preact/signals':
+        specifier: ^2.11.4
+        version: 2.12.0(preact@10.29.8)
+      '@uma/feature-collection':
+        specifier: workspace:*
+        version: link:../collection
+      '@uma/feature-deck':
+        specifier: workspace:*
+        version: link:../deck
+      '@uma/feature-factors':
+        specifier: workspace:*
+        version: link:../factors
+      '@uma/feature-future':
+        specifier: workspace:*
+        version: link:../future
+      '@uma/feature-goal':
+        specifier: workspace:*
+        version: link:../goal
+      '@uma/feature-planner':
+        specifier: workspace:*
+        version: link:../planner
+      '@uma/runtime':
+        specifier: workspace:*
+        version: link:../../runtime
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../../schema
+      '@uma/ui':
+        specifier: workspace:*
+        version: link:../../ui
+      preact:
+        specifier: ^10.29.8
+        version: 10.29.8
 
   packages/features/import:
     dependencies:

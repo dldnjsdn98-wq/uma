@@ -381,3 +381,18 @@ describe('T18 후속(PLN-06·07)', () => {
     ).toBe('준비 안내(필수 조건 아님) 더트 1★');
   });
 });
+
+describe('트리 배율(#05)', () => {
+  it('맞춤: 넓으면 1, 좁으면 줄이되 50% 아래로는 줄이지 않는다', async () => {
+    const { fitScale, stepZoom } = await import('./TreeZoom.tsx');
+    expect(fitScale(1200, 600)).toBe(1);
+    expect(fitScale(328, 517)).toBeCloseTo(328 / 517);
+    expect(fitScale(200, 1000)).toBe(0.5);
+    expect(fitScale(0, 500)).toBe(1);
+    expect(stepZoom(1, -1)).toBe(0.9);
+    expect(stepZoom(0.63, -1)).toBe(0.6);
+    expect(stepZoom(0.63, 1)).toBe(0.75);
+    expect(stepZoom(0.5, -1)).toBe(0.5);
+    expect(stepZoom(1, 1)).toBe(1);
+  });
+});

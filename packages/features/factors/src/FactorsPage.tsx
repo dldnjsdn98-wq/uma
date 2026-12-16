@@ -1,6 +1,6 @@
 import { useComputed, useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { backupSlices, navigate, persisted, usePlatform } from '@uma/runtime';
+import { backupSlices, intents, navigate, persisted, usePlatform } from '@uma/runtime';
 import type { FeaturePageProps } from '@uma/schema';
 import { FACTOR_CATEGORIES, FACTOR_TONE, type FactorCategory } from '@uma/schema/factors';
 import { exportBackup } from '@uma/storage';
@@ -17,6 +17,7 @@ import {
   Checkbox,
   EmptyState,
   HelpIcon,
+  Icon,
   IconButton,
   PageHeader,
   Popover,
@@ -52,7 +53,7 @@ import {
   loaded,
 } from './state.ts';
 import { SORTS, draftStore, prefsStore, type FactorSort } from './store.ts';
-import { STATUS_TONE, ScoreBreakdown } from './view.tsx';
+import { STATUS_ICON, STATUS_TONE, ScoreBreakdown } from './view.tsx';
 import { imagesFromClipboard } from './image-io.ts';
 import './factors.css';
 
@@ -160,6 +161,21 @@ function FactorList() {
       sortValue: (r) => r.individual.name,
       cell: (r) => <span class="uma-strong">{r.individual.name}</span>,
     },
+    // 판정은 이름 바로 뒤(폰에서 오른쪽이 잘려도 보이게, UI 점검 #05)
+    {
+      key: 'status',
+      header: m.col.status,
+      sortValue: (r) => r.evaluation.status,
+      cell: (r) => (
+        <Badge
+          tone={STATUS_TONE[r.evaluation.status]}
+          icon={STATUS_ICON[r.evaluation.status]}
+          title={r.evaluation.reasons.map(describeReason).join('\n')}
+        >
+          {FACTOR_STATUS_LABELS[r.evaluation.status]}
+        </Badge>
+      ),
+    },
     {
       key: 'score',
       header: m.col.score,
@@ -168,7 +184,7 @@ function FactorList() {
       cell: (r) =>
         r.score ? (
           <Tooltip content={<ScoreBreakdown score={r.score} compact />}>
-            <span class="uma-strong">{r.score.score}</span>
+            <span class="uma-strong">{m.score(r.score.score)}</span>
           </Tooltip>
         ) : (
           <span class="uma-muted">—</span>
@@ -181,28 +197,34 @@ function FactorList() {
           numeric: true,
           sortValue: (r) => r.evaluation.summary[c].types,
           cell: (r) => categoryText(r.evaluation, c),
+          // 폰은 개체·판정·점수만(분류별 값은 편집기에서), UI 점검 #05
+          phone: 'hide',
         }))
       : [
           {
             key: 'stat',
+            phone: 'hide' as const,
             header: m.col.stat,
             numeric: true,
             cell: (r: ScoredIndividual) => starsOf(r.evaluation, 'stat'),
           },
           {
             key: 'aptitude',
+            phone: 'hide' as const,
             header: m.col.aptitude,
             numeric: true,
             cell: (r: ScoredIndividual) => starsOf(r.evaluation, 'aptitude'),
           },
           {
             key: 'unique',
+            phone: 'hide' as const,
             header: m.col.unique,
             numeric: true,
             cell: (r: ScoredIndividual) => starsOf(r.evaluation, 'unique'),
           },
           {
             key: 'white',
+            phone: 'hide' as const,
             header: m.col.white,
             numeric: true,
             sortValue: (r: ScoredIndividual) => whiteTypes(r.evaluation),
@@ -210,6 +232,7 @@ function FactorList() {
           },
           {
             key: 'hidden',
+            narrow: 'hide' as const,
             header: m.col.hidden,
             numeric: true,
             sortValue: (r: ScoredIndividual) => r.evaluation.summary.hidden.types,
@@ -219,28 +242,18 @@ function FactorList() {
     {
       key: 'course',
       header: <span title={m.courseHelp}>{m.col.course}</span>,
+      // 폰에서는 개체 이름 아래 둘째 줄로 접는다
+      phone: { under: 'name', label: true },
       sortValue: (r) => r.evaluation.counts.valid,
       cell: (r) => {
         const c = courseCounts(r.evaluation);
         return <span class="factors-nowrap">{m.courseCounts(c.valid, c.excluded, c.check)}</span>;
       },
     },
-    {
-      key: 'status',
-      header: m.col.status,
-      sortValue: (r) => r.evaluation.status,
-      cell: (r) => (
-        <Badge
-          tone={STATUS_TONE[r.evaluation.status]}
-          title={r.evaluation.reasons.map(describeReason).join('\n')}
-        >
-          {FACTOR_STATUS_LABELS[r.evaluation.status]}
-        </Badge>
-      ),
-    },
   ];
 
   const compareRows = (scored.value ?? []).filter((s) => selected.has(s.individual.id));
+  const goal = activeGoalProfile.value;
 
   return (
     <div class="factors-page">
@@ -252,6 +265,11 @@ function FactorList() {
             {draft.value.value.individual && (
               <Button variant="ghost" onClick={() => navigate('/factors/draft')}>
                 {m.resumeDraft}
+              </Button>
+            )}
+            {intents.has('receipts.openWithImages') && (
+              <Button variant="ghost" icon="receipt" onClick={() => navigate('/receipts')}>
+                {m.openReceipts}
               </Button>
             )}
             <Button variant="primary" icon="plus" onClick={() => navigate('/factors/new')}>
@@ -277,6 +295,14 @@ function FactorList() {
           </>
         }
       />
+      {goal && (
+        <p class="factors-basis uma-muted">
+          <Icon name="target" />
+          <span>
+            {m.basis(goal.goal.name, goal.race.name, m.paces[goal.goal.pace] ?? goal.goal.pace)}
+          </span>
+        </p>
+      )}
       {goalProfileStatus.value === 'none' && (
         <div class="factors-row">
           <Badge tone="warn" icon="warning">

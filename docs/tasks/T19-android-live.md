@@ -133,3 +133,4 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
   - **overlay.onState 첫 상태(보통 25)**: 안드로이드도 구독하자마자 지금 상태(`overlay.state()`)를 한 번 알린다(데스크톱과 같게) — 폰 준비 화면에서 먼저 띄운 버블을 육성 도우미가 안다. 늦게 온 첫 상태가 먼저 온 변화를 덮지 않는다.
   - **사소**: 캡처 프레임 크기를 recycle 전에 읽고, 캡처 종료 때 해제(VirtualDisplay·ImageReader·MediaProjection)를 캡처 스레드에서 해 처리 중인 프레임과의 경쟁을 없앴다. PR 실행 요약에는 임시 키 인증서 값을 남기지 않는다. 서드파티 액션 SHA 고정은 이 세션이 다른 저장소를 읽을 수 없어 하지 못했다(총괄 몫으로 남김). docs/06 `AndroidBridge.device`·`platform.overlay` 줄 보강.
 
+- **UI/UX 점검 #10 안드로이드 연결**(2026-12-16, T15 #178 후속): 패널의 [다시 시작](라이브 일시 정지 중)은 패널 → 앱 `{ type: 'training-resume' }` → bubble.ts가 intent `training.setPaused({ paused: false })`(T15 추가, 기존 일시 정지 상태를 그대로 씀). 빈 상태의 [앱 열기]는 기존 네이티브 `open-app`(패널 접고 앱 앞으로). 클릭 통과 끄는 법은 켜진 동안 패널 띠("버블을 길게 눌러 끄기")·처음 켤 때 토스트·버블 고리로 이미 안내돼 네이티브 변경 없음(보고서는 꺼진 상태 캡처). 버블이 가리는 정도·드래그·길게 누르기 조작감은 다음 APK 점검표 16번으로 넘겼다. 캡처: `docs/tasks/img/t19-panel-{paused,empty}-{light,dark}.png`(360×640, 네이티브 다리를 흉내 낸 패널 페이지).

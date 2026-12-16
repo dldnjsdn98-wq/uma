@@ -50,4 +50,27 @@ test.describe('인자작 덱', () => {
     await page.keyboard.press('Escape');
     await expect(drawer).toBeHidden();
   });
+
+  test('보유 데이터를 불러오지 못하면 멈추지 않고 원인과 다시 시도를 보여 준다(UIUX #01)', async ({
+    page,
+  }) => {
+    await page.goto('./#/goal');
+    await page.getByRole('button', { name: '새 목표' }).first().click();
+    const dialog = page.getByRole('dialog', { name: '새 목표' });
+    await dialog.getByLabel('대회').selectOption('cm39');
+    await dialog.getByLabel('이름').fill('한신');
+    await dialog.getByRole('button', { name: '저장' }).click();
+    await expect(page.getByTestId('goal-chip')).toContainText('한신');
+
+    // 보유 데이터(돌파 표)를 막고 덱으로 바로 들어온다
+    await page.route('**/data/limit-break.json', (route) => route.abort());
+    await page.goto('./#/deck');
+    await page.reload();
+    const retry = page.getByRole('button', { name: '다시 시도' });
+    await expect(page.getByText('보유 데이터를 불러오지 못했어요')).toBeVisible();
+
+    await page.unroute('**/data/limit-break.json');
+    await retry.click();
+    await expect(page.getByRole('tab', { name: '본육성 덱' })).toBeVisible();
+  });
 });

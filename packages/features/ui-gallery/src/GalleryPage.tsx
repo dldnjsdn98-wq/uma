@@ -25,6 +25,7 @@ import {
   ImageCard,
   Input,
   Kbd,
+  Notice,
   PageHeader,
   Pagination,
   Panel,
@@ -233,8 +234,11 @@ export default function GalleryPage({ query }: FeaturePageProps) {
                 { from: 420, to: 800, kind: 'corner', label: '1~2코너' },
                 { from: 800, to: 1100, kind: 'straight', label: '직선' },
                 { from: 1100, to: 1700, kind: 'corner', label: '3~4코너' },
-                { from: 1700, to: 1850, kind: 'uphill', label: '오르막' },
-                { from: 1850, to: 2200, kind: 'straight', label: '최종 직선' },
+                { from: 1700, to: 2200, kind: 'straight', label: '최종 직선' },
+              ]}
+              slopes={[
+                { from: 1250, to: 1450, kind: 'downhill' },
+                { from: 1950, to: 2100, kind: 'uphill' },
               ]}
               ranges={[
                 { from: 1100, to: 1400, label: '코너 회복' },
@@ -272,6 +276,8 @@ export default function GalleryPage({ query }: FeaturePageProps) {
               ranges={[{ from: 3, to: 5, label: '쥬얼 부족', tone: 'danger' }]}
               markers={[
                 { at: 2, label: '픽업 A' },
+                { at: 2.3, label: '픽업 겹침' },
+                { at: 2.6, label: '픽업 겹침 2' },
                 { at: 7, label: '픽업 B', tone: 'accent' },
               ]}
             />
@@ -490,6 +496,7 @@ export default function GalleryPage({ query }: FeaturePageProps) {
             미달
           </Badge>
           <Badge>종료</Badge>
+          <Notice tone="warn">회복 스킬을 하나 더 고르면 종반까지 버텨요</Notice>
         </div>
       </Section>
 

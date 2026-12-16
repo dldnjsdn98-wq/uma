@@ -106,3 +106,14 @@ export function excludedGroups(
   }
   return [...out].map(([reason, names]) => ({ reason, names }));
 }
+
+/** 천 단위 쉼표(한국어) */
+export const fmtInt = (n: number) => n.toLocaleString('ko-KR');
+
+/** 보유 Pt 입력: 쉼표·공백을 지운 0~20,000 정수, 아니면 null */
+export function parsePoints(text: string): number | null {
+  const t = text.replace(/[,\s]/g, '');
+  if (!/^\d{1,5}$/.test(t)) return null;
+  const n = Number(t);
+  return n <= 20000 ? n : null;
+}

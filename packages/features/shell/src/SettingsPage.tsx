@@ -109,11 +109,11 @@ export default function SettingsPage() {
             />
           </Row>
           <Row
-            label="미출시 카드 포함"
-            help="한국 서버 출시 전이거나 출시일을 모르는 카드도 보여요"
+            label="미출시 항목 포함"
+            help="한국 서버 출시 전이거나 출시일을 모르는 말·서포트·스킬도 보여요"
           >
             <Switch
-              label={<span class="uma-visually-hidden">미출시 카드 포함</span>}
+              label={<span class="uma-visually-hidden">미출시 항목 포함</span>}
               checked={s.includeUnreleased}
               onChange={(v) => void save({ includeUnreleased: v })}
             />

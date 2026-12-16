@@ -1,4 +1,6 @@
 import { useComputed, useSignal } from '@preact/signals';
+import type { Ref } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { LimitBreak } from '@uma/schema';
 import type { FeaturePageProps } from '@uma/schema';
 import { assetUrl } from '@uma/assets';
@@ -68,6 +70,58 @@ function releaseBadge(raw: ServerDates) {
   );
 }
 
+/**
+ * 긴 격자를 조금씩 그린다(#22): 처음 CHUNK장만 그리고, 끝에 가까워지면 더 그린다.
+ * 목록이 바뀌면(필터·검색) 처음부터 다시. IntersectionObserver가 없는 환경(테스트)은 모두 그린다.
+ */
+const CHUNK = 48;
+function useProgressive<T>(
+  items: readonly T[],
+  resetKey: string,
+): { visible: readonly T[]; sentinel: Ref<HTMLDivElement> } {
+  const [count, setCount] = useState(CHUNK);
+  const sentinel = useRef<HTMLDivElement>(null);
+  useEffect(() => setCount(CHUNK), [resetKey]);
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(
+      (es) => {
+        if (es.some((e) => e.isIntersecting)) setCount((c) => c + CHUNK);
+      },
+      { rootMargin: '600px 0px' },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [count >= items.length]);
+  const all = typeof IntersectionObserver === 'undefined';
+  return { visible: all ? items : items.slice(0, count), sentinel };
+}
+
+function Sentinel({ more, sentinelRef }: { more: boolean; sentinelRef: Ref<HTMLDivElement> }) {
+  return more ? <div ref={sentinelRef} class="collection-sentinel" aria-hidden="true" /> : null;
+}
+
+/** 서포트 타일 위 표시(#08): 돌파 미입력, 출시(추정). 특기 유형은 부제에 쓴다(카드 그림의 유형 아이콘을 가리지 않게) */
+function supportOverlay(
+  s: SupportView,
+  st: { limitBreak: LimitBreak; assumed: boolean } | undefined,
+) {
+  const unset = s.rarity === SSR && st && !st.assumed && st.limitBreak === null;
+  return (
+    <>
+      {releaseBadge(s.dates)}
+      {unset && (
+        <span class="collection-badge collection-badge--bottom">
+          <Badge tone="warn" title={m.support.unsetTip}>
+            {m.support.unset}
+          </Badge>
+        </span>
+      )}
+    </>
+  );
+}
+
 const fail = (e: unknown) => {
   console.error(e);
   toast.error(m.saveFailed);
@@ -114,6 +168,9 @@ function CardsTab({
         passOwned(r.ids.some((id) => maps.cards.has(id))),
     );
   const count = view.value === 'costume' ? shownCards.length : charRows.length;
+  const resetKey = [view.value, query.value, ownedFilter.value].join('|');
+  const cardList = useProgressive(shownCards, resetKey);
+  const charList = useProgressive(charRows, resetKey);
   const selectedChar =
     charRows.find((r) => r.ch.id === openChar.value) ??
     (openChar.value
@@ -154,7 +211,7 @@ function CardsTab({
         <EmptyState icon="search" title={m.empty} />
       ) : view.value === 'costume' ? (
         <div class="collection-grid" data-testid="card-grid">
-          {shownCards.map((c) => (
+          {cardList.visible.map((c) => (
             <ImageCard
               key={c.id}
               src={assetUrl('cards', c.id, 112, ASSET_BASE)}
@@ -169,10 +226,14 @@ function CardsTab({
               overlay={releaseBadge(c.dates)}
             />
           ))}
+          <Sentinel
+            more={cardList.visible.length < shownCards.length}
+            sentinelRef={cardList.sentinel}
+          />
         </div>
       ) : (
         <div class="collection-grid">
-          {charRows.map(({ ch, ids }) => {
+          {charList.visible.map(({ ch, ids }) => {
             const n = ids.filter((id) => maps.cards.has(id)).length;
             return (
               <ImageCard
@@ -189,6 +250,10 @@ function CardsTab({
               />
             );
           })}
+          <Sentinel
+            more={charList.visible.length < charRows.length}
+            sentinelRef={charList.sentinel}
+          />
         </div>
       )}
       <Drawer
@@ -258,6 +323,10 @@ function SupportsTab({ supports }: { supports: SupportView[] }) {
   const shown = supports.filter(
     (s) => matchItem(query.value, s) && matchSupportFilter(s, maps.ssr, filter),
   );
+  const supportList = useProgressive(
+    shown,
+    [query.value, types.value.join(), rarity.value, ownedFilter.value, lbFilter.value].join('|'),
+  );
   const open = openId.value ? supports.find((s) => s.id === openId.value) : undefined;
   const openStatus = open ? supportStatus(open, maps.ssr, open.id) : undefined;
   const anyFilter =
@@ -293,33 +362,37 @@ function SupportsTab({ supports }: { supports: SupportView[] }) {
             { value: 'all', label: m.filter.all },
           ]}
         />
-        <Select<string>
-          label={m.filter.lbLabel}
-          value={String(lbFilter.value)}
-          onChange={(v) =>
-            (lbFilter.value = v === 'all' || v === 'unset' ? v : (Number(v) as LimitBreakFilter))
-          }
-          options={[
-            { value: 'all', label: m.filter.lbAll },
-            { value: 'unset', label: m.filter.unset },
-            ...[0, 1, 2, 3, 4].map((n) => ({ value: String(n), label: m.filter.lb(n) })),
-          ]}
-        />
+        <div class="collection-inline">
+          <Select<string>
+            label={m.filter.lbLabel}
+            value={String(lbFilter.value)}
+            onChange={(v) =>
+              (lbFilter.value = v === 'all' || v === 'unset' ? v : (Number(v) as LimitBreakFilter))
+            }
+            options={[
+              { value: 'all', label: m.filter.lbAll },
+              { value: 'unset', label: m.filter.unset },
+              ...[0, 1, 2, 3, 4].map((n) => ({ value: String(n), label: m.filter.lb(n) })),
+            ]}
+          />
+        </div>
       </div>
       <div class="collection-toolbar">
-        <ChipGroup label={m.filter.label}>
-          {SUPPORT_TYPES.map((t) => (
-            <Chip key={t} selected={types.value.includes(t)} onClick={() => toggleType(t)}>
-              {m.types[t]}
+        <div class="collection-chips">
+          <ChipGroup label={m.filter.label}>
+            {SUPPORT_TYPES.map((t) => (
+              <Chip key={t} selected={types.value.includes(t)} onClick={() => toggleType(t)}>
+                {m.types[t]}
+              </Chip>
+            ))}
+            <Chip selected={ownedFilter.value === 'owned'} onClick={() => toggleOwned('owned')}>
+              {m.filter.owned}
             </Chip>
-          ))}
-          <Chip selected={ownedFilter.value === 'owned'} onClick={() => toggleOwned('owned')}>
-            {m.filter.owned}
-          </Chip>
-          <Chip selected={ownedFilter.value === 'unowned'} onClick={() => toggleOwned('unowned')}>
-            {m.filter.unowned}
-          </Chip>
-        </ChipGroup>
+            <Chip selected={ownedFilter.value === 'unowned'} onClick={() => toggleOwned('unowned')}>
+              {m.filter.unowned}
+            </Chip>
+          </ChipGroup>
+        </div>
         <span class="collection-count uma-num" aria-live="polite">
           {m.count(shown.length)}
         </span>
@@ -332,27 +405,31 @@ function SupportsTab({ supports }: { supports: SupportView[] }) {
         />
       ) : (
         <div class="collection-grid" data-testid="support-grid">
-          {shown.map((s) => {
+          {supportList.visible.map((s) => {
             const st = supportStatus(s, maps.ssr, s.id);
             const ssr = s.rarity === SSR;
             return (
               <ImageCard
                 key={s.id}
                 src={assetUrl('supports', s.id, 112, ASSET_BASE)}
-                alt={s.display.label}
+                alt={`${s.display.label} ${m.types[s.type]}`}
                 title={s.display.name}
-                subtitle={s.display.title}
+                subtitle={m.supportSubtitle(m.types[s.type]!, s.display.title)}
                 size={112}
                 ratio={0.75}
                 owned={!!st}
-                overlay={releaseBadge(s.dates)}
+                // 보유한 서포트도 육성마처럼 강조 테두리(#08)
+                selected={!!st}
+                overlay={supportOverlay(s, st)}
                 {...(ssr && st ? { limitBreak: st.limitBreak } : {})}
-                {...(ssr
-                  ? { selected: openId.value === s.id, onClick: () => (openId.value = s.id) }
-                  : {})}
+                {...(ssr ? { onClick: () => (openId.value = s.id) } : {})}
               />
             );
           })}
+          <Sentinel
+            more={supportList.visible.length < shown.length}
+            sentinelRef={supportList.sentinel}
+          />
         </div>
       )}
       <Drawer

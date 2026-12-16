@@ -121,7 +121,7 @@ function PaletteInner({
 
   return (
     <div
-      class="uma-dialog-backdrop"
+      class="uma-dialog-backdrop uma-dialog-backdrop--top"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

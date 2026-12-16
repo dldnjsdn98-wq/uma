@@ -5,7 +5,8 @@ import type { GuidePace } from '@uma/schema/data';
 
 export const m = {
   title: '공략',
-  search: '주자·스킬 검색',
+  search: '주자, 스킬 검색',
+  backToGoal: '목표',
   event: '대회',
   pace: '각질',
   all: '전체',
@@ -26,7 +27,10 @@ export const m = {
   links: '참고 자료',
   scenarioLink: (name: string) => `${name} 도움말`,
   common: (pace: string) => `${pace} 공통`,
-  presetCount: (n: number) => `편성 ${n}개`,
+  presetCount: (n: number) => (n ? `편성 ${n}개` : '편성 없음'),
+  unowned: '미보유',
+  commonList: '주자 공통 공략',
+  col: { guide: '공략', required: '필수 스킬', presets: '편성' },
   checkedAt: (d: string) => `확인 ${d}`,
   publishedAt: (d: string) => `게시 ${d}`,
   detail: {
@@ -41,7 +45,7 @@ export const m = {
     purpose: { main: '본육성', factor: '인자작' },
     rental: '대여',
     targets: '노리는 스킬',
-    unresolved: '스킬 데이터와 맞추지 못한 이름이에요. 표시만 하고 목표·덱에는 넣지 않아요',
+    unresolved: '스킬 데이터와 맞추지 못한 이름이에요. 표시만 하고 목표와 덱에는 넣지 않아요',
     category: '특정 스킬이 아닌 분류예요. 우선순위에서 목표에 맞는 스킬로 펼쳐요',
     owned: (n: number, total: number) => `보유 ${n}/${total}`,
   },

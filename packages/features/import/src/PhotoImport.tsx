@@ -197,7 +197,7 @@ function ResultRow({ rowKey }: { rowKey: string }) {
     value: a.id,
     label:
       (cat?.byId[k].get(a.id)?.label ?? a.id) +
-      (showDetail.value ? ` · ${m.review.matches(a.count)}` : ''),
+      (showDetail.value ? `, ${m.review.matches(a.count)}` : ''),
   }));
   return (
     <div class="import-row">
