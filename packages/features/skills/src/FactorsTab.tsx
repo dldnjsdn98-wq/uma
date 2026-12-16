@@ -76,7 +76,7 @@ export function FactorsTab({ index }: { index: SkillIndex }) {
   const columns: Column<FactorRow>[] = [
     {
       key: 'name',
-      header: m.col.name,
+      header: m.tabs.factors,
       cell: (f) => <Chip factor={factorColor(f)}>{f.name}</Chip>,
       sortValue: (f) => f.name,
     },
@@ -92,6 +92,7 @@ export function FactorsTab({ index }: { index: SkillIndex }) {
       // 보이는 제목은 비우고 스크린 리더에만 열 이름을 준다
       header: <span class="uma-visually-hidden">{m.factor.verifiedCol}</span>,
       width: '6rem',
+      phone: { under: 'name' },
       cell: (f) => (!f.verified ? <Badge>{m.factor.unverified}</Badge> : null),
     },
   ];
