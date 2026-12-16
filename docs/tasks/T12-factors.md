@@ -84,3 +84,4 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - 영수증(T11) 연결: 보내기 전 임시 입력에 저장하고 `returnTo: '/factors/draft'`로 보낸다. 결과 합성본은 임시 입력(`factors:draft`)이 retain하고 저장하면 `factors:<id>`가 잡는다. 앱을 다시 연 뒤 돌아오면 경로 쿼리 `receiptComposite`로 받아 임시 입력에 붙인다. 합성본이 있으면 합성본 한 장으로 인식한다(총괄 결정: 결과에는 합성본만). 개체 이름은 `individualName`으로 넘긴다(T11 #137 추가 필드, 비어 있으면 생략)
 - T04(화면 인식)의 인자 전송을 공유 타입으로 바꿨다(총괄 허용 최소 수정): `toFactorEntryInput`이 캡처 색(blue·red·green → stat·aptitude·unique, white는 뺌)과 일치도(0~1 → 0~100)를 바꾼다. 임시 보관 store(`imports.live`)는 저장 형식을 그대로 둔다. 받는 쪽도 모르는 색·범위 밖 일치도는 그 필드만 버린다
 - ~~사진 픽셀 분석(별 줄·성분)은 아직 메인 스레드에서 돈다~~ → #136에서 기능 안 Worker(`pixels.worker.ts`)로 옮겼다(결정 기록 참고)
+- 화면 문구 변경(SKL-03 '필수' 문구 분리, #166): 조건 인자 사유는 '조건 인자 …'로 보인다. 골든은 현행 재현 비교라 `factors.test.ts`의 `asLegacy`에서 현행 문구 '필수'로 되돌려 비교한다(기대값 파일은 그대로).

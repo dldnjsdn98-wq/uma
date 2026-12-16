@@ -126,7 +126,8 @@ const asLegacy = (e: FactorEvaluation): Expected => ({
   summary: Object.fromEntries(
     Object.entries(e.summary).map(([k, v]) => [FACTOR_CATEGORY_LABELS[k as 'stat'], v]),
   ),
-  reasons: e.reasons.map(describeReason),
+  // 화면 문구 '조건 인자'(SKL-03 '필수' 문구 분리)는 골든(현행 재현)과 비교할 때 현행 문구 '필수'로 되돌린다
+  reasons: e.reasons.map((r) => describeReason(r).replace(/^조건 인자 /, '필수 ')),
   rows: e.rows.map((r) => ({
     name: r.name,
     category: FACTOR_CATEGORY_LABELS[r.category],
