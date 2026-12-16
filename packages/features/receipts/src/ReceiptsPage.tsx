@@ -115,26 +115,32 @@ const label = (w: Work, mediaId: MediaId) => {
 
 // ─── 작업 막대 ───────────────────────────────────────────
 
+/** 하는 일이 있는 조작만 보인다: 작업이 하나뿐이고 비었으면 목록·새 작업·삭제·순서를 숨긴다 */
 function WorkBar({ work }: { work: WorkEntry }) {
   const list = works.value;
   const busy = !!running.value;
+  const empty = work.value.entries.length === 0;
+  const many = list.length > 1;
+  if (!many && empty && !work.value.link) return null;
   return (
     <div class="receipts-bar">
-      <Select
-        label={m.works.label}
-        value={work.id}
-        disabled={busy}
-        onChange={(id) => save(openWork(deps(), id))}
-        options={list.map((w) => ({
-          value: w.id,
-          label: m.works.item(
-            w.value.entries.length,
-            KST.format(new Date(w.value.updatedAt)),
-            !!w.value.link,
-            w.value.link?.individualName,
-          ),
-        }))}
-      />
+      {many && (
+        <Select
+          label={m.works.label}
+          value={work.id}
+          disabled={busy}
+          onChange={(id) => save(openWork(deps(), id))}
+          options={list.map((w) => ({
+            value: w.id,
+            label: m.works.item(
+              w.value.entries.length,
+              KST.format(new Date(w.value.updatedAt)),
+              !!w.value.link,
+              w.value.link?.individualName,
+            ),
+          }))}
+        />
+      )}
       {work.value.link && (
         <span class="receipts-bar__badge">
           <Badge tone="accent">
@@ -145,27 +151,35 @@ function WorkBar({ work }: { work: WorkEntry }) {
           <HelpIcon>{m.works.linkedHelp}</HelpIcon>
         </span>
       )}
-      <Button size="sm" icon="plus" disabled={busy} onClick={() => save(newWork(deps()))}>
-        {m.works.new}
-      </Button>
-      <IconButton
-        icon="trash"
-        size="sm"
-        label={m.works.delete}
-        disabled={busy}
-        onClick={() => (confirmDelete.value = true)}
-      />
+      {(!empty || many) && (
+        <>
+          <Button size="sm" icon="plus" disabled={busy} onClick={() => save(newWork(deps()))}>
+            {m.works.new}
+          </Button>
+          <IconButton
+            icon="trash"
+            size="sm"
+            label={m.works.delete}
+            disabled={busy}
+            onClick={() => (confirmDelete.value = true)}
+          />
+        </>
+      )}
       <span class="receipts-spacer" />
-      <Segmented<Work['mode']>
-        label={m.mode.label}
-        value={work.value.mode}
-        onChange={(mode) => save(setMode(deps(), work.id, mode))}
-        items={[
-          { value: 'auto', label: m.mode.auto, disabled: busy },
-          { value: 'manual', label: m.mode.manual, disabled: busy },
-        ]}
-      />
-      <HelpIcon>{m.modeHelp}</HelpIcon>
+      {!empty && (
+        <>
+          <Segmented<Work['mode']>
+            label={m.mode.label}
+            value={work.value.mode}
+            onChange={(mode) => save(setMode(deps(), work.id, mode))}
+            items={[
+              { value: 'auto', label: m.mode.auto, disabled: busy },
+              { value: 'manual', label: m.mode.manual, disabled: busy },
+            ]}
+          />
+          <HelpIcon>{m.modeHelp}</HelpIcon>
+        </>
+      )}
       <Dialog
         open={confirmDelete.value}
         onClose={() => (confirmDelete.value = false)}
@@ -354,7 +368,6 @@ function PhotoList({ work, onAdd }: { work: WorkEntry; onAdd: () => void }) {
       <div class="receipts-photos__head">
         <strong>{m.list}</strong>
         <Badge>{v.entries.length}</Badge>
-        <HelpIcon>{m.captureHelp}</HelpIcon>
         <span class="receipts-spacer" />
         <Button size="sm" variant="ghost" icon="plus" disabled={!!running.value} onClick={onAdd}>
           {m.add}
@@ -625,8 +638,10 @@ export default function ReceiptsPage() {
     <div class="receipts-page">
       <PageHeader
         title={m.title}
+        extra={<HelpIcon>{m.captureHelp}</HelpIcon>}
         actions={
-          busy ? (
+          // 빈 작업에서는 본문 빈 상태의 [사진 추가] 하나만 둔다(머리 중복 없음)
+          entries.length === 0 && !busy ? undefined : busy ? (
             <Button icon="close" onClick={() => busy.abort()}>
               {m.cancel}
             </Button>
@@ -659,9 +674,6 @@ export default function ReceiptsPage() {
               </Button>
             }
           />
-          <div class="receipts-empty-help">
-            <HelpIcon>{m.captureHelp}</HelpIcon>
-          </div>
         </Panel>
       ) : (
         work &&
