@@ -83,6 +83,19 @@ export function Results({ ctx }: { ctx: PlannerCtx }) {
   const coverage = a ? objective.coverage(top) : [];
   const fresh = a ? newTrainingSlots(a.plan, top) : [];
   const whiteTargets = ctx.inputs.targets.filter((t) => !t.cards).map((t) => t.id);
+  /** 안마다 근거 한 줄(#07): 기대 가치가 큰 목표 스킬 2개와 새로 육성할 수 */
+  const reasonOf = (alt: Alternative) => {
+    const t = topOf(ctx, alt);
+    const skills = alt.objective
+      ? objective
+          .coverage(t)
+          .filter((c) => c.chance > 0)
+          .sort((x, y) => y.value * y.chance - x.value * x.chance)
+          .slice(0, 2)
+          .map((c) => c.name)
+      : [];
+    return m.result.reason(skills, newTrainingSlots(alt.plan, t).length, alt.score.base);
+  };
 
   return (
     <section class="pln-section" aria-live="polite">
@@ -159,6 +172,7 @@ export function Results({ ctx }: { ctx: PlannerCtx }) {
                 {m.actions.show}
               </Button>
             </div>
+            <small class="pln-reason">{reasonOf(alt)}</small>
           </li>
         ))}
       </ul>

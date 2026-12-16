@@ -26,13 +26,13 @@ export const m = {
     cancel: '탐색 취소',
     apply: '반영',
     show: '트리에 표시',
-    deck: '덱 설계',
+    deck: '인자작 덱 설계',
     undo: '되돌리기',
     redo: '다시 실행',
-    clear: '빈 가계도',
+    clear: '비우기',
     image: '그림 저장',
-    slots: '저장 슬롯',
-    full: '증조·현조 보기',
+    slots: '슬롯 열기',
+    full: '윗세대 보기',
     recommend: '이 칸 추천',
     pick: '캐릭터 선택',
     empty: '비우기',
@@ -124,7 +124,7 @@ export const m = {
     skillRaw: (v: number) => `전체 목표 대비 ${Math.round(v)}%`,
     deckSkills: '덱으로 챙길 스킬',
     deckSkillsHelp:
-      '후보 부모 중 아무도 줄 수 없는 목표 스킬이에요. 인자작 덱에서 흰 인자로 챙기세요',
+      '후보 부모 중 아무도 줄 수 없는 목표 스킬이에요. 인자작 덱에서 흰인자로 챙기세요',
     red: '적인자',
     newTrainings: '새 육성',
     why: '근거',
@@ -134,6 +134,19 @@ export const m = {
     none: '없음',
     affinityOnly: 'GⅠ 보정 제외',
     individual: '실제 개체',
+    /** 안마다 근거 한 줄: 확보 확률이 높은 목표 스킬 2개 + 새 육성 수(목적 함수가 없으면 상성) */
+    reason: (skills: readonly string[], fresh: number, affinity: number) =>
+      [
+        skills.length ? `${skills.join(', ')} 확보` : `상성 ${n0(affinity)}점`,
+        fresh ? `새로 육성 ${fresh}명` : '새로 육성 없음',
+      ].join(', '),
+  },
+  zoom: {
+    label: '트리 배율',
+    out: '축소',
+    in: '확대',
+    fit: '화면 맞춤',
+    percent: (p: number) => `${p}%`,
   },
   tree: {
     label: '가계도 트리',
@@ -176,6 +189,7 @@ export const m = {
   acquisition: {
     'runner-unowned': '미보유',
     rental: '대여',
+    'rental-line': '대여 계통',
     train: '직접 육성',
     individual: '실제 개체',
   } as Record<string, string>,
