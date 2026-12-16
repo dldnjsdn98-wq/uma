@@ -203,5 +203,8 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
   - CI: 확장 빌드는 T16 #148 방식(`pnpm build:extension` = 패키지 zip) 하나만 남겼다. 루트 `tsconfig.json`으로 e2e·Playwright·Vitest 설정을 타입체크한다(`pnpm typecheck`에 포함).
   - domain 순수성 lint: 금지 목록에 더해 허용 목록 방식으로 바꿨다. domain 코드(테스트 제외)는 ES 내장 전역만 정의되어 `self.fetch`·`process`·`setTimeout` 등이 `no-undef`로 잡힌다. `globalThis.*`, `Date.now()`, 인자 없는 `new Date()`, `Math.random()`도 막는다. 실패 예시 테스트를 전역마다, 그리고 selectors 쓰기 메서드마다 늘렸다.
   - 기능별 데이터 클라이언트 중복(리뷰 사소): 공유 캐시는 `@uma/runtime`에 공개 API(`dataClient()`)를 추가하고 11개 기능을 바꿔야 해서, 구현 전에 총괄에 제안했다(규칙: 공개 API 변경은 먼저 묻기).
+- **UI/UX 점검(2026-12-16) #05 공용 부분**
+  - `Table` 열에 `phone`(`'hide'` 또는 `{ under, label? }`로 둘째 줄 접기)·`narrow: 'hide'`를 추가했다(공개 API 추가). 열 우선순위 숫자 대신 열마다 "어떻게 줄일지"를 적게 했다. 기능마다 핵심 열이 달라 숫자 순위보다 뜻이 분명하다. 그래도 넘치면 가로 스크롤이고, 가장자리 그림자(토큰 `scroll-shadow`)로 넘침을 알린다.
+  - 641~1023px(세로 태블릿·좁은 창)에서는 사이드바를 기본으로 접는다. 여기서 편 것은 저장하지 않아 넓은 창에서 고른 값(`sidebarCollapsed`)을 덮지 않는다. 명령 팔레트의 사이드바 접기도 같은 규칙을 따른다.
 - **버전**: TypeScript 6.0(typescript-eslint가 <6.1 지원), Preact 10.29(11은 테스트 도구 호환을 확인하지 않음), Vite 8, Vitest 5, Electron 45, electron-vite 6, Playwright 1.63, zod 4, Node 22.
 - **폰트**: (개편 직후) SUIT → Pretendard → 시스템 순서였고, T01 통합 때 SUIT를 번들하기로 바꿨다(위 "글꼴").
