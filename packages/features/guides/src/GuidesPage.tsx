@@ -197,7 +197,7 @@ function GuidesView({
         ) : (
           <>
             {runners.length > 0 && (
-              <div class="guides-grid" role="list" aria-label={m.list} data-testid="guide-list">
+              <div class="uma-image-grid" role="list" aria-label={m.list} data-testid="guide-list">
                 {runners.map((i) => {
                   const card = data.catalog.card(i.runner!.cardId);
                   const owned = ownership.hasCard(i.runner!.cardId);

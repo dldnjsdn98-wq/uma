@@ -30,12 +30,6 @@
 .guides-select {
   flex: 0 1 16rem;
 }
-.guides-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
-  gap: var(--uma-space-4);
-  justify-items: start; /* 폰에서도 본문 왼쪽 선에 맞춘다(UI/UX #30) */
-}
 .guides-badge {
   position: absolute;
   z-index: 1;
