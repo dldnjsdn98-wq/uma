@@ -1,8 +1,9 @@
-import { Badge, Button, Chip, ChipGroup, EmptyState, IconButton } from '@uma/ui';
+import type { ComponentChildren } from 'preact';
+import { Badge, Button, Chip, ChipGroup, Collapsible, EmptyState, IconButton } from '@uma/ui';
 import { useState } from 'preact/hooks';
 import { GimmickCards } from './Gimmicks.tsx';
 import { m } from './messages.ts';
-import type { OverlayDeckSlot, OverlaySnapshot } from './model.ts';
+import { fmtNum as num, type OverlayDeckSlot, type OverlaySnapshot } from './model.ts';
 
 export interface OverlayViewProps {
   snap: OverlaySnapshot | null;
@@ -16,11 +17,27 @@ export interface OverlayViewProps {
    * 오버레이에서 앱으로 보내는 길이 있는 곳만 넘긴다
    */
   onSaveEvent?: () => void;
+  /** 일시 정지 중 [다시 시작](UI 점검 #10). 앱으로 보내는 길이 있는 곳만 넘긴다 */
+  onResume?: () => void;
+  /** 빈 상태 [앱 열기](UI 점검 #10). 앱 창을 띄우는 길이 있는 곳만 넘긴다(안드로이드 패널) */
+  onOpenApp?: () => void;
+}
+
+/** 1,000 이상 숫자에 쉼표(UI 점검 #26) */
+/** 구역: 1px 레일선 + 짧은 제목(UI 점검 #10). 좁은 패널에서 접을 수 있다(기본 펼침) */
+function Section({ title, children }: { title: string; children: ComponentChildren }) {
+  return (
+    <section aria-label={title}>
+      <Collapsible title={title} defaultOpen>
+        {children}
+      </Collapsible>
+    </section>
+  );
 }
 
 /**
- * 오버레이 창 내용(TRN-05): 지금 턴·스탯, 이벤트 선택지 결과(이벤트 화면일 때), 새 힌트, 카드별 남은 이벤트.
- * 앱 창이 보낸 값만 그린다(저장소·캡처 없음). 창을 끄는 버튼과 끌어 옮기는 머리줄만 있다.
+ * 오버레이 창 내용(TRN-05): 지금 턴·스탯, 이벤트 선택지 결과(이벤트 화면일 때), 기믹, 새 힌트, 카드별 남은 이벤트, 덱.
+ * 앱 창이 보낸 값만 그린다(저장소·캡처 없음). 구역은 레일선과 짧은 제목으로 나눈다
  */
 export function OverlayView({
   snap,
@@ -29,28 +46,33 @@ export function OverlayView({
   onClickThrough,
   onClose,
   onSaveEvent,
+  onResume,
+  onOpenApp,
 }: OverlayViewProps) {
   return (
     <div class="training-overlay">
       <header class="training-overlay__head">
         <strong>{m.title}</strong>
         {snap && (
-          <Badge tone={snap.live === 'on' ? 'ok' : snap.live === 'paused' ? 'warn' : 'neutral'}>
+          <Badge
+            tone={snap.live === 'on' ? 'ok' : snap.live === 'paused' ? 'warn' : 'neutral'}
+            icon={snap.live === 'on' ? 'activity' : snap.live === 'paused' ? 'warning' : 'info'}
+          >
             {m.live[snap.live]}
           </Badge>
         )}
         <span class="training-spacer" />
+        {/* 터치에서 44px(작은 아이콘 단추는 28px에 머문다): 기본 크기 */}
         {onClickThrough && (
           <IconButton
             icon="click-through"
-            size="sm"
             variant={clickThrough ? 'primary' : 'ghost'}
             label={clickThrough ? m.clickThroughOff : m.clickThroughOn}
             aria-pressed={clickThrough}
             onClick={() => onClickThrough(!clickThrough)}
           />
         )}
-        {onClose && <IconButton icon="close" size="sm" label={m.overlayClose} onClick={onClose} />}
+        {onClose && <IconButton icon="close" label={m.overlayClose} onClick={onClose} />}
       </header>
       {clickThrough && (
         <div class="training-overlay__band" role="status">
@@ -60,40 +82,67 @@ export function OverlayView({
           {offHint && <span class="uma-muted">{offHint}</span>}
         </div>
       )}
+      {snap?.live === 'paused' && onResume && (
+        <div class="training-overlay__band">
+          <Button size="sm" variant="primary" onClick={onResume}>
+            {m.resume}
+          </Button>
+        </div>
+      )}
       {!snap ? (
-        <EmptyState icon="activity" title={m.empty} />
+        <EmptyState
+          icon="activity"
+          title={m.empty}
+          {...(onOpenApp
+            ? {
+                action: (
+                  <Button size="sm" variant="primary" icon="external" onClick={onOpenApp}>
+                    {m.openApp}
+                  </Button>
+                ),
+              }
+            : {})}
+        />
       ) : (
         <div class="training-overlay__body">
           {snap.turn ? (
             <section class="training-overlay__turn" aria-label={m.turn}>
-              <strong>{snap.turn.label ?? '—'}</strong>
-              {snap.turn.mood && <span class="uma-muted">{snap.turn.mood}</span>}
-              {snap.turn.skillPt != null && <span class="uma-strong">{snap.turn.skillPt} Pt</span>}
-              <span class="training-overlay__stats">
+              <div class="training-overlay__turnhead">
+                <strong>{snap.turn.label ?? '—'}</strong>
+                {snap.turn.mood && <span class="uma-muted">{snap.turn.mood}</span>}
+                {snap.turn.skillPt != null && (
+                  <span class="uma-strong uma-num">{num(snap.turn.skillPt)} Pt</span>
+                )}
+              </div>
+              {/* 5스탯 한 줄 격자: 이름 위·값 아래(좁은 폭에서도 한 줄) */}
+              <dl class="training-overlay__stats">
                 {snap.turn.stats.map((v, i) => (
-                  <span key={i}>
-                    <span class="uma-muted">{m.statsShort[i]}</span> {v ?? '—'}
-                  </span>
+                  <div key={i}>
+                    <dt class="uma-muted">{m.statsShort[i]}</dt>
+                    <dd class="uma-num">{num(v)}</dd>
+                  </div>
                 ))}
-              </span>
+              </dl>
             </section>
           ) : (
             <p class="uma-muted">{m.noTurn}</p>
           )}
           {snap.unknownEvent && (
-            <section aria-label={m.tabs.helper} class="training-overlay__band">
-              <span class="uma-muted">
-                {m.helper.unmatched}: {snap.unknownEvent.title}
-              </span>
-              {onSaveEvent && (
-                <Button size="sm" variant="primary" onClick={onSaveEvent}>
-                  {m.myEvents.saveThis}
-                </Button>
-              )}
-            </section>
+            <Section title={m.tabs.helper}>
+              <div class="training-overlay__band">
+                <span class="uma-muted">
+                  {m.helper.unmatched}: {snap.unknownEvent.title}
+                </span>
+                {onSaveEvent && (
+                  <Button size="sm" variant="primary" onClick={onSaveEvent}>
+                    {m.myEvents.saveThis}
+                  </Button>
+                )}
+              </div>
+            </Section>
           )}
           {snap.event && (
-            <section aria-label={m.tabs.helper}>
+            <Section title={m.tabs.helper}>
               <strong>{snap.event.title}</strong>
               {snap.event.mine && <Badge tone="accent">{m.myEvents.mine}</Badge>}
               <ul class="training-rows">
@@ -111,22 +160,35 @@ export function OverlayView({
                   </li>
                 ))}
               </ul>
-            </section>
+            </Section>
+          )}
+          {snap.gimmicks && snap.gimmicks.length > 0 && (
+            <Section title={m.gimmick.title}>
+              <GimmickCards cards={snap.gimmicks} />
+            </Section>
           )}
           {snap.hints.length > 0 && (
-            <section aria-label={m.tabs.hints}>
+            <Section title={m.tabs.hints}>
               <ChipGroup label={m.tabs.hints}>
                 {snap.hints.map((h) => (
-                  <Chip key={h.name} {...(h.important ? { icon: 'star' as const } : {})}>
+                  <Chip
+                    key={h.name}
+                    {...(h.uncertain
+                      ? { icon: 'warning' as const, title: m.hints.check }
+                      : h.important
+                        ? { icon: 'star' as const }
+                        : {})}
+                  >
                     {h.name} Lv{h.lv}
-                    {h.uncertain ? ' ?' : ''}
+                    {/* 불확실 힌트: '?' 대신 상태 아이콘 + 읽을 수 있는 글자(UI 점검 #21) */}
+                    {h.uncertain && <span class="uma-visually-hidden"> {m.hints.check}</span>}
                   </Chip>
                 ))}
               </ChipGroup>
-            </section>
+            </Section>
           )}
           {snap.remaining.length > 0 && (
-            <section aria-label={m.tabs.events}>
+            <Section title={m.tabs.events}>
               <ul class="training-rows">
                 {snap.remaining.map((r, i) => (
                   <li key={i} class="training-row">
@@ -140,10 +202,13 @@ export function OverlayView({
                   </li>
                 ))}
               </ul>
-            </section>
+            </Section>
           )}
-          {snap.gimmicks && <GimmickCards cards={snap.gimmicks} />}
-          {snap.deck && snap.deck.length > 0 && <OverlayDeck deck={snap.deck} />}
+          {snap.deck && snap.deck.length > 0 && (
+            <Section title={m.deckSkills.row}>
+              <OverlayDeck deck={snap.deck} />
+            </Section>
+          )}
           {snap.attribution && <p class="uma-muted training-overlay__foot">{snap.attribution}</p>}
           {snap.diag && <p class="uma-muted uma-num training-overlay__foot">{snap.diag}</p>}
         </div>
@@ -157,7 +222,7 @@ function OverlayDeck({ deck }: { deck: OverlayDeckSlot[] }) {
   const [open, setOpen] = useState<number | null>(null);
   const cur = open == null ? null : deck[open];
   return (
-    <section aria-label={m.deckSkills.row}>
+    <div>
       <ChipGroup label={m.deckSkills.row}>
         {deck.map((d, i) => (
           <Chip key={i} selected={open === i} onClick={() => setOpen(open === i ? null : i)}>
@@ -188,6 +253,6 @@ function OverlayDeck({ deck }: { deck: OverlayDeckSlot[] }) {
             ))}
           </ul>
         ))}
-    </section>
+    </div>
   );
 }

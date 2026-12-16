@@ -56,6 +56,7 @@ import {
   statTotal,
   turnLabel,
   recordDate,
+  fmtNum,
 } from './model.ts';
 import { DeckSkillRow } from './DeckSkills.tsx';
 import { GimmickCards } from './Gimmicks.tsx';
@@ -79,6 +80,7 @@ import {
   pauseLive,
   paused,
   records,
+  myEvents,
   rejectEntry,
   removeSession,
   screenKind,
@@ -168,11 +170,8 @@ export default function TrainingPage(_props: FeaturePageProps) {
         </Button>
       )}
     </>
-  ) : (
-    <Button variant="primary" icon="plus" onClick={() => setDeckOpen('new')}>
-      {m.start}
-    </Button>
-  );
+  ) : // 세션이 없을 때 [+ 육성 시작]은 빈 상태 안에 하나만 둔다(UI 점검 #24)
+  null;
 
   return (
     <div class="training-page">
@@ -218,8 +217,9 @@ export default function TrainingPage(_props: FeaturePageProps) {
               </Button>
             }
           />
-          <RecordsTab />
-          <MyEventsList />
+          {/* 기록·내 이벤트는 있을 때만(빈 상태 겹침 방지, UI 점검 #24) */}
+          {records.value.length > 0 && <RecordsTab />}
+          {myEvents.value.length > 0 && <MyEventsList />}
         </>
       )}
       {/* 이벤트 저장(TRN-10): 탭·분기 밖에 두어 대상 이벤트가 그대로인 동안만 열린다(넘어가면 state가 닫음) */}
@@ -334,9 +334,9 @@ function SessionHeader({ onEditDeck }: { onEditDeck: () => void }) {
           hint={t?.turnsLeft != null ? `${m.turnsLeft} ${t.turnsLeft}` : undefined}
         />
         {STAT_KEYS.map((k, i) => (
-          <Stat key={k} label={m.stats[i]!} value={t?.stats[i] ?? '—'} />
+          <Stat key={k} label={m.stats[i]!} value={fmtNum(t?.stats[i])} />
         ))}
-        <Stat label={m.skillPt} value={t?.skillPt ?? '—'} unit="Pt" accent />
+        <Stat label={m.skillPt} value={fmtNum(t?.skillPt)} unit="Pt" accent />
         <Stat label="의욕" value={t?.mood ? m.mood[t.mood] : '—'} />
       </StatRow>
       <CourseRail
@@ -371,14 +371,14 @@ function ProgressTab() {
       numeric: true,
       cell: (r: TimelineRow) => (
         <span>
-          {r.stats[i] ?? '—'}
+          {fmtNum(r.stats[i])}
           {r.delta[i] ? (
             <span class="uma-muted"> {r.delta[i]! > 0 ? `+${r.delta[i]}` : r.delta[i]}</span>
           ) : null}
         </span>
       ),
     })),
-    { key: 'pt', header: m.skillPt, numeric: true, cell: (r) => r.skillPt ?? '—' },
+    { key: 'pt', header: m.skillPt, numeric: true, cell: (r) => fmtNum(r.skillPt) },
     {
       key: 'action',
       header: m.timeline.action,
@@ -598,7 +598,7 @@ function HintsTab() {
       ),
       numeric: true,
       sortValue: (r) => r.cost ?? 0,
-      cell: (r) => (r.cost == null ? '—' : r.cost),
+      cell: (r) => fmtNum(r.cost),
     },
     {
       key: 'grade',
@@ -689,7 +689,7 @@ function BudgetPlanPanel() {
       <ChipGroup label={m.hints.planTitle}>
         {plan.picks.map((p) => (
           <Chip key={p.skillId} {...(p.why === 'required' ? { icon: 'star' as const } : {})}>
-            {p.name} {p.cost}
+            {p.name} {fmtNum(p.cost)}
           </Chip>
         ))}
       </ChipGroup>
