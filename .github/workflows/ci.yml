@@ -1,9 +1,15 @@
 name: CI
 
+# 무료 Actions 시간(월 2,000분)·저장 공간(0.5GB)을 아끼려고 문서만 바뀐 변경은 건너뛰고,
+# 빌드 산출물은 main push에서만 짧게 남긴다(2026-12 한도 초과로 잡이 시작되지 않았던 일 이후).
 on:
   pull_request:
+    paths-ignore:
+      - 'docs/**'
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -45,13 +51,14 @@ jobs:
       - name: Build (Chrome extension, T16)
         run: pnpm build:extension
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
         with:
           name: build
           path: |
             apps/web/dist
             apps/desktop/out
             apps/extension/release/*.zip
-          retention-days: 7
+          retention-days: 3
 
   e2e:
     name: e2e (web · desktop)

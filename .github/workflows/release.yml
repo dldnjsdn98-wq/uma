@@ -39,11 +39,9 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { name: windows (nsis), os: windows-latest, target: --win }
-          - { name: macos (dmg), os: macos-latest, target: --mac }
-          - { name: linux (AppImage), os: ubuntu-latest, target: --linux }
+      # PR(패키징 설정 점검)은 Linux만 만든다. macOS·Windows 러너는 무료 시간을 여러 배로 쓴다.
+      # 태그 push·수동 실행은 세 운영체제를 모두 만든다.
+      matrix: ${{ fromJSON(github.event_name == 'pull_request' && '{"include":[{"name":"linux (AppImage)","os":"ubuntu-latest","target":"--linux"}]}' || '{"include":[{"name":"windows (nsis)","os":"windows-latest","target":"--win"},{"name":"macos (dmg)","os":"macos-latest","target":"--mac"},{"name":"linux (AppImage)","os":"ubuntu-latest","target":"--linux"}]}') }}
     env:
       UMA_RELEASE_OWNER: ${{ vars.UMA_RELEASE_OWNER }}
       UMA_RELEASE_REPO: ${{ vars.UMA_RELEASE_REPO }}
@@ -131,4 +129,4 @@ jobs:
             apps/desktop/release/*.yml
             apps/desktop/release/*.blockmap
             !apps/desktop/release/builder-debug.yml
-          retention-days: 14
+          retention-days: ${{ github.event_name == 'pull_request' && 3 || 14 }}

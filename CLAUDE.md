@@ -30,6 +30,9 @@
 | 언제 | 스킬 | 비고 |
 |---|---|---|
 | 화면·컴포넌트를 만들 때 | `frontend-design` | 설치되어 있으면 사용. 05 문서가 우선한다 |
+| 화면 다듬기·디자인 점검 | `impeccable`(`/impeccable critique`·`audit`·`polish` 등) | 저장소 `.claude/skills/`에 있다. 05 문서와 `packages/ui` 토큰이 우선한다 |
+| UI/UX 규칙·팔레트·글꼴 조회 | `ui-ux-pro-max` | 저장소 `.claude/skills/`에 있다. 검색 결과는 참고용이고 05 문서가 우선한다 |
+| 새 웹 페이지(소개·출시 페이지 등) | `hallmark` | 저장소 `.claude/skills/`에 있다. 앱 화면에는 쓰지 않고, 이름을 불렀을 때만 쓴다 |
 | 디자인 시스템·문구·접근성 점검 | Design 플러그인의 `design-system`, `ux-copy`, `accessibility-review`, `design-critique` | 설치되어 있으면 사용 |
 | 그래프·통계 표시(미래시, 육성 스탯 등) | `dataviz` | 색은 디자인 토큰을 쓴다 |
 | 앱을 띄워 동작·캡처 확인 | `run`(앱 실행·스크린샷), Playwright | PR에 라이트·다크 캡처 첨부 |
