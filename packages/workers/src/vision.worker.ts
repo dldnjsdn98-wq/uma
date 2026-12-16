@@ -79,6 +79,18 @@ function toRgba(p: ImageBitmap | RgbaImage): RgbaImage {
   return { width: d.width, height: d.height, data: d.data };
 }
 
+/**
+ * 프로필은 메시지로 매 프레임 새 객체(구조적 복제)로 들어와, 객체 동일성으로 기억하는 resolveProfile 캐시가
+ * 매번 비워졌다. 내용이 같으면 지난 객체를 그대로 넘긴다.
+ */
+let lastProfiles: { key: string; value: FrameIngestArgs['profiles'] } | null = null;
+function stableProfiles(p: FrameIngestArgs['profiles']): FrameIngestArgs['profiles'] {
+  const key = JSON.stringify(p);
+  if (lastProfiles?.key === key) return lastProfiles.value;
+  lastProfiles = { key, value: p };
+  return p;
+}
+
 exposeWorker(
   {
     async matchOwnership(args: MatchOwnershipArgs, ctx): Promise<MatchOwnershipResult> {
@@ -124,7 +136,7 @@ exposeWorker(
     },
     async frameIngest(args: FrameIngestArgs) {
       return current().ingest(toRgba(args.pixels), {
-        profiles: args.profiles,
+        profiles: stableProfiles(args.profiles),
         manualArea: args.manualArea ?? null,
         diagnostics: args.diagnostics ?? false,
         areaCandidates: args.areaCandidates ?? [],
@@ -158,11 +170,6 @@ exposeWorker(
     frameReset(args: { keepCalibration?: boolean; stream?: string }) {
       current().reset(args);
       return { ok: true as const };
-    },
-    async warmup(args: { assetBase: string; kinds: ('cards' | 'supports')[] }) {
-      await getEngine();
-      await Promise.all(args.kinds.map((k) => loaderFor(args.assetBase).load(k)));
-      return { ready: true as const };
     },
   },
   self as unknown as DedicatedWorkerGlobalScope,

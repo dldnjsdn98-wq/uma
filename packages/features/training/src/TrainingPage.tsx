@@ -55,6 +55,7 @@ import {
   sameDeck,
   statTotal,
   turnLabel,
+  recordDate,
 } from './model.ts';
 import { DeckSkillRow } from './DeckSkills.tsx';
 import { GimmickCards } from './Gimmicks.tsx';
@@ -1016,7 +1017,7 @@ function RecordsTab() {
       key: 'date',
       header: m.records.date,
       sortValue: (r) => r.createdAt,
-      cell: (r) => r.createdAt.slice(0, 10),
+      cell: (r) => recordDate(r.createdAt),
     },
     {
       key: 'trainee',

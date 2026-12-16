@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { groupByPosition } from './group.ts';
 import { cropRect, cropRgba, resampleRegion, resizeRgba, toGray } from './image.ts';
-import { createTesseractOcr, encodeBmp, toResult, type TesseractWorkerLike } from './ocr.ts';
+import {
+  createTesseractOcr,
+  encodeBmp,
+  OcrResetError,
+  toResult,
+  type TesseractWorkerLike,
+} from './ocr.ts';
 import { AbortError } from './orb.ts';
 import { findColorBand } from './screen.ts';
 import { barFill, binarizeWhitish, findLightBands } from './text.ts';
@@ -30,6 +36,23 @@ describe('image', () => {
       width: 972,
       height: 1638,
     });
+  });
+  it('cropRect는 이미지 밖으로 넘지 않는다(위 12.5%·아래 0%)', () => {
+    const r = cropRect(1080, 2340, { top: 12.5, bottom: 0 });
+    expect(r).toEqual({ x: 0, y: 293, width: 1080, height: 2047 });
+    expect(r.y + r.height).toBe(2340);
+    // 무작위 비율에서도 경계 안
+    for (let i = 0; i < 200; i++) {
+      const c = {
+        top: (i * 7.3) % 45,
+        bottom: (i * 3.7) % 45,
+        left: (i * 1.9) % 30,
+        right: (i * 2.3) % 30,
+      };
+      const q = cropRect(1080, 2340, c);
+      expect(q.x + q.width).toBeLessThanOrEqual(1080);
+      expect(q.y + q.height).toBeLessThanOrEqual(2340);
+    }
   });
   it('toGray·crop·resize', () => {
     const img = {
@@ -115,6 +138,32 @@ describe('OCR 어댑터', () => {
     await expect(p).rejects.toBeInstanceOf(AbortError);
     await ocr.recognize(new Uint8Array(1));
     expect(f.created()).toBe(2);
+  });
+
+  it('한 호출자가 취소해도 같은 언어의 다른 요청은 멈추지 않고 끝난다', async () => {
+    let created = 0;
+    const createWorker = async (): Promise<TesseractWorkerLike> => {
+      created++;
+      return {
+        setParameters: async () => undefined,
+        // 응답하지 않는 워커(종료하면 영원히 끝나지 않는다)
+        recognize: () => new Promise(() => undefined),
+        terminate: async () => undefined,
+      };
+    };
+    const ocr = createTesseractOcr({ createWorker });
+    const ac = new AbortController();
+    const a = ocr.recognize(new Uint8Array(1), { signal: ac.signal });
+    const b = ocr.recognize(new Uint8Array(1)); // a 뒤에 대기
+    await new Promise((r) => setTimeout(r, 5));
+    ac.abort();
+    await expect(a).rejects.toBeInstanceOf(AbortError);
+    await expect(b).rejects.toBeInstanceOf(OcrResetError);
+    // 다음 요청은 새 인스턴스
+    void ocr.recognize(new Uint8Array(1)).catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(created).toBe(2);
+    await ocr.dispose();
   });
 
   it('encodeBmp: 24비트 BMP 헤더와 BGR 아래→위 순서', () => {

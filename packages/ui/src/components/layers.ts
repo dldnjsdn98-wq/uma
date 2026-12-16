@@ -53,16 +53,22 @@ export function openLayerCount(): number {
 
 let listening = false;
 
-function onKeyDown(e: KeyboardEvent) {
+/**
+ * ESC는 버블 단계에서 듣는다: 층 안 컴포넌트(검색어 지우기, 선택기 닫기 등)가 먼저 처리하고
+ * preventDefault로 알리면 층은 닫지 않는다. 그래서 층 안 컴포넌트는 ESC가 아닌 키만 막아야 한다.
+ */
+function onEscapeKey(e: KeyboardEvent) {
   const top = stack[stack.length - 1];
-  if (!top) return;
-  if (e.key === 'Escape') {
-    e.preventDefault();
-    e.stopPropagation();
-    top.onEscape();
-    return;
-  }
-  if (e.key === 'Tab' && top.modal) {
+  if (!top || e.defaultPrevented || e.key !== 'Escape') return;
+  e.preventDefault();
+  top.onEscape();
+}
+
+/** Tab 가두기는 캡처 단계에서 한다(안쪽 컴포넌트가 전파를 막아도 포커스가 새지 않게) */
+function onTabKey(e: KeyboardEvent) {
+  const top = stack[stack.length - 1];
+  if (!top || e.key !== 'Tab') return;
+  if (top.modal) {
     const panel = top.panel.current;
     if (!panel) return;
     const items = focusables(panel);
@@ -108,7 +114,8 @@ function onBack(e: Event) {
 export function pushLayer(layer: Layer): () => void {
   if (!listening) {
     listening = true;
-    document.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('keydown', onEscapeKey);
+    document.addEventListener('keydown', onTabKey, true);
     document.addEventListener('focusin', onFocusIn);
     window.addEventListener(BACK_EVENT, onBack);
   }

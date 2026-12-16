@@ -86,6 +86,8 @@ export interface GoalData {
   margins: MarginsFile | null;
   /** 레이스·직접 입력의 경기장 이름(코스 데이터에 없을 때) */
   trackName?: string | null;
+  /** 레이스 목표의 레이스 이름(raceId를 목록에서 찾았을 때). 없으면 "경기장 거리m" */
+  raceName?: string | null;
   /**
    * 필요 회복 계산의 기준 스탯(공략의 목표 스탯·스태미나 컷). 없으면 거리 구분 프리셋(REFERENCE_STATS)
    */
@@ -152,6 +154,7 @@ export function resolveTarget(
   competitions: readonly Competition[],
   course: Course | null,
   trackName: string | null = null,
+  raceName: string | null = null,
 ): ResolvedRace | null {
   if (target.kind === 'competition') {
     const c = competitions.find((x) => x.id === target.competitionId);
@@ -195,7 +198,7 @@ export function resolveTarget(
       competition: null,
       courseKey: course.courseKey,
       profile: {
-        name: `${course.trackName} ${course.length}m`,
+        name: raceName ?? `${course.trackName} ${course.length}m`,
         competitionId: null,
         status: null,
         startKr: null,
@@ -317,7 +320,13 @@ export function buildGoalProfile(
   data: GoalData,
   options: BuildOptions = {},
 ): GoalProfile | null {
-  const resolved = resolveTarget(goal.target, data.competitions, data.course, data.trackName);
+  const resolved = resolveTarget(
+    goal.target,
+    data.competitions,
+    data.course,
+    data.trackName,
+    data.raceName,
+  );
   if (!resolved) return null;
   const pace = toPace(goal.pace);
   const course = analyzeCourse(data.course, {

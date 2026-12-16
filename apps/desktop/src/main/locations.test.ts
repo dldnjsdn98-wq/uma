@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CONFIG_FILE, loadConfig, parseConfig, saveConfig } from './config.ts';
-import { checkDataTarget, DATA_MARKER, resolveDataDir } from './locations.ts';
+import { checkDataTarget, DATA_MARKER, resolveDataDir, startupDataDir } from './locations.ts';
 
 let tmp: string;
 let base: string;
@@ -94,5 +94,20 @@ describe('시작 때 데이터 폴더 옮기기', () => {
     expect(r.dataDir).toBe(base);
     expect(r.config).toEqual({ updateChannel: 'stable' });
     expect(r.error).toContain('not-empty');
+  });
+});
+
+describe('두 번째 인스턴스', () => {
+  it('잠금을 못 얻으면 예약된 이동을 하지 않고 설정도 그대로 둔다', () => {
+    mkdirSync(join(base, 'IndexedDB'));
+    writeFileSync(join(base, 'IndexedDB', 'db.ldb'), 'data');
+    const to = join(tmp, 'moved');
+    const cfg = { updateChannel: 'stable' as const, pendingDataDir: to };
+    const r = startupDataDir(base, cfg, false);
+    expect(r).toEqual({ dataDir: base, config: cfg, changed: false });
+    expect(existsSync(to)).toBe(false);
+    // 첫 인스턴스는 옮긴다
+    expect(startupDataDir(base, cfg, true).dataDir).toBe(to);
+    expect(existsSync(join(to, 'IndexedDB', 'db.ldb'))).toBe(true);
   });
 });
