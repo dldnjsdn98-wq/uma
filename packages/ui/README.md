@@ -100,31 +100,31 @@ import { Button, Drawer, PageHeader, toast } from '@uma/ui';
 
 ## 컴포넌트
 
-| 컴포넌트                                                        | 요점                                                                                                                                                                      |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Button`, `IconButton`                                          | 기본(잉크)·보조·고스트·위험. `icon`, `loading`, `size="sm"`. IconButton은 `label` 필수                                                                                    |
-| `Input`, `SearchInput`, `Select`, `Checkbox`, `Switch`, `Field` | 값은 `value`/`onChange(value)`로 주고받는다. `Field`는 라벨 + ⓘ + 오류 한 줄, `SearchInput`은 ESC로 지운다                                                                |
-| `Segmented`, `Tabs`                                             | 몇 개 중 하나 고르기 / 탭(선택 표시는 황동 밑줄). 방향키로 옮긴다                                                                                                         |
-| `Chip`, `ChipGroup`                                             | 필터·선택(`selected`, `count`) 또는 표시용(`factor="blue"`는 인자 색 띠)                                                                                                  |
-| `Badge`, `Kbd`                                                  | `예상`·`확인 필요`·`종료`(neutral·accent·ok·warn·danger + `icon`) / 단축키 표시                                                                                           |
-| `Tooltip`, `HelpIcon`                                           | 한 줄 설명 / ⓘ(마우스·포커스·탭으로 열고 ESC로 닫음)                                                                                                                      |
-| `Popover`                                                       | 버튼 아래 작은 패널(보기 설정, 메뉴는 `.uma-menu-item`)                                                                                                                   |
-| `Dialog`                                                        | 확인·선택기 전용. 포커스를 가두고 ESC로 닫으며, 중첩되면 맨 위 것만 닫힌다. 폰에서는 시트로 뜬다                                                                          |
-| `Drawer`                                                        | 상세 패널(비모달). 오른쪽에 뜨고 폰에서는 아래 시트가 된다. ESC로 닫으면 포커스가 돌아간다. `docked`면 넓은 화면(1024px 이상)에서 본문 폭을 줄여 목록을 가리지 않는다     |
-| `StepDialog`                                                    | 단계형 대화상자(첫 실행 둘러보기). `steps`(아이콘·제목·본문), `onClose('done'\|'skip')`, `labels`. Esc는 건너뛰기, ←·→로 이동, 단계 안내를 `aria-live`로 알림             |
-| `CommandPalette`, `filterCommands`                              | Ctrl/⌘+K(셸이 연결). 소스(`CommandSource`)마다 결과를 받아 group으로 묶는다                                                                                               |
-| `toast`                                                         | 큐 방식이고 토스트마다 타이머가 따로 돈다. 문구는 "12종 반영됨"처럼 한 줄. 드로어·대화상자가 열려 있으면 그 패널을 피해 왼쪽(폰: 위)으로 비켜 뜬다                        |
-| `PageHeader`, `Panel`                                           | 화면 머리 / 1px 레일 테두리 면                                                                                                                                            |
-| `Table`                                                         | 레일선 행, 정렬, `selectedKey`, `onRowClick`(Enter 포함). 행 높이는 밀도를 따른다                                                                                         |
-| `Picker`                                                        | 검색 선택기(공백·초성·별칭, ↑↓·Enter·Esc)                                                                                                                                 |
-| `ImageCard`, `LimitBreakMarks`                                  | 크기 32/48/72/112와 비율을 고정한다. 미보유는 채도를 낮추고 투명도 60%. 돌파는 마름모 4개(미입력은 점선)                                                                  |
-| `Stat`, `StatRow`                                               | 핵심 숫자 800 굵기에 작은 단위. `accent`는 화면에 하나만                                                                                                                  |
-| `Skeleton`, `ProgressBar`, `EmptyState`                         | 불러오기 자리 / 진행률(`tone` 색, `markers` 기준선 눈금) / 한 줄 + 동작 버튼                                                                                              |
-| `Collapsible`                                                   | 고급 설정(기본 닫힘)                                                                                                                                                      |
-| `Chart`                                                         | 가벼운 선·막대 그래프. `label`(요약) 필수, `baseline` 점선                                                                                                                |
-| **`CourseRail`**                                                | 대표 요소. 레일과 거리 눈금 띠로, 코스 분석·육성 진행·미래시 타임라인에 공용으로 쓴다. `step`(눈금), `lineWidth`, `lineColor`(토큰 이름), `tickHeight`, `minLabelSpacing` |
-| **`PedigreeLines`**                                             | 대표 요소. 혈통서 괄호선으로 가계도와 덱의 카드에서 얻는 스킬을 잇는다. `draw`(선이 한 번 그려짐), `gap`, `lineWidth`, `lineColor`                                        |
-| `Icon`                                                          | 선 아이콘 1.5px. 이름은 `@uma/schema`의 `IconName`, 매핑은 `components/icon-set.ts`                                                                                       |
+| 컴포넌트                                                        | 요점                                                                                                                                                                                         |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Button`, `IconButton`                                          | 기본(잉크)·보조·고스트·위험. `icon`, `loading`, `size="sm"`. IconButton은 `label` 필수                                                                                                       |
+| `Input`, `SearchInput`, `Select`, `Checkbox`, `Switch`, `Field` | 값은 `value`/`onChange(value)`로 주고받는다. `Field`는 라벨 + ⓘ + 오류 한 줄, `SearchInput`은 ESC로 지운다                                                                                   |
+| `Segmented`, `Tabs`                                             | 몇 개 중 하나 고르기 / 탭(선택 표시는 황동 밑줄). 방향키로 옮긴다                                                                                                                            |
+| `Chip`, `ChipGroup`                                             | 필터·선택(`selected`, `count`) 또는 표시용(`factor="blue"`는 인자 색 띠)                                                                                                                     |
+| `Badge`, `Kbd`                                                  | `예상`·`확인 필요`·`종료`(neutral·accent·ok·warn·danger + `icon`) / 단축키 표시                                                                                                              |
+| `Tooltip`, `HelpIcon`                                           | 한 줄 설명 / ⓘ(마우스·포커스·탭으로 열고 ESC로 닫음)                                                                                                                                         |
+| `Popover`                                                       | 버튼 아래 작은 패널(보기 설정, 메뉴는 `.uma-menu-item`)                                                                                                                                      |
+| `Dialog`                                                        | 확인·선택기 전용. 포커스를 가두고 ESC로 닫으며, 중첩되면 맨 위 것만 닫힌다. 폰에서는 시트로 뜬다                                                                                             |
+| `Drawer`                                                        | 상세 패널(비모달). 오른쪽에 뜨고 폰에서는 아래 시트가 된다. ESC로 닫으면 포커스가 돌아간다. `docked`면 넓은 화면(1024px 이상)에서 본문 폭을 줄여 목록을 가리지 않는다                        |
+| `StepDialog`                                                    | 단계형 대화상자(첫 실행 둘러보기). `steps`(아이콘·제목·본문), `onClose('done'\|'skip')`, `labels`. Esc는 건너뛰기, ←·→로 이동, 단계 안내를 `aria-live`로 알림                                |
+| `CommandPalette`, `filterCommands`                              | Ctrl/⌘+K(셸이 연결). 소스(`CommandSource`)마다 결과를 받아 group으로 묶는다                                                                                                                  |
+| `toast`                                                         | 큐 방식이고 토스트마다 타이머가 따로 돈다. 문구는 "12종 반영됨"처럼 한 줄. 드로어·대화상자가 열려 있으면 그 패널을 피해 왼쪽(폰: 위)으로 비켜 뜬다                                           |
+| `PageHeader`, `Panel`                                           | 화면 머리 / 1px 레일 테두리 면                                                                                                                                                               |
+| `Table`                                                         | 레일선 행, 정렬, `selectedKey`, `onRowClick`(Enter 포함). 행 높이는 밀도를 따른다. 폰에서 보조 열은 `phone: 'hide'`나 `phone: { under: 'name' }`(둘째 줄로 접기), 좁은 창은 `narrow: 'hide'` |
+| `Picker`                                                        | 검색 선택기(공백·초성·별칭, ↑↓·Enter·Esc)                                                                                                                                                    |
+| `ImageCard`, `LimitBreakMarks`                                  | 크기 32/48/72/112와 비율을 고정한다. 미보유는 채도를 낮추고 투명도 60%. 돌파는 마름모 4개(미입력은 점선)                                                                                     |
+| `Stat`, `StatRow`                                               | 핵심 숫자 800 굵기에 작은 단위. `accent`는 화면에 하나만                                                                                                                                     |
+| `Skeleton`, `ProgressBar`, `EmptyState`                         | 불러오기 자리 / 진행률(`tone` 색, `markers` 기준선 눈금) / 한 줄 + 동작 버튼                                                                                                                 |
+| `Collapsible`                                                   | 고급 설정(기본 닫힘)                                                                                                                                                                         |
+| `Chart`                                                         | 가벼운 선·막대 그래프. `label`(요약) 필수, `baseline` 점선                                                                                                                                   |
+| **`CourseRail`**                                                | 대표 요소. 레일과 거리 눈금 띠로, 코스 분석·육성 진행·미래시 타임라인에 공용으로 쓴다. `step`(눈금), `lineWidth`, `lineColor`(토큰 이름), `tickHeight`, `minLabelSpacing`                    |
+| **`PedigreeLines`**                                             | 대표 요소. 혈통서 괄호선으로 가계도와 덱의 카드에서 얻는 스킬을 잇는다. `draw`(선이 한 번 그려짐), `gap`, `lineWidth`, `lineColor`                                                           |
+| `Icon`                                                          | 선 아이콘 1.5px. 이름은 `@uma/schema`의 `IconName`, 매핑은 `components/icon-set.ts`                                                                                                          |
 
 | 코스 레일                | 혈통서 괄호선                |
 | ------------------------ | ---------------------------- |
@@ -193,3 +193,22 @@ toast.error('이 파일은 읽을 수 없어요. 인자 공방 ZIP 백업을 선
 2. 키보드·스크린리더(role·aria)를 넣고 jsdom 테스트(`*.test.tsx`, 맨 위에 `// @vitest-environment jsdom`)를 붙인다.
 3. 떠 있는 층이면 `layers.ts`의 `pushLayer`로 ESC 순서를 맞춘다. 층 안에서 ESC를 직접 처리하는 컴포넌트(검색어 지우기 등)는 `preventDefault()`를 부른다. 그러면 층이 닫히지 않는다(층은 버블 단계에서 듣는다).
 4. `packages/features/ui-gallery`에 예시를 추가하고 캡처를 다시 찍는다. `docs/06-모듈-API.md`의 ui 목록도 갱신한다.
+
+### 좁은 화면 표(UI/UX 점검 #05)
+
+```tsx
+<Table
+  rows={skills}
+  rowKey={(r) => r.id}
+  columns={[
+    { key: 'name', header: '스킬' },
+    // 폰: 이름 아래 둘째 줄("발동 구간 중반")
+    { key: 'zone', header: '발동 구간', phone: { under: 'name', label: true } },
+    // 폰: 숨김(상세 드로어에서 본다)
+    { key: 'grade', header: '등급', phone: 'hide' },
+    // 1023px 이하부터 숨김
+    { key: 'note', header: '메모', narrow: 'hide' },
+    { key: 'pt', header: 'Pt', numeric: true },
+  ]}
+/>
+```
