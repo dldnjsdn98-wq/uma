@@ -108,11 +108,14 @@ const log = [
 const state = replay(log, { events: index, skills });
 
 describe('육성 도우미 FeatureModule', () => {
-  it('등록표 검사 통과, 육성 메뉴, 받는 intent는 training.saveUnknownEvent', () => {
+  it('등록표 검사 통과, 육성 메뉴, 받는 intent는 training.saveUnknownEvent·setPaused', () => {
     expect(validateFeatures([feature])).toEqual([]);
     expect(feature.nav).toEqual({ group: 'train' });
     // TRN-10: 오버레이·버블 [이 이벤트 저장]
-    expect(Object.keys(feature.intents ?? {})).toEqual(['training.saveUnknownEvent']);
+    expect(Object.keys(feature.intents ?? {}).sort()).toEqual([
+      'training.saveUnknownEvent',
+      'training.setPaused',
+    ]);
     expect(feature.storage?.map((s) => s.name)).toEqual([
       'training.sessions',
       'training.settings',
@@ -540,6 +543,44 @@ describe('오버레이: 내 이벤트 기록(TRN-10)', () => {
     render(<OverlayView snap={snap} clickThrough={false} onSaveEvent={onSave} />);
     fireEvent.click(screen.getByRole('button', { name: m.myEvents.saveThis }));
     expect(onSave).toHaveBeenCalled();
+  });
+});
+
+describe('오버레이 UI 점검(#10·#21·#26)', () => {
+  const snap = {
+    v: 1 as const,
+    live: 'paused' as const,
+    turn: {
+      label: '클래식 7월 전반',
+      stats: [1032, 845, 1120, 698, 1205],
+      skillPt: 1320,
+      mood: null,
+      energy: null,
+      turnsLeft: null,
+    },
+    event: null,
+    hints: [{ name: '직선 가속', lv: 1, important: false, uncertain: true }],
+    remaining: [],
+    attribution: null,
+  };
+  it('스탯·Pt 쉼표, 불확실 힌트는 ? 대신 확인 필요, 일시 정지면 [다시 시작]', () => {
+    const onResume = vi.fn();
+    render(<OverlayView snap={snap} clickThrough={false} onResume={onResume} />);
+    expect(screen.getByText('1,320 Pt')).toBeTruthy();
+    expect(screen.getByText('1,205')).toBeTruthy();
+    expect(screen.queryByText(/\?$/)).toBeNull();
+    expect(screen.getByText(/확인 필요/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: m.resume }));
+    expect(onResume).toHaveBeenCalled();
+  });
+  it('빈 상태 [앱 열기]는 onOpenApp을 준 곳에서만', () => {
+    const { unmount } = render(<OverlayView snap={null} clickThrough={false} />);
+    expect(screen.queryByRole('button', { name: m.openApp })).toBeNull();
+    unmount();
+    const onOpenApp = vi.fn();
+    render(<OverlayView snap={null} clickThrough={false} onOpenApp={onOpenApp} />);
+    fireEvent.click(screen.getByRole('button', { name: m.openApp }));
+    expect(onOpenApp).toHaveBeenCalled();
   });
 });
 

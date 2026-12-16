@@ -104,6 +104,10 @@ jobs:
           path: .uma-keys/dev.keystore
           key: uma-android-dev-keystore-v1
 
+      # 앱 버전은 루트 package.json 하나에서(웹뷰 표시값과 APK versionName을 같게)
+      - name: App version
+        run: echo "UMA_APP_VERSION=$(node -p "require('./package.json').version")-dev.${{ github.run_number }}" >> "$GITHUB_ENV"
+
       - name: Web bundle
         run: pnpm --filter @uma/android build
       - name: Capacitor sync
@@ -115,7 +119,7 @@ jobs:
         env:
           UMA_DEBUG_KEYSTORE: ${{ env.KEYSTORE }}
           UMA_VERSION_CODE: ${{ github.run_number }}
-          UMA_VERSION_NAME: 0.1.${{ github.run_number }}-dev
+          UMA_VERSION_NAME: ${{ env.UMA_APP_VERSION }}
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
 
       # 네트워크 권한이 없는지 빌드한 APK에서 직접 확인한다(라이브러리 매니페스트 병합으로 끼어들 수 있어 매니페스트 원본만으로는 모른다)

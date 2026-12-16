@@ -36,6 +36,11 @@ export default defineFeature({
     },
   ],
   intents: {
+    // 오버레이·버블의 [다시 시작](UI 점검 #10)
+    'training.setPaused': async ({ paused }) => {
+      const { pauseLive } = await import('./state.ts');
+      pauseLive(paused);
+    },
     // 오버레이·버블의 [이 이벤트 저장](TRN-10): 육성 도우미로 가서 저장 대화상자를 연다(자동 저장 아님)
     'training.saveUnknownEvent': async () => {
       navigate('/training');

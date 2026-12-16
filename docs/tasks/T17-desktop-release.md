@@ -81,3 +81,12 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
   - 28 스크린샷 폴더 감시: 안정된 파일을 수정 시각순으로 8장씩 보내고, 기준 시각은 아직 남은 파일보다 앞에 둔다(9장 이상일 때 빠지던 문제).
   - 26 데스크톱 진입점: 시작이 실패하면 흰 화면 대신 "앱을 시작하지 못했어요" + 다시 시도(`renderer/startup-error.tsx`). 웹 진입점은 T00 몫이라 손대지 않았다(같은 함수를 옮겨 쓸 수 있다).
   - 사소: 릴리스 워크플로는 올리는 빌드에만 배포 토큰·서명 인증서를 넘긴다(PR 빌드에는 비밀값 없음). 서드파티 액션(`pnpm/action-setup`, `cloudflare/wrangler-action`)을 T17 워크플로에서 커밋 SHA로 고정했다(SHA는 이 저장소 CI 로그의 다운로드 기록에서 확인). `ci.yml`·`android.yml`은 다른 작업 소유라 그대로 두었다.
+- **앱 버전 한 곳에서(UI/UX 점검 #29, 2026-12-16)**: 설정 > 정보의 버전이 `0.0.0`으로 보이던 문제. 앱마다 자기 package.json(`0.0.0`)의 `npm_package_version`을 읽고 있었다.
+  - 제품 버전은 **루트 `package.json`의 `version`** 하나(지금 `0.1.0`)에서 올린다. 앱별 package.json의 version은 쓰지 않는다.
+  - 빌드 때 `tools/vite-static/app-version.ts` `resolveAppVersion()`이 정해 `__APP_VERSION__`으로 넣는다. `UMA_APP_VERSION`(릴리스 CI가 태그에서 넣음)이 있으면 그 값, 없으면 `<루트 버전>-dev+<커밋 짧은 SHA>`(개발·PR 빌드).
+  | 실행 형태 | 화면에 보이는 버전을 어디서 읽나 |
+  |---|---|
+  | 웹 | `apps/web/vite.config.ts` → `__APP_VERSION__` → `createWebPlatform({ appVersion })` |
+  | 데스크톱 | `electron.vite.config.ts`가 main에 `__APP_VERSION__`을 넣고, main이 preload에 `--uma-version=`으로 넘긴다 → `window.umaDesktop.appVersion`. 릴리스 빌드에서는 태그 = `app.getVersion()`(자동 업데이트 비교는 계속 `app.getVersion()`) |
+  | 안드로이드 | 네이티브 `PackageInfo.versionName`(Gradle `UMA_VERSION_NAME`, 없으면 루트 package.json + `-dev`). CI는 `<루트 버전>-dev.<실행 번호>`를 웹뷰(`UMA_APP_VERSION`)와 APK에 같이 넣는다. 네이티브 다리가 없을 때만 웹뷰의 `__APP_VERSION__` |
+  - 릴리스 워크플로는 태그 버전을 `apps/desktop/package.json`(electron-builder·업데이트 비교)과 `UMA_APP_VERSION`(화면 표시)에 같이 넣는다.
