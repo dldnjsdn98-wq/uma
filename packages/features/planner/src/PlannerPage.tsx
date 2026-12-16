@@ -22,6 +22,7 @@ import { RecommendDialog } from './RecommendDialog.tsx';
 import { RentalDialog } from './RentalDialog.tsx';
 import { Results } from './Results.tsx';
 import {
+  abandonSearch,
   cancelSearch,
   preview,
   search,
@@ -159,7 +160,14 @@ export default function PlannerPage(_: FeaturePageProps) {
     );
   }, [ctx?.inputs, ctx?.editDraft, ctx?.state, ctx?.individuals, ctx?.cards]);
   requestRef.current = useMemo(() => requestSignature(request), [request]);
-  useEffect(() => watchSignature(() => requestRef.current), []);
+  // 화면을 떠나면 탐색을 멈추고 결과를 저장 초안에 반영하지 않는다
+  useEffect(() => {
+    const unwatch = watchSignature(() => requestRef.current);
+    return () => {
+      unwatch();
+      abandonSearch();
+    };
+  }, []);
   // 처음 입력으로 복귀: 화면을 열고 저장 상태를 읽은 시점을 기억한다
   const loaded = plannerState.loaded.value;
   useEffect(() => {

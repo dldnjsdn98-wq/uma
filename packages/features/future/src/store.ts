@@ -73,11 +73,27 @@ export const FuturePlanSchema = z.object({
 });
 export type FuturePlan = z.infer<typeof FuturePlanSchema>;
 
-/** v1 → v2: 켜 둔 구매 여부마다 '끝 없는 일정' 한 줄(쥬얼팩은 구매일부터) */
+/**
+ * v1 → v2: 켜 둔 구매 여부마다 '끝 없는 일정' 한 줄(쥬얼팩은 구매일부터).
+ * 저장값 일부가 형식에 맞지 않아도 기능이 통째로 안 뜨지 않게, 맞는 필드만 살리고 나머지는 기본값으로 둔다.
+ */
 export function migratePlanV1(prev: unknown): FuturePlan {
-  const v1 = FuturePlanV1Schema.parse(prev);
-  const { pass, purchases, ...rest } = v1;
-  return { ...rest, purchases: legacyPurchases({ pass, purchases }) };
+  const v1 = FuturePlanV1Schema.safeParse(prev);
+  if (v1.success) {
+    const { pass, purchases, ...rest } = v1.data;
+    return { ...rest, purchases: legacyPurchases({ pass, purchases }) };
+  }
+  const src = prev && typeof prev === 'object' ? (prev as Record<string, unknown>) : {};
+  const out: Record<string, unknown> = structuredClone(DEFAULT_PLAN);
+  for (const [key, schema] of Object.entries(PlanCommon)) {
+    const r = schema.safeParse(src[key]);
+    if (r.success) out[key] = r.data;
+  }
+  const pass = FuturePlanV1Schema.shape.pass.safeParse(src.pass);
+  const purchases = FuturePlanV1Schema.shape.purchases.safeParse(src.purchases);
+  if (pass.success && purchases.success)
+    out.purchases = legacyPurchases({ pass: pass.data, purchases: purchases.data });
+  return FuturePlanSchema.parse(out);
 }
 
 export const DEFAULT_PLAN: FuturePlan = {
@@ -92,12 +108,31 @@ export const DEFAULT_PLAN: FuturePlan = {
   horizon: null,
 };
 
+/**
+ * 픽업 id에서 날짜를 뺀 새 id(2026-12-15). 옛 id `b-YYYY-MM-DD-xxxxxx`는 예상일이 움직이면 바뀌어
+ * 저장된 계획·숨김이 고아가 됐다. 새 id는 `b-xxxxxx`(같은 해시)라 날짜만 떼면 된다.
+ */
+export const stableBannerId = (id: string): string => id.replace(/^b-\d{4}-\d{2}-\d{2}-/, 'b-');
+
+/** v2 → v3: 픽업별 계획(plans)의 키를 새 픽업 id로. 같은 새 id가 이미 있으면 그것을 둔다 */
+export function migratePlanV2(prev: unknown): unknown {
+  if (!prev || typeof prev !== 'object') return prev;
+  const p = prev as { plans?: unknown };
+  if (!p.plans || typeof p.plans !== 'object') return prev;
+  const plans: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(p.plans as Record<string, unknown>)) {
+    const id = stableBannerId(k);
+    if (!(id in plans) || id === k) plans[id] = v;
+  }
+  return { ...p, plans };
+}
+
 export const futurePlanStore = defineStore<FuturePlan>({
   name: 'future.plan',
-  version: 2,
+  version: 3,
   schema: FuturePlanSchema,
   defaults: () => structuredClone(DEFAULT_PLAN),
-  migrations: { 2: migratePlanV1 },
+  migrations: { 2: migratePlanV1, 3: migratePlanV2 },
 });
 
 export const OverrideSchema = z.discriminatedUnion('kind', [
@@ -144,9 +179,17 @@ export const OverrideSchema = z.discriminatedUnion('kind', [
 ]);
 export type FutureOverride = z.infer<typeof OverrideSchema>;
 
+/** v1 → v2: 숨김·고치기 대상의 픽업 id를 새 id로(수입원 id는 그대로) */
+export function migrateOverrideV1(prev: unknown): unknown {
+  if (!prev || typeof prev !== 'object') return prev;
+  const o = prev as { target?: unknown };
+  return typeof o.target === 'string' ? { ...o, target: stableBannerId(o.target) } : prev;
+}
+
 export const futureOverridesStore = defineStore<FutureOverride>({
   name: 'future.overrides',
   kind: 'keyed',
-  version: 1,
+  version: 2,
   schema: OverrideSchema,
+  migrations: { 2: migrateOverrideV1 },
 });

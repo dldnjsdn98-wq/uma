@@ -65,7 +65,7 @@ export const m = {
     pace: '각질',
     output: '부모·조부모 적인자',
     outputAuto: '자동',
-    required: '반드시 포함할 계승기',
+    required: '목표 계승기',
     requiredHelp:
       '부모·조부모 6칸 안에 그 계승기를 가진 의상을 둬요. 부모 고정은 직계 부모(최대 2개)',
     pin: '부모 고정',
@@ -272,16 +272,16 @@ export const m = {
     const map: Record<string, string> = {
       'runner-missing': '최종 주자가 목록에 없어요',
       'output-off-race': '대회와 다른 적인자는 부모·조부모에 둘 수 없어요',
-      'required-too-many': '필수 계승기는 6개까지예요',
+      'required-too-many': '목표 계승기는 6개까지예요',
       'required-unknown': `계승 의상을 찾을 수 없는 스킬: ${f.name ?? ''}`,
       'required-unreleased': `출시된 계승 의상이 없어요: ${f.name ?? ''}`,
       'pins-too-many': '부모 고정은 2개까지예요',
-      'pin-not-required': '부모 고정 계승기가 필수 목록에 없어요',
-      'required-unplaceable': `필수 계승기를 둘 의상이 없어요: ${f.name ?? ''}`,
+      'pin-not-required': '부모 고정 계승기가 목표 계승기 목록에 없어요',
+      'required-unplaceable': `목표 계승기를 둘 의상이 없어요: ${f.name ?? ''}`,
       'pin-conflict': '부모 고정을 만족하는 부모 쌍이 없어요. 같은 캐릭터·보유·적성을 확인하세요',
       'seed-turf': `${at}기반마는 기본 잔디 A 이상이어야 해요`,
       'precise-slot-conflict': '고정 조건과 충돌해요',
-      'beam-empty': '고정·대여·필수 계승기·보유 조건을 함께 만족하는 후보가 없어요',
+      'beam-empty': '고정·대여·목표 계승기·보유 조건을 함께 만족하는 후보가 없어요',
       interrupted: '탐색을 중단했어요',
       'no-feasible': '세대별 적성 보정이 가능한 후보를 찾지 못했어요',
       'search-exhausted': '검사 범위에서 성립 후보가 없어요',
@@ -342,7 +342,7 @@ export const m = {
       case 'rental-mismatch':
         return '대여 원본과 다름';
       case 'required-missing':
-        return `${w.parent ? '필수 부모' : '필수 계승기'} ${w.name} 없음`;
+        return `${w.parent ? '부모 고정' : '목표 계승기'} ${w.name} 없음`;
     }
   },
   reason: (r: RecommendReason): string =>

@@ -146,6 +146,35 @@ describe('스크린샷 폴더 감시', () => {
     expect(got).toHaveLength(1);
   });
 
+  it('한 번에 9장 이상이어도 빠짐없이, 오래된 것부터 나눠 보낸다', async () => {
+    const dir = await tempDir();
+    // 이름 순서(readdir)와 수정 시각 순서를 반대로 둔다: a가 가장 새 파일
+    const names = Array.from({ length: 12 }, (_, i) => `${String.fromCharCode(97 + i)}.png`);
+    for (const [i, n] of names.entries()) await put(dir, n, n, T0 + (12 - i) * 1000);
+    const batches: BridgeWatchedFile[][] = [];
+    const sinces: number[] = [];
+    let clock = T0 + 10_000;
+    const w = createScreenshotWatcher({
+      dir,
+      since: T0,
+      pollMs: 0,
+      stableMs: 500,
+      now: () => clock,
+      onFiles: (f) => batches.push(f),
+      onSince: (t) => sinces.push(t),
+    });
+    await w.scan();
+    clock += 1000;
+    await w.scan();
+    expect(batches.map((b) => b.map((f) => f.lastModified))).toEqual([
+      Array.from({ length: 8 }, (_, i) => T0 + (i + 1) * 1000),
+      Array.from({ length: 4 }, (_, i) => T0 + (i + 9) * 1000),
+    ]);
+    // 첫 묶음 뒤 기준 시각은 남은 파일(T0+9000)보다 앞이어야 한다
+    expect(sinces).toEqual([T0 + 8000, T0 + 12_000]);
+    expect(w.since).toBe(T0 + 12_000);
+  });
+
   it('없는 폴더는 조용히 넘어간다', async () => {
     const { got, settle } = setup(join(await tempDir(), 'missing'));
     await settle();

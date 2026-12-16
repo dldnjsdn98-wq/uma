@@ -38,7 +38,7 @@ describe('한국 공지 확정(kr-notices.json)', () => {
       kind: 'fixed',
       value: { jewels: 3000, charTickets: 0, supportTickets: 0, shards: 0 },
     });
-    const b = out.banners.items.find((x) => x.id === 'b-2026-12-13-40c7c1')!;
+    const b = out.banners.items.find((x) => x.id === 'b-40c7c1')!;
     expect(b.dates).toMatchObject({ krDate: '2026-12-13', krEstimated: null });
     expect(b.freePulls).toBe(100);
     expect(b.sources.at(-1)!.url).toMatch(/inven\.co\.kr/);

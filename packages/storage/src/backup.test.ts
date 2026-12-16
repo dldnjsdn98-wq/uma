@@ -81,9 +81,55 @@ describe('복원 중 형식 오류', () => {
     const payload = await slice.export();
     const data = payload.data as Record<string, { version: number; entries: [string, unknown][] }>;
     data['demo']!.entries = [['', { ids: ['new'] }]];
-    data['demo.items']!.entries = [['x', '숫자 아님']];
-    await expect(slice.import(payload)).rejects.toThrow();
+    // 키가 잘못된 항목(null)은 그 slice 전체를 거부한다
+    data['demo.items']!.entries = [
+      ['ok', 1],
+      [null as unknown as string, 2],
+    ];
+    await expect(slice.import(payload)).rejects.toThrow('키');
     expect(await storage.single(owned).get()).toEqual({ ids: ['keep'] });
+  });
+
+  it('keyed store의 형식이 틀린 항목 하나는 건너뛰고 나머지는 복원한다', async () => {
+    const { storage, slice } = await setup();
+    await storage.keyed(items).put('old', 9);
+    const payload = await slice.export();
+    const data = payload.data as Record<string, { version: number; entries: [string, unknown][] }>;
+    data['demo.items']!.entries = [
+      ['a', 1],
+      ['x', '숫자 아님'],
+      ['b', 2],
+    ];
+    await slice.import(payload);
+    expect(await storage.keyed(items).list()).toEqual([
+      { id: 'a', value: 1 },
+      { id: 'b', value: 2 },
+    ]);
+  });
+
+  it('single store 키가 SINGLE_KEY가 아니거나 같은 키가 두 번이면 거부', async () => {
+    const { storage, slice } = await setup();
+    await storage.single(owned).set({ ids: ['keep'] });
+    const payload = await slice.export();
+    const data = payload.data as Record<string, { version: number; entries: [string, unknown][] }>;
+    data['demo']!.entries = [['wrong', { ids: ['x'] }]];
+    await expect(slice.import(payload)).rejects.toThrow();
+    data['demo']!.entries = [['', { ids: ['x'] }]];
+    data['demo.items']!.entries = [
+      ['a', 1],
+      ['a', 2],
+    ];
+    await expect(slice.import(payload)).rejects.toThrow('두 번');
+    expect(await storage.single(owned).get()).toEqual({ ids: ['keep'] });
+  });
+
+  it('내보낼 때 형식이 깨진 항목은 빼서 백업 전체가 막히지 않게 한다', async () => {
+    const { storage, slice } = await setup();
+    await storage.keyed(items).put('a', 1);
+    await storage.backend.put('demo.items', 'broken', '숫자 아님');
+    const payload = await slice.export();
+    const data = payload.data as Record<string, { entries: [string, unknown][] }>;
+    expect(data['demo.items']!.entries).toEqual([['a', 1]]);
   });
 
   it('뒤 slice가 틀리면 앞 slice도 복원하지 않는다', async () => {
@@ -105,5 +151,40 @@ describe('복원 중 형식 오류', () => {
     ]!.entries = [['', '숫자 아님']];
     await expect(restoreBackup([slice, otherSlice], backup)).rejects.toBeInstanceOf(BackupError);
     expect(await storage.single(owned).get()).toEqual({ ids: ['current'] });
+  });
+});
+
+describe('복원 원자성(저장소 전체)', () => {
+  it('뒤 slice가 교체 중 실패하면 앞 slice까지 가져오기 전 상태로 되돌린다', async () => {
+    const { storage, slice } = await setup();
+    await storage.single(owned).set({ ids: ['before'] });
+    await storage.keyed(items).put('k', 1);
+    const backup = await collectBackup([slice]);
+    (backup.payloads.get('demo')!.data as Record<string, { entries: [string, unknown][] }>)[
+      'demo'
+    ]!.entries = [['', { ids: ['from-backup'] }]];
+
+    // validate는 통과하지만 import(교체)에서 실패하는 slice(용량 초과 등을 흉내 냄)
+    const failing: BackupSlice = {
+      id: 'late',
+      title: '늦게 실패',
+      version: 1,
+      export: async () => ({ version: 1, data: null }),
+      import: async () => {
+        throw new Error('QuotaExceededError');
+      },
+    };
+    backup.manifest.slices.push({ id: 'late', title: '늦게 실패', version: 1, mediaCount: 0 });
+    backup.payloads.set('late', { version: 1, data: null });
+
+    await expect(restoreBackup([slice, failing], backup, { storage })).rejects.toThrow(
+      '되돌렸습니다',
+    );
+    expect(await storage.single(owned).get()).toEqual({ ids: ['before'] });
+    expect(await storage.keyed(items).get('k')).toBe(1);
+
+    // storage를 주지 않으면 앞 slice는 바뀐 채 남는다(기존 동작)
+    await expect(restoreBackup([slice, failing], backup)).rejects.toThrow('QuotaExceeded');
+    expect(await storage.single(owned).get()).toEqual({ ids: ['from-backup'] });
   });
 });

@@ -9,6 +9,7 @@ import {
 import { buildFactorCatalog } from '@uma/domain/factors';
 import {
   addIndividualFromIntent,
+  attachReceiptComposite,
   clearDraft,
   entriesFromInput,
   factorsBackupSlice,
@@ -86,6 +87,34 @@ describe('개체 저장·삭제와 사진 참조', () => {
     await clearDraft(deps);
     expect(await media.info(a.id)).toBeUndefined();
     expect((await deps.draft.get()).individual).toBeNull();
+  });
+
+  it('영수증 합성본은 보낸 개체의 임시 입력에만 붙인다', async () => {
+    const { media, deps } = await setup();
+    const a = await media.put(png('a'), { owner: 'test:tmp' });
+    const comp = await media.put(png('comp'), { owner: 'receipts:w1' });
+    const sent = newIndividual(deps, { images: [a.id] });
+    await saveDraft(deps, sent, { receipts: true });
+    // 같은 개체를 다시 임시 저장해도 표시는 남는다
+    await saveDraft(deps, { ...sent, memo: '메모' });
+    expect(await attachReceiptComposite(deps, comp.id, 1)).toBe('attached');
+    const draft = (await deps.draft.get()).individual!;
+    expect(draft.composite).toEqual({ mediaId: comp.id, sourceCount: 1 });
+    expect((await media.info(comp.id))?.owners.sort()).toEqual(['factors:draft', 'receipts:w1']);
+    expect(await attachReceiptComposite(deps, comp.id)).toBe('same');
+    expect(await attachReceiptComposite(deps, 'nope')).toBe('missing');
+  });
+
+  it('보낸 뒤 다른 개체를 임시 저장했으면 합성본을 붙이지 않는다', async () => {
+    const { media, deps } = await setup();
+    const comp = await media.put(png('comp'), { owner: 'receipts:w1' });
+    await saveDraft(deps, newIndividual(deps, { name: 'A' }), { receipts: true });
+    const other = newIndividual(deps, { name: 'B' });
+    await saveDraft(deps, other);
+    expect((await deps.draft.get()).receiptsFor).toBeUndefined();
+    expect(await attachReceiptComposite(deps, comp.id)).toBe('mismatch');
+    expect((await deps.draft.get()).individual!.composite).toBeNull();
+    expect((await media.info(comp.id))?.owners).toEqual(['receipts:w1']);
   });
 
   it('정리: 레코드 없는 인자 평가 참조만 놓는다', async () => {

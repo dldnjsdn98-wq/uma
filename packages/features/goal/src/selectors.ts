@@ -11,7 +11,8 @@ import { goalStore } from './store.ts';
 const state = persisted(goalStore);
 
 /**
- * 현재 목표 프로필(GOAL-03). 목표가 없거나 계산 중이면 null.
+ * 현재 목표 프로필(GOAL-03). 목표가 없거나 다른 목표로 바꾼 직후(새 목표 계산 중)면 null.
+ * 같은 목표를 다시 계산하는 동안은 이전 프로필을 준다(상태는 goalProfileStatus = 'loading').
  * 목표·조정·데이터가 바뀌면 다시 계산된다. 형식은 `@uma/schema/goal`의 GoalProfile(schemaVersion 1).
  */
 export const activeGoalProfile = computed<GoalProfile | null>(() => {

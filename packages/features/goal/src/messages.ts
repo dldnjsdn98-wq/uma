@@ -23,6 +23,8 @@ export const m = {
   loadFailed: '목표 데이터를 불러오지 못했어요',
   computeFailed: '목표를 계산하지 못했어요. 다시 시도하거나 목표를 수정하세요',
   retry: '다시 시도',
+  evicted: (name: string, max: number) =>
+    `목표는 ${max}개까지라 가장 오래 안 고친 '${name}'를 지웠어요`,
   saveFailed: '저장하지 못했어요',
   list: '목표 목록',
   header: {
@@ -74,6 +76,18 @@ export const m = {
     competition: '대회',
     track: '경기장',
     course: '코스',
+    race: '레이스',
+    raceHelp: '고르면 그 레이스의 코스와 계절을 채워요. 코스를 직접 바꾸면 고른 레이스는 풀려요',
+    raceSearch: '레이스 검색',
+    racePlaceholder: '레이스 이름',
+    raceEmpty: '찾는 레이스가 없어요',
+    raceInfo: (r: {
+      grade: string;
+      track: string;
+      ground: string;
+      distance: number;
+      offSchedule: boolean;
+    }) => `${r.grade} ${r.track} ${r.ground} ${r.distance}m${r.offSchedule ? ', 일정 밖' : ''}`,
     pace: '각질',
     valuator: '가치 기준',
     valuators: { auto: '수집값 우선', heuristic: '추정만' },
@@ -292,6 +306,8 @@ export const m = {
   },
   paces: { escape: '대도주', '1': '도주', '2': '선행', '3': '선입', '4': '추입' },
   grounds: { 1: '잔디', 2: '더트' } as Record<number, string>,
+  /** 코스 데이터 inout: 2 내, 3 외, 4 외→내 */
+  inout: { 2: ' 내', 3: ' 외', 4: ' 외→내' } as Record<number, string>,
   turns: { 1: '우회전', 2: '좌회전', 3: '직선', 4: '직선' } as Record<number, string>,
   seasons: { 1: '봄', 2: '여름', 3: '가을', 4: '겨울', 5: '봄' } as Record<number, string>,
   weathers: { 1: '맑음', 2: '흐림', 3: '비', 4: '눈' } as Record<number, string>,

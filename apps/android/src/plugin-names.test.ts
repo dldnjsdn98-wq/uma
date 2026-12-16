@@ -72,6 +72,17 @@ describe('서비스 상시 알림 동작', () => {
       if (a !== 'ACTION_START') expect(body, a).toMatch(new RegExp(`action == ${a}\\b`));
   });
 
+  it('라이브러리가 끌고 오는 네트워크 권한(INTERNET·ACCESS_NETWORK_STATE)을 병합에서 뺀다', () => {
+    const manifest = readFileSync(join(javaRoot, '../AndroidManifest.xml'), 'utf8');
+    expect(manifest).toContain('xmlns:tools="http://schemas.android.com/tools"');
+    for (const p of ['INTERNET', 'ACCESS_NETWORK_STATE'])
+      expect(manifest, p).toMatch(
+        new RegExp(`android:name="android\\.permission\\.${p}"\\s+tools:node="remove"`),
+      );
+    // 네트워크 권한을 직접 선언하지 않는다
+    expect(manifest).not.toMatch(/android\.permission\.INTERNET"\s*\/>/);
+  });
+
   it('Service 클래스는 모두 매니페스트에 exported=false로 선언돼 있다', () => {
     const manifest = readFileSync(join(javaRoot, '../AndroidManifest.xml'), 'utf8');
     const services = ['capture.ScreenCaptureService', 'overlay.OverlayKeepAliveService'];

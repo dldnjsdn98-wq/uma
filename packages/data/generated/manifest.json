@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "4041fa85d53d7d5ee4f26131342c3ff1b8954798e528f88bd017d160947fb448",
+  "contentHash": "f36f0ef24700cb0355c6eefa54d0bee3a35c7e518441d6da8277dd5bf9b18a46",
   "files": [
     {
       "path": "affinity.json",
@@ -22,8 +22,8 @@
     },
     {
       "path": "competitions.json",
-      "bytes": 33469,
-      "sha256": "296967f8ff403e688613edf2cce459e9d7930eb81400bb68f46b0e78936d0f16",
+      "bytes": 33500,
+      "sha256": "d0c1909b099d2a485e3a13fbb4937d95628c943d13f8d84e704126e7dba00a31",
       "items": 44
     },
     {
@@ -5098,8 +5098,8 @@
     },
     {
       "path": "future/banners.json",
-      "bytes": 64347,
-      "sha256": "2a0fa450fb185a3396bbc288a96360db2883907b67ea3384f301283eace339e1",
+      "bytes": 63291,
+      "sha256": "977d95273c61b0c881e85a781392ca5848c6627b825af92d9b207d4b4b61d472",
       "items": 96
     },
     {

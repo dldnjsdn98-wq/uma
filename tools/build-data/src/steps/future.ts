@@ -152,7 +152,8 @@ export function buildFuture(
     const supportIds = mapped.filter((c) => c.kind === 'support').map((c) => c.id);
     if (!cardIds.length && !supportIds.length) continue;
     extra.push({
-      id: `b-${ev.dates.krEstimated}-${crypto.createHash('sha1').update(ev.id).digest('hex').slice(0, 6)}`,
+      // 날짜 없는 id(격차 모델이 바뀌어 예상일이 움직여도 같은 픽업). 공지 id에서 만든다
+      id: `b-${crypto.createHash('sha1').update(ev.id).digest('hex').slice(0, 6)}`,
       name: mapped.map((c) => c.ko).join(', '),
       kind: cardIds.length && supportIds.length ? 'both' : supportIds.length ? 'support' : 'chara',
       dates: ev.dates,

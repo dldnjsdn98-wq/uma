@@ -9,7 +9,7 @@ import {
 } from '@uma/domain/goal';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import type { Course } from '@uma/schema/data';
-import type { GoalPace } from '@uma/schema/goal';
+import type { GoalPace, GoalProfile } from '@uma/schema/goal';
 import {
   Badge,
   Button,
@@ -68,12 +68,40 @@ export default function StaminaPage() {
   const form = form$.value.value;
   const profile = activeGoalProfile.value;
 
+  // 다시 시도는 기본 데이터와 코스를 모두 다시 읽는다(attempt가 코스 읽기를 다시 돌린다)
+  const [attempt, setAttempt] = useState(0);
   const load = () => {
     setError(false);
+    setAttempt((n) => n + 1);
     loadBase().then(setBase, () => setError(true));
   };
   useEffect(load, []);
+
+  /** 저장하고 성공 여부를 돌려준다(실패는 여기서 알린다) */
+  const save = (fn: (f: StaminaForm) => StaminaForm): Promise<boolean> =>
+    form$.update(fn).then(
+      () => true,
+      () => {
+        toast.error(m.saveFailed);
+        return false;
+      },
+    );
+
+  // 저장된 코스가 데이터에서 사라졌으면 기본 코스로 돌리고 알린다(열 때마다 오류가 나지 않게)
+  const known = base?.courses.items.some((c) => c.courseKey === form.courseKey) ?? true;
   useEffect(() => {
+    if (known || !base || !form$.loaded.value) return;
+    const fallback =
+      base.courses.items.find((c) => c.courseKey === DEFAULT_FORM.courseKey) ??
+      base.courses.items[0];
+    if (!fallback) return;
+    void save((f) => ({ ...f, courseKey: fallback.courseKey, competitionId: null })).then(
+      (ok) => ok && toast.show(m.courseMissing, { tone: 'warning' }),
+    );
+  }, [known, base]);
+
+  useEffect(() => {
+    if (!known) return;
     let live = true;
     loadCourse(form.courseKey).then(
       (c) => live && setCourse(c),
@@ -82,17 +110,26 @@ export default function StaminaPage() {
     return () => {
       live = false;
     };
-  }, [form.courseKey]);
+  }, [form.courseKey, attempt, known]);
 
-  const save = (fn: (f: StaminaForm) => StaminaForm) =>
-    void form$.update(fn).catch(() => toast.error(m.saveFailed));
+  const fillFromGoal = async (p: GoalProfile) => {
+    let courseFilled = true;
+    const ok = await save((f) => {
+      const r = formFromGoal(f, p);
+      courseFilled = r.courseFilled;
+      return r.form;
+    });
+    if (!ok) return;
+    if (courseFilled) toast.success(m.filled);
+    else toast.show(m.filledNoCourse, { tone: 'warning' });
+  };
 
   // 목표에서 열렸으면(intent) 목표 값을 한 번 채운다
   useSignalEffect(() => {
     const p = activeGoalProfile.value;
     if (!pendingGoalFill.value || !p || !form$.loaded.value) return;
     pendingGoalFill.value = false;
-    save((f) => formFromGoal(f, p));
+    void fillFromGoal(p);
   });
 
   const result = useMemo(
@@ -121,16 +158,13 @@ export default function StaminaPage() {
             {profile && (
               <Button
                 icon="target"
-                onClick={() => {
-                  save((f) => formFromGoal(f, profile));
-                  toast.success(m.filled);
-                }}
+                onClick={() => void fillFromGoal(profile)}
                 title={m.fromGoalHelp}
               >
                 {m.fromGoal}
               </Button>
             )}
-            <Button variant="ghost" onClick={() => save(() => structuredClone(DEFAULT_FORM))}>
+            <Button variant="ghost" onClick={() => void save(() => structuredClone(DEFAULT_FORM))}>
               {m.reset}
             </Button>
           </>

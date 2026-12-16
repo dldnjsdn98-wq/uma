@@ -31,7 +31,7 @@ import {
   resolveBundlePath,
 } from './bundle-path.ts';
 import { CONFIG_FILE, loadConfig, saveConfig, type DesktopConfig } from './config.ts';
-import { checkDataTarget, DATA_MARKER, resolveDataDir } from './locations.ts';
+import { checkDataTarget, DATA_MARKER, startupDataDir } from './locations.ts';
 import { fileTypeOf } from './file-types.ts';
 import { createLogger, describeError } from './log.ts';
 import { registerScreenshotWatchIpc } from './screenshot-watch.ts';
@@ -61,8 +61,20 @@ const devBaseDir = !app.isPackaged ? process.env['UMA_DEV_BASE_DIR'] || '' : '';
 const baseDir =
   devBaseDir || join(app.getPath('appData'), app.isPackaged ? 'uma-gongbang' : 'uma-gongbang-dev');
 const configFile = join(baseDir, CONFIG_FILE);
+
+// 단일 인스턴스 잠금을 데이터 폴더를 정하기 **전에**, 늘 기본 폴더 기준으로 얻는다.
+// (잠금은 그때의 userData에 생긴다. 데이터 폴더 기준이면 폴더를 옮긴 앱과 옮기기 전 앱이 동시에 뜰 수 있고,
+//  두 번째 실행이 열려 있는 프로필을 복사해 버린다.) 잠금을 얻은 첫 인스턴스만 데이터 폴더를 옮긴다.
+try {
+  mkdirSync(baseDir, { recursive: true });
+} catch {
+  // 만들 수 없으면 아래 잠금이 실패해 앱이 꺼진다.
+}
+app.setPath('userData', baseDir);
+const primary = app.requestSingleInstanceLock();
+
 let config: DesktopConfig = loadConfig(configFile);
-const resolved = resolveDataDir(baseDir, config);
+const resolved = startupDataDir(baseDir, config, primary);
 config = resolved.config;
 const dataDir = resolved.dataDir;
 const logsDir = join(dataDir, 'logs');
@@ -70,15 +82,17 @@ app.setPath('userData', dataDir);
 app.setPath('crashDumps', join(logsDir, 'crashes'));
 
 const log = createLogger(logsDir);
-if (resolved.changed) saveConfig(configFile, config);
-if (resolved.moved)
-  log.write('info', `데이터 폴더 이동: ${resolved.moved.from} → ${resolved.moved.to}`);
-if (resolved.error) log.write('error', resolved.error);
-try {
-  mkdirSync(dataDir, { recursive: true });
-  writeFile(join(dataDir, DATA_MARKER), '', () => {});
-} catch (e) {
-  log.write('error', `데이터 폴더 준비 실패: ${describeError(e)}`);
+if (primary) {
+  if (resolved.changed) saveConfig(configFile, config);
+  if (resolved.moved)
+    log.write('info', `데이터 폴더 이동: ${resolved.moved.from} → ${resolved.moved.to}`);
+  if (resolved.error) log.write('error', resolved.error);
+  try {
+    mkdirSync(dataDir, { recursive: true });
+    writeFile(join(dataDir, DATA_MARKER), '', () => {});
+  } catch (e) {
+    log.write('error', `데이터 폴더 준비 실패: ${describeError(e)}`);
+  }
 }
 
 // ── 충돌 기록(로컬만, 업로드하지 않음) ────────────────────────────────────
@@ -223,6 +237,17 @@ function handleDisplayMedia(): void {
 // ── 창 ──────────────────────────────────────────────────────────────────────
 const isAppUrl = (url: string) => isSameOrigin(url, appOrigin);
 
+/** 메인 창. 오버레이·라이선스 창과 구분한다(창 목록의 첫 창이 오버레이일 수 있다). */
+let mainWindow: BrowserWindow | null = null;
+
+/** 메인 창을 앞으로(없으면 새로). 두 번째 실행·macOS 독 클릭 */
+function showMainWindow(): void {
+  const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : createWindow();
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
@@ -248,6 +273,12 @@ function createWindow(): BrowserWindow {
   });
 
   win.once('ready-to-show', () => win.show());
+  mainWindow = win;
+  // 메인 창을 닫으면 오버레이도 닫는다. 클릭 통과 오버레이만 남으면 닫을 방법도, 앱으로 돌아갈 방법도 없다.
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null;
+    overlay.close();
+  });
 
   win.webContents.setWindowOpenHandler(({ url }) => {
     // 앱에 들어 있는 텍스트 문서(글꼴 라이선스 등)는 앱 안 새 창으로 보여 준다(preload 없음).
@@ -505,15 +536,12 @@ function registerIpc(): void {
 }
 
 // ── 시작 ────────────────────────────────────────────────────────────────────
-if (!app.requestSingleInstanceLock()) {
+// 잠금은 위(데이터 폴더를 정하기 전)에서 얻었다. 두 번째 실행은 첫 창을 앞으로 가져오게 하고 끈다.
+if (!primary) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    const [win] = BrowserWindow.getAllWindows();
-    if (win) {
-      if (win.isMinimized()) win.restore();
-      win.focus();
-    }
+    if (app.isReady()) showMainWindow();
   });
 
   // 앱 안 새 창(라이선스)이 열려 있어도 다른 웹 내용은 막는다.
@@ -528,7 +556,7 @@ if (!app.requestSingleInstanceLock()) {
     createWindow();
     updates.start();
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+      if (!mainWindow || mainWindow.isDestroyed()) createWindow();
     });
   });
 

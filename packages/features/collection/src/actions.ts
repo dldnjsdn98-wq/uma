@@ -3,6 +3,7 @@ import type { LimitBreak } from '@uma/schema';
 import { getStorage } from '@uma/runtime';
 import {
   applyOwnershipDiff,
+  sanitizeOwnershipDiff,
   setCardsOwned,
   setSupportOwned,
   SSR,
@@ -35,8 +36,9 @@ export async function applyOwnership(
   diff: OwnershipDiff,
 ): Promise<{ added: number; changed: number }> {
   const { catalog } = await loadCollectionData();
+  const clean = sanitizeOwnershipDiff(diff);
   return mutate((s) => {
-    const r = applyOwnershipDiff(s, diff, {
+    const r = applyOwnershipDiff(s, clean, {
       isCard: (id) => !!catalog.card(id),
       isSsr: (id) => catalog.support(id)?.rarity === SSR,
     });

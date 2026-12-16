@@ -17,7 +17,7 @@ import {
   popcount,
   SIBLING_OF,
   prepare,
-  searchPrepared,
+  searchPreparedSteps,
   type Alternative,
   type Prepared,
   type SearchInput,
@@ -126,7 +126,7 @@ export function* preciseSearch(
   const p = r.prepared;
   const limit = input.limits?.alternatives ?? DEFAULT_LIMITS.alternatives;
   // 빠른 결과(초기 해). 이후 더 나쁜 결과로 바꾸지 않는다
-  const seed = searchPrepared({ ...input, shouldStop: halted }, p);
+  const seed = yield* searchPreparedSteps({ ...input, shouldStop: halted }, p);
   alternatives = seed.alternatives;
   if (!alternatives.length) record(seed.error);
   else {
@@ -145,17 +145,18 @@ export function* preciseSearch(
   const locks = { ...p.fixedDesign, ...rental?.locks };
   const parentMask = groups.reduce((m, g, i) => m | (g.parentFixed ? 1 << i : 0), 0);
   const slotMask = (e: TopEntry, i: number) => p.mask(e) & (i <= 2 ? fullMask : ~parentMask);
-  /** 칸 가점의 문맥(주자 + 조부모 칸이면 그 부모) */
-  const contextOf = (parent: TopEntry | undefined, i: number) => {
+  /** 칸 가점의 문맥: 주자, 그 칸의 후보, 조부모 칸이면 그 부모(빔과 같게 3인 상성을 볼 수 있도록) */
+  const contextOf = (e: TopEntry, parent: TopEntry | undefined, i: number) => {
     const t: (TopEntry | null)[] = [main];
     if (parent && i >= 3) t[PARENT_OF[i]!] = parent;
+    t[i] = e;
     return t;
   };
   const bonus = (e: TopEntry, i: number, parent?: TopEntry) =>
-    obj ? obj.slotBonus(e, i, contextOf(parent, i)) : 0;
+    obj ? obj.slotBonus(e, i, contextOf(e, parent, i)) : 0;
   /** 상한용 가점(실제 평가보다 작지 않게) */
   const optimistic = (e: TopEntry, i: number, parent?: TopEntry) =>
-    obj ? (obj.slotBound ?? obj.slotBonus)(e, i, contextOf(parent, i)) : 0;
+    obj ? (obj.slotBound ?? obj.slotBonus)(e, i, contextOf(e, parent, i)) : 0;
   const domains: TopEntry[][] = [];
   for (let i = 1; i <= 6; i++)
     domains[i] = pool.filter(
@@ -290,7 +291,7 @@ export function* preciseSearch(
       validated++;
       const exactSlots: Record<number, string> = {};
       for (let i = 1; i <= 6; i++) if (nodes[i]) exactSlots[i] = nodes[i]!.key;
-      const out = searchPrepared(
+      const out = yield* searchPreparedSteps(
         {
           ...input,
           exactSlots,

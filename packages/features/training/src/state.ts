@@ -221,6 +221,7 @@ export async function initTraining(): Promise<void> {
   void loadMyEvents();
   // 백업 복원 등으로 바뀌면 다시 읽는다
   myStore().subscribe(() => void loadMyEvents());
+  sessions().subscribe(() => void reloadFromStore());
   await loadRecords();
   if (!settings.loaded.value) await settings.reload();
   const id = settings.value.value.activeId;
@@ -272,6 +273,36 @@ function schedulePersist(): void {
   }, 1500);
 }
 
+/** 이 창이 쓴 기록(id@updatedAt): 저장소 알림이 내 저장인지 바깥(백업 복원 등) 변경인지 가린다 */
+const ownWrites = new Set<string>();
+
+/**
+ * 저장소가 바깥에서 바뀌었을 때(백업 복원 등, 리뷰 15): 목록을 다시 읽고, 지금 세션이 바뀌었으면 예약된 저장을 취소하고
+ * 저장소 값으로 바꾼다(그대로 두면 다음 저장이 복원 결과를 덮었다). 지금 세션이 없어졌으면 닫는다
+ */
+export async function reloadFromStore(): Promise<void> {
+  await loadRecords();
+  const id = activeId.value;
+  if (!id) return;
+  const rec = await sessions()
+    .get(id)
+    .catch(() => undefined);
+  if (rec && ownWrites.has(`${id}@${rec.updatedAt}`)) return;
+  if (persistTimer) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+  }
+  batch(() => {
+    if (!rec) {
+      activeId.value = null;
+      activeLog.value = [];
+      return;
+    }
+    activeCreatedAt = rec.createdAt;
+    activeLog.value = compactLog(rec.log);
+  });
+}
+
 export async function persistNow(): Promise<void> {
   if (persistTimer) {
     clearTimeout(persistTimer);
@@ -286,6 +317,7 @@ export async function persistNow(): Promise<void> {
     log: activeLog.value,
     summary: summarize(state.value),
   };
+  ownWrites.add(`${id}@${rec.updatedAt}`);
   try {
     await sessions().put(id, rec);
     records.value = [rec, ...records.value.filter((r) => r.id !== id)];
