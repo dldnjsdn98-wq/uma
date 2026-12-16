@@ -288,6 +288,28 @@ describe('실시간 연결', () => {
   });
 });
 
+describe('training.setPaused(UI 점검 #10 [다시 시작])', () => {
+  it('기존 일시 정지 상태(paused)를 그대로 쓰고, 인식 중이 아니면 아무 일도 하지 않는다', async () => {
+    const setPaused = feature.intents!['training.setPaused']!;
+    await setPaused({ paused: true } as never);
+    expect(S.paused.value).toBe(false);
+    await S.startLive({
+      kind: 'screen',
+      label: '화면',
+      frames: async function* () {},
+      stop: () => {},
+    } as never);
+    S.pauseLive(true);
+    expect(S.paused.value).toBe(true);
+    await setPaused({ paused: false } as never);
+    expect(S.paused.value).toBe(false);
+    await setPaused({ paused: true } as never);
+    expect(S.paused.value).toBe(true);
+    S.stopLive();
+    expect(S.paused.value).toBe(false);
+  });
+});
+
 describe('새 육성 자동 감지(실기기 APK 108·109)', () => {
   const hudEvent = (key: string, dateText: string, stats: number[], turnsLeft: number) => ({
     type: 'training-hud',

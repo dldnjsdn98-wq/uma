@@ -4,6 +4,8 @@ import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 
+export { resolveAppVersion } from './app-version.ts';
+
 /**
  * T01 산출물(데이터 JSON·이미지·ORB 템플릿)을 앱이 정적 파일로 내보내는 Vite 플러그인.
  *  - 개발 서버: 아래 경로를 그대로 서빙

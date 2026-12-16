@@ -455,3 +455,7 @@ export function recordDate(createdAt: string): string {
   const t = Date.parse(createdAt);
   return Number.isFinite(t) ? kstDate(t) : createdAt.slice(0, 10);
 }
+
+/** 숫자 표시: 천 단위 쉼표(1,320), 없으면 —(UI 점검 #26) */
+export const fmtNum = (v: number | null | undefined): string =>
+  v == null ? '—' : v.toLocaleString('ko-KR');

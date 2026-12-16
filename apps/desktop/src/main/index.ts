@@ -195,7 +195,7 @@ const overlay = createOverlayService({
         sandbox: true,
         spellcheck: false,
         additionalArguments: [
-          `${BRIDGE_ARG.version}${app.getVersion()}`,
+          `${BRIDGE_ARG.version}${__APP_VERSION__}`,
           `${BRIDGE_ARG.packaged}${app.isPackaged ? '1' : '0'}`,
         ],
       },
@@ -266,7 +266,7 @@ function createWindow(): BrowserWindow {
       sandbox: true,
       spellcheck: false,
       additionalArguments: [
-        `${BRIDGE_ARG.version}${app.getVersion()}`,
+        `${BRIDGE_ARG.version}${__APP_VERSION__}`,
         `${BRIDGE_ARG.packaged}${app.isPackaged ? '1' : '0'}`,
       ],
     },

@@ -9,6 +9,7 @@ export const m = {
   disconnect: '연결 끊기',
   pause: '일시 정지',
   resume: '다시 시작',
+  openApp: '앱 열기',
   end: '육성 끝내기',
   overlay: '오버레이',
   overlayOpen: '오버레이 열기',
@@ -79,7 +80,8 @@ export const m = {
     budget: '구입장으로 보내기',
     plan: '추천 받기',
     planTitle: '추천 구입',
-    planPoints: (cost: number, left: number) => `${cost} Pt 사용, ${left} Pt 남음`,
+    planPoints: (cost: number, left: number) =>
+      `${cost.toLocaleString('ko-KR')} Pt 사용, ${left.toLocaleString('ko-KR')} Pt 남음`,
     planBalance: '균형 미달',
     planError: '추천을 만들지 못했어요',
     budgetDone: (n: number) => `${n}개를 구입장으로 보냈어요`,
