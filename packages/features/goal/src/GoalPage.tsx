@@ -315,6 +315,7 @@ function ProfileView({
         length={profile.course.distance}
         format={(x) => `${x}m`}
         segments={rail.segments}
+        slopes={rail.slopes}
         markers={rail.markers}
         ranges={
           selRow
