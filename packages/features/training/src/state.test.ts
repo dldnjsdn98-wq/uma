@@ -383,3 +383,31 @@ describe('[이 이벤트 저장] 요청(TRN-10)', () => {
     S.myEvents.value = [];
   });
 });
+
+describe('저장소가 바깥에서 바뀔 때(백업 복원, 리뷰 15)', () => {
+  it('내 저장은 그대로, 바깥 변경은 다시 읽고 예약 저장이 덮지 않는다', async () => {
+    const { keyedStore } = await import('@uma/runtime');
+    const { sessionsStore } = await import('./store.ts');
+    await S.startSession({ trainee: '100101' });
+    const id = S.activeId.value!;
+    S.append({ kind: 'hint', text: '외장 탱크의 힌트 Lv이 올랐다!' }, 'c1:hint:r1');
+    await S.persistNow();
+    await S.reloadFromStore();
+    expect(S.activeLog.value.some((e) => e.key === 'c1:hint:r1')).toBe(true);
+    // 복원: 같은 id에 다른 기록
+    const restored = { ...(await keyedStore(sessionsStore).get(id))! };
+    restored.updatedAt = '2000-01-01T00:00:00.000Z';
+    restored.log = restored.log.filter((e) => e.key !== 'c1:hint:r1');
+    await keyedStore(sessionsStore).put(id, restored);
+    S.append({ kind: 'hint', text: '외장 탱크의 힌트 Lv이 올랐다!' }, 'c1:hint:r2'); // 저장 예약
+    await S.reloadFromStore();
+    expect(S.activeLog.value.map((e) => e.key)).not.toContain('c1:hint:r1');
+    expect(S.activeLog.value.map((e) => e.key)).not.toContain('c1:hint:r2');
+    await new Promise((r) => setTimeout(r, 1700));
+    expect((await keyedStore(sessionsStore).get(id))!.updatedAt).toBe('2000-01-01T00:00:00.000Z');
+    // 지금 세션이 복원본에 없으면 닫는다
+    await keyedStore(sessionsStore).delete(id);
+    await S.reloadFromStore();
+    expect(S.activeId.value).toBeNull();
+  }, 10_000);
+});

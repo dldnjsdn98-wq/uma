@@ -10,7 +10,7 @@ import type {
   TrainingEventsFile,
   TrainingEventTitle,
 } from '@uma/schema/data';
-import { fixGradeSymbol, hangulKey, similarity, textKey } from './text.ts';
+import { gradeSymbolCandidates, hangulKey, similarity, textKey } from './text.ts';
 
 /** 이벤트 소유자: 서포트(덱 칸 번호와 id), 육성마, 공통 */
 export type EventOwner =
@@ -168,22 +168,33 @@ export function buildSkillDictionary(skills: readonly SkillEntry[]): SkillDictio
   const symKey = (s: string) =>
     textKey(s.replace(/◎/g, ' qqd ').replace(/[○◯]/g, ' qqo ').replace(/[×✕]/g, ' qqx '));
   const entries = skills.map((s) => ({ s, key: symKey(s.name) })).filter((e) => e.key);
+  // 이름이 같은 스킬(고유 계승·진화 등)은 구입할 수 있는(비용 있는) 쪽을 먼저(리뷰 7: 힌트가 고유 id로 기록돼 필요 Pt가 비었다)
   const exact = new Map<string, SkillEntry>();
-  for (const e of entries) if (!exact.has(e.key)) exact.set(e.key, e.s);
+  for (const e of entries) {
+    const cur = exact.get(e.key);
+    if (!cur || (cur.cost == null && e.s.cost != null)) exact.set(e.key, e.s);
+  }
   const ids = new Map(skills.map((s) => [s.id, s]));
   return {
     byId: (id) => ids.get(id),
     match(raw) {
-      const key = symKey(fixGradeSymbol(raw));
-      if (key.length < 2) return null;
-      const hit = exact.get(key);
-      if (hit) return { skill: hit, score: 1, ambiguous: false };
+      // 원문 정확 일치 → 끝 기호 보정본 정확 일치 → 비슷함(두 키 중 큰 값)
+      const keys = gradeSymbolCandidates(raw)
+        .map(symKey)
+        .filter((k) => k.length >= 2);
+      if (!keys.length) return null;
+      for (const k of keys) {
+        const hit = exact.get(k);
+        if (hit) return { skill: hit, score: 1, ambiguous: false };
+      }
       let best: { skill: SkillEntry; score: number; ambiguous: boolean } | null = null;
       for (const e of entries) {
-        const score = similarity(key, e.key);
+        const score = Math.max(...keys.map((k) => similarity(k, e.key)));
         if (score < SKILL_MATCH_MIN) continue;
         if (!best || score > best.score) best = { skill: e.s, score, ambiguous: false };
         else if (score === best.score && e.s.name !== best.skill.name) best.ambiguous = true;
+        else if (score === best.score && best.skill.cost == null && e.s.cost != null)
+          best.skill = e.s;
       }
       return best;
     },

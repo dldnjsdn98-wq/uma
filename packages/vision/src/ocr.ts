@@ -101,6 +101,10 @@ export function createTesseractOcr(o: TesseractOcrOptions): OcrEngine {
     worker: Promise<TesseractWorkerLike>;
     psm: PageSegMode | null;
     queue: Promise<unknown>;
+    /** 종료됨(다른 호출자의 취소·dispose) */
+    dead: boolean;
+    /** 진행·대기 중인 요청의 reject: 슬롯을 종료하면 모두 끝낸다(종료한 워커는 응답하지 않는다) */
+    waiters: Set<(e: Error) => void>;
   }
   const slots = new Map<OcrLang, Slot>();
   const defaultPsm = o.defaultPsm ?? 11;
@@ -109,7 +113,7 @@ export function createTesseractOcr(o: TesseractOcrOptions): OcrEngine {
     let s = slots.get(lang);
     if (!s) {
       const worker = o.createWorker(lang, 1, { ...o.workerOptions });
-      s = { worker, psm: null, queue: Promise.resolve() };
+      s = { worker, psm: null, queue: Promise.resolve(), dead: false, waiters: new Set() };
       // 생성 실패는 다음 요청에서 다시 시도
       worker.catch(() => slots.delete(lang));
       slots.set(lang, s);
@@ -119,6 +123,9 @@ export function createTesseractOcr(o: TesseractOcrOptions): OcrEngine {
 
   const kill = (lang: OcrLang, s: Slot) => {
     if (slots.get(lang) === s) slots.delete(lang);
+    s.dead = true;
+    for (const fail of [...s.waiters]) fail(new OcrResetError());
+    s.waiters.clear();
     void s.worker.then((w) => w.terminate()).catch(() => undefined);
   };
 
@@ -131,6 +138,7 @@ export function createTesseractOcr(o: TesseractOcrOptions): OcrEngine {
       const s = slotFor(lang);
       const job = s.queue.then(async () => {
         if (signal?.aborted) throw new AbortError();
+        if (s.dead) throw new OcrResetError();
         const w = await s.worker;
         if (s.psm !== psm) {
           await w.setParameters({
@@ -153,22 +161,48 @@ export function createTesseractOcr(o: TesseractOcrOptions): OcrEngine {
         return toResult(data);
       });
       s.queue = job.catch(() => undefined);
-      if (!signal) return job;
       return new Promise<OcrResult>((resolve, reject) => {
-        const onAbort = () => {
-          kill(lang, s);
-          reject(new AbortError());
+        const fail = (e: Error) => reject(e);
+        s.waiters.add(fail);
+        const done = () => {
+          s.waiters.delete(fail);
+          signal?.removeEventListener('abort', onAbort);
         };
-        signal.addEventListener('abort', onAbort, { once: true });
-        job.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+        // 이 호출자가 취소하면 AbortError, 같은 슬롯의 다른 요청은 kill이 OcrResetError로 끝낸다
+        const onAbort = () => {
+          done();
+          reject(new AbortError());
+          kill(lang, s);
+        };
+        signal?.addEventListener('abort', onAbort, { once: true });
+        job.then(
+          (v) => {
+            done();
+            resolve(v);
+          },
+          (e: unknown) => {
+            done();
+            reject(e);
+          },
+        );
       });
     },
     async dispose() {
       const all = [...slots.entries()];
       slots.clear();
-      await Promise.all(all.map(([, s]) => s.worker.then((w) => w.terminate()).catch(() => 0)));
+      for (const [lang, s] of all) kill(lang, s);
+      await Promise.all(all.map(([, s]) => s.worker.then(() => 0).catch(() => 0)));
     },
   };
+}
+
+/** 같은 언어 인스턴스를 다른 호출자가 취소·종료해서 끝난 요청(다시 시도하면 새 인스턴스로 읽는다) */
+export class OcrResetError extends Error {
+  override name = 'OcrResetError';
+  readonly code = 'ocr-reset';
+  constructor() {
+    super('OCR 인스턴스가 다시 시작되었습니다');
+  }
 }
 
 export function toResult(page: TesseractPage): OcrResult {

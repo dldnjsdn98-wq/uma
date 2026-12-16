@@ -43,6 +43,10 @@ test.describe('인자작 덱', () => {
     await drawer.getByRole('searchbox', { name: '스킬 검색' }).fill('존재하지않는스킬');
     await expect(drawer.getByText('조건에 맞는 스킬이 없어요')).toBeVisible();
 
+    // ESC: 검색어가 있으면 먼저 지우고(드로어는 그대로), 한 번 더 누르면 드로어가 닫힌다
+    await page.keyboard.press('Escape');
+    await expect(drawer.getByRole('searchbox', { name: '스킬 검색' })).toHaveValue('');
+    await expect(drawer).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(drawer).toBeHidden();
   });

@@ -224,7 +224,7 @@ export async function exportBackup(
 export async function importBackup(
   slices: readonly BackupSlice[],
   file: Blob,
-  opts: { only?: readonly string[] } = {},
+  opts: Parameters<typeof restoreBackup>[2] = {},
 ): Promise<RestoreReport> {
   return restoreBackup(slices, await unpackBackup(file), opts);
 }

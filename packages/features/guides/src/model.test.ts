@@ -72,15 +72,17 @@ describe('현행 공략 2종(cm39)이 데이터로 보인다', () => {
 describe('목표·덱 요청(intent payload)', () => {
   const suzuka = items[0]!;
   const revision = items.find((i) => i.id === REVISION)!;
-  it('goal.setActive: 대회 + 각질 + 필수 스킬 id', () => {
+  it('goal.setActive: 대회 + 각질 + 필수 스킬 id + 주자 한정 공략의 주자', () => {
     expect(goalRequest(suzuka, '이름')).toEqual({
       race: { kind: 'competition', competitionId: 'cm39' },
       pace: 'escape',
       name: '이름',
       // 원래 필수 4개 + 원문 우선순위의 필수(앵글링×스키밍·훌륭한 진수성찬! 계승)
       required: ['201262', '200452', '210052', '201601', '900201', '910681'],
+      runnerCardId: '100202',
     });
     expect(goalRequest(revision, 'x').required).toEqual([]);
+    expect(goalRequest(revision, 'x')).not.toHaveProperty('runnerCardId');
   });
   it('id를 못 맞춘 스킬은 지정에서 뺀다', () => {
     const item: GuideItem = {

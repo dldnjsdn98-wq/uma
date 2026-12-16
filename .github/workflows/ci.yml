@@ -22,7 +22,7 @@ jobs:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -42,12 +42,15 @@ jobs:
         run: pnpm golden:check
       - name: Build (web + desktop)
         run: pnpm build
+      - name: Build (Chrome extension, T16)
+        run: pnpm build:extension
       - uses: actions/upload-artifact@v4
         with:
           name: build
           path: |
             apps/web/dist
             apps/desktop/out
+            apps/extension/release/*.zip
           retention-days: 7
 
   e2e:
@@ -57,7 +60,7 @@ jobs:
     needs: check
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22

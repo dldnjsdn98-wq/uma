@@ -32,10 +32,16 @@ export function toStaminaInput(form: StaminaForm, course: Course): StaminaInput 
 /**
  * 현재 목표로 채우기: 코스·대회·마장·각질·온존 모드, 스태미나·근성은 목표의 기준 스탯
  * (공략 목표 스탯 → 온존 컷 → 거리 프리셋). 다른 스탯·적성·회복 개수는 그대로 둔다.
+ * courseFilled = 목표 코스를 특정해 채웠는지(아니면 거리·마장은 이전 코스 그대로).
  */
-export function formFromGoal(form: StaminaForm, profile: GoalProfile): StaminaForm {
+export function formFromGoal(
+  form: StaminaForm,
+  profile: GoalProfile,
+): { form: StaminaForm; courseFilled: boolean } {
   const c = profile.race.condition;
-  return {
+  // 직접 입력 목표처럼 코스 데이터를 특정하지 못하면 코스는 그대로 두고 알린다
+  const courseFilled = profile.course.courseKey != null;
+  const next: StaminaForm = {
     ...form,
     courseKey: profile.course.courseKey ?? form.courseKey,
     competitionId: profile.race.competitionId,
@@ -48,6 +54,7 @@ export function formFromGoal(form: StaminaForm, profile: GoalProfile): StaminaFo
     },
     mode: profile.recovery.conserveMode ?? 'normal',
   };
+  return { form: next, courseFilled };
 }
 
 const clamp = (n: number) => Math.min(2500, Math.max(1, Math.round(n)));

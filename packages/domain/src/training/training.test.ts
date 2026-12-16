@@ -13,6 +13,7 @@ import {
   parseMood,
   HINT_REPEAT_MS,
   isNewRun,
+  gradeSymbolCandidates,
   cleanMyEvent,
   MY_EVENT_LIMITS,
   buildMyEventIndex,
@@ -638,9 +639,10 @@ describe('제목 대조 보정', () => {
 });
 
 describe('시기 추정', () => {
-  it('월을 잘못 읽으면 직전 턴 다음의 같은 전반·후반', () => {
+  it('월을 잘못 읽으면: 반기가 직전과 같으면 같은 턴, 다르면 바로 다음 턴(리뷰 10)', () => {
     expect(parseTrainingDate('주니어급 14월 후반', 21)!.turn).toBe(22);
-    expect(parseTrainingDate('주니어급 14월 후반', 22)!.turn).toBe(24);
+    // 11월 후반(턴 22) 뒤 같은 화면이 '14월 후반'으로 읽혀도 턴 22(예전: 24로 뜀)
+    expect(parseTrainingDate('주니어급 14월 후반', 22)!.turn).toBe(22);
     expect(parseTrainingDate('주니어급 14월 후반')).toBeNull();
     // 해가 바뀌면 추정하지 않는다
     expect(parseTrainingDate('주니어급 14월 전반', 24)).toBeNull();
@@ -1064,5 +1066,75 @@ describe('내 이벤트 기록 리뷰 반영(#126)', () => {
     expect(idx.match('같은 제목', { scenarioId: 'mujinto' })?.event.id).toBe('same');
     expect(idx.match('같은 제목', { scenarioId: 'larc' })?.event.id).toBe('other');
     expect(idx.match('같은 제목', { trainee: '100101' })?.event.id).toBe('trainee');
+  });
+});
+
+describe('리뷰 I2: 높게 잘못 읽은 스탯·턴 수정', () => {
+  it('파워 113이 1130으로 읽힘 → 턴 수정 113 → 다음 턴 HUD 120을 받는다', () => {
+    const s = replay(
+      [
+        hud('h1', '주니어급 7월 전반', [100, 100, 1130, 100, 100], { skillPt: 100 }),
+        E('m:fix', { kind: 'set-turn', turn: 13, stats: [null, null, 113, null, null] }),
+        hud('h2', '주니어급 7월 후반', [101, 101, 120, 101, 101], { skillPt: 110 }),
+      ],
+      ctx,
+    );
+    expect(s.turns.map((t) => t.stats[2])).toEqual([113, 120]);
+  });
+
+  it('고치지 않아도 같은 낮은 값이 두 번 연속이면 받아들인다', () => {
+    const s = replay(
+      [
+        hud('h1', '주니어급 7월 전반', [100, 100, 1130, 100, 100]),
+        hud('h2', '주니어급 7월 후반', [100, 100, 120, 100, 100]),
+        hud('h3', '주니어급 8월 전반', [100, 100, 121, 100, 100]),
+      ],
+      ctx,
+    );
+    expect(s.turns.map((t) => t.stats[2])).toEqual([1130, 1130, 121]);
+  });
+
+  it('한 칸만 고치면 그 칸만 굳고 나머지 칸·Pt는 이후 HUD를 받는다', () => {
+    const s = replay(
+      [
+        hud('h1', '주니어급 7월 전반', [100, 100, 100, 100, 100], { skillPt: 100 }),
+        E('m:fix', { kind: 'set-turn', turn: 13, stats: [150, null, null, null, null] }),
+        hud('h1b', '주니어급 7월 전반', [102, 103, 104, 105, 106], { skillPt: 130 }),
+      ],
+      ctx,
+    );
+    expect(s.turns[0]!.stats).toEqual([150, 103, 104, 105, 106]);
+    expect(s.turns[0]!.skillPt).toBe(130);
+  });
+
+  it('사용자 값은 상한 2000을 넘어도 남긴다', () => {
+    const s = replay(
+      [E('m:fix', { kind: 'set-turn', turn: 70, stats: [2100, null, null, null, null] })],
+      ctx,
+    );
+    expect(s.turns[0]!.stats[0]).toBe(2100);
+  });
+});
+
+describe('리뷰 7·8: 스킬 이름 사전', () => {
+  const dict = buildSkillDictionary([
+    { id: '110061', name: '슈팅 스타', cost: null },
+    { id: '200061', name: '슈팅 스타', cost: 200 },
+    { id: '201001', name: '트릭(앞)', cost: 110 },
+    { id: '201002', name: '트릭(뒤)', cost: 110 },
+    { id: '201003', name: '플랜 X', cost: 160 },
+    { id: '201004', name: '액셀X', cost: 160 },
+    { id: '200331', name: '코너 회복○', cost: 200 },
+  ]);
+  it('같은 이름이면 구입할 수 있는(비용 있는) 쪽', () => {
+    expect(dict.match('슈팅 스타')?.skill.id).toBe('200061');
+  });
+  it('끝 기호 보정이 실제 이름을 깨뜨리지 않는다(원문 정확 일치 먼저), 보정이 필요한 OCR은 그대로 고친다', () => {
+    expect(dict.match('트릭(앞)')?.skill.id).toBe('201001');
+    expect(dict.match('트릭(뒤)')?.skill.id).toBe('201002');
+    expect(dict.match('플랜 X')?.skill.id).toBe('201003');
+    expect(dict.match('액셀X')?.skill.id).toBe('201004');
+    expect(dict.match('코너 회복()')?.skill.id).toBe('200331');
+    expect(gradeSymbolCandidates('코너 회복0')).toEqual(['코너 회복0', '코너 회복○']);
   });
 });

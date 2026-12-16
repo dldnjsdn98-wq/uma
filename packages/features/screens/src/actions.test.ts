@@ -163,6 +163,27 @@ describe('screens actions', () => {
     expect((await b.media.list()).map((i) => i.id)).toEqual([keep.id]);
   });
 
+  it('복원 중 사진 하나가 실패하면 건수를 알리고 옛 보관함은 비우지 않는다', async () => {
+    const a = await setup();
+    await addScreens(a.deps, [png('1.png'), png('2.png')], 'file');
+    const payload = await screensBackupSlice(() => a.deps).export();
+    // 두 번째 사진을 이미지가 아닌 파일로 바꾼다(media.put이 거부)
+    payload.media![1] = {
+      path: payload.media![1]!.path,
+      blob: new Blob(['x'], { type: 'text/plain' }),
+    };
+
+    const b = await setup();
+    const { added: old } = await addScreens(b.deps, [png('old.png')], 'file');
+    const slice = screensBackupSlice(() => b.deps);
+    await slice.validate!(payload);
+    await expect(slice.import(payload)).rejects.toThrow('1장');
+    // 새것을 먼저 넣고 옛것을 정리하므로, 실패해도 보관함이 비지 않는다
+    const ids = (await b.deps.items.list()).map((e) => e.id);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(await b.media.get(old[0]!.value.mediaId)).toBeUndefined(); // 백업에 없는 옛 항목은 정리됨
+  });
+
   it('형식이 틀린 백업은 검증에서 거부한다', async () => {
     const { deps } = await setup();
     const slice = screensBackupSlice(() => deps);
