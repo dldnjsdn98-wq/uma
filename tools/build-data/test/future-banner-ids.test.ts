@@ -39,3 +39,11 @@ describe('픽업 id', () => {
     for (const p of perms) expect(idOf(p)).toEqual(want);
   });
 });
+
+describe('시트 문구 한국 서버 표기(UI 점검 #27)', () => {
+  it('듀랜달 → 뒤랑달(보여 주는 이름만)', async () => {
+    const { koName } = await import('../src/future/sheet');
+    expect(koName('「신캐 스토리 4화」 - 듀랜달')).toBe('「신캐 스토리 4화」 - 뒤랑달');
+    expect(koName('스틸 인 러브')).toBe('스틸 인 러브');
+  });
+});
