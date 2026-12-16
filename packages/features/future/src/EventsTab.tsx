@@ -1,5 +1,5 @@
 import { useSignal } from '@preact/signals';
-import { useMemo } from 'preact/hooks';
+import { useEffect, useMemo } from 'preact/hooks';
 import { intents, todayKst } from '@uma/runtime';
 import {
   FUTURE_EVENT_KINDS,
@@ -23,10 +23,10 @@ import {
   ThemeProvider,
   toast,
 } from '@uma/ui';
-import { EVENT_KIND_LABEL, m } from './messages.ts';
+import { EVENT_KIND_LABEL, fmtDate, m } from './messages.ts';
 import { ResourceBadges } from './rewards.tsx';
 import type { FutureOverride, FuturePlan } from './store.ts';
-import { loadCoursesIndex } from './data.ts';
+import { loadCoursesIndex, loadPickupNames, pickupNames } from './data.ts';
 import {
   PICKUP_EVENT_PREFIX,
   bannerEvents,
@@ -78,6 +78,10 @@ export function EventsTab({
   const today = todayKst.value;
   const month = useSignal(today.slice(0, 7));
 
+  const names = pickupNames.value;
+  useEffect(() => {
+    void loadPickupNames();
+  }, []);
   const rows = useMemo<Row[]>(() => {
     // 수입 항목 고치기·숨김을 보상에도 반영한다
     const edited = { income: incomeWithOverrides(data, overrides) };
@@ -85,7 +89,7 @@ export function EventsTab({
     const pulled = view.upcoming.filter((b) => view.plans[b.id]?.pull);
     // 계획 픽업(시트·한국 공지·사용자 추가)도 '픽업' 일정으로 보여 준다
     const byEvent = new Map(view.banners.map((b) => [`${PICKUP_EVENT_PREFIX}${b.id}`, b]));
-    const pickupRows: Row[] = bannerEvents(data, view.banners).map((e) => {
+    const pickupRows: Row[] = bannerEvents(data, view.banners, names).map((e) => {
       const b = byEvent.get(e.id)!;
       return {
         e,
@@ -115,7 +119,7 @@ export function EventsTab({
       ];
     });
     return [...pickupRows, ...eventRows];
-  }, [data, view, plan, today, overrides]);
+  }, [data, view, plan, today, overrides, names]);
 
   const counts = new Map<FutureEventKind, number>();
   for (const r of rows) counts.set(r.e.kind, (counts.get(r.e.kind) ?? 0) + 1);
@@ -181,11 +185,11 @@ export function EventsTab({
               {
                 key: 'date',
                 header: m.events.date,
-                width: '8rem',
+                width: '10rem',
                 sortValue: (r) => r.date,
                 cell: (r) => (
                   <span class="future-cell">
-                    {r.date}
+                    {fmtDate(r.date, today)}
                     {r.estimated && (
                       <Badge tone="warn" title={estimatedTip(r.e.dates)}>
                         {m.badge.estimated}
@@ -219,6 +223,8 @@ export function EventsTab({
                 key: 'reward',
                 header: m.events.reward,
                 width: '19rem',
+                // 폰: 이름 아래로(UI 점검 #05)
+                phone: { under: 'name' },
                 cell: (r) => <RewardCell r={r} />,
               },
             ]}
@@ -260,14 +266,14 @@ export function EventsTab({
           <dl class="future-dl">
             <dt>{m.events.date}</dt>
             <dd>
-              {sel.date}
-              {sel.end ? ` ~ ${sel.end}` : ''}
+              {fmtDate(sel.date, today)}
+              {sel.end ? ` ~ ${fmtDate(sel.end, today)}` : ''}
               {sel.estimated ? ` (${m.events.approx})` : ''}
             </dd>
             {sel.e.dates.jpDate && (
               <>
                 <dt>{m.events.jpDate}</dt>
-                <dd>{sel.e.dates.jpDate}</dd>
+                <dd>{fmtDate(sel.e.dates.jpDate, today)}</dd>
               </>
             )}
             {sel.e.nameJa && sel.e.nameJa !== sel.e.name && (
