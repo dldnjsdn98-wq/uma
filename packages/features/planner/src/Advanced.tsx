@@ -304,7 +304,9 @@ function RequiredCostumes({ ctx, skillId }: { ctx: PlannerCtx; skillId: string }
           owned={ctx.isOwned(c.id)}
         />
       ))}
-      <Badge tone={anyOwned ? 'ok' : 'warn'}>{anyOwned ? m.owned : m.rentalNeeded}</Badge>
+      <Badge tone={anyOwned ? 'ok' : 'warn'} icon={anyOwned ? 'check' : 'warning'}>
+        {anyOwned ? m.owned : m.rentalNeeded}
+      </Badge>
     </span>
   );
 }

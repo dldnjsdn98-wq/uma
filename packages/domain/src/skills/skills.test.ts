@@ -7,6 +7,7 @@ import {
   describeEffect,
   describeSkillGroups,
   families,
+  isEventOnly,
   guideNames,
   skillKind,
   sortSkills,
@@ -97,6 +98,25 @@ describe('skills index', () => {
     expect(idx.upper('200012')).toEqual(['200011', '200014']);
     expect(idx.lower('200012')).toEqual(['200013']);
     expect(idx.upper('200014')).toEqual([]);
+  });
+
+  it('이벤트 전용 스킬(효과가 모두 이벤트 보너스)', () => {
+    const ev = (types: number[]) => ({
+      groups: [
+        {
+          baseTime: 0,
+          cooldown: null,
+          precondition: '',
+          condition: '',
+          effects: types.map((type) => ({ type, value: 10000, target: null })),
+        },
+      ],
+    });
+    expect(isEventOnly(ev([501]))).toBe(true);
+    expect(isEventOnly(ev([502, 503]))).toBe(true);
+    expect(isEventOnly(ev([27, 501]))).toBe(false);
+    expect(isEventOnly({ groups: [] })).toBe(false);
+    expect(idx.byId('200011')!.eventOnly).toBe(false);
   });
 
   it('서포트 → 스킬, 해로운 효과', () => {
@@ -194,6 +214,27 @@ describe('rank', () => {
       '바',
     ]);
   });
+  it('목표 가치가 있으면 표시 플래그 다음에 가치 큰 순, 이벤트 전용은 적합이어도 뒤로', () => {
+    const list = [
+      r('가', 'ok', { value: 0.1 }),
+      r('나', 'ok', { value: 2 }),
+      r('다', 'dynamic', { value: 1 }),
+      r('라', 'ok'),
+      r('마', 'ok', { eventOnly: true }),
+      r('바', 'ok', { value: 0, bookmarked: true }),
+      r('사', 'ng', { value: 9 }),
+    ];
+    expect(sortSkills(list, 'recommended').map((x) => x.id)).toEqual([
+      '바',
+      '나',
+      '다',
+      '가',
+      '라',
+      '마',
+      '사',
+    ]);
+  });
+
   it('이름·등급·Pt 정렬', () => {
     const list = [r('나', 'ok', { rarity: 1, cost: null }), r('가', 'ok', { rarity: 2, cost: 50 })];
     expect(sortSkills(list, 'name').map((x) => x.id)).toEqual(['가', '나']);

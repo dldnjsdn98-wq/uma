@@ -10,20 +10,10 @@ import {
 } from '@uma/domain/guides';
 import { navigate, todayKst } from '@uma/runtime';
 import type { TrainingScenario } from '@uma/schema/data';
-import {
-  Badge,
-  Button,
-  EmptyState,
-  HelpIcon,
-  Icon,
-  IconButton,
-  PageHeader,
-  Select,
-  Skeleton,
-} from '@uma/ui';
+import { Badge, Button, EmptyState, HelpIcon, Icon, IconButton, Select, Skeleton } from '@uma/ui';
 import { includeUnreleased, krDates } from '@uma/feature-shell/selectors';
 import { loadScenarioData, type ScenarioData } from './data.ts';
-import { GuideTabs } from './GuideTabs.tsx';
+import { GuideTabs, GuidesHeader } from './GuideTabs.tsx';
 import { gimmickEdits } from './gimmick-actions.ts';
 import { GimmickEditor, type EditTarget } from './GimmickEditor.tsx';
 import { m } from './messages.ts';
@@ -53,7 +43,7 @@ export function ScenarioTab({ scenarioId }: { scenarioId: string | null }) {
   const { data, error, retry } = useScenarioData();
   const header = (
     <>
-      <PageHeader title={m.title} />
+      <GuidesHeader />
       <GuideTabs value="scenario" />
     </>
   );

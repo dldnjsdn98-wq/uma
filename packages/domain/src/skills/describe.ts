@@ -29,6 +29,9 @@ const EFFECT_TYPES: Record<number, readonly [string, number | null, string]> = {
   38: ['불리한 효과 무효', null, ''],
   41: ['다른 스킬 발동', null, ''],
   42: ['스킬 지속시간', 10000, '배'],
+  501: ['이벤트 Pt 보너스', null, ''],
+  502: ['이벤트 기초 능력 보너스', null, ''],
+  503: ['이벤트 컨디션 최상 확률', null, ''],
 };
 /** 부호를 붙이지 않는 배율·개수 효과 */
 const UNSIGNED = new Set([10, 37, 42]);

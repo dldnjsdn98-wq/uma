@@ -106,8 +106,8 @@ export async function runFullFlow(page: Page, env: FlowEnv): Promise<void> {
 
   // 6) 스킬 구입: 보유 Pt와 후보 → 추천 구입 목록
   await go('/skill-budget');
-  await page.getByRole('spinbutton', { name: '보유 Pt' }).fill('1200');
-  await page.getByRole('button', { name: '스킬 추가' }).click();
+  // 보유 Pt는 쉼표 표기 입력칸(text), 스킬 추가는 설정 아래 검색 칸(UI 점검 #26·스킬 추가 위치)
+  await page.getByRole('textbox', { name: '보유 Pt' }).fill('1,200');
   await page.getByRole('combobox', { name: '추가할 스킬' }).fill('코너 회복○');
   await page.getByRole('option', { name: '코너 회복○', exact: true }).click();
   // 목표(균형 규칙: 회복)로 고른 추천 구입 목록

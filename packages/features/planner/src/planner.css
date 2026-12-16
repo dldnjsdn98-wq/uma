@@ -116,3 +116,15 @@
   max-height: 50vh;
   overflow: auto;
 }
+/* 트리 배율(#05): 바깥 상자는 배율 적용 뒤 크기, 안쪽은 원래 크기로 그리고 줄인다 */
+.pln-zoom {
+  position: relative;
+}
+.pln-zoom__inner {
+  width: max-content;
+  transform-origin: 0 0;
+}
+/* 추천 안의 근거 한 줄은 다음 줄 전체 폭 */
+.pln-reason {
+  flex-basis: 100%;
+}

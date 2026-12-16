@@ -19,6 +19,10 @@ export interface RankedSkill {
   bookmarked: boolean;
   /** 대회 데이터의 각질별 추천 스킬 */
   guide: boolean;
+  /** 현재 목표의 스킬 가치(클수록 앞). 목표가 없거나 값이 없으면 생략 */
+  value?: number | null;
+  /** 이벤트 전용 스킬(레이스 효과 없음): 적합이어도 뒤로 */
+  eventOnly?: boolean;
 }
 
 const VERDICT_ORDER: Record<Verdict, number> = { ok: 0, dynamic: 1, ng: 2, banned: 3 };
@@ -27,7 +31,8 @@ const byName = (a: RankedSkill, b: RankedSkill) => a.name.localeCompare(b.name, 
 const mark = (s: RankedSkill) => (s.required ? 0 : s.bookmarked ? 1 : s.guide ? 2 : 3);
 
 /**
- * 추천순: 적합(정적 일치·확인 필요) → 필수 → 북마크 → 대회 추천 → 정적 일치 → 한국어 명칭 → 이름.
+ * 추천순: 적합(정적 일치·확인 필요) → 필수 → 북마크 → 대회 추천 → 레이스 스킬(이벤트 전용은 뒤)
+ * → 현재 목표의 가치(있을 때, 큰 것 먼저) → 정적 일치 → 한국어 명칭 → 이름.
  * 부적합은 뒤로(불일치 → 금지), 필수여도 부적합이면 앞으로 오지 않는다.
  */
 export function compareRecommended(a: RankedSkill, b: RankedSkill): number {
@@ -37,6 +42,11 @@ export function compareRecommended(a: RankedSkill, b: RankedSkill): number {
   if (sa) {
     const m = mark(a) - mark(b);
     if (m) return m;
+    const e = Number(!!a.eventOnly) - Number(!!b.eventOnly);
+    if (e) return e;
+    const av = a.value ?? null;
+    const bv = b.value ?? null;
+    if (av !== bv) return av == null ? 1 : bv == null ? -1 : bv - av;
   }
   return (
     VERDICT_ORDER[a.judgement.verdict] - VERDICT_ORDER[b.judgement.verdict] ||

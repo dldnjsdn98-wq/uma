@@ -1,17 +1,6 @@
 import { useSignal } from '@preact/signals';
 import type { Competition } from '@uma/schema/data';
-import { navigate } from '@uma/runtime';
-import {
-  Badge,
-  Button,
-  Collapsible,
-  Field,
-  HelpIcon,
-  Input,
-  Segmented,
-  Select,
-  Switch,
-} from '@uma/ui';
+import { Badge, Collapsible, Field, HelpIcon, Input, Segmented, Select, Switch } from '@uma/ui';
 import { m } from './messages.ts';
 import { competitionStart, isEnded, sortedCompetitions, type ActiveRace } from './model.ts';
 import { customRaceSchema, type CustomRace, type SkillPrefs } from './store.ts';
@@ -122,21 +111,15 @@ function RaceBadges({ race, today }: { race: ActiveRace; today: string }) {
   );
 }
 
-/** 현재 목표(T06)가 있으면: 목표의 대회·각질로 판정하고, 바꾸기는 목표 화면에서 */
+/**
+ * 현재 목표(T06)가 있으면 목표의 대회·각질로 판정한다. 목표 이름·각질과 바꾸기는 상단 목표 칩에 있으므로
+ * 여기는 판정에 쓰는 코스 조건과 금지 배지만 보인다(UIUX #15: 중복 줄 정리).
+ */
 function GoalRace({ race, today }: { race: ActiveRace; today: string }) {
   return (
-    <div class="skills-row skills-row--spread">
-      <div class="skills-row" data-testid="race-summary">
-        <Badge tone="accent" icon="target">
-          {race.goal!.name}
-        </Badge>
-        <span>{raceSummary(race)}</span>
-        <span>{m.paces[race.pace]}</span>
-        <RaceBadges race={race} today={today} />
-      </div>
-      <Button variant="ghost" size="sm" icon="target" onClick={() => navigate('/goal')}>
-        {m.race.changeGoal}
-      </Button>
+    <div class="skills-row" data-testid="race-summary">
+      <span>{raceSummary(race)}</span>
+      <RaceBadges race={race} today={today} />
     </div>
   );
 }

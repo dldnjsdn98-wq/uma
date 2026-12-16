@@ -160,8 +160,14 @@ export function RecommendDialog({ ctx, index, request, onClose }: Props) {
           <span>{card?.display.label}</span>
         </label>
         <div class="pln-line__end">
-          <Badge tone={r.owned ? 'neutral' : 'warn'}>{r.owned ? m.owned : m.unowned}</Badge>
-          {r.correctionImpossible && <Badge tone="danger">{m.recommend.impossible}</Badge>}
+          <Badge tone={r.owned ? 'neutral' : 'warn'} icon={r.owned ? 'check' : 'warning'}>
+            {r.owned ? m.owned : m.unowned}
+          </Badge>
+          {r.correctionImpossible && (
+            <Badge tone="danger" icon="error">
+              {m.recommend.impossible}
+            </Badge>
+          )}
           {r.local && (
             <Badge tone="neutral">
               {m.recommend.local(r.local.root)} {r.local.score.base}
