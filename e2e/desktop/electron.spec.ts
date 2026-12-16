@@ -73,6 +73,8 @@ test('배포 자원은 app://bundle/에서 읽고 데이터 JSON을 fetch한다'
   // 설치본이 아니면 자동 업데이트 능력이 없다
   expect(await win.evaluate(() => window.umaDesktop?.packaged)).toBe(false);
   expect(await win.evaluate(() => window.umaDesktop?.appVersion)).toMatch(/^\d+\.\d+\.\d+/);
+  // 빌드 때 넣은 제품 버전(루트 package.json)이 보인다(설정 > 정보, UI/UX #29)
+  expect(await win.evaluate(() => window.umaDesktop?.appVersion)).not.toMatch(/^0\.0\.0/);
 });
 
 test('글꼴 라이선스는 앱 안 새 창으로 연다', async () => {
