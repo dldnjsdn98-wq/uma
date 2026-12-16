@@ -247,11 +247,13 @@ function PickTable({
     {
       key: 'why',
       header: m.result.why,
+      phone: { under: 'name' },
       cell: (r) => <Badge tone={WHY_TONE[r.why]}>{m.why[r.why]}</Badge>,
     },
     {
       key: 'grade',
       header: m.result.grade,
+      phone: 'hide',
       cell: (r) =>
         r.candidate.grade ? (
           <Badge tone={GRADE_TONE[r.candidate.grade]}>{m.grades[r.candidate.grade]}</Badge>
@@ -315,6 +317,7 @@ function CandidateTable({
     {
       key: 'state',
       header: '',
+      phone: { under: 'name' },
       cell: (r) =>
         r.row.owned ? (
           <Badge>{m.candidates.owned}</Badge>
@@ -329,6 +332,7 @@ function CandidateTable({
     {
       key: 'hint',
       header: m.candidates.hint,
+      phone: { under: 'name', label: true },
       numeric: true,
       sortValue: (r) => r.row.hintLv ?? -1,
       cell: (r) => (r.row.hintLv == null ? '—' : `Lv${r.row.hintLv}`),
@@ -350,6 +354,7 @@ function CandidateTable({
     {
       key: 'ratio',
       header: '/100Pt',
+      phone: 'hide',
       numeric: true,
       sortValue: (r) => r.candidate?.referenceRatio ?? -1,
       cell: (r) =>
