@@ -34,8 +34,10 @@ export const m = {
     noneHint: '목표를 정하면 스킬 가치로 배분해요. 지금은 우선 구매 스킬만 계산해요',
     set: '목표 정하기',
     loading: '목표 계산 중',
-    measured: '수집 마신차',
+    measured: '실측 가치',
     estimated: '추정 가치',
+    valueHelp:
+      '실측 가치는 이 코스에서 잰 스킬별 마신차예요. 잰 값이 없는 스킬과 다른 코스는 효과로 추정해요',
     guide: '공략 우선순위 적용',
   },
   stats: {
@@ -64,16 +66,23 @@ export const m = {
     value: '가치',
   } satisfies Record<PickReason, string>,
   balance: {
-    met: '균형 충족',
-    recovery: (b: BalanceStatus) =>
-      b.met
-        ? `회복 ${b.actual}% / ${b.required}%`
-        : `회복 부족 ${b.actual}% / ${b.required}%, 회복 스킬 1개 이상 권장`,
-    acceleration: (b: BalanceStatus) =>
-      b.met
-        ? `종반 가속 ${b.actual}개 / ${b.required}개`
-        : `종반 가속 부족 ${b.actual}개 / ${b.required}개, 가속 스킬을 더 골라 보세요`,
+    /** 충족: 짧은 배지 */
+    met: { recovery: '회복 충족', acceleration: '종반 가속 충족' },
+    /**
+     * 미충족: 줄바꿈되는 알림 줄(내부 수치 없이 할 일만). picked = 추천에 든 그 분야 스킬 수
+     */
+    short: (kind: 'recovery' | 'acceleration', picked: number) => {
+      const what = kind === 'recovery' ? '회복' : '종반 가속';
+      return picked > 0
+        ? `추천한 ${what} 스킬만으로는 ${what}이 모자라요. ${what} 스킬 후보를 더 넣거나 보유 Pt를 늘려 보세요`
+        : `추천에 ${what} 스킬이 없어요. ${what} 스킬 후보를 넣거나 보유 Pt를 늘려 보세요`;
+    },
+    detail: (b: BalanceStatus) =>
+      b.kind === 'recovery'
+        ? `회복 ${b.actual}% / 필요 ${b.required}%`
+        : `종반 가속 ${b.actual}개 / 필요 ${b.required}개`,
   },
+
   error: (e: OptimizeError): string => {
     switch (e.code) {
       case 'invalid-points':
@@ -122,8 +131,8 @@ export const m = {
   },
   basis: {
     title: '계산 근거',
-    valuator: (label: string, measured: boolean) =>
-      `가치: ${label}${measured ? '(수집값, 없는 스킬은 추정)' : '(추정값)'}`,
+    valuator: (measured: boolean) =>
+      measured ? '가치: 코스별 실측 마신차(잰 값이 없는 스킬은 추정)' : '가치: 스킬 효과로 추정',
     noGoal: '가치: 목표가 없어 우선 구매 스킬 비용만 확보해요',
     formula: '효율 = 가치 ÷ 총비용. 이미 습득한 같은 계열이 있으면 그 가치를 빼요',
     order: (balance: boolean, guide: boolean) =>
@@ -136,6 +145,7 @@ export const m = {
     caption: '구입 후보',
     add: '스킬 추가',
     addLabel: '추가할 스킬',
+    addPlaceholder: '스킬 이름 검색',
     duplicate: '이미 들어 있는 스킬이에요',
     added: (name: string) => `'${name}' 추가됨`,
     hint: '힌트',
@@ -195,6 +205,10 @@ export const m = {
   reset: '초기화',
   resetConfirm: '후보와 보유 Pt를 비울까요? 할인과 균형 설정은 그대로 둬요',
   resetDone: '초기화됨',
+  paces: { escape: '대도주', '1': '도주', '2': '선행', '3': '선입', '4': '추입' } as Record<
+    string,
+    string
+  >,
   cancel: '취소',
   command: {
     group: '스킬 구입',
