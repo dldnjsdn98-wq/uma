@@ -185,6 +185,8 @@ function SkillsTab({ data }: { data: SkillsData }) {
       key: 'required',
       header: m.col.required,
       width: '3rem',
+      // 폰: 별 아래 둘째 줄로 접는다(UIUX #05, 핵심 열 판정·Pt를 화면 안에 남긴다)
+      phone: { under: 'bookmark', label: true },
       cell: (r) => (
         <Mark
           checked={r.required}
@@ -206,7 +208,13 @@ function SkillsTab({ data }: { data: SkillsData }) {
         </span>
       ),
     },
-    { key: 'kind', header: m.col.kind, width: '5rem', cell: (r) => m.kinds[r.kind] },
+    {
+      key: 'kind',
+      header: m.col.kind,
+      width: '5rem',
+      phone: { under: 'name' },
+      cell: (r) => m.kinds[r.kind],
+    },
     {
       key: 'fit',
       header: m.col.fit,
@@ -218,6 +226,8 @@ function SkillsTab({ data }: { data: SkillsData }) {
       header: m.col.cost,
       numeric: true,
       width: '4rem',
+      // 폰: 판정 아래 둘째 줄('Pt 170')로 접어 가로 스크롤 없이 보이게 한다
+      phone: { under: 'fit', label: true },
       cell: (r) => (r.cost != null ? r.cost.toLocaleString('ko-KR') : m.none),
     },
   ];
