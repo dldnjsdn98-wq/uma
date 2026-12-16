@@ -9,6 +9,7 @@ import {
   type NodeEvaluation,
 } from '@uma/domain/lineage';
 import type { AptitudeKey } from '@uma/domain/grades';
+import type { IconName } from '@uma/schema';
 import { ASSET_BASE } from '@uma/runtime';
 import {
   Badge,
@@ -38,6 +39,7 @@ import {
 import type { PlannerCtx } from './context.ts';
 import { factorText } from './image.ts';
 import { AFFINITY_FORMULA_URL, apt, m } from './messages.ts';
+import { TreeZoom } from './TreeZoom.tsx';
 
 interface Props {
   ctx: PlannerCtx;
@@ -52,6 +54,14 @@ const STATUS_TONE: Record<string, BadgeTone> = {
   incomplete: 'neutral',
   ok: 'ok',
   registered: 'accent',
+};
+/** 상태 배지 아이콘(#21): 색과 글자에 더해 모양으로도 구분한다 */
+const STATUS_ICON: Record<string, IconName> = {
+  blocked: 'error',
+  prepare: 'warning',
+  incomplete: 'info',
+  ok: 'check',
+  registered: 'success',
 };
 
 /** 트리 워크스페이스(PLN-06): 혈통서 괄호선으로 7칸(또는 31칸)을 잇는다. 왼쪽 육성 대상, 오른쪽 계승원 */
@@ -196,12 +206,13 @@ export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
               <span class="pln-row">
                 <Badge
                   tone={STATUS_TONE[ev.status] ?? 'neutral'}
+                  icon={STATUS_ICON[ev.status]}
                   title={warnings.map(m.warning).join(', ')}
                 >
                   {m.status[ev.status]}
                 </Badge>
                 {ev.acquisition !== 'train' && (
-                  <Badge tone="neutral">{m.acquisition[ev.acquisition]}</Badge>
+                  <Badge tone="neutral">{m.acquisition[acquisitionOf(ev, i)]}</Badge>
                 )}
                 {n?.badge && <Badge tone="accent">{n.badge}</Badge>}
               </span>
@@ -221,6 +232,11 @@ export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
       </div>
     );
   };
+
+  /** 대여 본체는 '대여', 그 위 조상(빌린 개체에 딸린 계통)은 '대여 계통'(#07) */
+  const rentalBodies = new Set(evaluation.rentalStages.map((r) => r.position));
+  const acquisitionOf = (ev: NodeEvaluation, i: number) =>
+    ev.acquisition === 'rental' && !rentalBodies.has(i) ? 'rental-line' : ev.acquisition;
 
   const build = (i: number): PedigreeNode => {
     const n = draft.find((x) => x.index === i);
@@ -251,7 +267,11 @@ export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
           {m.tree.score(score.base, score.complete, score.knownTerms)}
         </Badge>
         <HelpIcon>{m.result.affinityOnly}</HelpIcon>
-        {previewing && <Badge tone="warn">{m.search.running}</Badge>}
+        {previewing && (
+          <Badge tone="warn" icon="activity">
+            {m.search.running}
+          </Badge>
+        )}
         <div class="pln-row pln-row--end">
           <IconButton
             icon="chevron-left"
@@ -306,9 +326,9 @@ export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
           <span>{errors.slice(0, 4).join(', ')}</span>
         </p>
       )}
-      <div class="pln-scroll">
+      <TreeZoom>
         <PedigreeLines root={build(0)} label={m.tree.label} draw={previewing} />
-      </div>
+      </TreeZoom>
     </section>
   );
 }
