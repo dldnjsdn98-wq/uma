@@ -1,0 +1,10 @@
+/* 홈 배치(색·테두리는 ui 토큰·컴포넌트가 맡는다) */
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: var(--uma-space-8) var(--uma-space-6);
+  align-items: start;
+}
+.home-sub {
+  margin-left: var(--uma-space-2);
+}
