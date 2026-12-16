@@ -60,6 +60,14 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 ## 결정 기록
 
+- 전체 코드 리뷰 반영(2026-12-15):
+  - (중요 I3) 손상된 백업이 기존 데이터를 지우던 문제: `prepareRestore`가 키를 검사하고(문자열·중복 없음·single은 `''`만), IndexedDB `replaceAll`·`migrate`가 실패하면 `tx.abort()`로 되돌린다. fake-indexeddb 재현 테스트(`idb.test.ts`)를 추가했다.
+  - 복원 원자성: 백엔드에 `replaceMany`(여러 store를 한 트랜잭션)를 더했다(**계약 변경: StorageBackend**). `storeBackupSlice`는 한 트랜잭션으로 바꾼다. 영역 사이(slice마다 다른 방식)는 `BackupSlice` 계약을 바꾸지 않고, `restoreBackup(..., { storage })`가 가져오기 전 저장소 전체를 떠 두었다가 실패하면 되돌리는 방식으로 묶었다.
+  - 보관함(screens) 복원: 새 항목을 먼저 넣고 옛 참조를 나중에 놓는다. 실패한 사진이 있으면 건수를 담아 예외를 던진다(설정 화면 가져오기는 전체를 되돌린다).
+  - 깨진 항목 하나가 백업 전체를 막던 문제: 내보낼 때 빼고(`dump`), 가져올 때 keyed store는 그 항목만 건너뛴다.
+  - 설정의 '백업 폴더' 행 중복: 백업 섹션의 행을 없애고 데스크톱 설정(T17)의 행 하나로 합쳤다. 두 곳이 `folders-state`의 같은 값을 본다.
+  - 사소: 파일 열기 실패 알림, '지금 백업'의 알림이 겹치던 것, 마지막 자동 백업 시각을 KST로 표시, `collection.applyOwnership` payload를 런타임에 정리(범위 밖 돌파는 모름, 잘못된 id는 뺌).
+
 - (총괄 승인, T01 #83 제안) 표시 규칙(DOM-08): ① 보유로 등록한 카드·서포트는 '미출시 포함'과 관계없이 항상 보인다(보유가 곧 출시 증거). ② krDate가 없고 krEstimated가 오늘(KST)보다 7일 이상 지난 항목은 '출시(추정)'으로 보고 숨기지 않는다. 보유 화면 타일에 "출시(추정)" 배지, 예상일은 툴팁. 규칙은 `@uma/domain/kr-release`(순수 함수·단위 테스트. 루트 .gitignore의 `release/`에 걸리지 않게 이름을 kr-release로 했다)에 두고 `@uma/data`의 `isVisible`·`releaseState`가 따른다. 보유 예외까지 넣은 목록은 collection selectors `listedCards`·`listedSupports`로 공개했고, 보유 화면, 목표 RunnerPicker, 가계도, 덱(본육성·인자작·성능 비교·추천 후보)이 쓴다.
 
 - 버그 수정(T07 발견): `ownership.ready`는 hasSupport·supportLB·level을 한 번 불러야 카탈로그 불러오기를 시작해서, 덱 화면으로 바로 들어가면 로딩이 끝나지 않았다. ready가 처음 계산될 때 불러오기를 시작하고, collection `setup`이 앱 시작 때 미리 불러오게 했다. 단위 `ready.test.ts`, e2e "#/deck로 바로 들어가도 로딩이 끝난다".

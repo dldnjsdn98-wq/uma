@@ -1170,7 +1170,8 @@
           "Spooky-Scary-Happy"
         ],
         "exemptOriginalUniqueAndEvolution": true,
-        "notice": "계승 스킬 5종 및 노말·레어 50종은 발동 무효. 본체 고유·진화 스킬은 제외."
+        "notice": "계승 스킬 5종 및 노말·레어 50종은 발동 무효. 본체 고유·진화 스킬은 제외.",
+        "forbidsDebuff": true
       },
       "recommendedByStyle": {
         "3": [

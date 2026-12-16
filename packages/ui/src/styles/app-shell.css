@@ -233,6 +233,13 @@
   padding: var(--uma-space-8) var(--uma-space-8) var(--uma-space-12);
 }
 
+/* 시작 실패 화면(@uma/app showStartupError): 셸 없이 가운데 좁은 단 */
+.uma-startup {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: var(--uma-space-8) var(--uma-space-4);
+}
+
 /* ── 하단 탭(폰) ──────────────────────────────── */
 .uma-shell-tabs {
   display: none;

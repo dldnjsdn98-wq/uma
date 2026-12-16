@@ -41,11 +41,11 @@ import kr.gongbang.uma.overlay.OverlayController
  * 허락 뒤·getMediaProjection 전에 부른다. 콜백을 등록한 뒤에 VirtualDisplay를 만든다.
  */
 class ScreenCaptureService : Service() {
-    private var thread: HandlerThread? = null
-    private var handler: Handler? = null
-    private var projection: MediaProjection? = null
-    private var display: VirtualDisplay? = null
-    private var reader: ImageReader? = null
+    @Volatile private var thread: HandlerThread? = null
+    @Volatile private var handler: Handler? = null
+    @Volatile private var projection: MediaProjection? = null
+    @Volatile private var display: VirtualDisplay? = null
+    @Volatile private var reader: ImageReader? = null
     private var gate: FrameGate? = null
     private var opts = CaptureOptions()
     private var startedAt = 0L
@@ -227,7 +227,10 @@ class ScreenCaptureService : Service() {
                 if (frame !== bmp) frame.recycle()
                 return
             }
-            val occluded = occlusions(frame, w, h, if (crop) game else null, sent.width, sent.height)
+            // 크기는 recycle 전에 읽어 둔다(해제한 비트맵을 읽지 않게)
+            val outW = sent.width
+            val outH = sent.height
+            val occluded = occlusions(frame, w, h, if (crop) game else null, outW, outH)
             val out = ByteArrayOutputStream(64 * 1024)
             sent.compress(if (opts.png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, opts.quality, out)
             if (sent !== frame) sent.recycle()
@@ -236,8 +239,8 @@ class ScreenCaptureService : Service() {
             CaptureSession.flow.onPublished()
             CaptureSession.mailbox.publish(
                 now - startedAt,
-                sent.width,
-                sent.height,
+                outW,
+                outH,
                 if (opts.png) "image/png" else "image/jpeg",
                 Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP),
                 if (crop) game else null,
@@ -245,8 +248,8 @@ class ScreenCaptureService : Service() {
                 h,
                 CaptureSession.areaNote,
                 listOfNotNull(
-                    pillarCandidate?.let { relativeTo(it, if (crop) game else null, sent.width, sent.height) },
-                    GameArea.safeArea(barHints(w, h).top, if (crop) game else null, sent.width, sent.height),
+                    pillarCandidate?.let { relativeTo(it, if (crop) game else null, outW, outH) },
+                    GameArea.safeArea(barHints(w, h).top, if (crop) game else null, outW, outH),
                 ),
                 CaptureSession.stats.held,
                 occluded,
@@ -434,7 +437,27 @@ class ScreenCaptureService : Service() {
 
     override fun onDestroy() {
         OverlayController.removeStateListener(refreshNotification)
-        handler?.removeCallbacksAndMessages(null)
+        val h = handler
+        val t = thread
+        handler = null
+        thread = null
+        if (h != null) {
+            // 캡처 스레드에서 해제한다: 그 스레드가 처리 중인 프레임(onImage)이 끝난 뒤에 차례가 와서,
+            // 쓰는 중인 ImageReader·비트맵을 메인 스레드가 먼저 닫는 경쟁이 없다
+            h.removeCallbacksAndMessages(null)
+            h.post {
+                releaseCapture()
+                t?.quitSafely()
+            }
+        } else {
+            releaseCapture()
+            t?.quitSafely()
+        }
+        CaptureSession.ended(endReason)
+        super.onDestroy()
+    }
+
+    private fun releaseCapture() {
         try {
             display?.release()
             reader?.close()
@@ -446,10 +469,6 @@ class ScreenCaptureService : Service() {
         reader = null
         projection = null
         padded = null
-        thread?.quitSafely()
-        thread = null
-        CaptureSession.ended(endReason)
-        super.onDestroy()
     }
 
     companion object {

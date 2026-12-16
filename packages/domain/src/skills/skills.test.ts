@@ -132,6 +132,10 @@ describe('describe', () => {
     ]);
     expect(describeCondition('')).toEqual(['조건 없음']);
     expect(describeCondition('mystery_key==1')).toEqual(['mystery_key = 1']);
+    // 숫자가 든 키도 항으로 읽는다(원문 그대로가 아니라 '키 = 값')
+    expect(describeCondition('order_rate_out70_continue==1')).toEqual([
+      'order_rate_out70_continue = 1',
+    ]);
   });
   it('분기 묶음', () => {
     const [g] = describeSkillGroups(detailsFile.items[0]!, 2200);

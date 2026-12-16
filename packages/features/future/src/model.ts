@@ -165,7 +165,7 @@ export function planBanners(
     ];
   });
   const custom = overrides.flatMap((o) =>
-    o.kind === 'banner'
+    o.kind === 'banner' && !hidden.has(o.id)
       ? [
           {
             id: o.id,
@@ -454,6 +454,20 @@ export interface Scenario {
   odds: { bannerId: string; one: number }[];
 }
 
+/**
+ * 시나리오 '뽑지 않기'·'건너뛰기'의 픽업 계획: 뽑지 않을 뿐 아니라 그 픽업에 쓰기로 한 것(티켓·돌파석·
+ * 직접 지정·추가 쥬얼)을 모두 비운다. 직접 지정 쥬얼은 뽑기 여부와 상관없이 지출로 잡히기 때문이다(시트와 같음).
+ */
+export const withoutSpend = (v: BannerPlan): BannerPlan => ({
+  ...v,
+  pull: false,
+  useCharTickets: 0,
+  useSupportTickets: 0,
+  useStones: 0,
+  jewelsOverride: null,
+  extraJewels: 0,
+});
+
 export function buildScenarios(
   data: FutureData,
   plan: FuturePlan,
@@ -486,9 +500,7 @@ export function buildScenarios(
       label: labels.noPull,
       plan: {
         ...plan,
-        plans: Object.fromEntries(
-          Object.entries(plan.plans).map(([k, v]) => [k, { ...v, pull: false }]),
-        ),
+        plans: Object.fromEntries(Object.entries(plan.plans).map(([k, v]) => [k, withoutSpend(v)])),
       },
     },
   ];
@@ -500,7 +512,7 @@ export function buildScenarios(
       label: labels.skip(b.name),
       plan: {
         ...plan,
-        plans: { ...plan.plans, [b.id]: { ...view.plans[b.id]!, pull: false, extraJewels: 0 } },
+        plans: { ...plan.plans, [b.id]: withoutSpend(view.plans[b.id]!) },
       },
     });
   }
@@ -547,8 +559,10 @@ export function eventReward(
   plan: FuturePlan,
   today: string,
 ): { reward: Resources | null; rankBased: boolean } {
+  // 연결된 수입원이 없으면 '보상 미확인'. 있었는데 모두 숨겼으면(오버라이드 반영 data) 0
+  if (!e.incomeIds.length) return { reward: null, rankBased: false };
   const items = e.incomeIds.flatMap((id) => data.income.items.filter((i) => i.id === id));
-  if (!items.length) return { reward: null, rankBased: false };
+  if (!items.length) return { reward: ZERO, rankBased: false };
   const state = incomeState(plan, today);
   let reward: Resources = ZERO;
   for (const i of items) {

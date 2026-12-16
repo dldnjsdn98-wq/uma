@@ -6,20 +6,51 @@ export const SINGLE_KEY = '';
 
 export type Entry = readonly [key: string, value: unknown];
 
+/**
+ * 마이그레이션 결과. done: 바꿨다. current: 이미 목표 버전이다(다른 탭이 먼저 했다).
+ * changed: 저장된 버전이 기대와 달라 아무것도 하지 않았다(다시 읽고 판단한다).
+ */
+export type MigrateResult =
+  { status: 'done' | 'current' } | { status: 'changed'; stored: number | undefined };
+
+/** replaceMany의 한 store분 */
+export interface StoreReplacement {
+  store: string;
+  entries: readonly Entry[];
+  version: number;
+}
+
+/** 항목 키 검사: 문자열만(빈 문자열은 single store의 SINGLE_KEY). 아니면 예외 */
+export function assertEntryKeys(store: string, entries: readonly Entry[]): void {
+  for (const e of entries) {
+    if (!Array.isArray(e) || e.length !== 2 || typeof e[0] !== 'string')
+      throw new Error(`store "${store}"의 항목 키가 잘못됐습니다`);
+  }
+}
+
 export interface StorageBackend {
   get(store: string, key: string): Promise<unknown>;
   put(store: string, key: string, value: unknown): Promise<void>;
   delete(store: string, key: string): Promise<void>;
   entries(store: string): Promise<Entry[]>;
-  /** store 하나의 항목을 모두 바꾼다(원자적). */
+  /** store 하나의 항목을 모두 바꾼다(원자적: 실패하면 아무것도 바꾸지 않는다). */
   replaceAll(store: string, entries: readonly Entry[], version: number): Promise<void>;
+  /** 여러 store를 한 번에 바꾼다(한 트랜잭션: 하나라도 실패하면 모두 그대로). 백업 복원·되돌리기용 */
+  replaceMany(items: readonly StoreReplacement[]): Promise<void>;
   getVersion(store: string): Promise<number | undefined>;
   setVersion(store: string, version: number): Promise<void>;
   /**
    * 마이그레이션: 모든 항목에 transform을 적용하고 버전을 바꾼다(원자적).
+   * 같은 트랜잭션 안에서 저장된 버전을 다시 읽어, 이미 version이면 current, expected와 다르면
+   * changed를 돌려주고 아무것도 바꾸지 않는다(여러 탭이 동시에 시작해도 한 번만 돈다).
    * transform은 동기 함수여야 한다(IndexedDB 트랜잭션이 끊기지 않게).
    */
-  migrate(store: string, transform: (entry: Entry) => Entry, version: number): Promise<void>;
+  migrate(
+    store: string,
+    transform: (entry: Entry) => Entry,
+    version: number,
+    expected: number | undefined,
+  ): Promise<MigrateResult>;
   close(): void;
 }
 
@@ -33,6 +64,18 @@ export function createMemoryBackend(): StorageBackend {
   };
   // 실제 저장처럼 복사본을 주고받는다(참조 공유로 인한 버그를 테스트에서 잡기 위해).
   const clone = <V>(v: V): V => (v === undefined ? v : structuredClone(v));
+
+  const replaceMany: StorageBackend['replaceMany'] = async (items) => {
+    // 모두 검사·복사한 뒤에 바꾼다(중간에 실패하면 아무것도 바뀌지 않음)
+    const next = items.map(({ store, entries, version }) => {
+      assertEntryKeys(store, entries);
+      return { store, version, map: new Map(entries.map(([k, v]) => [k, clone(v)])) };
+    });
+    for (const { store, version, map } of next) {
+      data.set(store, map);
+      versions.set(store, version);
+    }
+  };
 
   return {
     async get(s, k) {
@@ -50,23 +93,28 @@ export function createMemoryBackend(): StorageBackend {
         .map(([k, v]) => [k, clone(v)] as const);
     },
     async replaceAll(s, entries, version) {
-      data.set(s, new Map(entries.map(([k, v]) => [k, clone(v)])));
-      versions.set(s, version);
+      await replaceMany([{ store: s, entries, version }]);
     },
+    replaceMany,
     async getVersion(s) {
       return versions.get(s);
     },
     async setVersion(s, v) {
       versions.set(s, v);
     },
-    async migrate(s, transform, version) {
+    async migrate(s, transform, version, expected) {
+      const stored = versions.get(s);
+      if (stored === version) return { status: 'current' };
+      if (stored !== expected) return { status: 'changed', stored };
       const next = new Map<string, unknown>();
       for (const [k, v] of bucket(s)) {
         const [nk, nv] = transform([k, clone(v)]);
+        assertEntryKeys(s, [[nk, nv]]);
         next.set(nk, nv);
       }
       data.set(s, next);
       versions.set(s, version);
+      return { status: 'done' };
     },
     close() {},
   };
