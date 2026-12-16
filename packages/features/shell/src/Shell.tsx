@@ -1,5 +1,5 @@
 import { useComputed, useSignalEffect } from '@preact/signals';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { CommandSource, FeatureModule } from '@uma/schema';
 import {
   currentLocation,
@@ -34,6 +34,23 @@ import { settingsStore } from './settings.ts';
 import { Tour } from './Tour.tsx';
 
 const settings = persisted(settingsStore);
+
+/** 사이드바를 기본으로 접는 창 폭(세로 태블릿·좁은 창). 폰(640px 이하)은 하단 탭이라 제외 */
+const NARROW_QUERY = '(min-width: 641px) and (max-width: 1023px)';
+
+function useNarrowWindow(): boolean {
+  const mq = () => (typeof matchMedia === 'function' ? matchMedia(NARROW_QUERY) : null);
+  const [narrow, setNarrow] = useState(() => mq()?.matches ?? false);
+  useEffect(() => {
+    const m = mq();
+    if (!m) return;
+    const on = () => setNarrow(m.matches);
+    on();
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return narrow;
+}
 
 /**
  * 저장된 설정(색 모드·사이드바·밀도)을 읽을 때까지 기다린다. 앱이 첫 화면을 그리기 전에 불러
@@ -135,6 +152,7 @@ export function Shell({ brand = '인자 공방' }: { brand?: string }) {
   const platform = usePlatform();
   const [moreOpen, setMoreOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const toggleSidebarRef = useRef(() => {});
   const s = settings.value.value;
   const loaded = settings.loaded.value;
 
@@ -173,7 +191,7 @@ export function Shell({ brand = '인자 공방' }: { brand?: string }) {
           }),
         toggleDensity: () =>
           save({ density: settings.value.value.density === 'compact' ? 'comfortable' : 'compact' }),
-        toggleSidebar: () => save({ sidebarCollapsed: !settings.value.value.sidebarCollapsed }),
+        toggleSidebar: () => toggleSidebarRef.current(),
         openTour,
       }),
       ...routable.value.flatMap((m) => (m.commands ? [m.commands] : [])),
@@ -208,7 +226,15 @@ export function Shell({ brand = '인자 공방' }: { brand?: string }) {
   const flat = flatMenu(menu.value);
   const bottom = flat.slice(0, BOTTOM_TAB_COUNT);
   const moreActive = activeId !== null && !bottom.some((m) => m.id === activeId);
-  const collapsed = s.sidebarCollapsed;
+  // 좁은 창(세로 태블릿 등 641~1023px)에서는 본문 폭을 위해 사이드바를 기본으로 접는다.
+  // 여기서 편 것은 저장하지 않는다(넓은 창에서 고른 값을 덮지 않게).
+  const narrow = useNarrowWindow();
+  const [narrowOpen, setNarrowOpen] = useState(false);
+  useEffect(() => setNarrowOpen(false), [narrow]);
+  const collapsed = narrow ? !narrowOpen : s.sidebarCollapsed;
+  const toggleSidebar = () =>
+    narrow ? setNarrowOpen((o) => !o) : save({ sidebarCollapsed: !collapsed });
+  toggleSidebarRef.current = toggleSidebar;
 
   let content;
   if (res.kind === 'page') {
@@ -274,7 +300,7 @@ export function Shell({ brand = '인자 공방' }: { brand?: string }) {
               icon="panel-left"
               label={collapsed ? '사이드바 펴기' : '사이드바 접기'}
               size="sm"
-              onClick={() => save({ sidebarCollapsed: !collapsed })}
+              onClick={toggleSidebar}
             />
           </div>
         </aside>

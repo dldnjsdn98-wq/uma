@@ -12,6 +12,8 @@ export const COLOR_TOKENS = [
   'line',
   'line-strong',
   'overlay',
+  // 가로로 넘치는 표의 가장자리 그림자(스크롤 힌트)
+  'scroll-shadow',
   // 글자
   'text',
   'text-muted',
