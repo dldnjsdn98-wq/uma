@@ -279,7 +279,7 @@ export function Shell({ brand = '인자 공방' }: { brand?: string }) {
           본문으로 건너뛰기
         </a>
         <aside class="uma-shell-side" aria-label="주 메뉴">
-          <a class="uma-shell-brand" href="#/" title={brand}>
+          <a class="uma-shell-brand" href="#/home" title={brand}>
             <span class="uma-shell-brand__mark" aria-hidden="true">
               <svg viewBox="0 0 20 20" width="20" height="20">
                 <path
@@ -307,7 +307,7 @@ export function Shell({ brand = '인자 공방' }: { brand?: string }) {
 
         <div class="uma-shell-body">
           <header class="uma-shell-top">
-            <a class="uma-shell-top__brand" href="#/" aria-label={brand}>
+            <a class="uma-shell-top__brand" href="#/home" aria-label={brand}>
               <span class="uma-shell-brand__mark" aria-hidden="true">
                 <svg viewBox="0 0 20 20" width="18" height="18">
                   <path

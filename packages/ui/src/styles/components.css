@@ -379,6 +379,49 @@
   font-size: var(--uma-text-md);
   font-weight: var(--uma-weight-strong);
 }
+/* 링크 행(LinkRow): 다른 화면으로 가는 레일선 행 */
+.uma-link-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--uma-line);
+}
+.uma-link-row {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-3);
+  min-height: max(var(--uma-row-h), 44px);
+  padding: var(--uma-row-pad) var(--uma-space-1);
+  border-bottom: 1px solid var(--uma-line);
+  color: var(--uma-text);
+  font-size: var(--uma-text-sm);
+  text-decoration: none;
+}
+.uma-link-row:hover {
+  background: var(--uma-surface);
+}
+.uma-link-row > .uma-icon {
+  flex: none;
+  color: var(--uma-text-muted);
+}
+.uma-link-row__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.uma-link-row__meta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--uma-space-2);
+  color: var(--uma-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.uma-link-row > .uma-link-row__go {
+  color: var(--uma-text-subtle);
+}
 /* 글자 보조 유틸: 흐린 보조 글자, 강조(T06) */
 .uma-muted {
   color: var(--uma-text-muted);
