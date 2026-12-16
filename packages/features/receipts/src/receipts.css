@@ -112,7 +112,7 @@
   height: auto;
   margin: 0 auto;
 }
-.receipts-empty-help {
-  display: flex;
-  justify-content: center;
+/* 좁은 화면: 제목은 한 줄로 두고 동작 버튼이 다음 줄로 내려간다 */
+.receipts-page .uma-page-header__title {
+  flex: 1 0 auto;
 }

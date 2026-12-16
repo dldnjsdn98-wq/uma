@@ -54,7 +54,7 @@ import {
   takePastedImages,
 } from './state.ts';
 import { EDIT_OWNER, prefsStore } from './store.ts';
-import { STATUS_TONE, ScoreBreakdown } from './view.tsx';
+import { STATUS_ICON, STATUS_TONE, ScoreBreakdown } from './view.tsx';
 import { Thumb } from './Thumb.tsx';
 
 const prefs = persisted(prefsStore);
@@ -401,7 +401,11 @@ function Editor({
             onChange={(name) => change({ ...ind, name })}
           />
           {ev && (
-            <Badge tone={STATUS_TONE[ev.status]} title={ev.reasons.map(describeReason).join('\n')}>
+            <Badge
+              tone={STATUS_TONE[ev.status]}
+              icon={STATUS_ICON[ev.status]}
+              title={ev.reasons.map(describeReason).join('\n')}
+            >
               {FACTOR_STATUS_LABELS[ev.status]}
             </Badge>
           )}
@@ -627,7 +631,13 @@ function Editor({
             <div class="factors-stack">
               {scored?.score ? (
                 <>
-                  <Stat label={m.col.score} value={scored.score.score} accent help={m.scoreHelp} />
+                  <Stat
+                    label={m.col.score}
+                    value={scored.score.score}
+                    unit={m.scoreUnit}
+                    accent
+                    help={m.scoreHelp}
+                  />
                   <ScoreBreakdown score={scored.score} />
                 </>
               ) : (
