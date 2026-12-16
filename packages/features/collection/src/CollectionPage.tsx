@@ -210,7 +210,7 @@ function CardsTab({
       {count === 0 ? (
         <EmptyState icon="search" title={m.empty} />
       ) : view.value === 'costume' ? (
-        <div class="collection-grid" data-testid="card-grid">
+        <div class="uma-image-grid" data-testid="card-grid">
           {cardList.visible.map((c) => (
             <ImageCard
               key={c.id}
@@ -232,7 +232,7 @@ function CardsTab({
           />
         </div>
       ) : (
-        <div class="collection-grid">
+        <div class="uma-image-grid">
           {charList.visible.map(({ ch, ids }) => {
             const n = ids.filter((id) => maps.cards.has(id)).length;
             return (
@@ -279,7 +279,7 @@ function CardsTab({
         }
       >
         {selectedChar && (
-          <div class="collection-grid collection-grid--drawer">
+          <div class="uma-image-grid collection-grid--drawer">
             {selectedChar.ids.map((id) => {
               const c = byId.get(id)!;
               return (
@@ -404,7 +404,7 @@ function SupportsTab({ supports }: { supports: SupportView[] }) {
           action={anyFilter && <Button onClick={clear}>{m.clearFilters}</Button>}
         />
       ) : (
-        <div class="collection-grid" data-testid="support-grid">
+        <div class="uma-image-grid" data-testid="support-grid">
           {supportList.visible.map((s) => {
             const st = supportStatus(s, maps.ssr, s.id);
             const ssr = s.rarity === SSR;
@@ -556,7 +556,7 @@ export default function CollectionPage({ subpath }: FeaturePageProps) {
           }
         />
       ) : !data || !owned.loaded.value ? (
-        <div class="collection-grid">
+        <div class="uma-image-grid">
           {Array.from({ length: 12 }, (_, i) => (
             <Skeleton key={i} height={112} width={112} />
           ))}
