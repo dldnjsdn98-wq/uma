@@ -28,11 +28,11 @@ export const m = {
     cancel: '중단',
     unreadable: '읽을 수 없는 사진이 있어요',
     tooSmall: '남은 영역이 너무 작아요. 제외 비율을 줄이세요',
-    preparing: (i: number, n: number) => `${i}/${n}장 · 엔진 준비`,
-    templates: (i: number, n: number) => `${i}/${n}장 · 도감 불러오기`,
+    preparing: (i: number, n: number) => `${i}/${n}장, 엔진 준비`,
+    templates: (i: number, n: number) => `${i}/${n}장, 도감 불러오기`,
     matching: (i: number, n: number, done: number, total: number) =>
-      `${i}/${n}장 · 도감 ${done}/${total}`,
-    done: (sec: string, n: number) => `${sec}초 · 후보 ${n}개`,
+      `${i}/${n}장, 도감 ${done}/${total}`,
+    done: (sec: string, n: number) => `${sec}초, 후보 ${n}개`,
     cancelled: '중단했어요. 찾은 후보는 남아 있어요',
     failed: '대조하지 못했어요. 다시 시도하세요',
     templatesFailed: '도감 대조 자료를 불러오지 못했어요',
@@ -68,7 +68,7 @@ export const m = {
     summary: (cards: number, supports: number) => `육성 ${cards}종 · SSR 서포트 ${supports}종`,
     errors: {
       'not-json': '이 파일은 읽을 수 없어요. JSON 파일을 고르세요',
-      'wrong-kind': '보유목록 형식이 아니에요(kind: owned-from-screenshots)',
+      'wrong-kind': '보유 목록 형식이 아니에요(kind: owned-from-screenshots)',
       'bad-shape': 'cards·supports는 id 배열이어야 해요',
       'unknown-card': (ids: string[]) => `도감에 없는 카드: ${ids.slice(0, 5).join(', ')}`,
       'unknown-support': (ids: string[]) => `도감에 없는 서포트: ${ids.slice(0, 5).join(', ')}`,
@@ -160,7 +160,7 @@ export const m = {
   },
   command: {
     photo: '사진으로 보유 등록',
-    json: '보유목록 JSON 가져오기',
+    json: '보유 목록 JSON 가져오기',
     live: '게임 화면에서 가져오기',
   },
 };
