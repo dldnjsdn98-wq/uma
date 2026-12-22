@@ -71,6 +71,10 @@ export function PerfTab({
     if (!ctx.ownership.hasSupport(id)) return 4;
     return stepOf(c.rarity, ctx.ownership.supportLB(id) ?? null);
   };
+  /** 돌파를 입력하지 않은 SSR(0돌로 비교한다). 돌파를 직접 골랐으면 해당 없음 */
+  const isUnset = (id: string) =>
+    choice === 'mine' && ctx.ownership.hasSupport(id) && ctx.ownership.supportLB(id) === null;
+  const stepText = (id: string) => (isUnset(id) ? m.perf.unset : m.perf.step(stepFor(id)));
   const picked = ids.filter((id): id is string => !!id && cards.has(id));
 
   const fmt = (v: number | null) => (v == null ? m.perf.missing : String(v));
@@ -78,7 +82,7 @@ export function PerfTab({
     { key: 'metric', header: m.perf.metric, cell: (k) => m.metrics[k] },
     ...picked.map((id, i) => ({
       key: `c${i}`,
-      header: `${data.catalog.support(id)?.display.name ?? id} (${m.perf.step(stepFor(id))})`,
+      header: `${data.catalog.support(id)?.display.name ?? id} (${stepText(id)})`,
       numeric: true,
       cell: (k: PerformanceMetricKey) => fmt(effectAt(cards.get(id)!, k, stepFor(id))),
     })),
@@ -124,7 +128,8 @@ export function PerfTab({
               <StatRow key={id}>
                 <Stat
                   label={data.catalog.support(id)?.display.name ?? id}
-                  value={m.perf.step(stepFor(id))}
+                  value={stepText(id)}
+                  hint={isUnset(id) ? m.perf.comparedAt(stepFor(id)) : undefined}
                 />
                 {PERF_GROUP_KEYS.map((g) => (
                   <Stat

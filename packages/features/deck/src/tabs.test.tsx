@@ -11,6 +11,7 @@ import { ctxOf } from './fixture.test-util.ts';
 import deck from './index.ts';
 import { MainTab } from './MainTab.tsx';
 import { computeDesign, type DesignContext } from './model.ts';
+import { PerfTab } from './PerfTab.tsx';
 import { SlotDrawer } from './SlotDrawer.tsx';
 import { DEFAULT_DECK_STATE, setSlot } from './store.ts';
 
@@ -221,5 +222,35 @@ describe('인자 비교 탭', () => {
     });
     expect(screen.queryByLabelText('스킬1 필수')).toBeNull();
     expect(screen.getByLabelText('스킬2 필수')).toBeTruthy();
+  });
+});
+
+describe('성능 비교 탭', () => {
+  const lb = (value: 1 | null) => ({
+    ownership: { hasSupport: () => true, supportLB: () => value },
+  });
+  const show = (value: 1 | null) => {
+    const ctx = { ...ctxOf(saved()), ...lb(value) };
+    render(<PerfTab ctx={ctx} initial={['30001', '30002']} />);
+  };
+  it('돌파를 입력하지 않은 카드는 미입력으로 표시하고, 비교에 쓴 돌파를 알린다(A3)', () => {
+    show(null);
+    expect(screen.getAllByText('미입력')).toHaveLength(2);
+    expect(screen.getAllByText('0돌로 비교')).toHaveLength(2);
+    expect(screen.getByRole('columnheader', { name: /서포트30001.*\(미입력\)/ })).toBeTruthy();
+  });
+  it('입력한 돌파와 직접 고른 돌파는 그대로 표시한다', async () => {
+    show(1);
+    expect(screen.queryByText('미입력')).toBeNull();
+    expect(screen.getByRole('columnheader', { name: /서포트30001.*\(1돌\)/ })).toBeTruthy();
+    cleanup();
+    show(null);
+    await act(() => {
+      fireEvent.change(screen.getByLabelText('돌파', { selector: 'select' }), {
+        target: { value: '3' },
+      });
+    });
+    expect(screen.queryByText('미입력')).toBeNull();
+    expect(screen.getByRole('columnheader', { name: /서포트30001.*\(3돌\)/ })).toBeTruthy();
   });
 });
