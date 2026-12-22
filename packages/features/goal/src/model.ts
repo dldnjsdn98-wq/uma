@@ -4,7 +4,7 @@
 import { createId } from '@uma/core';
 import type { CatalogView } from '@uma/data';
 import type { Competition, CoursesIndex, Race } from '@uma/schema/data';
-import type { BalanceRule, Goal, GoalPace, GoalTarget } from '@uma/schema/goal';
+import type { BalanceRule, Goal, GoalPace, GoalProfile, GoalTarget } from '@uma/schema/goal';
 import type { GoalState } from './store.ts';
 
 export const MAX_GOALS = 30;
@@ -12,6 +12,15 @@ export const MAX_GOALS = 30;
 const startOf = (c: Competition) => c.dates.krDate ?? c.dates.krEstimated ?? c.dates.jpDate ?? '';
 const endOf = (c: Competition) => c.endKr ?? startOf(c);
 export const competitionStart = startOf;
+
+/** 목표 레이스가 끝났는지(한국 서버 종료일이 지남). 날짜가 없는 레이스·직접 입력은 끝나지 않는다 */
+export function raceEnded(
+  race: Pick<GoalProfile['race'], 'startKr' | 'endKr'>,
+  today: string,
+): boolean {
+  const end = race.endKr ?? race.startKr;
+  return end != null && end < today;
+}
 
 /** 진행 중 → 가장 가까운 다음 대회 → 가장 최근 대회 */
 export function defaultCompetition(
