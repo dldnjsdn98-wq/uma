@@ -3,12 +3,31 @@ import {
   parseFriendList,
   SECTION_SELECTOR,
   sanitizeSettings,
+  type FactorClassifier,
   type FilterSettings,
+  type ParsedList,
 } from '../engine/index.ts';
-import type { PageEnv } from './App.tsx';
+
+/** 페이지·저장소와 닿는 부분(테스트에서 바꿔 끼운다) */
+export interface PageEnv {
+  /** 지금 페이지의 친구 목록을 읽는다 */
+  scan(): ParsedList;
+  /** 목록이 바뀌면 부른다. 해제 함수를 돌려준다 */
+  watch(onChange: () => void): () => void;
+  /** 원문 게시물로 스크롤 */
+  reveal(node: Element): void;
+  /** 인벤 기본 검색으로 스크롤 */
+  toSearch(): void;
+  /** 페이지 맨 아래로(인벤 무한 스크롤) */
+  toBottom(): void;
+  loadSettings(): Promise<unknown>;
+  saveSettings(s: FilterSettings): void;
+  classify: FactorClassifier;
+  now?: () => Date;
+}
 
 /** chrome.storage.local 키. 조건만 저장하고 목록은 저장·전송하지 않는다(EXT-03). */
-export const STORAGE_KEY = 'umaFriendFilter.v1';
+const STORAGE_KEY = 'umaFriendFilter.v1';
 
 const hasSection = (n: Node) =>
   n instanceof Element && (n.matches(SECTION_SELECTOR) || !!n.querySelector(SECTION_SELECTOR));
