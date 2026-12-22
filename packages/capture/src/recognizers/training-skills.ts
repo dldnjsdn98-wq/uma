@@ -64,7 +64,8 @@ function rowRect(
 
 /**
  * 한 줄을 한 번 읽어 표에 더한다. 칸은 첫 줄 자리, dy는 그 줄까지의 세로 거리.
- * 표는 세 칸을 모두 읽은 뒤에 더한다: 이름만 더해지면 힌트 Lv을 못 읽은 채 다 읽은 줄이 된다
+ * 표는 세 칸을 모두 읽은 뒤에 더한다: 이름만 더해지면 힌트 Lv을 못 읽은 채 다 읽은 줄이 된다.
+ * 횟수도 그때 센다: 글자 인식 준비가 잠시 실패한 동안 횟수를 다 쓰면 되살아난 뒤에 읽지 않는다(D79)
  */
 async function readSkillRow(
   frame: AnalyzedFrame,
@@ -74,10 +75,10 @@ async function readSkillRow(
   dy: number,
 ): Promise<void> {
   const at = (r: Rect): Rect => ({ ...r, y: r.y + dy });
-  t.tries++;
   const name = await readRegion(frame, ctx, at(slots.name));
   const lv = slots.lv && (await readRegion(frame, ctx, at(slots.lv)));
   const c = slots.cost && (await readRegion(frame, ctx, at(slots.cost), { numeric: true }));
+  t.tries++;
   if (name.text && name.text.length >= 2) t.names.push(name.text);
   if (lv) {
     // "힌트 Lv3": 끝 숫자 하나(Lv 글자가 숫자로 읽혀도 마지막 자리가 단계)

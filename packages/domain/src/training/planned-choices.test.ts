@@ -444,6 +444,27 @@ describe('자동 단계와 단계 없는 관문(D66, D70)', () => {
     ]);
   });
 
+  it('자료에 단계가 비어도 이름의 ①②로 순서를 안다(덱과 같은 규칙, D80)', () => {
+    const start = event('n1', '취재① : 시작', null, [[], [hint(SK.b), { type: 'chainEnd' }]]);
+    const named = buildEventIndex({
+      supports: [
+        { id: '30001', file: file([start, event('n2', '취재② : 끝', null, [[hint(SK.c)]])]) },
+      ],
+    });
+    const s = replay(
+      [
+        { kind: 'deck' as const, deck: { supports: ['30001'] } },
+        { kind: 'plan-choices' as const, choices: [plan('n1', []), plan('n2', [SK.c])] },
+        seen('취재① : 시작'),
+        got('좋은 출발'),
+      ].map((b, i) => ({ key: `k${i}`, at: i * 100, ...b, seq: i + 1 }) as TrainingEntry),
+      { events: named, skills },
+    );
+    expect(missedSkills(s, named)).toMatchObject([
+      { skillId: SK.c, reason: 'chain-broken', sure: true },
+    ]);
+  });
+
   it('자동 단계에서 다른 결과가 나와도 다른 선택지를 골랐다고 하지 않는다', () => {
     const s = run([plan('e1', [SK.a], { auto: true })], seen(E1), got('좋은 출발'));
     expect(missedSkills(s, index)[0]).toMatchObject({ skillId: SK.a, reason: 'other-result' });

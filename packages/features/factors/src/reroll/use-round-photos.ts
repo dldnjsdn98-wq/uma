@@ -10,15 +10,17 @@ import { m } from '../messages.ts';
 import type { RecognizedRow } from '../recognize/recognize.ts';
 import { recognizeInApp, showRecognizeFailure } from '../recognize/run.ts';
 
-async function prepare(file: Blob): Promise<RgbaImage | null> {
+/** 사진을 읽어 자른다. 넣을 수 없으면 알리고 null. 그 사이 취소했으면 알리지 않는다 */
+async function prepare(file: Blob, signal: AbortSignal): Promise<RgbaImage | null> {
   let bmp: ImageBitmap;
   try {
     bmp = await createImageBitmap(file);
   } catch {
-    toast.error(m.photos.notImage);
+    if (!signal.aborted) toast.error(m.photos.notImage);
     return null;
   }
   try {
+    if (signal.aborted) return null;
     if (bmp.width * bmp.height <= MAX_PIXELS)
       return cropForRecognize(bmp, autoCrop(bmp) ?? DEFAULT_CROP);
     toast.error(m.photos.tooBig);
@@ -34,7 +36,15 @@ export function useRoundPhotos(onRows: (rows: RecognizedRow[]) => unknown) {
   const [busy, setBusy] = useState<{ done: number; total: number } | null>(null);
   const abort = useRef<AbortController | null>(null);
   const cancel = () => abort.current?.abort();
-  useEffect(() => cancel, []);
+  /** 화면을 떠났으면 취소도 알리지 않는다 */
+  const left = useRef(false);
+  useEffect(
+    () => () => {
+      left.current = true;
+      cancel();
+    },
+    [],
+  );
 
   const recognize = async (files: readonly Blob[], columns: 1 | 2) => {
     if (abort.current || !files.length) return;
@@ -45,7 +55,8 @@ export function useRoundPhotos(onRows: (rows: RecognizedRow[]) => unknown) {
     try {
       const images: RgbaImage[] = [];
       for (const f of files) {
-        const img = await prepare(f);
+        const img = await prepare(f, ctrl.signal);
+        ctrl.signal.throwIfAborted();
         if (img) images.push(img);
       }
       if (!images.length) return;
@@ -56,7 +67,7 @@ export function useRoundPhotos(onRows: (rows: RecognizedRow[]) => unknown) {
       });
       if (!ctrl.signal.aborted) await onRows(res.rows);
     } catch (e) {
-      showRecognizeFailure(e, ctrl.signal.aborted);
+      if (!left.current) showRecognizeFailure(e, ctrl.signal.aborted);
     } finally {
       abort.current = null;
       setBusy(null);

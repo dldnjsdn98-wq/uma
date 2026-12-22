@@ -62,6 +62,22 @@ describe('이벤트 화면', () => {
     expect((await run(2)).map((e) => e.type)).toContain('training-hint');
   });
 
+  it('결과 창을 한동안 못 읽어도 되살아나면 힌트를 읽는다(D79)', async () => {
+    const r = trainingEventRecognizer();
+    let works = false;
+    const ctx = contextOf({
+      ocr: (psm) => {
+        if (psm !== 6) return '모퉁이에선 조심';
+        if (!works) throw new Error('ocr');
+        return '외장 탱크의 힌트 Lv이 1 올랐다';
+      },
+    });
+    const run = (i: number) => r.recognize(frameOf('training-event', EVENT, i), ctx);
+    for (let i = 0; i < 10; i++) await run(i);
+    works = true;
+    expect((await run(10)).map((e) => e.type)).toEqual(['training-hint']);
+  });
+
   it('선택지를 읽다가 오류가 나도 제목은 나오고, 선택지는 다음 프레임에 다시 읽는다', async () => {
     const r = trainingEventRecognizer();
     let n = 0;

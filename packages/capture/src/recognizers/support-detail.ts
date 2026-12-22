@@ -40,6 +40,13 @@ function maskedMaxDiff(a: Uint8Array, b: Uint8Array, mask: readonly boolean[]): 
   return m;
 }
 
+/** 새로 볼 그림 칸: 서명, 앞 화면과의 차이와 가린 칸 수(진단용) */
+interface ArtView {
+  sig: Uint8Array;
+  diff: number;
+  masked: number;
+}
+
 export function createSupportDetailReader(store: CandidateStore): ScreenRecognizer['recognize'] {
   const readName = createDetailNameReader();
   /** 마지막으로 처리한 상세 화면의 그림 칸 서명 */
@@ -51,13 +58,13 @@ export function createSupportDetailReader(store: CandidateStore): ScreenRecogniz
   /**
    * 멈춘 상세 화면은 다시 대조·판독하지 않는다(그림 칸 서명이 같으면 건너뜀). 실기기 APK 107: 상세 화면에서
    * 매 프레임 넓은 칸 ORB + 여러 줄 OCR을 다시 해 프레임당 1.3~1.5초가 걸렸다. 새로 볼 화면이면 진단용 서명 차이를
-   * 돌려주고, 건너뛸 화면이면 null(카드를 정했는지 done은 identify 뒤에 정해진다)
+   * 돌려주고, 건너뛸 화면이면 null. 본 것으로 기억하는 일은 읽기가 끝난 뒤 settle이 한다
    */
-  async function enterArt(
+  async function checkArt(
     frame: AnalyzedFrame,
     ctx: RecognizerContext,
     art: Rect,
-  ): Promise<{ diff: number; masked: number } | null> {
+  ): Promise<ArtView | null> {
     const { info } = frame;
     const sig = regionSignature(await ctx.analyzer.crop(info.id, art, 96), SIG_COLS, SIG_ROWS);
     // 우리 버블·패널이 그림 칸에 걸쳐 있으면(전체 화면 공유) 그 칸은 비교하지 않는다: 버블 애니메이션 때문에 서명이
@@ -67,19 +74,18 @@ export function createSupportDetailReader(store: CandidateStore): ScreenRecogniz
     // 같은 카드면(그림 칸 서명이 같으면) 화면이 잠깐 바뀌었다 돌아와도(넘김·오버레이 깜박임) 다시 하지 않는다
     // 실패한 화면(카드를 못 정함)도 같은 그림으로 최대 DETAIL_TRIES번까지는 다시 본다(전환 중 프레임·글자 흐림)
     if (diff <= DETAIL_SAME && (done || tries >= DETAIL_TRIES)) return null;
-    if (diff > DETAIL_SAME) tries = 0;
-    tries++;
-    lastSig = sig;
-    return { diff, masked: mask.filter(Boolean).length };
+    return { sig, diff, masked: mask.filter(Boolean).length };
   }
 
+  /** 읽기가 끝난 화면을 기억한다. 대조나 글자 인식이 실패하면 부르지 않아 다음 프레임에서 다시 읽는다(D79) */
+  const settle = (seen: ArtView, decided: boolean) => {
+    tries = seen.diff > DETAIL_SAME ? 1 : tries + 1;
+    lastSig = seen.sig;
+    done = decided;
+  };
+
   /** 그림 대조와 글자 판독으로 카드를 정한다 */
-  async function identify(
-    frame: AnalyzedFrame,
-    ctx: RecognizerContext,
-    art: Rect,
-    seen: { diff: number; masked: number },
-  ) {
+  async function identify(frame: AnalyzedFrame, ctx: RecognizerContext, art: Rect, seen: ArtView) {
     const t0 = Date.now();
     const groups = await ctx.analyzer.match(frame.info.id, art, 'supports');
     const group = groups.sort((a, b) => b.hits[0]!.count - a.hits[0]!.count)[0];
@@ -107,11 +113,13 @@ export function createSupportDetailReader(store: CandidateStore): ScreenRecogniz
     const layout = info.layout;
     if (!layout?.art) return [];
     const art = normRect(layout.art, info.area);
-    const seen = await enterArt(frame, ctx, art);
+    const seen = await checkArt(frame, ctx, art);
     if (!seen) return [];
     const { decided, group } = await identify(frame, ctx, art, seen);
-    done = !!decided;
-    if (!decided) return [];
+    if (!decided) {
+      settle(seen, false);
+      return [];
+    }
     const c = store.byTopId(decided.id) ?? (await store.add(decided.id, art, info.id, ctx));
     if (group) store.merge(c, group);
     else c.seen++;
@@ -125,6 +133,7 @@ export function createSupportDetailReader(store: CandidateStore): ScreenRecogniz
       // 상세 화면은 크고 또렷하므로 두 표
       if (read && read.value !== null) store.vote(c, read.value, 2);
     }
+    settle(seen, true);
     const out: RecognitionEvent[] = [];
     store.emitIfChanged(c, frame.at, out);
     return out;

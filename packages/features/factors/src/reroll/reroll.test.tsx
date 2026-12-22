@@ -6,7 +6,13 @@ import { buildFactorCatalog } from '@uma/domain/factors';
 import { initRuntime, startFeatures } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 
-const fake = vi.hoisted(() => ({ rows: [] as unknown[] }));
+const fake = vi.hoisted(() => ({
+  rows: [] as unknown[],
+  files: 1,
+  recognized: 0,
+  /** 사진 해석. 기본은 바로 끝난다 */
+  decode: null as null | (() => Promise<{ width: number; height: number; close(): void }>),
+}));
 vi.mock('@uma/feature-goal/selectors', async () => {
   const { signal } = await import('@preact/signals');
   return { activeGoalProfile: signal(null), goalProfileStatus: signal('none') };
@@ -17,8 +23,9 @@ vi.mock('../data.ts', () => ({
   loadGuides: async () => [],
 }));
 vi.mock('../recognize/run.ts', () => ({
-  recognizeInApp: async () => ({ rows: fake.rows, raw: [], skipped: 0 }),
-  showRecognizeFailure: () => undefined,
+  recognizeInApp: async () => (fake.recognized++, { rows: fake.rows, raw: [], skipped: 0 }),
+  showRecognizeFailure: (_e: unknown, aborted: boolean) =>
+    aborted ? toast.show('취소') : toast.error('실패'),
 }));
 vi.mock('../image-io.ts', async (orig) => ({
   ...(await orig<object>()),
@@ -26,6 +33,7 @@ vi.mock('../image-io.ts', async (orig) => ({
   cropForRecognize: () => ({ width: 1, height: 1, data: new Uint8ClampedArray(4) }),
 }));
 
+const { toast } = await import('@uma/ui');
 const { default: factors } = await import('../index.ts');
 const { default: FactorsPage } = await import('../FactorsPage.tsx');
 const { deps, ensureCatalog } = await import('../state.ts');
@@ -64,13 +72,19 @@ beforeAll(async () => {
   HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
     this.open = false;
   };
-  vi.stubGlobal('createImageBitmap', async () => ({ width: 10, height: 10, close() {} }));
+  vi.stubGlobal(
+    'createImageBitmap',
+    async () => fake.decode?.() ?? { width: 10, height: 10, close() {} },
+  );
   initRuntime({
     storage: createStorage(createMemoryBackend()),
     platform: {
       kind: 'web',
       info: { appVersion: '0' },
-      files: { open: async () => [new Blob(['x'], { type: 'image/png' })] },
+      files: {
+        open: async () =>
+          Array.from({ length: fake.files }, () => new Blob(['x'], { type: 'image/png' })),
+      },
     },
   } as never);
   await startFeatures([factors]);
@@ -158,6 +172,44 @@ describe('재획득 비교 화면', () => {
     expect([power!.name, power!.stars, rest.length]).toEqual(['파워', 3, 0]);
     expect(power!.category).toBeUndefined(); // 자동 분류를 고른 분류로 굳히지 않는다
   });
+
+  it.each(['취소', '서랍 닫기'])(
+    '사진을 읽는 중에 그만두면(%s) 남은 사진을 읽지 않고 실패도 알리지 않는다(D77)',
+    async (how) => {
+      const { rerollId } = await addRerollRound(
+        deps(),
+        { round: 0, factors: [{ name: '파워', stars: 1 }], complete: true, source: 'capture' },
+        null,
+      );
+      await open(`reroll/${rerollId}`);
+      await act(async () => void fireEvent.click(screen.getByText('처음')));
+      await settle();
+      let decoded = 0;
+      const close = vi.fn();
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      fake.files = 3;
+      fake.recognized = 0;
+      fake.decode = async () => {
+        decoded++;
+        await gate;
+        return { width: 99_999, height: 99_999, close }; // 끝까지 가면 '너무 큼' 알림이 뜨는 크기
+      };
+      const show = vi.spyOn(toast, 'show');
+      const error = vi.spyOn(toast, 'error');
+      await click('사진 인식');
+      expect(decoded).toBe(1);
+      await click(how === '취소' ? '취소' : '닫기');
+      release();
+      await settle();
+      expect([decoded, close.mock.calls.length, fake.recognized]).toEqual([1, 1, 0]);
+      expect(error).not.toHaveBeenCalled();
+      // 직접 누른 [취소]만 한 번 답한다. 떠난 화면은 조용하다
+      expect(show).toHaveBeenCalledTimes(how === '취소' ? 1 : 0);
+      fake.files = 1;
+      fake.decode = null;
+    },
+  );
 
   it('빈 이름으로 추가하면 줄이 남지 않고, 회차와 묶음을 지울 수 있다', async () => {
     const { rerollId } = await addRerollRound(

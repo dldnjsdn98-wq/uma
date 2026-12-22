@@ -195,6 +195,19 @@ test.describe('열어 둔 도움말(D75)', () => {
     await expect(tip).toBeVisible();
   });
 
+  test('문서의 마지막 초점 요소에서 Tab으로 나가도 닫힌다(D81)', async ({ page }) => {
+    await page.goto('./#/settings');
+    const tip = await openHelp(page, '한국 서버 일정 보정 도움말', (icon) => icon.click());
+    await page.mouse.move(1, 1);
+    // 확장 패널의 맨 아래 도움말처럼, 뒤에 초점 받을 것이 없게 한다
+    await tip.locator('xpath=preceding-sibling::button').evaluate((icon) => {
+      for (const el of document.querySelectorAll<HTMLElement>('a, button, input, select, textarea'))
+        if (icon.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) el.tabIndex = -1;
+    });
+    await page.keyboard.press('Tab');
+    await expect(tip).toBeHidden();
+  });
+
   test('폰: 손가락으로 조금 스크롤해도 남고, 바깥을 누르면 닫힌다', async ({
     browser,
     baseURL,

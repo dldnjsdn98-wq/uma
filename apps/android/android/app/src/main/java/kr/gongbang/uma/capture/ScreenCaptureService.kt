@@ -53,25 +53,40 @@ class ScreenCaptureService : Service() {
     private val screen = CaptureScreen(this)
     private var endReason = "stopped"
 
+    /** 이 서비스가 맡은 공유 번호(CaptureSession.starting). 아직 없으면 0 */
+    private var session = 0
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_SHOW_BUBBLE) {
             // 상시 알림의 [버블 띄우기]: 패널을 닫아 버블이 사라졌을 때 다시 띄운다(캡처 중일 때만 알림이 있다)
-            if (projection == null) stopSelf() else OverlayController.show(this)
+            if (session == 0) stopSelf(startId) else OverlayController.show(this)
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_HIDE_BUBBLE) {
             // 상시 알림의 [버블 숨기기]: 오버레이(버블·패널)를 끈다. 캡처는 계속한다
-            if (projection == null) stopSelf() else OverlayController.hide()
+            if (session == 0) stopSelf(startId) else OverlayController.hide()
             return START_NOT_STICKY
         }
         if (intent == null || intent.action == ACTION_STOP) {
+            if (session == 0) {
+                // 맡은 공유가 없다. 바로 뒤에 새 시작이 와 있으면 그것까지 끄지 않게 startId로 멈춘다
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
             endReason = if (intent?.getBooleanExtra(EXTRA_FROM_APP, false) == true) "stopped" else "ended"
+            CaptureSession.stopping()
             stopSelf()
             return START_NOT_STICKY
         }
-        if (projection != null) return START_NOT_STICKY // 이미 캡처 중
+        val id = intent.getIntExtra(EXTRA_SESSION, 0)
+        if (session != 0) {
+            // 이미 다른 공유를 맡았다(끝나는 중): 새 공유는 시작하지 못했다고 알린다
+            CaptureSession.ended(id, "error")
+            return START_NOT_STICKY
+        }
+        session = id
         val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
         val data = IntentCompat.getParcelableExtra(intent, EXTRA_DATA, Intent::class.java)
         if (resultCode != Activity.RESULT_OK || data == null) {
@@ -104,6 +119,7 @@ class ScreenCaptureService : Service() {
                 override fun onStop() {
                     // 사용자가 시스템 UI에서 공유를 멈추거나 다른 앱이 캡처를 가져감
                     if (endReason == "stopped") endReason = "ended"
+                    CaptureSession.stopping()
                     stopSelf()
                 }
 
@@ -129,7 +145,7 @@ class ScreenCaptureService : Service() {
             h,
         )
         frames = FrameProcessor(screen, opts)
-        CaptureSession.started()
+        CaptureSession.started(session)
         val (w, h2) = targetSize()
         val r = newReader(w, h2)
         reader = r
@@ -334,7 +350,7 @@ class ScreenCaptureService : Service() {
             releaseCapture()
             t?.quitSafely()
         }
-        CaptureSession.ended(endReason)
+        CaptureSession.ended(session, endReason)
         super.onDestroy()
     }
 
@@ -372,17 +388,20 @@ class ScreenCaptureService : Service() {
         const val EXTRA_RESULT_CODE = "resultCode"
         const val EXTRA_DATA = "data"
         const val EXTRA_FROM_APP = "fromApp"
+        const val EXTRA_SESSION = "session"
 
-        fun start(ctx: Context, resultCode: Int, data: Intent, opts: CaptureOptions) {
+        fun start(ctx: Context, session: Int, resultCode: Int, data: Intent, opts: CaptureOptions) {
             val i = Intent(ctx, ScreenCaptureService::class.java)
                 .setAction(ACTION_START)
+                .putExtra(EXTRA_SESSION, session)
                 .putExtra(EXTRA_RESULT_CODE, resultCode)
                 .putExtra(EXTRA_DATA, data)
             ctx.startForegroundService(opts.writeTo(i))
         }
 
         fun stop(ctx: Context) {
-            if (!CaptureSession.running && !CaptureSession.pending) return
+            if (!CaptureSession.active) return
+            CaptureSession.stopping()
             ctx.startService(
                 Intent(ctx, ScreenCaptureService::class.java).setAction(ACTION_STOP).putExtra(EXTRA_FROM_APP, true),
             )

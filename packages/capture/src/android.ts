@@ -198,7 +198,18 @@ export function androidFrameSource(
     passSimilar(ms) {
       if (!done) void Promise.resolve(port.passSimilar?.(ms)).catch(() => undefined);
     },
-    onEnded: ended.on,
+    onEnded(cb) {
+      if (!done) return ended.on(cb);
+      // 구독하기 전에 이미 끝났다: 받는 쪽이 끝난 연결을 살아 있다고 보지 않게 알린다(D87)
+      const reason = done;
+      let off = false;
+      queueMicrotask(() => {
+        if (!off) cb(reason);
+      });
+      return () => {
+        off = true;
+      };
+    },
     gameArea: () => lastArea,
     areaCandidates: () => lastCandidates,
     occlusions: () => lastOcclusions,

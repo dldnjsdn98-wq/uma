@@ -152,9 +152,9 @@ async function readDialogHints(
   const img = await ctx.analyzer.crop(frame.info.id, dr, 4096);
   const sig = regionSignature(img);
   if (reads.dialogSig && signatureMaxDiff(sig, reads.dialogSig) <= CHANGED) return [];
-  reads.hintReads++;
   const res = await ctx.ocr.recognize(binarizeForOcr(img), { psm: 6, signal: ctx.signal });
-  // 읽은 뒤에 적는다: 오류가 나면 다음 프레임에 다시 읽는다(D68)
+  // 읽은 뒤에 적고 센다: 오류가 나면 다음 프레임에 다시 읽는다(D68, D79)
+  reads.hintReads++;
   reads.dialogSig = sig;
   const out: RecognitionEvent[] = [];
   for (const line of res.lines) {

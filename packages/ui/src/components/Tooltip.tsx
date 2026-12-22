@@ -101,8 +101,10 @@ export function HelpIcon({ children, label = '도움말', placement = 'top' }: H
         onFocus={(e) => e.currentTarget.matches(':focus-visible') && setHover(true)}
         onBlur={(e) => {
           setHover(false);
-          // 다른 요소로 옮겨 갔을 때만 닫는다. 창을 바꾸면 relatedTarget이 없다
-          if (e.relatedTarget) setPinned(false);
+          // 창만 바꾸면 activeElement가 이 버튼으로 남는다. 그때는 닫지 않는다. relatedTarget이나 hasFocus()로는
+          // 문서 끝에서 Tab으로 브라우저 쪽에 나간 것과 가를 수 없다(D81)
+          const root = e.currentTarget.getRootNode() as Document | ShadowRoot;
+          if (root.activeElement !== e.currentTarget) setPinned(false);
         }}
         onKeyDown={(e) => {
           if (e.key === 'Escape' && open) {
