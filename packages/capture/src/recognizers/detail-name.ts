@@ -9,6 +9,7 @@ import {
   normRect,
   regionSignature,
   signatureMaxDiff,
+  type FrameInfo,
   type OcrEngine,
   type Rect,
 } from '@uma/vision';
@@ -63,9 +64,20 @@ async function readLine(
   return best?.text ?? null;
 }
 
-export interface DetailNameReader {
-  /** 읽을 수 없으면(OCR·도감·이름 영역 없음, 글자 없음) null. orbTop은 그림 대조 1위 id */
-  read(frame: AnalyzedFrame, ctx: RecognizerContext, orbTop: string): Promise<NameMatch | null>;
+/** 읽을 수 없으면(OCR·도감·이름 영역 없음, 글자 없음) null. orbTop은 그림 대조 1위 id */
+type DetailNameReader = (
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  orbTop: string,
+) => Promise<NameMatch | null>;
+
+/** 판독 한 번에 쓰는 것(OCR과 도감 색인이 있는 것이 확인된 상태) */
+interface ReadRequest {
+  info: FrameInfo;
+  ctx: RecognizerContext;
+  ocr: OcrEngine;
+  index: SupportNameIndex;
+  orbTop: string;
 }
 
 export function createDetailNameReader(): DetailNameReader {
@@ -93,16 +105,8 @@ export function createDetailNameReader(): DetailNameReader {
   }
 
   /** 실기기 위치를 아직 모르는 화면: 칭호·이름이 있을 넓은 칸을 여러 줄로 읽고 줄마다 맞춰 본다 */
-  async function readBlock(
-    frame: AnalyzedFrame,
-    ctx: RecognizerContext,
-    ocr: OcrEngine,
-    index: SupportNameIndex,
-    orbTop: string,
-    block: NormRect,
-  ): Promise<NameMatch | null> {
-    const rect = normRect(block, frame.info.area);
-    const img = await ctx.analyzer.crop(frame.info.id, rect, 4096);
+  async function readBlock({ info, ctx, ocr, index, orbTop }: ReadRequest, block: NormRect) {
+    const img = await ctx.analyzer.crop(info.id, normRect(block, info.area), 4096);
     return cached(regionSignature(img, 48, 8), orbTop, async () => {
       // 대화상자 본문은 밝은 바탕 위 어두운 글씨(실측 우마무스메 상세): 밝기 이진화, 줄 2~3개 높이
       const res = await ocr.recognize(binarizeForOcr(img, 144), { psm: 6, signal: ctx.signal });
@@ -113,40 +117,30 @@ export function createDetailNameReader(): DetailNameReader {
 
   /** 이름 줄(과 칭호 줄)의 위치를 아는 화면 */
   async function readLines(
-    frame: AnalyzedFrame,
-    ctx: RecognizerContext,
-    ocr: OcrEngine,
-    index: SupportNameIndex,
-    orbTop: string,
-    at: { name: NormRect; title: NormRect | undefined },
-  ): Promise<NameMatch | null> {
-    const { id, area } = frame.info;
-    const nameRect = normRect(at.name, area);
-    const titleRect = at.title ? normRect(at.title, area) : null;
+    { info, ctx, ocr, index, orbTop }: ReadRequest,
+    name: NormRect,
+    title: NormRect | undefined,
+  ) {
+    const { id, area } = info;
+    const nameRect = normRect(name, area);
+    const titleRect = title ? normRect(title, area) : null;
     // 서명은 칭호~이름 줄 전체로 본다. 이름 줄만 보면 같은 캐릭터의 다른 의상(이름이 같다)을 같은 카드로 착각한다
     const both = titleRect ? union(titleRect, nameRect) : nameRect;
     const sig = regionSignature(await ctx.analyzer.crop(id, both, 4096), 48, 8);
     return cached(sig, orbTop, async () => {
-      const name = await readLine(id, nameRect, ctx, ocr);
-      const title = titleRect ? await readLine(id, titleRect, ctx, ocr) : null;
-      return name || title ? index.match(title, name) : null;
+      const nameText = await readLine(id, nameRect, ctx, ocr);
+      const titleText = titleRect ? await readLine(id, titleRect, ctx, ocr) : null;
+      return nameText || titleText ? index.match(titleText, nameText) : null;
     });
   }
 
-  return {
-    async read(frame, ctx, orbTop) {
-      const { ocr } = ctx;
-      const list = ctx.options.supportNames;
-      const regions = frame.info.layout?.regions;
-      if (!ocr || !list?.length) return null;
-      if (regions?.name)
-        return readLines(frame, ctx, ocr, indexOf(list), orbTop, {
-          name: regions.name,
-          title: regions.title,
-        });
-      if (regions?.nameBlock)
-        return readBlock(frame, ctx, ocr, indexOf(list), orbTop, regions.nameBlock);
-      return null;
-    },
+  return async ({ info }, ctx, orbTop) => {
+    const { ocr } = ctx;
+    const list = ctx.options.supportNames;
+    const { name, title, nameBlock } = info.layout?.regions ?? {};
+    if (!ocr || !list?.length || (!name && !nameBlock)) return null;
+    const req: ReadRequest = { info, ctx, ocr, index: indexOf(list), orbTop };
+    if (name) return readLines(req, name, title);
+    return nameBlock ? readBlock(req, nameBlock) : null;
   };
 }

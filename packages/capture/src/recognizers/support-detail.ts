@@ -1,10 +1,10 @@
 /**
  * 서포트 상세 화면(CAP-04): 그림 대조 + 칭호·이름 판독 교차 확인 + 돌파. 멈춘 화면은 그림 칸 서명으로 건너뛴다.
  */
-import type { RecognitionEvent, ScreenLayout } from '@uma/schema/capture';
+import type { RecognitionEvent } from '@uma/schema/capture';
 import { normRect, overlaps, regionSignature, type Rect } from '@uma/vision';
-import type { AnalyzedFrame, RecognizerContext } from '../registry.ts';
-import { MAX_LB_VOTES, type Candidate, type CandidateStore } from './candidates.ts';
+import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
+import type { CandidateStore } from './candidates.ts';
 import { createDetailNameReader } from './detail-name.ts';
 import { crossCheck } from './support-name.ts';
 
@@ -40,12 +40,8 @@ function maskedMaxDiff(a: Uint8Array, b: Uint8Array, mask: readonly boolean[]): 
   return m;
 }
 
-export interface SupportDetailReader {
-  read(frame: AnalyzedFrame, ctx: RecognizerContext): Promise<RecognitionEvent[]>;
-}
-
-export function createSupportDetailReader(store: CandidateStore): SupportDetailReader {
-  const names = createDetailNameReader();
+export function createSupportDetailReader(store: CandidateStore): ScreenRecognizer['recognize'] {
+  const readName = createDetailNameReader();
   /** 마지막으로 처리한 상세 화면의 그림 칸 서명 */
   let lastSig: Uint8Array | null = null;
   /** 마지막 상세 그림에서 카드를 정했는지, 같은 그림으로 몇 번 보았는지 */
@@ -55,9 +51,9 @@ export function createSupportDetailReader(store: CandidateStore): SupportDetailR
   /**
    * 멈춘 상세 화면은 다시 대조·판독하지 않는다(그림 칸 서명이 같으면 건너뜀). 실기기 APK 107: 상세 화면에서
    * 매 프레임 넓은 칸 ORB + 여러 줄 OCR을 다시 해 프레임당 1.3~1.5초가 걸렸다. 새로 볼 화면이면 진단용 서명 차이를
-   * 돌려주고, 건너뛸 화면이면 null
+   * 돌려주고, 건너뛸 화면이면 null(카드를 정했는지 done은 identify 뒤에 정해진다)
    */
-  async function newArt(
+  async function enterArt(
     frame: AnalyzedFrame,
     ctx: RecognizerContext,
     art: Rect,
@@ -91,7 +87,7 @@ export function createSupportDetailReader(store: CandidateStore): SupportDetailR
     const t1 = Date.now();
     // 그림 대조가 확실하면(만점 이상, 2위의 두 배 이상) 글자를 읽지 않는다
     const sure = !!orb[0] && orb[0].count >= store.full && (orb[1]?.count ?? 0) * 2 <= orb[0].count;
-    const text = sure ? null : await names.read(frame, ctx, orb[0]?.id ?? '');
+    const text = sure ? null : await readName(frame, ctx, orb[0]?.id ?? '');
     const decided = crossCheck(orb, text);
     ctx.debug?.(
       `UmaCapture detail groups=${groups.length} orb=${
@@ -106,58 +102,31 @@ export function createSupportDetailReader(store: CandidateStore): SupportDetailR
     return { decided, group };
   }
 
-  /** 돌파 읽기: 상세 화면은 크고 또렷하므로 두 표 */
-  async function voteLimitBreak(
-    c: Candidate,
-    frameId: number,
-    ctx: RecognizerContext,
-    art: Rect,
-    limitBreak: NonNullable<ScreenLayout['limitBreak']>,
-  ) {
-    const [read] = await ctx.analyzer.limitBreaks(frameId, [art], limitBreak, 0.08);
-    if (read && read.value !== null) c.lbVotes.push(read.value, read.value);
-    while (c.lbVotes.length > MAX_LB_VOTES) c.lbVotes.shift();
-  }
-
-  return {
-    async read(frame, ctx) {
-      const { info } = frame;
-      const layout = info.layout;
-      if (!layout?.art) return [];
-      const art = normRect(layout.art, info.area);
-      const seen = await newArt(frame, ctx, art);
-      if (!seen) return [];
-      const { decided, group } = await identify(frame, ctx, art, seen);
-      done = !!decided;
-      if (!decided) return [];
-      const c =
-        store.byTopId(decided.id) ??
-        (await store.add(
-          decided.id,
-          {
-            hits: new Map(),
-            seen: 0,
-            x: -1,
-            y: -1,
-            segment: -1,
-            placedAt: 0,
-            placedFull: true,
-          },
-          art,
-          info.id,
-          ctx,
-        ));
-      if (group) store.merge(c, group);
-      else c.seen++;
-      // 글자가 카드를 정했으면 확인된 것으로(만점), 캐릭터로 좁혔으면 그림 1위보다 하나 위로
-      if (decided.source === 'both' || decided.source === 'text')
-        store.promote(c, decided.id, store.full);
-      else if (decided.source === 'narrowed')
-        store.promote(c, decided.id, Math.max(...c.hits.values()) + 1);
-      if (layout.limitBreak) await voteLimitBreak(c, info.id, ctx, art, layout.limitBreak);
-      const out: RecognitionEvent[] = [];
-      store.emitIfChanged(c, frame.at, out);
-      return out;
-    },
+  return async (frame, ctx) => {
+    const { info } = frame;
+    const layout = info.layout;
+    if (!layout?.art) return [];
+    const art = normRect(layout.art, info.area);
+    const seen = await enterArt(frame, ctx, art);
+    if (!seen) return [];
+    const { decided, group } = await identify(frame, ctx, art, seen);
+    done = !!decided;
+    if (!decided) return [];
+    const c = store.byTopId(decided.id) ?? (await store.add(decided.id, art, info.id, ctx));
+    if (group) store.merge(c, group);
+    else c.seen++;
+    // 글자가 카드를 정했으면 확인된 것으로(만점), 캐릭터로 좁혔으면 그림 1위보다 하나 위로
+    if (decided.source === 'both' || decided.source === 'text')
+      store.promote(c, decided.id, store.full);
+    else if (decided.source === 'narrowed')
+      store.promote(c, decided.id, Math.max(...c.hits.values()) + 1);
+    if (layout.limitBreak) {
+      const [read] = await ctx.analyzer.limitBreaks(info.id, [art], layout.limitBreak, 0.08);
+      // 상세 화면은 크고 또렷하므로 두 표
+      if (read && read.value !== null) store.vote(c, read.value, 2);
+    }
+    const out: RecognitionEvent[] = [];
+    store.emitIfChanged(c, frame.at, out);
+    return out;
   };
 }

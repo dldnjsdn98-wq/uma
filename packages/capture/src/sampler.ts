@@ -3,6 +3,7 @@
  * 건너뛴 프레임은 바로 close()해 메모리를 돌려준다. 시각은 프레임의 at(소스 기준)을 쓴다(영상·테스트에서도 결정적).
  */
 import { isRgbaPixels, type Frame, type FrameSource } from '@uma/schema/capture';
+import { closeFrame } from './frame.ts';
 
 /** 프레임 서명: 작은 회색조(기본 16×16). 비교만 하므로 정밀할 필요 없다 */
 export type Signature = Uint8Array;
@@ -83,10 +84,6 @@ export interface Sampler {
   frames(): AsyncIterable<Frame>;
   readonly stats: SamplerStats;
 }
-
-const closeFrame = (f: Frame) => {
-  if (!isRgbaPixels(f.pixels)) f.pixels.close();
-};
 
 export function createSampler(source: FrameSource, opts: SamplerOptions = {}): Sampler {
   const fps = Math.max(0.1, opts.fps ?? 3);

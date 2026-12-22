@@ -98,7 +98,7 @@ async function bottomEdgeShift(
 export async function alignRowsToBottomEdge(
   ctx: RecognizerContext,
   frameId: number,
-  arts: readonly Rect[],
+  arts: Rect[],
   th: number,
   list: Rect,
 ): Promise<void> {

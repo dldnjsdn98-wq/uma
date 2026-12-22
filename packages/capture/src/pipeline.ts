@@ -12,6 +12,7 @@ import type {
   ScreenProfile,
 } from '@uma/schema/capture';
 import type { FrameInfo } from '@uma/vision';
+import { closeFrame } from './frame.ts';
 import { createSampler, type SamplerOptions, type SamplerStats } from './sampler.ts';
 import type {
   AnalyzedFrame,
@@ -86,11 +87,6 @@ export interface CapturePipeline {
 
 /** 파이프라인마다 다른 프레임 흐름 이름(같은 분석기를 함께 써도 스크롤 기준이 섞이지 않게) */
 let pipelineSeq = 0;
-
-/** 분석기로 넘기지 않은 프레임을 닫는다(RGBA는 닫을 것이 없다) */
-const closeFrame = (frame: Frame) => {
-  if (!('data' in frame.pixels)) frame.pixels.close();
-};
 
 export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
   const stream = `pipeline-${++pipelineSeq}`;

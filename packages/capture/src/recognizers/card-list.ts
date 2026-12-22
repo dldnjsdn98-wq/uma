@@ -14,11 +14,10 @@ import {
   type LimitBreakRead,
   type Rect,
 } from '@uma/vision';
-import type { AnalyzedFrame, RecognizerContext } from '../registry.ts';
+import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
 import {
   alternativesOf,
   limitBreakVote,
-  MAX_LB_VOTES,
   type Candidate,
   type CandidateStore,
 } from './candidates.ts';
@@ -71,11 +70,7 @@ const isStill = (info: FrameInfo) => !!info.scroll?.ok && Math.abs(info.scroll.d
 
 const votesText = (c: Candidate) => c.lbVotes.map((x) => x ?? 'n').join(',');
 
-export interface CardListReader {
-  read(frame: AnalyzedFrame, ctx: RecognizerContext): Promise<RecognitionEvent[]>;
-}
-
-export function createCardListReader(store: CandidateStore): CardListReader {
+export function createCardListReader(store: CandidateStore): ScreenRecognizer['recognize'] {
   const { target } = store;
   let tracker = createTracker<Candidate>(1, `${target}:`);
   let segment = 0;
@@ -155,8 +150,8 @@ export function createCardListReader(store: CandidateStore): CardListReader {
       }
       return existing;
     }
-    const hits = new Map(g.hits.map((h) => [h.id, h.count]));
-    const c = await store.add(top, { hits, seen: 1, ...place }, tileRect, frameId, ctx);
+    const c = await store.add(top, tileRect, frameId, ctx, place);
+    store.merge(c, g);
     tracker.assign(content, () => c);
     return c;
   }
@@ -236,7 +231,7 @@ export function createCardListReader(store: CandidateStore): CardListReader {
       const g = again.find((x) => x.hits.some((h) => h.id === best.id));
       const inl = g?.hits.find((h) => h.id === best.id)?.count ?? 0;
       if (inl > (c.hits.get(best.id) ?? 0)) {
-        c.hits.set(best.id, inl);
+        store.promote(c, best.id, inl);
         touched.add(c);
       }
       ctx.debug?.(
@@ -282,7 +277,7 @@ export function createCardListReader(store: CandidateStore): CardListReader {
         // 자리를 정한 뒤 1.5장 넘게 움직이면 스크롤 추정 오차(실기기 720폭 마름모 약 5px)가 쌓여 칸이 마름모를
         // 벗어나고, 그 자리의 밝은 회색 그림을 '꺼짐'으로 읽는다: 그 뒤로는 돌파를 읽지 않는다
         Math.abs(offset - c.placedAt) <= th * 1.5 &&
-        c.lbVotes.length < MAX_LB_VOTES,
+        !store.votesFull(c),
     );
     if (!visible.length) return;
     await fixEdgePlaces(visible, v, ctx);
@@ -305,7 +300,7 @@ export function createCardListReader(store: CandidateStore): CardListReader {
       const at = `${Math.round(a.x)},${Math.round(a.y)}`;
       if (c.lastVoteAt === at) return;
       c.lastVoteAt = at;
-      c.lbVotes.push(reads[i]?.value ?? null);
+      store.vote(c, reads[i]?.value ?? null);
       touched.add(c);
       if (ctx.debug) ctx.debug(limitBreakLine(c, a, reads[i]));
     });
@@ -318,20 +313,18 @@ export function createCardListReader(store: CandidateStore): CardListReader {
     return `UmaCapture lb id=${store.topId(c)} x=${Math.round(art.x)} y=${Math.round(art.y)} moved=${Math.round(offset - c.placedAt)} marks=${marks} rgb=${means} read=${r?.value ?? 'null'} votes=${votesText(c)} final=${v.conflict ? 'null' : v.value}`;
   };
 
-  return {
-    async read(frame, ctx) {
-      const v = listView(frame.info);
-      if (!v) return [];
-      const touched = new Set<Candidate>();
-      const moved = await advance(frame, v, ctx);
-      await findListEnd(v, ctx);
-      await matchNewRows(v, ctx, touched, moved);
-      if (isStill(v.info)) await retryLowScores(v, ctx, touched);
-      if (target === 'supports' && v.layout.limitBreak)
-        await readLimitBreaks(v, ctx, touched, v.layout.limitBreak);
-      const out: RecognitionEvent[] = [];
-      for (const c of touched) store.emitIfChanged(c, frame.at, out);
-      return out;
-    },
+  return async (frame, ctx) => {
+    const v = listView(frame.info);
+    if (!v) return [];
+    const touched = new Set<Candidate>();
+    const moved = await advance(frame, v, ctx);
+    await findListEnd(v, ctx);
+    await matchNewRows(v, ctx, touched, moved);
+    if (isStill(v.info)) await retryLowScores(v, ctx, touched);
+    if (target === 'supports' && v.layout.limitBreak)
+      await readLimitBreaks(v, ctx, touched, v.layout.limitBreak);
+    const out: RecognitionEvent[] = [];
+    for (const c of touched) store.emitIfChanged(c, frame.at, out);
+    return out;
   };
 }

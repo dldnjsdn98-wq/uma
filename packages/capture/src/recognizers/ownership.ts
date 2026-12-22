@@ -25,7 +25,7 @@ export function ownershipRecognizer(target: OwnershipTarget): ScreenRecognizer {
     id: `ownership:${target}`,
     kinds: target === 'cards' ? ['owned-cards'] : ['support-list', 'support-detail'],
     recognize: (frame, ctx) =>
-      frame.info.kind === 'support-detail' ? detail.read(frame, ctx) : list.read(frame, ctx),
+      frame.info.kind === 'support-detail' ? detail(frame, ctx) : list(frame, ctx),
     finish: (at) => (store.all.length ? [{ type: 'list-end', at, target }] : []),
   };
 }
