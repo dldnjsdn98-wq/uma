@@ -91,6 +91,28 @@ describe('숫자 칸(K1)', () => {
   });
 });
 
+describe('구매 일정의 지우기(D20)', () => {
+  it('줄 안의 지우기 버튼은 그 줄의 고치기를 시작하지 않는다', async () => {
+    const buy = (id: string) => ({
+      id,
+      packageId: 'daily-jewel-pack',
+      from: null,
+      to: null,
+      count: null,
+    });
+    await plan.update((c) => ({ ...c, purchases: [buy('a'), buy('b')] }));
+    await open('plan');
+    await act(async () => void fireEvent.click(screen.getByTestId('future-open-state')));
+    const remove = screen.getAllByRole('button', { name: '구매 일정 지우기' })[0]!;
+    // Enter를 표가 가로채면(preventDefault) 브라우저가 버튼을 누르지 않는다
+    expect(fireEvent.keyDown(remove, { key: 'Enter' })).toBe(true);
+    await act(async () => void fireEvent.click(remove));
+    expect(plan.value.value.purchases.map((e) => e.id)).toEqual(['b']);
+    expect(screen.getByTestId('purchase-add').textContent).toBe('추가');
+    expect(screen.queryByTestId('purchase-cancel')).toBeNull();
+  });
+});
+
 describe('탭', () => {
   it('계획, 일정, 계산 3개다', async () => {
     await open('');
