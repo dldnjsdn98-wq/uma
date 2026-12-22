@@ -10,7 +10,6 @@ import { createId, createLogger } from '@uma/core';
 import {
   createCapturePipeline,
   createRecognizerRegistry,
-  defaultSignature,
   diagText,
   loadScreenProfiles,
   registerTrainingRecognizers,
@@ -65,7 +64,7 @@ import {
   type ExtraOwners,
 } from './data.ts';
 import { matchDiag, summarize } from './model.ts';
-import { onScreen, onSkillRows, rowsSignature } from './skill-rows.ts';
+import { onScreen, onSkillRows, keepWatching } from './skill-rows.ts';
 import {
   myEventsStore,
   sessionsStore,
@@ -516,7 +515,8 @@ export async function startLive(source: FrameSource): Promise<void> {
     registry,
     ocr: ocrEngine(assetBase),
     recognizer: { factorNames: skillNames.value },
-    sampler: { fps: 2, signature: (f) => rowsSignature(defaultSignature(f)) },
+    // 안드로이드는 네이티브가 같은 기준으로 이미 거른다. 여기서 또 거르면 부탁해 받은 프레임(keepWatching)이 버려진다
+    sampler: { fps: 2, skipSimilar: source.kind !== 'android' },
     onEvent(e) {
       if (live.value?.source !== source) return;
       if (e.type === 'screen') {
@@ -575,6 +575,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     debug: () => (diagOn.value ? debugLog : null),
     onFrame(info, stats) {
       frames.value = stats.processed;
+      keepWatching(source);
       lastFrame.value = toFrameDiag(info);
       // 진단: 가져오기와 같은 frame 줄 + 판정 못 한 화면은 육성 화면 후보별 탐침 색(시작·스킬 화면 보정 근거)
       if (diagOn.value) {

@@ -1,7 +1,7 @@
 /**
  * 목표 스킬 테두리(TRN-12)가 전체 화면 공유에 함께 찍혀도 화면 판별과 줄 인식이 그대로인지(합성 기준).
  * 안드로이드는 테두리를 지운 프레임을 보내지만(T19), 덜 지워져도 깨지지 않는지 본다.
- * 모양은 T19와 같다: 줄 상자 바깥의 선 + 왼쪽 위 모서리의 짧은 표시.
+ * 모양은 T19와 같다: 줄 상자 바깥의 선 + 가로 62~72%, 위쪽 25% 안의 짧은 표시.
  */
 import sharp from 'sharp';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -33,7 +33,7 @@ function withOutlines(img: Image, rows: readonly TrainingSkillRow[]): Image {
     fill(x - t, y + h, x + w + t, y + h + t, c);
     fill(x - t, y, x, y + h, c);
     fill(x + w, y, x + w + t, y + h, c);
-    fill(x - t, y - h * 0.15, x + w * 0.1, y, c);
+    fill(x + w * 0.62, y, x + w * 0.72, y + h * 0.25, c);
   });
   return out;
 }

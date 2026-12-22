@@ -1,13 +1,11 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TrainingSkillRow } from '@uma/schema/capture';
-import type { Frame, FrameSource } from '@uma/capture';
 import type { Platform } from '@uma/platform';
-import { createSampler, defaultSignature } from '@uma/capture';
 import { initRuntime } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 import type * as StateNs from './state.ts';
 import type * as OutlinesNs from './skill-outlines.ts';
-import { onScreen, onSkillRows, rowsSignature, skillRows, watchRows } from './skill-rows.ts';
+import { keepWatching, onScreen, onSkillRows, skillRows, watchRows } from './skill-rows.ts';
 
 vi.mock('./data.ts', async () => {
   const { signal } = await import('@preact/signals');
@@ -48,8 +46,6 @@ const rows = (list: TrainingSkillRow[], moving = false) =>
   onSkillRows({ type: 'training-skill-rows', at: 0, moving, rows: list });
 const box = { rect: { x: 0.1, y: 0.2, w: 0.8, h: 0.1 }, tone: 'required', label: '필수' };
 
-/** 줄이 없을 때 그대로 돌려주는지 볼 서명 */
-const sig = new Uint8Array([100, 101]);
 const sent: unknown[] = [];
 let works = true;
 let S: typeof StateNs;
@@ -137,7 +133,9 @@ describe('목표 스킬 테두리 보내기(TRN-12)', () => {
     settings.value = { ...settings.value, skillOutlines: false };
     expect(sent.at(-1)).toEqual([]);
     rows([], true);
-    expect(rowsSignature(sig)).toBe(sig);
+    const pass = vi.fn();
+    keepWatching({ passSimilar: pass });
+    expect(pass).not.toHaveBeenCalled();
     rows([row()]);
     expect(sent.at(-1)).toEqual([]);
     settings.value = { ...settings.value, skillOutlines: true };
@@ -185,66 +183,44 @@ describe('목표 스킬 테두리 보내기(TRN-12)', () => {
 });
 
 describe('멈춘 화면을 이어서 보기', () => {
-  beforeEach(() => watchRows(true));
-  const frames = (n: number): FrameSource =>
-    ({
-      kind: 'images',
-      label: '',
-      stop() {},
-      async *frames() {
-        for (let i = 0; i < n; i++)
-          yield {
-            index: i,
-            at: i * 500,
-            width: 16,
-            height: 16,
-            pixels: { width: 16, height: 16, data: new Uint8ClampedArray(16 * 16 * 4) },
-          } as Frame;
-      },
-    }) as FrameSource;
-  const passed = async (n: number, onFrame: (i: number) => void) => {
-    const at: number[] = [];
-    const sampler = createSampler(frames(n), {
-      fps: 2,
-      signature: (f) => rowsSignature(defaultSignature(f)),
-    });
-    for await (const f of sampler.frames()) {
-      at.push(f.index);
-      onFrame(at.length);
-    }
-    return at;
+  const asked: number[] = [];
+  const source = { passSimilar: (ms: number) => void asked.push(ms) };
+  /** 프레임 n장을 처리한다 */
+  const frames = (n: number) => {
+    asked.length = 0;
+    for (let i = 0; i < n; i++) keepWatching(source);
+    return asked.length;
   };
+  beforeEach(() => watchRows(true));
 
-  it('움직임이 끝난 다음 프레임을 2초 기다리지 않고 본다. 이름이 확실해지면 다시 건너뛴다', async () => {
-    rows([], true);
-    const at = await passed(8, (n) => rows([row(n >= 2)]));
-    expect(at.slice(0, 2)).toEqual([0, 1]);
-    // 확실해진 뒤에는 비슷한 프레임을 2초(4장)마다 하나만
-    expect(at.length).toBeLessThanOrEqual(4);
-  });
-
-  it('스크롤이 길어도 멈춘 순간을 바로 본다', async () => {
-    rows([], true);
-    const at = await passed(12, (n) => (n > 8 ? rows([row(n > 9)]) : undefined));
-    expect(at.slice(0, 10)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-  });
-
-  it('끝내 못 읽는 줄이 있어도 계속 돌지 않는다', async () => {
-    rows([], true);
-    const at = await passed(40, () => rows([row(false)]));
-    expect(at.length).toBeLessThan(20);
-  });
-
-  it('테두리를 그린 동안에는 작은 변화도 놓치지 않는다', () => {
+  it('들어올 때 한 번 부탁하고, 멈춘 채 읽는 동안에는 더 부탁하지 않는다', () => {
+    rows([row(false)]);
+    expect(frames(10)).toBe(1);
+    expect(asked).toEqual([3000]);
     rows([row()]);
-    expect([...rowsSignature(sig)!]).toEqual([300 % 256, 303 % 256]);
-    rows([], true);
-    rows([]);
-    expect(rowsSignature(sig)).toBe(sig);
+    expect(frames(10)).toBe(0);
   });
 
-  it('스킬 화면이 아니면 끼어들지 않는다', () => {
+  it('움직이는 내내 부탁하고, 멈추면 한 번 더 부탁한다', () => {
+    frames(1);
+    rows([], true); // 움직임 사건은 스크롤 한 번에 하나만 온다
+    expect(frames(20)).toBe(20);
+    rows([row(false)]);
+    expect(frames(20)).toBe(1);
+  });
+
+  it('움직임으로만 보이는 화면에서 끝없이 부탁하지 않는다', () => {
+    rows([], true);
+    expect(frames(500)).toBe(60);
+  });
+
+  it('스킬 화면이 아니거나, 껐거나, 소스가 지원하지 않으면 부탁하지 않는다', () => {
+    rows([], true);
+    expect(() => keepWatching({})).not.toThrow();
+    watchRows(false);
+    expect(frames(3)).toBe(0);
+    watchRows(true);
     onScreen('training-hud');
-    expect(rowsSignature(sig)).toBe(sig);
+    expect(frames(3)).toBe(0);
   });
 });
