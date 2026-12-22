@@ -644,7 +644,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     () => onSourceEnd(source, 'ended'),
     (e) => {
       log.warn('인식 중단', e instanceof Error ? e.name : 'error');
-      if (live.value?.source === source) ended.value = 'error';
+      onSourceEnd(source, 'error');
     },
   );
 }

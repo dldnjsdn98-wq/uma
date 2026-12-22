@@ -96,6 +96,12 @@ interface SearchGroup {
   detail?: unknown;
 }
 
+/**
+ * 기호 검색어('?'·'!' 등)는 서버의 강조 처리가 한글 바이트를 깨뜨린다. 깨진 글자(U+FFFD)가 있는 사본은 버린다
+ * (다른 검색어에서 온전한 것이 잡힌다).
+ */
+const isBroken = (ev: RawEvent): boolean => `${ev.name}${ev.content.join('')}`.includes('\uFFFD');
+
 /** 카드 이벤트 묶음(type scard/chara, code = 카드 id): 대조용으로 모아 둔다 */
 function collectOwnerEvents(group: SearchGroup, searchOwners: InvenRaw['searchOwners']): void {
   const code = String(group.code ?? '');
@@ -104,19 +110,18 @@ function collectOwnerEvents(group: SearchGroup, searchOwners: InvenRaw['searchOw
   let byName = owners.get(code);
   if (!byName) owners.set(code, (byName = new Map()));
   for (const ev of asEvents(group.detail) ?? []) {
+    if (isBroken(ev)) continue;
     const name = stripHighlight(ev.name);
     const content = ev.content.map(stripHighlight);
-    // 기호 검색어('?' 등)는 서버 강조가 한글 바이트를 깨뜨린다: 깨진 글자(U+FFFD)가 있거나
-    // 이름이 원문 이벤트명(eventname)과 다르면 버린다(다른 검색어에서 온전한 것이 잡힌다)
-    if (`${name}${content.join('')}`.includes('�')) continue;
+    // 이름이 원문 이벤트명(eventname)과 다른 것도 깨진 사본이다
     if (typeof group.eventname === 'string' && textOf(name) !== textOf(group.eventname)) continue;
     if (!byName.has(textOf(name))) byName.set(textOf(name), { name, content });
   }
 }
 
-/** 공통 이벤트 묶음. 반환: 묶음에 든 이벤트 수(이미 있던 것 포함) */
+/** 공통 이벤트 묶음. 반환: 묶음에 든 온전한 이벤트 수(이미 있던 것 포함) */
 function collectCommonEvents(group: SearchGroup, common: Map<string, RawEvent>): number {
-  const events = asEvents(group.detail) ?? [];
+  const events = (asEvents(group.detail) ?? []).filter((ev) => !isBroken(ev));
   for (const ev of events) {
     // 키는 강조(<span class="highlight">)를 걷어 낸 이름, 값은 원문(디코드는 정규화에서 한 번만)
     const name = stripHighlight(ev.name);
