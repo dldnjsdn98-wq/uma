@@ -114,6 +114,11 @@ describe('목표 코스·각질 자동 채우기', () => {
     expect(autoFillFromGoal(f, profile({ goal: { id: 'g2', pace: '2' } }))!.courseKey).toBe(
       '10906',
     );
+    // 코스는 같고 마장 상태나 대회만 바꿔도 다시 채운다
+    const race = (over: object) =>
+      profile({ race: { competitionId: 'cm39', condition: 3, ...over } });
+    expect(autoFillFromGoal(f, race({ condition: 4 }))!.condition).toBe(4);
+    expect(autoFillFromGoal(f, race({ competitionId: 'cm12' }))!.competitionId).toBe('cm12');
     // [목표 값 넣기]로 채운 뒤에도 다시 채우지 않는다
     expect(autoFillFromGoal(formFromGoal(DEFAULT_FORM, profile()).form, profile())).toBeNull();
   });

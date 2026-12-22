@@ -42,8 +42,9 @@ function raceFields(form: StaminaForm, profile: GoalProfile) {
   };
 }
 
-/** 목표가 바뀌었는지 가리는 값(목표·코스·각질) */
-const fillKey = (p: GoalProfile) => `${p.goal.id}|${p.course.courseKey}|${p.goal.pace}`;
+/** 목표가 바뀌었는지 가리는 값: 목표와 raceFields가 채우는 값 전부 */
+const fillKey = (p: GoalProfile) =>
+  [p.goal.id, p.goal.pace, p.course.courseKey, p.race.competitionId, p.race.condition].join('|');
 
 /**
  * 화면을 열 때 목표의 코스·각질을 자동으로 채운다. 같은 목표로는 한 번만 채워 사용자가 고친 값을 덮지 않는다.
