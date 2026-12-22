@@ -3181,6 +3181,32 @@
       ]
     },
     {
+      "id": "jp-3463",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 CLASSIC",
+      "nameJa": "レースイベント「チャンピオンズミーティング CLASSIC」参加リーグ選択開始！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-01-18",
+        "jpDate": "2026-09-29"
+      },
+      "durationDays": 6,
+      "summary": "9/29 12:00から、レースイベント「チャンピオンズミーティング CLASSIC」を開催します！",
+      "course": {
+        "trackName": "롱샹",
+        "distance": 2400,
+        "ground": "turf"
+      },
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3463",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
       "id": "jp-3468",
       "kind": "gacha",
       "name": "픽업: 심볼리 루돌프, 에어 그루브, 나리타 브라이언, 어드마이어 그루브",

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Competition, FutureEvent, FutureIncomeFile, ServerDates } from '@uma/schema/data';
 import type { RaceEventsSource } from '../src/collect/race-events';
+import type { NewsNotice } from '../src/future/news';
 import { GENERATED, SOURCES } from '../src/paths';
 import { alignRaceDates, buildRaceSchedule } from '../src/steps/race-schedule';
 import { readJson } from '../src/util';
@@ -17,6 +18,13 @@ const income: FutureIncomeFile['items'] = gen('future/income.json');
 const source: RaceEventsSource = readJson(path.join(SOURCES, 'race-events.json'));
 
 const KIND = { cm: 'champions-meeting', loh: 'league-of-heroes' } as const;
+/** 본문 첫머리의 "9/29 12:00から" → "09-29" */
+const startOf = (text: string) =>
+  /^(\d+)\/(\d+)/
+    .exec(text.trim())!
+    .slice(1)
+    .map((x) => x.padStart(2, '0'))
+    .join('-');
 const kr = (d: ServerDates) => d.krDate ?? d.krEstimated ?? '';
 const plus = (date: string, days: number) =>
   new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
@@ -80,7 +88,32 @@ describe('대회 날짜 일치', () => {
   });
 });
 
+describe('일본 공지', () => {
+  it('일정표에 있는 대회의 공지는 대회마다 하나씩 모두 나온다', () => {
+    const notices: NewsNotice[] = readJson(path.join(SOURCES, 'future/news-notices.json')).items;
+    const starts = notices
+      .filter((n) => /「チャンピオンズミーティング .+」開催！/.test(n.title))
+      .map((n) => n.postAt.slice(0, 4) + '-' + startOf(n.text));
+    expect(starts.length).toBeGreaterThan(2);
+    for (const start of starts)
+      expect(
+        races.filter((e) => e.id.startsWith('jp-') && e.dates.jpDate === start).length,
+        start,
+      ).toBe(1);
+  });
+});
+
 describe('회차 이름', () => {
+  it('수입원의 회차도 일본 일정의 회차와 같다', () => {
+    const items = income.filter((i) => /^제\d+회 리그/.test(i.name));
+    expect(items.length).toBeGreaterThan(5);
+    for (const i of items) {
+      const jp = i.dates.jpDate!;
+      const race = source.jp.loh.find((r) => r.start <= jp && jp <= r.end)!;
+      expect(i.name, i.id).toContain(`제${race.id}회`);
+    }
+  });
+
   it('리그 오브 히어로스 회차가 일본 일정의 회차와 같다', () => {
     const named = races.filter((e) => /^제\d+회/.test(e.name));
     expect(named.length).toBeGreaterThan(5);
