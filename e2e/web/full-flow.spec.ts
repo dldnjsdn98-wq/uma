@@ -9,7 +9,7 @@ const webEnv = (page: Page): FlowEnv => ({
   reload: () => page.reload().then(() => undefined),
 });
 
-test.beforeEach(({ page }) => disableSavePicker(page).then(() => undefined));
+test.beforeEach(({ page }) => disableSavePicker(page));
 
 test('전체 흐름: 보유 등록 → 목표 → 덱 → 가계도 → 평가 → 구입장, 그리고 ZIP 백업 왕복 @phone', async ({
   page,

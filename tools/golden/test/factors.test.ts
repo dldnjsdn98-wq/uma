@@ -17,16 +17,10 @@ import {
   type FactorEvaluation,
 } from '@uma/domain/factors';
 import { raceContext, type RunningStyle } from '@uma/domain/race';
-import { buildSkillIndex } from '@uma/domain/skills';
 import type { FactorEntry, FactorStars } from '@uma/schema/factors';
+import { competitionById, index, skillsFile } from './goals.ts';
 import { legacyJudge, usesBasisDistance } from './legacy-judge.ts';
-import {
-  competitionsFile,
-  factorFiles,
-  readJson,
-  skillDetailsFile,
-  skillIndexFile,
-} from './load.ts';
+import { factorFiles, readJson } from './load.ts';
 
 interface Expected {
   status: string;
@@ -48,24 +42,21 @@ interface GoldenFactors {
 }
 
 const golden = readJson<GoldenFactors>('fixtures/golden/factor-evaluation.json');
-const indexFile = skillIndexFile();
-const index = buildSkillIndex(indexFile, skillDetailsFile());
 const factorData = factorFiles();
 /** 현재 데이터 사전 */
-const currentCatalog = buildFactorCatalog({ skills: indexFile.items, ...factorData });
+const currentCatalog = buildFactorCatalog({ skills: skillsFile.items, ...factorData });
 /**
  * 현행 데이터 재현 사전: 현행 skills.json은 일본어 이름만 있는 스킬 222개도 한국어 제공(localized)으로 표시했다
  * (T01 데이터가 고침). 그래서 일본어 이름 인자가 현행에서는 스킬 판정을 받았다.
  */
 const JAPANESE = /[\u3040-\u30ff\u4e00-\u9fff]/;
 const catalog = buildFactorCatalog({
-  skills: indexFile.items.map((s) => ({ ...s, localized: s.localized || JAPANESE.test(s.name) })),
+  skills: skillsFile.items.map((s) => ({ ...s, localized: s.localized || JAPANESE.test(s.name) })),
   ...factorData,
 });
-const competitions = new Map(competitionsFile().items.map((c) => [c.id, c]));
 
 function contexts(eventId: string, style: RunningStyle) {
-  const comp = competitions.get(eventId)!;
+  const comp = competitionById.get(eventId)!;
   const race = raceContext(comp);
   const base = {
     race: {

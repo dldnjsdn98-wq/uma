@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { saveNewGoal } from './helpers.ts';
-import { encodePng } from './web/png.ts';
+import { encodePng } from './png.ts';
 
 /**
  * T18 전체 흐름: 보유 등록 → 목표 → 덱 → 가계도 → 평가 → 구입장.

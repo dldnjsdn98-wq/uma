@@ -13,10 +13,10 @@ import {
   type FixedSkillInput,
 } from '@uma/domain/deck';
 import type { RunningStyle } from '@uma/domain/race';
-import { buildSkillIndex } from '@uma/domain/skills';
 import type { SupportPerformanceFile, SupportsFile } from '@uma/schema/data';
+import { competitionById, index } from './goals.ts';
 import { legacyJudge } from './legacy-judge.ts';
-import { competitionsFile, readJson, skillDetailsFile, skillIndexFile } from './load.ts';
+import { readJson } from './load.ts';
 
 interface GoldenDeck {
   cases: {
@@ -55,9 +55,6 @@ const supports = readJson<SupportsFile>('packages/data/generated/supports.json')
 const performance = readJson<SupportPerformanceFile>(
   'packages/data/generated/support-performance.json',
 ).items;
-const indexFile = skillIndexFile();
-const index = buildSkillIndex(indexFile, skillDetailsFile());
-const competitions = new Map(competitionsFile().items.map((c) => [c.id, c]));
 
 /**
  * 현행 데이터의 localized 값. T01이 "원본 localized=true여도 이름이 일본어면 false"로 고쳐
@@ -70,7 +67,7 @@ const legacyLocalized = new Map(
 );
 
 function skillInputs(eventId: string, style: RunningStyle): FixedSkillInput[] {
-  const comp = competitions.get(eventId)!;
+  const comp = competitionById.get(eventId)!;
   const judge = legacyJudge(comp, style);
   // 현행: 공백만 지우고 이름 비교
   const clean = (n: string) => n.replace(/\s/g, '');

@@ -1,12 +1,11 @@
 /** 스크롤 목록 화면의 내용(긴 그림)과 정답 위치. 화면 창으로 자르는 일은 frames.mjs가 한다 */
-import { blit, diamond, fill, image, star } from '../shared/pixels.mjs';
+import { blit, fill, image, star } from '../shared/pixels.mjs';
 import { rng } from '../shared/random.mjs';
 import { art, overlaySvg } from '../shared/raster.mjs';
 import { esc, FONT } from '../shared/svg.mjs';
 import { PAPER } from './layout.mjs';
+import { limitBreakMarks } from './limit-break.mjs';
 
-export const LIT = [250, 200, 50];
-export const UNLIT = [150, 150, 165];
 const GOLD = [240, 190, 40];
 
 const FACTOR_COLORS = {
@@ -51,7 +50,6 @@ export async function supportsContent(sharp, items, W, seed) {
   const rows = Math.ceil(items.length / cols);
   const img = image(W, rows * cellH + 60, PAPER);
   const layout = [];
-  const dr = Math.max(5, Math.round(tile * 0.065));
   for (let i = 0; i < items.length; i++) {
     const { id, limitBreak } = items[i];
     const x = gap + (i % cols) * (tile + gap);
@@ -61,8 +59,7 @@ export async function supportsContent(sharp, items, W, seed) {
     // 레벨 배지(그림 위)
     fill(img, x + 6, y + 6, 70, 26, [40, 40, 50]);
     fill(img, x + 12, y + 12, 20 + Math.floor(r() * 30), 14, [255, 255, 255]);
-    for (let d = 0; d < 4; d++)
-      diamond(img, Math.round(x + (0.2 + d * 0.2) * tile), Math.round(y + 1.06 * tileH), dr, d < limitBreak ? LIT : UNLIT);
+    limitBreakMarks(img, x, y, tile, tileH, limitBreak);
     layout.push({ id, limitBreak, x: x + tile / 2, y: y + tileH / 2 });
   }
   return { img, layout };

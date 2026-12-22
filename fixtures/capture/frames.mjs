@@ -1,5 +1,5 @@
 /** 긴 목록 그림을 화면 창으로 잘라 프레임으로 만들고(스크롤), 영상 압축·에뮬레이터 창을 흉내 낸다 */
-import { blit, fill, image } from '../shared/pixels.mjs';
+import { blit, blitWindow, fill, image } from '../shared/pixels.mjs';
 import { rng } from '../shared/random.mjs';
 import { decode, fromRgba, jpeg } from '../shared/raster.mjs';
 import { chrome, listWindow } from './layout.mjs';
@@ -7,12 +7,8 @@ import { chrome, listWindow } from './layout.mjs';
 /** 목록 내용을 화면 창으로 잘라 한 프레임 */
 export function listFrame(kind, content, offset, W, H, seed) {
   const img = chrome(kind, W, H, seed);
-  const { top, height: h } = listWindow(W, H);
-  for (let y = 0; y < h; y++) {
-    const sy = offset + y;
-    if (sy < 0 || sy >= content.height) continue;
-    img.data.set(content.data.subarray(sy * W * 4, (sy + 1) * W * 4), (top + y) * W * 4);
-  }
+  const { top, height } = listWindow(W, H);
+  blitWindow(img, content, offset, top, height);
   return img;
 }
 

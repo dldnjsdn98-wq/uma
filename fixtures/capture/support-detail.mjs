@@ -1,11 +1,11 @@
 /** 서포트 상세 화면(칭호·이름 + 큰 그림 + 돌파) */
-import { blit, diamond, fill } from '../shared/pixels.mjs';
+import { blit, fill } from '../shared/pixels.mjs';
 import { rng } from '../shared/random.mjs';
 import { art, decode, fromRgba, overlaySvg } from '../shared/raster.mjs';
 import { esc, FONT } from '../shared/svg.mjs';
 import { finish } from './frames.mjs';
 import { anchorY, chrome, fillA } from './layout.mjs';
-import { LIT, UNLIT } from './list-content.mjs';
+import { limitBreakMarks } from './limit-break.mjs';
 
 /**
  * 서포트 상세 한 프레임. item: { id, limitBreak, name, title }.
@@ -33,8 +33,7 @@ export async function detailFrame(sharp, item, o) {
     }
     blit(img, big, ax, ay);
   }
-  for (let d = 0; d < 4; d++)
-    diamond(img, Math.round(ax + (0.2 + d * 0.2) * aw), Math.round(ay + 1.06 * ah), Math.round(aw * 0.065), d < item.limitBreak ? LIT : UNLIT);
+  limitBreakMarks(img, ax, ay, aw, ah, item.limitBreak);
   fillA(img, 0.05, 0.6, 0.15, 0.2, 'center', [60, 60, 80]);
   fillA(img, 0.25, 0.66, 0.65, 0.2, 'center', [235, 232, 222]);
   // 칭호(작게)와 캐릭터 이름(크게): 프로필 regions.title·name 자리

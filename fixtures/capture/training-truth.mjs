@@ -14,12 +14,10 @@ export function trainingTruth(seed = 3) {
   const cards = readJson('cards.json').items.filter(
     (c) => fs.existsSync(path.join(ASSETS, 'cards', `${c.id}.webp`)) && fs.existsSync(path.join(DATA, 'events/chara', `${c.id}.json`)),
   );
-  const hintEvents = (file) =>
-    file.items.filter((e) => {
-      const c = e.choices[0];
-      const h = c?.outcomes[0]?.rewards.find((x) => x.type === 'skillHint' && x.skillId && skills.get(x.skillId)?.localized);
-      return h && e.nameKo.length >= 6 && c.label;
-    });
+  /** 첫 선택지가 주는 한국어 스킬 힌트 */
+  const hintReward = (e) =>
+    e.choices[0]?.outcomes[0]?.rewards.find((x) => x.type === 'skillHint' && x.skillId && skills.get(x.skillId)?.localized);
+  const hintEvents = (file) => file.items.filter((e) => hintReward(e) && e.nameKo.length >= 6 && e.choices[0].label);
   const pickSupports = [];
   const used = new Set();
   while (pickSupports.length < 6) {
@@ -35,8 +33,7 @@ export function trainingTruth(seed = 3) {
   const events = [];
   for (const { s, file } of pickSupports) {
     const e = hintEvents(file)[0];
-    const c = e.choices[0];
-    const h = c.outcomes[0].rewards.find((x) => x.type === 'skillHint' && x.skillId && skills.get(x.skillId)?.localized);
+    const h = hintReward(e);
     events.push({
       id: e.id,
       supportId: s.id,

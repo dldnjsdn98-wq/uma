@@ -9,6 +9,7 @@ const detailsFile = skillDetailsFile();
 export const index = buildSkillIndex(skillsFile, detailsFile);
 export const details = new Map(detailsFile.items.map((d) => [d.id, d]));
 export const competitions = competitionsFile().items;
+export const competitionById = new Map(competitions.map((c) => [c.id, c]));
 
 /** 조정·균형 규칙이 없는 대회 목표 */
 export const competitionGoal = (
@@ -30,7 +31,7 @@ export const competitionGoal = (
 
 /** 대회 코스의 수집 마신차까지 넣은 목표 프로필 */
 export function profileFor(competitionId: string, pace: GoalPace, runnerCardId?: string) {
-  const { courseKey } = competitions.find((c) => c.id === competitionId)!;
+  const { courseKey } = competitionById.get(competitionId)!;
   return buildGoalProfile(competitionGoal(competitionId, pace, runnerCardId), {
     skills: index.all,
     details,

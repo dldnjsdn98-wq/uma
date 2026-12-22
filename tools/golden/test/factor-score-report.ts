@@ -1,7 +1,7 @@
 import { SCORE_TUNING, SCORE_WEIGHTS, type GoalScore } from '@uma/domain/factors';
 import {
   BEFORE,
-  byPace,
+  scoreByPace,
   PACE_LABEL,
   PACES,
   profile,
@@ -14,6 +14,7 @@ import {
 
 /** docs/tasks/T12-score-report.md 내용(사용자 확인용) */
 export function scoreReport(): string {
+  const byPace = scoreByPace();
   const part = (s: GoalScore, p: keyof GoalScore['parts']) =>
     `${Math.round(s.parts[p].points)}/${s.parts[p].max}`;
   const lines = [

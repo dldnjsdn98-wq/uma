@@ -23,10 +23,6 @@ const goalData = {
   margins: readJson<MarginsFile>('fixtures/golden/margins-10906-legacy.json'),
 };
 export const profile = buildGoalProfile(goal, goalData)!;
-/** 실제 CM39 공략(T08 GuideFile v3, 생성 데이터) */
-const cm39Guides = readJson<GuidesManifest>('packages/data/generated/guides/manifest.json')
-  .items.filter((i) => i.eventId === 'cm39')
-  .map((i) => readJson<GuideFile>(`packages/data/generated/${i.file}`));
 export const PACES: GoalPace[] = ['escape', '1', '2', '3', '4'];
 export const PACE_LABEL: Record<GoalPace, string> = {
   escape: '대도주',
@@ -119,27 +115,34 @@ export const BEFORE: Options = {
   tuning: { skillTopN: 4 },
 };
 /** 각질별 목표·공략 값과 예시 개체 점수(코스 추정 / 공략 / 공략 1200 초과 절반) */
-export const byPace = PACES.map((pace) => {
-  const p = buildGoalProfile({ ...goal, pace }, goalData)!;
-  const c = factorContextFromProfile(p);
-  const t = guideTargetsFor(cm39Guides, p.goal);
-  const stats = t?.stats ?? null;
-  const capped = stats
-    ? (Object.fromEntries(Object.entries(stats).map(([k, v]) => [k, softCap(v)])) as typeof stats)
-    : null;
-  const sc = (factors: [string, number][], guideStats: typeof stats) =>
-    goalScore(classify(factors, c), p, catalog, { guideStats });
-  return {
-    pace,
-    stats,
-    rows: specs.map(([name, , factors]) => ({
-      name,
-      course: sc(factors, null),
-      guide: sc(factors, stats),
-      capped: sc(factors, capped),
-    })),
-  };
-});
+export const scoreByPace = () => {
+  /** 실제 CM39 공략(T08 GuideFile v3, 생성 데이터) */
+  const cm39Guides = readJson<GuidesManifest>('packages/data/generated/guides/manifest.json')
+    .items.filter((i) => i.eventId === 'cm39')
+    .map((i) => readJson<GuideFile>(`packages/data/generated/${i.file}`));
+
+  return PACES.map((pace) => {
+    const p = buildGoalProfile({ ...goal, pace }, goalData)!;
+    const c = factorContextFromProfile(p);
+    const t = guideTargetsFor(cm39Guides, p.goal);
+    const stats = t?.stats ?? null;
+    const capped = stats
+      ? (Object.fromEntries(Object.entries(stats).map(([k, v]) => [k, softCap(v)])) as typeof stats)
+      : null;
+    const sc = (factors: [string, number][], guideStats: typeof stats) =>
+      goalScore(classify(factors, c), p, catalog, { guideStats });
+    return {
+      pace,
+      stats,
+      rows: specs.map(([name, , factors]) => ({
+        name,
+        course: sc(factors, null),
+        guide: sc(factors, stats),
+        capped: sc(factors, capped),
+      })),
+    };
+  });
+};
 /** 흰 스킬만 상위 k종 3★인 개체의 스킬 점수 */
 export const whiteOnly = (k: number, options?: Options) =>
   scoreOf(

@@ -205,6 +205,9 @@ export function runExample(ex: Example) {
       factorCatalog,
     )!,
   );
+  const byKey = new Map(individuals.map((x) => [`i:${x.id}`, x]));
+  /** 칸의 카드(개체면 그 개체의 카드) */
+  const cardOf = (k: string) => byId.get(byKey.get(k)?.cardId ?? k);
   const run = (label: string, weights: ObjectiveWeights, useInd: boolean): Row => {
     const objective = buildObjective({
       weights,
@@ -241,17 +244,10 @@ export function runExample(ex: Example) {
         top: '',
         error: out.error?.code ?? '?',
       };
-    const top = a.slots.map((k) =>
-      k ? (k.startsWith('i:') ? individuals.find((x) => `i:${x.id}` === k)! : null) : null,
-    );
     const parts = a.objective!.parts;
     const fresh = newTrainingSlots(
       a.plan,
-      a.slots.map((k) =>
-        k
-          ? { card: byId.get(top.find((x) => x && `i:${x.id}` === k)?.cardId ?? k)!, key: k }
-          : null,
-      ),
+      a.slots.map((k) => (k ? { card: cardOf(k)!, key: k } : null)),
     );
     return {
       label,
@@ -264,17 +260,11 @@ export function runExample(ex: Example) {
       newTrainings: fresh.length,
       individuals:
         a.slots
-          .flatMap((k, i) =>
-            k.startsWith('i:') ? [`#${i} ${individuals.find((x) => `i:${x.id}` === k)!.name}`] : [],
-          )
+          .flatMap((k, i) => (byKey.has(k) ? [`#${i} ${byKey.get(k)!.name}`] : []))
           .join(', ') || '없음',
       top: a.slots
         .slice(1, 7)
-        .map((k, j) =>
-          k
-            ? `#${j + 1} ${byId.get(k.startsWith('i:') ? individuals.find((x) => `i:${x.id}` === k)!.cardId : k)?.name}`
-            : `#${j + 1} (개체 계통)`,
-        )
+        .map((k, j) => (k ? `#${j + 1} ${cardOf(k)?.name}` : `#${j + 1} (개체 계통)`))
         .join(', '),
       error: null,
     };

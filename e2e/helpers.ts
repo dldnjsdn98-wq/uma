@@ -12,10 +12,11 @@ export async function chooseFiles(page: Page, open: () => Promise<void>, files: 
 }
 
 /** 파일 저장 창 대신 다운로드로 받게 한다(Playwright가 저장 창을 다룰 수 없음). 화면을 열기 전에 부른다 */
-export const disableSavePicker = (page: Page) =>
-  page.addInitScript(() => {
+export async function disableSavePicker(page: Page) {
+  await page.addInitScript(() => {
     Object.defineProperty(window, 'showSaveFilePicker', { value: undefined });
   });
+}
 
 /** save를 누르면 받아지는 파일의 내용 */
 export async function downloadedBytes(page: Page, save: () => Promise<void>): Promise<Buffer> {

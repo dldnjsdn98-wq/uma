@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { chooseFiles } from '../helpers.ts';
 import { receiptScreens } from '../../fixtures/vision/synth.mjs';
-import { encodePng } from './png.ts';
+import { encodePng } from '../png.ts';
 
 const fx = receiptScreens();
 const photos = (page: Page) => page.getByRole('listbox', { name: '사진' }).getByRole('option');

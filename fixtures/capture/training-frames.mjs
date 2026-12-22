@@ -1,5 +1,5 @@
 /** 합성 육성 화면 그리기: HUD, 이벤트, 스킬 목록, 시작 확인 */
-import { blit, fill, image } from '../shared/pixels.mjs';
+import { blit, blitWindow, fill, image } from '../shared/pixels.mjs';
 import { rng } from '../shared/random.mjs';
 import { art, overlaySvg } from '../shared/raster.mjs';
 import { esc, FONT } from '../shared/svg.mjs';
@@ -109,13 +109,7 @@ export function skillsFrame(W, H, content, offset, seed) {
   const img = image(W, H, [240, 238, 250]);
   header(img, seed);
   fill(img, 0, 0.05 * H, W, 0.035 * H, PURPLE);
-  const top = Math.round(0.1 * H);
-  const h = Math.round(0.79 * H);
-  for (let y = 0; y < h; y++) {
-    const sy = offset + y;
-    if (sy < 0 || sy >= content.height) continue;
-    img.data.set(content.data.subarray(sy * W * 4, (sy + 1) * W * 4), (top + y) * W * 4);
-  }
+  blitWindow(img, content, offset, Math.round(0.1 * H), Math.round(0.79 * H));
   fill(img, 0, 0.89 * H, W, 0.11 * H, [60, 50, 110]);
   return img;
 }

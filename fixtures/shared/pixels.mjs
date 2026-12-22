@@ -1,9 +1,14 @@
-/** RGBA 그림({ width, height, data })에 직접 그리는 도우미. 외부 의존 없음 */
+/** RGBA 그림({ width, height, data })에 직접 그리는 도우미. 외부 의존 없음. 화면 전체를 픽셀마다 도므로 배열을 만들지 않고 칸마다 바로 쓴다 */
 
 /** 한 색으로 채운 그림 */
 export function image(width, height, rgb) {
   const data = new Uint8ClampedArray(width * height * 4);
-  for (let i = 0; i < width * height; i++) data.set([rgb[0], rgb[1], rgb[2], 255], i * 4);
+  for (let o = 0; o < data.length; o += 4) {
+    data[o] = rgb[0];
+    data[o + 1] = rgb[1];
+    data[o + 2] = rgb[2];
+    data[o + 3] = 255;
+  }
   return { width, height, data };
 }
 
@@ -14,7 +19,12 @@ export function fill(img, x, y, w, h, rgb) {
   const x1 = Math.min(img.width, Math.round(x + w));
   const y1 = Math.min(img.height, Math.round(y + h));
   for (let yy = y0; yy < y1; yy++)
-    for (let xx = x0; xx < x1; xx++) img.data.set(rgb, (yy * img.width + xx) * 4);
+    for (let xx = x0; xx < x1; xx++) {
+      const o = (yy * img.width + xx) * 4;
+      img.data[o] = rgb[0];
+      img.data[o + 1] = rgb[1];
+      img.data[o + 2] = rgb[2];
+    }
 }
 
 /** src를 dst의 (x, y)에 복사 */
@@ -24,6 +34,16 @@ export function blit(dst, src, x, y) {
     if (ty < 0 || ty >= dst.height) continue;
     const from = yy * src.width * 4;
     dst.data.set(src.data.subarray(from, from + src.width * 4), (ty * dst.width + x) * 4);
+  }
+}
+
+/** 긴 그림 content를 offset부터 height줄만큼 잘라 dst의 top 줄에 놓는다(스크롤 창, 폭이 같은 그림끼리) */
+export function blitWindow(dst, content, offset, top, height) {
+  const stride = dst.width * 4;
+  for (let y = 0; y < height; y++) {
+    const sy = offset + y;
+    if (sy < 0 || sy >= content.height) continue;
+    dst.data.set(content.data.subarray(sy * stride, (sy + 1) * stride), (top + y) * stride);
   }
 }
 

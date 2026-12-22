@@ -9,7 +9,7 @@ import type { CompetitionsFile } from '@uma/schema/data';
 
 export function legacyJudge(comp: CompetitionsFile['items'][number], style: RunningStyle) {
   const { is_basis_distance, ...rest } = conditionContext(raceContext(comp), style);
-  const ctx = { ...rest, basis_distance: is_basis_distance };
+  const ctx = { ...rest, basis_distance: is_basis_distance! };
   const rules = { ...eventRules(comp), banDebuffs: false };
   return (skill: JudgeableSkill) => judgeWithContext({ ...skill, harm: null }, ctx, rules);
 }

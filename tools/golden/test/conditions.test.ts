@@ -6,9 +6,9 @@
 import { describe, expect, it } from 'vitest';
 import { parseCondition, judgeSkill, type SkillJudgement } from '@uma/domain/conditions';
 import { raceContext, type RunningStyle } from '@uma/domain/race';
-import { buildSkillIndex } from '@uma/domain/skills';
+import { competitionById, index, skillsFile } from './goals.ts';
 import { legacyJudge, usesBasisDistance } from './legacy-judge.ts';
-import { competitionsFile, readJson, skillDetailsFile, skillIndexFile } from './load.ts';
+import { readJson } from './load.ts';
 
 interface GoldenConditions {
   skillIds: string[];
@@ -16,9 +16,6 @@ interface GoldenConditions {
 }
 
 const golden = readJson<GoldenConditions>('fixtures/golden/conditions.json');
-const indexFile = skillIndexFile();
-const index = buildSkillIndex(indexFile, skillDetailsFile());
-const competitions = new Map(competitionsFile().items.map((c) => [c.id, c]));
 
 /** V=적합, U=확인 필요(적합 처리), u=부적합, B=금지(골든 파일 notes) */
 const code = (j: SkillJudgement) =>
@@ -26,11 +23,11 @@ const code = (j: SkillJudgement) =>
 
 describe('조건 판정 골든', () => {
   it('골든 스킬 목록이 새 데이터와 같다(순서 무관)', () => {
-    expect([...golden.skillIds].sort()).toEqual(indexFile.items.map((s) => s.id).sort());
+    expect([...golden.skillIds].sort()).toEqual(skillsFile.items.map((s) => s.id).sort());
   });
 
   for (const c of golden.cases) {
-    const comp = competitions.get(c.eventId)!;
+    const comp = competitionById.get(c.eventId)!;
     const style = Number(c.style) as RunningStyle;
     const race = raceContext(comp);
 
@@ -60,7 +57,7 @@ describe('조건 판정 골든', () => {
   }
 
   it('대표 사례', () => {
-    const cm39 = raceContext(competitions.get('cm39')!); // 한신 잔디 2200 우 여름, 디버프 금지
+    const cm39 = raceContext(competitionById.get('cm39')!); // 한신 잔디 2200 우 여름, 디버프 금지
     const j = (id: string, style: RunningStyle = 2) => judgeSkill(index.byId(id)!, cm39, style);
     expect(j('200011').verdict).toBe('ok'); // 시계(우) 방향◎
     expect(j('200183')).toMatchObject({ verdict: 'ng', reason: 'penalty' }); // 여름 우마무스메×(현행 V)
@@ -72,7 +69,7 @@ describe('조건 판정 골든', () => {
   });
 
   it('데이터의 모든 조건 항을 문법대로 읽는다(문법 밖 raw 항 0개)', () => {
-    const raw = indexFile.items.flatMap((s) =>
+    const raw = skillsFile.items.flatMap((s) =>
       s.conditionGroups.flatMap((g) =>
         [g.precondition, g.condition].flatMap((e) =>
           parseCondition(e)
