@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
 import { pageItems } from './Pagination.tsx';
 import { Popover } from './Popover.tsx';
 import { Picker } from './Picker.tsx';
 import { Segmented, Tabs } from './Tabs.tsx';
 import { HelpIcon } from './Tooltip.tsx';
+import { act } from 'preact/test-utils';
 
 afterEach(cleanup);
 
