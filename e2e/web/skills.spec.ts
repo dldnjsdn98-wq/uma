@@ -82,6 +82,18 @@ test.describe('스킬 도감', () => {
     await expect(link).toHaveAttribute('target', '_blank');
   });
 
+  test('상세: 긴 조건과 원문이 패널 밖으로 잘리지 않는다(D45)', async ({ page }) => {
+    await page.goto('./#/skills');
+    await page.getByRole('searchbox', { name: '스킬 검색' }).fill('저편, 그 너머로');
+    await page.locator('.uma-table .skills-name').first().click();
+    const drawer = page.getByRole('dialog');
+    await expect(drawer.locator('code').first()).toContainText('is_finalcorner');
+    const overflow = await drawer
+      .locator('.uma-drawer__body')
+      .evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow).toBe(0);
+  });
+
   test('북마크·필수: 목표가 생기면 이어받고, 목표의 필수를 고친다(SKL-03)', async ({ page }) => {
     const name = '시계(우) 방향◎';
     const find = async () => {

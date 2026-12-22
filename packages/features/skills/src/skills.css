@@ -46,12 +46,14 @@
 }
 .skills-dl {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  /* minmax(0, …): 긴 원문이 칸을 밀어 패널 밖으로 잘리지 않게 한다 */
+  grid-template-columns: max-content minmax(0, 1fr);
   gap: var(--uma-space-1) var(--uma-space-3);
   margin: 0;
 }
 .skills-dl dd {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 .skills-select {
   flex: 0 0 9rem;
