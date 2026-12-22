@@ -88,34 +88,32 @@ export default function StaminaPage() {
 
   return (
     <>
-      <div class="stamina-head">
-        <PageHeader
-          title={m.title}
-          // 버튼 설명도 여기에 둔다: 폰 폭에서는 버튼 옆에 아이콘을 더 둘 자리가 없다
-          extra={
-            <HelpIcon label={m.title} placement="bottom">
-              {profile ? `${m.help}. ${m.fromGoalHelp}` : m.help}
-            </HelpIcon>
-          }
-          actions={
-            <>
-              {profile && (
-                <Button icon="target" onClick={() => void fillFromGoal(profile)}>
-                  {m.fromGoal}
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                onClick={() =>
-                  void save((f) => ({ ...structuredClone(DEFAULT_FORM), filledFrom: f.filledFrom }))
-                }
-              >
-                {m.reset}
+      <PageHeader
+        title={m.title}
+        // 버튼 설명도 여기에 둔다: 폰 폭에서는 버튼 옆에 아이콘을 더 둘 자리가 없다
+        extra={
+          <HelpIcon label={m.title} placement="bottom">
+            {profile ? `${m.help}. ${m.fromGoalHelp}` : m.help}
+          </HelpIcon>
+        }
+        actions={
+          <>
+            {profile && (
+              <Button icon="target" onClick={() => void fillFromGoal(profile)}>
+                {m.fromGoal}
               </Button>
-            </>
-          }
-        />
-      </div>
+            )}
+            <Button
+              variant="ghost"
+              onClick={() =>
+                void save((f) => ({ ...structuredClone(DEFAULT_FORM), filledFrom: f.filledFrom }))
+              }
+            >
+              {m.reset}
+            </Button>
+          </>
+        }
+      />
       <div class="stamina-stack">
         {result ? <ResultPanel form={form} result={result} /> : <Skeleton lines={4} />}
         <div class="stamina-columns">

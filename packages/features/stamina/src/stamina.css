@@ -31,15 +31,6 @@
 .stamina-details :is(button, input, select) {
   scroll-margin-top: calc(var(--uma-topbar-h) + 5rem);
 }
-/* 폰: 제목 옆 도움말을 아이콘이 아니라 화면 머리 가운데에 맞춘다(왼쪽 끝 아이콘에서 화면 밖으로 잘리지 않게) */
-@media (max-width: 640px) {
-  .stamina-head {
-    position: relative;
-  }
-  .stamina-head .uma-tooltip-anchor {
-    position: static;
-  }
-}
 .stamina-stack {
   display: flex;
   flex-direction: column;

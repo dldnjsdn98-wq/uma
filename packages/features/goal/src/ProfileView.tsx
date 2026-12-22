@@ -39,7 +39,7 @@ import { WhyDrawer } from './WhyDrawer.tsx';
 function Summary({ profile, today }: { profile: GoalProfile; today: string }) {
   const r = profile.race;
   return (
-    <div class="goal-row goal-summary" data-testid="goal-summary">
+    <div class="goal-row" data-testid="goal-summary">
       <span class="uma-strong">{r.name}</span>
       <Badge>{m.paces[profile.goal.pace]}</Badge>
       <span class="uma-muted">{raceSummary(profile)}</span>

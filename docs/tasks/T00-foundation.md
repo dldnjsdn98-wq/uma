@@ -262,6 +262,7 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
   - D32: 문서에서 키를 듣는 층은 맨 위 층일 때만 듣는다(`layers.ts`의 `isTopLayer`).
   - D37: 이미지 격자는 폰에서 세 칸이다. 카드가 96px보다 작아질 폭이면 두 칸으로 둔다.
   - D39: 공용 컴포넌트의 id는 Preact `useId`가 아니라 `useUniqueId`로 만든다(형제끼리 id가 겹침).
+  - D65: 말풍선은 Popover API로 맨 위 층에 띄우고 자리는 JS로 계산한다(`Bubble`, `placeBubble`). `position: absolute`는 화면 끝과 스크롤 칸에서 잘리고, `fixed`만으로는 `transform`이 있는 조상 안에서 잘린다. API가 없는 옛 WebView에서는 `fixed`로 뜬다.
   - D47: 저장소 값에 입력칸을 맞추는 일은 effect가 아니라 그리는 중에 한다(늦게 도는 effect가 방금 넣은 값을 덮어씀).
   - D63: `Chip`의 `aria-label`은 누르는 칩에만 붙는다. 표시용 칩은 역할이 없는 글자라 이름을 붙여도 읽히지 않는다.
   - D63: 일정 보정의 차이는 부호 대신 "기본 예상보다 10일 빠름"으로 쓴다. `HelpIcon` 없이 글자만으로 읽힌다.
