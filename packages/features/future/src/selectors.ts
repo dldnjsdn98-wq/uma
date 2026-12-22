@@ -14,6 +14,8 @@ export interface UpcomingEvent {
   event: FutureEvent;
   /** 한국 시작일(확정 또는 예상). 진행 중이면 오늘보다 이르다 */
   date: string;
+  /** 한국 종료일 YYYY-MM-DD. 그날까지 진행이고, 모르면 null */
+  endDate: string | null;
   estimated: boolean;
 }
 
@@ -29,7 +31,8 @@ const upcoming = computed<UpcomingEvent[]>(() => {
     .flatMap((event) => {
       const { date, estimated } = resolve(event.dates);
       // 종료일을 알면 그날까지는 진행 중이다. 모르면 시작일까지만
-      return date && (eventEnd(date, event) ?? date) >= today ? [{ event, date, estimated }] : [];
+      const endDate = eventEnd(date, event);
+      return date && (endDate ?? date) >= today ? [{ event, date, endDate, estimated }] : [];
     })
     .sort((a, b) => a.date.localeCompare(b.date));
 });
