@@ -165,6 +165,7 @@
 | `@uma/workers/vision`: `frameAnalyzerClient(assetBase, signal?)`, `VisionApi.frame*`(`frameIngest`·`frameMatch`·`frameLimitBreaks`·`frameFactorCards`·`frameFactorNames`·`frameCrop`·`frameRelease`·`frameReset`), `FrameIngestArgs` | `@uma/capture` `FrameAnalyzerPort` 모양 | 실시간 인식(T04): ImageBitmap을 Worker로 이전, 판별·스크롤·LSH ORB·돌파·인자 카드는 Worker(OffscreenCanvas)에서. 프레임은 최근 3장만 | 구현(T04) |
 | `@uma/workers/ocr`: `ocrEngine(assetBase)`, `disposeOcr()` | `=> OcrEngine` | tesseract.js + 동봉 kor 데이터(`assets/ocr/`), 인스턴스 재사용 | 구현 |
 | `@uma/workers/ocr`: `setOcrProvider(provider: ((assetBase) => OcrEngine) \| null)`, `OcrProvider` | | 앱 주입(T19 결정): 앱 진입점이 넣은 공급자가 있으면 `ocrEngine()`이 그 엔진을 돌려준다(안드로이드 ML Kit). null이면 tesseract로 | 구현(T19) |
+| `@uma/workers/image-io`: `readRegion(bitmap, rect, width, height)`, `readPixel(bitmap, x, y)`, `createCanvas2d(width, height)`, `imagesFromClipboard(event)` | `=> { image: RgbaImage, canvas }` / `=> [r, g, b]` / `=> { canvas, ctx }` / `=> File[]` | 브라우저 이미지 읽기·자르기(메인 스레드 캔버스)와 붙여넣기에서 이미지 파일 꺼내기. 가져오기·영수증·인자 화면 공용 | 구현 |
 | `ENGINE_LICENSES` | `{ name, license, path }[]` | 동봉 엔진 라이선스(설정 > 정보) | 구현 |
 | `@uma/workers/planner`: `plannerSearch(data, { dataVersion, request, mode: 'fast'\|'precise', budgetMs }, { onProgress, signal })`, `plannerBatch(data, args, opts)`, `plannerWorker()`, 타입 `PlannerRequest`·`PlannerData`·`PlannerProgress` | `=> SearchOutcome \| PreciseOutcome` | 가계도 탐색 Worker(T09, 앱 전체 하나). 카드·상성 데이터는 Worker마다 한 번만(`no-data`면 붙여 재전송). 정밀 탐색·재설계는 시간 조각으로 돌려 cancel을 받는다. 진행 메시지 = 중간 결과 | 구현(T09) |
 
