@@ -88,6 +88,7 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - (총괄 결정) 상세 드로어가 격자를 가리는 문제: `@uma/ui` Drawer에 opt-in `docked`를 더했다. 넓은 화면(1024px 이상, `breakpoint.wide`)에서는 본문(`.uma-shell-main`) 오른쪽 여백을 드로어 폭만큼 늘려 옆에 붙는 패널이 되고, 좁은 화면에서는 기존처럼 겹쳐 뜬다. 보유 화면의 두 드로어가 쓴다. ui 갤러리에 "옆 패널 드로어(docked)" 예시.
 - T17 병합 후 연결: main은 `registerBackupFolderIpc(handle, () => getFolder('backup'))`로 T17의 보낸 쪽 검사 래퍼를 거쳐 등록한다. [폴더 선택]은 `platform.folders.choose('backup')`.
 - 레벨표는 T01 `limit-break.json`(SSR 30/35/40/45/50, SR 25~45, R 20~40)을 그대로 쓴다. R·SR은 계속 "모두 보유, 풀돌 가정"이라 돌파 입력이 없다(selector `supportLB`는 4).
+- D40: 겹친 `SingleStore.update`가 앞의 변경을 덮던 것을 고쳤다. single의 쓰기와 백업 복원은 store 이름마다 부른 순서대로 하나씩 돈다(줄은 `createStorage`가 가진다). 앞의 것이 실패해도 다음 것은 돌고, 다른 store는 기다리지 않는다. 읽기와 keyed 접근은 줄에 서지 않고 먼저 줄 선 작업만 기다린다: single의 쓰기만 줄 세우면 기다리던 쓰기가 복원한 값을 덮거나 화면이 이전 값으로 돌아간다. keyed에는 `update`가 없어 읽고 고쳐 쓰는 순서는 쓰는 쪽이 맡는다. 다른 탭과의 동시 수정은 다루지 않는다.
 - store `collection` v1에는 SSR만 저장한다. 모르는 id·SSR이 아닌 서포트는 intent에서 건너뛴다.
 - 백업 화면은 설정 화면의 "백업" 섹션(`features/shell/src/BackupSection.tsx`). 가져오기는 풀기 → 영역별 확인 대화상자(이 앱에 없는 영역은 "이 앱에 없음") → 교체. 부분 내보내기는 "영역 고르기"에서 끈다.
 - 자동 백업 설정은 새 store `shell.backup`(자동 여부·주기 매일/매주·보관 개수·마지막 시각). 기기마다 달라 백업에 넣지 않는다. 파일 이름 `인자공방-자동백업-YYYY-MM-DD.zip`(KST), 같은 날은 덮어쓰고, 보관 개수를 넘는 자동 백업만 지운다(직접 만든 ZIP은 그대로).
