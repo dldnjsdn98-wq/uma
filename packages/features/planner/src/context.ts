@@ -28,3 +28,9 @@ export interface PlannerCtx {
   /** Worker 데이터(고를 수 있는 카드 + 상성) */
   worker: WorkerInput;
 }
+
+/** 초안의 칸 → 캐릭터(빈칸은 null). 상성 계산용 */
+export const characterAt = (ctx: PlannerCtx, draft: PlannerState['draft']) => (i: number) => {
+  const cardId = draft.find((n) => n.index === i)?.cardId;
+  return cardId ? (ctx.card(cardId)?.characterId ?? null) : null;
+};

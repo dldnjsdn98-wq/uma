@@ -1,13 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
 import { recommendSlot, type SlotCandidate } from '@uma/domain/lineage';
-import { altScore, type PreciseOutcome } from '@uma/domain/lineage-search';
 import { matchText } from '@uma/core';
-
-/** 결과 1순위 점수(없으면 -∞) */
-const bestOf = (o: PreciseOutcome) => (o.alternatives[0] ? altScore(o.alternatives[0]) : -Infinity);
 import { ASSET_BASE } from '@uma/runtime';
-import { plannerBatch, type PlannerRequest } from '@uma/workers/planner';
+import type { PlannerRequest } from '@uma/workers/planner';
 import {
   Badge,
   Button,
@@ -22,6 +18,7 @@ import {
 import { applyPlan, setDraft } from './actions.ts';
 import type { PlannerCtx } from './context.ts';
 import { m } from './messages.ts';
+import { useRebuild, type Rebuild } from './use-rebuild.ts';
 
 interface Props {
   ctx: PlannerCtx;
@@ -39,18 +36,6 @@ export function RecommendDialog({ ctx, index, request, onClose }: Props) {
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
   const [budget, setBudget] = useState('60000');
-  const [batch, setBatch] = useState<{
-    running: boolean;
-    done: number;
-    total: number;
-    results: Map<string, PreciseOutcome>;
-  }>({
-    running: false,
-    done: 0,
-    total: 0,
-    results: new Map(),
-  });
-  const abort = useRef<AbortController | null>(null);
   const open = index !== null;
   const i = index ?? 0;
 
@@ -61,13 +46,9 @@ export function RecommendDialog({ ctx, index, request, onClose }: Props) {
         : [],
     [open, i, ctx.editDraft, ctx.cards, ctx.evalCtx, ctx.affinity],
   );
-  useEffect(() => () => abort.current?.abort(), []);
-  useEffect(() => {
-    // 입력이 바뀌거나 닫으면 계산을 멈춘다
-    abort.current?.abort();
-    setBatch({ running: false, done: 0, total: 0, results: new Map() });
-    setPicked(null);
-  }, [open, i, ctx.editDraft]);
+  const rebuild = useRebuild(ctx, request, index);
+  // 칸이나 초안이 바뀌거나 닫으면 고른 후보를 지운다
+  useEffect(() => setPicked(null), [index, ctx.editDraft]);
 
   const visibleId = (id: string) => {
     const c = ctx.card(id);
@@ -76,47 +57,6 @@ export function RecommendDialog({ ctx, index, request, onClose }: Props) {
   const visible = (r: SlotCandidate) => visibleId(r.cardId);
   const valid = rows.filter((r) => r.valid && visible(r)).slice(0, LIMIT);
   const invalid = rows.filter((r) => !r.valid && visible(r)).slice(0, LIMIT);
-
-  const runBatch = async () => {
-    if (!request) return;
-    const ac = new AbortController();
-    abort.current = ac;
-    const ids = rows.filter((r) => !batch.results.has(r.cardId)).map((r) => r.cardId);
-    const results = new Map(batch.results);
-    setBatch({ running: true, done: 0, total: ids.length, results });
-    const { runnerId: _r, draft: _d, ...rest } = request;
-    try {
-      await plannerBatch(
-        () => ctx.worker.data(ctx.data),
-        {
-          dataVersion: ctx.worker.version,
-          request: rest,
-          draft: ctx.editDraft,
-          index: i,
-          cardIds: ids,
-          editBase: ctx.state.base,
-          budgetMs: Number(budget) || Infinity,
-          candidateBudgetMs: 1500,
-        },
-        {
-          signal: ac.signal,
-          onProgress: (e) => {
-            if (!('kind' in e) || e.kind !== 'result' || !e.outcome) return;
-            const prev = results.get(e.cardId);
-            if (!prev || bestOf(e.outcome) >= bestOf(prev)) results.set(e.cardId, e.outcome);
-            setBatch({ running: true, done: e.checked, total: e.total, results: new Map(results) });
-          },
-        },
-      );
-    } catch {
-      /* 중단 */
-    }
-    setBatch((b) => ({ ...b, running: false }));
-  };
-
-  const ranked = [...batch.results.entries()]
-    .filter(([, o]) => o.alternatives.length)
-    .sort((a, b) => bestOf(b[1]) - bestOf(a[1]));
 
   const apply = () => {
     if (!picked) return;
@@ -134,52 +74,21 @@ export function RecommendDialog({ ctx, index, request, onClose }: Props) {
         ),
       );
     else {
-      const plan = batch.results.get(picked)?.alternatives[0]?.plan;
+      const plan = rebuild.results.get(picked)?.alternatives[0]?.plan;
       if (plan) void applyPlan(plan, ctx.inputs.output);
     }
     onClose();
   };
 
-  const row = (r: SlotCandidate) => {
-    const card = ctx.card(r.cardId);
-    return (
-      <li key={r.cardId} class="pln-line">
-        <label class="pln-row">
-          <input
-            type="radio"
-            name="pln-rec"
-            checked={picked === r.cardId}
-            onChange={() => setPicked(r.cardId)}
-          />
-          <ImageCard
-            size={32}
-            src={assetUrl('cards', r.cardId, 32, ASSET_BASE)}
-            alt={card?.display.label ?? r.cardId}
-            owned={r.owned}
-          />
-          <span>{card?.display.label}</span>
-        </label>
-        <div class="pln-line__end">
-          <Badge tone={r.owned ? 'neutral' : 'warn'} icon={r.owned ? 'check' : 'warning'}>
-            {r.owned ? m.owned : m.unowned}
-          </Badge>
-          {r.correctionImpossible && (
-            <Badge tone="danger" icon="error">
-              {m.recommend.impossible}
-            </Badge>
-          )}
-          {r.local && (
-            <Badge tone="neutral">
-              {m.recommend.local(r.local.root)} {r.local.score.base}
-            </Badge>
-          )}
-          <strong>{r.score.base}</strong>
-          <small>{m.recommend.delta(r.delta)}</small>
-          {!r.valid && <small>{r.reasons.map(m.reason).join(', ')}</small>}
-        </div>
-      </li>
-    );
-  };
+  const row = (r: SlotCandidate) => (
+    <CandidateRow
+      key={r.cardId}
+      ctx={ctx}
+      candidate={r}
+      checked={picked === r.cardId}
+      onPick={() => setPicked(r.cardId)}
+    />
+  );
 
   return (
     <Dialog
@@ -191,7 +100,7 @@ export function RecommendDialog({ ctx, index, request, onClose }: Props) {
         <Button
           variant="primary"
           disabled={
-            !picked || (mode === 'rebuild' && !batch.results.get(picked!)?.alternatives.length)
+            !picked || (mode === 'rebuild' && !rebuild.results.get(picked)?.alternatives.length)
           }
           onClick={apply}
         >
@@ -221,72 +130,177 @@ export function RecommendDialog({ ctx, index, request, onClose }: Props) {
             </Collapsible>
           </>
         ) : (
-          <>
-            <div class="pln-row">
-              <Select
-                label={m.recommend.budget}
-                value={budget}
-                onChange={setBudget}
-                options={[60000, 180000, 600000, 0].map((v) => ({
-                  value: String(v),
-                  label: m.recommend.budgets[v]!,
-                }))}
-              />
-              {batch.running ? (
-                <Button onClick={() => abort.current?.abort()}>{m.recommend.stop}</Button>
-              ) : (
-                <Button variant="primary" disabled={!request} onClick={() => void runBatch()}>
-                  {m.recommend.run}
-                </Button>
-              )}
-              {batch.total > 0 && <span>{m.recommend.progress(batch.done, batch.total)}</span>}
-            </div>
-            {batch.running && (
-              <ProgressBar
-                value={batch.done}
-                max={Math.max(1, batch.total)}
-                label={m.recommend.run}
-              />
-            )}
-            <ul class="pln-lines pln-list">
-              {ranked
-                .filter(([id]) => visibleId(id))
-                .slice(0, LIMIT)
-                .map(([id, o]) => {
-                  const a = o.alternatives[0]!;
-                  const card = ctx.card(id);
-                  return (
-                    <li key={id} class="pln-line">
-                      <label class="pln-row">
-                        <input
-                          type="radio"
-                          name="pln-rec2"
-                          checked={picked === id}
-                          onChange={() => setPicked(id)}
-                        />
-                        <ImageCard
-                          size={32}
-                          src={assetUrl('cards', id, 32, ASSET_BASE)}
-                          alt={card?.display.label ?? id}
-                          owned={ctx.isOwned(id)}
-                        />
-                        <span>{card?.display.label}</span>
-                      </label>
-                      <div class="pln-line__end">
-                        {a.objective && (
-                          <Badge tone="accent">
-                            {m.result.total} {Math.round(a.objective.total)}
-                          </Badge>
-                        )}
-                        <strong>{a.score.base}</strong>
-                      </div>
-                    </li>
-                  );
-                })}
-            </ul>
-          </>
+          <RebuildPanel
+            ctx={ctx}
+            rebuild={rebuild}
+            budget={budget}
+            onBudget={setBudget}
+            canRun={!!request}
+            onRun={() =>
+              void rebuild.run(
+                rows.map((r) => r.cardId),
+                Number(budget) || Infinity,
+              )
+            }
+            visible={visibleId}
+            picked={picked}
+            onPick={setPicked}
+          />
         )}
       </div>
     </Dialog>
+  );
+}
+
+/** 후보 고르기(라디오 + 초상화 + 이름) */
+function CandidatePick({
+  ctx,
+  cardId,
+  group,
+  checked,
+  onPick,
+}: {
+  ctx: PlannerCtx;
+  cardId: string;
+  group: string;
+  checked: boolean;
+  onPick: () => void;
+}) {
+  const card = ctx.card(cardId);
+  return (
+    <label class="pln-row">
+      <input type="radio" name={group} checked={checked} onChange={onPick} />
+      <ImageCard
+        size={32}
+        src={assetUrl('cards', cardId, 32, ASSET_BASE)}
+        alt={card?.display.label ?? cardId}
+        owned={ctx.isOwned(cardId)}
+      />
+      <span>{card?.display.label}</span>
+    </label>
+  );
+}
+
+/** 다른 칸을 유지할 때의 후보 한 줄: 보유, 보정, 상성 변화, 위반 이유 */
+function CandidateRow({
+  ctx,
+  candidate: r,
+  checked,
+  onPick,
+}: {
+  ctx: PlannerCtx;
+  candidate: SlotCandidate;
+  checked: boolean;
+  onPick: () => void;
+}) {
+  return (
+    <li class="pln-line">
+      <CandidatePick
+        ctx={ctx}
+        cardId={r.cardId}
+        group="pln-rec"
+        checked={checked}
+        onPick={onPick}
+      />
+      <div class="pln-line__end">
+        <Badge tone={r.owned ? 'neutral' : 'warn'} icon={r.owned ? 'check' : 'warning'}>
+          {r.owned ? m.owned : m.unowned}
+        </Badge>
+        {r.correctionImpossible && (
+          <Badge tone="danger" icon="error">
+            {m.recommend.impossible}
+          </Badge>
+        )}
+        {r.local && (
+          <Badge tone="neutral">
+            {m.recommend.local(r.local.root)} {r.local.score.base}
+          </Badge>
+        )}
+        <strong>{r.score.base}</strong>
+        <small>{m.recommend.delta(r.delta)}</small>
+        {!r.valid && <small>{r.reasons.map(m.reason).join(', ')}</small>}
+      </div>
+    </li>
+  );
+}
+
+/** 이 후보로 재설계: 계산 시간·실행·진행률과 성립한 후보 순위 */
+function RebuildPanel({
+  ctx,
+  rebuild,
+  budget,
+  onBudget,
+  canRun,
+  onRun,
+  visible,
+  picked,
+  onPick,
+}: {
+  ctx: PlannerCtx;
+  rebuild: Rebuild;
+  budget: string;
+  onBudget: (budget: string) => void;
+  canRun: boolean;
+  onRun: () => void;
+  visible: (cardId: string) => boolean;
+  picked: string | null;
+  onPick: (cardId: string) => void;
+}) {
+  return (
+    <>
+      <div class="pln-row">
+        <Select
+          label={m.recommend.budget}
+          value={budget}
+          onChange={onBudget}
+          options={[60000, 180000, 600000, 0].map((v) => ({
+            value: String(v),
+            label: m.recommend.budgets[v]!,
+          }))}
+        />
+        {rebuild.running ? (
+          <Button onClick={rebuild.stop}>{m.recommend.stop}</Button>
+        ) : (
+          <Button variant="primary" disabled={!canRun} onClick={onRun}>
+            {m.recommend.run}
+          </Button>
+        )}
+        {rebuild.total > 0 && <span>{m.recommend.progress(rebuild.done, rebuild.total)}</span>}
+      </div>
+      {rebuild.running && (
+        <ProgressBar
+          value={rebuild.done}
+          max={Math.max(1, rebuild.total)}
+          label={m.recommend.run}
+        />
+      )}
+      <ul class="pln-lines pln-list">
+        {rebuild.ranked
+          .filter(([id]) => visible(id))
+          .slice(0, LIMIT)
+          .map(([id, o]) => {
+            const a = o.alternatives[0]!;
+            return (
+              <li key={id} class="pln-line">
+                <CandidatePick
+                  ctx={ctx}
+                  cardId={id}
+                  group="pln-rec2"
+                  checked={picked === id}
+                  onPick={() => onPick(id)}
+                />
+                <div class="pln-line__end">
+                  {a.objective && (
+                    <Badge tone="accent">
+                      {m.result.total} {Math.round(a.objective.total)}
+                    </Badge>
+                  )}
+                  <strong>{a.score.base}</strong>
+                </div>
+              </li>
+            );
+          })}
+      </ul>
+    </>
   );
 }
