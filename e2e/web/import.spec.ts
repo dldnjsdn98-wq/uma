@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { chooseFiles, disableSavePicker, downloadedBytes } from '../helpers.ts';
 
 const FIXTURE = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -47,9 +48,7 @@ test('가져오기 진입 화면: 세 가지 방법', async ({ page }) => {
 test('사진 대조: 후보를 찾고, 사진을 빼면 그 결과만 지운다', async ({ page }) => {
   test.setTimeout(MATCH_TIMEOUT + 60_000);
   await page.goto('./#/import/photo');
-  const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: '사진 추가' }).click();
-  await (await chooser).setFiles(FIXTURE);
+  await chooseFiles(page, () => page.getByRole('button', { name: '사진 추가' }).click(), FIXTURE);
   await expect(page.getByRole('option', { name: /collection-cards-6/ })).toBeVisible();
   await page.getByRole('button', { name: '대조', exact: true }).click();
   await expect(page.locator('.import-status')).toContainText('후보', { timeout: MATCH_TIMEOUT });
@@ -73,9 +72,8 @@ test('두 번째 실행부터 템플릿(.bin)을 다시 받지 않는다(새로�
   page.on('request', (r) => r.url().endsWith('.bin') && bins.push(r.url()));
   const runOnce = async () => {
     await page.goto('./#/import/photo');
-    const chooser = page.waitForEvent('filechooser');
-    await page.getByRole('button', { name: '사진 추가' }).click();
-    await (await chooser).setFiles(await oneCardPhoto(page));
+    const photo = await oneCardPhoto(page);
+    await chooseFiles(page, () => page.getByRole('button', { name: '사진 추가' }).click(), photo);
     await page.getByRole('button', { name: '대조', exact: true }).click();
     await expect(page.locator('.import-status')).toContainText('후보', { timeout: MATCH_TIMEOUT });
     // 저장해 둔 템플릿으로도 카드를 맞힌다
@@ -89,29 +87,24 @@ test('두 번째 실행부터 템플릿(.bin)을 다시 받지 않는다(새로�
 });
 
 test('보유목록 JSON: 가져와 반영하고 같은 형식으로 내보낸다', async ({ page }) => {
-  // 파일 저장 대화상자 대신 다운로드 경로로(collection-backup.spec과 같은 방식)
-  await page.addInitScript(() => {
-    Object.defineProperty(window, 'showSaveFilePicker', { value: undefined });
-  });
+  await disableSavePicker(page);
   await page.goto('./#/import/json');
   const json = JSON.stringify({
     kind: 'owned-from-screenshots',
     cards: ['100101', '100302'],
     supports: [],
   });
-  const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'JSON 가져오기' }).click();
-  await (
-    await chooser
-  ).setFiles({ name: 'owned.json', mimeType: 'application/json', buffer: Buffer.from(json) });
+  await chooseFiles(page, () => page.getByRole('button', { name: 'JSON 가져오기' }).click(), {
+    name: 'owned.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(json),
+  });
   await page.getByRole('button', { name: '반영', exact: true }).click();
   await expect(page.getByText('2종 반영됨')).toBeVisible();
-  const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'JSON 내보내기' }).click();
-  const file = await download;
-  const chunks: Buffer[] = [];
-  for await (const c of await file.createReadStream()) chunks.push(c as Buffer);
-  const out = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  const bytes = await downloadedBytes(page, () =>
+    page.getByRole('button', { name: 'JSON 내보내기' }).click(),
+  );
+  const out = JSON.parse(bytes.toString('utf8'));
   expect(out).toMatchObject({ kind: 'owned-from-screenshots' });
   expect(out.cards).toEqual(expect.arrayContaining(['100101', '100302']));
 });
