@@ -1216,9 +1216,6 @@ importers:
 
   packages/vision:
     dependencies:
-      '@uma/core':
-        specifier: workspace:*
-        version: link:../core
       '@uma/schema':
         specifier: workspace:*
         version: link:../schema
@@ -1238,9 +1235,6 @@ importers:
       '@uma/assets':
         specifier: workspace:*
         version: link:../assets
-      '@uma/core':
-        specifier: workspace:*
-        version: link:../core
       '@uma/domain':
         specifier: workspace:*
         version: link:../domain

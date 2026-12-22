@@ -213,6 +213,42 @@ export function explainScreen(
 }
 
 /**
+ * 앱 오버레이에 가리지 않은 탐침. 가려서 남은 탐침이 너무 적으면(2개 미만 또는 절반 미만) null:
+ * 이 화면으로 정하지 않는다.
+ */
+function visibleProbes(
+  all: readonly ScreenProbe[],
+  area: Rect,
+  occluded: readonly Rect[],
+): readonly ScreenProbe[] | null {
+  if (!occluded.length) return all;
+  const seen = all.filter((p) => !occluded.some((o) => overlaps(normRect(p.at, area), o)));
+  if (seen.length < all.length && (seen.length < 2 || seen.length * 2 < all.length)) return null;
+  return seen;
+}
+
+/** 탐침이 모두 맞으면 제자리에서 맞은 수, 하나라도 틀리면 null */
+function countExactProbes(
+  img: RgbaImage,
+  area: Rect,
+  probes: readonly ScreenProbe[],
+  search: ProbeSearch | false,
+): number | null {
+  let exact = 0;
+  for (const p of probes) {
+    if (!search) {
+      if (!probeMatches(img, area, p)) return null;
+      exact++;
+      continue;
+    }
+    const hit = searchProbe(img, area, p, probeMatches, search);
+    if (!hit) return null;
+    if (hit.dx === 0 && hit.dy === 0) exact++;
+  }
+  return exact;
+}
+
+/**
  * 화면 종류 판별: 탐침이 모두 맞는(주변 탐색 포함) 레이아웃 중
  * 1) 탐침이 가장 많은(가장 구체적인) 것, 2) 같으면 제자리에서 맞은 탐침이 많은 것, 3) 그래도 같으면 앞의 것.
  * 같은 화면 종류의 예외 레이아웃(화면비별 추정치)과 기준점 레이아웃이 함께 있을 때, 실제로 더 잘 맞는 쪽을 고른다.
@@ -235,32 +271,12 @@ export function classifyScreen(
   /** 가린 탐침이 있을 때: 맞은 화면 종류들(가려서 서로 구별이 안 되는지 본다) */
   const matchedKinds = new Set<ScreenKind>();
   for (const layout of profile.screens) {
-    const probes = occluded.length
-      ? layout.probes.filter((p) => !occluded.some((o) => overlaps(normRect(p.at, area), o)))
-      : layout.probes;
-    // 가려서 남은 탐침이 너무 적으면(2개 미만 또는 절반 미만) 이 화면으로 정하지 않는다
-    if (
-      probes.length < layout.probes.length &&
-      (probes.length < 2 || probes.length * 2 < layout.probes.length)
-    )
-      continue;
+    const probes = visibleProbes(layout.probes, area, occluded);
+    if (!probes) continue;
     const n = probes.length;
     if (!occluded.length && best && n * 1000 + n < best.score) continue;
-    let exact = 0;
-    let ok = true;
-    for (const p of probes) {
-      const hit = search
-        ? searchProbe(img, area, p, probeMatches, search)
-        : probeMatches(img, area, p)
-          ? { dx: 0, dy: 0 }
-          : null;
-      if (!hit) {
-        ok = false;
-        break;
-      }
-      if (hit.dx === 0 && hit.dy === 0) exact++;
-    }
-    if (!ok) continue;
+    const exact = countExactProbes(img, area, probes, search);
+    if (exact === null) continue;
     matchedKinds.add(layout.kind);
     const score = n * 1000 + exact;
     if (!best || score > best.score)
