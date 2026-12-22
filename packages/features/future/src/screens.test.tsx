@@ -287,3 +287,40 @@ describe('일정', () => {
     expect(within(dialog()).getByText('출처')).toBeTruthy();
   });
 });
+
+describe('폰에서도 읽히는 설명(D63)', () => {
+  const badges = () =>
+    [...dialog().querySelectorAll('.future-rewards .uma-badge')].map((b) => b.textContent);
+
+  it('일정 상세는 보상 재화의 이름과 예상 근거를 글자로 적는다', async () => {
+    await open('events');
+    await click(screen.getByRole('button', { name: /^챔피언스 미팅/ }));
+    await click(within(screen.getByRole('table')).getAllByRole('row')[1]!);
+    expect(within(dialog()).getByText('예상 근거')).toBeTruthy();
+    expect(within(dialog()).getByText('한국 일정 예상(기본 모델)')).toBeTruthy();
+    expect(badges()[0]).toMatch(/^쥬얼 [\d,]+$/);
+  });
+
+  it('픽업 상세는 시트의 원래 이름, 예상 근거, 픽업 전 수입의 재화 이름을 글자로 적는다', async () => {
+    await open('plan');
+    const row = screen
+      .getAllByTestId('future-banner-row')
+      .find((r) => r.textContent!.includes('예상'))!;
+    const original = row.querySelector('strong')!.title;
+    await click(row);
+    expect(within(dialog()).getByText('원래 이름').nextElementSibling!.textContent).toBe(original);
+    expect(within(dialog()).getByText('예상 근거')).toBeTruthy();
+    expect(badges().some((t) => /^쥬얼 [\d,]+$/.test(t!))).toBe(true);
+  });
+
+  it('수입 상세는 예상 근거를 글자로 적는다', async () => {
+    await open('income');
+    await type(screen.getByTestId('income-to'), '2027-12-31');
+    await click(within(screen.getByRole('table')).getByText('시나리오, 로그인 보상'));
+    const row = within(within(dialog()).getByRole('table'))
+      .getAllByRole('row')
+      .find((r) => r.textContent!.includes('예상'))!;
+    await click(row);
+    expect(within(dialog()).getByText('한국 일정 예상(기본 모델)')).toBeTruthy();
+  });
+});

@@ -9,8 +9,8 @@ import { Badge, Button, Collapsible, Drawer, ImageCard, Segmented, Switch, Table
 import { ownership } from '@uma/feature-collection/selectors';
 import { fmtDate, m } from './messages.ts';
 import { pickupNames } from './data.ts';
-import { EstimatedBadge, ResourceBadges } from './rewards.tsx';
-import { pickupTitle, type PlanView, type incomeBefore } from './model.ts';
+import { ResourceBadges } from './rewards.tsx';
+import { estimatedTip, pickupTitle, type PlanView, type incomeBefore } from './model.ts';
 import { futureOverridesStore, type FutureOverride } from './store.ts';
 import { FieldGrid, NumberField, POOL_ITEMS_WITH_BOTH } from './fields.tsx';
 import { BannerEditor } from './BannerForms.tsx';
@@ -31,6 +31,7 @@ export function PlanDrawer(props: {
   onClose: () => void;
 }) {
   const { banner, value: v, projection: p, onChange } = props;
+  const title = pickupTitle(banner, pickupNames.value);
   const set = (patch: Partial<BannerPlan>) => onChange({ ...v, ...patch });
   const hide = () => {
     // 내가 추가한 픽업도 지우지 않고 숨긴다(내가 바꾼 항목에서 되돌리거나 지운다)
@@ -46,8 +47,8 @@ export function PlanDrawer(props: {
     <Drawer
       open
       onClose={props.onClose}
-      title={pickupTitle(banner, pickupNames.value)}
-      titleExtra={banner.estimated ? <EstimatedBadge dates={props.dates} /> : undefined}
+      title={title}
+      titleExtra={banner.estimated ? <Badge tone="warn">{m.badge.estimated}</Badge> : undefined}
       footer={
         <Button variant="ghost" icon="trash" onClick={hide}>
           {m.actions.hide}
@@ -56,6 +57,22 @@ export function PlanDrawer(props: {
     >
       <div class="future-stack">
         <PickupTargets banner={banner} />
+        {(title !== banner.name || banner.estimated) && (
+          <dl class="future-dl">
+            {title !== banner.name && (
+              <>
+                <dt>{m.plan.originalName}</dt>
+                <dd>{banner.name}</dd>
+              </>
+            )}
+            {banner.estimated && (
+              <>
+                <dt>{m.badge.basis}</dt>
+                <dd>{estimatedTip(props.dates)}</dd>
+              </>
+            )}
+          </dl>
+        )}
         <BannerEditor
           // 저장·되돌리기로 값이 바뀌면 입력칸을 새 값으로 다시 채운다
           key={[banner.id, banner.start, banner.end, banner.freePulls, banner.note].join('|')}
@@ -180,11 +197,17 @@ function IncomeBefore({
             header: m.income.date,
             cell: (r) => (r.date ? fmtDate(r.date, start) : ''),
           },
-          { key: 'name', header: m.income.itemName, cell: (r) => r.name },
+          {
+            key: 'name',
+            header: m.income.itemName,
+            cell: (r) => <span class="future-cell">{r.name}</span>,
+          },
           {
             key: 'reward',
             header: m.events.reward,
-            cell: (r) => <ResourceBadges reward={r.reward} rankBased={r.rankBased} />,
+            // 폰: 이름 아래로(이름을 붙인 보상이 옆으로 넘치지 않게)
+            phone: { under: 'name' },
+            cell: (r) => <ResourceBadges reward={r.reward} rankBased={r.rankBased} named />,
           },
         ]}
         empty={<Badge>{m.income.empty}</Badge>}
