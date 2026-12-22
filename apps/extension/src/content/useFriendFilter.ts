@@ -25,6 +25,7 @@ export function useFriendFilter(env: PageEnv) {
   const [settings, setSettings] = useState<FilterSettings>(() => structuredClone(DEFAULT_SETTINGS));
   const [list, setList] = useState<ParsedList>(() => env.scan());
   const [limit, setLimit] = useState(PAGE);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => env.watch(() => setList(env.scan())), [env]);
 
@@ -35,7 +36,10 @@ export function useFriendFilter(env: PageEnv) {
       .then((raw) => {
         if (alive && raw !== undefined) setSettings(sanitizeSettings(raw));
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (alive) setLoaded(true);
+      });
     return () => {
       alive = false;
     };
@@ -64,6 +68,8 @@ export function useFriendFilter(env: PageEnv) {
 
   return {
     settings,
+    /** 저장된 조건을 불러왔는지(없거나 실패해도 끝나면 true) */
+    loaded,
     update,
     cutoff,
     list,

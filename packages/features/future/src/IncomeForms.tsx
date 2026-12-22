@@ -4,7 +4,7 @@ import { createId } from '@uma/core';
 import { keyedStore } from '@uma/runtime';
 import type { Resources } from '@uma/schema/data';
 import { ZERO, type IncomeEntry } from '@uma/domain/income';
-import { Badge, Button, Drawer, EmptyState, Field, Input, toast } from '@uma/ui';
+import { Badge, Button, Drawer, EmptyState, Field, Input } from '@uma/ui';
 import { m } from './messages.ts';
 import type { FutureData } from './model.ts';
 import { futureOverridesStore, type FutureOverride } from './store.ts';
@@ -109,19 +109,21 @@ export function AddIncomeDrawer({ open, onClose }: { open: boolean; onClose: () 
   const name = useSignal('');
   const date = useSignal<string | null>(null);
   const reward = useSignal<Resources>(ZERO);
-  const save = async () => {
+  const save = () => {
     if (!name.value.trim() || !date.value) return;
     const id = createId('user-income-');
-    await keyedStore(futureOverridesStore).put(id, {
+    const job = keyedStore(futureOverridesStore).put(id, {
       id,
       kind: 'income',
       name: name.value.trim().slice(0, 80),
       date: date.value,
       reward: reward.value,
     });
-    toast.success(m.actions.added);
-    name.value = '';
-    onClose();
+    const done = () => {
+      name.value = '';
+      onClose();
+    };
+    notifySaved(job, m.actions.added, done, 'success');
   };
   return (
     <Drawer

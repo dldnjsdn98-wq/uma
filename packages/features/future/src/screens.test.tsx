@@ -4,16 +4,22 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
-import { initRuntime, keyedStore, startFeatures } from '@uma/runtime';
+import { initRuntime, keyedStore, persisted, startFeatures } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
+import { toast } from '@uma/ui';
 import future from './index.ts';
 import FuturePage from './FuturePage.tsx';
-import { futureOverridesStore, type FutureOverride } from './store.ts';
+import { futureOverridesStore, futurePlanStore, type FutureOverride } from './store.ts';
 
 // 데이터 기준일 근처로 고정한다(오늘이 지나가도 픽업·수입이 남아 있게)
 vi.hoisted(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-22T03:00:00Z') });
 });
+
+/** 켜면 저장이 모두 실패한다(저장 공간 부족) */
+let failWrites = false;
+/** 있으면 이 약속이 끝난 뒤에 쓴다(느린 저장소) */
+let holdWrites: Promise<void> | null = null;
 
 const GEN = path.resolve(__dirname, '../../../data/generated');
 const store = () => keyedStore(futureOverridesStore);
@@ -34,13 +40,22 @@ beforeAll(async () => {
     const file = path.join(GEN, String(url).replace(/^.*?data\//, ''));
     return new Response(readFileSync(file, 'utf8'));
   });
+  const memory = createMemoryBackend();
+  const put = memory.put.bind(memory);
+  memory.put = async (...args) => {
+    await holdWrites;
+    if (failWrites) throw new Error('저장 공간 부족');
+    await put(...args);
+  };
   initRuntime({
-    storage: createStorage(createMemoryBackend()),
+    storage: createStorage(memory),
     platform: { kind: 'web', info: { appVersion: '0' }, files: {} },
   } as never);
   await startFeatures([future]);
 });
 beforeEach(async () => {
+  failWrites = false;
+  holdWrites = null;
   for (const { value } of await store().list()) await store().delete(value.id);
 });
 afterEach(cleanup);
@@ -145,6 +160,118 @@ describe('수입 고치기', () => {
     await waitFor(async () =>
       expect(await saved()).toEqual([{ ...mine, reward: { ...mine.reward, jewels: 5 } }]),
     );
+  });
+});
+
+describe('픽업 추가(D21)', () => {
+  it('남은 픽업이 없어도 추가 드로어가 열린다', async () => {
+    const plan = persisted(futurePlanStore);
+    await plan.update((c) => ({ ...c, base: '2098-01-01' }));
+    try {
+      render(<FuturePage subpath="plan" query={new URLSearchParams()} />);
+      await click(await screen.findByRole('button', { name: '픽업 추가' }));
+      await type(within(dialog()).getByLabelText('픽업 이름'), '내 픽업');
+      await type(within(dialog()).getByLabelText('시작'), '2098-02-01');
+      await click(button(dialog(), '추가'));
+      await waitFor(async () => expect(await saved()).toHaveLength(1));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect((await screen.findByTestId('future-banner-row')).textContent).toContain('내 픽업');
+    } finally {
+      await plan.update((c) => ({ ...c, base: null }));
+    }
+  });
+
+  it('종료일이 시작일보다 이르면 추가할 수 없다', async () => {
+    await open('plan');
+    await click(button(document.body, '픽업 추가'));
+    await type(within(dialog()).getByLabelText('픽업 이름'), '내 픽업');
+    await type(within(dialog()).getByLabelText('시작'), '2099-01-10');
+    await type(within(dialog()).getByLabelText('종료'), '2099-01-09');
+    expect(button(dialog(), '추가')).toHaveProperty('disabled', true);
+    await type(within(dialog()).getByLabelText('종료'), '2099-01-10');
+    expect(button(dialog(), '추가')).toHaveProperty('disabled', false);
+  });
+});
+
+describe('저장 실패(D22)', () => {
+  const spies = () => ({
+    error: vi.spyOn(toast, 'error'),
+    success: vi.spyOn(toast, 'success'),
+    show: vi.spyOn(toast, 'show'),
+  });
+  const onlyFailure = async (t: ReturnType<typeof spies>) => {
+    await waitFor(() => expect(t.error).toHaveBeenCalledTimes(1));
+    expect(t.success).not.toHaveBeenCalled();
+    expect(t.show).not.toHaveBeenCalled();
+  };
+
+  it('픽업 추가가 실패하면 알리고, 드로어와 입력을 남긴다', async () => {
+    await open('plan');
+    await click(button(document.body, '픽업 추가'));
+    await type(within(dialog()).getByLabelText('픽업 이름'), '내 픽업');
+    await type(within(dialog()).getByLabelText('시작'), '2099-01-10');
+    const t = spies();
+    failWrites = true;
+    await click(button(dialog(), '추가'));
+    await onlyFailure(t);
+    expect(within(dialog()).getByLabelText('픽업 이름')).toHaveProperty('value', '내 픽업');
+  });
+
+  it('픽업 숨기기가 실패하면 알리고, 드로어를 닫지 않는다', async () => {
+    await open('plan');
+    await click(screen.getAllByTestId('future-banner-row')[0]!);
+    const t = spies();
+    failWrites = true;
+    await click(button(dialog(), '숨기기'));
+    await onlyFailure(t);
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+  });
+
+  it('수입 추가가 실패하면 알리고, 드로어와 입력을 남긴다', async () => {
+    await open('income');
+    await click(button(document.body, '수입 추가'));
+    await type(within(dialog()).getByLabelText('이름'), '내 수입');
+    await type(within(dialog()).getByLabelText('날짜(한국)'), '2027-01-10');
+    const t = spies();
+    failWrites = true;
+    await click(button(dialog(), '추가'));
+    await onlyFailure(t);
+    expect(within(dialog()).getByLabelText('이름')).toHaveProperty('value', '내 수입');
+  });
+
+  it('구매 일정은 저장이 끝난 뒤에만 추가됨을 알리고 입력을 비운다', async () => {
+    await open('plan');
+    await click(screen.getByTestId('future-open-state'));
+    await type(screen.getByTestId('purchase-from'), '2027-01-10');
+    const t = spies();
+    failWrites = true;
+    await click(screen.getByTestId('purchase-add'));
+    await onlyFailure(t);
+    expect(screen.getByTestId('purchase-from')).toHaveProperty('value', '2027-01-10');
+
+    failWrites = false;
+    await click(screen.getByTestId('purchase-add'));
+    await waitFor(() => expect(t.success).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId('purchase-from')).toHaveProperty('value', '');
+    await click(button(dialog(), '구매 일정 지우기'));
+  });
+});
+
+describe('구매 일정 저장이 느릴 때', () => {
+  it('저장하는 동안 새로 넣은 값은 지우지 않는다', async () => {
+    await open('plan');
+    await click(screen.getByTestId('future-open-state'));
+    await type(screen.getByTestId('purchase-from'), '2027-01-10');
+    let release!: () => void;
+    holdWrites = new Promise((r) => (release = r));
+    const success = vi.spyOn(toast, 'success');
+    await click(screen.getByTestId('purchase-add'));
+    expect(screen.getByTestId('purchase-add')).toHaveProperty('disabled', true);
+    await type(screen.getByTestId('purchase-from'), '2027-02-20');
+    release();
+    await waitFor(() => expect(success).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId('purchase-from')).toHaveProperty('value', '2027-02-20');
+    await click(button(dialog(), '구매 일정 지우기'));
   });
 });
 

@@ -26,9 +26,23 @@ test.describe('미래시', () => {
     await page.getByTestId('future-hold-charTickets').fill('17');
     await expect(page.getByTestId('future-hold-charTickets')).toHaveValue('17');
 
+    // 값이 있으면 보유 줄은 한 줄로 접혀 있다
     await page.reload();
+    const line = page.getByTestId('future-holdings-line').getByRole('button').first();
+    await expect(line).toHaveText(/쥬얼 123,456, 육성마 티켓 17/);
+    await line.click();
     await expect(page.getByTestId('future-hold-jewels')).toHaveValue('123456');
     await expect.poll(() => finalJewels(page)).toBe(before + 123456);
+  });
+
+  test('첫 줄에 다음 픽업까지 몇 연인지 보인다 @phone', async ({ page }) => {
+    await page.goto('./#/future');
+    const next = page.getByTestId('future-next').locator('.uma-stat__value');
+    await expect(next).toBeInViewport();
+    const pulls = async () => Number(((await next.textContent()) ?? '').replace(/\D/g, ''));
+    const before = await pulls();
+    await page.getByTestId('future-hold-jewels').fill('15000');
+    await expect.poll(pulls).toBe(before + 100);
   });
 
   test('구매 계획: 데일리 쥬얼팩을 넣으면 최종 잔액이 늘고, 지우면 돌아온다', async ({ page }) => {

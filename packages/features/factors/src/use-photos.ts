@@ -2,7 +2,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { getStorage, usePlatform } from '@uma/runtime';
 import { mediaOf } from '@uma/storage';
-import { FACTOR_LIMITS, type FactorCrop } from '@uma/schema/factors';
+import { FACTOR_LIMITS, type FactorCrop, type FactorIndividual } from '@uma/schema/factors';
 import { imagesFromClipboard } from '@uma/workers/image-io';
 import { toast } from '@uma/ui';
 import { newIndividual, saveIndividual } from './actions.ts';
@@ -43,7 +43,7 @@ async function storePhoto(file: Blob): Promise<{ id: string; bmp: ImageBitmap } 
  * @param isRecognizing 인식 중이면 붙여넣기를 막는다
  */
 export function usePhotos(
-  { ind, latest, change }: EditorState,
+  { ind, latest, change, written }: EditorState,
   { takePasted, isRecognizing }: { takePasted: boolean; isRecognizing: () => boolean },
 ) {
   const platform = usePlatform();
@@ -52,7 +52,10 @@ export function usePhotos(
   // 떠날 때 임시 소유를 놓는다(저장했으면 개체가, 임시 저장했으면 draft가 잡고 있다)
   useEffect(
     () => () => {
-      for (const id of added.current) void media().release(id, EDIT_OWNER);
+      // 저장 중이면 개체가 사진을 잡은 뒤에 놓는다
+      void written().then(() => {
+        for (const id of added.current) void media().release(id, EDIT_OWNER);
+      });
     },
     [],
   );
@@ -110,14 +113,21 @@ export function usePhotos(
 
   const removePhoto = (id: string) => change(withoutPhoto(ind, id));
 
+  /** 나누는 중인 사진(두 번 눌러도 한 번만 나눈다) */
+  const splitting = useRef(new Set<string>());
   const split = async (id: string) => {
-    const { current, split: other } = splitPhoto(ind, id, (init) => newIndividual(deps(), init));
+    if (splitting.current.has(id)) return;
+    splitting.current.add(id);
     try {
-      await saveIndividual(deps(), other);
-      change(current);
+      const make = (init: Partial<FactorIndividual>) => newIndividual(deps(), init);
+      await saveIndividual(deps(), splitPhoto(ind, id, make).split);
+      // 저장하는 동안 고친 내용 위에서 사진을 뺀다
+      change(splitPhoto(latest.current, id, make).current);
       toast.success(m.photos.splitDone);
     } catch {
       toast.error(m.editor.saveFailed);
+    } finally {
+      splitting.current.delete(id);
     }
   };
 
@@ -126,6 +136,9 @@ export function usePhotos(
     if (next) change(next);
   };
 
-  return { pick, removePhoto, split, setCrop };
+  /** 넣고 있는 사진이 다 들어갈 때까지 기다린다(저장하기 전에) */
+  const settled = () => adding.current;
+
+  return { pick, removePhoto, split, setCrop, settled };
 }
 export type Photos = ReturnType<typeof usePhotos>;

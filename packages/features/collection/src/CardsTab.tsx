@@ -78,9 +78,7 @@ export function CardsTab({
       {count === 0 ? (
         <EmptyState icon="search" title={m.empty} />
       ) : (
-        // 두 보기가 격자와 끝 표시를 같은 자리에서 함께 쓴다: 따로 두면 보기를 바꿀 때 끝 표시가
-        // 새로 만들어져, useProgressive의 관찰자가 떨어진 요소를 보고 다음 묶음을 그리지 않는다
-        <div class="collection-grid" data-testid={costume ? 'card-grid' : undefined}>
+        <div class="uma-image-grid" data-testid={costume ? 'card-grid' : undefined}>
           {costume
             ? cardList.visible.map((c) => (
                 <CostumeTile key={c.id} card={c} owned={ownedIds.has(c.id)} />
@@ -180,7 +178,7 @@ function CharacterDrawer({
         </div>
       }
     >
-      <div class="collection-grid collection-grid--drawer">
+      <div class="uma-image-grid collection-grid--drawer">
         {row.ids.map((id) => {
           const c = byId.get(id)!;
           return (
