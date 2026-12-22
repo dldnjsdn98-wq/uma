@@ -62,13 +62,17 @@ export function PlanTab({
     void loadPickupNames();
   }, []);
 
+  const addDrawer = <AddBannerDrawer open={adding.value} onClose={() => (adding.value = false)} />;
   if (!upcoming.length)
     return (
-      <EmptyState
-        icon="calendar"
-        title={m.plan.empty}
-        action={<Button onClick={() => (adding.value = true)}>{m.plan.addBanner}</Button>}
-      />
+      <>
+        <EmptyState
+          icon="calendar"
+          title={m.plan.empty}
+          action={<Button onClick={() => (adding.value = true)}>{m.plan.addBanner}</Button>}
+        />
+        {addDrawer}
+      </>
     );
 
   return (
@@ -123,7 +127,7 @@ export function PlanTab({
           onClose={() => (selected.value = null)}
         />
       )}
-      <AddBannerDrawer open={adding.value} onClose={() => (adding.value = false)} />
+      {addDrawer}
     </div>
   );
 }
