@@ -105,7 +105,7 @@ describe('챙길 스킬 담기', () => {
     render(<Page data={{ ...data, index: { ...data.index, all } }} />);
     await act(() => {
       const input = screen.getByRole('combobox', { name: '챙길 스킬' });
-      fireEvent.keyDown(input, { key: 'ArrowDown' });
+      input.focus();
     });
     await pick('스킬2');
     expect(document.activeElement).toBe(screen.getByRole('combobox', { name: '챙길 스킬' }));

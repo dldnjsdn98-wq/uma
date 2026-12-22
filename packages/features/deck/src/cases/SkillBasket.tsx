@@ -14,7 +14,6 @@ const CHIPS = 12;
 export function SkillBasket({ ctx, design }: { ctx: DesignContext; design: Design }) {
   const { data, state, skillRequired } = ctx;
   const wanted = new Set(state.required);
-  const [picks, setPicks] = useState(0);
   const [all, setAll] = useState(false);
   const shown = all ? state.required : state.required.slice(0, CHIPS);
   const options = useMemo<PickerOption[]>(
@@ -36,20 +35,14 @@ export function SkillBasket({ ctx, design }: { ctx: DesignContext; design: Desig
 
   return (
     <div class="deck-section">
-      {/* 고르면 목록이 닫히므로 새로 그려 초점을 주고 연다(여러 개를 이어서 담게) */}
       <Picker
-        key={picks}
-        autoFocus={picks > 0}
         label={cm.pick}
         placeholder={cm.pickPlaceholder}
         mode="popover"
         limit={30}
         options={options}
         value={null}
-        onChange={(id) => {
-          add([id]);
-          setPicks((n) => n + 1);
-        }}
+        onChange={(id) => add([id])}
       />
       <div class="deck-row">
         {goal.length > 0 && (
