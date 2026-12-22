@@ -3,7 +3,7 @@
  */
 export const m = {
   title: '육성 도우미',
-  start: '육성 시작',
+  startManual: '직접 시작',
   connect: '게임 화면 연결',
   video: '녹화 영상',
   disconnect: '연결 끊기',
@@ -27,6 +27,7 @@ export const m = {
   clickThroughOffHint: (kind: string) =>
     kind === 'android' ? '버블을 길게 눌러 끄기' : '육성 화면에서 끄기',
   empty: '진행 중인 육성이 없어요',
+  waiting: '연결하면 턴과 이벤트를 자동으로 읽어요',
   live: {
     newRun: '새 육성으로 넘어갔어요',
     undoNewRun: '되돌리기',
@@ -41,12 +42,13 @@ export const m = {
   },
   tabs: {
     progress: '진행',
+    now: '지금',
     hints: '힌트',
     events: '남은 이벤트',
     helper: '이벤트 선택지',
     records: '기록',
-    mine: '내 이벤트',
   },
+  now: { event: '이벤트 선택지', hints: '받은 힌트' },
   stats: ['스피드', '스태미나', '파워', '근성', '지능'],
   statsShort: ['스피', '스태', '파워', '근성', '지능'],
   mood: { best: '최상', good: '양호', normal: '보통', bad: '부조', worst: '절부조' } as Record<

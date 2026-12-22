@@ -17,26 +17,31 @@ export function SessionHeader({ onEditDeck }: { onEditDeck: () => void }) {
         <IconButton icon="deck" size="sm" label={m.deck.edit} onClick={onEditDeck} />
         {s.ended && <Badge tone="neutral">{m.records.ended}</Badge>}
       </div>
-      <StatRow>
-        <Stat
-          label={m.turn}
-          value={turnLabel(t?.turn) ?? '—'}
-          hint={t?.turnsLeft != null ? `${m.turnsLeft} ${t.turnsLeft}` : undefined}
-        />
-        {STAT_KEYS.map((k, i) => (
-          <Stat key={k} label={m.stats[i]!} value={fmtNum(t?.stats[i])} />
-        ))}
-        <Stat label={m.skillPt} value={fmtNum(t?.skillPt)} unit="Pt" accent />
-        <Stat label="의욕" value={t?.mood ? m.mood[t.mood] : '—'} />
-      </StatRow>
-      <CourseRail
-        label={m.timeline.chart}
-        length={75}
-        start={0}
-        step={24}
-        format={(v) => (v >= 72 ? m.years[3] : (m.years[Math.floor(v / 24)] ?? ''))}
-        current={t?.turn ?? undefined}
-      />
+      {/* 아직 읽은 턴이 없으면 빈 칸(—)만 늘어서므로 숨긴다(B4) */}
+      {t && (
+        <>
+          <StatRow>
+            <Stat
+              label={m.turn}
+              value={turnLabel(t.turn) ?? '—'}
+              hint={t.turnsLeft != null ? `${m.turnsLeft} ${t.turnsLeft}` : undefined}
+            />
+            {STAT_KEYS.map((k, i) => (
+              <Stat key={k} label={m.stats[i]!} value={fmtNum(t.stats[i])} />
+            ))}
+            <Stat label={m.skillPt} value={fmtNum(t.skillPt)} unit="Pt" accent />
+            <Stat label="의욕" value={t.mood ? m.mood[t.mood] : '—'} />
+          </StatRow>
+          <CourseRail
+            label={m.timeline.chart}
+            length={75}
+            start={0}
+            step={24}
+            format={(v) => (v >= 72 ? m.years[3] : (m.years[Math.floor(v / 24)] ?? ''))}
+            current={t.turn}
+          />
+        </>
+      )}
     </Panel>
   );
 }

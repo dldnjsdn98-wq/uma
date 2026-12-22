@@ -176,12 +176,14 @@ afterEach(async () => {
 });
 
 describe('육성 도우미 화면', () => {
-  it('세션이 없으면 빈 상태와 [육성 시작] 하나, 시작하면 세션이 생긴다', async () => {
+  it('세션이 없으면 [게임 화면 연결]을 앞세우고, [직접 시작]으로도 세션을 만든다(B4)', async () => {
     await S.removeSession(S.activeId.value!);
     show();
     expect(screen.getByText(m.empty)).toBeTruthy();
     expect(screen.queryByRole('tab')).toBeNull();
-    fireEvent.click(btn(m.start));
+    expect(btn(m.connect).className).toContain('primary');
+    expect(btn(m.startManual).className).not.toContain('primary');
+    fireEvent.click(btn(m.startManual));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: m.deck.save }));
     await waitFor(() => expect(S.activeId.value).not.toBeNull());
   });
@@ -195,6 +197,7 @@ describe('육성 도우미 화면', () => {
 
   it('진행: 최신 턴이 위, 변화량·추정 행동, 목표 비중. [고치기]로 그 턴을 고친다', () => {
     show();
+    tab(m.tabs.progress);
     const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
     expect(rows.map((r) => r.querySelector('td, th')!.textContent)).toEqual([
       '클래식 4월 후반',
@@ -222,6 +225,7 @@ describe('육성 도우미 화면', () => {
     S.append({ ...f, name: '스피드', conflict: false }, 'f1');
     S.append({ ...f, name: null, conflict: false }, 'f2');
     show();
+    tab(m.tabs.progress);
     expect(screen.getByText('스피드 ★★★')).toBeTruthy();
     expect(screen.getByText(m.factors.title)).toBeTruthy();
   });
@@ -229,7 +233,7 @@ describe('육성 도우미 화면', () => {
   it('힌트: 목표 스킬이 위, ±로 Lv을 고치고 [힌트 추가]로 더한다', () => {
     S.setHint('200012', 3);
     show();
-    tab(m.tabs.hints);
+    tab(m.tabs.now);
     const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
     expect(rows[0]!.textContent).toContain('외장 탱크');
     expect(rows[0]!.textContent).toContain(m.grades['core']!);
@@ -267,7 +271,7 @@ describe('육성 도우미 화면', () => {
 
   it('이벤트 선택지: 결과·확률 표시. 못 찾은 이벤트는 저장·고르기', () => {
     show();
-    tab(m.tabs.helper);
+    tab(m.tabs.now);
     expect(screen.getByText('모퉁이에선 조심할게요!')).toBeTruthy();
     expect(screen.getByText('스피드 +10')).toBeTruthy();
     expect(screen.getByText('선택지 2')).toBeTruthy();
@@ -275,7 +279,7 @@ describe('육성 도우미 화면', () => {
     cleanup();
     S.append({ kind: 'event', title: '전혀 모르는 제목', choices: [] }, 'e2');
     show();
-    tab(m.tabs.helper);
+    tab(m.tabs.now);
     expect(screen.getByText(`${m.helper.unmatched}: 전혀 모르는 제목`)).toBeTruthy();
     fireEvent.click(btn(m.myEvents.saveThis));
     expect(S.saveEventOpen.value).toBe(true);
@@ -294,6 +298,33 @@ describe('육성 도우미 화면', () => {
     expect(dialog.textContent).toContain(m.records.removeConfirm);
     fireEvent.click(within(dialog).getByRole('button', { name: m.records.remove }));
     await waitFor(() => expect(S.records.value).toEqual([]));
+  });
+
+  it('시작만 하고 읽은 것이 없으면 연결을 앞세우고 빈 스탯은 숨긴다. 읽으면 사라진다(B4)', async () => {
+    await S.startSession();
+    const { container } = show();
+    expect(screen.getByText(m.waiting)).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: m.connect })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: m.video })).toHaveLength(1);
+    expect(container.querySelector('.training-head')!.textContent).not.toContain('—');
+    S.append(hud('클래식급 4월 전반', [300, 200, 250, 150, 220], 340), 'h1');
+    await waitFor(() => expect(screen.queryByText(m.waiting)).toBeNull());
+    expect(screen.getAllByRole('button', { name: m.connect })).toHaveLength(1);
+    expect(container.querySelector('.training-head')!.textContent).toContain('클래식 4월 전반');
+  });
+
+  it('탭 4개: 처음은 지금(선택지 → 힌트), 기록에 내 이벤트가 함께 있다(B4)', () => {
+    show();
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
+      '지금',
+      '남은 이벤트',
+      '진행',
+      '기록',
+    ]);
+    const now = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
+    expect(now.indexOf(m.now.event)).toBeLessThan(now.indexOf(m.now.hints));
+    tab(m.tabs.records);
+    expect(screen.getByRole('region', { name: m.myEvents.list })).toBeTruthy();
   });
 
   it('연결: 창을 고르면 인식 중, 일시 정지·다시 시작·연결 끊기', async () => {
