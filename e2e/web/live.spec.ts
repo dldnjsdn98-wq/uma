@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
+import { chooseFiles } from '../helpers.ts';
 
 /** 합성 보유 목록 스크롤 녹화(720×1280, tools/capture-check make-video) */
 const VIDEO = path.resolve(
@@ -36,9 +37,7 @@ test('녹화 영상: 보유 목록을 인식해 후보가 쌓이고, 메인 스�
   await expect(page.getByRole('heading', { name: '게임 화면에서 가져오기' })).toBeVisible();
   // 첫 화면이 다 그려진 뒤부터 잰다
   await page.evaluate(() => ((window as unknown as { __long: number[] }).__long.length = 0));
-  const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: '녹화 영상' }).click();
-  await (await chooser).setFiles(VIDEO);
+  await chooseFiles(page, () => page.getByRole('button', { name: '녹화 영상' }).click(), VIDEO);
   await expect(page.getByText('보유 우마무스메 목록')).toBeVisible({ timeout: 60_000 });
   // 40종 중 대부분(축소 영상이라 여유를 둔다)
   await expect

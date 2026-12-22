@@ -80,7 +80,9 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - 버그 수정(T07 발견): `ownership.ready`는 hasSupport·supportLB·level을 한 번 불러야 카탈로그 불러오기를 시작해서, 덱 화면으로 바로 들어가면 로딩이 끝나지 않았다. ready가 처음 계산될 때 불러오기를 시작하고, collection `setup`이 앱 시작 때 미리 불러오게 했다. 단위 `ready.test.ts`, e2e "#/deck로 바로 들어가도 로딩이 끝난다".
 - 사용자 제보 "라인크래프트" 검색 실패: 원인은 표기 차이(데이터는 인벤 표기 "라인 크라프트")뿐이었다. 가져오기의 직접 추가 목록은 출시·가챠 필터 없이 전체 카드를 보여 준다. 110901·110902에 별칭 "라인 크래프트"를 넣고, 가져오기(T03) 직접 추가 Picker keywords에도 `cardAliases`를 넣었다. 모음 한 글자 차이(래/라 등)를 일반 규칙으로 넓게 잡는 방식은 매/마, 개/가 같은 오탐이 늘어 쓰지 않았다. 새 표기 차이는 별칭으로 더한다.
 
-- 리팩토링(2026-12-22, 동작 그대로): 보유 화면은 `CardsTab`·`SupportsTab`·`card-list`(거르기)·`progressive`(조금씩 그리기)로, 저장소는 `store-handle`(읽고 쓰는 손잡이)·`restore`(복원 검사)·`image-codec`(썸네일)으로 나눴다. 의상별·캐릭터별 보기는 격자 요소 하나를 함께 써야 한다(`useProgressive`의 관찰자가 끝 표시 요소를 붙들고 있다).
+- 보유 격자를 공용 `uma-image-grid`(T00 #181: 폰에서도 격자가 왼쪽 시작선에 맞음)로 바꿨다. 드로어 안 의상 격자만 `--uma-grid-col: 5rem`으로 칸을 좁힌다.
+- D14: 조금씩 그리는 격자가 캐릭터별 48명, 큰 화면 96장에서 멈추던 것을 고쳤다. 끝 표시 요소가 붙을 때와 묶음을 더 그릴 때마다 새로 관찰한다.
+- 리팩토링(2026-12-22, 동작 그대로): 보유 화면은 `CardsTab`·`SupportsTab`·`card-list`(거르기)·`progressive`(조금씩 그리기)로, 저장소는 `store-handle`(읽고 쓰는 손잡이)·`restore`(복원 검사)·`image-codec`(썸네일)으로 나눴다.
 - (총괄 확정) `collection.applyOwnership`: 합집합, 돌파는 큰 값, `null`은 "모름"(보유 중이면 기존 값 유지, 새 카드는 미입력). 계산용 `ownership.level()`은 미입력을 **0돌**로 본다(02 문서 4.1.1의 "풀돌 취급"을 대체). 화면에는 미입력 배지(점선 마름모)와 ⓘ "돌파를 모르면 0돌로 계산해요".
 - (총괄 조정) 자동 백업은 `Platform.backupFolder`(capability `backupFolder`)로 한다. 폴더 고르기·허용 저장은 T17 `Platform.folders` 몫이고, T02는 폴더 바로 아래 `.zip` 이름만 쓰기·목록·지우기. 폴더 미설정이면 `BACKUP_FOLDER_UNSET` 오류 → 화면에 "폴더를 정하지 않았어요" 배지, `platform.folders`가 있으면 [폴더 선택].
 - (총괄 결정) 상세 드로어가 격자를 가리는 문제: `@uma/ui` Drawer에 opt-in `docked`를 더했다. 넓은 화면(1024px 이상, `breakpoint.wide`)에서는 본문(`.uma-shell-main`) 오른쪽 여백을 드로어 폭만큼 늘려 옆에 붙는 패널이 되고, 좁은 화면에서는 기존처럼 겹쳐 뜬다. 보유 화면의 두 드로어가 쓴다. ui 갤러리에 "옆 패널 드로어(docked)" 예시.

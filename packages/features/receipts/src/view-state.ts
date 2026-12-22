@@ -5,13 +5,35 @@ import { signal } from '@preact/signals';
 import type { MediaId } from '@uma/schema';
 import { toast } from '@uma/ui';
 import { addFiles, type AddResult } from './actions.ts';
-import { m } from './messages.ts';
+import { ERROR_MESSAGES, m } from './messages.ts';
 import { runStitch, type RunErrorCode } from './run-stitch.ts';
 import { activeWork, deps, ensureWork } from './state.ts';
+import type { WorkEntry } from './store.ts';
+import { signature } from './work-store.ts';
 
 export const selected = signal<MediaId | null>(null);
 export const running = signal<AbortController | null>(null);
-export const failure = signal<{ code: RunErrorCode; entries: MediaId[] } | null>(null);
+
+interface Failure {
+  /** 실행하는 동안 다른 작업이 열릴 수 있어 어느 작업의 것인지 둔다 */
+  workId: string;
+  /** 실패했을 때의 입력(signature). 사진·영역·순서가 바뀌면 지난 실패다 */
+  input: string;
+  code: RunErrorCode;
+  entries: MediaId[];
+}
+const failure = signal<Failure | null>(null);
+
+/** 이 작업의 지금 입력에 해당하는 실패 */
+export function failureOf({ id, value }: WorkEntry): Failure | null {
+  const f = failure.value;
+  return f?.workId === id && f.input === signature(value) ? f : null;
+}
+
+async function fail(workId: string, code: RunErrorCode, entries: MediaId[]) {
+  const work = await deps().works.get(workId);
+  if (work) failure.value = { workId, input: signature(work), code, entries };
+}
 
 function report(r: AddResult) {
   if (r.added) toast.success(m.added(r.added));
@@ -41,10 +63,15 @@ export async function run(workId: string) {
   running.value = ctrl;
   failure.value = null;
   try {
-    const r = await runStitch(deps(), workId, ctrl.signal);
-    if (!r.ok && r.code !== 'aborted') failure.value = { code: r.code, entries: r.entries };
+    const r = await runStitch(deps(), workId, ctrl.signal).catch(() => ({
+      ok: false as const,
+      code: 'failed' as const,
+      entries: [],
+    }));
+    if (!r.ok && r.code !== 'aborted') await fail(workId, r.code, r.entries);
   } catch {
-    failure.value = { code: 'failed', entries: [] };
+    // 실패를 기록할 작업조차 읽지 못했다
+    toast.error(ERROR_MESSAGES.failed);
   } finally {
     if (running.value === ctrl) running.value = null;
   }

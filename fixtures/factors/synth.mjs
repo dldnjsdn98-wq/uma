@@ -5,19 +5,11 @@
  * 그림은 호출하는 쪽이 sharp 등으로 래스터화한다(한글 글꼴 필요).
  */
 
-/** mulberry32 */
-export function rng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+import { esc } from '../shared/svg.mjs';
 
-export const CARD_COLORS = {
+export { rng } from '../shared/random.mjs';
+
+const CARD_COLORS = {
   stat: '#4682e6',
   aptitude: '#e65a6e',
   unique: '#46b43c',
@@ -25,7 +17,6 @@ export const CARD_COLORS = {
 };
 const GOLD = '#ffbe28';
 const EMPTY = '#c8c8c8';
-const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 function star(cx, cy, r, fill) {
   const pts = [];

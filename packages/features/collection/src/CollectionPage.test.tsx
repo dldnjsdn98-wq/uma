@@ -195,6 +195,45 @@ it('캐릭터별로 바꿨다가 의상별로 돌아와도 격자 끝을 계속 
   expect(watched).toBe(document.querySelector('.collection-sentinel'));
 });
 
+/** 관찰을 시작하면 바로 한 번 알리는 관찰자(브라우저와 같음). inRange가 끝 표시가 범위 안인지 정한다 */
+function stubObserver(inRange: () => boolean) {
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      live = true;
+      constructor(readonly cb: (es: { isIntersecting: boolean }[]) => void) {}
+      observe(el: Element) {
+        setTimeout(() => {
+          if (this.live && el.isConnected) this.cb([{ isIntersecting: inRange() }]);
+        });
+      }
+      disconnect() {
+        this.live = false;
+      }
+    },
+  );
+}
+
+it('캐릭터별 목록도 끝에 가까워지면 더 그린다(D14)', async () => {
+  let near = false;
+  stubObserver(() => near);
+  const many = Array.from({ length: 120 }, (_, i) => item(`${200000 + i}`, `카드${i}`, '기본'));
+  const chars = many.map((c) => ({ id: `c${c.id}`, displayName: c.id, cardIds: [c.id] }));
+  await open('cards', undefined, { cards: many, characters: chars });
+  near = true;
+  await click(screen.getByRole('radio', { name: '캐릭터별' }));
+  await waitFor(() => expect(tiles()).toHaveLength(120));
+});
+
+it('한 묶음을 그려도 끝이 아직 범위 안이면 이어서 그린다(D14, 큰 화면)', async () => {
+  stubObserver(() => tiles().length < 150);
+  const many = Array.from({ length: 300 }, (_, i) => item(`${200000 + i}`, `카드${i}`, '기본'));
+  await open('cards', undefined, { cards: many });
+  await waitFor(() => expect(tiles()).toHaveLength(192));
+  await act(async () => void (await new Promise((r) => setTimeout(r, 50))));
+  expect(tiles()).toHaveLength(192); // 범위를 벗어나면 멈춘다
+});
+
 describe('서포트 카드', () => {
   const owned: OwnershipState = {
     ownedCards: [],

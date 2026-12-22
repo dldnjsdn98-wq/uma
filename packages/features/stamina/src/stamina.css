@@ -1,18 +1,16 @@
 /* 배치만(docs/05 10장): 색·글꼴·px 여백은 @uma/ui가 맡는다 */
-.stamina-layout {
+.stamina-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(18rem, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
   gap: var(--uma-space-4);
   align-items: start;
 }
-@media (max-width: 960px) {
-  .stamina-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.stamina-result {
-  position: sticky;
-  top: var(--uma-space-4);
+/* 판정: 넓으면 핵심 값 옆에 도달도 막대 */
+.stamina-verdict {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--uma-space-4);
+  align-items: center;
 }
 .stamina-stack {
   display: flex;
