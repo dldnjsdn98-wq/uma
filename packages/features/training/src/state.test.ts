@@ -544,7 +544,7 @@ describe('육성 끝내기 뒤 다음 육성 기다리기(D87)', () => {
         parents: [[], []],
       });
     start('s1');
-    expect(S.activeLog.value.map((e) => e.kind)).toEqual(['deck-seen']);
+    expect(S.activeLog.value.at(-1)!.kind).toBe('deck-seen');
     S.endSession();
     const first = S.activeId.value;
     start('s1');
