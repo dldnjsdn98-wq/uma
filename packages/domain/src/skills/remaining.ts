@@ -23,9 +23,8 @@ export interface RemainingConditions {
   /**
    * - `race`: 대회 조건은 모두 맞고 레이스 중 조건만 남음
    * - `race-unknown`: 대회에서 정하지 않았거나 판정하지 못하는 대회 조건도 남음(예: 날씨 미확인)
-   * - `blocked`: 같은 스킬의 다른 분기가 먼저 발동해야 하는데, 그 분기가 이 레이스에 맞지 않음
    */
-  basis: 'race' | 'race-unknown' | 'blocked';
+  basis: 'race' | 'race-unknown';
 }
 
 type Compare = Extract<Term, { kind: 'compare' }>;
@@ -231,7 +230,7 @@ function joinLabels(labels: readonly string[]): string {
 }
 
 /**
- * 스킬에 남은 조건. 살아남은 분기가 없거나(발동 불가) 남은 조건이 하나도 없으면 null.
+ * 판정이 dynamic인 스킬에 남은 조건. 살아남은 분기가 없거나(발동 불가) 남은 조건이 하나도 없으면 null.
  * 요약은 발동 조건으로 만들고, 발동 조건에 남은 것이 없으면 사전 조건으로 만든다.
  */
 export function remainingConditions(
@@ -258,8 +257,6 @@ export function remainingConditions(
     raceKnown ||= !pre.every(hasRaceKey) && !own.every(hasRaceKey);
   }
   if (details.size === 0) return null;
-  if (first.length === 0)
-    return { label: '먼저 발동할 조건 불일치', details: [...details], basis: 'blocked' };
   return {
     label: joinLabels([...first, ...following]),
     details: [...details],
