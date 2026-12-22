@@ -1,6 +1,7 @@
 import type { ComponentChildren, VNode } from 'preact';
 import { cloneElement } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { Bubble } from './Bubble.tsx';
 import { Icon } from './Icon.tsx';
 import { useUniqueId } from './uid.ts';
 
@@ -9,6 +10,7 @@ export interface TooltipProps {
   content: ComponentChildren;
   /** 툴팁을 붙일 요소 하나(포커스 가능한 요소여야 키보드로도 보인다) */
   children: VNode;
+  /** 먼저 열어 볼 쪽. 자리가 없으면 반대쪽에 열린다 */
   placement?: 'top' | 'bottom';
 }
 
@@ -38,14 +40,9 @@ export function Tooltip({ content, children, placement = 'top' }: TooltipProps) 
       }}
     >
       {cloneElement(children, { 'aria-describedby': id })}
-      <span
-        id={id}
-        role="tooltip"
-        class={`uma-tooltip${placement === 'bottom' ? ' uma-tooltip--bottom' : ''}`}
-        hidden={!open}
-      >
+      <Bubble id={id} open={open} placement={placement}>
         {content}
-      </span>
+      </Bubble>
     </span>
   );
 }
@@ -55,6 +52,7 @@ export interface HelpIconProps {
   children: ComponentChildren;
   /** 스크린리더용 이름. 기본 '도움말' */
   label?: string;
+  /** 먼저 열어 볼 쪽. 자리가 없으면 반대쪽에 열린다 */
   placement?: 'top' | 'bottom';
 }
 
@@ -107,14 +105,9 @@ export function HelpIcon({ children, label = '도움말', placement = 'top' }: H
       >
         <Icon name="info" />
       </button>
-      <span
-        id={id}
-        role="tooltip"
-        class={`uma-tooltip${placement === 'bottom' ? ' uma-tooltip--bottom' : ''}`}
-        hidden={!open}
-      >
+      <Bubble id={id} open={open} placement={placement}>
         {children}
-      </span>
+      </Bubble>
     </span>
   );
 }
