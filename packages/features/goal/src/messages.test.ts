@@ -18,7 +18,7 @@ describe('레이스 중 조건 문구(왜 이 등급인가)', () => {
   });
 
   it('이름이 없는 키는 원문을 보이지 않는다', () => {
-    expect(dynamic('furlong', 'order')).toBe('레이스 중에 정해지는 조건이 있어요(순위 등)');
-    expect(dynamic('furlong', 'always')).toBe('레이스 중에 정해지는 조건이 있어요');
+    expect(dynamic('is_goodstart', 'order')).toBe('레이스 중에 정해지는 조건이 있어요(순위 등)');
+    expect(dynamic('is_goodstart', 'always')).toBe('레이스 중에 정해지는 조건이 있어요');
   });
 });

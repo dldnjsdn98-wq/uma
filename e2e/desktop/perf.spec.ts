@@ -8,8 +8,16 @@ test('시작 시간(데스크톱): 실행부터 첫 화면 제목까지', async 
   try {
     const win = await app.firstWindow();
     const windowMs = Date.now() - t0;
+    // expect는 100 → 250 → 500ms 간격으로 확인해 최대 0.5초 늦게 잡는다. 그려진 프레임에서 시각을 바로 읽는다
+    const shown = await win.waitForFunction(
+      () =>
+        document.querySelector('h1')?.checkVisibility() &&
+        performance.timeOrigin + performance.now(),
+      null,
+      { polling: 'raf' },
+    );
+    const ms = Math.round(Number(await shown.jsonValue()) - t0);
     await expect(win.getByRole('heading', { level: 1 })).toBeVisible();
-    const ms = Date.now() - t0;
     for (const [name, v] of [
       ['첫 창', windowMs],
       ['첫 화면 제목', ms],

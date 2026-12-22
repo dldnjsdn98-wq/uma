@@ -119,7 +119,7 @@ export function SkillDrawer({ row, index, race, pace, onClose, onSelect }: Skill
           {row.judgement.unknownKeys.length > 0 && (
             <>
               <dt>{d.unknownKeys}</dt>
-              <dd>{row.judgement.unknownKeys.map(conditionKeyLabel).join(', ')}</dd>
+              <dd>{[...new Set(row.judgement.unknownKeys.map(conditionKeyLabel))].join(', ')}</dd>
             </>
           )}
         </dl>

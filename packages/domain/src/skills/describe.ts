@@ -117,10 +117,13 @@ const KEY_LABELS: Record<string, string> = {
   course_distance: '레이스 거리(m)',
   distance_diff_rate: '선두와 거리 비율',
   distance_diff_top: '선두와 거리(m)',
+  distance_diff_top_float: '선두와 거리(m)',
   distance_rate: '진행률(%)',
   distance_rate_after_random: '진행률 이후 무작위(%)',
   distance_type: '거리',
   down_slope_random: '무작위 내리막',
+  fan_count: '팬 수',
+  furlong: '펄롱 구간(약 200m)',
   grade: '레이스 등급',
   ground_condition: '마장 상태',
   ground_type: '마장',
@@ -181,7 +184,9 @@ const KEY_LABELS: Record<string, string> = {
   post_number: '게이트 번호',
   random_lot: '발동 확률(%)',
   remain_distance: '남은 거리(m)',
+  remain_distance_viewer_id: '플레이어 주자의 남은 거리(m)',
   rotation: '회전',
+  run_at_full_speed_random: '무작위 전력 스퍼트',
   running_style: '각질',
   running_style_count_nige_otherself: '다른 도주 수',
   running_style_count_oikomi_otherself: '다른 추입 수',
@@ -198,6 +203,7 @@ const KEY_LABELS: Record<string, string> = {
   slope: '경사',
   straight_front_type: '직선 종류',
   straight_random: '무작위 직선',
+  succession_skill_count: '계승 스킬 수',
   temptation_count: '흥분 횟수',
   temptation_count_behind: '뒤쪽 흥분한 주자 수',
   temptation_count_infront: '앞쪽 흥분한 주자 수',
@@ -248,9 +254,20 @@ const OPS: Record<string, string> = {
   '<': '<',
 };
 
-/** 조건 키의 한국어 이름(모르면 원문 키) */
+/**
+ * 원본 데이터(GameTora)에도 뜻이 '조사 중'이라 이름을 짓지 않은 키. 뜻이 확인되면 KEY_LABELS로 옮긴다.
+ * 새 키가 들어오면 tools/golden/test/condition-labels.test.ts가 알린다.
+ */
+export const UNCONFIRMED_KEYS: readonly string[] = [
+  'is_goodstart',
+  'is_popularity_top_character_activate_advantage_skill',
+  'is_used_skill_id_with_detail_one',
+];
+const OTHER_CONDITION = '그 밖의 조건';
+
+/** 조건 키의 한국어 이름(모르면 '그 밖의 조건'. 원문은 상세의 '원문' 줄에 있다) */
 export function conditionKeyLabel(key: string): string {
-  return KEY_LABELS[key] ?? key;
+  return KEY_LABELS[key] ?? OTHER_CONDITION;
 }
 
 /** 한국어 이름이 있는 조건 키인지 */
@@ -258,13 +275,18 @@ export const hasConditionLabel = (key: string): boolean => Object.hasOwn(KEY_LAB
 
 /** 조건 값의 한국어 표기(모르면 숫자) */
 export function conditionValueLabel(key: string, value: number): string {
+  // 원본 단위가 이름과 다른 키: 0.1m 단위, 0부터 세는 펄롱
+  if (key === 'distance_diff_top_float') return String(value / 10);
+  if (key === 'furlong') return `${value + 1}번째`;
   return VALUE_LABELS[key]?.[value] ?? String(value);
 }
 
-/** 조건 항 하나 → 문장. 문법에 맞지 않는 항은 원문 그대로 */
+/** 조건 항 하나 → 문장. 문법에 맞지 않는 항은 원문 그대로, 뜻을 모르는 키는 '그 밖의 조건' */
 export function describeTerm(term: Term): string {
   if (term.kind === 'raw') return term.text;
   const { key, op, value } = term;
+  // 뜻을 모르면 값도 읽을 수 없다
+  if (!hasConditionLabel(key)) return OTHER_CONDITION;
   if (key === 'always' && op === '==' && value === 1) return '항상';
   return `${conditionKeyLabel(key)} ${OPS[op]} ${conditionValueLabel(key, value)}`;
 }
