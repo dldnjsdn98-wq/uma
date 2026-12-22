@@ -84,6 +84,16 @@ describe('대여 이력의 확인한 스킬', () => {
     expect(plannerState.value.value.rentals[0]!.record.skills[2]).toEqual(['가속', '회복']);
   });
 
+  it('저장하면 칸이 저장된 값으로 바뀐다(20개까지)', async () => {
+    await open();
+    await choose('r1');
+    const names = Array.from({ length: 21 }, (_, i) => `스킬${i + 1}`);
+    await settle(() => fireEvent.input(skills(1), { target: { value: names.join(',') } }));
+    await save();
+    expect(plannerState.value.value.rentals[0]!.record.skills[1]).toEqual(names.slice(0, 20));
+    expect(skills(1).value).toBe(names.slice(0, 20).join(', '));
+  });
+
   it('저장한 이력을 열면 쉼표로 이어 보이고, 새 이력을 고르면 비운다', async () => {
     await open();
     await choose('r1');

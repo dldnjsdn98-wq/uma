@@ -33,6 +33,7 @@ interface RowPatch {
   stars?: number;
 }
 
+const joinSkills = (skills: RentalRecord['skills']) => skills.map((s) => s.join(', '));
 const parseSkills = (text: string) =>
   text
     .split(',')
@@ -70,7 +71,7 @@ export function RentalDialog({
     const cur = ctx.state.rentals.find((r) => r.id === id);
     const record = cur ? structuredClone(cur.record) : empty();
     setRec(record);
-    setSkillTexts(record.skills.map((s) => s.join(', ')));
+    setSkillTexts(joinSkills(record.skills));
     setName(cur?.name ?? '');
   }, [id, open]);
   const options = useMemo<PickerOption[]>(() => ctx.cards.map(cardOption), [ctx.cards]);
@@ -81,6 +82,7 @@ export function RentalDialog({
       toast.error(m.failure(asFailure(e)));
       return;
     }
+    const skills = rec.skills.map((_, k) => parseSkills(skillTexts[k] ?? ''));
     const entry: SavedRental = {
       id: id || `rental-${Date.now().toString(36)}`,
       name: name.trim() || `${m.rental.title} ${ctx.state.rentals.length + 1}`,
@@ -88,11 +90,12 @@ export function RentalDialog({
         ...rec,
         cards: [...rec.cards],
         factors: [...rec.factors],
-        skills: rec.skills.map((_, k) => parseSkills(skillTexts[k] ?? '')),
+        skills,
       },
     };
     void store((s) => ({ rentals: [...s.rentals.filter((r) => r.id !== entry.id), entry] }));
     setId(entry.id);
+    setSkillTexts(joinSkills(skills)); // 저장된 값(빈 항목 제외, 20개까지)을 보인다
     toast.success(m.rental.saved);
   };
   const remove = () => {
