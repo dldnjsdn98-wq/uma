@@ -73,7 +73,7 @@ export const lastMs = signal(0);
 /** 마지막 프레임 판정 요약(개발용 진단, 숫자·이름만) */
 export const lastFrame = signal<FrameDiag | null>(null);
 /**
- * 개발용 진단(안드로이드 + 설정 '개발 중 기능'). 화면 수명과 무관하게 설정을 따른다: 전에는 가져오기 화면의
+ * 개발용 진단(안드로이드 + 설정 '인식 진단'). 화면 수명과 무관하게 설정을 따른다: 전에는 가져오기 화면의
  * 상태 줄이 켜고 화면을 벗어나면 껐기 때문에, 다른 화면으로 가면 인식은 계속되는데 진단 줄(frame·card·lb)만 멈췄다(APK 106).
  */
 export const diagEnabled = computed(() => {

@@ -42,7 +42,7 @@ function Preview() {
 
 function Status() {
   const s = session.value;
-  // 개발용 진단: 안드로이드 + 설정 '개발 중 기능'일 때만(폰 프로필 보정용, live-state가 설정을 따른다)
+  // 개발용 진단: 안드로이드 + 설정 '인식 진단'일 때만(폰 프로필 보정용, live-state가 설정을 따른다)
   const showDiag = diagEnabled.value;
   const kind = screenKind.value;
   if (!s)
