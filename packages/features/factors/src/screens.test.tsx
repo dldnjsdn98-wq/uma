@@ -505,6 +505,42 @@ describe('편집기: 저장이 끝나기 전에 고친 내용', () => {
 });
 
 describe('편집기: 인자 칩', () => {
+  it('분류를 직접 골랐을 때만 고른 분류로 저장한다', async () => {
+    const ind = await seed('가', { factors: [entry('r1', '스피드', 2), entry('r2', '중거리', 1)] });
+    await open(ind.id);
+    const pick = (label: string, value: string) =>
+      act(
+        async () =>
+          void fireEvent.change(screen.getByRole('combobox', { name: label }), {
+            target: { value },
+          }),
+      );
+    await click(/스피드/);
+    expect((screen.getByRole('combobox', { name: '분류' }) as HTMLSelectElement).value).toBe(
+      'auto',
+    );
+    await pick('별', '3');
+    await click('적용');
+    await click(/중거리/);
+    await pick('분류', 'other');
+    await click('적용');
+    await click('저장');
+    await settle();
+    const [a, b] = (await deps().individuals.get(ind.id))!.factors;
+    expect([a!.stars, a!.category]).toEqual([3, undefined]);
+    expect(b!.category).toBe('other');
+    // 고른 분류는 다시 열어도 그대로이고, 자동으로 되돌릴 수 있다
+    await click(/중거리/);
+    expect((screen.getByRole('combobox', { name: '분류' }) as HTMLSelectElement).value).toBe(
+      'other',
+    );
+    await pick('분류', 'auto');
+    await click('적용');
+    await click('저장');
+    await settle();
+    expect((await deps().individuals.get(ind.id))!.factors[1]!.category).toBeUndefined();
+  });
+
   it('칩을 눌러 별을 고치면 바뀌고, 삭제하면 빠진다', async () => {
     const ind = await seed('가', { factors: [entry('r1', '스피드', 2), entry('r2', '파워', 1)] });
     await open(ind.id);
