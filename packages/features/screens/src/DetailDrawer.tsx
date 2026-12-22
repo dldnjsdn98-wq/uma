@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { Badge, Button, Chip, Drawer, Field, Input, Skeleton, toast } from '@uma/ui';
-import { updateScreen, type ScreenPatch } from './actions.ts';
+import { updateScreen } from './actions.ts';
 import { kstLabel, sizeLabel, titleOf } from './labels.ts';
 import { m } from './messages.ts';
 import { addTags } from './query.ts';
@@ -29,7 +29,7 @@ function DetailPanel({ entry, onClose, onZoom, onDelete }: DetailProps & { entry
   const src = useThumb(entry.value.mediaId);
 
   const v = entry.value;
-  const save = async (patch: ScreenPatch) => {
+  const save = async (patch: Parameters<typeof updateScreen>[2]) => {
     try {
       await updateScreen(deps(), entry.id, patch);
     } catch {
@@ -38,9 +38,12 @@ function DetailPanel({ entry, onClose, onZoom, onDelete }: DetailProps & { entry
   };
   // 입력 직후 Enter가 와도 놓치지 않게 화면 상태 대신 입력칸의 현재 값을 쓴다
   const commitTags = (raw: string) => {
-    const next = addTags(v.tags, raw);
     setTagDraft('');
-    if (next.length !== v.tags.length) void save({ tags: next });
+    if (!raw.trim()) return;
+    void save((item) => {
+      const tags = addTags(item.tags, raw);
+      return tags.length === item.tags.length ? null : { tags };
+    });
   };
 
   return (
@@ -90,7 +93,9 @@ function DetailPanel({ entry, onClose, onZoom, onDelete }: DetailProps & { entry
                       key={t}
                       icon="close"
                       title={m.detail.removeTag(t)}
-                      onClick={() => void save({ tags: v.tags.filter((x) => x !== t) })}
+                      onClick={() =>
+                        void save((item) => ({ tags: item.tags.filter((x) => x !== t) }))
+                      }
                     >
                       {t}
                     </Chip>
@@ -102,10 +107,7 @@ function DetailPanel({ entry, onClose, onZoom, onDelete }: DetailProps & { entry
                 value={tagDraft}
                 placeholder={m.detail.tagInput}
                 onChange={setTagDraft}
-                onBlur={(e: FocusEvent) => {
-                  const raw = (e.currentTarget as HTMLInputElement).value;
-                  if (raw.trim()) commitTags(raw);
-                }}
+                onBlur={(e: FocusEvent) => commitTags((e.currentTarget as HTMLInputElement).value)}
                 onKeyDown={(e: KeyboardEvent) => {
                   if (e.key === 'Enter' && !e.isComposing) {
                     e.preventDefault();
