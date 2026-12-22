@@ -21,6 +21,11 @@
         "name": "인벤 뉴스(카카오게임즈 보도자료) — 우마무스메, 13일 4.5주년 캠페인 2탄 시작",
         "url": "https://www.inven.co.kr/webzine/news/?news=324509",
         "checkedAt": "2026-12-12"
+      },
+      {
+        "name": "우마무스메 프리티 더비 공식 카페 — 12월 스케줄(인벤 소식 게시판에 옮긴 글)",
+        "url": "https://www.inven.co.kr/board/uma/5848/876",
+        "checkedAt": "2026-12-22"
       }
     ],
     "notes": [
@@ -1757,16 +1762,16 @@
       ]
     },
     {
-      "id": "inc-event-2025-08-29-6f48d6",
+      "id": "kr-story-2026-12",
       "kind": "story-event",
-      "name": "스토리 이벤트 「이야기・마음・울려라」",
+      "name": "스토리 이벤트 「말·마음·울려라」",
       "nameJa": null,
       "dates": {
-        "krDate": null,
-        "krEstimated": "2026-12-18",
+        "krDate": "2026-12-18",
+        "krEstimated": null,
         "jpDate": "2025-08-29"
       },
-      "durationDays": null,
+      "durationDays": 11,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -1774,45 +1779,72 @@
       ],
       "sources": [
         {
-          "name": "시트 출처",
-          "url": "https://gamewith.jp/uma-musume/article/show/516431"
+          "name": "우마무스메 프리티 더비 공식 카페 — 12월 스케줄(인벤 소식 게시판에 옮긴 글)",
+          "url": "https://www.inven.co.kr/board/uma/5848/876",
+          "checkedAt": "2026-12-22"
         }
       ]
     },
     {
-      "id": "inc-legend-race-2025-09-09-9b579f",
+      "id": "kr-legend-45",
       "kind": "legend-race",
       "name": "제45회 레전드 레이스:추화상",
       "nameJa": null,
       "dates": {
-        "krDate": null,
-        "krEstimated": "2026-12-29",
-        "jpDate": "2025-09-09"
+        "krDate": "2026-12-24",
+        "krEstimated": null,
+        "jpDate": null
       },
-      "durationDays": null,
-      "summary": null,
+      "durationDays": 6,
+      "summary": "12-24~12-27 파인 모션, 12-27~12-30 비블로스",
       "course": null,
       "incomeIds": [
         "legend-race-2025-09-09-9b579f"
       ],
       "sources": [
         {
-          "name": "사용자 시트 「말딸 미래시 계산기」",
-          "checkedAt": "2026-12-10"
+          "name": "우마무스메 프리티 더비 공식 카페 — 12월 스케줄(인벤 소식 게시판에 옮긴 글)",
+          "url": "https://www.inven.co.kr/board/uma/5848/876",
+          "checkedAt": "2026-12-22"
         }
       ]
     },
     {
-      "id": "inc-takion-research-2025-09-09-91ad8b",
+      "id": "kr-anniv-4-5-3",
+      "kind": "anniversary",
+      "name": "4.5th Anniversary 캠페인 제3탄",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-12-29",
+        "krEstimated": null,
+        "jpDate": "2025-09-09"
+      },
+      "durationDays": null,
+      "summary": "기념 미션 제3탄(~2027-01-19), 기념 상점 라인업 갱신·특별 우마무스메 스토리 해방 제3탄(~2027-01-18)",
+      "course": null,
+      "incomeIds": [
+        "scenario-login-2025-09-09-5921fa",
+        "scenario-login-2025-09-09-46869e"
+      ],
+      "sources": [
+        {
+          "name": "우마무스메 프리티 더비 공식 카페 — 12월 스케줄(인벤 소식 게시판에 옮긴 글)",
+          "url": "https://www.inven.co.kr/board/uma/5848/876",
+          "checkedAt": "2026-12-22"
+        }
+      ]
+    },
+    {
+      "id": "kr-takion-14",
       "kind": "takion-research",
       "name": "「아그네스타키온의 인자 연구 14」",
       "nameJa": null,
       "dates": {
-        "krDate": null,
-        "krEstimated": "2026-12-29",
+        "krDate": "2026-12-29",
+        "krEstimated": null,
         "jpDate": "2025-09-09"
       },
-      "durationDays": null,
+      "durationDays": 10,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -1820,8 +1852,9 @@
       ],
       "sources": [
         {
-          "name": "사용자 시트 「말딸 미래시 계산기」",
-          "checkedAt": "2026-12-10"
+          "name": "우마무스메 프리티 더비 공식 카페 — 12월 스케줄(인벤 소식 게시판에 옮긴 글)",
+          "url": "https://www.inven.co.kr/board/uma/5848/876",
+          "checkedAt": "2026-12-22"
         }
       ]
     },
