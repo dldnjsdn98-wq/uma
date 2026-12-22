@@ -108,6 +108,8 @@
   min-width: 4.5rem;
 }
 .factors-nowrap {
+  /* 안에 숨긴 글자(uma-visually-hidden)가 표 밖으로 나가 화면 스크롤을 늘리지 않게 */
+  position: relative;
   white-space: nowrap;
 }
 .factors-info {
@@ -128,4 +130,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 비교표 칸의 판정 표시와 표의 범례(폰에서는 title을 읽을 수 없어 글자로 둔다, D63) */
+.factors-mark {
+  margin-left: var(--uma-space-1);
+}
+.factors-legend {
+  margin: 0;
+}
+.factors-legend + * {
+  margin-top: var(--uma-space-2);
 }
