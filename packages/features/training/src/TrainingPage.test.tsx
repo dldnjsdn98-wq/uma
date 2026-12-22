@@ -316,6 +316,26 @@ describe('육성 도우미 화면', () => {
     expect(container.querySelector('.training-head')!.textContent).toContain('클래식 4월 전반');
   });
 
+  it('손으로 적기 시작하면 연결 안내가 비킨다(B4)', async () => {
+    await S.startSession();
+    show();
+    expect(screen.getByText(m.waiting)).toBeTruthy();
+    S.setHint('200012', 1);
+    await waitFor(() => expect(screen.queryByText(m.waiting)).toBeNull());
+  });
+
+  it('지나간 이벤트는 지금 선택지로 보이지 않고 접힌다(B4)', async () => {
+    show();
+    expect(screen.getByText('천천히')).toBeTruthy();
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 60_000);
+    S.append(hud('클래식급 5월 전반', [1330, 210, 250, 150, 225], 1350), 'h3');
+    clock.mockRestore();
+    const past = await screen.findByRole('button', { name: /지난 이벤트: 모퉁이에선/ });
+    expect(past.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByText(m.helper.none)).toBeTruthy();
+  });
+
   it('탭 4개: 처음은 지금(선택지 → 힌트), 기록에 내 이벤트가 함께 있다(B4)', () => {
     show();
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
