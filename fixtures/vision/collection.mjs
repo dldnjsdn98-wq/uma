@@ -6,10 +6,8 @@
  * sharp는 호출하는 쪽이 넘긴다(이 폴더는 패키지가 아니어서 의존성을 갖지 않는다).
  */
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { rng } from './synth.mjs';
-
-const ASSETS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../packages/assets/images');
+import { ASSETS } from '../shared/public-data.mjs';
+import { rng } from '../shared/random.mjs';
 
 /**
  * @param sharp sharp 모듈
@@ -94,4 +92,3 @@ export function scoreOwnership(groups, layout) {
   const extra = groups.filter((g) => !layout.some((t) => near(g, t))).length;
   return { truth: layout.length, top, any, extra, missed };
 }
-

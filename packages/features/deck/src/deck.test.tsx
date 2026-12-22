@@ -6,7 +6,8 @@ import type { GuideFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
 import { createMemoryBackend, createStorage, migrateValue } from '@uma/storage';
 import deck from './index.ts';
-import { deckState, mainDeckFromIntent } from './actions.ts';
+import { deckState, mainDeckFromIntent, save } from './actions.ts';
+import { deckSelection } from './selectors.ts';
 import { ctxOf, data, profile } from './fixture.test-util.ts';
 import {
   compareRows,
@@ -39,6 +40,11 @@ describe('저장 형식', () => {
     const { shrewd: _, ...v1 } = DEFAULT_DECK_STATE;
     const v2 = migrateValue(deckStore, { ...v1, trainee: '100101' }, 1);
     expect(deckStateSchema.parse(v2)).toMatchObject({ trainee: '100101', shrewd: false });
+  });
+  it('v2 → v3: 정한 이벤트 선택지는 비운 채로 더하고 나머지는 그대로다', () => {
+    const { eventChoices: _, ...v2 } = { ...DEFAULT_DECK_STATE, shrewd: true, required: ['1'] };
+    const v3 = deckStateSchema.parse(migrateValue(deckStore, v2, 2));
+    expect(v3).toEqual({ ...v2, eventChoices: [] });
   });
 });
 
@@ -219,6 +225,36 @@ describe('계산(model)', () => {
   it('목록 도우미', () => {
     expect(toggleId(['a'], 'b', true)).toEqual(['a', 'b']);
     expect(setSlot(['a', 'b', null], 2, 'a')).toEqual([null, 'b', 'a']);
+  });
+});
+
+describe('이벤트 선택지(DECK-14)', () => {
+  const choice = (cardId: string, eventId: string, skillIds: string[] = []) => ({
+    cardId,
+    eventId,
+    choiceIndex: 1,
+    skillIds,
+  });
+  const locked = ['30001', '30002', null, null, null, null];
+  const eventChoices = [choice('30001', 's30001-a', ['1']), choice('30002', 's30002-b')];
+
+  it('저장한 선택지를 deckSelection으로 공개한다', async () => {
+    await deckState.set({ ...DEFAULT_DECK_STATE });
+    expect(deckSelection.value?.eventChoices).toEqual([]);
+    await save({ locked, eventChoices });
+    expect(deckSelection.value).toMatchObject({ factorDeck: locked, eventChoices });
+  });
+  it('고정을 풀면 그 카드의 선택지만 지우고, 다시 고정해도 되살아나지 않는다', async () => {
+    await deckState.set({ ...DEFAULT_DECK_STATE, locked, eventChoices });
+    await save((s) => ({ locked: setSlot(s.locked, 0, null) }));
+    expect(deckState.value.value.eventChoices).toEqual([eventChoices[1]]);
+    await save((s) => ({ locked: setSlot(s.locked, 0, '30001') }));
+    expect(deckState.value.value.eventChoices).toEqual([eventChoices[1]]);
+  });
+  it('가계도 계획을 받으면 고정 카드와 함께 비운다', async () => {
+    await deckState.set({ ...DEFAULT_DECK_STATE, locked, eventChoices });
+    await intents.send('deck.designFor', { cardId: '100101' });
+    expect(deckState.value.value.eventChoices).toEqual([]);
   });
 });
 
