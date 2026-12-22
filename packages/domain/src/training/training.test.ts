@@ -819,6 +819,31 @@ describe('isNewRun(새 육성 감지)', () => {
     expect(isNewRun(prev, body('주니어급 데뷔 이전', [140, 141, 121, 83, 143], 11))).toBe(false);
   });
 
+  it('몇 턴만 하고 다시 시작해 스탯 합이 조금만 줄어도 새 육성(실기기 APK 118: 689 → 595)', () => {
+    const run = (stats: (number | null)[], skillPt: number | null) =>
+      isNewRun(
+        replay(
+          [
+            hud('h1', '주니어급 데뷔 이전', [152, 154, 135, 109, 139], {
+              turnsLeft: 6,
+              skillPt: 215,
+            }),
+          ],
+          ctx,
+        ),
+        { ...body('주니어급 데뷔 이전', stats, 11), skillPt },
+      );
+    expect(run([116, 141, 142, 83, 113], 180)).toBe(true);
+    // 못 읽은 칸이 있어도 나머지로 본다
+    expect(run([116, null, 142, 83, 113], null)).toBe(true);
+    // 스탯 두 칸과 Pt
+    expect(run([116, 160, 142, 83, 150], 180)).toBe(true);
+    expect(run([116, 160, 142, 83, 150], 230)).toBe(false);
+    // 한 칸이 자릿수를 잃음(154 → 54)과 Pt 오독, 끝자리만 다르게 읽음
+    expect(run([152, 54, 135, 109, 139], 21)).toBe(false);
+    expect(run([151, 153, 134, 108, 138], 214)).toBe(false);
+  });
+
   it('트레이닝 화면의 남은 턴 0은 턴을 정하지 않는다(턴 12로 뛰지 않음)', () => {
     expect(parseTrainingDate('주니어급 데뷔 이전', null, 0)).toBeNull();
     expect(parseTrainingDate('주니어급 데뷔 이전', 5, 0)?.turn).toBe(5);

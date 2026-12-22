@@ -28,7 +28,6 @@ import {
   compactLog,
   entryFromRecognition,
   isNewRun,
-  NEW_RUN_FRAMES,
   hintsForBudget,
   latestTurn,
   resolveScenario,
@@ -65,6 +64,7 @@ import {
   type ExtraOwners,
 } from './data.ts';
 import { matchDiag, summarize } from './model.ts';
+import { newRunWatch, type NewRunWatch } from './new-run.ts';
 import { onScreen, onSkillRows, keepWatching } from './skill-rows.ts';
 import {
   myEventsStore,
@@ -483,7 +483,8 @@ const isTrainingKind = (k: string) => k.startsWith('training-') || k === 'skill-
 let generation = 0;
 /** 새 육성을 감지해 새 세션을 여는 중(그동안 들어온 기록은 그 뒤에) */
 let rollover: Promise<void> | null = null;
-let newRunHits = 0;
+/** 지금 연결의 새 육성 판정([되돌리기]가 알린다) */
+let newRun: NewRunWatch<HudEntry> | null = null;
 /** 새 육성으로 자동으로 넘어갔을 때 그 전 세션 id([되돌리기]용). 사용자가 다른 세션을 열면 지운다 */
 export const rolledFrom = signal<string | null>(null);
 
@@ -493,9 +494,13 @@ export async function undoRollover(): Promise<void> {
   const cur = activeId.value;
   rolledFrom.value = null;
   if (!prev) return;
+  newRun?.dismiss();
   await openSession(prev);
   if (cur && cur !== prev) await removeSession(cur);
 }
+
+type HudEntry = { key: string; body: Extract<TrainingEntryBody, { kind: 'hud' }> };
+const isHud = (x: { key: string; body: TrainingEntryBody }): x is HudEntry => x.body.kind === 'hud';
 
 /** 소스로 인식을 시작한다(진행 중 세션이 없으면 새로 만든다) */
 export async function startLive(source: FrameSource): Promise<void> {
@@ -513,6 +518,18 @@ export async function startLive(source: FrameSource): Promise<void> {
   registerTrainingRecognizers(registry);
   // 연결마다 인식기 key가 처음부터 다시 시작하므로 접두어로 구분한다
   const conn = `c${Date.now().toString(36)}`;
+  const watch = newRunWatch<HudEntry>((hud) => isNewRun(state.value, hud));
+  newRun = watch;
+  /** 새 세션으로 넘어간다(덱은 비운 채). 이전 세션은 지우지 않고 남겨 [되돌리기]로 돌아갈 수 있다 */
+  const rollOver = (x: HudEntry) => {
+    const prev = activeId.value;
+    if (diagOn.value) debugLog('UmaCapture session new-run');
+    rollover = startSession().then(() => {
+      rollover = null;
+      rolledFrom.value = prev;
+      append(x.body, `${conn}:${x.key}`);
+    });
+  };
   const pipeline = createCapturePipeline({
     source,
     analyzer: frameAnalyzerClient(assetBase),
@@ -542,24 +559,11 @@ export async function startLive(source: FrameSource): Promise<void> {
         void rollover.then(() => append(x.body, `${conn}:${x.key}`));
         return;
       }
-      // 새 육성: 턴 되돌아감 + 스탯 합 감소가 연속 HUD NEW_RUN_FRAMES번 맞을 때만 새 세션으로(덱은 비운 채).
-      // 그 전까지 의심 HUD는 적지 않는다. 이전 세션은 지우지 않고 남겨 [되돌리기]로 돌아갈 수 있다
-      if (x.body.kind === 'hud') {
-        if (isNewRun(state.value, x.body)) {
-          newRunHits++;
-          if (diagOn.value) debugLog(`UmaCapture session new-run? ${newRunHits}/${NEW_RUN_FRAMES}`);
-          if (newRunHits < NEW_RUN_FRAMES) return;
-          newRunHits = 0;
-          const prev = activeId.value;
-          if (diagOn.value) debugLog('UmaCapture session new-run');
-          rollover = startSession().then(() => {
-            rollover = null;
-            rolledFrom.value = prev;
-            append(x.body, `${conn}:${x.key}`);
-          });
-          return;
-        }
-        newRunHits = 0;
+      if (isHud(x)) {
+        const to = watch.hud(x, Date.now());
+        if (to === 'hold' && diagOn.value) debugLog('UmaCapture session new-run?');
+        if (to === 'new') rollOver(x);
+        if (to !== 'append') return;
       }
       append(x.body, `${conn}:${x.key}`);
       if (diagOn.value) {
@@ -581,6 +585,10 @@ export async function startLive(source: FrameSource): Promise<void> {
     onFrame(info, stats) {
       frames.value = stats.processed;
       keepWatching(source);
+      if (live.value?.source === source && !paused.value && !rollover) {
+        const x = watch.frame(info.kind === 'training-hud', Date.now());
+        if (x) rollOver(x);
+      }
       lastFrame.value = toFrameDiag(info);
       // 진단: 가져오기와 같은 frame 줄 + 판정 못 한 화면은 육성 화면 후보별 탐침 색(시작·스킬 화면 보정 근거)
       if (diagOn.value) {

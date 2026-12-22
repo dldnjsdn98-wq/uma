@@ -350,6 +350,43 @@ describe('새 육성 자동 감지(실기기 APK 108·109)', () => {
     expect(S.activeId.value).toBe(first);
     expect(S.rolledFrom.value).toBeNull();
     expect(S.state.value.turns.at(-1)!.turn).toBe(17);
+    // 되돌린 뒤에는 같은 근거로 다시 넘어가지 않는다
+    for (const [i, left] of [9, 8, 7].entries())
+      onEvent(hudEvent(`h${5 + i}`, '주니어급 데뷔 이전', [90, 80, 85, 70, 80], left));
+    expect(S.activeId.value).toBe(first);
+    S.stopLive();
+  });
+
+  it('첫 턴에 머물러 다음 HUD가 오지 않아도, 육성 화면이 이어지면 새 세션(실기기 APK 118)', async () => {
+    await S.startSession({ trainee: '100101' });
+    const first = S.activeId.value!;
+    await S.startLive({
+      kind: 'video',
+      label: 'v',
+      frames: async function* () {},
+      stop: () => {},
+    } as never);
+    const o = pipelineOpts.at(-1)!;
+    const onEvent = o.onEvent as (e: unknown) => void;
+    const onFrame = (kind: string) =>
+      (o.onFrame as (i: unknown, s: unknown) => void)(
+        { id: 1, kind, width: 1, height: 1, area: { x: 0, y: 0, width: 1, height: 1 } },
+        { processed: 1, lastMs: 1 },
+      );
+    onEvent(hudEvent('h1', '주니어급 데뷔 이전', [152, 154, 135, 109, 139], 6));
+    let now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    onEvent(hudEvent('h2', '주니어급 데뷔 이전', [116, 141, 142, 83, 113], 11));
+    now += 1000;
+    onFrame('training-hud');
+    now += 5000;
+    onFrame('other'); // 다른 화면이면 아직
+    expect(S.activeId.value).toBe(first);
+    onFrame('training-hud');
+    await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+    await vi.waitFor(() => expect(S.state.value.turns.at(-1)?.turn).toBe(1));
+    expect(S.rolledFrom.value).toBe(first);
+    clock.mockRestore();
     S.stopLive();
   });
 });
