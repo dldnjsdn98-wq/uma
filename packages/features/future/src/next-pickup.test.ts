@@ -28,7 +28,8 @@ const view = (upcoming: PlanBanner[], h = holdings, plans = {}) => ({
 
 describe('다음 픽업까지 몇 연(B2)', () => {
   it('쥬얼은 1회 비용으로 내림하고, 픽업 종류에 맞는 티켓과 무료 연차를 더한다', () => {
-    const at = (over: Partial<PlanBanner>) => nextPickup(view([banner('a', '2026-12-25', over)]))!;
+    const at = (over: Partial<PlanBanner>) =>
+      nextPickup(view([banner('a', '2026-12-25', over)]), base)!;
     expect(at({ freePulls: 10 })).toMatchObject({
       daysLeft: 3,
       pulls: 19,
@@ -55,15 +56,25 @@ describe('다음 픽업까지 몇 연(B2)', () => {
       jewelsOverride: 700,
       targetLimitBreak: 4,
     };
-    const next = nextPickup(view(upcoming, holdings, { now: plan }))!;
+    const next = nextPickup(view(upcoming, holdings, { now: plan }), base)!;
     expect(next.banner.id).toBe('next');
     expect(next).toMatchObject({ pulls: 2, fromJewels: 2, fromTickets: 0 });
   });
 
+  it('기준일이 지난 날짜면 오늘 뒤의 픽업을 고르고, 남은 날은 오늘부터 센다', () => {
+    const v = view([banner('past', '2026-12-25'), banner('real', '2026-12-29')]);
+    expect(nextPickup(v, '2026-12-26')).toMatchObject({ banner: { id: 'real' }, daysLeft: 3 });
+    // 기준일이 오늘보다 뒤면 그 계획의 첫 픽업
+    expect(nextPickup(v, '2026-12-01')).toMatchObject({ banner: { id: 'past' }, daysLeft: 24 });
+  });
+
   it('오늘 시작하면 0일 남음, 잔액이 모자라면 0연, 앞으로 시작하는 픽업이 없으면 null', () => {
     const short = { ...holdings, jewels: -500, charTickets: -1 };
-    expect(nextPickup(view([banner('a', base)], short))).toMatchObject({ daysLeft: 0, pulls: 0 });
-    expect(nextPickup(view([banner('a', '2026-12-20', { end: '2026-12-30' })]))).toBeNull();
-    expect(nextPickup(view([]))).toBeNull();
+    expect(nextPickup(view([banner('a', base)], short), base)).toMatchObject({
+      daysLeft: 0,
+      pulls: 0,
+    });
+    expect(nextPickup(view([banner('a', '2026-12-20', { end: '2026-12-30' })]), base)).toBeNull();
+    expect(nextPickup(view([]), base)).toBeNull();
   });
 });
