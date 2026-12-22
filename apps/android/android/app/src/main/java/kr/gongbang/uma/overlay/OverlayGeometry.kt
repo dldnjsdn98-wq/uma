@@ -18,6 +18,14 @@ object OverlayGeometry {
     /** 시스템 막대·노치(컷아웃)가 차지하는 화면 가장자리 두께 */
     data class Insets(val left: Int = 0, val top: Int = 0, val right: Int = 0, val bottom: Int = 0)
 
+    /** 상태 표시줄·내비게이션 바·노치 두께를 가장자리별로 모은다(겹치는 쪽은 큰 값) */
+    fun barInsets(portrait: Boolean, status: Int, nav: Int, cutout: Insets): Insets = Insets(
+        left = cutout.left,
+        top = max(status, cutout.top),
+        right = if (portrait) cutout.right else max(nav, cutout.right),
+        bottom = if (portrait) max(nav, cutout.bottom) else cutout.bottom,
+    )
+
     /**
      * 안전 영역(화면에서 막대·노치를 뺀 곳) 안으로 맞춘다. 크기가 안전 영역보다 크면 줄인다.
      * 버블·패널이 상단바·노치·내비게이션 바를 덮지 않게 한다.
