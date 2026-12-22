@@ -48,6 +48,8 @@ const box = { rect: { x: 0.1, y: 0.2, w: 0.8, h: 0.1 }, tone: 'required', label:
 
 const sent: unknown[] = [];
 let works = true;
+/** 네이티브가 '다시 그릴 수 있다'고 알리는 구독들 */
+const lost = new Set<() => void>();
 let S: typeof StateNs;
 let O: typeof OutlinesNs;
 beforeAll(async () => {
@@ -63,6 +65,10 @@ beforeAll(async () => {
         setOutlines: async (x: unknown) => {
           sent.push(x);
           return works;
+        },
+        onOutlinesLost: (cb: () => void) => {
+          lost.add(cb);
+          return () => lost.delete(cb);
         },
       },
     } as unknown as Platform,
@@ -170,6 +176,45 @@ describe('목표 스킬 테두리 보내기(TRN-12)', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(sent.slice(n + 4)).toHaveLength(5); // 처음 1번 + 다시 4번
     works = true;
+    off();
+    vi.useRealTimers();
+  });
+
+  it('네이티브가 스스로 지웠다가 다시 그릴 수 있게 되면 같은 목록이어도 다시 보낸다(D67)', async () => {
+    vi.useFakeTimers();
+    const off = O.wireSkillOutlines()!;
+    const tell = () => lost.forEach((cb) => cb());
+    tell(); // 그릴 것이 없으면 보내지 않는다
+    const n = sent.length;
+    rows([row()]);
+    tell();
+    expect(sent.slice(n)).toEqual([[box], [box]]);
+    // 실패해 다시 보내는 중이었으면 처음부터 한 줄로만 다시 보낸다
+    works = false;
+    rows([], true);
+    rows([row()]);
+    await vi.advanceTimersByTimeAsync(400);
+    const k = sent.length;
+    tell();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sent.slice(k)).toEqual(Array(5).fill([box]));
+    works = true;
+    off();
+    expect(lost.size).toBe(0);
+    vi.useRealTimers();
+  });
+
+  it('지우기에 실패해 다시 보내는 중이면 다시 그릴 수 있다는 알림이 와도 이어서 지운다', async () => {
+    vi.useFakeTimers();
+    const off = O.wireSkillOutlines()!;
+    rows([row()]);
+    works = false;
+    rows([], true);
+    const n = sent.length;
+    lost.forEach((cb) => cb());
+    works = true;
+    await vi.advanceTimersByTimeAsync(600);
+    expect(sent.slice(n)).toEqual([[]]);
     off();
     vi.useRealTimers();
   });
