@@ -180,6 +180,29 @@ describe('재획득 비교 화면', () => {
     expect(path()).toBe('/factors/reroll');
   });
 
+  it('인자별 표: 별이 엇갈린 인자는 글자로 표시하고 범례를 둔다(D63)', async () => {
+    const add = (round: number, factors: { name: string; stars: 1 | 2 | 3 }[], rerollId?: string) =>
+      addRerollRound(deps(), { rerollId, round, factors, complete: true, source: 'capture' }, null);
+    const { rerollId } = await add(0, [{ name: '파워', stars: 1 }]);
+    await add(1, [{ name: '근성', stars: 2 }], rerollId);
+    await open(`reroll/${rerollId}`);
+    await click('인자별로 보기');
+    const matrix = () => screen.getByRole('table', { name: '인자별로 보기' });
+    expect(matrix().textContent).not.toContain('?');
+    expect(screen.queryByText(/별 수가 서로 다르게/)).toBeNull();
+    await act(async () => {
+      await add(
+        2,
+        [2, 3].map((stars) => ({ name: '지능', stars: stars as 2 | 3 })),
+        rerollId,
+      );
+    });
+    await settle();
+    expect(matrix().textContent).toContain('☆☆☆?별 수가 엇갈림');
+    expect(screen.getByText('?는 별 수가 서로 다르게 읽힌 인자예요')).toBeTruthy();
+    expect(document.querySelectorAll('td [title]:not(.uma-badge)')).toHaveLength(0);
+  });
+
   it('없는 묶음은 안내를 보인다', async () => {
     await open('reroll/none');
     expect(screen.getByText('재획득 묶음을 찾을 수 없어요')).toBeTruthy();

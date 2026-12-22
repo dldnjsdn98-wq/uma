@@ -258,10 +258,5 @@ function roundColumns(reroll: FactorReroll, goalCount: number): Column<RerollRes
 function LackingGoals({ result }: { result: RerollResult }) {
   const lacking = result.goals.filter((g) => g.status !== 'met');
   if (!lacking.length) return null;
-  return (
-    <span title={lacking.map((g) => `${g.name}: ${goalStatus(g.status)}`).join('\n')}>
-      {lacking.map((g) => rm.lack(g.name, g.actual, g.stars)).join(', ')}
-    </span>
-  );
+  return <span>{lacking.map((g) => rm.lack(g.name, g.actual, g.stars)).join(', ')}</span>;
 }
-const goalStatus = (s: RerollResult['goals'][number]['status']) => (s === 'met' ? '' : rm.goal[s]);

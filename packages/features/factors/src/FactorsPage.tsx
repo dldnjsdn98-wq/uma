@@ -95,6 +95,7 @@ function FactorList() {
 
   const columns = listColumns(view.value, selected, toggle);
   const compareRows = (scored.value ?? []).filter((s) => selected.has(s.individual.id));
+  const cannotCompare = compareRows.length < 2;
   const goal = activeGoalProfile.value;
 
   return (
@@ -142,15 +143,22 @@ function FactorList() {
             ]}
           />
         </div>
-        <Button
-          size="sm"
-          icon="compare"
-          disabled={compareRows.length < 2}
-          title={compareRows.length < 2 ? m.compareHint : undefined}
-          onClick={() => (compareOpen.value = true)}
-        >
-          {m.compare} {compareRows.length > 0 ? compareRows.length : ''}
-        </Button>
+        <div class="factors-row">
+          {cannotCompare && rows.length > 0 && (
+            <span id="factors-compare-hint" class="uma-muted">
+              {m.compareHint}
+            </span>
+          )}
+          <Button
+            size="sm"
+            icon="compare"
+            disabled={cannotCompare}
+            aria-describedby={cannotCompare ? 'factors-compare-hint' : undefined}
+            onClick={() => (compareOpen.value = true)}
+          >
+            {m.compare} {compareRows.length > 0 ? compareRows.length : ''}
+          </Button>
+        </div>
       </div>
       {catalogFailed.value ? (
         <EmptyState
@@ -161,28 +169,31 @@ function FactorList() {
       ) : scored.value == null ? (
         <Skeleton lines={5} />
       ) : (
-        <Table
-          columns={columns}
-          rows={rows}
-          rowKey={(r) => r.individual.id}
-          caption={m.title}
-          onRowClick={(r) => navigate(`/factors/${r.individual.id}`)}
-          empty={
-            individuals.value.length ? (
-              <EmptyState title={m.noMatch} />
-            ) : (
-              <EmptyState
-                icon="star"
-                title={m.empty}
-                action={
-                  <Button variant="primary" icon="plus" onClick={() => navigate('/factors/new')}>
-                    {m.add}
-                  </Button>
-                }
-              />
-            )
-          }
-        />
+        <>
+          <Table
+            columns={columns}
+            rows={rows}
+            rowKey={(r) => r.individual.id}
+            caption={m.title}
+            onRowClick={(r) => navigate(`/factors/${r.individual.id}`)}
+            empty={
+              individuals.value.length ? (
+                <EmptyState title={m.noMatch} />
+              ) : (
+                <EmptyState
+                  icon="star"
+                  title={m.empty}
+                  action={
+                    <Button variant="primary" icon="plus" onClick={() => navigate('/factors/new')}>
+                      {m.add}
+                    </Button>
+                  }
+                />
+              )
+            }
+          />
+          {rows.length > 0 && <p class="uma-muted factors-legend">{m.courseLegend}</p>}
+        </>
       )}
       <CriteriaDialog open={criteriaOpen.value} onClose={() => (criteriaOpen.value = false)} />
       <CompareDrawer

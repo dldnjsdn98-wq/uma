@@ -1,6 +1,12 @@
 import { FACTOR_TONE, type FactorTone } from '@uma/schema/factors';
-import type { ClassifiedFactor, FactorStatus, GoalScore, ScorePart } from '@uma/domain/factors';
-import { describeRowReason } from '@uma/domain/factors';
+import type {
+  ClassifiedFactor,
+  FactorRowStatus,
+  FactorStatus,
+  GoalScore,
+  ScorePart,
+} from '@uma/domain/factors';
+import { FACTOR_ROW_STATUS_LABELS, describeRowReason } from '@uma/domain/factors';
 import { Badge, Chip, ProgressBar, type FactorColor } from '@uma/ui';
 import { m } from './messages.ts';
 
@@ -26,6 +32,27 @@ export const STATUS_ICON: Record<FactorStatus, 'success' | 'warning' | 'error'> 
 
 export const starText = (stars: number | null) =>
   stars == null ? '☆☆☆' : '★'.repeat(stars) + '☆'.repeat(3 - stars);
+
+/** 비교표 칸에 붙이는 판정 표시. 유효는 표시하지 않는다(뜻은 표 위의 범례 한 줄) */
+const STATUS_MARK: Record<FactorRowStatus, string> = { valid: '', mismatch: '×', pending: '?' };
+
+/** 비교표 칸: 별 + 판정 표시(소리로는 판정 이름을 읽는다) */
+export function StarCell({ stars, status }: { stars: number | null; status: FactorRowStatus }) {
+  const mark = STATUS_MARK[status];
+  return (
+    <span class="factors-nowrap">
+      {starText(stars)}
+      {mark && (
+        <>
+          <span class="factors-mark uma-strong" aria-hidden="true">
+            {mark}
+          </span>
+          <span class="uma-visually-hidden">{FACTOR_ROW_STATUS_LABELS[status]}</span>
+        </>
+      )}
+    </span>
+  );
+}
 
 /** 인자 칩: 인자 색 + 이름 + 별. 금지·비유효·확인 필요는 배지 */
 export function FactorChip({ row, onClick }: { row: ClassifiedFactor; onClick?: () => void }) {

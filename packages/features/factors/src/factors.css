@@ -129,3 +129,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* 비교표 칸의 판정 표시와 표의 범례(폰에서는 title을 읽을 수 없어 글자로 둔다, D63) */
+.factors-mark {
+  margin-left: var(--uma-space-1);
+}
+.factors-legend {
+  margin: 0;
+}
+.factors-legend + * {
+  margin-top: var(--uma-space-2);
+}

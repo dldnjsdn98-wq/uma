@@ -1,7 +1,6 @@
 import { useMemo } from 'preact/hooks';
 import type { FactorReroll } from '@uma/schema/factors';
 import {
-  FACTOR_ROW_STATUS_LABELS,
   NO_GOAL_CONTEXT,
   compareIndividuals,
   evaluateIndividual,
@@ -49,21 +48,33 @@ export function FactorMatrix({
         const v = r.values[String(round)];
         if (!v) return <span class="uma-muted">—</span>;
         return (
-          <span class="factors-nowrap" title={FACTOR_ROW_STATUS_LABELS[v.status]}>
+          // 판정은 보이지 않는다: 목표 없이 비교하고 회차의 인자는 대개 확인 전이라 거의 모두 '확인 필요'가 된다
+          <span class="factors-nowrap">
             {starText(v.stars)}
-            {v.conflict ? ' ?' : ''}
+            {v.conflict && (
+              <>
+                <span class="factors-mark uma-strong" aria-hidden="true">
+                  ?
+                </span>
+                <span class="uma-visually-hidden">{rm.conflict}</span>
+              </>
+            )}
           </span>
         );
       },
     })),
   ];
+  const conflicted = rows.some((r) => Object.values(r.values).some((v) => v.conflict));
   return (
-    <Table
-      columns={columns}
-      rows={rows}
-      rowKey={(r) => r.name}
-      caption={rm.byFactor}
-      maxHeight="60vh"
-    />
+    <>
+      {conflicted && <p class="uma-muted factors-legend">{rm.conflictLegend}</p>}
+      <Table
+        columns={columns}
+        rows={rows}
+        rowKey={(r) => r.name}
+        caption={rm.byFactor}
+        maxHeight="60vh"
+      />
+    </>
   );
 }
