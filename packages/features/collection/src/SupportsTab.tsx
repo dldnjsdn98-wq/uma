@@ -109,7 +109,7 @@ export function SupportsTab({ supports }: { supports: SupportView[] }) {
           action={anyFilter && <Button onClick={filters.clear}>{m.clearFilters}</Button>}
         />
       ) : (
-        <div class="collection-grid" data-testid="support-grid">
+        <div class="uma-image-grid" data-testid="support-grid">
           {list.visible.map((s) => (
             <SupportTile
               key={s.id}

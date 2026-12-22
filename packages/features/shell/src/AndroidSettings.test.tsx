@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 const android = { ...createWebPlatform(), kind: 'android' } as Platform;
-const prefs = { bubbleAlert: 'expand' as const, bubbleCollapseSec: 0 };
+const prefs = { bubbleAlert: 'expand' as const, bubbleCollapseSec: 0, skillOutlines: true };
 
 describe('AndroidSettings', () => {
   it('안드로이드가 아니면 그리지 않는다', () => {
@@ -40,10 +40,19 @@ describe('AndroidSettings', () => {
     rerender(
       <AndroidSettings
         platform={android}
-        value={{ bubbleAlert: 'badge', bubbleCollapseSec: 10 }}
+        value={{ ...prefs, bubbleAlert: 'badge', bubbleCollapseSec: 10 }}
         onChange={onChange}
       />,
     );
     expect(screen.queryByLabelText('자동 접힘')).toBeNull();
+  });
+
+  it('스킬 화면 테두리를 끄고 켠다(TRN-12)', () => {
+    const onChange = vi.fn();
+    render(<AndroidSettings platform={android} value={prefs} onChange={onChange} />);
+    const toggle = screen.getByRole('switch', { name: '스킬 화면 테두리' });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(toggle);
+    expect(onChange).toHaveBeenLastCalledWith({ skillOutlines: false });
   });
 });
