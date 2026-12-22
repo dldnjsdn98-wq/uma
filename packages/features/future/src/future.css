@@ -20,6 +20,11 @@
   grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
   align-items: end;
   gap: var(--uma-space-3);
+}
+.future-top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-3);
   margin-bottom: var(--uma-space-4);
 }
 .future-holdings__action {
@@ -60,6 +65,16 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--uma-space-2);
+}
+.future-phone-line {
+  display: none;
+}
+@media (max-width: 640px) {
+  .future-phone-line {
+    display: block;
+    flex-basis: 100%;
+    white-space: normal;
+  }
 }
 .future-badges {
   display: inline-flex;
