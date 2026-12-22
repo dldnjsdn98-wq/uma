@@ -11,6 +11,7 @@ import {
   IconButton,
   Input,
   Notice,
+  NumberField,
   Picker,
   Popover,
   ProgressBar,
@@ -40,6 +41,7 @@ export function ControlSection() {
   const filters = useSignal<string[]>(['owned']);
   const text = useSignal('');
   const search = useSignal('스페');
+  const distance = useSignal(1800);
   const sel = useSignal('turf');
   const chk = useSignal(true);
   const sw = useSignal(true);
@@ -109,6 +111,13 @@ export function ControlSection() {
             />
           )}
         </Field>
+        <NumberField
+          label="거리(m)"
+          value={distance.value}
+          onChange={(v) => (distance.value = v)}
+          min={100}
+          max={4000}
+        />
         <Field label="바닥">
           {(id) => (
             <Select

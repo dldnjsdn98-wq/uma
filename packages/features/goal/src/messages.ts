@@ -125,7 +125,8 @@ export const m = {
     courseEstimated: '코스 추정',
     courseEstimatedHelp: '이 코스의 형상 데이터가 없어 거리 비율로 구간을 나눴어요',
     spurt: '종반',
-    conserve: '온존 판정',
+    /** 코스 레일 깃발. '온존 판정'은 폰 폭에서 종반 깃발과 겹쳐 숨는다 */
+    conserve: '온존',
     finalCorner: '마지막 코너',
     lastStraight: (len: number) => `마지막 직선 ${len}m`,
     uphill: '오르막',

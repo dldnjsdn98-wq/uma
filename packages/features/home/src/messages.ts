@@ -10,6 +10,7 @@ export const m = {
   todo: {
     title: '다음 할 일',
     none: '지금 할 일은 모두 마쳤어요',
+    goal: '다음 대회로 목표 바꾸기',
     collection: '보유 등록하기',
     deck: '본육성 덱 짜기',
     breed: (n: number) => `인자작 ${n}명 남음`,
@@ -19,6 +20,8 @@ export const m = {
     title: '다가오는 일정',
     none: '다가오는 일정이 없어요',
     estimated: '예상',
+    ongoing: '진행 중',
+    until: (day: string) => `${day}까지`,
     all: '미래시에서 모두 보기',
   },
   recent: {

@@ -103,3 +103,6 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
     - `balancedDeck`을 준비(`planSearch`) → 카드 평가(`evaluate`) → 채우기(`fillDeck`) → 시작 카드(`seedCards`) → 비교(`isBetter`) → 배치(`layOut`)로 나눴다.
     - 인자작 덱 탭을 덱 그림 `DeckTree`, 목표 스킬 목록 `SkillLines`, 고급 `AdvancedOptions`로 나누고, 여러 탭이 같이 쓰는 이름 표시는 `labels.ts`에 모았다. `DeckPage`는 공용 `useLoad`를 쓴다.
     - 전후 비교: 무작위 덱 3,000건의 결과와 실제 데이터 화면 360건의 HTML이 같다.
+22. **정한 이벤트 선택지 저장·공개(K3, 2026-12-22, DECK-14·TRN-11의 연결 부분)**: `deck.state` v3에 `eventChoices`를 더하고 `deckSelection`으로 공개한다. 채우는 화면은 E1에서 만든다.
+    - 고정 카드(`locked`)에만 붙는다. 고정을 풀거나 가계도 계획을 받으면 그 카드의 선택지를 지우고, 다시 고정해도 되살리지 않는다.
+    - 연속 이벤트를 잇기만 하는 선택지는 `skillIds`를 비운다. 힌트 Lv과 문구는 저장하지 않고 이벤트 데이터에서 읽는다(데이터가 갱신돼도 어긋나지 않게).

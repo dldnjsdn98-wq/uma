@@ -199,12 +199,18 @@ describe('휴리스틱만 쓴 샘플 3코스(검토표, 실측이 생긴 뒤에�
   });
 });
 
+// 코스마다 프로필을 두 번 계산해 모두 1~2초 걸린다. 한 테스트로 묶으면 부하가 있을 때 제한 시간을 넘어 코스별로 나눈다
+const marginCourses = (await client.load('marginsIndex')).items.map((i) => i.courseKey);
+
 describe('실측 마신차가 있는 모든 코스(T06b)', () => {
-  it('목표 코스에 마신차 파일이 있으면 수집값을 먼저 쓴다(레이스·직접 입력 목표)', async () => {
-    const base = await loadBase();
-    const index = await client.load('marginsIndex');
-    expect(index.items.length).toBeGreaterThan(1);
-    for (const { courseKey } of index.items) {
+  it('실측 코스가 여럿이다', () => {
+    expect(marginCourses.length).toBeGreaterThan(1);
+  });
+
+  it.each(marginCourses)(
+    '코스 %s: 마신차 파일이 있으면 수집값을 먼저 쓴다(레이스·직접 입력 목표)',
+    async (courseKey) => {
+      const base = await loadBase();
       const m = (await client.margins(courseKey))!;
       const course = base.courses.items.find((c) => c.courseKey === courseKey)!;
       const targets: Goal['target'][] = [
@@ -239,8 +245,8 @@ describe('실측 마신차가 있는 모든 코스(T06b)', () => {
             6,
           );
       }
-    }
-  });
+    },
+  );
 });
 
 describe('공략 반영(T08 GuideFile v3, 2단계 계산)', () => {

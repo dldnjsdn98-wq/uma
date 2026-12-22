@@ -1,9 +1,10 @@
 import type { Signal } from '@preact/signals';
-import { Field, Input, Select } from '@uma/ui';
+import { Field, NumberField, Select } from '@uma/ui';
 import { m } from './messages.ts';
 import type { CustomRace } from './store.ts';
 
-function NumberField({
+/** 번호로 저장하는 조건 고르기. min이 0이면 '미확인'(0)도 고를 수 있다 */
+function ChoiceField({
   label,
   value,
   min,
@@ -15,43 +16,23 @@ function NumberField({
   value: number;
   min: number;
   max: number;
-  options?: Record<number, string>;
+  options: Record<number, string>;
   onChange: (v: number) => void;
 }) {
-  if (options) {
-    const opts = [
-      ...(min === 0 ? [{ value: '0', label: m.race.unknown }] : []),
-      ...Object.entries(options)
-        .filter(([k]) => Number(k) <= max)
-        .map(([k, v]) => ({ value: k, label: v })),
-    ];
-    return (
-      <Field label={label}>
-        {(id) => (
-          <Select
-            id={id}
-            value={String(value)}
-            options={opts}
-            onChange={(v) => onChange(Number(v))}
-          />
-        )}
-      </Field>
-    );
-  }
+  const opts = [
+    ...(min === 0 ? [{ value: '0', label: m.race.unknown }] : []),
+    ...Object.entries(options)
+      .filter(([k]) => Number(k) <= max)
+      .map(([k, v]) => ({ value: k, label: v })),
+  ];
   return (
     <Field label={label}>
       {(id) => (
-        <Input
+        <Select
           id={id}
-          type="number"
-          inputMode="numeric"
-          min={min}
-          max={max}
           value={String(value)}
-          onChange={(v) => {
-            const n = Math.round(Number(v));
-            if (Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n)));
-          }}
+          options={opts}
+          onChange={(v) => onChange(Number(v))}
         />
       )}
     </Field>
@@ -69,7 +50,7 @@ export interface CustomRaceFormProps {
 export function CustomRaceForm({ custom, bannedDraft, onChange }: CustomRaceFormProps) {
   return (
     <div class="skills-custom">
-      <NumberField
+      <ChoiceField
         label={m.race.ground}
         value={custom.ground}
         min={1}
@@ -89,9 +70,10 @@ export function CustomRaceForm({ custom, bannedDraft, onChange }: CustomRaceForm
         value={custom.trackId}
         min={0}
         max={99999}
-        onChange={(trackId) => onChange({ trackId })}
+        allowEmpty // 비우면 미확인(0)
+        onChange={(trackId) => onChange({ trackId: trackId ?? 0 })}
       />
-      <NumberField
+      <ChoiceField
         label={m.race.turn}
         value={custom.turn}
         min={0}
@@ -99,7 +81,7 @@ export function CustomRaceForm({ custom, bannedDraft, onChange }: CustomRaceForm
         options={m.turns}
         onChange={(turn) => onChange({ turn })}
       />
-      <NumberField
+      <ChoiceField
         label={m.race.season}
         value={custom.season}
         min={0}
@@ -107,7 +89,7 @@ export function CustomRaceForm({ custom, bannedDraft, onChange }: CustomRaceForm
         options={m.seasons}
         onChange={(season) => onChange({ season })}
       />
-      <NumberField
+      <ChoiceField
         label={m.race.weather}
         value={custom.weather}
         min={0}
@@ -115,7 +97,7 @@ export function CustomRaceForm({ custom, bannedDraft, onChange }: CustomRaceForm
         options={m.weathers}
         onChange={(weather) => onChange({ weather })}
       />
-      <NumberField
+      <ChoiceField
         label={m.race.condition}
         value={custom.condition}
         min={0}
