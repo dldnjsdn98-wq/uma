@@ -1,6 +1,7 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const FIXTURE = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -8,10 +9,33 @@ const FIXTURE = path.resolve(
 );
 
 /**
- * 사진 대조 한 번을 기다리는 시간. 4코어에서 평소 66~80초, CPU가 바쁘면 93초쯤 걸렸다(2026-12-22 실측).
+ * 사진 대조 한 번을 기다리는 시간. FIXTURE 전체는 4코어에서 평소 66~80초, CPU가 바쁘면 93초쯤 걸렸다(2026-12-22 실측).
  * 병렬로 도는 검사 때문에 더 느려져도 실패하지 않게 두 배 넘게 잡는다
  */
 const MATCH_TIMEOUT = 240_000;
+
+/**
+ * FIXTURE의 첫 카드(100101) 한 장만 놓은 세로 사진. 대조는 전수 비교라 시간이 특징점 수에 비례하고, 가로로 넓거나 작은
+ * 사진은 크게 키워 특징점이 늘어난다(photoMatchPlan). 1080×1920은 키우지 않아 가장 빠르다.
+ * 템플릿을 받아 대조가 되는지만 보면 되는 확인에 쓴다
+ */
+async function oneCardPhoto(page: Page) {
+  const base64 = await page.evaluate(
+    async (src) => {
+      const card = await createImageBitmap(await (await fetch(src)).blob(), 120, 200, 220, 210);
+      const canvas = document.createElement('canvas');
+      canvas.width = 1080;
+      canvas.height = 1920;
+      const g = canvas.getContext('2d')!;
+      g.fillStyle = '#faf8f2';
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      g.drawImage(card, 120, 200);
+      return canvas.toDataURL('image/png').split(',')[1]!;
+    },
+    `data:image/png;base64,${fs.readFileSync(FIXTURE).toString('base64')}`,
+  );
+  return { name: 'one-card.png', mimeType: 'image/png', buffer: Buffer.from(base64, 'base64') };
+}
 
 test('가져오기 진입 화면: 세 가지 방법', async ({ page }) => {
   await page.goto('./#/import');
@@ -51,9 +75,11 @@ test('두 번째 실행부터 템플릿(.bin)을 다시 받지 않는다(새로�
     await page.goto('./#/import/photo');
     const chooser = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: '사진 추가' }).click();
-    await (await chooser).setFiles(FIXTURE);
+    await (await chooser).setFiles(await oneCardPhoto(page));
     await page.getByRole('button', { name: '대조', exact: true }).click();
     await expect(page.locator('.import-status')).toContainText('후보', { timeout: MATCH_TIMEOUT });
+    // 저장해 둔 템플릿으로도 카드를 맞힌다
+    await expect(page.locator('.import-results img[src*="/100101.webp"]')).toHaveCount(1);
   };
   await runOnce();
   expect(bins.filter((u) => u.includes('orb-cards'))).toHaveLength(1);
