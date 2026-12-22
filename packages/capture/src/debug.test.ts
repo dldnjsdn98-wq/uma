@@ -6,7 +6,7 @@ import type { FrameInfo } from '@uma/vision';
 import { frameLogLine } from './diag.ts';
 import { createCapturePipeline, DEBUG_LINES_PER_FRAME } from './pipeline.ts';
 import { createRecognizerRegistry } from './registry.ts';
-import { limitBreakVote } from './recognizers/ownership.ts';
+import { limitBreakVote } from './recognizers/candidates.ts';
 import { arraySource } from './sources.ts';
 
 const solid = (v: number, w = 32, h = 32) => ({
