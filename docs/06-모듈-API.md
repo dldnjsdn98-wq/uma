@@ -72,7 +72,7 @@
 |---|---|---|---|
 | `defineStore(def)` | `=> StoreDefinition<T>` | single(기본값)·keyed store 정의, 마이그레이션 체인 검사 | 구현 |
 | `createStorage(backend)` | `=> Storage` | `register(defs)`(마이그레이션 실행), `single(def)`, `keyed(def)`, `dump`(형식이 깨진 항목은 뺌), `prepareRestore`(키 검사: 문자열·중복 없음·single은 `''`만. keyed store의 형식이 틀린 항목은 건너뛰고 `skipped`로 셈)·`commitRestore`·`commitRestoreMany(list)`(한 트랜잭션)·`restore`, `snapshot()`·`restoreSnapshot(s)`(등록된 모든 store, 백업 복원 되돌리기용), `subscribe` | 구현 |
-| `SingleStore<T>` / `KeyedStore<T>` | `{ get, set, update, reset, subscribe }` / `{ get, put, delete, list, clear, subscribe }` | store별 접근(소유 기능만 쓰기). 쓰기와 백업 복원은 store 이름마다 부른 순서대로 하나씩 돌고, 읽기는 먼저 부른 쓰기를 기다린다(같은 탭 안) | 구현 |
+| `SingleStore<T>` / `KeyedStore<T>` | `{ get, set, update, reset, subscribe }` / `{ get, put, delete, list, clear, subscribe }` | store별 접근(소유 기능만 쓰기). single의 쓰기와 백업 복원은 store 이름마다 부른 순서대로 하나씩 돌고, 나머지 접근은 먼저 부른 이 작업들을 기다린다(같은 탭 안). keyed를 읽고 고쳐 쓸 때는 쓰는 쪽이 줄 세운다 | 구현 |
 | `createIdbBackend(name?)`, `createMemoryBackend()` | `=> StorageBackend` | IndexedDB(고정 구조) / 테스트용. `replaceAll`·`replaceMany(items)`(여러 store를 한 트랜잭션)·`migrate`는 원자적: 키가 잘못되거나 쓰기·변환이 실패하면 트랜잭션을 되돌린다. `assertEntryKeys(store, entries)`. `migrate(store, transform, version, expected) => MigrateResult`는 같은 트랜잭션에서 버전을 다시 확인한다(여러 탭이 동시에 시작해도 한 번만 돔, T00 리뷰) | 구현 |
 | `migrateValue(def, value, from)`, `StoreVersionError` | | 버전 올리기(순수), 더 새 버전 거부 | 구현 |
 | `storeBackupSlice(storage, { id, title, stores })` | `=> BackupSlice` | media 없는 기능의 기본 백업 | 구현 |

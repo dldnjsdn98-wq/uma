@@ -87,7 +87,7 @@ export function createStorage(backend: StorageBackend): Storage {
 
   /** 여러 store를 한 트랜잭션으로 바꾼다. 먼저 부른 쓰기가 끝난 뒤에 돌아 바꾼 내용이 덮이지 않게 한다. */
   const replace = (items: readonly StoreReplacement[]) =>
-    queue.write(
+    queue.exclusive(
       items.map((i) => i.store),
       async () => {
         await backend.replaceMany(items);
@@ -126,7 +126,7 @@ export function createStorage(backend: StorageBackend): Storage {
       // 형식이 깨진 항목은 백업에 넣지 않는다(복원할 때 백업 전체가 거부되지 않게)
       const entries: [string, unknown][] = [];
       let dropped = 0;
-      for (const [k, v] of await queue.read([def.name], () => backend.entries(def.name))) {
+      for (const [k, v] of await queue.after([def.name], () => backend.entries(def.name))) {
         if (def.schema.safeParse(v).success) entries.push([k, v]);
         else dropped += 1;
       }
@@ -152,7 +152,7 @@ export function createStorage(backend: StorageBackend): Storage {
     },
 
     async snapshot() {
-      return queue.read([...defs.keys()], async () => {
+      return queue.after([...defs.keys()], async () => {
         const items: StoreReplacement[] = [];
         for (const def of defs.values()) {
           items.push({

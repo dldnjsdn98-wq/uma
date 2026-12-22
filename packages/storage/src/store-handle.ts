@@ -58,27 +58,27 @@ export function createStoreChannel(): StoreChannel {
 }
 
 /**
- * store 이름마다 쓰기를 부른 순서대로 하나씩 돌린다. 이름을 여럿 주면 그 store들의 앞 쓰기를 모두 기다린다.
+ * store 이름마다의 줄. 읽고 고쳐 쓰는 single의 쓰기와 백업 복원만 줄에 서고, 나머지는 줄이 빌 때를 기다린다.
  * 손잡이는 부를 때마다 새로 생기므로 줄은 Storage가 하나를 가진다.
  */
 export interface StoreQueue {
-  write<R>(names: readonly string[], task: () => Promise<R>): Promise<R>;
-  /** 먼저 부른 쓰기만 기다린다. 읽기끼리는 기다리지 않는다. */
-  read<R>(names: readonly string[], task: () => Promise<R>): Promise<R>;
+  /** 줄에 서서 부른 순서대로 하나씩 돈다. 이름을 여럿 주면 그 store들의 앞 작업을 모두 기다린다. */
+  exclusive<R>(names: readonly string[], task: () => Promise<R>): Promise<R>;
+  /** 먼저 줄 선 작업만 기다리고, 기다릴 것이 없으면 바로 돈다. 자신은 줄에 서지 않는다. */
+  after<R>(names: readonly string[], task: () => Promise<R>): Promise<R>;
 }
 
 export function createStoreQueue(): StoreQueue {
-  /** 마지막 쓰기의 끝. 실패하지 않는다(하나가 실패해도 다음 것은 돈다) */
+  /** 줄의 마지막 작업이 끝나는 때. 실패하지 않는다(하나가 실패해도 다음 것은 돈다) */
   const tails = new Map<string, Promise<unknown>>();
-  const read: StoreQueue['read'] = (names, task) => {
+  const after: StoreQueue['after'] = (names, task) => {
     const before = names.flatMap((n) => tails.get(n) ?? []);
-    // 기다릴 것이 없으면 바로 시작한다
     return before.length ? Promise.all(before).then(task) : task();
   };
   return {
-    read,
-    write(names, task) {
-      const run = read(names, task);
+    after,
+    exclusive(names, task) {
+      const run = after(names, task);
       const done = () => {
         for (const n of names) if (tails.get(n) === tail) tails.delete(n);
       };
@@ -111,20 +111,20 @@ export function singleStore<T>(
   };
   return {
     def,
-    get: () => queue.read([def.name], read),
+    get: () => queue.after([def.name], read),
     async set(value) {
       // 줄에서 기다리는 동안 원본이 바뀌어도 부른 때의 값을 쓰게 먼저 검증(복사)한다
       const valid = def.schema.parse(value);
-      await queue.write([def.name], () => write(valid));
+      await queue.exclusive([def.name], () => write(valid));
     },
     update: (fn) =>
-      queue.write([def.name], async () => {
+      queue.exclusive([def.name], async () => {
         const next = fn(await read());
         await write(def.schema.parse(next));
         return next;
       }),
     reset: () =>
-      queue.write([def.name], async () => {
+      queue.exclusive([def.name], async () => {
         await backend.delete(def.name, SINGLE_KEY);
         channel.emit(def.name);
       }),
@@ -145,35 +145,33 @@ export function keyedStore<T>(
     log.warn(`store "${def.name}" 항목 "${id}" 형식이 맞지 않아 건너뜁니다`, r.error.issues);
     return undefined;
   };
-  const write = (task: () => Promise<void>) =>
-    queue.write([def.name], async () => {
-      await task();
-      channel.emit(def.name);
-    });
   return {
     def,
     async get(id) {
-      const raw = await queue.read([def.name], () => backend.get(def.name, id));
+      const raw = await queue.after([def.name], () => backend.get(def.name, id));
       return raw === undefined ? undefined : parse(id, raw);
     },
     async put(id, value) {
       if (!id) throw new Error('빈 id는 쓸 수 없습니다');
       const valid = def.schema.parse(value);
-      await write(() => backend.put(def.name, id, valid));
+      await queue.after([def.name], () => backend.put(def.name, id, valid));
+      channel.emit(def.name);
     },
     async delete(id) {
-      await write(() => backend.delete(def.name, id));
+      await queue.after([def.name], () => backend.delete(def.name, id));
+      channel.emit(def.name);
     },
     async list() {
       const out: { id: string; value: T }[] = [];
-      for (const [id, raw] of await queue.read([def.name], () => backend.entries(def.name))) {
+      for (const [id, raw] of await queue.after([def.name], () => backend.entries(def.name))) {
         const v = parse(id, raw);
         if (v !== undefined) out.push({ id, value: v });
       }
       return out;
     },
     async clear() {
-      await write(() => backend.replaceAll(def.name, [], def.version));
+      await queue.after([def.name], () => backend.replaceAll(def.name, [], def.version));
+      channel.emit(def.name);
     },
     subscribe: (l) => channel.subscribe(def.name, l),
   };
