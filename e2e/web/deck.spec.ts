@@ -108,7 +108,7 @@ test.describe('인자작 덱', () => {
       ),
     );
 
-    // 스스로 다시 읽던 요청이 끝난 뒤 누른다(진행 중이면 그 요청에 합쳐진다)
+    // 스스로 다시 읽던 요청이 끝난 뒤 눌러, 그 요청이 아니라 누른 것으로 복구되는지 본다
     await page.waitForLoadState('networkidle');
     await retry.click();
     await expect(page.getByRole('tab', { name: '본육성 덱' })).toBeVisible();
