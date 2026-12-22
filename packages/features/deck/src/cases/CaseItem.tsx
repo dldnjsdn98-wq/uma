@@ -12,8 +12,8 @@ type Data = DesignContext['data'];
 /** 제목에 이름을 적는 포기 스킬 수 */
 const NAMES = 4;
 
-export function caseTitle(data: Data, c: DeckCase): string {
-  if (c.givenUp.length === 0) return cm.all;
+function caseTitle(data: Data, c: DeckCase, partial: boolean): string {
+  if (c.givenUp.length === 0) return partial ? cm.allReachable : cm.all;
   const names = c.givenUp.slice(0, NAMES).map((id) => skillName(data, id));
   const rest = c.givenUp.length - names.length;
   return cm.giveUp(rest > 0 ? `${names.join(', ')} ${cm.giveUpMore(rest)}` : names.join(', '));
@@ -120,6 +120,7 @@ export function CaseItem({
   data,
   design,
   item,
+  partial,
   open,
   onOpenChange,
   onApply,
@@ -127,13 +128,15 @@ export function CaseItem({
   data: Data;
   design: Design;
   item: DeckCase;
+  /** 고른 스킬 중 어떤 경우에도 못 얻는 것이 있음 */
+  partial: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onApply: () => void;
 }) {
   const spare = 6 - item.slots.length;
   return (
-    <Collapsible title={caseTitle(data, item)} open={open} onOpenChange={onOpenChange}>
+    <Collapsible title={caseTitle(data, item, partial)} open={open} onOpenChange={onOpenChange}>
       <ul class="deck-case">
         {item.slots.map((s) => (
           <CardRow key={s.cardId} data={data} design={design} slot={s} />

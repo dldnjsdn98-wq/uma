@@ -30,31 +30,39 @@ function useSupportEvents(ids: readonly string[]) {
   return { events: now?.events ?? null, error: now?.error, retry };
 }
 
-/** 고른 스킬을 얻을 수 있는 경우. 이벤트를 읽는 중이면 result가 null */
+/** 고른 스킬을 얻을 수 있는 경우. 이벤트를 읽는 중이거나 스킬이 너무 많으면 result가 null */
 export function useCases(
   ctx: DesignContext,
   design: Design,
   wanted: readonly string[],
-  opts: { anyCard: boolean; keep: ReadonlySet<string> },
+  opts: { anyCard: boolean; keep: ReadonlySet<string>; drop: ReadonlySet<string> },
 ) {
   const cards = useMemo(() => caseCards(ctx, design), [ctx, design.trainee]);
   const ids = useMemo(() => cardsNeedingEvents(cards, new Set(wanted)), [cards, wanted]);
   const { events, error, retry } = useSupportEvents(ids);
-  const find = (keep?: ReadonlySet<string>): CaseResult | null =>
-    events && wanted.length > 0 && wanted.length <= MAX_WANTED
+  const tooMany = wanted.length > MAX_WANTED;
+  const find = (focus?: Pick<typeof opts, 'keep' | 'drop'>): CaseResult | null =>
+    events && wanted.length > 0 && !tooMany
       ? findDeckCases({
           cards,
           events: events.byCard,
           wanted,
           covered: new Set(design.trainee?.skills.innate),
           anyCard: opts.anyCard,
-          keep,
+          ...focus,
           limit: limitFor(wanted.length),
         })
       : null;
   const first = useMemo(() => find(), [cards, events, wanted, opts.anyCard]);
-  // 다 찾지 못했으면 꼭 챙길 스킬을 먼저 남겨 다시 찾는다. 다 찾았으면 거르기만 하면 된다
-  const focus = first && !first.complete && opts.keep.size > 0 ? opts.keep : null;
-  const focused = useMemo(() => (focus ? find(focus) : null), [first, focus]);
-  return { result: focused ?? first, attribution: events?.attribution ?? null, error, retry };
+  // 다 찾지 못했으면 정한 스킬에 맞는 경우를 먼저 남겨 다시 찾는다. 다 찾았으면 거르기만 하면 된다
+  const { keep, drop } = opts;
+  const again = !!first && !first.complete && keep.size + drop.size > 0;
+  const focused = useMemo(() => (again ? find({ keep, drop }) : null), [first, again, keep, drop]);
+  return {
+    result: focused ?? first,
+    tooMany,
+    attribution: events?.attribution ?? null,
+    error,
+    retry,
+  };
 }

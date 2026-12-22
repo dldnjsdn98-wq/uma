@@ -165,6 +165,14 @@ describe('경우 보기', () => {
     expect(screen.getByText('선택지 미확인')).toBeTruthy();
     const none = screen.getByRole('region', { name: '얻을 수 없는 스킬' });
     expect(within(none).getByText('주는 서포트 카드가 없어요')).toBeTruthy();
+    expect(button('얻을 수 있는 스킬은 모두 덮어요')).toBeTruthy();
+  });
+
+  it('다른 화면에서 필수를 늘려 한도를 넘으면 기다리게 하지 않고 알린다', async () => {
+    await want(...Array.from({ length: 61 }, (_, i) => String(i + 1)));
+    await open();
+    expect(screen.getByRole('alert').textContent).toBe('스킬은 60개까지 담을 수 있어요');
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('이벤트를 못 읽으면 다시 시도한다', async () => {

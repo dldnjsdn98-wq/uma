@@ -24,6 +24,7 @@ export const cm = {
   more: (n: number) => `${n}개 더 보기`,
   fold: '접기',
   all: '모두 얻을 수 있어요',
+  allReachable: '얻을 수 있는 스킬은 모두 덮어요',
   giveUp: (names: string) => `포기: ${names}`,
   giveUpMore: (n: number) => `외 ${n}개`,
   narrow: (n: number) => `스킬로 좁히기 ${n}`,

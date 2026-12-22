@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'preact/hooks';
-import { narrowCases, type CaseResult, type DeckCase } from '@uma/domain/deck';
+import { MAX_WANTED, narrowCases, type CaseResult, type DeckCase } from '@uma/domain/deck';
 import {
   Badge,
   Button,
@@ -144,6 +144,7 @@ function Cases({
           data={data}
           design={design}
           item={c}
+          partial={result.unreachable.length > 0}
           open={openKey === keyOf(c)}
           onOpenChange={(on) => setOpen(on ? keyOf(c) : '')}
           onApply={() => void apply(c)}
@@ -172,7 +173,11 @@ export function CasesPanel({ ctx, design }: { ctx: DesignContext; design: Design
       new Set([...decisions].flatMap(([id, v]) => (v === d && wanted.includes(id) ? [id] : [])));
     return [of('keep'), of('drop')];
   }, [decisions, wanted]);
-  const { result, attribution, error, retry } = useCases(ctx, design, wanted, { anyCard, keep });
+  const { result, tooMany, attribution, error, retry } = useCases(ctx, design, wanted, {
+    anyCard,
+    keep,
+    drop,
+  });
   const decide = (id: string, next: Decision | null) =>
     setDecisions((cur) => {
       const copy = new Map(cur);
@@ -201,6 +206,8 @@ export function CasesPanel({ ctx, design }: { ctx: DesignContext; design: Design
       </span>
       {wanted.length === 0 ? (
         <p class="uma-muted">{cm.empty}</p>
+      ) : tooMany ? (
+        <p role="alert">{cm.tooMany(MAX_WANTED)}</p>
       ) : error ? (
         <EmptyState
           icon="warning"
