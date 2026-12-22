@@ -80,6 +80,8 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
   let stopAt: number | null = null;
   /** 직전 목록 프레임의 목록 그림 서명(스크롤 추정 확인용) */
   let lastListSig: Uint8Array | null = null;
+  /** 바뀌었지만 아직 사건으로 내지 않은 후보. 뒤 단계의 대조가 실패한 프레임의 것은 다음 프레임에 낸다 */
+  const touched = new Set<Candidate>();
 
   const newSegment = (radius: number) => {
     segment++;
@@ -160,7 +162,6 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
   async function matchNewRows(
     v: ListView,
     ctx: RecognizerContext,
-    touched: Set<Candidate>,
     moved: { change: number; stillButChanged: boolean },
   ) {
     const { info, list, tw, th, half } = v;
@@ -219,15 +220,15 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
    * 점수는 프레임마다의 최대 inlier라, 한 프레임에서 낮게 나온 카드(실기기 하루 우라라 inl 8 → 29%)도
    * 다른 프레임(등장 애니메이션이 끝난 뒤·JPEG 잡음이 다른 프레임)에서 오를 수 있다. 다른 카드로 바꾸지는 않는다
    */
-  async function retryLowScores(v: ListView, ctx: RecognizerContext, touched: Set<Candidate>) {
+  async function retryLowScores(v: ListView, ctx: RecognizerContext) {
     for (const c of store.all) {
       if (c.segment !== segment || (c.retries ?? 0) >= LOW_RETRIES) continue;
       const best = alternativesOf(c, store.full)[0];
       if (!best || best.score >= LOW_SCORE) continue;
       const top = topOf(c, v);
       if (top < v.list.y || top + v.th > v.list.y + v.list.height) continue;
-      c.retries = (c.retries ?? 0) + 1;
       const again = await matchAround(c, v, ctx);
+      c.retries = (c.retries ?? 0) + 1;
       const g = again.find((x) => x.hits.some((h) => h.id === best.id));
       const inl = g?.hits.find((h) => h.id === best.id)?.count ?? 0;
       if (inl > (c.hits.get(best.id) ?? 0)) {
@@ -244,8 +245,8 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
   async function fixEdgePlaces(cards: readonly Candidate[], v: ListView, ctx: RecognizerContext) {
     for (const c of cards) {
       if (c.placedFull || topOf(c, v) < v.list.y) continue;
-      c.placedFull = true;
       const again = await matchAround(c, v, ctx);
+      c.placedFull = true;
       const id = store.topId(c);
       const g = again.find((x) => x.hits.some((h) => h.id === id));
       if (!g) continue;
@@ -264,7 +265,6 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
   async function readLimitBreaks(
     v: ListView,
     ctx: RecognizerContext,
-    touched: Set<Candidate>,
     limitBreak: NonNullable<ScreenLayout['limitBreak']>,
   ) {
     const { info, list, tw, th, half } = v;
@@ -316,15 +316,15 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
   return async (frame, ctx) => {
     const v = listView(frame.info);
     if (!v) return [];
-    const touched = new Set<Candidate>();
     const moved = await advance(frame, v, ctx);
     await findListEnd(v, ctx);
-    await matchNewRows(v, ctx, touched, moved);
-    if (isStill(v.info)) await retryLowScores(v, ctx, touched);
+    await matchNewRows(v, ctx, moved);
+    if (isStill(v.info)) await retryLowScores(v, ctx);
     if (target === 'supports' && v.layout.limitBreak)
-      await readLimitBreaks(v, ctx, touched, v.layout.limitBreak);
+      await readLimitBreaks(v, ctx, v.layout.limitBreak);
     const out: RecognitionEvent[] = [];
     for (const c of touched) store.emitIfChanged(c, frame.at, out);
+    touched.clear();
     return out;
   };
 }
