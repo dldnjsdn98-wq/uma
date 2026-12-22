@@ -76,6 +76,21 @@ describe('보유 줄', () => {
   });
 });
 
+describe('숫자 칸(K1)', () => {
+  it('비우면 0으로 계산하고, 칸을 떠나면 0을 보인다', async () => {
+    await jewels(50000);
+    await open('plan');
+    const line = within(screen.getByTestId('future-holdings-line')).getByRole('button');
+    await act(async () => void fireEvent.click(line));
+    const input = screen.getByTestId<HTMLInputElement>('future-hold-jewels');
+    await act(async () => void fireEvent.input(input, { target: { value: '' } }));
+    expect(plan.value.value.holdings.jewels).toBe(0);
+    expect(input.value).toBe('');
+    await act(async () => void fireEvent.focusOut(input));
+    expect(input.value).toBe('0');
+  });
+});
+
 describe('탭', () => {
   it('계획, 일정, 계산 3개다', async () => {
     await open('');
