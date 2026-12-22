@@ -232,6 +232,8 @@ export const m = {
     level: '돌파',
     mine: '내 돌파',
     step: (s: number) => (s === 4 ? '풀돌(4돌)' : `${s}돌`),
+    unset: '미입력',
+    comparedAt: (s: number) => `${s}돌로 비교`,
     metric: '효과',
     relative: '상대 지표',
     relativeHelp: '같은 등급·유형 카드의 풀돌 최댓값 대비 비율(0~100)의 평균',
