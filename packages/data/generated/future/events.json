@@ -1703,8 +1703,8 @@
       "name": "제12회 리그 오브 히어로즈",
       "nameJa": null,
       "dates": {
-        "krDate": null,
-        "krEstimated": "2026-12-04",
+        "krDate": "2026-12-04",
+        "krEstimated": null,
         "jpDate": "2025-08-15"
       },
       "durationDays": 9,

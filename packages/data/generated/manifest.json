@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "44156744fec97ef4eafcb0a1f17e4c1fcd3ffc0a40574e6c6bda417e6a35c27e",
+  "contentHash": "2338ccc09261d97eebea996ab76b36e255ac9400d8a3aeed65df8be5ae99fbbd",
   "files": [
     {
       "path": "affinity.json",
@@ -11,7 +11,7 @@
     {
       "path": "cards.json",
       "bytes": 179960,
-      "sha256": "4dabe49dc410e5d510e8b750a6953087e706b423a86f63cf88a8e45adfe4d63f",
+      "sha256": "f550c8aea1bb1b404ed323e5a5284090bec71a240f3331af326ee2795a0b9661",
       "items": 271
     },
     {
@@ -22,8 +22,8 @@
     },
     {
       "path": "competitions.json",
-      "bytes": 33500,
-      "sha256": "d0c1909b099d2a485e3a13fbb4937d95628c943d13f8d84e704126e7dba00a31",
+      "bytes": 33461,
+      "sha256": "bcae3158521beffd30dd7f5d04808174190845797da3ea7e8859704243c8e0ec",
       "items": 44
     },
     {
@@ -5105,7 +5105,7 @@
     {
       "path": "future/events.json",
       "bytes": 120751,
-      "sha256": "314a64bf5b834585c4257c49011537c17aec1c3370685553bb6553a9396c7411",
+      "sha256": "0d946e5b12d681405a96ccf1020bacdd86940009c397ba52534c8247e1ece6a9",
       "items": 178
     },
     {
@@ -5435,7 +5435,7 @@
     {
       "path": "supports.json",
       "bytes": 212262,
-      "sha256": "c14262dcc89ca5beba437872af2ce7a70446deabea2fd02fd81bf3ef1edd430d",
+      "sha256": "4b37fe32af4c303ea2c59126467d8b6050ede09920e4d97fd69d61664f1a1640",
       "items": 563
     }
   ]
