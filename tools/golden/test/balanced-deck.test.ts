@@ -17,7 +17,13 @@ import { eventRules } from '@uma/domain/event-rules';
 import { raceContext, type RunningStyle } from '@uma/domain/race';
 import { buildSkillIndex } from '@uma/domain/skills';
 import type { SupportPerformanceFile, SupportsFile } from '@uma/schema/data';
-import { competitionsFile, readJson, skillDetailsFile, skillIndexFile } from './load.ts';
+import {
+  competitionsFile,
+  readJson,
+  skillDetailsFile,
+  skillIndexFile,
+  withoutFollowRule,
+} from './load.ts';
 
 interface GoldenDeck {
   cases: {
@@ -86,7 +92,7 @@ function skillInputs(eventId: string, style: RunningStyle): FixedSkillInput[] {
         (s.hintSupports.length || s.eventSupports.length),
     )
     .map((s) => {
-      const j = judgeWithContext({ ...s, harm: null }, ctx, rules);
+      const j = judgeWithContext({ ...withoutFollowRule(s), harm: null }, ctx, rules);
       return {
         id: s.id,
         suitable: j.verdict === 'ok' || j.verdict === 'dynamic',

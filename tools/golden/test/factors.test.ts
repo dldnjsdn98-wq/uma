@@ -1,8 +1,8 @@
 /**
  * 골든 대조: 새 인자 평가(@uma/domain/factors)가 현행 factor-engine과 같은 판정을 내는지.
- * 1) 스킬 조건 판정을 현행 동작으로 재현하면(근간 거리 키·디버프 분류 없음, conditions.test.ts와 같은 방식)
+ * 1) 스킬 조건 판정을 현행 동작으로 재현하면(근간 거리 키·디버프 분류 없음·분기 사이 선후 모름, conditions.test.ts와 같은 방식)
  *    70개 개체의 상태·분류별 집계·행별 판정·사유가 모두 같다.
- * 2) 실제 판정(T05 수정 반영)과의 차이는 조건 판정의 의도된 수정 3가지에서 오는 것뿐이다.
+ * 2) 실제 판정(T05 수정 반영)과의 차이는 조건 판정의 의도된 수정 4가지에서 오는 것뿐이다.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -26,7 +26,13 @@ import { raceContext, type RunningStyle } from '@uma/domain/race';
 import { buildSkillIndex } from '@uma/domain/skills';
 import type { FactorCatalogFile, FactorDetailsFile } from '@uma/schema/data';
 import type { FactorEntry, FactorStars } from '@uma/schema/factors';
-import { competitionsFile, readJson, skillDetailsFile, skillIndexFile } from './load.ts';
+import {
+  competitionsFile,
+  readJson,
+  skillDetailsFile,
+  skillIndexFile,
+  withoutFollowRule,
+} from './load.ts';
 
 interface Expected {
   status: string;
@@ -89,13 +95,16 @@ function contexts(eventId: string, style: RunningStyle) {
   const legacyRules = { ...eventRules(comp), banDebuffs: false };
   const legacy: FactorContext = {
     ...base,
-    judge: (s: JudgeableSkill) => judgeWithContext({ ...s, harm: null }, legacyCtx, legacyRules),
+    judge: (s: JudgeableSkill) =>
+      judgeWithContext({ ...withoutFollowRule(s), harm: null }, legacyCtx, legacyRules),
   };
   const current: FactorContext = {
     ...base,
     judge: (s: JudgeableSkill) => judgeSkill(index.byId(s.id) ?? s, race, style),
   };
-  return { legacy, current };
+  /** 먼저 발동할 분기 규칙(D44)만 뺀 지금 판정 */
+  const judgeWithoutFollow = (s: JudgeableSkill) => judgeSkill(withoutFollowRule(s), race, style);
+  return { legacy, current, judgeWithoutFollow };
 }
 
 const run = (c: GoldenFactors['cases'][number], ctx: FactorContext, cat = catalog) =>
@@ -143,10 +152,13 @@ describe('인자 평가 골든', () => {
     });
   });
 
-  it('현재 데이터·판정과의 차이는 설명된 것뿐이다(일본어 이름 스킬 제외, 근간 거리·자기 페널티·디버프 금지)', () => {
-    const tally = { japanese: 0, basis: 0, penalty: 0, debuff: 0 };
+  it('현재 데이터·판정과의 차이는 설명된 것뿐이다(일본어 이름 스킬 제외, 근간 거리·자기 페널티·디버프 금지·먼저 발동할 분기 불일치)', () => {
+    const tally = { japanese: 0, basis: 0, penalty: 0, debuff: 0, blocked: 0 };
     for (const c of golden.cases) {
-      const { legacy, current } = contexts(c.eventId, Number(c.style) as RunningStyle);
+      const { legacy, current, judgeWithoutFollow } = contexts(
+        c.eventId,
+        Number(c.style) as RunningStyle,
+      );
       const a = run(c, legacy).rows;
       const b = run(c, current, currentCatalog).rows;
       expect(b.map((r) => r.name)).toEqual(a.map((r) => r.name));
@@ -169,6 +181,8 @@ describe('인자 평가 골든', () => {
           item.conditionGroups.some((g) => /is_basis_distance/.test(g.precondition + g.condition))
         )
           tally.basis++;
+        else if (j.reason === 'mismatch' && judgeWithoutFollow(item).verdict === 'dynamic')
+          tally.blocked++;
         else throw new Error(`${row.name}: 설명되지 않는 차이 ${was.status} → ${row.status}`);
       });
     }

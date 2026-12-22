@@ -9,7 +9,13 @@ import { autoCost, planBudget, purchaseLower, type BudgetRow } from '@uma/domain
 import { buildSkillIndex } from '@uma/domain/skills';
 import type { CourseFile, MarginsFile } from '@uma/schema/data';
 import type { Goal } from '@uma/schema/goal';
-import { competitionsFile, readJson, skillDetailsFile, skillIndexFile } from './load.ts';
+import {
+  competitionsFile,
+  readJson,
+  skillDetailsFile,
+  skillIndexFile,
+  withoutFollowRule,
+} from './load.ts';
 
 interface Case {
   eventId: string;
@@ -55,7 +61,14 @@ const profiles = new Map(
     p,
     buildGoalProfile(
       goal(p),
-      { skills: index.all, details, competitions, course, margins },
+      {
+        // 판정은 현행처럼(먼저 발동할 분기 규칙 D44 없이) 두고 나머지 과정을 대조한다
+        skills: index.all.map(withoutFollowRule),
+        details,
+        competitions,
+        course,
+        margins,
+      },
       { valuator: createMarginsValuator(margins) },
     )!,
   ]),

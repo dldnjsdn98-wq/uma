@@ -1,7 +1,8 @@
 /**
  * 골든 대조: 새 조건 판정(@uma/domain/conditions)이 legacy compatibility와 같은 결과를 내는지.
- * 1) 현행 동작 재현(근간 거리 키 오타·디버프 분류 없음)으로 바꾸면 2,220개 × 8케이스가 완전히 같다.
- * 2) 실제 판정과의 차이는 의도된 수정 3가지(근간 거리 키, 자기 페널티 제외, 디버프 금지)뿐이다.
+ * 1) 현행 동작 재현(근간 거리 키 오타·디버프 분류 없음·분기 사이 선후 모름)으로 바꾸면 2,220개 × 8케이스가 완전히 같다.
+ * 2) 실제 판정과의 차이는 의도된 수정 4가지(근간 거리 키, 자기 페널티 제외, 디버프 금지,
+ *    먼저 발동할 분기가 맞지 않는 스킬 불일치 D44)뿐이다.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -14,7 +15,13 @@ import {
 import { eventRules } from '@uma/domain/event-rules';
 import { raceContext, type RunningStyle } from '@uma/domain/race';
 import { buildSkillIndex } from '@uma/domain/skills';
-import { competitionsFile, readJson, skillDetailsFile, skillIndexFile } from './load.ts';
+import {
+  competitionsFile,
+  readJson,
+  skillDetailsFile,
+  skillIndexFile,
+  withoutFollowRule,
+} from './load.ts';
 
 interface GoldenConditions {
   skillIds: string[];
@@ -29,6 +36,19 @@ const competitions = new Map(competitionsFile().items.map((c) => [c.id, c]));
 /** V=적합, U=확인 필요(적합 처리), u=부적합, B=금지(골든 파일 notes) */
 const code = (j: SkillJudgement) =>
   j.verdict === 'banned' ? 'B' : j.verdict === 'ok' ? 'V' : j.verdict === 'dynamic' ? 'U' : 'u';
+
+/** 먼저 발동할 분기만 따로 판정하면 불일치인 스킬 */
+const leadersMismatch = (id: string, race: ReturnType<typeof raceContext>, style: RunningStyle) => {
+  const skill = index.byId(id)!;
+  const isFollower = (g: { precondition: string; condition: string }) =>
+    /is_activate_other_skill_detail/.test(g.precondition + g.condition);
+  const leaders = skill.conditionGroups.filter((g) => !isFollower(g));
+  return (
+    leaders.length > 0 &&
+    leaders.length < skill.conditionGroups.length &&
+    judgeSkill({ ...skill, conditionGroups: leaders }, race, style).reason === 'mismatch'
+  );
+};
 
 const usesBasisDistance = (id: string) =>
   index
@@ -51,14 +71,20 @@ describe('조건 판정 골든', () => {
       const legacyRules = { ...eventRules(comp), banDebuffs: false };
       const out = golden.skillIds
         .map((id) =>
-          code(judgeWithContext({ ...index.byId(id)!, harm: null }, legacyCtx, legacyRules)),
+          code(
+            judgeWithContext(
+              { ...withoutFollowRule(index.byId(id)!), harm: null },
+              legacyCtx,
+              legacyRules,
+            ),
+          ),
         )
         .join('');
       expect(out).toBe(c.results);
     });
 
     it(`${c.eventId} 각질 ${c.style}: 차이는 의도된 수정뿐`, () => {
-      const diffs = { basis: 0, penalty: 0, debuff: 0 };
+      const diffs = { basis: 0, penalty: 0, debuff: 0, blocked: 0 };
       golden.skillIds.forEach((id, i) => {
         const skill = index.byId(id)!;
         const j = judgeSkill(skill, race, style);
@@ -67,12 +93,14 @@ describe('조건 판정 골든', () => {
         if (now === was) return;
         if (j.reason === 'penalty' && (was === 'V' || was === 'U')) diffs.penalty++;
         else if (now === 'B' && skill.harm === 'debuff' && race.rules.banDebuffs) diffs.debuff++;
+        else if (now === 'u' && was === 'U' && leadersMismatch(id, race, style)) diffs.blocked++;
         else if (usesBasisDistance(id)) diffs.basis++;
         else throw new Error(`설명되지 않는 차이: ${id} ${skill.name} ${was} → ${now}`);
       });
       // 디버프 금지는 금지 정책이 있는 대회(cm39)에서만 생긴다
       if (!race.rules.banDebuffs) expect(diffs.debuff).toBe(0);
       expect(diffs.penalty + diffs.basis + diffs.debuff).toBeGreaterThan(0);
+      expect(diffs.blocked).toBeGreaterThan(0);
     });
   }
 
