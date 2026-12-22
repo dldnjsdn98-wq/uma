@@ -92,6 +92,7 @@
 | `persisted(def)` | `=> { value, loaded, set, update, reload }` | single store 시그널(같은 정의면 같은 객체). selectors.ts에서 공개 | 구현 |
 | `keyedStore(def)` | `=> KeyedStore<T>` | keyed store 핸들 | 구현 |
 | `lazyPage(loader)` | `=> ComponentType` | 화면 지연 로딩 | 구현 |
+| `useLoad(load)` | `(() => Promise<T>) => { data?, error?, retry }`(`LoadState<T>`) | 화면이 열릴 때 데이터를 한 번 읽는 훅. `retry()`는 값과 오류를 비우고 다시 읽는다. 닫힌 뒤나 다시 시도한 뒤에 온 이전 결과는 버린다. 캐시는 `load`가 맡는다 | 구현 |
 | `todayKst`, `startTodayClock()` | `ReadonlySignal<string>` | KST 오늘, 자정 갱신. 화면이 다시 보이거나 창이 포커스를 얻으면 다시 읽는다(절전·앱 복귀) | 구현 |
 | `usePlatform()`, `getPlatform()`, `getStorage()`, `initRuntime()`, `onRuntimeReady()` | | 실행 환경 | 구현 |
 | `ASSET_BASE`(`'assets'`), `DATA_BASE`(`'data'`) | 상수 | T01 산출물을 앱이 내보내는 상대 경로(`tools/vite-static`). `assetUrl(kind, id, size, ASSET_BASE)`, `fetchFromBaseUrl(DATA_BASE)` | 구현 |
