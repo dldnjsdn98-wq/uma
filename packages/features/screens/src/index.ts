@@ -35,6 +35,7 @@ export default defineFeature({
       onResult: (r) => {
         if (r.added.length) toast.success(m.folder.imported(r.added.length));
         if (r.tooLarge) toast.error(m.tooLarge(r.tooLarge));
+        if (r.failed) toast.error(m.addFailed);
       },
     });
   },

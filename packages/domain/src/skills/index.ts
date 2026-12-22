@@ -8,6 +8,7 @@ import { classifyHarm, type SkillHarm } from '../event-rules/index.ts';
 
 export * from './describe.ts';
 export * from './rank.ts';
+export * from './remaining.ts';
 
 export type SkillKind = 'normal' | 'rare' | 'unique' | 'evolution' | 'inherited';
 

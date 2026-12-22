@@ -1,14 +1,19 @@
-/** 사용자 오버라이드(FUT-02·03) 저장과 알림. 픽업·수입 고치기가 같이 쓴다 */
+/** 미래시 저장과 알림. 사용자 오버라이드(FUT-02·03)와 구매 일정(FUT-01)이 같이 쓴다 */
 import { keyedStore } from '@uma/runtime';
 import { toast } from '@uma/ui';
 import { m } from './messages.ts';
 import { futureOverridesStore, type FutureOverride } from './store.ts';
 
-/** 저장이 끝나면 msg를 알리고 onDone을 부른다. 실패하면 실패만 알린다 */
-export function notifySaved(job: Promise<unknown>, msg: string, onDone?: () => void): void {
+/** 저장이 끝나면 msg를 알리고 onDone을 부른다. 실패하면 실패만 알린다(드로어와 입력은 그대로 둔다) */
+export function notifySaved(
+  job: Promise<unknown>,
+  msg: string,
+  onDone?: () => void,
+  tone: 'show' | 'success' = 'show',
+): void {
   void job
     .then(() => {
-      toast.show(msg);
+      toast[tone](msg);
       onDone?.();
     })
     .catch(() => toast.error(m.actions.saveFailed));

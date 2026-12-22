@@ -4,6 +4,7 @@ import { AboutSection } from './AboutSection.tsx';
 import { AndroidSettings } from './AndroidSettings.tsx';
 import { BackupSection } from './BackupSection.tsx';
 import { DesktopSettings } from './DesktopSettings.tsx';
+import { DiagnosticsSection } from './DiagnosticsSection.tsx';
 import { DisplaySection } from './DisplaySection.tsx';
 import { KrCalibrationSection } from './KrCalibrationSection.tsx';
 import { settingsStore } from './settings.ts';
@@ -28,6 +29,7 @@ export default function SettingsPage() {
         <AndroidSettings platform={platform} value={s} onChange={save} />
         <BackupSection />
         <AboutSection platform={platform} />
+        <DiagnosticsSection value={s} onChange={save} />
       </div>
     </>
   );

@@ -242,6 +242,36 @@ describe('balancedDeck', () => {
     });
     expect(r.requiredCovered).toBe(2);
   });
+
+  it('넣을 수 없는 고정 카드가 있어도 고정이 없을 때와 같은 덱을 찾는다(D18)', () => {
+    // 첫 카드를 1번으로 시작하면 c를 놓친다. 2번에서 시작해야 핵심 넷을 모두 덮는다
+    const cards = [
+      cand('1', { skills: sk('a', 'd') }),
+      cand('2', { skills: sk('a', 'b') }),
+      cand('3', { skills: sk('c', 'd') }),
+    ];
+    const skills = ['a', 'b', 'c', 'd'].map((id) => ({ ...val(id, 10), core: true }));
+    const plain = balancedDeck(cards, skills, { slots: 2 });
+    expect(ids(plain)).toEqual(['2', '3']);
+    const r = balancedDeck(cards, skills, { slots: 2, fixed: [{ cardId: '없는 카드' }] });
+    expect(r).toEqual(plain);
+  });
+
+  it('칸을 정한 고정 카드는 그 칸에 두고, 나머지가 빈 칸을 앞에서부터 채운다(D19)', () => {
+    const cards = ['1', '2', '3'].map((id) => cand(id, { skills: sk('a', id) }));
+    const skills = [val('a', 10), val('1', 9), val('2', 5), val('3', 1)];
+    const r = balancedDeck(cards, skills, { slots: 4, fixed: [{ cardId: '3', slot: 2 }] });
+    expect(ids(r)).toEqual(['1', '2', '3', '']);
+    // 보유 카드만으로 다 차면 칸을 정하지 않은 카드가 대여 칸으로 간다
+    const full = balancedDeck(cards, skills, { slots: 3, fixed: [{ cardId: '3', slot: 1 }] });
+    expect(ids(full)).toEqual(['1', '3', '2']);
+  });
+  it('같은 칸을 두 장이 정하면 먼저 정한 카드가 그 칸을, 다음 카드는 빈 칸을 쓴다(D19)', () => {
+    const cards = ['1', '2'].map((id) => cand(id, { skills: sk(id) }));
+    const fixed = ['1', '2'].map((cardId) => ({ cardId, slot: 1 }));
+    const r = balancedDeck(cards, [val('1', 1), val('2', 1)], { slots: 4, fixed });
+    expect(ids(r)).toEqual(['2', '1', '', '']);
+  });
 });
 
 describe('고정 가중치(현행)', () => {

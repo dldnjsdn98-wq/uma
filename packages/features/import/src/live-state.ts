@@ -279,14 +279,32 @@ export interface ApplyOutcome {
   text: string;
 }
 
-/** 선택한 항목 반영: 보유·돌파는 collection.applyOwnership, 인자는 factors.addIndividual(없으면 임시 보관) */
+/** 선택한 항목을 반영하는 중인지 */
+export const applying = signal(false);
+
+/** 선택한 항목 반영. 이미 반영하는 중이면 아무것도 하지 않는다(같은 인자가 두 번 가지 않게, 알릴 문구 없음) */
 export async function applyLive(targets: readonly LiveTarget[]): Promise<ApplyOutcome> {
+  if (applying.value) return { ok: false, text: '' };
+  applying.value = true;
+  try {
+    return await applySelected(targets);
+  } finally {
+    applying.value = false;
+  }
+}
+
+/**
+ * 보유·돌파는 collection.applyOwnership, 인자는 factors.addIndividual(없으면 임시 보관).
+ * 보유만 반영되고 인자가 실패하면 반영한 행은 지우고(다시 눌러도 남은 인자만 보낸다) ok는 false로 알린다
+ */
+async function applySelected(targets: readonly LiveTarget[]): Promise<ApplyOutcome> {
   const p = payloadOf(live.value);
   const cards = targets.includes('cards') ? p.cards : [];
   const supports = targets.includes('supports') ? p.supports : [];
   const factors = targets.includes('factors') ? p.factors : [];
   const parts: string[] = [];
   const applied: LiveTarget[] = [];
+  let failed = false;
   if (cards.length || supports.length) {
     if (!intents.has('collection.applyOwnership'))
       return { ok: false, text: m.review.noCollection };
@@ -319,7 +337,9 @@ export async function applyLive(targets: readonly LiveTarget[]): Promise<ApplyOu
       }
       applied.push('factors');
     } catch {
-      return { ok: false, text: m.review.applyFailed };
+      if (!applied.length) return { ok: false, text: m.review.applyFailed };
+      failed = true;
+      parts.push(m.live.factorsFailed);
     }
   }
   if (!applied.length) return { ok: false, text: '' };
@@ -327,24 +347,42 @@ export async function applyLive(targets: readonly LiveTarget[]): Promise<ApplyOu
     live.value,
     applied.flatMap((t) => p.keys[t]),
   );
-  return { ok: true, text: parts.join(' · ') };
+  return { ok: !failed, text: parts.join(' · ') };
 }
 
-/** 임시 보관한 인자 묶음을 인자 평가로 보낸다(T12 연결 후) */
-export async function sendPending(id: string): Promise<boolean> {
+/** 지금 보내는 중인 보관 묶음 id(보관 목록에서 지울 때까지) */
+export const sendingPending = signal<ReadonlySet<string>>(new Set());
+
+/**
+ * 임시 보관한 인자 묶음을 인자 평가로 보내고 보관 목록에서 지운다. 실패하면 알릴 문구, 되면 null.
+ * 이미 보내는 중인 묶음은 다시 보내지 않는다(개체가 둘 생기지 않게)
+ */
+export async function sendPending(id: string): Promise<string | null> {
   const set = settings.value.value.pendingFactors.find((x) => x.id === id);
-  if (!set || !intents.has('factors.addIndividual')) return false;
-  await intents.send('factors.addIndividual', {
-    factors: set.factors.map(toFactorEntryInput),
-    source: 'capture',
-  });
-  await removePending(id);
-  return true;
+  if (!set || sendingPending.value.has(id)) return null;
+  sendingPending.value = new Set([...sendingPending.value, id]);
+  try {
+    await intents.send('factors.addIndividual', {
+      factors: set.factors.map(toFactorEntryInput),
+      source: 'capture',
+    });
+    return (await removePending(id)) && m.live.pendingSentNotRemoved;
+  } catch {
+    return m.live.pendingSendFailed;
+  } finally {
+    sendingPending.value = new Set([...sendingPending.value].filter((x) => x !== id));
+  }
 }
 
-export function removePending(id: string): Promise<void> {
-  return settings.update((s) => ({
-    ...s,
-    pendingFactors: s.pendingFactors.filter((x) => x.id !== id),
-  }));
+/** 보관한 인자 묶음을 지운다. 실패하면 알릴 문구, 되면 null */
+export async function removePending(id: string): Promise<string | null> {
+  try {
+    await settings.update((s) => ({
+      ...s,
+      pendingFactors: s.pendingFactors.filter((x) => x.id !== id),
+    }));
+    return null;
+  } catch {
+    return m.live.pendingRemoveFailed;
+  }
 }

@@ -52,10 +52,13 @@ export async function importFolderFiles(
   }
   const result = await addScreens(deps, fresh, 'folder');
   if (keys.length) {
-    await settings.update((s) => {
-      const next = [...s.seen.filter((k) => !keys.includes(k)), ...keys];
-      return { ...s, seen: next.slice(-SEEN_MAX) };
-    });
+    // 표시를 못 남겨도 사진을 넣은 결과(실패 포함)는 돌려준다
+    await settings
+      .update((s) => {
+        const next = [...s.seen.filter((k) => !keys.includes(k)), ...keys];
+        return { ...s, seen: next.slice(-SEEN_MAX) };
+      })
+      .catch((e) => log.warn('받은 파일 표시를 저장하지 못했습니다', (e as Error).message));
   }
   return { ...result, duplicate };
 }

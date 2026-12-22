@@ -130,9 +130,14 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - **전체 코드 리뷰 후속**(2026-12-15)
   - **INTERNET 권한 제거(중요 I5)**: 매니페스트가 INTERNET을 선언하지 않아도, ML Kit(`text-recognition-korean`)이 끌고 오는 사용 통계 전송(`transport-backend-cct`)의 매니페스트가 INTERNET·ACCESS_NETWORK_STATE를 선언해 병합으로 APK에 들어갔다. → 두 권한을 `tools:node="remove"`로 뺐다. 한국어 인식 모델은 번들(`text-recognition-korean`, play-services 다운로드형 아님)이라 네트워크 없이 동작하고, 통계 전송은 권한이 없어 조용히 실패한다. android.yml에 빌드한 APK를 `aapt2 dump permissions`로 확인해 네트워크 권한이 있으면 실패하는 단계를 넣었다(이 환경은 안드로이드 빌드 불가 — 첫 확인은 총괄 assembleDebug). JS 테스트가 매니페스트의 remove 선언을 지킨다.
   - **CSP**: 앱 화면(`index.html`)·패널(`overlay.html`)에 데스크톱과 같은 CSP(번들 스크립트만, 외부 연결 없음). Capacitor 다리는 문서 시작 스크립트(`addDocumentStartJavaScript`)로 들어와 막히지 않는다(아주 오래된 WebView의 인라인 주입 대체 경로만 막힘 — minSdk 29 기기는 WebView 업데이트로 지원). 빌드한 번들을 Chromium에서 열어 주요 화면·패널에 CSP 위반이 없음을 확인했다.
+    - 2026-12-22(D35): 앱 화면 CSP에 `media-src 'self' blob:`을 더했다. 고른 녹화 영상은 `blob:` 주소의 `<video>`로 읽는데 `default-src 'self'`에 막혀 [녹화 영상]이 0프레임에서 멈췄다(데스크톱 D2와 같은 원인).
   - **overlay.onState 첫 상태(보통 25)**: 안드로이드도 구독하자마자 지금 상태(`overlay.state()`)를 한 번 알린다(데스크톱과 같게) — 폰 준비 화면에서 먼저 띄운 버블을 육성 도우미가 안다. 늦게 온 첫 상태가 먼저 온 변화를 덮지 않는다.
   - **사소**: 캡처 프레임 크기를 recycle 전에 읽고, 캡처 종료 때 해제(VirtualDisplay·ImageReader·MediaProjection)를 캡처 스레드에서 해 처리 중인 프레임과의 경쟁을 없앴다. PR 실행 요약에는 임시 키 인증서 값을 남기지 않는다. 서드파티 액션 SHA 고정은 이 세션이 다른 저장소를 읽을 수 없어 하지 못했다(총괄 몫으로 남김). docs/06 `AndroidBridge.device`·`platform.overlay` 줄 보강.
+
+- **D28 렌더러 종료 처리**(2026-12-22): 패널 WebView의 렌더러가 죽으면 패널만 버리고 버블은 두며, 다음에 펼칠 때 새로 만든다. 앱 화면(Capacitor) WebView는 패널과 렌더러를 함께 쓸 수 있어 둘 중 하나라도 처리하지 않으면 앱이 끝나므로 함께 처리한다: 캡처를 끝내고 화면을 다시 만든다. 뜬 지 10초 안에 죽으면 되풀이를 막으려고 시스템에 맡긴다(`RendererRecovery`).
 
 - **UI/UX 점검 #10 안드로이드 연결**(2026-12-16, T15 #178 후속): 패널의 [다시 시작](라이브 일시 정지 중)은 패널 → 앱 `{ type: 'training-resume' }` → bubble.ts가 intent `training.setPaused({ paused: false })`(T15 추가, 기존 일시 정지 상태를 그대로 씀). 빈 상태의 [앱 열기]는 기존 네이티브 `open-app`(패널 접고 앱 앞으로). 클릭 통과 끄는 법은 켜진 동안 패널 띠("버블을 길게 눌러 끄기")·처음 켤 때 토스트·버블 고리로 이미 안내돼 네이티브 변경 없음(보고서는 꺼진 상태 캡처). 버블이 가리는 정도·드래그·길게 누르기 조작감은 다음 APK 점검표 16번으로 넘겼다. 캡처: `docs/tasks/img/t19-panel-{paused,empty}-{light,dark}.png`(360×640, 네이티브 다리를 흉내 낸 패널 페이지).
 
 - **리팩토링**(2026-12-22, `docs/refactor/2026-12-22-리팩토링.md`): 동작·공개 API 변경 없음. `OverlayController`(창 상태·알림)에서 `BubbleWindow`·`PanelWindow`(뷰와 창 위치), `PanelWeb`(패널 WebView), `OverlayTouch`(끌기), `OverlayScreen`(화면 크기·안전 영역)을 나누고, `ScreenCaptureService`(서비스 수명·투영·알림)에서 `FrameProcessor`(캡처 스레드, 그림 한 장 처리)와 `CaptureScreen`(화면 크기·막대 두께)을 나눴다. 순수 계산 `barHints`·`toSent`는 `GameArea`로 옮기고 테스트를 붙였다. 캡처 알림 만들기는 "알림 단추 동작은 모두 onStartCommand가 처리한다" 테스트가 서비스 파일을 보므로 그대로 뒀다.
+
+- **K5 테두리 연결 부분**(2026-12-22, TRN-12): `platform.overlay.setOutlines(outlines)`. 그리기와 지우기를 함수 하나로 하고(줄 때마다 전체 교체, `[]`면 지우기), 좌표는 T15가 인식 결과를 그대로 넘기게 마지막 캡처 프레임 기준 0~1로 정했다. 네이티브 다리의 `setOutlines?`는 선택이라 그리기(E4)가 병합되기 전에도 `false`만 돌려준다. **계약 변경(추가)**: `PlatformOverlay`.
