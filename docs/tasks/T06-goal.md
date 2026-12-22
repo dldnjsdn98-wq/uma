@@ -162,3 +162,7 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
   - #28: '수집 마신차'를 '실측 마신차'로(평가기 이름 `createMarginsValuator().label` 포함), '수집값 우선'을 '실측값 우선'으로. 목표 칩의 레이스 이름은 #147(레이스 이름 고르기)로 해결.
   - #05(폰 표 열): T00 공용 표 API(#171) 뒤에 반영. 스킬 표는 폰(640px 이하)에서 순위·스킬·가치만 열로 두고, 등급과 발동 구간은 스킬 이름 아래 둘째 줄로 접고(`phone: { under: 'name' }`), 근거 아이콘은 숨긴다(행을 누르면 여는 '왜 이 등급인가'에 같은 근거가 나옴). 390·360에서 가로 넘침 없음.
 
+- (후속) **리팩토링(2026-12-22, `docs/refactor/2026-12-22-리팩토링.md`)**: 동작은 그대로 두고 역할별로 나눴다.
+  - `domain/goal`: `simulateStamina`를 모델 값·구간별 달리기·표본 하나·합산으로, `buildGoalProfile`을 필요 회복·스킬별 값·순위로 나눴다. 대상 해석은 `target.ts`, 등급과 근거는 `grade.ts`. 공개 이름은 같다.
+  - `features/goal`: 화면 틀(`GoalPage`), 본문(`ProfileView`), 스킬 표(`SkillTable`), 대상별 입력칸(`TargetFields`). 불러오기는 공용 `useLoad`.
+  - `features/stamina`: 입력 패널(`InputPanels`)과 결과 패널(`ResultPanel`). 재시도가 코스까지 다시 읽어 `useLoad`와 다르므로 불러오기는 그대로 뒀다.
