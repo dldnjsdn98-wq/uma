@@ -1,7 +1,7 @@
 /** 인자작 덱 탭의 목표 스킬 목록: 필수 상태, 못 얻는 스킬, 추가 후보 */
 import type { RequiredSkillStatus, RequiredState, TargetSkill } from '@uma/domain/deck';
 import type { IconName } from '@uma/schema';
-import { Badge, Button, Chip, HelpIcon, type BadgeTone } from '@uma/ui';
+import { Badge, Button, Chip, Collapsible, HelpIcon, type BadgeTone } from '@uma/ui';
 import { skillName, supportLabel } from './labels.ts';
 import { m } from './messages.ts';
 import type { Design, DesignContext } from './model.ts';
@@ -55,19 +55,28 @@ function RequiredLine({ r, ...line }: LineProps & { r: RequiredSkillStatus }) {
   );
 }
 
+/** 펼친 채로 두는 필수 스킬 수. 더 많으면 접는다 */
+const REQUIRED_OPEN = 5;
+
 /** 필수 스킬마다 상태(DECK-07) */
 export function RequiredSkills({ design, ...line }: ListProps) {
-  if (design.requiredStatus.length === 0) return null;
+  const items = design.requiredStatus;
+  if (items.length === 0) return null;
+  const lines = (
+    <ul class="deck-lines">
+      {items.map((r) => (
+        <RequiredLine key={r.skillId} r={r} {...line} />
+      ))}
+    </ul>
+  );
+  if (items.length > REQUIRED_OPEN)
+    return <Collapsible title={`${m.required.title} ${items.length}`}>{lines}</Collapsible>;
   return (
     <section class="deck-section" aria-labelledby="deck-required">
       <h3 id="deck-required" class="deck-h">
         {m.required.title}
       </h3>
-      <ul class="deck-lines">
-        {design.requiredStatus.map((r) => (
-          <RequiredLine key={r.skillId} r={r} {...line} />
-        ))}
-      </ul>
+      {lines}
     </section>
   );
 }

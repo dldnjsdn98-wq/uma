@@ -86,6 +86,14 @@ describe('인자작 덱 탭', () => {
     expect(screen.getByText('0/1')).toBeTruthy();
   });
 
+  it('필수 스킬이 많으면 접어 둔다', async () => {
+    const required = ['1', '2', '3', '4', '8', '9'];
+    await deckState.set({ ...DEFAULT_DECK_STATE, required });
+    render(<Page tab="factor" />);
+    expect(screen.queryByRole('region', { name: '필수 스킬' })).toBeNull();
+    expect(button('필수 스킬 6').getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('덱 카드를 누르면 상세가 열리고, 고정하면 그 칸에 저장하고 표시한다', async () => {
     render(<Page tab="factor" />);
     await click(button(/서포트30001/));
