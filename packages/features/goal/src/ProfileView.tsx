@@ -20,11 +20,11 @@ import {
   Tooltip,
 } from '@uma/ui';
 import { editGoal, saveFailed } from './actions.ts';
+import { RailLegend } from './RailLegend.tsx';
 import { BalanceEditor } from './BalanceEditor.tsx';
 import type { BaseData } from './data.ts';
 import { m } from './messages.ts';
 import { setBalanceRule, setSkillMark, setSkillWeight } from './model.ts';
-import { RailLegend } from './RailLegend.tsx';
 import { SkillTable } from './SkillTable.tsx';
 import {
   courseRail,
