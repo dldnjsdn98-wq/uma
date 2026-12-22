@@ -99,6 +99,7 @@ export const m = {
   reward: {
     rankBased: '랭크 기준',
     unknown: '보상 미확인',
+    noRest: '티켓, 조각 없음',
     between: '이 픽업 전 수입',
     daily: '매일 수입',
   },
