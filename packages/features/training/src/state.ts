@@ -26,7 +26,6 @@ import {
 import { appSettings } from '@uma/feature-shell/selectors';
 import {
   compactLog,
-  EMPTY_DECK,
   entryFromRecognition,
   isNewRun,
   NEW_RUN_FRAMES,
@@ -69,18 +68,10 @@ import {
   titleLookup,
   type ExtraOwners,
 } from './data.ts';
-import {
-  deckSlotViews,
-  gimmickCards,
-  gimmickScreenOf,
-  type GimmickCard,
-  matchDiag,
-  overlaySnapshot,
-  summarize,
-  type DeckSlotView,
-  type OverlaySnapshot,
-} from './model.ts';
+import { deckSlotViews, type DeckSlotView } from './deck-view.ts';
+import { gimmickCards, gimmickScreenOf, matchDiag, summarize, type GimmickCard } from './model.ts';
 import { listenOverlayActions } from './overlay-actions.ts';
+import { overlaySnapshot, type OverlaySnapshot } from './overlay-model.ts';
 import {
   myEventsStore,
   sessionsStore,
@@ -90,13 +81,12 @@ import {
 
 const log = createLogger('training');
 
-export const settings = persisted(settingsStore);
+const settings = persisted(settingsStore);
 
 // ── 세션 기록 ───────────────────────────────────────────────────────────────
 
 /** 저장된 세션 목록(요약 표시용, 최신순) */
 export const records = signal<TrainingSessionRecord[]>([]);
-export const recordsLoaded = signal(false);
 /** 지금 보는 세션 */
 export const activeId = signal<string | null>(null);
 export const activeLog = signal<TrainingEntry[]>([]);
@@ -212,7 +202,6 @@ export async function loadRecords(): Promise<void> {
   } catch (e) {
     log.warn('기록 읽기 실패', e instanceof Error ? e.name : 'error');
   }
-  recordsLoaded.value = true;
 }
 
 /** 앱 시작 때 한 번: 기록 목록·지난번 세션 복원, 덱이 바뀌면 이벤트 대조표 */
@@ -415,7 +404,6 @@ export const linkParents = (links: readonly (string | null)[]) =>
 export const setAcquired = (skillId: string, acquired: boolean | null) =>
   append({ kind: 'set-acquired', skillId, acquired });
 export const rejectEntry = (key: string) => append({ kind: 'reject', target: key });
-export const restoreEntry = (key: string) => append({ kind: 'restore', target: key });
 export const setHint = (skillId: string, hintLv: number) =>
   append({ kind: 'set-hint', skillId, hintLv });
 export const markEvent = (eventId: string, seen: boolean) =>
@@ -481,7 +469,7 @@ export const ended = signal<'ended' | 'error' | null>(null);
 export const screenKind = signal<ScreenKind | null>(null);
 export const frames = signal(0);
 /** 마지막 프레임 판정 요약(개발용 진단, 숫자·이름만) */
-export const lastFrame = signal<FrameDiag | null>(null);
+const lastFrame = signal<FrameDiag | null>(null);
 const debugLog = (line: string) => console.info(line);
 /** 설정 '개발 중 기능'이면 판정 진단(후보별 탐침)을 켜고 진단 줄을 보인다(가져오기와 같은 형식) */
 const diagOn = computed(() => appSettings.value.showPreview);
@@ -668,7 +656,7 @@ export const gimmickNow = computed<GimmickCard[]>(() => {
   });
 });
 
-export const snapshot = computed<OverlaySnapshot>(() =>
+const snapshot = computed<OverlaySnapshot>(() =>
   overlaySnapshot({
     state: activeId.value ? state.value : null,
     live: live.value ? (paused.value ? 'paused' : 'on') : 'off',
@@ -720,5 +708,3 @@ export async function setClickThrough(on: boolean): Promise<void> {
   await settings.update((s) => ({ ...s, clickThrough: on })).catch(() => undefined);
   await getPlatform().overlay?.setClickThrough(on);
 }
-
-export { EMPTY_DECK };

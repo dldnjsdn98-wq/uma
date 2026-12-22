@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
-import type { DeckSlotView } from './model.ts';
+import type { DeckSlotView } from './deck-view.ts';
 
 const setAcquired = vi.fn();
 const linkParent = vi.fn();

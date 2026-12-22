@@ -48,7 +48,7 @@ export const sessionsStore = defineStore<TrainingSessionRecord>({
   schema: sessionSchema as unknown as z.ZodType<TrainingSessionRecord>,
 });
 
-export const settingsSchema = z.object({
+const settingsSchema = z.object({
   activeId: z.string().nullable(),
   clickThrough: z.boolean(),
 });

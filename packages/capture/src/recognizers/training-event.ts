@@ -1,0 +1,240 @@
+/** 이벤트 화면 인식(TRN-04): 제목, 선택지, 선택 뒤 결과 대화창의 힌트 문구(TRN-03) */
+import type { RecognitionEvent } from '@uma/schema/capture';
+import {
+  binarizeForOcr,
+  findLightBands,
+  majorityVote,
+  regionSignature,
+  signatureDiff,
+  signatureMaxDiff,
+  type Rect,
+} from '@uma/vision';
+import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
+import { cleanOcrText } from './factor.ts';
+import {
+  AGREE,
+  CHANGED,
+  MAX_TEXT_READS,
+  NEW_TEXT,
+  readRegion,
+  region,
+  voteKey,
+} from './training-region.ts';
+
+/** 힌트 결과 문구: "「X」의 힌트 Lv이 N 올랐다", "힌트 Lv UP: X +N"(선택지의 '힌트' 낱말만으로는 고르지 않는다) */
+const HINT_RESULT = /힌트\s*(?:L\s*[vV]|레벨)|힌트.*올랐/;
+
+/** 선택지 칸 두 개로 단추 간격(step)과 탐색 창을 정한다(게임 영역 안으로 자름) */
+function choiceGeometry(frame: AnalyzedFrame) {
+  const c0 = region(frame, 'choice0');
+  const c1 = region(frame, 'choice1');
+  if (!c0 || !c1 || c1.y <= c0.y) return null;
+  const a = frame.info.area;
+  const step = c1.y - c0.y;
+  const clampY = (y: number) => Math.max(a.y, Math.min(a.y + a.height, y));
+  return { c0, c1, step, a, clampY };
+}
+
+/**
+ * 선택지 단추 찾기: 칸 위아래로 넉넉한 창(첫 칸 − 2.5간격 ~ 둘째 칸 + 3간격)에서 밝은 가로 띠를 찾고,
+ * 단추 높이(칸 높이의 0.6~2.2배)인 띠만 단추로 본다(대화창처럼 큰 띠는 뺀다). 가로는 칸 범위(아이콘 제외).
+ */
+async function findChoices(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+): Promise<{ bands: Rect[]; window: Rect | null }> {
+  const g = choiceGeometry(frame);
+  if (!g) return { bands: [], window: null };
+  const top = g.clampY(g.c0.y - 2.5 * g.step);
+  const bottom = g.clampY(g.c1.y + g.c1.height + 3 * g.step);
+  const window: Rect = {
+    x: g.a.x + g.a.width * 0.03,
+    y: top,
+    width: g.a.width * 0.94,
+    height: Math.max(1, bottom - top),
+  };
+  const maxWidth = 400;
+  const img = await ctx.analyzer.crop(frame.info.id, window, maxWidth);
+  const k = img.width / window.width;
+  const slotH = g.c0.height * k;
+  const bands = findLightBands(img, { minHeight: Math.max(3, Math.round(slotH * 0.6)) }).filter(
+    (b) => b.height <= slotH * 2.2,
+  );
+  return {
+    window,
+    // 가로는 보정된 칸 범위(왼쪽 아이콘 제외)를 그대로 쓰고, 세로만 찾은 띠로 바꾼다
+    bands: bands.slice(0, 5).map((b) => ({
+      x: g.c0.x,
+      y: window.y + b.y / k,
+      width: g.c0.width,
+      height: b.height / k,
+    })),
+  };
+}
+
+/** 대화창(선택 결과·힌트 문구) 자리: 둘째 칸 아래 0.8간격부터 3.2간격 */
+function dialogRect(frame: AnalyzedFrame): Rect | null {
+  const g = choiceGeometry(frame);
+  if (!g) return null;
+  const top = g.clampY(g.c1.y + 0.8 * g.step);
+  const bottom = g.clampY(g.c1.y + 4 * g.step);
+  if (bottom - top < g.step) return null;
+  return { x: g.a.x + g.a.width * 0.05, y: top, width: g.a.width * 0.9, height: bottom - top };
+}
+
+/** 이벤트 하나(같은 key)를 읽는 동안 모은 것 */
+interface EventReads {
+  titleSig: Uint8Array | null;
+  titles: string[];
+  tries: number;
+  choices: string[];
+  choiceReads: number;
+  dialogSig: Uint8Array | null;
+  hintReads: number;
+  hintSeen: Set<string>;
+}
+
+const newReads = (): EventReads => ({
+  titleSig: null,
+  titles: [],
+  tries: 0,
+  choices: [],
+  choiceReads: 0,
+  dialogSig: null,
+  hintReads: 0,
+  hintSeen: new Set(),
+});
+
+/**
+ * 선택지 글자. 단추를 색(밝은 가로 띠)으로 찾는다: 기기 화면비에 따라 단추 높이가 달라 고정 칸이 빗나갔다
+ * (태블릿 choices=0). 띠가 없으면 고정 칸
+ */
+async function readChoices(frame: AnalyzedFrame, ctx: RecognizerContext, key: string) {
+  const found = await findChoices(frame, ctx);
+  const slots = found.bands.length ? found.bands : fixedChoices(frame);
+  const read: string[] = [];
+  for (const b of slots) {
+    const r = await readRegion(frame, ctx, b);
+    if (r.text && r.text.length >= 2 && !/힌트/.test(r.text)) read.push(r.text);
+  }
+  ctx.debug?.(
+    `UmaCapture choices key=${key} bands=${found.bands.length} read=${read.length} window=${found.window ? 1 : 0}`,
+  );
+  return read;
+}
+
+/** 프로필의 고정 선택지 칸(처음부터 이어진 것만) */
+function fixedChoices(frame: AnalyzedFrame): Rect[] {
+  const out: Rect[] = [];
+  for (let i = 0; i < 5; i++) {
+    const r = region(frame, `choice${i}`);
+    if (!r) break;
+    out.push(r);
+  }
+  return out;
+}
+
+/**
+ * 힌트 문구: 선택 뒤 결과 화면(같은 이벤트 화면)의 대화창에 "힌트 Lv UP: 이름 +n"이 나온다.
+ * 선택지가 있었던 이벤트도(실기기: '성장의 힌트' 선택지 1개 → 결과 「X」의 힌트 Lv이 4 올랐다를 놓침) 결과 창을 본다.
+ * 대화창이 바뀐 때만 읽고, 같은 문구는 한 번만 낸다
+ */
+async function readDialogHints(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  reads: EventReads,
+  key: string,
+): Promise<RecognitionEvent[]> {
+  const dr = dialogRect(frame);
+  if (!dr || !ctx.ocr) return [];
+  const img = await ctx.analyzer.crop(frame.info.id, dr, 4096);
+  const sig = regionSignature(img);
+  if (reads.dialogSig && signatureMaxDiff(sig, reads.dialogSig) <= CHANGED) return [];
+  reads.dialogSig = sig;
+  reads.hintReads++;
+  const res = await ctx.ocr.recognize(binarizeForOcr(img), { psm: 6, signal: ctx.signal });
+  const out: RecognitionEvent[] = [];
+  for (const line of res.lines) {
+    const text = cleanOcrText(line.text);
+    const k = voteKey(text);
+    if (!HINT_RESULT.test(text) || reads.hintSeen.has(k)) continue;
+    reads.hintSeen.add(k);
+    const hint: RecognitionEvent = {
+      type: 'training-hint',
+      at: frame.at,
+      key: `${key}:${reads.hintSeen.size}`,
+      text,
+      raw: [text],
+      votes: { text: 1, total: 1 },
+    };
+    out.push(hint);
+    ctx.debug?.(`UmaCapture hint key=${hint.key} text_len=${text.length} votes=1/1 from=event`);
+  }
+  return out;
+}
+
+/** 이벤트 화면(TRN-04): 제목(다수결)과 선택지 원문 */
+export function trainingEventRecognizer(): ScreenRecognizer {
+  let segment = 0;
+  let reads = newReads();
+  let last = '';
+  const reset = () => {
+    segment++;
+    reads = newReads();
+  };
+  const vote = () => majorityVote(reads.titles, voteKey);
+  return {
+    id: 'training:event',
+    kinds: ['training-event'],
+    async recognize(frame, ctx) {
+      if (frame.kindChanged) reset();
+      const tr = region(frame, 'title');
+      if (!tr) return [];
+      const v0 = vote();
+      const done = v0.votes >= AGREE && !v0.conflict;
+      if (!done && reads.tries < MAX_TEXT_READS) {
+        const r = await readRegion(frame, ctx, tr, { white: true });
+        if (reads.titleSig && signatureDiff(r.sig, reads.titleSig) > NEW_TEXT) reset();
+        reads.titleSig ??= r.sig;
+        reads.tries++;
+        if (r.text) reads.titles.push(r.text);
+      } else {
+        // 다 읽은 뒤에도 제목 영역이 크게 바뀌면 다음 이벤트
+        const img = await ctx.analyzer.crop(frame.info.id, tr, 4096);
+        if (reads.titleSig && signatureDiff(regionSignature(img), reads.titleSig) > NEW_TEXT) {
+          reset();
+          return this.recognize(frame, ctx);
+        }
+      }
+      const key = `e${segment}`;
+      // 들어온 다음 프레임부터(등장 효과가 끝난 뒤). 선택지는 두 번까지
+      if (!frame.kindChanged && reads.choiceReads < 2) {
+        const read = await readChoices(frame, ctx, key);
+        reads.choiceReads++;
+        if (read.length >= reads.choices.length) reads.choices = read;
+      }
+      const hints =
+        !frame.kindChanged && reads.hintReads < MAX_TEXT_READS
+          ? await readDialogHints(frame, ctx, reads, key)
+          : [];
+      const v = vote();
+      const { choices } = reads;
+      const e: RecognitionEvent = {
+        type: 'training-event',
+        at: frame.at,
+        key,
+        title: v.value,
+        titleRaw: v.tally.map((t) => t.value),
+        choices,
+        votes: { title: v.votes, total: v.total },
+      };
+      const sig = JSON.stringify({ ...e, at: 0 });
+      if (sig === last || (!v.value && !choices.length)) return hints;
+      last = sig;
+      ctx.debug?.(
+        `UmaCapture event key=${key} title_len=${v.value?.length ?? 0} votes=${v.votes}/${v.total} choices=${choices.length}`,
+      );
+      return [e, ...hints];
+    },
+  };
+}

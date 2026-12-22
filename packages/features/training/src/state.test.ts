@@ -15,7 +15,6 @@ vi.mock('./data.ts', async () => {
     catalog: signal(null),
     skills: signal(null),
     skillNames: signal([]),
-    dataError: signal(false),
     deckEvents: signal(null),
     scenarios: signal([]),
     loadBase: async () => {},

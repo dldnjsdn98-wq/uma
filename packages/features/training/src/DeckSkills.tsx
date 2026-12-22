@@ -5,7 +5,7 @@ import { Badge, Button, Checkbox, Dialog, EmptyState, HelpIcon, ImageCard, Selec
 import { useState } from 'preact/hooks';
 import { names } from './data.ts';
 import { m } from './messages.ts';
-import type { DeckSlotView } from './model.ts';
+import type { DeckSlotView } from './deck-view.ts';
 import { deckSlots, linkParent, setAcquired } from './state.ts';
 
 const slotName = (x: DeckSlotView): string => {

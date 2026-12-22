@@ -1,32 +1,19 @@
 /**
- * 화면용 순수 계산: 선택지 요약 문장, 오버레이 내용(직렬화 가능한 값), 기록 요약, 목표 등급.
- * DOM·저장소 없음(단위 테스트 대상). 오버레이 창과 안드로이드 버블(T19)이 같은 OverlaySnapshot을 그린다.
+ * 화면용 순수 계산: 선택지 요약 문장, 이름·숫자 표시, 목표 등급, 기록 요약, 기믹 카드, 진단 줄.
+ * DOM·저장소 없음(단위 테스트 대상). 덱 칸은 `deck-view.ts`, 오버레이 내용은 `overlay-model.ts`
  */
 import {
+  latestTurn,
   matchEventTitle,
   parseHintText,
   parseTrainingDate,
-  type TrainingEntryBody,
-  hintRows,
-  latestTurn,
-  remainingEvents,
-  summarizeChoice,
   type ChoiceSummary,
   type EventIndex,
   type EventOwner,
   type Range,
   type SkillDictionary,
+  type TrainingEntryBody,
   type TrainingState,
-  parentSkillFactors,
-  parentSkillRows,
-  supportSkillRows,
-  traineeSkillRows,
-  type CardSkills,
-  type DeckSkillRow,
-  type DeckSlotRef,
-  type FactorLike,
-  type SupportSkills,
-  type MyEventIndex,
 } from '@uma/domain/training';
 import { kstDate } from '@uma/core';
 import { activeGimmicks, timingLabel, type MergedGimmick } from '@uma/domain/guides';
@@ -46,7 +33,7 @@ const STAT_LABEL: Record<string, string> = {
 };
 
 const signed = (v: number) => (v > 0 ? `+${v}` : String(v));
-export const rangeText = (r: Range): string =>
+const rangeText = (r: Range): string =>
   r.min === r.max ? signed(r.min) : `${signed(r.min)}~${signed(r.max)}`;
 
 /** 선택지 결과 → 짧은 문장 목록("스피드 +10", "체력 -20~-5", "힌트 외장 탱크 Lv1") */
@@ -92,177 +79,6 @@ export function ownerLabel(owner: EventOwner, names: OwnerLabelSource | null): s
   if (owner.kind === 'common') return m.events.common;
   if (owner.kind === 'chara') return names?.card(owner.id) ?? m.events.chara;
   return names?.support(owner.id) ?? m.unknownCard;
-}
-
-/** 오버레이에 보내는 값(직렬화 가능). 버전이 바뀌면 v를 올린다 */
-export interface OverlaySnapshot {
-  v: 1;
-  live: 'off' | 'on' | 'paused';
-  turn: {
-    label: string | null;
-    stats: (number | null)[];
-    skillPt: number | null;
-    mood: string | null;
-    energy: number | null;
-    turnsLeft: number | null;
-  } | null;
-  /** 지금 이벤트 화면이 떠 있으면 선택지 결과 */
-  event: {
-    title: string;
-    /** 내 이벤트 기록(TRN-10)으로 맞춘 이벤트 */
-    mine?: boolean;
-    choices: { label: string; effects: string[]; important: boolean }[];
-  } | null;
-  /** 최근에 오른 힌트(최대 6) */
-  hints: { name: string; lv: number; important: boolean; uncertain: boolean }[];
-  /** 서포트 카드별 남은 이벤트 */
-  remaining: { label: string; remaining: number; total: number; important: number }[];
-  attribution: string | null;
-  /** 개발용 진단 한 줄(설정 '개발 중 기능'일 때만, 숫자·이름만). 없으면 생략 */
-  diag?: string | null;
-  /** 덱 칸(TRN-09): 육성마·서포트·부모. 누르면 그 칸의 스킬(보기만, 체크는 앱 창에서). 빈 칸은 뺀다 */
-  deck?: OverlayDeckSlot[];
-  /** 지금 기믹 시점인 공략 카드(TRN-08). 시점이 아니면 생략 */
-  gimmicks?: GimmickCard[];
-  /** 이벤트 화면인데 데이터·내 기록 어디에도 없는 이벤트(TRN-10 [이 이벤트 저장] 대상). 없으면 생략 */
-  unknownEvent?: { title: string };
-}
-
-export interface OverlayDeckSlot {
-  kind: 'trainee' | 'support' | 'parent';
-  label: string;
-  /** null = 부모 인자 정보 없음(연결 안 함) */
-  skills: { name: string; lv: number; acquired: boolean; important: boolean }[] | null;
-}
-
-export interface SnapshotInput {
-  state: TrainingState | null;
-  live: OverlaySnapshot['live'];
-  eventOnScreen: boolean;
-  events: EventIndex | null;
-  skills: SkillDictionary | null;
-  profile: GoalProfile | null;
-  names: OwnerLabelSource | null;
-  attribution: string | null;
-  diag?: string | null;
-  deck?: readonly DeckSlotView[] | null;
-  gimmicks?: readonly GimmickCard[] | null;
-  myEvents?: MyEventIndex | null;
-}
-
-export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
-  const s = i.state;
-  const t = s ? latestTurn(s) : null;
-  let event: OverlaySnapshot['event'] = null;
-  if (s && i.eventOnScreen && s.current?.eventId && i.events) {
-    const ev = i.events.byId(s.current.eventId);
-    if (ev)
-      event = {
-        title: ev.event.nameKo,
-        choices: ev.event.choices.map((c) => {
-          const sum = summarizeChoice(c);
-          return {
-            label: c.label ?? m.helper.choice(c.index),
-            effects: describeChoice(sum),
-            important: sum.hints.some((h) => isImportant(gradeOf(i.profile, h.skillId))),
-          };
-        }),
-      };
-  }
-  // 내 기록으로 맞춘 이벤트(TRN-10): 저장한 선택지와 결과 문구
-  const my = s?.current?.myEventId && i.myEvents ? i.myEvents.byId(s.current.myEventId) : undefined;
-  if (s && i.eventOnScreen && !event && my)
-    event = {
-      title: my.title,
-      mine: true,
-      choices: my.choices.map((c, k) => ({
-        label: c.label || m.helper.choice(k),
-        effects: c.result ? [c.result] : [],
-        important: false,
-      })),
-    };
-  // 데이터에도 내 기록에도 없는 이벤트: 제목만(저장은 앱 창에서, 버블은 단추를 연결한 뒤)
-  const unknownEvent =
-    s && i.eventOnScreen && !event && s.current && !s.current.eventId && s.current.title
-      ? { title: s.current.title }
-      : null;
-  const hints = s
-    ? hintRows(s, i.skills)
-        .map((h) => ({
-          name: h.name,
-          lv: h.hintLv,
-          important: isImportant(gradeOf(i.profile, h.skillId)),
-          uncertain: h.uncertain,
-          order: s.hints[h.skillId]?.sources.length ?? 0,
-        }))
-        .sort((a, b) => Number(b.important) - Number(a.important) || b.lv - a.lv)
-        .slice(0, 6)
-        .map(({ order: _order, ...h }) => h)
-    : [];
-  const remaining =
-    s && i.events
-      ? remainingEvents(s, i.events)
-          .filter((o) => o.owner.kind === 'support')
-          .map((o) => ({
-            label: ownerLabel(o.owner, i.names),
-            remaining: o.remaining,
-            total: o.total,
-            important: o.remainingHintSkills.filter((id) => isImportant(gradeOf(i.profile, id)))
-              .length,
-          }))
-      : [];
-  return {
-    v: 1,
-    live: i.live,
-    turn: t
-      ? {
-          label: turnLabel(t.turn),
-          stats: t.stats,
-          skillPt: t.skillPt,
-          mood: t.mood ? (m.mood[t.mood] ?? null) : null,
-          energy: t.energy,
-          turnsLeft: t.turnsLeft,
-        }
-      : null,
-    event,
-    hints,
-    remaining,
-    attribution: i.attribution,
-    ...(i.diag ? { diag: i.diag } : {}),
-    ...(i.deck ? { deck: overlayDeck(i.deck, i.names) } : {}),
-    ...(i.gimmicks?.length ? { gimmicks: [...i.gimmicks] } : {}),
-    ...(unknownEvent ? { unknownEvent } : {}),
-  };
-}
-
-/** 덱 칸 → 오버레이 값(빈 칸 제외, 이름은 짧은 이름) */
-export function overlayDeck(
-  slots: readonly DeckSlotView[],
-  names: OwnerLabelSource | null,
-): OverlayDeckSlot[] {
-  return slots
-    .filter((x) => x.id)
-    .map((x) => ({
-      kind: x.ref.kind,
-      label:
-        (x.ref.kind === 'support' ? names?.support(x.id!) : names?.card(x.id!)) ?? m.unknownCard,
-      skills:
-        x.rows?.map((r) => ({
-          name: r.name,
-          lv: r.hintLv,
-          acquired: r.acquired,
-          important: r.important,
-        })) ?? null,
-    }));
-}
-
-/** 오버레이가 받은 값 검사(다른 버전·깨진 값은 버린다) */
-export function isOverlaySnapshot(v: unknown): v is OverlaySnapshot {
-  if (!v || typeof v !== 'object') return false;
-  const o = v as Partial<OverlaySnapshot>;
-  return (
-    o.v === 1 && Array.isArray(o.hints) && Array.isArray(o.remaining) && typeof o.live === 'string'
-  );
 }
 
 /** 기록 목록용 요약 */
@@ -320,87 +136,6 @@ export function matchDiag(
   }
 }
 
-// ── 덱 카드·인자별 스킬(TRN-09) ─────────────────────────────────────────────
-
-export interface DeckSkillView extends DeckSkillRow {
-  name: string;
-  grade: SkillGrade | null;
-  important: boolean;
-}
-
-export interface DeckSlotView {
-  ref: DeckSlotRef;
-  /** 카드 id(빈 칸 null) */
-  id: string | null;
-  /** 스킬 목록. 부모가 연결되지 않았으면 null("인자 정보 없음") */
-  rows: DeckSkillView[] | null;
-  /** 부모 칸에 연결한 인자 개체 id */
-  linked: string | null;
-}
-
-export interface DeckSlotInput {
-  state: TrainingState;
-  card: (id: string) => CardSkills | undefined;
-  support: (id: string) => SupportSkills | undefined;
-  /** 연결한 인자 개체의 인자 목록(없으면 undefined) */
-  individual: (id: string) => readonly FactorLike[] | undefined;
-  skills: SkillDictionary | null;
-  profile: GoalProfile | null;
-}
-
-/**
- * 덱 줄의 칸 9개(육성마 1·서포트 6·부모 2)와 칸마다의 스킬(이름·힌트 Lv·획득·목표 등급).
- * 필요한 등급 스킬(필수·핵심)을 먼저, 그다음 원래 순서
- */
-export function deckSlotViews(i: DeckSlotInput): DeckSlotView[] {
-  const s = i.state;
-  const view = (rows: DeckSkillRow[]): DeckSkillView[] =>
-    rows
-      .map((r) => {
-        const grade = gradeOf(i.profile, r.skillId);
-        return {
-          ...r,
-          name: i.skills?.byId(r.skillId)?.name ?? r.skillId,
-          grade,
-          important: isImportant(grade),
-        };
-      })
-      .sort((a, b) => Number(b.important) - Number(a.important));
-  const out: DeckSlotView[] = [];
-  const t = s.deck.trainee;
-  const card = t ? i.card(t) : undefined;
-  out.push({
-    ref: { kind: 'trainee' },
-    id: t,
-    rows: card ? view(traineeSkillRows(s, card)) : [],
-    linked: null,
-  });
-  s.deck.supports.forEach((id, index) => {
-    const sup = id ? i.support(id) : undefined;
-    out.push({
-      ref: { kind: 'support', index },
-      id: id ?? null,
-      rows: sup ? view(supportSkillRows(s, sup)) : [],
-      linked: null,
-    });
-  });
-  ([0, 1] as const).forEach((index) => {
-    // 연결한 개체가 지워졌으면 연결 없음으로 본다(다시 고를 수 있게)
-    const factors = s.parentLinks[index] ? i.individual(s.parentLinks[index]!) : undefined;
-    const linked = factors ? s.parentLinks[index]! : null;
-    out.push({
-      ref: { kind: 'parent', index },
-      id: s.deck.parents[index] ?? null,
-      rows:
-        factors && i.skills
-          ? view(parentSkillRows(s, parentSkillFactors(factors, i.skills)))
-          : null,
-      linked,
-    });
-  });
-  return out;
-}
-
 // ── 기믹 시점 공략(TRN-08) ──────────────────────────────────────────────────
 
 export interface GimmickCard {
@@ -420,7 +155,7 @@ export interface GimmickCard {
  * 화면 종류(캡처 판별) → 기믹 화면 슬러그(`timing.screen`). 화면 기준 기믹은 이 화면이 떠 있을 때만 나온다.
  * 무인도 건설 계획 등은 실기기 fixture로 화면 판별을 넣은 뒤 여기에 한 줄씩 더한다(TRN-08 화면 기준)
  */
-export const GIMMICK_SCREENS: Readonly<Record<string, string>> = {};
+const GIMMICK_SCREENS: Readonly<Record<string, string>> = {};
 
 export const gimmickScreenOf = (kind: string | null): string | null =>
   (kind && GIMMICK_SCREENS[kind]) ?? null;

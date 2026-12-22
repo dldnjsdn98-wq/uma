@@ -4,14 +4,17 @@
 
 ## 구조
 
-| 파일                                 | 내용                                                                                                          |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `state.ts`                           | 세션 기록(log) 시그널, 화면 인식 파이프라인(`registerTrainingRecognizers`), 사용자 수정, 오버레이 내용 보내기 |
-| `data.ts`                            | 도감·스킬 사전·덱 이벤트 대조표(`client.trainingEvents`만 사용, 출처 표기 포함)                               |
-| `model.ts`                           | 순수 계산: 선택지 문장, `OverlaySnapshot`(오버레이·안드로이드 버블 공용), 기록 요약·같은 덱                   |
-| `store.ts`                           | `training.sessions`(keyed: log + summary), `training.settings`(지금 세션·클릭 통과)                           |
-| `TrainingPage.tsx`, `DeckDialog.tsx` | 화면: 진행(스탯 그래프·타임라인·목표 비중)·힌트·남은 이벤트·이벤트 선택지·기록                                |
-| `Overlay.tsx`, `overlay-entry.tsx`   | 오버레이 창(`@uma/feature-training/overlay`, 데스크톱 `overlay.html`이 mount)                                 |
+| 파일                                                                                                  | 내용                                                                                                                     |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `state.ts`                                                                                            | 세션 기록(log) 시그널, 화면 인식 파이프라인(`registerTrainingRecognizers`), 사용자 수정, 오버레이 내용 보내기            |
+| `data.ts`                                                                                             | 도감·스킬 사전·덱 이벤트 대조표(`client.trainingEvents`만 사용, 출처 표기 포함)                                          |
+| `model.ts`                                                                                            | 순수 계산: 선택지 문장, 이름·숫자 표시, 기록 요약·같은 덱, 기믹 카드, 진단 줄                                            |
+| `deck-view.ts`, `overlay-model.ts`                                                                    | 순수 계산: 덱 칸 9개와 칸마다의 스킬, `OverlaySnapshot`(오버레이·안드로이드 버블 공용)                                   |
+| `store.ts`                                                                                            | `training.sessions`(keyed: log + summary), `training.settings`(지금 세션·클릭 통과), `training.myEvents`(내 이벤트)      |
+| `TrainingPage.tsx`                                                                                    | 화면 틀: 연결·탭 전환·대화상자. 위쪽은 `LiveBar.tsx`·`SessionHeader.tsx`(`DeckSkills.tsx`), 창 고르기 `SourcePicker.tsx` |
+| `ProgressTab.tsx`, `HintsTab.tsx`, `EventsTab.tsx`, `HelperTab.tsx`, `RecordsTab.tsx`, `MyEvents.tsx` | 탭: 진행(그래프·타임라인·목표 비중)·힌트·남은 이벤트·이벤트 선택지·기록·내 이벤트                                        |
+| `Review.tsx`, `DeckDialog.tsx`, `MyEventDialog.tsx`                                                   | 확인 필요 목록과 이벤트·스킬 고르기, 덱 고치기(`sources.ts`로 불러오기), 내 이벤트 저장                                  |
+| `Overlay.tsx`, `overlay-entry.tsx`                                                                    | 오버레이 창(`@uma/feature-training/overlay`, 데스크톱 `overlay.html`이 mount)                                            |
 
 - 상태는 언제나 `replay(log, 대조표)`(이벤트 소싱, `@uma/domain/training`). 인식이 틀리면 기록에 `reject`·`assign-*`·`set-*`를 더해 고친다.
 - 보내는 intent: `skillBudget.importCandidates({ hints, points, mode: 'merge', open })`(T13, 육성 중 [추천 받기]는 open:false + `budgetPlan` 표시), `factors.addIndividual({ factors, source: 'training' })`(T12). 처리기가 없으면 버튼을 숨긴다.

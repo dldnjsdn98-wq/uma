@@ -1073,9 +1073,6 @@ importers:
       '@uma/ui':
         specifier: workspace:*
         version: link:../../ui
-      '@uma/vision':
-        specifier: workspace:*
-        version: link:../../vision
       '@uma/workers':
         specifier: workspace:*
         version: link:../../workers
