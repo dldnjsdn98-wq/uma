@@ -57,6 +57,11 @@ title('단위 테스트');
   print(`사라진 테스트 ${lost.length}개`);
   for (const t of lost) print(`- ${t.name}`);
   for (const t of b) if (t.status === 'failed') print(`실패: ${t.name}`);
+  // 통과하던 테스트가 건너뛰기로 바뀐 것도 잡는다
+  const passed = new Set(a.filter((t) => t.status === 'passed').map((t) => t.name));
+  for (const t of b)
+    if (t.status !== 'passed' && t.status !== 'failed' && passed.has(t.name))
+      print(`통과 → ${t.status}: ${t.name}`);
 }
 
 title('e2e');

@@ -41,6 +41,8 @@ const ROUTES = [
   'settings',
   'ui-gallery', // '개발 중 기능'을 켜야 열린다
 ];
+/** 날짜가 바뀌어도 같은 화면이 나오게 고정한다 */
+const NOW = new Date('2026-12-22T03:00:00Z');
 const OWNED = {
   kind: 'owned-from-screenshots',
   cards: ['100101', '100201', '100301', '100501', '101301', '100601', '100701', '100801'],
@@ -168,7 +170,7 @@ async function web() {
         ...options,
       });
       const page = await context.newPage();
-      await page.clock.setFixedTime(new Date('2026-12-22T03:00:00Z')); // 날짜가 바뀌어도 같은 화면
+      await page.clock.setFixedTime(NOW);
       watch(page);
       await page.goto('./');
       return page;
@@ -216,6 +218,7 @@ async function desktop() {
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].setContentSize(1280, 1000),
     );
+    await page.clock.setFixedTime(NOW); // sweep이 화면마다 새로고침하므로 첫 화면부터 적용된다
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await sweep(page, 'empty', false);
     await seed(page, async (press) => {
