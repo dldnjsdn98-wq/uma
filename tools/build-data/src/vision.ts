@@ -16,7 +16,7 @@ import { OrbTemplateIndex as OrbTemplateIndexSchema } from '@uma/schema/data';
 import { ASSETS_ROOT, GENERATED } from './paths';
 import { readJson, sha256, stringify, writeFile } from './util';
 
-export const ORB_PARAMS = {
+const ORB_PARAMS = {
   nfeatures: 650,
   edgeThreshold: 15,
   fastThreshold: 10,
