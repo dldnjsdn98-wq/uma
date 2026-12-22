@@ -284,6 +284,28 @@ describe('인자 비교 탭', () => {
     expect((screen.getByLabelText('스킬1 필수') as HTMLInputElement).disabled).toBe(true);
     expect((screen.getByLabelText('스킬2 북마크') as HTMLInputElement).disabled).toBe(true);
   });
+  it('충돌 이유는 표 위에 한 번씩, 지금 보이는 줄에 있는 것만 적는다(D63)', async () => {
+    const required = ['1', '2', '3'];
+    await deckState.set({ ...DEFAULT_DECK_STATE, required });
+    const ctx = ctxOf(saved());
+    const design = computeDesign(ctx);
+    const state = { '1': 'banned', '2': 'banned', '3': 'upper' } as Record<
+      string,
+      'banned' | 'upper'
+    >;
+    const requiredStatus = design.requiredStatus.map((r) => ({ ...r, state: state[r.skillId]! }));
+    const { container } = render(<CompareTab ctx={ctx} design={{ ...design, requiredStatus }} />);
+    expect(screen.getAllByText('이 대회에서 금지된 스킬이에요')).toHaveLength(1);
+    expect(screen.getAllByText(/^금색 등 흰 인자로 남길 수 없는/)).toHaveLength(1);
+    expect(screen.queryByText(/발동 조건이 맞지 않아요/)).toBeNull();
+    expect(container.querySelector('.uma-badge[title]')).toBeNull();
+    // 찾기로 충돌이 있는 줄이 가려지면 그 이유도 사라진다
+    await act(() => {
+      fireEvent.input(screen.getByRole('searchbox'), { target: { value: '스킬3' } });
+    });
+    expect(screen.queryByText('이 대회에서 금지된 스킬이에요')).toBeNull();
+    expect(screen.getAllByText(/^금색 등 흰 인자로 남길 수 없는/)).toHaveLength(1);
+  });
   it('이름으로 찾는다', async () => {
     render(<Page tab="compare" />);
     await act(() => {
