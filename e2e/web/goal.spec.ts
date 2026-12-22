@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { saveNewGoal } from '../helpers.ts';
 
 test.describe('목표', () => {
   test('목표를 만들면 상단 칩·핵심 스킬이 보이고, 바꾸면 스킬 도감 판정이 바로 바뀐다', async ({
@@ -190,3 +191,28 @@ for (const [name, options] of [
     }
     await context.close();
   });
+
+test('자동으로 붙은 이름은 목표를 고치면 따라 바뀌고, 직접 지은 이름은 그대로다', async ({
+  page,
+}) => {
+  await page.goto('./#/goal');
+  await saveNewGoal(page, 'cm39');
+  const chip = page.getByTestId('goal-chip');
+  await expect(chip).toContainText('11월 챔피언스 미팅 CLASSIC 선행');
+
+  const edit = async (competitionId: string, pace: string, name?: string) => {
+    await page.getByRole('button', { name: '수정' }).click();
+    const dialog = page.getByRole('dialog', { name: '목표 수정' });
+    await dialog.getByLabel('대회').selectOption(competitionId);
+    await dialog.getByRole('radio', { name: pace, exact: true }).click();
+    if (name) await dialog.getByLabel('이름').fill(name);
+    await dialog.getByRole('button', { name: '저장' }).click();
+    await expect(dialog).toBeHidden();
+  };
+  await edit('cm38', '추입');
+  await expect(chip).toContainText('10월 챔피언스 미팅 CLASSIC 추입');
+
+  await edit('cm38', '추입', '우리 팀');
+  await edit('cm39', '선행');
+  await expect(chip).toContainText('우리 팀');
+});
