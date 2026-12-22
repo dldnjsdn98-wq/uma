@@ -160,6 +160,9 @@ interface SearchPlan {
   slots: number;
   rentalSlots: number;
   sameTypePenalty: number;
+  /** 필수·핵심 대상 카드에서 시작하는 수 */
+  mustStarts: number;
+  coreStarts: number;
   weights: DeckWeights;
   weightSum: number;
   diminishing: DeckSearchOptions['diminishing'];
@@ -194,10 +197,14 @@ interface Choice {
   scarcity: number;
 }
 
+/** 덱에 넣은 카드와 고른 이유 */
+interface PickedChoice extends Choice {
+  reason: PickReason;
+}
+
 /** 채우는 중인 덱 */
 interface Draft {
-  chosen: Choice[];
-  reasons: PickReason[];
+  chosen: PickedChoice[];
   covered: Set<string>;
   /** 분야 → 이미 얻은 스킬 수(체감용) */
   counts: Map<string, number>;
@@ -265,6 +272,8 @@ function planSearch(
     slots: opts.slots ?? 6,
     rentalSlots: opts.rentalSlots ?? 1,
     sameTypePenalty: opts.sameTypePenalty ?? 0.35,
+    mustStarts: opts.multiStart ?? 24,
+    coreStarts: opts.coreStarts ?? CORE_STARTS,
     weights,
     weightSum: weights.skill + weights.hint + weights.pt + weights.training || 1,
     diminishing: opts.diminishing,
@@ -347,8 +356,7 @@ const compareChoices = (a: Choice, b: Choice) =>
   a.row.card.id.localeCompare(b.row.card.id);
 
 function addChoice(draft: Draft, c: Choice, reason: PickReason) {
-  draft.chosen.push(c);
-  draft.reasons.push(reason);
+  draft.chosen.push({ ...c, reason });
   if (c.row.card.characterId != null) draft.characters.add(c.row.card.characterId);
   for (const g of c.gains) {
     const cat = g.skill.category;
@@ -396,7 +404,6 @@ function nextChoices(plan: SearchPlan, draft: Draft, rentOwned: boolean): Choice
 function fillDeck(plan: SearchPlan, seed: string | null, rentOwned: boolean): Run {
   const draft: Draft = {
     chosen: [],
-    reasons: [],
     covered: new Set(plan.body),
     counts: new Map(),
     characters: new Set(plan.excludedCharacters),
@@ -422,7 +429,7 @@ function fillDeck(plan: SearchPlan, seed: string | null, rentOwned: boolean): Ru
 }
 
 /** 시작 카드: 희소한 필수를 주는 카드, 이어서 핵심 대상을 많이 주는 카드 */
-function seedCards(plan: SearchPlan, opts: DeckSearchOptions): string[] {
+function seedCards(plan: SearchPlan): string[] {
   const mustSeeds = plan.pool
     .filter((r) => r.hits.some((h) => h.skill.must && !plan.body.has(h.skill.id)))
     .map((r) => ({
@@ -430,7 +437,7 @@ function seedCards(plan: SearchPlan, opts: DeckSearchOptions): string[] {
       s: r.hits.reduce((n, h) => n + (h.skill.must ? scarcityOf(plan, h) : 0), 0),
     }))
     .sort((a, b) => b.s - a.s || a.id.localeCompare(b.id))
-    .slice(0, opts.multiStart ?? 24)
+    .slice(0, plan.mustStarts)
     .map((x) => x.id);
   // 핵심 대상을 많이 주는 카드도 시작점으로(현행 골든처럼 핵심 표시가 없으면 추가 없음)
   const coreSeeds = plan.pool
@@ -440,7 +447,7 @@ function seedCards(plan: SearchPlan, opts: DeckSearchOptions): string[] {
     }))
     .filter((x) => x.n > 0 && !mustSeeds.includes(x.id))
     .sort((a, b) => b.n - a.n || a.id.localeCompare(b.id))
-    .slice(0, opts.coreStarts ?? CORE_STARTS)
+    .slice(0, plan.coreStarts)
     .map((x) => x.id);
   return [...mustSeeds, ...coreSeeds];
 }
@@ -452,7 +459,7 @@ function isBetter(b: Run, a: Run): boolean {
   return b.total > a.total;
 }
 
-function toRow(c: Choice, reason: PickReason): DeckRow {
+function toRow(c: PickedChoice): DeckRow {
   const { card, hits } = c.row;
   return {
     cardId: card.id,
@@ -472,7 +479,7 @@ function toRow(c: Choice, reason: PickReason): DeckRow {
     total: c.total,
     sameType: c.sameType,
     multiplier: c.multiplier,
-    reason,
+    reason: c.reason,
   };
 }
 
@@ -495,7 +502,7 @@ export function balancedDeck(
   opts: DeckSearchOptions = {},
 ): DeckSearchResult {
   const plan = planSearch(candidates, skills, opts);
-  const seeds = [null, ...seedCards(plan, opts)];
+  const seeds = [null, ...seedCards(plan)];
   // 보유 카드 대여는 대여 칸을 써 버리므로, 쓰는 탐색과 안 쓰는 탐색을 둘 다 돌려 나은 쪽을 고른다
   const rentModes = plan.pool.some((r) => r.card.owned && r.card.step < 4)
     ? [false, true]
@@ -503,12 +510,9 @@ export function balancedDeck(
   const best = rentModes
     .flatMap((rentOwned) => seeds.map((seed) => fillDeck(plan, seed, rentOwned)))
     .reduce((a, b) => (isBetter(b, a) ? b : a));
-  const { chosen, reasons, covered } = best.draft;
+  const { chosen, covered } = best.draft;
   return {
-    slots: layOut(
-      chosen.map((c, i) => toRow(c, reasons[i]!)),
-      plan.slots,
-    ),
+    slots: layOut(chosen.map(toRow), plan.slots),
     covered,
     required: plan.required,
     requiredCovered: best.requiredCovered,

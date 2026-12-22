@@ -8,6 +8,9 @@ export const skillName = (data: DeckData, id: string) => data.index.byId(id)?.na
 export const supportLabel = (data: DeckData, id: string) =>
   data.catalog.support(id)?.display.label ?? id;
 
+/** 카드 등급(1~3) */
+export const rarityLabel = (rarity: number) => ['R', 'SR', 'SSR'][rarity - 1];
+
 /** 획득 경로 목록. 힌트·이벤트는 카드 이름을 붙인다 */
 export const routesText = (data: DeckData, routes: readonly AcquireRoute[]) =>
   routes

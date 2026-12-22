@@ -22,7 +22,7 @@ import {
   type PickerOption,
 } from '@uma/ui';
 import { deckState, save } from './actions.ts';
-import { routesText, skillName, supportLabel } from './labels.ts';
+import { rarityLabel, routesText, skillName, supportLabel } from './labels.ts';
 import { m } from './messages.ts';
 import {
   comparePresets,
@@ -30,7 +30,7 @@ import {
   type DesignContext,
   type PresetComparison,
 } from './model.ts';
-import { setSlot } from './store.ts';
+import { RENTAL_SLOT, setSlot } from './store.ts';
 
 const TYPES: readonly SupportType[] = [
   'speed',
@@ -42,7 +42,6 @@ const TYPES: readonly SupportType[] = [
   'group',
 ];
 const RARITIES = [3, 2, 1] as const;
-const RARITY_LABEL = ['R', 'SR', 'SSR'] as const;
 
 /** 선택기 필터(DECK-05): 유형·등급(비면 전체), 대여 칸도 보유만 */
 interface PickFilter {
@@ -73,7 +72,7 @@ function useSlotOptions(ctx: DesignContext, filter: PickFilter) {
       value: s.id,
       label: s.display.label,
       keywords: [s.nameJa, s.id, m.types[s.type]],
-      description: `${RARITY_LABEL[s.rarity - 1]} ${m.types[s.type]}`,
+      description: `${rarityLabel(s.rarity)} ${m.types[s.type]}`,
     });
     const own = list.filter((s) => ctx.ownership.hasSupport(s.id)).map(opt);
     return { owned: own, all: filter.ownedOnly ? own : list.map(opt) };
@@ -109,7 +108,7 @@ function FilterBar({
               selected={filter.rarities.has(r)}
               onClick={() => onChange((f) => ({ ...f, rarities: toggle(f.rarities, r) }))}
             >
-              {RARITY_LABEL[r - 1]}
+              {rarityLabel(r)}
             </Chip>
           ))}
         </ChipGroup>
@@ -140,7 +139,7 @@ function Slots({ ctx, filter }: { ctx: DesignContext; filter: PickFilter }) {
               title={data.catalog.support(id)?.display.name}
               subtitle={m.main.slot(i)}
               size={72}
-              owned={i === 5 || ctx.ownership.hasSupport(id)}
+              owned={i === RENTAL_SLOT || ctx.ownership.hasSupport(id)}
             />
           ) : null}
           <Picker
@@ -148,7 +147,7 @@ function Slots({ ctx, filter }: { ctx: DesignContext; filter: PickFilter }) {
             placeholder={m.drawer.replacePlaceholder}
             mode="popover"
             limit={30}
-            options={i === 5 ? all : owned}
+            options={i === RENTAL_SLOT ? all : owned}
             value={id}
             onChange={(v) => void save((s) => ({ mainDeck: setSlot(s.mainDeck, i, v) }))}
           />
@@ -323,7 +322,7 @@ function Presets({ ctx, presets }: { ctx: DesignContext; presets: readonly Prese
                   src={assetUrl('supports', id, 48, ASSET_BASE)}
                   alt={supportLabel(ctx.data, id)}
                   size={48}
-                  owned={ctx.ownership.hasSupport(id) || id === p.slots[5]}
+                  owned={ctx.ownership.hasSupport(id) || id === p.slots[RENTAL_SLOT]}
                 />
               ))}
             </div>

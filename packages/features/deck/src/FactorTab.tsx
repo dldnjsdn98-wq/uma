@@ -30,6 +30,7 @@ function Conditions({
   traineeBox,
 }: {
   ctx: DesignContext;
+  /** 대상 검색 칸을 감싼 상자. [대상 고르기]가 안의 input에 초점을 준다(Picker가 ref를 받지 않는다) */
   traineeBox: RefObject<HTMLDivElement>;
 }) {
   const { data, state } = ctx;

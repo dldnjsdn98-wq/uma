@@ -16,13 +16,10 @@ import {
   Tooltip,
 } from '@uma/ui';
 import { save } from './actions.ts';
-import { skillName } from './labels.ts';
+import { rarityLabel, skillName } from './labels.ts';
 import { m } from './messages.ts';
 import type { Design, DesignContext } from './model.ts';
-import { setSlot, toggleId } from './store.ts';
-
-/** 대여 칸(6번) */
-const RENTAL_SLOT = 5;
+import { RENTAL_SLOT, setSlot, toggleId } from './store.ts';
 
 /** 칸 고정·해제: 고정한 카드는 해제, 덱에 든 카드는 그 칸에, 덱 밖 카드는 칸을 골라 고정한다 */
 function LockControls({
@@ -97,7 +94,7 @@ function CardSummary({
         <dt>{m.drawer.lb}</dt>
         <dd>{m.drawer.level(step ?? 4)}</dd>
         <dt>{m.types[support.type]}</dt>
-        <dd>{['R', 'SR', 'SSR'][support.rarity - 1]}</dd>
+        <dd>{rarityLabel(support.rarity)}</dd>
         {row && (
           <>
             <dt>{m.drawer.why}</dt>

@@ -26,7 +26,7 @@ import {
 import type { GoalProfile, SkillGrade, SkillValuation } from '@uma/schema/goal';
 import type { DeckData } from './data.ts';
 
-import type { DeckState } from './store.ts';
+import { RENTAL_SLOT, type DeckState } from './store.ts';
 
 /** 수완가 스킬 Pt 할인(%): domain/budget의 상태 할인 중 가장 큰 값 */
 const SHREWD_DISCOUNT = Math.max(...STATUS_DISCOUNTS);
@@ -121,7 +121,9 @@ export function computeDesign(ctx: DesignContext): Design {
       guidePriority: guide?.prioritizedSkillIds,
       search: {
         weights: state.weights,
-        fixed: state.locked.flatMap((cardId, i) => (cardId ? [{ cardId, rental: i === 5 }] : [])),
+        fixed: state.locked.flatMap((cardId, i) =>
+          cardId ? [{ cardId, rental: i === RENTAL_SLOT }] : [],
+        ),
       },
     },
     profile,
