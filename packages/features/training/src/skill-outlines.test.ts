@@ -7,7 +7,7 @@ import { initRuntime } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 import type * as StateNs from './state.ts';
 import type * as OutlinesNs from './skill-outlines.ts';
-import { onScreen, onSkillRows, skillRows, wantsNextFrame, watchRows } from './skill-rows.ts';
+import { onScreen, onSkillRows, rowsSignature, skillRows, watchRows } from './skill-rows.ts';
 
 vi.mock('./data.ts', async () => {
   const { signal } = await import('@preact/signals');
@@ -48,6 +48,8 @@ const rows = (list: TrainingSkillRow[], moving = false) =>
   onSkillRows({ type: 'training-skill-rows', at: 0, moving, rows: list });
 const box = { rect: { x: 0.1, y: 0.2, w: 0.8, h: 0.1 }, tone: 'required', label: '필수' };
 
+/** 줄이 없을 때 그대로 돌려주는지 볼 서명 */
+const sig = new Uint8Array([100, 101]);
 const sent: unknown[] = [];
 let works = true;
 let S: typeof StateNs;
@@ -115,9 +117,14 @@ describe('목표 스킬 테두리 보내기(TRN-12)', () => {
     const off = O.wireSkillOutlines()!;
     rows([row()]);
     S.pauseLive(true);
+    rows([row()]); // 멈추기 직전에 읽던 프레임이 늦게 옴
     S.pauseLive(false);
     expect(sent.at(-1)).toEqual([]);
+    onScreen('training-skills'); // 다시 시작한 첫 프레임의 화면 사건
     rows([row()]);
+    expect(sent.at(-1)).toEqual([box]);
+    // 이미 인식 중인데 다시 시작을 또 눌러도 지워지지 않는다
+    S.pauseLive(false);
     expect(sent.at(-1)).toEqual([box]);
     off();
   });
@@ -130,7 +137,7 @@ describe('목표 스킬 테두리 보내기(TRN-12)', () => {
     settings.value = { ...settings.value, skillOutlines: false };
     expect(sent.at(-1)).toEqual([]);
     rows([], true);
-    expect(wantsNextFrame()).toBe(false);
+    expect(rowsSignature(sig)).toBe(sig);
     rows([row()]);
     expect(sent.at(-1)).toEqual([]);
     settings.value = { ...settings.value, skillOutlines: true };
@@ -147,26 +154,25 @@ describe('목표 스킬 테두리 보내기(TRN-12)', () => {
     off();
   });
 
-  it('지우기에 실패하면 다시 지운다. 그리기에 실패하면 다음 갱신 때 다시 보낸다', async () => {
+  it('그리기나 지우기에 실패하면 간격을 늘려 다시 보내고, 새 목록이 오면 그것만 보낸다', async () => {
     vi.useFakeTimers();
     const off = O.wireSkillOutlines()!;
-    rows([row()]);
-    await vi.advanceTimersByTimeAsync(0);
     works = false;
+    rows([row()]);
+    const n = sent.length - 1;
+    await vi.advanceTimersByTimeAsync(600);
+    expect(sent.slice(n)).toEqual([[box], [box]]);
     rows([], true);
-    await vi.advanceTimersByTimeAsync(0);
-    const n = sent.length;
     works = true;
-    await vi.advanceTimersByTimeAsync(600);
-    expect(sent.slice(n)).toEqual([[]]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    // 지우기도 처음에는 실패해 한 번 더 보냈고, 옛 테두리는 다시 보내지 않는다
+    expect(sent.slice(n)).toEqual([[box], [box], [], []]);
     works = false;
     rows([row()]);
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sent.slice(n + 4)).toHaveLength(5); // 처음 1번 + 다시 4번
     works = true;
-    rows([row()]);
-    expect(sent.slice(n + 1)).toEqual([[box], [box]]);
     off();
-    await vi.advanceTimersByTimeAsync(600);
     vi.useRealTimers();
   });
 
@@ -200,7 +206,7 @@ describe('멈춘 화면을 이어서 보기', () => {
     const at: number[] = [];
     const sampler = createSampler(frames(n), {
       fps: 2,
-      signature: (f) => (wantsNextFrame() ? null : defaultSignature(f)),
+      signature: (f) => rowsSignature(defaultSignature(f)),
     });
     for await (const f of sampler.frames()) {
       at.push(f.index);
@@ -229,8 +235,16 @@ describe('멈춘 화면을 이어서 보기', () => {
     expect(at.length).toBeLessThan(20);
   });
 
+  it('테두리를 그린 동안에는 작은 변화도 놓치지 않는다', () => {
+    rows([row()]);
+    expect([...rowsSignature(sig)!]).toEqual([300 % 256, 303 % 256]);
+    rows([], true);
+    rows([]);
+    expect(rowsSignature(sig)).toBe(sig);
+  });
+
   it('스킬 화면이 아니면 끼어들지 않는다', () => {
     onScreen('training-hud');
-    expect(wantsNextFrame()).toBe(false);
+    expect(rowsSignature(sig)).toBe(sig);
   });
 });

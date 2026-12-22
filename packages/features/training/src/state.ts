@@ -65,7 +65,7 @@ import {
   type ExtraOwners,
 } from './data.ts';
 import { matchDiag, summarize } from './model.ts';
-import { onScreen, onSkillRows, wantsNextFrame } from './skill-rows.ts';
+import { onScreen, onSkillRows, rowsSignature } from './skill-rows.ts';
 import {
   myEventsStore,
   sessionsStore,
@@ -516,8 +516,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     registry,
     ocr: ocrEngine(assetBase),
     recognizer: { factorNames: skillNames.value },
-    // 스킬 화면이 막 멈췄거나 이름을 확정하는 중이면 비슷한 프레임도 본다(서명이 없으면 건너뛰지 않는다)
-    sampler: { fps: 2, signature: (f) => (wantsNextFrame() ? null : defaultSignature(f)) },
+    sampler: { fps: 2, signature: (f) => rowsSignature(defaultSignature(f)) },
     onEvent(e) {
       if (live.value?.source !== source) return;
       if (e.type === 'screen') {
@@ -611,7 +610,7 @@ export async function startLive(source: FrameSource): Promise<void> {
 
 export function pauseLive(on: boolean): void {
   const s = live.value;
-  if (!s) return;
+  if (!s || paused.value === on) return;
   if (on) s.pipeline.pause();
   else s.pipeline.resume();
   batch(() => {

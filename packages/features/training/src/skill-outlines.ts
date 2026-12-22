@@ -33,24 +33,30 @@ export const outlines = computed<OverlayOutline[]>(() => {
   }));
 });
 
+/** 실패한 뒤 다시 보내는 간격(ms). 권한이 없으면 계속 실패하므로 몇 번만 한다 */
+const RETRY_MS = [500, 1000, 2000, 4000];
+
 /** 테두리가 바뀔 때마다 보낸다(앱 시작 때 한 번 연결). 안드로이드가 아니면 아무 일도 하지 않는다 */
 export function wireSkillOutlines(): (() => void) | undefined {
   const { kind, overlay } = getPlatform();
   if (kind !== 'android' || !overlay) return undefined;
   let last = '[]';
-  /** 화면에 테두리가 남아 있을 수 있음 */
-  let shown = false;
-  const send = (list: readonly OverlayOutline[], retry = true) => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * 바뀐 목록을 보낸다. 실패하면 간격을 늘려 다시 보낸다: 화면이 멈춰 있으면 다음 갱신이 오지 않고, 지우기에 실패하면
+   * 옛 테두리가 남는다. 그 사이 새 목록이 오면 그것으로 바꾼다
+   */
+  const send = (list: readonly OverlayOutline[]) => {
     const key = JSON.stringify(list);
     if (key === last) return;
     last = key;
-    void overlay.setOutlines(list).then((ok) => {
-      if (ok) shown = list.length > 0;
-      if (ok || last !== key) return;
-      // 실패: 다음 갱신 때 다시 보낸다. 지우기에 실패했으면 옛 테두리가 남으므로 한 번은 바로 다시 지운다
-      last = '';
-      if (!list.length && shown && retry) setTimeout(() => last === '' && send(list, false), 500);
-    });
+    clearTimeout(timer);
+    const attempt = (n: number) =>
+      void overlay.setOutlines(list).then((ok) => {
+        if (ok || last !== key || n >= RETRY_MS.length) return;
+        timer = setTimeout(() => attempt(n + 1), RETRY_MS[n]);
+      });
+    attempt(0);
   };
   const stop = effect(() => {
     watchRows(appSettings.value.skillOutlines);
