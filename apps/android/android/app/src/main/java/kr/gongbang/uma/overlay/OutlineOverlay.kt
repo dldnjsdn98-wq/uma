@@ -112,7 +112,12 @@ object OutlineOverlay {
         val alpha = alphaNow(l.app)
         if (alpha == l.params.alpha) return
         l.params.alpha = alpha
-        l.wm.updateViewLayout(l.view, l.params)
+        try {
+            l.wm.updateViewLayout(l.view, l.params)
+        } catch (e: IllegalArgumentException) {
+            clear() // 시스템이 창을 먼저 떼어 냈다
+            return
+        }
         drawn = drawn?.let { Drawn(it.shapes, alpha, it.screenW, it.screenH) }
     }
 

@@ -76,6 +76,8 @@ object OverlayController {
         /** 패널 바탕색(ARGB)과 위 여백(px) — 프레임에 패널이 찍혔는지 볼 때 */
         val panelColor: Int,
         val panelMarginPx: Int,
+        /** 화면에 보이는 패널의 진하기(창 불투명도 × 패널 투명도) */
+        val panelAlpha: Float = 1f,
     )
 
     @Volatile
@@ -90,6 +92,7 @@ object OverlayController {
             panel = if (expanded) panel?.let { box(it.params) } else null,
             panelColor = if (e != null) ContextCompat.getColor(e.app, R.color.overlay_panel) else 0,
             panelMarginPx = e?.screen?.dp(PanelWindow.TOP_MARGIN_DP) ?: 0,
+            panelAlpha = panel?.let { it.params.alpha * it.root.alpha } ?: 1f,
         )
     }
 
@@ -115,7 +118,11 @@ object OverlayController {
         }
         if (p.params.alpha == alpha) return
         p.params.alpha = alpha
-        updateLayout(p.root, p.params)
+        try {
+            updateLayout(p.root, p.params)
+        } catch (e: IllegalArgumentException) {
+            // 시스템이 창을 먼저 떼어 냈다: detachWatcher가 곧 정리한다
+        }
     }
 
     private fun changed() {
@@ -266,6 +273,7 @@ object OverlayController {
         val o = v.coerceIn(0.3f, 1f)
         env?.prefs?.opacity = o
         panel?.root?.alpha = o
+        snapshotOccluders()
     }
 
     /** 앱 → 패널(패널이 먼저 'ready'를 보낸 뒤부터 전달된다) */

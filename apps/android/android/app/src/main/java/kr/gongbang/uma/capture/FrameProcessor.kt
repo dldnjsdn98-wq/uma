@@ -214,12 +214,27 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
         val (sw, sh) = screen.size()
         o.panel?.let { p ->
             OverlayOcclusion.probeStrip(p, o.panelMarginPx, sw, sh, w, h)?.let { s ->
-                val px = IntArray(s.w * s.h)
-                frame.getPixels(px, 0, s.w, s.x, s.y, s.w, s.h)
-                CaptureSession.overlayCaptured = OverlayOcclusion.matchesColor(px, o.panelColor)
+                fun read(x: Int, y: Int, rw: Int, rh: Int) = IntArray(rw * rh).also { frame.getPixels(it, 0, rw, x, y, rw, rh) }
+                // 패널 바로 바깥(축소로 번진 폭을 건너뛴 자리)
+                val box = OverlayOcclusion.toFrame(p, sw, sh, w, h, null, w, h)
+                val aboveY = (box?.y ?: 0) - EDGE_GAP
+                val sideX = (box?.x ?: 0) - EDGE_GAP
+                OverlayOcclusion.captured(
+                    strip = read(s.x, s.y, s.w, s.h),
+                    w = s.w,
+                    above = if (aboveY >= 0) read(s.x, aboveY, s.w, 1) else null,
+                    side = if (sideX >= 0) read(sideX, s.y, 1, s.h) else null,
+                    color = o.panelColor,
+                    alpha = o.panelAlpha,
+                )?.let { CaptureSession.overlayCaptured = it }
             }
         }
         if (CaptureSession.overlayCaptured != true) return emptyList()
         return listOfNotNull(o.bubble, o.panel).mapNotNull { OverlayOcclusion.toFrame(it, sw, sh, w, h, crop, outW, outH) }
+    }
+
+    private companion object {
+        /** 패널 가장자리에서 이만큼 떨어진 픽셀을 바깥으로 본다(프레임 px) */
+        const val EDGE_GAP = 3
     }
 }
