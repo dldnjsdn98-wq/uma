@@ -19,11 +19,12 @@ export function pickRows(packed: PackedDescriptors, rows: readonly number[]): Pa
 }
 
 /** 4비트 칸마다 켜진 비트 수(0~4) */
-const nibbles = (v: number): number => {
+export const nibbles = (v: number): number => {
   const pairs = v - ((v >>> 1) & 0x55555555);
   return (pairs & 0x33333333) + ((pairs >>> 2) & 0x33333333);
 };
-const LOW = 0x0f0f0f0f;
+/** 4비트 칸을 8비트 칸으로 옮길 때 쓰는 아래 칸 */
+export const LOW = 0x0f0f0f0f;
 
 /**
  * query 행마다 train에서 가장 가까운 행을 찾아, 두 번째보다 뚜렷이 가까우면(Lowe ratio) found를 부른다.
