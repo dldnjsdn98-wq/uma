@@ -14,7 +14,7 @@ import { createCandidateStore, type OwnershipTarget } from './candidates.ts';
 import { createCardListReader } from './card-list.ts';
 import { createSupportDetailReader } from './support-detail.ts';
 
-/** training.ts(T15)가 여기서 가져다 쓴다 */
+/** 육성 인식기 training-start.ts(T15)가 여기서 가져다 쓴다 */
 export { alternativesOf } from './candidates.ts';
 
 export function ownershipRecognizer(target: OwnershipTarget): ScreenRecognizer {
