@@ -1,7 +1,5 @@
 type Rgba = { width: number; height: number; data: Uint8ClampedArray };
 
-export const MOOD_TEXT: string[];
-
 export interface TrainingScenarioTruth {
   deck: { trainee: string; supports: string[]; parents: string[] };
   turns: {

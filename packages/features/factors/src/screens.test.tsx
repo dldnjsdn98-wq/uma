@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { buildFactorCatalog } from '@uma/domain/factors';
 import { initRuntime, intents, startFeatures } from '@uma/runtime';
+import type * as Actions from './actions.ts';
 import type * as StorageModule from '@uma/storage';
 import type { ImageCodec, MediaStore, Storage } from '@uma/storage';
 import type { RgbaImage } from '@uma/vision';
@@ -18,6 +19,8 @@ const recognizer = vi.hoisted(() => ({
   run: null as null | ((imgs: unknown[], o: unknown) => Promise<unknown>),
 }));
 const crops = vi.hoisted(() => ({ used: [] as unknown[] }));
+/** 저장이 끝나는 때를 테스트가 정한다(기본은 바로) */
+const saving = vi.hoisted(() => ({ gate: null as null | Promise<void> }));
 
 vi.mock('@uma/feature-goal/selectors', async () => {
   const { signal } = await import('@preact/signals');
@@ -28,6 +31,21 @@ vi.mock('./data.ts', () => ({
     buildFactorCatalog({ skills: [], details: [], catalog: { items: [], raceNames: [] } }),
   loadGuides: async () => [],
 }));
+vi.mock('./actions.ts', async (orig) => {
+  const real = await orig<typeof Actions>();
+  return {
+    ...real,
+    saveIndividual: async (...a: Parameters<typeof real.saveIndividual>) => {
+      const r = await real.saveIndividual(...a);
+      await saving.gate;
+      return r;
+    },
+    saveDraft: async (...a: Parameters<typeof real.saveDraft>) => {
+      await real.saveDraft(...a);
+      await saving.gate;
+    },
+  };
+});
 vi.mock('@uma/workers/ocr', () => ({ ocrEngine: () => ({}) }));
 vi.mock('./recognize/worker-client.ts', () => ({ pixelsWorker: () => ({}) }));
 vi.mock('./recognize/recognize.ts', async (orig) => ({
@@ -132,6 +150,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   recognizer.run = null;
+  saving.gate = null;
   crops.used = [];
   for (const { value } of await deps().individuals.list())
     await deps().individuals.delete(value.id);
@@ -329,6 +348,159 @@ describe('편집기: 사진·인식', () => {
     recognizer.run = async () => ({ rows: [], raw: [], skipped: 0 });
     await click('인식');
     await waitFor(() => expect(crops.used).toEqual([{ top: 0, bottom: 0, left: 0, right: 0 }]));
+  });
+});
+
+describe('편집기: 저장이 끝나기 전에 고친 내용', () => {
+  /** 저장을 붙잡아 두고, 돌려준 함수로 끝낸다 */
+  const holdSaving = () => {
+    let release!: () => void;
+    saving.gate = new Promise((r) => (release = r));
+    return () =>
+      act(async () => {
+        saving.gate = null;
+        release();
+        await new Promise((r) => setTimeout(r, 60));
+      });
+  };
+  const rename = (value: string) =>
+    act(
+      async () =>
+        void fireEvent.input(screen.getByRole('textbox', { name: '개체 이름' }), {
+          target: { value },
+        }),
+    );
+  const name = () => (screen.getByRole('textbox', { name: '개체 이름' }) as HTMLInputElement).value;
+  const asksBeforeLeaving = async () => {
+    const ask = vi.fn(() => false);
+    vi.stubGlobal('confirm', ask);
+    await click('목록');
+    return ask.mock.calls.length === 1;
+  };
+
+  it.each(['new', 'saved'])('저장(%s): 그대로 남고 저장 안 함으로 둔다', async (kind) => {
+    await open(kind === 'new' ? 'new' : (await seed('가')).id);
+    await rename('나');
+    const finish = holdSaving();
+    await click('저장');
+    await rename('다');
+    await act(async () => paste(png('late')));
+    await waitFor(() => expect(photos()).toBe(1));
+    await finish();
+    expect(path()).toBe('');
+    expect(name()).toBe('다');
+    expect(photos()).toBe(1);
+    expect(await asksBeforeLeaving()).toBe(true);
+    // 다시 저장하면 같은 개체에 들어간다
+    await click('저장');
+    await settle();
+    expect((await deps().individuals.list()).map((e) => e.value)).toMatchObject([
+      { name: '다', images: [expect.any(String)] },
+    ]);
+  });
+
+  it('저장: 넣고 있던 사진까지 저장한다', async () => {
+    await open('new');
+    await act(async () => {
+      paste(png('a'));
+      fireEvent.click(button('저장'));
+    });
+    await waitFor(() => expect(path()).toMatch(/^\/factors\/f/));
+    const [saved] = await deps().individuals.list();
+    expect(saved!.value.images).toHaveLength(1);
+  });
+
+  const confirmRemove = async () => {
+    await click('삭제');
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole('button', { name: '삭제' }).at(-1)!);
+    });
+  };
+  const individualsNow = async () => (await deps().individuals.list()).map((e) => e.value.name);
+
+  it('임시 입력을 저장하는 동안 고치면 고친 값이 임시 입력에 남고, 삭제하면 저장된 개체도 지운다', async () => {
+    await deps().draft.set({ individual: newIndividual(deps(), { name: '가' }) });
+    await open('draft');
+    const finish = holdSaving();
+    await click('저장');
+    await rename('나');
+    await finish();
+    expect(await individualsNow()).toEqual(['가']);
+    expect((await deps().draft.get()).individual?.name).toBe('나');
+    await confirmRemove();
+    await waitFor(() => expect(path()).toBe('/factors'));
+    expect(await individualsNow()).toEqual([]);
+    expect((await deps().draft.get()).individual).toBeNull();
+  });
+
+  /** 사진 해석을 붙잡아 둔다 */
+  const holdDecoding = () => {
+    const decode = globalThis.createImageBitmap;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    vi.stubGlobal('createImageBitmap', async (b: Blob) => (await gate, decode(b)));
+    return () => {
+      vi.stubGlobal('createImageBitmap', decode);
+      release();
+      return settle();
+    };
+  };
+
+  it('사진을 넣는 중에 저장하고 나가도 앞서 넣은 사진까지 저장한다', async () => {
+    const view = await open('new');
+    await act(async () => paste(png('a')));
+    await waitFor(() => expect(photos()).toBe(1));
+    const finish = holdDecoding();
+    await act(async () => paste(png('b')));
+    await click('저장');
+    view.unmount();
+    await finish();
+    await waitFor(async () => expect(await deps().individuals.list()).toHaveLength(1));
+    const [saved] = await deps().individuals.list();
+    expect(await deps().media.get(saved!.value.images[0]!)).toBeTruthy();
+    await settle();
+    expect(path()).toBe(''); // 떠난 화면이 주소를 옮기지 않는다
+  });
+
+  it('사진을 넣는 중에 저장하고 바로 삭제하면 개체가 되살아나지 않는다', async () => {
+    await open((await seed('가')).id);
+    const finish = holdDecoding();
+    await act(async () => paste(png('a')));
+    await click('저장');
+    await confirmRemove();
+    await finish();
+    await waitFor(() => expect(path()).toBe('/factors'));
+    await settle();
+    expect(await individualsNow()).toEqual([]);
+  });
+
+  it('임시 저장: 그 사이 고치면 저장 안 함으로 둔다', async () => {
+    await open('new');
+    await rename('나');
+    const finish = holdSaving();
+    await click('임시 저장');
+    await rename('다');
+    await finish();
+    expect(await asksBeforeLeaving()).toBe(true);
+  });
+
+  it('사진 나누기: 그 사이 고친 내용을 지우지 않고, 두 번 눌러도 한 번만 나눈다', async () => {
+    await open('new');
+    await act(async () => paste(png('a'), png('b')));
+    await waitFor(() => expect(photos()).toBe(2));
+    const finish = holdSaving();
+    const split = screen.getAllByRole('button', { name: '다른 개체로' })[0]!;
+    await act(async () => {
+      fireEvent.click(split);
+      fireEvent.click(split);
+    });
+    await rename('다');
+    await act(async () => paste(png('c')));
+    await waitFor(() => expect(photos()).toBe(3));
+    await finish();
+    expect(name()).toBe('다');
+    expect(photos()).toBe(2);
+    expect(await deps().individuals.list()).toHaveLength(1);
   });
 });
 

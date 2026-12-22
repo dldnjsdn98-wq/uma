@@ -109,8 +109,9 @@ export const skillColumns = ({
   {
     key: 'fit',
     header: m.col.fit,
-    width: '7rem',
-    cell: (r) => <VerdictBadge judgement={r.judgement} />,
+    // 남은 조건("최종 코너 이후 발동")이 한 줄에 들어가는 폭
+    width: '11rem',
+    cell: (r) => <VerdictBadge row={r} />,
   },
   {
     key: 'cost',

@@ -8,7 +8,12 @@ import { todayKst, type CardView, type CatalogView, type SupportView } from '@um
 import { isListed } from '@uma/domain/kr-release';
 import { krDates } from '@uma/feature-shell/selectors';
 import { persisted } from '@uma/runtime';
-import { collectionData, collectionDataError, loadCollectionData } from './data.ts';
+import {
+  collectionData,
+  collectionDataError,
+  loadCollectionData,
+  retryCollectionData,
+} from './data.ts';
 import { levelOf, SSR } from './ownership.ts';
 import { CARD_ALIASES } from './search.ts';
 import { ownershipStore } from './store.ts';
@@ -51,10 +56,8 @@ export const ownership = {
    * 실패하면 ready는 false로 남으므로, 화면은 이것을 보고 오류와 [다시 시도]를 띄운다.
    */
   error: computed<unknown | null>(() => collectionDataError.value),
-  /** 실패 뒤 다시 불러온다(성공하면 error가 null, ready가 true가 된다). */
-  retry(): void {
-    void loadCollectionData().catch(() => undefined);
-  },
+  /** 실패 뒤 새로 불러온다. 누르면 error가 바로 null이 되고, 성공하면 ready가 true가 된다. */
+  retry: retryCollectionData,
   /** 육성 카드 보유 */
   hasCard(id: string): boolean {
     return cardSet.value.has(String(id));

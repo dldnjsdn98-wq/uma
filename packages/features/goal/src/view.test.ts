@@ -46,6 +46,8 @@ describe('courseRail(코스 레일)', () => {
       { from: 1200, to: 1300, kind: 'uphill' },
     ]);
     expect(r.markers.map((x) => x.at)).toEqual([917, 1400]);
+    // 폰 폭에서도 종반 깃발에 밀려 숨지 않게 짧은 글자를 쓴다
+    expect(r.markers[0]!.label).toBe('온존');
     expect(r.segments.find((s) => s.kind === 'corner')).toMatchObject({
       label: '3코너',
       short: '3',

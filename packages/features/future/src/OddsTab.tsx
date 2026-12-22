@@ -8,7 +8,17 @@ import {
   pullsFromBudget,
   successProbability,
 } from '@uma/domain/gacha';
-import { Button, Chart, HelpIcon, Segmented, Stat, StatRow, Table, ThemeProvider } from '@uma/ui';
+import {
+  Button,
+  Chart,
+  Collapsible,
+  HelpIcon,
+  Segmented,
+  Stat,
+  StatRow,
+  Table,
+  ThemeProvider,
+} from '@uma/ui';
 import { m } from './messages.ts';
 import type { FutureData } from './model.ts';
 import { FieldGrid, NumberField, POOL_ITEMS } from './fields.tsx';
@@ -116,20 +126,24 @@ export function OddsTab({ data }: { data: FutureData }) {
         ]}
         format={(v) => `${v}%`}
       />
-      <div class="future-inline">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            const r = monteCarloModel(200_000, Date.now() >>> 0).distribution(rule, copies);
-            mc.value = m.odds.mcResult(r.mean, Math.abs(r.mean - dist.mean));
-          }}
-        >
-          {m.odds.checkMc}
-        </Button>
-        {mc.value && <small data-testid="odds-mc">{mc.value}</small>}
-      </div>
-      <SplitSection rules={rules} pulls={pulls} />
+      <Collapsible title={m.more}>
+        <div class="future-stack">
+          <SplitSection rules={rules} pulls={pulls} />
+          <div class="future-inline">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                const r = monteCarloModel(200_000, Date.now() >>> 0).distribution(rule, copies);
+                mc.value = m.odds.mcResult(r.mean, Math.abs(r.mean - dist.mean));
+              }}
+            >
+              {m.odds.checkMc}
+            </Button>
+            {mc.value && <small data-testid="odds-mc">{mc.value}</small>}
+          </div>
+        </div>
+      </Collapsible>
     </div>
   );
 }

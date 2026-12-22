@@ -14,6 +14,7 @@ export async function addFiles(files: readonly Blob[], source: ScreenSource) {
     if (r.added.length) toast.success(m.added(r.added.length));
     if (r.rejected) toast.error(m.rejected(r.rejected));
     if (r.tooLarge) toast.error(m.tooLarge(r.tooLarge));
+    if (r.failed) toast.error(m.addFailed);
   } catch {
     toast.error(m.addFailed);
   }

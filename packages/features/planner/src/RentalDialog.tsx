@@ -26,14 +26,14 @@ const empty = (): RentalRecord => ({
   skills: [[], [], [], [], [], [], []],
 });
 
-/** 개체 한 줄에서 고친 값. skills는 쉼표로 나눈 입력 그대로 */
+/** 개체 한 줄에서 고친 값 */
 interface RowPatch {
   card?: string;
   type?: AptitudeKey;
   stars?: number;
-  skills?: string;
 }
 
+const joinSkills = (skills: RentalRecord['skills']) => skills.map((s) => s.join(', '));
 const parseSkills = (text: string) =>
   text
     .split(',')
@@ -42,14 +42,13 @@ const parseSkills = (text: string) =>
     .slice(0, 20);
 
 function patchRow(r: RentalRecord, k: number, patch: RowPatch): RentalRecord {
-  const { card, type, stars, skills } = patch;
+  const { card, type, stars } = patch;
   return {
     ...r,
     cards: r.cards.map((c, j) => (j === k && card !== undefined ? card : c)),
     factors: r.factors.map((f, j) =>
       j === k ? { type: type ?? f.type, stars: stars ?? f.stars } : f,
     ),
-    skills: r.skills.map((s, j) => (j === k && skills !== undefined ? parseSkills(skills) : s)),
   };
 }
 
@@ -66,9 +65,13 @@ export function RentalDialog({
   const [id, setId] = useState('');
   const [name, setName] = useState('');
   const [rec, setRec] = useState<RentalRecord>(empty);
+  // 스킬 칸은 친 글자 그대로 두고 저장할 때 나눈다(치는 중에 나누면 끝의 쉼표가 지워진다)
+  const [skillTexts, setSkillTexts] = useState<string[]>([]);
   useEffect(() => {
     const cur = ctx.state.rentals.find((r) => r.id === id);
-    setRec(cur ? structuredClone(cur.record) : empty());
+    const record = cur ? structuredClone(cur.record) : empty();
+    setRec(record);
+    setSkillTexts(joinSkills(record.skills));
     setName(cur?.name ?? '');
   }, [id, open]);
   const options = useMemo<PickerOption[]>(() => ctx.cards.map(cardOption), [ctx.cards]);
@@ -79,6 +82,7 @@ export function RentalDialog({
       toast.error(m.failure(asFailure(e)));
       return;
     }
+    const skills = rec.skills.map((_, k) => parseSkills(skillTexts[k] ?? ''));
     const entry: SavedRental = {
       id: id || `rental-${Date.now().toString(36)}`,
       name: name.trim() || `${m.rental.title} ${ctx.state.rentals.length + 1}`,
@@ -86,11 +90,12 @@ export function RentalDialog({
         ...rec,
         cards: [...rec.cards],
         factors: [...rec.factors],
-        skills: rec.skills.map((s) => [...s]),
+        skills,
       },
     };
     void store((s) => ({ rentals: [...s.rentals.filter((r) => r.id !== entry.id), entry] }));
     setId(entry.id);
+    setSkillTexts(joinSkills(skills)); // 저장된 값(빈 항목 제외, 20개까지)을 보인다
     toast.success(m.rental.saved);
   };
   const remove = () => {
@@ -161,8 +166,9 @@ export function RentalDialog({
               options={options}
               card={rec.cards[k]!}
               factor={rec.factors[k]!}
-              skills={rec.skills[k]!}
+              skills={skillTexts[k] ?? ''}
               onChange={(patch) => setRec((r) => patchRow(r, k, patch))}
+              onSkills={(text) => setSkillTexts((t) => t.map((x, j) => (j === k ? text : x)))}
             />
           ))}
         </div>
@@ -179,13 +185,16 @@ function RentalRow({
   factor,
   skills,
   onChange,
+  onSkills,
 }: {
   label: string;
   options: PickerOption[];
   card: string;
   factor: RedFactor;
-  skills: readonly string[];
+  /** 쉼표로 이은 스킬 이름(친 글자 그대로) */
+  skills: string;
   onChange: (patch: RowPatch) => void;
+  onSkills: (text: string) => void;
 }) {
   return (
     <>
@@ -212,8 +221,8 @@ function RentalRow({
       <Input
         aria-label={m.rental.skills}
         placeholder={m.rental.skills}
-        value={skills.join(', ')}
-        onChange={(v) => onChange({ skills: v })}
+        value={skills}
+        onChange={onSkills}
       />
     </>
   );

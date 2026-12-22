@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
-import { fireEvent, render } from '@testing-library/preact';
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render } from '@testing-library/preact';
 import { Table, virtualWindow } from './Table.tsx';
+
+afterEach(cleanup);
 
 const rows = Array.from({ length: 2000 }, (_, i) => ({ id: String(i), name: `행 ${i}` }));
 const columns = [{ key: 'name', header: '이름' }];
@@ -40,6 +42,51 @@ describe('Table 가상 스크롤', () => {
       <Table columns={columns} rows={rows.slice(0, 20)} rowKey={(r) => r.id} virtual />,
     );
     expect(container.querySelectorAll('tbody tr[data-row]').length).toBe(20);
+  });
+});
+
+describe('Table 행 누르기', () => {
+  function setup() {
+    const opened: string[] = [];
+    const removed: string[] = [];
+    const view = render(
+      <Table
+        columns={[
+          { key: 'name', header: '이름', cell: (r) => <span tabIndex={0}>{r.name}</span> },
+          {
+            key: 'del',
+            header: '',
+            cell: (r) => (
+              <button onClick={() => removed.push(r.id)}>
+                <i>지우기</i>
+              </button>
+            ),
+          },
+        ]}
+        rows={rows.slice(0, 1)}
+        rowKey={(r) => r.id}
+        onRowClick={(r) => opened.push(r.id)}
+      />,
+    );
+    return { ...view, opened, removed, row: view.container.querySelector('tr[data-row]')! };
+  }
+
+  it('행 안 버튼의 Enter·Space를 막지 않고, 버튼을 눌러도 행은 열리지 않는다', () => {
+    const { getByRole, getByText, opened, removed } = setup();
+    // fireEvent는 preventDefault가 불리면 false를 준다: 막으면 브라우저가 버튼을 누르지 않는다
+    for (const key of ['Enter', ' '])
+      expect(fireEvent.keyDown(getByRole('button'), { key })).toBe(true);
+    fireEvent.click(getByText('지우기'));
+    expect(removed).toEqual(['0']);
+    expect(opened).toEqual([]);
+  });
+
+  it('행이나 버튼이 아닌 글자에서 누르면 행이 열린다', () => {
+    const { getByText, opened, row } = setup();
+    for (const key of ['Enter', ' ']) expect(fireEvent.keyDown(row, { key })).toBe(false);
+    fireEvent.keyDown(getByText('행 0'), { key: 'Enter' });
+    fireEvent.click(getByText('행 0'));
+    expect(opened).toEqual(['0', '0', '0', '0']);
   });
 });
 
