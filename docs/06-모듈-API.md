@@ -275,7 +275,7 @@
 > - selectors는 읽기 전용 시그널(`computed`)·순수 함수만 내보내고 store 쓰기는 금지한다. 바꾸려면 intent를 보낸다.
 > - 위반은 `pnpm lint`가 잡는다(dependency-cruiser + ESLint).
 > - `@uma/feature-home`(T00, 구현)은 공개 selector·intent가 없다. goal·collection·deck·planner·factors·future의 selector를 읽기만 한다(목록은 패키지 README)
-> - 구현 예: `@uma/feature-shell/selectors`의 `appSettings`, `includeUnreleased`(T00, 구현)
+> - 구현 예: `@uma/feature-shell/selectors`의 `appSettings`, `includeUnreleased`(T00, 구현). `appSettings.value.skillOutlines`(boolean, 기본 true)는 안드로이드 스킬 화면 테두리(TRN-12) 켜기·끄기
 > - `@uma/feature-shell/selectors`의 한국 서버 일정 보정(DOM-08, T01 후속, 구현): `krCalibration`(`ReadonlySignal<KrCalibration \| null>`, 보정이 없으면 null), `krDates(dates)`(보정 반영 날짜. 출시 판정·예상일 표시에 넘긴다), `krBasis(dates)`(툴팁 근거). 보정값은 store `shell.krCalibration`(설정 백업에 포함). 쓰는 곳: collection `listedCards`·`listedSupports`·출시(추정) 배지, deck 후보, future `dateResolver`
 
 | 이름 | 타입 | 소유 | 상태 |
