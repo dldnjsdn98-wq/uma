@@ -97,6 +97,7 @@ export interface NewGoal {
   pace: GoalPace;
   required?: readonly string[];
   runnerCardId?: string | null;
+  valuator?: Goal['valuator'];
 }
 
 export function createGoal(input: NewGoal, now: string): Goal {
@@ -108,7 +109,7 @@ export function createGoal(input: NewGoal, now: string): Goal {
     runnerCardId: input.runnerCardId ?? null,
     adjustments: { required: [...new Set(input.required ?? [])], excluded: [], weights: {} },
     balance: null,
-    valuator: 'auto',
+    valuator: input.valuator ?? 'auto',
     createdAt: now,
     updatedAt: now,
   };
