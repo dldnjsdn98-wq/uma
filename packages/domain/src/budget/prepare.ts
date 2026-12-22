@@ -136,6 +136,68 @@ export function autoCost(
   return purchaseCost({ base: skill.cost, hintLv: row.hintLv }, lower, discount);
 }
 
+type Valuation = ProfileLike['skills'][number];
+
+/** 값이 있는 점수(값을 낸 평가기가 없으면 null) */
+const scoreOf = (v: Valuation | null): number | null =>
+  v && v.suitable && v.confidence !== 'none' ? v.score : null;
+
+/** 행 자체의 제외 사유(우선순위: 이름 → 확인 → 비용 → 목표 → 조건 → 값) */
+function rowReason(o: {
+  known: boolean;
+  reviewed: boolean;
+  cost: number | null;
+  hasProfile: boolean;
+  valuation: Valuation | null;
+}): ExcludeReason | null {
+  if (!o.known) return 'unresolved';
+  if (!o.reviewed) return 'unreviewed';
+  if (!isCost(o.cost)) return 'no-cost';
+  if (!o.hasProfile) return 'no-goal';
+  if (o.valuation && !o.valuation.suitable) return 'unsuitable';
+  return scoreOf(o.valuation) == null ? 'no-value' : null;
+}
+
+/** 습득한 같은 계열이 이미 내고 있는 몫. 상위 단계가 하위를 대신하므로 후보에서 뺀다 */
+interface OwnedShare {
+  score: number;
+  recoveryPct: number;
+  lateAccel: boolean;
+  /** 값을 모르는 습득 스킬이 있음 */
+  unvalued: boolean;
+}
+
+function ownedShare(owned: readonly (Valuation | null)[]): OwnedShare {
+  const scores = owned.map(scoreOf);
+  const suitable = owned.filter((v): v is Valuation => !!v?.suitable);
+  return {
+    score: Math.max(0, ...scores.map((s) => s ?? 0)),
+    recoveryPct: Math.max(0, ...suitable.map(countedRecovery)),
+    lateAccel: suitable.some((v) => v.lateAccel),
+    unvalued: scores.some((s) => s == null),
+  };
+}
+
+/** 목표 프로필에서 온 후보 값: 등급·분류와, 습득분을 뺀 균형 기여 */
+function profileFields(
+  v: Valuation | null,
+  owned: OwnedShare,
+): Pick<
+  Candidate,
+  'grade' | 'category' | 'recoveryPct' | 'recoveryTiming' | 'lateAccel' | 'suitable'
+> {
+  return {
+    grade: v?.grade ?? null,
+    category: v?.category ?? null,
+    recoveryPct: v?.suitable
+      ? Math.max(0, Math.round((countedRecovery(v) - owned.recoveryPct) * 10) / 10)
+      : 0,
+    recoveryTiming: v?.recoveryTiming ?? null,
+    lateAccel: v?.suitable ? v.lateAccel && !owned.lateAccel : false,
+    suitable: v?.suitable ?? false,
+  };
+}
+
 /**
  * 행 → 후보. 습득한 행은 후보에서 빠지고 같은 계열 가치 계산에만 쓰인다.
  * 사유 우선순위는 현행과 같다: 이름 → 확인 → 비용 → 조건 → 값 → (중복·습득 확인).
@@ -146,11 +208,6 @@ export function prepareCandidates(
 ): Candidate[] {
   const valuation = (id: string) =>
     profile ? (profile.skills[profile.index[id] ?? -1] ?? null) : null;
-  /** 값이 있는 점수(값을 낸 평가기가 없으면 null) */
-  const scoreOf = (id: string): number | null => {
-    const v = valuation(id);
-    return v && v.suitable && v.confidence !== 'none' ? v.score : null;
-  };
   const ownedReviewed = rows.filter(
     (r) => r.owned && r.reviewed && r.skillId && skills.byId(r.skillId),
   );
@@ -163,65 +220,49 @@ export function prepareCandidates(
     const familyIds = id ? skills.family(id) : [];
     const family = new Set(familyIds.length ? familyIds : [id]);
     const v = skill ? valuation(id) : null;
-    const auto = r.cost == null;
     const expectedCost = skill ? autoCost(r, rows, skills, discount) : null;
-    const cost = auto ? expectedCost : r.cost;
-    const score = skill ? scoreOf(id) : null;
-    let reason: ExcludeReason | null = !skill
-      ? 'unresolved'
-      : !r.reviewed
-        ? 'unreviewed'
-        : !isCost(cost)
-          ? 'no-cost'
-          : !profile
-            ? 'no-goal'
-            : v && !v.suitable
-              ? 'unsuitable'
-              : score == null
-                ? 'no-value'
-                : null;
+    const rawCost = r.cost ?? expectedCost;
+    const cost = isCost(rawCost) ? rawCost : null;
+    const sameOwned = ownedReviewed.filter((o) => family.has(o.skillId!));
+    const owned = ownedShare(sameOwned.map((o) => valuation(o.skillId!)));
+
+    let reason = rowReason({
+      known: !!skill,
+      reviewed: r.reviewed,
+      cost,
+      hasProfile: !!profile,
+      valuation: v,
+    });
     if (id && seen.has(id)) reason = 'duplicate';
     if (id) seen.add(id);
-    const sameOwned = ownedReviewed.filter((o) => family.has(o.skillId!));
     if (!reason && rows.some((o) => o.owned && !o.reviewed && o.skillId && family.has(o.skillId)))
       reason = 'owned-family-unreviewed';
     if (sameOwned.some((o) => o.skillId === id)) reason = 'owned';
-    const ownedScores = sameOwned.map((o) => scoreOf(o.skillId!));
-    if (!reason && profile && ownedScores.some((s) => s == null)) reason = 'owned-unvalued';
-    const value =
-      score == null ? null : Math.max(0, score - Math.max(0, ...ownedScores.map((s) => s ?? 0)));
-    // 균형 기여도 가치처럼 증분: 습득한 같은 계열을 대신하므로 그 회복량·가속을 뺀다
-    const ownedVals = sameOwned.map((o) => valuation(o.skillId!)).filter((x) => x?.suitable);
-    const ownedRecovery = Math.max(0, ...ownedVals.map((x) => countedRecovery(x!)));
-    const ownedAccel = ownedVals.some((x) => x!.lateAccel);
-    const recoveryPct = v?.suitable
-      ? Math.max(0, Math.round((countedRecovery(v) - ownedRecovery) * 10) / 10)
-      : 0;
+    if (!reason && profile && owned.unvalued) reason = 'owned-unvalued';
+
+    const score = scoreOf(v);
+    const value = score == null ? null : Math.max(0, score - owned.score);
+    // 필수인데 값만 없으면 제외하지 않고 비용만 확보한다
     const unvaluedRequired = r.required && value == null;
     if (unvaluedRequired && (reason === 'no-value' || reason === 'no-goal')) reason = null;
-    const check = costCheck(expectedCost, r.screenCost);
-    const positive = isCost(cost) && cost > 0;
+    // 값이 있으면 조건에 맞는 스킬이라(scoreOf) 비율을 그대로 쓴다
+    const ratio = value != null && cost != null && cost > 0 ? value / cost : null;
     out.push({
       key: r.key,
       id,
       name: skill?.name ?? r.name,
       group: [...family].sort().join(','),
-      cost: isCost(cost) ? cost : null,
-      autoCost: auto,
+      cost,
+      autoCost: r.cost == null,
       expectedCost,
-      costStatus: check.status,
+      costStatus: costCheck(expectedCost, r.screenCost).status,
       value,
-      ratio: v?.suitable && value != null && positive ? value / cost : null,
-      referenceRatio: value != null && positive ? value / cost : null,
+      ratio,
+      referenceRatio: ratio,
       required: r.required,
       unvaluedRequired,
       reason,
-      grade: v?.grade ?? null,
-      category: v?.category ?? null,
-      recoveryPct,
-      recoveryTiming: v?.recoveryTiming ?? null,
-      lateAccel: v?.suitable ? v.lateAccel && !ownedAccel : false,
-      suitable: v?.suitable ?? false,
+      ...profileFields(v, owned),
     });
   }
   return out;

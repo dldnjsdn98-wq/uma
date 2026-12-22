@@ -89,27 +89,30 @@ function priorityWeights(priority: readonly string[]): Map<string, number> {
   return new Map(list.map((id, r) => [id, 2 ** (list.length - 1 - r)]));
 }
 
-export function optimizeBudget<T extends OptimizeItem>(
-  rows: readonly T[],
-  points: number,
-  balance: BalanceTargets | null = null,
-  /** 공략 우선순위(스킬 id, 앞이 높음). 균형 다음, 가치 합보다 먼저 본다. 비우면 가치만 */
-  priority: readonly string[] = [],
-): OptimizeResult<T> {
-  const weights = priorityWeights(priority);
+type Fail = { ok: false; error: OptimizeError };
+
+/** 계산할 수 없는 입력(Pt 범위, 계산 제외된 필수, 필수 비용 초과)이면 오류 */
+function inputError(rows: readonly OptimizeItem[], points: number): OptimizeError | null {
   if (!Number.isInteger(points) || points < 0 || points > MAX_POINTS)
-    return { ok: false, error: { code: 'invalid-points', points } };
-  const badRequired = rows.find((r) => r.required && r.reason);
-  if (badRequired)
+    return { code: 'invalid-points', points };
+  const bad = rows.find((r) => r.required && r.reason);
+  if (bad)
     return {
-      ok: false,
-      error: {
-        code: 'required-invalid',
-        id: badRequired.id,
-        name: badRequired.name ?? badRequired.id,
-        reason: badRequired.reason!,
-      },
+      code: 'required-invalid',
+      id: bad.id,
+      name: bad.name ?? bad.id,
+      reason: bad.reason!,
     };
+  const required = rows
+    .filter((r) => r.required && !r.reason)
+    .reduce((n, r) => n + (r.cost ?? 0), 0);
+  if (required > points)
+    return { code: 'required-over', required, points, short: required - points };
+  return null;
+}
+
+/** 계산 대상 행을 계열별로 묶는다(같은 계열에서는 하나만 산다) */
+function groupByFamily<T extends OptimizeItem>(rows: readonly T[]): Map<string, T[]> {
   const groups = new Map<string, T[]>();
   for (const r of rows) {
     if (r.reason || !(Number.isFinite(r.value) || r.unvaluedRequired)) continue;
@@ -117,27 +120,33 @@ export function optimizeBudget<T extends OptimizeItem>(
     if (g) g.push(r);
     else groups.set(r.group, [r]);
   }
-  const requiredCost = rows
-    .filter((r) => r.required && !r.reason)
-    .reduce((n, r) => n + (r.cost ?? 0), 0);
-  if (requiredCost > points)
-    return {
-      ok: false,
-      error: {
-        code: 'required-over',
-        required: requiredCost,
-        points,
-        short: requiredCost - points,
-      },
-    };
+  return groups;
+}
 
-  // 균형 차원: 습득분으로 이미 채웠으면 추적하지 않는다
-  const recNeed = balance?.recovery
-    ? Math.max(0, healUnits(balance.recovery.minPct) - healUnits(balance.recovery.ownedPct))
-    : 0;
-  const accNeed = balance?.acceleration
-    ? Math.max(0, balance.acceleration.minCount - balance.acceleration.ownedCount)
-    : 0;
+/** 더 채워야 할 균형 양. 습득분으로 이미 채웠거나 목표가 없으면 0 */
+interface BalanceNeed {
+  /** 회복량(0.5% 단위) */
+  rec: number;
+  /** 종반 가속 개수 */
+  acc: number;
+}
+
+function balanceNeed(balance: BalanceTargets | null): BalanceNeed {
+  const { recovery, acceleration } = balance ?? {};
+  return {
+    rec: recovery ? Math.max(0, healUnits(recovery.minPct) - healUnits(recovery.ownedPct)) : 0,
+    acc: acceleration ? Math.max(0, acceleration.minCount - acceleration.ownedCount) : 0,
+  };
+}
+
+/** 배낭 DP. 균형을 채우는 조합이 있으면 그중에서, 없으면 전체에서 가장 좋은 조합을 고른다 */
+function search<T extends OptimizeItem>(
+  groups: ReadonlyMap<string, readonly T[]>,
+  points: number,
+  need: BalanceNeed,
+  weights: ReadonlyMap<string, number>,
+): { ok: true; cost: number; best: State<T> } | Fail {
+  const { rec: recNeed, acc: accNeed } = need;
   const R = recNeed + 1;
   const A = accNeed + 1;
   const tracked = recNeed > 0 || accNeed > 0;
@@ -184,51 +193,97 @@ export function optimizeBudget<T extends OptimizeItem>(
   const best = [...pool].sort(
     (a, b) => b.st.prio - a.st.prio || b.st.value - a.st.value || a.cost - b.cost,
   )[0]!;
-  const items = best.st.items;
+  return { ok: true, cost: best.cost, best: best.st };
+}
 
+/** 고른 조합의 회복량(%)·종반 가속 합(습득분 포함) */
+interface BalanceTotals {
+  recovery: number;
+  acceleration: number;
+}
+
+function balanceTotals(
+  items: readonly OptimizeItem[],
+  balance: BalanceTargets | null,
+): BalanceTotals {
+  return {
+    recovery:
+      (balance?.recovery?.ownedPct ?? 0) + items.reduce((n, r) => n + (r.recoveryPct ?? 0), 0),
+    acceleration:
+      (balance?.acceleration?.ownedCount ?? 0) + items.filter((r) => r.lateAccel).length,
+  };
+}
+
+function balanceStatus(balance: BalanceTargets | null, totals: BalanceTotals): BalanceStatus[] {
   const status: BalanceStatus[] = [];
-  const recTotal =
-    (balance?.recovery?.ownedPct ?? 0) + items.reduce((n, r) => n + (r.recoveryPct ?? 0), 0);
-  const accTotal =
-    (balance?.acceleration?.ownedCount ?? 0) + items.filter((r) => r.lateAccel).length;
   if (balance?.recovery)
     status.push({
       kind: 'recovery',
       required: balance.recovery.minPct,
-      actual: Math.round(recTotal * 10) / 10,
-      met: healUnits(recTotal) >= healUnits(balance.recovery.minPct),
+      actual: Math.round(totals.recovery * 10) / 10,
+      met: healUnits(totals.recovery) >= healUnits(balance.recovery.minPct),
     });
   if (balance?.acceleration)
     status.push({
       kind: 'acceleration',
       required: balance.acceleration.minCount,
-      actual: accTotal,
-      met: accTotal >= balance.acceleration.minCount,
+      actual: totals.acceleration,
+      met: totals.acceleration >= balance.acceleration.minCount,
     });
+  return status;
+}
 
-  const why: Record<string, PickReason> = {};
-  for (const r of items) {
-    const k = r.key ?? r.id;
-    if (r.required) why[k] = 'required';
-    else if (
-      recNeed > 0 &&
-      (r.recoveryPct ?? 0) > 0 &&
-      healUnits(recTotal - (r.recoveryPct ?? 0)) < healUnits(balance!.recovery!.minPct)
+/** 고른 이유. 균형은 그 스킬을 빼면 목표에 모자랄 때만 이유가 된다 */
+function pickReasons(
+  items: readonly OptimizeItem[],
+  balance: BalanceTargets | null,
+  need: BalanceNeed,
+  totals: BalanceTotals,
+  weights: ReadonlyMap<string, number>,
+): Record<string, PickReason> {
+  const reasonOf = (r: OptimizeItem): PickReason => {
+    if (r.required) return 'required';
+    const pct = r.recoveryPct ?? 0;
+    if (
+      need.rec > 0 &&
+      pct > 0 &&
+      healUnits(totals.recovery - pct) < healUnits(balance!.recovery!.minPct)
     )
-      why[k] = 'recovery';
-    else if (accNeed > 0 && r.lateAccel && accTotal - 1 < balance!.acceleration!.minCount)
-      why[k] = 'acceleration';
-    else if (weights.has(r.id)) why[k] = 'guide';
-    else why[k] = 'value';
-  }
+      return 'recovery';
+    if (need.acc > 0 && r.lateAccel && totals.acceleration - 1 < balance!.acceleration!.minCount)
+      return 'acceleration';
+    return weights.has(r.id) ? 'guide' : 'value';
+  };
+  const why: Record<string, PickReason> = {};
+  for (const r of items) why[r.key ?? r.id] = reasonOf(r);
+  return why;
+}
+
+export function optimizeBudget<T extends OptimizeItem>(
+  rows: readonly T[],
+  points: number,
+  balance: BalanceTargets | null = null,
+  /** 공략 우선순위(스킬 id, 앞이 높음). 균형 다음, 가치 합보다 먼저 본다. 비우면 가치만 */
+  priority: readonly string[] = [],
+): OptimizeResult<T> {
+  const error = inputError(rows, points);
+  if (error) return { ok: false, error };
+  const weights = priorityWeights(priority);
+  const need = balanceNeed(balance);
+  const found = search(groupByFamily(rows), points, need, weights);
+  if (!found.ok) return found;
+
+  const { items, value } = found.best;
+  const totals = balanceTotals(items, balance);
+  const status = balanceStatus(balance, totals);
   return {
     ok: true,
     items,
-    cost: best.cost,
-    value: best.st.value,
-    remaining: points - best.cost,
+    cost: found.cost,
+    value,
+    remaining: points - found.cost,
     excluded: rows.filter((r) => r.reason),
-    why,
+    why: pickReasons(items, balance, need, totals, weights),
     balance: status,
     balanceMet: status.every((s) => s.met),
   };
