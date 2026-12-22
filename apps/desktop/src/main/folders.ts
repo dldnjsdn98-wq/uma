@@ -5,7 +5,7 @@ import type { AppFolderKind, AppFolders } from '@uma/platform';
 import type { ConfigStore } from './config.ts';
 import { dialogsFor, type Dialogs } from './dialogs.ts';
 import type { HandleIpc } from './ipc-guard.ts';
-import { checkDataTarget } from './locations.ts';
+import { checkDataTarget, type DataTargetCheck } from './locations.ts';
 import type { Logger } from './log.ts';
 
 /**
@@ -28,7 +28,7 @@ const DIALOG_TITLE: Record<ChoosableKind, string> = {
   screenshots: '스크린샷 폴더 고르기',
 };
 
-const DATA_TARGET_ERROR: Record<string, string> = {
+const DATA_TARGET_ERROR: Record<Exclude<DataTargetCheck, 'ok' | 'same'>, string> = {
   nested: '지금 데이터 폴더의 안이나 바깥 폴더는 고를 수 없어요.',
   'not-empty': '비어 있는 폴더를 골라 주세요.',
   'not-absolute': '폴더 경로가 올바르지 않아요.',
@@ -84,7 +84,7 @@ export function createFolders({ dataDir, logsDir, config, log }: FoldersOptions)
       return get();
     }
     if (check !== 'ok') {
-      await dialogs.message({ type: 'warning', message: DATA_TARGET_ERROR[check] ?? check });
+      await dialogs.message({ type: 'warning', message: DATA_TARGET_ERROR[check] });
       return null;
     }
     config.update((c) => ({ ...c, pendingDataDir: dir }));

@@ -1,4 +1,4 @@
-import { BrowserWindow, shell } from 'electron';
+import { BrowserWindow, shell, type WebFrameMain } from 'electron';
 import { BRIDGE_ARG } from '@uma/platform/bridge';
 import type { OverlayPage } from '@uma/platform';
 import { getTheme, DEFAULT_THEME_ID } from '@uma/ui/tokens';
@@ -109,8 +109,9 @@ export function createAppWindows({ devUrl, packaged, preload, onMainClosed }: Ap
   }
 
   return {
-    /** 앱 화면 주소인지 */
-    isAppUrl,
+    /** 앱 화면의 메인 프레임인지(다른 출처·하위 프레임·사라진 프레임은 아니다) */
+    isAppFrame: (frame: WebFrameMain | null): boolean =>
+      !!frame && !frame.parent && isAppUrl(frame.url),
     /** 오버레이 창의 webContents인지 */
     isOverlay: (contentsId: number) => overlayContents.has(contentsId),
 

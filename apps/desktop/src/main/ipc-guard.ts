@@ -15,14 +15,9 @@ const OVERLAY_CHANNELS: ReadonlySet<string> = new Set([
 ]);
 
 export function createIpcGuard({
-  isAppUrl,
+  isAppFrame,
   isOverlay,
-}: Pick<AppWindows, 'isAppUrl' | 'isOverlay'>) {
-  /** 앱 화면(메인 프레임)에서 온 요청인지 */
-  const trusted = (event: IpcMainInvokeEvent | IpcMainEvent): boolean => {
-    const frame = event.senderFrame;
-    return !!frame && !frame.parent && isAppUrl(frame.url);
-  };
+}: Pick<AppWindows, 'isAppFrame' | 'isOverlay'>) {
   const overlayBlocked = (event: IpcMainInvokeEvent | IpcMainEvent, channel: string) =>
     isOverlay(event.sender.id) && !OVERLAY_CHANNELS.has(channel);
 
@@ -32,7 +27,7 @@ export function createIpcGuard({
     fn: (event: IpcMainInvokeEvent, ...args: A) => R,
   ): void {
     ipcMain.handle(channel, (event, ...args) => {
-      if (!trusted(event)) throw new Error('untrusted sender');
+      if (!isAppFrame(event.senderFrame)) throw new Error('untrusted sender');
       if (overlayBlocked(event, channel)) throw new Error('not allowed from overlay');
       return fn(event, ...(args as A));
     });
@@ -41,7 +36,7 @@ export function createIpcGuard({
   /** 답이 없는 채널(send). 막힌 요청은 조용히 버린다 */
   const listen = (channel: string, fn: (event: IpcMainEvent, arg: unknown) => void): void => {
     ipcMain.on(channel, (event, arg: unknown) => {
-      if (trusted(event) && !overlayBlocked(event, channel)) fn(event, arg);
+      if (isAppFrame(event.senderFrame) && !overlayBlocked(event, channel)) fn(event, arg);
     });
   };
 

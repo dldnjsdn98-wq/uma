@@ -130,8 +130,7 @@ const folders = createFolders({ dataDir, logsDir, config, log });
 function handleDisplayMedia(): void {
   session.defaultSession.setDisplayMediaRequestHandler(
     (request, callback) => {
-      const frame = request.frame;
-      if (!frame || frame.parent || !windows.isAppUrl(frame.url)) {
+      if (!windows.isAppFrame(request.frame)) {
         callback({});
         return;
       }
