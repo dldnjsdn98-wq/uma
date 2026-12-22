@@ -98,7 +98,7 @@ export default function FuturePage({ subpath }: FeaturePageProps) {
               {m.actions.exportCsv}
             </Button>
             {/* 보유 재화는 위 보유 줄에서 바로 넣는다. 이 버튼은 랭크와 구매 일정 같은 계산 조건(UI 점검 #23) */}
-            <Button icon="sliders" variant="secondary" onClick={() => (stateOpen.value = true)}>
+            <Button icon="wallet" variant="secondary" onClick={() => (stateOpen.value = true)}>
               {m.actions.state}
             </Button>
           </>

@@ -48,7 +48,7 @@ export function HoldingsBar({
           <div class="future-holdings__action">
             <Button
               variant="ghost"
-              icon="sliders"
+              icon="wallet"
               onClick={onOpenState}
               data-testid="future-open-state"
             >
