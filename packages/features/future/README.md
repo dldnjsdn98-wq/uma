@@ -27,7 +27,7 @@
 
 ```ts
 import { futureEvents } from '@uma/feature-future/selectors';
-futureEvents.upcoming.value; // { event: FutureEvent, date, estimated }[] 한국 날짜순(오늘 이후)
+futureEvents.upcoming.value; // { event: FutureEvent, date, estimated }[] 시작일순(종료일을 알면 종료일 당일까지, 모르면 시작일까지)
 futureEvents.competitions.value; // 그중 챔피언스 미팅·리그 오브 히어로스(GOAL 목표 후보)
 ```
 
