@@ -32,7 +32,7 @@ import {
   type OwnedFilter,
 } from './ownership.ts';
 import { Sentinel, useProgressive } from './progressive.tsx';
-import { releaseBadge } from './release-badge.tsx';
+import { releaseBadge, releaseNote } from './release-badge.tsx';
 import { matchItem } from './search.ts';
 import { ownership } from './selectors.ts';
 
@@ -244,6 +244,7 @@ function SupportDrawer({
   onClose: () => void;
 }) {
   const table = collectionData.value?.limitBreak ?? [];
+  const note = releaseNote(support.dates);
   return (
     <Drawer
       docked
@@ -262,6 +263,7 @@ function SupportDrawer({
           owned={!!status}
           {...(status ? { limitBreak: status.limitBreak } : {})}
         />
+        {note && <p class="uma-muted">{note}</p>}
         <Switch
           label={m.support.owned}
           checked={!!status}

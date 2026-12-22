@@ -26,6 +26,16 @@
   gap: var(--uma-space-4);
   justify-items: start;
 }
+.collection-notes {
+  display: grid;
+  gap: var(--uma-space-3);
+  margin: var(--uma-space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.collection-notes > li {
+  display: grid;
+}
 .collection-field {
   display: grid;
   gap: var(--uma-space-2);
