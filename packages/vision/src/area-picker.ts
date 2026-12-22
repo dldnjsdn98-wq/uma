@@ -5,7 +5,9 @@
 import type { NormRect, ScreenKind, ScreenLayout, ScreenProfile } from '@uma/schema/capture';
 import type { Rect, RgbaImage } from './image.ts';
 import { findLandmark, resolveProfile } from './layout.ts';
-import { classifyScreen, detectGameArea, normRect } from './screen.ts';
+import { classifyScreen, detectGameArea } from './screen.ts';
+import { frameRect } from './frame-rect.ts';
+import { createStreamMemory } from './stream-memory.ts';
 
 export type AreaSource = 'manual' | 'locked' | 'auto' | 'full' | 'candidate';
 
@@ -36,35 +38,8 @@ export interface AreaPicker {
 /** 고정한 외부 후보 영역이 이만큼 연속으로 판정에 실패하면 풀고 다시 찾는다 */
 const LOCK_MISSES = 12;
 
-/** 프레임 안의 정수 사각형으로 맞춘다(크기는 1 이상) */
-export const clampRect = (r: Rect, w: number, h: number): Rect => {
-  const x = Math.max(0, Math.min(w - 1, Math.round(r.x)));
-  const y = Math.max(0, Math.min(h - 1, Math.round(r.y)));
-  return {
-    x,
-    y,
-    width: Math.max(1, Math.min(w - x, Math.round(r.width))),
-    height: Math.max(1, Math.min(h - y, Math.round(r.height))),
-  };
-};
-
-/** 정규화 사각형 → 프레임 좌표(정수) */
-export const frameRect = (r: NormRect, img: RgbaImage): Rect =>
-  clampRect(
-    normRect(r, { x: 0, y: 0, width: img.width, height: img.height }),
-    img.width,
-    img.height,
-  );
-
-/** `<흐름>|…` 키를 쓰는 기억에서 한 흐름 또는 전부를 지운다 */
-export function clearByStream(map: Map<string, unknown>, stream?: string): void {
-  if (stream === undefined) map.clear();
-  else for (const k of [...map.keys()]) if (k.startsWith(`${stream}|`)) map.delete(k);
-}
-
 /** 판정된 쪽 중 점수가 높은 것, 없으면 프로필이 있는 쪽, 그다음 앞의 것 */
-function better(a: AreaPick | null, b: AreaPick): AreaPick {
-  if (!a) return b;
+function better(a: AreaPick, b: AreaPick): AreaPick {
   if (b.kind !== 'other' && (a.kind === 'other' || b.score > a.score)) return b;
   if (a.kind === 'other' && b.kind === 'other' && !a.profile && b.profile) return b;
   return a;
@@ -86,18 +61,19 @@ function tryArea(pixels: RgbaImage, area: Rect, from: AreaSource, req: AreaReque
 }
 
 export function createAreaPicker(): AreaPicker {
-  const lockedArea = new Map<string, { area: Rect; misses: number }>();
+  /** 이긴 외부 후보 영역(키: 프레임 크기) */
+  const lockedArea = createStreamMemory<{ area: Rect; misses: number }>();
 
   /** 고정된 외부 후보 영역이 아직 맞으면 그것(같은 소스 동안) */
   const tryLocked = (pixels: RgbaImage, req: AreaRequest, key: string): AreaPick | null => {
-    const locked = lockedArea.get(key);
+    const locked = lockedArea.get(req.stream, key);
     if (!locked) return null;
     const p = tryArea(pixels, locked.area, 'locked', req);
     if (p.kind !== 'other') {
       locked.misses = 0;
       return p;
     }
-    if (++locked.misses >= LOCK_MISSES) lockedArea.delete(key);
+    if (++locked.misses >= LOCK_MISSES) lockedArea.delete(req.stream, key);
     return null;
   };
 
@@ -109,16 +85,16 @@ export function createAreaPicker(): AreaPicker {
     for (const r of req.areaCandidates ?? [])
       best = better(best, tryArea(pixels, frameRect(r, pixels), 'candidate', req));
     if (best.from === 'candidate' && best.kind !== 'other')
-      lockedArea.set(key, { area: best.area, misses: 0 });
+      lockedArea.set(req.stream, key, { area: best.area, misses: 0 });
     return best;
   };
 
   return {
     pick(pixels, req) {
       if (req.manualArea) return tryArea(pixels, frameRect(req.manualArea, pixels), 'manual', req);
-      const key = `${req.stream}|${pixels.width}x${pixels.height}`;
+      const key = `${pixels.width}x${pixels.height}`;
       return tryLocked(pixels, req, key) ?? search(pixels, req, key);
     },
-    unlock: (stream) => clearByStream(lockedArea, stream),
+    unlock: (stream) => lockedArea.clear(stream),
   };
 }

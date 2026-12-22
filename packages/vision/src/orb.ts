@@ -391,6 +391,13 @@ function matchOne(
   });
 }
 
+/** homography(3×3, 행 우선)로 점을 옮긴다. 무한히 먼 점이면 null */
+function projectPoint(m: ArrayLike<number>, x: number, y: number): [number, number] | null {
+  const w = m[6]! * x + m[7]! * y + m[8]!;
+  if (!(Math.abs(w) > 1e-9)) return null;
+  return [(m[0]! * x + m[1]! * y + m[2]!) / w, (m[3]! * x + m[4]! * y + m[5]!) / w];
+}
+
 /**
  * homography(템플릿 → 사진)로 템플릿 네 모서리를 옮긴 사각형(축 정렬). 원근이 심하게 뒤틀렸으면(볼록하지
  * 않거나 크기가 비정상) null.
@@ -407,9 +414,9 @@ export function projectBox(
     [w, h],
     [0, h],
   ] as const) {
-    const d = m[6]! * u + m[7]! * v + m[8]!;
-    if (!(Math.abs(d) > 1e-9)) return null;
-    pts.push([(m[0]! * u + m[1]! * v + m[2]!) / d, (m[3]! * u + m[4]! * v + m[5]!) / d]);
+    const q = projectPoint(m, u, v);
+    if (!q) return null;
+    pts.push(q);
   }
   const xs = pts.map((q) => q[0]);
   const ys = pts.map((q) => q[1]);
@@ -424,24 +431,26 @@ export function projectBox(
   return { x: x0, y: y0, width, height };
 }
 
-function rescale(g: CandidateGroup, scale: number): CandidateGroup {
-  if (scale === 1) return g;
-  const f = (h: MatchHit): MatchHit => ({
-    ...h,
-    x: h.x / scale,
-    y: h.y / scale,
-    ...(h.box
-      ? {
-          box: {
-            x: h.box.x / scale,
-            y: h.box.y / scale,
-            width: h.box.width / scale,
-            height: h.box.height / scale,
-          },
-        }
-      : {}),
+/** 좌표를 scale로 나누고 offset을 더한다(처리한 조각 → 원래 이미지). 카드 사각형도 함께 */
+export function rescale(
+  g: CandidateGroup,
+  scale: number,
+  offset: { x: number; y: number } = { x: 0, y: 0 },
+): CandidateGroup {
+  const at = (p: { x: number; y: number }) => ({
+    x: p.x / scale + offset.x,
+    y: p.y / scale + offset.y,
   });
-  return { x: g.x / scale, y: g.y / scale, hits: g.hits.map(f) };
+  return {
+    ...at(g),
+    hits: g.hits.map((h) => ({
+      ...h,
+      ...at(h),
+      ...(h.box
+        ? { box: { ...at(h.box), width: h.box.width / scale, height: h.box.height / scale } }
+        : {}),
+    })),
+  };
 }
 
 /**
@@ -456,7 +465,7 @@ export function createPooledOrbMatcher(cv: OpenCv, base?: Partial<MatchParams>):
   let cache: { key: readonly OrbTemplateView[]; pool: TemplatePool } | null = null;
   const pooled = (templates: readonly OrbTemplateView[]) => {
     if (cache?.key !== templates) {
-      cache = null;
+      cache = null; // 옛 색인을 먼저 놓는다(둘을 함께 들지 않게)
       cache = { key: templates, pool: createTemplatePool(templates) };
     }
     return cache.pool;
@@ -472,9 +481,12 @@ export function createPooledOrbMatcher(cv: OpenCv, base?: Partial<MatchParams>):
       const photo = detectFeatures(cv, image, p);
       opts.onProgress?.(0, templates.length);
       let goods = new Map<number, PointPairs>();
-      if (photo.count >= 2 && templates.length)
-        goods = await findPooledMatches(photo, templates, pooled(templates), p, opts.signal);
-      photo.descriptors.delete();
+      try {
+        if (photo.count >= 2 && templates.length)
+          goods = await findPooledMatches(photo, templates, pooled(templates), p, opts.signal);
+      } finally {
+        photo.descriptors.delete();
+      }
       const hits: MatchHit[] = [];
       for (const [ti, pairs] of goods) {
         if (pairs.template.length / 2 < p.minGoodMatches) continue;
@@ -517,7 +529,7 @@ function createTemplatePool(templates: readonly OrbTemplateView[]): TemplatePool
   return { index: createLshIndex(all, rows), owner, start };
 }
 
-/** 사진 특징점마다 색인에서 이웃을 찾아 템플릿별 좋은 매치를 모은다. 취소하면 기술자를 놓고 AbortError */
+/** 사진 특징점마다 색인에서 이웃을 찾아 템플릿별 좋은 매치를 모은다. 취소하면 AbortError */
 async function findPooledMatches(
   photo: PhotoFeatures,
   templates: readonly OrbTemplateView[],
@@ -530,10 +542,7 @@ async function findPooledMatches(
   for (let j = 0; j < photo.count; j++) {
     if (j % 2000 === 1999) {
       await yieldTask();
-      if (signal?.aborted) {
-        photo.descriptors.delete();
-        throw new AbortError();
-      }
+      if (signal?.aborted) throw new AbortError();
     }
     const nn = index.knn(q, j * 32, 4);
     const m0 = nn[0];
@@ -579,15 +588,14 @@ function templateCenter(t: OrbTemplateView): [number, number] {
  * 투영이 inlier 범위에서 크게 벗어나면(퇴화한 변환) inlier 평균을 쓴다.
  */
 function projectCenter(
-  { matrix: m, mask, x, y }: Homography,
+  { matrix, mask, x, y }: Homography,
   photo: readonly number[],
   [cx, cy]: [number, number],
 ): { x: number; y: number } {
   const mean = { x, y };
-  const w = m[6]! * cx + m[7]! * cy + m[8]!;
-  if (!(Math.abs(w) > 1e-9)) return mean;
-  const qx = (m[0]! * cx + m[1]! * cy + m[2]!) / w;
-  const qy = (m[3]! * cx + m[4]! * cy + m[5]!) / w;
+  const q = projectPoint(matrix, cx, cy);
+  if (!q) return mean;
+  const [qx, qy] = q;
   let x0 = Infinity,
     y0 = Infinity,
     x1 = -Infinity,

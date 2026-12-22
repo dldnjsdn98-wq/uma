@@ -14,8 +14,7 @@ interface StoredFrame {
 
 export interface FrameStore {
   /** 프레임을 넣고 그 흐름의 오래된 프레임을 버린다 */
-  add(id: number, pixels: RgbaImage, stream: string): void;
-  setScales(id: number, scales: Pick<StoredFrame, 'upscale' | 'cardUpscale'>): void;
+  add(id: number, frame: StoredFrame): void;
   /** 버린 프레임이면 오류 */
   pixels(id: number): RgbaImage;
   /** 버린 프레임이면 1 */
@@ -28,15 +27,12 @@ export interface FrameStore {
 export function createFrameStore(keep: number): FrameStore {
   const frames = new Map<number, StoredFrame>();
   return {
-    add(id, pixels, stream) {
-      frames.set(id, { pixels, stream, upscale: 1, cardUpscale: 1 });
+    add(id, frame) {
+      frames.set(id, frame);
       // 보관 상한은 흐름마다(다른 파이프라인이 쓰는 중인 프레임을 지우지 않게)
-      const mine = [...frames.keys()].filter((k) => frames.get(k)!.stream === stream);
+      const mine = [...frames.keys()].filter((k) => frames.get(k)!.stream === frame.stream);
       for (const k of mine.slice(0, Math.max(0, mine.length - keep)))
         if (k !== id) frames.delete(k);
-    },
-    setScales(id, scales) {
-      Object.assign(frames.get(id)!, scales);
     },
     pixels(id) {
       const f = frames.get(id);

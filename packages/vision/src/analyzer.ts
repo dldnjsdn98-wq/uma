@@ -15,20 +15,15 @@ import type {
 import type { CandidateGroup } from './group.ts';
 import { cropRgba, resizeRgba, type GrayImage, type Rect, type RgbaImage } from './image.ts';
 import { readLimitBreak, readLimitBreakNear, type LimitBreakRead } from './limit-break.ts';
-import type { FeatureMatcher, MatchParams, OrbTemplateView } from './orb.ts';
+import { rescale, type FeatureMatcher, type MatchParams, type OrbTemplateView } from './orb.ts';
 import { binarizeFactorName, findFactorCards, type FactorCardHit } from './factor.ts';
-import { explainScreen, normRect, type ScreenCandidate } from './screen.ts';
+import { explainScreen, type ScreenCandidate } from './screen.ts';
 import { applyCalibration, calibrateLayout, isOverrideLayout, type Calibration } from './layout.ts';
 import { estimateScroll, scrollSample } from './track.ts';
-import {
-  clampRect,
-  clearByStream,
-  createAreaPicker,
-  frameRect,
-  type AreaPick,
-  type AreaSource,
-} from './area-picker.ts';
+import { createAreaPicker, type AreaPick, type AreaSource } from './area-picker.ts';
+import { clampRect, frameRect } from './frame-rect.ts';
 import { createFrameStore } from './frame-store.ts';
+import { createStreamMemory } from './stream-memory.ts';
 
 export type { AreaSource } from './area-picker.ts';
 
@@ -128,46 +123,23 @@ export const MIN_GAME_WIDTH = 1000;
 const upscaleFor = (gameWidth: number): number =>
   Math.min(3, Math.max(1, MIN_GAME_WIDTH / gameWidth));
 
-/** 확대한 조각의 좌표를 프레임 좌표로 되돌린다(카드 사각형도 함께) */
-function toFrameCoords(g: CandidateGroup, r: Rect, f: number): CandidateGroup {
-  return {
-    x: g.x / f + r.x,
-    y: g.y / f + r.y,
-    hits: g.hits.map((h) => ({
-      ...h,
-      x: h.x / f + r.x,
-      y: h.y / f + r.y,
-      ...(h.box
-        ? {
-            box: {
-              x: h.box.x / f + r.x,
-              y: h.box.y / f + r.y,
-              width: h.box.width / f,
-              height: h.box.height / f,
-            },
-          }
-        : {}),
-    })),
-  };
-}
-
 /** 위치 보정(기준 띠): 한 번 맞춘 값은 같은 소스(같은 영역 크기·프로필·화면 종류) 동안 재사용 */
 function createCalibrator() {
-  const known = new Map<string, Calibration>();
+  const known = createStreamMemory<Calibration>();
   return {
     apply(pixels: RgbaImage, stream: string, pick: AreaPick): ScreenLayout | null {
       const { area, profile, kind, layout } = pick;
       if (!layout?.landmarks?.length) return layout;
-      const key = `${stream}|${area.width}x${area.height}|${profile?.id}|${kind}|${profile?.screens.indexOf(layout)}`;
-      let cal = known.get(key) ?? null;
+      const key = `${area.width}x${area.height}|${profile?.id}|${kind}|${profile?.screens.indexOf(layout)}`;
+      let cal = known.get(stream, key) ?? null;
       if (!cal) {
         cal = calibrateLayout(pixels, area, layout);
         // 못 찾으면 다음 프레임에서 다시 시도(null은 기억하지 않음)
-        if (cal) known.set(key, cal);
+        if (cal) known.set(stream, key, cal);
       }
       return cal ? applyCalibration(layout, cal) : layout;
     },
-    clear: (stream?: string) => clearByStream(known, stream),
+    clear: (stream?: string) => known.clear(stream),
   };
 }
 
@@ -227,7 +199,6 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
     async ingest(pixels, opts) {
       const id = nextId++;
       const stream = opts.stream ?? '';
-      frames.add(id, pixels, stream);
       const occluded = (opts.occlusions ?? []).map((r) => frameRect(r, pixels));
       const pick = areas.pick(pixels, { ...opts, occluded, stream });
       const { area, profile, kind } = pick;
@@ -236,15 +207,15 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
           explainScreen(pixels, area, profile, { isOverride: isOverrideLayout })
         : undefined;
       const layout = calibrator.apply(pixels, stream, pick);
-      frames.setScales(id, {
+      frames.add(id, {
+        pixels,
+        stream,
         upscale: upscaleFor(area.width),
         // 넓은 화면은 게임이 높이 기준 9:16 열로 그려진다: 보유 말 카드(작은 정사각 그림)는 그 열 폭 기준으로 키워야
         // 대조가 된다(폴드 펼침 720폭: 16 → 22/25장). 서포트는 돌파 읽기 자리가 흔들려 예전 배율을 쓴다
         cardUpscale: upscaleFor(Math.min(area.width, area.height * (9 / 16))),
       });
-      const list = layout?.list
-        ? clampRect(normRect(layout.list, area), pixels.width, pixels.height)
-        : null;
+      const list = layout?.list ? frameRect(layout.list, pixels, area) : null;
       const profileId = profile?.id ?? null;
       const scroll = scrolls.next(pixels, stream, { kind, profileId, list });
       return {
@@ -264,7 +235,7 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
     },
     async match(id, rect, kind, params) {
       const img = frames.pixels(id);
-      const r = clampRect(rect, img.width, img.height);
+      const r = clampRect(rect, img);
       const templates = await deps.templates(kind);
       const k = frames.scale(id, kind === 'cards' ? 'cardUpscale' : 'upscale');
       let crop = cropRgba(img, r);
@@ -272,7 +243,7 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
         crop = resizeRgba(crop, Math.round(crop.width * k), Math.round(crop.height * k));
       const f = crop.width / r.width;
       const res = await deps.matcher.match(crop, templates, params ? { params } : {});
-      return res.groups.map((g) => toFrameCoords(g, r, f));
+      return res.groups.map((g) => rescale(g, f, r));
     },
     async limitBreaks(id, arts, spec, slack = 0) {
       const img = frames.pixels(id);
@@ -282,18 +253,16 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
     },
     async factorCards(id, rect, columns) {
       const img = frames.pixels(id);
-      return findFactorCards(img, clampRect(rect, img.width, img.height), columns);
+      return findFactorCards(img, clampRect(rect, img), columns);
     },
     async factorNames(id, cards) {
       const img = frames.pixels(id);
       const k = frames.scale(id, 'upscale');
-      return cards.map((c) =>
-        binarizeFactorName(img, clampRect(c.name, img.width, img.height), c.whiteText, 2 * k),
-      );
+      return cards.map((c) => binarizeFactorName(img, clampRect(c.name, img), c.whiteText, 2 * k));
     },
     async crop(id, rect, maxWidth = 96) {
       const img = frames.pixels(id);
-      const c = cropRgba(img, clampRect(rect, img.width, img.height));
+      const c = cropRgba(img, clampRect(rect, img));
       if (c.width <= maxWidth) return c;
       return resizeRgba(c, maxWidth, Math.max(1, Math.round((c.height * maxWidth) / c.width)));
     },
