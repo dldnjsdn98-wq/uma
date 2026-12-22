@@ -17,7 +17,7 @@ import { catalog, ensureCatalog } from './state.ts';
 const sourcesOf = (ind: FactorIndividual) => (ind.composite ? [ind.composite.mediaId] : ind.images);
 
 /** 사진을 읽어 자른다. 사라진 사진은 건너뛴다 */
-async function croppedImages(ind: FactorIndividual): Promise<RgbaImage[]> {
+async function croppedImages(ind: FactorIndividual, signal: AbortSignal): Promise<RgbaImage[]> {
   // 합성본은 영수증에서 이미 잘랐다
   const crop = ind.composite ? DEFAULT_CROP : ind.imageSettings.crop;
   const out: RgbaImage[] = [];
@@ -25,8 +25,12 @@ async function croppedImages(ind: FactorIndividual): Promise<RgbaImage[]> {
     const blob = await mediaOf(getStorage()).get(id);
     if (!blob) continue;
     const bmp = await createImageBitmap(blob);
-    out.push(cropForRecognize(bmp, crop));
-    bmp.close();
+    try {
+      signal.throwIfAborted();
+      out.push(cropForRecognize(bmp, crop));
+    } finally {
+      bmp.close();
+    }
   }
   return out;
 }
@@ -36,7 +40,15 @@ export function useRecognize({ ind, latest, change }: EditorState) {
   const [busy, setBusy] = useState<{ done: number; total: number } | null>(null);
   const abort = useRef<AbortController | null>(null);
   const cancel = () => abort.current?.abort();
-  useEffect(() => cancel, []);
+  /** 화면을 떠났으면 취소도 알리지 않는다 */
+  const left = useRef(false);
+  useEffect(
+    () => () => {
+      left.current = true;
+      cancel();
+    },
+    [],
+  );
 
   const recognize = async () => {
     const c = catalog.value ?? (await ensureCatalog());
@@ -46,7 +58,7 @@ export function useRecognize({ ind, latest, change }: EditorState) {
     abort.current = ctrl;
     setBusy({ done: 0, total: 0 });
     try {
-      const res = await recognizeInApp(await croppedImages(ind), {
+      const res = await recognizeInApp(await croppedImages(ind, ctrl.signal), {
         columns: ind.imageSettings.columns,
         signal: ctrl.signal,
         onProgress: (done, total) => setBusy({ done, total }),
@@ -56,7 +68,7 @@ export function useRecognize({ ind, latest, change }: EditorState) {
       change(r.individual);
       toast.success(m.photos.recognized(r.added, r.duplicates));
     } catch (e) {
-      showRecognizeFailure(e, ctrl.signal.aborted);
+      if (!left.current) showRecognizeFailure(e, ctrl.signal.aborted);
     } finally {
       abort.current = null;
       setBusy(null);

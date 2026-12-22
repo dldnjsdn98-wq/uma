@@ -46,9 +46,19 @@ export function Bubble({ id, open, placement, children }: BubbleProps) {
     const targets = new Set<EventTarget>([window, el.getRootNode()]);
     for (const t of targets) t.addEventListener('scroll', update, { capture: true, passive: true });
     window.addEventListener('resize', update);
+    // 대상이 화면이나 스크롤 칸 밖으로 나가면 숨긴다. 맨 위 층에 있어 그대로 두면 화면 끝에 남는다
+    const seen =
+      typeof IntersectionObserver === 'undefined'
+        ? undefined
+        : new IntersectionObserver((entries) => {
+            el.style.visibility = entries.at(-1)!.isIntersecting ? '' : 'hidden';
+          });
+    seen?.observe(el.parentElement!);
     return () => {
       for (const t of targets) t.removeEventListener('scroll', update, { capture: true });
       window.removeEventListener('resize', update);
+      seen?.disconnect();
+      el.style.visibility = '';
       if (el.hasAttribute('popover')) el.hidePopover();
     };
   }, [open, placement]);

@@ -216,6 +216,30 @@ describe('계산(model)', () => {
     expect(canApply(one)).toBe(true);
     expect(canApply({ ...one, slots: [slot('1', false), slot('2', false, true)] })).toBe(false);
   });
+  it('자동·조건 단계에서 얻는 스킬도 auto로 저장하고, 스킬이 없는 단계는 저장하지 않는다', () => {
+    const pick = (eventId: string, kind: 'choice' | 'none' | 'condition', ids: string[]) => ({
+      eventId,
+      eventName: eventId,
+      step: null,
+      choiceIndex: 0,
+      label: null,
+      kind,
+      mayEndChain: false,
+      skills: ids.map((skillId) => ({ skillId, hintLv: 1, conditional: false, when: null })),
+    });
+    const picks = [
+      pick('a', 'choice', []),
+      pick('b', 'none', ['1']),
+      pick('c', 'none', []),
+      pick('d', 'condition', ['4']),
+    ];
+    const s = { ...slot('30007', true), option: { skills: ['1', '4'], picks, unconfirmed: [] } };
+    expect(applyCase({ skills: [], givenUp: [], slots: [s] }).eventChoices).toEqual([
+      { cardId: '30007', eventId: 'a', choiceIndex: 0, skillIds: [] },
+      { cardId: '30007', eventId: 'b', choiceIndex: 0, skillIds: ['1'], auto: true },
+      { cardId: '30007', eventId: 'd', choiceIndex: 0, skillIds: ['4'], auto: true },
+    ]);
+  });
   it('쓸 수 없는 카드에 이유를 붙인다', () => {
     const ctx = ctxNow();
     const trainee = { characterId: '2002', skills: { innate: [] } } as never;

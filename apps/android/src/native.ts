@@ -36,6 +36,7 @@ interface OverlayPlugin {
   post(req: { message: string }): Promise<void>;
   addListener(ev: 'message', cb: (e: { message: string }) => void): Promise<PluginListenerHandle>;
   addListener(ev: 'state', cb: (e: AndroidOverlayState) => void): Promise<PluginListenerHandle>;
+  addListener(ev: 'outlinesLost', cb: () => void): Promise<PluginListenerHandle>;
 }
 
 interface NativeOcrPlugin {
@@ -112,6 +113,7 @@ export async function createNativeBridge(): Promise<AndroidBridge> {
       setClickThrough: (on) => Overlay.setClickThrough({ on }),
       onState: (cb) => listen<AndroidOverlayState>((h) => Overlay.addListener('state', h), cb),
       setOutlines: async (outlines) => (await Overlay.setOutlines({ outlines })).drawn,
+      onOutlinesLost: (cb) => listen<void>((h) => Overlay.addListener('outlinesLost', h), cb),
       post: (message) => Overlay.post({ message: JSON.stringify(message) }),
       onMessage: (cb) =>
         listen<{ message: string }>(

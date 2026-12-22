@@ -187,6 +187,12 @@ export interface PlatformOverlay {
    * 그리거나 지웠으면 true, 지원하지 않는 기기(데스크톱)·권한 없음·실패면 아무 일 없이 false.
    */
   setOutlines(outlines: readonly OverlayOutline[]): Promise<boolean>;
+  /**
+   * 기기가 스스로 지웠거나 그리지 못한 테두리를 **다시 그릴 수 있게 됐을 때** 한 번 부른다(회전, 공유한 앱이 가려졌다 돌아옴 등).
+   * 옛 테두리를 되살리지 않으므로 받으면 그때의 목록을 setOutlines로 다시 보낸다. 앱이 `[]`로 지웠으면 부르지 않는다.
+   * 돌려준 함수로 끊는다. 지원하지 않는 기기에서는 부르지 않는다.
+   */
+  onOutlinesLost(cb: () => void): () => void;
 }
 
 /**
