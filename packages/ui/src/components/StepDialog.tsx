@@ -1,9 +1,10 @@
 import type { IconName } from '@uma/schema';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Button } from './Button.tsx';
 import { Dialog } from './Dialog.tsx';
 import { Icon } from './Icon.tsx';
+import { isTopLayer } from './layers.ts';
 
 export interface StepDialogStep {
   /** 단계 그림 대신 쓰는 아이콘 */
@@ -39,6 +40,8 @@ export interface StepDialogProps {
   labels?: Partial<StepDialogLabels>;
 }
 
+const TEXT_CONTROLS = 'input, textarea, select, [contenteditable]';
+
 /**
  * 단계형 대화상자(첫 실행 둘러보기 등). 단계마다 아이콘·한 줄 제목·한두 줄 본문.
  * 키보드: Tab으로 버튼, Esc는 건너뛰기, ←·→로 이전·다음. 단계가 바뀌면 스크린리더에 알린다.
@@ -60,10 +63,29 @@ function OpenStepDialog({ steps, onClose, labels }: Omit<StepDialogProps, 'open'
     nextRef.current?.focus();
   }, [index]);
 
+  const go = (d: 1 | -1) => setIndex((x) => Math.min(steps.length - 1, Math.max(0, x + d)));
+  const goRef = useRef(go);
+  goRef.current = go;
+
+  // 방향키는 문서에서 듣는다: 본문이나 배경을 눌러 포커스가 버튼을 떠나도 옮길 수 있게.
+  // 화면에 나오기 전에 붙여야 뜨자마자 누른 키도 듣는다
+  useLayoutEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (!d || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const target = e.target as Element;
+      // 위에 다른 대화상자나 명령 팔레트가 떠 있으면 그쪽 키다
+      if (!isTopLayer(nextRef.current?.closest('[role="dialog"]'))) return;
+      // 글자를 고치는 칸에서는 커서를 옮기는 키다
+      if (!target.closest(TEXT_CONTROLS)) goRef.current(d);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+
   const i = Math.min(index, steps.length - 1);
   const step = steps[i]!;
   const last = i === steps.length - 1;
-  const go = (d: 1 | -1) => setIndex((x) => Math.min(steps.length - 1, Math.max(0, x + d)));
 
   return (
     <Dialog
@@ -74,13 +96,7 @@ function OpenStepDialog({ steps, onClose, labels }: Omit<StepDialogProps, 'open'
       onClose={() => onClose('skip')}
       initialFocus={nextRef as never}
       footer={
-        <div
-          class="uma-steps__footer"
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowRight' && !last) go(1);
-            else if (e.key === 'ArrowLeft' && i > 0) go(-1);
-          }}
-        >
+        <div class="uma-steps__footer">
           <Button variant="ghost" onClick={() => onClose('skip')}>
             {l.skip}
           </Button>

@@ -109,6 +109,7 @@ function isSameEvent(news: FutureEvent, inc: FutureEvent, jp: string): boolean {
 }
 
 /**
+ * 한국 공지 일정(krEvents)이 이미 가리키는 수입원은 그 일정으로 갈음한다(공지의 날짜·기간이 정확하다).
  * 같은 일본 날짜(±3일)·같은 종류면 공지 항목에 수입원 id를 붙이고(넘겨받은 항목을 고친다) 수입원 쪽은 뺀다.
  * 결과는 한국 날짜순.
  */
@@ -118,7 +119,9 @@ function mergeEvents(
   fromIncome: readonly FutureEvent[],
 ): FutureEvent[] {
   const merged = [...news, ...krEvents];
+  const claimed = new Set(krEvents.flatMap((e) => e.incomeIds));
   for (const inc of fromIncome) {
+    if (inc.incomeIds.every((id) => claimed.has(id))) continue;
     const jp = inc.dates.jpDate;
     const hit = jp ? merged.find((n) => isSameEvent(n, inc, jp)) : undefined;
     if (hit) {

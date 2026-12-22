@@ -12,3 +12,4 @@ export * from './evaluate.ts';
 export * from './describe.ts';
 export * from './context.ts';
 export * from './score.ts';
+export * from './reroll.ts';

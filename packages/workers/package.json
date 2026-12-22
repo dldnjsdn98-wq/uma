@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@techstark/opencv-js": "5.0.0-release.1",
+    "@tesseract.js-data/eng": "1.0.0",
     "@tesseract.js-data/kor": "1.0.0",
     "@uma/assets": "workspace:*",
     "@uma/domain": "workspace:*",
