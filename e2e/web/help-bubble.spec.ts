@@ -164,3 +164,61 @@ for (const width of [320, 390])
       expect(cut, `잘린 도움말 ${description}`).toEqual([]);
     });
   });
+
+/** 제목 도움말을 열고 말풍선을 돌려준다 */
+async function openHelp(page: Page, name: string, press: (icon: Locator) => Promise<void>) {
+  const icon = page.getByRole('main').getByRole('button', { name, exact: true }).first();
+  await press(icon);
+  const tip = icon.locator('xpath=following-sibling::*[@role="tooltip"]');
+  await expect(tip).toBeVisible();
+  return tip;
+}
+
+test.describe('열어 둔 도움말(D75)', () => {
+  test('Tab으로 떠나면 닫히고, 대상이 화면 밖으로 나가면 숨었다가 돌아오면 다시 보인다', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1000, height: 500 });
+    await page.goto('./#/settings');
+    const name = '한국 서버 일정 보정 도움말';
+    const tip = await openHelp(page, name, (icon) => icon.click());
+    await page.mouse.move(1, 1); // 올려 둔 것이 아니라 눌러 고정한 것
+    await expect(tip).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(tip).toBeHidden();
+
+    await openHelp(page, name, (icon) => icon.click());
+    await page.mouse.move(1, 1);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(tip).toBeHidden();
+    await tip.locator('xpath=..').scrollIntoViewIfNeeded();
+    await expect(tip).toBeVisible();
+  });
+
+  test('폰: 손가락으로 조금 스크롤해도 남고, 바깥을 누르면 닫힌다', async ({
+    browser,
+    baseURL,
+  }) => {
+    const viewport = { width: 390, height: 740 };
+    const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true, baseURL });
+    const page = await context.newPage();
+    await page.goto('./#/settings');
+    const name = '한국 서버 일정 보정 도움말';
+    const tip = await openHelp(page, name, (icon) => icon.tap());
+    const before = await page.evaluate(() => window.scrollY);
+    const cdp = await context.newCDPSession(page);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: y === undefined ? [] : [{ x: 380, y }],
+      });
+    await touch('touchStart', 400);
+    for (const y of [380, 360, 340, 320]) await touch('touchMove', y);
+    await touch('touchEnd');
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before);
+    await expect(tip).toBeVisible();
+    await page.touchscreen.tap(380, 300);
+    await expect(tip).toBeHidden();
+    await context.close();
+  });
+});

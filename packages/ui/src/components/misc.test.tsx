@@ -194,6 +194,10 @@ describe('HelpIcon', () => {
       expect(states).toEqual([true, false, true, false]);
       tap(btn, anchor);
       pointer(screen.getByText('바깥'), 'pointerdown', 'touch');
+      pointer(screen.getByText('바깥'), 'pointercancel', 'touch'); // 스크롤이 시작됐다
+      expect(tip.hidden).toBe(false);
+      pointer(screen.getByText('바깥'), 'pointerdown', 'touch');
+      pointer(screen.getByText('바깥'), 'pointerup', 'touch');
       expect(tip.hidden).toBe(true);
     });
 
@@ -214,6 +218,15 @@ describe('HelpIcon', () => {
       focus(btn, true);
       expect(tip.hidden).toBe(false);
       act(() => btn.blur());
+      expect(tip.hidden).toBe(true);
+    });
+
+    it('눌러 고정한 것은 초점이 다른 요소로 가면 닫히고, 창을 바꿀 때는 남는다(D75)', () => {
+      const { btn, tip } = setup();
+      fireEvent.click(btn);
+      fireEvent.blur(btn, { relatedTarget: null });
+      expect(tip.hidden).toBe(false);
+      fireEvent.blur(btn, { relatedTarget: document.body });
       expect(tip.hidden).toBe(true);
     });
   });
