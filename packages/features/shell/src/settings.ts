@@ -25,6 +25,8 @@ export const settingsSchema = z.object({
   bubbleAlert: z.enum(['expand', 'badge', 'vibrate']),
   /** 안드로이드 버블: 자동으로 펼친 패널을 몇 초 뒤 접을지(0 = 접지 않음, 기본) */
   bubbleCollapseSec: z.number().int().min(0).max(120),
+  /** 안드로이드: 스킬 습득 화면의 목표 스킬 줄에 색 테두리 그리기(TRN-12). 기본 켜짐 */
+  skillOutlines: z.boolean(),
 });
 
 export type AppSettings = z.infer<typeof settingsSchema>;
@@ -42,14 +44,14 @@ const v2Schema = v1Schema.extend({
   density: z.enum(['comfortable', 'compact']),
   sidebarCollapsed: z.boolean(),
 });
+/** v4·v5: 스킬 화면 테두리 없음. 칸은 같고 v4는 버블 기본값이 자동 펼침 */
+const v5Schema = settingsSchema.omit({ skillOutlines: true });
 /** v3: 색 모드 이름이 colorMode, + uiTheme (버블 설정 없음) */
-const v3Schema = settingsSchema.omit({ bubbleAlert: true, bubbleCollapseSec: true });
-/** v4: 버블 기본값이 자동 펼침 */
-const v4Schema = settingsSchema;
+const v3Schema = v5Schema.omit({ bubbleAlert: true, bubbleCollapseSec: true });
 
 export const settingsStore = defineStore<AppSettings>({
   name: 'shell.settings',
-  version: 5,
+  version: 6,
   schema: settingsSchema,
   defaults: () => ({
     includeUnreleased: false,
@@ -61,6 +63,7 @@ export const settingsStore = defineStore<AppSettings>({
     lastRoute: null,
     bubbleAlert: 'badge',
     bubbleCollapseSec: 0,
+    skillOutlines: true,
   }),
   migrations: {
     2: (prev) => ({ ...v1Schema.parse(prev), density: 'comfortable', sidebarCollapsed: false }),
@@ -71,10 +74,11 @@ export const settingsStore = defineStore<AppSettings>({
     4: (prev) => ({ ...v3Schema.parse(prev), bubbleAlert: 'expand', bubbleCollapseSec: 0 }),
     // v4 기본값(자동 펼침·접지 않음) 그대로면 새 기본값(배지만)으로. 바꾼 적이 있으면(다른 값) 그대로 둔다
     5: (prev) => {
-      const v = v4Schema.parse(prev);
+      const v = v5Schema.parse(prev);
       return v.bubbleAlert === 'expand' && v.bubbleCollapseSec === 0
         ? { ...v, bubbleAlert: 'badge' }
         : v;
     },
+    6: (prev) => ({ ...v5Schema.parse(prev), skillOutlines: true }),
   },
 });

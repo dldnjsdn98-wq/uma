@@ -10,10 +10,14 @@ import { EMPTY_SLOTS, deckStore, type DeckState } from './store.ts';
 export const deckState = persisted(deckStore);
 
 function updateDeck(patch: Partial<DeckState> | ((s: DeckState) => Partial<DeckState>)) {
-  return deckState.update((cur) => ({
-    ...cur,
-    ...(typeof patch === 'function' ? patch(cur) : patch),
-  }));
+  return deckState.update((cur) => {
+    const next = { ...cur, ...(typeof patch === 'function' ? patch(cur) : patch) };
+    // 고정이 풀린 카드의 이벤트 선택지는 남기지 않는다(나중에 다시 고정해도 정하지 않은 상태로)
+    return {
+      ...next,
+      eventChoices: next.eventChoices.filter((c) => next.locked.includes(c.cardId)),
+    };
+  });
 }
 
 /** 화면에서 저장: 실패만 알린다 */

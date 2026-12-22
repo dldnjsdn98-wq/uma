@@ -9,7 +9,8 @@ import { useFriendFilter } from './useFriendFilter.ts';
 /** 필터 버튼과 패널 틀(열고 닫기·초점). 상태는 useFriendFilter, 화면은 FilterForm·Results. */
 export function App({ env }: { env: PageEnv }) {
   const [open, setOpen] = useState(false);
-  const { settings, update, cutoff, list, rescan, found, limit, showMore } = useFriendFilter(env);
+  const { settings, loaded, update, cutoff, list, rescan, found, limit, showMore } =
+    useFriendFilter(env);
   const toggleRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLDivElement>(null);
 
@@ -63,13 +64,16 @@ export function App({ env }: { env: PageEnv }) {
         </header>
 
         <div class="ext-body">
-          <FilterForm
-            settings={settings}
-            cutoff={cutoff}
-            failed={list.failed}
-            update={update}
-            onSearch={() => leave(() => env.toSearch())}
-          />
+          {/* 저장된 조건을 알기 전에는 고칠 수 없게 한다(기본값으로 덮어쓰지 않도록) */}
+          {loaded && (
+            <FilterForm
+              settings={settings}
+              cutoff={cutoff}
+              failed={list.failed}
+              update={update}
+              onSearch={() => leave(() => env.toSearch())}
+            />
+          )}
           <Results
             found={found}
             total={list.items.length}
