@@ -39,7 +39,11 @@ function DetailPanel({ entry, onClose, onZoom, onDelete }: DetailProps & { entry
   // 입력 직후 Enter가 와도 놓치지 않게 화면 상태 대신 입력칸의 현재 값을 쓴다
   const commitTags = (raw: string) => {
     setTagDraft('');
-    if (raw.trim()) void save((item) => ({ tags: addTags(item.tags, raw) }));
+    if (!raw.trim()) return;
+    void save((item) => {
+      const tags = addTags(item.tags, raw);
+      return tags.length === item.tags.length ? null : { tags };
+    });
   };
 
   return (

@@ -70,6 +70,8 @@ const tiles = () =>
     .map((t) => t.querySelector('img')?.getAttribute('alt') ?? t.textContent);
 const tile = (i: number) => within(screen.getAllByTestId('screens-tile')[i]!).getByRole('button');
 const open = () => step(() => render(<ScreensPage />));
+const search = (value: string) =>
+  step(() => fireEvent.input(screen.getByRole('searchbox'), { target: { value } }));
 const blurWith = (el: HTMLElement, value: string) =>
   step(() => {
     el.focus();
@@ -232,9 +234,7 @@ describe('목록', () => {
     await click(button(/비교/, group));
     expect(tiles()).toEqual(['첫째', '둘째']);
 
-    await step(() =>
-      fireEvent.input(screen.getByRole('searchbox'), { target: { value: '없는 것' } }),
-    );
+    await search('없는 것');
     expect(screen.getByText('조건에 맞는 사진이 없어요')).toBeTruthy();
     await click(button('필터 지우기'));
     expect(tiles()).toHaveLength(3);
@@ -304,8 +304,6 @@ describe('상세', () => {
     await seed();
     await open();
     await click(tile(1));
-    const search = (value: string) =>
-      step(() => fireEvent.input(screen.getByRole('searchbox'), { target: { value } }));
     await search('첫째');
     await click(button('크게 보기', screen.getByRole('dialog')));
     await search('');
@@ -318,8 +316,6 @@ describe('상세', () => {
     await open();
     await click(tile(1));
     const drawer = screen.getByRole('dialog');
-    const search = (value: string) =>
-      step(() => fireEvent.input(screen.getByRole('searchbox'), { target: { value } }));
     await search('둘째');
     await step(() => {
       const name = within(drawer).getByLabelText('이름');

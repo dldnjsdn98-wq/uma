@@ -15,9 +15,8 @@ export const deps = (): ScreensDeps => ({
 
 /** 보관한 사진 레코드 전체(가벼운 정보만, 사진은 썸네일로 따로 읽는다) */
 export const entries = signal<readonly ScreenEntry[]>([]);
-export const loaded = signal(false);
-/** 아직 한 번도 읽지 못했는데 마지막 읽기가 실패했는지(읽은 뒤의 실패는 이전 목록을 그대로 둔다) */
-export const loadFailed = signal(false);
+/** 첫 읽기 상태. 한 번 읽은 뒤의 실패는 이전 목록을 그대로 두고 'ready'로 남는다 */
+export const loadState = signal<'loading' | 'ready' | 'failed'>('loading');
 
 let version = 0;
 async function reload() {
@@ -27,18 +26,17 @@ async function reload() {
     if (v !== version) return;
     batch(() => {
       entries.value = list;
-      loaded.value = true;
-      loadFailed.value = false;
+      loadState.value = 'ready';
     });
   } catch (e) {
     log.error('보관함을 불러오지 못했습니다', e);
-    if (v === version && !loaded.value) loadFailed.value = true;
+    if (v === version && loadState.value !== 'ready') loadState.value = 'failed';
   }
 }
 
 /** 첫 읽기가 실패했을 때 다시 읽는다. */
 export function retryLoad() {
-  loadFailed.value = false;
+  loadState.value = 'loading';
   void reload();
 }
 

@@ -87,42 +87,50 @@ export async function addScreens(
   return result;
 }
 
+let last: Promise<unknown> = Promise.resolve();
+
+/** 레코드 수정과 삭제를 한 줄로 실행한다(읽고 쓰는 사이에 다른 것이 끼면 앞의 변경을 덮는다). */
+function serial<T>(task: () => Promise<T>): Promise<T> {
+  const run = last.then(task);
+  last = run.catch(() => undefined);
+  return run;
+}
+
 /** 레코드를 지우고 사진 참조를 놓는다(다른 기능이 쓰지 않으면 사진도 지워진다). */
 export async function removeScreens(deps: ScreensDeps, ids: readonly string[]): Promise<number> {
   let removed = 0;
-  for (const id of ids) {
-    const item = await deps.items.get(id);
-    await deps.items.delete(id);
-    if (item) {
-      await deps.media.release(item.mediaId, ownerOf(id));
-      removed++;
-    }
-  }
+  for (const id of ids)
+    await serial(async () => {
+      const item = await deps.items.get(id);
+      await deps.items.delete(id);
+      if (item) {
+        await deps.media.release(item.mediaId, ownerOf(id));
+        removed++;
+      }
+    });
   return removed;
 }
 
 export type ScreenPatch = Partial<Pick<ScreenItem, 'name' | 'tags' | 'memo'>>;
 
-let lastUpdate: Promise<unknown> = Promise.resolve();
-
 /**
- * 항목을 고친다. 읽고 쓰는 사이에 다른 수정이 끼어 앞의 변경을 덮지 않게 한 줄로 실행한다.
- * 지금 값에 따라 달라지는 수정(태그 더하기·빼기)은 함수로 넘겨 저장된 최신 값에서 계산한다.
+ * 항목을 고친다. 지금 값에 따라 달라지는 수정(태그 더하기·빼기)은 함수로 넘겨 저장된 최신 값에서 계산한다
+ * (null이면 바꿀 것이 없어 저장하지 않는다).
  */
 export function updateScreen(
   deps: ScreensDeps,
   id: string,
-  patch: ScreenPatch | ((item: ScreenItem) => ScreenPatch),
+  patch: ScreenPatch | ((item: ScreenItem) => ScreenPatch | null),
 ): Promise<ScreenItem | null> {
-  const run = lastUpdate.then(async () => {
+  return serial(async () => {
     const item = await deps.items.get(id);
     if (!item) return null;
-    const next = { ...item, ...(typeof patch === 'function' ? patch(item) : patch) };
+    const change = typeof patch === 'function' ? patch(item) : patch;
+    if (!change) return item;
+    const next = { ...item, ...change };
     await deps.items.put(id, next);
     return next;
   });
-  lastUpdate = run.catch(() => undefined);
-  return run;
 }
 
 /** 레코드가 가리키지 않는 '보관함 소유' 참조를 정리한다(앱 시작 때 한 번). */

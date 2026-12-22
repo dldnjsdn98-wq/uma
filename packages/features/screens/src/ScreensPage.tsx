@@ -24,7 +24,7 @@ import { Lightbox } from './Lightbox.tsx';
 import { m } from './messages.ts';
 import { filterScreens, tagCounts, type ScreenSort } from './query.ts';
 import { SendButtons } from './SendButtons.tsx';
-import { deps, entries, loaded, loadFailed, retryLoad } from './state.ts';
+import { deps, entries, loadState, retryLoad } from './state.ts';
 import type { ScreenEntry } from './store.ts';
 import { forgetThumb } from './thumbs.ts';
 import { VirtualGrid } from './VirtualGrid.tsx';
@@ -260,13 +260,13 @@ export default function ScreensPage() {
         />
       )}
 
-      {loadFailed.value ? (
+      {loadState.value === 'failed' ? (
         <EmptyState
           icon="warning"
           title={m.loadFailed}
           action={<Button onClick={retryLoad}>{m.retry}</Button>}
         />
-      ) : !loaded.value ? (
+      ) : loadState.value === 'loading' ? (
         <Skeleton height={160} />
       ) : all.length === 0 ? (
         <EmptyState

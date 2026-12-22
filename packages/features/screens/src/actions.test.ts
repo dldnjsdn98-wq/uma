@@ -68,6 +68,14 @@ describe('screens actions', () => {
     expect(r.added.map((e) => e.value.name)).toEqual(['b.png']);
   });
 
+  it('저장 중에 지워도 지운 사진이 되살아나지 않는다', async () => {
+    const { backend, deps } = await setup();
+    const id = (await addScreens(deps, [png('a.png')], 'file')).added[0]!.id;
+    await Promise.all([updateScreen(deps, id, { name: '새 이름' }), removeScreens(deps, [id])]);
+    expect(await deps.items.list()).toHaveLength(0);
+    expect(await mediaResidue(backend)).toBe(0);
+  });
+
   it('겹친 수정이 서로를 덮지 않고, 하나가 실패해도 다음 수정은 된다', async () => {
     const { backend, deps } = await setup();
     const id = (await addScreens(deps, [png('a.png')], 'file')).added[0]!.id;
@@ -80,7 +88,10 @@ describe('screens actions', () => {
     const want = { name: '새 이름', memo: '메모', tags: ['가', '나'] };
     expect(await deps.items.get(id)).toMatchObject(want);
 
-    vi.spyOn(backend, 'put').mockRejectedValueOnce(new Error('실패'));
+    const put = vi.spyOn(backend, 'put');
+    await updateScreen(deps, id, () => null);
+    expect(put).not.toHaveBeenCalled();
+    put.mockRejectedValueOnce(new Error('실패'));
     const failed = updateScreen(deps, id, { name: '안 됨' });
     const next = updateScreen(deps, id, { memo: '다음' });
     await expect(failed).rejects.toThrow('실패');
