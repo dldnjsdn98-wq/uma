@@ -12,7 +12,6 @@ export const MAX_GOALS = 30;
 const startOf = (c: Competition) => c.dates.krDate ?? c.dates.krEstimated ?? c.dates.jpDate ?? '';
 const endOf = (c: Competition) => c.endKr ?? startOf(c);
 export const competitionStart = startOf;
-export const isEnded = (c: Competition, today: string) => endOf(c) < today;
 
 /** 진행 중 → 가장 가까운 다음 대회 → 가장 최근 대회 */
 export function defaultCompetition(
@@ -201,7 +200,7 @@ export function applySetActive(
 }
 
 /** 목록에 id를 넣거나 뺀다(순서 유지, 중복 없음) */
-export function toggleId(list: readonly string[], id: string, on: boolean): string[] {
+function toggleId(list: readonly string[], id: string, on: boolean): string[] {
   const rest = list.filter((x) => x !== id);
   return on ? [...rest, id] : rest;
 }

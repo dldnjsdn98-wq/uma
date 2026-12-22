@@ -9,6 +9,7 @@ import {
   filterItems,
   goalRequest,
   guideItems,
+  guideReferences,
   paceOptions,
   requiredSkillIds,
   searchTargets,
@@ -226,5 +227,20 @@ describe('시나리오 탭 선택(GDE-04)', () => {
     expect(scenarioChoice(listed, [gim], 'ura').current?.id).toBe('ura');
     expect(scenarioChoice(listed, [], null).current?.id).toBe('mujinto');
     expect(scenarioChoice([], [gim], null).current).toBeNull();
+  });
+});
+
+describe('참고 자료 링크', () => {
+  it('같은 주소·같은 시나리오는 한 번만, 출처가 없는 시나리오는 뺀다', () => {
+    const link = (url: string) => ({ url, label: url });
+    const scenario = (id: string, source: string | null) => ({ id, name: id, source });
+    const refs = guideReferences([
+      { links: [link('a'), link('b')], scenario: scenario('x', 's') },
+      { links: [link('a')], scenario: scenario('x', 's') },
+      { links: [], scenario: scenario('y', null) },
+      { links: [], scenario: null },
+    ] as unknown as GuideFile[]);
+    expect(refs.links.map((l) => l.url)).toEqual(['a', 'b']);
+    expect(refs.scenarios).toEqual([{ id: 'x', name: 'x', source: 's' }]);
   });
 });
