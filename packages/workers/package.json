@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./vision": "./src/vision-client.ts",
     "./ocr": "./src/ocr-service.ts",
+    "./image-io": "./src/image-io.ts",
     "./planner": "./src/planner-client.ts"
   },
   "scripts": {

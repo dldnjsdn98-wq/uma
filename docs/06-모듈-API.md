@@ -166,6 +166,7 @@
 | `@uma/workers/vision`: `frameAnalyzerClient(assetBase, signal?)`, `VisionApi.frame*`(`frameIngest`·`frameMatch`·`frameLimitBreaks`·`frameFactorCards`·`frameFactorNames`·`frameCrop`·`frameRelease`·`frameReset`), `FrameIngestArgs` | `@uma/capture` `FrameAnalyzerPort` 모양 | 실시간 인식(T04): ImageBitmap을 Worker로 이전, 판별·스크롤·LSH ORB·돌파·인자 카드는 Worker(OffscreenCanvas)에서. 프레임은 최근 3장만 | 구현(T04) |
 | `@uma/workers/ocr`: `ocrEngine(assetBase)`, `disposeOcr()` | `=> OcrEngine` | tesseract.js + 동봉 kor 데이터(`assets/ocr/`), 인스턴스 재사용 | 구현 |
 | `@uma/workers/ocr`: `setOcrProvider(provider: ((assetBase) => OcrEngine) \| null)`, `OcrProvider` | | 앱 주입(T19 결정): 앱 진입점이 넣은 공급자가 있으면 `ocrEngine()`이 그 엔진을 돌려준다(안드로이드 ML Kit). null이면 tesseract로 | 구현(T19) |
+| `@uma/workers/image-io`: `readRegion(bitmap, rect, width, height)`, `readPixel(bitmap, x, y)`, `createCanvas2d(width, height)`, `imagesFromClipboard(event)` | `=> { image: RgbaImage, canvas }` / `=> [r, g, b]` / `=> { canvas, ctx }` / `=> File[]` | 브라우저 이미지 읽기·자르기(캔버스, 메인·Worker)와 붙여넣기에서 이미지 파일 꺼내기. 가져오기·영수증·인자 화면 공용 | 구현 |
 | `ENGINE_LICENSES` | `{ name, license, path }[]` | 동봉 엔진 라이선스(설정 > 정보) | 구현 |
 | `@uma/workers/planner`: `plannerSearch(data, { dataVersion, request, mode: 'fast'\|'precise', budgetMs }, { onProgress, signal })`, `plannerBatch(data, args, opts)`, `plannerWorker()`, 타입 `PlannerRequest`·`PlannerData`·`PlannerProgress` | `=> SearchOutcome \| PreciseOutcome` | 가계도 탐색 Worker(T09, 앱 전체 하나). 카드·상성 데이터는 Worker마다 한 번만(`no-data`면 붙여 재전송). 정밀 탐색·재설계는 시간 조각으로 돌려 cancel을 받는다. 진행 메시지 = 중간 결과 | 구현(T09) |
 
@@ -272,6 +273,7 @@
 > - 각 기능은 `package.json`의 `exports["./selectors"]`(`src/selectors.ts`)로만 상태를 공개한다. 다른 기능은 `import { … } from '@uma/feature-<id>/selectors'`로만 읽는다.
 > - selectors는 읽기 전용 시그널(`computed`)·순수 함수만 내보내고 store 쓰기는 금지한다. 바꾸려면 intent를 보낸다.
 > - 위반은 `pnpm lint`가 잡는다(dependency-cruiser + ESLint).
+> - `@uma/feature-home`(T00, 구현)은 공개 selector·intent가 없다. goal·collection·deck·planner·factors·future의 selector를 읽기만 한다(목록은 패키지 README)
 > - 구현 예: `@uma/feature-shell/selectors`의 `appSettings`, `includeUnreleased`(T00, 구현)
 > - `@uma/feature-shell/selectors`의 한국 서버 일정 보정(DOM-08, T01 후속, 구현): `krCalibration`(`ReadonlySignal<KrCalibration \| null>`, 보정이 없으면 null), `krDates(dates)`(보정 반영 날짜. 출시 판정·예상일 표시에 넘긴다), `krBasis(dates)`(툴팁 근거). 보정값은 store `shell.krCalibration`(설정 백업에 포함). 쓰는 곳: collection `listedCards`·`listedSupports`·출시(추정) 배지, deck 후보, future `dateResolver`
 

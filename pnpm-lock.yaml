@@ -1107,9 +1107,6 @@ importers:
       '@uma/assets':
         specifier: workspace:*
         version: link:../../assets
-      '@uma/core':
-        specifier: workspace:*
-        version: link:../../core
       '@uma/runtime':
         specifier: workspace:*
         version: link:../../runtime

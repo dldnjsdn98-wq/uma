@@ -38,7 +38,7 @@ export const eventKey = (e: { step: number | null; nameKo: string }): string =>
   `${e.step ?? ''}|${e.nameKo}`;
 
 /** 내용 비교용 키(id·jpRef 제외) */
-export const contentKey = (e: TrainingEvent): string =>
+const contentKey = (e: TrainingEvent): string =>
   JSON.stringify([e.nameKo, e.step, e.condition, e.choices]);
 
 /**
@@ -75,7 +75,7 @@ const LEGACY_STAT: Record<number, string> = {
 const BASIC_STATS = new Set<string>(Object.values(LEGACY_STAT));
 
 /** 선택지별 보상 토큰(스탯·체력·스킬 Pt·힌트 스킬) — 한·일 공통으로 비교 가능한 것만 */
-export function eventTokens(e: TrainingEvent): Set<string> {
+function eventTokens(e: TrainingEvent): Set<string> {
   const out = new Set<string>();
   for (const c of e.choices) {
     for (const o of c.outcomes) {

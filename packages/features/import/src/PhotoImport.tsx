@@ -19,8 +19,9 @@ import {
   toast,
   type PickerOption,
 } from '@uma/ui';
+import { imagesFromClipboard } from '@uma/workers/image-io';
 import { catalog, type ImportKind } from './catalog.ts';
-import { clampCrop, imagesFromClipboard, type PhotoCrop } from './image-io.ts';
+import { clampCrop, type PhotoCrop } from './image-io.ts';
 import { m } from './messages.ts';
 import { pendingMedia } from './pending.ts';
 import {

@@ -37,7 +37,7 @@ export function startupErrorKind(e: unknown): Kind {
   return c instanceof DOMException && c.name === 'QuotaExceededError' ? 'quota' : 'storage';
 }
 
-export function startupErrorMessage(e: unknown): string {
+function startupErrorMessage(e: unknown): string {
   const c = e instanceof StorageOpenError ? e.cause : e;
   return c instanceof Error ? `${c.name}: ${c.message}` : String(c);
 }

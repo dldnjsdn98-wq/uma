@@ -1,0 +1,30 @@
+.uma-collapsible {
+  border-top: 1px solid var(--uma-line);
+}
+.uma-collapsible__trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-2);
+  width: 100%;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--uma-text-muted);
+  font-size: var(--uma-text-sm);
+  font-weight: var(--uma-weight-strong);
+  text-align: left;
+  cursor: pointer;
+}
+.uma-collapsible__trigger:hover {
+  color: var(--uma-text);
+}
+.uma-collapsible__trigger .uma-icon {
+  transition: transform var(--uma-duration-fast) var(--uma-ease);
+}
+.uma-collapsible__trigger[aria-expanded='true'] .uma-icon {
+  transform: rotate(180deg);
+}
+.uma-collapsible__body {
+  padding: var(--uma-space-2) 0 var(--uma-space-4);
+}
