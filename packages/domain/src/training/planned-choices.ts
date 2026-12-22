@@ -7,6 +7,8 @@
  * - 정한 선택지였지만 그 스킬이 없는 결과가 나옴(결과가 갈리는 선택지) → 놓쳤다(확실)
  * - 그 힌트가 나온 결과가 모두 연속 이벤트를 끊음 → 뒤 단계의 스킬도 못 얻는다(확실)
  * - 이벤트가 지나갔는데 힌트를 못 읽음 → 놓쳤거나 못 읽은 것(확실하지 않음)
+ *
+ * 자동·조건 단계(`auto`)는 사용자가 정한 것이 아니다: 강조하지 않고, 놓친 이유로 '다른 선택지'를 대지 않는다(D66).
  */
 import { eventHints, summarizeChoice, type EventIndex, type IndexedEvent } from './catalog.ts';
 import type { PlannedChoice, TrainingState } from './session.ts';
@@ -49,6 +51,25 @@ const inDeck = (state: TrainingState, ev: IndexedEvent) => {
   return !card || state.deck.supports.includes(card);
 };
 
+const endsChain = (ev: IndexedEvent) =>
+  ev.event.choices.some((c) =>
+    c.outcomes.some((o) => o.rewards.some((r) => r.type === 'chainEnd')),
+  );
+
+/** 외출이 끊기면 나오지 않는 이벤트. 자료에 적힌 조건만 본다 */
+const needsOuting = (ev: IndexedEvent) =>
+  [...(ev.event.condition ?? []), ...ev.event.choices.map((c) => c.label ?? '')].some((t) =>
+    /외출 가능 시|외출 이벤트 모두 완료(?!하지)/.test(t),
+  );
+
+/**
+ * 카드의 연속 이벤트에서 몇 번째인지. 덱의 카드 찾기(`domain/deck` event-options.ts)와 같은 기준이다(D70):
+ * 단계 없이 연속 이벤트를 끊는 이벤트(외출 제안 등)는 관문이라 0, 외출이 이어져야 나오는 이벤트는 맨 뒤(Infinity).
+ * 연속 이벤트와 상관없으면 null
+ */
+const orderOf = (ev: IndexedEvent): number | null =>
+  ev.event.step ?? (endsChain(ev) ? 0 : needsOuting(ev) ? Infinity : null);
+
 /** 정한 것이 지금 데이터와 맞을 때만 풀어낸다(카드·선택지·스킬이 다르면 null) */
 function resolve(
   p: PlannedChoice,
@@ -72,7 +93,7 @@ function resolve(
 /** 지금 이벤트에서 고르기로 정한 선택지. 이벤트를 확실히 맞추지 못했으면 null */
 export function plannedNow(state: TrainingState, index: EventIndex): PlannedNow | null {
   const id = state.current?.eventId;
-  const p = id ? state.planned.find((x) => x.eventId === id) : undefined;
+  const p = id ? state.planned.find((x) => x.eventId === id && !x.auto) : undefined;
   if (!id || !p || !state.current?.sure) return null;
   const r = resolve(p, state, index);
   return r && { choiceIndex: r.choiceIndex, skills: r.skills, branched: r.branched };
@@ -108,35 +129,42 @@ function isOver(state: TrainingState, eventId: string): boolean {
 
 /** 정한 선택지로 챙기려던 스킬 가운데 놓친 것(이미 힌트를 얻었거나 배운 스킬은 뺀다) */
 export function missedSkills(state: TrainingState, index: EventIndex): MissedSkill[] {
-  const plans = state.planned.flatMap((p) => resolve(p, state, index) ?? []);
+  const plans = state.planned.flatMap((p) => {
+    const r = resolve(p, state, index);
+    return r ? [{ ...r, auto: !!p.auto }] : [];
+  });
   if (!plans.length) return [];
   // 연속 이벤트가 끊긴 단계(카드 → 가장 이른 단계). 정하지 않은 단계에서 끊긴 것도 본다
   const brokenAt = new Map<string, number>();
   for (const ev of index.all) {
-    const { step } = ev.event;
+    const at = orderOf(ev);
     const card = cardOf(ev);
-    if (step == null || !card) continue;
+    if (at == null || !card) continue;
     const found = outcomesByHints(state, ev);
     if (found.length && found.every((o) => o.ends))
-      brokenAt.set(card, Math.min(step, brokenAt.get(card) ?? Infinity));
+      brokenAt.set(card, Math.min(at, brokenAt.get(card) ?? Infinity));
   }
-  // 카드마다 본 단계 가운데 가장 늦은 것: 그 앞 단계는 못 읽었어도 이미 지나갔다
+  // 카드마다 본 단계 가운데 가장 늦은 것: 그 앞 단계는 못 읽었어도 이미 지나갔다.
+  // 외출이 이어져야 나오는 이벤트는 단계 사이에도 나오므로 지나간 근거로 쓰지 않는다
   const latest = new Map<string, number>();
   for (const e of index.all) {
     const card = cardOf(e);
-    if (card && e.event.step != null && state.seen[e.event.id])
-      latest.set(card, Math.max(e.event.step, latest.get(card) ?? 0));
+    const at = orderOf(e);
+    if (!card || at == null || !state.seen[e.event.id]) continue;
+    // 끊겼다고 본 뒤의 단계가 나타났으면 끊기지 않은 것이다
+    if (at > (brokenAt.get(card) ?? Infinity)) brokenAt.delete(card);
+    if (at !== Infinity) latest.set(card, Math.max(at, latest.get(card) ?? 0));
   }
   const passed = (ev: IndexedEvent) =>
-    ev.event.step != null && ev.event.step < (latest.get(cardOf(ev) ?? '') ?? 0);
-  // 끊겼다고 본 뒤의 단계가 나타났으면 끊기지 않은 것이다
-  for (const [card, at] of brokenAt) if ((latest.get(card) ?? 0) > at) brokenAt.delete(card);
-  const unreachable = (ev: IndexedEvent) =>
-    ev.event.step != null && ev.event.step > (brokenAt.get(cardOf(ev) ?? '') ?? Infinity);
+    (orderOf(ev) ?? Infinity) < (latest.get(cardOf(ev) ?? '') ?? 0);
+  const unreachable = (ev: IndexedEvent) => {
+    const broken = brokenAt.get(cardOf(ev) ?? '');
+    return broken != null && (orderOf(ev) ?? -1) > broken;
+  };
 
   const out = new Map<string, MissedSkill>();
   const rank: MissedReason[] = ['other-choice', 'other-result', 'chain-broken', 'not-read'];
-  for (const { ev, skills, choiceIndex } of plans) {
+  for (const { ev, skills, choiceIndex, auto } of plans) {
     const id = ev.event.id;
     const found = outcomesByHints(state, ev);
     // 화면에서 읽었는데 어느 이벤트인지 확실하지 않으면 판정하지 않는다(사용자가 체크한 것은 reads가 없다)
@@ -144,7 +172,7 @@ export function missedSkills(state: TrainingState, index: EventIndex): MissedSki
     if (unsure) continue;
     const mine = found.filter((o) => o.choice === choiceIndex);
     const reasonOf = (skillId: string): MissedReason | null => {
-      if (found.length && !mine.length) return 'other-choice';
+      if (found.length && !mine.length) return auto ? 'other-result' : 'other-choice';
       if (mine.length && !mine.some((o) => o.skills.includes(skillId))) return 'other-result';
       if (!state.seen[id] && unreachable(ev)) return 'chain-broken';
       return isOver(state, id) || (!state.seen[id] && passed(ev)) ? 'not-read' : null;

@@ -13,6 +13,8 @@ const eventChoiceSchema = z.object({
   choiceIndex: z.number().int().nonnegative(),
   /** 이 선택지로 챙기는 스킬. 연속 이벤트를 잇기만 하는 선택지면 빈 목록 */
   skillIds: z.array(Id),
+  /** 고르지 않아도 나오는 자동·조건 단계(D66). 없으면 사용자가 고르는 선택지다 */
+  auto: z.boolean().optional(),
 });
 export type DeckEventChoice = z.infer<typeof eventChoiceSchema>;
 
