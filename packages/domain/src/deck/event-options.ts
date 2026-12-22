@@ -5,6 +5,7 @@
  * 끊는 선택지를 고르면 뒤 단계의 스킬을 못 얻는다. 앞 단계의 선택이 조건인 갈래도 그 선택과 함께만 얻는다. 한 선택지의 결과가 갈리면 결과마다 따로 본다. 확률이라 "얻을 수 있음"이지 획득 보장이 아니다.
  */
 import type { EventChoice, TrainingEvent } from '@uma/schema/data';
+import { chainOrder, chainStep, circledNumber, endsChain } from '../event-chain/index.ts';
 
 export interface EventSkill {
   skillId: string;
@@ -47,17 +48,6 @@ export interface EventCard {
   eventSkills: readonly string[];
 }
 
-const CIRCLED = '①②③④⑤⑥⑦⑧⑨';
-/** 연속 이벤트 단계. 자료에 단계가 비었어도 이름에 ①②③이 있으면 그것을 쓴다 */
-function stepOf(e: TrainingEvent): number | null {
-  if (e.step !== null) return e.step;
-  const at = [...e.nameKo].map((ch) => CIRCLED.indexOf(ch)).find((i) => i >= 0);
-  return at === undefined ? null : at + 1;
-}
-
-const endsChain = (o: EventChoice['outcomes'][number]) =>
-  o.rewards.some((r) => r.type === 'chainEnd');
-
 const lower = (a: number | null, b: number | null) =>
   a === null || b === null ? (a ?? b) : Math.min(a, b);
 
@@ -71,7 +61,7 @@ interface Premise {
 function premiseOf(e: TrainingEvent, c: EventChoice): Premise | null {
   for (const text of [...(e.condition ?? []), c.label ?? '']) {
     const m = /^「([①-⑨]).*」\s*이벤트에서 (\d+)번째 선택지 선택$/.exec(text);
-    if (m) return { step: CIRCLED.indexOf(m[1]!) + 1, choiceIndex: Number(m[2]) - 1 };
+    if (m) return { step: circledNumber(m[1]!)!, choiceIndex: Number(m[2]) - 1 };
   }
   return null;
 }
@@ -127,12 +117,6 @@ function branchesOf(
       };
     });
   });
-}
-
-/** 외출이 끊기면 나오지 않는 이벤트("외출 가능 시 …", "외출 이벤트 모두 완료"). 자료에 적힌 것만 본다 */
-function needsOuting(e: TrainingEvent): boolean {
-  const texts = [...(e.condition ?? []), ...e.choices.map((c) => c.label ?? '')];
-  return texts.some((t) => /외출 가능 시|외출 이벤트 모두 완료(?!하지)/.test(t));
 }
 
 /** 이벤트를 차례로 고르는 중의 상태 */
@@ -214,19 +198,15 @@ export function cardOptions(
 
   const list = (events ?? [])
     .filter((e) => e.choices.length > 0)
-    .map((event) => ({ event, step: stepOf(event) }));
+    .map((event) => ({ event, step: chainStep(event), order: chainOrder(event) }));
   const breakable = new Set(
     list
       .filter(({ event }) => event.choices.some((c) => c.outcomes.some(endsChain)))
       .map(({ event }) => event.id),
   );
-  // 단계 없이 연속 이벤트를 끊는 이벤트(외출 제안을 거절하는 선택지 등)는 연속 이벤트의 관문이라 맨 앞에,
-  // 외출이 이어져야 나오는 이벤트는 맨 뒤에 둔다
-  const orderOf = ({ event, step }: (typeof list)[number]) =>
-    step ?? (breakable.has(event.id) ? 0 : needsOuting(event) ? Infinity : null);
   const chain = list
-    .filter((e) => orderOf(e) !== null)
-    .sort((a, b) => (orderOf(a)! < orderOf(b)! ? -1 : orderOf(a)! > orderOf(b)! ? 1 : 0));
+    .flatMap((e) => (e.order === null ? [] : [{ ...e, order: e.order }]))
+    .sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0));
 
   const premises = new Map(
     chain.map(({ event }) => [event.id, event.choices.flatMap((c) => premiseOf(event, c) ?? [])]),
@@ -247,7 +227,7 @@ export function cardOptions(
   paths = maximal(
     paths.map((p) => ({ ...p, picks: trimChain(p.picks, breakable, premises), alive: true })),
   );
-  for (const { event, step } of list.filter((e) => orderOf(e) === null)) {
+  for (const { event, step } of list.filter((e) => e.order === null)) {
     const branches = branchesOf(event, step, false, eventOnly).filter((b) => b.pick.skills.length);
     if (branches.length) paths = maximal(paths.flatMap((p) => branches.map((b) => take(p, b))));
   }
