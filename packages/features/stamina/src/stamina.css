@@ -12,6 +12,25 @@
   gap: var(--uma-space-4);
   align-items: center;
 }
+/* 판정 한 줄: 상단 바 바로 아래에 붙는다 */
+.stamina-bar {
+  position: sticky;
+  top: calc(var(--uma-topbar-h) + var(--uma-space-2));
+  z-index: 1;
+  margin-bottom: var(--uma-space-4);
+}
+.stamina-bar__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--uma-space-1) var(--uma-space-3);
+  padding: var(--uma-space-2) var(--uma-space-4);
+}
+/* 키보드로 거슬러 올라갈 때 고른 칸이 상단 바와 판정 한 줄에 가리지 않게 */
+.stamina-details :is(button, input, select) {
+  scroll-margin-top: calc(var(--uma-topbar-h) + 5rem);
+}
 .stamina-stack {
   display: flex;
   flex-direction: column;

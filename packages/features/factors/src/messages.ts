@@ -18,6 +18,7 @@ export const m = {
   draft: '임시 입력',
   resumeDraft: '이어서 입력',
   criteria: '기준',
+  reroll: '재획득 비교',
   compare: '비교',
   compareTitle: (n: number) => `개체 ${n}개 비교`,
   compareHint: '개체를 2개 이상 고르세요',
@@ -173,5 +174,6 @@ export const m = {
   command: {
     open: '인자 평가 열기',
     add: '인자 개체 추가',
+    reroll: '인자 재획득 비교',
   },
 };

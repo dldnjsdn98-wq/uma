@@ -114,6 +114,7 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
     ocr: o.ocr ?? null,
     signal: controller.signal,
     options: o.recognizer ?? {},
+    emit: (e) => o.onEvent(e),
   };
 
   /** 샘플러 프레임. 영상·이미지는 멈춘 동안 다음 프레임을 만들지 않는다 */

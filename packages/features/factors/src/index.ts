@@ -4,6 +4,7 @@ import { lazyPage, navigate } from '@uma/runtime';
 import { addIndividualFromIntent, factorsBackupSlice, reconcileFactors } from './actions.ts';
 import { m } from './messages.ts';
 import { addRerollRound } from './reroll/actions.ts';
+import { REROLL_PATH } from './reroll/paths.ts';
 import { rerollsStore } from './reroll/store.ts';
 import { deps, ensureCatalog } from './state.ts';
 import { draftStore, individualsStore, prefsStore } from './store.ts';
@@ -46,6 +47,14 @@ export default defineFeature({
       group: '이동',
       keywords: ['인자', '개체', '등록'],
       run: () => navigate('/factors/new'),
+    },
+    {
+      id: 'factors.reroll',
+      title: m.command.reroll,
+      icon: 'compare',
+      group: '이동',
+      keywords: ['인자', '재획득', '비교'],
+      run: () => navigate(REROLL_PATH),
     },
   ],
   setup() {
