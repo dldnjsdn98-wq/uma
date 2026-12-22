@@ -66,7 +66,9 @@ export function emitGuides({ emit }: BuildContext, refs: GuideRefs): void {
  * 시나리오 순서 → 시점 순서로 정렬
  */
 export function emitScenarioGimmicks({ emit }: BuildContext): void {
-  const gimmicks: S.ScenarioGimmick[] = optionalSource('scenario-gimmicks.json')?.items ?? [];
+  const src = optionalSource('scenario-gimmicks.json');
+  // 파일이 있는데 items가 없으면 빈 목록으로 넘기지 않고 실패한다
+  const gimmicks: S.ScenarioGimmick[] = src ? src.items : [];
   emit(
     'guides/scenario-gimmicks.json',
     S.ScenarioGimmicksFile,
