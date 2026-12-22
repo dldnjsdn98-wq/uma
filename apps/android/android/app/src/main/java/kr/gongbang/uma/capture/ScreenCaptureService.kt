@@ -108,7 +108,7 @@ class ScreenCaptureService : Service() {
             },
             h,
         )
-        frames = FrameProcessor(screen, opts, startedAt = SystemClock.elapsedRealtime())
+        frames = FrameProcessor(screen, opts)
         CaptureSession.started()
         val (w, h2) = targetSize()
         val r = newReader(w, h2)

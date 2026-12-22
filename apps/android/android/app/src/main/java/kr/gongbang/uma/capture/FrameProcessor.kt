@@ -11,7 +11,8 @@ import kr.gongbang.uma.overlay.OverlayController
  * 화면 그림 한 장 → 거르기(FrameGate) → 게임 영역 자르기 → 알림 겹침 대기(OverlayGuard) → 인코딩 → CaptureSession.mailbox.
  * 캡처 스레드에서만 쓴다. 그림은 메모리에만 있고 파일·네트워크로 내보내지 않는다.
  */
-internal class FrameProcessor(private val screen: CaptureScreen, private val opts: CaptureOptions, private val startedAt: Long) {
+internal class FrameProcessor(private val screen: CaptureScreen, private val opts: CaptureOptions) {
+    private val startedAt = SystemClock.elapsedRealtime()
     private val gate = FrameGate(opts.fps, opts.diffThreshold, opts.keepAliveMs)
 
     /** 행 여백까지 담는 재사용 비트맵 */
@@ -132,11 +133,7 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
         area.fixed?.let { return it }
         val sw = (w / 4).coerceAtLeast(8)
         val sh = (h * sw / w).coerceAtLeast(8)
-        val small = Bitmap.createScaledBitmap(frame, sw, sh, true)
-        val px = IntArray(sw * sh)
-        small.getPixels(px, 0, sw, 0, 0, sw, sh)
-        if (small !== frame) small.recycle()
-        val found = GameArea.explain(px, sw, sh, screen.barHints(sw, sh), findPillar = opts.areaCandidates)
+        val found = GameArea.explain(scaledPixels(frame, sw, sh), sw, sh, screen.barHints(sw, sh), findPillar = opts.areaCandidates)
         val fixed = area.offer(GameArea.scale(found.rect, sw, sh, w, h))
         pillarCandidate = found.pillar?.let { GameArea.scale(GameArea.Rect(it.x, found.rect.y, it.w, found.rect.h), sw, sh, w, h) }
         // 고정되기 전까지는 마지막 판단의 이유를, 고정되면 고정 순간의 이유를 남긴다(진단용)
@@ -145,12 +142,14 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
     }
 
     /** 알림 겹침 판단용 밝기 격자(게임 영역을 16×40으로) */
-    private fun overlayGrid(b: Bitmap): IntArray {
-        val small = Bitmap.createScaledBitmap(b, OverlayGuard.COLS, OverlayGuard.ROWS, true)
-        val px = IntArray(OverlayGuard.COLS * OverlayGuard.ROWS)
-        small.getPixels(px, 0, OverlayGuard.COLS, 0, 0, OverlayGuard.COLS, OverlayGuard.ROWS)
+    private fun overlayGrid(b: Bitmap): IntArray = OverlayGuard.grid(scaledPixels(b, OverlayGuard.COLS, OverlayGuard.ROWS))
+
+    private fun scaledPixels(b: Bitmap, w: Int, h: Int): IntArray {
+        val small = Bitmap.createScaledBitmap(b, w, h, true)
+        val px = IntArray(w * h)
+        small.getPixels(px, 0, w, 0, 0, w, h)
         if (small !== b) small.recycle()
-        return OverlayGuard.grid(px)
+        return px
     }
 
     /**

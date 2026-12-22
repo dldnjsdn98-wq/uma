@@ -42,13 +42,8 @@ internal class BubbleWindow(private val app: Context, private val screen: Overla
         addView(icon, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
         addView(badge, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, screen.dp(18), Gravity.TOP or Gravity.END))
     }
-    val params: WindowManager.LayoutParams
-
-    init {
-        val total = screen.dp(ICON_DP) + screen.dp(8)
-        val box = box(screen, prefs, total, total)
-        params = screen.windowParams(box.x, box.y, total, total)
-    }
+    private val total = screen.dp(ICON_DP) + screen.dp(8)
+    val params: WindowManager.LayoutParams = box(prefs).let { screen.windowParams(it.x, it.y, total, total) }
 
     /** 겉모습: 클릭 통과 중이면 강조색 테두리를 두르고 아이콘을 흐리게(패널을 누를 수 없다는 표시) */
     fun style(clickThrough: Boolean) {
@@ -67,17 +62,17 @@ internal class BubbleWindow(private val app: Context, private val screen: Overla
 
     /** 기억한 비율로 지금 화면에 다시 놓는다(창 갱신은 부르는 쪽이) */
     fun place(prefs: OverlayPrefs) {
-        val box = box(screen, prefs, params.width, params.height)
+        val box = box(prefs)
         params.x = box.x
         params.y = box.y
     }
 
+    private fun box(p: OverlayPrefs): OverlayGeometry.Box {
+        val (sw, sh) = screen.size()
+        return screen.safe(OverlayGeometry.fromFraction(p.bubbleX, p.bubbleY, total, total, sw, sh))
+    }
+
     private companion object {
         const val ICON_DP = 52
-
-        fun box(screen: OverlayScreen, p: OverlayPrefs, w: Int, h: Int): OverlayGeometry.Box {
-            val (sw, sh) = screen.size()
-            return screen.safe(OverlayGeometry.fromFraction(p.bubbleX, p.bubbleY, w, h, sw, sh))
-        }
     }
 }

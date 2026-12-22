@@ -7,22 +7,14 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.WindowInsets
 import android.view.WindowManager
+import kr.gongbang.uma.realScreenSize
 
 /** 오버레이 창이 놓이는 화면: 크기·안전 영역·dp 환산과 창 기본 설정. 메인 스레드에서만 쓴다 */
-internal class OverlayScreen(private val app: Context, val wm: WindowManager) {
+internal class OverlayScreen(private val app: Context, private val wm: WindowManager) {
     fun dp(v: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), app.resources.displayMetrics).toInt()
 
-    fun size(): Pair<Int, Int> =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val b = wm.currentWindowMetrics.bounds
-            b.width() to b.height()
-        } else {
-            val m = android.util.DisplayMetrics()
-            @Suppress("DEPRECATION")
-            wm.defaultDisplay.getRealMetrics(m)
-            m.widthPixels to m.heightPixels
-        }
+    fun size(): Pair<Int, Int> = wm.realScreenSize()
 
     /** 시스템 막대·노치 두께(보이지 않을 때도 자리를 비운다: 몰입 모드 게임에서도 노치를 덮지 않게) */
     fun insets(): OverlayGeometry.Insets {

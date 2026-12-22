@@ -12,7 +12,7 @@ import kr.gongbang.uma.R
 
 /** 패널 창의 뷰(WebView + 옮기기·크기 손잡이)와 창 위치·크기. 띄우고 옮기는 일은 OverlayController가 한다 */
 internal class PanelWindow(
-    private val app: Context,
+    app: Context,
     private val screen: OverlayScreen,
     prefs: OverlayPrefs,
     val web: PanelWeb,
