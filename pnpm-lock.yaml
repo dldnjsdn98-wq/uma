@@ -435,6 +435,9 @@ importers:
       '@uma/ui':
         specifier: workspace:*
         version: link:../../ui
+      '@uma/workers':
+        specifier: workspace:*
+        version: link:../../workers
       preact:
         specifier: ^10.29.8
         version: 10.29.8
