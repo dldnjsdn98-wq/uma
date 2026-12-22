@@ -70,6 +70,24 @@ export async function readRegion(
   return { text: text || null, sig, skipped: false };
 }
 
+/**
+ * 한 화면에서 여러 곳을 읽을 때 한 곳의 오류가 나머지 결과까지 버리지 않게 막는다(D68). 실패하면 null.
+ * 인식이 멈춰서 난 오류는 그대로 올린다
+ */
+export async function attempt<T>(
+  ctx: RecognizerContext,
+  what: string,
+  read: () => Promise<T>,
+): Promise<T | null> {
+  try {
+    return await read();
+  } catch (err) {
+    if (ctx.signal.aborted) throw err;
+    ctx.debug?.(`UmaCapture ${what} error=1`);
+    return null;
+  }
+}
+
 /** 숫자 OCR의 흔한 오인식: O→0, l·I·|→1 */
 export const fixDigits = (s: string) => s.replace(/[oO]/g, '0').replace(/[lI|]/g, '1');
 

@@ -3,6 +3,7 @@ import { majorityVote, regionSignature, signatureMaxDiff, type Rect } from '@uma
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
 import {
   AGREE,
+  attempt,
   CHANGED,
   contentKey,
   MAX_TEXT_READS,
@@ -61,7 +62,10 @@ function rowRect(
   return [n(list.x / width), n(y1 / height), n(list.width / width), n((y2 - y1) / height)];
 }
 
-/** 한 줄을 한 번 읽어 표에 더한다. 칸은 첫 줄 자리, dy는 그 줄까지의 세로 거리 */
+/**
+ * 한 줄을 한 번 읽어 표에 더한다. 칸은 첫 줄 자리, dy는 그 줄까지의 세로 거리.
+ * 표는 세 칸을 모두 읽은 뒤에 더한다: 이름만 더해지면 힌트 Lv을 못 읽은 채 다 읽은 줄이 된다
+ */
 async function readSkillRow(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
@@ -72,17 +76,15 @@ async function readSkillRow(
   const at = (r: Rect): Rect => ({ ...r, y: r.y + dy });
   t.tries++;
   const name = await readRegion(frame, ctx, at(slots.name));
+  const lv = slots.lv && (await readRegion(frame, ctx, at(slots.lv)));
+  const c = slots.cost && (await readRegion(frame, ctx, at(slots.cost), { numeric: true }));
   if (name.text && name.text.length >= 2) t.names.push(name.text);
-  if (slots.lv) {
-    const lv = await readRegion(frame, ctx, at(slots.lv));
+  if (lv) {
     // "힌트 Lv3": 끝 숫자 하나(Lv 글자가 숫자로 읽혀도 마지막 자리가 단계)
     const d = lv.text ? /(\d)\D*$/.exec(lv.text) : null;
     t.lvs.push(d ? Math.min(5, Number(d[1])) : lv.text ? null : 0);
   }
-  if (slots.cost) {
-    const c = await readRegion(frame, ctx, at(slots.cost), { numeric: true });
-    t.costs.push(toNumber(c.text, 9999));
-  }
+  if (c) t.costs.push(toNumber(c.text, 9999));
 }
 
 /** 멈춘 화면에서 다 읽은 줄의 이름 칸이 바뀌었는지(스크롤 없이 다른 스킬로 바뀜) */
@@ -137,7 +139,10 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
         unsureSig = null;
       }
       const { scroll } = info;
-      const lost = !!scroll && !scroll.ok && !(await stillAnyway(frame, ctx, list));
+      const lost =
+        !!scroll &&
+        !scroll.ok &&
+        !(await attempt(ctx, 'skill still', () => stillAnyway(frame, ctx, list)));
       if (scroll?.ok) unsureSig = null;
       if (frame.kindChanged || !scroll || lost) {
         segment++;
@@ -176,18 +181,25 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
           t = newTrack();
           rows.set(index, t);
         }
+        const before = t;
         const name = { ...n0, y: n0.y + dy };
         if (
           !moving &&
           isSure(majorityVote(t.names, voteKey)) &&
-          (await replacedInPlace(frame, ctx, t, name, offset))
+          (await attempt(ctx, `skill row=${index}`, () =>
+            replacedInPlace(frame, ctx, before, name, offset),
+          ))
         ) {
           t = newTrack(t.changes + 1);
           rows.set(index, t);
         }
         const v = majorityVote(t.names, voteKey);
         if (!isSure(v) && t.tries < MAX_TEXT_READS) {
-          await readSkillRow(frame, ctx, t, slots, dy);
+          const track = t;
+          // 한 줄의 오류로 앞줄에서 이미 '보냈다'고 적은 사건을 버리지 않는다(D68)
+          await attempt(ctx, `skill row=${index}`, () =>
+            readSkillRow(frame, ctx, track, slots, dy),
+          );
         }
         const nv = majorityVote(t.names, voteKey);
         const key = `k${segment}:${index}${t.changes ? `~${t.changes}` : ''}`;
