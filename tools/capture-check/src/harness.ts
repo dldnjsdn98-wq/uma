@@ -38,7 +38,7 @@ import type { CaptureScenario, ScenarioTruth } from '../../../fixtures/capture/s
 const require = createRequire(import.meta.url);
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const VISION = path.join(ROOT, 'packages/assets/vision');
-export const RECORDINGS = path.join(ROOT, 'fixtures/capture/recordings');
+const RECORDINGS = path.join(ROOT, 'fixtures/capture/recordings');
 
 /**
  * 합성 화면 전용 프로필(fixtures/capture/synthetic-profiles.json) + 폰 프로필. 합성 녹화는 이 틀로 그린다.
