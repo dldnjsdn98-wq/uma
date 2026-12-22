@@ -110,6 +110,8 @@ export type AndroidEndReason = 'stopped' | 'ended' | 'error';
 export interface AndroidFramePort {
   /** afterSeq보다 새 프레임을 timeoutMs까지 기다린다. 시간이 지나면 null, 세션이 끝났으면 null + onEnded */
   nextFrame(req: { afterSeq: number; timeoutMs: number }): Promise<AndroidEncodedFrame | null>;
+  /** 비슷한 프레임 거르기를 ms 동안 멈춘다. 지원하지 않으면 아무 일도 하지 않는다 */
+  passSimilar?(ms: number): Promise<void> | void;
   /** 캡처 세션을 끝낸다(포그라운드 서비스 종료) */
   stop(): Promise<void> | void;
   /** 네이티브가 스스로 끝냈을 때(사용자가 알림에서 중지·다른 앱이 캡처를 가져감·오류) */
@@ -192,6 +194,9 @@ export function androidFrameSource(
       finish('stopped');
       offNative?.();
       void Promise.resolve(port.stop()).catch(() => undefined);
+    },
+    passSimilar(ms) {
+      if (!done) void Promise.resolve(port.passSimilar?.(ms)).catch(() => undefined);
     },
     onEnded: ended.on,
     gameArea: () => lastArea,

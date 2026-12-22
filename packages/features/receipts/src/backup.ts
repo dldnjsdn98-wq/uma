@@ -2,7 +2,7 @@
  * 영수증 백업(BackupSlice `receipts`): 형식 검사, 내보내기, 복원.
  */
 import { createLogger } from '@uma/core';
-import type { BackupPayload, BackupSlice } from '@uma/schema';
+import type { BackupPayload, BackupSlice, MediaId } from '@uma/schema';
 import {
   OWNER_PREFIX,
   ownerOf,
@@ -11,7 +11,7 @@ import {
   type ReceiptsState,
   type Work,
 } from './store.ts';
-import { mediaOfWork, releaseQuiet, serial, type ReceiptsDeps } from './work-store.ts';
+import { dropLost, mediaOfWork, releaseQuiet, serial, type ReceiptsDeps } from './work-store.ts';
 
 const log = createLogger('receipts');
 
@@ -69,20 +69,26 @@ export function receiptsBackupSlice(getDeps: () => ReceiptsDeps): BackupSlice {
       const works: BackupDataV1['works'] = [];
       const paths: Record<string, string> = {};
       const media: NonNullable<BackupPayload['media']> = [];
-      for (const { id, value } of await deps.works.list()) {
-        let complete = true;
+      const blobs = new Map<MediaId, Blob>();
+      // 작업마다 잠금 안에서 읽는다: 그사이 지우거나 고친 작업의 사진을 사라진 것으로 보지 않게
+      const add = async (id: string) => {
+        const value = await deps.works.get(id);
+        if (!value) return;
         for (const mid of mediaOfWork(value)) {
+          const blob = blobs.get(mid) ?? (await deps.media.get(mid));
+          if (blob) blobs.set(mid, blob);
+        }
+        // 사라진 사진만 빼고 작업은 남긴다(앱 시작 때 정리와 같은 규칙)
+        const kept = dropLost(value, new Set(blobs.keys()));
+        for (const mid of mediaOfWork(kept)) {
           if (paths[mid]) continue;
-          const blob = await deps.media.get(mid);
-          if (!blob) {
-            complete = false;
-            break;
-          }
+          const blob = blobs.get(mid)!;
           paths[mid] = `${mid}.${EXT[blob.type] ?? 'bin'}`;
           media.push({ path: paths[mid], blob });
         }
-        if (complete) works.push({ id, value });
-      }
+        works.push({ id, value: kept });
+      };
+      for (const { id } of await deps.works.list()) await serial(deps, () => add(id));
       const state = await deps.state.get();
       return { version: 1, data: { state, works, media: paths } satisfies BackupDataV1, media };
     },

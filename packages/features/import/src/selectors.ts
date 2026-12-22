@@ -34,7 +34,7 @@ export const liveFound = computed<LiveFound>(() => {
 
 /**
  * 실시간 인식 상태(안드로이드 버블 패널의 "가져오기" 카드, T19). 버블 배지(liveFound)와 같은 상태에서 만든다.
- * 진단 줄은 설정 '개발 중 기능'일 때만 채운다. 숫자·이름만 담는다(프레임·그림 없음).
+ * 진단 줄은 설정 '인식 진단'일 때만 채운다. 숫자·이름만 담는다(프레임·그림 없음).
  */
 export const liveStatus = computed<LiveStatus>(() => {
   const s = summary.value;

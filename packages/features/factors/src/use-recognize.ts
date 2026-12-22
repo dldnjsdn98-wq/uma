@@ -1,10 +1,8 @@
 /** 편집기의 사진 인식: 사진 읽기·자르기 → 인식 → 결과를 지금 개체에 더하기 */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { ASSET_BASE, getStorage } from '@uma/runtime';
+import { getStorage } from '@uma/runtime';
 import { mediaOf } from '@uma/storage';
 import type { FactorIndividual } from '@uma/schema/factors';
-import { ocrEngine } from '@uma/workers/ocr';
-import { absoluteAssetBase } from '@uma/workers/vision';
 import type { RgbaImage } from '@uma/vision';
 import { toast } from '@uma/ui';
 import { DEFAULT_CROP } from './actions.ts';
@@ -12,8 +10,7 @@ import type { EditorState } from './editor-state.ts';
 import { applyRecognized } from './editor.ts';
 import { cropForRecognize } from './image-io.ts';
 import { m } from './messages.ts';
-import { RecognizeError, recognizeFactorImages } from './recognize/recognize.ts';
-import { pixelsWorker } from './recognize/worker-client.ts';
+import { recognizeInApp, showRecognizeFailure } from './recognize/run.ts';
 import { catalog, ensureCatalog } from './state.ts';
 
 /** 인식할 사진(합성본이 있으면 합성본 한 장)의 media id */
@@ -34,13 +31,6 @@ async function croppedImages(ind: FactorIndividual): Promise<RgbaImage[]> {
   return out;
 }
 
-function showFailure(e: unknown, aborted: boolean) {
-  const code = e instanceof RecognizeError ? e.code : null;
-  if (aborted || code === 'aborted') toast.show(m.photos.canceled);
-  else if (code === 'no-stars') toast.error(m.photos.noStars);
-  else toast.error(m.photos.failed);
-}
-
 export function useRecognize({ ind, latest, change }: EditorState) {
   /** 진행(인식 중이 아니면 null) */
   const [busy, setBusy] = useState<{ done: number; total: number } | null>(null);
@@ -56,12 +46,9 @@ export function useRecognize({ ind, latest, change }: EditorState) {
     abort.current = ctrl;
     setBusy({ done: 0, total: 0 });
     try {
-      const res = await recognizeFactorImages(await croppedImages(ind), {
+      const res = await recognizeInApp(await croppedImages(ind), {
         columns: ind.imageSettings.columns,
-        ocr: ocrEngine(absoluteAssetBase(ASSET_BASE)),
         signal: ctrl.signal,
-        // 별 줄·이진화·금색 성분은 Worker에서(메인 스레드를 막지 않게)
-        pixels: pixelsWorker(ctrl.signal),
         onProgress: (done, total) => setBusy({ done, total }),
       });
       // 인식하는 동안 고친 내용(행 편집·자르기 등) 위에 더한다
@@ -69,7 +56,7 @@ export function useRecognize({ ind, latest, change }: EditorState) {
       change(r.individual);
       toast.success(m.photos.recognized(r.added, r.duplicates));
     } catch (e) {
-      showFailure(e, ctrl.signal.aborted);
+      showRecognizeFailure(e, ctrl.signal.aborted);
     } finally {
       abort.current = null;
       setBusy(null);

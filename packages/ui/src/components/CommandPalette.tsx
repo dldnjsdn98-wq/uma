@@ -1,11 +1,12 @@
 import { matchText } from '@uma/core';
 import type { Command, CommandSource } from '@uma/schema';
 import { createPortal } from 'preact/compat';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Kbd } from './Badge.tsx';
 import { Icon } from './Icon.tsx';
 import { pushLayer } from './layers.ts';
 import { scrollWithin } from './scroll.ts';
+import { useUniqueId } from './uid.ts';
 
 /** 고정 명령 목록을 질의로 거른다(CommandSource 구현용). 빈 질의면 앞에서 limit개. */
 export function filterCommands(commands: readonly Command[], query: string, limit = 8): Command[] {
@@ -103,7 +104,7 @@ function PaletteInner({
   sources,
   placeholder = '검색하거나 이동할 곳을 입력',
 }: CommandPaletteProps) {
-  const id = useId();
+  const id = useUniqueId();
   const panel = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);

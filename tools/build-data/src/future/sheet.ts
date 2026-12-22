@@ -429,7 +429,10 @@ export function parseBannerName(name: string): {
  * 시트 문구의 한국 서버 표기 보정(UI 점검 #27). 보여 주는 이름에만 쓰고 id 해시에는 원문을 쓴다(id 안정).
  * 픽업 이름은 약칭 매핑(banner-map)이 원문을 읽으므로 건드리지 않는다(화면은 도감 이름을 쓴다).
  */
-const KO_NAME_FIX: readonly [RegExp, string][] = [[/듀랜달/g, '뒤랑달']];
+const KO_NAME_FIX: readonly [RegExp, string][] = [
+  [/듀랜달/g, '뒤랑달'],
+  [/원 바리아시옹/g, '윈 바리아시옹'],
+];
 export const koName = (s: string): string =>
   KO_NAME_FIX.reduce((acc, [re, to]) => acc.replace(re, to), s);
 

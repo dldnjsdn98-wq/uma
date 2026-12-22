@@ -1,0 +1,130 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RecognitionEvent } from '@uma/schema/capture';
+
+const handlers = vi.hoisted(() => new Map<string, (p: unknown) => Promise<unknown>>());
+const store = vi.hoisted(() => ({ failUpdate: false }));
+
+vi.mock('@uma/runtime', async (orig) => {
+  const { signal } = await import('@preact/signals');
+  const { liveStore } = await import('./live-store.ts');
+  return {
+    ...(await orig<object>()),
+    intents: {
+      has: (id: string) => handlers.has(id),
+      send: (id: string, p: unknown) => handlers.get(id)!(p),
+    },
+    persisted: () => {
+      const value = signal(liveStore.defaults());
+      return {
+        value,
+        loaded: signal(true),
+        update: async (f: (s: typeof value.value) => typeof value.value) => {
+          if (store.failUpdate) throw new Error('quota');
+          value.value = f(value.value);
+        },
+      };
+    },
+  };
+});
+
+const { applyLive, live, removePending, sendPending, settings } = await import('./live-state.ts');
+const { applyEvent, emptyLive, factorRows, rowsOf } = await import('./live-review.ts');
+const { m } = await import('./messages.ts');
+
+const fail = async () => {
+  throw new Error('fail');
+};
+const events: RecognitionEvent[] = [
+  {
+    type: 'candidate',
+    at: 1,
+    target: 'cards',
+    key: 'cards:0',
+    alternatives: [{ id: '100101', count: 40, score: 1 }],
+    seen: 1,
+  },
+  {
+    type: 'factor',
+    at: 2,
+    key: 'f0',
+    name: '스피드',
+    stars: 3,
+    color: 'blue',
+    conflict: false,
+    votes: { name: 3, stars: 3, total: 3 },
+    raw: ['스피드'],
+  },
+];
+const pending = () => settings.value.value.pendingFactors.map((p) => p.id);
+
+beforeEach(async () => {
+  handlers.clear();
+  store.failUpdate = false;
+  live.value = events.reduce(applyEvent, emptyLive());
+  await settings.update((s) => ({
+    ...s,
+    pendingFactors: [
+      { id: 'p1', createdAt: '2026-12-22T00:00:00Z', factors: [{ name: '파워', stars: 2 }] },
+    ],
+  }));
+});
+
+describe('applyLive', () => {
+  it('보유는 반영되고 인자만 실패하면, 반영한 행만 지우고 무엇이 실패했는지 알린다', async () => {
+    handlers.set('collection.applyOwnership', async () => ({ added: 1, changed: 0 }));
+    handlers.set('factors.addIndividual', fail);
+    const r = await applyLive(['cards', 'supports', 'factors']);
+    expect(r.ok).toBe(false);
+    expect(r.text).toContain(m.live.appliedOwnership(1, 0));
+    expect(r.text).toContain(m.live.factorsFailed);
+    expect(rowsOf(live.value, 'cards')).toHaveLength(0);
+    expect(factorRows(live.value)).toHaveLength(1);
+  });
+
+  it('보유 반영이 실패하면 아무 행도 지우지 않고 인자도 보내지 않는다', async () => {
+    const send = vi.fn(fail);
+    handlers.set('collection.applyOwnership', fail);
+    handlers.set('factors.addIndividual', send);
+    expect(await applyLive(['cards', 'supports', 'factors'])).toEqual({
+      ok: false,
+      text: m.review.applyFailed,
+    });
+    expect(send).not.toHaveBeenCalled();
+    expect(rowsOf(live.value, 'cards')).toHaveLength(1);
+    expect(factorRows(live.value)).toHaveLength(1);
+  });
+
+  it('모두 되면 행을 모두 지운다', async () => {
+    handlers.set('collection.applyOwnership', async () => ({ added: 1, changed: 0 }));
+    handlers.set('factors.addIndividual', async () => ({ individualId: 'i1' }));
+    expect((await applyLive(['cards', 'supports', 'factors'])).ok).toBe(true);
+    expect(rowsOf(live.value, 'cards')).toHaveLength(0);
+    expect(factorRows(live.value)).toHaveLength(0);
+  });
+});
+
+describe('보관한 인자', () => {
+  it('보내면 보관함에서 지우고 null을 돌려준다', async () => {
+    handlers.set('factors.addIndividual', async () => ({ individualId: 'i1' }));
+    expect(await sendPending('p1')).toBeNull();
+    expect(pending()).toEqual([]);
+  });
+
+  it('보내지 못하면 그대로 두고 실패를 알린다', async () => {
+    handlers.set('factors.addIndividual', fail);
+    expect(await sendPending('p1')).toBe(m.live.pendingSendFailed);
+    expect(pending()).toEqual(['p1']);
+  });
+
+  it('보냈는데 보관함에서 못 지우면 다시 보내지 않게 그렇게 알린다', async () => {
+    handlers.set('factors.addIndividual', async () => ({ individualId: 'i1' }));
+    store.failUpdate = true;
+    expect(await sendPending('p1')).toBe(m.live.pendingSentNotRemoved);
+  });
+
+  it('지우지 못하면 실패를 알린다', async () => {
+    store.failUpdate = true;
+    expect(await removePending('p1')).toBe(m.live.pendingRemoveFailed);
+    expect(pending()).toEqual(['p1']);
+  });
+});

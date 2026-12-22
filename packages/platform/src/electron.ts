@@ -27,6 +27,8 @@ function electronOverlay(
       publisher ??= createOverlayPublisher(channel);
       publisher.publish(page, data);
     },
+    // 게임 위 테두리(TRN-12)는 안드로이드만
+    setOutlines: async () => false,
   };
 }
 

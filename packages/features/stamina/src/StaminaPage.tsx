@@ -1,18 +1,16 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { useSignalEffect } from '@preact/signals';
 import { persisted } from '@uma/runtime';
 import { simulateStamina } from '@uma/domain/goal';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import type { Course } from '@uma/schema/data';
-import type { GoalProfile } from '@uma/schema/goal';
-import { Button, EmptyState, HelpIcon, PageHeader, Skeleton, toast } from '@uma/ui';
+import { Button, Collapsible, EmptyState, HelpIcon, PageHeader, Skeleton, toast } from '@uma/ui';
 import { loadBase, loadCourse, type StaminaBase } from './data.ts';
-import { BuildPanel, CoursePanel, EffectsPanel, RandomPanel } from './InputPanels.tsx';
+import { AdjustPanel, BuildPanel, CoursePanel, EffectsPanel, RandomPanel } from './InputPanels.tsx';
 import { m } from './messages.ts';
-import { formFromGoal, toStaminaInput } from './model.ts';
-import { ResultPanel } from './ResultPanel.tsx';
-import { pendingGoalFill } from './state.ts';
+import { detailChanges, toStaminaInput } from './model.ts';
+import { ResultPanel, VerdictBar } from './ResultPanel.tsx';
 import { DEFAULT_FORM, staminaStore, type StaminaForm } from './store.ts';
+import { useGoalFill } from './useGoalFill.ts';
 import './stamina.css';
 
 const form$ = persisted(staminaStore);
@@ -68,25 +66,7 @@ export default function StaminaPage() {
     };
   }, [form.courseKey, attempt, known]);
 
-  const fillFromGoal = async (p: GoalProfile) => {
-    let courseFilled = true;
-    const ok = await save((f) => {
-      const r = formFromGoal(f, p);
-      courseFilled = r.courseFilled;
-      return r.form;
-    });
-    if (!ok) return;
-    if (courseFilled) toast.success(m.filled);
-    else toast.show(m.filledNoCourse, { tone: 'warning' });
-  };
-
-  // 목표에서 열렸으면(intent) 목표 값을 한 번 채운다
-  useSignalEffect(() => {
-    const p = activeGoalProfile.value;
-    if (!pendingGoalFill.value || !p || !form$.loaded.value) return;
-    pendingGoalFill.value = false;
-    void fillFromGoal(p);
-  });
+  const fillFromGoal = useGoalFill(form$.loaded, () => form$.value.peek(), save);
 
   const result = useMemo(
     () =>
@@ -95,6 +75,8 @@ export default function StaminaPage() {
         : null,
     [form, course],
   );
+
+  const changes = detailChanges(form);
 
   if (error)
     return (
@@ -120,21 +102,39 @@ export default function StaminaPage() {
                 {m.fromGoal}
               </Button>
             )}
-            <Button variant="ghost" onClick={() => void save(() => structuredClone(DEFAULT_FORM))}>
+            <Button
+              variant="ghost"
+              onClick={() =>
+                void save((f) => ({ ...structuredClone(DEFAULT_FORM), filledFrom: f.filledFrom }))
+              }
+            >
               {m.reset}
             </Button>
           </>
         }
       />
-      <div class="stamina-layout">
-        <div class="stamina-stack">
-          {base ? <CoursePanel base={base} form={form} save={save} /> : <Skeleton />}
+      <div class="stamina-stack">
+        {result ? <ResultPanel form={form} result={result} /> : <Skeleton lines={4} />}
+        <div class="stamina-columns">
           <BuildPanel form={form} save={save} />
-          <EffectsPanel form={form} save={save} />
-          <RandomPanel form={form} save={save} result={result} />
+          {base ? <CoursePanel base={base} form={form} save={save} /> : <Skeleton />}
         </div>
-        <div class="stamina-result">
-          {result ? <ResultPanel form={form} result={result} save={save} /> : <Skeleton />}
+        <div>
+          <Collapsible title={m.detail.title}>
+            {result && <VerdictBar result={result} />}
+            <div class="stamina-columns stamina-details">
+              <EffectsPanel form={form} save={save} />
+              <div class="stamina-stack">
+                <AdjustPanel form={form} save={save} />
+                <RandomPanel form={form} save={save} result={result} />
+              </div>
+            </div>
+          </Collapsible>
+          {changes.length > 0 && (
+            <span class="uma-muted" data-testid="stamina-detail-changes">
+              {changes.join(', ')}
+            </span>
+          )}
         </div>
       </div>
     </>

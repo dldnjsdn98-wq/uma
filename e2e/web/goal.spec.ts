@@ -67,6 +67,22 @@ test('목표 편집에서 육성할 우마무스메를 고른다', async ({ page
   ).toContainText(chosen);
 });
 
+test('새 목표에서 고른 가치 기준이 저장된다', async ({ page }) => {
+  await page.goto('./#/goal');
+  await page.getByRole('button', { name: '새 목표' }).first().click();
+  const dialog = page.getByRole('dialog', { name: '새 목표' });
+  await dialog.getByLabel('대회').selectOption('cm39');
+  await dialog.getByRole('button', { name: '가치 기준' }).click();
+  await dialog.getByRole('combobox', { name: '가치 기준' }).selectOption('heuristic');
+  await dialog.getByRole('button', { name: '저장' }).click();
+  await expect(page.getByTestId('goal-summary')).toBeVisible();
+
+  await page.getByRole('button', { name: '수정' }).click();
+  const edit = page.getByRole('dialog', { name: '목표 수정' });
+  await edit.getByRole('button', { name: '가치 기준' }).click();
+  await expect(edit.getByRole('combobox', { name: '가치 기준' })).toHaveValue('heuristic');
+});
+
 test('온존 극한 모드를 켜면 필요 회복이 줄어든다', async ({ page }) => {
   await page.goto('./#/goal');
   await page.getByRole('button', { name: '새 목표' }).first().click();
@@ -114,4 +130,25 @@ test('레이스 이름으로 목표를 고르면 이름과 코스가 채워진�
   await dialog.getByRole('button', { name: '저장' }).click();
   await expect(page.getByTestId('goal-chip')).toContainText('타카라즈카 기념');
   await expect(page.getByTestId('goal-summary')).toContainText('타카라즈카 기념');
+});
+
+test('직접 입력 목표의 거리를 키보드로 칠 수 있다', async ({ page }) => {
+  await page.goto('./#/goal');
+  await page.getByRole('button', { name: '새 목표' }).first().click();
+  const dialog = page.getByRole('dialog', { name: '새 목표' });
+  await dialog.getByRole('radio', { name: '직접 입력' }).click();
+  const distance = dialog.getByLabel('거리');
+  await distance.press('ControlOrMeta+a');
+  await distance.pressSequentially('1800');
+  await expect(distance).toHaveValue('1800');
+  await dialog.getByRole('button', { name: '저장' }).click();
+  await expect(page.getByTestId('goal-summary')).toContainText('1800m');
+
+  // 범위를 벗어난 값은 칸을 떠날 때 맞춰지고, 바로 저장해도 맞춘 값이 저장된다
+  await page.getByRole('button', { name: '수정' }).click();
+  const edit = page.getByRole('dialog', { name: '목표 수정' });
+  await edit.getByLabel('거리').press('ControlOrMeta+a');
+  await edit.getByLabel('거리').pressSequentially('9000');
+  await edit.getByRole('button', { name: '저장' }).click();
+  await expect(page.getByTestId('goal-summary')).toContainText('4000m');
 });

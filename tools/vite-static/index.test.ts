@@ -20,6 +20,7 @@ describe('정적 자산 서빙(T01 산출물)', () => {
       /tesseract\.js\/dist\/worker\.min\.js$/,
     );
     expect(resolveStatic('assets/ocr/kor.traineddata.gz')).toMatch(/kor\.traineddata\.gz$/);
+    expect(resolveStatic('assets/ocr/eng.traineddata.gz')).toMatch(/eng\.traineddata\.gz$/);
     expect(resolveStatic('assets/ocr/tesseract-core-simd-lstm.wasm.js')).not.toBeNull();
     expect(resolveStatic('assets/licenses/opencv-js.txt')).not.toBeNull();
     expect(resolveStatic('assets/ocr/../vision/orb-cards.json')).toBeNull();
