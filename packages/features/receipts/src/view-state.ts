@@ -11,7 +11,16 @@ import { activeWork, deps, ensureWork } from './state.ts';
 
 export const selected = signal<MediaId | null>(null);
 export const running = signal<AbortController | null>(null);
-export const failure = signal<{ code: RunErrorCode; entries: MediaId[] } | null>(null);
+/** 마지막 합치기 실패. 실행하는 동안 다른 작업이 열릴 수 있어 어느 작업의 것인지 함께 둔다 */
+const failure = signal<{ workId: string; code: RunErrorCode; entries: MediaId[] } | null>(null);
+
+/** 이 작업의 실패(다른 작업의 실패면 null) */
+export const failureOf = (workId: string) =>
+  failure.value?.workId === workId ? failure.value : null;
+
+export function clearFailure(workId: string) {
+  if (failureOf(workId)) failure.value = null;
+}
 
 function report(r: AddResult) {
   if (r.added) toast.success(m.added(r.added));
@@ -42,9 +51,9 @@ export async function run(workId: string) {
   failure.value = null;
   try {
     const r = await runStitch(deps(), workId, ctrl.signal);
-    if (!r.ok && r.code !== 'aborted') failure.value = { code: r.code, entries: r.entries };
+    if (!r.ok && r.code !== 'aborted') failure.value = { workId, code: r.code, entries: r.entries };
   } catch {
-    failure.value = { code: 'failed', entries: [] };
+    failure.value = { workId, code: 'failed', entries: [] };
   } finally {
     if (running.value === ctrl) running.value = null;
   }

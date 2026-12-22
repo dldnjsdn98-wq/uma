@@ -1,4 +1,4 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { usePlatform } from '@uma/runtime';
 import { Button, EmptyState, HelpIcon, PageHeader, Panel, toast } from '@uma/ui';
 import { imagesFromClipboard } from '@uma/workers/image-io';
@@ -8,7 +8,7 @@ import { PhotoList } from './PhotoList.tsx';
 import { cropTooSmall } from './presets.ts';
 import { ResultView } from './ResultView.tsx';
 import { activeWork, ensureWork, loaded } from './state.ts';
-import { addToActive, failure, run, running, selected } from './view-state.ts';
+import { addToActive, clearFailure, run, running, selected } from './view-state.ts';
 import { usedEntries } from './work-store.ts';
 import { WorkBar } from './WorkBar.tsx';
 import './receipts.css';
@@ -34,13 +34,14 @@ export default function ReceiptsPage() {
     return () => window.removeEventListener('paste', onPaste);
   }, []);
 
-  // 입력이 바뀌면 지난 실패 표시를 지운다
-  const key = work
-    ? JSON.stringify([work.id, work.value.entries, work.value.cuts, work.value.mode])
-    : '';
+  // 입력이 바뀌면 그 작업의 지난 실패 표시를 지운다(다른 작업으로 옮겨 간 것은 바뀐 것이 아니다)
+  const input = work ? JSON.stringify([work.value.entries, work.value.cuts, work.value.mode]) : '';
+  const shown = useRef({ id: work?.id, input });
   useEffect(() => {
-    if (!running.value) failure.value = null;
-  }, [key]);
+    const same = shown.current.id === work?.id;
+    if (work && same && shown.current.input !== input && !running.value) clearFailure(work.id);
+    shown.current = { id: work?.id, input };
+  }, [work?.id, input]);
 
   const pick = async () => {
     try {

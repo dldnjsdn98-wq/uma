@@ -432,6 +432,58 @@ describe('백업', () => {
     expect((await b.media.info(other.id))!.owners).toEqual(['screens:z']);
   });
 
+  it('사라진 사진이 있는 작업은 그 사진만 빼고 백업하고, 되돌릴 수 있다', async () => {
+    const { deps, media } = await setup();
+    const fx = receiptScreens();
+    const id = await ensureActive(deps);
+    await addFiles(
+      deps,
+      id,
+      fx.screens.map((s, i) => register(`lost-${i}`, s)),
+    );
+    for (const e of (await deps.works.get(id))!.entries)
+      await setCrop(deps, id, e.mediaId, fx.crop as Crop);
+    expect((await runStitch(deps, id)).ok).toBe(true);
+    const before = (await deps.works.get(id))!;
+    await media.release(before.entries[2]!.mediaId, ownerOf(id)); // 사진만 사라진 상태
+
+    const slice = receiptsBackupSlice(() => deps);
+    const payload = await slice.export();
+    // 사진 구성이 달라졌으니 합성본도 무효다(앱 시작 때 정리와 같은 규칙). 안 쓰는 사진은 담지 않는다
+    expect(payload.media).toHaveLength(2);
+    expect(await deps.works.get(id)).toEqual(before); // 백업은 원래 작업을 고치지 않는다
+
+    const b = await setup();
+    const sliceB = receiptsBackupSlice(() => b.deps);
+    await sliceB.validate!(payload);
+    await sliceB.import(payload);
+    const restored = (await b.deps.works.get(id))!;
+    expect(restored.entries).toEqual(before.entries.slice(0, 2));
+    expect(restored.result).toBeNull();
+  });
+
+  it('합성본만 사라졌으면 사진과 영역은 그대로 백업한다', async () => {
+    const { deps, media } = await setup();
+    const fx = receiptScreens();
+    const id = await ensureActive(deps);
+    await addFiles(
+      deps,
+      id,
+      fx.screens.map((s, i) => register(`comp-${i}`, s)),
+    );
+    for (const e of (await deps.works.get(id))!.entries)
+      await setCrop(deps, id, e.mediaId, fx.crop as Crop);
+    expect((await runStitch(deps, id)).ok).toBe(true);
+    await setMode(deps, id, 'manual');
+    const before = (await deps.works.get(id))!;
+    await media.release(before.result!.mediaId, ownerOf(id));
+    const payload = await receiptsBackupSlice(() => deps).export();
+    expect(payload.media).toHaveLength(3);
+    expect((payload.data as { works: unknown[] }).works).toEqual([
+      { id, value: { ...before, result: null } },
+    ]);
+  });
+
   it('사진이 빠진 백업·모르는 버전은 거부', async () => {
     const { deps } = await setup();
     const slice = receiptsBackupSlice(() => deps);

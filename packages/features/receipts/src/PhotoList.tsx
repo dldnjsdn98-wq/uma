@@ -1,18 +1,17 @@
 import { Badge, Button, Checkbox, HelpIcon, IconButton, Input, Panel } from '@uma/ui';
-import { moveEntry, removeEntry, setCut, setSkip } from './actions.ts';
+import { moveEntry, nudgeCut, removeEntry, setCut, setSkip } from './actions.ts';
 import { CropThumb } from './CropThumb.tsx';
 import { m } from './messages.ts';
 import { deps } from './state.ts';
 import type { Entry, WorkEntry } from './store.ts';
-import { failure, running, save, selected } from './view-state.ts';
+import { failureOf, running, save, selected } from './view-state.ts';
 import { usedEntries } from './work-store.ts';
 
 function SeamControl({ work, index }: { work: WorkEntry; index: number }) {
-  const v = work.value;
-  const value = v.cuts[index] ?? null;
+  const value = work.value.cuts[index] ?? null;
   const busy = !!running.value;
   const set = (cut: number | null) => save(setCut(deps(), work.id, index, cut));
-  const base = value ?? v.result?.cuts[index] ?? 0;
+  const nudge = (delta: number) => save(nudgeCut(deps(), work.id, index, delta));
   return (
     <div class="receipts-seam" role="group" aria-label={m.seam.label(index + 1)}>
       <span class="receipts-seam__label">{m.seam.label(index + 1)}</span>
@@ -21,7 +20,7 @@ function SeamControl({ work, index }: { work: WorkEntry; index: number }) {
         size="sm"
         label={m.seam.less}
         disabled={busy}
-        onClick={() => set(Math.max(0, base - 1))}
+        onClick={() => nudge(-1)}
       />
       <Input
         type="number"
@@ -43,7 +42,7 @@ function SeamControl({ work, index }: { work: WorkEntry; index: number }) {
         size="sm"
         label={m.seam.more}
         disabled={busy}
-        onClick={() => set(base + 1)}
+        onClick={() => nudge(1)}
       />
       {value !== null && (
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => set(null)}>
@@ -59,7 +58,7 @@ function PhotoRow({ work, entry, index }: { work: WorkEntry; entry: Entry; index
   const v = work.value;
   const busy = !!running.value;
   const active = selected.value === entry.mediaId;
-  const failed = failure.value?.entries.includes(entry.mediaId);
+  const failed = failureOf(work.id)?.entries.includes(entry.mediaId);
   const name = entry.name || m.photo(index + 1);
   return (
     <div

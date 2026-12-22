@@ -70,6 +70,28 @@ interface MutateOptions {
   keepResult?: boolean;
 }
 
+/** 바뀐 입력에 맞춰 보정 값과 결과를 정리한 작업(mutate의 규칙) */
+function settle(cur: Work, changed: Work, opts: MutateOptions = {}): Work {
+  const next = { ...changed };
+  const layoutChanged = JSON.stringify(layoutOf(next)) !== JSON.stringify(layoutOf(cur));
+  if (layoutChanged && !opts.keepCuts) next.cuts = [];
+  if (!opts.keepResult && signature(next) !== signature(cur)) next.result = null;
+  return next;
+}
+
+/** 작업의 사진이나 합성본 가운데 alive에 없는 것이 있는지 */
+export const lostMedia = (w: Work, alive: ReadonlySet<MediaId>) =>
+  mediaOfWork(w).some((id) => !alive.has(id));
+
+/** 사라진 사진·합성본을 뺀 작업. 사진이 빠지면 보정 값과 결과도 무효다 */
+export function dropLost(w: Work, alive: ReadonlySet<MediaId>): Work {
+  return settle(w, {
+    ...w,
+    entries: w.entries.filter((e) => alive.has(e.mediaId)),
+    result: w.result && alive.has(w.result.mediaId) ? w.result : null,
+  });
+}
+
 /**
  * 작업 하나를 고친다. 입력이 바뀌면 결과를 지우고 합성본 참조를 놓는다.
  * 수동 모드에서 사진 구성·영역이 바뀌면 보정 값도 지운다(기준 위치가 달라지므로).
@@ -94,13 +116,9 @@ export async function mutateLocked(
   if (!cur) return null;
   const changed = fn(structuredClone(cur));
   if (!changed) return cur;
-  const next: Work = { ...changed, updatedAt: stamp(deps) };
-  const layoutChanged = JSON.stringify(layoutOf(next)) !== JSON.stringify(layoutOf(cur));
-  if (layoutChanged && !opts.keepCuts) next.cuts = [];
-  const stale = !opts.keepResult && cur.result && signature(next) !== signature(cur);
-  if (stale) next.result = null;
+  const next: Work = { ...settle(cur, changed, opts), updatedAt: stamp(deps) };
   await deps.works.put(workId, workSchema.parse(next));
-  if (stale && cur.result) await releaseQuiet(deps, cur.result.mediaId, workId);
+  if (cur.result && !next.result) await releaseQuiet(deps, cur.result.mediaId, workId);
   return next;
 }
 

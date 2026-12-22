@@ -16,6 +16,8 @@ import {
   type WorkEntry,
 } from './store.ts';
 import {
+  dropLost,
+  lostMedia,
   mediaOfWork,
   mutate,
   mutateLocked,
@@ -327,18 +329,37 @@ export function setMode(deps: ReceiptsDeps, workId: string, mode: Work['mode']) 
   );
 }
 
-/** 수동 모드 k번째 이음매 보정(px). null이면 자동으로 찾기 */
-export function setCut(deps: ReceiptsDeps, workId: string, seam: number, cut: number | null) {
+/** 수동 모드 k번째 이음매 보정(px)을 저장된 최신 작업에서 정한 값으로 바꾼다 */
+function updateCut(
+  deps: ReceiptsDeps,
+  workId: string,
+  seam: number,
+  pick: (w: Work) => number | null,
+) {
   return mutate(deps, workId, (w) => {
     if (w.mode !== 'manual') return null;
     const seams = Math.max(0, usedEntries(w).length - 1);
     if (seam < 0 || seam >= seams) return null;
     const cuts = Array.from({ length: seams }, (_, k) => w.cuts[k] ?? null);
+    const cut = pick(w);
     const v = cut === null ? null : Math.max(0, Math.round(cut));
     if (cuts[seam] === v) return null;
     cuts[seam] = v;
     return { ...w, cuts };
   });
+}
+
+/** k번째 이음매 보정을 정한다. null이면 자동으로 찾기 */
+export function setCut(deps: ReceiptsDeps, workId: string, seam: number, cut: number | null) {
+  return updateCut(deps, workId, seam, () => cut);
+}
+
+/**
+ * k번째 이음매 보정을 delta만큼 늘리거나 줄인다. 보정이 없으면 지난 결과에서 찾은 값부터 센다.
+ * 저장된 최신 값에 더하므로 저장이 끝나기 전에 연달아 눌러도 누른 만큼 바뀐다.
+ */
+export function nudgeCut(deps: ReceiptsDeps, workId: string, seam: number, delta: number) {
+  return updateCut(deps, workId, seam, (w) => (w.cuts[seam] ?? w.result?.cuts[seam] ?? 0) + delta);
 }
 
 // ─── PNG 저장 번호 ───────────────────────────────────────
@@ -377,15 +398,9 @@ async function reconcileLocked(deps: ReceiptsDeps): Promise<number> {
         fixed++;
       }
   for (const { id, value } of works) {
-    const lost = value.entries.some((e) => !alive.has(e.mediaId));
-    const lostResult = value.result && !alive.has(value.result.mediaId);
-    if (!lost && !lostResult) continue;
+    if (!lostMedia(value, alive)) continue;
     fixed++;
-    await mutateLocked(deps, id, (w) => ({
-      ...w,
-      entries: w.entries.filter((e) => alive.has(e.mediaId)),
-      result: lostResult ? null : w.result,
-    }));
+    await mutateLocked(deps, id, (w) => dropLost(w, alive));
   }
   return fixed;
 }
