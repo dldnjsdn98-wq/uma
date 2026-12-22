@@ -2,6 +2,7 @@
 /** 챙길 스킬로 카드 찾기(DECK-14) 화면: 담기 → 경우 보기 → 좁히기 → 적용 */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/preact';
+import { findDeckCases, type CaseInput, type CaseResult } from '@uma/domain/deck';
 import type { TrainingEvent } from '@uma/schema/data';
 import { initRuntime, startFeatures } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
@@ -18,6 +19,8 @@ vi.mock('../data.ts', async (original) => ({
   ...(await original<object>()),
   loadSupportEvents,
 }));
+const searchCases = vi.hoisted(() => vi.fn());
+vi.mock('./search.ts', () => ({ searchCases }));
 import { CasesPanel } from './CasesPanel.tsx';
 import { applyCase, canApply, caseCards } from './model.ts';
 
@@ -33,6 +36,8 @@ beforeAll(async () => {
 afterAll(() => stop());
 beforeEach(async () => {
   await deckState.set(structuredClone(DEFAULT_DECK_STATE));
+  // 화면 테스트에는 Worker가 없어 같은 계산을 바로 부른다
+  searchCases.mockReset().mockImplementation(async (input: CaseInput) => findDeckCases(input));
   loadSupportEvents.mockReset().mockResolvedValue({ byCard: new Map(), attribution: null });
 });
 afterEach(cleanup);
@@ -197,6 +202,85 @@ describe('경우 보기', () => {
     await want('4');
     await open();
     expect(screen.getByText('이벤트 선택지를 불러오지 못했어요')).toBeTruthy();
+    await click(button('다시 시도'));
+    expect(screen.getByText('경우 1')).toBeTruthy();
+  });
+});
+
+describe('찾는 동안(D74)', () => {
+  /** 답을 직접 돌려줄 때까지 끝나지 않는 찾기 */
+  const hold = () => {
+    const calls: { input: CaseInput; signal: AbortSignal; finish: () => Promise<void> }[] = [];
+    searchCases.mockImplementation(
+      (input: CaseInput, signal: AbortSignal) =>
+        new Promise<CaseResult>((resolve) =>
+          calls.push({
+            input,
+            signal,
+            finish: async () => {
+              await act(() => resolve(findDeckCases(input)));
+              await settle();
+            },
+          }),
+        ),
+    );
+    return calls;
+  };
+
+  it('찾는 중임을 알리고, 스킬을 바꾸면 앞의 찾기를 버린다', async () => {
+    const calls = hold();
+    await want('1');
+    await open();
+    expect(screen.getByRole('status').textContent).toBe('경우를 찾는 중');
+    await act(() => want('1', '2'));
+    await settle();
+    expect(calls.map((c) => [c.input.wanted, c.signal.aborted])).toEqual([
+      [['1'], true],
+      [['1', '2'], false],
+    ]);
+    // 버린 찾기가 늦게 끝나도 보여 주지 않는다
+    await calls[0]!.finish();
+    expect(screen.getByRole('status')).toBeTruthy();
+    await calls[1]!.finish();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByText('경우 1')).toBeTruthy();
+  });
+
+  it('덱에 적용해도 다시 찾지 않는다', async () => {
+    await want('1', '2');
+    await open();
+    await click(button('덱에 적용'));
+    expect(deckState.value.value.locked.filter(Boolean)).toHaveLength(2);
+    expect(searchCases).toHaveBeenCalledTimes(1);
+  });
+
+  it('다 찾지 못했으면 정한 스킬로 다시 찾고, 그동안 찾은 것을 보여 준다', async () => {
+    loadSupportEvents.mockResolvedValue({
+      byCard: new Map([['30001', [event]]]),
+      attribution: null,
+    });
+    searchCases.mockImplementation(async (input: CaseInput) => ({
+      ...findDeckCases(input),
+      complete: false,
+    }));
+    await want('1', '4');
+    await open();
+    const calls = hold();
+    await click(button('스킬로 좁히기 2'));
+    const row = screen.getByRole('group', { name: '스킬4' });
+    await click(within(row).getByRole('button', { name: '꼭 챙기기' }));
+    expect([...calls[0]!.input.keep!]).toEqual(['4']);
+    expect(screen.getByRole('status')).toBeTruthy();
+    expect(screen.getByText('경우 1/2')).toBeTruthy();
+    await calls[0]!.finish();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('찾다가 실패하면 다시 시도한다', async () => {
+    searchCases.mockRejectedValueOnce(new Error('crashed'));
+    await want('1');
+    await open();
+    expect(screen.getByText('경우를 찾지 못했어요')).toBeTruthy();
     await click(button('다시 시도'));
     expect(screen.getByText('경우 1')).toBeTruthy();
   });
