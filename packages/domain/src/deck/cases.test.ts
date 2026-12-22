@@ -354,42 +354,60 @@ describe('전수 탐색과 같은 경우를 찾는다', () => {
     return list.filter((a) => !list.some((b) => inside(a, b))).sort();
   }
 
-  it('작은 무작위 후보 300묶음', () => {
-    for (let n = 0; n < 300; n++) {
-      const wanted = 'abcdefghij'.slice(0, 3 + int(8)).split('');
-      const events: Record<string, TrainingEvent[]> = {};
-      const cards = Array.from({ length: 2 + int(8) }, (_, i) => {
-        const id = String(i);
-        events[id] = Array.from({ length: int(3) }, (_, k) =>
-          event(
-            `${id}-${k}`,
-            Array.from({ length: 1 + int(2) }, () =>
-              Array.from(
-                { length: rand() < 0.3 ? 2 : 1 },
-                () =>
-                  gives(
-                    ...some(wanted, 0.15).map((s) => hint(s)),
-                    ...(rand() < 0.2 ? [END] : []),
-                  )[0]!,
-              ),
-            ),
-            { step: rand() < 0.6 ? k + 1 : null },
-          ),
-        );
-        const eventSkills = events[id].flatMap((e) =>
-          e.choices.flatMap((c) =>
-            c.outcomes.flatMap((o) =>
-              o.rewards.flatMap((r) => (r.type === 'skillHint' ? [r.skillId!] : [])),
+  interface Sample {
+    cards: CaseCard[];
+    events: Record<string, TrainingEvent[]>;
+    wanted: string[];
+  }
+  const sample = (): Sample => {
+    const wanted = 'abcdefghij'.slice(0, 3 + int(8)).split('');
+    const events: Record<string, TrainingEvent[]> = {};
+    const cards = Array.from({ length: 2 + int(8) }, (_, i) => {
+      const id = String(i);
+      events[id] = Array.from({ length: int(3) }, (_, k) =>
+        event(
+          `${id}-${k}`,
+          Array.from({ length: 1 + int(2) }, () =>
+            Array.from(
+              { length: rand() < 0.3 ? 2 : 1 },
+              () =>
+                gives(
+                  ...some(wanted, 0.15).map((s) => hint(s)),
+                  ...(rand() < 0.2 ? [END] : []),
+                )[0]!,
             ),
           ),
-        );
-        return card(id, {
-          characterId: `c${int(8)}`,
-          owned: rand() < 0.6,
-          hintSkills: some(wanted, 0.12),
-          eventSkills,
-        });
+          { step: rand() < 0.6 ? k + 1 : null },
+        ),
+      );
+      const eventSkills = events[id].flatMap((e) =>
+        e.choices.flatMap((c) =>
+          c.outcomes.flatMap((o) =>
+            o.rewards.flatMap((r) => (r.type === 'skillHint' ? [r.skillId!] : [])),
+          ),
+        ),
+      );
+      return card(id, {
+        characterId: `c${int(8)}`,
+        owned: rand() < 0.6,
+        hintSkills: some(wanted, 0.12),
+        eventSkills,
       });
+    });
+    return { cards, events, wanted };
+  };
+  /** 작은 무작위 후보 300묶음. 바쁜 기계에서 한 테스트가 제한 시간을 넘기지 않게 30묶음씩 나눠 확인한다(D60) */
+  const samples = Array.from({ length: 300 }, sample);
+  const SIZE = 30;
+  const batches = Array.from({ length: samples.length / SIZE }, (_, i) => ({
+    from: i * SIZE + 1,
+    to: (i + 1) * SIZE,
+    batch: samples.slice(i * SIZE, (i + 1) * SIZE),
+  }));
+
+  it.each(batches)('작은 무작위 후보 묶음 $from ~ $to', ({ batch }) => {
+    expect(batch).toHaveLength(SIZE);
+    for (const { cards, events, wanted } of batch) {
       const r = find(cards, wanted, { events });
       expect(r.complete).toBe(true);
       expect(r.cases.map((c) => c.skills.join('')).sort()).toEqual(brute(cards, events, wanted));
