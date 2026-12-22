@@ -191,7 +191,7 @@ export function FilterForm({
         </div>
       </Collapsible>
       <div class="ext-inline">
-        <Button size="sm" variant="ghost" onClick={() => update(structuredClone(DEFAULT_SETTINGS))}>
+        <Button size="sm" variant="ghost" onClick={() => update(DEFAULT_SETTINGS)}>
           {msg.reset}
         </Button>
         <Button size="sm" variant="ghost" icon="search" onClick={onSearch}>
