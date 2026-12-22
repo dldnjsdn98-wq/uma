@@ -46,6 +46,16 @@
   flex-wrap: wrap;
   gap: var(--uma-space-1);
 }
+.deck-cards {
+  display: grid;
+  /* 넓으면 한 줄 6장, 폰이나 드로어가 열려 좁으면 3장씩 */
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  gap: var(--uma-space-4) var(--uma-space-2);
+  max-width: 45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .deck-slot__badges {
   position: absolute;
   top: var(--uma-space-1);
