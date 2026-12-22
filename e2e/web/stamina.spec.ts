@@ -40,6 +40,16 @@ test('목표가 있으면 코스와 각질을 한 번 자동으로 채우고, �
   const input = (await page.getByLabel('스피드', { exact: true }).boundingBox())!;
   expect(result.y + result.height).toBeLessThan(input.y);
 
+  // 키보드로 치는 동안 값이 바뀌지 않고, 비우고 떠나면 원래 값으로 돌아간다
+  const speed = page.getByLabel('스피드', { exact: true });
+  await speed.press('ControlOrMeta+a');
+  await speed.pressSequentially('1850');
+  await expect(speed).toHaveValue('1850');
+  await speed.blur();
+  await speed.fill('');
+  await speed.blur();
+  await expect(speed).toHaveValue('1850');
+
   // 접힌 설정은 바꾼 것만 요약으로 보인다
   await expect(page.getByLabel('컨디션')).toBeHidden();
   await page.getByRole('button', { name: '자세히 조정' }).click();

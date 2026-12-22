@@ -2,7 +2,16 @@
 import { useMemo } from 'preact/hooks';
 import { DEBUFF_RATES, RECOVERY_RATES, type StaminaResult } from '@uma/domain/goal';
 import type { GoalPace } from '@uma/schema/goal';
-import { Field, HelpIcon, IconButton, Input, Panel, Segmented, Select, Switch } from '@uma/ui';
+import {
+  Field,
+  HelpIcon,
+  IconButton,
+  NumberField,
+  Panel,
+  Segmented,
+  Select,
+  Switch,
+} from '@uma/ui';
 import type { StaminaBase } from './data.ts';
 import { m } from './messages.ts';
 import { courseLabel, setCount, totalRate } from './model.ts';
@@ -129,41 +138,6 @@ export function CoursePanel({ base, form, save }: PanelArgs & { base: StaminaBas
         </div>
       </div>
     </Panel>
-  );
-}
-
-function NumberField({
-  label,
-  help,
-  value,
-  min,
-  max,
-  onChange,
-}: {
-  label: string;
-  help?: string;
-  value: number;
-  min: number;
-  max: number;
-  onChange: (n: number) => void;
-}) {
-  return (
-    <Field label={label} help={help}>
-      {(id) => (
-        <Input
-          id={id}
-          type="number"
-          inputMode="numeric"
-          min={min}
-          max={max}
-          value={String(value)}
-          onChange={(v) => {
-            const n = Math.round(Number(v));
-            if (v !== '' && Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n)));
-          }}
-        />
-      )}
-    </Field>
   );
 }
 
