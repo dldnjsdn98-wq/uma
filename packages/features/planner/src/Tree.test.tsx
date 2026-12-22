@@ -125,10 +125,10 @@ describe('폰 세로 목록(B5)', () => {
 
   it('최종 주자가 실제 개체면 트리처럼 주자만 보인다', () => {
     stubWidth(true);
-    const { container } = render(<Page individualAt={0} />);
+    render(<Page individualAt={0} />);
     expect(slotsIn(list('최종 주자'))).toEqual([0]);
     expect(screen.queryByRole('list', { name: '부모 1 계통' })).toBeNull();
-    expect(within(container).queryByText('실제 개체 아래')).toBeNull();
+    expect(screen.queryByText('실제 개체 아래')).toBeNull();
   });
 
   it('트리로 바꿔 보고 다시 목록으로 돌아온다', () => {
