@@ -20,3 +20,39 @@ test('목표에서 온존 계산을 열고 스탯을 바꾸면 판정이 바뀐�
   await expect(verdict).not.toContainText('스태미나 부족');
   await expect(page.getByTestId('stamina-result')).toContainText('온존 라인과 차이');
 });
+
+test('목표가 있으면 코스와 각질을 한 번 자동으로 채우고, 판정이 입력보다 위에 있다', async ({
+  page,
+}) => {
+  await page.goto('./#/goal');
+  await page.getByRole('button', { name: '새 목표' }).first().click();
+  const dialog = page.getByRole('dialog', { name: '새 목표' });
+  await dialog.getByLabel('대회').selectOption('cm43');
+  await dialog.getByRole('button', { name: '저장' }).click();
+  await expect(page.getByTestId('goal-summary')).toBeVisible();
+
+  await page.goto('./#/stamina');
+  await expect(page.getByLabel('대회')).toHaveValue('cm43');
+  await expect(page.getByLabel('각질', { exact: true })).toHaveValue('2');
+  // 스탯은 사용자가 넣은 값 그대로
+  await expect(page.getByLabel('스태미나', { exact: true })).toHaveValue('1000');
+  const result = (await page.getByTestId('stamina-result').boundingBox())!;
+  const input = (await page.getByLabel('스피드', { exact: true }).boundingBox())!;
+  expect(result.y + result.height).toBeLessThan(input.y);
+
+  // 접힌 설정은 바꾼 것만 요약으로 보인다
+  await expect(page.getByLabel('컨디션')).toBeHidden();
+  await page.getByRole('button', { name: '자세히 조정' }).click();
+  await page.getByLabel('컨디션').selectOption('0');
+  await page.getByRole('button', { name: '자세히 조정' }).click();
+  await expect(page.getByTestId('stamina-detail-changes')).toHaveText('컨디션 보통');
+
+  // 직접 바꾼 코스는 다시 열어도 덮지 않는다
+  await page.getByLabel('경기장').selectOption('10006');
+  await expect(page.getByLabel('대회')).toHaveValue('');
+  await page.goto('./#/goal');
+  await expect(page.getByTestId('goal-summary')).toBeVisible();
+  await page.goto('./#/stamina');
+  await expect(page.getByTestId('stamina-verdict')).toBeVisible();
+  await expect(page.getByLabel('경기장')).toHaveValue('10006');
+});

@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { Course } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
-import { courseLabel, formFromGoal, setCount, toStaminaInput, totalRate } from './model.ts';
+import {
+  autoFillFromGoal,
+  courseLabel,
+  detailChanges,
+  formFromGoal,
+  setCount,
+  toStaminaInput,
+  totalRate,
+} from './model.ts';
 import { DEFAULT_FORM, staminaInputSchema } from './store.ts';
 
 const course = {
@@ -78,5 +86,55 @@ describe('온존 계산 입력', () => {
     const tracks = new Map([['10009', '한신']]);
     const item = { courseKey: '10906', trackId: '10009', length: 2200, terrain: 1, inout: 2 };
     expect(courseLabel(item as never, tracks, { 1: '잔디' })).toBe('한신 잔디 2200m 내');
+  });
+});
+
+describe('목표 코스·각질 자동 채우기', () => {
+  const profile = (over: object = {}) =>
+    ({
+      goal: { id: 'g1', pace: '2' },
+      race: { competitionId: 'cm39', condition: 3 },
+      course: { courseKey: '10906' },
+      recovery: { referenceStamina: 1500, referenceGuts: 1200, conserveMode: 'extreme' },
+      ...over,
+    }) as unknown as GoalProfile;
+
+  it('코스·대회·마장·각질만 채우고 스탯과 모드는 그대로 둔다', () => {
+    const f = autoFillFromGoal(DEFAULT_FORM, profile())!;
+    expect(f).toMatchObject({ courseKey: '10906', competitionId: 'cm39', condition: 3, pace: '2' });
+    expect(f.stats).toEqual(DEFAULT_FORM.stats);
+    expect(f.mode).toBe(DEFAULT_FORM.mode);
+    expect(staminaInputSchema.parse(f)).toEqual(f);
+  });
+
+  it('같은 목표로는 한 번만 채워 직접 고친 값을 덮지 않고, 목표가 바뀌면 다시 채운다', () => {
+    const f = { ...autoFillFromGoal(DEFAULT_FORM, profile())!, courseKey: '10606' };
+    expect(autoFillFromGoal(f, profile())).toBeNull();
+    expect(autoFillFromGoal(f, profile({ goal: { id: 'g1', pace: '3' } }))!.pace).toBe('3');
+    expect(autoFillFromGoal(f, profile({ goal: { id: 'g2', pace: '2' } }))!.courseKey).toBe(
+      '10906',
+    );
+    // [목표 값 넣기]로 채운 뒤에도 다시 채우지 않는다
+    expect(autoFillFromGoal(formFromGoal(DEFAULT_FORM, profile()).form, profile())).toBeNull();
+  });
+
+  it('목표 코스를 찾지 못하면 채우지 않는다', () => {
+    expect(autoFillFromGoal(DEFAULT_FORM, profile({ course: { courseKey: null } }))).toBeNull();
+  });
+});
+
+describe('detailChanges(접힌 설정 요약)', () => {
+  it('기본값이면 비고, 바꾼 것만 적는다', () => {
+    expect(detailChanges(DEFAULT_FORM)).toEqual([]);
+    expect(
+      detailChanges({
+        ...DEFAULT_FORM,
+        aptitude: { distance: 'S', style: 'A' },
+        mood: 0,
+        recoveries: { '3.5': 1, '5.5': 1 },
+        positionKeep: 'off',
+        mode: 'extreme',
+      }),
+    ).toEqual(['거리 적성 S', '컨디션 보통', '회복 9%', '위치 잡기 끔', '극한 모드']);
   });
 });
