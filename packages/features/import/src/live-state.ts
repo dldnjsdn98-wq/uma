@@ -336,19 +336,28 @@ export async function applyLive(targets: readonly LiveTarget[]): Promise<ApplyOu
   return { ok: !failed, text: parts.join(' · ') };
 }
 
-/** 임시 보관한 인자 묶음을 인자 평가로 보내고 보관 목록에서 지운다. 실패하면 알릴 문구, 되면 null */
+/** 지금 보내는 중인 보관 묶음 id(보관 목록에서 지울 때까지) */
+export const sendingPending = signal<ReadonlySet<string>>(new Set());
+
+/**
+ * 임시 보관한 인자 묶음을 인자 평가로 보내고 보관 목록에서 지운다. 실패하면 알릴 문구, 되면 null.
+ * 이미 보내는 중인 묶음은 다시 보내지 않는다(개체가 둘 생기지 않게)
+ */
 export async function sendPending(id: string): Promise<string | null> {
   const set = settings.value.value.pendingFactors.find((x) => x.id === id);
-  if (!set) return null;
+  if (!set || sendingPending.value.has(id)) return null;
+  sendingPending.value = new Set([...sendingPending.value, id]);
   try {
     await intents.send('factors.addIndividual', {
       factors: set.factors.map(toFactorEntryInput),
       source: 'capture',
     });
+    return (await removePending(id)) && m.live.pendingSentNotRemoved;
   } catch {
     return m.live.pendingSendFailed;
+  } finally {
+    sendingPending.value = new Set([...sendingPending.value].filter((x) => x !== id));
   }
-  return (await removePending(id)) && m.live.pendingSentNotRemoved;
 }
 
 /** 보관한 인자 묶음을 지운다. 실패하면 알릴 문구, 되면 null */
