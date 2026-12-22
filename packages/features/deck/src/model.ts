@@ -144,6 +144,12 @@ export function computeDesign(ctx: DesignContext): Design {
 export const isUnsetLimitBreak = ({ ownership }: Pick<DesignContext, 'ownership'>, id: string) =>
   ownership.hasSupport(id) && ownership.supportLB(id) === null;
 
+/** 덱에서 미입력(0돌)으로 계산한 카드인지. 풀돌 기준이거나 대여 칸이면 입력과 상관없이 풀돌로 계산한다 */
+export const isUnsetInDeck = (
+  ctx: Pick<DesignContext, 'ownership' | 'state'>,
+  card: { cardId: string; rental: boolean },
+) => ctx.state.basis === 'mine' && !card.rental && isUnsetLimitBreak(ctx, card.cardId);
+
 /** 덱 카드 id(빈칸 제외) */
 export const deckCardIds = (d: Pick<Design, 'slots'>) =>
   d.slots.flatMap((s) => (s ? [s.cardId] : []));
