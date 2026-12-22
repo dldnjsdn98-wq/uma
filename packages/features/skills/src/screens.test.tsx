@@ -1,0 +1,238 @@
+// @vitest-environment jsdom
+/** 화면 동작 고정: 불러오기 실패와 재시도, 목록·상세, 직접 입력, 인자 도감 */
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { buildSkillIndex } from '@uma/domain/skills';
+import { initRuntime, persisted, startFeatures } from '@uma/runtime';
+import type { Competition, FactorDetail, SkillDetail, SkillIndexItem } from '@uma/schema/data';
+import { createMemoryBackend, createStorage } from '@uma/storage';
+import * as data from './data.ts';
+import skills from './index.ts';
+import SkillsPage from './SkillsPage.tsx';
+import { prefsStore } from './store.ts';
+
+vi.mock('./data.ts', () => ({
+  loadSkillsData: vi.fn(),
+  loadDetails: vi.fn(),
+  loadCatalog: vi.fn(),
+  loadFactors: vi.fn(),
+  loadMargins: vi.fn(),
+}));
+const load = vi.mocked(data);
+
+const file = <T,>(items: T[]) => ({
+  schemaVersion: 1 as const,
+  meta: {
+    sources: [{ name: '자료 출처', url: 'https://example.com/skills', checkedAt: '2026-12-01' }],
+  },
+  items,
+});
+const group = { precondition: '', condition: 'rotation==1' };
+const item = (id: string, name: string, over: Partial<SkillIndexItem> = {}): SkillIndexItem => ({
+  id,
+  name,
+  localized: true,
+  rarity: 1,
+  category: null,
+  inherited: false,
+  passive: false,
+  factorEligible: true,
+  cost: 100,
+  versions: [],
+  parents: [],
+  conditionGroups: [group],
+  hintSupports: [],
+  eventSupports: [],
+  ...over,
+});
+const detail = (id: string): SkillDetail => ({
+  id,
+  nameJa: null,
+  description: `설명 ${id}`,
+  groups: [
+    {
+      ...group,
+      baseTime: 24000,
+      cooldown: 300000,
+      effects: [{ type: 27, value: 1500, target: null }],
+    },
+  ],
+});
+const factor = (id: string, name: string, over: Partial<FactorDetail> = {}): FactorDetail => ({
+  id,
+  name,
+  nameJa: null,
+  category: '스킬인자' as FactorDetail['category'],
+  kind: 'skill',
+  localized: true,
+  verified: true,
+  hintSkillIds: ['1'],
+  rawType: null,
+  effectKind: null,
+  aptitude: null,
+  stat: null,
+  skillId: null,
+  hintSkillName: null,
+  unconditional: false,
+  conditionHint: null,
+  note: null,
+  evidence: '',
+  rawEffects: [{ type: 41, value1: [1], value2: [1, 3] }],
+  ...over,
+});
+const competition = {
+  id: 'cm1',
+  kind: 'cm',
+  name: '테스트 대회',
+  status: 'confirmed',
+  dates: { krDate: '2026-01-01', krEstimated: null, jpDate: null },
+  endKr: '2026-01-07',
+  courseKey: '10906',
+  trackId: '10009',
+  trackName: '한신',
+  distance: 2200,
+  ground: 1,
+  turn: 1,
+  season: 2,
+  weather: 1,
+  condition: 1,
+  banned: [],
+  banPolicy: null,
+  recommendedByStyle: {},
+  note: null,
+  guideNote: null,
+  source: null,
+  guideUrl: null,
+} as Competition;
+
+const index = buildSkillIndex(
+  file([
+    item('1', '우회전 스킬', { hintSupports: ['30001'], parents: ['2'] }),
+    item('2', '좌회전 스킬', {
+      rarity: 2,
+      conditionGroups: [{ precondition: '', condition: 'rotation==2' }],
+      versions: ['1'],
+    }),
+    item('3', '원어 스킬', { localized: false }),
+  ]),
+  file(['1', '2', '3'].map(detail)),
+);
+
+const prefs = persisted(prefsStore);
+const props = { subpath: '', params: {}, query: {} } as unknown as Parameters<typeof SkillsPage>[0];
+let stop = () => {};
+beforeAll(async () => {
+  initRuntime({
+    storage: createStorage(createMemoryBackend()),
+    platform: { kind: 'web', has: () => false } as unknown as Parameters<
+      typeof initRuntime
+    >[0]['platform'],
+  });
+  ({ stop } = await startFeatures([skills]));
+  await prefs.reload();
+});
+afterAll(() => stop());
+beforeEach(async () => {
+  await prefs.update(() => prefsStore.defaults());
+  load.loadSkillsData.mockResolvedValue({ index, competitions: [competition] });
+  load.loadDetails.mockResolvedValue(file(['1', '2', '3'].map(detail)));
+  load.loadCatalog.mockRejectedValue(new Error('catalog'));
+  load.loadMargins.mockRejectedValue(new Error('margins'));
+  load.loadFactors.mockResolvedValue(
+    file([
+      factor('10', '우회전 인자', { conditionHint: '획득 조건', note: '메모 글' }),
+      factor('11', '원어 인자', { localized: false, verified: false, hintSkillIds: [] }),
+    ]),
+  );
+});
+afterEach(cleanup);
+
+describe('스킬 목록', () => {
+  it('실패하면 다시 시도로 다시 읽는다', async () => {
+    load.loadSkillsData.mockRejectedValueOnce(new Error('offline'));
+    render(<SkillsPage {...props} />);
+    fireEvent.click(await screen.findByRole('button', { name: '다시 시도' }));
+    expect(await screen.findByText('우회전 스킬')).toBeTruthy();
+    expect(screen.getByTestId('skill-count').textContent).toBe('2개');
+  });
+
+  it('북마크·필수를 누르면 저장하고 상세는 열지 않는다', async () => {
+    render(<SkillsPage {...props} />);
+    fireEvent.click(await screen.findByRole('button', { name: '우회전 스킬 북마크' }));
+    fireEvent.click(screen.getAllByRole('checkbox', { name: '우회전 스킬 필수' })[0]!);
+    await waitFor(() =>
+      expect(prefs.value.value.base).toEqual({ bookmarks: ['1'], required: ['1'] }),
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('필터는 화면을 다시 열어도 남고, 지우기로 처음으로 돌아간다', async () => {
+    const first = render(<SkillsPage {...props} />);
+    const box = await screen.findByRole('searchbox', { name: '스킬 검색' });
+    fireEvent.input(box, { target: { value: '없는 이름' } });
+    await screen.findByText('조건에 맞는 스킬이 없어요');
+    first.unmount();
+    render(<SkillsPage {...props} />);
+    fireEvent.click(await screen.findByRole('button', { name: '필터 지우기' }));
+    expect(await screen.findByText('좌회전 스킬')).toBeTruthy();
+  });
+
+  it('상세: 일부 자료가 없어도 열리고, 같은 계열로 옮겨 간다', async () => {
+    render(<SkillsPage {...props} />);
+    fireEvent.click(await screen.findByText('우회전 스킬'));
+    const drawer = await screen.findByRole('dialog');
+    await within(drawer).findByText('설명 1');
+    const titles = [...drawer.querySelectorAll('h3')].map((h) => h.textContent);
+    expect(titles).toEqual(['같은 계열', '효과', '얻는 서포트', '인자', '출처']);
+    // 카탈로그를 못 읽으면 서포트 id를 그대로 보인다
+    expect(within(drawer).getByText('30001')).toBeTruthy();
+    fireEvent.click(within(drawer).getByRole('button', { name: '좌회전 스킬' }));
+    await within(await screen.findByRole('dialog')).findByText('설명 2');
+  });
+});
+
+describe('직접 입력 대회', () => {
+  it('값은 범위로 자르고, 금지 목록은 칸을 벗어날 때 저장한다', async () => {
+    await prefs.update((p) => ({ ...p, useCustom: true }));
+    render(<SkillsPage {...props} />);
+    fireEvent.input(await screen.findByLabelText('거리(m)'), { target: { value: '9000' } });
+    await waitFor(() => expect(prefs.value.value.custom.distance).toBe(4000));
+    fireEvent.change(screen.getByLabelText('회전'), { target: { value: '2' } });
+    await waitFor(() => expect(prefs.value.value.custom.turn).toBe(2));
+    expect(screen.getByTestId('race-summary').textContent).toBe('직접 입력, 잔디 4000m, 좌회전');
+
+    const banned = screen.getByLabelText('금지 스킬(줄마다 이름)');
+    fireEvent.input(banned, { target: { value: ' 가 \n\n나' } });
+    expect(prefs.value.value.custom.banned).toEqual([]);
+    fireEvent.focusOut(banned);
+    await waitFor(() => expect(prefs.value.value.custom.banned).toEqual(['가', '나']));
+  });
+});
+
+describe('인자 도감', () => {
+  const factors = { ...props, subpath: 'factors' };
+
+  it('연결 스킬 이름으로 찾고 상세를 연다', async () => {
+    render(<SkillsPage {...factors} />);
+    expect(await screen.findByText('우회전 인자')).toBeTruthy();
+    expect(screen.queryByText('원어 인자')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '한국어 미확인 포함' }));
+    expect(await screen.findByText('원어 인자')).toBeTruthy();
+    fireEvent.input(screen.getByRole('searchbox', { name: '인자 검색' }), {
+      target: { value: '우회전 스킬' },
+    });
+    await waitFor(() => expect(screen.queryByText('원어 인자')).toBeNull());
+    fireEvent.click(screen.getByText('우회전 인자'));
+    const drawer = await screen.findByRole('dialog');
+    const titles = [...drawer.querySelectorAll('h3')].map((h) => h.textContent);
+    expect(titles).toEqual(['효과', '힌트 스킬', '획득 참고', '메모']);
+    expect(drawer.textContent).toContain('우회전 스킬 힌트 Lv 1, 3');
+  });
+
+  it('실패하면 안내만 보인다', async () => {
+    load.loadFactors.mockRejectedValue(new Error('offline'));
+    render(<SkillsPage {...factors} />);
+    expect(await screen.findByText('스킬 자료를 불러오지 못했어요. 다시 시도하세요')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull();
+  });
+});
