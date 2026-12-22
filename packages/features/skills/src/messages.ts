@@ -84,7 +84,6 @@ export const m = {
   remainingHelp: {
     race: '대회 조건은 맞아요. 남은 조건:',
     'race-unknown': '정하지 않았거나 확인하지 못한 대회 조건이 있어요. 남은 조건:',
-    blocked: '먼저 발동해야 하는 조건이 이 대회나 각질에 맞지 않아요. 남은 조건:',
   },
   badge: {
     passive: '패시브',

@@ -1,10 +1,13 @@
 import type { ComponentChildren } from 'preact';
 import { RESOURCE_KEYS } from '@uma/domain/income';
 import type { Resources } from '@uma/schema/data';
-import { Field, Input } from '@uma/ui';
+import { Field, Input, NumberField as SharedNumberField } from '@uma/ui';
 import { m } from './messages.ts';
 
-/** 정수 입력(빈칸 허용 여부 선택). 화면 공용 */
+/**
+ * 미래시 숫자 칸: 공용 칸(@uma/ui)에 0 이상 정수, 재화 최댓값, 비우면 0이라는 규칙만 더한다.
+ * `allowEmpty`면 빈칸이 null이다.
+ */
 export function NumberField(props: {
   label: string;
   value: number | null;
@@ -15,24 +18,16 @@ export function NumberField(props: {
   max?: number;
   testId?: string;
 }) {
-  const { label, value, onChange, help, allowEmpty, min = 0, max = 99_999_999, testId } = props;
+  const { onChange, allowEmpty, min = 0, max = 99_999_999, testId, ...rest } = props;
   return (
-    <Field label={label} help={help}>
-      {(id) => (
-        <Input
-          id={id}
-          data-testid={testId}
-          inputMode="numeric"
-          value={value === null ? '' : String(value)}
-          onChange={(raw) => {
-            const t = raw.replace(/[,\s]/g, '');
-            if (t === '') return onChange(allowEmpty ? null : 0);
-            const v = Number(t);
-            if (Number.isInteger(v)) onChange(Math.min(max, Math.max(min, v)));
-          }}
-        />
-      )}
-    </Field>
+    <SharedNumberField
+      {...rest}
+      allowEmpty
+      min={min}
+      max={max}
+      data-testid={testId}
+      onChange={(v) => onChange(allowEmpty ? v : (v ?? 0))}
+    />
   );
 }
 

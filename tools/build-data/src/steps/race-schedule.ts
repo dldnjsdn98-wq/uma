@@ -77,13 +77,17 @@ export const findRace = (
     ? schedule.find((r) => r.kind === kind && r.jpStart <= jpDate && jpDate <= r.jpEnd)
     : undefined;
 
-/** 대회 일정의 시작일·기간을 맞춘다. 이름에 적힌 회차도 바로잡는다(시트는 16회를 15회로 적었다). 일정표에 없으면 그대로 */
+/** 이름에 적힌 회차를 일정표에 맞춘다(시트는 제16회 리그 오브 히어로스를 제15회로 적었다) */
+export const fixRound = (name: string, race: ScheduledRace | undefined): string =>
+  race ? name.replace(/^제\d+회/, `제${race.no}회`) : name;
+
+/** 대회 일정의 이름·시작일·기간을 맞춘다. 일정표에 없으면 그대로 */
 export function alignRaceDates(e: FutureEvent, schedule: readonly ScheduledRace[]): FutureEvent {
   const race = findRace(e.kind, e.dates.jpDate, schedule);
   if (!race) return e;
   return {
     ...e,
-    name: e.name.replace(/^제\d+회/, `제${race.no}회`),
+    name: fixRound(e.name, race),
     dates: race.dates,
     durationDays: race.durationDays,
   };

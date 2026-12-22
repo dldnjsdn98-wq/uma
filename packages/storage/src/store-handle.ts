@@ -12,6 +12,7 @@ export interface SingleStore<T> {
   get(): Promise<T>;
   /** 값을 검증해 저장한다. 형식이 맞지 않으면 예외. */
   set(value: T): Promise<void>;
+  /** 읽고 고쳐 쓴다. 같은 store의 쓰기는 부른 순서대로 하나씩 돌아 겹쳐도 잃지 않는다. */
   update(fn: (current: T) => T): Promise<T>;
   /** 기본값으로 되돌린다(저장된 값 삭제). */
   reset(): Promise<void>;
@@ -56,11 +57,44 @@ export function createStoreChannel(): StoreChannel {
   };
 }
 
+/**
+ * store 이름마다의 줄. 읽고 고쳐 쓰는 single의 쓰기와 백업 복원만 줄에 서고, 나머지는 줄이 빌 때를 기다린다.
+ * 손잡이는 부를 때마다 새로 생기므로 줄은 Storage가 하나를 가진다.
+ */
+export interface StoreQueue {
+  /** 줄에 서서 부른 순서대로 하나씩 돈다. 이름을 여럿 주면 그 store들의 앞 작업을 모두 기다린다. */
+  exclusive<R>(names: readonly string[], task: () => Promise<R>): Promise<R>;
+  /** 먼저 줄 선 작업만 기다리고, 기다릴 것이 없으면 바로 돈다. 자신은 줄에 서지 않는다. */
+  after<R>(names: readonly string[], task: () => Promise<R>): Promise<R>;
+}
+
+export function createStoreQueue(): StoreQueue {
+  /** 줄의 마지막 작업이 끝나는 때. 실패하지 않는다(하나가 실패해도 다음 것은 돈다) */
+  const tails = new Map<string, Promise<unknown>>();
+  const after: StoreQueue['after'] = (names, task) => {
+    const before = names.flatMap((n) => tails.get(n) ?? []);
+    return before.length ? Promise.all(before).then(task) : task();
+  };
+  return {
+    after,
+    exclusive(names, task) {
+      const run = after(names, task);
+      const done = () => {
+        for (const n of names) if (tails.get(n) === tail) tails.delete(n);
+      };
+      const tail: Promise<void> = run.then(done, done);
+      for (const n of names) tails.set(n, tail);
+      return run;
+    },
+  };
+}
+
 /** 값 하나짜리 store를 읽고 쓰는 손잡이. 등록 여부는 부르는 쪽(Storage)이 확인한다. */
 export function singleStore<T>(
   def: SingleStoreDefinition<T>,
   backend: StorageBackend,
   channel: StoreChannel,
+  queue: StoreQueue,
 ): SingleStore<T> {
   const read = async (): Promise<T> => {
     const raw = await backend.get(def.name, SINGLE_KEY);
@@ -70,24 +104,30 @@ export function singleStore<T>(
     log.warn(`store "${def.name}" 값 형식이 맞지 않아 기본값을 씁니다`, parsed.error.issues);
     return def.defaults();
   };
-  const write = async (value: T) => {
-    const v = def.schema.parse(value);
-    await backend.put(def.name, SINGLE_KEY, v);
+  /** 검증을 마친 값을 쓴다(줄 안에서만 부른다) */
+  const write = async (valid: T) => {
+    await backend.put(def.name, SINGLE_KEY, valid);
     channel.emit(def.name);
   };
   return {
     def,
-    get: read,
-    set: write,
-    async update(fn) {
-      const next = fn(await read());
-      await write(next);
-      return next;
+    get: () => queue.after([def.name], read),
+    async set(value) {
+      // 줄에서 기다리는 동안 원본이 바뀌어도 부른 때의 값을 쓰게 먼저 검증(복사)한다
+      const valid = def.schema.parse(value);
+      await queue.exclusive([def.name], () => write(valid));
     },
-    async reset() {
-      await backend.delete(def.name, SINGLE_KEY);
-      channel.emit(def.name);
-    },
+    update: (fn) =>
+      queue.exclusive([def.name], async () => {
+        const next = fn(await read());
+        await write(def.schema.parse(next));
+        return next;
+      }),
+    reset: () =>
+      queue.exclusive([def.name], async () => {
+        await backend.delete(def.name, SINGLE_KEY);
+        channel.emit(def.name);
+      }),
     subscribe: (l) => channel.subscribe(def.name, l),
   };
 }
@@ -97,6 +137,7 @@ export function keyedStore<T>(
   def: KeyedStoreDefinition<T>,
   backend: StorageBackend,
   channel: StoreChannel,
+  queue: StoreQueue,
 ): KeyedStore<T> {
   const parse = (id: string, raw: unknown): T | undefined => {
     const r = def.schema.safeParse(raw);
@@ -107,28 +148,29 @@ export function keyedStore<T>(
   return {
     def,
     async get(id) {
-      const raw = await backend.get(def.name, id);
+      const raw = await queue.after([def.name], () => backend.get(def.name, id));
       return raw === undefined ? undefined : parse(id, raw);
     },
     async put(id, value) {
       if (!id) throw new Error('빈 id는 쓸 수 없습니다');
-      await backend.put(def.name, id, def.schema.parse(value));
+      const valid = def.schema.parse(value);
+      await queue.after([def.name], () => backend.put(def.name, id, valid));
       channel.emit(def.name);
     },
     async delete(id) {
-      await backend.delete(def.name, id);
+      await queue.after([def.name], () => backend.delete(def.name, id));
       channel.emit(def.name);
     },
     async list() {
       const out: { id: string; value: T }[] = [];
-      for (const [id, raw] of await backend.entries(def.name)) {
+      for (const [id, raw] of await queue.after([def.name], () => backend.entries(def.name))) {
         const v = parse(id, raw);
         if (v !== undefined) out.push({ id, value: v });
       }
       return out;
     },
     async clear() {
-      await backend.replaceAll(def.name, [], def.version);
+      await queue.after([def.name], () => backend.replaceAll(def.name, [], def.version));
       channel.emit(def.name);
     },
     subscribe: (l) => channel.subscribe(def.name, l),

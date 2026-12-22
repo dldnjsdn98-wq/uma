@@ -109,24 +109,12 @@ describe('남은 조건 요약', () => {
     });
   });
 
-  it('다른 분기가 먼저 발동해야 하는 분기만 남으면 발동한다고 적지 않는다', () => {
-    const groups = (firstGround: number) => ({
-      conditionGroups: [
-        { precondition: '', condition: `ground_type==${firstGround}&phase==1` },
-        {
-          precondition: '',
-          condition: 'is_activate_other_skill_detail==1&remain_distance<=200',
-        },
-      ],
-    });
-    expect(remainingConditions(groups(2), ctx)).toMatchObject({
-      label: '먼저 발동할 조건 불일치',
-      basis: 'blocked',
-    });
-    expect(remainingConditions(groups(1), ctx)).toMatchObject({
-      label: '중반 발동 외 1',
-      basis: 'race',
-    });
+  it('다른 분기가 먼저 발동해야 하는 분기는 순서와 상관없이 뒤에 센다', () => {
+    const conditionGroups = [
+      { precondition: '', condition: 'is_activate_other_skill_detail==1&remain_distance<=200' },
+      { precondition: '', condition: 'phase==1' },
+    ];
+    expect(remainingConditions({ conditionGroups }, ctx)?.label).toBe('중반 발동 외 1');
   });
 
   it('dynamic 판정이면 데이터가 없을 때만 null이다', () => {

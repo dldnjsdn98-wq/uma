@@ -5,6 +5,7 @@ import { migrateValue, StoreVersionError } from './define.ts';
 import { prepareDump, type PreparedRestore, type StoreDump } from './restore.ts';
 import {
   createStoreChannel,
+  createStoreQueue,
   keyedStore,
   singleStore,
   type KeyedStore,
@@ -76,12 +77,23 @@ export function createStorage(backend: StorageBackend): Storage {
   const defs = new Map<string, StoreDefinition<unknown>>();
   const channel = createStoreChannel();
   const { emit, subscribe } = channel;
+  const queue = createStoreQueue();
   const ensure = (def: StoreDefinition<unknown>) => {
     if (defs.get(def.name) !== def)
       throw new Error(
         `store "${def.name}"가 등록되지 않았습니다(FeatureModule.storage에 넣으세요)`,
       );
   };
+
+  /** 여러 store를 한 트랜잭션으로 바꾼다. 먼저 부른 쓰기가 끝난 뒤에 돌아 바꾼 내용이 덮이지 않게 한다. */
+  const replace = (items: readonly StoreReplacement[]) =>
+    queue.exclusive(
+      items.map((i) => i.store),
+      async () => {
+        await backend.replaceMany(items);
+        for (const { store } of items) emit(store);
+      },
+    );
 
   const storage: Storage = {
     backend,
@@ -101,12 +113,12 @@ export function createStorage(backend: StorageBackend): Storage {
 
     single<T>(def: SingleStoreDefinition<T>): SingleStore<T> {
       ensure(def as StoreDefinition<unknown>);
-      return singleStore(def, backend, channel);
+      return singleStore(def, backend, channel, queue);
     },
 
     keyed<T>(def: KeyedStoreDefinition<T>): KeyedStore<T> {
       ensure(def as StoreDefinition<unknown>);
-      return keyedStore(def, backend, channel);
+      return keyedStore(def, backend, channel, queue);
     },
 
     async dump(def) {
@@ -114,7 +126,7 @@ export function createStorage(backend: StorageBackend): Storage {
       // 형식이 깨진 항목은 백업에 넣지 않는다(복원할 때 백업 전체가 거부되지 않게)
       const entries: [string, unknown][] = [];
       let dropped = 0;
-      for (const [k, v] of await backend.entries(def.name)) {
+      for (const [k, v] of await queue.after([def.name], () => backend.entries(def.name))) {
         if (def.schema.safeParse(v).success) entries.push([k, v]);
         else dropped += 1;
       }
@@ -134,27 +146,27 @@ export function createStorage(backend: StorageBackend): Storage {
 
     async commitRestoreMany(list) {
       for (const p of list) ensure(p.def);
-      await backend.replaceMany(
+      await replace(
         list.map(({ def, entries }) => ({ store: def.name, entries, version: def.version })),
       );
-      for (const p of list) emit(p.def.name);
     },
 
     async snapshot() {
-      const items: StoreReplacement[] = [];
-      for (const def of defs.values()) {
-        items.push({
-          store: def.name,
-          entries: await backend.entries(def.name),
-          version: (await backend.getVersion(def.name)) ?? def.version,
-        });
-      }
-      return { items };
+      return queue.after([...defs.keys()], async () => {
+        const items: StoreReplacement[] = [];
+        for (const def of defs.values()) {
+          items.push({
+            store: def.name,
+            entries: await backend.entries(def.name),
+            version: (await backend.getVersion(def.name)) ?? def.version,
+          });
+        }
+        return { items };
+      });
     },
 
     async restoreSnapshot(snapshot) {
-      await backend.replaceMany(snapshot.items);
-      for (const { store } of snapshot.items) emit(store);
+      await replace(snapshot.items);
     },
 
     async restore(def, dump) {
