@@ -12,7 +12,7 @@ const ICON: Record<(typeof RESOURCE_KEYS)[number], IconName> = {
 };
 
 /**
- * 보상을 아이콘 + 숫자로(쥬얼·말 티켓·서포트 티켓·무지개 조각). 이름은 툴팁(title).
+ * 보상을 아이콘 + 숫자로(쥬얼, 육성마 티켓, 서포트 티켓, 무지개 조각). 이름은 툴팁(title).
  * rankBased면 '랭크 기준' 툴팁, reward가 null이면 '보상 미확인'.
  */
 export function ResourceBadges({

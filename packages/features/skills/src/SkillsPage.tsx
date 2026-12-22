@@ -88,6 +88,26 @@ function Mark({
   );
 }
 
+/** 북마크 별 토글: 눌림 상태 칩(강조색), 행 클릭(상세 열기)으로 번지지 않게 한다 */
+function StarToggle({
+  on,
+  label,
+  onChange,
+}: {
+  on: boolean;
+  label: string;
+  onChange: (v: boolean) => void;
+}) {
+  const stop = (e: Event) => e.stopPropagation();
+  return (
+    <span onClick={stop} onKeyDown={stop}>
+      <Chip selected={on} icon="star" title={label} onClick={() => onChange(!on)}>
+        <span class="uma-visually-hidden">{label}</span>
+      </Chip>
+    </span>
+  );
+}
+
 function SkillsTab({ data }: { data: SkillsData }) {
   const p = prefs.value.value;
   const today = todayKst.value;
@@ -114,7 +134,18 @@ function SkillsTab({ data }: { data: SkillsData }) {
 
   const goal = activeGoalProfile.value;
   const race = useMemo(() => activeRace(p, data.competitions, today, goal), [p, data, today, goal]);
-  const rows = useMemo(() => (race ? buildRows(data.index, race, marks) : []), [data, race, marks]);
+  const values = useMemo(
+    // 목표 화면과 같은 순서: 적합하고 얻을 수 있는 스킬(rank 있음)만 점수로, 나머지는 그 뒤
+    () =>
+      goal
+        ? new Map(goal.skills.filter((v) => v.rank != null).map((v) => [v.skillId, v.score]))
+        : null,
+    [goal],
+  );
+  const rows = useMemo(
+    () => (race ? buildRows(data.index, race, marks, values) : []),
+    [data, race, marks, values],
+  );
   const f = filters.value;
   const visible = useMemo(() => filterRows(rows, f), [rows, f]);
   const goalStatus = goalProfileStatus.value;
@@ -139,11 +170,12 @@ function SkillsTab({ data }: { data: SkillsData }) {
   const columns: Column<SkillRow>[] = [
     {
       key: 'bookmark',
-      header: <span title={m.col.bookmark}>★</span>,
-      width: '2.5rem',
+      header: m.col.bookmark,
+      width: '4.5rem',
+      // 별 토글(UIUX #11): 체크박스 2열이 붙어 있던 것을 다른 모양의 큰 대상으로 나눈다
       cell: (r) => (
-        <Mark
-          checked={r.bookmarked}
+        <StarToggle
+          on={r.bookmarked}
           label={m.bookmark(r.name)}
           onChange={(on) => void toggleBookmark(r.id, on)}
         />
@@ -153,6 +185,8 @@ function SkillsTab({ data }: { data: SkillsData }) {
       key: 'required',
       header: m.col.required,
       width: '3rem',
+      // 폰: 별 아래 둘째 줄로 접는다(UIUX #05, 핵심 열 판정·Pt를 화면 안에 남긴다)
+      phone: { under: 'bookmark', label: true },
       cell: (r) => (
         <Mark
           checked={r.required}
@@ -168,19 +202,34 @@ function SkillsTab({ data }: { data: SkillsData }) {
         <span class="skills-name">
           {r.name}
           {r.entry.harm === 'debuff' && <Badge tone="warn">{m.badge.debuff}</Badge>}
+          {r.entry.eventOnly && <Badge>{m.badge.eventOnly}</Badge>}
           {r.guide && <Badge tone="accent">{m.badge.guide}</Badge>}
           {!r.localized && <Badge>{m.badge.unlocalized}</Badge>}
         </span>
       ),
     },
-    { key: 'kind', header: m.col.kind, width: '5rem', cell: (r) => m.kinds[r.kind] },
+    {
+      key: 'kind',
+      header: m.col.kind,
+      width: '5rem',
+      phone: { under: 'name' },
+      cell: (r) => m.kinds[r.kind],
+    },
     {
       key: 'fit',
       header: m.col.fit,
       width: '7rem',
       cell: (r) => <VerdictBadge judgement={r.judgement} />,
     },
-    { key: 'cost', header: m.col.cost, numeric: true, width: '4rem', cell: (r) => r.cost ?? '' },
+    {
+      key: 'cost',
+      header: m.col.cost,
+      numeric: true,
+      width: '4rem',
+      // 폰: 판정 아래 둘째 줄('Pt 170')로 접어 가로 스크롤 없이 보이게 한다
+      phone: { under: 'fit', label: true },
+      cell: (r) => (r.cost != null ? r.cost.toLocaleString('ko-KR') : m.none),
+    },
   ];
 
   return (

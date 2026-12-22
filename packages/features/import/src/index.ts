@@ -30,7 +30,7 @@ export default defineFeature({
     {
       id: 'import.live',
       title: m.command.live,
-      icon: 'activity',
+      icon: 'screen',
       group: '이동',
       keywords: ['게임 화면', '실시간', '캡처', '녹화', '영상', '인자', '돌파'],
       run: () => navigate('/import/live'),

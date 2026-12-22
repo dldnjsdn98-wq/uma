@@ -28,7 +28,7 @@
 
 | 공개 이름 | 설명 | 소유 | 상태 |
 |---|---|---|---|
-| `FeatureModule`, `defineFeature`, `FeaturePageProps`, `FeatureNav`(`{ group?, hidden?, parent? }`), `NavGroup`·`NAV_GROUPS`·`NAV_GROUP_LABELS`, `Command`·`CommandSource`, `Capability`·`CAPABILITIES`, `IconName`·`ICON_NAMES` | 기능 등록 계약(02 문서 3.2, 05 문서 3장). 필드: id·title·icon·order·route·nav·requires·preview·Page·HeaderWidget·commands·storage·backup·intents·setup | T00 | 구현 |
+| `FeatureModule`, `defineFeature`, `FeaturePageProps`, `FeatureNav`(`{ group?, hidden?, parent? }`), `NavGroup`·`NAV_GROUPS`·`NAV_GROUP_LABELS`, `Command`·`CommandSource`, `Capability`·`CAPABILITIES`, `IconName`·`ICON_NAMES`(UI/UX #19로 `compare`·`factor`·`screen`·`gauge`·`wallet` 추가, 계약 추가) | 기능 등록 계약(02 문서 3.2, 05 문서 3장). 필드: id·title·icon·order·route·nav·requires·preview·Page·HeaderWidget·commands·storage·backup·intents·setup | T00 | 구현 |
 | `IntentMap`, `IntentName`, `IntentPayload<K>`, `IntentResult<K>`, `LimitBreak`, `MediaId`, `RoutePath` | 모든 intent의 이름 → 입력·출력 타입 표(4장) | 총괄 | 구현 |
 | `StoreDefinition`(`SingleStoreDefinition`·`KeyedStoreDefinition`), `Migration`, `BackupSlice`(`export`·`import`·선택 `validate`), `BackupPayload`, `BackupMedia` | 저장·백업 계약(구현은 `@uma/storage`) | T00 | 구현 |
 | `@uma/schema/data`: (T05) `SkillEffect.target: number \| null` — 효과 대상 원본 코드, null·1 = 자신, 그 밖 = 다른 주자(감소·흥분은 상대, 증가는 아군) | 스킬 효과 대상 | T05 | 구현 |
@@ -140,8 +140,11 @@
 - 시스템 뒤로가기(T19): 앱이 `window`에 `new CustomEvent('uma:back', { cancelable: true })`를 보내면 떠 있는 층(Dialog·Drawer·Popover·명령 팔레트) 중 맨 위 하나를 ESC처럼 닫고 `preventDefault`로 처리했음을 알린다. 층이 없으면 그대로 둔다(안드로이드 `MainActivity`가 보낸다, 웹·데스크톱은 보내지 않음)
 - 동작: `Button`, `IconButton`, `Input`, `SearchInput`, `Select`, `Checkbox`, `Switch`, `Field`, `Segmented`, `Tabs`, `Chip`·`ChipGroup`, `Badge`, `Kbd`, `Tooltip`, `HelpIcon`(ⓘ), `Popover`, `Picker`, `Pagination`·`pageItems`, `Collapsible`
 - 층: `Dialog`(확인·선택기), `StepDialog`(단계형 대화상자: `steps`·`onClose('done'|'skip')`·`labels`, 첫 실행 둘러보기 — T00 APP-05), `Drawer`(상세 패널, `docked`: 넓은 화면에서 본문 옆 패널로 본문 폭을 줄임 — T02), `CommandPalette`·`filterCommands`, `toast`·`createToaster`·`Toaster`
-- 표시: `Panel`, `PageHeader`, `Table`(정렬·선택 행·밀도), `ImageCard`·`LimitBreakMarks`, `Stat`·`StatRow`, `Skeleton`, `ProgressBar`(`tone`·`markers` 기준선), `EmptyState`, `Icon`(Lucide), `Chart`·`niceTicks`
-- 대표 요소: `CourseRail`(코스 레일: `step`·`lineWidth`·`lineColor`·`tickHeight`·`minLabelSpacing`), `PedigreeLines`(혈통서 괄호선: `draw`·`gap`·`lineWidth`·`lineColor`)
+- 알림 줄: `Notice`(`tone` neutral·ok·warn·danger, 문장형 안내·경고. 짧은 상태 낱말은 `Badge`, UI/UX #18)
+- 레일선 목록 행 클래스(T03 요청, UI/UX #17): `ul.uma-rows > li.uma-row`(보기 전용), `li > (a|button).uma-row.uma-row--action`(행 전체 누름, 44px 이상), 안쪽 `uma-row__main`·`uma-row__desc`(폰에서 다음 줄)·`uma-row__meta`·`uma-row__go`. `LinkList`·`LinkRow`가 이 클래스를 쓴다
+- 이미지 격자 클래스 `uma-image-grid`(칸 최소 폭 `--uma-grid-col`, 카드는 칸 왼쪽, UI/UX #30)
+- 표시: `Panel`, `PageHeader`, `LinkList`·`LinkRow`(다른 화면으로 가는 레일선 행: `href`·`icon`·`meta`, T00 UI/UX #03), `Table`(정렬·선택 행·밀도), `ImageCard`·`LimitBreakMarks`, `Stat`·`StatRow`, `Skeleton`, `ProgressBar`(`tone`·`markers` 기준선), `EmptyState`, `Icon`(Lucide), `Chart`·`niceTicks`
+- 대표 요소: `CourseRail`(코스 레일: `step`·`lineWidth`·`lineColor`·`tickHeight`·`minLabelSpacing`, `slopes`(오르막·내리막 얇은 띠)·`RailSegment.short`(좁은 칸 짧은 글자), 깃발 글자는 겹치면 강조 표지 먼저 두고 나머지는 숨김(`visibleMarkerLabels`), UI/UX #06·#16), `PedigreeLines`(혈통서 괄호선: `draw`·`gap`·`lineWidth`·`lineColor`)
 - (T08) 링크 기본 모양(`base.css`의 `a`): 본문 색 + `line-strong` 밑줄, 가리키면 글자 색 밑줄. 브라우저 기본 파란색 대신
 - (T06) 상단 목표 칩 클래스 `.uma-shell-goal--button`·`--set`, 글자 유틸 `.uma-muted`·`.uma-strong`. `Field`·`Switch` 라벨 id는 마운트마다 고유(`useUniqueId`, 내부)
 - `Table`의 `virtual`(가상 스크롤, `maxHeight`와 함께, 행 높이 균일·60행 이상에서 켜짐), `virtualWindow(total, scrollTop, viewport, rowHeight)` (T05, 구현)
@@ -312,6 +315,6 @@
 | Capacitor 플러그인 `Overlay` | `state()`, `requestPermission()`, `show()`, `hide()`, `setBadge({ text })`, `setExpanded({ expanded })`, `setClickThrough({ on })`, `setOpacity({ opacity })`, `post({ message })`, 이벤트 `message { message }`·`state` | 버블 + 접이식 패널 WebView(`overlay.html`, `https://appassets.androidplatform.net` 출처만, 이동·외부 요청 차단) | 구현(1단계) |
 | Capacitor 플러그인 `NativeOcr` | `recognize({ data, rect? }) => { lines }` | ML Kit 한국어(번들 모델) | 구현(1단계) |
 | Capacitor 플러그인 `UmaDevice` | `info()`, `permissions()`, `requestNotifications()`, `requestBatteryUnrestricted()`, `openAppSettings()`, `saveFile({ name, mime, data })`, `notify({ title, body? })`, `vibrate({ ms })`(버블 알림 '진동', VIBRATE 일반 권한), 큰 파일 조각 저장 `beginSave({ name, mime }) => { token? }`·`writeChunk({ token, data })`·`endSave({ token, ok }) => { saved }` | 권한·설정·파일 저장·알림 | 구현(1단계) |
-| 패널 메시지(`src/overlay/protocol.ts`) | 앱 → 패널 `data { page, data }`, 네이티브 → 패널 `state { open, clickThrough }`, 패널 → 네이티브 `close`(패널 접기로 보냄)·`click-through { on }`·`collapse`·`open-app`, 패널 → 앱 `ready`·`imports-pause { paused }`(→ intent `imports.setPaused`)·`training-save-event`(→ intent `training.saveUnknownEvent`, TRN-10) | 패널은 `mountTrainingOverlay(root, platform, { subscribe, onSaveEvent })`로 T15 오버레이를 그린다 | 구현(2단계) |
+| 패널 메시지(`src/overlay/protocol.ts`) | 앱 → 패널 `data { page, data }`, 네이티브 → 패널 `state { open, clickThrough }`, 패널 → 네이티브 `close`(패널 접기로 보냄)·`click-through { on }`·`collapse`·`open-app`, 패널 → 앱 `ready`·`imports-pause { paused }`(→ intent `imports.setPaused`)·`training-save-event`(→ intent `training.saveUnknownEvent`, TRN-10)·`training-resume`(→ intent `training.setPaused({ paused: false })`, UI/UX #10) | 패널은 `mountTrainingOverlay(root, platform, { subscribe, onSaveEvent, onResume, onOpenApp })`로 T15 오버레이를 그린다 | 구현(2단계) |
 | 버블 알림(`src/bubble.ts`) | `wireBubble(bridge, platform, prefs?) => Platform` | 가져오기 `liveFound`로 배지 "N"(처음 발견하면 버블 띄움), 육성 오버레이 값에 이벤트(찾은 `event`·못 찾은 `unknownEvent`)가 생기면 배지 "!" + 설정한 알림 방식(배지만 기본/자동 펼침·자동 접힘/진동). 버블 길게 누르기 = 클릭 통과 켜고 끄기 | 구현(2단계) |
 | OCR 주입(`src/main.tsx`) | `setOcrProvider(() => createAndroidOcr(bridge))` | 앱 주입 결정 | 구현(2단계) |

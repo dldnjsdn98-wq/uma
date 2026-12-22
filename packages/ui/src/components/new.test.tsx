@@ -11,7 +11,7 @@ import { CourseRail } from './CourseRail.tsx';
 import { Dialog } from './Dialog.tsx';
 import { Drawer } from './Drawer.tsx';
 import { SearchInput } from './Form.tsx';
-import { LimitBreakMarks } from './ImageCard.tsx';
+import { ImageCard, LimitBreakMarks } from './ImageCard.tsx';
 import { openLayerCount } from './layers.ts';
 import { PedigreeLines } from './PedigreeLines.tsx';
 import { Popover } from './Popover.tsx';
@@ -274,5 +274,53 @@ describe('CommandPalette 입력 직후 Enter', () => {
     fireEvent.input(input, { target: { value: 'ㅅㅈ' } });
     fireEvent.keyDown(input, { key: 'Enter' }); // 디바운스 전에 Enter
     await waitFor(() => expect(ran).toEqual(['b']));
+  });
+});
+
+describe('ImageCard 이미지 실패', () => {
+  it('이미지를 못 불러오면 빈칸 대신 이름 첫 글자를 보인다', () => {
+    const { container } = render(<ImageCard src="assets/missing.webp" alt="애스턴 마짱" />);
+    const img = container.querySelector('img')!;
+    fireEvent.error(img);
+    expect(container.querySelector('img')).toBeNull();
+    const ph = container.querySelector('.uma-image-card__placeholder')!;
+    expect(ph.textContent).toBe('애');
+    expect(ph.getAttribute('aria-label')).toBe('애스턴 마짱');
+  });
+
+  it('불러오는 동안은 밑에 첫 글자를 깔고, 다 불러오면 지운다', () => {
+    const { container } = render(<ImageCard src="assets/a.webp" alt="크로노 제네시스" />);
+    const under = () => container.querySelector('.uma-image-card__placeholder--under');
+    expect(under()?.textContent).toBe('크');
+    fireEvent.load(container.querySelector('img')!);
+    expect(under()).toBeNull();
+  });
+});
+
+describe('CourseRail 깃발 글자 겹침', () => {
+  it('겹치면 강조 표지 글자를 먼저 두고 나머지는 숨긴다', async () => {
+    const { visibleMarkerLabels } = await import('./CourseRail.tsx');
+    const shown = visibleMarkerLabels([
+      { x: 100, label: '합창단', accent: false },
+      { x: 120, label: '케이엔', accent: false },
+      { x: 130, label: '목표', accent: true },
+      { x: 400, label: '할로윈', accent: false },
+    ]);
+    // 강조 표지(2)도 자기 글자 자리에 다른 깃발이 없을 때만: 여기서는 0·1 깃발이 왼쪽이라 보인다
+    expect([...shown].sort()).toEqual([2, 3]);
+    // 글자 자리에 다른 깃발이 서 있으면 숨긴다(깃발이 글자를 덮지 않게)
+    expect([
+      ...visibleMarkerLabels([
+        { x: 100, label: '픽업 A', accent: false },
+        { x: 130, label: '픽업', accent: false },
+      ]),
+    ]).toEqual([1]);
+    // 같은 자리 깃발이어도 강조 표지 글자는 보인다
+    expect([
+      ...visibleMarkerLabels([
+        { x: 300, label: '목표', accent: true },
+        { x: 300, label: '픽업 B', accent: false },
+      ]),
+    ]).toEqual([0]);
   });
 });

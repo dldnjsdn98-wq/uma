@@ -18,6 +18,7 @@ import {
   Icon,
   IconButton,
   Input,
+  Notice,
   Picker,
   PageHeader,
   Popover,
@@ -39,6 +40,7 @@ import { m } from './messages.ts';
 import { addSkill, backupFileName, parseBackup, resetState, toBackupJson } from './model.ts';
 import { RowDrawer } from './RowDrawer.tsx';
 import { budgetState, currentPlan, guideTargets } from './state.ts';
+import { fmtInt, parsePoints } from './view.ts';
 import {
   candidateRows,
   CLASS_ICON,
@@ -82,25 +84,24 @@ const DISCOUNTS = [0, 4, 10] as const;
 
 function Settings() {
   const s = budgetState.value.value;
-  const [points, setPoints] = useState(String(s.points));
-  useEffect(() => setPoints(String(s.points)), [s.points]);
+  const [points, setPoints] = useState(fmtInt(s.points));
+  useEffect(() => setPoints(fmtInt(s.points)), [s.points]);
   return (
     <div class="spb-settings">
       <Field label={m.settings.points} help={m.settings.pointsHelp}>
         {(id) => (
           <Input
             id={id}
-            type="number"
+            type="text"
             inputMode="numeric"
-            min={0}
-            max={20000}
+            autoComplete="off"
             value={points}
             onChange={(v) => {
               setPoints(v);
-              const n = Number(v);
-              if (Number.isInteger(n) && n >= 0 && n <= 20000)
-                void save((st) => ({ ...st, points: n }));
+              const n = parsePoints(v);
+              if (n != null) void save((st) => ({ ...st, points: n }));
             }}
+            onBlur={() => setPoints(fmtInt(budgetState.value.value.points))}
           />
         )}
       </Field>
@@ -149,15 +150,25 @@ function GoalLine() {
     <div class="spb-row">
       <Icon name="target" />
       <span class="uma-strong">{profile.goal.name}</span>
+      {!profile.goal.name.includes(m.paces[profile.goal.pace] ?? '') && (
+        <Badge>{m.paces[profile.goal.pace]}</Badge>
+      )}
       <Badge tone={profile.valuator.measured ? 'ok' : 'neutral'}>
         {profile.valuator.measured ? m.goal.measured : m.goal.estimated}
       </Badge>
+      <HelpIcon>{m.goal.valueHelp}</HelpIcon>
       {(guideTargets.value?.prioritizedSkillIds.length ?? 0) > 0 && (
         <Badge tone="accent">{m.goal.guide}</Badge>
       )}
     </div>
   );
 }
+
+/** 추천에 든 그 분야 스킬 수(회복량이 있는 스킬 / 종반 가속 스킬) */
+const pickedIn = (
+  items: readonly { recoveryPct: number; lateAccel: boolean }[],
+  kind: 'recovery' | 'acceleration',
+) => items.filter((c) => (kind === 'recovery' ? c.recoveryPct > 0 : c.lateAccel)).length;
 
 function Summary() {
   const plan = currentPlan.value;
@@ -182,12 +193,25 @@ function Summary() {
         <Stat label={m.stats.picks} value={r.items.length} unit={m.stats.picksUnit} />
       </StatRow>
       {r.balance.length > 0 && (
-        <div class="spb-row" role="status" data-testid="spb-balance">
-          {r.balance.map((b) => (
-            <Badge key={b.kind} tone={b.met ? 'ok' : 'warn'} icon={b.met ? 'check' : 'warning'}>
-              {m.balance[b.kind](b)}
-            </Badge>
-          ))}
+        <div class="spb-stack spb-stack--tight" role="status" data-testid="spb-balance">
+          {r.balance.some((b) => b.met) && (
+            <div class="spb-row">
+              {r.balance
+                .filter((b) => b.met)
+                .map((b) => (
+                  <Badge key={b.kind} tone="ok" icon="check" title={m.balance.detail(b)}>
+                    {m.balance.met[b.kind]}
+                  </Badge>
+                ))}
+            </div>
+          )}
+          {r.balance
+            .filter((b) => !b.met)
+            .map((b) => (
+              <Notice key={b.kind} tone="warn">
+                {m.balance.short(b.kind, pickedIn(r.items, b.kind))}
+              </Notice>
+            ))}
         </div>
       )}
     </div>
@@ -202,11 +226,7 @@ function Basis() {
   return (
     <Collapsible title={m.basis.title}>
       <ul class="spb-list uma-muted">
-        <li>
-          {profile
-            ? m.basis.valuator(profile.valuator.label, profile.valuator.measured)
-            : m.basis.noGoal}
-        </li>
+        <li>{profile ? m.basis.valuator(profile.valuator.measured) : m.basis.noGoal}</li>
         <li>{m.basis.formula}</li>
         <li>{m.basis.order(s.balance && !!profile, guide)}</li>
         <li>{m.basis.reference}</li>
@@ -227,17 +247,24 @@ function PickTable({
     {
       key: 'why',
       header: m.result.why,
+      phone: { under: 'name' },
       cell: (r) => <Badge tone={WHY_TONE[r.why]}>{m.why[r.why]}</Badge>,
     },
     {
       key: 'grade',
       header: m.result.grade,
+      phone: 'hide',
       cell: (r) =>
         r.candidate.grade ? (
           <Badge tone={GRADE_TONE[r.candidate.grade]}>{m.grades[r.candidate.grade]}</Badge>
         ) : null,
     },
-    { key: 'cost', header: m.result.cost, numeric: true, cell: (r) => r.candidate.cost },
+    {
+      key: 'cost',
+      header: m.result.cost,
+      numeric: true,
+      cell: (r) => (r.candidate.cost == null ? '—' : fmtInt(r.candidate.cost)),
+    },
     {
       key: 'value',
       header: (
@@ -290,6 +317,7 @@ function CandidateTable({
     {
       key: 'state',
       header: '',
+      phone: { under: 'name' },
       cell: (r) =>
         r.row.owned ? (
           <Badge>{m.candidates.owned}</Badge>
@@ -304,6 +332,7 @@ function CandidateTable({
     {
       key: 'hint',
       header: m.candidates.hint,
+      phone: { under: 'name', label: true },
       numeric: true,
       sortValue: (r) => r.row.hintLv ?? -1,
       cell: (r) => (r.row.hintLv == null ? '—' : `Lv${r.row.hintLv}`),
@@ -313,7 +342,7 @@ function CandidateTable({
       header: m.result.cost,
       numeric: true,
       sortValue: (r) => r.candidate?.cost ?? Infinity,
-      cell: (r) => r.candidate?.cost ?? '—',
+      cell: (r) => (r.candidate?.cost == null ? '—' : fmtInt(r.candidate.cost)),
     },
     {
       key: 'value',
@@ -325,6 +354,7 @@ function CandidateTable({
     {
       key: 'ratio',
       header: '/100Pt',
+      phone: 'hide',
       numeric: true,
       sortValue: (r) => r.candidate?.referenceRatio ?? -1,
       cell: (r) =>
@@ -472,6 +502,30 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
       {header}
       <GoalLine />
       <Settings />
+      <Field label={m.candidates.add}>
+        {() => (
+          <Picker
+            label={m.candidates.addLabel}
+            placeholder={m.candidates.addPlaceholder}
+            mode="popover"
+            limit={50}
+            value={null}
+            options={skillOptions}
+            onChange={(id) => {
+              const skill = data.index.byId(id);
+              if (!skill) return;
+              const next = addSkill(budgetState.value.value, skill);
+              if (!next) {
+                toast.error(m.candidates.duplicate);
+                return;
+              }
+              void save(() => next).then(
+                (ok) => ok && toast.success(m.candidates.added(skill.name)),
+              );
+            }}
+          />
+        )}
+      </Field>
       {s.rows.length === 0 ? (
         <EmptyState
           icon="coins"
@@ -511,25 +565,6 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
           <Basis />
         </>
       )}
-      <Collapsible title={m.candidates.add}>
-        <Picker
-          label={m.candidates.addLabel}
-          mode="popover"
-          limit={50}
-          value={null}
-          options={skillOptions}
-          onChange={(id) => {
-            const skill = data.index.byId(id);
-            if (!skill) return;
-            const next = addSkill(budgetState.value.value, skill);
-            if (!next) {
-              toast.error(m.candidates.duplicate);
-              return;
-            }
-            void save(() => next).then((ok) => ok && toast.success(m.candidates.added(skill.name)));
-          }}
-        />
-      </Collapsible>
       <ImportDrawer
         open={importOpen.value}
         onClose={() => (importOpen.value = false)}

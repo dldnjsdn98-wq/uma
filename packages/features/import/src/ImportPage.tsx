@@ -1,7 +1,7 @@
 import { useEffect } from 'preact/hooks';
 import type { FeaturePageProps } from '@uma/schema';
 import { navigate } from '@uma/runtime';
-import { Button, Icon, PageHeader } from '@uma/ui';
+import { Button, LinkList, LinkRow, PageHeader } from '@uma/ui';
 import { catalogError, loadCatalog } from './catalog.ts';
 import { JsonImport } from './JsonImport.tsx';
 import { m } from './messages.ts';
@@ -11,32 +11,22 @@ import './import.css';
 
 type Sub = '' | 'photo' | 'json' | 'live';
 
+/** 이미지가 없는 메뉴라 카드 대신 레일선 행(docs/05 5.3) */
 function Entry() {
   const items = [
-    { id: 'live', icon: 'activity', label: m.entry.capture, hint: m.entry.captureHint },
+    { id: 'live', icon: 'screen', label: m.entry.capture, hint: m.entry.captureHint },
     { id: 'photo', icon: 'image', label: m.entry.photo, hint: m.entry.photoHint },
     { id: 'json', icon: 'import', label: m.entry.json, hint: m.entry.jsonHint },
   ] as const;
-  // 이미지가 없는 메뉴라 카드 대신 레일선 행(docs/05 5.3). 행 전체가 버튼
   return (
-    <ul class="uma-rows" aria-label={m.entry.label}>
+    <LinkList label={m.entry.label}>
       {items.map((it) => (
-        <li key={it.id}>
-          <button
-            type="button"
-            class="uma-row uma-row--action"
-            onClick={() => navigate(`/import/${it.id}`)}
-          >
-            <Icon name={it.icon} />
-            <span class="uma-row__main">
-              <strong>{it.label}</strong>
-              <span class="uma-row__desc">{it.hint}</span>
-            </span>
-            <Icon name="chevron-right" class="uma-row__go" />
-          </button>
-        </li>
+        <LinkRow key={it.id} href={`#/import/${it.id}`} icon={it.icon}>
+          <strong>{it.label}</strong>
+          <span class="uma-row__desc">{it.hint}</span>
+        </LinkRow>
       ))}
-    </ul>
+    </LinkList>
   );
 }
 

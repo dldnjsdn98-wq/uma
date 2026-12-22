@@ -129,3 +129,34 @@ describe('Segmented 방향키', () => {
     expect(value).toBe('c');
   });
 });
+
+describe('Tabs 넘침', () => {
+  it('고른 탭이 탭 줄 밖에 있으면 탭 줄만 가로로 스크롤한다', () => {
+    const { container, rerender } = render(
+      <Tabs
+        items={[
+          { value: 'a', label: '대회' },
+          { value: 'b', label: '시나리오' },
+        ]}
+        value="a"
+        onChange={() => {}}
+      />,
+    );
+    const row = container.querySelector<HTMLElement>('.uma-tabs__list')!;
+    const tabs = row.querySelectorAll<HTMLElement>('[role="tab"]');
+    Object.defineProperty(row, 'clientWidth', { configurable: true, value: 200 });
+    Object.defineProperty(tabs[1]!, 'offsetLeft', { configurable: true, value: 260 });
+    Object.defineProperty(tabs[1]!, 'offsetWidth', { configurable: true, value: 80 });
+    rerender(
+      <Tabs
+        items={[
+          { value: 'a', label: '대회' },
+          { value: 'b', label: '시나리오' },
+        ]}
+        value="b"
+        onChange={() => {}}
+      />,
+    );
+    expect(row.scrollLeft).toBe(260 + 80 + 24 - 200);
+  });
+});

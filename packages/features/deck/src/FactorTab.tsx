@@ -124,6 +124,9 @@ export function FactorTab({ ctx, design }: Props) {
     };
   };
 
+  const traineeBox = useRef<HTMLDivElement>(null);
+  const focusTrainee = () => traineeBox.current?.querySelector('input')?.focus();
+
   const root: PedigreeNode = {
     id: 'trainee',
     content: design.trainee ? (
@@ -134,7 +137,10 @@ export function FactorTab({ ctx, design }: Props) {
         size={72}
       />
     ) : (
-      m.trainee.none
+      // 대상이 없어도 목표 기준으로 설계한다. 고르면 그 본체 스킬을 빼고 다시 계산한다
+      <Button size="sm" onClick={focusTrainee}>
+        {m.trainee.pick}
+      </Button>
     ),
     parents: design.slots.map(slotNode),
   };
@@ -142,7 +148,7 @@ export function FactorTab({ ctx, design }: Props) {
   return (
     <div class="deck-stack">
       <div class="deck-row">
-        <div class="deck-grow">
+        <div class="deck-grow" ref={traineeBox}>
           <Picker
             label={m.trainee.label}
             placeholder={m.trainee.placeholder}
@@ -213,7 +219,7 @@ export function FactorTab({ ctx, design }: Props) {
             value={m.coverageValue(design.requiredCovered, requiredTotal)}
           />
         )}
-        <Stat label={m.stat.deck} value={m.n0(design.total)} />
+        <Stat label={m.stat.deck} value={m.n0(design.total)} help={m.stat.deckHelp} />
       </StatRow>
 
       <PedigreeLines
@@ -354,7 +360,8 @@ function MissingLine({
   return (
     <li class="deck-line">
       <span class="uma-strong">{skillName(t.skillId)}</span>
-      <Badge tone={t.grade === 'required' ? 'accent' : 'neutral'}>{m.grades[t.grade]}</Badge>
+      {/* 대상은 모두 핵심이라 필수만 표시한다 */}
+      {t.must && <Badge tone="accent">{m.grades.required}</Badge>}
       <Badge
         tone={tone}
         icon={t.status === 'inherit' ? 'warning' : 'info'}

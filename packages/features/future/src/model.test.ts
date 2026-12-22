@@ -31,6 +31,9 @@ import {
   eventReward,
   incomeBefore,
   planBanners,
+  pickupTitle,
+  railMarkers,
+  negativeRuns,
   originalBanner,
   originalIncome,
   bannerEvents,
@@ -56,7 +59,7 @@ import {
 } from './store.ts';
 import { csvCell, planCsv } from './csv.ts';
 import { changedFields, editBannerId, editIncomeId, overrideRows } from './overrides.ts';
-import { GROUP_LABEL, m } from './messages.ts';
+import { GROUP_LABEL, fmtDate, m } from './messages.ts';
 import { makeKrCalibration } from '@uma/domain/kr-release';
 import { addDays } from '@uma/data/server-date';
 
@@ -873,5 +876,74 @@ describe('픽업 id에서 날짜 빼기(리뷰 보통 5)', () => {
     const list = planBanners(data, rows, dateResolver(data, null));
     expect(list.some((b) => b.id === 'b-8d2240')).toBe(false);
     expect(list.find((b) => b.id === 'b-40c7c1')!.note).toBe('메모');
+  });
+});
+
+describe('UI 점검(2026-12-16) #06·#23·#26', () => {
+  const names = {
+    card: (id: string) => ({ '109701': '스틸 인 러브' })[id],
+    support: (id: string) => ({ '30264': '스테이 골드', '30265': '어드마이어 그루브' })[id],
+  };
+
+  it('#23 픽업 이름은 도감 정식 이름, 매핑이 없으면 시트 이름', () => {
+    const view = buildPlanView(data, sheetPlan, [], '2026-12-13');
+    const b = view.banners.find((x) => x.id === 'b-40c7c1')!;
+    expect(pickupTitle(b, names)).toBe('스틸 인 러브, 어드마이어 그루브, 스테이 골드');
+    expect(pickupTitle(b, null)).toBe(b.name);
+    expect(pickupTitle({ ...b, targets: { cards: [], supports: [] } }, names)).toBe(b.name);
+  });
+
+  it('#06 레일: 1년 치 픽업을 모두 켜도 라벨은 겹치지 않게 최대 5개', () => {
+    const base = buildPlanView(data, sheetPlan, [], '2026-12-13');
+    const allOn: FuturePlan = {
+      ...sheetPlan,
+      plans: Object.fromEntries(
+        base.upcoming.map((b) => [b.id, { ...base.plans[b.id]!, pull: true }]),
+      ),
+    };
+    const view = buildPlanView(data, allOn, [], '2026-12-13');
+    const marks = railMarkers(view, names);
+    const labeled = marks.filter((x) => x.label);
+    expect(labeled).toEqual(marks);
+    expect(railMarkers(view, names, 2).length).toBeLessThanOrEqual(2);
+    expect(labeled.length).toBeGreaterThan(1);
+    expect(labeled.length).toBeLessThanOrEqual(5);
+    const at = labeled.map((x) => x.at).sort((a, b) => a - b);
+    const length = (Date.parse(view.horizon) - Date.parse(view.base)) / 86_400_000;
+    for (let i = 1; i < at.length; i++)
+      expect(at[i]! - at[i - 1]!).toBeGreaterThanOrEqual(length / 5);
+    // 잔액이 모자라는 픽업은 먼저 라벨을 단다
+    const short = view.projections.find((p) => p.after.jewels < 0);
+    if (short) expect(marks.find((x) => x.bannerId === short.bannerId)!.label).not.toBe('');
+  });
+
+  it('#06 레일: 아무것도 켜지 않으면 다음 픽업 하나만', () => {
+    const view = buildPlanView(data, { ...sheetPlan, plans: {} }, [], '2026-12-13');
+    const marks = railMarkers(view, names);
+    expect(marks).toHaveLength(1);
+    expect(marks[0]!.label).not.toBe('');
+  });
+
+  it('#06 잔액 부족은 이어지는 구간 하나로', () => {
+    const v = (date: string, value: number) => ({ date, value });
+    expect(
+      negativeRuns([
+        v('2026-12-13', 10),
+        v('2026-12-14', -1),
+        v('2026-12-15', -5),
+        v('2026-12-16', 3),
+        v('2026-12-17', -2),
+      ]),
+    ).toEqual([
+      { from: '2026-12-14', to: '2026-12-15' },
+      { from: '2026-12-17', to: '2026-12-17' },
+    ]);
+  });
+
+  it('#26 날짜 표기 하나: 같은 해는 월·일, 다른 해는 두 자리 연도', () => {
+    expect(fmtDate('2026-12-15', '2026-12-13')).toBe('12월 15일');
+    expect(fmtDate('2027-01-08', '2026-12-13')).toBe('27년 1월 8일');
+    expect(m.plan.ongoing('2027-01-08', '2026-12-13')).toBe('진행 중, 27년 1월 8일까지');
+    expect(m.purchase.range('2026-12-20', null)).toBe('26년 12월 20일 ~ 계속');
   });
 });

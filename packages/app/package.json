@@ -17,6 +17,7 @@
     "@uma/feature-future": "workspace:*",
     "@uma/feature-goal": "workspace:*",
     "@uma/feature-guides": "workspace:*",
+    "@uma/feature-home": "workspace:*",
     "@uma/feature-import": "workspace:*",
     "@uma/feature-planner": "workspace:*",
     "@uma/feature-receipts": "workspace:*",

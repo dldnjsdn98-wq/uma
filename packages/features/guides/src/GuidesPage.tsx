@@ -9,11 +9,12 @@ import {
   EmptyState,
   Icon,
   ImageCard,
-  PageHeader,
   SearchInput,
   Segmented,
   Select,
   Skeleton,
+  Table,
+  type Column,
 } from '@uma/ui';
 import { ownership } from '@uma/feature-collection/selectors';
 import { loadGuidesData, type GuidesData } from './data.ts';
@@ -28,7 +29,7 @@ import {
   searchTargets,
   type GuideItem,
 } from './model.ts';
-import { GuideTabs } from './GuideTabs.tsx';
+import { GuideTabs, GuidesHeader } from './GuideTabs.tsx';
 import { ScenarioTab } from './ScenarioTab.tsx';
 import './guides.css';
 
@@ -61,7 +62,7 @@ function CompetitionTab({ subpath, query }: FeaturePageProps) {
   if (error)
     return (
       <>
-        <PageHeader title={m.title} />
+        <GuidesHeader />
         <GuideTabs value="competition" />
         <EmptyState
           icon="warning"
@@ -73,7 +74,7 @@ function CompetitionTab({ subpath, query }: FeaturePageProps) {
   if (!data)
     return (
       <>
-        <PageHeader title={m.title} />
+        <GuidesHeader />
         <GuideTabs value="competition" />
         <Skeleton lines={6} />
       </>
@@ -117,6 +118,19 @@ function GuidesView({
   const shown = filterItems(items, { query, pace }, (i) =>
     searchTargets(i, runnerName(i), m.paces[i.group.pace]),
   );
+  const runners = shown.filter((i) => i.runner);
+  /** 이미지가 없는 주자 공통 공략은 카드 대신 레일선 행(docs/05 5.3, UI/UX #09) */
+  const commons = shown.filter((i) => !i.runner);
+  const commonColumns: Column<GuideItem>[] = [
+    { key: 'guide', header: m.col.guide, cell: title },
+    {
+      key: 'required',
+      header: m.col.required,
+      numeric: true,
+      cell: (i) => i.group.required.length,
+    },
+    { key: 'presets', header: m.col.presets, cell: (i) => m.presetCount(i.presets.length) },
+  ];
   const open = items.find((i) => i.id === openId) ?? null;
   const guides = data.guides.filter((g) => g.eventId === event?.id);
   const links = [
@@ -131,7 +145,7 @@ function GuidesView({
   if (!event)
     return (
       <>
-        <PageHeader title={m.title} />
+        <GuidesHeader />
         <GuideTabs value="competition" />
         <EmptyState icon="map" title={m.none} />
       </>
@@ -139,8 +153,7 @@ function GuidesView({
 
   return (
     <>
-      <PageHeader
-        title={m.title}
+      <GuidesHeader
         extra={
           <>
             {events.length < 2 && <span class="uma-muted">{event.name}</span>}
@@ -182,22 +195,46 @@ function GuidesView({
         {shown.length === 0 ? (
           <EmptyState icon="search" title={m.empty} />
         ) : (
-          <div class="guides-grid" role="list" aria-label={m.list} data-testid="guide-list">
-            {shown.map((i) => (
-              <div role="listitem" key={i.id}>
-                <ImageCard
-                  src={i.runner ? assetUrl('cards', i.runner.cardId, 112, ASSET_BASE) : undefined}
-                  alt={runnerName(i) ?? title(i)}
-                  title={title(i)}
-                  subtitle={i.runner ? m.paces[i.group.pace] : m.presetCount(i.presets.length)}
-                  size={112}
-                  owned={i.runner ? ownership.hasCard(i.runner.cardId) : true}
-                  selected={i.id === openId}
-                  onClick={() => setOpenId(i.id === openId ? null : i.id)}
-                />
+          <>
+            {runners.length > 0 && (
+              <div class="uma-image-grid" role="list" aria-label={m.list} data-testid="guide-list">
+                {runners.map((i) => {
+                  const card = data.catalog.card(i.runner!.cardId);
+                  const owned = ownership.hasCard(i.runner!.cardId);
+                  return (
+                    <div role="listitem" key={i.id}>
+                      <ImageCard
+                        src={assetUrl('cards', i.runner!.cardId, 112, ASSET_BASE)}
+                        alt={runnerName(i) ?? title(i)}
+                        title={title(i)}
+                        subtitle={card?.display.title ?? m.paces[i.group.pace]}
+                        size={112}
+                        selected={i.id === openId}
+                        onClick={() => setOpenId(i.id === openId ? null : i.id)}
+                        overlay={
+                          owned ? undefined : (
+                            <span class="guides-badge">
+                              <Badge tone="accent">{m.unowned}</Badge>
+                            </span>
+                          )
+                        }
+                      />
+                    </div>
+                  );
+                })}
               </div>
-            ))}
-          </div>
+            )}
+            {commons.length > 0 && (
+              <Table
+                caption={m.commonList}
+                columns={commonColumns}
+                rows={commons}
+                rowKey={(i) => i.id}
+                selectedKey={openId}
+                onRowClick={(i) => setOpenId(i.id === openId ? null : i.id)}
+              />
+            )}
+          </>
         )}
         {(links.length > 0 || scenarios.length > 0) && (
           <section class="guides-links" aria-label={m.links}>
