@@ -5,13 +5,7 @@
  * 2) 실제 판정(T05 수정 반영)과의 차이는 조건 판정의 의도된 수정 3가지에서 오는 것뿐이다.
  */
 import { describe, expect, it } from 'vitest';
-import {
-  conditionContext,
-  judgeSkill,
-  judgeWithContext,
-  type JudgeableSkill,
-} from '@uma/domain/conditions';
-import { eventRules } from '@uma/domain/event-rules';
+import { judgeSkill, type JudgeableSkill } from '@uma/domain/conditions';
 import {
   FACTOR_CATEGORY_LABELS,
   FACTOR_ROW_STATUS_LABELS,
@@ -23,10 +17,10 @@ import {
   type FactorEvaluation,
 } from '@uma/domain/factors';
 import { raceContext, type RunningStyle } from '@uma/domain/race';
-import { buildSkillIndex } from '@uma/domain/skills';
-import type { FactorCatalogFile, FactorDetailsFile } from '@uma/schema/data';
 import type { FactorEntry, FactorStars } from '@uma/schema/factors';
-import { competitionsFile, readJson, skillDetailsFile, skillIndexFile } from './load.ts';
+import { competitionById, index, skillsFile } from './goals.ts';
+import { legacyJudge, usesBasisDistance } from './legacy-judge.ts';
+import { factorFiles, readJson } from './load.ts';
 
 interface Expected {
   status: string;
@@ -48,27 +42,21 @@ interface GoldenFactors {
 }
 
 const golden = readJson<GoldenFactors>('fixtures/golden/factor-evaluation.json');
-const indexFile = skillIndexFile();
-const index = buildSkillIndex(indexFile, skillDetailsFile());
-const factorData = {
-  details: readJson<FactorDetailsFile>('packages/data/generated/factor-details.json').items,
-  catalog: readJson<FactorCatalogFile>('packages/data/generated/factor-catalog.json'),
-};
+const factorData = factorFiles();
 /** 현재 데이터 사전 */
-const currentCatalog = buildFactorCatalog({ skills: indexFile.items, ...factorData });
+const currentCatalog = buildFactorCatalog({ skills: skillsFile.items, ...factorData });
 /**
  * 현행 데이터 재현 사전: 현행 skills.json은 일본어 이름만 있는 스킬 222개도 한국어 제공(localized)으로 표시했다
  * (T01 데이터가 고침). 그래서 일본어 이름 인자가 현행에서는 스킬 판정을 받았다.
  */
 const JAPANESE = /[\u3040-\u30ff\u4e00-\u9fff]/;
 const catalog = buildFactorCatalog({
-  skills: indexFile.items.map((s) => ({ ...s, localized: s.localized || JAPANESE.test(s.name) })),
+  skills: skillsFile.items.map((s) => ({ ...s, localized: s.localized || JAPANESE.test(s.name) })),
   ...factorData,
 });
-const competitions = new Map(competitionsFile().items.map((c) => [c.id, c]));
 
 function contexts(eventId: string, style: RunningStyle) {
-  const comp = competitions.get(eventId)!;
+  const comp = competitionById.get(eventId)!;
   const race = raceContext(comp);
   const base = {
     race: {
@@ -84,12 +72,9 @@ function contexts(eventId: string, style: RunningStyle) {
     },
     style,
   };
-  const { is_basis_distance, ...rest } = conditionContext(race, style);
-  const legacyCtx = { ...rest, basis_distance: is_basis_distance };
-  const legacyRules = { ...eventRules(comp), banDebuffs: false };
   const legacy: FactorContext = {
     ...base,
-    judge: (s: JudgeableSkill) => judgeWithContext({ ...s, harm: null }, legacyCtx, legacyRules),
+    judge: legacyJudge(comp, style),
   };
   const current: FactorContext = {
     ...base,
@@ -165,10 +150,7 @@ describe('인자 평가 골든', () => {
         const j = current.judge(item)!;
         if (j.reason === 'penalty') tally.penalty++;
         else if (j.verdict === 'banned' && item.harm === 'debuff') tally.debuff++;
-        else if (
-          item.conditionGroups.some((g) => /is_basis_distance/.test(g.precondition + g.condition))
-        )
-          tally.basis++;
+        else if (usesBasisDistance(item)) tally.basis++;
         else throw new Error(`${row.name}: 설명되지 않는 차이 ${was.status} → ${row.status}`);
       });
     }

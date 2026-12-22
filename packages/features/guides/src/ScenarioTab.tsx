@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import { isListed } from '@uma/domain/kr-release';
 import {
   gimmickKey,
@@ -55,6 +55,8 @@ function ScenarioView({ data, scenarioId }: { data: ScenarioData; scenarioId: st
     [data, merged, includeUpcoming, today, scenarioId],
   );
   const [editing, setEditing] = useState<EditTarget | null>(null);
+  // 시나리오를 바꾸면 편집을 닫는다. 열어 두면 화면에 없는 이전 시나리오에 저장된다
+  useLayoutEffect(() => setEditing(null), [current?.id]);
   const withGimmicks = (s: TrainingScenario) => gimmicksFor(merged, s.id).length > 0;
   const list = current ? gimmicksFor(merged, current.id) : [];
   const defaults = useMemo(

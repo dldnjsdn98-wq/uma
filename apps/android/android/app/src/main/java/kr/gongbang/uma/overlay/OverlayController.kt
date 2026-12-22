@@ -212,7 +212,7 @@ object OverlayController {
             changed()
             return
         }
-        val p = PanelWindow(e.app, e.screen, e.prefs, PanelWeb(e.app, ::handlePanelMessage))
+        val p = PanelWindow(e.app, e.screen, e.prefs, PanelWeb(e.app, ::handlePanelMessage, ::onPanelGone))
         val attached = { panel != null }
         val update = { updateLayout(p.root, p.params) }
         p.grip.setOnTouchListener(PanelMoveTouch(e.screen, p.params, e.prefs, attached, update))
@@ -220,6 +220,17 @@ object OverlayController {
         e.wm.addView(p.root, p.params)
         panel = p
         if (clickThrough) setClickThrough(true) else changed()
+    }
+
+    /** 패널 렌더러가 죽었다: 패널만 버리고 버블은 둔다. 다음에 펼칠 때 새로 만든다 */
+    private fun onPanelGone(web: PanelWeb) {
+        // 그 WebView의 콜백 안에서 없애지 않도록 다음 차례에. 그사이 새로 만든 패널은 건드리지 않는다
+        main.post {
+            if (panel?.web === web) {
+                dropPanel()
+                collapse()
+            }
+        }
     }
 
     private fun dropPanel() {

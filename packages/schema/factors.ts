@@ -56,6 +56,9 @@ export const FACTOR_LIMITS = {
   imagesPerIndividual: 10,
   required: 100,
   sources: 20,
+  /** 재획득 묶음 수와 묶음당 회차 수(파일이 커지는 것을 막는 상한. 게임의 최대 회차 수가 아니다) */
+  rerolls: 100,
+  roundsPerReroll: 100,
 } as const;
 
 /** 자르기 비율(%). 각 변 0~90, 마주 보는 두 변 합 100 미만 */
@@ -152,6 +155,42 @@ export const FactorIndividual = z.object({
   updatedAt: z.string(),
 });
 export type FactorIndividual = z.infer<typeof FactorIndividual>;
+
+/** 재획득 회차 하나(FAC-11): 0 = 처음 받은 인자, n = 재획득 n */
+export const FactorRerollRound = z.object({
+  round: z.number().int().min(0).max(999),
+  factors: z.array(FactorEntry).max(FACTOR_LIMITS.factorsPerIndividual),
+  /** 결과 목록을 끝까지 읽었다. false면 '덜 읽음'이라 순서를 매기지 않는다 */
+  complete: z.boolean(),
+  /** 어디서 넣었나: 'manual' | 'capture' … */
+  source: z.string().min(1).max(40),
+  updatedAt: z.string(),
+});
+export type FactorRerollRound = z.infer<typeof FactorRerollRound>;
+
+/** 재획득 묶음(FAC-11): 육성 한 번의 처음 결과와 재획득 결과를 회차 순서로 담는다 */
+export const FactorReroll = z
+  .object({
+    id: z.string().min(1).max(80),
+    name: z.string().min(1).max(FACTOR_LIMITS.name),
+    /** 회차 오름차순. 빠진 회차가 있을 수 있고 같은 회차는 하나다 */
+    rounds: z.array(FactorRerollRound).max(FACTOR_LIMITS.roundsPerReroll),
+    /** 사용자가 게임에서 남긴 회차. 아직 정하지 않았으면 null */
+    keptRound: z.number().int().min(0).nullable(),
+    /** 남긴 회차를 등록한 개체 id(개체를 지워도 남을 수 있다) */
+    individualId: z.string().min(1).max(80).nullable(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .refine(
+    (r) => r.rounds.every((x, i) => i === 0 || r.rounds[i - 1]!.round < x.round),
+    '회차는 겹치지 않고 순서대로여야 합니다',
+  )
+  .refine(
+    (r) => r.keptRound === null || r.rounds.some((x) => x.round === r.keptRound),
+    '남긴 회차가 묶음에 없습니다',
+  );
+export type FactorReroll = z.infer<typeof FactorReroll>;
 
 /** 평가 기준(FAC-08). 대회·각질은 현재 목표(GoalProfile)를 쓴다 */
 export const FactorCriteria = z.object({

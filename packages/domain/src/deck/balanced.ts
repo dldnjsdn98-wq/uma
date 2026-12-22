@@ -91,8 +91,8 @@ export interface DeckSearchOptions {
   excludedCharacters?: readonly string[];
   /** 이미 확보한 스킬(인자작 대상 본체) */
   covered?: readonly string[];
-  /** 먼저 넣을 카드(수동 지정). rental이면 대여 칸으로 */
-  fixed?: readonly { cardId: string; rental?: boolean }[];
+  /** 먼저 넣을 카드(수동 지정). rental이면 대여 칸으로, slot은 보유 카드를 둘 칸(0부터, 대여 칸 제외) */
+  fixed?: readonly { cardId: string; rental?: boolean; slot?: number }[];
   /** 같은 분야 체감(분야 → 규칙). 없으면 체감 없음 */
   diminishing?: Readonly<Partial<Record<SkillCategory, Diminishing>>>;
   /** 목표 스탯 비중. statBalance > 0일 때 성능 묶음에 유형 보정 */
@@ -410,10 +410,12 @@ function fillDeck(plan: SearchPlan, seed: string | null, rentOwned: boolean): Ru
     rentals: 0,
   };
   placeFixed(plan, draft);
+  // 못 넣은 고정 카드가 있을 수 있어 고정 카드 수가 아니라 실제로 넣은 수를 센다
+  const placed = draft.chosen.length;
   while (draft.chosen.length < plan.slots) {
     const options = nextChoices(plan, draft, rentOwned);
     const best =
-      draft.chosen.length === plan.fixed.length && seed
+      draft.chosen.length === placed && seed
         ? options.find((o) => o.row.card.id === seed)
         : options[0];
     if (!best) break;
@@ -483,16 +485,22 @@ function toRow(c: PickedChoice): DeckRow {
   };
 }
 
-/** 배치: 보유 칸 → 대여 칸. 대여가 없으면 마지막 보유 카드를 대여 칸에 둔다(현행) */
-function layOut(rows: readonly DeckRow[], slots: number): (DeckRow | null)[] {
-  const own = rows.filter((r) => !r.rental);
-  const rental = rows.find((r) => r.rental) ?? own.splice(slots - 1, 1)[0] ?? null;
-  const ownSlots = slots - 1;
-  return [
-    ...own.slice(0, ownSlots),
-    ...Array<null>(Math.max(0, ownSlots - own.length)).fill(null),
-    rental,
-  ];
+/**
+ * 배치: 칸을 정한 고정 카드 → 나머지 보유 카드를 빈 보유 칸 앞에서부터 → 대여 칸.
+ * 대여가 없고 보유 칸이 모자라면 마지막 보유 카드를 대여 칸에 둔다(현행)
+ */
+function layOut(rows: readonly DeckRow[], { slots, fixed }: SearchPlan): (DeckRow | null)[] {
+  const laid = Array<DeckRow | null>(Math.max(0, slots - 1)).fill(null);
+  const slotOf = new Map(fixed.map((f) => [f.cardId, f.slot]));
+  const rest: DeckRow[] = [];
+  for (const row of rows) {
+    if (row.rental) continue;
+    const slot = slotOf.get(row.cardId);
+    if (slot !== undefined && laid[slot] === null) laid[slot] = row;
+    else rest.push(row);
+  }
+  for (let i = 0; i < laid.length; i++) laid[i] ??= rest.shift() ?? null;
+  return [...laid, rows.find((r) => r.rental) ?? rest[0] ?? null];
 }
 
 /** 균형 덱을 찾는다 */
@@ -512,7 +520,7 @@ export function balancedDeck(
     .reduce((a, b) => (isBetter(b, a) ? b : a));
   const { chosen, covered } = best.draft;
   return {
-    slots: layOut(chosen.map(toRow), plan.slots),
+    slots: layOut(chosen.map(toRow), plan),
     covered,
     required: plan.required,
     requiredCovered: best.requiredCovered,

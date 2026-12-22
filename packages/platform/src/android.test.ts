@@ -143,11 +143,11 @@ describe('createAndroidPlatform', () => {
 
   it('files.save: 큰 파일은 조각으로(위치 고르기 → 조각 순서대로 → 끝), 작은 파일은 한 번에', async () => {
     const b = fakeBridge();
-    const chunks: number[][] = [];
+    const chunks: Uint8Array[] = [];
     const device = Object.assign(b.device, {
       beginSave: vi.fn(async () => ({ token: 't1' })),
       writeChunk: vi.fn(async (r: { token: string; data: string }) => {
-        chunks.push([...base64ToBytes(r.data)]);
+        chunks.push(base64ToBytes(r.data));
       }),
       endSave: vi.fn(async (r: { token: string; ok: boolean }) => ({ saved: r.ok })),
     });
@@ -160,7 +160,9 @@ describe('createAndroidPlatform', () => {
       mime: 'application/octet-stream',
     });
     expect(chunks.map((c) => c.length)).toEqual([SAVE_CHUNK, SAVE_CHUNK, 3]);
-    expect(Uint8Array.from(chunks.flat())).toEqual(big);
+    // 100만 바이트가 넘어 toEqual로 통째로 비교하면 느리다: 어긋난 첫 자리만 찾는다
+    const wrongAt = chunks.map((c, i) => c.findIndex((v, j) => v !== big[i * SAVE_CHUNK + j]));
+    expect(wrongAt).toEqual([-1, -1, -1]);
     expect(device.endSave).toHaveBeenLastCalledWith({ token: 't1', ok: true });
     expect(device.saveFile).not.toHaveBeenCalled();
     // 작은 파일은 예전처럼 한 번에
