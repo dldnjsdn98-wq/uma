@@ -60,7 +60,7 @@ export const m = {
   lbOption: (n: number) => `${n}`,
   release: {
     estimated: '출시(추정)',
-    estimatedTip: (date: string, user: boolean) =>
+    estimatedNote: (date: string, user: boolean) =>
       `한국 출시일 미확인, 예상 ${date}(${user ? '사용자 보정' : '기본 모델'})`,
   },
 } as const;
