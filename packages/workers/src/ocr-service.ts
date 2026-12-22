@@ -1,7 +1,7 @@
 /**
  * 앱 공용 OCR 엔진(메인 스레드에서 호출, 인식은 tesseract.js가 만든 자체 Worker에서).
  * 런타임·학습 데이터는 앱이 함께 내보낸 로컬 파일을 쓰고 외부 CDN에 접속하지 않는다.
- * 경로: `<base>/ocr/` 아래 worker.min.js, tesseract-core-*.wasm(.js), kor.traineddata.gz (tools/vite-static)
+ * 경로: `<base>/ocr/` 아래 worker.min.js, tesseract-core-*.wasm(.js), kor·eng.traineddata.gz (tools/vite-static)
  *
  *   const ocr = ocrEngine(absoluteAssetBase(ASSET_BASE));
  *   const { lines } = await ocr.recognize(imageData, { psm: 7, signal });
@@ -24,13 +24,26 @@ export function setOcrProvider(next: OcrProvider | null): void {
   provider = next;
 }
 
+/**
+ * tesseract.js 7은 학습 데이터를 못 받으면 createWorker가 성공도 실패도 하지 않아 인식이 끝없이 기다린다.
+ * 오류를 받으면 실패로 끝낸다(다음 요청에서 다시 만든다).
+ */
+export const settling =
+  (create: TesseractCreateWorker): TesseractCreateWorker =>
+  (lang, oem, options) =>
+    new Promise((resolve, reject) => {
+      const errorHandler = (e: unknown) =>
+        reject(e instanceof Error ? e : new Error(`OCR 준비 실패: ${String(e)}`));
+      create(lang, oem, { ...options, errorHandler }).then(resolve, reject);
+    });
+
 export function ocrEngine(assetBase: string): OcrEngine {
   if (provider) return provider(assetBase);
   if (engine?.base === assetBase) return engine.ocr;
   void engine?.ocr.dispose();
   const dir = joinUrl(assetBase, 'ocr');
   const ocr = createTesseractOcr({
-    createWorker: createWorker as unknown as TesseractCreateWorker,
+    createWorker: settling(createWorker as unknown as TesseractCreateWorker),
     workerOptions: {
       workerPath: `${dir}/worker.min.js`,
       corePath: dir,

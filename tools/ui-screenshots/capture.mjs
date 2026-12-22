@@ -37,11 +37,11 @@ async function waitFor(url, ms = 30_000) {
   throw new Error(`서버가 뜨지 않았습니다: ${url}`);
 }
 
-/** UI 갤러리는 preview 기능이라 '개발 중 기능'을 먼저 켠다(새 페이지는 저장소가 비어 있다). */
+/** UI 갤러리는 preview 기능이라 '인식 진단'을 먼저 켠다(새 페이지는 저장소가 비어 있다). */
 async function enablePreview(page) {
   await page.goto(`${base}/#/settings`);
-  await page.getByRole('switch', { name: '개발 중 기능' }).click();
-  await page.getByRole('switch', { name: '개발 중 기능', checked: true }).waitFor();
+  await page.getByRole('switch', { name: '인식 진단' }).click();
+  await page.getByRole('switch', { name: '인식 진단', checked: true }).waitFor();
   // 저장(IndexedDB)이 끝난 뒤에 옮긴다
   await page.waitForFunction(
     () =>

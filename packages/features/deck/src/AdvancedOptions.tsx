@@ -1,16 +1,38 @@
-import { Button, Field, Input, Segmented, Switch } from '@uma/ui';
+import { Button, Field, HelpIcon, Input, Segmented, Switch } from '@uma/ui';
 import { save } from './actions.ts';
 import { m } from './messages.ts';
 import { EMPTY_SLOTS, type DeckState } from './store.ts';
 
 const WEIGHT_KEYS = ['skill', 'hint', 'pt', 'training'] as const;
 
-/** 고급: 가중치 방식, 후보 범위, 점수 비중, 고정·덮어쓰기 해제 */
+/** 고급: 성능 기준, 수완가, 가중치 방식, 후보 범위, 점수 비중, 고정·덮어쓰기 해제 */
 export function AdvancedOptions({ state }: { state: DeckState }) {
   const lockedCount = state.locked.filter(Boolean).length;
   const overrides = state.required.length + state.bookmarked.length + state.excluded.length;
   return (
     <div class="deck-stack">
+      <div class="deck-row">
+        <span class="deck-row">
+          <Segmented
+            label={m.basis.label}
+            items={[
+              { value: 'mine', label: m.basis.mine },
+              { value: 'max', label: m.basis.max },
+            ]}
+            value={state.basis}
+            onChange={(basis) => void save({ basis })}
+          />
+          <HelpIcon>{m.basis.help}</HelpIcon>
+        </span>
+        <span class="deck-row">
+          <Switch
+            checked={state.shrewd}
+            onChange={(shrewd) => void save({ shrewd })}
+            label={m.shrewd.label}
+          />
+          <HelpIcon>{m.shrewd.help}</HelpIcon>
+        </span>
+      </div>
       <Segmented
         label={m.advanced.weighting}
         items={[

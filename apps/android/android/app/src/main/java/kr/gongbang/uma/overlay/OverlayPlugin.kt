@@ -95,6 +95,27 @@ class OverlayPlugin : Plugin() {
         call.resolve()
     }
 
+    /** 게임 화면 위 테두리(TRN-12): outlines [{ rect: { x, y, w, h }, tone, label }], 빈 목록이면 지운다 → { drawn } */
+    @PluginMethod
+    fun setOutlines(call: PluginCall) = ui(call) {
+        val list = call.getArray("outlines")?.toList<org.json.JSONObject>().orEmpty().map { o ->
+            val r = o.getJSONObject("rect")
+            OutlineRequest(
+                r.getDouble("x"),
+                r.getDouble("y"),
+                r.getDouble("w"),
+                r.getDouble("h"),
+                required = o.optString("tone") == "required",
+                label = o.optString("label").take(LABEL_MAX),
+            )
+        }
+        call.resolve(JSObject().put("drawn", OutlineOverlay.set(context, list)))
+    }
+
+    private companion object {
+        const val LABEL_MAX = 8
+    }
+
     @PluginMethod
     fun post(call: PluginCall) = ui(call) {
         call.getString("message")?.let { OverlayController.postToPanel(it) }
