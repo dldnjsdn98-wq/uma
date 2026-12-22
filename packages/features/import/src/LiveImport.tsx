@@ -96,7 +96,7 @@ function PendingFactors() {
   const canSend = useMemo(() => intents.has('factors.addIndividual'), [list]);
   if (!list.length) return null;
   return (
-    <Panel class="import-live__pending">
+    <Panel class="import-live__pending" padded={false}>
       <div class="import-results__bar">
         <strong>{m.live.pending}</strong>
         <HelpIcon>{m.live.pendingHelp}</HelpIcon>
@@ -104,11 +104,10 @@ function PendingFactors() {
       {list.map((p) => {
         const sending = sendingPending.value.has(p.id);
         return (
-          <div class="import-results__bar" key={p.id}>
+          <div class="import-results__bar import-live__pending-row" key={p.id}>
             <span>
               {m.live.pendingSet(p.factors.length, p.createdAt.slice(0, 16).replace('T', ' '))}
             </span>
-            <span class="import-spacer" />
             <Button
               size="sm"
               loading={sending}

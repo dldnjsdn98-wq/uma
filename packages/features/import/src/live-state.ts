@@ -279,11 +279,25 @@ export interface ApplyOutcome {
   text: string;
 }
 
+/** 선택한 항목을 반영하는 중인지 */
+export const applying = signal(false);
+
+/** 선택한 항목 반영. 이미 반영하는 중이면 아무것도 하지 않는다(같은 인자가 두 번 가지 않게, 알릴 문구 없음) */
+export async function applyLive(targets: readonly LiveTarget[]): Promise<ApplyOutcome> {
+  if (applying.value) return { ok: false, text: '' };
+  applying.value = true;
+  try {
+    return await applySelected(targets);
+  } finally {
+    applying.value = false;
+  }
+}
+
 /**
- * 선택한 항목 반영: 보유·돌파는 collection.applyOwnership, 인자는 factors.addIndividual(없으면 임시 보관).
+ * 보유·돌파는 collection.applyOwnership, 인자는 factors.addIndividual(없으면 임시 보관).
  * 보유만 반영되고 인자가 실패하면 반영한 행은 지우고(다시 눌러도 남은 인자만 보낸다) ok는 false로 알린다
  */
-export async function applyLive(targets: readonly LiveTarget[]): Promise<ApplyOutcome> {
+async function applySelected(targets: readonly LiveTarget[]): Promise<ApplyOutcome> {
   const p = payloadOf(live.value);
   const cards = targets.includes('cards') ? p.cards : [];
   const supports = targets.includes('supports') ? p.supports : [];
