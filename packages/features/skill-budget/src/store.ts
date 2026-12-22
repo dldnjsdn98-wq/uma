@@ -7,10 +7,10 @@ import { defineStore } from '@uma/storage';
 const SkillId = z.string().regex(/^\d+$/);
 const Pt = z.number().int().min(0).max(20000);
 
-export const ROW_SOURCES = ['photo', 'text', 'manual', 'training'] as const;
+const ROW_SOURCES = ['photo', 'text', 'manual', 'training'] as const;
 export type RowSource = (typeof ROW_SOURCES)[number];
 
-export const budgetRowSchema = z.object({
+const budgetRowSchema = z.object({
   key: z.string().min(1).max(64),
   /** null = 이름 선택 필요(같은 이름 후보는 options) */
   skillId: SkillId.nullable(),
@@ -39,7 +39,7 @@ export const budgetStateSchema = z.object({
 });
 export type BudgetState = z.infer<typeof budgetStateSchema>;
 
-export const DEFAULT_STATE: BudgetState = { points: 0, discount: 0, balance: true, rows: [] };
+const DEFAULT_STATE: BudgetState = { points: 0, discount: 0, balance: true, rows: [] };
 
 export const budgetStore = defineStore<BudgetState>({
   name: 'skill-budget.state',

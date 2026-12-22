@@ -38,7 +38,7 @@ type Col = 'D' | 'E' | 'F' | 'G';
 const ALL: Col[] = ['D', 'E', 'F', 'G'];
 
 /** 날짜형 수입원 시트(A 일섭, B 한섭, C 이름, D~G 재화) → 카테고리, 계산기에 더하는 열 */
-export const DATED_SHEETS: { sheet: string; category: IncomeCategory; cols: Col[] }[] = [
+const DATED_SHEETS: { sheet: string; category: IncomeCategory; cols: Col[] }[] = [
   { sheet: '시나리오, 로그인 사료', category: 'scenario-login', cols: ALL },
   { sheet: 'g1 미션 사료', category: 'g1-mission', cols: ['D'] },
   { sheet: '신캐 사료', category: 'new-chara', cols: ['D'] },
@@ -74,15 +74,16 @@ const res = (r: Partial<Resources> = {}): Resources => ({
   shards: r.shards ?? 0,
 });
 
-function get(sheet: Sheet, ref: string) {
-  return sheet.get(ref);
-}
+const numAt = (sheet: Sheet, ref: string): number => num(sheet.get(ref)?.v);
+/** 여러 셀을 재화로 읽는다. 순서는 쥬얼, 육성마 티켓, 서포트 티켓, 조각 */
+const resAt = (sheet: Sheet, ...refs: string[]): Resources =>
+  res(Object.fromEntries(refs.map((ref, i) => [RES_OF[ALL[i]!], numAt(sheet, ref)])));
 const dateAt = (sheet: Sheet, ref: string): string | null => {
-  const v = get(sheet, ref)?.v;
+  const v = sheet.get(ref)?.v;
   return typeof v === 'number' && v > 20000 ? serialToDate(v) : null;
 };
 const str = (sheet: Sheet, ref: string): string | null => {
-  const v = get(sheet, ref)?.v;
+  const v = sheet.get(ref)?.v;
   return typeof v === 'string' && v.trim() ? v.trim() : null;
 };
 
@@ -103,37 +104,19 @@ const TABLE_BY_RANGE: [RegExp, RewardTableId][] = [
 
 function readTables(book: Map<string, Sheet>): RewardTable[] {
   const pvp = book.get('PVP 보상')!;
-  const rows = (rankCol: string, from: number, to: number, cols: [string, keyof Resources][]) => {
+  /** 랭크 열과 재화 열(쥬얼, 육성마 티켓, 서포트 티켓, 조각 순서) */
+  const rows = (rankCol: string, from: number, to: number, cols: string[]) => {
     const out: RewardTable['rows'] = [];
     for (let r = from; r <= to; r++) {
       const rank = str(pvp, `${rankCol}${r}`);
-      if (!rank) continue;
-      const reward = res(
-        Object.fromEntries(cols.map(([c, k]) => [k, num(get(pvp, `${c}${r}`)?.v)])),
-      );
-      out.push({ rank, reward });
+      if (rank) out.push({ rank, reward: resAt(pvp, ...cols.map((c) => `${c}${r}`)) });
     }
     return out;
   };
-  const cmCols: [string, keyof Resources][] = [
-    ['B', 'jewels'],
-    ['C', 'charTickets'],
-    ['D', 'supportTickets'],
-  ];
-  const lohCols: [string, keyof Resources][] = [
-    ['G', 'jewels'],
-    ['H', 'charTickets'],
-    ['I', 'supportTickets'],
-    ['J', 'shards'],
-  ];
+  const cmCols = ['B', 'C', 'D'];
+  const lohCols = ['G', 'H', 'I', 'J'];
   const pass = book.get('트레이닝 패스')!;
-  const passRow = (r: number) =>
-    res({
-      jewels: num(get(pass, `C${r}`)?.v),
-      charTickets: num(get(pass, `D${r}`)?.v),
-      supportTickets: num(get(pass, `E${r}`)?.v),
-      shards: num(get(pass, `F${r}`)?.v),
-    });
+  const passRow = (r: number) => resAt(pass, `C${r}`, `D${r}`, `E${r}`, `F${r}`);
   return [
     {
       id: 'cm-legacy',
@@ -168,14 +151,14 @@ function readTables(book: Map<string, Sheet>): RewardTable[] {
       rankKey: 'teamRace',
       group: 'pvp',
       label: '팀 레이스(주간)',
-      rows: rows('F', 15, 16, [['G', 'jewels']]),
+      rows: rows('F', 15, 16, ['G']),
     },
     {
       id: 'circle',
       rankKey: 'circle',
       group: 'routine',
       label: '서클(월간)',
-      rows: rows('F', 18, 28, [['G', 'jewels']]),
+      rows: rows('F', 18, 28, ['G']),
     },
     {
       id: 'training-pass',
@@ -245,8 +228,8 @@ function readPackages(book: Map<string, Sheet>, checkedAt: string): FuturePackag
       effect: {
         kind: 'dailyJewels',
         days: packCycle(pack),
-        first: res({ jewels: num(get(pack, 'F2')?.v) }),
-        daily: res({ jewels: num(get(pack, 'F3')?.v) }),
+        first: resAt(pack, 'F2'),
+        daily: resAt(pack, 'F3'),
       },
       sources: src(
         '데일리 쥬얼팩',
@@ -295,7 +278,7 @@ function readRules(book: Map<string, Sheet>): IncomeRule[] {
       every: 'day',
       start: null,
       end: null,
-      reward: { kind: 'fixed', value: res({ jewels: num(get(daily, 'C2')?.v) }) },
+      reward: { kind: 'fixed', value: resAt(daily, 'C2') },
     },
     {
       id: 'team-race',
@@ -330,15 +313,9 @@ function readRules(book: Map<string, Sheet>): IncomeRule[] {
   ];
 }
 
-function readItems(book: Map<string, Sheet>, checkedAt: string): IncomeItem[] {
+/** 날짜형 수입원 시트의 항목 */
+function readDatedItems(book: Map<string, Sheet>, checkedAt: string): IncomeItem[] {
   const items: IncomeItem[] = [];
-  const ids = new Set<string>();
-  const push = (item: IncomeItem) => {
-    let id = item.id;
-    for (let i = 2; ids.has(id); i++) id = `${item.id}-${i}`;
-    ids.add(id);
-    items.push({ ...item, id });
-  };
   for (const { sheet: name, category, cols } of DATED_SHEETS) {
     const sheet = book.get(name);
     if (!sheet) throw new Error(`시트 없음: ${name}`);
@@ -347,13 +324,11 @@ function readItems(book: Map<string, Sheet>, checkedAt: string): IncomeItem[] {
       const jp = dateAt(sheet, `A${r}`);
       const kr = dateAt(sheet, `B${r}`);
       if (!title || (!jp && !kr)) continue;
-      const formula = get(sheet, `D${r}`)?.f ?? '';
+      const formula = sheet.get(`D${r}`)?.f ?? '';
       const table = TABLE_BY_RANGE.find(([re]) => re.test(formula))?.[1];
-      const value = res(
-        Object.fromEntries(cols.map((c) => [RES_OF[c], num(get(sheet, `${c}${r}`)?.v)])),
-      );
+      const value = res(Object.fromEntries(cols.map((c) => [RES_OF[c], numAt(sheet, `${c}${r}`)])));
       const url = str(sheet, `H${r}`);
-      push({
+      items.push({
         id: `${category}-${jp ?? kr}-${shortHash(title)}`,
         category,
         name: koName(title),
@@ -363,7 +338,12 @@ function readItems(book: Map<string, Sheet>, checkedAt: string): IncomeItem[] {
       });
     }
   }
-  // 패키지: A~D 선택권, F~I 흑우팩
+  return items;
+}
+
+/** 패키지 보너스: A~D 선택권, F~I 흑우팩 */
+function readPackageItems(book: Map<string, Sheet>, checkedAt: string): IncomeItem[] {
+  const items: IncomeItem[] = [];
   const pkg = book.get('패키지(선택권,흑우팩)')!;
   for (let r = 2; r <= lastRow(pkg); r++) {
     for (const [jc, kc, nc, vc, category, condition] of [
@@ -374,23 +354,28 @@ function readItems(book: Map<string, Sheet>, checkedAt: string): IncomeItem[] {
       const jp = dateAt(pkg, `${jc}${r}`);
       const kr = dateAt(pkg, `${kc}${r}`);
       if (!title || (!jp && !kr)) continue;
-      push({
+      items.push({
         id: `${category}-${jp ?? kr}-${shortHash(title)}`,
         category,
         name: koName(title),
         dates: krDates(kr, jp, checkedAt),
-        reward: { kind: 'fixed', value: res({ jewels: num(get(pkg, `${vc}${r}`)?.v) }) },
+        reward: { kind: 'fixed', value: resAt(pkg, `${vc}${r}`) },
         condition,
       });
     }
   }
-  // 트레이닝 패스: 지급일이 불규칙해서 날짜별 항목
+  return items;
+}
+
+/** 트레이닝 패스: 지급일이 불규칙해서 날짜별 항목 */
+function readPassItems(book: Map<string, Sheet>, checkedAt: string): IncomeItem[] {
+  const items: IncomeItem[] = [];
   const pass = book.get('트레이닝 패스')!;
   for (let r = 5; r <= lastRow(pass); r++) {
     const kr = dateAt(pass, `A${r}`);
     const title = str(pass, `B${r}`);
     if (!kr || !title) continue;
-    push({
+    items.push({
       id: `training-pass-${kr}`,
       category: 'training-pass',
       name: title,
@@ -399,6 +384,21 @@ function readItems(book: Map<string, Sheet>, checkedAt: string): IncomeItem[] {
     });
   }
   return items;
+}
+
+/** 단발 수입 항목. 같은 id가 또 나오면 나온 순서대로 `-2`, `-3`을 붙인다 */
+function readItems(book: Map<string, Sheet>, checkedAt: string): IncomeItem[] {
+  const ids = new Set<string>();
+  return [
+    ...readDatedItems(book, checkedAt),
+    ...readPackageItems(book, checkedAt),
+    ...readPassItems(book, checkedAt),
+  ].map((item) => {
+    let id = item.id;
+    for (let i = 2; ids.has(id); i++) id = `${item.id}-${i}`;
+    ids.add(id);
+    return { ...item, id };
+  });
 }
 
 /** 픽업 이름 "(26.12.13)말A,말B+서포트A,서포트B" → 대상 이름과 구성 */
@@ -471,7 +471,7 @@ function readBanners(book: Map<string, Sheet>, checkedAt: string): FutureBanner[
       kind,
       dates: krDates(start, null, checkedAt),
       endKr: end,
-      freePulls: num(get(g, `E${r}`)?.v),
+      freePulls: numAt(g, `E${r}`),
       select: p.select,
       targets: { cards: [], supports: [] },
       targetNames: [...p.charas, ...p.supports],
@@ -487,9 +487,8 @@ function readBanners(book: Map<string, Sheet>, checkedAt: string): FutureBanner[
   return out.map((b, i) => ({ ...b, id: ids[i]! }));
 }
 
-/** 계산기 탭의 입력·기대값(대조 테스트용). 메모(K·L열)는 넣지 않는다. */
-function readCalculator(book: Map<string, Sheet>, banners: FutureBanner[]) {
-  const c = book.get('계산기(평가x)')!;
+/** 계산기 탭의 픽업 블록(8행씩): 사용 계획과 시트가 계산한 잔액 */
+function readCalculatorBlocks(c: Sheet, banners: FutureBanner[]) {
   const POOL: Record<string, 'chara' | 'support' | 'both'> = {
     말딸: 'chara',
     서폿: 'support',
@@ -509,32 +508,29 @@ function readCalculator(book: Map<string, Sheet>, banners: FutureBanner[]) {
       start,
       plan: {
         pool: POOL[str(c, `G${r}`) ?? '말딸'] ?? 'chara',
-        pull: get(c, `J${r}`)?.v === true,
-        useCharTickets: num(get(c, `J${r + 4}`)?.v),
-        useSupportTickets: num(get(c, `J${r + 5}`)?.v),
-        extraJewels: num(get(c, `J${r + 6}`)?.v),
-        useStones: num(get(c, `H${r + 6}`)?.v),
+        pull: c.get(`J${r}`)?.v === true,
+        useCharTickets: numAt(c, `J${r + 4}`),
+        useSupportTickets: numAt(c, `J${r + 5}`),
+        extraJewels: numAt(c, `J${r + 6}`),
+        useStones: numAt(c, `H${r + 6}`),
       },
       expected: {
-        plannedJewels: num(get(c, `J${r + 3}`)?.v),
-        after: res({
-          jewels: num(get(c, `G${r + 3}`)?.v),
-          charTickets: num(get(c, `G${r + 4}`)?.v),
-          supportTickets: num(get(c, `G${r + 5}`)?.v),
-          shards: num(get(c, `G${r + 6}`)?.v),
-        }),
+        plannedJewels: numAt(c, `J${r + 3}`),
+        after: resAt(c, `G${r + 3}`, `G${r + 4}`, `G${r + 5}`, `G${r + 6}`),
       },
     });
   }
+  return blocks;
+}
+
+/** 계산기 탭의 입력·기대값(대조 테스트용). 메모(K·L열)는 넣지 않는다. */
+function readCalculator(book: Map<string, Sheet>, banners: FutureBanner[]) {
+  const c = book.get('계산기(평가x)')!;
+  const blocks = readCalculatorBlocks(c, banners);
   const yes = (ref: string) => str(c, ref) === '구매';
   return {
     base: dateAt(c, 'B2')!,
-    holdings: res({
-      jewels: num(get(c, 'B3')?.v),
-      charTickets: num(get(c, 'B4')?.v),
-      supportTickets: num(get(c, 'B5')?.v),
-      shards: num(get(c, 'B6')?.v),
-    }),
+    holdings: resAt(c, 'B3', 'B4', 'B5', 'B6'),
     income: {
       ranks: {
         circle: str(c, 'D2')!,
@@ -550,9 +546,9 @@ function readCalculator(book: Map<string, Sheet>, banners: FutureBanner[]) {
         heukwoo: yes('F5'),
         medalShop: yes('F6'),
       },
-      monthlyShop: { charTickets: num(get(c, 'D6')?.v), supportTickets: num(get(c, 'D7')?.v) },
+      monthlyShop: { charTickets: numAt(c, 'D6'), supportTickets: numAt(c, 'D7') },
     },
-    expectedJewels: { chara: num(get(c, 'J6')?.v), support: num(get(c, 'K6')?.v) },
+    expectedJewels: { chara: numAt(c, 'J6'), support: numAt(c, 'K6') },
     blocks,
   };
 }
@@ -564,22 +560,9 @@ function readPeriodCalculator(book: Map<string, Sheet>) {
   for (let r = 4; r <= 26; r++) {
     const label = str(p, `A${r}`);
     if (!label) continue;
-    rows.push({
-      label,
-      total: res({
-        jewels: num(get(p, `B${r}`)?.v),
-        charTickets: num(get(p, `C${r}`)?.v),
-        supportTickets: num(get(p, `D${r}`)?.v),
-        shards: num(get(p, `E${r}`)?.v),
-      }),
-    });
+    rows.push({ label, total: resAt(p, `B${r}`, `C${r}`, `D${r}`, `E${r}`) });
   }
-  const total = res({
-    jewels: num(get(p, 'B27')?.v),
-    charTickets: num(get(p, 'C27')?.v),
-    supportTickets: num(get(p, 'D27')?.v),
-    shards: num(get(p, 'E27')?.v),
-  });
+  const total = resAt(p, 'B27', 'C27', 'D27', 'E27');
   // 시트는 A104(= 시작일 − 1) 초과 ~ 끝일 이하로 더한다 → 시작일 포함
   return { start: dateAt(p, 'A2')!, end: dateAt(p, 'B2')!, rows, total };
 }
@@ -590,51 +573,48 @@ function readPeriodCalculator(book: Map<string, Sheet>) {
  */
 function rawSums(book: Map<string, Sheet>, from: string, to: string): Resources {
   const total = res();
-  const add = (k: keyof Resources, v: unknown) => (total[k] += num(v));
-  const inRange = (d: string | null) => d !== null && d > from && d <= to;
-  const c = book.get('계산기(평가x)')!;
-  const daily = book.get('일일 미션')!;
-  for (let r = 2; r <= lastRow(daily); r++)
-    if (inRange(dateAt(daily, `A${r}`))) add('jewels', get(daily, `C${r}`)?.v);
-  if (str(c, 'F2') === '구매') {
-    const pack = book.get('데일리 쥬얼팩')!;
-    for (let r = 2; r <= lastRow(pack); r++)
-      if (inRange(dateAt(pack, `A${r}`))) add('jewels', get(pack, `C${r}`)?.v);
-  }
-  const ct = book.get('서클 팀레 보상')!;
-  for (let r = 2; r <= lastRow(ct); r++) {
-    if (inRange(dateAt(ct, `A${r}`))) add('jewels', get(ct, `C${r}`)?.v);
-    if (inRange(dateAt(ct, `E${r}`))) add('jewels', get(ct, `G${r}`)?.v);
-  }
-  for (const { sheet, cols } of DATED_SHEETS) {
-    const s = book.get(sheet)!;
-    for (let r = 2; r <= lastRow(s); r++) {
-      if (!inRange(dateAt(s, `B${r}`))) continue;
-      for (const col of cols) add(RES_OF[col], get(s, `${col}${r}`)?.v);
+  /** 날짜 열이 기간에 드는 행의 재화 열을 더한다. cols: [열, 재화] */
+  const addRows = (
+    name: string,
+    firstRow: number,
+    dateCol: string,
+    cols: readonly (readonly [string, keyof Resources])[],
+  ) => {
+    const sheet = book.get(name)!;
+    const last = lastRow(sheet);
+    for (let r = firstRow; r <= last; r++) {
+      const d = dateAt(sheet, `${dateCol}${r}`);
+      if (d === null || d <= from || d > to) continue;
+      for (const [col, key] of cols) total[key] += numAt(sheet, `${col}${r}`);
     }
-  }
-  const pass = book.get('트레이닝 패스')!;
-  for (let r = 5; r <= lastRow(pass); r++) {
-    if (!inRange(dateAt(pass, `A${r}`))) continue;
-    add('jewels', get(pass, `C${r}`)?.v);
-    add('charTickets', get(pass, `D${r}`)?.v);
-    add('supportTickets', get(pass, `E${r}`)?.v);
-    add('shards', get(pass, `F${r}`)?.v);
-  }
-  const shop = book.get('월초 상점')!;
-  for (let r = 2; r <= lastRow(shop); r++) {
-    if (!inRange(dateAt(shop, `A${r}`))) continue;
-    add('charTickets', get(shop, `C${r}`)?.v);
-    add('supportTickets', get(shop, `D${r}`)?.v);
-    add('shards', get(shop, `E${r}`)?.v);
-  }
-  const pkg = book.get('패키지(선택권,흑우팩)')!;
-  for (let r = 2; r <= lastRow(pkg); r++) {
-    if (str(c, 'F4') === '구매' && inRange(dateAt(pkg, `B${r}`)))
-      add('jewels', get(pkg, `D${r}`)?.v);
-    if (str(c, 'F5') === '구매' && inRange(dateAt(pkg, `G${r}`)))
-      add('jewels', get(pkg, `I${r}`)?.v);
-  }
+  };
+  const calc = book.get('계산기(평가x)')!;
+  const bought = (ref: string) => str(calc, ref) === '구매';
+
+  addRows('일일 미션', 2, 'A', [['C', 'jewels']]);
+  if (bought('F2')) addRows('데일리 쥬얼팩', 2, 'A', [['C', 'jewels']]);
+  addRows('서클 팀레 보상', 2, 'A', [['C', 'jewels']]);
+  addRows('서클 팀레 보상', 2, 'E', [['G', 'jewels']]);
+  for (const { sheet, cols } of DATED_SHEETS)
+    addRows(
+      sheet,
+      2,
+      'B',
+      cols.map((c) => [c, RES_OF[c]] as const),
+    );
+  addRows('트레이닝 패스', 5, 'A', [
+    ['C', 'jewels'],
+    ['D', 'charTickets'],
+    ['E', 'supportTickets'],
+    ['F', 'shards'],
+  ]);
+  addRows('월초 상점', 2, 'A', [
+    ['C', 'charTickets'],
+    ['D', 'supportTickets'],
+    ['E', 'shards'],
+  ]);
+  if (bought('F4')) addRows('패키지(선택권,흑우팩)', 2, 'B', [['D', 'jewels']]);
+  if (bought('F5')) addRows('패키지(선택권,흑우팩)', 2, 'G', [['I', 'jewels']]);
   return total;
 }
 

@@ -1,0 +1,99 @@
+.uma-btn {
+  /* 터치 눌림 영역(::before)의 기준. 따로 absolute를 주는 버튼(검색 지우기 등)은 그쪽이 이긴다 */
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--uma-control-h);
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--uma-radius-sm);
+  background: none;
+  font-size: var(--uma-text-sm);
+  font-weight: var(--uma-weight-strong);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background var(--uma-duration-fast) var(--uma-ease),
+    border-color var(--uma-duration-fast) var(--uma-ease),
+    color var(--uma-duration-fast) var(--uma-ease);
+}
+.uma-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+/* 처리 중인 버튼은 꺼진 버튼보다 또렷하게(글자 대비 유지, UI/UX #12) */
+.uma-btn[aria-busy='true']:disabled {
+  opacity: 0.8;
+  cursor: progress;
+}
+.uma-btn--sm {
+  min-height: calc(var(--uma-control-h) - 8px);
+  padding: 0 10px;
+  font-size: var(--uma-text-xs);
+}
+.uma-btn--icon {
+  width: var(--uma-control-h);
+  padding: 0;
+}
+.uma-btn--icon.uma-btn--sm {
+  width: calc(var(--uma-control-h) - 8px);
+}
+.uma-btn--block {
+  width: 100%;
+}
+.uma-btn--primary {
+  background: var(--uma-primary);
+  color: var(--uma-on-primary);
+}
+.uma-btn--primary:hover:not(:disabled) {
+  background: var(--uma-primary-hover);
+}
+.uma-btn--secondary {
+  background: var(--uma-surface);
+  border-color: var(--uma-line-strong);
+}
+.uma-btn--secondary:hover:not(:disabled) {
+  border-color: var(--uma-text);
+}
+.uma-btn--ghost {
+  color: var(--uma-text-muted);
+}
+.uma-btn--ghost:hover:not(:disabled) {
+  background: var(--uma-surface-hover);
+  color: var(--uma-text);
+}
+.uma-btn--danger {
+  background: var(--uma-danger);
+  color: var(--uma-on-danger);
+}
+.uma-btn__spinner {
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: uma-spin 0.7s linear infinite;
+}
+.uma-kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  min-width: 20px;
+  height: 20px;
+  border: 1px solid var(--uma-line);
+  border-bottom-width: 2px;
+  border-radius: var(--uma-radius-sm);
+  color: var(--uma-text-muted);
+  font-size: 11px;
+  font-weight: var(--uma-weight-strong);
+  line-height: 1;
+}
+@keyframes uma-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

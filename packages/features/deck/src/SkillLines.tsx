@@ -1,0 +1,139 @@
+/** 인자작 덱 탭의 목표 스킬 목록: 필수 상태, 못 얻는 스킬, 추가 후보 */
+import type { RequiredSkillStatus, RequiredState, TargetSkill } from '@uma/domain/deck';
+import type { IconName } from '@uma/schema';
+import { Badge, Button, Chip, HelpIcon, type BadgeTone } from '@uma/ui';
+import { skillName, supportLabel } from './labels.ts';
+import { m } from './messages.ts';
+import type { Design, DesignContext } from './model.ts';
+
+interface ListProps {
+  data: DesignContext['data'];
+  design: Design;
+  /** 카드 상세 열기 */
+  onPick: (cardId: string) => void;
+}
+type LineProps = Omit<ListProps, 'design'>;
+
+/** 이 스킬을 얻을 수 있는 카드 3장과 나머지 수 */
+function CardLinks({ data, onPick, cards }: LineProps & { cards: TargetSkill['cards'] }) {
+  return (
+    <span class="deck-chips">
+      {cards.slice(0, 3).map((c) => (
+        <Button key={c.cardId} size="sm" variant="ghost" onClick={() => onPick(c.cardId)}>
+          {supportLabel(data, c.cardId)}
+        </Button>
+      ))}
+      {cards.length > 3 && <span class="uma-muted">+{cards.length - 3}</span>}
+    </span>
+  );
+}
+
+const REQUIRED_TONE: Record<RequiredState, { tone: BadgeTone; icon: IconName }> = {
+  banned: { tone: 'danger', icon: 'error' },
+  mismatch: { tone: 'warn', icon: 'warning' },
+  unique: { tone: 'neutral', icon: 'info' },
+  upper: { tone: 'neutral', icon: 'info' },
+  deck: { tone: 'ok', icon: 'success' },
+  body: { tone: 'ok', icon: 'success' },
+  owned: { tone: 'neutral', icon: 'info' },
+  rental: { tone: 'neutral', icon: 'info' },
+  inherit: { tone: 'warn', icon: 'warning' },
+};
+
+function RequiredLine({ r, ...line }: LineProps & { r: RequiredSkillStatus }) {
+  const look = REQUIRED_TONE[r.state];
+  const help = m.required.help[r.state];
+  return (
+    <li class="deck-line">
+      <span class="uma-strong">{skillName(line.data, r.skillId)}</span>
+      <Badge tone={look.tone} icon={look.icon}>
+        {m.required.state[r.state]}
+      </Badge>
+      {help && <HelpIcon label={m.required.state[r.state]}>{help}</HelpIcon>}
+      <CardLinks {...line} cards={r.cards} />
+    </li>
+  );
+}
+
+/** 필수 스킬마다 상태(DECK-07) */
+export function RequiredSkills({ design, ...line }: ListProps) {
+  if (design.requiredStatus.length === 0) return null;
+  return (
+    <section class="deck-section" aria-labelledby="deck-required">
+      <h3 id="deck-required" class="deck-h">
+        {m.required.title}
+      </h3>
+      <ul class="deck-lines">
+        {design.requiredStatus.map((r) => (
+          <RequiredLine key={r.skillId} r={r} {...line} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function MissingLine({ t, ...line }: LineProps & { t: TargetSkill }) {
+  const inherit = t.status === 'inherit';
+  return (
+    <li class="deck-line">
+      <span class="uma-strong">{skillName(line.data, t.skillId)}</span>
+      {/* 대상은 모두 핵심이라 필수만 표시한다 */}
+      {t.must && <Badge tone="accent">{m.grades.required}</Badge>}
+      <Badge
+        tone={inherit ? 'warn' : 'neutral'}
+        icon={inherit ? 'warning' : 'info'}
+        title={m.statusHelp[t.status]}
+      >
+        {m.status[t.status]}
+      </Badge>
+      <CardLinks {...line} cards={t.cards} />
+    </li>
+  );
+}
+
+/** 못 얻는 목표 스킬. 필수 스킬은 '필수 스킬'에서 따로 보여 준다(DECK-07) */
+export function MissingSkills({ design, ...line }: ListProps) {
+  const missing = design.coverage.targets.filter(
+    (t) => t.status !== 'deck' && t.status !== 'body' && !t.must,
+  );
+  return (
+    <section class="deck-section" aria-labelledby="deck-missing">
+      <h3 id="deck-missing" class="deck-h">
+        {m.missing.title}
+      </h3>
+      {missing.length === 0 ? (
+        <p class="uma-muted">{m.missing.none}</p>
+      ) : (
+        <ul class="deck-lines">
+          {missing.map((t) => (
+            <MissingLine key={t.skillId} t={t} {...line} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** 덱 밖에서 목표 스킬을 더 주는 카드 */
+export function ExtraCards({ data, design, onPick }: ListProps) {
+  if (design.extra.length === 0) return <p class="uma-muted">{m.extra.none}</p>;
+  return (
+    <ul class="deck-lines">
+      {design.extra.map((x) => (
+        <li key={x.cardId} class="deck-line">
+          <Button size="sm" variant="ghost" onClick={() => onPick(x.cardId)}>
+            {supportLabel(data, x.cardId)}
+          </Button>
+          {!x.owned && <Badge>{m.slot.unowned}</Badge>}
+          <span class="deck-chips">
+            {x.gains.slice(0, 5).map((g) => (
+              <Chip key={g.skillId} factor="white" icon={g.must ? 'star' : undefined}>
+                {skillName(data, g.skillId)}
+              </Chip>
+            ))}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}

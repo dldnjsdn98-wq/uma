@@ -1,0 +1,119 @@
+/** 페이지가 쓰는 값 모으기: 데이터·저장 상태·보유·목표 → 화면 문맥과 Worker 요청 */
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import type { FactorCatalog } from '@uma/domain/factors';
+import { evaluateTree, type EvaluateContext } from '@uma/domain/lineage';
+import { toIndividualSource } from '@uma/domain/lineage-search';
+import { todayKst } from '@uma/runtime';
+import type { GoalProfile } from '@uma/schema/goal';
+import { listedCards, ownership } from '@uma/feature-collection/selectors';
+import { factorIndividuals } from '@uma/feature-factors/selectors';
+import { includeUnreleased } from '@uma/feature-shell/selectors';
+import type { PlannerRequest } from '@uma/workers/planner';
+import { plannerState } from './actions.ts';
+import type { PlannerCtx } from './context.ts';
+import { loadFactorCatalog, type PlannerData } from './data.ts';
+import { buildRequest, resolveInputs } from './model.ts';
+import { preview, workerInput } from './search.ts';
+
+function useFactorCatalog(enabled: boolean) {
+  const [cat, setCat] = useState<FactorCatalog | null>(null);
+  useEffect(() => {
+    if (!enabled || cat) return;
+    let alive = true;
+    loadFactorCatalog().then(
+      (c) => alive && setCat(c),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [enabled]);
+  return cat;
+}
+
+/** 화면 조각들이 함께 쓰는 문맥. 데이터를 읽기 전에는 null */
+export function usePlannerCtx(
+  data: PlannerData | undefined,
+  profile: GoalProfile | null,
+): PlannerCtx | null {
+  const state = plannerState.value.value;
+  const owned = ownership.all();
+  const includeUpcoming = includeUnreleased.value;
+  const today = todayKst.value;
+  const list = factorIndividuals.list.value;
+  const fcat = useFactorCatalog(state.settings.useIndividuals && list.length > 0);
+  const shown = preview.value;
+
+  const cards = useMemo(
+    () => (data ? listedCards(data.catalog, { includeUpcoming, today }) : []),
+    [data, includeUpcoming, today],
+  );
+  const individuals = useMemo(
+    () => list.flatMap((i) => toIndividualSource(i, fcat) ?? []),
+    [list, fcat],
+  );
+
+  return useMemo<PlannerCtx | null>(() => {
+    if (!data) return null;
+    const card = (id: string) => data.catalog.card(id);
+    const visible = new Set(cards.map((c) => c.id));
+    const hasCard = (id: string) => visible.has(id);
+    const isOwned = (id: string) => owned.cards.has(id);
+    const inputs = resolveInputs(state, {
+      profile,
+      card,
+      inherited: data.inherited,
+      hasCard,
+      skillName: data.skillName,
+      factorEligible: data.factorEligible,
+    });
+    // 트리 #0이 비어 있으면 목표(또는 설정)의 주자를 넣는다(저장 초안 기준, 탐색 서명도 이것으로)
+    const withRunner =
+      inputs.runner && !state.draft[0]?.cardId
+        ? state.draft.map((n) => (n.index === 0 ? { ...n, cardId: inputs.runner!.id } : n))
+        : state.draft;
+    const draft = shown ?? withRunner;
+    const indMap = new Map(individuals.map((x) => [x.id, x]));
+    const evalCtx: EvaluateContext = {
+      card,
+      isOwned,
+      race: inputs.race,
+      individuals: (id) => indMap.get(id),
+      base: state.base
+        ? { ...state.base, cardAt: (i) => state.draft.find((n) => n.index === i)?.cardId }
+        : null,
+      required: inputs.required,
+    };
+    return {
+      data,
+      state,
+      inputs,
+      cards,
+      card,
+      isOwned,
+      individuals,
+      individual: (id) => indMap.get(id),
+      affinity: data.affinity,
+      evalCtx,
+      evaluation: evaluateTree(draft, evalCtx),
+      draft,
+      editDraft: withRunner,
+      previewing: !!shown,
+      worker: workerInput(cards, data.version),
+    };
+  }, [data, state, profile, owned.cards, cards, individuals, shown]);
+}
+
+/** Worker 요청. 미리 보기와 무관하게 저장 초안 기준이다(탐색 중 서명이 바뀌지 않게) */
+export function usePlannerRequest(ctx: PlannerCtx | null): PlannerRequest | null {
+  return useMemo(() => {
+    if (!ctx) return null;
+    const ownedIds = ctx.cards.filter((c) => ctx.isOwned(c.id)).map((c) => c.id);
+    return buildRequest(
+      ctx.inputs,
+      { ...ctx.state, draft: ctx.editDraft },
+      ownedIds,
+      ctx.individuals,
+    );
+  }, [ctx?.inputs, ctx?.editDraft, ctx?.state, ctx?.individuals, ctx?.cards]);
+}

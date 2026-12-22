@@ -1,6 +1,7 @@
 import { useSignal } from '@preact/signals';
 import type { Competition } from '@uma/schema/data';
-import { Badge, Collapsible, Field, HelpIcon, Input, Segmented, Select, Switch } from '@uma/ui';
+import { Badge, Collapsible, Field, HelpIcon, Segmented, Select, Switch } from '@uma/ui';
+import { CustomRaceForm } from './CustomRaceForm.tsx';
 import { m } from './messages.ts';
 import { competitionStart, isEnded, sortedCompetitions, type ActiveRace } from './model.ts';
 import { customRaceSchema, type CustomRace, type SkillPrefs } from './store.ts';
@@ -16,7 +17,7 @@ export interface RacePanelProps {
 const AUTO = '';
 
 /** 대회 요약 한 줄: "한신 잔디 2200m, 우회전, 여름" */
-export function raceSummary(race: ActiveRace): string {
+function raceSummary(race: ActiveRace): string {
   const c = race.context;
   const parts = [
     race.competition
@@ -29,61 +30,6 @@ export function raceSummary(race: ActiveRace): string {
     c.condition ? m.conditions[c.condition] : null,
   ];
   return parts.filter(Boolean).join(', ');
-}
-
-function NumberField({
-  label,
-  value,
-  min,
-  max,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  options?: Record<number, string>;
-  onChange: (v: number) => void;
-}) {
-  if (options) {
-    const opts = [
-      ...(min === 0 ? [{ value: '0', label: m.race.unknown }] : []),
-      ...Object.entries(options)
-        .filter(([k]) => Number(k) <= max)
-        .map(([k, v]) => ({ value: k, label: v })),
-    ];
-    return (
-      <Field label={label}>
-        {(id) => (
-          <Select
-            id={id}
-            value={String(value)}
-            options={opts}
-            onChange={(v) => onChange(Number(v))}
-          />
-        )}
-      </Field>
-    );
-  }
-  return (
-    <Field label={label}>
-      {(id) => (
-        <Input
-          id={id}
-          type="number"
-          inputMode="numeric"
-          min={min}
-          max={max}
-          value={String(value)}
-          onChange={(v) => {
-            const n = Math.round(Number(v));
-            if (Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n)));
-          }}
-        />
-      )}
-    </Field>
-  );
 }
 
 /** 대회 요약 줄의 배지(예상·종료·금지) */
@@ -111,11 +57,8 @@ function RaceBadges({ race, today }: { race: ActiveRace; today: string }) {
   );
 }
 
-/**
- * 현재 목표(T06)가 있으면 목표의 대회·각질로 판정한다. 목표 이름·각질과 바꾸기는 상단 목표 칩에 있으므로
- * 여기는 판정에 쓰는 코스 조건과 금지 배지만 보인다(UIUX #15: 중복 줄 정리).
- */
-function GoalRace({ race, today }: { race: ActiveRace; today: string }) {
+/** 판정에 쓰는 코스 조건과 배지 한 줄 */
+function RaceSummary({ race, today }: { race: ActiveRace; today: string }) {
   return (
     <div class="skills-row" data-testid="race-summary">
       <span>{raceSummary(race)}</span>
@@ -126,7 +69,9 @@ function GoalRace({ race, today }: { race: ActiveRace; today: string }) {
 
 export function RacePanel({ prefs, competitions, race, today, onChange }: RacePanelProps) {
   const bannedDraft = useSignal<string | null>(null);
-  if (race.goal) return <GoalRace race={race} today={today} />;
+  // 현재 목표(T06)가 있으면 목표의 대회·각질로 판정한다. 목표 이름·각질과 바꾸기는 상단 목표 칩에
+  // 있으므로 요약 줄만 보인다(UIUX #15: 중복 줄 정리)
+  if (race.goal) return <RaceSummary race={race} today={today} />;
   const comp = race.competition;
   const options = [
     { value: AUTO, label: m.race.auto(comp && !prefs.raceId ? comp.name : '') },
@@ -165,10 +110,7 @@ export function RacePanel({ prefs, competitions, race, today, onChange }: RacePa
           }))}
         />
       </div>
-      <div class="skills-row" data-testid="race-summary">
-        <span>{raceSummary(race)}</span>
-        <RaceBadges race={race} today={today} />
-      </div>
+      <RaceSummary race={race} today={today} />
       <Collapsible title={m.race.custom} defaultOpen={prefs.useCustom}>
         <div class="skills-stack">
           <Switch
@@ -176,84 +118,7 @@ export function RacePanel({ prefs, competitions, race, today, onChange }: RacePa
             onChange={(useCustom) => onChange({ useCustom })}
             label={m.race.useCustom}
           />
-          <div class="skills-custom">
-            <NumberField
-              label={m.race.ground}
-              value={prefs.custom.ground}
-              min={1}
-              max={2}
-              options={m.grounds}
-              onChange={(ground) => setCustom({ ground })}
-            />
-            <NumberField
-              label={m.race.distance}
-              value={prefs.custom.distance}
-              min={100}
-              max={4000}
-              onChange={(distance) => setCustom({ distance })}
-            />
-            <NumberField
-              label={m.race.track}
-              value={prefs.custom.trackId}
-              min={0}
-              max={99999}
-              onChange={(trackId) => setCustom({ trackId })}
-            />
-            <NumberField
-              label={m.race.turn}
-              value={prefs.custom.turn}
-              min={0}
-              max={3}
-              options={m.turns}
-              onChange={(turn) => setCustom({ turn })}
-            />
-            <NumberField
-              label={m.race.season}
-              value={prefs.custom.season}
-              min={0}
-              max={4}
-              options={m.seasons}
-              onChange={(season) => setCustom({ season })}
-            />
-            <NumberField
-              label={m.race.weather}
-              value={prefs.custom.weather}
-              min={0}
-              max={4}
-              options={m.weathers}
-              onChange={(weather) => setCustom({ weather })}
-            />
-            <NumberField
-              label={m.race.condition}
-              value={prefs.custom.condition}
-              min={0}
-              max={4}
-              options={m.conditions}
-              onChange={(condition) => setCustom({ condition })}
-            />
-            <div class="skills-custom__wide">
-              <Field label={m.race.bannedList}>
-                {(id) => (
-                  <textarea
-                    id={id}
-                    class="uma-input"
-                    rows={3}
-                    value={bannedDraft.value ?? prefs.custom.banned.join('\n')}
-                    onInput={(e) => (bannedDraft.value = (e.target as HTMLTextAreaElement).value)}
-                    onBlur={() => {
-                      if (bannedDraft.value === null) return;
-                      const banned = bannedDraft.value
-                        .split('\n')
-                        .map((s) => s.trim())
-                        .filter(Boolean);
-                      bannedDraft.value = null;
-                      setCustom({ banned });
-                    }}
-                  />
-                )}
-              </Field>
-            </div>
-          </div>
+          <CustomRaceForm custom={prefs.custom} bannedDraft={bannedDraft} onChange={setCustom} />
         </div>
       </Collapsible>
     </div>

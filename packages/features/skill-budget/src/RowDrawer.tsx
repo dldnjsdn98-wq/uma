@@ -2,7 +2,7 @@
  * 후보 한 줄 상세·수정(SPB-03): 분류·설명, 힌트 Lv, 총비용, 확인·필수·습득, 이름 고르기, 인식 원문.
  */
 import { useEffect, useState } from 'preact/hooks';
-import type { Candidate } from '@uma/domain/budget';
+import { MAX_POINTS, type Candidate } from '@uma/domain/budget';
 import {
   Badge,
   Button,
@@ -16,19 +16,12 @@ import {
   toast,
   type PickerOption,
 } from '@uma/ui';
-import { updateState } from './actions.ts';
 import { loadDescriptions, type BudgetData } from './data.ts';
 import { m } from './messages.ts';
 import { chooseSkill, removeRow, updateRow } from './model.ts';
+import { save } from './save.ts';
 import type { StoredRow } from './store.ts';
-import { CLASS_ICON, GRADE_TONE, skillClass } from './view.ts';
-
-/** 저장. 실패하면 알리고 false(그때는 성공 알림을 띄우지 않는다) */
-const save = (fn: Parameters<typeof updateState>[0]): Promise<boolean> =>
-  updateState(fn).then(
-    () => true,
-    () => (toast.error(m.saveFailed), false),
-  );
+import { CLASS_ICON, GRADE_TONE, parseCost, skillClass } from './view.ts';
 
 /** 스킬 설명(상세 파일은 처음 열 때만 불러온다. 실패하면 설명 없이 둔다) */
 function useDescription(skillId: string | null): string | null {
@@ -53,6 +46,109 @@ const HINT_OPTIONS = [
   ...[0, 1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `Lv${n}` })),
 ];
 
+type Patch = (p: Partial<StoredRow>) => void;
+
+function CostFields({
+  row,
+  expected,
+  patch,
+}: {
+  row: StoredRow;
+  /** 힌트로 계산한 비용(비웠을 때 쓰는 값) */
+  expected: number | null;
+  patch: Patch;
+}) {
+  return (
+    <div class="spb-grid">
+      <Field label={m.detail.hintLv}>
+        {(id) => (
+          <Select
+            id={id}
+            value={row.hintLv == null ? '' : String(row.hintLv)}
+            options={HINT_OPTIONS}
+            onChange={(v) => patch({ hintLv: v === '' ? null : Number(v) })}
+          />
+        )}
+      </Field>
+      <Field label={m.detail.cost} help={m.detail.costHelp}>
+        {(id) => (
+          <Input
+            id={id}
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={MAX_POINTS}
+            placeholder={expected == null ? '' : String(expected)}
+            value={row.cost == null ? '' : String(row.cost)}
+            onChange={(v) => patch({ cost: parseCost(v) })}
+          />
+        )}
+      </Field>
+    </div>
+  );
+}
+
+/** 힌트로 계산한 비용과 사진에서 읽은 비용 대조 */
+function CostCompare({ row, candidate }: { row: StoredRow; candidate: Candidate }) {
+  return (
+    <div class="spb-row uma-muted">
+      <span>{m.detail.expected(candidate.expectedCost)}</span>
+      {row.screenCost != null && <span>{m.detail.screen(row.screenCost)}</span>}
+      {row.screenCost != null && (
+        <Badge tone={candidate.costStatus === 'mismatch' ? 'warn' : 'neutral'}>
+          {m.cost[candidate.costStatus]}
+        </Badge>
+      )}
+    </div>
+  );
+}
+
+function RowFlags({ row, patch }: { row: StoredRow; patch: Patch }) {
+  return (
+    <div class="spb-row">
+      <Checkbox
+        checked={row.reviewed}
+        onChange={(reviewed) => patch({ reviewed })}
+        label={m.detail.reviewed}
+      />
+      <Checkbox
+        checked={row.required}
+        onChange={(required) => patch({ required })}
+        label={m.detail.required}
+      />
+      <Checkbox checked={row.owned} onChange={(owned) => patch({ owned })} label={m.detail.owned} />
+    </div>
+  );
+}
+
+/** 이름(스킬) 고르기. 같은 이름이 여럿이면 그 후보만 보인다 */
+function SkillChoice({
+  row,
+  data,
+  options,
+}: {
+  row: StoredRow;
+  data: BudgetData;
+  options: readonly PickerOption[];
+}) {
+  const ambiguous = row.options.length > 1;
+  return (
+    <Collapsible title={m.detail.choose} defaultOpen={!row.skillId}>
+      <Picker
+        label={m.detail.chooseLabel}
+        mode="inline"
+        limit={50}
+        value={row.skillId}
+        options={ambiguous ? options.filter((o) => row.options.includes(o.value)) : options}
+        onChange={(id) => {
+          const s = data.index.byId(id);
+          if (s) void save((st) => chooseSkill(st, row.key, s));
+        }}
+      />
+    </Collapsible>
+  );
+}
+
 export function RowDrawer({
   row,
   candidate,
@@ -67,8 +163,7 @@ export function RowDrawer({
   onClose: () => void;
 }) {
   const key = row?.key ?? '';
-  const patch = (p: Partial<StoredRow>) => void save((s) => updateRow(s, key, p));
-  const ambiguous = row && row.options.length > 1 ? row.options : null;
+  const patch: Patch = (p) => void save((s) => updateRow(s, key, p));
   const description = useDescription(row?.skillId ?? null);
   const skill = row?.skillId ? data.index.byId(row.skillId) : undefined;
   const cls = skillClass(skill, candidate);
@@ -113,85 +208,10 @@ export function RowDrawer({
             <span class="uma-strong">{m.detail.value(candidate?.value ?? null)}</span>
             <span class="uma-muted">{m.detail.ratio(candidate?.referenceRatio ?? null)}</span>
           </div>
-          <div class="spb-grid">
-            <Field label={m.detail.hintLv}>
-              {(id) => (
-                <Select
-                  id={id}
-                  value={row.hintLv == null ? '' : String(row.hintLv)}
-                  options={HINT_OPTIONS}
-                  onChange={(v) => patch({ hintLv: v === '' ? null : Number(v) })}
-                />
-              )}
-            </Field>
-            <Field label={m.detail.cost} help={m.detail.costHelp}>
-              {(id) => (
-                <Input
-                  id={id}
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={20000}
-                  placeholder={
-                    candidate?.expectedCost == null ? '' : String(candidate.expectedCost)
-                  }
-                  value={row.cost == null ? '' : String(row.cost)}
-                  onChange={(v) => {
-                    const n = Number(v);
-                    patch({
-                      cost:
-                        v.trim() === '' || !Number.isInteger(n)
-                          ? null
-                          : Math.min(20000, Math.max(0, n)),
-                    });
-                  }}
-                />
-              )}
-            </Field>
-          </div>
-          {candidate && (
-            <div class="spb-row uma-muted">
-              <span>{m.detail.expected(candidate.expectedCost)}</span>
-              {row.screenCost != null && <span>{m.detail.screen(row.screenCost)}</span>}
-              {row.screenCost != null && (
-                <Badge tone={candidate.costStatus === 'mismatch' ? 'warn' : 'neutral'}>
-                  {m.cost[candidate.costStatus]}
-                </Badge>
-              )}
-            </div>
-          )}
-          <div class="spb-row">
-            <Checkbox
-              checked={row.reviewed}
-              onChange={(reviewed) => patch({ reviewed })}
-              label={m.detail.reviewed}
-            />
-            <Checkbox
-              checked={row.required}
-              onChange={(required) => patch({ required })}
-              label={m.detail.required}
-            />
-            <Checkbox
-              checked={row.owned}
-              onChange={(owned) => patch({ owned })}
-              label={m.detail.owned}
-            />
-          </div>
-          <Collapsible title={m.detail.choose} defaultOpen={!row.skillId}>
-            <Picker
-              label={m.detail.chooseLabel}
-              mode="inline"
-              limit={50}
-              value={row.skillId}
-              options={
-                ambiguous ? skillOptions.filter((o) => ambiguous.includes(o.value)) : skillOptions
-              }
-              onChange={(id) => {
-                const s = data.index.byId(id);
-                if (s) void save((st) => chooseSkill(st, key, s));
-              }}
-            />
-          </Collapsible>
+          <CostFields row={row} expected={candidate?.expectedCost ?? null} patch={patch} />
+          {candidate && <CostCompare row={row} candidate={candidate} />}
+          <RowFlags row={row} patch={patch} />
+          <SkillChoice row={row} data={data} options={skillOptions} />
           {row.raw && (
             <Collapsible title={m.detail.raw}>
               <pre class="spb-raw">{row.raw}</pre>

@@ -1,33 +1,13 @@
-import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { AppFolderKind, Platform, UpdateChannel, UpdateStatus } from '@uma/platform';
-import { Button, HelpIcon, ProgressBar, Segmented, Tooltip, toast } from '@uma/ui';
+import { Button, ProgressBar, Segmented, Tooltip, toast } from '@uma/ui';
 import { appFolders, chooseFolder, loadFolders } from './folders-state.ts';
+import { Row } from './SettingsRow.tsx';
 
 /**
  * 설정 > 데스크톱(T17): 자동 업데이트·채널, 데이터·백업·로그 폴더.
  * 데스크톱 플랫폼에 `folders`·`updater`가 있을 때만 그린다.
  */
-
-function Row({
-  label,
-  help,
-  children,
-}: {
-  label: string;
-  help?: string;
-  children: ComponentChildren;
-}) {
-  return (
-    <div class="uma-shell-settings__row">
-      <span class="uma-shell-settings__label">
-        {label}
-        {help && <HelpIcon label={`${label} 도움말`}>{help}</HelpIcon>}
-      </span>
-      {children}
-    </div>
-  );
-}
 
 export function updateStatusText(s: UpdateStatus): string {
   switch (s.state) {

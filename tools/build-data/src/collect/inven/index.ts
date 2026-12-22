@@ -31,7 +31,7 @@ export type { JpFixStats, KrEventsSource, KrOwnerEvents, NormalizedInven } from 
 
 export const KR_EVENTS_DIR = path.join(SOURCES, 'training-events-kr');
 /** 앱 안에 그대로 보여 줄 출처 문구(총괄 지정, 2026-12-10) */
-export const ATTRIBUTION_TEXT = '이벤트 데이터: 인벤 우마무스메 DB';
+const ATTRIBUTION_TEXT = '이벤트 데이터: 인벤 우마무스메 DB';
 
 export interface CollectInvenOptions {
   refresh?: boolean;
@@ -42,7 +42,7 @@ export interface CollectInvenOptions {
 }
 
 /** 소유자 하나를 한 줄로 쓰는 직렬화(diff가 소유자 단위로 보이고 크기도 작다). 결정적 */
-export function stringifySource(src: KrEventsSource): string {
+function stringifySource(src: KrEventsSource): string {
   const { items, ...head } = src;
   const headJson = JSON.stringify(head, null, 2).replace(/\n}$/, '');
   return `${headJson},\n  "items": [\n${items.map((x) => `    ${JSON.stringify(x)}`).join(',\n')}\n  ]\n}\n`;

@@ -35,7 +35,7 @@ export async function runFullFlow(page: Page, env: FlowEnv): Promise<void> {
   const { go } = env;
   // 1) 보유 등록(JSON) → 보유 화면에 반영
   await go('/import/json');
-  await env.chooseFile(() => page.getByRole('button', { name: '파일 열기' }).click(), {
+  await env.chooseFile(() => page.getByRole('button', { name: 'JSON 가져오기' }).click(), {
     name: 'owned.json',
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(OWNED)),

@@ -1,11 +1,11 @@
 import { FACTOR_TONE, type FactorTone } from '@uma/schema/factors';
 import type { ClassifiedFactor, FactorStatus, GoalScore, ScorePart } from '@uma/domain/factors';
-import { APTITUDE_GROUPS, describeRowReason } from '@uma/domain/factors';
+import { describeRowReason } from '@uma/domain/factors';
 import { Badge, Chip, ProgressBar, type FactorColor } from '@uma/ui';
 import { m } from './messages.ts';
 
 /** 인자 색 → ui Chip 색(이 표 하나에서만 바꾼다) */
-export const CHIP_COLOR: Record<FactorTone, FactorColor> = {
+const CHIP_COLOR: Record<FactorTone, FactorColor> = {
   stat: 'blue',
   aptitude: 'red',
   unique: 'green',
@@ -80,5 +80,3 @@ export function ScoreBreakdown({ score, compact }: { score: GoalScore; compact?:
     </div>
   );
 }
-
-export const aptitudeNames = APTITUDE_GROUPS;

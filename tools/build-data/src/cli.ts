@@ -1,5 +1,6 @@
 import { snapshot } from './snapshot';
-import { STALE_ESTIMATE_DAYS, buildAll, diffAll, writeAll } from './build';
+import { STALE_ESTIMATE_DAYS, buildAll } from './build';
+import { diffAll, writeAll } from './output';
 
 const [cmd = 'build', ...rest] = process.argv.slice(2);
 const arg = (name: string): string | undefined => {

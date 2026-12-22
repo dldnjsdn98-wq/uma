@@ -1,0 +1,82 @@
+/** 미래시(T14): future/{income,banners,events,gacha-rules} */
+import * as S from '@uma/schema/data';
+import type { KrJpOffsetModel } from '@uma/schema/data';
+import { mapSheetBanners, type MapCandidate } from '../future/banner-map';
+import { KrNoticesFile } from '../future/kr-notices';
+import { parseBannerName } from '../future/sheet';
+import type { CatalogOutput } from '../steps/catalog';
+import { buildFuture, cardNames } from '../steps/future';
+import { optionalSource, type BuildContext } from './context';
+
+/** 시트 픽업 약칭을 맞춰 볼 도감 항목(카드 ★2 이상, 서포트 SSR) */
+function mapCandidates(cat: CatalogOutput): MapCandidate[] {
+  const krOf = (d: { krDate: string | null; krEstimated: string | null }) =>
+    d.krDate ?? d.krEstimated;
+  return [
+    ...cat.cards
+      .filter((c) => c.rarity >= 2)
+      .map((c) => ({
+        id: c.id,
+        kind: 'card' as const,
+        name: c.name ?? c.nameJa,
+        krDate: krOf(c.dates),
+      })),
+    ...cat.supports
+      .filter((c) => c.rarity === 3)
+      .map((c) => ({
+        id: c.id,
+        kind: 'support' as const,
+        name: c.name ?? c.nameJa,
+        type: c.type,
+        krDate: krOf(c.dates),
+      })),
+  ];
+}
+
+export function emitFuture(
+  { emit, warnings }: BuildContext,
+  cat: CatalogOutput,
+  model: KrJpOffsetModel,
+): void {
+  const futureSrc = (f: string) => optionalSource(`future/${f}`);
+  const sheetBanners = S.FutureBannersFile.parse(futureSrc('banners.json'));
+  const targetFix = futureSrc('banner-targets.json')?.items ?? [];
+  const mappedBanners = mapSheetBanners(
+    sheetBanners.items,
+    mapCandidates(cat),
+    targetFix,
+    parseBannerName,
+  );
+  const mr = mappedBanners.report;
+  if (mr.unmapped.length)
+    warnings.push(
+      `미래시 픽업 약칭 미매핑 ${mr.unmapped.length}건(sources/future/banner-targets.json에 보정): ${mr.unmapped
+        .map((u) => `${u.start} ${u.nickname}`)
+        .join(', ')}`,
+    );
+  const fut = buildFuture(
+    {
+      income: futureSrc('income.json'),
+      banners: {
+        ...sheetBanners,
+        meta: {
+          ...sheetBanners.meta,
+          notes: [
+            ...(sheetBanners.meta.notes ?? []),
+            `픽업 대상 매핑 ${mr.mapped}/${mr.total}(이름 ${mr.byReason.name}, 하나 남음 ${mr.byReason.only}, 보정 ${mr.byReason.manual}), 대상 아님 ${mr.excluded.length}, 미매핑 ${mr.unmapped.length}${mr.unmapped.length ? `: ${mr.unmapped.map((u) => `${u.start} ${u.nickname}`).join(', ')}` : ''}`,
+          ],
+        },
+        items: mappedBanners.banners,
+      },
+      gachaRules: futureSrc('gacha-rules.json'),
+      news: futureSrc('news-notices.json'),
+      kr: futureSrc('kr-notices.json') ? KrNoticesFile.parse(futureSrc('kr-notices.json')) : null,
+    },
+    model,
+    cardNames(cat.cards, cat.supports),
+  );
+  emit('future/income.json', S.FutureIncomeFile, fut.income);
+  emit('future/banners.json', S.FutureBannersFile, fut.banners, { pretty: true });
+  emit('future/events.json', S.FutureEventsFile, fut.events, { pretty: true });
+  emit('future/gacha-rules.json', S.GachaRulesFile, fut.gachaRules, { pretty: true });
+}

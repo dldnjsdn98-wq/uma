@@ -1,43 +1,29 @@
 import { useSignal } from '@preact/signals';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useMemo } from 'preact/hooks';
 import type { FeaturePageProps } from '@uma/schema';
-import type { SkillKind, SkillSort } from '@uma/domain/skills';
-import { intents, navigate, persisted, todayKst } from '@uma/runtime';
+import { intents, navigate, persisted, todayKst, useLoad } from '@uma/runtime';
 import {
-  Badge,
   Button,
-  Checkbox,
-  Chip,
-  ChipGroup,
   EmptyState,
   PageHeader,
-  SearchInput,
-  Select,
   Skeleton,
   Table,
   ThemeProvider,
   Tabs,
   toast,
-  type Column,
 } from '@uma/ui';
 import { activeGoalProfile, goalProfileStatus } from '@uma/feature-goal/selectors';
 import { loadSkillsData, type SkillsData } from './data.ts';
 import { FactorsTab } from './FactorsTab.tsx';
 import { m } from './messages.ts';
-import {
-  activeRace,
-  buildRows,
-  DEFAULT_FILTERS,
-  filterRows,
-  type RowFilters,
-  type SkillRow,
-} from './model.ts';
+import { activeRace, buildRows, DEFAULT_FILTERS, filterRows, type RowFilters } from './model.ts';
 import { RacePanel } from './RacePanel.tsx';
+import { skillColumns } from './SkillColumns.tsx';
 import { SkillDrawer } from './SkillDrawer.tsx';
+import { SkillFilters } from './SkillFilters.tsx';
 import { effectiveMarks, setBaseRequired, setBookmark } from './marks.ts';
 import { activeGoalMarks } from './selectors.ts';
 import { prefsStore, type SkillPrefs } from './store.ts';
-import { VerdictBadge } from './VerdictBadge.tsx';
 import './skills.css';
 
 const prefs = persisted(prefsStore);
@@ -45,68 +31,6 @@ const prefs = persisted(prefsStore);
 const filtersState = { value: DEFAULT_FILTERS };
 
 type TabId = 'skills' | 'factors';
-
-function useSkillsData() {
-  const [state, setState] = useState<{ data?: SkillsData; error?: unknown }>({});
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    loadSkillsData().then(
-      (data) => alive && setState({ data }),
-      (error: unknown) => alive && setState({ error }),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [attempt]);
-  return { ...state, retry: () => (setState({}), setAttempt((n) => n + 1)) };
-}
-
-/** 체크박스 칸: 행 클릭(상세 열기)으로 번지지 않게 한다 */
-function Mark({
-  checked,
-  label,
-  onChange,
-}: {
-  checked: boolean;
-  label: string;
-  onChange: (v: boolean) => void;
-}) {
-  const stop = (e: Event) => e.stopPropagation();
-  // Enter·Space만 막는다(ESC는 상세 패널을 닫도록 통과시킨다)
-  const stopKey = (e: KeyboardEvent) => {
-    if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
-  };
-  return (
-    <span onClick={stop} onKeyDown={stopKey}>
-      <Checkbox
-        checked={checked}
-        onChange={onChange}
-        label={<span class="uma-visually-hidden">{label}</span>}
-      />
-    </span>
-  );
-}
-
-/** 북마크 별 토글: 눌림 상태 칩(강조색), 행 클릭(상세 열기)으로 번지지 않게 한다 */
-function StarToggle({
-  on,
-  label,
-  onChange,
-}: {
-  on: boolean;
-  label: string;
-  onChange: (v: boolean) => void;
-}) {
-  const stop = (e: Event) => e.stopPropagation();
-  return (
-    <span onClick={stop} onKeyDown={stop}>
-      <Chip selected={on} icon="star" title={label} onClick={() => onChange(!on)}>
-        <span class="uma-visually-hidden">{label}</span>
-      </Chip>
-    </span>
-  );
-}
 
 function SkillsTab({ data }: { data: SkillsData }) {
   const p = prefs.value.value;
@@ -165,62 +89,11 @@ function SkillsTab({ data }: { data: SkillsData }) {
       />
     );
   if (!race) return <EmptyState title={m.loadFailed} />;
+  const columns = skillColumns({
+    onBookmark: (id, on) => void toggleBookmark(id, on),
+    onRequired: (id, on) => void toggleRequired(id, on),
+  });
   const selectedRow = selected.value ? (rows.find((r) => r.id === selected.value) ?? null) : null;
-
-  const columns: Column<SkillRow>[] = [
-    {
-      key: 'bookmark',
-      header: m.col.bookmark,
-      width: '4.5rem',
-      // 별 토글(UIUX #11): 체크박스 2열이 붙어 있던 것을 다른 모양의 큰 대상으로 나눈다
-      cell: (r) => (
-        <StarToggle
-          on={r.bookmarked}
-          label={m.bookmark(r.name)}
-          onChange={(on) => void toggleBookmark(r.id, on)}
-        />
-      ),
-    },
-    {
-      key: 'required',
-      header: m.col.required,
-      width: '3rem',
-      cell: (r) => (
-        <Mark
-          checked={r.required}
-          label={m.required(r.name)}
-          onChange={(on) => void toggleRequired(r.id, on)}
-        />
-      ),
-    },
-    {
-      key: 'name',
-      header: m.col.name,
-      cell: (r) => (
-        <span class="skills-name">
-          {r.name}
-          {r.entry.harm === 'debuff' && <Badge tone="warn">{m.badge.debuff}</Badge>}
-          {r.entry.eventOnly && <Badge>{m.badge.eventOnly}</Badge>}
-          {r.guide && <Badge tone="accent">{m.badge.guide}</Badge>}
-          {!r.localized && <Badge>{m.badge.unlocalized}</Badge>}
-        </span>
-      ),
-    },
-    { key: 'kind', header: m.col.kind, width: '5rem', cell: (r) => m.kinds[r.kind] },
-    {
-      key: 'fit',
-      header: m.col.fit,
-      width: '7rem',
-      cell: (r) => <VerdictBadge judgement={r.judgement} />,
-    },
-    {
-      key: 'cost',
-      header: m.col.cost,
-      numeric: true,
-      width: '4rem',
-      cell: (r) => (r.cost != null ? r.cost.toLocaleString('ko-KR') : m.none),
-    },
-  ];
 
   return (
     <div class="skills-stack">
@@ -231,63 +104,12 @@ function SkillsTab({ data }: { data: SkillsData }) {
         today={today}
         onChange={update}
       />
-      <div class="skills-row">
-        <div class="skills-grow">
-          <SearchInput
-            label={m.filter.search}
-            placeholder={m.filter.placeholder}
-            value={f.query}
-            onChange={(query) => setFilters({ query })}
-          />
-        </div>
-        <div class="skills-select">
-          <Select<SkillKind | 'all'>
-            label={m.filter.kind}
-            value={f.kind}
-            onChange={(kind) => setFilters({ kind })}
-            options={(['all', 'normal', 'rare', 'unique', 'evolution', 'inherited'] as const).map(
-              (k) => ({ value: k, label: m.kinds[k] }),
-            )}
-          />
-        </div>
-        <div class="skills-select">
-          <Select<SkillSort>
-            label={m.filter.sort}
-            value={f.sort}
-            onChange={(sort) => setFilters({ sort })}
-            options={(['recommended', 'name', 'rarity', 'cost'] as const).map((k) => ({
-              value: k,
-              label: m.sorts[k],
-            }))}
-          />
-        </div>
-      </div>
-      <div class="skills-row skills-row--spread">
-        <ChipGroup label={m.filter.group}>
-          <Chip
-            selected={f.suitableOnly}
-            onClick={() => setFilters({ suitableOnly: !f.suitableOnly })}
-          >
-            {m.filter.suitable}
-          </Chip>
-          <Chip
-            selected={f.savedOnly}
-            onClick={() => setFilters({ savedOnly: !f.savedOnly })}
-            count={marks.bookmarks.length + marks.required.length}
-          >
-            {m.filter.saved}
-          </Chip>
-          <Chip
-            selected={f.includeUnlocalized}
-            onClick={() => setFilters({ includeUnlocalized: !f.includeUnlocalized })}
-          >
-            {m.filter.unlocalized}
-          </Chip>
-        </ChipGroup>
-        <span data-testid="skill-count" aria-live="polite">
-          {m.filter.count(visible.length)}
-        </span>
-      </div>
+      <SkillFilters
+        filters={f}
+        savedCount={marks.bookmarks.length + marks.required.length}
+        visibleCount={visible.length}
+        onChange={setFilters}
+      />
       <ThemeProvider density="compact">
         <Table
           caption={m.title}
@@ -321,7 +143,7 @@ function SkillsTab({ data }: { data: SkillsData }) {
 
 export default function SkillsPage({ subpath }: FeaturePageProps) {
   const tab: TabId = subpath === 'factors' ? 'factors' : 'skills';
-  const { data, error, retry } = useSkillsData();
+  const { data, error, retry } = useLoad(loadSkillsData);
   return (
     <>
       <PageHeader title={m.title} />

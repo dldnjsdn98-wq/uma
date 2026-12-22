@@ -28,7 +28,7 @@
 
 | 공개 이름 | 설명 | 소유 | 상태 |
 |---|---|---|---|
-| `FeatureModule`, `defineFeature`, `FeaturePageProps`, `FeatureNav`(`{ group?, hidden?, parent? }`), `NavGroup`·`NAV_GROUPS`·`NAV_GROUP_LABELS`, `Command`·`CommandSource`, `Capability`·`CAPABILITIES`, `IconName`·`ICON_NAMES` | 기능 등록 계약(02 문서 3.2, 05 문서 3장). 필드: id·title·icon·order·route·nav·requires·preview·Page·HeaderWidget·commands·storage·backup·intents·setup | T00 | 구현 |
+| `FeatureModule`, `defineFeature`, `FeaturePageProps`, `FeatureNav`(`{ group?, hidden?, parent? }`), `NavGroup`·`NAV_GROUPS`·`NAV_GROUP_LABELS`, `Command`·`CommandSource`, `Capability`·`CAPABILITIES`, `IconName`·`ICON_NAMES`(UI/UX #19로 `compare`·`factor`·`screen`·`gauge`·`wallet` 추가, 계약 추가) | 기능 등록 계약(02 문서 3.2, 05 문서 3장). 필드: id·title·icon·order·route·nav·requires·preview·Page·HeaderWidget·commands·storage·backup·intents·setup | T00 | 구현 |
 | `IntentMap`, `IntentName`, `IntentPayload<K>`, `IntentResult<K>`, `LimitBreak`, `MediaId`, `RoutePath` | 모든 intent의 이름 → 입력·출력 타입 표(4장) | 총괄 | 구현 |
 | `StoreDefinition`(`SingleStoreDefinition`·`KeyedStoreDefinition`), `Migration`, `BackupSlice`(`export`·`import`·선택 `validate`), `BackupPayload`, `BackupMedia` | 저장·백업 계약(구현은 `@uma/storage`) | T00 | 구현 |
 | `@uma/schema/data`: (T05) `SkillEffect.target: number \| null` — 효과 대상 원본 코드, null·1 = 자신, 그 밖 = 다른 주자(감소·흥분은 상대, 증가는 아군) | 스킬 효과 대상 | T05 | 구현 |
@@ -92,6 +92,7 @@
 | `persisted(def)` | `=> { value, loaded, set, update, reload }` | single store 시그널(같은 정의면 같은 객체). selectors.ts에서 공개 | 구현 |
 | `keyedStore(def)` | `=> KeyedStore<T>` | keyed store 핸들 | 구현 |
 | `lazyPage(loader)` | `=> ComponentType` | 화면 지연 로딩 | 구현 |
+| `useLoad(load)` | `(() => Promise<T>) => { data?, error?, retry }`(`LoadState<T>`) | 화면이 열릴 때 데이터를 한 번 읽는 훅. `retry()`는 값과 오류를 비우고 다시 읽는다. 닫힌 뒤나 다시 시도한 뒤에 온 이전 결과는 버린다. 캐시는 `load`가 맡는다 | 구현 |
 | `todayKst`, `startTodayClock()` | `ReadonlySignal<string>` | KST 오늘, 자정 갱신. 화면이 다시 보이거나 창이 포커스를 얻으면 다시 읽는다(절전·앱 복귀) | 구현 |
 | `usePlatform()`, `getPlatform()`, `getStorage()`, `initRuntime()`, `onRuntimeReady()` | | 실행 환경 | 구현 |
 | `ASSET_BASE`(`'assets'`), `DATA_BASE`(`'data'`) | 상수 | T01 산출물을 앱이 내보내는 상대 경로(`tools/vite-static`). `assetUrl(kind, id, size, ASSET_BASE)`, `fetchFromBaseUrl(DATA_BASE)` | 구현 |
@@ -141,6 +142,7 @@
 - 동작: `Button`, `IconButton`, `Input`, `SearchInput`, `Select`, `Checkbox`, `Switch`, `Field`, `Segmented`, `Tabs`, `Chip`·`ChipGroup`, `Badge`, `Kbd`, `Tooltip`, `HelpIcon`(ⓘ), `Popover`, `Picker`, `Pagination`·`pageItems`, `Collapsible`
 - 층: `Dialog`(확인·선택기), `StepDialog`(단계형 대화상자: `steps`·`onClose('done'|'skip')`·`labels`, 첫 실행 둘러보기 — T00 APP-05), `Drawer`(상세 패널, `docked`: 넓은 화면에서 본문 옆 패널로 본문 폭을 줄임 — T02), `CommandPalette`·`filterCommands`, `toast`·`createToaster`·`Toaster`
 - 알림 줄: `Notice`(`tone` neutral·ok·warn·danger, 문장형 안내·경고. 짧은 상태 낱말은 `Badge`, UI/UX #18)
+- 레일선 목록 행 클래스(T03 요청, UI/UX #17): `ul.uma-rows > li.uma-row`(보기 전용), `li > (a|button).uma-row.uma-row--action`(행 전체 누름, 44px 이상), 안쪽 `uma-row__main`·`uma-row__desc`(폰에서 다음 줄)·`uma-row__meta`·`uma-row__go`. `LinkList`·`LinkRow`가 이 클래스를 쓴다
 - 이미지 격자 클래스 `uma-image-grid`(칸 최소 폭 `--uma-grid-col`, 카드는 칸 왼쪽, UI/UX #30)
 - 표시: `Panel`, `PageHeader`, `LinkList`·`LinkRow`(다른 화면으로 가는 레일선 행: `href`·`icon`·`meta`, T00 UI/UX #03), `Table`(정렬·선택 행·밀도), `ImageCard`·`LimitBreakMarks`, `Stat`·`StatRow`, `Skeleton`, `ProgressBar`(`tone`·`markers` 기준선), `EmptyState`, `Icon`(Lucide), `Chart`·`niceTicks`
 - 대표 요소: `CourseRail`(코스 레일: `step`·`lineWidth`·`lineColor`·`tickHeight`·`minLabelSpacing`, `slopes`(오르막·내리막 얇은 띠)·`RailSegment.short`(좁은 칸 짧은 글자), 깃발 글자는 겹치면 강조 표지 먼저 두고 나머지는 숨김(`visibleMarkerLabels`), UI/UX #06·#16), `PedigreeLines`(혈통서 괄호선: `draw`·`gap`·`lineWidth`·`lineColor`)
@@ -164,6 +166,7 @@
 | `@uma/workers/vision`: `frameAnalyzerClient(assetBase, signal?)`, `VisionApi.frame*`(`frameIngest`·`frameMatch`·`frameLimitBreaks`·`frameFactorCards`·`frameFactorNames`·`frameCrop`·`frameRelease`·`frameReset`), `FrameIngestArgs` | `@uma/capture` `FrameAnalyzerPort` 모양 | 실시간 인식(T04): ImageBitmap을 Worker로 이전, 판별·스크롤·LSH ORB·돌파·인자 카드는 Worker(OffscreenCanvas)에서. 프레임은 최근 3장만 | 구현(T04) |
 | `@uma/workers/ocr`: `ocrEngine(assetBase)`, `disposeOcr()` | `=> OcrEngine` | tesseract.js + 동봉 kor 데이터(`assets/ocr/`), 인스턴스 재사용 | 구현 |
 | `@uma/workers/ocr`: `setOcrProvider(provider: ((assetBase) => OcrEngine) \| null)`, `OcrProvider` | | 앱 주입(T19 결정): 앱 진입점이 넣은 공급자가 있으면 `ocrEngine()`이 그 엔진을 돌려준다(안드로이드 ML Kit). null이면 tesseract로 | 구현(T19) |
+| `@uma/workers/image-io`: `readRegion(bitmap, rect, width, height)`, `readPixel(bitmap, x, y)`, `createCanvas2d(width, height)`, `imagesFromClipboard(event)` | `=> { image: RgbaImage, canvas }` / `=> [r, g, b]` / `=> { canvas, ctx }` / `=> File[]` | 브라우저 이미지 읽기·자르기(캔버스, 메인·Worker)와 붙여넣기에서 이미지 파일 꺼내기. 가져오기·영수증·인자 화면 공용 | 구현 |
 | `ENGINE_LICENSES` | `{ name, license, path }[]` | 동봉 엔진 라이선스(설정 > 정보) | 구현 |
 | `@uma/workers/planner`: `plannerSearch(data, { dataVersion, request, mode: 'fast'\|'precise', budgetMs }, { onProgress, signal })`, `plannerBatch(data, args, opts)`, `plannerWorker()`, 타입 `PlannerRequest`·`PlannerData`·`PlannerProgress` | `=> SearchOutcome \| PreciseOutcome` | 가계도 탐색 Worker(T09, 앱 전체 하나). 카드·상성 데이터는 Worker마다 한 번만(`no-data`면 붙여 재전송). 정밀 탐색·재설계는 시간 조각으로 돌려 cancel을 받는다. 진행 메시지 = 중간 결과 | 구현(T09) |
 
@@ -270,6 +273,7 @@
 > - 각 기능은 `package.json`의 `exports["./selectors"]`(`src/selectors.ts`)로만 상태를 공개한다. 다른 기능은 `import { … } from '@uma/feature-<id>/selectors'`로만 읽는다.
 > - selectors는 읽기 전용 시그널(`computed`)·순수 함수만 내보내고 store 쓰기는 금지한다. 바꾸려면 intent를 보낸다.
 > - 위반은 `pnpm lint`가 잡는다(dependency-cruiser + ESLint).
+> - `@uma/feature-home`(T00, 구현)은 공개 selector·intent가 없다. goal·collection·deck·planner·factors·future의 selector를 읽기만 한다(목록은 패키지 README)
 > - 구현 예: `@uma/feature-shell/selectors`의 `appSettings`, `includeUnreleased`(T00, 구현)
 > - `@uma/feature-shell/selectors`의 한국 서버 일정 보정(DOM-08, T01 후속, 구현): `krCalibration`(`ReadonlySignal<KrCalibration \| null>`, 보정이 없으면 null), `krDates(dates)`(보정 반영 날짜. 출시 판정·예상일 표시에 넘긴다), `krBasis(dates)`(툴팁 근거). 보정값은 store `shell.krCalibration`(설정 백업에 포함). 쓰는 곳: collection `listedCards`·`listedSupports`·출시(추정) 배지, deck 후보, future `dateResolver`
 
