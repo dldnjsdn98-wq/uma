@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "fd721ccbb3981260ee27439e3dde49c3f5a39c5daf4117478c94337366bed1f5",
+  "contentHash": "2338ccc09261d97eebea996ab76b36e255ac9400d8a3aeed65df8be5ae99fbbd",
   "files": [
     {
       "path": "affinity.json",
@@ -22,8 +22,8 @@
     },
     {
       "path": "competitions.json",
-      "bytes": 33454,
-      "sha256": "17713a77c69de58079d21fda5383e33523ecd8c5356ea1511f692bed26158d59",
+      "bytes": 33461,
+      "sha256": "bcae3158521beffd30dd7f5d04808174190845797da3ea7e8859704243c8e0ec",
       "items": 44
     },
     {

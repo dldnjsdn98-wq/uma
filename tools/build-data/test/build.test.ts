@@ -100,7 +100,8 @@ describe('인벤 한국 목록 보충(DOM-08 확정/추정 구분)', () => {
       for (const id of ids)
         expect(all.get(id), id).toMatchObject({ krDate: day, krEstimated: null });
     const loh = items('competitions.json').find((c) => c.id === 'loh12')!;
-    expect(loh).toMatchObject({ status: 'confirmed', endKr: '2026-12-13' });
+    // 스케줄은 날짜만 알려 준다. 코스·날씨는 일본 회차 기준이라 대회 조건은 예상으로 남는다
+    expect(loh).toMatchObject({ status: 'estimated', endKr: '2026-12-13' });
     expect(loh.dates.krDate).toBe('2026-12-04');
   });
 });

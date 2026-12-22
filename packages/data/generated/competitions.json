@@ -1189,7 +1189,7 @@
       "id": "loh12",
       "kind": "loh",
       "name": "12월 리그 오브 히어로스",
-      "status": "confirmed",
+      "status": "estimated",
       "dates": {
         "krDate": "2026-12-04",
         "krEstimated": null,
@@ -1208,7 +1208,7 @@
       "banned": [],
       "banPolicy": null,
       "recommendedByStyle": {},
-      "note": "날짜는 공식 12월 스케줄 확인 · 코스는 일본 제12회 기준 · 날씨/마장 무작위 가정",
+      "note": "날짜는 공식 12월 스케줄 확인 · 코스는 일본 제12회 기준 예상 · 날씨/마장 무작위 가정",
       "guideNote": null,
       "source": "https://www.inven.co.kr/board/uma/5848/876",
       "guideUrl": null
