@@ -140,6 +140,10 @@ export function computeDesign(ctx: DesignContext): Design {
   };
 }
 
+/** 보유했지만 돌파를 입력하지 않은 SSR(계산은 0돌로 한다) */
+export const isUnsetLimitBreak = ({ ownership }: Pick<DesignContext, 'ownership'>, id: string) =>
+  ownership.hasSupport(id) && ownership.supportLB(id) === null;
+
 /** 덱 카드 id(빈칸 제외) */
 export const deckCardIds = (d: Pick<Design, 'slots'>) =>
   d.slots.flatMap((s) => (s ? [s.cardId] : []));
