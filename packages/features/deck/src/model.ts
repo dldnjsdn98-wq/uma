@@ -1,7 +1,7 @@
 /**
  * 화면용 계산(순수 함수): 데이터 + 목표 프로필 + 저장 상태 + 보유 → 추천 덱·확보 리포트·인자 비교.
  */
-import { todayKst, type CardView, type SupportView } from '@uma/data';
+import { todayKst, type CardView } from '@uma/data';
 import { STATUS_DISCOUNTS } from '@uma/domain/budget';
 import { isListed } from '@uma/domain/kr-release';
 import { krDates } from '@uma/feature-shell/selectors';
@@ -26,9 +26,10 @@ import {
 import type { GoalProfile, SkillGrade, SkillValuation } from '@uma/schema/goal';
 import type { DeckData } from './data.ts';
 
-/** 수완가 스킬 Pt 할인(%): domain/budget의 상태 할인 중 가장 큰 값 */
-export const SHREWD_DISCOUNT = Math.max(...STATUS_DISCOUNTS);
 import type { DeckState } from './store.ts';
+
+/** 수완가 스킬 Pt 할인(%): domain/budget의 상태 할인 중 가장 큰 값 */
+const SHREWD_DISCOUNT = Math.max(...STATUS_DISCOUNTS);
 
 export interface DesignContext {
   data: DeckData;
@@ -63,7 +64,7 @@ export function traineeId(state: DeckState): string | null {
 const union = (a: Iterable<string>, b: Iterable<string>) => new Set([...a, ...b]);
 
 /** 본육성(최종 주자 + 본육성 덱)에서 얻는 스킬 경로 */
-export function mainRoutes(ctx: Pick<DesignContext, 'data' | 'profile' | 'state'>) {
+function mainRoutes(ctx: Pick<DesignContext, 'data' | 'profile' | 'state'>) {
   const { catalog } = ctx.data;
   const supports = ctx.state.mainDeck.flatMap((id) =>
     id ? [catalog.support(id)!].filter(Boolean) : [],
@@ -346,6 +347,3 @@ export function comparePresets(ctx: DesignContext): PresetComparison[] {
     };
   });
 }
-
-/** 서포트 선택기 옵션 이름 */
-export const supportLabel = (s: SupportView) => s.display.label;
