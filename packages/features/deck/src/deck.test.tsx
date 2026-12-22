@@ -103,6 +103,14 @@ describe('계산(model)', () => {
     expect(fallback.coverage.targets.length).toBeGreaterThan(0);
   });
 
+  it('직접 고정한 카드는 고른 칸에 놓인다(D19)', () => {
+    const d = computeDesign(
+      ctxOf({ ...DEFAULT_DECK_STATE, locked: setSlot(DEFAULT_DECK_STATE.locked, 2, '30002') }),
+    );
+    expect(d.slots[2]?.cardId).toBe('30002');
+    expect(d.slots[0]?.cardId).toBe('30001');
+  });
+
   it('직접 고정한 카드는 들어가고, 덮어쓰기 필수는 확보한다', () => {
     const d = computeDesign(
       ctxOf({
@@ -284,45 +292,46 @@ describe('카드 상세(완료 기준 3)', () => {
 });
 
 describe('공략 편성 적용(DECK-05)', () => {
+  const preset = {
+    id: 'main-a',
+    label: '편성 A',
+    purpose: 'main',
+    cards: ['30001', '30003', '10001', '10002', '10003', '10004'],
+    rental: null,
+    targets: [],
+    note: null,
+    source: null,
+  };
+  const guide = {
+    key: 'cm/cm1',
+    eventId: 'cm1',
+    groups: [
+      {
+        id: 'leader',
+        pace: '2',
+        required: [],
+        recommended: [],
+        conditional: [],
+        priority: [],
+        stats: null,
+        staminaCut: null,
+        accelMin: null,
+        presets: [preset],
+      },
+    ],
+    runners: [],
+  } as unknown as GuideFile;
+  function PresetHarness() {
+    return (
+      <MainTab ctx={{ ...ctxOf(deckState.value.value), data: { ...data, guides: [guide] } }} />
+    );
+  }
+
   it('적용하면 6칸을 바꾸고, 토스트의 되돌리기로 이전 덱으로 돌아간다', async () => {
     const before = setSlot(DEFAULT_DECK_STATE.mainDeck, 0, '30002');
     await deckState.set({ ...DEFAULT_DECK_STATE, mainDeck: before });
-    const preset = {
-      id: 'main-a',
-      label: '편성 A',
-      purpose: 'main',
-      cards: ['30001', '30003', '10001', '10002', '10003', '10004'],
-      rental: null,
-      targets: [],
-      note: null,
-      source: null,
-    };
-    const guide = {
-      key: 'cm/cm1',
-      eventId: 'cm1',
-      groups: [
-        {
-          id: 'leader',
-          pace: '2',
-          required: [],
-          recommended: [],
-          conditional: [],
-          priority: [],
-          stats: null,
-          staminaCut: null,
-          accelMin: null,
-          presets: [preset],
-        },
-      ],
-      runners: [],
-    } as unknown as GuideFile;
     const spy = vi.spyOn(toast, 'success');
-    function Harness() {
-      return (
-        <MainTab ctx={{ ...ctxOf(deckState.value.value), data: { ...data, guides: [guide] } }} />
-      );
-    }
-    render(<Harness />);
+    render(<PresetHarness />);
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: '이 편성 적용' }));
       await new Promise((r) => setTimeout(r, 0));
@@ -335,5 +344,18 @@ describe('공략 편성 적용(DECK-05)', () => {
       await new Promise((r) => setTimeout(r, 0));
     });
     expect(deckState.value.value.mainDeck).toEqual(before);
+  });
+  it('저장에 실패하면 적용됨이라고 알리지 않는다(D19)', async () => {
+    await deckState.set({ ...DEFAULT_DECK_STATE });
+    vi.spyOn(deckState, 'update').mockRejectedValue(new Error('저장 공간 없음'));
+    const ok = vi.spyOn(toast, 'success');
+    const failed = vi.spyOn(toast, 'error');
+    render(<PresetHarness />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '이 편성 적용' }));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(failed).toHaveBeenCalledWith('저장하지 못했어요');
+    expect(ok).not.toHaveBeenCalled();
   });
 });
