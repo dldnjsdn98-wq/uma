@@ -13,6 +13,7 @@ import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.Image
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -25,6 +26,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.IntentCompat
 import kr.gongbang.uma.MainActivity
 import kr.gongbang.uma.R
+import kr.gongbang.uma.overlay.OutlineOverlay
 import kr.gongbang.uma.overlay.OverlayController
 
 /**
@@ -43,6 +45,10 @@ class ScreenCaptureService : Service() {
     @Volatile private var display: VirtualDisplay? = null
     @Volatile private var reader: ImageReader? = null
     private var frames: FrameProcessor? = null
+    /** 초당 장수 제한에 걸려 아직 보지 않은 가장 새 그림(캡처 스레드). 화면이 이 그림에서 멈추면 새 그림이 다시 오지 않는다 */
+    private var waiting: Image? = null
+    /** 공유 중인 앱이 화면에 보이는지(앱 하나만 공유, Android 14+). 가려지면 마지막 그림을 다시 보내지 않는다 */
+    private var contentVisible = true
     private var opts = CaptureOptions()
     private val screen = CaptureScreen(this)
     private var endReason = "stopped"
@@ -105,6 +111,15 @@ class ScreenCaptureService : Service() {
                     screen.contentSize = width to height
                     h.post { resize() }
                 }
+
+                override fun onCapturedContentVisibilityChanged(isVisible: Boolean) {
+                    contentVisible = isVisible
+                    // 다른 앱 위에 옛 화면 기준의 테두리가 남지 않게
+                    if (!isVisible) {
+                        CaptureSession.view = null
+                        Handler(mainLooper).post { OutlineOverlay.clear() }
+                    }
+                }
             },
             h,
         )
@@ -124,6 +139,7 @@ class ScreenCaptureService : Service() {
             h,
         )
         scheduleKeepAlive()
+        CaptureSession.passSimilar = { ms -> h.post { passSimilar(h, ms) } }
         // 캡처 중에는 버블을 띄워 둔다(발견 0건이어도). 허락 창에서 시스템이 버블을 떼어 냈으면 다시 만든다
         Handler(mainLooper).post { OverlayController.show(this) }
     }
@@ -134,7 +150,8 @@ class ScreenCaptureService : Service() {
     }
 
     private fun newReader(w: Int, h: Int): ImageReader =
-        ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2).also {
+        // 3장: 들고 있는 그림(waiting) + acquireLatestImage가 쓰는 2장
+        ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3).also {
             it.setOnImageAvailableListener({ r -> onImage(r) }, handler)
         }
 
@@ -148,6 +165,7 @@ class ScreenCaptureService : Service() {
         reader = r
         d.resize(w, h, resources.displayMetrics.densityDpi)
         d.surface = r.surface
+        dropWaiting()
         old?.close()
         frames?.reset()
     }
@@ -163,7 +181,27 @@ class ScreenCaptureService : Service() {
         } catch (e: IllegalStateException) {
             null
         } ?: return
+        dropWaiting()
+        val wait = frames?.waitMs(SystemClock.elapsedRealtime()) ?: 0
+        if (wait > 0) {
+            // 버리지 않고 들고 있다가 볼 때가 되면 본다. 그사이 더 새 그림이 오면 그것으로 바꾼다
+            waiting = image
+            handler?.postDelayed(lookAtWaiting, wait)
+            return
+        }
         image.use { frames?.offer(it) }
+    }
+
+    private val lookAtWaiting = Runnable {
+        val image = waiting ?: return@Runnable
+        waiting = null
+        image.use { frames?.offer(it) }
+    }
+
+    private fun dropWaiting() {
+        handler?.removeCallbacks(lookAtWaiting)
+        waiting?.close()
+        waiting = null
     }
 
     /** 화면이 멈추면 새 그림이 오지 않는다: keepAliveMs마다 마지막 프레임을 다시 올린다(다수결 표) */
@@ -174,13 +212,27 @@ class ScreenCaptureService : Service() {
                 override fun run() {
                     val f = frames ?: return
                     val now = SystemClock.elapsedRealtime()
-                    f.keepAlive(now)
+                    if (contentVisible) f.keepAlive(now)
                     logFlow(now)
                     h.postDelayed(this, opts.keepAliveMs / 2)
                 }
             },
             opts.keepAliveMs,
         )
+    }
+
+    /** JS 요청(FrameSource.passSimilar): ms 동안 비슷한 프레임도 초당 장수 제한 안에서 보낸다 */
+    private fun passSimilar(h: Handler, ms: Long) {
+        frames?.passSimilar(SystemClock.elapsedRealtime(), ms) ?: return
+        h.removeCallbacks(repeatLast)
+        h.post(repeatLast)
+    }
+
+    private val repeatLast = object : Runnable {
+        override fun run() {
+            val again = contentVisible && frames?.repeatLast(SystemClock.elapsedRealtime()) == true
+            if (again) handler?.postDelayed(this, REPEAT_MS)
+        }
     }
 
     private var lastFlowLog = 0L
@@ -260,6 +312,7 @@ class ScreenCaptureService : Service() {
 
     override fun onDestroy() {
         OverlayController.removeStateListener(refreshNotification)
+        CaptureSession.passSimilar = null
         val h = handler
         val t = thread
         handler = null
@@ -282,6 +335,7 @@ class ScreenCaptureService : Service() {
 
     private fun releaseCapture() {
         try {
+            waiting?.close()
             display?.release()
             reader?.close()
             projection?.stop()
@@ -291,12 +345,16 @@ class ScreenCaptureService : Service() {
         display = null
         reader = null
         projection = null
+        waiting = null
         frames = null
     }
 
     companion object {
         private const val TAG = "UmaCapture"
         private const val FLOW_LOG_MS = 30_000L
+
+        /** passSimilar 동안 마지막 그림을 다시 볼 간격(실제로 보내는 간격은 FrameGate의 초당 장수 제한이 정한다) */
+        private const val REPEAT_MS = 100L
         private const val CHANNEL_ID = "capture"
         private const val NOTIFICATION_ID = 0x7519
         const val ACTION_START = "kr.gongbang.uma.capture.START"

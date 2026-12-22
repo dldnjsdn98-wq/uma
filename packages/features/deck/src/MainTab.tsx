@@ -287,7 +287,7 @@ function Presets({ ctx, presets }: { ctx: DesignContext; presets: readonly Prese
   const name = (id: string) => skillName(ctx.data, id);
   const apply = async (p: PresetComparison) => {
     const before = [...deckState.value.value.mainDeck];
-    await save({ mainDeck: p.slots });
+    if (!(await save({ mainDeck: p.slots }))) return;
     toast.success(m.main.presetApplied(p.preset.label), {
       duration: 8000,
       action: {

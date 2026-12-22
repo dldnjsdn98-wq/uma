@@ -92,25 +92,20 @@ function MissingLine({ t, ...line }: LineProps & { t: TargetSkill }) {
 }
 
 /** 못 얻는 목표 스킬. 필수 스킬은 '필수 스킬'에서 따로 보여 준다(DECK-07) */
-export function MissingSkills({ design, ...line }: ListProps) {
-  const missing = design.coverage.targets.filter(
-    (t) => t.status !== 'deck' && t.status !== 'body' && !t.must,
-  );
+export const missingTargets = (design: Design) =>
+  design.coverage.targets.filter((t) => t.status !== 'deck' && t.status !== 'body' && !t.must);
+
+export function MissingSkills({
+  targets,
+  ...line
+}: LineProps & { targets: readonly TargetSkill[] }) {
+  if (targets.length === 0) return <p class="uma-muted">{m.missing.none}</p>;
   return (
-    <section class="deck-section" aria-labelledby="deck-missing">
-      <h3 id="deck-missing" class="deck-h">
-        {m.missing.title}
-      </h3>
-      {missing.length === 0 ? (
-        <p class="uma-muted">{m.missing.none}</p>
-      ) : (
-        <ul class="deck-lines">
-          {missing.map((t) => (
-            <MissingLine key={t.skillId} t={t} {...line} />
-          ))}
-        </ul>
-      )}
-    </section>
+    <ul class="deck-lines">
+      {targets.map((t) => (
+        <MissingLine key={t.skillId} t={t} {...line} />
+      ))}
+    </ul>
   );
 }
 

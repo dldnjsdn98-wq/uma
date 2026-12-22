@@ -77,6 +77,11 @@ export interface FrameSource {
   readonly label: string;
   frames(): AsyncIterable<Frame>;
   stop(): void;
+  /**
+   * 화면이 거의 안 바뀌어도 ms 동안은 프레임을 보내 달라는 요청(예: 목록이 멈춘 직후 바로 다시 읽을 때).
+   * 초당 장수 제한은 그대로고, 시간이 지나면 저절로 원래대로 돌아간다. 스스로 거르지 않는 소스에는 없다.
+   */
+  passSimilar?(ms: number): void;
   /** 소스가 스스로 끝나면(창 닫힘·영상 끝·공유 중지) 부른다. 돌려준 함수로 구독을 끊는다. */
   onEnded?(cb: (reason: 'stopped' | 'ended' | 'error') => void): () => void;
 }

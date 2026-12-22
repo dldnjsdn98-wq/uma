@@ -1,15 +1,19 @@
 package kr.gongbang.uma
 
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.OnBackPressedCallback
 import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.getcapacitor.BridgeActivity
+import com.getcapacitor.WebViewListener
 import kr.gongbang.uma.capture.CaptureSession
 import kr.gongbang.uma.capture.ScreenCapturePlugin
+import kr.gongbang.uma.capture.ScreenCaptureService
 import kr.gongbang.uma.device.DevicePlugin
 import kr.gongbang.uma.ocr.NativeOcrPlugin
 import kr.gongbang.uma.overlay.OverlayKeepAliveService
@@ -29,10 +33,28 @@ class MainActivity : BridgeActivity() {
         enableEdgeToEdge()
         // 게임 화면에 있는 동안(앱이 뒤에 있어도) 인식 파이프라인이 돌도록 WebView 렌더러 우선순위를 낮추지 않는다
         bridge?.webView?.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+        recoverFromRendererGone()
         keepPageVisibleWhileCapturing()
         OverlayKeepAliveService.install(this)
         fitWebViewToSafeArea()
         handleBackInApp()
+    }
+
+    /**
+     * 앱 화면의 렌더러가 죽으면(메모리 부족 등) 앱을 끝내지 않고 화면을 새로 만든다. 패널 WebView와 렌더러를 함께 쓸 수 있어
+     * 패널 쪽만 처리해서는 막지 못한다. 프레임을 읽던 페이지가 사라졌으므로 캡처도 끝낸다(받는 쪽 없이 화면 공유가 남지 않게).
+     */
+    private fun recoverFromRendererGone() {
+        val createdAt = SystemClock.elapsedRealtime()
+        bridge?.addWebViewListener(object : WebViewListener() {
+            override fun onRenderProcessGone(webView: WebView, detail: RenderProcessGoneDetail): Boolean {
+                // 뜨자마자 또 죽으면 다시 만들기를 되풀이하지 않고 시스템에 맡긴다(앱 종료)
+                if (!RendererRecovery.shouldRecreate(SystemClock.elapsedRealtime() - createdAt)) return false
+                ScreenCaptureService.stop(this@MainActivity)
+                window.decorView.post { recreate() }
+                return true
+            }
+        })
     }
 
     private var onCaptureRunning: ((Boolean) -> Unit)? = null

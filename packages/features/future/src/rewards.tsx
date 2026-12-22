@@ -45,6 +45,21 @@ export function RewardCell({ r }: { r: Pick<EventRow, 'freePulls' | 'reward' | '
   return r.freePulls > 0 ? <Badge tone="accent">{m.plan.free(r.freePulls)}</Badge> : null;
 }
 
+/**
+ * 폰 표의 이름 아래 줄(C6): 쥬얼을 뺀 재화를 0이 아닌 것만 한 줄로. 모두 0이면 '없음' 한 번.
+ * 넓은 화면에는 재화마다 열이 있어 숨긴다. 쓰는 표의 그 열은 `phone: 'hide'`로 둔다.
+ */
+export function PhoneResources({ value }: { value: Resources }) {
+  const rest = RESOURCE_KEYS.filter((k) => k !== 'jewels' && value[k] !== 0);
+  return (
+    <small class="future-phone-line">
+      {rest.length
+        ? rest.map((k) => `${m.resShort[k]} ${m.n(value[k])}`).join(', ')
+        : m.reward.noRest}
+    </small>
+  );
+}
+
 /** '예상' 배지. 툴팁은 예상일의 근거(기본 모델/사용자 보정) */
 export function EstimatedBadge({
   dates,
