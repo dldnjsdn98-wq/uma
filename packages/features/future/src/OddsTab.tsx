@@ -137,12 +137,8 @@ export function OddsTab({ data }: { data: FutureData }) {
 /** 가진 횟수를 두 픽업에 나눌 때의 확률 표(말 1장, 서포트 풀돌 5장 기준) */
 function SplitSection({ rules, pulls }: { rules: FutureData['gachaRules']; pulls: number }) {
   const splitPools = useSignal<[Pool, Pool]>(['support', 'support']);
-  const split = allocationTable(
-    { rule: rules.pools[splitPools.value[0]], copies: splitPools.value[0] === 'chara' ? 1 : 5 },
-    { rule: rules.pools[splitPools.value[1]], copies: splitPools.value[1] === 'chara' ? 1 : 5 },
-    pulls,
-    4,
-  );
+  const side = (pool: Pool) => ({ rule: rules.pools[pool], copies: pool === 'chara' ? 1 : 5 });
+  const split = allocationTable(side(splitPools.value[0]), side(splitPools.value[1]), pulls, 4);
 
   return (
     <>

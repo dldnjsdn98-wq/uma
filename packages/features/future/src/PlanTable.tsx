@@ -7,7 +7,8 @@ import { Badge, ImageCard, Table, ThemeProvider } from '@uma/ui';
 import { ownership } from '@uma/feature-collection/selectors';
 import { fmtDate, m } from './messages.ts';
 import { pickupNames } from './data.ts';
-import { bannerOdds, estimatedTip, pickupTitle, type FutureData, type PlanView } from './model.ts';
+import { EstimatedBadge } from './rewards.tsx';
+import { bannerOdds, pickupTitle, type FutureData, type PlanView } from './model.ts';
 
 type Projection = PlanView['projections'][number];
 
@@ -85,13 +86,10 @@ function PickupCell({
             <Badge>{m.plan.dDay(-p.daysUntil)}</Badge>
           )}
           {b.estimated && (
-            <Badge
-              tone="warn"
+            <EstimatedBadge
               icon="info"
-              title={estimatedTip(data.banners.items.find((x) => x.id === b.id)?.dates)}
-            >
-              {m.badge.estimated}
-            </Badge>
+              dates={data.banners.items.find((x) => x.id === b.id)?.dates}
+            />
           )}
           {b.freePulls > 0 && <Badge tone="accent">{m.plan.free(b.freePulls)}</Badge>}
           {plan.pull && (

@@ -25,7 +25,7 @@ const type = (el: HTMLElement, value: string) =>
   act(async () => void fireEvent.input(el, { target: { value } }));
 const dialog = () => screen.getAllByRole('dialog').at(-1)!;
 const open = async (subpath: string) => {
-  render(<FuturePage subpath={subpath} query={new URLSearchParams()} {...({} as object)} />);
+  render(<FuturePage subpath={subpath} query={new URLSearchParams()} />);
   await screen.findByRole('table', undefined, { timeout: 5000 });
 };
 

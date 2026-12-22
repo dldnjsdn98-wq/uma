@@ -3,7 +3,7 @@ import { useSignal } from '@preact/signals';
 import { createId } from '@uma/core';
 import { keyedStore } from '@uma/runtime';
 import type { Resources } from '@uma/schema/data';
-import type { IncomeEntry } from '@uma/domain/income';
+import { ZERO, type IncomeEntry } from '@uma/domain/income';
 import { Badge, Button, Drawer, EmptyState, Field, Input, toast } from '@uma/ui';
 import { m } from './messages.ts';
 import type { FutureData } from './model.ts';
@@ -108,7 +108,7 @@ export function EditIncomeDrawer({
 export function AddIncomeDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const name = useSignal('');
   const date = useSignal<string | null>(null);
-  const reward = useSignal<Resources>({ jewels: 0, charTickets: 0, supportTickets: 0, shards: 0 });
+  const reward = useSignal<Resources>(ZERO);
   const save = async () => {
     if (!name.value.trim() || !date.value) return;
     const id = createId('user-income-');

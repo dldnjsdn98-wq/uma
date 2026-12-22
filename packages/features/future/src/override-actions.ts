@@ -16,7 +16,7 @@ export function notifySaved(job: Promise<unknown>, msg: string, onDone?: () => v
 
 /**
  * 고치기 저장: 바꾼 필드(patch)가 없으면 남아 있던 기록을 지우고, 있으면 edit을 저장한다.
- * 옛 id로 저장된 고치기(픽업 id 변경 전, existing)가 있으면 새로 만들지 않고 그 기록을 고친다.
+ * edit에는 patch가 이미 들어 있어야 한다. 옛 id로 저장된 고치기(픽업 id 변경 전, existing)가 있으면 새로 만들지 않고 그 기록을 고친다.
  */
 export function saveEdit(
   existing: FutureOverride | undefined,

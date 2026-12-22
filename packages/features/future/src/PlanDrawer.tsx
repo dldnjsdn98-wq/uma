@@ -19,8 +19,8 @@ import {
 import { ownership } from '@uma/feature-collection/selectors';
 import { fmtDate, m } from './messages.ts';
 import { pickupNames } from './data.ts';
-import { ResourceBadges } from './rewards.tsx';
-import { estimatedTip, pickupTitle, type PlanView, type incomeBefore } from './model.ts';
+import { EstimatedBadge, ResourceBadges } from './rewards.tsx';
+import { pickupTitle, type PlanView, type incomeBefore } from './model.ts';
 import { futureOverridesStore, type FutureOverride } from './store.ts';
 import { FieldGrid, NumberField, POOL_ITEMS_WITH_BOTH } from './fields.tsx';
 import { BannerEditor } from './BannerForms.tsx';
@@ -54,13 +54,7 @@ export function PlanDrawer(props: {
       open
       onClose={props.onClose}
       title={pickupTitle(banner, pickupNames.value)}
-      titleExtra={
-        banner.estimated ? (
-          <Badge tone="warn" title={estimatedTip(props.dates)}>
-            {m.badge.estimated}
-          </Badge>
-        ) : undefined
-      }
+      titleExtra={banner.estimated ? <EstimatedBadge dates={props.dates} /> : undefined}
       footer={
         <Button variant="ghost" icon="trash" onClick={hide}>
           {m.actions.hide}

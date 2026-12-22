@@ -18,12 +18,12 @@ import { Badge, Button, Drawer, EmptyState, Table, ThemeProvider } from '@uma/ui
 import { CATEGORY_LABEL, GROUP_LABEL, fmtDate, m } from './messages.ts';
 import {
   dateResolver,
-  estimatedTip,
   incomeState,
   incomeWithOverrides,
   type FutureData,
   originalIncome,
 } from './model.ts';
+import { EstimatedBadge } from './rewards.tsx';
 import type { FutureOverride, FuturePlan } from './store.ts';
 import { DateField, FieldGrid } from './fields.tsx';
 import { AddIncomeDrawer, EditIncomeDrawer } from './IncomeForms.tsx';
@@ -81,8 +81,6 @@ export function IncomeTab({
     from.value && to.value && from.value <= to.value
       ? { from: addDays(from.value, -1), to: to.value }
       : null;
-  // '예상' 배지 툴팁(근거)용: 수입 항목 id → 원본 날짜
-  const itemDates = useMemo(() => new Map(data.income.items.map((i) => [i.id, i.dates])), [data]);
   const entries = useMemo(
     () =>
       range
@@ -97,7 +95,6 @@ export function IncomeTab({
   );
   const by = range ? incomeByCategory(entries, range.from, range.to) : null;
   const rows = by ? categoryRows(by) : [];
-  const detail = selected.value ? entries.filter((e) => e.category === selected.value) : [];
   const editing = useSignal<IncomeEntry | null>(null);
   return (
     <div class="future-stack">
@@ -161,49 +158,14 @@ export function IncomeTab({
           {m.income.addItem}
         </Button>
       </div>
-      <Drawer
-        open={selected.value !== null}
+      <IncomeDetailDrawer
+        data={data}
+        category={selected.value}
+        entries={entries}
+        base={base}
+        onEdit={(e) => (editing.value = e)}
         onClose={() => (selected.value = null)}
-        title={selected.value ? CATEGORY_LABEL[selected.value] : ''}
-      >
-        <Table
-          caption={m.income.detail}
-          rows={detail.map((e, i) => ({ ...e, key: `${e.sourceId}-${e.date}-${i}` }))}
-          rowKey={(e) => e.key}
-          onRowClick={(e) => (editing.value = e)}
-          columns={[
-            {
-              key: 'date',
-              header: m.income.date,
-              sortValue: (e) => e.date,
-              cell: (e) => fmtDate(e.date, base),
-            },
-            {
-              key: 'name',
-              header: m.income.itemName,
-              cell: (e) => (
-                <span class="future-cell">
-                  {e.name}
-                  {e.estimated && (
-                    <Badge tone="warn" title={estimatedTip(itemDates.get(e.sourceId))}>
-                      {m.badge.estimated}
-                    </Badge>
-                  )}
-                </span>
-              ),
-            },
-            {
-              key: 'reward',
-              header: m.income.total,
-              numeric: true,
-              cell: (e) =>
-                RESOURCE_KEYS.filter((k) => e.reward[k])
-                  .map((k) => `${m.resShort[k]} ${m.n(e.reward[k])}`)
-                  .join(', '),
-            },
-          ]}
-        />
-      </Drawer>
+      />
       <AddIncomeDrawer open={adding.value} onClose={() => (adding.value = false)} />
       {editing.value && (
         <EditIncomeDrawer
@@ -216,5 +178,67 @@ export function IncomeTab({
         />
       )}
     </div>
+  );
+}
+
+/** 고른 수입원의 항목 목록. 줄을 누르면 고치기를 연다 */
+function IncomeDetailDrawer({
+  data,
+  category,
+  entries,
+  base,
+  onEdit,
+  onClose,
+}: {
+  data: FutureData;
+  category: IncomeCategory | null;
+  entries: IncomeEntry[];
+  base: string;
+  onEdit: (e: IncomeEntry) => void;
+  onClose: () => void;
+}) {
+  // '예상' 배지 툴팁(근거)용: 수입 항목 id → 원본 날짜
+  const itemDates = useMemo(() => new Map(data.income.items.map((i) => [i.id, i.dates])), [data]);
+  const detail = category ? entries.filter((e) => e.category === category) : [];
+  return (
+    <Drawer
+      open={category !== null}
+      onClose={onClose}
+      title={category ? CATEGORY_LABEL[category] : ''}
+    >
+      <Table
+        caption={m.income.detail}
+        rows={detail.map((e, i) => ({ ...e, key: `${e.sourceId}-${e.date}-${i}` }))}
+        rowKey={(e) => e.key}
+        onRowClick={onEdit}
+        columns={[
+          {
+            key: 'date',
+            header: m.income.date,
+            sortValue: (e) => e.date,
+            cell: (e) => fmtDate(e.date, base),
+          },
+          {
+            key: 'name',
+            header: m.income.itemName,
+            cell: (e) => (
+              <span class="future-cell">
+                {e.name}
+                {e.estimated && <EstimatedBadge dates={itemDates.get(e.sourceId)} />}
+              </span>
+            ),
+          },
+          {
+            key: 'reward',
+            header: m.income.total,
+            numeric: true,
+            cell: (e) =>
+              RESOURCE_KEYS.filter((k) => e.reward[k])
+                .map((k) => `${m.resShort[k]} ${m.n(e.reward[k])}`)
+                .join(', '),
+          },
+        ]}
+      />
+    </Drawer>
   );
 }

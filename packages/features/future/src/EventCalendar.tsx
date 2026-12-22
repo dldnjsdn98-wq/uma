@@ -1,4 +1,4 @@
-import { addDays } from '@uma/domain/income';
+import { addDays, weekday } from '@uma/domain/income';
 import { Badge, IconButton, Panel } from '@uma/ui';
 import type { EventRow } from './event-rows.ts';
 import { EVENT_KIND_LABEL, m } from './messages.ts';
@@ -15,7 +15,7 @@ export function EventCalendar(props: {
 }) {
   const [y, mo] = props.month.split('-').map(Number) as [number, number];
   const first = `${props.month}-01`;
-  const startDow = new Date(`${first}T00:00:00Z`).getUTCDay();
+  const startDow = weekday(first);
   const daysIn = new Date(Date.UTC(y, mo, 0)).getUTCDate();
   const shift = (d: number) => {
     const t = new Date(Date.UTC(y, mo - 1 + d, 1));

@@ -1,10 +1,10 @@
 import { intents } from '@uma/runtime';
-import { Badge, Button, Drawer, toast } from '@uma/ui';
+import { Button, Drawer, toast } from '@uma/ui';
 import { loadCoursesIndex } from './data.ts';
 import type { EventRow } from './event-rows.ts';
 import { fmtDate, m } from './messages.ts';
-import { estimatedTip, goalTargetFor } from './model.ts';
-import { RewardCell } from './rewards.tsx';
+import { goalTargetFor } from './model.ts';
+import { EstimatedBadge, RewardCell } from './rewards.tsx';
 
 /** 일정 상세 드로어. 챔피언스 미팅·리그 오브 히어로스는 목표로 보낼 수 있다 */
 export function EventDrawer({
@@ -29,13 +29,7 @@ export function EventDrawer({
       open={!!sel}
       onClose={onClose}
       title={sel?.e.name ?? ''}
-      titleExtra={
-        sel?.estimated ? (
-          <Badge tone="warn" title={estimatedTip(sel.e.dates)}>
-            {m.badge.estimated}
-          </Badge>
-        ) : undefined
-      }
+      titleExtra={sel?.estimated ? <EstimatedBadge dates={sel.e.dates} /> : undefined}
       footer={
         sel &&
         canSetGoal &&

@@ -13,10 +13,10 @@ import {
   ThemeProvider,
 } from '@uma/ui';
 import { EVENT_KIND_LABEL, fmtDate, m } from './messages.ts';
-import { RewardCell } from './rewards.tsx';
+import { EstimatedBadge, RewardCell } from './rewards.tsx';
 import type { FutureOverride, FuturePlan } from './store.ts';
 import { loadPickupNames, pickupNames } from './data.ts';
-import { estimatedTip, type FutureData, type PlanView } from './model.ts';
+import { type FutureData, type PlanView } from './model.ts';
 import { eventRows, type EventRow } from './event-rows.ts';
 import { EventCalendar } from './EventCalendar.tsx';
 import { EventDrawer } from './EventDrawer.tsx';
@@ -142,11 +142,7 @@ function EventTable({
             cell: (r) => (
               <span class="future-cell">
                 {fmtDate(r.date, today)}
-                {r.estimated && (
-                  <Badge tone="warn" title={estimatedTip(r.e.dates)}>
-                    {m.badge.estimated}
-                  </Badge>
-                )}
+                {r.estimated && <EstimatedBadge dates={r.e.dates} />}
               </span>
             ),
           },

@@ -573,7 +573,8 @@ function rawSums(book: Map<string, Sheet>, from: string, to: string): Resources 
     cols: readonly (readonly [string, keyof Resources])[],
   ) => {
     const sheet = book.get(name)!;
-    for (let r = firstRow; r <= lastRow(sheet); r++) {
+    const last = lastRow(sheet);
+    for (let r = firstRow; r <= last; r++) {
       const d = dateAt(sheet, `${dateCol}${r}`);
       if (d === null || d <= from || d > to) continue;
       for (const [col, key] of cols) total[key] += numAt(sheet, `${col}${r}`);

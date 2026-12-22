@@ -102,8 +102,12 @@ function incomeEvents(income: FutureIncomeFile): FutureEvent[] {
  * 같은 일본 날짜(±3일)·같은 종류면 공지 항목에 수입원 id를 붙이고(넘겨받은 항목을 고친다) 수입원 쪽은 뺀다.
  * 결과는 한국 날짜순.
  */
-function mergeEvents(events: readonly FutureEvent[], fromIncome: FutureEvent[]): FutureEvent[] {
-  const merged = [...events];
+function mergeEvents(
+  news: readonly FutureEvent[],
+  krEvents: readonly FutureEvent[],
+  fromIncome: readonly FutureEvent[],
+): FutureEvent[] {
+  const merged = [...news, ...krEvents];
   for (const inc of fromIncome) {
     const jp = inc.dates.jpDate;
     const hit = jp
@@ -182,9 +186,9 @@ export function buildFuture(
       : { ...e, dates: { ...e.dates, krEstimated: estimate(e.dates.jpDate) } };
 
   const newsEvents = news ? noticesToEvents(news.items, { checkedAt, cards }).map(withKr) : [];
-  // 합치면서 공지 항목의 날짜를 시트 날짜로 고치므로, 픽업은 합친 뒤에 만든다
-  const merged = mergeEvents([...newsEvents, ...events], incomeEvents(income));
-  const extra = bannersFromNews(news?.items ?? [], newsEvents, banners.items, cards);
+  // 합치면서 날짜가 시트 날짜로 바뀔 수 있어 픽업은 합친 결과로 만든다
+  const merged = mergeEvents(newsEvents, events, incomeEvents(income));
+  const extra = bannersFromNews(news?.items ?? [], merged, banners.items, cards);
   return {
     income,
     banners: {
