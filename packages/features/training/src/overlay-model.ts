@@ -50,7 +50,7 @@ export interface OverlaySnapshot {
   /** 서포트 카드별 남은 이벤트 */
   remaining: { label: string; remaining: number; total: number; important: number }[];
   attribution: string | null;
-  /** 개발용 진단 한 줄(설정 '개발 중 기능'일 때만, 숫자·이름만). 없으면 생략 */
+  /** 개발용 진단 한 줄(설정 '인식 진단'일 때만, 숫자·이름만). 없으면 생략 */
   diag?: string | null;
   /** 덱 칸(TRN-09): 육성마·서포트·부모. 누르면 그 칸의 스킬(보기만, 체크는 앱 창에서). 빈 칸은 뺀다 */
   deck?: OverlayDeckSlot[];

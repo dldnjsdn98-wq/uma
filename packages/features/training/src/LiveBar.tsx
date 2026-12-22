@@ -23,7 +23,7 @@ export function LiveBar({ onVideo }: { onVideo: () => void }) {
   return (
     <div class="training-bar">
       <LiveBadge />
-      {/* 개발 중 기능: 판정 진단 한 줄(원본 → 게임 영역 · 화면 종류 · 프로필 · 후보 탐침) */}
+      {/* 설정 '인식 진단': 판정 진단 한 줄(원본 → 게임 영역 · 화면 종류 · 프로필 · 후보 탐침) */}
       {on && liveDiag.value && (
         <span class="uma-muted uma-num training-bar__diag">{liveDiag.value}</span>
       )}
