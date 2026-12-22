@@ -228,6 +228,7 @@ describe('IPC 등록', () => {
     }
   });
 
+  // 실제 시간으로 기다린다: 알림까지 최대 5초 + 닫힌 뒤 1.5초. 기본 제한(5초)보다 길게 잡는다.
   it('감시 중 새 파일을 그 화면에만 보내고, 화면이 닫히면 멈춘다', async () => {
     const dir = await tempDir();
     const handlers = new Map<string, (e: { sender: WatchSender }) => unknown>();
@@ -257,5 +258,5 @@ describe('IPC 등록', () => {
     await new Promise((r) => setTimeout(r, 1500));
     expect(s.sent).toHaveLength(1);
     stopAll();
-  });
+  }, 15_000);
 });

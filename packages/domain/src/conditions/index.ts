@@ -66,6 +66,17 @@ export const STATIC_CONDITION_KEYS = [
   'running_style',
   'is_basis_distance',
 ] as const;
+/**
+ * 판정하지 않지만 대회를 고르면 정해지는 조건 키. 레이스 중 조건과 구분해 알리는 데 쓴다.
+ * 게이트·인기·컨디션처럼 출전할 때마다 달라지는 것은 넣지 않는다.
+ */
+export const UNJUDGED_RACE_KEYS = [
+  'corner_count',
+  'grade',
+  'is_abroad',
+  'is_dirtgrade',
+  'time',
+] as const;
 export type StaticConditionKey = (typeof STATIC_CONDITION_KEYS)[number];
 
 /** 판정 컨텍스트: 키 → 값. 값이 null이거나 키가 없으면 모르는 조건(통과) */

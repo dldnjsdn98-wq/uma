@@ -27,6 +27,9 @@
   flex-wrap: wrap;
   gap: var(--uma-space-2);
 }
+.training-connect {
+  justify-content: center;
+}
 .training-spacer {
   flex: 1;
 }

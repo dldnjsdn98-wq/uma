@@ -26,6 +26,7 @@ import {
 import { useEffect, useState } from 'preact/hooks';
 import { m } from './messages.ts';
 import { fmtNum, statTotal, turnLabel } from './model.ts';
+import { TurnStats } from './TurnStats.tsx';
 import { canSendFactors, sendFactors, setTurn, state } from './state.ts';
 
 const timelineColumns = (onEdit: (r: TimelineRow) => void): Column<TimelineRow>[] => [
@@ -63,7 +64,7 @@ const timelineColumns = (onEdit: (r: TimelineRow) => void): Column<TimelineRow>[
   },
 ];
 
-/** 진행 탭: 스탯 그래프, 목표 비중, 턴 표(고치기), 결과 인자 */
+/** 진행 탭: 지금 스탯, 스탯 그래프, 목표 비중, 턴 표(고치기), 결과 인자 */
 export function ProgressTab() {
   const rows = timeline(state.value);
   // 고른 스탯은 탭이 기억한다(새 육성으로 넘어가 그래프가 잠깐 없어져도 그대로)
@@ -71,6 +72,7 @@ export function ProgressTab() {
   const [edit, setEdit] = useState<TimelineRow | null>(null);
   return (
     <div class="training-stack">
+      <TurnStats />
       {rows.length > 1 && <StatChart rows={rows} stat={stat} onStat={setStat} />}
       <GoalProgress />
       <Table
@@ -213,7 +215,7 @@ function FactorsPanel() {
             onClick={() =>
               void sendFactors().then(
                 (ok) => ok && toast.success(m.factors.sent),
-                () => toast.error(m.factors.send),
+                () => toast.error(m.factors.failed),
               )
             }
           >

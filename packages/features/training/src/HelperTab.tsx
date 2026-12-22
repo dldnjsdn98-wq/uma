@@ -1,28 +1,18 @@
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
-import { matchEventTitle, missedSkills, plannedNow, summarizeChoice } from '@uma/domain/training';
+import { matchEventTitle, plannedNow, summarizeChoice } from '@uma/domain/training';
 import { Badge, Button, Chip, ChipGroup, EmptyState } from '@uma/ui';
 import { useState } from 'preact/hooks';
 import { deckEvents, names } from './data.ts';
 import { m } from './messages.ts';
 import { describeChoice, gradeOf, isImportant, ownerLabel } from './model.ts';
 import { MyEventView } from './MyEvents.tsx';
-import { MissedSkills, PlannedMark } from './PlannedMarks.tsx';
-import { missedView, plannedFirst, plannedView } from './planned-view.ts';
+import { PlannedMark } from './PlannedMarks.tsx';
+import { plannedFirst, plannedView } from './planned-view.ts';
 import { EventPickDialog } from './Review.tsx';
 import { assignEvent, myEventDraft, myEventIndex, requestSaveEvent, state } from './state.ts';
 
-/** 이벤트 선택지 탭: 지금 이벤트의 선택지 결과(데이터 → 내 기록 순). 못 찾으면 저장·직접 고르기 */
+/** 이벤트 하나: 지금 이벤트의 선택지 결과(데이터 → 내 기록 순). 못 찾으면 저장·직접 고르기 */
 export function HelperTab() {
-  const idx = deckEvents.value?.index;
-  return (
-    <div class="training-stack">
-      <CurrentEvent />
-      {idx && <MissedSkills missed={missedView(missedSkills(state.value, idx))} />}
-    </div>
-  );
-}
-
-function CurrentEvent() {
   const s = state.value;
   const d = deckEvents.value;
   const cur = s.current;
@@ -108,7 +98,6 @@ function CurrentEvent() {
           );
         })}
       </ul>
-      {d?.attribution && <p class="uma-muted">{d.attribution}</p>}
       {picker}
     </div>
   );

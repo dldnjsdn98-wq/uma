@@ -3,6 +3,7 @@ import { bytesToBase64 } from '@uma/core';
 import { androidFrameSource } from '@uma/capture/android';
 import { createNativeOcr, type OcrEngine } from '@uma/vision';
 import type { AndroidBridge, AndroidCaptureStartOptions } from './android-bridge.ts';
+import { cleanOutlines } from './outlines.ts';
 import {
   capabilitySet,
   type OverlayPage,
@@ -111,6 +112,13 @@ function androidOverlay(bridge: AndroidBridge): PlatformOverlay {
     publish(page, data) {
       latest.set(page, data);
       send(page, data);
+    },
+    async setOutlines(outlines) {
+      try {
+        return (await bridge.overlay.setOutlines?.(cleanOutlines(outlines))) ?? false;
+      } catch {
+        return false;
+      }
     },
   };
 }

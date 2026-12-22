@@ -3,7 +3,7 @@
  */
 export const m = {
   title: '육성 도우미',
-  start: '육성 시작',
+  startManual: '직접 시작',
   connect: '게임 화면 연결',
   video: '녹화 영상',
   disconnect: '연결 끊기',
@@ -27,6 +27,12 @@ export const m = {
   clickThroughOffHint: (kind: string) =>
     kind === 'android' ? '버블을 길게 눌러 끄기' : '육성 화면에서 끄기',
   empty: '진행 중인 육성이 없어요',
+  waiting: '연결하면 턴과 이벤트를 자동으로 읽어요',
+  load: {
+    base: '도감 자료를 불러오지 못했어요',
+    events: '이벤트 자료를 일부 불러오지 못했어요',
+    retry: '다시 시도',
+  },
   live: {
     newRun: '새 육성으로 넘어갔어요',
     undoNewRun: '되돌리기',
@@ -41,12 +47,13 @@ export const m = {
   },
   tabs: {
     progress: '진행',
+    now: '지금',
     hints: '힌트',
     events: '남은 이벤트',
     helper: '이벤트 선택지',
     records: '기록',
-    mine: '내 이벤트',
   },
+  now: { event: '이벤트 선택지', last: '지난 이벤트', hints: '받은 힌트' },
   stats: ['스피드', '스태미나', '파워', '근성', '지능'],
   statsShort: ['스피', '스태', '파워', '근성', '지능'],
   mood: { best: '최상', good: '양호', normal: '보통', bad: '부조', worst: '절부조' } as Record<
@@ -84,6 +91,8 @@ export const m = {
       `${cost.toLocaleString('ko-KR')} Pt 사용, ${left.toLocaleString('ko-KR')} Pt 남음`,
     planBalance: '균형 미달',
     planError: '추천을 만들지 못했어요',
+    planFailed: '추천을 받지 못했어요',
+    budgetFailed: '구입장으로 보내지 못했어요',
     budgetDone: (n: number) => `${n}개를 구입장으로 보냈어요`,
     costHelp:
       '구입장과 같은 계산이에요. 힌트 할인에 상위 단계는 아직 안 산 하위 단계를 더해요(상태 할인 제외)',
@@ -146,7 +155,7 @@ export const m = {
     clear: '비우기',
     auto: '시작 확인 화면을 연결하면 자동으로 채워요',
     load: '불러오기',
-    loadHelp: '인자작 덱의 덱이나 가계도의 육성 단계로 칸을 채워요. 빈 칸은 지우지 않아요',
+    loadHelp: '덱 화면의 덱이나 가계도의 육성 단계로 칸을 채워요. 빈 칸은 지우지 않아요',
     loadPick: '고르기',
     fromMain: '본육성 덱',
     fromFactor: '인자작 덱',
@@ -217,6 +226,7 @@ export const m = {
     title: '결과 인자',
     send: '인자 평가에 등록',
     sent: '인자 평가에 등록했어요',
+    failed: '인자 평가에 등록하지 못했어요',
   },
   records: {
     empty: '저장된 육성 기록이 없어요',
@@ -225,7 +235,7 @@ export const m = {
     turn: '마지막 턴',
     total: '스탯 합계',
     hints: '힌트',
-    open: '열기',
+    close: '육성 닫기',
     remove: '삭제',
     removeConfirm: '이 육성 기록을 지울까요?',
     sameDeck: '같은 덱만',

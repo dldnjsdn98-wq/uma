@@ -17,7 +17,7 @@ import {
 } from './state.ts';
 
 /** 인식 상태 줄: 연결·일시 정지·진단, 새 육성 되돌리기, 클릭 통과, 육성 끝내기 */
-export function LiveBar({ onVideo }: { onVideo: () => void }) {
+export function LiveBar({ onVideo }: { onVideo?: () => void }) {
   const on = !!live.value;
   const platform = usePlatform();
   return (
@@ -55,7 +55,7 @@ export function LiveBar({ onVideo }: { onVideo: () => void }) {
           {paused.value ? m.resume : m.pause}
         </Button>
       )}
-      {!on && (
+      {!on && onVideo && (
         <Button size="sm" variant="ghost" icon="upload" onClick={onVideo}>
           {m.video}
         </Button>
@@ -75,7 +75,7 @@ export function LiveBar({ onVideo }: { onVideo: () => void }) {
           {m.end}
         </Button>
       )}
-      <IconButton icon="close" label={m.records.open} onClick={() => void closeSession()} />
+      <IconButton icon="close" label={m.records.close} onClick={() => void closeSession()} />
     </div>
   );
 }

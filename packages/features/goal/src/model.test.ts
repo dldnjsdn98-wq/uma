@@ -31,6 +31,12 @@ describe('목표 목록', () => {
     expect(goalStore.schema.safeParse({ activeId: g.id, goals: [g] }).success).toBe(true);
   });
 
+  it('createGoal: 고른 가치 평가 방식을 저장하고, 없으면 자동', () => {
+    const input = { name: 'g', target: cm('cm39'), pace: '2' as const };
+    expect(createGoal({ ...input, valuator: 'heuristic' }, T).valuator).toBe('heuristic');
+    expect(createGoal(input, T).valuator).toBe('auto');
+  });
+
   it('evictedGoals: 상한으로 밀려난 목표를 알려 준다(알림용)', () => {
     let s = empty();
     for (let i = 0; i < MAX_GOALS; i++)
