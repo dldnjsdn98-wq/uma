@@ -444,6 +444,12 @@ describe('연결이 끝나거나 겹칠 때(실기기 APK 118 D87)', () => {
     const W = await import('./frame-watch.ts');
     vi.useFakeTimers();
     await S.startLive(source());
+    // 다른 화면을 읽는 쪽에 양보하느라 몇 초씩 쉬는 것은 끊긴 것이 아니다(파이프라인 양보 최대 5초)
+    for (let i = 0; i < 12; i++) {
+      vi.advanceTimersByTime(8000);
+      W.watchFrame('other', null);
+      expect(W.stalled.value).toBe(false);
+    }
     vi.advanceTimersByTime(W.STALL_MS + 5000);
     expect(W.stalled.value).toBe(true);
     W.watchFrame('training-hud', null);
@@ -516,6 +522,35 @@ describe('육성 끝내기 뒤 다음 육성 기다리기(D87)', () => {
     await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
     await vi.waitFor(() => expect(S.state.value.turns.at(-1)?.turn).toBe(5));
     expect(S.state.value.ended).toBe(false);
+    S.stopLive();
+  });
+
+  it('육성 시작 화면이 새로 나오면 새 세션. 끝내기 전부터 떠 있던 시작 화면은 아니다', async () => {
+    await S.startSession({});
+    await S.startLive({
+      kind: 'video',
+      label: 'v',
+      frames: async function* () {},
+      stop: () => {},
+    } as never);
+    const onEvent = pipelineOpts.at(-1)!.onEvent as (e: unknown) => void;
+    const start = (key: string) =>
+      onEvent({
+        type: 'training-start',
+        at: 0,
+        key,
+        trainee: [{ id: '100101', score: 1, count: 40 }],
+        supports: [[], [], [], [], [], []],
+        parents: [[], []],
+      });
+    start('s1');
+    expect(S.activeLog.value.map((e) => e.kind)).toEqual(['deck-seen']);
+    S.endSession();
+    const first = S.activeId.value;
+    start('s1');
+    expect(S.activeId.value).toBe(first);
+    start('s2');
+    await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
     S.stopLive();
   });
 

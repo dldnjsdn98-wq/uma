@@ -579,9 +579,10 @@ export async function startLive(source: FrameSource): Promise<void> {
         return;
       }
       const waiting = state.value.ended;
-      // 끝낸 육성에는 더 적지 않는다. 육성 시작 화면이 나오면 새 육성이다
+      // 끝낸 육성에는 더 적지 않는다. 육성 시작 화면이 새로 나오면 새 육성이다(끝내기 전부터 떠 있던 것은 뺀다)
       if (waiting && !isHud(x)) {
-        if (x.body.kind === 'deck-seen') rollOver(x);
+        const old = activeLog.value.some((e) => e.key === `${conn}:${x.key}`);
+        if (x.body.kind === 'deck-seen' && !old) rollOver(x);
         return;
       }
       if (isHud(x)) {

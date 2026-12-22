@@ -1,7 +1,7 @@
 /** 우리 패널·버블이 덮은 자리(D85): 읽지 않고 앞의 값을 지키며, 가렸다고 알릴 수 있게 한다 */
 import { describe, expect, it } from 'vitest';
 import type { FrameInfo } from '@uma/vision';
-import type { ScreenKind, ScreenLayout } from '@uma/schema/capture';
+import type { ScreenKind } from '@uma/schema/capture';
 import type { AnalyzedFrame, FrameAnalyzerPort, RecognizerContext } from '../registry.ts';
 import { loadScreenProfiles } from '../profiles.ts';
 import { trainingCover } from './training-cover.ts';
