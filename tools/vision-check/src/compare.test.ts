@@ -8,11 +8,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createOrbMatcher, planStitch, type OpenCv } from '@uma/vision';
 import { collectionScreenshot, scoreOwnership } from '../../../fixtures/vision/collection.mjs';
 import { stitchScenarios } from '../../../fixtures/vision/synth.mjs';
 import { loadCvForTest, readTemplatesForTest } from './support.ts';
+
+// 합성 사진 여러 장을 실제로 이어 붙여 한가할 때도 3~4초가 걸린다. 전체 시험을 함께 돌리면 기본 5초를 넘는다.
+vi.setConfig({ testTimeout: 60_000 });
 
 const GOLDEN = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),

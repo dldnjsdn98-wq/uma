@@ -166,3 +166,4 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
   - `domain/goal`: `simulateStamina`를 모델 값·구간별 달리기·표본 하나·합산으로, `buildGoalProfile`을 필요 회복·스킬별 값·순위로 나눴다. 대상 해석은 `target.ts`, 등급과 근거는 `grade.ts`. 공개 이름은 같다.
   - `features/goal`: 화면 틀(`GoalPage`), 본문(`ProfileView`), 스킬 표(`SkillTable`), 대상별 입력칸(`TargetFields`). 불러오기는 공용 `useLoad`.
   - `features/stamina`: 입력 패널(`InputPanels`)과 결과 패널(`ResultPanel`). 재시도가 코스까지 다시 읽어 `useLoad`와 다르므로 불러오기는 그대로 뒀다.
+- (후속) **끝난 목표 알림 값(K2, 2026-12-22)**: selector `activeGoalEnded`(`boolean | null`)를 더했다(**계약 변경(추가)**, 홈 A1이 쓴다). 한국 종료일(없으면 시작일)이 오늘(KST)보다 앞이면 끝난 것으로 본다. 종료일 당일은 진행 중이다. 예상 일정도 같은 기준이며, 목표 화면의 '종료' 배지와 같은 함수(`raceEnded`)를 쓴다.

@@ -38,9 +38,9 @@ const KIND_RULES: [RegExp, FutureEventKind][] = [
   [/キャンペーン|ログインボーナス/, 'campaign'],
 ];
 
-/** 이벤트로 보지 않는 공지(정비·업데이트·굿즈·미디어 등) */
+/** 이벤트로 보지 않는 공지(정비·업데이트·굿즈·미디어·대회가 끝난 뒤의 상품 신청 등) */
 const SKIP =
-  /メンテナンス|不具合|アップデートのお知らせ|お詫び|WebStore|グッズ|出走が決定|放送|配信|コラボカフェ|発売|予約|募集|ライブ|声優|アニメ|書籍|コミック|プレゼント企画/;
+  /メンテナンス|不具合|アップデートのお知らせ|お詫び|WebStore|グッズ|出走が決定|放送|配信|コラボカフェ|発売|予約|募集|ライブ|声優|アニメ|書籍|コミック|プレゼント企画|特別賞品/;
 /** 예고 공지(같은 이벤트의 "개최!" 공지가 따로 있음) */
 const PREVIEW = /開催決定|【予告】|予告/;
 
@@ -173,7 +173,8 @@ export function mapCards(text: string, cards: readonly CardName[]): CardName[] {
   return found;
 }
 
-const isRace = (kind: FutureEventKind): boolean =>
+/** 대회(챔피언스 미팅·리그 오브 히어로스)인가. 수입원 카테고리에도 쓴다 */
+export const isRace = (kind: string): boolean =>
   kind === 'champions-meeting' || kind === 'league-of-heroes';
 
 /** 공지 항목의 표시 이름: 가챠는 대상 카드, 대회는 종류와 부문, 나머지는 종류와 제목 */
