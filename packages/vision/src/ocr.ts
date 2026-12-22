@@ -96,6 +96,12 @@ const isRgba = (v: unknown): v is RgbaImage =>
   'data' in v &&
   (v as RgbaImage).data.length === (v as RgbaImage).width * (v as RgbaImage).height * 4;
 
+/**
+ * 준비에 연달아 count번 실패한 언어를 다시 만들기까지 쉬는 시간: 1초, 2초, 4초, 그 뒤로 5초.
+ * 실시간 인식은 초당 여러 번 부르므로 그때마다 만들지 않게 하되, 한 번 끊긴 것은 곧바로 다시 되게 짧게 시작한다.
+ */
+const retryDelay = (count: number): number => Math.min(5_000, 1_000 * 2 ** (count - 1));
+
 export function createTesseractOcr(o: TesseractOcrOptions): OcrEngine {
   interface Slot {
     worker: Promise<TesseractWorkerLike>;
@@ -107,16 +113,36 @@ export function createTesseractOcr(o: TesseractOcrOptions): OcrEngine {
     waiters: Set<(e: Error) => void>;
   }
   const slots = new Map<OcrLang, Slot>();
+  /** 언어별 준비 실패(성공하면 지운다) */
+  const failures = new Map<OcrLang, { at: number; error: unknown; count: number }>();
   const defaultPsm = o.defaultPsm ?? 11;
 
   const slotFor = (lang: OcrLang): Slot => {
     let s = slots.get(lang);
     if (!s) {
+      const failed = failures.get(lang);
+      const elapsed = failed ? Date.now() - failed.at : Infinity;
+      // 시계가 뒤로 가면(음수) 기다리지 않는다
+      if (failed && elapsed >= 0 && elapsed < retryDelay(failed.count)) throw failed.error;
       const worker = o.createWorker(lang, 1, { ...o.workerOptions });
-      s = { worker, psm: null, queue: Promise.resolve(), dead: false, waiters: new Set() };
-      // 생성 실패는 다음 요청에서 다시 시도
-      worker.catch(() => slots.delete(lang));
-      slots.set(lang, s);
+      const slot: Slot = {
+        worker,
+        psm: null,
+        queue: Promise.resolve(),
+        dead: false,
+        waiters: new Set(),
+      };
+      worker.then(
+        () => failures.delete(lang),
+        (error: unknown) => {
+          // 이미 취소·종료한 슬롯이면 실패로 세지 않는다(그 뒤에 새로 만든 슬롯도 건드리지 않는다)
+          if (slot.dead) return;
+          slots.delete(lang);
+          failures.set(lang, { at: Date.now(), error, count: (failed?.count ?? 0) + 1 });
+        },
+      );
+      slots.set(lang, slot);
+      s = slot;
     }
     return s;
   };
@@ -190,6 +216,7 @@ export function createTesseractOcr(o: TesseractOcrOptions): OcrEngine {
     async dispose() {
       const all = [...slots.entries()];
       slots.clear();
+      failures.clear();
       for (const [lang, s] of all) kill(lang, s);
       await Promise.all(all.map(([, s]) => s.worker.then(() => 0).catch(() => 0)));
     },
