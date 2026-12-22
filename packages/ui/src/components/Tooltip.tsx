@@ -78,8 +78,10 @@ export function HelpIcon({ children, label = '도움말', placement = 'top' }: H
     <span
       ref={ref}
       class="uma-tooltip-anchor"
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
+      // 터치는 누르기로만 여닫는다. 브라우저가 터치 뒤에 보내는 가짜 mouseenter와 초점까지 "올려 둠"으로 보면
+      // 다시 눌러도 닫히지 않는다. 그래서 마우스는 pointerType으로, 키보드 초점은 :focus-visible로 가린다
+      onPointerEnter={(e) => e.pointerType !== 'touch' && setHover(true)}
+      onPointerLeave={(e) => e.pointerType !== 'touch' && setHover(false)}
     >
       <button
         type="button"
@@ -88,7 +90,7 @@ export function HelpIcon({ children, label = '도움말', placement = 'top' }: H
         aria-expanded={open}
         aria-describedby={id}
         onClick={() => setPinned((p) => !p)}
-        onFocus={() => setHover(true)}
+        onFocus={(e) => e.currentTarget.matches(':focus-visible') && setHover(true)}
         onBlur={() => setHover(false)}
         onKeyDown={(e) => {
           if (e.key === 'Escape' && open) {
