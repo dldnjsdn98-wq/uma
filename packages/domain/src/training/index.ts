@@ -10,3 +10,4 @@ export * from './events.ts';
 export * from './scenario.ts';
 export * from './deck-skills.ts';
 export * from './my-events.ts';
+export * from './skill-outlines.ts';

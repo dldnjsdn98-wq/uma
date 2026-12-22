@@ -1,0 +1,165 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TrainingSkillRow } from '@uma/schema/capture';
+import type { Frame, FrameSource } from '@uma/capture';
+import type { Platform } from '@uma/platform';
+import { createSampler, defaultSignature } from '@uma/capture';
+import { initRuntime } from '@uma/runtime';
+import { createMemoryBackend, createStorage } from '@uma/storage';
+import type * as StateNs from './state.ts';
+import type * as OutlinesNs from './skill-outlines.ts';
+import { onScreen, onSkillRows, skillRows, wantsNextFrame } from './skill-rows.ts';
+
+vi.mock('./data.ts', async () => {
+  const { signal } = await import('@preact/signals');
+  const { buildSkillDictionary } = await import('@uma/domain/training');
+  return {
+    catalog: signal(null),
+    skills: signal(buildSkillDictionary([{ id: '200762', name: '외장 탱크', cost: 180 }])),
+    skillNames: signal([]),
+    deckEvents: signal(null),
+    scenarios: signal([]),
+    titleLookup: signal(null),
+    loadBase: async () => {},
+    loadDeckEvents: async () => {},
+    loadTitleLookup: () => {},
+    names: { card: () => undefined, support: () => undefined },
+  };
+});
+vi.mock('@uma/workers/vision', () => ({}));
+vi.mock('@uma/workers/ocr', () => ({}));
+vi.mock('@uma/feature-goal/selectors', async () => {
+  const { signal } = await import('@preact/signals');
+  return {
+    activeGoalProfile: signal({ index: { '200762': 0 }, skills: [{ grade: 'required' }] }),
+  };
+});
+
+const row = (sure = true): TrainingSkillRow => ({
+  key: 'k1:0',
+  rect: [0.1, 0.2, 0.8, 0.1],
+  name: '외장 탱크',
+  sure,
+});
+const rows = (list: TrainingSkillRow[], moving = false) =>
+  onSkillRows({ type: 'training-skill-rows', at: 0, moving, rows: list });
+const box = { rect: { x: 0.1, y: 0.2, w: 0.8, h: 0.1 }, tone: 'required', label: '필수' };
+
+const sent: unknown[] = [];
+let S: typeof StateNs;
+let O: typeof OutlinesNs;
+beforeAll(async () => {
+  const storage = createStorage(createMemoryBackend());
+  initRuntime({
+    storage,
+    platform: {
+      kind: 'android',
+      capabilities: new Set(),
+      has: () => false,
+      info: { appVersion: '0', os: 'test' },
+      overlay: {
+        setOutlines: async (x: unknown) => {
+          sent.push(x);
+          return true;
+        },
+      },
+    } as unknown as Platform,
+  });
+  const feature = (await import('./index.ts')).default;
+  await storage.register(feature.storage!);
+  S = await import('./state.ts');
+  O = await import('./skill-outlines.ts');
+});
+beforeEach(() => {
+  S.live.value = {
+    source: {},
+    pipeline: { stop() {}, pause() {}, resume() {} },
+    conn: 'c',
+  } as never;
+  S.paused.value = false;
+  S.screenKind.value = 'training-skills';
+  onScreen('training-skills');
+});
+
+describe('목표 스킬 테두리 보내기(TRN-12)', () => {
+  it('확실한 줄이 보이면 그리고, 움직이거나 화면을 벗어나거나 멈추면 지운다', () => {
+    const off = O.wireSkillOutlines()!;
+    const last = () => sent.at(-1);
+    rows([row()]);
+    expect(last()).toEqual([box]);
+    const n = sent.length;
+    rows([row()]); // 같은 값은 다시 보내지 않는다
+    expect(sent.length).toBe(n);
+    rows([], true);
+    expect(last()).toEqual([]);
+    rows([row()]);
+    expect(last()).toEqual([box]);
+    S.screenKind.value = 'training-hud';
+    expect(last()).toEqual([]);
+    S.screenKind.value = 'training-skills';
+    expect(last()).toEqual([box]);
+    S.pauseLive(true);
+    expect(last()).toEqual([]);
+    S.pauseLive(false);
+    S.stopLive();
+    expect(last()).toEqual([]);
+    expect(skillRows.value).toBeNull();
+    off();
+  });
+
+  it('연결을 끊으면 남은 테두리를 지운다', () => {
+    const off = O.wireSkillOutlines()!;
+    rows([row()]);
+    off();
+    expect(sent.at(-1)).toEqual([]);
+  });
+});
+
+describe('멈춘 화면을 이어서 보기', () => {
+  const frames = (n: number): FrameSource =>
+    ({
+      kind: 'images',
+      label: '',
+      stop() {},
+      async *frames() {
+        for (let i = 0; i < n; i++)
+          yield {
+            index: i,
+            at: i * 500,
+            width: 16,
+            height: 16,
+            pixels: { width: 16, height: 16, data: new Uint8ClampedArray(16 * 16 * 4) },
+          } as Frame;
+      },
+    }) as FrameSource;
+  const passed = async (n: number, onFrame: (i: number) => void) => {
+    const at: number[] = [];
+    const sampler = createSampler(frames(n), {
+      fps: 2,
+      signature: (f) => (wantsNextFrame() ? null : defaultSignature(f)),
+    });
+    for await (const f of sampler.frames()) {
+      at.push(f.index);
+      onFrame(at.length);
+    }
+    return at;
+  };
+
+  it('움직임이 끝난 다음 프레임을 2초 기다리지 않고 본다. 이름이 확실해지면 다시 건너뛴다', async () => {
+    rows([], true);
+    const at = await passed(8, (n) => rows([row(n >= 2)]));
+    expect(at.slice(0, 2)).toEqual([0, 1]);
+    // 확실해진 뒤에는 비슷한 프레임을 2초(4장)마다 하나만
+    expect(at.length).toBeLessThanOrEqual(4);
+  });
+
+  it('끝내 못 읽는 줄이 있어도 계속 돌지 않는다', async () => {
+    rows([], true);
+    const at = await passed(40, () => rows([row(false)]));
+    expect(at.length).toBeLessThan(20);
+  });
+
+  it('스킬 화면이 아니면 끼어들지 않는다', () => {
+    onScreen('training-hud');
+    expect(wantsNextFrame()).toBe(false);
+  });
+});

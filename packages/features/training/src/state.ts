@@ -10,6 +10,7 @@ import { createId, createLogger } from '@uma/core';
 import {
   createCapturePipeline,
   createRecognizerRegistry,
+  defaultSignature,
   diagText,
   loadScreenProfiles,
   registerTrainingRecognizers,
@@ -64,6 +65,7 @@ import {
   type ExtraOwners,
 } from './data.ts';
 import { matchDiag, summarize } from './model.ts';
+import { onScreen, onSkillRows, wantsNextFrame } from './skill-rows.ts';
 import {
   myEventsStore,
   sessionsStore,
@@ -514,11 +516,19 @@ export async function startLive(source: FrameSource): Promise<void> {
     registry,
     ocr: ocrEngine(assetBase),
     recognizer: { factorNames: skillNames.value },
-    sampler: { fps: 2 },
+    // 스킬 화면이 막 멈췄거나 이름을 확정하는 중이면 비슷한 프레임도 본다(서명이 없으면 건너뛰지 않는다)
+    sampler: { fps: 2, signature: (f) => (wantsNextFrame() ? null : defaultSignature(f)) },
     onEvent(e) {
       if (live.value?.source !== source) return;
       if (e.type === 'screen') {
-        screenKind.value = e.kind;
+        batch(() => {
+          screenKind.value = e.kind;
+          onScreen(e.kind);
+        });
+        return;
+      }
+      if (e.type === 'training-skill-rows') {
+        onSkillRows(e);
         return;
       }
       const x = entryFromRecognition(e);
@@ -585,6 +595,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     frames.value = 0;
     lastFrame.value = null;
     screenKind.value = null;
+    onScreen(null);
   });
   source.onEnded?.((reason) => {
     if (live.value?.source !== source) return;
@@ -615,6 +626,7 @@ export function stopLive(): void {
     live.value = null;
     paused.value = false;
     screenKind.value = null;
+    onScreen(null);
   });
   void persistNow();
 }

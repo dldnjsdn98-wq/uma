@@ -114,6 +114,8 @@ export const m = {
     branched: '확률',
     chainEnd: '연속 이벤트 종료',
   },
+  /** 게임 화면 위 테두리의 짧은 표시(TRN-12) */
+  outline: { required: '필수', target: '목표' },
   review: {
     title: '확인 필요',
     reject: '무시',

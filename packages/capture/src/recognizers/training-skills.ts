@@ -149,6 +149,8 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
       const phase = ((offset % step) + step) % step;
       const moving = lost || (!!scroll?.ok && Math.abs(scroll.dy) > step * MOVING);
       const slots = { name: n0, lv: lv0, cost: c0 };
+      // 이동량 추정의 1픽셀 안팎 오차로 끝 줄이 들락날락하지 않게
+      const slack = step * MOVING;
       const visible: TrainingSkillRow[] = [];
       const out: RecognitionEvent[] = [];
       const show = (e: Extract<RecognitionEvent, { type: 'training-skill-rows' }>) => {
@@ -167,7 +169,7 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
         const dy = k * step - phase;
         const top = n0.y + dy;
         const bottom = Math.max(top + n0.height, lv0 ? lv0.y + dy + lv0.height : 0);
-        if (top < list.y || bottom > list.y + list.height) continue;
+        if (top < list.y - slack || bottom > list.y + list.height + slack) continue;
         const index = Math.round((n0.y + dy - n0.y + offset) / step);
         let t = rows.get(index);
         if (!t) {
