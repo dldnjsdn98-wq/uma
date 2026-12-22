@@ -99,6 +99,23 @@ export function ownerLabel(owner: EventOwner, names: OwnerLabelSource | null): s
   return names?.support(owner.id) ?? m.unknownCard;
 }
 
+/** 이벤트를 본 뒤 HUD가 이만큼(ms) 지나 다시 보이면 지나간 이벤트로 본다(같은 턴의 HUD가 바로 뒤에 읽히는 일은 빼고) */
+const EVENT_PAST_MS = 10_000;
+
+/** 마지막 이벤트가 이미 지나갔는지(세션은 다음 이벤트가 뜰 때까지 마지막 이벤트를 들고 있다) */
+export function isPastEvent(s: TrainingState): boolean {
+  const t = latestTurn(s);
+  return !!s.current && (s.ended || (!!t && t.at >= s.current.at + EVENT_PAST_MS));
+}
+
+/** 아직 읽거나 적은 것이 하나도 없는 세션인지(덱만 정함) */
+export const isBlank = (s: TrainingState): boolean =>
+  !s.turns.length &&
+  !s.current &&
+  !s.factors.length &&
+  !Object.keys(s.hints).length &&
+  !Object.keys(s.seen).length;
+
 /** 기록 목록용 요약 */
 export function summarize(state: TrainingState): SessionSummary {
   const t = latestTurn(state);

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { FeatureModule } from '@uma/schema';
-import { activeMenuId, menuFeatures, menuSections, resolveRoute, routableFeatures } from './nav.ts';
+import {
+  activeMenuId,
+  bottomTabs,
+  menuFeatures,
+  menuSections,
+  resolveRoute,
+  routableFeatures,
+} from './nav.ts';
 
 const Page = () => null;
 const m = (id: string, over: Partial<FeatureModule> = {}): FeatureModule => ({
@@ -42,6 +49,18 @@ describe('메뉴', () => {
     const s = menuSections(menuFeatures(all, { platform: web, showPreview: false }));
     expect(s.map((x) => x.label)).toEqual([null, '준비', '육성']);
     expect(s[1]!.items.map((x) => x.id)).toEqual(['goal', 'collection']);
+  });
+});
+
+describe('폰 하단 탭', () => {
+  const tabs = (platform: { has: (c: string) => boolean }, count: number) =>
+    bottomTabs(menuFeatures(all, { platform, showPreview: true }), count).map((x) => x.id);
+  it('이 기기에서만 되는 기능(육성 도우미)은 뒤쪽 메뉴여도 들어가고, 순서는 메뉴 순서다', () => {
+    expect(tabs(desktop, 4)).toEqual(['home', 'goal', 'collection', 'training']);
+    expect(tabs(desktop, 5)).toEqual(['home', 'goal', 'collection', 'training', 'factors']);
+  });
+  it('쓸 수 없는 기기(웹판)는 메뉴 앞에서부터', () => {
+    expect(tabs(web, 4)).toEqual(['home', 'goal', 'collection', 'factors']);
   });
 });
 

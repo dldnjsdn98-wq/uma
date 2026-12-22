@@ -3,6 +3,7 @@
  * 입력은 수집 도구(collect-news.ts)가 저장한 공지 원문(sources/future/news-notices.json).
  */
 import type { FutureEvent, FutureEventKind } from '@uma/schema/data';
+import { findRace, type ScheduledRace } from '../steps/race-schedule';
 
 /** 저장하는 공지 한 건(공식 API 응답에서 필요한 필드만, 본문은 태그를 걷어 낸 텍스트) */
 export interface NewsNotice {
@@ -192,16 +193,22 @@ function eventName(kind: FutureEventKind, ja: string, cards: readonly CardName[]
  */
 export function noticesToEvents(
   notices: readonly NewsNotice[],
-  opts: { checkedAt: string; cards?: readonly CardName[] },
+  opts: {
+    checkedAt: string;
+    cards?: readonly CardName[];
+    /** 대회 일정표. 가까운 날짜의 서로 다른 대회를 가른다 */
+    races?: readonly ScheduledRace[];
+  },
 ): FutureEvent[] {
   const out = new Map<string, FutureEvent>();
+  const races = opts.races ?? [];
   const sorted = [...notices].sort((a, b) => a.postAt.localeCompare(b.postAt) || a.id - b.id);
   for (const n of sorted) {
     const kind = classifyNotice(n);
     if (!kind) continue;
     if (isRaceSchedule(n.title)) {
       for (const e of parseRaceSchedule(n, opts.checkedAt))
-        if (!isDuplicate(out, e)) out.set(e.id, e);
+        if (!isDuplicate(out, e, races)) out.set(e.id, e);
       continue;
     }
     // 공지의 from/to는 공지 게시 기간이라 이벤트 기간은 본문에서 먼저 찾는다
@@ -223,7 +230,7 @@ export function noticesToEvents(
         { name: '우마무스메 일본 공식 공지', url: noticeUrl(n.id), checkedAt: opts.checkedAt },
       ],
     };
-    if (!isDuplicate(out, event)) out.set(event.id, event);
+    if (!isDuplicate(out, event, races)) out.set(event.id, event);
   }
   return [...out.values()].sort(
     (a, b) =>
@@ -233,15 +240,24 @@ export function noticesToEvents(
 
 /**
  * 같은 이벤트가 14일 안에 이미 있으면 중복(엔트리 시작·본선 등 공지가 여러 건).
- * 대회(CM·LOH)는 이름 표기가 공지마다 달라 종류·날짜로만 본다.
+ * 대회(CM·LOH)는 이름 표기가 공지마다 달라 종류·날짜로만 본다. 둘 다 일정표에 있으면 회차로 가른다
+ * (2026년 9월 18일 MILE과 9월 29일 CLASSIC처럼 14일 안에 이어지는 대회가 있다).
  * 남기는 쪽: 개별 공지 > 일정 공지, 일정 공지끼리는 나중에 게시된 것(더 정확).
  */
-function isDuplicate(events: Map<string, FutureEvent>, e: FutureEvent): boolean {
+function isDuplicate(
+  events: Map<string, FutureEvent>,
+  e: FutureEvent,
+  races: readonly ScheduledRace[],
+): boolean {
   const day = (d: string | null) => (d ? Date.parse(d) / 86_400_000 : NaN);
+  const raceOf = (x: FutureEvent) => findRace(x.kind, x.dates.jpDate, races);
+  const race = raceOf(e);
   const isSchedule = (x: FutureEvent) => /-s\d+$/.test(x.id);
   for (const x of events.values()) {
     if (x.kind !== e.kind || (!isRace(e.kind) && x.name !== e.name)) continue;
     if (Math.abs(day(x.dates.jpDate) - day(e.dates.jpDate)) > 14) continue;
+    const other = raceOf(x);
+    if (race && other && race !== other) continue;
     if (isSchedule(x)) {
       events.delete(x.id);
       return false;

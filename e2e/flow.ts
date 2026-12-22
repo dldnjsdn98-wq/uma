@@ -55,7 +55,7 @@ async function makeGoal(page: Page, { go }: FlowEnv) {
 /** 3) 인자작 덱: 목표로 6장 추천이 바로 나온다 */
 async function checkDeck(page: Page, { go }: FlowEnv) {
   await go('/deck');
-  await expect(page.getByRole('heading', { level: 1, name: '인자작 덱' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: '덱', exact: true })).toBeVisible();
   await expect(page.getByTestId('goal-chip')).toContainText('한신');
   const deck = page.getByLabel(/^추천 덱 6장/);
   await expect(deck).toBeVisible();

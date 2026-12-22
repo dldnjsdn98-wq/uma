@@ -36,6 +36,8 @@ export interface AndroidCaptureBridge {
    */
   start(opts?: AndroidCaptureStartOptions): Promise<{ started: boolean }>;
   nextFrame(req: { afterSeq: number; timeoutMs: number }): Promise<AndroidEncodedFrame | null>;
+  /** 비슷한 프레임 거르기를 ms 동안 멈춘다(최대 3초, 초당 장수 제한은 그대로). 이전 앱에는 없다 */
+  passSimilar?(ms: number): Promise<void>;
   stop(): Promise<void>;
   isRunning(): Promise<boolean>;
   /**

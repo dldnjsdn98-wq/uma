@@ -5,6 +5,7 @@ import android.media.Image
 import android.os.SystemClock
 import android.util.Base64
 import java.io.ByteArrayOutputStream
+import kr.gongbang.uma.overlay.OutlineOverlay
 import kr.gongbang.uma.overlay.OverlayController
 
 /**
@@ -17,6 +18,7 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
 
     /** 행 여백까지 담는 재사용 비트맵 */
     private var padded: Bitmap? = null
+    private var frameW = 0
 
     /** 게임 영역(상태 표시줄·내비게이션 바·레터박스를 뺀 곳). 몇 프레임 같아야 고정하고, 회전·크기 변화 때 다시 찾는다 */
     private val area = GameArea.Stabilizer()
@@ -33,23 +35,53 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
         pillarCandidate = null
     }
 
-    /** 화면이 멈춰 새 그림이 없으면 마지막 프레임을 다시 올린다(다수결 표) */
+    /**
+     * 화면이 멈춰 새 그림이 없으면 다시 올린다(다수결 표). 비슷해서 걸렀던 더 새 그림이 있으면 그것을 보낸다:
+     * 스크롤 끝의 작은 움직임이 걸러진 채 옛 자리가 계속 나가지 않게.
+     */
     fun keepAlive(now: Long) {
-        if (gate.keepAliveDue(now) && CaptureSession.mailbox.republish(now - startedAt) != null) {
+        if (!gate.keepAliveDue(now)) return
+        val bmp = padded
+        if (gate.hasNewer && bmp != null) {
+            process(now, bmp, frameW)
+            return
+        }
+        if (CaptureSession.mailbox.republish(now - startedAt) != null) {
             gate.markSent(now)
             CaptureSession.flow.onPublished()
         }
     }
 
+    /** 초당 장수 제한 때문에 다음 그림을 볼 때까지 기다릴 시간(ms). 0이면 바로 볼 수 있다 */
+    fun waitMs(now: Long): Long = if (gate.tooSoon(now)) gate.waitMs(now) else 0
+
+    /** 그림 한 장을 본다. [waitMs]가 0일 때 부른다 */
     fun offer(img: Image) {
         val now = SystemClock.elapsedRealtime()
-        if (gate.tooSoon(now)) return
-        val w = img.width
-        val h = img.height
-        val bmp = copyPixels(img)
+        process(now, copyPixels(img), img.width)
+    }
+
+    /** ms 동안 비슷한 프레임도 보낸다. 그동안은 [repeatLast]를 부를 것 */
+    fun passSimilar(now: Long, ms: Long) = gate.passSimilar(now, ms)
+
+    /**
+     * passSimilar 중 새 그림이 없을 때: 마지막으로 본 그림을 다시 처리한다. 화면이 완전히 멈추면 안드로이드가
+     * 새 그림을 보내지 않으므로, 거르기만 멈춰서는 아무것도 나가지 않는다. 끝났으면 false.
+     */
+    fun repeatLast(now: Long): Boolean {
+        if (!gate.passing(now)) return false
+        val bmp = padded
+        if (bmp != null && !gate.tooSoon(now)) process(now, bmp, frameW)
+        return true
+    }
+
+    /** bmp = 행 여백까지 담은 그림, w = 여백을 뺀 폭 */
+    private fun process(now: Long, bmp: Bitmap, w: Int) {
+        val h = bmp.height
         val sig = signature(bmp, w)
         CaptureSession.count(FrameGate.isBlack(sig), w, h)
-        if (!gate.offer(now, sig)) return
+        if (!gate.offer(now, sig, sensitive = OutlineOverlay.drawn != null)) return
+        eraseOutlines(bmp, w)
         val frame = if (bmp.width == w) bmp else Bitmap.createBitmap(bmp, 0, 0, w, h)
         val game = gameArea(frame, w, h)
         val crop = game?.takeIf { it.w != w || it.h != h }
@@ -64,6 +96,8 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
             return
         }
         CaptureSession.area = game
+        val (sw, sh) = screen.size()
+        CaptureSession.view = CaptureView(sw, sh, w, h, crop)
         publish(now, shot, crop, w, h)
     }
 
@@ -77,6 +111,7 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
             bmp = Bitmap.createBitmap(rowPx, h, Bitmap.Config.ARGB_8888)
             padded = bmp
         }
+        frameW = img.width
         plane.buffer.rewind()
         bmp.copyPixelsFromBuffer(plane.buffer)
         return bmp
@@ -90,6 +125,20 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
         small.getPixels(px, 0, size, 0, 0, size, size)
         small.recycle()
         return FrameGate.signature(px, size, size)
+    }
+
+    /** 전체 화면 공유에 찍힌 우리 테두리(TRN-12)를 메워, 인식기가 테두리 없는 그림을 보게 한다 */
+    private fun eraseOutlines(bmp: Bitmap, w: Int) {
+        val d = OutlineOverlay.drawn ?: return
+        val px = object : OutlineEraser.Pixels {
+            override val width = w
+            override val height = bmp.height
+
+            override fun read(x: Int, y: Int, w: Int, h: Int) = IntArray(w * h).also { bmp.getPixels(it, 0, w, x, y, w, h) }
+
+            override fun write(px: IntArray, x: Int, y: Int, w: Int, h: Int) = bmp.setPixels(px, 0, w, x, y, w, h)
+        }
+        OutlineEraser.erase(px, d.shapes, d.alpha, d.screenW, d.screenH)
     }
 
     /** 보낼 그림 한 장(인코딩한 바이트와 크기, 그 안의 우리 오버레이 자리) */

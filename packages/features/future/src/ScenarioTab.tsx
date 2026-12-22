@@ -29,7 +29,7 @@ export function ScenarioTab({
   return (
     <ThemeProvider density="compact">
       <Table<Scenario>
-        caption={m.tabs.scenarios}
+        caption={m.scenarios.title}
         rows={scenarios}
         rowKey={(r) => r.id}
         columns={[

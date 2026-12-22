@@ -2,18 +2,19 @@ import { useEffect, useState } from 'preact/hooks';
 import { videoFileSource, type CaptureSourceInfo, type FrameSource } from '@uma/capture';
 import { usePlatform } from '@uma/runtime';
 import type { FeaturePageProps } from '@uma/schema';
-import { Button, EmptyState, PageHeader, Panel, Tabs, toast } from '@uma/ui';
+import { Button, PageHeader, Panel, Tabs, toast } from '@uma/ui';
+import { ConnectPanel } from './ConnectPanel.tsx';
 import { loadBase } from './data.ts';
 import { DeckDialog } from './DeckDialog.tsx';
 import { EventsTab } from './EventsTab.tsx';
 import { GimmickCards } from './Gimmicks.tsx';
-import { HelperTab } from './HelperTab.tsx';
-import { HintsTab } from './HintsTab.tsx';
 import { LiveBar } from './LiveBar.tsx';
 import { LoadNotice } from './LoadNotice.tsx';
 import { m } from './messages.ts';
+import { isBlank } from './model.ts';
 import { MyEventDialog } from './MyEventDialog.tsx';
 import { MyEventsList } from './MyEvents.tsx';
+import { NowTab } from './NowTab.tsx';
 import { gimmickNow, overlayState, toggleOverlay } from './overlay-state.ts';
 import { ProgressTab } from './ProgressTab.tsx';
 import { RecordsTab } from './RecordsTab.tsx';
@@ -37,34 +38,38 @@ import {
 } from './state.ts';
 import './training.css';
 
-type Tab = 'progress' | 'hints' | 'events' | 'helper' | 'records' | 'mine';
+type Tab = 'now' | 'events' | 'progress' | 'records';
 
 export default function TrainingPage(_props: FeaturePageProps) {
-  const [tab, setTab] = useState<Tab>('progress');
+  const platform = usePlatform();
+  const [tab, setTab] = useState<Tab>('now');
   const [deckOpen, setDeckOpen] = useState<'new' | 'edit' | null>(null);
   const { onConnect, onVideo, picker } = useCaptureSource();
   useEffect(() => void loadBase(), []);
-  // 이벤트 화면이 뜨면 선택지 탭으로(사용자가 기록 탭을 보고 있지 않을 때)
+  // 이벤트 화면이 뜨면 지금 탭으로(사용자가 기록 탭을 보고 있지 않을 때)
   useEffect(() => {
-    if (screenKind.value === 'training-event' && tab !== 'records') setTab('helper');
+    if (screenKind.value === 'training-event' && tab !== 'records') setTab('now');
   }, [screenKind.value]);
-  // 오버레이·버블의 [이 이벤트 저장](TRN-10): 이벤트 선택지 탭에서 대화상자를 연다
+  // 오버레이·버블의 [이 이벤트 저장](TRN-10): 지금 탭에서 대화상자를 연다
   useEffect(() => {
-    if (saveEventOpen.value) setTab('helper');
+    if (saveEventOpen.value) setTab('now');
   }, [saveEventOpen.value]);
 
   const hasSession = !!activeId.value;
+  // 시작만 하고 아직 읽거나 적은 것이 없음: 연결을 앞세운다(손으로 적기 시작하면 비킨다)
+  const waiting = !!platform.capture && !live.value && !state.value.ended && isBlank(state.value);
   return (
     <div class="training-page">
-      {/* 세션이 없을 때 [+ 육성 시작]은 빈 상태 안에 하나만 둔다(UI 점검 #24) */}
+      {/* 연결 단추는 한 화면에 하나만: 연결 전에는 가운데(ConnectPanel), 그 뒤에는 머리(UI 점검 #24, B4) */}
       <PageHeader
         title={m.title}
-        actions={hasSession ? <HeaderActions onConnect={onConnect} /> : null}
+        actions={hasSession ? <HeaderActions onConnect={onConnect} connectable={!waiting} /> : null}
       />
       <LoadNotice />
       {hasSession ? (
         <>
-          <LiveBar onVideo={onVideo} />
+          <LiveBar {...(waiting ? {} : { onVideo })} />
+          {waiting && <ConnectPanel title={m.waiting} onConnect={onConnect} onVideo={onVideo} />}
           <SessionHeader onEditDeck={() => setDeckOpen('edit')} />
           {gimmickNow.value.length > 0 && (
             <Panel>
@@ -76,32 +81,30 @@ export default function TrainingPage(_props: FeaturePageProps) {
             value={tab}
             onChange={setTab}
             items={[
-              { value: 'progress', label: m.tabs.progress },
-              { value: 'hints', label: m.tabs.hints },
+              { value: 'now', label: m.tabs.now },
               { value: 'events', label: m.tabs.events },
-              { value: 'helper', label: m.tabs.helper },
+              { value: 'progress', label: m.tabs.progress },
               { value: 'records', label: m.tabs.records },
-              { value: 'mine', label: m.tabs.mine },
             ]}
           >
-            {tab === 'progress' && <ProgressTab />}
-            {tab === 'hints' && <HintsTab />}
+            {tab === 'now' && <NowTab />}
             {tab === 'events' && <EventsTab onEditDeck={() => setDeckOpen('edit')} />}
-            {tab === 'helper' && <HelperTab />}
-            {tab === 'records' && <RecordsTab />}
-            {tab === 'mine' && <MyEventsList />}
+            {tab === 'progress' && <ProgressTab />}
+            {tab === 'records' && (
+              <div class="training-stack">
+                <RecordsTab />
+                <MyEventsList />
+              </div>
+            )}
           </Tabs>
         </>
       ) : (
         <>
-          <EmptyState
-            icon="activity"
+          <ConnectPanel
             title={m.empty}
-            action={
-              <Button variant="primary" icon="plus" onClick={() => setDeckOpen('new')}>
-                {m.start}
-              </Button>
-            }
+            onConnect={onConnect}
+            onVideo={onVideo}
+            onManual={() => setDeckOpen('new')}
           />
           {/* 기록·내 이벤트는 있을 때만(빈 상태 겹침 방지, UI 점검 #24) */}
           {records.value.length > 0 && <RecordsTab />}
@@ -166,7 +169,14 @@ function useCaptureSource() {
 }
 
 /** 머리 단추: 게임 화면 연결·끊기, 오버레이 열기·닫기(플랫폼에 있을 때만) */
-function HeaderActions({ onConnect }: { onConnect: () => void }) {
+function HeaderActions({
+  onConnect,
+  connectable,
+}: {
+  onConnect: () => void;
+  /** 연결 전이라 가운데에 연결 단추가 있으면 false */
+  connectable: boolean;
+}) {
   const platform = usePlatform();
   return (
     <>
@@ -176,9 +186,11 @@ function HeaderActions({ onConnect }: { onConnect: () => void }) {
             {m.disconnect}
           </Button>
         ) : (
-          <Button variant="primary" icon="activity" onClick={onConnect}>
-            {m.connect}
-          </Button>
+          connectable && (
+            <Button variant="primary" icon="screen" onClick={onConnect}>
+              {m.connect}
+            </Button>
+          )
         ))}
       {platform.overlay && (
         <Button

@@ -10,4 +10,7 @@
     <color name="overlay_badge">#D04A3E</color>
     <color name="overlay_badge_text">#FFFFFF</color>
     <color name="overlay_clickthrough">#B88A3B</color>
+    <!-- 게임 위 테두리(TRN-12): 필수·목표. 흰 글자와 대비 4.5:1 이상 -->
+    <color name="overlay_outline_required">#C0342B</color>
+    <color name="overlay_outline_target">#1F63B5</color>
 </resources>

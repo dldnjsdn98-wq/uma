@@ -22,6 +22,8 @@ import { FactorEditor } from './FactorEditor.tsx';
 import { ListHeader } from './ListHeader.tsx';
 import { m } from './messages.ts';
 import { scoreAll, sortScored, type ScoredIndividual } from './model.ts';
+import { rerollIdOf } from './reroll/paths.ts';
+import { RerollPage } from './reroll/RerollPage.tsx';
 import {
   catalog,
   catalogFailed,
@@ -39,6 +41,8 @@ const prefs = persisted(prefsStore);
 
 export default function FactorsPage({ subpath, query }: FeaturePageProps) {
   useEffect(() => void ensureCatalog(), []);
+  const rerollId = rerollIdOf(subpath);
+  if (rerollId !== null) return <RerollPage id={rerollId} />;
   if (subpath)
     return (
       <FactorEditor
@@ -140,7 +144,7 @@ function FactorList() {
         </div>
         <Button
           size="sm"
-          icon="cards"
+          icon="compare"
           disabled={compareRows.length < 2}
           title={compareRows.length < 2 ? m.compareHint : undefined}
           onClick={() => (compareOpen.value = true)}

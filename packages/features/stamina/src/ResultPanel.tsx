@@ -21,6 +21,34 @@ const TONE: Record<StaminaResult['verdict'], BadgeTone> = {
 const ICON = { ample: 'success', avoid: 'check', finish: 'warning', short: 'error' } as const;
 const BAR_TONE = { ample: 'ok', avoid: 'primary', finish: 'warn', short: 'danger' } as const;
 
+function VerdictBadge({ verdict }: { verdict: StaminaResult['verdict'] }) {
+  return (
+    <Badge tone={TONE[verdict]} icon={ICON[verdict]}>
+      {m.verdict[verdict]}
+    </Badge>
+  );
+}
+
+/**
+ * 판정 한 줄: '자세히 조정'을 고치는 동안 상단 바 아래에 붙어 결과가 바뀌는 것을 보여 준다.
+ * 위 판정 패널과 같은 내용이라 화면 낭독기에는 숨긴다(누를 것도 두지 않는다).
+ */
+export function VerdictBar({ result: r }: { result: StaminaResult }) {
+  return (
+    <div class="stamina-bar" aria-hidden="true" data-testid="stamina-bar">
+      <Panel padded={false}>
+        <div class="stamina-bar__row">
+          <VerdictBadge verdict={r.verdict} />
+          <span class="stamina-row">
+            <span class="uma-muted">{m.result.margin}</span>
+            <span class="uma-strong">{m.result.marginValue(r.marginHp)}</span>
+          </span>
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
 /** 라스트 스퍼트: 최고 속도로 달리는지 */
 function spurtText(r: StaminaResult): string {
   if (r.lastSpurt.rate < 0.001) return m.result.spurtNone;
@@ -101,9 +129,7 @@ export function ResultPanel({ form, result: r }: { form: StaminaForm; result: St
         <div class="stamina-row">
           <h2 class="uma-section-title">{m.section.result}</h2>
           <span data-testid="stamina-verdict">
-            <Badge tone={TONE[r.verdict]} icon={ICON[r.verdict]}>
-              {m.verdict[r.verdict]}
-            </Badge>
+            <VerdictBadge verdict={r.verdict} />
           </span>
           <span class="uma-muted">{m.verdictLine[r.verdict]}</span>
         </div>

@@ -20,12 +20,16 @@ const STAT: Record<string, StatKey> = {
 };
 const STEP_MARKS = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
 
-/** 이벤트명 앞의 단계 번호(①②…)를 떼어 step으로 */
+/** "취재① : …"처럼 머리말 끝에 붙은 단계 번호 */
+const HEAD_STEP = /^[^\s①-⑳]+([①-⑳])\s*[:：]/;
+
+/** 이벤트명 앞의 단계 번호(①②…)를 떼어 step으로. 머리말에 붙은 번호는 이름에 그대로 두고 step만 채운다 */
 export function splitStep(rawName: string): { nameKo: string; step: number | null } {
   const name = textOf(rawName);
   const i = STEP_MARKS.indexOf(name[0] ?? '');
   if (i >= 0) return { nameKo: name.slice(1).trim(), step: i + 1 };
-  return { nameKo: name, step: null };
+  const head = HEAD_STEP.exec(name)?.[1];
+  return { nameKo: name, step: head ? STEP_MARKS.indexOf(head) + 1 : null };
 }
 
 export interface ParsedLine {
@@ -266,9 +270,31 @@ export function rewardLines(choiceHtml: string): string[] {
   return [...body.matchAll(/<div\b[^>]*>([\s\S]*?)<\/div>/g)].map((x) => x[1]!);
 }
 
-/** 발생 조건 분기: "7승", "4~6승", "교토 경기장 3~4승 이상", "(이벤트①에서 1번째 선택지 선택)", "(육성 종료 시, …)" */
-const CONDITION_LABEL =
-  /\d+(?:\s*~\s*\d+)?\s*승(?:\s*(?:이상|이하))?$|^\(이벤트[①-⑳]|^\(육성 종료 시/;
+/** 고르는 선택지가 아니라 결과가 갈리는 조건을 적은 문구(대사와 헷갈리지 않게 문구 전체의 모양으로 본다) */
+const CONDITION_LABELS = [
+  // "7승", "4~6승", "교토 경기장 3~4승 이상", "3승 (트리플 티아라 달성)"
+  /\d+(?:\s*~\s*\d+)?\s*승(?:\s*(?:이상|이하))?(?:\s*\(.*달성\))?$/,
+  // "(이벤트①에서 1번째 선택지 선택)", "「…」 이벤트에서 모두 1번째 선택지 선택", "… 서로 다른 선택지 선택"
+  /^\(이벤트[①-⑳]/,
+  /이벤트에서 (?:(?:모두 )?\d+번째|서로 다른) 선택지 선택$/,
+  /」\s*이벤트 (?:모두|중 \d+개만) (?:성공|실패)$/,
+  // "(육성 종료 시, …)", "육성 종료 시 (인연 최대)"
+  /^\(?육성 종료 시/,
+  // "사일런스 스즈카와 외출", "(…와 외출 가능 시 …에 발생)", "(…와 첫 트레이닝 후 발생)"
+  /[와과] 외출$/,
+  /[와과] (?:외출 가능 시|첫 트레이닝 후|트레이닝 실패 시) .*발생\)?$/,
+  // "팬 60,000명 이상", "컨디션 최상", "컨디션 양호 또는 보통", "컨디션 보통 이하", "12~13회", "14회 이상", "G1 레이스에서 3착"
+  /^팬 [\d,]+명 (?:이상|미만)$/,
+  /^컨디션 (?:최상|양호|보통|저조|최악)(?: (?:이상|이하|또는 (?:양호|보통|저조|최악)))?$/,
+  /^\d+(?:~\d+)?회(?: 이상)?$/,
+  /레이스에서 \d+착$/,
+  // "트리플 티아라 미달성", "봄/가을 시니어 3관 중 1개만 달성"
+  /^(?:트리플 티아라|봄\/가을) .*달성(?: \+ .*우승)?(?: 실패)?$/,
+  // "4개 레이스 모두 우승", "타카라즈카 기념 우승", "호프풀 S, …, 텐노상 (봄) 우승"
+  /(?:레이스 모두|기념|\(봄\)|\(가을\)) 우승$/,
+  /^\((?:주니어|클래식|시니어)급\)$/,
+  /^선택지 없는 경우$/,
+];
 /** 우정도 대상이 "시나리오에 따른 …"이면 다음 줄들은 대상 세부("URA 아키카와 이사장") */
 const SCENARIO_TARGET = /^시나리오에 따른/;
 
@@ -316,7 +342,7 @@ export function parseChoiceHtml(
   const none = label === '(선택지 없음)' || label === '';
   const kind: EventChoice['kind'] = none
     ? 'none'
-    : CONDITION_LABEL.test(label)
+    : CONDITION_LABELS.some((re) => re.test(label))
       ? 'condition'
       : 'choice';
   return { choice: { index, label: none ? null : label, kind, outcomes }, condition: null };

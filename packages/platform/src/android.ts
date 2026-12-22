@@ -47,6 +47,7 @@ function androidCapture(
       return androidFrameSource(
         {
           nextFrame: (req) => bridge.capture.nextFrame(req),
+          passSimilar: (ms) => bridge.capture.passSimilar?.(ms),
           stop: () => bridge.capture.stop(),
           onEnded: (cb) => bridge.capture.onEnded(cb),
         },
