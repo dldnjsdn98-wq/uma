@@ -19,7 +19,6 @@ export function GoalChip() {
       </button>
     );
   }
-  const label = `${active.name}, ${m.paces[active.pace]}`;
   return (
     <Popover
       label={m.header.switchLabel}
@@ -27,7 +26,6 @@ export function GoalChip() {
         <button
           type="button"
           class="uma-shell-goal uma-shell-goal--button uma-shell-goal--set"
-          title={`${m.active}: ${label}`}
           data-testid="goal-chip"
         >
           <Icon name="target" />

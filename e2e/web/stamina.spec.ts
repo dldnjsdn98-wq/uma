@@ -89,3 +89,30 @@ for (const [name, viewport] of [
     // 위 판정과 같은 내용이라 화면 낭독기에는 한 번만 읽힌다
     await expect(bar).toHaveAttribute('aria-hidden', 'true');
   });
+
+for (const [name, options] of [
+  ['데스크톱', { viewport: { width: 1440, height: 900 } }],
+  ['폰 터치', { viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true }],
+] as const)
+  test(`목표 값 넣기가 무엇을 바꾸는지 눌러서 본다(${name})`, async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ ...options, baseURL });
+    const page = await context.newPage();
+    await page.goto('./#/goal');
+    await page.getByRole('button', { name: '새 목표' }).first().click();
+    const dialog = page.getByRole('dialog', { name: '새 목표' });
+    await dialog.getByLabel('대회').selectOption('cm43');
+    await dialog.getByRole('button', { name: '저장' }).click();
+    await expect(page.getByTestId('goal-summary')).toBeVisible();
+
+    await page.goto('./#/stamina');
+    const icon = page.getByRole('button', { name: '온존 계산', exact: true });
+    const tip = page.getByRole('tooltip').filter({ hasText: '기준 스태미나' });
+    if ('hasTouch' in options) await icon.tap();
+    else await icon.click();
+    await expect(tip).toBeVisible();
+    const box = (await tip.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(options.viewport.width);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    await context.close();
+  });

@@ -40,12 +40,12 @@ export const rm = {
   noRequired: '판정 기준에 조건 인자를 정하면 회차마다 채웠는지 비교해요',
   required: (n: number) => `조건 인자 ${n}종 기준`,
   criteria: '기준',
-  goal: { short: '별 부족', missing: '없음', unknown: '별 확인 필요' },
   lack: (name: string, actual: number | null, stars: number) =>
     actual === null ? `${name} ?/${stars}★` : `${name} ${actual}/${stars}★`,
   types: (n: number) => `${n}종`,
   unreviewed: (n: number) => `확인 전 ${n}`,
   byFactor: '인자별로 보기',
+  unsureLegend: '☆☆☆ ?는 별 수를 모르거나 엇갈린 인자',
   photo: '사진 인식',
   columns: '열 수',
   removeRound: '회차 삭제',

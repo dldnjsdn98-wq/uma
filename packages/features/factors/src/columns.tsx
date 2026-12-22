@@ -71,7 +71,8 @@ export function listColumns(
     ...(view === 'categories' ? CATEGORY_COLUMNS : SUMMARY_COLUMNS),
     {
       key: 'course',
-      header: <span title={m.courseHelp}>{m.col.course}</span>,
+      // 뜻은 표 아래 범례에 있다(머리글은 정렬 버튼이고, 폰에서는 줄마다 되풀이된다)
+      header: m.col.course,
       // 폰에서는 개체 이름 아래 둘째 줄로 접는다
       phone: { under: 'name', label: true },
       sortValue: (r) => r.evaluation.counts.valid,
