@@ -65,6 +65,7 @@ import {
   type ExtraOwners,
 } from './data.ts';
 import { matchDiag, summarize } from './model.ts';
+import { onScreen, onSkillRows, keepWatching } from './skill-rows.ts';
 import {
   myEventsStore,
   sessionsStore,
@@ -519,11 +520,19 @@ export async function startLive(source: FrameSource): Promise<void> {
     registry,
     ocr: ocrEngine(assetBase),
     recognizer: { factorNames: skillNames.value },
-    sampler: { fps: 2 },
+    // 안드로이드는 네이티브가 같은 기준으로 이미 거른다. 여기서 또 거르면 부탁해 받은 프레임(keepWatching)이 버려진다
+    sampler: { fps: 2, skipSimilar: source.kind !== 'android' },
     onEvent(e) {
       if (live.value?.source !== source) return;
       if (e.type === 'screen') {
-        screenKind.value = e.kind;
+        batch(() => {
+          screenKind.value = e.kind;
+          onScreen(e.kind);
+        });
+        return;
+      }
+      if (e.type === 'training-skill-rows') {
+        onSkillRows(e);
         return;
       }
       const x = entryFromRecognition(e);
@@ -571,6 +580,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     debug: () => (diagOn.value ? debugLog : null),
     onFrame(info, stats) {
       frames.value = stats.processed;
+      keepWatching(source);
       lastFrame.value = toFrameDiag(info);
       // 진단: 가져오기와 같은 frame 줄 + 판정 못 한 화면은 육성 화면 후보별 탐침 색(시작·스킬 화면 보정 근거)
       if (diagOn.value) {
@@ -590,6 +600,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     frames.value = 0;
     lastFrame.value = null;
     screenKind.value = null;
+    onScreen(null);
   });
   source.onEnded?.((reason) => {
     if (live.value?.source !== source) return;
@@ -605,10 +616,14 @@ export async function startLive(source: FrameSource): Promise<void> {
 
 export function pauseLive(on: boolean): void {
   const s = live.value;
-  if (!s) return;
+  if (!s || paused.value === on) return;
   if (on) s.pipeline.pause();
   else s.pipeline.resume();
-  paused.value = on;
+  batch(() => {
+    paused.value = on;
+    // 멈춘 사이 화면이 바뀔 수 있다: 옛 줄 자리는 버리고, 다시 시작한 첫 프레임부터 새로 받는다
+    onScreen(null);
+  });
 }
 
 export function stopLive(): void {
@@ -620,6 +635,7 @@ export function stopLive(): void {
     live.value = null;
     paused.value = false;
     screenKind.value = null;
+    onScreen(null);
   });
   void persistNow();
 }
