@@ -3,6 +3,7 @@ import type { SkillIndex } from '@uma/domain/skills';
 import { useLoad } from '@uma/runtime';
 import {
   Badge,
+  Button,
   Chip,
   ChipGroup,
   EmptyState,
@@ -49,9 +50,11 @@ export function FactorsTab({ index }: { index: SkillIndex }) {
   const [unlocalized, setUnlocalized] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const skillName = (id: string) => index.byId(id)?.name;
-  const { data: factors, error } = useLoad(async () =>
-    factorRows((await loadFactors()).items, skillName),
-  );
+  const {
+    data: factors,
+    error,
+    retry,
+  } = useLoad(async () => factorRows((await loadFactors()).items, skillName));
 
   const categories = useMemo(() => [...new Set(factors?.map((f) => f.category) ?? [])], [factors]);
   const visible = useMemo(
@@ -59,7 +62,14 @@ export function FactorsTab({ index }: { index: SkillIndex }) {
     [factors, query, category, unlocalized],
   );
 
-  if (error) return <EmptyState icon="error" title={m.loadFailed} />;
+  if (error)
+    return (
+      <EmptyState
+        icon="error"
+        title={m.loadFailed}
+        action={<Button onClick={retry}>{m.retry}</Button>}
+      />
+    );
   if (!factors)
     return (
       <div aria-busy="true">
