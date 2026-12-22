@@ -17,7 +17,6 @@ import {
 } from './store.ts';
 import {
   dropLost,
-  lostMedia,
   mediaOfWork,
   mutate,
   mutateLocked,
@@ -330,12 +329,12 @@ export function setMode(deps: ReceiptsDeps, workId: string, mode: Work['mode']) 
   );
 }
 
-/** 수동 모드 k번째 이음매 보정(px)을 저장된 최신 작업에서 정한 값으로 바꾼다 */
+/** 수동 모드 k번째 이음매 보정(px)을 저장된 최신 작업에서 정한 값으로 바꾼다(undefined면 그대로) */
 function updateCut(
   deps: ReceiptsDeps,
   workId: string,
   seam: number,
-  pick: (w: Work) => number | null,
+  pick: (w: Work) => number | null | undefined,
 ) {
   return mutate(deps, workId, (w) => {
     if (w.mode !== 'manual') return null;
@@ -343,6 +342,7 @@ function updateCut(
     if (seam < 0 || seam >= seams) return null;
     const cuts = Array.from({ length: seams }, (_, k) => w.cuts[k] ?? null);
     const cut = pick(w);
+    if (cut === undefined) return null;
     const v = cut === null ? null : Math.max(0, Math.round(cut));
     if (cuts[seam] === v) return null;
     cuts[seam] = v;
@@ -362,9 +362,7 @@ export function setCut(deps: ReceiptsDeps, workId: string, seam: number, cut: nu
  */
 export function nudgeCut(deps: ReceiptsDeps, shown: WorkEntry, seam: number, delta: number) {
   return updateCut(deps, shown.id, seam, (w) =>
-    sameLayout(w, shown.value)
-      ? (w.cuts[seam] ?? w.result?.cuts[seam] ?? 0) + delta
-      : (w.cuts[seam] ?? null),
+    sameLayout(w, shown.value) ? (w.cuts[seam] ?? w.result?.cuts[seam] ?? 0) + delta : undefined,
   );
 }
 
@@ -404,7 +402,7 @@ async function reconcileLocked(deps: ReceiptsDeps): Promise<number> {
         fixed++;
       }
   for (const { id, value } of works) {
-    if (!lostMedia(value, alive)) continue;
+    if (mediaOfWork(value).every((mid) => alive.has(mid))) continue;
     fixed++;
     await mutateLocked(deps, id, (w) => dropLost(w, alive));
   }

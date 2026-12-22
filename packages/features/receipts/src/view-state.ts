@@ -13,6 +13,7 @@ import { signature } from './work-store.ts';
 
 export const selected = signal<MediaId | null>(null);
 export const running = signal<AbortController | null>(null);
+
 interface Failure {
   /** 실행하는 동안 다른 작업이 열릴 수 있어 어느 작업의 것인지 둔다 */
   workId: string;
@@ -62,10 +63,15 @@ export async function run(workId: string) {
   running.value = ctrl;
   failure.value = null;
   try {
-    const r = await runStitch(deps(), workId, ctrl.signal);
+    const r = await runStitch(deps(), workId, ctrl.signal).catch(() => ({
+      ok: false as const,
+      code: 'failed' as const,
+      entries: [],
+    }));
     if (!r.ok && r.code !== 'aborted') await fail(workId, r.code, r.entries);
   } catch {
-    await fail(workId, 'failed', []).catch(() => toast.error(ERROR_MESSAGES.failed));
+    // 실패를 기록할 작업조차 읽지 못했다
+    toast.error(ERROR_MESSAGES.failed);
   } finally {
     if (running.value === ctrl) running.value = null;
   }

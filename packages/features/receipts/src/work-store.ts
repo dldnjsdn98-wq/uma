@@ -81,10 +81,6 @@ function settle(cur: Work, changed: Work, opts: MutateOptions = {}): Work {
   return next;
 }
 
-/** 작업의 사진이나 합성본 가운데 alive에 없는 것이 있는지 */
-export const lostMedia = (w: Work, alive: ReadonlySet<MediaId>) =>
-  mediaOfWork(w).some((id) => !alive.has(id));
-
 /** 사라진 사진·합성본을 뺀 작업. 사진이 빠지면 보정 값과 결과도 무효다 */
 export function dropLost(w: Work, alive: ReadonlySet<MediaId>): Work {
   return settle(w, {

@@ -69,13 +69,13 @@ export function receiptsBackupSlice(getDeps: () => ReceiptsDeps): BackupSlice {
       const works: BackupDataV1['works'] = [];
       const paths: Record<string, string> = {};
       const media: NonNullable<BackupPayload['media']> = [];
+      const blobs = new Map<MediaId, Blob>();
       // 작업마다 잠금 안에서 읽는다: 그사이 지우거나 고친 작업의 사진을 사라진 것으로 보지 않게
       const add = async (id: string) => {
         const value = await deps.works.get(id);
         if (!value) return;
-        const blobs = new Map<MediaId, Blob>();
         for (const mid of mediaOfWork(value)) {
-          const blob = await deps.media.get(mid);
+          const blob = blobs.get(mid) ?? (await deps.media.get(mid));
           if (blob) blobs.set(mid, blob);
         }
         // 사라진 사진만 빼고 작업은 남긴다(앱 시작 때 정리와 같은 규칙)

@@ -54,11 +54,11 @@ function SeamControl({ work, index }: { work: WorkEntry; index: number }) {
   );
 }
 
-function PhotoRow({ work, entry, index }: { work: WorkEntry; entry: Entry; index: number }) {
+function PhotoRow(props: { work: WorkEntry; entry: Entry; index: number; failed: boolean }) {
+  const { work, entry, index, failed } = props;
   const v = work.value;
   const busy = !!running.value;
   const active = selected.value === entry.mediaId;
-  const failed = failureOf(work)?.entries.includes(entry.mediaId);
   const name = entry.name || m.photo(index + 1);
   return (
     <div
@@ -119,6 +119,7 @@ function PhotoRow({ work, entry, index }: { work: WorkEntry; entry: Entry; index
 
 export function PhotoList({ work, onAdd }: { work: WorkEntry; onAdd: () => void }) {
   const v = work.value;
+  const failed = failureOf(work)?.entries;
   const used = usedEntries(v);
   const seamAfter = new Map(used.slice(0, -1).map((e, k) => [e.mediaId, k]));
   return (
@@ -136,7 +137,7 @@ export function PhotoList({ work, onAdd }: { work: WorkEntry; onAdd: () => void 
           const k = v.mode === 'manual' ? seamAfter.get(e.mediaId) : undefined;
           return (
             <div key={e.mediaId}>
-              <PhotoRow work={work} entry={e} index={i} />
+              <PhotoRow work={work} entry={e} index={i} failed={!!failed?.includes(e.mediaId)} />
               {k !== undefined && <SeamControl work={work} index={k} />}
             </div>
           );
