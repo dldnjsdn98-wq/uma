@@ -2,7 +2,7 @@
  * 서포트 카드 한 장으로 챙길 수 있는 스킬 묶음(DECK-14).
  * 힌트로 주는 스킬은 언제나 함께 얻을 수 있다. 이벤트로만 주는 스킬은 선택지에 달려 있어,
  * 한 이벤트의 서로 다른 선택지에 있으면 함께 얻을 수 없고(선택지 충돌), 연속 이벤트는 앞 단계에서
- * 끊는 선택지를 고르면 뒤 단계의 스킬을 못 얻는다. 한 선택지의 결과가 갈리면 결과마다 따로 본다. 확률이라 "얻을 수 있음"이지 획득 보장이 아니다.
+ * 끊는 선택지를 고르면 뒤 단계의 스킬을 못 얻는다. 앞 단계의 선택이 조건인 갈래도 그 선택과 함께만 얻는다. 한 선택지의 결과가 갈리면 결과마다 따로 본다. 확률이라 "얻을 수 있음"이지 획득 보장이 아니다.
  */
 import type { EventChoice, TrainingEvent } from '@uma/schema/data';
 
@@ -27,7 +27,7 @@ export interface EventPick {
   label: string | null;
   /** choice = 사용자가 고름, none = 자동, condition = 조건에 따라 정해짐(문구가 조건) */
   kind: EventChoice['kind'];
-  /** 챙길 스킬. 빈 목록이면 연속 이벤트가 끊기지 않게 고르는 선택지 */
+  /** 챙길 스킬. 빈 목록이면 뒤 단계를 위해 고르는 선택지(연속 이벤트를 잇거나 뒤 갈래의 조건) */
   skills: readonly EventSkill[];
   /** 이 선택지를 골라도 결과에 따라 연속 이벤트가 끊길 수 있음 */
   mayEndChain: boolean;
@@ -61,8 +61,24 @@ const endsChain = (o: EventChoice['outcomes'][number]) =>
 const lower = (a: number | null, b: number | null) =>
   a === null || b === null ? (a ?? b) : Math.min(a, b);
 
+/** 앞 단계에서 이 선택지를 골라야 나온다 */
+interface Premise {
+  step: number;
+  choiceIndex: number;
+}
+
+/** "「① 이벤트 이름」이벤트에서 N번째 선택지 선택" */
+function premiseOf(e: TrainingEvent, c: EventChoice): Premise | null {
+  for (const text of [...(e.condition ?? []), c.label ?? '']) {
+    const m = /^「([①-⑨]).*」\s*이벤트에서 (\d+)번째 선택지 선택$/.exec(text);
+    if (m) return { step: CIRCLED.indexOf(m[1]!) + 1, choiceIndex: Number(m[2]) - 1 };
+  }
+  return null;
+}
+
 interface Branch {
   pick: EventPick;
+  premise: Premise | null;
   /** 이 결과가 나오면 연속 이벤트가 끊긴다 */
   ends: boolean;
 }
@@ -86,6 +102,7 @@ function branchesOf(
       const ends = chained && endsChain(o);
       return {
         ends,
+        premise: premiseOf(event, c),
         pick: {
           eventId: event.id,
           eventName: event.nameKo,
@@ -130,6 +147,12 @@ interface Path {
 
 const START: Path = { skills: new Set(), picks: [], alive: true, risk: 0 };
 
+const chosenAt = (p: Path, step: number) => p.picks.find((x) => x.step === step)?.choiceIndex;
+
+/** 앞에서 고른 선택지와 맞는 갈래인지. 전제 단계가 자료에 없으면(`steps`) 막지 않는다 */
+const isOpen = (path: Path, { premise }: Branch, steps: ReadonlySet<number | null>) =>
+  !premise || !steps.has(premise.step) || chosenAt(path, premise.step) === premise.choiceIndex;
+
 function take(path: Path, { pick, ends }: Branch): Path {
   return {
     skills: new Set([...path.skills, ...pick.skills.map((s) => s.skillId)]),
@@ -139,10 +162,12 @@ function take(path: Path, { pick, ends }: Branch): Path {
   };
 }
 
-/** 다른 것에 완전히 포함되는 상태를 뺀다 */
-function maximal(paths: readonly Path[]): Path[] {
+/** 다른 것에 완전히 포함되는 상태를 뺀다. `deciding`(뒤 갈래를 정하는 단계)의 선택이 다르면 둘 다 남긴다 */
+function maximal(paths: readonly Path[], deciding: readonly number[] = []): Path[] {
   const covers = (a: Path, b: Path) =>
-    (a.alive || !b.alive) && [...b.skills].every((id) => a.skills.has(id));
+    (a.alive || !b.alive) &&
+    [...b.skills].every((id) => a.skills.has(id)) &&
+    deciding.every((step) => chosenAt(a, step) === chosenAt(b, step));
   const beats = (a: Path, b: Path) => covers(a, b) && (!covers(b, a) || a.risk <= b.risk);
   const kept: Path[] = [];
   for (const p of paths) {
@@ -152,12 +177,24 @@ function maximal(paths: readonly Path[]): Path[] {
   return kept;
 }
 
-/** 마지막으로 스킬을 얻은 단계까지, 고르기에 따라 끊기는 단계만 남긴다 */
-function trimChain(picks: readonly EventPick[], breakable: ReadonlySet<string>): EventPick[] {
+/** 마지막으로 스킬을 얻은 단계까지, 고르기에 따라 끊기거나 뒤 갈래의 조건인 단계만 남긴다 */
+function trimChain(
+  picks: readonly EventPick[],
+  breakable: ReadonlySet<string>,
+  premises: ReadonlyMap<string, readonly Premise[]>,
+): EventPick[] {
   const last = picks.findLastIndex((p) => p.skills.length > 0);
+  const needed = new Set<number>();
   return picks
     .slice(0, last + 1)
-    .filter((p) => p.skills.length > 0 || breakable.has(p.eventId))
+    .reverse()
+    .filter((p) => {
+      const keep =
+        p.skills.length > 0 || breakable.has(p.eventId) || (p.step !== null && needed.has(p.step));
+      if (keep) for (const { step } of premises.get(p.eventId) ?? []) needed.add(step);
+      return keep;
+    })
+    .reverse()
     .map((p, i, list) => (i === list.length - 1 ? { ...p, mayEndChain: false } : p));
 }
 
@@ -191,13 +228,25 @@ export function cardOptions(
     .filter((e) => orderOf(e) !== null)
     .sort((a, b) => (orderOf(a)! < orderOf(b)! ? -1 : orderOf(a)! > orderOf(b)! ? 1 : 0));
 
+  const premises = new Map(
+    chain.map(({ event }) => [event.id, event.choices.flatMap((c) => premiseOf(event, c) ?? [])]),
+  );
+  const deciding = [...new Set([...premises.values()].flat().map((p) => p.step))];
+  const steps = new Set(chain.map(({ step }) => step));
+
   let paths = [START];
   for (const { event, step } of chain) {
     const branches = branchesOf(event, step, true, eventOnly);
-    paths = maximal(paths.flatMap((p) => (p.alive ? branches.map((b) => take(p, b)) : [p])));
+    const next = (p: Path) => {
+      const open = p.alive ? branches.filter((b) => isOpen(p, b, steps)) : [];
+      return open.length ? open.map((b) => take(p, b)) : [p];
+    };
+    paths = maximal(paths.flatMap(next), deciding);
   }
   // 나머지 이벤트는 연속 이벤트가 끊겨도 나온다
-  paths = maximal(paths.map((p) => ({ ...p, picks: trimChain(p.picks, breakable), alive: true })));
+  paths = maximal(
+    paths.map((p) => ({ ...p, picks: trimChain(p.picks, breakable, premises), alive: true })),
+  );
   for (const { event, step } of list.filter((e) => orderOf(e) === null)) {
     const branches = branchesOf(event, step, false, eventOnly).filter((b) => b.pick.skills.length);
     if (branches.length) paths = maximal(paths.flatMap((p) => branches.map((b) => take(p, b))));

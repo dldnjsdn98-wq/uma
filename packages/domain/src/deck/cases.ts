@@ -261,7 +261,8 @@ export function findDeckCases(input: CaseInput): CaseResult {
 
   return {
     cases,
-    complete,
+    // 모두 챙기는 경우는 다른 경우를 모두 포함하므로 더 찾을 것이 없다
+    complete: complete || states[0]?.size === reachable.size,
     unreachable: targets
       .filter((id) => !reachable.has(id))
       .map((skillId) => ({
