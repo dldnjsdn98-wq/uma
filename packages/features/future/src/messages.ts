@@ -117,7 +117,7 @@ export const m = {
     supportTickets: '서포트 티켓',
     shards: '조각',
   },
-  badge: { estimated: '예상', short: '부족', past: '종료' },
+  badge: { estimated: '예상', basis: '예상 근거', short: '부족', past: '종료' },
   state: {
     title: '계산 조건',
     base: '기준일',
@@ -208,6 +208,7 @@ export const m = {
     pullsCount: (v: number) => `${n(v)}회`,
     addBanner: '픽업 추가',
     bannerName: '픽업 이름',
+    originalName: '원래 이름',
     start: '시작',
     end: '종료',
     kind: '종류',
