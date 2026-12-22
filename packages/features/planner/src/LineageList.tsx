@@ -17,9 +17,10 @@ export function LineageList({ depth, ended, node }: Props) {
     i,
     ...(depthOf(i) < depth && !ended(i) ? parentsOf(i).flatMap(branch) : []),
   ];
+  const branches = ended(0) ? [] : parentsOf(0).map(branch);
   return (
     <div class="pln-lineage" role="group" aria-label={m.tree.label}>
-      {[[0], ...parentsOf(0).map(branch)].map((slots) => (
+      {[[0], ...branches].map((slots) => (
         <ul key={slots[0]} class="uma-rows" aria-label={m.tree.branch(slots[0]!)}>
           {slots.map((i) => (
             <li

@@ -62,12 +62,12 @@ const individual: IndividualSource = {
   skills: {},
 };
 
-function Page({ withIndividual = false }: { withIndividual?: boolean }) {
+function Page({ individualAt }: { individualAt?: number }) {
   const card = (id: string) => cards.find((c) => c.id === id);
   const draft = fillDraft([], 'middle').map((n) => ({
     ...n,
     cardId: cards[n.index]!.id,
-    ...(withIndividual && n.index === 1 ? { individualId: individual.id } : {}),
+    ...(n.index === individualAt ? { individualId: individual.id } : {}),
   }));
   const evaluation = evaluateTree(draft, {
     card: card as never,
@@ -118,9 +118,17 @@ describe('폰 세로 목록(B5)', () => {
 
   it('실제 개체의 윗세대는 보이지 않는다', () => {
     stubWidth(true);
-    render(<Page withIndividual />);
+    render(<Page individualAt={1} />);
     expect(slotsIn(list('부모 1 계통'))).toEqual([1]);
     expect(within(list('부모 1 계통')).getByText('내 개체')).toBeTruthy();
+  });
+
+  it('최종 주자가 실제 개체면 트리처럼 주자만 보인다', () => {
+    stubWidth(true);
+    const { container } = render(<Page individualAt={0} />);
+    expect(slotsIn(list('최종 주자'))).toEqual([0]);
+    expect(screen.queryByRole('list', { name: '부모 1 계통' })).toBeNull();
+    expect(within(container).queryByText('실제 개체 아래')).toBeNull();
   });
 
   it('트리로 바꿔 보고 다시 목록으로 돌아온다', () => {
