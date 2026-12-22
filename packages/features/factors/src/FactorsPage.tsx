@@ -96,6 +96,8 @@ function FactorList() {
   const columns = listColumns(view.value, selected, toggle);
   const compareRows = (scored.value ?? []).filter((s) => selected.has(s.individual.id));
   const cannotCompare = compareRows.length < 2;
+  // 개체가 하나도 없으면 표의 빈 안내가 대신한다
+  const showHint = cannotCompare && !!scored.value?.length;
   const goal = activeGoalProfile.value;
 
   return (
@@ -144,7 +146,7 @@ function FactorList() {
           />
         </div>
         <div class="factors-row">
-          {cannotCompare && rows.length > 0 && (
+          {showHint && (
             <span id="factors-compare-hint" class="uma-muted">
               {m.compareHint}
             </span>
@@ -153,7 +155,7 @@ function FactorList() {
             size="sm"
             icon="compare"
             disabled={cannotCompare}
-            aria-describedby={cannotCompare ? 'factors-compare-hint' : undefined}
+            aria-describedby={showHint ? 'factors-compare-hint' : undefined}
             onClick={() => (compareOpen.value = true)}
           >
             {m.compare} {compareRows.length > 0 ? compareRows.length : ''}

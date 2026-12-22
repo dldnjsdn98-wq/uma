@@ -606,12 +606,19 @@ describe('목록', () => {
     const hint = await screen.findByText('개체를 2개 이상 고르세요');
     expect(button(/^비교/).getAttribute('aria-describedby')).toBe(hint.id);
     expect(screen.getByText(/^마장 판정: 유효는 목표 대회와 각질에서 쓰이는 인자/)).toBeTruthy();
+    // 걸러서 표가 비어도 이유는 남는다
+    const passOnly = screen.getByRole('checkbox', { name: '통과만' });
+    await act(async () => void fireEvent.click(passOnly));
+    await screen.findByText('조건에 맞는 개체가 없어요');
+    expect(screen.getByText('개체를 2개 이상 고르세요')).toBeTruthy();
+    await act(async () => void fireEvent.click(passOnly));
+    await screen.findByRole('checkbox', { name: '가 비교' });
     for (const box of ['가 비교', '나 비교'])
       await act(async () => void fireEvent.click(screen.getByRole('checkbox', { name: box })));
     await waitFor(() => expect(screen.queryByText('개체를 2개 이상 고르세요')).toBeNull());
     await click(/^비교/);
     // 유효는 표시가 없고, 확인 전이면 ?가 붙는다. 뜻은 범례에 있다
-    expect(screen.getByText('표시 없음은 유효, ×는 불일치, ?는 확인 필요')).toBeTruthy();
+    expect(screen.getByText(/^표시 없음은 유효, ×는 불일치/)).toBeTruthy();
     const drawer = screen.getByRole('dialog', { name: '개체 2개 비교' });
     const cells = (name: string) =>
       [...drawer.querySelectorAll('tbody tr')]

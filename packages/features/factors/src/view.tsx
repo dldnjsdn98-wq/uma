@@ -36,9 +36,12 @@ export const starText = (stars: number | null) =>
 /** 비교표 칸에 붙이는 판정 표시. 유효는 표시하지 않는다(뜻은 표 위의 범례 한 줄) */
 const STATUS_MARK: Record<FactorRowStatus, string> = { valid: '', mismatch: '×', pending: '?' };
 
-/** 비교표 칸: 별 + 판정 표시(소리로는 판정 이름을 읽는다) */
-export function StarCell({ stars, status }: { stars: number | null; status: FactorRowStatus }) {
-  const mark = STATUS_MARK[status];
+/**
+ * 비교표 칸: 별 + 표시. 소리로는 표시의 뜻을 읽는다.
+ * 별 수를 모르거나 엇갈리면 0성처럼 보이지 않게 판정과 관계없이 ?를 붙인다. status가 없으면 판정은 표시하지 않는다.
+ */
+export function StarCell({ stars, status }: { stars: number | null; status?: FactorRowStatus }) {
+  const mark = stars == null ? '?' : status && STATUS_MARK[status];
   return (
     <span class="factors-nowrap">
       {starText(stars)}
@@ -47,7 +50,9 @@ export function StarCell({ stars, status }: { stars: number | null; status: Fact
           <span class="factors-mark uma-strong" aria-hidden="true">
             {mark}
           </span>
-          <span class="uma-visually-hidden">{FACTOR_ROW_STATUS_LABELS[status]}</span>
+          <span class="uma-visually-hidden">
+            {stars == null ? m.starsUnsure : FACTOR_ROW_STATUS_LABELS[status!]}
+          </span>
         </>
       )}
     </span>
