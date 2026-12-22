@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { planStitch, sampleScreen, stitch, toGray, type ScreenSample } from '@uma/vision';
 import { receiptScreens } from '../../../fixtures/vision/synth.mjs';
+
+// 합성 사진 여러 장을 실제로 이어 붙여 한가할 때도 3~4초가 걸린다. 전체 시험을 함께 돌리면 기본 5초를 넘는다.
+vi.setConfig({ testTimeout: 60_000 });
 
 describe('stitch (영수증 합성)', () => {
   const fx = receiptScreens();

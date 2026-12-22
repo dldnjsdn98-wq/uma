@@ -60,6 +60,9 @@ export function serial<T>(deps: ReceiptsDeps, task: () => Promise<T>): Promise<T
 /** 사진 구성(사진·영역·제외 여부와 순서) */
 const layoutOf = (w: Work) => w.entries.map((e) => [e.mediaId, e.crop, e.skip]);
 
+export const sameLayout = (a: Work, b: Work) =>
+  JSON.stringify(layoutOf(a)) === JSON.stringify(layoutOf(b));
+
 /** 합성 결과를 무효로 만드는 입력(사진·영역·순서·모드·보정) */
 export const signature = (w: Work) => JSON.stringify([layoutOf(w), w.mode, w.cuts]);
 
@@ -68,6 +71,23 @@ interface MutateOptions {
   keepCuts?: boolean;
   /** 입력이 바뀌어도 결과를 남긴다(같은 합성을 뜻하는 변경) */
   keepResult?: boolean;
+}
+
+/** 바뀐 입력에 맞춰 보정 값과 결과를 정리한 작업(mutate의 규칙) */
+function settle(cur: Work, changed: Work, opts: MutateOptions = {}): Work {
+  const next = { ...changed };
+  if (!opts.keepCuts && !sameLayout(next, cur)) next.cuts = [];
+  if (!opts.keepResult && signature(next) !== signature(cur)) next.result = null;
+  return next;
+}
+
+/** 사라진 사진·합성본을 뺀 작업. 사진이 빠지면 보정 값과 결과도 무효다 */
+export function dropLost(w: Work, alive: ReadonlySet<MediaId>): Work {
+  return settle(w, {
+    ...w,
+    entries: w.entries.filter((e) => alive.has(e.mediaId)),
+    result: w.result && alive.has(w.result.mediaId) ? w.result : null,
+  });
 }
 
 /**
@@ -94,13 +114,9 @@ export async function mutateLocked(
   if (!cur) return null;
   const changed = fn(structuredClone(cur));
   if (!changed) return cur;
-  const next: Work = { ...changed, updatedAt: stamp(deps) };
-  const layoutChanged = JSON.stringify(layoutOf(next)) !== JSON.stringify(layoutOf(cur));
-  if (layoutChanged && !opts.keepCuts) next.cuts = [];
-  const stale = !opts.keepResult && cur.result && signature(next) !== signature(cur);
-  if (stale) next.result = null;
+  const next: Work = { ...settle(cur, changed, opts), updatedAt: stamp(deps) };
   await deps.works.put(workId, workSchema.parse(next));
-  if (stale && cur.result) await releaseQuiet(deps, cur.result.mediaId, workId);
+  if (cur.result && !next.result) await releaseQuiet(deps, cur.result.mediaId, workId);
   return next;
 }
 

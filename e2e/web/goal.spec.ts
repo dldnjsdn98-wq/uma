@@ -67,6 +67,22 @@ test('목표 편집에서 육성할 우마무스메를 고른다', async ({ page
   ).toContainText(chosen);
 });
 
+test('새 목표에서 고른 가치 기준이 저장된다', async ({ page }) => {
+  await page.goto('./#/goal');
+  await page.getByRole('button', { name: '새 목표' }).first().click();
+  const dialog = page.getByRole('dialog', { name: '새 목표' });
+  await dialog.getByLabel('대회').selectOption('cm39');
+  await dialog.getByRole('button', { name: '가치 기준' }).click();
+  await dialog.getByRole('combobox', { name: '가치 기준' }).selectOption('heuristic');
+  await dialog.getByRole('button', { name: '저장' }).click();
+  await expect(page.getByTestId('goal-summary')).toBeVisible();
+
+  await page.getByRole('button', { name: '수정' }).click();
+  const edit = page.getByRole('dialog', { name: '목표 수정' });
+  await edit.getByRole('button', { name: '가치 기준' }).click();
+  await expect(edit.getByRole('combobox', { name: '가치 기준' })).toHaveValue('heuristic');
+});
+
 test('온존 극한 모드를 켜면 필요 회복이 줄어든다', async ({ page }) => {
   await page.goto('./#/goal');
   await page.getByRole('button', { name: '새 목표' }).first().click();
