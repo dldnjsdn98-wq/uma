@@ -1,10 +1,10 @@
 import { intents } from '@uma/runtime';
-import { Button, Drawer, toast } from '@uma/ui';
+import { Badge, Button, Drawer, toast } from '@uma/ui';
 import { loadCoursesIndex } from './data.ts';
 import type { EventRow } from './event-rows.ts';
 import { fmtDate, m } from './messages.ts';
-import { goalTargetFor } from './model.ts';
-import { EstimatedBadge, RewardCell } from './rewards.tsx';
+import { estimatedTip, goalTargetFor } from './model.ts';
+import { RewardCell } from './rewards.tsx';
 
 /** 일정 상세 드로어. 챔피언스 미팅·리그 오브 히어로스는 목표로 보낼 수 있다 */
 export function EventDrawer({
@@ -29,7 +29,7 @@ export function EventDrawer({
       open={!!sel}
       onClose={onClose}
       title={sel?.e.name ?? ''}
-      titleExtra={sel?.estimated ? <EstimatedBadge dates={sel.e.dates} /> : undefined}
+      titleExtra={sel?.estimated ? <Badge tone="warn">{m.badge.estimated}</Badge> : undefined}
       footer={
         sel &&
         canSetGoal &&
@@ -56,6 +56,12 @@ function EventDetail({ row: r, today }: { row: EventRow; today: string }) {
         {r.end ? ` ~ ${fmtDate(r.end, today)}` : ''}
         {r.estimated ? ` (${m.events.approx})` : ''}
       </dd>
+      {r.estimated && (
+        <>
+          <dt>{m.badge.basis}</dt>
+          <dd>{estimatedTip(e.dates)}</dd>
+        </>
+      )}
       {e.dates.jpDate && (
         <>
           <dt>{m.events.jpDate}</dt>
@@ -81,7 +87,7 @@ function EventDetail({ row: r, today }: { row: EventRow; today: string }) {
       )}
       <dt>{m.events.reward}</dt>
       <dd>
-        <RewardCell r={r} />
+        <RewardCell r={r} named />
       </dd>
       <dt>{m.events.source}</dt>
       <dd>
