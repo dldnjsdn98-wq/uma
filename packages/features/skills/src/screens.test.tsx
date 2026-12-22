@@ -232,6 +232,33 @@ describe('스킬 목록: 찾은 문제(D13)', () => {
   });
 });
 
+describe('터치로 읽는 설명(D63)', () => {
+  it('판정 이유를 상세에 글자로 적는다', async () => {
+    render(<SkillsPage {...props} />);
+    fireEvent.click(await screen.findByText('좌회전 스킬'));
+    const drawer = await screen.findByRole('dialog');
+    expect(within(drawer).getByText('판정 이유').nextElementSibling?.textContent).toBe(
+      '이 대회나 각질에서는 발동하지 않아요',
+    );
+  });
+
+  it('금지 스킬 이름은 단추를 눌러 펴고, 대회 메모는 글자로 보인다', async () => {
+    load.loadSkillsData.mockResolvedValue({
+      index,
+      competitions: [{ ...competition, banned: ['가 스킬', '나 스킬'], note: '대회 메모' }],
+    });
+    render(<SkillsPage {...props} />);
+    const help = await screen.findByRole('button', { name: '금지 스킬 2종' });
+    const names = screen.getByText('가 스킬, 나 스킬');
+    expect(screen.getByText('대회 메모')).toBeTruthy();
+    expect(names.hidden).toBe(true);
+    fireEvent.click(help);
+    await waitFor(() => expect(names.hidden).toBe(false));
+    fireEvent.click(help);
+    await waitFor(() => expect(names.hidden).toBe(true));
+  });
+});
+
 describe('직접 입력 대회', () => {
   it('거리를 한 글자씩 쳐도 친 값이 저장된다(D12)', async () => {
     await prefs.update((p) => ({ ...p, useCustom: true }));

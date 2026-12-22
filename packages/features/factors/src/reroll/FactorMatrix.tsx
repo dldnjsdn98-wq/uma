@@ -1,7 +1,6 @@
 import { useMemo } from 'preact/hooks';
 import type { FactorReroll } from '@uma/schema/factors';
 import {
-  FACTOR_ROW_STATUS_LABELS,
   NO_GOAL_CONTEXT,
   compareIndividuals,
   evaluateIndividual,
@@ -10,7 +9,7 @@ import {
 } from '@uma/domain/factors';
 import { Table, type Column } from '@uma/ui';
 import { m } from '../messages.ts';
-import { starText } from '../view.tsx';
+import { StarCell } from '../view.tsx';
 import { rm } from './messages.ts';
 
 const NO_CRITERIA = { minSkills: 0, minHidden: 0, required: [] };
@@ -48,22 +47,22 @@ export function FactorMatrix({
       cell: (r) => {
         const v = r.values[String(round)];
         if (!v) return <span class="uma-muted">—</span>;
-        return (
-          <span class="factors-nowrap" title={FACTOR_ROW_STATUS_LABELS[v.status]}>
-            {starText(v.stars)}
-            {v.conflict ? ' ?' : ''}
-          </span>
-        );
+        // 판정은 보이지 않는다: 목표 없이 비교하고 회차의 인자는 대개 확인 전이라 거의 모두 '확인 필요'가 된다
+        return <StarCell stars={v.stars} />;
       },
     })),
   ];
+  const unsure = rows.some((r) => Object.values(r.values).some((v) => v.stars == null));
   return (
-    <Table
-      columns={columns}
-      rows={rows}
-      rowKey={(r) => r.name}
-      caption={rm.byFactor}
-      maxHeight="60vh"
-    />
+    <>
+      {unsure && <p class="uma-muted factors-legend">{rm.unsureLegend}</p>}
+      <Table
+        columns={columns}
+        rows={rows}
+        rowKey={(r) => r.name}
+        caption={rm.byFactor}
+        maxHeight="60vh"
+      />
+    </>
   );
 }
