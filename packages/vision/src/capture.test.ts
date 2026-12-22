@@ -445,6 +445,62 @@ describe('createFrameAnalyzer', () => {
     expect(widths).toEqual([600, 600]);
   });
 
+  describe('외부 후보 영역의 고정(D82)', () => {
+    // 상태 표시줄 자리(위 8px)를 뺀 후보. 게임은 화면 전체라 자동 영역이 맞다
+    const cand: NormRect[] = [[0, 8 / 400, 1, 392 / 400]];
+    const green: Rgb = [110, 190, 70];
+    /** 평소 화면: 두 영역 모두 판정된다. support면 서포트 목록 */
+    const normal = (support = false) => {
+      const f = canvas(200, 400);
+      fill(f, 0, 0, 200, 30, green);
+      if (support) fill(f, 70, 20, 60, 24, [240, 140, 40]);
+      return f;
+    };
+    /** 화면이 바뀌는 순간처럼 머리 띠가 밀려 후보 영역만 판정되는 화면 */
+    const shifted = () => {
+      const f = canvas(200, 400);
+      fill(f, 0, 16, 200, 30, green);
+      return f;
+    };
+    const run = async (a: ReturnType<typeof createFrameAnalyzer>, frames: RgbaImage[]) => {
+      const from: string[] = [];
+      for (const f of frames)
+        from.push((await a.ingest(f, { profiles: [profile], areaCandidates: cand })).areaFrom!);
+      return from;
+    };
+    const times = (n: number, f: () => RgbaImage) => Array.from({ length: n }, f);
+    const analyzer = () => createFrameAnalyzer({ matcher, templates: async () => [] });
+
+    it('화면이 바뀌는 순간 한두 프레임 이긴 것으로는 고정하지 않는다', async () => {
+      const from = await run(analyzer(), [
+        normal(),
+        shifted(),
+        normal(),
+        ...times(2, shifted),
+        normal(),
+      ]);
+      expect(from).toEqual(['auto', 'candidate', 'auto', 'candidate', 'candidate', 'auto']);
+    });
+
+    it('자동 영역이 판정하지 못하는 동안 세 프레임 이어서 이기면 고정하고, 계속 못 하면 고정을 지킨다', async () => {
+      const from = await run(analyzer(), times(30, shifted));
+      expect(from.slice(0, 4)).toEqual(['candidate', 'candidate', 'candidate', 'locked']);
+      expect(new Set(from.slice(3))).toEqual(new Set(['locked']));
+    });
+
+    it('고정 중에도 다섯 프레임 안에 자동 영역과 다시 겨뤄, 같거나 더 맞으면 푼다', async () => {
+      const from = await run(analyzer(), [...times(4, shifted), ...times(8, normal)]);
+      expect(from[3]).toBe('locked');
+      expect(from.indexOf('auto')).toBeLessThanOrEqual(8);
+      expect(from.slice(from.indexOf('auto')).every((x) => x === 'auto')).toBe(true);
+    });
+
+    it('화면 종류가 바뀌면 바로 다시 겨룬다', async () => {
+      const from = await run(analyzer(), [...times(4, shifted), normal(true)]);
+      expect(from.slice(3)).toEqual(['locked', 'auto']);
+    });
+  });
+
   it('흐름 하나를 초기화해도 다른 흐름의 고정 영역(보정값)은 남는다', async () => {
     const a = createFrameAnalyzer({ matcher, templates: async () => [] });
     // 위 40줄은 회색(게임 밖), 그 아래 영역 맨 위에 초록 머리 띠: 외부 후보 영역만 판정된다
@@ -454,10 +510,11 @@ describe('createFrameAnalyzer', () => {
       return f;
     };
     const cand: NormRect[] = [[0, 40 / 440, 1, 400 / 440]];
-    for (const stream of ['import', 'training']) {
-      const f = await a.ingest(img(), { profiles: [profile], areaCandidates: cand, stream });
-      expect(f.areaFrom).toBe('candidate');
-    }
+    for (const stream of ['import', 'training'])
+      for (let k = 0; k < 3; k++) {
+        const f = await a.ingest(img(), { profiles: [profile], areaCandidates: cand, stream });
+        expect(f.areaFrom).toBe('candidate');
+      }
     a.reset({ stream: 'import' });
     // 후보 없이 넣어도 육성 흐름은 고정해 둔 영역을 쓴다
     expect((await a.ingest(img(), { profiles: [profile], stream: 'training' })).areaFrom).toBe(

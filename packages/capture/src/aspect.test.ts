@@ -283,10 +283,17 @@ describe('외부 게임 영역 후보(areaCandidates, 검은 띠 없는 필러�
     return { img: { width: Wf, height: H, data }, x0, r };
   }
 
+  /** 세 프레임 이어서 이겨야 고정된다(D82) */
+  async function lockOn(a: ReturnType<typeof analyzer>, u: ReturnType<typeof boxed>) {
+    const o = { profiles, manualArea: null, areaCandidates: [u.r] };
+    for (let k = 0; k < 2; k++) await a.ingest(u.img, o);
+    return a.ingest(u.img, o);
+  }
+
   it('후보 영역을 같은 점수로 겨뤄 이기면 판정하고, 같은 소스 동안 고정한다', async () => {
     const a = analyzer();
     const u = boxed();
-    const info = await a.ingest(u.img, { profiles, manualArea: null, areaCandidates: [u.r] });
+    const info = await lockOn(a, u);
     expect(info.kind).toBe('owned-cards');
     expect(Math.abs(info.area.x - u.x0)).toBeLessThanOrEqual(1);
     // 후보 없이 와도 고정된 영역에서 판정
@@ -298,7 +305,7 @@ describe('외부 게임 영역 후보(areaCandidates, 검은 띠 없는 필러�
   it('새 세션(reset)은 고정을 풀고, 재개(keepCalibration)는 유지한다', async () => {
     const a = analyzer();
     const u = boxed();
-    const first = await a.ingest(u.img, { profiles, manualArea: null, areaCandidates: [u.r] });
+    const first = await lockOn(a, u);
     a.reset({ keepCalibration: true });
     expect((await ingest(a, boxed('support-list').img)).area).toEqual(first.area);
     a.reset();
