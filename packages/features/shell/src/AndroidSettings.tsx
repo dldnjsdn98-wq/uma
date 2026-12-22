@@ -1,31 +1,7 @@
-import type { ComponentChildren } from 'preact';
 import { ANDROID_SETUP_HASH, type Platform } from '@uma/platform';
-import { Button, HelpIcon, Segmented, Select } from '@uma/ui';
+import { Button, Segmented, Select } from '@uma/ui';
 import type { AppSettings, BubbleAlert } from './settings.ts';
-
-/**
- * 설정 > 폰(안드로이드 앱에서만, T19): '폰 준비' 화면(권한·화면 캡처 점검·버블 띄우기)으로 가는 길과
- * 버블 알림 방식·자동 접힘(TRN-07). '폰 준비' 화면은 공용 라우터 밖(앱 진입점)이라 해시를 바꿔 연다.
- */
-function Row({
-  label,
-  help,
-  children,
-}: {
-  label: string;
-  help: string;
-  children: ComponentChildren;
-}) {
-  return (
-    <div class="uma-shell-settings__row">
-      <span class="uma-shell-settings__label">
-        {label}
-        <HelpIcon label={`${label} 도움말`}>{help}</HelpIcon>
-      </span>
-      {children}
-    </div>
-  );
-}
+import { Row } from './SettingsRow.tsx';
 
 type BubblePrefs = Pick<AppSettings, 'bubbleAlert' | 'bubbleCollapseSec'>;
 
@@ -36,6 +12,10 @@ const COLLAPSE_OPTIONS = [
   { value: '20', label: '20초' },
 ];
 
+/**
+ * 설정 > 폰(안드로이드 앱에서만, T19): '폰 준비' 화면(권한·화면 캡처 점검·버블 띄우기)으로 가는 길과
+ * 버블 알림 방식·자동 접힘(TRN-07). '폰 준비' 화면은 공용 라우터 밖(앱 진입점)이라 해시를 바꿔 연다.
+ */
 export function AndroidSettings({
   platform,
   value,

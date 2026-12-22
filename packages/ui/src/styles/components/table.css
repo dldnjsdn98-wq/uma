@@ -1,0 +1,104 @@
+.uma-table-wrap {
+  overflow: auto;
+  border-top: 1px solid var(--uma-line);
+}
+.uma-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--uma-text-sm);
+}
+.uma-table th,
+.uma-table td {
+  height: var(--uma-row-h);
+  padding: var(--uma-row-pad) var(--uma-space-3);
+  text-align: left;
+  border-bottom: 1px solid var(--uma-line);
+  white-space: nowrap;
+}
+.uma-table th:first-child,
+.uma-table td:first-child {
+  padding-left: var(--uma-space-1);
+}
+.uma-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 36px;
+  background: var(--uma-bg);
+  color: var(--uma-text-muted);
+  font-size: var(--uma-text-xs);
+  font-weight: var(--uma-weight-strong);
+}
+.uma-table tbody tr:hover td {
+  background: var(--uma-surface);
+}
+.uma-table tbody tr[aria-selected='true'] td {
+  background: var(--uma-accent-soft);
+}
+.uma-table__spacer,
+.uma-table__spacer:hover {
+  border: 0;
+  background: none;
+}
+.uma-table__num {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+}
+.uma-table__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.uma-table__sort:hover {
+  color: var(--uma-text);
+}
+/* 폰에서 다른 열 아래로 접힌 둘째 줄 */
+.uma-table__stack {
+  display: none;
+  color: var(--uma-text-muted);
+  font-size: var(--uma-text-xs);
+  white-space: normal;
+}
+.uma-table__stack-label {
+  margin-right: var(--uma-space-1);
+  color: var(--uma-text-subtle);
+}
+/*
+ * 가로로 넘치면 가장자리에 그림자(스크롤할 수 있다는 힌트). 끝까지 밀면 그 쪽 그림자가 사라진다.
+ * 그림자를 덮는 색은 표가 놓인 면의 색이어야 한다(면 위 표는 --uma-table-cover를 면 색으로 바꾼다).
+ */
+.uma-panel,
+.uma-drawer,
+.uma-dialog {
+  --uma-table-cover: var(--uma-surface);
+}
+.uma-table-wrap {
+  background:
+    linear-gradient(to right, var(--uma-table-cover, var(--uma-bg)) 30%, transparent) left / 24px
+      100% no-repeat local,
+    linear-gradient(to left, var(--uma-table-cover, var(--uma-bg)) 30%, transparent) right / 24px
+      100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, var(--uma-scroll-shadow), transparent) left / 10px 100%
+      no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--uma-scroll-shadow), transparent) right / 10px
+      100% no-repeat scroll;
+}
+@media (max-width: 1023px) {
+  .uma-table .uma-table__col--narrow-hide {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .uma-table .uma-table__col--phone-hide {
+    display: none;
+  }
+  .uma-table__stack {
+    display: block;
+  }
+}

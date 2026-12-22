@@ -46,7 +46,8 @@ vi.mock('@uma/ui', async (orig) => ({
   toast: { error: (...a: unknown[]) => toastError(...a), success: () => {}, info: () => {} },
 }));
 
-const { MyEventDialog, MyEventsList } = await import('./MyEvents.tsx');
+const { MyEventDialog } = await import('./MyEventDialog.tsx');
+const { MyEventsList } = await import('./MyEvents.tsx');
 afterEach(cleanup);
 
 describe('내 이벤트 기록(TRN-10)', () => {

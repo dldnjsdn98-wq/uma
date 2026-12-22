@@ -1,0 +1,200 @@
+/** 육성 HUD 인식(TRN-02): 시기·남은 턴·스탯·스킬 Pt·의욕·체력 */
+import type { RecognitionEvent } from '@uma/schema/capture';
+import {
+  barFill,
+  binarizeForOcr,
+  findLightBands,
+  regionSignature,
+  signatureMaxDiff,
+  stripHorizontalLines,
+  type Rect,
+} from '@uma/vision';
+import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
+import {
+  CHANGED,
+  contentKey,
+  fixDigits,
+  readRegion,
+  region,
+  toNumber,
+  voteKey,
+} from './training-region.ts';
+
+/**
+ * 체력 글자 "80/100"(최대 체력이 늘면 "100/110") → 0~100. 막대 테두리에 걸쳐 '/'가 5·-로 읽히거나 빠지므로
+ * 숫자만 남겨 끝 세 자리(1xx)를 최대로, 앞에서 1~3자리를 현재로 보는 후보를 만들고,
+ * 막대 비율(bar)이 있으면 그와 6 이내로 가장 가까운 후보를 고른다(막대는 끝 오차로 ±1이 흔하다)
+ */
+export function energyFromText(
+  text: string | null | undefined,
+  bar?: number | null,
+): number | null {
+  if (!text) return null;
+  const t = fixDigits(text);
+  const candidates: number[] = [];
+  const push = (hp: number, max: number) => {
+    if (max >= 50 && max <= 200 && hp >= 0 && hp <= max)
+      candidates.push(Math.round((hp / max) * 100));
+  };
+  const m = /(\d{1,3})\s*[/／]\s*(\d{2,3})/.exec(t);
+  if (m) push(Number(m[1]), Number(m[2]));
+  // 막대 비율이 없으면 '/'가 제대로 읽힌 경우만 믿는다
+  if (bar == null) return candidates[0] ?? null;
+  const digits = t.replace(/\D/g, '');
+  const tail = /(1\d\d)$/.exec(digits);
+  if (tail) {
+    const max = Number(tail[1]);
+    const head = digits.slice(0, -3);
+    // 현재 값은 앞에서 1~3자리(앞에 잡티 한 글자가 붙은 경우도)
+    for (const h of [head, head.slice(1)])
+      for (let n = 1; n <= Math.min(3, h.length); n++) push(Number(h.slice(0, n)), max);
+  }
+  if (!candidates.length) return null;
+  const best = candidates.reduce((a, b) => (Math.abs(b - bar) < Math.abs(a - bar) ? b : a));
+  return Math.abs(best - bar) <= 6 ? best : null;
+}
+
+/**
+ * 막대 비율 보정: 97 이상은 가득, 3 이하는 빔, 그 사이는 1 뺀다. 채운 부분 끝의 둥근 머리 때문에 막대만 재면 1~1.5 높게 나온다
+ * (실기기 APK 108 85→86·90→91, 폴드 80→81). 글자를 읽으면 글자가 우선
+ */
+export const snapBar = (v: number): number => (v >= 97 ? 100 : v <= 3 ? 0 : v - 1);
+
+/** 영역 이름 → 마지막으로 읽은 서명과 글자(서명이 같으면 다시 읽지 않는다) */
+type ReadCache = Map<string, { sig: Uint8Array; text: string | null }>;
+
+const HUD_TEXT = ['date', 'turns', 'mood'] as const;
+const HUD_NUM = ['stat0', 'stat1', 'stat2', 'stat3', 'stat4', 'pt'] as const;
+
+/**
+ * 체력 글자: 막대 아래 테두리에 걸친 "현재 / 최대"(가운데 30~75%, 막대 높이 0.5~1.35). 테두리 줄을 지우고 한 줄 OCR.
+ * 영역 서명이 같으면 다시 읽지 않는다
+ */
+async function readEnergyText(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  bar: Rect,
+  cache: ReadCache,
+): Promise<string | null> {
+  if (!ctx.ocr) return null;
+  const rect: Rect = {
+    x: bar.x + bar.width * 0.3,
+    y: bar.y + bar.height * 0.5,
+    width: bar.width * 0.45,
+    height: bar.height * 0.85,
+  };
+  const img = await ctx.analyzer.crop(frame.info.id, rect, 4096);
+  const sig = regionSignature(img);
+  const prev = cache.get('energy');
+  if (prev && signatureMaxDiff(sig, prev.sig) <= CHANGED) return prev.text;
+  const res = await ctx.ocr.recognize(stripHorizontalLines(binarizeForOcr(img)), {
+    psm: 7,
+    signal: ctx.signal,
+  });
+  const text = res.text.trim() || null;
+  cache.set('energy', { sig, text });
+  return text;
+}
+
+/**
+ * 체력: 막대 안 "100/100" 글자가 있으면 그것(실기기: 막대 비율은 끝 둥근 모서리 때문에 99로 읽혔다), 없으면 막대 비율.
+ * bar·text는 진단용
+ */
+async function readHp(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  cache: ReadCache,
+): Promise<{ energy: number | null; bar: number | null; text: string | null }> {
+  const er = region(frame, 'energy');
+  if (!er) return { energy: null, bar: null, text: null };
+  const bar = barFill(await ctx.analyzer.crop(frame.info.id, er, 400));
+  const text = await readEnergyText(frame, ctx, er, cache);
+  return { energy: energyFromText(text, bar) ?? snapBar(bar), bar, text };
+}
+
+/**
+ * 남은 턴 숫자 칸: 칸 위아래(−1.5 ~ +2배 높이)에서 흰 바탕 띠(카드 본문)를 찾아 그 띠만 읽는다.
+ * 무인도 등은 첫 평가회 뒤 바로 아래에 주황 바탕 "평가회까지 N턴" 칸이 생겨, 화면비가 다르면 고정 칸이 그쪽 숫자를 읽었다
+ * (실기기 태블릿: 실제 9·8·7·6턴 → 6·6·6·9). 본문은 흰 바탕이고 평가회 칸은 주황이라 색으로 가른다. 못 찾으면 고정 칸
+ */
+async function turnsBody(frame: AnalyzedFrame, ctx: RecognizerContext): Promise<Rect | null> {
+  const r = region(frame, 'turns');
+  if (!r) return null;
+  const a = frame.info.area;
+  const top = Math.max(a.y, r.y - r.height * 1.5);
+  const bottom = Math.min(a.y + a.height, r.y + r.height * 3);
+  const win: Rect = { x: r.x, y: top, width: r.width, height: Math.max(1, bottom - top) };
+  const img = await ctx.analyzer.crop(frame.info.id, win, 200);
+  const k = img.height / win.height;
+  const h = r.height * k;
+  const centre = (r.y + r.height / 2 - top) * k;
+  const bands = findLightBands(img, {
+    left: 0.05,
+    right: 0.95,
+    minFraction: 0.35,
+    minHeight: Math.max(3, Math.round(h * 0.5)),
+  }).filter((b) => b.height <= h * 1.8);
+  if (!bands.length) return r;
+  const best = bands.reduce((p, b) =>
+    Math.abs(b.y + b.height / 2 - centre) < Math.abs(p.y + p.height / 2 - centre) ? b : p,
+  );
+  return { x: r.x, y: top + best.y / k, width: r.width, height: best.height / k };
+}
+
+/** 육성 HUD(TRN-02): 시기·남은 턴·스탯 5종·스킬 Pt·의욕·체력 막대. 힌트 문구가 떠 있는 화면에서도 읽는다 */
+export function trainingHudRecognizer(): ScreenRecognizer {
+  // 시기 글자가 바뀌면 새 key(턴마다 기록 하나). 영역 서명이 같으면 다시 읽지 않는다
+  let segment = 0;
+  const cache: ReadCache = new Map();
+  let last = '';
+  let dateKey = '';
+  return {
+    id: 'training:hud',
+    kinds: ['training-hud', 'training-hint'],
+    async recognize(frame, ctx) {
+      const read = async (name: string, numeric: boolean) => {
+        const rect = name === 'turns' ? await turnsBody(frame, ctx) : region(frame, name);
+        if (!rect) return null;
+        const prev = cache.get(name);
+        const r = await readRegion(frame, ctx, rect, {
+          numeric,
+          skipIf: prev?.sig ?? null,
+          // 기분 단추는 색 바탕 위 흰(크림색) 글씨
+          white: name === 'mood',
+        });
+        if (r.skipped) return prev!.text;
+        // 못 읽었으면 이전 값을 지우지 않는다(서명만 갱신하면 다음에 다시 읽지 않으므로 그대로 둔다)
+        if (r.text !== null || !prev) cache.set(name, { sig: r.sig, text: r.text });
+        return r.text ?? prev?.text ?? null;
+      };
+      const texts: Record<string, string | null> = {};
+      for (const n of HUD_TEXT) texts[n] = await read(n, false);
+      for (const n of HUD_NUM) texts[n] = await read(n, true);
+      const hp = await readHp(frame, ctx, cache);
+      const dk = voteKey(texts['date'] ?? '');
+      if (dk && dk !== dateKey) {
+        if (dateKey) segment++;
+        dateKey = dk;
+      }
+      const e: RecognitionEvent = {
+        type: 'training-hud',
+        at: frame.at,
+        key: `h${segment}`,
+        dateText: texts['date'] ?? null,
+        turnsLeft: toNumber(texts['turns'] ?? null, 99),
+        stats: [0, 1, 2, 3, 4].map((i) => toNumber(texts[`stat${i}`] ?? null, 2000)),
+        skillPt: toNumber(texts['pt'] ?? null, 9999),
+        moodText: texts['mood'] ?? null,
+        energy: hp.energy,
+      };
+      const sig = contentKey(e);
+      if (sig === last) return [];
+      last = sig;
+      // 진단(숫자만): 글자 원문은 남기지 않고 길이만
+      ctx.debug?.(
+        `UmaCapture hud key=${e.key} date_len=${e.dateText?.length ?? 0} left=${e.turnsLeft ?? 'n'} hp=${e.energy ?? 'n'} stats=${e.stats.map((v) => v ?? 'n').join(',')} pt=${e.skillPt ?? 'n'} mood_len=${e.moodText?.length ?? 0} hpbar=${hp.bar ?? 'n'} hptxt=${hp.text?.replace(/\D/g, '') || 'n'}`,
+      );
+      return [e];
+    },
+  };
+}

@@ -30,11 +30,11 @@
 .guides-select {
   flex: 0 1 16rem;
 }
-.guides-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
-  gap: var(--uma-space-4);
-  justify-items: center;
+.guides-badge {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: var(--uma-space-1);
+  inset-inline-start: var(--uma-space-1);
 }
 .guides-deck {
   display: grid;

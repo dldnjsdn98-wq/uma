@@ -1,0 +1,8 @@
+.uma-panel {
+  background: var(--uma-surface);
+  border: 1px solid var(--uma-line);
+  border-radius: var(--uma-radius-md);
+}
+.uma-panel--pad {
+  padding: var(--uma-space-4);
+}

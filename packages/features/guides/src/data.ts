@@ -16,17 +16,25 @@ export interface GuidesData {
   catalog: CatalogView;
 }
 
-let loaded: Promise<GuidesData> | null = null;
-/** 모든 공략 본문(매니페스트 순서)·대회·카탈로그 */
-export function loadGuidesData(): Promise<GuidesData> {
-  loaded ??= Promise.all([data().guides(), data().load('competitions'), data().catalog()])
-    .then(([guides, comps, catalog]) => ({ guides, competitions: comps.items, catalog }))
-    .catch((e: unknown) => {
+/** 한 번 읽은 결과를 화면끼리 같이 쓴다. 실패하면 비워서 다음에 부를 때 다시 읽는다 */
+function cached<T>(load: () => Promise<T>): () => Promise<T> {
+  let loaded: Promise<T> | null = null;
+  return () =>
+    (loaded ??= load().catch((e: unknown) => {
       loaded = null;
       throw e;
-    });
-  return loaded;
+    }));
 }
+
+/** 모든 공략 본문(매니페스트 순서)·대회·카탈로그 */
+export const loadGuidesData = cached(async (): Promise<GuidesData> => {
+  const [guides, comps, catalog] = await Promise.all([
+    data().guides(),
+    data().load('competitions'),
+    data().catalog(),
+  ]);
+  return { guides, competitions: comps.items, catalog };
+});
 
 /** 실패 뒤 다시 읽기까지 기다리는 시간(ms): 2초부터 두 배씩, 최대 1분 */
 export function retryDelay(failures: number): number {
@@ -82,14 +90,8 @@ export interface ScenarioData {
   gimmicks: readonly ScenarioGimmick[];
 }
 
-let scenarioData: Promise<ScenarioData> | null = null;
 /** "시나리오" 탭: 시나리오 목록(TRN-01, T15)과 기믹 공략 */
-export function loadScenarioData(): Promise<ScenarioData> {
-  scenarioData ??= Promise.all([data().load('scenarios'), data().load('scenarioGimmicks')])
-    .then(([s, g]) => ({ scenarios: s.items, gimmicks: g.items }))
-    .catch((e: unknown) => {
-      scenarioData = null;
-      throw e;
-    });
-  return scenarioData;
-}
+export const loadScenarioData = cached(async (): Promise<ScenarioData> => {
+  const [s, g] = await Promise.all([data().load('scenarios'), data().load('scenarioGimmicks')]);
+  return { scenarios: s.items, gimmicks: g.items };
+});

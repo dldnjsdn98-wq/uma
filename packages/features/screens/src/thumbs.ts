@@ -21,7 +21,7 @@ function remember(id: MediaId, url: string) {
   }
 }
 
-export function loadThumb(id: MediaId): Promise<string | null> {
+function loadThumb(id: MediaId): Promise<string | null> {
   const hit = urls.get(id);
   if (hit) {
     remember(id, hit);

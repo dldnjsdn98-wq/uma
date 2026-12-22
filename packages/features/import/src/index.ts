@@ -30,7 +30,7 @@ export default defineFeature({
     {
       id: 'import.live',
       title: m.command.live,
-      icon: 'activity',
+      icon: 'screen',
       group: '이동',
       keywords: ['게임 화면', '실시간', '캡처', '녹화', '영상', '인자', '돌파'],
       run: () => navigate('/import/live'),
@@ -46,7 +46,7 @@ export default defineFeature({
     {
       id: 'import.json',
       title: m.command.json,
-      icon: 'upload',
+      icon: 'import',
       group: '이동',
       keywords: ['json', '보유'],
       run: () => navigate('/import/json'),

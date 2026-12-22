@@ -27,7 +27,7 @@ export const PRESETS: Record<PresetId, Crop> = {
   },
 };
 
-export const NO_CROP: Crop = { top: 0, bottom: 0, left: 0, right: 0 };
+const NO_CROP: Crop = { top: 0, bottom: 0, left: 0, right: 0 };
 
 /** 자동 감지에서 볼 픽셀 위치(폭·높이 비율) */
 export const PROBE_POINT = { x: 0.5, y: 0.14 } as const;

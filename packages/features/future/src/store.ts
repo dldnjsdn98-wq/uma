@@ -9,7 +9,7 @@ import { legacyPurchases } from '@uma/domain/income';
  *                    v1: 전역 구매 여부(pass·purchases{…}) → v2: 구매 일정 목록(purchases[])
  *  future.overrides  수입원·픽업 사용자 추가·숨김(FUT-02 사용자 오버라이드)
  */
-export const BannerPlanSchema = z.object({
+const BannerPlanSchema = z.object({
   pool: z.enum(['chara', 'support', 'both']),
   pull: z.boolean(),
   useCharTickets: z.number().int().min(0),
@@ -115,7 +115,7 @@ export const DEFAULT_PLAN: FuturePlan = {
 export const stableBannerId = (id: string): string => id.replace(/^b-\d{4}-\d{2}-\d{2}-/, 'b-');
 
 /** v2 → v3: 픽업별 계획(plans)의 키를 새 픽업 id로. 같은 새 id가 이미 있으면 그것을 둔다 */
-export function migratePlanV2(prev: unknown): unknown {
+function migratePlanV2(prev: unknown): unknown {
   if (!prev || typeof prev !== 'object') return prev;
   const p = prev as { plans?: unknown };
   if (!p.plans || typeof p.plans !== 'object') return prev;
@@ -180,7 +180,7 @@ export const OverrideSchema = z.discriminatedUnion('kind', [
 export type FutureOverride = z.infer<typeof OverrideSchema>;
 
 /** v1 → v2: 숨김·고치기 대상의 픽업 id를 새 id로(수입원 id는 그대로) */
-export function migrateOverrideV1(prev: unknown): unknown {
+function migrateOverrideV1(prev: unknown): unknown {
   if (!prev || typeof prev !== 'object') return prev;
   const o = prev as { target?: unknown };
   return typeof o.target === 'string' ? { ...o, target: stableBannerId(o.target) } : prev;

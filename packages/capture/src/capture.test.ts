@@ -18,7 +18,8 @@ import {
 } from './registry.ts';
 import { createCapturePipeline } from './pipeline.ts';
 import { addRange, subtractRanges } from './recognizers/ranges.ts';
-import { CARD_FULL_INLIERS, ownershipRecognizer, matchScore } from './recognizers/ownership.ts';
+import { ownershipRecognizer } from './recognizers/ownership.ts';
+import { CARD_FULL_INLIERS, matchScore } from './recognizers/candidates.ts';
 import {
   cleanOcrText,
   createNameDictionary,

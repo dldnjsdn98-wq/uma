@@ -107,6 +107,7 @@ import { Button, Drawer, PageHeader, toast } from '@uma/ui';
 | `Segmented`, `Tabs`                                             | 몇 개 중 하나 고르기 / 탭(선택 표시는 황동 밑줄). 방향키로 옮긴다                                                                                                                            |
 | `Chip`, `ChipGroup`                                             | 필터·선택(`selected`, `count`) 또는 표시용(`factor="blue"`는 인자 색 띠)                                                                                                                     |
 | `Badge`, `Kbd`                                                  | `예상`·`확인 필요`·`종료`(neutral·accent·ok·warn·danger + `icon`) / 단축키 표시                                                                                                              |
+| `Notice`                                                        | 문장형 안내·경고 한 줄(줄바꿈 됨). 짧은 상태 낱말은 `Badge`, 문장은 `Notice`(배지에 문장을 넣으면 좁은 폭에서 넘친다)                                                                        |
 | `Tooltip`, `HelpIcon`                                           | 한 줄 설명 / ⓘ(마우스·포커스·탭으로 열고 ESC로 닫음)                                                                                                                                         |
 | `Popover`                                                       | 버튼 아래 작은 패널(보기 설정, 메뉴는 `.uma-menu-item`)                                                                                                                                      |
 | `Dialog`                                                        | 확인·선택기 전용. 포커스를 가두고 ESC로 닫으며, 중첩되면 맨 위 것만 닫힌다. 폰에서는 시트로 뜬다                                                                                             |
@@ -115,6 +116,7 @@ import { Button, Drawer, PageHeader, toast } from '@uma/ui';
 | `CommandPalette`, `filterCommands`                              | Ctrl/⌘+K(셸이 연결). 소스(`CommandSource`)마다 결과를 받아 group으로 묶는다                                                                                                                  |
 | `toast`                                                         | 큐 방식이고 토스트마다 타이머가 따로 돈다. 문구는 "12종 반영됨"처럼 한 줄. 드로어·대화상자가 열려 있으면 그 패널을 피해 왼쪽(폰: 위)으로 비켜 뜬다                                           |
 | `PageHeader`, `Panel`                                           | 화면 머리 / 1px 레일 테두리 면                                                                                                                                                               |
+| `LinkList`, `LinkRow`                                           | 다른 화면으로 가는 레일선 행(`href`, `icon`, 오른쪽 `meta`, 끝에 ›). 홈의 할 일·일정 목록에 쓴다                                                                                             |
 | `Table`                                                         | 레일선 행, 정렬, `selectedKey`, `onRowClick`(Enter 포함). 행 높이는 밀도를 따른다. 폰에서 보조 열은 `phone: 'hide'`나 `phone: { under: 'name' }`(둘째 줄로 접기), 좁은 창은 `narrow: 'hide'` |
 | `Picker`                                                        | 검색 선택기(공백·초성·별칭, ↑↓·Enter·Esc)                                                                                                                                                    |
 | `ImageCard`, `LimitBreakMarks`                                  | 크기 32/48/72/112와 비율을 고정한다. 미보유는 채도를 낮추고 투명도 60%. 돌파는 마름모 4개(미입력은 점선)                                                                                     |
@@ -189,7 +191,7 @@ toast.error('이 파일은 읽을 수 없어요. 인자 공방 ZIP 백업을 선
 
 ## 새 컴포넌트를 더할 때
 
-1. 토큰만 쓰고 클래스는 `uma-` 접두어를 붙인다(`src/styles/components.css`).
+1. 토큰만 쓰고 클래스는 `uma-` 접두어를 붙인다. 모양은 `src/styles/components/<이름>.css`에 두고 `src/styles/components.css`에 `@import`를 더한다(순서가 우선순위라서 기존 줄의 순서는 바꾸지 않는다).
 2. 키보드·스크린리더(role·aria)를 넣고 jsdom 테스트(`*.test.tsx`, 맨 위에 `// @vitest-environment jsdom`)를 붙인다.
 3. 떠 있는 층이면 `layers.ts`의 `pushLayer`로 ESC 순서를 맞춘다. 층 안에서 ESC를 직접 처리하는 컴포넌트(검색어 지우기 등)는 `preventDefault()`를 부른다. 그러면 층이 닫히지 않는다(층은 버블 단계에서 듣는다).
 4. `packages/features/ui-gallery`에 예시를 추가하고 캡처를 다시 찍는다. `docs/06-모듈-API.md`의 ui 목록도 갱신한다.

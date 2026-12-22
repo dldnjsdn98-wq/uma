@@ -97,7 +97,7 @@ export function HelpIcon({ children, label = '도움말', placement = 'top' }: H
           }
         }}
       >
-        <Icon name="help" />
+        <Icon name="info" />
       </button>
       <span
         id={id}

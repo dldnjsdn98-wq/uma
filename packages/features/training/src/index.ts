@@ -16,6 +16,8 @@ export default defineFeature({
   order: 400,
   route: '/training',
   nav: { group: 'train' },
+  // 데스크톱·안드로이드에서만 보인다(docs/05 3장, UI/UX #24). 웹판에는 오버레이 창이 없다
+  requires: ['overlayWindow'],
   Page: lazyPage(() => import('./TrainingPage.tsx')),
   storage: [sessionsStore, settingsStore, myEventsStore],
   backup: storeBackupSlice(getStorage, {
@@ -47,7 +49,10 @@ export default defineFeature({
     },
   },
   async setup() {
-    const { initTraining, wireOverlay, persistNow } = await import('./state.ts');
+    const [{ initTraining, persistNow }, { wireOverlay }] = await Promise.all([
+      import('./state.ts'),
+      import('./overlay-state.ts'),
+    ]);
     void initTraining();
     const off = wireOverlay();
     return () => {

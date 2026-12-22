@@ -1,7 +1,8 @@
 import type { IconName } from '@uma/schema';
 import type { ComponentChildren } from 'preact';
-import { useId, useRef } from 'preact/hooks';
+import { useId, useLayoutEffect, useRef } from 'preact/hooks';
 import { Icon } from './Icon.tsx';
+import { scrollIntoRow } from './scroll.ts';
 
 export interface TabItem<V extends string = string> {
   value: V;
@@ -50,6 +51,11 @@ export function Tabs<V extends string>({ items, value, onChange, children, label
     0,
     items.findIndex((t) => t.value === value),
   );
+  // 탭이 넘칠 때 고른 탭이 보이게 탭 줄 안에서만 스크롤한다(폰, UI/UX #23)
+  useLayoutEffect(() => {
+    const row = listRef.current;
+    scrollIntoRow(row, row?.querySelector<HTMLElement>('[aria-selected="true"]') ?? null);
+  }, [value]);
 
   const onKeyDown = (e: KeyboardEvent) => {
     const map: Record<string, 1 | -1 | 'first' | 'last'> = {

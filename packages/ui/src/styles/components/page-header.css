@@ -1,0 +1,20 @@
+.uma-page-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--uma-space-3);
+  margin-bottom: var(--uma-space-6);
+}
+.uma-page-header__title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--uma-text-2xl);
+  font-weight: var(--uma-weight-heavy);
+  letter-spacing: var(--uma-tracking-tight);
+}
+.uma-page-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--uma-space-2);
+  max-width: 100%;
+}

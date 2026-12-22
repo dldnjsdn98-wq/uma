@@ -153,6 +153,33 @@ test.describe('웹판 셸', () => {
     await page.getByRole('button', { name: '사이드바 펴기' }).click();
   });
 
+  test('상단 바: 폰에서도 목표 정하기와 현재 목표·각질 글자가 보인다(말줄임) @phone', async ({
+    page,
+  }) => {
+    await page.goto('./#/goal');
+    const none = page.locator('.uma-shell-top').getByRole('button', { name: '목표 정하기' });
+    await expect(none.locator('.uma-shell-goal__text')).toBeVisible();
+    await page.getByRole('button', { name: '새 목표' }).first().click();
+    const dialog = page.getByRole('dialog', { name: '새 목표' });
+    await dialog.getByLabel('대회').selectOption('cm39');
+    await dialog.getByLabel('이름').fill('12월 챔피언스 미팅 한신 2200m 선행 연습');
+    await dialog.getByRole('button', { name: '저장' }).click();
+    const chip = page.getByTestId('goal-chip');
+    const text = chip.locator('.uma-shell-goal__text');
+    await expect(text).toBeVisible();
+    // 이름은 말줄임되어도 각질은 잘리지 않고 칩 안에 보인다
+    const pace = chip.locator('.uma-shell-goal__pace');
+    await expect(pace).toHaveText(', 선행');
+    const pb = (await pace.boundingBox())!;
+    const cb = (await chip.boundingBox())!;
+    expect(pb.width).toBeGreaterThan(10);
+    expect(pb.x + pb.width).toBeLessThanOrEqual(cb.x + cb.width);
+    // 상단 바 밖으로 넘치지 않는다(긴 이름은 말줄임)
+    const vw = page.viewportSize()!.width;
+    const box = (await chip.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(vw);
+  });
+
   test('좁은 창(800px)에서는 사이드바가 기본으로 접히고, 펴도 넓은 창 설정은 그대로다', async ({
     page,
     isMobile,

@@ -1,0 +1,113 @@
+/**
+ * 영수증 백업(BackupSlice `receipts`): 형식 검사, 내보내기, 복원.
+ */
+import { createLogger } from '@uma/core';
+import type { BackupPayload, BackupSlice } from '@uma/schema';
+import {
+  OWNER_PREFIX,
+  ownerOf,
+  stateSchema,
+  workSchema,
+  type ReceiptsState,
+  type Work,
+} from './store.ts';
+import { mediaOfWork, releaseQuiet, serial, type ReceiptsDeps } from './work-store.ts';
+
+const log = createLogger('receipts');
+
+const EXT: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'image/bmp': 'bmp',
+  'image/avif': 'avif',
+};
+
+interface BackupDataV1 {
+  state: ReceiptsState;
+  works: { id: string; value: Work }[];
+  /** media id → 백업 안 경로 */
+  media: Record<string, string>;
+}
+
+function parseBackup(payload: BackupPayload): BackupDataV1 {
+  if (payload.version !== 1) throw new Error(`알 수 없는 영수증 백업 형식(v${payload.version})`);
+  const data = payload.data as Partial<BackupDataV1> | null;
+  if (!data || !Array.isArray(data.works) || typeof data.media !== 'object' || !data.media)
+    throw new Error('영수증 백업 형식이 잘못됐습니다');
+  const paths = new Set((payload.media ?? []).map((m) => m.path));
+  const ids = new Set<string>();
+  const works = data.works.map((row, i) => {
+    if (!row || typeof row.id !== 'string' || !row.id || ids.has(row.id))
+      throw new Error(`영수증 백업 ${i + 1}번째 작업의 id가 잘못됐습니다`);
+    ids.add(row.id);
+    const value = workSchema.parse(row.value);
+    for (const mid of mediaOfWork(value)) {
+      const p = data.media![mid];
+      if (typeof p !== 'string' || !paths.has(p))
+        throw new Error(`영수증 백업 ${i + 1}번째 작업의 사진이 없습니다`);
+    }
+    return { id: row.id, value };
+  });
+  const state = stateSchema.parse(data.state);
+  return {
+    state: { ...state, active: state.active && ids.has(state.active) ? state.active : null },
+    works,
+    media: data.media as Record<string, string>,
+  };
+}
+
+/** BackupSlice `receipts`: 작업·번호는 data, 원본·합성본은 media/receipts/<mediaId>.<확장자> */
+export function receiptsBackupSlice(getDeps: () => ReceiptsDeps): BackupSlice {
+  return {
+    id: 'receipts',
+    title: '영수증 작업',
+    version: 1,
+    async export() {
+      const deps = getDeps();
+      const works: BackupDataV1['works'] = [];
+      const paths: Record<string, string> = {};
+      const media: NonNullable<BackupPayload['media']> = [];
+      for (const { id, value } of await deps.works.list()) {
+        let complete = true;
+        for (const mid of mediaOfWork(value)) {
+          if (paths[mid]) continue;
+          const blob = await deps.media.get(mid);
+          if (!blob) {
+            complete = false;
+            break;
+          }
+          paths[mid] = `${mid}.${EXT[blob.type] ?? 'bin'}`;
+          media.push({ path: paths[mid], blob });
+        }
+        if (complete) works.push({ id, value });
+      }
+      const state = await deps.state.get();
+      return { version: 1, data: { state, works, media: paths } satisfies BackupDataV1, media };
+    },
+    async validate(payload) {
+      parseBackup(payload);
+    },
+    async import(payload) {
+      const deps = getDeps();
+      const data = parseBackup(payload);
+      const blobs = new Map((payload.media ?? []).map((m) => [m.path, m.blob]));
+      await serial(deps, async () => {
+        await deps.works.clear();
+        await deps.media.releaseOwners(OWNER_PREFIX);
+        for (const { id, value } of data.works) {
+          try {
+            for (const mid of mediaOfWork(value))
+              await deps.media.put(blobs.get(data.media[mid]!)!, { id: mid, owner: ownerOf(id) });
+            await deps.works.put(id, value);
+          } catch (e) {
+            log.warn(`영수증 작업을 복원하지 못했습니다: ${id}`, (e as Error).message);
+            for (const mid of mediaOfWork(value)) await releaseQuiet(deps, mid, id);
+          }
+        }
+      });
+      await deps.state.set(data.state);
+    },
+  };
+}

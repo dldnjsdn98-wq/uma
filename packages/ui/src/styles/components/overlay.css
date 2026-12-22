@@ -1,0 +1,206 @@
+.uma-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--uma-z-dialog);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh var(--uma-space-4) var(--uma-space-4);
+  background: var(--uma-overlay);
+  animation: uma-fade-in var(--uma-duration) var(--uma-ease);
+}
+.uma-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 440px;
+  max-height: 76vh;
+  background: var(--uma-surface);
+  border: 1px solid var(--uma-line);
+  border-radius: var(--uma-radius-lg);
+  box-shadow: var(--uma-shadow-float);
+  animation: uma-rise var(--uma-duration) var(--uma-ease);
+}
+.uma-dialog--sm {
+  max-width: 360px;
+}
+.uma-dialog--lg {
+  max-width: 720px;
+}
+.uma-dialog__header {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-2);
+  padding: var(--uma-space-4) var(--uma-space-3) var(--uma-space-2) var(--uma-space-6);
+}
+.uma-dialog__title {
+  flex: 1;
+  font-size: var(--uma-text-lg);
+  font-weight: var(--uma-weight-heavy);
+  letter-spacing: var(--uma-tracking-tight);
+}
+.uma-dialog__body {
+  flex: 1;
+  overflow: auto;
+  padding: var(--uma-space-1) var(--uma-space-6) var(--uma-space-6);
+  color: var(--uma-text-muted);
+}
+.uma-dialog__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--uma-space-2);
+  padding: 0 var(--uma-space-6) var(--uma-space-6);
+}
+.uma-drawer {
+  position: fixed;
+  top: var(--uma-space-2);
+  right: var(--uma-space-2);
+  bottom: var(--uma-space-2);
+  z-index: var(--uma-z-drawer);
+  display: flex;
+  flex-direction: column;
+  width: min(var(--uma-drawer-w), calc(100vw - 2 * var(--uma-space-2)));
+  background: var(--uma-surface);
+  border: 1px solid var(--uma-line);
+  border-radius: var(--uma-radius-lg);
+  box-shadow: var(--uma-shadow-float);
+  animation: uma-slide-in var(--uma-duration) var(--uma-ease);
+}
+.uma-drawer__header {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-2);
+  min-height: 56px;
+  padding: 0 var(--uma-space-3) 0 var(--uma-space-6);
+  border-bottom: 1px solid var(--uma-line);
+}
+.uma-drawer__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--uma-text-md);
+  font-weight: var(--uma-weight-heavy);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.uma-drawer__body {
+  flex: 1;
+  overflow: auto;
+  padding: var(--uma-space-6);
+}
+.uma-drawer__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--uma-space-2);
+  padding: var(--uma-space-3) var(--uma-space-6);
+  border-top: 1px solid var(--uma-line);
+}
+.uma-drawer-scrim {
+  display: none;
+}
+/* docked: 넓은 화면에서 본문 옆 패널(본문 폭을 드로어만큼 줄임) */
+@media (min-width: 1024px) {
+  html[data-drawer-docked] .uma-shell-main {
+    padding-inline-end: calc(var(--uma-drawer-w) + var(--uma-space-4));
+  }
+  .uma-drawer--docked {
+    top: calc(var(--uma-topbar-h) + var(--uma-space-2));
+    box-shadow: none;
+  }
+}
+.uma-popover-anchor {
+  position: relative;
+  display: inline-flex;
+}
+.uma-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: var(--uma-z-popover);
+  min-width: 220px;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: var(--uma-space-2);
+  background: var(--uma-surface);
+  border: 1px solid var(--uma-line);
+  border-radius: var(--uma-radius-lg);
+  box-shadow: var(--uma-shadow-float);
+  animation: uma-rise var(--uma-duration-fast) var(--uma-ease);
+}
+.uma-popover--end {
+  left: auto;
+  right: 0;
+}
+.uma-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-2);
+  width: 100%;
+  min-height: 34px;
+  padding: 0 var(--uma-space-2);
+  border: 0;
+  border-radius: var(--uma-radius-sm);
+  background: none;
+  font-size: var(--uma-text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.uma-menu-item:hover,
+.uma-menu-item[data-active='true'] {
+  background: var(--uma-surface-hover);
+}
+@media (max-width: 640px) {
+  .uma-dialog-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+  /* 명령 팔레트는 위에서 연다: 아래 시트면 가상 키보드와 겹친다(UI/UX #30) */
+  .uma-dialog-backdrop--top {
+    align-items: flex-start;
+    padding-top: env(safe-area-inset-top);
+  }
+  .uma-dialog-backdrop--top .uma-dialog {
+    border-radius: 0 0 var(--uma-radius-lg) var(--uma-radius-lg);
+    padding-bottom: 0;
+  }
+  .uma-dialog {
+    max-width: none;
+    max-height: 90dvh;
+    border-radius: var(--uma-radius-lg) var(--uma-radius-lg) 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .uma-drawer {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    max-height: 88dvh;
+    border-radius: var(--uma-radius-lg) var(--uma-radius-lg) 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    animation-name: uma-rise;
+  }
+  .uma-drawer-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--uma-z-drawer) - 1);
+    background: var(--uma-overlay);
+  }
+}
+@keyframes uma-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes uma-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes uma-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}

@@ -20,6 +20,7 @@
 - 현재 상태(랭크·구매 일정·월초 상점·기대값 모드)는 머리의 [현재 상태] 드로어에서 바꾼다.
 - store: `future.plan`(single), `future.overrides`(keyed: 숨김·고치기·사용자 수입·사용자 픽업). 백업 slice `future`.
 - 계산은 `@uma/domain/{income,gacha,future-plan}`, 화면 조립은 `src/model.ts`(순수, 테스트 `model.test.ts`).
+- 화면은 탭(`*Tab.tsx`)이 상태를 갖고, 표(`PlanTable`)·드로어(`PlanDrawer`·`EventDrawer`)·달력(`EventCalendar`)·입력(`BannerForms`·`IncomeForms`)으로 나뉜다. 일정 행은 `event-rows.ts`(순수), 고치기 저장과 알림은 `override-actions.ts`가 맡는다. 저장 기록까지 보는 화면 테스트는 `screens.test.tsx`.
 - 데이터는 `@uma/data`의 `futureIncome`·`futureBanners`·`futureEvents`·`gachaRules`·`krJpOffset`만 읽는다(앱은 외부 사이트를 읽지 않음).
 
 ## 공개 selector (`@uma/feature-future/selectors`)

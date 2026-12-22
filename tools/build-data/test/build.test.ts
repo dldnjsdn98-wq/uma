@@ -2,7 +2,8 @@
  * 완료 기준 1: 같은 입력이면 같은 산출물(결정적 출력), 커밋된 generated와 일치.
  */
 import { describe, expect, it } from 'vitest';
-import { buildAll, diffAll } from '../src/build';
+import { buildAll } from '../src/build';
+import { diffAll } from '../src/output';
 
 describe('build-data', () => {
   const first = buildAll();

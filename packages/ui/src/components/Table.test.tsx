@@ -27,6 +27,12 @@ describe('Table 가상 스크롤', () => {
     expect(first).toBeGreaterThan(980);
     expect(rendered()[0]!.textContent).toBe(`행 ${first}`);
     expect(container.querySelector('table')!.getAttribute('aria-rowcount')).toBe('2001');
+    // 그리지 않은 행만큼 위아래를 채워 스크롤 길이가 그대로다(행 높이 기본 40px)
+    const spacers = [...container.querySelectorAll<HTMLElement>('.uma-table__spacer')];
+    expect(spacers.map((s) => parseInt(s.style.height, 10))).toEqual([
+      first * 40,
+      (2000 - first - rendered().length) * 40,
+    ]);
   });
 
   it('행이 적으면 전부 그린다', () => {
@@ -34,6 +40,43 @@ describe('Table 가상 스크롤', () => {
       <Table columns={columns} rows={rows.slice(0, 20)} rowKey={(r) => r.id} virtual />,
     );
     expect(container.querySelectorAll('tbody tr[data-row]').length).toBe(20);
+  });
+});
+
+describe('Table 정렬', () => {
+  const data = [
+    { id: 'a', name: '나', pt: 20 },
+    { id: 'b', name: '가', pt: 30 },
+    { id: 'c', name: '다', pt: 10 },
+  ];
+  const cols = [
+    { key: 'name', header: '이름', sortValue: (r: (typeof data)[number]) => r.name },
+    { key: 'pt', header: 'Pt', numeric: true, sortValue: (r: (typeof data)[number]) => r.pt },
+    { key: 'id', header: '번호' },
+  ];
+  it('머리글을 누르면 오름차순, 다시 누르면 내림차순, 다른 열은 오름차순부터', () => {
+    const { container, getByRole } = render(
+      <Table
+        columns={cols}
+        rows={data}
+        rowKey={(r) => r.id}
+        initialSort={{ key: 'pt', dir: 'desc' }}
+      />,
+    );
+    const order = () =>
+      [...container.querySelectorAll('tbody tr')].map((tr) => tr.lastElementChild!.textContent);
+    const states = () =>
+      [...container.querySelectorAll('th')].map((th) => th.getAttribute('aria-sort'));
+    expect(order()).toEqual(['b', 'a', 'c']);
+    expect(states()).toEqual([null, 'descending', null]);
+    fireEvent.click(getByRole('button', { name: 'Pt' }));
+    expect(order()).toEqual(['c', 'a', 'b']);
+    fireEvent.click(getByRole('button', { name: '이름' }));
+    expect(order()).toEqual(['b', 'a', 'c']);
+    expect(states()).toEqual(['ascending', null, null]);
+    fireEvent.click(getByRole('button', { name: '이름' }));
+    expect(order()).toEqual(['c', 'a', 'b']);
+    expect(container.querySelectorAll('th button')).toHaveLength(2);
   });
 });
 
