@@ -137,6 +137,7 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 | 390 밝게 | 360 어둡게 | 인자 360 |
 |---|---|---|
 | ![](img/t05-phone-390-light.png) | ![](img/t05-phone-360-dark.png) | ![](img/t05-phone-factors-360-light.png) |
+- **조건 키 이름(2026-12-22)**: 데이터의 조건 키 134개 중 131개에 한국어 이름이 있다. `is_goodstart`, `is_popularity_top_character_activate_advantage_skill`, `is_used_skill_id_with_detail_one`은 원본에도 뜻이 '조사 중'이라 `그 밖의 조건`으로 보인다(`UNCONFIRMED_KEYS`). 새 키가 들어오면 `tools/golden/test/condition-labels.test.ts`가 실패한다.
 - **판정 칸에 남은 조건 표시(2026-12-22, 화면 점검 A4)**: 판정이 `dynamic`인 스킬은 `확인 필요` 대신 남은 조건을 보인다(`domain/skills/remaining.ts`). 판정 규칙과 추천순은 바꾸지 않았다.
   - 언제·어디서가 있으면 그것만 쓴다("종반 코너 발동"). 최종 코너·직선은 구간을 겹쳐 적지 않는다. 없으면 추월·막힘 같은 상황, 순위, 조건 이름 순으로 하나만 쓴다. 전체 조건은 툴팁과 상세에 있다.
   - 분기마다 다르면 첫 분기에 "외 n"을 붙인다. 한국어 이름이 없는 키만 남으면 "레이스 중 조건"이다.
