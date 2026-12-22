@@ -156,6 +156,7 @@ describe('HelpIcon', () => {
         <>
           <HelpIcon>설명</HelpIcon>
           <span>바깥</span>
+          <button>다음</button>
         </>,
       );
       const btn = screen.getByRole('button', { name: '도움말' });
@@ -223,10 +224,20 @@ describe('HelpIcon', () => {
 
     it('눌러 고정한 것은 초점이 다른 요소로 가면 닫히고, 창을 바꿀 때는 남는다(D75)', () => {
       const { btn, tip } = setup();
+      focus(btn, false);
       fireEvent.click(btn);
+      // 창을 바꾸면 blur는 오지만 activeElement는 그대로다(크롬에서 적어 옴)
       fireEvent.blur(btn, { relatedTarget: null });
       expect(tip.hidden).toBe(false);
-      fireEvent.blur(btn, { relatedTarget: document.body });
+      act(() => screen.getByRole('button', { name: '다음' }).focus());
+      expect(tip.hidden).toBe(true);
+    });
+
+    it('눌러 고정한 것은 문서 끝에서 브라우저 쪽으로 나가도 닫힌다(D81)', () => {
+      const { btn, tip } = setup();
+      focus(btn, false);
+      fireEvent.click(btn);
+      act(() => btn.blur()); // relatedTarget 없이 activeElement가 비워진다
       expect(tip.hidden).toBe(true);
     });
   });
