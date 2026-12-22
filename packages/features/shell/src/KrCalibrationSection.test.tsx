@@ -40,7 +40,14 @@ describe('설정 > 한국 서버 일정 보정', () => {
   it('설정 화면: 상태·차이 표시, 잘못된 쌍은 저장하지 않고, 초기화하면 기본 모델', async () => {
     render(<KrCalibrationSection />);
     expect(screen.getByTestId('kr-calibration-status').textContent).toBe('보정 1개 적용 중');
-    expect(screen.getByText('기본보다 -10일')).toBeTruthy();
+    // 무엇과 견준 값인지 글자로 보인다. 폰에서는 title을 읽을 수 없다(D63)
+    const delta = screen.getByText('기본 예상보다 10일 빠름');
+    expect(delta.hasAttribute('title')).toBe(false);
+    const krDate = screen.getByLabelText('한국 날짜');
+    fireEvent.input(krDate, { target: { value: '2026-11-20' } });
+    expect(await screen.findByText('기본 예상과 같음')).toBeTruthy();
+    fireEvent.input(krDate, { target: { value: '2026-11-23' } });
+    expect(await screen.findByText('기본 예상보다 3일 늦음')).toBeTruthy();
 
     // 두 번째 쌍: 한국 날짜가 일본보다 빠름 → 오류, 저장 안 함
     fireEvent.click(screen.getByRole('button', { name: '추가' }));

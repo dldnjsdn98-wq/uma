@@ -20,7 +20,8 @@
   gap: var(--uma-space-2);
   margin-top: var(--uma-space-3);
 }
-@media (max-width: 640px) {
+/* 날짜 칸은 144px보다 좁아지지 않는다. 한 줄에 다 넣으면 이 폭부터 옆 칸과 겹친다 */
+@media (max-width: 760px) {
   .shell-kr-cal__row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
