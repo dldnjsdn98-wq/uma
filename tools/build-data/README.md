@@ -22,6 +22,13 @@
 - `build`는 압축본 없이 돈다. 압축본이 필요한 단계(`snapshot`·`assets`·`vision`)는 결과물을 커밋한다.
 - 환경변수 `UMA_RAW_DIR`, `UMA_SRC_DIR`, `UMA_OUT_DIR`로 경로 인자를 대신할 수 있다.
 
+## 코드 구조 (`build`)
+
+- `src/build.ts`: 단계 순서, 매니페스트, 추정일 경과 경고. 새 산출물은 여기에 단계를 하나 더한다.
+- `src/emit/*`: 산출물 묶음마다 하나. 원본을 읽고 출처(`meta`)를 붙여 스키마 검증 후 내보낸다. 공용 도구는 `emit/context.ts`.
+- `src/steps/*`: 원본 값을 앱 데이터로 바꾸는 순수 함수.
+- `src/output.ts`: `generated`에 쓰기(`build`)와 비교(`check`).
+
 ## 산출물 (`packages/data/generated`)
 
 | 파일                                                                                  | 원본                                                                     | 내용                                                                                                                                                                                                                                  |
