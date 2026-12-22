@@ -65,7 +65,7 @@ function courseKeyFor(goal: Goal, b: BaseData): string | null {
   return targetCourseKey(t, b.competitions);
 }
 
-export const trackName = (b: BaseData, trackId: string | number | null) =>
+export const trackName = (b: Pick<BaseData, 'courses'>, trackId: string | number | null) =>
   trackId == null
     ? null
     : (b.courses.tracks.find((t) => t.trackId === String(trackId))?.name ?? null);
