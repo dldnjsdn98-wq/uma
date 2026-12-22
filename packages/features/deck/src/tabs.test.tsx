@@ -55,8 +55,21 @@ function Page({
 }
 
 describe('인자작 덱 탭', () => {
+  it('카드 6칸을 먼저 보이고, 카드별 스킬과 못 얻는 스킬은 펼쳐야 보인다(B3)', async () => {
+    render(<Page tab="factor" />);
+    const cards = screen.getByRole('group', { name: /^추천 덱/ });
+    expect(within(cards).getAllByRole('listitem')).toHaveLength(6);
+    expect(within(cards).getAllByText('목표 스킬 1').length).toBeGreaterThan(0);
+    expect(screen.queryByText('스킬4')).toBeNull();
+    await click(button('못 얻는 목표 스킬 1'));
+    expect(screen.getByText('스킬4')).toBeTruthy();
+    await click(button('카드별 목표 스킬'));
+    expect(screen.getByRole('group', { name: '카드별 목표 스킬' })).toBeTruthy();
+  });
+
   it('대상이 없으면 [대상 고르기]가 대상 검색 칸으로 초점을 옮긴다', async () => {
     render(<Page tab="factor" />);
+    await click(button('카드별 목표 스킬'));
     await click(button('대상 고르기'));
     expect(document.activeElement).toBe(
       screen.getByLabelText('인자작 대상', { selector: 'input' }),
@@ -69,8 +82,7 @@ describe('인자작 덱 탭', () => {
     const required = screen.getByRole('region', { name: '필수 스킬' });
     expect(within(required).getByText('스킬4')).toBeTruthy();
     expect(within(required).getAllByText('경로 미확인').length).toBeGreaterThan(0);
-    const missing = screen.getByRole('region', { name: '못 얻는 목표 스킬' });
-    expect(within(missing).queryByText('스킬4')).toBeNull();
+    expect(button('못 얻는 목표 스킬 0')).toBeTruthy();
     expect(screen.getByText('0/1')).toBeTruthy();
   });
 
@@ -86,7 +98,8 @@ describe('인자작 덱 탭', () => {
 
   it('성능 기준·수완가를 바꾸면 저장한다', async () => {
     render(<Page tab="factor" />);
-    await click(screen.getByText('풀돌'));
+    await click(button('고급'));
+    await click(screen.getByText('풀돌', { selector: 'button, button *, label, label *' }));
     await click(screen.getByRole('switch', { name: '수완가' }));
     expect(saved()).toMatchObject({ basis: 'max', shrewd: true });
   });

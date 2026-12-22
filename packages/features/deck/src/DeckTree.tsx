@@ -100,11 +100,5 @@ export function DeckTree({
     parents: design.slots.map(slotNode),
   };
 
-  return (
-    <PedigreeLines
-      root={root}
-      draw={draw}
-      label={m.deckLabel(design.slots.filter(Boolean).length, design.coverage.ratio)}
-    />
-  );
+  return <PedigreeLines root={root} draw={draw} label={m.tree.title} />;
 }
