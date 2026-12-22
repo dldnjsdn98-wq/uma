@@ -92,4 +92,4 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - ZIP: `fflate`. 내보내기는 스트리밍(`Zip` + `ZipPassThrough`로 사진은 압축 없이), 가져오기는 `unzipSync`(선언 크기로 한도 검사).
 - 별칭은 현행의 세 개(수스즈·터보·크로노)만 카드 id 기준으로 옮겼다. 후속(COL-05, T18 재점검): `cardAliases(id)`·`CARD_ALIASES`를 selectors로 공개하고 목표 RunnerPicker, 가계도 NodeDrawer·RentalDialog·고급 주자, 육성 DeckDialog의 keywords에 넣었다(training에 collection 의존 추가).
 - 보유 화면이 첫 메뉴(order 20)가 되어 앱 첫 화면이 `#/collection`이 됐다. E2E 셸 테스트의 첫 화면 기대값을 고쳤다.
-- D40: `SingleStore`의 `set`·`update`·`reset`은 store 이름마다 한 줄로 돈다(줄은 `createStorage`가 가진다). 겹친 `update`가 앞의 변경을 덮던 것을 고쳤다. 앞의 것이 실패해도 다음 것은 돌고, 읽기(`get`)와 다른 store는 기다리지 않는다. 다른 탭과의 동시 수정은 다루지 않는다.
+- D40: 겹친 `SingleStore.update`가 앞의 변경을 덮던 것을 고쳤다. store의 쓰기(single·keyed)와 백업 복원은 store 이름마다 부른 순서대로 하나씩 돈다(줄은 `createStorage`가 가진다). 앞의 것이 실패해도 다음 것은 돌고, 다른 store는 기다리지 않는다. 읽기·`dump`·`snapshot`은 먼저 부른 쓰기만 기다린다. single의 쓰기만 줄 세우면 기다리던 쓰기가 복원한 값을 덮거나 화면이 이전 값으로 돌아가서 함께 맞췄다. 다른 탭과의 동시 수정은 다루지 않는다.

@@ -309,4 +309,82 @@ describe.each(backends)('single store의 겹친 쓰기 (%s)', (_label, make) => 
     release();
     await stuck;
   });
+
+  it('get은 먼저 부른 쓰기를 모두 본다(기다리지 않고 읽어도)', async () => {
+    const { storage } = await setup();
+    const store = () => storage.single(counter);
+    void store().set({ n: 1, tags: [] });
+    void store().set({ n: 2, tags: [] });
+    expect((await store().get()).n).toBe(2);
+    // 첫 쓰기의 알림을 받고 읽어도 뒤에 줄 선 값을 본다(화면이 이전 값으로 돌아가지 않게)
+    const seen: Promise<{ n: number }>[] = [];
+    const stop = store().subscribe(() => void seen.push(store().get()));
+    await Promise.all([store().set({ n: 3, tags: [] }), store().set({ n: 4, tags: [] })]);
+    stop();
+    expect((await Promise.all(seen)).map((v) => v.n)).toEqual([4, 4]);
+  });
+
+  it('백업 복원·되돌리기는 먼저 부른 쓰기 뒤에 돌아 덮이지 않는다', async () => {
+    const { storage } = await setup();
+    const store = () => storage.single(counter);
+    const prepared = storage.prepareRestore(counter, {
+      version: 1,
+      entries: [['', { n: 100, tags: ['복원'] }]],
+    });
+    await Promise.all([
+      store().update(addTag('a')),
+      store().update(addTag('b')),
+      storage.commitRestoreMany([prepared]),
+    ]);
+    expect(await store().get()).toEqual({ n: 100, tags: ['복원'] });
+
+    // 백업·스냅샷도 먼저 부른 쓰기를 담는다
+    void store().update(addTag('c'));
+    void store().update(addTag('d'));
+    const [dump, snapshot] = await Promise.all([storage.dump(counter), storage.snapshot()]);
+    expect(dump.entries).toEqual([['', { n: 100, tags: ['복원', 'c', 'd'] }]]);
+
+    await Promise.all([
+      store().update(addTag('e')),
+      store().update(addTag('f')),
+      storage.restoreSnapshot(snapshot),
+    ]);
+    expect((await store().get()).tags).toEqual(['복원', 'c', 'd']);
+  });
+
+  it('복원을 부른 뒤의 keyed 쓰기는 복원 뒤에 남고, 읽기는 앞선 쓰기를 본다', async () => {
+    const { storage } = await setup();
+    await storage.register([notes]);
+    const restore = [
+      storage.prepareRestore(counter, { version: 1, entries: [] }),
+      storage.prepareRestore(notes, { version: 1, entries: [['복원', { text: '복원' }]] }),
+    ];
+    const jobs = [
+      storage.keyed(notes).put('전', { text: '전' }),
+      storage.single(counter).update(addTag('a')),
+      storage.single(counter).update(addTag('b')), // 복원이 이 줄을 기다린다
+      storage.commitRestoreMany(restore),
+      storage.keyed(notes).put('후', { text: '후' }),
+    ];
+    expect(await storage.keyed(notes).get('후')).toEqual({ text: '후' });
+    await Promise.all(jobs);
+    expect((await storage.keyed(notes).list()).map((e) => e.id)).toEqual(['복원', '후']);
+  });
+
+  it('읽기끼리는 서로 기다리지 않는다', async () => {
+    const { backend, storage } = await setup();
+    await storage.register([notes]);
+    await storage.keyed(notes).put('a', { text: '하나' });
+    let running = 0;
+    let most = 0;
+    const get = backend.get.bind(backend);
+    backend.get = async (s, k) => {
+      most = Math.max(most, ++running);
+      const v = await get(s, k);
+      running -= 1;
+      return v;
+    };
+    await Promise.all([1, 2, 3].map(() => storage.keyed(notes).get('a')));
+    expect(most).toBe(3);
+  });
 });
