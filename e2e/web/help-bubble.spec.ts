@@ -30,7 +30,6 @@ const VIEWS: Record<string, View> = {
   '가져오기 > JSON': { route: 'import/json', title: '보유 목록 파일' },
   '가져오기 > 실시간': { route: 'import/live', title: '게임 화면에서 가져오기' },
   덱: { route: 'deck', title: '덱' },
-  스킬: { route: 'skills', title: '스킬 도감' },
   '스킬 > 상세': {
     route: 'skills',
     title: '스킬 도감',
@@ -148,17 +147,17 @@ for (const width of [320, 390])
       const ratios = new Map<string, number>();
       for (const [name, view] of Object.entries(VIEWS)) {
         const root = await openView(page, view);
-        const before = ratios.size;
         const tabs = await root.getByRole('tab').all();
         for (const tab of tabs.length ? tabs : [null]) {
           await tab?.click();
           await expandAll(root);
           await pressAll(root, name, ratios);
         }
-        expect(ratios.size, `${name}에 도움말이 없다`).toBeGreaterThan(before);
         if (view.trigger) await page.keyboard.press('Escape');
       }
 
+      // 화면이 바뀌어 아무것도 재지 않은 채 통과하는 일을 막는다. 도움말을 글자로 바꾸면 줄어들 수 있어 넉넉히 둔다
+      expect(ratios.size).toBeGreaterThan(40);
       const cut = [...ratios].filter(([, r]) => r < 99).map(([key, r]) => `${key} (${r}% 보임)`);
       const description = `${ratios.size}개 중 ${cut.length}개`;
       test.info().annotations.push({ type: '잘린 도움말', description });

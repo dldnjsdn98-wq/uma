@@ -58,6 +58,13 @@ describe('말풍선 자리', () => {
     expect(at()).toEqual(['-8px', '218px']);
   });
 
+  it('Popover API가 없으면 속성을 붙이지 않는다(붙이면 열린 뒤에도 숨어 있다)', () => {
+    render(<HelpIcon>설명</HelpIcon>);
+    fireEvent.click(screen.getByRole('button', { name: '도움말' }));
+    expect(tip().hasAttribute('popover')).toBe(false);
+    expect(screen.getByRole('tooltip').textContent).toBe('설명'); // hidden 없이 찾는다
+  });
+
   it('브라우저에 Popover API가 있으면 맨 위 층에 띄우고, 닫으면 내린다', () => {
     const show = vi.fn();
     const hide = vi.fn();

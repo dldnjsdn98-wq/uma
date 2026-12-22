@@ -9,6 +9,9 @@ export interface BubbleProps {
   children: ComponentChildren;
 }
 
+/** 속성만 붙이고 열 수 없으면 계속 숨어 있으므로, 여는 함수가 있을 때만 쓴다 */
+const canPopover = () => typeof HTMLElement.prototype.showPopover === 'function';
+
 /** 부모 요소(대상) 곁의 화면 안으로 옮긴다 */
 function place(el: HTMLElement, prefer: 'top' | 'bottom') {
   const { clientWidth } = el.ownerDocument.documentElement; // 세로 스크롤 막대를 뺀 폭
@@ -37,7 +40,7 @@ export function Bubble({ id, open, placement, children }: BubbleProps) {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!open || !el) return;
-    el.showPopover?.();
+    if (el.hasAttribute('popover')) el.showPopover();
     const update = () => place(el, placement);
     // 스크롤 사건은 Shadow DOM 밖으로 나오지 않아 그 뿌리에서도 듣는다(확장 패널)
     const targets = new Set<EventTarget>([window, el.getRootNode()]);
@@ -46,7 +49,7 @@ export function Bubble({ id, open, placement, children }: BubbleProps) {
     return () => {
       for (const t of targets) t.removeEventListener('scroll', update, { capture: true });
       window.removeEventListener('resize', update);
-      el.hidePopover?.();
+      if (el.hasAttribute('popover')) el.hidePopover();
     };
   }, [open, placement]);
 
@@ -56,7 +59,14 @@ export function Bubble({ id, open, placement, children }: BubbleProps) {
   });
 
   return (
-    <span ref={ref} id={id} role="tooltip" class="uma-tooltip" popover="manual" hidden={!open}>
+    <span
+      ref={ref}
+      id={id}
+      role="tooltip"
+      class="uma-tooltip"
+      popover={canPopover() ? 'manual' : undefined}
+      hidden={!open}
+    >
       {children}
     </span>
   );
