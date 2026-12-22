@@ -49,8 +49,8 @@ interface Replay {
   hints: Map<string, HintState>;
   seen: Map<string, SeenEvent>;
   current: CurrentEvent | null;
-  /** 이벤트 id → 제목 후보(null = 사용자가 직접 고름)와 결과 창에서 읽은 힌트 */
-  reads: Map<string, { found: readonly EventMatch[] | null; got: string[] }>;
+  /** 이벤트 기록 key → 맞춘 이벤트, 어느 이벤트인지 확실한지, 결과 창에서 읽은 힌트 */
+  reads: Map<string, { eventId: string; sure: boolean; got: string[] }>;
   unresolved: Unresolved[];
   acquired: Map<string, AcquiredState>;
   /**
@@ -84,6 +84,35 @@ function mergeDeck(deck: TrainingDeck, d: Partial<TrainingDeck>, fillOnly: boole
   });
 }
 
+/**
+ * 덱은 먼저 접는다: 이벤트를 읽은 뒤에 덱을 불러와도(시작 화면을 못 읽음, 새 육성으로 넘어감) 같은 제목 가운데
+ * 덱 카드의 이벤트로 맞춰야 한다
+ */
+function foldDeck(log: readonly TrainingEntry[], rejected: ReadonlySet<string>): TrainingDeck {
+  const deck: TrainingDeck = {
+    ...EMPTY_DECK,
+    supports: [...EMPTY_DECK.supports],
+    parents: [...EMPTY_DECK.parents],
+  };
+  for (const e of log) {
+    if (e.kind === 'deck') mergeDeck(deck, e.deck, false);
+    else if (e.kind === 'deck-seen' && !rejected.has(e.key)) mergeDeck(deck, e.deck, true);
+  }
+  return deck;
+}
+
+/** 이벤트 기록마다 읽은 것 → 이벤트 id별. 확실히 맞춘 기록에서 읽은 힌트만 모은다 */
+function readsByEvent(reads: Replay['reads']): Record<string, EventRead> {
+  const out: Record<string, EventRead> = {};
+  for (const { eventId, sure, got } of reads.values()) {
+    const x = (out[eventId] ??= { sure: false, got: [] });
+    if (!sure) continue;
+    x.sure = true;
+    x.got = [...new Set([...x.got, ...got])];
+  }
+  return out;
+}
+
 function hintOf(r: Replay, skillId: string): HintState {
   let h = r.hints.get(skillId);
   if (!h) {
@@ -95,9 +124,9 @@ function hintOf(r: Replay, skillId: string): HintState {
 
 /** 강조·놓침 판정에 쓸 만큼 뚜렷한 제목 대조 점수(TRN-11) */
 const SURE_TITLE = 0.85;
-/** 후보가 뚜렷한 하나로 좁혀졌거나 사용자가 직접 골랐음(found가 null) */
-const isSure = (found: readonly EventMatch[] | null) =>
-  !found || (found.length === 1 && found[0]!.score >= SURE_TITLE);
+/** 후보가 뚜렷한 하나로 좁혀졌는지 */
+const isSure = (found: readonly EventMatch[]) =>
+  found.length === 1 && found[0]!.score >= SURE_TITLE;
 
 /**
  * 같은 제목이면 덱에 있는 카드의 이벤트가 먼저다. 대조표에는 제목으로 더한 덱 밖 카드도 있어(SR과 SSR의 제목이 같은 등)
@@ -136,6 +165,7 @@ function applyEvent(r: Replay, e: EntryOf<'event'>): void {
     ? preferDeck(matchEventTitle(r.ctx.events, e.title), r.ctx.events, r.deck)
     : [];
   const eventId = eventIdOf(r, e, found);
+  const sure = r.eventAssign.has(e.key) || isSure(found);
   // 데이터 → 내 기록 순. 사용자가 '대조 안 함'으로 고친 기록은 내 기록으로도 맞추지 않는다
   const myEventId =
     !eventId && !r.eventAssign.has(e.key) && r.ctx.myEvents
@@ -148,15 +178,13 @@ function applyEvent(r: Replay, e: EntryOf<'event'>): void {
     title: e.title,
     choices: e.choices,
     at: e.at,
+    ...(eventId && sure ? { sure } : {}),
     myEventId,
     // 같은 기록의 갱신이면 받아 둔 결과 문구는 이어 간다
     results: r.current?.key === e.key ? (r.current.results ?? []) : [],
   };
   if (eventId) {
-    r.reads.set(eventId, {
-      found: r.eventAssign.has(e.key) ? null : found,
-      got: r.reads.get(eventId)?.got ?? [],
-    });
+    r.reads.set(e.key, { eventId, sure, got: [] });
     if (!r.seen.has(eventId)) r.seen.set(eventId, { eventId, at: e.at, key: e.key });
   } else if (e.title && !myEventId)
     r.unresolved.push({ key: e.key, kind: 'event', text: e.title, at: e.at });
@@ -182,6 +210,10 @@ function applyHint(r: Replay, e: EntryOf<'hint'>): void {
     if (e.text) r.unresolved.push({ key: e.key, kind: 'hint', text: e.text, at: e.at });
     return;
   }
+  const unsure = !!match && (match.ambiguous || match.score < 0.85);
+  // 같은 줄을 다시 읽은 것이어도 이번에 또렷하면 근거로 남긴다(처음에 흐리게 읽혔을 수 있다)
+  const from = eventKeyOfHint(e.key);
+  if (from && !unsure) r.reads.get(from)?.got.push(skillId);
   const delta = parsed?.delta ?? 1;
   if (!assigned) {
     const last = r.lastHint;
@@ -190,10 +222,7 @@ function applyHint(r: Replay, e: EntryOf<'hint'>): void {
   }
   const h = hintOf(r, skillId);
   h.hintLv = Math.min(5, h.hintLv + delta);
-  const unsure = !!match && (match.ambiguous || match.score < 0.85);
   h.uncertain ||= unsure;
-  if (cur?.eventId && !unsure && eventKeyOfHint(e.key) === cur.key)
-    r.reads.get(cur.eventId)?.got.push(skillId);
   if (cur?.eventId && !h.sources.includes(cur.eventId)) h.sources.push(cur.eventId);
 }
 
@@ -233,11 +262,7 @@ export function replay(
     ctx,
     eventAssign: new Map(),
     hintAssign: new Map(),
-    deck: {
-      ...EMPTY_DECK,
-      supports: [...EMPTY_DECK.supports],
-      parents: [...EMPTY_DECK.parents],
-    },
+    deck: foldDeck(log, rejected),
     turns: turnTracker(),
     hints: new Map(),
     seen: new Map(),
@@ -270,7 +295,11 @@ export function replay(
         break;
       case 'mark-event':
         if (e.seen) r.seen.set(e.eventId, { eventId: e.eventId, at: e.at, key: null });
-        else r.seen.delete(e.eventId);
+        else {
+          // 발생하지 않은 것으로 고치면 그 이벤트로 읽은 것도 근거로 쓰지 않는다
+          r.seen.delete(e.eventId);
+          for (const [key, x] of r.reads) if (x.eventId === e.eventId) r.reads.delete(key);
+        }
         break;
       case 'hint':
         applyHint(r, e);
@@ -290,12 +319,6 @@ export function replay(
         break;
       case 'plan-choices':
         planned = e.choices;
-        break;
-      case 'deck-seen':
-        mergeDeck(r.deck, e.deck, true);
-        break;
-      case 'deck':
-        mergeDeck(r.deck, e.deck, false);
         break;
       case 'factor':
         factors.set(e.key, {
@@ -326,15 +349,7 @@ export function replay(
     ended,
     acquired: Object.fromEntries(r.acquired),
     parentLinks,
-    reads: Object.fromEntries(
-      [...r.reads].map(([id, x]): [string, EventRead] => [
-        id,
-        {
-          sure: isSure(x.found && preferDeck(x.found, ctx.events, r.deck)),
-          got: [...new Set(x.got)],
-        },
-      ]),
-    ),
+    reads: readsByEvent(r.reads),
     planned,
   };
 }

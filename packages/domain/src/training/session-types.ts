@@ -159,6 +159,8 @@ export interface CurrentEvent {
   title: string | null;
   choices: readonly string[];
   at: number;
+  /** 어느 이벤트인지 확실함(EventRead.sure와 같은 기준) */
+  sure?: boolean;
   /** 데이터에서 못 찾고 내 이벤트 기록(TRN-10)으로 맞춘 기록 id */
   myEventId?: string | null;
   /** 이 이벤트가 떠 있는 동안 읽은 결과 문구("…의 힌트 Lv이 N 올랐다" 등). 저장 초안에 쓴다 */

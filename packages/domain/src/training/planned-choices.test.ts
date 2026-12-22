@@ -253,7 +253,11 @@ describe('놓친 스킬(TRN-11)', () => {
     const p = [plan('f1', [SK.b], { cardId: '30002' }), plan('f2', [SK.c], { cardId: '30002' })];
     expect(missedSkills(run(p, seen('갈림길에 선 두 사람'), got('좋은 출발')), index)).toEqual([]);
     const broken = missedSkills(run(p, seen('갈림길에 선 두 사람'), got('외장 탱크')), index);
-    expect(broken).toMatchObject([{ skillId: SK.c, reason: 'chain-broken', sure: true }]);
+    // 정한 선택지였지만 다른 결과가 나와 스킬도 놓치고, 뒤 단계도 끊겼다
+    expect(broken).toMatchObject([
+      { skillId: SK.b, reason: 'other-result', sure: true },
+      { skillId: SK.c, reason: 'chain-broken', sure: true },
+    ]);
   });
 
   it('정하지 않은 앞 단계에서 끊겨도 뒤 단계의 스킬을 놓친 것으로 안다', () => {
@@ -270,5 +274,59 @@ describe('놓친 스킬(TRN-11)', () => {
   it('덱 밖 카드는 남은 이벤트로 치지 않는다', () => {
     const s = run([plan('e1', [SK.a])], seen(E1), got('좋은 출발'));
     expect(missedSkills(s, index)[0]!.left.map((e) => e.eventId)).toEqual(['e3', 'f1']);
+  });
+
+  it('발생 표시를 끄면 그 이벤트로 판정한 것도 사라진다', () => {
+    const s = run([plan('e1', [SK.a]), plan('e2', [SK.c])], seen(E1), got('좋은 출발'), {
+      kind: 'mark-event',
+      eventId: 'e1',
+      seen: false,
+    });
+    expect(missedSkills(s, index)).toEqual([]);
+  });
+
+  it('흐리게 읽은 뒤 다시 또렷이 읽으면 근거로 쓰고, 힌트 Lv은 한 번만 오른다', () => {
+    const s = run(
+      [plan('e1', [SK.a])],
+      seen(E1),
+      { ...got('좋은 춘발'), key: 'c1:hint:e1:1' },
+      { ...got('좋은 출발'), key: 'c1:hint:e1:2' },
+    );
+    expect(s.hints[SK.b]!.hintLv).toBe(1);
+    expect(missedSkills(s, index)[0]).toMatchObject({ reason: 'other-choice', sure: true });
+  });
+
+  it('흐리게 맞춘 기록에서 읽은 힌트는 나중에 또렷이 맞춘 같은 이벤트의 근거가 되지 않는다', () => {
+    const s = run(
+      [plan('e1', [SK.a])],
+      seen('모퉁이에선 조심하게', 1),
+      got('좋은 출발', 1),
+      seen(E1, 2),
+    );
+    expect(s.reads['e1']).toEqual({ sure: true, got: [] });
+    expect(missedSkills(s, index)).toEqual([]);
+  });
+
+  it('덱을 나중에 불러와도 덱 카드의 이벤트로 맞춘다', () => {
+    const s = replay(
+      [
+        { ...seen(E1), seq: 1, at: 1 },
+        { kind: 'deck', deck: { supports: ['30001'] }, key: 'd', seq: 2, at: 2 },
+        { kind: 'plan-choices', choices: [plan('e1', [SK.a])], key: 'p', seq: 3, at: 3 },
+      ] as TrainingEntry[],
+      { events: index, skills },
+    );
+    expect(s.current?.eventId).toBe('e1');
+    expect(plannedNow(s, index)).not.toBeNull();
+  });
+
+  it('끊겼다고 본 뒤의 단계가 나타나면 끊기지 않은 것으로 고친다', () => {
+    const s = run(
+      [plan('d1', [SK.a])],
+      seen(E1),
+      got('좋은 출발'),
+      seen('두 번째 이야기의 시작', 2),
+    );
+    expect(missedSkills(s, index)).toEqual([]);
   });
 });

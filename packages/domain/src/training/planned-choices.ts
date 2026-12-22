@@ -4,6 +4,7 @@
  *
  * 화면에서 어느 선택지를 눌렀는지는 읽지 않는다. 확실히 맞춘 이벤트의 결과 창에서 읽은 힌트(`state.reads`)로만 가린다:
  * - 다른 선택지에만 있는 힌트가 오름 → 다른 선택지를 골랐다(확실)
+ * - 정한 선택지였지만 그 스킬이 없는 결과가 나옴(결과가 갈리는 선택지) → 놓쳤다(확실)
  * - 그 힌트가 나온 결과가 모두 연속 이벤트를 끊음 → 뒤 단계의 스킬도 못 얻는다(확실)
  * - 이벤트가 지나갔는데 힌트를 못 읽음 → 놓쳤거나 못 읽은 것(확실하지 않음)
  */
@@ -27,7 +28,7 @@ export interface PlannedNow {
   branched: boolean;
 }
 
-export type MissedReason = 'other-choice' | 'chain-broken' | 'not-read';
+export type MissedReason = 'other-choice' | 'other-result' | 'chain-broken' | 'not-read';
 
 export interface MissedSkill {
   skillId: string;
@@ -72,7 +73,7 @@ function resolve(
 export function plannedNow(state: TrainingState, index: EventIndex): PlannedNow | null {
   const id = state.current?.eventId;
   const p = id ? state.planned.find((x) => x.eventId === id) : undefined;
-  if (!id || !p || !state.reads[id]?.sure) return null;
+  if (!id || !p || !state.current?.sure) return null;
   const r = resolve(p, state, index);
   return r && { choiceIndex: r.choiceIndex, skills: r.skills, branched: r.branched };
 }
@@ -80,17 +81,19 @@ export function plannedNow(state: TrainingState, index: EventIndex): PlannedNow 
 const has = (state: TrainingState, skillId: string) =>
   (state.hints[skillId]?.hintLv ?? 0) > 0 || !!state.acquired[skillId]?.acquired;
 
-/** 그 이벤트에서 읽은 힌트와 맞는 결과들(선택지 번호와 연속 이벤트가 끊기는지). 확실히 읽은 것이 없으면 빈 목록 */
+/** 그 이벤트에서 읽은 힌트와 맞는 결과들(선택지 번호, 주는 스킬, 연속 이벤트가 끊기는지). 확실히 읽은 것이 없으면 빈 목록 */
 function outcomesByHints(state: TrainingState, ev: IndexedEvent) {
   const read = state.reads[ev.event.id];
   if (!read?.sure || !read.got.length) return [];
-  return ev.event.choices.flatMap((c) =>
-    c.outcomes
-      .filter((o) =>
-        read.got.every((id) => o.rewards.some((r) => r.type === 'skillHint' && r.skillId === id)),
-      )
-      .map((o) => ({ choice: c.index, ends: o.rewards.some((r) => r.type === 'chainEnd') })),
-  );
+  return ev.event.choices
+    .flatMap((c) =>
+      c.outcomes.map((o) => ({
+        choice: c.index,
+        skills: o.rewards.flatMap((r) => (r.type === 'skillHint' && r.skillId ? [r.skillId] : [])),
+        ends: o.rewards.some((r) => r.type === 'chainEnd'),
+      })),
+    )
+    .filter((o) => read.got.every((id) => o.skills.includes(id)));
 }
 
 /** 이벤트가 지나갔는지: 다른 이벤트로 넘어갔거나, 시간이 지나 HUD가 다시 보임 */
@@ -115,28 +118,35 @@ export function missedSkills(state: TrainingState, index: EventIndex): MissedSki
     if (found.length && found.every((o) => o.ends))
       brokenAt.set(card, Math.min(step, brokenAt.get(card) ?? Infinity));
   }
+  // 끊겼다고 본 뒤의 단계가 나타났으면 끊기지 않은 것이다
+  for (const [card, at] of brokenAt)
+    if (
+      index.all.some(
+        (e) => cardOf(e) === card && (e.event.step ?? 0) > at && !!state.seen[e.event.id],
+      )
+    )
+      brokenAt.delete(card);
   const unreachable = (ev: IndexedEvent) =>
     ev.event.step != null && ev.event.step > (brokenAt.get(cardOf(ev) ?? '') ?? Infinity);
 
   const out = new Map<string, MissedSkill>();
-  const rank: MissedReason[] = ['other-choice', 'chain-broken', 'not-read'];
+  const rank: MissedReason[] = ['other-choice', 'other-result', 'chain-broken', 'not-read'];
   for (const { ev, skills, choiceIndex } of plans) {
     const id = ev.event.id;
     const found = outcomesByHints(state, ev);
     // 화면에서 읽었는데 어느 이벤트인지 확실하지 않으면 판정하지 않는다(사용자가 체크한 것은 reads가 없다)
     const unsure = state.reads[id] && !state.reads[id].sure;
-    const reason: MissedReason | null = unsure
-      ? null
-      : found.length && !found.some((o) => o.choice === choiceIndex)
-        ? 'other-choice'
-        : !state.seen[id] && unreachable(ev)
-          ? 'chain-broken'
-          : isOver(state, id)
-            ? 'not-read'
-            : null;
-    if (!reason) continue;
+    if (unsure) continue;
+    const mine = found.filter((o) => o.choice === choiceIndex);
+    const reasonOf = (skillId: string): MissedReason | null => {
+      if (found.length && !mine.length) return 'other-choice';
+      if (mine.length && !mine.some((o) => o.skills.includes(skillId))) return 'other-result';
+      if (!state.seen[id] && unreachable(ev)) return 'chain-broken';
+      return isOver(state, id) ? 'not-read' : null;
+    };
     for (const s of skills) {
-      if (has(state, s.skillId)) continue;
+      const reason = reasonOf(s.skillId);
+      if (!reason || has(state, s.skillId)) continue;
       const before = out.get(s.skillId);
       if (before && rank.indexOf(before.reason) <= rank.indexOf(reason)) continue;
       const left = index.all
