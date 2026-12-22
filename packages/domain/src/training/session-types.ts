@@ -37,6 +37,8 @@ export interface PlannedChoice {
   choiceIndex: number;
   /** 이 선택지로 챙기는 스킬. 빈 목록이면 연속 이벤트를 잇기만 한다 */
   skillIds: readonly string[];
+  /** 고르지 않아도 나오는 자동·조건 단계(D66). 강조하지 않고 놓친 스킬에서만 셈한다. 없으면 사용자가 고르는 선택지 */
+  auto?: boolean;
 }
 
 /** 기록 하나. auto = 화면 인식, 나머지는 사용자 */
