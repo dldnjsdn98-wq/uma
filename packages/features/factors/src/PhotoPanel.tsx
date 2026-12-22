@@ -9,6 +9,7 @@ import {
   ProgressBar,
   Segmented,
 } from '@uma/ui';
+import { DEFAULT_CROP } from './actions.ts';
 import type { EditorState } from './editor-state.ts';
 import { m } from './messages.ts';
 import { sendToReceipts } from './receipts.ts';
@@ -25,8 +26,7 @@ interface Props {
 /** 편집기의 사진 영역: 넣기·영수증, 사진 목록, 열 수와 인식, 자르기 */
 export function PhotoPanel({ editor, photos, recognition }: Props) {
   const { ind, change } = editor;
-  const { busy } = recognition;
-  const locked = busy != null;
+  const { busy, locked } = recognition;
   return (
     <Panel>
       <div class="factors-stack">
@@ -165,11 +165,7 @@ function CropFields({ editor: { ind }, photos, locked }: PartProps) {
             />
           </label>
         ))}
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => photos.setCrop({ top: 0, bottom: 0, left: 0, right: 0 })}
-        >
+        <Button size="sm" variant="ghost" onClick={() => photos.setCrop(DEFAULT_CROP)}>
           {m.photos.cropReset}
         </Button>
       </div>

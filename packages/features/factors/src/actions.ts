@@ -28,7 +28,8 @@ export interface FactorDeps {
 
 const nowIso = (deps: Pick<FactorDeps, 'now'>) => (deps.now ?? (() => new Date()))().toISOString();
 
-const DEFAULT_CROP = { top: 0, bottom: 0, left: 0, right: 0 };
+/** 자르지 않음 */
+export const DEFAULT_CROP = { top: 0, bottom: 0, left: 0, right: 0 };
 
 export function newIndividual(
   deps: Pick<FactorDeps, 'now'>,

@@ -7,6 +7,7 @@ import { ocrEngine } from '@uma/workers/ocr';
 import { absoluteAssetBase } from '@uma/workers/vision';
 import type { RgbaImage } from '@uma/vision';
 import { toast } from '@uma/ui';
+import { DEFAULT_CROP } from './actions.ts';
 import type { EditorState } from './editor-state.ts';
 import { applyRecognized } from './editor.ts';
 import { cropForRecognize } from './image-io.ts';
@@ -21,7 +22,7 @@ const sourcesOf = (ind: FactorIndividual) => (ind.composite ? [ind.composite.med
 /** 사진을 읽어 자른다. 사라진 사진은 건너뛴다 */
 async function croppedImages(ind: FactorIndividual): Promise<RgbaImage[]> {
   // 합성본은 영수증에서 이미 잘랐다
-  const crop = ind.composite ? { top: 0, bottom: 0, left: 0, right: 0 } : ind.imageSettings.crop;
+  const crop = ind.composite ? DEFAULT_CROP : ind.imageSettings.crop;
   const out: RgbaImage[] = [];
   for (const id of sourcesOf(ind)) {
     const blob = await mediaOf(getStorage()).get(id);
@@ -75,6 +76,8 @@ export function useRecognize({ ind, latest, change }: EditorState) {
     }
   };
 
-  return { busy, recognize, cancel, isRecognizing: () => abort.current != null };
+  /** 인식 중에는 편집을 잠근다 */
+  const locked = busy != null;
+  return { busy, locked, recognize, cancel, isRecognizing: () => abort.current != null };
 }
 export type Recognition = ReturnType<typeof useRecognize>;

@@ -218,14 +218,18 @@ export function factorCourseFit(
   return null;
 }
 
-/** 확인(이름·별)되고 충돌이 없는 행의 판정 */
+const reviewedOk = (r: FactorEntry) => r.reviewed && isValidStars(r.stars) && !r.conflict;
+
+/** 행 판정. 확인(이름·별)되고 충돌이 없을 때만 판정한다 */
 function judgeRow(
+  row: FactorEntry,
   category: FactorCategory,
   custom: boolean,
   known: FactorCatalogEntry | undefined,
   courseFit: CourseFit | null,
   ctx: FactorContext,
 ): { status: FactorRowStatus; reason: FactorRowReason } {
+  if (!reviewedOk(row)) return { status: 'pending', reason: { code: 'unreviewed' } };
   if (category === 'unclassified') return { status: 'pending', reason: { code: 'unclassified' } };
   if (courseFit && !courseFit.valid) return { status: 'mismatch', reason: courseFit.reason };
   if (known?.skill) {
@@ -245,9 +249,7 @@ function judgeRow(
   };
 }
 
-const reviewedOk = (r: FactorEntry) => r.reviewed && isValidStars(r.stars) && !r.conflict;
-
-/** 인자 한 줄 분류·판정. 확인(이름·별)되고 충돌이 없을 때만 판정한다 */
+/** 인자 한 줄 분류·판정 */
 export function classifyFactor(
   row: FactorEntry,
   catalog: FactorCatalog,
@@ -261,9 +263,7 @@ export function classifyFactor(
       ? row.colorCategory
       : (known?.category ?? 'unclassified');
   const courseFit = factorCourseFit(row, catalog, ctx);
-  const { status, reason } = reviewedOk(row)
-    ? judgeRow(category, custom, known, courseFit, ctx)
-    : { status: 'pending' as const, reason: { code: 'unreviewed' as const } };
+  const { status, reason } = judgeRow(row, category, custom, known, courseFit, ctx);
   return { ...row, category, customCategory: custom, status, reason, courseFit, known };
 }
 

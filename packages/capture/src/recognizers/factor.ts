@@ -222,7 +222,8 @@ async function readNames(
     const raw = cleanOcrText(res.text);
     if (raw) track.raw.push(raw);
     const fix = raw && dict ? dict.correct(raw) : null;
-    const fixed = raw ? (dict ? (fix?.name ?? null) : raw) : null;
+    // 사전이 있으면 사전 이름만 쓴다
+    const fixed = dict ? (fix?.name ?? null) : raw || null;
     if (fix?.ambiguous) {
       track.ambiguous.add(fix.name);
       track.ambiguousAt.push(track.names.length);

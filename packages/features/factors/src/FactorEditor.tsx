@@ -140,9 +140,9 @@ function Editor({
   };
 
   const ev = scored?.evaluation;
-  const editRow =
-    ev?.rows.find((r) => r.id === editing) ?? ind.factors.find((f) => f.id === editing);
-  const locked = recognition.busy != null;
+  const classified = ev?.rows.find((r) => r.id === editing) ?? null;
+  const editRow = classified ?? ind.factors.find((f) => f.id === editing);
+  const { locked } = recognition;
 
   return (
     <div class="factors-page">
@@ -212,7 +212,7 @@ function Editor({
       {editRow && cat && (
         <ChipEditDialog
           row={editRow}
-          classified={ev?.rows.find((r) => r.id === editing) ?? null}
+          classified={classified}
           catalog={cat}
           onClose={() => setEditing(null)}
           onChange={(next) => change(next(ind))}

@@ -2,11 +2,11 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { getStorage, usePlatform } from '@uma/runtime';
 import { mediaOf } from '@uma/storage';
-import { FACTOR_LIMITS, type FactorCrop, type FactorIndividual } from '@uma/schema/factors';
+import { FACTOR_LIMITS, type FactorCrop } from '@uma/schema/factors';
 import { toast } from '@uma/ui';
 import { newIndividual, saveIndividual } from './actions.ts';
 import type { EditorState } from './editor-state.ts';
-import { splitPhoto } from './editor.ts';
+import { patchCrop, splitPhoto, wantsAutoCrop, withPhoto, withoutPhoto } from './editor.ts';
 import { MAX_PIXELS, autoCrop, imagesFromClipboard } from './image-io.ts';
 import { m } from './messages.ts';
 import { deps, takePastedImages } from './state.ts';
@@ -35,21 +35,6 @@ async function storePhoto(file: Blob): Promise<{ id: string; bmp: ImageBitmap } 
     toast.error(m.photos.notImage);
     return null;
   }
-}
-
-/** 사진을 끝에 더한다. 첫 사진이고 자르기를 안 했으면 원본 화면 영역을 자동으로 맞춘다 */
-function withPhoto(ind: FactorIndividual, id: string, bmp: ImageBitmap) {
-  const first = ind.images.length === 0;
-  const zero = Object.values(ind.imageSettings.crop).every((v) => v === 0);
-  const crop = first && zero ? autoCrop(bmp) : null;
-  const next: FactorIndividual = {
-    ...ind,
-    images: [...ind.images, id],
-    composite: null,
-    complete: false,
-    ...(crop ? { imageSettings: { ...ind.imageSettings, crop } } : {}),
-  };
-  return { next, cropped: crop != null };
 }
 
 /**
@@ -86,10 +71,11 @@ export function usePhotos(
       const photo = await storePhoto(file);
       if (!photo) continue;
       added.current.add(photo.id);
-      const { next, cropped } = withPhoto(latest.current, photo.id, photo.bmp);
+      const now = latest.current;
+      const crop = wantsAutoCrop(now) ? autoCrop(photo.bmp) : null;
       photo.bmp.close();
-      change(next);
-      if (cropped) toast.success(m.photos.cropAuto);
+      change(withPhoto(now, photo.id, crop));
+      if (crop) toast.success(m.photos.cropAuto);
     }
   };
 
@@ -121,13 +107,7 @@ export function usePhotos(
     await addFiles(files);
   };
 
-  const removePhoto = (id: string) =>
-    change({
-      ...ind,
-      images: ind.images.filter((x) => x !== id),
-      composite: null,
-      complete: false,
-    });
+  const removePhoto = (id: string) => change(withoutPhoto(ind, id));
 
   const split = async (id: string) => {
     const { current, split: other } = splitPhoto(ind, id, (init) => newIndividual(deps(), init));
@@ -141,9 +121,8 @@ export function usePhotos(
   };
 
   const setCrop = (patch: Partial<FactorCrop>) => {
-    const crop = { ...ind.imageSettings.crop, ...patch };
-    if (crop.top + crop.bottom >= 100 || crop.left + crop.right >= 100) return;
-    change({ ...ind, imageSettings: { ...ind.imageSettings, crop } });
+    const next = patchCrop(ind, patch);
+    if (next) change(next);
   };
 
   return { pick, removePhoto, split, setCrop };

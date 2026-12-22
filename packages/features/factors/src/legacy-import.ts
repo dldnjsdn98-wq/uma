@@ -3,7 +3,7 @@
  * 모든 개체에 새 id를 주고 기존 개체 뒤에 더한다(최대 200개). 판정 기준은 백업 값으로 덮어쓴다.
  * 대회·각질·직접 입력 대회는 가져오지 않는다(리빌드는 목표를 쓴다).
  */
-import { createId } from '@uma/core';
+import { base64ToBytes, createId } from '@uma/core';
 import {
   FACTOR_LIMITS,
   FactorCrop,
@@ -13,7 +13,7 @@ import {
   type FactorEntry,
 } from '@uma/schema/factors';
 import { categoryFromData, isValidStars } from '@uma/domain/factors';
-import { newIndividual, saveIndividual, type FactorDeps } from './actions.ts';
+import { DEFAULT_CROP, newIndividual, saveIndividual, type FactorDeps } from './actions.ts';
 import { ownerOf } from './store.ts';
 
 /** 현행 파일 상한 */
@@ -55,10 +55,7 @@ function decode(f: LegacyFile | undefined): Blob | null {
   if (!f || typeof f.data !== 'string' || !IMAGE_TYPES.has(f.type ?? '')) return null;
   if (f.data.length > 64_000_000 || f.data.length % 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(f.data))
     return null;
-  const bin = atob(f.data);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new Blob([bytes], { type: f.type });
+  return new Blob([base64ToBytes(f.data) as Uint8Array<ArrayBuffer>], { type: f.type });
 }
 
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : undefined);
@@ -141,7 +138,7 @@ async function importIndividual(
     images,
     composite,
     imageSettings: {
-      crop: crop.success ? crop.data : { top: 0, bottom: 0, left: 0, right: 0 },
+      crop: crop.success ? crop.data : { ...DEFAULT_CROP },
       columns: old.imageSettings?.columns === 1 ? 1 : 2,
     },
     factors: (old.factors ?? [])

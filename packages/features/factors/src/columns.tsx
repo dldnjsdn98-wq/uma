@@ -110,27 +110,13 @@ function whiteText(e: FactorEvaluation) {
 }
 
 const SUMMARY_COLUMNS: Column<ScoredIndividual>[] = [
-  {
-    key: 'stat',
+  ...(['stat', 'aptitude', 'unique'] as const).map((c): Column<ScoredIndividual> => ({
+    key: c,
     phone: 'hide',
-    header: m.col.stat,
+    header: m.col[c],
     numeric: true,
-    cell: (r) => starsOf(r.evaluation, 'stat'),
-  },
-  {
-    key: 'aptitude',
-    phone: 'hide',
-    header: m.col.aptitude,
-    numeric: true,
-    cell: (r) => starsOf(r.evaluation, 'aptitude'),
-  },
-  {
-    key: 'unique',
-    phone: 'hide',
-    header: m.col.unique,
-    numeric: true,
-    cell: (r) => starsOf(r.evaluation, 'unique'),
-  },
+    cell: (r) => starsOf(r.evaluation, c),
+  })),
   {
     key: 'white',
     phone: 'hide',
