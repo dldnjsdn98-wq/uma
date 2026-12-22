@@ -218,6 +218,32 @@ describe('확장 패널', () => {
     expect(env.saveSettings).toHaveBeenLastCalledWith({ ...ALL, minSkills: 7, minWhite: 5 });
   });
 
+  it('불러오기 전에 별만 바꾸면 저장된 청인자 종류는 지킨다', async () => {
+    const { env, resolve: load } = makeSlowEnv();
+    render(<App env={env} />);
+    await openPanel(/인자 필터/);
+    fireEvent.click(colorTrigger());
+    fireEvent.input(screen.getAllByLabelText('최소 별')[0]!, { target: { value: '3' } });
+    load({ ...ALL, blue: { name: '스피드', minStars: 1 } });
+    await waitFor(() =>
+      expect(env.saveSettings).toHaveBeenLastCalledWith({
+        ...ALL,
+        blue: { name: '스피드', minStars: 3 },
+      }),
+    );
+    expect(valueOf('청인자')).toBe('스피드');
+  });
+
+  it('불러오기 전에 화면이 내려가도 바꾼 조건을 저장한다', async () => {
+    const { env, resolve: load } = makeSlowEnv();
+    const { unmount } = render(<App env={env} />);
+    await openPanel(/인자 필터/);
+    fireEvent.input(screen.getByLabelText('흰인자 종류'), { target: { value: '5' } });
+    unmount();
+    load(ALL);
+    await waitFor(() => expect(env.saveSettings).toHaveBeenLastCalledWith({ ...ALL, minWhite: 5 }));
+  });
+
   it('불러오지 못해도 그 전에 바꾼 조건을 저장한다', async () => {
     const { env, reject: fail } = makeSlowEnv();
     render(<App env={env} />);

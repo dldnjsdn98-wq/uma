@@ -19,6 +19,7 @@ import {
   type FilterSettings,
 } from '../engine/index.ts';
 import { msg } from './messages.ts';
+import type { SettingsPatch } from './useFriendFilter.ts';
 
 const toCount = (v: string, max: number) => {
   const n = Math.floor(Number(v));
@@ -54,7 +55,8 @@ function ColorRow(props: {
   label: string;
   names: readonly string[];
   value: ColorCondition;
-  onChange: (c: ColorCondition) => void;
+  /** 바꾼 쪽(종류 또는 별)만 넘긴다 */
+  onChange: (c: Partial<ColorCondition>) => void;
 }) {
   const options = [
     { value: '', label: msg.anyKind },
@@ -68,7 +70,7 @@ function ColorRow(props: {
             id={id}
             value={props.value.name}
             options={options}
-            onChange={(name) => props.onChange({ ...props.value, name })}
+            onChange={(name) => props.onChange({ name })}
           />
         )}
       </Field>
@@ -77,7 +79,7 @@ function ColorRow(props: {
         help={msg.colorHelp}
         value={props.value.minStars}
         max={LIMITS.colorStars}
-        onChange={(minStars) => props.onChange({ ...props.value, minStars })}
+        onChange={(minStars) => props.onChange({ minStars })}
       />
     </div>
   );
@@ -102,7 +104,7 @@ export function FilterForm({
   cutoff: string;
   /** 읽지 못한 게시물 수 */
   failed: number;
-  update: (patch: Partial<FilterSettings>) => void;
+  update: (patch: SettingsPatch) => void;
   onSearch: () => void;
 }) {
   const [colorOpen, setColorOpen] = useState(false);
