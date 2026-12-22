@@ -1188,11 +1188,11 @@
     {
       "id": "loh12",
       "kind": "loh",
-      "name": "다음 리그 오브 히어로스 (예상)",
-      "status": "estimated",
+      "name": "12월 리그 오브 히어로스",
+      "status": "confirmed",
       "dates": {
-        "krDate": null,
-        "krEstimated": "2026-12-04",
+        "krDate": "2026-12-04",
+        "krEstimated": null,
         "jpDate": null
       },
       "endKr": "2026-12-13",
@@ -1208,9 +1208,9 @@
       "banned": [],
       "banPolicy": null,
       "recommendedByStyle": {},
-      "note": "일섭 과거 조건 기반 예상 · 한섭 공지 미확인 · 날씨/마장 무작위 가정",
+      "note": "날짜는 공식 12월 스케줄 확인 · 코스는 일본 제12회 기준 · 날씨/마장 무작위 가정",
       "guideNote": null,
-      "source": "https://www.namu.moe/w/우마무스메 프리티 더비/이벤트/리그 오브 히어로스",
+      "source": "https://www.inven.co.kr/board/uma/5848/876",
       "guideUrl": null
     },
     {
