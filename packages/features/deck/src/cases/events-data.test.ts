@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { cardOptions } from '@uma/domain/deck';
+import { cardOptions, plannedPicks } from '@uma/domain/deck';
 import type { TrainingEvent } from '@uma/schema/data';
 
 const DIR = resolve(import.meta.dirname, '../../../../data/generated/events/support');
@@ -44,6 +44,39 @@ function named(id: string, names: readonly string[]) {
     .map((o) => o.skills.map((s) => ids.get(s)!).sort())
     .sort();
 }
+
+describe('실제 서포트 이벤트: 정한 선택지를 다시 풀기(D93)', () => {
+  it('저장한 선택지를 풀면 찾을 때 보여 준 것과 같다', () => {
+    let checked = 0;
+    for (const { id, events } of cards) {
+      const eventSkills = [
+        ...new Set(
+          events.flatMap((e) =>
+            e.choices.flatMap((c) =>
+              c.outcomes.flatMap((o) =>
+                o.rewards.flatMap((r) => (r.type === 'skillHint' && r.skillId ? [r.skillId] : [])),
+              ),
+            ),
+          ),
+        ),
+      ];
+      for (const wanted of [eventSkills, ...eventSkills.map((s) => [s])])
+        for (const o of cardOptions({ hintSkills: [], eventSkills }, events, new Set(wanted))) {
+          const saved = o.picks.map((p) => ({ ...p, skillIds: p.skills.map((s) => s.skillId) }));
+          expect(plannedPicks(events, saved), id).toEqual(o.picks);
+          checked++;
+        }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+  it('자료와 맞지 않는 선택지는 뺀다', () => {
+    const { events } = cards.find((c) => c.id === '30173')!;
+    const eventId = events[0]!.id;
+    expect(plannedPicks(events, [{ eventId, choiceIndex: 9, skillIds: [] }])).toEqual([]);
+    expect(plannedPicks(events, [{ eventId, choiceIndex: 0, skillIds: ['1'] }])).toEqual([]);
+    expect(plannedPicks(events, [{ eventId: '없음', choiceIndex: 0, skillIds: [] }])).toEqual([]);
+  });
+});
 
 describe('실제 서포트 이벤트: 앞 단계의 선택이 조건인 이벤트(D69)', () => {
   it('30173: 직선 달인과 호전일식은 함께 못 얻는다', () => {
