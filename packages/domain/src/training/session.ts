@@ -45,6 +45,8 @@ const DROPPED = 0.97;
  * - APK 109: 트레이닝 화면의 남은 턴 0 오독 하나로 가짜 새 육성 → 두 근거로 좁힘
  * - APK 118: 몇 턴만 하고 다시 시작하면 스탯 합이 14%만 줄어 합의 비율(85%)에 걸림 → 줄어든 칸 수로 본다(D83).
  *   한 칸만 자릿수를 잃은 오독(124 → 24)은 한 칸이라 걸러진다
+ *
+ * 사용자가 끝낸 육성이면 다음 육성을 기다리는 중이라 한 턴만 되돌아가고 스탯 둘만 줄어도 된다(D87)
  */
 export function isNewRun(
   state: TrainingState,
@@ -53,9 +55,12 @@ export function isNewRun(
   const last = state.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
   if (!last) return false;
   const date = parseTrainingDate(hud.dateText, null, hud.turnsLeft);
-  if (!date || date.turn > last.turn - NEW_RUN_TURN_BACK) return false;
+  if (!date || date.turn > last.turn - (state.ended ? 1 : NEW_RUN_TURN_BACK)) return false;
   const dropped = (before: number | null | undefined, now: number | null | undefined) =>
     before != null && now != null && now < before * DROPPED;
   const stats = last.stats.filter((v, i) => dropped(v, cleanStat(hud.stats[i]))).length;
-  return stats >= 2 && stats + Number(dropped(last.skillPt, hud.skillPt)) >= NEW_RUN_DROPS;
+  return (
+    stats >= 2 &&
+    (state.ended || stats + Number(dropped(last.skillPt, hud.skillPt)) >= NEW_RUN_DROPS)
+  );
 }

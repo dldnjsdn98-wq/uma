@@ -52,6 +52,8 @@ export {
   trainingHintRecognizer,
   trainingSkillsRecognizer,
   trainingStartRecognizer,
+  trainingCover,
+  type TrainingCover,
 } from './recognizers/training.ts';
 export type { TrainingRecognitionEvent, CandidateAlternative } from '@uma/schema/capture';
 

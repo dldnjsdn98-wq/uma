@@ -66,6 +66,13 @@ export function OverlayView({
           {offHint && <span class="uma-muted">{offHint}</span>}
         </div>
       )}
+      {snap?.cover && (
+        <div class="training-overlay__band" role="status">
+          <Badge tone="warn" icon="warning">
+            {m.live.cover[snap.cover]}
+          </Badge>
+        </div>
+      )}
       {snap?.live === 'paused' && onResume && (
         <div class="training-overlay__band">
           <Button size="sm" variant="primary" onClick={onResume}>

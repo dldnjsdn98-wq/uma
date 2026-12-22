@@ -13,6 +13,7 @@ import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../regi
 import {
   CHANGED,
   contentKey,
+  covered,
   fixDigits,
   readRegion,
   region,
@@ -141,6 +142,8 @@ async function turnsBody(frame: AnalyzedFrame, ctx: RecognizerContext): Promise<
   return { x: r.x, y: top + best.y / k, width: r.width, height: best.height / k };
 }
 
+type Hp = Awaited<ReturnType<typeof readHp>>;
+
 /** 육성 HUD(TRN-02): 시기·남은 턴·스탯 5종·스킬 Pt·의욕·체력 막대. 힌트 문구가 떠 있는 화면에서도 읽는다 */
 export function trainingHudRecognizer(): ScreenRecognizer {
   // 시기 글자가 바뀌면 새 key(턴마다 기록 하나). 영역 서명이 같으면 다시 읽지 않는다
@@ -148,14 +151,18 @@ export function trainingHudRecognizer(): ScreenRecognizer {
   const cache: ReadCache = new Map();
   let last = '';
   let dateKey = '';
+  let lastHp: Hp = { energy: null, bar: null, text: null };
   return {
     id: 'training:hud',
     kinds: ['training-hud', 'training-hint'],
     async recognize(frame, ctx) {
       const read = async (name: string, numeric: boolean) => {
-        const rect = name === 'turns' ? await turnsBody(frame, ctx) : region(frame, name);
-        if (!rect) return null;
+        const slot = region(frame, name);
         const prev = cache.get(name);
+        // 우리 패널이 덮은 칸은 읽지 않고 앞의 값을 지킨다(D85)
+        if (slot && covered(frame, slot)) return prev?.text ?? null;
+        const rect = name === 'turns' ? await turnsBody(frame, ctx) : slot;
+        if (!rect || covered(frame, rect)) return prev?.text ?? null;
         const r = await readRegion(frame, ctx, rect, {
           numeric,
           skipIf: prev?.sig ?? null,
@@ -170,7 +177,13 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       const texts: Record<string, string | null> = {};
       for (const n of HUD_TEXT) texts[n] = await read(n, false);
       for (const n of HUD_NUM) texts[n] = await read(n, true);
-      const hp = await readHp(frame, ctx, cache);
+      const er = region(frame, 'energy');
+      // 체력 글자는 막대 아래로 조금 걸친다
+      const hp =
+        er && covered(frame, { ...er, height: er.height * 1.35 })
+          ? lastHp
+          : await readHp(frame, ctx, cache);
+      lastHp = hp;
       const dk = voteKey(texts['date'] ?? '');
       if (dk && dk !== dateKey) {
         if (dateKey) segment++;

@@ -4,6 +4,7 @@ import { usePlatform } from '@uma/runtime';
 import type { FeaturePageProps } from '@uma/schema';
 import { Button, PageHeader, Panel, Tabs, toast } from '@uma/ui';
 import { ConnectPanel } from './ConnectPanel.tsx';
+import { connecting, connectWith } from './connect.ts';
 import { loadBase } from './data.ts';
 import { DeckDialog } from './DeckDialog.tsx';
 import { EventsTab } from './EventsTab.tsx';
@@ -32,7 +33,6 @@ import {
   saveEventOpen,
   screenKind,
   setPlannedChoices,
-  startLive,
   startSession,
   state,
   stopLive,
@@ -145,8 +145,7 @@ function useCaptureSource() {
   const [picking, setPicking] = useState(false);
   const connect = async (start: () => Promise<FrameSource | null>) => {
     try {
-      const src = await start();
-      if (src) await startLive(src);
+      await connectWith(start);
     } catch {
       toast.error(m.live.failed);
     }
@@ -192,7 +191,7 @@ function HeaderActions({
           </Button>
         ) : (
           connectable && (
-            <Button variant="primary" icon="screen" onClick={onConnect}>
+            <Button variant="primary" icon="screen" loading={connecting.value} onClick={onConnect}>
               {m.connect}
             </Button>
           )

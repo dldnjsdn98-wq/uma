@@ -201,6 +201,24 @@ describe('오버레이 화면', () => {
     expect(screen.getByText('외장 탱크 Lv1')).toBeTruthy();
     expect(screen.getByText('이벤트 데이터: 인벤 우마무스메 DB')).toBeTruthy();
   });
+  it('패널이 읽을 자리를 가리면 짧게 알린다(D85)', () => {
+    const make = (cover: 'event' | null) =>
+      overlaySnapshot({
+        state,
+        live: 'on',
+        eventOnScreen: false,
+        events: index,
+        skills,
+        profile,
+        names: null,
+        attribution: null,
+        cover,
+      });
+    const { rerender } = render(<OverlayView snap={make('event')} clickThrough={false} />);
+    expect(screen.getByRole('status').textContent).toContain('패널이 이벤트 제목을 가려요');
+    rerender(<OverlayView snap={make(null)} clickThrough={false} />);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
   it('내용이 없으면 빈 상태', () => {
     render(<OverlayView snap={null} clickThrough={false} />);
     expect(screen.getByText('진행 중인 육성이 없어요')).toBeTruthy();

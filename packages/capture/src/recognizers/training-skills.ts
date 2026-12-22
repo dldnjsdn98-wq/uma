@@ -6,6 +6,7 @@ import {
   attempt,
   CHANGED,
   contentKey,
+  covered,
   MAX_TEXT_READS,
   readRegion,
   region,
@@ -184,7 +185,10 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
         }
         const before = t;
         const name = { ...n0, y: n0.y + dy };
+        // 패널이 덮은 줄은 읽지 않고 앞에서 읽은 것만 쓴다(D85)
+        const hidden = [n0, lv0, c0].some((r) => !!r && covered(frame, { ...r, y: r.y + dy }));
         if (
+          !hidden &&
           !moving &&
           isSure(majorityVote(t.names, voteKey)) &&
           (await attempt(ctx, `skill row=${index}`, () =>
@@ -195,7 +199,7 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
           rows.set(index, t);
         }
         const v = majorityVote(t.names, voteKey);
-        if (!isSure(v) && t.tries < MAX_TEXT_READS) {
+        if (!hidden && !isSure(v) && t.tries < MAX_TEXT_READS) {
           const track = t;
           // 한 줄의 오류로 앞줄에서 이미 '보냈다'고 적은 사건을 버리지 않는다(D68)
           await attempt(ctx, `skill row=${index}`, () =>
