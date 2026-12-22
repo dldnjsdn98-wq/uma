@@ -1,12 +1,19 @@
 /**
- * 영수증 작업 저장의 바탕: 주입받는 것(ReceiptsDeps), 변경 잠금, 결과 무효화, 사진 참조 놓기.
+ * 영수증 작업 저장의 바탕: 주입받는 것(ReceiptsDeps), 변경 잠금, 결과 무효화, 사진 참조 놓기, 작업에서 읽는 값.
  * 이미 있는 작업을 고칠 때는 `mutate`(잠금 안이면 `mutateLocked`)를 쓴다.
  */
 import { createLogger } from '@uma/core';
 import type { MediaId } from '@uma/schema';
 import type { KeyedStore, MediaStore, SingleStore } from '@uma/storage';
 import type { RgbaImage, StitchInput, StitchOptions, StitchResult } from '@uma/vision';
-import { ownerOf, workSchema, type ReceiptsState, type Work } from './store.ts';
+import {
+  ownerOf,
+  workSchema,
+  type Entry,
+  type ReceiptsState,
+  type StitchSummary,
+  type Work,
+} from './store.ts';
 
 const log = createLogger('receipts');
 
@@ -34,11 +41,12 @@ export interface ReceiptsDeps {
 
 export const stamp = (deps: ReceiptsDeps) => (deps.now ?? (() => new Date()))().toISOString();
 
+const queues = new WeakMap<object, Promise<unknown>>();
+
 /**
  * 같은 store에 대한 변경을 한 줄로 세운다(입력칸을 빠르게 고쳐도 덮어쓰기 없음).
  * 잠금은 `deps.works` 객체 기준이라 호출하는 쪽은 같은 deps 객체를 재사용해야 한다(state.ts `deps()`).
  */
-const queues = new WeakMap<object, Promise<unknown>>();
 export function serial<T>(deps: ReceiptsDeps, task: () => Promise<T>): Promise<T> {
   const prev = queues.get(deps.works) ?? Promise.resolve();
   const next = prev.then(task, task);
@@ -110,3 +118,11 @@ export function mediaOfWork(w: Work): MediaId[] {
   if (w.result) ids.push(w.result.mediaId);
   return [...new Set(ids)];
 }
+
+/** 합성에 쓰는 사진(수동 모드는 제외 표시를 뺀 목록 순서) */
+export function usedEntries(w: Work): Entry[] {
+  return w.mode === 'manual' ? w.entries.filter((e) => !e.skip) : w.entries;
+}
+
+/** 잘라 낸 원본 높이 합(“Npx 중복 제거”) */
+export const removedPixels = (r: StitchSummary) => r.cuts.reduce((a, b) => a + b, 0);

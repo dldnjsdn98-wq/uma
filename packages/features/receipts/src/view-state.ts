@@ -1,5 +1,5 @@
 /**
- * 화면 상태(저장하지 않음)와 화면 조각이 함께 쓰는 동작: 고른 사진, 합치기 실행·실패, 저장 실패 알림.
+ * 화면 상태(저장하지 않음: 고른 사진, 합치기 실행·실패)와 그 상태를 바꾸거나 토스트로 알리는 동작.
  */
 import { signal } from '@preact/signals';
 import type { MediaId } from '@uma/schema';

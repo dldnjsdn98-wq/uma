@@ -7,9 +7,9 @@ import { m } from './messages.ts';
 import { PhotoList } from './PhotoList.tsx';
 import { cropTooSmall } from './presets.ts';
 import { ResultView } from './ResultView.tsx';
-import { usedEntries } from './run-stitch.ts';
 import { activeWork, ensureWork, loaded } from './state.ts';
 import { addToActive, failure, run, running, selected } from './view-state.ts';
+import { usedEntries } from './work-store.ts';
 import { WorkBar } from './WorkBar.tsx';
 import './receipts.css';
 

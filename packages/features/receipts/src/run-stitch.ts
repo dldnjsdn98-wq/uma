@@ -4,22 +4,22 @@
 import { createLogger } from '@uma/core';
 import type { MediaId } from '@uma/schema';
 import type { StitchErrorCode, StitchInput, StitchOptions, StitchResult } from '@uma/vision';
-import { ownerOf, workSchema, type Entry, type StitchSummary, type Work } from './store.ts';
-import { releaseQuiet, serial, signature, stamp, type ReceiptsDeps } from './work-store.ts';
+import { ownerOf, workSchema, type Entry, type StitchSummary } from './store.ts';
+import {
+  releaseQuiet,
+  serial,
+  signature,
+  stamp,
+  usedEntries,
+  type ReceiptsDeps,
+} from './work-store.ts';
 
 const log = createLogger('receipts');
 
-/** 합성에 쓰는 사진(수동 모드는 제외 표시를 뺀 목록 순서) */
-export function usedEntries(w: Work): Entry[] {
-  return w.mode === 'manual' ? w.entries.filter((e) => !e.skip) : w.entries;
-}
-
 export type RunErrorCode = StitchErrorCode | 'missing' | 'stale' | 'aborted' | 'failed';
 
-export type RunResult =
-  { ok: true; result: StitchSummary } | { ok: false; code: RunErrorCode; entries: MediaId[] };
-
-type RunFailure = Extract<RunResult, { ok: false }>;
+type RunFailure = { ok: false; code: RunErrorCode; entries: MediaId[] };
+type RunResult = { ok: true; result: StitchSummary } | RunFailure;
 
 const failed = (code: RunErrorCode, entries: MediaId[] = []): RunFailure => ({
   ok: false,
@@ -146,6 +146,3 @@ function saveComposite(
     return next;
   });
 }
-
-/** 잘라 낸 원본 높이 합(“Npx 중복 제거”) */
-export const removedPixels = (r: StitchSummary) => r.cuts.reduce((a, b) => a + b, 0);

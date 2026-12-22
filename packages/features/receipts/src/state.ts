@@ -24,7 +24,7 @@ const log = createLogger('receipts');
 
 export const ROUTE = '/receipts';
 
-/** 저장소마다 하나(같은 객체여야 actions의 저장 순서 잠금이 공유된다) */
+/** 저장소마다 하나(같은 객체여야 work-store의 저장 순서 잠금이 공유된다) */
 const cache = new WeakMap<object, ReceiptsDeps>();
 
 export const deps = (): ReceiptsDeps => {

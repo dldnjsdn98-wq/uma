@@ -3,11 +3,11 @@ import { usePlatform } from '@uma/runtime';
 import { Badge, Button, HelpIcon, Panel, toast } from '@uma/ui';
 import { commitReceiptNumber, nextReceiptName } from './actions.ts';
 import { ERROR_MESSAGES, m } from './messages.ts';
-import { removedPixels } from './run-stitch.ts';
 import { canSendToFactors, deps, finishLinked, sendToFactors } from './state.ts';
 import type { Work, WorkEntry } from './store.ts';
 import { useMediaUrl } from './thumbs.ts';
 import { failure, running } from './view-state.ts';
+import { removedPixels } from './work-store.ts';
 
 const label = (w: Work, mediaId: MediaId) => {
   const i = w.entries.findIndex((e) => e.mediaId === mediaId);

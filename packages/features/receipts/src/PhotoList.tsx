@@ -2,10 +2,10 @@ import { Badge, Button, Checkbox, HelpIcon, IconButton, Input, Panel } from '@um
 import { moveEntry, removeEntry, setCut, setSkip } from './actions.ts';
 import { CropThumb } from './CropThumb.tsx';
 import { m } from './messages.ts';
-import { usedEntries } from './run-stitch.ts';
 import { deps } from './state.ts';
 import type { Entry, WorkEntry } from './store.ts';
 import { failure, running, save, selected } from './view-state.ts';
+import { usedEntries } from './work-store.ts';
 
 function SeamControl({ work, index }: { work: WorkEntry; index: number }) {
   const v = work.value;

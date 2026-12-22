@@ -22,6 +22,7 @@ import {
   releaseQuiet,
   serial,
   stamp,
+  usedEntries,
   type ReceiptsDeps,
 } from './work-store.ts';
 
@@ -330,7 +331,7 @@ export function setMode(deps: ReceiptsDeps, workId: string, mode: Work['mode']) 
 export function setCut(deps: ReceiptsDeps, workId: string, seam: number, cut: number | null) {
   return mutate(deps, workId, (w) => {
     if (w.mode !== 'manual') return null;
-    const seams = Math.max(0, w.entries.filter((e) => !e.skip).length - 1);
+    const seams = Math.max(0, usedEntries(w).length - 1);
     if (seam < 0 || seam >= seams) return null;
     const cuts = Array.from({ length: seams }, (_, k) => w.cuts[k] ?? null);
     const v = cut === null ? null : Math.max(0, Math.round(cut));

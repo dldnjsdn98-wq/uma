@@ -45,15 +45,15 @@
 
 ## 코드 구조
 
-| 파일                                                                                | 역할                                                                              |
-| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `src/work-store.ts`                                                                 | 주입받는 것(`ReceiptsDeps`), 변경 잠금(`serial`·`mutate`), 결과 무효화, 참조 놓기 |
-| `src/actions.ts`                                                                    | 작업 만들기·열기·지우기, 사진 넣기·영역·순서·모드, PNG 번호, 시작 때 정리         |
-| `src/run-stitch.ts`                                                                 | 이어붙이기 실행(읽기 → 엔진 → PNG → 기록)                                         |
-| `src/backup.ts`                                                                     | BackupSlice                                                                       |
-| `src/state.ts`                                                                      | 저장소·Worker 연결, 화면 시그널, intent 왕복                                      |
-| `src/view-state.ts`                                                                 | 저장하지 않는 화면 상태(고른 사진·실행·실패)                                      |
-| `src/ReceiptsPage.tsx`, `WorkBar`·`PhotoList`·`CropEditor`·`ResultView`·`CropThumb` | 화면                                                                              |
+| 파일                                                                                | 역할                                                                                                |
+| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `src/work-store.ts`                                                                 | 주입받는 것(`ReceiptsDeps`), 변경 잠금(`serial`·`mutate`), 결과 무효화, 참조 놓기, 작업에서 읽는 값 |
+| `src/actions.ts`                                                                    | 작업 만들기·열기·지우기, 사진 넣기·영역·순서·모드, PNG 번호, 시작 때 정리                           |
+| `src/run-stitch.ts`                                                                 | 이어붙이기 실행(읽기 → 엔진 → PNG → 기록)                                                           |
+| `src/backup.ts`                                                                     | BackupSlice                                                                                         |
+| `src/state.ts`                                                                      | 저장소·Worker 연결, 화면 시그널, intent 왕복                                                        |
+| `src/view-state.ts`                                                                 | 저장하지 않는 화면 상태(고른 사진·실행·실패)                                                        |
+| `src/ReceiptsPage.tsx`, `WorkBar`·`PhotoList`·`CropEditor`·`ResultView`·`CropThumb` | 화면                                                                                                |
 
 ## 테스트
 

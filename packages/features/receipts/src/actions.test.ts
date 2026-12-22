@@ -35,9 +35,9 @@ import {
 } from './actions.ts';
 import { receiptsBackupSlice } from './backup.ts';
 import { PRESETS } from './presets.ts';
-import { removedPixels, runStitch } from './run-stitch.ts';
+import { runStitch } from './run-stitch.ts';
 import { ownerOf, stateStore, worksStore, type Crop } from './store.ts';
-import type { ReceiptsDeps } from './work-store.ts';
+import { removedPixels, type ReceiptsDeps } from './work-store.ts';
 
 // 합성 테스트는 원본 해상도로 엔진을 돌려 몇 초씩 걸린다
 vi.setConfig({ testTimeout: 60_000 });
