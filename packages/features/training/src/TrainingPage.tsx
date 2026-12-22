@@ -29,6 +29,7 @@ import {
   records,
   saveEventOpen,
   screenKind,
+  setPlannedChoices,
   startLive,
   startSession,
   state,
@@ -116,11 +117,15 @@ export default function TrainingPage(_props: FeaturePageProps) {
         open={deckOpen !== null}
         initial={deckOpen === 'edit' ? state.value.deck : null}
         onClose={() => setDeckOpen(null)}
-        onSave={(deck, links) => {
+        onSave={(deck, links, choices) => {
+          const load = () => {
+            linkParents(links);
+            setPlannedChoices(choices);
+          };
           if (deckOpen === 'edit') {
             editDeck(deck);
-            linkParents(links);
-          } else void startSession(deck).then(() => linkParents(links));
+            load();
+          } else void startSession(deck).then(load);
           setDeckOpen(null);
         }}
       />

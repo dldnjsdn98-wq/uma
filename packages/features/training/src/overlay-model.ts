@@ -5,6 +5,8 @@
 import {
   hintRows,
   latestTurn,
+  missedSkills,
+  plannedNow,
   remainingEvents,
   summarizeChoice,
   type EventIndex,
@@ -25,6 +27,13 @@ import {
   type GimmickCard,
   type OwnerLabelSource,
 } from './model.ts';
+import {
+  missedView,
+  plannedFirst,
+  plannedView,
+  type MissedView,
+  type PlannedView,
+} from './planned-view.ts';
 
 /** 오버레이에 보내는 값(직렬화 가능). 버전이 바뀌면 v를 올린다 */
 export interface OverlaySnapshot {
@@ -43,7 +52,13 @@ export interface OverlaySnapshot {
     title: string;
     /** 내 이벤트 기록(TRN-10)으로 맞춘 이벤트 */
     mine?: boolean;
-    choices: { label: string; effects: string[]; important: boolean }[];
+    choices: {
+      label: string;
+      effects: string[];
+      important: boolean;
+      /** 덱에서 정한 선택지(TRN-11). 있으면 맨 앞에 온다 */
+      planned?: PlannedView;
+    }[];
   } | null;
   /** 최근에 오른 힌트(최대 6) */
   hints: { name: string; lv: number; important: boolean; uncertain: boolean }[];
@@ -58,6 +73,8 @@ export interface OverlaySnapshot {
   gimmicks?: GimmickCard[];
   /** 이벤트 화면인데 데이터·내 기록 어디에도 없는 이벤트(TRN-10 [이 이벤트 저장] 대상). 없으면 생략 */
   unknownEvent?: { title: string };
+  /** 덱에서 챙기려 했지만 놓친 스킬(TRN-11). 없으면 생략 */
+  missed?: MissedView[];
 }
 
 export interface OverlayDeckSlot {
@@ -85,6 +102,7 @@ interface SnapshotInput {
 export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
   const s = i.state;
   const shown = s && i.eventOnScreen ? shownEvent(s, i) : { event: null };
+  const missed = s && i.events ? missedSkills(s, i.events) : [];
   return {
     v: 1,
     live: i.live,
@@ -97,6 +115,7 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
     ...(i.deck ? { deck: overlayDeck(i.deck, i.names) } : {}),
     ...(i.gimmicks?.length ? { gimmicks: [...i.gimmicks] } : {}),
     ...(shown.unknownEvent ? { unknownEvent: shown.unknownEvent } : {}),
+    ...(missed.length ? { missed: missedView(missed) } : {}),
   };
 }
 
@@ -121,20 +140,24 @@ function shownEvent(
   const cur = s.current;
   if (!cur) return { event: null };
   const known = cur.eventId ? i.events?.byId(cur.eventId) : undefined;
-  if (known)
+  if (known) {
+    const planned = i.events && plannedNow(s, i.events);
+    const list = plannedFirst(known.event.choices, (c) => c.index === planned?.choiceIndex);
     return {
       event: {
         title: known.event.nameKo,
-        choices: known.event.choices.map((c) => {
+        choices: list.map((c) => {
           const sum = summarizeChoice(c);
           return {
             label: c.label ?? m.helper.choice(c.index),
             effects: describeChoice(sum),
             important: sum.hints.some((h) => isImportant(gradeOf(i.profile, h.skillId))),
+            ...(planned?.choiceIndex === c.index ? { planned: plannedView(planned) } : {}),
           };
         }),
       },
     };
+  }
   // 내 기록으로 맞춘 이벤트: 저장한 선택지와 결과 문구
   const my = cur.myEventId ? i.myEvents?.byId(cur.myEventId) : undefined;
   if (my)

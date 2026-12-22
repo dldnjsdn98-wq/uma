@@ -114,6 +114,15 @@ export const m = {
     branched: '확률',
     chainEnd: '연속 이벤트 종료',
   },
+  planned: {
+    mark: '덱에서 정함',
+    chain: '다음 단계로 이어짐',
+    branched: '결과가 갈려요',
+    missed: '놓친 스킬',
+    maybeMissed: '놓침 확인 필요',
+    left: (names: readonly string[]) => `남은 이벤트: ${names.join(', ')}`,
+    noneLeft: '남은 이벤트에는 없어요',
+  },
   review: {
     title: '확인 필요',
     reject: '무시',

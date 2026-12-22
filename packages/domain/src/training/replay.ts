@@ -118,6 +118,7 @@ function applyEvent(r: Replay, e: EntryOf<'event'>): void {
     title: e.title,
     choices: e.choices,
     at: e.at,
+    ...(r.eventAssign.has(e.key) ? { assigned: true } : {}),
     myEventId,
     // 같은 기록의 갱신이면 받아 둔 결과 문구는 이어 간다
     results: r.current?.key === e.key ? (r.current.results ?? []) : [],
@@ -215,6 +216,7 @@ export function replay(
   }
   const factors = new Map<string, FactorRead & { key: string }>();
   const parentLinks: TrainingState['parentLinks'] = [null, null];
+  let planned: TrainingState['planned'] = [];
   let ended = false;
 
   for (const e of log) {
@@ -248,6 +250,9 @@ export function replay(
         break;
       case 'link-parent':
         if (e.slot === 0 || e.slot === 1) parentLinks[e.slot] = e.individualId;
+        break;
+      case 'plan-choices':
+        planned = e.choices;
         break;
       case 'deck-seen':
         mergeDeck(r.deck, e.deck, true);
@@ -284,5 +289,6 @@ export function replay(
     ended,
     acquired: Object.fromEntries(r.acquired),
     parentLinks,
+    planned,
   };
 }

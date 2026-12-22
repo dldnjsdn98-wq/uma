@@ -282,6 +282,19 @@ describe('육성 도우미 화면', () => {
     S.closeSaveEvent();
   });
 
+  it('이벤트 선택지: 덱에서 정한 선택지를 맨 앞에, 놓친 스킬은 아래에(TRN-11)', () => {
+    S.setPlannedChoices([
+      { cardId: '30001', eventId: 's1', choiceIndex: 1, skillIds: [] },
+      { cardId: '30001', eventId: 's2', choiceIndex: 0, skillIds: ['200012'] },
+    ]);
+    const { container } = show();
+    tab(m.tabs.helper);
+    const choices = [...container.querySelectorAll('.training-choice')];
+    expect(choices.map((c) => c.textContent!.includes(m.planned.mark))).toEqual([true, false]);
+    expect(choices[0]!.textContent).toContain('선택지 2');
+    expect(choices[0]!.textContent).toContain(m.planned.chain);
+  });
+
   it('기록: 지금 세션 표시, 지우기 전에 묻는다', async () => {
     await S.persistNow();
     show();

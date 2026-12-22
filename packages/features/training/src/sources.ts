@@ -1,7 +1,7 @@
 /**
  * 덱(T07)·가계도(T09)에서 불러오기(TRN-01). 두 기능의 공개 selector 값을 육성 덱으로 바꾼다(순수).
  */
-import type { TrainingDeck } from '@uma/domain/training';
+import type { PlannedChoice, TrainingDeck } from '@uma/domain/training';
 import type { DeckSelection } from '@uma/feature-deck/selectors';
 import type { PlannerTraining } from '@uma/feature-planner/selectors';
 
@@ -77,6 +77,19 @@ export function applySource(
   if (source.kind === 'factor' && deck.trainee) next.trainee = deck.trainee;
   fill(next.supports, source.kind === 'main' ? deck.mainDeck : deck.factorDeck);
   return next;
+}
+
+/**
+ * 그 출처를 불러올 때 세션에 담을 이벤트 선택지(TRN-11). 인자작 덱에서 정한 것만 쓰고, 본육성 덱이면 비운다.
+ * 가계도는 서포트를 바꾸지 않으므로 null(그대로 둠)
+ */
+export function sourceChoices(
+  source: DeckSource,
+  // eventChoices는 K3(#218)에서 더해진다. 그 전에는 없는 것으로 본다
+  deck: (DeckSelection & { eventChoices?: readonly PlannedChoice[] }) | null,
+): readonly PlannedChoice[] | null {
+  if (source.kind === 'plan') return null;
+  return source.kind === 'factor' ? (deck?.eventChoices ?? []) : [];
 }
 
 export type ParentLinks = readonly [string | null, string | null];

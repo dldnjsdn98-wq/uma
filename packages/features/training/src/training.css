@@ -21,6 +21,12 @@
   flex-wrap: wrap;
   gap: var(--uma-space-2);
 }
+.training-planned {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--uma-space-2);
+}
 .training-spacer {
   flex: 1;
 }

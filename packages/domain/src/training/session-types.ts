@@ -27,6 +27,18 @@ export interface FactorRead {
   conflict: boolean;
 }
 
+/** 덱에서 정한 이벤트 선택지 하나(TRN-11). 덱 기능의 `deckSelection.eventChoices`와 같은 모양 */
+export interface PlannedChoice {
+  /** 서포트 카드 id */
+  cardId: string;
+  /** TrainingEvent.id */
+  eventId: string;
+  /** EventChoice.index(0부터) */
+  choiceIndex: number;
+  /** 이 선택지로 챙기는 스킬. 빈 목록이면 연속 이벤트를 잇기만 한다 */
+  skillIds: readonly string[];
+}
+
 /** 기록 하나. auto = 화면 인식, 나머지는 사용자 */
 export type TrainingEntryBody =
   // ── 자동(화면 인식) ──
@@ -67,6 +79,8 @@ export type TrainingEntryBody =
   | { kind: 'set-acquired'; skillId: string; acquired: boolean | null }
   /** 부모 칸(0·1)에 인자 평가 개체를 연결(null = 연결 끊기). 연결이 있을 때만 흰 인자를 보인다 */
   | { kind: 'link-parent'; slot: 0 | 1; individualId: string | null }
+  /** 덱에서 불러온 이벤트 선택지(불러온 시점의 값, 다시 불러오면 통째로 바뀐다, TRN-11) */
+  | { kind: 'plan-choices'; choices: readonly PlannedChoice[] }
   /** 그 턴의 값 고치기(빈 칸은 그대로) */
   | {
       kind: 'set-turn';
@@ -137,6 +151,8 @@ export interface CurrentEvent {
   title: string | null;
   choices: readonly string[];
   at: number;
+  /** 사용자가 이벤트를 직접 고름 */
+  assigned?: boolean;
   /** 데이터에서 못 찾고 내 이벤트 기록(TRN-10)으로 맞춘 기록 id */
   myEventId?: string | null;
   /** 이 이벤트가 떠 있는 동안 읽은 결과 문구("…의 힌트 Lv이 N 올랐다" 등). 저장 초안에 쓴다 */
@@ -161,6 +177,8 @@ export interface TrainingState {
   acquired: Record<string, AcquiredState>;
   /** 부모 칸 → 연결한 인자 평가 개체 id(사용자가 직접 연결했을 때만) */
   parentLinks: [string | null, string | null];
+  /** 덱에서 정해 불러온 이벤트 선택지(TRN-11). 없으면 빈 목록 */
+  planned: readonly PlannedChoice[];
 }
 
 export interface AcquiredState {

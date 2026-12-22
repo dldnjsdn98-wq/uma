@@ -1,16 +1,28 @@
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
-import { matchEventTitle, summarizeChoice } from '@uma/domain/training';
+import { matchEventTitle, missedSkills, plannedNow, summarizeChoice } from '@uma/domain/training';
 import { Badge, Button, Chip, ChipGroup, EmptyState } from '@uma/ui';
 import { useState } from 'preact/hooks';
 import { deckEvents, names } from './data.ts';
 import { m } from './messages.ts';
 import { describeChoice, gradeOf, isImportant, ownerLabel } from './model.ts';
 import { MyEventView } from './MyEvents.tsx';
+import { MissedSkills, PlannedMark } from './PlannedMarks.tsx';
+import { missedView, plannedFirst, plannedView } from './planned-view.ts';
 import { EventPickDialog } from './Review.tsx';
 import { assignEvent, myEventDraft, myEventIndex, requestSaveEvent, state } from './state.ts';
 
 /** 이벤트 선택지 탭: 지금 이벤트의 선택지 결과(데이터 → 내 기록 순). 못 찾으면 저장·직접 고르기 */
 export function HelperTab() {
+  const idx = deckEvents.value?.index;
+  return (
+    <div class="training-stack">
+      <CurrentEvent />
+      {idx && <MissedSkills missed={missedView(missedSkills(state.value, idx))} />}
+    </div>
+  );
+}
+
+function CurrentEvent() {
   const s = state.value;
   const d = deckEvents.value;
   const cur = s.current;
@@ -52,6 +64,7 @@ export function HelperTab() {
         {picker}
       </>
     );
+  const planned = d && plannedNow(s, d.index);
   const others =
     d && cur.title ? matchEventTitle(d.index, cur.title).filter((x) => x.id !== ev.event.id) : [];
   return (
@@ -70,11 +83,12 @@ export function HelperTab() {
         </Button>
       </div>
       <ul class="training-rows">
-        {ev.event.choices.map((c) => {
+        {plannedFirst(ev.event.choices, (c) => c.index === planned?.choiceIndex).map((c) => {
           const sum = summarizeChoice(c);
           const effects = describeChoice(sum);
           return (
             <li key={c.index} class="training-choice">
+              {planned?.choiceIndex === c.index && <PlannedMark planned={plannedView(planned)} />}
               <span class="training-choice__label">
                 <strong>{c.label ?? m.helper.choice(c.index)}</strong>
                 {sum.branched && <Badge tone="neutral">{m.helper.branched}</Badge>}
