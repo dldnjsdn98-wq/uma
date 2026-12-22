@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { navigate, persisted } from '@uma/runtime';
 import { FACTOR_LIMITS, type FactorIndividual } from '@uma/schema/factors';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
@@ -88,7 +88,7 @@ function Editor({
   fromDraft: boolean;
 }) {
   const editor = useEditorState(initial, fromDraft);
-  const { ind, dirty, setInd, setDirty, change } = editor;
+  const { ind, latest, dirty, change, markSaved, inTurn } = editor;
   const recognition = useRecognize(editor);
   const photos = usePhotos(editor, {
     takePasted: isNew && !fromDraft,
@@ -106,33 +106,50 @@ function Editor({
     [ind, cat, profile, prefs.value.value.criteria, guideStats],
   );
 
-  const save = async () => {
-    try {
-      const saved = await saveIndividual(deps(), normalizeForSave(ind, cat));
-      if (fromDraft) await clearDraft(deps());
-      setInd(saved);
-      setDirty(false);
-      toast.success(m.editor.saved);
-      if (isNew) navigate(`/factors/${saved.id}`, { replace: true });
-    } catch {
-      toast.error(m.editor.saveFailed);
-    }
-  };
-  const keepDraft = async () => {
-    try {
-      await saveDraft(deps(), ind);
-      setDirty(false);
-      toast.success(m.editor.draftSaved);
-    } catch {
-      toast.error(m.editor.saveFailed);
-    }
-  };
-  const remove = async () => {
+  /** 이 화면을 떠났으면 저장이 끝나도 주소를 옮기지 않는다 */
+  const open = useRef(true);
+  useEffect(() => () => void (open.current = false), []);
+  /** 개체가 저장소에 있는지(새 개체도 저장한 뒤로는 있다) */
+  const stored = useRef(!isNew);
+  const save = () =>
+    inTurn(async () => {
+      try {
+        await photos.settled();
+        const snapshot = latest.current;
+        const saved = await saveIndividual(deps(), normalizeForSave(snapshot, cat));
+        stored.current = true;
+        await photos.settled();
+        const edited = latest.current !== snapshot;
+        // 그 사이 고친 것은 임시 입력에 남긴다(다시 열어도 이어지게)
+        if (fromDraft) await (edited ? saveDraft(deps(), latest.current) : clearDraft(deps()));
+        const current = markSaved(snapshot, saved);
+        toast.success(m.editor.saved);
+        // 주소를 옮기면 편집기를 새로 연다: 그 사이 고친 것이 있으면 옮기지 않는다
+        if (isNew && current && open.current) navigate(`/factors/${saved.id}`, { replace: true });
+      } catch {
+        toast.error(m.editor.saveFailed);
+      }
+    });
+  const keepDraft = () =>
+    inTurn(async () => {
+      try {
+        await photos.settled();
+        const snapshot = latest.current;
+        await saveDraft(deps(), snapshot);
+        markSaved(snapshot);
+        toast.success(m.editor.draftSaved);
+      } catch {
+        toast.error(m.editor.saveFailed);
+      }
+    });
+  const remove = () => {
     setConfirmRemove(false);
-    if (!isNew) await removeIndividual(deps(), ind.id);
-    if (fromDraft) await clearDraft(deps());
-    toast.success(m.editor.removed);
-    navigate('/factors');
+    return inTurn(async () => {
+      if (stored.current) await removeIndividual(deps(), ind.id);
+      if (fromDraft) await clearDraft(deps());
+      toast.success(m.editor.removed);
+      if (open.current) navigate('/factors');
+    });
   };
   const back = () => {
     if (dirty && !window.confirm(m.editor.leaveConfirm)) return;
@@ -141,7 +158,8 @@ function Editor({
 
   const ev = scored?.evaluation;
   const classified = ev?.rows.find((r) => r.id === editing) ?? null;
-  const editRow = classified ?? ind.factors.find((f) => f.id === editing);
+  // 분류가 붙은 줄이 아니라 저장된 줄을 고친다(자동 분류가 '고른 분류'로 저장되지 않게)
+  const editRow = ind.factors.find((f) => f.id === editing);
   const { locked } = recognition;
 
   return (

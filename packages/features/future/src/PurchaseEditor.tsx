@@ -190,10 +190,7 @@ function PurchaseTable({
               icon="trash"
               label={m.purchase.remove}
               size="sm"
-              onClick={(ev: Event) => {
-                ev.stopPropagation();
-                onRemove(e.id);
-              }}
+              onClick={() => onRemove(e.id)}
             />
           ),
         },

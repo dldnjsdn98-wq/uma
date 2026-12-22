@@ -160,6 +160,64 @@ describe('카드 상세의 고정 칸', () => {
   });
 });
 
+describe('추천 덱 그림의 돌파', () => {
+  it('입력하지 않은 카드는 0돌이 아니라 미입력으로 표시하고, 풀돌 기준이면 풀돌이다', async () => {
+    const draw = async (basis: 'mine' | 'max') => {
+      const base = ctxOf({ ...saved(), basis });
+      const ctx = { ...base, ownership: { hasSupport: () => true, supportLB: () => null } };
+      const design = computeDesign(ctx);
+      // 세 카드 모두 보유 칸으로 두고, 마지막은 대여로 본다
+      const rows = design.slots.filter((x) => x !== null);
+      const slots = rows.map((row, i) => {
+        const rental = i === rows.length - 1;
+        return { ...row, rental, step: rental || basis === 'max' ? 4 : 0 } as typeof row;
+      });
+      render(<FactorTab ctx={ctx} design={{ ...design, slots }} />);
+      await click(button('카드별 목표 스킬'));
+      return ['추천 덱', '카드별 목표 스킬'].map((name) =>
+        within(screen.getByRole('group', { name: new RegExp(`^${name}`) }))
+          .getAllByRole('img', { name: /^돌파 미입력$|^\d돌파$/ })
+          .map((x) => x.getAttribute('aria-label')),
+      );
+    };
+    const mine = ['돌파 미입력', '돌파 미입력', '4돌파'];
+    expect(await draw('mine')).toEqual([mine, mine]);
+    cleanup();
+    const max = ['4돌파', '4돌파', '4돌파'];
+    expect(await draw('max')).toEqual([max, max]);
+  });
+});
+
+describe('카드 상세의 돌파', () => {
+  const shown = (basis: 'mine' | 'max', over: { rental?: boolean; lb?: 1 | null } = {}) => {
+    const { rental = false, lb = null } = over;
+    const base = ctxOf({ ...saved(), basis });
+    const ctx = { ...base, ownership: { hasSupport: () => true, supportLB: () => lb } };
+    const design = computeDesign(ctx);
+    const slots = design.slots.map(
+      (s) => s && ({ ...s, rental, step: rental || basis === 'max' ? 4 : (lb ?? 0) } as typeof s),
+    );
+    render(
+      <SlotDrawer ctx={ctx} design={{ ...design, slots }} cardId="30001" onClose={() => {}} />,
+    );
+    const dd = screen.getByText('돌파', { selector: 'dt' }).nextElementSibling!;
+    const mark = screen
+      .getByRole('img', { name: /^돌파 미입력$|돌파$/ })
+      .getAttribute('aria-label');
+    return [dd.textContent, mark];
+  };
+  it('입력하지 않은 돌파는 미입력으로, 계산에 쓴 돌파를 함께 보여 준다(D50)', () => {
+    expect(shown('mine')).toEqual(['미입력, 0돌로 계산', '돌파 미입력']);
+  });
+  it('입력한 돌파, 풀돌 기준, 대여 칸은 그대로다', () => {
+    expect(shown('mine', { lb: 1 })).toEqual(['1돌', '1돌파']);
+    cleanup();
+    expect(shown('max')).toEqual(['풀돌', '4돌파']);
+    cleanup();
+    expect(shown('mine', { rental: true })).toEqual(['풀돌', '4돌파']);
+  });
+});
+
 describe('본육성 덱 탭', () => {
   /** 칸 선택기에 나오는 카드 */
   const optionsOf = async (label: string) => {
@@ -238,6 +296,21 @@ describe('성능 비교 탭', () => {
     expect(screen.getAllByText('미입력')).toHaveLength(2);
     expect(screen.getAllByText('0돌로 비교')).toHaveLength(2);
     expect(screen.getByRole('columnheader', { name: /서포트30001.*\(미입력\)/ })).toBeTruthy();
+  });
+  it('고른 두 카드의 이름을 선택 칸 위에 보여 주고, 바꾸면 따라 바뀐다(D50)', async () => {
+    show(1);
+    const picked = (label: string) =>
+      screen.getByRole('group', { name: label }).querySelector('.uma-strong')?.textContent;
+    expect(picked('카드 1')).toBe('서포트30001 [테스트]');
+    expect(picked('카드 2')).toBe('서포트30002 [테스트]');
+    await act(
+      () =>
+        void fireEvent.keyDown(screen.getByLabelText('카드 1', { selector: 'input' }), {
+          key: 'ArrowDown',
+        }),
+    );
+    await click(screen.getByRole('option', { name: /서포트30003/ }));
+    expect(picked('카드 1')).toBe('서포트30003 [테스트]');
   });
   it('입력한 돌파와 직접 고른 돌파는 그대로 표시한다', async () => {
     show(1);

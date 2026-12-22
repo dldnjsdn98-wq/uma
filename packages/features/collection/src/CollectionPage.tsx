@@ -3,7 +3,12 @@ import { includeUnreleased } from '@uma/feature-shell/selectors';
 import { features, navigate, todayKst } from '@uma/runtime';
 import { Button, EmptyState, PageHeader, Segmented, Skeleton, Stat, StatRow } from '@uma/ui';
 import { CardsTab } from './CardsTab.tsx';
-import { collectionData, collectionDataError, loadCollectionData } from './data.ts';
+import {
+  collectionData,
+  collectionDataError,
+  loadCollectionData,
+  retryCollectionData,
+} from './data.ts';
 import { m } from './messages.ts';
 import { owned } from './owned-state.ts';
 import { collectionStats, SSR } from './ownership.ts';
@@ -69,11 +74,7 @@ export default function CollectionPage({ subpath }: FeaturePageProps) {
         <EmptyState
           icon="warning"
           title={m.loadFailed}
-          action={
-            <Button onClick={() => void loadCollectionData().catch(() => undefined)}>
-              {m.retry}
-            </Button>
-          }
+          action={<Button onClick={retryCollectionData}>{m.retry}</Button>}
         />
       ) : !data || !owned.loaded.value ? (
         <div class="uma-image-grid">
