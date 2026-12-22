@@ -31,7 +31,7 @@ export interface OverlayServiceDeps {
   onState(s: OverlayState): void;
 }
 
-export const OVERLAY_PAGES: readonly OverlayPage[] = ['training'];
+const OVERLAY_PAGES: readonly OverlayPage[] = ['training'];
 export const OVERLAY_SIZE = { width: 340, height: 560, minWidth: 260, minHeight: 200 } as const;
 
 /** 저장된 위치 검사: 숫자·최소 크기(너무 크면 잘라 냄) */
