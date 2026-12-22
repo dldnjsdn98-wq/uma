@@ -1,0 +1,55 @@
+/* ═══ Tooltip · HelpIcon ═════════════════════════════════ */
+.uma-tooltip-anchor {
+  position: relative;
+  display: inline-flex;
+}
+.uma-tooltip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  z-index: var(--uma-z-tooltip);
+  width: max-content;
+  max-width: 260px;
+  padding: 5px 8px;
+  border-radius: var(--uma-radius-sm);
+  background: var(--uma-inverse);
+  color: var(--uma-on-inverse);
+  font-size: var(--uma-text-xs);
+  font-weight: var(--uma-weight-regular);
+  line-height: 1.45;
+  white-space: normal;
+  text-align: left;
+  pointer-events: none;
+}
+.uma-tooltip--bottom {
+  bottom: auto;
+  top: calc(100% + 6px);
+}
+.uma-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  /* 아이콘(그래픽)도 바탕과 3:1 이상(UI/UX #12): subtle 대신 muted */
+  color: var(--uma-text-muted);
+  cursor: help;
+  /* 제목 안에 넣어도 글자 크기를 따라 커지지 않고, 글자와 붙지 않게(UI/UX #20) */
+  margin-left: var(--uma-space-1);
+  font-size: var(--uma-text-sm);
+  vertical-align: middle;
+}
+.uma-help > .uma-icon {
+  width: 16px;
+  height: 16px;
+  vertical-align: 0;
+}
+.uma-help:hover,
+.uma-help[aria-expanded='true'] {
+  color: var(--uma-accent-strong);
+}

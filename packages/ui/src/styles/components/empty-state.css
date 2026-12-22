@@ -1,0 +1,18 @@
+/* ═══ EmptyState ═════════════════════════════════════════ */
+.uma-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--uma-space-3);
+  padding: var(--uma-space-12) var(--uma-space-4);
+  text-align: center;
+}
+.uma-empty > .uma-icon {
+  width: 28px;
+  height: 28px;
+  color: var(--uma-text-subtle);
+}
+.uma-empty__title {
+  color: var(--uma-text-muted);
+  font-size: var(--uma-text-sm);
+}

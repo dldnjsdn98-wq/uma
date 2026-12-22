@@ -1,0 +1,110 @@
+/* ═══ 입력: Input · Search · Select · Checkbox · Field ═══ */
+.uma-input,
+.uma-select {
+  width: 100%;
+  min-height: var(--uma-control-h);
+  padding: 0 10px;
+  border: 1px solid var(--uma-line-strong);
+  border-radius: var(--uma-radius-sm);
+  background: var(--uma-surface);
+  font-size: var(--uma-text-sm);
+  transition: border-color var(--uma-duration-fast) var(--uma-ease);
+}
+.uma-input::placeholder {
+  color: var(--uma-text-subtle);
+}
+.uma-input:hover,
+.uma-select:hover {
+  border-color: var(--uma-text-muted);
+}
+.uma-input:focus,
+.uma-select:focus {
+  outline: none;
+  border-color: var(--uma-accent);
+  box-shadow: 0 0 0 3px var(--uma-accent-soft);
+}
+.uma-select {
+  appearance: none;
+  padding-right: 30px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--uma-text-muted) 50%),
+    linear-gradient(135deg, var(--uma-text-muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 15px) 52%,
+    calc(100% - 10px) 52%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+.uma-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.uma-search > .uma-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--uma-text-subtle);
+  pointer-events: none;
+}
+.uma-search .uma-input {
+  padding-left: 34px;
+  padding-right: 34px;
+}
+.uma-search .uma-input::-webkit-search-cancel-button {
+  display: none;
+}
+.uma-search__clear {
+  position: absolute;
+  right: 4px;
+}
+.uma-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--uma-space-2);
+  cursor: pointer;
+}
+.uma-check input {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1px solid var(--uma-line-strong);
+  border-radius: var(--uma-radius-sm);
+  background: var(--uma-surface);
+  cursor: pointer;
+}
+.uma-check input::after {
+  content: '';
+  width: 9px;
+  height: 5px;
+  border: 2px solid var(--uma-on-primary);
+  border-top: 0;
+  border-right: 0;
+  transform: translateY(-1px) rotate(-45deg) scale(0);
+  transition: transform var(--uma-duration-fast) var(--uma-ease);
+}
+.uma-check input:checked {
+  background: var(--uma-primary);
+  border-color: var(--uma-primary);
+}
+.uma-check input:checked::after {
+  transform: translateY(-1px) rotate(-45deg) scale(1);
+}
+.uma-field {
+  display: grid;
+  gap: 6px;
+}
+.uma-field__label {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-1);
+  color: var(--uma-text-muted);
+  font-size: var(--uma-text-xs);
+  font-weight: var(--uma-weight-strong);
+}
+.uma-field__error {
+  color: var(--uma-danger);
+  font-size: var(--uma-text-xs);
+}

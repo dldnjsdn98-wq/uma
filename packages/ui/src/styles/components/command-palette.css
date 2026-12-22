@@ -1,0 +1,84 @@
+/* ═══ CommandPalette ═════════════════════════════════════ */
+.uma-palette {
+  max-width: 600px;
+}
+.uma-palette__search {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-3);
+  padding: 0 var(--uma-space-4);
+  border-bottom: 1px solid var(--uma-line);
+}
+.uma-palette__search .uma-icon {
+  color: var(--uma-text-muted);
+}
+.uma-palette__input {
+  flex: 1;
+  min-width: 0;
+  height: 52px;
+  border: 0;
+  background: none;
+  font-size: var(--uma-text-md);
+  outline: none;
+}
+.uma-palette__input::placeholder {
+  color: var(--uma-text-subtle);
+}
+.uma-palette__list {
+  max-height: min(420px, 60vh);
+  margin: 0;
+  padding: var(--uma-space-2);
+  overflow: auto;
+  list-style: none;
+}
+.uma-palette__group {
+  padding: var(--uma-space-2) var(--uma-space-2) var(--uma-space-1);
+  color: var(--uma-text-muted);
+  font-size: var(--uma-text-xs);
+  font-weight: var(--uma-weight-strong);
+}
+.uma-palette__item {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-3);
+  min-height: 40px;
+  padding: 0 var(--uma-space-2);
+  border-radius: var(--uma-radius-sm);
+  cursor: pointer;
+}
+.uma-palette__item .uma-icon {
+  color: var(--uma-text-muted);
+}
+.uma-palette__item[aria-selected='true'] {
+  background: var(--uma-surface-hover);
+  box-shadow: inset 2px 0 0 var(--uma-accent);
+}
+.uma-palette__hint {
+  margin-left: auto;
+  color: var(--uma-text-muted);
+  font-size: var(--uma-text-xs);
+}
+.uma-palette__empty {
+  padding: var(--uma-space-6);
+  color: var(--uma-text-muted);
+  text-align: center;
+}
+.uma-palette__foot {
+  display: flex;
+  gap: var(--uma-space-4);
+  padding: var(--uma-space-2) var(--uma-space-4);
+  border-top: 1px solid var(--uma-line);
+  color: var(--uma-text-muted);
+  font-size: var(--uma-text-xs);
+}
+/* 터치 기기에서는 키보드 단축키 안내를 숨긴다(UI/UX #30) */
+@media (pointer: coarse) {
+  .uma-palette__foot {
+    display: none;
+  }
+}
+.uma-palette__foot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

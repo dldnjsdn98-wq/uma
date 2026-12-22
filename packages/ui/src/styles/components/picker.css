@@ -1,0 +1,58 @@
+/* ═══ Picker ═════════════════════════════════════════════ */
+.uma-picker {
+  position: relative;
+  width: 100%;
+}
+.uma-picker__list {
+  margin: var(--uma-space-2) 0 0;
+  padding: 0;
+  max-height: 320px;
+  overflow: auto;
+  list-style: none;
+  border-top: 1px solid var(--uma-line);
+}
+.uma-picker--popover .uma-picker__list {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: var(--uma-z-popover);
+  margin-top: 6px;
+  padding: var(--uma-space-1);
+  background: var(--uma-surface);
+  border: 1px solid var(--uma-line);
+  border-radius: var(--uma-radius-lg);
+  box-shadow: var(--uma-shadow-float);
+}
+.uma-picker__option {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-3);
+  min-height: var(--uma-row-h);
+  padding: 0 var(--uma-space-2);
+  border-bottom: 1px solid var(--uma-line);
+  cursor: pointer;
+}
+.uma-picker--popover .uma-picker__option {
+  min-height: 36px;
+  border-bottom: 0;
+  border-radius: var(--uma-radius-sm);
+}
+.uma-picker__option[data-active='true'] {
+  background: var(--uma-surface-hover);
+}
+.uma-picker__option[aria-selected='true'] {
+  font-weight: var(--uma-weight-strong);
+}
+.uma-picker__option[aria-selected='true'] > .uma-icon {
+  color: var(--uma-accent);
+}
+.uma-picker__option-desc {
+  margin-left: auto;
+  color: var(--uma-text-muted);
+  font-size: var(--uma-text-xs);
+}
+.uma-picker__empty {
+  padding: var(--uma-space-4);
+  color: var(--uma-text-muted);
+  text-align: center;
+}

@@ -1,0 +1,52 @@
+/* ═══ Toast ══════════════════════════════════════════════ */
+.uma-toaster {
+  position: fixed;
+  right: var(--uma-space-4);
+  bottom: var(--uma-space-4);
+  z-index: var(--uma-z-toast);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--uma-space-2);
+  pointer-events: none;
+}
+.uma-toast {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-2);
+  max-width: min(400px, calc(100vw - 2 * var(--uma-space-4)));
+  min-height: 44px;
+  padding: 6px 6px 6px var(--uma-space-4);
+  border-radius: var(--uma-radius-md);
+  background: var(--uma-inverse);
+  color: var(--uma-on-inverse);
+  box-shadow: var(--uma-shadow-float);
+  font-size: var(--uma-text-sm);
+  pointer-events: auto;
+  animation: uma-rise var(--uma-duration) var(--uma-ease);
+}
+.uma-toast__msg {
+  flex: 1;
+}
+.uma-toast__icon {
+  color: var(--uma-accent);
+}
+.uma-toast .uma-btn--ghost {
+  color: inherit;
+  opacity: 0.75;
+}
+.uma-toast .uma-btn--ghost:hover {
+  background: color-mix(in srgb, var(--uma-on-inverse) 16%, transparent);
+  opacity: 1;
+}
+@media (max-width: 640px) {
+  .uma-toaster {
+    left: var(--uma-space-3);
+    right: var(--uma-space-3);
+    bottom: calc(var(--uma-bottom-nav-h) + var(--uma-space-3) + env(safe-area-inset-bottom));
+    align-items: stretch;
+  }
+  .uma-toast {
+    max-width: none;
+  }
+}

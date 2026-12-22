@@ -1,0 +1,86 @@
+/* ═══ 코스 레일(CourseRail) — 대표 요소 ══════════════════ */
+.uma-rail {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.uma-rail__line {
+  stroke: var(--uma-rail-color, var(--uma-rail-line));
+  stroke-width: var(--uma-rail-width, var(--uma-rail-line-width));
+}
+.uma-rail__line--inner {
+  stroke: var(--uma-line-strong);
+  stroke-width: 1;
+}
+.uma-rail__post {
+  stroke: var(--uma-rail-post);
+  stroke-width: 1;
+}
+.uma-rail__post--major {
+  stroke: var(--uma-rail-color, var(--uma-rail-line));
+}
+.uma-rail__tick-label {
+  fill: var(--uma-text-muted);
+}
+.uma-rail__seg {
+  fill: var(--uma-surface-hover);
+}
+.uma-rail__seg--corner {
+  fill: var(--uma-line);
+  /* 띠 경계가 바탕과 3:1 이상(UI/UX #12) */
+  stroke: var(--uma-line-strong);
+  stroke-width: 1;
+}
+.uma-rail__seg--uphill {
+  fill: var(--uma-warn-soft);
+}
+.uma-rail__seg--downhill {
+  fill: var(--uma-ok-soft);
+}
+.uma-rail__slope--uphill {
+  fill: var(--uma-warn);
+}
+.uma-rail__slope--downhill {
+  fill: var(--uma-ok);
+}
+.uma-rail__seg-label {
+  fill: var(--uma-text);
+  font-weight: var(--uma-weight-strong);
+}
+.uma-rail__range {
+  fill: var(--uma-accent-soft);
+  stroke: var(--uma-accent);
+  stroke-width: 1;
+}
+.uma-rail__range--danger {
+  fill: var(--uma-danger-soft);
+  stroke: var(--uma-danger);
+}
+.uma-rail__range-label {
+  fill: var(--uma-text);
+  font-weight: var(--uma-weight-strong);
+}
+.uma-rail__marker {
+  stroke: var(--uma-text);
+  stroke-width: 1.5;
+}
+.uma-rail__marker-head {
+  fill: var(--uma-text);
+}
+.uma-rail__marker--accent .uma-rail__marker {
+  stroke: var(--uma-accent);
+}
+.uma-rail__marker--accent .uma-rail__marker-head {
+  fill: var(--uma-accent);
+}
+.uma-rail__marker-label {
+  fill: var(--uma-text);
+  font-weight: var(--uma-weight-strong);
+}
+.uma-rail__current {
+  fill: var(--uma-accent);
+  stroke: var(--uma-surface);
+  stroke-width: 2;
+}
