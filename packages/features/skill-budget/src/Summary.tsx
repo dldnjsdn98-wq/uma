@@ -36,8 +36,8 @@ export function Summary() {
               {r.balance
                 .filter((b) => b.met)
                 .map((b) => (
-                  <Badge key={b.kind} tone="ok" icon="check" title={m.balance.detail(b)}>
-                    {m.balance.met[b.kind]}
+                  <Badge key={b.kind} tone="ok" icon="check">
+                    {m.balance.met(b)}
                   </Badge>
                 ))}
             </div>
