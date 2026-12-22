@@ -39,19 +39,20 @@ export const cardsNeedingEvents = (cards: readonly CaseCard[], wanted: ReadonlyS
 /** 대여는 한 칸이라 미보유가 두 장 이상인 경우는 덱에 넣을 수 없다 */
 export const canApply = (c: DeckCase) => c.slots.filter((s) => !s.owned).length <= 1;
 
-/** 경우를 덱에 적용할 값: 카드를 칸에 고정하고, 사용자가 고르는 이벤트 선택지를 함께 저장한다 */
+/** 경우를 덱에 적용할 값: 카드를 칸에 고정하고, 고를 이벤트 선택지와 스킬을 주는 자동 단계를 함께 저장한다 */
 export function applyCase(c: DeckCase): Pick<DeckState, 'locked' | 'eventChoices'> {
   const locked = [...EMPTY_SLOTS];
   let next = 0;
   for (const s of c.slots) locked[s.rental ? RENTAL_SLOT : next++] = s.cardId;
   const eventChoices = c.slots.flatMap((s) =>
     s.option.picks
-      .filter((p) => p.kind === 'choice')
+      .filter((p) => p.kind === 'choice' || p.skills.length > 0)
       .map((p): DeckEventChoice => ({
         cardId: s.cardId,
         eventId: p.eventId,
         choiceIndex: p.choiceIndex,
         skillIds: p.skills.map((x) => x.skillId),
+        ...(p.kind !== 'choice' && { auto: true }),
       })),
   );
   return { locked, eventChoices };

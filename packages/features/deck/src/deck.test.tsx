@@ -244,7 +244,10 @@ describe('이벤트 선택지(DECK-14)', () => {
     skillIds,
   });
   const locked = ['30001', '30002', null, null, null, null];
-  const eventChoices = [choice('30001', 's30001-a', ['1']), choice('30002', 's30002-b')];
+  const eventChoices = [
+    choice('30001', 's30001-a', ['1']),
+    { ...choice('30002', 's30002-b', ['4']), auto: true },
+  ];
 
   it('저장한 선택지를 deckSelection으로 공개한다', async () => {
     await deckState.set({ ...DEFAULT_DECK_STATE });
