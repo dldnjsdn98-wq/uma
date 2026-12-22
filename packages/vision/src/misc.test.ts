@@ -194,11 +194,40 @@ describe('OCR 어댑터', () => {
       // 다른 언어는 따로 센다
       await expect(ocr.recognize(img, { lang: 'eng' })).rejects.toThrow('404');
       expect(state.created).toBe(2);
-      // 네트워크가 돌아오면 앱을 다시 켜지 않아도 된다
+      // 한 번 실패한 뒤에는 1초면 다시 시도한다: 네트워크가 돌아오면 앱을 다시 켜지 않아도 된다
       state.online = true;
-      vi.advanceTimersByTime(5_000);
+      vi.advanceTimersByTime(1_000);
       expect((await ocr.recognize(img)).lines).toHaveLength(2);
       expect(state.created).toBe(3);
+    });
+
+    it('연달아 실패하면 쉬는 시간이 5초까지 늘고, 한 번 성공하면 처음으로 돌아간다', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const { state, ocr } = flaky();
+      const fails = () => expect(ocr.recognize(img)).rejects.toThrow('404');
+      await fails();
+      for (const [i, wait] of [1_000, 2_000, 4_000, 5_000, 5_000].entries()) {
+        vi.advanceTimersByTime(wait - 1);
+        await fails();
+        expect(state.created).toBe(i + 1);
+        vi.advanceTimersByTime(1);
+        await fails();
+        expect(state.created).toBe(i + 2);
+      }
+      state.online = true;
+      vi.advanceTimersByTime(5_000);
+      const ac = new AbortController();
+      await ocr.recognize(img);
+      // 인스턴스를 버리고(취소) 다시 만들다 실패하면 1초부터
+      const cancelled = ocr.recognize(img, { signal: ac.signal });
+      ac.abort();
+      await expect(cancelled).rejects.toBeInstanceOf(AbortError);
+      state.online = false;
+      await fails();
+      const before = state.created;
+      vi.advanceTimersByTime(1_000);
+      await fails();
+      expect(state.created).toBe(before + 1);
     });
 
     it('dispose하면 기다리지 않고 다시 만든다', async () => {
