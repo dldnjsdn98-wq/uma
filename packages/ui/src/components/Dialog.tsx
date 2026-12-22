@@ -1,9 +1,10 @@
 import type { ComponentChildren, RefObject } from 'preact';
 import { createPortal } from 'preact/compat';
-import { useId, useLayoutEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { IconButton } from './Button.tsx';
 
 import { focusables, openLayerCount, pushLayer } from './layers.ts';
+import { useUniqueId } from './uid.ts';
 
 /** 열린 층(대화상자·드로어·팝오버) 개수(테스트·디버그용) */
 export const openDialogCount = openLayerCount;
@@ -46,7 +47,7 @@ function DialogInner({
   initialFocus,
   titleExtra,
 }: DialogProps) {
-  const id = useId();
+  const id = useUniqueId();
   const panel = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;

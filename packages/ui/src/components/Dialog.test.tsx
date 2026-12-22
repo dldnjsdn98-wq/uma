@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
+import { Drawer } from './Drawer.tsx';
 import { Dialog, openDialogCount } from './Dialog.tsx';
 import { Picker } from './Picker.tsx';
 
@@ -143,5 +144,28 @@ describe('Dialog', () => {
     expect(screen.queryByRole('dialog')).not.toBeNull();
     esc();
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('드로어 옆에 뜬 확인 대화상자는 자기 제목으로 읽힌다(id가 겹치지 않음)', () => {
+    function Host() {
+      const [confirm, setConfirm] = useState(false);
+      return (
+        <div>
+          <Drawer open onClose={() => {}} title="상세">
+            <button onClick={() => setConfirm(true)}>삭제</button>
+          </Drawer>
+          <Dialog open={confirm} onClose={() => {}} title="삭제할까요?">
+            <button>확인</button>
+          </Dialog>
+        </div>
+      );
+    }
+    render(<Host />);
+    fireEvent.click(screen.getByText('삭제'));
+    // aria-labelledby가 실제로 가리키는 글자로 찾는다
+    expect(screen.getAllByRole('dialog', { name: '상세' })).toHaveLength(1);
+    expect(screen.getAllByRole('dialog', { name: '삭제할까요?' })).toHaveLength(1);
+    const ids = [...document.querySelectorAll('[id]')].map((e) => e.id);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });

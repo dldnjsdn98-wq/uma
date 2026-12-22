@@ -11,7 +11,7 @@ export interface LiveStatus {
   screen: string;
   counts: { cards: number; supports: number; factors: number };
   frames: number;
-  /** 개발 중 기능일 때만: 진단 한 줄 */
+  /** 인식 진단일 때만: 진단 한 줄 */
   diag: string | null;
 }
 

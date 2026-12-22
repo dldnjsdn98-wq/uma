@@ -161,6 +161,14 @@
 .import-live__pending {
   display: grid;
 }
+/* 버튼은 한 줄에 두고, 자리가 모자라면 날짜·개수 글자가 줄을 바꾼다 */
+.import-live__pending-row {
+  flex-wrap: nowrap;
+}
+.import-live__pending-row > span {
+  flex: 1;
+  min-width: 0;
+}
 .import-json {
   display: grid;
   gap: var(--uma-space-3);

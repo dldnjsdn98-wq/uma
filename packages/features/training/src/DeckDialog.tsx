@@ -7,6 +7,7 @@ import {
   resolveScenario,
   scenarioOptions,
   type DeckSlotRef,
+  type PlannedChoice,
   type TrainingDeck,
 } from '@uma/domain/training';
 import { includeUnreleased } from '@uma/feature-shell/selectors';
@@ -20,6 +21,7 @@ import { slotLabel } from './model.ts';
 import {
   applySource,
   planParentLinks,
+  sourceChoices,
   sourceOptions,
   type ParentLinks,
   type SourceOption,
@@ -130,15 +132,22 @@ export function DeckDialog({
   initial: TrainingDeck | null;
   onClose: () => void;
   /** links: 가계도에서 불러온 부모 칸의 인자 평가 개체 연결(가계도에서 사용자가 연결한 것만) */
-  onSave: (deck: TrainingDeck, links: ParentLinks) => void;
+  onSave: (
+    deck: TrainingDeck,
+    links: ParentLinks,
+    /** 덱에서 정한 이벤트 선택지(불러왔을 때만, 아니면 null = 그대로) */
+    choices: readonly PlannedChoice[] | null,
+  ) => void;
 }) {
   const [deck, setDeck] = useState<TrainingDeck>(clone(EMPTY_DECK));
   const [links, setLinks] = useState<ParentLinks>([null, null]);
+  const [choices, setChoices] = useState<readonly PlannedChoice[] | null>(null);
   const [slot, setSlot] = useState<DeckSlotRef | null>(null);
   useEffect(() => {
     if (open) {
       setDeck(clone(initial ?? EMPTY_DECK));
       setLinks([null, null]);
+      setChoices(null);
       setSlot(null);
     }
   }, [open]);
@@ -151,6 +160,7 @@ export function DeckDialog({
     if (!o) return;
     setDeck((d) => applySource(d, o.source, deckSelection.value, plannerTrainings.value));
     setLinks(planParentLinks(o.source, plannerTrainings.value));
+    setChoices((cur) => sourceChoices(o.source, deckSelection.value) ?? cur);
     setSlot(null);
   };
 
@@ -185,7 +195,7 @@ export function DeckDialog({
       title={initial ? m.deck.edit : m.deck.title}
       size="lg"
       footer={
-        <Button variant="primary" onClick={() => onSave(deck, links)}>
+        <Button variant="primary" onClick={() => onSave(deck, links, choices)}>
           {initial ? m.deck.apply : m.deck.save}
         </Button>
       }

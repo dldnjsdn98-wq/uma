@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect } from 'preact/hooks';
-import { Badge, Dialog, IconButton, Skeleton } from '@uma/ui';
+import { Badge, Dialog, EmptyState, IconButton, Skeleton } from '@uma/ui';
 import { titleOf } from './labels.ts';
 import { m } from './messages.ts';
 import type { ScreenEntry } from './store.ts';
@@ -18,7 +18,7 @@ export function Lightbox({
   onClose: () => void;
 }) {
   const entry = index === null ? null : (list[index] ?? null);
-  const src = useOriginal(entry?.value.mediaId ?? null);
+  const { url, failed } = useOriginal(entry?.value.mediaId ?? null);
   const go = useCallback(
     (d: number) => {
       if (index === null || list.length === 0) return;
@@ -51,7 +51,13 @@ export function Lightbox({
       }
     >
       <div class="screens-lightbox">
-        {src ? <img src={src} alt={titleOf(entry)} /> : <Skeleton height={320} />}
+        {url ? (
+          <img src={url} alt={titleOf(entry)} />
+        ) : failed ? (
+          <EmptyState icon="warning" title={m.lightbox.failed} />
+        ) : (
+          <Skeleton height={320} />
+        )}
       </div>
     </Dialog>
   );

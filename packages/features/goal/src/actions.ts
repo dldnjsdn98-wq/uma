@@ -5,7 +5,7 @@ import { IntentError } from '@uma/core';
 import { persisted } from '@uma/runtime';
 import { toast } from '@uma/ui';
 import type { IntentPayload } from '@uma/schema';
-import type { Goal, GoalPace, GoalTarget } from '@uma/schema/goal';
+import type { Goal, GoalTarget } from '@uma/schema/goal';
 import { loadBase, raceOf, trackName } from './data.ts';
 import { m } from './messages.ts';
 import {
@@ -19,6 +19,7 @@ import {
   removeGoal,
   setSkillRequired,
   updateGoal,
+  type NewGoal,
 } from './model.ts';
 import { goalStore, type GoalState } from './store.ts';
 
@@ -42,12 +43,8 @@ async function withEvictionNotice(run: () => Promise<void>): Promise<void> {
     toast.show(m.evicted(g.name, MAX_GOALS), { tone: 'warning' });
 }
 
-export const saveNewGoal = (input: {
-  name: string;
-  target: GoalTarget;
-  pace: GoalPace;
-  runnerCardId?: string | null;
-}) => withEvictionNotice(() => goalState.update((s) => addGoal(s, createGoal(input, now()))));
+export const saveNewGoal = (input: NewGoal) =>
+  withEvictionNotice(() => goalState.update((s) => addGoal(s, createGoal(input, now()))));
 export const editGoal = (id: string, patch: (g: Goal) => Goal) =>
   goalState.update((s) => updateGoal(s, id, patch, now()));
 

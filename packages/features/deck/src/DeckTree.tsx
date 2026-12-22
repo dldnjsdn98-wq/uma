@@ -5,7 +5,7 @@ import { ASSET_BASE } from '@uma/runtime';
 import { Badge, Button, Chip, ImageCard, PedigreeLines, type PedigreeNode } from '@uma/ui';
 import { skillName, supportLabel } from './labels.ts';
 import { m } from './messages.ts';
-import type { Design, DesignContext } from './model.ts';
+import { isUnsetInDeck, type Design, type DesignContext } from './model.ts';
 
 /** 칩에 보일 얻는 스킬 수(나머지는 "+n") */
 const CHIPS = 4;
@@ -66,7 +66,7 @@ export function DeckTree({
             subtitle={support ? m.types[support.type] : undefined}
             size={72}
             owned={row.owned || row.rental}
-            limitBreak={row.step}
+            limitBreak={isUnsetInDeck(ctx, row) ? null : row.step}
             selected={selected === row.cardId}
             onClick={() => onPick(row.cardId)}
             overlay={
@@ -100,11 +100,5 @@ export function DeckTree({
     parents: design.slots.map(slotNode),
   };
 
-  return (
-    <PedigreeLines
-      root={root}
-      draw={draw}
-      label={m.deckLabel(design.slots.filter(Boolean).length, design.coverage.ratio)}
-    />
-  );
+  return <PedigreeLines root={root} draw={draw} label={m.tree.title} />;
 }

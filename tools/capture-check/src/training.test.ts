@@ -29,6 +29,19 @@ describe.skipIf(!hasKoreanFont)('합성 육성 녹화(9:16)', () => {
     expect(rate(rows['스킬 화면 줄(이름)']!)).toBeGreaterThanOrEqual(0.8);
     expect(wrong['이벤트']).toBe(0);
     expect(wrong['HUD 턴']).toBe(0);
+    // 보이는 줄의 자리(TRN-12): 맨 아래까지 내려 멈춘 화면에서, 확실한 줄이 실제 줄 위에 있다
+    const shown = run.events.filter((e) => e.type === 'training-skill-rows').at(-1)!;
+    const rowH = 0.1;
+    const end = s.truth.skillRows.length * rowH + 0.03 - 0.79;
+    const sure = shown.rows.filter((r) => r.sure);
+    expect(shown.moving).toBe(false);
+    expect(sure.length).toBeGreaterThanOrEqual(5);
+    for (const r of sure) {
+      const i = s.truth.skillRows.findIndex((t) => t.name === r.name);
+      if (i < 0) continue; // 이름 오독은 위의 정확도가 본다
+      const centre = 0.1 + 0.01 + i * rowH + 0.0425 - end;
+      expect(Math.abs(r.rect[1] + r.rect[3] / 2 - centre)).toBeLessThan(0.02);
+    }
     // 진단 줄: 화면 종류마다 나오고, OCR 원문(한글)은 담지 않는다(숫자·id·길이만)
     for (const kind of ['hud', 'event', 'hint', 'skill', 'start'])
       expect(lines.some((l) => l.startsWith(`UmaCapture ${kind} `))).toBe(true);

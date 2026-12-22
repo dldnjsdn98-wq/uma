@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
 import { pageItems } from './Pagination.tsx';
+import { Popover } from './Popover.tsx';
 import { Picker } from './Picker.tsx';
 import { Segmented, Tabs } from './Tabs.tsx';
 import { HelpIcon } from './Tooltip.tsx';
+import { act } from 'preact/test-utils';
 
 afterEach(cleanup);
 
@@ -55,6 +57,50 @@ describe('Picker', () => {
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['스페셜 위크']);
   });
 
+  it('popover: 고른 뒤 포커스가 남은 채 다시 치면 목록이 다시 뜬다', () => {
+    const onChange = vi.fn();
+    render(
+      <Picker
+        label="카드"
+        mode="popover"
+        options={[
+          { value: 'a', label: '가속' },
+          { value: 'b', label: '회복' },
+        ]}
+        value={null}
+        onChange={onChange}
+      />,
+    );
+    const input = screen.getByRole('combobox');
+    fireEvent.focus(input);
+    fireEvent.input(input, { target: { value: '가속' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onChange).toHaveBeenLastCalledWith('a');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    // 포커스를 옮기지 않고 이어서 친다
+    fireEvent.input(input, { target: { value: '회복' } });
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['회복']);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onChange).toHaveBeenLastCalledWith('b');
+  });
+
+  it('한글 조합을 끝내는 Enter로는 고르지 않는다', () => {
+    const onChange = vi.fn();
+    render(
+      <Picker
+        label="카드"
+        options={[{ value: 'a', label: '가속' }]}
+        value={null}
+        onChange={onChange}
+      />,
+    );
+    const input = screen.getByRole('combobox');
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onChange).toHaveBeenCalledWith('a');
+  });
+
   it('결과가 없으면 안내', () => {
     render(<PickerHost />);
     fireEvent.input(screen.getByRole('combobox'), { target: { value: '없는이름' } });
@@ -102,6 +148,55 @@ describe('HelpIcon', () => {
     expect(tip.hidden).toBe(false);
     fireEvent.keyDown(btn, { key: 'Escape' });
     expect(tip.hidden).toBe(true);
+  });
+});
+
+describe('Shadow DOM 안(크롬 확장 패널)', () => {
+  // 문서에서 들은 이벤트의 target은 그림자 바깥 요소로 바뀌어 온다
+  const press = (el: Element) => {
+    el.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true }));
+    fireEvent.click(el);
+  };
+  function shadowHost() {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const box = document.createElement('div');
+    host.attachShadow({ mode: 'open' }).append(box);
+    return { host, box };
+  }
+
+  it('HelpIcon: 다시 누르면 닫히고, 바깥을 누르면 닫힌다', () => {
+    const { host, box } = shadowHost();
+    render(<HelpIcon>설명</HelpIcon>, { container: box });
+    const btn = box.querySelector('button')!;
+    const tip = box.querySelector<HTMLElement>('[role="tooltip"]')!;
+    press(btn);
+    expect(tip.hidden).toBe(false);
+    press(btn);
+    expect(tip.hidden).toBe(true);
+    press(btn);
+    expect(tip.hidden).toBe(false);
+    act(() => press(document.body));
+    expect(tip.hidden).toBe(true);
+    host.remove();
+  });
+
+  it('Popover: 안쪽을 눌러도 닫히지 않고, 여는 버튼을 다시 누르면 닫힌다', () => {
+    const { host, box } = shadowHost();
+    render(
+      <Popover trigger={<button>보기</button>} label="보기 설정">
+        <button>조밀</button>
+      </Popover>,
+      { container: box },
+    );
+    const trigger = box.querySelector('button')!;
+    const panel = () => box.querySelector('[role="dialog"]');
+    press(trigger);
+    act(() => press(panel()!.querySelector('button')!));
+    expect(panel()).not.toBeNull();
+    press(trigger);
+    expect(panel()).toBeNull();
+    host.remove();
   });
 });
 
