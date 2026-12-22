@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   DEFAULT_SETTINGS,
   matchesFriend,
@@ -25,6 +25,9 @@ export function useFriendFilter(env: PageEnv) {
   const [settings, setSettings] = useState<FilterSettings>(() => structuredClone(DEFAULT_SETTINGS));
   const [list, setList] = useState<ParsedList>(() => env.scan());
   const [limit, setLimit] = useState(PAGE);
+  const [loaded, setLoaded] = useState(false);
+  /** 저장된 조건을 불러오기 전에 바꾼 항목. 불러온 뒤에는 null */
+  const early = useRef<Partial<FilterSettings> | null>({});
 
   useEffect(() => env.watch(() => setList(env.scan())), [env]);
 
@@ -32,10 +35,16 @@ export function useFriendFilter(env: PageEnv) {
     let alive = true;
     env
       .loadSettings()
+      .catch(() => undefined)
       .then((raw) => {
-        if (alive && raw !== undefined) setSettings(sanitizeSettings(raw));
-      })
-      .catch(() => {});
+        if (!alive) return;
+        const changed = early.current ?? {};
+        early.current = null;
+        const next = { ...sanitizeSettings(raw), ...changed };
+        setSettings(next);
+        setLoaded(true);
+        if (Object.keys(changed).length > 0) env.saveSettings(next);
+      });
     return () => {
       alive = false;
     };
@@ -45,7 +54,9 @@ export function useFriendFilter(env: PageEnv) {
     const next = { ...settings, ...patch };
     setSettings(next);
     setLimit(PAGE);
-    env.saveSettings(next);
+    // 저장된 값을 아직 모르면 기본값으로 덮어쓰지 않게 모아 두고, 불러온 뒤 합쳐 저장한다
+    if (early.current) early.current = { ...early.current, ...patch };
+    else env.saveSettings(next);
   };
 
   const cutoff = recentCutoff(env.now?.() ?? new Date());
@@ -64,6 +75,8 @@ export function useFriendFilter(env: PageEnv) {
 
   return {
     settings,
+    /** 저장된 조건을 불러왔는지(없거나 실패해도 끝나면 true) */
+    loaded,
     update,
     cutoff,
     list,

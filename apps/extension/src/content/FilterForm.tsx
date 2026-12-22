@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'preact/hooks';
 import {
   Badge,
   Button,
@@ -82,15 +83,21 @@ function ColorRow(props: {
   );
 }
 
+const hasColor = ({ blue, red }: FilterSettings) =>
+  !!(blue.name || blue.minStars || red.name || red.minStars);
+
 /** 조건 입력. 값은 갖지 않고 바뀐 항목만 update로 넘긴다. */
 export function FilterForm({
   settings,
+  loaded,
   cutoff,
   failed,
   update,
   onSearch,
 }: {
   settings: FilterSettings;
+  /** 저장된 조건을 불러왔는지 */
+  loaded: boolean;
   /** 최근 2개월의 시작일(도움말 표시용) */
   cutoff: string;
   /** 읽지 못한 게시물 수 */
@@ -98,6 +105,12 @@ export function FilterForm({
   update: (patch: Partial<FilterSettings>) => void;
   onSearch: () => void;
 }) {
+  const [colorOpen, setColorOpen] = useState(false);
+  // 불러온 조건에 청·적인자가 있으면 한 번 펼친다. 그 뒤에는 조건을 지워도 저절로 닫지 않는다
+  useEffect(() => {
+    if (loaded && hasColor(settings)) setColorOpen(true);
+  }, [loaded]);
+
   return (
     <section class="ext-filters">
       <Field label={msg.scope} help={msg.scopeHelp}>
@@ -159,17 +172,7 @@ export function FilterForm({
         />
         <HelpIcon label={`${msg.recent} 도움말`}>{msg.recentHelp(cutoff)}</HelpIcon>
       </div>
-      <Collapsible
-        title={msg.colorSection}
-        defaultOpen={
-          !!(
-            settings.blue.name ||
-            settings.blue.minStars ||
-            settings.red.name ||
-            settings.red.minStars
-          )
-        }
-      >
+      <Collapsible title={msg.colorSection} open={colorOpen} onOpenChange={setColorOpen}>
         <div class="ext-color">
           <ColorRow
             label={msg.blue}
