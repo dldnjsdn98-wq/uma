@@ -66,3 +66,28 @@ test('목표가 있으면 코스와 각질을 한 번 자동으로 채우고, �
   await expect(page.getByTestId('stamina-verdict')).toBeVisible();
   await expect(page.getByLabel('경기장')).toHaveValue('10006');
 });
+
+for (const [name, viewport] of [
+  ['데스크톱', { width: 1440, height: 900 }],
+  ['폰', { width: 390, height: 844 }],
+] as const)
+  test(`자세히 조정을 고치는 동안 판정이 한 줄로 따라온다(${name})`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('./#/stamina');
+    await expect(page.getByTestId('stamina-verdict')).toBeVisible();
+    const bar = page.getByTestId('stamina-bar');
+    await expect(bar).toHaveCount(0); // 접혀 있으면 없다
+    await page.getByRole('button', { name: '자세히 조정' }).click();
+
+    // 맨 아래 설정까지 내려가도 판정 한 줄이 화면 위쪽에 남는다
+    await page.getByRole('switch', { name: '극한 모드' }).scrollIntoViewIfNeeded();
+    await page.mouse.wheel(0, 2000);
+    await expect(page.getByRole('switch', { name: '극한 모드' })).toBeInViewport();
+    await expect(bar).toBeInViewport({ ratio: 1 });
+    const before = await bar.textContent();
+    await page.getByRole('switch', { name: '극한 모드' }).click();
+    await expect(bar).not.toHaveText(before!);
+
+    // 위 판정과 같은 내용이라 화면 낭독기에는 한 번만 읽힌다
+    await expect(bar).toHaveAttribute('aria-hidden', 'true');
+  });
