@@ -21,12 +21,12 @@ export function ConnectPanel({
   const canCapture = !!usePlatform().capture;
   return (
     <EmptyState
-      icon="activity"
+      icon="screen"
       title={title}
       action={
         <div class="training-bar training-connect">
           {canCapture && (
-            <Button variant="primary" icon="activity" onClick={onConnect}>
+            <Button variant="primary" icon="screen" onClick={onConnect}>
               {m.connect}
             </Button>
           )}

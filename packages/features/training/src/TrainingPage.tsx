@@ -185,7 +185,7 @@ function HeaderActions({
           </Button>
         ) : (
           connectable && (
-            <Button variant="primary" icon="activity" onClick={onConnect}>
+            <Button variant="primary" icon="screen" onClick={onConnect}>
               {m.connect}
             </Button>
           )
