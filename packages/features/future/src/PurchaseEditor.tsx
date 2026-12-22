@@ -59,53 +59,15 @@ export function PurchaseEditor({ plan }: { plan: PersistedValue<FuturePlan> }) {
   };
   return (
     <div class="future-stack" data-testid="future-purchases">
-      <Table<PurchaseEntryValue>
-        caption={m.purchase.title}
-        rows={entries}
-        rowKey={(e) => e.id}
-        selectedKey={editing.value}
-        onRowClick={startEdit}
-        columns={[
-          {
-            key: 'pkg',
-            header: m.purchase.package,
-            cell: (e) => (
-              <span class="future-cell">
-                <strong>{pkgOf(e.packageId)?.name ?? e.packageId}</strong>
-                <small>{m.purchase.range(e.from, e.to)}</small>
-              </span>
-            ),
-          },
-          {
-            key: 'count',
-            header: m.purchase.count,
-            numeric: true,
-            cell: (e) =>
-              pkgOf(e.packageId)?.effect.kind === 'dailyJewels'
-                ? e.count === null
-                  ? m.purchase.repeat
-                  : m.purchase.times(e.count)
-                : '',
-          },
-          {
-            key: 'del',
-            header: '',
-            width: '3rem',
-            cell: (e) => (
-              <IconButton
-                icon="trash"
-                label={m.purchase.remove}
-                size="sm"
-                onClick={(ev: Event) => {
-                  ev.stopPropagation();
-                  if (editing.value === e.id) resetForm();
-                  save(entries.filter((x) => x.id !== e.id));
-                }}
-              />
-            ),
-          },
-        ]}
-        empty={<Badge>{m.purchase.none}</Badge>}
+      <PurchaseTable
+        entries={entries}
+        pkgOf={pkgOf}
+        selected={editing.value}
+        onEdit={startEdit}
+        onRemove={(id) => {
+          if (editing.value === id) resetForm();
+          save(entries.filter((x) => x.id !== id));
+        }}
       />
       <FieldGrid>
         <Field label={m.purchase.package}>
@@ -164,5 +126,69 @@ export function PurchaseEditor({ plan }: { plan: PersistedValue<FuturePlan> }) {
         )}
       </div>
     </div>
+  );
+}
+
+function PurchaseTable({
+  entries,
+  pkgOf,
+  selected,
+  onEdit,
+  onRemove,
+}: {
+  entries: PurchaseEntryValue[];
+  pkgOf: (id: string) => FuturePackage | undefined;
+  selected: string | null;
+  onEdit: (e: PurchaseEntryValue) => void;
+  onRemove: (id: string) => void;
+}) {
+  return (
+    <Table<PurchaseEntryValue>
+      caption={m.purchase.title}
+      rows={entries}
+      rowKey={(e) => e.id}
+      selectedKey={selected}
+      onRowClick={onEdit}
+      columns={[
+        {
+          key: 'pkg',
+          header: m.purchase.package,
+          cell: (e) => (
+            <span class="future-cell">
+              <strong>{pkgOf(e.packageId)?.name ?? e.packageId}</strong>
+              <small>{m.purchase.range(e.from, e.to)}</small>
+            </span>
+          ),
+        },
+        {
+          key: 'count',
+          header: m.purchase.count,
+          numeric: true,
+          cell: (e) =>
+            pkgOf(e.packageId)?.effect.kind === 'dailyJewels'
+              ? e.count === null
+                ? m.purchase.repeat
+                : m.purchase.times(e.count)
+              : '',
+        },
+        {
+          key: 'del',
+          header: '',
+          width: '3rem',
+          cell: (e) => (
+            <IconButton
+              icon="trash"
+              label={m.purchase.remove}
+              size="sm"
+              onClick={(ev: Event) => {
+                ev.stopPropagation();
+                onRemove(e.id);
+              }}
+            />
+          ),
+        },
+      ]}
+      empty={<Badge>{m.purchase.none}</Badge>}
+    />
   );
 }

@@ -1,0 +1,145 @@
+// @vitest-environment jsdom
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { createDataClient } from '@uma/data';
+import type * as DataNs from './data.ts';
+
+// jsdom에서는 `@uma/data/node`의 import.meta.url이 파일 주소가 아니라서 직접 읽는다(테스트는 저장소 루트에서 돈다)
+const client = createDataClient({
+  fetchJson: async (rel) =>
+    JSON.parse(await readFile(path.resolve('packages/data/generated', rel), 'utf8')),
+});
+const [guides, competitions, catalog, scenarios, gimmicks] = await Promise.all([
+  client.guides(),
+  client.load('competitions'),
+  client.catalog(),
+  client.load('scenarios'),
+  client.load('scenarioGimmicks'),
+]);
+const loadGuidesData = vi.fn();
+const loadScenarioData = vi.fn();
+const setGoalFrom = vi.fn();
+const designDeckFrom = vi.fn();
+vi.mock('./data.ts', async (orig) => ({
+  ...(await orig<typeof DataNs>()),
+  loadGuidesData,
+  loadScenarioData,
+}));
+vi.mock('./actions.ts', () => ({
+  canSetGoal: () => true,
+  canDesignDeck: () => true,
+  setGoalFrom,
+  designDeckFrom,
+}));
+vi.mock('./gimmick-actions.ts', async () => {
+  const { signal } = await import('@preact/signals');
+  return { gimmickEdits: signal({ value: { edits: {}, added: [] } }) };
+});
+vi.mock('@uma/feature-collection/selectors', () => ({
+  ownership: { hasCard: () => false, hasSupport: () => false, supportLB: () => null },
+}));
+vi.mock('@uma/feature-goal/selectors', async () => {
+  const { signal } = await import('@preact/signals');
+  return { activeGoalProfile: signal(null) };
+});
+vi.mock('@uma/feature-shell/selectors', async () => {
+  const { signal } = await import('@preact/signals');
+  return { includeUnreleased: signal(true), krDates: (d: unknown) => d };
+});
+
+const { default: GuidesPage } = await import('./GuidesPage.tsx');
+const show = (subpath: string, query = '') =>
+  render(<GuidesPage subpath={subpath} query={new URLSearchParams(query)} />);
+
+/** 첫 렌더 뒤의 effect(주소의 open 반영)까지 끝나기를 기다린다. 그 전에 누르면 effect가 되돌린다 */
+const settled = () => new Promise((r) => setTimeout(r, 100));
+
+describe('공략 화면(GDE-01·02)', () => {
+  beforeEach(() => {
+    loadGuidesData.mockResolvedValue({ guides, competitions: competitions.items, catalog });
+    loadScenarioData.mockResolvedValue({ scenarios: scenarios.items, gimmicks: gimmicks.items });
+    setGoalFrom.mockResolvedValue(true);
+    designDeckFrom.mockResolvedValue(true);
+  });
+  afterEach(cleanup);
+
+  it('주자 공략은 카드, 공통 공략은 표로 보이고 검색·각질로 거른다', async () => {
+    show('cm39');
+    const list = await screen.findByTestId('guide-list');
+    expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+    expect(within(list).getAllByText('미보유')).toHaveLength(3);
+    expect(screen.getByText('도주 공통')).toBeTruthy();
+    expect(screen.getByLabelText('참고 자료').querySelectorAll('a').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('radio', { name: '추입' }));
+    expect(screen.queryByText('도주 공통')).toBeNull();
+    expect(screen.getByText('추입 공통')).toBeTruthy();
+    fireEvent.input(screen.getByLabelText('주자, 스킬 검색'), { target: { value: '없는말' } });
+    await waitFor(() => expect(screen.getByText('일치하는 공략이 없어요')).toBeTruthy());
+  });
+
+  it('주소의 open으로 상세를 열고, 닫고, 같은 카드를 다시 누르면 닫힌다', async () => {
+    show('cm39', 'open=cm39/campaign:113301');
+    const detail = await screen.findByTestId('guide-detail');
+    expect(within(detail).getAllByTestId('guide-preset').length).toBeGreaterThan(0);
+    await settled();
+    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+    await waitFor(() => expect(screen.queryByTestId('guide-detail')).toBeNull());
+    const card = within(screen.getByTestId('guide-list')).getAllByRole('button')[0]!;
+    fireEvent.click(card);
+    expect(await screen.findByTestId('guide-detail')).toBeTruthy();
+    fireEvent.click(card);
+    await waitFor(() => expect(screen.queryByTestId('guide-detail')).toBeNull());
+  });
+
+  it('고른 편성으로 덱 설계를 보내고, 다른 공략을 열면 첫 편성으로 돌아간다', async () => {
+    const id = 'cm39/campaign:113301';
+    show('cm39', `open=${id}`);
+    const presets = await screen.findAllByTestId('guide-preset');
+    await settled();
+    fireEvent.click(within(presets[1]!).getAllByRole('button')[0]!);
+    fireEvent.click(screen.getByRole('button', { name: '덱 설계' }));
+    await waitFor(() => expect(designDeckFrom).toHaveBeenCalledOnce());
+    const [item, preset, name, fallback] = designDeckFrom.mock.calls[0]!;
+    expect(item.id).toBe(id);
+    expect(preset).toBe(item.presets[1]);
+    expect(name.endsWith(catalog.card('113301')!.display.name)).toBe(true);
+    expect(fallback).toBeNull();
+    const other = catalog.card('100202')!.display.name;
+    fireEvent.click(within(screen.getByTestId('guide-list')).getAllByRole('button')[0]!);
+    await screen.findByRole('dialog', { name: new RegExp(`^${other}`) });
+    fireEvent.click(screen.getByRole('button', { name: '덱 설계' }));
+    await waitFor(() => expect(designDeckFrom).toHaveBeenCalledTimes(2));
+    const [nextItem, nextPreset] = designDeckFrom.mock.calls[1]!;
+    expect(nextItem.id).toBe('cm39/campaign:100202');
+    expect(nextPreset).toBe(nextItem.presets[0]);
+    await waitFor(() => {
+      const goal = screen.getByRole('button', { name: '목표로 설정' }) as HTMLButtonElement;
+      expect(goal.disabled).toBe(false);
+    });
+    fireEvent.click(screen.getByRole('button', { name: '목표로 설정' }));
+    await waitFor(() => expect(setGoalFrom).toHaveBeenCalledOnce());
+    expect(setGoalFrom.mock.calls[0]![0].id).toBe('cm39/campaign:100202');
+  });
+
+  it('주자가 없는 공략은 목표 주자가 없으면 덱 설계를 막는다', async () => {
+    show('cm39', 'open=cm39/campaign:group-closer');
+    await screen.findByTestId('guide-detail');
+    const button = screen.getAllByRole('button', { name: '덱 설계' })[0] as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+  });
+
+  it.each([
+    ['cm39', loadGuidesData, 'guide-list'],
+    ['scenario/mujinto', loadScenarioData, 'gimmick-list'],
+  ])('%s: 읽지 못하면 알리고 다시 시도하면 보인다', async (path, load, testId) => {
+    load.mockRejectedValueOnce(new Error('끊김'));
+    show(path);
+    expect(await screen.findByText('공략을 불러오지 못했어요')).toBeTruthy();
+    expect(screen.getByRole('tablist')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+    expect(await screen.findByTestId(testId)).toBeTruthy();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+});

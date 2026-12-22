@@ -38,12 +38,6 @@ export function loadData(): Promise<BudgetData> {
   return loading;
 }
 
-/** 테스트용: 데이터를 직접 넣는다 */
-export function setBudgetData(d: BudgetData | null) {
-  budgetData.value = d;
-  loading = d ? Promise.resolve(d) : null;
-}
-
 /** 공략 본문(우선순위용). 실패하거나 아직이면 null — 그때는 가치만으로 계산한다 */
 export const budgetGuides = signal<readonly GuideFile[] | null>(null);
 let guidesRequested = false;

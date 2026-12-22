@@ -1,0 +1,20 @@
+.uma-skeleton {
+  display: block;
+  border-radius: var(--uma-radius-sm);
+  background: linear-gradient(
+    90deg,
+    var(--uma-surface-hover) 0%,
+    var(--uma-line) 50%,
+    var(--uma-surface-hover) 100%
+  );
+  background-size: 200% 100%;
+  animation: uma-shimmer 1.4s linear infinite;
+}
+@keyframes uma-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}

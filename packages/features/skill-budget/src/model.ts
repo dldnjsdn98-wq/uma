@@ -17,7 +17,7 @@ export interface SkillInfo {
 export type SkillLookup = (id: string) => SkillInfo | undefined;
 
 /** 금색(레어) 스킬·계승기는 기본 필수 구매 */
-export const defaultRequired = (s: Pick<SkillInfo, 'rarity' | 'inherited'> | undefined): boolean =>
+const defaultRequired = (s: Pick<SkillInfo, 'rarity' | 'inherited'> | undefined): boolean =>
   !!s && (s.rarity === 2 || s.inherited);
 
 const clampPt = (n: number) => Math.min(MAX_POINTS, Math.max(0, Math.round(n)));
@@ -38,6 +38,26 @@ function newRow(o: Partial<StoredRow> & Pick<StoredRow, 'skillId' | 'name' | 'so
   };
 }
 
+/** 근거 원문 보관 길이(저장 형식의 raw 최대 길이) */
+const RAW_MAX = 400;
+
+/** 확인 전 행에 새로 읽은 값을 합친다: 빈 값은 채우고, 서로 다르면 비운다(충돌) */
+function mergeRow(prev: StoredRow, r: PurchaseRead): { row: StoredRow; conflict: boolean } {
+  const hintClash = r.hintLv != null && prev.hintLv != null && r.hintLv !== prev.hintLv;
+  const costClash =
+    r.screenCost != null && prev.screenCost != null && r.screenCost !== prev.screenCost;
+  return {
+    row: {
+      ...prev,
+      hintLv: hintClash ? null : (prev.hintLv ?? r.hintLv),
+      screenCost: costClash ? null : (prev.screenCost ?? r.screenCost),
+      cost: costClash ? null : (prev.cost ?? r.screenCost),
+      raw: `${prev.raw}\n${r.raw}`.slice(0, RAW_MAX),
+    },
+    conflict: hintClash || costClash,
+  };
+}
+
 /** 사진·텍스트에서 읽은 후보를 더한다. 같은 스킬이 확인 전이면 값이 다를 때 충돌로 비운다 */
 export function mergeReads(
   state: BudgetState,
@@ -49,22 +69,13 @@ export function mergeReads(
   let added = 0;
   let conflicts = 0;
   for (const r of reads) {
-    const raw = r.raw.slice(0, 400);
     const at = r.skillId ? rows.findIndex((x) => x.skillId === r.skillId) : -1;
     if (at >= 0) {
       const prev = rows[at]!;
       if (prev.reviewed || prev.owned) continue;
-      const hintClash = r.hintLv != null && prev.hintLv != null && r.hintLv !== prev.hintLv;
-      const costClash =
-        r.screenCost != null && prev.screenCost != null && r.screenCost !== prev.screenCost;
-      if (hintClash || costClash) conflicts++;
-      rows[at] = {
-        ...prev,
-        hintLv: hintClash ? null : (prev.hintLv ?? r.hintLv),
-        screenCost: costClash ? null : (prev.screenCost ?? r.screenCost),
-        cost: costClash ? null : (prev.cost ?? r.screenCost),
-        raw: `${prev.raw}\n${raw}`.slice(0, 400),
-      };
+      const merged = mergeRow(prev, r);
+      if (merged.conflict) conflicts++;
+      rows[at] = merged.row;
       continue;
     }
     const skill = r.skillId ? lookup(r.skillId) : undefined;
@@ -79,7 +90,7 @@ export function mergeReads(
         cost: r.screenCost,
         required: defaultRequired(skill),
         source,
-        raw,
+        raw: r.raw.slice(0, RAW_MAX),
       }),
     );
     added++;
@@ -203,7 +214,7 @@ export function applyImport(
 
 // ─── 백업(SPB-08) ─────────────────────────────────────
 
-export const BACKUP_KIND = 'skill-budget-v1';
+const BACKUP_KIND = 'skill-budget-v1';
 export const backupFileName = () => '인자공방-스킬구입장.json';
 
 export function toBackupJson(state: BudgetState): string {

@@ -1,0 +1,5 @@
+.uma-section-title {
+  margin-bottom: var(--uma-space-3);
+  font-size: var(--uma-text-md);
+  font-weight: var(--uma-weight-strong);
+}

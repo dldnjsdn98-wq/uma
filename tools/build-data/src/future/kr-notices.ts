@@ -22,7 +22,7 @@ const Confirm = z
   })
   .strict();
 
-export const KrNotice = z
+const KrNotice = z
   .object({
     /** 출처 이름(매체·공지 제목) */
     name: z.string(),
@@ -45,7 +45,7 @@ export const KrNotice = z
     events: z.array(FutureEvent.omit({ sources: true })).default([]),
   })
   .strict();
-export type KrNotice = z.infer<typeof KrNotice>;
+type KrNotice = z.infer<typeof KrNotice>;
 
 export const KrNoticesFile = z
   .object({ schemaVersion: z.literal(1), notices: z.array(KrNotice) })

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { APTITUDE_KEYS, type AptitudeKey } from '@uma/domain/grades';
-import { cardAliases } from '@uma/feature-collection/selectors';
+import { APTITUDE_KEYS, type AptitudeKey, type RedFactor } from '@uma/domain/grades';
 import { asFailure, normalizeRental, type RentalRecord } from '@uma/domain/lineage';
 import {
   Button,
@@ -14,6 +13,7 @@ import {
   type PickerOption,
 } from '@uma/ui';
 import { store } from './actions.ts';
+import { cardOption } from './card-options.tsx';
 import type { PlannerCtx } from './context.ts';
 import { apt, m } from './messages.ts';
 import type { SavedRental } from './store.ts';
@@ -25,6 +25,33 @@ const empty = (): RentalRecord => ({
   factors: Array.from({ length: 7 }, () => ({ type: 'middle' as AptitudeKey, stars: 3 })),
   skills: [[], [], [], [], [], [], []],
 });
+
+/** 개체 한 줄에서 고친 값. skills는 쉼표로 나눈 입력 그대로 */
+interface RowPatch {
+  card?: string;
+  type?: AptitudeKey;
+  stars?: number;
+  skills?: string;
+}
+
+const parseSkills = (text: string) =>
+  text
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .slice(0, 20);
+
+function patchRow(r: RentalRecord, k: number, patch: RowPatch): RentalRecord {
+  const { card, type, stars, skills } = patch;
+  return {
+    ...r,
+    cards: r.cards.map((c, j) => (j === k && card !== undefined ? card : c)),
+    factors: r.factors.map((f, j) =>
+      j === k ? { type: type ?? f.type, stars: stars ?? f.stars } : f,
+    ),
+    skills: r.skills.map((s, j) => (j === k && skills !== undefined ? parseSkills(skills) : s)),
+  };
+}
 
 /** 대여 이력 등록(PLN-03): 대여 본체 + 부모 2 + 조부모 4, 사용 위치, 7개체 확인 */
 export function RentalDialog({
@@ -44,35 +71,7 @@ export function RentalDialog({
     setRec(cur ? structuredClone(cur.record) : empty());
     setName(cur?.name ?? '');
   }, [id, open]);
-  const options = useMemo<PickerOption[]>(
-    () =>
-      ctx.cards.map((c) => ({
-        value: c.id,
-        label: c.display.label,
-        keywords: [c.nameJa, c.id, ...cardAliases(c.id)],
-      })),
-    [ctx.cards],
-  );
-  const setRow = (
-    k: number,
-    patch: Partial<{ card: string; type: AptitudeKey; stars: number; skills: string }>,
-  ) =>
-    setRec((r) => ({
-      ...r,
-      cards: r.cards.map((c, j) => (j === k && patch.card !== undefined ? patch.card : c)),
-      factors: r.factors.map((f, j) =>
-        j === k ? { type: patch.type ?? f.type, stars: patch.stars ?? f.stars } : f,
-      ),
-      skills: r.skills.map((s, j) =>
-        j === k && patch.skills !== undefined
-          ? patch.skills
-              .split(',')
-              .map((x) => x.trim())
-              .filter(Boolean)
-              .slice(0, 20)
-          : s,
-      ),
-    }));
+  const options = useMemo<PickerOption[]>(() => ctx.cards.map(cardOption), [ctx.cards]);
   const save = () => {
     try {
       normalizeRental(rec, ctx.card);
@@ -156,41 +155,66 @@ export function RentalDialog({
         </div>
         <div class="pln-rental">
           {m.rental.rows.map((label, k) => (
-            <>
-              <span key={`l${k}`}>{label}</span>
-              <Picker
-                key={`p${k}`}
-                options={options}
-                value={rec.cards[k] || null}
-                onChange={(v) => setRow(k, { card: v })}
-                label={label}
-                mode="popover"
-              />
-              <Select
-                key={`t${k}`}
-                label={m.node.factor}
-                value={rec.factors[k]!.type}
-                onChange={(v) => setRow(k, { type: v as AptitudeKey })}
-                options={APTITUDE_KEYS.map((t) => ({ value: t, label: apt(t) }))}
-              />
-              <Select
-                key={`s${k}`}
-                label={m.node.stars}
-                value={String(rec.factors[k]!.stars)}
-                onChange={(v) => setRow(k, { stars: Number(v) })}
-                options={['1', '2', '3'].map((v) => ({ value: v, label: `${v}★` }))}
-              />
-              <Input
-                key={`k${k}`}
-                aria-label={m.rental.skills}
-                placeholder={m.rental.skills}
-                value={rec.skills[k]!.join(', ')}
-                onChange={(v) => setRow(k, { skills: v })}
-              />
-            </>
+            <RentalRow
+              key={k}
+              label={label}
+              options={options}
+              card={rec.cards[k]!}
+              factor={rec.factors[k]!}
+              skills={rec.skills[k]!}
+              onChange={(patch) => setRec((r) => patchRow(r, k, patch))}
+            />
           ))}
         </div>
       </div>
     </Dialog>
+  );
+}
+
+/** 대여 본체·조상 한 명: 의상, 적인자, 확인한 스킬 */
+function RentalRow({
+  label,
+  options,
+  card,
+  factor,
+  skills,
+  onChange,
+}: {
+  label: string;
+  options: PickerOption[];
+  card: string;
+  factor: RedFactor;
+  skills: readonly string[];
+  onChange: (patch: RowPatch) => void;
+}) {
+  return (
+    <>
+      <span>{label}</span>
+      <Picker
+        options={options}
+        value={card || null}
+        onChange={(v) => onChange({ card: v })}
+        label={label}
+        mode="popover"
+      />
+      <Select
+        label={m.node.factor}
+        value={factor.type}
+        onChange={(v) => onChange({ type: v as AptitudeKey })}
+        options={APTITUDE_KEYS.map((t) => ({ value: t, label: apt(t) }))}
+      />
+      <Select
+        label={m.node.stars}
+        value={String(factor.stars)}
+        onChange={(v) => onChange({ stars: Number(v) })}
+        options={['1', '2', '3'].map((v) => ({ value: v, label: `${v}★` }))}
+      />
+      <Input
+        aria-label={m.rental.skills}
+        placeholder={m.rental.skills}
+        value={skills.join(', ')}
+        onChange={(v) => onChange({ skills: v })}
+      />
+    </>
   );
 }

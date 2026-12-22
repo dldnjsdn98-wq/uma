@@ -86,6 +86,24 @@ export function normalizeRect(
   return [c(r.x / frameW), c(r.y / frameH), c(r.width / frameW), c(r.height / frameH)];
 }
 
+/** 프레임이 알려 준 게임 영역 요약. received는 이 프레임까지 받은 수 */
+function gameAreaOf(f: AndroidEncodedFrame, received: number): AndroidGameArea {
+  const { x, y, width, height } = f.area ?? { x: 0, y: 0, width: f.width, height: f.height };
+  return {
+    x,
+    y,
+    width,
+    height,
+    fullWidth: f.fullWidth ?? f.width,
+    fullHeight: f.fullHeight ?? f.height,
+    ...(f.areaNote ? { note: f.areaNote } : {}),
+    ...(f.held ? { held: f.held } : {}),
+    seq: f.seq,
+    received,
+    ...(f.occlusions?.length ? { occluded: f.occlusions.length } : {}),
+  };
+}
+
 export type AndroidEndReason = 'stopped' | 'ended' | 'error';
 
 /** 네이티브 캡처 다리(최소 모양) */
@@ -144,21 +162,10 @@ export function androidFrameSource(
         if (done) break;
         if (!f || f.seq <= afterSeq) continue;
         afterSeq = f.seq;
-        lastArea = {
-          x: f.area?.x ?? 0,
-          y: f.area?.y ?? 0,
-          width: f.area?.width ?? f.width,
-          height: f.area?.height ?? f.height,
-          fullWidth: f.fullWidth ?? f.width,
-          fullHeight: f.fullHeight ?? f.height,
-          ...(f.areaNote ? { note: f.areaNote } : {}),
-          ...(f.held ? { held: f.held } : {}),
-          seq: f.seq,
-          received: index + 1,
-          ...(f.occlusions?.length ? { occluded: f.occlusions.length } : {}),
-        };
-        lastCandidates = (f.candidates ?? []).map((c) => normalizeRect(c, f.width, f.height));
-        lastOcclusions = (f.occlusions ?? []).map((c) => normalizeRect(c, f.width, f.height));
+        const { width, height } = f;
+        lastArea = gameAreaOf(f, index + 1);
+        lastCandidates = (f.candidates ?? []).map((c) => normalizeRect(c, width, height));
+        lastOcclusions = (f.occlusions ?? []).map((c) => normalizeRect(c, width, height));
         const bytes = typeof f.data === 'string' ? base64ToBytes(f.data) : f.data;
         let pixels: FrameBitmap | RgbaPixels;
         try {

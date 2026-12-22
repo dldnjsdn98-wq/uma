@@ -342,7 +342,7 @@ describe('T18 후속(PLN-06·07)', () => {
     expect(history.size()).toBe(1);
   });
   it('노드 카드 시작 보정·준비 안내 요약', async () => {
-    const { correctionSummary, adviceSummary } = await import('./Tree.tsx');
+    const { correctionSummary, adviceSummary } = await import('./TreeNode.tsx');
     const metric = (target: number | undefined, needed: number | null, applied: number) => ({
       native: 1,
       start: 1,

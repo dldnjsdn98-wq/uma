@@ -23,7 +23,7 @@ export interface Searchable {
   nameEn?: string | null;
 }
 
-export function searchTargets(item: Searchable): string[] {
+function searchTargets(item: Searchable): string[] {
   const t = [item.display.name, item.display.title, item.nameJa, item.titleJa, item.id];
   if (item.nameEn) t.push(item.nameEn);
   const alias = CARD_ALIASES[item.id];

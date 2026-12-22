@@ -1,0 +1,82 @@
+/*
+ * 레일선 목록 행(docs/05 5.3: 카드 대신 레일선으로 나눈 행). 표가 아닌 목록에 쓴다.
+ *   ul.uma-rows > li.uma-row                      보기 전용 행
+ *   ul.uma-rows > li > (a|button).uma-row.uma-row--action   행 전체를 누르는 행(LinkRow가 이것)
+ * 안쪽: .uma-row__main(본문, 남는 폭) .uma-row__desc(보조 글, 폰에서 줄바꿈) .uma-row__meta(오른쪽) .uma-row__go(›)
+ */
+.uma-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--uma-line);
+}
+.uma-rows > li {
+  margin: 0;
+}
+.uma-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-1) var(--uma-space-3);
+  min-height: var(--uma-row-h);
+  padding: var(--uma-row-pad) var(--uma-space-1);
+  border-bottom: 1px solid var(--uma-line);
+  color: var(--uma-text);
+  font-size: var(--uma-text-sm);
+}
+.uma-row--action {
+  width: 100%;
+  min-height: max(var(--uma-row-h), var(--uma-touch-min));
+  border-top: 0;
+  border-right: 0;
+  border-left: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.uma-row--action:hover {
+  background: var(--uma-surface-hover);
+}
+.uma-row--action:focus-visible {
+  outline-offset: -2px;
+}
+.uma-row > .uma-icon {
+  flex: none;
+  color: var(--uma-text-muted);
+}
+.uma-row__main {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.uma-row__desc {
+  color: var(--uma-text-muted);
+  font-size: var(--uma-text-xs);
+}
+/* 본문 안에 둔 보조 글(제목 아래 줄): 블록으로 내리고 줄바꿈한다 */
+.uma-row__main .uma-row__desc {
+  display: block;
+  white-space: normal;
+}
+.uma-row__meta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--uma-space-2);
+  color: var(--uma-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.uma-row > .uma-row__go {
+  color: var(--uma-text-subtle);
+}
+@media (max-width: 640px) {
+  /* 폰: 보조 글은 다음 줄 전체 폭으로 */
+  .uma-row__desc {
+    flex-basis: 100%;
+    order: 10;
+  }
+}

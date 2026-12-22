@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
-import type { DeckSlotView } from './model.ts';
+import type { DeckSlotView } from './deck-view.ts';
 
 const setAcquired = vi.fn();
 const linkParent = vi.fn();
-vi.mock('./state.ts', async () => {
+vi.mock('./overlay-state.ts', async () => {
   const { signal } = await import('@preact/signals');
   const row = (skillId: string, name: string, extra: object = {}) => ({
     skillId,
@@ -31,8 +31,9 @@ vi.mock('./state.ts', async () => {
     },
     { ref: { kind: 'parent', index: 0 }, id: '100201', rows: null, linked: null },
   ];
-  return { deckSlots: signal(slots), setAcquired, linkParent };
+  return { deckSlots: signal(slots) };
 });
+vi.mock('./state.ts', () => ({ setAcquired, linkParent }));
 vi.mock('@uma/feature-factors/selectors', async () => {
   const { signal } = await import('@preact/signals');
   const list = [

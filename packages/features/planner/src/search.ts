@@ -44,8 +44,6 @@ export const selectedAlt = signal(0);
 let controller: AbortController | null = null;
 let signature = '';
 
-export const isRunning = () => !!search.value?.running;
-
 function update(patch: Partial<SearchView>) {
   if (search.value) search.value = { ...search.value, ...patch };
 }
@@ -225,7 +223,7 @@ export function workerInput(
 }
 
 /** 카드 id 목록 요약(FNV-1a 32비트). 고를 수 있는 카드 구성이 바뀌면 Worker 데이터를 다시 보낸다 */
-export function idsDigest(cards: readonly { id: string }[]): string {
+function idsDigest(cards: readonly { id: string }[]): string {
   let h = 0x811c9dc5;
   for (const c of cards) {
     for (let i = 0; i < c.id.length; i++) h = Math.imul(h ^ c.id.charCodeAt(i), 0x01000193);

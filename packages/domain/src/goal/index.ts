@@ -6,11 +6,11 @@ import { normalizeText } from '@uma/core';
 import type { Competition, Course, MarginsFile, SkillDetail } from '@uma/schema/data';
 import type {
   BalanceRule,
+  CourseAnalysis,
   Goal,
   GoalAdjustments,
   GoalProfile,
-  GoalTarget,
-  GradeReason,
+  RecoveryEstimate,
   SkillGrade,
   SkillValuation,
 } from '@uma/schema/goal';
@@ -25,13 +25,7 @@ import {
   type Term,
 } from '../conditions/index.ts';
 import { isOriginalUniqueOrEvolution } from '../event-rules/index.ts';
-import {
-  customRace,
-  distanceType,
-  raceContext,
-  type Pace,
-  type RaceContext,
-} from '../race/index.ts';
+import { distanceType, type Pace, type RaceContext } from '../race/index.ts';
 import { defaultBalanceRules } from './balance.ts';
 import {
   analyzeCourse,
@@ -41,6 +35,8 @@ import {
   staminaCutGapPct,
   statProfile,
 } from './course.ts';
+import { gradeSkill, reasonsFor, type ObtainLimit } from './grade.ts';
+import { resolveTarget } from './target.ts';
 import {
   analyzeEffects,
   chainValuators,
@@ -51,8 +47,10 @@ import {
   type SkillValuator,
   type ValuableSkill,
 } from './valuators.ts';
-import { skillZones, spanLength, ZONE_KEYS } from './zones.ts';
+import { skillZones, spanLength } from './zones.ts';
 
+export { CORE_TOP, GRADE_THRESHOLDS } from './grade.ts';
+export { resolveTarget, targetCourseKey, type ResolvedRace } from './target.ts';
 export * from './balance.ts';
 export * from './course.ts';
 export * from './valuators.ts';
@@ -69,7 +67,7 @@ export type GoalSkill = JudgeableSkill &
   };
 
 /** 얻을 수 없는 이유: 본체 고유·진화 / 시나리오 전용(비용 없음·인자 불가) / 없음 */
-export function unobtainableReason(s: GoalSkill): 'unique' | 'scenario' | null {
+export function unobtainableReason(s: GoalSkill): ObtainLimit {
   if (isOriginalUniqueOrEvolution(s)) return 'unique';
   if (!s.inherited && s.cost === null && s.factorEligible === false) return 'scenario';
   return null;
@@ -133,120 +131,7 @@ export function guideReferenceStats(
 export const toPace = (p: Goal['pace']): Pace =>
   p === 'escape' ? 'escape' : (Number(p) as 1 | 2 | 3 | 4);
 
-/** 등급 경계(마신 환산 score) */
-export const GRADE_THRESHOLDS = { core: 0.5, nice: 0.15 } as const;
-/** 적합한 스킬 중 상위 몇 개까지 '핵심'으로 볼지(경계 미만이면 제외) */
-export const CORE_TOP = 15;
-
 export const EMPTY_ADJUSTMENTS: GoalAdjustments = { required: [], excluded: [], weights: {} };
-
-export interface ResolvedRace {
-  context: RaceContext;
-  profile: GoalProfile['race'];
-  competition: Competition | null;
-  /** 코스 데이터를 찾을 열쇠 */
-  courseKey: string | null;
-}
-
-/** 목표 대상 → 레이스 값. 대회를 못 찾으면 null */
-export function resolveTarget(
-  target: GoalTarget,
-  competitions: readonly Competition[],
-  course: Course | null,
-  trackName: string | null = null,
-  raceName: string | null = null,
-): ResolvedRace | null {
-  if (target.kind === 'competition') {
-    const c = competitions.find((x) => x.id === target.competitionId);
-    if (!c) return null;
-    return {
-      context: raceContext(c),
-      competition: c,
-      courseKey: c.courseKey,
-      profile: {
-        name: c.name,
-        competitionId: c.id,
-        status: c.status,
-        startKr: c.dates.krDate ?? c.dates.krEstimated ?? null,
-        endKr: c.endKr,
-        ground: c.ground,
-        distance: c.distance,
-        trackId: c.trackId,
-        turn: c.turn || null,
-        season: c.season || null,
-        weather: c.weather || null,
-        condition: c.condition || null,
-        banned: c.banned,
-        banPolicy: c.banPolicy,
-      },
-    };
-  }
-  if (target.kind === 'race') {
-    if (!course) return null;
-    const fields = {
-      ground: course.terrain,
-      distance: course.length,
-      trackId: course.trackId,
-      turn: course.turn,
-      season: target.season,
-      weather: target.weather,
-      condition: target.condition,
-      banned: [],
-    };
-    return {
-      context: customRace(fields),
-      competition: null,
-      courseKey: course.courseKey,
-      profile: {
-        name: raceName ?? `${course.trackName} ${course.length}m`,
-        competitionId: null,
-        status: null,
-        startKr: null,
-        endKr: null,
-        ...fields,
-        turn: fields.turn || null,
-        season: fields.season || null,
-        weather: fields.weather || null,
-        condition: fields.condition || null,
-        banPolicy: null,
-      },
-    };
-  }
-  const t = target;
-  const trackId = t.trackId ? String(t.trackId) : null;
-  return {
-    context: customRace({ ...t, trackId }),
-    competition: null,
-    courseKey: course?.courseKey ?? null,
-    profile: {
-      name: `${trackName ?? course?.trackName ?? ''} ${t.distance}m`.trim(),
-      competitionId: null,
-      status: null,
-      startKr: null,
-      endKr: null,
-      ground: t.ground,
-      distance: t.distance,
-      trackId,
-      turn: t.turn || null,
-      season: t.season || null,
-      weather: t.weather || null,
-      condition: t.condition || null,
-      banned: t.banned,
-      banPolicy: null,
-    },
-  };
-}
-
-/** 목표가 쓰는 코스 키(대회·레이스). 직접 입력은 호출 쪽이 경기장·거리로 찾는다 */
-export function targetCourseKey(
-  target: GoalTarget,
-  competitions: readonly Competition[],
-): string | null {
-  if (target.kind === 'competition')
-    return competitions.find((c) => c.id === target.competitionId)?.courseKey ?? null;
-  if (target.kind === 'race') return target.courseKey;
-  return null;
-}
 
 const termText = (t: Term) => (t.kind === 'raw' ? t.text : `${t.key}${t.op}${t.value}`);
 
@@ -279,36 +164,137 @@ export function liveGroups<G extends { precondition: string; condition: string }
   return out;
 }
 
-function grade(
-  s: {
-    suitable: boolean;
-    obtainable: boolean;
-    score: number;
-    rank: number | null;
-    guideRank?: number | null;
-  },
-  required: boolean,
-  excluded: boolean,
-  hasGuide: boolean,
-): SkillGrade {
-  if (excluded) return 'none';
-  if (required && (s.suitable || s.guideRank != null)) return 'required';
-  // 공략이 있으면 공략 우선순위 스킬이 핵심, 나머지는 가치가 있어도 '있으면 좋음'까지
-  if (hasGuide) {
-    if (s.guideRank != null && s.rank != null) return 'core';
-    if (!s.suitable || !s.obtainable) return 'none';
-    return s.score >= GRADE_THRESHOLDS.nice ? 'nice' : 'none';
-  }
-  if (!s.suitable) return 'none';
-  if (!s.obtainable) return 'none';
-  if (s.score >= GRADE_THRESHOLDS.core && s.rank != null && s.rank <= CORE_TOP) return 'core';
-  if (s.score >= GRADE_THRESHOLDS.nice) return 'nice';
-  return 'none';
-}
-
 export interface BuildOptions {
   /** 평가기 직접 지정(테스트·시뮬레이터). 없으면 goal.valuator에 따라 수집값 → 휴리스틱 */
   valuator?: SkillValuator;
+}
+
+/** 필요 회복: 기준 스탯(직접 지정 → 공략 → 프리셋)으로 추정하고 공략의 온존 컷과 견준다 */
+function recoveryFor(
+  goal: Goal,
+  data: GoalData,
+  course: CourseAnalysis,
+  pace: Pace,
+): RecoveryEstimate {
+  const refStats = data.referenceStats ?? guideReferenceStats(data.guide, course.distance);
+  const estimated = estimateRecovery(
+    course.distance,
+    pace,
+    refStats ?? undefined,
+    goal.conserveMode ?? 'normal',
+  );
+  // 공략이 온존 컷을 주면 기준 스태미나가 컷에 못 미치는 만큼은 회복이 필요하다(모델 추정과 큰 쪽)
+  const cut = data.referenceStats ? null : (data.guide?.staminaCut ?? null);
+  const cutPct =
+    cut != null ? staminaCutGapPct(estimated.referenceStamina, cut, course.distance, pace) : 0;
+  return cutPct > estimated.conservePct
+    ? { ...estimated, requiredPct: cutPct, conservePct: cutPct }
+    : estimated;
+}
+
+const defaultValuator = (goal: Goal, margins: MarginsFile | null): SkillValuator =>
+  goal.valuator === 'auto' && margins
+    ? chainValuators(createMarginsValuator(margins), createHeuristicValuator())
+    : chainValuators(createHeuristicValuator());
+
+/** 등급·순위를 매기기 전의 스킬 값 */
+type Draft = Omit<SkillValuation, 'grade' | 'rank' | 'reasons'> & {
+  /** 대회 추천 스킬 */
+  recommended: boolean;
+  limit: ObtainLimit;
+  /** 목표 주자의 고유·진화 */
+  runner: boolean;
+};
+
+interface DraftContext {
+  race: RaceContext;
+  conditions: ConditionContext;
+  pace: Pace;
+  course: CourseAnalysis;
+  recovery: RecoveryEstimate;
+  valuator: SkillValuator;
+  details: GoalData['details'];
+  weights: GoalAdjustments['weights'];
+  /** 대회 추천 스킬 이름(정규화) */
+  recommended: ReadonlySet<string>;
+  /** 공략 우선순위: 스킬 id → 순위 */
+  guidePriority: ReadonlyMap<string, number>;
+  runnerSkillIds: ReadonlySet<string>;
+}
+
+/** 스킬 하나: 판정(DOM-06) → 발동 구간 → 평가기 값 × 가중치 */
+function draftSkill(skill: GoalSkill, c: DraftContext): Draft {
+  const { course, recovery } = c;
+  const judgement = judgeSkill(skill, c.race, c.pace);
+  const full = c.details.get(skill.id) ?? null;
+  const live = full ? liveGroups(full.groups, c.conditions) : [];
+  // 판정은 통과했는데 상세 묶음이 하나도 안 남으면(인덱스·상세 불일치) 원본을 쓴다
+  const detail = full ? { groups: live.length > 0 ? live : full.groups } : null;
+  const zones = detail ? skillZones(detail.groups, course) : [{ start: 0, end: course.distance }];
+  const effects = analyzeEffects(detail, course.distance);
+  const reachable = spanLength(zones) > 0;
+  const suitable = isSuitable(judgement) && reachable;
+  const v = suitable
+    ? c.valuator.value(
+        { ...skill, detail },
+        { course, pace: c.pace, recovery, judgement, zones, effects },
+      )
+    : null;
+  // chainValuators는 값을 낸 평가기 id를 source로 붙인다
+  const source = v ? ((v as { source?: string }).source ?? c.valuator.id) : 'none';
+  const weight = c.weights[skill.id] ?? 1;
+  const value = v?.value ?? 0;
+  const runner = c.runnerSkillIds.has(skill.id);
+  const limit = runner ? null : unobtainableReason(skill);
+  return {
+    skillId: skill.id,
+    judgement: { ...judgement },
+    suitable,
+    obtainable: limit == null,
+    limit,
+    runner,
+    category: skillCategory(effects, skill.harm),
+    lateAccel: isLateAccel(effects, zones, course),
+    recoveryPct: Math.max(0, Math.round(effects.healPct * 10) / 10),
+    recoveryTiming: effects.healPct > 0 ? recoveryTiming(zones, recovery) : null,
+    value,
+    source,
+    confidence: v?.confidence ?? 'none',
+    weight,
+    score: value * weight,
+    zones,
+    recommended: c.recommended.has(normalizeText(skill.name)),
+    guideRank: c.guidePriority.get(skill.id) ?? null,
+  };
+}
+
+/** 순위를 매긴다. total은 순위가 있는 스킬 수 */
+function rankDrafts(
+  drafts: readonly Draft[],
+  required: ReadonlySet<string>,
+  excluded: ReadonlySet<string>,
+) {
+  // 순위 대상: 제외·금지 아님 + 적합(공략이 고른 스킬은 정적 판정과 상관없이: 공략 작성자의 판단)
+  //   + (얻을 수 있음 또는 직접 필수 또는 공략 우선순위)
+  const inGuide = (d: Draft) => d.guideRank != null;
+  const rankable = (d: Draft) =>
+    !excluded.has(d.skillId) &&
+    d.judgement.verdict !== 'banned' &&
+    (d.suitable || inGuide(d)) &&
+    (d.obtainable || required.has(d.skillId) || inGuide(d));
+  // 순서: 순위 대상 → 직접 필수 → 공략 우선순위(공략 순서) → 계산 가치
+  const guideOrder = (d: Draft) => d.guideRank ?? Number.POSITIVE_INFINITY;
+  const ordered = [...drafts].sort(
+    (a, b) =>
+      Number(rankable(b)) - Number(rankable(a)) ||
+      Number(required.has(b.skillId)) - Number(required.has(a.skillId)) ||
+      (inGuide(a) || inGuide(b) ? guideOrder(a) - guideOrder(b) : 0) ||
+      b.score - a.score ||
+      Number(a.skillId) - Number(b.skillId),
+  );
+  let total = 0;
+  const ranked = ordered.map((d) => ({ ...d, rank: rankable(d) ? ++total : null }));
+  return { ranked, total };
 }
 
 /**
@@ -336,119 +322,52 @@ export function buildGoalProfile(
     trackId: resolved.profile.trackId,
     trackName: data.course?.trackName ?? resolved.competition?.trackName ?? data.trackName ?? null,
   });
-  const refStats = data.referenceStats ?? guideReferenceStats(data.guide, course.distance);
-  const estimated = estimateRecovery(
-    course.distance,
-    pace,
-    refStats ?? undefined,
-    goal.conserveMode ?? 'normal',
-  );
-  // 공략이 온존 컷을 주면 기준 스태미나가 컷에 못 미치는 만큼은 회복이 필요하다(모델 추정과 큰 쪽)
-  const cut = data.referenceStats ? null : (data.guide?.staminaCut ?? null);
-  const cutPct =
-    cut != null ? staminaCutGapPct(estimated.referenceStamina, cut, course.distance, pace) : 0;
-  const recovery =
-    cutPct > estimated.conservePct
-      ? { ...estimated, requiredPct: cutPct, conservePct: cutPct }
-      : estimated;
+  const recovery = recoveryFor(goal, data, course, pace);
   const guidePriority = new Map(
     (data.guide?.prioritizedSkillIds ?? []).map((id, i) => [id, i + 1] as const),
   );
   const hasGuide = guidePriority.size > 0;
-  const valuator =
-    options.valuator ??
-    (goal.valuator === 'auto' && data.margins
-      ? chainValuators(createMarginsValuator(data.margins), createHeuristicValuator())
-      : chainValuators(createHeuristicValuator()));
+  const valuator = options.valuator ?? defaultValuator(goal, data.margins);
   const adj = goal.adjustments;
   const required = new Set(adj.required);
   const excluded = new Set(adj.excluded);
-  const guide = new Set(
-    (resolved.competition?.recommendedByStyle[String(pace === 'escape' ? 1 : pace)] ?? []).map(
-      normalizeText,
+  const draftContext: DraftContext = {
+    race: resolved.context,
+    conditions: conditionContext(resolved.context, pace),
+    pace,
+    course,
+    recovery,
+    valuator,
+    details: data.details,
+    weights: adj.weights,
+    recommended: new Set(
+      (resolved.competition?.recommendedByStyle[String(pace === 'escape' ? 1 : pace)] ?? []).map(
+        normalizeText,
+      ),
     ),
-  );
-
-  const ctx = conditionContext(resolved.context, pace);
-  const runnerOwn = new Set(data.runnerSkillIds ?? []);
-  type Draft = Omit<SkillValuation, 'grade' | 'rank' | 'reasons'> & {
-    guide: boolean;
-    limit: 'unique' | 'scenario' | null;
-    runner: boolean;
+    guidePriority,
+    runnerSkillIds: new Set(data.runnerSkillIds ?? []),
   };
-  const drafts: Draft[] = data.skills.map((skill) => {
-    const judgement = judgeSkill(skill, resolved.context, pace);
-    const full = data.details.get(skill.id) ?? null;
-    const live = full ? liveGroups(full.groups, ctx) : [];
-    // 판정은 통과했는데 상세 묶음이 하나도 안 남으면(인덱스·상세 불일치) 원본을 쓴다
-    const detail = full ? { groups: live.length > 0 ? live : full.groups } : null;
-    const zones = detail ? skillZones(detail.groups, course) : [{ start: 0, end: course.distance }];
-    const effects = analyzeEffects(detail, course.distance);
-    const reachable = spanLength(zones) > 0;
-    const suitable = isSuitable(judgement) && reachable;
-    const v = suitable
-      ? valuator.value({ ...skill, detail }, { course, pace, recovery, judgement, zones, effects })
-      : null;
-    // chainValuators는 값을 낸 평가기 id를 source로 붙인다
-    const source = v ? ((v as { source?: string }).source ?? valuator.id) : 'none';
-    const weight = adj.weights[skill.id] ?? 1;
-    const value = v?.value ?? 0;
-    return {
-      skillId: skill.id,
-      judgement: { ...judgement },
-      suitable,
-      obtainable: unobtainableReason(skill) == null || runnerOwn.has(skill.id),
-      limit: runnerOwn.has(skill.id) ? null : unobtainableReason(skill),
-      runner: runnerOwn.has(skill.id),
-      category: skillCategory(effects, skill.harm),
-      lateAccel: isLateAccel(effects, zones, course),
-      recoveryPct: Math.max(0, Math.round(effects.healPct * 10) / 10),
-      recoveryTiming: effects.healPct > 0 ? recoveryTiming(zones, recovery) : null,
-      value,
-      source,
-      confidence: v?.confidence ?? 'none',
-      weight,
-      score: value * weight,
-      zones,
-      guide: guide.has(normalizeText(skill.name)),
-      guideRank: guidePriority.get(skill.id) ?? null,
-    };
-  });
-
-  // 순위 대상: 제외·금지 아님 + 적합(공략이 고른 스킬은 정적 판정과 상관없이: 공략 작성자의 판단)
-  //   + (얻을 수 있음 또는 직접 필수 또는 공략 우선순위)
-  const inGuide = (d: Draft) => d.guideRank != null;
-  const rankable = (d: Draft) =>
-    !excluded.has(d.skillId) &&
-    d.judgement.verdict !== 'banned' &&
-    (d.suitable || inGuide(d)) &&
-    (d.obtainable || required.has(d.skillId) || inGuide(d));
-  // 순서: 순위 대상 → 직접 필수 → 공략 우선순위(공략 순서) → 계산 가치
-  const guideOrder = (d: Draft) => d.guideRank ?? Number.POSITIVE_INFINITY;
-  const ordered = [...drafts].sort(
-    (a, b) =>
-      Number(rankable(b)) - Number(rankable(a)) ||
-      Number(required.has(b.skillId)) - Number(required.has(a.skillId)) ||
-      (inGuide(a) || inGuide(b) ? guideOrder(a) - guideOrder(b) : 0) ||
-      b.score - a.score ||
-      Number(a.skillId) - Number(b.skillId),
+  const { ranked, total } = rankDrafts(
+    data.skills.map((skill) => draftSkill(skill, draftContext)),
+    required,
+    excluded,
   );
-  let rank = 0;
-  const ranked = ordered.map((d) => ({ ...d, rank: rankable(d) ? ++rank : null }));
-  const total = rank;
-  const skills: SkillValuation[] = ranked.map(({ guide: isGuide, limit, runner, ...d }) => {
+  const skills: SkillValuation[] = ranked.map(({ recommended, limit, runner, ...d }) => {
     const isRequired = required.has(d.skillId);
     const isExcluded = excluded.has(d.skillId);
-    let g = grade(d, isRequired, isExcluded, hasGuide);
-    // 대회 추천 스킬은 적합하고 얻을 수 있으면 최소 '핵심'(공략이 있으면 공략 우선순위가 대신 정한다)
-    if (!hasGuide && isGuide && (g === 'nice' || g === 'none') && d.rank != null) g = 'core';
     return {
       ...d,
-      grade: g,
+      grade: gradeSkill(d, {
+        required: isRequired,
+        excluded: isExcluded,
+        hasGuide,
+        recommended,
+      }),
       reasons: reasonsFor(d, {
         isRequired,
         isExcluded,
-        isGuide,
+        recommended,
         limit,
         runner,
         total,
@@ -491,52 +410,6 @@ export function buildGoalProfile(
         }
       : null,
   };
-}
-
-function reasonsFor(
-  d: Omit<SkillValuation, 'grade' | 'reasons'>,
-  o: {
-    isRequired: boolean;
-    isExcluded: boolean;
-    isGuide: boolean;
-    limit: 'unique' | 'scenario' | null;
-    runner: boolean;
-    total: number;
-    recovery: number;
-    guide: { of: number; source: 'guide' | 'lists' } | null;
-  },
-): GradeReason[] {
-  const r: GradeReason[] = [];
-  const j = d.judgement;
-  if (o.isRequired) r.push({ code: 'required-user' });
-  if (o.isExcluded) r.push({ code: 'excluded' });
-  if (j.verdict === 'banned') r.push({ code: 'banned' });
-  else if (j.reason === 'penalty') r.push({ code: 'penalty' });
-  else if (j.verdict === 'ng') r.push({ code: 'mismatch' });
-  else if (!d.suitable) r.push({ code: 'no-zone' });
-  if (o.limit && !o.isRequired) r.push({ code: o.limit });
-  if (o.runner) r.push({ code: 'runner' });
-  if (o.guide && d.guideRank != null)
-    r.push({ code: 'guide-priority', rank: d.guideRank, of: o.guide.of, source: o.guide.source });
-  if (o.isGuide && !o.guide) r.push({ code: 'guide' });
-  if (d.suitable) {
-    if (d.confidence === 'measured') r.push({ code: 'measured', lengths: d.value });
-    else if (d.confidence === 'estimated') r.push({ code: 'estimated', lengths: d.value });
-    if (d.recoveryPct > 0)
-      r.push({
-        code: 'recovery',
-        pct: d.recoveryPct,
-        requiredPct: o.recovery,
-        ...(d.recoveryTiming ? { timing: d.recoveryTiming } : {}),
-      });
-    if (d.lateAccel) r.push({ code: 'late-accel' });
-    if (d.weight !== 1) r.push({ code: 'weight', weight: d.weight });
-    const dynamicKeys = j.unknownKeys.filter((k) => !ZONE_KEYS.has(k));
-    if (j.verdict === 'dynamic' && dynamicKeys.length > 0)
-      r.push({ code: 'dynamic', keys: dynamicKeys });
-    if (d.rank != null) r.push({ code: 'rank', rank: d.rank, of: o.total });
-  }
-  return r;
 }
 
 /** 프로필에서 스킬 하나 찾기 */

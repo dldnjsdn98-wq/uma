@@ -1,0 +1,111 @@
+.uma-pedigree {
+  --uma-ped-gap: 28px;
+  display: inline-flex;
+  align-items: center;
+}
+.uma-pedigree__node {
+  display: flex;
+  align-items: center;
+}
+.uma-pedigree__self {
+  position: relative;
+  flex: none;
+}
+.uma-pedigree__parents {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--uma-space-3);
+  margin-left: var(--uma-ped-gap);
+}
+/* 자식 → 괄호까지 가로선 */
+.uma-pedigree__parents::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: calc(var(--uma-ped-gap) * -1);
+  width: calc(var(--uma-ped-gap) / 2);
+  border-top: var(--uma-ped-width, var(--uma-pedigree-line-width)) solid
+    var(--uma-ped-color, var(--uma-pedigree-line));
+  transform-origin: left;
+}
+.uma-pedigree__parent {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding-left: calc(var(--uma-ped-gap) / 2);
+}
+/* 괄호 세로선(각 부모 칸이 자기 몫의 절반을 그림) */
+.uma-pedigree__parent::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--uma-ped-gap) / -2);
+  width: calc(var(--uma-ped-gap) / 2 + var(--uma-ped-gap) / 2);
+  border-left: var(--uma-ped-width, var(--uma-pedigree-line-width)) solid
+    var(--uma-ped-color, var(--uma-pedigree-line));
+  transform-origin: top;
+}
+.uma-pedigree__parent:first-child::before {
+  top: 50%;
+  bottom: calc(var(--uma-space-3) / -2);
+  border-top: var(--uma-ped-width, var(--uma-pedigree-line-width)) solid
+    var(--uma-ped-color, var(--uma-pedigree-line));
+}
+.uma-pedigree__parent:last-child::before {
+  top: calc(var(--uma-space-3) / -2);
+  bottom: 50%;
+  border-bottom: var(--uma-ped-width, var(--uma-pedigree-line-width)) solid
+    var(--uma-ped-color, var(--uma-pedigree-line));
+}
+.uma-pedigree__parent:not(:first-child):not(:last-child)::before {
+  top: calc(var(--uma-space-3) / -2);
+  bottom: calc(var(--uma-space-3) / -2);
+}
+.uma-pedigree__parent:not(:first-child):not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: calc(var(--uma-ped-gap) / -2);
+  width: var(--uma-ped-gap);
+  border-top: var(--uma-ped-width, var(--uma-pedigree-line-width)) solid
+    var(--uma-ped-color, var(--uma-pedigree-line));
+}
+.uma-pedigree__parent:only-child::before {
+  top: 50%;
+  bottom: auto;
+  height: 0;
+  border-left: 0;
+  border-bottom: 0;
+}
+.uma-pedigree__label {
+  padding: 6px 10px;
+  border: 1px solid var(--uma-line);
+  border-radius: var(--uma-radius-sm);
+  background: var(--uma-surface);
+  font-size: var(--uma-text-sm);
+  font-weight: var(--uma-weight-strong);
+  white-space: nowrap;
+}
+/* 자동 설계 결과가 나올 때 한 번: 선이 그려지는 장면 */
+.uma-pedigree--draw .uma-pedigree__parents::before {
+  animation: uma-draw-x 360ms var(--uma-ease) both;
+}
+.uma-pedigree--draw .uma-pedigree__parent::before,
+.uma-pedigree--draw .uma-pedigree__parent::after {
+  animation: uma-draw-y 360ms 200ms var(--uma-ease) both;
+}
+.uma-pedigree--draw .uma-pedigree__parent > * {
+  animation: uma-fade-in 240ms 420ms var(--uma-ease) both;
+}
+@keyframes uma-draw-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes uma-draw-y {
+  from {
+    transform: scaleY(0);
+    opacity: 0;
+  }
+}

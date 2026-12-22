@@ -3,13 +3,12 @@ import { buildSkillIndex } from '@uma/domain/skills';
 import { buildGoalProfile } from '@uma/domain/goal';
 import type { Goal } from '@uma/schema/goal';
 import type { Competition, SkillIndexFile } from '@uma/schema/data';
+import { factorColor, factorEffectLines } from './factor-model.ts';
 import {
   activeRace,
   buildRows,
   DEFAULT_FILTERS,
   defaultCompetition,
-  factorColor,
-  factorEffectLines,
   filterRows,
   skillSourceLinks,
 } from './model.ts';

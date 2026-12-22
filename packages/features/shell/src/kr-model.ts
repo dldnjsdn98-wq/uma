@@ -26,7 +26,7 @@ export function loadKrBaseModel(): Promise<void> {
 }
 
 /** 저장된 보정 쌍 */
-export const krCalibrationPairs = computed(() => store.value.value.pairs);
+const krCalibrationPairs = computed(() => store.value.value.pairs);
 
 if (typeof window !== 'undefined') {
   effect(() => {

@@ -239,6 +239,38 @@ object GameArea {
         return Rect(0, t, outW, outH - t)
     }
 
+    /**
+     * 시스템 막대·컷아웃 두께(화면 픽셀) → 프레임 픽셀 힌트. 세로면 위·아래, 가로면 위·오른쪽에 내비게이션 바.
+     * status는 상태 표시줄과 위쪽 컷아웃 중 큰 값
+     */
+    fun barHints(
+        screenW: Int,
+        screenH: Int,
+        status: Int,
+        nav: Int,
+        cutoutLeft: Int,
+        cutoutRight: Int,
+        frameW: Int,
+        frameH: Int,
+    ): Hints {
+        if (frameH <= 0) return Hints()
+        val k = frameW.toDouble() / screenW.coerceAtLeast(1)
+        val portrait = screenH >= screenW
+        return Hints(
+            top = (status * k).toInt(),
+            bottom = if (portrait) (nav * k).toInt() else 0,
+            left = (cutoutLeft * k).toInt(),
+            right = ((if (portrait) cutoutRight else nav) * k).toInt(),
+        )
+    }
+
+    /** 원본 프레임 좌표 사각형 → 보낸(crop으로 잘린, outW×outH) 프레임 좌표 */
+    fun toSent(r: Rect, crop: Rect?, outW: Int, outH: Int): Rect {
+        val x = (r.x - (crop?.x ?: 0)).coerceIn(0, outW - 1)
+        val y = (r.y - (crop?.y ?: 0)).coerceIn(0, outH - 1)
+        return Rect(x, y, r.w.coerceAtMost(outW - x), r.h.coerceAtMost(outH - y))
+    }
+
     /** 사각형을 다른 해상도로(축소 프레임에서 찾은 값을 원본에) */
     fun scale(r: Rect, fromW: Int, fromH: Int, toW: Int, toH: Int): Rect {
         val x0 = r.x * toW / fromW

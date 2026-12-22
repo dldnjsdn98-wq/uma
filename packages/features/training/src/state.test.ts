@@ -15,7 +15,6 @@ vi.mock('./data.ts', async () => {
     catalog: signal(null),
     skills: signal(null),
     skillNames: signal([]),
-    dataError: signal(false),
     deckEvents: signal(null),
     scenarios: signal([]),
     loadBase: async () => {},
@@ -231,7 +230,7 @@ describe('세션 기록', () => {
 });
 
 describe('오버레이 상태 동기화', () => {
-  it('오버레이를 다른 곳에서 닫으면(안드로이드 패널 닫기·버블 닫기) overlayState.open이 false가 된다', () => {
+  it('오버레이를 다른 곳에서 닫으면(안드로이드 패널 닫기·버블 닫기) overlayState.open이 false가 된다', async () => {
     let push: (s: { open: boolean; clickThrough: boolean }) => void = () => {};
     const overlay = {
       open: vi.fn(async () => true),
@@ -246,12 +245,13 @@ describe('오버레이 상태 동기화', () => {
     const p = platform as { overlay?: unknown };
     p.overlay = overlay;
     try {
-      const off = S.wireOverlay()!;
+      const O = await import('./overlay-state.ts');
+      const off = O.wireOverlay()!;
       push({ open: true, clickThrough: false });
-      expect(S.overlayState.value.open).toBe(true);
+      expect(O.overlayState.value.open).toBe(true);
       expect(overlay.publish).toHaveBeenCalledWith('training', expect.anything());
       push({ open: false, clickThrough: false });
-      expect(S.overlayState.value.open).toBe(false);
+      expect(O.overlayState.value.open).toBe(false);
       off();
     } finally {
       delete p.overlay;

@@ -29,6 +29,34 @@ function textOf(xml: string): string {
   return decode(out);
 }
 
+/** 셀 종류(t 속성)별 값. 값이 없으면 null */
+function cellValue(type: string | undefined, body: string, shared: readonly string[]): Cell['v'] {
+  if (type === 'inlineStr') {
+    const inline = /<is>([\s\S]*?)<\/is>/.exec(body)?.[1];
+    if (inline !== undefined) return textOf(inline);
+  }
+  const raw = /<v>([\s\S]*?)<\/v>/.exec(body)?.[1];
+  if (raw === undefined) return null;
+  if (type === 's') return shared[Number(raw)] ?? null;
+  if (type === 'str') return decode(raw);
+  if (type === 'b') return raw === '1';
+  return Number(raw);
+}
+
+function readSheet(xml: string, shared: readonly string[]): Sheet {
+  const sheet: Sheet = new Map();
+  for (const c of xml.matchAll(/<c ([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+    const attrs = c[1]!;
+    const body = c[2] ?? '';
+    const ref = /r="([A-Z]+\d+)"/.exec(attrs)![1]!;
+    const f = /<f(?:\s[^>]*)?>([\s\S]*?)<\/f>/.exec(body)?.[1];
+    const v = cellValue(/t="([^"]+)"/.exec(attrs)?.[1], body, shared);
+    if (v === null && f === undefined) continue;
+    sheet.set(ref, f !== undefined ? { v, f: decode(f) } : { v });
+  }
+  return sheet;
+}
+
 export function readXlsx(file: string): Map<string, Sheet> {
   const zip = unzipSync(new Uint8Array(fs.readFileSync(file)));
   const read = (p: string): string => {
@@ -49,26 +77,7 @@ export function readXlsx(file: string): Map<string, Sheet> {
   for (const m of read('xl/workbook.xml').matchAll(/<sheet ([^>]*)\/>/g)) {
     const name = decode(/name="([^"]+)"/.exec(m[1]!)![1]!);
     const rid = /r:id="([^"]+)"/.exec(m[1]!)![1]!;
-    const xml = read(rels.get(rid)!);
-    const sheet: Sheet = new Map();
-    for (const c of xml.matchAll(/<c ([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-      const attrs = c[1]!;
-      const ref = /r="([A-Z]+\d+)"/.exec(attrs)![1]!;
-      const type = /t="([^"]+)"/.exec(attrs)?.[1];
-      const body = c[2] ?? '';
-      const f = /<f(?:\s[^>]*)?>([\s\S]*?)<\/f>/.exec(body)?.[1];
-      const raw = /<v>([\s\S]*?)<\/v>/.exec(body)?.[1];
-      const inline = /<is>([\s\S]*?)<\/is>/.exec(body)?.[1];
-      let v: Cell['v'] = null;
-      if (type === 's' && raw !== undefined) v = shared[Number(raw)] ?? null;
-      else if (type === 'inlineStr' && inline !== undefined) v = textOf(inline);
-      else if (type === 'str' && raw !== undefined) v = decode(raw);
-      else if (type === 'b' && raw !== undefined) v = raw === '1';
-      else if (raw !== undefined) v = Number(raw);
-      if (v === null && f === undefined) continue;
-      sheet.set(ref, f !== undefined ? { v, f: decode(f) } : { v });
-    }
-    sheets.set(name, sheet);
+    sheets.set(name, readSheet(read(rels.get(rid)!), shared));
   }
   return sheets;
 }
