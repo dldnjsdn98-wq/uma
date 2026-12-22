@@ -51,6 +51,11 @@ export function openLayerCount(): number {
   return stack.length;
 }
 
+/** 이 패널이 맨 위 층인지. 문서에서 키를 듣는 층은 가려져 있을 때 듣지 않아야 한다 */
+export function isTopLayer(panel: Element | null | undefined): boolean {
+  return !!panel && stack[stack.length - 1]?.panel.current === panel;
+}
+
 let listening = false;
 
 /**
