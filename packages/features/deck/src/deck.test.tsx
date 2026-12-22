@@ -381,6 +381,11 @@ describe('공략 편성 적용(DECK-05)', () => {
     });
     expect(deckState.value.value.mainDeck).toEqual(before);
   });
+  it('미보유 카드를 어떻게 넣는지 제목 아래에 한 번 적는다(D63)', () => {
+    const { container } = render(<PresetHarness />);
+    expect(screen.getAllByText(/나머지는 빈칸으로 둬요/)).toHaveLength(1);
+    expect(container.querySelector('.deck-preset [title]')).toBeNull();
+  });
   it('저장에 실패하면 적용됨이라고 알리지 않는다(D19)', async () => {
     await deckState.set({ ...DEFAULT_DECK_STATE });
     vi.spyOn(deckState, 'update').mockRejectedValue(new Error('저장 공간 없음'));

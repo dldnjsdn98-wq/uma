@@ -12,6 +12,7 @@ import {
 } from '@uma/ui';
 import { save } from './actions.ts';
 import { routesText, skillName } from './labels.ts';
+import { Legend, type LegendItem } from './Legend.tsx';
 import { m } from './messages.ts';
 import {
   COMPARE_SCOPES,
@@ -43,6 +44,21 @@ function Mark({
       label={<span class="uma-visually-hidden">{label}</span>}
     />
   );
+}
+
+type Conflict = NonNullable<CompareRow['conflict']>;
+const conflictLook = (c: Conflict) =>
+  c === 'banned'
+    ? ({ tone: 'danger', icon: 'error' } as const)
+    : ({ tone: 'warn', icon: 'warning' } as const);
+
+/** 지금 보이는 줄에 있는 충돌의 이유(한 번씩) */
+function conflictNotes(rows: readonly CompareRow[]): LegendItem[] {
+  const found = new Set(rows.flatMap((r) => (r.conflict ? [r.conflict] : [])));
+  return [...found].flatMap((c) => {
+    const help = m.required.help[c];
+    return help ? [{ label: m.required.state[c], help, ...conflictLook(c) }] : [];
+  });
 }
 
 /** 표의 열. 필수·북마크 칸은 덱 덮어쓰기로 저장하고, 스킬 도감에서 정한 것은 여기서 못 바꾼다 */
@@ -99,13 +115,7 @@ function compareColumns({
       header: m.compare.col.benefit,
       cell: (r) =>
         r.conflict ? (
-          <Badge
-            tone={r.conflict === 'banned' ? 'danger' : 'warn'}
-            icon={r.conflict === 'banned' ? 'error' : 'warning'}
-            title={m.required.help[r.conflict]}
-          >
-            {m.required.state[r.conflict]}
-          </Badge>
+          <Badge {...conflictLook(r.conflict)}>{m.required.state[r.conflict]}</Badge>
         ) : (
           <Badge
             tone={r.benefit === 'priority' ? 'ok' : 'neutral'}
@@ -162,6 +172,7 @@ export function CompareTab({ ctx, design }: { ctx: DesignContext; design: Design
           />
         </div>
       </div>
+      <Legend items={conflictNotes(visible)} />
       <Table
         caption={m.tabs.compare}
         columns={compareColumns(ctx)}

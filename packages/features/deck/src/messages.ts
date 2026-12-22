@@ -54,11 +54,11 @@ export const m = {
     deck: '덱 점수',
     deckHelp: '덱 6장이 주는 목표 스킬 가치와 성능의 합이에요. 같은 목표에서 덱끼리 비교할 때 써요',
     coverageHelp: '목표의 필수·핵심 스킬 중 이 덱과 인자작 대상 본체로 얻는 비율',
-    guideHelp: '공략의 스킬 우선순위를 덱 대상으로 써요. 금색 스킬은 하위 흰 스킬로 바꿔요',
+    guideHelp: (name: string, source: 'guide' | 'lists') =>
+      `‘${name}’의 ${source === 'guide' ? '스킬 우선순위' : '필수·추천 순서'}를 덱 대상으로 써요. 금색 스킬은 하위 흰 스킬로 바꿔요`,
   },
   guideBasis: '공략 기준',
-  guideTitle: (key: string, source: 'guide' | 'lists') =>
-    `${key}: ${source === 'guide' ? '공략 우선순위' : '공략 필수·추천 순서'}`,
+  guideFallback: '공략',
   slot: {
     rental: '대여',
     empty: '빈칸',
@@ -165,7 +165,7 @@ export const m = {
     presetApplied: (label: string) => `${label} 적용됨`,
     undo: '되돌리기',
     missing: (n: number) => `미보유 ${n}장`,
-    missingHelp: '대여 칸 1장 말고 더 없는 카드는 빈칸으로 둬요',
+    missingHelp: '미보유 카드는 한 장만 대여 칸에 넣고, 나머지는 빈칸으로 둬요',
     gained: '새로 얻는 스킬',
     lost: '잃는 스킬',
     noDelta: '지금 덱과 얻는 목표 스킬이 같아요',

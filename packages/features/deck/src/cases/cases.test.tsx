@@ -89,6 +89,8 @@ describe('챙길 스킬 담기', () => {
     const first = within(screen.getByRole('group', { name: '챙길 스킬' })).getAllByRole(
       'button',
     )[0]!;
+    expect(first.getAttribute('aria-label')).toMatch(/ 빼기$/);
+    expect(first.title).toBe('');
     await click(first);
     expect(deckState.value.value.required).toEqual(picked.slice(1));
     await click(button('모두 빼기'));
@@ -176,7 +178,8 @@ describe('경우 보기', () => {
   it('선택지 자료가 없으면 미확인으로, 주는 카드가 없으면 얻을 수 없는 스킬로 보여 준다', async () => {
     await want('4', '9');
     await open();
-    expect(screen.getByText('선택지 미확인')).toBeTruthy();
+    // 카드 줄의 표시와, 위에 한 번 두는 뜻(D63)
+    expect(screen.getAllByText('선택지 미확인')).toHaveLength(2);
     const none = screen.getByRole('region', { name: '얻을 수 없는 스킬' });
     expect(within(none).getByText('주는 서포트 카드가 없어요')).toBeTruthy();
     expect(button('얻을 수 있는 스킬은 모두 덮어요')).toBeTruthy();

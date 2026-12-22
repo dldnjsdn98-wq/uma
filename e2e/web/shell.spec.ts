@@ -76,7 +76,7 @@ test.describe('웹판 셸', () => {
     await rows.first().getByLabel('한국 날짜').fill('2026-12-11');
     await expect(status).toHaveText('보정 1개 적용 중');
     await expect(rows).toHaveCount(2);
-    await expect(rows.first().getByText('기본보다 -10일')).toBeVisible();
+    await expect(rows.first().getByText('기본 예상보다 10일 빠름')).toBeVisible();
 
     // 새로고침하면 완성된 쌍만 남는다
     await page.reload();

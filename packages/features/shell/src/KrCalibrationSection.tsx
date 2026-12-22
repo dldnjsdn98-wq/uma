@@ -30,8 +30,9 @@ const m = {
   remove: '삭제',
   base: '기본 모델 사용 중',
   applied: (n: number) => `보정 ${n}개 적용 중`,
-  delta: (d: number) => (d === 0 ? '기본과 같음' : `기본보다 ${d > 0 ? '+' : ''}${d}일`),
-  deltaTip: '기본 모델이 이 일본 날짜에 낸 한국 예상일과의 차이',
+  /** 넣은 한국 날짜가 같은 일본 날짜에 기본 모델이 낸 예상일보다 며칠 늦은지 */
+  delta: (d: number) =>
+    d === 0 ? '기본 예상과 같음' : `기본 예상보다 ${Math.abs(d)}일 ${d > 0 ? '늦음' : '빠름'}`,
   error: {
     date: '날짜를 확인해 주세요',
     order: '한국 날짜가 일본 날짜보다 빨라요',
@@ -126,9 +127,7 @@ export function KrCalibrationSection() {
                 )}
               </Field>
               <span class="shell-kr-cal__delta">
-                {complete(d) && !err && delta != null && (
-                  <Badge title={m.deltaTip}>{m.delta(delta)}</Badge>
-                )}
+                {complete(d) && !err && delta != null && <Badge>{m.delta(delta)}</Badge>}
               </span>
               <IconButton
                 icon="trash"
