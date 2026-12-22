@@ -58,3 +58,13 @@
 .skills-select {
   flex: 0 0 9rem;
 }
+/* 표의 칸은 줄을 바꾸지 않는다. 폰에서는 긴 이름과 남은 조건만 줄을 바꿔 가로 스크롤을 막는다 */
+@media (max-width: 640px) {
+  .skills-name,
+  .skills-remaining {
+    white-space: normal;
+  }
+  .skills-name {
+    flex-wrap: wrap;
+  }
+}

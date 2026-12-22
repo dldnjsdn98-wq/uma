@@ -93,12 +93,7 @@ export function SkillDrawer({ row, index, race, pace, onClose, onSelect }: Skill
     : [];
   const supportName = (id: string) => loaded?.catalog?.support(id)?.display.label ?? id;
   return (
-    <Drawer
-      open
-      onClose={onClose}
-      title={s.name}
-      titleExtra={<VerdictBadge judgement={row.judgement} />}
-    >
+    <Drawer open onClose={onClose} title={s.name} titleExtra={<VerdictBadge row={row} />}>
       <div class="skills-detail" aria-busy={!loaded}>
         <div class="skills-row">
           <Badge>{m.kinds[s.kind]}</Badge>
