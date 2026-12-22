@@ -2,6 +2,7 @@
 import { render as preactRender } from 'preact';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { Dialog } from './Dialog.tsx';
 import { StepDialog, type StepDialogStep } from './StepDialog.tsx';
 
 afterEach(cleanup);
@@ -61,6 +62,43 @@ describe('StepDialog', () => {
     await new Promise((r) => setTimeout(r, 100));
     expect(screen.getByRole('dialog', { name: '둘' })).toBeTruthy();
     preactRender(null, root);
+  });
+
+  it('본문이나 배경을 눌러 포커스가 버튼을 떠나도 방향키로 옮긴다', () => {
+    render(<StepDialog open steps={steps} onClose={() => {}} />);
+    // 본문을 누르면 대화상자 자체가, 배경을 누르면 문서(body)가 키를 받는다
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'ArrowRight' });
+    expect(screen.getByRole('dialog', { name: '둘' })).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    expect(screen.getByRole('dialog', { name: '셋' })).toBeTruthy();
+    // 끝에서는 그대로
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
+    expect(screen.getByRole('dialog', { name: '둘' })).toBeTruthy();
+  });
+
+  it('입력칸 안의 방향키, 조합키, 다른 대화상자의 키는 뺏지 않는다', () => {
+    render(
+      <>
+        <StepDialog
+          open
+          steps={[{ title: '하나', body: <input aria-label="이름" /> }, ...steps.slice(1)]}
+          onClose={() => {}}
+        />
+        <Dialog open onClose={() => {}} title="위">
+          <button>확인</button>
+        </Dialog>
+      </>,
+    );
+    fireEvent.keyDown(screen.getByLabelText('이름'), { key: 'ArrowRight' });
+    fireEvent.keyDown(screen.getByRole('button', { name: '다음' }), {
+      key: 'ArrowRight',
+      altKey: true,
+    });
+    fireEvent.keyDown(screen.getByRole('button', { name: '확인' }), { key: 'ArrowRight' });
+    // 위 대화상자의 배경을 눌러 포커스가 문서로 빠져도 가려진 단계는 넘어가지 않는다
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    expect(screen.getByRole('heading', { name: '하나' })).toBeTruthy();
   });
 
   it('닫았다 다시 열면 처음부터', () => {
