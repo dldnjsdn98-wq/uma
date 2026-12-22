@@ -3,7 +3,12 @@
  * 플러그인 이름은 Kotlin의 @CapacitorPlugin(name = ...)과 같아야 한다.
  */
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
-import type { AndroidBridge, AndroidEncodedFrame, AndroidOverlayState } from '@uma/platform';
+import type {
+  AndroidBridge,
+  AndroidEncodedFrame,
+  AndroidOverlayState,
+  OverlayOutline,
+} from '@uma/platform';
 import { parseCssColor } from './css-color.ts';
 
 type EndReason = 'stopped' | 'ended' | 'error';
@@ -11,6 +16,7 @@ type EndReason = 'stopped' | 'ended' | 'error';
 interface ScreenCapturePlugin {
   start(opts: object): Promise<{ started: boolean }>;
   nextFrame(req: { afterSeq: number; timeoutMs: number }): Promise<{ frame?: AndroidEncodedFrame }>;
+  passSimilar(req: { ms: number }): Promise<void>;
   stop(): Promise<void>;
   isRunning(): Promise<{ running: boolean }>;
   stats(): ReturnType<AndroidBridge['capture']['stats']>;
@@ -26,6 +32,7 @@ interface OverlayPlugin {
   setBadge(req: { text: string | null }): Promise<void>;
   setExpanded(req: { expanded: boolean }): Promise<void>;
   setOpacity(req: { opacity: number }): Promise<void>;
+  setOutlines(req: { outlines: readonly OverlayOutline[] }): Promise<{ drawn: boolean }>;
   post(req: { message: string }): Promise<void>;
   addListener(ev: 'message', cb: (e: { message: string }) => void): Promise<PluginListenerHandle>;
   addListener(ev: 'state', cb: (e: AndroidOverlayState) => void): Promise<PluginListenerHandle>;
@@ -84,6 +91,7 @@ export async function createNativeBridge(): Promise<AndroidBridge> {
     capture: {
       start: (opts) => ScreenCapture.start(opts ?? {}),
       nextFrame: async (req) => (await ScreenCapture.nextFrame(req)).frame ?? null,
+      passSimilar: (ms) => ScreenCapture.passSimilar({ ms }),
       stop: () => ScreenCapture.stop(),
       isRunning: async () => (await ScreenCapture.isRunning()).running,
       stats: () => ScreenCapture.stats(),
@@ -103,6 +111,7 @@ export async function createNativeBridge(): Promise<AndroidBridge> {
       setOpacity: (opacity) => Overlay.setOpacity({ opacity }),
       setClickThrough: (on) => Overlay.setClickThrough({ on }),
       onState: (cb) => listen<AndroidOverlayState>((h) => Overlay.addListener('state', h), cb),
+      setOutlines: async (outlines) => (await Overlay.setOutlines({ outlines })).drawn,
       post: (message) => Overlay.post({ message: JSON.stringify(message) }),
       onMessage: (cb) =>
         listen<{ message: string }>(

@@ -80,6 +80,11 @@ export const m = {
     penalty: '자신에게 불리한 스킬이에요',
     banned: '이 대회에서 금지된 스킬이에요',
   },
+  /** 남은 조건 도움말. 이유 한 줄 뒤에 분기마다 한 줄 */
+  remainingHelp: {
+    race: '대회 조건은 맞아요. 남은 조건:',
+    'race-unknown': '정하지 않았거나 확인하지 못한 대회 조건이 있어요. 남은 조건:',
+  },
   badge: {
     passive: '패시브',
     debuff: '디버프',

@@ -1,8 +1,9 @@
 import type { IconName } from '@uma/schema';
 import type { ComponentChildren } from 'preact';
-import { useId, useLayoutEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { Icon } from './Icon.tsx';
 import { scrollIntoRow } from './scroll.ts';
+import { useUniqueId } from './uid.ts';
 
 export interface TabItem<V extends string = string> {
   value: V;
@@ -45,7 +46,7 @@ function moveFocus(
 
 /** 탭. 방향키·Home·End로 옮기고 옮기면 바로 선택된다(WAI-ARIA 자동 활성화). */
 export function Tabs<V extends string>({ items, value, onChange, children, label }: TabsProps<V>) {
-  const id = useId();
+  const id = useUniqueId();
   const listRef = useRef<HTMLDivElement>(null);
   const current = Math.max(
     0,

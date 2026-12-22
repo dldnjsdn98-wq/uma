@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
-import { useId, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { Icon } from './Icon.tsx';
+import { useUniqueId } from './uid.ts';
 
 export interface CollapsibleProps {
   /** 보통 '고급' */
@@ -20,7 +21,7 @@ export function Collapsible({
   open,
   onOpenChange,
 }: CollapsibleProps) {
-  const id = useId();
+  const id = useUniqueId();
   const [inner, setInner] = useState(defaultOpen);
   const isOpen = open ?? inner;
   const toggle = () => {

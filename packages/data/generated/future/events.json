@@ -21,10 +21,16 @@
         "name": "인벤 뉴스(카카오게임즈 보도자료) — 우마무스메, 13일 4.5주년 캠페인 2탄 시작",
         "url": "https://www.inven.co.kr/webzine/news/?news=324509",
         "checkedAt": "2026-12-12"
+      },
+      {
+        "name": "우마무스메 프리티 더비 공식 카페 — 12월 스케줄(인벤 소식 게시판에 옮긴 글)",
+        "url": "https://www.inven.co.kr/board/uma/5848/876",
+        "checkedAt": "2026-12-22"
       }
     ],
     "notes": [
       "일본 공지 항목의 한국 날짜는 격차 모델 예상(krEstimated). 시트 수입원과 같은 이벤트면 시트의 한섭 날짜를 쓴다.",
+      "챔피언스 미팅·리그 오브 히어로스는 시작일이다: competitions.json → GameTora 한국 일정 → 격차 모델 순(sources/race-events.json). 수입원의 대회 날짜는 보상을 받는 날이라 다르다.",
       "2026-06-10 ~ 2026-12-10 게시 공지 중 이벤트·픽업·캠페인. 본문은 텍스트 앞 1600자만 저장."
     ]
   },
@@ -104,11 +110,11 @@
       "name": "챔피언스 미팅 SPRINT",
       "nameJa": null,
       "dates": {
-        "krDate": "2025-06-13",
+        "krDate": "2025-06-08",
         "krEstimated": null,
-        "jpDate": "2024-02-23"
+        "jpDate": "2024-02-18"
       },
-      "durationDays": null,
+      "durationDays": 6,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -242,11 +248,11 @@
       "name": "챔피언스 미팅 MILE",
       "nameJa": null,
       "dates": {
-        "krDate": "2025-08-07",
+        "krDate": "2025-08-02",
         "krEstimated": null,
-        "jpDate": "2024-04-18"
+        "jpDate": "2024-04-13"
       },
-      "durationDays": null,
+      "durationDays": 6,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -311,11 +317,11 @@
       "name": "제6회 리그 오브 히어로즈",
       "nameJa": null,
       "dates": {
-        "krDate": "2025-09-08",
+        "krDate": "2025-09-02",
         "krEstimated": null,
-        "jpDate": "2024-05-22"
+        "jpDate": "2024-05-14"
       },
-      "durationDays": null,
+      "durationDays": 9,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -380,11 +386,11 @@
       "name": "챔피언스 미팅 CLASSIC",
       "nameJa": null,
       "dates": {
-        "krDate": "2025-10-15",
+        "krDate": "2025-10-09",
         "krEstimated": null,
-        "jpDate": "2024-06-26"
+        "jpDate": "2024-06-20"
       },
-      "durationDays": null,
+      "durationDays": 6,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -449,11 +455,11 @@
       "name": "제7회 리그 오브 히어로즈",
       "nameJa": null,
       "dates": {
-        "krDate": "2025-11-16",
+        "krDate": "2025-11-10",
         "krEstimated": null,
-        "jpDate": "2024-07-30"
+        "jpDate": "2024-07-22"
       },
-      "durationDays": null,
+      "durationDays": 9,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -564,11 +570,11 @@
       "name": "챔피언스 미팅 DIRT",
       "nameJa": null,
       "dates": {
-        "krDate": "2025-12-19",
+        "krDate": "2025-12-14",
         "krEstimated": null,
-        "jpDate": "2024-08-30"
+        "jpDate": "2024-08-25"
       },
-      "durationDays": null,
+      "durationDays": 6,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -656,11 +662,11 @@
       "name": "제8회 리그 오브 히어로즈",
       "nameJa": null,
       "dates": {
-        "krDate": "2026-01-18",
+        "krDate": "2026-01-12",
         "krEstimated": null,
-        "jpDate": "2024-10-01"
+        "jpDate": "2024-09-23"
       },
-      "durationDays": null,
+      "durationDays": 9,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -748,11 +754,11 @@
       "name": "챔피언스 미팅 CLASSIC",
       "nameJa": null,
       "dates": {
-        "krDate": "2026-02-16",
+        "krDate": "2026-02-11",
         "krEstimated": null,
-        "jpDate": "2024-10-28"
+        "jpDate": "2024-10-23"
       },
-      "durationDays": null,
+      "durationDays": 6,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -840,11 +846,11 @@
       "name": "제9회 리그 오브 히어로즈",
       "nameJa": null,
       "dates": {
-        "krDate": "2026-03-18",
+        "krDate": "2026-03-12",
         "krEstimated": null,
-        "jpDate": "2024-11-29"
+        "jpDate": "2024-11-21"
       },
-      "durationDays": null,
+      "durationDays": 9,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -955,11 +961,11 @@
       "name": "챔피언스 미팅 LONG",
       "nameJa": null,
       "dates": {
-        "krDate": "2026-04-17",
+        "krDate": "2026-04-12",
         "krEstimated": null,
-        "jpDate": "2024-12-27"
+        "jpDate": "2024-12-22"
       },
-      "durationDays": null,
+      "durationDays": 6,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -1047,11 +1053,11 @@
       "name": "챔피언스 미팅 CLASSIC",
       "nameJa": null,
       "dates": {
-        "krDate": "2026-05-20",
+        "krDate": "2026-05-15",
         "krEstimated": null,
-        "jpDate": "2025-01-29"
+        "jpDate": "2025-01-24"
       },
-      "durationDays": null,
+      "durationDays": 6,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -1116,11 +1122,11 @@
       "name": "제10회 리그 오브 히어로즈",
       "nameJa": null,
       "dates": {
-        "krDate": "2026-06-13",
+        "krDate": "2026-06-07",
         "krEstimated": null,
-        "jpDate": "2025-02-24"
+        "jpDate": "2025-02-16"
       },
-      "durationDays": null,
+      "durationDays": 9,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -1208,11 +1214,11 @@
       "name": "챔피언스 미팅 MILE",
       "nameJa": null,
       "dates": {
-        "krDate": "2026-07-19",
+        "krDate": "2026-07-14",
         "krEstimated": null,
-        "jpDate": "2025-03-30"
+        "jpDate": "2025-03-25"
       },
-      "durationDays": null,
+      "durationDays": 6,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -1323,11 +1329,11 @@
       "name": "챔피언스 미팅 LONG",
       "nameJa": null,
       "dates": {
-        "krDate": "2026-08-17",
+        "krDate": "2026-08-12",
         "krEstimated": null,
-        "jpDate": "2025-04-28"
+        "jpDate": "2025-04-23"
       },
-      "durationDays": null,
+      "durationDays": 6,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -1410,6 +1416,29 @@
       ]
     },
     {
+      "id": "inc-league-of-heroes-2025-06-01-cfe8f9",
+      "kind": "league-of-heroes",
+      "name": "제11회 리그 오브 히어로즈",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-09-12",
+        "krEstimated": null,
+        "jpDate": "2025-05-24"
+      },
+      "durationDays": 9,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "league-of-heroes-2025-06-01-cfe8f9"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
       "id": "inc-event-2025-05-30-70f126",
       "kind": "story-event",
       "name": "스토리 이벤트 「청수무월의 라방드・드・메르」",
@@ -1429,29 +1458,6 @@
         {
           "name": "시트 출처",
           "url": "https://umamusume.jp/news/detail?id=2571"
-        }
-      ]
-    },
-    {
-      "id": "inc-league-of-heroes-2025-06-01-cfe8f9",
-      "kind": "league-of-heroes",
-      "name": "제11회 리그 오브 히어로즈",
-      "nameJa": null,
-      "dates": {
-        "krDate": "2026-09-18",
-        "krEstimated": null,
-        "jpDate": "2025-06-01"
-      },
-      "durationDays": null,
-      "summary": null,
-      "course": null,
-      "incomeIds": [
-        "league-of-heroes-2025-06-01-cfe8f9"
-      ],
-      "sources": [
-        {
-          "name": "사용자 시트 「말딸 미래시 계산기」",
-          "checkedAt": "2026-12-10"
         }
       ]
     },
@@ -1484,11 +1490,11 @@
       "name": "챔피언스 미팅 CLASSIC",
       "nameJa": null,
       "dates": {
-        "krDate": "2026-10-15",
+        "krDate": "2026-10-10",
         "krEstimated": null,
-        "jpDate": "2025-06-26"
+        "jpDate": "2025-06-21"
       },
-      "durationDays": null,
+      "durationDays": 6,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -1576,11 +1582,11 @@
       "name": "챔피언스 미팅 CLASSIC",
       "nameJa": null,
       "dates": {
-        "krDate": "2026-11-18",
+        "krDate": "2026-11-13",
         "krEstimated": null,
-        "jpDate": "2025-07-30"
+        "jpDate": "2025-07-25"
       },
-      "durationDays": null,
+      "durationDays": 6,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -1702,11 +1708,11 @@
       "name": "제12회 리그 오브 히어로즈",
       "nameJa": null,
       "dates": {
-        "krDate": "2026-12-10",
+        "krDate": "2026-12-04",
         "krEstimated": null,
-        "jpDate": "2025-08-23"
+        "jpDate": "2025-08-15"
       },
-      "durationDays": null,
+      "durationDays": 9,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -1756,16 +1762,16 @@
       ]
     },
     {
-      "id": "inc-event-2025-08-29-6f48d6",
+      "id": "kr-story-2026-12",
       "kind": "story-event",
-      "name": "스토리 이벤트 「이야기・마음・울려라」",
+      "name": "스토리 이벤트 「말·마음·울려라」",
       "nameJa": null,
       "dates": {
-        "krDate": null,
-        "krEstimated": "2026-12-18",
+        "krDate": "2026-12-18",
+        "krEstimated": null,
         "jpDate": "2025-08-29"
       },
-      "durationDays": null,
+      "durationDays": 11,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -1773,45 +1779,72 @@
       ],
       "sources": [
         {
-          "name": "시트 출처",
-          "url": "https://gamewith.jp/uma-musume/article/show/516431"
+          "name": "우마무스메 프리티 더비 공식 카페 — 12월 스케줄(인벤 소식 게시판에 옮긴 글)",
+          "url": "https://www.inven.co.kr/board/uma/5848/876",
+          "checkedAt": "2026-12-22"
         }
       ]
     },
     {
-      "id": "inc-legend-race-2025-09-09-9b579f",
+      "id": "kr-legend-45",
       "kind": "legend-race",
       "name": "제45회 레전드 레이스:추화상",
       "nameJa": null,
       "dates": {
-        "krDate": null,
-        "krEstimated": "2026-12-29",
-        "jpDate": "2025-09-09"
+        "krDate": "2026-12-24",
+        "krEstimated": null,
+        "jpDate": null
       },
-      "durationDays": null,
-      "summary": null,
+      "durationDays": 6,
+      "summary": "12-24~12-27 파인 모션, 12-27~12-30 비블로스",
       "course": null,
       "incomeIds": [
         "legend-race-2025-09-09-9b579f"
       ],
       "sources": [
         {
-          "name": "사용자 시트 「말딸 미래시 계산기」",
-          "checkedAt": "2026-12-10"
+          "name": "우마무스메 프리티 더비 공식 카페 — 12월 스케줄(인벤 소식 게시판에 옮긴 글)",
+          "url": "https://www.inven.co.kr/board/uma/5848/876",
+          "checkedAt": "2026-12-22"
         }
       ]
     },
     {
-      "id": "inc-takion-research-2025-09-09-91ad8b",
+      "id": "kr-anniv-4-5-3",
+      "kind": "anniversary",
+      "name": "4.5th Anniversary 캠페인 제3탄",
+      "nameJa": null,
+      "dates": {
+        "krDate": "2026-12-29",
+        "krEstimated": null,
+        "jpDate": "2025-09-09"
+      },
+      "durationDays": null,
+      "summary": "기념 미션 제3탄(~2027-01-19), 기념 상점 라인업 갱신·특별 우마무스메 스토리 해방 제3탄(~2027-01-18)",
+      "course": null,
+      "incomeIds": [
+        "scenario-login-2025-09-09-5921fa",
+        "scenario-login-2025-09-09-46869e"
+      ],
+      "sources": [
+        {
+          "name": "우마무스메 프리티 더비 공식 카페 — 12월 스케줄(인벤 소식 게시판에 옮긴 글)",
+          "url": "https://www.inven.co.kr/board/uma/5848/876",
+          "checkedAt": "2026-12-22"
+        }
+      ]
+    },
+    {
+      "id": "kr-takion-14",
       "kind": "takion-research",
       "name": "「아그네스타키온의 인자 연구 14」",
       "nameJa": null,
       "dates": {
-        "krDate": null,
-        "krEstimated": "2026-12-29",
+        "krDate": "2026-12-29",
+        "krEstimated": null,
         "jpDate": "2025-09-09"
       },
-      "durationDays": null,
+      "durationDays": 10,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -1819,8 +1852,9 @@
       ],
       "sources": [
         {
-          "name": "사용자 시트 「말딸 미래시 계산기」",
-          "checkedAt": "2026-12-10"
+          "name": "우마무스메 프리티 더비 공식 카페 — 12월 스케줄(인벤 소식 게시판에 옮긴 글)",
+          "url": "https://www.inven.co.kr/board/uma/5848/876",
+          "checkedAt": "2026-12-22"
         }
       ]
     },
@@ -1831,10 +1865,10 @@
       "nameJa": null,
       "dates": {
         "krDate": null,
-        "krEstimated": "2027-01-16",
-        "jpDate": "2025-09-27"
+        "krEstimated": "2027-01-11",
+        "jpDate": "2025-09-22"
       },
-      "durationDays": null,
+      "durationDays": 6,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -1923,10 +1957,10 @@
       "nameJa": null,
       "dates": {
         "krDate": null,
-        "krEstimated": "2027-02-16",
-        "jpDate": "2025-10-28"
+        "krEstimated": "2027-02-11",
+        "jpDate": "2025-10-23"
       },
-      "durationDays": null,
+      "durationDays": 6,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -2015,10 +2049,10 @@
       "nameJa": null,
       "dates": {
         "krDate": null,
-        "krEstimated": "2027-03-18",
-        "jpDate": "2025-11-29"
+        "krEstimated": "2027-03-12",
+        "jpDate": "2025-11-21"
       },
-      "durationDays": null,
+      "durationDays": 9,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -2130,10 +2164,10 @@
       "nameJa": null,
       "dates": {
         "krDate": null,
-        "krEstimated": "2027-04-16",
-        "jpDate": "2025-12-26"
+        "krEstimated": "2027-04-11",
+        "jpDate": "2025-12-21"
       },
-      "durationDays": null,
+      "durationDays": 6,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -2222,10 +2256,10 @@
       "nameJa": null,
       "dates": {
         "krDate": null,
-        "krEstimated": "2027-05-18",
-        "jpDate": "2026-01-27"
+        "krEstimated": "2027-05-13",
+        "jpDate": "2026-01-22"
       },
-      "durationDays": null,
+      "durationDays": 6,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -2291,10 +2325,10 @@
       "nameJa": null,
       "dates": {
         "krDate": null,
-        "krEstimated": "2027-06-12",
-        "jpDate": "2026-02-23"
+        "krEstimated": "2027-06-06",
+        "jpDate": "2026-02-15"
       },
-      "durationDays": null,
+      "durationDays": 9,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -2383,10 +2417,10 @@
       "nameJa": null,
       "dates": {
         "krDate": null,
-        "krEstimated": "2027-07-16",
-        "jpDate": "2026-03-27"
+        "krEstimated": "2027-07-11",
+        "jpDate": "2026-03-22"
       },
-      "durationDays": null,
+      "durationDays": 6,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -2498,10 +2532,10 @@
       "nameJa": null,
       "dates": {
         "krDate": null,
-        "krEstimated": "2027-08-17",
-        "jpDate": "2026-04-28"
+        "krEstimated": "2027-08-12",
+        "jpDate": "2026-04-23"
       },
-      "durationDays": null,
+      "durationDays": 6,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -2590,10 +2624,10 @@
       "nameJa": null,
       "dates": {
         "krDate": null,
-        "krEstimated": "2027-09-16",
-        "jpDate": "2026-05-30"
+        "krEstimated": "2027-09-10",
+        "jpDate": "2026-05-22"
       },
-      "durationDays": null,
+      "durationDays": 9,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -2682,10 +2716,10 @@
       "nameJa": null,
       "dates": {
         "krDate": null,
-        "krEstimated": "2027-10-18",
-        "jpDate": "2026-06-29"
+        "krEstimated": "2027-10-12",
+        "jpDate": "2026-06-23"
       },
-      "durationDays": null,
+      "durationDays": 6,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -2774,10 +2808,10 @@
       "nameJa": null,
       "dates": {
         "krDate": null,
-        "krEstimated": "2027-11-18",
-        "jpDate": "2026-07-30"
+        "krEstimated": "2027-11-12",
+        "jpDate": "2026-07-24"
       },
-      "durationDays": null,
+      "durationDays": 6,
       "summary": null,
       "course": null,
       "incomeIds": [
@@ -2837,6 +2871,29 @@
       ]
     },
     {
+      "id": "inc-league-of-heroes-2026-08-22-0b4b74",
+      "kind": "league-of-heroes",
+      "name": "제16회 리그 오브 히어로즈",
+      "nameJa": null,
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2027-12-03",
+        "jpDate": "2026-08-14"
+      },
+      "durationDays": 9,
+      "summary": null,
+      "course": null,
+      "incomeIds": [
+        "league-of-heroes-2026-08-22-0b4b74"
+      ],
+      "sources": [
+        {
+          "name": "사용자 시트 「말딸 미래시 계산기」",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
       "id": "inc-legend-race-2026-08-14-bfb5f9",
       "kind": "legend-race",
       "name": "제56회 레전드 레이스:스프린터스 S",
@@ -2855,30 +2912,6 @@
       "sources": [
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
-          "checkedAt": "2026-12-10"
-        }
-      ]
-    },
-    {
-      "id": "jp-3378",
-      "kind": "league-of-heroes",
-      "name": "리그 오브 히어로스",
-      "nameJa": "第16回「リーグ オブ ヒーローズ」特別賞品のお申込みについて",
-      "dates": {
-        "krDate": null,
-        "krEstimated": "2027-12-09",
-        "jpDate": "2026-08-22"
-      },
-      "durationDays": 14,
-      "summary": "第16回「リーグ オブ ヒーローズ」でメインステージのランキング1位～96位を達成したトレーナーへ「特別賞品」をお手元まで発送します！",
-      "course": null,
-      "incomeIds": [
-        "league-of-heroes-2026-08-22-0b4b74"
-      ],
-      "sources": [
-        {
-          "name": "우마무스메 일본 공식 공지",
-          "url": "https://umamusume.jp/news/detail/?id=3378",
           "checkedAt": "2026-12-10"
         }
       ]
@@ -3103,7 +3136,9 @@
         "distance": 1800,
         "ground": "turf"
       },
-      "incomeIds": [],
+      "incomeIds": [
+        "champions-meeting-2026-09-24-39d4d9"
+      ],
       "sources": [
         {
           "name": "우마무스메 일본 공식 공지",
@@ -3157,29 +3192,6 @@
       ]
     },
     {
-      "id": "inc-champions-meeting-2026-09-24-39d4d9",
-      "kind": "champions-meeting",
-      "name": "챔피언스 미팅 MILE",
-      "nameJa": null,
-      "dates": {
-        "krDate": null,
-        "krEstimated": "2028-01-13",
-        "jpDate": "2026-09-24"
-      },
-      "durationDays": null,
-      "summary": null,
-      "course": null,
-      "incomeIds": [
-        "champions-meeting-2026-09-24-39d4d9"
-      ],
-      "sources": [
-        {
-          "name": "사용자 시트 「말딸 미래시 계산기」",
-          "checkedAt": "2026-12-10"
-        }
-      ]
-    },
-    {
       "id": "jp-3363",
       "kind": "masters-challenge",
       "name": "마스터즈 챌린지 「マスターズチャレンジ」",
@@ -3197,6 +3209,32 @@
         {
           "name": "우마무스메 일본 공식 공지",
           "url": "https://umamusume.jp/news/detail/?id=3363",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "jp-3463",
+      "kind": "champions-meeting",
+      "name": "챔피언스 미팅 CLASSIC",
+      "nameJa": "レースイベント「チャンピオンズミーティング CLASSIC」参加リーグ選択開始！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-01-18",
+        "jpDate": "2026-09-29"
+      },
+      "durationDays": 6,
+      "summary": "9/29 12:00から、レースイベント「チャンピオンズミーティング CLASSIC」を開催します！",
+      "course": {
+        "trackName": "롱샹",
+        "distance": 2400,
+        "ground": "turf"
+      },
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3463",
           "checkedAt": "2026-12-10"
         }
       ]
@@ -3742,6 +3780,32 @@
       ]
     },
     {
+      "id": "jp-3544",
+      "kind": "league-of-heroes",
+      "name": "리그 오브 히어로스",
+      "nameJa": "レースイベント「リーグ オブ ヒーローズ」チーム編成期間開始！",
+      "dates": {
+        "krDate": null,
+        "krEstimated": "2028-03-12",
+        "jpDate": "2026-11-22"
+      },
+      "durationDays": 9,
+      "summary": "11/22 12:00から、レースイベント「リーグ オブ ヒーローズ」の開催が決定しました！",
+      "course": {
+        "trackName": "교토",
+        "distance": 3000,
+        "ground": "turf"
+      },
+      "incomeIds": [],
+      "sources": [
+        {
+          "name": "우마무스메 일본 공식 공지",
+          "url": "https://umamusume.jp/news/detail/?id=3544",
+          "checkedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
       "id": "jp-3559",
       "kind": "gacha",
       "name": "가챠 「1日1回限定割引ガチャ」",
@@ -3913,28 +3977,6 @@
         {
           "name": "우마무스메 일본 공식 공지",
           "url": "https://umamusume.jp/news/detail/?id=3583",
-          "checkedAt": "2026-12-10"
-        }
-      ]
-    },
-    {
-      "id": "jp-3543",
-      "kind": "league-of-heroes",
-      "name": "리그 오브 히어로스",
-      "nameJa": "第17回「リーグ オブ ヒーローズ」特別賞品のお申込みについて",
-      "dates": {
-        "krDate": null,
-        "krEstimated": "2028-03-21",
-        "jpDate": "2026-12-01"
-      },
-      "durationDays": 14,
-      "summary": "第17回「リーグ オブ ヒーローズ」でメインステージのランキング1位～96位を達成したトレーナーへ「特別賞品」をお手元まで発送します！",
-      "course": null,
-      "incomeIds": [],
-      "sources": [
-        {
-          "name": "우마무스메 일본 공식 공지",
-          "url": "https://umamusume.jp/news/detail/?id=3543",
           "checkedAt": "2026-12-10"
         }
       ]

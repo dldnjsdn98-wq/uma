@@ -136,7 +136,7 @@ function SendToBudget() {
     <>
       <Button
         size="sm"
-        onClick={() => void sendToBudget(false).catch(() => toast.error(m.hints.plan))}
+        onClick={() => void sendToBudget(false).catch(() => toast.error(m.hints.planFailed))}
       >
         {m.hints.plan}
       </Button>
@@ -146,7 +146,7 @@ function SendToBudget() {
         onClick={() =>
           void sendToBudget(true).then(
             (n) => n && toast.success(m.hints.budgetDone(n)),
-            () => toast.error(m.hints.budget),
+            () => toast.error(m.hints.budgetFailed),
           )
         }
       >

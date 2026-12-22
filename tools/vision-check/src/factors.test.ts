@@ -6,7 +6,7 @@
  * 한글 글꼴이 없는 환경에서는 건너뛴다.
  */
 import { execSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -34,10 +34,16 @@ import {
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const require = createRequire(import.meta.url);
-const LANG = path.join(
-  path.dirname(require.resolve('@tesseract.js-data/kor/package.json')),
-  '4.0.0_best_int',
-);
+/** 앱처럼 두 언어를 한 폴더에서 읽게 모은다(패키지는 언어마다 따로다) */
+const LANG = mkdtempSync(path.join(os.tmpdir(), 'uma-ocr-'));
+for (const l of ['kor', 'eng'])
+  copyFileSync(
+    path.join(
+      path.dirname(require.resolve(`@tesseract.js-data/${l}/package.json`)),
+      `4.0.0_best_int/${l}.traineddata.gz`,
+    ),
+    path.join(LANG, `${l}.traineddata.gz`),
+  );
 const hasKoreanFont = (() => {
   try {
     return execSync('fc-list :lang=ko', { encoding: 'utf8' }).trim().length > 0;
@@ -69,6 +75,12 @@ const pool: Omit<SynthEntry, 'stars'>[] = [
     120,
   ).map((s) => ({ name: s.name, tone: 'skill' as const })),
 ];
+
+/** 라틴 문자가 든 인자 이름(사전 전체에서). 분류에 맞는 카드 색으로 그린다 */
+const latinPool: Omit<SynthEntry, 'stars'>[] = catalog
+  .entries()
+  .filter((e) => /[A-Za-z]/.test(e.name))
+  .map((e) => ({ name: e.name, tone: e.category === 'unique' ? 'unique' : 'skill' }));
 
 async function raster(svg: string): Promise<RgbaImage> {
   const { data, info } = await sharp(Buffer.from(svg))
@@ -137,9 +149,13 @@ describe.skipIf(!hasKoreanFont)('인자 사진 인식 정확도(합성 fixture)'
     },
     dispose: () => ocr.dispose(),
   };
-  afterAll(() => ocr.dispose());
+  afterAll(async () => {
+    await ocr.dispose();
+    rmSync(LANG, { recursive: true, force: true });
+  });
   const cards = empty();
   const blocks = empty();
+  const latin = empty();
 
   it('카드 방식(2열) 12개체', async () => {
     const r = rng(1);
@@ -154,6 +170,20 @@ describe.skipIf(!hasKoreanFont)('인자 사진 인식 정확도(합성 fixture)'
     expect(cards.stars / cards.name).toBeGreaterThanOrEqual(0.95);
     expect(cards.color / cards.colorTotal).toBeGreaterThanOrEqual(0.95);
     expect(cards.name / cards.total).toBeGreaterThanOrEqual(0.85);
+  }, 600_000);
+
+  it('카드 방식(2열), 라틴 문자 이름 8개체', async () => {
+    const r = rng(3);
+    for (let i = 0; i < 8; i++) {
+      const truth = sampleIndividual(r, latinPool, 8 + Math.floor(r() * 9));
+      const img = await raster(factorCardsSvg(truth).svg);
+      calls = 0;
+      const res = await recognizeFactorImages([img], { columns: 2, ocr: counting });
+      latin.calls += calls;
+      score(truth, res.rows, latin, true);
+    }
+    expect(latin.stars / latin.name).toBeGreaterThanOrEqual(0.95);
+    expect(latin.name / latin.total).toBeGreaterThanOrEqual(0.55);
   }, 600_000);
 
   it('블록 방식(1열) 4개체', async () => {
@@ -178,6 +208,7 @@ describe.skipIf(!hasKoreanFont)('인자 사진 인식 정확도(합성 fixture)'
       '| 방식 | 개체 | 인자 | 행 검출 | 이름(사전 보정 후) | 별 수(이름이 맞은 행 중) | 카드 색(청·적·녹, 이름이 맞은 행 중) | 개체당 OCR 호출 |',
       '|---|---:|---:|---:|---:|---:|---:|---:|',
       line('카드(2열)', cards, 12),
+      line('카드(2열), 라틴 문자 이름', latin, 8),
       line('블록(1열)', blocks, 4),
     ].join('\n');
     console.warn(`\n${table}\n`);
@@ -187,10 +218,10 @@ describe.skipIf(!hasKoreanFont)('인자 사진 인식 정확도(합성 fixture)'
       writeFileSync(
         path.join(ROOT, 'packages/features/factors/docs/ocr-accuracy.md'),
         `# 인자 사진 인식 정확도표 (T12)\n\n` +
-          `- 입력: **합성 fixture**(\`fixtures/factors/synth.mjs\`, 실제 게임 캡처 아님). 인자명은 현재 데이터(청·적 전부, 한국어 고유 계승 40종, 흰 스킬 120종)에서 고정 시드로 뽑았다.\n` +
-          `- 엔진: tesseract.js + 동봉 kor(4.0.0_best_int), 글꼴 WenQuanYi Zen Hei. 측정: \`FACTORS_OCR_REPORT=1 pnpm vitest run tools/vision-check/src/factors.test.ts\`\n` +
+          `- 입력: **합성 fixture**(\`fixtures/factors/synth.mjs\`, 실제 게임 캡처 아님). 인자명은 현재 데이터(청·적 전부, 한국어 고유 계승 40종, 흰 스킬 120종)에서 고정 시드로 뽑았다. '라틴 문자 이름'은 사전에서 라틴 문자가 든 이름만 뽑은 것이다.\n` +
+          `- 엔진: tesseract.js + 동봉 kor·eng(4.0.0_best_int), 글꼴 WenQuanYi Zen Hei. 측정: \`FACTORS_OCR_REPORT=1 pnpm vitest run tools/vision-check/src/factors.test.ts\`\n` +
           `- 이름은 인식 결과를 사전 정식명 후보로 보정한 뒤 정답과 같은지 본다(화면에서는 후보로만 제시, 확인 전).\n\n${table}\n\n` +
-          `- 카드 방식은 이름 칸을 쌓아 한 번에 읽고(PSM 6) 빈 칸만 다시 읽는다. 현행은 인자마다 OCR을 따로 불렀다(개체당 인자 수만큼).\n` +
+          `- 카드 방식은 이름 칸을 쌓아 한국어로 한 번에 읽고(PSM 6), 비었거나 신뢰도 75 미만인 칸만 한국어·영어로 다시 읽어(PSM 7) 나은 쪽을 쓴다. 현행은 인자마다 OCR을 따로 불렀다(개체당 인자 수만큼).\n` +
           `- 실제 캡처를 받으면 같은 표를 다시 만든다(글꼴·압축·배경 무늬가 달라 수치가 바뀔 수 있다).\n`,
       );
   });

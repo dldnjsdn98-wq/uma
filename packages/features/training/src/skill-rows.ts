@@ -3,7 +3,7 @@
  * 화면을 벗어나거나 인식이 멈추면 비운다.
  */
 import { signal } from '@preact/signals';
-import type { ScreenKind, TrainingRecognitionEvent } from '@uma/schema/capture';
+import type { FrameSource, ScreenKind, TrainingRecognitionEvent } from '@uma/schema/capture';
 
 type RowsEvent = Extract<TrainingRecognitionEvent, { type: 'training-skill-rows' }>;
 
@@ -38,17 +38,12 @@ export function onSkillRows(e: RowsEvent): void {
   asks = e.moving ? MOVING_FRAMES : Math.min(asks, 1);
 }
 
-/** T19의 E4 PR에서 `FrameSource`에 더해지는 선택 함수(안드로이드만). 병합되면 그 타입을 쓴다 */
-interface CanPassSimilar {
-  passSimilar?: (ms: number) => void;
-}
-
 /**
  * 프레임 하나를 처리할 때마다 부른다. 소스는 거의 같은 프레임을 2초 동안 거르는데, 그러면 목록이 멈춘 것과 줄 이름을
  * 그만큼 늦게 안다. 필요한 동안만 거르지 말아 달라고 부탁한다(시간이 지나면 저절로 돌아간다)
  */
-export function keepWatching(source: object): void {
+export function keepWatching(source: Pick<FrameSource, 'passSimilar'>): void {
   if (!watching || asks <= 0) return;
   asks--;
-  (source as CanPassSimilar).passSimilar?.(BURST_MS);
+  source.passSimilar?.(BURST_MS);
 }

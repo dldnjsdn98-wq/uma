@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import type { EventChoice, EventReward, TrainingEvent } from '@uma/schema/data';
 import type { RawEvent } from './fetch';
+import { textOf } from './html';
 import { parseChoiceHtml, splitStep } from './reward-parser';
 
 export type OwnerPrefix = 'c' | 's' | 'g';
@@ -19,6 +20,8 @@ export function normalizeEvents(
   const used = new Map<string, number>();
   return raw.map((r) => {
     const { nameKo, step } = splitStep(r.name);
+    // 번호를 떼어 낸 이름만 id에 단계를 섞는다(번호가 이름에 남으면 이름만으로 구분된다)
+    const stripped = step !== null && nameKo !== textOf(r.name);
     let condition: string[] | null = null;
     const choices: EventChoice[] = [];
     for (const html of r.content) {
@@ -26,7 +29,7 @@ export function normalizeEvents(
       if (p.condition) condition = [...(condition ?? []), ...p.condition];
       if (p.choice) choices.push(p.choice);
     }
-    const base = `${prefix}${ownerId}-${hash8(step ? `${step}|${nameKo}` : nameKo)}`;
+    const base = `${prefix}${ownerId}-${hash8(stripped ? `${step}|${nameKo}` : nameKo)}`;
     const n = (used.get(base) ?? 0) + 1;
     used.set(base, n);
     return { id: n > 1 ? `${base}-${n}` : base, nameKo, step, condition, choices, jpRef: null };

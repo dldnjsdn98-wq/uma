@@ -49,7 +49,7 @@ describe('확장 패널', () => {
     const { env } = makeEnv();
     render(<App env={env} />);
     fireEvent.click(screen.getByRole('button', { name: /인자 필터/ }));
-    fireEvent.input(screen.getByLabelText('흰인자 종류'), { target: { value: '0' } });
+    fireEvent.input(await screen.findByLabelText('흰인자 종류'), { target: { value: '0' } });
     fireEvent.input(screen.getByLabelText('GⅠ 승수'), { target: { value: '0' } });
     expect(screen.getByRole('status').textContent).toBe('6건 중 5건'); // 08-20 게시물은 기간 밖
     fireEvent.click(screen.getByRole('switch'));
@@ -108,7 +108,7 @@ describe('확장 패널', () => {
     render(<App env={env} />);
     const panel = screen.getByRole('complementary', { hidden: true });
     await openPanel(/인자 필터/);
-    fireEvent.click(screen.getByRole('button', { name: '인벤 검색' }));
+    fireEvent.click(await screen.findByRole('button', { name: '인벤 검색' }));
     expect(env.toSearch).toHaveBeenCalledTimes(1);
     expect(panel.hidden).toBe(true);
     await openPanel(/인자 필터/);
@@ -170,5 +170,46 @@ describe('확장 패널', () => {
     await openPanel(/인자 필터 0\/0/);
     expect(screen.getByText('형식 미확인 6건')).toBeTruthy();
     expect(screen.getByText('이 페이지에서 친구 목록을 찾지 못했어요')).toBeTruthy();
+  });
+
+  const colorTrigger = () => screen.findByRole('button', { name: '청·적인자' });
+
+  it('저장된 청·적인자 조건이 있으면 영역을 펼친 채로 연다', async () => {
+    const { env } = makeEnv({ ...ALL, blue: { name: '스피드', minStars: 1 } });
+    render(<App env={env} />);
+    await openPanel(/인자 필터/);
+    expect((await colorTrigger()).getAttribute('aria-expanded')).toBe('true');
+    expect((screen.getByLabelText('청인자') as HTMLSelectElement).value).toBe('스피드');
+    // 조건을 지워도 고치던 영역이 저절로 닫히지 않는다
+    fireEvent.click(screen.getByRole('button', { name: '기본 조건' }));
+    expect((await colorTrigger()).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('저장된 청·적인자 조건이 없으면 영역을 닫아 둔다', async () => {
+    render(<App env={makeEnv(ALL).env} />);
+    await openPanel(/인자 필터 6\/6/);
+    expect((await colorTrigger()).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('저장된 조건을 불러온 뒤에 조건을 고칠 수 있고, 나머지 값은 지킨다', async () => {
+    const { env } = makeEnv();
+    let load!: (raw: unknown) => void;
+    const loading = new Promise<unknown>((resolve) => (load = resolve));
+    env.loadSettings = () => loading;
+    render(<App env={env} />);
+    await openPanel(/인자 필터/);
+    expect(screen.queryByLabelText('흰인자 종류')).toBeNull();
+    load({ ...ALL, minSkills: 7 });
+    fireEvent.input(await screen.findByLabelText('흰인자 종류'), { target: { value: '5' } });
+    expect(env.saveSettings).toHaveBeenLastCalledWith({ ...ALL, minSkills: 7, minWhite: 5 });
+  });
+
+  it('저장된 조건을 불러오지 못하면 기본 조건으로 시작한다', async () => {
+    const { env } = makeEnv();
+    env.loadSettings = () => Promise.reject(new Error('storage'));
+    render(<App env={env} />);
+    await openPanel(/인자 필터/);
+    const white = (await screen.findByLabelText('흰인자 종류')) as HTMLInputElement;
+    expect(white.value).toBe(String(DEFAULT_SETTINGS.minWhite));
   });
 });

@@ -1,8 +1,9 @@
 import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
-import { useId, useLayoutEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { IconButton } from './Button.tsx';
 import { focusables, pushLayer } from './layers.ts';
+import { useUniqueId } from './uid.ts';
 
 export interface DrawerProps {
   open: boolean;
@@ -34,7 +35,7 @@ const DOCKED_ATTR = 'data-drawer-docked';
 let dockedCount = 0;
 
 function DrawerInner({ onClose, title, children, footer, titleExtra, docked }: DrawerProps) {
-  const id = useId();
+  const id = useUniqueId();
   const panel = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;

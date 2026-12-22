@@ -1,4 +1,4 @@
-/** 인자작 덱 화면 문구(docs/05 6장: 버튼은 동사, 라벨은 명사, 메시지는 한 줄) */
+/** 덱 화면 문구(docs/05 6장: 버튼은 동사, 라벨은 명사, 메시지는 한 줄) */
 import type {
   FactorBenefit,
   MainDeckWarning,
@@ -13,7 +13,8 @@ const n0 = (v: number) => Math.round(v).toLocaleString('ko-KR');
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 export const m = {
-  title: '인자작 덱',
+  /** 화면·메뉴 이름. 탭 이름(인자작 덱·본육성 덱)과 구분한다 */
+  title: '덱',
   loadingStep: {
     data: '서포트·스킬 데이터를 불러오는 중',
     goal: '목표를 계산하는 중',
@@ -85,7 +86,8 @@ export const m = {
     rental: '보유하지 않은 카드에만 있어요. 대여 칸 후보예요',
     inherit: '어느 서포트로도 얻을 수 없어요. 가계도 계승이 필요해요',
   } as Partial<Record<TargetStatus, string>>,
-  missing: { title: '못 얻는 목표 스킬', none: '목표 핵심 스킬을 모두 덮어요' },
+  tree: { title: '카드별 목표 스킬' },
+  missing: { count: (n: number) => `못 얻는 목표 스킬 ${n}`, none: '목표 핵심 스킬을 모두 덮어요' },
   required: {
     title: '필수 스킬',
     state: {
@@ -136,6 +138,7 @@ export const m = {
     replacePlaceholder: '서포트 이름',
     route: { hint: '힌트', event: '이벤트' },
     level: (step: number) => (step === 4 ? '풀돌' : `${step}돌`),
+    unsetLevel: (step: number) => `미입력, ${step}돌로 계산`,
     mustMark: '필수',
     bookmarkMark: '북마크',
     exclude: '제외',
@@ -230,6 +233,8 @@ export const m = {
     level: '돌파',
     mine: '내 돌파',
     step: (s: number) => (s === 4 ? '풀돌(4돌)' : `${s}돌`),
+    unset: '미입력',
+    comparedAt: (s: number) => `${s}돌로 비교`,
     metric: '효과',
     relative: '상대 지표',
     relativeHelp: '같은 등급·유형 카드의 풀돌 최댓값 대비 비율(0~100)의 평균',
