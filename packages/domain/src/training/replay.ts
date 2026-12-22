@@ -49,8 +49,10 @@ interface Replay {
   hints: Map<string, HintState>;
   seen: Map<string, SeenEvent>;
   current: CurrentEvent | null;
-  /** 이벤트 기록 key → 맞춘 이벤트, 어느 이벤트인지 확실한지, 결과 창에서 읽은 힌트 */
-  reads: Map<string, { eventId: string; sure: boolean; got: string[] }>;
+  /** 이벤트 기록 key → 맞춘 이벤트, 어느 이벤트인지 확실한지 */
+  reads: Map<string, { eventId: string; sure: boolean }>;
+  /** 이벤트 기록 key → 그 결과 창에서 또렷이 읽은 힌트(힌트가 이벤트보다 먼저 적힐 수 있어 따로 모은다) */
+  got: Map<string, Set<string>>;
   unresolved: Unresolved[];
   acquired: Map<string, AcquiredState>;
   /**
@@ -101,14 +103,18 @@ function foldDeck(log: readonly TrainingEntry[], rejected: ReadonlySet<string>):
   return deck;
 }
 
-/** 이벤트 기록마다 읽은 것 → 이벤트 id별. 확실히 맞춘 기록에서 읽은 힌트만 모은다 */
-function readsByEvent(reads: Replay['reads']): Record<string, EventRead> {
+/**
+ * 이벤트 기록마다 읽은 것 → 이벤트 id별. 확실히 맞춘 기록에서 읽은 힌트만 모은다.
+ * 사용자가 발생하지 않은 것으로 고친 이벤트는 뺀다(다시 켜면 돌아온다)
+ */
+function readsByEvent({ reads, got, seen }: Replay): Record<string, EventRead> {
   const out: Record<string, EventRead> = {};
-  for (const { eventId, sure, got } of reads.values()) {
+  for (const [key, { eventId, sure }] of reads) {
+    if (!seen.has(eventId)) continue;
     const x = (out[eventId] ??= { sure: false, got: [] });
     if (!sure) continue;
     x.sure = true;
-    x.got = [...new Set([...x.got, ...got])];
+    x.got = [...new Set([...x.got, ...(got.get(key) ?? [])])];
   }
   return out;
 }
@@ -122,11 +128,13 @@ function hintOf(r: Replay, skillId: string): HintState {
   return h;
 }
 
-/** 강조·놓침 판정에 쓸 만큼 뚜렷한 제목 대조 점수(TRN-11) */
+/**
+ * 강조·놓침 판정에 쓸 만큼 뚜렷한 제목 대조 점수(TRN-11). 이보다 커야 한다: 한 제목이 다른 제목에 들어 있기만 해도
+ * `similarity`가 0.85를 주는데, 그것만으로는 다른 이벤트일 수 있다
+ */
 const SURE_TITLE = 0.85;
 /** 후보가 뚜렷한 하나로 좁혀졌는지 */
-const isSure = (found: readonly EventMatch[]) =>
-  found.length === 1 && found[0]!.score >= SURE_TITLE;
+const isSure = (found: readonly EventMatch[]) => found.length === 1 && found[0]!.score > SURE_TITLE;
 
 /**
  * 같은 제목이면 덱에 있는 카드의 이벤트가 먼저다. 대조표에는 제목으로 더한 덱 밖 카드도 있어(SR과 SSR의 제목이 같은 등)
@@ -184,7 +192,7 @@ function applyEvent(r: Replay, e: EntryOf<'event'>): void {
     results: r.current?.key === e.key ? (r.current.results ?? []) : [],
   };
   if (eventId) {
-    r.reads.set(e.key, { eventId, sure, got: [] });
+    r.reads.set(e.key, { eventId, sure });
     if (!r.seen.has(eventId)) r.seen.set(eventId, { eventId, at: e.at, key: e.key });
   } else if (e.title && !myEventId)
     r.unresolved.push({ key: e.key, kind: 'event', text: e.title, at: e.at });
@@ -213,7 +221,7 @@ function applyHint(r: Replay, e: EntryOf<'hint'>): void {
   const unsure = !!match && (match.ambiguous || match.score < 0.85);
   // 같은 줄을 다시 읽은 것이어도 이번에 또렷하면 근거로 남긴다(처음에 흐리게 읽혔을 수 있다)
   const from = eventKeyOfHint(e.key);
-  if (from && !unsure) r.reads.get(from)?.got.push(skillId);
+  if (from && !unsure) r.got.set(from, (r.got.get(from) ?? new Set()).add(skillId));
   const delta = parsed?.delta ?? 1;
   if (!assigned) {
     const last = r.lastHint;
@@ -249,6 +257,8 @@ function setHint(r: Replay, e: EntryOf<'set-hint'>): void {
   h.hintLv = Math.min(5, Math.max(0, Math.round(e.hintLv)));
   h.manual = true;
   h.uncertain = false;
+  // 0으로 내리면 잘못 읽은 힌트다: 이벤트 결과의 근거로도 쓰지 않는다
+  if (h.hintLv === 0) for (const got of r.got.values()) got.delete(e.skillId);
 }
 
 /** 기록 → 상태(처음부터 다시 접기) */
@@ -268,6 +278,7 @@ export function replay(
     seen: new Map(),
     current: null,
     reads: new Map(),
+    got: new Map(),
     unresolved: [],
     acquired: new Map(),
     lastHint: null,
@@ -295,11 +306,7 @@ export function replay(
         break;
       case 'mark-event':
         if (e.seen) r.seen.set(e.eventId, { eventId: e.eventId, at: e.at, key: null });
-        else {
-          // 발생하지 않은 것으로 고치면 그 이벤트로 읽은 것도 근거로 쓰지 않는다
-          r.seen.delete(e.eventId);
-          for (const [key, x] of r.reads) if (x.eventId === e.eventId) r.reads.delete(key);
-        }
+        else r.seen.delete(e.eventId);
         break;
       case 'hint':
         applyHint(r, e);
@@ -349,7 +356,7 @@ export function replay(
     ended,
     acquired: Object.fromEntries(r.acquired),
     parentLinks,
-    reads: readsByEvent(r.reads),
+    reads: readsByEvent(r),
     planned,
   };
 }

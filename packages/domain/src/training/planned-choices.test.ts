@@ -329,4 +329,45 @@ describe('놓친 스킬(TRN-11)', () => {
     );
     expect(missedSkills(s, index)).toEqual([]);
   });
+
+  it('발생 표시를 껐다 켜면 판정이 돌아온다', () => {
+    const mark = (on: boolean) => ({ kind: 'mark-event' as const, eventId: 'e1', seen: on });
+    const s = run([plan('e1', [SK.a])], seen(E1), got('좋은 출발'), mark(false), mark(true));
+    expect(missedSkills(s, index)[0]).toMatchObject({ reason: 'other-choice' });
+  });
+
+  it('잘못 읽은 힌트를 0으로 내리면 놓쳤다는 판정도 사라진다', () => {
+    const s = run([plan('e1', [SK.a])], seen(E1), got('좋은 출발'), {
+      kind: 'set-hint',
+      skillId: SK.b,
+      hintLv: 0,
+    });
+    expect(missedSkills(s, index)).toEqual([]);
+  });
+
+  it('힌트가 이벤트보다 먼저 적혀도 근거로 쓴다', () => {
+    const s = run([plan('e1', [SK.a])], got('좋은 출발'), seen(E1));
+    expect(missedSkills(s, index)[0]).toMatchObject({ reason: 'other-choice', sure: true });
+  });
+
+  it('뒤 단계가 나타나면 못 읽은 앞 단계는 지나간 것이다: 남은 이벤트에서 빼고 확인 필요로 알린다', () => {
+    const s = run([plan('e1', [SK.a])], seen('두 번째 이야기의 시작'));
+    expect(missedSkills(s, index)[0]).toMatchObject({
+      skillId: SK.a,
+      reason: 'not-read',
+      sure: false,
+    });
+    expect(missedSkills(s, index)[0]!.left.map((e) => e.eventId)).not.toContain('e1');
+  });
+
+  it('다음 화면의 제목을 못 읽었다고 지나간 것으로 보지 않는다', () => {
+    const s = run([plan('e1', [SK.a])], seen(E1), { ...seen('', 2), title: null });
+    expect(missedSkills(s, index)).toEqual([]);
+  });
+
+  it('제목이 다른 제목에 들어 있기만 한 이벤트는 확실한 것으로 보지 않는다', () => {
+    const s = run([plan('e2', [SK.c])], seen('두 번째 이야기'));
+    expect(s.current?.eventId).toBe('e2');
+    expect(plannedNow(s, index)).toBeNull();
+  });
 });

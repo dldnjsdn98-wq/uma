@@ -100,8 +100,10 @@ function outcomesByHints(state: TrainingState, ev: IndexedEvent) {
 function isOver(state: TrainingState, eventId: string): boolean {
   const seen = state.seen[eventId];
   if (!seen) return false;
-  if (state.current?.eventId !== eventId) return true;
-  return Math.max(...state.turns.map((t) => t.at), 0) >= state.current.at + EVENT_OVER_MS;
+  const cur = state.current;
+  if (cur?.eventId && cur.eventId !== eventId) return true;
+  // 지금 화면을 어느 이벤트인지 못 맞췄으면 아직 같은 이벤트일 수 있다: 시간으로만 본다
+  return Math.max(...state.turns.map((t) => t.at), 0) >= (cur?.at ?? seen.at) + EVENT_OVER_MS;
 }
 
 /** 정한 선택지로 챙기려던 스킬 가운데 놓친 것(이미 힌트를 얻었거나 배운 스킬은 뺀다) */
@@ -118,14 +120,17 @@ export function missedSkills(state: TrainingState, index: EventIndex): MissedSki
     if (found.length && found.every((o) => o.ends))
       brokenAt.set(card, Math.min(step, brokenAt.get(card) ?? Infinity));
   }
+  // 카드마다 본 단계 가운데 가장 늦은 것: 그 앞 단계는 못 읽었어도 이미 지나갔다
+  const latest = new Map<string, number>();
+  for (const e of index.all) {
+    const card = cardOf(e);
+    if (card && e.event.step != null && state.seen[e.event.id])
+      latest.set(card, Math.max(e.event.step, latest.get(card) ?? 0));
+  }
+  const passed = (ev: IndexedEvent) =>
+    ev.event.step != null && ev.event.step < (latest.get(cardOf(ev) ?? '') ?? 0);
   // 끊겼다고 본 뒤의 단계가 나타났으면 끊기지 않은 것이다
-  for (const [card, at] of brokenAt)
-    if (
-      index.all.some(
-        (e) => cardOf(e) === card && (e.event.step ?? 0) > at && !!state.seen[e.event.id],
-      )
-    )
-      brokenAt.delete(card);
+  for (const [card, at] of brokenAt) if ((latest.get(card) ?? 0) > at) brokenAt.delete(card);
   const unreachable = (ev: IndexedEvent) =>
     ev.event.step != null && ev.event.step > (brokenAt.get(cardOf(ev) ?? '') ?? Infinity);
 
@@ -142,7 +147,7 @@ export function missedSkills(state: TrainingState, index: EventIndex): MissedSki
       if (found.length && !mine.length) return 'other-choice';
       if (mine.length && !mine.some((o) => o.skills.includes(skillId))) return 'other-result';
       if (!state.seen[id] && unreachable(ev)) return 'chain-broken';
-      return isOver(state, id) ? 'not-read' : null;
+      return isOver(state, id) || (!state.seen[id] && passed(ev)) ? 'not-read' : null;
     };
     for (const s of skills) {
       const reason = reasonOf(s.skillId);
@@ -154,6 +159,7 @@ export function missedSkills(state: TrainingState, index: EventIndex): MissedSki
           (e) =>
             !state.seen[e.event.id] &&
             !unreachable(e) &&
+            !passed(e) &&
             inDeck(state, e) &&
             eventHints(e.event).some((h) => h.skillId === s.skillId),
         )
