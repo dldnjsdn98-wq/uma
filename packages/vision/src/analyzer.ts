@@ -271,6 +271,7 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
       const stream = o?.stream;
       scrolls.clear(stream);
       frames.clear(stream);
+      areas.interrupt(stream);
       if (!o?.keepCalibration) {
         calibrator.clear(stream);
         areas.unlock(stream);

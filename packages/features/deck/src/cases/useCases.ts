@@ -10,7 +10,7 @@ import { searchCases } from './search.ts';
 const limitFor = (wanted: number) => (wanted > 20 ? 200 : 400);
 
 /** 카드들의 이벤트를 읽는다. 읽는 중이면 null */
-function useSupportEvents(ids: readonly string[]) {
+export function useSupportEvents(ids: readonly string[]) {
   const key = ids.join();
   const [state, setState] = useState<{ key: string; events?: SupportEvents; error?: unknown }>();
   const [attempt, setAttempt] = useState(0);

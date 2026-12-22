@@ -21,6 +21,7 @@ vi.mock('../data.ts', async (original) => ({
 }));
 const searchCases = vi.hoisted(() => vi.fn());
 vi.mock('./search.ts', () => ({ searchCases }));
+import { FactorTab } from '../FactorTab.tsx';
 import { CasesPanel } from './CasesPanel.tsx';
 import { applyCase, canApply, caseCards } from './model.ts';
 
@@ -283,6 +284,51 @@ describe('찾는 동안(D74)', () => {
     expect(screen.getByText('경우를 찾지 못했어요')).toBeTruthy();
     await click(button('다시 시도'));
     expect(screen.getByText('경우 1')).toBeTruthy();
+  });
+});
+
+describe('정한 선택지를 덱에서 보기(D93)', () => {
+  const auto = {
+    ...event,
+    id: 's30001-2',
+    nameKo: '저절로',
+    choices: [{ ...event.choices[1]!, index: 0, label: null, kind: 'none' }],
+  } as TrainingEvent;
+  const choice = (eventId: string, skillIds: string[], over = {}) => ({
+    cardId: '30001',
+    eventId,
+    choiceIndex: 0,
+    skillIds,
+    ...over,
+  });
+  const show = async (eventChoices: ReturnType<typeof choice>[]) => {
+    loadSupportEvents.mockResolvedValue({
+      byCard: new Map([['30001', [event, auto]]]),
+      attribution: null,
+    });
+    const locked = ['30001', null, null, null, null, null];
+    await deckState.set({ ...DEFAULT_DECK_STATE, locked, eventChoices });
+    const ctx = ctxNow();
+    render(<FactorTab ctx={ctx} design={computeDesign(ctx)} />);
+    await settle();
+  };
+
+  it('카드에 고를 선택지 수를 보이고, 누르면 이벤트와 문구를 보여 준다. 자동 단계는 세지 않는다', async () => {
+    await show([choice(event.id, ['1']), choice(auto.id, ['4'], { auto: true })]);
+    await click(button('선택지 1'));
+    const chosen = within(screen.getByRole('region', { name: '정한 이벤트 선택지' }));
+    expect(chosen.getByText('갈림길')).toBeTruthy();
+    expect(chosen.getByText('1. 선택 1')).toBeTruthy();
+    expect(chosen.getByText('자동 발생')).toBeTruthy();
+  });
+  it('자동 단계만 있거나 정한 것이 없으면 카드에 표시하지 않는다', async () => {
+    await show([choice(auto.id, ['4'], { auto: true })]);
+    expect(screen.queryByRole('button', { name: /^선택지/ })).toBeNull();
+  });
+  it('자료가 바뀌어 맞지 않으면 다시 적용하라고 알린다', async () => {
+    await show([choice('없어진 이벤트', ['1'])]);
+    await click(button('선택지 1'));
+    expect(screen.getByText(/이벤트 자료가 바뀌었어요/)).toBeTruthy();
   });
 });
 

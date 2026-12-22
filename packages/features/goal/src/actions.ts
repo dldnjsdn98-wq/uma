@@ -5,8 +5,9 @@ import { IntentError } from '@uma/core';
 import { persisted } from '@uma/runtime';
 import { toast } from '@uma/ui';
 import type { IntentPayload } from '@uma/schema';
-import type { Goal, GoalTarget } from '@uma/schema/goal';
-import { loadBase, raceOf, trackName } from './data.ts';
+import type { Goal } from '@uma/schema/goal';
+import { defaultGoalName } from './auto-name.ts';
+import { loadBase } from './data.ts';
 import { m } from './messages.ts';
 import {
   activate,
@@ -51,20 +52,6 @@ export const editGoal = (id: string, patch: (g: Goal) => Goal) =>
 export const activeGoal = (s: GoalState): Goal | null =>
   s.goals.find((g) => g.id === s.activeId) ?? null;
 
-/** 대상의 기본 이름: 대회명 또는 "한신 2200m" */
-export async function targetName(target: GoalTarget): Promise<string> {
-  const b = await loadBase();
-  if (target.kind === 'competition')
-    return b.competitions.find((c) => c.id === target.competitionId)?.name ?? '대회';
-  if (target.kind === 'race') {
-    const race = raceOf(b, target);
-    if (race) return race.nameKo;
-    const c = b.courses.items.find((x) => x.courseKey === target.courseKey);
-    return c ? `${trackName(b, c.trackId) ?? ''} ${c.length}m`.trim() : '레이스';
-  }
-  return `${trackName(b, target.trackId || null) ?? m.editor.kinds.custom} ${target.distance}m`;
-}
-
 /** intent goal.setActive 처리 */
 export async function handleSetActive(payload: IntentPayload<'goal.setActive'>): Promise<void> {
   await goalState.reload();
@@ -82,10 +69,7 @@ export async function handleSetActive(payload: IntentPayload<'goal.setActive'>):
     payload.pace,
     payload.runnerCardId,
   );
-  const name =
-    payload.name ??
-    reuse?.name ??
-    m.editor.defaultName(await targetName(payload.race), m.paces[pace]);
+  const name = payload.name ?? reuse?.name ?? defaultGoalName(await loadBase(), payload.race, pace);
   await withEvictionNotice(() =>
     goalState.update((s) => applySetActive(s, payload, { name, pace }, now())),
   );

@@ -1,5 +1,5 @@
 import { assetUrl } from '@uma/assets';
-import type { CaseSlot, DeckCase, EventPick } from '@uma/domain/deck';
+import type { CaseSlot, DeckCase } from '@uma/domain/deck';
 import { ASSET_BASE } from '@uma/runtime';
 import { Badge, Button, Collapsible, HelpIcon, ImageCard } from '@uma/ui';
 import { skillName, supportLabel } from '../labels.ts';
@@ -8,6 +8,7 @@ import { m } from '../messages.ts';
 import type { Design, DesignContext } from '../model.ts';
 import { cm } from './messages.ts';
 import { canApply } from './model.ts';
+import { PickLine } from './PickLine.tsx';
 
 type Data = DesignContext['data'];
 /** 제목에 이름을 적는 포기 스킬 수 */
@@ -19,41 +20,6 @@ function caseTitle(data: Data, c: DeckCase, partial: boolean): string {
   const names = c.givenUp.slice(0, NAMES).map((id) => skillName(data, id));
   const rest = c.givenUp.length - names.length;
   return cm.giveUp(rest > 0 ? `${names.join(', ')} ${cm.giveUpMore(rest)}` : names.join(', '));
-}
-
-/** 이벤트에서 고를 선택지 한 줄 */
-function PickLine({ data, pick }: { data: Data; pick: EventPick }) {
-  return (
-    <li class="deck-case__pick">
-      <span class="uma-muted">
-        {pick.eventName}
-        {/* 이름에 ①②③이 있으면 단계가 두 번 보이지 않게 한다 */}
-        {pick.step !== null && !/[①-⑨]/.test(pick.eventName) && ` (${pick.step})`}
-      </span>
-      <span class="deck-row">
-        {pick.kind === 'choice' ? (
-          <span class="uma-strong">
-            {pick.choiceIndex + 1}. {pick.label}
-          </span>
-        ) : (
-          <Badge>{pick.label ?? cm.auto}</Badge>
-        )}
-        {pick.skills.map((s) => (
-          <span key={s.skillId}>
-            {skillName(data, s.skillId)}
-            {s.hintLv !== null && ` ${cm.level(s.hintLv)}`}
-            {s.conditional && ` (${s.when ?? cm.conditional})`}
-          </span>
-        ))}
-        {pick.skills.length === 0 && <Badge icon="info">{cm.chainKeep}</Badge>}
-        {pick.mayEndChain && (
-          <Badge tone="warn" icon="warning">
-            {cm.mayEnd}
-          </Badge>
-        )}
-      </span>
-    </li>
-  );
 }
 
 /** 카드 한 장: 얻는 스킬, 고를 선택지, 바꿔 쓸 카드 */
