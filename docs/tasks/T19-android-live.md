@@ -136,6 +136,8 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 - **D28 렌더러 종료 처리**(2026-12-22): 패널 WebView의 렌더러가 죽으면 패널만 버리고 버블은 두며, 다음에 펼칠 때 새로 만든다. 앱 화면(Capacitor) WebView는 패널과 렌더러를 함께 쓸 수 있어 둘 중 하나라도 처리하지 않으면 앱이 끝나므로 함께 처리한다: 캡처를 끝내고 화면을 다시 만든다. 뜬 지 10초 안에 죽으면 되풀이를 막으려고 시스템에 맡긴다(`RendererRecovery`).
 
+- **D59 ② 버블·패널 자리**(2026-12-22): 상태 표시줄이 보일 때 버블·패널이 계산한 자리보다 그 두께만큼 아래에 떴고, 인식에서 빼는 가림 영역도 어긋났다. 자리는 `OverlayScreen.safe`가 막대·노치를 이미 비워 구하는데 시스템이 창을 한 번 더 내렸기 때문이다. 창을 화면 전체 기준으로 놓게 했다(`fitInsetsTypes = 0`, 컷아웃 ALWAYS). Android 10은 막대 두께를 시스템 치수와 컷아웃으로 구한다.
+
 - **UI/UX 점검 #10 안드로이드 연결**(2026-12-16, T15 #178 후속): 패널의 [다시 시작](라이브 일시 정지 중)은 패널 → 앱 `{ type: 'training-resume' }` → bubble.ts가 intent `training.setPaused({ paused: false })`(T15 추가, 기존 일시 정지 상태를 그대로 씀). 빈 상태의 [앱 열기]는 기존 네이티브 `open-app`(패널 접고 앱 앞으로). 클릭 통과 끄는 법은 켜진 동안 패널 띠("버블을 길게 눌러 끄기")·처음 켤 때 토스트·버블 고리로 이미 안내돼 네이티브 변경 없음(보고서는 꺼진 상태 캡처). 버블이 가리는 정도·드래그·길게 누르기 조작감은 다음 APK 점검표 16번으로 넘겼다. 캡처: `docs/tasks/img/t19-panel-{paused,empty}-{light,dark}.png`(360×640, 네이티브 다리를 흉내 낸 패널 페이지).
 
 - **리팩토링**(2026-12-22, `docs/refactor/2026-12-22-리팩토링.md`): 동작·공개 API 변경 없음. `OverlayController`(창 상태·알림)에서 `BubbleWindow`·`PanelWindow`(뷰와 창 위치), `PanelWeb`(패널 WebView), `OverlayTouch`(끌기), `OverlayScreen`(화면 크기·안전 영역)을 나누고, `ScreenCaptureService`(서비스 수명·투영·알림)에서 `FrameProcessor`(캡처 스레드, 그림 한 장 처리)와 `CaptureScreen`(화면 크기·막대 두께)을 나눴다. 순수 계산 `barHints`·`toSent`는 `GameArea`로 옮기고 테스트를 붙였다. 캡처 알림 만들기는 "알림 단추 동작은 모두 onStartCommand가 처리한다" 테스트가 서비스 파일을 보므로 그대로 뒀다.
