@@ -7,7 +7,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.hardware.input.InputManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -22,8 +21,7 @@ import kr.gongbang.uma.realScreenSize
 
 /**
  * 게임 화면 위 테두리(TRN-12). 버블·패널과 따로 떠 있는 전체 화면 창 하나에 그린다. 메인 스레드에서만 쓴다([drawn] 읽기 제외).
- * - 터치는 모두 게임으로 간다: 창이 터치를 받지 않고(FLAG_NOT_TOUCHABLE), 불투명도를 시스템 한도 아래로 둔다.
- *   Android 12+는 한도(보통 0.8)보다 진한 다른 앱 창 아래로 터치를 보내지 않는다.
+ * - 터치는 모두 게임으로 간다: 창이 터치를 받지 않고(FLAG_NOT_TOUCHABLE), 불투명도를 시스템 한도 아래로 둔다(TouchOpacity).
  * - 화면이 회전하거나 캡처가 끝나면 스스로 지운다. 자리가 어긋난 테두리를 남기지 않는다.
  */
 object OutlineOverlay {
@@ -34,7 +32,7 @@ object OutlineOverlay {
     var drawn: Drawn? = null
         private set
 
-    private class Live(val app: Context, val wm: WindowManager, val view: OutlineView, val alpha: Float)
+    private class Live(val app: Context, val wm: WindowManager, val view: OutlineView, val params: WindowManager.LayoutParams)
 
     private val main = Handler(Looper.getMainLooper())
     private var live: Live? = null
@@ -60,7 +58,8 @@ object OutlineOverlay {
             view.toScreen(r.x, r.y, r.w, r.h)?.let { l.view.shape(it, ContextCompat.getColor(app, color), r.label) }
         }
         l.view.show(shapes)
-        drawn = Drawn(shapes, l.alpha, screen.first, screen.second)
+        drawn = Drawn(shapes, l.params.alpha, screen.first, screen.second)
+        OverlayController.refreshPanelOpacity()
         return true
     }
 
@@ -68,6 +67,7 @@ object OutlineOverlay {
         drawn = null
         val l = live ?: return
         live = null
+        OverlayController.refreshPanelOpacity()
         CaptureSession.removeRunningListener(onRunning)
         l.app.unregisterComponentCallbacks(onConfig)
         try {
@@ -78,7 +78,6 @@ object OutlineOverlay {
     }
 
     private fun open(app: Context, wm: WindowManager): Live {
-        val alpha = maxAlpha(app)
         val v = OutlineView(app)
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -91,7 +90,7 @@ object OutlineOverlay {
             PixelFormat.TRANSLUCENT,
         )
         params.gravity = Gravity.TOP or Gravity.START
-        params.alpha = alpha
+        params.alpha = alphaNow(app)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // 상태 표시줄·노치 자리까지 덮어야 화면 좌표와 창 좌표가 같다
             params.fitInsetsTypes = 0
@@ -102,19 +101,20 @@ object OutlineOverlay {
         wm.addView(v, params)
         app.registerComponentCallbacks(onConfig)
         CaptureSession.addRunningListener(onRunning)
-        return Live(app, wm, v, alpha).also { live = it }
+        return Live(app, wm, v, params).also { live = it }
     }
 
-    private fun maxAlpha(app: Context): Float {
-        val limit = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            app.getSystemService(InputManager::class.java).maximumObscuringOpacityForTouch
-        } else {
-            MAX_ALPHA
-        }
-        return limit.coerceIn(0f, MAX_ALPHA)
-    }
+    private fun alphaNow(app: Context) = TouchOpacity.perWindow(TouchOpacity.limit(app), if (OverlayController.passesTouches) 2 else 1)
 
-    private const val MAX_ALPHA = 0.8f
+    /** 클릭 통과 패널이 생기거나 없어지면 불투명도를 다시 나눈다(합쳐서 한도를 넘지 않게) */
+    fun refreshOpacity() {
+        val l = live ?: return
+        val alpha = alphaNow(l.app)
+        if (alpha == l.params.alpha) return
+        l.params.alpha = alpha
+        l.wm.updateViewLayout(l.view, l.params)
+        drawn = drawn?.let { Drawn(it.shapes, alpha, it.screenW, it.screenH) }
+    }
 
     private val onRunning: (Boolean) -> Unit = { running -> if (!running) main.post { clear() } }
 

@@ -99,7 +99,28 @@ object OverlayController {
         snapshotOccluders()
     }
 
+    /** 클릭 통과 중인 패널이 떠 있는지(터치를 게임으로 보내는 창) */
+    val passesTouches: Boolean get() = clickThrough && expanded && panel != null
+
+    /**
+     * 클릭 통과 중에만 패널 창을 시스템 한도 아래로 흐리게 한다(끄면 원래대로). 테두리 창(TRN-12)과 겹치면 불투명도가
+     * 합쳐지므로 둘이 나눠 갖는다. 테두리가 생기거나 없어질 때 OutlineOverlay도 부른다.
+     */
+    fun refreshPanelOpacity() {
+        val e = env ?: return
+        val p = panel ?: return
+        val alpha = when {
+            !clickThrough -> 1f
+            else -> TouchOpacity.perWindow(TouchOpacity.limit(e.app), if (OutlineOverlay.drawn != null) 2 else 1)
+        }
+        if (p.params.alpha == alpha) return
+        p.params.alpha = alpha
+        updateLayout(p.root, p.params)
+    }
+
     private fun changed() {
+        refreshPanelOpacity()
+        OutlineOverlay.refreshOpacity()
         snapshotOccluders()
         onStateChange?.invoke()
         stateListeners.forEach { it() }
