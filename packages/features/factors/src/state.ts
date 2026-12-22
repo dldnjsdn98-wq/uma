@@ -9,6 +9,7 @@ import { loadCatalog, loadGuides } from './data.ts';
 import { guideTargetsFor, type GuideTargets } from '@uma/domain/guides';
 import type { GuideFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
+import { rerollsStore } from './reroll/store.ts';
 import { draftStore, individualsStore, prefsStore } from './store.ts';
 
 const log = createLogger('factors');
@@ -18,6 +19,7 @@ export const deps = (): FactorDeps => ({
   individuals: keyedStore(individualsStore),
   prefs: getStorage().single(prefsStore),
   draft: getStorage().single(draftStore),
+  rerolls: keyedStore(rerollsStore),
   media: mediaOf(getStorage()),
 });
 
