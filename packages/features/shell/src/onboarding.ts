@@ -6,7 +6,7 @@ import { defineStore } from '@uma/storage';
  * 첫 실행 둘러보기(APP-05) 상태. store `shell.onboarding`.
  * 기기마다 화면 구성(데스크톱·폰)이 달라 백업에는 넣지 않는다(기기마다 한 번 본다).
  */
-export const onboardingSchema = z.object({
+const onboardingSchema = z.object({
   /** 마지막으로 본 둘러보기 판(0 = 아직 안 봄) */
   tourVersion: z.number().int().min(0),
   /** 마지막으로 닫은 시각(ISO) */

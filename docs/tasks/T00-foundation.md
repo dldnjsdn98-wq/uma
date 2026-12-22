@@ -247,5 +247,10 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
   - #11(T11 전달): 작은 아이콘 버튼(`IconButton size="sm"`)도 터치에서 눌림 영역을 44×44로 넓혔다. 그 기준으로 `.uma-btn`에 `position: relative`를 줬다.
   - #23(T14 전달): `Tabs`가 넘치면 고른 탭이 보이게 탭 줄 안에서만 가로 스크롤한다(`scrollIntoRow`, 페이지는 움직이지 않음). 가장자리 그림자는 #181에 들어갔다.
   - `tour.spec` "Esc로 건너뛰고, 명령 팔레트로 다시 연다": 팔레트가 뜨고 입력칸에 포커스가 간 것, 항목이 선택된 것을 기다린 뒤 Enter를 누르게 고쳤다(부하 때 다른 입력칸을 잡던 문제).
+- **리팩토링(2026-12-22, `docs/refactor/2026-12-22-리팩토링.md`)**: 동작과 화면은 그대로다.
+  - 공용 훅 `useLoad`(`@uma/runtime`)를 만들었다(계약 추가, 별도 PR).
+  - `components.css`를 `styles/components/*.css`로 나눴다. `@import` 순서가 우선순위라 원래 순서를 지켰고, 빌드된 CSS가 전과 같다. 떠 있는 층(`overlay.css`)과 터치 영역(`touch.css`)은 여러 컴포넌트가 규칙을 함께 써서 묶어 뒀다.
+  - Shell은 사이드바 상태·메뉴·상단 바·화면 고르기로, 설정 화면은 '화면'·'정보' 구역으로 나누고 네 곳에 있던 설정 줄(`Row`)을 하나로 합쳤다. Table·CourseRail·CommandPalette는 계산과 부분 화면을 떼고, UI 갤러리는 구역별 파일로 나눴다.
+  - `Picker`는 그대로 뒀다: 목록 하나와 키보드 조작이 전부라 나누면 상태만 넘겨 다니게 된다.
 - **버전**: TypeScript 6.0(typescript-eslint가 <6.1 지원), Preact 10.29(11은 테스트 도구 호환을 확인하지 않음), Vite 8, Vitest 5, Electron 45, electron-vite 6, Playwright 1.63, zod 4, Node 22.
 - **폰트**: (개편 직후) SUIT → Pretendard → 시스템 순서였고, T01 통합 때 SUIT를 번들하기로 바꿨다(위 "글꼴").
