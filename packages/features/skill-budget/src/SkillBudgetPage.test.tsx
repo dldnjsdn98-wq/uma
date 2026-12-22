@@ -248,7 +248,9 @@ describe('스킬 구입 화면', () => {
     const { container } = await ready();
     expect(container.querySelector('.uma-stat-row, .spb-stack')!.textContent).toContain('663');
     const balance = screen.getByTestId('spb-balance');
-    expect(within(balance).getByText(m.balance.met.acceleration)).toBeTruthy();
+    // 실제값과 필요값은 글자로 보인다(폰에서는 title을 볼 수 없다)
+    expect(within(balance).getByText('종반 가속 충족 1/1개')).toBeTruthy();
+    expect(balance.querySelector('[title]')).toBeNull();
     expect(within(balance).getByText(m.balance.short('recovery', 1))).toBeTruthy();
     expect(cells(screen.getByRole('table', { name: m.result.caption }), NAMES)).toEqual([
       ['금색 스킬', '우선 구매', '필수', '240', '1.25'],
@@ -256,6 +258,18 @@ describe('스킬 구입 화면', () => {
       ['직선 가속', '균형: 가속', '핵심', '160', '0.60'],
       ['페이스 업', '가치', '있으면 좋음', '110', '2.00'],
     ]);
+  });
+
+  it('회복을 채우면 배지에 실제값과 필요값(%)을 적는다', async () => {
+    const [recovery, ...others] = profile.balance;
+    goal.profile.value = {
+      ...profile,
+      balance: [{ ...recovery, minPct: 2.5 }, ...others],
+    } as GoalProfile;
+    await ready();
+    const balance = screen.getByTestId('spb-balance');
+    expect(within(balance).getByText('회복 충족 3/2.5%')).toBeTruthy();
+    expect(within(balance).queryByText(m.balance.short('recovery', 1))).toBeNull();
   });
 
   it('필수 비용이 보유 Pt를 넘으면 오류 한 줄', async () => {

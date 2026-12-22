@@ -66,8 +66,11 @@ export const m = {
     value: '가치',
   } satisfies Record<PickReason, string>,
   balance: {
-    /** 충족: 짧은 배지 */
-    met: { recovery: '회복 충족', acceleration: '종반 가속 충족' },
+    /** 충족: 짧은 배지. 실제값/필요값을 함께 적는다(폰에서는 title을 볼 수 없다) */
+    met: (b: BalanceStatus) =>
+      b.kind === 'recovery'
+        ? `회복 충족 ${b.actual}/${b.required}%`
+        : `종반 가속 충족 ${b.actual}/${b.required}개`,
     /**
      * 미충족: 줄바꿈되는 알림 줄(내부 수치 없이 할 일만). picked = 추천에 든 그 분야 스킬 수
      */
@@ -77,10 +80,6 @@ export const m = {
         ? `추천한 ${what} 스킬만으로는 ${what}이 모자라요. ${what} 스킬 후보를 더 넣거나 보유 Pt를 늘려 보세요`
         : `추천에 ${what} 스킬이 없어요. ${what} 스킬 후보를 넣거나 보유 Pt를 늘려 보세요`;
     },
-    detail: (b: BalanceStatus) =>
-      b.kind === 'recovery'
-        ? `회복 ${b.actual}% / 필요 ${b.required}%`
-        : `종반 가속 ${b.actual}개 / 필요 ${b.required}개`,
   },
 
   error: (e: OptimizeError): string => {
