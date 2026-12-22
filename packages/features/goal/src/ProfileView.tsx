@@ -17,7 +17,6 @@ import {
   StatRow,
   Switch,
   toast,
-  Tooltip,
 } from '@uma/ui';
 import { editGoal, saveFailed } from './actions.ts';
 import { RailLegend } from './RailLegend.tsx';
@@ -40,7 +39,7 @@ import { WhyDrawer } from './WhyDrawer.tsx';
 function Summary({ profile, today }: { profile: GoalProfile; today: string }) {
   const r = profile.race;
   return (
-    <div class="goal-row" data-testid="goal-summary">
+    <div class="goal-row goal-summary" data-testid="goal-summary">
       <span class="uma-strong">{r.name}</span>
       <Badge>{m.paces[profile.goal.pace]}</Badge>
       <span class="uma-muted">{raceSummary(profile)}</span>
@@ -56,23 +55,26 @@ function Summary({ profile, today }: { profile: GoalProfile; today: string }) {
         </Badge>
       )}
       {r.banned.length > 0 && (
-        <Badge title={r.banned.join(', ')}>{m.summary.banned(r.banned.length)}</Badge>
+        <span class="goal-help">
+          <Badge>{m.summary.banned(r.banned.length)}</Badge>
+          <HelpIcon label={m.summary.bannedList} placement="bottom">
+            {r.banned.join(', ')}
+          </HelpIcon>
+        </span>
       )}
       {profile.guide && profile.guide.skillCount > 0 && (
-        <Tooltip
-          content={m.summary.guideHelp(
-            profile.guide.guideKey,
-            profile.guide.skillCount,
-            profile.guide.accelMin,
-            profile.guide.referenceStamina,
-          )}
-        >
-          <span tabIndex={0} data-testid="goal-guide-badge">
-            <Badge tone="accent" icon="map">
-              {m.summary.guide}
-            </Badge>
-          </span>
-        </Tooltip>
+        <span class="goal-help" data-testid="goal-guide-badge">
+          <Badge tone="accent" icon="map">
+            {m.summary.guide}
+          </Badge>
+          <HelpIcon label={m.summary.guide} placement="bottom">
+            {m.summary.guideHelp(
+              profile.guide.skillCount,
+              profile.guide.accelMin,
+              profile.guide.referenceStamina,
+            )}
+          </HelpIcon>
+        </span>
       )}
       {profile.course.estimated && <Badge>{m.summary.courseEstimated}</Badge>}
     </div>

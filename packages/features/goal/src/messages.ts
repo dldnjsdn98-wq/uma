@@ -111,10 +111,11 @@ export const m = {
     ended: '종료',
     debuffBan: '디버프 금지',
     banned: (n: number) => `금지 스킬 ${n.toLocaleString('ko-KR')}개`,
+    bannedList: '금지 스킬 목록',
     guide: '공략 기준',
-    guideHelp: (key: string, n: number, accel: number | null, stamina: number | null) =>
+    guideHelp: (n: number, accel: number | null, stamina: number | null) =>
       [
-        `${key} 공략의 우선순위 ${n}개를 핵심으로 써요. 나머지는 계산 가치 순으로 뒤에 붙어요.`,
+        `목표 공략의 우선순위 ${n}개를 핵심으로 써요. 나머지는 계산 가치 순으로 뒤에 붙어요.`,
         accel != null ? `종반 가속은 ${accel}개 이상을 기준으로 해요.` : '',
         stamina != null
           ? `필요 회복은 공략 스태미나 ${stamina.toLocaleString('ko-KR')} 기준이에요.`

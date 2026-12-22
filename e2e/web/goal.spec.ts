@@ -152,3 +152,39 @@ test('직접 입력 목표의 거리를 키보드로 칠 수 있다', async ({ p
   await edit.getByRole('button', { name: '저장' }).click();
   await expect(page.getByTestId('goal-summary')).toContainText('4000m');
 });
+
+for (const [name, options] of [
+  ['데스크톱', { viewport: { width: 1440, height: 900 } }],
+  ['폰 터치', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }],
+] as const)
+  test(`금지 스킬 목록과 공략 기준 설명을 눌러서 연다(${name})`, async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ ...options, baseURL });
+    const page = await context.newPage();
+    await page.goto('./#/goal');
+    await page.getByRole('button', { name: '새 목표' }).first().click();
+    const dialog = page.getByRole('dialog', { name: '새 목표' });
+    await dialog.getByLabel('대회').selectOption('cm39');
+    await dialog.getByRole('button', { name: '저장' }).click();
+
+    const summary = page.getByTestId('goal-summary');
+    for (const [label, text] of [
+      ['금지 스킬 목록', /, .+, /],
+      ['공략 기준', /공략의 우선순위 \d+개를 핵심으로 써요/],
+    ] as const) {
+      const icon = summary.getByRole('button', { name: label, exact: true });
+      const tip = summary.getByRole('tooltip').filter({ hasText: text });
+      await expect(tip).toHaveCount(0);
+      if ('hasTouch' in options) await icon.tap();
+      else await icon.click();
+      await expect(tip).toBeVisible();
+      await expect(tip).not.toContainText(/\w+\/\w+/); // 공략 파일 키(cm39/campaign)를 보이지 않는다
+      // 화면 밖으로 잘리지 않는다
+      const box = (await tip.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(options.viewport.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(options.viewport.height);
+      await page.keyboard.press('Escape');
+      await expect(tip).toHaveCount(0);
+    }
+    await context.close();
+  });
