@@ -3,11 +3,16 @@ import { ownership } from '@uma/feature-collection/selectors';
 import { deckSelection } from '@uma/feature-deck/selectors';
 import { factorIndividuals } from '@uma/feature-factors/selectors';
 import { futureEvents } from '@uma/feature-future/selectors';
-import { activeGoalProfile, goalList, goalProfileStatus } from '@uma/feature-goal/selectors';
+import {
+  activeGoalEnded,
+  activeGoalProfile,
+  goalList,
+  goalProfileStatus,
+} from '@uma/feature-goal/selectors';
 import { plannerTrainings } from '@uma/feature-planner/selectors';
-import { Badge, LinkList, LinkRow, PageHeader } from '@uma/ui';
+import { Badge, LinkList, LinkRow, PageHeader, Skeleton } from '@uma/ui';
 import { m } from './messages.ts';
-import { nextTodos, parentsLeft, TODO_ICON } from './todos.ts';
+import { nextTodos, parentsLeft, TODO_ICON, todosReady, type TodoInput } from './todos.ts';
 import './home.css';
 
 const todos = computed(() => {
@@ -20,13 +25,16 @@ const todos = computed(() => {
   const status = goalProfileStatus.value;
   const deck = deckSelection.value;
   const steps = plannerTrainings.value;
-  return nextTodos({
+  const input: TodoInput = {
     hasOwnership: own,
     hasGoal: status === 'none' ? false : true,
+    // 목표를 계산하지 못했으면 끝났는지 알 수 없다. 끝나지 않은 것으로 보고 할 일을 그대로 보인다
+    goalEnded: status === 'error' ? false : activeGoalEnded.value,
     deckStarted: deck ? deck.mainDeck.some(Boolean) : null,
     planner: { steps: steps.length, parentsLeft: parentsLeft(steps) },
     individuals: factorIndividuals.ready.value ? factorIndividuals.list.value.length : null,
-  });
+  };
+  return { list: nextTodos(input), ready: todosReady(input) };
 });
 
 /** 05.12 같은 짧은 날짜(한국 날짜 문자열 YYYY-MM-DD에서) */
@@ -60,7 +68,7 @@ function GoalCard() {
  * 다른 기능은 selector로만 읽는다. 나머지는 각 화면으로 가서 본다.
  */
 export default function HomePage() {
-  const list = todos.value;
+  const { list, ready } = todos.value;
   const events = futureEvents.upcoming.value.slice(0, 5);
   const recent = factorIndividuals.list.value.slice(0, 3);
   return (
@@ -79,7 +87,13 @@ export default function HomePage() {
             {m.todo.title}
           </h2>
           {list.length === 0 ? (
-            <p class="uma-muted">{m.todo.none}</p>
+            ready ? (
+              <p class="uma-muted">{m.todo.none}</p>
+            ) : (
+              <div aria-busy="true">
+                <Skeleton lines={2} />
+              </div>
+            )
           ) : (
             <LinkList label={m.todo.title}>
               {list.map((t) => (
