@@ -18,14 +18,25 @@ class FrameGate(fps: Double, private val threshold: Double, private val keepAliv
     private var lastSig: IntArray? = null
     private var passUntil = Long.MIN_VALUE / 2
 
-    /** 이 시각 프레임은 보지 않고 버린다 */
+    /** 마지막으로 본 프레임이 비슷해서 걸러졌는지(보낸 것보다 새 그림이 있음) */
+    var hasNewer = false
+        private set
+
+    /** 다음 프레임을 볼 수 있을 때까지 남은 시간(ms) */
+    fun waitMs(now: Long): Long = (minIntervalMs - (now - lastLookedAt)).coerceIn(0, minIntervalMs)
+
+    /** 이 시각 프레임은 아직 볼 때가 아니다 */
     fun tooSoon(now: Long): Boolean = now - lastLookedAt < minIntervalMs
 
     /** 서명을 보고 보낼지 정한다. true면 보낸 것으로 기록한다 */
     fun offer(now: Long, sig: IntArray): Boolean {
         lastLookedAt = now
         val prev = lastSig
-        if (prev != null && !passing(now) && distance(prev, sig) < threshold && now - lastSentAt < keepAliveMs) return false
+        if (prev != null && !passing(now) && distance(prev, sig) < threshold && now - lastSentAt < keepAliveMs) {
+            hasNewer = true
+            return false
+        }
+        hasNewer = false
         lastSig = sig
         lastSentAt = now
         return true

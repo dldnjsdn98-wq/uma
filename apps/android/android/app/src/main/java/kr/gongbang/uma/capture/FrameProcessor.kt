@@ -35,17 +35,29 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
         pillarCandidate = null
     }
 
-    /** 화면이 멈춰 새 그림이 없으면 마지막 프레임을 다시 올린다(다수결 표) */
+    /**
+     * 화면이 멈춰 새 그림이 없으면 다시 올린다(다수결 표). 비슷해서 걸렀던 더 새 그림이 있으면 그것을 보낸다:
+     * 스크롤 끝의 작은 움직임이 걸러진 채 옛 자리가 계속 나가지 않게.
+     */
     fun keepAlive(now: Long) {
-        if (gate.keepAliveDue(now) && CaptureSession.mailbox.republish(now - startedAt) != null) {
+        if (!gate.keepAliveDue(now)) return
+        val bmp = padded
+        if (gate.hasNewer && bmp != null) {
+            process(now, bmp, frameW)
+            return
+        }
+        if (CaptureSession.mailbox.republish(now - startedAt) != null) {
             gate.markSent(now)
             CaptureSession.flow.onPublished()
         }
     }
 
+    /** 초당 장수 제한 때문에 다음 그림을 볼 때까지 기다릴 시간(ms). 0이면 바로 볼 수 있다 */
+    fun waitMs(now: Long): Long = if (gate.tooSoon(now)) gate.waitMs(now) else 0
+
+    /** 그림 한 장을 본다. [waitMs]가 0일 때 부른다 */
     fun offer(img: Image) {
         val now = SystemClock.elapsedRealtime()
-        if (gate.tooSoon(now)) return
         process(now, copyPixels(img), img.width)
     }
 

@@ -89,4 +89,26 @@ class FrameGateTest {
         assertTrue(g.passing(2999))
         assertFalse(g.passing(3000))
     }
+
+    @Test
+    fun `비슷해서 거른 뒤에는 보낸 것보다 새 그림이 있다고 알리고, 보내면 지운다`() {
+        val g = FrameGate(fps = 2.0, threshold = 1.5, keepAliveMs = 2000)
+        val a = IntArray(FrameGate.SIG * FrameGate.SIG) { 100 }
+        val nudged = IntArray(a.size) { 101 }
+        assertTrue(g.offer(0, a))
+        assertFalse(g.hasNewer)
+        assertFalse(g.offer(500, nudged))
+        assertTrue(g.hasNewer)
+        assertTrue(g.keepAliveDue(2000))
+        assertTrue(g.offer(2000, nudged))
+        assertFalse(g.hasNewer)
+    }
+
+    @Test
+    fun `다음에 볼 수 있을 때까지 남은 시간`() {
+        val g = FrameGate(fps = 2.0, threshold = 1.5, keepAliveMs = 2000)
+        g.offer(1000, IntArray(FrameGate.SIG * FrameGate.SIG))
+        assertEquals(400L, g.waitMs(1100))
+        assertEquals(0L, g.waitMs(1500))
+    }
 }
