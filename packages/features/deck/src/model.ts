@@ -121,7 +121,7 @@ export function computeDesign(ctx: DesignContext): Design {
       search: {
         weights: state.weights,
         fixed: state.locked.flatMap((cardId, i) =>
-          cardId ? [{ cardId, rental: i === RENTAL_SLOT }] : [],
+          cardId ? [i === RENTAL_SLOT ? { cardId, rental: true } : { cardId, slot: i }] : [],
         ),
       },
     },

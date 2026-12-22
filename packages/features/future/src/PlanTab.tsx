@@ -62,13 +62,17 @@ export function PlanTab({
     void loadPickupNames();
   }, []);
 
+  const addDrawer = <AddBannerDrawer open={adding.value} onClose={() => (adding.value = false)} />;
   if (!upcoming.length)
     return (
-      <EmptyState
-        icon="calendar"
-        title={m.plan.empty}
-        action={<Button onClick={() => (adding.value = true)}>{m.plan.addBanner}</Button>}
-      />
+      <>
+        <EmptyState
+          icon="calendar"
+          title={m.plan.empty}
+          action={<Button onClick={() => (adding.value = true)}>{m.plan.addBanner}</Button>}
+        />
+        {addDrawer}
+      </>
     );
 
   return (
@@ -76,7 +80,7 @@ export function PlanTab({
       <StatRow>
         <Stat label={m.plan.income} value={m.n(summary.income.jewels)} unit={m.res.jewels} />
         <Stat label={m.plan.spend} value={m.n(summary.spend.jewels)} unit={m.res.jewels} />
-        <Stat label={m.plan.final} value={m.n(summary.final.jewels)} unit={m.res.jewels} accent />
+        <Stat label={m.plan.final} value={m.n(summary.final.jewels)} unit={m.res.jewels} />
         <Stat label={m.plan.shortBanners} value={String(summary.shortBanners)} />
       </StatRow>
       <CourseRail
@@ -123,7 +127,7 @@ export function PlanTab({
           onClose={() => (selected.value = null)}
         />
       )}
-      <AddBannerDrawer open={adding.value} onClose={() => (adding.value = false)} />
+      {addDrawer}
     </div>
   );
 }

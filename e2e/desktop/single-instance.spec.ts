@@ -1,30 +1,26 @@
-import { _electron as electron, expect, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { appArgs, appEnv, electronPath, launchApp, tempDir } from './app.ts';
 
 /**
  * 단일 인스턴스와 데이터 폴더 이동(T17 리뷰 I4).
  * 앱이 켜진 채 데이터 폴더 이동을 예약하고 앱을 한 번 더 실행하면, 두 번째 실행은 이동하지 않고 꺼져야 한다.
  * 이동은 첫 앱을 끄고 다시 켤 때 일어난다.
  */
-const appDir = fileURLToPath(new URL('../../apps/desktop/', import.meta.url));
-const electronPath = createRequire(appDir)('electron') as unknown as string;
-const args = [appDir, ...(process.env.CI ? ['--no-sandbox'] : [])];
 // electron.launch는 root일 때 --no-sandbox를 알아서 붙이지만 직접 spawn할 때는 붙여야 한다(컨테이너).
 const spawnArgs =
-  process.getuid?.() === 0 && !args.includes('--no-sandbox') ? [...args, '--no-sandbox'] : args;
+  process.getuid?.() === 0 && !appArgs.includes('--no-sandbox')
+    ? [...appArgs, '--no-sandbox']
+    : appArgs;
 
 test('앱이 켜져 있으면 두 번째 실행은 데이터 폴더를 옮기지 않고 끝난다', async () => {
-  const base = mkdtempSync(join(tmpdir(), 'uma-e2e-single-'));
-  const target = join(mkdtempSync(join(tmpdir(), 'uma-e2e-target-')), 'data');
-  const env = { ...process.env, ELECTRON_RENDERER_URL: '', UMA_DEV_BASE_DIR: base };
+  const base = tempDir('uma-e2e-single-');
+  const target = join(tempDir('uma-e2e-target-'), 'data');
   const configFile = join(base, 'desktop-config.json');
 
-  const first = await electron.launch({ executablePath: electronPath, args, env });
+  const first = await launchApp(base);
   await (await first.firstWindow()).waitForLoadState('domcontentloaded');
   await first.evaluate(({ app }) => {
     const g = globalThis as { secondInstance?: number };
@@ -36,7 +32,7 @@ test('앱이 켜져 있으면 두 번째 실행은 데이터 폴더를 옮기지
   writeFileSync(configFile, JSON.stringify({ updateChannel: 'stable', pendingDataDir: target }));
 
   const code = await new Promise<number | null>((resolve, reject) => {
-    const p = spawn(electronPath, spawnArgs, { env, stdio: 'ignore' });
+    const p = spawn(electronPath, spawnArgs, { env: appEnv(base), stdio: 'ignore' });
     const t = setTimeout(() => {
       p.kill();
       reject(new Error('두 번째 실행이 끝나지 않음'));
@@ -60,7 +56,7 @@ test('앱이 켜져 있으면 두 번째 실행은 데이터 폴더를 옮기지
   await first.close();
 
   // 첫 앱을 끄고 다시 켜면 그때 옮긴다
-  const again = await electron.launch({ executablePath: electronPath, args, env });
+  const again = await launchApp(base);
   await (await again.firstWindow()).waitForLoadState('domcontentloaded');
   expect(existsSync(join(target, '.uma-gongbang-data'))).toBe(true);
   expect(JSON.parse(readFileSync(configFile, 'utf8'))).toEqual({
@@ -72,9 +68,8 @@ test('앱이 켜져 있으면 두 번째 실행은 데이터 폴더를 옮기지
 });
 
 test('메인 창을 닫으면 클릭 통과 오버레이도 닫히고 앱이 끝난다', async () => {
-  const base = mkdtempSync(join(tmpdir(), 'uma-e2e-overlay-'));
-  const env = { ...process.env, ELECTRON_RENDERER_URL: '', UMA_DEV_BASE_DIR: base };
-  const app = await electron.launch({ executablePath: electronPath, args, env });
+  const base = tempDir('uma-e2e-overlay-');
+  const app = await launchApp(base);
   const win = await app.firstWindow();
   await win.waitForLoadState('domcontentloaded');
   expect(await win.evaluate(() => window.umaDesktop!.overlay!.open('training', true))).toBe(true);

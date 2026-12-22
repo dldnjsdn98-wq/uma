@@ -1,0 +1,217 @@
+/**
+ * 서포트 카드 한 장으로 챙길 수 있는 스킬 묶음(DECK-14).
+ * 힌트로 주는 스킬은 언제나 함께 얻을 수 있다. 이벤트로만 주는 스킬은 선택지에 달려 있어,
+ * 한 이벤트의 서로 다른 선택지에 있으면 함께 얻을 수 없고(선택지 충돌), 연속 이벤트는 앞 단계에서
+ * 끊는 선택지를 고르면 뒤 단계의 스킬을 못 얻는다. 한 선택지의 결과가 갈리면 결과마다 따로 본다. 확률이라 "얻을 수 있음"이지 획득 보장이 아니다.
+ */
+import type { EventChoice, TrainingEvent } from '@uma/schema/data';
+
+export interface EventSkill {
+  skillId: string;
+  /** 결과마다 다르면 가장 낮은 값. 자료에 없으면 null */
+  hintLv: number | null;
+  /** 결과가 갈려 이 스킬이 안 나올 수도 있음 */
+  conditional: boolean;
+  /** 이 스킬이 나오는 분기 이름("성공 시" 등). 이름 없는 갈림("또는")이거나 확실하면 null */
+  when: string | null;
+}
+
+/** 이벤트에서 고를 선택지 */
+export interface EventPick {
+  eventId: string;
+  eventName: string;
+  /** 연속 이벤트 단계. 단계가 없으면 null(연속 이벤트로 가는 관문도 null) */
+  step: number | null;
+  choiceIndex: number;
+  /** 선택지 문구. 선택지가 없는 이벤트면 null */
+  label: string | null;
+  /** choice = 사용자가 고름, none = 자동, condition = 조건에 따라 정해짐(문구가 조건) */
+  kind: EventChoice['kind'];
+  /** 챙길 스킬. 빈 목록이면 연속 이벤트가 끊기지 않게 고르는 선택지 */
+  skills: readonly EventSkill[];
+  /** 이 선택지를 골라도 결과에 따라 연속 이벤트가 끊길 수 있음 */
+  mayEndChain: boolean;
+}
+
+/** 카드 한 장으로 함께 챙길 수 있는 스킬 묶음. 다른 묶음에 완전히 포함되는 것은 없다 */
+export interface CardOption {
+  skills: readonly string[];
+  /** 순서대로: 연속 이벤트(단계 순) → 나머지 */
+  picks: readonly EventPick[];
+  /** 이벤트로 주지만 선택지 자료가 없는 스킬(선택지 미확인) */
+  unconfirmed: readonly string[];
+}
+
+export interface EventCard {
+  hintSkills: readonly string[];
+  eventSkills: readonly string[];
+}
+
+const CIRCLED = '①②③④⑤⑥⑦⑧⑨';
+/** 연속 이벤트 단계. 자료에 단계가 비었어도 이름에 ①②③이 있으면 그것을 쓴다 */
+function stepOf(e: TrainingEvent): number | null {
+  if (e.step !== null) return e.step;
+  const at = [...e.nameKo].map((ch) => CIRCLED.indexOf(ch)).find((i) => i >= 0);
+  return at === undefined ? null : at + 1;
+}
+
+const endsChain = (o: EventChoice['outcomes'][number]) =>
+  o.rewards.some((r) => r.type === 'chainEnd');
+
+const lower = (a: number | null, b: number | null) =>
+  a === null || b === null ? (a ?? b) : Math.min(a, b);
+
+interface Branch {
+  pick: EventPick;
+  /** 이 결과가 나오면 연속 이벤트가 끊긴다 */
+  ends: boolean;
+}
+
+/** 이벤트의 선택지 × 결과. `chained`면 연속 이벤트를 끊는지도 본다 */
+function branchesOf(
+  event: TrainingEvent,
+  step: number | null,
+  chained: boolean,
+  wanted: ReadonlySet<string>,
+): Branch[] {
+  return event.choices.flatMap((c) => {
+    const levels = c.outcomes.map((o) => {
+      const lv = new Map<string, number | null>();
+      for (const r of o.rewards)
+        if (r.type === 'skillHint' && r.skillId !== null && wanted.has(r.skillId))
+          lv.set(r.skillId, lower(lv.get(r.skillId) ?? null, r.hintLv));
+      return lv;
+    });
+    return c.outcomes.map((o, i): Branch => {
+      const ends = chained && endsChain(o);
+      return {
+        ends,
+        pick: {
+          eventId: event.id,
+          eventName: event.nameKo,
+          step,
+          choiceIndex: c.index,
+          label: c.label,
+          // 하나뿐인 선택지에 문구가 있으면 고르는 것이 아니라 발생 조건이다
+          kind: c.kind === 'choice' && event.choices.length === 1 ? 'condition' : c.kind,
+          mayEndChain: !ends && chained && c.outcomes.some(endsChain),
+          skills: [...levels[i]!].map(([skillId, hintLv]): EventSkill => {
+            const conditional = levels.some((lv) => !lv.has(skillId));
+            return {
+              skillId,
+              hintLv: conditional
+                ? hintLv
+                : levels.reduce((n, lv) => lower(n, lv.get(skillId)!), hintLv),
+              conditional,
+              when: conditional && o.when !== '또는' ? o.when : null,
+            };
+          }),
+        },
+      };
+    });
+  });
+}
+
+/** 외출이 끊기면 나오지 않는 이벤트("외출 가능 시 …", "외출 이벤트 모두 완료"). 자료에 적힌 것만 본다 */
+function needsOuting(e: TrainingEvent): boolean {
+  const texts = [...(e.condition ?? []), ...e.choices.map((c) => c.label ?? '')];
+  return texts.some((t) => /외출 가능 시|외출 이벤트 모두 완료(?!하지)/.test(t));
+}
+
+/** 이벤트를 차례로 고르는 중의 상태 */
+interface Path {
+  skills: ReadonlySet<string>;
+  picks: readonly EventPick[];
+  /** 연속 이벤트가 아직 이어지는지 */
+  alive: boolean;
+  /** 결과에 달린 스킬과 끊길 수 있는 단계의 수. 같은 스킬이면 적은 쪽을 고른다 */
+  risk: number;
+}
+
+const START: Path = { skills: new Set(), picks: [], alive: true, risk: 0 };
+
+function take(path: Path, { pick, ends }: Branch): Path {
+  return {
+    skills: new Set([...path.skills, ...pick.skills.map((s) => s.skillId)]),
+    picks: [...path.picks, pick],
+    alive: !ends,
+    risk: path.risk + Number(pick.mayEndChain) + pick.skills.filter((s) => s.conditional).length,
+  };
+}
+
+/** 다른 것에 완전히 포함되는 상태를 뺀다 */
+function maximal(paths: readonly Path[]): Path[] {
+  const covers = (a: Path, b: Path) =>
+    (a.alive || !b.alive) && [...b.skills].every((id) => a.skills.has(id));
+  const beats = (a: Path, b: Path) => covers(a, b) && (!covers(b, a) || a.risk <= b.risk);
+  const kept: Path[] = [];
+  for (const p of paths) {
+    if (kept.some((k) => beats(k, p))) continue;
+    kept.splice(0, kept.length, ...kept.filter((k) => !beats(p, k)), p);
+  }
+  return kept;
+}
+
+/** 마지막으로 스킬을 얻은 단계까지, 고르기에 따라 끊기는 단계만 남긴다 */
+function trimChain(picks: readonly EventPick[], breakable: ReadonlySet<string>): EventPick[] {
+  const last = picks.findLastIndex((p) => p.skills.length > 0);
+  return picks
+    .slice(0, last + 1)
+    .filter((p) => p.skills.length > 0 || breakable.has(p.eventId))
+    .map((p, i, list) => (i === list.length - 1 ? { ...p, mayEndChain: false } : p));
+}
+
+/**
+ * 카드 한 장으로 함께 챙길 수 있는 스킬 묶음들. 원하는 스킬이 없으면 빈 목록.
+ * `events`가 없으면(자료 없음) 이벤트 스킬을 모두 "선택지 미확인"으로 둔다.
+ */
+export function cardOptions(
+  card: EventCard,
+  events: readonly TrainingEvent[] | null | undefined,
+  wanted: ReadonlySet<string>,
+): CardOption[] {
+  const hints = new Set(card.hintSkills.filter((id) => wanted.has(id)));
+  // 힌트로도 주는 스킬은 선택지에 매이지 않는다
+  const eventOnly = new Set(card.eventSkills.filter((id) => wanted.has(id) && !hints.has(id)));
+  if (hints.size + eventOnly.size === 0) return [];
+
+  const list = (events ?? [])
+    .filter((e) => e.choices.length > 0)
+    .map((event) => ({ event, step: stepOf(event) }));
+  const breakable = new Set(
+    list
+      .filter(({ event }) => event.choices.some((c) => c.outcomes.some(endsChain)))
+      .map(({ event }) => event.id),
+  );
+  // 단계 없이 연속 이벤트를 끊는 이벤트(외출 제안을 거절하는 선택지 등)는 연속 이벤트의 관문이라 맨 앞에,
+  // 외출이 이어져야 나오는 이벤트는 맨 뒤에 둔다
+  const orderOf = ({ event, step }: (typeof list)[number]) =>
+    step ?? (breakable.has(event.id) ? 0 : needsOuting(event) ? Infinity : null);
+  const chain = list
+    .filter((e) => orderOf(e) !== null)
+    .sort((a, b) => (orderOf(a)! < orderOf(b)! ? -1 : orderOf(a)! > orderOf(b)! ? 1 : 0));
+
+  let paths = [START];
+  for (const { event, step } of chain) {
+    const branches = branchesOf(event, step, true, eventOnly);
+    paths = maximal(paths.flatMap((p) => (p.alive ? branches.map((b) => take(p, b)) : [p])));
+  }
+  // 나머지 이벤트는 연속 이벤트가 끊겨도 나온다
+  paths = maximal(paths.map((p) => ({ ...p, picks: trimChain(p.picks, breakable), alive: true })));
+  for (const { event, step } of list.filter((e) => orderOf(e) === null)) {
+    const branches = branchesOf(event, step, false, eventOnly).filter((b) => b.pick.skills.length);
+    if (branches.length) paths = maximal(paths.flatMap((p) => branches.map((b) => take(p, b))));
+  }
+
+  const known = new Set(
+    list.flatMap(({ event }) =>
+      branchesOf(event, null, false, eventOnly).flatMap((b) => b.pick.skills.map((s) => s.skillId)),
+    ),
+  );
+  const unconfirmed = [...eventOnly].filter((id) => !known.has(id));
+  return paths.map((p) => ({
+    skills: [...hints, ...p.skills, ...unconfirmed],
+    picks: p.picks,
+    unconfirmed,
+  }));
+}

@@ -57,6 +57,17 @@ function fakeWatch() {
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
+describe('저장 실패', () => {
+  it('저장 공간이 모자라 받은 표시까지 못 남겨도 결과를 알린다', async () => {
+    const { deps, settings } = await setup();
+    const full = new DOMException('가득 참', 'QuotaExceededError');
+    vi.spyOn(deps.media, 'put').mockRejectedValue(full);
+    vi.spyOn(settings, 'update').mockRejectedValue(full);
+    const r = await importFolderFiles(deps, settings, [shot('a.png')]);
+    expect(r).toMatchObject({ added: [], failed: 1 });
+  });
+});
+
 describe('폴더 파일 표시', () => {
   it('이름·크기·수정 시각이 같으면 같은 표시', () => {
     expect(folderFileKey(shot('a.png', 1))).toBe(folderFileKey(shot('a.png', 1)));
