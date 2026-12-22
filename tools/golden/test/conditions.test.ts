@@ -4,16 +4,10 @@
  * 2) 실제 판정과의 차이는 의도된 수정 3가지(근간 거리 키, 자기 페널티 제외, 디버프 금지)뿐이다.
  */
 import { describe, expect, it } from 'vitest';
-import {
-  conditionContext,
-  parseCondition,
-  judgeSkill,
-  judgeWithContext,
-  type SkillJudgement,
-} from '@uma/domain/conditions';
-import { eventRules } from '@uma/domain/event-rules';
+import { parseCondition, judgeSkill, type SkillJudgement } from '@uma/domain/conditions';
 import { raceContext, type RunningStyle } from '@uma/domain/race';
 import { buildSkillIndex } from '@uma/domain/skills';
+import { legacyJudge, usesBasisDistance } from './legacy-judge.ts';
 import { competitionsFile, readJson, skillDetailsFile, skillIndexFile } from './load.ts';
 
 interface GoldenConditions {
@@ -30,11 +24,6 @@ const competitions = new Map(competitionsFile().items.map((c) => [c.id, c]));
 const code = (j: SkillJudgement) =>
   j.verdict === 'banned' ? 'B' : j.verdict === 'ok' ? 'V' : j.verdict === 'dynamic' ? 'U' : 'u';
 
-const usesBasisDistance = (id: string) =>
-  index
-    .byId(id)!
-    .conditionGroups.some((g) => /is_basis_distance/.test(g.precondition + g.condition));
-
 describe('조건 판정 골든', () => {
   it('골든 스킬 목록이 새 데이터와 같다(순서 무관)', () => {
     expect([...golden.skillIds].sort()).toEqual(indexFile.items.map((s) => s.id).sort());
@@ -46,14 +35,8 @@ describe('조건 판정 골든', () => {
     const race = raceContext(comp);
 
     it(`${c.eventId} 각질 ${c.style}: 현행 동작 재현 시 완전 일치`, () => {
-      const { is_basis_distance, ...rest } = conditionContext(race, style);
-      const legacyCtx = { ...rest, basis_distance: is_basis_distance };
-      const legacyRules = { ...eventRules(comp), banDebuffs: false };
-      const out = golden.skillIds
-        .map((id) =>
-          code(judgeWithContext({ ...index.byId(id)!, harm: null }, legacyCtx, legacyRules)),
-        )
-        .join('');
+      const judge = legacyJudge(comp, style);
+      const out = golden.skillIds.map((id) => code(judge(index.byId(id)!))).join('');
       expect(out).toBe(c.results);
     });
 
@@ -67,7 +50,7 @@ describe('조건 판정 골든', () => {
         if (now === was) return;
         if (j.reason === 'penalty' && (was === 'V' || was === 'U')) diffs.penalty++;
         else if (now === 'B' && skill.harm === 'debuff' && race.rules.banDebuffs) diffs.debuff++;
-        else if (usesBasisDistance(id)) diffs.basis++;
+        else if (usesBasisDistance(skill)) diffs.basis++;
         else throw new Error(`설명되지 않는 차이: ${id} ${skill.name} ${was} → ${now}`);
       });
       // 디버프 금지는 금지 정책이 있는 대회(cm39)에서만 생긴다

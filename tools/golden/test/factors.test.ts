@@ -5,13 +5,7 @@
  * 2) 실제 판정(T05 수정 반영)과의 차이는 조건 판정의 의도된 수정 3가지에서 오는 것뿐이다.
  */
 import { describe, expect, it } from 'vitest';
-import {
-  conditionContext,
-  judgeSkill,
-  judgeWithContext,
-  type JudgeableSkill,
-} from '@uma/domain/conditions';
-import { eventRules } from '@uma/domain/event-rules';
+import { judgeSkill, type JudgeableSkill } from '@uma/domain/conditions';
 import {
   FACTOR_CATEGORY_LABELS,
   FACTOR_ROW_STATUS_LABELS,
@@ -24,9 +18,15 @@ import {
 } from '@uma/domain/factors';
 import { raceContext, type RunningStyle } from '@uma/domain/race';
 import { buildSkillIndex } from '@uma/domain/skills';
-import type { FactorCatalogFile, FactorDetailsFile } from '@uma/schema/data';
 import type { FactorEntry, FactorStars } from '@uma/schema/factors';
-import { competitionsFile, readJson, skillDetailsFile, skillIndexFile } from './load.ts';
+import { legacyJudge, usesBasisDistance } from './legacy-judge.ts';
+import {
+  competitionsFile,
+  factorFiles,
+  readJson,
+  skillDetailsFile,
+  skillIndexFile,
+} from './load.ts';
 
 interface Expected {
   status: string;
@@ -50,10 +50,7 @@ interface GoldenFactors {
 const golden = readJson<GoldenFactors>('fixtures/golden/factor-evaluation.json');
 const indexFile = skillIndexFile();
 const index = buildSkillIndex(indexFile, skillDetailsFile());
-const factorData = {
-  details: readJson<FactorDetailsFile>('packages/data/generated/factor-details.json').items,
-  catalog: readJson<FactorCatalogFile>('packages/data/generated/factor-catalog.json'),
-};
+const factorData = factorFiles();
 /** 현재 데이터 사전 */
 const currentCatalog = buildFactorCatalog({ skills: indexFile.items, ...factorData });
 /**
@@ -84,12 +81,9 @@ function contexts(eventId: string, style: RunningStyle) {
     },
     style,
   };
-  const { is_basis_distance, ...rest } = conditionContext(race, style);
-  const legacyCtx = { ...rest, basis_distance: is_basis_distance };
-  const legacyRules = { ...eventRules(comp), banDebuffs: false };
   const legacy: FactorContext = {
     ...base,
-    judge: (s: JudgeableSkill) => judgeWithContext({ ...s, harm: null }, legacyCtx, legacyRules),
+    judge: legacyJudge(comp, style),
   };
   const current: FactorContext = {
     ...base,
@@ -165,10 +159,7 @@ describe('인자 평가 골든', () => {
         const j = current.judge(item)!;
         if (j.reason === 'penalty') tally.penalty++;
         else if (j.verdict === 'banned' && item.harm === 'debuff') tally.debuff++;
-        else if (
-          item.conditionGroups.some((g) => /is_basis_distance/.test(g.precondition + g.condition))
-        )
-          tally.basis++;
+        else if (usesBasisDistance(item)) tally.basis++;
         else throw new Error(`${row.name}: 설명되지 않는 차이 ${was.status} → ${row.status}`);
       });
     }

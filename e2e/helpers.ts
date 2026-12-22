@@ -1,0 +1,53 @@
+import { expect, type FileChooser, type Page } from '@playwright/test';
+
+/** 여러 e2e가 함께 쓰는 화면 조작과 저장소 읽기. 화면마다 다른 확인은 각 spec에 둔다. */
+
+type Files = Parameters<FileChooser['setFiles']>[0];
+
+/** open을 누르면 뜨는 파일 선택 창에 files를 넣는다 */
+export async function chooseFiles(page: Page, open: () => Promise<void>, files: Files) {
+  const chooser = page.waitForEvent('filechooser');
+  await open();
+  await (await chooser).setFiles(files);
+}
+
+/** 파일 저장 창 대신 다운로드로 받게 한다(Playwright가 저장 창을 다룰 수 없음). 화면을 열기 전에 부른다 */
+export const disableSavePicker = (page: Page) =>
+  page.addInitScript(() => {
+    Object.defineProperty(window, 'showSaveFilePicker', { value: undefined });
+  });
+
+/** save를 누르면 받아지는 파일의 내용 */
+export async function downloadedBytes(page: Page, save: () => Promise<void>): Promise<Buffer> {
+  const downloading = page.waitForEvent('download');
+  await save();
+  const chunks: Buffer[] = [];
+  for await (const c of await (await downloading).createReadStream()) chunks.push(c as Buffer);
+  return Buffer.concat(chunks);
+}
+
+/** IndexedDB에 저장된 단일 기록(id 없는 store)을 읽는다. 저장이 끝나기 전에 새로고침하지 않으려고 쓴다 */
+export const storedRecord = <T = Record<string, unknown>>(page: Page, store: string) =>
+  page.evaluate(
+    (name) =>
+      new Promise<unknown>((resolve, reject) => {
+        const open = indexedDB.open('uma-gongbang');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const req = open.result.transaction('records').objectStore('records').get([name, '']);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        };
+      }),
+    store,
+  ) as Promise<T | undefined>;
+
+/** 목표 화면에서 대회 목표를 새로 만들어 저장한다. 이름을 주면 상단 칩에 보일 때까지 기다린다 */
+export async function saveNewGoal(page: Page, competitionId: string, name?: string) {
+  await page.getByRole('button', { name: '새 목표' }).first().click();
+  const dialog = page.getByRole('dialog', { name: '새 목표' });
+  await dialog.getByLabel('대회').selectOption(competitionId);
+  if (name) await dialog.getByLabel('이름').fill(name);
+  await dialog.getByRole('button', { name: '저장' }).click();
+  if (name) await expect(page.getByTestId('goal-chip')).toContainText(name);
+}
