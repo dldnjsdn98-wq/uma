@@ -2,7 +2,7 @@
 import { createDataClient, fetchFromBaseUrl, type CatalogView, type DataClient } from '@uma/data';
 import { DATA_BASE } from '@uma/runtime';
 import { buildSkillIndex, type SkillIndex } from '@uma/domain/skills';
-import type { GuideFile, SupportPerformanceSlim } from '@uma/schema/data';
+import type { GuideFile, SupportPerformanceSlim, TrainingEvent } from '@uma/schema/data';
 
 let client: DataClient | null = null;
 function data(): DataClient {
@@ -41,4 +41,21 @@ export function loadDeckData(): Promise<DeckData> {
       throw e;
     });
   return cached;
+}
+
+export interface SupportEvents {
+  /** 카드 id → 이벤트. 자료가 없는 카드는 없다 */
+  byCard: ReadonlyMap<string, readonly TrainingEvent[]>;
+  /** 화면에 그대로 보여 줄 출처. 읽은 자료가 없으면 null */
+  attribution: string | null;
+}
+
+/** 서포트 카드들의 이벤트 선택지(DECK-14). 한 번 읽은 카드는 데이터 클라이언트가 캐시한다 */
+export async function loadSupportEvents(ids: readonly string[]): Promise<SupportEvents> {
+  const files = await Promise.all(ids.map((id) => data().trainingEvents('support', id)));
+  const found = files.flatMap((f, i) => (f ? [{ id: ids[i]!, f }] : []));
+  return {
+    byCard: new Map(found.map(({ id, f }) => [id, f.items])),
+    attribution: found[0]?.f.attribution.text ?? null,
+  };
 }

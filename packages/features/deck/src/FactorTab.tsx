@@ -15,6 +15,8 @@ import {
 } from '@uma/ui';
 import { save } from './actions.ts';
 import { AdvancedOptions } from './AdvancedOptions.tsx';
+import { CasesPanel } from './cases/CasesPanel.tsx';
+import { cm } from './cases/messages.ts';
 import { DeckCards } from './DeckCards.tsx';
 import { DeckTree } from './DeckTree.tsx';
 import { m } from './messages.ts';
@@ -123,6 +125,9 @@ export function FactorTab({ ctx, design }: { ctx: DesignContext; design: Design 
   return (
     <div class="deck-stack">
       <Trainee ctx={ctx} traineeBox={traineeBox} />
+      <Collapsible title={cm.title(state.required.length)}>
+        <CasesPanel ctx={ctx} design={design} />
+      </Collapsible>
       <Summary design={design} />
       <DeckCards ctx={ctx} design={design} selected={selected} onPick={setSelected} />
       <RequiredSkills data={data} design={design} onPick={setSelected} />

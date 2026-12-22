@@ -3,7 +3,7 @@
  */
 export const m = {
   title: '육성 도우미',
-  start: '육성 시작',
+  startManual: '직접 시작',
   connect: '게임 화면 연결',
   video: '녹화 영상',
   disconnect: '연결 끊기',
@@ -27,6 +27,7 @@ export const m = {
   clickThroughOffHint: (kind: string) =>
     kind === 'android' ? '버블을 길게 눌러 끄기' : '육성 화면에서 끄기',
   empty: '진행 중인 육성이 없어요',
+  waiting: '연결하면 턴과 이벤트를 자동으로 읽어요',
   load: {
     base: '도감 자료를 불러오지 못했어요',
     events: '이벤트 자료를 일부 불러오지 못했어요',
@@ -35,6 +36,7 @@ export const m = {
   live: {
     newRun: '새 육성으로 넘어갔어요',
     undoNewRun: '되돌리기',
+    preparing: '인식 준비 중',
     on: '인식 중',
     paused: '일시 정지',
     off: '연결 안 됨',
@@ -46,12 +48,13 @@ export const m = {
   },
   tabs: {
     progress: '진행',
+    now: '지금',
     hints: '힌트',
     events: '남은 이벤트',
     helper: '이벤트 선택지',
     records: '기록',
-    mine: '내 이벤트',
   },
+  now: { event: '이벤트 선택지', last: '지난 이벤트', hints: '받은 힌트' },
   stats: ['스피드', '스태미나', '파워', '근성', '지능'],
   statsShort: ['스피', '스태', '파워', '근성', '지능'],
   mood: { best: '최상', good: '양호', normal: '보통', bad: '부조', worst: '절부조' } as Record<
@@ -121,6 +124,17 @@ export const m = {
     branched: '확률',
     chainEnd: '연속 이벤트 종료',
   },
+  /** 게임 화면 위 테두리의 짧은 표시(TRN-12) */
+  outline: { required: '필수', target: '목표' },
+  planned: {
+    mark: '덱에서 정함',
+    chain: '다음 단계로 이어짐',
+    branched: '결과가 갈려요',
+    missed: '놓친 스킬',
+    maybeMissed: '놓침 확인 필요',
+    left: (names: readonly string[]) => `남은 이벤트: ${names.join(', ')}`,
+    noneLeft: '남은 이벤트에는 없어요',
+  },
   review: {
     title: '확인 필요',
     reject: '무시',
@@ -144,7 +158,7 @@ export const m = {
     clear: '비우기',
     auto: '시작 확인 화면을 연결하면 자동으로 채워요',
     load: '불러오기',
-    loadHelp: '인자작 덱의 덱이나 가계도의 육성 단계로 칸을 채워요. 빈 칸은 지우지 않아요',
+    loadHelp: '덱 화면의 덱이나 가계도의 육성 단계로 칸을 채워요. 빈 칸은 지우지 않아요',
     loadPick: '고르기',
     fromMain: '본육성 덱',
     fromFactor: '인자작 덱',

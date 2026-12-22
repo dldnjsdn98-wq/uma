@@ -181,25 +181,31 @@ afterEach(async () => {
 });
 
 describe('육성 도우미 화면', () => {
-  it('세션이 없으면 빈 상태와 [육성 시작] 하나, 시작하면 세션이 생긴다', async () => {
+  it('세션이 없으면 [게임 화면 연결]을 앞세우고, [직접 시작]으로도 세션을 만든다(B4)', async () => {
     await S.removeSession(S.activeId.value!);
     show();
     expect(screen.getByText(m.empty)).toBeTruthy();
     expect(screen.queryByRole('tab')).toBeNull();
-    fireEvent.click(btn(m.start));
+    expect(btn(m.connect).className).toContain('primary');
+    expect(btn(m.startManual).className).not.toContain('primary');
+    fireEvent.click(btn(m.startManual));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: m.deck.save }));
     await waitFor(() => expect(S.activeId.value).not.toBeNull());
   });
 
-  it('머리: 턴·남은 턴·스탯·Pt·의욕', () => {
+  it('머리에는 지금 턴, 스탯·Pt·의욕은 진행 탭 맨 위', () => {
     const { container } = show();
-    const head = container.querySelector('.training-head')!.textContent!;
-    for (const t of ['클래식 4월 후반', '남은 턴 12', '1,320', '1,340', '양호'])
-      expect(head).toContain(t);
+    const heads = () => [...container.querySelectorAll('.training-head')].map((e) => e.textContent);
+    expect(heads()).toHaveLength(1);
+    expect(heads()[0]).toContain('클래식 4월 후반');
+    expect(heads()[0]).toContain('남은 턴 12');
+    tab(m.tabs.progress);
+    for (const t of ['1,320', '1,340', '양호']) expect(heads()[1]).toContain(t);
   });
 
   it('진행: 최신 턴이 위, 변화량·추정 행동, 목표 비중. [고치기]로 그 턴을 고친다', () => {
     show();
+    tab(m.tabs.progress);
     const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
     expect(rows.map((r) => r.querySelector('td, th')!.textContent)).toEqual([
       '클래식 4월 후반',
@@ -227,6 +233,7 @@ describe('육성 도우미 화면', () => {
     S.append({ ...f, name: '스피드', conflict: false }, 'f1');
     S.append({ ...f, name: null, conflict: false }, 'f2');
     show();
+    tab(m.tabs.progress);
     expect(screen.getByText('스피드 ★★★')).toBeTruthy();
     expect(screen.getByText(m.factors.title)).toBeTruthy();
   });
@@ -234,7 +241,7 @@ describe('육성 도우미 화면', () => {
   it('힌트: 목표 스킬이 위, ±로 Lv을 고치고 [힌트 추가]로 더한다', () => {
     S.setHint('200012', 3);
     show();
-    tab(m.tabs.hints);
+    tab(m.tabs.now);
     const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
     expect(rows[0]!.textContent).toContain('외장 탱크');
     expect(rows[0]!.textContent).toContain(m.grades['core']!);
@@ -272,7 +279,7 @@ describe('육성 도우미 화면', () => {
 
   it('이벤트 선택지: 결과·확률 표시. 못 찾은 이벤트는 저장·고르기', () => {
     show();
-    tab(m.tabs.helper);
+    tab(m.tabs.now);
     expect(screen.getByText('모퉁이에선 조심할게요!')).toBeTruthy();
     expect(screen.getByText('스피드 +10')).toBeTruthy();
     expect(screen.getByText('선택지 2')).toBeTruthy();
@@ -280,11 +287,45 @@ describe('육성 도우미 화면', () => {
     cleanup();
     S.append({ kind: 'event', title: '전혀 모르는 제목', choices: [] }, 'e2');
     show();
-    tab(m.tabs.helper);
+    tab(m.tabs.now);
     expect(screen.getByText(`${m.helper.unmatched}: 전혀 모르는 제목`)).toBeTruthy();
     fireEvent.click(btn(m.myEvents.saveThis));
     expect(S.saveEventOpen.value).toBe(true);
     S.closeSaveEvent();
+  });
+
+  it('이벤트 선택지: 덱에서 정한 선택지를 맨 앞에, 놓친 스킬은 아래에(TRN-11)', () => {
+    S.setPlannedChoices([
+      { cardId: '30001', eventId: 's1', choiceIndex: 1, skillIds: [] },
+      { cardId: '30001', eventId: 's2', choiceIndex: 0, skillIds: ['200012'] },
+    ]);
+    const { container } = show();
+    const choices = [...container.querySelectorAll('.training-choice')];
+    expect(choices.map((c) => c.textContent!.includes(m.planned.mark))).toEqual([true, false]);
+    expect(choices[0]!.textContent).toContain('선택지 2');
+    expect(choices[0]!.textContent).toContain(m.planned.chain);
+  });
+
+  it('놓친 스킬은 지난 이벤트가 접혀도 보이고, 출처는 맨 끝이다(TRN-11, B4)', async () => {
+    // 힌트를 못 읽은 세션
+    await S.startSession({ trainee: '100101', supports: ['30001'] });
+    S.append({ kind: 'event', title: '모퉁이에선 조심할게요!', choices: ['a', 'b'] }, 'e1');
+    S.setPlannedChoices([{ cardId: '30001', eventId: 's1', choiceIndex: 0, skillIds: ['200762'] }]);
+    const { container } = show();
+    expect(screen.queryByRole('region', { name: m.planned.missed })).toBeNull();
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 60_000);
+    S.append(hud('클래식급 5월 전반', [1330, 210, 250, 150, 225], 1350), 'h3');
+    clock.mockRestore();
+    const past = await screen.findByRole('button', { name: /지난 이벤트: 모퉁이에선/ });
+    expect(past.getAttribute('aria-expanded')).toBe('false');
+    const missed = screen.getByRole('region', { name: m.planned.missed });
+    expect(missed.textContent).toContain('외장 탱크');
+    expect(missed.closest('[hidden], .uma-collapsible')).toBeNull();
+    const text = container.textContent!;
+    const credit = text.indexOf('이벤트 데이터 출처');
+    expect(credit).toBeGreaterThan(text.indexOf('외장 탱크'));
+    expect(text.endsWith('이벤트 데이터 출처')).toBe(true);
   });
 
   it('기록: 지금 세션 표시, 지우기 전에 묻는다', async () => {
@@ -299,6 +340,53 @@ describe('육성 도우미 화면', () => {
     expect(dialog.textContent).toContain(m.records.removeConfirm);
     fireEvent.click(within(dialog).getByRole('button', { name: m.records.remove }));
     await waitFor(() => expect(S.records.value).toEqual([]));
+  });
+
+  it('시작만 하고 읽은 것이 없으면 연결을 앞세우고 빈 스탯은 숨긴다. 읽으면 사라진다(B4)', async () => {
+    await S.startSession();
+    const { container } = show();
+    expect(screen.getByText(m.waiting)).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: m.connect })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: m.video })).toHaveLength(1);
+    expect(container.querySelector('.training-head')!.textContent).not.toContain('—');
+    S.append(hud('클래식급 4월 전반', [300, 200, 250, 150, 220], 340), 'h1');
+    await waitFor(() => expect(screen.queryByText(m.waiting)).toBeNull());
+    expect(screen.getAllByRole('button', { name: m.connect })).toHaveLength(1);
+    expect(container.querySelector('.training-head')!.textContent).toContain('클래식 4월 전반');
+  });
+
+  it('손으로 적기 시작하면 연결 안내가 비킨다(B4)', async () => {
+    await S.startSession();
+    show();
+    expect(screen.getByText(m.waiting)).toBeTruthy();
+    S.setHint('200012', 1);
+    await waitFor(() => expect(screen.queryByText(m.waiting)).toBeNull());
+  });
+
+  it('지나간 이벤트는 지금 선택지로 보이지 않고 접힌다(B4)', async () => {
+    show();
+    expect(screen.getByText('천천히')).toBeTruthy();
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 60_000);
+    S.append(hud('클래식급 5월 전반', [1330, 210, 250, 150, 225], 1350), 'h3');
+    clock.mockRestore();
+    const past = await screen.findByRole('button', { name: /지난 이벤트: 모퉁이에선/ });
+    expect(past.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByText(m.helper.none)).toBeTruthy();
+  });
+
+  it('탭 4개: 처음은 지금(선택지 → 힌트), 기록에 내 이벤트가 함께 있다(B4)', () => {
+    show();
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
+      '지금',
+      '남은 이벤트',
+      '진행',
+      '기록',
+    ]);
+    const now = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
+    expect(now.indexOf(m.now.event)).toBeLessThan(now.indexOf(m.now.hints));
+    tab(m.tabs.records);
+    expect(screen.getByRole('region', { name: m.myEvents.list })).toBeTruthy();
   });
 
   it('자료를 못 불러오면 알리고 [다시 시도]로 다시 읽는다', async () => {
@@ -325,10 +413,10 @@ describe('육성 도우미 화면', () => {
     });
     S.append({ kind: 'factor', name: '스피드', stars: 3, color: 'blue', conflict: false }, 'f1');
     show();
-    fireEvent.click(btn(m.factors.send));
-    tab(m.tabs.hints);
     fireEvent.click(btn(m.hints.plan));
     fireEvent.click(btn(m.hints.budget));
+    tab(m.tabs.progress);
+    fireEvent.click(btn(m.factors.send));
     await waitFor(() =>
       expect(toast.visible.value.map((t) => t.message)).toEqual(
         expect.arrayContaining([m.factors.failed, m.hints.planFailed, m.hints.budgetFailed]),
@@ -349,6 +437,11 @@ describe('육성 도우미 화면', () => {
     fireEvent.click(btn(m.connect));
     fireEvent.click(await screen.findByText('게임 창'));
     expect(started).toEqual([['w1', { label: '게임 창' }]]);
+    // 첫 프레임을 다 읽기 전에는 '준비 중'이고 프레임 수(0)를 보이지 않는다(D36)
+    expect(await screen.findByText(m.live.preparing)).toBeTruthy();
+    expect(document.querySelector('.training-bar')!.textContent).not.toContain('0');
+    S.frames.value = 1;
+    expect(await screen.findByText(m.live.on)).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: m.pause }));
     expect(S.paused.value).toBe(true);
     fireEvent.click(await screen.findByRole('button', { name: m.resume }));

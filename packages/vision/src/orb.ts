@@ -161,7 +161,7 @@ const enumValue = (v: unknown): number =>
   typeof v === 'number' ? v : ((v as { value?: number } | undefined)?.value ?? 0);
 
 /** 사진에서 뽑은 특징점. descriptors(cv.Mat)는 받은 쪽이 delete한다 */
-interface PhotoFeatures {
+export interface PhotoFeatures {
   /** 입력 → 처리 이미지 배율(1 이하) */
   scale: number;
   count: number;
@@ -191,7 +191,11 @@ function toScaledGray(cv: OpenCv, image: RgbaImage | GrayImage, scale: number): 
   return gray;
 }
 
-function detectFeatures(cv: OpenCv, image: RgbaImage | GrayImage, p: MatchParams): PhotoFeatures {
+export function detectFeatures(
+  cv: OpenCv,
+  image: RgbaImage | GrayImage,
+  p: MatchParams,
+): PhotoFeatures {
   const scale = Math.min(1, p.maxWidth / image.width);
   const gray = toScaledGray(cv, image, scale);
   const kp = new cv.KeyPointVector();
@@ -229,20 +233,20 @@ function detectFeatures(cv: OpenCv, image: RgbaImage | GrayImage, p: MatchParams
 }
 
 /** 정렬·묶기(축소 좌표에서) 뒤 좌표를 입력 기준으로 되돌린다 */
-const toResult = (hits: MatchHit[], f: PhotoFeatures, p: MatchParams): MatchResult => ({
+export const toResult = (hits: MatchHit[], f: PhotoFeatures, p: MatchParams): MatchResult => ({
   groups: groupByPosition(hits, p.groupRadius).map((g) => rescale(g, f.scale)),
   scale: f.scale,
   keypoints: f.count,
 });
 
 /** 좋은 매치의 좌표쌍(x, y를 이어 붙임): 템플릿 좌표 → 사진 좌표 */
-interface PointPairs {
+export interface PointPairs {
   template: number[];
   photo: number[];
 }
 
 /** RANSAC을 통과한 변환 */
-interface Homography {
+export interface Homography {
   count: number;
   ratio: number;
   /** inlier 사진 좌표의 평균 */
@@ -258,7 +262,7 @@ interface Homography {
  * RANSAC homography를 구해 inlier 조건을 통과하면 read로 결과를 만든다.
  * matrix·mask는 WASM 메모리를 가리키므로 read 안에서만 쓴다.
  */
-function withHomography<T>(
+export function withHomography<T>(
   cv: OpenCv,
   pairs: PointPairs,
   p: MatchParams,
@@ -383,12 +387,15 @@ function matchOne(
     pairs.delete();
   }
   if (good.template.length / 2 < p.minGoodMatches) return null;
-  return withHomography(cv, good, p, ({ count, ratio, x, y, matrix }) => {
-    const hit: MatchHit = { id: t.id, count, ratio, x, y };
-    const box = t.w && t.h ? projectBox(matrix, t.w, t.h) : null;
-    if (box) hit.box = box;
-    return hit;
-  });
+  return withHomography(cv, good, p, (h) => toHit(t, h));
+}
+
+/** 위치는 inlier 평균. 템플릿 크기를 알면 카드 사각형(box)도 붙인다 */
+export function toHit(t: OrbTemplateView, { count, ratio, x, y, matrix }: Homography): MatchHit {
+  const hit: MatchHit = { id: t.id, count, ratio, x, y };
+  const box = t.w && t.h ? projectBox(matrix, t.w, t.h) : null;
+  if (box) hit.box = box;
+  return hit;
 }
 
 /** homography(3×3, 행 우선)로 점을 옮긴다. 무한히 먼 점이면 null */
