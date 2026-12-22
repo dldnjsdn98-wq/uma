@@ -98,6 +98,37 @@ describe('NumberField', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it('한 글자씩 지우고 떠나도 중간 값이 남지 않는다', () => {
+    const { input, onChange } = setup(2200);
+    for (const text of ['220', '22', '2', '']) fireEvent.input(input, { target: { value: text } });
+    expect(onChange.mock.calls.flat()).toEqual([220]);
+    fireEvent.blur(input);
+    expect(onChange.mock.calls.flat()).toEqual([220, 2200]);
+    expect(input.value).toBe('2200');
+  });
+
+  it('치는 중에 칸이 사라져도 범위에 맞춰 알린다', () => {
+    const { type, onChange } = setup(2200);
+    type('9000');
+    cleanup();
+    expect(onChange.mock.calls.flat()).toEqual([900, 4000]);
+  });
+
+  it('고치는 중에 밖에서 값이 바뀌면 떠날 때 그 값을 보인다', () => {
+    const onChange = vi.fn();
+    const field = (value: number) => (
+      <NumberField label="거리" min={100} max={4000} value={value} onChange={onChange} />
+    );
+    const { rerender } = render(field(2200));
+    const input = screen.getByLabelText<HTMLInputElement>('거리');
+    fireEvent.input(input, { target: { value: '1800' } });
+    rerender(field(1200));
+    expect(input.value).toBe('1800');
+    fireEvent.blur(input);
+    expect(input.value).toBe('1200');
+    expect(onChange.mock.calls.flat()).toEqual([1800]);
+  });
+
   it('고치지 않고 떠나면 알리지 않는다(저장된 값이 범위 밖이어도)', () => {
     const { input, onChange } = setup(9999);
     fireEvent.focus(input);

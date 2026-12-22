@@ -1,5 +1,5 @@
 import type { JSX } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { Field } from './Form.tsx';
 
 type InputAttrs = Omit<
@@ -44,7 +44,8 @@ export function fitNumber(n: number, min: number, max: number, integer: boolean)
  *
  * 치는 동안에는 글자를 건드리지 않는다. "1800"을 치는 중간의 "1"을 최솟값 100으로 바꾸면 "100800"이
  * 되기 때문이다. 이미 범위에 맞는 값이면 바로 `onChange`로 알려 결과가 함께 바뀌고, 맞지 않으면
- * 칸을 떠나거나 Enter를 누를 때 맞춰서 알린다.
+ * 칸을 떠나거나 Enter를 누를 때 맞춰서 알린다. 고치는 동안 밖에서 value가 바뀌면 칠 때는 글자를 두고,
+ * 떠날 때 바뀐 값을 보인다.
  */
 export function NumberField(props: NumberFieldProps) {
   const {
@@ -64,33 +65,45 @@ export function NumberField(props: NumberFieldProps) {
   const integer = Number.isInteger(step);
   /** 고치는 중인 글자. null이면 value를 그대로 보인다 */
   const [draft, setDraft] = useState<string | null>(null);
-  /** 고치기 시작한 뒤 마지막으로 알린 값(아직 없으면 undefined) */
-  const reported = useRef<number | null | undefined>(undefined);
+  /** 고치는 중에만 있다: 시작할 때 값, 마지막으로 알린 값, 지금 글자 */
+  const editing = useRef<{ start: number | null; sent: number | null; text: string } | null>(null);
 
   const report = (next: number | null) => {
-    if (next === (reported.current === undefined ? value : reported.current)) return;
-    reported.current = next;
+    const e = editing.current;
+    if (!e || next === e.sent) return;
+    e.sent = next;
     (onChange as (v: number | null) => void)(next);
   };
 
   const edit = (input: HTMLInputElement) => {
-    setDraft(input.value);
-    if (input.value === '') {
-      // "-"처럼 아직 숫자가 아닌 글자도 빈 문자열로 온다(badInput). 지운 것과 가른다
+    const text = input.value;
+    editing.current = { start: value, sent: value, ...editing.current, text };
+    setDraft(text);
+    // "-"처럼 아직 숫자가 아닌 글자도 빈 문자열로 온다(badInput). 지운 것과 가른다
+    if (text === '') {
       if (allowEmpty && !input.validity.badInput) report(null);
-      return;
-    }
-    const n = Number(input.value);
-    if (n === fitNumber(n, min, max, integer)) report(n);
+    } else if (Number(text) === fitNumber(Number(text), min, max, integer)) report(Number(text));
   };
 
-  const finish = (input: HTMLInputElement) => {
-    if (draft === null) return;
-    if (draft !== '') report(fitNumber(Number(draft), min, max, integer));
+  /** 고치기를 끝낸다: 범위에 맞추고, 비웠으면(빈칸을 받지 않을 때) 시작할 때 값으로 되돌린다 */
+  const finish = () => {
+    const e = editing.current;
+    if (!e) return;
+    if (e.text !== '') report(fitNumber(Number(e.text), min, max, integer));
+    else if (!allowEmpty) report(e.start);
+    editing.current = null;
+  };
+  // 치는 중에 칸이 사라져도(Esc로 드로어를 닫는 등) 떠난 것과 같게 끝낸다
+  const finishRef = useRef(finish);
+  finishRef.current = finish;
+  useEffect(() => () => finishRef.current(), []);
+
+  const leave = (input: HTMLInputElement) => {
+    if (!editing.current) return;
+    finish();
     // 숫자가 아닌 글자는 value가 빈 문자열이라 다시 그려도 화면에 남을 수 있어 직접 지운다
-    else if (input.validity.badInput) input.value = '';
+    if (input.validity.badInput) input.value = '';
     setDraft(null);
-    reported.current = undefined;
   };
 
   return (
@@ -107,9 +120,9 @@ export function NumberField(props: NumberFieldProps) {
           step={step}
           value={draft ?? (value === null ? '' : String(value))}
           onInput={(e) => edit(e.currentTarget)}
-          onBlur={(e) => finish(e.currentTarget)}
+          onBlur={(e) => leave(e.currentTarget)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') finish(e.currentTarget);
+            if (e.key === 'Enter') leave(e.currentTarget);
             onKeyDown?.(e);
           }}
         />
