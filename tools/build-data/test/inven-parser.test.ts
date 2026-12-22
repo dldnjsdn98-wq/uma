@@ -20,6 +20,7 @@ import {
   resolveSkillNames,
   splitCommon,
 } from '../src/collect/inven/normalize';
+import type { KrEventsSource } from '../src/collect/inven/types';
 import { withCatalogSkillNames } from '../src/steps/training-events';
 import { parseInvenList } from '../src/collect/inven/list';
 import { checkOwner, checkSkill } from '../src/collect/inven/id-check';
@@ -265,6 +266,10 @@ describe('선택지 파서: 분기·조건·선택지 없음', () => {
       '팬 60,000명 미만',
       '컨디션 보통 이하',
       '컨디션 최상',
+      '컨디션 양호 또는 보통',
+      '(주니어급)',
+      '4개 레이스 모두 우승',
+      '호프풀 S, 아리마 기념, 텐노상 (봄) 우승',
       '12~13회',
       'G2, G3 레이스에서 3착',
       '트리플 티아라 달성 + 빅토리아 마일 우승 실패',
@@ -273,7 +278,7 @@ describe('선택지 파서: 분기·조건·선택지 없음', () => {
       expect(parseChoiceHtml(choice(label, '체력+10'), 0).choice!.kind, label).toBe('condition');
     for (const label of [
       '(조용히 지켜보자)',
-      '(주니어급)',
+      '이대로 우승하자',
       '같이 외출하자',
       '외출은 다음에 하자',
       '목표 달성 축하해!',
@@ -281,6 +286,17 @@ describe('선택지 파서: 분기·조건·선택지 없음', () => {
       '다음은 이벤트 레이스에서 3승이야',
     ])
       expect(parseChoiceHtml(choice(label, '체력+10'), 0).choice!.kind, label).toBe('choice');
+  });
+  it('커밋된 원본에서 한 이벤트에 선택지와 조건이 섞이지 않는다', () => {
+    const mixed = ['chara', 'support', 'common'].flatMap((kind) => {
+      const { items }: KrEventsSource = readJson(path.join(KR_EVENTS_DIR, `${kind}.json`));
+      return items
+        .flatMap((o) => o.events)
+        .filter((e) => new Set(e.choices.map((c) => c.kind)).size > 1)
+        .map((e) => e.nameKo);
+    });
+    // 선택지가 없을 때의 결과가 따로 있는 공통 이벤트 하나만 실제로 섞인다
+    expect(mixed).toEqual(['좋은 표정이로다!']);
   });
   it('(이벤트 발생 조건) → 선택지가 아니라 condition 문구', () => {
     const p = parseChoiceHtml(
