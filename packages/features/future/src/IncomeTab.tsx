@@ -115,7 +115,7 @@ export function IncomeTab({
       </FieldGrid>
       <ThemeProvider density="compact">
         <Table<Row>
-          caption={m.tabs.income}
+          caption={m.calc.income}
           rows={rows}
           rowKey={(r) => r.id}
           selectedKey={selected.value}

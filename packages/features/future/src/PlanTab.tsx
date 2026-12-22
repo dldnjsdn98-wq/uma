@@ -76,7 +76,7 @@ export function PlanTab({
       <StatRow>
         <Stat label={m.plan.income} value={m.n(summary.income.jewels)} unit={m.res.jewels} />
         <Stat label={m.plan.spend} value={m.n(summary.spend.jewels)} unit={m.res.jewels} />
-        <Stat label={m.plan.final} value={m.n(summary.final.jewels)} unit={m.res.jewels} accent />
+        <Stat label={m.plan.final} value={m.n(summary.final.jewels)} unit={m.res.jewels} />
         <Stat label={m.plan.shortBanners} value={String(summary.shortBanners)} />
       </StatRow>
       <CourseRail
