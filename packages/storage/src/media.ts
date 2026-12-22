@@ -2,6 +2,12 @@ import { z } from 'zod';
 import { createId, createLogger } from '@uma/core';
 import type { MediaId } from '@uma/schema';
 import { defineStore } from './define.ts';
+import {
+  browserImageCodec,
+  DEFAULT_THUMB,
+  type ImageCodec,
+  type ThumbSpec,
+} from './image-codec.ts';
 import type { Storage, StoreListener } from './storage.ts';
 
 const log = createLogger('media');
@@ -30,38 +36,6 @@ export interface MediaInfo {
   createdAt: string;
   /** 참조하는 소유자('screens:<id>' 등). 비면 지워진다. */
   owners: string[];
-}
-
-/** 이미지 해석기(브라우저 기본 구현, 테스트에서는 주입). */
-export interface ImageCodec {
-  /** 크기를 읽고 썸네일을 만든다. 이미지가 아니면 예외. */
-  analyze(blob: Blob, thumb: ThumbSpec): Promise<{ width: number; height: number; thumb: Blob }>;
-}
-
-/** 썸네일 크기 규칙: 짧은 변을 shortSide로 줄이되 긴 변은 maxLongSide를 넘지 않는다(확대 없음). */
-export interface ThumbSpec {
-  shortSide: number;
-  maxLongSide: number;
-}
-
-export const DEFAULT_THUMB: ThumbSpec = { shortSide: 256, maxLongSide: 1024 };
-
-/** 썸네일 크기(순수 함수). */
-export function thumbDimensions(
-  width: number,
-  height: number,
-  spec: ThumbSpec = DEFAULT_THUMB,
-): { width: number; height: number } {
-  if (width <= 0 || height <= 0) return { width: 1, height: 1 };
-  const scale = Math.min(
-    1,
-    spec.shortSide / Math.min(width, height),
-    spec.maxLongSide / Math.max(width, height),
-  );
-  return {
-    width: Math.max(1, Math.round(width * scale)),
-    height: Math.max(1, Math.round(height * scale)),
-  };
 }
 
 export class MediaError extends Error {
@@ -187,40 +161,46 @@ export function createMediaStore(storage: Storage, opts: MediaStoreOptions = {})
     await thumbs().delete(id);
   };
 
+  /** 이미 있는 사진이면 Blob은 그대로 두고 소유자만 더한다. */
+  const reuse = async (id: MediaId, owner?: string): Promise<MediaInfo | undefined> => {
+    const existing = await infos().get(id);
+    if (existing && owner && !existing.owners.includes(owner)) {
+      existing.owners.push(owner);
+      await infos().put(id, existing);
+    }
+    return existing;
+  };
+
+  const analyze = async (blob: Blob) => {
+    try {
+      return await codec.analyze(blob, spec);
+    } catch (e) {
+      throw new MediaError(`이미지를 읽지 못했습니다: ${(e as Error).message ?? e}`);
+    }
+  };
+
   const api: MediaStore = {
     put(blob, o = {}) {
       return serial(async () => {
-        if (o.id !== undefined && !ID_PATTERN.test(o.id))
-          throw new MediaError(`사진 id 형식이 잘못됐습니다: ${o.id}`);
         if (o.id !== undefined) {
-          const existing = await infos().get(o.id);
-          if (existing) {
-            if (o.owner && !existing.owners.includes(o.owner)) {
-              existing.owners.push(o.owner);
-              await infos().put(o.id, existing);
-            }
-            return existing;
-          }
+          if (!ID_PATTERN.test(o.id)) throw new MediaError(`사진 id 형식이 잘못됐습니다: ${o.id}`);
+          const existing = await reuse(o.id, o.owner);
+          if (existing) return existing;
         }
-        let analyzed: Awaited<ReturnType<ImageCodec['analyze']>>;
-        try {
-          analyzed = await codec.analyze(blob, spec);
-        } catch (e) {
-          throw new MediaError(`이미지를 읽지 못했습니다: ${(e as Error).message ?? e}`);
-        }
+        const { width, height, thumb } = await analyze(blob);
         const id = o.id ?? createId('m');
         const info: MediaInfo = {
           id,
           type: blob.type || 'application/octet-stream',
           size: blob.size,
-          width: Math.max(1, Math.round(analyzed.width)),
-          height: Math.max(1, Math.round(analyzed.height)),
+          width: Math.max(1, Math.round(width)),
+          height: Math.max(1, Math.round(height)),
           createdAt: o.createdAt ?? now().toISOString(),
           owners: o.owner ? [o.owner] : [],
         };
         // Blob을 먼저, 정보를 마지막에 쓴다(정보가 있으면 Blob도 있다).
         await blobs().put(id, blob);
-        await thumbs().put(id, analyzed.thumb);
+        await thumbs().put(id, thumb);
         await infos().put(id, info);
         return info;
       });
@@ -314,45 +294,3 @@ export function mediaOf(storage: Storage): MediaStore {
   if (!m) cache.set(storage, (m = createMediaStore(storage)));
   return m;
 }
-
-// ─── 브라우저 이미지 해석기 ─────────────────────────────
-
-/** createImageBitmap + (Offscreen)Canvas로 크기를 읽고 썸네일을 만든다. */
-export const browserImageCodec: ImageCodec = {
-  async analyze(blob, spec) {
-    if (typeof createImageBitmap !== 'function')
-      throw new Error('이 환경에서는 이미지를 해석할 수 없습니다');
-    const bitmap = await createImageBitmap(blob);
-    try {
-      const { width, height } = bitmap;
-      const t = thumbDimensions(width, height, spec);
-      let thumb: Blob;
-      if (typeof OffscreenCanvas === 'function') {
-        const canvas = new OffscreenCanvas(t.width, t.height);
-        const ctx = canvas.getContext('2d');
-        if (!ctx) throw new Error('canvas를 쓸 수 없습니다');
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(bitmap, 0, 0, t.width, t.height);
-        thumb = await canvas.convertToBlob({ type: 'image/webp', quality: 0.82 });
-      } else {
-        const canvas = document.createElement('canvas');
-        canvas.width = t.width;
-        canvas.height = t.height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) throw new Error('canvas를 쓸 수 없습니다');
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(bitmap, 0, 0, t.width, t.height);
-        thumb = await new Promise<Blob>((resolve, reject) =>
-          canvas.toBlob(
-            (b) => (b ? resolve(b) : reject(new Error('썸네일을 만들지 못했습니다'))),
-            'image/webp',
-            0.82,
-          ),
-        );
-      }
-      return { width, height, thumb };
-    } finally {
-      bitmap.close();
-    }
-  },
-};
