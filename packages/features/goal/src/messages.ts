@@ -111,6 +111,7 @@ export const m = {
     ended: '종료',
     debuffBan: '디버프 금지',
     banned: (n: number) => `금지 스킬 ${n.toLocaleString('ko-KR')}개`,
+    bannedList: '금지 스킬 목록',
     guide: '공략 기준',
     guideHelp: (key: string, n: number, accel: number | null, stamina: number | null) =>
       [
