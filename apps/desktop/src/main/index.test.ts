@@ -1,3 +1,4 @@
+import type * as NodeFs from 'node:fs';
 import { EventEmitter } from 'node:events';
 import {
   existsSync,
@@ -65,6 +66,21 @@ vi.mock('electron', () => ({
     return fake.electron['shell'];
   },
 }));
+/** 앱이 기다리지 않고 쓰는 파일(데이터 폴더 표식). 끝나야 테스트 폴더를 지울 수 있다. */
+const pendingWrites = vi.hoisted(() => new Set<Promise<void>>());
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof NodeFs>();
+  const writeFile = (path: string, data: string, done: (e: Error | null) => void) => {
+    const write = new Promise<void>((settled) =>
+      fs.writeFile(path, data, (e) => {
+        done(e);
+        settled();
+      }),
+    ).finally(() => pendingWrites.delete(write));
+    pendingWrites.add(write);
+  };
+  return { ...fs, writeFile };
+});
 vi.mock('electron-updater', () => ({
   default: {
     get autoUpdater() {
@@ -301,11 +317,8 @@ async function boot(
 
   await import('./index.ts');
   await Promise.resolve();
-  if (primary) {
-    // 데이터 폴더 표식은 기다리지 않고 쓴다. 테스트가 폴더를 지우기 전에 끝나 있게 한다.
-    const dataDir = order.findLast((o) => o.startsWith('setPath userData '))!.slice(17);
-    await vi.waitFor(() => expect(existsSync(join(dataDir, DATA_MARKER))).toBe(true));
-  }
+  // 파일이 있는지로는 알 수 없다: 옮긴 폴더에는 표식이 이미 있고, 앱이 그 위에 다시 쓴다.
+  await Promise.all(pendingWrites);
   h.main = windows[0]!;
   h.call = async (channel, ...args) => h.handlers.get(channel)!(eventFrom(h.main), ...args);
   h.config = () => JSON.parse(readFileSync(join(base, 'desktop-config.json'), 'utf8'));
@@ -330,7 +343,8 @@ beforeEach(() => {
   vi.stubEnv('UMA_DEV_BASE_DIR', undefined);
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await Promise.all(pendingWrites); // boot가 중간에 실패했을 때
   for (const w of [...windows]) w.webContents.emit('destroyed');
   // index.ts가 붙인 처리기만 뗀다(Vitest 것은 둔다).
   FATAL.forEach((name, i) => {
