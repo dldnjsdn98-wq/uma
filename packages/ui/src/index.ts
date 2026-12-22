@@ -36,6 +36,7 @@ export {
   type CheckboxProps,
   type FieldProps,
 } from './components/Form.tsx';
+export { NumberField, type NumberFieldProps } from './components/NumberField.tsx';
 export { Switch, type SwitchProps } from './components/Switch.tsx';
 export { Chip, ChipGroup, type ChipProps, type FactorColor } from './components/Chip.tsx';
 export { Tooltip, HelpIcon, type TooltipProps, type HelpIconProps } from './components/Tooltip.tsx';
