@@ -195,6 +195,45 @@ it('캐릭터별로 바꿨다가 의상별로 돌아와도 격자 끝을 계속 
   expect(watched).toBe(document.querySelector('.collection-sentinel'));
 });
 
+/** 관찰을 시작하면 바로 한 번 알리는 관찰자(브라우저와 같음). inRange가 끝 표시가 범위 안인지 정한다 */
+function stubObserver(inRange: () => boolean) {
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      live = true;
+      constructor(readonly cb: (es: { isIntersecting: boolean }[]) => void) {}
+      observe(el: Element) {
+        setTimeout(() => {
+          if (this.live && el.isConnected) this.cb([{ isIntersecting: inRange() }]);
+        });
+      }
+      disconnect() {
+        this.live = false;
+      }
+    },
+  );
+}
+
+it('캐릭터별 목록도 끝에 가까워지면 더 그린다(D14)', async () => {
+  let near = false;
+  stubObserver(() => near);
+  const many = Array.from({ length: 120 }, (_, i) => item(`${200000 + i}`, `카드${i}`, '기본'));
+  const chars = many.map((c) => ({ id: `c${c.id}`, displayName: c.id, cardIds: [c.id] }));
+  await open('cards', undefined, { cards: many, characters: chars });
+  near = true;
+  await click(screen.getByRole('radio', { name: '캐릭터별' }));
+  await waitFor(() => expect(tiles()).toHaveLength(120));
+});
+
+it('한 묶음을 그려도 끝이 아직 범위 안이면 이어서 그린다(D14, 큰 화면)', async () => {
+  stubObserver(() => tiles().length < 150);
+  const many = Array.from({ length: 300 }, (_, i) => item(`${200000 + i}`, `카드${i}`, '기본'));
+  await open('cards', undefined, { cards: many });
+  await waitFor(() => expect(tiles()).toHaveLength(192));
+  await act(async () => void (await new Promise((r) => setTimeout(r, 50))));
+  expect(tiles()).toHaveLength(192); // 범위를 벗어나면 멈춘다
+});
+
 describe('서포트 카드', () => {
   const owned: OwnershipState = {
     ownedCards: [],
@@ -246,6 +285,30 @@ describe('서포트 카드', () => {
     await click(sw());
     await waitFor(() => expect(drawer.textContent).not.toContain('Lv'));
     expect((await saved()).ownedSupports).toEqual(owned.ownedSupports);
+  });
+});
+
+describe('출시(추정)의 예상일과 근거를 서랍에 글자로 적는다(D63, 폰에서는 title을 못 읽음)', () => {
+  const note = '한국 출시일 미확인, 예상 2022-06-20(기본 모델)';
+
+  it('캐릭터 서랍: 해당하는 의상만 의상 이름과 함께', async () => {
+    await open('cards');
+    await click(screen.getByRole('radio', { name: '캐릭터별' }));
+    await click(screen.getByRole('button', { name: /스페셜 위크/ }));
+    const list = within(screen.getByRole('dialog')).getByRole('list', { name: '출시(추정)' });
+    expect([...list.children].map((li) => li.textContent)).toEqual([`여름${note}`]);
+    await click(screen.getByRole('button', { name: /사일런스 스즈카/ }));
+    expect(within(screen.getByRole('dialog')).queryByRole('list')).toBeNull();
+  });
+
+  it('서포트 서랍: 출시일을 아는 카드에는 적지 않는다', async () => {
+    await open('supports', undefined, {
+      supports: [...supports, support('30003', '추정 카드', 3, 'guts', estimated)],
+    });
+    await click(screen.getByRole('button', { name: /추정 카드/ }));
+    expect(within(screen.getByRole('dialog')).getByText(note)).toBeTruthy();
+    await click(screen.getByRole('button', { name: /슈퍼 크릭/ }));
+    expect(within(screen.getByRole('dialog')).queryByText(/한국 출시일 미확인/)).toBeNull();
   });
 });
 

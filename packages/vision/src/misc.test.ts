@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { groupByPosition } from './group.ts';
 import { cropRect, cropRgba, resampleRegion, resizeRgba, toGray } from './image.ts';
 import {
@@ -140,30 +140,185 @@ describe('OCR 어댑터', () => {
     expect(f.created()).toBe(2);
   });
 
-  it('한 호출자가 취소해도 같은 언어의 다른 요청은 멈추지 않고 끝난다', async () => {
-    let created = 0;
-    const createWorker = async (): Promise<TesseractWorkerLike> => {
-      created++;
-      return {
-        setParameters: async () => undefined,
-        // 응답하지 않는 워커(종료하면 영원히 끝나지 않는다)
-        recognize: () => new Promise(() => undefined),
-        terminate: async () => undefined,
+  describe('한 인스턴스를 여럿이 함께 쓸 때', () => {
+    const img = new Uint8Array(1);
+    /** 인식을 손으로 끝내는 워커 */
+    function manual() {
+      const running: (() => void)[] = [];
+      const count = { created: 0, terminated: 0, started: 0 };
+      const createWorker = async (): Promise<TesseractWorkerLike> => {
+        count.created++;
+        return {
+          setParameters: async () => undefined,
+          recognize: () => {
+            count.started++;
+            return new Promise((resolve) => running.push(() => resolve({ data: page })));
+          },
+          terminate: async () => void count.terminated++,
+        };
       };
-    };
-    const ocr = createTesseractOcr({ createWorker });
-    const ac = new AbortController();
-    const a = ocr.recognize(new Uint8Array(1), { signal: ac.signal });
-    const b = ocr.recognize(new Uint8Array(1)); // a 뒤에 대기
-    await new Promise((r) => setTimeout(r, 5));
-    ac.abort();
-    await expect(a).rejects.toBeInstanceOf(AbortError);
-    await expect(b).rejects.toBeInstanceOf(OcrResetError);
-    // 다음 요청은 새 인스턴스
-    void ocr.recognize(new Uint8Array(1)).catch(() => undefined);
-    await new Promise((r) => setTimeout(r, 5));
-    expect(created).toBe(2);
-    await ocr.dispose();
+      const tick = () => new Promise((r) => setTimeout(r, 0));
+      return {
+        ocr: createTesseractOcr({ createWorker }),
+        count,
+        tick,
+        finish: async () => {
+          running.shift()!();
+          await tick();
+        },
+      };
+    }
+
+    it('읽는 중인 것을 취소해도 기다리던 다른 요청은 같은 인스턴스로 끝까지 읽는다', async () => {
+      const { ocr, count, tick, finish } = manual();
+      const ac = new AbortController();
+      const a = ocr.recognize(img, { signal: ac.signal });
+      const b = ocr.recognize(img);
+      await tick();
+      ac.abort();
+      await expect(a).rejects.toBeInstanceOf(AbortError);
+      await finish();
+      await finish();
+      expect((await b).lines).toHaveLength(2);
+      expect(count).toEqual({ created: 1, terminated: 0, started: 2 });
+    });
+
+    it('기다리던 것을 취소하면 그것만 빠지고 읽지도 않는다', async () => {
+      const { ocr, count, tick, finish } = manual();
+      const ac = new AbortController();
+      const a = ocr.recognize(img);
+      const b = ocr.recognize(img, { signal: ac.signal });
+      await tick();
+      ac.abort();
+      await expect(b).rejects.toBeInstanceOf(AbortError);
+      await finish();
+      expect((await a).lines).toHaveLength(2);
+      expect(count).toEqual({ created: 1, terminated: 0, started: 1 });
+    });
+
+    it('모두 취소하면 인스턴스를 끝내고 다음 요청은 새로 만든다', async () => {
+      const { ocr, count, tick, finish } = manual();
+      const acs = [new AbortController(), new AbortController()];
+      const all = acs.map((ac) => ocr.recognize(img, { signal: ac.signal }));
+      await tick();
+      for (const ac of acs) ac.abort();
+      for (const p of all) await expect(p).rejects.toBeInstanceOf(AbortError);
+      await tick();
+      expect(count).toEqual({ created: 1, terminated: 1, started: 1 });
+      const next = ocr.recognize(img);
+      await tick();
+      expect(count.created).toBe(2);
+      await finish(); // 끝낸 인스턴스의 것
+      await finish();
+      await expect(next).resolves.toBeTruthy();
+    });
+
+    it('dispose하면 읽는 중·기다리는 요청을 모두 OcrResetError로 끝낸다', async () => {
+      const { ocr, count, tick } = manual();
+      const all = [ocr.recognize(img), ocr.recognize(img)];
+      await tick();
+      void ocr.dispose();
+      for (const p of all) await expect(p).rejects.toBeInstanceOf(OcrResetError);
+      await tick();
+      expect(count.terminated).toBe(1);
+    });
+  });
+
+  describe('준비 실패(학습 데이터를 못 받음)', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+    const img = new Uint8Array(1);
+    /** online이 false면 준비에 실패하는 createWorker */
+    function flaky() {
+      const state = { online: false, created: 0 };
+      const createWorker = async (): Promise<TesseractWorkerLike> => {
+        state.created++;
+        if (!state.online) throw new Error('404');
+        return {
+          setParameters: async () => undefined,
+          recognize: async () => ({ data: page }),
+          terminate: async () => undefined,
+        };
+      };
+      return { state, ocr: createTesseractOcr({ createWorker }) };
+    }
+
+    it('계속 실패해도 잠시 동안은 다시 만들지 않고, 지나면 다시 시도해 인식한다', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const { state, ocr } = flaky();
+      for (let i = 0; i < 5; i++) await expect(ocr.recognize(img)).rejects.toThrow('404');
+      expect(state.created).toBe(1);
+      // 다른 언어는 따로 센다
+      await expect(ocr.recognize(img, { lang: 'eng' })).rejects.toThrow('404');
+      expect(state.created).toBe(2);
+      // 한 번 실패한 뒤에는 1초면 다시 시도한다: 네트워크가 돌아오면 앱을 다시 켜지 않아도 된다
+      state.online = true;
+      vi.advanceTimersByTime(1_000);
+      expect((await ocr.recognize(img)).lines).toHaveLength(2);
+      expect(state.created).toBe(3);
+    });
+
+    it('연달아 실패하면 쉬는 시간이 5초까지 늘고, 한 번 성공하면 처음으로 돌아간다', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const { state, ocr } = flaky();
+      const fails = () => expect(ocr.recognize(img)).rejects.toThrow('404');
+      await fails();
+      for (const [i, wait] of [1_000, 2_000, 4_000, 5_000, 5_000].entries()) {
+        vi.advanceTimersByTime(wait - 1);
+        await fails();
+        expect(state.created).toBe(i + 1);
+        vi.advanceTimersByTime(1);
+        await fails();
+        expect(state.created).toBe(i + 2);
+      }
+      state.online = true;
+      vi.advanceTimersByTime(5_000);
+      const ac = new AbortController();
+      await ocr.recognize(img);
+      // 인스턴스를 버리고(취소) 다시 만들다 실패하면 1초부터
+      const cancelled = ocr.recognize(img, { signal: ac.signal });
+      ac.abort();
+      await expect(cancelled).rejects.toBeInstanceOf(AbortError);
+      state.online = false;
+      await fails();
+      const before = state.created;
+      vi.advanceTimersByTime(1_000);
+      await fails();
+      expect(state.created).toBe(before + 1);
+    });
+
+    it('dispose하면 기다리지 않고 다시 만든다', async () => {
+      const { state, ocr } = flaky();
+      await expect(ocr.recognize(img)).rejects.toThrow('404');
+      await ocr.dispose();
+      state.online = true;
+      await expect(ocr.recognize(img)).resolves.toBeTruthy();
+    });
+
+    it('취소는 실패로 세지 않고, 취소한 준비가 뒤늦게 실패해도 새 인스턴스를 건드리지 않는다', async () => {
+      const pending: { reject: (e: Error) => void }[] = [];
+      let created = 0;
+      const createWorker = (): Promise<TesseractWorkerLike> => {
+        created++;
+        if (created === 1) return new Promise((_, reject) => pending.push({ reject }));
+        return Promise.resolve({
+          setParameters: async () => undefined,
+          recognize: async () => ({ data: page }),
+          terminate: async () => undefined,
+        });
+      };
+      const ocr = createTesseractOcr({ createWorker });
+      const ac = new AbortController();
+      const a = ocr.recognize(img, { signal: ac.signal });
+      ac.abort();
+      await expect(a).rejects.toBeInstanceOf(AbortError);
+      await ocr.recognize(img);
+      pending[0]!.reject(new Error('404'));
+      await new Promise((r) => setTimeout(r, 0));
+      await ocr.recognize(img);
+      expect(created).toBe(2);
+    });
   });
 
   it('encodeBmp: 24비트 BMP 헤더와 BGR 아래→위 순서', () => {

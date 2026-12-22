@@ -1,31 +1,18 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { saveNewGoal, storedRecord } from '../helpers.ts';
 
-/** IndexedDB에 저장된 현재 목표의 필수(goal.state). 저장이 끝나기 전에 새로고침하지 않으려고 쓴다 */
-const storedGoalRequired = (page: Page) =>
-  page.evaluate(
-    () =>
-      new Promise<string[] | null>((resolve, reject) => {
-        const open = indexedDB.open('uma-gongbang');
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const req = open.result
-            .transaction('records')
-            .objectStore('records')
-            .get(['goal.state', '']);
-          req.onsuccess = () => {
-            type GoalState = {
-              activeId: string | null;
-              goals: { id: string; adjustments: { required: string[] } }[];
-            };
-            // 저장 형식이 { value } 래퍼일 수도, 값 그대로일 수도 있다
-            const rec = req.result as (GoalState & { value?: GoalState }) | undefined;
-            const s = rec?.value ?? rec;
-            resolve(s?.goals.find((g) => g.id === s.activeId)?.adjustments.required ?? null);
-          };
-          req.onerror = () => reject(req.error);
-        };
-      }),
-  );
+interface GoalState {
+  activeId: string | null;
+  goals: { id: string; adjustments: { required: string[] } }[];
+}
+
+/** 저장된 현재 목표의 필수(goal.state) */
+async function storedGoalRequired(page: Page) {
+  // 저장 형식이 { value } 래퍼일 수도, 값 그대로일 수도 있다
+  const rec = await storedRecord<GoalState & { value?: GoalState }>(page, 'goal.state');
+  const s = rec?.value ?? rec;
+  return s?.goals.find((g) => g.id === s.activeId)?.adjustments.required ?? null;
+}
 
 test.describe('스킬 도감', () => {
   test('2,000개 넘는 목록을 가상 스크롤로 그리고, 판정·북마크·상세가 동작한다', async ({
@@ -82,6 +69,39 @@ test.describe('스킬 도감', () => {
     await expect(link).toHaveAttribute('target', '_blank');
   });
 
+  test('상세: 긴 조건과 원문이 패널 밖으로 잘리지 않는다(D45)', async ({ page }) => {
+    await page.goto('./#/skills');
+    await page.getByRole('searchbox', { name: '스킬 검색' }).fill('저편, 그 너머로');
+    await page.locator('.uma-table .skills-name').first().click();
+    const drawer = page.getByRole('dialog');
+    await expect(drawer.locator('code').first()).toContainText('is_finalcorner');
+    const overflow = await drawer
+      .locator('.uma-drawer__body')
+      .evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow).toBe(0);
+  });
+
+  test('폰: 금지 스킬 이름과 판정 이유를 눌러서 읽는다(D63) @phone', async ({ page, isMobile }) => {
+    const press = (target: Locator) => (isMobile ? target.tap() : target.click());
+    await page.goto('./#/skills');
+    await page.getByRole('combobox', { name: '대회' }).selectOption('cm39');
+    const toggle = page.getByRole('button', { name: /^금지 스킬 \d+종$/ });
+    const names = page.getByTestId('race-summary').getByText('앞지르기 금지');
+    await expect(names).toBeHidden();
+    await press(toggle);
+    await expect(names).toBeVisible();
+    // 글이 화면 밖으로 잘리지 않는다
+    const box = (await names.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    await press(toggle);
+    await expect(names).toBeHidden();
+
+    await page.getByRole('searchbox', { name: '스킬 검색' }).fill('앞지르기 금지');
+    await press(page.locator('.uma-table .skills-name').first());
+    await expect(page.getByRole('dialog')).toContainText('이 대회에서 금지된 스킬이에요');
+  });
+
   test('북마크·필수: 목표가 생기면 이어받고, 목표의 필수를 고친다(SKL-03)', async ({ page }) => {
     const name = '시계(우) 방향◎';
     const find = async () => {
@@ -99,12 +119,7 @@ test.describe('스킬 도감', () => {
 
     // 2) 목표를 만든다
     await page.goto('./#/goal');
-    await page.getByRole('button', { name: '새 목표' }).first().click();
-    const dialog = page.getByRole('dialog', { name: '새 목표' });
-    await dialog.getByLabel('대회').selectOption('cm39');
-    await dialog.getByLabel('이름').fill('한신');
-    await dialog.getByRole('button', { name: '저장' }).click();
-    await expect(page.getByTestId('goal-chip')).toContainText('한신');
+    await saveNewGoal(page, 'cm39', '한신');
 
     // 3) 새 목표는 북마크(base)와 필수 시작값(base.required)을 이어받는다
     await page.goto('./#/skills');

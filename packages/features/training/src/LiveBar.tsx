@@ -17,19 +17,13 @@ import {
 } from './state.ts';
 
 /** 인식 상태 줄: 연결·일시 정지·진단, 새 육성 되돌리기, 클릭 통과, 육성 끝내기 */
-export function LiveBar({ onVideo }: { onVideo: () => void }) {
+export function LiveBar({ onVideo }: { onVideo?: () => void }) {
   const on = !!live.value;
   const platform = usePlatform();
   return (
     <div class="training-bar">
-      <Badge
-        tone={on ? (paused.value ? 'warn' : 'ok') : 'neutral'}
-        icon={on ? (paused.value ? 'warning' : 'success') : 'info'}
-      >
-        {on ? (paused.value ? m.live.paused : m.live.on) : m.live.off}
-      </Badge>
-      {on && <span class="uma-muted">{frames.value}</span>}
-      {/* 개발 중 기능: 판정 진단 한 줄(원본 → 게임 영역 · 화면 종류 · 프로필 · 후보 탐침) */}
+      <LiveBadge />
+      {/* 설정 '인식 진단': 판정 진단 한 줄(원본 → 게임 영역 · 화면 종류 · 프로필 · 후보 탐침) */}
       {on && liveDiag.value && (
         <span class="uma-muted uma-num training-bar__diag">{liveDiag.value}</span>
       )}
@@ -55,7 +49,7 @@ export function LiveBar({ onVideo }: { onVideo: () => void }) {
           {paused.value ? m.resume : m.pause}
         </Button>
       )}
-      {!on && (
+      {!on && onVideo && (
         <Button size="sm" variant="ghost" icon="upload" onClick={onVideo}>
           {m.video}
         </Button>
@@ -75,7 +69,28 @@ export function LiveBar({ onVideo }: { onVideo: () => void }) {
           {m.end}
         </Button>
       )}
-      <IconButton icon="close" label={m.records.open} onClick={() => void closeSession()} />
+      <IconButton icon="close" label={m.records.close} onClick={() => void closeSession()} />
     </div>
+  );
+}
+
+/**
+ * 인식 상태. 첫 프레임을 다 읽을 때까지(글자 인식을 불러오느라 10초쯤 걸릴 수 있다) '준비 중'으로 알린다(D36)
+ */
+function LiveBadge() {
+  const badge = !live.value
+    ? ({ tone: 'neutral', icon: 'info', text: m.live.off } as const)
+    : paused.value
+      ? ({ tone: 'warn', icon: 'warning', text: m.live.paused } as const)
+      : frames.value === 0
+        ? ({ tone: 'neutral', icon: 'info', text: m.live.preparing } as const)
+        : ({ tone: 'ok', icon: 'success', text: m.live.on } as const);
+  return (
+    <>
+      <Badge tone={badge.tone} icon={badge.icon}>
+        {badge.text}
+      </Badge>
+      {live.value && frames.value > 0 && <span class="uma-muted">{frames.value}</span>}
+    </>
   );
 }

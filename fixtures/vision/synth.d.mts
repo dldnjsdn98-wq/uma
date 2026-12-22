@@ -3,7 +3,6 @@ export interface SynthImage {
   height: number;
   data: Uint8ClampedArray;
 }
-export function rng(seed: number): () => number;
 export function receiptList(o?: { width?: number; height?: number; seed?: number }): SynthImage;
 export function receiptScreens(o?: {
   list?: SynthImage;

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  createOrbMatcher,
+  createPhotoMatcher,
   cutAboveUnreleased,
   photoMatchPlan,
   readPhotoLimitBreaks,
@@ -61,7 +61,7 @@ async function score(name: string, t: FrameTruth, mode: 'plan' | 'legacy') {
   if (mode === 'plan' && t.kind === 'cards')
     input = cutAboveUnreleased(input, plan.gameWidth).image;
   const t0 = Date.now();
-  const r = await createOrbMatcher(cv).match(
+  const r = await createPhotoMatcher(cv).match(
     input,
     readTemplatesForTest(t.kind),
     mode === 'plan' ? { params: plan.params } : {},

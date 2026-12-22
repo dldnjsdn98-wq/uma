@@ -4,21 +4,11 @@ import type { SupportView } from '@uma/data';
 import type { DeckCandidate, DeckRow } from '@uma/domain/deck';
 import { PERF_GROUP_KEYS } from '@uma/domain/support-perf';
 import { ASSET_BASE } from '@uma/runtime';
-import {
-  Badge,
-  Button,
-  Checkbox,
-  Drawer,
-  ImageCard,
-  Select,
-  Stat,
-  StatRow,
-  Tooltip,
-} from '@uma/ui';
+import { Badge, Button, Checkbox, Drawer, ImageCard, Select, Stat, StatRow } from '@uma/ui';
 import { save } from './actions.ts';
 import { rarityLabel, skillName } from './labels.ts';
 import { m } from './messages.ts';
-import type { Design, DesignContext } from './model.ts';
+import { isUnsetInDeck, type Design, type DesignContext } from './model.ts';
 import { RENTAL_SLOT, setSlot, toggleId } from './store.ts';
 
 /** 칸 고정·해제: 고정한 카드는 해제, 덱에 든 카드는 그 칸에, 덱 밖 카드는 칸을 골라 고정한다 */
@@ -75,10 +65,13 @@ function CardSummary({
   support,
   candidate,
   row,
+  unset,
 }: {
   support: SupportView;
   candidate: DeckCandidate | undefined;
   row: DeckRow | null;
+  /** 돌파를 입력하지 않아 0돌로 계산한 카드 */
+  unset: boolean;
 }) {
   const step = row?.step ?? candidate?.step;
   return (
@@ -88,11 +81,11 @@ function CardSummary({
         alt={support.display.label}
         size={112}
         owned={!!candidate?.owned || !!row?.rental}
-        limitBreak={step ?? null}
+        limitBreak={unset ? null : (step ?? null)}
       />
       <dl class="deck-dl">
         <dt>{m.drawer.lb}</dt>
-        <dd>{m.drawer.level(step ?? 4)}</dd>
+        <dd>{unset ? m.drawer.unsetLevel(step ?? 0) : m.drawer.level(step ?? 4)}</dd>
         <dt>{m.types[support.type]}</dt>
         <dd>{rarityLabel(support.rarity)}</dd>
         {row && (
@@ -208,6 +201,7 @@ export function SlotDrawer({
   const row = design.slots[slotIndex] ?? null;
   const lockedAt = ctx.state.locked.indexOf(cardId);
   const owned = candidate?.owned ?? false;
+  const unset = isUnsetInDeck(ctx, row ?? { cardId, rental: false });
 
   return (
     <Drawer
@@ -234,16 +228,10 @@ export function SlotDrawer({
       }
     >
       <div class="deck-stack">
-        <CardSummary support={support} candidate={candidate} row={row} />
-        {row && <ScoreParts row={row} />}
+        <CardSummary support={support} candidate={candidate} row={row} unset={unset} />
         <TargetSkills ctx={ctx} design={design} candidate={candidate} row={row} />
-        {candidate && !owned && (
-          <Tooltip content={m.perf.notOwned}>
-            <span tabIndex={0} class="uma-muted">
-              {m.perf.notOwned}
-            </span>
-          </Tooltip>
-        )}
+        {row && <ScoreParts row={row} />}
+        {candidate && !owned && <p class="uma-muted">{m.perf.notOwned}</p>}
       </div>
     </Drawer>
   );

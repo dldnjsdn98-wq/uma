@@ -3,11 +3,11 @@
 순수 계산 패키지다. OpenCV.js·tesseract.js는 **호출하는 쪽이 주입**한다(의존 규칙: schema·core만). 실제 실행은 보통 `@uma/workers`의 Worker 안에서 한다.
 
 ```ts
-import { createOrbMatcher, resolveOpenCv, planStitch, stitch, createTesseractOcr } from '@uma/vision';
+import { createPhotoMatcher, resolveOpenCv, planStitch, stitch, createTesseractOcr } from '@uma/vision';
 
 // ORB 대조(IMP-01, 현행 파라미터: 폭 1100 · 특징점 6000~16000 · kNN 0.72 · RANSAC 4px · inlier 8개·0.4 · 35px 묶음)
 const { cv } = await resolveOpenCv(cvModule); // @techstark/opencv-js 5.x(Promise) / 4.x 모두
-const matcher = createOrbMatcher(cv);          // 재사용하면 템플릿 기술자 Mat도 재사용
+const matcher = createPhotoMatcher(cv);        // 사진 등록용. createOrbMatcher(전수 비교, 비교 기준)의 결과를 몇 배 빠르게
 const { groups } = await matcher.match(rgba, templates, { signal, onProgress: (done, total) => {} });
 // groups: [{ x, y, hits: [{ id, count, ratio, x, y }, …] }]  hits[0]=대표, 나머지=같은 위치의 대안. 좌표는 입력 기준
 
@@ -24,7 +24,7 @@ const { lines } = await ocr.recognize(rgba, { psm: 7, rect, signal }); // lines:
 
 | 공개 이름                                                                                                         | 설명                                                                                              |
 | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `createOrbMatcher(cv, params?)` → `FeatureMatcher`                                                                | `match(image, templates, { signal, onProgress, params })`, `dispose()`                            |
+| `createPhotoMatcher(cv, params?)`, `createOrbMatcher(cv, params?)` → `FeatureMatcher`                             | `match(image, templates, { signal, onProgress, params })`, `dispose()`                            |
 | `DEFAULT_MATCH_PARAMS`, `featureCount(w, h)`                                                                      | 현행 파라미터, 특징점 개수 규칙                                                                   |
 | `photoMatchPlan(w, h)`, `photoMatchScale(w, h)`                                                                   | 사진 등록 대조 배율(게임 열 폭 1000px 기준, 세로 화면은 폭 1100 이하로만 축소)과 matcher 파라미터 |
 | `findUnreleasedBand`, `cutAboveUnreleased`                                                                        | 육성 우마무스메 목록의 미해방 구분 띠 찾기, 그 위만 남기기                                        |

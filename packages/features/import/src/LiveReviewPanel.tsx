@@ -5,6 +5,7 @@ import { factorRows, isNewRow, pickAll, rowsOf, type LiveTarget } from './live-r
 import { FactorRowView, OwnRowView } from './LiveRows.tsx';
 import {
   applyLive,
+  applying,
   changes,
   dismissIndividualChange,
   live,
@@ -64,7 +65,13 @@ function ReviewFoot({ empty }: { empty: boolean }) {
       <Button size="sm" variant="ghost" onClick={resetLive} disabled={empty}>
         {m.live.reset}
       </Button>
-      <Button variant="primary" icon="check" disabled={!total} onClick={() => void doApply()}>
+      <Button
+        variant="primary"
+        icon="check"
+        loading={applying.value}
+        disabled={!total}
+        onClick={() => void doApply()}
+      >
         {total ? m.live.applyN(total) : m.live.apply}
       </Button>
     </div>
@@ -103,12 +110,7 @@ export function LiveReviewPanel() {
         />
         {fresh && fresh.kinds > 0 && (
           <>
-            <Chip
-              icon="filter"
-              selected={filterNew}
-              onClick={() => setOnlyNew(!filterNew)}
-              title={m.live.newOnly}
-            >
+            <Chip icon="filter" selected={filterNew} onClick={() => setOnlyNew(!filterNew)}>
               {m.live.newKinds(fresh.kinds, fresh.picked)}
             </Chip>
             <HelpIcon>{m.live.newHelp(fresh.hidden)}</HelpIcon>

@@ -14,7 +14,13 @@ import './setup.css';
  * 허용 순서: 알림 → 다른 앱 위에 표시 → 배터리 최적화 예외 → 화면 캡처 시험.
  */
 
-function Row(props: { label: string; help: string; children: ComponentChildren }) {
+function Row(props: {
+  label: string;
+  help: string;
+  /** 줄 아래에 바로 보이는 설명(문제가 생겼을 때) */
+  note?: string | undefined;
+  children: ComponentChildren;
+}) {
   return (
     <div class="uma-shell-settings__row">
       <span class="uma-shell-settings__label">
@@ -22,6 +28,11 @@ function Row(props: { label: string; help: string; children: ComponentChildren }
         <HelpIcon label={`${props.label} 도움말`}>{props.help}</HelpIcon>
       </span>
       <span class="uma-shell-settings__actions">{props.children}</span>
+      {props.note && (
+        <span class="android-setup__note" role="status">
+          {props.note}
+        </span>
+      )}
     </div>
   );
 }
@@ -77,15 +88,16 @@ function CaptureRow({ bridge }: { bridge: AndroidBridge }) {
       setBusy(false);
     }
   };
+  const blocked = r.state === 'done' && r.black > 0;
   return (
-    <Row label={M.capture} help={M.captureHelp}>
+    <Row label={M.capture} help={M.captureHelp} note={blocked ? M.captureBlackHelp : undefined}>
       {r.state === 'done' && r.black === 0 && (
         <Badge tone="ok" icon="check">
           {M.captureOk(r.width, r.height, r.frames, r.area)}
         </Badge>
       )}
       {r.state === 'done' && r.black > 0 && (
-        <Badge tone="danger" icon="warning" title={M.captureBlackHelp}>
+        <Badge tone="danger" icon="warning">
           {M.captureBlack(r.black, r.frames)}
         </Badge>
       )}

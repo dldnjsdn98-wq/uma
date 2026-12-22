@@ -30,8 +30,9 @@ const m = {
   remove: '삭제',
   base: '기본 모델 사용 중',
   applied: (n: number) => `보정 ${n}개 적용 중`,
-  delta: (d: number) => (d === 0 ? '기본과 같음' : `기본보다 ${d > 0 ? '+' : ''}${d}일`),
-  deltaTip: '기본 모델이 이 일본 날짜에 낸 한국 예상일과의 차이',
+  /** 넣은 한국 날짜가 같은 일본 날짜에 기본 모델이 낸 예상일보다 며칠 늦은지 */
+  delta: (d: number) =>
+    d === 0 ? '기본 예상과 같음' : `기본 예상보다 ${Math.abs(d)}일 ${d > 0 ? '늦음' : '빠름'}`,
   error: {
     date: '날짜를 확인해 주세요',
     order: '한국 날짜가 일본 날짜보다 빨라요',
@@ -48,15 +49,17 @@ const complete = (d: Draft) => d.jpDate !== '' && d.krDate !== '';
 
 export function KrCalibrationSection() {
   const saved = store.value.value.pairs;
-  const loaded = store.loaded.value;
   const [drafts, setDrafts] = useState<Draft[]>(saved);
-  // 마지막으로 내가 저장한 내용(JSON). 저장소 값의 "내용"이 이것과 다를 때만(시작 직후 늦게 읽힘·백업 복원·초기화)
+  // 입력칸이 나타내는 저장소 내용(JSON). 저장소 값의 "내용"이 이것과 다를 때만(시작 직후 늦게 읽힘·백업 복원·초기화)
   // 입력을 저장소 값으로 다시 맞춘다. 저장 뒤 저장소가 같은 내용을 새 객체로 다시 읽어 와도(IndexedDB 알림)
   // 입력 중인 반쪽 행·오류 행은 그대로 둔다(실기기 버그: 날짜 한 칸만 고르면 행이 사라짐).
-  const written = useRef<string | null>(null);
-  useEffect(() => {
-    if (JSON.stringify(saved) !== written.current) setDrafts(saved);
-  }, [loaded, saved]);
+  // 그린 뒤(effect)가 아니라 그리는 중에 비교한다: effect가 늦게 돌면 그사이 넣은 행을 이전 값으로 덮어쓴다(D47).
+  const content = JSON.stringify(saved);
+  const synced = useRef(content);
+  if (content !== synced.current) {
+    synced.current = content;
+    setDrafts(saved);
+  }
   useEffect(() => void loadKrBaseModel(), []);
 
   const errors = validateCalibrationPairs(
@@ -71,7 +74,7 @@ export function KrCalibrationSection() {
     const pairs = next
       .filter((d, i) => complete(d) && v[i] === null)
       .map((d) => ({ ...d, note: d.note.trim() }));
-    written.current = JSON.stringify(pairs);
+    synced.current = JSON.stringify(pairs);
     store.set({ pairs }).catch(() => toast.error(m.saveFailed));
   };
   const edit = (i: number, patch: Partial<Draft>) =>
@@ -124,9 +127,7 @@ export function KrCalibrationSection() {
                 )}
               </Field>
               <span class="shell-kr-cal__delta">
-                {complete(d) && !err && delta != null && (
-                  <Badge title={m.deltaTip}>{m.delta(delta)}</Badge>
-                )}
+                {complete(d) && !err && delta != null && <Badge>{m.delta(delta)}</Badge>}
               </span>
               <IconButton
                 icon="trash"

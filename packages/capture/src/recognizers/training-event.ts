@@ -73,7 +73,7 @@ async function findChoices(
   };
 }
 
-/** 대화창(선택 결과·힌트 문구) 자리: 둘째 칸 아래 0.8간격부터 3.2간격 */
+/** 대화창(선택 결과·힌트 문구) 자리: 둘째 칸 아래 0.8간격부터 4간격 */
 function dialogRect(frame: AnalyzedFrame): Rect | null {
   const g = choiceGeometry(frame);
   if (!g) return null;

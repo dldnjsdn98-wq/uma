@@ -3,6 +3,7 @@
  * DOM·저장소 없음(단위 테스트 대상). 덱 칸은 `deck-view.ts`, 오버레이 내용은 `overlay-model.ts`
  */
 import {
+  EVENT_OVER_MS,
   latestTurn,
   matchEventTitle,
   parseHintText,
@@ -54,6 +55,10 @@ export function describeChoice(s: ChoiceSummary): string[] {
   return out;
 }
 
+/** 이벤트 이름 + 연속 이벤트 단계. 이름에 이미 번호(①②③)가 있으면 단계를 붙이지 않는다(D52) */
+export const eventName = (e: { nameKo: string; step: number | null }): string =>
+  e.step && !/[①-⑳]/.test(e.nameKo) ? `${e.nameKo} (${e.step})` : e.nameKo;
+
 /** 목표 프로필의 스킬 등급(없으면 null) */
 export function gradeOf(profile: GoalProfile | null, skillId: string | null): SkillGrade | null {
   if (!profile || !skillId) return null;
@@ -95,6 +100,20 @@ export function ownerLabel(owner: EventOwner, names: OwnerLabelSource | null): s
   return names?.support(owner.id) ?? m.unknownCard;
 }
 
+/** 마지막 이벤트가 이미 지나갔는지(세션은 다음 이벤트가 뜰 때까지 마지막 이벤트를 들고 있다) */
+export function isPastEvent(s: TrainingState): boolean {
+  const t = latestTurn(s);
+  return !!s.current && (s.ended || (!!t && t.at >= s.current.at + EVENT_OVER_MS));
+}
+
+/** 아직 읽거나 적은 것이 하나도 없는 세션인지(덱만 정함) */
+export const isBlank = (s: TrainingState): boolean =>
+  !s.turns.length &&
+  !s.current &&
+  !s.factors.length &&
+  !Object.keys(s.hints).length &&
+  !Object.keys(s.seen).length;
+
 /** 기록 목록용 요약 */
 export function summarize(state: TrainingState): SessionSummary {
   const t = latestTurn(state);
@@ -121,7 +140,7 @@ export const statTotal = (stats: readonly (number | null)[]): number | null =>
     : null;
 
 /**
- * 진단 한 줄(개발 중 기능을 켰을 때만): 인식 기록을 대조한 결과를 숫자·id로만. OCR 원문·그림은 남기지 않는다.
+ * 진단 한 줄(설정 '인식 진단'을 켰을 때만): 인식 기록을 대조한 결과를 숫자·id로만. OCR 원문·그림은 남기지 않는다.
  * 예: "UmaCapture match event id=s30001-af8941e6 conf=0.92 cands=1"
  */
 export function matchDiag(

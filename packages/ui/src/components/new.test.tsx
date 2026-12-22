@@ -158,6 +158,19 @@ describe('CommandPalette', () => {
 });
 
 describe('작은 컴포넌트', () => {
+  it('Chip: aria-label은 누르는 칩의 이름이 되고 표시용에는 붙지 않는다', () => {
+    render(
+      <>
+        <Chip icon="close" aria-label="단거리 빼기" onClick={() => {}}>
+          단거리
+        </Chip>
+        <Chip aria-label="마일 빼기">마일</Chip>
+      </>,
+    );
+    expect(screen.getByRole('button', { name: '단거리 빼기' }).textContent).toBe('단거리');
+    expect(screen.queryByLabelText('마일 빼기')).toBeNull();
+  });
+
   it('Chip: 누르면 aria-pressed, 표시용은 버튼이 아님', () => {
     const onClick = vi.fn();
     render(

@@ -6,7 +6,8 @@ import type { GuideFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
 import { createMemoryBackend, createStorage, migrateValue } from '@uma/storage';
 import deck from './index.ts';
-import { deckState, mainDeckFromIntent } from './actions.ts';
+import { deckState, mainDeckFromIntent, save } from './actions.ts';
+import { deckSelection } from './selectors.ts';
 import { ctxOf, data, profile } from './fixture.test-util.ts';
 import {
   compareRows,
@@ -39,6 +40,11 @@ describe('저장 형식', () => {
     const { shrewd: _, ...v1 } = DEFAULT_DECK_STATE;
     const v2 = migrateValue(deckStore, { ...v1, trainee: '100101' }, 1);
     expect(deckStateSchema.parse(v2)).toMatchObject({ trainee: '100101', shrewd: false });
+  });
+  it('v2 → v3: 정한 이벤트 선택지는 비운 채로 더하고 나머지는 그대로다', () => {
+    const { eventChoices: _, ...v2 } = { ...DEFAULT_DECK_STATE, shrewd: true, required: ['1'] };
+    const v3 = deckStateSchema.parse(migrateValue(deckStore, v2, 2));
+    expect(v3).toEqual({ ...v2, eventChoices: [] });
   });
 });
 
@@ -101,6 +107,14 @@ describe('계산(model)', () => {
     });
     expect(fallback.guide).toBeNull();
     expect(fallback.coverage.targets.length).toBeGreaterThan(0);
+  });
+
+  it('직접 고정한 카드는 고른 칸에 놓인다(D19)', () => {
+    const d = computeDesign(
+      ctxOf({ ...DEFAULT_DECK_STATE, locked: setSlot(DEFAULT_DECK_STATE.locked, 2, '30002') }),
+    );
+    expect(d.slots[2]?.cardId).toBe('30002');
+    expect(d.slots[0]?.cardId).toBe('30001');
   });
 
   it('직접 고정한 카드는 들어가고, 덮어쓰기 필수는 확보한다', () => {
@@ -222,6 +236,36 @@ describe('계산(model)', () => {
   });
 });
 
+describe('이벤트 선택지(DECK-14)', () => {
+  const choice = (cardId: string, eventId: string, skillIds: string[] = []) => ({
+    cardId,
+    eventId,
+    choiceIndex: 1,
+    skillIds,
+  });
+  const locked = ['30001', '30002', null, null, null, null];
+  const eventChoices = [choice('30001', 's30001-a', ['1']), choice('30002', 's30002-b')];
+
+  it('저장한 선택지를 deckSelection으로 공개한다', async () => {
+    await deckState.set({ ...DEFAULT_DECK_STATE });
+    expect(deckSelection.value?.eventChoices).toEqual([]);
+    await save({ locked, eventChoices });
+    expect(deckSelection.value).toMatchObject({ factorDeck: locked, eventChoices });
+  });
+  it('고정을 풀면 그 카드의 선택지만 지우고, 다시 고정해도 되살아나지 않는다', async () => {
+    await deckState.set({ ...DEFAULT_DECK_STATE, locked, eventChoices });
+    await save((s) => ({ locked: setSlot(s.locked, 0, null) }));
+    expect(deckState.value.value.eventChoices).toEqual([eventChoices[1]]);
+    await save((s) => ({ locked: setSlot(s.locked, 0, '30001') }));
+    expect(deckState.value.value.eventChoices).toEqual([eventChoices[1]]);
+  });
+  it('가계도 계획을 받으면 고정 카드와 함께 비운다', async () => {
+    await deckState.set({ ...DEFAULT_DECK_STATE, locked, eventChoices });
+    await intents.send('deck.designFor', { cardId: '100101' });
+    expect(deckState.value.value.eventChoices).toEqual([]);
+  });
+});
+
 describe('intent deck.designFor', () => {
   it('계획을 저장하고 고정 카드를 비운다', async () => {
     await deckState.set({
@@ -284,45 +328,46 @@ describe('카드 상세(완료 기준 3)', () => {
 });
 
 describe('공략 편성 적용(DECK-05)', () => {
+  const preset = {
+    id: 'main-a',
+    label: '편성 A',
+    purpose: 'main',
+    cards: ['30001', '30003', '10001', '10002', '10003', '10004'],
+    rental: null,
+    targets: [],
+    note: null,
+    source: null,
+  };
+  const guide = {
+    key: 'cm/cm1',
+    eventId: 'cm1',
+    groups: [
+      {
+        id: 'leader',
+        pace: '2',
+        required: [],
+        recommended: [],
+        conditional: [],
+        priority: [],
+        stats: null,
+        staminaCut: null,
+        accelMin: null,
+        presets: [preset],
+      },
+    ],
+    runners: [],
+  } as unknown as GuideFile;
+  function PresetHarness() {
+    return (
+      <MainTab ctx={{ ...ctxOf(deckState.value.value), data: { ...data, guides: [guide] } }} />
+    );
+  }
+
   it('적용하면 6칸을 바꾸고, 토스트의 되돌리기로 이전 덱으로 돌아간다', async () => {
     const before = setSlot(DEFAULT_DECK_STATE.mainDeck, 0, '30002');
     await deckState.set({ ...DEFAULT_DECK_STATE, mainDeck: before });
-    const preset = {
-      id: 'main-a',
-      label: '편성 A',
-      purpose: 'main',
-      cards: ['30001', '30003', '10001', '10002', '10003', '10004'],
-      rental: null,
-      targets: [],
-      note: null,
-      source: null,
-    };
-    const guide = {
-      key: 'cm/cm1',
-      eventId: 'cm1',
-      groups: [
-        {
-          id: 'leader',
-          pace: '2',
-          required: [],
-          recommended: [],
-          conditional: [],
-          priority: [],
-          stats: null,
-          staminaCut: null,
-          accelMin: null,
-          presets: [preset],
-        },
-      ],
-      runners: [],
-    } as unknown as GuideFile;
     const spy = vi.spyOn(toast, 'success');
-    function Harness() {
-      return (
-        <MainTab ctx={{ ...ctxOf(deckState.value.value), data: { ...data, guides: [guide] } }} />
-      );
-    }
-    render(<Harness />);
+    render(<PresetHarness />);
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: '이 편성 적용' }));
       await new Promise((r) => setTimeout(r, 0));
@@ -335,5 +380,23 @@ describe('공략 편성 적용(DECK-05)', () => {
       await new Promise((r) => setTimeout(r, 0));
     });
     expect(deckState.value.value.mainDeck).toEqual(before);
+  });
+  it('미보유 카드를 어떻게 넣는지 제목 아래에 한 번 적는다(D63)', () => {
+    const { container } = render(<PresetHarness />);
+    expect(screen.getAllByText(/나머지는 빈칸으로 둬요/)).toHaveLength(1);
+    expect(container.querySelector('.deck-preset [title]')).toBeNull();
+  });
+  it('저장에 실패하면 적용됨이라고 알리지 않는다(D19)', async () => {
+    await deckState.set({ ...DEFAULT_DECK_STATE });
+    vi.spyOn(deckState, 'update').mockRejectedValue(new Error('저장 공간 없음'));
+    const ok = vi.spyOn(toast, 'success');
+    const failed = vi.spyOn(toast, 'error');
+    render(<PresetHarness />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '이 편성 적용' }));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(failed).toHaveBeenCalledWith('저장하지 못했어요');
+    expect(ok).not.toHaveBeenCalled();
   });
 });

@@ -38,4 +38,54 @@ class OverlayOcclusionTest {
         assertFalse(OverlayOcclusion.matchesColor(game, bg))
         assertFalse(OverlayOcclusion.matchesColor(IntArray(0), bg))
     }
+
+    private val panel = 0xFFFBFAF7.toInt()
+    private fun gray(v: Int) = (0xff shl 24) or (v shl 16) or (v shl 8) or v
+    private fun over(bg: Int, a: Float) = listOf(16, 8, 0).fold(0xff shl 24) { acc, s ->
+        acc or (((panel shr s and 0xff) * a + (bg shr s and 0xff) * (1 - a)).toInt() shl s)
+    }
+
+    /** 게임 화면처럼 조금씩 다른 바탕 */
+    private fun game(base: Int) = IntArray(60) { gray((base + it % 7 * 3).coerceAtMost(255)) }
+
+    private fun judge(base: Int, alpha: Float, captured: Boolean, neighbours: Boolean = true): Boolean? {
+        val above = game(base)
+        val strip = IntArray(60 * 5) { val bg = above[(it + 3) % 60]; if (captured) over(bg, alpha) else bg }
+        return OverlayOcclusion.captured(strip, 60, above.takeIf { neighbours }, null, panel, alpha)
+    }
+
+    @Test
+    fun `옅은 패널도 찍혔는지 가린다 - 어두운 바탕과 중간 바탕`() {
+        for (base in listOf(10, 60, 120)) for (alpha in listOf(1f, 0.8f, 0.55f, 0.8f * 0.6f, 0.3f)) {
+            // 색 차가 너무 작으면 가릴 수 없다(다음 테스트)
+            if (alpha * (247 - base - 18) < 40) continue
+            assertEquals("찍힘, 바탕 $base alpha $alpha", true, judge(base, alpha, captured = true))
+            assertEquals("안 찍힘, 바탕 $base alpha $alpha", false, judge(base, alpha, captured = false))
+        }
+    }
+
+    @Test
+    fun `바탕이 패널만큼 밝으면 옅은 패널은 가릴 수 없다고 하고, 진하면 전처럼 본다`() {
+        for (alpha in listOf(0.8f, 0.55f)) for (captured in listOf(true, false)) assertEquals(null, judge(235, alpha, captured))
+        assertEquals(true, judge(235, 0.94f, captured = true))
+    }
+
+    @Test
+    fun `바깥 픽셀을 볼 수 없으면 판정을 미룬다`() {
+        assertEquals(null, judge(60, 0.8f, captured = true, neighbours = false))
+        assertEquals(true, judge(60, 0.94f, captured = true, neighbours = false))
+    }
+
+    @Test
+    fun `위쪽을 볼 수 없으면 옆의 색으로 가린다`() {
+        val side = IntArray(5) { gray(40 + it) }
+        val strip = IntArray(60 * 5) { over(side[it / 60], 0.55f) }
+        assertEquals(true, OverlayOcclusion.captured(strip, 60, null, side, panel, 0.55f))
+        assertEquals(false, OverlayOcclusion.captured(IntArray(60 * 5) { side[it / 60] }, 60, null, side, panel, 0.55f))
+    }
+
+    @Test
+    fun `재현 - 바탕색만 보던 전의 판정은 옅은 패널을 놓친다`() {
+        assertEquals(false, OverlayOcclusion.matchesColor(IntArray(300) { over(gray(60), 0.8f) }, panel))
+    }
 }

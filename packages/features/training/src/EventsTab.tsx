@@ -6,7 +6,7 @@ import { Badge, Button, Checkbox, Chip, EmptyState, ImageCard, Panel, ProgressBa
 import { useState } from 'preact/hooks';
 import { deckEvents, names } from './data.ts';
 import { m } from './messages.ts';
-import { gradeOf, importantLeft, isImportant, ownerLabel } from './model.ts';
+import { eventName, gradeOf, importantLeft, isImportant, ownerLabel } from './model.ts';
 import { Unresolved } from './Review.tsx';
 import { markEvent, state } from './state.ts';
 
@@ -17,7 +17,7 @@ export function EventsTab({ onEditDeck }: { onEditDeck: () => void }) {
   if (!deck.trainee && !deck.supports.some(Boolean))
     return (
       <EmptyState
-        icon="cards"
+        icon="deck"
         title={m.events.noDeck}
         action={<Button onClick={onEditDeck}>{m.deck.edit}</Button>}
       />
@@ -73,12 +73,7 @@ function OwnerBlock({ o }: { o: OwnerEvents }) {
               <Checkbox
                 checked={e.seen}
                 onChange={(v) => markEvent(e.id, v)}
-                label={
-                  <span class={e.seen ? 'uma-muted' : ''}>
-                    {e.nameKo}
-                    {e.step ? ` (${e.step})` : ''}
-                  </span>
-                }
+                label={<span class={e.seen ? 'uma-muted' : ''}>{eventName(e)}</span>}
               />
               <span class="training-spacer" />
               {e.hints.map((h) => {

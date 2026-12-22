@@ -5,7 +5,7 @@ import type { RowFilters } from './model.ts';
 
 export interface SkillFiltersProps {
   filters: RowFilters;
-  /** 북마크와 필수의 수 */
+  /** 북마크이거나 필수인 스킬 수(둘 다여도 하나) */
   savedCount: number;
   /** 필터를 거쳐 보이는 스킬 수 */
   visibleCount: number;

@@ -9,3 +9,9 @@
   display: flex;
   justify-content: flex-end;
 }
+/* 줄 안에서 다음 줄로 내려 전체 폭을 쓴다 */
+.android-setup__note {
+  flex-basis: 100%;
+  color: var(--uma-text-muted);
+  font-size: var(--uma-text-sm);
+}

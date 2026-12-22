@@ -23,7 +23,7 @@ import {
   type FutureData,
   originalIncome,
 } from './model.ts';
-import { EstimatedBadge } from './rewards.tsx';
+import { EstimatedBadge, PhoneResources } from './rewards.tsx';
 import type { FutureOverride, FuturePlan } from './store.ts';
 import { DateField, FieldGrid } from './fields.tsx';
 import { AddIncomeDrawer, EditIncomeDrawer } from './IncomeForms.tsx';
@@ -115,7 +115,7 @@ export function IncomeTab({
       </FieldGrid>
       <ThemeProvider density="compact">
         <Table<Row>
-          caption={m.tabs.income}
+          caption={m.calc.income}
           rows={rows}
           rowKey={(r) => r.id}
           selectedKey={selected.value}
@@ -124,7 +124,12 @@ export function IncomeTab({
             {
               key: 'label',
               header: m.income.category,
-              cell: (r) => (r.id === 'total' ? <strong>{r.label}</strong> : r.label),
+              cell: (r) => (
+                <>
+                  {r.id === 'total' ? <strong>{r.label}</strong> : r.label}
+                  <PhoneResources value={r.total} />
+                </>
+              ),
             },
             {
               key: 'group',
@@ -137,8 +142,8 @@ export function IncomeTab({
               key: k,
               header: m.resShort[k],
               numeric: true,
-              // 폰: 쥬얼만 열로(UI 점검 #05)
-              ...(k === 'jewels' ? {} : { phone: { under: 'label', label: true } as const }),
+              // 폰: 쥬얼만 열로(UI 점검 #05), 나머지는 수입원 아래 한 줄로
+              ...(k === 'jewels' ? {} : { phone: 'hide' as const }),
               sortValue: (r: Row) => r.total[k],
               cell: (r: Row) => m.n(r.total[k]),
             })),

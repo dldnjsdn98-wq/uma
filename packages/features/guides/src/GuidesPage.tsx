@@ -215,7 +215,7 @@ function RunnerGrid({ items, catalog, openId, onToggle }: ListProps) {
               overlay={
                 owned ? undefined : (
                   <span class="guides-badge">
-                    <Badge tone="accent">{m.unowned}</Badge>
+                    <Badge>{m.unowned}</Badge>
                   </span>
                 )
               }
@@ -227,18 +227,28 @@ function RunnerGrid({ items, catalog, openId, onToggle }: ListProps) {
   );
 }
 
+/** 필수 스킬이나 편성이 있는지. 둘 다 없는 공략(목표 값·우선순위만 있음)은 0과 '없음' 대신 이름만 보인다 */
+const hasCounts = (i: GuideItem) => i.group.required.length > 0 || i.presets.length > 0;
+
 /** 이미지가 없는 주자 공통 공략은 카드 대신 레일선 행(docs/05 5.3, UI/UX #09) */
 function CommonTable({ items, catalog, openId, onToggle }: ListProps) {
   const columns: Column<GuideItem>[] = [
     { key: 'guide', header: m.col.guide, cell: (i) => itemTitle(catalog, i) },
-    {
-      key: 'required',
-      header: m.col.required,
-      numeric: true,
-      cell: (i) => i.group.required.length,
-    },
-    { key: 'presets', header: m.col.presets, cell: (i) => m.presetCount(i.presets.length) },
   ];
+  if (items.some(hasCounts))
+    columns.push(
+      {
+        key: 'required',
+        header: m.col.required,
+        numeric: true,
+        cell: (i) => hasCounts(i) && i.group.required.length,
+      },
+      {
+        key: 'presets',
+        header: m.col.presets,
+        cell: (i) => hasCounts(i) && m.presetCount(i.presets.length),
+      },
+    );
   return (
     <Table
       caption={m.commonList}

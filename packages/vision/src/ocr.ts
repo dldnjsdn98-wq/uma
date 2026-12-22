@@ -4,7 +4,8 @@
  * - tesseract.js의 createWorker는 호출하는 쪽이 주입한다(경로·학습 데이터 위치도 주입).
  * - 언어별 인스턴스를 한 번 만들어 재사용한다(현행은 인식마다 생성·종료).
  * - 페이지 분할 모드(PSM)는 요청마다 바꿀 수 있고, 바뀔 때만 setParameters를 부른다.
- * - 취소하면 진행 중 인스턴스를 종료하고 다음 요청 때 새로 만든다(tesseract는 중간 취소가 없다).
+ * - 취소는 그 요청만 끝낸다. 같은 인스턴스를 기다리는 요청이 더 없을 때만 인스턴스를 종료하고 다음 요청 때 새로 만든다
+ *   (tesseract는 중간 취소가 없다). 다른 요청이 있으면 읽던 것은 버릴 결과로 끝까지 읽는다.
  */
 import type { Rect, RgbaImage } from './image.ts';
 import { AbortError } from './orb.ts';
@@ -96,27 +97,53 @@ const isRgba = (v: unknown): v is RgbaImage =>
   'data' in v &&
   (v as RgbaImage).data.length === (v as RgbaImage).width * (v as RgbaImage).height * 4;
 
+/**
+ * 준비에 연달아 count번 실패한 언어를 다시 만들기까지 쉬는 시간: 1초, 2초, 4초, 그 뒤로 5초.
+ * 실시간 인식은 초당 여러 번 부르므로 그때마다 만들지 않게 하되, 한 번 끊긴 것은 곧바로 다시 되게 짧게 시작한다.
+ */
+const retryDelay = (count: number): number => Math.min(5_000, 1_000 * 2 ** (count - 1));
+
 export function createTesseractOcr(o: TesseractOcrOptions): OcrEngine {
   interface Slot {
     worker: Promise<TesseractWorkerLike>;
     psm: PageSegMode | null;
     queue: Promise<unknown>;
-    /** 종료됨(다른 호출자의 취소·dispose) */
+    /** 종료됨(모두 취소·dispose) */
     dead: boolean;
     /** 진행·대기 중인 요청의 reject: 슬롯을 종료하면 모두 끝낸다(종료한 워커는 응답하지 않는다) */
     waiters: Set<(e: Error) => void>;
   }
   const slots = new Map<OcrLang, Slot>();
+  /** 언어별 준비 실패(성공하면 지운다) */
+  const failures = new Map<OcrLang, { at: number; error: unknown; count: number }>();
   const defaultPsm = o.defaultPsm ?? 11;
 
   const slotFor = (lang: OcrLang): Slot => {
     let s = slots.get(lang);
     if (!s) {
+      const failed = failures.get(lang);
+      const elapsed = failed ? Date.now() - failed.at : Infinity;
+      // 시계가 뒤로 가면(음수) 기다리지 않는다
+      if (failed && elapsed >= 0 && elapsed < retryDelay(failed.count)) throw failed.error;
       const worker = o.createWorker(lang, 1, { ...o.workerOptions });
-      s = { worker, psm: null, queue: Promise.resolve(), dead: false, waiters: new Set() };
-      // 생성 실패는 다음 요청에서 다시 시도
-      worker.catch(() => slots.delete(lang));
-      slots.set(lang, s);
+      const slot: Slot = {
+        worker,
+        psm: null,
+        queue: Promise.resolve(),
+        dead: false,
+        waiters: new Set(),
+      };
+      worker.then(
+        () => failures.delete(lang),
+        (error: unknown) => {
+          // 이미 취소·종료한 슬롯이면 실패로 세지 않는다(그 뒤에 새로 만든 슬롯도 건드리지 않는다)
+          if (slot.dead) return;
+          slots.delete(lang);
+          failures.set(lang, { at: Date.now(), error, count: (failed?.count ?? 0) + 1 });
+        },
+      );
+      slots.set(lang, slot);
+      s = slot;
     }
     return s;
   };
@@ -168,11 +195,11 @@ export function createTesseractOcr(o: TesseractOcrOptions): OcrEngine {
           s.waiters.delete(fail);
           signal?.removeEventListener('abort', onAbort);
         };
-        // 이 호출자가 취소하면 AbortError, 같은 슬롯의 다른 요청은 kill이 OcrResetError로 끝낸다
+        // 다른 호출자가 아직 기다리면 인스턴스를 남긴다: 취소한 것이 대기 중이면 차례가 와도 읽지 않고 넘어간다
         const onAbort = () => {
           done();
           reject(new AbortError());
-          kill(lang, s);
+          if (!s.waiters.size) kill(lang, s);
         };
         signal?.addEventListener('abort', onAbort, { once: true });
         job.then(
@@ -190,13 +217,14 @@ export function createTesseractOcr(o: TesseractOcrOptions): OcrEngine {
     async dispose() {
       const all = [...slots.entries()];
       slots.clear();
+      failures.clear();
       for (const [lang, s] of all) kill(lang, s);
       await Promise.all(all.map(([, s]) => s.worker.then(() => 0).catch(() => 0)));
     },
   };
 }
 
-/** 같은 언어 인스턴스를 다른 호출자가 취소·종료해서 끝난 요청(다시 시도하면 새 인스턴스로 읽는다) */
+/** 인스턴스를 종료(dispose)해서 끝난 요청(다시 시도하면 새 인스턴스로 읽는다) */
 export class OcrResetError extends Error {
   override name = 'OcrResetError';
   readonly code = 'ocr-reset';
