@@ -139,7 +139,7 @@ export const m = {
     clear: '비우기',
     auto: '시작 확인 화면을 연결하면 자동으로 채워요',
     load: '불러오기',
-    loadHelp: '인자작 덱의 덱이나 가계도의 육성 단계로 칸을 채워요. 빈 칸은 지우지 않아요',
+    loadHelp: '덱 화면의 덱이나 가계도의 육성 단계로 칸을 채워요. 빈 칸은 지우지 않아요',
     loadPick: '고르기',
     fromMain: '본육성 덱',
     fromFactor: '인자작 덱',
