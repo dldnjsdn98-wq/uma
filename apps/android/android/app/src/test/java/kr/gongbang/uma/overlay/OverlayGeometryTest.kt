@@ -61,4 +61,11 @@ class OverlayGeometryTest {
         assertTrue(OverlayGeometry.isTap(3f, 4f, 8f))
         assertFalse(OverlayGeometry.isTap(10f, 0f, 8f))
     }
+
+    @Test
+    fun `막대 두께 - 세로면 위아래, 가로면 위와 오른쪽, 노치가 더 두꺼우면 노치`() {
+        val notch = OverlayGeometry.Insets(top = 100)
+        assertEquals(OverlayGeometry.Insets(0, 100, 0, 126), OverlayGeometry.barInsets(true, 63, 126, notch))
+        assertEquals(OverlayGeometry.Insets(90, 63, 126, 0), OverlayGeometry.barInsets(false, 63, 126, OverlayGeometry.Insets(left = 90)))
+    }
 }

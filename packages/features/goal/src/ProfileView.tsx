@@ -17,13 +17,13 @@ import {
   StatRow,
   Switch,
   toast,
-  Tooltip,
 } from '@uma/ui';
 import { editGoal, saveFailed } from './actions.ts';
+import { RailLegend } from './RailLegend.tsx';
 import { BalanceEditor } from './BalanceEditor.tsx';
 import type { BaseData } from './data.ts';
 import { m } from './messages.ts';
-import { setBalanceRule, setSkillMark, setSkillWeight } from './model.ts';
+import { raceEnded, setBalanceRule, setSkillMark, setSkillWeight } from './model.ts';
 import { SkillTable } from './SkillTable.tsx';
 import {
   courseRail,
@@ -48,30 +48,33 @@ function Summary({ profile, today }: { profile: GoalProfile; today: string }) {
           {m.summary.estimated}
         </Badge>
       )}
-      {r.endKr && r.endKr < today && <Badge>{m.summary.ended}</Badge>}
+      {raceEnded(r, today) && <Badge>{m.summary.ended}</Badge>}
       {raceContext(r).rules.banDebuffs && (
         <Badge tone="danger" icon="error">
           {m.summary.debuffBan}
         </Badge>
       )}
       {r.banned.length > 0 && (
-        <Badge title={r.banned.join(', ')}>{m.summary.banned(r.banned.length)}</Badge>
+        <span class="goal-help">
+          <Badge>{m.summary.banned(r.banned.length)}</Badge>
+          <HelpIcon label={m.summary.bannedList} placement="bottom">
+            {r.banned.join(', ')}
+          </HelpIcon>
+        </span>
       )}
       {profile.guide && profile.guide.skillCount > 0 && (
-        <Tooltip
-          content={m.summary.guideHelp(
-            profile.guide.guideKey,
-            profile.guide.skillCount,
-            profile.guide.accelMin,
-            profile.guide.referenceStamina,
-          )}
-        >
-          <span tabIndex={0} data-testid="goal-guide-badge">
-            <Badge tone="accent" icon="map">
-              {m.summary.guide}
-            </Badge>
-          </span>
-        </Tooltip>
+        <span class="goal-help" data-testid="goal-guide-badge">
+          <Badge tone="accent" icon="map">
+            {m.summary.guide}
+          </Badge>
+          <HelpIcon label={m.summary.guide} placement="bottom">
+            {m.summary.guideHelp(
+              profile.guide.skillCount,
+              profile.guide.accelMin,
+              profile.guide.referenceStamina,
+            )}
+          </HelpIcon>
+        </span>
       )}
       {profile.course.estimated && <Badge>{m.summary.courseEstimated}</Badge>}
     </div>
@@ -258,19 +261,22 @@ export function ProfileView({
   return (
     <div class="goal-stack">
       <Summary profile={profile} today={today} />
-      <CourseRail
-        label={m.summary.rail(profile.race.name)}
-        length={profile.course.distance}
-        format={(x) => `${x}m`}
-        segments={rail.segments}
-        slopes={rail.slopes}
-        markers={rail.markers}
-        ranges={
-          selRow
-            ? selRow.v.zones.map((z) => ({ from: z.start, to: z.end, tone: 'accent' as const }))
-            : []
-        }
-      />
+      <div class="goal-section">
+        <CourseRail
+          label={m.summary.rail(profile.race.name)}
+          length={profile.course.distance}
+          format={(x) => `${x}m`}
+          segments={rail.segments}
+          slopes={rail.slopes}
+          markers={rail.markers}
+          ranges={
+            selRow
+              ? selRow.v.zones.map((z) => ({ from: z.start, to: z.end, tone: 'accent' as const }))
+              : []
+          }
+        />
+        <RailLegend slopes={rail.slopes} />
+      </div>
       <div class="goal-row goal-row--spread">
         <StatsPanel profile={profile} />
         <Button

@@ -52,17 +52,19 @@ export function addText(
   };
 }
 
+/** 직접 입력할 빈 줄 */
+export const blankEntry = (): FactorEntry => ({
+  id: createId('r'),
+  name: '',
+  stars: null,
+  reviewed: false,
+  sources: ['직접 입력'],
+  origin: 'manual',
+});
+
 export function addBlank(ind: FactorIndividual): { individual: FactorIndividual; id: string } {
-  const id = createId('r');
-  const row: FactorEntry = {
-    id,
-    name: '',
-    stars: null,
-    reviewed: false,
-    sources: ['직접 입력'],
-    origin: 'manual',
-  };
-  return { individual: touched(ind, [...ind.factors, row]), id };
+  const row = blankEntry();
+  return { individual: touched(ind, [...ind.factors, row]), id: row.id };
 }
 
 export type EntryPatch = Partial<Pick<FactorEntry, 'name' | 'stars' | 'category' | 'reviewed'>> & {

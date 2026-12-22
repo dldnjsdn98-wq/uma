@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { buildFactorCatalog } from '@uma/domain/factors';
 import { initRuntime, intents, startFeatures } from '@uma/runtime';
+import type * as Actions from './actions.ts';
 import type * as StorageModule from '@uma/storage';
 import type { ImageCodec, MediaStore, Storage } from '@uma/storage';
 import type { RgbaImage } from '@uma/vision';
@@ -18,6 +19,8 @@ const recognizer = vi.hoisted(() => ({
   run: null as null | ((imgs: unknown[], o: unknown) => Promise<unknown>),
 }));
 const crops = vi.hoisted(() => ({ used: [] as unknown[] }));
+/** 저장이 끝나는 때를 테스트가 정한다(기본은 바로) */
+const saving = vi.hoisted(() => ({ gate: null as null | Promise<void> }));
 
 vi.mock('@uma/feature-goal/selectors', async () => {
   const { signal } = await import('@preact/signals');
@@ -28,6 +31,21 @@ vi.mock('./data.ts', () => ({
     buildFactorCatalog({ skills: [], details: [], catalog: { items: [], raceNames: [] } }),
   loadGuides: async () => [],
 }));
+vi.mock('./actions.ts', async (orig) => {
+  const real = await orig<typeof Actions>();
+  return {
+    ...real,
+    saveIndividual: async (...a: Parameters<typeof real.saveIndividual>) => {
+      const r = await real.saveIndividual(...a);
+      await saving.gate;
+      return r;
+    },
+    saveDraft: async (...a: Parameters<typeof real.saveDraft>) => {
+      await real.saveDraft(...a);
+      await saving.gate;
+    },
+  };
+});
 vi.mock('@uma/workers/ocr', () => ({ ocrEngine: () => ({}) }));
 vi.mock('./recognize/worker-client.ts', () => ({ pixelsWorker: () => ({}) }));
 vi.mock('./recognize/recognize.ts', async (orig) => ({
@@ -132,6 +150,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   recognizer.run = null;
+  saving.gate = null;
   crops.used = [];
   for (const { value } of await deps().individuals.list())
     await deps().individuals.delete(value.id);
@@ -332,7 +351,196 @@ describe('편집기: 사진·인식', () => {
   });
 });
 
+describe('편집기: 저장이 끝나기 전에 고친 내용', () => {
+  /** 저장을 붙잡아 두고, 돌려준 함수로 끝낸다 */
+  const holdSaving = () => {
+    let release!: () => void;
+    saving.gate = new Promise((r) => (release = r));
+    return () =>
+      act(async () => {
+        saving.gate = null;
+        release();
+        await new Promise((r) => setTimeout(r, 60));
+      });
+  };
+  const rename = (value: string) =>
+    act(
+      async () =>
+        void fireEvent.input(screen.getByRole('textbox', { name: '개체 이름' }), {
+          target: { value },
+        }),
+    );
+  const name = () => (screen.getByRole('textbox', { name: '개체 이름' }) as HTMLInputElement).value;
+  const asksBeforeLeaving = async () => {
+    const ask = vi.fn(() => false);
+    vi.stubGlobal('confirm', ask);
+    await click('목록');
+    return ask.mock.calls.length === 1;
+  };
+
+  it.each(['new', 'saved'])('저장(%s): 그대로 남고 저장 안 함으로 둔다', async (kind) => {
+    await open(kind === 'new' ? 'new' : (await seed('가')).id);
+    await rename('나');
+    const finish = holdSaving();
+    await click('저장');
+    await rename('다');
+    await act(async () => paste(png('late')));
+    await waitFor(() => expect(photos()).toBe(1));
+    await finish();
+    expect(path()).toBe('');
+    expect(name()).toBe('다');
+    expect(photos()).toBe(1);
+    expect(await asksBeforeLeaving()).toBe(true);
+    // 다시 저장하면 같은 개체에 들어간다
+    await click('저장');
+    await settle();
+    expect((await deps().individuals.list()).map((e) => e.value)).toMatchObject([
+      { name: '다', images: [expect.any(String)] },
+    ]);
+  });
+
+  it('저장: 넣고 있던 사진까지 저장한다', async () => {
+    await open('new');
+    await act(async () => {
+      paste(png('a'));
+      fireEvent.click(button('저장'));
+    });
+    await waitFor(() => expect(path()).toMatch(/^\/factors\/f/));
+    const [saved] = await deps().individuals.list();
+    expect(saved!.value.images).toHaveLength(1);
+  });
+
+  const confirmRemove = async () => {
+    await click('삭제');
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole('button', { name: '삭제' }).at(-1)!);
+    });
+  };
+  const individualsNow = async () => (await deps().individuals.list()).map((e) => e.value.name);
+
+  it('임시 입력을 저장하는 동안 고치면 고친 값이 임시 입력에 남고, 삭제하면 저장된 개체도 지운다', async () => {
+    await deps().draft.set({ individual: newIndividual(deps(), { name: '가' }) });
+    await open('draft');
+    const finish = holdSaving();
+    await click('저장');
+    await rename('나');
+    await finish();
+    expect(await individualsNow()).toEqual(['가']);
+    expect((await deps().draft.get()).individual?.name).toBe('나');
+    await confirmRemove();
+    await waitFor(() => expect(path()).toBe('/factors'));
+    expect(await individualsNow()).toEqual([]);
+    expect((await deps().draft.get()).individual).toBeNull();
+  });
+
+  /** 사진 해석을 붙잡아 둔다 */
+  const holdDecoding = () => {
+    const decode = globalThis.createImageBitmap;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    vi.stubGlobal('createImageBitmap', async (b: Blob) => (await gate, decode(b)));
+    return () => {
+      vi.stubGlobal('createImageBitmap', decode);
+      release();
+      return settle();
+    };
+  };
+
+  it('사진을 넣는 중에 저장하고 나가도 앞서 넣은 사진까지 저장한다', async () => {
+    const view = await open('new');
+    await act(async () => paste(png('a')));
+    await waitFor(() => expect(photos()).toBe(1));
+    const finish = holdDecoding();
+    await act(async () => paste(png('b')));
+    await click('저장');
+    view.unmount();
+    await finish();
+    await waitFor(async () => expect(await deps().individuals.list()).toHaveLength(1));
+    const [saved] = await deps().individuals.list();
+    expect(await deps().media.get(saved!.value.images[0]!)).toBeTruthy();
+    await settle();
+    expect(path()).toBe(''); // 떠난 화면이 주소를 옮기지 않는다
+  });
+
+  it('사진을 넣는 중에 저장하고 바로 삭제하면 개체가 되살아나지 않는다', async () => {
+    await open((await seed('가')).id);
+    const finish = holdDecoding();
+    await act(async () => paste(png('a')));
+    await click('저장');
+    await confirmRemove();
+    await finish();
+    await waitFor(() => expect(path()).toBe('/factors'));
+    await settle();
+    expect(await individualsNow()).toEqual([]);
+  });
+
+  it('임시 저장: 그 사이 고치면 저장 안 함으로 둔다', async () => {
+    await open('new');
+    await rename('나');
+    const finish = holdSaving();
+    await click('임시 저장');
+    await rename('다');
+    await finish();
+    expect(await asksBeforeLeaving()).toBe(true);
+  });
+
+  it('사진 나누기: 그 사이 고친 내용을 지우지 않고, 두 번 눌러도 한 번만 나눈다', async () => {
+    await open('new');
+    await act(async () => paste(png('a'), png('b')));
+    await waitFor(() => expect(photos()).toBe(2));
+    const finish = holdSaving();
+    const split = screen.getAllByRole('button', { name: '다른 개체로' })[0]!;
+    await act(async () => {
+      fireEvent.click(split);
+      fireEvent.click(split);
+    });
+    await rename('다');
+    await act(async () => paste(png('c')));
+    await waitFor(() => expect(photos()).toBe(3));
+    await finish();
+    expect(name()).toBe('다');
+    expect(photos()).toBe(2);
+    expect(await deps().individuals.list()).toHaveLength(1);
+  });
+});
+
 describe('편집기: 인자 칩', () => {
+  it('분류를 직접 골랐을 때만 고른 분류로 저장한다', async () => {
+    const ind = await seed('가', { factors: [entry('r1', '스피드', 2), entry('r2', '중거리', 1)] });
+    await open(ind.id);
+    const pick = (label: string, value: string) =>
+      act(
+        async () =>
+          void fireEvent.change(screen.getByRole('combobox', { name: label }), {
+            target: { value },
+          }),
+      );
+    await click(/스피드/);
+    expect((screen.getByRole('combobox', { name: '분류' }) as HTMLSelectElement).value).toBe(
+      'auto',
+    );
+    await pick('별', '3');
+    await click('적용');
+    await click(/중거리/);
+    await pick('분류', 'other');
+    await click('적용');
+    await click('저장');
+    await settle();
+    const [a, b] = (await deps().individuals.get(ind.id))!.factors;
+    expect([a!.stars, a!.category]).toEqual([3, undefined]);
+    expect(b!.category).toBe('other');
+    // 고른 분류는 다시 열어도 그대로이고, 자동으로 되돌릴 수 있다
+    await click(/중거리/);
+    expect((screen.getByRole('combobox', { name: '분류' }) as HTMLSelectElement).value).toBe(
+      'other',
+    );
+    await pick('분류', 'auto');
+    await click('적용');
+    await click('저장');
+    await settle();
+    expect((await deps().individuals.get(ind.id))!.factors[1]!.category).toBeUndefined();
+  });
+
   it('칩을 눌러 별을 고치면 바뀌고, 삭제하면 빠진다', async () => {
     const ind = await seed('가', { factors: [entry('r1', '스피드', 2), entry('r2', '파워', 1)] });
     await open(ind.id);
@@ -387,6 +595,38 @@ describe('목록', () => {
     await act(async () => void fireEvent.click(screen.getByRole('radio', { name: '분류별' })));
     expect(heads()).toHaveLength(16);
     expect(heads().at(4)).toBe('청인자');
+  });
+
+  it('폰에서도 읽게: 열의 뜻과 비교할 수 없는 이유는 글자로 적는다(D63)', async () => {
+    await seed('가', { factors: [entry('r1', '스피드', 3), entry('r2', '파워', 2, false)] });
+    await seed('나', { factors: [entry('r1', '스피드', 1)] });
+    await waitFor(() => expect(individuals.value).toHaveLength(2));
+    const { container } = await open('');
+    await deps().prefs.set({ ...(await deps().prefs.get()), compare: [] });
+    const hint = await screen.findByText('개체를 2개 이상 고르세요');
+    expect(button(/^비교/).getAttribute('aria-describedby')).toBe(hint.id);
+    expect(screen.getByText(/^마장 판정: 유효는 목표 대회와 각질에서 쓰이는 인자/)).toBeTruthy();
+    // 걸러서 표가 비어도 이유는 남는다
+    const passOnly = screen.getByRole('checkbox', { name: '통과만' });
+    await act(async () => void fireEvent.click(passOnly));
+    await screen.findByText('조건에 맞는 개체가 없어요');
+    expect(screen.getByText('개체를 2개 이상 고르세요')).toBeTruthy();
+    await act(async () => void fireEvent.click(passOnly));
+    await screen.findByRole('checkbox', { name: '가 비교' });
+    for (const box of ['가 비교', '나 비교'])
+      await act(async () => void fireEvent.click(screen.getByRole('checkbox', { name: box })));
+    await waitFor(() => expect(screen.queryByText('개체를 2개 이상 고르세요')).toBeNull());
+    await click(/^비교/);
+    // 유효는 표시가 없고, 확인 전이면 ?가 붙는다. 뜻은 범례에 있다
+    expect(screen.getByText(/^표시 없음은 유효, ×는 불일치/)).toBeTruthy();
+    const drawer = screen.getByRole('dialog', { name: '개체 2개 비교' });
+    const cells = (name: string) =>
+      [...drawer.querySelectorAll('tbody tr')]
+        .find((r) => r.textContent!.includes(name))!
+        .querySelectorAll('td');
+    expect([...cells('스피드')].slice(1).map((c) => c.textContent)).toContain('★★★');
+    expect([...cells('파워')].slice(1).map((c) => c.textContent)).toContain('★★☆?확인 필요');
+    expect(container.querySelectorAll('th [title], td [title]:not(.uma-badge)')).toHaveLength(0);
   });
 
   it('붙여넣은 사진을 새 개체 편집기로 넘긴다', async () => {

@@ -6,10 +6,11 @@
 import { describe, expect, it } from 'vitest';
 import { buildGoalProfile, createMarginsValuator } from '@uma/domain/goal';
 import { autoCost, planBudget, purchaseLower, type BudgetRow } from '@uma/domain/budget';
-import { buildSkillIndex } from '@uma/domain/skills';
 import type { CourseFile, MarginsFile } from '@uma/schema/data';
-import type { Goal } from '@uma/schema/goal';
-import { competitionsFile, readJson, skillDetailsFile, skillIndexFile } from './load.ts';
+import type { GoalPace } from '@uma/schema/goal';
+import { competitionGoal, competitions, details, index } from './goals.ts';
+import { withoutFollowRule } from './legacy-judge.ts';
+import { readJson } from './load.ts';
 
 interface Case {
   eventId: string;
@@ -30,32 +31,24 @@ interface Case {
 }
 
 const golden = readJson<{ cases: Case[] }>('fixtures/golden/mckp-hanshin.json');
-const detailsFile = skillDetailsFile();
-const index = buildSkillIndex(skillIndexFile(), detailsFile);
-const details = new Map(detailsFile.items.map((d) => [d.id, d]));
-const competitions = competitionsFile().items;
 const margins = readJson<MarginsFile>('fixtures/golden/margins-10906-legacy.json');
 const course = readJson<CourseFile>('packages/data/generated/courses/10906.json').course;
 
-const goal = (pace: Goal['pace']): Goal => ({
-  id: 'g',
-  name: '한신 2200',
-  target: { kind: 'competition', competitionId: 'cm39' },
-  pace,
-  runnerCardId: null,
-  adjustments: { required: [], excluded: [], weights: {} },
-  balance: null,
-  valuator: 'auto',
-  createdAt: '',
-  updatedAt: '',
-});
+const goal = (pace: GoalPace) => competitionGoal('cm39', pace);
 
 const profiles = new Map(
   (['1', '2', '3', '4'] as const).map((p) => [
     p,
     buildGoalProfile(
       goal(p),
-      { skills: index.all, details, competitions, course, margins },
+      {
+        // 판정은 현행처럼(먼저 발동할 분기 규칙 D44 없이) 두고 나머지 과정을 대조한다
+        skills: index.all.map(withoutFollowRule),
+        details,
+        competitions,
+        course,
+        margins,
+      },
       { valuator: createMarginsValuator(margins) },
     )!,
   ]),

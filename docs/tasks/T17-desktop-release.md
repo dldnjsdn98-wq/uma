@@ -91,3 +91,4 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
   | 안드로이드 | 네이티브 `PackageInfo.versionName`(Gradle `UMA_VERSION_NAME`, 없으면 루트 package.json + `-dev`). CI는 `<루트 버전>-dev.<실행 번호>`를 웹뷰(`UMA_APP_VERSION`)와 APK에 같이 넣는다. 네이티브 다리가 없을 때만 웹뷰의 `__APP_VERSION__` |
   - 릴리스 워크플로는 태그 버전을 `apps/desktop/package.json`(electron-builder·업데이트 비교)과 `UMA_APP_VERSION`(화면 표시)에 같이 넣는다.
 - **리팩토링(2026-12-22)**: 동작은 그대로 두고 main 프로세스를 역할별로 나눴다. `index.ts`는 시작 순서와 연결만 맡고, 창(`windows.ts`)·app://(`app-protocol.ts`)·IPC 보낸 쪽 검사(`ipc-guard.ts`)·파일 대화상자(`file-ipc.ts`)·폴더 설정(`folders.ts`)을 뺐다. 나누기 전 동작은 `index.test.ts`(가짜 Electron 위에서 `index.ts`를 통째로 부름)로 먼저 고정했다. 이제 `getFolder`는 `folders.ts`가 준다.
+- **녹화 영상(화면 점검 D2, 2026-12-22)**: 데스크톱 화면의 CSP에 `media-src 'self' blob:`을 더했다. 고른 영상은 `blob:` 주소의 `<video>`로 읽는데 `default-src 'self'`에 막혀 육성 도우미와 가져오기의 [녹화 영상]이 열리지 않았다. 웹판에는 CSP가 없어 웹 e2e로는 드러나지 않으므로 `e2e/desktop/video.spec.ts`로 확인한다.

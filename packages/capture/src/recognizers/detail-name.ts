@@ -24,6 +24,11 @@ import {
 
 /** 상세 화면 이름 줄 서명이 이만큼 안쪽이면 같은 카드로 보고 다시 읽지 않는다 */
 const NAME_SAME = 10;
+/** 이름을 못 읽었을 때 거의 같은 글자 영역을 읽는 최대 횟수(OCR이 느려서 끝없이 되풀이하지 않는다) */
+const NAME_TRIES = 3;
+
+/** 읽은 글자로 카드나 캐릭터를 하나라도 가렸는가 */
+const isRead = (m: NameMatch | null) => !!m && (!!m.id || m.character.length > 0);
 
 /** 두 사각형을 모두 담는 사각형 */
 function union(a: Rect, b: Rect): Rect {
@@ -83,24 +88,29 @@ interface ReadRequest {
 export function createDetailNameReader(): DetailNameReader {
   /** 도감 색인(옵션 배열이 바뀌면 다시 만든다) */
   let nameIndex: { src: readonly SupportName[]; index: SupportNameIndex } | null = null;
-  /** 마지막 판독 */
-  let last: { sig: Uint8Array; orbTop: string; match: NameMatch | null } | null = null;
+  /** 마지막 판독. tries는 거의 같은 글자 영역을 읽은 횟수 */
+  let last: { sig: Uint8Array; orbTop: string; match: NameMatch | null; tries: number } | null =
+    null;
 
   const indexOf = (list: readonly SupportName[]) => {
     if (nameIndex?.src !== list) nameIndex = { src: list, index: createSupportNameIndex(list) };
     return nameIndex.index;
   };
 
-  /** 글자 영역 서명이 같고 그림 대조 1위도 그대로면(다음 카드로 넘기지 않았으면) 지난 판독, 아니면 새로 읽는다 */
+  /**
+   * 글자 영역 서명이 같고 그림 대조 1위도 그대로면(다음 카드로 넘기지 않았으면) 지난 판독, 아니면 새로 읽는다.
+   * 못 읽은 판독은 다시 쓰지 않는다: 전환 중이거나 흐린 프레임은 서명이 거의 같아도 다음 프레임에서 읽힐 수 있다
+   */
   async function cached(
     sig: Uint8Array,
     orbTop: string,
     readNew: () => Promise<NameMatch | null>,
   ): Promise<NameMatch | null> {
-    if (last && last.orbTop === orbTop && signatureMaxDiff(sig, last.sig) <= NAME_SAME)
-      return last.match;
+    const same =
+      last && last.orbTop === orbTop && signatureMaxDiff(sig, last.sig) <= NAME_SAME ? last : null;
+    if (same && (isRead(same.match) || same.tries >= NAME_TRIES)) return same.match;
     const match = await readNew();
-    last = { sig, orbTop, match };
+    last = { sig, orbTop, match, tries: (same?.tries ?? 0) + 1 };
     return match;
   }
 

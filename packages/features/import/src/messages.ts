@@ -143,20 +143,24 @@ export const m = {
     newBadge: '새로',
     newKinds: (n: number, picked: number) =>
       picked < n ? `보유에 없던 ${n}종 · 선택 ${picked}` : `보유에 없던 ${n}종`,
-    newOnly: '보유에 없던 것만 보기',
     newHelp: (hidden: number) =>
       hidden
-        ? `지금 보유 목록에 없는 후보예요. 그중 ${hidden}종은 미출시라 숨어 있다가 반영하면 보여요`
+        ? `지금 보유 목록에 없는 후보예요. 눌러서 이것만 모아 봐요. 그중 ${hidden}종은 미출시라 숨어 있다가 반영하면 보여요`
         : '지금 보유 목록에 없는 후보예요. 눌러서 이것만 모아 봐요',
     apply: '반영',
     applyN: (n: number) => `${n}개 반영`,
     appliedOwnership: (added: number, changed: number) => `보유 +${added}, 돌파 변경 ${changed}`,
     appliedFactors: (n: number) => `인자 ${n}종 보냄`,
     stashedFactors: (n: number) => `인자 ${n}종 임시 보관`,
+    factorsFailed: '인자는 반영하지 못했어요. 다시 시도하세요',
     pending: '임시 보관한 인자',
     pendingHelp: '인자 평가 기능이 연결되면 보낼 수 있어요',
     pendingSet: (n: number, at: string) => `${at} · ${n}종`,
     send: '보내기',
+    pendingSendFailed: '인자를 보내지 못했어요. 다시 시도하세요',
+    pendingSentNotRemoved:
+      '인자는 보냈지만 보관 목록에서 지우지 못했어요. 다시 보내지 말고 지우세요',
+    pendingRemoveFailed: '보관한 인자를 지우지 못했어요. 다시 시도하세요',
     remove: '지우기',
     previewAlt: '연결한 화면 미리보기',
     stale: (sec: number) => `마지막 프레임 ${sec}초 전(다른 기능이 화면을 쓰는 중일 수 있어요)`,

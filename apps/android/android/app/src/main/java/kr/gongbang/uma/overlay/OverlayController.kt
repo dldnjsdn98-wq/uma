@@ -76,6 +76,8 @@ object OverlayController {
         /** 패널 바탕색(ARGB)과 위 여백(px) — 프레임에 패널이 찍혔는지 볼 때 */
         val panelColor: Int,
         val panelMarginPx: Int,
+        /** 화면에 보이는 패널의 진하기(창 불투명도 × 패널 투명도) */
+        val panelAlpha: Float = 1f,
     )
 
     @Volatile
@@ -90,6 +92,7 @@ object OverlayController {
             panel = if (expanded) panel?.let { box(it.params) } else null,
             panelColor = if (e != null) ContextCompat.getColor(e.app, R.color.overlay_panel) else 0,
             panelMarginPx = e?.screen?.dp(PanelWindow.TOP_MARGIN_DP) ?: 0,
+            panelAlpha = panel?.let { it.params.alpha * it.root.alpha } ?: 1f,
         )
     }
 
@@ -99,7 +102,32 @@ object OverlayController {
         snapshotOccluders()
     }
 
+    /** 클릭 통과 중인 패널이 떠 있는지(터치를 게임으로 보내는 창) */
+    val passesTouches: Boolean get() = clickThrough && expanded && panel != null
+
+    /**
+     * 클릭 통과 중에만 패널 창을 시스템 한도 아래로 흐리게 한다(끄면 원래대로). 테두리 창(TRN-12)과 겹치면 불투명도가
+     * 합쳐지므로 둘이 나눠 갖는다. 테두리가 생기거나 없어질 때 OutlineOverlay도 부른다.
+     */
+    fun refreshPanelOpacity() {
+        val e = env ?: return
+        val p = panel ?: return
+        val alpha = when {
+            !clickThrough -> 1f
+            else -> TouchOpacity.perWindow(TouchOpacity.limit(e.app), if (OutlineOverlay.drawn != null) 2 else 1)
+        }
+        if (p.params.alpha == alpha) return
+        p.params.alpha = alpha
+        try {
+            updateLayout(p.root, p.params)
+        } catch (e: IllegalArgumentException) {
+            // 시스템이 창을 먼저 떼어 냈다: detachWatcher가 곧 정리한다
+        }
+    }
+
     private fun changed() {
+        refreshPanelOpacity()
+        OutlineOverlay.refreshOpacity()
         snapshotOccluders()
         onStateChange?.invoke()
         stateListeners.forEach { it() }
@@ -212,7 +240,7 @@ object OverlayController {
             changed()
             return
         }
-        val p = PanelWindow(e.app, e.screen, e.prefs, PanelWeb(e.app, ::handlePanelMessage))
+        val p = PanelWindow(e.app, e.screen, e.prefs, PanelWeb(e.app, ::handlePanelMessage, ::onPanelGone))
         val attached = { panel != null }
         val update = { updateLayout(p.root, p.params) }
         p.grip.setOnTouchListener(PanelMoveTouch(e.screen, p.params, e.prefs, attached, update))
@@ -220,6 +248,17 @@ object OverlayController {
         e.wm.addView(p.root, p.params)
         panel = p
         if (clickThrough) setClickThrough(true) else changed()
+    }
+
+    /** 패널 렌더러가 죽었다: 패널만 버리고 버블은 둔다. 다음에 펼칠 때 새로 만든다 */
+    private fun onPanelGone(web: PanelWeb) {
+        // 그 WebView의 콜백 안에서 없애지 않도록 다음 차례에. 그사이 새로 만든 패널은 건드리지 않는다
+        main.post {
+            if (panel?.web === web) {
+                dropPanel()
+                collapse()
+            }
+        }
     }
 
     private fun dropPanel() {
@@ -234,6 +273,7 @@ object OverlayController {
         val o = v.coerceIn(0.3f, 1f)
         env?.prefs?.opacity = o
         panel?.root?.alpha = o
+        snapshotOccluders()
     }
 
     /** 앱 → 패널(패널이 먼저 'ready'를 보낸 뒤부터 전달된다) */

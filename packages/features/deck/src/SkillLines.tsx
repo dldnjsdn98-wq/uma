@@ -1,8 +1,14 @@
 /** 인자작 덱 탭의 목표 스킬 목록: 필수 상태, 못 얻는 스킬, 추가 후보 */
-import type { RequiredSkillStatus, RequiredState, TargetSkill } from '@uma/domain/deck';
+import type {
+  RequiredSkillStatus,
+  RequiredState,
+  TargetSkill,
+  TargetStatus,
+} from '@uma/domain/deck';
 import type { IconName } from '@uma/schema';
-import { Badge, Button, Chip, HelpIcon, type BadgeTone } from '@uma/ui';
+import { Badge, Button, Chip, Collapsible, HelpIcon, type BadgeTone } from '@uma/ui';
 import { skillName, supportLabel } from './labels.ts';
+import { Legend } from './Legend.tsx';
 import { m } from './messages.ts';
 import type { Design, DesignContext } from './model.ts';
 
@@ -55,62 +61,70 @@ function RequiredLine({ r, ...line }: LineProps & { r: RequiredSkillStatus }) {
   );
 }
 
+/** 펼친 채로 두는 필수 스킬 수. 더 많으면 접는다 */
+const REQUIRED_OPEN = 5;
+
 /** 필수 스킬마다 상태(DECK-07) */
 export function RequiredSkills({ design, ...line }: ListProps) {
-  if (design.requiredStatus.length === 0) return null;
+  const items = design.requiredStatus;
+  if (items.length === 0) return null;
+  const lines = (
+    <ul class="deck-lines">
+      {items.map((r) => (
+        <RequiredLine key={r.skillId} r={r} {...line} />
+      ))}
+    </ul>
+  );
+  if (items.length > REQUIRED_OPEN)
+    return <Collapsible title={`${m.required.title} ${items.length}`}>{lines}</Collapsible>;
   return (
     <section class="deck-section" aria-labelledby="deck-required">
       <h3 id="deck-required" class="deck-h">
         {m.required.title}
       </h3>
-      <ul class="deck-lines">
-        {design.requiredStatus.map((r) => (
-          <RequiredLine key={r.skillId} r={r} {...line} />
-        ))}
-      </ul>
+      {lines}
     </section>
   );
 }
 
+/** 못 얻는 상태의 표시 모양 */
+const missingLook = (status: TargetStatus): { tone: BadgeTone; icon: IconName } =>
+  status === 'inherit' ? { tone: 'warn', icon: 'warning' } : { tone: 'neutral', icon: 'info' };
+
 function MissingLine({ t, ...line }: LineProps & { t: TargetSkill }) {
-  const inherit = t.status === 'inherit';
   return (
     <li class="deck-line">
       <span class="uma-strong">{skillName(line.data, t.skillId)}</span>
       {/* 대상은 모두 핵심이라 필수만 표시한다 */}
       {t.must && <Badge tone="accent">{m.grades.required}</Badge>}
-      <Badge
-        tone={inherit ? 'warn' : 'neutral'}
-        icon={inherit ? 'warning' : 'info'}
-        title={m.statusHelp[t.status]}
-      >
-        {m.status[t.status]}
-      </Badge>
+      <Badge {...missingLook(t.status)}>{m.status[t.status]}</Badge>
       <CardLinks {...line} cards={t.cards} />
     </li>
   );
 }
 
 /** 못 얻는 목표 스킬. 필수 스킬은 '필수 스킬'에서 따로 보여 준다(DECK-07) */
-export function MissingSkills({ design, ...line }: ListProps) {
-  const missing = design.coverage.targets.filter(
-    (t) => t.status !== 'deck' && t.status !== 'body' && !t.must,
-  );
+export const missingTargets = (design: Design) =>
+  design.coverage.targets.filter((t) => t.status !== 'deck' && t.status !== 'body' && !t.must);
+
+export function MissingSkills({
+  targets,
+  ...line
+}: LineProps & { targets: readonly TargetSkill[] }) {
+  if (targets.length === 0) return <p class="uma-muted">{m.missing.none}</p>;
+  const reasons = [...new Set(targets.map((t) => t.status))].flatMap((status) => {
+    const help = m.statusHelp[status];
+    return help ? [{ label: m.status[status], help, ...missingLook(status) }] : [];
+  });
   return (
-    <section class="deck-section" aria-labelledby="deck-missing">
-      <h3 id="deck-missing" class="deck-h">
-        {m.missing.title}
-      </h3>
-      {missing.length === 0 ? (
-        <p class="uma-muted">{m.missing.none}</p>
-      ) : (
-        <ul class="deck-lines">
-          {missing.map((t) => (
-            <MissingLine key={t.skillId} t={t} {...line} />
-          ))}
-        </ul>
-      )}
-    </section>
+    <div class="deck-stack">
+      <Legend items={reasons} />
+      <ul class="deck-lines">
+        {targets.map((t) => (
+          <MissingLine key={t.skillId} t={t} {...line} />
+        ))}
+      </ul>
+    </div>
   );
 }
 

@@ -1,8 +1,8 @@
-import { compareIndividuals, FACTOR_ROW_STATUS_LABELS, type CompareRow } from '@uma/domain/factors';
+import { compareIndividuals, type CompareRow } from '@uma/domain/factors';
 import { Drawer, Table, type Column } from '@uma/ui';
 import { m } from './messages.ts';
 import type { ScoredIndividual } from './model.ts';
-import { starText } from './view.tsx';
+import { StarCell } from './view.tsx';
 
 /** 나란히 비교(FAC-09): 인자 × 개체, 모두 공통 → 일부 공통 → 단독 */
 export function CompareDrawer({
@@ -31,17 +31,13 @@ export function CompareDrawer({
       cell: (r) => {
         const v = r.values[s.individual.id];
         if (!v) return <span class="uma-muted">—</span>;
-        return (
-          <span title={FACTOR_ROW_STATUS_LABELS[v.status]}>
-            {starText(v.stars)}
-            {v.conflict ? ' ?' : ''}
-          </span>
-        );
+        return <StarCell stars={v.stars} status={v.status} />;
       },
     })),
   ];
   return (
     <Drawer open={open} onClose={onClose} title={m.compareTitle(rows.length)} docked>
+      <p class="uma-muted factors-legend">{m.compareLegend}</p>
       <Table
         columns={columns}
         rows={table}

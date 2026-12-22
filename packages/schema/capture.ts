@@ -77,6 +77,11 @@ export interface FrameSource {
   readonly label: string;
   frames(): AsyncIterable<Frame>;
   stop(): void;
+  /**
+   * 화면이 거의 안 바뀌어도 ms 동안은 프레임을 보내 달라는 요청(예: 목록이 멈춘 직후 바로 다시 읽을 때).
+   * 초당 장수 제한은 그대로고, 시간이 지나면 저절로 원래대로 돌아간다. 스스로 거르지 않는 소스에는 없다.
+   */
+  passSimilar?(ms: number): void;
   /** 소스가 스스로 끝나면(창 닫힘·영상 끝·공유 중지) 부른다. 돌려준 함수로 구독을 끊는다. */
   onEnded?(cb: (reason: 'stopped' | 'ended' | 'error') => void): () => void;
 }
@@ -325,6 +330,21 @@ export type RecognitionEvent =
       at: number;
     };
 
+/** 스킬 화면에 보이는 한 줄(TRN-12) */
+export interface TrainingSkillRow {
+  /** 같은 줄의 `training-skill` 사건 key(힌트 Lv·필요 Pt는 그 사건에서) */
+  key: string;
+  /** 줄 자리(캡처한 프레임 전체 기준 정규화. 게임 영역 기준이 아니다) */
+  rect: NormRect;
+  /** 스킬 이름 원문(다수결). 아직 못 읽었으면 null. 스킬 대조는 domain */
+  name: string | null;
+  /**
+   * 이름이 두 번 이상 같게 읽혀 믿을 만함. 목록 중간부터 추적을 시작하면 줄 간격이 어긋나 다른 글자를 읽을 수 있으니,
+   * 자리를 쓰는 쪽은 이름이 스킬 사전과 확실히 맞은 줄만 쓴다(맞게 읽혔으면 이름 칸이 제자리다)
+   */
+  sure: boolean;
+}
+
 /**
  * 육성 화면 인식 사건(T15, TRN-01~04). 인식기는 화면의 글자·숫자·그림 대조 결과만 낸다.
  * 이벤트·스킬 DB 대조와 세션 상태 계산은 `@uma/domain/training`이 한다(안드로이드 T19도 같은 사건을 쓴다).
@@ -380,6 +400,18 @@ export type TrainingRecognitionEvent =
       /** 표시된 필요 Pt */
       cost: number | null;
       raw: string[];
+    }
+  | {
+      /**
+       * 스킬 화면에 **지금 보이는 줄**과 그 자리(TRN-12). `training-skill`은 내용이 바뀔 때만 나와 스크롤 위치를 알 수
+       * 없어 따로 둔다. 보이는 줄·자리·움직임이 바뀔 때마다 낸다. 화면을 벗어난 것은 `screen` 사건으로 안다
+       */
+      type: 'training-skill-rows';
+      at: number;
+      /** 목록이 움직이는 중. 자리를 믿을 수 없으므로 rows는 늘 비어 있다 */
+      moving: boolean;
+      /** 화면 위에서부터 온전히 보이는 줄 */
+      rows: TrainingSkillRow[];
     }
   | {
       type: 'training-start';

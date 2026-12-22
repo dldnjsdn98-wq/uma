@@ -11,6 +11,7 @@ import { ctxOf } from './fixture.test-util.ts';
 import deck from './index.ts';
 import { MainTab } from './MainTab.tsx';
 import { computeDesign, type DesignContext } from './model.ts';
+import { PerfTab } from './PerfTab.tsx';
 import { SlotDrawer } from './SlotDrawer.tsx';
 import { DEFAULT_DECK_STATE, setSlot } from './store.ts';
 
@@ -54,8 +55,21 @@ function Page({
 }
 
 describe('인자작 덱 탭', () => {
+  it('카드 6칸을 먼저 보이고, 카드별 스킬과 못 얻는 스킬은 펼쳐야 보인다(B3)', async () => {
+    render(<Page tab="factor" />);
+    const cards = screen.getByRole('group', { name: /^추천 덱/ });
+    expect(within(cards).getAllByRole('listitem')).toHaveLength(6);
+    expect(within(cards).getAllByText('목표 스킬 1').length).toBeGreaterThan(0);
+    expect(screen.queryByText('스킬4')).toBeNull();
+    await click(button('못 얻는 목표 스킬 1'));
+    expect(screen.getByText('스킬4')).toBeTruthy();
+    await click(button('카드별 목표 스킬'));
+    expect(screen.getByRole('group', { name: '카드별 목표 스킬' })).toBeTruthy();
+  });
+
   it('대상이 없으면 [대상 고르기]가 대상 검색 칸으로 초점을 옮긴다', async () => {
     render(<Page tab="factor" />);
+    await click(button('카드별 목표 스킬'));
     await click(button('대상 고르기'));
     expect(document.activeElement).toBe(
       screen.getByLabelText('인자작 대상', { selector: 'input' }),
@@ -68,9 +82,16 @@ describe('인자작 덱 탭', () => {
     const required = screen.getByRole('region', { name: '필수 스킬' });
     expect(within(required).getByText('스킬4')).toBeTruthy();
     expect(within(required).getAllByText('경로 미확인').length).toBeGreaterThan(0);
-    const missing = screen.getByRole('region', { name: '못 얻는 목표 스킬' });
-    expect(within(missing).queryByText('스킬4')).toBeNull();
+    expect(button('못 얻는 목표 스킬 0')).toBeTruthy();
     expect(screen.getByText('0/1')).toBeTruthy();
+  });
+
+  it('필수 스킬이 많으면 접어 둔다', async () => {
+    const required = ['1', '2', '3', '4', '8', '9'];
+    await deckState.set({ ...DEFAULT_DECK_STATE, required });
+    render(<Page tab="factor" />);
+    expect(screen.queryByRole('region', { name: '필수 스킬' })).toBeNull();
+    expect(button('필수 스킬 6').getAttribute('aria-expanded')).toBe('false');
   });
 
   it('덱 카드를 누르면 상세가 열리고, 고정하면 그 칸에 저장하고 표시한다', async () => {
@@ -85,7 +106,8 @@ describe('인자작 덱 탭', () => {
 
   it('성능 기준·수완가를 바꾸면 저장한다', async () => {
     render(<Page tab="factor" />);
-    await click(screen.getByText('풀돌'));
+    await click(button('고급'));
+    await click(screen.getByText('풀돌', { selector: 'button, button *, label, label *' }));
     await click(screen.getByRole('switch', { name: '수완가' }));
     expect(saved()).toMatchObject({ basis: 'max', shrewd: true });
   });
@@ -141,8 +163,69 @@ describe('카드 상세의 고정 칸', () => {
     open('30003');
     const select = screen.getByLabelText('이 칸에 고정', { selector: 'select' });
     expect([...(select as HTMLSelectElement).options].map((o) => o.value)).toEqual(['5']);
+    // 화면 글자와 같은 말을 툴팁으로 되풀이하지 않는다(D62)
+    expect(screen.getAllByText('미보유(풀돌로 계산)')).toHaveLength(1);
+    expect(screen.queryByRole('tooltip', { hidden: true })).toBeNull();
     await click(button('이 칸에 고정'));
     expect(saved().locked[5]).toBe('30003');
+  });
+});
+
+describe('추천 덱 그림의 돌파', () => {
+  it('입력하지 않은 카드는 0돌이 아니라 미입력으로 표시하고, 풀돌 기준이면 풀돌이다', async () => {
+    const draw = async (basis: 'mine' | 'max') => {
+      const base = ctxOf({ ...saved(), basis });
+      const ctx = { ...base, ownership: { hasSupport: () => true, supportLB: () => null } };
+      const design = computeDesign(ctx);
+      // 세 카드 모두 보유 칸으로 두고, 마지막은 대여로 본다
+      const rows = design.slots.filter((x) => x !== null);
+      const slots = rows.map((row, i) => {
+        const rental = i === rows.length - 1;
+        return { ...row, rental, step: rental || basis === 'max' ? 4 : 0 } as typeof row;
+      });
+      render(<FactorTab ctx={ctx} design={{ ...design, slots }} />);
+      await click(button('카드별 목표 스킬'));
+      return ['추천 덱', '카드별 목표 스킬'].map((name) =>
+        within(screen.getByRole('group', { name: new RegExp(`^${name}`) }))
+          .getAllByRole('img', { name: /^돌파 미입력$|^\d돌파$/ })
+          .map((x) => x.getAttribute('aria-label')),
+      );
+    };
+    const mine = ['돌파 미입력', '돌파 미입력', '4돌파'];
+    expect(await draw('mine')).toEqual([mine, mine]);
+    cleanup();
+    const max = ['4돌파', '4돌파', '4돌파'];
+    expect(await draw('max')).toEqual([max, max]);
+  });
+});
+
+describe('카드 상세의 돌파', () => {
+  const shown = (basis: 'mine' | 'max', over: { rental?: boolean; lb?: 1 | null } = {}) => {
+    const { rental = false, lb = null } = over;
+    const base = ctxOf({ ...saved(), basis });
+    const ctx = { ...base, ownership: { hasSupport: () => true, supportLB: () => lb } };
+    const design = computeDesign(ctx);
+    const slots = design.slots.map(
+      (s) => s && ({ ...s, rental, step: rental || basis === 'max' ? 4 : (lb ?? 0) } as typeof s),
+    );
+    render(
+      <SlotDrawer ctx={ctx} design={{ ...design, slots }} cardId="30001" onClose={() => {}} />,
+    );
+    const dd = screen.getByText('돌파', { selector: 'dt' }).nextElementSibling!;
+    const mark = screen
+      .getByRole('img', { name: /^돌파 미입력$|돌파$/ })
+      .getAttribute('aria-label');
+    return [dd.textContent, mark];
+  };
+  it('입력하지 않은 돌파는 미입력으로, 계산에 쓴 돌파를 함께 보여 준다(D50)', () => {
+    expect(shown('mine')).toEqual(['미입력, 0돌로 계산', '돌파 미입력']);
+  });
+  it('입력한 돌파, 풀돌 기준, 대여 칸은 그대로다', () => {
+    expect(shown('mine', { lb: 1 })).toEqual(['1돌', '1돌파']);
+    cleanup();
+    expect(shown('max')).toEqual(['풀돌', '4돌파']);
+    cleanup();
+    expect(shown('mine', { rental: true })).toEqual(['풀돌', '4돌파']);
   });
 });
 
@@ -201,6 +284,28 @@ describe('인자 비교 탭', () => {
     expect((screen.getByLabelText('스킬1 필수') as HTMLInputElement).disabled).toBe(true);
     expect((screen.getByLabelText('스킬2 북마크') as HTMLInputElement).disabled).toBe(true);
   });
+  it('충돌 이유는 표 위에 한 번씩, 지금 보이는 줄에 있는 것만 적는다(D63)', async () => {
+    const required = ['1', '2', '3'];
+    await deckState.set({ ...DEFAULT_DECK_STATE, required });
+    const ctx = ctxOf(saved());
+    const design = computeDesign(ctx);
+    const state = { '1': 'banned', '2': 'banned', '3': 'upper' } as Record<
+      string,
+      'banned' | 'upper'
+    >;
+    const requiredStatus = design.requiredStatus.map((r) => ({ ...r, state: state[r.skillId]! }));
+    const { container } = render(<CompareTab ctx={ctx} design={{ ...design, requiredStatus }} />);
+    expect(screen.getAllByText('이 대회에서 금지된 스킬이에요')).toHaveLength(1);
+    expect(screen.getAllByText(/^금색 등 흰 인자로 남길 수 없는/)).toHaveLength(1);
+    expect(screen.queryByText(/발동 조건이 맞지 않아요/)).toBeNull();
+    expect(container.querySelector('.uma-badge[title]')).toBeNull();
+    // 찾기로 충돌이 있는 줄이 가려지면 그 이유도 사라진다
+    await act(() => {
+      fireEvent.input(screen.getByRole('searchbox'), { target: { value: '스킬3' } });
+    });
+    expect(screen.queryByText('이 대회에서 금지된 스킬이에요')).toBeNull();
+    expect(screen.getAllByText(/^금색 등 흰 인자로 남길 수 없는/)).toHaveLength(1);
+  });
   it('이름으로 찾는다', async () => {
     render(<Page tab="compare" />);
     await act(() => {
@@ -208,5 +313,50 @@ describe('인자 비교 탭', () => {
     });
     expect(screen.queryByLabelText('스킬1 필수')).toBeNull();
     expect(screen.getByLabelText('스킬2 필수')).toBeTruthy();
+  });
+});
+
+describe('성능 비교 탭', () => {
+  const lb = (value: 1 | null) => ({
+    ownership: { hasSupport: () => true, supportLB: () => value },
+  });
+  const show = (value: 1 | null) => {
+    const ctx = { ...ctxOf(saved()), ...lb(value) };
+    render(<PerfTab ctx={ctx} initial={['30001', '30002']} />);
+  };
+  it('돌파를 입력하지 않은 카드는 미입력으로 표시하고, 비교에 쓴 돌파를 알린다(A3)', () => {
+    show(null);
+    expect(screen.getAllByText('미입력')).toHaveLength(2);
+    expect(screen.getAllByText('0돌로 비교')).toHaveLength(2);
+    expect(screen.getByRole('columnheader', { name: /서포트30001.*\(미입력\)/ })).toBeTruthy();
+  });
+  it('고른 두 카드의 이름을 선택 칸 위에 보여 주고, 바꾸면 따라 바뀐다(D50)', async () => {
+    show(1);
+    const picked = (label: string) =>
+      screen.getByRole('group', { name: label }).querySelector('.uma-strong')?.textContent;
+    expect(picked('카드 1')).toBe('서포트30001 [테스트]');
+    expect(picked('카드 2')).toBe('서포트30002 [테스트]');
+    await act(
+      () =>
+        void fireEvent.keyDown(screen.getByLabelText('카드 1', { selector: 'input' }), {
+          key: 'ArrowDown',
+        }),
+    );
+    await click(screen.getByRole('option', { name: /서포트30003/ }));
+    expect(picked('카드 1')).toBe('서포트30003 [테스트]');
+  });
+  it('입력한 돌파와 직접 고른 돌파는 그대로 표시한다', async () => {
+    show(1);
+    expect(screen.queryByText('미입력')).toBeNull();
+    expect(screen.getByRole('columnheader', { name: /서포트30001.*\(1돌\)/ })).toBeTruthy();
+    cleanup();
+    show(null);
+    await act(() => {
+      fireEvent.change(screen.getByLabelText('돌파', { selector: 'select' }), {
+        target: { value: '3' },
+      });
+    });
+    expect(screen.queryByText('미입력')).toBeNull();
+    expect(screen.getByRole('columnheader', { name: /서포트30001.*\(3돌\)/ })).toBeTruthy();
   });
 });

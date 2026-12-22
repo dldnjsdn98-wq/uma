@@ -52,6 +52,11 @@ export interface RecognizerContext {
    * 진단 로그 한 줄(선택, 진단을 켰을 때만): 숫자와 id만 넣는다(그림·픽셀 금지). 파이프라인이 프레임당 줄 수를 제한한다.
    */
   debug?: (line: string) => void;
+  /**
+   * 사건을 바로 낸다(선택). `recognize`가 돌려주는 사건은 그 프레임의 OCR이 모두 끝난 뒤에야 나가므로, 늦으면 안 되는
+   * 것(목록이 움직이기 시작함 등)만 이것으로 낸다. 없으면 돌려주는 사건에 넣는다
+   */
+  emit?: (e: RecognitionEvent) => void;
 }
 
 export interface ScreenRecognizer {

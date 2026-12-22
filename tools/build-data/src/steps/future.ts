@@ -21,8 +21,9 @@ import type {
   Support,
 } from '@uma/schema/data';
 import { makeKrEstimator } from '@uma/data/server-date';
-import { mapCards, noticesToEvents, type CardName, type NewsNotice } from '../future/news';
+import { isRace, mapCards, noticesToEvents, type CardName, type NewsNotice } from '../future/news';
 import { applyKrNotices, type KrNoticesFile } from '../future/kr-notices';
+import { alignRaceDates, findRace, fixRound, type ScheduledRace } from './race-schedule';
 
 /** 수입원 카테고리 → 이벤트 종류(이벤트 미래시에 함께 보이는 것) */
 const EVENT_OF: Partial<Record<IncomeCategory, FutureEventKind>> = {
@@ -45,6 +46,8 @@ export interface FutureSources {
   news: { meta: FutureEventsFile['meta']; items: NewsNotice[] } | null;
   /** 한국 공지로 확정한 항목(없으면 시트·격차 모델만) */
   kr?: KrNoticesFile | null;
+  /** 대회 시작일(목표의 대회 목록과 같은 날짜). 시트·공지 날짜보다 우선한다 */
+  races: readonly ScheduledRace[];
 }
 
 const day = (d: string): number => Date.parse(d) / 86_400_000;
@@ -71,7 +74,7 @@ export function cardNames(cards: readonly Card[], supports: readonly Support[]):
   ];
 }
 
-/** 수입원 가운데 이벤트성 항목 → 일정 항목(시트 한섭 날짜 = 카테고리별 격차) */
+/** 수입원 가운데 이벤트성 항목 → 일정 항목(시트 한섭 날짜 = 카테고리별 격차. 대회는 보상일이라 alignRaceDates로 바로잡는다) */
 function incomeEvents(income: FutureIncomeFile): FutureEvent[] {
   return income.items.flatMap((it) => {
     const kind = EVENT_OF[it.category];
@@ -98,7 +101,15 @@ function incomeEvents(income: FutureIncomeFile): FutureEvent[] {
   });
 }
 
+/** 같은 이벤트인가. 대회는 수입원 날짜가 보상일이라 시작일부터 9일 안이면 같은 대회로 본다 */
+function isSameEvent(news: FutureEvent, inc: FutureEvent, jp: string): boolean {
+  if (!news.id.startsWith('jp-') || news.kind !== inc.kind || !news.dates.jpDate) return false;
+  const gap = day(jp) - day(news.dates.jpDate);
+  return isRace(inc.kind) ? gap >= 0 && gap <= 9 : Math.abs(gap) <= 3;
+}
+
 /**
+ * 한국 공지 일정(krEvents)이 이미 가리키는 수입원은 그 일정으로 갈음한다(공지의 날짜·기간이 정확하다).
  * 같은 일본 날짜(±3일)·같은 종류면 공지 항목에 수입원 id를 붙이고(넘겨받은 항목을 고친다) 수입원 쪽은 뺀다.
  * 결과는 한국 날짜순.
  */
@@ -108,21 +119,15 @@ function mergeEvents(
   fromIncome: readonly FutureEvent[],
 ): FutureEvent[] {
   const merged = [...news, ...krEvents];
+  const claimed = new Set(krEvents.flatMap((e) => e.incomeIds));
   for (const inc of fromIncome) {
+    if (inc.incomeIds.every((id) => claimed.has(id))) continue;
     const jp = inc.dates.jpDate;
-    const hit = jp
-      ? merged.find(
-          (n) =>
-            n.id.startsWith('jp-') &&
-            n.kind === inc.kind &&
-            n.dates.jpDate &&
-            Math.abs(day(n.dates.jpDate) - day(jp)) <= 3,
-        )
-      : undefined;
+    const hit = jp ? merged.find((n) => isSameEvent(n, inc, jp)) : undefined;
     if (hit) {
       hit.incomeIds.push(...inc.incomeIds);
-      // 시트의 한섭 날짜가 카테고리 격차를 반영하므로 공지 항목도 그 날짜를 쓴다
-      hit.dates = inc.dates;
+      // 시트의 한섭 날짜가 카테고리 격차를 반영하므로 공지 항목도 그 날짜를 쓴다(대회는 공지의 시작일이 맞다)
+      if (!isRace(inc.kind)) hit.dates = inc.dates;
     } else merged.push(inc);
   }
   return merged.sort(byKrStart);
@@ -174,9 +179,21 @@ export function buildFuture(
   gachaRules: GachaRulesFile;
 } {
   const estimate = makeKrEstimator(model);
-  const { income, banners, events } = input.kr
+  const {
+    income: rawIncome,
+    banners,
+    events,
+  } = input.kr
     ? applyKrNotices(input.income, input.banners, input.kr)
     : { income: input.income, banners: input.banners, events: [] };
+  // 대회 이름의 회차만 바로잡는다. 날짜(보상일)와 id는 그대로
+  const income: FutureIncomeFile = {
+    ...rawIncome,
+    items: rawIncome.items.map((i) => ({
+      ...i,
+      name: fixRound(i.name, findRace(i.category, i.dates.jpDate, input.races)),
+    })),
+  };
   const news = input.news;
   const checkedAt =
     news?.meta.sources[0]?.checkedAt ?? income.meta.sources[0]?.checkedAt ?? '2026-12-10';
@@ -185,9 +202,12 @@ export function buildFuture(
       ? e
       : { ...e, dates: { ...e.dates, krEstimated: estimate(e.dates.jpDate) } };
 
-  const newsEvents = news ? noticesToEvents(news.items, { checkedAt, cards }).map(withKr) : [];
+  const align = (e: FutureEvent): FutureEvent => alignRaceDates(e, input.races);
+  const newsEvents = news
+    ? noticesToEvents(news.items, { checkedAt, cards, races: input.races }).map(withKr).map(align)
+    : [];
   // 합치면서 날짜가 시트 날짜로 바뀔 수 있어 픽업은 합친 결과로 만든다
-  const merged = mergeEvents(newsEvents, events, incomeEvents(income));
+  const merged = mergeEvents(newsEvents, events, incomeEvents(income).map(align));
   const extra = bannersFromNews(news?.items ?? [], merged, banners.items, cards);
   return {
     income,
@@ -204,6 +224,7 @@ export function buildFuture(
         sources: [...(news?.meta.sources ?? []), ...income.meta.sources],
         notes: [
           '일본 공지 항목의 한국 날짜는 격차 모델 예상(krEstimated). 시트 수입원과 같은 이벤트면 시트의 한섭 날짜를 쓴다.',
+          '챔피언스 미팅·리그 오브 히어로스는 시작일이다: competitions.json → GameTora 한국 일정 → 격차 모델 순(sources/race-events.json). 수입원의 대회 날짜는 보상을 받는 날이라 다르다.',
           ...(news?.meta.notes ?? []),
         ],
       },

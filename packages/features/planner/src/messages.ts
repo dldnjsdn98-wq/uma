@@ -131,6 +131,11 @@ export const m = {
     newList: '새로 육성할 개체',
     rentals: '대여',
     skills: '목표 스킬',
+    /** 목표 스킬 하나의 확보 확률과 그 스킬을 주는 칸 */
+    coverage: (name: string, chance: number, slots: readonly number[]) =>
+      `${name} ${Math.round(chance * 100)}%${
+        slots.length ? ` (${slots.map((i) => `#${i}`).join(', ')})` : ''
+      }`,
     none: '없음',
     affinityOnly: 'GⅠ 보정 제외',
     individual: '실제 개체',
@@ -150,6 +155,10 @@ export const m = {
   },
   tree: {
     label: '가계도 트리',
+    view: '보기',
+    views: { list: '목록', tree: '트리' },
+    /** 세로 목록의 묶음 이름 */
+    branch: (root: number) => (root ? `부모 ${root} 계통` : GEN[0]),
     score: (base: number, complete: boolean, known: number) =>
       complete ? `기본 상성 ${n0(base)}점` : `미완성 ${known}/7항, 부분 ${n0(base)}점`,
     statusOk: '조건 충족',

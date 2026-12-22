@@ -4,6 +4,7 @@ import { useState } from 'preact/hooks';
 import { GimmickCards } from './Gimmicks.tsx';
 import { m } from './messages.ts';
 import { fmtNum as num } from './model.ts';
+import { MissedSkills, PlannedMark } from './PlannedMarks.tsx';
 import type { OverlayDeckSlot, OverlaySnapshot } from './overlay-model.ts';
 
 export interface OverlayViewProps {
@@ -93,6 +94,7 @@ export function OverlayView({
             <UnknownEventSection title={snap.unknownEvent.title} onSaveEvent={onSaveEvent} />
           )}
           {snap.event && <EventSection event={snap.event} />}
+          {snap.missed && <MissedSkills missed={snap.missed} />}
           {snap.gimmicks && snap.gimmicks.length > 0 && (
             <Section title={m.gimmick.title}>
               <GimmickCards cards={snap.gimmicks} />
@@ -202,6 +204,7 @@ function EventSection({ event }: { event: NonNullable<Snap['event']> }) {
       <ul class="training-rows">
         {event.choices.map((c, i) => (
           <li key={i} class="training-choice">
+            {c.planned && <PlannedMark planned={c.planned} />}
             <span class="training-choice__label">
               {c.important && (
                 <Badge tone="accent" icon="star">

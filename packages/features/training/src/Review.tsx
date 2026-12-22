@@ -4,7 +4,7 @@ import { Badge, Button, Dialog, Panel, Picker } from '@uma/ui';
 import { useMemo, useState } from 'preact/hooks';
 import { deckEvents, names, skills } from './data.ts';
 import { m } from './messages.ts';
-import { ownerLabel } from './model.ts';
+import { eventName, ownerLabel } from './model.ts';
 import { assignEvent, assignHint, rejectEntry, state } from './state.ts';
 
 export function Unresolved({ kind }: { kind: 'event' | 'hint' }) {
@@ -70,7 +70,7 @@ export function EventPickDialog({
     () =>
       (idx?.all ?? []).map((e) => ({
         value: e.event.id,
-        label: e.event.step ? `${e.event.nameKo} (${e.event.step})` : e.event.nameKo,
+        label: eventName(e.event),
         description: ownerLabel(e.owner, names),
       })),
     [idx],

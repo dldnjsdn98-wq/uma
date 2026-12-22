@@ -53,7 +53,6 @@ export function EventCalendar(props: {
                       type="button"
                       class="uma-menu-item future-cal__item"
                       onClick={() => props.onPick(r.e.id)}
-                      title={r.e.name}
                     >
                       {r.date === d ? r.e.name : EVENT_KIND_LABEL[r.e.kind]}
                     </button>

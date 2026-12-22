@@ -13,14 +13,9 @@
 .collection-count {
   margin-inline-start: auto;
 }
-.collection-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
-  gap: var(--uma-space-4);
-  justify-items: center;
-}
+/* 격자는 공용 uma-image-grid(T00 #181, 폰에서도 왼쪽 시작선). 드로어 안 격자만 칸을 좁힌다 */
 .collection-grid--drawer {
-  grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr));
+  --uma-grid-col: 5rem;
 }
 .collection-actions {
   display: flex;
@@ -30,6 +25,16 @@
   display: grid;
   gap: var(--uma-space-4);
   justify-items: start;
+}
+.collection-notes {
+  display: grid;
+  gap: var(--uma-space-3);
+  margin: var(--uma-space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.collection-notes > li {
+  display: grid;
 }
 .collection-field {
   display: grid;

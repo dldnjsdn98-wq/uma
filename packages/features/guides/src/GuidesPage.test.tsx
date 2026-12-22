@@ -79,6 +79,21 @@ describe('공략 화면(GDE-01·02)', () => {
     await waitFor(() => expect(screen.getByText('일치하는 공략이 없어요')).toBeTruthy());
   });
 
+  it('필수 스킬도 편성도 없는 공략은 0·없음을 적지 않고 이름만 보인다(C5)', async () => {
+    show('cm39');
+    await screen.findByTestId('guide-list');
+    const cells = (name: string) =>
+      [...screen.getByText(name).closest('tr')!.cells].map((c) => c.textContent);
+    expect(cells('추입 공통')).toEqual(['추입 공통', '', '']);
+    expect(cells('도주 공통')).toEqual(['도주 공통', '5', '편성 없음']);
+    // 보이는 공략이 모두 비었으면 열도 뺀다
+    fireEvent.click(screen.getByRole('radio', { name: '추입' }));
+    await waitFor(() => expect(cells('추입 공통')).toEqual(['추입 공통']));
+    expect(screen.queryByText('필수 스킬')).toBeNull();
+    fireEvent.click(screen.getByText('추입 공통'));
+    expect(await screen.findByTestId('guide-priority')).toBeTruthy();
+  });
+
   it('주소의 open으로 상세를 열고, 닫고, 같은 카드를 다시 누르면 닫힌다', async () => {
     show('cm39', 'open=cm39/campaign:113301');
     const detail = await screen.findByTestId('guide-detail');
@@ -128,6 +143,29 @@ describe('공략 화면(GDE-01·02)', () => {
     await screen.findByTestId('guide-detail');
     const button = screen.getAllByRole('button', { name: '덱 설계' })[0] as HTMLButtonElement;
     expect(button.disabled).toBe(true);
+  });
+
+  it('분류·데이터에 없는 스킬과 목표 버튼의 설명을 글자와 도움말로 읽을 수 있다(D63: 폰은 title을 못 읽음)', async () => {
+    const example = structuredClone(guides);
+    const closer = example.flatMap((g) => g.groups).find((g) => g.id === 'closer')!;
+    closer.required = [
+      { id: null, name: '힐 스킬', category: 'heal' },
+      { id: null, name: '없는 스킬' },
+    ] as typeof closer.required;
+    loadGuidesData.mockResolvedValue({
+      guides: example,
+      competitions: competitions.items,
+      catalog,
+    });
+    show('cm39', 'open=cm39/campaign:group-closer');
+    const chips = within(await screen.findByRole('group', { name: '필수 스킬' }));
+    expect(chips.getByText('힐 스킬').textContent).toBe('힐 스킬 (분류 — 목표에 맞는 스킬로 펼침)');
+    expect(chips.getByText('없는 스킬').textContent).toBe('없는 스킬 (데이터 없음)');
+    fireEvent.click(screen.getByRole('button', { name: '목표로 설정 도움말' }));
+    const help = await screen.findByRole('tooltip');
+    expect(help.textContent).toContain('이 대회와 각질로 목표를 바꾸고 필수 스킬을 넣어요');
+    expect(screen.getByRole('dialog').querySelector('[title*="요"]')).toBeNull();
+    expect(setGoalFrom).not.toHaveBeenCalled();
   });
 
   it.each([

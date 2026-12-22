@@ -331,7 +331,7 @@ function readDatedItems(book: Map<string, Sheet>, checkedAt: string): IncomeItem
       items.push({
         id: `${category}-${jp ?? kr}-${shortHash(title)}`,
         category,
-        name: title,
+        name: koName(title),
         dates: krDates(kr, jp, checkedAt),
         reward: table ? { kind: 'table', table } : { kind: 'fixed', value },
         ...(url?.startsWith('http') ? { sources: [{ name: '시트 출처', url }] } : {}),
@@ -357,7 +357,7 @@ function readPackageItems(book: Map<string, Sheet>, checkedAt: string): IncomeIt
       items.push({
         id: `${category}-${jp ?? kr}-${shortHash(title)}`,
         category,
-        name: title,
+        name: koName(title),
         dates: krDates(kr, jp, checkedAt),
         reward: { kind: 'fixed', value: resAt(pkg, `${vc}${r}`) },
         condition,
@@ -424,6 +424,17 @@ export function parseBannerName(name: string): {
     select,
   };
 }
+
+/**
+ * 시트 문구의 한국 서버 표기 보정(UI 점검 #27). 보여 주는 이름에만 쓰고 id 해시에는 원문을 쓴다(id 안정).
+ * 픽업 이름은 약칭 매핑(banner-map)이 원문을 읽으므로 건드리지 않는다(화면은 도감 이름을 쓴다).
+ */
+const KO_NAME_FIX: readonly [RegExp, string][] = [
+  [/듀랜달/g, '뒤랑달'],
+  [/원 바리아시옹/g, '윈 바리아시옹'],
+];
+export const koName = (s: string): string =>
+  KO_NAME_FIX.reduce((acc, [re, to]) => acc.replace(re, to), s);
 
 /**
  * 픽업 id(날짜 없음, T14 결정 26·27): `b-<이름 해시>`. 이름이 같은 픽업(복각)만 시작일 순서로 `-2`, `-3`.

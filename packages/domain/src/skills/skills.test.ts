@@ -151,11 +151,13 @@ describe('describe', () => {
       '항상',
     ]);
     expect(describeCondition('')).toEqual(['조건 없음']);
-    expect(describeCondition('mystery_key==1')).toEqual(['mystery_key = 1']);
-    // 숫자가 든 키도 항으로 읽는다(원문 그대로가 아니라 '키 = 값')
-    expect(describeCondition('order_rate_out70_continue==1')).toEqual([
-      'order_rate_out70_continue = 1',
+    expect(describeCondition('mystery_key==1&phase>=2')).toEqual(['그 밖의 조건, 구간 ≥ 종반']);
+    // 원본 단위를 읽기 쉬운 값으로: 0.1m → m, 0부터 세는 펄롱 → 번째
+    expect(describeCondition('distance_diff_top_float<=25&furlong==3')).toEqual([
+      '선두와 거리(m) ≤ 2.5, 펄롱 구간(약 200m) = 4번째',
     ]);
+    // 숫자가 든 키도 항으로 읽는다(원문 그대로가 아니라 '키 = 값')
+    expect(describeCondition('order_rate_out70_continue==1')).toEqual(['상위 70% 밖 유지 = 1']);
   });
   it('분기 묶음', () => {
     const [g] = describeSkillGroups(detailsFile.items[0]!, 2200);

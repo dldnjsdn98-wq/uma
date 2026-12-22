@@ -2,6 +2,7 @@ package kr.gongbang.uma.overlay
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -15,8 +16,9 @@ import java.io.ByteArrayInputStream
 /**
  * 패널 안의 작은 WebView. APK 안 공용 번들(overlay.html)만 연다 — 다른 주소로의 이동·요청은 막는다.
  * 메시지는 패널 출처의 메인 프레임에서 온 것만 받는다([onMessage], 메인 스레드).
+ * 렌더러가 죽으면 이 WebView는 더 쓸 수 없다: [onGone]에서 버린다.
  */
-internal class PanelWeb(app: Context, private val onMessage: (String) -> Unit) {
+internal class PanelWeb(app: Context, private val onMessage: (String) -> Unit, private val onGone: (PanelWeb) -> Unit) {
     private var reply: JavaScriptReplyProxy? = null
     val view: WebView = create(app)
 
@@ -40,6 +42,12 @@ internal class PanelWeb(app: Context, private val onMessage: (String) -> Unit) {
         }
         w.setBackgroundColor(0)
         w.webViewClient = object : WebViewClient() {
+            // 처리하지 않으면(false) 시스템이 앱 전체를 끝낸다
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                onGone(this@PanelWeb)
+                return true
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =

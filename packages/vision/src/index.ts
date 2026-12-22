@@ -19,6 +19,7 @@ export {
   type OpenCv,
   type OrbTemplateView,
 } from './orb.ts';
+export { createPhotoMatcher } from './photo-matcher.ts';
 export * from './stitch.ts';
 export * from './ocr.ts';
 export * from './native-ocr.ts';

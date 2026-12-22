@@ -26,11 +26,25 @@ export const m = {
   title: '미래시',
   tabs: {
     label: '미래시',
-    plan: '픽업 계획',
-    income: '기간 수입',
-    odds: '기대값',
+    plan: '계획',
     events: '일정',
-    scenarios: '시나리오',
+    calc: '계산',
+  },
+  /** 계산 탭 안의 두 계산 */
+  calc: { label: '계산 종류', income: '기간 수입', odds: '기대값' },
+  more: '더 보기',
+  next: {
+    label: (dDay: string) => `다음 픽업까지 ${dDay}`,
+    help: '그때까지 모은 재화를 모두 쓸 때. 티켓은 픽업 종류에 맞는 것만 세요',
+    unit: '연 가능',
+    parts: (jewels: number, tickets: number, free: number) =>
+      [
+        `쥬얼 ${n(jewels)}연`,
+        tickets ? `티켓 ${n(tickets)}연` : null,
+        free ? `무료 ${n(free)}연` : null,
+      ]
+        .filter(Boolean)
+        .join(', '),
   },
   actions: {
     state: '계산 조건',
@@ -85,6 +99,7 @@ export const m = {
   reward: {
     rankBased: '랭크 기준',
     unknown: '보상 미확인',
+    noRest: '티켓, 조각 없음',
     between: '이 픽업 전 수입',
     daily: '매일 수입',
   },
@@ -102,12 +117,15 @@ export const m = {
     supportTickets: '서포트 티켓',
     shards: '조각',
   },
-  badge: { estimated: '예상', short: '부족', past: '종료' },
+  badge: { estimated: '예상', basis: '예상 근거', short: '부족', past: '종료' },
   state: {
     title: '계산 조건',
     base: '기준일',
     baseHelp: '비우면 오늘(한국 시간)',
     holdings: '보유',
+    /** 접은 보유 줄 제목. 0인 재화는 뺀다 */
+    holdingsLine: (parts: string[], base: string | null) =>
+      `보유 ${parts.length ? parts.join(', ') : '없음'}${base ? `, 기준일 ${fmtDate(base)}` : ''}`,
     ranks: '랭크·등급',
     circle: '서클 등급',
     teamRace: '팀 레이스 클래스',
@@ -190,6 +208,7 @@ export const m = {
     pullsCount: (v: number) => `${n(v)}회`,
     addBanner: '픽업 추가',
     bannerName: '픽업 이름',
+    originalName: '원래 이름',
     start: '시작',
     end: '종료',
     kind: '종류',
@@ -271,6 +290,7 @@ export const m = {
     approx: '±7일',
   },
   scenarios: {
+    title: '시나리오 비교',
     name: '시나리오',
     current: '지금 계획',
     pass: (premium: boolean) => (premium ? '패스 프리미엄' : '패스 일반'),

@@ -1,22 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { storedRecord } from '../helpers.ts';
 
-/** IndexedDB에 저장된 앱 설정(shell.settings)을 읽는다. 저장이 끝나기 전에 새로고침하지 않으려고 쓴다. */
-const storedSettings = (page: Page) =>
-  page.evaluate(
-    () =>
-      new Promise<Record<string, unknown> | undefined>((resolve, reject) => {
-        const open = indexedDB.open('uma-gongbang');
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const req = open.result
-            .transaction('records')
-            .objectStore('records')
-            .get(['shell.settings', '']);
-          req.onsuccess = () => resolve(req.result as Record<string, unknown> | undefined);
-          req.onerror = () => reject(req.error);
-        };
-      }),
-  );
+/** 저장된 앱 설정 */
+const storedSettings = (page: Page) => storedRecord(page, 'shell.settings');
 
 test.describe('웹판 셸', () => {
   test('첫 화면 → 메뉴 첫 기능, 메뉴 이동, 새로고침해도 유지', async ({ page }) => {
@@ -90,7 +76,7 @@ test.describe('웹판 셸', () => {
     await rows.first().getByLabel('한국 날짜').fill('2026-12-11');
     await expect(status).toHaveText('보정 1개 적용 중');
     await expect(rows).toHaveCount(2);
-    await expect(rows.first().getByText('기본보다 -10일')).toBeVisible();
+    await expect(rows.first().getByText('기본 예상보다 10일 빠름')).toBeVisible();
 
     // 새로고침하면 완성된 쌍만 남는다
     await page.reload();
@@ -196,11 +182,11 @@ test.describe('웹판 셸', () => {
     await expect(page.locator('.uma-shell')).not.toHaveClass(/uma-shell--collapsed/);
   });
 
-  test('UI 갤러리: 개발 중 기능을 켜야 열리고, 상세 드로어를 ESC로 닫는다', async ({ page }) => {
+  test('UI 갤러리: 인식 진단을 켜야 열리고, 상세 드로어를 ESC로 닫는다', async ({ page }) => {
     await page.goto('./#/ui-gallery');
     await expect(page.getByRole('heading', { level: 1, name: /UI 갤러리/ })).toHaveCount(0);
     await page.goto('./#/settings');
-    await page.getByRole('switch', { name: '개발 중 기능' }).click();
+    await page.getByRole('switch', { name: '인식 진단' }).click();
     await expect.poll(async () => (await storedSettings(page))?.showPreview).toBe(true);
     await page.goto('./#/ui-gallery');
     await expect(page.getByRole('heading', { level: 1, name: /UI 갤러리/ })).toBeVisible();

@@ -18,8 +18,11 @@ export const m = {
   draft: '임시 입력',
   resumeDraft: '이어서 입력',
   criteria: '기준',
+  reroll: '재획득 비교',
   compare: '비교',
   compareTitle: (n: number) => `개체 ${n}개 비교`,
+  compareLegend: '표시 없음은 유효, ×는 불일치, ?는 확인 필요(☆☆☆ ?는 별 수를 모르거나 엇갈림)',
+  starsUnsure: '별 수 확인 필요',
   compareHint: '개체를 2개 이상 고르세요',
   passOnly: '통과만',
   backup: '백업',
@@ -49,8 +52,8 @@ export const m = {
   },
   view: { label: '보기', summary: '요약', categories: '분류별' },
   courseCounts: (v: number, x: number, c: number) => `유효 ${v}, 제외 ${x}, 확인 ${c}`,
-  courseHelp:
-    '유효: 목표 대회·각질에서 쓰이는 인자, 제외: 조건이 맞지 않는 인자, 확인: 확인 전이거나 효과 미확인',
+  courseLegend:
+    '마장 판정: 유효는 목표 대회와 각질에서 쓰이는 인자, 제외는 조건이 맞지 않는 인자, 확인은 확인 전이거나 효과를 모르는 인자',
   shown: (n: number, all: number) => `${n}/${all}개체`,
   types: (n: number, stars: number) => `${n}종 ${stars}★`,
   unknownStars: (n: number) => `별 미확인 ${n}`,
@@ -173,5 +176,6 @@ export const m = {
   command: {
     open: '인자 평가 열기',
     add: '인자 개체 추가',
+    reroll: '인자 재획득 비교',
   },
 };

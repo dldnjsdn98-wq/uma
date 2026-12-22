@@ -1,9 +1,9 @@
 import { ANDROID_SETUP_HASH, type Platform } from '@uma/platform';
-import { Button, Segmented, Select } from '@uma/ui';
+import { Button, Segmented, Select, Switch } from '@uma/ui';
 import type { AppSettings, BubbleAlert } from './settings.ts';
 import { Row } from './SettingsRow.tsx';
 
-type BubblePrefs = Pick<AppSettings, 'bubbleAlert' | 'bubbleCollapseSec'>;
+type BubblePrefs = Pick<AppSettings, 'bubbleAlert' | 'bubbleCollapseSec' | 'skillOutlines'>;
 
 const COLLAPSE_OPTIONS = [
   { value: '0', label: '접지 않음' },
@@ -14,7 +14,7 @@ const COLLAPSE_OPTIONS = [
 
 /**
  * 설정 > 폰(안드로이드 앱에서만, T19): '폰 준비' 화면(권한·화면 캡처 점검·버블 띄우기)으로 가는 길과
- * 버블 알림 방식·자동 접힘(TRN-07). '폰 준비' 화면은 공용 라우터 밖(앱 진입점)이라 해시를 바꿔 연다.
+ * 버블 알림 방식·자동 접힘(TRN-07), 스킬 화면 테두리(TRN-12). '폰 준비' 화면은 공용 라우터 밖(앱 진입점)이라 해시를 바꿔 연다.
  */
 export function AndroidSettings({
   platform,
@@ -62,6 +62,16 @@ export function AndroidSettings({
           />
         </Row>
       )}
+      <Row
+        label="스킬 화면 테두리"
+        help="스킬 습득 화면에서 목표 스킬 줄에 테두리를 그려요. 게임 조작은 그대로 돼요"
+      >
+        <Switch
+          label={<span class="uma-visually-hidden">스킬 화면 테두리</span>}
+          checked={value.skillOutlines}
+          onChange={(skillOutlines) => onChange({ skillOutlines })}
+        />
+      </Row>
     </section>
   );
 }

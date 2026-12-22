@@ -70,6 +70,8 @@ const tiles = () =>
     .map((t) => t.querySelector('img')?.getAttribute('alt') ?? t.textContent);
 const tile = (i: number) => within(screen.getAllByTestId('screens-tile')[i]!).getByRole('button');
 const open = () => step(() => render(<ScreensPage />));
+const search = (value: string) =>
+  step(() => fireEvent.input(screen.getByRole('searchbox'), { target: { value } }));
 const blurWith = (el: HTMLElement, value: string) =>
   step(() => {
     el.focus();
@@ -77,8 +79,9 @@ const blurWith = (el: HTMLElement, value: string) =>
     el.blur();
   });
 
+const backend = createMemoryBackend();
 beforeAll(async () => {
-  const storage = createStorage(createMemoryBackend());
+  const storage = createStorage(backend);
   await storage.register([screensStore, folderImportStore]);
   initRuntime({ storage, platform });
 });
@@ -168,6 +171,50 @@ describe('추가', () => {
   });
 });
 
+describe('실패 알림', () => {
+  it('저장 공간이 모자라면 이미지가 아니라고 하지 않는다', async () => {
+    await open();
+    vi.spyOn(backend, 'put').mockRejectedValueOnce(
+      new DOMException('가득 참', 'QuotaExceededError'),
+    );
+    openFiles.mockResolvedValueOnce([png('a.png')]);
+    await click(button('추가'));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('사진을 저장하지 못했어요. 저장 공간을 확인하세요'),
+    );
+    expect(toast.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('삭제하지 못하면 삭제 실패라고 알린다', async () => {
+    await seed();
+    await open();
+    await click(tile(1));
+    await click(button('삭제', screen.getByRole('dialog')));
+    vi.spyOn(backend, 'delete').mockRejectedValueOnce(new Error('실패'));
+    await click(button('삭제', screen.getByRole('dialog', { name: '사진을 삭제할까요?' })));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('삭제하지 못했어요. 다시 시도하세요'),
+    );
+    expect(tiles()).toHaveLength(3);
+  });
+
+  it('원본이 없거나 읽지 못하면 크게 보기에서 알리고, 다른 사진으로 넘길 수 있다', async () => {
+    await seed();
+    await open();
+    await click(tile(1));
+    const media = mediaOf(getStorage());
+    vi.spyOn(media, 'get').mockResolvedValueOnce(undefined);
+    await click(button('크게 보기', screen.getByRole('dialog')));
+    await waitFor(() => expect(screen.getByText('사진을 읽지 못했어요')).toBeTruthy());
+    vi.spyOn(media, 'get').mockRejectedValueOnce(new Error('실패'));
+    await click(button('다음 사진'));
+    await waitFor(() => expect(screen.getByText('사진을 읽지 못했어요')).toBeTruthy());
+    await click(button('다음 사진'));
+    await waitFor(() => expect(screen.queryByText('사진을 읽지 못했어요')).toBeNull());
+    expect(document.querySelector('.screens-lightbox img')).toBeTruthy();
+  });
+});
+
 describe('목록', () => {
   it('정렬·검색·태그(모두 가진 것만)로 거르고 [필터 지우기]로 되돌린다', async () => {
     await seed();
@@ -187,9 +234,7 @@ describe('목록', () => {
     await click(button(/비교/, group));
     expect(tiles()).toEqual(['첫째', '둘째']);
 
-    await step(() =>
-      fireEvent.input(screen.getByRole('searchbox'), { target: { value: '없는 것' } }),
-    );
+    await search('없는 것');
     expect(screen.getByText('조건에 맞는 사진이 없어요')).toBeTruthy();
     await click(button('필터 지우기'));
     expect(tiles()).toHaveLength(3);
@@ -219,7 +264,7 @@ describe('상세', () => {
         tags: ['인자', '비교', '하나', '둘'],
       }),
     );
-    await click(within(drawer).getByTitle('비교 태그 빼기'));
+    await click(button('비교 태그 빼기', drawer));
     await waitFor(async () =>
       expect((await items().get('s1'))!.tags).toEqual(['인자', '하나', '둘']),
     );
@@ -239,6 +284,63 @@ describe('상세', () => {
     expect(screen.getByText('3 / 3')).toBeTruthy();
     await click(button('이전 사진'));
     expect(screen.getAllByRole('dialog', { name: /둘째/ })).toHaveLength(2);
+  });
+
+  it('크게 보는 중에 새 사진이 들어와도 보던 사진이 그대로다', async () => {
+    await seed();
+    await open();
+    await click(tile(1));
+    await click(button('크게 보기', screen.getByRole('dialog')));
+    expect(screen.getAllByRole('dialog', { name: /둘째/ })).toHaveLength(2);
+    const first = (await items().get('s1'))!;
+    await step(() =>
+      items().put('s9', { ...first, name: '새것', createdAt: '2026-02-01T00:00:00.000Z' }),
+    );
+    await waitFor(() => expect(screen.getByText('3 / 4')).toBeTruthy());
+    expect(screen.getAllByRole('dialog', { name: /둘째/ })).toHaveLength(2);
+  });
+
+  it('걸러져 목록에 없는 사진은 크게 보지 않고, 필터를 지워도 저절로 열리지 않는다', async () => {
+    await seed();
+    await open();
+    await click(tile(1));
+    await search('첫째');
+    await click(button('크게 보기', screen.getByRole('dialog')));
+    await search('');
+    expect(tiles()).toHaveLength(3);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  });
+
+  it('이름을 고쳐 목록에서 빠진 사진은 크게 보기를 닫고, 나중에 저절로 열리지 않는다', async () => {
+    await seed();
+    await open();
+    await click(tile(1));
+    const drawer = screen.getByRole('dialog');
+    await search('둘째');
+    await step(() => {
+      const name = within(drawer).getByLabelText('이름');
+      name.focus();
+      fireEvent.input(name, { target: { value: '바뀐 이름' } });
+      name.blur();
+      fireEvent.click(button('크게 보기', drawer));
+    });
+    await waitFor(() => expect(tiles()).toHaveLength(0));
+    await search('');
+    expect(tiles()).toHaveLength(3);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  });
+
+  it('태그를 잇따라 빼도 앞서 뺀 태그가 되살아나지 않는다', async () => {
+    await seed();
+    await open();
+    await click(tile(2));
+    const drawer = screen.getByRole('dialog');
+    const [a, b] = ['인자 태그 빼기', '비교 태그 빼기'].map((t) => button(t, drawer));
+    await step(() => {
+      fireEvent.click(a!);
+      fireEvent.click(b!);
+    });
+    await waitFor(async () => expect((await items().get('s1'))!.tags).toEqual([]));
   });
 
   it('상세에서 삭제하면 확인을 받고, 상세를 닫는다', async () => {
@@ -350,5 +452,12 @@ describe('스크린샷 폴더', () => {
     );
     await click(button('열기'));
     expect(toast.error).toHaveBeenCalledWith('폴더를 열지 못했어요');
+
+    vi.spyOn(backend, 'put').mockRejectedValueOnce(new Error('실패'));
+    await click(screen.getByRole('switch'));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('설정을 저장하지 못했어요. 다시 시도하세요'),
+    );
+    expect(screen.getByRole('switch')).toHaveProperty('ariaChecked', 'true');
   });
 });
