@@ -1,5 +1,6 @@
 import type { Capability } from '@uma/schema';
 import type { CaptureSourceInfo, FrameSource } from '@uma/schema/capture';
+import type { OverlayOutline } from './outlines.ts';
 import { BACKUP_FOLDER_UNSET } from './backup-folder-error.ts';
 
 export type PlatformKind = 'web' | 'desktop' | 'android';
@@ -181,6 +182,11 @@ export interface PlatformOverlay {
   onState(cb: (s: OverlayState) => void): () => void;
   /** 오버레이에 보여 줄 내용. 마지막 값을 기억했다가 오버레이가 새로 열리면 다시 보낸다 */
   publish(page: OverlayPage, data: unknown): void;
+  /**
+   * 게임 화면 위에 테두리를 그린다(TRN-12). 줄 때마다 전체를 바꾸고, 빈 목록이면 지운다.
+   * 그리거나 지웠으면 true, 지원하지 않는 기기(데스크톱)·권한 없음·실패면 아무 일 없이 false.
+   */
+  setOutlines(outlines: readonly OverlayOutline[]): Promise<boolean>;
 }
 
 /**
