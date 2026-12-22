@@ -125,6 +125,28 @@ export function EffectsSection({ groups }: { groups: readonly SkillGroupText[] |
   );
 }
 
+function SupportChips({
+  label,
+  ids,
+  supportName,
+}: {
+  label: string;
+  ids: readonly string[];
+  supportName: (id: string) => string;
+}) {
+  if (ids.length === 0) return null;
+  return (
+    <>
+      <span>{label}</span>
+      <ChipGroup>
+        {ids.map((id) => (
+          <Chip key={id}>{supportName(id)}</Chip>
+        ))}
+      </ChipGroup>
+    </>
+  );
+}
+
 export function SupportsSection({
   entry: s,
   supportName,
@@ -136,26 +158,8 @@ export function SupportsSection({
   return (
     <section>
       <h3>{d.supports}</h3>
-      {s.hintSupports.length > 0 && (
-        <>
-          <span>{d.hint}</span>
-          <ChipGroup>
-            {s.hintSupports.map((id) => (
-              <Chip key={id}>{supportName(id)}</Chip>
-            ))}
-          </ChipGroup>
-        </>
-      )}
-      {s.eventSupports.length > 0 && (
-        <>
-          <span>{d.event}</span>
-          <ChipGroup>
-            {s.eventSupports.map((id) => (
-              <Chip key={id}>{supportName(id)}</Chip>
-            ))}
-          </ChipGroup>
-        </>
-      )}
+      <SupportChips label={d.hint} ids={s.hintSupports} supportName={supportName} />
+      <SupportChips label={d.event} ids={s.eventSupports} supportName={supportName} />
     </section>
   );
 }

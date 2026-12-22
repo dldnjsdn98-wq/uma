@@ -34,7 +34,7 @@ export const prefsV1Schema = z.object({
   required: skillIds,
 });
 
-export const marksSchema = z.object({
+const marksSchema = z.object({
   bookmarks: skillIds,
   required: skillIds,
 });
@@ -45,7 +45,7 @@ const goalMarksSchema = z.object({
   bookmarks: skillIds.nullable(),
 });
 
-export const prefsSchema = z.object({
+const prefsSchema = z.object({
   /** 고른 대회 id. null = 자동(진행 중이거나 다음 대회) */
   raceId: z.string().nullable(),
   /** 'escape' = 대도주, '1'~'4' = 도주·선행·선입·추입 */

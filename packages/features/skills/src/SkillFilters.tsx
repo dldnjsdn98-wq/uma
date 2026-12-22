@@ -1,4 +1,4 @@
-import type { SkillKind, SkillSort } from '@uma/domain/skills';
+import { SKILL_SORTS, type SkillKind, type SkillSort } from '@uma/domain/skills';
 import { Chip, ChipGroup, SearchInput, Select } from '@uma/ui';
 import { m } from './messages.ts';
 import type { RowFilters } from './model.ts';
@@ -45,7 +45,7 @@ export function SkillFilters({
             label={m.filter.sort}
             value={f.sort}
             onChange={(sort) => onChange({ sort })}
-            options={(['recommended', 'name', 'rarity', 'cost'] as const).map((k) => ({
+            options={SKILL_SORTS.map((k) => ({
               value: k,
               label: m.sorts[k],
             }))}
