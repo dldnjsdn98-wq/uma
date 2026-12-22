@@ -180,12 +180,6 @@ importers:
       '@uma/platform':
         specifier: workspace:*
         version: link:../../packages/platform
-      '@uma/schema':
-        specifier: workspace:*
-        version: link:../../packages/schema
-      '@uma/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       preact:
         specifier: ^10.29.8
         version: 10.29.8
