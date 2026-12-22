@@ -196,6 +196,28 @@ describe('OCR 어댑터', () => {
       expect(count).toEqual({ created: 1, terminated: 0, started: 1 });
     });
 
+    it('인스턴스를 준비하는 동안 취소한 것은 준비가 끝나도 읽지 않는다', async () => {
+      let ready: (w: TesseractWorkerLike) => void = () => undefined;
+      let reads = 0;
+      const ocr = createTesseractOcr({ createWorker: () => new Promise((r) => (ready = r)) });
+      const ac = new AbortController();
+      const a = ocr.recognize(img, { signal: ac.signal });
+      const b = ocr.recognize(img);
+      await new Promise((r) => setTimeout(r, 0));
+      ac.abort();
+      await expect(a).rejects.toBeInstanceOf(AbortError);
+      ready({
+        setParameters: async () => undefined,
+        recognize: async () => {
+          reads++;
+          return { data: page };
+        },
+        terminate: async () => undefined,
+      });
+      await expect(b).resolves.toBeTruthy();
+      expect(reads).toBe(1);
+    });
+
     it('모두 취소하면 인스턴스를 끝내고 다음 요청은 새로 만든다', async () => {
       const { ocr, count, tick, finish } = manual();
       const acs = [new AbortController(), new AbortController()];

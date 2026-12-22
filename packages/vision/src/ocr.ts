@@ -167,6 +167,7 @@ export function createTesseractOcr(o: TesseractOcrOptions): OcrEngine {
         if (signal?.aborted) throw new AbortError();
         if (s.dead) throw new OcrResetError();
         const w = await s.worker;
+        if (signal?.aborted) throw new AbortError();
         if (s.psm !== psm) {
           await w.setParameters({
             tessedit_pageseg_mode: String(psm),
