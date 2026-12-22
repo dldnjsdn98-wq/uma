@@ -12,7 +12,11 @@ export interface TooltipProps {
   placement?: 'top' | 'bottom';
 }
 
-/** 마우스를 올리거나 포커스하면 보이는 짧은 설명. 대상에 aria-describedby를 붙인다. */
+/**
+ * 마우스를 올리거나 포커스하면 보이는 짧은 설명. 대상에 aria-describedby를 붙인다.
+ * 폰에서는 터치로 읽을 수 없다. 버튼에 덧붙이는 말이나 다른 곳에도 있는 내용에만 쓰고,
+ * 여기에만 있는 설명은 `HelpIcon`으로 둔다.
+ */
 export function Tooltip({ content, children, placement = 'top' }: TooltipProps) {
   const id = useUniqueId();
   const [open, setOpen] = useState(false);

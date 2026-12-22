@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { AppFolderKind, Platform, UpdateChannel, UpdateStatus } from '@uma/platform';
-import { Button, ProgressBar, Segmented, Tooltip, toast } from '@uma/ui';
+import { Button, HelpIcon, ProgressBar, Segmented, toast } from '@uma/ui';
 import { appFolders, chooseFolder, loadFolders } from './folders-state.ts';
 import { Row } from './SettingsRow.tsx';
 
@@ -48,12 +48,9 @@ function UpdateRows({ updater }: { updater: NonNullable<Platform['updater']> }) 
     <>
       <Row label="업데이트">
         <span class="uma-shell-settings__value">
-          {status.state === 'error' ? (
-            <Tooltip content={status.message}>
-              <span>{text}</span>
-            </Tooltip>
-          ) : (
-            text
+          {text}
+          {status.state === 'error' && (
+            <HelpIcon label="업데이트 오류 내용">{status.message}</HelpIcon>
           )}
         </span>
         {status.state === 'ready' ? (
