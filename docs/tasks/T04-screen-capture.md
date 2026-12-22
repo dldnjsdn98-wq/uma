@@ -103,6 +103,10 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 ## 결정 기록
 
+- **리팩토링(2026-12-22, `docs/refactor/2026-12-22-리팩토링.md`)**: 동작·공개 API·저장 형식은 그대로다.
+  - `recognizers/ownership.ts`를 역할별로 나눴다: 후보·점수·돌파 표 `candidates.ts`, 목록 화면 `card-list.ts`, 줄 맞춤 `row-align.ts`, 상세 화면 `support-detail.ts`, 칭호·이름 판독 `detail-name.ts`. 아래 기록의 `ownership.ts` 상수와 함수는 이 파일들로 옮겨 갔다.
+  - `pipeline.ts`의 프레임 처리와 `LiveImport.tsx`(도구 막대 `LiveToolbar`, 행 `LiveRows`, 검토 패널 `LiveReviewPanel`)·`live-state.ts`(이름 사전 `live-dictionaries.ts`)도 나눴다.
+  - 실기기 fixture와 합성 녹화 51개 구간(정지·위치 오차·낮은 점수·가림·스크롤·상세 OCR)에서 사건과 진단 줄이 나누기 전과 한 글자도 다르지 않은 것을 확인했다.
 - **UI/UX 점검 반영(2026-12-16, 보고서 #17·#27 중 사진 가져오기 쪽)**
   - 재현 확인: 사진·게임 화면·JSON 하위 화면 머리에는 `‹ 가져오기` 복귀 버튼이 이미 있다. 사진 쪽 #17③은 재현되지 않았다. 가져오기 첫 화면(복귀 버튼·목록 개편·`보유목록 파일` 부제)은 T03 담당이라 건드리지 않았다.
   - 용어: 사진 진행 문구의 가운뎃점 나열을 쉼표로 바꿨다("1/1장, 도감 3/5", "63.4초, 후보 7개"). 대안 고르기의 일치 표시도 쉼표로 바꿨다. `json.*`·`command.*`·`entry.*`의 `보유목록` 띄어쓰기는 T03과 나눈 대로 T03이 고친다(T04 담당 `photo.*`·`review.*`·`live.*`·`kind`에는 `보유목록`이 없다).
