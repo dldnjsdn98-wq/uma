@@ -30,7 +30,7 @@ export default defineFeature({
   nav: { group: 'train' }, // 메뉴 그룹: prepare(준비)·plan(계획)·train(육성)·tools(도구), 없으면 맨 위(홈)
   // nav: { hidden: true, parent: 'factors' },  // 메뉴 없음(주소·명령 팔레트·다른 화면에서 진입), 부모 메뉴 강조
   // requires: ['screenCapture'],        // 능력 없는 플랫폼(웹판)에서 메뉴·라우트 숨김
-  // preview: true,                      // 설정 '개발 중 기능 보기'를 켜야 보임
+  // preview: true,                      // 설정 '인식 진단'을 켜야 보임
   Page: lazyPage(() => import('./Page.tsx')),
   // HeaderWidget: GoalChip,             // 상단 바 '현재 목표' 자리(goal 기능용)
   // commands: (q) => filterCommands(skillCommands, q), // 명령 팔레트 항목(검색·동작)

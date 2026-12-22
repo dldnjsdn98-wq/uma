@@ -22,7 +22,7 @@ import home from '@uma/feature-home';
  * 순서는 각 기능의 order로 정해진다(여기 순서는 상관없음).
  */
 export const registry: readonly FeatureModule[] = [
-  uiGallery, // 디자인 시스템 갤러리(개발용, #/ui-gallery). preview라 '개발 중 기능'을 켜야 열린다
+  uiGallery, // 디자인 시스템 갤러리(개발용, #/ui-gallery). preview라 '인식 진단'을 켜야 열린다
   shell,
   home,
   collection,
