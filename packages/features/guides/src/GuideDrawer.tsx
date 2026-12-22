@@ -37,7 +37,6 @@ function Targets({ item }: { item: GuideItem }) {
   const t = itemTargets(item);
   const stats = STAT_KEYS.filter((k) => t.stats[k] != null);
   const priority = item.runner?.priority.length ? item.runner.priority : item.group.priority;
-  if (!stats.length && t.staminaCut == null && t.accelMin == null && !priority.length) return null;
   return (
     <>
       {(stats.length > 0 || t.staminaCut != null || t.accelMin != null) && (

@@ -14,7 +14,8 @@ import { Badge, Button, EmptyState, HelpIcon, IconButton, Select } from '@uma/ui
 import { includeUnreleased, krDates } from '@uma/feature-shell/selectors';
 import { loadScenarioData, type ScenarioData } from './data.ts';
 import { ExternalLink } from './ExternalLink.tsx';
-import { GuidesHeader, GuideTabs, LoadStatus } from './GuideTabs.tsx';
+import { GuidesHeader } from './GuideTabs.tsx';
+import { LoadStatus } from './LoadStatus.tsx';
 import { gimmickEdits } from './gimmick-actions.ts';
 import type { EditTarget } from './gimmick-draft.ts';
 import { GimmickEditor } from './GimmickEditor.tsx';
@@ -29,8 +30,7 @@ export function ScenarioTab({ scenarioId }: { scenarioId: string | null }) {
   const { data, error, retry } = useLoad(loadScenarioData);
   return (
     <>
-      <GuidesHeader />
-      <GuideTabs value="scenario" />
+      <GuidesHeader tab="scenario" />
       {data ? (
         <ScenarioView data={data} scenarioId={scenarioId} />
       ) : (

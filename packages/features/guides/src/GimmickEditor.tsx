@@ -130,6 +130,8 @@ export function GimmickEditor({
   if (!target || !draft) return <Drawer open={false} onClose={onClose} title="" />;
 
   const isUser = target.kind === 'user';
+  /** 이미 저장된 사용자 기믹(지울 수 있다) */
+  const stored = isUser ? target.gimmick : null;
   const set = (patch: Partial<GimmickDraft>) => setDraft({ ...draft, ...patch });
   const named = draft.name.trim().length > 0;
   /** 저장소 작업 하나: 되면 알리고 닫고, 안 되면 알리고 열어 둔다 */
@@ -150,15 +152,6 @@ export function GimmickEditor({
           : saveUserGimmick(toUserGimmick(draft, target)),
       m.edit.saved,
     );
-  const reset = () => {
-    if (target.kind !== 'default') return;
-    void run(() => resetEdit(gimmickKey(target.gimmick)), m.edit.resetDone);
-  };
-  const remove = () => {
-    if (target.kind !== 'user' || !target.gimmick) return;
-    const { id } = target.gimmick;
-    void run(() => deleteUserGimmick(id), m.edit.deleted);
-  };
 
   return (
     <Drawer
@@ -174,10 +167,20 @@ export function GimmickEditor({
             {m.edit.save}
           </Button>
           {target.kind === 'default' && target.edit && (
-            <Button onClick={reset}>{m.edit.reset}</Button>
+            <Button
+              onClick={() =>
+                void run(() => resetEdit(gimmickKey(target.gimmick)), m.edit.resetDone)
+              }
+            >
+              {m.edit.reset}
+            </Button>
           )}
-          {isUser && target.gimmick && (
-            <Button variant="danger" icon="trash" onClick={remove}>
+          {stored && (
+            <Button
+              variant="danger"
+              icon="trash"
+              onClick={() => void run(() => deleteUserGimmick(stored.id), m.edit.deleted)}
+            >
               {m.edit.remove}
             </Button>
           )}

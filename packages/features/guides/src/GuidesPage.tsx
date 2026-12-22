@@ -29,7 +29,8 @@ import {
   type GuideItem,
 } from './model.ts';
 import { ExternalLink } from './ExternalLink.tsx';
-import { GuidesHeader, GuideTabs, LoadStatus } from './GuideTabs.tsx';
+import { GuidesHeader } from './GuideTabs.tsx';
+import { LoadStatus } from './LoadStatus.tsx';
 import { ScenarioTab } from './ScenarioTab.tsx';
 import './guides.css';
 
@@ -46,8 +47,7 @@ function CompetitionTab({ subpath, query }: FeaturePageProps) {
     return <GuidesView data={data} eventId={subpath || null} openParam={query.get('open')} />;
   return (
     <>
-      <GuidesHeader />
-      <GuideTabs value="competition" />
+      <GuidesHeader tab="competition" />
       <LoadStatus error={error} retry={retry} />
     </>
   );
@@ -66,8 +66,10 @@ function GuidesView({
 }) {
   const today = todayKst.value;
   const events = useMemo(() => eventOptions(data.guides, data.competitions, today), [data, today]);
-  const current = events.find((e) => e.id === eventId) ?? null;
-  const event = current ?? events.find((e) => e.id === defaultEvent(events)) ?? null;
+  const event =
+    events.find((e) => e.id === eventId) ??
+    events.find((e) => e.id === defaultEvent(events)) ??
+    null;
   const guides = useMemo(
     () => data.guides.filter((g) => g.eventId === event?.id),
     [data, event?.id],
@@ -82,10 +84,6 @@ function GuidesView({
     if (openParam) setOpenId(openParam);
   }, [openParam]);
 
-  const title = (i: GuideItem) =>
-    i.runner
-      ? (data.catalog.card(i.runner.cardId)?.display.name ?? i.runner.name)
-      : m.common(m.paces[i.group.pace]);
   const shown = filterItems(items, { query, pace }, (i) =>
     searchTargets(i, runnerLabel(data.catalog, i), m.paces[i.group.pace]),
   );
@@ -97,8 +95,7 @@ function GuidesView({
   if (!event)
     return (
       <>
-        <GuidesHeader />
-        <GuideTabs value="competition" />
+        <GuidesHeader tab="competition" />
         <EmptyState icon="map" title={m.none} />
       </>
     );
@@ -106,6 +103,7 @@ function GuidesView({
   return (
     <>
       <GuidesHeader
+        tab="competition"
         extra={
           <>
             {events.length < 2 && <span class="uma-muted">{event.name}</span>}
@@ -113,7 +111,6 @@ function GuidesView({
           </>
         }
       />
-      <GuideTabs value="competition" />
       <div class="guides-stack">
         <div class="guides-row guides-toolbar">
           {events.length > 1 && (
@@ -152,13 +149,17 @@ function GuidesView({
               <RunnerGrid
                 items={runners}
                 catalog={data.catalog}
-                title={title}
                 openId={openId}
                 onToggle={toggle}
               />
             )}
             {commons.length > 0 && (
-              <CommonTable items={commons} title={title} openId={openId} onToggle={toggle} />
+              <CommonTable
+                items={commons}
+                catalog={data.catalog}
+                openId={openId}
+                onToggle={toggle}
+              />
             )}
           </>
         )}
@@ -168,7 +169,7 @@ function GuidesView({
         item={open}
         catalog={data.catalog}
         eventName={event.name}
-        title={title}
+        title={(i) => itemTitle(data.catalog, i)}
         onClose={() => setOpenId(null)}
       />
     </>
@@ -179,33 +180,34 @@ function GuidesView({
 const runnerLabel = (catalog: CatalogView, { runner }: GuideItem) =>
   runner && (catalog.card(runner.cardId)?.display.label ?? runner.name);
 
+/** 항목 제목: 주자 이름 또는 '선행 공통' */
+const itemTitle = (catalog: CatalogView, { runner, group }: GuideItem) =>
+  runner
+    ? (catalog.card(runner.cardId)?.display.name ?? runner.name)
+    : m.common(m.paces[group.pace]);
+
 interface ListProps {
   items: GuideItem[];
-  title: (item: GuideItem) => string;
+  catalog: CatalogView;
   openId: string | null;
   /** 누른 공략을 열거나, 이미 열려 있으면 닫는다 */
   onToggle: (id: string) => void;
 }
 
 /** 주자 공략 카드 */
-function RunnerGrid({
-  items,
-  catalog,
-  title,
-  openId,
-  onToggle,
-}: ListProps & { catalog: CatalogView }) {
+function RunnerGrid({ items, catalog, openId, onToggle }: ListProps) {
   return (
     <div class="uma-image-grid" role="list" aria-label={m.list} data-testid="guide-list">
       {items.map((i) => {
-        const card = catalog.card(i.runner!.cardId);
-        const owned = ownership.hasCard(i.runner!.cardId);
+        const { cardId } = i.runner!;
+        const card = catalog.card(cardId);
+        const owned = ownership.hasCard(cardId);
         return (
           <div role="listitem" key={i.id}>
             <ImageCard
-              src={assetUrl('cards', i.runner!.cardId, 112, ASSET_BASE)}
-              alt={runnerLabel(catalog, i) ?? title(i)}
-              title={title(i)}
+              src={assetUrl('cards', cardId, 112, ASSET_BASE)}
+              alt={runnerLabel(catalog, i) ?? itemTitle(catalog, i)}
+              title={itemTitle(catalog, i)}
               subtitle={card?.display.title ?? m.paces[i.group.pace]}
               size={112}
               selected={i.id === openId}
@@ -226,9 +228,9 @@ function RunnerGrid({
 }
 
 /** 이미지가 없는 주자 공통 공략은 카드 대신 레일선 행(docs/05 5.3, UI/UX #09) */
-function CommonTable({ items, title, openId, onToggle }: ListProps) {
+function CommonTable({ items, catalog, openId, onToggle }: ListProps) {
   const columns: Column<GuideItem>[] = [
-    { key: 'guide', header: m.col.guide, cell: title },
+    { key: 'guide', header: m.col.guide, cell: (i) => itemTitle(catalog, i) },
     {
       key: 'required',
       header: m.col.required,

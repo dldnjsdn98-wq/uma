@@ -107,7 +107,7 @@ export function deckRequest(
 ): IntentPayload<'deck.designFor'> | null {
   const cardId = item.runner?.cardId ?? fallbackCardId;
   if (!cardId) return null;
-  const main = owned ? mainPresetOf(item, preset) : null;
+  const main = mainPresetOf(item, preset);
   return {
     cardId,
     targetSkills: uniq([
