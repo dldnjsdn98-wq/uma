@@ -7,6 +7,7 @@ import type {
   TargetStatus,
 } from '@uma/domain/deck';
 import type { SupportType } from '@uma/schema/data';
+import { RENTAL_SLOT } from './store.ts';
 
 const n0 = (v: number) => Math.round(v).toLocaleString('ko-KR');
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -64,7 +65,7 @@ export const m = {
     unowned: '미보유',
     gains: (n: number) => `목표 스킬 ${n}`,
     none: '새 목표 스킬 없음',
-    label: (i: number) => (i === 5 ? '6번(대여)' : `${i + 1}번`),
+    label: (i: number) => (i === RENTAL_SLOT ? '6번(대여)' : `${i + 1}번`),
   },
   reason: {
     fixed: '직접 고정',
@@ -143,7 +144,7 @@ export const m = {
   main: {
     runner: '최종 주자',
     noRunner: '목표에서 최종 주자를 정하면 본체 스킬도 반영해요',
-    slot: (i: number) => (i === 5 ? '6번 대여' : `${i + 1}번`),
+    slot: (i: number) => (i === RENTAL_SLOT ? '6번 대여' : `${i + 1}번`),
     clear: '비우기',
     obtainable: (n: number) => `획득 가능 스킬 ${n}`,
     help: '본육성에서 얻는 스킬과 같은 계열은 인자작 추천 우선순위를 낮춰요(×0.15)',

@@ -33,6 +33,8 @@ export const deckStateSchema = z.object({
 });
 export type DeckState = z.infer<typeof deckStateSchema>;
 
+/** 대여 칸(6번). 나머지 칸은 보유 카드만 */
+export const RENTAL_SLOT = 5;
 export const EMPTY_SLOTS: readonly (string | null)[] = [null, null, null, null, null, null];
 
 export const DEFAULT_DECK_STATE: DeckState = {
