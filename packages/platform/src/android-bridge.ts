@@ -6,6 +6,7 @@
  * 화면은 읽기만 한다: 접근성 서비스·입력 주입·메모리 접근 없음. 프레임은 저장·전송하지 않는다.
  */
 import type { AndroidEncodedFrame, AndroidEndReason } from '@uma/capture/android';
+import type { OverlayOutline } from './outlines.ts';
 
 export interface AndroidCaptureStartOptions {
   /**
@@ -35,6 +36,8 @@ export interface AndroidCaptureBridge {
    */
   start(opts?: AndroidCaptureStartOptions): Promise<{ started: boolean }>;
   nextFrame(req: { afterSeq: number; timeoutMs: number }): Promise<AndroidEncodedFrame | null>;
+  /** 비슷한 프레임 거르기를 ms 동안 멈춘다(최대 3초, 초당 장수 제한은 그대로). 이전 앱에는 없다 */
+  passSimilar?(ms: number): Promise<void>;
   stop(): Promise<void>;
   isRunning(): Promise<boolean>;
   /**
@@ -90,6 +93,8 @@ export interface AndroidOverlayBridge {
   onState(cb: (s: AndroidOverlayState) => void): () => void;
   /** 패널 투명도(0.3~1) */
   setOpacity(opacity: number): Promise<void>;
+  /** 게임 화면 위 테두리(TRN-12). 전체를 바꾸고 빈 목록이면 지운다. 그리지 못하면 false. 이전 앱에는 없다 */
+  setOutlines?(outlines: readonly OverlayOutline[]): Promise<boolean>;
   /** 앱 → 패널 메시지(JSON 직렬화 가능한 값) */
   post(message: unknown): Promise<void>;
   /** 패널 → 앱 메시지 */

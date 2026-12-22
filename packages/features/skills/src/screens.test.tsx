@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 /** 화면 동작 고정: 불러오기 실패와 재시도, 목록·상세, 직접 입력, 인자 도감 */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { buildSkillIndex } from '@uma/domain/skills';
 import { initRuntime, persisted, startFeatures } from '@uma/runtime';
 import type { Competition, FactorDetail, SkillDetail, SkillIndexItem } from '@uma/schema/data';
 import { createMemoryBackend, createStorage } from '@uma/storage';
+import { toast } from '@uma/ui';
 import * as data from './data.ts';
 import skills from './index.ts';
 import SkillsPage from './SkillsPage.tsx';
@@ -191,11 +192,78 @@ describe('스킬 목록', () => {
   });
 });
 
+describe('스킬 목록: 찾은 문제(D13)', () => {
+  it('북마크이면서 필수인 스킬은 칩에서 한 번만 센다', async () => {
+    await prefs.update((p) => ({ ...p, base: { bookmarks: ['1', '2'], required: ['1'] } }));
+    render(<SkillsPage {...props} />);
+    const chip = await screen.findByRole('button', { name: /^북마크, 필수/ });
+    expect(chip.textContent).toBe('북마크, 필수2');
+    fireEvent.click(chip);
+    await waitFor(() => expect(screen.getByTestId('skill-count').textContent).toBe('2개'));
+    // 필터는 화면을 다시 열어도 남으므로 되돌린다
+    fireEvent.click(chip);
+  });
+
+  it('각질을 저장하지 못하면 저장 실패로 알린다', async () => {
+    const error = vi.spyOn(toast, 'error').mockImplementation(() => undefined as never);
+    render(<SkillsPage {...props} />);
+    const pace = await screen.findByRole('radio', { name: '추입' });
+    vi.spyOn(prefs, 'update').mockRejectedValueOnce(new Error('quota'));
+    fireEvent.click(pace);
+    await waitFor(() => expect(error).toHaveBeenCalledWith('저장하지 못했어요. 다시 시도하세요'));
+  });
+
+  it('다른 스킬을 열 때 이전 스킬의 내용을 그리지 않는다', async () => {
+    render(<SkillsPage {...props} />);
+    fireEvent.click(await screen.findByText('우회전 스킬'));
+    await screen.findByText('설명 1');
+    const seen: string[] = [];
+    const observer = new MutationObserver(() => {
+      const dialog = document.querySelector('[role=dialog]');
+      if (dialog?.textContent?.includes('#2')) seen.push(dialog.textContent);
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    // act로 감싸면 효과까지 한 번에 돌아 중간 그림을 볼 수 없으니 바로 누른다
+    within(screen.getByRole('dialog')).getByRole('button', { name: '좌회전 스킬' }).click();
+    await screen.findByText('설명 2');
+    observer.disconnect();
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.filter((t) => t.includes('설명 1'))).toEqual([]);
+  });
+});
+
 describe('직접 입력 대회', () => {
-  it('값은 범위로 자르고, 금지 목록은 칸을 벗어날 때 저장한다', async () => {
+  it('거리를 한 글자씩 쳐도 친 값이 저장된다(D12)', async () => {
     await prefs.update((p) => ({ ...p, useCustom: true }));
     render(<SkillsPage {...props} />);
-    fireEvent.input(await screen.findByLabelText('거리(m)'), { target: { value: '9000' } });
+    const distance = (await screen.findByLabelText('거리(m)')) as HTMLInputElement;
+    // 모두 선택하고 1800을 친다: 칸에 있는 글자 뒤에 한 글자씩 붙는다
+    distance.value = '';
+    for (const key of '1800') {
+      fireEvent.input(distance, { target: { value: distance.value + key } });
+      await act(async () => {});
+    }
+    fireEvent.focusOut(distance);
+    await waitFor(() => expect(prefs.value.value.custom.distance).toBe(1800));
+    expect(distance.value).toBe('1800');
+  });
+
+  it('경기장 ID를 비우면 미확인(0)이 된다', async () => {
+    const custom = { ...prefsStore.defaults().custom, trackId: 10009 };
+    await prefs.update((p) => ({ ...p, useCustom: true, custom }));
+    render(<SkillsPage {...props} />);
+    const track = await screen.findByLabelText('경기장 ID');
+    fireEvent.input(track, { target: { value: '' } });
+    fireEvent.focusOut(track);
+    await waitFor(() => expect(prefs.value.value.custom.trackId).toBe(0));
+  });
+
+  it('값은 칸을 벗어날 때 범위로 자르고, 금지 목록도 그때 저장한다', async () => {
+    await prefs.update((p) => ({ ...p, useCustom: true }));
+    render(<SkillsPage {...props} />);
+    const distance = await screen.findByLabelText('거리(m)');
+    fireEvent.input(distance, { target: { value: '9000' } });
+    fireEvent.focusOut(distance);
     await waitFor(() => expect(prefs.value.value.custom.distance).toBe(4000));
     fireEvent.change(screen.getByLabelText('회전'), { target: { value: '2' } });
     await waitFor(() => expect(prefs.value.value.custom.turn).toBe(2));
@@ -229,10 +297,10 @@ describe('인자 도감', () => {
     expect(drawer.textContent).toContain('우회전 스킬 힌트 Lv 1, 3');
   });
 
-  it('실패하면 안내만 보인다', async () => {
-    load.loadFactors.mockRejectedValue(new Error('offline'));
+  it('실패하면 다시 시도로 다시 읽는다', async () => {
+    load.loadFactors.mockRejectedValueOnce(new Error('offline'));
     render(<SkillsPage {...factors} />);
-    expect(await screen.findByText('스킬 자료를 불러오지 못했어요. 다시 시도하세요')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: '다시 시도' }));
+    expect(await screen.findByText('우회전 인자')).toBeTruthy();
   });
 });

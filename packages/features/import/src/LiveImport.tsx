@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { diagText } from '@uma/capture';
 import type { AndroidGameArea } from '@uma/capture/android';
 import { intents } from '@uma/runtime';
-import { Badge, Button, EmptyState, HelpIcon, Panel } from '@uma/ui';
+import { Badge, Button, EmptyState, HelpIcon, Panel, toast } from '@uma/ui';
 import { LiveReviewPanel } from './LiveReviewPanel.tsx';
 import { LiveToolbar } from './LiveToolbar.tsx';
 import {
@@ -19,6 +19,7 @@ import {
   removePending,
   screenKind,
   sendPending,
+  sendingPending,
   session,
   settings,
 } from './live-state.ts';
@@ -84,30 +85,48 @@ function Status() {
   );
 }
 
+/** 실패하면 돌려준 문구를 알린다 */
+const notifyFailure = async (work: Promise<string | null>) => {
+  const text = await work;
+  if (text) toast.error(text);
+};
+
 function PendingFactors() {
   const list = settings.value.value.pendingFactors;
   const canSend = useMemo(() => intents.has('factors.addIndividual'), [list]);
   if (!list.length) return null;
   return (
-    <Panel class="import-live__pending">
+    <Panel class="import-live__pending" padded={false}>
       <div class="import-results__bar">
         <strong>{m.live.pending}</strong>
         <HelpIcon>{m.live.pendingHelp}</HelpIcon>
       </div>
-      {list.map((p) => (
-        <div class="import-results__bar" key={p.id}>
-          <span>
-            {m.live.pendingSet(p.factors.length, p.createdAt.slice(0, 16).replace('T', ' '))}
-          </span>
-          <span class="import-spacer" />
-          <Button size="sm" disabled={!canSend} onClick={() => void sendPending(p.id)}>
-            {m.live.send}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => void removePending(p.id)}>
-            {m.live.remove}
-          </Button>
-        </div>
-      ))}
+      {list.map((p) => {
+        const sending = sendingPending.value.has(p.id);
+        return (
+          <div class="import-results__bar import-live__pending-row" key={p.id}>
+            <span>
+              {m.live.pendingSet(p.factors.length, p.createdAt.slice(0, 16).replace('T', ' '))}
+            </span>
+            <Button
+              size="sm"
+              loading={sending}
+              disabled={!canSend}
+              onClick={() => void notifyFailure(sendPending(p.id))}
+            >
+              {m.live.send}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={sending}
+              onClick={() => void notifyFailure(removePending(p.id))}
+            >
+              {m.live.remove}
+            </Button>
+          </div>
+        );
+      })}
     </Panel>
   );
 }

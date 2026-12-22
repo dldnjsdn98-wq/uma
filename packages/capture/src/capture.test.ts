@@ -619,6 +619,74 @@ describe('서포트 상세', () => {
     expect(matches).toBe(3);
     expect(latest(ev).map((c) => c.alternatives[0]!.id)).toEqual(['30001']);
   });
+
+  /** 그림 대조는 늘 실패하고 글자 영역은 늘 같은 그림인 상세 화면. texts는 OCR이 차례로 돌려주는 글자(끝나면 마지막) */
+  async function readNames(texts: string[], artOf: (frame: number) => number, n = 6) {
+    let reads = 0;
+    const recognize = vi.fn(async () => {
+      const text = texts[Math.min(reads++, texts.length - 1)]!;
+      return { text, lines: text ? [{ text, confidence: 90 }] : [] };
+    });
+    const layout: ScreenLayout = {
+      kind: 'support-detail',
+      probes: [],
+      art: [0.1, 0.1, 0.8, 0.5],
+      regions: { nameBlock: [0.1, 0.7, 0.8, 0.1] },
+    };
+    const area = { x: 0, y: 0, width: 500, height: 1000 };
+    const port = {
+      ingest: async () => {
+        throw new Error('쓰지 않음');
+      },
+      match: async () => [],
+      limitBreaks: async () => [],
+      factorCards: async () => [],
+      factorNames: async () => [],
+      crop: async (id: number, r: { y: number }) => ({
+        width: 8,
+        height: 8,
+        data: new Uint8ClampedArray(8 * 8 * 4).fill(r.y < 600 ? artOf(id) : 120),
+      }),
+      release() {},
+      reset() {},
+    } as FrameAnalyzerPort;
+    const r = ownershipRecognizer('supports');
+    const ctx: RecognizerContext = {
+      analyzer: port,
+      ocr: { recognize, dispose: async () => undefined } as unknown as OcrEngine,
+      signal: new AbortController().signal,
+      options: { supportNames: [{ id: '30001', name: '스페셜 위크', title: '[꿈은 이루어진다]' }] },
+    };
+    const events: RecognitionEvent[] = [];
+    for (let id = 0; id < n; id++) {
+      const info: FrameInfo = {
+        id,
+        width: 500,
+        height: 1000,
+        area,
+        profileId: 'p',
+        kind: 'support-detail',
+        layout,
+        list: null,
+        scroll: null,
+      };
+      events.push(...(await r.recognize({ index: id, at: id, info, kindChanged: !id }, ctx)));
+    }
+    return {
+      reads: recognize.mock.calls.length,
+      ids: latest(events).map((c) => c.alternatives[0]!.id),
+    };
+  }
+
+  it('이름을 못 읽었으면 글자 영역이 거의 같은 다음 프레임에서 다시 읽는다', async () => {
+    const r = await readNames(['', '꿈은 이루어진다'], () => 120);
+    expect(r).toEqual({ reads: 2, ids: ['30001'] });
+  });
+
+  it('끝까지 못 읽으면 그림 칸이 계속 바뀌어도 같은 글자 영역은 3번까지만 읽는다', async () => {
+    const r = await readNames([''], (id) => (id % 2 ? 40 : 200), 8);
+    expect(r).toEqual({ reads: 3, ids: [] });
+  });
 });
 
 describe('pipeline', () => {

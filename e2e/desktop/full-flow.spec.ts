@@ -1,27 +1,13 @@
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
+import { expect, test, type ElectronApplication } from '@playwright/test';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { backupRoundTrip, runFullFlow, type FlowEnv } from '../flow.ts';
-
-const appDir = fileURLToPath(new URL('../../apps/desktop/', import.meta.url));
-const electronPath = createRequire(appDir)('electron') as unknown as string;
+import { launchApp, tempDir } from './app.ts';
 
 let app: ElectronApplication;
 
 test.beforeAll(async () => {
-  app = await electron.launch({
-    executablePath: electronPath,
-    args: [appDir, ...(process.env.CI ? ['--no-sandbox'] : [])],
-    // 개발자의 개발 프로필을 건드리지 않게 빈 임시 프로필로 돈다
-    env: {
-      ...process.env,
-      ELECTRON_RENDERER_URL: '',
-      UMA_DEV_BASE_DIR: mkdtempSync(join(tmpdir(), 'uma-e2e-profile-')),
-    },
-  });
+  app = await launchApp();
 });
 
 test.afterAll(async () => {
@@ -40,7 +26,7 @@ test('전체 흐름(데스크톱): 보유 등록 → 목표 → 덱 → 가계�
     },
     chooseFile: async (open, file) => {
       // 네이티브 열기 대화상자 대신 임시 파일을 돌려준다
-      const path = join(mkdtempSync(join(tmpdir(), 'uma-e2e-flow-')), file.name);
+      const path = join(tempDir('uma-e2e-flow-'), file.name);
       writeFileSync(path, file.buffer);
       await app.evaluate(({ dialog }, p) => {
         dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [p] })) as never;
@@ -49,7 +35,7 @@ test('전체 흐름(데스크톱): 보유 등록 → 목표 → 덱 → 가계�
     },
     saveFile: async (save) => {
       // 네이티브 저장 대화상자 대신 임시 경로를 돌려준다
-      const path = join(mkdtempSync(join(tmpdir(), 'uma-e2e-flow-')), 'backup.zip');
+      const path = join(tempDir('uma-e2e-flow-'), 'backup.zip');
       await app.evaluate(({ dialog }, p) => {
         dialog.showSaveDialog = (async () => ({ canceled: false, filePath: p })) as never;
       }, path);

@@ -7,6 +7,7 @@
 | FeatureModule(메뉴·store·백업·intent `stamina.open`·명령) | `src/index.ts`                                                                                                    |
 | 입력 저장(`stamina.input` v1)                             | `src/store.ts`                                                                                                    |
 | 폼 ↔ 계산 입력, 목표 값 채우기                            | `src/model.ts`, 테스트 `src/model.test.ts`                                                                        |
+| 목표 값 채우기(자동·버튼·intent)                          | `src/useGoalFill.ts`                                                                                              |
 | 화면                                                      | `src/StaminaPage.tsx`(불러오기·저장), `src/InputPanels.tsx`(입력), `src/ResultPanel.tsx`(결과), `src/stamina.css` |
 
 - 계산은 `@uma/domain/goal`의 `simulateStamina`(순수 함수, 단위 테스트와 계산기 대조는 `packages/domain/src/goal/stamina.test.ts`).

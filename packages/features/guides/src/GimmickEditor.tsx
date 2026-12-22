@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   gimmickKey,
   MAX_EDIT_CHOICES,
@@ -126,6 +126,9 @@ export function GimmickEditor({
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState<GimmickDraft | null>(null);
+  /** 저장소 작업 중. ref는 버튼이 다시 그려지기 전의 두 번째 누름까지 막는다 */
+  const [busy, setBusy] = useState(false);
+  const running = useRef(false);
   useEffect(() => setDraft(target ? draftOf(target) : null), [target]);
   if (!target || !draft) return <Drawer open={false} onClose={onClose} title="" />;
 
@@ -136,12 +139,18 @@ export function GimmickEditor({
   const named = draft.name.trim().length > 0;
   /** 저장소 작업 하나: 되면 알리고 닫고, 안 되면 알리고 열어 둔다 */
   const run = async (action: () => Promise<unknown>, done: string) => {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
     try {
       await action();
       toast.success(done);
       onClose();
     } catch {
       toast.error(m.edit.saveFailed);
+    } finally {
+      running.current = false;
+      setBusy(false);
     }
   };
   const save = () =>
@@ -163,11 +172,17 @@ export function GimmickEditor({
       }
       footer={
         <div class="guides-row">
-          <Button variant="primary" icon="check" disabled={isUser && !named} onClick={save}>
+          <Button
+            variant="primary"
+            icon="check"
+            disabled={busy || (isUser && !named)}
+            onClick={save}
+          >
             {m.edit.save}
           </Button>
           {target.kind === 'default' && target.edit && (
             <Button
+              disabled={busy}
               onClick={() =>
                 void run(() => resetEdit(gimmickKey(target.gimmick)), m.edit.resetDone)
               }
@@ -179,6 +194,7 @@ export function GimmickEditor({
             <Button
               variant="danger"
               icon="trash"
+              disabled={busy}
               onClick={() => void run(() => deleteUserGimmick(stored.id), m.edit.deleted)}
             >
               {m.edit.remove}

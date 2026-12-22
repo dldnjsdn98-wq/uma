@@ -15,10 +15,8 @@ interface StoredFrame {
 export interface FrameStore {
   /** 프레임을 넣고 그 흐름의 오래된 프레임을 버린다 */
   add(id: number, frame: StoredFrame): void;
-  /** 버린 프레임이면 오류 */
-  pixels(id: number): RgbaImage;
-  /** 버린 프레임이면 1 */
-  scale(id: number, of: 'upscale' | 'cardUpscale'): number;
+  /** 버린 프레임이면 오류. 기다리는 동안 버려질 수 있으니 await 전에 한 번 꺼내 쓴다 */
+  get(id: number): StoredFrame;
   release(id: number): void;
   /** stream을 주면 그 흐름만 비운다 */
   clear(stream?: string): void;
@@ -34,12 +32,11 @@ export function createFrameStore(keep: number): FrameStore {
       for (const k of mine.slice(0, Math.max(0, mine.length - keep)))
         if (k !== id) frames.delete(k);
     },
-    pixels(id) {
+    get(id) {
       const f = frames.get(id);
       if (!f) throw new Error(`frame ${id} released`);
-      return f.pixels;
+      return f;
     },
-    scale: (id, of) => frames.get(id)?.[of] ?? 1,
     release(id) {
       frames.delete(id);
     },

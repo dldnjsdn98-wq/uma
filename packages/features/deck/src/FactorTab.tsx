@@ -9,23 +9,22 @@ import {
   Collapsible,
   HelpIcon,
   Picker,
-  Segmented,
   Stat,
   StatRow,
-  Switch,
   type PickerOption,
 } from '@uma/ui';
 import { save } from './actions.ts';
 import { AdvancedOptions } from './AdvancedOptions.tsx';
+import { DeckCards } from './DeckCards.tsx';
 import { DeckTree } from './DeckTree.tsx';
 import { m } from './messages.ts';
 import type { Design, DesignContext } from './model.ts';
 import { traineeId } from './model.ts';
-import { ExtraCards, MissingSkills, RequiredSkills } from './SkillLines.tsx';
+import { ExtraCards, MissingSkills, missingTargets, RequiredSkills } from './SkillLines.tsx';
 import { SlotDrawer } from './SlotDrawer.tsx';
 
-/** 설계 조건: 인자작 대상, 가계도 계획, 성능 기준, 수완가 */
-function Conditions({
+/** 인자작 대상과 가계도 계획 */
+function Trainee({
   ctx,
   traineeBox,
 }: {
@@ -73,26 +72,6 @@ function Conditions({
           </Button>
         </span>
       )}
-      <span class="deck-row">
-        <Segmented
-          label={m.basis.label}
-          items={[
-            { value: 'mine', label: m.basis.mine },
-            { value: 'max', label: m.basis.max },
-          ]}
-          value={state.basis}
-          onChange={(basis) => void save({ basis })}
-        />
-        <HelpIcon>{m.basis.help}</HelpIcon>
-      </span>
-      <span class="deck-row">
-        <Switch
-          checked={state.shrewd}
-          onChange={(shrewd) => void save({ shrewd })}
-          label={m.shrewd.label}
-        />
-        <HelpIcon>{m.shrewd.help}</HelpIcon>
-      </span>
     </div>
   );
 }
@@ -133,26 +112,32 @@ function Summary({ design }: { design: Design }) {
   );
 }
 
-/** 인자작 덱: 조건을 정하면 추천 덱과 못 얻는 스킬을 보여 준다. 카드를 누르면 상세가 열린다 */
+/** 인자작 덱: 조건을 정하면 추천 덱 6장을 먼저 보여 준다. 스킬은 카드를 누르거나 펼쳐서 본다 */
 export function FactorTab({ ctx, design }: { ctx: DesignContext; design: Design }) {
   const { data, state } = ctx;
+  const missing = missingTargets(design);
   const [selected, setSelected] = useState<string | null>(null);
   const traineeBox = useRef<HTMLDivElement>(null);
   const focusTrainee = () => traineeBox.current?.querySelector('input')?.focus();
 
   return (
     <div class="deck-stack">
-      <Conditions ctx={ctx} traineeBox={traineeBox} />
+      <Trainee ctx={ctx} traineeBox={traineeBox} />
       <Summary design={design} />
-      <DeckTree
-        ctx={ctx}
-        design={design}
-        selected={selected}
-        onPick={setSelected}
-        onPickTrainee={focusTrainee}
-      />
+      <DeckCards ctx={ctx} design={design} selected={selected} onPick={setSelected} />
       <RequiredSkills data={data} design={design} onPick={setSelected} />
-      <MissingSkills data={data} design={design} onPick={setSelected} />
+      <Collapsible title={m.tree.title}>
+        <DeckTree
+          ctx={ctx}
+          design={design}
+          selected={selected}
+          onPick={setSelected}
+          onPickTrainee={focusTrainee}
+        />
+      </Collapsible>
+      <Collapsible title={m.missing.count(missing.length)}>
+        <MissingSkills data={data} targets={missing} onPick={setSelected} />
+      </Collapsible>
       <Collapsible title={m.extra.title}>
         <ExtraCards data={data} design={design} onPick={setSelected} />
       </Collapsible>
