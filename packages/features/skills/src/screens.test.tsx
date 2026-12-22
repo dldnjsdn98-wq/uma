@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** 화면 동작 고정: 불러오기 실패와 재시도, 목록·상세, 직접 입력, 인자 도감 */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { buildSkillIndex } from '@uma/domain/skills';
 import { initRuntime, persisted, startFeatures } from '@uma/runtime';
 import type { Competition, FactorDetail, SkillDetail, SkillIndexItem } from '@uma/schema/data';
@@ -192,10 +192,37 @@ describe('스킬 목록', () => {
 });
 
 describe('직접 입력 대회', () => {
-  it('값은 범위로 자르고, 금지 목록은 칸을 벗어날 때 저장한다', async () => {
+  it('거리를 한 글자씩 쳐도 친 값이 저장된다(D12)', async () => {
     await prefs.update((p) => ({ ...p, useCustom: true }));
     render(<SkillsPage {...props} />);
-    fireEvent.input(await screen.findByLabelText('거리(m)'), { target: { value: '9000' } });
+    const distance = (await screen.findByLabelText('거리(m)')) as HTMLInputElement;
+    // 모두 선택하고 1800을 친다: 칸에 있는 글자 뒤에 한 글자씩 붙는다
+    distance.value = '';
+    for (const key of '1800') {
+      fireEvent.input(distance, { target: { value: distance.value + key } });
+      await act(async () => {});
+    }
+    fireEvent.focusOut(distance);
+    await waitFor(() => expect(prefs.value.value.custom.distance).toBe(1800));
+    expect(distance.value).toBe('1800');
+  });
+
+  it('경기장 ID를 비우면 미확인(0)이 된다', async () => {
+    const custom = { ...prefsStore.defaults().custom, trackId: 10009 };
+    await prefs.update((p) => ({ ...p, useCustom: true, custom }));
+    render(<SkillsPage {...props} />);
+    const track = await screen.findByLabelText('경기장 ID');
+    fireEvent.input(track, { target: { value: '' } });
+    fireEvent.focusOut(track);
+    await waitFor(() => expect(prefs.value.value.custom.trackId).toBe(0));
+  });
+
+  it('값은 칸을 벗어날 때 범위로 자르고, 금지 목록도 그때 저장한다', async () => {
+    await prefs.update((p) => ({ ...p, useCustom: true }));
+    render(<SkillsPage {...props} />);
+    const distance = await screen.findByLabelText('거리(m)');
+    fireEvent.input(distance, { target: { value: '9000' } });
+    fireEvent.focusOut(distance);
     await waitFor(() => expect(prefs.value.value.custom.distance).toBe(4000));
     fireEvent.change(screen.getByLabelText('회전'), { target: { value: '2' } });
     await waitFor(() => expect(prefs.value.value.custom.turn).toBe(2));
