@@ -54,6 +54,10 @@ export function describeChoice(s: ChoiceSummary): string[] {
   return out;
 }
 
+/** 이벤트 이름 + 연속 이벤트 단계. 이름에 이미 번호(①②③)가 있으면 단계를 붙이지 않는다(D52) */
+export const eventName = (e: { nameKo: string; step: number | null }): string =>
+  e.step && !/[①-⑳]/.test(e.nameKo) ? `${e.nameKo} (${e.step})` : e.nameKo;
+
 /** 목표 프로필의 스킬 등급(없으면 null) */
 export function gradeOf(profile: GoalProfile | null, skillId: string | null): SkillGrade | null {
   if (!profile || !skillId) return null;
@@ -138,7 +142,7 @@ export const statTotal = (stats: readonly (number | null)[]): number | null =>
     : null;
 
 /**
- * 진단 한 줄(개발 중 기능을 켰을 때만): 인식 기록을 대조한 결과를 숫자·id로만. OCR 원문·그림은 남기지 않는다.
+ * 진단 한 줄(설정 '인식 진단'을 켰을 때만): 인식 기록을 대조한 결과를 숫자·id로만. OCR 원문·그림은 남기지 않는다.
  * 예: "UmaCapture match event id=s30001-af8941e6 conf=0.92 cands=1"
  */
 export function matchDiag(

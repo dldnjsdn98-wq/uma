@@ -22,6 +22,7 @@ import {
   gimmickCards,
   gimmickScreenOf,
   describeChoice,
+  eventName,
   matchDiag,
   sameDeck,
   statTotal,
@@ -132,6 +133,12 @@ describe('표시 계산', () => {
       '체력 -20~-5',
       '스킬 Pt +20',
     ]);
+  });
+
+  it('이벤트 이름에 단계를 붙이되, 이름에 번호가 있으면 두 번 적지 않는다(D52)', () => {
+    expect(eventName({ nameKo: '함께 달리는 아침', step: 2 })).toBe('함께 달리는 아침 (2)');
+    expect(eventName({ nameKo: '취재① : 취재, 그리고', step: 1 })).toBe('취재① : 취재, 그리고');
+    expect(eventName({ nameKo: '단계 없음', step: null })).toBe('단계 없음');
   });
 
   it('턴 이름', () => {

@@ -67,12 +67,13 @@ test('육성 도우미: 녹화 영상을 열어 화면을 인식한다', async (
   await expect(win.getByRole('heading', { level: 1, name: '육성 도우미' })).toBeVisible();
   // 빈 화면에서 바로 연다. 육성은 영상을 열면 저절로 시작된다(B4).
   await win.getByRole('button', { name: '녹화 영상' }).click();
-  await expect(win.getByText('인식 중')).toBeVisible();
+  // 첫 프레임을 다 읽을 때까지는 준비 중(OCR 불러오기 때문에 10초쯤 걸린다, D36)
+  await expect(win.getByText('인식 준비 중')).toBeVisible();
   // 읽기 전에는 진행 탭이 비어 있고, 읽으면 머리에 지금 턴이 나온다
   await win.getByRole('tab', { name: '진행' }).click();
   const noHud = win.getByText('아직 HUD를 읽지 못했어요');
   await expect(noHud).toBeVisible();
-  // 첫 프레임은 인식 준비(OCR 불러오기) 때문에 10초쯤 걸린다
+  await expect(win.getByText('인식 중')).toBeVisible({ timeout: 60_000 });
   await expect(win.locator('.training-head').first()).toContainText(
     /(주니어|클래식|시니어) \d+월/,
     { timeout: 60_000 },
