@@ -44,12 +44,8 @@ export function ResultDetail({
         <div class="pln-row">
           <strong>{m.result.skills}</strong>
           {coverage.map((c) => (
-            <Chip
-              key={c.id}
-              factor={c.slots.length ? 'green' : 'white'}
-              title={c.slots.map((x) => `#${x}`).join(', ')}
-            >
-              {c.name} {Math.round(c.chance * 100)}%
+            <Chip key={c.id} factor={c.slots.length ? 'green' : 'white'}>
+              {m.result.coverage(c.name, c.chance, c.slots)}
             </Chip>
           ))}
         </div>
