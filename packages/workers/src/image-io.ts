@@ -1,5 +1,5 @@
 /**
- * 브라우저 이미지 읽기·자르기(메인 스레드, 캔버스). 가져오기·영수증·인자 화면이 함께 쓴다.
+ * 브라우저 이미지 읽기·자르기(캔버스). 가져오기·영수증·인자 화면과 비전 Worker가 함께 쓴다.
  * 이미지는 기기 안에서만 다루고 저장·전송하지 않는다. DOM이 없는 픽셀 계산은 @uma/vision에 있다.
  */
 import type { Rect, RgbaImage } from '@uma/vision';
@@ -37,9 +37,7 @@ export function readRegion(
 
 /** 한 점의 색 [r, g, b] */
 export function readPixel(src: ImageBitmap, x: number, y: number): [number, number, number] {
-  const { ctx } = createCanvas2d(1, 1);
-  ctx.drawImage(src, x, y, 1, 1, 0, 0, 1, 1);
-  const d = ctx.getImageData(0, 0, 1, 1).data;
+  const d = readRegion(src, { x, y, width: 1, height: 1 }, 1, 1).image.data;
   return [d[0]!, d[1]!, d[2]!];
 }
 

@@ -23,7 +23,7 @@ const analyzer = frameAnalyzerClient(absoluteAssetBase(ASSET_BASE));
 import { ocrEngine } from '@uma/workers/ocr';
 const { lines } = await ocrEngine(absoluteAssetBase(ASSET_BASE)).recognize(rgba, { psm: 11, signal });
 
-// 4) 이미지 읽기·자르기(메인 스레드 캔버스, 화면 공용)
+// 4) 이미지 읽기·자르기(캔버스, 화면 공용)
 import { imagesFromClipboard, readPixel, readRegion } from '@uma/workers/image-io';
 const { image, canvas } = readRegion(bitmap, { x, y, width, height }, outWidth, outHeight);
 ```
