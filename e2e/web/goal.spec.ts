@@ -20,6 +20,8 @@ test.describe('목표', () => {
     // 왜 이 등급인가
     await page.getByRole('table', { name: '핵심 스킬' }).locator('tbody tr').first().click();
     await expect(page.getByTestId('why-drawer')).toContainText(/마신/);
+    // 조건 이름은 한국어로(is_overtake 같은 원문 키가 보이지 않는다)
+    await expect(page.getByTestId('why-drawer')).not.toContainText(/[a-z]+_[a-z]+/);
     await page.keyboard.press('Escape');
 
     // 2) 좌회전 코스 목표(레이스: 도쿄 잔디 2400)
