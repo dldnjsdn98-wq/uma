@@ -35,7 +35,7 @@ import {
   staminaCutGapPct,
   statProfile,
 } from './course.ts';
-import { gradeSkill, reasonsFor } from './grade.ts';
+import { gradeSkill, reasonsFor, type ObtainLimit } from './grade.ts';
 import { resolveTarget } from './target.ts';
 import {
   analyzeEffects,
@@ -67,7 +67,7 @@ export type GoalSkill = JudgeableSkill &
   };
 
 /** 얻을 수 없는 이유: 본체 고유·진화 / 시나리오 전용(비용 없음·인자 불가) / 없음 */
-export function unobtainableReason(s: GoalSkill): 'unique' | 'scenario' | null {
+export function unobtainableReason(s: GoalSkill): ObtainLimit {
   if (isOriginalUniqueOrEvolution(s)) return 'unique';
   if (!s.inherited && s.cost === null && s.factorEligible === false) return 'scenario';
   return null;
@@ -201,7 +201,7 @@ const defaultValuator = (goal: Goal, margins: MarginsFile | null): SkillValuator
 type Draft = Omit<SkillValuation, 'grade' | 'rank' | 'reasons'> & {
   /** 대회 추천 스킬 */
   recommended: boolean;
-  limit: 'unique' | 'scenario' | null;
+  limit: ObtainLimit;
   /** 목표 주자의 고유·진화 */
   runner: boolean;
 };
@@ -245,13 +245,13 @@ function draftSkill(skill: GoalSkill, c: DraftContext): Draft {
   const weight = c.weights[skill.id] ?? 1;
   const value = v?.value ?? 0;
   const runner = c.runnerSkillIds.has(skill.id);
-  const limit = unobtainableReason(skill);
+  const limit = runner ? null : unobtainableReason(skill);
   return {
     skillId: skill.id,
     judgement: { ...judgement },
     suitable,
-    obtainable: limit == null || runner,
-    limit: runner ? null : limit,
+    obtainable: limit == null,
+    limit,
     runner,
     category: skillCategory(effects, skill.harm),
     lateAccel: isLateAccel(effects, zones, course),
@@ -356,16 +356,18 @@ export function buildGoalProfile(
   const skills: SkillValuation[] = ranked.map(({ recommended, limit, runner, ...d }) => {
     const isRequired = required.has(d.skillId);
     const isExcluded = excluded.has(d.skillId);
-    let g = gradeSkill(d, isRequired, isExcluded, hasGuide);
-    // 대회 추천 스킬은 적합하고 얻을 수 있으면 최소 '핵심'(공략이 있으면 공략 우선순위가 대신 정한다)
-    if (!hasGuide && recommended && (g === 'nice' || g === 'none') && d.rank != null) g = 'core';
     return {
       ...d,
-      grade: g,
+      grade: gradeSkill(d, {
+        required: isRequired,
+        excluded: isExcluded,
+        hasGuide,
+        recommended,
+      }),
       reasons: reasonsFor(d, {
         isRequired,
         isExcluded,
-        isGuide: recommended,
+        recommended,
         limit,
         runner,
         total,

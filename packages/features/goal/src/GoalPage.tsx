@@ -14,7 +14,7 @@ import {
   Skeleton,
   toast,
 } from '@uma/ui';
-import { activeGoal, deleteGoal, goalState, setActive } from './actions.ts';
+import { activeGoal, deleteGoal, goalState, saveFailed, setActive } from './actions.ts';
 import { retryProfile } from './engine.ts';
 import { loadBase } from './data.ts';
 import { GoalEditor } from './GoalEditor.tsx';
@@ -23,8 +23,6 @@ import { activeGoalProfile, goalProfileStatus } from './selectors.ts';
 import { ProfileView } from './ProfileView.tsx';
 import './goal.css';
 
-const fail = () => toast.error(m.saveFailed);
-
 function GoalList({ goals, activeId }: { goals: readonly Goal[]; activeId: string | null }) {
   return (
     <ChipGroup label={m.list}>
@@ -32,7 +30,7 @@ function GoalList({ goals, activeId }: { goals: readonly Goal[]; activeId: strin
         <Chip
           key={g.id}
           selected={g.id === activeId}
-          onClick={() => g.id !== activeId && void setActive(g.id).catch(fail)}
+          onClick={() => g.id !== activeId && void setActive(g.id).catch(saveFailed)}
         >
           {g.name}
         </Chip>
@@ -188,7 +186,7 @@ export default function GoalPage({ query }: FeaturePageProps) {
                 if (goal)
                   void deleteGoal(goal.id)
                     .then(() => toast.success(m.removed))
-                    .catch(fail);
+                    .catch(saveFailed);
               }}
             >
               {m.remove}

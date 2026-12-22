@@ -236,6 +236,7 @@ export const STAMINA_SIM = {
   effectAt: 0.4,
   samples: 256,
 } as const;
+const S = STAMINA_SIM;
 
 // ─── 보조 ──────────────────────────────────────────────
 
@@ -397,10 +398,10 @@ function raceModel(input: StaminaInput) {
   const positionKeep = input.positionKeep ?? 'off';
   const downhill = input.downhill ?? 'off';
   const temptation = input.temptation ?? 'off';
-  const downEnter = Math.min(1, st.wit * STAMINA_SIM.downhillEnter);
+  const downEnter = Math.min(1, st.wit * S.downhillEnter);
 
   // 판정 기준 필요량: 남은 중반을 중반 속도로 + 마지막 1/3을 최고 스퍼트로
-  const lateNeed = ((burn(vMax, true) * (D / 3)) / Math.max(1, vMax)) * 1;
+  const lateNeed = (burn(vMax, true) * (D / 3)) / Math.max(1, vMax);
   const needAt = (pos: number) =>
     ((burn(vMid, false) * Math.max(0, lateStart - pos)) / Math.max(1, vMid) + lateNeed) *
     CONSERVE.factor;
@@ -413,13 +414,7 @@ function raceModel(input: StaminaInput) {
     );
   const healTotal = amount(input.recoveries);
   const debuffTotal = amount(input.debuffs);
-  const effectAt = Math.min(winStart, D * STAMINA_SIM.effectAt);
-
-  const random =
-    positionKeep === 'expected' ||
-    temptation === 'expected' ||
-    (downhill === 'expected' && slopes.some((x) => x.grade < 0 && x.start < lateStart));
-  const samples = random ? Math.max(1, input.samples ?? STAMINA_SIM.samples) : 1;
+  const effectAt = Math.min(winStart, D * S.effectAt);
 
   return {
     D,
@@ -459,14 +454,11 @@ function raceModel(input: StaminaInput) {
     downEnter,
     healTotal,
     debuffTotal,
-    samples,
   };
 }
 type RaceModel = ReturnType<typeof raceModel>;
 
 // ─── 구간별 달리기 ─────────────────────────────────────
-
-const S = STAMINA_SIM;
 
 const accelOf = (M: RaceModel, r: Run, sl: SlopeAt, phase: 0 | 1 | 2) =>
   (sl && sl.grade > 0 ? 0.0004 : 0.0006) *
@@ -509,11 +501,13 @@ function runEarly(M: RaceModel, r: Run, until: number, seconds: number, boost: n
     const phase = r.pos < earlyEnd ? 0 : 1;
     const down = r.downActive && sl ? Math.abs(sl.grade) / 10 + 0.3 : 0;
     const target = Math.max(1, (phase === 0 ? vEarly : vMid) + boost - uphillCut(sl) + down);
+    const accel = accelOf(M, r, sl, phase);
+    const decel = phase === 0 ? -1.2 : -0.8;
     let dt = Math.min(S.dt, seconds - t);
-    const v0 = step(M, r, target, accelOf(M, r, sl, phase), phase === 0 ? -1.2 : -0.8, dt);
+    const v0 = step(M, r, target, accel, decel, dt);
     dt = Math.min(dt, (until - r.pos) / Math.max(1, v0));
     if (dt <= 1e-9) break;
-    const v = step(M, r, target, accelOf(M, r, sl, phase), phase === 0 ? -1.2 : -0.8, dt);
+    const v = step(M, r, target, accel, decel, dt);
     const mult = (r.temptLeft > 0 ? S.temptationHp : 1) * (r.downActive && sl ? S.downhillHp : 1);
     r.hp -= burn(v, false) * mult * dt;
     r.speed = v;
@@ -644,7 +638,6 @@ function runWindow(M: RaceModel, r: Run, guard: boolean, rand: Draw) {
 
 /** 출발 상태. 흥분은 앞 1/3의 여덟 구간 가운데 한 곳에서 일어난다 */
 function startRun(M: RaceModel, rand: Draw): Run {
-  const sections = Array.from({ length: 8 }, (_, k) => (M.D * (k + 1)) / 24);
   return {
     pos: 0,
     hp: M.maxHp,
@@ -658,7 +651,7 @@ function startRun(M: RaceModel, rand: Draw): Run {
     temptLeft: 0,
     temptAt:
       M.temptation === 'expected'
-        ? sections[Math.floor(rand(STREAM.temptation) * sections.length)]!
+        ? (M.D * (Math.floor(rand(STREAM.temptation) * 8) + 1)) / 24
         : null,
     downSlope: -1,
     downActive: false,
@@ -682,15 +675,14 @@ function runSample(M: RaceModel, draw: (stream: number, k: number) => number) {
 
   // 온존 판정 구간: 2초마다 판정, 위치 잡기. 여유(라인)는 위치 잡기를 끝까지 하는 경우로 보고,
   // 그 사이 온존이 걸리면 실제 진행은 온존이 걸린 뒤 위치 잡기 조정을 멈춘 경우로 다시 달린다.
-  const trial = { ...r };
-  const trialCounters = [...counters];
-  const first = runWindow(M, trial, false, (stream) => draw(stream, trialCounters[stream]!++));
+  const start = { ...r };
+  const startCounters = [...counters];
+  const first = runWindow(M, r, false, rand);
   let used = first;
   if (M.positionKeep === 'expected' && first.kept) {
+    r = start;
+    counters = startCounters;
     used = runWindow(M, r, true, rand);
-  } else {
-    r = trial;
-    counters = trialCounters;
   }
   runEarly(M, r, M.lateStart, Infinity, 0, rand);
 
@@ -712,10 +704,19 @@ function runSample(M: RaceModel, draw: (stream: number, k: number) => number) {
   };
 }
 
+/** 달릴 표본 수: 무작위 요소가 없으면 한 번 */
+function sampleCount(M: RaceModel, requested: number | undefined): number {
+  const random =
+    M.positionKeep === 'expected' ||
+    M.temptation === 'expected' ||
+    (M.downhill === 'expected' && M.slopes.some((x) => x.grade < 0 && x.start < M.lateStart));
+  return random ? Math.max(1, requested ?? S.samples) : 1;
+}
+
 /** 온존 계산(GOAL-06) */
 export function simulateStamina(input: StaminaInput): StaminaResult {
   const M = raceModel(input);
-  const { samples, maxHp } = M;
+  const samples = sampleCount(M, input.samples);
   const draw = stratified(samples);
   let usable = 0;
   let margin = Infinity;
@@ -758,7 +759,7 @@ export function simulateStamina(input: StaminaInput): StaminaResult {
   const round = (n: number) => Math.round(n);
   const round1 = (n: number) => Math.round(n * 10) / 10;
   return {
-    maxHp: round(maxHp),
+    maxHp: round(M.maxHp),
     usableHp: round(usable),
     conserveLineHp: round(conserveLineHp),
     finishLineHp: round(finishLineHp),

@@ -7,7 +7,10 @@ export const GRADE_THRESHOLDS = { core: 0.5, nice: 0.15 } as const;
 /** 적합한 스킬 중 상위 몇 개까지 '핵심'으로 볼지(경계 미만이면 제외) */
 export const CORE_TOP = 15;
 
-export function gradeSkill(
+/** 얻을 수 없는 이유(unobtainableReason) */
+export type ObtainLimit = 'unique' | 'scenario' | null;
+
+function baseGrade(
   s: {
     suitable: boolean;
     obtainable: boolean;
@@ -34,14 +37,25 @@ export function gradeSkill(
   return 'none';
 }
 
+/** 스킬 등급. 대회 추천 스킬은 순위가 있으면 최소 '핵심'(공략이 있으면 공략 우선순위가 대신 정한다) */
+export function gradeSkill(
+  s: Parameters<typeof baseGrade>[0],
+  o: { required: boolean; excluded: boolean; hasGuide: boolean; recommended: boolean },
+): SkillGrade {
+  const g = baseGrade(s, o.required, o.excluded, o.hasGuide);
+  const raise = !o.hasGuide && o.recommended && s.rank != null;
+  return raise && (g === 'nice' || g === 'none') ? 'core' : g;
+}
+
 /** 등급 근거(화면이 순서대로 보여 준다) */
 export function reasonsFor(
   d: Omit<SkillValuation, 'grade' | 'reasons'>,
   o: {
     isRequired: boolean;
     isExcluded: boolean;
-    isGuide: boolean;
-    limit: 'unique' | 'scenario' | null;
+    /** 대회 추천 스킬 */
+    recommended: boolean;
+    limit: ObtainLimit;
     runner: boolean;
     total: number;
     recovery: number;
@@ -60,7 +74,7 @@ export function reasonsFor(
   if (o.runner) r.push({ code: 'runner' });
   if (o.guide && d.guideRank != null)
     r.push({ code: 'guide-priority', rank: d.guideRank, of: o.guide.of, source: o.guide.source });
-  if (o.isGuide && !o.guide) r.push({ code: 'guide' });
+  if (o.recommended && !o.guide) r.push({ code: 'guide' });
   if (d.suitable) {
     if (d.confidence === 'measured') r.push({ code: 'measured', lengths: d.value });
     else if (d.confidence === 'estimated') r.push({ code: 'estimated', lengths: d.value });

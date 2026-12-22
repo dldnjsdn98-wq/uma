@@ -19,7 +19,7 @@ import {
   toast,
   Tooltip,
 } from '@uma/ui';
-import { editGoal } from './actions.ts';
+import { editGoal, saveFailed } from './actions.ts';
 import { BalanceEditor } from './BalanceEditor.tsx';
 import type { BaseData } from './data.ts';
 import { m } from './messages.ts';
@@ -35,8 +35,6 @@ import {
   type SkillRow,
 } from './view.ts';
 import { WhyDrawer } from './WhyDrawer.tsx';
-
-const fail = () => toast.error(m.saveFailed);
 
 function Summary({ profile, today }: { profile: GoalProfile; today: string }) {
   const r = profile.race;
@@ -209,7 +207,7 @@ function BalanceSection({ goal, profile }: { goal: Goal; profile: GoalProfile })
                 void editGoal(goal.id, (g) => ({
                   ...g,
                   conserveMode: on ? 'extreme' : 'normal',
-                })).catch(fail)
+                })).catch(saveFailed)
               }
               label={m.balance.extreme}
             />
@@ -220,12 +218,14 @@ function BalanceSection({ goal, profile }: { goal: Goal; profile: GoalProfile })
           rules={profile.balance}
           custom={goal.balance != null}
           onChange={(rule) =>
-            void editGoal(goal.id, (g) => setBalanceRule(g, profile.balance, rule)).catch(fail)
+            void editGoal(goal.id, (g) => setBalanceRule(g, profile.balance, rule)).catch(
+              saveFailed,
+            )
           }
           onReset={() =>
             void editGoal(goal.id, (g) => ({ ...g, balance: null }))
               .then(() => toast.success(m.balance.resetDone))
-              .catch(fail)
+              .catch(saveFailed)
           }
         />
       </div>
@@ -277,7 +277,7 @@ export function ProfileView({
           variant="ghost"
           size="sm"
           icon="flask"
-          onClick={() => void intents.send('stamina.open', { fromGoal: true }).catch(fail)}
+          onClick={() => void intents.send('stamina.open', { fromGoal: true }).catch(saveFailed)}
         >
           {m.stats.openStamina}
         </Button>
@@ -318,10 +318,12 @@ export function ProfileView({
         onClose={() => (selected.value = null)}
         onMark={(id, mark) =>
           void editGoal(goal.id, (g) => setSkillMark(g, id, mark === 'none' ? null : mark)).catch(
-            fail,
+            saveFailed,
           )
         }
-        onWeight={(id, w) => void editGoal(goal.id, (g) => setSkillWeight(g, id, w)).catch(fail)}
+        onWeight={(id, w) =>
+          void editGoal(goal.id, (g) => setSkillWeight(g, id, w)).catch(saveFailed)
+        }
       />
     </div>
   );
