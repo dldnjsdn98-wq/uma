@@ -55,11 +55,7 @@ function Narrow({
           const name = skillName(data, id);
           const now = decisions.get(id);
           const chip = (d: Decision) => (
-            <Chip
-              selected={now === d}
-              title={d === 'keep' ? cm.keepOf(name) : cm.dropOf(name)}
-              onClick={() => onDecide(id, now === d ? null : d)}
-            >
+            <Chip selected={now === d} onClick={() => onDecide(id, now === d ? null : d)}>
               {d === 'keep' ? cm.keep : cm.drop}
             </Chip>
           );

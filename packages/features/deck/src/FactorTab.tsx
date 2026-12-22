@@ -79,7 +79,10 @@ function Trainee({
 }
 
 /** 목표 핵심 스킬 확보율, 필수 확보 수, 덱 점수 */
-function Summary({ design }: { design: Design }) {
+function Summary({ data, design }: { data: DesignContext['data']; design: Design }) {
+  const { guide } = design;
+  // 못 찾아도 내부 키는 보이지 않는다
+  const guideName = data.guides.find((g) => g.key === guide?.guideKey)?.title ?? m.guideFallback;
   const requiredTotal = design.required.length;
   return (
     <StatRow>
@@ -89,18 +92,14 @@ function Summary({ design }: { design: Design }) {
         hint={
           <span class="deck-row">
             {m.coverageValue(design.coverage.covered, design.coverage.targets.length)}
-            {design.guide && (
-              <Badge
-                tone="accent"
-                icon="map"
-                title={m.guideTitle(design.guide.guideKey, design.guide.prioritySource)}
-              >
+            {guide && (
+              <Badge tone="accent" icon="map">
                 {m.guideBasis}
               </Badge>
             )}
           </span>
         }
-        help={design.guide ? m.stat.guideHelp : m.stat.coverageHelp}
+        help={guide ? m.stat.guideHelp(guideName, guide.prioritySource) : m.stat.coverageHelp}
         accent
       />
       {requiredTotal > 0 && (
@@ -128,7 +127,7 @@ export function FactorTab({ ctx, design }: { ctx: DesignContext; design: Design 
       <Collapsible title={cm.title(state.required.length)}>
         <CasesPanel ctx={ctx} design={design} />
       </Collapsible>
-      <Summary design={design} />
+      <Summary data={data} design={design} />
       <DeckCards ctx={ctx} design={design} selected={selected} onPick={setSelected} />
       <RequiredSkills data={data} design={design} onPick={setSelected} />
       <Collapsible title={m.tree.title}>

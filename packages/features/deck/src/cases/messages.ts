@@ -30,8 +30,6 @@ export const cm = {
   narrow: (n: number) => `스킬로 좁히기 ${n}`,
   keep: '꼭 챙기기',
   drop: '포기',
-  keepOf: (name: string) => `${name} 꼭 챙기기`,
-  dropOf: (name: string) => `${name} 포기`,
   apply: '덱에 적용',
   applied: '덱에 적용됨',
   undo: '되돌리기',
