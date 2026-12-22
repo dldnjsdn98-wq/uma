@@ -3,6 +3,7 @@ import { exportBackup } from '@uma/storage';
 import { Button, HelpIcon, IconButton, PageHeader, Popover, toast } from '@uma/ui';
 import { importLegacyFile } from './legacy-import.ts';
 import { m } from './messages.ts';
+import { REROLL_PATH } from './reroll/paths.ts';
 import { deps } from './state.ts';
 import { draftStore } from './store.ts';
 
@@ -65,6 +66,9 @@ export function ListHeader({ onCriteria }: { onCriteria: () => void }) {
             <div class="factors-menu">
               <Button variant="ghost" icon="sliders" onClick={() => onCriteria()}>
                 {m.criteria}
+              </Button>
+              <Button variant="ghost" icon="compare" onClick={() => navigate(REROLL_PATH)}>
+                {m.reroll}
               </Button>
               <Button variant="ghost" icon="download" onClick={doBackup}>
                 {m.backup}
