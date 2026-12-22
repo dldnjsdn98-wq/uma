@@ -7,9 +7,12 @@ import type { RaceEvent, RaceEventsSource } from '../collect/race-events';
 
 export interface ScheduledRace {
   kind: FutureEventKind;
+  /** 회차(일본·한국 공통) */
+  no: number;
   jpStart: string;
   jpEnd: string;
   dates: ServerDates;
+  /** 한국 기간. 한국 종료일을 모르면 일본 기간 */
   durationDays: number;
 }
 
@@ -21,32 +24,67 @@ export function buildRaceSchedule(
   competitions: readonly Competition[],
   estimate: (jpDate: string) => string,
 ): ScheduledRace[] {
-  const byId = new Map(competitions.map((c) => [c.id, c.dates]));
-  const krLoh = new Map(src.kr.loh.map((r) => [r.id, r.start]));
-  const krDates = (id: string, krStart: string | undefined, jpDate: string): ServerDates => {
-    const listed = byId.get(id);
-    if (listed) return { ...listed, jpDate };
+  const listed = new Map(competitions.map((c) => [c.id, c]));
+  const krLoh = new Map(src.kr.loh.map((r) => [r.id, r]));
+  const krPeriod = (
+    id: string,
+    jp: RaceEvent,
+    kr: RaceEvent | undefined,
+  ): { dates: ServerDates; end: string | null } => {
+    const c = listed.get(id);
+    if (c) return { dates: { ...c.dates, jpDate: jp.start }, end: c.endKr };
     // 수집일 뒤에 시작하는 일정은 예상(competitions와 같은 규칙)
-    if (krStart && krStart <= src.collectedAt)
-      return { krDate: krStart, krEstimated: null, jpDate };
-    return { krDate: null, krEstimated: krStart ?? estimate(jpDate), jpDate };
+    const started = kr && kr.start <= src.collectedAt;
+    return {
+      dates: {
+        krDate: started ? kr.start : null,
+        krEstimated: started ? null : (kr?.start ?? estimate(jp.start)),
+        jpDate: jp.start,
+      },
+      end: kr?.end ?? null,
+    };
   };
-  const race = (kind: FutureEventKind, id: string, r: RaceEvent, krStart?: string) => ({
-    kind,
-    jpStart: r.start,
-    jpEnd: r.end,
-    dates: krDates(id, krStart, r.start),
-    durationDays: days(r.start, r.end),
-  });
+  const race = (
+    kind: FutureEventKind,
+    id: string,
+    jp: RaceEvent,
+    kr?: RaceEvent,
+  ): ScheduledRace => {
+    const { dates, end } = krPeriod(id, jp, kr);
+    const start = dates.krDate ?? dates.krEstimated;
+    return {
+      kind,
+      no: jp.id,
+      jpStart: jp.start,
+      jpEnd: jp.end,
+      dates,
+      durationDays: start && end ? days(start, end) : days(jp.start, jp.end),
+    };
+  };
   return [
     ...src.jp.cm.map((r) => race('champions-meeting', `cm${r.id}`, r)),
     ...src.jp.loh.map((r) => race('league-of-heroes', `loh${r.id}`, r, krLoh.get(r.id))),
   ];
 }
 
-/** 일본 날짜가 들어 있는 대회를 찾아 시작일과 기간을 맞춘다. 일정표에 없으면 그대로 */
+/** 일본 날짜가 들어 있는 대회 */
+export const findRace = (
+  kind: string,
+  jpDate: string | null,
+  schedule: readonly ScheduledRace[],
+): ScheduledRace | undefined =>
+  jpDate
+    ? schedule.find((r) => r.kind === kind && r.jpStart <= jpDate && jpDate <= r.jpEnd)
+    : undefined;
+
+/** 대회 일정의 시작일·기간을 맞춘다. 이름에 적힌 회차도 바로잡는다(시트는 16회를 15회로 적었다). 일정표에 없으면 그대로 */
 export function alignRaceDates(e: FutureEvent, schedule: readonly ScheduledRace[]): FutureEvent {
-  const jp = e.dates.jpDate;
-  const race = jp && schedule.find((r) => r.kind === e.kind && r.jpStart <= jp && jp <= r.jpEnd);
-  return race ? { ...e, dates: race.dates, durationDays: race.durationDays } : e;
+  const race = findRace(e.kind, e.dates.jpDate, schedule);
+  if (!race) return e;
+  return {
+    ...e,
+    name: e.name.replace(/^제\d+회/, `제${race.no}회`),
+    dates: race.dates,
+    durationDays: race.durationDays,
+  };
 }

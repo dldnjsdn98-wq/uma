@@ -21,7 +21,7 @@ import type {
   Support,
 } from '@uma/schema/data';
 import { makeKrEstimator } from '@uma/data/server-date';
-import { mapCards, noticesToEvents, type CardName, type NewsNotice } from '../future/news';
+import { isRace, mapCards, noticesToEvents, type CardName, type NewsNotice } from '../future/news';
 import { applyKrNotices, type KrNoticesFile } from '../future/kr-notices';
 import { alignRaceDates, type ScheduledRace } from './race-schedule';
 
@@ -101,6 +101,13 @@ function incomeEvents(income: FutureIncomeFile): FutureEvent[] {
   });
 }
 
+/** 같은 이벤트인가. 대회는 수입원 날짜가 보상일이라 시작일부터 9일 안이면 같은 대회로 본다 */
+function isSameEvent(news: FutureEvent, inc: FutureEvent, jp: string): boolean {
+  if (!news.id.startsWith('jp-') || news.kind !== inc.kind || !news.dates.jpDate) return false;
+  const gap = day(jp) - day(news.dates.jpDate);
+  return isRace(inc.kind) ? gap >= 0 && gap <= 9 : Math.abs(gap) <= 3;
+}
+
 /**
  * 같은 일본 날짜(±3일)·같은 종류면 공지 항목에 수입원 id를 붙이고(넘겨받은 항목을 고친다) 수입원 쪽은 뺀다.
  * 결과는 한국 날짜순.
@@ -113,19 +120,11 @@ function mergeEvents(
   const merged = [...news, ...krEvents];
   for (const inc of fromIncome) {
     const jp = inc.dates.jpDate;
-    const hit = jp
-      ? merged.find(
-          (n) =>
-            n.id.startsWith('jp-') &&
-            n.kind === inc.kind &&
-            n.dates.jpDate &&
-            Math.abs(day(n.dates.jpDate) - day(jp)) <= 3,
-        )
-      : undefined;
+    const hit = jp ? merged.find((n) => isSameEvent(n, inc, jp)) : undefined;
     if (hit) {
       hit.incomeIds.push(...inc.incomeIds);
-      // 시트의 한섭 날짜가 카테고리 격차를 반영하므로 공지 항목도 그 날짜를 쓴다
-      hit.dates = inc.dates;
+      // 시트의 한섭 날짜가 카테고리 격차를 반영하므로 공지 항목도 그 날짜를 쓴다(대회는 공지의 시작일이 맞다)
+      if (!isRace(inc.kind)) hit.dates = inc.dates;
     } else merged.push(inc);
   }
   return merged.sort(byKrStart);

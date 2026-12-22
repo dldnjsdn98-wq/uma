@@ -80,6 +80,15 @@ describe('대회 날짜 일치', () => {
   });
 });
 
+describe('회차 이름', () => {
+  it('리그 오브 히어로스 회차가 일본 일정의 회차와 같다', () => {
+    const named = races.filter((e) => /^제\d+회/.test(e.name));
+    expect(named.length).toBeGreaterThan(5);
+    for (const e of named)
+      expect(e.name).toContain(`제${source.jp.loh.find((r) => r.start === e.dates.jpDate)!.id}회`);
+  });
+});
+
 describe('대회 일정표', () => {
   const comp = (id: string, krEstimated: string) =>
     ({ id, dates: { krDate: null, krEstimated, jpDate: null } }) as Competition;
@@ -89,7 +98,7 @@ describe('대회 일정표', () => {
     kr: {
       loh: [
         { id: 12, start: '2026-12-04', end: '2026-12-13' },
-        { id: 13, start: '2027-03-12', end: '2027-03-21' },
+        { id: 13, start: '2027-03-12', end: '2027-03-24' },
       ],
     },
     jp: {
@@ -108,6 +117,7 @@ describe('대회 일정표', () => {
     alignRaceDates(
       {
         kind,
+        name: '제1회',
         dates: { krDate: null, krEstimated: '2027-01-16', jpDate },
         durationDays: null,
       } as FutureEvent,
@@ -126,6 +136,8 @@ describe('대회 일정표', () => {
       krDate: null,
       krEstimated: '2027-03-12',
     });
+    // 한국 종료일을 알면 일본 기간(9일) 대신 한국 기간
+    expect(at('league-of-heroes', '2025-11-29').durationDays).toBe(12);
   });
 
   it('일정표에 없는 대회와 다른 종류는 그대로 둔다', () => {

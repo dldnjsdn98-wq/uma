@@ -4,10 +4,11 @@ import type { Competition, KrJpOffsetModel } from '@uma/schema/data';
 import { makeKrEstimator } from '@uma/data/server-date';
 import { mapSheetBanners, type MapCandidate } from '../future/banner-map';
 import { KrNoticesFile } from '../future/kr-notices';
+import { isRace } from '../future/news';
 import { parseBannerName } from '../future/sheet';
 import type { CatalogOutput } from '../steps/catalog';
 import { buildFuture, cardNames } from '../steps/future';
-import { buildRaceSchedule } from '../steps/race-schedule';
+import { buildRaceSchedule, findRace } from '../steps/race-schedule';
 import { optionalSource, source, type BuildContext } from './context';
 
 /** 시트 픽업 약칭을 맞춰 볼 도감 항목(카드 ★2 이상, 서포트 SSR) */
@@ -57,9 +58,18 @@ export function emitFuture(
         .map((u) => `${u.start} ${u.nickname}`)
         .join(', ')}`,
     );
+  const income = S.FutureIncomeFile.parse(futureSrc('income.json'));
+  const races = buildRaceSchedule(source('race-events.json'), competitions, makeKrEstimator(model));
+  const unscheduled = income.items.filter(
+    (i) => isRace(i.category) && !findRace(i.category, i.dates.jpDate, races),
+  );
+  if (unscheduled.length)
+    warnings.push(
+      `대회 일정표에 없는 시트 대회 ${unscheduled.length}건(날짜가 보상일로 보인다. collect race-events로 갱신): ${unscheduled.map((i) => i.id).join(', ')}`,
+    );
   const fut = buildFuture(
     {
-      income: futureSrc('income.json'),
+      income,
       banners: {
         ...sheetBanners,
         meta: {
@@ -74,7 +84,7 @@ export function emitFuture(
       gachaRules: futureSrc('gacha-rules.json'),
       news: futureSrc('news-notices.json'),
       kr: futureSrc('kr-notices.json') ? KrNoticesFile.parse(futureSrc('kr-notices.json')) : null,
-      races: buildRaceSchedule(source('race-events.json'), competitions, makeKrEstimator(model)),
+      races,
     },
     model,
     cardNames(cat.cards, cat.supports),

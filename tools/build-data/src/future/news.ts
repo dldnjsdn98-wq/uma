@@ -173,7 +173,8 @@ export function mapCards(text: string, cards: readonly CardName[]): CardName[] {
   return found;
 }
 
-const isRace = (kind: FutureEventKind): boolean =>
+/** 대회(챔피언스 미팅·리그 오브 히어로스)인가. 수입원 카테고리에도 쓴다 */
+export const isRace = (kind: string): boolean =>
   kind === 'champions-meeting' || kind === 'league-of-heroes';
 
 /** 공지 항목의 표시 이름: 가챠는 대상 카드, 대회는 종류와 부문, 나머지는 종류와 제목 */
