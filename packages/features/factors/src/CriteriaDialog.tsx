@@ -10,7 +10,7 @@ const prefs = persisted(prefsStore);
 const clampInt = (s: string) => Math.min(999, Math.max(0, Math.floor(Number(s) || 0)));
 
 /** 필수 인자 줄 해석: 모든 줄에 1~3 별이 있어야 한다 */
-export function parseRequired(text: string): FactorCriteria['required'] | null {
+function parseRequired(text: string): FactorCriteria['required'] | null {
   const out: FactorCriteria['required'] = [];
   for (const line of text
     .split(/\r?\n/)
