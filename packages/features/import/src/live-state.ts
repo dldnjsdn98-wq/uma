@@ -220,14 +220,29 @@ export async function startLive(source: FrameSource): Promise<void> {
     screenKind.value = null;
   });
   lastPreviewAt = -Infinity;
-  source.onEnded?.((reason) => {
-    if (session.value?.source !== source) return;
-    if (reason !== 'stopped') ended.value = reason;
-  });
-  void pipeline.run().catch((e) => {
-    log.warn('인식 중단', e instanceof Error ? e.name : 'error');
-    if (session.value?.source === source) ended.value = 'error';
-  });
+  source.onEnded?.((reason) => onSourceEnded(source, reason));
+  void pipeline.run().then(
+    () => {
+      // 이름 사전을 읽는 사이 공유가 끝났으면 위 알림을 놓친다: 프레임이 끝난 것으로 안다
+      if (source.kind !== 'video') onSourceEnded(source, 'ended');
+    },
+    (e: unknown) => {
+      log.warn('인식 중단', e instanceof Error ? e.name : 'error');
+      onSourceEnded(source, 'error');
+    },
+  );
+}
+
+/**
+ * 소스가 끝났다. 화면 연결이면 연결을 풀고 끊긴 상태로 바꾼다: 안드로이드는 공유가 하나라, 육성 도우미가 끊으면
+ * 여기에도 'stopped'로 온다(직접 끊을 때는 stopLive가 세션을 먼저 비워 여기 오지 않는다). 전에는 그것을 넘겨
+ * 연결된 것처럼 남았다(APK 118). 녹화 영상은 다 읽은 결과를 볼 수 있게 연결을 남긴다
+ */
+function onSourceEnded(source: FrameSource, reason: 'stopped' | 'ended' | 'error'): void {
+  if (session.value?.source !== source) return;
+  if (source.kind !== 'video') stopLive();
+  else if (reason === 'stopped') return;
+  ended.value = reason === 'error' ? 'error' : 'ended';
 }
 
 function onEvent(e: RecognitionEvent): void {
@@ -255,7 +270,6 @@ export function stopLive(): void {
   }
   const s = session.value;
   if (!s) return;
-  s.pipeline.stop();
   batch(() => {
     session.value = null;
     screenKind.value = null;
@@ -263,6 +277,7 @@ export function stopLive(): void {
     preview.value?.close();
     preview.value = null;
   });
+  s.pipeline.stop();
 }
 
 export function resetLive(): void {

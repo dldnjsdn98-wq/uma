@@ -88,6 +88,30 @@ export interface CapturePipeline {
 /** 파이프라인마다 다른 프레임 흐름 이름(같은 분석기를 함께 써도 스크롤 기준이 섞이지 않게) */
 let pipelineSeq = 0;
 
+/**
+ * 지금 자기 화면을 읽는 중인 파이프라인(흐름 이름 → 끝나면 풀리는 약속). 가져오기와 육성 도우미가 같은 화면을 함께 보면
+ * 분석기(공용 Worker)를 번갈아 써서 읽는 쪽이 늦어진다(APK 118: 목록 한 프레임 사이에 다른 쪽이 6프레임, 약 1.5초)
+ */
+const reading = new Map<string, Promise<void>>();
+/** 기다리는 상한: 읽는 쪽이 멈춰 버려도 다른 쪽이 영영 서지 않게 */
+const YIELD_MAX_MS = 5000;
+
+/** 다른 파이프라인이 읽고 있으면 끝날 때까지 기다린다. 멈추거나 상한이 지나면 바로 돌아온다 */
+async function yieldToReaders(stream: string, signal: AbortSignal): Promise<void> {
+  const others = [...reading].flatMap(([name, done]) => (name === stream ? [] : [done]));
+  if (!others.length || signal.aborted) return;
+  await new Promise<void>((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, YIELD_MAX_MS);
+    signal.addEventListener('abort', finish);
+    void Promise.all(others).then(finish);
+  });
+}
+
 export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
   const stream = `pipeline-${++pipelineSeq}`;
   const controller = new AbortController();
@@ -133,15 +157,28 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
     };
   };
 
-  /** 맡은 인식기를 차례로 부르고 사건을 넘긴다(인식기 하나가 실패해도 계속) */
+  /** 맡은 인식기를 차례로 부르고 사건을 넘긴다(인식기 하나가 실패해도 계속). 읽는 동안 다른 파이프라인에 알린다 */
   const recognize = async (frame: AnalyzedFrame) => {
+    const mine = forKind(frame.info.kind);
+    if (!mine.length) return;
+    let finish = () => {};
+    reading.set(stream, new Promise<void>((r) => (finish = r)));
+    try {
+      await runRecognizers(mine, frame);
+    } finally {
+      reading.delete(stream);
+      finish();
+    }
+  };
+
+  const runRecognizers = async (mine: readonly ScreenRecognizer[], frame: AnalyzedFrame) => {
     const sink = o.debug?.() ?? null;
     let lines = 0;
     const debug = (line: string) => {
       if (lines++ < DEBUG_LINES_PER_FRAME) sink?.(line);
     };
     const frameCtx = sink ? { ...ctx, debug } : ctx;
-    for (const r of forKind(frame.info.kind)) {
+    for (const r of mine) {
       try {
         for (const e of await r.recognize(frame, frameCtx)) o.onEvent(e);
       } catch {
@@ -228,6 +265,14 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
             // 같은 소스: 위치 보정값은 남기고 스크롤 기준만 버린다
             o.analyzer.reset({ keepCalibration: true, stream });
             lastKind = null;
+          }
+          // 지금 화면을 다루지 않으면 읽는 쪽에 분석기를 양보한다(첫 프레임은 화면을 알아야 하니 바로 분석)
+          if (lastKind !== null && !forKind(lastKind).length) {
+            await yieldToReaders(stream, controller.signal);
+            if (controller.signal.aborted) {
+              closeFrame(frame);
+              break;
+            }
           }
           await processFrame(frame);
         }

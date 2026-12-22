@@ -2,7 +2,14 @@
  * 서포트 상세 화면(CAP-04): 그림 대조 + 칭호·이름 판독 교차 확인 + 돌파. 멈춘 화면은 그림 칸 서명으로 건너뛴다.
  */
 import type { RecognitionEvent } from '@uma/schema/capture';
-import { normRect, overlaps, regionSignature, type Rect } from '@uma/vision';
+import {
+  normRect,
+  overlaps,
+  regionSignature,
+  type MatchHit,
+  type MatchParams,
+  type Rect,
+} from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
 import type { CandidateStore } from './candidates.ts';
 import { createDetailNameReader } from './detail-name.ts';
@@ -14,6 +21,11 @@ const SIG_ROWS = 16;
 const DETAIL_SAME = 8;
 /** 카드를 못 정한 상세 그림을 다시 보는 최대 횟수 */
 const DETAIL_TRIES = 3;
+/**
+ * 먼저 해 보는 가벼운 대조의 특징점 수. 대조 시간은 특징점 수에 비례하는데 기본값은 작은 조각에서도 6,000개까지 뽑는다
+ * (실기기 1.1~1.3초, APK 118). 크고 또렷한 상세 그림은 이만큼으로도 대개 확실하다
+ */
+const QUICK_FEATURES = { min: 2000, max: 2000, pxPerFeature: 220 };
 
 /** 그림 칸 서명 격자(SIG_COLS×SIG_ROWS) 중 오버레이와 겹치는 칸 */
 function occludedCells(art: Rect, occ: readonly Rect[] | undefined): boolean[] {
@@ -84,19 +96,28 @@ export function createSupportDetailReader(store: CandidateStore): ScreenRecogniz
     done = decided;
   };
 
+  /** 그림 대조가 확실한가(만점 이상, 2위의 두 배 이상). 그러면 글자를 읽지 않는다 */
+  const isSure = (orb: readonly MatchHit[]) =>
+    !!orb[0] && orb[0].count >= store.full && (orb[1]?.count ?? 0) * 2 <= orb[0].count;
+
   /** 그림 대조와 글자 판독으로 카드를 정한다 */
   async function identify(frame: AnalyzedFrame, ctx: RecognizerContext, art: Rect, seen: ArtView) {
     const t0 = Date.now();
-    const groups = await ctx.analyzer.match(frame.info.id, art, 'supports');
-    const group = groups.sort((a, b) => b.hits[0]!.count - a.hits[0]!.count)[0];
-    const orb = group?.hits ?? [];
+    const match = async (params?: Partial<MatchParams>) => {
+      const found = await ctx.analyzer.match(frame.info.id, art, 'supports', params);
+      const best = found.sort((a, b) => b.hits[0]!.count - a.hits[0]!.count)[0];
+      return { groups: found, group: best, orb: best?.hits ?? [] };
+    };
+    // 가벼운 대조로 확실하지 않으면 전부 뽑아 다시 본다(글자와 견줄 후보는 이 결과를 쓴다)
+    const quick = await match({ featureBudget: QUICK_FEATURES });
+    const full = isSure(quick.orb) ? null : await match();
+    const { groups, group, orb } = full ?? quick;
     const t1 = Date.now();
-    // 그림 대조가 확실하면(만점 이상, 2위의 두 배 이상) 글자를 읽지 않는다
-    const sure = !!orb[0] && orb[0].count >= store.full && (orb[1]?.count ?? 0) * 2 <= orb[0].count;
+    const sure = isSure(orb);
     const text = sure ? null : await readName(frame, ctx, orb[0]?.id ?? '');
     const decided = crossCheck(orb, text);
     ctx.debug?.(
-      `UmaCapture detail groups=${groups.length} orb=${
+      `UmaCapture detail pass=${full ? 2 : 1} groups=${groups.length} orb=${
         orb
           .slice(0, 3)
           .map((h) => `${h.id}:${h.count}`)
