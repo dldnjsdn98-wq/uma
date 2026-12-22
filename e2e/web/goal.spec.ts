@@ -177,6 +177,7 @@ for (const [name, options] of [
       if ('hasTouch' in options) await icon.tap();
       else await icon.click();
       await expect(tip).toBeVisible();
+      await expect(tip).not.toContainText(/\w+\/\w+/); // 공략 파일 키(cm39/campaign)를 보이지 않는다
       // 화면 밖으로 잘리지 않는다
       const box = (await tip.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);

@@ -69,7 +69,6 @@ function Summary({ profile, today }: { profile: GoalProfile; today: string }) {
           </Badge>
           <HelpIcon label={m.summary.guide} placement="bottom">
             {m.summary.guideHelp(
-              profile.guide.guideKey,
               profile.guide.skillCount,
               profile.guide.accelMin,
               profile.guide.referenceStamina,
