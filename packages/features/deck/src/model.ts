@@ -25,7 +25,6 @@ import {
 } from '@uma/domain/deck';
 import type { GoalProfile, SkillGrade, SkillValuation } from '@uma/schema/goal';
 import type { DeckData } from './data.ts';
-
 import { RENTAL_SLOT, type DeckState } from './store.ts';
 
 /** 수완가 스킬 Pt 할인(%): domain/budget의 상태 할인 중 가장 큰 값 */
