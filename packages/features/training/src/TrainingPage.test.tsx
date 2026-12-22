@@ -301,6 +301,11 @@ describe('육성 도우미 화면', () => {
     fireEvent.click(btn(m.connect));
     fireEvent.click(await screen.findByText('게임 창'));
     expect(started).toEqual([['w1', { label: '게임 창' }]]);
+    // 첫 프레임을 다 읽기 전에는 '준비 중'이고 프레임 수(0)를 보이지 않는다(D36)
+    expect(await screen.findByText(m.live.preparing)).toBeTruthy();
+    expect(document.querySelector('.training-bar')!.textContent).not.toContain('0');
+    S.frames.value = 1;
+    expect(await screen.findByText(m.live.on)).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: m.pause }));
     expect(S.paused.value).toBe(true);
     fireEvent.click(await screen.findByRole('button', { name: m.resume }));

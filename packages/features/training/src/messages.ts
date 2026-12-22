@@ -30,6 +30,7 @@ export const m = {
   live: {
     newRun: '새 육성으로 넘어갔어요',
     undoNewRun: '되돌리기',
+    preparing: '인식 준비 중',
     on: '인식 중',
     paused: '일시 정지',
     off: '연결 안 됨',
