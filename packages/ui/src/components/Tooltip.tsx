@@ -69,11 +69,17 @@ export function HelpIcon({ children, label = '도움말', placement = 'top' }: H
   useEffect(() => {
     if (!pinned) return;
     // target이 아니라 경로로 본다: Shadow DOM 안(확장 패널)이면 target이 바깥 요소로 바뀌어 온다
-    const onDown = (e: PointerEvent) => {
+    const onPress = (e: PointerEvent) => {
+      // 터치는 손을 뗄 때 본다. 스크롤하려고 댄 손가락이면 브라우저가 pointerup 대신 pointercancel을 보낸다
+      if ((e.pointerType === 'touch') !== (e.type === 'pointerup')) return;
       if (ref.current && !e.composedPath().includes(ref.current)) setPinned(false);
     };
-    document.addEventListener('pointerdown', onDown);
-    return () => document.removeEventListener('pointerdown', onDown);
+    document.addEventListener('pointerdown', onPress);
+    document.addEventListener('pointerup', onPress);
+    return () => {
+      document.removeEventListener('pointerdown', onPress);
+      document.removeEventListener('pointerup', onPress);
+    };
   }, [pinned]);
 
   return (
@@ -93,7 +99,11 @@ export function HelpIcon({ children, label = '도움말', placement = 'top' }: H
         aria-describedby={id}
         onClick={() => setPinned((p) => !p)}
         onFocus={(e) => e.currentTarget.matches(':focus-visible') && setHover(true)}
-        onBlur={() => setHover(false)}
+        onBlur={(e) => {
+          setHover(false);
+          // 다른 요소로 옮겨 갔을 때만 닫는다. 창을 바꾸면 relatedTarget이 없다
+          if (e.relatedTarget) setPinned(false);
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Escape' && open) {
             e.preventDefault();
