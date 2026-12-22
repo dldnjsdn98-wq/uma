@@ -13,6 +13,7 @@ import { LiveBar } from './LiveBar.tsx';
 import { m } from './messages.ts';
 import { MyEventDialog } from './MyEventDialog.tsx';
 import { MyEventsList } from './MyEvents.tsx';
+import { gimmickNow, overlayState, toggleOverlay } from './overlay-state.ts';
 import { ProgressTab } from './ProgressTab.tsx';
 import { RecordsTab } from './RecordsTab.tsx';
 import { SessionHeader } from './SessionHeader.tsx';
@@ -21,12 +22,10 @@ import {
   activeId,
   closeSaveEvent,
   editDeck,
-  gimmickNow,
   linkParents,
   live,
   myEventDraft,
   myEvents,
-  overlayState,
   records,
   saveEventOpen,
   screenKind,
@@ -34,7 +33,6 @@ import {
   startSession,
   state,
   stopLive,
-  toggleOverlay,
 } from './state.ts';
 import './training.css';
 

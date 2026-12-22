@@ -10,7 +10,15 @@ import {
   type Rect,
 } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
-import { CHANGED, readRegion, region, toNumber, voteKey } from './training-region.ts';
+import {
+  CHANGED,
+  contentKey,
+  fixDigits,
+  readRegion,
+  region,
+  toNumber,
+  voteKey,
+} from './training-region.ts';
 
 /**
  * 체력 글자 "80/100"(최대 체력이 늘면 "100/110") → 0~100. 막대 테두리에 걸쳐 '/'가 5·-로 읽히거나 빠지므로
@@ -22,7 +30,7 @@ export function energyFromText(
   bar?: number | null,
 ): number | null {
   if (!text) return null;
-  const t = text.replace(/[oO]/g, '0').replace(/[lI|]/g, '1');
+  const t = fixDigits(text);
   const candidates: number[] = [];
   const push = (hp: number, max: number) => {
     if (max >= 50 && max <= 200 && hp >= 0 && hp <= max)
@@ -179,7 +187,7 @@ export function trainingHudRecognizer(): ScreenRecognizer {
         moodText: texts['mood'] ?? null,
         energy: hp.energy,
       };
-      const sig = JSON.stringify({ ...e, at: 0 });
+      const sig = contentKey(e);
       if (sig === last) return [];
       last = sig;
       // 진단(숫자만): 글자 원문은 남기지 않고 길이만

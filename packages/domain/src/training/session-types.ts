@@ -1,4 +1,4 @@
-/** 육성 세션의 기록(entry)과 상태 타입. 규칙은 `session.ts` 맨 위 */
+/** 육성 세션의 기록(entry)과 상태 타입. 규칙은 `replay.ts` 맨 위 */
 import type { EventIndex, SkillDictionary } from './catalog.ts';
 import type { MyEventIndex } from './my-events.ts';
 import type { Mood, StatValues } from './text.ts';

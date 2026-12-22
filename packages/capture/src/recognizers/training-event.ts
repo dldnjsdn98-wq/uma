@@ -14,6 +14,7 @@ import { cleanOcrText } from './factor.ts';
 import {
   AGREE,
   CHANGED,
+  contentKey,
   MAX_TEXT_READS,
   NEW_TEXT,
   readRegion,
@@ -228,7 +229,7 @@ export function trainingEventRecognizer(): ScreenRecognizer {
         choices,
         votes: { title: v.votes, total: v.total },
       };
-      const sig = JSON.stringify({ ...e, at: 0 });
+      const sig = contentKey(e);
       if (sig === last || (!v.value && !choices.length)) return hints;
       last = sig;
       ctx.debug?.(

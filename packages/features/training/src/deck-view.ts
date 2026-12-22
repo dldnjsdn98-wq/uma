@@ -15,7 +15,7 @@ import {
 import type { GoalProfile, SkillGrade } from '@uma/schema/goal';
 import { gradeOf, isImportant } from './model.ts';
 
-export interface DeckSkillView extends DeckSkillRow {
+interface DeckSkillView extends DeckSkillRow {
   name: string;
   grade: SkillGrade | null;
   important: boolean;
@@ -31,7 +31,7 @@ export interface DeckSlotView {
   linked: string | null;
 }
 
-export interface DeckSlotInput {
+interface DeckSlotInput {
   state: TrainingState;
   card: (id: string) => CardSkills | undefined;
   support: (id: string) => SupportSkills | undefined;

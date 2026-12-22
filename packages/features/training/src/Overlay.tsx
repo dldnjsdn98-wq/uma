@@ -54,8 +54,8 @@ export function OverlayView({
       <OverlayHead
         snap={snap}
         clickThrough={clickThrough}
-        {...(onClickThrough ? { onClickThrough } : {})}
-        {...(onClose ? { onClose } : {})}
+        onClickThrough={onClickThrough}
+        onClose={onClose}
       />
       {clickThrough && (
         <div class="training-overlay__band" role="status">

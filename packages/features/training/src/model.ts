@@ -9,7 +9,9 @@ import {
   parseTrainingDate,
   type ChoiceSummary,
   type EventIndex,
+  type DeckSlotRef,
   type EventOwner,
+  type OwnerEvents,
   type Range,
   type SkillDictionary,
   type TrainingEntryBody,
@@ -60,6 +62,18 @@ export function gradeOf(profile: GoalProfile | null, skillId: string | null): Sk
 }
 
 export const isImportant = (g: SkillGrade | null): boolean => g === 'required' || g === 'core';
+
+/** 남은 이벤트가 주는 힌트 가운데 목표 스킬(필수·핵심) 수 */
+export const importantLeft = (profile: GoalProfile | null, o: OwnerEvents): number =>
+  o.remainingHintSkills.filter((id) => isImportant(gradeOf(profile, id))).length;
+
+/** 덱 칸 이름(육성마·부모 1번·서포트 1번) */
+export const slotLabel = (ref: DeckSlotRef): string =>
+  ref.kind === 'trainee'
+    ? m.deck.trainee
+    : ref.kind === 'parent'
+      ? m.deck.parentSlot(ref.index)
+      : m.deck.supportSlot(ref.index);
 
 /** 시기 표시: 턴 번호 → "클래식 4월 후반" */
 export function turnLabel(turn: number | null | undefined): string | null {

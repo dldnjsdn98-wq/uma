@@ -49,7 +49,10 @@ export default defineFeature({
     },
   },
   async setup() {
-    const { initTraining, wireOverlay, persistNow } = await import('./state.ts');
+    const [{ initTraining, persistNow }, { wireOverlay }] = await Promise.all([
+      import('./state.ts'),
+      import('./overlay-state.ts'),
+    ]);
     void initTraining();
     const off = wireOverlay();
     return () => {

@@ -6,6 +6,7 @@ import {
   EMPTY_DECK,
   resolveScenario,
   scenarioOptions,
+  type DeckSlotRef,
   type TrainingDeck,
 } from '@uma/domain/training';
 import { includeUnreleased } from '@uma/feature-shell/selectors';
@@ -15,6 +16,7 @@ import { deckSelection } from '@uma/feature-deck/selectors';
 import { plannerTrainings } from '@uma/feature-planner/selectors';
 import { catalog, scenarios } from './data.ts';
 import { m } from './messages.ts';
+import { slotLabel } from './model.ts';
 import {
   applySource,
   planParentLinks,
@@ -23,20 +25,11 @@ import {
   type SourceOption,
 } from './sources.ts';
 
-type Slot = { kind: 'trainee' } | { kind: 'support'; i: number } | { kind: 'parent'; i: number };
-
 const clone = (d: TrainingDeck): TrainingDeck => ({
   ...d,
   supports: [...d.supports],
   parents: [...d.parents],
 });
-
-const slotName = (s: Slot) =>
-  s.kind === 'trainee'
-    ? m.deck.trainee
-    : s.kind === 'parent'
-      ? m.deck.parentSlot(s.i)
-      : m.deck.supportSlot(s.i);
 
 /** 칸에 넣을 카드 선택지(R 서포트 제외) */
 function usePickerOptions(view: CatalogView | null) {
@@ -96,7 +89,7 @@ function SlotTile({
   active,
   onPick,
 }: {
-  slot: Slot;
+  slot: DeckSlotRef;
   id: string | null;
   label: string;
   active: boolean;
@@ -110,7 +103,7 @@ function SlotTile({
       type="button"
       class={`training-slot${active ? ' training-slot--active' : ''}`}
       onClick={onPick}
-      aria-label={`${slotName(slot)}: ${name ?? m.deck.pick}`}
+      aria-label={`${slotLabel(slot)}: ${name ?? m.deck.pick}`}
     >
       <ImageCard
         alt={name ?? label}
@@ -141,7 +134,7 @@ export function DeckDialog({
 }) {
   const [deck, setDeck] = useState<TrainingDeck>(clone(EMPTY_DECK));
   const [links, setLinks] = useState<ParentLinks>([null, null]);
-  const [slot, setSlot] = useState<Slot | null>(null);
+  const [slot, setSlot] = useState<DeckSlotRef | null>(null);
   useEffect(() => {
     if (open) {
       setDeck(clone(initial ?? EMPTY_DECK));
@@ -168,14 +161,14 @@ export function DeckDialog({
     setDeck((d) => {
       const n = clone(d);
       if (slot.kind === 'trainee') n.trainee = id;
-      else if (slot.kind === 'support') n.supports[slot.i] = id;
-      else n.parents[slot.i] = id;
+      else if (slot.kind === 'support') n.supports[slot.index] = id;
+      else n.parents[slot.index] = id;
       return n;
     });
     setSlot(null);
   };
 
-  const tile = (s: Slot, id: string | null, label: string) => (
+  const tile = (s: DeckSlotRef, id: string | null, label: string) => (
     <SlotTile
       slot={s}
       id={id}
@@ -231,14 +224,16 @@ export function DeckDialog({
           <div class="training-deck__group">
             <strong>{m.deck.parents}</strong>
             <div class="training-deck__slots">
-              {deck.parents.map((id, i) => tile({ kind: 'parent', i }, id, m.deck.slot(i)))}
+              {deck.parents.map((id, i) =>
+                tile({ kind: 'parent', index: i as 0 | 1 }, id, m.deck.slot(i)),
+              )}
             </div>
           </div>
         </div>
         <div class="training-deck__group">
           <strong>{m.deck.supports}</strong>
           <div class="training-deck__slots">
-            {deck.supports.map((id, i) => tile({ kind: 'support', i }, id, m.deck.slot(i)))}
+            {deck.supports.map((id, i) => tile({ kind: 'support', index: i }, id, m.deck.slot(i)))}
           </div>
         </div>
         <p class="uma-muted">{m.deck.auto}</p>

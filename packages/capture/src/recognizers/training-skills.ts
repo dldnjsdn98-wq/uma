@@ -1,7 +1,15 @@
 import type { RecognitionEvent } from '@uma/schema/capture';
 import { majorityVote, type Rect } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
-import { AGREE, MAX_TEXT_READS, readRegion, region, toNumber, voteKey } from './training-region.ts';
+import {
+  AGREE,
+  contentKey,
+  MAX_TEXT_READS,
+  readRegion,
+  region,
+  toNumber,
+  voteKey,
+} from './training-region.ts';
 
 interface SkillRowTrack {
   names: string[];
@@ -89,7 +97,7 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
           cost: majorityVote(t.costs).value,
           raw: nv.tally.map((x) => x.value),
         };
-        const s = JSON.stringify({ ...e, at: 0 });
+        const s = contentKey(e);
         if (s === t.last) continue;
         t.last = s;
         ctx.debug?.(

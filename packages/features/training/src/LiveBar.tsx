@@ -1,6 +1,7 @@
 import { usePlatform } from '@uma/runtime';
 import { Badge, Button, HelpIcon, IconButton, Switch } from '@uma/ui';
 import { m } from './messages.ts';
+import { overlayState, setClickThrough } from './overlay-state.ts';
 import {
   closeSession,
   ended,
@@ -8,11 +9,9 @@ import {
   frames,
   live,
   liveDiag,
-  overlayState,
   pauseLive,
   paused,
   rolledFrom,
-  setClickThrough,
   state,
   undoRollover,
 } from './state.ts';

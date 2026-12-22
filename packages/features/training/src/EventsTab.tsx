@@ -6,7 +6,7 @@ import { Badge, Button, Checkbox, Chip, EmptyState, ImageCard, Panel, ProgressBa
 import { useState } from 'preact/hooks';
 import { deckEvents, names } from './data.ts';
 import { m } from './messages.ts';
-import { gradeOf, isImportant, ownerLabel } from './model.ts';
+import { gradeOf, importantLeft, isImportant, ownerLabel } from './model.ts';
 import { Unresolved } from './Review.tsx';
 import { markEvent, state } from './state.ts';
 
@@ -39,7 +39,7 @@ export function EventsTab({ onEditDeck }: { onEditDeck: () => void }) {
 function OwnerBlock({ o }: { o: OwnerEvents }) {
   const profile = activeGoalProfile.value;
   const [open, setOpen] = useState(o.owner.kind === 'support');
-  const important = o.remainingHintSkills.filter((id) => isImportant(gradeOf(profile, id))).length;
+  const important = importantLeft(profile, o);
   return (
     <Panel>
       <button

@@ -1,4 +1,18 @@
-/** 기록 → 상태: 처음부터 다시 접기. 규칙은 `session.ts` 맨 위, 턴·스탯은 `turns.ts` */
+/**
+ * 육성 세션 상태(TRN-01~06): **이벤트 소싱**. 인식 결과와 사용자 수정을 모두 기록(entry)으로 남기고,
+ * 상태는 기록을 처음부터 다시 접어서(replay) 만든다. 그래서 인식이 늦거나 틀려도 기록을 고치면(거절·수정)
+ * 언제든 같은 상태로 돌아온다.
+ *
+ * 규칙
+ * - 모든 기록은 key를 가진다. 같은 key의 자동 기록이 다시 오면 **갱신**이다(표가 더 모인 인식 결과):
+ *   처음 자리(순서)는 그대로 두고 내용만 바꾼다.
+ * - `reject`는 key로 자동 기록을 무시한다(오인식). 다시 살리려면 `restore`.
+ * - 힌트 Lv = 가장 최근의 절대값(스킬 화면에서 본 Lv·사용자 지정) + 그 뒤에 오른 단계 합.
+ * - 이벤트 발생 체크는 기록 순서대로: 자동 인식은 켜고, 사용자 표시는 켜거나 끈다.
+ * - OCR 원문은 기록에 그대로 두고, id 대조는 상태 계산 때 대조표(ctx)로 한다(데이터가 늦게 와도 다시 계산).
+ *
+ * 턴·스탯(오독 판정, 고친 칸)은 `turns.ts`가 맡는다.
+ */
 import { matchEventTitle } from './catalog.ts';
 import { compactLog, isAuto } from './log.ts';
 import {
@@ -22,7 +36,7 @@ export const HINT_REPEAT_MS = 30_000;
 
 type EntryOf<K extends TrainingEntry['kind']> = Extract<TrainingEntry, { kind: K }>;
 
-/** 접는 중인 상태 */
+/** 접는 중인 상태 가운데 종류별 함수가 같이 쓰는 것(나머지는 `replay` 안에) */
 interface Replay {
   ctx: TrainingContext;
   /** 사용자가 고친 대조: 자동 기록 key → id(null = 대조 안 함) */
@@ -114,19 +128,13 @@ function applyEvent(r: Replay, e: EntryOf<'event'>): void {
     r.unresolved.push({ key: e.key, kind: 'event', text: e.title, at: e.at });
 }
 
-/** 직전 자동 힌트를 다시 읽은 것인지 보고, 이번 것을 직전으로 기억한다 */
-function isRepeatedHint(r: Replay, skillId: string, delta: number, at: number): boolean {
-  const last = r.lastHint;
-  const turn = r.turns.lastTurn();
-  r.lastHint = { skillId, delta, turn, at };
-  return (
-    !!last &&
-    last.skillId === skillId &&
-    last.delta === delta &&
-    last.turn === turn &&
-    Math.abs(at - last.at) <= HINT_REPEAT_MS
-  );
-}
+/** 직전 자동 힌트를 다시 읽은 것인지 */
+const isRepeat = (last: Replay['lastHint'], now: NonNullable<Replay['lastHint']>): boolean =>
+  !!last &&
+  last.skillId === now.skillId &&
+  last.delta === now.delta &&
+  last.turn === now.turn &&
+  Math.abs(now.at - last.at) <= HINT_REPEAT_MS;
 
 function applyHint(r: Replay, e: EntryOf<'hint'>): void {
   const cur = r.current;
@@ -141,7 +149,11 @@ function applyHint(r: Replay, e: EntryOf<'hint'>): void {
     return;
   }
   const delta = parsed?.delta ?? 1;
-  if (!assigned && isRepeatedHint(r, skillId, delta, e.at)) return;
+  if (!assigned) {
+    const last = r.lastHint;
+    r.lastHint = { skillId, delta, turn: r.turns.lastTurn(), at: e.at };
+    if (isRepeat(last, r.lastHint)) return;
+  }
   const h = hintOf(r, skillId);
   h.hintLv = Math.min(5, h.hintLv + delta);
   h.uncertain ||= !!match && (match.ambiguous || match.score < 0.85);
@@ -151,7 +163,7 @@ function applyHint(r: Replay, e: EntryOf<'hint'>): void {
 /** 스킬 화면에서 본 줄: 획득 여부와 힌트 Lv(절대값) */
 function applySkillSeen(r: Replay, e: EntryOf<'skill-seen'>): void {
   r.lastHint = null;
-  if (!e.name) return;
+  if (!e.name || (e.acquired == null && e.hintLv == null)) return;
   const m = r.ctx.skills?.match(e.name);
   if (e.acquired != null && m && !m.ambiguous && !r.acquired.get(m.skill.id)?.manual)
     r.acquired.set(m.skill.id, { acquired: e.acquired, manual: false });

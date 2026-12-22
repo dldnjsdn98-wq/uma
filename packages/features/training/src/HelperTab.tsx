@@ -21,6 +21,16 @@ export function HelperTab() {
   // 데이터에 없고 내 기록(TRN-10)으로 맞춘 이벤트
   const mine = !ev && cur.myEventId ? myEventIndex.value.byId(cur.myEventId) : undefined;
   if (mine) return <MyEventView ev={mine} />;
+  const picker = (
+    <EventPickDialog
+      open={pick}
+      onClose={() => setPick(false)}
+      onPick={(id) => {
+        assignEvent(cur.key, id);
+        setPick(false);
+      }}
+    />
+  );
   if (!ev)
     return (
       <>
@@ -39,14 +49,7 @@ export function HelperTab() {
             </span>
           }
         />
-        <EventPickDialog
-          open={pick}
-          onClose={() => setPick(false)}
-          onPick={(id) => {
-            assignEvent(cur.key, id);
-            setPick(false);
-          }}
-        />
+        {picker}
       </>
     );
   const others =
@@ -92,14 +95,7 @@ export function HelperTab() {
         })}
       </ul>
       {d?.attribution && <p class="uma-muted">{d.attribution}</p>}
-      <EventPickDialog
-        open={pick}
-        onClose={() => setPick(false)}
-        onPick={(id) => {
-          assignEvent(cur.key, id);
-          setPick(false);
-        }}
-      />
+      {picker}
     </div>
   );
 }

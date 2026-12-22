@@ -18,6 +18,7 @@ import { m } from './messages.ts';
 import {
   describeChoice,
   gradeOf,
+  importantLeft,
   isImportant,
   ownerLabel,
   turnLabel,
@@ -66,7 +67,7 @@ export interface OverlayDeckSlot {
   skills: { name: string; lv: number; acquired: boolean; important: boolean }[] | null;
 }
 
-export interface SnapshotInput {
+interface SnapshotInput {
   state: TrainingState | null;
   live: OverlaySnapshot['live'];
   eventOnScreen: boolean;
@@ -178,7 +179,7 @@ function overlayRemaining(
       label: ownerLabel(o.owner, i.names),
       remaining: o.remaining,
       total: o.total,
-      important: o.remainingHintSkills.filter((id) => isImportant(gradeOf(i.profile, id))).length,
+      important: importantLeft(i.profile, o),
     }));
 }
 

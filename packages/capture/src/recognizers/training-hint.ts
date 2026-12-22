@@ -1,7 +1,15 @@
 import type { RecognitionEvent } from '@uma/schema/capture';
 import { majorityVote, regionSignature, signatureDiff } from '@uma/vision';
 import type { ScreenRecognizer } from '../registry.ts';
-import { AGREE, MAX_TEXT_READS, NEW_TEXT, readRegion, region, voteKey } from './training-region.ts';
+import {
+  AGREE,
+  contentKey,
+  MAX_TEXT_READS,
+  NEW_TEXT,
+  readRegion,
+  region,
+  voteKey,
+} from './training-region.ts';
 
 /** 힌트 획득 문구(TRN-03). 문구가 바뀌면(연달아 두 개) 새 key */
 export function trainingHintRecognizer(): ScreenRecognizer {
@@ -45,7 +53,7 @@ export function trainingHintRecognizer(): ScreenRecognizer {
         raw: v.tally.map((t) => t.value),
         votes: { text: v.votes, total: v.total },
       };
-      const s = JSON.stringify({ ...e, at: 0 });
+      const s = contentKey(e);
       if (s === last) return [];
       last = s;
       ctx.debug?.(

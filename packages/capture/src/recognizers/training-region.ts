@@ -1,4 +1,5 @@
 /** 육성 인식기 공용: 프로필 영역 자르기, 한 줄 OCR, 숫자 정리, 다시 읽기 기준 */
+import type { RecognitionEvent } from '@uma/schema/capture';
 import {
   binarizeForOcr,
   binarizeWhitish,
@@ -69,9 +70,15 @@ export async function readRegion(
   return { text: text || null, sig, skipped: false };
 }
 
+/** 숫자 OCR의 흔한 오인식: O→0, l·I·|→1 */
+export const fixDigits = (s: string) => s.replace(/[oO]/g, '0').replace(/[lI|]/g, '1');
+
+/** 사건 내용 비교용(시각 제외): 앞에 낸 것과 같으면 다시 내지 않는다 */
+export const contentKey = (e: RecognitionEvent) => JSON.stringify({ ...e, at: 0 });
+
 export const toNumber = (s: string | null, max = 9999): number | null => {
   if (!s) return null;
-  const t = s.replace(/[oO]/g, '0').replace(/[lI|]/g, '1').replace(/\D/g, '');
+  const t = fixDigits(s).replace(/\D/g, '');
   if (!t) return null;
   const n = Number(t);
   return n <= max ? n : null;
