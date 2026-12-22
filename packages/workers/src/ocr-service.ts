@@ -25,17 +25,57 @@ export function setOcrProvider(next: OcrProvider | null): void {
 }
 
 /**
- * tesseract.js 7은 학습 데이터를 못 받으면 createWorker가 성공도 실패도 하지 않아 인식이 끝없이 기다린다.
- * 오류를 받으면 실패로 끝낸다(다음 요청에서 다시 만든다).
+ * tesseract.js 7은 학습 데이터를 못 받으면 createWorker가 성공도 실패도 하지 않아 인식이 끝없이 기다리고,
+ * 만들어 둔 Worker도 끝내지 않는다(손잡이를 주지 않는다). 오류를 받으면 Worker를 끝내고 실패로 끝낸다.
+ * 다시 만드는 간격은 createTesseractOcr가 정한다.
  */
 export const settling =
   (create: TesseractCreateWorker): TesseractCreateWorker =>
   (lang, oem, options) =>
     new Promise((resolve, reject) => {
-      const errorHandler = (e: unknown) =>
-        reject(e instanceof Error ? e : new Error(`OCR 준비 실패: ${String(e)}`));
-      create(lang, oem, { ...options, errorHandler }).then(resolve, reject);
+      let settled = false;
+      let workers: Worker[] = [];
+      // 준비가 끝난 뒤의 인식 오류도 errorHandler로 온다: 그때는 요청마다 따로 실패하므로 여기서는 무시한다
+      const fail = (e: unknown) => {
+        if (settled) return;
+        settled = true;
+        for (const w of workers) w.terminate();
+        reject(
+          e instanceof Error
+            ? e
+            : new Error(`OCR 준비 실패: ${e ? String(e) : '파일을 받지 못함'}`),
+        );
+      };
+      const made = catchWorkers(() => create(lang, oem, { ...options, errorHandler: fail }));
+      workers = made.workers;
+      // 부르는 도중에 실패했으면(위 fail이 먼저 돌았으면) 이제 끝낸다
+      if (settled) for (const w of workers) w.terminate();
+      made.result.then((worker) => {
+        settled = true;
+        resolve(worker);
+      }, fail);
     });
+
+/**
+ * run이 부르는 즉시 만드는 Worker를 함께 돌려준다. tesseract.js는 createWorker를 부르는 즉시 Worker를 만든다.
+ * 전역 Worker는 run이 돌아오면 바로 되돌리므로 다른 코드가 만드는 Worker는 섞이지 않는다.
+ */
+function catchWorkers<T>(run: () => T): { result: T; workers: Worker[] } {
+  const workers: Worker[] = [];
+  const Original = globalThis.Worker;
+  if (typeof Original === 'undefined') return { result: run(), workers };
+  globalThis.Worker = class extends Original {
+    constructor(url: string | URL, options?: WorkerOptions) {
+      super(url, options);
+      workers.push(this);
+    }
+  };
+  try {
+    return { result: run(), workers };
+  } finally {
+    globalThis.Worker = Original;
+  }
+}
 
 export function ocrEngine(assetBase: string): OcrEngine {
   if (provider) return provider(assetBase);

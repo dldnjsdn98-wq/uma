@@ -36,4 +36,5 @@ const { image, canvas } = readRegion(bitmap, { x, y, width, height }, outWidth, 
 | OCR 파일    | `assets/ocr/`(worker.min.js, tesseract-core-*-lstm.wasm.js, kor·eng.traineddata.gz = tessdata 4.0.0_best_int, eng는 `kor+eng`로 읽을 때만 내려받는다). `tools/vite-static`이 내보낸다. 외부 CDN 접속 없음 |
 | 라이선스    | `ENGINE_LICENSES`(OpenCV.js·tesseract.js·Tesseract/tessdata, Apache-2.0) → 설정 > 정보                                                                                                                    |
 
+- OCR 준비(엔진·학습 데이터)에 실패하면 그 Worker를 끝내고, 같은 언어는 5초 동안 같은 오류를 바로 돌려준다. 그 뒤 요청에서 다시 만든다.
 - 사진은 Worker로 소유권을 넘겨(transfer) 복사 없이 처리하며, 어디로도 보내지 않는다.
