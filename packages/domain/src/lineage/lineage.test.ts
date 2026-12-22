@@ -181,6 +181,39 @@ describe('편집 연산', () => {
     ]);
     expect(() => swapBranches(base, 1, 3, { output: 'middle' })).toThrow(/swap-nested/);
   });
+  describe('실제 개체 칸 복사·교환(D42)', () => {
+    // #1에 실제 개체를 둔다. 그 아래 #3·#4 카드는 초안에 남아 있지만 가려진다
+    const linked = base.map((n) => (n.index === 1 ? { ...n, individualId: 'ind' } : n));
+    const individual = { id: 'ind', name: '내 개체', cardId: '100101', factors: [], own: null };
+    const hiddenIn = (d: DraftNode[]) =>
+      evaluateTree(d, {
+        card: (id) => ({ ...card(1), id, characterId: id.slice(0, 4) }),
+        isOwned: () => true,
+        race,
+        individuals: () => ({ ...individual, skills: {} }),
+      }).hidden;
+
+    it.each([true, false])('#0으로 복사하면 카드만 옮기고 윗세대가 보인다(한 칸 %s)', (single) => {
+      const c = copyBranch(linked, 1, 0, { single, output: 'middle' });
+      expect(c[0]).toMatchObject({ cardId: '100101', mode: 'auto', factor: null });
+      expect(c[0]).not.toHaveProperty('individualId');
+      // 계통 복사면 #1의 부모(#3·#4)가 #1·#2로 온다. 한 칸이면 #1은 그대로 실제 개체다
+      expect([c[1]!.cardId, c[2]!.cardId]).toEqual(
+        single ? ['100101', '100201'] : ['100301', '100401'],
+      );
+      expect(hiddenIn(c).has(1)).toBe(false);
+      expect(hiddenIn(c).has(2)).toBe(false);
+      expect(hiddenIn(c).has(3)).toBe(single);
+    });
+
+    it('다른 칸으로 복사하거나 교환하면 개체 연결을 지킨다', () => {
+      const c = copyBranch(linked, 1, 2, { output: 'middle' });
+      expect([c[1]!.individualId, c[2]!.individualId]).toEqual(['ind', 'ind']);
+      const s = swapBranches(linked, 1, 2, { output: 'middle' });
+      expect(s[2]!.individualId).toBe('ind');
+      expect(s[1]!.individualId).toBeUndefined();
+    });
+  });
   it('자동 결과 반영은 잠금·메모를 이어받는다', () => {
     const prev = base.map((n) => (n.index === 1 ? { ...n, factorLocked: true, note: '메모' } : n));
     const d = draftFromPlan(

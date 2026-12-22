@@ -20,10 +20,11 @@ import {
   Tooltip,
 } from '@uma/ui';
 import { editGoal, saveFailed } from './actions.ts';
+import { RailLegend } from './RailLegend.tsx';
 import { BalanceEditor } from './BalanceEditor.tsx';
 import type { BaseData } from './data.ts';
 import { m } from './messages.ts';
-import { setBalanceRule, setSkillMark, setSkillWeight } from './model.ts';
+import { raceEnded, setBalanceRule, setSkillMark, setSkillWeight } from './model.ts';
 import { SkillTable } from './SkillTable.tsx';
 import {
   courseRail,
@@ -48,7 +49,7 @@ function Summary({ profile, today }: { profile: GoalProfile; today: string }) {
           {m.summary.estimated}
         </Badge>
       )}
-      {r.endKr && r.endKr < today && <Badge>{m.summary.ended}</Badge>}
+      {raceEnded(r, today) && <Badge>{m.summary.ended}</Badge>}
       {raceContext(r).rules.banDebuffs && (
         <Badge tone="danger" icon="error">
           {m.summary.debuffBan}
@@ -258,19 +259,22 @@ export function ProfileView({
   return (
     <div class="goal-stack">
       <Summary profile={profile} today={today} />
-      <CourseRail
-        label={m.summary.rail(profile.race.name)}
-        length={profile.course.distance}
-        format={(x) => `${x}m`}
-        segments={rail.segments}
-        slopes={rail.slopes}
-        markers={rail.markers}
-        ranges={
-          selRow
-            ? selRow.v.zones.map((z) => ({ from: z.start, to: z.end, tone: 'accent' as const }))
-            : []
-        }
-      />
+      <div class="goal-section">
+        <CourseRail
+          label={m.summary.rail(profile.race.name)}
+          length={profile.course.distance}
+          format={(x) => `${x}m`}
+          segments={rail.segments}
+          slopes={rail.slopes}
+          markers={rail.markers}
+          ranges={
+            selRow
+              ? selRow.v.zones.map((z) => ({ from: z.start, to: z.end, tone: 'accent' as const }))
+              : []
+          }
+        />
+        <RailLegend slopes={rail.slopes} />
+      </div>
       <div class="goal-row goal-row--spread">
         <StatsPanel profile={profile} />
         <Button

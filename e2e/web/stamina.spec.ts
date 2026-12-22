@@ -1,11 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { saveNewGoal } from '../helpers.ts';
 
 test('목표에서 온존 계산을 열고 스탯을 바꾸면 판정이 바뀐다', async ({ page }) => {
   await page.goto('./#/goal');
-  await page.getByRole('button', { name: '새 목표' }).first().click();
-  const dialog = page.getByRole('dialog', { name: '새 목표' });
-  await dialog.getByLabel('대회').selectOption('cm43'); // 나카야마 2500
-  await dialog.getByRole('button', { name: '저장' }).click();
+  await saveNewGoal(page, 'cm43'); // 나카야마 2500
   await page.getByRole('button', { name: '온존 계산 열기' }).click();
 
   await expect(page.getByRole('heading', { level: 1, name: '온존 계산' })).toBeVisible();

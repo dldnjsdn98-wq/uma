@@ -95,3 +95,16 @@ describe('서비스 상시 알림 동작', () => {
     }
   });
 });
+
+describe('WebView 렌더러 종료', () => {
+  // 하나라도 처리하지 않으면(false) 시스템이 앱 전체를 끝낸다. 앱 화면과 패널은 렌더러를 함께 쓸 수 있어 둘 다 처리해야 한다(D28)
+  it.each(['kr/gongbang/uma/overlay/PanelWeb.kt', 'kr/gongbang/uma/MainActivity.kt'])(
+    '%s: onRenderProcessGone을 처리한다',
+    (file) => {
+      const src = readFileSync(join(javaRoot, file), 'utf8');
+      const at = src.indexOf('override fun onRenderProcessGone');
+      expect(at).toBeGreaterThan(0);
+      expect(src.slice(at, src.indexOf('\n            }\n', at))).toContain('return true');
+    },
+  );
+});

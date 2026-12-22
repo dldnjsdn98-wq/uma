@@ -10,6 +10,7 @@ import {
   Icon,
   IconButton,
   PedigreeLines,
+  Segmented,
   Switch,
   toast,
   Tooltip,
@@ -25,10 +26,12 @@ import {
   undo,
 } from './actions.ts';
 import { characterAt, type PlannerCtx } from './context.ts';
+import { LineageList } from './LineageList.tsx';
 import { AFFINITY_FORMULA_URL, m } from './messages.ts';
 import { TreeNode } from './TreeNode.tsx';
 import { TreeZoom } from './TreeZoom.tsx';
 import { useNodeDrag } from './use-node-drag.ts';
+import { usePhone } from './use-phone.ts';
 
 interface Props {
   ctx: PlannerCtx;
@@ -37,9 +40,14 @@ interface Props {
   onSlots: () => void;
 }
 
-/** 트리 워크스페이스(PLN-06): 혈통서 괄호선으로 7칸(또는 31칸)을 잇는다. 왼쪽 육성 대상, 오른쪽 계승원 */
+/**
+ * 트리 워크스페이스(PLN-06): 혈통서 괄호선으로 7칸(또는 31칸)을 잇는다. 왼쪽 육성 대상, 오른쪽 계승원.
+ * 폰에서는 부모별 세로 목록이 기본이고, 트리로 바꿔 볼 수 있다
+ */
 export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
   const [full, setFull] = useState(false);
+  const phone = usePhone();
+  const [phoneView, setPhoneView] = useState<'list' | 'tree'>('list');
   const [moving, setMoving] = useState<number | null>(null);
   const { draft, evaluation, previewing } = ctx;
   const output = ctx.inputs.output;
@@ -73,26 +81,26 @@ export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
   useHistoryKeys();
 
   const depth = full ? 4 : 2;
-  const build = (i: number): PedigreeNode => {
-    const ended = evaluation.hidden.has(i) || !!nodeAt(draft, i)?.individualId;
-    return {
-      id: String(i),
-      content: (
-        <TreeNode
-          ctx={ctx}
-          index={i}
-          isMoving={moving === i}
-          moveTo={moving === i ? null : droppable(moving, i)}
-          drop={drag.over === i ? droppable(drag.from(), i) : null}
-          dragProps={drag.handleProps(i)}
-          onMove={() => setMoving(moving === i ? null : i)}
-          onMoveHere={() => (tryMove(moving!, i, true), setMoving(null))}
-          onOpen={onOpen}
-        />
-      ),
-      ...(depthOf(i) < depth && !ended ? { parents: parentsOf(i).map(build) } : {}),
-    };
-  };
+  /** 실제 개체라 윗세대를 그리지 않는 칸 */
+  const ended = (i: number) => evaluation.hidden.has(i) || !!nodeAt(draft, i)?.individualId;
+  const node = (i: number) => (
+    <TreeNode
+      ctx={ctx}
+      index={i}
+      isMoving={moving === i}
+      moveTo={moving === i ? null : droppable(moving, i)}
+      drop={drag.over === i ? droppable(drag.from(), i) : null}
+      dragProps={drag.handleProps(i)}
+      onMove={() => setMoving(moving === i ? null : i)}
+      onMoveHere={() => (tryMove(moving!, i, true), setMoving(null))}
+      onOpen={onOpen}
+    />
+  );
+  const build = (i: number): PedigreeNode => ({
+    id: String(i),
+    content: node(i),
+    ...(depthOf(i) < depth && !ended(i) ? { parents: parentsOf(i).map(build) } : {}),
+  });
 
   const score = treeAffinity(characterAt(ctx, draft), ctx.affinity);
   const errors = [...evaluation.warnings.entries()].flatMap(([i, ws]) =>
@@ -131,9 +139,21 @@ export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
           <span>{errors.slice(0, 4).join(', ')}</span>
         </p>
       )}
-      <TreeZoom>
-        <PedigreeLines root={build(0)} label={m.tree.label} draw={previewing} />
-      </TreeZoom>
+      {phone && (
+        <Segmented
+          label={m.tree.view}
+          value={phoneView}
+          onChange={setPhoneView}
+          items={(['list', 'tree'] as const).map((v) => ({ value: v, label: m.tree.views[v] }))}
+        />
+      )}
+      {phone && phoneView === 'list' ? (
+        <LineageList depth={depth} ended={ended} node={node} />
+      ) : (
+        <TreeZoom>
+          <PedigreeLines root={build(0)} label={m.tree.label} draw={previewing} />
+        </TreeZoom>
+      )}
     </section>
   );
 }
