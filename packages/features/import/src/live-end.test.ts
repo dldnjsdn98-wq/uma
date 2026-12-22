@@ -1,0 +1,107 @@
+/** 화면 연결이 밖에서 끝났을 때(D91): 육성 도우미가 같은 공유를 끊어도 가져오기가 연결된 것처럼 남지 않는다 */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { endedEmitter, type FrameSource } from '@uma/capture';
+
+vi.mock('@uma/workers/vision', () => ({
+  absoluteAssetBase: (s: string) => s,
+  frameAnalyzerClient: () => ({ reset() {}, release() {} }),
+}));
+vi.mock('@uma/workers/ocr', () => ({ ocrEngine: () => null }));
+vi.mock('./live-dictionaries.ts', () => ({
+  factorDictionary: async () => [],
+  supportNameList: async () => [],
+}));
+vi.mock('@uma/runtime', async (orig) => {
+  const { signal } = await import('@preact/signals');
+  const { liveStore } = await import('./live-store.ts');
+  return {
+    ...(await orig<object>()),
+    persisted: () => ({
+      value: signal(liveStore.defaults()),
+      loaded: signal(true),
+      update: async () => undefined,
+    }),
+  };
+});
+
+const { ended, session, startLive, stopLive } = await import('./live-state.ts');
+
+/** 프레임은 오지 않고 끝날 때까지 기다리는 소스 */
+function source(kind: FrameSource['kind']) {
+  const e = endedEmitter();
+  let wake = () => {};
+  const finish = (reason: 'stopped' | 'ended' | 'error') => {
+    e.fire(reason);
+    wake();
+  };
+  const src: FrameSource = {
+    kind,
+    label: '화면',
+    // eslint-disable-next-line require-yield
+    async *frames() {
+      await new Promise<void>((r) => (wake = r));
+    },
+    stop: () => finish('stopped'),
+    onEnded: e.on,
+  };
+  return { src, finish };
+}
+
+afterEach(() => stopLive());
+
+describe('화면 연결 끝', () => {
+  it.each([
+    ['다른 화면이 공유를 끊음', 'stopped', 'ended'],
+    ['시스템이 끝냄', 'ended', 'ended'],
+    ['오류', 'error', 'error'],
+  ] as const)('%s: 연결을 풀고 끊긴 상태로 바꾼다', async (_name, reason, want) => {
+    const { src, finish } = source('android');
+    await startLive(src);
+    expect(session.value?.source).toBe(src);
+    finish(reason);
+    expect(session.value).toBeNull();
+    expect(ended.value).toBe(want);
+  });
+
+  it('여기서 직접 끊으면 끊김 안내를 띄우지 않는다', async () => {
+    const { src } = source('android');
+    await startLive(src);
+    stopLive();
+    expect(session.value).toBeNull();
+    expect(ended.value).toBeNull();
+  });
+
+  it('새 소스로 바꾸면 앞 소스가 끝난 것으로 새 연결을 풀지 않는다', async () => {
+    const a = source('android');
+    const b = source('android');
+    await startLive(a.src);
+    await startLive(b.src);
+    a.finish('ended');
+    expect(session.value?.source).toBe(b.src);
+    expect(ended.value).toBeNull();
+  });
+
+  it('이름 사전을 읽는 사이 공유가 끝나도 끊긴 상태로 바꾼다', async () => {
+    const { src, finish } = source('android');
+    const starting = startLive({
+      ...src,
+      // 이미 끝난 소스: 알림은 지나갔고 프레임도 없다
+      // eslint-disable-next-line require-yield
+      async *frames() {
+        return;
+      },
+    });
+    finish('stopped');
+    await starting;
+    await vi.waitFor(() => expect(session.value).toBeNull());
+    expect(ended.value).toBe('ended');
+  });
+
+  it('녹화 영상은 끝까지 읽어도 연결을 남겨 "끝까지 읽었어요"를 보인다', async () => {
+    const { src, finish } = source('video');
+    await startLive(src);
+    finish('ended');
+    expect(session.value?.source).toBe(src);
+    expect(ended.value).toBe('ended');
+  });
+});
