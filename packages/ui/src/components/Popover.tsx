@@ -1,7 +1,8 @@
 import type { ComponentChildren, VNode } from 'preact';
 import { cloneElement } from 'preact';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { pushLayer } from './layers.ts';
+import { useUniqueId } from './uid.ts';
 
 export interface PopoverProps {
   /** 여닫는 버튼 하나. aria-expanded·aria-controls를 붙여 준다 */
@@ -14,7 +15,7 @@ export interface PopoverProps {
 
 /** 버튼 아래에 뜨는 작은 패널(메뉴·빠른 설정). 바깥을 누르거나 ESC로 닫힌다. */
 export function Popover({ trigger, children, align = 'start', label }: PopoverProps) {
-  const id = useId();
+  const id = useUniqueId();
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLSpanElement>(null);
   const panel = useRef<HTMLDivElement>(null);

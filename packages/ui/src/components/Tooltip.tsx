@@ -1,7 +1,8 @@
 import type { ComponentChildren, VNode } from 'preact';
 import { cloneElement } from 'preact';
-import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from './Icon.tsx';
+import { useUniqueId } from './uid.ts';
 
 export interface TooltipProps {
   /** 툴팁 내용(짧게) */
@@ -13,7 +14,7 @@ export interface TooltipProps {
 
 /** 마우스를 올리거나 포커스하면 보이는 짧은 설명. 대상에 aria-describedby를 붙인다. */
 export function Tooltip({ content, children, placement = 'top' }: TooltipProps) {
-  const id = useId();
+  const id = useUniqueId();
   const [open, setOpen] = useState(false);
   const show = () => setOpen(true);
   const hide = () => setOpen(false);
@@ -57,7 +58,7 @@ export interface HelpIconProps {
  * (?) 도움말 아이콘. 데스크톱은 마우스를 올리면, 터치 기기는 누르면 열린다. 바깥을 누르거나 ESC로 닫힌다.
  */
 export function HelpIcon({ children, label = '도움말', placement = 'top' }: HelpIconProps) {
-  const id = useId();
+  const id = useUniqueId();
   const [hover, setHover] = useState(false);
   const [pinned, setPinned] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
