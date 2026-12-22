@@ -1,7 +1,5 @@
 import { useSignal } from '@preact/signals';
 import { useMemo } from 'preact/hooks';
-import { createId } from '@uma/core';
-import { keyedStore } from '@uma/runtime';
 import {
   INCOME_CATEGORY_GROUP,
   INCOME_GROUPS,
@@ -16,18 +14,7 @@ import {
   incomeByCategory,
   type IncomeEntry,
 } from '@uma/domain/income';
-import { changedFields, editIncomeId } from './overrides.ts';
-import {
-  Badge,
-  Button,
-  Drawer,
-  EmptyState,
-  Field,
-  Input,
-  Table,
-  ThemeProvider,
-  toast,
-} from '@uma/ui';
+import { Badge, Button, Drawer, EmptyState, Table, ThemeProvider } from '@uma/ui';
 import { CATEGORY_LABEL, GROUP_LABEL, fmtDate, m } from './messages.ts';
 import {
   dateResolver,
@@ -37,8 +24,9 @@ import {
   type FutureData,
   originalIncome,
 } from './model.ts';
-import { futureOverridesStore, type FutureOverride, type FuturePlan } from './store.ts';
-import { DateField, FieldGrid, NumberField } from './fields.tsx';
+import type { FutureOverride, FuturePlan } from './store.ts';
+import { DateField, FieldGrid } from './fields.tsx';
+import { AddIncomeDrawer, EditIncomeDrawer } from './IncomeForms.tsx';
 
 type Row = {
   id: IncomeCategory | 'total';
@@ -49,6 +37,28 @@ type Row = {
 };
 
 const groupOrder = (g: IncomeGroup | null) => (g ? INCOME_GROUPS.indexOf(g) : INCOME_GROUPS.length);
+
+/** 카테고리별 행(분류 → 쥬얼 많은 순)과 맨 아래 총합 행 */
+function categoryRows(by: ReturnType<typeof incomeByCategory>): Row[] {
+  return [
+    ...by.rows
+      .map((r) => ({
+        id: r.category,
+        label: CATEGORY_LABEL[r.category],
+        group: INCOME_CATEGORY_GROUP[r.category],
+        total: r.total,
+        count: r.count,
+      }))
+      .sort((a, b) => groupOrder(a.group) - groupOrder(b.group) || b.total.jewels - a.total.jewels),
+    {
+      id: 'total',
+      label: m.income.total,
+      group: null,
+      total: by.total,
+      count: by.rows.reduce((s, r) => s + r.count, 0),
+    },
+  ];
+}
 
 /** 기간 수입 계산기(FUT-05). 시트 '기간 사료 계산기'처럼 시작일·끝일을 모두 포함한다. */
 export function IncomeTab({
@@ -86,28 +96,7 @@ export function IncomeTab({
     [data, plan, overrides, range?.from, range?.to, base],
   );
   const by = range ? incomeByCategory(entries, range.from, range.to) : null;
-  const rows: Row[] = by
-    ? [
-        ...by.rows
-          .map((r) => ({
-            id: r.category,
-            label: CATEGORY_LABEL[r.category],
-            group: INCOME_CATEGORY_GROUP[r.category],
-            total: r.total,
-            count: r.count,
-          }))
-          .sort(
-            (a, b) => groupOrder(a.group) - groupOrder(b.group) || b.total.jewels - a.total.jewels,
-          ),
-        {
-          id: 'total' as const,
-          label: m.income.total,
-          group: null,
-          total: by.total,
-          count: by.rows.reduce((s, r) => s + r.count, 0),
-        },
-      ]
-    : [];
+  const rows = by ? categoryRows(by) : [];
   const detail = selected.value ? entries.filter((e) => e.category === selected.value) : [];
   const editing = useSignal<IncomeEntry | null>(null);
   return (
@@ -227,176 +216,5 @@ export function IncomeTab({
         />
       )}
     </div>
-  );
-}
-
-/**
- * 수입 항목 고치기·숨기기(FUT-02). 날짜가 정해진 항목만 고친다(매일·매주·매월 규칙은 안내만).
- * 데이터 항목은 'editIncome' 오버라이드로, 내가 추가한 항목은 그 항목을 바로 고친다.
- */
-function EditIncomeDrawer({
-  entry,
-  original,
-  data,
-  overrides,
-  onClose,
-}: {
-  entry: IncomeEntry;
-  /** 고치기 전 날짜·보상. 바뀐 필드만 저장하려고 비교한다 */
-  original: { date: string; reward: Resources } | null;
-  data: FutureData;
-  overrides: readonly FutureOverride[];
-  onClose: () => void;
-}) {
-  const store = keyedStore(futureOverridesStore);
-  const own = overrides.find((o) => o.kind === 'income' && o.id === entry.sourceId);
-  const item = data.income.items.find((i) => i.id === entry.sourceId);
-  const existing = overrides.find((o) => o.kind === 'editIncome' && o.target === entry.sourceId);
-  const editable = Boolean(own || item);
-  const date = useSignal<string | null>(entry.date);
-  const reward = useSignal<Resources>(entry.reward);
-  const run = (fn: () => Promise<unknown>, msg: string) =>
-    void fn()
-      .then(() => {
-        toast.show(msg);
-        onClose();
-      })
-      .catch(() => toast.error(m.actions.saveFailed));
-  const save = () => {
-    if (!date.value) return;
-    if (own?.kind === 'income')
-      run(
-        () => store.put(own.id, { ...own, date: date.value!, reward: reward.value }),
-        m.actions.saved,
-      );
-    else {
-      // 바꾼 필드만 저장한다(보상만 고치면 날짜는 예상일 그대로 데이터·보정을 따른다)
-      const form = { date: date.value, reward: reward.value };
-      const patch = original ? changedFields(original, form) : form;
-      if (!Object.keys(patch).length)
-        run(() => (existing ? store.delete(existing.id) : Promise.resolve()), m.actions.saved);
-      else
-        run(
-          () =>
-            // 옛 id로 저장된 고치기(픽업 id 변경 전)가 있으면 그 기록을 고친다
-            store.put(existing?.id ?? editIncomeId(entry.sourceId), {
-              id: existing?.id ?? editIncomeId(entry.sourceId),
-              kind: 'editIncome',
-              target: entry.sourceId,
-              ...patch,
-            }),
-          m.actions.saved,
-        );
-    }
-  };
-  const hide = () =>
-    own
-      ? run(() => store.delete(own.id), m.overrides.undone)
-      : run(() => {
-          const id = createId('hide-');
-          return store.put(id, { id, kind: 'hide', target: entry.sourceId });
-        }, m.actions.hidden);
-  return (
-    <Drawer
-      open
-      onClose={onClose}
-      title={entry.name}
-      footer={
-        editable ? (
-          <div class="future-inline">
-            <Button variant="primary" icon="check" disabled={!date.value} onClick={save}>
-              {m.actions.save}
-            </Button>
-            {existing && (
-              <Button
-                variant="ghost"
-                onClick={() => run(() => store.delete(existing.id), m.overrides.undone)}
-              >
-                {m.actions.restore}
-              </Button>
-            )}
-            <Button variant="ghost" icon="trash" onClick={hide}>
-              {own ? m.overrides.remove : m.actions.hide}
-            </Button>
-          </div>
-        ) : undefined
-      }
-    >
-      {editable ? (
-        <div class="future-stack">
-          {entry.rankBased && <Badge tone="warn">{m.overrides.editRank}</Badge>}
-          <DateField label={m.income.date} value={date.value} onChange={(v) => (date.value = v)} />
-          <FieldGrid>
-            {RESOURCE_KEYS.map((k) => (
-              <NumberField
-                key={k}
-                label={m.res[k]}
-                value={reward.value[k]}
-                onChange={(v) => (reward.value = { ...reward.value, [k]: v ?? 0 })}
-              />
-            ))}
-          </FieldGrid>
-          <Badge icon="info">{m.overrides.editHelp}</Badge>
-        </div>
-      ) : (
-        <EmptyState icon="info" title={m.overrides.editDaily} />
-      )}
-    </Drawer>
-  );
-}
-
-function AddIncomeDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const name = useSignal('');
-  const date = useSignal<string | null>(null);
-  const reward = useSignal<Resources>({ jewels: 0, charTickets: 0, supportTickets: 0, shards: 0 });
-  const save = async () => {
-    if (!name.value.trim() || !date.value) return;
-    const id = createId('user-income-');
-    await keyedStore(futureOverridesStore).put(id, {
-      id,
-      kind: 'income',
-      name: name.value.trim().slice(0, 80),
-      date: date.value,
-      reward: reward.value,
-    });
-    toast.success(m.actions.added);
-    name.value = '';
-    onClose();
-  };
-  return (
-    <Drawer
-      open={open}
-      onClose={onClose}
-      title={m.income.addItem}
-      footer={
-        <Button
-          variant="primary"
-          icon="plus"
-          disabled={!name.value.trim() || !date.value}
-          onClick={save}
-        >
-          {m.actions.add}
-        </Button>
-      }
-    >
-      <div class="future-stack">
-        <Field label={m.income.itemName}>
-          {(id) => (
-            <Input id={id} value={name.value} maxLength={80} onChange={(v) => (name.value = v)} />
-          )}
-        </Field>
-        <DateField label={m.income.date} value={date.value} onChange={(v) => (date.value = v)} />
-        <FieldGrid>
-          {RESOURCE_KEYS.map((k) => (
-            <NumberField
-              key={k}
-              label={m.res[k]}
-              value={reward.value[k]}
-              onChange={(v) => (reward.value = { ...reward.value, [k]: v ?? 0 })}
-            />
-          ))}
-        </FieldGrid>
-      </div>
-    </Drawer>
   );
 }
