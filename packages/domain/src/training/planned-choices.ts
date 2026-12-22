@@ -10,6 +10,7 @@
  *
  * 자동·조건 단계(`auto`)는 사용자가 정한 것이 아니다: 강조하지 않고, 놓친 이유로 '다른 선택지'를 대지 않는다(D66).
  */
+import { chainOrder, endsChain } from '../event-chain/index.ts';
 import { eventHints, summarizeChoice, type EventIndex, type IndexedEvent } from './catalog.ts';
 import type { PlannedChoice, TrainingState } from './session.ts';
 
@@ -51,24 +52,8 @@ const inDeck = (state: TrainingState, ev: IndexedEvent) => {
   return !card || state.deck.supports.includes(card);
 };
 
-const endsChain = (ev: IndexedEvent) =>
-  ev.event.choices.some((c) =>
-    c.outcomes.some((o) => o.rewards.some((r) => r.type === 'chainEnd')),
-  );
-
-/** 외출이 끊기면 나오지 않는 이벤트. 자료에 적힌 조건만 본다 */
-const needsOuting = (ev: IndexedEvent) =>
-  [...(ev.event.condition ?? []), ...ev.event.choices.map((c) => c.label ?? '')].some((t) =>
-    /외출 가능 시|외출 이벤트 모두 완료(?!하지)/.test(t),
-  );
-
-/**
- * 카드의 연속 이벤트에서 몇 번째인지. 덱의 카드 찾기(`domain/deck` event-options.ts)와 같은 기준이다(D70):
- * 단계 없이 연속 이벤트를 끊는 이벤트(외출 제안 등)는 관문이라 0, 외출이 이어져야 나오는 이벤트는 맨 뒤(Infinity).
- * 연속 이벤트와 상관없으면 null
- */
-const orderOf = (ev: IndexedEvent): number | null =>
-  ev.event.step ?? (endsChain(ev) ? 0 : needsOuting(ev) ? Infinity : null);
+/** 카드의 연속 이벤트에서 몇 번째인지. 덱의 카드 찾기와 같은 규칙을 쓴다(D70·D80) */
+const orderOf = (ev: IndexedEvent) => chainOrder(ev.event);
 
 /** 정한 것이 지금 데이터와 맞을 때만 풀어낸다(카드·선택지·스킬이 다르면 null) */
 function resolve(
@@ -111,7 +96,7 @@ function outcomesByHints(state: TrainingState, ev: IndexedEvent) {
       c.outcomes.map((o) => ({
         choice: c.index,
         skills: o.rewards.flatMap((r) => (r.type === 'skillHint' && r.skillId ? [r.skillId] : [])),
-        ends: o.rewards.some((r) => r.type === 'chainEnd'),
+        ends: endsChain(o),
       })),
     )
     .filter((o) => read.got.every((id) => o.skills.includes(id)));
