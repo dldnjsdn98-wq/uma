@@ -160,3 +160,42 @@ describe('스킬 화면에 보이는 줄의 자리(TRN-12)', () => {
     expect(rowsOf(await frame(null, { kindChanged: true }))[0]!.rows).toHaveLength(3);
   });
 });
+
+describe('읽다가 난 오류(D68)', () => {
+  const skillsOf = (es: RecognitionEvent[]) =>
+    es.flatMap((e) => (e.type === 'training-skill' ? [[e.key, e.name, e.hintLv]] : []));
+  /** n번째 OCR만 실패시킨다(한 줄에 이름·힌트 Lv 두 번) */
+  const failAt = (ctx: RecognizerContext, n: number) => {
+    const read = ctx.ocr!.recognize;
+    let i = 0;
+    ctx.ocr!.recognize = (...a) => (++i === n ? Promise.reject(new Error('ocr')) : read(...a));
+  };
+
+  it('5번째 OCR(셋째 줄 이름)만 실패해도 앞줄의 스킬은 나오고, 그 줄은 다음 프레임에 나온다', async () => {
+    const { frame, ctx } = setup();
+    failAt(ctx, 5);
+    expect(skillsOf(await frame(null, { kindChanged: true }))).toEqual([
+      ['k1:0', '외장 탱크', 0],
+      ['k1:1', '좋은 출발', 0],
+    ]);
+    expect(skillsOf(await frame(0))).toContainEqual(['k1:2', '직선 가속', 0]);
+  });
+
+  it('첫 줄에서 실패해도 뒷줄은 읽는다. 힌트 Lv만 실패하면 이름도 더하지 않고 다시 읽는다', async () => {
+    const { frame, ctx } = setup();
+    failAt(ctx, 2);
+    const first = await frame(null, { kindChanged: true });
+    expect(skillsOf(first).map((x) => x[0])).toEqual(['k1:1', 'k1:2']);
+    expect(rowsOf(first)[0]!.rows[0]).toMatchObject({ name: null, sure: false });
+    expect(skillsOf(await frame(0))).toContainEqual(['k1:0', '외장 탱크', 0]);
+  });
+
+  it('인식이 멈춰서 난 오류는 그대로 올린다', async () => {
+    const { frame, ctx } = setup();
+    const stop = new AbortController();
+    (ctx as { signal: AbortSignal }).signal = stop.signal;
+    failAt(ctx, 1);
+    stop.abort();
+    await expect(frame(null, { kindChanged: true })).rejects.toThrow('ocr');
+  });
+});
