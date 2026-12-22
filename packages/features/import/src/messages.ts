@@ -143,10 +143,9 @@ export const m = {
     newBadge: '새로',
     newKinds: (n: number, picked: number) =>
       picked < n ? `보유에 없던 ${n}종 · 선택 ${picked}` : `보유에 없던 ${n}종`,
-    newOnly: '보유에 없던 것만 보기',
     newHelp: (hidden: number) =>
       hidden
-        ? `지금 보유 목록에 없는 후보예요. 그중 ${hidden}종은 미출시라 숨어 있다가 반영하면 보여요`
+        ? `지금 보유 목록에 없는 후보예요. 눌러서 이것만 모아 봐요. 그중 ${hidden}종은 미출시라 숨어 있다가 반영하면 보여요`
         : '지금 보유 목록에 없는 후보예요. 눌러서 이것만 모아 봐요',
     apply: '반영',
     applyN: (n: number) => `${n}개 반영`,

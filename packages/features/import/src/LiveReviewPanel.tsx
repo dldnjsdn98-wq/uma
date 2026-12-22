@@ -110,12 +110,7 @@ export function LiveReviewPanel() {
         />
         {fresh && fresh.kinds > 0 && (
           <>
-            <Chip
-              icon="filter"
-              selected={filterNew}
-              onClick={() => setOnlyNew(!filterNew)}
-              title={m.live.newOnly}
-            >
+            <Chip icon="filter" selected={filterNew} onClick={() => setOnlyNew(!filterNew)}>
               {m.live.newKinds(fresh.kinds, fresh.picked)}
             </Chip>
             <HelpIcon>{m.live.newHelp(fresh.hidden)}</HelpIcon>
