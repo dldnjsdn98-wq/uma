@@ -150,6 +150,10 @@ export const m = {
   },
   tree: {
     label: '가계도 트리',
+    view: '보기',
+    views: { list: '목록', tree: '트리' },
+    /** 세로 목록의 묶음 이름 */
+    branch: (root: number) => (root ? `부모 ${root} 계통` : GEN[0]),
     score: (base: number, complete: boolean, known: number) =>
       complete ? `기본 상성 ${n0(base)}점` : `미완성 ${known}/7항, 부분 ${n0(base)}점`,
     statusOk: '조건 충족',
