@@ -73,6 +73,27 @@ export type IntentMap = {
     payload: { images?: MediaId[]; factors?: FactorEntryInput[]; source: string; name?: string };
     result: { individualId: string };
   };
+  /**
+   * 읽은 재획득 회차 넘기기(FAC-11). 받는 쪽: factors — T12, 보내는 쪽: 화면 인식(T04)
+   * - `rerollId`가 없으면 새 묶음을 만든다. 같은 육성의 다음 회차는 돌려받은 id를 함께 보낸다. 없는 묶음이면 IntentError.
+   * - `round`: 0 = 처음, n = 재획득 n. 회차를 확실히 모르면 보내지 말고 사용자에게 먼저 묻는다.
+   * - `complete`: 목록을 끝까지 읽었는지. false면 '덜 읽음'으로 표시하고 순서를 매기지 않는다.
+   * - 같은 회차를 다시 보내면 사용자가 확인했거나 직접 넣은 줄은 그대로 두고 인식한 줄만 바꾼다.
+   *   `complete: false`면 새로 읽지 못한 줄도 남긴다(나눠 읽기). 한 번 끝까지 읽은 회차는 덜 읽음으로 돌아가지 않는다.
+   * - 인자는 확인 전으로 들어가고 이름은 사전 후보로만 보정한다. 개체는 만들지 않고 화면도 옮기지 않는다.
+   */
+  'factors.addRerollRound': {
+    payload: {
+      rerollId?: string;
+      round: number;
+      factors: FactorEntryInput[];
+      complete: boolean;
+      source: string;
+      /** 새 묶음의 이름(있던 묶음에는 쓰지 않는다) */
+      name?: string;
+    };
+    result: { rerollId: string };
+  };
   /** 영수증 합치기로 넘기기. 받는 쪽: receipts — T11 */
   'receipts.openWithImages': {
     /** `individualName`: 넘긴 쪽의 평가 개체 이름(선택, T11 추가). 있으면 "평가 개체: {이름}"으로 표시한다 */

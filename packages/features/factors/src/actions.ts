@@ -10,6 +10,7 @@ import {
   FactorColor,
   FactorEntryInput,
   FactorIndividual,
+  FactorReroll,
   type FactorEntry,
 } from '@uma/schema/factors';
 import type { KeyedStore, MediaStore, SingleStore } from '@uma/storage';
@@ -22,6 +23,8 @@ export interface FactorDeps {
   individuals: KeyedStore<FactorIndividual>;
   prefs: SingleStore<FactorPrefs>;
   draft: SingleStore<{ individual: FactorIndividual | null; receiptsFor?: string }>;
+  /** 재획득 묶음(FAC-11, 저장은 reroll/actions.ts) */
+  rerolls: KeyedStore<FactorReroll>;
   media: MediaStore;
   now?: () => Date;
 }
@@ -230,6 +233,8 @@ interface BackupDataV1 {
   prefs: FactorPrefs;
   /** media id → ZIP 안 경로 */
   media: Record<string, string>;
+  /** 재획득 묶음. 이 항목이 생기기 전 백업에는 없다 */
+  rerolls?: FactorReroll[];
 }
 
 function parseBackup(payload: BackupPayload): BackupDataV1 {
@@ -242,14 +247,18 @@ function parseBackup(payload: BackupPayload): BackupDataV1 {
   const individuals = d.individuals.map((x) => FactorIndividual.parse(x));
   if (new Set(individuals.map((i) => i.id)).size !== individuals.length)
     throw new Error('인자 평가 백업에 같은 개체 id가 있습니다');
+  const rerolls = (d.rerolls ?? []).map((x) => FactorReroll.parse(x));
+  if (rerolls.length > FACTOR_LIMITS.rerolls)
+    throw new Error(`재획득 묶음은 최대 ${FACTOR_LIMITS.rerolls}개입니다`);
   return {
     individuals,
+    rerolls,
     prefs: factorPrefs.parse(d.prefs),
     media: d.media as Record<string, string>,
   };
 }
 
-/** BackupSlice: 개체·기준은 data, 사진은 media/factors/<mediaId>.<확장자>. 임시 입력은 넣지 않는다 */
+/** BackupSlice: 개체·기준·재획득 묶음은 data, 사진은 media/factors/<mediaId>.<확장자>. 임시 입력은 넣지 않는다 */
 export function factorsBackupSlice(getDeps: () => FactorDeps): BackupSlice {
   return {
     id: 'factors',
@@ -280,7 +289,12 @@ export function factorsBackupSlice(getDeps: () => FactorDeps): BackupSlice {
           composite: value.composite && has.has(value.composite.mediaId) ? value.composite : null,
         });
       }
-      const data: BackupDataV1 = { individuals, prefs: await deps.prefs.get(), media: paths };
+      const data: BackupDataV1 = {
+        individuals,
+        prefs: await deps.prefs.get(),
+        media: paths,
+        rerolls: (await deps.rerolls.list()).map((e) => e.value),
+      };
       return { version: 1, data, media: files };
     },
     async validate(payload) {
@@ -315,6 +329,8 @@ export function factorsBackupSlice(getDeps: () => FactorDeps): BackupSlice {
         }
         await deps.individuals.put(ind.id, { ...ind, images, composite });
       }
+      await deps.rerolls.clear();
+      for (const r of d.rerolls ?? []) await deps.rerolls.put(r.id, r);
       await deps.prefs.set(d.prefs);
     },
   };
