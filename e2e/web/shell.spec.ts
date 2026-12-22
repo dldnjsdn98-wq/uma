@@ -196,11 +196,11 @@ test.describe('웹판 셸', () => {
     await expect(page.locator('.uma-shell')).not.toHaveClass(/uma-shell--collapsed/);
   });
 
-  test('UI 갤러리: 개발 중 기능을 켜야 열리고, 상세 드로어를 ESC로 닫는다', async ({ page }) => {
+  test('UI 갤러리: 인식 진단을 켜야 열리고, 상세 드로어를 ESC로 닫는다', async ({ page }) => {
     await page.goto('./#/ui-gallery');
     await expect(page.getByRole('heading', { level: 1, name: /UI 갤러리/ })).toHaveCount(0);
     await page.goto('./#/settings');
-    await page.getByRole('switch', { name: '개발 중 기능' }).click();
+    await page.getByRole('switch', { name: '인식 진단' }).click();
     await expect.poll(async () => (await storedSettings(page))?.showPreview).toBe(true);
     await page.goto('./#/ui-gallery');
     await expect(page.getByRole('heading', { level: 1, name: /UI 갤러리/ })).toBeVisible();

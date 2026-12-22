@@ -14,7 +14,7 @@ export const settingsSchema = z.object({
   density: z.enum(['comfortable', 'compact']),
   /** 사이드바 접힘 */
   sidebarCollapsed: z.boolean(),
-  /** 개발 중(preview) 기능을 메뉴에 보이기 */
+  /** 화면에서는 "인식 진단": 인식 진단 줄·로그와, 출시하지 않은(preview) 기능을 켠다 */
   showPreview: z.boolean(),
   /** 마지막으로 연 화면('/'로 들어오면 여기로) */
   lastRoute: z.string().nullable(),
