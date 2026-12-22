@@ -131,6 +131,11 @@ export const m = {
     newList: '새로 육성할 개체',
     rentals: '대여',
     skills: '목표 스킬',
+    /** 목표 스킬 하나의 확보 확률과 그 스킬을 주는 칸 */
+    coverage: (name: string, chance: number, slots: readonly number[]) =>
+      `${name} ${Math.round(chance * 100)}%${
+        slots.length ? ` (${slots.map((i) => `#${i}`).join(', ')})` : ''
+      }`,
     none: '없음',
     affinityOnly: 'GⅠ 보정 제외',
     individual: '실제 개체',
