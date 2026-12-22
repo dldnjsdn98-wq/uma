@@ -25,7 +25,8 @@ function PickLine({ data, pick }: { data: Data; pick: EventPick }) {
     <li class="deck-case__pick">
       <span class="uma-muted">
         {pick.eventName}
-        {pick.step !== null && ` (${pick.step})`}
+        {/* 이름에 ①②③이 있으면 단계가 두 번 보이지 않게 한다 */}
+        {pick.step !== null && !/[①-⑨]/.test(pick.eventName) && ` (${pick.step})`}
       </span>
       <span class="deck-row">
         {pick.kind === 'choice' ? (

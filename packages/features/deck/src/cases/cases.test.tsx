@@ -138,6 +138,20 @@ describe('경우 보기', () => {
     expect(button('포기: 스킬1')).toBeTruthy();
   });
 
+  it('연속 이벤트는 단계를 붙이되, 이름에 ①②③이 있으면 붙이지 않는다', async () => {
+    const names = async (nameKo: string) => {
+      const byCard = new Map([['30001', [{ ...event, nameKo, step: 2 }]]]);
+      loadSupportEvents.mockResolvedValue({ byCard, attribution: null });
+      await want('1');
+      await open();
+      const text = screen.getByText(new RegExp(`^${nameKo}`)).textContent;
+      cleanup();
+      return text;
+    };
+    expect(await names('갈림길')).toBe('갈림길 (2)');
+    expect(await names('취재② : 관찰')).toBe('취재② : 관찰');
+  });
+
   it('적용하면 카드를 고정하고 선택지를 공개하며, 되돌릴 수 있다', async () => {
     loadSupportEvents.mockResolvedValue({
       byCard: new Map([['30001', [event]]]),
