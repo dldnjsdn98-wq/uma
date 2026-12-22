@@ -5,6 +5,7 @@ import { migrateValue, StoreVersionError } from './define.ts';
 import { prepareDump, type PreparedRestore, type StoreDump } from './restore.ts';
 import {
   createStoreChannel,
+  createWriteQueue,
   keyedStore,
   singleStore,
   type KeyedStore,
@@ -76,6 +77,7 @@ export function createStorage(backend: StorageBackend): Storage {
   const defs = new Map<string, StoreDefinition<unknown>>();
   const channel = createStoreChannel();
   const { emit, subscribe } = channel;
+  const enqueue = createWriteQueue();
   const ensure = (def: StoreDefinition<unknown>) => {
     if (defs.get(def.name) !== def)
       throw new Error(
@@ -101,7 +103,7 @@ export function createStorage(backend: StorageBackend): Storage {
 
     single<T>(def: SingleStoreDefinition<T>): SingleStore<T> {
       ensure(def as StoreDefinition<unknown>);
-      return singleStore(def, backend, channel);
+      return singleStore(def, backend, channel, enqueue);
     },
 
     keyed<T>(def: KeyedStoreDefinition<T>): KeyedStore<T> {

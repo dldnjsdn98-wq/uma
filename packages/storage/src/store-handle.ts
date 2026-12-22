@@ -12,6 +12,7 @@ export interface SingleStore<T> {
   get(): Promise<T>;
   /** 값을 검증해 저장한다. 형식이 맞지 않으면 예외. */
   set(value: T): Promise<void>;
+  /** 읽고 고쳐 쓴다. 같은 store의 set·update·reset은 부른 순서대로 하나씩 돌아 겹쳐도 잃지 않는다. */
   update(fn: (current: T) => T): Promise<T>;
   /** 기본값으로 되돌린다(저장된 값 삭제). */
   reset(): Promise<void>;
@@ -56,11 +57,31 @@ export function createStoreChannel(): StoreChannel {
   };
 }
 
+/** store 이름마다 쓰기를 한 줄로 세우는 줄. 손잡이는 부를 때마다 새로 생기므로 Storage가 하나를 가진다. */
+export type WriteQueue = <R>(name: string, task: () => Promise<R>) => Promise<R>;
+
+export function createWriteQueue(): WriteQueue {
+  const tails = new Map<string, Promise<unknown>>();
+  return (name, task) => {
+    // 앞의 쓰기가 실패해도 다음 것은 한다. 기다릴 것이 없으면 바로 시작한다
+    const prev = tails.get(name);
+    const run = prev ? prev.then(task) : task();
+    const tail = run
+      .catch(() => undefined)
+      .then(() => {
+        if (tails.get(name) === tail) tails.delete(name);
+      });
+    tails.set(name, tail);
+    return run;
+  };
+}
+
 /** 값 하나짜리 store를 읽고 쓰는 손잡이. 등록 여부는 부르는 쪽(Storage)이 확인한다. */
 export function singleStore<T>(
   def: SingleStoreDefinition<T>,
   backend: StorageBackend,
   channel: StoreChannel,
+  enqueue: WriteQueue,
 ): SingleStore<T> {
   const read = async (): Promise<T> => {
     const raw = await backend.get(def.name, SINGLE_KEY);
@@ -70,24 +91,30 @@ export function singleStore<T>(
     log.warn(`store "${def.name}" 값 형식이 맞지 않아 기본값을 씁니다`, parsed.error.issues);
     return def.defaults();
   };
-  const write = async (value: T) => {
-    const v = def.schema.parse(value);
-    await backend.put(def.name, SINGLE_KEY, v);
+  /** 검증을 마친 값을 쓴다(줄 안에서만 부른다) */
+  const write = async (valid: T) => {
+    await backend.put(def.name, SINGLE_KEY, valid);
     channel.emit(def.name);
   };
   return {
     def,
     get: read,
-    set: write,
-    async update(fn) {
-      const next = fn(await read());
-      await write(next);
-      return next;
+    async set(value) {
+      // 줄에서 기다리는 동안 원본이 바뀌어도 부른 때의 값을 쓰게 먼저 검증(복사)한다
+      const valid = def.schema.parse(value);
+      await enqueue(def.name, () => write(valid));
     },
-    async reset() {
-      await backend.delete(def.name, SINGLE_KEY);
-      channel.emit(def.name);
-    },
+    update: (fn) =>
+      enqueue(def.name, async () => {
+        const next = fn(await read());
+        await write(def.schema.parse(next));
+        return next;
+      }),
+    reset: () =>
+      enqueue(def.name, async () => {
+        await backend.delete(def.name, SINGLE_KEY);
+        channel.emit(def.name);
+      }),
     subscribe: (l) => channel.subscribe(def.name, l),
   };
 }

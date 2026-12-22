@@ -208,3 +208,105 @@ describe('여러 탭이 동시에 시작할 때', () => {
     ]);
   });
 });
+
+describe.each(backends)('single store의 겹친 쓰기 (%s)', (_label, make) => {
+  const counter = defineStore({
+    name: 'sample.counter',
+    version: 1,
+    schema: z.object({ n: z.number(), tags: z.array(z.string()) }),
+    defaults: () => ({ n: 0, tags: [] as string[] }),
+  });
+  const other = defineStore({
+    name: 'sample.other',
+    version: 1,
+    schema: z.object({ n: z.number() }),
+    defaults: () => ({ n: 0 }),
+  });
+  const setup = async () => {
+    const backend = await make();
+    const storage = createStorage(backend);
+    await storage.register([counter, other]);
+    return { backend, storage };
+  };
+  const addTag = (tag: string) => (s: { n: number; tags: string[] }) => ({
+    ...s,
+    tags: [...s.tags, tag],
+  });
+
+  it('손잡이가 달라도 update가 앞의 변경을 덮지 않는다', async () => {
+    const { storage } = await setup();
+    const results = await Promise.all(
+      ['a', 'b', 'c'].map((t) => storage.single(counter).update(addTag(t))),
+    );
+    expect(results.map((r) => r.tags)).toEqual([['a'], ['a', 'b'], ['a', 'b', 'c']]);
+    expect((await storage.single(counter).get()).tags).toEqual(['a', 'b', 'c']);
+  });
+
+  it('set·reset도 부른 순서대로 끼어든다', async () => {
+    const { storage } = await setup();
+    const store = () => storage.single(counter);
+    await Promise.all([
+      store().update(addTag('a')),
+      store().set({ n: 5, tags: [] }),
+      store().update(addTag('b')),
+    ]);
+    expect(await store().get()).toEqual({ n: 5, tags: ['b'] });
+    await Promise.all([store().update(addTag('c')), store().reset(), store().update(addTag('d'))]);
+    expect(await store().get()).toEqual({ n: 0, tags: ['d'] });
+  });
+
+  it('하나가 실패해도 다음 쓰기는 된다', async () => {
+    const { storage } = await setup();
+    const store = () => storage.single(counter);
+    const results = await Promise.allSettled([
+      store().update(addTag('a')),
+      store().update(() => {
+        throw new Error('계산 실패');
+      }),
+      store().set({ n: 'x' } as never), // 형식이 틀림
+      store().update(addTag('b')),
+    ]);
+    expect(results.map((r) => r.status)).toEqual([
+      'fulfilled',
+      'rejected',
+      'rejected',
+      'fulfilled',
+    ]);
+    expect((await store().get()).tags).toEqual(['a', 'b']);
+  });
+
+  it('set은 부른 때의 값을 저장한다(기다리는 동안 원본을 고쳐도)', async () => {
+    const { storage } = await setup();
+    const value = { n: 1, tags: ['처음'] };
+    const first = storage.single(counter).update(addTag('a'));
+    const second = storage.single(counter).set(value);
+    value.n = 99;
+    await Promise.all([first, second]);
+    expect(await storage.single(counter).get()).toEqual({ n: 1, tags: ['처음'] });
+  });
+
+  it('알림을 받은 쪽이 다시 고쳐도 멈추지 않고, 다른 store는 기다리지 않는다', async () => {
+    const { backend, storage } = await setup();
+    let nested: Promise<unknown> | null = null;
+    const stop = storage.single(counter).subscribe(() => {
+      nested ??= storage.single(counter).update(addTag('알림'));
+    });
+    await storage.single(counter).update(addTag('a'));
+    await nested;
+    stop();
+    expect((await storage.single(counter).get()).tags).toEqual(['a', '알림']);
+
+    // counter의 읽기가 멈춰 있어도 other는 저장된다
+    let release = () => {};
+    const get = backend.get.bind(backend);
+    backend.get = async (s, k) => {
+      if (s === counter.name) await new Promise<void>((r) => (release = r));
+      return get(s, k);
+    };
+    const stuck = storage.single(counter).update(addTag('b'));
+    await storage.single(other).update((s) => ({ n: s.n + 1 }));
+    expect(await storage.single(other).get()).toEqual({ n: 1 });
+    release();
+    await stuck;
+  });
+});
