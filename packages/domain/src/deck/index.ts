@@ -7,3 +7,5 @@ export * from './balanced.ts';
 export * from './weights.ts';
 export * from './design.ts';
 export * from './main.ts';
+export * from './event-options.ts';
+export * from './cases.ts';
