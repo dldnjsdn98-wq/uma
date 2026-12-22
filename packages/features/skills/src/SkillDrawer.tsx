@@ -18,6 +18,9 @@ import { VerdictBadge } from './VerdictBadge.tsx';
 import type { SkillPrefs } from './store.ts';
 
 interface Loaded {
+  /** 어느 스킬·코스의 자료인지 */
+  id: string;
+  courseKey: string | null;
   detail: SkillDetail | null;
   /** 스킬 상세 파일의 출처 */
   meta: FileMeta | null;
@@ -35,12 +38,12 @@ export interface SkillDrawerProps {
   onSelect: (id: string) => void;
 }
 
+/** 연 스킬의 자료. 스킬이나 코스를 바꾼 직후에는 이전 자료 대신 null(읽는 중)을 준다 */
 function useLoaded(id: string | undefined, courseKey: string | null): Loaded | null {
   const [state, setState] = useState<Loaded | null>(null);
   useEffect(() => {
     if (!id) return;
     let alive = true;
-    setState(null);
     const safe = <T,>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
     void Promise.all([
       safe(loadDetails(), null),
@@ -50,6 +53,8 @@ function useLoaded(id: string | undefined, courseKey: string | null): Loaded | n
     ]).then(([details, catalog, factors, margins]) => {
       if (!alive) return;
       setState({
+        id,
+        courseKey,
         detail: details?.items.find((d) => d.id === id) ?? null,
         meta: details?.meta ?? null,
         catalog,
@@ -62,7 +67,7 @@ function useLoaded(id: string | undefined, courseKey: string | null): Loaded | n
       alive = false;
     };
   }, [id, courseKey]);
-  return state;
+  return state && state.id === id && state.courseKey === courseKey ? state : null;
 }
 
 export function SkillDrawer({ row, index, race, pace, onClose, onSelect }: SkillDrawerProps) {

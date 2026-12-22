@@ -4,7 +4,9 @@
  */
 import { computed } from '@preact/signals';
 import { persisted } from '@uma/runtime';
-import { deckStore, type DeckState } from './store.ts';
+import { deckStore, type DeckEventChoice, type DeckState } from './store.ts';
+
+export type { DeckEventChoice };
 
 export interface DeckSelection {
   /** 인자작 대상 육성 카드(가계도가 넘긴 계획이 있으면 그 카드, 없으면 null) */
@@ -13,13 +15,18 @@ export interface DeckSelection {
   mainDeck: readonly (string | null)[];
   /** 인자작 덱에서 직접 고정한 6칸(자동 설계 추천은 빠짐) */
   factorDeck: readonly (string | null)[];
+  /** factorDeck 카드에서 고르기로 정한 이벤트 선택지(DECK-14). 정하지 않았으면 빈 목록 */
+  eventChoices: readonly DeckEventChoice[];
 }
 
-/** 저장값 → 공개 모양(순수) */
-export const deckSelectionOf = (s: DeckState): DeckSelection => ({
+/** 저장값 → 공개 모양(순수). eventChoices가 없는 v2 모양도 받는다 */
+export const deckSelectionOf = (
+  s: Omit<DeckState, 'eventChoices'> & Partial<Pick<DeckState, 'eventChoices'>>,
+): DeckSelection => ({
   trainee: s.plan?.cardId ?? s.trainee,
   mainDeck: [...s.mainDeck],
   factorDeck: [...s.locked],
+  eventChoices: s.eventChoices ?? [],
 });
 
 const state = persisted(deckStore);

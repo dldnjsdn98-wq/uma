@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { chooseFiles } from '../helpers.ts';
 import { receiptScreens } from '../../fixtures/vision/synth.mjs';
-import { encodePng } from './png.ts';
+import { encodePng } from '../png.ts';
 
 const fx = receiptScreens();
 const photos = (page: Page) => page.getByRole('listbox', { name: '사진' }).getByRole('option');
@@ -8,11 +9,9 @@ const top = ((fx.header / (fx.header + fx.windowHeight + fx.footer)) * 100).toFi
 const bottom = ((fx.footer / (fx.header + fx.windowHeight + fx.footer)) * 100).toFixed(2);
 
 async function addShuffled(page: Page) {
-  const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: '사진 추가' }).first().click();
-  await (
-    await chooser
-  ).setFiles(
+  await chooseFiles(
+    page,
+    () => page.getByRole('button', { name: '사진 추가' }).first().click(),
     [2, 0, 1].map((i) => ({
       name: `scroll-${i}.png`,
       mimeType: 'image/png',

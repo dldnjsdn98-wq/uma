@@ -2,10 +2,9 @@
  * 골든 대조(T07 완료 기준 1): 목표 가중치를 현행 고정 가중치(필수 1000 / 북마크 60 / 공략 40 /
  * 기본 5 + 정적 일치 8×n)로 두면 새 덱 엔진(@uma/domain/deck)이 현행 balancedDeck과 같은 덱을 낸다.
  * 입력은 새 데이터(supports·support-performance·skills index·competitions)로 다시 만든다.
- * 조건 판정은 현행 동작 재현 컨텍스트(conditions.test.ts와 같음)를 쓴다.
+ * 조건 판정은 현행 동작 재현 컨텍스트(legacy-judge.ts)를 쓴다.
  */
 import { describe, expect, it } from 'vitest';
-import { conditionContext, judgeWithContext } from '@uma/domain/conditions';
 import {
   balancedDeck,
   BALANCED_WEIGHTS,
@@ -13,17 +12,11 @@ import {
   fixedSkillValues,
   type FixedSkillInput,
 } from '@uma/domain/deck';
-import { eventRules } from '@uma/domain/event-rules';
-import { raceContext, type RunningStyle } from '@uma/domain/race';
-import { buildSkillIndex } from '@uma/domain/skills';
+import type { RunningStyle } from '@uma/domain/race';
 import type { SupportPerformanceFile, SupportsFile } from '@uma/schema/data';
-import {
-  competitionsFile,
-  readJson,
-  skillDetailsFile,
-  skillIndexFile,
-  withoutFollowRule,
-} from './load.ts';
+import { competitionById, index } from './goals.ts';
+import { legacyJudge } from './legacy-judge.ts';
+import { readJson } from './load.ts';
 
 interface GoldenDeck {
   cases: {
@@ -62,9 +55,6 @@ const supports = readJson<SupportsFile>('packages/data/generated/supports.json')
 const performance = readJson<SupportPerformanceFile>(
   'packages/data/generated/support-performance.json',
 ).items;
-const indexFile = skillIndexFile();
-const index = buildSkillIndex(indexFile, skillDetailsFile());
-const competitions = new Map(competitionsFile().items.map((c) => [c.id, c]));
 
 /**
  * 현행 데이터의 localized 값. T01이 "원본 localized=true여도 이름이 일본어면 false"로 고쳐
@@ -77,10 +67,8 @@ const legacyLocalized = new Map(
 );
 
 function skillInputs(eventId: string, style: RunningStyle): FixedSkillInput[] {
-  const comp = competitions.get(eventId)!;
-  const { is_basis_distance, ...rest } = conditionContext(raceContext(comp), style);
-  const ctx = { ...rest, basis_distance: is_basis_distance };
-  const rules = { ...eventRules(comp), banDebuffs: false };
+  const comp = competitionById.get(eventId)!;
+  const judge = legacyJudge(comp, style);
   // 현행: 공백만 지우고 이름 비교
   const clean = (n: string) => n.replace(/\s/g, '');
   const guide = new Set((comp.recommendedByStyle?.[String(style)] ?? []).map(clean));
@@ -92,7 +80,7 @@ function skillInputs(eventId: string, style: RunningStyle): FixedSkillInput[] {
         (s.hintSupports.length || s.eventSupports.length),
     )
     .map((s) => {
-      const j = judgeWithContext({ ...withoutFollowRule(s), harm: null }, ctx, rules);
+      const j = judge(s);
       return {
         id: s.id,
         suitable: j.verdict === 'ok' || j.verdict === 'dynamic',
