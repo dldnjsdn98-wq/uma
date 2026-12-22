@@ -20,9 +20,15 @@ function updateDeck(patch: Partial<DeckState> | ((s: DeckState) => Partial<DeckS
   });
 }
 
-/** 화면에서 저장: 실패만 알린다 */
+/** 화면에서 저장: 실패만 알린다. 저장했으면 true */
 export const save = (patch: Parameters<typeof updateDeck>[0]) =>
-  updateDeck(patch).catch(() => void toast.error(m.saveFailed));
+  updateDeck(patch).then(
+    () => true,
+    () => {
+      toast.error(m.saveFailed);
+      return false;
+    },
+  );
 
 /** 가계도가 넘긴 계획 적용: 인자작 대상과 목표 스킬. 직접 고정한 카드는 비운다 */
 function applyPlan(cardId: string, targetSkills: readonly string[] = []) {
