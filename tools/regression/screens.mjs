@@ -39,7 +39,7 @@ const ROUTES = [
   'guides/scenario',
   'training', // 데스크톱·안드로이드 전용(웹에서는 없는 화면)
   'settings',
-  'ui-gallery', // '개발 중 기능'을 켜야 열린다
+  'ui-gallery', // 설정 '인식 진단'을 켜야 열린다
 ];
 /** 날짜가 바뀌어도 같은 화면이 나오게 고정한다 */
 const NOW = new Date('2026-12-22T03:00:00Z');
@@ -122,7 +122,7 @@ async function sweep(page, tag, deep) {
     await clickAndShoot(page, row, `${name}__row`);
   }
 }
-/** 예시 보유와 목표를 넣고 개발 중 기능을 켠다 */
+/** 예시 보유와 목표를 넣고 UI 갤러리를 연다 */
 async function seed(page, chooseFile) {
   where = 'seed';
   await go(page, 'import/json');
@@ -138,7 +138,8 @@ async function seed(page, chooseFile) {
   await page.getByTestId('goal-chip').filter({ hasText: '한신' }).waitFor();
   await page.waitForTimeout(600); // 저장이 끝난 뒤 옮긴다
   await go(page, 'settings');
-  await page.getByRole('switch', { name: '개발 중 기능' }).click();
+  // 기준 커밋 945aeab2에서는 이름이 '개발 중 기능'이다
+  await page.getByRole('switch', { name: /^(인식 진단|개발 중 기능)$/ }).click();
   await page.waitForTimeout(600);
 }
 
