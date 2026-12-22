@@ -287,6 +287,14 @@ describe('선택지 파서: 분기·조건·선택지 없음', () => {
     ])
       expect(parseChoiceHtml(choice(label, '체력+10'), 0).choice!.kind, label).toBe('choice');
   });
+  it('커밋된 원본에 깨진 글자(U+FFFD)가 없다', () => {
+    for (const kind of ['chara', 'support', 'common'])
+      expect(
+        JSON.stringify(readJson(path.join(KR_EVENTS_DIR, `${kind}.json`))).split('\uFFFD').length -
+          1,
+        kind,
+      ).toBe(0);
+  });
   it('커밋된 원본에서 한 이벤트에 선택지와 조건이 섞이지 않는다', () => {
     const mixed = ['chara', 'support', 'common'].flatMap((kind) => {
       const { items }: KrEventsSource = readJson(path.join(KR_EVENTS_DIR, `${kind}.json`));
