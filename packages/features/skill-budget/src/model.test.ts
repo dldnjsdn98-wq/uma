@@ -59,6 +59,24 @@ describe('mergeReads', () => {
     expect(b.state.rows[0]).toMatchObject({ hintLv: null, cost: null, screenCost: null });
   });
 
+  it('확인했거나 습득한 행은 그대로 두고, 확인 전 행은 빈 값만 채운다', () => {
+    const base = mergeReads(empty(), [read({ hintLv: null })], 'photo', lookup).state;
+    const filled = mergeReads(base, [read({ hintLv: 3, raw: '둘째' })], 'text', lookup);
+    expect(filled).toMatchObject({ added: 0, conflicts: 0 });
+    expect(filled.state.rows[0]).toMatchObject({
+      hintLv: 3,
+      cost: 144,
+      screenCost: 144,
+      raw: '직선 가속 Lv1 144\n둘째',
+      source: 'photo',
+    });
+    for (const flag of ['reviewed', 'owned'] as const) {
+      const state = { ...base, rows: base.rows.map((r) => ({ ...r, [flag]: true })) };
+      const kept = mergeReads(state, [read({ hintLv: 5, screenCost: 1 })], 'photo', lookup);
+      expect(kept).toEqual({ state, added: 0, conflicts: 0 });
+    }
+  });
+
   it('이름이 정해지지 않은 후보도 행으로 넣는다(options 유지)', () => {
     const r = mergeReads(empty(), [read({ skillId: null, options: ['10', '11'] })], 'text', lookup);
     expect(r.state.rows[0]).toMatchObject({ skillId: null, options: ['10', '11'] });
