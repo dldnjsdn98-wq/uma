@@ -16,6 +16,7 @@ import kr.gongbang.uma.capture.ScreenCapturePlugin
 import kr.gongbang.uma.capture.ScreenCaptureService
 import kr.gongbang.uma.device.DevicePlugin
 import kr.gongbang.uma.ocr.NativeOcrPlugin
+import kr.gongbang.uma.overlay.OutlineOverlay
 import kr.gongbang.uma.overlay.OverlayKeepAliveService
 import kr.gongbang.uma.overlay.OverlayPlugin
 
@@ -30,6 +31,7 @@ class MainActivity : BridgeActivity() {
         registerPlugin(NativeOcrPlugin::class.java)
         registerPlugin(DevicePlugin::class.java)
         super.onCreate(savedInstanceState)
+        current = this
         enableEdgeToEdge()
         // 게임 화면에 있는 동안(앱이 뒤에 있어도) 인식 파이프라인이 돌도록 WebView 렌더러 우선순위를 낮추지 않는다
         bridge?.webView?.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
@@ -74,6 +76,11 @@ class MainActivity : BridgeActivity() {
     override fun onDestroy() {
         onCaptureRunning?.let { CaptureSession.removeRunningListener(it) }
         onCaptureRunning = null
+        // 그리던 화면이 없어졌다. 새 화면이 이미 떴으면(늦게 온 onDestroy) 그 화면의 테두리는 건드리지 않는다
+        if (current === this) {
+            current = null
+            OutlineOverlay.clear()
+        }
         super.onDestroy()
     }
 
@@ -129,5 +136,10 @@ class MainActivity : BridgeActivity() {
             WindowInsetsCompat.CONSUMED
         }
         ViewCompat.requestApplyInsets(web)
+    }
+
+    private companion object {
+        /** 지금 화면. onDestroy가 새 화면보다 늦게 와도 구별하려고 둔다(없어질 때 비운다) */
+        var current: MainActivity? = null
     }
 }

@@ -62,4 +62,30 @@ describe('overlay.setOutlines', () => {
     const p = createElectronPlatform({ overlay: {} } as unknown as DesktopBridge);
     expect(await p.overlay!.setOutlines([outline(0, 0, 1, 1)])).toBe(false);
   });
+
+  it('onOutlinesLost: 네이티브 알림을 넘기고 끊을 수 있다. 지원하지 않으면 조용하다', () => {
+    let fire = () => {};
+    const off = vi.fn();
+    const overlay = createAndroidPlatform({
+      appVersion: '1',
+      os: 'Android',
+      overlay: {
+        onMessage: () => () => {},
+        onOutlinesLost: (cb: () => void) => {
+          fire = cb;
+          return off;
+        },
+      },
+    } as unknown as AndroidBridge).overlay!;
+    const cb = vi.fn();
+    const stop = overlay.onOutlinesLost(cb);
+    fire();
+    expect(cb).toHaveBeenCalledTimes(1);
+    stop();
+    expect(off).toHaveBeenCalledTimes(1);
+
+    expect(() => android().onOutlinesLost(cb)()).not.toThrow();
+    const desktop = createElectronPlatform({ overlay: {} } as unknown as DesktopBridge);
+    expect(() => desktop.overlay!.onOutlinesLost(cb)()).not.toThrow();
+  });
 });

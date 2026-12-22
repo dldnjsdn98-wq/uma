@@ -114,10 +114,15 @@ class ScreenCaptureService : Service() {
 
                 override fun onCapturedContentVisibilityChanged(isVisible: Boolean) {
                     contentVisible = isVisible
+                    frames?.contentVisible = isVisible
                     // 다른 앱 위에 옛 화면 기준의 테두리가 남지 않게
                     if (!isVisible) {
-                        CaptureSession.view = null
-                        Handler(mainLooper).post { OutlineOverlay.clear() }
+                        dropWaiting()
+                        CaptureSession.updateView(null)
+                        Handler(mainLooper).post { OutlineOverlay.lose() }
+                    } else {
+                        // 돌아온 화면이 가려지기 전과 비슷해도 바로 보내, 테두리를 다시 그릴 수 있음을 곧 알린다
+                        frames?.passSimilar(SystemClock.elapsedRealtime(), RETURN_PASS_MS)
                     }
                 }
             },
@@ -352,6 +357,9 @@ class ScreenCaptureService : Service() {
     companion object {
         private const val TAG = "UmaCapture"
         private const val FLOW_LOG_MS = 30_000L
+
+        /** 가려졌던 앱이 돌아온 뒤 비슷한 프레임도 보내는 시간 */
+        private const val RETURN_PASS_MS = 1000L
 
         /** passSimilar 동안 마지막 그림을 다시 볼 간격(실제로 보내는 간격은 FrameGate의 초당 장수 제한이 정한다) */
         private const val REPEAT_MS = 100L
