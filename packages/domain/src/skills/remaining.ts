@@ -8,11 +8,12 @@ import {
   evaluateCondition,
   parseCondition,
   STATIC_CONDITION_KEYS,
+  UNJUDGED_RACE_KEYS,
   type ConditionContext,
   type JudgeableSkill,
   type Term,
 } from '../conditions/index.ts';
-import { conditionKeyLabel, describeCondition, hasConditionLabel } from './describe.ts';
+import { conditionKeyLabel, describeTerm, hasConditionLabel, PHASE } from './describe.ts';
 
 export interface RemainingConditions {
   /** 목록에 쓰는 짧은 말. 분기가 여럿이고 서로 다르면 "외 n"을 붙인다 */
@@ -53,7 +54,6 @@ function range(terms: Terms, key: string): { min: number | null; max: number | n
   return min === null && max === null ? null : { min, max };
 }
 
-const PHASES = ['초반', '중반', '종반', '라스트 스퍼트'];
 /** 구간을 나눠 고르는 조건 → 구간 이름 뒤에 붙는 말 */
 const PHASE_PARTS: readonly (readonly [string, string])[] = [
   ['phase_firstquarter_random', '초입'],
@@ -72,11 +72,11 @@ const PHASE_PARTS: readonly (readonly [string, string])[] = [
 /** 구간. exact는 한 구간으로 정해진 것(이상·이하가 아닌 것) */
 function phaseText(terms: Terms): { text: string; exact: boolean } | null {
   for (const [key, part] of PHASE_PARTS) {
-    const name = PHASES[find(terms, key, '==')?.value ?? -1];
+    const name = PHASE[find(terms, key, '==')?.value ?? -1];
     if (name) return { text: part ? `${name} ${part}` : name, exact: true };
   }
   const { min = null, max = null } = range(terms, 'phase') ?? {};
-  const [from, to] = [PHASES[min ?? -1], PHASES[max ?? -1]];
+  const [from, to] = [PHASE[min ?? -1], PHASE[max ?? -1]];
   if (from && min === max) return { text: from, exact: true };
   if (from && to) return { text: `${from}~${to}`, exact: false };
   if (from) return { text: min === 1 ? '중반 이후' : from, exact: false };
@@ -139,8 +139,11 @@ function placeText(terms: Terms): { text: string; final: boolean } | null {
   const corner = find(terms, 'corner_random', '==') ?? find(terms, 'corner', '==');
   if (corner && corner.value > 0) return place(`${corner.value}코너`);
   if (straight || STRAIGHTS.some((k) => find(terms, k))) return place('직선');
-  if (find(terms, 'corner', '!=', 0) || isOn(terms, 'all_corner_random')) return place('코너');
-  return find(terms, 'phase_corner_random') ? place('코너') : null;
+  const onCorner =
+    find(terms, 'corner', '!=', 0) ??
+    find(terms, 'all_corner_random', '==', 1) ??
+    find(terms, 'phase_corner_random');
+  return onCorner ? place('코너') : null;
 }
 
 function whereText(terms: Terms): string | null {
@@ -180,15 +183,8 @@ const SITUATIONS: readonly (readonly [(t: Terms) => unknown, string])[] = [
   [(t) => find(t, 'is_badstart', '==', 0), '늦지 않게 출발했을 때'],
 ];
 
-/** 레이스가 시작되기 전에 정해지지만 판정하지 못하는 대회 조건 */
-const RACE_KEYS: ReadonlySet<string> = new Set([
-  ...STATIC_CONDITION_KEYS,
-  'corner_count',
-  'grade',
-  'is_abroad',
-  'is_dirtgrade',
-  'time',
-]);
+/** 대회를 고르면 정해지는 조건. 여기 남아 있으면 대회에서 정하지 않았거나 판정하지 못하는 것이다 */
+const RACE_KEYS: ReadonlySet<string> = new Set([...STATIC_CONDITION_KEYS, ...UNJUDGED_RACE_KEYS]);
 /** 대부분의 주자가 만족하는 곁가지 조건. 다른 조건이 있으면 이름으로 쓰지 않는다 */
 const isGuard = (t: Compare) =>
   t.key === 'accumulatetime' ||
@@ -211,20 +207,20 @@ function branchLabel(terms: Terms): string {
 
 /** 조건식에서 이 레이스에 살아남은 분기마다 모르는 항만 남긴다 */
 function survivingUnknowns(expr: string, ctx: ConditionContext): Term[][] {
-  const ast = parseCondition(expr);
-  return ast.branches
-    .filter((b) => evaluateCondition({ source: ast.source, branches: [b] }, ctx).length > 0)
-    .map((b) => b.filter((t) => t.kind === 'raw' || ctx[t.key] == null));
+  const { source, branches } = parseCondition(expr);
+  return branches.flatMap((branch) => {
+    const [alive] = evaluateCondition({ source, branches: [branch] }, ctx);
+    if (!alive) return [];
+    const unknown = new Set(alive.unknownKeys);
+    return [branch.filter((t) => unknown.has(t.kind === 'raw' ? t.text : t.key))];
+  });
 }
 
 const comparesOf = (branch: readonly Term[]) =>
   branch.filter((t): t is Compare => t.kind === 'compare');
 const hasRaceKey = (branch: readonly Term[]) =>
   comparesOf(branch).some((t) => RACE_KEYS.has(t.key));
-const sentence = (branch: readonly Term[]) =>
-  describeCondition(
-    branch.map((t) => (t.kind === 'raw' ? t.text : `${t.key}${t.op}${t.value}`)).join('&'),
-  ).join(', ');
+const sentence = (branch: readonly Term[]) => branch.map(describeTerm).join(', ');
 
 function joinLabels(labels: readonly string[]): string {
   const unique = [...new Set(labels)];
@@ -251,13 +247,14 @@ export function remainingConditions(
     const pre = survivingUnknowns(g.precondition, ctx);
     const own = survivingUnknowns(g.condition, ctx);
     if (pre.length === 0 || own.length === 0) continue;
-    const isLeft = (b: readonly Term[]) => b.length > 0;
-    for (const b of (own.some(isLeft) ? own : pre).filter(isLeft)) {
+    const preLeft = pre.filter((b) => b.length > 0);
+    const ownLeft = own.filter((b) => b.length > 0);
+    for (const b of ownLeft.length > 0 ? ownLeft : preLeft) {
       const terms = comparesOf(b);
       (isOn(terms, 'is_activate_other_skill_detail') ? following : first).push(branchLabel(terms));
     }
-    for (const b of pre.filter(isLeft)) details.add(`사전 조건: ${sentence(b)}`);
-    for (const b of own.filter(isLeft)) details.add(sentence(b));
+    for (const b of preLeft) details.add(`사전 조건: ${sentence(b)}`);
+    for (const b of ownLeft) details.add(sentence(b));
     raceKnown ||= !pre.every(hasRaceKey) && !own.every(hasRaceKey);
   }
   if (details.size === 0) return null;

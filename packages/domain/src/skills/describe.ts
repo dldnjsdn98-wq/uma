@@ -3,6 +3,7 @@
  * 문구 규칙(docs/05 6장): 짧게, 나열은 쉼표.
  */
 import type { SkillDetail } from '@uma/schema/data';
+import { parseCondition, type Term } from '../conditions/index.ts';
 
 type Effect = SkillDetail['groups'][number]['effects'][number];
 
@@ -209,7 +210,13 @@ const KEY_LABELS: Record<string, string> = {
   weather: '날씨',
 };
 
-const PHASE = { 0: '초반', 1: '중반', 2: '종반', 3: '라스트 스퍼트' };
+/** 레이스 구간 번호 → 이름 */
+export const PHASE: Record<number, string> = {
+  0: '초반',
+  1: '중반',
+  2: '종반',
+  3: '라스트 스퍼트',
+};
 const VALUE_LABELS: Record<string, Record<number, string>> = {
   phase: PHASE,
   phase_random: PHASE,
@@ -254,26 +261,20 @@ export function conditionValueLabel(key: string, value: number): string {
   return VALUE_LABELS[key]?.[value] ?? String(value);
 }
 
+/** 조건 항 하나 → 문장. 문법에 맞지 않는 항은 원문 그대로 */
+export function describeTerm(term: Term): string {
+  if (term.kind === 'raw') return term.text;
+  const { key, op, value } = term;
+  if (key === 'always' && op === '==' && value === 1) return '항상';
+  return `${conditionKeyLabel(key)} ${OPS[op]} ${conditionValueLabel(key, value)}`;
+}
+
 /**
  * 조건식 → 문장. 분기마다 한 줄(배열 원소)로 돌려준다. 빈 조건은 ['조건 없음'].
  * 예: `distance_type==3&phase>=2` → ['거리 = 중거리, 구간 ≥ 종반']
  */
 export function describeCondition(expr: string): string[] {
-  const source = (expr ?? '').trim();
-  if (!source) return ['조건 없음'];
-  return source.split('@').map((branch) =>
-    branch
-      .split('&')
-      .map((raw) => {
-        const term = raw.trim();
-        const m = /^([a-z0-9_]+)(==|!=|>=|<=|>|<)(-?\d+(?:\.\d+)?)$/.exec(term);
-        if (!m) return term;
-        const [, key, op, value] = m as unknown as [string, string, string, string];
-        if (key === 'always' && value === '1') return '항상';
-        return `${conditionKeyLabel(key)} ${OPS[op]} ${conditionValueLabel(key, Number(value))}`;
-      })
-      .join(', '),
-  );
+  return parseCondition(expr).branches.map((b) => b.map(describeTerm).join(', ') || '조건 없음');
 }
 
 export interface SkillGroupText {

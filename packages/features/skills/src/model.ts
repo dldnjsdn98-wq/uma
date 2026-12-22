@@ -5,7 +5,7 @@ import { normalizeText } from '@uma/core';
 import {
   conditionContext,
   isSuitable,
-  judgeSkill,
+  judgeWithContext,
   type SkillJudgement,
 } from '@uma/domain/conditions';
 import {
@@ -144,7 +144,7 @@ export function buildRows(
   const bookmarks = new Set(marks.bookmarks);
   const required = new Set(marks.required);
   return index.all.map((s) => {
-    const judgement: SkillJudgement = judgeSkill(s, race.context, pace);
+    const judgement: SkillJudgement = judgeWithContext(s, ctx, race.context.rules);
     return {
       id: s.id,
       name: s.name,
