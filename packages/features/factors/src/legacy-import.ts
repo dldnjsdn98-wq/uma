@@ -9,6 +9,7 @@ import {
   FactorCrop,
   type FactorCategory,
   type FactorColor,
+  type FactorCriteria,
   type FactorEntry,
 } from '@uma/schema/factors';
 import { categoryFromData, isValidStars } from '@uma/domain/factors';
@@ -16,7 +17,7 @@ import { newIndividual, saveIndividual, type FactorDeps } from './actions.ts';
 import { ownerOf } from './store.ts';
 
 /** 현행 파일 상한 */
-export const LEGACY_MAX_BYTES = 150 * 1024 * 1024;
+const LEGACY_MAX_BYTES = 150 * 1024 * 1024;
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/bmp']);
 
 interface LegacyFile {
@@ -100,6 +101,72 @@ export function legacyFactor(f: Record<string, unknown>): FactorEntry | null {
   };
 }
 
+type LegacyModel = NonNullable<LegacyBackup['model']>;
+type LegacyIndividual = NonNullable<LegacyModel['individuals']>[number];
+type LegacyMedia = NonNullable<LegacyBackup['media']>[number];
+
+/** 개체의 사진·합성본을 owner 소유로 저장한다(읽을 수 없는 사진은 뺀다) */
+async function importMedia(deps: FactorDeps, files: LegacyMedia | undefined, owner: string) {
+  const images: string[] = [];
+  for (const f of (files?.files ?? []).slice(0, FACTOR_LIMITS.imagesPerIndividual)) {
+    const blob = decode(f);
+    if (blob) images.push((await deps.media.put(blob, { owner })).id);
+  }
+  let composite: { mediaId: string; sourceCount: number } | null = null;
+  const cb = decode(files?.composite?.file);
+  if (cb)
+    composite = {
+      mediaId: (await deps.media.put(cb, { owner })).id,
+      sourceCount: Math.min(
+        FACTOR_LIMITS.imagesPerIndividual,
+        Math.max(0, files?.composite?.sourceCount ?? images.length),
+      ),
+    };
+  return { images, composite };
+}
+
+async function importIndividual(
+  deps: FactorDeps,
+  old: LegacyIndividual,
+  files: LegacyMedia | undefined,
+) {
+  const id = createId('f');
+  const { images, composite } = await importMedia(deps, files, ownerOf(id));
+  const crop = FactorCrop.safeParse(old.imageSettings?.crop);
+  const ind = newIndividual(deps, {
+    id,
+    name: str(old.name, FACTOR_LIMITS.name)?.trim() || '가져온 개체',
+    complete: old.complete === true,
+    source: 'legacy',
+    images,
+    composite,
+    imageSettings: {
+      crop: crop.success ? crop.data : { top: 0, bottom: 0, left: 0, right: 0 },
+      columns: old.imageSettings?.columns === 1 ? 1 : 2,
+    },
+    factors: (old.factors ?? [])
+      .slice(0, FACTOR_LIMITS.factorsPerIndividual)
+      .map(legacyFactor)
+      .filter((f): f is FactorEntry => f != null),
+  });
+  // 저장이 실패해도 put으로 잡은 사진은 다음 시작 때 reconcileFactors가 정리한다
+  await saveIndividual(deps, ind);
+}
+
+/** 판정 기준. 형식이 틀린 값은 0, 틀린 조건 인자는 뺀다 */
+function legacyCriteria(c: NonNullable<LegacyModel['criteria']>): FactorCriteria {
+  const required = (c.required ?? [])
+    .filter((r) => typeof r.name === 'string' && r.name.trim() && isValidStars(r.stars))
+    .slice(0, FACTOR_LIMITS.required)
+    .map((r) => ({
+      name: r.name!.trim().slice(0, FACTOR_LIMITS.name),
+      stars: r.stars as 1 | 2 | 3,
+    }));
+  const int = (v: unknown) =>
+    Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 999 ? (v as number) : 0;
+  return { minSkills: int(c.minSkills), minHidden: int(c.minHidden), required };
+}
+
 /** 가져온 개체 수를 돌려준다. 형식이 틀리면 오류 */
 export async function importLegacyBackup(deps: FactorDeps, data: LegacyBackup): Promise<number> {
   if (
@@ -113,65 +180,13 @@ export async function importLegacyBackup(deps: FactorDeps, data: LegacyBackup): 
   if (existing + list.length > FACTOR_LIMITS.individuals)
     throw new Error(`개체는 최대 ${FACTOR_LIMITS.individuals}개입니다`);
   const media = new Map((data.media ?? []).map((x) => [x.id, x]));
-  let count = 0;
-  for (const old of list) {
-    const id = createId('f');
-    const owner = ownerOf(id);
-    const images: string[] = [];
-    let composite: { mediaId: string; sourceCount: number } | null = null;
-    const files = media.get(old.id);
-    for (const f of (files?.files ?? []).slice(0, FACTOR_LIMITS.imagesPerIndividual)) {
-      const blob = decode(f);
-      if (blob) images.push((await deps.media.put(blob, { owner })).id);
-    }
-    const cb = decode(files?.composite?.file);
-    if (cb)
-      composite = {
-        mediaId: (await deps.media.put(cb, { owner })).id,
-        sourceCount: Math.min(
-          FACTOR_LIMITS.imagesPerIndividual,
-          Math.max(0, files?.composite?.sourceCount ?? images.length),
-        ),
-      };
-    const crop = FactorCrop.safeParse(old.imageSettings?.crop);
-    const ind = newIndividual(deps, {
-      id,
-      name: str(old.name, FACTOR_LIMITS.name)?.trim() || '가져온 개체',
-      complete: old.complete === true,
-      source: 'legacy',
-      images,
-      composite,
-      imageSettings: {
-        crop: crop.success ? crop.data : { top: 0, bottom: 0, left: 0, right: 0 },
-        columns: old.imageSettings?.columns === 1 ? 1 : 2,
-      },
-      factors: (old.factors ?? [])
-        .slice(0, FACTOR_LIMITS.factorsPerIndividual)
-        .map(legacyFactor)
-        .filter((f): f is FactorEntry => f != null),
-    });
-    // 저장이 실패해도 put으로 잡은 사진은 다음 시작 때 reconcileFactors가 정리한다
-    await saveIndividual(deps, ind);
-    count++;
-  }
+  for (const old of list) await importIndividual(deps, old, media.get(old.id));
   const c = data.model!.criteria;
   if (c) {
     const prefs = await deps.prefs.get();
-    const required = (c.required ?? [])
-      .filter((r) => typeof r.name === 'string' && r.name.trim() && isValidStars(r.stars))
-      .slice(0, FACTOR_LIMITS.required)
-      .map((r) => ({
-        name: r.name!.trim().slice(0, FACTOR_LIMITS.name),
-        stars: r.stars as 1 | 2 | 3,
-      }));
-    const int = (v: unknown) =>
-      Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 999 ? (v as number) : 0;
-    await deps.prefs.set({
-      ...prefs,
-      criteria: { minSkills: int(c.minSkills), minHidden: int(c.minHidden), required },
-    });
+    await deps.prefs.set({ ...prefs, criteria: legacyCriteria(c) });
   }
-  return count;
+  return list.length;
 }
 
 export async function importLegacyFile(deps: FactorDeps, file: Blob) {

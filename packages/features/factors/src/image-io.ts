@@ -21,7 +21,7 @@ const ctx2d = (c: OffscreenCanvas | HTMLCanvasElement) =>
   c.getContext('2d', { willReadFrequently: true }) as
     OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 
-export function cropPixels(w: number, h: number, crop: FactorCrop) {
+function cropPixels(w: number, h: number, crop: FactorCrop) {
   return {
     x: Math.round((w * crop.left) / 100),
     y: Math.round((h * crop.top) / 100),
