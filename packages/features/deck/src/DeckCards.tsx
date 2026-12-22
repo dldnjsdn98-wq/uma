@@ -3,11 +3,11 @@ import { ASSET_BASE } from '@uma/runtime';
 import { Badge, ImageCard } from '@uma/ui';
 import { supportLabel } from './labels.ts';
 import { m } from './messages.ts';
-import type { Design, DesignContext } from './model.ts';
+import { isUnsetInDeck, type Design, type DesignContext } from './model.ts';
 
 /** 추천 덱 6장. 얻는 스킬은 수만 보이고, 누르면 상세가 열린다 */
 export function DeckCards({
-  ctx: { data, state },
+  ctx,
   design,
   selected,
   onPick,
@@ -18,6 +18,7 @@ export function DeckCards({
   selected: string | null;
   onPick: (cardId: string) => void;
 }) {
+  const { data, state } = ctx;
   return (
     <div
       role="group"
@@ -41,7 +42,7 @@ export function DeckCards({
                 subtitle={m.slot.gains(row.gains.length)}
                 size={72}
                 owned={row.owned || row.rental}
-                limitBreak={row.step}
+                limitBreak={isUnsetInDeck(ctx, row) ? null : row.step}
                 selected={selected === row.cardId}
                 onClick={() => onPick(row.cardId)}
                 overlay={

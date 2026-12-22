@@ -18,7 +18,7 @@ import {
 import { save } from './actions.ts';
 import { rarityLabel, skillName } from './labels.ts';
 import { m } from './messages.ts';
-import { isUnsetLimitBreak, type Design, type DesignContext } from './model.ts';
+import { isUnsetInDeck, type Design, type DesignContext } from './model.ts';
 import { RENTAL_SLOT, setSlot, toggleId } from './store.ts';
 
 /** 칸 고정·해제: 고정한 카드는 해제, 덱에 든 카드는 그 칸에, 덱 밖 카드는 칸을 골라 고정한다 */
@@ -211,8 +211,7 @@ export function SlotDrawer({
   const row = design.slots[slotIndex] ?? null;
   const lockedAt = ctx.state.locked.indexOf(cardId);
   const owned = candidate?.owned ?? false;
-  // 풀돌 기준이거나 대여 칸이면 입력과 상관없이 풀돌로 계산한다
-  const unset = ctx.state.basis === 'mine' && !row?.rental && isUnsetLimitBreak(ctx, cardId);
+  const unset = isUnsetInDeck(ctx, row ?? { cardId, rental: false });
 
   return (
     <Drawer
