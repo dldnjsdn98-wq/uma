@@ -60,6 +60,9 @@ export function serial<T>(deps: ReceiptsDeps, task: () => Promise<T>): Promise<T
 /** 사진 구성(사진·영역·제외 여부와 순서) */
 const layoutOf = (w: Work) => w.entries.map((e) => [e.mediaId, e.crop, e.skip]);
 
+export const sameLayout = (a: Work, b: Work) =>
+  JSON.stringify(layoutOf(a)) === JSON.stringify(layoutOf(b));
+
 /** 합성 결과를 무효로 만드는 입력(사진·영역·순서·모드·보정) */
 export const signature = (w: Work) => JSON.stringify([layoutOf(w), w.mode, w.cuts]);
 
@@ -73,8 +76,7 @@ interface MutateOptions {
 /** 바뀐 입력에 맞춰 보정 값과 결과를 정리한 작업(mutate의 규칙) */
 function settle(cur: Work, changed: Work, opts: MutateOptions = {}): Work {
   const next = { ...changed };
-  const layoutChanged = JSON.stringify(layoutOf(next)) !== JSON.stringify(layoutOf(cur));
-  if (layoutChanged && !opts.keepCuts) next.cuts = [];
+  if (!opts.keepCuts && !sameLayout(next, cur)) next.cuts = [];
   if (!opts.keepResult && signature(next) !== signature(cur)) next.result = null;
   return next;
 }

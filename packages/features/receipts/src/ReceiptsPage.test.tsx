@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { getStorage, initRuntime } from '@uma/runtime';
 import { createMemoryBackend, createStorage, mediaOf } from '@uma/storage';
-import { setCut, setMode } from './actions.ts';
+import { setCrop, setCut, setMode } from './actions.ts';
 import ReceiptsPage from './ReceiptsPage.tsx';
 import { activeWork, deps, openWithImages, works } from './state.ts';
 import { stateStore, worksStore } from './store.ts';
@@ -92,6 +92,19 @@ describe('합치기 실패 표시', () => {
     // 입력을 고치면 지난 실패를 지운다
     await step(() => fireEvent.click(button('뒤로 1')));
     await waitFor(() => expect(status()).not.toContain(FAILED));
+  });
+
+  it('화면을 닫은 사이 입력이 바뀌면 지난 실패를 보이지 않는다', async () => {
+    const id = await openShots('closed');
+    stitch.mockResolvedValue({ ok: false, code: 'no-overlap', images: [0, 1] });
+    await step(() => render(<ReceiptsPage />));
+    await step(() => fireEvent.click(button('합치기')));
+    await waitFor(() => expect(status()).toContain(FAILED));
+    cleanup();
+    await setCrop(deps(), id, activeWork.value!.value.entries[0]!.mediaId, { top: 5 });
+    await waitFor(() => expect(activeWork.value!.value.entries[0]!.crop.top).toBe(5));
+    await step(() => render(<ReceiptsPage />));
+    expect(status()).not.toContain(FAILED);
   });
 });
 

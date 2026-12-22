@@ -19,7 +19,7 @@ export function ResultView({ work }: { work: WorkEntry }) {
   const v = work.value;
   const r = v.result;
   const url = useMediaUrl(r?.mediaId ?? null, 'original');
-  const f = failureOf(work.id);
+  const f = failureOf(work);
   const busy = !!running.value;
 
   const savePng = async () => {

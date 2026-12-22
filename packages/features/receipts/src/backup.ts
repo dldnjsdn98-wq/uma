@@ -69,7 +69,10 @@ export function receiptsBackupSlice(getDeps: () => ReceiptsDeps): BackupSlice {
       const works: BackupDataV1['works'] = [];
       const paths: Record<string, string> = {};
       const media: NonNullable<BackupPayload['media']> = [];
-      for (const { id, value } of await deps.works.list()) {
+      // 작업마다 잠금 안에서 읽는다: 그사이 지우거나 고친 작업의 사진을 사라진 것으로 보지 않게
+      const add = async (id: string) => {
+        const value = await deps.works.get(id);
+        if (!value) return;
         const blobs = new Map<MediaId, Blob>();
         for (const mid of mediaOfWork(value)) {
           const blob = await deps.media.get(mid);
@@ -84,7 +87,8 @@ export function receiptsBackupSlice(getDeps: () => ReceiptsDeps): BackupSlice {
           media.push({ path: paths[mid], blob });
         }
         works.push({ id, value: kept });
-      }
+      };
+      for (const { id } of await deps.works.list()) await serial(deps, () => add(id));
       const state = await deps.state.get();
       return { version: 1, data: { state, works, media: paths } satisfies BackupDataV1, media };
     },

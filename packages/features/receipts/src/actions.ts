@@ -22,6 +22,7 @@ import {
   mutate,
   mutateLocked,
   releaseQuiet,
+  sameLayout,
   serial,
   stamp,
   usedEntries,
@@ -357,9 +358,14 @@ export function setCut(deps: ReceiptsDeps, workId: string, seam: number, cut: nu
 /**
  * k번째 이음매 보정을 delta만큼 늘리거나 줄인다. 보정이 없으면 지난 결과에서 찾은 값부터 센다.
  * 저장된 최신 값에 더하므로 저장이 끝나기 전에 연달아 눌러도 누른 만큼 바뀐다.
+ * 그사이 사진 구성이 화면(shown)과 달라졌으면 보정의 기준이 없어졌으니 그대로 둔다.
  */
-export function nudgeCut(deps: ReceiptsDeps, workId: string, seam: number, delta: number) {
-  return updateCut(deps, workId, seam, (w) => (w.cuts[seam] ?? w.result?.cuts[seam] ?? 0) + delta);
+export function nudgeCut(deps: ReceiptsDeps, shown: WorkEntry, seam: number, delta: number) {
+  return updateCut(deps, shown.id, seam, (w) =>
+    sameLayout(w, shown.value)
+      ? (w.cuts[seam] ?? w.result?.cuts[seam] ?? 0) + delta
+      : (w.cuts[seam] ?? null),
+  );
 }
 
 // ─── PNG 저장 번호 ───────────────────────────────────────

@@ -11,7 +11,7 @@ function SeamControl({ work, index }: { work: WorkEntry; index: number }) {
   const value = work.value.cuts[index] ?? null;
   const busy = !!running.value;
   const set = (cut: number | null) => save(setCut(deps(), work.id, index, cut));
-  const nudge = (delta: number) => save(nudgeCut(deps(), work.id, index, delta));
+  const nudge = (delta: number) => save(nudgeCut(deps(), work, index, delta));
   return (
     <div class="receipts-seam" role="group" aria-label={m.seam.label(index + 1)}>
       <span class="receipts-seam__label">{m.seam.label(index + 1)}</span>
@@ -58,7 +58,7 @@ function PhotoRow({ work, entry, index }: { work: WorkEntry; entry: Entry; index
   const v = work.value;
   const busy = !!running.value;
   const active = selected.value === entry.mediaId;
-  const failed = failureOf(work.id)?.entries.includes(entry.mediaId);
+  const failed = failureOf(work)?.entries.includes(entry.mediaId);
   const name = entry.name || m.photo(index + 1);
   return (
     <div
