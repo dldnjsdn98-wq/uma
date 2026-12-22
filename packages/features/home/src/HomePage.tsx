@@ -10,7 +10,9 @@ import {
   goalProfileStatus,
 } from '@uma/feature-goal/selectors';
 import { plannerTrainings } from '@uma/feature-planner/selectors';
+import { todayKst } from '@uma/runtime';
 import { Badge, LinkList, LinkRow, PageHeader, Skeleton } from '@uma/ui';
+import { ongoingUntil, type EventDates } from './events.ts';
 import { m } from './messages.ts';
 import { nextTodos, parentsLeft, TODO_ICON, todosReady, type TodoInput } from './todos.ts';
 import './home.css';
@@ -39,6 +41,18 @@ const todos = computed(() => {
 
 /** 05.12 같은 짧은 날짜(한국 날짜 문자열 YYYY-MM-DD에서) */
 const shortDate = (iso: string) => `${iso.slice(5, 7)}.${iso.slice(8, 10)}`;
+
+/** 일정의 오른쪽: 시작일, 이미 시작했으면 '진행 중'과 종료일 */
+function EventMeta({ event }: { event: EventDates & { estimated: boolean } }) {
+  const until = ongoingUntil(event, todayKst.value);
+  return (
+    <>
+      {event.estimated && <Badge>{m.events.estimated}</Badge>}
+      {until && <Badge tone="accent">{m.events.ongoing}</Badge>}
+      {until ? m.events.until(shortDate(until)) : shortDate(event.date)}
+    </>
+  );
+}
 
 function GoalCard() {
   const status = goalProfileStatus.value;
@@ -118,12 +132,7 @@ export default function HomePage() {
                   key={e.event.id}
                   href="#/future"
                   icon="calendar"
-                  meta={
-                    <>
-                      {e.estimated && <Badge>{m.events.estimated}</Badge>}
-                      {shortDate(e.date)}
-                    </>
-                  }
+                  meta={<EventMeta event={e} />}
                 >
                   {e.event.name}
                 </LinkRow>

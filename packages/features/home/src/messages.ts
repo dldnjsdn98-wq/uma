@@ -20,6 +20,8 @@ export const m = {
     title: '다가오는 일정',
     none: '다가오는 일정이 없어요',
     estimated: '예상',
+    ongoing: '진행 중',
+    until: (day: string) => `${day}까지`,
     all: '미래시에서 모두 보기',
   },
   recent: {
