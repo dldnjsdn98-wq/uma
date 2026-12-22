@@ -3,6 +3,7 @@ import { useEffect } from 'preact/hooks';
 import { navigate, persisted } from '@uma/runtime';
 import type { FeaturePageProps } from '@uma/schema';
 import { activeGoalProfile, goalProfileStatus } from '@uma/feature-goal/selectors';
+import { imagesFromClipboard } from '@uma/workers/image-io';
 import {
   Badge,
   Button,
@@ -18,7 +19,6 @@ import { listColumns, type ListView } from './columns.tsx';
 import { CompareDrawer } from './CompareDrawer.tsx';
 import { CriteriaDialog } from './CriteriaDialog.tsx';
 import { FactorEditor } from './FactorEditor.tsx';
-import { imagesFromClipboard } from './image-io.ts';
 import { ListHeader } from './ListHeader.tsx';
 import { m } from './messages.ts';
 import { scoreAll, sortScored, type ScoredIndividual } from './model.ts';
