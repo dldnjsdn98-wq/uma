@@ -88,7 +88,7 @@ function Editor({
   fromDraft: boolean;
 }) {
   const editor = useEditorState(initial, fromDraft);
-  const { ind, dirty, setInd, setDirty, change } = editor;
+  const { ind, latest, dirty, change, markSaved } = editor;
   const recognition = useRecognize(editor);
   const photos = usePhotos(editor, {
     takePasted: isNew && !fromDraft,
@@ -108,20 +108,25 @@ function Editor({
 
   const save = async () => {
     try {
-      const saved = await saveIndividual(deps(), normalizeForSave(ind, cat));
+      await photos.settled();
+      const snapshot = latest.current;
+      const saved = await saveIndividual(deps(), normalizeForSave(snapshot, cat));
       if (fromDraft) await clearDraft(deps());
-      setInd(saved);
-      setDirty(false);
+      await photos.settled();
+      const current = markSaved(snapshot, saved);
       toast.success(m.editor.saved);
-      if (isNew) navigate(`/factors/${saved.id}`, { replace: true });
+      // 주소를 옮기면 편집기를 새로 연다: 그 사이 고친 것이 있으면 옮기지 않는다
+      if (isNew && current) navigate(`/factors/${saved.id}`, { replace: true });
     } catch {
       toast.error(m.editor.saveFailed);
     }
   };
   const keepDraft = async () => {
     try {
-      await saveDraft(deps(), ind);
-      setDirty(false);
+      await photos.settled();
+      const snapshot = latest.current;
+      await saveDraft(deps(), snapshot);
+      markSaved(snapshot);
       toast.success(m.editor.draftSaved);
     } catch {
       toast.error(m.editor.saveFailed);
