@@ -4,7 +4,7 @@ import { Button, IconButton } from '@uma/ui';
 import { m } from './messages.ts';
 
 /** 축소·확대 단계. 맞춤은 이 범위 안에서 화면 폭에 맞춘다(그보다 넓으면 가로 스크롤) */
-export const ZOOM_STEPS = [0.5, 0.6, 0.75, 0.9, 1] as const;
+const ZOOM_STEPS = [0.5, 0.6, 0.75, 0.9, 1] as const;
 const MIN = ZOOM_STEPS[0];
 
 /** 맞춤 배율: 폭이 남으면 1, 모자라면 줄이되 MIN 아래로는 줄이지 않는다 */

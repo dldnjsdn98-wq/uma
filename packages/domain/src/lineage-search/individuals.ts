@@ -7,7 +7,7 @@
 import type { FactorIndividual } from '@uma/schema/factors';
 import type { FactorCatalog } from '../factors/catalog.ts';
 import { aptitudeKeyOf, type RedFactor } from '../grades/index.ts';
-import type { IndividualSource } from '../lineage/foundations.ts';
+import type { IndividualSource } from '../lineage/plan.ts';
 
 export function toIndividualSource(
   ind: FactorIndividual,
