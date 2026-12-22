@@ -14,19 +14,11 @@ import {
   computeDesign,
   mainPresets,
   obtainableRows,
-  type DesignContext,
 } from './model.ts';
 import { MainTab } from './MainTab.tsx';
 import { SlotDrawer } from './SlotDrawer.tsx';
 import { toast } from '@uma/ui';
-import {
-  DEFAULT_DECK_STATE,
-  deckStore,
-  deckStateSchema,
-  setSlot,
-  toggleId,
-  type DeckState,
-} from './store.ts';
+import { DEFAULT_DECK_STATE, deckStore, deckStateSchema, setSlot, toggleId } from './store.ts';
 
 afterEach(cleanup);
 
