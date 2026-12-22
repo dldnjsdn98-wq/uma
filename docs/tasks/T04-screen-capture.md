@@ -105,6 +105,7 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 - **일부만 반영됐을 때(D9, 2026-12-22)**: 보유는 반영되고 인자만 실패하면 반영한 행은 목록에서 지우고, 남은 인자를 다시 시도하라고 알린다. 보유 반영이 실패하면 전처럼 인자도 보내지 않는다. 보관한 인자는 보내기 실패, 보냈지만 보관 목록에서 지우지 못함, 지우기 실패를 나눠 알린다(보낸 묶음을 다시 보내 개체가 둘 생기지 않게).
   - 보내는 동안에는 [보내기]와 [지우기]를 막고, `sendPending`도 보내는 중인 묶음은 다시 보내지 않는다(D53).
+  - [반영]도 처리하는 동안 막고, `applyLive`는 처리 중이면 아무것도 하지 않는다. 그 사이 인식된 행은 전처럼 남는다(D58).
 - **리팩토링(2026-12-22, `docs/refactor/2026-12-22-리팩토링.md`)**: 동작·공개 API·저장 형식은 그대로다.
   - `recognizers/ownership.ts`를 역할별로 나눴다: 후보·점수·돌파 표 `candidates.ts`, 목록 화면 `card-list.ts`, 줄 맞춤 `row-align.ts`, 상세 화면 `support-detail.ts`, 칭호·이름 판독 `detail-name.ts`. 아래 기록의 `ownership.ts` 상수와 함수는 이 파일들로 옮겨 갔다.
   - `pipeline.ts`의 프레임 처리와 `LiveImport.tsx`(도구 막대 `LiveToolbar`, 행 `LiveRows`, 검토 패널 `LiveReviewPanel`)·`live-state.ts`(이름 사전 `live-dictionaries.ts`)도 나눴다.
