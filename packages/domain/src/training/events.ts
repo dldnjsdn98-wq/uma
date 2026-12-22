@@ -3,7 +3,7 @@
  * 기록 key는 인식기 key에 접두어를 붙인다(같은 key = 갱신). 데스크톱·안드로이드 공용.
  */
 import type { CandidateAlternative, RecognitionEvent } from '@uma/schema/capture';
-import type { TrainingDeck, TrainingEntryBody } from './session.ts';
+import type { TrainingDeck, TrainingEntryBody } from './session-types.ts';
 
 /** 육성 시작 화면 카드 대조 최소 일치도 */
 export const DECK_MATCH_MIN = 0.25;
