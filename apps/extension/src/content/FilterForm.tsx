@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'preact/hooks';
 import {
   Badge,
   Button,
@@ -19,7 +18,6 @@ import {
   type FilterSettings,
 } from '../engine/index.ts';
 import { msg } from './messages.ts';
-import type { SettingsPatch } from './useFriendFilter.ts';
 
 const toCount = (v: string, max: number) => {
   const n = Math.floor(Number(v));
@@ -55,8 +53,7 @@ function ColorRow(props: {
   label: string;
   names: readonly string[];
   value: ColorCondition;
-  /** 바꾼 쪽(종류 또는 별)만 넘긴다 */
-  onChange: (c: Partial<ColorCondition>) => void;
+  onChange: (c: ColorCondition) => void;
 }) {
   const options = [
     { value: '', label: msg.anyKind },
@@ -70,7 +67,7 @@ function ColorRow(props: {
             id={id}
             value={props.value.name}
             options={options}
-            onChange={(name) => props.onChange({ name })}
+            onChange={(name) => props.onChange({ ...props.value, name })}
           />
         )}
       </Field>
@@ -79,40 +76,28 @@ function ColorRow(props: {
         help={msg.colorHelp}
         value={props.value.minStars}
         max={LIMITS.colorStars}
-        onChange={(minStars) => props.onChange({ minStars })}
+        onChange={(minStars) => props.onChange({ ...props.value, minStars })}
       />
     </div>
   );
 }
 
-const hasColor = ({ blue, red }: FilterSettings) =>
-  !!(blue.name || blue.minStars || red.name || red.minStars);
-
 /** 조건 입력. 값은 갖지 않고 바뀐 항목만 update로 넘긴다. */
 export function FilterForm({
   settings,
-  loaded,
   cutoff,
   failed,
   update,
   onSearch,
 }: {
   settings: FilterSettings;
-  /** 저장된 조건을 불러왔는지 */
-  loaded: boolean;
   /** 최근 2개월의 시작일(도움말 표시용) */
   cutoff: string;
   /** 읽지 못한 게시물 수 */
   failed: number;
-  update: (patch: SettingsPatch) => void;
+  update: (patch: Partial<FilterSettings>) => void;
   onSearch: () => void;
 }) {
-  const [colorOpen, setColorOpen] = useState(false);
-  // 불러온 조건에 청·적인자가 있으면 한 번 펼친다. 그 뒤에는 조건을 지워도 저절로 닫지 않는다
-  useEffect(() => {
-    if (loaded && hasColor(settings)) setColorOpen(true);
-  }, [loaded]);
-
   return (
     <section class="ext-filters">
       <Field label={msg.scope} help={msg.scopeHelp}>
@@ -174,7 +159,17 @@ export function FilterForm({
         />
         <HelpIcon label={`${msg.recent} 도움말`}>{msg.recentHelp(cutoff)}</HelpIcon>
       </div>
-      <Collapsible title={msg.colorSection} open={colorOpen} onOpenChange={setColorOpen}>
+      <Collapsible
+        title={msg.colorSection}
+        defaultOpen={
+          !!(
+            settings.blue.name ||
+            settings.blue.minStars ||
+            settings.red.name ||
+            settings.red.minStars
+          )
+        }
+      >
         <div class="ext-color">
           <ColorRow
             label={msg.blue}
@@ -191,7 +186,7 @@ export function FilterForm({
         </div>
       </Collapsible>
       <div class="ext-inline">
-        <Button size="sm" variant="ghost" onClick={() => update(DEFAULT_SETTINGS)}>
+        <Button size="sm" variant="ghost" onClick={() => update(structuredClone(DEFAULT_SETTINGS))}>
           {msg.reset}
         </Button>
         <Button size="sm" variant="ghost" icon="search" onClick={onSearch}>

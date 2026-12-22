@@ -49,16 +49,13 @@ describe('확장 패널', () => {
     const { env } = makeEnv();
     render(<App env={env} />);
     fireEvent.click(screen.getByRole('button', { name: /인자 필터/ }));
-    fireEvent.input(screen.getByLabelText('흰인자 종류'), { target: { value: '0' } });
+    fireEvent.input(await screen.findByLabelText('흰인자 종류'), { target: { value: '0' } });
     fireEvent.input(screen.getByLabelText('GⅠ 승수'), { target: { value: '0' } });
     expect(screen.getByRole('status').textContent).toBe('6건 중 5건'); // 08-20 게시물은 기간 밖
     fireEvent.click(screen.getByRole('switch'));
     expect(screen.getByRole('status').textContent).toBe('6건 중 6건');
-    // 저장은 저장된 조건을 불러온 뒤에 한다
-    await waitFor(() =>
-      expect(env.saveSettings).toHaveBeenLastCalledWith(
-        expect.objectContaining({ minWhite: 0, minG1: 0, recent: false }),
-      ),
+    expect(env.saveSettings).toHaveBeenLastCalledWith(
+      expect.objectContaining({ minWhite: 0, minG1: 0, recent: false }),
     );
     expect(screen.getAllByRole('img', { name: /^대표 / }).length).toBe(6);
   });
@@ -111,7 +108,7 @@ describe('확장 패널', () => {
     render(<App env={env} />);
     const panel = screen.getByRole('complementary', { hidden: true });
     await openPanel(/인자 필터/);
-    fireEvent.click(screen.getByRole('button', { name: '인벤 검색' }));
+    fireEvent.click(await screen.findByRole('button', { name: '인벤 검색' }));
     expect(env.toSearch).toHaveBeenCalledTimes(1);
     expect(panel.hidden).toBe(true);
     await openPanel(/인자 필터/);
@@ -175,91 +172,44 @@ describe('확장 패널', () => {
     expect(screen.getByText('이 페이지에서 친구 목록을 찾지 못했어요')).toBeTruthy();
   });
 
-  const colorTrigger = () => screen.getByRole('button', { name: '청·적인자' });
+  const colorTrigger = () => screen.findByRole('button', { name: '청·적인자' });
 
   it('저장된 청·적인자 조건이 있으면 영역을 펼친 채로 연다', async () => {
     const { env } = makeEnv({ ...ALL, blue: { name: '스피드', minStars: 1 } });
     render(<App env={env} />);
     await openPanel(/인자 필터/);
-    await waitFor(() => expect(colorTrigger().getAttribute('aria-expanded')).toBe('true'));
+    expect((await colorTrigger()).getAttribute('aria-expanded')).toBe('true');
     expect((screen.getByLabelText('청인자') as HTMLSelectElement).value).toBe('스피드');
     // 조건을 지워도 고치던 영역이 저절로 닫히지 않는다
     fireEvent.click(screen.getByRole('button', { name: '기본 조건' }));
-    expect(colorTrigger().getAttribute('aria-expanded')).toBe('true');
+    expect((await colorTrigger()).getAttribute('aria-expanded')).toBe('true');
   });
 
   it('저장된 청·적인자 조건이 없으면 영역을 닫아 둔다', async () => {
     render(<App env={makeEnv(ALL).env} />);
     await openPanel(/인자 필터 6\/6/);
-    expect(colorTrigger().getAttribute('aria-expanded')).toBe('false');
+    expect((await colorTrigger()).getAttribute('aria-expanded')).toBe('false');
   });
 
-  /** 저장된 조건을 원할 때 돌려주는 환경 */
-  function makeSlowEnv() {
-    const made = makeEnv();
-    let finish!: { resolve: (raw: unknown) => void; reject: (e: Error) => void };
-    const loading = new Promise<unknown>((resolve, reject) => (finish = { resolve, reject }));
-    made.env.loadSettings = () => loading;
-    return { env: made.env, ...finish };
-  }
-  const valueOf = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
-
-  it('불러오기 전에 바꾼 조건은 지키고 나머지는 저장된 값을 쓴다', async () => {
-    const { env, resolve: load } = makeSlowEnv();
+  it('저장된 조건을 불러온 뒤에 조건을 고칠 수 있고, 나머지 값은 지킨다', async () => {
+    const { env } = makeEnv();
+    let load!: (raw: unknown) => void;
+    const loading = new Promise<unknown>((resolve) => (load = resolve));
+    env.loadSettings = () => loading;
     render(<App env={env} />);
     await openPanel(/인자 필터/);
-    fireEvent.input(screen.getByLabelText('흰인자 종류'), { target: { value: '5' } });
-    // 저장된 값을 모르는 동안에는 기본값으로 덮어쓰지 않는다
-    expect(env.saveSettings).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('흰인자 종류')).toBeNull();
     load({ ...ALL, minSkills: 7 });
-    await waitFor(() => expect(valueOf('공통 스킬 종류')).toBe('7'));
-    expect(valueOf('흰인자 종류')).toBe('5');
-    expect(env.saveSettings).toHaveBeenCalledTimes(1);
+    fireEvent.input(await screen.findByLabelText('흰인자 종류'), { target: { value: '5' } });
     expect(env.saveSettings).toHaveBeenLastCalledWith({ ...ALL, minSkills: 7, minWhite: 5 });
   });
 
-  it('불러오기 전에 별만 바꾸면 저장된 청인자 종류는 지킨다', async () => {
-    const { env, resolve: load } = makeSlowEnv();
+  it('저장된 조건을 불러오지 못하면 기본 조건으로 시작한다', async () => {
+    const { env } = makeEnv();
+    env.loadSettings = () => Promise.reject(new Error('storage'));
     render(<App env={env} />);
     await openPanel(/인자 필터/);
-    fireEvent.click(colorTrigger());
-    fireEvent.input(screen.getAllByLabelText('최소 별')[0]!, { target: { value: '3' } });
-    load({ ...ALL, blue: { name: '스피드', minStars: 1 } });
-    await waitFor(() =>
-      expect(env.saveSettings).toHaveBeenLastCalledWith({
-        ...ALL,
-        blue: { name: '스피드', minStars: 3 },
-      }),
-    );
-    expect(valueOf('청인자')).toBe('스피드');
-  });
-
-  it('불러오기 전에 화면이 내려가도 바꾼 조건을 저장한다', async () => {
-    const { env, resolve: load } = makeSlowEnv();
-    const { unmount } = render(<App env={env} />);
-    await openPanel(/인자 필터/);
-    fireEvent.input(screen.getByLabelText('흰인자 종류'), { target: { value: '5' } });
-    unmount();
-    load(ALL);
-    await waitFor(() => expect(env.saveSettings).toHaveBeenLastCalledWith({ ...ALL, minWhite: 5 }));
-  });
-
-  it('불러오지 못해도 그 전에 바꾼 조건을 저장한다', async () => {
-    const { env, reject: fail } = makeSlowEnv();
-    render(<App env={env} />);
-    await openPanel(/인자 필터/);
-    fireEvent.input(screen.getByLabelText('흰인자 종류'), { target: { value: '5' } });
-    fail(new Error('storage'));
-    await waitFor(() =>
-      expect(env.saveSettings).toHaveBeenLastCalledWith({ ...DEFAULT_SETTINGS, minWhite: 5 }),
-    );
-    expect(valueOf('흰인자 종류')).toBe('5');
-  });
-
-  it('조건을 바꾸지 않았으면 불러온 뒤 저장하지 않는다', async () => {
-    const { env } = makeEnv(ALL);
-    render(<App env={env} />);
-    await screen.findByRole('button', { name: /인자 필터 6\/6/ });
-    expect(env.saveSettings).not.toHaveBeenCalled();
+    const white = (await screen.findByLabelText('흰인자 종류')) as HTMLInputElement;
+    expect(white.value).toBe(String(DEFAULT_SETTINGS.minWhite));
   });
 });
