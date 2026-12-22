@@ -132,7 +132,13 @@ export function GoalEditor({ open, goal, base, today, onClose }: GoalEditorProps
           balance: changed ? null : g.balance,
         }));
       } else {
-        await saveNewGoal({ name: finalName, target: parsed.data, pace, runnerCardId: runner });
+        await saveNewGoal({
+          name: finalName,
+          target: parsed.data,
+          pace,
+          valuator,
+          runnerCardId: runner,
+        });
       }
       toast.success(m.saved);
       onClose();

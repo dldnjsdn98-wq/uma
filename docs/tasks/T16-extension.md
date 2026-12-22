@@ -58,4 +58,5 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - **권한**: `storage`만. 호스트 권한·백그라운드·web_accessible_resources 없음. 초상화는 인벤이 쓰는 `static.inven.co.kr` 주소를 검증 후 그대로 쓴다. 저장 키는 `umaFriendFilter.v1`(현행 확장과 ID가 달라 이전 설정은 옮겨지지 않음).
 - **패키징**: 의존성 없는 ZIP 작성기(`scripts/zip.mjs`, node:zlib). 파일 시각을 고정해 같은 입력이면 같은 ZIP이 나온다. 버전은 `package.json`과 `manifest.json`이 같아야 한다(테스트·스크립트에서 확인).
 - **CI**: 루트 `pnpm build:extension`(= `@uma/extension package`, 빌드+ZIP)을 ci.yml check 잡의 web·desktop 빌드 다음 단계로 넣고 ZIP을 build 아티팩트에 올린다. 루트 `build`와 e2e 잡은 T00 소관이라 건드리지 않았다(2026-12-15 전체 리뷰 지적).
+- **저장된 조건 불러오기(D24)**: 조건 입력은 저장된 조건을 불러온 뒤(실패해도 끝나면)에 그린다. 그래서 기본값이 저장된 조건을 덮어쓰지 않고, 저장된 청·적인자 조건이 있으면 그 영역이 펼쳐진 채로 시작한다. 버튼·패널·결과는 바로 보인다.
 - 폰 폭(390px)에서는 인자 내역 표의 별 열이 가로 스크롤된다. 크롬 확장은 데스크톱 전용이라 그대로 둔다.
