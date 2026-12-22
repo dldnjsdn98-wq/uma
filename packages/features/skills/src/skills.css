@@ -10,7 +10,8 @@
   align-items: center;
   gap: var(--uma-space-2);
 }
-.skills-banned {
+/* 줄 아래에 폭을 다 쓰는 글 */
+.skills-line {
   flex-basis: 100%;
   margin: 0;
 }

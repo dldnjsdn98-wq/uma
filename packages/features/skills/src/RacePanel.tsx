@@ -1,7 +1,7 @@
 import { useSignal } from '@preact/signals';
 import { useId, useState } from 'preact/hooks';
 import type { Competition } from '@uma/schema/data';
-import { Badge, Button, Collapsible, Field, HelpIcon, Segmented, Select, Switch } from '@uma/ui';
+import { Badge, Button, Collapsible, Field, Segmented, Select, Switch } from '@uma/ui';
 import { CustomRaceForm } from './CustomRaceForm.tsx';
 import { m } from './messages.ts';
 import { competitionStart, isEnded, sortedCompetitions, type ActiveRace } from './model.ts';
@@ -50,18 +50,18 @@ function RaceBadges({ race, today }: { race: ActiveRace; today: string }) {
           {m.race.debuffBan}
         </Badge>
       )}
-      {comp?.note && <HelpIcon label={comp.name}>{comp.note}</HelpIcon>}
     </>
   );
 }
 
 /**
- * 판정에 쓰는 코스 조건과 배지 한 줄. 금지 스킬은 수십 개라 떠 있는 설명 대신 줄 아래에 펼친다
- * (D63: 폰에서는 설명 상자가 화면 밖으로 잘린다)
+ * 판정에 쓰는 코스 조건과 배지 한 줄. 금지 스킬 이름과 대회 메모는 떠 있는 설명 대신 줄 아래에 적는다
+ * (D63: 이 줄에서는 폰 폭에 따라 설명 상자가 화면 밖으로 잘린다)
  */
 function RaceSummary({ race, today }: { race: ActiveRace; today: string }) {
   const listId = useId();
   const [open, setOpen] = useState(false);
+  const note = race.competition?.note;
   const { banned } = race.context.rules;
   return (
     <div class="skills-row" data-testid="race-summary">
@@ -78,11 +78,12 @@ function RaceSummary({ race, today }: { race: ActiveRace; today: string }) {
           >
             {m.race.banned(banned.length)}
           </Button>
-          <p id={listId} class="skills-banned" hidden={!open}>
+          <p id={listId} class="skills-line" hidden={!open}>
             {banned.join(', ')}
           </p>
         </>
       )}
+      {note && <p class="skills-line uma-muted">{note}</p>}
     </div>
   );
 }

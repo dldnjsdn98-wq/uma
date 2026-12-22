@@ -242,14 +242,15 @@ describe('터치로 읽는 설명(D63)', () => {
     );
   });
 
-  it('금지 스킬 이름은 단추를 눌러 연다', async () => {
+  it('금지 스킬 이름은 단추를 눌러 펴고, 대회 메모는 글자로 보인다', async () => {
     load.loadSkillsData.mockResolvedValue({
       index,
-      competitions: [{ ...competition, banned: ['가 스킬', '나 스킬'] }],
+      competitions: [{ ...competition, banned: ['가 스킬', '나 스킬'], note: '대회 메모' }],
     });
     render(<SkillsPage {...props} />);
     const help = await screen.findByRole('button', { name: '금지 스킬 2종' });
     const names = screen.getByText('가 스킬, 나 스킬');
+    expect(screen.getByText('대회 메모')).toBeTruthy();
     expect(names.hidden).toBe(true);
     fireEvent.click(help);
     await waitFor(() => expect(names.hidden).toBe(false));
