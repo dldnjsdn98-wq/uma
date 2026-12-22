@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { IntentError } from '@uma/core';
 import type { IntentPayload } from '@uma/schema';
 import { FactorReroll } from '@uma/schema/factors';
 import { createMediaStore, createMemoryBackend, createStorage } from '@uma/storage';
@@ -65,6 +66,13 @@ describe('factors.addRerollRound', () => {
       ['스피드', 1, false],
       ['파워', 3, false],
     ]);
+    // 별을 못 읽은 줄은 전에 읽은 별을 지우지 않고, 마지막 조각이 와도 앞 조각이 남는다
+    await add({ rerollId, round: 1, factors: [{ name: '파워' }, { name: '근성', stars: 2 }] });
+    expect(rows(await get(rerollId), 1)).toEqual([
+      ['스피드', 1, false],
+      ['파워', 3, false],
+      ['근성', 2, false],
+    ]);
     await add({ rerollId, round: 1, factors: [{ name: '근성', stars: 2 }] });
     expect(rows(await get(rerollId), 1)).toEqual([['근성', 2, false]]);
     await add({ rerollId, round: 1, complete: false, factors: [{ name: '지능', stars: 1 }] });
@@ -91,9 +99,32 @@ describe('factors.addRerollRound', () => {
     ]);
   });
 
+  it('사용자가 고친 이름은 같은 원문을 다시 읽어도 두 줄이 되지 않는다', async () => {
+    const { deps, add, get } = await setup();
+    const misread = { name: '스피트', raw: '스피트', stars: 2 as const };
+    const { rerollId } = await add({ round: 0, factors: [misread] });
+    const b = await get(rerollId);
+    Object.assign(b.rounds[0]!.factors[0]!, { name: '스피드', reviewed: true });
+    await deps.rerolls.put(rerollId, b);
+    await add({ rerollId, round: 0, factors: [misread] });
+    expect(rows(await get(rerollId), 0)).toEqual([['스피드', 2, true]]);
+  });
+
+  it('버린 줄이 있으면 덜 읽음으로 두고, 사전이 없어도 같은 이름은 합친다', async () => {
+    const { deps, add, get } = await setup();
+    const lost = await add({ round: 0, factors: [{ name: '' }, { name: '파워', stars: 1 }] });
+    expect((await get(lost.rerollId)).rounds[0]!.complete).toBe(false);
+    const factors = [2, 3].map((stars) => ({ name: '스피드', stars: stars as 2 | 3 }));
+    const payload = { round: 0, factors, complete: true, source: 'capture' };
+    const { rerollId } = await addRerollRound(deps, payload, null);
+    expect((await get(rerollId)).rounds[0]!.factors).toMatchObject([
+      { stars: null, conflict: true },
+    ]);
+  });
+
   it('없는 묶음과 잘못된 회차는 거부하고, 그 뒤 요청은 그대로 처리한다', async () => {
     const { deps, add } = await setup();
-    await expect(add({ rerollId: 'x', round: 1 })).rejects.toThrow('찾을 수 없습니다');
+    await expect(add({ rerollId: 'x', round: 1 })).rejects.toBeInstanceOf(IntentError);
     for (const round of [-1, 1.5, NaN]) await expect(add({ round })).rejects.toThrow();
     expect(await deps.rerolls.list()).toHaveLength(0);
     await expect(add({ round: 0 })).resolves.toBeTruthy();

@@ -15,6 +15,7 @@ import {
 } from '@uma/schema/factors';
 import type { KeyedStore, MediaStore, SingleStore } from '@uma/storage';
 import { suggestFactorName, type FactorCatalog } from '@uma/domain/factors';
+import { restoreRerolls } from './reroll/queue.ts';
 import { DRAFT_ID, OWNER_PREFIX, factorPrefs, ownerOf, type FactorPrefs } from './store.ts';
 
 const log = createLogger('factors');
@@ -329,8 +330,7 @@ export function factorsBackupSlice(getDeps: () => FactorDeps): BackupSlice {
         }
         await deps.individuals.put(ind.id, { ...ind, images, composite });
       }
-      await deps.rerolls.clear();
-      for (const r of d.rerolls ?? []) await deps.rerolls.put(r.id, r);
+      await restoreRerolls(deps, d.rerolls ?? []);
       await deps.prefs.set(d.prefs);
     },
   };
