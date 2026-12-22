@@ -42,6 +42,17 @@ export function menuSections(menu: readonly FeatureModule[]): MenuSection[] {
 export const flatMenu = (menu: readonly FeatureModule[]) =>
   menuSections(menu).flatMap((s) => s.items);
 
+/**
+ * 폰 하단 탭에 둘 기능. 메뉴 앞에서부터 채우되, 이 기기에서만 되는 기능(`requires`를 채운 것: 육성 도우미)은
+ * 꼭 넣는다. 폰 앱을 쓰는 이유라서 '더보기' 안에 숨기지 않는다. 순서는 메뉴 순서 그대로다.
+ */
+export function bottomTabs(menu: readonly FeatureModule[], count: number): FeatureModule[] {
+  const flat = flatMenu(menu);
+  const deviceOnly = flat.filter((m) => m.requires?.length).slice(0, count);
+  const others = flat.filter((m) => !m.requires?.length).slice(0, count - deviceOnly.length);
+  return flat.filter((m) => deviceOnly.includes(m) || others.includes(m));
+}
+
 export type Resolution =
   | { kind: 'page'; module: FeatureModule; subpath: string }
   | { kind: 'unavailable'; module: FeatureModule }
