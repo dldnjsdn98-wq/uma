@@ -67,4 +67,26 @@ class FrameGateTest {
         // 늘리지 않는다
         assertEquals(640 to 1386, FrameGate.scaledSize(640, 1387, 720))
     }
+
+    @Test
+    fun `passSimilar 동안은 같은 화면도 보내되 초당 장수 제한은 지키고, 시간이 지나면 원래대로`() {
+        val g = FrameGate(fps = 2.0, threshold = 1.5, keepAliveMs = 2000)
+        val same = IntArray(FrameGate.SIG * FrameGate.SIG) { 100 }
+        assertTrue(g.offer(0, same))
+        assertFalse(g.offer(500, same))
+        g.passSimilar(600, 1500)
+        assertTrue(g.tooSoon(900))
+        assertTrue(g.offer(1000, same))
+        assertTrue(g.offer(1500, same))
+        assertFalse(g.passing(2100))
+        assertFalse(g.offer(2100, same))
+    }
+
+    @Test
+    fun `passSimilar는 3초를 넘지 않는다`() {
+        val g = FrameGate(fps = 2.0, threshold = 1.5, keepAliveMs = 2000)
+        g.passSimilar(0, 60_000)
+        assertTrue(g.passing(2999))
+        assertFalse(g.passing(3000))
+    }
 }

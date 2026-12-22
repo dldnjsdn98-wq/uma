@@ -124,6 +124,7 @@ class ScreenCaptureService : Service() {
             h,
         )
         scheduleKeepAlive()
+        CaptureSession.passSimilar = { ms -> h.post { passSimilar(h, ms) } }
         // 캡처 중에는 버블을 띄워 둔다(발견 0건이어도). 허락 창에서 시스템이 버블을 떼어 냈으면 다시 만든다
         Handler(mainLooper).post { OverlayController.show(this) }
     }
@@ -181,6 +182,20 @@ class ScreenCaptureService : Service() {
             },
             opts.keepAliveMs,
         )
+    }
+
+    /** JS 요청(FrameSource.passSimilar): ms 동안 비슷한 프레임도 초당 장수 제한 안에서 보낸다 */
+    private fun passSimilar(h: Handler, ms: Long) {
+        frames?.passSimilar(SystemClock.elapsedRealtime(), ms) ?: return
+        h.removeCallbacks(repeatLast)
+        h.post(repeatLast)
+    }
+
+    private val repeatLast = object : Runnable {
+        override fun run() {
+            val again = frames?.repeatLast(SystemClock.elapsedRealtime()) ?: false
+            if (again) handler?.postDelayed(this, REPEAT_MS)
+        }
     }
 
     private var lastFlowLog = 0L
@@ -260,6 +275,7 @@ class ScreenCaptureService : Service() {
 
     override fun onDestroy() {
         OverlayController.removeStateListener(refreshNotification)
+        CaptureSession.passSimilar = null
         val h = handler
         val t = thread
         handler = null
@@ -297,6 +313,9 @@ class ScreenCaptureService : Service() {
     companion object {
         private const val TAG = "UmaCapture"
         private const val FLOW_LOG_MS = 30_000L
+
+        /** passSimilar 동안 마지막 그림을 다시 볼 간격(실제로 보내는 간격은 FrameGate의 초당 장수 제한이 정한다) */
+        private const val REPEAT_MS = 100L
         private const val CHANNEL_ID = "capture"
         private const val NOTIFICATION_ID = 0x7519
         const val ACTION_START = "kr.gongbang.uma.capture.START"

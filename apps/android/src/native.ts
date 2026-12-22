@@ -16,6 +16,7 @@ type EndReason = 'stopped' | 'ended' | 'error';
 interface ScreenCapturePlugin {
   start(opts: object): Promise<{ started: boolean }>;
   nextFrame(req: { afterSeq: number; timeoutMs: number }): Promise<{ frame?: AndroidEncodedFrame }>;
+  passSimilar(req: { ms: number }): Promise<void>;
   stop(): Promise<void>;
   isRunning(): Promise<{ running: boolean }>;
   stats(): ReturnType<AndroidBridge['capture']['stats']>;
@@ -90,6 +91,7 @@ export async function createNativeBridge(): Promise<AndroidBridge> {
     capture: {
       start: (opts) => ScreenCapture.start(opts ?? {}),
       nextFrame: async (req) => (await ScreenCapture.nextFrame(req)).frame ?? null,
+      passSimilar: (ms) => ScreenCapture.passSimilar({ ms }),
       stop: () => ScreenCapture.stop(),
       isRunning: async () => (await ScreenCapture.isRunning()).running,
       stats: () => ScreenCapture.stats(),

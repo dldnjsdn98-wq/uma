@@ -135,7 +135,7 @@ internal class OutlineView(ctx: Context) : View(ctx) {
     private val box = Paint()
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
-        textSize = 11 * density
+        textSize = LABEL_DP * density
         textAlign = Paint.Align.CENTER
         isFakeBoldText = true
     }
@@ -152,7 +152,7 @@ internal class OutlineView(ctx: Context) : View(ctx) {
             color,
             label,
             strokePx = px(2f),
-            tagW = text.measureText(label).toInt() + px(8f),
+            tagW = text.apply { textSize = LABEL_DP * density }.measureText(label).toInt() + px(8f),
             tagH = px(14f),
         )
 
@@ -163,6 +163,10 @@ internal class OutlineView(ctx: Context) : View(ctx) {
 
     private fun px(dp: Float) = (dp * density).toInt().coerceAtLeast(1)
 
+    private companion object {
+        const val LABEL_DP = 11
+    }
+
     override fun onDraw(canvas: Canvas) {
         // 창이 화면 (0,0)에서 시작하지 않는 기기에서도 화면 좌표에 맞춘다
         getLocationOnScreen(origin)
@@ -172,6 +176,9 @@ internal class OutlineView(ctx: Context) : View(ctx) {
             for (b in s.lines + s.tag) {
                 canvas.drawRect(b.x.toFloat(), b.y.toFloat(), (b.x + b.w).toFloat(), (b.y + b.h).toFloat(), box)
             }
+            // 표시 칸이 줄었으면 글자도 칸에 맞춘다
+            text.textSize = LABEL_DP * density
+            text.textSize *= minOf(1f, s.tag.h * 0.86f / text.textSize, s.tag.w * 0.92f / text.measureText(s.label).coerceAtLeast(1f))
             val mid = s.tag.y + s.tag.h / 2f - (text.ascent() + text.descent()) / 2f
             canvas.drawText(s.label, s.tag.x + s.tag.w / 2f, mid, text)
         }

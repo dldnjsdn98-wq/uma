@@ -72,9 +72,14 @@ class OutlineEraserTest {
         val marked = shot.all()
         assertEquals(2, OutlineEraser.erase(shot, shapes, alpha, clean.width, clean.height))
         for (s in shapes) {
-            // 표시 칸이 걸친 왼쪽을 뺀 줄 안쪽(번짐 여유 3px)
-            val r = GameArea.Rect((s.tag.x + s.tag.w) / 2 + 4, s.target.y / 2 + 4, 520, s.target.h / 2 - 8)
-            assertArrayEquals(before.read(r.x, r.y, r.w, r.h), shot.read(r.x, r.y, r.w, r.h))
+            // 표시 칸 왼쪽(스킬 이름)과 오른쪽(필요 Pt)의 줄 안쪽. 번짐 여유 4px
+            val y0 = s.target.y / 2 + 4
+            val h0 = s.target.h / 2 - 8
+            val left = s.target.x / 2 + 4
+            val right = (s.tag.x + s.tag.w) / 2 + 4
+            for ((x, w0) in listOf(left to s.tag.x / 2 - 4 - left, right to (s.target.x + s.target.w) / 2 - 4 - right)) {
+                assertArrayEquals(before.read(x, y0, w0, h0), shot.read(x, y0, w0, h0))
+            }
             // 선 자리에 선 색이 남지 않는다
             val y = s.top.y / 2 + 1
             for (c in shot.read(200, y, 380, 1)) assertTrue(abs((c shr 16 and 0xff) - (s.color shr 16 and 0xff)) + abs((c and 0xff) - (s.color and 0xff)) > 60)

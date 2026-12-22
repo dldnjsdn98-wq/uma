@@ -16,6 +16,7 @@ class FrameGate(fps: Double, private val threshold: Double, private val keepAliv
     private var lastLookedAt = Long.MIN_VALUE / 2
     private var lastSentAt = Long.MIN_VALUE / 2
     private var lastSig: IntArray? = null
+    private var passUntil = Long.MIN_VALUE / 2
 
     /** 이 시각 프레임은 보지 않고 버린다 */
     fun tooSoon(now: Long): Boolean = now - lastLookedAt < minIntervalMs
@@ -24,11 +25,18 @@ class FrameGate(fps: Double, private val threshold: Double, private val keepAliv
     fun offer(now: Long, sig: IntArray): Boolean {
         lastLookedAt = now
         val prev = lastSig
-        if (prev != null && distance(prev, sig) < threshold && now - lastSentAt < keepAliveMs) return false
+        if (prev != null && !passing(now) && distance(prev, sig) < threshold && now - lastSentAt < keepAliveMs) return false
         lastSig = sig
         lastSentAt = now
         return true
     }
+
+    /** ms 동안 비슷한 프레임도 보낸다(초당 장수 제한은 그대로). 시간이 지나면 저절로 원래대로 */
+    fun passSimilar(now: Long, ms: Long) {
+        passUntil = now + ms.coerceIn(0, MAX_PASS_MS)
+    }
+
+    fun passing(now: Long): Boolean = now < passUntil
 
     /** 마지막으로 보낸 뒤 keepAliveMs가 지났는지(화면이 멈춰 새 그림이 안 올 때 같은 프레임을 다시 보낸다) */
     fun keepAliveDue(now: Long): Boolean = lastSig != null && now - lastSentAt >= keepAliveMs
@@ -39,6 +47,9 @@ class FrameGate(fps: Double, private val threshold: Double, private val keepAliv
 
     companion object {
         const val SIG = 16
+
+        /** passSimilar 한 번에 멈출 수 있는 최대 시간 */
+        const val MAX_PASS_MS = 3000L
 
         /** ARGB 픽셀(Bitmap.getPixels) → 칸별 평균 밝기 서명 */
         fun signature(argb: IntArray, width: Int, height: Int, size: Int = SIG): IntArray {

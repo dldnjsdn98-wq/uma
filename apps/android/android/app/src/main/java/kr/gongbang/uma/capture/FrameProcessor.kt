@@ -18,6 +18,7 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
 
     /** 행 여백까지 담는 재사용 비트맵 */
     private var padded: Bitmap? = null
+    private var frameW = 0
 
     /** 게임 영역(상태 표시줄·내비게이션 바·레터박스를 뺀 곳). 몇 프레임 같아야 고정하고, 회전·크기 변화 때 다시 찾는다 */
     private val area = GameArea.Stabilizer()
@@ -45,9 +46,26 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
     fun offer(img: Image) {
         val now = SystemClock.elapsedRealtime()
         if (gate.tooSoon(now)) return
-        val w = img.width
-        val h = img.height
-        val bmp = copyPixels(img)
+        process(now, copyPixels(img), img.width)
+    }
+
+    /** ms 동안 비슷한 프레임도 보낸다. 그동안은 [repeatLast]를 부를 것 */
+    fun passSimilar(now: Long, ms: Long) = gate.passSimilar(now, ms)
+
+    /**
+     * passSimilar 중 새 그림이 없을 때: 마지막으로 본 그림을 다시 처리한다. 화면이 완전히 멈추면 안드로이드가
+     * 새 그림을 보내지 않으므로, 거르기만 멈춰서는 아무것도 나가지 않는다. 끝났으면 false.
+     */
+    fun repeatLast(now: Long): Boolean {
+        if (!gate.passing(now)) return false
+        val bmp = padded
+        if (bmp != null && !gate.tooSoon(now)) process(now, bmp, frameW)
+        return true
+    }
+
+    /** bmp = 행 여백까지 담은 그림, w = 여백을 뺀 폭 */
+    private fun process(now: Long, bmp: Bitmap, w: Int) {
+        val h = bmp.height
         val sig = signature(bmp, w)
         CaptureSession.count(FrameGate.isBlack(sig), w, h)
         if (!gate.offer(now, sig)) return
@@ -81,6 +99,7 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
             bmp = Bitmap.createBitmap(rowPx, h, Bitmap.Config.ARGB_8888)
             padded = bmp
         }
+        frameW = img.width
         plane.buffer.rewind()
         bmp.copyPixelsFromBuffer(plane.buffer)
         return bmp

@@ -56,6 +56,10 @@ object CaptureSession {
     var areaNote: String? = null
         internal set
 
+    /** 비슷한 프레임 거르기를 잠깐 멈추라는 요청을 캡처 서비스로 넘긴다. 캡처 중이 아니면 null */
+    @Volatile
+    internal var passSimilar: ((Long) -> Unit)? = null
+
     private val endListeners = CopyOnWriteArraySet<(String) -> Unit>()
 
     fun addEndListener(l: (String) -> Unit) {

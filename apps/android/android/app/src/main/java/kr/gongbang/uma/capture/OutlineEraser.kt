@@ -37,9 +37,10 @@ object OutlineEraser {
             // 세로 선 먼저: 가로 선은 모서리에서 이미 메운 바깥 픽셀을 읽어야 선 색이 남지 않는다
             fill(p, s.left, sx, sy, vertical = false)
             fill(p, s.right, sx, sy, vertical = false)
+            // 표시 칸은 윗선에 붙어 있어 함께 메운다(따로 메우면 서로의 색을 읽는다)
+            fill(p, Box(s.tag.x, s.top.y, s.tag.w, s.top.h + s.tag.h), sx, sy, vertical = true)
             fill(p, s.top, sx, sy, vertical = true)
             fill(p, s.bottom, sx, sy, vertical = true)
-            fill(p, s.tag, sx, sy, vertical = true)
         }
         return seen.size
     }
@@ -50,8 +51,7 @@ object OutlineEraser {
         var hit = 0
         for (line in listOf(s.top, s.bottom)) {
             val y = ((line.y + line.h / 2.0) * sy).toInt()
-            // 왼쪽은 표시 칸이 덮으므로 오른쪽 절반만
-            val x0 = ((line.x + line.w * 0.5) * sx).toInt().coerceIn(0, p.width)
+            val x0 = (line.x * sx).toInt().coerceIn(0, p.width)
             val x1 = ((line.x + line.w) * sx).toInt().coerceIn(0, p.width)
             if (y !in 0 until p.height || x1 <= x0) continue
             for (c in p.read(x0, y, x1 - x0, 1)) {
