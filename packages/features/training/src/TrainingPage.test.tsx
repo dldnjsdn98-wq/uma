@@ -188,11 +188,14 @@ describe('육성 도우미 화면', () => {
     await waitFor(() => expect(S.activeId.value).not.toBeNull());
   });
 
-  it('머리: 턴·남은 턴·스탯·Pt·의욕', () => {
+  it('머리에는 지금 턴, 스탯·Pt·의욕은 진행 탭 맨 위', () => {
     const { container } = show();
-    const head = container.querySelector('.training-head')!.textContent!;
-    for (const t of ['클래식 4월 후반', '남은 턴 12', '1,320', '1,340', '양호'])
-      expect(head).toContain(t);
+    const heads = () => [...container.querySelectorAll('.training-head')].map((e) => e.textContent);
+    expect(heads()).toHaveLength(1);
+    expect(heads()[0]).toContain('클래식 4월 후반');
+    expect(heads()[0]).toContain('남은 턴 12');
+    tab(m.tabs.progress);
+    for (const t of ['1,320', '1,340', '양호']) expect(heads()[1]).toContain(t);
   });
 
   it('진행: 최신 턴이 위, 변화량·추정 행동, 목표 비중. [고치기]로 그 턴을 고친다', () => {

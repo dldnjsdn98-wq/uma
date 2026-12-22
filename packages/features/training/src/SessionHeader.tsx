@@ -1,11 +1,11 @@
-import { latestTurn, STAT_KEYS } from '@uma/domain/training';
-import { Badge, CourseRail, IconButton, Panel, Stat, StatRow } from '@uma/ui';
+import { latestTurn } from '@uma/domain/training';
+import { Badge, IconButton, Panel } from '@uma/ui';
 import { DeckSkillRow } from './DeckSkills.tsx';
 import { m } from './messages.ts';
-import { fmtNum, turnLabel } from './model.ts';
+import { turnLabel } from './model.ts';
 import { state } from './state.ts';
 
-/** 세션 머리: 덱 줄, 지금 턴의 스탯·스킬 Pt·의욕, 육성 진행 막대 */
+/** 세션 머리: 덱 줄과 지금 턴 한 줄. 스탯은 진행 탭(`TurnStats`)에 있다(B4: 선택지·힌트가 첫 화면에 보이게) */
 export function SessionHeader({ onEditDeck }: { onEditDeck: () => void }) {
   const s = state.value;
   const t = latestTurn(s);
@@ -17,30 +17,15 @@ export function SessionHeader({ onEditDeck }: { onEditDeck: () => void }) {
         <IconButton icon="deck" size="sm" label={m.deck.edit} onClick={onEditDeck} />
         {s.ended && <Badge tone="neutral">{m.records.ended}</Badge>}
       </div>
-      {/* 아직 읽은 턴이 없으면 빈 칸(—)만 늘어서므로 숨긴다(B4) */}
       {t && (
-        <>
-          <StatRow>
-            <Stat
-              label={m.turn}
-              value={turnLabel(t.turn) ?? '—'}
-              hint={t.turnsLeft != null ? `${m.turnsLeft} ${t.turnsLeft}` : undefined}
-            />
-            {STAT_KEYS.map((k, i) => (
-              <Stat key={k} label={m.stats[i]!} value={fmtNum(t.stats[i])} />
-            ))}
-            <Stat label={m.skillPt} value={fmtNum(t.skillPt)} unit="Pt" accent />
-            <Stat label="의욕" value={t.mood ? m.mood[t.mood] : '—'} />
-          </StatRow>
-          <CourseRail
-            label={m.timeline.chart}
-            length={75}
-            start={0}
-            step={24}
-            format={(v) => (v >= 72 ? m.years[3] : (m.years[Math.floor(v / 24)] ?? ''))}
-            current={t.turn}
-          />
-        </>
+        <div class="training-bar">
+          <strong>{turnLabel(t.turn) ?? '—'}</strong>
+          {t.turnsLeft != null && (
+            <span class="uma-muted">
+              {m.turnsLeft} {t.turnsLeft}
+            </span>
+          )}
+        </div>
       )}
     </Panel>
   );
