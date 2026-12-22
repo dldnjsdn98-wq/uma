@@ -158,7 +158,8 @@ function Editor({
 
   const ev = scored?.evaluation;
   const classified = ev?.rows.find((r) => r.id === editing) ?? null;
-  const editRow = classified ?? ind.factors.find((f) => f.id === editing);
+  // 분류가 붙은 줄이 아니라 저장된 줄을 고친다(자동 분류가 '고른 분류'로 저장되지 않게)
+  const editRow = ind.factors.find((f) => f.id === editing);
   const { locked } = recognition;
 
   return (
