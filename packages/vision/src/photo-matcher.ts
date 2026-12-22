@@ -1,10 +1,11 @@
 /**
- * 사진 등록(IMP-01)용 ORB 대조. 결과는 createOrbMatcher(템플릿마다 사진 전체와 전수 비교)와 같고 몇 배 빠르다.
+ * 사진 등록(IMP-01)용 ORB 대조. createOrbMatcher(템플릿마다 사진 전체와 전수 비교)의 결과를 몇 배 빠르게 구한다.
  *  1) 사진 특징점으로 LSH 색인을 만들고, 템플릿 특징점마다 가까운 이웃을 물어 좋은 매치일 만한 것만 고른다.
  *     전수 비교와 묻는 방향(템플릿 → 사진)이 같아서, 비슷한 의상끼리 매치를 빼앗지 않는다
  *  2) 고른 것을 사진 전체와 정확히 비교해 진짜 좋은 매치를 센다
  *  3) 그 수가 충분한 템플릿만 전수 비교와 똑같이 처리한다(좋은 매치 → homography)
- * 색인은 어림이라 1)에서 몇 개 놓칠 수 있어 3)으로 넘기는 기준을 최소 매치 수보다 낮게 둔다.
+ * 그래서 전수 비교가 찾지 않는 것은 나오지 않는다. 색인은 어림이라 1)에서 매치를 몇 개 놓칠 수 있어, 3)으로 넘기는
+ * 기준을 최소 매치 수보다 낮게 둔다. 측정한 사진에서는 결과가 모두 같았지만(D57) 겨우 통과하는 카드까지 보장하지는 않는다.
  */
 import { packDescriptors, pickRows, ratioMatches, type PackedDescriptors } from './exact-knn.ts';
 import type { MatchHit } from './group.ts';
@@ -25,10 +26,10 @@ import {
   type PointPairs,
 } from './orb.ts';
 
-/** 사진 특징점(1만 개 안팎) 색인: 거리 60 안쪽의 이웃을 대부분 찾는 가장 싼 값(D57 측정) */
-const PHOTO_INDEX = { tables: 16, bits: 12 };
-/** 색인이 놓칠 수 있다고 보는 좋은 매치 수. 측정한 사진에서는 많아야 1개였다 */
-const INDEX_SLACK = 3;
+/** 사진 특징점(1만 개 안팎) 색인. 비트가 서로 독립이라면 거리 40의 이웃을 96%, 50은 84%쯤 찾는다 */
+const PHOTO_INDEX = { tables: 24, bits: 12 };
+/** 색인이 놓칠 수 있다고 보는 좋은 매치 수 */
+const INDEX_SLACK = 4;
 
 export function createPhotoMatcher(cv: OpenCv, base?: Partial<MatchParams>): FeatureMatcher {
   return {

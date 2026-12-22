@@ -7,7 +7,7 @@ import { createPhotoMatcher, resolveOpenCv, planStitch, stitch, createTesseractO
 
 // ORB 대조(IMP-01, 현행 파라미터: 폭 1100 · 특징점 6000~16000 · kNN 0.72 · RANSAC 4px · inlier 8개·0.4 · 35px 묶음)
 const { cv } = await resolveOpenCv(cvModule); // @techstark/opencv-js 5.x(Promise) / 4.x 모두
-const matcher = createPhotoMatcher(cv);        // 사진 등록용. createOrbMatcher(전수 비교, 비교 기준)와 같은 결과를 몇 배 빠르게
+const matcher = createPhotoMatcher(cv);        // 사진 등록용. createOrbMatcher(전수 비교, 비교 기준)의 결과를 몇 배 빠르게
 const { groups } = await matcher.match(rgba, templates, { signal, onProgress: (done, total) => {} });
 // groups: [{ x, y, hits: [{ id, count, ratio, x, y }, …] }]  hits[0]=대표, 나머지=같은 위치의 대안. 좌표는 입력 기준
 
