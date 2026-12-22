@@ -110,11 +110,11 @@ describe('덱에서 정한 선택지(TRN-11)', () => {
       trainee: null,
       mainDeck: [],
       factorDeck: ['30001'],
-      eventChoices: plan.kind === 'plan-choices' ? plan.choices : [],
+      eventChoices: [{ cardId: '30001', eventId: 'e1', choiceIndex: 1, skillIds: ['200762'] }],
     };
     expect(sourceChoices({ kind: 'factor' }, deck)).toEqual(deck.eventChoices);
     expect(sourceChoices({ kind: 'main' }, deck)).toEqual([]);
     expect(sourceChoices({ kind: 'plan', index: 0 }, deck)).toBeNull();
-    expect(sourceChoices({ kind: 'factor' }, { ...deck, eventChoices: undefined })).toEqual([]);
+    expect(sourceChoices({ kind: 'factor' }, null)).toEqual([]);
   });
 });

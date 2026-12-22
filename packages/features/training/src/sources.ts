@@ -85,8 +85,7 @@ export function applySource(
  */
 export function sourceChoices(
   source: DeckSource,
-  // eventChoices는 K3(#218)에서 더해진다. 그 전에는 없는 것으로 본다
-  deck: (DeckSelection & { eventChoices?: readonly PlannedChoice[] }) | null,
+  deck: DeckSelection | null,
 ): readonly PlannedChoice[] | null {
   if (source.kind === 'plan') return null;
   return source.kind === 'factor' ? (deck?.eventChoices ?? []) : [];
