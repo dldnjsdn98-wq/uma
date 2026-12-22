@@ -1,6 +1,7 @@
 import { useSignal } from '@preact/signals';
+import { useId, useState } from 'preact/hooks';
 import type { Competition } from '@uma/schema/data';
-import { Badge, Collapsible, Field, HelpIcon, Segmented, Select, Switch } from '@uma/ui';
+import { Badge, Button, Collapsible, Field, HelpIcon, Segmented, Select, Switch } from '@uma/ui';
 import { CustomRaceForm } from './CustomRaceForm.tsx';
 import { m } from './messages.ts';
 import { competitionStart, isEnded, sortedCompetitions, type ActiveRace } from './model.ts';
@@ -32,7 +33,7 @@ function raceSummary(race: ActiveRace): string {
   return parts.filter(Boolean).join(', ');
 }
 
-/** 대회 요약 줄의 배지(예상·종료·금지) */
+/** 대회 요약 줄의 배지(예상·종료·디버프 금지) */
 function RaceBadges({ race, today }: { race: ActiveRace; today: string }) {
   const comp = race.competition;
   const rules = race.context.rules;
@@ -49,20 +50,39 @@ function RaceBadges({ race, today }: { race: ActiveRace; today: string }) {
           {m.race.debuffBan}
         </Badge>
       )}
-      {rules.banned.length > 0 && (
-        <Badge title={rules.banned.join(', ')}>{m.race.banned(rules.banned.length)}</Badge>
-      )}
       {comp?.note && <HelpIcon label={comp.name}>{comp.note}</HelpIcon>}
     </>
   );
 }
 
-/** 판정에 쓰는 코스 조건과 배지 한 줄 */
+/**
+ * 판정에 쓰는 코스 조건과 배지 한 줄. 금지 스킬은 수십 개라 떠 있는 설명 대신 줄 아래에 펼친다
+ * (D63: 폰에서는 설명 상자가 화면 밖으로 잘린다)
+ */
 function RaceSummary({ race, today }: { race: ActiveRace; today: string }) {
+  const listId = useId();
+  const [open, setOpen] = useState(false);
+  const { banned } = race.context.rules;
   return (
     <div class="skills-row" data-testid="race-summary">
       <span>{raceSummary(race)}</span>
       <RaceBadges race={race} today={today} />
+      {banned.length > 0 && (
+        <>
+          <Button
+            size="sm"
+            iconEnd={open ? 'chevron-up' : 'chevron-down'}
+            aria-expanded={open}
+            aria-controls={listId}
+            onClick={() => setOpen(!open)}
+          >
+            {m.race.banned(banned.length)}
+          </Button>
+          <p id={listId} class="skills-banned" hidden={!open}>
+            {banned.join(', ')}
+          </p>
+        </>
+      )}
     </div>
   );
 }

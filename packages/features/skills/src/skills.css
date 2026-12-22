@@ -10,6 +10,10 @@
   align-items: center;
   gap: var(--uma-space-2);
 }
+.skills-banned {
+  flex-basis: 100%;
+  margin: 0;
+}
 .skills-row--spread {
   justify-content: space-between;
 }

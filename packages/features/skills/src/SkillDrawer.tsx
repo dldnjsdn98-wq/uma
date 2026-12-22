@@ -14,7 +14,7 @@ import {
   SourcesSection,
   SupportsSection,
 } from './SkillDetailSections.tsx';
-import { VerdictBadge } from './VerdictBadge.tsx';
+import { VerdictBadge, verdictReason } from './VerdictBadge.tsx';
 import type { SkillPrefs } from './store.ts';
 
 interface Loaded {
@@ -104,6 +104,8 @@ export function SkillDrawer({ row, index, race, pace, onClose, onSelect }: Skill
         </div>
         {loaded?.detail?.description && <p>{loaded.detail.description}</p>}
         <dl class="skills-dl">
+          <dt>{d.reason}</dt>
+          <dd>{verdictReason(row)}</dd>
           <dt>{d.cost}</dt>
           <dd>{s.cost != null ? d.costValue(s.cost) : d.costNone}</dd>
           {margin && (
