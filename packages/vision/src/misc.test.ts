@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { groupByPosition } from './group.ts';
 import { cropRect, cropRgba, resampleRegion, resizeRgba, toGray } from './image.ts';
 import {
@@ -233,6 +233,78 @@ describe('OCR 어댑터', () => {
       await finish(); // 끝낸 인스턴스의 것
       await finish();
       await expect(next).resolves.toBeTruthy();
+    });
+
+    describe('취소한 읽기가 끝나지 않을 때(워커가 멈춤)', () => {
+      beforeEach(() => {
+        vi.useFakeTimers();
+      });
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+      /** 앞의 stuck개 인스턴스는 응답하지 않는다 */
+      function stalling(stuck: number) {
+        const count = { created: 0, terminated: 0 };
+        const createWorker = async (): Promise<TesseractWorkerLike> => {
+          const hang = ++count.created <= stuck;
+          return {
+            setParameters: async () => undefined,
+            recognize: () =>
+              hang ? new Promise(() => undefined) : Promise.resolve({ data: page }),
+            terminate: async () => void count.terminated++,
+          };
+        };
+        return { ocr: createTesseractOcr({ createWorker }), count };
+      }
+      const cancelled = async (ocr: ReturnType<typeof createTesseractOcr>) => {
+        const ac = new AbortController();
+        const p = ocr.recognize(img, { signal: ac.signal });
+        const caught = expect(p).rejects.toBeInstanceOf(AbortError);
+        await vi.advanceTimersByTimeAsync(1);
+        return { cancel: () => (ac.abort(), caught) };
+      };
+
+      it('5초 뒤 인스턴스를 버리고, 기다리던 요청은 새 인스턴스에서 읽는다', async () => {
+        const { ocr, count } = stalling(1);
+        const a = await cancelled(ocr);
+        const b = ocr.recognize(img);
+        await a.cancel();
+        await vi.advanceTimersByTimeAsync(4_900);
+        expect(count).toEqual({ created: 1, terminated: 0 });
+        await vi.advanceTimersByTimeAsync(200);
+        expect((await b).lines).toHaveLength(2);
+        expect(count).toEqual({ created: 2, terminated: 1 });
+      });
+
+      it('다시 읽는 것은 한 번뿐: 또 끊기면 OcrResetError', async () => {
+        const { ocr, count } = stalling(2);
+        const a = await cancelled(ocr);
+        // 새 인스턴스에서는 c가 먼저 읽고(또 멈춤) b가 그 뒤에 기다린다
+        const ac = new AbortController();
+        const c = ocr.recognize(img, { signal: ac.signal });
+        const b = ocr.recognize(img);
+        const cCaught = expect(c).rejects.toBeInstanceOf(AbortError);
+        const bCaught = expect(b).rejects.toBeInstanceOf(OcrResetError);
+        await a.cancel();
+        await vi.advanceTimersByTimeAsync(5_100);
+        ac.abort();
+        await cCaught;
+        await vi.advanceTimersByTimeAsync(5_100);
+        await bCaught;
+        expect(count).toEqual({ created: 2, terminated: 2 });
+      });
+
+      it('기다리던 요청도 dispose하면 다시 읽지 않는다', async () => {
+        const { ocr, count } = stalling(1);
+        const a = await cancelled(ocr);
+        const b = ocr.recognize(img);
+        const caught = expect(b).rejects.toBeInstanceOf(OcrResetError);
+        await a.cancel();
+        void ocr.dispose();
+        await caught;
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(count.created).toBe(1);
+      });
     });
 
     it('dispose하면 읽는 중·기다리는 요청을 모두 OcrResetError로 끝낸다', async () => {
