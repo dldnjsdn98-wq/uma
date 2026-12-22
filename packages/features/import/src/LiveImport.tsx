@@ -19,6 +19,7 @@ import {
   removePending,
   screenKind,
   sendPending,
+  sendingPending,
   session,
   settings,
 } from './live-state.ts';
@@ -100,24 +101,33 @@ function PendingFactors() {
         <strong>{m.live.pending}</strong>
         <HelpIcon>{m.live.pendingHelp}</HelpIcon>
       </div>
-      {list.map((p) => (
-        <div class="import-results__bar" key={p.id}>
-          <span>
-            {m.live.pendingSet(p.factors.length, p.createdAt.slice(0, 16).replace('T', ' '))}
-          </span>
-          <span class="import-spacer" />
-          <Button
-            size="sm"
-            disabled={!canSend}
-            onClick={() => void notifyFailure(sendPending(p.id))}
-          >
-            {m.live.send}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => void notifyFailure(removePending(p.id))}>
-            {m.live.remove}
-          </Button>
-        </div>
-      ))}
+      {list.map((p) => {
+        const sending = sendingPending.value.has(p.id);
+        return (
+          <div class="import-results__bar" key={p.id}>
+            <span>
+              {m.live.pendingSet(p.factors.length, p.createdAt.slice(0, 16).replace('T', ' '))}
+            </span>
+            <span class="import-spacer" />
+            <Button
+              size="sm"
+              loading={sending}
+              disabled={!canSend}
+              onClick={() => void notifyFailure(sendPending(p.id))}
+            >
+              {m.live.send}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={sending}
+              onClick={() => void notifyFailure(removePending(p.id))}
+            >
+              {m.live.remove}
+            </Button>
+          </div>
+        );
+      })}
     </Panel>
   );
 }
