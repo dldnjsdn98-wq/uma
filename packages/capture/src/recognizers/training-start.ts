@@ -37,9 +37,9 @@ export function trainingStartRecognizer(): ScreenRecognizer {
         slots = new Map();
       }
       if (frames >= START_MATCH_FRAMES) return [];
-      frames++;
       const layout: ScreenLayout | null = frame.info.layout;
       const names = Object.keys(layout?.regions ?? {});
+      const found: [slot: string, hits: { id: string; count: number }[]][] = [];
       const match = async (slot: string, kind: 'cards' | 'supports') => {
         const rect = region(frame, slot);
         if (!rect) return;
@@ -48,13 +48,16 @@ export function trainingStartRecognizer(): ScreenRecognizer {
         const g = groups
           .map((x) => ({ x, top: Math.max(0, ...x.hits.map((h) => h.count)) }))
           .sort((a, b) => b.top - a.top)[0];
-        if (g) add(slot, g.x.hits);
+        if (g) found.push([slot, g.x.hits]);
       };
       if (names.includes('trainee')) await match('trainee', 'cards');
       for (let i = 0; i < 6; i++)
         if (names.includes(`support${i}`)) await match(`support${i}`, 'supports');
       for (let i = 0; i < 2; i++)
         if (names.includes(`parent${i}`)) await match(`parent${i}`, 'cards');
+      // 모든 칸을 대조한 뒤에 센다: 중간에 오류가 나면 이 프레임은 없던 것으로 하고 다음 프레임에서 다시 한다(D68)
+      frames++;
+      for (const [slot, hits] of found) add(slot, hits);
       const e = {
         type: 'training-start' as const,
         at: frame.at,

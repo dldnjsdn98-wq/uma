@@ -44,7 +44,19 @@ object CaptureSession {
     /** 마지막으로 보낸 프레임이 화면의 어디였는지(테두리를 화면 좌표로 되돌릴 때, TRN-12). 아직 없으면 null */
     @Volatile
     var view: CaptureView? = null
-        internal set
+        private set
+
+    /** 인식이 끝난 뒤 처리 중이던 프레임이 늦게 값을 되살리지 않게, 끝내기([ended])와 같은 잠금 안에서 쓴다 */
+    @Synchronized
+    internal fun updateView(v: CaptureView?) {
+        view = if (running) v else null
+    }
+
+    @Synchronized
+    private fun stopRunning() {
+        running = false
+        view = null
+    }
 
     /** 이 세션의 캡처에 우리 오버레이가 찍히는지(전체 화면 공유). 패널이 열린 프레임에서 정한다. 모르면 null */
     @Volatile
@@ -101,9 +113,8 @@ object CaptureSession {
     /** reason: 'stopped'(앱이 멈춤) · 'ended'(알림의 중지·시스템 회수) · 'error' */
     internal fun ended(reason: String) {
         if (!running && !pending) return
-        running = false
+        stopRunning()
         pending = false
-        view = null
         mailbox.end()
         endListeners.forEach { it(reason) }
         runningListeners.forEach { it(false) }

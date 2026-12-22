@@ -13,6 +13,7 @@ import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../regi
 import { cleanOcrText } from './factor.ts';
 import {
   AGREE,
+  attempt,
   CHANGED,
   contentKey,
   MAX_TEXT_READS,
@@ -151,9 +152,10 @@ async function readDialogHints(
   const img = await ctx.analyzer.crop(frame.info.id, dr, 4096);
   const sig = regionSignature(img);
   if (reads.dialogSig && signatureMaxDiff(sig, reads.dialogSig) <= CHANGED) return [];
-  reads.dialogSig = sig;
   reads.hintReads++;
   const res = await ctx.ocr.recognize(binarizeForOcr(img), { psm: 6, signal: ctx.signal });
+  // 읽은 뒤에 적는다: 오류가 나면 다음 프레임에 다시 읽는다(D68)
+  reads.dialogSig = sig;
   const out: RecognitionEvent[] = [];
   for (const line of res.lines) {
     const text = cleanOcrText(line.text);
@@ -210,13 +212,17 @@ export function trainingEventRecognizer(): ScreenRecognizer {
       const key = `e${segment}`;
       // 들어온 다음 프레임부터(등장 효과가 끝난 뒤). 선택지는 두 번까지
       if (!frame.kindChanged && reads.choiceReads < 2) {
-        const read = await readChoices(frame, ctx, key);
-        reads.choiceReads++;
-        if (read.length >= reads.choices.length) reads.choices = read;
+        const read = await attempt(ctx, `choices key=${key}`, () => readChoices(frame, ctx, key));
+        if (read) {
+          reads.choiceReads++;
+          if (read.length >= reads.choices.length) reads.choices = read;
+        }
       }
       const hints =
         !frame.kindChanged && reads.hintReads < MAX_TEXT_READS
-          ? await readDialogHints(frame, ctx, reads, key)
+          ? ((await attempt(ctx, `hint key=${key}`, () =>
+              readDialogHints(frame, ctx, reads, key),
+            )) ?? [])
           : [];
       const v = vote();
       const { choices } = reads;
