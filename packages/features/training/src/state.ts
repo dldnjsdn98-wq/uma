@@ -34,6 +34,7 @@ import {
   resolveScenario,
   nextSeq,
   replay,
+  type PlannedChoice,
   type TrainingDeck,
   type TrainingEntry,
   type TrainingEntryBody,
@@ -392,6 +393,10 @@ export const linkParents = (links: readonly (string | null)[]) =>
     if (!ind || (ind.cardId && card && ind.cardId !== card)) return;
     linkParent(i, id);
   });
+/** 덱에서 불러온 이벤트 선택지(TRN-11). null이면 그대로 둔다 */
+export const setPlannedChoices = (choices: readonly PlannedChoice[] | null) => {
+  if (choices) append({ kind: 'plan-choices', choices });
+};
 /** 스킬 획득 직접 체크·해제(null = 직접 값 지움) */
 export const setAcquired = (skillId: string, acquired: boolean | null) =>
   append({ kind: 'set-acquired', skillId, acquired });

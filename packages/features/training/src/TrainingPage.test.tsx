@@ -294,6 +294,40 @@ describe('육성 도우미 화면', () => {
     S.closeSaveEvent();
   });
 
+  it('이벤트 선택지: 덱에서 정한 선택지를 맨 앞에, 놓친 스킬은 아래에(TRN-11)', () => {
+    S.setPlannedChoices([
+      { cardId: '30001', eventId: 's1', choiceIndex: 1, skillIds: [] },
+      { cardId: '30001', eventId: 's2', choiceIndex: 0, skillIds: ['200012'] },
+    ]);
+    const { container } = show();
+    const choices = [...container.querySelectorAll('.training-choice')];
+    expect(choices.map((c) => c.textContent!.includes(m.planned.mark))).toEqual([true, false]);
+    expect(choices[0]!.textContent).toContain('선택지 2');
+    expect(choices[0]!.textContent).toContain(m.planned.chain);
+  });
+
+  it('놓친 스킬은 지난 이벤트가 접혀도 보이고, 출처는 맨 끝이다(TRN-11, B4)', async () => {
+    // 힌트를 못 읽은 세션
+    await S.startSession({ trainee: '100101', supports: ['30001'] });
+    S.append({ kind: 'event', title: '모퉁이에선 조심할게요!', choices: ['a', 'b'] }, 'e1');
+    S.setPlannedChoices([{ cardId: '30001', eventId: 's1', choiceIndex: 0, skillIds: ['200762'] }]);
+    const { container } = show();
+    expect(screen.queryByRole('region', { name: m.planned.missed })).toBeNull();
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 60_000);
+    S.append(hud('클래식급 5월 전반', [1330, 210, 250, 150, 225], 1350), 'h3');
+    clock.mockRestore();
+    const past = await screen.findByRole('button', { name: /지난 이벤트: 모퉁이에선/ });
+    expect(past.getAttribute('aria-expanded')).toBe('false');
+    const missed = screen.getByRole('region', { name: m.planned.missed });
+    expect(missed.textContent).toContain('외장 탱크');
+    expect(missed.closest('[hidden], .uma-collapsible')).toBeNull();
+    const text = container.textContent!;
+    const credit = text.indexOf('이벤트 데이터 출처');
+    expect(credit).toBeGreaterThan(text.indexOf('외장 탱크'));
+    expect(text.endsWith('이벤트 데이터 출처')).toBe(true);
+  });
+
   it('기록: 지금 세션 표시, 지우기 전에 묻는다', async () => {
     await S.persistNow();
     show();
