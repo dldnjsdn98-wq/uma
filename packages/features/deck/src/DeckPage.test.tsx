@@ -98,6 +98,7 @@ describe('덱 화면 상태', () => {
     expect(waiting()).toBe('덱을 설계하는 중');
     await step(() => void (loaded.value = true));
     expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('덱');
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
       '인자작 덱',
       '본육성 덱',

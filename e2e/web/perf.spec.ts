@@ -47,7 +47,7 @@ test('탭 전환: 각 기능 화면 첫 진입과 재진입', async ({ page }) =
   const tabs: [string, string | RegExp][] = [
     ['goal', '목표'],
     ['collection/cards', '보유'],
-    ['deck', '인자작 덱'],
+    ['deck', '덱'],
     ['skills', '스킬'],
     ['planner', '가계도'],
     ['factors', /인자 평가/],

@@ -1,4 +1,4 @@
-/** 인자작 덱 화면 문구(docs/05 6장: 버튼은 동사, 라벨은 명사, 메시지는 한 줄) */
+/** 덱 화면 문구(docs/05 6장: 버튼은 동사, 라벨은 명사, 메시지는 한 줄) */
 import type {
   FactorBenefit,
   MainDeckWarning,
@@ -13,7 +13,8 @@ const n0 = (v: number) => Math.round(v).toLocaleString('ko-KR');
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 export const m = {
-  title: '인자작 덱',
+  /** 화면·메뉴 이름. 탭 이름(인자작 덱·본육성 덱)과 구분한다 */
+  title: '덱',
   loadingStep: {
     data: '서포트·스킬 데이터를 불러오는 중',
     goal: '목표를 계산하는 중',
@@ -85,7 +86,8 @@ export const m = {
     rental: '보유하지 않은 카드에만 있어요. 대여 칸 후보예요',
     inherit: '어느 서포트로도 얻을 수 없어요. 가계도 계승이 필요해요',
   } as Partial<Record<TargetStatus, string>>,
-  missing: { title: '못 얻는 목표 스킬', none: '목표 핵심 스킬을 모두 덮어요' },
+  tree: { title: '카드별 목표 스킬' },
+  missing: { count: (n: number) => `못 얻는 목표 스킬 ${n}`, none: '목표 핵심 스킬을 모두 덮어요' },
   required: {
     title: '필수 스킬',
     state: {
