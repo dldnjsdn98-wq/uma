@@ -5,17 +5,7 @@ import { createId } from '@uma/core';
 import { RESOURCE_KEYS, isZero } from '@uma/domain/income';
 import type { BannerPlan, PlanBanner } from '@uma/domain/future-plan';
 import type { ServerDates } from '@uma/schema/data';
-import {
-  Badge,
-  Button,
-  Collapsible,
-  Drawer,
-  ImageCard,
-  Segmented,
-  Switch,
-  Table,
-  toast,
-} from '@uma/ui';
+import { Badge, Button, Collapsible, Drawer, ImageCard, Segmented, Switch, Table } from '@uma/ui';
 import { ownership } from '@uma/feature-collection/selectors';
 import { fmtDate, m } from './messages.ts';
 import { pickupNames } from './data.ts';
@@ -24,6 +14,7 @@ import { pickupTitle, type PlanView, type incomeBefore } from './model.ts';
 import { futureOverridesStore, type FutureOverride } from './store.ts';
 import { FieldGrid, NumberField, POOL_ITEMS_WITH_BOTH } from './fields.tsx';
 import { BannerEditor } from './BannerForms.tsx';
+import { notifySaved } from './override-actions.ts';
 
 export function PlanDrawer(props: {
   banner: PlanBanner;
@@ -41,13 +32,15 @@ export function PlanDrawer(props: {
 }) {
   const { banner, value: v, projection: p, onChange } = props;
   const set = (patch: Partial<BannerPlan>) => onChange({ ...v, ...patch });
-  const hide = async () => {
+  const hide = () => {
     // 내가 추가한 픽업도 지우지 않고 숨긴다(내가 바꾼 항목에서 되돌리거나 지운다)
     const store = keyedStore(futureOverridesStore);
     const id = createId('hide-');
-    await store.put(id, { id, kind: 'hide', target: banner.id });
-    toast.show(m.actions.hidden);
-    props.onClose();
+    notifySaved(
+      store.put(id, { id, kind: 'hide', target: banner.id }),
+      m.actions.hidden,
+      props.onClose,
+    );
   };
   return (
     <Drawer
