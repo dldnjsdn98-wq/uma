@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createMediaStore,
   createMemoryBackend,
@@ -58,6 +58,36 @@ async function mediaResidue(backend: StorageBackend) {
 }
 
 describe('screens actions', () => {
+  it('해석하지 못한 파일과 저장하지 못한 파일을 나눠 센다', async () => {
+    const { backend, deps } = await setup();
+    const broken = new File(['깨짐'], 'x.png', { type: 'image/png' });
+    expect(await addScreens(deps, [broken], 'file')).toMatchObject({ rejected: 1, failed: 0 });
+    vi.spyOn(backend, 'put').mockRejectedValueOnce(new DOMException('', 'QuotaExceededError'));
+    const r = await addScreens(deps, [png('a.png'), png('b.png')], 'file');
+    expect(r).toMatchObject({ rejected: 0, failed: 1 });
+    expect(r.added.map((e) => e.value.name)).toEqual(['b.png']);
+  });
+
+  it('겹친 수정이 서로를 덮지 않고, 하나가 실패해도 다음 수정은 된다', async () => {
+    const { backend, deps } = await setup();
+    const id = (await addScreens(deps, [png('a.png')], 'file')).added[0]!.id;
+    await Promise.all([
+      updateScreen(deps, id, { name: '새 이름' }),
+      updateScreen(deps, id, { memo: '메모' }),
+      updateScreen(deps, id, (v) => ({ tags: [...v.tags, '가'] })),
+      updateScreen(deps, id, (v) => ({ tags: [...v.tags, '나'] })),
+    ]);
+    const want = { name: '새 이름', memo: '메모', tags: ['가', '나'] };
+    expect(await deps.items.get(id)).toMatchObject(want);
+
+    vi.spyOn(backend, 'put').mockRejectedValueOnce(new Error('실패'));
+    const failed = updateScreen(deps, id, { name: '안 됨' });
+    const next = updateScreen(deps, id, { memo: '다음' });
+    await expect(failed).rejects.toThrow('실패');
+    await next;
+    expect(await deps.items.get(id)).toMatchObject({ ...want, memo: '다음' });
+  });
+
   it('이미지만 보관하고 레코드를 하나씩 만든다', async () => {
     const { deps, media } = await setup();
     const r = await addScreens(

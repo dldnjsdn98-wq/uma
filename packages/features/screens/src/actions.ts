@@ -1,6 +1,6 @@
 import { createId, createLogger } from '@uma/core';
 import type { BackupPayload, BackupSlice } from '@uma/schema';
-import type { KeyedStore, MediaStore } from '@uma/storage';
+import { MediaError, type KeyedStore, type MediaStore } from '@uma/storage';
 import {
   NAME_MAX,
   OWNER_PREFIX,
@@ -28,6 +28,8 @@ export interface AddResult {
   rejected: number;
   /** 너무 큰 파일 */
   tooLarge: number;
+  /** 이미지지만 저장하지 못한 파일(저장 공간 부족 등) */
+  failed: number;
 }
 
 export const isImageFile = (f: Blob) => f.type.startsWith('image/');
@@ -47,7 +49,7 @@ export async function addScreens(
   source: ScreenSource,
 ): Promise<AddResult> {
   const now = deps.now ?? (() => new Date());
-  const result: AddResult = { added: [], rejected: 0, tooLarge: 0 };
+  const result: AddResult = { added: [], rejected: 0, tooLarge: 0, failed: 0 };
   for (const file of files) {
     if (!isImageFile(file)) {
       result.rejected++;
@@ -78,7 +80,8 @@ export async function addScreens(
     } catch (e) {
       log.warn('사진을 보관하지 못했습니다', (e as Error).message);
       if (mediaId) await deps.media.release(mediaId, ownerOf(id)).catch(() => undefined);
-      result.rejected++;
+      if (e instanceof MediaError) result.rejected++;
+      else result.failed++;
     }
   }
   return result;
@@ -100,16 +103,26 @@ export async function removeScreens(deps: ScreensDeps, ids: readonly string[]): 
 
 export type ScreenPatch = Partial<Pick<ScreenItem, 'name' | 'tags' | 'memo'>>;
 
-export async function updateScreen(
+let lastUpdate: Promise<unknown> = Promise.resolve();
+
+/**
+ * 항목을 고친다. 읽고 쓰는 사이에 다른 수정이 끼어 앞의 변경을 덮지 않게 한 줄로 실행한다.
+ * 지금 값에 따라 달라지는 수정(태그 더하기·빼기)은 함수로 넘겨 저장된 최신 값에서 계산한다.
+ */
+export function updateScreen(
   deps: ScreensDeps,
   id: string,
-  patch: ScreenPatch,
+  patch: ScreenPatch | ((item: ScreenItem) => ScreenPatch),
 ): Promise<ScreenItem | null> {
-  const item = await deps.items.get(id);
-  if (!item) return null;
-  const next = { ...item, ...patch };
-  await deps.items.put(id, next);
-  return next;
+  const run = lastUpdate.then(async () => {
+    const item = await deps.items.get(id);
+    if (!item) return null;
+    const next = { ...item, ...(typeof patch === 'function' ? patch(item) : patch) };
+    await deps.items.put(id, next);
+    return next;
+  });
+  lastUpdate = run.catch(() => undefined);
+  return run;
 }
 
 /** 레코드가 가리키지 않는 '보관함 소유' 참조를 정리한다(앱 시작 때 한 번). */

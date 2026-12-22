@@ -23,7 +23,7 @@ import { Lightbox } from './Lightbox.tsx';
 import { m } from './messages.ts';
 import { filterScreens, tagCounts, type ScreenSort } from './query.ts';
 import { SendButtons } from './SendButtons.tsx';
-import { deps, entries, loaded } from './state.ts';
+import { deps, entries, loaded, loadFailed, retryLoad } from './state.ts';
 import type { ScreenEntry } from './store.ts';
 import { forgetThumb } from './thumbs.ts';
 import { VirtualGrid } from './VirtualGrid.tsx';
@@ -150,7 +150,8 @@ export default function ScreensPage() {
   const selecting = useSignal(false);
   const selected = useSignal<ReadonlySet<string>>(new Set());
   const openId = useSignal<string | null>(null);
-  const zoom = useSignal<number | null>(null);
+  /** 크게 보는 사진. 순서는 새 사진이 들어오면 밀리므로 id로 기억한다 */
+  const zoomId = useSignal<string | null>(null);
   const confirmIds = useSignal<string[] | null>(null);
   const { dragging, handlers } = usePasteAndDrop();
 
@@ -160,6 +161,7 @@ export default function ScreensPage() {
   );
   const list = visible.value;
   const open = openId.value ? (all.find((e) => e.id === openId.value) ?? null) : null;
+  const zoomIndex = zoomId.value ? list.findIndex((e) => e.id === zoomId.value) : -1;
   const picked = list.filter((e) => selected.value.has(e.id));
 
   const pick = async () => {
@@ -188,10 +190,10 @@ export default function ScreensPage() {
       media.forEach((mid) => mid && forgetThumb(mid));
       toast.success(m.remove.done(n));
     } catch {
-      toast.error(m.send.failed);
+      toast.error(m.remove.failed);
     }
     if (openId.value && ids.includes(openId.value)) openId.value = null;
-    zoom.value = null;
+    zoomId.value = null;
     endSelect();
   };
 
@@ -253,7 +255,13 @@ export default function ScreensPage() {
         />
       )}
 
-      {!loaded.value ? (
+      {loadFailed.value ? (
+        <EmptyState
+          icon="warning"
+          title={m.loadFailed}
+          action={<Button onClick={retryLoad}>{m.retry}</Button>}
+        />
+      ) : !loaded.value ? (
         <Skeleton height={160} />
       ) : all.length === 0 ? (
         <EmptyState
@@ -294,19 +302,17 @@ export default function ScreensPage() {
         entry={open}
         onClose={() => (openId.value = null)}
         onZoom={() => {
-          const i = list.findIndex((e) => e.id === openId.value);
-          zoom.value = i >= 0 ? i : null;
+          if (list.some((e) => e.id === openId.value)) zoomId.value = openId.value;
         }}
         onDelete={() => open && (confirmIds.value = [open.id])}
       />
       <Lightbox
         list={list}
-        index={zoom.value}
+        index={zoomIndex >= 0 ? zoomIndex : null}
         onIndex={(i) => {
-          zoom.value = i;
-          openId.value = list[i]?.id ?? openId.value;
+          zoomId.value = openId.value = list[i]?.id ?? null;
         }}
-        onClose={() => (zoom.value = null)}
+        onClose={() => (zoomId.value = null)}
       />
       <DeleteDialog
         ids={confirmIds.value}
