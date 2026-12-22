@@ -7,7 +7,7 @@ import { initRuntime } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 import type * as StateNs from './state.ts';
 import type * as OutlinesNs from './skill-outlines.ts';
-import { onScreen, onSkillRows, skillRows, wantsNextFrame } from './skill-rows.ts';
+import { onScreen, onSkillRows, skillRows, wantsNextFrame, watchRows } from './skill-rows.ts';
 
 vi.mock('./data.ts', async () => {
   const { signal } = await import('@preact/signals');
@@ -27,6 +27,10 @@ vi.mock('./data.ts', async () => {
 });
 vi.mock('@uma/workers/vision', () => ({}));
 vi.mock('@uma/workers/ocr', () => ({}));
+vi.mock('@uma/feature-shell/selectors', async () => {
+  const { signal } = await import('@preact/signals');
+  return { appSettings: signal({ skillOutlines: true, showPreview: false }) };
+});
 vi.mock('@uma/feature-goal/selectors', async () => {
   const { signal } = await import('@preact/signals');
   return {
@@ -118,6 +122,22 @@ describe('목표 스킬 테두리 보내기(TRN-12)', () => {
     off();
   });
 
+  it('설정에서 끄면 지우고, 끈 동안에는 그리지도 이어 보지도 않는다', async () => {
+    const { appSettings } = await import('@uma/feature-shell/selectors');
+    const settings = appSettings as unknown as { value: { skillOutlines: boolean } };
+    const off = O.wireSkillOutlines()!;
+    rows([row()]);
+    settings.value = { ...settings.value, skillOutlines: false };
+    expect(sent.at(-1)).toEqual([]);
+    rows([], true);
+    expect(wantsNextFrame()).toBe(false);
+    rows([row()]);
+    expect(sent.at(-1)).toEqual([]);
+    settings.value = { ...settings.value, skillOutlines: true };
+    expect(sent.at(-1)).toEqual([box]);
+    off();
+  });
+
   it('인식이 오류로 끝나면 지운다', () => {
     const off = O.wireSkillOutlines()!;
     rows([row()]);
@@ -159,6 +179,7 @@ describe('목표 스킬 테두리 보내기(TRN-12)', () => {
 });
 
 describe('멈춘 화면을 이어서 보기', () => {
+  beforeEach(() => watchRows(true));
   const frames = (n: number): FrameSource =>
     ({
       kind: 'images',

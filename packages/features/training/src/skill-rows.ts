@@ -12,6 +12,12 @@ const FOLLOW_UPS = 6;
 /** 움직이는 동안 이어 볼 프레임 수(2fps에서 30초). 움직임으로만 보이는 화면에서 끝없이 돌지 않게 막는다 */
 const MOVING_FRAMES = 60;
 
+/** 테두리를 그릴 수 있고 켜져 있을 때만 이어 본다(그 밖에는 샘플러를 그대로 둔다) */
+let watching = false;
+export const watchRows = (on: boolean): void => {
+  watching = on;
+};
+
 export const skillRows = signal<RowsEvent | null>(null);
 let followUps = 0;
 
@@ -32,7 +38,7 @@ export function onSkillRows(e: RowsEvent): void {
  * 그러면 목록이 멈춘 것과 줄 이름을 그만큼 늦게 안다
  */
 export function wantsNextFrame(): boolean {
-  if (followUps <= 0) return false;
+  if (!watching || followUps <= 0) return false;
   const e = skillRows.value;
   if (e && !e.moving && e.rows.every((r) => r.sure)) return false;
   followUps--;
