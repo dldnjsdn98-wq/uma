@@ -20,6 +20,7 @@ import {
   saveIndividual,
   type FactorDeps,
 } from './actions.ts';
+import { rerollsStore } from './reroll/store.ts';
 import { draftStore, individualsStore, prefsStore } from './store.ts';
 
 const codec: ImageCodec = {
@@ -38,12 +39,13 @@ const png = (name: string) => new Blob([`img:1080x2340:${name}`], { type: 'image
 
 async function setup() {
   const storage = createStorage(createMemoryBackend());
-  await storage.register([individualsStore, prefsStore, draftStore]);
+  await storage.register([individualsStore, prefsStore, draftStore, rerollsStore]);
   const media = createMediaStore(storage, { codec });
   const deps: FactorDeps = {
     individuals: storage.keyed(individualsStore),
     prefs: storage.single(prefsStore),
     draft: storage.single(draftStore),
+    rerolls: storage.keyed(rerollsStore),
     media,
     now: () => new Date('2026-12-10T00:00:00Z'),
   };

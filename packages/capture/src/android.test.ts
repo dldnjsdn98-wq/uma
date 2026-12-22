@@ -53,6 +53,23 @@ const frame = (seq: number, at: number): AndroidEncodedFrame => ({
 });
 
 describe('androidFrameSource', () => {
+  it('passSimilar: 네이티브로 넘기고, 지원하지 않거나 실패하거나 끝난 뒤에는 조용히 넘어간다', async () => {
+    const { port } = fakePort([]);
+    const passSimilar = vi.fn(async (_ms: number) => {});
+    const src = androidFrameSource({ ...port, passSimilar });
+    src.passSimilar!(1500);
+    expect(passSimilar).toHaveBeenCalledWith(1500);
+    src.stop();
+    src.passSimilar!(1500);
+    expect(passSimilar).toHaveBeenCalledTimes(1);
+    expect(() => androidFrameSource(fakePort([]).port).passSimilar!(1000)).not.toThrow();
+    const failing = androidFrameSource({
+      ...fakePort([]).port,
+      passSimilar: () => Promise.reject(new Error('bridge')),
+    });
+    expect(() => failing.passSimilar!(1000)).not.toThrow();
+  });
+
   it('새 프레임만 차례로 내고, 시간 초과(null)·같은 순번은 건너뛴다', async () => {
     const { port, calls } = fakePort([frame(1, 0), null, frame(1, 0), frame(3, 900), 'end']);
     const decoded: number[] = [];

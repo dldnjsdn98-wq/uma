@@ -1,28 +1,12 @@
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
-import { mkdtempSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
+import { expect, test, type ElectronApplication } from '@playwright/test';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const appDir = fileURLToPath(new URL('../../apps/desktop/', import.meta.url));
-// electron은 apps/desktop의 의존성이다. 그 위치에서 실행 파일 경로를 찾는다.
-const electronPath = createRequire(appDir)('electron') as unknown as string;
+import { launchApp, tempDir } from './app.ts';
 
 let app: ElectronApplication;
 
 test.beforeAll(async () => {
-  app = await electron.launch({
-    executablePath: electronPath,
-    args: [appDir, ...(process.env.CI ? ['--no-sandbox'] : [])],
-    // 빈 임시 프로필: 공용 개발 프로필(~/.config/uma-gongbang-dev)에 다른 브랜치가 더 새 버전 store를 써 두면
-    // 이 트리의 셸이 그 store를 열지 못해 시작에 실패한다(APK 108 검증 중 #107의 설정 v5 → #106 트리 v4)
-    env: {
-      ...process.env,
-      ELECTRON_RENDERER_URL: '',
-      UMA_DEV_BASE_DIR: mkdtempSync(join(tmpdir(), 'uma-e2e-profile-')),
-    },
-  });
+  app = await launchApp();
 });
 
 test.afterAll(async () => {
@@ -92,10 +76,7 @@ test('글꼴 라이선스는 앱 안 새 창으로 연다', async () => {
 });
 
 test('스크린샷 폴더에 새 PNG를 넣으면 보관함에 들어온다', async () => {
-  const { mkdtemp, writeFile } = await import('node:fs/promises');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
-  const dir = await mkdtemp(join(tmpdir(), 'uma-e2e-shots-'));
+  const dir = tempDir('uma-e2e-shots-');
   // 폴더 고르기 대화상자 대신 임시 폴더를 돌려준다.
   await app.evaluate(({ dialog }, d) => {
     dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [d] })) as never;

@@ -1,6 +1,6 @@
 import type { FeatureModule } from '@uma/schema';
 import { Icon, IconButton } from '@uma/ui';
-import { flatMenu, menuSections } from './nav.ts';
+import { bottomTabs, menuSections } from './nav.ts';
 
 const BOTTOM_TAB_COUNT = 4;
 
@@ -106,7 +106,7 @@ export function Sidebar({
   );
 }
 
-/** 폰 하단 탭: 메뉴 앞에서부터 몇 개 + 더보기 */
+/** 폰 하단 탭 4개(고르는 규칙은 nav.ts의 bottomTabs) + 더보기 */
 export function BottomTabs({
   menu,
   activeId,
@@ -116,7 +116,7 @@ export function BottomTabs({
   activeId: string | null;
   onMore: () => void;
 }) {
-  const tabs = flatMenu(menu).slice(0, BOTTOM_TAB_COUNT);
+  const tabs = bottomTabs(menu, BOTTOM_TAB_COUNT);
   const moreActive = activeId !== null && !tabs.some((m) => m.id === activeId);
   return (
     <nav class="uma-shell-tabs" aria-label="주 메뉴">

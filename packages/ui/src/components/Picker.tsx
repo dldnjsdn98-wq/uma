@@ -1,8 +1,9 @@
 import { matchText } from '@uma/core';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Icon } from './Icon.tsx';
 import { scrollWithin } from './scroll.ts';
+import { useUniqueId } from './uid.ts';
 
 export interface PickerOption<V extends string = string> {
   value: V;
@@ -48,7 +49,7 @@ export function Picker<V extends string>({
   emptyText = '찾는 항목이 없습니다',
   autoFocus,
 }: PickerProps<V>) {
-  const id = useId();
+  const id = useUniqueId();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(mode === 'inline');
   const [active, setActive] = useState(0);

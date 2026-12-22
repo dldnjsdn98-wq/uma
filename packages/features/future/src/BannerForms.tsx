@@ -3,12 +3,16 @@ import { useSignal } from '@preact/signals';
 import { createId } from '@uma/core';
 import { keyedStore } from '@uma/runtime';
 import type { PlanBanner } from '@uma/domain/future-plan';
-import { Button, Collapsible, Drawer, Field, Input, Segmented, toast } from '@uma/ui';
+import { Button, Collapsible, Drawer, Field, Input, Segmented } from '@uma/ui';
 import { m } from './messages.ts';
 import { futureOverridesStore, type FutureOverride } from './store.ts';
 import { DateField, FieldGrid, NumberField, POOL_ITEMS_WITH_BOTH } from './fields.tsx';
 import { changedFields, editBannerId } from './overrides.ts';
 import { notifySaved, saveEdit } from './override-actions.ts';
+
+/** 시작일이 있고 종료일이 그보다 이르지 않은가(종료일은 비워도 된다) */
+const validPeriod = (start: string | null, end: string | null): boolean =>
+  start !== null && (end === null || end >= start);
 
 /** 픽업 고치기(FUT-03): 기간·무료 연차·메모. 데이터 픽업은 'editBanner', 내가 추가한 픽업은 그대로 고친다 */
 export function BannerEditor({
@@ -27,7 +31,7 @@ export function BannerEditor({
   const free = useSignal<number | null>(banner.freePulls);
   const note = useSignal(banner.note ?? '');
   const store = keyedStore(futureOverridesStore);
-  const invalid = !start.value || (end.value !== null && end.value < start.value);
+  const invalid = !validPeriod(start.value, end.value);
   const save = () => {
     if (invalid) return;
     const trimmed = note.value.trim().slice(0, 200);
@@ -113,23 +117,26 @@ export function AddBannerDrawer({ open, onClose }: { open: boolean; onClose: () 
   const kind = useSignal<'chara' | 'support' | 'both'>('chara');
   const free = useSignal<number | null>(0);
   const note = useSignal('');
-  const save = async () => {
-    if (!name.value.trim() || !start.value) return;
+  const invalid = !name.value.trim() || !validPeriod(start.value, end.value);
+  const save = () => {
+    if (invalid) return;
     const id = createId('user-banner-');
-    await keyedStore(futureOverridesStore).put(id, {
+    const job = keyedStore(futureOverridesStore).put(id, {
       id,
       kind: 'banner',
       name: name.value.trim().slice(0, 80),
-      start: start.value,
+      start: start.value!,
       end: end.value,
       bannerKind: kind.value,
       freePulls: free.value ?? 0,
       ...(note.value.trim() ? { note: note.value.trim().slice(0, 200) } : {}),
     });
-    toast.success(m.actions.added);
-    name.value = '';
-    note.value = '';
-    onClose();
+    const done = () => {
+      name.value = '';
+      note.value = '';
+      onClose();
+    };
+    notifySaved(job, m.actions.added, done, 'success');
   };
   return (
     <Drawer
@@ -137,12 +144,7 @@ export function AddBannerDrawer({ open, onClose }: { open: boolean; onClose: () 
       onClose={onClose}
       title={m.plan.addBanner}
       footer={
-        <Button
-          variant="primary"
-          icon="plus"
-          onClick={save}
-          disabled={!name.value.trim() || !start.value}
-        >
+        <Button variant="primary" icon="plus" onClick={save} disabled={invalid}>
           {m.actions.add}
         </Button>
       }

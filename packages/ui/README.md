@@ -189,6 +189,18 @@ toast.success('12종 반영됨');
 toast.error('이 파일은 읽을 수 없어요. 인자 공방 ZIP 백업을 선택하세요');
 ```
 
+## 숫자 칸(NumberField)
+
+```tsx
+<NumberField label="거리(m)" value={distance} onChange={setDistance} min={100} max={4000} />
+<NumberField label="보유 돌파" value={lb} onChange={setLb} max={4} min={0} allowEmpty /> // 빈칸 = null
+```
+
+- 숫자는 `Input type="number"`를 직접 쓰지 않고 이것을 쓴다. 치는 동안 범위에 맞추면 1800의 첫 글자가 100이 되어 값이 엉뚱해진다.
+- 범위에 맞는 값은 치는 동안에도 바로 `onChange`로 온다(결과가 함께 바뀜). 맞지 않는 값은 칸을 떠나거나 Enter를 누를 때 맞춰서 온다.
+- `step`이 정수면(기본 1) 반올림한 정수, 소수면(0.05) 소수를 그대로 준다.
+- 비운 채 떠나면 원래 값으로 돌아간다. 빈칸이 0이면 `allowEmpty`와 `v ?? 0`을 쓴다. `data-testid`, `placeholder`, `disabled`는 그대로 넘어간다.
+
 ## 새 컴포넌트를 더할 때
 
 1. 토큰만 쓰고 클래스는 `uma-` 접두어를 붙인다. 모양은 `src/styles/components/<이름>.css`에 두고 `src/styles/components.css`에 `@import`를 더한다(순서가 우선순위라서 기존 줄의 순서는 바꾸지 않는다).

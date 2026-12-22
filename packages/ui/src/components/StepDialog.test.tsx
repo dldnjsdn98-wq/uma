@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { render as preactRender } from 'preact';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { StepDialog, type StepDialogStep } from './StepDialog.tsx';
@@ -47,6 +48,26 @@ describe('StepDialog', () => {
     expect(screen.getByText('2단계, 전체 3단계')).toBeTruthy();
     expect(document.activeElement?.textContent).toBe('다음');
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
+    expect(screen.getByRole('dialog', { name: '하나' })).toBeTruthy();
+  });
+
+  it('뜨자마자 누른 →도 듣는다(화면이 그려진 뒤 하는 초기화가 되돌리지 않게)', async () => {
+    // testing-library의 render는 effect까지 끝내 버려서, 실제처럼 effect 전에 키를 누르려고 직접 그린다
+    const root = document.createElement('div');
+    preactRender(<StepDialog open steps={steps} onClose={() => {}} />, root);
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+    );
+    await new Promise((r) => setTimeout(r, 100));
+    expect(screen.getByRole('dialog', { name: '둘' })).toBeTruthy();
+    preactRender(null, root);
+  });
+
+  it('닫았다 다시 열면 처음부터', () => {
+    const { rerender } = render(<StepDialog open steps={steps} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    rerender(<StepDialog open={false} steps={steps} onClose={() => {}} />);
+    rerender(<StepDialog open steps={steps} onClose={() => {}} />);
     expect(screen.getByRole('dialog', { name: '하나' })).toBeTruthy();
   });
 
