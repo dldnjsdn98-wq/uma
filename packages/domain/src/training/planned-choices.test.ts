@@ -42,11 +42,43 @@ const items = [
   event('e1', '모퉁이에선 조심할게요', 1, [[hint(SK.a)], [hint(SK.b), { type: 'chainEnd' }]]),
   event('e2', '두 번째 이야기의 시작', 2, [[hint(SK.c)], []]),
   event('e3', '비 오는 날의 산책길', null, [[hint(SK.a)]]),
+  // 정한 선택지가 갈려 끊길 수 있음: 힌트 b를 주는 결과는 이어지고, 힌트 a를 주는 결과는 끊긴다
+  {
+    ...event('f1', '갈림길에 선 두 사람', 1, [[]]),
+    choices: [
+      {
+        index: 0,
+        label: null,
+        kind: 'choice',
+        outcomes: [
+          { when: '성공 시', rewards: [hint(SK.b)], raw: [] },
+          { when: '실패 시', rewards: [hint(SK.a), { type: 'chainEnd' }], raw: [] },
+        ],
+      },
+      { index: 1, label: null, kind: 'choice', outcomes: [{ when: null, rewards: [], raw: [] }] },
+    ],
+  } as TrainingEvent,
   event('d1', '같은 제목 이벤트', 3, [[hint(SK.a)]]),
   event('d2', '같은 제목 이벤트', 4, [[hint(SK.a)]]),
 ];
+const other = [
+  event('x1', '모퉁이에선 조심할게요', null, [[hint(SK.c)]]),
+  event('x2', '덱 밖 카드의 하루', null, [[hint(SK.a)]]),
+];
+const file = (list: TrainingEvent[]) => ({ items: list }) as unknown as TrainingEventsFile;
 const index = buildEventIndex({
-  supports: [{ id: '30001', file: { items } as unknown as TrainingEventsFile }],
+  supports: [
+    { id: '30001', file: file(items.filter((e) => e.id !== 'f1')) },
+    {
+      id: '30002',
+      file: file([
+        ...items.filter((e) => e.id === 'f1'),
+        event('f2', '갈림길 다음 이야기', 2, [[hint(SK.c)]]),
+      ]),
+    },
+    // 덱에는 없고 제목으로 더한 카드
+    { id: '10001', file: file(other) },
+  ],
 });
 const skills = buildSkillDictionary(
   Object.entries(NAME).map(([id, name]) => ({ id, name, cost: 100 })),
@@ -58,15 +90,32 @@ const plan = (eventId: string, skillIds: string[], over: Partial<PlannedChoice> 
   skillIds,
   ...over,
 });
-const run = (choices: PlannedChoice[], ...bodies: (TrainingEntryBody & { at?: number })[]) =>
+const run = (
+  choices: PlannedChoice[],
+  ...bodies: (TrainingEntryBody & { at?: number; key?: string })[]
+) =>
   replay(
-    [{ kind: 'plan-choices' as const, choices }, ...bodies].map(
-      (b, i) => ({ key: `k${i}`, at: i * 100, ...b, seq: i + 1 }) as TrainingEntry,
-    ),
+    [
+      { kind: 'deck' as const, deck: { supports: ['30001', '30002'] } },
+      { kind: 'plan-choices' as const, choices },
+      ...bodies,
+    ].map((b, i) => ({ key: `k${i}`, at: i * 100, ...b, seq: i + 1 }) as TrainingEntry),
     { events: index, skills },
   );
-const seen = (title: string) => ({ kind: 'event' as const, title, choices: [] });
-const got = (name: string) => ({ kind: 'hint' as const, text: `${name}의 힌트 Lv이 올랐다` });
+const seen = (title: string, n = 1) => ({
+  kind: 'event' as const,
+  title,
+  choices: [],
+  key: `c1:event:e${n}`,
+});
+/** 이벤트 n의 결과 창에서 읽은 힌트 */
+const got = (name: string, n = 1) => ({
+  kind: 'hint' as const,
+  text: `${name}의 힌트 Lv이 올랐다`,
+  key: `c1:hint:e${n}:1`,
+});
+/** 훈련 화면에서 읽은 힌트 */
+const trained = (name: string) => ({ ...got(name), key: 'c1:hint:n4' });
 const hud = (at: number) => ({
   kind: 'hud' as const,
   dateText: '클래식급 4월 후반',
@@ -103,11 +152,16 @@ describe('지금 이벤트에서 정한 선택지(TRN-11)', () => {
     expect(plannedNow(rough, index)).toBeNull();
   });
 
+  it('같은 제목을 가진 덱 밖 카드 때문에 강조가 사라지지 않는다', () => {
+    // E1은 덱 밖 카드 10001에도 있다
+    expect(plannedNow(run([plan('e1', [SK.a])], seen(E1)), index)).not.toBeNull();
+  });
+
   it('사용자가 이벤트를 직접 골랐으면 확실한 것으로 본다', () => {
     const s = run(
       [plan('d1', [SK.a])],
       { ...seen('같은 제목 이벤트') },
-      { kind: 'assign-event', target: 'k1', eventId: 'd1' },
+      { kind: 'assign-event', target: 'c1:event:e1', eventId: 'd1' },
     );
     expect(plannedNow(s, index)).toMatchObject({ choiceIndex: 0 });
   });
@@ -145,16 +199,25 @@ describe('놓친 스킬(TRN-11)', () => {
         name: '외장 탱크',
         reason: 'other-choice',
         sure: true,
-        // 단계가 끊긴 e2·d1·d2는 빼고, 단계가 없는 e3만
-        left: [{ eventId: 'e3', nameKo: '비 오는 날의 산책길' }],
+        // 단계가 끊긴 d1·d2는 빼고, 단계가 없는 e3과 다른 카드의 f1만
+        left: [
+          { eventId: 'e3', nameKo: '비 오는 날의 산책길' },
+          { eventId: 'f1', nameKo: '갈림길에 선 두 사람' },
+        ],
       },
-      { skillId: SK.c, name: '비의 날', reason: 'chain-broken', sure: true, left: [] },
+      {
+        skillId: SK.c,
+        name: '비의 날',
+        reason: 'chain-broken',
+        sure: true,
+        left: [{ eventId: 'f2', nameKo: '갈림길 다음 이야기' }],
+      },
     ]);
   });
 
   it('지나갔는데 힌트를 못 읽었으면 확실하지 않은 것으로 알린다', () => {
     const p = [plan('e1', [SK.a])];
-    for (const after of [hud(100 + EVENT_OVER_MS), seen('비 오는 날의 산책길')])
+    for (const after of [hud(200 + EVENT_OVER_MS), seen('비 오는 날의 산책길', 2)])
       expect(missedSkills(run(p, seen(E1), after), index)[0]).toMatchObject({
         reason: 'not-read',
         sure: false,
@@ -173,5 +236,39 @@ describe('놓친 스킬(TRN-11)', () => {
         index,
       ),
     ).toEqual([]);
+  });
+
+  it('훈련 중에 오른 힌트로는 다른 선택지를 골랐다고 하지 않는다', () => {
+    const s = run([plan('e1', [SK.a])], seen(E1), hud(300 + EVENT_OVER_MS), trained('좋은 출발'));
+    expect(missedSkills(s, index)[0]).toMatchObject({ reason: 'not-read', sure: false });
+  });
+
+  it('이름을 흐리게 읽은 힌트로는 확실하다고 하지 않는다', () => {
+    const s = run([plan('e1', [SK.a])], seen(E1), got('좋은 춘반'));
+    expect(s.hints[SK.b]?.uncertain ?? true).toBe(true);
+    expect(missedSkills(s, index)).toEqual([]);
+  });
+
+  it('결과가 갈려 이어질 수 있으면 끊겼다고 하지 않고, 정한 선택지여도 끊긴 결과면 뒤 단계를 놓친다', () => {
+    const p = [plan('f1', [SK.b], { cardId: '30002' }), plan('f2', [SK.c], { cardId: '30002' })];
+    expect(missedSkills(run(p, seen('갈림길에 선 두 사람'), got('좋은 출발')), index)).toEqual([]);
+    const broken = missedSkills(run(p, seen('갈림길에 선 두 사람'), got('외장 탱크')), index);
+    expect(broken).toMatchObject([{ skillId: SK.c, reason: 'chain-broken', sure: true }]);
+  });
+
+  it('정하지 않은 앞 단계에서 끊겨도 뒤 단계의 스킬을 놓친 것으로 안다', () => {
+    const s = run([plan('e2', [SK.c])], seen(E1), got('좋은 출발'));
+    expect(missedSkills(s, index)).toMatchObject([{ skillId: SK.c, reason: 'chain-broken' }]);
+  });
+
+  it('어느 이벤트인지 확실하지 않으면 놓쳤다고 하지 않는다', () => {
+    const s = run([plan('e1', [SK.a])], seen('모퉁이에선 조심하게'), hud(200 + EVENT_OVER_MS));
+    expect(s.seen['e1']).toBeTruthy();
+    expect(missedSkills(s, index)).toEqual([]);
+  });
+
+  it('덱 밖 카드는 남은 이벤트로 치지 않는다', () => {
+    const s = run([plan('e1', [SK.a])], seen(E1), got('좋은 출발'));
+    expect(missedSkills(s, index)[0]!.left.map((e) => e.eventId)).toEqual(['e3', 'f1']);
   });
 });

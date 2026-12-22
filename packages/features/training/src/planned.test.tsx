@@ -46,10 +46,11 @@ const skills = buildSkillDictionary([
   { id: '200762', name: '외장 탱크', cost: 180 },
   { id: '200332', name: '좋은 출발', cost: 120 },
 ]);
-const snap = (...bodies: TrainingEntryBody[]) =>
+const deck: TrainingEntryBody = { kind: 'deck', deck: { supports: ['30001'] } };
+const snap = (...bodies: (TrainingEntryBody & { key?: string })[]) =>
   overlaySnapshot({
     state: replay(
-      bodies.map((b, i) => ({ ...b, key: `k${i}`, seq: i + 1, at: i }) as TrainingEntry),
+      [deck, ...bodies].map((b, i) => ({ key: `k${i}`, ...b, seq: i + 1, at: i }) as TrainingEntry),
       { events, skills },
     ),
     live: 'on',
@@ -64,7 +65,12 @@ const plan: TrainingEntryBody = {
   kind: 'plan-choices',
   choices: [{ cardId: '30001', eventId: 'e1', choiceIndex: 1, skillIds: ['200762'] }],
 };
-const event: TrainingEntryBody = { kind: 'event', title: '모퉁이에선 조심할게요', choices: [] };
+const event = {
+  key: 'event:e1',
+  kind: 'event' as const,
+  title: '모퉁이에선 조심할게요',
+  choices: [],
+};
 
 describe('덱에서 정한 선택지(TRN-11)', () => {
   it('정한 선택지가 맨 앞에 오고 표시와 얻는 스킬이 붙는다. 나머지도 그대로 보인다', () => {
@@ -87,7 +93,11 @@ describe('덱에서 정한 선택지(TRN-11)', () => {
   });
 
   it('다른 선택지의 힌트가 오르면 놓친 스킬과 남은 기회를 알린다', () => {
-    const s = snap(plan, event, { kind: 'hint', text: '좋은 출발의 힌트 Lv이 올랐다' });
+    const s = snap(plan, event, {
+      kind: 'hint',
+      text: '좋은 출발의 힌트 Lv이 올랐다',
+      key: 'hint:e1:1',
+    });
     expect(s.missed).toEqual([{ name: '외장 탱크', sure: true, left: [] }]);
     render(<OverlayView snap={s} clickThrough={false} />);
     const box = screen.getByRole('region', { name: m.planned.missed });

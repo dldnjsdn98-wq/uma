@@ -13,6 +13,15 @@ const topId = (alts: readonly CandidateAlternative[] | undefined): string | null
   return a && a.score >= DECK_MATCH_MIN ? a.id : null;
 };
 
+/**
+ * 힌트 기록 key → 그 힌트가 나온 이벤트의 기록 key. 이벤트 화면의 결과 창에서 읽은 힌트만 이벤트 key를 이어받는다
+ * (이벤트 `event:e3` → 힌트 `hint:e3:1`). 훈련 화면의 힌트(`hint:n2`)는 null. 앞의 연결 접두어는 그대로 둔다
+ */
+export const eventKeyOfHint = (key: string): string | null => {
+  const m = /^(.*)hint:(e\d+):\d+$/.exec(key);
+  return m ? `${m[1]}event:${m[2]}` : null;
+};
+
 /** 기록으로 남길 사건이면 { key, body }, 아니면 null */
 export function entryFromRecognition(
   e: RecognitionEvent,

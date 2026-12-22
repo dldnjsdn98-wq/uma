@@ -13,12 +13,14 @@
  *
  * 턴·스탯(오독 판정, 고친 칸)은 `turns.ts`가 맡는다.
  */
-import { matchEventTitle } from './catalog.ts';
+import { matchEventTitle, type EventIndex, type EventMatch } from './catalog.ts';
+import { eventKeyOfHint } from './events.ts';
 import { compactLog, isAuto } from './log.ts';
 import {
   EMPTY_DECK,
   type AcquiredState,
   type CurrentEvent,
+  type EventRead,
   type FactorRead,
   type HintState,
   type SeenEvent,
@@ -47,6 +49,8 @@ interface Replay {
   hints: Map<string, HintState>;
   seen: Map<string, SeenEvent>;
   current: CurrentEvent | null;
+  /** 이벤트 id → 제목 후보(null = 사용자가 직접 고름)와 결과 창에서 읽은 힌트 */
+  reads: Map<string, { found: readonly EventMatch[] | null; got: string[] }>;
   unresolved: Unresolved[];
   acquired: Map<string, AcquiredState>;
   /**
@@ -89,12 +93,35 @@ function hintOf(r: Replay, skillId: string): HintState {
   return h;
 }
 
-/** 제목 → 공개 데이터 이벤트 id. 사용자가 고친 대조가 먼저 */
-function eventIdOf(r: Replay, e: EntryOf<'event'>): string | null {
+/** 강조·놓침 판정에 쓸 만큼 뚜렷한 제목 대조 점수(TRN-11) */
+const SURE_TITLE = 0.85;
+/** 후보가 뚜렷한 하나로 좁혀졌거나 사용자가 직접 골랐음(found가 null) */
+const isSure = (found: readonly EventMatch[] | null) =>
+  !found || (found.length === 1 && found[0]!.score >= SURE_TITLE);
+
+/**
+ * 같은 제목이면 덱에 있는 카드의 이벤트가 먼저다. 대조표에는 제목으로 더한 덱 밖 카드도 있어(SR과 SSR의 제목이 같은 등)
+ * 덱 카드가 후보에 있으면 덱 밖 서포트는 뺀다
+ */
+function preferDeck(
+  found: readonly EventMatch[],
+  events: EventIndex | null | undefined,
+  deck: TrainingDeck,
+): readonly EventMatch[] {
+  const owner = (id: string) => events?.byId(id)?.owner;
+  const inDeck = (id: string) => {
+    const o = owner(id);
+    return o?.kind === 'support' && deck.supports.includes(o.id);
+  };
+  if (!found.some((c) => inDeck(c.id))) return found;
+  return found.filter((c) => owner(c.id)?.kind !== 'support' || inDeck(c.id));
+}
+
+/** 제목 후보 → 공개 데이터 이벤트 id. 사용자가 고친 대조가 먼저 */
+function eventIdOf(r: Replay, e: EntryOf<'event'>, cands: readonly EventMatch[]): string | null {
   if (r.eventAssign.has(e.key)) return r.eventAssign.get(e.key)!;
   const events = r.ctx.events;
   if (!events) return null;
-  const cands = matchEventTitle(events, e.title);
   // 같은 제목(연속 이벤트 단계)이면 아직 안 본 가장 이른 단계, 같은 기록이 이미 본 것이면 그것
   const step = (id: string) => events.byId(id)!.event.step ?? 0;
   const pick =
@@ -105,7 +132,10 @@ function eventIdOf(r: Replay, e: EntryOf<'event'>): string | null {
 }
 
 function applyEvent(r: Replay, e: EntryOf<'event'>): void {
-  const eventId = eventIdOf(r, e);
+  const found = r.ctx.events
+    ? preferDeck(matchEventTitle(r.ctx.events, e.title), r.ctx.events, r.deck)
+    : [];
+  const eventId = eventIdOf(r, e, found);
   // 데이터 → 내 기록 순. 사용자가 '대조 안 함'으로 고친 기록은 내 기록으로도 맞추지 않는다
   const myEventId =
     !eventId && !r.eventAssign.has(e.key) && r.ctx.myEvents
@@ -118,12 +148,15 @@ function applyEvent(r: Replay, e: EntryOf<'event'>): void {
     title: e.title,
     choices: e.choices,
     at: e.at,
-    ...(r.eventAssign.has(e.key) ? { assigned: true } : {}),
     myEventId,
     // 같은 기록의 갱신이면 받아 둔 결과 문구는 이어 간다
     results: r.current?.key === e.key ? (r.current.results ?? []) : [],
   };
   if (eventId) {
+    r.reads.set(eventId, {
+      found: r.eventAssign.has(e.key) ? null : found,
+      got: r.reads.get(eventId)?.got ?? [],
+    });
     if (!r.seen.has(eventId)) r.seen.set(eventId, { eventId, at: e.at, key: e.key });
   } else if (e.title && !myEventId)
     r.unresolved.push({ key: e.key, kind: 'event', text: e.title, at: e.at });
@@ -157,7 +190,10 @@ function applyHint(r: Replay, e: EntryOf<'hint'>): void {
   }
   const h = hintOf(r, skillId);
   h.hintLv = Math.min(5, h.hintLv + delta);
-  h.uncertain ||= !!match && (match.ambiguous || match.score < 0.85);
+  const unsure = !!match && (match.ambiguous || match.score < 0.85);
+  h.uncertain ||= unsure;
+  if (cur?.eventId && !unsure && eventKeyOfHint(e.key) === cur.key)
+    r.reads.get(cur.eventId)?.got.push(skillId);
   if (cur?.eventId && !h.sources.includes(cur.eventId)) h.sources.push(cur.eventId);
 }
 
@@ -206,6 +242,7 @@ export function replay(
     hints: new Map(),
     seen: new Map(),
     current: null,
+    reads: new Map(),
     unresolved: [],
     acquired: new Map(),
     lastHint: null,
@@ -289,6 +326,15 @@ export function replay(
     ended,
     acquired: Object.fromEntries(r.acquired),
     parentLinks,
+    reads: Object.fromEntries(
+      [...r.reads].map(([id, x]): [string, EventRead] => [
+        id,
+        {
+          sure: isSure(x.found && preferDeck(x.found, ctx.events, r.deck)),
+          got: [...new Set(x.got)],
+        },
+      ]),
+    ),
     planned,
   };
 }
