@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { browserImageCodec, DEFAULT_THUMB } from './media.ts';
+import { browserImageCodec, DEFAULT_THUMB } from './image-codec.ts';
 
 /** 캔버스 그리기 순서와 인자를 고정한다(실제 디코딩은 e2e가 본다) */
 const bitmap = { width: 1080, height: 2340, close: vi.fn() };

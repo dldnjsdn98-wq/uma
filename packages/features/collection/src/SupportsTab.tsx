@@ -21,7 +21,7 @@ import {
 } from '@uma/ui';
 import { collectionData } from './data.ts';
 import { m } from './messages.ts';
-import { saveSupport, useOwnedMaps } from './owned-state.ts';
+import { saveSupport } from './owned-state.ts';
 import {
   levelOf,
   LIMIT_BREAKS,
@@ -34,6 +34,7 @@ import {
 import { Sentinel, useProgressive } from './progressive.tsx';
 import { releaseBadge } from './release-badge.tsx';
 import { matchItem } from './search.ts';
+import { ownership } from './selectors.ts';
 
 const SUPPORT_TYPES = ['speed', 'stamina', 'power', 'guts', 'wit', 'friend', 'group'] as const;
 type RarityValue = 'ssr' | 'sr' | 'r' | 'all';
@@ -76,7 +77,7 @@ function useSupportFilters() {
 type SupportFilters = ReturnType<typeof useSupportFilters>;
 
 export function SupportsTab({ supports }: { supports: SupportView[] }) {
-  const lbById = useOwnedMaps().value.ssr;
+  const lbById = ownership.all().ssr;
   const filters = useSupportFilters();
   const openId = useSignal<string | null>(null);
 

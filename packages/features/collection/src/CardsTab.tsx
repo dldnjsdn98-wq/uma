@@ -15,10 +15,11 @@ import {
 } from '@uma/ui';
 import { characterRow, filterCards, filterCharacters, type CharacterRow } from './card-list.ts';
 import { m } from './messages.ts';
-import { saveCards, useOwnedMaps } from './owned-state.ts';
+import { saveCards } from './owned-state.ts';
 import type { OwnedFilter } from './ownership.ts';
 import { Sentinel, useProgressive } from './progressive.tsx';
 import { releaseBadge } from './release-badge.tsx';
+import { ownership } from './selectors.ts';
 
 type View = 'costume' | 'character';
 
@@ -29,7 +30,7 @@ export function CardsTab({
   cards: CardView[];
   characters: readonly CharacterView[];
 }) {
-  const ownedIds = useOwnedMaps().value.cards;
+  const ownedIds = ownership.all().cards;
   const query = useSignal('');
   const view = useSignal<View>('costume');
   const ownedFilter = useSignal<OwnedFilter>('all');
@@ -96,12 +97,14 @@ export function CardsTab({
           <Sentinel list={costume ? cardList : charList} />
         </div>
       )}
-      <CharacterDrawer
-        row={selected && characterRow(selected, byId)}
-        byId={byId}
-        ownedIds={ownedIds}
-        onClose={() => (openChar.value = null)}
-      />
+      {selected && (
+        <CharacterDrawer
+          row={characterRow(selected, byId)}
+          byId={byId}
+          ownedIds={ownedIds}
+          onClose={() => (openChar.value = null)}
+        />
+      )}
     </>
   );
 }
@@ -150,19 +153,18 @@ function CharacterTile({
   );
 }
 
-/** 캐릭터 한 명의 의상을 하나씩 또는 한꺼번에 바꾼다. row가 없으면 닫혀 있다. */
+/** 캐릭터 한 명의 의상을 하나씩 또는 한꺼번에 바꾼다. */
 function CharacterDrawer({
   row,
   byId,
   ownedIds,
   onClose,
 }: {
-  row: CharacterRow | undefined;
+  row: CharacterRow;
   byId: ReadonlyMap<string, CardView>;
   ownedIds: ReadonlySet<string>;
   onClose: () => void;
 }) {
-  if (!row) return null;
   return (
     <Drawer
       docked

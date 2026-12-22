@@ -10,8 +10,6 @@ import {
 } from './image-codec.ts';
 import type { Storage, StoreListener } from './storage.ts';
 
-export * from './image-codec.ts';
-
 const log = createLogger('media');
 
 /**
