@@ -16,8 +16,8 @@ import { TOOL_ROOT } from '../../paths';
 import { writeFile } from '../../util';
 
 export const INVEN_PAGE = 'https://uma.inven.co.kr/dataninfo/deckbuilder/';
-export const INVEN_DETAIL = 'https://uma.inven.co.kr/dataninfo/deckbuilder/detail.ajax.php';
-export const INVEN_SEARCH = 'https://uma.inven.co.kr/dataninfo/deckbuilder/search.ajax.php';
+const INVEN_DETAIL = 'https://uma.inven.co.kr/dataninfo/deckbuilder/detail.ajax.php';
+const INVEN_SEARCH = 'https://uma.inven.co.kr/dataninfo/deckbuilder/search.ajax.php';
 export const DEFAULT_CACHE = path.join(TOOL_ROOT, 'cache/inven');
 
 const UA = 'Mozilla/5.0 (compatible; uma-build-data)';

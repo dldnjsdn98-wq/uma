@@ -20,7 +20,7 @@ const retryTick = signal(0);
 export const retryProfile = () => void (retryTick.value += 1);
 
 /** 목표 하나를 계산한다(데이터 로딩 포함) */
-export async function computeProfile(goal: Goal) {
+async function computeProfile(goal: Goal) {
   const [data, guides] = await Promise.all([goalData(goal), goalGuides(goal)]);
   return buildWithGuide(goal, data, guides);
 }

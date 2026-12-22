@@ -1,0 +1,187 @@
+// @vitest-environment jsdom
+/** 재획득 화면: 회차 넣기 → 비교 → 남긴 회차를 개체로 등록(저장소는 메모리, 인식은 가짜) */
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { buildFactorCatalog } from '@uma/domain/factors';
+import { initRuntime, startFeatures } from '@uma/runtime';
+import { createMemoryBackend, createStorage } from '@uma/storage';
+
+const fake = vi.hoisted(() => ({ rows: [] as unknown[] }));
+vi.mock('@uma/feature-goal/selectors', async () => {
+  const { signal } = await import('@preact/signals');
+  return { activeGoalProfile: signal(null), goalProfileStatus: signal('none') };
+});
+vi.mock('../data.ts', () => ({
+  loadCatalog: async () =>
+    buildFactorCatalog({ skills: [], details: [], catalog: { items: [], raceNames: [] } }),
+  loadGuides: async () => [],
+}));
+vi.mock('../recognize/run.ts', () => ({
+  recognizeInApp: async () => ({ rows: fake.rows, raw: [], skipped: 0 }),
+  showRecognizeFailure: () => undefined,
+}));
+vi.mock('../image-io.ts', async (orig) => ({
+  ...(await orig<object>()),
+  autoCrop: () => null,
+  cropForRecognize: () => ({ width: 1, height: 1, data: new Uint8ClampedArray(4) }),
+}));
+
+const { default: factors } = await import('../index.ts');
+const { default: FactorsPage } = await import('../FactorsPage.tsx');
+const { deps, ensureCatalog } = await import('../state.ts');
+const { addRerollRound } = await import('./actions.ts');
+const { rerolls } = await import('./state.ts');
+
+const path = () => location.hash.replace(/^#/, '');
+const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 60)));
+const click = async (name: string | RegExp, root?: HTMLElement) => {
+  const q = root ? within(root) : screen;
+  await act(async () => void fireEvent.click(q.getAllByRole('button', { name }).at(-1)!));
+  await settle();
+};
+const open = async (subpath: string) => {
+  cleanup();
+  render(<FactorsPage subpath={subpath} query={new URLSearchParams()} {...({} as object)} />);
+  await settle();
+};
+const openById = () => open(path().replace('/factors/', ''));
+const typeText = async (value: string) => {
+  if (!screen.queryByRole('textbox', { name: '텍스트로 추가' })) await click('텍스트로 추가');
+  fireEvent.input(screen.getByRole('textbox', { name: '텍스트로 추가' }), { target: { value } });
+  await click('추가');
+};
+const bodyRows = () =>
+  within(screen.getByRole('table', { name: '재획득 비교' }))
+    .getAllByRole('row')
+    .slice(1)
+    .map((r) => [...r.querySelectorAll('td')].map((c) => c.textContent));
+const saved = async () => (await deps().rerolls.list())[0]!.value;
+
+beforeAll(async () => {
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+    this.open = false;
+  };
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 10, height: 10, close() {} }));
+  initRuntime({
+    storage: createStorage(createMemoryBackend()),
+    platform: {
+      kind: 'web',
+      info: { appVersion: '0' },
+      files: { open: async () => [new Blob(['x'], { type: 'image/png' })] },
+    },
+  } as never);
+  await startFeatures([factors]);
+  await ensureCatalog();
+});
+beforeEach(async () => {
+  await deps().rerolls.clear();
+  await deps().individuals.clear();
+  await deps().prefs.set({
+    ...(await deps().prefs.get()),
+    criteria: {
+      minSkills: 0,
+      minHidden: 0,
+      required: [
+        { name: '스피드', stars: 3 },
+        { name: '중거리', stars: 2 },
+      ],
+    },
+  });
+  await waitFor(() => expect(rerolls.value).toEqual([]));
+});
+afterEach(cleanup);
+
+describe('재획득 비교 화면', () => {
+  it('회차를 넣고 비교한 뒤, 남긴 회차만 개체로 등록한다', async () => {
+    await open('reroll');
+    await click('새 육성');
+    expect(path()).toMatch(/^\/factors\/reroll\/rr/);
+    await openById();
+    await click('처음 추가');
+    await typeText('스피드 1\n중거리 2');
+    await act(
+      async () => void fireEvent.click(screen.getByRole('checkbox', { name: '끝까지 넣음' })),
+    );
+    await settle();
+    await click('재획득 1 추가');
+    await typeText('스피드 3\n중거리 3');
+    // 회차 칸에는 폰에서만 보이는 둘째 줄(부족한 목표)이 붙어 있다
+    // 끝까지 넣었다고 하기 전에는 모두 채웠어도 순위가 없다
+    expect(bodyRows()).toEqual([
+      ['1위', '처음스피드 1/3★', '1/2 채움', '스피드 1/3★', '2종 (확인 전 2)'],
+      ['—', '재획득 1덜 읽음', '모두 채움', '', '2종 (확인 전 2)'],
+    ]);
+    await act(
+      async () => void fireEvent.click(screen.getByRole('checkbox', { name: '끝까지 넣음' })),
+    );
+    await settle();
+    expect(bodyRows().map((r) => r.slice(0, 2))).toEqual([
+      ['1위', '재획득 1'],
+      ['2위', '처음스피드 1/3★'],
+    ]);
+
+    await click('남긴 회차로 표시');
+    await click('개체로 등록');
+    const individuals = (await deps().individuals.list()).map((e) => e.value);
+    expect(individuals).toMatchObject([
+      { name: '육성 결과', source: 'reroll', factors: [{ stars: 3 }, { stars: 3 }] },
+    ]);
+    expect(await saved()).toMatchObject({ keptRound: 1, individualId: individuals[0]!.id });
+    await click('개체 열기');
+    expect(path()).toBe(`/factors/${individuals[0]!.id}`);
+  });
+
+  it('사진에서 읽은 줄을 더하고, 칩으로 고치면 화면을 다시 읽어도 남는다', async () => {
+    const { rerollId } = await addRerollRound(
+      deps(),
+      { round: 0, factors: [{ name: '파워', stars: 1 }], complete: true, source: 'capture' },
+      null,
+    );
+    await open(`reroll/${rerollId}`);
+    await act(async () => void fireEvent.click(screen.getByText('처음')));
+    fake.rows = [{ name: '스피드', stars: 2, reviewed: false, sources: [], origin: 'ocr' }];
+    await click('사진 인식');
+    expect((await saved()).rounds[0]!.factors.map((f) => f.name)).toEqual(['파워', '스피드']);
+
+    await click(/파워/);
+    fireEvent.change(screen.getByRole('combobox', { name: '별' }), { target: { value: '3' } });
+    await click('적용');
+    await addRerollRound(
+      deps(),
+      { rerollId, round: 0, factors: [{ name: '파워', stars: 1 }], complete: true, source: 'x' },
+      null,
+    );
+    const [power, ...rest] = (await saved()).rounds[0]!.factors;
+    expect([power!.name, power!.stars, rest.length]).toEqual(['파워', 3, 0]);
+    expect(power!.category).toBeUndefined(); // 자동 분류를 고른 분류로 굳히지 않는다
+  });
+
+  it('빈 이름으로 추가하면 줄이 남지 않고, 회차와 묶음을 지울 수 있다', async () => {
+    const { rerollId } = await addRerollRound(
+      deps(),
+      { round: 0, factors: [{ name: '파워', stars: 1 }], complete: true, source: 'capture' },
+      null,
+    );
+    await open(`reroll/${rerollId}`);
+    await act(async () => void fireEvent.click(screen.getByText('처음')));
+    await settle();
+    await click('인자 추가');
+    await click('적용');
+    expect((await saved()).rounds[0]!.factors).toHaveLength(1);
+    await click('회차 삭제');
+    await click('회차 삭제');
+    expect((await saved()).rounds).toHaveLength(0);
+    await click('묶음 삭제');
+    await click('묶음 삭제');
+    expect(await deps().rerolls.list()).toHaveLength(0);
+    expect(path()).toBe('/factors/reroll');
+  });
+
+  it('없는 묶음은 안내를 보인다', async () => {
+    await open('reroll/none');
+    expect(screen.getByText('재획득 묶음을 찾을 수 없어요')).toBeTruthy();
+  });
+});

@@ -105,7 +105,7 @@ import { Button, Drawer, PageHeader, toast } from '@uma/ui';
 | `Button`, `IconButton`                                          | 기본(잉크)·보조·고스트·위험. `icon`, `loading`, `size="sm"`. IconButton은 `label` 필수                                                                                                       |
 | `Input`, `SearchInput`, `Select`, `Checkbox`, `Switch`, `Field` | 값은 `value`/`onChange(value)`로 주고받는다. `Field`는 라벨 + ⓘ + 오류 한 줄, `SearchInput`은 ESC로 지운다                                                                                   |
 | `Segmented`, `Tabs`                                             | 몇 개 중 하나 고르기 / 탭(선택 표시는 황동 밑줄). 방향키로 옮긴다                                                                                                                            |
-| `Chip`, `ChipGroup`                                             | 필터·선택(`selected`, `count`) 또는 표시용(`factor="blue"`는 인자 색 띠)                                                                                                                     |
+| `Chip`, `ChipGroup`                                             | 필터·선택(`selected`, `count`) 또는 표시용(`factor="blue"`는 인자 색 띠). × 칩처럼 동작이 글자에 없으면 `aria-label="단거리 빼기"`                                                           |
 | `Badge`, `Kbd`                                                  | `예상`·`확인 필요`·`종료`(neutral·accent·ok·warn·danger + `icon`) / 단축키 표시                                                                                                              |
 | `Notice`                                                        | 문장형 안내·경고 한 줄(줄바꿈 됨). 짧은 상태 낱말은 `Badge`, 문장은 `Notice`(배지에 문장을 넣으면 좁은 폭에서 넘친다)                                                                        |
 | `Tooltip`, `HelpIcon`                                           | 한 줄 설명 / ⓘ(마우스·포커스·탭으로 열고 ESC로 닫음)                                                                                                                                         |
@@ -189,9 +189,31 @@ toast.success('12종 반영됨');
 toast.error('이 파일은 읽을 수 없어요. 인자 공방 ZIP 백업을 선택하세요');
 ```
 
+## 짧은 설명: Tooltip과 HelpIcon
+
+| 붙일 곳                                                 | 쓰는 것                |
+| ------------------------------------------------------- | ---------------------- |
+| 버튼에 덧붙이는 말, 행을 누르면 여는 상세에도 있는 내용 | `Tooltip`              |
+| 글자·배지·아이콘의 설명이고 다른 곳에 없음              | 옆에 `HelpIcon`        |
+| 화면에 보이는 글자와 같은 말                            | 아무것도 붙이지 않는다 |
+
+`Tooltip`은 폰에서 터치로 읽을 수 없고, 초점이 가지 않는 요소에 붙이면 키보드로도 볼 수 없다. HTML `title`도 같다. `HelpIcon`은 버튼이라 터치·키보드·화면 읽기로 모두 닿고, 표 안에 두어도 행이 함께 눌리지 않는다.
+
+## 숫자 칸(NumberField)
+
+```tsx
+<NumberField label="거리(m)" value={distance} onChange={setDistance} min={100} max={4000} />
+<NumberField label="보유 돌파" value={lb} onChange={setLb} max={4} min={0} allowEmpty /> // 빈칸 = null
+```
+
+- 숫자는 `Input type="number"`를 직접 쓰지 않고 이것을 쓴다. 치는 동안 범위에 맞추면 1800의 첫 글자가 100이 되어 값이 엉뚱해진다.
+- 범위에 맞는 값은 치는 동안에도 바로 `onChange`로 온다(결과가 함께 바뀜). 맞지 않는 값은 칸을 떠나거나 Enter를 누를 때 맞춰서 온다.
+- `step`이 정수면(기본 1) 반올림한 정수, 소수면(0.05) 소수를 그대로 준다.
+- 비운 채 떠나면 원래 값으로 돌아간다. 빈칸이 0이면 `allowEmpty`와 `v ?? 0`을 쓴다. `data-testid`, `placeholder`, `disabled`는 그대로 넘어간다.
+
 ## 새 컴포넌트를 더할 때
 
-1. 토큰만 쓰고 클래스는 `uma-` 접두어를 붙인다(`src/styles/components.css`).
+1. 토큰만 쓰고 클래스는 `uma-` 접두어를 붙인다. 모양은 `src/styles/components/<이름>.css`에 두고 `src/styles/components.css`에 `@import`를 더한다(순서가 우선순위라서 기존 줄의 순서는 바꾸지 않는다).
 2. 키보드·스크린리더(role·aria)를 넣고 jsdom 테스트(`*.test.tsx`, 맨 위에 `// @vitest-environment jsdom`)를 붙인다.
 3. 떠 있는 층이면 `layers.ts`의 `pushLayer`로 ESC 순서를 맞춘다. 층 안에서 ESC를 직접 처리하는 컴포넌트(검색어 지우기 등)는 `preventDefault()`를 부른다. 그러면 층이 닫히지 않는다(층은 버블 단계에서 듣는다).
 4. `packages/features/ui-gallery`에 예시를 추가하고 캡처를 다시 찍는다. `docs/06-모듈-API.md`의 ui 목록도 갱신한다.

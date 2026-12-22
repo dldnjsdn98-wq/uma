@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import { isListed } from '@uma/domain/kr-release';
 import {
   gimmickKey,
@@ -8,67 +8,34 @@ import {
   timingLabel,
   type MergedGimmick,
 } from '@uma/domain/guides';
-import { navigate, todayKst } from '@uma/runtime';
+import { navigate, todayKst, useLoad } from '@uma/runtime';
 import type { TrainingScenario } from '@uma/schema/data';
-import { Badge, Button, EmptyState, HelpIcon, Icon, IconButton, Select, Skeleton } from '@uma/ui';
+import { Badge, Button, EmptyState, HelpIcon, IconButton, Select } from '@uma/ui';
 import { includeUnreleased, krDates } from '@uma/feature-shell/selectors';
 import { loadScenarioData, type ScenarioData } from './data.ts';
-import { GuideTabs, GuidesHeader } from './GuideTabs.tsx';
+import { ExternalLink } from './ExternalLink.tsx';
+import { GuidesHeader } from './GuideTabs.tsx';
+import { LoadStatus } from './LoadStatus.tsx';
 import { gimmickEdits } from './gimmick-actions.ts';
-import { GimmickEditor, type EditTarget } from './GimmickEditor.tsx';
+import type { EditTarget } from './gimmick-draft.ts';
+import { GimmickEditor } from './GimmickEditor.tsx';
 import { m } from './messages.ts';
 import { scenarioChoice } from './model.ts';
-
-function useScenarioData() {
-  const [state, setState] = useState<{ data?: ScenarioData; error?: unknown }>({});
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    loadScenarioData().then(
-      (data) => alive && setState({ data }),
-      (error: unknown) => alive && setState({ error }),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [attempt]);
-  return { ...state, retry: () => (setState({}), setAttempt((n) => n + 1)) };
-}
 
 /**
  * 시나리오 기믹 공략(GDE-04): 한국 서버에 나온 시나리오(DOM-08 isListed)를 고르면 기믹을 시점 순으로 보여 준다.
  * 기본 선택은 기믹이 있는 가장 최근 시나리오, 없으면 가장 최근 시나리오.
  */
 export function ScenarioTab({ scenarioId }: { scenarioId: string | null }) {
-  const { data, error, retry } = useScenarioData();
-  const header = (
-    <>
-      <GuidesHeader />
-      <GuideTabs value="scenario" />
-    </>
-  );
-  if (error)
-    return (
-      <>
-        {header}
-        <EmptyState
-          icon="warning"
-          title={m.loadFailed}
-          action={<Button onClick={retry}>{m.retry}</Button>}
-        />
-      </>
-    );
-  if (!data)
-    return (
-      <>
-        {header}
-        <Skeleton lines={6} />
-      </>
-    );
+  const { data, error, retry } = useLoad(loadScenarioData);
   return (
     <>
-      {header}
-      <ScenarioView data={data} scenarioId={scenarioId} />
+      <GuidesHeader tab="scenario" />
+      {data ? (
+        <ScenarioView data={data} scenarioId={scenarioId} />
+      ) : (
+        <LoadStatus error={error} retry={retry} />
+      )}
     </>
   );
 }
@@ -88,6 +55,8 @@ function ScenarioView({ data, scenarioId }: { data: ScenarioData; scenarioId: st
     [data, merged, includeUpcoming, today, scenarioId],
   );
   const [editing, setEditing] = useState<EditTarget | null>(null);
+  // 시나리오를 바꾸면 편집을 닫는다. 열어 두면 화면에 없는 이전 시나리오에 저장된다
+  useLayoutEffect(() => setEditing(null), [current?.id]);
   const withGimmicks = (s: TrainingScenario) => gimmicksFor(merged, s.id).length > 0;
   const list = current ? gimmicksFor(merged, current.id) : [];
   const defaults = useMemo(
@@ -183,12 +152,7 @@ function GimmickRow({ g, today, onEdit }: { g: MergedGimmick; today: string; onE
       {(g.checkedAt || g.source) && (
         <div class="guides-row uma-muted">
           {g.checkedAt && <span class="uma-num">{m.checkedAt(g.checkedAt)}</span>}
-          {g.source && (
-            <a class="guides-link" href={g.source} target="_blank" rel="noopener noreferrer">
-              {m.detail.source}
-              <Icon name="external" size={14} />
-            </a>
-          )}
+          {g.source && <ExternalLink href={g.source}>{m.detail.source}</ExternalLink>}
         </div>
       )}
     </li>

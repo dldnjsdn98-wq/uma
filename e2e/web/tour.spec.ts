@@ -71,8 +71,15 @@ test.describe('첫 실행 둘러보기 @phone', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     test.skip(!!isMobile, '명령 팔레트 단축키는 데스크톱 폭에서');
     await page.keyboard.press('Control+K');
-    await page.getByRole('combobox').last().fill('둘러보기');
-    await expect(page.getByRole('option', { name: /둘러보기 다시 보기/ })).toBeVisible();
+    // 팔레트가 뜬 뒤 그 안의 입력칸에 쓴다(부하가 있을 때 다른 입력칸을 잡지 않게)
+    const palette = page.getByRole('dialog', { name: '명령 팔레트' });
+    await expect(palette).toBeVisible();
+    const input = palette.getByRole('combobox');
+    await expect(input).toBeFocused();
+    await input.fill('둘러보기');
+    const option = palette.getByRole('option', { name: /둘러보기 다시 보기/ });
+    await expect(option).toBeVisible();
+    await expect(option).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('Enter');
     await expect(page.getByRole('dialog', { name: '보유부터 등록해요' })).toBeVisible();
   });

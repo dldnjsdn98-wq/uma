@@ -1,6 +1,6 @@
 import { createId, createLogger } from '@uma/core';
 import type { BackupPayload, BackupSlice } from '@uma/schema';
-import type { KeyedStore, MediaStore } from '@uma/storage';
+import { MediaError, type KeyedStore, type MediaStore } from '@uma/storage';
 import {
   NAME_MAX,
   OWNER_PREFIX,
@@ -28,6 +28,8 @@ export interface AddResult {
   rejected: number;
   /** 너무 큰 파일 */
   tooLarge: number;
+  /** 이미지지만 저장하지 못한 파일(저장 공간 부족 등) */
+  failed: number;
 }
 
 export const isImageFile = (f: Blob) => f.type.startsWith('image/');
@@ -47,7 +49,7 @@ export async function addScreens(
   source: ScreenSource,
 ): Promise<AddResult> {
   const now = deps.now ?? (() => new Date());
-  const result: AddResult = { added: [], rejected: 0, tooLarge: 0 };
+  const result: AddResult = { added: [], rejected: 0, tooLarge: 0, failed: 0 };
   for (const file of files) {
     if (!isImageFile(file)) {
       result.rejected++;
@@ -78,38 +80,57 @@ export async function addScreens(
     } catch (e) {
       log.warn('사진을 보관하지 못했습니다', (e as Error).message);
       if (mediaId) await deps.media.release(mediaId, ownerOf(id)).catch(() => undefined);
-      result.rejected++;
+      if (e instanceof MediaError) result.rejected++;
+      else result.failed++;
     }
   }
   return result;
 }
 
+let last: Promise<unknown> = Promise.resolve();
+
+/** 레코드 수정과 삭제를 한 줄로 실행한다(읽고 쓰는 사이에 다른 것이 끼면 앞의 변경을 덮는다). */
+function serial<T>(task: () => Promise<T>): Promise<T> {
+  const run = last.then(task);
+  last = run.catch(() => undefined);
+  return run;
+}
+
 /** 레코드를 지우고 사진 참조를 놓는다(다른 기능이 쓰지 않으면 사진도 지워진다). */
 export async function removeScreens(deps: ScreensDeps, ids: readonly string[]): Promise<number> {
   let removed = 0;
-  for (const id of ids) {
-    const item = await deps.items.get(id);
-    await deps.items.delete(id);
-    if (item) {
-      await deps.media.release(item.mediaId, ownerOf(id));
-      removed++;
-    }
-  }
+  for (const id of ids)
+    await serial(async () => {
+      const item = await deps.items.get(id);
+      await deps.items.delete(id);
+      if (item) {
+        await deps.media.release(item.mediaId, ownerOf(id));
+        removed++;
+      }
+    });
   return removed;
 }
 
 export type ScreenPatch = Partial<Pick<ScreenItem, 'name' | 'tags' | 'memo'>>;
 
-export async function updateScreen(
+/**
+ * 항목을 고친다. 지금 값에 따라 달라지는 수정(태그 더하기·빼기)은 함수로 넘겨 저장된 최신 값에서 계산한다
+ * (null이면 바꿀 것이 없어 저장하지 않는다).
+ */
+export function updateScreen(
   deps: ScreensDeps,
   id: string,
-  patch: ScreenPatch,
+  patch: ScreenPatch | ((item: ScreenItem) => ScreenPatch | null),
 ): Promise<ScreenItem | null> {
-  const item = await deps.items.get(id);
-  if (!item) return null;
-  const next = { ...item, ...patch };
-  await deps.items.put(id, next);
-  return next;
+  return serial(async () => {
+    const item = await deps.items.get(id);
+    if (!item) return null;
+    const change = typeof patch === 'function' ? patch(item) : patch;
+    if (!change) return item;
+    const next = { ...item, ...change };
+    await deps.items.put(id, next);
+    return next;
+  });
 }
 
 /** 레코드가 가리키지 않는 '보관함 소유' 참조를 정리한다(앱 시작 때 한 번). */

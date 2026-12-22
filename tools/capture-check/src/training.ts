@@ -60,7 +60,7 @@ export interface TrainingRun {
 }
 
 /** 스킬 사전·덱 이벤트 대조표(공개 데이터) */
-export function trainingContext(deck: TrainingTruth['deck']) {
+function trainingContext(deck: TrainingTruth['deck']) {
   const skills = buildSkillDictionary(
     readJson<{ items: { id: string; name: string; cost: number | null; localized: boolean }[] }>(
       'skills/index.json',

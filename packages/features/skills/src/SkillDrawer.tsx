@@ -3,21 +3,24 @@ import { conditionStyle } from '@uma/domain/race';
 import { conditionKeyLabel, describeSkillGroups, type SkillIndex } from '@uma/domain/skills';
 import type { CatalogView } from '@uma/data';
 import type { FactorDetail, FileMeta, MarginsFile, SkillDetail } from '@uma/schema/data';
-import { Badge, Chip, ChipGroup, Drawer, HelpIcon, Icon, Skeleton } from '@uma/ui';
+import { Badge, Drawer, HelpIcon } from '@uma/ui';
 import { loadCatalog, loadDetails, loadFactors, loadMargins } from './data.ts';
 import { m } from './messages.ts';
+import { skillSourceLinks, toPace, type ActiveRace, type SkillRow } from './model.ts';
 import {
-  factorColor,
-  factorEffectLines,
-  skillSourceLinks,
-  toPace,
-  type ActiveRace,
-  type SkillRow,
-} from './model.ts';
+  EffectsSection,
+  FactorsSection,
+  FamilySection,
+  SourcesSection,
+  SupportsSection,
+} from './SkillDetailSections.tsx';
 import { VerdictBadge } from './VerdictBadge.tsx';
 import type { SkillPrefs } from './store.ts';
 
 interface Loaded {
+  /** 어느 스킬·코스의 자료인지 */
+  id: string;
+  courseKey: string | null;
   detail: SkillDetail | null;
   /** 스킬 상세 파일의 출처 */
   meta: FileMeta | null;
@@ -35,12 +38,12 @@ export interface SkillDrawerProps {
   onSelect: (id: string) => void;
 }
 
+/** 연 스킬의 자료. 스킬이나 코스를 바꾼 직후에는 이전 자료 대신 null(읽는 중)을 준다 */
 function useLoaded(id: string | undefined, courseKey: string | null): Loaded | null {
   const [state, setState] = useState<Loaded | null>(null);
   useEffect(() => {
     if (!id) return;
     let alive = true;
-    setState(null);
     const safe = <T,>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
     void Promise.all([
       safe(loadDetails(), null),
@@ -50,6 +53,8 @@ function useLoaded(id: string | undefined, courseKey: string | null): Loaded | n
     ]).then(([details, catalog, factors, margins]) => {
       if (!alive) return;
       setState({
+        id,
+        courseKey,
         detail: details?.items.find((d) => d.id === id) ?? null,
         meta: details?.meta ?? null,
         catalog,
@@ -62,27 +67,7 @@ function useLoaded(id: string | undefined, courseKey: string | null): Loaded | n
       alive = false;
     };
   }, [id, courseKey]);
-  return state;
-}
-
-function SkillLinks({
-  ids,
-  index,
-  onSelect,
-}: {
-  ids: readonly string[];
-  index: SkillIndex;
-  onSelect: (id: string) => void;
-}) {
-  return (
-    <ChipGroup>
-      {ids.map((id) => (
-        <Chip key={id} onClick={() => onSelect(id)}>
-          {index.byId(id)?.name ?? id}
-        </Chip>
-      ))}
-    </ChipGroup>
-  );
+  return state && state.id === id && state.courseKey === courseKey ? state : null;
 }
 
 export function SkillDrawer({ row, index, race, pace, onClose, onSelect }: SkillDrawerProps) {
@@ -96,12 +81,8 @@ export function SkillDrawer({ row, index, race, pace, onClose, onSelect }: Skill
     row.judgement.verdict === 'banned'
       ? null
       : loaded?.margins?.items.find((r) => r.skillId === s.id && r.style === style);
-  const groups = loaded?.detail ? describeSkillGroups(loaded.detail, race.distance) : [];
-  const upper = index.upper(s.id);
-  const lower = index.lower(s.id);
-  const others = index
-    .family(s.id)
-    .filter((x) => x !== s.id && !upper.includes(x) && !lower.includes(x));
+  // null = 읽는 중. 상세가 없으면 빈 목록
+  const groups = loaded && (loaded.detail ? describeSkillGroups(loaded.detail, race.distance) : []);
   const sources = loaded
     ? skillSourceLinks(
         loaded.meta,
@@ -112,12 +93,7 @@ export function SkillDrawer({ row, index, race, pace, onClose, onSelect }: Skill
     : [];
   const supportName = (id: string) => loaded?.catalog?.support(id)?.display.label ?? id;
   return (
-    <Drawer
-      open
-      onClose={onClose}
-      title={s.name}
-      titleExtra={<VerdictBadge judgement={row.judgement} />}
-    >
+    <Drawer open onClose={onClose} title={s.name} titleExtra={<VerdictBadge row={row} />}>
       <div class="skills-detail" aria-busy={!loaded}>
         <div class="skills-row">
           <Badge>{m.kinds[s.kind]}</Badge>
@@ -146,133 +122,11 @@ export function SkillDrawer({ row, index, race, pace, onClose, onSelect }: Skill
           )}
         </dl>
 
-        {(upper.length > 0 || lower.length > 0 || others.length > 0) && (
-          <section>
-            <h3>{d.family}</h3>
-            {upper.length > 0 && (
-              <>
-                <span>{d.upper}</span>
-                <SkillLinks ids={upper} index={index} onSelect={onSelect} />
-              </>
-            )}
-            {lower.length > 0 && (
-              <>
-                <span>{d.lower}</span>
-                <SkillLinks ids={lower} index={index} onSelect={onSelect} />
-              </>
-            )}
-            {others.length > 0 && <SkillLinks ids={others} index={index} onSelect={onSelect} />}
-          </section>
-        )}
-
-        <section>
-          <h3>{d.effects}</h3>
-          {!loaded && <Skeleton lines={3} />}
-          {groups.map((g, i) => (
-            <div key={i} class="skills-stack">
-              {groups.length > 1 && <strong>{d.branch(i + 1)}</strong>}
-              <ul class="skills-list">
-                {g.effects.map((e, k) => (
-                  <li key={k}>
-                    {e.text}
-                    {e.others && (
-                      <>
-                        {' '}
-                        <Badge>{d.others}</Badge>
-                      </>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              <dl class="skills-dl">
-                <dt>{d.duration}</dt>
-                <dd>{g.duration.text}</dd>
-                {g.cooldown && (
-                  <>
-                    <dt>{d.cooldown}</dt>
-                    <dd>{g.cooldown.text}</dd>
-                  </>
-                )}
-                {g.precondition && (
-                  <>
-                    <dt>{d.precondition}</dt>
-                    <dd>{g.precondition.join(' 또는 ')}</dd>
-                  </>
-                )}
-                <dt>{d.condition}</dt>
-                <dd>
-                  {g.condition.map((c, k) => (
-                    <div key={k}>{c}</div>
-                  ))}
-                </dd>
-                <dt>{d.raw}</dt>
-                <dd>
-                  <code>{[g.raw.precondition, g.raw.condition].filter(Boolean).join(' / ')}</code>
-                </dd>
-              </dl>
-            </div>
-          ))}
-        </section>
-
-        {(s.hintSupports.length > 0 || s.eventSupports.length > 0) && (
-          <section>
-            <h3>{d.supports}</h3>
-            {s.hintSupports.length > 0 && (
-              <>
-                <span>{d.hint}</span>
-                <ChipGroup>
-                  {s.hintSupports.map((id) => (
-                    <Chip key={id}>{supportName(id)}</Chip>
-                  ))}
-                </ChipGroup>
-              </>
-            )}
-            {s.eventSupports.length > 0 && (
-              <>
-                <span>{d.event}</span>
-                <ChipGroup>
-                  {s.eventSupports.map((id) => (
-                    <Chip key={id}>{supportName(id)}</Chip>
-                  ))}
-                </ChipGroup>
-              </>
-            )}
-          </section>
-        )}
-
-        {loaded && loaded.factors.length > 0 && (
-          <section>
-            <h3>{d.factors}</h3>
-            {loaded.factors.map((f) => (
-              <div key={f.id ?? f.name} class="skills-stack">
-                <div class="skills-row">
-                  <Chip factor={factorColor(f)}>{f.name}</Chip>
-                  <Badge>{f.category}</Badge>
-                </div>
-                <ul class="skills-list">
-                  {factorEffectLines(f.rawEffects, (id) => index.byId(id)?.name).map((t, k) => (
-                    <li key={k}>{t}</li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </section>
-        )}
-        {sources.length > 0 && (
-          <section>
-            <h3>{d.sources}</h3>
-            <ul class="skills-list">
-              {sources.map((l) => (
-                <li key={l.url}>
-                  <a href={l.url} target="_blank" rel="noopener noreferrer">
-                    {l.label} <Icon name="external" />
-                  </a>
-                  {l.checkedAt && <> ({d.checkedAt(l.checkedAt)})</>}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <FamilySection id={s.id} index={index} onSelect={onSelect} />
+        <EffectsSection groups={groups} />
+        <SupportsSection entry={s} supportName={supportName} />
+        <FactorsSection factors={loaded?.factors ?? []} index={index} />
+        <SourcesSection sources={sources} />
       </div>
     </Drawer>
   );

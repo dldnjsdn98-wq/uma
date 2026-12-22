@@ -21,7 +21,7 @@ function remember(id: MediaId, url: string) {
   }
 }
 
-export function loadThumb(id: MediaId): Promise<string | null> {
+function loadThumb(id: MediaId): Promise<string | null> {
   const hit = urls.get(id);
   if (hit) {
     remember(id, hit);
@@ -64,25 +64,26 @@ export function useThumb(id: MediaId): string | undefined {
   return url;
 }
 
-/** 원본 사진 URL(크게 보기). 닫으면 해제한다. */
-export function useOriginal(id: MediaId | null): string | undefined {
-  const [url, setUrl] = useState<string>();
+/** 원본 사진 URL(크게 보기). 닫으면 해제한다. 사진이 없거나 읽지 못하면 `failed`. */
+export function useOriginal(id: MediaId | null): { url?: string; failed?: boolean } {
+  const [state, setState] = useState<{ url?: string; failed?: boolean }>({});
   useEffect(() => {
     if (!id) return;
     let alive = true;
     let made: string | undefined;
-    setUrl(undefined);
-    void mediaOf(getStorage())
+    setState({});
+    mediaOf(getStorage())
       .get(id)
       .then((blob) => {
-        if (!alive || !blob) return;
-        made = URL.createObjectURL(blob);
-        setUrl(made);
-      });
+        if (!alive) return;
+        if (blob) made = URL.createObjectURL(blob);
+        setState(made ? { url: made } : { failed: true });
+      })
+      .catch(() => alive && setState({ failed: true }));
     return () => {
       alive = false;
       if (made) URL.revokeObjectURL(made);
     };
   }, [id]);
-  return url;
+  return state;
 }

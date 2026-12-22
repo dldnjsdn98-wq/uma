@@ -56,6 +56,7 @@ const panelOverlay: PlatformOverlay = {
     return () => void stateCbs.delete(cb);
   },
   publish: () => {},
+  setOutlines: async () => false,
 };
 
 // kind 'android': 오버레이가 안드로이드용 문구(끄기 = 버블 길게 누르기)를 고른다
@@ -68,6 +69,10 @@ mountTrainingOverlay(document.getElementById('overlay')!, platform, {
     send({ type: 'training-save-event' });
     send({ type: 'open-app' });
   },
+  // 라이브 일시 정지 중 [다시 시작](UI/UX #10): 앱이 training.setPaused({ paused: false })로 인식을 잇는다
+  onResume: () => send({ type: 'training-resume' }),
+  // 빈 상태의 [앱 열기]: 네이티브가 패널을 접고 앱 화면을 앞으로
+  onOpenApp: () => send({ type: 'open-app' }),
 });
 // 가져오기(실시간 인식) 중이면 위쪽에 상태 카드
 render(

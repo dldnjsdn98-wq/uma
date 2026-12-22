@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.activity.result.ActivityResult
+import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -81,43 +82,45 @@ class ScreenCapturePlugin : Plugin() {
         val waiter = CaptureSession.mailbox.await(afterSeq) { f ->
             if (f != null) CaptureSession.flow.onDelivered()
             val out = JSObject()
-            if (f != null) {
-                out.put(
-                    "frame",
-                    JSObject()
-                        .put("seq", f.seq)
-                        .put("at", f.at)
-                        .put("width", f.width)
-                        .put("height", f.height)
-                        .put("mime", f.mime)
-                        .put("data", f.data)
-                        .also { o ->
-                            f.areaNote?.let { o.put("areaNote", it) }
-                            if (f.held > 0) o.put("held", f.held)
-                            if (f.occlusions.isNotEmpty()) {
-                                val list = com.getcapacitor.JSArray()
-                                for (c in f.occlusions) {
-                                    list.put(JSObject().put("x", c.x).put("y", c.y).put("width", c.w).put("height", c.h))
-                                }
-                                o.put("occlusions", list)
-                            }
-                            if (f.candidates.isNotEmpty()) {
-                                val list = com.getcapacitor.JSArray()
-                                for (c in f.candidates) {
-                                    list.put(JSObject().put("x", c.x).put("y", c.y).put("width", c.w).put("height", c.h))
-                                }
-                                o.put("candidates", list)
-                            }
-                            f.area?.let { a ->
-                                o.put("area", JSObject().put("x", a.x).put("y", a.y).put("width", a.w).put("height", a.h))
-                                o.put("fullWidth", f.fullWidth).put("fullHeight", f.fullHeight)
-                            }
-                        },
-                )
-            }
+            if (f != null) out.put("frame", frameJson(f))
             call.resolve(out)
         }
         main.postDelayed({ CaptureSession.mailbox.timeout(waiter) }, timeoutMs)
+    }
+
+    private fun frameJson(f: FrameMailbox.Frame): JSObject {
+        val o = JSObject()
+            .put("seq", f.seq)
+            .put("at", f.at)
+            .put("width", f.width)
+            .put("height", f.height)
+            .put("mime", f.mime)
+            .put("data", f.data)
+        f.areaNote?.let { o.put("areaNote", it) }
+        if (f.held > 0) o.put("held", f.held)
+        if (f.occlusions.isNotEmpty()) o.put("occlusions", rectsJson(f.occlusions))
+        if (f.candidates.isNotEmpty()) o.put("candidates", rectsJson(f.candidates))
+        f.area?.let {
+            o.put("area", rectJson(it))
+            o.put("fullWidth", f.fullWidth).put("fullHeight", f.fullHeight)
+        }
+        return o
+    }
+
+    private fun rectJson(r: GameArea.Rect): JSObject =
+        JSObject().put("x", r.x).put("y", r.y).put("width", r.w).put("height", r.h)
+
+    private fun rectsJson(rects: List<GameArea.Rect>): JSArray {
+        val list = JSArray()
+        rects.forEach { list.put(rectJson(it)) }
+        return list
+    }
+
+    /** 비슷한 프레임 거르기를 ms 동안 멈춘다. 캡처 중이 아니면 아무 일도 하지 않는다 */
+    @PluginMethod
+    fun passSimilar(call: PluginCall) {
+        CaptureSession.passSimilar?.invoke((call.getInt("ms") ?: 0).toLong())
+        call.resolve()
     }
 
     @PluginMethod
@@ -132,9 +135,7 @@ class ScreenCapturePlugin : Plugin() {
         val out = JSObject().put("frames", s.frames).put("black", s.black).put("width", s.width).put("height", s.height).put("held", s.held)
         val fl = CaptureSession.flow.snapshot(SystemClock.elapsedRealtime())
         out.put("published", fl.published).put("requests", fl.requests).put("delivered", fl.delivered)
-        CaptureSession.area?.let { a ->
-            out.put("area", JSObject().put("x", a.x).put("y", a.y).put("width", a.w).put("height", a.h))
-        }
+        CaptureSession.area?.let { out.put("area", rectJson(it)) }
         call.resolve(out)
     }
 

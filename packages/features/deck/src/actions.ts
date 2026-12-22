@@ -9,19 +9,29 @@ import { EMPTY_SLOTS, deckStore, type DeckState } from './store.ts';
 
 export const deckState = persisted(deckStore);
 
-export function updateDeck(patch: Partial<DeckState> | ((s: DeckState) => Partial<DeckState>)) {
-  return deckState.update((cur) => ({
-    ...cur,
-    ...(typeof patch === 'function' ? patch(cur) : patch),
-  }));
+function updateDeck(patch: Partial<DeckState> | ((s: DeckState) => Partial<DeckState>)) {
+  return deckState.update((cur) => {
+    const next = { ...cur, ...(typeof patch === 'function' ? patch(cur) : patch) };
+    // 고정이 풀린 카드의 이벤트 선택지는 남기지 않는다(나중에 다시 고정해도 정하지 않은 상태로)
+    return {
+      ...next,
+      eventChoices: next.eventChoices.filter((c) => next.locked.includes(c.cardId)),
+    };
+  });
 }
 
-/** 화면에서 저장: 실패만 알린다 */
+/** 화면에서 저장: 실패만 알린다. 저장했으면 true */
 export const save = (patch: Parameters<typeof updateDeck>[0]) =>
-  updateDeck(patch).catch(() => void toast.error(m.saveFailed));
+  updateDeck(patch).then(
+    () => true,
+    () => {
+      toast.error(m.saveFailed);
+      return false;
+    },
+  );
 
 /** 가계도가 넘긴 계획 적용: 인자작 대상과 목표 스킬. 직접 고정한 카드는 비운다 */
-export function applyPlan(cardId: string, targetSkills: readonly string[] = []) {
+function applyPlan(cardId: string, targetSkills: readonly string[] = []) {
   return updateDeck({
     trainee: cardId,
     plan: { cardId, targetSkills: [...new Set(targetSkills)] },

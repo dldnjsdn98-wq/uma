@@ -1,8 +1,10 @@
-import type { Resources } from '@uma/schema/data';
+import type { Resources, ServerDates } from '@uma/schema/data';
 import type { IconName } from '@uma/schema';
 import { RESOURCE_KEYS, isZero } from '@uma/domain/income';
-import { Badge, Tooltip } from '@uma/ui';
+import { Badge } from '@uma/ui';
+import type { EventRow } from './event-rows.ts';
 import { m } from './messages.ts';
+import { estimatedTip } from './model.ts';
 
 const ICON: Record<(typeof RESOURCE_KEYS)[number], IconName> = {
   jewels: 'coins',
@@ -12,8 +14,8 @@ const ICON: Record<(typeof RESOURCE_KEYS)[number], IconName> = {
 };
 
 /**
- * 보상을 아이콘 + 숫자로(쥬얼·말 티켓·서포트 티켓·무지개 조각). 이름은 툴팁(title).
- * rankBased면 '랭크 기준' 툴팁, reward가 null이면 '보상 미확인'.
+ * 보상을 아이콘 + 숫자로(쥬얼, 육성마 티켓, 서포트 티켓, 무지개 조각). 이름은 툴팁(title).
+ * rankBased면 '랭크 기준' 배지, reward가 null이면 '보상 미확인'.
  */
 export function ResourceBadges({
   reward,
@@ -24,8 +26,8 @@ export function ResourceBadges({
 }) {
   if (reward === null) return <Badge tone="warn">{m.reward.unknown}</Badge>;
   if (isZero(reward)) return null;
-  const badges = (
-    <span class="future-rewards" tabIndex={rankBased ? 0 : undefined}>
+  return (
+    <span class="future-rewards">
       {RESOURCE_KEYS.filter((k) => reward[k] !== 0).map((k) => (
         <Badge key={k} icon={ICON[k]} title={m.res[k]}>
           {m.n(reward[k])}
@@ -34,5 +36,40 @@ export function ResourceBadges({
       {rankBased && <Badge tone="accent">{m.reward.rankBased}</Badge>}
     </span>
   );
-  return rankBased ? <Tooltip content={m.reward.rankBased}>{badges}</Tooltip> : badges;
+}
+
+/** 보상 칸: 픽업 행은 무료 연차, 일정은 재화 */
+export function RewardCell({ r }: { r: Pick<EventRow, 'freePulls' | 'reward' | 'rankBased'> }) {
+  if (r.freePulls === null) return <ResourceBadges reward={r.reward} rankBased={r.rankBased} />;
+  return r.freePulls > 0 ? <Badge tone="accent">{m.plan.free(r.freePulls)}</Badge> : null;
+}
+
+/**
+ * 폰 표의 이름 아래 줄(C6): 쥬얼을 뺀 재화를 0이 아닌 것만 한 줄로. 모두 0이면 '없음' 한 번.
+ * 넓은 화면에는 재화마다 열이 있어 숨긴다. 쓰는 표의 그 열은 `phone: 'hide'`로 둔다.
+ */
+export function PhoneResources({ value }: { value: Resources }) {
+  const rest = RESOURCE_KEYS.filter((k) => k !== 'jewels' && value[k] !== 0);
+  return (
+    <small class="future-phone-line">
+      {rest.length
+        ? rest.map((k) => `${m.resShort[k]} ${m.n(value[k])}`).join(', ')
+        : m.reward.noRest}
+    </small>
+  );
+}
+
+/** '예상' 배지. 툴팁은 예상일의 근거(기본 모델/사용자 보정) */
+export function EstimatedBadge({
+  dates,
+  icon,
+}: {
+  dates: ServerDates | undefined;
+  icon?: IconName;
+}) {
+  return (
+    <Badge tone="warn" icon={icon} title={estimatedTip(dates)}>
+      {m.badge.estimated}
+    </Badge>
+  );
 }

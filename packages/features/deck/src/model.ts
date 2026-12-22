@@ -1,7 +1,7 @@
 /**
  * 화면용 계산(순수 함수): 데이터 + 목표 프로필 + 저장 상태 + 보유 → 추천 덱·확보 리포트·인자 비교.
  */
-import { todayKst, type CardView, type SupportView } from '@uma/data';
+import { todayKst, type CardView } from '@uma/data';
 import { STATUS_DISCOUNTS } from '@uma/domain/budget';
 import { isListed } from '@uma/domain/kr-release';
 import { krDates } from '@uma/feature-shell/selectors';
@@ -25,10 +25,10 @@ import {
 } from '@uma/domain/deck';
 import type { GoalProfile, SkillGrade, SkillValuation } from '@uma/schema/goal';
 import type { DeckData } from './data.ts';
+import { RENTAL_SLOT, type DeckState } from './store.ts';
 
 /** 수완가 스킬 Pt 할인(%): domain/budget의 상태 할인 중 가장 큰 값 */
-export const SHREWD_DISCOUNT = Math.max(...STATUS_DISCOUNTS);
-import type { DeckState } from './store.ts';
+const SHREWD_DISCOUNT = Math.max(...STATUS_DISCOUNTS);
 
 export interface DesignContext {
   data: DeckData;
@@ -63,7 +63,7 @@ export function traineeId(state: DeckState): string | null {
 const union = (a: Iterable<string>, b: Iterable<string>) => new Set([...a, ...b]);
 
 /** 본육성(최종 주자 + 본육성 덱)에서 얻는 스킬 경로 */
-export function mainRoutes(ctx: Pick<DesignContext, 'data' | 'profile' | 'state'>) {
+function mainRoutes(ctx: Pick<DesignContext, 'data' | 'profile' | 'state'>) {
   const { catalog } = ctx.data;
   const supports = ctx.state.mainDeck.flatMap((id) =>
     id ? [catalog.support(id)!].filter(Boolean) : [],
@@ -120,7 +120,9 @@ export function computeDesign(ctx: DesignContext): Design {
       guidePriority: guide?.prioritizedSkillIds,
       search: {
         weights: state.weights,
-        fixed: state.locked.flatMap((cardId, i) => (cardId ? [{ cardId, rental: i === 5 }] : [])),
+        fixed: state.locked.flatMap((cardId, i) =>
+          cardId ? [i === RENTAL_SLOT ? { cardId, rental: true } : { cardId, slot: i }] : [],
+        ),
       },
     },
     profile,
@@ -137,6 +139,16 @@ export function computeDesign(ctx: DesignContext): Design {
     }),
   };
 }
+
+/** 보유했지만 돌파를 입력하지 않은 SSR(계산은 0돌로 한다) */
+export const isUnsetLimitBreak = ({ ownership }: Pick<DesignContext, 'ownership'>, id: string) =>
+  ownership.hasSupport(id) && ownership.supportLB(id) === null;
+
+/** 덱에서 미입력(0돌)으로 계산한 카드인지. 풀돌 기준이거나 대여 칸이면 입력과 상관없이 풀돌로 계산한다 */
+export const isUnsetInDeck = (
+  ctx: Pick<DesignContext, 'ownership' | 'state'>,
+  card: { cardId: string; rental: boolean },
+) => ctx.state.basis === 'mine' && !card.rental && isUnsetLimitBreak(ctx, card.cardId);
 
 /** 덱 카드 id(빈칸 제외) */
 export const deckCardIds = (d: Pick<Design, 'slots'>) =>
@@ -346,6 +358,3 @@ export function comparePresets(ctx: DesignContext): PresetComparison[] {
     };
   });
 }
-
-/** 서포트 선택기 옵션 이름 */
-export const supportLabel = (s: SupportView) => s.display.label;

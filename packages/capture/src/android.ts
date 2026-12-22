@@ -86,12 +86,32 @@ export function normalizeRect(
   return [c(r.x / frameW), c(r.y / frameH), c(r.width / frameW), c(r.height / frameH)];
 }
 
+/** 프레임이 알려 준 게임 영역 요약. received는 이 프레임까지 받은 수 */
+function gameAreaOf(f: AndroidEncodedFrame, received: number): AndroidGameArea {
+  const { x, y, width, height } = f.area ?? { x: 0, y: 0, width: f.width, height: f.height };
+  return {
+    x,
+    y,
+    width,
+    height,
+    fullWidth: f.fullWidth ?? f.width,
+    fullHeight: f.fullHeight ?? f.height,
+    ...(f.areaNote ? { note: f.areaNote } : {}),
+    ...(f.held ? { held: f.held } : {}),
+    seq: f.seq,
+    received,
+    ...(f.occlusions?.length ? { occluded: f.occlusions.length } : {}),
+  };
+}
+
 export type AndroidEndReason = 'stopped' | 'ended' | 'error';
 
 /** 네이티브 캡처 다리(최소 모양) */
 export interface AndroidFramePort {
   /** afterSeq보다 새 프레임을 timeoutMs까지 기다린다. 시간이 지나면 null, 세션이 끝났으면 null + onEnded */
   nextFrame(req: { afterSeq: number; timeoutMs: number }): Promise<AndroidEncodedFrame | null>;
+  /** 비슷한 프레임 거르기를 ms 동안 멈춘다. 지원하지 않으면 아무 일도 하지 않는다 */
+  passSimilar?(ms: number): Promise<void> | void;
   /** 캡처 세션을 끝낸다(포그라운드 서비스 종료) */
   stop(): Promise<void> | void;
   /** 네이티브가 스스로 끝냈을 때(사용자가 알림에서 중지·다른 앱이 캡처를 가져감·오류) */
@@ -144,21 +164,10 @@ export function androidFrameSource(
         if (done) break;
         if (!f || f.seq <= afterSeq) continue;
         afterSeq = f.seq;
-        lastArea = {
-          x: f.area?.x ?? 0,
-          y: f.area?.y ?? 0,
-          width: f.area?.width ?? f.width,
-          height: f.area?.height ?? f.height,
-          fullWidth: f.fullWidth ?? f.width,
-          fullHeight: f.fullHeight ?? f.height,
-          ...(f.areaNote ? { note: f.areaNote } : {}),
-          ...(f.held ? { held: f.held } : {}),
-          seq: f.seq,
-          received: index + 1,
-          ...(f.occlusions?.length ? { occluded: f.occlusions.length } : {}),
-        };
-        lastCandidates = (f.candidates ?? []).map((c) => normalizeRect(c, f.width, f.height));
-        lastOcclusions = (f.occlusions ?? []).map((c) => normalizeRect(c, f.width, f.height));
+        const { width, height } = f;
+        lastArea = gameAreaOf(f, index + 1);
+        lastCandidates = (f.candidates ?? []).map((c) => normalizeRect(c, width, height));
+        lastOcclusions = (f.occlusions ?? []).map((c) => normalizeRect(c, width, height));
         const bytes = typeof f.data === 'string' ? base64ToBytes(f.data) : f.data;
         let pixels: FrameBitmap | RgbaPixels;
         try {
@@ -185,6 +194,9 @@ export function androidFrameSource(
       finish('stopped');
       offNative?.();
       void Promise.resolve(port.stop()).catch(() => undefined);
+    },
+    passSimilar(ms) {
+      if (!done) void Promise.resolve(port.passSimilar?.(ms)).catch(() => undefined);
     },
     onEnded: ended.on,
     gameArea: () => lastArea,

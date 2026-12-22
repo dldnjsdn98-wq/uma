@@ -21,6 +21,17 @@ export const ICON_NAMES = [
   'cards',
   'image',
   'trophy',
+  // 기능 구분(같은 아이콘을 여러 뜻으로 쓰지 않게, UI/UX #19)
+  /** 비교 */
+  'compare',
+  /** 인자 평가 */
+  'factor',
+  /** 게임 화면(실시간 인식) */
+  'screen',
+  /** 기대값·측정 */
+  'gauge',
+  /** 재화(보유 쥬얼·티켓 입력) */
+  'wallet',
   // 동작·상태
   'settings',
   'help',

@@ -1,0 +1,340 @@
+// @vitest-environment jsdom
+/** 덱 화면 탭의 동작 고정: 무엇을 보여 주고, 누르면 무엇을 저장하는지 */
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/preact';
+import { initRuntime, startFeatures } from '@uma/runtime';
+import { createMemoryBackend, createStorage } from '@uma/storage';
+import { deckState } from './actions.ts';
+import { CompareTab } from './CompareTab.tsx';
+import { FactorTab } from './FactorTab.tsx';
+import { ctxOf } from './fixture.test-util.ts';
+import deck from './index.ts';
+import { MainTab } from './MainTab.tsx';
+import { computeDesign, type DesignContext } from './model.ts';
+import { PerfTab } from './PerfTab.tsx';
+import { SlotDrawer } from './SlotDrawer.tsx';
+import { DEFAULT_DECK_STATE, setSlot } from './store.ts';
+
+const platform = { kind: 'web', has: () => false } as unknown as Parameters<
+  typeof initRuntime
+>[0]['platform'];
+let stop = () => {};
+beforeAll(async () => {
+  initRuntime({ storage: createStorage(createMemoryBackend()), platform });
+  ({ stop } = await startFeatures([deck]));
+  await deckState.reload();
+});
+afterAll(() => stop());
+beforeEach(() => deckState.set(structuredClone(DEFAULT_DECK_STATE)));
+afterEach(cleanup);
+
+const saved = () => deckState.value.value;
+const click = (el: HTMLElement) =>
+  act(async () => {
+    fireEvent.click(el);
+    await new Promise((r) => setTimeout(r, 0));
+  });
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+
+/** 저장 상태가 바뀔 때마다 다시 계산해 그린다(실제 페이지와 같은 흐름) */
+function Page({
+  tab,
+  over,
+}: {
+  tab: 'factor' | 'main' | 'compare';
+  over?: Partial<DesignContext>;
+}) {
+  const ctx = { ...ctxOf(saved()), ...over };
+  if (tab === 'main') return <MainTab ctx={ctx} />;
+  const design = computeDesign(ctx);
+  return tab === 'factor' ? (
+    <FactorTab ctx={ctx} design={design} />
+  ) : (
+    <CompareTab ctx={ctx} design={design} />
+  );
+}
+
+describe('인자작 덱 탭', () => {
+  it('카드 6칸을 먼저 보이고, 카드별 스킬과 못 얻는 스킬은 펼쳐야 보인다(B3)', async () => {
+    render(<Page tab="factor" />);
+    const cards = screen.getByRole('group', { name: /^추천 덱/ });
+    expect(within(cards).getAllByRole('listitem')).toHaveLength(6);
+    expect(within(cards).getAllByText('목표 스킬 1').length).toBeGreaterThan(0);
+    expect(screen.queryByText('스킬4')).toBeNull();
+    await click(button('못 얻는 목표 스킬 1'));
+    expect(screen.getByText('스킬4')).toBeTruthy();
+    await click(button('카드별 목표 스킬'));
+    expect(screen.getByRole('group', { name: '카드별 목표 스킬' })).toBeTruthy();
+  });
+
+  it('대상이 없으면 [대상 고르기]가 대상 검색 칸으로 초점을 옮긴다', async () => {
+    render(<Page tab="factor" />);
+    await click(button('카드별 목표 스킬'));
+    await click(button('대상 고르기'));
+    expect(document.activeElement).toBe(
+      screen.getByLabelText('인자작 대상', { selector: 'input' }),
+    );
+  });
+
+  it('확보율 요약과 못 얻는 목표 스킬(필수는 따로)', async () => {
+    await deckState.set({ ...DEFAULT_DECK_STATE, required: ['4'] });
+    render(<Page tab="factor" />);
+    const required = screen.getByRole('region', { name: '필수 스킬' });
+    expect(within(required).getByText('스킬4')).toBeTruthy();
+    expect(within(required).getAllByText('경로 미확인').length).toBeGreaterThan(0);
+    expect(button('못 얻는 목표 스킬 0')).toBeTruthy();
+    expect(screen.getByText('0/1')).toBeTruthy();
+  });
+
+  it('필수 스킬이 많으면 접어 둔다', async () => {
+    const required = ['1', '2', '3', '4', '8', '9'];
+    await deckState.set({ ...DEFAULT_DECK_STATE, required });
+    render(<Page tab="factor" />);
+    expect(screen.queryByRole('region', { name: '필수 스킬' })).toBeNull();
+    expect(button('필수 스킬 6').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('덱 카드를 누르면 상세가 열리고, 고정하면 그 칸에 저장하고 표시한다', async () => {
+    render(<Page tab="factor" />);
+    await click(button(/서포트30001/));
+    const drawer = screen.getByRole('dialog', { name: /서포트30001/ });
+    await click(within(drawer).getByRole('button', { name: '이 칸에 고정' }));
+    expect(saved().locked.filter(Boolean)).toEqual(['30001']);
+    await click(within(drawer).getByRole('button', { name: '고정 해제' }));
+    expect(saved().locked.every((x) => x === null)).toBe(true);
+  });
+
+  it('성능 기준·수완가를 바꾸면 저장한다', async () => {
+    render(<Page tab="factor" />);
+    await click(button('고급'));
+    await click(screen.getByText('풀돌', { selector: 'button, button *, label, label *' }));
+    await click(screen.getByRole('switch', { name: '수완가' }));
+    expect(saved()).toMatchObject({ basis: 'max', shrewd: true });
+  });
+
+  it('가계도 계획은 해제할 수 있고 대상은 남는다', async () => {
+    const plan = { cardId: '100101', targetSkills: ['2'] };
+    await deckState.set({ ...DEFAULT_DECK_STATE, trainee: '100101', plan });
+    render(<Page tab="factor" />);
+    await click(button('계획 해제'));
+    expect(saved()).toMatchObject({ trainee: '100101', plan: null });
+  });
+
+  it('고급: 비중은 0~100으로 자르고, 고정·덮어쓰기를 한 번에 푼다', async () => {
+    await deckState.set({
+      ...DEFAULT_DECK_STATE,
+      locked: setSlot(DEFAULT_DECK_STATE.locked, 0, '30001'),
+      required: ['1'],
+      bookmarked: ['2'],
+      excluded: ['3'],
+    });
+    render(<Page tab="factor" />);
+    await click(button('고급'));
+    await act(async () => {
+      const input = screen.getByLabelText('Pt 보조', { selector: 'input' });
+      fireEvent.input(input, { target: { value: '250' } });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(saved().weights).toEqual({ skill: 40, hint: 20, pt: 100, training: 15 });
+    expect(screen.getByText('덮어쓰기 3개')).toBeTruthy();
+    await click(button('고정 해제'));
+    await click(button('덮어쓰기 해제'));
+    expect(saved()).toMatchObject({ required: [], bookmarked: [], excluded: [] });
+    expect(saved().locked.every((x) => x === null)).toBe(true);
+  });
+});
+
+describe('카드 상세의 고정 칸', () => {
+  const open = (cardId: string, locked = DEFAULT_DECK_STATE.locked) => {
+    const ctx = ctxOf({ ...saved(), locked });
+    // 덱에 든 카드가 아니어야 칸을 고르게 된다
+    const design = { ...computeDesign(ctx), slots: [null, null, null, null, null, null] };
+    return render(<SlotDrawer ctx={ctx} design={design} cardId={cardId} onClose={() => {}} />);
+  };
+  it('덱 밖 보유 카드는 고른 칸에, 처음 값은 6번(대여)', async () => {
+    open('30001');
+    const select = screen.getByLabelText('이 칸에 고정', { selector: 'select' });
+    expect((select as HTMLSelectElement).value).toBe('5');
+    await act(() => void fireEvent.change(select, { target: { value: '2' } }));
+    await click(button('이 칸에 고정'));
+    expect(saved().locked).toEqual([null, null, '30001', null, null, null]);
+  });
+  it('미보유 카드는 6번(대여)만 고를 수 있다', async () => {
+    open('30003');
+    const select = screen.getByLabelText('이 칸에 고정', { selector: 'select' });
+    expect([...(select as HTMLSelectElement).options].map((o) => o.value)).toEqual(['5']);
+    // 화면 글자와 같은 말을 툴팁으로 되풀이하지 않는다(D62)
+    expect(screen.getAllByText('미보유(풀돌로 계산)')).toHaveLength(1);
+    expect(screen.queryByRole('tooltip', { hidden: true })).toBeNull();
+    await click(button('이 칸에 고정'));
+    expect(saved().locked[5]).toBe('30003');
+  });
+});
+
+describe('추천 덱 그림의 돌파', () => {
+  it('입력하지 않은 카드는 0돌이 아니라 미입력으로 표시하고, 풀돌 기준이면 풀돌이다', async () => {
+    const draw = async (basis: 'mine' | 'max') => {
+      const base = ctxOf({ ...saved(), basis });
+      const ctx = { ...base, ownership: { hasSupport: () => true, supportLB: () => null } };
+      const design = computeDesign(ctx);
+      // 세 카드 모두 보유 칸으로 두고, 마지막은 대여로 본다
+      const rows = design.slots.filter((x) => x !== null);
+      const slots = rows.map((row, i) => {
+        const rental = i === rows.length - 1;
+        return { ...row, rental, step: rental || basis === 'max' ? 4 : 0 } as typeof row;
+      });
+      render(<FactorTab ctx={ctx} design={{ ...design, slots }} />);
+      await click(button('카드별 목표 스킬'));
+      return ['추천 덱', '카드별 목표 스킬'].map((name) =>
+        within(screen.getByRole('group', { name: new RegExp(`^${name}`) }))
+          .getAllByRole('img', { name: /^돌파 미입력$|^\d돌파$/ })
+          .map((x) => x.getAttribute('aria-label')),
+      );
+    };
+    const mine = ['돌파 미입력', '돌파 미입력', '4돌파'];
+    expect(await draw('mine')).toEqual([mine, mine]);
+    cleanup();
+    const max = ['4돌파', '4돌파', '4돌파'];
+    expect(await draw('max')).toEqual([max, max]);
+  });
+});
+
+describe('카드 상세의 돌파', () => {
+  const shown = (basis: 'mine' | 'max', over: { rental?: boolean; lb?: 1 | null } = {}) => {
+    const { rental = false, lb = null } = over;
+    const base = ctxOf({ ...saved(), basis });
+    const ctx = { ...base, ownership: { hasSupport: () => true, supportLB: () => lb } };
+    const design = computeDesign(ctx);
+    const slots = design.slots.map(
+      (s) => s && ({ ...s, rental, step: rental || basis === 'max' ? 4 : (lb ?? 0) } as typeof s),
+    );
+    render(
+      <SlotDrawer ctx={ctx} design={{ ...design, slots }} cardId="30001" onClose={() => {}} />,
+    );
+    const dd = screen.getByText('돌파', { selector: 'dt' }).nextElementSibling!;
+    const mark = screen
+      .getByRole('img', { name: /^돌파 미입력$|돌파$/ })
+      .getAttribute('aria-label');
+    return [dd.textContent, mark];
+  };
+  it('입력하지 않은 돌파는 미입력으로, 계산에 쓴 돌파를 함께 보여 준다(D50)', () => {
+    expect(shown('mine')).toEqual(['미입력, 0돌로 계산', '돌파 미입력']);
+  });
+  it('입력한 돌파, 풀돌 기준, 대여 칸은 그대로다', () => {
+    expect(shown('mine', { lb: 1 })).toEqual(['1돌', '1돌파']);
+    cleanup();
+    expect(shown('max')).toEqual(['풀돌', '4돌파']);
+    cleanup();
+    expect(shown('mine', { rental: true })).toEqual(['풀돌', '4돌파']);
+  });
+});
+
+describe('본육성 덱 탭', () => {
+  /** 칸 선택기에 나오는 카드 */
+  const optionsOf = async (label: string) => {
+    const input = screen.getByRole('combobox', { name: label });
+    await act(() => void fireEvent.keyDown(input, { key: 'ArrowDown' }));
+    const names = screen.queryAllByRole('option').map((o) => o.textContent);
+    await act(() => void fireEvent.keyDown(input, { key: 'Escape' }));
+    return names;
+  };
+  it('1~5번은 보유 카드만, 6번은 전체. [대여 칸도 보유만]이면 6번도 보유만', async () => {
+    render(<Page tab="main" />);
+    expect(await optionsOf('1번')).toHaveLength(2);
+    expect(await optionsOf('6번 대여')).toHaveLength(3);
+    await click(screen.getByRole('switch', { name: '대여 칸도 보유만' }));
+    expect(await optionsOf('6번 대여')).toHaveLength(2);
+  });
+  it('유형·등급 필터로 후보를 좁히고, 다시 누르면 푼다', async () => {
+    render(<Page tab="main" />);
+    await click(button('근성'));
+    expect(await optionsOf('6번 대여')).toHaveLength(0);
+    await click(button('근성'));
+    await click(button('SR'));
+    expect(await optionsOf('6번 대여')).toHaveLength(0);
+    await click(button('SSR'));
+    expect(await optionsOf('6번 대여')).toHaveLength(3);
+  });
+  it('비우기는 그 칸만 비우고, 규칙에 어긋난 칸은 경고한다', async () => {
+    const mainDeck = ['30001', '30003', null, null, null, null];
+    await deckState.set({ ...DEFAULT_DECK_STATE, mainDeck });
+    render(<Page tab="main" />);
+    expect(screen.getByText(/^2번은 보유 카드만/)).toBeTruthy();
+    await click(screen.getAllByRole('button', { name: '비우기' })[1]!);
+    expect(saved().mainDeck).toEqual(['30001', null, null, null, null, null]);
+  });
+});
+
+describe('인자 비교 탭', () => {
+  it('경로를 카드 이름과 함께 보여 주고, 필수·북마크를 저장한다', async () => {
+    await deckState.set({
+      ...DEFAULT_DECK_STATE,
+      mainDeck: ['30002', null, null, null, null, null],
+    });
+    render(<Page tab="compare" />);
+    expect(screen.getAllByText('서포트30001 힌트').length).toBeGreaterThan(0);
+    expect(screen.getByText('본육성 중복')).toBeTruthy();
+    await click(screen.getByLabelText('스킬1 필수'));
+    await click(screen.getByLabelText('스킬2 북마크'));
+    expect(saved()).toMatchObject({ required: ['1'], bookmarked: ['2'] });
+  });
+  it('스킬 도감에서 정한 필수·북마크는 여기서 못 바꾼다', () => {
+    const over = { skillRequired: new Set(['1']), skillBookmarks: new Set(['2']) };
+    render(<Page tab="compare" over={over} />);
+    expect((screen.getByLabelText('스킬1 필수') as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText('스킬2 북마크') as HTMLInputElement).disabled).toBe(true);
+  });
+  it('이름으로 찾는다', async () => {
+    render(<Page tab="compare" />);
+    await act(() => {
+      fireEvent.input(screen.getByRole('searchbox'), { target: { value: '스킬2' } });
+    });
+    expect(screen.queryByLabelText('스킬1 필수')).toBeNull();
+    expect(screen.getByLabelText('스킬2 필수')).toBeTruthy();
+  });
+});
+
+describe('성능 비교 탭', () => {
+  const lb = (value: 1 | null) => ({
+    ownership: { hasSupport: () => true, supportLB: () => value },
+  });
+  const show = (value: 1 | null) => {
+    const ctx = { ...ctxOf(saved()), ...lb(value) };
+    render(<PerfTab ctx={ctx} initial={['30001', '30002']} />);
+  };
+  it('돌파를 입력하지 않은 카드는 미입력으로 표시하고, 비교에 쓴 돌파를 알린다(A3)', () => {
+    show(null);
+    expect(screen.getAllByText('미입력')).toHaveLength(2);
+    expect(screen.getAllByText('0돌로 비교')).toHaveLength(2);
+    expect(screen.getByRole('columnheader', { name: /서포트30001.*\(미입력\)/ })).toBeTruthy();
+  });
+  it('고른 두 카드의 이름을 선택 칸 위에 보여 주고, 바꾸면 따라 바뀐다(D50)', async () => {
+    show(1);
+    const picked = (label: string) =>
+      screen.getByRole('group', { name: label }).querySelector('.uma-strong')?.textContent;
+    expect(picked('카드 1')).toBe('서포트30001 [테스트]');
+    expect(picked('카드 2')).toBe('서포트30002 [테스트]');
+    await act(
+      () =>
+        void fireEvent.keyDown(screen.getByLabelText('카드 1', { selector: 'input' }), {
+          key: 'ArrowDown',
+        }),
+    );
+    await click(screen.getByRole('option', { name: /서포트30003/ }));
+    expect(picked('카드 1')).toBe('서포트30003 [테스트]');
+  });
+  it('입력한 돌파와 직접 고른 돌파는 그대로 표시한다', async () => {
+    show(1);
+    expect(screen.queryByText('미입력')).toBeNull();
+    expect(screen.getByRole('columnheader', { name: /서포트30001.*\(1돌\)/ })).toBeTruthy();
+    cleanup();
+    show(null);
+    await act(() => {
+      fireEvent.change(screen.getByLabelText('돌파', { selector: 'select' }), {
+        target: { value: '3' },
+      });
+    });
+    expect(screen.queryByText('미입력')).toBeNull();
+    expect(screen.getByRole('columnheader', { name: /서포트30001.*\(3돌\)/ })).toBeTruthy();
+  });
+});

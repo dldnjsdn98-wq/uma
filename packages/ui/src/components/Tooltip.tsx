@@ -1,7 +1,8 @@
 import type { ComponentChildren, VNode } from 'preact';
 import { cloneElement } from 'preact';
-import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from './Icon.tsx';
+import { useUniqueId } from './uid.ts';
 
 export interface TooltipProps {
   /** 툴팁 내용(짧게) */
@@ -11,9 +12,13 @@ export interface TooltipProps {
   placement?: 'top' | 'bottom';
 }
 
-/** 마우스를 올리거나 포커스하면 보이는 짧은 설명. 대상에 aria-describedby를 붙인다. */
+/**
+ * 마우스를 올리거나 포커스하면 보이는 짧은 설명. 대상에 aria-describedby를 붙인다.
+ * 폰에서는 터치로 읽을 수 없다. 버튼에 덧붙이는 말이나 다른 곳에도 있는 내용에만 쓰고,
+ * 여기에만 있는 설명은 `HelpIcon`으로 둔다.
+ */
 export function Tooltip({ content, children, placement = 'top' }: TooltipProps) {
-  const id = useId();
+  const id = useUniqueId();
   const [open, setOpen] = useState(false);
   const show = () => setOpen(true);
   const hide = () => setOpen(false);
@@ -57,7 +62,7 @@ export interface HelpIconProps {
  * (?) 도움말 아이콘. 데스크톱은 마우스를 올리면, 터치 기기는 누르면 열린다. 바깥을 누르거나 ESC로 닫힌다.
  */
 export function HelpIcon({ children, label = '도움말', placement = 'top' }: HelpIconProps) {
-  const id = useId();
+  const id = useUniqueId();
   const [hover, setHover] = useState(false);
   const [pinned, setPinned] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
@@ -65,8 +70,9 @@ export function HelpIcon({ children, label = '도움말', placement = 'top' }: H
 
   useEffect(() => {
     if (!pinned) return;
+    // target이 아니라 경로로 본다: Shadow DOM 안(확장 패널)이면 target이 바깥 요소로 바뀌어 온다
     const onDown = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setPinned(false);
+      if (ref.current && !e.composedPath().includes(ref.current)) setPinned(false);
     };
     document.addEventListener('pointerdown', onDown);
     return () => document.removeEventListener('pointerdown', onDown);
@@ -76,8 +82,10 @@ export function HelpIcon({ children, label = '도움말', placement = 'top' }: H
     <span
       ref={ref}
       class="uma-tooltip-anchor"
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
+      // 터치는 누르기로만 여닫는다. 브라우저가 터치 뒤에 보내는 가짜 mouseenter와 초점까지 "올려 둠"으로 보면
+      // 다시 눌러도 닫히지 않는다. 그래서 마우스는 pointerType으로, 키보드 초점은 :focus-visible로 가린다
+      onPointerEnter={(e) => e.pointerType !== 'touch' && setHover(true)}
+      onPointerLeave={(e) => e.pointerType !== 'touch' && setHover(false)}
     >
       <button
         type="button"
@@ -86,7 +94,7 @@ export function HelpIcon({ children, label = '도움말', placement = 'top' }: H
         aria-expanded={open}
         aria-describedby={id}
         onClick={() => setPinned((p) => !p)}
-        onFocus={() => setHover(true)}
+        onFocus={(e) => e.currentTarget.matches(':focus-visible') && setHover(true)}
         onBlur={() => setHover(false)}
         onKeyDown={(e) => {
           if (e.key === 'Escape' && open) {

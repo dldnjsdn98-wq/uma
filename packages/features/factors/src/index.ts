@@ -3,6 +3,9 @@ import { defineFeature } from '@uma/schema';
 import { lazyPage, navigate } from '@uma/runtime';
 import { addIndividualFromIntent, factorsBackupSlice, reconcileFactors } from './actions.ts';
 import { m } from './messages.ts';
+import { addRerollRound } from './reroll/actions.ts';
+import { REROLL_PATH } from './reroll/paths.ts';
+import { rerollsStore } from './reroll/store.ts';
 import { deps, ensureCatalog } from './state.ts';
 import { draftStore, individualsStore, prefsStore } from './store.ts';
 
@@ -10,7 +13,7 @@ const log = createLogger('factors');
 
 /**
  * 인자 평가(FAC, T12): 육성을 마친 개체의 인자를 사진·텍스트로 등록하고, 목표 기준으로 판정·점수를 낸다.
- * 다른 기능은 `factors.addIndividual`로 개체를 넘기고, `@uma/feature-factors/selectors`로 읽는다.
+ * 다른 기능은 `factors.addIndividual`로 개체를, `factors.addRerollRound`로 재획득 회차를 넘기고, `@uma/feature-factors/selectors`로 읽는다.
  */
 export default defineFeature({
   id: 'factors',
@@ -20,11 +23,13 @@ export default defineFeature({
   route: '/factors',
   nav: { group: 'train' },
   Page: lazyPage(() => import('./FactorsPage.tsx')),
-  storage: [individualsStore, prefsStore, draftStore],
+  storage: [individualsStore, prefsStore, draftStore, rerollsStore],
   backup: factorsBackupSlice(deps),
   intents: {
     'factors.addIndividual': async (payload) =>
       addIndividualFromIntent(deps(), payload, await ensureCatalog()),
+    'factors.addRerollRound': async (payload) =>
+      addRerollRound(deps(), payload, await ensureCatalog()),
   },
   commands: () => [
     {
@@ -42,6 +47,14 @@ export default defineFeature({
       group: '이동',
       keywords: ['인자', '개체', '등록'],
       run: () => navigate('/factors/new'),
+    },
+    {
+      id: 'factors.reroll',
+      title: m.command.reroll,
+      icon: 'compare',
+      group: '이동',
+      keywords: ['인자', '재획득', '비교'],
+      run: () => navigate(REROLL_PATH),
     },
   ],
   setup() {

@@ -158,6 +158,19 @@ describe('CommandPalette', () => {
 });
 
 describe('작은 컴포넌트', () => {
+  it('Chip: aria-label은 누르는 칩의 이름이 되고 표시용에는 붙지 않는다', () => {
+    render(
+      <>
+        <Chip icon="close" aria-label="단거리 빼기" onClick={() => {}}>
+          단거리
+        </Chip>
+        <Chip aria-label="마일 빼기">마일</Chip>
+      </>,
+    );
+    expect(screen.getByRole('button', { name: '단거리 빼기' }).textContent).toBe('단거리');
+    expect(screen.queryByLabelText('마일 빼기')).toBeNull();
+  });
+
   it('Chip: 누르면 aria-pressed, 표시용은 버튼이 아님', () => {
     const onClick = vi.fn();
     render(
@@ -287,6 +300,14 @@ describe('ImageCard 이미지 실패', () => {
     expect(ph.textContent).toBe('애');
     expect(ph.getAttribute('aria-label')).toBe('애스턴 마짱');
   });
+
+  it('불러오는 동안은 밑에 첫 글자를 깔고, 다 불러오면 지운다', () => {
+    const { container } = render(<ImageCard src="assets/a.webp" alt="크로노 제네시스" />);
+    const under = () => container.querySelector('.uma-image-card__placeholder--under');
+    expect(under()?.textContent).toBe('크');
+    fireEvent.load(container.querySelector('img')!);
+    expect(under()).toBeNull();
+  });
 });
 
 describe('CourseRail 깃발 글자 겹침', () => {
@@ -314,5 +335,28 @@ describe('CourseRail 깃발 글자 겹침', () => {
         { x: 300, label: '픽업 B', accent: false },
       ]),
     ]).toEqual([0]);
+  });
+});
+
+describe('CourseRail 구간 글자', () => {
+  it('칸이 좁으면 짧은 글자, 더 좁으면 글자 없이 이름만 남긴다', () => {
+    const { container } = render(
+      <CourseRail
+        label="코스"
+        length={1000}
+        segments={[
+          { from: 0, to: 500, label: '3~4코너' },
+          { from: 500, to: 530, label: '3~4코너' },
+          { from: 530, to: 560, label: '직선', short: '직' },
+          { from: 560, to: 590, label: '직선' },
+          { from: 590, to: 600, label: '1코너' },
+        ]}
+      />,
+    );
+    const texts = [...container.querySelectorAll('g')]
+      .filter((g) => g.querySelector('.uma-rail__seg'))
+      .map((g) => g.querySelector('.uma-rail__seg-label')?.textContent ?? null);
+    expect(texts).toEqual(['3~4코너', '3~4', '직', null, null]);
+    expect(container.querySelectorAll('title')).toHaveLength(5);
   });
 });

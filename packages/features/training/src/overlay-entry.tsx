@@ -8,7 +8,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { subscribeOverlay, type OverlayPage, type Platform } from '@uma/platform';
 import { DEFAULT_THEME_ID, getTheme, installFonts, installTheme, ThemeProvider } from '@uma/ui';
 import '@uma/ui/styles.css';
-import { isOverlaySnapshot, type OverlaySnapshot } from './model.ts';
+import { isOverlaySnapshot, type OverlaySnapshot } from './overlay-model.ts';
 import { OverlayView } from './Overlay.tsx';
 import { postOverlayAction } from './overlay-actions.ts';
 import { m } from './messages.ts';

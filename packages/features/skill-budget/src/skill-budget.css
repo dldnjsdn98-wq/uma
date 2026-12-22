@@ -59,11 +59,3 @@
 .spb-stack--tight {
   gap: var(--uma-space-2);
 }
-/* 문장형 경고: 배지 대신 줄바꿈되는 알림 줄 */
-.spb-alert {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--uma-space-2);
-  margin: 0;
-  overflow-wrap: anywhere;
-}

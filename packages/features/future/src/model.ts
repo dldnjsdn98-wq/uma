@@ -189,7 +189,11 @@ export function planBanners(
  * 일정 탭의 '픽업' 행(FUT-03b): 계획 픽업(시트·한국 공지·사용자 추가)을 일정 항목 모양으로 바꾼다.
  * 일본 픽업 공지로 만든 픽업은 같은 공지가 일정에 이미 있어 뺀다.
  */
-export function bannerEvents(data: FutureData, banners: readonly PlanBanner[]): FutureEvent[] {
+export function bannerEvents(
+  data: FutureData,
+  banners: readonly PlanBanner[],
+  names: NameLookup | null = null,
+): FutureEvent[] {
   const fromJp = new Set(
     data.banners.items
       .filter((b) => b.sources.some((s) => s.url?.includes('umamusume.jp')))
@@ -200,7 +204,7 @@ export function bannerEvents(data: FutureData, banners: readonly PlanBanner[]): 
     .map((b) => ({
       id: `${PICKUP_EVENT_PREFIX}${b.id}`,
       kind: 'gacha' as const,
-      name: b.name,
+      name: pickupTitle(b, names),
       nameJa: null,
       dates: b.estimated
         ? { krDate: null, krEstimated: b.start, jpDate: null }
@@ -255,6 +259,87 @@ export function originalIncome(
     resolve,
   ).find((e) => e.sourceId === id);
   return hit ? { date, reward: hit.reward } : null;
+}
+
+/** 잔액 추이에서 값이 0보다 작은 날이 이어지는 구간들(레일의 '잔액 부족' 막대) */
+export function negativeRuns(
+  series: readonly { date: string; value: number }[],
+): { from: string; to: string }[] {
+  const out: { from: string; to: string }[] = [];
+  series.forEach((p, i) => {
+    if (p.value >= 0) return;
+    const last = out.at(-1);
+    if (last && i > 0 && series[i - 1]!.value < 0) last.to = p.date;
+    else out.push({ from: p.date, to: p.date });
+  });
+  return out;
+}
+
+/** 도감 표시명 조회(`data.ts`의 pickupNames와 같은 모양) */
+export interface NameLookup {
+  card(id: string): string | undefined;
+  support(id: string): string | undefined;
+}
+
+/**
+ * 픽업 표시 이름(UI 점검 #23): 대상 카드의 도감 이름(정식 표기)을 쉼표로 잇는다.
+ * 매핑이 없거나 도감을 못 읽었으면 시트 이름 그대로.
+ */
+export function pickupTitle(b: PlanBanner, names: NameLookup | null): string {
+  if (!names || !b.targets) return b.name;
+  const list = [
+    ...b.targets.cards.map((id) => names.card(id)),
+    ...b.targets.supports.map((id) => names.support(id)),
+  ].filter((x): x is string => Boolean(x));
+  return list.length ? [...new Set(list)].join(', ') : b.name;
+}
+
+export interface PickupRailMarker {
+  bannerId: string;
+  at: number;
+  label: string;
+  tone: 'ink' | 'accent';
+}
+
+/**
+ * 코스 레일 표지(UI 점검 #06): 켠 픽업·다음 픽업·잔액이 모자라는 픽업 가운데, 우선순위(부족 → 다음 →
+ * 켠 픽업 날짜순)로 이미 고른 표지와 레일 길이의 1/maxLabels 넘게 떨어진 것만 이름과 함께 표지로 둔다.
+ * 깃발만 있는 표지도 글자와 겹치므로 두지 않는다(나머지는 아래 표에 있다).
+ */
+export function railMarkers(
+  view: Pick<PlanView, 'base' | 'horizon' | 'upcoming' | 'projections' | 'plans'>,
+  names: NameLookup | null,
+  maxLabels = 5,
+): PickupRailMarker[] {
+  const day = (a: string) => Math.max(0, diffDays(a, view.base));
+  const length = Math.max(1, day(view.horizon));
+  const short = new Set(view.projections.filter((p) => p.after.jewels < 0).map((p) => p.bannerId));
+  const next = view.upcoming.find((b) => b.start >= view.base) ?? view.upcoming[0];
+  const shown = view.upcoming.filter(
+    (b) => view.plans[b.id]?.pull || short.has(b.id) || b.id === next?.id,
+  );
+  const rank = (id: string) => (short.has(id) ? 0 : id === next?.id ? 1 : 2);
+  const order = [...shown].sort(
+    (a, b) => rank(a.id) - rank(b.id) || a.start.localeCompare(b.start),
+  );
+  const gap = length / maxLabels;
+  const labeled: number[] = [];
+  const labels = new Map<string, string>();
+  for (const b of order) {
+    const at = day(b.start);
+    if (labeled.length >= maxLabels || labeled.some((x) => Math.abs(x - at) < gap)) continue;
+    labeled.push(at);
+    const t = pickupTitle(b, names);
+    labels.set(b.id, t.length > 10 ? `${t.slice(0, 9)}…` : t);
+  }
+  return shown
+    .filter((b) => labels.has(b.id))
+    .map((b) => ({
+      bannerId: b.id,
+      at: day(b.start),
+      label: labels.get(b.id)!,
+      tone: view.plans[b.id]?.pull ? 'accent' : 'ink',
+    }));
 }
 
 /** 계산 기대값 모드: 말 1장, 서포트 풀돌(5장) 기대 횟수 × 1회 비용 */
@@ -458,7 +543,7 @@ export interface Scenario {
  * 시나리오 '뽑지 않기'·'건너뛰기'의 픽업 계획: 뽑지 않을 뿐 아니라 그 픽업에 쓰기로 한 것(티켓·돌파석·
  * 직접 지정·추가 쥬얼)을 모두 비운다. 직접 지정 쥬얼은 뽑기 여부와 상관없이 지출로 잡히기 때문이다(시트와 같음).
  */
-export const withoutSpend = (v: BannerPlan): BannerPlan => ({
+const withoutSpend = (v: BannerPlan): BannerPlan => ({
   ...v,
   pull: false,
   useCharTickets: 0,
@@ -540,14 +625,6 @@ export function buildScenarios(
   });
 }
 
-/** 이벤트 미래시 항목의 한국 날짜 */
-export function eventDate(
-  e: FutureEvent,
-  resolve: DateResolver,
-): { date: string | null; estimated: boolean } {
-  return resolve(e.dates);
-}
-
 /**
  * 이벤트 미래시 항목의 보상(FUT-03b): 연결된 수입원 항목을 지금 랭크·구매 일정으로 계산해 더한다.
  * 연결된 항목이 없으면 reward = null(보상 미확인). 랭크표 보상이 섞였으면 rankBased.
@@ -576,7 +653,7 @@ export function eventReward(
   return { reward, rankBased: items.some((i) => rewardDependsOnRank(i.reward)) };
 }
 
-/** 한국 종료일 예상: 일본 기간(일) 그대로 */
+/** 한국 종료일(그날까지 진행): 시작일 + 기간. 기간은 두 날짜의 차이라 1을 빼지 않는다(11-13 + 6 = 11-19) */
 export const eventEnd = (start: string | null, e: FutureEvent): string | null =>
   start && e.durationDays !== null ? addDays(start, e.durationDays) : null;
 

@@ -82,14 +82,19 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - 버그 수정(T07 발견): `ownership.ready`는 hasSupport·supportLB·level을 한 번 불러야 카탈로그 불러오기를 시작해서, 덱 화면으로 바로 들어가면 로딩이 끝나지 않았다. ready가 처음 계산될 때 불러오기를 시작하고, collection `setup`이 앱 시작 때 미리 불러오게 했다. 단위 `ready.test.ts`, e2e "#/deck로 바로 들어가도 로딩이 끝난다".
 - 사용자 제보 "라인크래프트" 검색 실패: 원인은 표기 차이(데이터는 인벤 표기 "라인 크라프트")뿐이었다. 가져오기의 직접 추가 목록은 출시·가챠 필터 없이 전체 카드를 보여 준다. 110901·110902에 별칭 "라인 크래프트"를 넣고, 가져오기(T03) 직접 추가 Picker keywords에도 `cardAliases`를 넣었다. 모음 한 글자 차이(래/라 등)를 일반 규칙으로 넓게 잡는 방식은 매/마, 개/가 같은 오탐이 늘어 쓰지 않았다. 새 표기 차이는 별칭으로 더한다.
 
+- 보유 격자를 공용 `uma-image-grid`(T00 #181: 폰에서도 격자가 왼쪽 시작선에 맞음)로 바꿨다. 드로어 안 의상 격자만 `--uma-grid-col: 5rem`으로 칸을 좁힌다.
+- D14: 조금씩 그리는 격자가 캐릭터별 48명, 큰 화면 96장에서 멈추던 것을 고쳤다. 끝 표시 요소가 붙을 때와 묶음을 더 그릴 때마다 새로 관찰한다.
+- 리팩토링(2026-12-22, 동작 그대로): 보유 화면은 `CardsTab`·`SupportsTab`·`card-list`(거르기)·`progressive`(조금씩 그리기)로, 저장소는 `store-handle`(읽고 쓰는 손잡이)·`restore`(복원 검사)·`image-codec`(썸네일)으로 나눴다.
 - (총괄 확정) `collection.applyOwnership`: 합집합, 돌파는 큰 값, `null`은 "모름"(보유 중이면 기존 값 유지, 새 카드는 미입력). 계산용 `ownership.level()`은 미입력을 **0돌**로 본다(02 문서 4.1.1의 "풀돌 취급"을 대체). 화면에는 미입력 배지(점선 마름모)와 ⓘ "돌파를 모르면 0돌로 계산해요".
 - (총괄 조정) 자동 백업은 `Platform.backupFolder`(capability `backupFolder`)로 한다. 폴더 고르기·허용 저장은 T17 `Platform.folders` 몫이고, T02는 폴더 바로 아래 `.zip` 이름만 쓰기·목록·지우기. 폴더 미설정이면 `BACKUP_FOLDER_UNSET` 오류 → 화면에 "폴더를 정하지 않았어요" 배지, `platform.folders`가 있으면 [폴더 선택].
 - (총괄 결정) 상세 드로어가 격자를 가리는 문제: `@uma/ui` Drawer에 opt-in `docked`를 더했다. 넓은 화면(1024px 이상, `breakpoint.wide`)에서는 본문(`.uma-shell-main`) 오른쪽 여백을 드로어 폭만큼 늘려 옆에 붙는 패널이 되고, 좁은 화면에서는 기존처럼 겹쳐 뜬다. 보유 화면의 두 드로어가 쓴다. ui 갤러리에 "옆 패널 드로어(docked)" 예시.
 - T17 병합 후 연결: main은 `registerBackupFolderIpc(handle, () => getFolder('backup'))`로 T17의 보낸 쪽 검사 래퍼를 거쳐 등록한다. [폴더 선택]은 `platform.folders.choose('backup')`.
 - 레벨표는 T01 `limit-break.json`(SSR 30/35/40/45/50, SR 25~45, R 20~40)을 그대로 쓴다. R·SR은 계속 "모두 보유, 풀돌 가정"이라 돌파 입력이 없다(selector `supportLB`는 4).
+- D40: 겹친 `SingleStore.update`가 앞의 변경을 덮던 것을 고쳤다. single의 쓰기와 백업 복원은 store 이름마다 부른 순서대로 하나씩 돈다(줄은 `createStorage`가 가진다). 앞의 것이 실패해도 다음 것은 돌고, 다른 store는 기다리지 않는다. 읽기와 keyed 접근은 줄에 서지 않고 먼저 줄 선 작업만 기다린다: single의 쓰기만 줄 세우면 기다리던 쓰기가 복원한 값을 덮거나 화면이 이전 값으로 돌아간다. keyed에는 `update`가 없어 읽고 고쳐 쓰는 순서는 쓰는 쪽이 맡는다. 다른 탭과의 동시 수정은 다루지 않는다.
 - store `collection` v1에는 SSR만 저장한다. 모르는 id·SSR이 아닌 서포트는 intent에서 건너뛴다.
 - 백업 화면은 설정 화면의 "백업" 섹션(`features/shell/src/BackupSection.tsx`). 가져오기는 풀기 → 영역별 확인 대화상자(이 앱에 없는 영역은 "이 앱에 없음") → 교체. 부분 내보내기는 "영역 고르기"에서 끈다.
 - 자동 백업 설정은 새 store `shell.backup`(자동 여부·주기 매일/매주·보관 개수·마지막 시각). 기기마다 달라 백업에 넣지 않는다. 파일 이름 `인자공방-자동백업-YYYY-MM-DD.zip`(KST), 같은 날은 덮어쓰고, 보관 개수를 넘는 자동 백업만 지운다(직접 만든 ZIP은 그대로).
 - ZIP: `fflate`. 내보내기는 스트리밍(`Zip` + `ZipPassThrough`로 사진은 압축 없이), 가져오기는 `unzipSync`(선언 크기로 한도 검사).
 - 별칭은 현행의 세 개(수스즈·터보·크로노)만 카드 id 기준으로 옮겼다. 후속(COL-05, T18 재점검): `cardAliases(id)`·`CARD_ALIASES`를 selectors로 공개하고 목표 RunnerPicker, 가계도 NodeDrawer·RentalDialog·고급 주자, 육성 DeckDialog의 keywords에 넣었다(training에 collection 의존 추가).
 - 보유 화면이 첫 메뉴(order 20)가 되어 앱 첫 화면이 `#/collection`이 됐다. E2E 셸 테스트의 첫 화면 기대값을 고쳤다.
+- D8: `ownership.retry()`와 보유 화면의 [다시 시도]가 진행 중인 요청에 합쳐져, 그 요청이 실패하면 누른 것이 사라지던 것을 고쳤다. 누르면 오류를 비우고(로딩 표시) 새로 불러온다. 이전 요청의 늦은 실패는 무시한다(`useLoad`의 retry와 같은 방식).

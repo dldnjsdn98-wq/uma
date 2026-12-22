@@ -1,33 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import type { Goal, GoalPace, GoalTarget } from '@uma/schema/goal';
 import { GoalTarget as GoalTargetSchema } from '@uma/schema/goal';
-import { coursesByTrack } from '@uma/data';
-import {
-  Button,
-  Collapsible,
-  Dialog,
-  Field,
-  Input,
-  Picker,
-  Segmented,
-  Select,
-  toast,
-  type PickerOption,
-} from '@uma/ui';
+import { Button, Collapsible, Dialog, Field, Input, Segmented, Select, toast } from '@uma/ui';
 import { editGoal, saveNewGoal, targetName } from './actions.ts';
 import { RunnerPicker } from './RunnerPicker.tsx';
+import { CompetitionFields, CustomFields, RaceFields } from './TargetFields.tsx';
 import type { RunnerFitTarget } from '@uma/domain/goal';
 import { guideRunnerIds } from './data.ts';
 import type { BaseData } from './data.ts';
 import { m } from './messages.ts';
-import {
-  competitionStart,
-  defaultCompetition,
-  raceSeason,
-  sortedCompetitions,
-  sortedRaces,
-  targetRace,
-} from './model.ts';
+import { defaultCompetition, targetRace } from './model.ts';
 
 type Kind = GoalTarget['kind'];
 const PACES = ['escape', '1', '2', '3', '4'] as const;
@@ -40,13 +22,6 @@ export interface GoalEditorProps {
   today: string;
   onClose: () => void;
 }
-
-const selectOpts = (labels: Record<number, string>, max: number, unknown = true) => [
-  ...(unknown ? [{ value: '0', label: m.editor.unknown }] : []),
-  ...Object.entries(labels)
-    .filter(([k]) => Number(k) <= max)
-    .map(([k, v]) => ({ value: k, label: v })),
-];
 
 function initialTarget(kind: Kind, base: BaseData, today: string): GoalTarget {
   if (kind === 'competition')
@@ -71,6 +46,31 @@ function initialTarget(kind: Kind, base: BaseData, today: string): GoalTarget {
   };
 }
 
+/** 보유 주자 추천에 쓰는 목표 적성 칸(마장·거리·각질)과 공략 주자 */
+function useRunnerFit(target: GoalTarget, pace: GoalPace, base: BaseData): RunnerFitTarget | null {
+  const [guideRunners, setGuideRunners] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    void guideRunnerIds({ target, pace }).then((ids) => alive && setGuideRunners(ids));
+    return () => {
+      alive = false;
+    };
+  }, [target, pace]);
+  return useMemo<RunnerFitTarget | null>(() => {
+    const race = targetRace(target, base);
+    return race ? { ...race, pace, guideRunnerIds: guideRunners } : null;
+  }, [target, pace, base, guideRunners]);
+}
+
+/** 금지 스킬 입력칸 ↔ 목표 값(줄마다 이름 하나) */
+const bannedTextOf = (goal: Goal | null) =>
+  goal?.target.kind === 'custom' ? goal.target.banned.join('\n') : '';
+const parseBanned = (text: string) =>
+  text
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
 /** 목표 만들기·고치기(선택기 대화상자) */
 export function GoalEditor({ open, goal, base, today, onClose }: GoalEditorProps) {
   const [target, setTarget] = useState<GoalTarget>(
@@ -80,9 +80,7 @@ export function GoalEditor({ open, goal, base, today, onClose }: GoalEditorProps
   const [name, setName] = useState(goal?.name ?? '');
   const [valuator, setValuator] = useState<Goal['valuator']>(goal?.valuator ?? 'auto');
   const [runner, setRunner] = useState<string | null>(goal?.runnerCardId ?? null);
-  const [bannedText, setBannedText] = useState(
-    goal?.target.kind === 'custom' ? goal.target.banned.join('\n') : '',
-  );
+  const [bannedText, setBannedText] = useState(() => bannedTextOf(goal));
   const [autoName, setAutoName] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -96,7 +94,7 @@ export function GoalEditor({ open, goal, base, today, onClose }: GoalEditorProps
     setName(goal?.name ?? '');
     setValuator(goal?.valuator ?? 'auto');
     setRunner(goal?.runnerCardId ?? null);
-    setBannedText(goal?.target.kind === 'custom' ? goal.target.banned.join('\n') : '');
+    setBannedText(bannedTextOf(goal));
   }, [openKey]);
 
   useEffect(() => {
@@ -109,52 +107,12 @@ export function GoalEditor({ open, goal, base, today, onClose }: GoalEditorProps
     };
   }, [target, pace]);
 
-  // 보유 주자 추천에 쓰는 목표 적성 칸(마장·거리·각질)과 공략 주자
-  const [guideRunners, setGuideRunners] = useState<string[]>([]);
-  useEffect(() => {
-    let alive = true;
-    void guideRunnerIds({ target, pace }).then((ids) => alive && setGuideRunners(ids));
-    return () => {
-      alive = false;
-    };
-  }, [target, pace]);
-  const fit = useMemo<RunnerFitTarget | null>(() => {
-    const race = targetRace(target, base);
-    return race ? { ...race, pace, guideRunnerIds: guideRunners } : null;
-  }, [target, pace, base, guideRunners]);
-
+  const fit = useRunnerFit(target, pace, base);
   const patch = (p: Partial<GoalTarget>) => setTarget((t) => ({ ...t, ...p }) as GoalTarget);
-  const raceOpts = useMemo<PickerOption[]>(() => {
-    const trackNames = new Map(base.courses.tracks.map((t) => [t.trackId, t.name]));
-    return sortedRaces(base.races).map((r) => ({
-      value: r.id,
-      label: r.nameKo,
-      keywords: [r.nameJa],
-      description: m.editor.raceInfo({
-        grade: r.grade,
-        track: trackNames.get(r.trackId) ?? '',
-        ground: m.grounds[r.terrain === 'dirt' ? 2 : 1] ?? '',
-        distance: r.distance,
-        offSchedule: r.schedule.length === 0,
-      }),
-    }));
-  }, [base]);
-  const tracks = coursesByTrack(base.courses);
-  const trackOpts = base.courses.tracks
-    .filter((t) => tracks.has(t.trackId))
-    .map((t) => ({ value: t.trackId, label: t.name }));
 
   const save = async () => {
     const t: GoalTarget =
-      target.kind === 'custom'
-        ? {
-            ...target,
-            banned: bannedText
-              .split('\n')
-              .map((s) => s.trim())
-              .filter(Boolean),
-          }
-        : target;
+      target.kind === 'custom' ? { ...target, banned: parseBanned(bannedText) } : target;
     const parsed = GoalTargetSchema.safeParse(t);
     if (!parsed.success) return toast.error(m.saveFailed);
     const finalName = (name.trim() || autoName || m.title).slice(0, 40);
@@ -174,7 +132,13 @@ export function GoalEditor({ open, goal, base, today, onClose }: GoalEditorProps
           balance: changed ? null : g.balance,
         }));
       } else {
-        await saveNewGoal({ name: finalName, target: parsed.data, pace, runnerCardId: runner });
+        await saveNewGoal({
+          name: finalName,
+          target: parsed.data,
+          pace,
+          valuator,
+          runnerCardId: runner,
+        });
       }
       toast.success(m.saved);
       onClose();
@@ -184,11 +148,6 @@ export function GoalEditor({ open, goal, base, today, onClose }: GoalEditorProps
       setSaving(false);
     }
   };
-
-  const raceTrack =
-    target.kind === 'race'
-      ? (base.courses.items.find((c) => c.courseKey === target.courseKey)?.trackId ?? '')
-      : '';
 
   return (
     <Dialog
@@ -218,160 +177,17 @@ export function GoalEditor({ open, goal, base, today, onClose }: GoalEditorProps
           }))}
         />
         {target.kind === 'competition' && (
-          <Field label={m.editor.competition}>
-            {(id) => (
-              <Select
-                id={id}
-                value={target.competitionId}
-                onChange={(competitionId) => patch({ competitionId })}
-                options={sortedCompetitions(base.competitions).map((c) => ({
-                  value: c.id,
-                  label: `${c.name} (${competitionStart(c)})`,
-                }))}
-              />
-            )}
-          </Field>
+          <CompetitionFields target={target} patch={patch} base={base} />
         )}
-        {target.kind === 'race' && base.races.length > 0 && (
-          <Field label={m.editor.race} help={m.editor.raceHelp}>
-            {() => (
-              <Picker
-                label={m.editor.raceSearch}
-                placeholder={m.editor.racePlaceholder}
-                options={raceOpts}
-                value={target.raceId ?? null}
-                onChange={(raceId) => {
-                  const r = base.races.find((x) => x.id === raceId);
-                  if (r) patch({ raceId, courseKey: r.courseKey, season: raceSeason(r) });
-                }}
-                mode="popover"
-                limit={60}
-                emptyText={m.editor.raceEmpty}
-              />
-            )}
-          </Field>
-        )}
-        {target.kind === 'race' && (
-          <div class="goal-grid" key="race">
-            <Field label={m.editor.track}>
-              {(id) => (
-                <Select
-                  id={id}
-                  value={raceTrack}
-                  options={trackOpts}
-                  onChange={(trackId) => {
-                    const first = tracks.get(trackId)?.[0];
-                    // 코스를 직접 바꾸면 고른 레이스는 풀린다
-                    if (first) patch({ courseKey: first.courseKey, raceId: undefined });
-                  }}
-                />
-              )}
-            </Field>
-            <Field label={m.editor.course}>
-              {(id) => (
-                <Select
-                  id={id}
-                  value={target.courseKey}
-                  options={(tracks.get(raceTrack) ?? []).map((c) => ({
-                    value: c.courseKey,
-                    label: `${m.grounds[c.terrain] ?? ''} ${c.length}m${m.inout[c.inout] ?? ''}`,
-                  }))}
-                  onChange={(courseKey) => patch({ courseKey, raceId: undefined })}
-                />
-              )}
-            </Field>
-            <NumSelect
-              label={m.editor.season}
-              value={target.season}
-              opts={selectOpts(m.seasons, 4)}
-              onChange={(season) => patch({ season })}
-            />
-            <NumSelect
-              label={m.editor.weather}
-              value={target.weather}
-              opts={selectOpts(m.weathers, 4)}
-              onChange={(weather) => patch({ weather })}
-            />
-            <NumSelect
-              label={m.editor.condition}
-              value={target.condition}
-              opts={selectOpts(m.conditions, 4)}
-              onChange={(condition) => patch({ condition })}
-            />
-          </div>
-        )}
+        {target.kind === 'race' && <RaceFields target={target} patch={patch} base={base} />}
         {target.kind === 'custom' && (
-          <div class="goal-grid" key="custom">
-            <NumSelect
-              label={m.editor.ground}
-              value={target.ground}
-              opts={selectOpts(m.grounds, 2, false)}
-              onChange={(ground) => patch({ ground })}
-            />
-            <Field label={m.editor.distance}>
-              {(id) => (
-                <Input
-                  id={id}
-                  type="number"
-                  inputMode="numeric"
-                  min={100}
-                  max={4000}
-                  value={String(target.distance)}
-                  onChange={(v) => {
-                    const n = Math.round(Number(v));
-                    if (Number.isFinite(n)) patch({ distance: Math.min(4000, Math.max(100, n)) });
-                  }}
-                />
-              )}
-            </Field>
-            <Field label={m.editor.track}>
-              {(id) => (
-                <Select
-                  id={id}
-                  value={String(target.trackId)}
-                  options={[{ value: '0', label: m.editor.unknown }, ...trackOpts]}
-                  onChange={(v) => patch({ trackId: Number(v) })}
-                />
-              )}
-            </Field>
-            <NumSelect
-              label={m.editor.turn}
-              value={target.turn}
-              opts={selectOpts(m.turns, 3)}
-              onChange={(turn) => patch({ turn })}
-            />
-            <NumSelect
-              label={m.editor.season}
-              value={target.season}
-              opts={selectOpts(m.seasons, 4)}
-              onChange={(season) => patch({ season })}
-            />
-            <NumSelect
-              label={m.editor.weather}
-              value={target.weather}
-              opts={selectOpts(m.weathers, 4)}
-              onChange={(weather) => patch({ weather })}
-            />
-            <NumSelect
-              label={m.editor.condition}
-              value={target.condition}
-              opts={selectOpts(m.conditions, 4)}
-              onChange={(condition) => patch({ condition })}
-            />
-            <div class="goal-grid__wide">
-              <Field label={m.editor.banned}>
-                {(id) => (
-                  <textarea
-                    id={id}
-                    class="uma-input"
-                    rows={3}
-                    value={bannedText}
-                    onInput={(e) => setBannedText((e.target as HTMLTextAreaElement).value)}
-                  />
-                )}
-              </Field>
-            </div>
-          </div>
+          <CustomFields
+            target={target}
+            patch={patch}
+            base={base}
+            bannedText={bannedText}
+            onBannedText={setBannedText}
+          />
         )}
         <Segmented<GoalPace>
           label={m.editor.pace}
@@ -402,30 +218,5 @@ export function GoalEditor({ open, goal, base, today, onClose }: GoalEditorProps
         </Collapsible>
       </div>
     </Dialog>
-  );
-}
-
-function NumSelect({
-  label,
-  value,
-  opts,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  opts: { value: string; label: string }[];
-  onChange: (v: number) => void;
-}) {
-  return (
-    <Field label={label}>
-      {(id) => (
-        <Select
-          id={id}
-          value={String(value)}
-          options={opts}
-          onChange={(v) => onChange(Number(v))}
-        />
-      )}
-    </Field>
   );
 }

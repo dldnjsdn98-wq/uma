@@ -14,16 +14,17 @@ export interface LinkRowProps {
 
 /**
  * 누르면 다른 화면으로 가는 레일선 행(홈의 할 일·일정 목록 등). 행 사이는 1px 레일선,
- * 끝에 › 를 둔다. 여러 개를 `<LinkList>`로 묶는다.
+ * 끝에 › 를 둔다. 여러 개를 `<LinkList>`로 묶는다. 버튼 행·보기 전용 행은 같은 CSS 클래스
+ * (`uma-rows`·`uma-row`·`uma-row--action`)를 직접 쓴다.
  */
 export function LinkRow({ href, children, icon, meta }: LinkRowProps) {
   return (
     <li>
-      <a class="uma-link-row" href={href}>
+      <a class="uma-row uma-row--action" href={href}>
         {icon && <Icon name={icon} />}
-        <span class="uma-link-row__text">{children}</span>
-        {meta !== undefined && <span class="uma-link-row__meta">{meta}</span>}
-        <Icon name="chevron-right" class="uma-link-row__go" />
+        <span class="uma-row__main">{children}</span>
+        {meta !== undefined && <span class="uma-row__meta">{meta}</span>}
+        <Icon name="chevron-right" class="uma-row__go" />
       </a>
     </li>
   );
@@ -32,7 +33,7 @@ export function LinkRow({ href, children, icon, meta }: LinkRowProps) {
 /** LinkRow 목록(ul). label은 스크린리더용 목록 이름 */
 export function LinkList({ label, children }: { label: string; children: ComponentChildren }) {
   return (
-    <ul class="uma-link-list" aria-label={label}>
+    <ul class="uma-rows" aria-label={label}>
       {children}
     </ul>
   );

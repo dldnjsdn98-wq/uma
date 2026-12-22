@@ -1,12 +1,11 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
-import { normalizeText } from '@uma/core';
+import { useMemo, useState } from 'preact/hooks';
 import type { SkillIndex } from '@uma/domain/skills';
-import type { FactorDetail } from '@uma/schema/data';
+import { useLoad } from '@uma/runtime';
 import {
   Badge,
+  Button,
   Chip,
   ChipGroup,
-  Drawer,
   EmptyState,
   SearchInput,
   Select,
@@ -16,56 +15,61 @@ import {
   type Column,
 } from '@uma/ui';
 import { loadFactors } from './data.ts';
+import { factorColor, factorRows, filterFactors, type FactorRow } from './factor-model.ts';
+import { FactorDrawer } from './FactorDrawer.tsx';
 import { m } from './messages.ts';
-import { factorColor, factorEffectLines } from './model.ts';
 
-interface FactorRow extends FactorDetail {
-  key: string;
-  searchKey: string;
-}
+const columns: Column<FactorRow>[] = [
+  {
+    key: 'name',
+    header: m.tabs.factors,
+    cell: (f) => <Chip factor={factorColor(f)}>{f.name}</Chip>,
+    sortValue: (f) => f.name,
+  },
+  {
+    key: 'category',
+    header: m.factor.category,
+    width: '6rem',
+    cell: (f) => f.category,
+    sortValue: (f) => f.category,
+  },
+  {
+    key: 'verified',
+    // 보이는 제목은 비우고 스크린 리더에만 열 이름을 준다
+    header: <span class="uma-visually-hidden">{m.factor.verifiedCol}</span>,
+    width: '6rem',
+    phone: { under: 'name' },
+    cell: (f) => (!f.verified ? <Badge>{m.factor.unverified}</Badge> : null),
+  },
+];
 
 /** 인자 도감(SKL-05): 검색, 분류, 한국어 미제공 포함 → 상세 패널 */
 export function FactorsTab({ index }: { index: SkillIndex }) {
-  const [factors, setFactors] = useState<FactorRow[] | null>(null);
-  const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [unlocalized, setUnlocalized] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const skillName = (id: string) => index.byId(id)?.name;
-
-  useEffect(() => {
-    loadFactors().then(
-      (f) =>
-        setFactors(
-          f.items.map((x, i) => ({
-            ...x,
-            key: `${x.id ?? 'n'}-${i}`,
-            searchKey: normalizeText(
-              [
-                x.name,
-                x.hintSkillName ?? '',
-                ...x.hintSkillIds.map((id) => skillName(id) ?? ''),
-              ].join(' '),
-            ),
-          })),
-        ),
-      () => setFailed(true),
-    );
-  }, []);
+  const {
+    data: factors,
+    error,
+    retry,
+  } = useLoad(async () => factorRows((await loadFactors()).items, skillName));
 
   const categories = useMemo(() => [...new Set(factors?.map((f) => f.category) ?? [])], [factors]);
-  const visible = useMemo(() => {
-    const q = normalizeText(query);
-    return (factors ?? []).filter(
-      (f) =>
-        (unlocalized || f.localized) &&
-        (category === 'all' || f.category === category) &&
-        (!q || f.searchKey.includes(q)),
-    );
-  }, [factors, query, category, unlocalized]);
+  const visible = useMemo(
+    () => filterFactors(factors ?? [], { query, category, includeUnlocalized: unlocalized }),
+    [factors, query, category, unlocalized],
+  );
 
-  if (failed) return <EmptyState icon="error" title={m.loadFailed} />;
+  if (error)
+    return (
+      <EmptyState
+        icon="error"
+        title={m.loadFailed}
+        action={<Button onClick={retry}>{m.retry}</Button>}
+      />
+    );
   if (!factors)
     return (
       <div aria-busy="true">
@@ -73,28 +77,6 @@ export function FactorsTab({ index }: { index: SkillIndex }) {
       </div>
     );
   const sel = selected ? factors.find((f) => f.key === selected) : undefined;
-  const columns: Column<FactorRow>[] = [
-    {
-      key: 'name',
-      header: m.col.name,
-      cell: (f) => <Chip factor={factorColor(f)}>{f.name}</Chip>,
-      sortValue: (f) => f.name,
-    },
-    {
-      key: 'category',
-      header: m.factor.category,
-      width: '6rem',
-      cell: (f) => f.category,
-      sortValue: (f) => f.category,
-    },
-    {
-      key: 'verified',
-      // 보이는 제목은 비우고 스크린 리더에만 열 이름을 준다
-      header: <span class="uma-visually-hidden">{m.factor.verifiedCol}</span>,
-      width: '6rem',
-      cell: (f) => (!f.verified ? <Badge>{m.factor.unverified}</Badge> : null),
-    },
-  ];
   return (
     <div class="skills-stack">
       <div class="skills-row">
@@ -134,49 +116,7 @@ export function FactorsTab({ index }: { index: SkillIndex }) {
           empty={<EmptyState icon="search" title={m.factor.empty} />}
         />
       </ThemeProvider>
-      {sel && (
-        <Drawer
-          open
-          onClose={() => setSelected(null)}
-          title={sel.name}
-          titleExtra={<Badge>{sel.category}</Badge>}
-        >
-          <div class="skills-detail">
-            <section>
-              <h3>{m.factor.effects}</h3>
-              <ul class="skills-list">
-                {factorEffectLines(sel.rawEffects, skillName).map((t, i) => (
-                  <li key={i}>{t}</li>
-                ))}
-              </ul>
-            </section>
-            {sel.hintSkillIds.length > 0 && (
-              <section>
-                <h3>{m.factor.hintSkills}</h3>
-                <ChipGroup>
-                  {sel.hintSkillIds.map((id) => (
-                    <Chip key={id} factor="white">
-                      {skillName(id) ?? id}
-                    </Chip>
-                  ))}
-                </ChipGroup>
-              </section>
-            )}
-            {sel.conditionHint && (
-              <section>
-                <h3>{m.factor.condition}</h3>
-                <p>{sel.conditionHint}</p>
-              </section>
-            )}
-            {sel.note && (
-              <section>
-                <h3>{m.factor.note}</h3>
-                <p>{sel.note}</p>
-              </section>
-            )}
-          </div>
-        </Drawer>
-      )}
+      {sel && <FactorDrawer factor={sel} skillName={skillName} onClose={() => setSelected(null)} />}
     </div>
   );
 }

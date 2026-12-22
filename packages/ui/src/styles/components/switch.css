@@ -1,0 +1,34 @@
+.uma-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
+.uma-switch__track {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--uma-radius-full);
+  background: var(--uma-line-strong);
+  cursor: pointer;
+  transition: background var(--uma-duration-fast) var(--uma-ease);
+}
+.uma-switch__track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--uma-surface);
+  transition: transform var(--uma-duration-fast) var(--uma-ease);
+}
+.uma-switch__track[aria-checked='true'] {
+  background: var(--uma-primary);
+}
+.uma-switch__track[aria-checked='true']::after {
+  transform: translateX(16px);
+}

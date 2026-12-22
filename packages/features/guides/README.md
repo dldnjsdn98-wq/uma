@@ -215,11 +215,15 @@ guideTargetsFor(guides, goal, { profile }); // 같은 계산의 순수 함수(go
 
 ## 파일
 
-| 파일              | 내용                                                                                                   |
-| ----------------- | ------------------------------------------------------------------------------------------------------ |
-| `model.ts`        | 순수 함수(공략 → 칸·목표 값은 `@uma/domain/guides`): 각질 선택지, 검색·필터, intent payload, 대회 선택 |
-| `actions.ts`      | intent 보내기(`goal.setActive`, `deck.designFor`)                                                      |
-| `selectors.ts`    | 공개: `activeGuideTargets`, `guideTargetsFor`                                                          |
-| `data.ts`         | `client.guides()`·대회·카탈로그 로딩                                                                   |
-| `GuidesPage.tsx`  | 목록 화면                                                                                              |
-| `GuideDrawer.tsx` | 상세 패널                                                                                              |
+| 파일                 | 내용                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------ |
+| `model.ts`           | 순수 함수(공략 → 칸·목표 값은 `@uma/domain/guides`): 각질 선택지, 검색·필터, intent payload, 대회 선택 |
+| `actions.ts`         | intent 보내기(`goal.setActive`, `deck.designFor`)                                                      |
+| `selectors.ts`       | 공개: `activeGuideTargets`, `guideTargetsFor`                                                          |
+| `data.ts`            | `client.guides()`·대회·카탈로그 로딩                                                                   |
+| `GuidesPage.tsx`     | 목록 화면                                                                                              |
+| `GuideDrawer.tsx`    | 상세 패널                                                                                              |
+| `ScenarioTab.tsx`    | 시나리오 기믹 화면(GDE-04)                                                                             |
+| `GimmickEditor.tsx`  | 기믹 편집 패널                                                                                         |
+| `gimmick-draft.ts`   | 순수 함수: 기믹 편집의 시작값, 순서 바꾸기, 저장할 값                                                  |
+| `gimmick-actions.ts` | 기믹 편집 저장소 쓰기                                                                                  |

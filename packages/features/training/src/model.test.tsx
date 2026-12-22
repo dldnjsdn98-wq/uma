@@ -15,16 +15,15 @@ import type { TrainingEvent, TrainingEventsFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
 import type { MergedGimmick } from '@uma/domain/guides';
 import feature from './index.ts';
+import { deckSlotViews } from './deck-view.ts';
+import { isOverlaySnapshot, overlayDeck, overlaySnapshot } from './overlay-model.ts';
 import {
-  deckSlotViews,
   recordDate,
   gimmickCards,
   gimmickScreenOf,
-  overlayDeck,
   describeChoice,
-  isOverlaySnapshot,
+  eventName,
   matchDiag,
-  overlaySnapshot,
   sameDeck,
   statTotal,
   summarize,
@@ -134,6 +133,12 @@ describe('표시 계산', () => {
       '체력 -20~-5',
       '스킬 Pt +20',
     ]);
+  });
+
+  it('이벤트 이름에 단계를 붙이되, 이름에 번호가 있으면 두 번 적지 않는다(D52)', () => {
+    expect(eventName({ nameKo: '함께 달리는 아침', step: 2 })).toBe('함께 달리는 아침 (2)');
+    expect(eventName({ nameKo: '취재① : 취재, 그리고', step: 1 })).toBe('취재① : 취재, 그리고');
+    expect(eventName({ nameKo: '단계 없음', step: null })).toBe('단계 없음');
   });
 
   it('턴 이름', () => {

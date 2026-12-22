@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
-import { encodePng } from './web/png.ts';
+import { saveNewGoal } from './helpers.ts';
+import { encodePng } from './png.ts';
 
 /**
  * T18 전체 흐름: 보유 등록 → 목표 → 덱 → 가계도 → 평가 → 구입장.
@@ -31,38 +32,38 @@ const OWNED = {
   supports: ['30001', '30002', '30003', '30004', '30005', '30006', '30007', '30008', '30009'],
 };
 
-export async function runFullFlow(page: Page, env: FlowEnv): Promise<void> {
-  const { go } = env;
-  // 1) 보유 등록(JSON) → 보유 화면에 반영
-  await go('/import/json');
-  await env.chooseFile(() => page.getByRole('button', { name: '파일 열기' }).click(), {
+/** 1) 보유 등록(JSON) → 보유 화면에 반영 */
+async function registerOwned(page: Page, env: FlowEnv) {
+  await env.go('/import/json');
+  await env.chooseFile(() => page.getByRole('button', { name: 'JSON 가져오기' }).click(), {
     name: 'owned.json',
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(OWNED)),
   });
   await page.getByRole('button', { name: '반영', exact: true }).click();
   await expect(page.getByText(/\d+종 반영됨/)).toBeVisible();
-  await go('/collection/cards');
+  await env.go('/collection/cards');
   await expect(page.getByRole('heading', { level: 1, name: '보유' })).toBeVisible();
+}
 
-  // 2) 목표: 11월 챔미(한신 2200) 선행
+/** 2) 목표: 11월 챔미(한신 2200) 선행 */
+async function makeGoal(page: Page, { go }: FlowEnv) {
   await go('/goal');
-  await page.getByRole('button', { name: '새 목표' }).first().click();
-  const goal = page.getByRole('dialog', { name: '새 목표' });
-  await goal.getByLabel('대회').selectOption('cm39');
-  await goal.getByLabel('이름').fill('한신');
-  await goal.getByRole('button', { name: '저장' }).click();
-  await expect(page.getByTestId('goal-chip')).toContainText('한신');
+  await saveNewGoal(page, 'cm39', '한신');
+}
 
-  // 3) 인자작 덱: 목표로 6장 추천이 바로 나온다
+/** 3) 인자작 덱: 목표로 6장 추천이 바로 나온다 */
+async function checkDeck(page: Page, { go }: FlowEnv) {
   await go('/deck');
-  await expect(page.getByRole('heading', { level: 1, name: '인자작 덱' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: '덱', exact: true })).toBeVisible();
   await expect(page.getByTestId('goal-chip')).toContainText('한신');
   const deck = page.getByLabel(/^추천 덱 6장/);
   await expect(deck).toBeVisible();
   await expect(deck.getByRole('button', { name: /돌파/ })).toHaveCount(6);
+}
 
-  // 4) 가계도: 주자를 고르고 자동 설계 → 결과를 트리에 반영
+/** 4) 가계도: 주자를 고르고 자동 설계 → 결과를 트리에 반영 */
+async function designLineage(page: Page, { go }: FlowEnv) {
   await go('/planner');
   // 데스크톱은 실행 사이에 데이터가 남으므로 이미 주자가 있으면 그대로 쓴다
   await expect(page.getByRole('heading', { name: '가계도 트리' })).toBeVisible();
@@ -87,8 +88,10 @@ export async function runFullFlow(page: Page, env: FlowEnv): Promise<void> {
   await expect
     .poll(() => page.getByRole('button', { name: '이동', exact: true }).count())
     .toBeGreaterThanOrEqual(6);
+}
 
-  // 5) 인자 평가: 개체를 하나 만들고 텍스트로 인자를 넣으면 목표 점수가 붙는다
+/** 5) 인자 평가: 개체를 하나 만들고 텍스트로 인자를 넣으면 목표 점수가 붙는다 */
+async function addIndividual(page: Page, { go }: FlowEnv) {
   await go('/factors');
   await page.getByRole('button', { name: '추가' }).first().click();
   await page.getByRole('button', { name: '텍스트로 추가' }).click();
@@ -103,8 +106,10 @@ export async function runFullFlow(page: Page, env: FlowEnv): Promise<void> {
   await page.getByRole('button', { name: '저장', exact: true }).click();
   await page.getByRole('button', { name: '목록' }).click();
   await expect(page.getByText('E2E 개체', { exact: true }).first()).toBeVisible();
+}
 
-  // 6) 스킬 구입: 보유 Pt와 후보 → 추천 구입 목록
+/** 6) 스킬 구입: 보유 Pt와 후보 → 추천 구입 목록 */
+async function planPurchase(page: Page, { go }: FlowEnv) {
   await go('/skill-budget');
   // 보유 Pt는 쉼표 표기 입력칸(text), 스킬 추가는 설정 아래 검색 칸(UI 점검 #26·스킬 추가 위치)
   await page.getByRole('textbox', { name: '보유 Pt' }).fill('1,200');
@@ -115,6 +120,15 @@ export async function runFullFlow(page: Page, env: FlowEnv): Promise<void> {
   await expect(picks.getByRole('cell', { name: '코너 회복○' })).toBeVisible();
   await expect(picks.getByRole('cell', { name: '균형: 회복' })).toBeVisible();
   await expect(page.getByText('남는 Pt')).toBeVisible();
+}
+
+export async function runFullFlow(page: Page, env: FlowEnv): Promise<void> {
+  await registerOwned(page, env);
+  await makeGoal(page, env);
+  await checkDeck(page, env);
+  await designLineage(page, env);
+  await addIndividual(page, env);
+  await planPurchase(page, env);
 }
 
 /** 앱 저장소(IndexedDB)의 모든 기록을 지운다. 연결이 열려 있어도 되도록 DB를 지우지 않고 store를 비운다. */

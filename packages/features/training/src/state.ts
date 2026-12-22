@@ -26,7 +26,6 @@ import {
 import { appSettings } from '@uma/feature-shell/selectors';
 import {
   compactLog,
-  EMPTY_DECK,
   entryFromRecognition,
   isNewRun,
   NEW_RUN_FRAMES,
@@ -35,6 +34,7 @@ import {
   resolveScenario,
   nextSeq,
   replay,
+  type PlannedChoice,
   type TrainingDeck,
   type TrainingEntry,
   type TrainingEntryBody,
@@ -49,38 +49,23 @@ import {
   type MyEventDraft,
   type MyEventIndex,
 } from '@uma/domain/training';
-import { ASSET_BASE, getPlatform, intents, keyedStore, persisted } from '@uma/runtime';
+import { ASSET_BASE, intents, keyedStore, persisted } from '@uma/runtime';
 import { absoluteAssetBase, frameAnalyzerClient } from '@uma/workers/vision';
 import { ocrEngine } from '@uma/workers/ocr';
-import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { factorIndividuals } from '@uma/feature-factors/selectors';
-import { scenarioGimmicks } from '@uma/feature-guides/selectors';
-import type { OverlayState } from '@uma/platform';
 import {
-  catalog,
   scenarios,
   deckEvents,
   loadBase,
   loadDeckEvents,
   loadTitleLookup,
-  names,
   skillNames,
   skills,
   titleLookup,
   type ExtraOwners,
 } from './data.ts';
-import {
-  deckSlotViews,
-  gimmickCards,
-  gimmickScreenOf,
-  type GimmickCard,
-  matchDiag,
-  overlaySnapshot,
-  summarize,
-  type DeckSlotView,
-  type OverlaySnapshot,
-} from './model.ts';
-import { listenOverlayActions } from './overlay-actions.ts';
+import { matchDiag, summarize } from './model.ts';
+import { onScreen, onSkillRows, keepWatching } from './skill-rows.ts';
 import {
   myEventsStore,
   sessionsStore,
@@ -96,7 +81,6 @@ export const settings = persisted(settingsStore);
 
 /** 저장된 세션 목록(요약 표시용, 최신순) */
 export const records = signal<TrainingSessionRecord[]>([]);
-export const recordsLoaded = signal(false);
 /** 지금 보는 세션 */
 export const activeId = signal<string | null>(null);
 export const activeLog = signal<TrainingEntry[]>([]);
@@ -212,7 +196,6 @@ export async function loadRecords(): Promise<void> {
   } catch (e) {
     log.warn('기록 읽기 실패', e instanceof Error ? e.name : 'error');
   }
-  recordsLoaded.value = true;
 }
 
 /** 앱 시작 때 한 번: 기록 목록·지난번 세션 복원, 덱이 바뀌면 이벤트 대조표 */
@@ -411,11 +394,14 @@ export const linkParents = (links: readonly (string | null)[]) =>
     if (!ind || (ind.cardId && card && ind.cardId !== card)) return;
     linkParent(i, id);
   });
+/** 덱에서 불러온 이벤트 선택지(TRN-11). null이면 그대로 둔다 */
+export const setPlannedChoices = (choices: readonly PlannedChoice[] | null) => {
+  if (choices) append({ kind: 'plan-choices', choices });
+};
 /** 스킬 획득 직접 체크·해제(null = 직접 값 지움) */
 export const setAcquired = (skillId: string, acquired: boolean | null) =>
   append({ kind: 'set-acquired', skillId, acquired });
 export const rejectEntry = (key: string) => append({ kind: 'reject', target: key });
-export const restoreEntry = (key: string) => append({ kind: 'restore', target: key });
 export const setHint = (skillId: string, hintLv: number) =>
   append({ kind: 'set-hint', skillId, hintLv });
 export const markEvent = (eventId: string, seen: boolean) =>
@@ -481,9 +467,9 @@ export const ended = signal<'ended' | 'error' | null>(null);
 export const screenKind = signal<ScreenKind | null>(null);
 export const frames = signal(0);
 /** 마지막 프레임 판정 요약(개발용 진단, 숫자·이름만) */
-export const lastFrame = signal<FrameDiag | null>(null);
+const lastFrame = signal<FrameDiag | null>(null);
 const debugLog = (line: string) => console.info(line);
-/** 설정 '개발 중 기능'이면 판정 진단(후보별 탐침)을 켜고 진단 줄을 보인다(가져오기와 같은 형식) */
+/** 설정 '인식 진단'이면 판정 진단(후보별 탐침)을 켜고 진단 줄을 보인다(가져오기와 같은 형식) */
 const diagOn = computed(() => appSettings.value.showPreview);
 export const liveDiag = computed<string | null>(() => {
   const last = lastFrame.value;
@@ -534,11 +520,19 @@ export async function startLive(source: FrameSource): Promise<void> {
     registry,
     ocr: ocrEngine(assetBase),
     recognizer: { factorNames: skillNames.value },
-    sampler: { fps: 2 },
+    // 안드로이드는 네이티브가 같은 기준으로 이미 거른다. 여기서 또 거르면 부탁해 받은 프레임(keepWatching)이 버려진다
+    sampler: { fps: 2, skipSimilar: source.kind !== 'android' },
     onEvent(e) {
       if (live.value?.source !== source) return;
       if (e.type === 'screen') {
-        screenKind.value = e.kind;
+        batch(() => {
+          screenKind.value = e.kind;
+          onScreen(e.kind);
+        });
+        return;
+      }
+      if (e.type === 'training-skill-rows') {
+        onSkillRows(e);
         return;
       }
       const x = entryFromRecognition(e);
@@ -586,6 +580,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     debug: () => (diagOn.value ? debugLog : null),
     onFrame(info, stats) {
       frames.value = stats.processed;
+      keepWatching(source);
       lastFrame.value = toFrameDiag(info);
       // 진단: 가져오기와 같은 frame 줄 + 판정 못 한 화면은 육성 화면 후보별 탐침 색(시작·스킬 화면 보정 근거)
       if (diagOn.value) {
@@ -605,6 +600,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     frames.value = 0;
     lastFrame.value = null;
     screenKind.value = null;
+    onScreen(null);
   });
   source.onEnded?.((reason) => {
     if (live.value?.source !== source) return;
@@ -620,10 +616,14 @@ export async function startLive(source: FrameSource): Promise<void> {
 
 export function pauseLive(on: boolean): void {
   const s = live.value;
-  if (!s) return;
+  if (!s || paused.value === on) return;
   if (on) s.pipeline.pause();
   else s.pipeline.resume();
-  paused.value = on;
+  batch(() => {
+    paused.value = on;
+    // 멈춘 사이 화면이 바뀔 수 있다: 옛 줄 자리는 버리고, 다시 시작한 첫 프레임부터 새로 받는다
+    onScreen(null);
+  });
 }
 
 export function stopLive(): void {
@@ -635,90 +635,7 @@ export function stopLive(): void {
     live.value = null;
     paused.value = false;
     screenKind.value = null;
+    onScreen(null);
   });
   void persistNow();
 }
-
-// ── 오버레이 창 ─────────────────────────────────────────────────────────────
-
-export const overlayState = signal<OverlayState>({ open: false, clickThrough: false });
-
-/** 덱 줄(TRN-09): 칸 9개와 칸마다의 스킬. 부모는 연결한 인자 개체가 있을 때만 */
-export const deckSlots = computed<DeckSlotView[]>(() =>
-  deckSlotViews({
-    state: state.value,
-    card: (id) => catalog.value?.card(id),
-    support: (id) => catalog.value?.support(id),
-    individual: (id) => factorIndividuals.byId(id)?.factors,
-    skills: skills.value,
-    profile: activeGoalProfile.value,
-  }),
-);
-
-/** 지금 기믹 시점인 공략 카드(TRN-08): 덱 설정의 시나리오 + 마지막 HUD 턴. 시나리오를 모르면 없음 */
-export const gimmickNow = computed<GimmickCard[]>(() => {
-  const s = state.value;
-  const scenarioId = resolveScenario(s.deck.scenario, scenarios.value)?.id ?? null;
-  if (!scenarioId) return [];
-  return gimmickCards(scenarioGimmicks.value, {
-    scenarioId,
-    turn: latestTurn(s)?.turn ?? null,
-    // 화면 기믹: 인식 중이고 그 화면이 떠 있을 때만
-    screen: live.value ? gimmickScreenOf(screenKind.value) : null,
-  });
-});
-
-export const snapshot = computed<OverlaySnapshot>(() =>
-  overlaySnapshot({
-    state: activeId.value ? state.value : null,
-    live: live.value ? (paused.value ? 'paused' : 'on') : 'off',
-    eventOnScreen: screenKind.value === 'training-event',
-    events: deckEvents.value?.index ?? null,
-    skills: skills.value,
-    profile: activeGoalProfile.value,
-    names,
-    attribution: deckEvents.value?.attribution ?? null,
-    diag: liveDiag.value,
-    deck: activeId.value ? deckSlots.value : null,
-    gimmicks: activeId.value ? gimmickNow.value : null,
-    myEvents: myEventIndex.value,
-  }),
-);
-
-let overlayWired = false;
-/** 오버레이 상태 구독과 내용 보내기(앱 시작 때 한 번) */
-export function wireOverlay(): (() => void) | undefined {
-  const overlay = getPlatform().overlay;
-  if (!overlay || overlayWired) return undefined;
-  overlayWired = true;
-  const off = overlay.onState((s) => (overlayState.value = s));
-  // 데스크톱 오버레이 창의 [이 이벤트 저장](TRN-10): training 안에서만 쓰는 같은 출처 채널
-  const offActions = listenOverlayActions((a) => {
-    if (a.type === 'save-event') void intents.send('training.saveUnknownEvent', {});
-    if (a.type === 'resume') void intents.send('training.setPaused', { paused: false });
-  });
-  const stop = effect(() => {
-    const snap = snapshot.value;
-    if (overlayState.value.open) overlay.publish('training', snap);
-  });
-  return () => {
-    off();
-    offActions();
-    stop();
-    overlayWired = false;
-  };
-}
-
-export async function toggleOverlay(open: boolean): Promise<void> {
-  const overlay = getPlatform().overlay;
-  if (!overlay) return;
-  if (open) await overlay.open('training', { clickThrough: settings.value.value.clickThrough });
-  else await overlay.close();
-}
-
-export async function setClickThrough(on: boolean): Promise<void> {
-  await settings.update((s) => ({ ...s, clickThrough: on })).catch(() => undefined);
-  await getPlatform().overlay?.setClickThrough(on);
-}
-
-export { EMPTY_DECK };

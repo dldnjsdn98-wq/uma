@@ -1,0 +1,25 @@
+/* 이미지 격자(UI/UX #30): 칸은 화면 폭에 맞춰 늘리되 카드는 칸 왼쪽에 붙여, 첫 열이 본문 왼쪽 선과 맞는다.
+   칸 최소 폭은 --uma-grid-col(기본 7.5rem) */
+.uma-image-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--uma-grid-col, 7.5rem), 1fr));
+  gap: var(--uma-space-4);
+  justify-items: start;
+}
+/* 폰: 세 칸이 들어가게 칸과 간격을 줄이고, 카드도 칸에 맞춰 줄인다. 카드가 6rem보다 작아질 폭이면 두 칸으로 둔다 */
+@media (max-width: 640px) {
+  .uma-image-grid {
+    grid-template-columns: repeat(
+      auto-fill,
+      minmax(min(var(--uma-grid-col, 7.5rem), max(6rem, (100% - 2 * var(--uma-space-3)) / 3)), 1fr)
+    );
+    column-gap: var(--uma-space-3);
+  }
+  .uma-image-grid > *,
+  .uma-image-grid .uma-image-card {
+    max-width: 100%;
+  }
+  .uma-image-grid .uma-image-card__frame {
+    width: 100%;
+  }
+}

@@ -26,19 +26,19 @@ import {
   moveEntry,
   newWork,
   nextReceiptName,
-  receiptsBackupSlice,
+  nudgeCut,
   reconcileReceipts,
   removeEntry,
-  removedPixels,
-  runStitch,
   setCrop,
   setCut,
   setMode,
   setSkip,
-  type ReceiptsDeps,
 } from './actions.ts';
+import { receiptsBackupSlice } from './backup.ts';
 import { PRESETS } from './presets.ts';
-import { ownerOf, stateStore, worksStore, type Crop } from './store.ts';
+import { runStitch } from './run-stitch.ts';
+import { ownerOf, stateStore, worksStore, type Crop, type Work } from './store.ts';
+import { removedPixels, type ReceiptsDeps } from './work-store.ts';
 
 // 합성 테스트는 원본 해상도로 엔진을 돌려 몇 초씩 걸린다
 vi.setConfig({ testTimeout: 60_000 });
@@ -433,6 +433,77 @@ describe('백업', () => {
     expect((await b.media.info(other.id))!.owners).toEqual(['screens:z']);
   });
 
+  it('사라진 사진이 있는 작업은 그 사진만 빼고 백업하고, 되돌릴 수 있다', async () => {
+    const { deps, media } = await setup();
+    const fx = receiptScreens();
+    const id = await ensureActive(deps);
+    await addFiles(
+      deps,
+      id,
+      fx.screens.map((s, i) => register(`lost-${i}`, s)),
+    );
+    for (const e of (await deps.works.get(id))!.entries)
+      await setCrop(deps, id, e.mediaId, fx.crop as Crop);
+    expect((await runStitch(deps, id)).ok).toBe(true);
+    const before = (await deps.works.get(id))!;
+    await media.release(before.entries[2]!.mediaId, ownerOf(id)); // 사진만 사라진 상태
+
+    const slice = receiptsBackupSlice(() => deps);
+    const payload = await slice.export();
+    // 사진 구성이 달라졌으니 합성본도 무효다(앱 시작 때 정리와 같은 규칙). 안 쓰는 사진은 담지 않는다
+    expect(payload.media).toHaveLength(2);
+    expect(await deps.works.get(id)).toEqual(before); // 백업은 원래 작업을 고치지 않는다
+
+    const b = await setup();
+    const sliceB = receiptsBackupSlice(() => b.deps);
+    await sliceB.validate!(payload);
+    await sliceB.import(payload);
+    const restored = (await b.deps.works.get(id))!;
+    expect(restored.entries).toEqual(before.entries.slice(0, 2));
+    expect(restored.result).toBeNull();
+  });
+
+  it('백업하는 동안 지운 작업은 빈 작업으로 남지 않는다', async () => {
+    const { deps } = await setup();
+    const fx = receiptScreens();
+    const [a, b] = [await createWork(deps), await createWork(deps)];
+    await addFiles(deps, a, [register('del-a', fx.screens[0]!)]);
+    await addFiles(deps, b, [register('del-b', fx.screens[1]!)]);
+    const get = deps.media.get;
+    let deleting: Promise<void> | undefined;
+    vi.spyOn(deps.media, 'get').mockImplementation((mid) => {
+      deleting ??= deleteWork(deps, b);
+      return get(mid);
+    });
+    const payload = await receiptsBackupSlice(() => deps).export();
+    await deleting;
+    const { works } = payload.data as { works: { id: string; value: Work }[] };
+    expect(works.find((w) => w.id === a)?.value.entries).toHaveLength(1);
+    for (const w of works) expect(w.value.entries).toHaveLength(1);
+  });
+
+  it('합성본만 사라졌으면 사진과 영역은 그대로 백업한다', async () => {
+    const { deps, media } = await setup();
+    const fx = receiptScreens();
+    const id = await ensureActive(deps);
+    await addFiles(
+      deps,
+      id,
+      fx.screens.map((s, i) => register(`comp-${i}`, s)),
+    );
+    for (const e of (await deps.works.get(id))!.entries)
+      await setCrop(deps, id, e.mediaId, fx.crop as Crop);
+    expect((await runStitch(deps, id)).ok).toBe(true);
+    await setMode(deps, id, 'manual');
+    const before = (await deps.works.get(id))!;
+    await media.release(before.result!.mediaId, ownerOf(id));
+    const payload = await receiptsBackupSlice(() => deps).export();
+    expect(payload.media).toHaveLength(3);
+    expect((payload.data as { works: unknown[] }).works).toEqual([
+      { id, value: { ...before, result: null } },
+    ]);
+  });
+
   it('사진이 빠진 백업·모르는 버전은 거부', async () => {
     const { deps } = await setup();
     const slice = receiptsBackupSlice(() => deps);
@@ -445,6 +516,22 @@ describe('백업', () => {
 });
 
 describe('동시 입력', () => {
+  it('사진 구성이 바뀌는 중에 누른 이음매 −/+는 0부터 세지 않는다', async () => {
+    const { deps } = await setup();
+    const fx = receiptScreens();
+    const id = await ensureActive(deps);
+    await addFiles(deps, id, [register('n-0', fx.screens[0]!), register('n-1', fx.screens[1]!)]);
+    await setMode(deps, id, 'manual');
+    await setCut(deps, id, 0, 500);
+    const shown = { id, value: (await deps.works.get(id))! };
+    await Promise.all([
+      setCrop(deps, id, shown.value.entries[0]!.mediaId, { top: 5 }),
+      nudgeCut(deps, shown, 0, 1),
+    ]);
+    // 영역이 바뀌어 보정이 비워졌다: 다시 자동으로 찾는다
+    expect((await deps.works.get(id))!.cuts[0] ?? null).toBeNull();
+  });
+
   it('여러 칸을 저장이 끝나기 전에 고쳐도 서로 덮어쓰지 않는다', async () => {
     const { deps } = await setup();
     const id = await ensureActive(deps);

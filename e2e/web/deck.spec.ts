@@ -1,18 +1,44 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+/** 목표를 만들고 저장이 끝날 때까지 기다린다. 목표 칩은 저장보다 먼저 바뀌어, 그것만 보고 새로고침하면 목표가 사라질 수 있다 */
+async function saveGoal(page: Page) {
+  await page.goto('./#/goal');
+  await page.getByRole('button', { name: '새 목표' }).first().click();
+  const dialog = page.getByRole('dialog', { name: '새 목표' });
+  await dialog.getByLabel('대회').selectOption('cm39');
+  await dialog.getByLabel('이름').fill('한신');
+  await dialog.getByRole('button', { name: '저장' }).click();
+  await expect(page.getByTestId('goal-chip')).toContainText('한신');
+  await expect(dialog).toBeHidden(); // 저장이 끝나야 닫힌다
+}
 
 /** 인자작 덱(T07): 본육성 덱의 획득 가능 스킬 드로어(DECK-05) — 넓은 화면과 폰 화면 모두 */
 test.describe('인자작 덱', () => {
+  test('챙길 스킬을 담으면 경우와 고를 선택지를 보여 주고, 적용하면 덱에 고정한다(DECK-14) @phone', async ({
+    page,
+  }) => {
+    await saveGoal(page);
+
+    await page.goto('./#/deck');
+    await page.getByRole('button', { name: '챙길 스킬로 카드 찾기' }).click();
+    // 두 스킬 모두 카시모토 리코의 외출 제안에서 갈린다(고독한 늑대를 고르면 외출이 끊긴다)
+    const search = page.getByRole('combobox', { name: '챙길 스킬' });
+    for (const name of ['일진광풍', '고독한 늑대']) {
+      await search.fill(name);
+      await page.getByRole('option', { name, exact: true }).click();
+    }
+    await expect(page.getByRole('heading', { name: /^경우 [1-9]/ })).toBeVisible();
+    await page.getByRole('button', { name: '덱에 적용' }).click();
+    await expect(page.getByText('덱에 적용됨')).toBeVisible();
+    const cards = page.getByRole('group', { name: /^추천 덱/ });
+    await expect(cards.getByText('고정').first()).toBeVisible();
+  });
+
   test('본육성 덱: 카드를 넣으면 획득 가능 스킬 드로어가 열리고 화면 안에 들어온다 @phone', async ({
     page,
     isMobile,
   }) => {
-    await page.goto('./#/goal');
-    await page.getByRole('button', { name: '새 목표' }).first().click();
-    const dialog = page.getByRole('dialog', { name: '새 목표' });
-    await dialog.getByLabel('대회').selectOption('cm39');
-    await dialog.getByLabel('이름').fill('한신');
-    await dialog.getByRole('button', { name: '저장' }).click();
-    await expect(page.getByTestId('goal-chip')).toContainText('한신');
+    await saveGoal(page);
 
     await page.goto('./#/deck');
     await page.getByRole('tab', { name: '본육성 덱' }).click();
@@ -49,5 +75,36 @@ test.describe('인자작 덱', () => {
     await expect(drawer).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(drawer).toBeHidden();
+  });
+
+  test('보유 데이터를 불러오지 못하면 멈추지 않고 원인과 다시 시도를 보여 준다(UIUX #01)', async ({
+    page,
+  }) => {
+    await saveGoal(page);
+
+    // [다시 시도]를 누르기 전까지만 보유 데이터(돌파 표)를 막는다. 화면이 보유를 스스로 한 번 더
+    // 읽어서, 먼저 풀어 두면 누르기 전에 버튼이 사라질 수 있다(D8)
+    await page.route('**/data/limit-break.json', async (route) => {
+      const clicked = await page
+        .evaluate(() => 'retried' in document.documentElement.dataset)
+        .catch(() => false); // 새로고침 중이면 아직 누르기 전이다
+      await (clicked ? route.continue() : route.abort());
+    });
+    await page.goto('./#/deck');
+    await page.reload();
+    const retry = page.getByRole('button', { name: '다시 시도' });
+    await expect(page.getByText('보유 데이터를 불러오지 못했어요')).toBeVisible();
+    await page.evaluate(() =>
+      document.addEventListener(
+        'click',
+        () => (document.documentElement.dataset.retried = ''),
+        true,
+      ),
+    );
+
+    // 스스로 다시 읽던 요청이 끝난 뒤 눌러, 그 요청이 아니라 누른 것으로 복구되는지 본다
+    await page.waitForLoadState('networkidle');
+    await retry.click();
+    await expect(page.getByRole('tab', { name: '본육성 덱' })).toBeVisible();
   });
 });

@@ -79,9 +79,6 @@ importers:
       '@uma/app':
         specifier: workspace:*
         version: link:../../packages/app
-      '@uma/core':
-        specifier: workspace:*
-        version: link:../../packages/core
       '@uma/feature-import':
         specifier: workspace:*
         version: link:../../packages/features/import
@@ -97,9 +94,6 @@ importers:
       '@uma/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
-      '@uma/schema':
-        specifier: workspace:*
-        version: link:../../packages/schema
       '@uma/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -186,12 +180,6 @@ importers:
       '@uma/platform':
         specifier: workspace:*
         version: link:../../packages/platform
-      '@uma/schema':
-        specifier: workspace:*
-        version: link:../../packages/schema
-      '@uma/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       preact:
         specifier: ^10.29.8
         version: 10.29.8
@@ -459,9 +447,6 @@ importers:
       '@preact/signals':
         specifier: ^2.11.4
         version: 2.12.0(preact@10.29.8)
-      '@uma/assets':
-        specifier: workspace:*
-        version: link:../../assets
       '@uma/core':
         specifier: workspace:*
         version: link:../../core
@@ -642,6 +627,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@testing-library/preact':
+        specifier: ^3.2.6
+        version: 3.2.6(preact@10.29.8)
       '@types/node':
         specifier: ^22.20.7
         version: 22.20.7
@@ -925,9 +913,15 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@testing-library/preact':
+        specifier: ^3.2.6
+        version: 3.2.6(preact@10.29.8)
       '@types/node':
         specifier: ^22.20.7
         version: 22.20.7
+      '@uma/platform':
+        specifier: workspace:*
+        version: link:../../platform
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
@@ -949,9 +943,6 @@ importers:
       '@uma/feature-goal':
         specifier: workspace:*
         version: link:../goal
-      '@uma/feature-shell':
-        specifier: workspace:*
-        version: link:../shell
       '@uma/runtime':
         specifier: workspace:*
         version: link:../../runtime
@@ -1073,9 +1064,6 @@ importers:
       '@uma/ui':
         specifier: workspace:*
         version: link:../../ui
-      '@uma/vision':
-        specifier: workspace:*
-        version: link:../../vision
       '@uma/workers':
         specifier: workspace:*
         version: link:../../workers
@@ -1107,9 +1095,6 @@ importers:
       '@uma/assets':
         specifier: workspace:*
         version: link:../../assets
-      '@uma/core':
-        specifier: workspace:*
-        version: link:../../core
       '@uma/runtime':
         specifier: workspace:*
         version: link:../../runtime
@@ -1216,9 +1201,6 @@ importers:
 
   packages/vision:
     dependencies:
-      '@uma/core':
-        specifier: workspace:*
-        version: link:../core
       '@uma/schema':
         specifier: workspace:*
         version: link:../schema
@@ -1232,15 +1214,15 @@ importers:
       '@techstark/opencv-js':
         specifier: 5.0.0-release.1
         version: 5.0.0-release.1
+      '@tesseract.js-data/eng':
+        specifier: 1.0.0
+        version: 1.0.0
       '@tesseract.js-data/kor':
         specifier: 1.0.0
         version: 1.0.0
       '@uma/assets':
         specifier: workspace:*
         version: link:../assets
-      '@uma/core':
-        specifier: workspace:*
-        version: link:../core
       '@uma/domain':
         specifier: workspace:*
         version: link:../domain
@@ -1367,6 +1349,9 @@ importers:
       '@techstark/opencv-js':
         specifier: 5.0.0-release.1
         version: 5.0.0-release.1
+      '@tesseract.js-data/eng':
+        specifier: 1.0.0
+        version: 1.0.0
       '@tesseract.js-data/kor':
         specifier: 1.0.0
         version: 1.0.0
@@ -2304,6 +2289,9 @@ packages:
 
   '@techstark/opencv-js@5.0.0-release.1':
     resolution: {integrity: sha512-PIm+eB0MFtieXoNC2GRao0dv/02sehG+Nv2nSW5D6pQm6J/4WqvDHm0RyoqOmGYQm67jdGiaOdIeTShCY3PIUg==}
+
+  '@tesseract.js-data/eng@1.0.0':
+    resolution: {integrity: sha512-mbTumm6KQPUHyzTPQaF3ObXYnx0SqqfV2nabqFVQBwD6Kl7PhGSLSzOlfFTWy0P3BjghaSKA2W9GB19Jk+ZcTg==}
 
   '@tesseract.js-data/kor@1.0.0':
     resolution: {integrity: sha512-tepYhsYiRJ8E44R27MHxVteEDDLfYQxuvM6u4JlEHcCYqwpefvI5TGzoMgB67kunOvtyEJYtT5zfJ/6R6FVU9w==}
@@ -5318,6 +5306,8 @@ snapshots:
       defer-to-connect: 2.0.1
 
   '@techstark/opencv-js@5.0.0-release.1': {}
+
+  '@tesseract.js-data/eng@1.0.0': {}
 
   '@tesseract.js-data/kor@1.0.0': {}
 

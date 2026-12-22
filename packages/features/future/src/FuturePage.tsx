@@ -2,8 +2,8 @@ import { useComputed, useSignal } from '@preact/signals';
 import { useEffect, useMemo } from 'preact/hooks';
 import type { FeaturePageProps } from '@uma/schema';
 import { keyedStore, navigate, persisted, todayKst, usePlatform } from '@uma/runtime';
-import { Button, EmptyState, PageHeader, Skeleton, Tabs, toast } from '@uma/ui';
-import { futureData, futureLoadError, loadFutureData } from './data.ts';
+import { Button, Collapsible, EmptyState, PageHeader, Skeleton, Tabs, toast } from '@uma/ui';
+import { futureData, futureLoadError, loadFutureData, loadPickupNames } from './data.ts';
 import { m } from './messages.ts';
 import { buildPlanView } from './model.ts';
 import { futureOverridesStore, futurePlanStore, type FutureOverride } from './store.ts';
@@ -11,14 +11,22 @@ import { planCsv } from './csv.ts';
 import { StateDrawer } from './StateDrawer.tsx';
 import { HoldingsBar } from './HoldingsBar.tsx';
 import { PlanTab } from './PlanTab.tsx';
-import { IncomeTab } from './IncomeTab.tsx';
-import { OddsTab } from './OddsTab.tsx';
+import { CalcTab } from './CalcTab.tsx';
+import { NextPickupLine } from './NextPickupLine.tsx';
 import { EventsTab } from './EventsTab.tsx';
 import { ScenarioTab } from './ScenarioTab.tsx';
 import './future.css';
 
-const TABS = ['plan', 'income', 'odds', 'events', 'scenarios'] as const;
-type TabId = (typeof TABS)[number];
+type TabId = 'plan' | 'events' | 'calc';
+/** 주소 → 탭. 탭을 줄이기 전 주소(income·odds·scenarios)도 그 내용이 있는 곳으로 연다 */
+const TAB_OF: Record<string, TabId> = {
+  plan: 'plan',
+  scenarios: 'plan',
+  events: 'events',
+  calc: 'calc',
+  income: 'calc',
+  odds: 'calc',
+};
 
 const plan = persisted(futurePlanStore);
 
@@ -35,13 +43,14 @@ function useOverrides() {
 }
 
 export default function FuturePage({ subpath }: FeaturePageProps) {
-  const tab: TabId = (TABS as readonly string[]).includes(subpath) ? (subpath as TabId) : 'plan';
+  const tab: TabId = TAB_OF[subpath] ?? 'plan';
   const stateOpen = useSignal(false);
   const overrides = useOverrides();
   const platform = usePlatform();
 
   useEffect(() => {
     void loadFutureData();
+    void loadPickupNames();
   }, []);
 
   const data = futureData.value;
@@ -73,10 +82,8 @@ export default function FuturePage({ subpath }: FeaturePageProps) {
     () =>
       [
         { value: 'plan', label: m.tabs.plan, icon: 'coins' },
-        { value: 'income', label: m.tabs.income, icon: 'receipt' },
-        { value: 'odds', label: m.tabs.odds, icon: 'activity' },
         { value: 'events', label: m.tabs.events, icon: 'calendar' },
-        { value: 'scenarios', label: m.tabs.scenarios, icon: 'sliders' },
+        { value: 'calc', label: m.tabs.calc, icon: 'gauge' },
       ] as const,
     [],
   );
@@ -90,7 +97,8 @@ export default function FuturePage({ subpath }: FeaturePageProps) {
             <Button icon="download" variant="secondary" onClick={exportCsv} disabled={!view.value}>
               {m.actions.exportCsv}
             </Button>
-            <Button icon="settings" variant="primary" onClick={() => (stateOpen.value = true)}>
+            {/* 보유 재화는 위 보유 줄에서 바로 넣는다. 이 버튼은 랭크와 구매 일정 같은 계산 조건(UI 점검 #23) */}
+            <Button icon="wallet" variant="secondary" onClick={() => (stateOpen.value = true)}>
               {m.actions.state}
             </Button>
           </>
@@ -109,7 +117,10 @@ export default function FuturePage({ subpath }: FeaturePageProps) {
         </div>
       ) : (
         <>
-          <HoldingsBar plan={plan} onOpenState={() => (stateOpen.value = true)} />
+          <div class="future-top">
+            <NextPickupLine view={view.value} />
+            <HoldingsBar plan={plan} onOpenState={() => (stateOpen.value = true)} />
+          </div>
           <Tabs<TabId>
             label={m.tabs.label}
             value={tab}
@@ -117,17 +128,19 @@ export default function FuturePage({ subpath }: FeaturePageProps) {
             items={tabs}
           >
             {tab === 'plan' && (
-              <PlanTab data={data} plan={plan} view={view.value} overrides={overrides.value} />
+              <div class="future-stack">
+                <PlanTab data={data} plan={plan} view={view.value} overrides={overrides.value} />
+                <Collapsible title={m.more} defaultOpen={subpath === 'scenarios'}>
+                  <h3 class="future-subhead">{m.scenarios.title}</h3>
+                  <ScenarioTab
+                    data={data}
+                    plan={plan.value.value}
+                    overrides={overrides.value}
+                    view={view.value}
+                  />
+                </Collapsible>
+              </div>
             )}
-            {tab === 'income' && (
-              <IncomeTab
-                data={data}
-                plan={plan.value.value}
-                overrides={overrides.value}
-                base={view.value.base}
-              />
-            )}
-            {tab === 'odds' && <OddsTab data={data} />}
             {tab === 'events' && (
               <EventsTab
                 data={data}
@@ -136,12 +149,13 @@ export default function FuturePage({ subpath }: FeaturePageProps) {
                 overrides={overrides.value}
               />
             )}
-            {tab === 'scenarios' && (
-              <ScenarioTab
+            {tab === 'calc' && (
+              <CalcTab
+                kind={subpath === 'odds' ? 'odds' : 'income'}
                 data={data}
                 plan={plan.value.value}
                 overrides={overrides.value}
-                view={view.value}
+                base={view.value.base}
               />
             )}
           </Tabs>

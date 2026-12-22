@@ -14,7 +14,7 @@ const factorEntry = z.object({
   confidence: z.number().min(0).max(1).optional(),
 });
 
-export const liveSchema = z.object({
+const liveSchema = z.object({
   threshold: z.number().min(0).max(1),
   pendingFactors: z
     .array(

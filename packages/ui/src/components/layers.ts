@@ -37,7 +37,7 @@ export function avoidBoxes(): Box[] {
   return stack.flatMap((l) => (l.avoid && l.panel.current ? [layoutBox(l.panel.current)] : []));
 }
 
-export const FOCUSABLE =
+const FOCUSABLE =
   'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
 
 export function focusables(root: HTMLElement): HTMLElement[] {
@@ -49,6 +49,11 @@ export function focusables(root: HTMLElement): HTMLElement[] {
 /** 열린 층 개수(테스트·디버그용) */
 export function openLayerCount(): number {
   return stack.length;
+}
+
+/** 이 패널이 맨 위 층인지. 문서에서 키를 듣는 층은 가려져 있을 때 듣지 않아야 한다 */
+export function isTopLayer(panel: Element | null | undefined): boolean {
+  return !!panel && stack[stack.length - 1]?.panel.current === panel;
 }
 
 let listening = false;
@@ -100,7 +105,7 @@ function onFocusIn(e: FocusEvent) {
 }
 
 /** 앱이 시스템 뒤로가기를 알리는 이벤트(안드로이드, T19). 처리하면 preventDefault로 알려 준다 */
-export const BACK_EVENT = 'uma:back';
+const BACK_EVENT = 'uma:back';
 
 /** 시스템 뒤로가기: 떠 있는 층이 있으면 ESC처럼 맨 위 층만 닫는다(웹·데스크톱에서는 이 이벤트가 오지 않는다) */
 function onBack(e: Event) {

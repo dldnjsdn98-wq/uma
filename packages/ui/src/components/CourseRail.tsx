@@ -102,6 +102,119 @@ export function visibleMarkerLabels(
 /** 좁은 칸에 쓸 짧은 글자: short, 없으면 label 속 숫자 */
 const shortOf = (s: RailSegment) => s.short ?? s.label?.replace(/[^0-9~]/g, '') ?? '';
 
+/** 값 → 가로 위치(px) */
+type Scale = (v: number) => number;
+
+/** 아래 띠(코너·직선·시기). 칸이 좁으면 짧은 글자를, 더 좁으면 글자 없이 */
+function Segments({ segments, x }: { segments: readonly RailSegment[]; x: Scale }) {
+  return (
+    <>
+      {segments.map((s, i) => {
+        const w = x(s.to) - x(s.from);
+        const text = w > 44 ? s.label : w > 14 ? shortOf(s) : '';
+        return (
+          <g key={`s${i}`}>
+            <rect
+              class={`uma-rail__seg${s.kind && s.kind !== 'straight' ? ` uma-rail__seg--${s.kind}` : ''}`}
+              x={x(s.from)}
+              y={Y_SEG}
+              width={Math.max(0, w - 2)}
+              height={18}
+              rx={3}
+            />
+            {s.label && text && (
+              <text
+                class="uma-rail__seg-label"
+                x={(x(s.from) + x(s.to)) / 2}
+                y={Y_SEG + 13}
+                text-anchor="middle"
+              >
+                {text}
+              </text>
+            )}
+            {s.label && <title>{s.label}</title>}
+          </g>
+        );
+      })}
+    </>
+  );
+}
+
+/** 오르막·내리막: 띠 위 얇은 줄 */
+function Slopes({ slopes, x }: { slopes: readonly RailSlope[]; x: Scale }) {
+  return (
+    <>
+      {slopes.map((s, i) => (
+        <rect
+          key={`sl${i}`}
+          class={`uma-rail__slope uma-rail__slope--${s.kind}`}
+          x={x(s.from)}
+          y={Y_SLOPE}
+          width={Math.max(2, x(s.to) - x(s.from) - 2)}
+          height={5}
+          rx={2}
+        >
+          <title>{s.kind === 'uphill' ? '오르막' : '내리막'}</title>
+        </rect>
+      ))}
+    </>
+  );
+}
+
+/** 레일 위 막대(발동 구간 등) */
+function Ranges({ ranges, x }: { ranges: readonly RailRange[]; x: Scale }) {
+  return (
+    <>
+      {ranges.map((r, i) => (
+        <g key={`r${i}`}>
+          <rect
+            class={`uma-rail__range${r.tone === 'danger' ? ' uma-rail__range--danger' : ''}`}
+            x={x(r.from)}
+            y={Y_RANGE}
+            width={Math.max(2, x(r.to) - x(r.from))}
+            height={10}
+            rx={2}
+          />
+          {r.label && (
+            <text class="uma-rail__range-label" x={x(r.from)} y={Y_RANGE - 4}>
+              {r.label}
+            </text>
+          )}
+        </g>
+      ))}
+    </>
+  );
+}
+
+/** 깃발 표지. 겹치는 글자는 숨기고 깃발만 남긴다 */
+function Markers({ markers, x }: { markers: readonly RailMarker[]; x: Scale }) {
+  const shown = visibleMarkerLabels(
+    markers.map((m) => ({ x: x(m.at), label: m.label, accent: m.tone === 'accent' })),
+  );
+  return (
+    <>
+      {markers.map((m, i) => (
+        <g key={`m${i}`} class={m.tone === 'accent' ? 'uma-rail__marker--accent' : undefined}>
+          <line
+            class="uma-rail__marker"
+            x1={x(m.at)}
+            x2={x(m.at)}
+            y1={Y_FLAG - 14}
+            y2={Y_RAIL - 6}
+          />
+          <path class="uma-rail__marker-head" d={`M${x(m.at)},${Y_FLAG - 14} l9,4 l-9,4 z`} />
+          {shown.has(i) && (
+            <text class="uma-rail__marker-label" x={x(m.at) + 12} y={Y_FLAG - 7}>
+              {m.label}
+            </text>
+          )}
+          <title>{m.label}</title>
+        </g>
+      ))}
+    </>
+  );
+}
+
 /**
  * 코스 레일(대표 요소, docs/05 5.4): 경기장 레일처럼 가로선 위에 거리 표지를 둔 띠.
  * 시간·거리가 있는 정보(코스 분석, 육성 진행, 미래시 타임라인)는 모두 이 형태로 보여 준다.
@@ -132,9 +245,6 @@ export function CourseRail({
   const maxLabels = Math.max(2, Math.floor((W - 2 * PX) / minLabelSpacing));
   const labelEvery = Math.max(1, Math.ceil(ticks.length / maxLabels));
   const hasSeg = segments.length > 0 || slopes.length > 0;
-  const shownMarkers = visibleMarkerLabels(
-    markers.map((m) => ({ x: x(m.at), label: m.label, accent: m.tone === 'accent' })),
-  );
   const yTickLabel = hasSeg ? Y_SEG + 32 : Y_RAIL + 22;
   const height = yTickLabel + 8;
 
@@ -155,62 +265,9 @@ export function CourseRail({
         role="img"
         aria-label={label}
       >
-        {/* 아래 띠 */}
-        {segments.map((s, i) => (
-          <g key={`s${i}`}>
-            <rect
-              class={`uma-rail__seg${s.kind && s.kind !== 'straight' ? ` uma-rail__seg--${s.kind}` : ''}`}
-              x={x(s.from)}
-              y={Y_SEG}
-              width={Math.max(0, x(s.to) - x(s.from) - 2)}
-              height={18}
-              rx={3}
-            />
-            {s.label && (x(s.to) - x(s.from) > 44 || (shortOf(s) && x(s.to) - x(s.from) > 14)) && (
-              <text
-                class="uma-rail__seg-label"
-                x={(x(s.from) + x(s.to)) / 2}
-                y={Y_SEG + 13}
-                text-anchor="middle"
-              >
-                {x(s.to) - x(s.from) > 44 ? s.label : shortOf(s)}
-              </text>
-            )}
-            {s.label && <title>{s.label}</title>}
-          </g>
-        ))}
-        {/* 오르막·내리막: 띠 위 얇은 줄 */}
-        {slopes.map((s, i) => (
-          <rect
-            key={`sl${i}`}
-            class={`uma-rail__slope uma-rail__slope--${s.kind}`}
-            x={x(s.from)}
-            y={Y_SLOPE}
-            width={Math.max(2, x(s.to) - x(s.from) - 2)}
-            height={5}
-            rx={2}
-          >
-            <title>{s.kind === 'uphill' ? '오르막' : '내리막'}</title>
-          </rect>
-        ))}
-        {/* 레일 위 구간 */}
-        {ranges.map((r, i) => (
-          <g key={`r${i}`}>
-            <rect
-              class={`uma-rail__range${r.tone === 'danger' ? ' uma-rail__range--danger' : ''}`}
-              x={x(r.from)}
-              y={Y_RANGE}
-              width={Math.max(2, x(r.to) - x(r.from))}
-              height={10}
-              rx={2}
-            />
-            {r.label && (
-              <text class="uma-rail__range-label" x={x(r.from)} y={Y_RANGE - 4}>
-                {r.label}
-              </text>
-            )}
-          </g>
-        ))}
+        <Segments segments={segments} x={x} />
+        <Slopes slopes={slopes} x={x} />
+        <Ranges ranges={ranges} x={x} />
         {/* 레일(바깥선 + 안쪽선)과 기둥 */}
         <line class="uma-rail__line" x1={PX} x2={W - PX} y1={Y_RAIL - 6} y2={Y_RAIL - 6} />
         <line
@@ -239,25 +296,7 @@ export function CourseRail({
             </g>
           );
         })}
-        {/* 깃발 표지 */}
-        {markers.map((m, i) => (
-          <g key={`m${i}`} class={m.tone === 'accent' ? 'uma-rail__marker--accent' : undefined}>
-            <line
-              class="uma-rail__marker"
-              x1={x(m.at)}
-              x2={x(m.at)}
-              y1={Y_FLAG - 14}
-              y2={Y_RAIL - 6}
-            />
-            <path class="uma-rail__marker-head" d={`M${x(m.at)},${Y_FLAG - 14} l9,4 l-9,4 z`} />
-            {shownMarkers.has(i) && (
-              <text class="uma-rail__marker-label" x={x(m.at) + 12} y={Y_FLAG - 7}>
-                {m.label}
-              </text>
-            )}
-            <title>{m.label}</title>
-          </g>
-        ))}
+        <Markers markers={markers} x={x} />
         {current !== undefined && (
           <circle class="uma-rail__current" cx={x(current)} cy={Y_RAIL - 3} r={6} />
         )}

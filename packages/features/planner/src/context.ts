@@ -1,7 +1,12 @@
 /** 화면 조각들이 함께 쓰는 값(페이지가 한 번 계산해 내려 준다) */
 import type { CardView } from '@uma/data';
 import type { AffinityIndex } from '@uma/domain/affinity';
-import type { EvaluateContext, IndividualSource, TreeEvaluation } from '@uma/domain/lineage';
+import {
+  nodeAt,
+  type EvaluateContext,
+  type IndividualSource,
+  type TreeEvaluation,
+} from '@uma/domain/lineage';
 import type { PlannerData } from './data.ts';
 import type { ResolvedInputs } from './model.ts';
 import type { WorkerInput } from './search.ts';
@@ -28,3 +33,9 @@ export interface PlannerCtx {
   /** Worker 데이터(고를 수 있는 카드 + 상성) */
   worker: WorkerInput;
 }
+
+/** 초안의 칸 → 캐릭터(빈칸은 null). 상성 계산용 */
+export const characterAt = (ctx: PlannerCtx, draft: PlannerState['draft']) => (i: number) => {
+  const cardId = nodeAt(draft, i)?.cardId;
+  return cardId ? (ctx.card(cardId)?.characterId ?? null) : null;
+};

@@ -239,5 +239,30 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
     - 이미지 격자용 `uma-image-grid`를 추가했다(기능 격자 교체는 T02·T08 몫).
   - #19: 설정 백업 [가져오기] 아이콘을 `import`로 했다. 중복 아이콘을 나누려면 schema `IconName` 추가(계약)가 필요해 총괄에 확인을 요청했다.
   - 재현 안 됨: #09(링크는 이미 토큰 색), #25(#123에서 고침).
+- **UI/UX 점검 후속(2026-12-16)**
+  - #19: `IconName`에 `compare`(Columns2)·`factor`(Dna)·`screen`(MonitorSmartphone)·`gauge`(Gauge)·`wallet`(Wallet)을 추가했다(총괄 승인, 계약 추가). `pointer`는 T15 #178을 본 뒤로 미뤘다. 기능별 교체는 각 세션 몫이다.
+  - T03 요청(#17): 표가 아닌 목록용 레일선 행 클래스 `uma-rows`·`uma-row`·`uma-row--action`·`uma-row__main`·`__desc`·`__meta`·`__go`를 만들고, `LinkRow`도 이 클래스로 바꿨다.
+  - #02(T01 확인): 빈 네모는 lazy 로딩 전 모습이었다. `ImageCard`는 불러오는 동안에도 첫 글자를 밑에 깔고, 불러오면 지운다.
+  - T08 전달: 이미지 위 중립 배지는 바탕을 채운다(`.uma-image-card__frame .uma-badge`, 색 배지는 그대로).
+  - #11(T11 전달): 작은 아이콘 버튼(`IconButton size="sm"`)도 터치에서 눌림 영역을 44×44로 넓혔다. 그 기준으로 `.uma-btn`에 `position: relative`를 줬다.
+  - #23(T14 전달): `Tabs`가 넘치면 고른 탭이 보이게 탭 줄 안에서만 가로 스크롤한다(`scrollIntoRow`, 페이지는 움직이지 않음). 가장자리 그림자는 #181에 들어갔다.
+  - `tour.spec` "Esc로 건너뛰고, 명령 팔레트로 다시 연다": 팔레트가 뜨고 입력칸에 포커스가 간 것, 항목이 선택된 것을 기다린 뒤 Enter를 누르게 고쳤다(부하 때 다른 입력칸을 잡던 문제).
+- **리팩토링(2026-12-22, `docs/refactor/2026-12-22-리팩토링.md`)**: 동작과 화면은 그대로다.
+  - 공용 훅 `useLoad`(`@uma/runtime`)를 만들었다(계약 추가, 별도 PR).
+  - `components.css`를 `styles/components/*.css`로 나눴다. `@import` 순서가 우선순위라 원래 순서를 지켰고, 빌드된 CSS가 전과 같다. 떠 있는 층(`overlay.css`)과 터치 영역(`touch.css`)은 여러 컴포넌트가 규칙을 함께 써서 묶어 뒀다.
+  - Shell은 사이드바 상태·메뉴·상단 바·화면 고르기로, 설정 화면은 '화면'·'정보' 구역으로 나누고 네 곳에 있던 설정 줄(`Row`)을 하나로 합쳤다. Table·CourseRail·CommandPalette는 계산과 부분 화면을 떼고, UI 갤러리는 구역별 파일로 나눴다.
+  - `Picker`는 그대로 뒀다: 목록 하나와 키보드 조작이 전부라 나누면 상태만 넘겨 다니게 된다.
+- **화면 점검 구현(2026-12-22)**
+  - K1 `NumberField`: 치는 동안에는 자르지 않고, 범위에 맞는 값만 바로 알린다. 떠날 때만 알리는 방식은 결과가 늦게 바뀌고 드로어를 닫을 때 값을 잃을 수 있어 쓰지 않았다.
+  - K7: 스킬 화면 테두리 설정은 `shell.settings` v6의 `skillOutlines`(기본 켜짐). 다른 기능은 `appSettings`로 읽는다.
+  - A5: 폰 하단 탭은 메뉴 앞에서부터 4개이고, `requires`가 있는 기능(그 기기에서만 되는 육성 도우미)은 꼭 넣는다. `FeatureNav`에 칸을 더하지 않아 계약은 그대로다.
+  - C2: '개발 중 기능'을 '문제 확인 > 인식 진단'으로 바꿨다. 저장값 `showPreview`는 그대로다.
+  - A1: 목표가 끝났는지 모르는 동안에는 덱·인자작을 권하지 않고, 할 일이 비어도 "모두 마쳤어요" 대신 불러오는 중으로 보인다.
+  - D20: `Table`의 행은 안쪽 버튼·링크·입력칸에서 난 키와 누름을 받지 않는다. 행 안에 버튼을 둘 때 `stopPropagation`이 필요 없다.
+  - D32: 문서에서 키를 듣는 층은 맨 위 층일 때만 듣는다(`layers.ts`의 `isTopLayer`).
+  - D37: 이미지 격자는 폰에서 세 칸이다. 카드가 96px보다 작아질 폭이면 두 칸으로 둔다.
+  - D39: 공용 컴포넌트의 id는 Preact `useId`가 아니라 `useUniqueId`로 만든다(형제끼리 id가 겹침).
+  - D47: 저장소 값에 입력칸을 맞추는 일은 effect가 아니라 그리는 중에 한다(늦게 도는 effect가 방금 넣은 값을 덮어씀).
+  - D63: `Chip`의 `aria-label`은 누르는 칩에만 붙는다. 표시용 칩은 역할이 없는 글자라 이름을 붙여도 읽히지 않는다.
 - **버전**: TypeScript 6.0(typescript-eslint가 <6.1 지원), Preact 10.29(11은 테스트 도구 호환을 확인하지 않음), Vite 8, Vitest 5, Electron 45, electron-vite 6, Playwright 1.63, zod 4, Node 22.
 - **폰트**: (개편 직후) SUIT → Pretendard → 시스템 순서였고, T01 통합 때 SUIT를 번들하기로 바꿨다(위 "글꼴").
