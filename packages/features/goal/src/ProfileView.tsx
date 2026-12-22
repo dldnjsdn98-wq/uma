@@ -23,7 +23,7 @@ import { editGoal, saveFailed } from './actions.ts';
 import { BalanceEditor } from './BalanceEditor.tsx';
 import type { BaseData } from './data.ts';
 import { m } from './messages.ts';
-import { setBalanceRule, setSkillMark, setSkillWeight } from './model.ts';
+import { raceEnded, setBalanceRule, setSkillMark, setSkillWeight } from './model.ts';
 import { SkillTable } from './SkillTable.tsx';
 import {
   courseRail,
@@ -48,7 +48,7 @@ function Summary({ profile, today }: { profile: GoalProfile; today: string }) {
           {m.summary.estimated}
         </Badge>
       )}
-      {r.endKr && r.endKr < today && <Badge>{m.summary.ended}</Badge>}
+      {raceEnded(r, today) && <Badge>{m.summary.ended}</Badge>}
       {raceContext(r).rules.banDebuffs && (
         <Badge tone="danger" icon="error">
           {m.summary.debuffBan}
