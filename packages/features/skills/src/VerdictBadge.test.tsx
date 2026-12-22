@@ -15,7 +15,11 @@ const judgement = (o: Partial<SkillJudgement>): SkillJudgement => ({
 
 describe('판정 표시', () => {
   it('남은 조건이 있으면 확인 필요 대신 그 조건을 보인다', () => {
-    const remaining = { label: '종반 발동', details: ['구간 ≥ 종반, 순위 ≤ 3'] };
+    const remaining = {
+      label: '종반 발동',
+      details: ['구간 ≥ 종반, 순위 ≤ 3'],
+      basis: 'race' as const,
+    };
     render(<VerdictBadge row={{ judgement: judgement({}), remaining }} />);
     expect(screen.getByText('종반 발동').getAttribute('title')).toContain('구간 ≥ 종반, 순위 ≤ 3');
     expect(screen.queryByText('확인 필요')).toBeNull();

@@ -163,6 +163,7 @@ describe('목록', () => {
     expect(of('3').remaining).toEqual({
       label: '코너 발동',
       details: ['코너 번호(0=직선) ≠ 0'],
+      basis: 'race',
     });
     expect(of('4').remaining?.label).toBe('항상 발동');
     expect(of('1').judgement.verdict).toBe('ok');

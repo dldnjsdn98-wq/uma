@@ -7,6 +7,7 @@
 import {
   evaluateCondition,
   parseCondition,
+  STATIC_CONDITION_KEYS,
   type ConditionContext,
   type JudgeableSkill,
   type Term,
@@ -16,8 +17,14 @@ import { conditionKeyLabel, describeCondition, hasConditionLabel } from './descr
 export interface RemainingConditions {
   /** 목록에 쓰는 짧은 말. 분기가 여럿이고 서로 다르면 "외 n"을 붙인다 */
   label: string;
-  /** 분기마다 남은 조건 전부(문장) */
+  /** 분기마다 남은 조건 전부(문장). 사전 조건은 "사전 조건: "으로 시작한다 */
   details: string[];
+  /**
+   * - `race`: 대회 조건은 모두 맞고 레이스 중 조건만 남음
+   * - `race-unknown`: 대회에서 정하지 않았거나 판정하지 못하는 대회 조건도 남음(예: 날씨 미확인)
+   * - `blocked`: 같은 스킬의 다른 분기가 먼저 발동해야 하는데, 그 분기가 이 레이스에 맞지 않음
+   */
+  basis: 'race' | 'race-unknown' | 'blocked';
 }
 
 type Compare = Extract<Term, { kind: 'compare' }>;
@@ -62,21 +69,19 @@ const PHASE_PARTS: readonly (readonly [string, string])[] = [
   ['phase_straight_random', ''],
 ];
 
-function phaseText(terms: Terms): string | null {
+/** 구간. exact는 한 구간으로 정해진 것(이상·이하가 아닌 것) */
+function phaseText(terms: Terms): { text: string; exact: boolean } | null {
   for (const [key, part] of PHASE_PARTS) {
     const name = PHASES[find(terms, key, '==')?.value ?? -1];
-    if (name) return part ? `${name} ${part}` : name;
+    if (name) return { text: part ? `${name} ${part}` : name, exact: true };
   }
-  const r = range(terms, 'phase');
-  if (r) {
-    const { min, max } = r;
-    if (min !== null && min === max) return PHASES[min] ?? null;
-    if (min !== null && max === null) return min === 1 ? '중반 이후' : (PHASES[min] ?? null);
-    if (min === null && max !== null) return PHASES[max] ? `${PHASES[max]}까지` : null;
-    if (min !== null && max !== null && PHASES[min] && PHASES[max])
-      return `${PHASES[min]}~${PHASES[max]}`;
-  }
-  return isOn(terms, 'is_lastspurt') ? '라스트 스퍼트' : null;
+  const { min = null, max = null } = range(terms, 'phase') ?? {};
+  const [from, to] = [PHASES[min ?? -1], PHASES[max ?? -1]];
+  if (from && min === max) return { text: from, exact: true };
+  if (from && to) return { text: `${from}~${to}`, exact: false };
+  if (from) return { text: min === 1 ? '중반 이후' : from, exact: false };
+  if (to) return { text: `${to}까지`, exact: false };
+  return isOn(terms, 'is_lastspurt') ? { text: '라스트 스퍼트', exact: false } : null;
 }
 
 /** 한 지점을 뜻하는 좁은 범위(예: 199~201, 50~51)의 대표 값: 5의 배수가 있으면 그 값, 없으면 가운데 */
@@ -84,27 +89,28 @@ const pointOf = (min: number, max: number) => {
   const five = Math.floor(max / 5) * 5;
   return five >= min ? five : Math.round((min + max) / 2);
 };
+const isPoint = (min: number, max: number) => max - min <= 2;
 
-/** 진행률·남은 거리로 정한 지점 */
-function pointText(terms: Terms): string | null {
+/** 언제: 양쪽이 막힌 지점 → 한 구간 → 남은 거리 이내 → 열린 구간 → 한쪽만 막힌 지점 순으로 좁은 것을 쓴다 */
+function timeText(terms: Terms): string | null {
   const left = range(terms, 'remain_distance');
-  if (left) {
-    const { min, max } = left;
-    if (min !== null && max !== null)
-      return max - min <= 2 ? `남은 ${pointOf(min, max)}m` : `남은 ${max}~${min}m`;
-    return max !== null ? `남은 ${max}m 이내` : `남은 ${min}m 전`;
-  }
-  const after = find(terms, 'distance_rate_after_random', '==');
-  if (after) return after.value === 50 ? '후반' : `${after.value}% 이후`;
   const rate = range(terms, 'distance_rate');
-  if (rate) {
-    const { min, max } = rate;
-    if (min !== null && max !== null)
-      return max - min <= 2 ? `${pointOf(min, max)}% 지점` : `${min}~${max}% 지점`;
-    if (min !== null) return min === 50 ? '후반' : `${min}% 이후`;
-    return max === 50 ? '전반' : `${max}% 이전`;
+  if (left && left.min !== null && left.max !== null) {
+    const { min, max } = left;
+    return isPoint(min, max) ? `남은 ${pointOf(min, max)}m` : `남은 ${max}~${min}m`;
   }
-  return null;
+  if (rate && rate.min !== null && rate.max !== null) {
+    const { min, max } = rate;
+    return isPoint(min, max) ? `${pointOf(min, max)}% 지점` : `${min}~${max}% 지점`;
+  }
+  const phase = phaseText(terms);
+  if (phase?.exact) return phase.text;
+  if (left && left.max !== null) return `남은 ${left.max}m 이내`;
+  if (phase) return phase.text;
+  const after = find(terms, 'distance_rate_after_random', '==')?.value ?? rate?.min ?? null;
+  if (after !== null) return after === 50 ? '후반' : `${after}% 이후`;
+  if (rate) return rate.max === 50 ? '전반' : `${rate.max}% 이전`;
+  return left ? `남은 ${left.min}m 전` : null;
 }
 
 const STRAIGHTS = [
@@ -141,8 +147,7 @@ function whereText(terms: Terms): string | null {
   const place = placeText(terms);
   // 최종 코너·직선은 그 자체로 시점이 정해진다
   if (place?.final) return place.text;
-  const time = phaseText(terms) ?? pointText(terms);
-  return [time, place?.text].filter(Boolean).join(' ') || null;
+  return [timeText(terms), place?.text].filter(Boolean).join(' ') || null;
 }
 
 function orderText(terms: Terms): string | null {
@@ -175,15 +180,33 @@ const SITUATIONS: readonly (readonly [(t: Terms) => unknown, string])[] = [
   [(t) => find(t, 'is_badstart', '==', 0), '늦지 않게 출발했을 때'],
 ];
 
+/** 레이스가 시작되기 전에 정해지지만 판정하지 못하는 대회 조건 */
+const RACE_KEYS: ReadonlySet<string> = new Set([
+  ...STATIC_CONDITION_KEYS,
+  'corner_count',
+  'grade',
+  'is_abroad',
+  'is_dirtgrade',
+  'time',
+]);
+/** 대부분의 주자가 만족하는 곁가지 조건. 다른 조건이 있으면 이름으로 쓰지 않는다 */
+const isGuard = (t: Compare) =>
+  t.key === 'accumulatetime' ||
+  ((t.key === 'temptation_count' || t.key === 'is_temptation') && t.op === '==' && t.value === 0);
+/** "경과 시간(초)" → "경과 시간" */
+const shortLabel = (key: string) => conditionKeyLabel(key).replace(/\(.*\)$/, '');
+
 function branchLabel(terms: Terms): string {
+  const race = terms.find((t) => RACE_KEYS.has(t.key));
+  if (race) return `${shortLabel(race.key)} 미확인`;
   const where = whereText(terms);
   if (where) return `${where} 발동`;
   const situation = SITUATIONS.find(([test]) => test(terms))?.[1] ?? orderText(terms);
   if (situation) return situation;
   if (terms.length > 0 && terms.every((t) => t.key === 'always')) return '항상 발동';
-  const named = terms.find((t) => hasConditionLabel(t.key));
-  // "경과 시간(초)" → "경과 시간 조건"
-  return named ? `${conditionKeyLabel(named.key).replace(/\(.*\)$/, '')} 조건` : '레이스 중 조건';
+  const main = terms.filter((t) => !isGuard(t));
+  const named = (main.length > 0 ? main : terms).find((t) => hasConditionLabel(t.key));
+  return named ? `${shortLabel(named.key)} 조건` : '레이스 중 조건';
 }
 
 /** 조건식에서 이 레이스에 살아남은 분기마다 모르는 항만 남긴다 */
@@ -194,35 +217,55 @@ function survivingUnknowns(expr: string, ctx: ConditionContext): Term[][] {
     .map((b) => b.filter((t) => t.kind === 'raw' || ctx[t.key] == null));
 }
 
-const termSource = (t: Term) => (t.kind === 'raw' ? t.text : `${t.key}${t.op}${t.value}`);
+const comparesOf = (branch: readonly Term[]) =>
+  branch.filter((t): t is Compare => t.kind === 'compare');
+const hasRaceKey = (branch: readonly Term[]) =>
+  comparesOf(branch).some((t) => RACE_KEYS.has(t.key));
+const sentence = (branch: readonly Term[]) =>
+  describeCondition(
+    branch.map((t) => (t.kind === 'raw' ? t.text : `${t.key}${t.op}${t.value}`)).join('&'),
+  ).join(', ');
+
+function joinLabels(labels: readonly string[]): string {
+  const unique = [...new Set(labels)];
+  if (unique.length === 1) return unique[0]!;
+  // 코너마다 분기를 나눈 스킬(1~4코너)은 "코너 발동" 하나로 모은다
+  if (unique.every((l) => /^\d코너 발동$/.test(l))) return '코너 발동';
+  return `${unique[0]} 외 ${unique.length - 1}`;
+}
 
 /**
  * 스킬에 남은 조건. 살아남은 분기가 없거나(발동 불가) 남은 조건이 하나도 없으면 null.
- * 발동 조건에 남은 것이 없고 사전 조건에만 있으면 사전 조건을 쓴다.
+ * 요약은 발동 조건으로 만들고, 발동 조건에 남은 것이 없으면 사전 조건으로 만든다.
  */
 export function remainingConditions(
   skill: Pick<JudgeableSkill, 'conditionGroups'>,
   ctx: ConditionContext,
 ): RemainingConditions | null {
-  const labels = new Set<string>();
+  /** 스스로 발동하는 분기와, 같은 스킬의 다른 분기가 먼저 발동해야 하는 분기 */
+  const first: string[] = [];
+  const following: string[] = [];
   const details = new Set<string>();
+  let raceKnown = false;
   for (const g of skill.conditionGroups) {
     const pre = survivingUnknowns(g.precondition, ctx);
-    if (pre.length === 0) continue;
     const own = survivingUnknowns(g.condition, ctx);
-    for (const branch of own.some((b) => b.length > 0) ? own : own.length > 0 ? pre : []) {
-      if (branch.length === 0) continue;
-      labels.add(branchLabel(branch.filter((t): t is Compare => t.kind === 'compare')));
-      details.add(describeCondition(branch.map(termSource).join('&')).join(', '));
+    if (pre.length === 0 || own.length === 0) continue;
+    const isLeft = (b: readonly Term[]) => b.length > 0;
+    for (const b of (own.some(isLeft) ? own : pre).filter(isLeft)) {
+      const terms = comparesOf(b);
+      (isOn(terms, 'is_activate_other_skill_detail') ? following : first).push(branchLabel(terms));
     }
+    for (const b of pre.filter(isLeft)) details.add(`사전 조건: ${sentence(b)}`);
+    for (const b of own.filter(isLeft)) details.add(sentence(b));
+    raceKnown ||= !pre.every(hasRaceKey) && !own.every(hasRaceKey);
   }
-  if (labels.size === 0) return null;
-  // 코너마다 분기를 나눈 스킬(1~4코너)은 "코너 발동" 하나로 모은다
-  if (labels.size > 1 && [...labels].every((l) => /^\d코너 발동$/.test(l)))
-    return { label: '코너 발동', details: [...details] };
-  const [first] = labels;
+  if (details.size === 0) return null;
+  if (first.length === 0)
+    return { label: '먼저 발동할 조건 불일치', details: [...details], basis: 'blocked' };
   return {
-    label: labels.size > 1 ? `${first} 외 ${labels.size - 1}` : first!,
+    label: joinLabels([...first, ...following]),
     details: [...details],
+    basis: raceKnown ? 'race' : 'race-unknown',
   };
 }

@@ -29,7 +29,10 @@ export function VerdictBadge({
       // 상태가 아니라 설명이라 배지로 두르지 않는다. 폰에서는 줄을 바꿔 표가 넘치지 않는다
       if (remaining)
         return (
-          <span class="skills-remaining" title={m.remainingHelp(remaining.details)}>
+          <span
+            class="skills-remaining"
+            title={[m.remainingHelp[remaining.basis], ...remaining.details].join('\n')}
+          >
             {remaining.label}
           </span>
         );

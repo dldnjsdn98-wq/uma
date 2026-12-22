@@ -39,6 +39,12 @@ describe('남은 조건 요약', () => {
     ['distance_rate>=66&distance_rate<=68', '67% 지점 발동'],
     ['distance_rate>=50', '후반 발동'],
     ['distance_rate>=40&distance_rate<=50', '40~50% 지점 발동'],
+    // 구간과 지점이 함께 있으면 더 좁은 쪽
+    ['phase>=2&remain_distance<=401&remain_distance>=399', '남은 400m 발동'],
+    ['phase>=2&remain_distance<=600', '남은 600m 이내 발동'],
+    ['phase==2&remain_distance<=600', '종반 발동'],
+    ['distance_rate>=66&distance_rate<=68&remain_distance>=500', '67% 지점 발동'],
+    ['distance_rate>=45&remain_distance>=1000', '45% 이후 발동'],
     // 시점이 없으면 상황이나 순위
     ['change_order_onetime<0&accumulatetime>=5', '추월했을 때'],
     ['change_order_onetime>0', '추월당했을 때'],
@@ -51,6 +57,10 @@ describe('남은 조건 요약', () => {
     ['order==1&order_rate<=40', '1위일 때'],
     ['post_number<=3', '게이트 번호 조건'],
     ['hp_per>=30', '남은 지구력 조건'],
+    ['accumulatetime>=5&behind_near_lane_time>=3', '바로 뒤 주자 지속 조건'],
+    ['is_temptation==0&running_style_temptation_count_nige>=1', '흥분한 도주 수 조건'],
+    ['accumulatetime>=5&some_new_key==1', '레이스 중 조건'],
+    ['accumulatetime>=5', '경과 시간 조건'],
     ['some_new_key==1', '레이스 중 조건'],
     ['이상한 조건', '레이스 중 조건'],
     ['always==1', '항상 발동'],
@@ -63,7 +73,7 @@ describe('남은 조건 요약', () => {
       skill('ground_type==1&phase>=2&order<=3@ground_type==2&corner!=0'),
       ctx,
     );
-    expect(r).toEqual({ label: '종반 발동', details: ['구간 ≥ 종반, 순위 ≤ 3'] });
+    expect(r).toEqual({ label: '종반 발동', details: ['구간 ≥ 종반, 순위 ≤ 3'], basis: 'race' });
   });
 
   it('분기가 서로 다르면 나머지 수를, 같으면 하나만', () => {
@@ -78,6 +88,45 @@ describe('남은 조건 요약', () => {
     expect(label('ground_type==1', 'phase==1')).toBe('중반 발동');
     expect(label('phase>=2', 'phase==1')).toBe('종반 발동');
     expect(label('phase>=2', 'ground_type==2')).toBeNull();
+  });
+
+  it('사전 조건도 남은 조건에 적는다', () => {
+    const r = remainingConditions(skill('phase>=2', 'phase==1&order==1'), ctx);
+    expect(r?.details).toEqual(['사전 조건: 구간 = 중반, 순위 = 1', '구간 ≥ 종반']);
+  });
+
+  it('대회에서 정하지 않은 조건이 있으면 맞다고 하지 않는다', () => {
+    const unset = { ...ctx, weather: null };
+    expect(remainingConditions(skill('weather==3&phase>=2'), unset)).toMatchObject({
+      label: '날씨 미확인',
+      basis: 'race-unknown',
+    });
+    expect(remainingConditions(skill('phase>=2', 'weather==3'), unset)?.basis).toBe('race-unknown');
+    expect(remainingConditions(skill('weather==3@phase>=2'), unset)?.basis).toBe('race');
+    expect(remainingConditions(skill('is_dirtgrade==1'), ctx)).toMatchObject({
+      label: '지방 교류 경주 미확인',
+      basis: 'race-unknown',
+    });
+  });
+
+  it('다른 분기가 먼저 발동해야 하는 분기만 남으면 발동한다고 적지 않는다', () => {
+    const groups = (firstGround: number) => ({
+      conditionGroups: [
+        { precondition: '', condition: `ground_type==${firstGround}&phase==1` },
+        {
+          precondition: '',
+          condition: 'is_activate_other_skill_detail==1&remain_distance<=200',
+        },
+      ],
+    });
+    expect(remainingConditions(groups(2), ctx)).toMatchObject({
+      label: '먼저 발동할 조건 불일치',
+      basis: 'blocked',
+    });
+    expect(remainingConditions(groups(1), ctx)).toMatchObject({
+      label: '중반 발동 외 1',
+      basis: 'race',
+    });
   });
 
   it('dynamic 판정이면 데이터가 없을 때만 null이다', () => {
