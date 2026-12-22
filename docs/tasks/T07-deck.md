@@ -2,7 +2,7 @@
 
 | 상태 | 선행 작업 | 명세 | 작업 브랜치 |
 |---|---|---|---|
-| 🟨 리뷰(후속) | T02, T06 | DECK-01~13, DECK 변경 상자 | `feat/t07-deck`(병합), 후속 `feat/t07-feedback` |
+| 🟨 리뷰(리팩토링) | T02, T06 | DECK-01~13, DECK 변경 상자 | `feat/t07-deck`(병합), `refactor/t07` |
 
 **시작 문구** (새 채팅에 붙여 넣기)
 
@@ -99,3 +99,7 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
     - 로딩 중에는 무엇을 기다리는지 한 줄로 알린다(데이터 → 목표 → 보유 → 설계).
     - 캡처: [덱 1440 밝게](img/t07-uiux-1440-light.png) · [어둡게](img/t07-uiux-1440-dark.png) · [390 밝게](img/t07-uiux-390-light.png) · [어둡게](img/t07-uiux-390-dark.png) · [보유 데이터 실패 1440](img/t07-uiux-error-1440-light.png) · [390 어둡게](img/t07-uiux-error-390-dark.png)
     - 추천 화면 critique 반영: 대상이 없을 때 뿌리의 '대상 없음'을 [대상 고르기] 버튼(검색 칸으로 이동)으로, '덱 점수'에 ⓘ 도움말, '못 얻는 목표 스킬'에서 모든 줄에 붙던 '핵심' 배지를 빼고 필수만 표시.
+21. **리팩토링(2026-12-22, `docs/refactor/2026-12-22-리팩토링.md`)**: 화면·문구·계산 결과·저장 형식·공개 API는 그대로다.
+    - `balancedDeck`을 준비(`planSearch`) → 카드 평가(`evaluate`) → 채우기(`fillDeck`) → 시작 카드(`seedCards`) → 비교(`isBetter`) → 배치(`layOut`)로 나눴다.
+    - 인자작 덱 탭을 덱 그림 `DeckTree`, 목표 스킬 목록 `SkillLines`, 고급 `AdvancedOptions`로 나누고, 여러 탭이 같이 쓰는 이름 표시는 `labels.ts`에 모았다. `DeckPage`는 공용 `useLoad`를 쓴다.
+    - 전후 비교: 무작위 덱 3,000건의 결과와 실제 데이터 화면 360건의 HTML이 같다.
