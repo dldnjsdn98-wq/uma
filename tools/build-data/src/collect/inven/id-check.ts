@@ -3,7 +3,7 @@
 export type OwnerStatus = 'match' | 'nameMismatch' | 'unknownId';
 
 /** 비교용 이름: 공백·문장부호·괄호 제거, 소문자 */
-export const nameKey = (s: string): string =>
+const nameKey = (s: string): string =>
   s
     .normalize('NFKC')
     .toLowerCase()

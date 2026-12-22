@@ -68,14 +68,14 @@ test('보유목록 JSON: 가져와 반영하고 같은 형식으로 내보낸다
     supports: [],
   });
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: '파일 열기' }).click();
+  await page.getByRole('button', { name: 'JSON 가져오기' }).click();
   await (
     await chooser
   ).setFiles({ name: 'owned.json', mimeType: 'application/json', buffer: Buffer.from(json) });
   await page.getByRole('button', { name: '반영', exact: true }).click();
   await expect(page.getByText('2종 반영됨')).toBeVisible();
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: '내보내기' }).click();
+  await page.getByRole('button', { name: 'JSON 내보내기' }).click();
   const file = await download;
   const chunks: Buffer[] = [];
   for await (const c of await file.createReadStream()) chunks.push(c as Buffer);

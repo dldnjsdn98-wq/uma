@@ -191,7 +191,7 @@ toast.error('이 파일은 읽을 수 없어요. 인자 공방 ZIP 백업을 선
 
 ## 새 컴포넌트를 더할 때
 
-1. 토큰만 쓰고 클래스는 `uma-` 접두어를 붙인다(`src/styles/components.css`).
+1. 토큰만 쓰고 클래스는 `uma-` 접두어를 붙인다. 모양은 `src/styles/components/<이름>.css`에 두고 `src/styles/components.css`에 `@import`를 더한다(순서가 우선순위라서 기존 줄의 순서는 바꾸지 않는다).
 2. 키보드·스크린리더(role·aria)를 넣고 jsdom 테스트(`*.test.tsx`, 맨 위에 `// @vitest-environment jsdom`)를 붙인다.
 3. 떠 있는 층이면 `layers.ts`의 `pushLayer`로 ESC 순서를 맞춘다. 층 안에서 ESC를 직접 처리하는 컴포넌트(검색어 지우기 등)는 `preventDefault()`를 부른다. 그러면 층이 닫히지 않는다(층은 버블 단계에서 듣는다).
 4. `packages/features/ui-gallery`에 예시를 추가하고 캡처를 다시 찍는다. `docs/06-모듈-API.md`의 ui 목록도 갱신한다.

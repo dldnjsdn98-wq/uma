@@ -1,6 +1,5 @@
 import { signal, useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import type { ComponentChildren } from 'preact';
 import { isBackupFolderUnset } from '@uma/platform';
 import { backupSlices, getStorage, persisted, usePlatform } from '@uma/runtime';
 import {
@@ -10,45 +9,16 @@ import {
   unpackBackup,
   type CollectedBackup,
 } from '@uma/storage';
-import {
-  Badge,
-  Button,
-  Checkbox,
-  Collapsible,
-  Dialog,
-  HelpIcon,
-  Select,
-  Switch,
-  toast,
-} from '@uma/ui';
+import { Badge, Button, Checkbox, Collapsible, Dialog, Select, Switch, toast } from '@uma/ui';
 import { runAutoBackup } from './auto-backup.ts';
 import { bm } from './backup-messages.ts';
 import { appFolders, loadFolders } from './folders-state.ts';
 import './backup.css';
 import { backupSettingsStore, type BackupSettings } from './backup-store.ts';
+import { Row } from './SettingsRow.tsx';
 
 const autoSettings = persisted(backupSettingsStore);
 const ZIP_FILTER = [{ name: '인자 공방 백업', extensions: ['zip'] }];
-
-function Row({
-  label,
-  help,
-  children,
-}: {
-  label: string;
-  help?: string;
-  children: ComponentChildren;
-}) {
-  return (
-    <div class="uma-shell-settings__row">
-      <span class="uma-shell-settings__label">
-        {label}
-        {help && <HelpIcon label={`${label} 도움말`}>{help}</HelpIcon>}
-      </span>
-      {children}
-    </div>
-  );
-}
 
 function ExportRow() {
   const platform = usePlatform();

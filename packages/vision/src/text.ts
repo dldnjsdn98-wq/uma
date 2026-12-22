@@ -231,6 +231,28 @@ export interface Band {
   height: number;
 }
 
+/** 이어진 true 행을 띠로 묶는다. 두 줄 이하 끊김(글자 획·테두리)은 잇고, minHeight보다 낮은 띠는 버린다 */
+function joinRows(rows: readonly boolean[], minHeight: number): Band[] {
+  const out: Band[] = [];
+  let start = -1;
+  let gap = 0;
+  for (let y = 0; y <= rows.length; y++) {
+    if (rows[y]) {
+      if (start < 0) start = y;
+      gap = 0;
+    } else if (start >= 0) {
+      gap++;
+      if (gap > 2 || y === rows.length) {
+        const end = y - gap + 1;
+        if (end - start >= minHeight) out.push({ y: start, height: end - start });
+        start = -1;
+        gap = 0;
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * 밝은 가로 띠 찾기(T15 이벤트 선택지 단추·대화창): 행마다 가운데 폭(left~right 비율)에서 밝고(최솟값 ≥ minBright)
  * 채도가 낮은(최대−최소 ≤ maxSat) 픽셀 비율이 minFraction 이상이면 밝은 행. 이어진 밝은 행 묶음을 띠로 낸다.
@@ -270,25 +292,5 @@ export function findLightBands(
     }
     light.push(n > 0 && ok / n >= minFraction);
   }
-  const out: Band[] = [];
-  const minHeight = opts.minHeight ?? 4;
-  let start = -1;
-  // 한두 줄 끊김(글자 획·테두리)은 이어 붙인다
-  let gap = 0;
-  for (let y = 0; y <= img.height; y++) {
-    const on = y < img.height && light[y];
-    if (on) {
-      if (start < 0) start = y;
-      gap = 0;
-    } else if (start >= 0) {
-      gap++;
-      if (gap > 2 || y === img.height) {
-        const end = y - gap + 1;
-        if (end - start >= minHeight) out.push({ y: start, height: end - start });
-        start = -1;
-        gap = 0;
-      }
-    }
-  }
-  return out;
+  return joinRows(light, opts.minHeight ?? 4);
 }

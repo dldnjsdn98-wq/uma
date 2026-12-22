@@ -22,6 +22,10 @@ const analyzer = frameAnalyzerClient(absoluteAssetBase(ASSET_BASE));
 // 3) OCR(메인에서 호출, tesseract.js가 자체 Worker에서 인식)
 import { ocrEngine } from '@uma/workers/ocr';
 const { lines } = await ocrEngine(absoluteAssetBase(ASSET_BASE)).recognize(rgba, { psm: 11, signal });
+
+// 4) 이미지 읽기·자르기(캔버스, 화면 공용)
+import { imagesFromClipboard, readPixel, readRegion } from '@uma/workers/image-io';
+const { image, canvas } = readRegion(bitmap, { x, y, width, height }, outWidth, outHeight);
 ```
 
 | 동작        | 내용                                                                                                                                                                             |

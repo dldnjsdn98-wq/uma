@@ -95,6 +95,12 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 ## 결정 기록
 
+### 후속(2026-12-22): 리팩토링(동작 변화 없음)
+
+- `build.ts` 본문을 산출물 묶음별 `src/emit/*`로, 쓰기·비교를 `src/output.ts`로 나눴다. `build.ts`에는 단계 순서만 남는다.
+- `steps/{catalog,competitions,skills}`, `collect/inven/{reward-parser,fetch,report}`를 역할별 함수로 나눴다. 파일 안에서만 쓰던 `export`를 뗐다.
+- `steps/catalog.ts`의 `makeDates`는 그대로 뒀다. 날짜 출처 우선순위(DOM-08)를 위에서 아래로 읽는 짧은 함수라 나누면 규칙이 흩어진다.
+
 ### 후속(2026-12-16): UI/UX 점검 #02·#27(데이터 쪽 확인)
 
 - **#02 보유 육성마 하단 초상화 빈칸**: 에셋 누락이나 매핑 문제가 아니다.

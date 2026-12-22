@@ -7,7 +7,7 @@ import type { BackupSettings } from './backup-store.ts';
 
 const log = createLogger('auto-backup');
 
-export const AUTO_PREFIX = '인자공방-자동백업';
+const AUTO_PREFIX = '인자공방-자동백업';
 const DAY = 24 * 60 * 60 * 1000;
 
 /** 자동 백업할 때인지 */
