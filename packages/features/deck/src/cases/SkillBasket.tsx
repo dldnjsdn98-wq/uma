@@ -66,7 +66,7 @@ export function SkillBasket({ ctx, design }: { ctx: DesignContext; design: Desig
           {shown.map((id) => {
             const name = skillName(data, id);
             return (
-              <Chip key={id} icon="close" title={cm.remove(name)} onClick={() => remove(id)}>
+              <Chip key={id} icon="close" aria-label={cm.remove(name)} onClick={() => remove(id)}>
                 {name}
               </Chip>
             );

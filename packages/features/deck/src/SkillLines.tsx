@@ -1,8 +1,14 @@
 /** 인자작 덱 탭의 목표 스킬 목록: 필수 상태, 못 얻는 스킬, 추가 후보 */
-import type { RequiredSkillStatus, RequiredState, TargetSkill } from '@uma/domain/deck';
+import type {
+  RequiredSkillStatus,
+  RequiredState,
+  TargetSkill,
+  TargetStatus,
+} from '@uma/domain/deck';
 import type { IconName } from '@uma/schema';
 import { Badge, Button, Chip, Collapsible, HelpIcon, type BadgeTone } from '@uma/ui';
 import { skillName, supportLabel } from './labels.ts';
+import { Legend } from './Legend.tsx';
 import { m } from './messages.ts';
 import type { Design, DesignContext } from './model.ts';
 
@@ -81,20 +87,17 @@ export function RequiredSkills({ design, ...line }: ListProps) {
   );
 }
 
+/** 못 얻는 상태의 표시 모양 */
+const missingLook = (status: TargetStatus): { tone: BadgeTone; icon: IconName } =>
+  status === 'inherit' ? { tone: 'warn', icon: 'warning' } : { tone: 'neutral', icon: 'info' };
+
 function MissingLine({ t, ...line }: LineProps & { t: TargetSkill }) {
-  const inherit = t.status === 'inherit';
   return (
     <li class="deck-line">
       <span class="uma-strong">{skillName(line.data, t.skillId)}</span>
       {/* 대상은 모두 핵심이라 필수만 표시한다 */}
       {t.must && <Badge tone="accent">{m.grades.required}</Badge>}
-      <Badge
-        tone={inherit ? 'warn' : 'neutral'}
-        icon={inherit ? 'warning' : 'info'}
-        title={m.statusHelp[t.status]}
-      >
-        {m.status[t.status]}
-      </Badge>
+      <Badge {...missingLook(t.status)}>{m.status[t.status]}</Badge>
       <CardLinks {...line} cards={t.cards} />
     </li>
   );
@@ -109,12 +112,19 @@ export function MissingSkills({
   ...line
 }: LineProps & { targets: readonly TargetSkill[] }) {
   if (targets.length === 0) return <p class="uma-muted">{m.missing.none}</p>;
+  const reasons = [...new Set(targets.map((t) => t.status))].flatMap((status) => {
+    const help = m.statusHelp[status];
+    return help ? [{ label: m.status[status], help, ...missingLook(status) }] : [];
+  });
   return (
-    <ul class="deck-lines">
-      {targets.map((t) => (
-        <MissingLine key={t.skillId} t={t} {...line} />
-      ))}
-    </ul>
+    <div class="deck-stack">
+      <Legend items={reasons} />
+      <ul class="deck-lines">
+        {targets.map((t) => (
+          <MissingLine key={t.skillId} t={t} {...line} />
+        ))}
+      </ul>
+    </div>
   );
 }
 
