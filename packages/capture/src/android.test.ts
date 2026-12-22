@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { bytesToBase64 } from '@uma/core';
 import type { RgbaPixels } from '@uma/schema/capture';
 import { resolveProfile, selectProfile } from '@uma/vision';
-import { androidFrameSource, type AndroidEncodedFrame, type AndroidFramePort } from './android.ts';
+import {
+  androidFrameSource,
+  normalizeRect,
+  type AndroidEncodedFrame,
+  type AndroidFramePort,
+} from './android.ts';
 import { loadPhoneProfiles, loadScreenProfiles, mergeProfiles } from './profiles.ts';
 
 const px = (w: number, h: number): RgbaPixels => ({
@@ -91,9 +96,81 @@ describe('androidFrameSource', () => {
     const areas = [];
     for await (const _ of src.frames()) areas.push(src.gameArea());
     expect(areas).toEqual([
-      { x: 0, y: 0, width: 36, height: 78, fullWidth: 36, fullHeight: 78 },
-      { x: 0, y: 40, width: 720, height: 1560, fullWidth: 720, fullHeight: 1680 },
+      { x: 0, y: 0, width: 36, height: 78, fullWidth: 36, fullHeight: 78, seq: 1, received: 1 },
+      {
+        x: 0,
+        y: 40,
+        width: 720,
+        height: 1560,
+        fullWidth: 720,
+        fullHeight: 1680,
+        seq: 2,
+        received: 2,
+      },
     ]);
+  });
+
+  it('영역 후보(넓은 화면 가운데 기둥)를 프레임 정규화 좌표로 보인다', async () => {
+    const { port } = fakePort([
+      {
+        ...frame(1, 0),
+        width: 1154,
+        height: 1280,
+        candidates: [{ x: 217, y: 0, width: 720, height: 1280 }],
+      },
+      'end',
+    ]);
+    const src = androidFrameSource(port, { decode: async () => px(4, 8) });
+    expect(src.areaCandidates()).toEqual([]);
+    const seen = [];
+    for await (const _ of src.frames()) seen.push(src.areaCandidates());
+    expect(seen[0]![0]![0]).toBeCloseTo(217 / 1154);
+    expect(seen[0]![0]!.slice(1)).toEqual([0, 720 / 1154, 1]);
+    expect(normalizeRect({ x: -5, y: 0, width: 2000, height: 10 }, 1000, 100)).toEqual([
+      0, 0, 1, 0.1,
+    ]);
+  });
+
+  it('안전 영역 후보(상태 표시줄 아래)와 보류 수를 넘긴다', async () => {
+    const { port } = fakePort([
+      {
+        ...frame(1, 0),
+        width: 720,
+        height: 1680,
+        candidates: [{ x: 0, y: 67, width: 720, height: 1613 }],
+        held: 2,
+      },
+      'end',
+    ]);
+    const src = androidFrameSource(port, { decode: async () => px(4, 8) });
+    const seen = [];
+    for await (const _ of src.frames()) seen.push({ c: src.areaCandidates(), g: src.gameArea() });
+    const [x, y, w, h] = seen[0]!.c[0]!;
+    expect([x, w]).toEqual([0, 1]);
+    expect(y).toBeCloseTo(67 / 1680);
+    expect(h).toBeCloseTo(1613 / 1680);
+    expect(seen[0]!.g?.held).toBe(2);
+  });
+
+  it('프레임에 찍힌 우리 오버레이 사각형을 occlusions()로 보인다(없으면 빈 배열)', async () => {
+    const { port } = fakePort([
+      {
+        ...frame(1, 0),
+        width: 720,
+        height: 1148,
+        occlusions: [{ x: 360, y: 0, width: 360, height: 574 }],
+      },
+      { ...frame(2, 400), width: 720, height: 1148 },
+      'end',
+    ]);
+    const src = androidFrameSource(port, { decode: async () => px(4, 8) });
+    expect(src.occlusions()).toEqual([]);
+    const seen = [];
+    for await (const _ of src.frames()) seen.push({ o: src.occlusions(), g: src.gameArea() });
+    expect(seen[0]!.o).toEqual([[0.5, 0, 0.5, 0.5]]);
+    expect(seen[0]!.g?.occluded).toBe(1);
+    expect(seen[1]!.o).toEqual([]);
+    expect(seen[1]!.g?.occluded).toBeUndefined();
   });
 
   it('stop()은 네이티브 세션을 끝내고 반복을 멈춘다', async () => {

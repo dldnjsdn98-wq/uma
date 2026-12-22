@@ -18,9 +18,17 @@ export const settingsSchema = z.object({
   showPreview: z.boolean(),
   /** 마지막으로 연 화면('/'로 들어오면 여기로) */
   lastRoute: z.string().nullable(),
+  /**
+   * 안드로이드 버블: 이벤트 화면이 뜨면 어떻게 알릴지(TRN-07). 기본 배지만(v5) — 자동 펼침은 패널이
+   * 훈련 버튼·서포트 아이콘을 가려(실기기 APK 108) 사용자가 고를 때만
+   */
+  bubbleAlert: z.enum(['expand', 'badge', 'vibrate']),
+  /** 안드로이드 버블: 자동으로 펼친 패널을 몇 초 뒤 접을지(0 = 접지 않음, 기본) */
+  bubbleCollapseSec: z.number().int().min(0).max(120),
 });
 
 export type AppSettings = z.infer<typeof settingsSchema>;
+export type BubbleAlert = AppSettings['bubbleAlert'];
 
 /** v1(T00 첫 판): density·sidebarCollapsed 없음, 색 모드 이름이 theme */
 const v1Schema = z.object({
@@ -34,10 +42,14 @@ const v2Schema = v1Schema.extend({
   density: z.enum(['comfortable', 'compact']),
   sidebarCollapsed: z.boolean(),
 });
+/** v3: 색 모드 이름이 colorMode, + uiTheme (버블 설정 없음) */
+const v3Schema = settingsSchema.omit({ bubbleAlert: true, bubbleCollapseSec: true });
+/** v4: 버블 기본값이 자동 펼침 */
+const v4Schema = settingsSchema;
 
 export const settingsStore = defineStore<AppSettings>({
   name: 'shell.settings',
-  version: 3,
+  version: 5,
   schema: settingsSchema,
   defaults: () => ({
     includeUnreleased: false,
@@ -47,12 +59,22 @@ export const settingsStore = defineStore<AppSettings>({
     sidebarCollapsed: false,
     showPreview: false,
     lastRoute: null,
+    bubbleAlert: 'badge',
+    bubbleCollapseSec: 0,
   }),
   migrations: {
     2: (prev) => ({ ...v1Schema.parse(prev), density: 'comfortable', sidebarCollapsed: false }),
     3: (prev) => {
       const { theme, ...rest } = v2Schema.parse(prev);
       return { ...rest, colorMode: theme, uiTheme: DEFAULT_THEME_ID };
+    },
+    4: (prev) => ({ ...v3Schema.parse(prev), bubbleAlert: 'expand', bubbleCollapseSec: 0 }),
+    // v4 기본값(자동 펼침·접지 않음) 그대로면 새 기본값(배지만)으로. 바꾼 적이 있으면(다른 값) 그대로 둔다
+    5: (prev) => {
+      const v = v4Schema.parse(prev);
+      return v.bubbleAlert === 'expand' && v.bubbleCollapseSec === 0
+        ? { ...v, bubbleAlert: 'badge' }
+        : v;
     },
   },
 });

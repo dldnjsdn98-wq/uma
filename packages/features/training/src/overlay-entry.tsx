@@ -8,8 +8,10 @@ import { useEffect, useState } from 'preact/hooks';
 import { subscribeOverlay, type OverlayPage, type Platform } from '@uma/platform';
 import { DEFAULT_THEME_ID, getTheme, installFonts, installTheme, ThemeProvider } from '@uma/ui';
 import '@uma/ui/styles.css';
-import { isOverlaySnapshot, type OverlaySnapshot } from './model.ts';
+import { isOverlaySnapshot, type OverlaySnapshot } from './overlay-model.ts';
 import { OverlayView } from './Overlay.tsx';
+import { postOverlayAction } from './overlay-actions.ts';
+import { m } from './messages.ts';
 import './training.css';
 
 export type OverlaySubscribe = (page: OverlayPage, cb: (data: unknown) => void) => () => void;
@@ -17,9 +19,30 @@ export type OverlaySubscribe = (page: OverlayPage, cb: (data: unknown) => void) 
 export interface MountOverlayOptions {
   /** 내용 받기(기본: BroadcastChannel의 subscribeOverlay). 안드로이드 패널이 바꿔 넣는다(T19) */
   subscribe?: OverlaySubscribe;
+  /**
+   * [이 이벤트 저장](TRN-10)을 누를 때. 기본(데스크톱 오버레이 창)은 training 안 채널로 앱 창에 알린다.
+   * subscribe를 바꿔 넣은 곳(안드로이드 패널)은 이것도 넣어야 단추가 보인다(T19: PanelOutbound → intent)
+   */
+  onSaveEvent?: () => void;
+  /** 일시 정지 중 [다시 시작](UI 점검 #10). 기본(데스크톱)은 training 안 채널. 안드로이드는 T19가 training.setPaused로 */
+  onResume?: () => void;
+  /** 빈 상태 [앱 열기](UI 점검 #10). 데스크톱 오버레이 창에는 없다(앱 창을 앞으로 띄우는 API 없음). 안드로이드는 open-app */
+  onOpenApp?: () => void;
 }
 
-function OverlayApp({ platform, subscribe }: { platform: Platform; subscribe: OverlaySubscribe }) {
+function OverlayApp({
+  platform,
+  subscribe,
+  onSaveEvent,
+  onResume,
+  onOpenApp,
+}: {
+  platform: Platform;
+  subscribe: OverlaySubscribe;
+  onSaveEvent?: (() => void) | undefined;
+  onResume?: (() => void) | undefined;
+  onOpenApp?: (() => void) | undefined;
+}) {
   const [snap, setSnap] = useState<OverlaySnapshot | null>(null);
   const [clickThrough, setClickThrough] = useState(false);
   useEffect(
@@ -35,8 +58,12 @@ function OverlayApp({ platform, subscribe }: { platform: Platform; subscribe: Ov
       <OverlayView
         snap={snap}
         clickThrough={clickThrough}
+        offHint={m.clickThroughOffHint(platform.kind)}
         onClickThrough={(on) => void platform.overlay?.setClickThrough(on)}
         onClose={() => void platform.overlay?.close()}
+        {...(onSaveEvent ? { onSaveEvent } : {})}
+        {...(onResume ? { onResume } : {})}
+        {...(onOpenApp ? { onOpenApp } : {})}
       />
     </ThemeProvider>
   );
@@ -53,6 +80,15 @@ export function mountTrainingOverlay(
     <OverlayApp
       platform={platform}
       subscribe={opts.subscribe ?? ((p, cb) => subscribeOverlay(p, cb))}
+      onSaveEvent={
+        opts.onSaveEvent ??
+        (opts.subscribe ? undefined : () => void postOverlayAction({ type: 'save-event' }))
+      }
+      onResume={
+        opts.onResume ??
+        (opts.subscribe ? undefined : () => void postOverlayAction({ type: 'resume' }))
+      }
+      onOpenApp={opts.onOpenApp}
     />,
     root,
   );

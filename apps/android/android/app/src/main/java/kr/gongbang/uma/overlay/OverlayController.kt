@@ -1,39 +1,21 @@
 package kr.gongbang.uma.overlay
 
-import android.annotation.SuppressLint
 import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
-import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.util.TypedValue
-import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
-import android.view.ViewConfiguration
-import android.view.WindowInsets
 import android.view.WindowManager
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.widget.FrameLayout
-import android.widget.ImageView
-import android.widget.TextView
+import android.widget.Toast
 import androidx.core.content.ContextCompat
-import androidx.webkit.JavaScriptReplyProxy
-import androidx.webkit.WebViewAssetLoader
-import androidx.webkit.WebViewCompat
-import androidx.webkit.WebViewFeature
-import java.io.ByteArrayInputStream
+import java.util.concurrent.CopyOnWriteArraySet
 import kr.gongbang.uma.MainActivity
 import kr.gongbang.uma.R
+import kr.gongbang.uma.capture.OverlayOcclusion
 import org.json.JSONObject
 
 /**
@@ -41,27 +23,29 @@ import org.json.JSONObject
  * - 버블: 끌어서 옮기고(놓으면 가장자리에 붙음), 누르면 패널을 펼치거나 접는다.
  * - 패널: 위쪽 손잡이로 옮기고 오른쪽 아래 손잡이로 크기를 바꾼다. 투명도 조절.
  * - 위치·크기·투명도는 OverlayPrefs에 화면 비율로 기억하고, 화면이 회전하면 화면 안으로 다시 맞춘다.
- * - 패널 WebView는 APK 안 공용 번들(overlay.html)만 연다. 다른 주소로의 이동·요청은 막는다.
  * 패널은 게임 입력을 가로채지 않는다(포커스를 받지 않음, 패널 밖 터치는 게임으로 간다).
+ *
+ * 여기는 창을 띄우고 없애는 상태와 알림만 맡는다. 뷰는 BubbleWindow·PanelWindow, WebView는 PanelWeb,
+ * 끌기는 OverlayTouch, 화면 크기·안전 영역은 OverlayScreen. [occluders] 읽기 말고는 모두 메인 스레드에서 쓴다.
  */
-@SuppressLint("ClickableViewAccessibility")
 object OverlayController {
-    private const val ORIGIN = "https://appassets.androidplatform.net"
-    private const val PANEL_URL = "$ORIGIN/assets/public/overlay.html"
+    /** 앱 컨텍스트에서 만든 것들(처음 show 때 한 번) */
+    private class Env(val app: Context) {
+        val prefs = OverlayPrefs(app)
+        val wm: WindowManager = app.getSystemService(WindowManager::class.java)
+        val screen = OverlayScreen(app, wm)
+    }
 
     private val main = Handler(Looper.getMainLooper())
-    private var app: Context? = null
-    private var prefs: OverlayPrefs? = null
-    private var wm: WindowManager? = null
-
-    private var bubble: FrameLayout? = null
-    private var badge: TextView? = null
-    private var bubbleParams: WindowManager.LayoutParams? = null
-    private var panel: FrameLayout? = null
-    private var panelParams: WindowManager.LayoutParams? = null
-    private var web: WebView? = null
-    private var reply: JavaScriptReplyProxy? = null
+    private var env: Env? = null
+    private var bubble: BubbleWindow? = null
+    private var panel: PanelWindow? = null
     private var expanded = false
+    private var clickThrough = false
+
+    val shown: Boolean get() = bubble != null
+    val isExpanded: Boolean get() = expanded
+    val isClickThrough: Boolean get() = clickThrough
 
     /** 패널 → 앱 메시지(JSON 문자열). OverlayPlugin이 정한다 */
     @Volatile
@@ -71,11 +55,8 @@ object OverlayController {
     @Volatile
     var onStateChange: (() -> Unit)? = null
 
-    private var clickThrough = false
-    val isClickThrough: Boolean get() = clickThrough
-
     /** 상태 변화를 듣는 쪽(OverlayPlugin 말고도: 캡처 서비스의 상시 알림이 [버블 띄우기]를 보였다 숨긴다) */
-    private val stateListeners = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+    private val stateListeners = CopyOnWriteArraySet<() -> Unit>()
 
     fun addStateListener(l: () -> Unit) {
         stateListeners.add(l)
@@ -85,211 +66,129 @@ object OverlayController {
         stateListeners.remove(l)
     }
 
+    /**
+     * 지금 화면에 떠 있는 버블·패널 사각형(화면 좌표). 캡처 서비스(다른 스레드)가 프레임에 찍힌 우리 오버레이를
+     * 판정에서 빼는 데 쓴다(전체 화면 공유). 위치·크기·열림이 바뀔 때마다 새로 만든다.
+     */
+    data class Occluders(
+        val bubble: OverlayOcclusion.Box?,
+        val panel: OverlayOcclusion.Box?,
+        /** 패널 바탕색(ARGB)과 위 여백(px) — 프레임에 패널이 찍혔는지 볼 때 */
+        val panelColor: Int,
+        val panelMarginPx: Int,
+    )
+
+    @Volatile
+    var occluders = Occluders(null, null, 0, 0)
+        private set
+
+    private fun snapshotOccluders() {
+        fun box(p: WindowManager.LayoutParams) = OverlayOcclusion.Box(p.x, p.y, p.width, p.height)
+        val e = env
+        occluders = Occluders(
+            bubble = bubble?.let { box(it.params) },
+            panel = if (expanded) panel?.let { box(it.params) } else null,
+            panelColor = if (e != null) ContextCompat.getColor(e.app, R.color.overlay_panel) else 0,
+            panelMarginPx = e?.screen?.dp(PanelWindow.TOP_MARGIN_DP) ?: 0,
+        )
+    }
+
+    /** 바꾼 params를 떠 있는 창에 반영한다 */
+    private fun updateLayout(v: View, p: WindowManager.LayoutParams) {
+        env?.wm?.updateViewLayout(v, p)
+        snapshotOccluders()
+    }
+
     private fun changed() {
+        snapshotOccluders()
         onStateChange?.invoke()
         stateListeners.forEach { it() }
         // 패널(T15 오버레이)의 클릭 통과 단추가 지금 상태를 보이게 한다
         postToPanel(JSONObject().put("type", "state").put("open", shown).put("clickThrough", clickThrough).toString())
     }
 
-    /**
-     * 클릭 통과: 패널이 터치를 받지 않고 모두 게임으로 보낸다(FLAG_NOT_TOUCHABLE). 버블은 계속 눌러 접을 수 있다.
-     */
-    fun setClickThrough(on: Boolean) {
-        clickThrough = on
-        val v = panel ?: return changed()
-        val pp = panelParams ?: return changed()
-        pp.flags = if (on) {
-            pp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        } else {
-            pp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-        }
-        wm?.updateViewLayout(v, pp)
-        changed()
-    }
-
-    val shown: Boolean get() = bubble != null
-    val isExpanded: Boolean get() = expanded
-
     fun permitted(ctx: Context): Boolean = Settings.canDrawOverlays(ctx)
 
-    private val rotation = object : ComponentCallbacks {
-        override fun onConfigurationChanged(newConfig: Configuration) {
-            main.post { relayout() }
-        }
+    /** "다른 앱 위에 표시" 설정 화면 */
+    fun permissionIntent(ctx: Context): Intent =
+        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}"))
 
-        @Deprecated("Deprecated in Java")
-        override fun onLowMemory() = Unit
-    }
-
-    private fun init(ctx: Context) {
-        if (app != null) return
-        val a = ctx.applicationContext
-        app = a
-        prefs = OverlayPrefs(a)
-        wm = a.getSystemService(WindowManager::class.java)
-    }
-
-    private fun dp(v: Int): Int =
-        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), app!!.resources.displayMetrics).toInt()
-
-    private fun screen(): Pair<Int, Int> {
-        val w = wm!!
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val b = w.currentWindowMetrics.bounds
-            b.width() to b.height()
-        } else {
-            val m = android.util.DisplayMetrics()
-            @Suppress("DEPRECATION")
-            w.defaultDisplay.getRealMetrics(m)
-            m.widthPixels to m.heightPixels
-        }
-    }
-
-    /** 시스템 막대·노치 두께(보이지 않을 때도 자리를 비운다: 몰입 모드 게임에서도 노치를 덮지 않게) */
-    private fun insets(): OverlayGeometry.Insets {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return OverlayGeometry.Insets()
-        val i = wm!!.currentWindowMetrics.windowInsets.getInsetsIgnoringVisibility(
-            WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
-        )
-        return OverlayGeometry.Insets(i.left, i.top, i.right, i.bottom)
-    }
-
-    /** 안전 영역 안으로 */
-    private fun safe(b: OverlayGeometry.Box): OverlayGeometry.Box {
-        val (sw, sh) = screen()
-        return OverlayGeometry.inset(b, sw, sh, insets())
-    }
-
-    private fun overlayParams(w: Int, h: Int) = WindowManager.LayoutParams(
-        w,
-        h,
-        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-        PixelFormat.TRANSLUCENT,
-    ).apply { gravity = Gravity.TOP or Gravity.START }
+    // --- 버블 ---
 
     /** 버블을 띄운다. 권한이 없으면 false */
     fun show(ctx: Context): Boolean {
-        init(ctx)
-        val a = app!!
-        if (!permitted(a)) return false
+        val e = env ?: Env(ctx.applicationContext).also { env = it }
+        if (!permitted(e.app)) return false
         if (bubble != null) return true
-        val size = dp(52)
-        val root = FrameLayout(a)
-        val icon = ImageView(a).apply {
-            setImageResource(R.mipmap.ic_launcher_round)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(ContextCompat.getColor(a, R.color.overlay_bubble))
-            }
-            elevation = dp(4).toFloat()
-            contentDescription = a.getString(R.string.overlay_bubble)
-        }
-        root.addView(icon, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
-        val b = TextView(a).apply {
-            visibility = View.GONE
-            setTextColor(ContextCompat.getColor(a, R.color.overlay_badge_text))
-            textSize = 11f
-            gravity = Gravity.CENTER
-            minWidth = dp(18)
-            setPadding(dp(4), 0, dp(4), 0)
-            background = GradientDrawable().apply {
-                cornerRadius = dp(9).toFloat()
-                setColor(ContextCompat.getColor(a, R.color.overlay_badge))
-            }
-            elevation = dp(6).toFloat()
-        }
-        root.addView(b, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, dp(18), Gravity.TOP or Gravity.END))
-        val total = size + dp(8)
-        val (sw, sh) = screen()
-        val p = prefs!!
-        val box = safe(OverlayGeometry.fromFraction(p.bubbleX, p.bubbleY, total, total, sw, sh))
-        val params = overlayParams(total, total).apply {
-            x = box.x
-            y = box.y
-        }
-        root.setOnTouchListener(bubbleDrag(params))
-        root.addOnAttachStateChangeListener(
-            object : View.OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(v: View) = Unit
-
-                override fun onViewDetachedFromWindow(v: View) {
-                    // hide()가 아닌데 떨어졌으면(시스템이 떼어 냄) 참조를 버리고 상태를 알린다.
-                    // hide()는 removeView 뒤 bubble을 비우므로, 다음 차례에 확인하면 둘을 가를 수 있다.
-                    main.post {
-                        if (bubble === v) {
-                            dropDetached()
-                            changed()
-                        }
-                    }
-                }
-            },
-        )
-        wm!!.addView(root, params)
-        bubble = root
-        badge = b
-        bubbleParams = params
-        a.registerComponentCallbacks(rotation)
+        val b = BubbleWindow(e.app, e.screen, e.prefs)
+        b.root.setOnTouchListener(BubbleTouch(e.screen, b.params, e.prefs, bubbleActions(b)))
+        b.root.addOnAttachStateChangeListener(detachWatcher)
+        e.wm.addView(b.root, b.params)
+        bubble = b
+        b.style(clickThrough)
+        e.app.registerComponentCallbacks(rotation)
         changed()
         return true
+    }
+
+    private fun bubbleActions(b: BubbleWindow) = object : BubbleTouch.Actions {
+        override fun moved() = updateLayout(b.root, b.params)
+
+        override fun tapped() = setExpanded(!expanded)
+
+        // 클릭 통과 켜고 끄기(통과 중에는 패널을 누를 수 없으므로 버블로 끈다)
+        override fun longPressed() = setClickThrough(!clickThrough, fromBubble = true)
+    }
+
+    private val detachWatcher = object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) = Unit
+
+        override fun onViewDetachedFromWindow(v: View) {
+            // hide()가 아닌데 떨어졌으면(시스템이 떼어 냄: 캡처 허락 창 등) 참조를 버려 다음 show()가 새로 만들게 하고 상태를 알린다.
+            // hide()는 removeView 뒤 bubble을 비우므로, 다음 차례에 확인하면 둘을 가를 수 있다.
+            main.post {
+                if (bubble?.root === v) {
+                    dropPanel()
+                    expanded = false
+                    forgetBubble()
+                    changed()
+                }
+            }
+        }
+    }
+
+    fun hide() {
+        if (env == null) return
+        collapse()
+        dropPanel()
+        val b = bubble
+        if (b != null) {
+            safeRemove(b.root)
+            forgetBubble()
+        }
+        snapshotOccluders()
+        if (b != null) changed()
+    }
+
+    private fun forgetBubble() {
+        env?.app?.unregisterComponentCallbacks(rotation)
+        bubble = null
     }
 
     /** 이미 떨어진 창이면 removeView가 예외를 던진다: 무시한다 */
     private fun safeRemove(v: View) {
         try {
-            wm?.removeView(v)
+            env?.wm?.removeView(v)
         } catch (e: IllegalArgumentException) {
             // 시스템이 먼저 떼어 냈다
         }
     }
 
-    /** 시스템이 버블을 떼어 냈을 때(캡처 허락 창 등): 붙잡고 있던 참조를 버려 다음 show()가 새로 만들게 한다 */
-    private fun dropDetached() {
-        panel?.let { safeRemove(it) }
-        web?.destroy()
-        panel = null
-        panelParams = null
-        web = null
-        reply = null
-        expanded = false
-        app?.unregisterComponentCallbacks(rotation)
-        bubble = null
-        badge = null
-        bubbleParams = null
-    }
-
-    fun hide() {
-        val w = wm ?: return
-        collapse()
-        panel?.let { safeRemove(it) }
-        web?.destroy()
-        panel = null
-        panelParams = null
-        web = null
-        reply = null
-        bubble?.let {
-            safeRemove(it)
-            app?.unregisterComponentCallbacks(rotation)
-        }
-        val wasShown = bubble != null
-        bubble = null
-        badge = null
-        bubbleParams = null
-        if (wasShown) changed()
-    }
-
     fun setBadge(text: String?) {
-        val b = badge ?: return
-        b.text = text ?: ""
-        b.visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
+        bubble?.setBadge(text)
     }
 
-    fun setOpacity(v: Float) {
-        val o = v.coerceIn(0.3f, 1f)
-        prefs?.opacity = o
-        panel?.alpha = o
-    }
+    // --- 패널 ---
 
     fun setExpanded(on: Boolean) {
         if (on) expand() else collapse()
@@ -298,95 +197,48 @@ object OverlayController {
     private fun collapse() {
         val was = expanded
         expanded = false
-        panel?.visibility = View.GONE
+        panel?.root?.visibility = View.GONE
         if (was) changed()
     }
 
     private fun expand() {
-        if (bubble == null) return
+        val e = env
+        if (e == null || bubble == null) return
         expanded = true
         val existing = panel
         if (existing != null) {
-            existing.visibility = View.VISIBLE
+            existing.root.visibility = View.VISIBLE
             relayout()
             changed()
             return
         }
-        val a = app!!
-        val p = prefs!!
-        val (sw, sh) = screen()
-        val (pw, ph) = OverlayGeometry.panelSize(p.panelW, p.panelH, sw, sh, dp(200))
-        val box = safe(OverlayGeometry.fromFraction(p.panelX, p.panelY, pw, ph, sw, sh))
-        val params = overlayParams(box.w, box.h).apply {
-            x = box.x
-            y = box.y
-        }
-        val root = FrameLayout(a).apply {
-            alpha = p.opacity
-            background = GradientDrawable().apply {
-                cornerRadius = dp(12).toFloat()
-                setColor(ContextCompat.getColor(a, R.color.overlay_panel))
-            }
-            clipToOutline = true
-            elevation = dp(8).toFloat()
-        }
-        val w = createWebView(a)
-        root.addView(w, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
-            topMargin = dp(14)
-        })
-        val grip = View(a).apply {
-            background = GradientDrawable().apply {
-                cornerRadius = dp(2).toFloat()
-                setColor(ContextCompat.getColor(a, R.color.overlay_grip))
-            }
-            contentDescription = a.getString(R.string.overlay_move)
-        }
-        // 손잡이는 보이는 막대(36×4dp)보다 넓게 잡히도록 터치 영역을 둔다
-        val gripArea = FrameLayout(a).apply { addView(grip, FrameLayout.LayoutParams(dp(36), dp(4), Gravity.CENTER)) }
-        root.addView(gripArea, FrameLayout.LayoutParams(dp(96), dp(14), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
-        gripArea.setOnTouchListener(panelMove(params))
-        val resize = View(a).apply { contentDescription = a.getString(R.string.overlay_resize) }
-        root.addView(resize, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.BOTTOM or Gravity.END))
-        resize.setOnTouchListener(panelResize(params))
-        wm!!.addView(root, params)
-        panel = root
-        panelParams = params
-        web = w
+        val p = PanelWindow(e.app, e.screen, e.prefs, PanelWeb(e.app, ::handlePanelMessage))
+        val attached = { panel != null }
+        val update = { updateLayout(p.root, p.params) }
+        p.grip.setOnTouchListener(PanelMoveTouch(e.screen, p.params, e.prefs, attached, update))
+        p.resize.setOnTouchListener(PanelResizeTouch(e.screen, p.params, e.prefs, attached, update))
+        e.wm.addView(p.root, p.params)
+        panel = p
         if (clickThrough) setClickThrough(true) else changed()
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun createWebView(a: Context): WebView {
-        val loader = WebViewAssetLoader.Builder()
-            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(a))
-            .build()
-        val w = WebView(a)
-        w.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            allowFileAccess = false
-            allowContentAccess = false
-            setSupportMultipleWindows(false)
+    private fun dropPanel() {
+        panel?.let {
+            safeRemove(it.root)
+            it.web.view.destroy()
         }
-        w.setBackgroundColor(0)
-        w.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
+        panel = null
+    }
 
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                loader.shouldInterceptRequest(request.url)
-                    // 앱 번들 밖 요청은 모두 막는다(외부 접속 없음)
-                    ?: WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
-        }
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            WebViewCompat.addWebMessageListener(w, "UmaOverlayHost", setOf(ORIGIN)) { _, message, _, isMainFrame, proxy ->
-                if (!isMainFrame) return@addWebMessageListener
-                reply = proxy
-                val data = message.data ?: return@addWebMessageListener
-                handlePanelMessage(data)
-            }
-        }
-        w.loadUrl(PANEL_URL)
-        return w
+    fun setOpacity(v: Float) {
+        val o = v.coerceIn(0.3f, 1f)
+        env?.prefs?.opacity = o
+        panel?.root?.alpha = o
+    }
+
+    /** 앱 → 패널(패널이 먼저 'ready'를 보낸 뒤부터 전달된다) */
+    fun postToPanel(json: String) {
+        panel?.web?.post(json)
     }
 
     private fun handlePanelMessage(json: String) {
@@ -405,176 +257,65 @@ object OverlayController {
         }
     }
 
-    /** 앱 → 패널(패널이 먼저 'ready'를 보낸 뒤부터 전달된다) */
-    fun postToPanel(json: String) {
-        reply?.postMessage(json)
-    }
-
     private fun openApp() {
-        val a = app ?: return
+        val a = env?.app ?: return
         collapse()
         a.startActivity(
             Intent(a, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
         )
     }
 
-    /** 회전·화면 크기 변화: 기억한 비율로 다시 놓고 화면 안으로 맞춘다 */
+    // --- 클릭 통과 ---
+
+    /**
+     * 클릭 통과: 패널이 터치를 받지 않고 모두 게임으로 보낸다(FLAG_NOT_TOUCHABLE). 버블은 계속 눌러 접을 수 있다.
+     */
+    fun setClickThrough(on: Boolean, fromBubble: Boolean = false) {
+        val was = clickThrough
+        clickThrough = on
+        bubble?.style(on)
+        if (on != was) announceClickThrough(on, fromBubble)
+        panel?.let {
+            it.setTouchable(!on)
+            updateLayout(it.root, it.params)
+        }
+        changed()
+    }
+
+    /** 처음 켤 때는 끄는 방법을, 버블로 바꿀 때는 지금 상태를 짧게 알린다 */
+    private fun announceClickThrough(on: Boolean, fromBubble: Boolean) {
+        val e = env ?: return
+        val msg = ClickThroughUi.toast(on, fromBubble, e.prefs.clickThroughHintShown) ?: return
+        if (msg == ClickThroughUi.Toast.HOW_TO_OFF) e.prefs.clickThroughHintShown = true
+        val res = when (msg) {
+            ClickThroughUi.Toast.HOW_TO_OFF -> R.string.overlay_clickthrough_hint
+            ClickThroughUi.Toast.TURNED_ON -> R.string.overlay_clickthrough_on
+            ClickThroughUi.Toast.TURNED_OFF -> R.string.overlay_clickthrough_off
+        }
+        Toast.makeText(e.app, res, Toast.LENGTH_SHORT).show()
+    }
+
+    // --- 회전·화면 크기 변화 ---
+
+    private val rotation = object : ComponentCallbacks {
+        override fun onConfigurationChanged(newConfig: Configuration) {
+            main.post { relayout() }
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun onLowMemory() = Unit
+    }
+
+    /** 기억한 비율로 다시 놓고 화면 안으로 맞춘다 */
     private fun relayout() {
-        val w = wm ?: return
-        val p = prefs ?: return
-        val (sw, sh) = screen()
-        bubble?.let { v ->
-            val bp = bubbleParams!!
-            val box = safe(OverlayGeometry.fromFraction(p.bubbleX, p.bubbleY, bp.width, bp.height, sw, sh))
-            bp.x = box.x
-            bp.y = box.y
-            w.updateViewLayout(v, bp)
+        val e = env ?: return
+        bubble?.let {
+            it.place(e.prefs)
+            updateLayout(it.root, it.params)
         }
-        panel?.let { v ->
-            val pp = panelParams!!
-            val (pw, ph) = OverlayGeometry.panelSize(p.panelW, p.panelH, sw, sh, dp(200))
-            val box = safe(OverlayGeometry.fromFraction(p.panelX, p.panelY, pw, ph, sw, sh))
-            pp.x = box.x
-            pp.y = box.y
-            pp.width = box.w
-            pp.height = box.h
-            w.updateViewLayout(v, pp)
+        panel?.let {
+            it.place(e.prefs)
+            updateLayout(it.root, it.params)
         }
     }
-
-    private fun bubbleDrag(params: WindowManager.LayoutParams) = object : View.OnTouchListener {
-        private var startX = 0
-        private var startY = 0
-        private var downX = 0f
-        private var downY = 0f
-        private var dragging = false
-        private var downAt = 0L
-
-        override fun onTouch(v: View, e: MotionEvent): Boolean {
-            val slop = ViewConfiguration.get(v.context).scaledTouchSlop.toFloat()
-            when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    startX = params.x
-                    startY = params.y
-                    downX = e.rawX
-                    downY = e.rawY
-                    dragging = false
-                    downAt = e.eventTime
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = e.rawX - downX
-                    val dy = e.rawY - downY
-                    if (!dragging && !OverlayGeometry.isTap(dx, dy, slop)) dragging = true
-                    if (dragging) {
-                        params.x = startX + dx.toInt()
-                        params.y = startY + dy.toInt()
-                        wm?.updateViewLayout(v, params)
-                    }
-                }
-                MotionEvent.ACTION_UP -> {
-                    if (!dragging && e.eventTime - downAt >= ViewConfiguration.getLongPressTimeout()) {
-                        // 길게 누르기: 클릭 통과 켜고 끄기(통과 중에는 패널을 누를 수 없으므로 버블로 끈다)
-                        setClickThrough(!clickThrough)
-                    } else if (!dragging) {
-                        v.performClick()
-                        setExpanded(!expanded)
-                    } else {
-                        val (sw, sh) = screen()
-                        val box = safe(OverlayGeometry.snapToEdge(OverlayGeometry.Box(params.x, params.y, params.width, params.height), sw, sh))
-                        params.x = box.x
-                        params.y = box.y
-                        wm?.updateViewLayout(v, params)
-                        val (fx, fy) = OverlayGeometry.toFraction(box, sw, sh)
-                        prefs?.bubbleX = fx
-                        prefs?.bubbleY = fy
-                    }
-                }
-            }
-            return true
-        }
-    }
-
-    private fun panelMove(params: WindowManager.LayoutParams) = object : View.OnTouchListener {
-        private var startX = 0
-        private var startY = 0
-        private var downX = 0f
-        private var downY = 0f
-
-        override fun onTouch(v: View, e: MotionEvent): Boolean {
-            val root = panel ?: return false
-            when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    startX = params.x
-                    startY = params.y
-                    downX = e.rawX
-                    downY = e.rawY
-                }
-                MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
-                    val (sw, sh) = screen()
-                    val box = safe(OverlayGeometry.clamp(
-                        OverlayGeometry.Box(startX + (e.rawX - downX).toInt(), startY + (e.rawY - downY).toInt(), params.width, params.height),
-                        sw,
-                        sh,
-                    ))
-                    params.x = box.x
-                    params.y = box.y
-                    wm?.updateViewLayout(root, params)
-                    if (e.actionMasked == MotionEvent.ACTION_UP) {
-                        val (fx, fy) = OverlayGeometry.toFraction(box, sw, sh)
-                        prefs?.panelX = fx
-                        prefs?.panelY = fy
-                    }
-                }
-            }
-            return true
-        }
-    }
-
-    private fun panelResize(params: WindowManager.LayoutParams) = object : View.OnTouchListener {
-        private var startW = 0
-        private var startH = 0
-        private var downX = 0f
-        private var downY = 0f
-
-        override fun onTouch(v: View, e: MotionEvent): Boolean {
-            val root = panel ?: return false
-            when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    startW = params.width
-                    startH = params.height
-                    downX = e.rawX
-                    downY = e.rawY
-                }
-                MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
-                    val (sw, sh) = screen()
-                    val min = dp(200)
-                    val box = safe(OverlayGeometry.clamp(
-                        OverlayGeometry.Box(
-                            params.x,
-                            params.y,
-                            (startW + (e.rawX - downX).toInt()).coerceAtLeast(min),
-                            (startH + (e.rawY - downY).toInt()).coerceAtLeast(min),
-                        ),
-                        sw,
-                        sh,
-                    ))
-                    params.width = box.w
-                    params.height = box.h
-                    wm?.updateViewLayout(root, params)
-                    if (e.actionMasked == MotionEvent.ACTION_UP) {
-                        prefs?.panelW = box.w.toFloat() / sw
-                        prefs?.panelH = box.h.toFloat() / sh
-                        val (fx, fy) = OverlayGeometry.toFraction(box, sw, sh)
-                        prefs?.panelX = fx
-                        prefs?.panelY = fy
-                    }
-                }
-            }
-            return true
-        }
-    }
-
-    /** "다른 앱 위에 표시" 설정 화면 */
-    fun permissionIntent(ctx: Context): Intent =
-        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}"))
 }

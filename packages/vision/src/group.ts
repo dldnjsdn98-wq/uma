@@ -8,6 +8,8 @@ export interface MatchHit {
   /** inlier 사진 좌표 평균(초상화 중심 추정) */
   x: number;
   y: number;
+  /** 템플릿 크기를 알면: homography로 옮긴 템플릿 사각형(사진 좌표, 축 정렬) */
+  box?: { x: number; y: number; width: number; height: number };
 }
 
 /** 같은 위치에서 경쟁한 후보 묶음. hits[0]이 대표(inlier 최대), 나머지는 대안 */

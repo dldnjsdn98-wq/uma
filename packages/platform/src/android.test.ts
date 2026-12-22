@@ -2,14 +2,21 @@
 import { describe, expect, it, vi } from 'vitest';
 import { base64ToBytes, bytesToBase64 } from '@uma/core';
 import type { AndroidBridge } from './android-bridge.ts';
-import { ANDROID_CAPTURE_DEFAULTS, createAndroidOcr, createAndroidPlatform } from './android.ts';
+import {
+  ANDROID_CAPTURE_DEFAULTS,
+  SAVE_CHUNK,
+  createAndroidOcr,
+  createAndroidPlatform,
+} from './android.ts';
 
 let panelMsg: ((m: unknown) => void) | null = null;
 let stateCb:
   | ((s: { permitted: boolean; shown: boolean; expanded: boolean; clickThrough: boolean }) => void)
   | null = null;
 
-function fakeBridge(over: { started?: boolean; overlayPermitted?: boolean } = {}) {
+function fakeBridge(
+  over: { started?: boolean; overlayPermitted?: boolean; bubbleShown?: boolean } = {},
+) {
   let ended: ((r: 'stopped' | 'ended' | 'error') => void) | null = null;
   const bridge = {
     appVersion: '1.2.3',
@@ -39,7 +46,12 @@ function fakeBridge(over: { started?: boolean; overlayPermitted?: boolean } = {}
       }),
     },
     overlay: {
-      state: vi.fn(),
+      state: vi.fn(async () => ({
+        permitted: true,
+        shown: over.bubbleShown ?? false,
+        expanded: false,
+        clickThrough: false,
+      })),
       requestPermission: vi.fn(),
       show: vi.fn(async () => over.overlayPermitted ?? true),
       hide: vi.fn(async () => {}),
@@ -80,6 +92,7 @@ function fakeBridge(over: { started?: boolean; overlayPermitted?: boolean } = {}
         saved: true,
       })),
       notify: vi.fn(async () => true),
+      vibrate: vi.fn(async () => {}),
     },
   } satisfies AndroidBridge;
   return bridge;
@@ -126,6 +139,58 @@ describe('createAndroidPlatform', () => {
     expect(req.name).toBe('a.zip');
     expect(req.mime).toBe('application/zip');
     expect([...base64ToBytes(req.data)]).toEqual([1, 2, 3]);
+  });
+
+  it('files.save: 큰 파일은 조각으로(위치 고르기 → 조각 순서대로 → 끝), 작은 파일은 한 번에', async () => {
+    const b = fakeBridge();
+    const chunks: number[][] = [];
+    const device = Object.assign(b.device, {
+      beginSave: vi.fn(async () => ({ token: 't1' })),
+      writeChunk: vi.fn(async (r: { token: string; data: string }) => {
+        chunks.push([...base64ToBytes(r.data)]);
+      }),
+      endSave: vi.fn(async (r: { token: string; ok: boolean }) => ({ saved: r.ok })),
+    });
+    const p = createAndroidPlatform(b);
+    const big = new Uint8Array(SAVE_CHUNK * 2 + 3).map((_, i) => i % 251);
+    const r = await p.files.save({ suggestedName: 'b.zip', data: new Blob([big]) });
+    expect(r).toEqual({ saved: true });
+    expect(device.beginSave).toHaveBeenCalledWith({
+      name: 'b.zip',
+      mime: 'application/octet-stream',
+    });
+    expect(chunks.map((c) => c.length)).toEqual([SAVE_CHUNK, SAVE_CHUNK, 3]);
+    expect(Uint8Array.from(chunks.flat())).toEqual(big);
+    expect(device.endSave).toHaveBeenLastCalledWith({ token: 't1', ok: true });
+    expect(device.saveFile).not.toHaveBeenCalled();
+    // 작은 파일은 예전처럼 한 번에
+    await p.files.save({ suggestedName: 's.zip', data: new Blob([new Uint8Array([1])]) });
+    expect(device.saveFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('files.save(조각): 취소면 saved=false, 중간 실패면 ok=false로 닫고(반쯤 쓴 파일 지움) 오류', async () => {
+    const big = new Blob([new Uint8Array(SAVE_CHUNK + 1)]);
+    const cancelled = fakeBridge();
+    Object.assign(cancelled.device, {
+      beginSave: vi.fn(async () => ({})),
+      writeChunk: vi.fn(),
+      endSave: vi.fn(),
+    });
+    expect(
+      await createAndroidPlatform(cancelled).files.save({ suggestedName: 'x', data: big }),
+    ).toEqual({ saved: false });
+    const failing = fakeBridge();
+    const d = Object.assign(failing.device, {
+      beginSave: vi.fn(async () => ({ token: 't2' })),
+      writeChunk: vi.fn(async () => {
+        throw new Error('disk full');
+      }),
+      endSave: vi.fn(async () => ({ saved: false })),
+    });
+    await expect(
+      createAndroidPlatform(failing).files.save({ suggestedName: 'x', data: big }),
+    ).rejects.toThrow('disk full');
+    expect(d.endSave).toHaveBeenCalledWith({ token: 't2', ok: false });
   });
 
   it('notify는 네이티브로', async () => {
@@ -179,6 +244,15 @@ describe('overlay(Platform.overlay, 버블 + 패널)', () => {
       { open: true, clickThrough: true },
       { open: false, clickThrough: true },
     ]);
+  });
+});
+
+describe('overlay.onState 첫 상태', () => {
+  it('구독하자마자 지금 상태를 한 번 알린다(폰 준비에서 먼저 띄운 버블)', async () => {
+    const p = createAndroidPlatform(fakeBridge({ bubbleShown: true }));
+    const seen: unknown[] = [];
+    p.overlay!.onState((s) => seen.push(s));
+    await vi.waitFor(() => expect(seen).toEqual([{ open: true, clickThrough: false }]));
   });
 });
 

@@ -18,7 +18,7 @@ import { acceptAttr, pickFiles } from './web.ts';
  */
 export const ANDROID_SETUP_HASH = '#/android-setup';
 
-/** 폰 캡처 기본값: 세로 720px 폭, 초당 2장, 변화 없으면 건너뜀(2초마다 한 장은 보냄) */
+/** 폰 캡처 기본값: 짧은 변 720px(넓은 화면 1080), 초당 2장, 변화 없으면 건너뜀(2초마다 한 장은 보냄) */
 export const ANDROID_CAPTURE_DEFAULTS: Required<AndroidCaptureStartOptions> = {
   maxWidth: 720,
   fps: 2,
@@ -26,6 +26,7 @@ export const ANDROID_CAPTURE_DEFAULTS: Required<AndroidCaptureStartOptions> = {
   quality: 90,
   diffThreshold: 1.5,
   keepAliveMs: 2000,
+  areaCandidates: false,
 };
 
 /**
@@ -89,13 +90,53 @@ function androidOverlay(bridge: AndroidBridge): PlatformOverlay {
     },
     close: () => bridge.overlay.hide(),
     setClickThrough: (on) => bridge.overlay.setClickThrough(on),
-    onState: (cb) =>
-      bridge.overlay.onState((s) => cb({ open: s.shown, clickThrough: s.clickThrough })),
+    // 구독하자마자 지금 상태를 한 번 알린다(데스크톱과 같게): 폰 준비 화면에서 먼저 띄운 버블도 육성 도우미가 안다.
+    // 늦게 온 첫 상태가 이미 받은 변화를 덮지 않게, 변화가 먼저 오면 첫 상태는 버린다
+    onState: (cb) => {
+      let changed = false;
+      const off = bridge.overlay.onState((s) => {
+        changed = true;
+        cb({ open: s.shown, clickThrough: s.clickThrough });
+      });
+      void Promise.resolve()
+        .then(() => bridge.overlay.state())
+        .then(
+          (s) => {
+            if (!changed && s) cb({ open: s.shown, clickThrough: s.clickThrough });
+          },
+          () => undefined,
+        );
+      return off;
+    },
     publish(page, data) {
       latest.set(page, data);
       send(page, data);
     },
   };
+}
+
+/** 조각 저장 크기(원본 바이트). 이보다 작은 파일은 한 번에 */
+export const SAVE_CHUNK = 512 * 1024;
+
+/** 저장 위치 고르기 → 조각을 순서대로 → 끝. 중간에 실패하면 반쯤 쓴 파일을 지우고(ok=false) 오류를 다시 던진다 */
+async function saveInChunks(
+  d: Required<Pick<AndroidBridge['device'], 'beginSave' | 'writeChunk' | 'endSave'>>,
+  name: string,
+  mime: string,
+  data: Blob,
+): Promise<{ saved: boolean }> {
+  const { token } = await d.beginSave({ name, mime });
+  if (!token) return { saved: false };
+  try {
+    for (let at = 0; at < data.size; at += SAVE_CHUNK) {
+      const part = new Uint8Array(await data.slice(at, at + SAVE_CHUNK).arrayBuffer());
+      await d.writeChunk({ token, data: bytesToBase64(part) });
+    }
+  } catch (e) {
+    await d.endSave({ token, ok: false }).catch(() => undefined);
+    throw e;
+  }
+  return d.endSave({ token, ok: true });
 }
 
 export interface AndroidPlatformOptions {
@@ -119,12 +160,13 @@ export function createAndroidPlatform(
     info: { appVersion: bridge.appVersion, os: bridge.os },
     files: {
       async save({ suggestedName, data }) {
+        const mime = data.type || 'application/octet-stream';
+        const d = bridge.device;
+        // 큰 파일은 조각으로(메모리): 한 번에 한 조각만 읽어 base64로 넘긴다
+        if (data.size > SAVE_CHUNK && d.beginSave && d.writeChunk && d.endSave)
+          return saveInChunks(d as Required<typeof d>, suggestedName, mime, data);
         const bytes = new Uint8Array(await data.arrayBuffer());
-        const r = await bridge.device.saveFile({
-          name: suggestedName,
-          mime: data.type || 'application/octet-stream',
-          data: bytesToBase64(bytes),
-        });
+        const r = await d.saveFile({ name: suggestedName, mime, data: bytesToBase64(bytes) });
         return { saved: r.saved };
       },
       open: (req = {}) => pickFiles({ accept: acceptAttr(req.filters), multiple: req.multiple }),

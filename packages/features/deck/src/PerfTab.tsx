@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'preact/hooks';
+import { listedSupports } from '@uma/feature-collection/selectors';
 import {
   effectAt,
   peerMaxima,
@@ -20,6 +21,7 @@ import {
   type Column,
   type PickerOption,
 } from '@uma/ui';
+import { rarityLabel } from './labels.ts';
 import { m } from './messages.ts';
 import type { DesignContext } from './model.ts';
 
@@ -42,7 +44,7 @@ export function PerfTab({
   const [choice, setChoice] = useState<StepChoice>('mine');
 
   const { cards, maxima, options } = useMemo(() => {
-    const visible = data.catalog.visibleSupports({
+    const visible = listedSupports(data.catalog, {
       includeUpcoming: ctx.includeUpcoming,
       today: ctx.today,
     });
@@ -58,7 +60,7 @@ export function PerfTab({
         value: s.id,
         label: s.display.label,
         keywords: [s.nameJa, s.id],
-        description: `${['R', 'SR', 'SSR'][s.rarity - 1]} ${m.types[s.type]}`,
+        description: `${rarityLabel(s.rarity)} ${m.types[s.type]}`,
       }));
     return { cards, maxima: peerMaxima([...cards.values()]), options };
   }, [data, ctx.includeUpcoming, ctx.today]);

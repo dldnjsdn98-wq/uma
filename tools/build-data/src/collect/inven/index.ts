@@ -13,7 +13,7 @@ import { isoToKstDate } from '@uma/data/server-date';
 import { GENERATED, LEGACY_DATA, SOURCES } from '../../paths';
 import { readJson, writeFile } from '../../util';
 import { InvenCache, INVEN_PAGE } from './client';
-import { fetchInven, type InvenRaw } from './fetch';
+import { fetchInven, mergeSearchEvents, type InvenRaw } from './fetch';
 import {
   eventKey,
   legacyEventSummaries,
@@ -31,7 +31,7 @@ export type { JpFixStats, KrEventsSource, KrOwnerEvents, NormalizedInven } from 
 
 export const KR_EVENTS_DIR = path.join(SOURCES, 'training-events-kr');
 /** 앱 안에 그대로 보여 줄 출처 문구(총괄 지정, 2026-12-10) */
-export const ATTRIBUTION_TEXT = '이벤트 데이터: 인벤 우마무스메 DB';
+const ATTRIBUTION_TEXT = '이벤트 데이터: 인벤 우마무스메 DB';
 
 export interface CollectInvenOptions {
   refresh?: boolean;
@@ -42,7 +42,7 @@ export interface CollectInvenOptions {
 }
 
 /** 소유자 하나를 한 줄로 쓰는 직렬화(diff가 소유자 단위로 보이고 크기도 작다). 결정적 */
-export function stringifySource(src: KrEventsSource): string {
+function stringifySource(src: KrEventsSource): string {
   const { items, ...head } = src;
   const headJson = JSON.stringify(head, null, 2).replace(/\n}$/, '');
   return `${headJson},\n  "items": [\n${items.map((x) => `    ${JSON.stringify(x)}`).join(',\n')}\n  ]\n}\n`;
@@ -80,10 +80,18 @@ export function normalizeInven(
   const commonEvents = resolve(normalizeEvents(commonRaw, 'g', '0'), 'common', '0');
   const commonByKey = new Map(commonEvents.map((e) => [eventKey(e), e]));
   const variants: string[] = [];
+  const searchFilled: string[] = [];
+  /** 상세 이벤트 + 검색에만 있는 이벤트(보충 기록) */
+  const withSearch = (kind: 'umamusume' | 'supportCard', code: string) => {
+    const detail = (kind === 'umamusume' ? raw.umamusume : raw.supportCard).get(code)?.events ?? [];
+    const m = mergeSearchEvents(detail, raw.searchOwners?.[kind].get(code));
+    for (const n of m.added) searchFilled.push(`${kind === 'umamusume' ? 'c' : 's'}${code} ${n}`);
+    return m.events;
+  };
 
   const chara = raw.list.umamusume.map((it): KrOwnerEvents => {
     const events = resolve(
-      normalizeEvents(raw.umamusume.get(it.code)?.events ?? [], 'c', it.code),
+      normalizeEvents(withSearch('umamusume', it.code), 'c', it.code),
       'chara',
       it.code,
     );
@@ -100,7 +108,7 @@ export function normalizeInven(
 
   const support = raw.list.supportCard.map((it): KrOwnerEvents => {
     let events = resolve(
-      normalizeEvents(raw.supportCard.get(it.code)?.events ?? [], 's', it.code),
+      normalizeEvents(withSearch('supportCard', it.code), 's', it.code),
       'support',
       it.code,
     );
@@ -139,6 +147,7 @@ export function normalizeInven(
     },
     variants,
     jp,
+    searchFilled,
   };
 }
 

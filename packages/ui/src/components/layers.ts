@@ -1,4 +1,6 @@
+import { signal, type ReadonlySignal } from '@preact/signals';
 import type { RefObject } from 'preact';
+import type { Box } from './toast-placement.ts';
 
 /**
  * 떠 있는 층(대화상자·드로어·팝오버·명령 팔레트) 스택.
@@ -9,11 +11,33 @@ export interface Layer {
   onEscape: () => void;
   /** true면 포커스를 가둔다(대화상자). 드로어·팝오버는 false */
   modal: boolean;
+  /** true면 토스트가 이 패널을 피해 뜬다(대화상자·드로어). 잠깐 뜨는 팝오버·팔레트는 생략 */
+  avoid?: boolean;
 }
 
 const stack: Layer[] = [];
+const version = signal(0);
 
-export const FOCUSABLE =
+/** 층이 열리거나 닫힐 때마다 바뀌는 값. 읽는 컴포넌트는 그때 다시 그려진다(토스트 자리 계산) */
+export const layerVersion: ReadonlySignal<number> = version;
+
+/** 변환(애니메이션)을 빼고 잰 요소의 화면 상자. 열리며 미끄러지는 중에도 최종 자리를 준다 */
+function layoutBox(el: HTMLElement): Box {
+  let left = 0;
+  let top = 0;
+  for (let n: HTMLElement | null = el; n; n = n.offsetParent as HTMLElement | null) {
+    left += n.offsetLeft;
+    top += n.offsetTop;
+  }
+  return { left, top, right: left + el.offsetWidth, bottom: top + el.offsetHeight };
+}
+
+/** 토스트가 피해야 할 열린 패널(avoid 층)의 상자들 */
+export function avoidBoxes(): Box[] {
+  return stack.flatMap((l) => (l.avoid && l.panel.current ? [layoutBox(l.panel.current)] : []));
+}
+
+const FOCUSABLE =
   'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
 
 export function focusables(root: HTMLElement): HTMLElement[] {
@@ -29,16 +53,22 @@ export function openLayerCount(): number {
 
 let listening = false;
 
-function onKeyDown(e: KeyboardEvent) {
+/**
+ * ESC는 버블 단계에서 듣는다: 층 안 컴포넌트(검색어 지우기, 선택기 닫기 등)가 먼저 처리하고
+ * preventDefault로 알리면 층은 닫지 않는다. 그래서 층 안 컴포넌트는 ESC가 아닌 키만 막아야 한다.
+ */
+function onEscapeKey(e: KeyboardEvent) {
   const top = stack[stack.length - 1];
-  if (!top) return;
-  if (e.key === 'Escape') {
-    e.preventDefault();
-    e.stopPropagation();
-    top.onEscape();
-    return;
-  }
-  if (e.key === 'Tab' && top.modal) {
+  if (!top || e.defaultPrevented || e.key !== 'Escape') return;
+  e.preventDefault();
+  top.onEscape();
+}
+
+/** Tab 가두기는 캡처 단계에서 한다(안쪽 컴포넌트가 전파를 막아도 포커스가 새지 않게) */
+function onTabKey(e: KeyboardEvent) {
+  const top = stack[stack.length - 1];
+  if (!top || e.key !== 'Tab') return;
+  if (top.modal) {
     const panel = top.panel.current;
     if (!panel) return;
     const items = focusables(panel);
@@ -70,7 +100,7 @@ function onFocusIn(e: FocusEvent) {
 }
 
 /** 앱이 시스템 뒤로가기를 알리는 이벤트(안드로이드, T19). 처리하면 preventDefault로 알려 준다 */
-export const BACK_EVENT = 'uma:back';
+const BACK_EVENT = 'uma:back';
 
 /** 시스템 뒤로가기: 떠 있는 층이 있으면 ESC처럼 맨 위 층만 닫는다(웹·데스크톱에서는 이 이벤트가 오지 않는다) */
 function onBack(e: Event) {
@@ -84,13 +114,18 @@ function onBack(e: Event) {
 export function pushLayer(layer: Layer): () => void {
   if (!listening) {
     listening = true;
-    document.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('keydown', onEscapeKey);
+    document.addEventListener('keydown', onTabKey, true);
     document.addEventListener('focusin', onFocusIn);
     window.addEventListener(BACK_EVENT, onBack);
   }
   stack.push(layer);
+  version.value++;
   return () => {
     const i = stack.indexOf(layer);
-    if (i >= 0) stack.splice(i, 1);
+    if (i >= 0) {
+      stack.splice(i, 1);
+      version.value++;
+    }
   };
 }

@@ -135,15 +135,15 @@ function mergeStats(
   return out;
 }
 
-/**
- * 공략 칸 하나의 목표 값(주자 값이 그룹 값을 덮음).
- * options.profile(목표 프로필)을 주면 우선순위의 분류 참조("초반 가속"·"힐 스킬")를 실제 스킬로 펼친다.
- */
 export interface GuideTargetsOptions {
   /** 목표 프로필. 주면 우선순위의 분류 참조를 실제 스킬로 펼친다 */
   profile?: Pick<GoalProfile, 'skills' | 'course'> | null;
 }
 
+/**
+ * 공략 칸 하나의 목표 값(주자 값이 그룹 값을 덮음).
+ * options.profile(목표 프로필)을 주면 우선순위의 분류 참조("초반 가속"·"힐 스킬")를 실제 스킬로 펼친다.
+ */
 export function itemTargets(item: GuideItem, { profile }: GuideTargetsOptions = {}): GuideTargets {
   const g = item.group;
   const r = item.runner;
@@ -206,3 +206,30 @@ const groupOnly = (i: GuideItem): GuideItem => ({
   id: `${i.guide.key}:group-${i.group.id}`,
   runner: null,
 });
+
+/**
+ * 본육성 편성 → 덱 6칸(5 = 대여, GDE-03). 현행 initializeCampaignProfile과 같은 규칙:
+ * - 6장 모두 보유: 편성 그대로(대여 카드가 정해져 있으면 대여 칸으로 옮김)
+ * - 아니면 [보유 카드…, 빈 칸…, 첫 미보유 카드(대여 칸)]. 나머지 미보유는 missing으로 돌려준다
+ * 대여 카드가 정해져 있으면 미보유 첫 장 대신 그 카드를 대여 칸에 둔다.
+ */
+export function presetMainDeck(
+  preset: Pick<GuideDeckPreset, 'cards' | 'rental'>,
+  owned: (supportId: string) => boolean,
+): { slots: (string | null)[]; missing: string[] } {
+  const cards = preset.cards;
+  const unowned = cards.filter((id) => !owned(id));
+  if (unowned.length === 0) {
+    const rental = preset.rental;
+    const slots = rental ? [...cards.filter((id) => id !== rental), rental] : [...cards];
+    return { slots, missing: [] };
+  }
+  const rental = preset.rental ?? unowned[0]!;
+  const own = cards.filter((id) => id !== rental && owned(id)).slice(0, 5);
+  return {
+    slots: [...own, ...Array<null>(5 - own.length).fill(null), rental],
+    missing: unowned.filter((id) => id !== rental),
+  };
+}
+
+export * from './gimmicks.ts';

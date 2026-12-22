@@ -35,7 +35,7 @@ export async function runFullFlow(page: Page, env: FlowEnv): Promise<void> {
   const { go } = env;
   // 1) 보유 등록(JSON) → 보유 화면에 반영
   await go('/import/json');
-  await env.chooseFile(() => page.getByRole('button', { name: '파일 열기' }).click(), {
+  await env.chooseFile(() => page.getByRole('button', { name: 'JSON 가져오기' }).click(), {
     name: 'owned.json',
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(OWNED)),
@@ -106,8 +106,8 @@ export async function runFullFlow(page: Page, env: FlowEnv): Promise<void> {
 
   // 6) 스킬 구입: 보유 Pt와 후보 → 추천 구입 목록
   await go('/skill-budget');
-  await page.getByRole('spinbutton', { name: '보유 Pt' }).fill('1200');
-  await page.getByRole('button', { name: '스킬 추가' }).click();
+  // 보유 Pt는 쉼표 표기 입력칸(text), 스킬 추가는 설정 아래 검색 칸(UI 점검 #26·스킬 추가 위치)
+  await page.getByRole('textbox', { name: '보유 Pt' }).fill('1,200');
   await page.getByRole('combobox', { name: '추가할 스킬' }).fill('코너 회복○');
   await page.getByRole('option', { name: '코너 회복○', exact: true }).click();
   // 목표(균형 규칙: 회복)로 고른 추천 구입 목록

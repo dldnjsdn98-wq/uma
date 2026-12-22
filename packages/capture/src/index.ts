@@ -25,7 +25,9 @@ export * from './profiles.ts';
 export * from './registry.ts';
 export * from './pipeline.ts';
 export * from './android.ts';
-export { ownershipRecognizer, matchScore, alternativesOf } from './recognizers/ownership.ts';
+export * from './diag.ts';
+export { ownershipRecognizer } from './recognizers/ownership.ts';
+export { matchScore, alternativesOf } from './recognizers/candidates.ts';
 export {
   factorRecognizer,
   createNameDictionary,
@@ -36,6 +38,14 @@ export {
   type NameDictionary,
 } from './recognizers/factor.ts';
 export { addRange, subtractRanges, type Range } from './recognizers/ranges.ts';
+export {
+  createSupportNameIndex,
+  crossCheck,
+  type CrossCheck,
+  type NameMatch,
+  type SupportName,
+  type SupportNameIndex,
+} from './recognizers/support-name.ts';
 export {
   trainingHudRecognizer,
   trainingEventRecognizer,

@@ -73,7 +73,7 @@ export function fixedSkillValues(
 export interface GoalOverrides {
   /** 덮어쓰기 필수(목표의 필수 등급에 더함) */
   required?: ReadonlySet<string>;
-  /** 북마크: 가치가 낮아도 핵심 수준으로 올림 */
+  /** 북마크: 가치가 낮아도 핵심 대상으로 넣음(하한 BOOKMARK_FLOOR 뒤 핵심과 같은 보정) */
   bookmarked?: ReadonlySet<string>;
   /** 제외 */
   excluded?: ReadonlySet<string>;
@@ -81,7 +81,7 @@ export interface GoalOverrides {
   duplicate?: ReadonlySet<string>;
 }
 
-/** 북마크 하한 = 덱 대상 최고 점수 × 이 비율(목표의 '핵심' 기준과 같음) */
+/** 북마크 하한 = 덱 대상 최고 점수 × 이 비율. 그 뒤 핵심 대상과 같이 √(가치 × 최고) × boost를 받는다 */
 export const BOOKMARK_FLOOR = 0.5;
 export const GOAL_DUPLICATE = LEGACY_WEIGHTS.duplicate;
 
@@ -151,7 +151,7 @@ export function goalSkillValues(
     return [{ v, must, base: Math.max(v.score, inherited) }];
   });
   const top = Math.max(0, ...rows.map((r) => r.base));
-  const core = new Set(
+  const core = new Set<string>(
     rank.size
       ? rank.keys()
       : rows
@@ -160,6 +160,8 @@ export function goalSkillValues(
           .slice(0, topN)
           .map((r) => r.v.skillId),
   );
+  // 북마크는 사용자가 고른 것이라 핵심 대상에 넣는다(값이 있는 흰 인자 대상만)
+  for (const r of rows) if (o.bookmarked?.has(r.v.skillId)) core.add(r.v.skillId);
   const unit = top > 0 ? top : 1;
   return rows.flatMap(({ v, must, base }) => {
     let value = base;

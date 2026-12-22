@@ -1,0 +1,141 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+
+vi.mock('@uma/feature-deck/selectors', async () => {
+  const { signal } = await import('@preact/signals');
+  return {
+    deckSelection: signal({
+      trainee: '100101',
+      mainDeck: ['30010', '30011', null, null, null, null],
+      factorDeck: [null, null, null, null, null, null],
+    }),
+  };
+});
+vi.mock('@uma/feature-planner/selectors', async () => {
+  const { signal } = await import('@preact/signals');
+  return {
+    plannerTrainings: signal([
+      {
+        index: 0,
+        depth: 0,
+        trainee: '100201',
+        parents: ['100301', '100401'],
+        parentIndividuals: [null, 'ind-9'],
+      },
+    ]),
+  };
+});
+vi.mock('./data.ts', async () => {
+  const { signal } = await import('@preact/signals');
+  const d = (krDate: string | null, krEstimated: string | null = null) => ({
+    krDate,
+    krEstimated,
+    jpDate: null,
+  });
+  return {
+    catalog: signal(null),
+    scenarios: signal([
+      {
+        id: 'ura',
+        nameKo: 'URA',
+        aliases: ['URA 파이널즈'],
+        order: 1,
+        dates: d('2022-06-20'),
+        evidence: ['x'],
+      },
+      {
+        id: 'larc',
+        nameKo: '개선문',
+        aliases: ["프로젝트 L'Arc"],
+        order: 6,
+        dates: d(null, '2024-12-11'),
+        evidence: ['x'],
+      },
+      {
+        id: 'mujinto',
+        nameKo: '무인도',
+        aliases: [],
+        order: 11,
+        dates: d('2026-10-16'),
+        evidence: ['x'],
+      },
+      {
+        id: 'onsen',
+        nameKo: '온천',
+        aliases: [],
+        order: 12,
+        dates: d(null, '2099-02-17'),
+        evidence: ['x'],
+      },
+    ]),
+  };
+});
+vi.mock('@uma/feature-shell/selectors', async () => {
+  const { signal } = await import('@preact/signals');
+  return { includeUnreleased: signal(false) };
+});
+
+const { DeckDialog } = await import('./DeckDialog.tsx');
+afterEach(cleanup);
+
+describe('육성 시작: 시나리오 선택지', () => {
+  it('출시된 것만 최신이 위, 예전 이름으로 저장된 덱도 그대로 읽히고 고치면 id로 저장', () => {
+    const onSave = vi.fn();
+    render(
+      <DeckDialog
+        open
+        initial={{
+          scenario: "프로젝트 L'Arc",
+          trainee: null,
+          supports: [null, null, null, null, null, null],
+          parents: [null, null],
+        }}
+        onClose={() => {}}
+        onSave={onSave}
+      />,
+    );
+    const select = screen.getByLabelText('시나리오') as HTMLSelectElement;
+    expect([...select.options].map((o) => o.textContent)).toEqual(['—', '무인도', '개선문', 'URA']);
+    expect(select.value).toBe('larc');
+    fireEvent.click(screen.getByRole('button', { name: '반영' }));
+    expect(onSave.mock.calls[0]![0].scenario).toBe("프로젝트 L'Arc");
+    fireEvent.change(select, { target: { value: 'mujinto' } });
+    fireEvent.click(screen.getByRole('button', { name: '반영' }));
+    expect(onSave.mock.calls[1]![0].scenario).toBe('mujinto');
+  });
+  it('데이터에 없는 예전 값은 지우지 않고 그대로 보여 준다', () => {
+    render(
+      <DeckDialog
+        open
+        initial={{ scenario: '알 수 없는 시나리오', trainee: null, supports: [], parents: [] }}
+        onClose={() => {}}
+        onSave={() => {}}
+      />,
+    );
+    const select = screen.getByLabelText('시나리오') as HTMLSelectElement;
+    expect(select.value).toBe('알 수 없는 시나리오');
+  });
+});
+
+describe('육성 시작: 덱·가계도에서 불러오기', () => {
+  it('출처를 고르면 칸이 채워지고 시작하면 그 덱이 나간다', () => {
+    const onSave = vi.fn();
+    render(<DeckDialog open initial={null} onClose={() => {}} onSave={onSave} />);
+    const select = screen.getByLabelText('불러오기') as HTMLSelectElement;
+    expect([...select.options].map((o) => o.value)).toEqual(['', 'main', 'factor', 'plan:0']);
+    fireEvent.change(select, { target: { value: 'main' } });
+    fireEvent.change(select, { target: { value: 'plan:0' } });
+    fireEvent.click(screen.getByRole('button', { name: '시작' }));
+    expect(onSave).toHaveBeenCalledWith(
+      {
+        scenario: null,
+        trainee: '100201',
+        supports: ['30010', '30011', null, null, null, null],
+        parents: ['100301', '100401'],
+      },
+      // 가계도에서 부모 칸에 연결해 둔 인자 개체(TRN-09)
+      [null, 'ind-9'],
+    );
+  });
+});

@@ -23,6 +23,8 @@ export const m = {
   loadFailed: '목표 데이터를 불러오지 못했어요',
   computeFailed: '목표를 계산하지 못했어요. 다시 시도하거나 목표를 수정하세요',
   retry: '다시 시도',
+  evicted: (name: string, max: number) =>
+    `목표는 ${max}개까지라 가장 오래 안 고친 '${name}'를 지웠어요`,
   saveFailed: '저장하지 못했어요',
   list: '목표 목록',
   header: {
@@ -35,6 +37,36 @@ export const m = {
     switchTo: (name: string) => `목표 바꾸기: ${name}`,
     create: '새 목표 만들기',
   },
+  runner: {
+    label: '육성할 우마무스메',
+    help: '고르면 그 카드의 고유 스킬을 얻을 수 있는 스킬로 보고, 그 주자의 공략을 먼저 써요',
+    none: '미정',
+    clear: '비우기',
+    search: '우마무스메 검색',
+    placeholder: '이름 또는 의상',
+    owned: '보유',
+    notOwned: '미보유',
+    empty: '찾는 우마무스메가 없어요',
+    suggest: '보유 중 추천',
+    suggestHelp: (r: {
+      ground: string;
+      distance: string;
+      style: string;
+      stars: number | null;
+      guide: boolean;
+    }) =>
+      [
+        `마장 ${r.ground}, 거리 ${r.distance}, 각질 ${r.style}.`,
+        r.stars == null
+          ? '인자로 A까지 올릴 수 없는 적성이 있어요.'
+          : r.stars === 0
+            ? '모두 A 이상이에요.'
+            : `A까지 적인자 ${r.stars}★가 필요해요.`,
+        r.guide ? '목표 공략의 주자예요.' : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
+  },
   editor: {
     titleNew: '새 목표',
     titleEdit: '목표 수정',
@@ -44,10 +76,23 @@ export const m = {
     competition: '대회',
     track: '경기장',
     course: '코스',
+    race: '레이스',
+    raceHelp: '고르면 그 레이스의 코스와 계절을 채워요. 코스를 직접 바꾸면 고른 레이스는 풀려요',
+    raceSearch: '레이스 검색',
+    racePlaceholder: '레이스 이름',
+    raceEmpty: '찾는 레이스가 없어요',
+    raceInfo: (r: {
+      grade: string;
+      track: string;
+      ground: string;
+      distance: number;
+      offSchedule: boolean;
+    }) => `${r.grade} ${r.track} ${r.ground} ${r.distance}m${r.offSchedule ? ', 일정 밖' : ''}`,
     pace: '각질',
     valuator: '가치 기준',
-    valuators: { auto: '수집값 우선', heuristic: '추정만' },
-    valuatorHelp: '수집 마신차가 있는 코스는 그 값을, 없으면 효과와 발동 구간으로 추정해요',
+    valuators: { auto: '실측값 우선', heuristic: '추정만' },
+    valuatorHelp:
+      '실측 마신차(일본판 계산 도구로 잰 값)가 있는 코스는 그 값을, 없으면 효과와 발동 구간으로 추정해요',
     ground: '마장',
     distance: '거리(m)',
     trackId: '경기장 ID',
@@ -65,7 +110,18 @@ export const m = {
     estimated: '예상',
     ended: '종료',
     debuffBan: '디버프 금지',
-    banned: (n: number) => `금지 ${n}`,
+    banned: (n: number) => `금지 스킬 ${n.toLocaleString('ko-KR')}개`,
+    guide: '공략 기준',
+    guideHelp: (key: string, n: number, accel: number | null, stamina: number | null) =>
+      [
+        `${key} 공략의 우선순위 ${n}개를 핵심으로 써요. 나머지는 계산 가치 순으로 뒤에 붙어요.`,
+        accel != null ? `종반 가속은 ${accel}개 이상을 기준으로 해요.` : '',
+        stamina != null
+          ? `필요 회복은 공략 스태미나 ${stamina.toLocaleString('ko-KR')} 기준이에요.`
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
     courseEstimated: '코스 추정',
     courseEstimatedHelp: '이 코스의 형상 데이터가 없어 거리 비율로 구간을 나눴어요',
     spurt: '종반',
@@ -89,6 +145,8 @@ export const m = {
       wit: '지능',
     } satisfies Record<StatKeyName, string>,
     recovery: '필요 회복',
+    openStamina: '온존 계산 열기',
+    ruleMin: (pct: number) => `균형 규칙 ${pct}% 이상`,
     recoveryUnit: '%',
     recoveryHelp: (r: {
       start: number;
@@ -97,11 +155,18 @@ export const m = {
       stamina: number;
       free: number;
       duel: number | null;
+      duelCoef: number;
+      extreme: boolean;
     }) =>
       [
         `지구력 온존 판정(${r.start}~${r.end}m) 전까지 필요한 회복이에요. 끝까지 스퍼트만 보면 ${r.spurt}%예요.`,
-        `스태미나 ${r.stamina} 기준이고, ${r.free}면 회복 없이 온존을 피해요.`,
-        r.duel ? `스태미나 ${r.duel}을 넘기면 스퍼트 상한이 올라요(스태미나 승부).` : '',
+        `스태미나 ${r.stamina.toLocaleString('ko-KR')} 기준이고, ${r.free.toLocaleString('ko-KR')}면 회복 없이 온존을 피해요.`,
+        r.extreme
+          ? '극한 모드: 여유 없이 게임 판정 그대로예요.'
+          : '평소 모드: 판정에 5% 여유를 더 뒀어요.',
+        r.duel
+          ? `스태미나 ${r.duel.toLocaleString('ko-KR')}을 넘기면 스퍼트 상한이 올라요(스태미나 승부, 거리 계수 ${r.duelCoef}).`
+          : '',
       ]
         .filter(Boolean)
         .join(' '),
@@ -141,6 +206,13 @@ export const m = {
     debuff: '방해',
     other: '기타',
   } satisfies Record<SkillCategory, string>,
+  basis: {
+    label: '근거',
+    guide: '공략 우선순위',
+    measured: '실측 마신차',
+    estimated: '효과·구간 추정',
+    none: '값 없음',
+  },
   why: {
     title: '왜 이 등급인가',
     mark: '지정',
@@ -173,12 +245,14 @@ export const m = {
         return '이 코스에는 발동할 구간이 없어요';
       case 'unique':
         return '본체 고유 스킬이라 그 카드로 육성할 때만 얻어요';
+      case 'runner':
+        return '육성할 우마무스메의 고유 스킬이에요';
       case 'scenario':
         return '시나리오 전용이라 구입이나 인자로 얻을 수 없어요';
       case 'dynamic':
         return `레이스 중에 정해지는 조건이 있어요(${r.keys.slice(0, 3).join(', ')})`;
       case 'measured':
-        return `수집 마신차 ${n1(r.lengths)}마신(일본판 참고값)`;
+        return `실측 마신차 ${n1(r.lengths)}마신(일본판 참고값)`;
       case 'estimated':
         return `효과와 발동 구간으로 추정한 ${n1(r.lengths)}마신`;
       case 'recovery': {
@@ -200,6 +274,10 @@ export const m = {
         return '종반 가속 스킬이에요';
       case 'weight':
         return `가중치 ×${r.weight}`;
+      case 'guide-priority':
+        return r.source === 'guide'
+          ? `공략 우선순위 ${r.of}개 중 ${r.rank}위라 핵심이에요`
+          : `공략의 필수·추천 목록 ${r.of}개 중 ${r.rank}번째라 핵심이에요`;
       case 'rank':
         return `적합한 ${r.of.toLocaleString('ko-KR')}개 중 ${r.rank}위`;
     }
@@ -207,6 +285,9 @@ export const m = {
   balance: {
     title: '균형 규칙',
     help: '가계도, 덱, 인자 평가, 구입장이 이 규칙으로 한 분야 쏠림을 막아요',
+    extreme: '온존 극한 모드',
+    extremeHelp:
+      '켜면 지구력 온존을 게임 판정 그대로 봐요. 끄면(평소) 5% 여유를 더 둬서 필요 회복이 조금 커져요',
     reset: '기본값',
     resetDone: '기본값으로 돌림',
     preset: '프리셋',
@@ -229,6 +310,8 @@ export const m = {
   },
   paces: { escape: '대도주', '1': '도주', '2': '선행', '3': '선입', '4': '추입' },
   grounds: { 1: '잔디', 2: '더트' } as Record<number, string>,
+  /** 코스 데이터 inout: 2 내, 3 외, 4 외→내 */
+  inout: { 2: ' 내', 3: ' 외', 4: ' 외→내' } as Record<number, string>,
   turns: { 1: '우회전', 2: '좌회전', 3: '직선', 4: '직선' } as Record<number, string>,
   seasons: { 1: '봄', 2: '여름', 3: '가을', 4: '겨울', 5: '봄' } as Record<number, string>,
   weathers: { 1: '맑음', 2: '흐림', 3: '비', 4: '눈' } as Record<number, string>,

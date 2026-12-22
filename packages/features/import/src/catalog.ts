@@ -3,6 +3,7 @@
  */
 import { signal } from '@preact/signals';
 import { createDataClient, fetchFromBaseUrl, type CatalogView } from '@uma/data';
+import { cardAliases } from '@uma/feature-collection/selectors';
 import { DATA_BASE } from '@uma/runtime';
 import type { OwnershipCatalog } from './ownership-json.ts';
 
@@ -39,11 +40,17 @@ export function loadCatalog(): Promise<void> {
   return loading;
 }
 
-export function buildImportCatalog(view: CatalogView): ImportCatalog {
+function buildImportCatalog(view: CatalogView): ImportCatalog {
   const cards = view.cards.map((c) => ({
     id: c.id,
     label: c.display.label,
-    keywords: [c.display.name, c.display.title, c.nameJa ?? '', c.titleJa ?? ''].filter(Boolean),
+    keywords: [
+      c.display.name,
+      c.display.title,
+      c.nameJa ?? '',
+      c.titleJa ?? '',
+      ...cardAliases(c.id),
+    ].filter(Boolean),
   }));
   const supports = view.supports
     .filter((s) => s.rarity === 3)

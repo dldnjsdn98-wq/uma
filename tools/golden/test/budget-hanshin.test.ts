@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { buildGoalProfile, createMarginsValuator } from '@uma/domain/goal';
-import { planBudget, type BudgetRow } from '@uma/domain/budget';
+import { autoCost, planBudget, purchaseLower, type BudgetRow } from '@uma/domain/budget';
 import { buildSkillIndex } from '@uma/domain/skills';
 import type { CourseFile, MarginsFile } from '@uma/schema/data';
 import type { Goal } from '@uma/schema/goal';
@@ -169,5 +169,32 @@ describe('대도주(escape) — 현행 NaN 수정', () => {
       expect(plan.result.items.length).toBeGreaterThan(0);
       expect(Number.isNaN(plan.report!.value)).toBe(false);
     }
+  });
+});
+
+describe('상위 단계 자동 비용: 자기 페널티 단계(×·서투름)는 더하지 않는다', () => {
+  const idOf = (name: string) => index.all.find((s) => s.name === name)!.id;
+  const cost = (name: string) => autoCost({ skillId: idOf(name), hintLv: 0 }, [], index, 0);
+
+  it('실제 데이터 값(힌트 Lv0, 할인 0)', () => {
+    expect(cost('시계(우) 방향○')).toBe(90);
+    expect(cost('시계(우) 방향◎')).toBe(200);
+    expect(cost('시계 방향의 귀신')).toBe(330);
+  });
+
+  it('어떤 상위 단계의 구입 하위에도 페널티 단계가 없다(87개 스킬이 영향받던 값)', () => {
+    let affected = 0;
+    for (const s of index.all) {
+      const all = index.lower(s.id);
+      const buy = purchaseLower(index, s.id);
+      expect(buy.every((l) => index.byId(l)!.harm !== 'penalty')).toBe(true);
+      if (
+        s.cost != null &&
+        all.length !== buy.length &&
+        all.some((l) => /×$/.test(index.byId(l)!.name))
+      )
+        affected++;
+    }
+    expect(affected).toBe(87);
   });
 });

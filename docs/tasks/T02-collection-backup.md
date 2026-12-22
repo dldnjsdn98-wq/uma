@@ -60,6 +60,27 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 ## 결정 기록
 
+- UI/UX 점검 반영(2026-12-16, `docs/reviews/2026-12-16-UIUX-점검-보고서.md`, 스킬: impeccable craft-floor·harden, ui-ux-pro-max):
+  - #08: 서포트 타일 부제에 특기 유형을 붙였다(카드 그림 오른쪽 위의 유형 아이콘을 가리지 않게 배지 대신 부제). 보유 SSR의 돌파 미입력은 "미입력" 경고 배지로 0돌과 구분한다. 보유한 서포트도 육성마처럼 강조 테두리를 쓴다(R·SR 포함, 보유 = 테두리).
+  - #22: 격자를 48장씩 그리고 끝에 가까워지면 더 그린다(진짜 가상 스크롤은 공용 Table 쪽 작업이라 격자는 점진 렌더로 했다). 폰 서포트 문서 길이 53,380px → 5,403px(처음 화면 기준). `돌파 전체`는 등급 세그먼트 옆 인라인 폭, 폰에서는 필터 칩을 한 줄 가로 스크롤로 줄였다.
+  - #19: 설정 백업의 [가져오기]를 `import` 아이콘으로 바꿔 보유 화면과 맞췄다(내보내기는 `download`). 보유의 [가져오기]는 이미 `import` 아이콘이었다.
+  - #27: 보유 통계 라벨 `육성` → `육성마`(좁은 라벨). 탭은 `육성 우마무스메`·`서포트 카드` 그대로.
+- (계약 변경, 추가만 · T07 요청 · 총괄 승인 2026-12-16) `ownership.error`(보유 데이터 불러오기 오류, 없으면 null)와 `ownership.retry()`를 공개했다. 불러오기가 실패하면 ready만 false로 남아 덱이 Skeleton에서 멈추던 문제를, 소비자가 오류와 [다시 시도]를 띄우게 해서 푼다. 테스트 `error.test.ts`(실패 → retry → 성공).
+
+- 전체 코드 리뷰 반영(2026-12-15):
+  - (중요 I3) 손상된 백업이 기존 데이터를 지우던 문제: `prepareRestore`가 키를 검사하고(문자열·중복 없음·single은 `''`만), IndexedDB `replaceAll`·`migrate`가 실패하면 `tx.abort()`로 되돌린다. fake-indexeddb 재현 테스트(`idb.test.ts`)를 추가했다.
+  - 복원 원자성: 백엔드에 `replaceMany`(여러 store를 한 트랜잭션)를 더했다(**계약 변경: StorageBackend**). `storeBackupSlice`는 한 트랜잭션으로 바꾼다. 영역 사이(slice마다 다른 방식)는 `BackupSlice` 계약을 바꾸지 않고, `restoreBackup(..., { storage })`가 가져오기 전 저장소 전체를 떠 두었다가 실패하면 되돌리는 방식으로 묶었다.
+  - 보관함(screens) 복원: 새 항목을 먼저 넣고 옛 참조를 나중에 놓는다. 실패한 사진이 있으면 건수를 담아 예외를 던진다(설정 화면 가져오기는 전체를 되돌린다).
+  - 깨진 항목 하나가 백업 전체를 막던 문제: 내보낼 때 빼고(`dump`), 가져올 때 keyed store는 그 항목만 건너뛴다.
+  - 설정의 '백업 폴더' 행 중복: 백업 섹션의 행을 없애고 데스크톱 설정(T17)의 행 하나로 합쳤다. 두 곳이 `folders-state`의 같은 값을 본다.
+  - 사소: 파일 열기 실패 알림, '지금 백업'의 알림이 겹치던 것, 마지막 자동 백업 시각을 KST로 표시, `collection.applyOwnership` payload를 런타임에 정리(범위 밖 돌파는 모름, 잘못된 id는 뺌).
+
+- (총괄 승인, T01 #83 제안) 표시 규칙(DOM-08): ① 보유로 등록한 카드·서포트는 '미출시 포함'과 관계없이 항상 보인다(보유가 곧 출시 증거). ② krDate가 없고 krEstimated가 오늘(KST)보다 7일 이상 지난 항목은 '출시(추정)'으로 보고 숨기지 않는다. 보유 화면 타일에 "출시(추정)" 배지, 예상일은 툴팁. 규칙은 `@uma/domain/kr-release`(순수 함수·단위 테스트. 루트 .gitignore의 `release/`에 걸리지 않게 이름을 kr-release로 했다)에 두고 `@uma/data`의 `isVisible`·`releaseState`가 따른다. 보유 예외까지 넣은 목록은 collection selectors `listedCards`·`listedSupports`로 공개했고, 보유 화면, 목표 RunnerPicker, 가계도, 덱(본육성·인자작·성능 비교·추천 후보)이 쓴다.
+
+- 버그 수정(T07 발견): `ownership.ready`는 hasSupport·supportLB·level을 한 번 불러야 카탈로그 불러오기를 시작해서, 덱 화면으로 바로 들어가면 로딩이 끝나지 않았다. ready가 처음 계산될 때 불러오기를 시작하고, collection `setup`이 앱 시작 때 미리 불러오게 했다. 단위 `ready.test.ts`, e2e "#/deck로 바로 들어가도 로딩이 끝난다".
+- 사용자 제보 "라인크래프트" 검색 실패: 원인은 표기 차이(데이터는 인벤 표기 "라인 크라프트")뿐이었다. 가져오기의 직접 추가 목록은 출시·가챠 필터 없이 전체 카드를 보여 준다. 110901·110902에 별칭 "라인 크래프트"를 넣고, 가져오기(T03) 직접 추가 Picker keywords에도 `cardAliases`를 넣었다. 모음 한 글자 차이(래/라 등)를 일반 규칙으로 넓게 잡는 방식은 매/마, 개/가 같은 오탐이 늘어 쓰지 않았다. 새 표기 차이는 별칭으로 더한다.
+
+- 리팩토링(2026-12-22, 동작 그대로): 보유 화면은 `CardsTab`·`SupportsTab`·`card-list`(거르기)·`progressive`(조금씩 그리기)로, 저장소는 `store-handle`(읽고 쓰는 손잡이)·`restore`(복원 검사)·`image-codec`(썸네일)으로 나눴다. 의상별·캐릭터별 보기는 격자 요소 하나를 함께 써야 한다(`useProgressive`의 관찰자가 끝 표시 요소를 붙들고 있다).
 - (총괄 확정) `collection.applyOwnership`: 합집합, 돌파는 큰 값, `null`은 "모름"(보유 중이면 기존 값 유지, 새 카드는 미입력). 계산용 `ownership.level()`은 미입력을 **0돌**로 본다(02 문서 4.1.1의 "풀돌 취급"을 대체). 화면에는 미입력 배지(점선 마름모)와 ⓘ "돌파를 모르면 0돌로 계산해요".
 - (총괄 조정) 자동 백업은 `Platform.backupFolder`(capability `backupFolder`)로 한다. 폴더 고르기·허용 저장은 T17 `Platform.folders` 몫이고, T02는 폴더 바로 아래 `.zip` 이름만 쓰기·목록·지우기. 폴더 미설정이면 `BACKUP_FOLDER_UNSET` 오류 → 화면에 "폴더를 정하지 않았어요" 배지, `platform.folders`가 있으면 [폴더 선택].
 - (총괄 결정) 상세 드로어가 격자를 가리는 문제: `@uma/ui` Drawer에 opt-in `docked`를 더했다. 넓은 화면(1024px 이상, `breakpoint.wide`)에서는 본문(`.uma-shell-main`) 오른쪽 여백을 드로어 폭만큼 늘려 옆에 붙는 패널이 되고, 좁은 화면에서는 기존처럼 겹쳐 뜬다. 보유 화면의 두 드로어가 쓴다. ui 갤러리에 "옆 패널 드로어(docked)" 예시.
@@ -69,5 +90,5 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - 백업 화면은 설정 화면의 "백업" 섹션(`features/shell/src/BackupSection.tsx`). 가져오기는 풀기 → 영역별 확인 대화상자(이 앱에 없는 영역은 "이 앱에 없음") → 교체. 부분 내보내기는 "영역 고르기"에서 끈다.
 - 자동 백업 설정은 새 store `shell.backup`(자동 여부·주기 매일/매주·보관 개수·마지막 시각). 기기마다 달라 백업에 넣지 않는다. 파일 이름 `인자공방-자동백업-YYYY-MM-DD.zip`(KST), 같은 날은 덮어쓰고, 보관 개수를 넘는 자동 백업만 지운다(직접 만든 ZIP은 그대로).
 - ZIP: `fflate`. 내보내기는 스트리밍(`Zip` + `ZipPassThrough`로 사진은 압축 없이), 가져오기는 `unzipSync`(선언 크기로 한도 검사).
-- 별칭은 현행의 세 개(수스즈·터보·크로노)만 카드 id 기준으로 옮겼다.
+- 별칭은 현행의 세 개(수스즈·터보·크로노)만 카드 id 기준으로 옮겼다. 후속(COL-05, T18 재점검): `cardAliases(id)`·`CARD_ALIASES`를 selectors로 공개하고 목표 RunnerPicker, 가계도 NodeDrawer·RentalDialog·고급 주자, 육성 DeckDialog의 keywords에 넣었다(training에 collection 의존 추가).
 - 보유 화면이 첫 메뉴(order 20)가 되어 앱 첫 화면이 `#/collection`이 됐다. E2E 셸 테스트의 첫 화면 기대값을 고쳤다.

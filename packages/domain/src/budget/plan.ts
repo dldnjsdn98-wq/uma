@@ -5,6 +5,7 @@ import type { BalanceRule, GoalProfile } from '@uma/schema/goal';
 import { evaluateBalance, type BalanceResult } from '../goal/balance.ts';
 import { optimizeBudget, type BalanceTargets, type OptimizeResult } from './optimize.ts';
 import {
+  countedRecovery,
   prepareCandidates,
   type BudgetRow,
   type BudgetSkills,
@@ -20,6 +21,7 @@ export const ownedSkillIds = (rows: readonly BudgetRow[]): string[] =>
 
 /**
  * 프로필의 균형 규칙 중 구입으로 채울 수 있는 것(회복량·종반 가속)과 습득 스킬로 이미 채운 양.
+ * 온존 판정 구간 뒤에 발동하는 회복('after')은 회복량에 셈하지 않는다.
  * 체감(diminishing)은 제약이 아니라 점수 규칙이고, 적성은 구입으로 바꿀 수 없어 빠진다.
  */
 export function balanceTargets(
@@ -36,7 +38,7 @@ export function balanceTargets(
     if (rule.kind === 'recovery' && rule.minPct > 0)
       out.recovery = {
         minPct: rule.minPct,
-        ownedPct: owned.reduce((n, s) => n + (s?.recoveryPct ?? 0), 0),
+        ownedPct: owned.reduce((n, s) => n + (s ? countedRecovery(s) : 0), 0),
       };
     if (rule.kind === 'acceleration' && rule.minCount > 0)
       out.acceleration = {
@@ -45,6 +47,19 @@ export function balanceTargets(
       };
   }
   return out;
+}
+
+/**
+ * 습득 + 추천 스킬 중 실제로 남는 것. 같은 계열 상위를 사면 습득한 하위를 대신하므로
+ * 하위는 빼고 센다(회복량·가속이 이중으로 세어지지 않게).
+ */
+export function effectiveSkillIds(
+  owned: readonly string[],
+  picked: readonly { id: string }[],
+  skills: Pick<BudgetSkills, 'family'>,
+): string[] {
+  const replaced = new Set(picked.flatMap((p) => skills.family(p.id)));
+  return [...owned.filter((id) => !replaced.has(id)), ...picked.map((p) => p.id)];
 }
 
 export interface PlanOptions {
@@ -75,7 +90,7 @@ export function planBudget(
   const result = optimizeBudget(candidates, points, targets, priority);
   const report =
     profile && result.ok
-      ? evaluateBalance({ skillIds: [...owned, ...result.items.map((c) => c.id)] }, profile)
+      ? evaluateBalance({ skillIds: effectiveSkillIds(owned, result.items, skills) }, profile)
       : null;
   return { candidates, result, report };
 }

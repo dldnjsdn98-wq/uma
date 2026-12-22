@@ -19,6 +19,7 @@ import {
   upperShareFor,
   LEGACY_WEIGHTS,
   mainDeckWarnings,
+  routeDelta,
   supportSkills,
   type DeckCandidate,
   type DeckSkill,
@@ -127,6 +128,32 @@ describe('balancedDeck', () => {
     });
     expect(r.slots.find((s) => s?.cardId === '9')!.reason).toBe('fixed');
     expect(r.slots.filter(Boolean)).toHaveLength(3);
+  });
+
+  it('고정 카드가 둘 다 대여면 한 장만 대여 칸에 넣고, 빠진 카드는 확보에 세지 않는다', () => {
+    const cards = [
+      cand('1', { skills: sk('a'), owned: false }),
+      cand('2', { skills: sk('b'), owned: false }),
+      cand('3', { skills: sk('c') }),
+    ];
+    const r = balancedDeck(cards, [val('a', 10), val('b', 10), val('c', 10)], {
+      fixed: [{ cardId: '1' }, { cardId: '2' }],
+      slots: 3,
+    });
+    const ids = r.slots.filter(Boolean).map((s) => s!.cardId);
+    expect(ids).toContain('1');
+    expect(ids).not.toContain('2');
+    expect(r.covered.has('b')).toBe(false);
+  });
+
+  it('대여 칸이 찬 뒤 대여로 고정한 보유 카드는 보유 칸에 둔다', () => {
+    const cards = [cand('1', { skills: sk('a'), owned: false }), cand('2', { skills: sk('b') })];
+    const r = balancedDeck(cards, [val('a', 10), val('b', 10)], {
+      fixed: [{ cardId: '1' }, { cardId: '2', rental: true }],
+      slots: 3,
+    });
+    expect(r.slots.find((s) => s?.cardId === '2')!.rental).toBe(false);
+    expect(r.covered.has('b')).toBe(true);
   });
 
   it('내 돌파가 낮은 보유 카드는 풀돌 대여가 낫다면 대여 칸으로 쓴다', () => {
@@ -279,6 +306,7 @@ function profile(skills: SkillValuation[]): GoalProfile {
       order: [],
     },
     balance: [],
+    index: Object.fromEntries(skills.map((v, i) => [v.skillId, i])),
   } as unknown as GoalProfile;
 }
 function skillItem(id: string, over: Partial<SkillIndexItem> = {}): SkillIndexItem {
@@ -349,12 +377,19 @@ describe('goalSkillValues', () => {
     expect(v.map((s) => s.id)).toEqual(['a', 'b', 'req']);
     expect(v.find((s) => s.id === 'req')!.must).toBe(true);
   });
-  it('북마크는 최고 점수의 절반까지 올리고, 제외·본육성 중복을 반영', () => {
+  it('북마크는 최고 점수의 절반까지 올린 뒤 핵심 대상으로 두고, 제외·본육성 중복을 반영', () => {
+    const bm = goalSkillValues(p, () => true, { bookmarked: new Set(['b']) });
+    const b = bm.find((s) => s.id === 'b')!;
+    expect(b).toMatchObject({ core: true, noDecay: true });
+    // 핵심과 같은 보정: √(하한 × 최고) × boost
+    expect(b.value).toBeCloseTo(Math.sqrt(10 * 0.5 * 10) * DECK_CORE.boost);
     const v = goalSkillValues(p, () => true, {
       bookmarked: new Set(['b']),
       duplicate: new Set(['b']),
     });
-    expect(v.find((s) => s.id === 'b')!.value).toBeCloseTo(10 * 0.5 * 0.15);
+    expect(v.find((s) => s.id === 'b')!.value).toBeCloseTo(
+      Math.sqrt(10 * 0.5 * 10) * DECK_CORE.boost * 0.15,
+    );
     const ex = goalSkillValues(p, () => true, { excluded: new Set(['a']) });
     expect(ex.some((s) => s.id === 'a')).toBe(false);
   });
@@ -415,6 +450,8 @@ describe('goalSkillValues', () => {
     );
     const eligible = (id: string) => index.byId(id)!.factorEligible;
     expect(priorityTargets(['g', 'x', 'w'], index, eligible)).toEqual(['w', 'x']);
+    // 인덱스에 없는 id는 건너뛴다
+    expect(priorityTargets(['nope', 'x'], index, eligible)).toEqual(['x']);
   });
 
   it('수완가(스킬 Pt 할인)면 금색 구입 비용 비율만큼 더 넘긴다', () => {
@@ -493,6 +530,57 @@ describe('designFactorDeck', () => {
     expect(r.coverage.covered).toBe(3);
     expect(r.coverage.ratio).toBeCloseTo(3 / 5);
     expect(r.coverage.byStatus.inherit).toBe(1);
+  });
+
+  it('필수 스킬마다 금지·불일치·고유·흰 인자 아님·덱 상태를 따로 낸다(DECK-07)', () => {
+    const judgement = (verdict: 'banned' | 'ng') =>
+      ({
+        verdict,
+        reason: verdict === 'banned' ? 'banned' : 'mismatch',
+        matches: 0,
+        unknownKeys: [],
+      }) as const;
+    const p2 = profile([
+      ...p.skills,
+      valuation('ban', 9, { suitable: false, judgement: judgement('banned') }),
+      valuation('ng', 9, { suitable: false, judgement: judgement('ng') }),
+      valuation('uq', 9, { obtainable: false }),
+    ]);
+    const idx2 = buildSkillIndex(
+      file([
+        ...['a', 'b', 'c', 'd', 'inn', 'ban', 'ng', 'uq'].map((id) => skillItem(id)),
+        skillItem('e', { factorEligible: false }),
+      ]),
+    );
+    const r = designFactorDeck(
+      {
+        supports,
+        performance,
+        index: idx2,
+        basis: 'mine',
+        ownership: {
+          hasSupport: (id) => owned.has(id),
+          supportLB: (id) => (owned.has(id) ? 2 : undefined),
+        },
+        trainee: { characterId: 'zz', innate: ['inn'] },
+        required: new Set(['a', 'd', 'inn', 'ban', 'ng', 'uq', 'e', 'x']),
+        excluded: new Set(['x']),
+      },
+      p2,
+    );
+    const state = Object.fromEntries(r.requiredStatus.map((s) => [s.skillId, s.state]));
+    expect(state).toEqual({
+      a: 'deck',
+      d: 'inherit',
+      inn: 'body',
+      ban: 'banned',
+      ng: 'mismatch',
+      uq: 'unique',
+      e: 'upper',
+    });
+    expect(r.requiredStatus.find((s) => s.skillId === 'a')!.cards.map((c) => c.cardId)).toEqual([
+      '11',
+    ]);
   });
 
   it('흰 인자 대상이 아닌 스킬은 대상·후보에서 빠진다', () => {
@@ -577,6 +665,20 @@ describe('본육성 덱·인자 비교', () => {
       { code: 'empty', slot: 3 },
       { code: 'unowned', slot: 4 },
     ]);
+  });
+
+  it('본육성 편성 증감: 관련 스킬만, 순서대로, 최대 개수', () => {
+    const cur = acquisition([support('1', ['a', 'b', 'x'])]);
+    const next = acquisition([support('2', ['b', 'c', 'd', 'e'])]);
+    const order: Record<string, number> = { c: 2, d: 1, e: 3, a: 1 };
+    const r = routeDelta(
+      cur,
+      next,
+      (id) => id !== 'x',
+      (id) => order[id] ?? 9,
+      2,
+    );
+    expect(r).toEqual({ gained: ['d', 'c'], lost: ['a'], gainedTotal: 3, lostTotal: 1 });
   });
 
   it('인자 이득: 본체 고정 / 본육성 중복(계열) / 우선 / 경로 없음', () => {

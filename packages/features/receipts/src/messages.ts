@@ -1,4 +1,4 @@
-import type { RunErrorCode } from './actions.ts';
+import type { RunErrorCode } from './run-stitch.ts';
 
 /** 화면 문구(한국어). 설명문 대신 짧은 라벨·툴팁 */
 export const m = {
@@ -15,8 +15,9 @@ export const m = {
     label: '작업',
     standalone: '독립 작업',
     linked: '넘겨받은 작업',
-    item: (n: number, at: string, linked: boolean) =>
-      `${linked ? '넘겨받음' : '독립'} · ${n}장 · ${at}`,
+    item: (n: number, at: string, linked: boolean, name?: string) =>
+      `${name ? `평가 개체 ${name}` : linked ? '넘겨받음' : '독립'} · ${n}장 · ${at}`,
+    individual: (name: string) => `평가 개체: ${name} · 원본 연결 유지`,
     new: '새 작업',
     delete: '작업 삭제',
     deleteTitle: '이 작업을 지울까요?',

@@ -25,11 +25,29 @@ export type IntentMap = {
    * - `{ goalId }`: 저장된 목표로 전환
    * - `{ race }`: 같은 대상의 목표가 있으면 그것으로, 없으면 새로 만들어 전환(미래 대회·공략 프리셋).
    *   `pace`·`name`을 주면 새 목표에 쓰고, `required`(스킬 id)는 그 목표의 필수에 더한다(공략 필수 스킬).
+   *   `runnerCardId`(주자 카드 id, 주자 한정 공략)를 주면 같은 주자 목표 → 주자 미정 목표(주자를 채움) 순으로 찾고,
+   *   다른 주자 목표만 있으면 새로 만든다(T08, 계약 변경: 추가).
    */
   'goal.setActive': {
     payload:
       | { goalId: string }
-      | { race: GoalTarget; pace?: GoalPace; name?: string; required?: string[] };
+      | {
+          race: GoalTarget;
+          pace?: GoalPace;
+          name?: string;
+          required?: string[];
+          runnerCardId?: string;
+        };
+    result: void;
+  };
+  /**
+   * 목표의 필수 스킬 하나를 켜고 끈다(GOAL-03 adjustments.required). 받는 쪽: goal — T06, 보내는 쪽: skills(SKL-03).
+   * - required=true: 필수에 넣는다(제외 목록에 있으면 뺀다, 필수·제외는 배타).
+   * - required=false: 필수에서만 뺀다(제외·가중치는 그대로).
+   * - 없는 목표면 IntentError. (T05, 계약 변경: 추가)
+   */
+  'goal.setSkillRequired': {
+    payload: { goalId: string; skillId: string; required: boolean };
     result: void;
   };
   /** 보유·돌파 반영. 받는 쪽: collection — T02 */
@@ -39,6 +57,11 @@ export type IntentMap = {
   };
   /** 사진 보유 등록으로 넘기기. 받는 쪽: import — T03 */
   'imports.openWithImages': { payload: { images: MediaId[] }; result: void };
+  /**
+   * 실시간 인식 일시정지·다시 시작. 받는 쪽: import — T04, 보내는 쪽: 안드로이드 버블 패널(T19).
+   * 인식 중이 아니면 아무 일도 하지 않는다.
+   */
+  'imports.setPaused': { payload: { paused: boolean }; result: void };
   /**
    * 인자 개체 등록. 받는 쪽: factors — T12
    * - 새 개체를 "확인 전"으로 만든다(인자는 모두 reviewed=false, 이름은 사전 정식명 후보로만 보정).
@@ -52,7 +75,8 @@ export type IntentMap = {
   };
   /** 영수증 합치기로 넘기기. 받는 쪽: receipts — T11 */
   'receipts.openWithImages': {
-    payload: { images: MediaId[]; returnTo?: RoutePath };
+    /** `individualName`: 넘긴 쪽의 평가 개체 이름(선택, T11 추가). 있으면 "평가 개체: {이름}"으로 표시한다 */
+    payload: { images: MediaId[]; returnTo?: RoutePath; individualName?: string };
     result: { composite?: MediaId };
   };
   /**
@@ -76,8 +100,32 @@ export type IntentMap = {
     };
     result: { added: number; updated: number; unknown: string[] };
   };
+  /**
+   * 온존 계산 열기(GOAL-06). 받는 쪽: stamina — T06
+   * - `fromGoal`: true면 현재 목표의 코스·각질·마장·기준 스탯(공략 목표 스탯)으로 입력을 채운다
+   */
+  'stamina.open': { payload: { fromGoal?: boolean }; result: void };
+  /**
+   * 지금 화면의 못 찾은 이벤트(데이터·내 기록 어디에도 없음)를 저장 대화상자로 연다(TRN-10). 받는 쪽: training — T15
+   * - 보내는 쪽: 오버레이·버블의 [이 이벤트 저장](데스크톱 오버레이는 training 안, 안드로이드 버블은 T19).
+   * - 자동 저장하지 않는다. 육성 도우미 화면으로 가서 대화상자만 연다. 저장할 이벤트가 없으면 아무 일도 하지 않는다.
+   */
+  'training.saveUnknownEvent': { payload: Record<string, never>; result: void };
+  /**
+   * 육성 도우미 실시간 인식 일시 정지·다시 시작(UI 점검 #10 버블 [다시 시작]). 받는 쪽: training — T15.
+   * 보내는 쪽: 데스크톱 오버레이 창(training 안 채널), 안드로이드 버블(T19: PanelOutbound → 이 intent).
+   * 인식 중이 아니면 아무 일도 하지 않는다(imports.setPaused와 같은 모양)
+   */
+  'training.setPaused': { payload: { paused: boolean }; result: void };
   /** 새로 육성할 개체의 인자작 덱 설계. 받는 쪽: deck — T07 */
-  'deck.designFor': { payload: { cardId: string; targetSkills?: string[] }; result: void };
+  /**
+   * - mainDeck(선택, GDE-03): 본육성 덱 제안 6칸(5 = 대여, 빈 칸 null). 덱의 본육성 덱이 비어 있을 때만 적용한다.
+   *   보내는 쪽(공략)이 보유를 보고 만든다: 보유 카드 먼저, 미보유는 첫 장만 대여 칸.
+   */
+  'deck.designFor': {
+    payload: { cardId: string; targetSkills?: string[]; mainDeck?: (string | null)[] };
+    result: void;
+  };
 
   /** 샘플: T00 계약 시연용(features/_example). 실제 기능은 쓰지 않는다. */
   '_example.echo': { payload: { text: string }; result: { text: string; at: string } };

@@ -31,11 +31,13 @@ export const m = {
   },
   goal: {
     none: '목표 없음',
-    noneHint: '목표를 정하면 스킬 가치로 배분해요. 지금은 필수 스킬만 계산해요',
+    noneHint: '목표를 정하면 스킬 가치로 배분해요. 지금은 우선 구매 스킬만 계산해요',
     set: '목표 정하기',
     loading: '목표 계산 중',
-    measured: '수집 마신차',
+    measured: '실측 마신차',
     estimated: '추정 가치',
+    valueHelp:
+      '실측 마신차는 이 코스에서 잰 스킬별 마신차예요. 잰 값이 없는 스킬과 다른 코스는 효과로 추정해요',
     guide: '공략 우선순위 적용',
   },
   stats: {
@@ -57,35 +59,42 @@ export const m = {
       '목표 프로필의 스킬 점수(마신 환산 참고값 × 가중치). 합해도 실제 마신 차이는 아니에요',
   },
   why: {
-    required: '필수',
+    required: '우선 구매',
     recovery: '균형: 회복',
     acceleration: '균형: 가속',
     guide: '공략 우선',
     value: '가치',
   } satisfies Record<PickReason, string>,
   balance: {
-    met: '균형 충족',
-    recovery: (b: BalanceStatus) =>
-      b.met
-        ? `회복 ${b.actual}% / ${b.required}%`
-        : `회복 부족 ${b.actual}% / ${b.required}%, 회복 스킬 1개 이상 권장`,
-    acceleration: (b: BalanceStatus) =>
-      b.met
-        ? `종반 가속 ${b.actual}개 / ${b.required}개`
-        : `종반 가속 부족 ${b.actual}개 / ${b.required}개, 가속 스킬을 더 골라 보세요`,
+    /** 충족: 짧은 배지 */
+    met: { recovery: '회복 충족', acceleration: '종반 가속 충족' },
+    /**
+     * 미충족: 줄바꿈되는 알림 줄(내부 수치 없이 할 일만). picked = 추천에 든 그 분야 스킬 수
+     */
+    short: (kind: 'recovery' | 'acceleration', picked: number) => {
+      const what = kind === 'recovery' ? '회복' : '종반 가속';
+      return picked > 0
+        ? `추천한 ${what} 스킬만으로는 ${what}이 모자라요. ${what} 스킬 후보를 더 넣거나 보유 Pt를 늘려 보세요`
+        : `추천에 ${what} 스킬이 없어요. ${what} 스킬 후보를 넣거나 보유 Pt를 늘려 보세요`;
+    },
+    detail: (b: BalanceStatus) =>
+      b.kind === 'recovery'
+        ? `회복 ${b.actual}% / 필요 ${b.required}%`
+        : `종반 가속 ${b.actual}개 / 필요 ${b.required}개`,
   },
+
   error: (e: OptimizeError): string => {
     switch (e.code) {
       case 'invalid-points':
         return '보유 Pt는 0~20,000 사이 정수로 입력하세요';
       case 'required-invalid':
-        return `필수 스킬 '${e.name}'을 계산할 수 없어요(${m.reasonText(e.reason as ExcludeReason)}). 필수를 풀거나 고치세요`;
+        return `우선 구매 스킬 '${e.name}'을 계산할 수 없어요(${m.reasonText(e.reason as ExcludeReason)}). 우선 구매를 풀거나 고치세요`;
       case 'required-over':
-        return `필수 구매 ${pt(e.required)}, 보유 ${pt(e.points)}. ${pt(e.short)} 부족해요`;
+        return `우선 구매 ${pt(e.required)}, 보유 ${pt(e.points)}. ${pt(e.short)} 부족해요`;
       case 'required-same-family':
-        return '같은 계열은 최종 단계 하나만 필수로 정하세요';
+        return '같은 계열은 최종 단계 하나만 우선 구매로 정하세요';
       case 'infeasible':
-        return '필수 스킬의 총비용이 보유 Pt를 넘어요';
+        return '우선 구매 스킬의 총비용이 보유 Pt를 넘어요';
     }
   },
   reasons: {
@@ -113,17 +122,37 @@ export const m = {
     match: '화면 비용과 일치',
     mismatch: '화면 비용과 다름, 힌트·할인·하위 단계를 확인하세요',
   } satisfies Record<CostStatus, string>,
+  classes: {
+    inherited: '계승 스킬',
+    rare: '레어 스킬',
+    passive: '패시브 스킬',
+    recovery: '회복 스킬',
+    normal: '일반 스킬',
+  },
+  basis: {
+    title: '계산 근거',
+    valuator: (measured: boolean) =>
+      measured ? '가치: 코스별 실측 마신차(잰 값이 없는 스킬은 추정)' : '가치: 스킬 효과로 추정',
+    noGoal: '가치: 목표가 없어 우선 구매 스킬 비용만 확보해요',
+    formula: '효율 = 가치 ÷ 총비용. 이미 습득한 같은 계열이 있으면 그 가치를 빼요',
+    order: (balance: boolean, guide: boolean) =>
+      `고르는 순서: 우선 구매${balance ? ', 균형(회복·종반 가속)' : ''}${guide ? ', 공략 우선순위' : ''}, 가치 합 최대. 같은 계열은 하나만`,
+    reference: '마신차는 스킬별 참고값이라 합해도 실제 마신 차이는 아니에요',
+    excluded: '계산 제외',
+  },
   candidates: {
     title: (n: number) => `전체 후보 ${n}개`,
     caption: '구입 후보',
     add: '스킬 추가',
     addLabel: '추가할 스킬',
+    addPlaceholder: '스킬 이름 검색',
     duplicate: '이미 들어 있는 스킬이에요',
     added: (name: string) => `'${name}' 추가됨`,
     hint: '힌트',
     excluded: (n: number) => `계산 제외 ${n}개`,
     sources: { photo: '사진', text: '텍스트', manual: '직접', training: '육성' },
     owned: '습득',
+    picked: '추천에 포함',
   },
   detail: {
     hintLv: '힌트 Lv',
@@ -134,7 +163,7 @@ export const m = {
     expected: (n: number | null) => (n == null ? '계산 불가' : `계산 ${pt(n)}`),
     screen: (n: number) => `사진 ${pt(n)}`,
     reviewed: '확인함',
-    required: '필수 구매',
+    required: '우선 구매',
     owned: '습득함',
     remove: '삭제',
     removed: '삭제됨',
@@ -176,6 +205,10 @@ export const m = {
   reset: '초기화',
   resetConfirm: '후보와 보유 Pt를 비울까요? 할인과 균형 설정은 그대로 둬요',
   resetDone: '초기화됨',
+  paces: { escape: '대도주', '1': '도주', '2': '선행', '3': '선입', '4': '추입' } as Record<
+    string,
+    string
+  >,
   cancel: '취소',
   command: {
     group: '스킬 구입',

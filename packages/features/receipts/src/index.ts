@@ -2,7 +2,8 @@ import { createLogger } from '@uma/core';
 import { defineFeature } from '@uma/schema';
 import { lazyPage, navigate } from '@uma/runtime';
 import { toast } from '@uma/ui';
-import { receiptsBackupSlice, reconcileReceipts } from './actions.ts';
+import { reconcileReceipts } from './actions.ts';
+import { receiptsBackupSlice } from './backup.ts';
 import { m } from './messages.ts';
 import { deps, openWithImages, ROUTE } from './state.ts';
 import { stateStore, worksStore } from './store.ts';
@@ -35,10 +36,10 @@ export default defineFeature({
     },
   ],
   intents: {
-    'receipts.openWithImages': async ({ images, returnTo }) => {
+    'receipts.openWithImages': async ({ images, returnTo, individualName }) => {
       let opened: Awaited<ReturnType<typeof openWithImages>>;
       try {
-        opened = await openWithImages(images, returnTo);
+        opened = await openWithImages(images, returnTo, individualName);
       } catch (e) {
         toast.error(m.receiveFailed);
         throw e;

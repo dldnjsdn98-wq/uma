@@ -51,12 +51,18 @@ test('영수증: 순서 상관없이 합치고, 새로고침해도 작업과 결
   await expect(page.getByRole('img', { name: '합친 영수증' })).toBeVisible();
   await photos(page).nth(1).click();
   await expect(page.getByLabel('위 (%)')).toHaveValue(top);
+
+  // 독립 작업: 인자 평가로 보내면 새 개체가 생기고 그 화면으로 간다(RCP-04)
+  await page.getByRole('button', { name: '인자 평가로 보내기' }).click();
+  await expect(page).toHaveURL(/#\/factors\/[^/]+$/);
+  await expect(page.getByRole('textbox', { name: '개체 이름' })).toHaveValue(
+    '영수증에서 가져온 개체',
+  );
 });
 
 test('영수증: 수동 보정으로 이음매 겹침을 고쳐 다시 합친다', async ({ page }) => {
   test.setTimeout(180_000);
   await page.goto('./#/receipts');
-  await page.getByRole('button', { name: '새 작업' }).click();
   await addShuffled(page);
   await cropAll(page);
   await page.getByRole('button', { name: '합치기', exact: true }).click();
@@ -73,4 +79,18 @@ test('영수증: 수동 보정으로 이음매 겹침을 고쳐 다시 합친다
     timeout: 150_000,
   });
   await expect(page.locator('.receipts-status')).toContainText('수동 순서: 1 → 2 → 3');
+});
+
+test('보관함에서 영수증 합치기로 바로 가고, 빈 화면의 주요 버튼은 하나씩만 있다(#14·#24)', async ({
+  page,
+}) => {
+  await page.goto('./#/screens');
+  await expect(page.getByRole('button', { name: '추가', exact: true })).toHaveCount(1);
+  await page.getByRole('button', { name: '영수증 합치기' }).click();
+  await expect(page).toHaveURL(/#\/receipts$/);
+  await expect(page.getByRole('heading', { name: '영수증 합치기' })).toBeVisible();
+  // 빈 작업: 본문의 [사진 추가]만 있고, 아직 쓸 수 없는 순서 선택·[합치기]는 없다
+  await expect(page.getByRole('button', { name: '사진 추가' })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: '합치기', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('radiogroup', { name: '순서' })).toHaveCount(0);
 });

@@ -12,7 +12,7 @@ import {
   suggestFactorName,
   type FactorCatalog,
 } from '@uma/domain/factors';
-import type { FactorEntry, FactorIndividual } from '@uma/schema/factors';
+import type { FactorCrop, FactorEntry, FactorIndividual } from '@uma/schema/factors';
 import type { RecognizedRow } from './recognize/recognize.ts';
 
 const touched = (ind: FactorIndividual, factors: FactorEntry[]): FactorIndividual => ({
@@ -119,6 +119,44 @@ export function confirmAll(ind: FactorIndividual): { individual: FactorIndividua
   return { individual: count ? { ...ind, factors } : ind, count };
 }
 
+/** 사진이 바뀌면 합성본을 버리고 "전체 목록 확인"을 푼다 */
+const withImages = (ind: FactorIndividual, images: string[]): FactorIndividual => ({
+  ...ind,
+  images,
+  composite: null,
+  complete: false,
+});
+
+/** 첫 사진이고 아직 자르지 않았으면 자동 자르기를 해 본다 */
+export const wantsAutoCrop = (ind: FactorIndividual) =>
+  ind.images.length === 0 && Object.values(ind.imageSettings.crop).every((v) => v === 0);
+
+/** 사진을 끝에 더한다. crop이 있으면 자르기도 바꾼다 */
+export function withPhoto(
+  ind: FactorIndividual,
+  id: string,
+  crop: FactorCrop | null,
+): FactorIndividual {
+  const next = withImages(ind, [...ind.images, id]);
+  return crop ? { ...next, imageSettings: { ...ind.imageSettings, crop } } : next;
+}
+
+export const withoutPhoto = (ind: FactorIndividual, id: string) =>
+  withImages(
+    ind,
+    ind.images.filter((x) => x !== id),
+  );
+
+/** 자르기 일부를 바꾼다. 남는 영역이 없으면 null(바꾸지 않음) */
+export function patchCrop(
+  ind: FactorIndividual,
+  patch: Partial<FactorCrop>,
+): FactorIndividual | null {
+  const crop = { ...ind.imageSettings.crop, ...patch };
+  if (crop.top + crop.bottom >= 100 || crop.left + crop.right >= 100) return null;
+  return { ...ind, imageSettings: { ...ind.imageSettings, crop } };
+}
+
 /**
  * 사진 한 장을 다른 개체로 분리(FAC-02). 새 개체는 그 사진만 갖고, 지금 개체는 사진을 빼고
  * 모든 인자를 다시 확인하게 한다(어느 사진의 인자인지 섞였을 수 있음).
@@ -136,10 +174,7 @@ export function splitPhoto(
     source: ind.source,
   });
   const current: FactorIndividual = {
-    ...ind,
-    images: ind.images.filter((m) => m !== mediaId),
-    composite: null,
-    complete: false,
+    ...withoutPhoto(ind, mediaId),
     factors: ind.factors.map((f) => ({ ...f, reviewed: false })),
   };
   return { current, split };
@@ -153,4 +188,9 @@ export function normalizeForSave(
   const rows = ind.factors.filter((f) => f.name.trim());
   const factors = catalog ? mergeFactors(rows, catalog).factors : rows;
   return { ...ind, name: ind.name.trim() || '새 개체', factors };
+}
+
+/** 영수증으로 보낼 때 함께 넘기는 개체 이름(RCP-01 "평가 개체: {이름}"). 비어 있으면 넘기지 않는다 */
+export function receiptsIndividualName(ind: Pick<FactorIndividual, 'name'>): string | undefined {
+  return ind.name.trim() || undefined;
 }

@@ -118,23 +118,95 @@ export function signatureMaxDiff(
 }
 
 /**
- * 가로 막대 채움 비율 0~100(체력 막대): 세로 가운데 줄에서 채도(최대−최소)가 minSaturation 이상인 열의 비율.
- * 채워진 부분은 색이 있고 빈 부분은 회색이라고 본다. 막대가 안 보이면(색 있는 열이 전혀 없음) 0.
+ * 채도 높은 바탕(띠·단추) 위 흰 글씨용 이진화: 밝고(가장 어두운 채널 ≥ minValue) 무채색에 가까운
+ * (최대−최소 ≤ maxSaturation) 픽셀을 잉크로. 높이 targetHeight로 부드럽게 키우고 여백 8px.
+ * 실기기 이벤트 제목(연두·분홍 띠)·기분 단추(크림색 글자)에서 Otsu는 띠와 배경 장면을 가르고,
+ * 흰색만(>225) 보면 안티에일리어싱 글자가 조각난다.
  */
-export function barFill(img: RgbaImage, minSaturation = 50): number {
+export function binarizeWhitish(
+  img: RgbaImage,
+  minValue = 170,
+  maxSaturation = 60,
+  targetHeight = 48,
+): RgbaImage {
+  const scale = Math.min(3, Math.max(1, targetHeight / Math.max(1, img.height)));
+  const w = Math.max(1, Math.round(img.width * scale));
+  const h = Math.max(1, Math.round(img.height * scale));
+  const src =
+    scale > 1.05
+      ? resampleRegion(img, 4, { x: 0, y: 0, width: img.width, height: img.height }, w, h)
+      : img.data;
+  const sw = scale > 1.05 ? w : img.width;
+  const sh = scale > 1.05 ? h : img.height;
+  const pad = 8;
+  const W = sw + pad * 2;
+  const out = new Uint8ClampedArray(W * (sh + pad * 2) * 4).fill(255);
+  for (let y = 0; y < sh; y++)
+    for (let x = 0; x < sw; x++) {
+      const i = (y * sw + x) * 4;
+      const r = src[i]!;
+      const g = src[i + 1]!;
+      const b = src[i + 2]!;
+      const lo = Math.min(r, g, b);
+      if (lo < minValue || Math.max(r, g, b) - lo > maxSaturation) continue;
+      const o = ((y + pad) * W + x + pad) * 4;
+      out[o] = 0;
+      out[o + 1] = 0;
+      out[o + 2] = 0;
+    }
+  return { width: W, height: sh + pad * 2, data: out };
+}
+
+/**
+ * 이진화된 그림(검정 글자·흰 바탕)에서 긴 가로 검정 줄(테두리·밑줄)을 지운다: 한 행에서 폭의 minFraction 이상 이어진
+ * 검정 구간을 흰색으로. 글자 획은 그보다 짧다(T15 체력 글자: 막대 아래 테두리가 글자를 가로지른다)
+ */
+export function stripHorizontalLines(img: RgbaImage, minFraction = 0.12): RgbaImage {
+  const data = new Uint8ClampedArray(img.data);
+  const minRun = Math.max(2, Math.round(img.width * minFraction));
+  for (let y = 0; y < img.height; y++) {
+    let x = 0;
+    while (x < img.width) {
+      if (data[(y * img.width + x) * 4]! >= 128) {
+        x++;
+        continue;
+      }
+      let e = x;
+      while (e < img.width && data[(y * img.width + e) * 4]! < 128) e++;
+      if (e - x >= minRun)
+        for (let k = x; k < e; k++) {
+          const o = (y * img.width + k) * 4;
+          data[o] = data[o + 1] = data[o + 2] = 255;
+        }
+      x = e;
+    }
+  }
+  return { width: img.width, height: img.height, data };
+}
+
+/**
+ * 가로 막대 채움 비율 0~100(체력 막대): 세로 가운데 줄에서 채도(최대−최소)가 minSaturation 이상이고
+ * 밝기(최대 채널)가 minValue 이상인 열의 비율. 채워진 부분은 밝은 색, 빈 부분은 회색이나 어두운 색이라고 본다.
+ * 막대가 안 보이면(그런 열이 전혀 없음) 0.
+ */
+export function barFill(img: RgbaImage, minSaturation = 50, minValue = 180): number {
   const y0 = Math.floor(img.height * 0.3);
   const y1 = Math.max(y0 + 1, Math.ceil(img.height * 0.7));
   let filled = 0;
   for (let x = 0; x < img.width; x++) {
     let sat = 0;
+    let val = 0;
     for (let y = y0; y < y1; y++) {
       const o = (y * img.width + x) * 4;
       const r = img.data[o]!;
       const g = img.data[o + 1]!;
       const b = img.data[o + 2]!;
-      sat += Math.max(r, g, b) - Math.min(r, g, b);
+      const max = Math.max(r, g, b);
+      sat += max - Math.min(r, g, b);
+      val += max;
     }
-    if (sat / (y1 - y0) >= minSaturation) filled++;
+    // 채워진 칸은 밝고 채도가 높다(실기기: 줄어든 칸은 어두운 갈색으로 남아 채도만으로는 채워진 것처럼 보인다)
+    if (sat / (y1 - y0) >= minSaturation && val / (y1 - y0) >= minValue) filled++;
   }
   return Math.round((filled / Math.max(1, img.width)) * 100);
 }
@@ -151,4 +223,74 @@ export function meanColor(img: RgbaImage): [number, number, number] {
     b += img.data[i * 4 + 2]!;
   }
   return n ? [r / n, g / n, b / n] : [0, 0, 0];
+}
+
+export interface Band {
+  /** 위쪽 행(이미지 안) */
+  y: number;
+  height: number;
+}
+
+/** 이어진 true 행을 띠로 묶는다. 두 줄 이하 끊김(글자 획·테두리)은 잇고, minHeight보다 낮은 띠는 버린다 */
+function joinRows(rows: readonly boolean[], minHeight: number): Band[] {
+  const out: Band[] = [];
+  let start = -1;
+  let gap = 0;
+  for (let y = 0; y <= rows.length; y++) {
+    if (rows[y]) {
+      if (start < 0) start = y;
+      gap = 0;
+    } else if (start >= 0) {
+      gap++;
+      if (gap > 2 || y === rows.length) {
+        const end = y - gap + 1;
+        if (end - start >= minHeight) out.push({ y: start, height: end - start });
+        start = -1;
+        gap = 0;
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * 밝은 가로 띠 찾기(T15 이벤트 선택지 단추·대화창): 행마다 가운데 폭(left~right 비율)에서 밝고(최솟값 ≥ minBright)
+ * 채도가 낮은(최대−최소 ≤ maxSat) 픽셀 비율이 minFraction 이상이면 밝은 행. 이어진 밝은 행 묶음을 띠로 낸다.
+ * 글자 줄이 섞여도 바탕이 밝으면 비율이 유지된다. 기기마다 위치가 달라도 색으로 찾는다.
+ */
+export function findLightBands(
+  img: RgbaImage,
+  opts: {
+    minBright?: number;
+    maxSat?: number;
+    minFraction?: number;
+    left?: number;
+    right?: number;
+    /** 이보다 낮은 띠는 버린다(행 수) */
+    minHeight?: number;
+  } = {},
+): Band[] {
+  const minBright = opts.minBright ?? 200;
+  const maxSat = opts.maxSat ?? 60;
+  const minFraction = opts.minFraction ?? 0.6;
+  const x0 = Math.max(0, Math.floor(img.width * (opts.left ?? 0.15)));
+  const x1 = Math.min(img.width, Math.ceil(img.width * (opts.right ?? 0.85)));
+  const step = Math.max(1, Math.floor((x1 - x0) / 120));
+  const light: boolean[] = [];
+  for (let y = 0; y < img.height; y++) {
+    let n = 0;
+    let ok = 0;
+    for (let x = x0; x < x1; x += step) {
+      const o = (y * img.width + x) * 4;
+      const r = img.data[o]!;
+      const g = img.data[o + 1]!;
+      const b = img.data[o + 2]!;
+      const lo = Math.min(r, g, b);
+      const hi = Math.max(r, g, b);
+      if (lo >= minBright - 40 && hi >= minBright && hi - lo <= maxSat) ok++;
+      n++;
+    }
+    light.push(n > 0 && ok / n >= minFraction);
+  }
+  return joinRows(light, opts.minHeight ?? 4);
 }

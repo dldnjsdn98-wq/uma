@@ -9,4 +9,5 @@
     <color name="overlay_grip">#8A8F88</color>
     <color name="overlay_badge">#D04A3E</color>
     <color name="overlay_badge_text">#FFFFFF</color>
+    <color name="overlay_clickthrough">#B88A3B</color>
 </resources>

@@ -14,22 +14,48 @@ export const customRaceSchema = z.object({
 });
 export type CustomRace = z.infer<typeof customRaceSchema>;
 
-const skillId = z.string().regex(/^\d+$/);
+const skillIds = z.array(z.string().regex(/^\d+$/));
 
 /**
- * 스킬 도감 설정(store: skills.prefs, v1).
- * - 대회·각질 선택은 목표(T06) 전 임시 선택이다. T06 이후 activeGoalProfile을 우선한다.
- * - 북마크·필수는 스킬 id 목록(SKL-03).
+ * 스킬 도감 설정(store: skills.prefs, v2).
+ * - 대회·각질 선택은 목표가 없을 때 쓰는 임시 선택이다. 목표가 있으면 activeGoalProfile을 우선한다.
+ * - 북마크·필수(SKL-03, v2):
+ *   - 목표가 없을 때: `base`의 북마크·필수.
+ *   - 목표가 있을 때: 필수는 목표의 `adjustments.required` 하나(intent goal.setSkillRequired로 고친다),
+ *     북마크는 `byGoal[목표 id].bookmarks`. null이면 base를 따르고, 처음 고칠 때 base를 복사한다(copy-on-write).
+ *   - `byGoal`에 항목이 있으면 그 목표에 base.required를 한 번 넣었다는 뜻이다(marks.ts seedGoal).
  */
-export const prefsSchema = z.object({
+export const prefsV1Schema = z.object({
+  raceId: z.string().nullable(),
+  pace: z.enum(['escape', '1', '2', '3', '4']),
+  useCustom: z.boolean(),
+  custom: customRaceSchema,
+  bookmarks: skillIds,
+  required: skillIds,
+});
+
+const marksSchema = z.object({
+  bookmarks: skillIds,
+  required: skillIds,
+});
+export type Marks = z.infer<typeof marksSchema>;
+
+const goalMarksSchema = z.object({
+  /** null = base 북마크를 따름(아직 이 목표에서 고친 적 없음) */
+  bookmarks: skillIds.nullable(),
+});
+
+const prefsSchema = z.object({
   /** 고른 대회 id. null = 자동(진행 중이거나 다음 대회) */
   raceId: z.string().nullable(),
   /** 'escape' = 대도주, '1'~'4' = 도주·선행·선입·추입 */
   pace: z.enum(['escape', '1', '2', '3', '4']),
   useCustom: z.boolean(),
   custom: customRaceSchema,
-  bookmarks: z.array(skillId),
-  required: z.array(skillId),
+  /** 목표가 없을 때의 북마크·필수 */
+  base: marksSchema,
+  /** 목표 id → 목표별 북마크 */
+  byGoal: z.record(z.string(), goalMarksSchema),
 });
 export type SkillPrefs = z.infer<typeof prefsSchema>;
 
@@ -46,16 +72,23 @@ export const DEFAULT_CUSTOM: CustomRace = {
 
 export const prefsStore = defineStore<SkillPrefs>({
   name: 'skills.prefs',
-  version: 1,
+  version: 2,
   schema: prefsSchema,
   defaults: () => ({
     raceId: null,
     pace: '2',
     useCustom: false,
     custom: DEFAULT_CUSTOM,
-    bookmarks: [],
-    required: [],
+    base: { bookmarks: [], required: [] },
+    byGoal: {},
   }),
+  migrations: {
+    /** v1 → v2: 전역 북마크·필수를 base로 옮긴다(목표별 항목은 처음엔 없음, 데이터 손실 없음) */
+    2: (prev) => {
+      const { bookmarks, required, ...rest } = prefsV1Schema.parse(prev);
+      return { ...rest, base: { bookmarks, required }, byGoal: {} } satisfies SkillPrefs;
+    },
+  },
 });
 
 /** 목록에 id를 넣거나 뺀다(순서 유지, 중복 없음) */

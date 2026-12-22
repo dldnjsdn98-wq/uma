@@ -8,11 +8,12 @@ import {
   applyRecognized,
   confirmAll,
   normalizeForSave,
+  receiptsIndividualName,
   removeEntry,
   splitPhoto,
   updateEntry,
 } from './editor.ts';
-import { sortScored, scoreAll } from './model.ts';
+import { categoryCell, courseCounts, sortScored, scoreAll } from './model.ts';
 
 const catalog = buildFactorCatalog({
   skills: [],
@@ -111,5 +112,43 @@ describe('목록 정렬', () => {
     expect(list.every((s) => s.score === null)).toBe(true);
     expect(sortScored(list, 'score').map((s) => s.individual.id)).toEqual(['b', 'a']);
     expect(sortScored(list, 'name').map((s) => s.individual.id)).toEqual(['b', 'a']);
+  });
+});
+
+describe('목록 집계(FAC-09)', () => {
+  it('분류 칸: N종 S★, 별 미확인 수, 없으면 null', () => {
+    expect(categoryCell({ types: 0, stars: 0, unknownStars: 0 })).toBeNull();
+    expect(categoryCell({ types: 3, stars: 7, unknownStars: 1 })).toEqual({
+      text: '3종 7★',
+      unknown: 1,
+    });
+  });
+  it('마장 판정: 유효·제외(불일치)·확인 필요', () => {
+    expect(courseCounts({ counts: { valid: 4, mismatch: 2, pending: 1 } })).toEqual({
+      valid: 4,
+      excluded: 2,
+      check: 1,
+    });
+  });
+});
+
+describe('분류 근거 문장', async () => {
+  const { evidenceText } = await import('./ChipEditDialog.tsx');
+  it('주소는 빼고 설명만', () => {
+    expect(
+      evidenceText(
+        'https://uma.inven.co.kr/x?vtype=pc · 한국어명/ID 대조 + https://wikiwiki.jp/y · 분류/효과 대조',
+      ),
+    ).toBe('한국어명/ID 대조 · 분류/효과 대조');
+    expect(evidenceText('https://a.b/c')).toBe('');
+    expect(evidenceText('기초 능력치 인자')).toBe('기초 능력치 인자');
+  });
+});
+
+describe('영수증으로 보낼 때 개체 이름(RCP-01)', () => {
+  it('이름을 다듬어 넘기고, 비어 있으면 넘기지 않는다', () => {
+    expect(receiptsIndividualName({ name: ' 키타산 블랙 3번 ' })).toBe('키타산 블랙 3번');
+    expect(receiptsIndividualName({ name: '   ' })).toBeUndefined();
+    expect(receiptsIndividualName({ name: '' })).toBeUndefined();
   });
 });

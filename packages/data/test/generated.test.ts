@@ -53,6 +53,28 @@ describe('generated 데이터', () => {
     expect(course.course.length).toBeGreaterThan(0);
   });
 
+  it('레이스 목록(T06): id 유일, 코스 연결, 출처 GameTora', async () => {
+    const data = createDataClient({ fetchJson: readFromDirectory() });
+    const [races, courses] = await Promise.all([data.load('races'), data.load('coursesIndex')]);
+    expect(races.items.length).toBeGreaterThan(300);
+    expect(new Set(races.items.map((r) => r.id)).size).toBe(races.items.length);
+    const byKey = new Map(courses.items.map((c) => [c.courseKey, c]));
+    for (const r of races.items) {
+      const c = byKey.get(r.courseKey);
+      expect(c, `${r.id} → ${r.courseKey}`).toBeDefined();
+      expect(c!.trackId).toBe(r.trackId);
+      expect(c!.length).toBe(r.distance);
+    }
+    expect(races.meta.sources[0]!.url).toMatch(/^https:\/\/gametora\.com\//);
+    const arima = races.items.find((r) => r.nameKo === '아리마 기념' && r.schedule.length);
+    expect(arima).toMatchObject({
+      grade: 'G1',
+      terrain: 'turf',
+      distance: 2500,
+      direction: 'right',
+    });
+  });
+
   it('육성 이벤트(한국어): 공통 이벤트 참조·출처 표기', async () => {
     const data = createDataClient({ fetchJson: readFromDirectory() });
     const common = await data.trainingEvents('common');

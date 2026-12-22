@@ -2,14 +2,13 @@ import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { createMemoryBackend, type StorageBackend } from './backend.ts';
 import { createIdbBackend } from './idb.ts';
+import { thumbDimensions, type ImageCodec } from './image-codec.ts';
 import {
   createMediaStore,
   MediaError,
   mediaBlobStore,
   mediaInfoStore,
   mediaThumbStore,
-  thumbDimensions,
-  type ImageCodec,
 } from './media.ts';
 import { createStorage } from './storage.ts';
 

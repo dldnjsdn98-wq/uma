@@ -31,7 +31,9 @@ export function GoalChip() {
           data-testid="goal-chip"
         >
           <Icon name="target" />
-          <span class="uma-shell-goal__text">{label}</span>
+          <span class="uma-shell-goal__text">{active.name}</span>
+          {/* 각질은 말줄임에 잘리지 않게 따로 둔다(폰 상단 바, UI/UX #04) */}
+          <span class="uma-shell-goal__pace">, {m.paces[active.pace]}</span>
           <Icon name="chevron-down" />
         </button>
       }

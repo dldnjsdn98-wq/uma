@@ -4,14 +4,15 @@
  */
 import { computed } from '@preact/signals';
 import { persisted } from '@uma/runtime';
-import type { GoalProfile } from '@uma/schema/goal';
+import type { GoalAdjustments, GoalProfile } from '@uma/schema/goal';
 import { profileState, type ProfileStatus } from './state.ts';
 import { goalStore } from './store.ts';
 
 const state = persisted(goalStore);
 
 /**
- * 현재 목표 프로필(GOAL-03). 목표가 없거나 계산 중이면 null.
+ * 현재 목표 프로필(GOAL-03). 목표가 없거나 다른 목표로 바꾼 직후(새 목표 계산 중)면 null.
+ * 같은 목표를 다시 계산하는 동안은 이전 프로필을 준다(상태는 goalProfileStatus = 'loading').
  * 목표·조정·데이터가 바뀌면 다시 계산된다. 형식은 `@uma/schema/goal`의 GoalProfile(schemaVersion 1).
  */
 export const activeGoalProfile = computed<GoalProfile | null>(() => {
@@ -30,4 +31,17 @@ export const goalProfileStatus = computed<ProfileStatus>(() =>
 export const goalList = computed<readonly { id: string; name: string; active: boolean }[]>(() => {
   const s = state.value.value;
   return s.goals.map((g) => ({ id: g.id, name: g.name, active: g.id === s.activeId }));
+});
+
+/**
+ * 현재 목표의 id와 사용자 조정(필수·제외·가중치). 목표가 없으면 null.
+ * 프로필 계산을 기다리지 않고 저장값을 바로 읽는다(SKL-03: 도감의 필수 표시·덱의 필수).
+ */
+export const activeGoalAdjustments = computed<{
+  goalId: string;
+  adjustments: GoalAdjustments;
+} | null>(() => {
+  const s = state.value.value;
+  const g = s.goals.find((x) => x.id === s.activeId);
+  return g ? { goalId: g.id, adjustments: g.adjustments } : null;
 });

@@ -14,10 +14,13 @@ import {
   arraySource,
   createCapturePipeline,
   createRecognizerRegistry,
+  loadPhoneProfiles,
   loadScreenProfiles,
+  mergeProfiles,
   localAnalyzer,
   registerDefaultRecognizers,
   type RecognitionEvent,
+  type SupportName,
 } from '@uma/capture';
 import {
   createFrameAnalyzer,
@@ -29,12 +32,24 @@ import {
   type OrbTemplateView,
   type TesseractCreateWorker,
 } from '@uma/vision';
+import type { NormRect, ScreenProfile } from '@uma/schema/capture';
 import type { CaptureScenario, ScenarioTruth } from '../../../fixtures/capture/screens.mjs';
 
 const require = createRequire(import.meta.url);
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const VISION = path.join(ROOT, 'packages/assets/vision');
-export const RECORDINGS = path.join(ROOT, 'fixtures/capture/recordings');
+const RECORDINGS = path.join(ROOT, 'fixtures/capture/recordings');
+
+/**
+ * 합성 화면 전용 프로필(fixtures/capture/synthetic-profiles.json) + 폰 프로필. 합성 녹화는 이 틀로 그린다.
+ * 앱 기본 프로필(loadScreenProfiles())은 실기기 보정값이라 합성 화면과 맞지 않는다.
+ */
+export function syntheticProfiles(): readonly ScreenProfile[] {
+  const raw: unknown = JSON.parse(
+    fs.readFileSync(path.join(ROOT, 'fixtures/capture/synthetic-profiles.json'), 'utf8'),
+  );
+  return mergeProfiles(loadScreenProfiles(raw), loadPhoneProfiles());
+}
 
 let cvPromise: Promise<{ cv: OpenCv }> | null = null;
 export function loadCv(): Promise<{ cv: OpenCv }> {
@@ -94,7 +109,18 @@ export interface RunResult {
 /** 프레임열 하나를 파이프라인으로 돌린다(3fps 소스, 샘플러 3fps) */
 export async function runFrames(
   frames: CaptureScenario['frames'],
-  o: { ocr?: OcrEngine | null; factorNames?: readonly string[] } = {},
+  o: {
+    ocr?: OcrEngine | null;
+    factorNames?: readonly string[];
+    /** SSR 서포트 이름·칭호(상세 화면 카드명 OCR 교차 확인) */
+    supportNames?: readonly SupportName[];
+    /** 기본은 합성 화면 전용 프로필 */
+    profiles?: readonly ScreenProfile[];
+    /** 게임 영역 후보(실기기 안전 영역 등) */
+    areaCandidates?: readonly NormRect[];
+    /** 진단 줄 받기(숫자·id만) */
+    debug?: (line: string) => void;
+  } = {},
 ): Promise<RunResult> {
   const { cv } = await loadCv();
   const matcher = createPooledOrbMatcher(cv);
@@ -109,11 +135,16 @@ export async function runFrames(
   const pipeline = createCapturePipeline({
     source: arraySource(frames, { intervalMs: 1000 / 3 }),
     analyzer,
-    profiles: loadScreenProfiles(),
+    profiles: o.profiles ?? syntheticProfiles(),
+    ...(o.areaCandidates ? { areaCandidates: () => o.areaCandidates! } : {}),
     registry,
     ocr: o.ocr ?? null,
-    recognizer: o.factorNames ? { factorNames: o.factorNames } : {},
+    recognizer: {
+      ...(o.factorNames ? { factorNames: o.factorNames } : {}),
+      ...(o.supportNames ? { supportNames: o.supportNames } : {}),
+    },
     sampler: { fps: 3 },
+    ...(o.debug ? { debug: () => o.debug! } : {}),
     onEvent: (e) => events.push(e),
     onFrame: (info, s) => {
       kinds.push(info.kind);

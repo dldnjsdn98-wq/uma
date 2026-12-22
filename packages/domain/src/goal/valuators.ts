@@ -4,8 +4,8 @@
  * 2. 휴리스틱 평가기: 효과 종류·양·지속 × 조건 적합(각질별 발동 확률) × 발동 구간
  * 3. (후속) 레이스 시뮬레이터 평가기: 같은 인터페이스로 붙인다(지금은 없음)
  *
- * 값의 단위는 모두 "마신 환산"이다. 휴리스틱 계수는 한신 2200(수집 데이터 1,998행)에 맞춰
- * 최소제곱으로 정했다(각질 4종에서 계수가 거의 같았다: 결정 기록 참고).
+ * 값의 단위는 모두 "마신 환산"이다. 휴리스틱 효과 계수는 실측 마신차 37코스에 거리 구분별로
+ * 최소제곱으로 맞췄다(HEURISTIC_BY_DISTANCE, 스위치 HEURISTIC_PROFILE로 처음 단일 계수 HEURISTIC_LEGACY로 되돌릴 수 있다).
  */
 import type {
   CourseAnalysis,
@@ -18,7 +18,7 @@ import type { MarginsFile, SkillDetail } from '@uma/schema/data';
 import type { SkillJudgement } from '../conditions/index.ts';
 import { parseCondition } from '../conditions/index.ts';
 import type { SkillHarm } from '../event-rules/index.ts';
-import { conditionStyle, type Pace } from '../race/index.ts';
+import { conditionStyle, type DistanceType, type Pace } from '../race/index.ts';
 import { recoveryTiming } from './course.ts';
 import { intersectSpans, spanLength } from './zones.ts';
 
@@ -220,7 +220,7 @@ export function createMarginsValuator(margins: MarginsFile): SkillValuator {
   for (const r of margins.items) rows.set(`${r.skillId}:${r.style}`, r.lengths);
   return {
     id: 'margins',
-    label: '수집 마신차',
+    label: '실측 마신차',
     measured: true,
     value(skill, ctx) {
       if (ctx.course.courseKey !== margins.courseKey) return null;
@@ -233,7 +233,8 @@ export function createMarginsValuator(margins: MarginsFile): SkillValuator {
 // ─── 휴리스틱 평가기 ───────────────────────────────────
 
 /**
- * 휴리스틱 계수(마신 환산). 한신 2200 수집값에 대한 최소제곱 결과(각질 4종 평균).
+ * 휴리스틱 기본 계수(마신 환산). 효과 계수(speed~minorStat)는 한신 2200 수집값에 맞춘 처음 값으로,
+ * 분야 판정·효과 크기 비교에만 쓴다(가치 계산은 heuristicCoefficients: HEURISTIC_PROFILE 스위치). 회복 계수는 가치 계산에 쓴다.
  * speed·current·accel: (m/s 또는 m/s²)·초당, stat·minorStat: 스탯 1당.
  */
 export const HEURISTIC = {
@@ -249,6 +250,52 @@ export const HEURISTIC = {
   /** 온존 판정 구간 뒤에만 발동하는 회복의 효율(RECOVERY_TIMING_FACTOR.after) */
   lateHeal: 0.5,
 } as const;
+
+/** 효과 계수 묶음(마신 환산): speed·current·accel은 (m/s 또는 m/s²)·초당, stat·minorStat은 스탯 1당 */
+export interface EffectCoefficients {
+  speed: number;
+  current: number;
+  accel: number;
+  stat: number;
+  minorStat: number;
+}
+
+/**
+ * 거리 구분별 휴리스틱 효과 계수(T06b). 실측 마신차 37코스(61,397행)를 거리 구분마다 최소제곱(절편 없음)으로 맞춘 값.
+ * 근거·오차: docs/tasks/T06-heuristic-fit.md(`fit-heuristic`의 '구분' 줄을 그대로 옮긴다, tools/build-data/README.md).
+ * 실측이 있는 코스는 수집값을 쓰므로 실측 없는 코스용이다.
+ */
+export const HEURISTIC_BY_DISTANCE: Readonly<Record<DistanceType, EffectCoefficients>> = {
+  short: { speed: 0.4219, current: 0.6062, accel: 1.0071, stat: 0.0036, minorStat: 0.0012 },
+  mile: { speed: 0.4161, current: 0.6228, accel: 1.0041, stat: 0.0052, minorStat: 0.0016 },
+  middle: { speed: 0.4435, current: 0.5297, accel: 0.6606, stat: 0.0073, minorStat: 0.0016 },
+  long: { speed: 0.4462, current: 0.4648, accel: 0.5859, stat: 0.0111, minorStat: 0.0024 },
+};
+
+/** 처음 계수: 한신 2200 수집값(1,998행) 하나로 맞춘 단일 계수(T06). 되돌리기용으로 보존한다. */
+export const HEURISTIC_LEGACY: Readonly<EffectCoefficients> = {
+  speed: 0.45,
+  current: 0.5,
+  accel: 0.55,
+  stat: 0.0075,
+  minorStat: 0.0015,
+};
+
+export type HeuristicProfile = 'by-distance' | 'legacy';
+
+/**
+ * 휴리스틱 가치 계산에 쓸 계수표 스위치. 문제가 생기면 이 한 줄을 'legacy'로 바꾸면 처음 계수로 돌아간다.
+ * 분야 판정(skillCategory)·효과 크기 비교는 스위치와 무관하게 HEURISTIC(처음 계수와 같은 값)을 쓴다.
+ */
+export const HEURISTIC_PROFILE: HeuristicProfile = 'by-distance';
+
+/** 거리 구분 → 효과 계수(스위치 반영) */
+export function heuristicCoefficients(
+  distanceType: DistanceType,
+  profile: HeuristicProfile = HEURISTIC_PROFILE,
+): Readonly<EffectCoefficients> {
+  return profile === 'legacy' ? HEURISTIC_LEGACY : HEURISTIC_BY_DISTANCE[distanceType];
+}
 
 /** 각질별 흔한 순위 비율(%)·순위(9인 기준) — 순위 조건 발동 확률 근사 */
 const TYPICAL_ORDER_RATE: Record<string, number> = { escape: 5, 1: 10, 2: 35, 3: 60, 4: 85 };
@@ -328,7 +375,9 @@ export function recoveryValue(
   return v * RECOVERY_TIMING_FACTOR[timing];
 }
 
-export function createHeuristicValuator(): SkillValuator {
+export function createHeuristicValuator(
+  options: { profile?: HeuristicProfile } = {},
+): SkillValuator {
   return {
     id: 'heuristic',
     label: '추정',
@@ -339,12 +388,13 @@ export function createHeuristicValuator(): SkillValuator {
       if (spanLength(ctx.zones) <= 0) return { value: 0, confidence: 'estimated' };
       const fit = conditionFitness(skill.detail.groups, ctx.pace);
       const timing = recoveryTiming(ctx.zones, ctx.recovery) ?? 'inside';
+      const k = heuristicCoefficients(ctx.course.distanceType, options.profile);
       const v =
-        (HEURISTIC.speed * s.speed +
-          HEURISTIC.current * s.current +
-          HEURISTIC.accel * s.accel +
-          HEURISTIC.stat * s.stat +
-          HEURISTIC.minorStat * s.minorStat +
+        (k.speed * s.speed +
+          k.current * s.current +
+          k.accel * s.accel +
+          k.stat * s.stat +
+          k.minorStat * s.minorStat +
           recoveryValue(s.healPct, ctx.recovery, timing) +
           s.position * 0.01) *
         fit;

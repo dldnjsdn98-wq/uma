@@ -37,7 +37,7 @@ const eff = (type: number, value: number, target: number | null = null) => ({
   target,
 });
 const detail = (...effects: ReturnType<typeof eff>[]) => ({
-  groups: [{ baseTime: 0, precondition: '', condition: '', effects }],
+  groups: [{ baseTime: 0, cooldown: null, precondition: '', condition: '', effects }],
 });
 
 describe('event-rules', () => {
@@ -72,6 +72,17 @@ describe('event-rules', () => {
     expect(banPolicyForbidsDebuff(policy)).toBe(true);
     expect(banPolicyForbidsDebuff({ ...policy, name: '없음' })).toBe(false);
     expect(banPolicyForbidsDebuff(null)).toBe(false);
+  });
+
+  it('디버프 금지 플래그가 있으면 이름보다 플래그를 따른다', () => {
+    expect(banPolicyForbidsDebuff({ ...policy, name: '없음', forbidsDebuff: true })).toBe(true);
+    expect(banPolicyForbidsDebuff({ ...policy, forbidsDebuff: false })).toBe(false);
+    expect(banPolicyForbidsDebuff({ ...policy, forbidsDebuff: undefined })).toBe(true); // 이름으로
+    const flagged = eventRules({
+      banned: [],
+      banPolicy: { ...policy, name: '기타 규칙', forbidsDebuff: true },
+    });
+    expect(isBanned(skill('도망 금지령', { rarity: 2, harm: 'debuff' }), flagged)).toBe(true);
   });
 
   it('해로운 효과 분류', () => {

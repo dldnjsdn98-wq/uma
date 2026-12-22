@@ -15,10 +15,20 @@ import type {
 } from '@uma/schema/data';
 import { findCourse } from '@uma/data';
 import { makeKrEstimator } from '@uma/data/server-date';
+import type { ServerDates } from '@uma/schema/data';
+import { calibrateDates, type KrCalibration } from '@uma/domain/kr-release';
+import { krBasis, krCalibration } from '@uma/feature-shell/selectors';
 import type { GoalTarget } from '@uma/schema/goal';
 import {
+  PACKAGE_IDS,
+  ZERO,
   addDays,
+  diffDays,
+  addRes,
+  conditionMet,
   expandIncome,
+  resolveReward,
+  rewardDependsOnRank,
   futureDateResolver,
   type DateResolver,
   type IncomeEntry,
@@ -45,15 +55,43 @@ export interface FutureData {
   offset: KrJpOffsetModel;
 }
 
-export const incomeState = (p: FuturePlan): IncomeState => ({
+/**
+ * 계획 → 수입 계산 상태. 시작일이 빈 기간형 패키지는 기준일 다음 날 처음 산 것으로 고정한다(조회 구간과 무관).
+ */
+export const incomeState = (p: FuturePlan, today: string): IncomeState => ({
   ranks: p.ranks,
-  pass: p.pass,
   purchases: p.purchases,
   monthlyShop: p.monthlyShop,
+  purchaseAnchor: addDays(p.base ?? today, 1),
 });
 
-export function dateResolver(data: FutureData): DateResolver {
-  return futureDateResolver(makeKrEstimator(data.offset));
+/** 이 패키지를 계획 전체(끝 없이)에서 켜고 끈 구매 일정(시나리오용) */
+export function togglePackage(
+  purchases: FuturePlan['purchases'],
+  packageId: string,
+): FuturePlan['purchases'] {
+  return purchases.some((e) => e.packageId === packageId)
+    ? purchases.filter((e) => e.packageId !== packageId)
+    : [...purchases, { id: `scenario-${packageId}`, packageId, from: null, to: null, count: null }];
+}
+
+/**
+ * 미래시 날짜 해석. 한국 서버 일정 보정(설정)이 있으면 일본 날짜가 있는 항목의 예상일을 보정만큼 옮긴다.
+ * 보정 시그널을 읽으므로 렌더·useMemo 안에서 부르면 보정이 바뀔 때 다시 계산된다.
+ */
+export function dateResolver(
+  data: FutureData,
+  cal: KrCalibration | null = krCalibration.value,
+): DateResolver {
+  const base = futureDateResolver(cal ? cal.estimate : makeKrEstimator(data.offset));
+  return cal ? (d) => base(calibrateDates(d, cal)) : base;
+}
+
+/** '예상' 배지 툴팁: 이 항목 예상일의 근거(기본 모델/사용자 보정) */
+export function estimatedTip(dates: ServerDates | undefined): string {
+  return dates && krBasis(dates) === 'user'
+    ? '한국 일정 예상(사용자 보정 반영)'
+    : '한국 일정 예상(기본 모델)';
 }
 
 /** 오버라이드 반영: 숨김 제외 + 사용자 수입 항목 추가 */
@@ -62,6 +100,7 @@ export function incomeWithOverrides(
   overrides: readonly FutureOverride[],
 ): FutureIncomeFile {
   const hidden = new Set(overrides.flatMap((o) => (o.kind === 'hide' ? [o.target] : [])));
+  const edits = new Map(overrides.flatMap((o) => (o.kind === 'editIncome' ? [[o.target, o]] : [])));
   const custom: IncomeItem[] = overrides.flatMap((o) =>
     o.kind === 'income'
       ? [
@@ -78,7 +117,22 @@ export function incomeWithOverrides(
   );
   return {
     ...data.income,
-    items: [...data.income.items.filter((i) => !hidden.has(i.id)), ...custom],
+    items: [
+      ...data.income.items
+        .filter((i) => !hidden.has(i.id))
+        .map((i) => {
+          const e = edits.get(i.id);
+          if (!e) return i;
+          return {
+            ...i,
+            ...(e.date
+              ? { dates: { krDate: e.date, krEstimated: null, jpDate: i.dates.jpDate } }
+              : {}),
+            ...(e.reward ? { reward: { kind: 'fixed' as const, value: e.reward } } : {}),
+          };
+        }),
+      ...custom,
+    ],
   };
 }
 
@@ -88,25 +142,30 @@ export function planBanners(
   resolve: DateResolver,
 ): PlanBanner[] {
   const hidden = new Set(overrides.flatMap((o) => (o.kind === 'hide' ? [o.target] : [])));
+  const edits = new Map(overrides.flatMap((o) => (o.kind === 'editBanner' ? [[o.target, o]] : [])));
   const fromData = data.banners.items.flatMap((b) => {
     if (hidden.has(b.id)) return [];
-    const { date, estimated } = resolve(b.dates);
+    const e = edits.get(b.id);
+    const resolved = resolve(b.dates);
+    const date = e?.start ?? resolved.date;
     if (!date) return [];
     return [
       {
         id: b.id,
         name: b.name,
         start: date,
-        end: b.endKr,
-        estimated,
-        freePulls: b.freePulls,
+        end: e?.end !== undefined ? e.end : b.endKr,
+        // 사용자가 시작일을 고쳤으면 예상이 아니다
+        estimated: e?.start ? false : resolved.estimated,
+        freePulls: e?.freePulls ?? b.freePulls,
         kind: b.kind,
         targets: b.targets,
+        note: e?.note ?? b.note,
       },
     ];
   });
   const custom = overrides.flatMap((o) =>
-    o.kind === 'banner'
+    o.kind === 'banner' && !hidden.has(o.id)
       ? [
           {
             id: o.id,
@@ -116,6 +175,7 @@ export function planBanners(
             estimated: false,
             freePulls: o.freePulls,
             kind: o.bannerKind,
+            note: o.note ?? null,
           },
         ]
       : [],
@@ -123,6 +183,163 @@ export function planBanners(
   return [...fromData, ...custom].sort(
     (a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id),
   );
+}
+
+/**
+ * 일정 탭의 '픽업' 행(FUT-03b): 계획 픽업(시트·한국 공지·사용자 추가)을 일정 항목 모양으로 바꾼다.
+ * 일본 픽업 공지로 만든 픽업은 같은 공지가 일정에 이미 있어 뺀다.
+ */
+export function bannerEvents(
+  data: FutureData,
+  banners: readonly PlanBanner[],
+  names: NameLookup | null = null,
+): FutureEvent[] {
+  const fromJp = new Set(
+    data.banners.items
+      .filter((b) => b.sources.some((s) => s.url?.includes('umamusume.jp')))
+      .map((b) => b.id),
+  );
+  return banners
+    .filter((b) => !fromJp.has(b.id))
+    .map((b) => ({
+      id: `${PICKUP_EVENT_PREFIX}${b.id}`,
+      kind: 'gacha' as const,
+      name: pickupTitle(b, names),
+      nameJa: null,
+      dates: b.estimated
+        ? { krDate: null, krEstimated: b.start, jpDate: null }
+        : { krDate: b.start, krEstimated: null, jpDate: null },
+      durationDays: b.end && b.end >= b.start ? diffDays(b.end, b.start) : null,
+      summary: b.note ?? null,
+      course: null,
+      incomeIds: [],
+      sources: [],
+    }));
+}
+export const PICKUP_EVENT_PREFIX = 'pickup-';
+
+/** 오늘 시작·진행 중(시작 ≤ 기준일 ≤ 종료)·앞으로의 픽업 */
+export const activeOrUpcoming = (b: PlanBanner, base: string): boolean =>
+  b.start >= base || (b.end !== null && b.end >= base);
+
+/** 고치기 전 원래 값을 보려고 대상의 고치기 오버라이드만 뺀다 */
+const withoutEdit = (overrides: readonly FutureOverride[], target: string) =>
+  overrides.filter(
+    (o) => !((o.kind === 'editIncome' || o.kind === 'editBanner') && o.target === target),
+  );
+
+/** 고치기 전 픽업(데이터 값 + 일정 보정). 없으면 null */
+export function originalBanner(
+  data: FutureData,
+  overrides: readonly FutureOverride[],
+  resolve: DateResolver,
+  id: string,
+): PlanBanner | null {
+  return planBanners(data, withoutEdit(overrides, id), resolve).find((b) => b.id === id) ?? null;
+}
+
+/** 고치기 전 수입 항목의 날짜·보상(지금 랭크·구매 일정 기준). 날짜가 없으면 null */
+export function originalIncome(
+  data: FutureData,
+  overrides: readonly FutureOverride[],
+  plan: FuturePlan,
+  today: string,
+  id: string,
+  resolve: DateResolver = dateResolver(data),
+): { date: string; reward: Resources } | null {
+  const income = incomeWithOverrides(data, withoutEdit(overrides, id));
+  const item = income.items.find((i) => i.id === id);
+  if (!item) return null;
+  const { date } = resolve(item.dates);
+  if (!date) return null;
+  const hit = expandIncome(
+    { ...income, items: [item], rules: [] },
+    incomeState(plan, today),
+    { from: addDays(date, -1), to: date },
+    resolve,
+  ).find((e) => e.sourceId === id);
+  return hit ? { date, reward: hit.reward } : null;
+}
+
+/** 잔액 추이에서 값이 0보다 작은 날이 이어지는 구간들(레일의 '잔액 부족' 막대) */
+export function negativeRuns(
+  series: readonly { date: string; value: number }[],
+): { from: string; to: string }[] {
+  const out: { from: string; to: string }[] = [];
+  series.forEach((p, i) => {
+    if (p.value >= 0) return;
+    const last = out.at(-1);
+    if (last && i > 0 && series[i - 1]!.value < 0) last.to = p.date;
+    else out.push({ from: p.date, to: p.date });
+  });
+  return out;
+}
+
+/** 도감 표시명 조회(`data.ts`의 pickupNames와 같은 모양) */
+export interface NameLookup {
+  card(id: string): string | undefined;
+  support(id: string): string | undefined;
+}
+
+/**
+ * 픽업 표시 이름(UI 점검 #23): 대상 카드의 도감 이름(정식 표기)을 쉼표로 잇는다.
+ * 매핑이 없거나 도감을 못 읽었으면 시트 이름 그대로.
+ */
+export function pickupTitle(b: PlanBanner, names: NameLookup | null): string {
+  if (!names || !b.targets) return b.name;
+  const list = [
+    ...b.targets.cards.map((id) => names.card(id)),
+    ...b.targets.supports.map((id) => names.support(id)),
+  ].filter((x): x is string => Boolean(x));
+  return list.length ? [...new Set(list)].join(', ') : b.name;
+}
+
+export interface PickupRailMarker {
+  bannerId: string;
+  at: number;
+  label: string;
+  tone: 'ink' | 'accent';
+}
+
+/**
+ * 코스 레일 표지(UI 점검 #06): 켠 픽업·다음 픽업·잔액이 모자라는 픽업 가운데, 우선순위(부족 → 다음 →
+ * 켠 픽업 날짜순)로 이미 고른 표지와 레일 길이의 1/maxLabels 넘게 떨어진 것만 이름과 함께 표지로 둔다.
+ * 깃발만 있는 표지도 글자와 겹치므로 두지 않는다(나머지는 아래 표에 있다).
+ */
+export function railMarkers(
+  view: Pick<PlanView, 'base' | 'horizon' | 'upcoming' | 'projections' | 'plans'>,
+  names: NameLookup | null,
+  maxLabels = 5,
+): PickupRailMarker[] {
+  const day = (a: string) => Math.max(0, diffDays(a, view.base));
+  const length = Math.max(1, day(view.horizon));
+  const short = new Set(view.projections.filter((p) => p.after.jewels < 0).map((p) => p.bannerId));
+  const next = view.upcoming.find((b) => b.start >= view.base) ?? view.upcoming[0];
+  const shown = view.upcoming.filter(
+    (b) => view.plans[b.id]?.pull || short.has(b.id) || b.id === next?.id,
+  );
+  const rank = (id: string) => (short.has(id) ? 0 : id === next?.id ? 1 : 2);
+  const order = [...shown].sort(
+    (a, b) => rank(a.id) - rank(b.id) || a.start.localeCompare(b.start),
+  );
+  const gap = length / maxLabels;
+  const labeled: number[] = [];
+  const labels = new Map<string, string>();
+  for (const b of order) {
+    const at = day(b.start);
+    if (labeled.length >= maxLabels || labeled.some((x) => Math.abs(x - at) < gap)) continue;
+    labeled.push(at);
+    const t = pickupTitle(b, names);
+    labels.set(b.id, t.length > 10 ? `${t.slice(0, 9)}…` : t);
+  }
+  return shown
+    .filter((b) => labels.has(b.id))
+    .map((b) => ({
+      bannerId: b.id,
+      at: day(b.start),
+      label: labels.get(b.id)!,
+      tone: view.plans[b.id]?.pull ? 'accent' : 'ink',
+    }));
 }
 
 /** 계산 기대값 모드: 말 1장, 서포트 풀돌(5장) 기대 횟수 × 1회 비용 */
@@ -158,13 +375,14 @@ export function buildPlanView(
   const base = plan.base ?? today;
   const resolve = dateResolver(data);
   const banners = planBanners(data, overrides, resolve);
-  const upcoming = banners.filter((b) => b.start > base);
+  // 진행 중인 픽업도 남긴다(남은 기간에 뽑을 수 있다)
+  const upcoming = banners.filter((b) => activeOrUpcoming(b, base));
   // 기본 계획 끝: 1년(픽업 일정은 그보다 길게 들어 있다)
   const horizon = plan.horizon && plan.horizon > base ? plan.horizon : addDays(base, 365);
   const income = incomeWithOverrides(data, overrides);
   const entries = expandIncome(
     income,
-    incomeState(plan),
+    incomeState(plan, today),
     { from: base, to: addDays(horizon, 1) },
     resolve,
   );
@@ -186,6 +404,32 @@ export interface OwnershipLookup {
   hasCard(id: string): boolean;
   /** 미보유 undefined, 돌파 미입력 null */
   supportLB(id: string): number | null | undefined;
+}
+
+/** 매일 들어오는 수입(픽업 사이 목록에서는 한 줄로 묶는다) */
+const DAILY_CATEGORIES = new Set(['daily-mission', 'daily-jewel-pack']);
+
+/**
+ * 픽업 시작 전 수입(FUT-04): 직전 픽업(첫 픽업은 기준일) 다음 날 ~ 이 픽업 시작일.
+ * 매일 수입은 합계 한 줄, 나머지(이벤트·대회·패키지 보너스 등)는 항목별.
+ */
+export function incomeBefore(
+  view: Pick<PlanView, 'base' | 'projections' | 'entries'>,
+  bannerId: string,
+): { from: string; to: string; daily: Resources; items: IncomeEntry[] } | null {
+  const i = view.projections.findIndex((p) => p.bannerId === bannerId);
+  if (i < 0) return null;
+  const to = view.projections[i]!.start;
+  const prev = i > 0 ? view.projections[i - 1]!.start : view.base;
+  const from = prev > view.base ? prev : view.base;
+  let daily: Resources = ZERO;
+  const items: IncomeEntry[] = [];
+  for (const e of view.entries) {
+    if (e.date <= from || e.date > to) continue;
+    if (DAILY_CATEGORIES.has(e.category)) daily = addRes(daily, e.reward);
+    else items.push(e);
+  }
+  return { from, to, daily, items };
 }
 
 export interface BannerOdds {
@@ -295,6 +539,20 @@ export interface Scenario {
   odds: { bannerId: string; one: number }[];
 }
 
+/**
+ * 시나리오 '뽑지 않기'·'건너뛰기'의 픽업 계획: 뽑지 않을 뿐 아니라 그 픽업에 쓰기로 한 것(티켓·돌파석·
+ * 직접 지정·추가 쥬얼)을 모두 비운다. 직접 지정 쥬얼은 뽑기 여부와 상관없이 지출로 잡히기 때문이다(시트와 같음).
+ */
+const withoutSpend = (v: BannerPlan): BannerPlan => ({
+  ...v,
+  pull: false,
+  useCharTickets: 0,
+  useSupportTickets: 0,
+  useStones: 0,
+  jewelsOverride: null,
+  extraJewels: 0,
+});
+
 export function buildScenarios(
   data: FutureData,
   plan: FuturePlan,
@@ -309,33 +567,25 @@ export function buildScenarios(
   },
   owned?: OwnershipLookup,
 ): Scenario[] {
+  const has = (id: string) => plan.purchases.some((e) => e.packageId === id);
   const variants: { id: ScenarioId; label: string; plan: FuturePlan }[] = [
     { id: 'current', label: labels.current, plan },
     {
       id: 'pass',
-      label: labels.pass(plan.pass !== 'premium'),
-      plan: { ...plan, pass: plan.pass === 'premium' ? 'normal' : 'premium' },
+      label: labels.pass(!has(PACKAGE_IDS.passPremium)),
+      plan: { ...plan, purchases: togglePackage(plan.purchases, PACKAGE_IDS.passPremium) },
     },
     {
       id: 'pack',
-      label: labels.pack(!plan.purchases.dailyPack),
-      plan: {
-        ...plan,
-        purchases: {
-          ...plan.purchases,
-          dailyPack: !plan.purchases.dailyPack,
-          dailyPackDate: plan.purchases.dailyPackDate ?? addDays(plan.base ?? today, 1),
-        },
-      },
+      label: labels.pack(!has(PACKAGE_IDS.dailyPack)),
+      plan: { ...plan, purchases: togglePackage(plan.purchases, PACKAGE_IDS.dailyPack) },
     },
     {
       id: 'noPull',
       label: labels.noPull,
       plan: {
         ...plan,
-        plans: Object.fromEntries(
-          Object.entries(plan.plans).map(([k, v]) => [k, { ...v, pull: false }]),
-        ),
+        plans: Object.fromEntries(Object.entries(plan.plans).map(([k, v]) => [k, withoutSpend(v)])),
       },
     },
   ];
@@ -347,7 +597,7 @@ export function buildScenarios(
       label: labels.skip(b.name),
       plan: {
         ...plan,
-        plans: { ...plan.plans, [b.id]: { ...view.plans[b.id]!, pull: false, extraJewels: 0 } },
+        plans: { ...plan.plans, [b.id]: withoutSpend(view.plans[b.id]!) },
       },
     });
   }
@@ -375,12 +625,32 @@ export function buildScenarios(
   });
 }
 
-/** 이벤트 미래시 항목의 한국 날짜 */
-export function eventDate(
+/**
+ * 이벤트 미래시 항목의 보상(FUT-03b): 연결된 수입원 항목을 지금 랭크·구매 일정으로 계산해 더한다.
+ * 연결된 항목이 없으면 reward = null(보상 미확인). 랭크표 보상이 섞였으면 rankBased.
+ */
+export function eventReward(
   e: FutureEvent,
-  resolve: DateResolver,
-): { date: string | null; estimated: boolean } {
-  return resolve(e.dates);
+  date: string,
+  data: Pick<FutureData, 'income'>,
+  plan: FuturePlan,
+  today: string,
+): { reward: Resources | null; rankBased: boolean } {
+  // 연결된 수입원이 없으면 '보상 미확인'. 있었는데 모두 숨겼으면(오버라이드 반영 data) 0
+  if (!e.incomeIds.length) return { reward: null, rankBased: false };
+  const items = e.incomeIds.flatMap((id) => data.income.items.filter((i) => i.id === id));
+  if (!items.length) return { reward: ZERO, rankBased: false };
+  const state = incomeState(plan, today);
+  let reward: Resources = ZERO;
+  for (const i of items) {
+    // 구매 조건부 항목(선택권·흑우팩 보너스)은 그날 산 일정이 있을 때만(기간 수입과 같은 규칙)
+    if (!conditionMet(i.condition, state, date, data.income.packages)) continue;
+    reward = addRes(
+      reward,
+      resolveReward(i.reward, state, data.income.tables, date, data.income.packages),
+    );
+  }
+  return { reward, rankBased: items.some((i) => rewardDependsOnRank(i.reward)) };
 }
 
 /** 한국 종료일 예상: 일본 기간(일) 그대로 */

@@ -1,68 +1,27 @@
-import { useSignal } from '@preact/signals';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { FeaturePageProps } from '@uma/schema';
-import type { Goal, GoalProfile, SkillGrade } from '@uma/schema/goal';
-import { raceContext } from '@uma/domain/race';
-import { navigate, todayKst } from '@uma/runtime';
+import type { Goal } from '@uma/schema/goal';
+import { navigate, todayKst, useLoad } from '@uma/runtime';
 import {
-  Badge,
   Button,
   Chip,
   ChipGroup,
-  Collapsible,
-  CourseRail,
   Dialog,
   EmptyState,
   HelpIcon,
   IconButton,
   PageHeader,
-  SearchInput,
   Skeleton,
-  Stat,
-  StatRow,
-  Table,
-  ThemeProvider,
   toast,
-  type Column,
 } from '@uma/ui';
-import { activeGoal, deleteGoal, editGoal, goalState, setActive } from './actions.ts';
+import { activeGoal, deleteGoal, goalState, saveFailed, setActive } from './actions.ts';
 import { retryProfile } from './engine.ts';
-import { BalanceEditor } from './BalanceEditor.tsx';
-import { loadBase, type BaseData } from './data.ts';
+import { loadBase } from './data.ts';
 import { GoalEditor } from './GoalEditor.tsx';
 import { m } from './messages.ts';
-import { setBalanceRule, setSkillMark, setSkillWeight } from './model.ts';
 import { activeGoalProfile, goalProfileStatus } from './selectors.ts';
-import { WhyDrawer } from './WhyDrawer.tsx';
-import {
-  courseRail,
-  filterSkillRows,
-  GRADE_TONE,
-  raceSummary,
-  skillRows,
-  topSkills,
-  zoneText,
-  type SkillRow,
-} from './view.ts';
+import { ProfileView } from './ProfileView.tsx';
 import './goal.css';
-
-function useBase() {
-  const [state, setState] = useState<{ base?: BaseData; error?: unknown }>({});
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    loadBase().then(
-      (base) => alive && setState({ base }),
-      (error: unknown) => alive && setState({ error }),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [attempt]);
-  return { ...state, retry: () => (setState({}), setAttempt((n) => n + 1)) };
-}
-
-const fail = () => toast.error(m.saveFailed);
 
 function GoalList({ goals, activeId }: { goals: readonly Goal[]; activeId: string | null }) {
   return (
@@ -71,7 +30,7 @@ function GoalList({ goals, activeId }: { goals: readonly Goal[]; activeId: strin
         <Chip
           key={g.id}
           selected={g.id === activeId}
-          onClick={() => g.id !== activeId && void setActive(g.id).catch(fail)}
+          onClick={() => g.id !== activeId && void setActive(g.id).catch(saveFailed)}
         >
           {g.name}
         </Chip>
@@ -80,278 +39,8 @@ function GoalList({ goals, activeId }: { goals: readonly Goal[]; activeId: strin
   );
 }
 
-function Summary({ profile, today }: { profile: GoalProfile; today: string }) {
-  const r = profile.race;
-  return (
-    <div class="goal-row" data-testid="goal-summary">
-      <span class="uma-strong">{r.name}</span>
-      <span class="uma-muted">{raceSummary(profile)}</span>
-      {r.status === 'estimated' && (
-        <Badge tone="warn" icon="warning">
-          {m.summary.estimated}
-        </Badge>
-      )}
-      {r.endKr && r.endKr < today && <Badge>{m.summary.ended}</Badge>}
-      {raceContext(r).rules.banDebuffs && (
-        <Badge tone="danger" icon="error">
-          {m.summary.debuffBan}
-        </Badge>
-      )}
-      {r.banned.length > 0 && (
-        <Badge title={r.banned.join(', ')}>{m.summary.banned(r.banned.length)}</Badge>
-      )}
-      {profile.course.estimated && <Badge>{m.summary.courseEstimated}</Badge>}
-    </div>
-  );
-}
-
-function StatsPanel({ profile }: { profile: GoalProfile }) {
-  const w = profile.statProfile.weights;
-  const rec = profile.recovery;
-  return (
-    <StatRow>
-      {profile.statProfile.order.map((k) => (
-        <Stat key={k} label={m.stats.names[k]} value={Math.round(w[k] * 100)} unit="%" />
-      ))}
-      <Stat
-        label={m.stats.recovery}
-        value={rec.requiredPct}
-        unit={m.stats.recoveryUnit}
-        help={m.stats.recoveryHelp({
-          start: rec.conserveWindow.start,
-          end: rec.conserveWindow.end,
-          spurt: rec.spurtPct,
-          stamina: rec.referenceStamina,
-          free: rec.staminaWithoutRecovery,
-          duel: rec.staminaDuel.eligible ? rec.staminaDuel.threshold : null,
-        })}
-        accent
-      />
-    </StatRow>
-  );
-}
-
-const GRADES: readonly SkillGrade[] = ['required', 'core', 'nice', 'none'];
-
-function SkillTable({
-  rows,
-  profile,
-  selected,
-  onSelect,
-  caption,
-  virtual,
-}: {
-  rows: readonly SkillRow[];
-  profile: GoalProfile;
-  selected: string | null;
-  onSelect: (id: string) => void;
-  caption: string;
-  virtual?: boolean;
-}) {
-  const columns: Column<SkillRow>[] = [
-    {
-      key: 'rank',
-      header: m.skills.col.rank,
-      numeric: true,
-      width: '3.5rem',
-      cell: (r) => r.v.rank ?? '',
-    },
-    {
-      key: 'name',
-      header: m.skills.col.name,
-      cell: (r) => (
-        <span class="goal-name">
-          {r.name}
-          <span class="uma-muted">{m.categories[r.v.category]}</span>
-        </span>
-      ),
-    },
-    {
-      key: 'grade',
-      header: m.skills.col.grade,
-      width: '7rem',
-      cell: (r) => <Badge tone={GRADE_TONE[r.v.grade]}>{m.grades[r.v.grade]}</Badge>,
-    },
-    {
-      key: 'value',
-      header: m.skills.col.value,
-      numeric: true,
-      width: '5rem',
-      cell: (r) => (r.v.suitable ? r.v.score.toFixed(2) : ''),
-    },
-    {
-      key: 'zone',
-      header: m.skills.col.zone,
-      width: '9rem',
-      cell: (r) => <span class="uma-muted">{zoneText(r.v.zones, profile.course.distance)}</span>,
-    },
-  ];
-  return (
-    <ThemeProvider density="compact">
-      <Table
-        caption={caption}
-        columns={columns}
-        rows={rows}
-        rowKey={(r) => r.v.skillId}
-        selectedKey={selected}
-        onRowClick={(r) => onSelect(r.v.skillId)}
-        maxHeight={virtual ? '60vh' : undefined}
-        virtual={virtual}
-        empty={<EmptyState icon="search" title={m.skills.empty} />}
-      />
-    </ThemeProvider>
-  );
-}
-
-function ProfileView({
-  goal,
-  profile,
-  base,
-}: {
-  goal: Goal;
-  profile: GoalProfile;
-  base: BaseData;
-}) {
-  const today = todayKst.value;
-  const selected = useSignal<string | null>(null);
-  const query = useSignal('');
-  const grades = useSignal<ReadonlySet<SkillGrade>>(new Set());
-  const unlocalized = useSignal(false);
-  const rows = useMemo(() => skillRows(profile, base.index), [profile, base]);
-  const top = useMemo(
-    () => topSkills(rows.filter((r) => r.entry.localized || r.v.grade === 'required')),
-    [rows],
-  );
-  const visible = useMemo(
-    () =>
-      filterSkillRows(rows, {
-        query: query.value,
-        grades: grades.value,
-        includeUnlocalized: unlocalized.value,
-      }),
-    [rows, query.value, grades.value, unlocalized.value],
-  );
-  const rail = courseRail(profile);
-  const selRow = selected.value ? (rows.find((r) => r.v.skillId === selected.value) ?? null) : null;
-  const toggleGrade = (g: SkillGrade) => {
-    const next = new Set(grades.value);
-    if (next.has(g)) next.delete(g);
-    else next.add(g);
-    grades.value = next;
-  };
-
-  return (
-    <div class="goal-stack">
-      <Summary profile={profile} today={today} />
-      <CourseRail
-        label={m.summary.rail(profile.race.name)}
-        length={profile.course.distance}
-        format={(x) => `${x}m`}
-        segments={rail.segments}
-        markers={rail.markers}
-        ranges={
-          selRow
-            ? selRow.v.zones.map((z) => ({ from: z.start, to: z.end, tone: 'accent' as const }))
-            : []
-        }
-      />
-      <StatsPanel profile={profile} />
-      <section class="goal-section" aria-labelledby="goal-top">
-        <div class="goal-row goal-row--spread">
-          <h2 id="goal-top" class="uma-section-title">
-            {m.skills.top}
-          </h2>
-          <span class="uma-muted">
-            {m.stats.valuator}: {profile.valuator.label}
-          </span>
-        </div>
-        {top.length === 0 ? (
-          <EmptyState icon="book" title={m.skills.noCore} />
-        ) : (
-          <SkillTable
-            rows={top}
-            profile={profile}
-            selected={selected.value}
-            onSelect={(id) => (selected.value = id)}
-            caption={m.skills.top}
-          />
-        )}
-      </section>
-      <Collapsible title={m.skills.all}>
-        <div class="goal-stack">
-          <div class="goal-row">
-            <div class="goal-grow">
-              <SearchInput
-                label={m.skills.search}
-                value={query.value}
-                onChange={(q) => (query.value = q)}
-              />
-            </div>
-          </div>
-          <div class="goal-row goal-row--spread">
-            <ChipGroup label={m.skills.gradeFilter}>
-              {GRADES.map((g) => (
-                <Chip key={g} selected={grades.value.has(g)} onClick={() => toggleGrade(g)}>
-                  {m.grades[g]}
-                </Chip>
-              ))}
-              <Chip
-                selected={unlocalized.value}
-                onClick={() => (unlocalized.value = !unlocalized.value)}
-              >
-                {m.skills.unlocalized}
-              </Chip>
-            </ChipGroup>
-            <span data-testid="goal-skill-count" aria-live="polite">
-              {m.skills.count(visible.length)}
-            </span>
-          </div>
-          <SkillTable
-            rows={visible}
-            profile={profile}
-            selected={selected.value}
-            onSelect={(id) => (selected.value = id)}
-            caption={m.skills.all}
-            virtual
-          />
-        </div>
-      </Collapsible>
-      <Collapsible title={m.balance.title}>
-        <div class="goal-stack">
-          <div class="goal-row">
-            <HelpIcon label={m.balance.title}>{m.balance.help}</HelpIcon>
-          </div>
-          <BalanceEditor
-            rules={profile.balance}
-            custom={goal.balance != null}
-            onChange={(rule) =>
-              void editGoal(goal.id, (g) => setBalanceRule(g, profile.balance, rule)).catch(fail)
-            }
-            onReset={() =>
-              void editGoal(goal.id, (g) => ({ ...g, balance: null }))
-                .then(() => toast.success(m.balance.resetDone))
-                .catch(fail)
-            }
-          />
-        </div>
-      </Collapsible>
-      <WhyDrawer
-        row={selRow}
-        profile={profile}
-        onClose={() => (selected.value = null)}
-        onMark={(id, mark) =>
-          void editGoal(goal.id, (g) => setSkillMark(g, id, mark === 'none' ? null : mark)).catch(
-            fail,
-          )
-        }
-        onWeight={(id, w) => void editGoal(goal.id, (g) => setSkillWeight(g, id, w)).catch(fail)}
-      />
-    </div>
-  );
-}
-
 export default function GoalPage({ query }: FeaturePageProps) {
-  const { base, error, retry } = useBase();
+  const { data: base, error, retry } = useLoad(loadBase);
   const s = goalState.value.value;
   const goal = activeGoal(s);
   const profile = activeGoalProfile.value;
@@ -376,14 +65,17 @@ export default function GoalPage({ query }: FeaturePageProps) {
       <Button icon="map" onClick={() => navigate('/guides')}>
         {m.fromGuide}
       </Button>
-      <Button
-        variant="primary"
-        icon="plus"
-        disabled={!base}
-        onClick={() => setEditor({ open: true, goal: null })}
-      >
-        {m.create}
-      </Button>
+      {/* 목표가 없으면 본문 빈 상태가 같은 주요 버튼을 가진다(주요 버튼은 한 화면에 하나) */}
+      {(goal || !base || !goalState.loaded.value) && (
+        <Button
+          variant="primary"
+          icon="plus"
+          disabled={!base}
+          onClick={() => setEditor({ open: true, goal: null })}
+        >
+          {m.create}
+        </Button>
+      )}
     </>
   );
 
@@ -423,7 +115,7 @@ export default function GoalPage({ query }: FeaturePageProps) {
       <div class="goal-stack">
         <div class="goal-row goal-row--spread">
           <GoalList goals={s.goals} activeId={s.activeId} />
-          <div class="goal-row">
+          <div class="goal-row goal-row--loose">
             <IconButton
               icon="sliders"
               label={m.edit}
@@ -494,7 +186,7 @@ export default function GoalPage({ query }: FeaturePageProps) {
                 if (goal)
                   void deleteGoal(goal.id)
                     .then(() => toast.success(m.removed))
-                    .catch(fail);
+                    .catch(saveFailed);
               }}
             >
               {m.remove}

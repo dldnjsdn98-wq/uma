@@ -1,0 +1,189 @@
+{
+  "schemaVersion": 1,
+  "notices": [
+    {
+      "name": "인벤 뉴스(카카오게임즈 보도자료) — 우마무스메 프리티 더비, 4.5주년 캠페인 시작",
+      "url": "https://www.inven.co.kr/webzine/news/?news=324162",
+      "publishedAt": "2026-12-03",
+      "checkedAt": "2026-12-12",
+      "quote": "3일 정오 4.5th Anniversary 캠페인 제1탄 시작. 카운트다운 로그인 보너스 매일 쥬얼 150개, 최대 1,500개(10일). 매일 1회 무료 픽업 최대 11회('[Éclat d'été] 비블로스' 픽업 프리티 더비). 기념 미션 제1탄 2027-01-19까지(쥬얼 500·말 픽업 티켓·서포트 픽업 티켓).",
+      "income": [
+        {
+          "id": "scenario-login-2025-08-14-7a5ddd",
+          "krDate": "2026-12-03"
+        },
+        {
+          "id": "scenario-login-2025-08-15-c1fd30",
+          "krDate": "2026-12-04"
+        },
+        {
+          "id": "scenario-login-2025-08-16-9cc5c0",
+          "krDate": "2026-12-05"
+        },
+        {
+          "id": "scenario-login-2025-08-17-428281",
+          "krDate": "2026-12-06"
+        },
+        {
+          "id": "scenario-login-2025-08-18-431cd5",
+          "krDate": "2026-12-07"
+        },
+        {
+          "id": "scenario-login-2025-08-19-b99478",
+          "krDate": "2026-12-08"
+        },
+        {
+          "id": "scenario-login-2025-08-20-d5510d",
+          "krDate": "2026-12-09"
+        },
+        {
+          "id": "scenario-login-2025-08-21-d0aa31",
+          "krDate": "2026-12-10"
+        },
+        {
+          "id": "scenario-login-2025-08-22-e72c84",
+          "krDate": "2026-12-11"
+        },
+        {
+          "id": "scenario-login-2025-08-23-57fdd5",
+          "krDate": "2026-12-12"
+        }
+      ],
+      "banners": [
+        {
+          "id": "b-b61eda",
+          "krDate": "2026-12-03",
+          "freePulls": 11
+        }
+      ],
+      "events": [
+        {
+          "id": "kr-anniv-4-5-1",
+          "kind": "anniversary",
+          "name": "4.5th Anniversary 캠페인 제1탄",
+          "nameJa": null,
+          "dates": {
+            "krDate": "2026-12-03",
+            "krEstimated": null,
+            "jpDate": "2025-08-14"
+          },
+          "durationDays": null,
+          "summary": "카운트다운 로그인 보너스(매일 쥬얼 150, 최대 1,500), 매일 1회 무료 픽업(최대 11회), 기념 미션 제1탄(~2027-01-19), TP 소비 1/2·육성 보상 2배",
+          "course": null,
+          "incomeIds": [
+            "scenario-login-2025-08-14-7a5ddd",
+            "scenario-login-2025-08-15-c1fd30",
+            "scenario-login-2025-08-16-9cc5c0",
+            "scenario-login-2025-08-17-428281",
+            "scenario-login-2025-08-18-431cd5",
+            "scenario-login-2025-08-19-b99478",
+            "scenario-login-2025-08-20-d5510d",
+            "scenario-login-2025-08-21-d0aa31",
+            "scenario-login-2025-08-22-e72c84",
+            "scenario-login-2025-08-23-57fdd5",
+            "scenario-login-2025-08-14-e407e7"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "인벤 뉴스(카카오게임즈 보도자료) — 우마무스메, 13일 4.5주년 캠페인 2탄 시작",
+      "url": "https://www.inven.co.kr/webzine/news/?news=324509",
+      "publishedAt": "2026-12-11",
+      "checkedAt": "2026-12-12",
+      "quote": "4.5주년 캠페인 제2탄 13일 시작. 하루 한 번 10회씩 최대 100회 무료 픽업. 기념 쥬얼 3,000개, 로그인 보너스 매일 300개씩 최대 3,000개. 로그인 보너스·기간 한정 미션에 SSR '[앞으로의 미래에서] 크로노 제네시스'(최대 5장). 신규 ★3 '[진홍빛 염원의 서의] 스틸 인 러브'(4.5th Anniv. 프리미엄 프리티 더비 픽업), SSR '[변덕스러운 나그네별] 스테이 골드'·'[고요한 빙원] 어드마이어 그루브'(4.5th Anniv. 서포트 카드 픽업). 기념 이벤트 '[도전] 우마튜브 채널 구독자 수 1억 명 챌린지!'.",
+      "income": [
+        {
+          "id": "scenario-login-2025-08-24-94ca60",
+          "krDate": "2026-12-13"
+        },
+        {
+          "id": "scenario-login-2025-08-24-504545",
+          "krDate": "2026-12-13"
+        },
+        {
+          "id": "scenario-login-2025-08-25-c58672",
+          "krDate": "2026-12-14"
+        },
+        {
+          "id": "scenario-login-2025-08-26-1cac13",
+          "krDate": "2026-12-15"
+        },
+        {
+          "id": "scenario-login-2025-08-27-102e81",
+          "krDate": "2026-12-16"
+        },
+        {
+          "id": "scenario-login-2025-08-28-77d2d8",
+          "krDate": "2026-12-17"
+        },
+        {
+          "id": "scenario-login-2025-08-29-8f27b4",
+          "krDate": "2026-12-18"
+        },
+        {
+          "id": "scenario-login-2025-08-30-4190cb",
+          "krDate": "2026-12-19"
+        },
+        {
+          "id": "scenario-login-2025-08-31-46dd4b",
+          "krDate": "2026-12-20"
+        },
+        {
+          "id": "scenario-login-2025-09-01-7c8fb5",
+          "krDate": "2026-12-21"
+        },
+        {
+          "id": "scenario-login-2025-09-02-b3b7d7",
+          "krDate": "2026-12-22"
+        },
+        {
+          "id": "scenario-login-2025-08-24-8f0ba9",
+          "krDate": "2026-12-13"
+        },
+        {
+          "id": "misc-2025-08-24-759196",
+          "krDate": "2026-12-13"
+        }
+      ],
+      "banners": [
+        {
+          "id": "b-40c7c1",
+          "krDate": "2026-12-13",
+          "freePulls": 100
+        }
+      ],
+      "events": [
+        {
+          "id": "kr-anniv-4-5-2",
+          "kind": "anniversary",
+          "name": "4.5th Anniversary 캠페인 제2탄",
+          "nameJa": null,
+          "dates": {
+            "krDate": "2026-12-13",
+            "krEstimated": null,
+            "jpDate": "2025-08-24"
+          },
+          "durationDays": null,
+          "summary": "매일 10연 무료(최대 100회), 기념 쥬얼 3,000, 로그인 보너스 매일 300(최대 3,000), SSR [앞으로의 미래에서] 크로노 제네시스 최대 5장, 신규 ★3 스틸 인 러브·SSR 스테이 골드·어드마이어 그루브 픽업, [도전] 우마튜브 채널 구독자 수 1억 명 챌린지",
+          "course": null,
+          "incomeIds": [
+            "scenario-login-2025-08-24-94ca60",
+            "scenario-login-2025-08-24-504545",
+            "scenario-login-2025-08-25-c58672",
+            "scenario-login-2025-08-26-1cac13",
+            "scenario-login-2025-08-27-102e81",
+            "scenario-login-2025-08-28-77d2d8",
+            "scenario-login-2025-08-29-8f27b4",
+            "scenario-login-2025-08-30-4190cb",
+            "scenario-login-2025-08-31-46dd4b",
+            "scenario-login-2025-09-01-7c8fb5",
+            "scenario-login-2025-09-02-b3b7d7",
+            "scenario-login-2025-08-24-8f0ba9",
+            "misc-2025-08-24-759196"
+          ]
+        }
+      ]
+    }
+  ]
+}

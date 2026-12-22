@@ -2,10 +2,11 @@
  * 육성 도우미 저장(TRN-06). 프레임·화면은 저장하지 않는다. 세션마다 기록(이벤트 소싱 log)과 목록 표시용 요약만 둔다.
  * - training.sessions(keyed): { id, createdAt, updatedAt, log, summary }
  * - training.settings(single): 지금 보는 세션, 오버레이 클릭 통과
+ * - training.myEvents(keyed): 내 이벤트 기록(TRN-10)
  */
 import { z } from 'zod';
 import { defineStore } from '@uma/storage';
-import type { TrainingEntry } from '@uma/domain/training';
+import { MY_EVENT_LIMITS, type MyEvent, type TrainingEntry } from '@uma/domain/training';
 
 /** 기록 하나(형식 검사는 느슨하게: 순번·key·시각·종류만 확인하고 나머지는 상태 계산이 다룬다) */
 const entrySchema = z
@@ -47,7 +48,7 @@ export const sessionsStore = defineStore<TrainingSessionRecord>({
   schema: sessionSchema as unknown as z.ZodType<TrainingSessionRecord>,
 });
 
-export const settingsSchema = z.object({
+const settingsSchema = z.object({
   activeId: z.string().nullable(),
   clickThrough: z.boolean(),
 });
@@ -58,4 +59,42 @@ export const settingsStore = defineStore<TrainingSettings>({
   version: 1,
   schema: settingsSchema,
   defaults: () => ({ activeId: null, clickThrough: false }),
+});
+
+const myEventChoiceSchema = z
+  .object({
+    label: z.string().max(MY_EVENT_LIMITS.label),
+    result: z.string().max(MY_EVENT_LIMITS.result).nullable(),
+  })
+  .strict();
+
+/**
+ * 내 이벤트 기록(TRN-10): 공개 데이터에 없는 이벤트를 사용자가 본 대로(글자만, 화면 원본 없음).
+ * training.myEvents(keyed, v1): id → MyEvent. 기기에 두고 백업에 넣는다. 서버로 보내지 않는다
+ */
+export const myEventSchema = z
+  .object({
+    id: z.string().min(1).max(60),
+    title: z.string().min(1).max(MY_EVENT_LIMITS.title),
+    choices: z.array(myEventChoiceSchema).max(MY_EVENT_LIMITS.choices),
+    scenarioId: z.string().max(40).nullable(),
+    owner: z
+      .object({
+        kind: z.enum(['support', 'chara', 'scenario', 'unknown']),
+        id: z.string().max(40).nullable(),
+      })
+      .strict(),
+    trainee: z.string().max(40).nullable(),
+    picked: z.number().int().min(0).max(7).nullable(),
+    memo: z.string().max(MY_EVENT_LIMITS.memo),
+    savedAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .strict() satisfies z.ZodType<MyEvent>;
+
+export const myEventsStore = defineStore<MyEvent>({
+  name: 'training.myEvents',
+  kind: 'keyed',
+  version: 1,
+  schema: myEventSchema,
 });

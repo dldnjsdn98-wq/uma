@@ -1,12 +1,14 @@
 import { resolve } from 'node:path';
 import { defineConfig } from 'electron-vite';
 import preact from '@preact/preset-vite';
-import { umaStatic } from '@uma/tool-vite-static';
+import { resolveAppVersion, umaStatic } from '@uma/tool-vite-static';
 
-const appVersion = JSON.stringify(process.env.npm_package_version ?? '0.0.0');
+// 설정 > 정보에 보이는 버전(tools/vite-static/app-version.ts). main은 preload로 넘기고, 렌더러는 다리가 없을 때 쓴다.
+const appVersion = JSON.stringify(resolveAppVersion());
 
 export default defineConfig({
   main: {
+    define: { __APP_VERSION__: appVersion },
     build: { outDir: 'out/main' },
   },
   preload: {

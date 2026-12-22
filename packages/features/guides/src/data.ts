@@ -2,7 +2,7 @@
 import { signal } from '@preact/signals';
 import { createDataClient, fetchFromBaseUrl, type CatalogView, type DataClient } from '@uma/data';
 import { DATA_BASE } from '@uma/runtime';
-import type { Competition, GuideFile } from '@uma/schema/data';
+import type { Competition, GuideFile, ScenarioGimmick, TrainingScenario } from '@uma/schema/data';
 
 let client: DataClient | null = null;
 function data(): DataClient {
@@ -16,28 +16,82 @@ export interface GuidesData {
   catalog: CatalogView;
 }
 
-let loaded: Promise<GuidesData> | null = null;
-/** 모든 공략 본문(매니페스트 순서)·대회·카탈로그 */
-export function loadGuidesData(): Promise<GuidesData> {
-  loaded ??= Promise.all([data().guides(), data().load('competitions'), data().catalog()])
-    .then(([guides, comps, catalog]) => ({ guides, competitions: comps.items, catalog }))
-    .catch((e: unknown) => {
+/** 한 번 읽은 결과를 화면끼리 같이 쓴다. 실패하면 비워서 다음에 부를 때 다시 읽는다 */
+function cached<T>(load: () => Promise<T>): () => Promise<T> {
+  let loaded: Promise<T> | null = null;
+  return () =>
+    (loaded ??= load().catch((e: unknown) => {
       loaded = null;
       throw e;
-    });
-  return loaded;
+    }));
+}
+
+/** 모든 공략 본문(매니페스트 순서)·대회·카탈로그 */
+export const loadGuidesData = cached(async (): Promise<GuidesData> => {
+  const [guides, comps, catalog] = await Promise.all([
+    data().guides(),
+    data().load('competitions'),
+    data().catalog(),
+  ]);
+  return { guides, competitions: comps.items, catalog };
+});
+
+/** 실패 뒤 다시 읽기까지 기다리는 시간(ms): 2초부터 두 배씩, 최대 1분 */
+export function retryDelay(failures: number): number {
+  return Math.min(60_000, 2_000 * 2 ** Math.max(0, failures - 1));
+}
+
+/**
+ * selector가 처음 읽을 때 불러오는 값. 실패하면 잠시 뒤 다시 읽는다:
+ * `request()`가 재시도 신호를 읽으므로, 그 신호가 바뀌면 부른 computed가 다시 계산되어 다시 요청한다.
+ */
+function lazyLoad<T>(load: () => Promise<T>) {
+  const value = signal<T | null>(null);
+  const retry = signal(0);
+  let requested = false;
+  let failures = 0;
+  function request(): void {
+    void retry.value; // 구독: 재시도 때 다시 계산
+    if (requested) return;
+    requested = true;
+    load().then(
+      (v) => {
+        failures = 0;
+        value.value = v;
+      },
+      () => {
+        failures++;
+        setTimeout(() => {
+          requested = false;
+          retry.value++;
+        }, retryDelay(failures));
+      },
+    );
+  }
+  return { value, request };
 }
 
 /** 공략 본문만(selector용, 카탈로그 없이). 읽은 뒤 guidesLoaded에 넣는다 */
-export const guidesLoaded = signal<readonly GuideFile[] | null>(null);
-let guidesRequested = false;
-export function requestGuides(): void {
-  if (guidesRequested) return;
-  guidesRequested = true;
+const guidesLazy = lazyLoad(() => data().guides());
+export const guidesLoaded = guidesLazy.value;
+export const requestGuides = guidesLazy.request;
+
+/** 시나리오 기믹 공략(GDE-04, selector용). 읽은 뒤 gimmicksLoaded에 넣는다 */
+const gimmicksLazy = lazyLoad(() =>
   data()
-    .guides()
-    .then(
-      (g) => (guidesLoaded.value = g),
-      () => (guidesRequested = false), // 실패하면 다음에 다시 읽는다
-    );
+    .load('scenarioGimmicks')
+    .then((f) => f.items),
+);
+export const gimmicksLoaded = gimmicksLazy.value;
+export const requestGimmicks = gimmicksLazy.request;
+
+export interface ScenarioData {
+  scenarios: readonly TrainingScenario[];
+  gimmicks: readonly ScenarioGimmick[];
 }
+
+/** "시나리오" 탭: 시나리오 목록(TRN-01, T15)과 기믹 공략 */
+export const loadScenarioData = cached(async (): Promise<ScenarioData> => {
+  const [s, g] = await Promise.all([data().load('scenarios'), data().load('scenarioGimmicks')]);
+  return { scenarios: s.items, gimmicks: g.items };
+});

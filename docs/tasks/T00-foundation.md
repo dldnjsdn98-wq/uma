@@ -2,7 +2,7 @@
 
 | 상태 | 선행 작업 | 명세 | 작업 브랜치 |
 |---|---|---|---|
-| 🟨 리뷰 | 없음 | APP-01~08, 02 문서 2·3장 | `feat/t00-foundation` |
+| ✅ 완료(후속 APP-05·토스트 자리 병합) | 없음 | APP-01~08, 02 문서 2·3장 | `feat/t00-foundation` |
 
 **시작 문구** (새 채팅에 붙여 넣기)
 
@@ -78,13 +78,30 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 1. ~~다른 기능 상태 읽기 경로~~ → 해결(총괄 결정, 아래 결정 기록).
 2. ~~intent payload 초안~~ → 해결: `intents.ts`를 `docs/06-모듈-API.md` 4장 형식으로 맞췄다(`MediaId` = string 자리 표시, T10이 확정). 형식을 아직 정할 수 없는 부분(`race`, `factors`)만 `unknown`으로 남겼다.
-3. **T01과 이름 맞추기**: 루트 `pnpm build:data`는 `@uma/tool-build-data` 패키지의 `build` 스크립트를 부른다. `tools/build-data/package.json`, `packages/data/package.json`은 이름만 있는 빈 파일이고, `packages/schema/package.json`은 `./data`, `./data/*` exports와 zod 의존성을 미리 열어 뒀다. T01이 이 이름을 그대로 쓰면 충돌이 없다.
+3. ~~T01과 이름 맞추기~~ → 해결(T01 통합): 루트 `pnpm build:data`는 `tools/build-data`(`@uma/build-data`)의 `build` 스크립트를 부르고, 데이터는 `packages/data`(`@uma/data`)와 `@uma/schema/data`에 있다.
 
 4. ~~UI 스타일 확정~~ → 해결: 사용자가 확정했다(2026-12-10). 바꾸기 쉬운 구조는 아래 결정 기록에 있다.
 5. ~~글꼴 번들~~ → 해결: SUIT 원본 woff2 + LICENSE를 넣었다(T01 통합).
-6. **Table 가상 스크롤**: 05 문서 4·7장이 요구하지만, 행이 많은 실제 데이터가 아직 없어서 이번에는 넣지 않았다. 처음 필요한 작업(T02 보유·T05 스킬)에서 `Table`에 추가할지 정해 주세요.
+6. ~~Table 가상 스크롤~~ → 해결(T05): `@uma/ui` `Table`에 `virtual`(+ 순수 함수 `virtualWindow`)이 들어갔다. 스킬·덱·목표 등 긴 표가 쓴다.
 
 ## 결정 기록
+
+### 후속: APP-05 첫 실행 둘러보기(2026-12-12, T18 점검 후속)
+
+- **형태**: 단계형 대화상자 4단계(보유, 목표, 덱과 가계도, 육성). 05 문서 2장은 "3장짜리"라 했지만, 총괄 지시(보유, 목표, 덱/가계도, 육성 흐름 3~5단계)에 맞춰 4단계로 했다.
+  - 단계마다 아이콘, 한 줄 제목, 한두 줄 본문(60자 이하, 테스트로 확인)을 둔다.
+  - 마지막 단계는 기기에 따라 다르다. 실시간 화면 인식(`screenCapture`)이 되면 "육성을 도와요", 아니면 "결과를 정리해요".
+- **새 ui 컴포넌트 `StepDialog`**(공개 API 추가)
+  - `Dialog` 위에 단계 점, 건너뛰기·이전·다음(마지막은 시작하기)을 둔다.
+  - Esc와 닫기는 건너뛰기로 친다. ←·→로 단계를 옮긴다.
+  - 단계가 바뀌면 포커스를 "다음" 버튼에 두고, 단계 안내를 `aria-live`로 알린다.
+  - 배경을 눌러도 닫히지 않는다(실수로 닫히는 것 방지). 폰에서는 아래 시트로 뜬다.
+- **저장**: store `shell.onboarding` v1 `{ tourVersion, closedAt, skipped }`. 설정 store에 넣지 않고 따로 뒀다. 둘러보기를 크게 바꾸면 `TOUR_VERSION`을 올려 한 번 더 보여 줄 수 있다.
+- **백업 제외**: `shell.backup`과 같은 이유다. 기기마다 화면 구성(데스크톱 사이드바, 폰 하단 탭)이 달라서 기기마다 한 번 보여 준다. 백업을 다른 기기에 복원해도 그 기기에서는 처음 한 번 뜬다.
+- **다시 보기**: 설정 > 정보 > 둘러보기 [다시 보기], 그리고 명령 팔레트 "둘러보기 다시 보기"(도움말 묶음).
+- **자동화 브라우저**: `navigator.webdriver`가 참이면(e2e, 캡처 도구) 저절로 띄우지 않는다. 다른 화면 e2e를 가리지 않게 하려는 것이다. 둘러보기 e2e(`e2e/web/tour.spec.ts`)는 이 값을 끄고 실제 사용자처럼 확인한다.
+- **문구**: `packages/features/shell/src/tour-messages.ts`(messages.ts 관례).
+- **캡처**: `packages/features/shell/docs/tour-{desktop,phone}-{light,dark}.png`.
 
 ### T01 통합(main ed2d347, 2026-12-10)
 
@@ -159,7 +176,7 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - **갤러리**: 별도 `gallery.html` 대신 앱 안 화면 `features/ui-gallery`(`#/ui-gallery`, 메뉴 없음)로 옮겼다. `?theme=`로 저장하지 않고 미리 볼 수 있다. 출시 전(T18)에 등록표에서 뺀다.
 - **작업 중 고친 버그**: 그래프·코스 레일이 좁은 드로어에서 글자까지 같이 줄어드는 문제는 실제 너비를 재서 그리게 고쳤다. 선택기가 처음 그려질 때 페이지 전체를 스크롤하던 문제(`scrollIntoView`)는 목록 안에서만 스크롤하게 고쳤다. 드로어가 열릴 때 포커스가 첫 요소가 아닌 패널로 가던 문제도 고쳤다.
 - **API 대장**: `docs/06-모듈-API.md`의 core·schema·platform·storage·ui 줄을 실제 이름으로 고치고 상태를 "구현"으로 바꿨다. 대장에 없던 `@uma/runtime` 절을 추가했다. 대장에서 계획했던 이름(`registerStores`·`repo`·`logger`·`kstNow`)은 실제 API(`startFeatures`가 store 등록, `persisted`·`keyedStore`, `createLogger`, `kstDate`)로 바꿔 적었다.
-- 05 문서 7장 중 `Table` 가상 스크롤은 미룬다(열린 질문 6).
+- 05 문서 7장 중 `Table` 가상 스크롤은 미뤘다(열린 질문 6, 이후 T05가 `virtual`로 추가).
 - **/code-review 반영**: (1) 백업 복원을 검증 먼저, 교체 나중 순서로 바꿨다. `Storage.prepareRestore`·`commitRestore`를 추가했고, `BackupSlice`에 선택 `validate`를 추가했다(계약 추가). 그래서 store나 slice 하나가 틀리면 아무것도 바뀌지 않는다. (2) `startFeatures`에서 intent 등록이 실패하면 시작을 멈추지 않고 `failed`로 알린다. (3) `persisted.set`이 실패해도 그사이 다른 저장으로 바뀐 값은 되돌리지 않는다.
 
 ### 첫 판(T00 기본)
@@ -175,5 +192,65 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - **domain DOM 금지 검사**: dependency-cruiser는 import만 보므로, `document`·`window`·`localStorage`·`fetch` 같은 전역은 ESLint `no-restricted-globals`로 잡고 `packages/domain/tsconfig.json`의 `lib`에서 DOM을 뺐다.
 - **schema 파일 배치**: 문서의 `packages/schema/intents.ts` 경로에 맞춰 schema는 `src/` 없이 패키지 루트에 둔다.
 - **샘플 기능**은 메뉴에 보이게 두고(완료 기준 1) 출시 전(T18)에 등록표에서 뺀다.
+- **토스트 자리(T18 재점검)**: 토스트(z-toast)가 열린 드로어·대화상자 하단 버튼 줄을 가리던 문제. `Drawer`·`Dialog`가 층을 올릴 때 `avoid`로 표시하고, `Toaster`가 층이 바뀌거나 토스트·창 크기가 바뀔 때 기본 자리(오른쪽 아래)에서 재 본 뒤 겹치면 패널 왼쪽 → 패널 위 → 화면 위쪽 순으로 처음 비는 자리로 옮긴다(순수 함수 `placeToaster`, 패널 크기는 열림 애니메이션 변환을 뺀 값). 팝오버·명령 팔레트는 잠깐 뜨므로 피하지 않는다. 공개 API는 바뀌지 않았다.
+- **전체 코드 리뷰 반영(2026-12-15)**
+  - 마이그레이션(리뷰 3): `StorageBackend.migrate`에 `expected`(읽은 버전)를 받아 같은 트랜잭션에서 저장된 버전을 다시 읽는다. 이미 목표 버전이면 `current`, 읽은 뒤 바뀌었으면 `changed`를 돌려주고 아무것도 쓰지 않는다. `storage.upgrade`는 다시 읽고 판단하며, 더 새 버전이면 `StoreVersionError`로 거부한다. 탭 두 개가 동시에 떠도 한 번만 돈다(IndexedDB 두 연결 테스트). 변환 도중 실패하면 되돌리는 처리(`abort`)는 T02 #158의 것을 그대로 쓰고, 그 위에 버전 재확인을 얹었다. 빈 store의 첫 버전 기록도 같은 경로로 한다.
+  - `todayKst`(리뷰 4): `visibilitychange`(보일 때)·`focus`·`pageshow`에서 날짜를 다시 읽고 자정 타이머를 새로 건다. 안드로이드 WebView 복귀도 `visibilitychange`로 온다.
+  - ESC(리뷰 24): 층 스택의 ESC 처리를 캡처에서 버블 단계로 옮기고 `defaultPrevented`면 넘긴다. 층 안 컴포넌트(Picker·SearchInput·Tooltip)가 ESC를 먼저 처리하고 `preventDefault`로 알린다. 대화상자 안 선택기에서 ESC는 검색어만 지운다. Tab 가두기는 캡처 단계에 남겨, 안쪽에서 전파를 막아도 포커스가 새지 않게 했다. 스킬 표의 체크박스 칸(`Mark`, T05)이 모든 키의 전파를 막고 있어서 Enter·Space만 막게 고쳤다(ESC로 상세 패널이 닫히게).
+  - 웹 시작 실패(리뷰 26): `@uma/app`의 `showStartupError(root, error)`(공개 API 추가)가 흰 화면 대신 안내·[다시 시도]·[자세히]를 보여 준다. bootstrap이 IndexedDB를 여는 단계의 오류를 `StorageOpenError`로 감싸서, 그 경우만 "브라우저 저장소를 열 수 없어요"(공간 부족은 "저장 공간이 부족해요")로 알린다. 사생활 보호 모드 안내는 [자세히] 안에 둔다. 웹 진입점이 쓰고, 데스크톱 진입점은 총괄 분담대로 T17이 같은 함수를 붙인다.
+  - 첫 화면 깜빡임: `@uma/feature-shell`의 `whenSettingsLoaded()`(공개 API 추가)를 bootstrap이 기다린 뒤 그린다(최대 1.5초, 셸 store가 등록되지 않았으면 바로 넘어감).
+  - Segmented: 방향키가 비활성 항목을 건너뛴다.
+  - CI: 확장 빌드는 T16 #148 방식(`pnpm build:extension` = 패키지 zip) 하나만 남겼다. 루트 `tsconfig.json`으로 e2e·Playwright·Vitest 설정을 타입체크한다(`pnpm typecheck`에 포함).
+  - domain 순수성 lint: 금지 목록에 더해 허용 목록 방식으로 바꿨다. domain 코드(테스트 제외)는 ES 내장 전역만 정의되어 `self.fetch`·`process`·`setTimeout` 등이 `no-undef`로 잡힌다. `globalThis.*`, `Date.now()`, 인자 없는 `new Date()`, `Math.random()`도 막는다. 실패 예시 테스트를 전역마다, 그리고 selectors 쓰기 메서드마다 늘렸다.
+  - 기능별 데이터 클라이언트 중복(리뷰 사소): 공유 캐시는 `@uma/runtime`에 공개 API(`dataClient()`)를 추가하고 11개 기능을 바꿔야 해서, 구현 전에 총괄에 제안했다(규칙: 공개 API 변경은 먼저 묻기).
+- **UI/UX 점검(2026-12-16) #05 공용 부분**
+  - `Table` 열에 `phone`(`'hide'` 또는 `{ under, label? }`로 둘째 줄 접기)·`narrow: 'hide'`를 추가했다(공개 API 추가). 열 우선순위 숫자 대신 열마다 "어떻게 줄일지"를 적게 했다. 기능마다 핵심 열이 달라 숫자 순위보다 뜻이 분명하다. 그래도 넘치면 가로 스크롤이고, 가장자리 그림자(토큰 `scroll-shadow`)로 넘침을 알린다.
+  - 641~1023px(세로 태블릿·좁은 창)에서는 사이드바를 기본으로 접는다. 여기서 편 것은 저장하지 않아 넓은 창에서 고른 값(`sidebarCollapsed`)을 덮지 않는다. 명령 팔레트의 사이드바 접기도 같은 규칙을 따른다.
+- **UI/UX 점검 #04 폰 상단 목표**: 폰에서도 목표 칩 글자를 보인다. 이름만 말줄임되고 각질은 따로 두어 잘리지 않는다(목표 칩 `GoalChip`(T06)의 글자를 이름·각질 두 span으로 나눔). 미설정이면 `목표 정하기`가 보인다. 검색 글자만 숨긴다.
+- **UI/UX 점검 #03 홈**: 새 기능 패키지 `@uma/feature-home`(`/home`, 메뉴 맨 위, order 0)을 만들었다.
+  - 처음 켜면 메뉴 첫 기능인 홈으로 온다. `/`는 그대로 마지막 화면을 이어 연다(APP-02). 로고는 홈으로 간다.
+  - 구성(05 3장·8장): 현재 목표 한 줄(이름·대회·각질, 없으면 [목표 정하기]), 다음 할 일 최대 3개, 다가오는 일정 5개(미래시, 예상 배지), 최근 개체 3개(인자 평가에 있을 때만).
+  - 다음 할 일은 순수 함수 `nextTodos`: 보유 → 본육성 덱 → "인자작 N명 남음"(가계도에서 인자 평가 개체를 잇지 않은 부모 칸 수) → 인자 평가. 가계도 selector는 불러오는 중과 비어 있음을 가를 수 없어 "가계도 짜기"는 넣지 않았다(깜빡임 방지). 목표가 없을 때는 바로 위 현재 목표 줄과 상단 바에 이미 [목표 정하기]가 있어 할 일에 겹쳐 넣지 않는다. 불러오는 중인 값은 할 일로 세지 않는다.
+  - 다른 기능은 selector로만 읽는다(collection·deck·factors·future·goal·planner).
+  - 목록 행은 새 ui 컴포넌트 `LinkList`·`LinkRow`(공개 API 추가)다. 기능 CSS는 배치만 둘 수 있어서 레일선 행을 ui에 넣었다.
+- **UI/UX 점검 공용 다듬기(2026-12-16)**
+  - #13: `body`의 `font-feature-settings: 'tnum' 0`을 지웠다(하위 `tabular-nums`를 덮어 숫자 정렬이 깨졌다).
+  - #12 대비
+    - `line-strong`(입력·체크박스·스위치 경계)을 바탕·면 모두 3:1 이상으로 진하게 했다(라이트 `#858f89`, 다크 `#63726b`).
+    - 도움말 아이콘은 `text-subtle` 대신 `text-muted`를 쓴다.
+    - 작은 강조 글자(상단 바 현재 화면)는 `accent-strong`을 쓴다.
+    - 처리 중 버튼은 투명도 0.8, 코스 레일 코너 띠에는 `line-strong` 테두리를 둔다.
+  - #11 터치(`pointer: coarse`)
+    - 칩·세그먼트·체크박스·스위치 줄은 44px로 키웠다.
+    - 도움말·스위치 손잡이·목표 칩·체크박스 상자는 모양은 그대로 두고, 보이지 않는 눌림 영역만 44×44로 넓혔다.
+  - #20: 도움말 아이콘을 `info`(ⓘ)로 바꿨다. 제목 안에서도 16px로 고정하고 글자와 띄운다.
+  - #18: `.uma-page-header__actions`가 줄바꿈된다. 문장형 경고용 `Notice`(공개 API 추가)를 만들었고, 배지에서 옮기는 일은 T13 몫이다.
+  - #02: `ImageCard`는 이미지를 못 불러오면 이름 첫 글자를 보인다.
+  - #06·#16 `CourseRail`
+    - 깃발 글자가 겹치면 강조 표지 글자를 먼저 두고 나머지는 깃발만 남긴다(가리키면 이름).
+    - 좁은 칸은 짧은 글자(숫자)로 보인다.
+    - 오르막·내리막은 `slopes`로 띠 위에 얇게 겹쳐 그린다. 코너와 같은 거리에 있어도 된다.
+  - #23: 제목(`h1`~`h4`)에 `word-break: keep-all`을 적용했다. 탭 줄이 넘치면 표와 같은 가장자리 그림자로 알린다.
+  - #24: 육성 도우미(T15)에 `requires: ['overlayWindow']`를 넣어 웹판 메뉴에서 숨겼다. 웹판도 `screenCapture`가 있어서 오버레이로 가른다.
+  - #29: 설정 행의 선택 상자를 내용 폭으로 했고, 라벨을 `미출시 항목 포함`으로 바꿨다. 버전 주입은 T17 몫이다.
+  - #30
+    - 명령 팔레트는 폰에서 위에서 연다. 터치에서는 단축키 안내를 숨긴다.
+    - 셸 동작 그룹 이름을 `설정` → `화면`으로 바꿔 `이동 › 설정`과 겹치지 않게 했다.
+    - 이미지 격자용 `uma-image-grid`를 추가했다(기능 격자 교체는 T02·T08 몫).
+  - #19: 설정 백업 [가져오기] 아이콘을 `import`로 했다. 중복 아이콘을 나누려면 schema `IconName` 추가(계약)가 필요해 총괄에 확인을 요청했다.
+  - 재현 안 됨: #09(링크는 이미 토큰 색), #25(#123에서 고침).
+- **UI/UX 점검 후속(2026-12-16)**
+  - #19: `IconName`에 `compare`(Columns2)·`factor`(Dna)·`screen`(MonitorSmartphone)·`gauge`(Gauge)·`wallet`(Wallet)을 추가했다(총괄 승인, 계약 추가). `pointer`는 T15 #178을 본 뒤로 미뤘다. 기능별 교체는 각 세션 몫이다.
+  - T03 요청(#17): 표가 아닌 목록용 레일선 행 클래스 `uma-rows`·`uma-row`·`uma-row--action`·`uma-row__main`·`__desc`·`__meta`·`__go`를 만들고, `LinkRow`도 이 클래스로 바꿨다.
+  - #02(T01 확인): 빈 네모는 lazy 로딩 전 모습이었다. `ImageCard`는 불러오는 동안에도 첫 글자를 밑에 깔고, 불러오면 지운다.
+  - T08 전달: 이미지 위 중립 배지는 바탕을 채운다(`.uma-image-card__frame .uma-badge`, 색 배지는 그대로).
+  - #11(T11 전달): 작은 아이콘 버튼(`IconButton size="sm"`)도 터치에서 눌림 영역을 44×44로 넓혔다. 그 기준으로 `.uma-btn`에 `position: relative`를 줬다.
+  - #23(T14 전달): `Tabs`가 넘치면 고른 탭이 보이게 탭 줄 안에서만 가로 스크롤한다(`scrollIntoRow`, 페이지는 움직이지 않음). 가장자리 그림자는 #181에 들어갔다.
+  - `tour.spec` "Esc로 건너뛰고, 명령 팔레트로 다시 연다": 팔레트가 뜨고 입력칸에 포커스가 간 것, 항목이 선택된 것을 기다린 뒤 Enter를 누르게 고쳤다(부하 때 다른 입력칸을 잡던 문제).
+- **리팩토링(2026-12-22, `docs/refactor/2026-12-22-리팩토링.md`)**: 동작과 화면은 그대로다.
+  - 공용 훅 `useLoad`(`@uma/runtime`)를 만들었다(계약 추가, 별도 PR).
+  - `components.css`를 `styles/components/*.css`로 나눴다. `@import` 순서가 우선순위라 원래 순서를 지켰고, 빌드된 CSS가 전과 같다. 떠 있는 층(`overlay.css`)과 터치 영역(`touch.css`)은 여러 컴포넌트가 규칙을 함께 써서 묶어 뒀다.
+  - Shell은 사이드바 상태·메뉴·상단 바·화면 고르기로, 설정 화면은 '화면'·'정보' 구역으로 나누고 네 곳에 있던 설정 줄(`Row`)을 하나로 합쳤다. Table·CourseRail·CommandPalette는 계산과 부분 화면을 떼고, UI 갤러리는 구역별 파일로 나눴다.
+  - `Picker`는 그대로 뒀다: 목록 하나와 키보드 조작이 전부라 나누면 상태만 넘겨 다니게 된다.
 - **버전**: TypeScript 6.0(typescript-eslint가 <6.1 지원), Preact 10.29(11은 테스트 도구 호환을 확인하지 않음), Vite 8, Vitest 5, Electron 45, electron-vite 6, Playwright 1.63, zod 4, Node 22.
-- **폰트**: (개편 후) SUIT → Pretendard → 시스템 순서이고 번들하지 않는다. T01 라이선스 확인 뒤 결정.
+- **폰트**: (개편 직후) SUIT → Pretendard → 시스템 순서였고, T01 통합 때 SUIT를 번들하기로 바꿨다(위 "글꼴").

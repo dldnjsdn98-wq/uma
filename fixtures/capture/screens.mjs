@@ -97,6 +97,8 @@ const MARKER_COLOR = { 'factor-detail': BLUE };
  */
 export const BASE_ASPECT = 0.5625;
 export function anchorY(y, h, anchor, W, H) {
+  // 넓은 화면: 높이 기준(세로는 높이 비례). scale도 같다
+  if (W / H > BASE_ASPECT) return [y * H, h * H];
   const H0 = W / BASE_ASPECT;
   switch (anchor) {
     case 'top':
@@ -114,20 +116,55 @@ export function anchorY(y, h, anchor, W, H) {
   }
 }
 
-/** 기준 좌표로 채우기 */
-export function fillA(img, x, y, w, h, anchor, rgb) {
-  const [py, ph] = anchorY(y, h, anchor, img.width, img.height);
-  fill(img, x * img.width, py, w * img.width, ph, rgb);
+/**
+ * 가로 기준점 배치: 기준 9:16 정규화 (x, w)를 폭 W 픽셀로. 기준보다 넓은 화면에서만 높이 기준
+ * (폭 = 높이 × 0.5625 단위, 기준점에서 높이 단위 거리 유지). 그 밖은 폭 비례. anchorX: left·center·right
+ */
+export function anchorX(x, w, ax, W, H) {
+  if (W / H <= BASE_ASPECT) return [x * W, w * W];
+  const W0 = H * BASE_ASPECT;
+  switch (ax) {
+    case 'left':
+      return [x * W0, w * W0];
+    case 'right':
+      return [W - (1 - x) * W0, w * W0];
+    default:
+      return [W / 2 + (x - 0.5) * W0, w * W0];
+  }
 }
 
-/** 화면 틀(헤더·탭·하단 메뉴). 정답 판별용 화면 종류 표시(탭 마커)를 그린다. 화면비가 달라도 기준점대로 */
+/** 기준 좌표로 채우기(가로 기준점 기본 center) */
+export function fillA(img, x, y, w, h, anchor, rgb, ax = 'center') {
+  const [py, ph] = anchorY(y, h, anchor, img.width, img.height);
+  const [px, pw] = anchor === 'scale' ? [x * img.width, w * img.width] : anchorX(x, w, ax, img.width, img.height);
+  fill(img, px, py, pw, ph, rgb);
+}
+
+/** 넓은 화면의 좌우 빈 곳: 무늬 있는 배경 아트(검은 띠가 아님, 자동 자르기가 걷지 못한다) */
+function backdrop(img) {
+  for (let y = 0; y < img.height; y++)
+    for (let x = 0; x < img.width; x++) {
+      const v = ((x >> 3) + (y >> 3)) % 2 ? 150 : 90;
+      img.data.set([v, (v + x) % 255, 200 - (y % 60), 255], (y * img.width + x) * 4);
+    }
+}
+
+/**
+ * 화면 틀(헤더·탭·하단 메뉴). 정답 판별용 화면 종류 표시(탭 마커)를 그린다. 화면비가 달라도 기준점대로.
+ * 넓은 화면(폴더블 펼침 실측 배치): 제목 띠는 왼쪽 끝, 패널·탭·하단 메뉴는 가운데(폭은 높이 비례),
+ * 좌우 빈 곳은 배경 아트.
+ */
 export function chrome(kind, W, H, seed) {
   const r = rng(seed);
   const img = image(W, H, PAPER);
-  fillA(img, 0, 0, 1, 0.06, 'top', GREEN);
-  fillA(img, 0.03, 0.015, 0.35, 0.03, 'top', [255, 255, 255]);
+  if (W / H > BASE_ASPECT) {
+    backdrop(img);
+    fillA(img, 0, 0, 1, 1, 'top', PAPER);
+  }
+  fillA(img, 0, 0, 1, 0.06, 'top', GREEN, 'left');
+  fillA(img, 0.03, 0.015, 0.35, 0.03, 'top', [255, 255, 255], 'left');
   // 시계·재화 표시(프레임마다 조금 다름)
-  fillA(img, 0.8, 0.02, 0.05 + r() * 0.08, 0.015, 'top', [255, 255, 255]);
+  fillA(img, 0.8, 0.02, 0.05 + r() * 0.08, 0.015, 'top', [255, 255, 255], 'left');
   fillA(img, 0, 0.06, 1, 0.025, 'top', [235, 240, 228]);
   for (let t = 0; t < 4; t++) fillA(img, 0.05 + t * 0.235, 0.065, 0.21, 0.015, 'top', [205, 212, 198]);
   if (MARKER_X[kind] !== undefined)
@@ -138,10 +175,11 @@ export function chrome(kind, W, H, seed) {
 }
 
 const LIST = { top: 0.1, height: 0.79 };
-/** 목록 창(픽셀): 위 여백은 위 기준, 아래 여백은 아래 기준(fill) */
+/** 목록 창(픽셀): 위 여백은 위 기준, 아래 여백은 아래 기준(fill). 넓은 화면에서는 가운데(폭 = 높이 비례) */
 export const listWindow = (W, H) => {
   const [top, h] = anchorY(LIST.top, LIST.height, 'fill', W, H);
-  return { top: Math.round(top), height: Math.round(h) };
+  const [left, w] = anchorX(0, 1, 'center', W, H);
+  return { top: Math.round(top), height: Math.round(h), left: Math.round(left), width: Math.round(w) };
 };
 
 // ── 목록 내용 ───────────────────────────────────────────────────────────────
@@ -303,6 +341,65 @@ function pick(arr, n, r) {
   return out;
 }
 
+/** SSR 서포트 한국어 이름·칭호(id → { name, title }). 칭호가 일본어뿐이면 null */
+export function supportNames() {
+  const out = new Map();
+  for (const s of readJson('supports.json').items) {
+    if (s.rarity !== 3) continue;
+    const kr = s.title && /[가-힣]/.test(s.title) ? s.title : null;
+    out.set(s.id, { name: s.name ?? s.nameJa ?? '', title: kr });
+  }
+  return out;
+}
+
+/**
+ * 서포트 상세 한 프레임. item: { id, limitBreak, name, title }.
+ * art: 'clean'(도감 그림) · 'degraded'(흐림 + 절반 가림: 그림 대조가 약해지는 경우) · 'none'(그림 없음: 템플릿에 없는 새 카드)
+ */
+export async function detailFrame(sharp, item, o) {
+  const { W, H, post = {}, seed = 50, art: artMode = 'clean' } = o;
+  const img = chrome('support-detail', W, H, seed);
+  const [, H0] = anchorY(0, 1, 'top', W, H);
+  const aw = Math.round(0.5 * W);
+  const ah = Math.round(aw * 1.3333);
+  const ax = Math.round(0.25 * W);
+  const ay = Math.round(anchorY(0.14, 0.375, 'top', W, H)[0]);
+  fill(img, ax - 6, ay - 6, aw + 12, ah + 12, [200, 160, 60]);
+  if (artMode === 'none') {
+    const r = rng(seed * 7 + 1);
+    fill(img, ax, ay, aw, ah, [90, 110, 150]);
+    for (let k = 0; k < 40; k++)
+      fill(img, ax + r() * aw * 0.9, ay + r() * ah * 0.9, 10 + r() * aw * 0.2, 10 + r() * ah * 0.2, [r() * 255, r() * 255, r() * 255].map(Math.round));
+  } else {
+    let big = await art(sharp, 'supports', item.id, aw, ah);
+    if (artMode === 'degraded') {
+      big = await raw(sharp, await sharp(Buffer.from(big.data.buffer, big.data.byteOffset, big.data.length), { raw: { width: big.width, height: big.height, channels: 4 } }).blur(5).png().toBuffer());
+      fill(big, 0, Math.round(big.height * 0.35), big.width, Math.round(big.height * 0.4), [230, 225, 215]);
+    }
+    blit(img, big, ax, ay);
+  }
+  for (let d = 0; d < 4; d++)
+    diamond(img, Math.round(ax + (0.2 + d * 0.2) * aw), Math.round(ay + 1.06 * ah), Math.round(aw * 0.065), d < item.limitBreak ? LIT : UNLIT);
+  fillA(img, 0.05, 0.6, 0.15, 0.2, 'center', [60, 60, 80]);
+  fillA(img, 0.25, 0.66, 0.65, 0.2, 'center', [235, 232, 222]);
+  // 칭호(작게)와 캐릭터 이름(크게): 프로필 regions.title·name 자리
+  const texts = [];
+  const line = (y, h, text, size, color) =>
+    texts.push(`<text x="${Math.round(W / 2)}" y="${Math.round(y * H0 + h * H0 * 0.8)}" text-anchor="middle" font-size="${Math.round(size * H0)}" font-family="WenQuanYi Zen Hei, Noto Sans CJK KR, sans-serif" font-weight="bold" fill="${color}">${esc(text)}</text>`);
+  if (item.title) line(0.086, 0.02, item.title, 0.016, 'rgb(110,90,70)');
+  if (item.name) line(0.108, 0.026, item.name, 0.021, 'rgb(60,50,45)');
+  let out = img;
+  if (texts.length) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${texts.join('')}</svg>`;
+    const b = await sharp(Buffer.from(img.data.buffer, img.data.byteOffset, img.data.length), { raw: { width: W, height: H, channels: 4 } })
+      .composite([{ input: Buffer.from(svg) }])
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    out = { width: W, height: H, data: new Uint8ClampedArray(b.data.buffer, b.data.byteOffset, b.data.length) };
+  }
+  return finish(sharp, out, post);
+}
+
 /** 시나리오별 정답 데이터(결정적) */
 export function truthData(seed = 1) {
   const r = rng(seed);
@@ -346,26 +443,12 @@ export async function captureScenarios(sharp, o = {}) {
   const supports = await supportsContent(sharp, t.supports, W, 12);
   const factors = await factorsContent(sharp, t.factors, W, 13);
 
-  // 서포트 상세: 큰 그림 + 돌파 + 어두운 정보 패널
+  // 서포트 상세: 칭호·이름 + 큰 그림 + 돌파 + 어두운 정보 패널
+  const names = supportNames();
   const detailItems = t.supports.slice(0, 6);
-  const detailFrames = [];
-  for (const [i, s] of detailItems.entries()) {
-    const aw = Math.round(0.5 * W);
-    const ah = Math.round(aw * 1.3333);
-    const big = await art(sharp, 'supports', s.id, aw, ah);
-    detailFrames.push(async () => {
-      const img = chrome('support-detail', W, H, 50 + i);
-      const ax = Math.round(0.25 * W);
-      const ay = Math.round(anchorY(0.14, 0.375, 'top', W, H)[0]);
-      fill(img, ax - 6, ay - 6, aw + 12, ah + 12, [200, 160, 60]);
-      blit(img, big, ax, ay);
-      for (let d = 0; d < 4; d++)
-        diamond(img, Math.round(ax + (0.2 + d * 0.2) * aw), Math.round(ay + 1.06 * ah), Math.round(aw * 0.065), d < s.limitBreak ? LIT : UNLIT);
-      fillA(img, 0.05, 0.6, 0.15, 0.2, 'center', [60, 60, 80]);
-      fillA(img, 0.25, 0.66, 0.65, 0.2, 'center', [235, 232, 222]);
-      return finish(sharp, img, post);
-    });
-  }
+  const detailFrames = detailItems.map((s, i) => () =>
+    detailFrame(sharp, { ...s, ...names.get(s.id) }, { W, H, post, seed: 50 + i }),
+  );
 
   const otherFrames = ['skill-purchase', 'home', 'home'].map((kind, i) => async () => {
     const img = kind === 'home' ? image(W, H, [120 + i * 30, 170, 210]) : chrome(kind, W, H, 70 + i);

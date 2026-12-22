@@ -58,17 +58,40 @@ describe('Capacitor 플러그인 메서드', () => {
   });
 });
 
-describe('캡처 서비스 상시 알림 동작', () => {
-  it('알림 단추가 보내는 동작(setAction)은 모두 onStartCommand가 처리한다', () => {
-    const src = readFileSync(
-      join(javaRoot, 'kr/gongbang/uma/capture/ScreenCaptureService.kt'),
-      'utf8',
-    );
+describe('서비스 상시 알림 동작', () => {
+  it.each([
+    ['kr/gongbang/uma/capture/ScreenCaptureService.kt', 'ACTION_SHOW_BUBBLE'],
+    ['kr/gongbang/uma/overlay/OverlayKeepAliveService.kt', 'ACTION_HIDE'],
+  ])('%s: 알림 단추가 보내는 동작(setAction)은 모두 onStartCommand가 처리한다', (file, must) => {
+    const src = readFileSync(join(javaRoot, file), 'utf8');
     const sent = new Set([...src.matchAll(/setAction\((ACTION_\w+)\)/g)].map((m) => m[1]!));
     const start = src.indexOf('override fun onStartCommand');
     const body = src.slice(start, src.indexOf('\n    }\n', start));
-    expect(sent).toContain('ACTION_SHOW_BUBBLE');
+    expect(sent).toContain(must);
     for (const a of sent)
       if (a !== 'ACTION_START') expect(body, a).toMatch(new RegExp(`action == ${a}\\b`));
+  });
+
+  it('라이브러리가 끌고 오는 네트워크 권한(INTERNET·ACCESS_NETWORK_STATE)을 병합에서 뺀다', () => {
+    const manifest = readFileSync(join(javaRoot, '../AndroidManifest.xml'), 'utf8');
+    expect(manifest).toContain('xmlns:tools="http://schemas.android.com/tools"');
+    for (const p of ['INTERNET', 'ACCESS_NETWORK_STATE'])
+      expect(manifest, p).toMatch(
+        new RegExp(`android:name="android\\.permission\\.${p}"\\s+tools:node="remove"`),
+      );
+    // 네트워크 권한을 직접 선언하지 않는다
+    expect(manifest).not.toMatch(/android\.permission\.INTERNET"\s*\/>/);
+  });
+
+  it('Service 클래스는 모두 매니페스트에 exported=false로 선언돼 있다', () => {
+    const manifest = readFileSync(join(javaRoot, '../AndroidManifest.xml'), 'utf8');
+    const services = ['capture.ScreenCaptureService', 'overlay.OverlayKeepAliveService'];
+    for (const s of services) {
+      const at = manifest.indexOf(`android:name=".${s}"`);
+      expect(at, s).toBeGreaterThan(0);
+      expect(manifest.slice(at, manifest.indexOf('>', at)), s).toContain(
+        'android:exported="false"',
+      );
+    }
   });
 });

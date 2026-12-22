@@ -46,3 +46,72 @@ test.describe('목표', () => {
     await expect(row).not.toContainText('불일치');
   });
 });
+
+test('목표 편집에서 육성할 우마무스메를 고른다', async ({ page }) => {
+  await page.goto('./#/goal');
+  await page.getByRole('button', { name: '새 목표' }).first().click();
+  const dialog = page.getByRole('dialog', { name: '새 목표' });
+  await dialog.getByLabel('대회').selectOption('cm39');
+  const picker = dialog.getByTestId('runner-picker');
+  await expect(picker).toContainText('미정');
+  await picker.getByRole('combobox').fill('스페셜');
+  await page.getByRole('listbox').getByRole('option').first().click();
+  await expect(picker).not.toContainText('미정');
+  const chosen = (await picker.locator('.uma-strong').textContent())!;
+  await dialog.getByRole('button', { name: '저장' }).click();
+  await expect(page.getByTestId('goal-chip')).toBeVisible();
+  // 다시 열면 고른 값이 남아 있다
+  await page.getByRole('button', { name: '수정' }).click();
+  await expect(
+    page.getByRole('dialog', { name: '목표 수정' }).getByTestId('runner-picker'),
+  ).toContainText(chosen);
+});
+
+test('온존 극한 모드를 켜면 필요 회복이 줄어든다', async ({ page }) => {
+  await page.goto('./#/goal');
+  await page.getByRole('button', { name: '새 목표' }).first().click();
+  const dialog = page.getByRole('dialog', { name: '새 목표' });
+  await dialog.getByLabel('대회').selectOption('cm42');
+  await dialog.getByRole('button', { name: '저장' }).click();
+  const stat = page.locator('.uma-stat', { hasText: '필요 회복' }).locator('.uma-stat__value');
+  await expect(stat).toContainText('5.8');
+  await page.getByRole('button', { name: '균형 규칙' }).click();
+  await page.getByRole('switch', { name: '온존 극한 모드' }).click();
+  await expect(stat).toContainText('2.3');
+});
+
+test('보유 카드 중 목표에 맞는 육성 우마무스메를 추천한다', async ({ page }) => {
+  // 보유 등록(스페셜 위크 의상 하나)
+  await page.goto('./#/collection/cards');
+  await page.getByRole('searchbox', { name: '이름, 의상, ID 검색' }).fill('스페셜위크');
+  const first = page.getByTestId('card-grid').getByRole('button').first();
+  await first.click();
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+
+  await page.goto('./#/goal');
+  await page.getByRole('button', { name: '새 목표' }).first().click();
+  const dialog = page.getByRole('dialog', { name: '새 목표' });
+  await dialog.getByLabel('대회').selectOption('cm39');
+  const chips = dialog.getByTestId('runner-suggestion');
+  await expect(chips.first()).toBeVisible();
+  await chips.first().getByRole('button').click();
+  await expect(dialog.getByTestId('runner-picker').locator('.uma-strong')).toContainText(
+    '스페셜 위크',
+  );
+});
+
+test('레이스 이름으로 목표를 고르면 이름과 코스가 채워진다', async ({ page }) => {
+  await page.goto('./#/goal');
+  await page.getByRole('button', { name: '새 목표' }).first().click();
+  const dialog = page.getByRole('dialog', { name: '새 목표' });
+  await dialog.getByRole('radio', { name: '레이스' }).click();
+  await dialog.getByRole('combobox', { name: '레이스 검색' }).fill('타카라즈카');
+  await page
+    .getByRole('listbox')
+    .getByRole('option', { name: /타카라즈카 기념.*한신/ })
+    .click();
+  await expect(dialog.getByLabel('코스')).toHaveValue('10906');
+  await dialog.getByRole('button', { name: '저장' }).click();
+  await expect(page.getByTestId('goal-chip')).toContainText('타카라즈카 기념');
+  await expect(page.getByTestId('goal-summary')).toContainText('타카라즈카 기념');
+});

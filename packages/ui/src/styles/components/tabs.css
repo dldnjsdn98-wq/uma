@@ -1,0 +1,83 @@
+.uma-tabs__list {
+  display: flex;
+  gap: var(--uma-space-6);
+  overflow-x: auto;
+  border-bottom: 1px solid var(--uma-line);
+  scrollbar-width: none;
+  /* 탭이 넘치면 가장자리 그림자로 더 있다는 걸 알린다(UI/UX #23, 표와 같은 방식) */
+  background:
+    linear-gradient(to right, var(--uma-table-cover, var(--uma-bg)) 30%, transparent) left / 24px
+      100% no-repeat local,
+    linear-gradient(to left, var(--uma-table-cover, var(--uma-bg)) 30%, transparent) right / 24px
+      100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, var(--uma-scroll-shadow), transparent) left / 10px 100%
+      no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--uma-scroll-shadow), transparent) right / 10px
+      100% no-repeat scroll;
+}
+.uma-tabs__tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--uma-text-muted);
+  font-size: var(--uma-text-sm);
+  font-weight: var(--uma-weight-strong);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.uma-tabs__tab:hover:not(:disabled) {
+  color: var(--uma-text);
+}
+.uma-tabs__tab:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.uma-tabs__tab[aria-selected='true'] {
+  color: var(--uma-text);
+}
+.uma-tabs__tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--uma-accent);
+}
+.uma-tabs__panel {
+  padding-top: var(--uma-space-6);
+}
+.uma-segmented {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--uma-line);
+  border-radius: calc(var(--uma-radius-sm) + 2px);
+  background: var(--uma-surface-hover);
+}
+.uma-segmented__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: calc(var(--uma-control-h) - 6px);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--uma-radius-sm);
+  background: none;
+  color: var(--uma-text-muted);
+  font-size: var(--uma-text-sm);
+  font-weight: var(--uma-weight-strong);
+  cursor: pointer;
+}
+.uma-segmented__item:hover {
+  color: var(--uma-text);
+}
+.uma-segmented__item[aria-checked='true'] {
+  background: var(--uma-surface);
+  color: var(--uma-text);
+  box-shadow: 0 0 0 1px var(--uma-line);
+}

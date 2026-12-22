@@ -49,3 +49,13 @@
   white-space: pre-wrap;
   word-break: break-all;
 }
+.spb-desc {
+  margin: 0;
+}
+.spb-list {
+  margin: 0;
+  padding-left: var(--uma-space-4);
+}
+.spb-stack--tight {
+  gap: var(--uma-space-2);
+}

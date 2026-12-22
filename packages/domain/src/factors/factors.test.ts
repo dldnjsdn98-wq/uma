@@ -318,7 +318,7 @@ describe('개체 판정', () => {
     );
     expect(empty.reasons.map((r) => r.code)).toContain('empty');
   });
-  it('최소 스킬 미달·필수 인자', () => {
+  it('최소 스킬 미달·조건 인자', () => {
     const e = evaluateIndividual(
       { id: 'a', name: 'A', complete: true, factors: [f('스피드', 3), f('잔디', 1)] },
       {
@@ -330,7 +330,7 @@ describe('개체 판정', () => {
     expect(e.status).toBe('fail');
     expect(e.reasons.map(describeReason)).toEqual([
       '유효 스킬 0/2종 · 미달',
-      '필수 잔디 · 별 수 부족',
+      '조건 인자 잔디 · 별 수 부족',
     ]);
     const missing = evaluateIndividual(
       { id: 'a', name: 'A', complete: true, factors: [f('스피드', 3)] },
@@ -340,7 +340,7 @@ describe('개체 판정', () => {
         criteria: { minSkills: 0, minHidden: 0, required: [{ name: '연전연승', stars: 1 }] },
       },
     );
-    expect(describeReason(missing.reasons[0]!)).toBe('필수 연전연승 1★ 이상 · 없음');
+    expect(describeReason(missing.reasons[0]!)).toBe('조건 인자 연전연승 1★ 이상 · 없음');
   });
   it('비교: 모두 공통 → 일부 → 단독', () => {
     const ev = (id: string, names: string[]) =>
@@ -464,5 +464,21 @@ describe('목표 적합 점수', () => {
       catalog,
     );
     expect(balanced.score).toBeGreaterThan(lopsided.score);
+  });
+});
+
+describe('도감 정보 문장', () => {
+  it('효과 종류별 문장, 힌트 스킬, 없으면 빈 문자열', async () => {
+    const { describeFactorEffect } = await import('./index.ts');
+    expect(describeFactorEffect(catalog.get('잔디 유전자'))).toBe('효과 미검증');
+    expect(
+      describeFactorEffect({ category: 'gene', effectKind: 'aptitude', aptitude: '잔디' }),
+    ).toBe('잔디 적성 상승 · 한섭 발동 확률 미검증');
+    expect(describeFactorEffect({ category: 'hidden', effectKind: 'randomStats' })).toMatch(
+      /무작위/,
+    );
+    expect(describeFactorEffect(catalog.get('가을 각성'))).toBe('가을 우마무스메○ 스킬 힌트');
+    expect(describeFactorEffect(catalog.get('스피드'))).toBe('');
+    expect(describeFactorEffect(undefined)).toBe('');
   });
 });

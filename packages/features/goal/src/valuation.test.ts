@@ -9,13 +9,17 @@ import { createDataClient } from '@uma/data';
 import { readFromDirectory } from '@uma/data/node';
 import {
   buildGoalProfile,
+  suggestRunners,
   createHeuristicValuator,
   createMarginsValuator,
   valuationOf,
 } from '@uma/domain/goal';
 import type { MarginsFile } from '@uma/schema/data';
 import type { Goal, GoalProfile } from '@uma/schema/goal';
-import { goalData, setDataClient, loadBase } from './data.ts';
+import { guideTargetsFor } from '@uma/domain/guides';
+import { goalData, goalGuides, guideRunnerIds, setDataClient, loadBase } from './data.ts';
+import { targetRace } from './model.ts';
+import { buildWithGuide } from './engine.ts';
 
 const goal = (
   competitionId: string,
@@ -170,9 +174,11 @@ describe('휴리스틱만 쓴 샘플 3코스(검토표, 실측이 생긴 뒤에�
     }
   });
 
-  it('단거리는 회복이 필요 없고 장거리는 필요하다', () => {
-    expect(profiles.cm41!.recovery.requiredPct).toBe(0);
-    expect(profiles.cm43!.recovery.requiredPct).toBeGreaterThan(0);
+  it('장거리가 단거리보다 회복이 더 필요하다(단거리 도주는 극한 모드에서 0)', () => {
+    expect(profiles.cm43!.recovery.requiredPct).toBeGreaterThan(
+      profiles.cm41!.recovery.requiredPct,
+    );
+    expect(profiles.cm41!.recovery.requiredPct).toBeLessThan(3);
     const coreHeal = (p: GoalProfile) =>
       p.skills.filter(
         (s) => (s.grade === 'core' || s.grade === 'nice') && s.category === 'recovery',
@@ -234,5 +240,85 @@ describe('실측 마신차가 있는 모든 코스(T06b)', () => {
           );
       }
     }
+  });
+});
+
+describe('공략 반영(T08 GuideFile v3, 2단계 계산)', () => {
+  it('공략이 있는 목표(11월 챔미 선행): 공략 우선순위가 핵심·순위를 정한다', async () => {
+    const g = goal('cm39', '2');
+    const [data, guides] = await Promise.all([goalData(g), goalGuides(g)]);
+    expect(guides.length).toBeGreaterThan(0);
+    const p = buildWithGuide(g, data, guides)!;
+    const t = guideTargetsFor(guides, g, { profile: buildGoalProfile(g, data)! })!;
+    expect(p.guide?.guideKey).toBe(t.guideKey);
+    expect(p.guide?.skillCount).toBe(t.prioritizedSkillIds.length);
+    // 순위 앞쪽은 공략 순서(금지·제외된 것은 빠짐)
+    const ranked = p.skills.filter((s) => s.rank != null);
+    const guided = ranked.filter((s) => s.guideRank != null);
+    expect(guided.length).toBeGreaterThan(5);
+    expect(ranked.slice(0, guided.length).every((s) => s.guideRank != null)).toBe(true);
+    const ranks = guided.map((s) => s.guideRank!);
+    expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+    expect(guided.every((s) => s.grade === 'core')).toBe(true);
+    // 공략에 없는 스킬은 핵심이 아니다
+    expect(ranked.filter((s) => s.guideRank == null).some((s) => s.grade === 'core')).toBe(false);
+    if (t.accelMin != null)
+      expect(p.balance.find((r) => r.kind === 'acceleration')).toMatchObject({
+        minCount: t.accelMin,
+      });
+  });
+
+  it('공략이 없는 목표는 1단계 결과 그대로', async () => {
+    const g = goal('cm43', '3');
+    const [data, guides] = await Promise.all([goalData(g), goalGuides(g)]);
+    expect(guides).toEqual([]);
+    expect(buildWithGuide(g, data, guides)).toEqual(buildGoalProfile(g, data));
+  });
+});
+
+describe('최종 주자(runnerCardId)', () => {
+  it('고른 카드의 고유 스킬은 얻을 수 있는 스킬이 된다', async () => {
+    const catalog = await client.catalog();
+    const card = catalog.cards.find((c) => c.skills.unique.length > 0)!;
+    const uniqueId = card.skills.unique[0]!;
+    const without = buildGoalProfile(goal('cm39', '2'), await goalData(goal('cm39', '2')))!;
+    const g = { ...goal('cm39', '2'), runnerCardId: card.id };
+    const data = await goalData(g);
+    expect(data.runnerSkillIds).toContain(uniqueId);
+    const p = buildGoalProfile(g, data)!;
+    expect(valuationOf(without, uniqueId)?.obtainable).toBe(false);
+    expect(valuationOf(p, uniqueId)).toMatchObject({ obtainable: true });
+    expect(valuationOf(p, uniqueId)!.reasons).toContainEqual({ code: 'runner' });
+  });
+});
+
+describe('보유 주자 추천 입력', () => {
+  it('목표 대상 → 마장·거리, 공략 주자 id(11월 챔미 선행)', async () => {
+    const base = await loadBase();
+    expect(targetRace({ kind: 'competition', competitionId: 'cm39' }, base)).toEqual({
+      ground: 1,
+      distance: 2200,
+    });
+    expect(
+      targetRace({ kind: 'race', courseKey: '10906', season: 0, weather: 0, condition: 0 }, base),
+    ).toEqual({ ground: 1, distance: 2200 });
+    expect(targetRace({ kind: 'competition', competitionId: 'nope' }, base)).toBeNull();
+    const ids = await guideRunnerIds({
+      target: { kind: 'competition', competitionId: 'cm39' },
+      pace: '2',
+    });
+    expect(ids.length).toBeGreaterThan(0);
+    expect(
+      await guideRunnerIds({ target: { kind: 'competition', competitionId: 'cm43' }, pace: '2' }),
+    ).toEqual([]);
+    // 공략 주자는 적성이 같으면 앞
+    const catalog = await client.catalog();
+    const top = suggestRunners(
+      catalog.cards,
+      { ground: 1, distance: 2200, pace: '2', guideRunnerIds: ids },
+      5,
+    );
+    expect(top).toHaveLength(5);
+    expect(top[0]!.starsNeeded).not.toBeNull();
   });
 });

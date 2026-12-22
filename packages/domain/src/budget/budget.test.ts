@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { BalanceRule, SkillValuation } from '@uma/schema/goal';
 import {
+  autoCost,
   balanceTargets,
+  effectiveSkillIds,
+  purchaseLower,
   costCheck,
   hintCost,
   joinOcrRows,
@@ -503,5 +506,108 @@ describe('공략 우선순위', () => {
       priority: ['4'],
     });
     expect(plan.result.ok && plan.result.items.map((x) => x.id)).toEqual(['4']);
+  });
+});
+
+describe("회복 발동 시점 'after'(온존 판정 구간 뒤)", () => {
+  const P = profileOf(
+    [
+      val('1', { score: 0.4, category: 'recovery', recoveryPct: 3.5, recoveryTiming: 'inside' }),
+      val('2', { score: 1.2, category: 'recovery', recoveryPct: 5.5, recoveryTiming: 'after' }),
+      val('3', { score: 0.3, category: 'recovery', recoveryPct: 1.5, recoveryTiming: 'before' }),
+      val('5', { score: 2.0 }),
+    ],
+    rules(5, 0),
+  );
+
+  it('후보의 회복량에 셈하지 않는다(발동 시점은 남긴다)', () => {
+    const c = prepareCandidates([row('2'), row('1')], { skills, profile: P });
+    expect(c[0]).toMatchObject({ recoveryPct: 0, recoveryTiming: 'after' });
+    expect(c[1]).toMatchObject({ recoveryPct: 3.5, recoveryTiming: 'inside' });
+  });
+
+  it('습득한 after 회복은 이미 채운 회복량에 들지 않는다', () => {
+    expect(balanceTargets(P, ['2', '3']).recovery).toEqual({ minPct: 5, ownedPct: 1.5 });
+  });
+
+  it('회복 제약은 before·inside 회복으로만 채운다', () => {
+    // 2(after, 5.5%)는 가치가 커도 회복 목표를 채우지 못한다 → 1 + 3(3.5 + 1.5 = 5%)
+    const plan = planBudget([row('2'), row('1'), row('3'), row('5')], 400, {
+      skills,
+      profile: P,
+    });
+    expect(plan.result.ok).toBe(true);
+    if (!plan.result.ok) return;
+    expect(plan.result.items.map((x) => x.id).sort()).toEqual(['1', '3']);
+    expect(plan.result.balance[0]).toEqual({ kind: 'recovery', required: 5, actual: 5, met: true });
+    expect(plan.report?.rules.find((r) => r.ruleId === 'recovery')?.status).toBe('pass');
+  });
+
+  it('after 회복만 있으면 회복 부족 경고', () => {
+    const plan = planBudget([row('2'), row('5')], 1000, { skills, profile: P });
+    expect(plan.result.ok && plan.result.balanceMet).toBe(false);
+    expect(plan.report?.rules.find((r) => r.ruleId === 'recovery')?.status).toBe('fail');
+  });
+});
+
+describe('purchaseLower: 자기 페널티 단계는 사는 단계가 아니다', () => {
+  const T = [
+    { id: 'a', name: '◎', cost: 110, harm: null, lower: ['b', 'c'] },
+    { id: 'b', name: '○', cost: 90, harm: null, lower: ['c'] },
+    { id: 'c', name: '×', cost: 50, harm: 'penalty', lower: [] },
+  ];
+  const sk: BudgetSkills = {
+    byId: (id) => T.find((t) => t.id === id),
+    family: () => ['a', 'b', 'c'],
+    lower: (id) => T.find((t) => t.id === id)?.lower ?? [],
+  };
+  it('×를 빼고 합산한다', () => {
+    expect(purchaseLower(sk, 'a')).toEqual(['b']);
+    expect(autoCost({ skillId: 'b', hintLv: 0 }, [], sk)).toBe(90);
+    expect(autoCost({ skillId: 'a', hintLv: 0 }, [], sk)).toBe(200);
+  });
+});
+
+describe('균형 기여는 습득한 같은 계열을 뺀 증분', () => {
+  // 1(흰 회복 3.5%) 습득, 2(같은 계열 금 회복 5.5%) 후보, 기준 7%
+  const P = profileOf(
+    [
+      val('1', { score: 0.4, category: 'recovery', recoveryPct: 3.5 }),
+      val('2', { score: 1.2, category: 'recovery', recoveryPct: 5.5, lateAccel: true }),
+      val('3', { score: 0.3, category: 'recovery', recoveryPct: 1.5 }),
+      val('5', { score: 2.0 }),
+    ],
+    rules(7, 0),
+  );
+  const owned = () => row('1', { owned: true });
+
+  it('후보 회복량은 금 − 흰 = 2%', () => {
+    const c = prepareCandidates([owned(), row('2'), row('3')], { skills, profile: P });
+    expect(c.find((x) => x.id === '2')!.recoveryPct).toBe(2);
+    expect(c.find((x) => x.id === '3')!.recoveryPct).toBe(1.5);
+  });
+
+  it('9%로 착각해 충족 처리하지 않고 회복을 더 산다(3.5 + 2 + 1.5 = 7%)', () => {
+    const plan = planBudget([owned(), row('2'), row('3'), row('5')], 480, { skills, profile: P });
+    expect(plan.result.ok).toBe(true);
+    if (!plan.result.ok) return;
+    expect(plan.result.items.map((x) => x.id).sort()).toEqual(['2', '3']);
+    expect(plan.result.balance[0]).toEqual({ kind: 'recovery', required: 7, actual: 7, met: true });
+    // 균형 평가도 습득한 흰 회복을 금이 대신한 것으로 센다(5.5 + 1.5)
+    const r = plan.report!.rules.find((x) => x.ruleId === 'recovery')!;
+    expect(r.actual).toBe(7);
+  });
+
+  it('effectiveSkillIds: 같은 계열 상위를 사면 습득한 하위를 뺀다', () => {
+    expect(effectiveSkillIds(['1', '5'], [{ id: '2' }], skills)).toEqual(['5', '2']);
+  });
+
+  it('습득한 같은 계열이 종반 가속이면 상위의 가속은 새로 세지 않는다', () => {
+    const PA = profileOf(
+      [val('1', { lateAccel: true }), val('2', { lateAccel: true })],
+      rules(0, 1),
+    );
+    const c = prepareCandidates([row('1', { owned: true }), row('2')], { skills, profile: PA });
+    expect(c[0]!.lateAccel).toBe(false);
   });
 });

@@ -18,7 +18,8 @@ export type GoalPace = z.infer<typeof GoalPace>;
 /**
  * 목표 대상.
  * - competition: 대회 데이터(competitions.json)의 id. 코스·날씨·마장·금지 스킬이 들어 있다.
- * - race: 단일 레이스. 레이스 목록 데이터가 아직 없어 코스(courseKey) + 계절·날씨·상태로 정한다.
+ * - race: 단일 레이스. 코스(courseKey) + 계절·날씨·상태로 정하고, 레이스 목록(races.json)에서 골랐으면
+ *   raceId도 둔다(선택, 이름 표시용). 계산은 courseKey로 하며 raceId가 목록에 없으면 코스 이름으로 보인다.
  * - custom: 직접 입력(DECK-04). 0 = 미확인. 금지 정책은 물려받지 않는다.
  */
 export const GoalTarget = z.discriminatedUnion('kind', [
@@ -26,6 +27,8 @@ export const GoalTarget = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('race'),
     courseKey: z.string().regex(/^\d+$/),
+    /** races.json의 레이스 id(선택). 없거나 목록에 없으면 courseKey로만 본다 */
+    raceId: z.string().regex(/^\d+$/).optional(),
     season: z.number().int().min(0).max(5),
     weather: z.number().int().min(0).max(4),
     condition: z.number().int().min(0).max(4),
@@ -119,6 +122,11 @@ export const Goal = z.object({
   balance: z.array(BalanceRule).nullable(),
   /** 평가기 선택. auto = 수집 데이터가 있으면 그것, 없으면 휴리스틱 */
   valuator: z.enum(['auto', 'heuristic']),
+  /**
+   * 지구력 온존 판정 여유. normal = 안전율(×1.05)을 더 둔 평소 기준, extreme = 게임 판정 그대로(×1).
+   * 없으면 normal(예전 저장값 호환)
+   */
+  conserveMode: z.enum(['normal', 'extreme']).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -187,7 +195,14 @@ export interface RecoveryEstimate {
   /** 회복 스킬 없이 온존을 피하는 스태미나(추정) */
   staminaWithoutRecovery: number;
   /** 스태미나 승부(거리 2101m 이상): 스태미나가 threshold를 넘으면 라스트 스퍼트 속도 상한이 오른다 */
-  staminaDuel: { eligible: boolean; threshold: number };
+  staminaDuel: {
+    eligible: boolean;
+    threshold: number;
+    /** 거리별 효과 계수(정보 표시용, 비공식 도구 기준): 2101m 미만 0 … 2601m 이상 1.8 */
+    coefficient: number;
+  };
+  /** 온존 판정에 쓴 여유(normal = 안전율 포함, extreme = 게임 판정 그대로) */
+  conserveMode?: 'normal' | 'extreme';
 }
 
 export interface StatProfile {
@@ -212,13 +227,17 @@ export type GradeReason =
   | { code: 'unique' }
   /** 시나리오 전용 등 구입·인자로 얻을 수 없는 스킬 */
   | { code: 'scenario' }
+  /** 육성할 우마무스메(목표 주자)가 가진 고유·진화 스킬 */
+  | { code: 'runner' }
   | { code: 'dynamic'; keys: readonly string[] }
   | { code: 'measured'; lengths: number }
   | { code: 'estimated'; lengths: number }
   | { code: 'recovery'; pct: number; requiredPct: number; timing?: RecoveryTiming }
   | { code: 'late-accel' }
   | { code: 'weight'; weight: number }
-  | { code: 'rank'; rank: number; of: number };
+  | { code: 'rank'; rank: number; of: number }
+  /** 목표 공략의 스킬 우선순위 안 순위(1부터). source: guide = 공략이 정한 순서, lists = 필수·추천 목록 순서 */
+  | { code: 'guide-priority'; rank: number; of: number; source: 'guide' | 'lists' };
 
 export interface SkillValuation {
   skillId: string;
@@ -235,6 +254,8 @@ export interface SkillValuation {
   lateAccel: boolean;
   /** 회복량(최대 HP %, 회복 스킬만) */
   recoveryPct: number;
+  /** 목표 공략의 스킬 우선순위 안 순위(1부터). 공략이 없거나 목록에 없으면 null·없음 */
+  guideRank?: number | null;
   /** 회복 스킬의 발동 시점(온존 판정 구간 기준). 회복이 아니면 없음 */
   recoveryTiming?: RecoveryTiming | null;
   /** 평가기 값(마신 환산, 발동 불가면 0) */
@@ -296,4 +317,19 @@ export interface GoalProfile {
   index: Readonly<Record<string, number>>;
   balance: readonly BalanceRule[];
   adjustments: GoalAdjustments;
+  /**
+   * 등급·순위·균형 규칙에 쓴 목표 공략(GOAL-01 공략 프리셋, T08). 없으면 null·없음.
+   * 공략이 있으면 우선순위 스킬이 앞(핵심)이고 나머지는 계산 가치 순으로 뒤에 붙는다
+   */
+  guide?: {
+    guideKey: string;
+    itemId: string;
+    prioritySource: 'guide' | 'lists';
+    /** 우선순위 스킬 수 */
+    skillCount: number;
+    /** 종반 가속 최소 개수(균형 규칙 프리셋에 씀) */
+    accelMin: number | null;
+    /** 필요 회복 기준 스태미나(공략 목표 스탯 또는 온존 컷). 없으면 null */
+    referenceStamina: number | null;
+  } | null;
 }

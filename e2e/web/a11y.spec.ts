@@ -6,6 +6,7 @@ import { expect, test } from '@playwright/test';
  * 새 화면을 만들면 ROUTES에 더한다.
  */
 const ROUTES = [
+  'home',
   'goal',
   'collection/cards',
   'collection/supports',
@@ -18,19 +19,20 @@ const ROUTES = [
   'skills/factors',
   'planner',
   'factors',
-  'training',
+  // training(육성 도우미)은 데스크톱·안드로이드 전용이라 웹판에 없다(UI/UX #24)
   'skill-budget',
   'future',
   'screens',
   'receipts',
   'guides',
+  'guides/scenario',
   'settings',
 ];
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test.describe(`접근성 검사(${colorScheme})`, () => {
     test.use({ colorScheme });
-    test('모든 화면에 axe 위반이 없다', async ({ page }) => {
+    test('모든 화면에 axe 위반이 없다 @phone', async ({ page }) => {
       test.setTimeout(120_000);
       const found: string[] = [];
       for (const route of ROUTES) {

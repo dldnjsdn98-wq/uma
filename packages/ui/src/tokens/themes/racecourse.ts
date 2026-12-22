@@ -9,7 +9,7 @@ const light = {
   surface: '#ffffff',
   surface2: '#eceeea',
   rail: '#d8ddd7',
-  railStrong: '#b8c0b9',
+  railStrong: '#858f89', // 입력·체크박스·스위치 경계: 바탕·면 모두 3:1 이상(UI/UX #12)
   ink: '#1b2420',
   inkHover: '#2e3b35',
   muted: '#606b65', // 회색 바탕(surface2) 위에서도 4.5:1(T18 접근성)
@@ -33,7 +33,7 @@ const dark = {
   surface: '#18211c',
   surface2: '#202b25',
   rail: '#2a3530',
-  railStrong: '#3c4a43',
+  railStrong: '#63726b', // 바탕·면 모두 3:1 이상(UI/UX #12)
   ink: '#e4e9e5',
   inkHover: '#ffffff',
   muted: '#94a09a',
@@ -61,6 +61,7 @@ const colors = (p: Palette, mode: 'light' | 'dark') => ({
   line: p.rail,
   'line-strong': p.railStrong,
   overlay: mode === 'light' ? 'rgb(17 24 20 / 0.42)' : 'rgb(0 0 0 / 0.55)',
+  'scroll-shadow': mode === 'light' ? 'rgb(17 24 20 / 0.14)' : 'rgb(0 0 0 / 0.5)',
   text: p.ink,
   'text-muted': p.muted,
   'text-subtle': p.subtle,

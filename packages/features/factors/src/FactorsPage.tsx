@@ -1,49 +1,41 @@
 import { useComputed, useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { backupSlices, navigate, persisted, usePlatform } from '@uma/runtime';
+import { navigate, persisted } from '@uma/runtime';
 import type { FeaturePageProps } from '@uma/schema';
-import { FACTOR_TONE } from '@uma/schema/factors';
-import { exportBackup } from '@uma/storage';
 import { activeGoalProfile, goalProfileStatus } from '@uma/feature-goal/selectors';
-import { FACTOR_STATUS_LABELS, describeReason, type FactorEvaluation } from '@uma/domain/factors';
+import { imagesFromClipboard } from '@uma/workers/image-io';
 import {
   Badge,
   Button,
   Checkbox,
   EmptyState,
-  HelpIcon,
-  IconButton,
-  PageHeader,
-  Popover,
+  Icon,
+  Segmented,
   Select,
   Skeleton,
   Table,
-  Tooltip,
-  toast,
-  type Column,
 } from '@uma/ui';
+import { listColumns, type ListView } from './columns.tsx';
 import { CompareDrawer } from './CompareDrawer.tsx';
 import { CriteriaDialog } from './CriteriaDialog.tsx';
 import { FactorEditor } from './FactorEditor.tsx';
-import { importLegacyFile } from './legacy-import.ts';
+import { ListHeader } from './ListHeader.tsx';
 import { m } from './messages.ts';
 import { scoreAll, sortScored, type ScoredIndividual } from './model.ts';
 import {
   catalog,
   catalogFailed,
-  deps,
   draftVersion,
   ensureCatalog,
   guideStatsFor,
   individuals,
+  pastedImages,
   loaded,
 } from './state.ts';
-import { SORTS, draftStore, prefsStore, type FactorSort } from './store.ts';
-import { STATUS_TONE, ScoreBreakdown } from './view.tsx';
+import { SORTS, prefsStore, type FactorSort } from './store.ts';
 import './factors.css';
 
 const prefs = persisted(prefsStore);
-const draft = persisted(draftStore);
 
 export default function FactorsPage({ subpath, query }: FeaturePageProps) {
   useEffect(() => void ensureCatalog(), []);
@@ -59,8 +51,21 @@ export default function FactorsPage({ subpath, query }: FeaturePageProps) {
 }
 
 function FactorList() {
-  const platform = usePlatform();
+  // 목록에서 이미지를 붙여넣으면 새 개체 편집기를 열고 사진을 넘긴다(APP-07). 열린 대화상자 안에서는 하지 않는다
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (document.querySelector('dialog[open]')) return;
+      const files = imagesFromClipboard(e);
+      if (!files.length) return;
+      e.preventDefault();
+      pastedImages.value = files;
+      navigate('/factors/new');
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, []);
   const criteriaOpen = useSignal(false);
+  const view = useSignal<ListView>('summary');
   const compareOpen = useSignal(false);
   const p = prefs.value.value;
   const scored = useComputed<ScoredIndividual[] | null>(() => {
@@ -84,140 +89,21 @@ function FactorList() {
     void prefs.update((v) => ({ ...v, compare: next }));
   };
 
-  const doBackup = async () => {
-    try {
-      const out = await exportBackup(backupSlices(), {
-        only: ['factors'],
-        app: { version: platform.info.appVersion, platform: platform.kind },
-      });
-      const r = await platform.files.save({
-        suggestedName: out.fileName,
-        data: out.blob,
-        filters: [{ name: 'ZIP', extensions: ['zip'] }],
-      });
-      if (r.saved) toast.success(m.backupSaved);
-    } catch {
-      toast.error(m.loadFailed);
-    }
-  };
-  const doImport = async () => {
-    const [file] = await platform.files.open({ filters: [{ name: 'JSON', extensions: ['json'] }] });
-    if (!file) return;
-    try {
-      const n = await importLegacyFile(deps(), file);
-      toast.success(m.imported(n));
-    } catch {
-      toast.error(m.importFailed);
-    }
-  };
-
-  const columns: Column<ScoredIndividual>[] = [
-    {
-      key: 'pick',
-      header: '',
-      width: '2.5rem',
-      cell: (r) => (
-        <span onClick={(e) => e.stopPropagation()}>
-          <Checkbox
-            checked={selected.has(r.individual.id)}
-            onChange={() => toggle(r.individual.id)}
-            label={<span class="uma-visually-hidden">{`${r.individual.name} ${m.compare}`}</span>}
-          />
-        </span>
-      ),
-    },
-    {
-      key: 'name',
-      header: m.col.name,
-      sortValue: (r) => r.individual.name,
-      cell: (r) => <span class="uma-strong">{r.individual.name}</span>,
-    },
-    {
-      key: 'score',
-      header: m.col.score,
-      numeric: true,
-      sortValue: (r) => r.score?.score ?? -1,
-      cell: (r) =>
-        r.score ? (
-          <Tooltip content={<ScoreBreakdown score={r.score} compact />}>
-            <span class="uma-strong">{r.score.score}</span>
-          </Tooltip>
-        ) : (
-          <span class="uma-muted">—</span>
-        ),
-    },
-    { key: 'stat', header: m.col.stat, numeric: true, cell: (r) => starsOf(r.evaluation, 'stat') },
-    {
-      key: 'aptitude',
-      header: m.col.aptitude,
-      numeric: true,
-      cell: (r) => starsOf(r.evaluation, 'aptitude'),
-    },
-    {
-      key: 'unique',
-      header: m.col.unique,
-      numeric: true,
-      cell: (r) => starsOf(r.evaluation, 'unique'),
-    },
-    {
-      key: 'white',
-      header: m.col.white,
-      numeric: true,
-      sortValue: (r) => whiteTypes(r.evaluation),
-      cell: (r) => whiteText(r.evaluation),
-    },
-    {
-      key: 'status',
-      header: m.col.status,
-      sortValue: (r) => r.evaluation.status,
-      cell: (r) => (
-        <Badge
-          tone={STATUS_TONE[r.evaluation.status]}
-          title={r.evaluation.reasons.map(describeReason).join('\n')}
-        >
-          {FACTOR_STATUS_LABELS[r.evaluation.status]}
-        </Badge>
-      ),
-    },
-  ];
-
+  const columns = listColumns(view.value, selected, toggle);
   const compareRows = (scored.value ?? []).filter((s) => selected.has(s.individual.id));
+  const goal = activeGoalProfile.value;
 
   return (
     <div class="factors-page">
-      <PageHeader
-        title={m.title}
-        extra={<HelpIcon>{m.scoreHelp}</HelpIcon>}
-        actions={
-          <>
-            {draft.value.value.individual && (
-              <Button variant="ghost" onClick={() => navigate('/factors/draft')}>
-                {m.resumeDraft}
-              </Button>
-            )}
-            <Button variant="primary" icon="plus" onClick={() => navigate('/factors/new')}>
-              {m.add}
-            </Button>
-            <Popover
-              trigger={<IconButton icon="more" label="더보기" variant="ghost" />}
-              align="end"
-              label="더보기"
-            >
-              <div class="factors-menu">
-                <Button variant="ghost" icon="sliders" onClick={() => (criteriaOpen.value = true)}>
-                  {m.criteria}
-                </Button>
-                <Button variant="ghost" icon="download" onClick={doBackup}>
-                  {m.backup}
-                </Button>
-                <Button variant="ghost" icon="upload" onClick={doImport}>
-                  {m.importLegacy}
-                </Button>
-              </div>
-            </Popover>
-          </>
-        }
-      />
+      <ListHeader onCriteria={() => (criteriaOpen.value = true)} />
+      {goal && (
+        <p class="factors-basis uma-muted">
+          <Icon name="target" />
+          <span>
+            {m.basis(goal.goal.name, goal.race.name, m.paces[goal.goal.pace] ?? goal.goal.pace)}
+          </span>
+        </p>
+      )}
       {goalProfileStatus.value === 'none' && (
         <div class="factors-row">
           <Badge tone="warn" icon="warning">
@@ -240,6 +126,16 @@ function FactorList() {
             checked={p.passOnly}
             onChange={(passOnly) => void prefs.update((v) => ({ ...v, passOnly }))}
             label={m.passOnly}
+          />
+          <span class="uma-muted">{m.shown(rows.length, scored.value?.length ?? 0)}</span>
+          <Segmented<ListView>
+            label={m.view.label}
+            value={view.value}
+            onChange={(v) => (view.value = v)}
+            items={[
+              { value: 'summary', label: m.view.summary },
+              { value: 'categories', label: m.view.categories },
+            ]}
           />
         </div>
         <Button
@@ -292,18 +188,4 @@ function FactorList() {
       />
     </div>
   );
-}
-
-function starsOf(e: FactorEvaluation, cat: 'stat' | 'aptitude' | 'unique') {
-  const s = e.summary[cat];
-  return s.types ? `${s.stars}★` : <span class="uma-muted">—</span>;
-}
-const WHITE = (Object.keys(FACTOR_TONE) as (keyof typeof FACTOR_TONE)[]).filter(
-  (c) => FACTOR_TONE[c] === 'skill',
-);
-const whiteTypes = (e: FactorEvaluation) => WHITE.reduce((n, c) => n + e.summary[c].types, 0);
-function whiteText(e: FactorEvaluation) {
-  const types = whiteTypes(e);
-  const stars = WHITE.reduce((n, c) => n + e.summary[c].stars, 0);
-  return types ? m.types(types, stars) : <span class="uma-muted">—</span>;
 }

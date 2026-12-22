@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addManual,
+  limitBreakOf,
   chooseAlternative,
   emptyReview,
   photosOf,
@@ -78,5 +79,20 @@ describe('결과 검토 상태', () => {
   it('전체 선택·해제', () => {
     expect(selectedIds(selectAll(s0, true))).toEqual(['a', 'b', 'c']);
     expect(selectedIds(selectAll(selectAll(s0, true), false))).toEqual([]);
+  });
+
+  it('사진에서 읽은 돌파를 행에 두고, 반영 값은 사진 순서로 처음 읽은 값', () => {
+    let r = setPhotoResult(emptyReview(), 'p1', [{ ...g(0, ['s1', 20]), limitBreak: null }]);
+    r = setPhotoResult(r, 'p2', [
+      { ...g(0, ['s1', 20]), limitBreak: 3 },
+      { ...g(100, ['s2', 9]), limitBreak: 4 },
+    ]);
+    expect(limitBreakOf(r, 's1')).toBe(3);
+    expect(limitBreakOf(r, 's2')).toBe(4);
+    expect(limitBreakOf(addManual(r, 's3'), 's3')).toBeNull();
+    // 대안으로 바꿔도 같은 자리 카드의 돌파
+    r = setPhotoResult(emptyReview(), 'p1', [{ ...g(0, ['a', 20], ['b', 10]), limitBreak: 2 }]);
+    r = chooseAlternative(r, visibleRows(r)[0]!.key, 'b');
+    expect(limitBreakOf(r, 'b')).toBe(2);
   });
 });

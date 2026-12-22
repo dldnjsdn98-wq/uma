@@ -32,16 +32,18 @@ export interface CropPercent {
   right?: number;
 }
 
-/** 자르기 비율(%)을 픽셀 사각형으로 바꾼다. 반올림 규칙은 현행과 같다. */
+/**
+ * 자르기 비율(%)을 픽셀 사각형으로 바꾼다. 위·왼쪽 경계와 아래·오른쪽 경계를 각각 반올림하고 크기는 뺀 값이라
+ * 이미지 밖으로 넘지 않는다(예: 높이 2340, 위 12.5%·아래 0% → y 293, 높이 2047).
+ */
 export function cropRect(width: number, height: number, crop: CropPercent): Rect {
   const left = crop.left ?? 0;
   const right = crop.right ?? 0;
-  return {
-    x: Math.round((width * left) / 100),
-    y: Math.round((height * crop.top) / 100),
-    width: Math.round((width * (100 - left - right)) / 100),
-    height: Math.round((height * (100 - crop.top - crop.bottom)) / 100),
-  };
+  const x0 = Math.round((width * left) / 100);
+  const x1 = Math.round((width * (100 - right)) / 100);
+  const y0 = Math.round((height * crop.top) / 100);
+  const y1 = Math.round((height * (100 - crop.bottom)) / 100);
+  return { x: x0, y: y0, width: Math.max(0, x1 - x0), height: Math.max(0, y1 - y0) };
 }
 
 /** BT.601 회색조(현행 영수증 샘플과 같은 가중치) */
@@ -142,4 +144,23 @@ export function resizeRgba(img: RgbaImage, width: number, height: number): RgbaI
   if (width === img.width && height === img.height) return img;
   const rect = { x: 0, y: 0, width: img.width, height: img.height };
   return { width, height, data: resampleRegion(img, 4, rect, width, height) };
+}
+
+/** 사진 대조: 세로 화면은 이 폭까지만 줄인다(현행 1100) */
+export const PHOTO_MAX_WIDTH = 1100;
+/** 사진 대조: 넓은 화면의 게임 열을 이 폭으로 키운다(T04 실시간 인식의 MIN_GAME_WIDTH와 같은 기준) */
+export const PHOTO_GAME_WIDTH = 1000;
+export const PHOTO_MAX_UPSCALE = 3;
+
+/**
+ * 대조 배율. 넓은 화면(폴드 펼침 1080×1200, PC 가로 캡처 등)은 게임이 높이 기준 9:16 열로 그려져
+ * 카드가 작다(폴드 펼침 원본에서 약 105px). 400px 템플릿의 ORB 피라미드(400 → 약 112px)와 겹치는 단계가
+ * 거의 없어 놓친다. 게임 열 폭 = min(폭, 높이×9/16)이 1000px보다 좁으면 그만큼 키운다(최대 3배).
+ * 세로 화면(게임 열 = 사진 폭)은 예전처럼 폭 1100 이하로만 줄인다. 자르기 전 사진 크기로 정한다.
+ */
+export function photoMatchScale(width: number, height: number): number {
+  const game = Math.min(width, (height * 9) / 16);
+  const up = PHOTO_GAME_WIDTH / game;
+  if (up > 1.05) return Math.min(PHOTO_MAX_UPSCALE, up);
+  return Math.min(1, PHOTO_MAX_WIDTH / width);
 }

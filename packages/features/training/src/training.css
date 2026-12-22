@@ -10,6 +10,10 @@
 .training-stepper,
 .training-head__deck,
 .training-head__supports,
+.training-deckrow,
+.training-deckskills__link,
+.training-gimmick__head,
+.training-gimmick__link,
 .training-owner,
 .training-choice__label {
   display: flex;
@@ -72,6 +76,11 @@
   align-items: center;
   gap: var(--uma-space-2);
 }
+/* 내 이벤트 기록: 선택지 문구와 결과를 한 칸에 위아래로 */
+.training-form__pair {
+  display: grid;
+  gap: var(--uma-space-1);
+}
 .training-deck {
   display: grid;
   gap: var(--uma-space-4);
@@ -121,9 +130,17 @@
 
 /* 오버레이 창 */
 .training-overlay {
-  display: grid;
-  grid-template-rows: auto 1fr;
+  display: flex;
+  flex-direction: column;
   height: 100vh;
+}
+/* 클릭 통과 중 띠: 상태 배지 + 끄는 방법(짧게) */
+.training-overlay__band {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--uma-space-2);
+  padding: 0 var(--uma-space-3) var(--uma-space-2);
 }
 .training-overlay__head {
   display: flex;
@@ -137,6 +154,8 @@
   -webkit-app-region: no-drag;
 }
 .training-overlay__body {
+  flex: 1;
+  min-height: 0;
   display: grid;
   align-content: start;
   gap: var(--uma-space-3);
@@ -149,12 +168,28 @@
   align-items: baseline;
   gap: var(--uma-space-2);
 }
-.training-overlay__stats {
+.training-overlay__turnhead {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--uma-space-3);
+  align-items: baseline;
+  gap: var(--uma-space-2);
   width: 100%;
+}
+/* 5스탯 한 줄 격자(UI 점검 #10): 이름 위·값 아래, 300폭에서도 다섯 칸이 한 줄 */
+.training-overlay__stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--uma-space-1);
+  width: 100%;
+  margin: 0;
   font-variant-numeric: tabular-nums;
+}
+.training-overlay__stats > div {
+  display: grid;
+  min-width: 0;
+}
+.training-overlay__stats dd {
+  margin: 0;
 }
 /* 행·칸 전체를 누르는 버튼: 브라우저 기본 버튼 모양 제거(모양은 안의 컴포넌트가 낸다) */
 .training-head__trainee,
@@ -165,4 +200,29 @@
   background: none; /* uma-style-ok: 브라우저 기본 버튼 바탕 제거 */
   color: inherit; /* uma-style-ok: 글자색은 바깥을 따른다 */
   font: inherit; /* uma-style-ok: 글꼴은 바깥을 따른다 */
+}
+
+/* 개발용 진단 줄: 줄바꿈해서 다 보이게(배치만) */
+.training-bar__diag {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* 덱 줄(TRN-09): 칸 아이콘을 한 줄로, 좁으면 줄바꿈 */
+.training-deckrow {
+  flex: 1;
+}
+.training-deckskills__link {
+  margin-bottom: var(--uma-space-3);
+}
+
+/* 기믹 시점 공략 카드(TRN-08) */
+.training-gimmicks,
+.training-gimmick {
+  display: grid;
+  gap: var(--uma-space-2);
+}
+.training-gimmick__choices {
+  margin: 0;
+  padding-left: var(--uma-space-6);
 }

@@ -9,6 +9,9 @@ export const CARD_ALIASES: Readonly<Record<string, readonly string[]>> = {
   '100202': ['수영복 스즈카', '수스즈'],
   '106601': ['터보'],
   '113301': ['크로노'],
+  // 데이터(인벤) 표기는 "라인 크라프트". 흔한 다른 표기로도 찾게 한다
+  '110901': ['라인 크래프트'],
+  '110902': ['라인 크래프트'],
 };
 
 export interface Searchable {
@@ -20,7 +23,7 @@ export interface Searchable {
   nameEn?: string | null;
 }
 
-export function searchTargets(item: Searchable): string[] {
+function searchTargets(item: Searchable): string[] {
   const t = [item.display.name, item.display.title, item.nameJa, item.titleJa, item.id];
   if (item.nameEn) t.push(item.nameEn);
   const alias = CARD_ALIASES[item.id];

@@ -1,41 +1,29 @@
 import { useSignal } from '@preact/signals';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useMemo } from 'preact/hooks';
 import type { FeaturePageProps } from '@uma/schema';
-import type { SkillKind, SkillSort } from '@uma/domain/skills';
-import { navigate, persisted, todayKst } from '@uma/runtime';
+import { intents, navigate, persisted, todayKst, useLoad } from '@uma/runtime';
 import {
-  Badge,
   Button,
-  Checkbox,
-  Chip,
-  ChipGroup,
   EmptyState,
   PageHeader,
-  SearchInput,
-  Select,
   Skeleton,
   Table,
   ThemeProvider,
   Tabs,
   toast,
-  type Column,
 } from '@uma/ui';
 import { activeGoalProfile, goalProfileStatus } from '@uma/feature-goal/selectors';
 import { loadSkillsData, type SkillsData } from './data.ts';
 import { FactorsTab } from './FactorsTab.tsx';
 import { m } from './messages.ts';
-import {
-  activeRace,
-  buildRows,
-  DEFAULT_FILTERS,
-  filterRows,
-  type RowFilters,
-  type SkillRow,
-} from './model.ts';
+import { activeRace, buildRows, DEFAULT_FILTERS, filterRows, type RowFilters } from './model.ts';
 import { RacePanel } from './RacePanel.tsx';
+import { skillColumns } from './SkillColumns.tsx';
 import { SkillDrawer } from './SkillDrawer.tsx';
-import { prefsStore, toggleId, type SkillPrefs } from './store.ts';
-import { VerdictBadge } from './VerdictBadge.tsx';
+import { SkillFilters } from './SkillFilters.tsx';
+import { effectiveMarks, setBaseRequired, setBookmark } from './marks.ts';
+import { activeGoalMarks } from './selectors.ts';
+import { prefsStore, type SkillPrefs } from './store.ts';
 import './skills.css';
 
 const prefs = persisted(prefsStore);
@@ -43,44 +31,6 @@ const prefs = persisted(prefsStore);
 const filtersState = { value: DEFAULT_FILTERS };
 
 type TabId = 'skills' | 'factors';
-
-function useSkillsData() {
-  const [state, setState] = useState<{ data?: SkillsData; error?: unknown }>({});
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    loadSkillsData().then(
-      (data) => alive && setState({ data }),
-      (error: unknown) => alive && setState({ error }),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [attempt]);
-  return { ...state, retry: () => (setState({}), setAttempt((n) => n + 1)) };
-}
-
-/** 체크박스 칸: 행 클릭(상세 열기)으로 번지지 않게 한다 */
-function Mark({
-  checked,
-  label,
-  onChange,
-}: {
-  checked: boolean;
-  label: string;
-  onChange: (v: boolean) => void;
-}) {
-  const stop = (e: Event) => e.stopPropagation();
-  return (
-    <span onClick={stop} onKeyDown={stop}>
-      <Checkbox
-        checked={checked}
-        onChange={onChange}
-        label={<span class="uma-visually-hidden">{label}</span>}
-      />
-    </span>
-  );
-}
 
 function SkillsTab({ data }: { data: SkillsData }) {
   const p = prefs.value.value;
@@ -94,9 +44,32 @@ function SkillsTab({ data }: { data: SkillsData }) {
   const update = (patch: Partial<SkillPrefs>) =>
     prefs.update((cur) => ({ ...cur, ...patch })).catch(() => toast.error(m.loadFailed));
 
+  const goalMarks = activeGoalMarks.value;
+  const marks = useMemo(() => effectiveMarks(p, goalMarks), [p, goalMarks]);
+  const goalId = goalMarks?.goalId ?? null;
+  const toggleBookmark = (id: string, on: boolean) =>
+    prefs.update((cur) => setBookmark(cur, goalId, id, on)).catch(() => toast.error(m.saveFailed));
+  // 목표가 있으면 필수는 목표의 것(goal.setSkillRequired), 없으면 도감의 기본 세트
+  const toggleRequired = (id: string, on: boolean) =>
+    (goalId
+      ? intents.send('goal.setSkillRequired', { goalId, skillId: id, required: on })
+      : prefs.update((cur) => setBaseRequired(cur, id, on))
+    ).catch(() => toast.error(m.saveFailed));
+
   const goal = activeGoalProfile.value;
   const race = useMemo(() => activeRace(p, data.competitions, today, goal), [p, data, today, goal]);
-  const rows = useMemo(() => (race ? buildRows(data.index, race, p) : []), [data, race, p]);
+  const values = useMemo(
+    // 목표 화면과 같은 순서: 적합하고 얻을 수 있는 스킬(rank 있음)만 점수로, 나머지는 그 뒤
+    () =>
+      goal
+        ? new Map(goal.skills.filter((v) => v.rank != null).map((v) => [v.skillId, v.score]))
+        : null,
+    [goal],
+  );
+  const rows = useMemo(
+    () => (race ? buildRows(data.index, race, marks, values) : []),
+    [data, race, marks, values],
+  );
   const f = filters.value;
   const visible = useMemo(() => filterRows(rows, f), [rows, f]);
   const goalStatus = goalProfileStatus.value;
@@ -116,54 +89,11 @@ function SkillsTab({ data }: { data: SkillsData }) {
       />
     );
   if (!race) return <EmptyState title={m.loadFailed} />;
+  const columns = skillColumns({
+    onBookmark: (id, on) => void toggleBookmark(id, on),
+    onRequired: (id, on) => void toggleRequired(id, on),
+  });
   const selectedRow = selected.value ? (rows.find((r) => r.id === selected.value) ?? null) : null;
-
-  const columns: Column<SkillRow>[] = [
-    {
-      key: 'bookmark',
-      header: <span title={m.col.bookmark}>★</span>,
-      width: '2.5rem',
-      cell: (r) => (
-        <Mark
-          checked={r.bookmarked}
-          label={m.bookmark(r.name)}
-          onChange={(on) => update({ bookmarks: toggleId(p.bookmarks, r.id, on) })}
-        />
-      ),
-    },
-    {
-      key: 'required',
-      header: m.col.required,
-      width: '3rem',
-      cell: (r) => (
-        <Mark
-          checked={r.required}
-          label={m.required(r.name)}
-          onChange={(on) => update({ required: toggleId(p.required, r.id, on) })}
-        />
-      ),
-    },
-    {
-      key: 'name',
-      header: m.col.name,
-      cell: (r) => (
-        <span class="skills-name">
-          {r.name}
-          {r.entry.harm === 'debuff' && <Badge tone="warn">{m.badge.debuff}</Badge>}
-          {r.guide && <Badge tone="accent">{m.badge.guide}</Badge>}
-          {!r.localized && <Badge>{m.badge.unlocalized}</Badge>}
-        </span>
-      ),
-    },
-    { key: 'kind', header: m.col.kind, width: '5rem', cell: (r) => m.kinds[r.kind] },
-    {
-      key: 'fit',
-      header: m.col.fit,
-      width: '7rem',
-      cell: (r) => <VerdictBadge judgement={r.judgement} />,
-    },
-    { key: 'cost', header: m.col.cost, numeric: true, width: '4rem', cell: (r) => r.cost ?? '' },
-  ];
 
   return (
     <div class="skills-stack">
@@ -174,63 +104,12 @@ function SkillsTab({ data }: { data: SkillsData }) {
         today={today}
         onChange={update}
       />
-      <div class="skills-row">
-        <div class="skills-grow">
-          <SearchInput
-            label={m.filter.search}
-            placeholder={m.filter.placeholder}
-            value={f.query}
-            onChange={(query) => setFilters({ query })}
-          />
-        </div>
-        <div class="skills-select">
-          <Select<SkillKind | 'all'>
-            label={m.filter.kind}
-            value={f.kind}
-            onChange={(kind) => setFilters({ kind })}
-            options={(['all', 'normal', 'rare', 'unique', 'evolution', 'inherited'] as const).map(
-              (k) => ({ value: k, label: m.kinds[k] }),
-            )}
-          />
-        </div>
-        <div class="skills-select">
-          <Select<SkillSort>
-            label={m.filter.sort}
-            value={f.sort}
-            onChange={(sort) => setFilters({ sort })}
-            options={(['recommended', 'name', 'rarity', 'cost'] as const).map((k) => ({
-              value: k,
-              label: m.sorts[k],
-            }))}
-          />
-        </div>
-      </div>
-      <div class="skills-row skills-row--spread">
-        <ChipGroup label={m.filter.group}>
-          <Chip
-            selected={f.suitableOnly}
-            onClick={() => setFilters({ suitableOnly: !f.suitableOnly })}
-          >
-            {m.filter.suitable}
-          </Chip>
-          <Chip
-            selected={f.savedOnly}
-            onClick={() => setFilters({ savedOnly: !f.savedOnly })}
-            count={p.bookmarks.length + p.required.length}
-          >
-            {m.filter.saved}
-          </Chip>
-          <Chip
-            selected={f.includeUnlocalized}
-            onClick={() => setFilters({ includeUnlocalized: !f.includeUnlocalized })}
-          >
-            {m.filter.unlocalized}
-          </Chip>
-        </ChipGroup>
-        <span data-testid="skill-count" aria-live="polite">
-          {m.filter.count(visible.length)}
-        </span>
-      </div>
+      <SkillFilters
+        filters={f}
+        savedCount={marks.bookmarks.length + marks.required.length}
+        visibleCount={visible.length}
+        onChange={setFilters}
+      />
       <ThemeProvider density="compact">
         <Table
           caption={m.title}
@@ -264,7 +143,7 @@ function SkillsTab({ data }: { data: SkillsData }) {
 
 export default function SkillsPage({ subpath }: FeaturePageProps) {
   const tab: TabId = subpath === 'factors' ? 'factors' : 'skills';
-  const { data, error, retry } = useSkillsData();
+  const { data, error, retry } = useLoad(loadSkillsData);
   return (
     <>
       <PageHeader title={m.title} />

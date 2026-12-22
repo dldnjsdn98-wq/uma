@@ -7,9 +7,11 @@ import { describe, expect, it } from 'vitest';
 import type { RgbaPixels, ScreenKind } from '@uma/schema/capture';
 import { createFrameAnalyzer, resolveProfile, type FeatureMatcher } from '@uma/vision';
 import { chrome, fillA, listWindow } from '../../../fixtures/capture/screens.mjs';
-import { loadScreenProfiles } from './profiles.ts';
+import synthetic from '../../../fixtures/capture/synthetic-profiles.json' with { type: 'json' };
+import { loadPhoneProfiles, loadScreenProfiles, mergeProfiles } from './profiles.ts';
 
-const profiles = loadScreenProfiles();
+/** 합성 화면 전용 프로필(+ 폰 프로필 예외): 기준점 모델 자체를 합성 틀로 본다. 앱 기본 프로필은 실기기 보정값 */
+const profiles = mergeProfiles(loadScreenProfiles(synthetic), loadPhoneProfiles());
 const matcher: FeatureMatcher = {
   match: async () => ({ groups: [], scale: 1, keypoints: 0 }),
   dispose() {},
@@ -178,5 +180,128 @@ describe('판정 진단(개발용, diagnostics)', () => {
     expect(on.candidates!.some((c) => c.origin === 'override') || on.candidates!.length === 4).toBe(
       true,
     );
+  });
+});
+
+describe('넓은 화면: 높이 기준 배율 + 가로 기준점(폴더블 펼침 0.90·태블릿)', () => {
+  const H = 800;
+  const WIDE: [string, number][] = [
+    ['3:4 태블릿(0.75)', 0.75],
+    ['폴드 펼침(0.90)', 0.9],
+    ['정사각(1.0)', 1],
+  ];
+  const wideFrame = (kind: ScreenKind, aspect: number, seed = 1) => {
+    const Wd = Math.round(H * aspect);
+    const img = chrome(kind, Wd, H, seed);
+    if (kind === 'support-detail') fillA(img, 0.05, 0.6, 0.15, 0.2, 'center', [60, 60, 80]);
+    return img;
+  };
+
+  for (const [label, aspect] of WIDE) {
+    it(`${label}: 다섯 화면 판별 + 목록 영역(가운데, 폭 = 높이 비례)`, async () => {
+      const a = analyzer();
+      const Wd = Math.round(H * aspect);
+      for (const kind of KINDS) {
+        const info = await ingest(a, wideFrame(kind, aspect));
+        expect(info.kind, `${label} ${kind}`).toBe(kind);
+        expect(info.area.width, `${label} ${kind} 영역`).toBe(Wd);
+        if (!info.list || kind === 'factor-detail') continue;
+        const want = listWindow(Wd, H);
+        expect(Math.abs(info.list.x - want.left), `${kind} left`).toBeLessThanOrEqual(Wd * 0.01);
+        expect(Math.abs(info.list.width - want.width), `${kind} width`).toBeLessThanOrEqual(
+          Wd * 0.01,
+        );
+        expect(Math.abs(info.list.y - want.top), `${kind} top`).toBeLessThanOrEqual(H * 0.01);
+      }
+    });
+  }
+
+  it('제목 띠는 왼쪽 끝, 하단 메뉴·목록은 가운데에 옮기고 타일 폭도 높이 비례로 줄인다', () => {
+    const p = resolveProfile(profiles, 900, 1000)!;
+    const s = p.screens.find((x) => x.kind === 'owned-cards')!;
+    const k = 0.5625 / 0.9;
+    const header = s.probes[0]!.at;
+    expect(header[0]).toBeCloseTo(0.42 * k, 6); // 왼쪽 기준: 높이 단위 거리
+    expect(header[1]).toBeCloseTo(0.008, 6); // 세로는 높이 비례
+    expect(s.list![0]).toBeCloseTo(0.5 - 0.5 * k, 6);
+    expect(s.list![2]).toBeCloseTo(k, 6);
+    expect(s.list![1]).toBeCloseTo(0.1, 6);
+    expect(s.tile!.width).toBeCloseTo(0.157 * k, 6);
+    // 기준점이 없는(scale) 육성 화면은 예전처럼 전체 비례
+    const hud = p.screens.find((x) => x.kind === 'training-hud')!;
+    expect(hud.probes[0]!.at).toEqual([0.42, 0.008, 0.33, 0.035]);
+  });
+
+  it('가운데 9:16 기둥만 잘라 보면 왼쪽 끝 제목 띠가 잘려 판별하지 않는다(기둥 자르기를 쓰지 않는 이유)', async () => {
+    const img = wideFrame('owned-cards', 0.9);
+    const gw = Math.round(H * 0.5625);
+    const x0 = Math.round((img.width - gw) / 2);
+    const info = await analyzer().ingest(img, {
+      profiles,
+      manualArea: [x0 / img.width, 0, gw / img.width, 1],
+    });
+    expect(info.kind).toBe('other');
+  });
+
+  for (const [label, o] of [
+    ['아래로 1%', { dy: 0.01 }],
+    ['오른쪽 1%', { dx: 0.01 }],
+    ['세로 2% 늘어남', { sy: 1.02 }],
+  ] as [string, { dx?: number; dy?: number; sy?: number }][]) {
+    it(`폴드 펼침 · ${label}: 판별되고 목록 위치가 보정된다`, async () => {
+      const a = analyzer();
+      const Wd = Math.round(H * 0.9);
+      for (const kind of ['owned-cards', 'support-detail', 'factor-detail'] as ScreenKind[]) {
+        const info = await ingest(a, perturb(wideFrame(kind, 0.9), o));
+        expect(info.kind, kind).toBe(kind);
+        if (!info.list) continue;
+        const want = listWindow(Wd, H);
+        const top = want.top * (o.sy ?? 1) + (o.dy ?? 0) * H;
+        expect(Math.abs(info.list.y - top), `${kind} top`).toBeLessThanOrEqual(H * 0.006);
+      }
+    });
+  }
+});
+
+describe('외부 게임 영역 후보(areaCandidates, 검은 띠 없는 필러박스)', () => {
+  /** 0.90 프레임 가운데에 9:16 게임 화면 전체를 넣고 좌우는 무늬 배경(게임이 기둥으로 그려지는 경우) */
+  function boxed(kind: ScreenKind = 'owned-cards') {
+    const H = 800;
+    const Wf = 720;
+    const gw = Math.round(H * (9 / 16));
+    const game = chrome(kind, gw, H, 1);
+    const data = new Uint8ClampedArray(Wf * H * 4);
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < Wf; x++) {
+        const v = ((x >> 3) + (y >> 3)) % 2 ? 150 : 90;
+        data.set([v, (v + x) % 255, 200 - (y % 60), 255], (y * Wf + x) * 4);
+      }
+    const x0 = Math.round((Wf - gw) / 2);
+    for (let y = 0; y < H; y++)
+      data.set(game.data.subarray(y * gw * 4, (y + 1) * gw * 4), (y * Wf + x0) * 4);
+    const r = [x0 / Wf, 0, gw / Wf, 1] as [number, number, number, number];
+    return { img: { width: Wf, height: H, data }, x0, r };
+  }
+
+  it('후보 영역을 같은 점수로 겨뤄 이기면 판정하고, 같은 소스 동안 고정한다', async () => {
+    const a = analyzer();
+    const u = boxed();
+    const info = await a.ingest(u.img, { profiles, manualArea: null, areaCandidates: [u.r] });
+    expect(info.kind).toBe('owned-cards');
+    expect(Math.abs(info.area.x - u.x0)).toBeLessThanOrEqual(1);
+    // 후보 없이 와도 고정된 영역에서 판정
+    const next = await ingest(a, boxed('factor-detail').img);
+    expect(next.kind).toBe('factor-detail');
+    expect(next.area).toEqual(info.area);
+  });
+
+  it('새 세션(reset)은 고정을 풀고, 재개(keepCalibration)는 유지한다', async () => {
+    const a = analyzer();
+    const u = boxed();
+    const first = await a.ingest(u.img, { profiles, manualArea: null, areaCandidates: [u.r] });
+    a.reset({ keepCalibration: true });
+    expect((await ingest(a, boxed('support-list').img)).area).toEqual(first.area);
+    a.reset();
+    expect((await ingest(a, boxed('support-list').img)).area).not.toEqual(first.area);
   });
 });

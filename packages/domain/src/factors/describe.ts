@@ -9,6 +9,7 @@ import type {
   FactorRowStatus,
   FactorStatus,
 } from './evaluate.ts';
+import type { FactorCatalogEntry } from './catalog.ts';
 
 export const FACTOR_CATEGORY_LABELS: Record<FactorCategory, string> = {
   stat: '청인자',
@@ -87,13 +88,13 @@ export function describeReason(r: FactorReason): string {
     case 'min':
       return `${r.kind === 'skills' ? '유효 스킬' : '확인한 히든'} ${r.actual}/${r.min}종${r.pending ? ' · 미확인 항목 검토 필요' : ' · 미달'}`;
     case 'required-missing':
-      return `필수 ${r.name} ${r.stars}★ 이상 · 없음`;
+      return `조건 인자 ${r.name} ${r.stars}★ 이상 · 없음`;
     case 'required-unreviewed':
-      return `필수 ${r.name} · 인식 확인 필요`;
+      return `조건 인자 ${r.name} · 인식 확인 필요`;
     case 'required-stars':
-      return `필수 ${r.name} · 별 수 부족`;
+      return `조건 인자 ${r.name} · 별 수 부족`;
     case 'required-row':
-      return `필수 ${r.name} · ${describeRowReason(r.reason)}`;
+      return `조건 인자 ${r.name} · ${describeRowReason(r.reason)}`;
     case 'incomplete':
       return '전체 목록·개체 소속 확인 전';
     case 'uncertain':
@@ -107,4 +108,29 @@ export function describeReason(r: FactorReason): string {
     case 'ok':
       return '저장한 기준 충족';
   }
+}
+
+/** 인자 효과 한 줄(현행 factorEffect, 도감 정보). 모르면 빈 문자열 */
+export function describeFactorEffect(
+  known:
+    | Pick<
+        FactorCatalogEntry,
+        'effectKind' | 'hintSkillName' | 'stat' | 'aptitude' | 'note' | 'category'
+      >
+    | undefined,
+): string {
+  if (!known) return '';
+  switch (known.effectKind) {
+    case 'randomStats':
+      return '계승 시 무작위 능력치 상승 · 수치·발동 확률 미산정';
+    case 'skillHint':
+      return `${known.hintSkillName ?? '스킬'} 스킬 힌트 · 한섭 힌트 레벨 미검증`;
+    case 'stat':
+      return `${known.stat ?? '능력치'} 상승 · 한섭 상승량 미검증`;
+    case 'aptitude':
+      return `${known.aptitude ?? '적성'} 적성 상승 · 한섭 발동 확률 미검증`;
+  }
+  if (known.hintSkillName && known.category !== 'stat' && known.category !== 'aptitude')
+    return `${known.hintSkillName} 스킬 힌트`;
+  return known.note ?? '';
 }

@@ -16,14 +16,19 @@ class OverlayPrefs(ctx: Context) {
         get() = sp.getFloat("panelX", 0.5f)
         set(v) = sp.edit().putFloat("panelX", v).apply()
     var panelY: Float
-        get() = sp.getFloat("panelY", 0.15f)
+        // 기본은 화면 위쪽: 훈련 버튼(아래)·이벤트 선택지(가운데 아래)를 덜 가린다(실기기 APK 108)
+        get() = sp.getFloat("panelY", 0f)
         set(v) = sp.edit().putFloat("panelY", v).apply()
     var panelW: Float
         get() = sp.getFloat("panelW", 0.86f)
         set(v) = sp.edit().putFloat("panelW", v).apply()
     var panelH: Float
-        get() = sp.getFloat("panelH", 0.42f)
+        get() = sp.getFloat("panelH", 0.34f)
         set(v) = sp.edit().putFloat("panelH", v).apply()
+    /** 클릭 통과를 처음 켰을 때 "버블을 길게 눌러 끄기"를 한 번 알렸는지 */
+    var clickThroughHintShown: Boolean
+        get() = sp.getBoolean("clickThroughHintShown", false)
+        set(v) = sp.edit().putBoolean("clickThroughHintShown", v).apply()
     var opacity: Float
         get() = sp.getFloat("opacity", 0.94f)
         set(v) = sp.edit().putFloat("opacity", v).apply()

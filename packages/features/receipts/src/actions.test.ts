@@ -26,19 +26,18 @@ import {
   moveEntry,
   newWork,
   nextReceiptName,
-  receiptsBackupSlice,
   reconcileReceipts,
   removeEntry,
-  removedPixels,
-  runStitch,
   setCrop,
   setCut,
   setMode,
   setSkip,
-  type ReceiptsDeps,
 } from './actions.ts';
+import { receiptsBackupSlice } from './backup.ts';
 import { PRESETS } from './presets.ts';
+import { runStitch } from './run-stitch.ts';
 import { ownerOf, stateStore, worksStore, type Crop } from './store.ts';
+import { removedPixels, type ReceiptsDeps } from './work-store.ts';
 
 // 합성 테스트는 원본 해상도로 엔진을 돌려 몇 초씩 걸린다
 vi.setConfig({ testTimeout: 60_000 });
@@ -461,5 +460,35 @@ describe('동시 입력', () => {
       left: 1,
       right: 0,
     });
+  });
+});
+
+describe('넘겨받은 작업의 평가 개체 이름(RCP-01)', () => {
+  it('돌아갈 경로가 있을 때만 연결하고, 이름은 다듬어 저장한다', async () => {
+    const { linkFor } = await import('./actions.ts');
+    expect(linkFor(undefined, '개체 1')).toBeNull();
+    expect(linkFor('/factors/draft')).toEqual({ returnTo: '/factors/draft' });
+    expect(linkFor('/factors/draft', '   ')).toEqual({ returnTo: '/factors/draft' });
+    expect(linkFor('/factors/draft', ' 개체 1 ')).toEqual({
+      returnTo: '/factors/draft',
+      individualName: '개체 1',
+    });
+    expect(linkFor('/x', 'ㄱ'.repeat(200))!.individualName).toHaveLength(120);
+  });
+
+  it('이름이 있는 작업도, 이름 필드가 없는 예전 작업도 그대로 읽힌다', async () => {
+    const backend = createMemoryBackend();
+    const a = await setup(backend);
+    const named = await createWork(a.deps, {
+      returnTo: '/factors/draft',
+      individualName: '개체 1',
+    });
+    const old = await createWork(a.deps, { returnTo: '/screens' });
+    const b = await setup(backend);
+    expect((await b.deps.works.get(named))!.link).toEqual({
+      returnTo: '/factors/draft',
+      individualName: '개체 1',
+    });
+    expect((await b.deps.works.get(old))!.link).toEqual({ returnTo: '/screens' });
   });
 });

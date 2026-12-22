@@ -22,7 +22,15 @@ export function raceSummary(p: GoalProfile): string {
 }
 
 export interface RailModel {
-  segments: { from: number; to: number; kind: 'straight' | 'corner'; label?: string }[];
+  segments: {
+    from: number;
+    to: number;
+    kind: 'straight' | 'corner';
+    label?: string;
+    short?: string;
+  }[];
+  /** 오르막·내리막(코너·직선 띠 위 얇은 띠, UI/UX #16) */
+  slopes: { from: number; to: number; kind: 'uphill' | 'downhill' }[];
   markers: { at: number; label: string; tone?: 'ink' | 'accent' }[];
 }
 
@@ -35,14 +43,19 @@ export function courseRail(p: GoalProfile): RailModel {
       to: s.end,
       kind: 'corner' as const,
       label: m.summary.corner(s.number),
+      short: String(s.number),
     })),
   ].sort((a, b) => a.from - b.from);
   const markers: RailModel['markers'] = [
     { at: p.recovery.conserveWindow.start, label: m.summary.conserve, tone: 'ink' },
     { at: c.spurtStart, label: m.summary.spurt, tone: 'accent' },
-    ...c.uphills.map((u) => ({ at: u.start, label: m.summary.uphill, tone: 'ink' as const })),
   ];
-  return { segments, markers };
+  // 오르막은 깃발 대신 구간 띠로 그린다(깃발은 판정·종반 같은 지점 표지만)
+  const slopes: RailModel['slopes'] = [
+    ...c.uphills.map((u) => ({ from: u.start, to: u.end, kind: 'uphill' as const })),
+    ...c.downhills.map((d) => ({ from: d.start, to: d.end, kind: 'downhill' as const })),
+  ].sort((a, b) => a.from - b.from);
+  return { segments, slopes, markers };
 }
 
 export interface SkillRow {
@@ -79,6 +92,18 @@ export function filterSkillRows(rows: readonly SkillRow[], f: RowFilter): SkillR
 }
 
 /** 핵심 스킬 상위 N개(필수 + 핵심, 한국어 명칭 우선) */
+/**
+ * 화면에 보이는 순위: 순위가 있는 스킬 중 한국에 나온 것(필수는 늘)만 순서대로 1부터.
+ * 프로필 순위(rank)는 미출시 스킬도 세어 표에서 3위가 빠진 것처럼 보이므로 쓰지 않는다.
+ * 미출시 스킬(목록에서 '미출시 포함'으로 볼 때)은 번호가 없다.
+ */
+export function shownRanks(rows: readonly SkillRow[]): Map<string, number> {
+  const ranked = rows
+    .filter((r) => r.v.rank != null && (r.entry.localized || r.v.grade === 'required'))
+    .sort((a, b) => a.v.rank! - b.v.rank!);
+  return new Map(ranked.map((r, i) => [r.v.skillId, i + 1]));
+}
+
 export function topSkills(rows: readonly SkillRow[], n = 10): SkillRow[] {
   return rows.filter((r) => r.v.grade === 'required' || r.v.grade === 'core').slice(0, n);
 }

@@ -5,251 +5,27 @@
  * - 같은 자리(위치 추적) 또는 같은 대표 id면 같은 후보로 합친다(중복 제거).
  * - 서포트는 보이는 카드마다 돌파 표시를 읽어 다수결로 정한다. 상세 화면이면 그림 대조 + 돌파로 교차 확인한다.
  * - 스크롤 추정이 실패하면 새 구간으로 보고 보이는 목록 전체를 다시 대조한다(id로 중복 제거).
+ *
+ * 역할: 후보·점수·돌파 표 candidates.ts, 목록 화면 card-list.ts(줄 맞춤 row-align.ts),
+ * 상세 화면 support-detail.ts(칭호·이름 판독 detail-name.ts).
  */
-import type { CandidateAlternative, RecognitionEvent, RgbaPixels } from '@uma/schema/capture';
-import { createTracker, majorityVote, normRect, type CandidateGroup, type Rect } from '@uma/vision';
-import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
-import { addRange, subtractRanges, type Range } from './ranges.ts';
+import type { ScreenRecognizer } from '../registry.ts';
+import { createCandidateStore, type OwnershipTarget } from './candidates.ts';
+import { createCardListReader } from './card-list.ts';
+import { createSupportDetailReader } from './support-detail.ts';
 
-type LB = 0 | 1 | 2 | 3 | 4;
+/** 육성 인식기 training-start.ts(T15)가 여기서 가져다 쓴다 */
+export { alternativesOf } from './candidates.ts';
 
-/** inlier 수 → 일치도(0~1). 40개 이상이면 1 */
-export const matchScore = (count: number): number => Math.min(1, Math.max(0, count / 40));
-
-interface Candidate {
-  key: string;
-  /** id → 최대 inlier */
-  hits: Map<string, number>;
-  seen: number;
-  lbVotes: (LB | null)[];
-  thumb?: RgbaPixels;
-  /** 목록 좌표(구간 안) */
-  x: number;
-  y: number;
-  segment: number;
-  lastEmitted: string;
-}
-
-const MAX_LB_VOTES = 7;
-
-export function alternativesOf(c: Pick<Candidate, 'hits'>): CandidateAlternative[] {
-  return [...c.hits.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .map(([id, count]) => ({ id, count, score: matchScore(count) }));
-}
-
-export function ownershipRecognizer(target: 'cards' | 'supports'): ScreenRecognizer {
-  const kinds =
-    target === 'cards' ? (['owned-cards'] as const) : (['support-list', 'support-detail'] as const);
-  const byId = new Map<string, Candidate>();
-  const all: Candidate[] = [];
-  let tracker = createTracker<Candidate>(1, `${target}:`);
-  let segment = 0;
-  let offset = 0;
-  let covered: Range[] = [];
-  let nextKey = 0;
-
-  const newSegment = (radius: number) => {
-    segment++;
-    offset = 0;
-    covered = [];
-    tracker = createTracker<Candidate>(radius, `${target}:s${segment}:`);
-  };
-
-  const topId = (c: Candidate) => alternativesOf(c)[0]?.id ?? '';
-
-  const toEvent = (c: Candidate, at: number): RecognitionEvent => {
-    const lb = majorityVote(c.lbVotes);
-    return {
-      type: 'candidate',
-      at,
-      target,
-      key: c.key,
-      alternatives: alternativesOf(c),
-      ...(target === 'supports'
-        ? { limitBreak: lb.conflict ? null : lb.value, limitBreakVotes: lb.votes }
-        : {}),
-      ...(c.thumb ? { thumb: c.thumb } : {}),
-      seen: c.seen,
-    };
-  };
-
-  /** 바뀐 후보만 사건으로 */
-  const emitIfChanged = (c: Candidate, at: number, out: RecognitionEvent[]) => {
-    const lb = majorityVote(c.lbVotes);
-    const sig = `${alternativesOf(c)
-      .map((a) => `${a.id}:${a.count}`)
-      .join(',')}|${lb.value}:${lb.votes}:${lb.conflict}|${c.seen}`;
-    if (sig === c.lastEmitted) return;
-    c.lastEmitted = sig;
-    out.push(toEvent(c, at));
-  };
-
-  const merge = (c: Candidate, g: CandidateGroup) => {
-    const before = topId(c);
-    for (const h of g.hits) c.hits.set(h.id, Math.max(c.hits.get(h.id) ?? 0, h.count));
-    c.seen++;
-    const after = topId(c);
-    if (after !== before) {
-      if (byId.get(before) === c) byId.delete(before);
-      if (!byId.has(after)) byId.set(after, c);
-    }
-  };
-
-  async function upsert(
-    g: CandidateGroup,
-    content: { x: number; y: number },
-    tileRect: Rect,
-    frameId: number,
-    ctx: RecognizerContext,
-  ): Promise<Candidate> {
-    const top = g.hits[0]!.id;
-    const near = tracker.find(content)?.data;
-    const existing = near ?? byId.get(top);
-    if (existing) {
-      merge(existing, g);
-      if (!near) {
-        // 다른 구간에서 이미 찾은 카드: 이 구간 자리도 기억
-        tracker.assign(content, () => existing);
-        existing.segment = segment;
-        existing.x = content.x;
-        existing.y = content.y;
-      }
-      return existing;
-    }
-    const c: Candidate = {
-      key: `${target}:${nextKey++}`,
-      hits: new Map(g.hits.map((h) => [h.id, h.count])),
-      seen: 1,
-      lbVotes: [],
-      x: content.x,
-      y: content.y,
-      segment,
-      lastEmitted: '',
-    };
-    try {
-      c.thumb = await ctx.analyzer.crop(frameId, tileRect, 72);
-    } catch {
-      /* 썸네일 없이 */
-    }
-    tracker.assign(content, () => c);
-    byId.set(top, c);
-    all.push(c);
-    return c;
-  }
-
-  async function detail(frame: AnalyzedFrame, ctx: RecognizerContext): Promise<RecognitionEvent[]> {
-    const { info } = frame;
-    const layout = info.layout!;
-    if (!layout.art) return [];
-    const art = normRect(layout.art, info.area);
-    const groups = await ctx.analyzer.match(info.id, art, 'supports');
-    const g = groups.sort((a, b) => b.hits[0]!.count - a.hits[0]!.count)[0];
-    if (!g) return [];
-    const c = byId.get(g.hits[0]!.id);
-    const cand =
-      c ??
-      (await (async () => {
-        const n: Candidate = {
-          key: `${target}:${nextKey++}`,
-          hits: new Map(),
-          seen: 0,
-          lbVotes: [],
-          x: -1,
-          y: -1,
-          segment: -1,
-          lastEmitted: '',
-        };
-        try {
-          n.thumb = await ctx.analyzer.crop(info.id, art, 72);
-        } catch {
-          /* 없이 */
-        }
-        byId.set(g.hits[0]!.id, n);
-        all.push(n);
-        return n;
-      })());
-    merge(cand, g);
-    if (layout.limitBreak) {
-      const [read] = await ctx.analyzer.limitBreaks(info.id, [art], layout.limitBreak, 0.03);
-      // 상세 화면은 크고 또렷하므로 두 표
-      if (read && read.value !== null) cand.lbVotes.push(read.value, read.value);
-      while (cand.lbVotes.length > MAX_LB_VOTES) cand.lbVotes.shift();
-    }
-    const out: RecognitionEvent[] = [];
-    emitIfChanged(cand, frame.at, out);
-    return out;
-  }
-
+export function ownershipRecognizer(target: OwnershipTarget): ScreenRecognizer {
+  const store = createCandidateStore(target);
+  const list = createCardListReader(store);
+  const detail = createSupportDetailReader(store);
   return {
     id: `ownership:${target}`,
-    kinds,
-    async recognize(frame, ctx) {
-      const { info } = frame;
-      const layout = info.layout;
-      if (!layout) return [];
-      if (info.kind === 'support-detail') return detail(frame, ctx);
-      const list = info.list;
-      if (!list || !layout.tile) return [];
-      const tw = layout.tile.width * info.area.width;
-      const th = tw * layout.tile.aspect;
-      const half = th / 2;
-      if (frame.kindChanged || !info.scroll || !info.scroll.ok) newSegment(Math.max(8, tw * 0.45));
-      else offset += info.scroll.dy;
-
-      const out: RecognitionEvent[] = [];
-      const visibleCenters: Range = [offset + half, offset + list.height - half];
-      const gaps = subtractRanges(visibleCenters, covered);
-      const gapTotal = gaps.reduce((s, [a, b]) => s + (b - a), 0);
-      const touched = new Set<Candidate>();
-      if (gaps.length && (gapTotal >= th * 0.3 || covered.length === 0)) {
-        const pad = th * 0.15;
-        const lo = Math.max(offset, gaps[0]![0] - half - pad);
-        const hi = Math.min(offset + list.height, gaps[gaps.length - 1]![1] + half + pad);
-        if (hi - lo >= th * 0.8) {
-          const rect: Rect = {
-            x: list.x,
-            y: list.y + (lo - offset),
-            width: list.width,
-            height: hi - lo,
-          };
-          const groups = await ctx.analyzer.match(info.id, rect, target);
-          for (const g of groups) {
-            const content = { x: g.x, y: g.y - list.y + offset };
-            const tileRect = { x: g.x - tw / 2, y: g.y - half, width: tw, height: th };
-            touched.add(await upsert(g, content, tileRect, info.id, ctx));
-          }
-          covered = addRange(covered, [lo + half, hi - half]);
-        }
-      }
-      // 돌파: 이 구간에서 자리를 아는 카드 중 화면 안에 다 보이는 것
-      if (target === 'supports' && layout.limitBreak) {
-        const visible = all.filter(
-          (c) =>
-            c.segment === segment &&
-            c.y >= visibleCenters[0] &&
-            c.y <= visibleCenters[1] - th * 0.15 &&
-            c.lbVotes.length < MAX_LB_VOTES,
-        );
-        if (visible.length) {
-          const arts = visible.map((c) => ({
-            x: c.x - tw / 2,
-            y: list.y + (c.y - offset) - half,
-            width: tw,
-            height: th,
-          }));
-          const reads = await ctx.analyzer.limitBreaks(info.id, arts, layout.limitBreak, 0.08);
-          visible.forEach((c, i) => {
-            c.lbVotes.push(reads[i]?.value ?? null);
-            touched.add(c);
-          });
-        }
-      }
-      for (const c of touched) emitIfChanged(c, frame.at, out);
-      return out;
-    },
-    finish(at) {
-      return all.length ? [{ type: 'list-end', at, target }] : [];
-    },
+    kinds: target === 'cards' ? ['owned-cards'] : ['support-list', 'support-detail'],
+    recognize: (frame, ctx) =>
+      frame.info.kind === 'support-detail' ? detail(frame, ctx) : list(frame, ctx),
+    finish: (at) => (store.all.length ? [{ type: 'list-end', at, target }] : []),
   };
 }

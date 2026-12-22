@@ -16,6 +16,10 @@ const LOCAL_VARS = new Set([
   'ped-color',
   'rail-width',
   'rail-color',
+  // 표 가로 넘침 그림자를 덮는 면 색(면 위 표에서 바꾼다)
+  'table-cover',
+  // 이미지 격자 칸 최소 폭
+  'grid-col',
 ]);
 
 function* files(dir: string): Generator<string> {

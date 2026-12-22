@@ -4,6 +4,8 @@ import type { LineageFailure, PositionMode, TreeWarning } from '@uma/domain/line
 import type { RecommendReason } from '@uma/domain/lineage';
 
 export const n0 = (v: number) => Math.round(v).toLocaleString('ko-KR');
+/** 기본 상성 산식 출처(ウマ娘.tools 공지) */
+export const AFFINITY_FORMULA_URL = 'https://xn--gck1f423k.xn--1bvt37a.tools/announcements/4';
 const sec = (ms: number) => `${(ms / 1000).toFixed(1)}초`;
 export const apt = (k: AptitudeKey) => APTITUDE_NAMES[k];
 export const grade = (g: number) => GRADE_LABELS[g] ?? '?';
@@ -24,13 +26,13 @@ export const m = {
     cancel: '탐색 취소',
     apply: '반영',
     show: '트리에 표시',
-    deck: '덱 설계',
+    deck: '인자작 덱 설계',
     undo: '되돌리기',
     redo: '다시 실행',
-    clear: '빈 가계도',
+    clear: '비우기',
     image: '그림 저장',
-    slots: '저장 슬롯',
-    full: '증조·현조 보기',
+    slots: '슬롯 열기',
+    full: '윗세대 보기',
     recommend: '이 칸 추천',
     pick: '캐릭터 선택',
     empty: '비우기',
@@ -63,7 +65,7 @@ export const m = {
     pace: '각질',
     output: '부모·조부모 적인자',
     outputAuto: '자동',
-    required: '반드시 포함할 계승기',
+    required: '목표 계승기',
     requiredHelp:
       '부모·조부모 6칸 안에 그 계승기를 가진 의상을 둬요. 부모 고정은 직계 부모(최대 2개)',
     pin: '부모 고정',
@@ -122,7 +124,7 @@ export const m = {
     skillRaw: (v: number) => `전체 목표 대비 ${Math.round(v)}%`,
     deckSkills: '덱으로 챙길 스킬',
     deckSkillsHelp:
-      '후보 부모 중 아무도 줄 수 없는 목표 스킬이에요. 인자작 덱에서 흰 인자로 챙기세요',
+      '후보 부모 중 아무도 줄 수 없는 목표 스킬이에요. 인자작 덱에서 흰인자로 챙기세요',
     red: '적인자',
     newTrainings: '새 육성',
     why: '근거',
@@ -132,6 +134,19 @@ export const m = {
     none: '없음',
     affinityOnly: 'GⅠ 보정 제외',
     individual: '실제 개체',
+    /** 안마다 근거 한 줄: 확보 확률이 높은 목표 스킬 2개 + 새 육성 수(목적 함수가 없으면 상성) */
+    reason: (skills: readonly string[], fresh: number, affinity: number) =>
+      [
+        skills.length ? `${skills.join(', ')} 확보` : `상성 ${n0(affinity)}점`,
+        fresh ? `새로 육성 ${fresh}명` : '새로 육성 없음',
+      ].join(', '),
+  },
+  zoom: {
+    label: '트리 배율',
+    out: '축소',
+    in: '확대',
+    fit: '화면 맞춤',
+    percent: (p: number) => `${p}%`,
   },
   tree: {
     label: '가계도 트리',
@@ -143,6 +158,16 @@ export const m = {
     moveHint: (i: number) => `#${i} 이동할 칸을 고르세요. Esc로 취소`,
     moved: (a: number, b: number) => `#${a} → #${b} 이동함`,
     hidden: '실제 개체 아래',
+    reset: '처음으로',
+    resetHelp: '이 화면을 연 때의 트리와 설정으로 돌아가요. 되돌리기로 다시 올 수 있어요',
+    resetDone: '처음 입력으로 돌아감',
+    why: '상성 근거',
+    term: (slots: readonly number[]) => slots.map((i) => `#${i}`).join(' ↔ '),
+    termNone: '미확정',
+    formula:
+      '7항 = 주자-부모1 + 주자-부모2 + 부모1-부모2 + (주자, 부모, 조부모) 4항. 2인은 함께 속한 관계 그룹 점수 합, 3인은 셋이 모두 속한 그룹 합이에요. GⅠ 보정은 넣지 않아요',
+    formulaLink: '산식',
+    sourceLink: '관계 데이터',
   },
   gen: (i: number) => GEN[Math.floor(Math.log2(i + 1))] ?? '',
   slotName: (i: number, path: string) =>
@@ -164,11 +189,13 @@ export const m = {
   acquisition: {
     'runner-unowned': '미보유',
     rental: '대여',
+    'rental-line': '대여 계통',
     train: '직접 육성',
     individual: '실제 개체',
   } as Record<string, string>,
   owned: '보유',
   unowned: '미보유',
+  rentalNeeded: '대여 필요',
   ownedOnly: '보유만',
   node: {
     title: (i: number, name: string) => `#${i} ${name}`,
@@ -195,6 +222,13 @@ export const m = {
     badge: '배지',
     target: '대상 칸',
     seedAdvice: '준비 안내(필수 조건 아님)',
+    correction: '시작 보정',
+    correctionNone: '추가 보정 0★',
+    unreachable: '도달 불가',
+    rentals: '이 육성의 대여',
+    rentalsNone: '없음',
+    rentalSource: '대여 원본',
+    rentalSourceHelp: '등록한 대여 이력이에요. 원본은 바꾸지 않아요',
   },
   recommend: {
     title: (i: number) => `#${i} 한 칸 추천`,
@@ -252,16 +286,16 @@ export const m = {
     const map: Record<string, string> = {
       'runner-missing': '최종 주자가 목록에 없어요',
       'output-off-race': '대회와 다른 적인자는 부모·조부모에 둘 수 없어요',
-      'required-too-many': '필수 계승기는 6개까지예요',
+      'required-too-many': '목표 계승기는 6개까지예요',
       'required-unknown': `계승 의상을 찾을 수 없는 스킬: ${f.name ?? ''}`,
       'required-unreleased': `출시된 계승 의상이 없어요: ${f.name ?? ''}`,
       'pins-too-many': '부모 고정은 2개까지예요',
-      'pin-not-required': '부모 고정 계승기가 필수 목록에 없어요',
-      'required-unplaceable': `필수 계승기를 둘 의상이 없어요: ${f.name ?? ''}`,
+      'pin-not-required': '부모 고정 계승기가 목표 계승기 목록에 없어요',
+      'required-unplaceable': `목표 계승기를 둘 의상이 없어요: ${f.name ?? ''}`,
       'pin-conflict': '부모 고정을 만족하는 부모 쌍이 없어요. 같은 캐릭터·보유·적성을 확인하세요',
       'seed-turf': `${at}기반마는 기본 잔디 A 이상이어야 해요`,
       'precise-slot-conflict': '고정 조건과 충돌해요',
-      'beam-empty': '고정·대여·필수 계승기·보유 조건을 함께 만족하는 후보가 없어요',
+      'beam-empty': '고정·대여·목표 계승기·보유 조건을 함께 만족하는 후보가 없어요',
       interrupted: '탐색을 중단했어요',
       'no-feasible': '세대별 적성 보정이 가능한 후보를 찾지 못했어요',
       'search-exhausted': '검사 범위에서 성립 후보가 없어요',
@@ -322,7 +356,7 @@ export const m = {
       case 'rental-mismatch':
         return '대여 원본과 다름';
       case 'required-missing':
-        return `${w.parent ? '필수 부모' : '필수 계승기'} ${w.name} 없음`;
+        return `${w.parent ? '부모 고정' : '목표 계승기'} ${w.name} 없음`;
     }
   },
   reason: (r: RecommendReason): string =>

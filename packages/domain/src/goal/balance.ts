@@ -31,12 +31,20 @@ export function defaultBalanceRules(
   course: Pick<CourseAnalysis, 'distanceType'>,
   _pace: Pace,
   recovery: Pick<RecoveryEstimate, 'requiredPct'>,
+  /** 공략 값: accelMin이 있으면 종반 가속 최소 개수로 쓴다 */
+  guide: { accelMin?: number | null } = {},
 ): BalanceRule[] {
   const short = course.distanceType === 'short' || course.distanceType === 'mile';
+  const accelMin = guide.accelMin ?? (short ? 2 : 1);
   const minPct = Math.ceil(recovery.requiredPct * 2) / 2;
   return [
     { kind: 'recovery', id: 'recovery', enabled: minPct > 0, minPct },
-    { kind: 'acceleration', id: 'acceleration', enabled: true, minCount: short ? 2 : 1 },
+    {
+      kind: 'acceleration',
+      id: 'acceleration',
+      enabled: true,
+      minCount: Math.min(5, Math.max(0, Math.round(accelMin))),
+    },
     {
       kind: 'diminishing',
       id: 'speed-cap',
@@ -135,7 +143,8 @@ export function evaluateBalance(
     }
     switch (rule.kind) {
       case 'recovery': {
-        // 온존 판정 뒤에 발동하는 회복은 온존을 막지 못해 기준에 넣지 않는다
+        // 온존 판정 뒤에 발동하는 회복은 온존을 막지 못해 기준에 넣지 않는다. 판정 구간 안 회복은
+        // 2초마다 하는 재판정 일부를 막을 수 있어 넣는다(T13 구입장과 같은 기준, 결정 기록 참고)
         const heal = skills.filter((s) => s.recoveryPct > 0 && s.recoveryTiming !== 'after');
         const actual = round1(heal.reduce((n, s) => n + s.recoveryPct, 0));
         results.push({

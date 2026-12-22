@@ -1,21 +1,23 @@
 import type { PersistedValue } from '@uma/runtime';
-import { Collapsible, Drawer, Segmented, Select, Switch, toast } from '@uma/ui';
+import { Collapsible, Drawer, Segmented, Select, toast } from '@uma/ui';
 import { futureData } from './data.ts';
 import { m } from './messages.ts';
-import type { FuturePlan } from './store.ts';
+import type { FutureOverride, FuturePlan } from './store.ts';
+import { OverridesPanel } from './OverridesPanel.tsx';
 import { DateField, FieldGrid, NumberField } from './fields.tsx';
+import { PurchaseEditor } from './PurchaseEditor.tsx';
 
-const RES = ['jewels', 'charTickets', 'supportTickets', 'shards'] as const;
-
-/** 현재 상태 입력(FUT-01). 바꾸는 즉시 저장하고 화면이 다시 계산된다. */
+/** 랭크·패키지 구매 일정·월초 상점·기대값(FUT-01). 보유 재화·기준일은 화면 위 보유 줄(HoldingsBar). */
 export function StateDrawer({
   open,
   onClose,
   plan,
+  overrides,
 }: {
   open: boolean;
   onClose: () => void;
   plan: PersistedValue<FuturePlan>;
+  overrides: readonly FutureOverride[];
 }) {
   const p = plan.value.value;
   const tables = futureData.value?.income.tables ?? [];
@@ -39,25 +41,6 @@ export function StateDrawer({
   return (
     <Drawer open={open} onClose={onClose} title={m.state.title}>
       <div class="future-stack">
-        <DateField
-          label={m.state.base}
-          help={m.state.baseHelp}
-          value={p.base}
-          testId="future-base"
-          onChange={(v) => set((c) => ({ ...c, base: v }))}
-        />
-        <h3 class="future-subhead">{m.state.holdings}</h3>
-        <FieldGrid>
-          {RES.map((k) => (
-            <NumberField
-              key={k}
-              label={m.res[k]}
-              value={p.holdings[k]}
-              testId={`future-hold-${k}`}
-              onChange={(v) => set((c) => ({ ...c, holdings: { ...c.holdings, [k]: v ?? 0 } }))}
-            />
-          ))}
-        </FieldGrid>
         <h3 class="future-subhead">{m.state.ranks}</h3>
         <FieldGrid>
           {rankSelect('circle', 'circle', m.state.circle)}
@@ -66,37 +49,7 @@ export function StateDrawer({
           {rankSelect('loh', 'loh', m.state.loh)}
         </FieldGrid>
         <h3 class="future-subhead">{m.state.products}</h3>
-        <Segmented
-          label={m.state.pass}
-          value={p.pass}
-          onChange={(v) => set((c) => ({ ...c, pass: v }))}
-          items={[
-            { value: 'premium', label: m.state.passPremium },
-            { value: 'normal', label: m.state.passNormal },
-          ]}
-        />
-        <Switch
-          label={m.state.dailyPack}
-          checked={p.purchases.dailyPack}
-          onChange={(v) => set((c) => ({ ...c, purchases: { ...c.purchases, dailyPack: v } }))}
-        />
-        {p.purchases.dailyPack && (
-          <DateField
-            label={m.state.dailyPackDate}
-            value={p.purchases.dailyPackDate}
-            onChange={(v) =>
-              set((c) => ({ ...c, purchases: { ...c.purchases, dailyPackDate: v } }))
-            }
-          />
-        )}
-        {(['selectTicket', 'heukwoo', 'medalShop'] as const).map((k) => (
-          <Switch
-            key={k}
-            label={m.state[k]}
-            checked={p.purchases[k]}
-            onChange={(v) => set((c) => ({ ...c, purchases: { ...c.purchases, [k]: v } }))}
-          />
-        ))}
+        <PurchaseEditor plan={plan} />
         <h3 class="future-subhead">{m.state.monthlyShop}</h3>
         <FieldGrid>
           <NumberField
@@ -153,6 +106,7 @@ export function StateDrawer({
             />
           </div>
         </Collapsible>
+        {futureData.value && <OverridesPanel data={futureData.value} overrides={overrides} />}
       </div>
     </Drawer>
   );

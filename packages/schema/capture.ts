@@ -120,6 +120,18 @@ export const Anchor = z.enum(ANCHORS);
 export type Anchor = z.infer<typeof Anchor>;
 
 /**
+ * 가로 기준점(선택). 기준 비율보다 **넓은** 화면(폴더블 펼침·태블릿)에서 게임은 높이에 맞춰 크기를 정하고
+ * UI를 좌우 가장자리에 붙인다(Unity CanvasScaler Expand와 같은 방식). 그때 y·높이는 높이 비례, 폭은 높이 비례,
+ * x는 기준점에서 **높이 단위** 거리를 유지한다:
+ * - `left`: 왼쪽 가장자리에서의 거리 · `right`: 오른쪽 가장자리에서의 거리 · `center`: 가운데에서의 거리(기본)
+ * 기준 비율보다 긴 화면에서는 쓰지 않는다(그때는 세로 기준점). 세로 기준점이 `scale`인 사각형은 넓은 화면에서도
+ * 예전처럼 전체 비례다.
+ */
+export const ANCHORS_X = ['left', 'center', 'right'] as const;
+export const AnchorX = z.enum(ANCHORS_X);
+export type AnchorX = z.infer<typeof AnchorX>;
+
+/**
  * 판별 탐침: 영역 평균색이 color에서 tolerance(채널별 최대 차) 안이면 맞음.
  * texture를 주면 영역 회색조 표준편차 조건(min·max)도 본다.
  */
@@ -130,6 +142,8 @@ export const ScreenProbe = z.object({
   texture: z.object({ min: z.number().optional(), max: z.number().optional() }).optional(),
   /** 기준점(선택, 없으면 레이아웃의 anchors.default → scale) */
   anchor: Anchor.optional(),
+  /** 가로 기준점(선택, 넓은 화면에서만. 없으면 레이아웃의 anchorsX.default → center) */
+  anchorX: AnchorX.optional(),
 });
 export type ScreenProbe = z.infer<typeof ScreenProbe>;
 
@@ -143,6 +157,7 @@ export const ScreenLandmark = z.object({
   color: Rgb,
   tolerance: z.number().min(0).max(255).default(40),
   anchor: Anchor.optional(),
+  anchorX: AnchorX.optional(),
 });
 export type ScreenLandmark = z.infer<typeof ScreenLandmark>;
 
@@ -194,8 +209,29 @@ export const ScreenLayout = z.object({
       regions: z.record(z.string(), Anchor).optional(),
     })
     .optional(),
+  /** 가로 기준점(선택, 넓은 화면에서만). 모양은 anchors와 같다. 없으면 모두 `center` */
+  anchorsX: z
+    .object({
+      default: AnchorX.optional(),
+      list: AnchorX.optional(),
+      art: AnchorX.optional(),
+      regions: z.record(z.string(), AnchorX).optional(),
+    })
+    .optional(),
   /** 배율·오프셋 자동 보정 기준(선택) */
   landmarks: z.array(ScreenLandmark).optional(),
+  /**
+   * 목록 끝 표시(선택): 목록 안에 이 색 가로 띠가 보이면 그 아래 카드는 세지 않는다
+   * (예: 보유 말 목록의 "미해방 육성 우마무스메" 구분 띠 아래 회색 카드는 보유가 아니다).
+   * 한 줄에서 띠 색 픽셀이 minFraction 이상인 줄이 2줄 이상 이어지면 띠.
+   */
+  listStop: z
+    .object({
+      color: Rgb,
+      tolerance: z.number().min(0).max(255).default(40),
+      minFraction: z.number().min(0).max(1).default(0.6),
+    })
+    .optional(),
 });
 export type ScreenLayout = z.infer<typeof ScreenLayout>;
 
@@ -306,7 +342,7 @@ export type TrainingRecognitionEvent =
       /** 스피드·스태미나·파워·근성·지능 순. 못 읽은 칸은 null */
       stats: (number | null)[];
       skillPt: number | null;
-      /** 의욕 원문(예: "절호조") */
+      /** 의욕 원문(예: "최상") */
       moodText: string | null;
       /** 체력 막대 비율 0~100(보이는 경우) */
       energy: number | null;

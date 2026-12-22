@@ -34,8 +34,8 @@ export function storeBackupSlice(
       prepare(payload);
     },
     async import(payload) {
-      // 모든 store를 먼저 마이그레이션·검증(예외가 나면 아무것도 바꾸지 않음)한 뒤 교체한다.
-      for (const p of prepare(payload)) await get().commitRestore(p);
+      // 모든 store를 먼저 마이그레이션·검증(예외가 나면 아무것도 바꾸지 않음)한 뒤 한 트랜잭션으로 교체한다.
+      await get().commitRestoreMany(prepare(payload));
     },
   };
 }
@@ -104,7 +104,14 @@ export class BackupError extends Error {
 export async function restoreBackup(
   slices: readonly BackupSlice[],
   backup: CollectedBackup,
-  opts: { only?: readonly string[] } = {},
+  opts: {
+    only?: readonly string[];
+    /**
+     * 주면 가져오기 전에 저장소 전체(사진 포함)를 떠 두고, 어느 slice든 교체 중 실패하면 그 상태로 되돌린다.
+     * 없으면 slice마다 따로 원자적이다(앞 slice는 바뀐 채 남을 수 있음).
+     */
+    storage?: Pick<Storage, 'snapshot' | 'restoreSnapshot'>;
+  } = {},
 ): Promise<RestoreReport> {
   const { manifest, payloads } = backup;
   if (manifest?.format !== BACKUP_FORMAT) throw new BackupError('인자 공방 백업 파일이 아닙니다');
@@ -135,6 +142,23 @@ export async function restoreBackup(
       throw new BackupError(`"${slice.title}" 데이터가 올바르지 않습니다: ${(e as Error).message}`);
     }
   }
-  for (const [slice, payload] of plan) await slice.import(payload);
+  const snapshot = opts.storage ? await opts.storage.snapshot() : null;
+  for (const [slice, payload] of plan) {
+    try {
+      await slice.import(payload);
+    } catch (e) {
+      if (!snapshot || !opts.storage) throw e;
+      try {
+        await opts.storage.restoreSnapshot(snapshot);
+      } catch (rollback) {
+        throw new BackupError(
+          `"${slice.title}" 가져오기에 실패했고 되돌리지도 못했습니다: ${(rollback as Error).message}`,
+        );
+      }
+      throw new BackupError(
+        `"${slice.title}" 가져오기에 실패해 가져오기 전 상태로 되돌렸습니다: ${(e as Error).message}`,
+      );
+    }
+  }
   return { restored: plan.map(([s]) => s.id), unknown };
 }

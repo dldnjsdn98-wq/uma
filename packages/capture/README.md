@@ -37,7 +37,7 @@ await pipeline.run(); // pause() · resume() · stop()
 | `arraySource`, `imageFileSource`, `videoFileSource`                                         | 메모리 RGBA(측정·테스트) / 이미지 파일 / 녹화 영상(seek로 결정적 추출, CAP-06)                                         |
 | `androidFrameSource(port, { label, timeoutMs, decode })` (`@uma/capture/android`)           | 안드로이드(T19): 네이티브가 축소·인코딩·건너뛴 프레임을 `nextFrame({ afterSeq, timeoutMs })`로 당겨 온다               |
 | `loadPhoneProfiles()`                                                                       | 폰 세로 18:9·20:9·21:9 프로필 틀(`profiles/phone.json`, T19). 19.5:9는 default의 `portrait-tall`                       |
-| `loadScreenProfiles(raw?)`                                                                  | `profiles/default.json` 검증 읽기(합성 기준 초안 — 실제 녹화로 보정)                                                   |
+| `loadScreenProfiles(raw?)`                                                                  | `profiles/default.json` 검증 읽기(실기기 보정값)                                                                       |
 | `ScreenRecognizer` `{ id, kinds, recognize(frame, ctx), finish? }`                          | 화면 종류별 인식기 계약. `ctx`: `analyzer`(FrameAnalyzerPort), `ocr`, `signal`, `options`                              |
 | `createRecognizerRegistry()`, `recognizers`, `registerRecognizer(id, factory)`              | 등록표(세션마다 factory로 새 인스턴스). T15 육성 인식기는 `registerTrainingRecognizers`                                |
 | `registerDefaultRecognizers(registry)`, `ownershipRecognizer(target)`, `factorRecognizer()` | 기본 인식기                                                                                                            |
@@ -52,7 +52,9 @@ await pipeline.run(); // pause() · resume() · stop()
 
 ## 화면 프로필(데이터)
 
-`profiles/default.json` — 기준 `portrait-9x16`(PC, `adapt: 0.40~0.80`). 다른 화면비는 **기준점 모델**로 계산한다: 탐침·영역마다 `anchor`(`top`·`bottom`·`center`·`fill`·`scale`, 없으면 레이아웃의 `anchors.default` → `scale`)를 두고 폭 단위 거리를 유지해 y·높이를 다시 정한다(긴 화면에서 UI가 위·아래로 벌어지고 목록은 늘어남). 그 비율에 맞는 프로필(예: `phone.json`의 `phone-21x9`)이 있으면 그 화면을 먼저 시도하고, 실제로 더 잘 맞는 쪽(제자리 일치 탐침이 많은 쪽)을 고른다. `landmarks`(헤더·하단 메뉴 띠)로 배율·오프셋을 스스로 보정하고 같은 소스 동안 재사용한다. 실측 계수는 데이터만 바꾸면 된다. `profiles/phone.json` — 폰 18:9·20:9·21:9 틀(T19, portrait-tall 복사본, 폰 녹화로 보정) 화면 종류마다 탐침(정규화 사각형 평균색·질감), 목록 영역, 타일 크기, 돌파 마름모 위치·색, 인자 열 수. 게임 UI가 바뀌면 이 파일만 고친다. 측정은 `tools/capture-check`.
+`profiles/default.json`은 **실기기 보정값**이다(갤럭시 폴드 접은 화면 1080×2520·펼친 화면 1080×1200 실측, `fixtures/capture/fold`). 보유 목록·서포트 목록·인자 상세·육성 HUD·육성 이벤트(제목 띠 색별 3종)를 실측했고, 서포트 상세·스킬 구매·힌트·스킬·육성 시작은 아직 합성 초안이다. 목록 화면 UI는 안전 영역(상단 인셋 제외) 기준, 다이얼로그는 화면 전체 기준이다: 상단 인셋이 있는 기기는 소스가 안전 영역을 게임 영역 후보(`areaCandidates`)로 준다. 합성 화면(`fixtures/capture/screens.mjs`·`training-screens.mjs`)은 `fixtures/capture/synthetic-profiles.json`(합성 전용)으로 그리고 잰다.
+
+`profiles/default.json` — 기준 `portrait-9x16`(PC, `adapt: 0.40~1.0`). 다른 화면비는 **기준점 모델**로 계산한다: 탐침·영역마다 `anchor`(`top`·`bottom`·`center`·`fill`·`scale`, 없으면 레이아웃의 `anchors.default` → `scale`)를 두고 폭 단위 거리를 유지해 y·높이를 다시 정한다(긴 화면에서 UI가 위·아래로 벌어지고 목록은 늘어남). 기준보다 넓은 화면(폴더블 펼침·태블릿)은 높이 기준으로 크기를 정하고 `anchorX`(`left`·`center`·`right`, 없으면 `anchorsX.default` → `center`)에서 높이 단위 거리를 유지해 x·폭을 정한다(UI가 좌우 가장자리로 벌어짐). 그 비율에 맞는 프로필(예: `phone.json`의 `phone-21x9`)이 있으면 그 화면을 먼저 시도하고, 실제로 더 잘 맞는 쪽(제자리 일치 탐침이 많은 쪽)을 고른다. `landmarks`(헤더·하단 메뉴 띠)로 배율·오프셋을 스스로 보정하고 같은 소스 동안 재사용한다. 실측 계수는 데이터만 바꾸면 된다. `profiles/phone.json` — 폰 18:9·20:9·21:9 틀(T19, portrait-tall 복사본, 폰 녹화로 보정) 화면 종류마다 탐침(정규화 사각형 평균색·질감), 목록 영역, 타일 크기, 돌파 마름모 위치·색, 인자 열 수. 게임 UI가 바뀌면 이 파일만 고친다. 측정은 `tools/capture-check`.
 
 ## 육성 화면 인식기(T15)
 

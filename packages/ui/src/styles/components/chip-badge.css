@@ -1,0 +1,96 @@
+.uma-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: calc(var(--uma-control-h) - 6px);
+  padding: 0 10px;
+  border: 1px solid var(--uma-line-strong);
+  border-radius: var(--uma-radius-sm);
+  background: var(--uma-surface);
+  color: var(--uma-text);
+  font-size: var(--uma-text-xs);
+  font-weight: var(--uma-weight-strong);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.uma-chip:hover {
+  border-color: var(--uma-text);
+}
+.uma-chip[aria-pressed='true'] {
+  border-color: var(--uma-accent);
+  background: var(--uma-accent-soft);
+}
+.uma-chip__count {
+  color: var(--uma-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.uma-chip--static {
+  cursor: default;
+}
+.uma-chip--static:hover {
+  border-color: var(--uma-line-strong);
+}
+.uma-chip--factor {
+  border-left-width: 3px;
+}
+.uma-chip--blue {
+  border-left-color: var(--uma-factor-stat);
+}
+.uma-chip--red {
+  border-left-color: var(--uma-factor-aptitude);
+}
+.uma-chip--green {
+  border-left-color: var(--uma-factor-unique);
+}
+.uma-chip--white {
+  border-left-color: var(--uma-line-strong);
+}
+.uma-chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.uma-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--uma-line);
+  border-radius: var(--uma-radius-sm);
+  color: var(--uma-text-muted);
+  font-size: 11px;
+  font-weight: var(--uma-weight-strong);
+  line-height: 1;
+  white-space: nowrap;
+}
+/* 이미지 위에 올린 중립 배지는 바탕을 채워 읽히게(이미지 카드 overlay 등). 색 배지는 이미 바탕이 있다 */
+.uma-image-card__frame .uma-badge:not([class*='uma-badge--']) {
+  background: var(--uma-surface);
+  color: var(--uma-text);
+  border-color: var(--uma-line-strong);
+}
+.uma-badge .uma-icon {
+  width: 12px;
+  height: 12px;
+}
+.uma-badge--accent {
+  border-color: transparent;
+  background: var(--uma-accent-soft);
+  color: var(--uma-accent-strong);
+}
+.uma-badge--ok {
+  border-color: transparent;
+  background: var(--uma-ok-soft);
+  color: var(--uma-ok);
+}
+.uma-badge--warn {
+  border-color: transparent;
+  background: var(--uma-warn-soft);
+  color: var(--uma-warn);
+}
+.uma-badge--danger {
+  border-color: transparent;
+  background: var(--uma-danger-soft);
+  color: var(--uma-danger);
+}

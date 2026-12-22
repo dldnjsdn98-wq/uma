@@ -43,6 +43,20 @@ describe('보유 검색', () => {
     expect(matchItem('수스즈', special)).toBe(false);
   });
 
+  it('라인크래프트: 데이터 표기 "라인 크라프트"와 달라도 별칭으로 찾는다', () => {
+    const rhein = {
+      id: '110901',
+      display: { name: '라인 크라프트', title: '[Dream Successor]' },
+      nameJa: 'ラインクラフト',
+      titleJa: '[Dream Successor]',
+    };
+    expect(matchItem('라인크래프트', rhein)).toBe(true);
+    expect(matchItem('라인 크래프트', rhein)).toBe(true);
+    expect(matchItem('라인크라프트', rhein)).toBe(true);
+    expect(matchItem('라인크래프트', { ...rhein, id: '110902' })).toBe(true);
+    expect(matchItem('라인크래프트', special)).toBe(false);
+  });
+
   it('전각 문자도 정규화한다', () => {
     expect(matchItem('１００１０１', special)).toBe(true);
   });

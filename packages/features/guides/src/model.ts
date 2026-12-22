@@ -8,13 +8,14 @@ import type {
   GuideFile,
   GuidePace,
   GuideSkillRef,
+  TrainingScenario,
 } from '@uma/schema/data';
 import type { IntentPayload } from '@uma/schema';
-import type { GuideItem } from '@uma/domain/guides';
+import { gimmicksFor, presetMainDeck, type GuideItem, type TimedGimmick } from '@uma/domain/guides';
 
 export { guideItems, type GuideItem } from '@uma/domain/guides';
 
-export const PACE_ORDER: readonly GuidePace[] = ['escape', '1', '2', '3', '4'];
+const PACE_ORDER: readonly GuidePace[] = ['escape', '1', '2', '3', '4'];
 
 /** 각질 필터 선택지: '전체' + 데이터에 있는 각질(정해진 순서). 현행의 깨진 마크업 대신 데이터에서 만든다 */
 export function paceOptions(items: readonly GuideItem[]): ('all' | GuidePace)[] {
@@ -68,8 +69,9 @@ export function requiredSkillIds(item: GuideItem): string[] {
 }
 
 /**
- * 목표 전환 요청(goal.setActive): 공략의 대회 + 각질 + 필수 스킬.
- * 같은 대회·각질 목표가 있으면 goal이 그것으로 전환하고 필수를 더한다(T06 계약).
+ * 목표 전환 요청(goal.setActive): 공략의 대회 + 각질 + 필수 스킬 (+ 주자 한정 공략이면 주자).
+ * 같은 대회·각질(·주자) 목표가 있으면 goal이 그것으로 전환하고 필수를 더한다(T06 계약).
+ * 주자를 넣어야 목표에 맞는 공략(`guideTargetsFor`)이 그 주자의 공략 값을 고른다.
  */
 export function goalRequest(
   item: GuideItem,
@@ -80,21 +82,32 @@ export function goalRequest(
     pace: item.group.pace,
     name,
     required: requiredSkillIds(item),
+    ...(item.runner ? { runnerCardId: item.runner.cardId } : {}),
   };
 }
 
+/** 덱에 넣을 본육성 편성: 고른 편성이 본육성이면 그것, 아니면 첫 본육성 편성(없으면 null) */
+function mainPresetOf(item: GuideItem, selected: GuideDeckPreset | null): GuideDeckPreset | null {
+  if (selected?.purpose === 'main') return selected;
+  return item.presets.find((p) => p.purpose === 'main') ?? null;
+}
+
 /**
- * 덱 설계 요청(deck.designFor): 육성할 주자 + 노릴 스킬.
+ * 덱 설계 요청(deck.designFor): 육성할 주자 + 노릴 스킬 (+ 본육성 덱 제안).
  * 노릴 스킬 = 필수 → (고른 편성의 목표 스킬) → 추천 순서, id를 맞춘 것만.
  * 주자가 없으면(각질 공통 공략) fallbackCardId(현재 목표의 주자)를 쓰고, 그것도 없으면 null.
+ * owned(서포트 보유 판정)를 주면 본육성 편성으로 덱 6칸 제안(mainDeck)을 붙인다(GDE-03).
+ * 덱은 자기 본육성 덱이 비어 있을 때만 이 제안을 적용한다.
  */
 export function deckRequest(
   item: GuideItem,
   preset: GuideDeckPreset | null,
   fallbackCardId: string | null,
+  owned?: (supportId: string) => boolean,
 ): IntentPayload<'deck.designFor'> | null {
   const cardId = item.runner?.cardId ?? fallbackCardId;
   if (!cardId) return null;
+  const main = mainPresetOf(item, preset);
   return {
     cardId,
     targetSkills: uniq([
@@ -102,6 +115,19 @@ export function deckRequest(
       ...ids(preset?.targets ?? []),
       ...ids(item.group.recommended),
     ]),
+    ...(main && owned ? { mainDeck: presetMainDeck(main, owned).slots } : {}),
+  };
+}
+
+/** 참고 자료 링크: 공략의 링크(주소가 같으면 한 번)와 출처가 있는 시나리오(id가 같으면 한 번) */
+export function guideReferences(guides: readonly Pick<GuideFile, 'links' | 'scenario'>[]) {
+  const links = guides.flatMap((g) => g.links);
+  const scenarios = guides.flatMap(({ scenario }) =>
+    scenario?.source ? [{ id: scenario.id, name: scenario.name, source: scenario.source }] : [],
+  );
+  return {
+    links: [...new Map(links.map((l) => [l.url, l])).values()],
+    scenarios: [...new Map(scenarios.map((s) => [s.id, s])).values()],
   };
 }
 
@@ -134,4 +160,21 @@ export function eventOptions(
 export function defaultEvent(opts: readonly EventOption[]): string | null {
   const live = opts.filter((o) => !o.ended);
   return (live.length ? live[live.length - 1] : opts[0])?.id ?? null;
+}
+
+/**
+ * "시나리오" 탭(GDE-04)의 시나리오 선택지와 기본 선택.
+ * listed: 이미 출시 판정(DOM-08 isListed)을 통과한 시나리오. 최근 출시 순으로 돌려준다.
+ * 기본 = 요청한 id → 기믹이 있는 가장 최근 시나리오 → 가장 최근 시나리오.
+ */
+export function scenarioChoice(
+  listed: readonly TrainingScenario[],
+  gimmicks: readonly TimedGimmick[],
+  requested: string | null,
+): { options: TrainingScenario[]; current: TrainingScenario | null } {
+  const options = [...listed].sort((a, b) => b.order - a.order);
+  const has = (s: TrainingScenario) => gimmicksFor(gimmicks, s.id).length > 0;
+  const current =
+    options.find((s) => s.id === requested) ?? options.find(has) ?? options[0] ?? null;
+  return { options, current };
 }

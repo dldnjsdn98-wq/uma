@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { groupByPosition } from './group.ts';
 import { cropRect, cropRgba, resampleRegion, resizeRgba, toGray } from './image.ts';
-import { createTesseractOcr, encodeBmp, toResult, type TesseractWorkerLike } from './ocr.ts';
+import {
+  createTesseractOcr,
+  encodeBmp,
+  OcrResetError,
+  toResult,
+  type TesseractWorkerLike,
+} from './ocr.ts';
 import { AbortError } from './orb.ts';
+import { findColorBand } from './screen.ts';
+import { barFill, binarizeWhitish, findLightBands } from './text.ts';
 
 describe('groupByPosition', () => {
   it('inlier 순으로 대표를 정하고 35px 미만은 대안으로 묶는다', () => {
@@ -28,6 +36,23 @@ describe('image', () => {
       width: 972,
       height: 1638,
     });
+  });
+  it('cropRect는 이미지 밖으로 넘지 않는다(위 12.5%·아래 0%)', () => {
+    const r = cropRect(1080, 2340, { top: 12.5, bottom: 0 });
+    expect(r).toEqual({ x: 0, y: 293, width: 1080, height: 2047 });
+    expect(r.y + r.height).toBe(2340);
+    // 무작위 비율에서도 경계 안
+    for (let i = 0; i < 200; i++) {
+      const c = {
+        top: (i * 7.3) % 45,
+        bottom: (i * 3.7) % 45,
+        left: (i * 1.9) % 30,
+        right: (i * 2.3) % 30,
+      };
+      const q = cropRect(1080, 2340, c);
+      expect(q.x + q.width).toBeLessThanOrEqual(1080);
+      expect(q.y + q.height).toBeLessThanOrEqual(2340);
+    }
   });
   it('toGray·crop·resize', () => {
     const img = {
@@ -115,6 +140,32 @@ describe('OCR 어댑터', () => {
     expect(f.created()).toBe(2);
   });
 
+  it('한 호출자가 취소해도 같은 언어의 다른 요청은 멈추지 않고 끝난다', async () => {
+    let created = 0;
+    const createWorker = async (): Promise<TesseractWorkerLike> => {
+      created++;
+      return {
+        setParameters: async () => undefined,
+        // 응답하지 않는 워커(종료하면 영원히 끝나지 않는다)
+        recognize: () => new Promise(() => undefined),
+        terminate: async () => undefined,
+      };
+    };
+    const ocr = createTesseractOcr({ createWorker });
+    const ac = new AbortController();
+    const a = ocr.recognize(new Uint8Array(1), { signal: ac.signal });
+    const b = ocr.recognize(new Uint8Array(1)); // a 뒤에 대기
+    await new Promise((r) => setTimeout(r, 5));
+    ac.abort();
+    await expect(a).rejects.toBeInstanceOf(AbortError);
+    await expect(b).rejects.toBeInstanceOf(OcrResetError);
+    // 다음 요청은 새 인스턴스
+    void ocr.recognize(new Uint8Array(1)).catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(created).toBe(2);
+    await ocr.dispose();
+  });
+
   it('encodeBmp: 24비트 BMP 헤더와 BGR 아래→위 순서', () => {
     const bmp = encodeBmp({
       width: 1,
@@ -125,5 +176,111 @@ describe('OCR 어댑터', () => {
     expect(bmp.length).toBe(54 + 4 * 2);
     expect([...bmp.subarray(54, 57)]).toEqual([60, 50, 40]);
     expect([...bmp.subarray(58, 61)]).toEqual([30, 20, 10]);
+  });
+});
+
+describe('barFill', () => {
+  /** 폭 10칸 막대: 칸마다 색을 준다 */
+  const bar = (cols: [number, number, number][]) => {
+    const w = cols.length;
+    const h = 6;
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) cols.forEach((c, x) => data.set([...c, 255], (y * w + x) * 4));
+    return { width: w, height: h, data };
+  };
+  const BRIGHT: [number, number, number] = [250, 150, 30];
+  it('밝고 채도 높은 칸만 채움으로 센다: 회색·어두운 갈색(줄어든 칸)은 빈 칸', () => {
+    const gray: [number, number, number] = [116, 116, 116];
+    const dimBrown: [number, number, number] = [162, 93, 19];
+    expect(barFill(bar(Array(10).fill(BRIGHT)))).toBe(100);
+    expect(barFill(bar([...Array(8).fill(BRIGHT), dimBrown, dimBrown]))).toBe(80);
+    expect(barFill(bar([...Array(6).fill(BRIGHT), ...Array(4).fill(gray)]))).toBe(60);
+    // 밝기 조건을 끄면 예전처럼 채도만 본다
+    expect(barFill(bar([...Array(8).fill(BRIGHT), dimBrown, dimBrown]), 50, 0)).toBe(100);
+  });
+});
+
+describe('findColorBand', () => {
+  const img = (rows: [number, number, number][][]) => {
+    const h = rows.length;
+    const w = rows[0]!.length;
+    const data = new Uint8ClampedArray(w * h * 4);
+    rows.forEach((row, y) => row.forEach((c, x) => data.set([...c, 255], (y * w + x) * 4)));
+    return { width: w, height: h, data };
+  };
+  const G: [number, number, number] = [121, 200, 11];
+  const W: [number, number, number] = [250, 250, 250];
+  it('띠 색 줄이 2줄 이상 이어지는 첫 구간의 윗줄(글자가 섞여도 60% 이상이면 띠)', () => {
+    const rows = [
+      [W, W, W, W, W],
+      [G, W, W, W, W], // 한 칸뿐: 띠 아님
+      [W, G, G, G, G],
+      [G, G, W, G, G],
+      [W, W, W, W, W],
+    ];
+    expect(findColorBand(img(rows), G)).toBe(2);
+    expect(
+      findColorBand(
+        img([
+          [W, W],
+          [W, W],
+        ]),
+        G,
+      ),
+    ).toBeNull();
+  });
+});
+
+describe('binarizeWhitish', () => {
+  it('밝고 무채색에 가까운 픽셀만 잉크: 흰·크림색 글자는 검정, 연두 띠·주황 단추는 흰색', () => {
+    const src = new Uint8ClampedArray(4 * 4);
+    [
+      [255, 255, 255],
+      [255, 245, 205],
+      [121, 200, 11],
+      [250, 180, 30],
+    ].forEach((c, i) => src.set([...c, 255], i * 4));
+    // 목표 높이 1(확대 없음) + 여백 8
+    const out = binarizeWhitish({ width: 4, height: 1, data: src }, 170, 60, 1);
+    const at = (x: number) => out.data[(8 * out.width + 8 + x) * 4]!;
+    expect([at(0), at(1), at(2), at(3)]).toEqual([0, 0, 255, 255]);
+  });
+});
+
+describe('findLightBands', () => {
+  const img = (rows: [number, number, number][]) => {
+    const width = 40;
+    const data = new Uint8ClampedArray(width * rows.length * 4);
+    rows.forEach((c, y) => {
+      for (let x = 0; x < width; x++) data.set([...c, 255], (y * width + x) * 4);
+    });
+    return { width, height: rows.length, data };
+  };
+  const dark: [number, number, number] = [60, 50, 70];
+  const cream: [number, number, number] = [250, 246, 235];
+  const green: [number, number, number] = [120, 220, 90];
+
+  it('밝고 채도 낮은 띠만 찾고, 두 줄 이하 끊김은 잇는다', () => {
+    const rows = [
+      ...Array(5).fill(dark),
+      ...Array(6).fill(cream),
+      dark,
+      dark,
+      ...Array(4).fill(cream),
+      ...Array(5).fill(dark),
+      ...Array(8).fill(green),
+      ...Array(3).fill(dark),
+      ...Array(10).fill(cream),
+    ];
+    expect(findLightBands(img(rows))).toEqual([
+      { y: 5, height: 12 },
+      { y: 33, height: 10 },
+    ]);
+  });
+
+  it('minHeight보다 낮은 띠는 버린다', () => {
+    const rows = [...Array(3).fill(dark), ...Array(3).fill(cream), ...Array(3).fill(dark)];
+    expect(findLightBands(img(rows))).toEqual([]);
+    expect(findLightBands(img(rows), { minHeight: 2 })).toEqual([{ y: 3, height: 3 }]);
   });
 });

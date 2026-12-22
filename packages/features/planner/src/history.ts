@@ -12,7 +12,7 @@ export interface Snapshot {
   settings: PlannerSettings;
 }
 
-export const HISTORY_LIMIT = 100;
+const HISTORY_LIMIT = 100;
 
 export function createHistory() {
   const past = signal<Snapshot[]>([]);

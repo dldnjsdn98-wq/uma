@@ -8,8 +8,15 @@
     <string name="capture_running">게임 화면을 읽는 중</string>
     <string name="capture_stop">중지</string>
     <string name="capture_show_bubble">버블 띄우기</string>
+    <string name="capture_hide_bubble">버블 숨기기</string>
+    <string name="overlay_keepalive_channel">버블 표시</string>
+    <string name="overlay_keepalive_running">버블 표시 중</string>
     <string name="general_channel">알림</string>
     <string name="overlay_bubble">인자 공방 버블</string>
     <string name="overlay_move">패널 옮기기</string>
     <string name="overlay_resize">패널 크기 바꾸기</string>
+    <string name="overlay_bubble_clickthrough">인자 공방 버블, 클릭 통과 중. 길게 눌러 끄기</string>
+    <string name="overlay_clickthrough_hint">클릭 통과 중 · 버블을 길게 눌러 끄기</string>
+    <string name="overlay_clickthrough_on">클릭 통과 켜짐</string>
+    <string name="overlay_clickthrough_off">클릭 통과 꺼짐</string>
 </resources>

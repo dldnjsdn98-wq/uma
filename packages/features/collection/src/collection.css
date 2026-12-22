@@ -35,3 +35,36 @@
   display: grid;
   gap: var(--uma-space-2);
 }
+.collection-badge {
+  position: absolute;
+  inset-block-start: var(--uma-space-1);
+  inset-inline-start: var(--uma-space-1);
+}
+.collection-badge--bottom {
+  inset-block-start: auto;
+  inset-block-end: var(--uma-space-6);
+}
+/* 돌파 드롭다운은 줄 하나를 독점하지 않게 내용 폭으로(#22) */
+.collection-inline {
+  flex: 0 1 10rem;
+  min-inline-size: 8rem;
+}
+.collection-chips {
+  min-inline-size: 0;
+  flex: 1 1 auto;
+}
+.collection-sentinel {
+  grid-column: 1 / -1;
+  block-size: 1px;
+}
+/* 폰: 필터 칩은 한 줄로 두고 가로로 넘긴다(#22) */
+@media (max-width: 640px) {
+  .collection-chips > .uma-chip-group {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .collection-toolbar {
+    margin-block: var(--uma-space-2);
+    gap: var(--uma-space-2);
+  }
+}

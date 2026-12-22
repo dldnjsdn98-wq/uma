@@ -1,0 +1,39 @@
+.uma-stat {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.uma-stat__label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--uma-text-muted);
+  font-size: var(--uma-text-xs);
+  font-weight: var(--uma-weight-strong);
+}
+.uma-stat__value {
+  font-size: var(--uma-text-2xl);
+  font-weight: var(--uma-weight-heavy);
+  letter-spacing: var(--uma-tracking-tight);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.uma-stat__unit {
+  margin-left: 2px;
+  color: var(--uma-text-muted);
+  font-size: var(--uma-text-sm);
+  font-weight: var(--uma-weight-strong);
+  letter-spacing: 0;
+}
+.uma-stat--accent .uma-stat__value {
+  color: var(--uma-accent);
+}
+.uma-stat__hint {
+  color: var(--uma-text-muted);
+  font-size: var(--uma-text-xs);
+}
+.uma-stat-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--uma-space-8);
+}

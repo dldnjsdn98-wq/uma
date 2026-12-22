@@ -11,10 +11,18 @@ import {
   conditionFitness,
   conditionZones,
   createHeuristicValuator,
+  HEURISTIC,
+  HEURISTIC_BY_DISTANCE,
+  HEURISTIC_LEGACY,
+  heuristicCoefficients,
   createMarginsValuator,
   defaultBalanceRules,
+  displayStamina,
+  effectiveStamina,
   estimateRecovery,
   evaluateBalance,
+  guideReferenceStats,
+  staminaCutGapPct,
   liveCondition,
   mergeSpans,
   phaseSpans,
@@ -115,6 +123,7 @@ const detail = (
   groups: [
     {
       baseTime,
+      cooldown: null,
       precondition: '',
       condition,
       effects: effects.map((e) => ({ ...e, target: 1 })),
@@ -251,12 +260,12 @@ describe('코스 분석', () => {
 });
 
 describe('필요 회복량', () => {
-  it('장거리일수록 크고 단거리는 0', () => {
+  it('장거리일수록 크고, 단거리 선입은 극한 모드에서 0', () => {
     const short = estimateRecovery(1200, 2).requiredPct;
     const mid = estimateRecovery(2200, 2).requiredPct;
     const long = estimateRecovery(3200, 2).requiredPct;
-    expect(short).toBe(0);
-    expect(mid).toBeGreaterThan(0);
+    expect(estimateRecovery(1200, 3, undefined, 'extreme').requiredPct).toBe(0);
+    expect(mid).toBeGreaterThan(short);
     expect(long).toBeGreaterThan(mid);
     expect(long).toBeGreaterThan(8); // 금 회복(5.5%) 2개 수준
   });
@@ -270,18 +279,49 @@ describe('필요 회복량', () => {
     );
   });
 
-  it('온존 기준은 스퍼트 기준보다 엄격하고, 판정 구간은 진행 45.8~62.5%', () => {
+  it('온존 기준은 스퍼트 기준보다 엄격하고, 판정 구간은 진행 10/24~15/24(비공식 도구 기준)', () => {
     for (const d of [2000, 2400, 3200]) {
       const r = estimateRecovery(d, 2);
       expect(r.requiredPct).toBe(r.conservePct);
       expect(r.conservePct).toBeGreaterThan(r.spurtPct);
     }
-    expect(estimateRecovery(2400, 2).conserveWindow).toEqual({ start: 1099, end: 1500 });
+    expect(estimateRecovery(2400, 2).conserveWindow).toEqual({ start: 1000, end: 1500 });
+  });
+
+  it('평소 모드는 안전율 ×1.05만큼 극한 모드보다 엄격하다', () => {
+    for (const d of [1600, 2200, 3200]) {
+      const normal = estimateRecovery(d, 2);
+      const extreme = estimateRecovery(d, 2, undefined, 'extreme');
+      expect(normal.conserveMode).toBe('normal');
+      expect(extreme.conserveMode).toBe('extreme');
+      expect(normal.conservePct).toBeGreaterThan(extreme.conservePct);
+      expect(normal.staminaWithoutRecovery).toBeGreaterThan(extreme.staminaWithoutRecovery);
+      expect(normal.spurtPct).toBe(extreme.spurtPct); // 스퍼트 기준은 여유와 무관
+    }
+  });
+
+  it('표시 스태미나 1200 초과분은 1/2로 본다', () => {
+    expect(effectiveStamina(1000)).toBe(1000);
+    expect(effectiveStamina(1500)).toBe(1350);
+    expect(effectiveStamina(3000)).toBe(1850); // 상한 2500
+    expect(displayStamina(1350)).toBe(1500);
+    // 1200을 넘으면 같은 표시 차이도 HP 차이가 반
+    const a = estimateRecovery(3200, 2, { stamina: 1100, guts: 500 }).requiredPct;
+    const b = estimateRecovery(3200, 2, { stamina: 1200, guts: 500 }).requiredPct;
+    const c = estimateRecovery(3200, 2, { stamina: 1300, guts: 500 }).requiredPct;
+    expect(a - b).toBeGreaterThan(b - c);
   });
 
   it('스태미나 승부는 2101m부터', () => {
     expect(estimateRecovery(2100, 2).staminaDuel.eligible).toBe(false);
-    expect(estimateRecovery(2200, 2).staminaDuel).toEqual({ eligible: true, threshold: 1200 });
+    expect(estimateRecovery(2200, 2).staminaDuel).toEqual({
+      eligible: true,
+      threshold: 1200,
+      coefficient: 0.5,
+    });
+    expect(
+      [2000, 2200, 2400, 2500, 3200].map((d) => estimateRecovery(d, 2).staminaDuel.coefficient),
+    ).toEqual([0, 0.5, 1, 1.5, 1.8]);
   });
 
   it('발동 시점: 온존 판정 구간 전·안·뒤', () => {
@@ -404,10 +444,40 @@ describe('평가기', () => {
     const [s2, d2] = SKILLS.small!;
     const small = h.value({ ...s2, detail: d2 }, ctx(d2))!.value;
     expect(big).toBeGreaterThan(small * 5);
-    // 0.35 m/s × 3초 × 2.2 × 0.45 ≈ 1.04마신
-    expect(big).toBeCloseTo(0.35 * 3 * 2.2 * 0.45, 2);
+    // 0.35 m/s × 3초 × 2.2 × 중거리 speed 계수(거리별 0.4435, 처음 0.45) ≈ 1.02~1.04마신
+    expect(big).toBeCloseTo(0.35 * 3 * 2.2 * heuristicCoefficients('middle').speed, 2);
     expect(h.value({ ...s, detail: d }, { ...ctx(d), zones: [] })!.value).toBe(0);
     expect(h.value({ ...s, detail: null }, ctx(d))).toBeNull();
+  });
+
+  it.each(['by-distance', 'legacy'] as const)('휴리스틱 계수 스위치 %s', (profile) => {
+    const h = createHeuristicValuator({ profile });
+    const [s, d] = SKILLS.late!;
+    const at = (distanceType: 'short' | 'mile' | 'middle' | 'long') =>
+      h.value({ ...s, detail: d }, { ...ctx(d), course: { ...c, distanceType } })!.value;
+    for (const dt of ['short', 'mile', 'middle', 'long'] as const)
+      expect(at(dt), dt).toBeCloseTo(0.35 * 3 * 2.2 * heuristicCoefficients(dt, profile).speed, 2);
+    if (profile === 'legacy') {
+      // 처음 단일 계수: 거리와 무관하게 같은 값
+      expect(at('short')).toBe(at('long'));
+      expect(heuristicCoefficients('mile', profile)).toBe(HEURISTIC_LEGACY);
+    } else {
+      expect(at('mile')).toBeLessThan(at('middle'));
+      // 단·마일은 가속 계수가 중·장거리보다 크다(실측 37코스 적합)
+      expect(HEURISTIC_BY_DISTANCE.short.accel).toBeGreaterThan(HEURISTIC_BY_DISTANCE.long.accel);
+    }
+  });
+
+  it('처음 계수는 T06 단일 계수 그대로이고 분야 판정 계수(HEURISTIC)와 같다', () => {
+    expect(HEURISTIC_LEGACY).toEqual({
+      speed: 0.45,
+      current: 0.5,
+      accel: 0.55,
+      stat: 0.0075,
+      minorStat: 0.0015,
+    });
+    for (const k of Object.keys(HEURISTIC_LEGACY) as (keyof typeof HEURISTIC_LEGACY)[])
+      expect(HEURISTIC[k]).toBe(HEURISTIC_LEGACY[k]);
   });
 
   it('조건 적합도: 확률·순위 조건', () => {
@@ -491,12 +561,14 @@ describe('buildGoalProfile', () => {
       groups: [
         {
           baseTime: 50000,
+          cooldown: null,
           precondition: '',
           condition: 'running_style==1&phase==0',
           effects: [{ type: 27, value: 5500, target: 1 }],
         },
         {
           baseTime: 30000,
+          cooldown: null,
           precondition: '',
           condition: 'running_style==4&phase==2',
           effects: [{ type: 27, value: 1500, target: 1 }],
@@ -511,11 +583,21 @@ describe('buildGoalProfile', () => {
     })!;
     const v = valuationOf(p, '12')!;
     expect(v.zones).toEqual([{ start: 1467, end: 1833 }]);
-    expect(v.value).toBeCloseTo(0.15 * 3 * 2.2 * 0.45, 3);
+    expect(v.value).toBeCloseTo(0.15 * 3 * 2.2 * heuristicCoefficients('middle').speed, 3);
     expect(
       liveCondition('distance_type==2&phase==1@distance_type==3&phase==2', { distance_type: 3 }),
     ).toBe('distance_type==3&phase==2');
     expect(liveCondition('distance_type==2', { distance_type: 3 })).toBeNull();
+  });
+
+  it('목표 주자의 고유 스킬은 얻을 수 있는 스킬로 본다', () => {
+    const p = buildGoalProfile(goal({ runnerCardId: '100101' }), data({ runnerSkillIds: ['10'] }))!;
+    const u = valuationOf(p, '10')!;
+    expect(u).toMatchObject({ obtainable: true });
+    expect(u.rank).not.toBeNull();
+    expect(u.grade).not.toBe('none');
+    expect(u.reasons).toContainEqual({ code: 'runner' });
+    expect(u.reasons).not.toContainEqual({ code: 'unique' });
   });
 
   it('시나리오 전용(비용 없음·인자 불가)도 얻을 수 없는 스킬로 본다', () => {
@@ -592,18 +674,114 @@ describe('buildGoalProfile', () => {
   });
 });
 
+describe('목표 공략(T08 GuideFile v3) 반영', () => {
+  const guide = (
+    ids: string[],
+    o: Partial<Parameters<typeof buildGoalProfile>[1]['guide']> = {},
+  ) => ({
+    guideKey: 'cm-test/campaign',
+    itemId: 'cm-test/campaign:group-a',
+    prioritizedSkillIds: ids,
+    prioritySource: 'guide' as const,
+    accelMin: null,
+    ...o,
+  });
+
+  it('공략 우선순위가 순위·핵심을 정하고, 나머지는 계산 가치 순으로 뒤에 붙는다', () => {
+    const p = buildGoalProfile(goal(), data({ guide: guide(['8', '7']) }))!;
+    expect(p.skills.slice(0, 2).map((s) => s.skillId)).toEqual(['8', '7']);
+    expect(valuationOf(p, '8')).toMatchObject({ grade: 'core', rank: 1, guideRank: 1 });
+    expect(valuationOf(p, '8')!.reasons).toContainEqual({
+      code: 'guide-priority',
+      rank: 1,
+      of: 2,
+      source: 'guide',
+    });
+    // 값이 큰 스킬도 공략에 없으면 핵심이 아니고 공략 스킬 뒤
+    const big = valuationOf(p, '1')!;
+    expect(big.grade).toBe('nice');
+    expect(big.rank).toBe(3);
+    // 대회 추천(recommendedByStyle) 부스트는 공략이 있으면 쓰지 않는다
+    expect(valuationOf(p, '7')!.reasons).not.toContainEqual({ code: 'guide' });
+    expect(p.guide).toMatchObject({ skillCount: 2, prioritySource: 'guide', accelMin: null });
+  });
+
+  it('공략이 고른 스킬은 정적 판정이 맞지 않아도 핵심(공략 작성자의 판단), 금지·제외는 빠진다', () => {
+    const p = buildGoalProfile(
+      goal({ adjustments: { required: [], excluded: ['8'], weights: {} } }),
+      data({ guide: guide(['6', '5', '8']) }),
+    )!;
+    expect(valuationOf(p, '6')).toMatchObject({ grade: 'core', rank: 1 }); // 더트(불일치)
+    expect(valuationOf(p, '5')).toMatchObject({ grade: 'none', rank: null }); // 대회 금지
+    expect(valuationOf(p, '8')).toMatchObject({ grade: 'none', rank: null }); // 직접 제외
+  });
+
+  it('직접 필수는 공략보다 앞', () => {
+    const p = buildGoalProfile(
+      goal({ adjustments: { required: ['3'], excluded: [], weights: {} } }),
+      data({ guide: guide(['8']) }),
+    )!;
+    expect(p.skills.slice(0, 2).map((s) => [s.skillId, s.grade])).toEqual([
+      ['3', 'required'],
+      ['8', 'core'],
+    ]);
+  });
+
+  it('accelMin은 종반 가속 프리셋, 사용자 규칙이 있으면 사용자 값', () => {
+    const p = buildGoalProfile(goal(), data({ guide: guide(['8'], { accelMin: 3 }) }))!;
+    expect(p.balance.find((r) => r.kind === 'acceleration')).toMatchObject({ minCount: 3 });
+    const user = buildGoalProfile(
+      goal({ balance: [{ kind: 'acceleration', id: 'acceleration', enabled: true, minCount: 1 }] }),
+      data({ guide: guide(['8'], { accelMin: 3 }) }),
+    )!;
+    expect(user.balance).toEqual([
+      { kind: 'acceleration', id: 'acceleration', enabled: true, minCount: 1 },
+    ]);
+  });
+
+  it('기준 스탯: 공략 목표 스태미나 → 온존 컷 → 프리셋', () => {
+    expect(
+      guideReferenceStats({ stats: { stamina: 1100, guts: 600 }, staminaCut: 900 }, 2400),
+    ).toEqual({ stamina: 1100, guts: 600 });
+    expect(
+      guideReferenceStats({ stats: { stamina: null, guts: null }, staminaCut: 900 }, 2400),
+    ).toEqual({ stamina: 900, guts: 450 });
+    expect(guideReferenceStats({ stats: null, staminaCut: null }, 2400)).toBeNull();
+    const base = buildGoalProfile(goal(), data())!;
+    const cut = buildGoalProfile(goal(), data({ guide: guide([], { staminaCut: 1200 }) }))!;
+    expect(cut.recovery.referenceStamina).toBe(1200);
+    expect(cut.recovery.requiredPct).toBeLessThan(base.recovery.requiredPct);
+    expect(cut.guide?.referenceStamina).toBe(1200);
+    // 목표 스탯이 온존 컷보다 낮으면 그 차이만큼 회복이 필요하다
+    const gap = buildGoalProfile(
+      goal(),
+      data({ guide: guide([], { stats: { stamina: 1500, guts: 600 }, staminaCut: 1700 }) }),
+    )!;
+    expect(gap.recovery.referenceStamina).toBe(1500);
+    // 컷과의 차이(1200 초과분은 1/2: 1350 대 1450)와 모델 추정 중 큰 쪽
+    expect(staminaCutGapPct(1500, 1700, 2200, 2)).toBeGreaterThan(2);
+    expect(gap.recovery.requiredPct).toBeGreaterThanOrEqual(staminaCutGapPct(1500, 1700, 2200, 2));
+    expect(staminaCutGapPct(1800, 1700, 2200, 2)).toBe(0);
+    // 우선순위가 비면 공략 순위가 없다(회복 기준만 바뀌어 회복 스킬 가치만 달라진다)
+    expect(cut.skills.every((s) => s.guideRank == null)).toBe(true);
+    expect(valuationOf(cut, '1')!.grade).toBe(valuationOf(base, '1')!.grade);
+  });
+});
+
 describe('균형 규칙', () => {
   const profileFor = (distance: number) => {
     const c: Competition = { ...competition, distance, courseKey: '0', banned: [] };
     return buildGoalProfile(goal(), data({ competitions: [c], course: null }))!;
   };
 
-  it('프리셋: 장거리는 회복 규칙이 켜지고 기준이 크다, 단거리는 꺼진다', () => {
+  it('프리셋: 장거리는 회복 규칙이 켜지고 기준이 단거리보다 크다', () => {
     const long = profileFor(3200).balance.find((r) => r.kind === 'recovery')!;
     const short = profileFor(1200).balance.find((r) => r.kind === 'recovery')!;
     expect(long.enabled).toBe(true);
     expect(long.kind === 'recovery' && long.minPct).toBeGreaterThan(8);
-    expect(short.enabled).toBe(false);
+    expect(
+      long.kind === 'recovery' && short.kind === 'recovery' && long.minPct > short.minPct,
+    ).toBe(true);
     const acc = (d: number) => {
       const r = profileFor(d).balance.find((x) => x.kind === 'acceleration');
       return r?.kind === 'acceleration' ? r.minCount : -1;
@@ -612,37 +790,60 @@ describe('균형 규칙', () => {
     expect(acc(2400)).toBe(1);
   });
 
-  it('장거리 회복 요구: 회복 1개로는 부족, 3개면 통과', () => {
-    const p = profileFor(3200);
-    const one = evaluateBalance({ skillIds: ['3'] }, p);
+  const withEarly = (distance: number) => {
+    const early = skill('14', '초반 회복', 'phase==0');
+    const late = skill('13', '종반 회복', 'phase>=2');
+    const base = data();
+    const c: Competition = { ...competition, distance, courseKey: '0', banned: [] };
+    return buildGoalProfile(goal(), {
+      ...base,
+      competitions: [c],
+      course: null,
+      skills: [...base.skills, early, late],
+      details: new Map([
+        ...base.details,
+        ['14', detail('phase==0', [{ type: 9, value: 550 }], 0)],
+        ['13', detail('phase>=2', [{ type: 9, value: 550 }], 0)],
+      ]),
+    })!;
+  };
+
+  it('장거리 회복 요구: 온존 판정 전 회복 1개로는 부족', () => {
+    const p = withEarly(3200);
+    const one = evaluateBalance({ skillIds: ['14'] }, p);
     const rec = one.rules.find((r) => r.kind === 'recovery')!;
     expect(rec.status).toBe('fail');
     expect(rec.actual).toBe(5.5);
     expect(one.ok).toBe(false);
-    const rules = p.balance.map((r) => (r.kind === 'recovery' ? { ...r, minPct: 10 } : r));
-    const twoHeals = evaluateBalance({ skillIds: ['3', '3'] }, p, rules); // 같은 id는 한 번
-    expect(twoHeals.rules.find((r) => r.kind === 'recovery')!.actual).toBe(5.5);
+    const rules = p.balance.map((r) => (r.kind === 'recovery' ? { ...r, minPct: 5 } : r));
+    expect(
+      evaluateBalance({ skillIds: ['14', '14'] }, p, rules).rules.find(
+        (r) => r.kind === 'recovery',
+      )!.status,
+    ).toBe('pass'); // 같은 id는 한 번
   });
 
-  it('온존 판정 뒤에 발동하는 회복은 회복 규칙에 넣지 않는다', () => {
-    const late = skill('13', '종반 회복', 'phase>=2');
-    const base = data();
-    const c: Competition = { ...competition, distance: 3200, courseKey: '0', banned: [] };
-    const p = buildGoalProfile(goal(), {
-      ...base,
-      competitions: [c],
-      course: null,
-      skills: [...base.skills, late],
-      details: new Map([...base.details, ['13', detail('phase>=2', [{ type: 9, value: 550 }], 0)]]),
-    })!;
+  it('온존 판정 뒤에 발동하는 회복은 회복 규칙에 넣지 않는다(전·안은 넣는다)', () => {
+    const p = withEarly(3200);
+    expect(valuationOf(p, '14')!.recoveryTiming).toBe('before');
     expect(valuationOf(p, '13')!.recoveryTiming).toBe('after');
-    expect(valuationOf(p, '3')!.recoveryTiming).not.toBe('after'); // 코너 회복(코스 추정이라 전 구간)
-    expect(valuationOf(p, '13')!.value).toBeLessThan(valuationOf(p, '3')!.value);
-    const r = evaluateBalance({ skillIds: ['3', '13'] }, p).rules.find(
+    expect(valuationOf(p, '3')!.recoveryTiming).toBe('inside'); // 코너 회복(코스 추정이라 전 구간)
+    expect(valuationOf(p, '13')!.value).toBeLessThan(valuationOf(p, '14')!.value);
+    const r = evaluateBalance({ skillIds: ['3', '13', '14'] }, p).rules.find(
       (x) => x.kind === 'recovery',
     )!;
-    expect(r.actual).toBe(5.5);
-    expect(r.skills).toEqual(['3']);
+    expect(r.actual).toBe(11);
+    expect(r.skills).toEqual(['3', '14']);
+  });
+
+  it('목표의 온존 모드: 극한이면 필요 회복이 줄어든다', () => {
+    const c: Competition = { ...competition, distance: 3200, courseKey: '0', banned: [] };
+    const base = { ...data(), competitions: [c], course: null };
+    const normal = buildGoalProfile(goal(), base)!.recovery;
+    const extreme = buildGoalProfile(goal({ conserveMode: 'extreme' }), base)!.recovery;
+    expect(normal.conserveMode).toBe('normal');
+    expect(extreme.conserveMode).toBe('extreme');
+    expect(extreme.requiredPct).toBeLessThan(normal.requiredPct);
   });
 
   it('공략 기준 스탯이 있으면 그것으로 필요 회복을 계산한다', () => {

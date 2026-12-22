@@ -1,19 +1,24 @@
 /**
- * 화면용 순수 계산: 선택지 요약 문장, 오버레이 내용(직렬화 가능한 값), 기록 요약, 목표 등급.
- * DOM·저장소 없음(단위 테스트 대상). 오버레이 창과 안드로이드 버블(T19)이 같은 OverlaySnapshot을 그린다.
+ * 화면용 순수 계산: 선택지 요약 문장, 이름·숫자 표시, 목표 등급, 기록 요약, 기믹 카드, 진단 줄.
+ * DOM·저장소 없음(단위 테스트 대상). 덱 칸은 `deck-view.ts`, 오버레이 내용은 `overlay-model.ts`
  */
 import {
-  hintRows,
   latestTurn,
-  remainingEvents,
-  summarizeChoice,
+  matchEventTitle,
+  parseHintText,
+  parseTrainingDate,
   type ChoiceSummary,
   type EventIndex,
+  type DeckSlotRef,
   type EventOwner,
+  type OwnerEvents,
   type Range,
   type SkillDictionary,
+  type TrainingEntryBody,
   type TrainingState,
 } from '@uma/domain/training';
+import { kstDate } from '@uma/core';
+import { activeGimmicks, timingLabel, type MergedGimmick } from '@uma/domain/guides';
 import type { GoalProfile, SkillGrade } from '@uma/schema/goal';
 import { m } from './messages.ts';
 import type { SessionSummary } from './store.ts';
@@ -30,7 +35,7 @@ const STAT_LABEL: Record<string, string> = {
 };
 
 const signed = (v: number) => (v > 0 ? `+${v}` : String(v));
-export const rangeText = (r: Range): string =>
+const rangeText = (r: Range): string =>
   r.min === r.max ? signed(r.min) : `${signed(r.min)}~${signed(r.max)}`;
 
 /** 선택지 결과 → 짧은 문장 목록("스피드 +10", "체력 -20~-5", "힌트 외장 탱크 Lv1") */
@@ -58,9 +63,21 @@ export function gradeOf(profile: GoalProfile | null, skillId: string | null): Sk
 
 export const isImportant = (g: SkillGrade | null): boolean => g === 'required' || g === 'core';
 
+/** 남은 이벤트가 주는 힌트 가운데 목표 스킬(필수·핵심) 수 */
+export const importantLeft = (profile: GoalProfile | null, o: OwnerEvents): number =>
+  o.remainingHintSkills.filter((id) => isImportant(gradeOf(profile, id))).length;
+
+/** 덱 칸 이름(육성마·부모 1번·서포트 1번) */
+export const slotLabel = (ref: DeckSlotRef): string =>
+  ref.kind === 'trainee'
+    ? m.deck.trainee
+    : ref.kind === 'parent'
+      ? m.deck.parentSlot(ref.index)
+      : m.deck.supportSlot(ref.index);
+
 /** 시기 표시: 턴 번호 → "클래식 4월 후반" */
 export function turnLabel(turn: number | null | undefined): string | null {
-  if (turn == null) return null;
+  if (turn == null || turn <= 0) return null;
   if (turn > 72) return `${m.years[3]} ${turn - 72}`;
   const y = Math.floor((turn - 1) / 24);
   const mo = Math.floor(((turn - 1) % 24) / 2) + 1;
@@ -76,114 +93,6 @@ export function ownerLabel(owner: EventOwner, names: OwnerLabelSource | null): s
   if (owner.kind === 'common') return m.events.common;
   if (owner.kind === 'chara') return names?.card(owner.id) ?? m.events.chara;
   return names?.support(owner.id) ?? m.unknownCard;
-}
-
-/** 오버레이에 보내는 값(직렬화 가능). 버전이 바뀌면 v를 올린다 */
-export interface OverlaySnapshot {
-  v: 1;
-  live: 'off' | 'on' | 'paused';
-  turn: {
-    label: string | null;
-    stats: (number | null)[];
-    skillPt: number | null;
-    mood: string | null;
-    energy: number | null;
-    turnsLeft: number | null;
-  } | null;
-  /** 지금 이벤트 화면이 떠 있으면 선택지 결과 */
-  event: {
-    title: string;
-    choices: { label: string; effects: string[]; important: boolean }[];
-  } | null;
-  /** 최근에 오른 힌트(최대 6) */
-  hints: { name: string; lv: number; important: boolean; uncertain: boolean }[];
-  /** 서포트 카드별 남은 이벤트 */
-  remaining: { label: string; remaining: number; total: number; important: number }[];
-  attribution: string | null;
-}
-
-export interface SnapshotInput {
-  state: TrainingState | null;
-  live: OverlaySnapshot['live'];
-  eventOnScreen: boolean;
-  events: EventIndex | null;
-  skills: SkillDictionary | null;
-  profile: GoalProfile | null;
-  names: OwnerLabelSource | null;
-  attribution: string | null;
-}
-
-export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
-  const s = i.state;
-  const t = s ? latestTurn(s) : null;
-  let event: OverlaySnapshot['event'] = null;
-  if (s && i.eventOnScreen && s.current?.eventId && i.events) {
-    const ev = i.events.byId(s.current.eventId);
-    if (ev)
-      event = {
-        title: ev.event.nameKo,
-        choices: ev.event.choices.map((c) => {
-          const sum = summarizeChoice(c);
-          return {
-            label: c.label ?? m.helper.choice(c.index),
-            effects: describeChoice(sum),
-            important: sum.hints.some((h) => isImportant(gradeOf(i.profile, h.skillId))),
-          };
-        }),
-      };
-  }
-  const hints = s
-    ? hintRows(s, i.skills)
-        .map((h) => ({
-          name: h.name,
-          lv: h.hintLv,
-          important: isImportant(gradeOf(i.profile, h.skillId)),
-          uncertain: h.uncertain,
-          order: s.hints[h.skillId]?.sources.length ?? 0,
-        }))
-        .sort((a, b) => Number(b.important) - Number(a.important) || b.lv - a.lv)
-        .slice(0, 6)
-        .map(({ order: _order, ...h }) => h)
-    : [];
-  const remaining =
-    s && i.events
-      ? remainingEvents(s, i.events)
-          .filter((o) => o.owner.kind === 'support')
-          .map((o) => ({
-            label: ownerLabel(o.owner, i.names),
-            remaining: o.remaining,
-            total: o.total,
-            important: o.remainingHintSkills.filter((id) => isImportant(gradeOf(i.profile, id)))
-              .length,
-          }))
-      : [];
-  return {
-    v: 1,
-    live: i.live,
-    turn: t
-      ? {
-          label: turnLabel(t.turn),
-          stats: t.stats,
-          skillPt: t.skillPt,
-          mood: t.mood ? (m.mood[t.mood] ?? null) : null,
-          energy: t.energy,
-          turnsLeft: t.turnsLeft,
-        }
-      : null,
-    event,
-    hints,
-    remaining,
-    attribution: i.attribution,
-  };
-}
-
-/** 오버레이가 받은 값 검사(다른 버전·깨진 값은 버린다) */
-export function isOverlaySnapshot(v: unknown): v is OverlaySnapshot {
-  if (!v || typeof v !== 'object') return false;
-  const o = v as Partial<OverlaySnapshot>;
-  return (
-    o.v === 1 && Array.isArray(o.hints) && Array.isArray(o.remaining) && typeof o.live === 'string'
-  );
 }
 
 /** 기록 목록용 요약 */
@@ -210,3 +119,92 @@ export const statTotal = (stats: readonly (number | null)[]): number | null =>
   stats.length === 5 && stats.every((v) => v != null)
     ? (stats as number[]).reduce((a, b) => a + b, 0)
     : null;
+
+/**
+ * 진단 한 줄(개발 중 기능을 켰을 때만): 인식 기록을 대조한 결과를 숫자·id로만. OCR 원문·그림은 남기지 않는다.
+ * 예: "UmaCapture match event id=s30001-af8941e6 conf=0.92 cands=1"
+ */
+export function matchDiag(
+  body: TrainingEntryBody,
+  ctx: { events: EventIndex | null; skills: SkillDictionary | null },
+): string | null {
+  const conf = (n: number | undefined) => (n == null ? 'n' : n.toFixed(2));
+  switch (body.kind) {
+    case 'hud':
+      return `UmaCapture match hud turn=${parseTrainingDate(body.dateText, null, body.turnsLeft)?.turn ?? 'n'}`;
+    case 'event': {
+      const c = ctx.events ? matchEventTitle(ctx.events, body.title) : [];
+      return `UmaCapture match event id=${c[0]?.id ?? 'n'} conf=${conf(c[0]?.score)} cands=${c.length}`;
+    }
+    case 'hint': {
+      const h = parseHintText(body.text);
+      const s = h && ctx.skills ? ctx.skills.match(h.name) : null;
+      return `UmaCapture match hint ids=${s?.skill.id ?? 'n'} lv=+${h?.delta ?? 'n'} conf=${conf(s?.score)}`;
+    }
+    case 'skill-seen': {
+      const s = body.name && ctx.skills ? ctx.skills.match(body.name) : null;
+      return `UmaCapture match skill ids=${s?.skill.id ?? 'n'} lv=${body.hintLv ?? 'n'} sp=${body.cost ?? 'n'} conf=${conf(s?.score)}`;
+    }
+    default:
+      return null;
+  }
+}
+
+// ── 기믹 시점 공략(TRN-08) ──────────────────────────────────────────────────
+
+export interface GimmickCard {
+  key: string;
+  name: string;
+  /** '클래식 7월 전반 ~ 8월 후반'(턴 기믹) */
+  timing: string | null;
+  /** 추천 선택(앞이 우선). 사용자가 숨긴 것은 이미 빠졌다 */
+  choices: string[];
+  reason: string;
+  memo: string | null;
+  /** 원문 링크(사용자 기믹은 없음) */
+  source: string | null;
+}
+
+/**
+ * 화면 종류(캡처 판별) → 기믹 화면 슬러그(`timing.screen`). 화면 기준 기믹은 이 화면이 떠 있을 때만 나온다.
+ * 무인도 건설 계획 등은 실기기 fixture로 화면 판별을 넣은 뒤 여기에 한 줄씩 더한다(TRN-08 화면 기준)
+ */
+const GIMMICK_SCREENS: Readonly<Record<string, string>> = {};
+
+export const gimmickScreenOf = (kind: string | null): string | null =>
+  (kind && GIMMICK_SCREENS[kind]) ?? null;
+
+/**
+ * 지금 기믹 시점인 공략 카드. 턴 기믹은 턴이 범위 안일 때, 화면 기믹은 그 화면이 떠 있을 때(screen).
+ * 시나리오를 모르면 아무것도 없다. 보이는 추천 선택이 하나도 없는 기믹(사용자가 모두 숨김)은 뺀다
+ */
+export function gimmickCards(
+  gimmicks: readonly MergedGimmick[] | null,
+  at: { scenarioId: string | null; turn: number | null; screen?: string | null },
+): GimmickCard[] {
+  if (!gimmicks || !at.scenarioId) return [];
+  const turn = at.turn != null && at.turn > 0 ? at.turn : null;
+  const screen = at.screen ?? null;
+  if (turn == null && screen == null) return [];
+  return activeGimmicks(gimmicks, { scenarioId: at.scenarioId, turn, screen })
+    .filter((g) => g.choices.length > 0)
+    .map((g) => ({
+      key: g.key,
+      name: g.name,
+      timing: timingLabel(g.timing),
+      choices: [...g.choices],
+      reason: g.reason,
+      memo: g.memo,
+      source: g.source,
+    }));
+}
+
+/** 기록 목록 날짜: 저장 시각(ISO, UTC)을 KST 달력 날짜로(리뷰 16: UTC 앞 10글자라 자정~오전 9시 기록이 전날로 보였다) */
+export function recordDate(createdAt: string): string {
+  const t = Date.parse(createdAt);
+  return Number.isFinite(t) ? kstDate(t) : createdAt.slice(0, 10);
+}
+
+/** 숫자 표시: 천 단위 쉼표(1,320), 없으면 —(UI 점검 #26) */
+export const fmtNum = (v: number | null | undefined): string =>
+  v == null ? '—' : v.toLocaleString('ko-KR');

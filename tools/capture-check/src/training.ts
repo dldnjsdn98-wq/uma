@@ -9,7 +9,6 @@ import {
   arraySource,
   createCapturePipeline,
   createRecognizerRegistry,
-  loadScreenProfiles,
   localAnalyzer,
   registerTrainingRecognizers,
   type RecognitionEvent,
@@ -26,7 +25,7 @@ import {
   type TrainingState,
 } from '@uma/domain/training';
 import type { TrainingEventsCommonFile, TrainingEventsFile } from '@uma/schema/data';
-import { loadCv, readTemplates, ROOT } from './harness.ts';
+import { loadCv, readTemplates, ROOT, syntheticProfiles } from './harness.ts';
 
 const DATA = path.join(ROOT, 'packages/data/generated');
 const readJson = <T>(p: string): T => JSON.parse(fs.readFileSync(path.join(DATA, p), 'utf8')) as T;
@@ -61,7 +60,7 @@ export interface TrainingRun {
 }
 
 /** 스킬 사전·덱 이벤트 대조표(공개 데이터) */
-export function trainingContext(deck: TrainingTruth['deck']) {
+function trainingContext(deck: TrainingTruth['deck']) {
   const skills = buildSkillDictionary(
     readJson<{ items: { id: string; name: string; cost: number | null; localized: boolean }[] }>(
       'skills/index.json',
@@ -81,6 +80,8 @@ export async function runTraining(
   frames: (() => Promise<{ width: number; height: number; data: Uint8ClampedArray }>)[],
   deck: TrainingTruth['deck'],
   ocr: OcrEngine | null,
+  /** 진단 줄 받기(인식기 ctx.debug) */
+  debug?: (line: string) => void,
 ): Promise<TrainingRun> {
   const { cv } = await loadCv();
   const matcher = createPooledOrbMatcher(cv);
@@ -97,11 +98,12 @@ export async function runTraining(
   const pipeline = createCapturePipeline({
     source: arraySource(frames, { intervalMs: 1000 / 3 }),
     analyzer,
-    profiles: loadScreenProfiles(),
+    profiles: syntheticProfiles(),
     registry,
     ocr,
     // 합성 프레임은 바로 앞 프레임과 같을 수 있다: 측정은 모든 프레임을 처리한다
     sampler: { fps: 3, skipSimilar: false },
+    ...(debug ? { debug: () => debug } : {}),
     onEvent: (e) => {
       events.push(e);
       const x = entryFromRecognition(e);

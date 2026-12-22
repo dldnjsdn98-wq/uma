@@ -12,14 +12,20 @@ import type {
   ScreenProfile,
 } from '@uma/schema/capture';
 import type { FrameInfo } from '@uma/vision';
+import { closeFrame } from './frame.ts';
 import { createSampler, type SamplerOptions, type SamplerStats } from './sampler.ts';
 import type {
+  AnalyzedFrame,
   FrameAnalyzerPort,
+  RecognizerContext,
   RecognizerOptions,
   RecognizerRegistry,
   ScreenRecognizer,
 } from './registry.ts';
 import type { OcrEngine } from '@uma/vision';
+
+/** 진단 로그: 프레임당 인식기 줄 상한(목록 첫 화면은 카드 줄 + 돌파 줄이 카드 수의 두 배쯤이라 12줄이면 돌파 줄이 잘렸다) */
+export const DEBUG_LINES_PER_FRAME = 60;
 
 export interface PipelineOptions {
   source: FrameSource;
@@ -33,6 +39,21 @@ export interface PipelineOptions {
   manualArea?: () => NormRect | null;
   /** 개발용 판정 진단(FrameInfo.candidates)을 켤지(프레임마다 다시 읽는다). 비용이 커서 진단 화면에서만 */
   diagnostics?: () => boolean;
+  /**
+   * 게임 영역 후보(정규화, 프레임 기준, 프레임마다 다시 읽는다). 예: 안드로이드(T19)의 "가운데 9:16 기둥" 후보.
+   * 분석기 자체 후보(자동 자르기·전체·가운데 기둥)와 판정 점수로 겨루고, 이기면 같은 소스 동안 고정된다.
+   */
+  areaCandidates?: () => readonly NormRect[];
+  /**
+   * 프레임에 찍힌 앱 자신의 오버레이(안드로이드 버블·패널, 전체 화면 공유일 때) 사각형(정규화, 프레임 기준, 프레임마다
+   * 다시 읽는다). 화면 판정은 그 안의 탐침을 빼고 하고, 인식기는 그와 겹치는 카드를 읽지 않는다(T19 `occlusions()`).
+   */
+  occlusions?: () => readonly NormRect[];
+  /**
+   * 진단 로그(프레임마다 다시 읽는다, 없거나 null이면 끔): 인식기가 숫자·id만 담은 줄을 보낸다.
+   * 프레임마다 DEBUG_LINES_PER_FRAME줄까지만 보내고 나머지는 개수만 한 줄로 알린다.
+   */
+  debug?: () => ((line: string) => void) | null;
   onEvent(e: RecognitionEvent): void;
   /**
    * 분석기로 넘기기 직전(소유권이 넘어가기 전). 미리보기 축소본을 만들 때 쓴다.
@@ -64,7 +85,11 @@ export interface CapturePipeline {
   readonly stats: PipelineStats;
 }
 
+/** 파이프라인마다 다른 프레임 흐름 이름(같은 분석기를 함께 써도 스크롤 기준이 섞이지 않게) */
+let pipelineSeq = 0;
+
 export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
+  const stream = `pipeline-${++pipelineSeq}`;
   const controller = new AbortController();
   const sampler = createSampler(o.source, o.sampler);
   const recognizers: ScreenRecognizer[] = o.registry.instantiate();
@@ -84,11 +109,84 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
   let lastKind: ScreenKind | null = null;
   let lastAt = 0;
   const forKind = (k: ScreenKind) => recognizers.filter((r) => r.kinds.includes(k));
-  const ctx = {
+  const ctx: RecognizerContext = {
     analyzer: o.analyzer,
     ocr: o.ocr ?? null,
     signal: controller.signal,
     options: o.recognizer ?? {},
+  };
+
+  /** 샘플러 프레임. 영상·이미지는 멈춘 동안 다음 프레임을 만들지 않는다 */
+  const pausableFrames = (): AsyncIterable<Frame> => {
+    const it = sampler.frames()[Symbol.asyncIterator]();
+    return {
+      [Symbol.asyncIterator]: () => ({
+        async next() {
+          while (paused && holdsWhilePaused && !controller.signal.aborted)
+            await new Promise<void>((r) => (wake = r));
+          wake = null;
+          return it.next();
+        },
+        return: () => it.return?.() ?? Promise.resolve({ done: true as const, value: undefined }),
+      }),
+    };
+  };
+
+  /** 맡은 인식기를 차례로 부르고 사건을 넘긴다(인식기 하나가 실패해도 계속) */
+  const recognize = async (frame: AnalyzedFrame) => {
+    const sink = o.debug?.() ?? null;
+    let lines = 0;
+    const debug = (line: string) => {
+      if (lines++ < DEBUG_LINES_PER_FRAME) sink?.(line);
+    };
+    const frameCtx = sink ? { ...ctx, debug } : ctx;
+    for (const r of forKind(frame.info.kind)) {
+      try {
+        for (const e of await r.recognize(frame, frameCtx)) o.onEvent(e);
+      } catch {
+        if (controller.signal.aborted) break;
+        stats.errors++;
+      }
+    }
+    if (sink && lines > DEBUG_LINES_PER_FRAME)
+      sink(`UmaCapture frame=${frame.index} more=${lines - DEBUG_LINES_PER_FRAME}`);
+  };
+
+  /** 프레임 하나: 미리보기 → 분석(판별·스크롤) → 인식 → 상태. 프레임 소유권은 분석기로 넘어간다 */
+  const processFrame = async (frame: Frame) => {
+    const { index, at } = frame;
+    const started = performance.now();
+    try {
+      await o.beforeIngest?.(frame);
+    } catch {
+      /* 미리보기 실패는 무시 */
+    }
+    let info: FrameInfo;
+    try {
+      info = await o.analyzer.ingest(frame, {
+        profiles: o.profiles,
+        manualArea: o.manualArea?.() ?? null,
+        diagnostics: o.diagnostics?.() ?? false,
+        areaCandidates: o.areaCandidates?.() ?? [],
+        occlusions: o.occlusions?.() ?? [],
+        stream,
+      });
+    } catch {
+      stats.errors++;
+      return;
+    }
+    lastAt = at;
+    const kindChanged = info.kind !== lastKind;
+    if (kindChanged) {
+      o.onEvent({ type: 'screen', at, kind: info.kind, profileId: info.profileId });
+      lastKind = info.kind;
+    }
+    await recognize({ index, at, info, kindChanged });
+    o.analyzer.release(info.id);
+    stats.processed++;
+    stats.byKind[info.kind] = (stats.byKind[info.kind] ?? 0) + 1;
+    stats.lastMs = performance.now() - started;
+    o.onFrame?.(info, stats);
   };
 
   return {
@@ -112,80 +210,30 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
       wake?.();
     },
     async run() {
-      o.analyzer.reset();
-      const it = sampler.frames()[Symbol.asyncIterator]();
-      const frames = {
-        [Symbol.asyncIterator]: () => ({
-          async next() {
-            // 영상·이미지: 멈춘 동안 다음 프레임을 만들지 않는다
-            while (paused && holdsWhilePaused && !controller.signal.aborted)
-              await new Promise<void>((r) => (wake = r));
-            wake = null;
-            return it.next();
-          },
-          return: () => it.return?.() ?? Promise.resolve({ done: true as const, value: undefined }),
-        }),
-      };
+      o.analyzer.reset({ stream });
+      const incoming = pausableFrames();
       try {
-        for await (const frame of frames) {
+        for await (const frame of incoming) {
           if (controller.signal.aborted) {
-            if (!('data' in frame.pixels)) frame.pixels.close();
+            closeFrame(frame);
             break;
           }
           if (paused) {
-            if (!('data' in frame.pixels)) frame.pixels.close();
+            closeFrame(frame);
             continue;
           }
           if (resetPending) {
             resetPending = false;
             // 같은 소스: 위치 보정값은 남기고 스크롤 기준만 버린다
-            o.analyzer.reset({ keepCalibration: true });
+            o.analyzer.reset({ keepCalibration: true, stream });
             lastKind = null;
           }
-          const started = performance.now();
-          try {
-            await o.beforeIngest?.(frame);
-          } catch {
-            /* 미리보기 실패는 무시 */
-          }
-          let info: FrameInfo;
-          try {
-            info = await o.analyzer.ingest(frame, {
-              profiles: o.profiles,
-              manualArea: o.manualArea?.() ?? null,
-              diagnostics: o.diagnostics?.() ?? false,
-            });
-          } catch {
-            stats.errors++;
-            continue;
-          }
-          lastAt = frame.at;
-          const kindChanged = info.kind !== lastKind;
-          if (kindChanged) {
-            o.onEvent({ type: 'screen', at: frame.at, kind: info.kind, profileId: info.profileId });
-            lastKind = info.kind;
-          }
-          for (const r of forKind(info.kind)) {
-            try {
-              const events = await r.recognize(
-                { index: frame.index, at: frame.at, info, kindChanged },
-                ctx,
-              );
-              for (const e of events) o.onEvent(e);
-            } catch (e) {
-              if (controller.signal.aborted) break;
-              stats.errors++;
-              void e;
-            }
-          }
-          o.analyzer.release(info.id);
-          stats.processed++;
-          stats.byKind[info.kind] = (stats.byKind[info.kind] ?? 0) + 1;
-          stats.lastMs = performance.now() - started;
-          o.onFrame?.(info, stats);
+          await processFrame(frame);
         }
       } finally {
         for (const r of recognizers) for (const e of r.finish?.(lastAt) ?? []) o.onEvent(e);
+        // 이 흐름이 분석기(공용 Worker)에 남긴 스크롤 기준·프레임·보정값을 지운다(흐름 이름은 다시 쓰지 않는다)
+        o.analyzer.reset({ stream });
       }
     },
   };

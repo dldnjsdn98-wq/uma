@@ -59,6 +59,24 @@ describe('mergeReads', () => {
     expect(b.state.rows[0]).toMatchObject({ hintLv: null, cost: null, screenCost: null });
   });
 
+  it('확인했거나 습득한 행은 그대로 두고, 확인 전 행은 빈 값만 채운다', () => {
+    const base = mergeReads(empty(), [read({ hintLv: null })], 'photo', lookup).state;
+    const filled = mergeReads(base, [read({ hintLv: 3, raw: '둘째' })], 'text', lookup);
+    expect(filled).toMatchObject({ added: 0, conflicts: 0 });
+    expect(filled.state.rows[0]).toMatchObject({
+      hintLv: 3,
+      cost: 144,
+      screenCost: 144,
+      raw: '직선 가속 Lv1 144\n둘째',
+      source: 'photo',
+    });
+    for (const flag of ['reviewed', 'owned'] as const) {
+      const state = { ...base, rows: base.rows.map((r) => ({ ...r, [flag]: true })) };
+      const kept = mergeReads(state, [read({ hintLv: 5, screenCost: 1 })], 'photo', lookup);
+      expect(kept).toEqual({ state, added: 0, conflicts: 0 });
+    }
+  });
+
   it('이름이 정해지지 않은 후보도 행으로 넣는다(options 유지)', () => {
     const r = mergeReads(empty(), [read({ skillId: null, options: ['10', '11'] })], 'text', lookup);
     expect(r.state.rows[0]).toMatchObject({ skillId: null, options: ['10', '11'] });
@@ -158,5 +176,118 @@ describe('pickRows 정렬', () => {
     } as never;
     expect(pickRows(plan, ['z', 'y']).map((r) => r.key)).toEqual(['z', 'y', 'x']);
     expect(pickRows(plan).map((r) => r.key)).toEqual(['z', 'y', 'x']);
+  });
+});
+
+/**
+ * T15 육성 도우미 힌트 표와 구입장이 같은 SP를 내는지(TRN-03 후속): 육성 상태 → importCandidates와 같은
+ * 행(applyImport) → 구입장 후보 비용(prepareCandidates)을, 육성 도우미 힌트 표(hintRows)와 실제 스킬 데이터로 비교한다.
+ */
+describe('육성 도우미 힌트 표 = 구입장 비용', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { fileURLToPath } = await import('node:url');
+  const { buildSkillIndex } = await import('@uma/domain/skills');
+  const { prepareCandidates } = await import('@uma/domain/budget');
+  const { buildSkillDictionary, hintRows, hintsForBudget, replay } =
+    await import('@uma/domain/training');
+  const file = JSON.parse(
+    readFileSync(
+      fileURLToPath(new URL('../../../data/generated/skills/index.json', import.meta.url)),
+      'utf8',
+    ),
+  );
+  const index = buildSkillIndex(file);
+  const dict = buildSkillDictionary(
+    file.items.map((s: { id: string; name: string; cost: number | null }) => ({
+      id: s.id,
+      name: s.name,
+      cost: s.cost,
+    })),
+  );
+  // 상위·하위 단계가 섞인 힌트: 금색(하위 ◎·○ 미힌트), ◎(하위 ○ 힌트), 단독 스킬
+  const lvs: Record<string, number> = { '200014': 2, '200021': 1, '200022': 3, '200762': 4 };
+  const state = replay(
+    Object.entries(lvs).map(([skillId, hintLv], i) => ({
+      kind: 'set-hint' as const,
+      skillId,
+      hintLv,
+      key: `m${i}`,
+      seq: i + 1,
+      at: i,
+    })),
+  );
+
+  for (const discount of [0, 4, 10] as const) {
+    it(`상태 할인 ${discount}%`, () => {
+      const imported = applyImport(empty(), { hints: hintsForBudget(state) }, index.byId).state;
+      const budget = new Map(
+        prepareCandidates(imported.rows, { skills: index, profile: null, discount }).map((c) => [
+          c.id,
+          c.cost,
+        ]),
+      );
+      const training = hintRows(state, dict, { tiers: index, discount });
+      expect(training.map((r) => r.skillId).sort()).toEqual(Object.keys(lvs).sort());
+      for (const r of training) {
+        expect(r.cost).not.toBeNull();
+        expect(r.cost).toBe(budget.get(r.skillId));
+      }
+      // 금색은 하위 단계 합산이 들어간다(단독 비용보다 크다)
+      const gold = training.find((r) => r.skillId === '200014')!;
+      expect(gold.cost!).toBeGreaterThan(gold.baseCost!);
+    });
+  }
+});
+
+describe('분류·계산 제외 목록', () => {
+  it('skillClass: 계승 → 레어 → 패시브 → 회복 → 일반', async () => {
+    const { skillClass } = await import('./view.ts');
+    const s = (o: Partial<{ rarity: number; inherited: boolean; passive: boolean }>) => ({
+      rarity: 1,
+      inherited: false,
+      passive: false,
+      ...o,
+    });
+    expect(skillClass(s({ inherited: true, rarity: 2 }), null)).toBe('inherited');
+    expect(skillClass(s({ rarity: 2, passive: true }), null)).toBe('rare');
+    expect(skillClass(s({ passive: true }), { category: 'recovery' })).toBe('passive');
+    expect(skillClass(s({}), { category: 'recovery' })).toBe('recovery');
+    expect(skillClass(s({}), { category: 'speed' })).toBe('normal');
+    expect(skillClass(undefined, null)).toBe('normal');
+  });
+
+  it('excludedGroups: 사유별로 이름을 모은다', async () => {
+    const { excludedGroups } = await import('./view.ts');
+    const c = (name: string, reason: string | null) => ({ name, reason }) as never;
+    const plan = {
+      candidates: [c('a', 'unreviewed'), c('b', null), c('c', 'unsuitable'), c('d', 'unreviewed')],
+    } as never;
+    expect(excludedGroups(plan)).toEqual([
+      { reason: 'unreviewed', names: ['a', 'd'] },
+      { reason: 'unsuitable', names: ['c'] },
+    ]);
+    expect(excludedGroups(null)).toEqual([]);
+  });
+});
+
+describe('숫자 표기·균형 문구(UI 점검 #18·#26)', () => {
+  it('fmtInt·parsePoints: 쉼표 표기와 입력 해석', async () => {
+    const { fmtInt, parsePoints } = await import('./view.ts');
+    expect(fmtInt(1200)).toBe('1,200');
+    expect(parsePoints('1,200')).toBe(1200);
+    expect(parsePoints(' 20000 ')).toBe(20000);
+    expect(parsePoints('20001')).toBeNull();
+    expect(parsePoints('1.5')).toBeNull();
+    expect(parsePoints('')).toBeNull();
+  });
+
+  it('미충족 경고: 내부 수치 없이 해요체, 추천에 이미 있으면 "더 넣거나"', async () => {
+    const { m } = await import('./messages.ts');
+    const some = m.balance.short('recovery', 1);
+    const none = m.balance.short('recovery', 0);
+    expect(some).not.toMatch(/%|권장/);
+    expect(some).toContain('추천한 회복 스킬만으로는');
+    expect(none).toContain('추천에 회복 스킬이 없어요');
+    for (const t of [some, none, m.balance.short('acceleration', 0)]) expect(t).toMatch(/보세요$/);
   });
 });

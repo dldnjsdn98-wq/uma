@@ -26,6 +26,7 @@ export function Tooltip({ content, children, placement = 'top' }: TooltipProps) 
       onFocusOut={hide}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && open) {
+          e.preventDefault();
           e.stopPropagation();
           hide();
         }
@@ -89,13 +90,14 @@ export function HelpIcon({ children, label = '도움말', placement = 'top' }: H
         onBlur={() => setHover(false)}
         onKeyDown={(e) => {
           if (e.key === 'Escape' && open) {
+            e.preventDefault();
             e.stopPropagation();
             setPinned(false);
             setHover(false);
           }
         }}
       >
-        <Icon name="help" />
+        <Icon name="info" />
       </button>
       <span
         id={id}

@@ -63,6 +63,46 @@ test.describe('웹판 셸', () => {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   });
 
+  test('설정 > 한국 서버 일정 보정: 날짜를 한 칸만 골라도 행이 남고, 다 채우면 적용된다', async ({
+    page,
+  }) => {
+    await page.goto('./#/settings');
+    const section = page.getByRole('region', { name: '한국 서버 일정 보정' });
+    const status = section.getByTestId('kr-calibration-status');
+    const rows = section.getByTestId('kr-calibration-pair');
+    await expect(status).toHaveText('기본 모델 사용 중');
+
+    await section.getByRole('button', { name: '추가' }).click();
+    // 실기기 버그: 달력에서 한 칸만 고르면 저장소 다시 읽기 뒤 행이 사라졌다
+    await rows.first().getByLabel('일본 날짜').fill('2025-09-01');
+    await page.waitForTimeout(500); // IndexedDB 쓰기·변경 알림·다시 읽기가 지나가도록
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first().getByLabel('일본 날짜')).toHaveValue('2025-09-01');
+    await expect(status).toHaveText('기본 모델 사용 중');
+
+    // 한국 날짜만 먼저 고른 두 번째 행도 남는다
+    await section.getByRole('button', { name: '추가' }).click();
+    await rows.nth(1).getByLabel('한국 날짜').fill('2026-12-20');
+    await page.waitForTimeout(500);
+    await expect(rows).toHaveCount(2);
+
+    // 첫 행을 마저 채우면 그 쌍만 저장·적용된다
+    await rows.first().getByLabel('한국 날짜').fill('2026-12-11');
+    await expect(status).toHaveText('보정 1개 적용 중');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first().getByText('기본보다 -10일')).toBeVisible();
+
+    // 새로고침하면 완성된 쌍만 남는다
+    await page.reload();
+    await expect(status).toHaveText('보정 1개 적용 중');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first().getByLabel('일본 날짜')).toHaveValue('2025-09-01');
+
+    await section.getByRole('button', { name: '초기화' }).click();
+    await expect(status).toHaveText('기본 모델 사용 중');
+    await expect(rows).toHaveCount(0);
+  });
+
   test('설정 > 정보: 데이터 출처·라이선스는 펼쳐서 보고, 전문 파일이 열린다', async ({ page }) => {
     await page.goto('./#/settings');
     await page.getByRole('button', { name: '데이터 출처' }).click();
@@ -111,6 +151,49 @@ test.describe('웹판 셸', () => {
     await page.reload();
     await expect(page.locator('.uma-shell')).toHaveClass(/uma-shell--collapsed/);
     await page.getByRole('button', { name: '사이드바 펴기' }).click();
+  });
+
+  test('상단 바: 폰에서도 목표 정하기와 현재 목표·각질 글자가 보인다(말줄임) @phone', async ({
+    page,
+  }) => {
+    await page.goto('./#/goal');
+    const none = page.locator('.uma-shell-top').getByRole('button', { name: '목표 정하기' });
+    await expect(none.locator('.uma-shell-goal__text')).toBeVisible();
+    await page.getByRole('button', { name: '새 목표' }).first().click();
+    const dialog = page.getByRole('dialog', { name: '새 목표' });
+    await dialog.getByLabel('대회').selectOption('cm39');
+    await dialog.getByLabel('이름').fill('12월 챔피언스 미팅 한신 2200m 선행 연습');
+    await dialog.getByRole('button', { name: '저장' }).click();
+    const chip = page.getByTestId('goal-chip');
+    const text = chip.locator('.uma-shell-goal__text');
+    await expect(text).toBeVisible();
+    // 이름은 말줄임되어도 각질은 잘리지 않고 칩 안에 보인다
+    const pace = chip.locator('.uma-shell-goal__pace');
+    await expect(pace).toHaveText(', 선행');
+    const pb = (await pace.boundingBox())!;
+    const cb = (await chip.boundingBox())!;
+    expect(pb.width).toBeGreaterThan(10);
+    expect(pb.x + pb.width).toBeLessThanOrEqual(cb.x + cb.width);
+    // 상단 바 밖으로 넘치지 않는다(긴 이름은 말줄임)
+    const vw = page.viewportSize()!.width;
+    const box = (await chip.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(vw);
+  });
+
+  test('좁은 창(800px)에서는 사이드바가 기본으로 접히고, 펴도 넓은 창 설정은 그대로다', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!!isMobile, '데스크톱 폭에서만');
+    await page.setViewportSize({ width: 800, height: 900 });
+    await page.goto('./#/goal');
+    await expect(page.locator('.uma-shell')).toHaveClass(/uma-shell--collapsed/);
+    await page.getByRole('button', { name: '사이드바 펴기' }).click();
+    await expect(page.locator('.uma-shell')).not.toHaveClass(/uma-shell--collapsed/);
+    // 좁은 창에서 편 것은 저장하지 않는다
+    expect((await storedSettings(page))?.sidebarCollapsed ?? false).toBe(false);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await expect(page.locator('.uma-shell')).not.toHaveClass(/uma-shell--collapsed/);
   });
 
   test('UI 갤러리: 개발 중 기능을 켜야 열리고, 상세 드로어를 ESC로 닫는다', async ({ page }) => {

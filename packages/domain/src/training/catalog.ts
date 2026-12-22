@@ -8,8 +8,9 @@ import type {
   TrainingEvent,
   TrainingEventsCommonFile,
   TrainingEventsFile,
+  TrainingEventTitle,
 } from '@uma/schema/data';
-import { fixGradeSymbol, hangulKey, similarity, textKey } from './text.ts';
+import { gradeSymbolCandidates, hangulKey, similarity, textKey } from './text.ts';
 
 /** 이벤트 소유자: 서포트(덱 칸 번호와 id), 육성마, 공통 */
 export type EventOwner =
@@ -105,6 +106,48 @@ export function matchEventTitle(index: EventIndex, raw: string | null): EventMat
   return out.filter((m) => m.score >= top - 0.02);
 }
 
+/** 덱을 모를 때 제목 색인 대조 최소 비슷함(전체 카드라 덱 대조보다 높게) */
+export const TITLE_LOOKUP_MIN = 0.8;
+/** 같은 제목을 가진 주인이 이보다 많으면(흔한 제목) 고르지 않는다 */
+export const TITLE_LOOKUP_MAX_OWNERS = 3;
+
+export interface TitleOwner {
+  kind: 'support' | 'chara';
+  id: string;
+}
+
+/**
+ * 이벤트 제목 색인(`events/titles.json`) → 제목 원문으로 주인(서포트·육성마)을 찾는 함수. 덱이 비었거나 덱 밖 카드의
+ * 이벤트일 때, 맞은 주인의 이벤트 파일만 더 불러와 대조표에 넣는 데 쓴다(실기기: 시작 화면을 못 읽어 덱이 비면 0건).
+ * 가장 비슷한 묶음(최고점 −0.02 안)의 주인이 TITLE_LOOKUP_MAX_OWNERS 이하일 때만 돌려준다.
+ */
+export function buildTitleLookup(
+  items: readonly TrainingEventTitle[],
+): (raw: string | null) => TitleOwner[] {
+  const entries = items
+    .map((t) => ({ t, key: textKey(t.nameKo) }))
+    .filter((e) => e.key.length >= 2);
+  return (raw) => {
+    if (!raw) return [];
+    const key = textKey(raw);
+    if (key.length < 4) return [];
+    let top = 0;
+    const scored: { t: TrainingEventTitle; score: number }[] = [];
+    for (const e of entries) {
+      const score = similarity(key, e.key);
+      if (score >= TITLE_LOOKUP_MIN) {
+        scored.push({ t: e.t, score });
+        top = Math.max(top, score);
+      }
+    }
+    const owners = new Map<string, TitleOwner>();
+    for (const x of scored)
+      if (x.score >= top - 0.02)
+        owners.set(`${x.t.owner}:${x.t.ownerId}`, { kind: x.t.owner, id: x.t.ownerId });
+    return owners.size <= TITLE_LOOKUP_MAX_OWNERS ? [...owners.values()] : [];
+  };
+}
+
 export interface SkillEntry {
   id: string;
   name: string;
@@ -125,37 +168,37 @@ export function buildSkillDictionary(skills: readonly SkillEntry[]): SkillDictio
   const symKey = (s: string) =>
     textKey(s.replace(/◎/g, ' qqd ').replace(/[○◯]/g, ' qqo ').replace(/[×✕]/g, ' qqx '));
   const entries = skills.map((s) => ({ s, key: symKey(s.name) })).filter((e) => e.key);
+  // 이름이 같은 스킬(고유 계승·진화 등)은 구입할 수 있는(비용 있는) 쪽을 먼저(리뷰 7: 힌트가 고유 id로 기록돼 필요 Pt가 비었다)
   const exact = new Map<string, SkillEntry>();
-  for (const e of entries) if (!exact.has(e.key)) exact.set(e.key, e.s);
+  for (const e of entries) {
+    const cur = exact.get(e.key);
+    if (!cur || (cur.cost == null && e.s.cost != null)) exact.set(e.key, e.s);
+  }
   const ids = new Map(skills.map((s) => [s.id, s]));
   return {
     byId: (id) => ids.get(id),
     match(raw) {
-      const key = symKey(fixGradeSymbol(raw));
-      if (key.length < 2) return null;
-      const hit = exact.get(key);
-      if (hit) return { skill: hit, score: 1, ambiguous: false };
+      // 원문 정확 일치 → 끝 기호 보정본 정확 일치 → 비슷함(두 키 중 큰 값)
+      const keys = gradeSymbolCandidates(raw)
+        .map(symKey)
+        .filter((k) => k.length >= 2);
+      if (!keys.length) return null;
+      for (const k of keys) {
+        const hit = exact.get(k);
+        if (hit) return { skill: hit, score: 1, ambiguous: false };
+      }
       let best: { skill: SkillEntry; score: number; ambiguous: boolean } | null = null;
       for (const e of entries) {
-        const score = similarity(key, e.key);
+        const score = Math.max(...keys.map((k) => similarity(k, e.key)));
         if (score < SKILL_MATCH_MIN) continue;
         if (!best || score > best.score) best = { skill: e.s, score, ambiguous: false };
         else if (score === best.score && e.s.name !== best.skill.name) best.ambiguous = true;
+        else if (score === best.score && best.skill.cost == null && e.s.cost != null)
+          best.skill = e.s;
       }
       return best;
     },
   };
-}
-
-/** 힌트 Lv별 할인율(0~5) */
-export const HINT_DISCOUNT = [0, 0.1, 0.2, 0.3, 0.35, 0.4] as const;
-export const MAX_HINT_LV = 5;
-
-/** 힌트 할인 반영 필요 Pt(추정, 다른 할인 효과는 빼고). 기본 비용을 모르면 null */
-export function discountedCost(cost: number | null, hintLv: number): number | null {
-  if (cost == null) return null;
-  const lv = Math.max(0, Math.min(MAX_HINT_LV, Math.floor(hintLv)));
-  return Math.round(cost * (1 - HINT_DISCOUNT[lv]!));
 }
 
 // ── 선택지 요약(이벤트 선택지 도우미) ─────────────────────────────────────

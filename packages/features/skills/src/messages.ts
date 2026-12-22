@@ -3,7 +3,7 @@
  * 가운뎃점 나열·화살표 금지, 값이 들어가는 문구는 함수.
  */
 export const m = {
-  title: '스킬',
+  title: '스킬 도감',
   goalFailed: '현재 목표를 계산하지 못했어요',
   tabs: { label: '도감', skills: '스킬', factors: '인자' },
   race: {
@@ -14,10 +14,10 @@ export const m = {
     auto: (name: string) => `자동: ${name}`,
     ended: '종료',
     estimated: '예상',
-    banned: (n: number) => `금지 ${n}`,
+    banned: (n: number) => `금지 ${n.toLocaleString('ko-KR')}종`,
     debuffBan: '디버프 금지',
-    help: '목표가 없을 때 쓰는 임시 선택이에요. 목표를 정하면 목표의 대회와 각질로 판정해요',
     changeGoal: '목표 바꾸기',
+    help: '목표가 없을 때 쓰는 임시 선택이에요. 목표를 정하면 목표의 대회와 각질로 판정해요',
     ground: '마장',
     distance: '거리(m)',
     track: '경기장 ID',
@@ -37,10 +37,10 @@ export const m = {
   conditions: { 1: '양호', 2: '다습', 3: '포화', 4: '불량' } as Record<number, string>,
   filter: {
     search: '스킬 검색',
-    placeholder: '이름 또는 ID',
+    placeholder: '스킬 이름 검색',
     group: '필터',
     suitable: '적합만',
-    saved: '북마크·필수',
+    saved: '북마크, 필수',
     unlocalized: '한국어 미확인 포함',
     kind: '분류',
     sort: '정렬',
@@ -80,10 +80,19 @@ export const m = {
     penalty: '자신에게 불리한 스킬이에요',
     banned: '이 대회에서 금지된 스킬이에요',
   },
-  badge: { passive: '패시브', debuff: '디버프', guide: '대회 추천', unlocalized: '명칭 미확인' },
+  badge: {
+    passive: '패시브',
+    debuff: '디버프',
+    guide: '대회 추천',
+    unlocalized: '명칭 미확인',
+    eventOnly: '이벤트 전용',
+  },
   empty: '조건에 맞는 스킬이 없어요',
+  /** 값이 없는 칸(docs/05: 빈 칸은 —) */
+  none: '—',
   clearFilters: '필터 지우기',
   loadFailed: '스킬 자료를 불러오지 못했어요. 다시 시도하세요',
+  saveFailed: '저장하지 못했어요. 다시 시도하세요',
   retry: '다시 시도',
   detail: {
     cost: '필요 Pt',
@@ -98,6 +107,10 @@ export const m = {
     effects: '효과',
     branch: (n: number) => `분기 ${n}`,
     duration: '지속',
+    cooldown: '재발동 간격',
+    sources: '출처',
+    banSource: '금지 스킬 공식 안내',
+    checkedAt: (d: string) => `${d} 확인`,
     precondition: '사전 조건',
     condition: '발동 조건',
     raw: '원문',

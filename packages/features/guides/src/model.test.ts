@@ -9,12 +9,15 @@ import {
   filterItems,
   goalRequest,
   guideItems,
+  guideReferences,
   paceOptions,
   requiredSkillIds,
   searchTargets,
   type GuideItem,
 } from './model.ts';
 import { m } from './messages.ts';
+import { scenarioChoice } from './model.ts';
+import { ScenarioGimmick, type TrainingScenario } from '@uma/schema/data';
 import { hasTargets, itemTargets } from '@uma/domain/guides';
 
 const client = createDataClient({ fetchJson: readFromDirectory() });
@@ -70,15 +73,17 @@ describe('현행 공략 2종(cm39)이 데이터로 보인다', () => {
 describe('목표·덱 요청(intent payload)', () => {
   const suzuka = items[0]!;
   const revision = items.find((i) => i.id === REVISION)!;
-  it('goal.setActive: 대회 + 각질 + 필수 스킬 id', () => {
+  it('goal.setActive: 대회 + 각질 + 필수 스킬 id + 주자 한정 공략의 주자', () => {
     expect(goalRequest(suzuka, '이름')).toEqual({
       race: { kind: 'competition', competitionId: 'cm39' },
       pace: 'escape',
       name: '이름',
       // 원래 필수 4개 + 원문 우선순위의 필수(앵글링×스키밍·훌륭한 진수성찬! 계승)
       required: ['201262', '200452', '210052', '201601', '900201', '910681'],
+      runnerCardId: '100202',
     });
     expect(goalRequest(revision, 'x').required).toEqual([]);
+    expect(goalRequest(revision, 'x')).not.toHaveProperty('runnerCardId');
   });
   it('id를 못 맞춘 스킬은 지정에서 뺀다', () => {
     const item: GuideItem = {
@@ -103,6 +108,22 @@ describe('목표·덱 요청(intent payload)', () => {
     const rr = deckRequest(revision, preset, '113301')!;
     expect(rr.cardId).toBe('113301');
     expect(rr.targetSkills!.slice(0, 4)).toEqual(preset.targets.map((t) => t.id));
+  });
+  it('덱 설계에 본육성 편성 제안을 붙인다(GDE-03: 미보유는 첫 장만 대여 칸)', () => {
+    const chrono = items.find((i) => i.id === 'cm39/campaign:113301')!;
+    // 첫 본육성 편성 '공략 기반 기본 편성' = 30242·30209·30256·30234·30233·30257
+    const owned = (id: string) => ['30242', '30256', '30257'].includes(id);
+    const r = deckRequest(chrono, null, null, owned)!;
+    expect(r.mainDeck).toEqual(['30242', '30256', '30257', null, null, '30209']);
+    // 보유 판정을 넘기지 않으면 제안하지 않는다
+    expect(deckRequest(chrono, null, null)!.mainDeck).toBeUndefined();
+    // 고른 편성이 본육성이면 그 편성(fine)
+    const fine = chrono.presets[1]!;
+    expect(deckRequest(chrono, fine, null, () => true)!.mainDeck).toEqual(fine.cards);
+    // 인자작 편성만 있는 공략(개정 공략)은 제안 없음
+    expect(
+      deckRequest(revision, revision.presets[0]!, '113301', () => true)!.mainDeck,
+    ).toBeUndefined();
   });
   it('주자 없는 공략은 현재 목표의 주자가 없으면 덱으로 보낼 수 없다', () => {
     expect(deckRequest(revision, null, null)).toBeNull();
@@ -173,5 +194,53 @@ describe('GuideFile v3: cm39 목표 값(디시 일섭 공략 6084769·6084770·6
     expect(st.prioritizedSkillIds).toContain('201382'); // 선입 직선○
     expect(st.prioritizedSkillIds).not.toContain('201452'); // 추입 직선○
     expect(hasTargets(t(REVISION))).toBe(false);
+  });
+});
+
+describe('시나리오 탭 선택(GDE-04)', () => {
+  const sc = (id: string, order: number) =>
+    ({
+      id,
+      nameKo: id,
+      aliases: [],
+      order,
+      dates: { krDate: '2026-01-01', krEstimated: null, jpDate: null },
+      evidence: ['x'],
+    }) as TrainingScenario;
+  const listed = [sc('ura', 1), sc('mujinto', 11), sc('legends', 10)];
+  const gim = ScenarioGimmick.parse({
+    id: 'a',
+    scenarioId: 'legends',
+    name: 'a',
+    timing: { kind: 'turns', from: 1, to: 2 },
+    choices: ['x'],
+    reason: 'r',
+    source: 'https://example.com',
+    checkedAt: '2026-12-12',
+  });
+  it('최근 출시 순, 기본은 기믹이 있는 가장 최근 시나리오', () => {
+    const r = scenarioChoice(listed, [gim], null);
+    expect(r.options.map((s) => s.id)).toEqual(['mujinto', 'legends', 'ura']);
+    expect(r.current?.id).toBe('legends');
+  });
+  it('요청한 시나리오 우선, 기믹이 없으면 가장 최근, 목록이 비면 null', () => {
+    expect(scenarioChoice(listed, [gim], 'ura').current?.id).toBe('ura');
+    expect(scenarioChoice(listed, [], null).current?.id).toBe('mujinto');
+    expect(scenarioChoice([], [gim], null).current).toBeNull();
+  });
+});
+
+describe('참고 자료 링크', () => {
+  it('같은 주소·같은 시나리오는 한 번만, 출처가 없는 시나리오는 뺀다', () => {
+    const link = (url: string) => ({ url, label: url });
+    const scenario = (id: string, source: string | null) => ({ id, name: id, source });
+    const refs = guideReferences([
+      { links: [link('a'), link('b')], scenario: scenario('x', 's') },
+      { links: [link('a')], scenario: scenario('x', 's') },
+      { links: [], scenario: scenario('y', null) },
+      { links: [], scenario: null },
+    ] as unknown as GuideFile[]);
+    expect(refs.links.map((l) => l.url)).toEqual(['a', 'b']);
+    expect(refs.scenarios).toEqual([{ id: 'x', name: 'x', source: 's' }]);
   });
 });

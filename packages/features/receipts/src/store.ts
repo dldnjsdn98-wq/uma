@@ -2,12 +2,12 @@ import { z } from 'zod';
 import { defineStore } from '@uma/storage';
 
 /** 자르기 상한(%): 한쪽에서 90%까지 */
-export const CROP_MAX = 90;
+const CROP_MAX = 90;
 export const NAME_MAX = 120;
 /** 한 작업에 넣을 수 있는 사진 수(같은 사진 포함). 합성은 서로 다른 사진 10장까지 */
 export const ENTRIES_MAX = 20;
 
-export const cropSchema = z.object({
+const cropSchema = z.object({
   top: z.number().min(0).max(CROP_MAX),
   bottom: z.number().min(0).max(CROP_MAX),
   left: z.number().min(0).max(CROP_MAX),
@@ -15,7 +15,7 @@ export const cropSchema = z.object({
 });
 export type Crop = z.infer<typeof cropSchema>;
 
-export const entrySchema = z.object({
+const entrySchema = z.object({
   /** `@uma/storage` media id(작업 안에서 유일) */
   mediaId: z.string().min(1),
   /** 파일 이름(붙여넣기·보관함 사진은 빈 문자열) */
@@ -29,7 +29,7 @@ export const entrySchema = z.object({
 export type Entry = z.infer<typeof entrySchema>;
 
 /** 마지막으로 성공한 합성 */
-export const resultSchema = z.object({
+const resultSchema = z.object({
   /** 합성본 PNG(media) */
   mediaId: z.string().min(1),
   /** 위→아래 사진(media id) */
@@ -50,9 +50,11 @@ export const resultSchema = z.object({
 export type StitchSummary = z.infer<typeof resultSchema>;
 
 /** 다른 기능에서 넘어온 작업(receipts.openWithImages) */
-export const linkSchema = z.object({
+const linkSchema = z.object({
   /** 끝나면 돌아갈 경로 */
   returnTo: z.string().max(500),
+  /** 넘긴 쪽의 평가 개체 이름(receipts.openWithImages `individualName`). 없으면 "넘겨받은 작업" */
+  individualName: z.string().max(NAME_MAX).optional(),
 });
 
 export const workSchema = z.object({

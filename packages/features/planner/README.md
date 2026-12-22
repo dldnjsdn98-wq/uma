@@ -8,3 +8,7 @@
 - 보내는 intent: `deck.designFor({ cardId, targetSkills })` — 결과의 '새로 육성할 개체'
 - 저장: `planner.state`(v1) — 설정, 트리 초안(31칸), 마지막 자동 설계의 대여 원본, 대여 이력, 저장 슬롯. 되돌리기 이력은 메모리에만
 - 공개 selector 없음
+
+## 공개 selector(`@uma/feature-planner/selectors`)
+
+- `plannerTrainings`: 지금 초안에서 대상 카드와 부모가 있는 육성 단계 `{ index, depth, trainee, parents, parentIndividuals }`(최종 주자부터, parentIndividuals = 부모 칸에 연결한 인자 개체 id·없으면 null). 육성 도우미(T15)의 [불러오기]가 쓴다. 개체가 지워졌어도 id가 남을 수 있어 받는 쪽이 확인한다.

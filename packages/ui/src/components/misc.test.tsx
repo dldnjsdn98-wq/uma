@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
 import { pageItems } from './Pagination.tsx';
 import { Picker } from './Picker.tsx';
-import { Tabs } from './Tabs.tsx';
+import { Segmented, Tabs } from './Tabs.tsx';
 import { HelpIcon } from './Tooltip.tsx';
 
 afterEach(cleanup);
@@ -102,5 +102,61 @@ describe('HelpIcon', () => {
     expect(tip.hidden).toBe(false);
     fireEvent.keyDown(btn, { key: 'Escape' });
     expect(tip.hidden).toBe(true);
+  });
+});
+
+describe('Segmented 방향키', () => {
+  afterEach(cleanup);
+
+  it('비활성 항목은 건너뛰고, 끝에서는 처음으로 돈다', () => {
+    let value: 'a' | 'b' | 'c' = 'a';
+    const onChange = (v: 'a' | 'b' | 'c') => (value = v);
+    const items = [
+      { value: 'a' as const, label: '가' },
+      { value: 'b' as const, label: '나', disabled: true },
+      { value: 'c' as const, label: '다' },
+    ];
+    const { rerender } = render(
+      <Segmented items={items} value={value} onChange={onChange} label="고르기" />,
+    );
+    fireEvent.keyDown(screen.getByRole('radio', { name: '가' }), { key: 'ArrowRight' });
+    expect(value).toBe('c');
+    rerender(<Segmented items={items} value={value} onChange={onChange} label="고르기" />);
+    fireEvent.keyDown(screen.getByRole('radio', { name: '다' }), { key: 'ArrowRight' });
+    expect(value).toBe('a');
+    rerender(<Segmented items={items} value={value} onChange={onChange} label="고르기" />);
+    fireEvent.keyDown(screen.getByRole('radio', { name: '가' }), { key: 'ArrowLeft' });
+    expect(value).toBe('c');
+  });
+});
+
+describe('Tabs 넘침', () => {
+  it('고른 탭이 탭 줄 밖에 있으면 탭 줄만 가로로 스크롤한다', () => {
+    const { container, rerender } = render(
+      <Tabs
+        items={[
+          { value: 'a', label: '대회' },
+          { value: 'b', label: '시나리오' },
+        ]}
+        value="a"
+        onChange={() => {}}
+      />,
+    );
+    const row = container.querySelector<HTMLElement>('.uma-tabs__list')!;
+    const tabs = row.querySelectorAll<HTMLElement>('[role="tab"]');
+    Object.defineProperty(row, 'clientWidth', { configurable: true, value: 200 });
+    Object.defineProperty(tabs[1]!, 'offsetLeft', { configurable: true, value: 260 });
+    Object.defineProperty(tabs[1]!, 'offsetWidth', { configurable: true, value: 80 });
+    rerender(
+      <Tabs
+        items={[
+          { value: 'a', label: '대회' },
+          { value: 'b', label: '시나리오' },
+        ]}
+        value="b"
+        onChange={() => {}}
+      />,
+    );
+    expect(row.scrollLeft).toBe(260 + 80 + 24 - 200);
   });
 });

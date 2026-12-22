@@ -10,6 +10,10 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.provider.DocumentsContract
 import android.provider.Settings
 import android.view.View
 import android.util.Base64
@@ -126,19 +130,19 @@ class DevicePlugin : Plugin() {
         call.resolve()
     }
 
+    /** 저장 위치 고르기(시스템 문서 창) */
+    private fun createDocumentIntent(call: PluginCall): Intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+        .addCategory(Intent.CATEGORY_OPENABLE)
+        .setType(call.getString("mime") ?: "application/octet-stream")
+        .putExtra(Intent.EXTRA_TITLE, call.getString("name") ?: "backup.zip")
+
     @PluginMethod
     fun saveFile(call: PluginCall) {
-        val name = call.getString("name") ?: "backup.zip"
-        val mime = call.getString("mime") ?: "application/octet-stream"
         if (call.getString("data") == null) {
             call.reject("data가 없어요")
             return
         }
-        val i = Intent(Intent.ACTION_CREATE_DOCUMENT)
-            .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType(mime)
-            .putExtra(Intent.EXTRA_TITLE, name)
-        startActivityForResult(call, i, "onSave")
+        startActivityForResult(call, createDocumentIntent(call), "onSave")
     }
 
     @ActivityCallback
@@ -156,6 +160,77 @@ class DevicePlugin : Plugin() {
             call.resolve(JSObject().put("saved", true))
         } catch (e: Exception) {
             call.reject("저장하지 못했어요", e)
+        }
+    }
+
+    private val saves = SaveSessions({ java.util.UUID.randomUUID().toString() })
+
+    /**
+     * 큰 파일 저장 1/3: 저장 위치 고르기(시스템 문서 창). 고르면 { token }, 취소면 {}(token 없음).
+     * 이어서 writeChunk로 조각(base64, 몇백 KB)을 순서대로 보내고 endSave로 닫는다.
+     */
+    @PluginMethod
+    fun beginSave(call: PluginCall) {
+        startActivityForResult(call, createDocumentIntent(call), "onBeginSave")
+    }
+
+    @ActivityCallback
+    private fun onBeginSave(call: PluginCall?, result: ActivityResult) {
+        if (call == null) return
+        val uri = result.data?.data
+        if (uri == null) {
+            call.resolve(JSObject()) // 취소: token 없음
+            return
+        }
+        try {
+            val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw IllegalStateException("no stream")
+            val (token, dropped) = saves.start(out.buffered(256 * 1024), uri.toString())
+            dropped?.let { deleteDocument(it) }
+            call.resolve(JSObject().put("token", token))
+        } catch (e: Exception) {
+            call.reject("저장하지 못했어요", e)
+        }
+    }
+
+    /** 큰 파일 저장 2/3: 조각 하나(base64) */
+    @PluginMethod
+    fun writeChunk(call: PluginCall) {
+        val token = call.getString("token")
+        val data = call.getString("data")
+        if (token == null || data == null) {
+            call.reject("token·data가 없어요")
+            return
+        }
+        try {
+            if (!saves.write(token, Base64.decode(data, Base64.DEFAULT))) {
+                call.reject("저장 세션이 없어요")
+                return
+            }
+            call.resolve()
+        } catch (e: Exception) {
+            saves.finish(token, ok = false)?.let { deleteDocument(it.uri) }
+            call.reject("저장하지 못했어요", e)
+        }
+    }
+
+    /** 큰 파일 저장 3/3: 닫기. ok=false(중간 실패·취소)면 반쯤 쓴 파일을 지운다 */
+    @PluginMethod
+    fun endSave(call: PluginCall) {
+        val token = call.getString("token")
+        if (token == null) {
+            call.reject("token이 없어요")
+            return
+        }
+        val f = saves.finish(token, call.getBoolean("ok", true) == true)
+        if (f != null && !f.ok) deleteDocument(f.uri)
+        call.resolve(JSObject().put("saved", f?.ok == true))
+    }
+
+    private fun deleteDocument(uri: String) {
+        try {
+            DocumentsContract.deleteDocument(context.contentResolver, Uri.parse(uri))
+        } catch (e: Exception) {
+            // 지울 수 없는 위치면(일부 문서 제공자) 남긴다 — 사용자가 고른 곳이라 앱이 더 할 수 있는 일은 없다
         }
     }
 
@@ -206,6 +281,22 @@ class DevicePlugin : Plugin() {
         } catch (e: SecurityException) {
             call.resolve(JSObject().put("shown", false))
         }
+    }
+
+    /** 짧게 진동(버블 알림 방식 '진동', TRN-07). 진동기가 없으면 아무것도 하지 않는다 */
+    @PluginMethod
+    fun vibrate(call: PluginCall) {
+        val ms = (call.getInt("ms") ?: 200).coerceIn(20, 1000).toLong()
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Vibrator::class.java)
+        }
+        if (vibrator?.hasVibrator() == true) {
+            vibrator.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
+        }
+        call.resolve()
     }
 
     companion object {

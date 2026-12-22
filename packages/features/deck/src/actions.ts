@@ -9,7 +9,7 @@ import { EMPTY_SLOTS, deckStore, type DeckState } from './store.ts';
 
 export const deckState = persisted(deckStore);
 
-export function updateDeck(patch: Partial<DeckState> | ((s: DeckState) => Partial<DeckState>)) {
+function updateDeck(patch: Partial<DeckState> | ((s: DeckState) => Partial<DeckState>)) {
   return deckState.update((cur) => ({
     ...cur,
     ...(typeof patch === 'function' ? patch(cur) : patch),
@@ -21,7 +21,7 @@ export const save = (patch: Parameters<typeof updateDeck>[0]) =>
   updateDeck(patch).catch(() => void toast.error(m.saveFailed));
 
 /** 가계도가 넘긴 계획 적용: 인자작 대상과 목표 스킬. 직접 고정한 카드는 비운다 */
-export function applyPlan(cardId: string, targetSkills: readonly string[] = []) {
+function applyPlan(cardId: string, targetSkills: readonly string[] = []) {
   return updateDeck({
     trainee: cardId,
     plan: { cardId, targetSkills: [...new Set(targetSkills)] },
@@ -29,9 +29,29 @@ export function applyPlan(cardId: string, targetSkills: readonly string[] = []) 
   });
 }
 
+/**
+ * 본육성 덱 제안(deck.designFor의 mainDeck, GDE-03)을 지금 덱에 적용할지: 본육성 덱이 비어 있을 때만.
+ * 칸 수가 6이 아니거나 숫자 id가 아닌 값이 있으면 적용하지 않는다.
+ */
+export function mainDeckFromIntent(
+  current: readonly (string | null)[],
+  proposed: readonly (string | null)[] | undefined,
+): (string | null)[] | null {
+  if (!proposed || proposed.length !== EMPTY_SLOTS.length) return null;
+  if (current.some((x) => x != null)) return null;
+  if (!proposed.every((x) => x == null || /^\d+$/.test(x))) return null;
+  if (proposed.every((x) => x == null)) return null;
+  return [...proposed];
+}
+
 /** intent `deck.designFor`(받는 쪽). 계획을 적용하고 인자작 덱 화면으로 옮긴다 */
 export async function handleDesignFor(payload: IntentPayload<'deck.designFor'>): Promise<void> {
   await deckState.reload();
   await applyPlan(payload.cardId, payload.targetSkills ?? []);
+  const main = mainDeckFromIntent(deckState.value.value.mainDeck, payload.mainDeck);
+  if (main) {
+    await updateDeck({ mainDeck: main });
+    toast.success(m.mainDeckApplied);
+  }
   navigate('/deck');
 }

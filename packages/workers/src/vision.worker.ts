@@ -5,6 +5,8 @@
  */
 import cvModule from '@techstark/opencv-js';
 import {
+  cutAboveUnreleased,
+  readPhotoLimitBreaks,
   createFrameAnalyzer,
   createOrbMatcher,
   createPooledOrbMatcher,
@@ -16,6 +18,7 @@ import {
   type RgbaImage,
 } from '@uma/vision';
 import { exposeWorker } from './expose.ts';
+import { readRegion } from './image-io.ts';
 import { withTransfer, type CallContext } from './protocol.ts';
 import { createTemplateLoader, type TemplateLoader } from './templates.ts';
 import type {
@@ -69,12 +72,22 @@ const current = (): FrameAnalyzer =>
 /** ImageBitmap → RGBA(OffscreenCanvas). 다 읽으면 bitmap을 닫는다 */
 function toRgba(p: ImageBitmap | RgbaImage): RgbaImage {
   if ('data' in p) return p;
-  const c = new OffscreenCanvas(p.width, p.height);
-  const ctx = c.getContext('2d', { willReadFrequently: true })!;
-  ctx.drawImage(p, 0, 0);
-  const d = ctx.getImageData(0, 0, p.width, p.height);
+  const { width, height } = p;
+  const { image } = readRegion(p, { x: 0, y: 0, width, height }, width, height);
   p.close();
-  return { width: d.width, height: d.height, data: d.data };
+  return image;
+}
+
+/**
+ * 프로필은 메시지로 매 프레임 새 객체(구조적 복제)로 들어와, 객체 동일성으로 기억하는 resolveProfile 캐시가
+ * 매번 비워졌다. 내용이 같으면 지난 객체를 그대로 넘긴다.
+ */
+let lastProfiles: { key: string; value: FrameIngestArgs['profiles'] } | null = null;
+function stableProfiles(p: FrameIngestArgs['profiles']): FrameIngestArgs['profiles'] {
+  const key = JSON.stringify(p);
+  if (lastProfiles?.key === key) return lastProfiles.value;
+  lastProfiles = { key, value: p };
+  return p;
 }
 
 exposeWorker(
@@ -87,11 +100,32 @@ exposeWorker(
       });
       progress(ctx, { stage: 'templates' });
       const loaded = await loaderFor(args.assetBase).load(args.kind);
-      const r = await matcher.match(args.image, loaded.templates, {
+      const cut =
+        args.kind === 'cards' && args.stopAtUnreleased
+          ? cutAboveUnreleased(args.image, args.stopAtUnreleased.gameWidth)
+          : { image: args.image, cutAt: null };
+      if (cut.image.height < 8)
+        return {
+          groups: [],
+          scale: 1,
+          keypoints: 0,
+          templatesDownloaded: loaded.downloaded,
+          cutAt: cut.cutAt,
+        };
+      const r = await matcher.match(cut.image, loaded.templates, {
+        ...(args.params ? { params: args.params } : {}),
         signal: ctx.signal,
         onProgress: (done, total) => progress(ctx, { stage: 'match', done, total }),
       });
-      return { ...r, templatesDownloaded: loaded.downloaded };
+      const limitBreaks = args.readLimitBreaks
+        ? readPhotoLimitBreaks(cut.image, r.groups)
+        : undefined;
+      return {
+        ...r,
+        templatesDownloaded: loaded.downloaded,
+        cutAt: cut.cutAt,
+        ...(limitBreaks ? { limitBreaks } : {}),
+      };
     },
     stitch(args: { inputs: StitchInput[]; opts?: StitchOptions }) {
       const r = stitch(args.inputs, args.opts);
@@ -101,9 +135,12 @@ exposeWorker(
     },
     async frameIngest(args: FrameIngestArgs) {
       return current().ingest(toRgba(args.pixels), {
-        profiles: args.profiles,
+        profiles: stableProfiles(args.profiles),
         manualArea: args.manualArea ?? null,
         diagnostics: args.diagnostics ?? false,
+        areaCandidates: args.areaCandidates ?? [],
+        occlusions: args.occlusions ?? [],
+        ...(args.stream !== undefined ? { stream: args.stream } : {}),
       });
     },
     async frameMatch(args: Parameters<VisionApi['frameMatch']>[0]) {
@@ -129,14 +166,9 @@ exposeWorker(
       current().release(args.id);
       return { ok: true as const };
     },
-    frameReset(args: { keepCalibration?: boolean }) {
+    frameReset(args: { keepCalibration?: boolean; stream?: string }) {
       current().reset(args);
       return { ok: true as const };
-    },
-    async warmup(args: { assetBase: string; kinds: ('cards' | 'supports')[] }) {
-      await getEngine();
-      await Promise.all(args.kinds.map((k) => loaderFor(args.assetBase).load(k)));
-      return { ready: true as const };
     },
   },
   self as unknown as DedicatedWorkerGlobalScope,

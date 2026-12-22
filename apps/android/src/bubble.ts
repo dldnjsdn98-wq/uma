@@ -1,17 +1,42 @@
 /**
  * 버블 알림(TRN-07·CAP, T19 2단계). 앱이 화면을 읽는 동안 게임 위 버블로 알린다.
  * - 보유·인자 실시간 인식(가져오기): 화면을 읽기 시작하면 버블을 띄우고, 검토 목록에 모인 종류 수를 배지 "N"으로.
- * - 육성 도우미: 이벤트 화면이 뜨면 패널을 펼치고 배지 "!"(선택지 자동 펼침).
+ * - 육성 도우미: 이벤트 화면이 뜨면 배지 "!"와 함께 설정한 방식으로 알린다(TRN-07):
+ *   자동 펼침(기본, 선택지가 바로 보임 — 설정하면 몇 초 뒤 접힘) / 배지만 / 진동.
+ * - 패널의 "가져오기" 카드: 인식 상태(화면 종류·발견 수·진단)를 `overlay.publish('imports', …)`로 보내고,
+ *   카드의 [일시정지]는 `imports.setPaused` intent로 넘긴다.
+ * - 육성 패널의 [이 이벤트 저장](TRN-10)은 `training.saveUnknownEvent`, [다시 시작]은 `training.setPaused({ paused: false })` intent로 넘긴다.
  * 프레임·그림은 다루지 않는다(숫자·요약 값만).
  */
 import { effect } from '@preact/signals';
 import type { AndroidBridge, Platform, PlatformOverlay } from '@uma/platform';
-import { liveFound } from '@uma/feature-import/selectors';
+import { intents } from '@uma/runtime';
+import { liveFound, liveStatus } from '@uma/feature-import/selectors';
 
-/** 육성 오버레이 값(OverlaySnapshot) 중 버블이 보는 부분만 */
-const eventOnScreen = (data: unknown): boolean | null => {
+/** 패널의 가져오기 카드 → 앱: 일시정지·다시 시작 */
+export const isImportsPause = (m: unknown): m is { type: 'imports-pause'; paused: boolean } =>
+  !!m &&
+  typeof m === 'object' &&
+  (m as { type?: unknown }).type === 'imports-pause' &&
+  typeof (m as { paused?: unknown }).paused === 'boolean';
+
+/** 패널의 [이 이벤트 저장](TRN-10) → 앱: 저장 대화상자 열기 */
+export const isTrainingSaveEvent = (m: unknown): m is { type: 'training-save-event' } =>
+  !!m && typeof m === 'object' && (m as { type?: unknown }).type === 'training-save-event';
+
+/** 패널의 [다시 시작](라이브 일시 정지 중) → 앱: 인식 다시 시작 */
+export const isTrainingResume = (m: unknown): m is { type: 'training-resume' } =>
+  !!m && typeof m === 'object' && (m as { type?: unknown }).type === 'training-resume';
+
+/**
+ * 육성 오버레이 값(OverlaySnapshot) 중 버블이 보는 부분만: 이벤트 화면인지.
+ * 데이터에서 찾은 이벤트(event)뿐 아니라 못 찾은 이벤트(unknownEvent, TRN-10 [이 이벤트 저장] 대상)도 이벤트다 —
+ * 그래야 배지 "!"·알림 방식(자동 펼침/진동)이 같게 동작해 저장 단추를 볼 수 있다.
+ */
+export const eventOnScreen = (data: unknown): boolean | null => {
   if (!data || typeof data !== 'object' || (data as { v?: unknown }).v !== 1) return null;
-  return (data as { event?: unknown }).event != null;
+  const d = data as { event?: unknown; unknownEvent?: unknown };
+  return d.event != null || d.unknownEvent != null;
 };
 
 export interface BubbleState {
@@ -23,7 +48,19 @@ export interface BubbleState {
 export const badgeText = (s: BubbleState): string | null =>
   s.found > 0 ? String(s.found) : s.event ? '!' : null;
 
-export function wireBubble(bridge: AndroidBridge, platform: Platform): Platform {
+/** 이벤트 알림 방식(설정 > 폰). collapseSec 0 = 자동으로 접지 않음 */
+export interface BubblePrefs {
+  alert: 'expand' | 'badge' | 'vibrate';
+  collapseSec: number;
+}
+
+const DEFAULT_PREFS: BubblePrefs = { alert: 'badge', collapseSec: 0 };
+
+export function wireBubble(
+  bridge: AndroidBridge,
+  platform: Platform,
+  prefs: () => BubblePrefs = () => DEFAULT_PREFS,
+): Platform {
   const state: BubbleState = { found: 0, event: false };
   let shown: string | null | undefined;
   const render = () => {
@@ -46,15 +83,43 @@ export function wireBubble(bridge: AndroidBridge, platform: Platform): Platform 
     render();
   });
 
+  let collapseTimer: ReturnType<typeof setTimeout> | undefined;
+  const alertEvent = () => {
+    const p = prefs();
+    clearTimeout(collapseTimer);
+    if (p.alert === 'vibrate') {
+      void bridge.device.vibrate(200).catch(() => undefined);
+      return;
+    }
+    if (p.alert !== 'expand') return;
+    void bridge.overlay.setExpanded(true).catch(() => undefined);
+    if (p.collapseSec > 0)
+      collapseTimer = setTimeout(
+        () => void bridge.overlay.setExpanded(false).catch(() => undefined),
+        p.collapseSec * 1000,
+      );
+  };
+
   const base = platform.overlay;
   if (!base) return platform;
+  // 가져오기 카드: 배지와 같은 상태에서 만든 요약을 패널로(숫자·이름만)
+  effect(() => base.publish('imports', liveStatus.value));
+  bridge.overlay.onMessage((m) => {
+    if (isImportsPause(m))
+      void intents.send('imports.setPaused', { paused: m.paused }).catch(() => undefined);
+    // 패널이 open-app도 함께 보내 앱 화면이 앞으로 온다(대화상자가 거기서 열림)
+    else if (isTrainingSaveEvent(m))
+      void intents.send('training.saveUnknownEvent', {}).catch(() => undefined);
+    else if (isTrainingResume(m))
+      void intents.send('training.setPaused', { paused: false }).catch(() => undefined);
+  });
   const overlay: PlatformOverlay = {
     ...base,
     publish(page, data) {
       base.publish(page, data);
       const ev = eventOnScreen(data);
       if (ev === null) return;
-      if (ev && !state.event) void bridge.overlay.setExpanded(true).catch(() => undefined);
+      if (ev && !state.event) alertEvent();
       state.event = ev;
       render();
     },

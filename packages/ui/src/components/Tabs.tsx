@@ -1,7 +1,8 @@
 import type { IconName } from '@uma/schema';
 import type { ComponentChildren } from 'preact';
-import { useId, useRef } from 'preact/hooks';
+import { useId, useLayoutEffect, useRef } from 'preact/hooks';
 import { Icon } from './Icon.tsx';
+import { scrollIntoRow } from './scroll.ts';
 
 export interface TabItem<V extends string = string> {
   value: V;
@@ -50,6 +51,11 @@ export function Tabs<V extends string>({ items, value, onChange, children, label
     0,
     items.findIndex((t) => t.value === value),
   );
+  // 탭이 넘칠 때 고른 탭이 보이게 탭 줄 안에서만 스크롤한다(폰, UI/UX #23)
+  useLayoutEffect(() => {
+    const row = listRef.current;
+    scrollIntoRow(row, row?.querySelector<HTMLElement>('[aria-selected="true"]') ?? null);
+  }, [value]);
 
   const onKeyDown = (e: KeyboardEvent) => {
     const map: Record<string, 1 | -1 | 'first' | 'last'> = {
@@ -129,7 +135,14 @@ export function Segmented<V extends string>({ items, value, onChange, label }: S
           : 0;
     if (!d) return;
     e.preventDefault();
-    const next = items[(i + d + items.length) % items.length]!;
+    // 비활성 항목은 건너뛴다(모두 비활성이면 그대로)
+    const n = items.length;
+    let next: TabItem<V> | undefined;
+    for (let step = 1; step <= n && !next; step++) {
+      const c = items[(i + d * step + n * step) % n]!;
+      if (!c.disabled) next = c;
+    }
+    if (!next || next.value === value) return;
     onChange(next.value);
     const el = (e.currentTarget as HTMLElement).querySelector<HTMLElement>(
       `[data-value="${next.value}"]`,

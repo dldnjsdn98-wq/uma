@@ -16,11 +16,11 @@
     "@capacitor/core": "9.1.0",
     "@preact/signals": "^2.11.4",
     "@uma/app": "workspace:*",
-    "@uma/core": "workspace:*",
     "@uma/feature-import": "workspace:*",
+    "@uma/feature-shell": "workspace:*",
     "@uma/feature-training": "workspace:*",
     "@uma/platform": "workspace:*",
-    "@uma/schema": "workspace:*",
+    "@uma/runtime": "workspace:*",
     "@uma/ui": "workspace:*",
     "@uma/workers": "workspace:*",
     "preact": "^10.29.8"

@@ -12,8 +12,10 @@ import factors from '@uma/feature-factors';
 import deck from '@uma/feature-deck';
 import planner from '@uma/feature-planner';
 import skillBudget from '@uma/feature-skill-budget';
+import stamina from '@uma/feature-stamina';
 import guides from '@uma/feature-guides';
 import training from '@uma/feature-training';
+import home from '@uma/feature-home';
 
 /**
  * 기능 등록표. 새 기능은 여기에 한 줄 추가하면 메뉴·라우트·저장소·intent·백업이 붙는다.
@@ -22,6 +24,7 @@ import training from '@uma/feature-training';
 export const registry: readonly FeatureModule[] = [
   uiGallery, // 디자인 시스템 갤러리(개발용, #/ui-gallery). preview라 '개발 중 기능'을 켜야 열린다
   shell,
+  home,
   collection,
   importFeature,
   screens,
@@ -35,4 +38,5 @@ export const registry: readonly FeatureModule[] = [
   future,
   training,
   skillBudget,
+  stamina,
 ];
