@@ -18,6 +18,9 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
 
     /** 행 여백까지 담는 재사용 비트맵 */
     private var padded: Bitmap? = null
+
+    /** 공유 중인 앱이 화면에 보이는지(캡처 스레드). 가려진 동안 늦게 처리한 그림으로 테두리를 그릴 수 있다고 보지 않게 한다 */
+    var contentVisible = true
     private var frameW = 0
 
     /** 게임 영역(상태 표시줄·내비게이션 바·레터박스를 뺀 곳). 몇 프레임 같아야 고정하고, 회전·크기 변화 때 다시 찾는다 */
@@ -42,13 +45,15 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
     fun keepAlive(now: Long) {
         if (!gate.keepAliveDue(now)) return
         val bmp = padded
-        if (gate.hasNewer && bmp != null) {
+        // 가려졌다 돌아온 뒤 새 그림이 없으면 화면 정보(view)도 비어 있다: 다시 처리해 채운다
+        if ((gate.hasNewer || CaptureSession.view == null) && bmp != null) {
             process(now, bmp, frameW)
             return
         }
         if (CaptureSession.mailbox.republish(now - startedAt) != null) {
             gate.markSent(now)
             CaptureSession.flow.onPublished()
+            OutlineOverlay.frameSent()
         }
     }
 
@@ -97,8 +102,9 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
         }
         CaptureSession.area = game
         val (sw, sh) = screen.size()
-        CaptureSession.view = CaptureView(sw, sh, w, h, crop)
+        CaptureSession.updateView(if (contentVisible) CaptureView(sw, sh, w, h, crop) else null)
         publish(now, shot, crop, w, h)
+        OutlineOverlay.frameSent()
     }
 
     /** 그림을 비트맵으로 복사한다. 폭은 행 여백을 포함한다(그림 폭보다 넓을 수 있음) */

@@ -95,6 +95,8 @@ export interface AndroidOverlayBridge {
   setOpacity(opacity: number): Promise<void>;
   /** 게임 화면 위 테두리(TRN-12). 전체를 바꾸고 빈 목록이면 지운다. 그리지 못하면 false. 이전 앱에는 없다 */
   setOutlines?(outlines: readonly OverlayOutline[]): Promise<boolean>;
+  /** 스스로 지웠거나 그리지 못한 테두리를 다시 그릴 수 있게 됐을 때. 이전 앱에는 없다 */
+  onOutlinesLost?(cb: () => void): () => void;
   /** 앱 → 패널 메시지(JSON 직렬화 가능한 값) */
   post(message: unknown): Promise<void>;
   /** 패널 → 앱 메시지 */
