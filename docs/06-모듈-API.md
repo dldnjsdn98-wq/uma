@@ -175,6 +175,7 @@
 | 공개 이름 | 형태 | 설명 | 상태 |
 |---|---|---|---|
 | `FeatureMatcher` = `createOrbMatcher(cv, params?)` | `match(image, templates, { signal, onProgress, params }) => { groups: { x, y, hits: { id, count, ratio, x, y }[] }[], scale, keypoints }` | ORB 매칭(폭 1100, 특징점 6000~16000, kNN 0.72, RANSAC 4px, inlier 8·0.4, 35px 묶음). cv 주입, `resolveOpenCv(mod)` | 구현 |
+| `createPhotoMatcher(cv, params?)` | `FeatureMatcher` | 사진 등록용. 결과(대안·일치 수 포함)가 `createOrbMatcher`와 같고 몇 배 빠르다: 사진 특징점 색인으로 가망 있는 템플릿만 골라 전수 비교한다. `createOrbMatcher`는 비교 기준으로 남긴다 | 구현 |
 | `photoMatchPlan(w, h)`, `photoMatchScale(w, h)`, `PHOTO_MAX_WIDTH`·`PHOTO_GAME_WIDTH`·`PHOTO_MAX_UPSCALE` | `=> { scale, width, height, gameWidth, params }` | 사진 등록 대조 배율: 게임 열 폭 min(폭, 높이×9/16)을 1000px로 키움(최대 3배), 세로 화면은 폭 1100 이하로만 축소. params = maxWidth·groupRadius | 구현 |
 | `findUnreleasedBand(img, gameWidth)`, `cutAboveUnreleased(img, gameWidth)`, `UNRELEASED_BAND` | `=> y \| null` / `=> { image, cutAt }` | 육성 우마무스메 목록의 미해방 구분 띠(초록, 게임 열 폭 60% 이상·4줄) 찾기, 그 위만 남기기 | 구현 |
 | `readPhotoLimitBreaks(img, groups, spec?, slack?)`, `photoCardRects(groups)`, `PHOTO_LIMIT_BREAK`, `projectBox(h, w, h)` | `=> (0..4 \| null)[]` / `=> (Rect \| null)[]` | 사진 서포트 돌파: 대조 사각형(`MatchHit.box`, 템플릿 w·h가 있으면 붙음)을 격자로 다듬어 마름모를 읽는다 | 구현 |

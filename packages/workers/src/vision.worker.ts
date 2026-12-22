@@ -8,7 +8,7 @@ import {
   cutAboveUnreleased,
   readPhotoLimitBreaks,
   createFrameAnalyzer,
-  createOrbMatcher,
+  createPhotoMatcher,
   createPooledOrbMatcher,
   resolveOpenCv,
   stitch,
@@ -34,7 +34,8 @@ let engine: Promise<{ cv: OpenCv; matcher: FeatureMatcher; live: FeatureMatcher 
 const getEngine = () =>
   (engine ??= resolveOpenCv(cvModule).then(({ cv }) => ({
     cv,
-    matcher: createOrbMatcher(cv),
+    // 사진 등록(IMP-01): 색인으로 가망 있는 템플릿만 골라 전수 비교
+    matcher: createPhotoMatcher(cv),
     // 실시간 인식(T04): LSH 색인 대조(프레임 영역을 1초 안팎에)
     live: createPooledOrbMatcher(cv),
   })));
