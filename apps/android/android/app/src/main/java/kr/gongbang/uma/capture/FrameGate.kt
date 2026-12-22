@@ -28,11 +28,15 @@ class FrameGate(fps: Double, private val threshold: Double, private val keepAliv
     /** 이 시각 프레임은 아직 볼 때가 아니다 */
     fun tooSoon(now: Long): Boolean = now - lastLookedAt < minIntervalMs
 
-    /** 서명을 보고 보낼지 정한다. true면 보낸 것으로 기록한다 */
-    fun offer(now: Long, sig: IntArray): Boolean {
+    /**
+     * 서명을 보고 보낼지 정한다. true면 보낸 것으로 기록한다.
+     * sensitive: 작은 움직임(목록 한 줄)도 바뀐 것으로 본다. 테두리를 그린 동안 쓴다 — 어긋난 테두리를 늦지 않게 지우려고
+     */
+    fun offer(now: Long, sig: IntArray, sensitive: Boolean = false): Boolean {
+        val limit = if (sensitive) min(threshold, SENSITIVE) else threshold
         lastLookedAt = now
         val prev = lastSig
-        if (prev != null && !passing(now) && distance(prev, sig) < threshold && now - lastSentAt < keepAliveMs) {
+        if (prev != null && !passing(now) && distance(prev, sig) < limit && now - lastSentAt < keepAliveMs) {
             hasNewer = true
             return false
         }
@@ -58,6 +62,9 @@ class FrameGate(fps: Double, private val threshold: Double, private val keepAliv
 
     companion object {
         const val SIG = 16
+
+        /** 비슷한 줄이 이어지는 목록을 한 줄 밀면 차이가 1.0쯤이다(T15가 합성 화면에서 잼) */
+        const val SENSITIVE = 0.5
 
         /** passSimilar 한 번에 멈출 수 있는 최대 시간 */
         const val MAX_PASS_MS = 3000L

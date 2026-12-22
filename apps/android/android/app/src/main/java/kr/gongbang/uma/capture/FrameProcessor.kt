@@ -80,7 +80,7 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
         val h = bmp.height
         val sig = signature(bmp, w)
         CaptureSession.count(FrameGate.isBlack(sig), w, h)
-        if (!gate.offer(now, sig)) return
+        if (!gate.offer(now, sig, sensitive = OutlineOverlay.drawn != null)) return
         eraseOutlines(bmp, w)
         val frame = if (bmp.width == w) bmp else Bitmap.createBitmap(bmp, 0, 0, w, h)
         val game = gameArea(frame, w, h)

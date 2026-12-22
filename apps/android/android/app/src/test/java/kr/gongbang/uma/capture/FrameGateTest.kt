@@ -111,4 +111,15 @@ class FrameGateTest {
         assertEquals(400L, g.waitMs(1100))
         assertEquals(0L, g.waitMs(1500))
     }
+
+    @Test
+    fun `sensitive면 목록 한 줄만큼의 작은 차이도 보낸다`() {
+        val a = IntArray(FrameGate.SIG * FrameGate.SIG) { 100 }
+        val oneRow = IntArray(a.size) { 101 }
+        val g = FrameGate(fps = 2.0, threshold = 1.5, keepAliveMs = 2000)
+        g.offer(0, a)
+        assertFalse(g.offer(500, oneRow))
+        assertTrue(g.offer(1000, oneRow, sensitive = true))
+        assertFalse(g.offer(1500, oneRow, sensitive = true))
+    }
 }
