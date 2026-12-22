@@ -20,6 +20,11 @@
   grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
   align-items: end;
   gap: var(--uma-space-3);
+}
+.future-top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-3);
   margin-bottom: var(--uma-space-4);
 }
 .future-holdings__action {
