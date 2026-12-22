@@ -244,3 +244,26 @@ export function cardOptions(
     unconfirmed,
   }));
 }
+
+/**
+ * 저장해 둔 선택지(`cardOptions`의 `picks`에서 남긴 것)를 다시 화면용으로 푼다. 순서는 그대로다.
+ * 지금 자료와 맞지 않는 것(이벤트·선택지·스킬이 없음)은 뺀다.
+ */
+export function plannedPicks(
+  events: readonly TrainingEvent[],
+  choices: readonly { eventId: string; choiceIndex: number; skillIds: readonly string[] }[],
+): EventPick[] {
+  const found = choices.flatMap(({ eventId, choiceIndex, skillIds }) => {
+    const event = events.find((e) => e.id === eventId);
+    if (!event) return [];
+    const chained = chainOrder(event) !== null;
+    const fits = branchesOf(event, chainStep(event), chained, new Set(skillIds)).filter(
+      ({ pick }) => pick.choiceIndex === choiceIndex && pick.skills.length === skillIds.length,
+    );
+    const branch = fits.find((b) => !b.ends) ?? fits[0];
+    return branch ? [{ pick: branch.pick, chained }] : [];
+  });
+  // 연속 이벤트의 마지막 단계는 끊겨도 잃을 것이 없다
+  const last = found.findLastIndex((f) => f.chained);
+  return found.map(({ pick }, i) => (i === last ? { ...pick, mayEndChain: false } : pick));
+}

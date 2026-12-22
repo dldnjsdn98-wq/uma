@@ -24,6 +24,25 @@ test.describe('인자작 덱', () => {
     await expect(cards.getByText('고정').first()).toBeVisible();
   });
 
+  test('적용한 카드에서 정한 이벤트 선택지를 다시 본다(D93) @phone', async ({ page }) => {
+    await page.goto('./#/goal');
+    await saveNewGoal(page, 'cm39', '한신');
+    await page.goto('./#/deck');
+    await page.getByRole('button', { name: '챙길 스킬로 카드 찾기' }).click();
+    // 나카야마 페스타만 주고, 앞 이벤트에서 2번을 골라야 나온다
+    const name = '결사의 각오';
+    await page.getByRole('combobox', { name: '챙길 스킬' }).fill(name);
+    await page.getByRole('option', { name, exact: true }).click();
+    await page.getByRole('button', { name: '덱에 적용' }).click();
+    await page
+      .getByRole('group', { name: /^추천 덱/ })
+      .getByRole('button', { name: '선택지 1', exact: true })
+      .click();
+    const chosen = page.getByRole('region', { name: '정한 이벤트 선택지' });
+    await expect(chosen.getByText(/^2\. /)).toBeVisible();
+    await expect(chosen.getByText(name)).toBeVisible();
+  });
+
   test('폰에서도 설명을 읽는다: 못 얻는 이유, 경우의 표시(D63) @phone', async ({
     page,
     isMobile,

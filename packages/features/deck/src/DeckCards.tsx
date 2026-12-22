@@ -1,6 +1,7 @@
 import { assetUrl } from '@uma/assets';
 import { ASSET_BASE } from '@uma/runtime';
-import { Badge, ImageCard } from '@uma/ui';
+import { Badge, Button, ImageCard } from '@uma/ui';
+import { cm } from './cases/messages.ts';
 import { supportLabel } from './labels.ts';
 import { m } from './messages.ts';
 import { isUnsetInDeck, type Design, type DesignContext } from './model.ts';
@@ -33,6 +34,10 @@ export function DeckCards({
               </li>
             );
           const support = data.catalog.support(row.cardId);
+          // 자동 단계는 고를 것이 없어 세지 않는다
+          const chosen = state.eventChoices.filter(
+            (c) => c.cardId === row.cardId && !c.auto,
+          ).length;
           return (
             <li key={row.cardId}>
               <ImageCard
@@ -54,6 +59,11 @@ export function DeckCards({
                   </span>
                 }
               />
+              {chosen > 0 && (
+                <Button size="sm" onClick={() => onPick(row.cardId)}>
+                  {cm.chosenCount(chosen)}
+                </Button>
+              )}
             </li>
           );
         })}

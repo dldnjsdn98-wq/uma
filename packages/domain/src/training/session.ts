@@ -31,16 +31,20 @@ export function reduce(
 /** 마지막 턴 스냅숏(현재 상황) */
 export const latestTurn = (s: TrainingState): TurnSnapshot | null => s.turns.at(-1) ?? null;
 
-/** 새 육성으로 보는 기준: 턴이 이만큼 이상 되돌아가고 **그리고** 스탯 합이 이 비율 아래로 떨어질 때 */
+/** 새 육성으로 보는 기준: 턴이 이만큼 이상 되돌아가고 **그리고** 줄 수 없는 값이 여럿 함께 줄었을 때 */
 export const NEW_RUN_TURN_BACK = 3;
-export const NEW_RUN_STAT_RATIO = 0.85;
-/** 위 조건이 이만큼 연속한 HUD에서 맞아야 새 육성으로 넘어간다(부르는 쪽이 센다) */
-export const NEW_RUN_FRAMES = 2;
+/** 스탯 5종과 스킬 Pt 가운데 함께 줄어야 하는 수(그중 스탯은 둘 이상) */
+export const NEW_RUN_DROPS = 3;
+/** 이 비율 아래로 내려가야 줄었다고 본다(끝자리 오독은 뺀다) */
+const DROPPED = 0.97;
 
 /**
- * 들어온 HUD가 지금 세션과 다른(새) 육성의 근거인지. 육성 안에서 턴은 되돌아가지 않고 스탯 합은 크게 줄지 않는다.
- * 근거 하나로는 넘어가지 않는다: 턴 되돌아감 **과** 스탯 합 감소가 함께 있어야 한다(둘 중 하나를 모르면 아니다).
- * 실기기 APK 108: 새 육성을 같은 세션에 이어 적음 → 도입. APK 109: 트레이닝 화면의 남은 턴 0 오독 하나로 가짜 새 육성 → 두 근거로 좁힘
+ * 들어온 HUD가 지금 세션과 다른(새) 육성의 근거인지. 육성 안에서 턴은 되돌아가지 않고 스탯은 거의 줄지 않는다.
+ * 근거 하나로는 넘어가지 않는다: 턴 되돌아감 **과** 여러 값의 감소가 함께 있어야 한다.
+ * - APK 108: 새 육성을 같은 세션에 이어 적음 → 도입
+ * - APK 109: 트레이닝 화면의 남은 턴 0 오독 하나로 가짜 새 육성 → 두 근거로 좁힘
+ * - APK 118: 몇 턴만 하고 다시 시작하면 스탯 합이 14%만 줄어 합의 비율(85%)에 걸림 → 줄어든 칸 수로 본다(D83).
+ *   한 칸만 자릿수를 잃은 오독(124 → 24)은 한 칸이라 걸러진다
  */
 export function isNewRun(
   state: TrainingState,
@@ -50,11 +54,8 @@ export function isNewRun(
   if (!last) return false;
   const date = parseTrainingDate(hud.dateText, null, hud.turnsLeft);
   if (!date || date.turn > last.turn - NEW_RUN_TURN_BACK) return false;
-  const sum = (v: readonly (number | null | undefined)[]) =>
-    v.length === 5 && v.every((x) => x != null && x > 0)
-      ? (v as number[]).reduce((a, b) => a + b, 0)
-      : null;
-  const before = sum(last.stats);
-  const now = sum(hud.stats.map((x) => cleanStat(x)));
-  return before != null && now != null && now < before * NEW_RUN_STAT_RATIO;
+  const dropped = (before: number | null | undefined, now: number | null | undefined) =>
+    before != null && now != null && now < before * DROPPED;
+  const stats = last.stats.filter((v, i) => dropped(v, cleanStat(hud.stats[i]))).length;
+  return stats >= 2 && stats + Number(dropped(last.skillPt, hud.skillPt)) >= NEW_RUN_DROPS;
 }

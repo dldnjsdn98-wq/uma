@@ -208,6 +208,19 @@ describe('androidFrameSource', () => {
     expect(port.stopped).toBe(1);
   });
 
+  it('구독하기 전에 끝난 소스도 구독하면 끝났다고 알린다(D87)', async () => {
+    const { port } = fakePort(['end']);
+    const src = androidFrameSource(port, { decode: async () => px(4, 8) });
+    for await (const _ of src.frames());
+    const late = vi.fn();
+    src.onEnded!(late);
+    const gone = vi.fn();
+    src.onEnded!(gone)();
+    await Promise.resolve();
+    expect(late).toHaveBeenCalledExactlyOnceWith('ended');
+    expect(gone).not.toHaveBeenCalled();
+  });
+
   it('다리 오류는 error로 끝나고, 깨진 그림은 건너뛴다', async () => {
     const { port } = fakePort([frame(1, 0), frame(2, 300), 'throw']);
     let n = 0;
