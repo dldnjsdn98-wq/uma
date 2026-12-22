@@ -1,8 +1,9 @@
 import type { NormRect, RecognitionEvent, TrainingSkillRow } from '@uma/schema/capture';
-import { majorityVote, type Rect } from '@uma/vision';
+import { majorityVote, regionSignature, signatureMaxDiff, type Rect } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
 import {
   AGREE,
+  CHANGED,
   contentKey,
   MAX_TEXT_READS,
   readRegion,
@@ -17,7 +18,21 @@ interface SkillRowTrack {
   costs: (number | null)[];
   tries: number;
   last: string;
+  /** 같은 자리에 다른 스킬이 들어온 횟수(key를 새로 만든다) */
+  changes: number;
+  /** 다 읽은 이름 칸의 서명과 그때의 스크롤 위치(제자리에서 바뀐 것을 안다) */
+  seen: { sig: Uint8Array; offset: number } | null;
 }
+
+const newTrack = (changes = 0): SkillRowTrack => ({
+  names: [],
+  lvs: [],
+  costs: [],
+  tries: 0,
+  last: '',
+  changes,
+  seen: null,
+});
 
 /** 줄 간격의 이 비율보다 많이 움직이면 스크롤 중(멈춘 화면의 이동량 추정 오차는 그보다 작다) */
 const MOVING = 0.02;
@@ -70,6 +85,23 @@ async function readSkillRow(
   }
 }
 
+/** 멈춘 화면에서 다 읽은 줄의 이름 칸이 바뀌었는지(스크롤 없이 다른 스킬로 바뀜) */
+async function replacedInPlace(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  t: SkillRowTrack,
+  name: Rect,
+  offset: number,
+): Promise<boolean> {
+  const sig = regionSignature(await ctx.analyzer.crop(frame.info.id, name, 4096));
+  const before = t.seen;
+  t.seen = { sig, offset };
+  // 스크롤한 뒤에는 칸이 몇 픽셀 어긋날 수 있어 서명을 새로 잡기만 한다
+  return (
+    !!before && Math.abs(before.offset - offset) < 1 && signatureMaxDiff(sig, before.sig) > CHANGED
+  );
+}
+
 /**
  * 육성 중 스킬 화면(TRN-03): 줄마다 이름·힌트 Lv·필요 Pt. 스크롤 추적으로 같은 줄을 알아본다.
  * 지금 보이는 줄의 자리는 `training-skill-rows`로 따로 낸다(TRN-12).
@@ -80,6 +112,15 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
   let offset = 0;
   let rows = new Map<number, SkillRowTrack>();
   let lastRows = '';
+  /** 이동량을 못 구한 프레임의 목록 서명(다음에도 같으면 멈춘 것) */
+  let unsureSig: Uint8Array | null = null;
+  /** 이동량을 못 구했을 때: 직전에도 못 구했고 그림이 그대로면 멈춘 화면이다(글자가 적거나 비슷한 줄이 되풀이됨) */
+  const stillAnyway = async (frame: AnalyzedFrame, ctx: RecognizerContext, list: Rect) => {
+    const sig = regionSignature(await ctx.analyzer.crop(frame.info.id, list, 400));
+    const same = !!unsureSig && signatureMaxDiff(sig, unsureSig) <= CHANGED;
+    unsureSig = sig;
+    return same;
+  };
   return {
     id: 'training:skills',
     kinds: ['training-skills'],
@@ -91,19 +132,37 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
       const lv0 = region(frame, 'row0.lv');
       const c0 = region(frame, 'row0.cost');
       if (!list || !n0 || !n1) return [];
-      if (frame.kindChanged) lastRows = '';
-      if (frame.kindChanged || !info.scroll || !info.scroll.ok) {
+      if (frame.kindChanged) {
+        lastRows = '';
+        unsureSig = null;
+      }
+      const { scroll } = info;
+      const lost = !!scroll && !scroll.ok && !(await stillAnyway(frame, ctx, list));
+      if (scroll?.ok) unsureSig = null;
+      if (frame.kindChanged || !scroll || lost) {
         segment++;
         offset = 0;
         rows = new Map();
-      } else offset += info.scroll.dy;
+      } else if (scroll.ok) offset += scroll.dy;
       const step = n1.y - n0.y;
       if (step <= 0) return [];
       const phase = ((offset % step) + step) % step;
-      const moving = !!info.scroll && (!info.scroll.ok || Math.abs(info.scroll.dy) > step * MOVING);
+      const moving = lost || (!!scroll?.ok && Math.abs(scroll.dy) > step * MOVING);
       const slots = { name: n0, lv: lv0, cost: c0 };
       const visible: TrainingSkillRow[] = [];
       const out: RecognitionEvent[] = [];
+      const show = (e: Extract<RecognitionEvent, { type: 'training-skill-rows' }>) => {
+        const s = contentKey(e);
+        if (s === lastRows) return;
+        lastRows = s;
+        ctx.debug?.(
+          `UmaCapture rows moving=${e.moving ? 1 : 0} shown=${e.rows.length} sure=${e.rows.filter((r) => r.sure).length}`,
+        );
+        if (ctx.emit) ctx.emit(e);
+        else out.push(e);
+      };
+      // 움직임은 줄을 읽기(OCR) 전에 알린다: 표시를 바로 지워야 한다
+      if (moving) show({ type: 'training-skill-rows', at: frame.at, moving, rows: [] });
       for (let k = -1; k * step < list.height + step; k++) {
         const dy = k * step - phase;
         const top = n0.y + dy;
@@ -112,7 +171,16 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
         const index = Math.round((n0.y + dy - n0.y + offset) / step);
         let t = rows.get(index);
         if (!t) {
-          t = { names: [], lvs: [], costs: [], tries: 0, last: '' };
+          t = newTrack();
+          rows.set(index, t);
+        }
+        const name = { ...n0, y: n0.y + dy };
+        if (
+          !moving &&
+          isSure(majorityVote(t.names, voteKey)) &&
+          (await replacedInPlace(frame, ctx, t, name, offset))
+        ) {
+          t = newTrack(t.changes + 1);
           rows.set(index, t);
         }
         const v = majorityVote(t.names, voteKey);
@@ -120,7 +188,7 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
           await readSkillRow(frame, ctx, t, slots, dy);
         }
         const nv = majorityVote(t.names, voteKey);
-        const key = `k${segment}:${index}`;
+        const key = `k${segment}:${index}${t.changes ? `~${t.changes}` : ''}`;
         visible.push({
           key,
           rect: rowRect(frame, slots, list, step, dy),
@@ -145,20 +213,7 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
         );
         out.push(e);
       }
-      const shown: RecognitionEvent = {
-        type: 'training-skill-rows',
-        at: frame.at,
-        moving,
-        rows: moving ? [] : visible,
-      };
-      const s = contentKey(shown);
-      if (s !== lastRows) {
-        lastRows = s;
-        ctx.debug?.(
-          `UmaCapture rows moving=${moving ? 1 : 0} shown=${shown.rows.length} sure=${shown.rows.filter((r) => r.sure).length}`,
-        );
-        out.push(shown);
-      }
+      if (!moving) show({ type: 'training-skill-rows', at: frame.at, moving, rows: visible });
       return out;
     },
   };

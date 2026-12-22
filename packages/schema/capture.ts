@@ -333,7 +333,10 @@ export interface TrainingSkillRow {
   rect: NormRect;
   /** 스킬 이름 원문(다수결). 아직 못 읽었으면 null. 스킬 대조는 domain */
   name: string | null;
-  /** 이름이 두 번 이상 같게 읽혀 믿을 만함 */
+  /**
+   * 이름이 두 번 이상 같게 읽혀 믿을 만함. 목록 중간부터 추적을 시작하면 줄 간격이 어긋나 다른 글자를 읽을 수 있으니,
+   * 자리를 쓰는 쪽은 이름이 스킬 사전과 확실히 맞은 줄만 쓴다(맞게 읽혔으면 이름 칸이 제자리다)
+   */
   sure: boolean;
 }
 
