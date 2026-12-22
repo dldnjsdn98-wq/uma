@@ -14,7 +14,7 @@ export default function SettingsPage() {
   const s = settings.value.value;
   const platform = usePlatform();
   const save = (patch: Partial<typeof s>) =>
-    settings
+    void settings
       .update((c) => ({ ...c, ...patch }))
       .catch(() => toast.error('설정을 저장하지 못했어요'));
 
@@ -22,10 +22,10 @@ export default function SettingsPage() {
     <>
       <PageHeader title="설정" />
       <div class="uma-shell-settings">
-        <DisplaySection value={s} onChange={(patch) => void save(patch)} />
+        <DisplaySection value={s} onChange={save} />
         <KrCalibrationSection />
         <DesktopSettings platform={platform} />
-        <AndroidSettings platform={platform} value={s} onChange={(patch) => void save(patch)} />
+        <AndroidSettings platform={platform} value={s} onChange={save} />
         <BackupSection />
         <AboutSection platform={platform} />
       </div>
