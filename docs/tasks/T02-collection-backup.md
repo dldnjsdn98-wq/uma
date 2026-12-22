@@ -92,3 +92,4 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - ZIP: `fflate`. 내보내기는 스트리밍(`Zip` + `ZipPassThrough`로 사진은 압축 없이), 가져오기는 `unzipSync`(선언 크기로 한도 검사).
 - 별칭은 현행의 세 개(수스즈·터보·크로노)만 카드 id 기준으로 옮겼다. 후속(COL-05, T18 재점검): `cardAliases(id)`·`CARD_ALIASES`를 selectors로 공개하고 목표 RunnerPicker, 가계도 NodeDrawer·RentalDialog·고급 주자, 육성 DeckDialog의 keywords에 넣었다(training에 collection 의존 추가).
 - 보유 화면이 첫 메뉴(order 20)가 되어 앱 첫 화면이 `#/collection`이 됐다. E2E 셸 테스트의 첫 화면 기대값을 고쳤다.
+- D8: `ownership.retry()`와 보유 화면의 [다시 시도]가 진행 중인 요청에 합쳐져, 그 요청이 실패하면 누른 것이 사라지던 것을 고쳤다. 누르면 오류를 비우고(로딩 표시) 새로 불러온다. 이전 요청의 늦은 실패는 무시한다(`useLoad`의 retry와 같은 방식).
