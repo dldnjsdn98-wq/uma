@@ -40,11 +40,10 @@ export const marksSchema = z.object({
 });
 export type Marks = z.infer<typeof marksSchema>;
 
-export const goalMarksSchema = z.object({
+const goalMarksSchema = z.object({
   /** null = base 북마크를 따름(아직 이 목표에서 고친 적 없음) */
   bookmarks: skillIds.nullable(),
 });
-export type GoalMarks = z.infer<typeof goalMarksSchema>;
 
 export const prefsSchema = z.object({
   /** 고른 대회 id. null = 자동(진행 중이거나 다음 대회) */
