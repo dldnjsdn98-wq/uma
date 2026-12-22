@@ -66,7 +66,7 @@ async function open(
 ) {
   setCollectionDataLoader(async () => data(over));
   await getStorage().single(ownershipStore).set(state);
-  render(<CollectionPage subpath={subpath} />);
+  render(<CollectionPage subpath={subpath} query={new URLSearchParams()} />);
   await waitFor(() => expect(screen.getByRole('searchbox')).toBeTruthy());
 }
 const saved = () => getStorage().single(ownershipStore).get();
@@ -175,6 +175,26 @@ describe('육성 우마무스메', () => {
   });
 });
 
+it('캐릭터별로 바꿨다가 의상별로 돌아와도 격자 끝을 계속 지켜본다', async () => {
+  let watched: Element | null = null;
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      observe(el: Element) {
+        watched = el;
+      }
+      disconnect() {}
+    },
+  );
+  const many = Array.from({ length: 60 }, (_, i) => item(`${200000 + i}`, `카드${i}`, '기본'));
+  const chars = many.map((c) => ({ id: `c${c.id}`, displayName: c.id, cardIds: [c.id] }));
+  await open('cards', undefined, { cards: many, characters: chars });
+  await waitFor(() => expect(watched).not.toBeNull());
+  await click(screen.getByRole('radio', { name: '캐릭터별' }));
+  await click(screen.getByRole('radio', { name: '의상별' }));
+  expect(watched).toBe(document.querySelector('.collection-sentinel'));
+});
+
 describe('서포트 카드', () => {
   const owned: OwnershipState = {
     ownedCards: [],
@@ -235,7 +255,7 @@ it('불러오기에 실패하면 다시 시도할 수 있다', async () => {
     if (fail) throw new Error('offline');
     return data();
   });
-  render(<CollectionPage subpath="cards" />);
+  render(<CollectionPage subpath="cards" query={new URLSearchParams()} />);
   await waitFor(() => expect(screen.getByText('데이터를 불러오지 못했어요')).toBeTruthy());
   fail = false;
   await click(button('다시 시도'));

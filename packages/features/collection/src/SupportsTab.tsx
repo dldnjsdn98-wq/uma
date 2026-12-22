@@ -1,0 +1,293 @@
+/** 보유 화면의 서포트 카드 탭: 필터, 격자, 보유·돌파를 바꾸는 드로어 */
+import { useSignal } from '@preact/signals';
+import type { LimitBreak } from '@uma/schema';
+import { assetUrl } from '@uma/assets';
+import type { SupportView } from '@uma/data';
+import { ASSET_BASE } from '@uma/runtime';
+import {
+  Badge,
+  Button,
+  Chip,
+  ChipGroup,
+  Drawer,
+  EmptyState,
+  ImageCard,
+  SearchInput,
+  Segmented,
+  Select,
+  Stat,
+  StatRow,
+  Switch,
+} from '@uma/ui';
+import { collectionData } from './data.ts';
+import { m } from './messages.ts';
+import { saveSupport, useOwnedMaps } from './owned-state.ts';
+import {
+  levelOf,
+  LIMIT_BREAKS,
+  matchSupportFilter,
+  SSR,
+  supportStatus,
+  type LimitBreakFilter,
+  type OwnedFilter,
+} from './ownership.ts';
+import { Sentinel, useProgressive } from './progressive.tsx';
+import { releaseBadge } from './release-badge.tsx';
+import { matchItem } from './search.ts';
+
+const SUPPORT_TYPES = ['speed', 'stamina', 'power', 'guts', 'wit', 'friend', 'group'] as const;
+type RarityValue = 'ssr' | 'sr' | 'r' | 'all';
+const RARITY: Record<RarityValue, number | null> = { ssr: 3, sr: 2, r: 1, all: null };
+type LbValue = 'unset' | '0' | '1' | '2' | '3' | '4';
+const LB_ITEMS: { value: LbValue; label: string }[] = [
+  { value: 'unset', label: m.support.unset },
+  ...LIMIT_BREAKS.map((n) => ({ value: String(n) as LbValue, label: m.lbOption(n) })),
+];
+
+type SupportStatus = ReturnType<typeof supportStatus>;
+
+/** 필터 상태와 바꾸는 동작 */
+function useSupportFilters() {
+  const query = useSignal('');
+  const types = useSignal<string[]>([]);
+  const rarity = useSignal<RarityValue>('ssr');
+  const owned = useSignal<OwnedFilter>('all');
+  const limitBreak = useSignal<LimitBreakFilter>('all');
+  return {
+    query,
+    types,
+    rarity,
+    owned,
+    limitBreak,
+    toggleType: (t: string) =>
+      (types.value = types.value.includes(t)
+        ? types.value.filter((x) => x !== t)
+        : [...types.value, t]),
+    toggleOwned: (f: OwnedFilter) => (owned.value = owned.value === f ? 'all' : f),
+    /** 등급은 그대로 두고 나머지를 비운다 */
+    clear: () => {
+      query.value = '';
+      types.value = [];
+      owned.value = 'all';
+      limitBreak.value = 'all';
+    },
+  };
+}
+type SupportFilters = ReturnType<typeof useSupportFilters>;
+
+export function SupportsTab({ supports }: { supports: SupportView[] }) {
+  const lbById = useOwnedMaps().value.ssr;
+  const filters = useSupportFilters();
+  const openId = useSignal<string | null>(null);
+
+  const query = filters.query.value;
+  const filter = {
+    types: filters.types.value,
+    rarity: RARITY[filters.rarity.value],
+    owned: filters.owned.value,
+    limitBreak: filters.limitBreak.value,
+  };
+  const shown = supports.filter(
+    (s) => matchItem(query, s) && matchSupportFilter(s, lbById, filter),
+  );
+  const list = useProgressive(
+    shown,
+    [query, filter.types.join(), filters.rarity.value, filter.owned, filter.limitBreak].join('|'),
+  );
+  const open = openId.value ? supports.find((s) => s.id === openId.value) : undefined;
+  const anyFilter =
+    !!query || filter.types.length > 0 || filter.owned !== 'all' || filter.limitBreak !== 'all';
+
+  return (
+    <>
+      <SupportToolbar filters={filters} count={shown.length} />
+      {shown.length === 0 ? (
+        <EmptyState
+          icon="search"
+          title={m.empty}
+          action={anyFilter && <Button onClick={filters.clear}>{m.clearFilters}</Button>}
+        />
+      ) : (
+        <div class="collection-grid" data-testid="support-grid">
+          {list.visible.map((s) => (
+            <SupportTile
+              key={s.id}
+              support={s}
+              status={supportStatus(s, lbById, s.id)}
+              onOpen={() => (openId.value = s.id)}
+            />
+          ))}
+          <Sentinel list={list} />
+        </div>
+      )}
+      {open && (
+        <SupportDrawer
+          support={open}
+          status={supportStatus(open, lbById, open.id)}
+          onClose={() => (openId.value = null)}
+        />
+      )}
+    </>
+  );
+}
+
+function SupportToolbar({ filters, count }: { filters: SupportFilters; count: number }) {
+  const { query, types, rarity, owned, limitBreak, toggleType, toggleOwned } = filters;
+  return (
+    <>
+      <div class="collection-toolbar">
+        <SearchInput label={m.search} value={query.value} onChange={(v) => (query.value = v)} />
+        <Segmented<RarityValue>
+          label={m.filter.rarityLabel}
+          value={rarity.value}
+          onChange={(v) => (rarity.value = v)}
+          items={[
+            { value: 'ssr', label: 'SSR' },
+            { value: 'sr', label: 'SR' },
+            { value: 'r', label: 'R' },
+            { value: 'all', label: m.filter.all },
+          ]}
+        />
+        <div class="collection-inline">
+          <Select<string>
+            label={m.filter.lbLabel}
+            value={String(limitBreak.value)}
+            onChange={(v) =>
+              (limitBreak.value =
+                v === 'all' || v === 'unset' ? v : (Number(v) as LimitBreakFilter))
+            }
+            options={[
+              { value: 'all', label: m.filter.lbAll },
+              { value: 'unset', label: m.filter.unset },
+              ...LIMIT_BREAKS.map((n) => ({ value: String(n), label: m.filter.lb(n) })),
+            ]}
+          />
+        </div>
+      </div>
+      <div class="collection-toolbar">
+        <div class="collection-chips">
+          <ChipGroup label={m.filter.label}>
+            {SUPPORT_TYPES.map((t) => (
+              <Chip key={t} selected={types.value.includes(t)} onClick={() => toggleType(t)}>
+                {m.types[t]}
+              </Chip>
+            ))}
+            <Chip selected={owned.value === 'owned'} onClick={() => toggleOwned('owned')}>
+              {m.filter.owned}
+            </Chip>
+            <Chip selected={owned.value === 'unowned'} onClick={() => toggleOwned('unowned')}>
+              {m.filter.unowned}
+            </Chip>
+          </ChipGroup>
+        </div>
+        <span class="collection-count uma-num" aria-live="polite">
+          {m.count(count)}
+        </span>
+      </div>
+    </>
+  );
+}
+
+function SupportTile({
+  support: s,
+  status,
+  onOpen,
+}: {
+  support: SupportView;
+  status: SupportStatus;
+  onOpen: () => void;
+}) {
+  const ssr = s.rarity === SSR;
+  return (
+    <ImageCard
+      src={assetUrl('supports', s.id, 112, ASSET_BASE)}
+      alt={`${s.display.label} ${m.types[s.type]}`}
+      title={s.display.name}
+      subtitle={m.supportSubtitle(m.types[s.type]!, s.display.title)}
+      size={112}
+      ratio={0.75}
+      owned={!!status}
+      // 보유한 서포트도 육성마처럼 강조 테두리(#08)
+      selected={!!status}
+      overlay={supportOverlay(s, status)}
+      {...(ssr && status ? { limitBreak: status.limitBreak } : {})}
+      {...(ssr ? { onClick: onOpen } : {})}
+    />
+  );
+}
+
+/** 서포트 타일 위 표시(#08): 돌파 미입력, 출시(추정). 특기 유형은 부제에 쓴다(카드 그림의 유형 아이콘을 가리지 않게) */
+function supportOverlay(s: SupportView, st: SupportStatus) {
+  const unset = s.rarity === SSR && st && !st.assumed && st.limitBreak === null;
+  return (
+    <>
+      {releaseBadge(s.dates)}
+      {unset && (
+        <span class="collection-badge collection-badge--bottom">
+          <Badge tone="warn" title={m.support.unsetTip}>
+            {m.support.unset}
+          </Badge>
+        </span>
+      )}
+    </>
+  );
+}
+
+function SupportDrawer({
+  support,
+  status,
+  onClose,
+}: {
+  support: SupportView;
+  status: SupportStatus;
+  onClose: () => void;
+}) {
+  const table = collectionData.value?.limitBreak ?? [];
+  return (
+    <Drawer
+      docked
+      open
+      onClose={onClose}
+      title={support.display.name}
+      titleExtra={<Badge>{m.types[support.type]}</Badge>}
+    >
+      <div class="collection-detail">
+        <ImageCard
+          src={assetUrl('supports', support.id, 112, ASSET_BASE)}
+          alt={support.display.label}
+          subtitle={support.display.title}
+          size={112}
+          ratio={0.75}
+          owned={!!status}
+          {...(status ? { limitBreak: status.limitBreak } : {})}
+        />
+        <Switch
+          label={m.support.owned}
+          checked={!!status}
+          onChange={(v) => saveSupport(support.id, v)}
+        />
+        <div class="collection-field">
+          <span>{m.support.limitBreak}</span>
+          <Segmented<LbValue>
+            label={m.support.limitBreak}
+            value={status?.limitBreak == null ? 'unset' : (String(status.limitBreak) as LbValue)}
+            onChange={(v) =>
+              saveSupport(support.id, true, v === 'unset' ? null : (Number(v) as LimitBreak))
+            }
+            items={LB_ITEMS}
+          />
+        </div>
+        {status && (
+          <StatRow>
+            <Stat
+              label={m.support.level}
+              value={levelOf(support.rarity, status.limitBreak, table) ?? '-'}
+              unit="Lv"
+              {...(status.limitBreak === null ? { help: m.support.levelUnsetHelp } : {})}
+            />
+          </StatRow>
+        )}
+      </div>
+    </Drawer>
+  );
+}
