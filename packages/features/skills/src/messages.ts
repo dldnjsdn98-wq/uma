@@ -80,6 +80,9 @@ export const m = {
     penalty: '자신에게 불리한 스킬이에요',
     banned: '이 대회에서 금지된 스킬이에요',
   },
+  /** 대회 조건은 맞고 레이스 중 조건만 남은 스킬. 분기가 여럿이면 줄마다 하나 */
+  remainingHelp: (details: readonly string[]) =>
+    `대회 조건은 맞아요. 남은 조건:\n${details.join('\n')}`,
   badge: {
     passive: '패시브',
     debuff: '디버프',

@@ -2,7 +2,12 @@
  * 화면 상태 → 목록 행(순수). 테스트는 model.test.ts.
  */
 import { normalizeText } from '@uma/core';
-import { isSuitable, judgeSkill, type SkillJudgement } from '@uma/domain/conditions';
+import {
+  conditionContext,
+  isSuitable,
+  judgeSkill,
+  type SkillJudgement,
+} from '@uma/domain/conditions';
 import {
   conditionStyle,
   customRace,
@@ -12,8 +17,10 @@ import {
 } from '@uma/domain/race';
 import {
   guideNames,
+  remainingConditions,
   sortSkills,
   type RankedSkill,
+  type RemainingConditions,
   type SkillEntry,
   type SkillIndex,
   type SkillKind,
@@ -115,6 +122,8 @@ export function activeRace(
 export interface SkillRow extends RankedSkill {
   entry: SkillEntry;
   kind: SkillKind;
+  /** 판정이 dynamic이면 레이스 중에 정해지는 남은 조건. 조건 데이터가 없으면 null */
+  remaining: RemainingConditions | null;
   /** 검색용 */
   searchKey: string;
 }
@@ -131,6 +140,7 @@ export function buildRows(
 ): SkillRow[] {
   const pace = toPace(race.pace);
   const guides = guideNames(race.competition?.recommendedByStyle, conditionStyle(pace));
+  const ctx = conditionContext(race.context, pace);
   const bookmarks = new Set(marks.bookmarks);
   const required = new Set(marks.required);
   return index.all.map((s) => {
@@ -149,6 +159,7 @@ export function buildRows(
       eventOnly: s.eventOnly,
       entry: s,
       kind: s.kind,
+      remaining: judgement.verdict === 'dynamic' ? remainingConditions(s, ctx) : null,
       searchKey: s.searchKey,
     };
   });

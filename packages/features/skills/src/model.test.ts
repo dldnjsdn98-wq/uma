@@ -156,6 +156,19 @@ describe('현재 목표(T06) 연동', () => {
 });
 
 describe('목록', () => {
+  it('레이스 중 조건이 남은 스킬에만 남은 조건을 붙인다(SKL-02)', () => {
+    const race = activeRace(prefs({ raceId: 'b' }), comps, '2026-11-15')!;
+    const rows = buildRows(index, race, { bookmarks: [], required: [] });
+    const of = (id: string) => rows.find((r) => r.id === id)!;
+    expect(of('3').remaining).toEqual({
+      label: '코너 발동',
+      details: ['코너 번호(0=직선) ≠ 0'],
+    });
+    expect(of('4').remaining?.label).toBe('항상 발동');
+    expect(of('1').judgement.verdict).toBe('ok');
+    expect(of('1').remaining).toBeNull();
+    expect(of('2').remaining).toBeNull();
+  });
   const race = activeRace(prefs(), comps, '2026-11-15')!;
   const rows = buildRows(index, race, { bookmarks: ['2'], required: ['3'] });
 
