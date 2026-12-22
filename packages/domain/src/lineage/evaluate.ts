@@ -13,7 +13,7 @@ import {
 } from '../grades/index.ts';
 import type { Locks } from './constraints.ts';
 import type { Draft, DraftNode } from './draft.ts';
-import { sourceFactors, type IndividualSource } from './foundations.ts';
+import { sourceFactors, type IndividualSource } from './plan.ts';
 import {
   borrowedBy,
   rentalStage,
@@ -29,7 +29,7 @@ import {
   type LineageRace,
   type Targets,
 } from './targets.ts';
-import { childOf, depthOf, hasAncestor, sixSources, type LineageCard } from './tree.ts';
+import { childOf, depthOf, hasAncestor, parentsOf, sixSources, type LineageCard } from './tree.ts';
 
 export type TreeWarning =
   | { code: 'shortage'; type: AptitudeKey; stars: number }
@@ -93,130 +93,188 @@ export interface EvaluateContext {
   required?: readonly { name: string; cards: readonly string[]; parentFixed: boolean }[];
 }
 
+/** 카드가 정해진 칸(실제 개체 아래 칸은 빼고) */
+interface PlacedNode {
+  n: DraftNode;
+  card: LineageCard;
+  individual?: IndividualSource;
+}
+type Placed = ReadonlyMap<number, PlacedNode>;
+type Warn = (i: number, w: TreeWarning) => void;
+
 export function evaluateTree(draft: Draft, ctx: EvaluateContext): TreeEvaluation {
-  const { race, isOwned } = ctx;
-  const allowed = raceTypes(race);
+  const { placed, hidden } = placeNodes(draft, ctx);
+  const warnings = new Map<number, TreeWarning[]>();
+  const warn: Warn = (i, w) => {
+    const list = warnings.get(i);
+    if (list) list.push(w);
+    else warnings.set(i, [w]);
+  };
+  const allowed = raceTypes(ctx.race);
+  const nodes = new Map<number, NodeEvaluation>();
+  for (const [i, p] of placed) nodes.set(i, evaluateNode(i, p, placed, allowed, warn));
+
+  const rentalStages = inferRentals(placed, ctx);
+  for (const [i, p] of placed)
+    nodes.get(i)!.acquisition = checkAcquisition(i, p, rentalStages, ctx.isOwned, warn);
+  checkRentalLocks(placed, ctx.base, warn);
+  checkRequired(placed, ctx.required, warn);
+  for (const ev of nodes.values()) {
+    ev.impossible = Object.values(ev.metrics).some(
+      (x) => x.target !== undefined && x.needed === null,
+    );
+    ev.status = statusOf(ev, warnings.get(ev.index) ?? []);
+  }
+  const own = validateTrainingOwnership(
+    [...placed].map(([i, p]) => ({ index: i, cardId: p.card.id, registered: !!p.individual })),
+    ctx.isOwned,
+    rentalStages,
+    { allowUnownedRunner: true },
+  );
+  return { nodes, warnings, rentalStages, stages: own.passed ? own.stages : [], hidden };
+}
+
+/** 초안에서 계산할 칸과 실제 개체 아래라 숨길 칸을 가른다 */
+function placeNodes(draft: Draft, ctx: EvaluateContext) {
+  const placed = new Map<number, PlacedNode>();
   const hidden = new Set<number>();
-  const present = new Map<
-    number,
-    { n: DraftNode; card: LineageCard; individual?: IndividualSource }
-  >();
   for (const n of [...draft].sort((a, b) => a.index - b.index)) {
-    if (hidden.has(childOf(n.index)) || hasAncestor(n.index, (j) => !!present.get(j)?.individual)) {
+    if (hidden.has(childOf(n.index)) || hasAncestor(n.index, (j) => !!placed.get(j)?.individual)) {
       hidden.add(n.index);
       continue;
     }
     const card = n.cardId ? ctx.card(n.cardId) : undefined;
     if (!card) continue;
     const individual = n.individualId ? ctx.individuals?.(n.individualId) : undefined;
-    present.set(n.index, { n, card, individual });
+    placed.set(n.index, { n, card, individual });
   }
-  const warnings = new Map<number, TreeWarning[]>();
-  const warn = (i: number, w: TreeWarning) => {
-    const list = warnings.get(i);
-    if (list) list.push(w);
-    else warnings.set(i, [w]);
-  };
-  const entry = (i: number) => {
-    const p = present.get(i);
-    return p ? { factor: p.n.factor, individual: p.individual } : undefined;
-  };
-  const nodes = new Map<number, NodeEvaluation>();
-  for (const [i, { n, card, individual }] of present) {
-    const depth = depthOf(i);
-    const sources = sixSources(i).filter((j) => present.has(j));
-    const factors: RedFactor[] = sources.flatMap((j) =>
-      sourceFactors(entry(j), depthOf(j) === depth + 1),
-    );
-    const start = startAptitudes(card.aptitudes, factors);
-    const targets: Targets = individual
-      ? {}
-      : i === 0
-        ? Object.fromEntries(allowed.map((t) => [t, GRADE_A]))
-        : depth >= 3
-          ? { [n.factor!.type]: GRADE_A }
-          : farmingTargets(trainingTargets(card), n.factor!.type);
-    const metrics = {} as Record<AptitudeKey, AptitudeMetric>;
-    for (const t of APTITUDE_KEYS) {
-      const contributors = sources.filter((j) =>
-        sourceFactors(entry(j), depthOf(j) === depth + 1).some((f) => f.type === t),
-      );
-      const applied = factors.reduce((s, f) => s + (f.type === t ? f.stars : 0), 0);
-      const target = targets[t];
-      const needed = target === undefined ? null : requiredStars(card.aptitudes[t], target);
-      metrics[t] = {
-        native: card.aptitudes[t],
-        start: start[t],
-        target,
-        needed,
-        applied,
-        shortage: needed === null ? null : Math.max(0, needed - applied),
-        contributors,
-      };
-      if (target !== undefined) {
-        if (needed === null) warn(i, { code: 'uncorrectable', type: t });
-        else if (needed > applied) warn(i, { code: 'shortage', type: t, stars: needed - applied });
-      }
-    }
-    if (!individual) {
-      if (depth >= 3 && card.aptitudes.turf < GRADE_A) warn(i, { code: 'seed-turf' });
-      if (i > 0 && i <= 6 && n.factor && !allowed.includes(n.factor.type))
-        warn(i, { code: 'off-race-factor' });
-    }
-    const parents = [i * 2 + 1, i * 2 + 2].map((j) => present.get(j)?.card.characterId);
-    if (parents.some((c) => c === card.characterId) || (parents[0] && parents[0] === parents[1]))
-      warn(i, { code: 'duplicate-character' });
-    nodes.set(i, {
-      index: i,
-      sources,
-      targets,
-      metrics,
-      preparation: depth >= 3 && !individual ? preparationAdvice(card, factors) : null,
-      status: 'ok',
-      impossible: false,
-      missingSources: individual ? 0 : 6 - sources.length,
-      acquisition: 'train',
-    });
-  }
+  return { placed, hidden };
+}
 
-  // 대여 추론(자동 설계와 같은 규칙: 미보유는 대여, 등록 대여 위치, 직접 육성 불가한 부모)
-  const rentalStages: RentalStage[] = [];
-  const base = ctx.base;
+/** 칸 하나의 시작 보정·조언과 배치 경고. 상태와 확보 방법은 대여를 추론한 뒤에 채운다 */
+function evaluateNode(
+  i: number,
+  { n, card, individual }: PlacedNode,
+  placed: Placed,
+  allowed: readonly AptitudeKey[],
+  warn: Warn,
+): NodeEvaluation {
+  const depth = depthOf(i);
+  const sources = sixSources(i).filter((j) => placed.has(j));
+  const given = sources.map((j) => {
+    const p = placed.get(j)!;
+    const entry = { factor: p.n.factor, individual: p.individual };
+    return { slot: j, factors: sourceFactors(entry, depthOf(j) === depth + 1) };
+  });
+  const factors = given.flatMap((g) => g.factors);
+  const targets: Targets = individual
+    ? {}
+    : i === 0
+      ? Object.fromEntries(allowed.map((t) => [t, GRADE_A]))
+      : depth >= 3
+        ? { [n.factor!.type]: GRADE_A }
+        : farmingTargets(trainingTargets(card), n.factor!.type);
+  const metrics = measureAptitudes(card, targets, given);
+  for (const t of APTITUDE_KEYS) {
+    const { target, needed, shortage } = metrics[t];
+    if (target === undefined) continue;
+    if (needed === null) warn(i, { code: 'uncorrectable', type: t });
+    else if (shortage) warn(i, { code: 'shortage', type: t, stars: shortage });
+  }
+  if (!individual) {
+    if (depth >= 3 && card.aptitudes.turf < GRADE_A) warn(i, { code: 'seed-turf' });
+    if (i > 0 && i <= 6 && n.factor && !allowed.includes(n.factor.type))
+      warn(i, { code: 'off-race-factor' });
+  }
+  const parents = parentsOf(i).map((j) => placed.get(j)?.card.characterId);
+  if (parents.some((c) => c === card.characterId) || (parents[0] && parents[0] === parents[1]))
+    warn(i, { code: 'duplicate-character' });
+  return {
+    index: i,
+    sources,
+    targets,
+    metrics,
+    preparation: depth >= 3 && !individual ? preparationAdvice(card, factors) : null,
+    status: 'ok',
+    impossible: false,
+    missingSources: individual ? 0 : 6 - sources.length,
+    acquisition: 'train',
+  };
+}
+
+/** 종류마다 필요·적용·부족 별과 그 별을 준 칸 */
+function measureAptitudes(
+  card: LineageCard,
+  targets: Targets,
+  given: readonly { slot: number; factors: readonly RedFactor[] }[],
+): Record<AptitudeKey, AptitudeMetric> {
+  const factors = given.flatMap((g) => g.factors);
+  const start = startAptitudes(card.aptitudes, factors);
+  const metrics = {} as Record<AptitudeKey, AptitudeMetric>;
+  for (const t of APTITUDE_KEYS) {
+    const applied = factors.reduce((s, f) => s + (f.type === t ? f.stars : 0), 0);
+    const target = targets[t];
+    const needed = target === undefined ? null : requiredStars(card.aptitudes[t], target);
+    metrics[t] = {
+      native: card.aptitudes[t],
+      start: start[t],
+      target,
+      needed,
+      applied,
+      shortage: needed === null ? null : Math.max(0, needed - applied),
+      contributors: given.filter((g) => g.factors.some((f) => f.type === t)).map((g) => g.slot),
+    };
+  }
+  return metrics;
+}
+
+/** 대여 추론(자동 설계와 같은 규칙: 미보유는 대여, 등록 대여 위치, 직접 육성 불가한 부모) */
+function inferRentals(placed: Placed, { isOwned, base }: EvaluateContext): RentalStage[] {
   const ownedAt = (i: number) => {
-    const p = present.get(i);
+    const p = placed.get(i);
     return !!p && (!!p.individual || isOwned(p.card.id));
   };
-  for (const [i, { card, individual }] of [...present].sort((a, b) => a[0] - b[0])) {
-    if (!i || individual || borrowedBy(rentalStages, i)) continue;
+  const stages: RentalStage[] = [];
+  for (const [i, { card, individual }] of placed) {
+    if (!i || individual || borrowedBy(stages, i)) continue;
     const registered = base?.rentalStages.some(
       (r) => r.position === i && base.cardAt(i) === card.id,
     );
     const other = i === 1 ? 2 : 1;
     const ownParentRental =
       (i === 1 || i === 2) &&
-      [i * 2 + 1, i * 2 + 2].every((j) => present.has(j) && !ownedAt(j)) &&
+      parentsOf(i).every((j) => placed.has(j) && !ownedAt(j)) &&
       ownedAt(other) &&
-      [other * 2 + 1, other * 2 + 2].some(ownedAt);
-    if (!isOwned(card.id) || registered || ownParentRental) rentalStages.push(rentalStage(i));
+      parentsOf(other).some(ownedAt);
+    if (!isOwned(card.id) || registered || ownParentRental) stages.push(rentalStage(i));
   }
-  for (const [i, { card, individual }] of present) {
-    const ev = nodes.get(i)!;
-    ev.acquisition = individual
-      ? 'individual'
-      : i === 0 && !isOwned(card.id)
-        ? 'runner-unowned'
-        : borrowedBy(rentalStages, i)
-          ? 'rental'
-          : 'train';
-    if (i !== 0 && !individual && !borrowedBy(rentalStages, i) && !isOwned(card.id))
-      warn(i, { code: 'unowned-training' });
-    const ps = [i * 2 + 1, i * 2 + 2];
-    if (rentalStages.filter((r) => ps.includes(r.position)).length > 1)
-      warn(i, { code: 'two-rentals' });
-  }
+  return stages;
+}
+
+/** 확보 방법(대여·육성·실제 개체)과 보유·대여 경고 */
+function checkAcquisition(
+  i: number,
+  { card, individual }: PlacedNode,
+  rentalStages: readonly RentalStage[],
+  isOwned: (cardId: string) => boolean,
+  warn: Warn,
+): NodeEvaluation['acquisition'] {
+  const borrowed = !!borrowedBy(rentalStages, i);
+  if (i !== 0 && !individual && !borrowed && !isOwned(card.id))
+    warn(i, { code: 'unowned-training' });
+  const parents = parentsOf(i);
+  if (rentalStages.filter((r) => parents.includes(r.position)).length > 1)
+    warn(i, { code: 'two-rentals' });
+  if (individual) return 'individual';
+  if (i === 0 && !isOwned(card.id)) return 'runner-unowned';
+  return borrowed ? 'rental' : 'train';
+}
+
+/** 등록 대여 원본과 달라진 칸 */
+function checkRentalLocks(placed: Placed, base: EvaluateContext['base'], warn: Warn) {
   for (const [k, lock] of Object.entries(base?.rentalLocks ?? {})) {
     const i = Number(k);
-    const p = present.get(i);
+    const p = placed.get(i);
     const f = p?.n.factor;
     if (
       !p ||
@@ -225,38 +283,26 @@ export function evaluateTree(draft: Draft, ctx: EvaluateContext): TreeEvaluation
     )
       warn(i, { code: 'rental-mismatch' });
   }
-  for (const g of ctx.required ?? []) {
+}
+
+/** 트리에 없는 필수 계승기 */
+function checkRequired(placed: Placed, required: EvaluateContext['required'], warn: Warn) {
+  for (const g of required ?? []) {
     const positions = g.parentFixed ? [1, 2] : [1, 2, 3, 4, 5, 6];
-    if (!positions.some((i) => present.has(i) && g.cards.includes(present.get(i)!.card.id)))
+    if (!positions.some((i) => placed.has(i) && g.cards.includes(placed.get(i)!.card.id)))
       warn(0, { code: 'required-missing', name: g.name, parent: g.parentFixed });
   }
-  for (const ev of nodes.values()) {
-    const w = warnings.get(ev.index) ?? [];
-    ev.impossible = Object.values(ev.metrics).some(
-      (m) => m.target !== undefined && m.needed === null,
-    );
-    const hard = w.some((x) => x.code !== 'shortage' && x.code !== 'required-missing');
-    const advice =
-      ev.preparation &&
-      Object.values(ev.preparation).some((v) => v && (v.shortage || v.needed === null));
-    ev.status =
-      ev.acquisition === 'individual'
-        ? 'registered'
-        : ev.impossible || hard
-          ? 'blocked'
-          : w.some((x) => x.code === 'shortage') || advice
-            ? 'prepare'
-            : ev.missingSources > 0
-              ? 'incomplete'
-              : 'ok';
-  }
-  const own = validateTrainingOwnership(
-    [...present].map(([i, p]) => ({ index: i, cardId: p.card.id, registered: !!p.individual })),
-    isOwned,
-    rentalStages,
-    { allowUnownedRunner: true },
-  );
-  return { nodes, warnings, rentalStages, stages: own.passed ? own.stages : [], hidden };
+}
+
+function statusOf(ev: NodeEvaluation, warnings: readonly TreeWarning[]): NodeStatus {
+  if (ev.acquisition === 'individual') return 'registered';
+  if (ev.impossible || warnings.some((w) => w.code !== 'shortage' && w.code !== 'required-missing'))
+    return 'blocked';
+  const advised =
+    ev.preparation &&
+    Object.values(ev.preparation).some((v) => v && (v.shortage || v.needed === null));
+  if (advised || warnings.some((w) => w.code === 'shortage')) return 'prepare';
+  return ev.missingSources > 0 ? 'incomplete' : 'ok';
 }
 
 /** 경고 키(비교용) */
