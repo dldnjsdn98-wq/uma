@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "ba815f89961f32900b7d61906af026210c48a3a45bf37d792a62783d99e492ad",
+  "contentHash": "f2d59f39ace3b5f48771ed442e41ce828568d00e93825b1393f6a7e90cf71e05",
   "files": [
     {
       "path": "affinity.json",
@@ -5104,9 +5104,9 @@
     },
     {
       "path": "future/events.json",
-      "bytes": 119898,
-      "sha256": "641d13d8eef436e725967dc921fd7371cdc406d9e6db7aafe31868a3819316be",
-      "items": 177
+      "bytes": 120751,
+      "sha256": "314a64bf5b834585c4257c49011537c17aec1c3370685553bb6553a9396c7411",
+      "items": 178
     },
     {
       "path": "future/gacha-rules.json",
@@ -5117,7 +5117,7 @@
     {
       "path": "future/income.json",
       "bytes": 201030,
-      "sha256": "5d2375d0d78f6ce42b6e3c056a16d426fe8c56503e24010859739d5f66b2bd98",
+      "sha256": "96cf66ff638320f1176cb0a04e167b797cf154bc564c7587ebcaaacc454a7600",
       "items": 641
     },
     {

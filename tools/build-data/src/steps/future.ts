@@ -23,7 +23,7 @@ import type {
 import { makeKrEstimator } from '@uma/data/server-date';
 import { isRace, mapCards, noticesToEvents, type CardName, type NewsNotice } from '../future/news';
 import { applyKrNotices, type KrNoticesFile } from '../future/kr-notices';
-import { alignRaceDates, type ScheduledRace } from './race-schedule';
+import { alignRaceDates, findRace, fixRound, type ScheduledRace } from './race-schedule';
 
 /** 수입원 카테고리 → 이벤트 종류(이벤트 미래시에 함께 보이는 것) */
 const EVENT_OF: Partial<Record<IncomeCategory, FutureEventKind>> = {
@@ -176,9 +176,21 @@ export function buildFuture(
   gachaRules: GachaRulesFile;
 } {
   const estimate = makeKrEstimator(model);
-  const { income, banners, events } = input.kr
+  const {
+    income: rawIncome,
+    banners,
+    events,
+  } = input.kr
     ? applyKrNotices(input.income, input.banners, input.kr)
     : { income: input.income, banners: input.banners, events: [] };
+  // 대회 이름의 회차만 바로잡는다. 날짜(보상일)와 id는 그대로
+  const income: FutureIncomeFile = {
+    ...rawIncome,
+    items: rawIncome.items.map((i) => ({
+      ...i,
+      name: fixRound(i.name, findRace(i.category, i.dates.jpDate, input.races)),
+    })),
+  };
   const news = input.news;
   const checkedAt =
     news?.meta.sources[0]?.checkedAt ?? income.meta.sources[0]?.checkedAt ?? '2026-12-10';
@@ -189,7 +201,7 @@ export function buildFuture(
 
   const align = (e: FutureEvent): FutureEvent => alignRaceDates(e, input.races);
   const newsEvents = news
-    ? noticesToEvents(news.items, { checkedAt, cards }).map(withKr).map(align)
+    ? noticesToEvents(news.items, { checkedAt, cards, races: input.races }).map(withKr).map(align)
     : [];
   // 합치면서 날짜가 시트 날짜로 바뀔 수 있어 픽업은 합친 결과로 만든다
   const merged = mergeEvents(newsEvents, events, incomeEvents(income).map(align));
