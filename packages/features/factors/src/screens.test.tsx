@@ -597,6 +597,38 @@ describe('목록', () => {
     expect(heads().at(4)).toBe('청인자');
   });
 
+  it('폰에서도 읽게: 열의 뜻과 비교할 수 없는 이유는 글자로 적는다(D63)', async () => {
+    await seed('가', { factors: [entry('r1', '스피드', 3), entry('r2', '파워', 2, false)] });
+    await seed('나', { factors: [entry('r1', '스피드', 1)] });
+    await waitFor(() => expect(individuals.value).toHaveLength(2));
+    const { container } = await open('');
+    await deps().prefs.set({ ...(await deps().prefs.get()), compare: [] });
+    const hint = await screen.findByText('개체를 2개 이상 고르세요');
+    expect(button(/^비교/).getAttribute('aria-describedby')).toBe(hint.id);
+    expect(screen.getByText(/^마장 판정: 유효는 목표 대회와 각질에서 쓰이는 인자/)).toBeTruthy();
+    // 걸러서 표가 비어도 이유는 남는다
+    const passOnly = screen.getByRole('checkbox', { name: '통과만' });
+    await act(async () => void fireEvent.click(passOnly));
+    await screen.findByText('조건에 맞는 개체가 없어요');
+    expect(screen.getByText('개체를 2개 이상 고르세요')).toBeTruthy();
+    await act(async () => void fireEvent.click(passOnly));
+    await screen.findByRole('checkbox', { name: '가 비교' });
+    for (const box of ['가 비교', '나 비교'])
+      await act(async () => void fireEvent.click(screen.getByRole('checkbox', { name: box })));
+    await waitFor(() => expect(screen.queryByText('개체를 2개 이상 고르세요')).toBeNull());
+    await click(/^비교/);
+    // 유효는 표시가 없고, 확인 전이면 ?가 붙는다. 뜻은 범례에 있다
+    expect(screen.getByText(/^표시 없음은 유효, ×는 불일치/)).toBeTruthy();
+    const drawer = screen.getByRole('dialog', { name: '개체 2개 비교' });
+    const cells = (name: string) =>
+      [...drawer.querySelectorAll('tbody tr')]
+        .find((r) => r.textContent!.includes(name))!
+        .querySelectorAll('td');
+    expect([...cells('스피드')].slice(1).map((c) => c.textContent)).toContain('★★★');
+    expect([...cells('파워')].slice(1).map((c) => c.textContent)).toContain('★★☆?확인 필요');
+    expect(container.querySelectorAll('th [title], td [title]:not(.uma-badge)')).toHaveLength(0);
+  });
+
   it('붙여넣은 사진을 새 개체 편집기로 넘긴다', async () => {
     await open('');
     paste(png('a'));

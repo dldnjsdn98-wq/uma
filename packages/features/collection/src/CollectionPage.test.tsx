@@ -288,6 +288,30 @@ describe('서포트 카드', () => {
   });
 });
 
+describe('출시(추정)의 예상일과 근거를 서랍에 글자로 적는다(D63, 폰에서는 title을 못 읽음)', () => {
+  const note = '한국 출시일 미확인, 예상 2022-06-20(기본 모델)';
+
+  it('캐릭터 서랍: 해당하는 의상만 의상 이름과 함께', async () => {
+    await open('cards');
+    await click(screen.getByRole('radio', { name: '캐릭터별' }));
+    await click(screen.getByRole('button', { name: /스페셜 위크/ }));
+    const list = within(screen.getByRole('dialog')).getByRole('list', { name: '출시(추정)' });
+    expect([...list.children].map((li) => li.textContent)).toEqual([`여름${note}`]);
+    await click(screen.getByRole('button', { name: /사일런스 스즈카/ }));
+    expect(within(screen.getByRole('dialog')).queryByRole('list')).toBeNull();
+  });
+
+  it('서포트 서랍: 출시일을 아는 카드에는 적지 않는다', async () => {
+    await open('supports', undefined, {
+      supports: [...supports, support('30003', '추정 카드', 3, 'guts', estimated)],
+    });
+    await click(screen.getByRole('button', { name: /추정 카드/ }));
+    expect(within(screen.getByRole('dialog')).getByText(note)).toBeTruthy();
+    await click(screen.getByRole('button', { name: /슈퍼 크릭/ }));
+    expect(within(screen.getByRole('dialog')).queryByText(/한국 출시일 미확인/)).toBeNull();
+  });
+});
+
 it('불러오기에 실패하면 다시 시도할 수 있다', async () => {
   let fail = true;
   setCollectionDataLoader(async () => {

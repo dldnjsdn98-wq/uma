@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /** 목표를 만들고 저장이 끝날 때까지 기다린다. 목표 칩은 저장보다 먼저 바뀌어, 그것만 보고 새로고침하면 목표가 사라질 수 있다 */
 async function saveGoal(page: Page) {
@@ -32,6 +32,41 @@ test.describe('인자작 덱', () => {
     await expect(page.getByText('덱에 적용됨')).toBeVisible();
     const cards = page.getByRole('group', { name: /^추천 덱/ });
     await expect(cards.getByText('고정').first()).toBeVisible();
+  });
+
+  test('폰에서도 설명을 읽는다: 못 얻는 이유, 경우의 표시(D63) @phone', async ({
+    page,
+    isMobile,
+  }) => {
+    await saveGoal(page);
+    await page.goto('./#/deck');
+    /** 글이 보이고 화면 밖으로 잘리지 않는지 */
+    const readable = async (text: RegExp) => {
+      const line = page.getByText(text);
+      await expect(line).toBeVisible();
+      const box = (await line.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    };
+    const press = (el: Locator) => (isMobile ? el.tap() : el.click());
+    // 공략 이름과 기준은 요약 도움말을 눌러 읽는다
+    await press(page.getByRole('button', { name: /^목표 핵심 스킬/ }));
+    await expect(page.getByRole('tooltip').filter({ hasText: /‘주자별 공략’의/ })).toBeVisible();
+
+    await press(page.getByRole('button', { name: /^못 얻는 목표 스킬 [1-9]/ }));
+    await readable(/대여 칸 후보예요/);
+
+    await page.getByRole('button', { name: '챙길 스킬로 카드 찾기' }).click();
+    const search = page.getByRole('combobox', { name: '챙길 스킬' });
+    // 앞은 연속 이벤트가 끊길 수 있고, 뒤는 선택지 자료가 없다. 둘 다 미보유라 적용할 수 없다
+    for (const name of ['슈퍼 럭키 세븐', '비할 바 없는']) {
+      await search.fill(name);
+      await page.getByRole('option', { name, exact: true }).click();
+    }
+    await press(page.getByText('출시된 모든 카드', { exact: true }));
+    await readable(/다음 이벤트가 안 나올 수 있어요/);
+    await readable(/자료가 없어요/);
+    await readable(/대여는 한 장뿐/);
   });
 
   test('본육성 덱: 카드를 넣으면 획득 가능 스킬 드로어가 열리고 화면 안에 들어온다 @phone', async ({

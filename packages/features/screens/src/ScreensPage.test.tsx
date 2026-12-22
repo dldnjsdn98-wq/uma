@@ -264,7 +264,7 @@ describe('상세', () => {
         tags: ['인자', '비교', '하나', '둘'],
       }),
     );
-    await click(within(drawer).getByTitle('비교 태그 빼기'));
+    await click(button('비교 태그 빼기', drawer));
     await waitFor(async () =>
       expect((await items().get('s1'))!.tags).toEqual(['인자', '하나', '둘']),
     );
@@ -335,7 +335,7 @@ describe('상세', () => {
     await open();
     await click(tile(2));
     const drawer = screen.getByRole('dialog');
-    const [a, b] = ['인자 태그 빼기', '비교 태그 빼기'].map((t) => within(drawer).getByTitle(t));
+    const [a, b] = ['인자 태그 빼기', '비교 태그 빼기'].map((t) => button(t, drawer));
     await step(() => {
       fireEvent.click(a!);
       fireEvent.click(b!);

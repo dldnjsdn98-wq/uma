@@ -22,6 +22,14 @@
 .deck-h {
   margin: 0;
 }
+.deck-legend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .deck-lines {
   display: flex;
   flex-direction: column;

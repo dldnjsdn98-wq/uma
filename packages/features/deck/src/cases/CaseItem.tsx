@@ -3,6 +3,7 @@ import type { CaseSlot, DeckCase, EventPick } from '@uma/domain/deck';
 import { ASSET_BASE } from '@uma/runtime';
 import { Badge, Button, Collapsible, HelpIcon, ImageCard } from '@uma/ui';
 import { skillName, supportLabel } from '../labels.ts';
+import { Legend, type LegendItem } from '../Legend.tsx';
 import { m } from '../messages.ts';
 import type { Design, DesignContext } from '../model.ts';
 import { cm } from './messages.ts';
@@ -11,6 +12,7 @@ import { canApply } from './model.ts';
 type Data = DesignContext['data'];
 /** 제목에 이름을 적는 포기 스킬 수 */
 const NAMES = 4;
+const WARN = { tone: 'warn', icon: 'warning' } as const;
 
 function caseTitle(data: Data, c: DeckCase, partial: boolean): string {
   if (c.givenUp.length === 0) return partial ? cm.allReachable : cm.all;
@@ -45,7 +47,7 @@ function PickLine({ data, pick }: { data: Data; pick: EventPick }) {
         ))}
         {pick.skills.length === 0 && <Badge icon="info">{cm.chainKeep}</Badge>}
         {pick.mayEndChain && (
-          <Badge tone="warn" icon="warning" title={cm.mayEndHelp}>
+          <Badge tone="warn" icon="warning">
             {cm.mayEnd}
           </Badge>
         )}
@@ -93,9 +95,7 @@ function CardRow({ data, design, slot }: { data: Data; design: Design; slot: Cas
         )}
         {unknown.size > 0 && (
           <span class="deck-row">
-            <Badge icon="info" title={cm.unconfirmedHelp}>
-              {cm.unconfirmed}
-            </Badge>
+            <Badge icon="info">{cm.unconfirmed}</Badge>
             {option.unconfirmed.map((id) => skillName(data, id)).join(', ')}
           </span>
         )}
@@ -136,22 +136,29 @@ export function CaseItem({
   onApply: () => void;
 }) {
   const spare = 6 - item.slots.length;
+  const options = item.slots.map((s) => s.option);
+  const notes: LegendItem[] = [];
+  if (options.some((o) => o.picks.some((p) => p.mayEndChain)))
+    notes.push({ ...WARN, label: cm.mayEnd, help: cm.mayEndHelp });
+  if (options.some((o) => o.unconfirmed.length > 0))
+    notes.push({ icon: 'info', label: cm.unconfirmed, help: cm.unconfirmedHelp });
   return (
     <Collapsible title={caseTitle(data, item, partial)} open={open} onOpenChange={onOpenChange}>
-      <ul class="deck-case">
-        {item.slots.map((s) => (
-          <CardRow key={s.cardId} data={data} design={design} slot={s} />
-        ))}
-      </ul>
+      <div class="deck-stack">
+        <Legend items={notes} />
+        <ul class="deck-case">
+          {item.slots.map((s) => (
+            <CardRow key={s.cardId} data={data} design={design} slot={s} />
+          ))}
+        </ul>
+      </div>
       <div class="deck-row">
         {canApply(item) ? (
           <Button size="sm" variant="primary" icon="check" onClick={onApply}>
             {cm.apply}
           </Button>
         ) : (
-          <Badge tone="warn" icon="warning" title={cm.cannotApplyHelp}>
-            {cm.cannotApply}
-          </Badge>
+          <Legend items={[{ ...WARN, label: cm.cannotApply, help: cm.cannotApplyHelp }]} />
         )}
         {spare > 0 && (
           <span class="deck-row uma-muted">
