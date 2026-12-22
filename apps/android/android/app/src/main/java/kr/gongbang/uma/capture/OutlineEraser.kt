@@ -1,5 +1,6 @@
 package kr.gongbang.uma.capture
 
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -11,7 +12,7 @@ import kr.gongbang.uma.overlay.OutlineShape
  * 프레임에 찍힌 우리 테두리(TRN-12)를 둘레 픽셀로 메운다(안드로이드 API 없음). 전체 화면 공유는 테두리까지 찍으므로,
  * 그대로 보내면 줄 인식·화면 판별·스크롤 추적이 달라질 수 있다.
  *  - 정말 찍힌 테두리만 메운다: 그 자리의 선 색이 맞을 때만. 단일 앱 공유나 그리기 전·지운 뒤의 프레임은 건드리지 않는다.
- *  - 창이 반투명(alpha)이라 찍힌 색은 (선 색 × alpha + 바탕 × (1 − alpha))이다. 바탕을 모르므로 범위로 본다.
+ *  - 창이 반투명(alpha)이라 찍힌 색은 (선 색 × alpha + 바탕 × (1 − alpha))이다. 바탕은 선 바로 바깥 픽셀로 어림한다.
  */
 object OutlineEraser {
     /** 프레임 픽셀(ARGB)을 읽고 쓰는 자리. 필요한 띠만 읽으려고 비트맵을 통째로 꺼내지 않는다 */
@@ -24,7 +25,7 @@ object OutlineEraser {
 
     /** 축소하면서 선 가장자리가 번진 폭(프레임 px) */
     private const val BLUR = 2
-    private const val TOL = 14
+    private const val TOL = 30
     private const val MATCH_SHARE = 0.7
 
     /** 찍힌 테두리를 메우고 그 수를 돌려준다 */
@@ -54,19 +55,22 @@ object OutlineEraser {
             val x0 = (line.x * sx).toInt().coerceIn(0, p.width)
             val x1 = ((line.x + line.w) * sx).toInt().coerceIn(0, p.width)
             if (y !in 0 until p.height || x1 <= x0) continue
-            for (c in p.read(x0, y, x1 - x0, 1)) {
+            val seen = p.read(x0, y, x1 - x0, 1)
+            val gap = ceil(line.h * sy / 2).toInt() + BLUR
+            val around = listOf(y - gap, y + gap).filter { it in 0 until p.height }.map { p.read(x0, it, x1 - x0, 1) }
+            for (i in seen.indices) {
                 n++
-                if (blended(c, s.color, alpha)) hit++
+                if (around.any { blended(seen[i], s.color, it[i], alpha) }) hit++
             }
         }
         return n > 0 && hit >= n * MATCH_SHARE
     }
 
-    private fun blended(c: Int, color: Int, alpha: Float): Boolean {
+    /** 찍힌 색 c가 선 색을 바탕 bg 위에 alpha로 섞은 색과 맞는지 */
+    private fun blended(c: Int, color: Int, bg: Int, alpha: Float): Boolean {
         for (shift in intArrayOf(16, 8, 0)) {
-            val v = (c shr shift) and 0xff
-            val lo = ((color shr shift) and 0xff) * alpha
-            if (v < lo - TOL || v > lo + 255 * (1 - alpha) + TOL) return false
+            val want = ((color shr shift) and 0xff) * alpha + ((bg shr shift) and 0xff) * (1 - alpha)
+            if (abs(((c shr shift) and 0xff) - want) > TOL) return false
         }
         return true
     }
