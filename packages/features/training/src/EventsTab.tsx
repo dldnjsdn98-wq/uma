@@ -17,7 +17,7 @@ export function EventsTab({ onEditDeck }: { onEditDeck: () => void }) {
   if (!deck.trainee && !deck.supports.some(Boolean))
     return (
       <EmptyState
-        icon="cards"
+        icon="deck"
         title={m.events.noDeck}
         action={<Button onClick={onEditDeck}>{m.deck.edit}</Button>}
       />
