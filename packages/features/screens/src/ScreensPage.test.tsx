@@ -313,6 +313,27 @@ describe('상세', () => {
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
   });
 
+  it('이름을 고쳐 목록에서 빠진 사진은 크게 보기를 닫고, 나중에 저절로 열리지 않는다', async () => {
+    await seed();
+    await open();
+    await click(tile(1));
+    const drawer = screen.getByRole('dialog');
+    const search = (value: string) =>
+      step(() => fireEvent.input(screen.getByRole('searchbox'), { target: { value } }));
+    await search('둘째');
+    await step(() => {
+      const name = within(drawer).getByLabelText('이름');
+      name.focus();
+      fireEvent.input(name, { target: { value: '바뀐 이름' } });
+      name.blur();
+      fireEvent.click(button('크게 보기', drawer));
+    });
+    await waitFor(() => expect(tiles()).toHaveLength(0));
+    await search('');
+    expect(tiles()).toHaveLength(3);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  });
+
   it('태그를 잇따라 빼도 앞서 뺀 태그가 되살아나지 않는다', async () => {
     await seed();
     await open();

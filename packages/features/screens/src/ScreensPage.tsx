@@ -1,4 +1,5 @@
 import { useComputed, useSignal, type Signal } from '@preact/signals';
+import { useEffect } from 'preact/hooks';
 import { intents, navigate, usePlatform } from '@uma/runtime';
 import {
   Badge,
@@ -162,6 +163,10 @@ export default function ScreensPage() {
   const list = visible.value;
   const open = openId.value ? (all.find((e) => e.id === openId.value) ?? null) : null;
   const zoomIndex = zoomId.value ? list.findIndex((e) => e.id === zoomId.value) : -1;
+  // 목록에서 빠지면 닫은 것으로 친다(다시 들어왔을 때 저절로 열리지 않게)
+  useEffect(() => {
+    if (zoomId.value && zoomIndex < 0) zoomId.value = null;
+  });
   const picked = list.filter((e) => selected.value.has(e.id));
 
   const pick = async () => {
@@ -301,9 +306,7 @@ export default function ScreensPage() {
       <DetailDrawer
         entry={open}
         onClose={() => (openId.value = null)}
-        onZoom={() => {
-          if (list.some((e) => e.id === openId.value)) zoomId.value = openId.value;
-        }}
+        onZoom={() => (zoomId.value = openId.value)}
         onDelete={() => open && (confirmIds.value = [open.id])}
       />
       <Lightbox
