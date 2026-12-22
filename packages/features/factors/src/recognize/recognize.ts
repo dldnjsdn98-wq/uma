@@ -5,7 +5,7 @@
  *
  * 방식(현행 규칙):
  * - 카드 방식(2열이고 별 줄 3개 이상): 별 줄 위 이름 칸을 잘라 이진화한다. 현행은 칸마다 OCR을 따로 불렀지만,
- *   여기서는 이름 칸을 세로로 쌓아 한 번에 읽고(PSM 6), 줄을 칸에 맞춘다. 비는 칸만 따로 읽는다(PSM 7).
+ *   여기서는 이름 칸을 세로로 쌓아 한 번에 읽고(PSM 6), 줄을 칸에 맞춘다. 비었거나 신뢰도가 낮은 칸만 한국어·영어로 따로 읽는다(PSM 7).
  *   별 수는 별 줄의 금색 열 묶음, 분류 후보는 카드 바탕색.
  * - 블록 방식(1열이거나 별 줄 1~2개): 금색 별을 가리고 PSM 11로 줄을 읽은 뒤, 줄 끝 별 표기와 금색 성분을 맞춘다.
  *   둘이 다르면 별 수를 비우고 충돌로 둔다.
@@ -14,6 +14,12 @@ import type { OcrEngine, RgbaImage } from '@uma/vision';
 import type { FactorEntry } from '@uma/schema/factors';
 import { splitStars } from '@uma/domain/factors';
 import { localPixels, type ColumnPrep, type PixelBackend } from './prepare.ts';
+
+/**
+ * 라틴 문자가 든 이름('L'Arc・강심장', 'Shadow Break' 등)은 한국어만으로 읽지 못한다. 그렇다고 처음부터 둘을 함께 쓰면
+ * 한국어 이름이 조금 덜 맞아서, 한국어로 읽고 비었거나 신뢰도가 이보다 낮은 칸만 함께 써서 다시 읽는다.
+ */
+const REREAD_BELOW = 75;
 
 export type RecognizedRow = Omit<FactorEntry, 'id'>;
 
@@ -67,7 +73,7 @@ async function cardColumn(
   const texts: string[] = cells.map(() => '');
   const conf: number[] = cells.map(() => 0);
   if (cells.length) {
-    const res = await opts.ocr.recognize(prep.stack, { psm: 6, signal: opts.signal });
+    const res = await opts.ocr.recognize(prep.stack, { lang: 'kor', psm: 6, signal: opts.signal });
     for (const line of res.lines) {
       const mid = (line.bbox.y0 + line.bbox.y1) / 2;
       const k = spans.findIndex(([a, b]) => mid >= a && mid <= b);
@@ -75,13 +81,19 @@ async function cardColumn(
       texts[k] = texts[k] ? `${texts[k]} ${line.text.trim()}` : line.text.trim();
       conf[k] = Math.max(conf[k]!, line.confidence);
     }
-    // 묶음 인식에서 빈 칸만 한 줄로 다시 읽는다
     for (let k = 0; k < cells.length; k++) {
-      if (texts[k]) continue;
+      if (texts[k] && conf[k]! >= REREAD_BELOW) continue;
       check(opts.signal);
-      const r = await opts.ocr.recognize(cells[k]!.strip, { psm: 7, signal: opts.signal });
-      texts[k] = r.text.trim();
-      conf[k] = r.lines[0]?.confidence ?? 0;
+      const r = await opts.ocr.recognize(cells[k]!.strip, {
+        lang: 'kor+eng',
+        psm: 7,
+        signal: opts.signal,
+      });
+      const text = r.text.trim();
+      const confidence = r.lines[0]?.confidence ?? 0;
+      if (texts[k] && (!text || confidence <= conf[k]!)) continue;
+      texts[k] = text;
+      conf[k] = confidence;
     }
   }
   const rows = cells.map((c, k): RecognizedRow => ({
@@ -106,7 +118,11 @@ async function blockColumn(
   pixels: PixelBackend,
 ): Promise<{ rows: RecognizedRow[]; raw: string[] }> {
   const { opts } = ctx;
-  const res = await opts.ocr.recognize(prep.masked, { psm: 11, signal: opts.signal });
+  const res = await opts.ocr.recognize(prep.masked, {
+    lang: 'kor+eng',
+    psm: 11,
+    signal: opts.signal,
+  });
   const lines = mergeRows(res.lines).filter((l) => isNameLike(l.text));
   const regions = lines.map((line, i) => {
     const y0 = Math.max(0, Math.floor(line.bbox.y0 - 3));

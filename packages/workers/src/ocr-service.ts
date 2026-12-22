@@ -1,7 +1,7 @@
 /**
  * 앱 공용 OCR 엔진(메인 스레드에서 호출, 인식은 tesseract.js가 만든 자체 Worker에서).
  * 런타임·학습 데이터는 앱이 함께 내보낸 로컬 파일을 쓰고 외부 CDN에 접속하지 않는다.
- * 경로: `<base>/ocr/` 아래 worker.min.js, tesseract-core-*.wasm(.js), kor.traineddata.gz (tools/vite-static)
+ * 경로: `<base>/ocr/` 아래 worker.min.js, tesseract-core-*.wasm(.js), kor·eng.traineddata.gz (tools/vite-static)
  *
  *   const ocr = ocrEngine(absoluteAssetBase(ASSET_BASE));
  *   const { lines } = await ocr.recognize(imageData, { psm: 7, signal });
