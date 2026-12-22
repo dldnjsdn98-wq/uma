@@ -203,7 +203,11 @@ async function cropThumb(ctx: RecognizerContext, frameId: number, card: FactorCa
   }
 }
 
-/** 카드 이름을 차례로 읽어 이름 표를 더한다(사전이 있으면 사전 이름으로 보정) */
+/**
+ * 카드 이름을 차례로 읽어 이름 표를 더한다(사전이 있으면 사전 이름으로 보정).
+ * 읽기가 끝난 것만 횟수로 센다: 글자 인식 준비가 잠시 실패해도 되살아나면 다시 읽는다(D79). 한 카드의 실패가 나머지
+ * 카드와 이미 본 별·색까지 버리지 않게 하고, 사용자가 멈춘 경우만 오류를 올린다
+ */
 async function readNames(
   queue: readonly { card: FactorCardHit; track: Track }[],
   frameId: number,
@@ -217,9 +221,17 @@ async function readNames(
   );
   for (const [i, { track }] of queue.entries()) {
     if (ctx.signal.aborted) break;
+    let raw: string;
+    try {
+      raw = cleanOcrText(
+        (await ctx.ocr.recognize(images[i]!, { psm: 7, signal: ctx.signal })).text,
+      );
+    } catch (err) {
+      if (ctx.signal.aborted) throw err;
+      ctx.debug?.('UmaCapture factor-name error=1');
+      continue;
+    }
     track.tries++;
-    const res = await ctx.ocr.recognize(images[i]!, { psm: 7, signal: ctx.signal });
-    const raw = cleanOcrText(res.text);
     if (raw) track.raw.push(raw);
     const fix = raw && dict ? dict.correct(raw) : null;
     // 사전이 있으면 사전 이름만 쓴다
