@@ -25,6 +25,11 @@ export function useEditorState(initial: FactorIndividual, initiallyDirty: boolea
     setDirty(false);
     return true;
   };
-  return { ind, latest, dirty, change, markSaved };
+  /** 저장·임시 저장·삭제는 누른 차례로 한다(저장이 끝나기 전에 지운 개체가 되살아나지 않게) */
+  const writing = useRef<Promise<void>>(Promise.resolve());
+  const inTurn = (run: () => Promise<void>) => (writing.current = writing.current.then(run, run));
+  /** 진행 중인 저장이 끝날 때까지 기다린다 */
+  const written = () => writing.current.catch(() => undefined);
+  return { ind, latest, dirty, change, markSaved, inTurn, written };
 }
 export type EditorState = ReturnType<typeof useEditorState>;

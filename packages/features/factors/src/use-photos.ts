@@ -43,7 +43,7 @@ async function storePhoto(file: Blob): Promise<{ id: string; bmp: ImageBitmap } 
  * @param isRecognizing 인식 중이면 붙여넣기를 막는다
  */
 export function usePhotos(
-  { ind, latest, change }: EditorState,
+  { ind, latest, change, written }: EditorState,
   { takePasted, isRecognizing }: { takePasted: boolean; isRecognizing: () => boolean },
 ) {
   const platform = usePlatform();
@@ -52,7 +52,10 @@ export function usePhotos(
   // 떠날 때 임시 소유를 놓는다(저장했으면 개체가, 임시 저장했으면 draft가 잡고 있다)
   useEffect(
     () => () => {
-      for (const id of added.current) void media().release(id, EDIT_OWNER);
+      // 저장 중이면 개체가 사진을 잡은 뒤에 놓는다
+      void written().then(() => {
+        for (const id of added.current) void media().release(id, EDIT_OWNER);
+      });
     },
     [],
   );

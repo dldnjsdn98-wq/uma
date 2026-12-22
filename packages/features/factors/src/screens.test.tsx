@@ -410,6 +410,70 @@ describe('편집기: 저장이 끝나기 전에 고친 내용', () => {
     expect(saved!.value.images).toHaveLength(1);
   });
 
+  const confirmRemove = async () => {
+    await click('삭제');
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole('button', { name: '삭제' }).at(-1)!);
+    });
+  };
+  const individualsNow = async () => (await deps().individuals.list()).map((e) => e.value.name);
+
+  it('임시 입력을 저장하는 동안 고치면 고친 값이 임시 입력에 남고, 삭제하면 저장된 개체도 지운다', async () => {
+    await deps().draft.set({ individual: newIndividual(deps(), { name: '가' }) });
+    await open('draft');
+    const finish = holdSaving();
+    await click('저장');
+    await rename('나');
+    await finish();
+    expect(await individualsNow()).toEqual(['가']);
+    expect((await deps().draft.get()).individual?.name).toBe('나');
+    await confirmRemove();
+    await waitFor(() => expect(path()).toBe('/factors'));
+    expect(await individualsNow()).toEqual([]);
+    expect((await deps().draft.get()).individual).toBeNull();
+  });
+
+  /** 사진 해석을 붙잡아 둔다 */
+  const holdDecoding = () => {
+    const decode = globalThis.createImageBitmap;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    vi.stubGlobal('createImageBitmap', async (b: Blob) => (await gate, decode(b)));
+    return () => {
+      vi.stubGlobal('createImageBitmap', decode);
+      release();
+      return settle();
+    };
+  };
+
+  it('사진을 넣는 중에 저장하고 나가도 앞서 넣은 사진까지 저장한다', async () => {
+    const view = await open('new');
+    await act(async () => paste(png('a')));
+    await waitFor(() => expect(photos()).toBe(1));
+    const finish = holdDecoding();
+    await act(async () => paste(png('b')));
+    await click('저장');
+    view.unmount();
+    await finish();
+    await waitFor(async () => expect(await deps().individuals.list()).toHaveLength(1));
+    const [saved] = await deps().individuals.list();
+    expect(await deps().media.get(saved!.value.images[0]!)).toBeTruthy();
+    await settle();
+    expect(path()).toBe(''); // 떠난 화면이 주소를 옮기지 않는다
+  });
+
+  it('사진을 넣는 중에 저장하고 바로 삭제하면 개체가 되살아나지 않는다', async () => {
+    await open((await seed('가')).id);
+    const finish = holdDecoding();
+    await act(async () => paste(png('a')));
+    await click('저장');
+    await confirmRemove();
+    await finish();
+    await waitFor(() => expect(path()).toBe('/factors'));
+    await settle();
+    expect(await individualsNow()).toEqual([]);
+  });
+
   it('임시 저장: 그 사이 고치면 저장 안 함으로 둔다', async () => {
     await open('new');
     await rename('나');
