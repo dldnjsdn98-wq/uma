@@ -9,6 +9,7 @@ import { DeckDialog } from './DeckDialog.tsx';
 import { EventsTab } from './EventsTab.tsx';
 import { GimmickCards } from './Gimmicks.tsx';
 import { LiveBar } from './LiveBar.tsx';
+import { LoadNotice } from './LoadNotice.tsx';
 import { m } from './messages.ts';
 import { isBlank } from './model.ts';
 import { MyEventDialog } from './MyEventDialog.tsx';
@@ -64,6 +65,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
         title={m.title}
         actions={hasSession ? <HeaderActions onConnect={onConnect} connectable={!waiting} /> : null}
       />
+      <LoadNotice />
       {hasSession ? (
         <>
           <LiveBar {...(waiting ? {} : { onVideo })} />

@@ -79,6 +79,21 @@ describe('공략 화면(GDE-01·02)', () => {
     await waitFor(() => expect(screen.getByText('일치하는 공략이 없어요')).toBeTruthy());
   });
 
+  it('필수 스킬도 편성도 없는 공략은 0·없음을 적지 않고 이름만 보인다(C5)', async () => {
+    show('cm39');
+    await screen.findByTestId('guide-list');
+    const cells = (name: string) =>
+      [...screen.getByText(name).closest('tr')!.cells].map((c) => c.textContent);
+    expect(cells('추입 공통')).toEqual(['추입 공통', '', '']);
+    expect(cells('도주 공통')).toEqual(['도주 공통', '5', '편성 없음']);
+    // 보이는 공략이 모두 비었으면 열도 뺀다
+    fireEvent.click(screen.getByRole('radio', { name: '추입' }));
+    await waitFor(() => expect(cells('추입 공통')).toEqual(['추입 공통']));
+    expect(screen.queryByText('필수 스킬')).toBeNull();
+    fireEvent.click(screen.getByText('추입 공통'));
+    expect(await screen.findByTestId('guide-priority')).toBeTruthy();
+  });
+
   it('주소의 open으로 상세를 열고, 닫고, 같은 카드를 다시 누르면 닫힌다', async () => {
     show('cm39', 'open=cm39/campaign:113301');
     const detail = await screen.findByTestId('guide-detail');

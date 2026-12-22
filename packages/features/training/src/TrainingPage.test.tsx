@@ -66,6 +66,7 @@ vi.mock('./data.ts', async () => {
   const index = buildEventIndex({
     supports: [{ id: '30001', file }, null, null, null, null, null],
   });
+  const loadFailed = signal({ base: false, events: false });
   return {
     catalog: signal(null),
     skills: signal(
@@ -78,6 +79,10 @@ vi.mock('./data.ts', async () => {
     skillNames: signal([]),
     deckEvents: signal({ key: 'k', index, attribution: '이벤트 데이터 출처' }),
     scenarios: signal([]),
+    loadFailed,
+    retryLoad: async () => {
+      loadFailed.value = { base: false, events: false };
+    },
     loadBase: async () => {},
     loadDeckEvents: async () => {},
     titleLookup: signal(() => []),
@@ -348,6 +353,49 @@ describe('육성 도우미 화면', () => {
     expect(now.indexOf(m.now.event)).toBeLessThan(now.indexOf(m.now.hints));
     tab(m.tabs.records);
     expect(screen.getByRole('region', { name: m.myEvents.list })).toBeTruthy();
+  });
+
+  it('자료를 못 불러오면 알리고 [다시 시도]로 다시 읽는다', async () => {
+    const data = await import('./data.ts');
+    show();
+    expect(screen.queryByText(m.load.events)).toBeNull();
+    data.loadFailed.value = { base: false, events: true };
+    expect(await screen.findByText(m.load.events)).toBeTruthy();
+    data.loadFailed.value = { base: true, events: true };
+    expect(await screen.findByText(m.load.base)).toBeTruthy();
+    fireEvent.click(btn(m.load.retry));
+    await waitFor(() => expect(screen.queryByText(m.load.base)).toBeNull());
+  });
+
+  it('보내기에 실패하면 무엇이 안 됐는지 알린다(D5)', async () => {
+    const { intents } = await import('@uma/runtime');
+    const { toast } = await import('@uma/ui');
+    const fail = async () => {
+      throw new Error('x');
+    };
+    const off = intents.register('test', {
+      'skillBudget.importCandidates': fail,
+      'factors.addIndividual': fail,
+    });
+    S.append({ kind: 'factor', name: '스피드', stars: 3, color: 'blue', conflict: false }, 'f1');
+    show();
+    fireEvent.click(btn(m.hints.plan));
+    fireEvent.click(btn(m.hints.budget));
+    tab(m.tabs.progress);
+    fireEvent.click(btn(m.factors.send));
+    await waitFor(() =>
+      expect(toast.visible.value.map((t) => t.message)).toEqual(
+        expect.arrayContaining([m.factors.failed, m.hints.planFailed, m.hints.budgetFailed]),
+      ),
+    );
+    off();
+    toast.clear();
+  });
+
+  it('세션 닫기 단추의 이름은 하는 일과 같다(D5)', async () => {
+    show();
+    fireEvent.click(btn('육성 닫기'));
+    await waitFor(() => expect(S.activeId.value).toBeNull());
   });
 
   it('연결: 창을 고르면 인식 중, 일시 정지·다시 시작·연결 끊기', async () => {

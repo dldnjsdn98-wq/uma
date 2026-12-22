@@ -34,8 +34,9 @@ export function Popover({ trigger, children, align = 'start', label }: PopoverPr
 
   useEffect(() => {
     if (!open) return;
+    // target이 아니라 경로로 본다(Shadow DOM, HelpIcon과 같음)
     const onDown = (e: PointerEvent) => {
-      if (anchor.current && !anchor.current.contains(e.target as Node)) setOpen(false);
+      if (anchor.current && !e.composedPath().includes(anchor.current)) setOpen(false);
     };
     document.addEventListener('pointerdown', onDown);
     return () => document.removeEventListener('pointerdown', onDown);

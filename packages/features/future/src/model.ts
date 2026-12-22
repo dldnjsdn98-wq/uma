@@ -653,7 +653,7 @@ export function eventReward(
   return { reward, rankBased: items.some((i) => rewardDependsOnRank(i.reward)) };
 }
 
-/** 한국 종료일 예상: 일본 기간(일) 그대로 */
+/** 한국 종료일(그날까지 진행): 시작일 + 기간. 기간은 두 날짜의 차이라 1을 빼지 않는다(11-13 + 6 = 11-19) */
 export const eventEnd = (start: string | null, e: FutureEvent): string | null =>
   start && e.durationDays !== null ? addDays(start, e.durationDays) : null;
 

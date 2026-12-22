@@ -42,7 +42,7 @@ function SkillsTab({ data }: { data: SkillsData }) {
     filtersState.value = filters.value;
   };
   const update = (patch: Partial<SkillPrefs>) =>
-    prefs.update((cur) => ({ ...cur, ...patch })).catch(() => toast.error(m.loadFailed));
+    prefs.update((cur) => ({ ...cur, ...patch })).catch(() => toast.error(m.saveFailed));
 
   const goalMarks = activeGoalMarks.value;
   const marks = useMemo(() => effectiveMarks(p, goalMarks), [p, goalMarks]);
@@ -106,7 +106,7 @@ function SkillsTab({ data }: { data: SkillsData }) {
       />
       <SkillFilters
         filters={f}
-        savedCount={marks.bookmarks.length + marks.required.length}
+        savedCount={new Set([...marks.bookmarks, ...marks.required]).size}
         visibleCount={visible.length}
         onChange={setFilters}
       />
@@ -153,7 +153,7 @@ export default function SkillsPage({ subpath }: FeaturePageProps) {
         onChange={(t) => navigate(t === 'skills' ? '/skills' : `/skills/${t}`, { replace: true })}
         items={[
           { value: 'skills', label: m.tabs.skills, icon: 'book' },
-          { value: 'factors', label: m.tabs.factors, icon: 'cards' },
+          { value: 'factors', label: m.tabs.factors, icon: 'factor' },
         ]}
       >
         {error ? (

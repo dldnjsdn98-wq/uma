@@ -75,7 +75,7 @@ export function LiveBar({ onVideo }: { onVideo?: () => void }) {
           {m.end}
         </Button>
       )}
-      <IconButton icon="close" label={m.records.open} onClick={() => void closeSession()} />
+      <IconButton icon="close" label={m.records.close} onClick={() => void closeSession()} />
     </div>
   );
 }

@@ -16,16 +16,7 @@ export interface CaptureScenario {
   truth: ScenarioTruth;
 }
 
-export const FACTOR_COLORS: Record<FactorColor, [number, number, number]>;
-export const BLUE_FACTORS: string[];
-export const RED_FACTORS: string[];
 export function factorDictionary(): string[];
-export function truthData(seed?: number): Required<ScenarioTruth>;
-export function scrollOffsets(
-  contentH: number,
-  windowH: number,
-  o?: { step?: number; pauses?: number; seed?: number },
-): number[];
 /** SSR 서포트 한국어 이름·칭호(칭호가 일본어뿐이면 null) */
 export function supportNames(): Map<string, { name: string; title: string | null }>;
 /** 서포트 상세 한 프레임(칭호·이름 글자 + 그림 + 돌파) */
@@ -51,23 +42,7 @@ export function captureScenarios(
   },
 ): Promise<CaptureScenario[]>;
 
-/** 기준 9:16 정규화 (y, h) → 높이 H 화면의 픽셀 [y, h] (기준점 배치, T04) */
-export const BASE_ASPECT: number;
-export function anchorY(
-  y: number,
-  h: number,
-  anchor: 'top' | 'bottom' | 'center' | 'fill' | 'scale',
-  W: number,
-  H: number,
-): [number, number];
-/** 기준 9:16 정규화 (x, w) → 폭 W 픽셀 [x, w]. 기준보다 넓은 화면에서만 높이 기준 가로 기준점 */
-export function anchorX(
-  x: number,
-  w: number,
-  ax: 'left' | 'center' | 'right',
-  W: number,
-  H: number,
-): [number, number];
+/** 기준 9:16 정규화 좌표로 채우기(기준점 배치, T04) */
 export function fillA(
   img: Rgba,
   x: number,

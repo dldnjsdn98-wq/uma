@@ -215,7 +215,7 @@ function FactorsPanel() {
             onClick={() =>
               void sendFactors().then(
                 (ok) => ok && toast.success(m.factors.sent),
-                () => toast.error(m.factors.send),
+                () => toast.error(m.factors.failed),
               )
             }
           >

@@ -28,6 +28,11 @@ export const m = {
     kind === 'android' ? '버블을 길게 눌러 끄기' : '육성 화면에서 끄기',
   empty: '진행 중인 육성이 없어요',
   waiting: '연결하면 턴과 이벤트를 자동으로 읽어요',
+  load: {
+    base: '도감 자료를 불러오지 못했어요',
+    events: '이벤트 자료를 일부 불러오지 못했어요',
+    retry: '다시 시도',
+  },
   live: {
     newRun: '새 육성으로 넘어갔어요',
     undoNewRun: '되돌리기',
@@ -86,6 +91,8 @@ export const m = {
       `${cost.toLocaleString('ko-KR')} Pt 사용, ${left.toLocaleString('ko-KR')} Pt 남음`,
     planBalance: '균형 미달',
     planError: '추천을 만들지 못했어요',
+    planFailed: '추천을 받지 못했어요',
+    budgetFailed: '구입장으로 보내지 못했어요',
     budgetDone: (n: number) => `${n}개를 구입장으로 보냈어요`,
     costHelp:
       '구입장과 같은 계산이에요. 힌트 할인에 상위 단계는 아직 안 산 하위 단계를 더해요(상태 할인 제외)',
@@ -210,6 +217,7 @@ export const m = {
     title: '결과 인자',
     send: '인자 평가에 등록',
     sent: '인자 평가에 등록했어요',
+    failed: '인자 평가에 등록하지 못했어요',
   },
   records: {
     empty: '저장된 육성 기록이 없어요',
@@ -218,7 +226,7 @@ export const m = {
     turn: '마지막 턴',
     total: '스탯 합계',
     hints: '힌트',
-    open: '열기',
+    close: '육성 닫기',
     remove: '삭제',
     removeConfirm: '이 육성 기록을 지울까요?',
     sameDeck: '같은 덱만',

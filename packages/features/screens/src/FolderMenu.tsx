@@ -33,7 +33,9 @@ export function FolderMenu({ folders }: { folders: PlatformFolders }) {
       toast.error(m.folder.needFolder);
       return;
     }
-    void folderSettings.update((s) => ({ ...s, enabled: on }));
+    folderSettings
+      .update((s) => ({ ...s, enabled: on }))
+      .catch(() => toast.error(m.folder.saveFailed));
   };
 
   return (

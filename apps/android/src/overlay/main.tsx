@@ -56,6 +56,7 @@ const panelOverlay: PlatformOverlay = {
     return () => void stateCbs.delete(cb);
   },
   publish: () => {},
+  setOutlines: async () => false,
 };
 
 // kind 'android': 오버레이가 안드로이드용 문구(끄기 = 버블 길게 누르기)를 고른다
