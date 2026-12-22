@@ -24,13 +24,26 @@ export function setOcrProvider(next: OcrProvider | null): void {
   provider = next;
 }
 
+/**
+ * tesseract.js 7은 학습 데이터를 못 받으면 createWorker가 성공도 실패도 하지 않아 인식이 끝없이 기다린다.
+ * 오류를 받으면 실패로 끝낸다(다음 요청에서 다시 만든다).
+ */
+export const settling =
+  (create: TesseractCreateWorker): TesseractCreateWorker =>
+  (lang, oem, options) =>
+    new Promise((resolve, reject) => {
+      const errorHandler = (e: unknown) =>
+        reject(e instanceof Error ? e : new Error(`OCR 준비 실패: ${String(e)}`));
+      create(lang, oem, { ...options, errorHandler }).then(resolve, reject);
+    });
+
 export function ocrEngine(assetBase: string): OcrEngine {
   if (provider) return provider(assetBase);
   if (engine?.base === assetBase) return engine.ocr;
   void engine?.ocr.dispose();
   const dir = joinUrl(assetBase, 'ocr');
   const ocr = createTesseractOcr({
-    createWorker: createWorker as unknown as TesseractCreateWorker,
+    createWorker: settling(createWorker as unknown as TesseractCreateWorker),
     workerOptions: {
       workerPath: `${dir}/worker.min.js`,
       corePath: dir,

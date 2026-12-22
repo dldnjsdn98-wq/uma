@@ -10,6 +10,7 @@
  * - 블록 방식(1열이거나 별 줄 1~2개): 금색 별을 가리고 PSM 11로 줄을 읽은 뒤, 줄 끝 별 표기와 금색 성분을 맞춘다.
  *   둘이 다르면 별 수를 비우고 충돌로 둔다.
  */
+import { createLogger } from '@uma/core';
 import type { OcrEngine, RgbaImage } from '@uma/vision';
 import type { FactorEntry } from '@uma/schema/factors';
 import { splitStars } from '@uma/domain/factors';
@@ -20,6 +21,8 @@ import { localPixels, type ColumnPrep, type PixelBackend } from './prepare.ts';
  * 한국어 이름이 조금 덜 맞아서, 한국어로 읽고 비었거나 신뢰도가 이보다 낮은 칸만 함께 써서 다시 읽는다.
  */
 const REREAD_BELOW = 75;
+
+const log = createLogger('factors');
 
 export type RecognizedRow = Omit<FactorEntry, 'id'>;
 
@@ -61,8 +64,31 @@ const check = (signal?: AbortSignal) => {
   if (signal?.aborted) throw new RecognizeError('aborted');
 };
 
-type Ctx = { image: number; column: number; opts: RecognizeOptions };
+type Ctx = {
+  image: number;
+  column: number;
+  opts: RecognizeOptions;
+  /** 한 번 실패하면 같은 인식에서는 다시 시도하지 않는다 */
+  english: { ok: boolean };
+};
 const source = (ctx: Ctx) => `사진 ${ctx.image + 1} · ${ctx.column + 1}열`;
+
+/**
+ * 한국어·영어로 함께 읽는다. 영어 데이터를 못 불러오면(처음 쓰는데 오프라인 등) 이번 인식은 한국어로만 이어 간다:
+ * 이미 읽은 한국어 결과까지 버리지 않게.
+ */
+async function readBoth(ctx: Ctx, image: RgbaImage, psm: 7 | 11) {
+  const { ocr, signal } = ctx.opts;
+  if (ctx.english.ok)
+    try {
+      return await ocr.recognize(image, { lang: 'kor+eng', psm, signal });
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      ctx.english.ok = false;
+      log.warn('영어 인식 데이터를 쓰지 못해 한국어로만 읽습니다', e);
+    }
+  return ocr.recognize(image, { lang: 'kor', psm, signal });
+}
 
 async function cardColumn(
   prep: Extract<ColumnPrep, { kind: 'card' }>,
@@ -74,24 +100,25 @@ async function cardColumn(
   const conf: number[] = cells.map(() => 0);
   if (cells.length) {
     const res = await opts.ocr.recognize(prep.stack, { lang: 'kor', psm: 6, signal: opts.signal });
+    /** 칸에 들어간 줄 가운데 가장 낮은 신뢰도: 한 줄만 잘못 읽어도 다시 읽는다 */
+    const weakest: number[] = cells.map(() => 100);
     for (const line of res.lines) {
       const mid = (line.bbox.y0 + line.bbox.y1) / 2;
       const k = spans.findIndex(([a, b]) => mid >= a && mid <= b);
       if (k < 0 || !line.text.trim()) continue;
       texts[k] = texts[k] ? `${texts[k]} ${line.text.trim()}` : line.text.trim();
       conf[k] = Math.max(conf[k]!, line.confidence);
+      // 음수는 신뢰도를 모른다는 뜻(안드로이드 ML Kit 일부): 낮다고 보지 않는다
+      if (line.confidence >= 0) weakest[k] = Math.min(weakest[k]!, line.confidence);
     }
     for (let k = 0; k < cells.length; k++) {
-      if (texts[k] && conf[k]! >= REREAD_BELOW) continue;
+      const had = texts[k]!;
+      if (had && weakest[k]! >= REREAD_BELOW) continue;
       check(opts.signal);
-      const r = await opts.ocr.recognize(cells[k]!.strip, {
-        lang: 'kor+eng',
-        psm: 7,
-        signal: opts.signal,
-      });
+      const r = await readBoth(ctx, cells[k]!.strip, 7);
       const text = r.text.trim();
       const confidence = r.lines[0]?.confidence ?? 0;
-      if (texts[k] && (!text || confidence <= conf[k]!)) continue;
+      if (had && (!isNameLike(text) || confidence <= weakest[k]!)) continue;
       texts[k] = text;
       conf[k] = confidence;
     }
@@ -118,11 +145,7 @@ async function blockColumn(
   pixels: PixelBackend,
 ): Promise<{ rows: RecognizedRow[]; raw: string[] }> {
   const { opts } = ctx;
-  const res = await opts.ocr.recognize(prep.masked, {
-    lang: 'kor+eng',
-    psm: 11,
-    signal: opts.signal,
-  });
+  const res = await readBoth(ctx, prep.masked, 11);
   const lines = mergeRows(res.lines).filter((l) => isNameLike(l.text));
   const regions = lines.map((line, i) => {
     const y0 = Math.max(0, Math.floor(line.bbox.y0 - 3));
@@ -206,13 +229,14 @@ export async function recognizeFactorImages(
   const total = images.length * opts.columns;
   let done = 0;
   const pixels = opts.pixels ?? localPixels;
+  const english = { ok: true };
   for (let image = 0; image < images.length; image++) {
     const src = images[image]!;
     for (let column = 0; column < opts.columns; column++) {
       check(opts.signal);
       const prep = await pixels.prepareColumn(src, column, opts.columns);
       check(opts.signal);
-      const ctx = { image, column, opts };
+      const ctx: Ctx = { image, column, opts, english };
       if (prep.kind === 'skip') skipped++;
       else {
         const r =
