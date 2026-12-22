@@ -11,7 +11,7 @@
  *   둘이 다르면 별 수를 비우고 충돌로 둔다.
  */
 import { createLogger } from '@uma/core';
-import type { OcrEngine, RgbaImage } from '@uma/vision';
+import { OcrResetError, type OcrEngine, type RgbaImage } from '@uma/vision';
 import type { FactorEntry } from '@uma/schema/factors';
 import { splitStars } from '@uma/domain/factors';
 import { localPixels, type ColumnPrep, type PixelBackend } from './prepare.ts';
@@ -79,11 +79,13 @@ const source = (ctx: Ctx) => `사진 ${ctx.image + 1} · ${ctx.column + 1}열`;
  */
 async function readBoth(ctx: Ctx, image: RgbaImage, psm: 7 | 11) {
   const { ocr, signal } = ctx.opts;
-  if (ctx.english.ok)
+  // 다른 작업의 취소로 끊긴 것(OcrResetError)은 영어를 못 쓴다는 뜻이 아니다: 새 인스턴스로 한 번 더 읽는다
+  for (let attempt = 0; attempt < 2 && ctx.english.ok; attempt++)
     try {
       return await ocr.recognize(image, { lang: 'kor+eng', psm, signal });
     } catch (e) {
       if (signal?.aborted) throw e;
+      if (e instanceof OcrResetError) continue;
       ctx.english.ok = false;
       log.warn('영어 인식 데이터를 쓰지 못해 한국어로만 읽습니다', e);
     }

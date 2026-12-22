@@ -312,6 +312,31 @@ describe('편집기: 사진·인식', () => {
     expect(button('인식')).toBeTruthy();
   });
 
+  it('인식하려고 사진을 읽는 중에 편집기를 떠나면 남은 사진을 읽지 않고 조용히 끝낸다(D77)', async () => {
+    const view = await open('new');
+    await act(async () => paste(png('a'), png('b')));
+    await waitFor(() => expect(photos()).toBe(2));
+    const decode = globalThis.createImageBitmap;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const slow = vi.fn(async (b: Blob) => (await gate, decode(b)));
+    vi.stubGlobal('createImageBitmap', slow);
+    const run = vi.fn();
+    recognizer.run = run;
+    const show = vi.spyOn(toast, 'show');
+    const error = vi.spyOn(toast, 'error');
+    await click('인식');
+    await waitFor(() => expect(slow).toHaveBeenCalledTimes(1));
+    view.unmount();
+    release();
+    await settle();
+    vi.stubGlobal('createImageBitmap', decode);
+    expect(slow).toHaveBeenCalledTimes(1);
+    expect(run).not.toHaveBeenCalled();
+    expect(show).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+  });
+
   it('사진 한 장을 다른 개체로 나눈다', async () => {
     await open('new');
     await act(async () => paste(png('a'), png('b')));
