@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { diagText } from '@uma/capture';
 import type { AndroidGameArea } from '@uma/capture/android';
 import { intents } from '@uma/runtime';
-import { Badge, Button, EmptyState, HelpIcon, Panel } from '@uma/ui';
+import { Badge, Button, EmptyState, HelpIcon, Panel, toast } from '@uma/ui';
 import { LiveReviewPanel } from './LiveReviewPanel.tsx';
 import { LiveToolbar } from './LiveToolbar.tsx';
 import {
@@ -84,6 +84,12 @@ function Status() {
   );
 }
 
+/** 실패하면 돌려준 문구를 알린다 */
+const notifyFailure = async (work: Promise<string | null>) => {
+  const text = await work;
+  if (text) toast.error(text);
+};
+
 function PendingFactors() {
   const list = settings.value.value.pendingFactors;
   const canSend = useMemo(() => intents.has('factors.addIndividual'), [list]);
@@ -100,10 +106,14 @@ function PendingFactors() {
             {m.live.pendingSet(p.factors.length, p.createdAt.slice(0, 16).replace('T', ' '))}
           </span>
           <span class="import-spacer" />
-          <Button size="sm" disabled={!canSend} onClick={() => void sendPending(p.id)}>
+          <Button
+            size="sm"
+            disabled={!canSend}
+            onClick={() => void notifyFailure(sendPending(p.id))}
+          >
             {m.live.send}
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => void removePending(p.id)}>
+          <Button size="sm" variant="ghost" onClick={() => void notifyFailure(removePending(p.id))}>
             {m.live.remove}
           </Button>
         </div>

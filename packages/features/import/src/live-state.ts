@@ -279,7 +279,10 @@ export interface ApplyOutcome {
   text: string;
 }
 
-/** 선택한 항목 반영: 보유·돌파는 collection.applyOwnership, 인자는 factors.addIndividual(없으면 임시 보관) */
+/**
+ * 선택한 항목 반영: 보유·돌파는 collection.applyOwnership, 인자는 factors.addIndividual(없으면 임시 보관).
+ * 보유만 반영되고 인자가 실패하면 반영한 행은 지우고(다시 눌러도 남은 인자만 보낸다) ok는 false로 알린다
+ */
 export async function applyLive(targets: readonly LiveTarget[]): Promise<ApplyOutcome> {
   const p = payloadOf(live.value);
   const cards = targets.includes('cards') ? p.cards : [];
@@ -287,6 +290,7 @@ export async function applyLive(targets: readonly LiveTarget[]): Promise<ApplyOu
   const factors = targets.includes('factors') ? p.factors : [];
   const parts: string[] = [];
   const applied: LiveTarget[] = [];
+  let failed = false;
   if (cards.length || supports.length) {
     if (!intents.has('collection.applyOwnership'))
       return { ok: false, text: m.review.noCollection };
@@ -319,7 +323,9 @@ export async function applyLive(targets: readonly LiveTarget[]): Promise<ApplyOu
       }
       applied.push('factors');
     } catch {
-      return { ok: false, text: m.review.applyFailed };
+      if (!applied.length) return { ok: false, text: m.review.applyFailed };
+      failed = true;
+      parts.push(m.live.factorsFailed);
     }
   }
   if (!applied.length) return { ok: false, text: '' };
@@ -327,24 +333,33 @@ export async function applyLive(targets: readonly LiveTarget[]): Promise<ApplyOu
     live.value,
     applied.flatMap((t) => p.keys[t]),
   );
-  return { ok: true, text: parts.join(' · ') };
+  return { ok: !failed, text: parts.join(' · ') };
 }
 
-/** 임시 보관한 인자 묶음을 인자 평가로 보낸다(T12 연결 후) */
-export async function sendPending(id: string): Promise<boolean> {
+/** 임시 보관한 인자 묶음을 인자 평가로 보내고 보관 목록에서 지운다. 실패하면 알릴 문구, 되면 null */
+export async function sendPending(id: string): Promise<string | null> {
   const set = settings.value.value.pendingFactors.find((x) => x.id === id);
-  if (!set || !intents.has('factors.addIndividual')) return false;
-  await intents.send('factors.addIndividual', {
-    factors: set.factors.map(toFactorEntryInput),
-    source: 'capture',
-  });
-  await removePending(id);
-  return true;
+  if (!set) return null;
+  try {
+    await intents.send('factors.addIndividual', {
+      factors: set.factors.map(toFactorEntryInput),
+      source: 'capture',
+    });
+  } catch {
+    return m.live.pendingSendFailed;
+  }
+  return (await removePending(id)) && m.live.pendingSentNotRemoved;
 }
 
-export function removePending(id: string): Promise<void> {
-  return settings.update((s) => ({
-    ...s,
-    pendingFactors: s.pendingFactors.filter((x) => x.id !== id),
-  }));
+/** 보관한 인자 묶음을 지운다. 실패하면 알릴 문구, 되면 null */
+export async function removePending(id: string): Promise<string | null> {
+  try {
+    await settings.update((s) => ({
+      ...s,
+      pendingFactors: s.pendingFactors.filter((x) => x.id !== id),
+    }));
+    return null;
+  } catch {
+    return m.live.pendingRemoveFailed;
+  }
 }
