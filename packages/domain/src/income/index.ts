@@ -280,61 +280,70 @@ export function ruleDates(rule: IncomeRule, from: string, to: string): string[] 
   return out;
 }
 
-/**
- * 기간 (from, to]의 수입 목록. 날짜를 알 수 없는 항목은 뺀다.
- * 조건(과금 상품)을 만족하지 않거나 보상이 0인 항목도 뺀다.
- */
-export function expandIncome(
-  data: IncomeData,
-  state: IncomeState,
-  range: { from: string; to: string },
-  resolve: DateResolver,
-): IncomeEntry[] {
+interface DateRange {
+  /** 이 날짜는 빼고 다음 날부터 */
+  from: string;
+  to: string;
+}
+
+/** 반복 규칙(일일 미션·팀 레이스·서클·월초 상점)의 지급 */
+function ruleEntries(data: IncomeData, state: IncomeState, range: DateRange): IncomeEntry[] {
   const out: IncomeEntry[] = [];
-  if (range.to <= range.from) return out;
   for (const rule of data.rules) {
     for (const date of ruleDates(rule, range.from, range.to)) {
       if (!conditionMet(rule.condition, state, date, data.packages)) continue;
-      const r = resolveReward(rule.reward, state, data.tables, date, data.packages);
-      if (isZero(r)) continue;
+      const reward = resolveReward(rule.reward, state, data.tables, date, data.packages);
+      if (isZero(reward)) continue;
       out.push({
         date,
         estimated: false,
         category: rule.category,
         name: rule.name,
         sourceId: rule.id,
-        reward: r,
+        reward,
         rankBased: rewardDependsOnRank(rule.reward),
       });
     }
   }
-  // 기간형 패키지(데일리 쥬얼팩): 산 날 first, 이후 days-1일 daily
+  return out;
+}
+
+/** 기간형 패키지(데일리 쥬얼팩): 산 날 first, 이후 days-1일 daily */
+function packageEntries(data: IncomeData, state: IncomeState, range: DateRange): IncomeEntry[] {
+  const out: IncomeEntry[] = [];
+  const anchor = state.purchaseAnchor ?? addDays(range.from, 1);
   for (const entry of state.purchases) {
     const pkg = data.packages.find((p) => p.id === entry.packageId);
     if (!pkg || pkg.effect.kind !== 'dailyJewels') continue;
     const { days, first, daily } = pkg.effect;
-    for (const p of purchaseDates(
-      entry,
-      days,
-      state.purchaseAnchor ?? addDays(range.from, 1),
-      range.to,
-    )) {
+    for (const bought of purchaseDates(entry, days, anchor, range.to)) {
       for (let k = 0; k < days; k++) {
-        const date = addDays(p, k);
+        const date = addDays(bought, k);
         if (date <= range.from || date > range.to) continue;
-        const r = k === 0 ? first : daily;
-        if (isZero(r)) continue;
+        const reward = k === 0 ? first : daily;
+        if (isZero(reward)) continue;
         out.push({
           date,
           estimated: false,
           category: 'daily-jewel-pack',
           name: pkg.name,
           sourceId: `${pkg.id}:${entry.id}`,
-          reward: r,
+          reward,
         });
       }
     }
   }
+  return out;
+}
+
+/** 날짜가 정해진 항목 */
+function itemEntries(
+  data: IncomeData,
+  state: IncomeState,
+  range: DateRange,
+  resolve: DateResolver,
+): IncomeEntry[] {
+  const out: IncomeEntry[] = [];
   for (const item of data.items) {
     const { date, estimated } = resolve(item.dates);
     if (!date || date <= range.from || date > range.to) continue;
@@ -351,7 +360,25 @@ export function expandIncome(
       rankBased: rewardDependsOnRank(item.reward),
     });
   }
-  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  return out;
+}
+
+/**
+ * 기간 (from, to]의 수입 목록. 날짜를 알 수 없는 항목은 뺀다.
+ * 조건(과금 상품)을 만족하지 않거나 보상이 0인 항목도 뺀다. 같은 날은 규칙 → 패키지 → 항목 순서.
+ */
+export function expandIncome(
+  data: IncomeData,
+  state: IncomeState,
+  range: { from: string; to: string },
+  resolve: DateResolver,
+): IncomeEntry[] {
+  if (range.to <= range.from) return [];
+  return [
+    ...ruleEntries(data, state, range),
+    ...packageEntries(data, state, range),
+    ...itemEntries(data, state, range, resolve),
+  ].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
 /** 수입 합계 (from, to] */

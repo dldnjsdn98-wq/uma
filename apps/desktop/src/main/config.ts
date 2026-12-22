@@ -28,7 +28,7 @@ export interface DesktopConfig {
 }
 
 export const CONFIG_FILE = 'desktop-config.json';
-export const DEFAULT_CONFIG: DesktopConfig = { updateChannel: 'stable' };
+const DEFAULT_CONFIG: DesktopConfig = { updateChannel: 'stable' };
 
 const absPath = (v: unknown): string | undefined =>
   typeof v === 'string' && v.length > 0 && isAbsolute(v) ? v : undefined;
@@ -73,4 +73,22 @@ export function saveConfig(file: string, cfg: DesktopConfig): void {
   const tmp = `${file}.tmp`;
   writeFileSync(tmp, JSON.stringify(cfg, null, 2), 'utf8');
   renameSync(tmp, file);
+}
+
+/** 실행 중 설정. 고치면 바로 파일에 쓴다. */
+export interface ConfigStore {
+  get(): DesktopConfig;
+  /** patch는 복사본을 받는다(고쳐서 돌려줘도 된다) */
+  update(patch: (c: DesktopConfig) => DesktopConfig): void;
+}
+
+export function createConfigStore(file: string, initial: DesktopConfig): ConfigStore {
+  let config = initial;
+  return {
+    get: () => config,
+    update(patch) {
+      config = patch({ ...config });
+      saveConfig(file, config);
+    },
+  };
 }

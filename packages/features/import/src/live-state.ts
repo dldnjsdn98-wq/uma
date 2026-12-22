@@ -14,11 +14,10 @@ import {
   type NormRect,
   type RecognitionEvent,
   type ScreenKind,
-  type SupportName,
 } from '@uma/capture';
-import { createDataClient, fetchFromBaseUrl, isVisible } from '@uma/data';
+import { isVisible } from '@uma/data';
 import type { ServerDates } from '@uma/schema/data';
-import { ASSET_BASE, DATA_BASE, getPlatform, intents, persisted } from '@uma/runtime';
+import { ASSET_BASE, getPlatform, intents, persisted } from '@uma/runtime';
 import { absoluteAssetBase, frameAnalyzerClient } from '@uma/workers/vision';
 import { ocrEngine } from '@uma/workers/ocr';
 import {
@@ -40,7 +39,8 @@ import { liveStore } from './live-store.ts';
 import { frameLogLine, toFrameDiag, type AndroidGameArea, type FrameDiag } from '@uma/capture';
 import { ownership } from '@uma/feature-collection/selectors';
 import { appSettings, includeUnreleased } from '@uma/feature-shell/selectors';
-import { catalog, loadCatalog } from './catalog.ts';
+import { catalog } from './catalog.ts';
+import { factorDictionary, supportNameList } from './live-dictionaries.ts';
 import { m } from './messages.ts';
 
 const log = createLogger('imports.live');
@@ -72,7 +72,6 @@ export const frames = signal(0);
 export const lastMs = signal(0);
 /** 마지막 프레임 판정 요약(개발용 진단, 숫자·이름만) */
 export const lastFrame = signal<FrameDiag | null>(null);
-/** 개발용 진단 줄을 보이는 중인지(화면이 정한다). 켜져 있을 때만 판정 진단을 계산한다 */
 /**
  * 개발용 진단(안드로이드 + 설정 '개발 중 기능'). 화면 수명과 무관하게 설정을 따른다: 전에는 가져오기 화면의
  * 상태 줄이 켜고 화면을 벗어나면 껐기 때문에, 다른 화면으로 가면 인식은 계속되는데 진단 줄(frame·card·lb)만 멈췄다(APK 106).
@@ -148,66 +147,9 @@ export async function changeThreshold(t: number): Promise<void> {
   await settings.update((s) => ({ ...s, threshold: live.value.threshold })).catch(() => undefined);
 }
 
-// ── 인자 이름 사전(OCR 보정): 청·적 인자 + 스킬 이름 + 특수 인자 ─────────────────
-const BASE_FACTORS = [
-  '스피드',
-  '스태미나',
-  '파워',
-  '근성',
-  '지능',
-  '잔디',
-  '더트',
-  '단거리',
-  '마일',
-  '중거리',
-  '장거리',
-  '도주',
-  '선행',
-  '선입',
-  '추입',
-];
-let dictionary: Promise<string[]> | null = null;
-function factorDictionary(): Promise<string[]> {
-  dictionary ??= (async () => {
-    const client = createDataClient({ fetchJson: fetchFromBaseUrl(DATA_BASE) });
-    const [skills, catalog] = await Promise.all([
-      client.load('skillIndex'),
-      client.load('factorCatalog'),
-    ]);
-    return [
-      ...new Set([
-        ...BASE_FACTORS,
-        ...skills.items.map((s) => s.name),
-        ...catalog.items.map((f) => f.name),
-      ]),
-    ];
-  })().catch(() => {
-    dictionary = null;
-    return BASE_FACTORS;
-  });
-  return dictionary;
-}
-
 let lastPreviewAt = -Infinity;
 /** startLive 호출 순번(겹친 호출 중 마지막 것만 산다) */
 let generation = 0;
-
-/**
- * 서포트 상세 카드명 OCR 교차 확인(CAP-04)용 SSR 이름·칭호. 한국어 칭호가 없는(일본어뿐인) 카드는 칭호 없이.
- * 도감을 못 읽으면 빈 목록(그림 대조 + 돌파만).
- */
-async function supportNameList(): Promise<SupportName[]> {
-  await loadCatalog();
-  const view = catalog.value?.view;
-  if (!view) return [];
-  return view.supports
-    .filter((s) => s.rarity === 3)
-    .map((s) => ({
-      id: s.id,
-      name: s.display.name,
-      title: /[가-힣]/.test(s.display.title) ? s.display.title : null,
-    }));
-}
 
 /** 새 소스로 인식을 시작한다(기존 세션은 끝낸다) */
 export async function startLive(source: FrameSource): Promise<void> {

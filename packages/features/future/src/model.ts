@@ -543,7 +543,7 @@ export interface Scenario {
  * 시나리오 '뽑지 않기'·'건너뛰기'의 픽업 계획: 뽑지 않을 뿐 아니라 그 픽업에 쓰기로 한 것(티켓·돌파석·
  * 직접 지정·추가 쥬얼)을 모두 비운다. 직접 지정 쥬얼은 뽑기 여부와 상관없이 지출로 잡히기 때문이다(시트와 같음).
  */
-export const withoutSpend = (v: BannerPlan): BannerPlan => ({
+const withoutSpend = (v: BannerPlan): BannerPlan => ({
   ...v,
   pull: false,
   useCharTickets: 0,
@@ -623,14 +623,6 @@ export function buildScenarios(
       }),
     };
   });
-}
-
-/** 이벤트 미래시 항목의 한국 날짜 */
-export function eventDate(
-  e: FutureEvent,
-  resolve: DateResolver,
-): { date: string | null; estimated: boolean } {
-  return resolve(e.dates);
 }
 
 /**

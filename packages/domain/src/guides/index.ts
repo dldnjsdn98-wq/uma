@@ -135,15 +135,15 @@ function mergeStats(
   return out;
 }
 
-/**
- * 공략 칸 하나의 목표 값(주자 값이 그룹 값을 덮음).
- * options.profile(목표 프로필)을 주면 우선순위의 분류 참조("초반 가속"·"힐 스킬")를 실제 스킬로 펼친다.
- */
 export interface GuideTargetsOptions {
   /** 목표 프로필. 주면 우선순위의 분류 참조를 실제 스킬로 펼친다 */
   profile?: Pick<GoalProfile, 'skills' | 'course'> | null;
 }
 
+/**
+ * 공략 칸 하나의 목표 값(주자 값이 그룹 값을 덮음).
+ * options.profile(목표 프로필)을 주면 우선순위의 분류 참조("초반 가속"·"힐 스킬")를 실제 스킬로 펼친다.
+ */
 export function itemTargets(item: GuideItem, { profile }: GuideTargetsOptions = {}): GuideTargets {
   const g = item.group;
   const r = item.runner;

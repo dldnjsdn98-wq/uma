@@ -11,7 +11,6 @@ import {
   type RentalRecord,
 } from '@uma/domain/lineage';
 import {
-  AFFINITY_ONLY,
   OBJECTIVE_PRESETS,
   resolveRequired,
   type InheritedChoice,
@@ -150,5 +149,3 @@ export function buildRequest(
 
 /** 탐색 입력 서명(입력이 바뀌면 결과를 버린다) */
 export const requestSignature = (r: PlannerRequest | null) => (r ? JSON.stringify(r) : '');
-
-export { AFFINITY_ONLY };

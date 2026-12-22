@@ -114,7 +114,7 @@ export const plannerStateSchema = z.object({
 });
 export type PlannerState = z.infer<typeof plannerStateSchema>;
 
-export const DEFAULT_SETTINGS: PlannerSettings = {
+const DEFAULT_SETTINGS: PlannerSettings = {
   runnerId: null,
   race: null,
   output: null,
@@ -128,7 +128,7 @@ export const DEFAULT_SETTINGS: PlannerSettings = {
   rentalId: null,
 };
 
-export const DEFAULT_STATE: PlannerState = {
+const DEFAULT_STATE: PlannerState = {
   settings: DEFAULT_SETTINGS,
   draft: fillDraft([], 'middle') as DraftNode[],
   base: null,

@@ -88,7 +88,7 @@ export function jamo(s: string): string {
 }
 
 /** 최장 공통 부분열 길이 */
-export function lcs(a: string, b: string): number {
+function lcs(a: string, b: string): number {
   const prev = new Array<number>(b.length + 1).fill(0);
   for (let i = 1; i <= a.length; i++) {
     let diag = 0;
@@ -111,15 +111,58 @@ export function nameScore(core: string, name: string): number {
 const day = (d: string) => Date.parse(d) / 86_400_000;
 
 /** 픽업 시작일 ±window일에 출시되는 후보 */
-export function candidatesFor(
-  start: string,
-  all: readonly MapCandidate[],
-  window = 2,
-): MapCandidate[] {
+function candidatesFor(start: string, all: readonly MapCandidate[], window = 2): MapCandidate[] {
   return all.filter((c) => c.krDate !== null && Math.abs(day(c.krDate) - day(start)) <= window);
 }
 
 const MIN_SCORE = 0.5;
+
+/** 이름을 맞춰 볼 약칭 한 개 */
+interface PendingNick {
+  nick: string;
+  kind: 'card' | 'support';
+  type: SupportType | null;
+  core: string;
+}
+
+/** '+' 없는 픽업 이름은 전부 왼쪽(카드)으로 들어오므로, 능력 단어로 시작하면 서포트로 본다(예: "근성 파인 모션") */
+function parseNick(nick: string, side: 'card' | 'support'): PendingNick {
+  if (side === 'support' || FULL_STAT_WORD.test(nick))
+    return { nick, kind: 'support', ...parseSupportNick(nick) };
+  return { nick, kind: 'card', type: null, core: nick.replace(/\([^)]*\)/g, '').trim() };
+}
+
+/** 보정 표에 있는 약칭을 먼저 정하고, 나머지는 이름으로 맞춰 볼 목록(pending)으로 넘긴다 */
+function applyOverrides(
+  start: string,
+  sides: readonly (readonly [readonly string[], 'card' | 'support'])[],
+  all: readonly MapCandidate[],
+  overrides: readonly TargetOverride[],
+): { mapped: MappedTarget[]; excluded: string[]; pending: PendingNick[] } {
+  const mapped: MappedTarget[] = [];
+  const excluded: string[] = [];
+  const pending: PendingNick[] = [];
+  const byId = new Map(all.map((c) => [c.id, c]));
+  for (const [nicks, side] of sides) {
+    for (const nick of nicks) {
+      const o = overrides.find((x) => x.start === start && x.nickname === nick);
+      if (!o) pending.push(parseNick(nick, side));
+      else if (o.id === null) excluded.push(nick);
+      else {
+        const c = byId.get(o.id);
+        mapped.push({
+          nickname: nick,
+          id: o.id,
+          kind: o.kind ?? c?.kind ?? side,
+          name: c?.name ?? o.id,
+          reason: 'manual',
+          score: 1,
+        });
+      }
+    }
+  }
+  return { mapped, excluded, pending };
+}
 
 /**
  * 픽업 하나의 약칭들 → id.
@@ -133,46 +176,16 @@ export function mapBannerTargets(
   all: readonly MapCandidate[],
   overrides: readonly TargetOverride[] = [],
 ): BannerMapResult {
-  const mapped: MappedTarget[] = [];
-  const excluded: string[] = [];
-  const pending: {
-    nick: string;
-    kind: 'card' | 'support';
-    type: SupportType | null;
-    core: string;
-  }[] = [];
-  const byId = new Map(all.map((c) => [c.id, c]));
-  const used = new Set<string>();
-  for (const [nicks, kind] of [
-    [charas, 'card'],
-    [supports, 'support'],
-  ] as const) {
-    for (const nick of nicks) {
-      const o = overrides.find((x) => x.start === start && x.nickname === nick);
-      if (o) {
-        if (o.id === null) excluded.push(nick);
-        else {
-          const c = byId.get(o.id);
-          mapped.push({
-            nickname: nick,
-            id: o.id,
-            kind: o.kind ?? c?.kind ?? kind,
-            name: c?.name ?? o.id,
-            reason: 'manual',
-            score: 1,
-          });
-          used.add(o.id);
-        }
-        continue;
-      }
-      // '+' 없는 픽업 이름은 전부 왼쪽(카드)으로 들어오므로, 능력 단어로 시작하면 서포트로 본다(예: "근성 파인 모션")
-      const asSupport = kind === 'support' || FULL_STAT_WORD.test(nick);
-      const p = asSupport
-        ? parseSupportNick(nick)
-        : { type: null, core: nick.replace(/\([^)]*\)/g, '').trim() };
-      pending.push({ nick, kind: asSupport ? 'support' : 'card', ...p });
-    }
-  }
+  const { mapped, excluded, pending } = applyOverrides(
+    start,
+    [
+      [charas, 'card'],
+      [supports, 'support'],
+    ],
+    all,
+    overrides,
+  );
+  const used = new Set(mapped.map((m) => m.id));
   const pool = candidatesFor(start, all).filter((c) => !used.has(c.id));
   // ① 이름 점수 높은 짝부터
   const pairs: { i: number; c: MapCandidate; score: number }[] = [];

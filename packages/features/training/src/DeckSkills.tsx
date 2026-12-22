@@ -5,8 +5,10 @@ import { Badge, Button, Checkbox, Dialog, EmptyState, HelpIcon, ImageCard, Selec
 import { useState } from 'preact/hooks';
 import { names } from './data.ts';
 import { m } from './messages.ts';
-import type { DeckSlotView } from './model.ts';
-import { deckSlots, linkParent, setAcquired } from './state.ts';
+import type { DeckSlotView } from './deck-view.ts';
+import { slotLabel } from './model.ts';
+import { deckSlots } from './overlay-state.ts';
+import { linkParent, setAcquired } from './state.ts';
 
 const slotName = (x: DeckSlotView): string => {
   if (!x.id) return x.ref.kind === 'parent' ? m.deck.parents : m.deck.slot(0);
@@ -32,15 +34,7 @@ export function DeckSkillRow() {
         return (
           <ImageCard
             key={slotKey(x)}
-            alt={
-              x.id
-                ? name
-                : x.ref.kind === 'trainee'
-                  ? m.deck.trainee
-                  : x.ref.kind === 'parent'
-                    ? m.deck.parentSlot(x.ref.index)
-                    : m.deck.supportSlot(x.ref.index)
-            }
+            alt={x.id ? name : slotLabel(x.ref)}
             src={x.id ? assetUrl(support ? 'supports' : 'cards', x.id, 32, ASSET_BASE) : undefined}
             size={32}
             {...(support ? { ratio: 0.75 } : {})}

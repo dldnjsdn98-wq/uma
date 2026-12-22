@@ -1,0 +1,38 @@
+.uma-chart {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.uma-chart__grid {
+  stroke: var(--uma-line);
+  stroke-width: 1;
+}
+.uma-chart__axis {
+  fill: var(--uma-text-muted);
+}
+.uma-chart__line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.uma-chart__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--uma-space-4);
+  margin-top: var(--uma-space-2);
+  color: var(--uma-text-muted);
+  font-size: var(--uma-text-xs);
+}
+.uma-chart__legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.uma-chart__legend i {
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
+}

@@ -107,10 +107,10 @@ export function similarity(a: string, b: string): number {
   return sim;
 }
 
-/** "클래식급 4월 후반" → { year: 2, month: 4, half: 1, turn: 32 }. 못 읽으면 null */
 /** 주니어급 데뷔전 턴(6월 후반). 그 전 턴은 HUD에 "주니어급 데뷔 이전"으로만 나온다 */
 export const DEBUT_TURN = 12;
 
+/** "클래식급 4월 후반" → { year: 2, month: 4, half: 1, turn: 32 }. 못 읽으면 null */
 export function parseTrainingDate(
   text: string | null | undefined,
   /** 월을 못 읽었을 때 추정에 쓰는 직전 턴 */

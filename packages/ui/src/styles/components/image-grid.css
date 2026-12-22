@@ -1,0 +1,8 @@
+/* 이미지 격자(UI/UX #30): 칸은 화면 폭에 맞춰 늘리되 카드는 칸 왼쪽에 붙여, 첫 열이 본문 왼쪽 선과 맞는다.
+   칸 최소 폭은 --uma-grid-col(기본 7.5rem) */
+.uma-image-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--uma-grid-col, 7.5rem), 1fr));
+  gap: var(--uma-space-4);
+  justify-items: start;
+}

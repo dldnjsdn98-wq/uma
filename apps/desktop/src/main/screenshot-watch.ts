@@ -15,13 +15,13 @@ import { fileTypeOf } from './file-types.ts';
  */
 
 /** 폴더 자동 가져오기가 받는 확장자(형식은 열기 대화상자와 같은 표 `fileTypeOf`에서) */
-export const SCREENSHOT_EXTS: Readonly<Record<string, string>> = Object.fromEntries(
+const SCREENSHOT_EXTS: Readonly<Record<string, string>> = Object.fromEntries(
   ['.png', '.jpg', '.jpeg', '.webp'].map((ext) => [ext, fileTypeOf(`file${ext}`)]),
 );
 /** 한 장 상한 */
 export const MAX_SCREENSHOT_BYTES = 30 * 1024 * 1024;
 /** 크기가 이 시간 동안 바뀌지 않으면 쓰기가 끝난 것으로 본다 */
-export const STABLE_MS = 800;
+const STABLE_MS = 800;
 /** 한 번에 읽어 보내는 장 수(나머지는 다음 검사에) */
 const BATCH = 8;
 
@@ -56,6 +56,13 @@ interface Seen {
   size: number;
   mtimeMs: number;
   at: number;
+}
+
+/** 쓰기가 끝나 읽어도 되는 파일 */
+interface ReadyFile {
+  name: string;
+  type: string;
+  seen: Seen;
 }
 
 const NOFOLLOW = (constants as { O_NOFOLLOW?: number }).O_NOFOLLOW ?? 0;
@@ -97,21 +104,22 @@ export function createScreenshotWatcher(opts: ScreenshotWatcherOptions): Screens
 
   const fail = (msg: string) => opts.onError?.(msg);
 
-  async function scanOnce(): Promise<void> {
-    let names: string[];
+  /** 폴더 바로 아래 일반 파일 이름. 읽지 못하면 null(폴더가 없는 것은 조용히) */
+  async function listNames(): Promise<string[] | null> {
     try {
       const entries = await readdir(opts.dir, { withFileTypes: true });
-      names = entries.filter((e) => e.isFile()).map((e) => e.name);
+      return entries.filter((e) => e.isFile()).map((e) => e.name);
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') fail(`폴더 읽기 실패: ${String(e)}`);
-      return;
+      return null;
     }
-    const present = new Set(names);
-    for (const name of pending.keys()) if (!present.has(name)) pending.delete(name);
+  }
 
-    const ready: { name: string; type: string; seen: Seen }[] = [];
+  /** 새 파일 중 쓰기가 끝난 것. 아직 쓰는 중이면 pending에 적어 두고 다음 검사에서 다시 본다 */
+  async function findReady(names: string[]): Promise<ReadyFile[]> {
+    const ready: ReadyFile[] = [];
     for (const name of names) {
-      if (closed) return;
+      if (closed) break;
       if (done.has(name)) continue;
       const type = screenshotType(name);
       if (!type) {
@@ -126,20 +134,15 @@ export function createScreenshotWatcher(opts: ScreenshotWatcherOptions): Screens
       }
       const t = now();
       const prev = pending.get(name);
-      if (
-        s.size > 0 &&
-        prev &&
-        prev.size === s.size &&
-        prev.mtimeMs === s.mtimeMs &&
-        t - prev.at >= stableMs
-      ) {
-        ready.push({ name, type, seen: prev });
-        continue;
-      }
       if (!prev || prev.size !== s.size || prev.mtimeMs !== s.mtimeMs)
         pending.set(name, { size: s.size, mtimeMs: s.mtimeMs, at: t });
+      else if (s.size > 0 && t - prev.at >= stableMs) ready.push({ name, type, seen: prev });
     }
+    return ready;
+  }
 
+  /** 오래된 것부터 읽어 알리고 기준 시각을 올린다 */
+  async function sendReady(ready: ReadyFile[]): Promise<void> {
     // 오래된 것부터 BATCH장만 보낸다. 남은 파일은 다음 검사에서 보내므로, 기준 시각은
     // 남은 파일 중 가장 오래된 것보다 앞에 둔다(그러지 않으면 `mtimeMs <= since`로 영영 빠진다).
     ready.sort((a, b) => a.seen.mtimeMs - b.seen.mtimeMs || a.name.localeCompare(b.name));
@@ -165,6 +168,15 @@ export function createScreenshotWatcher(opts: ScreenshotWatcherOptions): Screens
         opts.onSince?.(since);
       }
     }
+  }
+
+  async function scanOnce(): Promise<void> {
+    const names = await listNames();
+    if (!names) return;
+    const present = new Set(names);
+    for (const name of pending.keys()) if (!present.has(name)) pending.delete(name);
+    const ready = await findReady(names);
+    if (!closed) await sendReady(ready);
   }
 
   function scan(): Promise<void> {

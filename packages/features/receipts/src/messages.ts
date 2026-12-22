@@ -1,4 +1,4 @@
-import type { RunErrorCode } from './actions.ts';
+import type { RunErrorCode } from './run-stitch.ts';
 
 /** 화면 문구(한국어). 설명문 대신 짧은 라벨·툴팁 */
 export const m = {

@@ -19,6 +19,10 @@
 - **영수증 합치기**: 머리의 [영수증 합치기]로 `#/receipts`를 바로 연다(영수증 기능이 등록됐을 때만). 빈 보관함에서는 머리의 [추가]를 숨기고 본문 빈 상태의 [추가] 하나만 둔다.
 - **보내기**: `imports.openWithImages`(보유 등록), `receipts.openWithImages`(영수증, `returnTo: '/screens'`), `factors.addIndividual`(인자 등록, `source: 'screens'`). 받는 기능이 등록되지 않았으면 버튼이 꺼진다.
 
+## 코드
+
+`ScreensPage.tsx`가 상태를 갖고 나머지를 엮는다. `add-files.ts`(파일·붙여넣기·끌어 놓기), `VirtualGrid.tsx`(보이는 줄만 그리는 격자), `DetailDrawer.tsx`, `Lightbox.tsx`, `SendButtons.tsx`, `FolderMenu.tsx`(데스크톱), `labels.ts`(이름·시각·용량 표시). 목록 계산은 `query.ts`, 저장은 `actions.ts`, 썸네일 URL은 `thumbs.ts`가 맡는다.
+
 ## 저장
 
 | 무엇                                                            | 어디                                                                                                                                      |
@@ -42,4 +46,5 @@
 
 - `src/actions.test.ts`: 추가·삭제(완료 기준 1: 삭제 후 media 잔존 0), retain한 사진 유지, 백업 왕복·검증
 - `src/query.test.ts`: 검색·정렬·태그, 가상 격자 범위, 5000장 검색 50ms 이내
+- `src/ScreensPage.test.tsx`: 화면 동작(추가·붙여넣기·끌어 놓기, 정렬·필터, 상세 편집, 넘겨 보기, 선택·보내기·삭제, 폴더 메뉴)
 - `e2e/web/screens.spec.ts`: 추가→태그→크게 보기→선택 삭제 후 IndexedDB의 media 0건, 1000장에서 DOM 칸 200개 미만·스크롤·검색

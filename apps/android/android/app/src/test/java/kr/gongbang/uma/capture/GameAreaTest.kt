@@ -195,4 +195,23 @@ class GameAreaTest {
         assertNull(GameArea.safeArea(0, null, 720, 1680))
         assertNull(GameArea.safeArea(500, null, 720, 1680))
     }
+
+    private fun hints(screenW: Int, screenH: Int, frameW: Int, frameH: Int) = GameArea.barHints(
+        screenW, screenH, status = 100, nav = 50, cutoutLeft = 20, cutoutRight = 40, frameW = frameW, frameH = frameH,
+    )
+
+    @Test
+    fun `막대 힌트 - 세로면 위아래, 가로면 위와 오른쪽에 내비게이션 바를 프레임 크기로 줄여 넣는다`() {
+        assertEquals(GameArea.Hints(top = 50, bottom = 25, left = 10, right = 20), hints(1000, 2000, 500, 1000))
+        assertEquals(GameArea.Hints(top = 50, bottom = 0, left = 10, right = 25), hints(2000, 1000, 1000, 500))
+        assertEquals(GameArea.Hints(), hints(1000, 2000, 500, 0))
+    }
+
+    @Test
+    fun `원본 프레임 사각형을 잘린 프레임 안으로 옮긴다`() {
+        val r = Rect(100, 0, 500, 1000)
+        assertEquals(r, GameArea.toSent(r, null, 720, 1600))
+        assertEquals(Rect(90, 0, 500, 900), GameArea.toSent(r, Rect(10, 40, 700, 900), 700, 900))
+        assertEquals(Rect(699, 0, 1, 900), GameArea.toSent(Rect(900, 0, 50, 1000), Rect(10, 40, 700, 900), 700, 900))
+    }
 }

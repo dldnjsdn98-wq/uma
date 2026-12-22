@@ -1,0 +1,188 @@
+import { activeGoalProfile } from '@uma/feature-goal/selectors';
+import { budgetPlan } from '@uma/feature-skill-budget/selectors';
+import { hintRows, type HintRow } from '@uma/domain/training';
+import type { GoalProfile } from '@uma/schema/goal';
+import {
+  Badge,
+  Button,
+  Chip,
+  ChipGroup,
+  EmptyState,
+  HelpIcon,
+  IconButton,
+  Panel,
+  Table,
+  toast,
+  type Column,
+} from '@uma/ui';
+import { useState } from 'preact/hooks';
+import { skills, tiers } from './data.ts';
+import { m } from './messages.ts';
+import { fmtNum, gradeOf, isImportant } from './model.ts';
+import { SkillPickDialog, Unresolved } from './Review.tsx';
+import { canSendBudget, sendToBudget, setHint, state } from './state.ts';
+
+const hintColumns = (profile: GoalProfile | null): Column<HintRow>[] => [
+  {
+    key: 'name',
+    header: m.hints.skill,
+    sortValue: (r) => r.name,
+    cell: (r) => (
+      <span class="training-cell">
+        {r.name}
+        {r.uncertain && (
+          <Badge tone="warn" icon="warning">
+            {m.hints.check}
+          </Badge>
+        )}
+        {r.manual && <Badge tone="neutral">{m.hints.manual}</Badge>}
+      </span>
+    ),
+  },
+  {
+    key: 'lv',
+    header: m.hints.lv,
+    numeric: true,
+    sortValue: (r) => r.hintLv,
+    cell: (r) => (
+      <span class="training-stepper">
+        <IconButton
+          icon="minus"
+          size="sm"
+          label={`${r.name} -1`}
+          onClick={() => setHint(r.skillId, r.hintLv - 1)}
+        />
+        <strong>{r.hintLv}</strong>
+        <IconButton
+          icon="plus"
+          size="sm"
+          label={`${r.name} +1`}
+          disabled={r.hintLv >= 5}
+          onClick={() => setHint(r.skillId, r.hintLv + 1)}
+        />
+      </span>
+    ),
+  },
+  {
+    key: 'cost',
+    header: (
+      <span class="training-cell">
+        {m.hints.cost}
+        <HelpIcon label={m.hints.cost}>{m.hints.costHelp}</HelpIcon>
+      </span>
+    ),
+    numeric: true,
+    sortValue: (r) => r.cost ?? 0,
+    cell: (r) => fmtNum(r.cost),
+  },
+  {
+    key: 'grade',
+    header: m.hints.grade,
+    sortValue: (r) =>
+      ['required', 'core', 'nice', 'none'].indexOf(gradeOf(profile, r.skillId) ?? 'none'),
+    cell: (r) => {
+      const g = gradeOf(profile, r.skillId);
+      return g && g !== 'none' ? (
+        <Badge tone={isImportant(g) ? 'accent' : 'neutral'}>{m.grades[g]}</Badge>
+      ) : (
+        '—'
+      );
+    },
+  },
+];
+
+/** 힌트 탭: 받은 힌트 표(±로 고치기), 구입장으로 보내기·추천, 확인 필요한 힌트 */
+export function HintsTab() {
+  const profile = activeGoalProfile.value;
+  const rows = hintRows(state.value, skills.value, { tiers: tiers.value }).sort((a, b) => {
+    const ga = isImportant(gradeOf(profile, a.skillId));
+    const gb = isImportant(gradeOf(profile, b.skillId));
+    return Number(gb) - Number(ga) || b.hintLv - a.hintLv;
+  });
+  const [adding, setAdding] = useState(false);
+  return (
+    <div class="training-stack">
+      <div class="training-bar">
+        <Button size="sm" icon="plus" onClick={() => setAdding(true)}>
+          {m.hints.add}
+        </Button>
+        <span class="training-spacer" />
+        {canSendBudget() && rows.length > 0 && <SendToBudget />}
+      </div>
+      {canSendBudget() && <BudgetPlanPanel />}
+      <Table
+        columns={hintColumns(profile)}
+        rows={rows}
+        rowKey={(r) => r.skillId}
+        caption={m.tabs.hints}
+        empty={<EmptyState icon="star" title={m.hints.empty} />}
+      />
+      <Unresolved kind="hint" />
+      <SkillPickDialog
+        open={adding}
+        onClose={() => setAdding(false)}
+        onPick={(id) => {
+          setHint(id, (state.value.hints[id]?.hintLv ?? 0) + 1);
+          setAdding(false);
+        }}
+      />
+    </div>
+  );
+}
+
+/** 힌트를 스킬 구입장(T13)으로: 추천만 갱신하거나 구입장을 연다 */
+function SendToBudget() {
+  return (
+    <>
+      <Button
+        size="sm"
+        onClick={() => void sendToBudget(false).catch(() => toast.error(m.hints.plan))}
+      >
+        {m.hints.plan}
+      </Button>
+      <Button
+        size="sm"
+        variant="primary"
+        onClick={() =>
+          void sendToBudget(true).then(
+            (n) => n && toast.success(m.hints.budgetDone(n)),
+            () => toast.error(m.hints.budget),
+          )
+        }
+      >
+        {m.hints.budget}
+      </Button>
+    </>
+  );
+}
+
+/** 구입장(T13) 추천: 힌트를 open:false로 보낸 뒤 budgetPlan selector로 읽는다 */
+function BudgetPlanPanel() {
+  const plan = budgetPlan.value;
+  if (!plan || (!plan.picks.length && !plan.error)) return null;
+  return (
+    <Panel>
+      <div class="training-bar">
+        <strong>{m.hints.planTitle}</strong>
+        <span class="uma-muted">{m.hints.planPoints(plan.cost, plan.remaining)}</span>
+        {!plan.balanceMet && (
+          <Badge tone="warn" icon="warning">
+            {m.hints.planBalance}
+          </Badge>
+        )}
+        {plan.error && (
+          <Badge tone="warn" icon="warning">
+            {m.hints.planError}
+          </Badge>
+        )}
+      </div>
+      <ChipGroup label={m.hints.planTitle}>
+        {plan.picks.map((p) => (
+          <Chip key={p.skillId} {...(p.why === 'required' ? { icon: 'star' as const } : {})}>
+            {p.name} {fmtNum(p.cost)}
+          </Chip>
+        ))}
+      </ChipGroup>
+    </Panel>
+  );
+}

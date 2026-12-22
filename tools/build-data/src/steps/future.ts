@@ -71,55 +71,43 @@ export function cardNames(cards: readonly Card[], supports: readonly Support[]):
   ];
 }
 
-export function buildFuture(
-  input: FutureSources,
-  model: KrJpOffsetModel,
-  cards: CardName[],
-): {
-  income: FutureIncomeFile;
-  banners: FutureBannersFile;
-  events: FutureEventsFile;
-  gachaRules: GachaRulesFile;
-} {
-  const estimate = makeKrEstimator(model);
-  const kr = input.kr
-    ? applyKrNotices(input.income, input.banners, input.kr)
-    : { income: input.income, banners: input.banners, events: [] };
-  const src: FutureSources = { ...input, income: kr.income, banners: kr.banners };
-  const checkedAt =
-    src.news?.meta.sources[0]?.checkedAt ?? src.income.meta.sources[0]?.checkedAt ?? '2026-12-10';
-  const withKr = (e: FutureEvent): FutureEvent =>
-    e.dates.krDate || e.dates.krEstimated || !e.dates.jpDate
-      ? e
-      : { ...e, dates: { ...e.dates, krEstimated: estimate(e.dates.jpDate) } };
-
-  // ① 일본 공지
-  const news = src.news ? noticesToEvents(src.news.items, { checkedAt, cards }).map(withKr) : [];
-  // ② 수입원에서 이벤트(시트 한섭 날짜 = 카테고리별 격차)
-  const fromIncome: FutureEvent[] = [];
-  for (const it of src.income.items) {
+/** 수입원 가운데 이벤트성 항목 → 일정 항목(시트 한섭 날짜 = 카테고리별 격차) */
+function incomeEvents(income: FutureIncomeFile): FutureEvent[] {
+  return income.items.flatMap((it) => {
     const kind = EVENT_OF[it.category];
-    if (!kind) continue;
-    fromIncome.push({
-      id: `inc-${it.id}`,
-      kind,
-      name: it.name,
-      nameJa: null,
-      dates: it.dates,
-      durationDays: null,
-      summary: null,
-      course: null,
-      incomeIds: [it.id],
-      sources: it.sources ?? [
-        {
-          name: '사용자 시트 「말딸 미래시 계산기」',
-          checkedAt: src.income.meta.sources[0]?.checkedAt,
-        },
-      ],
-    });
-  }
-  // 같은 일본 날짜(±3일)·같은 종류면 공지 항목에 수입원 id를 붙이고 수입원 쪽은 뺀다
-  const merged: FutureEvent[] = [...news, ...kr.events];
+    if (!kind) return [];
+    return [
+      {
+        id: `inc-${it.id}`,
+        kind,
+        name: it.name,
+        nameJa: null,
+        dates: it.dates,
+        durationDays: null,
+        summary: null,
+        course: null,
+        incomeIds: [it.id],
+        sources: it.sources ?? [
+          {
+            name: '사용자 시트 「말딸 미래시 계산기」',
+            checkedAt: income.meta.sources[0]?.checkedAt,
+          },
+        ],
+      },
+    ];
+  });
+}
+
+/**
+ * 같은 일본 날짜(±3일)·같은 종류면 공지 항목에 수입원 id를 붙이고(넘겨받은 항목을 고친다) 수입원 쪽은 뺀다.
+ * 결과는 한국 날짜순.
+ */
+function mergeEvents(
+  news: readonly FutureEvent[],
+  krEvents: readonly FutureEvent[],
+  fromIncome: readonly FutureEvent[],
+): FutureEvent[] {
+  const merged = [...news, ...krEvents];
   for (const inc of fromIncome) {
     const jp = inc.dates.jpDate;
     const hit = jp
@@ -137,21 +125,27 @@ export function buildFuture(
       hit.dates = inc.dates;
     } else merged.push(inc);
   }
-  const krOf = (e: FutureEvent) => e.dates.krDate ?? e.dates.krEstimated ?? '';
-  merged.sort((a, b) => krOf(a).localeCompare(krOf(b)) || a.id.localeCompare(b.id));
+  return merged.sort(byKrStart);
+}
 
-  // ③ 시트 이후 픽업: 일본 픽업 공지(대상 카드가 매핑된 것)
-  const lastSheet = src.banners.items.reduce((m, b) => (krStart(b) > m ? krStart(b) : m), '');
-  const extra: FutureBanner[] = [];
-  for (const n of src.news?.items ?? []) {
-    const ev = news.find((e) => e.id === `jp-${n.id}` && e.kind === 'gacha');
+/** 시트 마지막 픽업 이후의 일본 픽업 공지(대상 카드가 매핑된 것) → 예상 픽업 */
+function bannersFromNews(
+  notices: readonly NewsNotice[],
+  events: readonly FutureEvent[],
+  sheetBanners: readonly FutureBanner[],
+  cards: CardName[],
+): FutureBanner[] {
+  const lastSheet = sheetBanners.reduce((m, b) => (krStart(b) > m ? krStart(b) : m), '');
+  const out: FutureBanner[] = [];
+  for (const n of notices) {
+    const ev = events.find((e) => e.id === `jp-${n.id}` && e.kind === 'gacha');
     if (!ev || !ev.dates.krEstimated || ev.dates.krEstimated <= lastSheet) continue;
     // 본문 앞쪽 3장(픽업 대상). 뒤쪽은 보너스·관련 카드 목록인 경우가 많다
     const mapped = mapCards(n.text, cards).slice(0, 3);
     const cardIds = mapped.filter((c) => c.kind === 'card').map((c) => c.id);
     const supportIds = mapped.filter((c) => c.kind === 'support').map((c) => c.id);
     if (!cardIds.length && !supportIds.length) continue;
-    extra.push({
+    out.push({
       // 날짜 없는 id(격차 모델이 바뀌어 예상일이 움직여도 같은 픽업). 공지 id에서 만든다
       id: `b-${crypto.createHash('sha1').update(ev.id).digest('hex').slice(0, 6)}`,
       name: mapped.map((c) => c.ko).join(', '),
@@ -166,32 +160,64 @@ export function buildFuture(
       sources: ev.sources,
     });
   }
-  const banners: FutureBannersFile = {
-    ...src.banners,
-    meta: src.news
-      ? { ...src.banners.meta, sources: [...src.banners.meta.sources, ...src.news.meta.sources] }
-      : src.banners.meta,
-    items: [...src.banners.items, ...extra].sort(
-      (a, b) => krStart(a).localeCompare(krStart(b)) || a.id.localeCompare(b.id),
-    ),
-  };
-  const events: FutureEventsFile = {
-    schemaVersion: 1,
-    meta: {
-      sources: [...(src.news?.meta.sources ?? []), ...src.income.meta.sources],
-      notes: [
-        '일본 공지 항목의 한국 날짜는 격차 모델 예상(krEstimated). 시트 수입원과 같은 이벤트면 시트의 한섭 날짜를 쓴다.',
-        ...(src.news?.meta.notes ?? []),
-      ],
-    },
-    items: merged,
-  };
-  return { income: src.income, banners, events, gachaRules: src.gachaRules };
+  return out;
 }
 
-function krStart(b: FutureBanner): string {
-  return b.dates.krDate ?? b.dates.krEstimated ?? '';
+export function buildFuture(
+  input: FutureSources,
+  model: KrJpOffsetModel,
+  cards: CardName[],
+): {
+  income: FutureIncomeFile;
+  banners: FutureBannersFile;
+  events: FutureEventsFile;
+  gachaRules: GachaRulesFile;
+} {
+  const estimate = makeKrEstimator(model);
+  const { income, banners, events } = input.kr
+    ? applyKrNotices(input.income, input.banners, input.kr)
+    : { income: input.income, banners: input.banners, events: [] };
+  const news = input.news;
+  const checkedAt =
+    news?.meta.sources[0]?.checkedAt ?? income.meta.sources[0]?.checkedAt ?? '2026-12-10';
+  const withKr = (e: FutureEvent): FutureEvent =>
+    e.dates.krDate || e.dates.krEstimated || !e.dates.jpDate
+      ? e
+      : { ...e, dates: { ...e.dates, krEstimated: estimate(e.dates.jpDate) } };
+
+  const newsEvents = news ? noticesToEvents(news.items, { checkedAt, cards }).map(withKr) : [];
+  // 합치면서 날짜가 시트 날짜로 바뀔 수 있어 픽업은 합친 결과로 만든다
+  const merged = mergeEvents(newsEvents, events, incomeEvents(income));
+  const extra = bannersFromNews(news?.items ?? [], merged, banners.items, cards);
+  return {
+    income,
+    banners: {
+      ...banners,
+      meta: news
+        ? { ...banners.meta, sources: [...banners.meta.sources, ...news.meta.sources] }
+        : banners.meta,
+      items: [...banners.items, ...extra].sort(byKrStart),
+    },
+    events: {
+      schemaVersion: 1,
+      meta: {
+        sources: [...(news?.meta.sources ?? []), ...income.meta.sources],
+        notes: [
+          '일본 공지 항목의 한국 날짜는 격차 모델 예상(krEstimated). 시트 수입원과 같은 이벤트면 시트의 한섭 날짜를 쓴다.',
+          ...(news?.meta.notes ?? []),
+        ],
+      },
+      items: merged,
+    },
+    gachaRules: input.gachaRules,
+  };
 }
+
+const krStart = (x: Pick<FutureBanner | FutureEvent, 'dates'>): string =>
+  x.dates.krDate ?? x.dates.krEstimated ?? '';
+
+const byKrStart = (a: FutureBanner | FutureEvent, b: FutureBanner | FutureEvent): number =>
+  krStart(a).localeCompare(krStart(b)) || a.id.localeCompare(b.id);
 
 function addDays(date: string, days: number): string {
   return new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);

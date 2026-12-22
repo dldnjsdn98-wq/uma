@@ -6,13 +6,16 @@ export const m = {
   entry: {
     label: '가져오는 방법',
     capture: '게임 화면',
-    captureHint: '실시간 인식 · 녹화 영상',
+    captureHint: '실시간 인식, 녹화 영상',
     photo: '사진',
     photoHint: '보유 목록 스크린샷',
-    json: 'JSON',
-    jsonHint: '보유목록 파일',
+    json: '보유 목록 파일',
+    jsonHint: 'JSON 파일로 옮기기, 보관',
   },
+  /** 하위 화면 → 가져오기 첫 화면 */
   back: '가져오기',
+  /** 가져오기 첫 화면 → 보유 */
+  backToCollection: '보유',
   kind: { label: '대조 대상', cards: '육성 우마무스메', supports: 'SSR 서포트' },
   photo: {
     title: '사진으로 등록',
@@ -59,17 +62,17 @@ export const m = {
     thumbAlt: '스크린샷 대조 위치',
   },
   json: {
-    title: 'JSON 가져오기·내보내기',
-    open: '파일 열기',
-    export: '내보내기',
+    title: '보유 목록 파일',
+    open: 'JSON 가져오기',
+    export: 'JSON 내보내기',
     exported: (cards: number, supports: number) =>
-      `육성 ${cards}종 · SSR 서포트 ${supports}종 내보냄`,
-    help: 'owned-from-screenshots 형식. id가 하나라도 틀리면 전체를 거부해요',
-    summary: (cards: number, supports: number) => `육성 ${cards}종 · SSR 서포트 ${supports}종`,
+      `육성마 ${cards}종, SSR 서포트 ${supports}종을 내보냈어요`,
+    help: '다른 기기나 예전 버전에서 내보낸 보유 목록을 옮겨요. 도감에 없는 항목이 하나라도 있으면 가져오지 않아요',
+    summary: (cards: number, supports: number) => `육성마 ${cards}종, SSR 서포트 ${supports}종`,
     errors: {
       'not-json': '이 파일은 읽을 수 없어요. JSON 파일을 고르세요',
-      'wrong-kind': '보유목록 형식이 아니에요(kind: owned-from-screenshots)',
-      'bad-shape': 'cards·supports는 id 배열이어야 해요',
+      'wrong-kind': '보유 목록 파일이 아니에요',
+      'bad-shape': '보유 목록 파일 내용이 손상됐어요',
       'unknown-card': (ids: string[]) => `도감에 없는 카드: ${ids.slice(0, 5).join(', ')}`,
       'unknown-support': (ids: string[]) => `도감에 없는 서포트: ${ids.slice(0, 5).join(', ')}`,
       'not-ssr': (ids: string[]) => `SSR이 아닌 서포트: ${ids.slice(0, 5).join(', ')}`,
@@ -160,7 +163,7 @@ export const m = {
   },
   command: {
     photo: '사진으로 보유 등록',
-    json: '보유목록 JSON 가져오기',
+    json: '보유 목록 파일(JSON) 가져오기',
     live: '게임 화면에서 가져오기',
   },
 };

@@ -8,7 +8,7 @@ import type { AptitudeKey } from '../grades/index.ts';
 import type { Locks } from './constraints.ts';
 import { emptyNode, type Draft, type DraftNode } from './draft.ts';
 import { LineageError } from './errors.ts';
-import type { LineagePlan } from './foundations.ts';
+import type { LineagePlan } from './plan.ts';
 import type { RentalStage } from './ownership.ts';
 import { branchIndices, branchOf, childOf, isInBranch } from './tree.ts';
 

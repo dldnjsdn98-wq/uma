@@ -18,6 +18,7 @@ import {
   type RgbaImage,
 } from '@uma/vision';
 import { exposeWorker } from './expose.ts';
+import { readRegion } from './image-io.ts';
 import { withTransfer, type CallContext } from './protocol.ts';
 import { createTemplateLoader, type TemplateLoader } from './templates.ts';
 import type {
@@ -71,12 +72,10 @@ const current = (): FrameAnalyzer =>
 /** ImageBitmap → RGBA(OffscreenCanvas). 다 읽으면 bitmap을 닫는다 */
 function toRgba(p: ImageBitmap | RgbaImage): RgbaImage {
   if ('data' in p) return p;
-  const c = new OffscreenCanvas(p.width, p.height);
-  const ctx = c.getContext('2d', { willReadFrequently: true })!;
-  ctx.drawImage(p, 0, 0);
-  const d = ctx.getImageData(0, 0, p.width, p.height);
+  const { width, height } = p;
+  const { image } = readRegion(p, { x: 0, y: 0, width, height }, width, height);
   p.close();
-  return { width: d.width, height: d.height, data: d.data };
+  return image;
 }
 
 /**
