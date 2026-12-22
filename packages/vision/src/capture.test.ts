@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { LimitBreakSpec, NormRect, ScreenProfile } from '@uma/schema/capture';
 import type { RgbaImage } from './image.ts';
 import { classifyScreen, detectGameArea, normRect, regionStats, selectProfile } from './screen.ts';
@@ -493,6 +493,89 @@ describe('createFrameAnalyzer', () => {
       expect(from[3]).toBe('locked');
       expect(from.indexOf('auto')).toBeLessThanOrEqual(8);
       expect(from.slice(from.indexOf('auto')).every((x) => x === 'auto')).toBe(true);
+    });
+
+    it('멈춘 화면(프레임이 드물게 옴)에서는 시간으로도 다시 겨룬다', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const a = analyzer();
+      expect((await run(a, times(4, shifted)))[3]).toBe('locked');
+      vi.advanceTimersByTime(2_000);
+      expect(await run(a, [normal()])).toEqual(['auto']);
+      vi.useRealTimers();
+    });
+
+    it('고정한 영역이 한두 프레임 실패해도 고정을 버리지 않는다', async () => {
+      const a = analyzer();
+      await run(a, times(4, shifted));
+      // 두 영역 모두 판정하지 못하는 화면, 자동 영역만 판정하는 화면이 한 번씩 지나간다
+      const autoOnly = canvas(200, 400);
+      fill(autoOnly, 0, 0, 200, 14, green);
+      expect(await run(a, [canvas(200, 400), autoOnly, shifted()])).toEqual([
+        'auto',
+        'auto',
+        'locked',
+      ]);
+    });
+
+    it('후보 자리가 1px씩 흔들려도 이어서 이긴 것으로 센다', async () => {
+      const a = analyzer();
+      const from: string[] = [];
+      for (const top of [8, 9, 8, 9])
+        from.push(
+          (
+            await a.ingest(shifted(), {
+              profiles: [profile],
+              areaCandidates: [[0, top / 400, 1, (400 - top) / 400]],
+            })
+          ).areaFrom!,
+        );
+      expect(from[3]).toBe('locked');
+    });
+
+    it('크기가 바뀌거나 일시정지하면 이어서 이긴 기록을 처음부터 센다', async () => {
+      const a = analyzer();
+      await run(a, times(2, shifted));
+      await run(a, [canvas(210, 420)]);
+      expect(await run(a, times(2, shifted))).toEqual(['candidate', 'candidate']);
+      a.reset({ keepCalibration: true });
+      expect(await run(a, times(4, shifted))).toEqual([
+        'candidate',
+        'candidate',
+        'candidate',
+        'locked',
+      ]);
+    });
+
+    it('앱 오버레이가 자동 영역의 탐침만 가려도, 제자리에서 맞으면 고정을 푼다', async () => {
+      const hud: ScreenProfile = {
+        ...profile,
+        screens: [
+          {
+            kind: 'training-hud',
+            probes: [
+              { at: [0, 0, 1, 0.05], color: green, tolerance: 30 },
+              { at: [0, 0, 0.3, 0.05], color: green, tolerance: 30 },
+              { at: [0.4, 0.06, 0.2, 0.02], color: [240, 140, 40], tolerance: 30 },
+            ],
+          },
+        ],
+      };
+      const at = (dy: number) => {
+        const f = canvas(200, 400);
+        fill(f, 0, dy, 200, 30, green);
+        fill(f, 70, dy + 20, 60, 24, [240, 140, 40]);
+        return f;
+      };
+      const a = analyzer();
+      const o = { profiles: [hud], areaCandidates: cand };
+      for (let k = 0; k < 3; k++) await a.ingest(at(16), o);
+      expect((await a.ingest(at(16), o)).areaFrom).toBe('locked');
+      // 자동 영역의 셋째 탐침(y 24~32)만 가린다: 후보 영역의 같은 탐침은 y 31.5부터
+      const occlusions: NormRect[] = [[0.4, 24 / 400, 0.2, 5 / 400]];
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 2_000 });
+      const f = await a.ingest(at(0), { ...o, occlusions });
+      vi.useRealTimers();
+      expect([f.kind, f.areaFrom]).toEqual(['training-hud', 'auto']);
     });
 
     it('화면 종류가 바뀌면 바로 다시 겨룬다', async () => {
