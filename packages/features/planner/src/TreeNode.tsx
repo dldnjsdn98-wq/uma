@@ -1,6 +1,6 @@
 import { assetUrl } from '@uma/assets';
 import type { AptitudeKey } from '@uma/domain/grades';
-import { slotPath, type NodeEvaluation } from '@uma/domain/lineage';
+import { nodeAt, slotPath, type NodeEvaluation } from '@uma/domain/lineage';
 import { ASSET_BASE } from '@uma/runtime';
 import type { IconName } from '@uma/schema';
 import { Badge, Button, Chip, IconButton, ImageCard, type BadgeTone } from '@uma/ui';
@@ -55,7 +55,7 @@ export function TreeNode({
 }: Props) {
   const { draft, evaluation, previewing } = ctx;
   if (evaluation.hidden.has(i)) return <span class="pln-clip">{m.tree.hidden}</span>;
-  const n = draft.find((x) => x.index === i);
+  const n = nodeAt(draft, i);
   const card = n?.cardId ? ctx.card(n.cardId) : undefined;
   const ev = evaluation.nodes.get(i);
   const warnings = evaluation.warnings.get(i) ?? [];

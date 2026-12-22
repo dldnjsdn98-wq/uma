@@ -1,7 +1,6 @@
 /**
- * 윗세대(증조부·현조부) 구성과 세대별 적성 검증. 부모·조부모 7칸이 정해지면
- * 대여 단계를 정하고, 각 조부모의 계승원(증조 2·현조 4)을 보유 우선·쌍 상성 순으로 찾는다.
- * 윗세대 상성은 최적화하지 않는다(위치마다 최대 pairLimit쌍만 본다).
+ * 부모·조부모 7칸으로 가계도 완성하기: 대여 단계를 정하고, 윗세대를 찾아 붙인 뒤(upper-generations.ts),
+ * 보유 규칙과 세대별 적성을 검증한다.
  */
 import { GRADE_A, startAptitudes, type AptitudeKey, type RedFactor } from '../grades/index.ts';
 import type { AffinityIndex } from '../affinity/index.ts';
@@ -66,7 +65,6 @@ export function buildLineage(input: BuildInput): BuildResult {
   const selfBranch = rental?.selfBranch ?? input.preferredBranch ?? 1;
   const topRentals = planTopRentals(top, isOwned, rental, selfBranch);
   if ('error' in topRentals) return topRentals;
-  const rentalStages = topRentals.stages;
 
   const locks = mergeLocks(input.locks, rental?.locks);
   const factors = topFactors(top, locks, output);
@@ -97,13 +95,14 @@ export function buildLineage(input: BuildInput): BuildResult {
     locks,
     isOwned,
     isRegistered,
-    isBorrowed: (i) => !!borrowedBy(rentalStages, i),
-    factorOf: (i) => nodes[i]!.factor!,
+    isBorrowed: (i) => !!borrowedBy(topRentals.stages, i),
+    factorOf: (i) => factors[i]!,
     directFactors: (i) => givenBy(i, true),
     pairLimit: control.pairLimit ?? Infinity,
     expandFactors: Boolean(control.expandFactors),
     stopped,
   });
+  const rentalStages = [...topRentals.stages];
   for (const parentIndex of [1, 2] as const) {
     if (stopped()) return interrupted();
     if (top[parentIndex]?.individual) continue;

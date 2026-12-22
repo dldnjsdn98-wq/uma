@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { treeAffinity, type AffinityBreakdown } from '@uma/domain/affinity';
 import type { AptitudeKey } from '@uma/domain/grades';
-import { asFailure, depthOf, moveNode, parentsOf } from '@uma/domain/lineage';
+import { asFailure, depthOf, moveNode, nodeAt, parentsOf } from '@uma/domain/lineage';
 import {
   Badge,
   Button,
@@ -74,7 +74,7 @@ export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
 
   const depth = full ? 4 : 2;
   const build = (i: number): PedigreeNode => {
-    const ended = evaluation.hidden.has(i) || !!draft.find((n) => n.index === i)?.individualId;
+    const ended = evaluation.hidden.has(i) || !!nodeAt(draft, i)?.individualId;
     return {
       id: String(i),
       content: (

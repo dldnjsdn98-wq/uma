@@ -50,13 +50,12 @@ export function RecommendDialog({ ctx, index, request, onClose }: Props) {
   // 칸이나 초안이 바뀌거나 닫으면 고른 후보를 지운다
   useEffect(() => setPicked(null), [index, ctx.editDraft]);
 
-  const visibleId = (id: string) => {
+  const visible = (id: string) => {
     const c = ctx.card(id);
     return !query.trim() || (!!c && matchText(query, [c.display.label, c.nameJa, c.id]));
   };
-  const visible = (r: SlotCandidate) => visibleId(r.cardId);
-  const valid = rows.filter((r) => r.valid && visible(r)).slice(0, LIMIT);
-  const invalid = rows.filter((r) => !r.valid && visible(r)).slice(0, LIMIT);
+  const valid = rows.filter((r) => r.valid && visible(r.cardId)).slice(0, LIMIT);
+  const invalid = rows.filter((r) => !r.valid && visible(r.cardId)).slice(0, LIMIT);
 
   const apply = () => {
     if (!picked) return;
@@ -142,7 +141,7 @@ export function RecommendDialog({ ctx, index, request, onClose }: Props) {
                 Number(budget) || Infinity,
               )
             }
-            visible={visibleId}
+            visible={visible}
             picked={picked}
             onPick={setPicked}
           />

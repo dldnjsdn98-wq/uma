@@ -1,6 +1,7 @@
 /**
  * 윗세대(증조 2·현조 4) 찾기: 부모 하나의 조부모마다 적인자 배치를 정하고,
  * 그 배치를 낼 수 있는 카드 쌍을 보유 우선·쌍 상성 순으로 찾는다.
+ * 윗세대 상성은 최적화하지 않는다(위치마다 최대 pairLimit쌍만 본다).
  */
 import type { AffinityIndex } from '../affinity/index.ts';
 import {
@@ -18,6 +19,7 @@ import {
   allocateFactors,
   classicNeeds,
   permutations,
+  starsNeeded,
   type Needs,
   type PlannedFactor,
 } from './targets.ts';
@@ -249,9 +251,7 @@ function farFactorVariants(
   const farSlots = greatSlots.flatMap(parentsOf);
   const greatNeeds = greats.map((c, k): Needs => {
     const type = two[k]!.type;
-    return isRegistered(greatSlots[k]!)
-      ? {}
-      : { [type]: requiredStars(c.aptitudes[type], GRADE_A) };
+    return isRegistered(greatSlots[k]!) ? {} : starsNeeded(c, { [type]: GRADE_A });
   });
   const needsFar =
     (Object.entries(gpNeed) as [AptitudeKey, number | null][]).some(
@@ -274,7 +274,10 @@ function farFactorVariants(
   const fixed = base.filter((f): f is RedFactor => f.type !== null);
   const free = allocateFactors(gpNeed, base.length - fixed.length, [...two, ...fixed], output);
   if (!free) return null;
-  return enumerateFar(ctx, base, free, () =>
+  return enumerateFar(
+    ctx,
+    base,
+    free,
     foundationFactorAssignments(gpNeed, greatNeeds, two, farSlots, locks, output, {
       shouldStop: ctx.stopped,
       allowedTypes: (i) => {
@@ -293,7 +296,7 @@ function* enumerateFar(
   ctx: UpperContext,
   base: readonly PlannedFactor[],
   free: readonly PlannedFactor[],
-  rest: () => Iterable<RedFactor[]>,
+  rest: Iterable<RedFactor[]>,
 ): Generator<RedFactor[]> {
   const seen = new Set<string>();
   for (const p of permutations(free)) {
@@ -303,7 +306,7 @@ function* enumerateFar(
     yield factors;
   }
   if (!ctx.expandFactors) return;
-  for (const factors of rest()) {
+  for (const factors of rest) {
     const key = JSON.stringify(factors);
     if (seen.has(key)) continue;
     seen.add(key);

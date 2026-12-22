@@ -17,8 +17,9 @@ import { asFailure, fail, type LineageFailure } from '../lineage/errors.ts';
 import { buildLineage } from '../lineage/foundations.ts';
 import type { TopEntry } from '../lineage/plan.ts';
 import { allocateFactors, classicNeeds } from '../lineage/targets.ts';
-import { clashes, PARENT_OF, popcount, prepare, type Prepared } from './prepare.ts';
+import { prepare, type Prepared } from './prepare.ts';
 import type { RequiredGroup } from './required.ts';
+import { clashes, PARENT_OF, popcount } from './slots.ts';
 import {
   compareAlternatives,
   DEFAULT_LIMITS,

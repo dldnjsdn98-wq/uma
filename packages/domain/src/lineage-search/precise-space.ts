@@ -4,23 +4,23 @@
  */
 import { matchConstraints } from '../lineage/constraints.ts';
 import type { TopEntry } from '../lineage/plan.ts';
-import { PARENT_OF, type Prepared } from './prepare.ts';
+import { parentsOf } from '../lineage/tree.ts';
+import type { Prepared } from './prepare.ts';
+import { PARENT_OF, popcount } from './slots.ts';
 import type { SearchInput } from './types.ts';
 
 /** 배치 중인 7칸: undefined = 아직, null = 실제 개체 아래라 비움 */
 export type PartialNodes = readonly (TopEntry | null | undefined)[];
 
 export interface PreciseSpace {
-  /** 필수 계승기 묶음끼리 의상이 겹치지 않는지(한 칸이 한 묶음만 채운다) */
-  disjoint: boolean;
   /** 그 칸에 두었을 때 채우는 필수 계승기 */
   slotMask: (e: TopEntry, slot: number) => number;
-  /** 칸 후보(기여가 큰 순) */
-  candidates: (nodes: PartialNodes, slot: number) => readonly TopEntry[];
+  /** 칸 후보(기여가 큰 순). covered = 앞 칸들이 채운 필수 계승기 */
+  candidates: (nodes: PartialNodes, slot: number, covered: number) => readonly TopEntry[];
   /** 두 부모가 정해지면 쓸 수 있는 점수 상한(그 전에는 Infinity) */
   bound: (nodes: PartialNodes) => number;
-  /** 남은 칸을 어떻게 채워도 조건을 못 지키면 false */
-  satisfiable: (nodes: PartialNodes) => boolean;
+  /** slot부터 남은 칸을 어떻게 채워도 조건을 못 지키면 false */
+  satisfiable: (nodes: PartialNodes, slot: number, covered: number) => boolean;
 }
 
 export function createPreciseSpace(input: SearchInput, p: Prepared): PreciseSpace {
@@ -95,8 +95,10 @@ export function createPreciseSpace(input: SearchInput, p: Prepared): PreciseSpac
     }
     return v;
   };
-  const parentPotential = (e: TopEntry, i: number) =>
-    affinityWeight * pair(runner, e) + bonus(e, i) + gpBest(e, i * 2 + 1) + gpBest(e, i * 2 + 2);
+  const parentPotential = (e: TopEntry, i: number) => {
+    const [a, b] = parentsOf(i);
+    return affinityWeight * pair(runner, e) + bonus(e, i) + gpBest(e, a) + gpBest(e, b);
+  };
   for (const i of [1, 2]) {
     const pot = new Map(domains[i]!.map((e) => [e.key, parentPotential(e, i)]));
     domains[i]!.sort((a, b) => pot.get(b.key)! - pot.get(a.key)! || a.key.localeCompare(b.key));
@@ -121,7 +123,16 @@ export function createPreciseSpace(input: SearchInput, p: Prepared): PreciseSpac
     return n;
   };
 
-  const satisfiable = (nodes: PartialNodes) => {
+  // 묶음끼리 의상이 겹치지 않으면 한 칸이 필수 계승기를 하나만 채운다
+  const disjoint = groups.every((g, i) =>
+    groups.slice(i + 1).every((h) => !g.cards.some((id) => h.cards.includes(id))),
+  );
+  /** slot부터 남은 칸 수 - 아직 못 채운 필수 계승기 수. 0이면 칸마다 하나씩 채워야 한다 */
+  const slack = (slot: number, covered: number) =>
+    disjoint ? 7 - slot - popcount(fullMask & ~covered) : Infinity;
+
+  const satisfiable = (nodes: PartialNodes, slot: number, covered: number) => {
+    if (slack(slot, covered) < 0) return false;
     let reachable = 0;
     for (let i = 1; i <= 6; i++) {
       const e = nodes[i];
@@ -143,20 +154,16 @@ export function createPreciseSpace(input: SearchInput, p: Prepared): PreciseSpac
     // 자기 계통: 보유 부모 + 보유 조부모 1명 이상(실제 개체 부모면 충족)
     return [1, 2].some(
       (i) =>
-        rental?.position !== i &&
-        canOwn(i) &&
-        (nodes[i]?.individual || [i * 2 + 1, i * 2 + 2].some(canOwn)),
+        rental?.position !== i && canOwn(i) && (nodes[i]?.individual || parentsOf(i).some(canOwn)),
     );
   };
 
-  return {
-    disjoint: groups.every((g, i) =>
-      groups.slice(i + 1).every((h) => !g.cards.some((id) => h.cards.includes(id))),
-    ),
-    slotMask,
-    candidates: (nodes, slot) =>
-      slot <= 2 ? domains[slot]! : gpList(nodes[PARENT_OF[slot]!]!, slot).map((x) => x.e),
-    bound,
-    satisfiable,
+  const candidates = (nodes: PartialNodes, slot: number, covered: number) => {
+    const list =
+      slot <= 2 ? domains[slot]! : gpList(nodes[PARENT_OF[slot]!]!, slot).map((x) => x.e);
+    if (slack(slot, covered) > 0) return list;
+    return list.filter((e) => slotMask(e, slot) & fullMask & ~covered);
   };
+
+  return { slotMask, candidates, bound, satisfiable };
 }

@@ -10,7 +10,8 @@ import { fail, type LineageFailure } from '../lineage/errors.ts';
 import type { TopEntry } from '../lineage/plan.ts';
 import { searchPreparedSteps } from './beam.ts';
 import { createPreciseSpace } from './precise-space.ts';
-import { clashes, PARENT_OF, popcount, prepare, type Prepared } from './prepare.ts';
+import { prepare, type Prepared } from './prepare.ts';
+import { clashes, PARENT_OF } from './slots.ts';
 import {
   altScore,
   compareAlternatives,
@@ -177,7 +178,8 @@ export function* preciseSearch(
     }
   }
 
-  function* walk(slot: number, mask: number): Generator<PreciseOutcome | null, void> {
+  /** slot부터 채운다. covered = 앞 칸들이 채운 필수 계승기 */
+  function* walk(slot: number, covered: number): Generator<PreciseOutcome | null, void> {
     if (halted()) return;
     const t = now();
     if (t - lastYield >= 8) {
@@ -189,9 +191,7 @@ export function* preciseSearch(
       lastProgress = t;
       yield result(false, 'refining');
     }
-    const remaining = 7 - slot;
-    const missing = fullMask & ~mask;
-    if (!space.satisfiable(nodes) || (space.disjoint && popcount(missing) > remaining)) {
+    if (!space.satisfiable(nodes, slot, covered)) {
       count.constraintPruned++;
       return;
     }
@@ -201,21 +201,18 @@ export function* preciseSearch(
     }
     if (slot === 7) {
       count.visited++;
-      if (!missing) yield* validate();
+      if ((covered & fullMask) === fullMask) yield* validate();
       return;
     }
     const parent = nodes[PARENT_OF[slot]!];
     if (slot >= 3 && parent?.individual) {
       nodes[slot] = null;
-      yield* walk(slot + 1, mask);
+      yield* walk(slot + 1, covered);
       nodes[slot] = undefined;
       return;
     }
-    // 남은 칸마다 필수 계승기를 하나씩 채워야 한다
-    const mustCover = space.disjoint && popcount(missing) === remaining;
-    for (const c of space.candidates(nodes, slot)) {
+    for (const c of space.candidates(nodes, slot, covered)) {
       if (stopped) return;
-      if (mustCover && !(space.slotMask(c, slot) & missing)) continue;
       count.expanded++;
       if (clashes(nodes, c, slot)) continue;
       // 최종 육성에서 부모 둘 다 대여할 수 없다
@@ -224,7 +221,7 @@ export function* preciseSearch(
         continue;
       }
       nodes[slot] = c;
-      yield* walk(slot + 1, mask | space.slotMask(c, slot));
+      yield* walk(slot + 1, covered | space.slotMask(c, slot));
       nodes[slot] = undefined;
     }
   }

@@ -124,19 +124,19 @@ function AlternativeRow({
         {m.result.rank(rank)}
       </Chip>
       <div class="pln-row">
-        {alt.slots
-          .slice(1, 7)
-          .map((key, j) =>
-            key ? (
-              <ImageCard
-                key={j}
-                size={32}
-                src={assetUrl('cards', slotEntry(ctx, key).cardId, 32, ASSET_BASE)}
-                alt={slotEntry(ctx, key).card?.display.label ?? key}
-                owned={slotEntry(ctx, key).owned}
-              />
-            ) : null,
-          )}
+        {alt.slots.slice(1, 7).map((key, j) => {
+          if (!key) return null;
+          const entry = slotEntry(ctx, key);
+          return (
+            <ImageCard
+              key={j}
+              size={32}
+              src={assetUrl('cards', entry.cardId, 32, ASSET_BASE)}
+              alt={entry.card?.display.label ?? key}
+              owned={entry.owned}
+            />
+          );
+        })}
       </div>
       <div class="pln-line__end">
         <Badge tone="accent">

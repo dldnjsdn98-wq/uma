@@ -4,7 +4,8 @@
  */
 export * from './required.ts';
 export * from './types.ts';
-export { PARENT_OF, popcount, prepare, SIBLING_OF, type Prepared } from './prepare.ts';
+export * from './prepare.ts';
+export { PARENT_OF, popcount, SIBLING_OF } from './slots.ts';
 export * from './beam.ts';
 export * from './objective.ts';
 export * from './precise.ts';
