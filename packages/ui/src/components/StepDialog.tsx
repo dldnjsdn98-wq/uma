@@ -44,21 +44,22 @@ export interface StepDialogProps {
  * 키보드: Tab으로 버튼, Esc는 건너뛰기, ←·→로 이전·다음. 단계가 바뀌면 스크린리더에 알린다.
  * 폰 화면에서는 Dialog처럼 아래 시트로 보인다.
  */
-export function StepDialog({ open, steps, onClose, labels }: StepDialogProps) {
+export function StepDialog({ open, ...rest }: StepDialogProps) {
+  // 열려 있을 때만 있는 컴포넌트에 단계를 둔다. 열 때마다 처음부터 시작하면서, 뜬 뒤에 하는 초기화가
+  // 그사이 누른 방향키를 되돌리지 않는다
+  return open && rest.steps.length > 0 ? <OpenStepDialog {...rest} /> : null;
+}
+
+function OpenStepDialog({ steps, onClose, labels }: Omit<StepDialogProps, 'open'>) {
   const l = { ...DEFAULT_LABELS, ...labels };
   const [index, setIndex] = useState(0);
   const nextRef = useRef<HTMLButtonElement>(null);
 
-  // 열 때마다 처음부터
-  useEffect(() => {
-    if (open) setIndex(0);
-  }, [open]);
   // 단계가 바뀌면 "다음" 버튼에 포커스를 둔다(이전 버튼이 사라져도 포커스를 잃지 않게)
   useEffect(() => {
-    if (open) nextRef.current?.focus();
-  }, [index, open]);
+    nextRef.current?.focus();
+  }, [index]);
 
-  if (!open || steps.length === 0) return null;
   const i = Math.min(index, steps.length - 1);
   const step = steps[i]!;
   const last = i === steps.length - 1;

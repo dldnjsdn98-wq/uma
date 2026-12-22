@@ -1,7 +1,7 @@
 import { useMemo } from 'preact/hooks';
 import type { GoalTarget } from '@uma/schema/goal';
 import { coursesByTrack } from '@uma/data';
-import { Field, Input, Picker, Select, type PickerOption } from '@uma/ui';
+import { Field, NumberField, Picker, Select, type PickerOption } from '@uma/ui';
 import type { BaseData } from './data.ts';
 import { m } from './messages.ts';
 import { competitionStart, raceSeason, sortedCompetitions, sortedRaces } from './model.ts';
@@ -139,22 +139,13 @@ export function CustomFields({
         opts={selectOpts(m.grounds, 2, false)}
         onChange={(ground) => patch({ ground })}
       />
-      <Field label={m.editor.distance}>
-        {(id) => (
-          <Input
-            id={id}
-            type="number"
-            inputMode="numeric"
-            min={100}
-            max={4000}
-            value={String(target.distance)}
-            onChange={(v) => {
-              const n = Math.round(Number(v));
-              if (Number.isFinite(n)) patch({ distance: Math.min(4000, Math.max(100, n)) });
-            }}
-          />
-        )}
-      </Field>
+      <NumberField
+        label={m.editor.distance}
+        min={100}
+        max={4000}
+        value={target.distance}
+        onChange={(distance) => patch({ distance })}
+      />
       <Field label={m.editor.track}>
         {(id) => (
           <Select

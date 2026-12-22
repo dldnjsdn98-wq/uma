@@ -204,6 +204,17 @@ function SpacerRow({ height }: { height: number }) {
   return <tr aria-hidden="true" class="uma-table__spacer" style={{ height: `${height}px` }} />;
 }
 
+const CONTROLS = 'button, a[href], input, select, textarea, label, summary, [role="button"]';
+
+/**
+ * 행 안의 버튼·링크·입력칸에서 올라온 이벤트인지. 그 누름은 그 컨트롤 것이라 행을 열지 않는다.
+ * (키를 행이 막으면 버튼을 키보드로 누를 수 없고, 막지 않으면 버튼 동작과 행 열기가 함께 일어난다)
+ */
+function fromControl(e: TargetedEvent<HTMLTableRowElement>): boolean {
+  const control = (e.target as Element).closest(CONTROLS);
+  return !!control && e.currentTarget.contains(control);
+}
+
 /**
  * 데이터 표: 카드 대신 레일선 행(docs/05 5.3). 행 높이는 밀도를 따른다.
  * 좁은 화면에서는 열마다 `phone`·`narrow`로 줄이고, 그래도 넘치면 가로 스크롤(가장자리 그림자로 알림).
@@ -255,11 +266,11 @@ export function Table<R>({
               aria-rowindex={v.on ? v.start + i + 2 : undefined}
               aria-selected={selectedKey !== undefined ? rowKey(r) === selectedKey : undefined}
               tabIndex={onRowClick ? 0 : undefined}
-              onClick={onRowClick ? () => onRowClick(r) : undefined}
+              onClick={onRowClick ? (e) => fromControl(e) || onRowClick(r) : undefined}
               onKeyDown={
                 onRowClick
                   ? (e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
+                      if ((e.key === 'Enter' || e.key === ' ') && !fromControl(e)) {
                         e.preventDefault();
                         onRowClick(r);
                       }

@@ -8,7 +8,7 @@ import { PhotoList } from './PhotoList.tsx';
 import { cropTooSmall } from './presets.ts';
 import { ResultView } from './ResultView.tsx';
 import { activeWork, ensureWork, loaded } from './state.ts';
-import { addToActive, failure, run, running, selected } from './view-state.ts';
+import { addToActive, run, running, selected } from './view-state.ts';
 import { usedEntries } from './work-store.ts';
 import { WorkBar } from './WorkBar.tsx';
 import './receipts.css';
@@ -33,14 +33,6 @@ export default function ReceiptsPage() {
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
   }, []);
-
-  // 입력이 바뀌면 지난 실패 표시를 지운다
-  const key = work
-    ? JSON.stringify([work.id, work.value.entries, work.value.cuts, work.value.mode])
-    : '';
-  useEffect(() => {
-    if (!running.value) failure.value = null;
-  }, [key]);
 
   const pick = async () => {
     try {

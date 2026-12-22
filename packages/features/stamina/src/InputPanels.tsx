@@ -1,8 +1,17 @@
-/** 온존 계산 입력 패널: 코스, 스탯·적성, 회복·디버프, 무작위 요소 */
+/** 온존 계산 입력 패널: 스탯, 코스, 그리고 '자세히 조정' 안의 적성·회복·디버프·무작위 요소 */
 import { useMemo } from 'preact/hooks';
 import { DEBUFF_RATES, RECOVERY_RATES, type StaminaResult } from '@uma/domain/goal';
 import type { GoalPace } from '@uma/schema/goal';
-import { Field, HelpIcon, IconButton, Input, Panel, Segmented, Select } from '@uma/ui';
+import {
+  Field,
+  HelpIcon,
+  IconButton,
+  NumberField,
+  Panel,
+  Segmented,
+  Select,
+  Switch,
+} from '@uma/ui';
 import type { StaminaBase } from './data.ts';
 import { m } from './messages.ts';
 import { courseLabel, setCount, totalRate } from './model.ts';
@@ -132,41 +141,6 @@ export function CoursePanel({ base, form, save }: PanelArgs & { base: StaminaBas
   );
 }
 
-function NumberField({
-  label,
-  help,
-  value,
-  min,
-  max,
-  onChange,
-}: {
-  label: string;
-  help?: string;
-  value: number;
-  min: number;
-  max: number;
-  onChange: (n: number) => void;
-}) {
-  return (
-    <Field label={label} help={help}>
-      {(id) => (
-        <Input
-          id={id}
-          type="number"
-          inputMode="numeric"
-          min={min}
-          max={max}
-          value={String(value)}
-          onChange={(v) => {
-            const n = Math.round(Number(v));
-            if (v !== '' && Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n)));
-          }}
-        />
-      )}
-    </Field>
-  );
-}
-
 export function BuildPanel({ form, save }: PanelArgs) {
   return (
     <Panel>
@@ -186,6 +160,19 @@ export function BuildPanel({ form, save }: PanelArgs) {
               onChange={(n) => save((f) => ({ ...f, stats: { ...f.stats, [k]: n } }))}
             />
           ))}
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+/** 적성·컨디션과 레이스에서 더해지는 값 */
+export function AdjustPanel({ form, save }: PanelArgs) {
+  return (
+    <Panel>
+      <div class="stamina-section">
+        <h2 class="uma-section-title">{m.section.adjust}</h2>
+        <div class="stamina-grid">
           <NumberField
             label={m.stats.bonusSpeed}
             help={m.stats.bonusHelp}
@@ -339,6 +326,14 @@ export function RandomPanel({ form, save, result }: PanelArgs & { result: Stamin
             </>
           ))}
         </div>
+        <span class="stamina-row">
+          <Switch
+            checked={form.mode === 'extreme'}
+            label={m.random.extreme}
+            onChange={(on) => save((f) => ({ ...f, mode: on ? 'extreme' : 'normal' }))}
+          />
+          <HelpIcon label={m.random.extreme}>{m.random.extremeHelp}</HelpIcon>
+        </span>
       </div>
     </Panel>
   );

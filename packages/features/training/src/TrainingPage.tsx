@@ -10,6 +10,7 @@ import { GimmickCards } from './Gimmicks.tsx';
 import { HelperTab } from './HelperTab.tsx';
 import { HintsTab } from './HintsTab.tsx';
 import { LiveBar } from './LiveBar.tsx';
+import { LoadNotice } from './LoadNotice.tsx';
 import { m } from './messages.ts';
 import { MyEventDialog } from './MyEventDialog.tsx';
 import { MyEventsList } from './MyEvents.tsx';
@@ -60,6 +61,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
         title={m.title}
         actions={hasSession ? <HeaderActions onConnect={onConnect} /> : null}
       />
+      <LoadNotice />
       {hasSession ? (
         <>
           <LiveBar onVideo={onVideo} />

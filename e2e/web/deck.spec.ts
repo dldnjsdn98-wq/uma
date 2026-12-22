@@ -62,14 +62,28 @@ test.describe('인자작 덱', () => {
     await dialog.getByRole('button', { name: '저장' }).click();
     await expect(page.getByTestId('goal-chip')).toContainText('한신');
 
-    // 보유 데이터(돌파 표)를 막고 덱으로 바로 들어온다
-    await page.route('**/data/limit-break.json', (route) => route.abort());
+    // [다시 시도]를 누르기 전까지만 보유 데이터(돌파 표)를 막는다. 화면이 보유를 스스로 한 번 더
+    // 읽어서, 먼저 풀어 두면 누르기 전에 버튼이 사라질 수 있다(D8)
+    await page.route('**/data/limit-break.json', async (route) => {
+      const clicked = await page
+        .evaluate(() => 'retried' in document.documentElement.dataset)
+        .catch(() => false); // 새로고침 중이면 아직 누르기 전이다
+      await (clicked ? route.continue() : route.abort());
+    });
     await page.goto('./#/deck');
     await page.reload();
     const retry = page.getByRole('button', { name: '다시 시도' });
     await expect(page.getByText('보유 데이터를 불러오지 못했어요')).toBeVisible();
+    await page.evaluate(() =>
+      document.addEventListener(
+        'click',
+        () => (document.documentElement.dataset.retried = ''),
+        true,
+      ),
+    );
 
-    await page.unroute('**/data/limit-break.json');
+    // 스스로 다시 읽던 요청이 끝난 뒤 누른다(진행 중이면 그 요청에 합쳐진다)
+    await page.waitForLoadState('networkidle');
     await retry.click();
     await expect(page.getByRole('tab', { name: '본육성 덱' })).toBeVisible();
   });
