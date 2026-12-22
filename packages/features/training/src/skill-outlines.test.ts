@@ -45,6 +45,7 @@ const rows = (list: TrainingSkillRow[], moving = false) =>
 const box = { rect: { x: 0.1, y: 0.2, w: 0.8, h: 0.1 }, tone: 'required', label: '필수' };
 
 const sent: unknown[] = [];
+let works = true;
 let S: typeof StateNs;
 let O: typeof OutlinesNs;
 beforeAll(async () => {
@@ -59,7 +60,7 @@ beforeAll(async () => {
       overlay: {
         setOutlines: async (x: unknown) => {
           sent.push(x);
-          return true;
+          return works;
         },
       },
     } as unknown as Platform,
@@ -106,6 +107,49 @@ describe('목표 스킬 테두리 보내기(TRN-12)', () => {
     off();
   });
 
+  it('멈춘 사이 화면이 바뀌어도, 다시 시작하자마자 옛 자리에 그리지 않는다', () => {
+    const off = O.wireSkillOutlines()!;
+    rows([row()]);
+    S.pauseLive(true);
+    S.pauseLive(false);
+    expect(sent.at(-1)).toEqual([]);
+    rows([row()]);
+    expect(sent.at(-1)).toEqual([box]);
+    off();
+  });
+
+  it('인식이 오류로 끝나면 지운다', () => {
+    const off = O.wireSkillOutlines()!;
+    rows([row()]);
+    S.ended.value = 'error';
+    expect(sent.at(-1)).toEqual([]);
+    S.ended.value = null;
+    off();
+  });
+
+  it('지우기에 실패하면 다시 지운다. 그리기에 실패하면 다음 갱신 때 다시 보낸다', async () => {
+    vi.useFakeTimers();
+    const off = O.wireSkillOutlines()!;
+    rows([row()]);
+    await vi.advanceTimersByTimeAsync(0);
+    works = false;
+    rows([], true);
+    await vi.advanceTimersByTimeAsync(0);
+    const n = sent.length;
+    works = true;
+    await vi.advanceTimersByTimeAsync(600);
+    expect(sent.slice(n)).toEqual([[]]);
+    works = false;
+    rows([row()]);
+    await vi.advanceTimersByTimeAsync(0);
+    works = true;
+    rows([row()]);
+    expect(sent.slice(n + 1)).toEqual([[box], [box]]);
+    off();
+    await vi.advanceTimersByTimeAsync(600);
+    vi.useRealTimers();
+  });
+
   it('연결을 끊으면 남은 테두리를 지운다', () => {
     const off = O.wireSkillOutlines()!;
     rows([row()]);
@@ -150,6 +194,12 @@ describe('멈춘 화면을 이어서 보기', () => {
     expect(at.slice(0, 2)).toEqual([0, 1]);
     // 확실해진 뒤에는 비슷한 프레임을 2초(4장)마다 하나만
     expect(at.length).toBeLessThanOrEqual(4);
+  });
+
+  it('스크롤이 길어도 멈춘 순간을 바로 본다', async () => {
+    rows([], true);
+    const at = await passed(12, (n) => (n > 8 ? rows([row(n > 9)]) : undefined));
+    expect(at.slice(0, 10)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
   });
 
   it('끝내 못 읽는 줄이 있어도 계속 돌지 않는다', async () => {

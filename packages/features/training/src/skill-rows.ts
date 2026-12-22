@@ -9,6 +9,8 @@ type RowsEvent = Extract<TrainingRecognitionEvent, { type: 'training-skill-rows'
 
 /** 멈춘 화면에서 이름이 확실해질 때까지 연달아 볼 프레임 수. 끝내 못 읽는 줄이 있어도 계속 돌지 않게 막는다 */
 const FOLLOW_UPS = 6;
+/** 움직이는 동안 이어 볼 프레임 수(2fps에서 30초). 움직임으로만 보이는 화면에서 끝없이 돌지 않게 막는다 */
+const MOVING_FRAMES = 60;
 
 export const skillRows = signal<RowsEvent | null>(null);
 let followUps = 0;
@@ -21,7 +23,8 @@ export function onScreen(kind: ScreenKind | null): void {
 
 export function onSkillRows(e: RowsEvent): void {
   skillRows.value = e;
-  if (e.moving) followUps = FOLLOW_UPS;
+  // 스크롤이 길어도 멈춘 순간을 놓치지 않게 넉넉히 두고, 멈추면 이름을 확정할 만큼만 남긴다
+  followUps = e.moving ? MOVING_FRAMES : Math.min(followUps, FOLLOW_UPS);
 }
 
 /**

@@ -614,7 +614,11 @@ export function pauseLive(on: boolean): void {
   if (!s) return;
   if (on) s.pipeline.pause();
   else s.pipeline.resume();
-  paused.value = on;
+  batch(() => {
+    paused.value = on;
+    // 멈춘 사이 화면이 바뀔 수 있다: 옛 줄 자리는 버리고, 다시 시작한 첫 프레임부터 새로 받는다
+    onScreen(null);
+  });
 }
 
 export function stopLive(): void {

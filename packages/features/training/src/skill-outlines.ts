@@ -11,7 +11,7 @@ import { skills } from './data.ts';
 import { m } from './messages.ts';
 import { gradeOf } from './model.ts';
 import { skillRows } from './skill-rows.ts';
-import { live, paused, screenKind, state } from './state.ts';
+import { ended, live, paused, screenKind, state } from './state.ts';
 
 /** K5(#227)의 `OverlayOutline`과 같은 모양. 병합되면 그 타입으로 바꾼다 */
 interface Outline {
@@ -23,11 +23,12 @@ type WithOutlines = PlatformOverlay & {
   setOutlines?: (outlines: readonly Outline[]) => Promise<boolean>;
 };
 
-/** 지금 그릴 테두리. 스킬 화면이 아니거나, 멈췄거나, 목록이 움직이거나, 목표가 없으면 빈 목록 */
+/** 지금 그릴 테두리. 스킬 화면이 아니거나, 멈췄거나, 인식이 끝났거나, 목록이 움직이거나, 목표가 없으면 빈 목록 */
 export const outlines = computed<Outline[]>(() => {
   const profile = activeGoalProfile.value;
   const shown = skillRows.value;
-  if (!live.value || paused.value || screenKind.value !== 'training-skills') return [];
+  if (!live.value || ended.value || paused.value || screenKind.value !== 'training-skills')
+    return [];
   if (!profile || !shown || shown.moving) return [];
   const { acquired } = state.value;
   return skillOutlines(shown.rows, {
@@ -45,12 +46,23 @@ export const outlines = computed<Outline[]>(() => {
 export function wireSkillOutlines(): (() => void) | undefined {
   const overlay = getPlatform().overlay as WithOutlines | undefined;
   if (!overlay?.setOutlines) return undefined;
+  const draw = overlay.setOutlines.bind(overlay);
   let last = '[]';
-  const send = (list: readonly Outline[]) => {
+  /** 화면에 테두리가 남아 있을 수 있음 */
+  let shown = false;
+  const send = (list: readonly Outline[], retry = true) => {
     const key = JSON.stringify(list);
     if (key === last) return;
     last = key;
-    void overlay.setOutlines!(list).catch(() => undefined);
+    void draw(list)
+      .catch(() => false)
+      .then((ok) => {
+        if (ok) shown = list.length > 0;
+        if (ok || last !== key) return;
+        // 실패: 다음 갱신 때 다시 보낸다. 지우기에 실패했으면 옛 테두리가 남으므로 한 번은 바로 다시 지운다
+        last = '';
+        if (!list.length && shown && retry) setTimeout(() => last === '' && send(list, false), 500);
+      });
   };
   const stop = effect(() => send(outlines.value));
   return () => {
