@@ -235,8 +235,8 @@ export function SlotDrawer({
     >
       <div class="deck-stack">
         <CardSummary support={support} candidate={candidate} row={row} />
-        {row && <ScoreParts row={row} />}
         <TargetSkills ctx={ctx} design={design} candidate={candidate} row={row} />
+        {row && <ScoreParts row={row} />}
         {candidate && !owned && (
           <Tooltip content={m.perf.notOwned}>
             <span tabIndex={0} class="uma-muted">

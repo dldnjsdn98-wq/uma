@@ -136,7 +136,7 @@ test.describe('보유 관리·백업', () => {
     // 새로고침 후 첫 화면을 덱으로(보유 selector를 처음 읽는 곳이 ready)
     await page.goto('./#/deck');
     await page.reload();
-    await expect(page.getByRole('heading', { level: 1, name: '인자작 덱' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: '덱', exact: true })).toBeVisible();
     // 보유가 없어도 추천 결과(덱 그룹)가 나오면 로딩이 끝난 것
     await expect(page.getByRole('group', { name: /^추천 덱/ })).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
