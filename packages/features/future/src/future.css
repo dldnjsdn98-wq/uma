@@ -61,6 +61,16 @@
   align-items: center;
   gap: var(--uma-space-2);
 }
+.future-phone-line {
+  display: none;
+}
+@media (max-width: 640px) {
+  .future-phone-line {
+    display: block;
+    flex-basis: 100%;
+    white-space: normal;
+  }
+}
 .future-badges {
   display: inline-flex;
   flex-wrap: wrap;

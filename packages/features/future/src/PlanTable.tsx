@@ -7,7 +7,7 @@ import { Badge, ImageCard, Table, ThemeProvider } from '@uma/ui';
 import { ownership } from '@uma/feature-collection/selectors';
 import { fmtDate, m } from './messages.ts';
 import { pickupNames } from './data.ts';
-import { EstimatedBadge } from './rewards.tsx';
+import { EstimatedBadge, PhoneResources } from './rewards.tsx';
 import { bannerOdds, pickupTitle, type FutureData, type PlanView } from './model.ts';
 
 type Projection = PlanView['projections'][number];
@@ -49,8 +49,8 @@ export function PlanTable({
             key: k,
             header: m.resShort[k],
             numeric: true,
-            // 폰: 쥬얼만 열로 두고 티켓·조각은 이름 아래로(상세 드로어에도 있다)
-            ...(k === 'jewels' ? {} : { phone: { under: 'name', label: true } as const }),
+            // 폰: 쥬얼만 열로 두고 티켓·조각은 이름 칸의 한 줄로(PhoneResources)
+            ...(k === 'jewels' ? {} : { phone: 'hide' as const }),
             cell: (p: Projection) =>
               p.after[k] < 0 ? <Badge tone="danger">{m.n(p.after[k])}</Badge> : m.n(p.after[k]),
           })),
@@ -105,6 +105,7 @@ function PickupCell({
             </Badge>
           )}
         </span>
+        <PhoneResources value={p.after} />
         {odds.length > 0 && (
           <small>
             {odds
