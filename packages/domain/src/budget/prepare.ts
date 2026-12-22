@@ -142,20 +142,41 @@ type Valuation = ProfileLike['skills'][number];
 const scoreOf = (v: Valuation | null): number | null =>
   v && v.suitable && v.confidence !== 'none' ? v.score : null;
 
-/** 행 자체의 제외 사유(우선순위: 이름 → 확인 → 비용 → 목표 → 조건 → 값) */
-function rowReason(o: {
+/** 제외 사유를 정하는 데 필요한 사실 */
+interface ReasonFacts {
   known: boolean;
   reviewed: boolean;
-  cost: number | null;
+  /** 계산에 쓸 수 있는 비용이 있음 */
+  hasCost: boolean;
   hasProfile: boolean;
   valuation: Valuation | null;
-}): ExcludeReason | null {
-  if (!o.known) return 'unresolved';
-  if (!o.reviewed) return 'unreviewed';
-  if (!isCost(o.cost)) return 'no-cost';
-  if (!o.hasProfile) return 'no-goal';
-  if (o.valuation && !o.valuation.suitable) return 'unsuitable';
-  return scoreOf(o.valuation) == null ? 'no-value' : null;
+  /** 앞에 같은 스킬 행이 있음 */
+  duplicate: boolean;
+  /** 이 스킬을 이미 습득함 */
+  owned: boolean;
+  /** 같은 계열에 확인 안 된 습득 행이 있음 */
+  familyUnreviewed: boolean;
+  /** 습득한 같은 계열의 값을 모름 */
+  ownedUnvalued: boolean;
+  /** 필수인데 값이 없음(비용만 확보) */
+  unvaluedRequired: boolean;
+}
+
+/**
+ * 계산에서 빼는 사유. 습득·중복이 먼저고, 그다음 이름 → 확인 → 비용 → 목표 → 조건 → 값 → 습득 확인 순서다.
+ * 필수인데 값이나 목표만 없으면 빼지 않는다(비용만 확보).
+ */
+function excludeReason(f: ReasonFacts): ExcludeReason | null {
+  if (f.owned) return 'owned';
+  if (f.duplicate) return 'duplicate';
+  if (!f.known) return 'unresolved';
+  if (!f.reviewed) return 'unreviewed';
+  if (!f.hasCost) return 'no-cost';
+  if (!f.hasProfile) return f.unvaluedRequired ? null : 'no-goal';
+  if (f.valuation && !f.valuation.suitable) return 'unsuitable';
+  if (scoreOf(f.valuation) == null) return f.unvaluedRequired ? null : 'no-value';
+  if (f.familyUnreviewed) return 'owned-family-unreviewed';
+  return f.ownedUnvalued ? 'owned-unvalued' : null;
 }
 
 /** 습득한 같은 계열이 이미 내고 있는 몫. 상위 단계가 하위를 대신하므로 후보에서 뺀다 */
@@ -179,13 +200,7 @@ function ownedShare(owned: readonly (Valuation | null)[]): OwnedShare {
 }
 
 /** 목표 프로필에서 온 후보 값: 등급·분류와, 습득분을 뺀 균형 기여 */
-function profileFields(
-  v: Valuation | null,
-  owned: OwnedShare,
-): Pick<
-  Candidate,
-  'grade' | 'category' | 'recoveryPct' | 'recoveryTiming' | 'lateAccel' | 'suitable'
-> {
+function profileFields(v: Valuation | null, owned: OwnedShare) {
   return {
     grade: v?.grade ?? null,
     category: v?.category ?? null,
@@ -200,7 +215,6 @@ function profileFields(
 
 /**
  * 행 → 후보. 습득한 행은 후보에서 빠지고 같은 계열 가치 계산에만 쓰인다.
- * 사유 우선순위는 현행과 같다: 이름 → 확인 → 비용 → 조건 → 값 → (중복·습득 확인).
  */
 export function prepareCandidates(
   rows: readonly BudgetRow[],
@@ -226,25 +240,24 @@ export function prepareCandidates(
     const sameOwned = ownedReviewed.filter((o) => family.has(o.skillId!));
     const owned = ownedShare(sameOwned.map((o) => valuation(o.skillId!)));
 
-    let reason = rowReason({
-      known: !!skill,
-      reviewed: r.reviewed,
-      cost,
-      hasProfile: !!profile,
-      valuation: v,
-    });
-    if (id && seen.has(id)) reason = 'duplicate';
-    if (id) seen.add(id);
-    if (!reason && rows.some((o) => o.owned && !o.reviewed && o.skillId && family.has(o.skillId)))
-      reason = 'owned-family-unreviewed';
-    if (sameOwned.some((o) => o.skillId === id)) reason = 'owned';
-    if (!reason && profile && owned.unvalued) reason = 'owned-unvalued';
-
     const score = scoreOf(v);
     const value = score == null ? null : Math.max(0, score - owned.score);
-    // 필수인데 값만 없으면 제외하지 않고 비용만 확보한다
     const unvaluedRequired = r.required && value == null;
-    if (unvaluedRequired && (reason === 'no-value' || reason === 'no-goal')) reason = null;
+    const reason = excludeReason({
+      known: !!skill,
+      reviewed: r.reviewed,
+      hasCost: cost != null,
+      hasProfile: !!profile,
+      valuation: v,
+      duplicate: !!id && seen.has(id),
+      owned: sameOwned.some((o) => o.skillId === id),
+      familyUnreviewed: rows.some(
+        (o) => o.owned && !o.reviewed && !!o.skillId && family.has(o.skillId),
+      ),
+      ownedUnvalued: owned.unvalued,
+      unvaluedRequired,
+    });
+    if (id) seen.add(id);
     // 값이 있으면 조건에 맞는 스킬이라(scoreOf) 비율을 그대로 쓴다
     const ratio = value != null && cost != null && cost > 0 ? value / cost : null;
     out.push({

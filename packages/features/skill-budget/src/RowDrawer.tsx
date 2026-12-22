@@ -2,7 +2,7 @@
  * 후보 한 줄 상세·수정(SPB-03): 분류·설명, 힌트 Lv, 총비용, 확인·필수·습득, 이름 고르기, 인식 원문.
  */
 import { useEffect, useState } from 'preact/hooks';
-import type { Candidate } from '@uma/domain/budget';
+import { MAX_POINTS, type Candidate } from '@uma/domain/budget';
 import {
   Badge,
   Button,
@@ -21,7 +21,7 @@ import { m } from './messages.ts';
 import { chooseSkill, removeRow, updateRow } from './model.ts';
 import { save } from './save.ts';
 import type { StoredRow } from './store.ts';
-import { CLASS_ICON, GRADE_TONE, skillClass } from './view.ts';
+import { CLASS_ICON, GRADE_TONE, parseCost, skillClass } from './view.ts';
 
 /** 스킬 설명(상세 파일은 처음 열 때만 불러온다. 실패하면 설명 없이 둔다) */
 function useDescription(skillId: string | null): string | null {
@@ -46,14 +46,7 @@ const HINT_OPTIONS = [
   ...[0, 1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `Lv${n}` })),
 ];
 
-type RowPatch = Partial<StoredRow>;
-
-/** 총비용 입력: 비우거나 정수가 아니면 자동 계산(null), 범위를 넘으면 맞춘다 */
-function parseCost(text: string): number | null {
-  const n = Number(text);
-  if (text.trim() === '' || !Number.isInteger(n)) return null;
-  return Math.min(20000, Math.max(0, n));
-}
+type Patch = (p: Partial<StoredRow>) => void;
 
 function CostFields({
   row,
@@ -63,7 +56,7 @@ function CostFields({
   row: StoredRow;
   /** 힌트로 계산한 비용(비웠을 때 쓰는 값) */
   expected: number | null;
-  patch: (p: RowPatch) => void;
+  patch: Patch;
 }) {
   return (
     <div class="spb-grid">
@@ -84,7 +77,7 @@ function CostFields({
             type="number"
             inputMode="numeric"
             min={0}
-            max={20000}
+            max={MAX_POINTS}
             placeholder={expected == null ? '' : String(expected)}
             value={row.cost == null ? '' : String(row.cost)}
             onChange={(v) => patch({ cost: parseCost(v) })}
@@ -110,7 +103,7 @@ function CostCompare({ row, candidate }: { row: StoredRow; candidate: Candidate 
   );
 }
 
-function RowFlags({ row, patch }: { row: StoredRow; patch: (p: RowPatch) => void }) {
+function RowFlags({ row, patch }: { row: StoredRow; patch: Patch }) {
   return (
     <div class="spb-row">
       <Checkbox
@@ -170,7 +163,7 @@ export function RowDrawer({
   onClose: () => void;
 }) {
   const key = row?.key ?? '';
-  const patch = (p: RowPatch) => void save((s) => updateRow(s, key, p));
+  const patch: Patch = (p) => void save((s) => updateRow(s, key, p));
   const description = useDescription(row?.skillId ?? null);
   const skill = row?.skillId ? data.index.byId(row.skillId) : undefined;
   const cls = skillClass(skill, candidate);

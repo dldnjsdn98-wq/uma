@@ -1,9 +1,22 @@
 /** 추천 구입 표와 전체 후보 표 */
-import { Badge, EmptyState, HelpIcon, Icon, Table, ThemeProvider, type Column } from '@uma/ui';
+import type { BudgetPlan } from '@uma/domain/budget';
+import {
+  Badge,
+  Collapsible,
+  EmptyState,
+  HelpIcon,
+  Icon,
+  Table,
+  ThemeProvider,
+  type Column,
+} from '@uma/ui';
 import type { BudgetData } from './data.ts';
 import { m } from './messages.ts';
+import type { StoredRow } from './store.ts';
 import {
+  candidateRows,
   CLASS_ICON,
+  excludedGroups,
   fmtInt,
   fmtValue,
   GRADE_TONE,
@@ -66,7 +79,7 @@ export function PickTable({
   );
 }
 
-export function CandidateTable({
+function CandidateTable({
   rows,
   selected,
   onSelect,
@@ -154,5 +167,47 @@ export function CandidateTable({
         empty={<EmptyState icon="coins" title={m.result.emptyNoRows} />}
       />
     </ThemeProvider>
+  );
+}
+
+/** 전체 후보(접어 둠): 계산 제외 사유와 후보 표 */
+export function AllCandidates({
+  data,
+  rows,
+  plan,
+  selected,
+  onSelect,
+}: {
+  data: BudgetData;
+  rows: readonly StoredRow[];
+  plan: BudgetPlan | null;
+  selected: string | null;
+  onSelect: (key: string) => void;
+}) {
+  const excludedList = excludedGroups(plan);
+  const excluded = excludedList.reduce((n, g) => n + g.names.length, 0);
+  return (
+    <Collapsible title={m.candidates.title(rows.length)}>
+      <div class="spb-stack">
+        <div class="spb-row spb-row--spread">
+          <span class="uma-muted">{m.candidates.excluded(excluded)}</span>
+        </div>
+        {excludedList.length > 0 && (
+          <ul class="spb-list uma-muted" aria-label={m.basis.excluded}>
+            {excludedList.map((g) => (
+              <li key={g.reason}>
+                {m.reasonText(g.reason)}: {g.names.join(', ')}
+              </li>
+            ))}
+          </ul>
+        )}
+        <CandidateTable
+          data={data}
+          rows={candidateRows(rows, plan)}
+          selected={selected}
+          onSelect={onSelect}
+        />
+      </div>
+    </Collapsible>
   );
 }

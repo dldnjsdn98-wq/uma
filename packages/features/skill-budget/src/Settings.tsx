@@ -1,12 +1,11 @@
 /** 보유 Pt·상태 할인·균형 규칙(SPB-01·04) */
 import { useEffect, useState } from 'preact/hooks';
+import { STATUS_DISCOUNTS, type StatusDiscount } from '@uma/domain/budget';
 import { Field, HelpIcon, Input, Segmented, Switch } from '@uma/ui';
 import { m } from './messages.ts';
 import { save } from './save.ts';
 import { budgetState } from './state.ts';
 import { fmtInt, parsePoints } from './view.ts';
-
-const DISCOUNTS = [0, 4, 10] as const;
 
 export function Settings() {
   const s = budgetState.value.value;
@@ -38,8 +37,11 @@ export function Settings() {
         <Segmented
           label={m.settings.discount}
           value={String(s.discount)}
-          items={DISCOUNTS.map((d) => ({ value: String(d), label: m.settings.discounts[d] }))}
-          onChange={(v) => void save((st) => ({ ...st, discount: Number(v) as 0 | 4 | 10 }))}
+          items={STATUS_DISCOUNTS.map((d) => ({
+            value: String(d),
+            label: m.settings.discounts[d],
+          }))}
+          onChange={(v) => void save((st) => ({ ...st, discount: Number(v) as StatusDiscount }))}
         />
       </div>
       <div class="spb-field">

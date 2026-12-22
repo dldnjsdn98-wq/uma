@@ -4,12 +4,10 @@
  */
 import { useSignal } from '@preact/signals';
 import { useMemo } from 'preact/hooks';
-import type { BudgetPlan } from '@uma/domain/budget';
 import type { FeaturePageProps } from '@uma/schema';
 import { useLoad } from '@uma/runtime';
 import {
   Button,
-  Collapsible,
   Dialog,
   EmptyState,
   Field,
@@ -19,8 +17,9 @@ import {
   toast,
   type PickerOption,
 } from '@uma/ui';
-import { CandidateTable, PickTable } from './BudgetTables.tsx';
+import { AllCandidates, PickTable } from './BudgetTables.tsx';
 import { loadData, requestGuides, type BudgetData } from './data.ts';
+import { GoalLine } from './GoalLine.tsx';
 import { ImportDrawer } from './ImportDrawer.tsx';
 import { m } from './messages.ts';
 import { addSkill, resetState } from './model.ts';
@@ -29,9 +28,8 @@ import { RowDrawer } from './RowDrawer.tsx';
 import { save } from './save.ts';
 import { Settings } from './Settings.tsx';
 import { budgetState, currentPlan, guideTargets } from './state.ts';
-import type { StoredRow } from './store.ts';
-import { Basis, GoalLine, Summary } from './Summary.tsx';
-import { candidateRows, excludedGroups, pickRows } from './view.ts';
+import { Basis, Summary } from './Summary.tsx';
+import { pickRows } from './view.ts';
 import './skill-budget.css';
 
 /** 스킬 데이터를 읽는다. 지난번 공략 읽기가 실패했으면 화면을 열 때 공략도 다시 읽는다 */
@@ -64,48 +62,6 @@ function AddSkill({ data, options }: { data: BudgetData; options: readonly Picke
         />
       )}
     </Field>
-  );
-}
-
-/** 전체 후보(접어 둠): 계산 제외 사유와 후보 표 */
-function AllCandidates({
-  data,
-  rows,
-  plan,
-  selected,
-  onSelect,
-}: {
-  data: BudgetData;
-  rows: readonly StoredRow[];
-  plan: BudgetPlan | null;
-  selected: string | null;
-  onSelect: (key: string) => void;
-}) {
-  const excluded = plan?.candidates.filter((c) => c.reason != null).length ?? 0;
-  const excludedList = excludedGroups(plan);
-  return (
-    <Collapsible title={m.candidates.title(rows.length)}>
-      <div class="spb-stack">
-        <div class="spb-row spb-row--spread">
-          <span class="uma-muted">{m.candidates.excluded(excluded)}</span>
-        </div>
-        {excludedList.length > 0 && (
-          <ul class="spb-list uma-muted" aria-label={m.basis.excluded}>
-            {excludedList.map((g) => (
-              <li key={g.reason}>
-                {m.reasonText(g.reason)}: {g.names.join(', ')}
-              </li>
-            ))}
-          </ul>
-        )}
-        <CandidateTable
-          data={data}
-          rows={candidateRows(rows, plan)}
-          selected={selected}
-          onSelect={onSelect}
-        />
-      </div>
-    </Collapsible>
   );
 }
 

@@ -64,8 +64,9 @@ export interface OptimizeSuccess<T extends OptimizeItem> {
   balanceMet: boolean;
 }
 
-export type OptimizeResult<T extends OptimizeItem> =
-  OptimizeSuccess<T> | { ok: false; error: OptimizeError };
+type Fail = { ok: false; error: OptimizeError };
+
+export type OptimizeResult<T extends OptimizeItem> = OptimizeSuccess<T> | Fail;
 
 interface State<T> {
   /** 공략 우선순위 점수(높은 순위일수록 큰 2의 거듭제곱 합) */
@@ -88,8 +89,6 @@ function priorityWeights(priority: readonly string[]): Map<string, number> {
   const list = [...new Set(priority)].slice(0, MAX_PRIORITY);
   return new Map(list.map((id, r) => [id, 2 ** (list.length - 1 - r)]));
 }
-
-type Fail = { ok: false; error: OptimizeError };
 
 /** 계산할 수 없는 입력(Pt 범위, 계산 제외된 필수, 필수 비용 초과)이면 오류 */
 function inputError(rows: readonly OptimizeItem[], points: number): OptimizeError | null {
@@ -139,6 +138,51 @@ function balanceNeed(balance: BalanceTargets | null): BalanceNeed {
   };
 }
 
+/**
+ * DP 상태 키: ((cost × R) + rec) × A + acc. 채울 균형이 없으면 R = A = 1이라 키 = cost.
+ * rec·acc는 필요한 양까지만 센다.
+ */
+interface KeySpace {
+  need: BalanceNeed;
+  R: number;
+  A: number;
+}
+
+function splitKey(key: number, { R, A }: KeySpace): { cost: number; rec: number; acc: number } {
+  const acc = key % A;
+  const rest = (key - acc) / A;
+  const rec = rest % R;
+  return { cost: (rest - rec) / R, rec, acc };
+}
+
+/** 계열 하나를 더 본 다음 상태들(options의 null = 이 계열에서는 사지 않음) */
+function addGroup<T extends OptimizeItem>(
+  dp: ReadonlyMap<number, State<T>>,
+  options: readonly (T | null)[],
+  points: number,
+  space: KeySpace,
+  weights: ReadonlyMap<string, number>,
+): Map<number, State<T>> {
+  const { need, R, A } = space;
+  const next = new Map<number, State<T>>();
+  for (const [key, entry] of dp) {
+    const s = splitKey(key, space);
+    for (const row of options) {
+      const c = s.cost + (row?.cost ?? 0);
+      if (c > points) continue;
+      const rec = Math.min(need.rec, s.rec + (row ? healUnits(row.recoveryPct ?? 0) : 0));
+      const acc = Math.min(need.acc, s.acc + (row?.lateAccel ? 1 : 0));
+      const k = (c * R + rec) * A + acc;
+      const value = entry.value + (row?.value ?? 0);
+      const prio = entry.prio + (row ? (weights.get(row.id) ?? 0) : 0);
+      const prev = next.get(k);
+      if (!prev || prev.prio < prio || (prev.prio === prio && prev.value < value))
+        next.set(k, { prio, value, items: row ? [...entry.items, row] : entry.items });
+    }
+  }
+  return next;
+}
+
 /** 배낭 DP. 균형을 채우는 조합이 있으면 그중에서, 없으면 전체에서 가장 좋은 조합을 고른다 */
 function search<T extends OptimizeItem>(
   groups: ReadonlyMap<string, readonly T[]>,
@@ -146,49 +190,17 @@ function search<T extends OptimizeItem>(
   need: BalanceNeed,
   weights: ReadonlyMap<string, number>,
 ): { ok: true; cost: number; best: State<T> } | Fail {
-  const { rec: recNeed, acc: accNeed } = need;
-  const R = recNeed + 1;
-  const A = accNeed + 1;
-  const tracked = recNeed > 0 || accNeed > 0;
-  // 키: ((cost × R) + rec) × A + acc — 균형을 끄면 R = A = 1이라 키 = cost
-  const keyOf = (cost: number, rec: number, acc: number) => (cost * R + rec) * A + acc;
-  const split = (key: number) => {
-    const acc = key % A;
-    const rest = (key - acc) / A;
-    const rec = rest % R;
-    return { cost: (rest - rec) / R, rec, acc };
-  };
-
+  const space: KeySpace = { need, R: need.rec + 1, A: need.acc + 1 };
   let dp = new Map<number, State<T>>([[0, { prio: 0, value: 0, items: [] }]]);
   for (const [group, list] of groups) {
     const must = list.filter((r) => r.required);
     if (must.length > 1) return { ok: false, error: { code: 'required-same-family', group } };
-    const options: (T | null)[] = must.length ? must : [null, ...list];
-    const next = new Map<number, State<T>>();
-    for (const [key, entry] of dp) {
-      const s = tracked ? split(key) : { cost: key, rec: 0, acc: 0 };
-      for (const row of options) {
-        const c = s.cost + (row?.cost ?? 0);
-        if (c > points) continue;
-        const rec = Math.min(recNeed, s.rec + (row ? healUnits(row.recoveryPct ?? 0) : 0));
-        const acc = Math.min(accNeed, s.acc + (row?.lateAccel ? 1 : 0));
-        const k = tracked ? keyOf(c, rec, acc) : c;
-        const value = entry.value + (row?.value ?? 0);
-        const prio = entry.prio + (row ? (weights.get(row.id) ?? 0) : 0);
-        const prev = next.get(k);
-        if (!prev || prev.prio < prio || (prev.prio === prio && prev.value < value))
-          next.set(k, { prio, value, items: row ? [...entry.items, row] : entry.items });
-      }
-    }
-    dp = next;
+    dp = addGroup(dp, must.length ? must : [null, ...list], points, space, weights);
   }
   if (!dp.size) return { ok: false, error: { code: 'infeasible' } };
 
-  const all = [...dp].map(([key, st]) => ({
-    ...(tracked ? split(key) : { cost: key, rec: 0, acc: 0 }),
-    st,
-  }));
-  const feasible = all.filter((x) => x.rec >= recNeed && x.acc >= accNeed);
+  const all = [...dp].map(([key, st]) => ({ ...splitKey(key, space), st }));
+  const feasible = all.filter((x) => x.rec >= need.rec && x.acc >= need.acc);
   const pool = feasible.length ? feasible : all;
   const best = [...pool].sort(
     (a, b) => b.st.prio - a.st.prio || b.st.value - a.st.value || a.cost - b.cost,

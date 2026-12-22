@@ -1,53 +1,9 @@
-/** 현재 목표 줄, 추천 요약(사용·남는 Pt·균형), 계산 근거 */
-import { activeGoalProfile, goalProfileStatus } from '@uma/feature-goal/selectors';
-import { navigate } from '@uma/runtime';
-import {
-  Badge,
-  Button,
-  Collapsible,
-  HelpIcon,
-  Icon,
-  Notice,
-  Skeleton,
-  Stat,
-  StatRow,
-} from '@uma/ui';
+/** 추천 요약(사용·남는 Pt·균형)과 계산 근거 */
+import { activeGoalProfile } from '@uma/feature-goal/selectors';
+import { Badge, Collapsible, Notice, Stat, StatRow } from '@uma/ui';
 import { m } from './messages.ts';
 import { budgetState, currentPlan, guideTargets } from './state.ts';
-
-export function GoalLine() {
-  const profile = activeGoalProfile.value;
-  const status = goalProfileStatus.value;
-  if (status === 'loading') return <Skeleton width="12rem" />;
-  if (!profile)
-    return (
-      <div class="spb-row">
-        <Badge tone="warn" icon="warning">
-          {m.goal.none}
-        </Badge>
-        <span class="uma-muted">{m.goal.noneHint}</span>
-        <Button size="sm" icon="target" onClick={() => navigate('/goal')}>
-          {m.goal.set}
-        </Button>
-      </div>
-    );
-  return (
-    <div class="spb-row">
-      <Icon name="target" />
-      <span class="uma-strong">{profile.goal.name}</span>
-      {!profile.goal.name.includes(m.paces[profile.goal.pace] ?? '') && (
-        <Badge>{m.paces[profile.goal.pace]}</Badge>
-      )}
-      <Badge tone={profile.valuator.measured ? 'ok' : 'neutral'}>
-        {profile.valuator.measured ? m.goal.measured : m.goal.estimated}
-      </Badge>
-      <HelpIcon>{m.goal.valueHelp}</HelpIcon>
-      {(guideTargets.value?.prioritizedSkillIds.length ?? 0) > 0 && (
-        <Badge tone="accent">{m.goal.guide}</Badge>
-      )}
-    </div>
-  );
-}
+import { fmtInt } from './view.ts';
 
 /** 추천에 든 그 분야 스킬 수(회복량이 있는 스킬 / 종반 가속 스킬) */
 const pickedIn = (
@@ -69,12 +25,8 @@ export function Summary() {
   return (
     <div class="spb-stack">
       <StatRow>
-        <Stat
-          label={m.stats.used}
-          value={r.cost.toLocaleString('ko-KR')}
-          unit={`/ ${s.points.toLocaleString('ko-KR')} Pt`}
-        />
-        <Stat label={m.stats.left} value={r.remaining.toLocaleString('ko-KR')} unit="Pt" accent />
+        <Stat label={m.stats.used} value={fmtInt(r.cost)} unit={`/ ${fmtInt(s.points)} Pt`} />
+        <Stat label={m.stats.left} value={fmtInt(r.remaining)} unit="Pt" accent />
         <Stat label={m.stats.picks} value={r.items.length} unit={m.stats.picksUnit} />
       </StatRow>
       {r.balance.length > 0 && (
