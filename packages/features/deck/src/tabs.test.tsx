@@ -163,6 +163,9 @@ describe('카드 상세의 고정 칸', () => {
     open('30003');
     const select = screen.getByLabelText('이 칸에 고정', { selector: 'select' });
     expect([...(select as HTMLSelectElement).options].map((o) => o.value)).toEqual(['5']);
+    // 화면 글자와 같은 말을 툴팁으로 되풀이하지 않는다(D62)
+    expect(screen.getAllByText('미보유(풀돌로 계산)')).toHaveLength(1);
+    expect(screen.queryByRole('tooltip', { hidden: true })).toBeNull();
     await click(button('이 칸에 고정'));
     expect(saved().locked[5]).toBe('30003');
   });
