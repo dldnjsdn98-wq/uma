@@ -6,7 +6,7 @@
 import { normalizeText } from '@uma/core';
 import type { FactorColor, RecognitionEvent, RgbaPixels } from '@uma/schema/capture';
 import { createTracker, majorityVote, type FactorCardHit, type Tracker } from '@uma/vision';
-import type { RecognizerContext, ScreenRecognizer } from '../registry.ts';
+import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
 
 /** 이름 표가 이만큼 모이면(그리고 충돌이 없으면) 더 읽지 않는다 */
 const NAME_READS = 3;
@@ -134,6 +134,104 @@ export const cleanOcrText = (s: string): string =>
     .replace(/\s+/g, ' ')
     .trim();
 
+const newTrack = (): Track => ({
+  names: [],
+  ambiguous: new Set<string>(),
+  ambiguousAt: [],
+  raw: [],
+  stars: [],
+  colors: [],
+  tries: 0,
+  lastEmitted: '',
+  lastFrame: -1,
+});
+
+function needsOcr(t: Track): boolean {
+  if (t.tries >= MAX_OCR) return false;
+  const v = majorityVote(t.names);
+  return v.total < NAME_READS || v.conflict;
+}
+
+type FactorEvent = Extract<RecognitionEvent, { type: 'factor' }>;
+
+/** 지금까지의 표로 정한 카드 값 */
+function toEvent(key: string, t: Track, at: number): FactorEvent {
+  const name = majorityVote(t.names);
+  const stars = majorityVote(t.stars);
+  const color = majorityVote(t.colors);
+  const rawTally = majorityVote(t.raw).tally.map((x) => x.value);
+  return {
+    type: 'factor',
+    at,
+    key,
+    name: name.value,
+    stars: stars.value,
+    color: color.value,
+    votes: { name: name.votes, stars: stars.votes, total: Math.max(name.total, stars.total) },
+    // 다수 이름이 애매한 보정(○/◎ 등)에서만 나왔으면 확인 필요
+    conflict:
+      name.conflict ||
+      stars.conflict ||
+      (name.value !== null &&
+        t.ambiguous.has(name.value) &&
+        !t.names.some((n, i) => n === name.value && !t.ambiguousAt.includes(i))),
+    raw: rawTally,
+    ...(t.thumb ? { thumb: t.thumb } : {}),
+  };
+}
+
+/** 다시 보낼지 정하는 값(썸네일·원문은 빼고) */
+const signature = (e: FactorEvent) =>
+  `${e.name}|${e.stars}|${e.color}|${e.votes.name}/${e.votes.stars}/${e.votes.total}|${e.conflict}`;
+
+/** 이름부터 별 줄 아래까지의 카드 썸네일. 자를 수 없으면 undefined */
+async function cropThumb(ctx: RecognizerContext, frameId: number, card: FactorCardHit) {
+  const r = card.name;
+  try {
+    return await ctx.analyzer.crop(
+      frameId,
+      {
+        x: r.x - r.width * 0.12,
+        y: r.y,
+        width: r.width * 1.2,
+        height: card.band.y + card.band.height - r.y + 4,
+      },
+      120,
+    );
+  } catch {
+    return undefined;
+  }
+}
+
+/** 카드 이름을 차례로 읽어 이름 표를 더한다(사전이 있으면 사전 이름으로 보정) */
+async function readNames(
+  queue: readonly { card: FactorCardHit; track: Track }[],
+  frameId: number,
+  ctx: RecognizerContext,
+  dict: NameDictionary | null,
+): Promise<void> {
+  if (!ctx.ocr || !queue.length) return;
+  const images = await ctx.analyzer.factorNames(
+    frameId,
+    queue.map((q) => q.card),
+  );
+  for (const [i, { track }] of queue.entries()) {
+    if (ctx.signal.aborted) break;
+    track.tries++;
+    const res = await ctx.ocr.recognize(images[i]!, { psm: 7, signal: ctx.signal });
+    const raw = cleanOcrText(res.text);
+    if (raw) track.raw.push(raw);
+    const fix = raw && dict ? dict.correct(raw) : null;
+    // 사전이 있으면 사전 이름만 쓴다
+    const fixed = dict ? (fix?.name ?? null) : raw || null;
+    if (fix?.ambiguous) {
+      track.ambiguous.add(fix.name);
+      track.ambiguousAt.push(track.names.length);
+    }
+    track.names.push(fixed);
+  }
+}
+
 export function factorRecognizer(): ScreenRecognizer {
   let tracker: Tracker<Track> = createTracker<Track>(1, 'factor:');
   let segment = 0;
@@ -147,35 +245,16 @@ export function factorRecognizer(): ScreenRecognizer {
     tracker = createTracker<Track>(radius, `factor:s${segment}:`);
   };
 
-  const toEvent = (key: string, t: Track, at: number): RecognitionEvent => {
-    const name = majorityVote(t.names);
-    const stars = majorityVote(t.stars);
-    const color = majorityVote(t.colors);
-    const rawTally = majorityVote(t.raw).tally.map((x) => x.value);
-    return {
-      type: 'factor',
-      at,
-      key,
-      name: name.value,
-      stars: stars.value,
-      color: color.value,
-      votes: { name: name.votes, stars: stars.votes, total: Math.max(name.total, stars.total) },
-      // 다수 이름이 애매한 보정(○/◎ 등)에서만 나왔으면 확인 필요
-      conflict:
-        name.conflict ||
-        stars.conflict ||
-        (name.value !== null &&
-          t.ambiguous.has(name.value) &&
-          !t.names.some((n, i) => n === name.value && !t.ambiguousAt.includes(i))),
-      raw: rawTally,
-      ...(t.thumb ? { thumb: t.thumb } : {}),
-    };
-  };
-
-  const needsOcr = (t: Track) => {
-    if (t.tries >= MAX_OCR) return false;
-    const v = majorityVote(t.names);
-    return v.total < NAME_READS || v.conflict;
+  /** 스크롤만큼 옮기거나 새 구간을 시작한다. 추적이 크게 깨졌으면(다른 개체·탭 전환일 수 있음) true */
+  const followScroll = (frame: AnalyzedFrame, radius: number): boolean => {
+    const { scroll } = frame.info;
+    if (!frame.kindChanged && scroll?.ok) {
+      offset += scroll.dy;
+      return false;
+    }
+    const broken = !frame.kindChanged && !!scroll && scroll.error > 25 && tracker.all().length > 0;
+    newSegment(radius);
+    return broken;
   };
 
   return {
@@ -193,82 +272,27 @@ export function factorRecognizer(): ScreenRecognizer {
       }
       // 줄 간격(열 폭의 약 0.3)보다 충분히 작게: 이웃 줄 카드와 섞이지 않게
       const radius = Math.max(8, (list.width / columns) * 0.12);
-      if (frame.kindChanged || !info.scroll) newSegment(radius);
-      else if (!info.scroll.ok) {
-        // 같은 화면에서 추적이 크게 깨짐: 다른 개체(탭 전환)일 수 있다
-        if (info.scroll.error > 25 && tracker.all().length)
-          out.push({ type: 'individual-change', at: frame.at });
-        newSegment(radius);
-      } else offset += info.scroll.dy;
+      if (followScroll(frame, radius)) out.push({ type: 'individual-change', at: frame.at });
 
       const cards = await ctx.analyzer.factorCards(info.id, list, columns);
       const touched = new Map<string, Track>();
       const ocrQueue: { card: FactorCardHit; track: Track }[] = [];
       for (const card of cards) {
         const content = { x: card.center.x, y: card.center.y - list.y + offset };
-        const { track } = tracker.assign(content, () => ({
-          names: [],
-          ambiguous: new Set<string>(),
-          ambiguousAt: [],
-          raw: [],
-          stars: [],
-          colors: [],
-          tries: 0,
-          lastEmitted: '',
-          lastFrame: -1,
-        }));
+        const { track } = tracker.assign(content, newTrack);
         const t = track.data;
         if (t.lastFrame === frame.index) continue;
         t.lastFrame = frame.index;
         t.stars.push(card.stars);
         if (card.color) t.colors.push(card.color);
-        if (!t.thumb) {
-          try {
-            const r = card.name;
-            t.thumb = await ctx.analyzer.crop(
-              info.id,
-              {
-                x: r.x - r.width * 0.12,
-                y: r.y,
-                width: r.width * 1.2,
-                height: card.band.y + card.band.height - r.y + 4,
-              },
-              120,
-            );
-          } catch {
-            /* 없이 */
-          }
-        }
+        t.thumb ??= await cropThumb(ctx, info.id, card);
         touched.set(track.key, t);
         if (ctx.ocr && needsOcr(t)) ocrQueue.push({ card, track: t });
       }
-      if (ctx.ocr && ocrQueue.length) {
-        const images = await ctx.analyzer.factorNames(
-          info.id,
-          ocrQueue.map((q) => q.card),
-        );
-        for (let i = 0; i < ocrQueue.length; i++) {
-          if (ctx.signal.aborted) break;
-          const { track } = ocrQueue[i]!;
-          track.tries++;
-          const res = await ctx.ocr.recognize(images[i]!, { psm: 7, signal: ctx.signal });
-          const raw = cleanOcrText(res.text);
-          if (raw) track.raw.push(raw);
-          const fix = raw && dict ? dict.correct(raw) : null;
-          const fixed = raw ? (dict ? (fix?.name ?? null) : raw) : null;
-          if (fix?.ambiguous) {
-            track.ambiguous.add(fix.name);
-            track.ambiguousAt.push(track.names.length);
-          }
-          track.names.push(fixed);
-        }
-      }
+      await readNames(ocrQueue, info.id, ctx, dict);
       for (const [key, t] of touched) {
         const e = toEvent(key, t, frame.at);
-        const sig =
-          e.type === 'factor'
-            ? `${e.name}|${e.stars}|${e.color}|${e.votes.name}/${e.votes.stars}/${e.votes.total}|${e.conflict}`
-            : '';
+        const sig = signature(e);
         if (sig === t.lastEmitted) continue;
         t.lastEmitted = sig;
         out.push(e);

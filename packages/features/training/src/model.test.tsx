@@ -15,16 +15,14 @@ import type { TrainingEvent, TrainingEventsFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
 import type { MergedGimmick } from '@uma/domain/guides';
 import feature from './index.ts';
+import { deckSlotViews } from './deck-view.ts';
+import { isOverlaySnapshot, overlayDeck, overlaySnapshot } from './overlay-model.ts';
 import {
-  deckSlotViews,
   recordDate,
   gimmickCards,
   gimmickScreenOf,
-  overlayDeck,
   describeChoice,
-  isOverlaySnapshot,
   matchDiag,
-  overlaySnapshot,
   sameDeck,
   statTotal,
   summarize,

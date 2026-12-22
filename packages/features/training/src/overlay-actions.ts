@@ -6,7 +6,7 @@
 /** save-event: [이 이벤트 저장](TRN-10), resume: 일시 정지 중 [다시 시작](UI 점검 #10) */
 export type OverlayAction = { type: 'save-event' } | { type: 'resume' };
 
-export const OVERLAY_ACTIONS_CHANNEL = 'uma-training-actions';
+const OVERLAY_ACTIONS_CHANNEL = 'uma-training-actions';
 
 const isAction = (v: unknown): v is OverlayAction => {
   const t = !!v && typeof v === 'object' ? (v as { type?: unknown }).type : null;

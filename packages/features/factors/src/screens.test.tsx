@@ -1,0 +1,402 @@
+// @vitest-environment jsdom
+/** 편집기·목록 화면의 동작(저장소·media는 메모리, 이미지 디코딩·인식은 가짜) */
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { buildFactorCatalog } from '@uma/domain/factors';
+import { initRuntime, intents, startFeatures } from '@uma/runtime';
+import type * as StorageModule from '@uma/storage';
+import type { ImageCodec, MediaStore, Storage } from '@uma/storage';
+import type { RgbaImage } from '@uma/vision';
+import type { RecognizeOptions, RecognizeResult } from './recognize/recognize.ts';
+
+// jsdom의 Blob은 structuredClone(메모리 저장소)을 지나면 Blob이 아니게 된다: Node 것을 쓴다
+await vi.hoisted(async () => {
+  const { Blob, File } = await import('node:buffer');
+  Object.assign(globalThis, { Blob, File });
+});
+const recognizer = vi.hoisted(() => ({
+  run: null as null | ((imgs: unknown[], o: unknown) => Promise<unknown>),
+}));
+const crops = vi.hoisted(() => ({ used: [] as unknown[] }));
+
+vi.mock('@uma/feature-goal/selectors', async () => {
+  const { signal } = await import('@preact/signals');
+  return { activeGoalProfile: signal(null), goalProfileStatus: signal('none') };
+});
+vi.mock('./data.ts', () => ({
+  loadCatalog: async () =>
+    buildFactorCatalog({ skills: [], details: [], catalog: { items: [], raceNames: [] } }),
+  loadGuides: async () => [],
+}));
+vi.mock('@uma/workers/ocr', () => ({ ocrEngine: () => ({}) }));
+vi.mock('./recognize/worker-client.ts', () => ({ pixelsWorker: () => ({}) }));
+vi.mock('./recognize/recognize.ts', async (orig) => ({
+  ...(await orig<object>()),
+  recognizeFactorImages: (imgs: unknown[], o: unknown) => recognizer.run!(imgs, o),
+}));
+vi.mock('./image-io.ts', async (orig) => ({
+  ...(await orig<object>()),
+  autoCrop: () => ({ top: 40, bottom: 20, left: 10, right: 5 }),
+  cropForRecognize: (_b: unknown, crop: unknown): RgbaImage => {
+    crops.used.push(crop);
+    return { width: 1, height: 1, data: new Uint8ClampedArray(4) };
+  },
+}));
+
+// 기본 해석기는 브라우저 캔버스가 있어야 한다: 크기만 돌려주는 해석기로 바꾼다
+vi.mock('@uma/storage', async (orig) => {
+  const real = await orig<typeof StorageModule>();
+  let store: MediaStore | null = null;
+  const codec: ImageCodec = {
+    analyze: async () => ({ width: 1080, height: 2340, thumb: new Blob(['t']) }),
+  };
+  return {
+    ...real,
+    mediaOf: (s: Storage) => (store ??= real.createMediaStore(s, { codec })),
+  };
+});
+
+const { createMemoryBackend, createStorage } = await import('@uma/storage');
+const { default: factors } = await import('./index.ts');
+const { default: FactorsPage } = await import('./FactorsPage.tsx');
+const { newIndividual, saveIndividual } = await import('./actions.ts');
+const { deps, ensureCatalog, individuals, pastedImages } = await import('./state.ts');
+const { toast } = await import('@uma/ui');
+
+const png = (name: string) => new File([name], `${name}.png`, { type: 'image/png' });
+const path = () => location.hash.replace(/^#/, '');
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+const click = (name: string | RegExp) => act(async () => void fireEvent.click(button(name)));
+const photos = () => screen.queryAllByRole('button', { name: '빼기' }).length;
+
+function paste(...files: File[]) {
+  const e = new Event('paste', { bubbles: true, cancelable: true });
+  Object.assign(e, {
+    clipboardData: {
+      items: files.map((f) => ({ kind: 'file', type: f.type, getAsFile: () => f })),
+    },
+  });
+  window.dispatchEvent(e);
+}
+
+/** act 밖에서 그린 화면의 effect는 다음 프레임(늦어도 35ms) 뒤에 돈다 */
+const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 60)));
+
+const open = async (subpath: string, query = '') => {
+  const view = render(
+    <FactorsPage subpath={subpath} query={new URLSearchParams(query)} {...({} as object)} />,
+  );
+  if (subpath) await screen.findByRole('textbox', { name: '개체 이름' });
+  else await screen.findByRole('heading', { name: '인자 평가' });
+  await settle(); // 붙여넣기 듣기 같은 effect까지 끝낸다
+  return view;
+};
+const addText = async (text: string) => {
+  if (!screen.queryByRole('textbox', { name: '텍스트로 추가' })) await click('텍스트로 추가');
+  fireEvent.input(screen.getByRole('textbox', { name: '텍스트로 추가' }), {
+    target: { value: text },
+  });
+  await click('추가');
+};
+const seed = (name: string, init: object = {}) =>
+  saveIndividual(deps(), newIndividual(deps(), { name, ...init }));
+const entry = (id: string, name: string, stars: 1 | 2 | 3 | null, reviewed = true) => ({
+  id,
+  name,
+  stars,
+  reviewed,
+  sources: ['직접 입력'],
+  origin: 'manual' as const,
+});
+
+beforeAll(async () => {
+  // jsdom에 없는 것: 이미지 디코딩, 대화상자 열기, object URL
+  vi.stubGlobal('createImageBitmap', async (b: Blob) => {
+    if ((await b.text()).startsWith('bad')) throw new Error('decode');
+    return { width: 1080, height: 2340, close() {} };
+  });
+  URL.createObjectURL = () => 'blob:x';
+  URL.revokeObjectURL = () => undefined;
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+    this.open = false;
+  };
+  initRuntime({
+    storage: createStorage(createMemoryBackend()),
+    platform: { kind: 'web', info: { appVersion: '0' }, files: {} },
+  } as never);
+  await startFeatures([factors]);
+  await ensureCatalog();
+});
+beforeEach(async () => {
+  recognizer.run = null;
+  crops.used = [];
+  for (const { value } of await deps().individuals.list())
+    await deps().individuals.delete(value.id);
+  await deps().draft.set({ individual: null });
+  await deps().media.releaseOwners('factors:');
+  await waitFor(() => expect(individuals.value).toHaveLength(0));
+  location.hash = '';
+});
+afterEach(cleanup);
+
+describe('편집기: 저장·임시 저장·삭제', () => {
+  it('텍스트로 넣고 이름을 바꿔 저장하면 개체가 남고 그 개체 주소로 간다', async () => {
+    await open('new');
+    await addText('스피드 3\n중거리 2');
+    expect(screen.getByRole('button', { name: /스피드/ })).toBeTruthy();
+    fireEvent.input(screen.getByRole('textbox', { name: '개체 이름' }), {
+      target: { value: '키타산' },
+    });
+    await click('모두 확인');
+    await act(async () => void fireEvent.click(screen.getByRole('checkbox')));
+    await click('저장');
+    await waitFor(() => expect(path()).toMatch(/^\/factors\/f/));
+    const [saved] = await deps().individuals.list();
+    expect(path()).toBe(`/factors/${saved!.value.id}`);
+    expect(saved!.value).toMatchObject({
+      name: '키타산',
+      complete: true,
+      factors: [
+        { name: '스피드', stars: 3, reviewed: true },
+        { name: '중거리', stars: 2, reviewed: true },
+      ],
+    });
+  });
+
+  it('임시 저장한 값을 이어서 열고, 저장하면 임시 입력을 비운다', async () => {
+    const first = await open('new');
+    await addText('파워 1');
+    await click('임시 저장');
+    await waitFor(async () => expect((await deps().draft.get()).individual).not.toBeNull());
+    first.unmount();
+    await open('draft');
+    expect(screen.getByRole('button', { name: /파워/ })).toBeTruthy();
+    await click('저장');
+    await waitFor(async () => expect((await deps().draft.get()).individual).toBeNull());
+    expect(await deps().individuals.list()).toHaveLength(1);
+  });
+
+  it('고친 뒤 목록으로 갈 때만 묻고, 거절하면 남는다', async () => {
+    const ind = await seed('가');
+    const ask = vi.fn(() => false);
+    vi.stubGlobal('confirm', ask);
+    await open(ind.id);
+    await addText('파워 1');
+    await click('목록');
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(path()).toBe('');
+    ask.mockReturnValue(true);
+    await click('목록');
+    expect(path()).toBe('/factors');
+  });
+
+  it('삭제를 확인하면 개체를 지우고 목록으로 간다', async () => {
+    const ind = await seed('가');
+    await open(ind.id);
+    await click('삭제');
+    expect(screen.getByText("'가' 개체와 사진을 삭제할까요?")).toBeTruthy();
+    const all = screen.getAllByRole('button', { name: '삭제' });
+    await act(async () => void fireEvent.click(all.at(-1)!));
+    await waitFor(() => expect(path()).toBe('/factors'));
+    expect(await deps().individuals.list()).toHaveLength(0);
+  });
+
+  it('없는 개체는 안내를 보인다', async () => {
+    render(<FactorsPage subpath="none" query={new URLSearchParams()} {...({} as object)} />);
+    expect(await screen.findByText('개체를 찾을 수 없어요')).toBeTruthy();
+  });
+});
+
+describe('편집기: 사진·인식', () => {
+  it('연달아 붙여넣어도 사진이 모두 들어가고, 첫 사진에서만 자동으로 자른다', async () => {
+    await open('new');
+    const ok = vi.spyOn(toast, 'success');
+    await act(async () => {
+      paste(png('a'));
+      paste(png('b'));
+    });
+    await waitFor(() => expect(photos()).toBe(2));
+    expect(ok.mock.calls.map((c) => c[0])).toEqual(['원본 화면 영역을 자동으로 맞췄어요']);
+    await click('임시 저장');
+    await waitFor(async () =>
+      expect((await deps().draft.get()).individual).toMatchObject({
+        images: [expect.any(String), expect.any(String)],
+        imageSettings: { crop: { top: 40, bottom: 20, left: 10, right: 5 } },
+      }),
+    );
+  });
+
+  it('읽지 못한 사진은 빼고 나머지를 넣고, 저장하지 않고 떠나면 사진을 지운다', async () => {
+    const view = await open('new');
+    const err = vi.spyOn(toast, 'error');
+    await act(async () => paste(png('bad'), png('a')));
+    await waitFor(() => expect(photos()).toBe(1));
+    expect(err).toHaveBeenCalledWith('이미지 파일만 넣을 수 있어요');
+    expect(await deps().media.list()).toHaveLength(1);
+    view.unmount();
+    await waitFor(async () => expect(await deps().media.list()).toHaveLength(0));
+  });
+
+  it('인식하는 동안 이름 편집은 잠기고 붙여넣기는 막히며, 결과를 직접 넣은 행에 더한다', async () => {
+    await open('new');
+    await addText('파워 1');
+    await act(async () => paste(png('a')));
+    await waitFor(() => expect(photos()).toBe(1));
+    let finish!: (r: RecognizeResult) => void;
+    let opts!: RecognizeOptions;
+    recognizer.run = (_i, o) => {
+      opts = o as RecognizeOptions;
+      return new Promise((r) => (finish = r as typeof finish));
+    };
+    const info = vi.spyOn(toast, 'show');
+    const ok = vi.spyOn(toast, 'success');
+    await click('인식');
+    await waitFor(() => expect(finish).toBeTruthy());
+    expect(opts.columns).toBe(2);
+    expect(crops.used).toEqual([{ top: 40, bottom: 20, left: 10, right: 5 }]);
+    act(() => opts.onProgress!(3, 8));
+    expect(screen.getByText('인식 중 3/8')).toBeTruthy();
+    expect((screen.getByRole('textbox', { name: '개체 이름' }) as HTMLInputElement).disabled).toBe(
+      true,
+    );
+    await act(async () => paste(png('b')));
+    expect(info).toHaveBeenCalledWith('인식이 끝난 뒤 사진을 넣으세요');
+    await act(async () => {
+      const { id: _, ...row } = entry('x', '스피드', 3, false);
+      finish({ rows: [{ ...row, origin: 'ocr', sources: ['사진 1 · 1열'] }], raw: [], skipped: 0 });
+    });
+    await waitFor(() => expect(ok).toHaveBeenCalledWith('후보 1종. 별 수와 이름을 확인하세요'));
+    expect(photos()).toBe(1);
+    expect(screen.getByRole('button', { name: /파워/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /스피드/ })).toBeTruthy();
+  });
+
+  it('인식을 취소하면 목록을 그대로 두고 안내한다', async () => {
+    await open('new');
+    await act(async () => paste(png('a')));
+    await waitFor(() => expect(photos()).toBe(1));
+    const run = vi.fn(
+      (_i: unknown, o: unknown) =>
+        new Promise((_r, no) =>
+          (o as RecognizeOptions).signal!.addEventListener('abort', () => no(new Error('x'))),
+        ),
+    );
+    recognizer.run = run;
+    const info = vi.spyOn(toast, 'show');
+    await click('인식');
+    await waitFor(() => expect(run).toHaveBeenCalled());
+    await click('취소');
+    await waitFor(() => expect(info).toHaveBeenCalledWith('인식을 취소했어요. 목록은 그대로예요'));
+    expect(button('인식')).toBeTruthy();
+  });
+
+  it('사진 한 장을 다른 개체로 나눈다', async () => {
+    await open('new');
+    await act(async () => paste(png('a'), png('b')));
+    await waitFor(() => expect(photos()).toBe(2));
+    await act(
+      async () => void fireEvent.click(screen.getAllByRole('button', { name: '다른 개체로' })[1]!),
+    );
+    await waitFor(() => expect(photos()).toBe(1));
+    const [other] = await deps().individuals.list();
+    expect(other!.value).toMatchObject({ name: '새 개체 · 분리 2', images: [expect.any(String)] });
+  });
+
+  it('영수증으로 보내고, 돌아온 합성본을 임시 입력에 붙여 자르지 않고 인식한다', async () => {
+    const sent: unknown[] = [];
+    const back = await deps().media.put(png('composite'), { owner: 'receipts:w' });
+    const off = intents.register('receipts', {
+      'receipts.openWithImages': async (p: unknown) => {
+        sent.push(p);
+        return { composite: back.id };
+      },
+    } as never);
+    const first = await open('new');
+    await act(async () => paste(png('a')));
+    await waitFor(() => expect(photos()).toBe(1));
+    await click('영수증으로 합치기');
+    await waitFor(() => expect(path()).toBe('/factors/draft'));
+    off();
+    expect(sent).toEqual([
+      { images: [expect.any(String)], returnTo: '/factors/draft', individualName: '새 개체' },
+    ]);
+    first.unmount();
+    await open('draft');
+    expect(screen.getByRole('button', { name: '원본으로 인식' })).toBeTruthy();
+    recognizer.run = async () => ({ rows: [], raw: [], skipped: 0 });
+    await click('인식');
+    await waitFor(() => expect(crops.used).toEqual([{ top: 0, bottom: 0, left: 0, right: 0 }]));
+  });
+});
+
+describe('편집기: 인자 칩', () => {
+  it('칩을 눌러 별을 고치면 바뀌고, 삭제하면 빠진다', async () => {
+    const ind = await seed('가', { factors: [entry('r1', '스피드', 2), entry('r2', '파워', 1)] });
+    await open(ind.id);
+    await click(/스피드/);
+    const stars = screen.getByRole('combobox', { name: '별' });
+    await act(async () => void fireEvent.change(stars, { target: { value: '3' } }));
+    await click('적용');
+    expect(screen.getByRole('button', { name: /스피드/ }).textContent).toContain('★★★');
+    await click(/파워/);
+    const dialog = screen.getByRole('dialog', { name: '인자 수정' });
+    const remove = [...dialog.querySelectorAll('button')].find((b) => b.textContent === '삭제')!;
+    await act(async () => void fireEvent.click(remove));
+    expect(screen.queryByRole('button', { name: /파워/ })).toBeNull();
+  });
+});
+
+describe('목록', () => {
+  const heads = () => screen.getAllByRole('columnheader').map((h) => h.textContent);
+
+  it('요약·분류별 열과 값, 비교 고르기', async () => {
+    await seed('가', { factors: [entry('r1', '스피드', 3), entry('r2', '중거리', 2)] });
+    await seed('나', { factors: [] });
+    await waitFor(() => expect(individuals.value).toHaveLength(2));
+    await open('');
+    expect(heads()).toEqual([
+      '',
+      '개체',
+      '판정',
+      '목표 점수',
+      '청',
+      '적',
+      '녹',
+      '흰',
+      '히든',
+      '마장 판정',
+    ]);
+    const row = screen.getByRole('row', { name: /^가 비교/ });
+    expect([...row.querySelectorAll('td')].slice(3).map((c) => c.textContent)).toEqual([
+      '—',
+      '3★',
+      '2★',
+      '—',
+      '—',
+      '—',
+      '유효 1, 제외 0, 확인 1',
+    ]);
+    const compare = () => button(/^비교/) as HTMLButtonElement;
+    expect(compare().disabled).toBe(true);
+    for (const box of ['가 비교', '나 비교'])
+      await act(async () => void fireEvent.click(screen.getByRole('checkbox', { name: box })));
+    await waitFor(() => expect(compare().disabled).toBe(false));
+    await act(async () => void fireEvent.click(screen.getByRole('radio', { name: '분류별' })));
+    expect(heads()).toHaveLength(16);
+    expect(heads().at(4)).toBe('청인자');
+  });
+
+  it('붙여넣은 사진을 새 개체 편집기로 넘긴다', async () => {
+    await open('');
+    paste(png('a'));
+    expect(path()).toBe('/factors/new');
+    expect(pastedImages.value).toHaveLength(1);
+    cleanup();
+    await open('new');
+    await waitFor(() => expect(photos()).toBe(1));
+    expect(pastedImages.value).toHaveLength(0);
+  });
+});

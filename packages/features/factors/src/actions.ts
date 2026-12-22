@@ -28,6 +28,7 @@ export interface FactorDeps {
 
 const nowIso = (deps: Pick<FactorDeps, 'now'>) => (deps.now ?? (() => new Date()))().toISOString();
 
+/** 자르지 않음 */
 export const DEFAULT_CROP = { top: 0, bottom: 0, left: 0, right: 0 };
 
 export function newIndividual(
@@ -53,9 +54,8 @@ export function newIndividual(
 }
 
 /** 개체가 참조하는 사진 id */
-export const mediaIdsOf = (
-  ind: Pick<FactorIndividual, 'images' | 'composite'> | null | undefined,
-) => (ind ? [...ind.images, ...(ind.composite ? [ind.composite.mediaId] : [])] : []);
+const mediaIdsOf = (ind: Pick<FactorIndividual, 'images' | 'composite'> | null | undefined) =>
+  ind ? [...ind.images, ...(ind.composite ? [ind.composite.mediaId] : [])] : [];
 
 /** owner의 참조를 prev → next로 바꾼다(새 것 retain 먼저, 빠진 것 release) */
 async function swapRefs(

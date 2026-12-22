@@ -6,7 +6,7 @@
  */
 import { err, ok, type Result } from '@uma/core';
 
-export const OWNERSHIP_JSON_KIND = 'owned-from-screenshots';
+const OWNERSHIP_JSON_KIND = 'owned-from-screenshots';
 
 export interface OwnershipJson {
   cards: string[];

@@ -28,7 +28,6 @@ export const scenarios = signal<readonly TrainingScenario[]>([]);
 export const tiers = signal<SkillIndex | null>(null);
 /** 스킬 이름 목록(결과 인자 OCR 보정에도 쓴다) */
 export const skillNames = signal<string[]>([]);
-export const dataError = signal(false);
 
 let base: Promise<void> | null = null;
 export function loadBase(): Promise<void> {
@@ -55,7 +54,6 @@ export function loadBase(): Promise<void> {
     })
     .catch(() => {
       base = null;
-      dataError.value = true;
     });
   return base;
 }
@@ -121,7 +119,6 @@ export async function loadDeckEvents(
     deckEvents.value = { key, index: buildEventIndex({ supports, chara, common }), attribution };
   } catch {
     if (requested === key) requested = '';
-    dataError.value = true;
   }
 }
 
