@@ -190,6 +190,20 @@ describe('읽다가 난 오류(D68)', () => {
     expect(skillsOf(await frame(0))).toContainEqual(['k1:0', '외장 탱크', 0]);
   });
 
+  it('글자 인식이 한동안 실패해도 되살아나면 바로 읽는다(D79)', async () => {
+    const { frame, ctx } = setup();
+    const read = ctx.ocr!.recognize;
+    ctx.ocr!.recognize = () => Promise.reject(new Error('ocr'));
+    await frame(null, { kindChanged: true });
+    for (let i = 0; i < 9; i++) expect(skillsOf(await frame(0))).toEqual([]);
+    ctx.ocr!.recognize = read;
+    expect(skillsOf(await frame(0)).map((x) => x[1])).toEqual([
+      '외장 탱크',
+      '좋은 출발',
+      '직선 가속',
+    ]);
+  });
+
   it('인식이 멈춰서 난 오류는 그대로 올린다', async () => {
     const { frame, ctx } = setup();
     const stop = new AbortController();
