@@ -13,20 +13,22 @@ import { source, type BuildContext } from './context';
 
 const KR_EVENTS = 'training-events-kr';
 
-/**
- * 서포트 이벤트에 나오는 스킬 중 hint/event 목록에 없는 것은 `cat.supports`의 eventSkills에 합친다(T07).
- * 그래서 supports.json보다 먼저 부른다. 반환: supports.json meta에 덧붙일 메모
- */
+/** 인벤 한국 서포트 이벤트(서포트 id → 파일). eventSkills 보충과 검사에 쓴다 */
+export interface KrSupportEvents {
+  files: Map<string, TrainingEventsFile>;
+  checkedAt: string;
+}
+
 export function emitTrainingEvents(
   { emit, warnings }: BuildContext,
   cat: CatalogOutput,
   sk: SkillsOutput,
-): string[] {
+): KrSupportEvents {
   if (!fs.existsSync(path.join(SOURCES, KR_EVENTS))) {
     warnings.push(
       '육성 이벤트 소스 없음(sources/training-events-kr): collect training-events --source inven 필요',
     );
-    return [];
+    return { files: new Map(), checkedAt: '' };
   }
   const kr = (k: string) => source(`${KR_EVENTS}/${k}.json`);
   const te = buildTrainingEvents(
@@ -55,26 +57,39 @@ export function emitTrainingEvents(
     ),
   });
 
-  const supportEvents = new Map(
-    te.owners.filter((o) => o.kind === 'support').map((o) => [o.file.owner.id, o.file]),
-  );
-  return fillEventSkills(cat, sk, supportEvents, te.common.meta.sources[0]?.checkedAt ?? '');
+  return {
+    files: new Map(
+      te.owners.filter((o) => o.kind === 'support').map((o) => [o.file.owner.id, o.file]),
+    ),
+    checkedAt: te.common.meta.sources[0]?.checkedAt ?? '',
+  };
 }
 
-function fillEventSkills(
+const skillIds = (sk: SkillsOutput) => new Set(sk.index.map((s) => s.id));
+
+/**
+ * 서포트 이벤트에 나오는 스킬 중 hint/event 목록에 없는 것을 eventSkills에 합친다(T07).
+ * `cat.supports`를 직접 고친다. 반환: supports.json meta에 덧붙일 메모
+ */
+export function fillEventSkills(
   cat: CatalogOutput,
   sk: SkillsOutput,
-  supportEvents: Map<string, TrainingEventsFile>,
-  checkedAt: string,
+  events: KrSupportEvents,
 ): string[] {
-  const skillIds = new Set(sk.index.map((s) => s.id));
-  const merged = mergeEventSkills(cat.supports, supportEvents, skillIds);
-  // check:data 규칙: 서포트 이벤트 스킬이 hint/event 목록에서 빠지면 실패
-  const missing = missingEventSkills(cat.supports, supportEvents, skillIds);
-  if (missing.length)
-    throw new Error(`서포트 이벤트 스킬이 hintSkills·eventSkills에 없음: ${missing.join(', ')}`);
+  const merged = mergeEventSkills(cat.supports, events.files, skillIds(sk));
   if (!merged.length) return [];
   return [
-    `eventSkills 보충(인벤 한국 이벤트 데이터 ${checkedAt}, 일본 DB 목록에 없던 스킬) ${merged.length}장: ${merged.map((m) => `${m.supportId}(${m.added.join('·')})`).join(', ')}`,
+    `eventSkills 보충(인벤 한국 이벤트 데이터 ${events.checkedAt}, 일본 DB 목록에 없던 스킬) ${merged.length}장: ${merged.map((m) => `${m.supportId}(${m.added.join('·')})`).join(', ')}`,
   ];
+}
+
+/** check:data 규칙: 서포트 이벤트 스킬이 hint/event 목록에서 빠지면 실패 */
+export function checkEventSkills(
+  cat: CatalogOutput,
+  sk: SkillsOutput,
+  events: KrSupportEvents,
+): void {
+  const missing = missingEventSkills(cat.supports, events.files, skillIds(sk));
+  if (missing.length)
+    throw new Error(`서포트 이벤트 스킬이 hintSkills·eventSkills에 없음: ${missing.join(', ')}`);
 }

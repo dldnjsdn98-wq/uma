@@ -26,7 +26,7 @@
 
 - `src/build.ts`: 단계 순서, 매니페스트, 추정일 경과 경고. 새 산출물은 여기에 단계를 하나 더한다.
 - `src/emit/*`: 산출물 묶음마다 하나. 원본을 읽고 출처(`meta`)를 붙여 스키마 검증 후 내보낸다. 공용 도구는 `emit/context.ts`.
-- `src/steps/*`: 원본 값을 앱 데이터로 바꾸는 순수 함수.
+- `src/steps/*`: 원본 값을 앱 데이터로 바꾸는 함수. `applyOverrides`와 `mergeEventSkills`는 받은 목록을 직접 고친다.
 - `src/output.ts`: `generated`에 쓰기(`build`)와 비교(`check`).
 
 ## 산출물 (`packages/data/generated`)

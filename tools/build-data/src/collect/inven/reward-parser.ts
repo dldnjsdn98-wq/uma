@@ -129,10 +129,10 @@ function parseBranchHead(html: string, text: string): ParsedLine | null {
 }
 
 /**
- * 스킬 링크(data-uma-skill-code)가 있는 줄. 링크가 없으면 null,
- * 링크는 있는데 나머지 문구를 모르면 'unknown'(다른 규칙으로 넘기지 않는다)
+ * 스킬 링크(data-uma-skill-code)가 있는 줄. 링크가 없으면 null.
+ * 링크는 있는데 나머지 문구를 모르면 다른 규칙으로 넘기지 않고 미해석(text만)으로 둔다
  */
-function parseSkillLinks(html: string, random: boolean): EventReward[] | 'unknown' | null {
+function parseSkillLinks(html: string, text: string, random: boolean): ParsedLine | null {
   const links = [
     ...html.matchAll(/<a\b[^>]*data-uma-skill-code="(\d+)"[^>]*>([\s\S]*?)<\/a>/g),
   ].flatMap((x) => splitLink(x[1]!, textOf(x[2]!)));
@@ -146,19 +146,25 @@ function parseSkillLinks(html: string, random: boolean): EventReward[] | 'unknow
   const hint = /^힌트LV\+(\d+)(?:(?:~|or)\+?(\d+))?$/i.exec(rest);
   if (hint) {
     const lv = hintRange(hint[1]!, hint[2]);
-    return links.map(({ status, ...l }): EventReward =>
-      status
-        ? { type: 'status', nameKo: l.nameKo, gain: true, ...rnd }
-        : { type: 'skillHint', ...l, ...lv, ...rnd },
-    );
+    return {
+      text,
+      rewards: links.map(({ status, ...l }): EventReward =>
+        status
+          ? { type: 'status', nameKo: l.nameKo, gain: true, ...rnd }
+          : { type: 'skillHint', ...l, ...lv, ...rnd },
+      ),
+    };
   }
   if (rest === '획득')
-    return links.map(({ status, ...l }): EventReward =>
-      status
-        ? { type: 'status', nameKo: l.nameKo, gain: true, ...rnd }
-        : { type: 'skill', ...l, ...rnd },
-    );
-  return 'unknown';
+    return {
+      text,
+      rewards: links.map(({ status, ...l }): EventReward =>
+        status
+          ? { type: 'status', nameKo: l.nameKo, gain: true, ...rnd }
+          : { type: 'skill', ...l, ...rnd },
+      ),
+    };
+  return { text };
 }
 
 function parseHintText(body: string, random: boolean): EventReward[] | null {
@@ -243,8 +249,8 @@ export function parseRewardLine(html: string): ParsedLine {
     return { text, rewards: [{ type: 'chainEnd' }] };
 
   const random = RANDOM_PREFIX.test(text) || /또는/.test(text);
-  const linked = parseSkillLinks(html, random);
-  if (linked) return linked === 'unknown' ? { text } : { text, rewards: linked };
+  const linked = parseSkillLinks(html, text, random);
+  if (linked) return linked;
 
   const body = text.replace(RANDOM_PREFIX, '');
   const n = numeric(body, random);

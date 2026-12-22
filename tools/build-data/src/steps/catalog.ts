@@ -50,6 +50,7 @@ interface Presence {
 /** 날짜를 정하면서 모은 확인 거리("card 110902" 형식 이름표) */
 interface DateLog {
   mismatches: string[];
+  /** 산출 경고 목록 그 자체(항목마다 바로 쌓는다). 나머지는 dateWarnings가 한 줄로 묶는다 */
   warnings: string[];
   filled: string[];
   absent: string[];
@@ -144,7 +145,7 @@ function toSupport(
   s: any,
   k: any,
   meta: any,
-  skills: { hint: string[]; event: string[] },
+  own: { hint: string[]; event: string[] },
   dates: ServerDates,
 ): Support {
   const type = SUPPORT_TYPES[s.command];
@@ -158,8 +159,8 @@ function toSupport(
     titleJa: s.title,
     rarity: s.rarity,
     type,
-    hintSkills: uniqSorted(skills.hint),
-    eventSkills: uniqSorted(skills.event),
+    hintSkills: uniqSorted(own.hint),
+    eventSkills: uniqSorted(own.event),
     dates,
   };
 }
@@ -251,13 +252,12 @@ export function buildCatalog(input: CatalogInput): CatalogOutput {
   const supports: Support[] = catalog.supports.map((s: any): Support => {
     const id = sid(s.id);
     const k = ko.supports[id] ?? {};
-    const own = { hint: hints.get(id) ?? [], event: events.get(id) ?? [] };
     return toSupport(
       id,
       s,
       k,
       supportMeta.get(id),
-      own,
+      { hint: hints.get(id) ?? [], event: events.get(id) ?? [] },
       supportDates(id, s.publishedAt, k.release),
     );
   });

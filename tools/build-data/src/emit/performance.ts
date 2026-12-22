@@ -1,10 +1,8 @@
 /** 서포트 성능: limit-break, support-performance(-detail) */
 import * as S from '@uma/schema/data';
 import type { FileMeta } from '@uma/schema/data';
-import { buildPerformance } from '../steps/performance';
+import { buildPerformance, type PerformanceOutput } from '../steps/performance';
 import { UT, legacy, source, type BuildContext } from './context';
-
-export type PerformanceOutput = ReturnType<typeof buildPerformance>;
 
 export function emitPerformance({ emit }: BuildContext): PerformanceOutput {
   const lbSrc = source('limit-break.json');

@@ -1,7 +1,7 @@
 /**
  * 앱 데이터 빌드: legacy/dist/data + tools/build-data/sources + overrides → packages/data/generated
  * 같은 입력이면 바이트 단위로 같은 출력을 만든다(시각·난수·환경 의존 없음).
- * 변환은 steps/*(순수 함수), 원본을 읽어 산출 파일로 내는 일은 emit/*가 맡고, 여기서는 순서만 정한다.
+ * 변환은 steps/*, 원본을 읽어 산출 파일로 내는 일은 emit/*가 맡고, 여기서는 순서만 정한다.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,7 +21,7 @@ import { emitOffset } from './emit/offset';
 import { emitPerformance } from './emit/performance';
 import { emitScenarios } from './emit/scenarios';
 import { emitSkills } from './emit/skills';
-import { emitTrainingEvents } from './emit/training-events';
+import { checkEventSkills, emitTrainingEvents, fillEventSkills } from './emit/training-events';
 import { OVERRIDES } from './paths';
 import { cmpStr, readJson, sha256, stringify } from './util';
 
@@ -87,10 +87,12 @@ export function buildAll(today: string = todayKst()): {
   });
   emitScenarioGimmicks(ctx);
   emitFuture(ctx, cat, model);
-  // 육성 이벤트가 cat.supports의 eventSkills를 채우므로 supports.json은 그다음에 쓴다
-  const supportNotes = emitTrainingEvents(ctx, cat, sk);
+  const krEvents = emitTrainingEvents(ctx, cat, sk);
+  // cat.supports를 고치므로 supports.json과 교차 검증보다 먼저
+  const supportNotes = fillEventSkills(cat, sk, krEvents);
   emitSupports(ctx, cat, catMeta, supportNotes);
   crossCheck(cat, sk, perf, ctx.warnings);
+  checkEventSkills(cat, sk, krEvents);
 
   files.sort((a, b) => cmpStr(a.path, b.path));
   files.push(buildManifest(files));

@@ -1,6 +1,6 @@
 import type { CatalogOutput } from '../steps/catalog';
+import type { PerformanceOutput } from '../steps/performance';
 import type { SkillsOutput } from '../steps/skills';
-import type { PerformanceOutput } from './performance';
 
 /** 산출물끼리의 id 참조를 맞춰 본다(깨진 참조는 실패, 자료가 덜 온 것은 경고) */
 export function crossCheck(

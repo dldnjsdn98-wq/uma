@@ -8,6 +8,7 @@ import {
   type OwnerStatus,
   type SkillStatus,
 } from './id-check';
+import { cmpStr } from '../../util';
 import { parseChoiceHtml, parseRewardLine, rewardLines } from './reward-parser';
 
 interface Catalog {
@@ -17,7 +18,6 @@ interface Catalog {
 }
 
 const pct = (a: number, b: number): string => (b ? `${((a / b) * 100).toFixed(1)}%` : '—');
-const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 interface ParseStats {
   lines: number;
@@ -65,12 +65,12 @@ interface CheckRow {
   inven: string;
   catalog: string;
 }
-type CheckResult = Map<CheckStatus, CheckRow[]>;
+type CheckResult = Record<CheckStatus, CheckRow[]>;
 
-const countOf = (m: CheckResult, k: CheckStatus) => m.get(k)!.length;
-const total = (m: CheckResult) => [...m.values()].reduce((a, b) => a + b.length, 0);
+const emptyResult = (): CheckResult => ({ match: [], nameMismatch: [], unknownId: [] });
+const total = (m: CheckResult) => Object.values(m).reduce((a, b) => a + b.length, 0);
 /** 카탈로그에 id가 있는 비율 */
-const idRate = (m: CheckResult) => pct(total(m) - countOf(m, 'unknownId'), total(m));
+const idRate = (m: CheckResult) => pct(total(m) - m.unknownId.length, total(m));
 
 /** 상세 수집에 실패했거나 이벤트가 없는 목록 항목 */
 const missingOwners = (raw: InvenRaw, kind: InvenKind) =>
@@ -91,14 +91,10 @@ function checkOwners(
   checkedAt: string,
 ): { res: CheckResult; absent: Catalog['cards'] } {
   const byId = new Map(entries.map((e) => [e.id, e]));
-  const res: CheckResult = new Map([
-    ['match', []],
-    ['nameMismatch', []],
-    ['unknownId', []],
-  ]);
+  const res = emptyResult();
   for (const o of owners) {
     const e = byId.get(o.ownerId);
-    res.get(checkOwner(o.invenName, e))!.push({
+    res[checkOwner(o.invenName, e)].push({
       id: o.ownerId,
       inven: o.invenName,
       catalog: e ? `${e.title ?? ''} ${e.name ?? '(미번역)'}`.trim() : '',
@@ -126,15 +122,13 @@ function checkSkills(norm: NormalizedInven, skills: Catalog['skills']): CheckRes
               !skillRefs.has(r.skillId)
             )
               skillRefs.set(r.skillId, r.nameKo);
-  const skillRes: CheckResult = new Map([
-    ['match', []],
-    ['nameMismatch', []],
-    ['unknownId', []],
-  ]);
-  for (const [skillId, nameKo] of [...skillRefs].sort((a, b) => cmp(a[0], b[0])))
-    skillRes
-      .get(checkSkill({ skillId, nameKo }, skillNames))!
-      .push({ id: skillId, inven: nameKo, catalog: skillNames.get(skillId) ?? '' });
+  const skillRes = emptyResult();
+  for (const [skillId, nameKo] of [...skillRefs].sort((a, b) => cmpStr(a[0], b[0])))
+    skillRes[checkSkill({ skillId, nameKo }, skillNames)].push({
+      id: skillId,
+      inven: nameKo,
+      catalog: skillNames.get(skillId) ?? '',
+    });
   return skillRes;
 }
 
@@ -180,7 +174,6 @@ function writeCounts(
   norm: NormalizedInven,
   missing: Record<InvenKind, { code: string; name: string }[]>,
 ): void {
-  const { umamusume: missU, supportCard: missS } = missing;
   const sc = countEvents(norm.chara);
   const ss = countEvents(norm.support);
   const sg = countEvents([norm.common]);
@@ -190,15 +183,15 @@ function writeCounts(
   p('| 구분 | 목록 | 상세 수집 | 이벤트 없음·실패 | 이벤트 | 선택지 |');
   p('|---|---|---|---|---|---|');
   p(
-    `| 육성마 | ${raw.list.umamusume.length} | ${raw.umamusume.size} | ${missU.length} | ${sc.events} (+공통 참조 ${commonRefs}) | ${sc.choices} |`,
+    `| 육성마 | ${raw.list.umamusume.length} | ${raw.umamusume.size} | ${missing.umamusume.length} | ${sc.events} (+공통 참조 ${commonRefs}) | ${sc.choices} |`,
   );
   p(
-    `| 서포트 | ${raw.list.supportCard.length} | ${raw.supportCard.size} | ${missS.length} | ${ss.events} | ${ss.choices} |`,
+    `| 서포트 | ${raw.list.supportCard.length} | ${raw.supportCard.size} | ${missing.supportCard.length} | ${ss.events} | ${ss.choices} |`,
   );
   p(`| 공통 | — | 검색 ${raw.searches.length}회 | — | ${sg.events} | ${sg.choices} |`);
   p();
-  missLine(p, '육성마', missU);
-  missLine(p, '서포트', missS);
+  missLine(p, '육성마', missing.umamusume);
+  missLine(p, '서포트', missing.supportCard);
   p(
     `- 공통 이벤트: 육성마 상세에 섞여 나오는 공통 이벤트는 검색 API(type=common)로 확인해 \`events/common.json\`으로 분리했다. 육성마 파일은 \`commonEventIds\`로 가리킨다.`,
   );
@@ -221,7 +214,7 @@ function writeParsing(p: Print, st: ParseStats): void {
   p('|---|---|---|---|---|');
   p(`| ${st.lines} | ${st.parsed} | ${st.raw} | ${pct(st.parsed, st.lines)} | ${st.branches} |`);
   p();
-  const topRaw = [...st.rawTexts].sort((a, b) => b[1] - a[1] || cmp(a[0], b[0]));
+  const topRaw = [...st.rawTexts].sort((a, b) => b[1] - a[1] || cmpStr(a[0], b[0]));
   if (topRaw.length) {
     p(
       `미해석 문구(서로 다른 ${topRaw.length}종, 많은 순 상위 40). 산출물의 \`outcomes[].raw\`에 원문으로 남아 있다.`,
@@ -253,18 +246,18 @@ function writeIdCheck(
   ] as const) {
     const t = total(m);
     p(
-      `| ${label} | ${t} | ${countOf(m, 'match')} | ${countOf(m, 'nameMismatch')} | ${countOf(m, 'unknownId')} | ${idRate(m)} | ${pct(countOf(m, 'match'), t)} |`,
+      `| ${label} | ${t} | ${m.match.length} | ${m.nameMismatch.length} | ${m.unknownId.length} | ${idRate(m)} | ${pct(m.match.length, t)} |`,
     );
   }
   p();
   p('불일치는 산출에서 빼지 않고 build가 `idCheck.status`로 플래그를 단다(스킬은 build 경고).');
   p();
-  listSection(p, '육성마: 카탈로그에 id 없음', cardRes.res.get('unknownId')!, false);
-  listSection(p, '육성마: 이름 다름', cardRes.res.get('nameMismatch')!, true);
-  listSection(p, '서포트: 카탈로그에 id 없음', supRes.res.get('unknownId')!, false);
-  listSection(p, '서포트: 이름 다름', supRes.res.get('nameMismatch')!, true);
-  listSection(p, '스킬: 카탈로그에 id 없음', skillRes.get('unknownId')!, false);
-  listSection(p, '스킬: 이름 다름', skillRes.get('nameMismatch')!, true);
+  listSection(p, '육성마: 카탈로그에 id 없음', cardRes.res.unknownId, false);
+  listSection(p, '육성마: 이름 다름', cardRes.res.nameMismatch, true);
+  listSection(p, '서포트: 카탈로그에 id 없음', supRes.res.unknownId, false);
+  listSection(p, '서포트: 이름 다름', supRes.res.nameMismatch, true);
+  listSection(p, '스킬: 카탈로그에 id 없음', skillRes.unknownId, false);
+  listSection(p, '스킬: 이름 다름', skillRes.nameMismatch, true);
   absentSection(p, '카탈로그상 한국 출시(확인일 이전)인데 인벤 목록에 없는 육성마', cardRes.absent);
   absentSection(p, '카탈로그상 한국 출시(확인일 이전)인데 인벤 목록에 없는 서포트', supRes.absent);
 }
