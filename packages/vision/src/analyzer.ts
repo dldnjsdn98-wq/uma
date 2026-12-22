@@ -234,10 +234,10 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
       };
     },
     async match(id, rect, kind, params) {
-      const img = frames.pixels(id);
+      const { pixels: img, upscale, cardUpscale } = frames.get(id);
       const r = clampRect(rect, img);
       const templates = await deps.templates(kind);
-      const k = frames.scale(id, kind === 'cards' ? 'cardUpscale' : 'upscale');
+      const k = kind === 'cards' ? cardUpscale : upscale;
       let crop = cropRgba(img, r);
       if (k > 1.05)
         crop = resizeRgba(crop, Math.round(crop.width * k), Math.round(crop.height * k));
@@ -246,22 +246,21 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
       return res.groups.map((g) => rescale(g, f, r));
     },
     async limitBreaks(id, arts, spec, slack = 0) {
-      const img = frames.pixels(id);
+      const { pixels: img } = frames.get(id);
       return arts.map((a) =>
         slack > 0 ? readLimitBreakNear(img, a, spec, slack) : readLimitBreak(img, a, spec),
       );
     },
     async factorCards(id, rect, columns) {
-      const img = frames.pixels(id);
+      const { pixels: img } = frames.get(id);
       return findFactorCards(img, clampRect(rect, img), columns);
     },
     async factorNames(id, cards) {
-      const img = frames.pixels(id);
-      const k = frames.scale(id, 'upscale');
+      const { pixels: img, upscale: k } = frames.get(id);
       return cards.map((c) => binarizeFactorName(img, clampRect(c.name, img), c.whiteText, 2 * k));
     },
     async crop(id, rect, maxWidth = 96) {
-      const img = frames.pixels(id);
+      const { pixels: img } = frames.get(id);
       const c = cropRgba(img, clampRect(rect, img));
       if (c.width <= maxWidth) return c;
       return resizeRgba(c, maxWidth, Math.max(1, Math.round((c.height * maxWidth) / c.width)));

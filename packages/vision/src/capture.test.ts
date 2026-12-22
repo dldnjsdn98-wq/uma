@@ -413,6 +413,38 @@ describe('createFrameAnalyzer', () => {
     expect(f5.scroll).toBeNull();
   });
 
+  it('템플릿을 기다리는 동안 프레임이 밀려나도 확대 배율을 그대로 쓴다', async () => {
+    let ready = () => {};
+    const loading = new Promise<void>((r) => (ready = r));
+    const widths: number[] = [];
+    const a = createFrameAnalyzer({
+      matcher: {
+        ...matcher,
+        match: (img, ...rest) => {
+          widths.push(img.width);
+          return matcher.match(img, ...rest);
+        },
+      },
+      templates: async () => {
+        await loading;
+        return [];
+      },
+      keep: 1,
+    });
+    const rect = { x: 0, y: 100, width: 200, height: 100 };
+    for (const kind of ['cards', 'supports'] as const) {
+      const f = await a.ingest(canvas(200, 400), { profiles: [profile] });
+      const pending = a.match(f.id, rect, kind);
+      await a.ingest(canvas(200, 400), { profiles: [profile] });
+      await expect(a.crop(f.id, rect)).rejects.toThrow('released');
+      ready();
+      const [g] = await pending;
+      expect([g!.x, g!.y]).toEqual([100, 150]);
+    }
+    // 게임 폭 200px → 3배(상한)로 키워 대조한다
+    expect(widths).toEqual([600, 600]);
+  });
+
   it('흐름 하나를 초기화해도 다른 흐름의 고정 영역(보정값)은 남는다', async () => {
     const a = createFrameAnalyzer({ matcher, templates: async () => [] });
     // 위 40줄은 회색(게임 밖), 그 아래 영역 맨 위에 초록 머리 띠: 외부 후보 영역만 판정된다
