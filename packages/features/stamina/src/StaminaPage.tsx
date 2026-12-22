@@ -8,7 +8,7 @@ import { loadBase, loadCourse, type StaminaBase } from './data.ts';
 import { AdjustPanel, BuildPanel, CoursePanel, EffectsPanel, RandomPanel } from './InputPanels.tsx';
 import { m } from './messages.ts';
 import { detailChanges, toStaminaInput } from './model.ts';
-import { ResultPanel } from './ResultPanel.tsx';
+import { ResultPanel, VerdictBar } from './ResultPanel.tsx';
 import { DEFAULT_FORM, staminaStore, type StaminaForm } from './store.ts';
 import { useGoalFill } from './useGoalFill.ts';
 import './stamina.css';
@@ -121,7 +121,8 @@ export default function StaminaPage() {
         </div>
         <div>
           <Collapsible title={m.detail.title}>
-            <div class="stamina-columns">
+            {result && <VerdictBar result={result} />}
+            <div class="stamina-columns stamina-details">
               <EffectsPanel form={form} save={save} />
               <div class="stamina-stack">
                 <AdjustPanel form={form} save={save} />

@@ -1,0 +1,69 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { OcrLang, OcrLine, RgbaImage } from '@uma/vision';
+import type { ColumnPrep, PixelBackend } from './prepare.ts';
+import { recognizeFactorImages } from './recognize.ts';
+
+const img: RgbaImage = { width: 1, height: 1, data: new Uint8ClampedArray(4) };
+const line = (text: string, confidence: number, y = 5): OcrLine => ({
+  text,
+  confidence,
+  bbox: { x0: 0, x1: 1, y0: y, y1: y },
+});
+/** 이름 칸 하나짜리 카드 열 */
+const card = {
+  kind: 'card',
+  cells: [{ stars: 2, color: null, row: 0, strip: img }],
+  spans: [[0, 10]],
+  stack: img,
+} as unknown as ColumnPrep;
+const pixels = (prep: ColumnPrep): PixelBackend => ({
+  prepareColumn: async () => prep,
+  goldStars: async () => [2],
+});
+
+/** 한국어 묶음 결과와 한영 결과를 정해 두고 이름과 부른 언어를 돌려준다 */
+async function read(kor: OcrLine[], both: OcrLine[] | Error, prep: ColumnPrep = card) {
+  const langs: (OcrLang | undefined)[] = [];
+  const recognize = vi.fn(async (_i: unknown, o?: { lang?: OcrLang }) => {
+    langs.push(o?.lang);
+    if (o?.lang === 'kor') return { text: kor.map((l) => l.text).join(' '), lines: kor };
+    if (both instanceof Error) throw both;
+    return { text: both.map((l) => l.text).join(' '), lines: both };
+  });
+  const { rows } = await recognizeFactorImages([img], {
+    columns: 1,
+    ocr: { recognize, dispose: async () => undefined },
+    pixels: pixels(prep),
+  });
+  return { name: rows[0]!.name, langs };
+}
+
+describe('신뢰도가 낮은 칸을 한국어·영어로 다시 읽기', () => {
+  it('충분히 잘 읽었으면 다시 읽지 않는다', async () => {
+    expect(await read([line('스피드', 80)], [])).toEqual({ name: '스피드', langs: ['kor'] });
+  });
+  it('더 나은 결과만 쓴다', async () => {
+    expect((await read([line('노0우 브레이크', 40)], [line('Shadow Break', 90)])).name).toBe(
+      'Shadow Break',
+    );
+    expect((await read([line('직선 주파', 72)], [line('직선 주과', 60)])).name).toBe('직선 주파');
+  });
+  it('이름 같지 않은 글자로는 바꾸지 않는다', async () => {
+    expect((await read([line('직선 주파', 72)], [line('| =', 95)])).name).toBe('직선 주파');
+  });
+  it('한 칸의 여러 줄 가운데 하나라도 못 읽었으면 다시 읽는다', async () => {
+    const r = await read([line('LAG', 30, 2), line('강심장', 90, 8)], [line("L'Arc・강심장", 85)]);
+    expect(r.name).toBe("L'Arc・강심장");
+  });
+  it('신뢰도를 모르는 엔진(음수)이면 읽은 칸은 다시 읽지 않는다', async () => {
+    expect((await read([line('스피드', -1)], [])).langs).toEqual(['kor']);
+  });
+  it('영어 데이터를 못 불러오면 한국어 결과를 쓴다(카드·목록 모두)', async () => {
+    expect((await read([line('스태미나', 70)], new Error('404'))).name).toBe('스태미나');
+    const block = { kind: 'block', masked: img, height: 20 } as unknown as ColumnPrep;
+    expect(await read([line('스피드', 80)], new Error('404'), block)).toEqual({
+      name: '스피드',
+      langs: ['kor+eng', 'kor'],
+    });
+  });
+});

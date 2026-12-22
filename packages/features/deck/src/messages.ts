@@ -138,6 +138,7 @@ export const m = {
     replacePlaceholder: '서포트 이름',
     route: { hint: '힌트', event: '이벤트' },
     level: (step: number) => (step === 4 ? '풀돌' : `${step}돌`),
+    unsetLevel: (step: number) => `미입력, ${step}돌로 계산`,
     mustMark: '필수',
     bookmarkMark: '북마크',
     exclude: '제외',
