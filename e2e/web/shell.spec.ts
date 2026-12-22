@@ -1,22 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { storedRecord } from '../helpers.ts';
 
-/** IndexedDB에 저장된 앱 설정(shell.settings)을 읽는다. 저장이 끝나기 전에 새로고침하지 않으려고 쓴다. */
-const storedSettings = (page: Page) =>
-  page.evaluate(
-    () =>
-      new Promise<Record<string, unknown> | undefined>((resolve, reject) => {
-        const open = indexedDB.open('uma-gongbang');
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const req = open.result
-            .transaction('records')
-            .objectStore('records')
-            .get(['shell.settings', '']);
-          req.onsuccess = () => resolve(req.result as Record<string, unknown> | undefined);
-          req.onerror = () => reject(req.error);
-        };
-      }),
-  );
+/** 저장된 앱 설정 */
+const storedSettings = (page: Page) => storedRecord(page, 'shell.settings');
 
 test.describe('웹판 셸', () => {
   test('첫 화면 → 메뉴 첫 기능, 메뉴 이동, 새로고침해도 유지', async ({ page }) => {

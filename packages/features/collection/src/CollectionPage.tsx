@@ -77,7 +77,7 @@ export default function CollectionPage({ subpath }: FeaturePageProps) {
           action={<Button onClick={retryCollectionData}>{m.retry}</Button>}
         />
       ) : !data || !owned.loaded.value ? (
-        <div class="collection-grid">
+        <div class="uma-image-grid">
           {Array.from({ length: 12 }, (_, i) => (
             <Skeleton key={i} height={112} width={112} />
           ))}
