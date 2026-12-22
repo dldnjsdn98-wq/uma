@@ -24,6 +24,9 @@ import { goalStore, type GoalState } from './store.ts';
 
 export const goalState = persisted(goalStore);
 
+/** 저장 실패 알림(저장 약속의 catch에 넘긴다) */
+export const saveFailed = () => toast.error(m.saveFailed);
+
 const now = () => new Date().toISOString();
 
 export const setActive = (id: string) => goalState.update((s) => activate(s, id));
