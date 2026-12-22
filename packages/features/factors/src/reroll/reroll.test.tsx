@@ -154,7 +154,9 @@ describe('재획득 비교 화면', () => {
       { rerollId, round: 0, factors: [{ name: '파워', stars: 1 }], complete: true, source: 'x' },
       null,
     );
-    expect((await saved()).rounds[0]!.factors.map((f) => [f.name, f.stars])).toEqual([['파워', 3]]);
+    const [power, ...rest] = (await saved()).rounds[0]!.factors;
+    expect([power!.name, power!.stars, rest.length]).toEqual(['파워', 3, 0]);
+    expect(power!.category).toBeUndefined(); // 자동 분류를 고른 분류로 굳히지 않는다
   });
 
   it('빈 이름으로 추가하면 줄이 남지 않고, 회차와 묶음을 지울 수 있다', async () => {

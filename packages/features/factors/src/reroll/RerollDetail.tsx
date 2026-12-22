@@ -16,7 +16,8 @@ import {
   type Column,
 } from '@uma/ui';
 import { CriteriaDialog } from '../CriteriaDialog.tsx';
-import { catalog, deps } from '../state.ts';
+import { m } from '../messages.ts';
+import { catalog, catalogFailed, deps, ensureCatalog } from '../state.ts';
 import { prefsStore } from '../store.ts';
 import { removeReroll, updateReroll } from './actions.ts';
 import { addRound, nextRound } from './edit.ts';
@@ -39,11 +40,16 @@ export function RerollDetail({ reroll }: { reroll: FactorReroll }) {
     [reroll, required, cat],
   );
   const update = (change: (r: FactorReroll) => FactorReroll) =>
-    updateReroll(deps(), reroll.id, change).catch(() => toast.error(rm.failed));
+    updateReroll(deps(), reroll.id, change).then(
+      () => true,
+      () => {
+        toast.error(rm.failed);
+        return false;
+      },
+    );
   const next = nextRound(reroll);
   const add = async () => {
-    await update((r) => addRound(r, next, new Date().toISOString()));
-    setOpenRound(next);
+    if (await update((r) => addRound(r, next, new Date().toISOString()))) setOpenRound(next);
   };
   const remove = async () => {
     setConfirmRemove(false);
@@ -104,6 +110,12 @@ export function RerollDetail({ reroll }: { reroll: FactorReroll }) {
           onRowClick={(r) => setOpenRound(r.round)}
           selectedKey={openRound === null ? null : String(openRound)}
           empty={<EmptyState icon="star" title={rm.noRounds} action={addButton} />}
+        />
+      ) : catalogFailed.value ? (
+        <EmptyState
+          icon="error"
+          title={m.loadFailed}
+          action={<Button onClick={() => void ensureCatalog()}>{m.retry}</Button>}
         />
       ) : (
         <Skeleton lines={4} />

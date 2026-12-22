@@ -49,7 +49,8 @@ export function RoundDrawer({
   reroll: FactorReroll;
   round: FactorRerollRound;
   catalog: FactorCatalog;
-  update: (change: (r: FactorReroll) => FactorReroll) => Promise<unknown>;
+  /** 저장하면 true. 실패는 받는 쪽이 알린다 */
+  update: (change: (r: FactorReroll) => FactorReroll) => Promise<boolean>;
   onClose: () => void;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
@@ -76,27 +77,28 @@ export function RoundDrawer({
       // 이름이 빈 줄은 빠지고, 같은 이름은 한 줄이 된다
       return { ...r, factors: mergeFactors(markEdited(r.factors, factors), catalog).factors };
     });
-  const photos = useRoundPhotos((found) =>
-    change((r) => {
-      const { factors, duplicates } = addRecognized(r.factors, found, catalog);
-      toast.success(m.photos.recognized(found.length, duplicates));
-      return { ...r, factors };
-    }),
-  );
+  const photos = useRoundPhotos(async (found) => {
+    let duplicates = 0;
+    const ok = await change((r) => {
+      const added = addRecognized(r, found, catalog);
+      duplicates = added.duplicates;
+      return added.round;
+    });
+    if (ok) toast.success(m.photos.recognized(found.length, duplicates));
+  });
   const locked = photos.busy !== null;
 
-  const addLines = () => {
+  const addLines = async () => {
     // 저장하기 전에 읽을 수 있는 줄이 있는지 본다
     const { added } = addText(newIndividual(deps()), text, catalog);
-    if (!added) return;
-    void changeFactors((ind) => addText(ind, text, catalog).individual);
+    if (!added || !(await changeFactors((ind) => addText(ind, text, catalog).individual))) return;
     setText('');
     toast.success(m.factors.textAdded(added));
   };
-  const confirmRows = () => {
+  const confirmRows = async () => {
     const { count } = confirmAll(newIndividual(deps(), { factors: round.factors }));
-    if (count) void changeFactors((ind) => confirmAll(ind).individual);
-    toast.success(m.editor.confirmedAll(count));
+    if (!count || (await changeFactors((ind) => confirmAll(ind).individual)))
+      toast.success(m.editor.confirmedAll(count));
   };
 
   const isKept = reroll.keptRound === round.round;
@@ -113,7 +115,8 @@ export function RoundDrawer({
     }
   };
   const classified = rows.find((r) => r.id === editing) ?? null;
-  const editRow = adding ?? classified;
+  // 분류가 붙은 줄(rows)이 아니라 저장된 줄을 고친다(자동 분류가 고른 분류로 저장되지 않게)
+  const editRow = adding ?? round.factors.find((f) => f.id === editing) ?? null;
   const closeEdit = () => {
     setEditing(null);
     setAdding(null);

@@ -13,6 +13,11 @@ const base: FactorReroll = {
   updatedAt: '',
 };
 const withRounds = (...ns: number[]) => ns.reduce((r, n) => addRound(r, n, ''), base);
+const catalog = buildFactorCatalog({
+  skills: [],
+  details: [],
+  catalog: { items: [], raceNames: [] },
+});
 const row = (name: string, stars: 1 | 2 | 3 | null): FactorEntry => ({
   id: name,
   name,
@@ -39,26 +44,29 @@ describe('재획득 편집 규칙', () => {
     expect(withoutRound(r, 0)).toMatchObject({ keptRound: 1, individualId: 'f1' });
   });
 
-  it('사진을 나눠 읽으면 더하고, 별이 엇갈리면 확인이 필요하다', () => {
-    const catalog = buildFactorCatalog({
-      skills: [],
-      details: [],
-      catalog: { items: [], raceNames: [] },
-    });
-    const { id: _a, ...speed } = row('스피드', 3);
-    const { id: _b, ...power } = row('파워', 1);
-    const r = addRecognized([row('스피드', 2)], [speed, power], catalog);
-    expect(r.duplicates).toBe(1);
-    expect(r.factors.map((f) => [f.name, f.stars, f.conflict ?? false])).toEqual([
-      ['스피드', null, true],
-      ['파워', 1, false],
-    ]);
+  it('사진을 더하면 사용자 줄은 두고, 별을 새로 읽으면 채우고, 못 읽으면 전 값을 남긴다', () => {
+    const user = { ...row('스피드', 3), reviewed: true };
+    const renamed = { ...row('근성', 2), raw: '근싱', origin: 'manual' as const };
+    const round = {
+      ...withRounds(0).rounds[0]!,
+      factors: [user, renamed, row('파워', null), row('지능', 2)],
+    };
+    const read = [
+      row('스피드', 2),
+      { ...row('근싱', 2), raw: '근싱' },
+      row('파워', 3),
+      row('지능', null),
+    ].map(({ id: _, ...r }) => r);
+    const r = addRecognized(round, read, catalog);
+    const byName = Object.fromEntries(r.round.factors.map((f) => [f.name, f.stars]));
+    expect(byName).toEqual({ 스피드: 3, 근성: 2, 파워: 3, 지능: 2 });
+    expect(r.round.factors.some((f) => f.conflict)).toBe(false);
+    expect(r.duplicates).toBe(4);
   });
 
-  it('고친 줄만 직접 넣은 줄로 바꾼다', () => {
+  it('새 줄과 값이 바뀐 줄만 직접 넣은 줄로 바꾼다(복사본이어도 값이 같으면 그대로)', () => {
     const [a, b] = [row('스피드', 1), row('파워', 1)];
-    const after = markEdited([a, b], [a, { ...b, stars: 2 }]);
-    expect(after[0]).toBe(a);
-    expect(after[1]!.origin).toBe('manual');
+    const after = markEdited([a, b], [{ ...a }, { ...b, stars: 2 }, row('근성', 1)]);
+    expect(after.map((f) => f.origin)).toEqual(['ocr', 'manual', 'manual']);
   });
 });
