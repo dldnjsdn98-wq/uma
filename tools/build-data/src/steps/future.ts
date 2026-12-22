@@ -23,6 +23,7 @@ import type {
 import { makeKrEstimator } from '@uma/data/server-date';
 import { mapCards, noticesToEvents, type CardName, type NewsNotice } from '../future/news';
 import { applyKrNotices, type KrNoticesFile } from '../future/kr-notices';
+import { alignRaceDates, type ScheduledRace } from './race-schedule';
 
 /** 수입원 카테고리 → 이벤트 종류(이벤트 미래시에 함께 보이는 것) */
 const EVENT_OF: Partial<Record<IncomeCategory, FutureEventKind>> = {
@@ -45,6 +46,8 @@ export interface FutureSources {
   news: { meta: FutureEventsFile['meta']; items: NewsNotice[] } | null;
   /** 한국 공지로 확정한 항목(없으면 시트·격차 모델만) */
   kr?: KrNoticesFile | null;
+  /** 대회 시작일(목표의 대회 목록과 같은 날짜). 시트·공지 날짜보다 우선한다 */
+  races: readonly ScheduledRace[];
 }
 
 const day = (d: string): number => Date.parse(d) / 86_400_000;
@@ -71,7 +74,7 @@ export function cardNames(cards: readonly Card[], supports: readonly Support[]):
   ];
 }
 
-/** 수입원 가운데 이벤트성 항목 → 일정 항목(시트 한섭 날짜 = 카테고리별 격차) */
+/** 수입원 가운데 이벤트성 항목 → 일정 항목(시트 한섭 날짜 = 카테고리별 격차. 대회는 보상일이라 alignRaceDates로 바로잡는다) */
 function incomeEvents(income: FutureIncomeFile): FutureEvent[] {
   return income.items.flatMap((it) => {
     const kind = EVENT_OF[it.category];
@@ -185,9 +188,12 @@ export function buildFuture(
       ? e
       : { ...e, dates: { ...e.dates, krEstimated: estimate(e.dates.jpDate) } };
 
-  const newsEvents = news ? noticesToEvents(news.items, { checkedAt, cards }).map(withKr) : [];
+  const align = (e: FutureEvent): FutureEvent => alignRaceDates(e, input.races);
+  const newsEvents = news
+    ? noticesToEvents(news.items, { checkedAt, cards }).map(withKr).map(align)
+    : [];
   // 합치면서 날짜가 시트 날짜로 바뀔 수 있어 픽업은 합친 결과로 만든다
-  const merged = mergeEvents(newsEvents, events, incomeEvents(income));
+  const merged = mergeEvents(newsEvents, events, incomeEvents(income).map(align));
   const extra = bannersFromNews(news?.items ?? [], merged, banners.items, cards);
   return {
     income,
@@ -204,6 +210,7 @@ export function buildFuture(
         sources: [...(news?.meta.sources ?? []), ...income.meta.sources],
         notes: [
           '일본 공지 항목의 한국 날짜는 격차 모델 예상(krEstimated). 시트 수입원과 같은 이벤트면 시트의 한섭 날짜를 쓴다.',
+          '챔피언스 미팅·리그 오브 히어로스는 시작일이다: competitions.json → GameTora 한국 일정 → 격차 모델 순(sources/race-events.json). 수입원의 대회 날짜는 보상을 받는 날이라 다르다.',
           ...(news?.meta.notes ?? []),
         ],
       },

@@ -1,12 +1,14 @@
 /** 미래시(T14): future/{income,banners,events,gacha-rules} */
 import * as S from '@uma/schema/data';
-import type { KrJpOffsetModel } from '@uma/schema/data';
+import type { Competition, KrJpOffsetModel } from '@uma/schema/data';
+import { makeKrEstimator } from '@uma/data/server-date';
 import { mapSheetBanners, type MapCandidate } from '../future/banner-map';
 import { KrNoticesFile } from '../future/kr-notices';
 import { parseBannerName } from '../future/sheet';
 import type { CatalogOutput } from '../steps/catalog';
 import { buildFuture, cardNames } from '../steps/future';
-import { optionalSource, type BuildContext } from './context';
+import { buildRaceSchedule } from '../steps/race-schedule';
+import { optionalSource, source, type BuildContext } from './context';
 
 /** 시트 픽업 약칭을 맞춰 볼 도감 항목(카드 ★2 이상, 서포트 SSR) */
 function mapCandidates(cat: CatalogOutput): MapCandidate[] {
@@ -37,6 +39,7 @@ export function emitFuture(
   { emit, warnings }: BuildContext,
   cat: CatalogOutput,
   model: KrJpOffsetModel,
+  competitions: readonly Competition[],
 ): void {
   const futureSrc = (f: string) => optionalSource(`future/${f}`);
   const sheetBanners = S.FutureBannersFile.parse(futureSrc('banners.json'));
@@ -71,6 +74,7 @@ export function emitFuture(
       gachaRules: futureSrc('gacha-rules.json'),
       news: futureSrc('news-notices.json'),
       kr: futureSrc('kr-notices.json') ? KrNoticesFile.parse(futureSrc('kr-notices.json')) : null,
+      races: buildRaceSchedule(source('race-events.json'), competitions, makeKrEstimator(model)),
     },
     model,
     cardNames(cat.cards, cat.supports),
