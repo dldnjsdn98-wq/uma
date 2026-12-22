@@ -130,19 +130,19 @@ class DevicePlugin : Plugin() {
         call.resolve()
     }
 
+    /** 저장 위치 고르기(시스템 문서 창) */
+    private fun createDocumentIntent(call: PluginCall): Intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+        .addCategory(Intent.CATEGORY_OPENABLE)
+        .setType(call.getString("mime") ?: "application/octet-stream")
+        .putExtra(Intent.EXTRA_TITLE, call.getString("name") ?: "backup.zip")
+
     @PluginMethod
     fun saveFile(call: PluginCall) {
-        val name = call.getString("name") ?: "backup.zip"
-        val mime = call.getString("mime") ?: "application/octet-stream"
         if (call.getString("data") == null) {
             call.reject("data가 없어요")
             return
         }
-        val i = Intent(Intent.ACTION_CREATE_DOCUMENT)
-            .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType(mime)
-            .putExtra(Intent.EXTRA_TITLE, name)
-        startActivityForResult(call, i, "onSave")
+        startActivityForResult(call, createDocumentIntent(call), "onSave")
     }
 
     @ActivityCallback
@@ -171,13 +171,7 @@ class DevicePlugin : Plugin() {
      */
     @PluginMethod
     fun beginSave(call: PluginCall) {
-        val name = call.getString("name") ?: "backup.zip"
-        val mime = call.getString("mime") ?: "application/octet-stream"
-        val i = Intent(Intent.ACTION_CREATE_DOCUMENT)
-            .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType(mime)
-            .putExtra(Intent.EXTRA_TITLE, name)
-        startActivityForResult(call, i, "onBeginSave")
+        startActivityForResult(call, createDocumentIntent(call), "onBeginSave")
     }
 
     @ActivityCallback
