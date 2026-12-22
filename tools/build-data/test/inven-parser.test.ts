@@ -251,6 +251,37 @@ describe('선택지 파서: 분기·조건·선택지 없음', () => {
     for (const w of ['(대체 어떤 싸움이 펼쳐질까…!?)', '선수 필승이지!', '(선택지 1)'])
       expect(parseChoiceHtml(choice(w, '스피드+15'), 0).choice!.kind, w).toBe('choice');
   });
+  it('외출·육성 종료·다른 이벤트의 선택 결과로 갈리는 문구 → kind condition', () => {
+    for (const label of [
+      '(하야카와 타즈나와 외출 가능 시 클래식급 1월 전반에 발생)',
+      '사타케 메이와 외출 가능 시 클래식급 1월 전반에 발생',
+      '(팀 ＜시리우스＞와 첫 트레이닝 후 발생)',
+      '(안심자와 사사미와 트레이닝 실패 시 랜덤으로 발생)',
+      '사일런스 스즈카와 외출',
+      '육성 종료 시 (인연 최대 미만)',
+      '「맛있는 재난」 이벤트에서 1번째 선택지 선택',
+      '「파도 소리에 삼켜져」,「시원한 바람을 찾아서」 이벤트에서 서로 다른 선택지 선택',
+      '「① 이게 바로 부끄러움이네요」,「② 이럴 땐 역시 연습이에요」이벤트 중 1개만 성공',
+      '팬 60,000명 미만',
+      '컨디션 보통 이하',
+      '컨디션 최상',
+      '12~13회',
+      'G2, G3 레이스에서 3착',
+      '트리플 티아라 달성 + 빅토리아 마일 우승 실패',
+      '3승 (트리플 티아라 달성)',
+    ])
+      expect(parseChoiceHtml(choice(label, '체력+10'), 0).choice!.kind, label).toBe('condition');
+    for (const label of [
+      '(조용히 지켜보자)',
+      '(주니어급)',
+      '같이 외출하자',
+      '외출은 다음에 하자',
+      '목표 달성 축하해!',
+      '1착 축하해!',
+      '다음은 이벤트 레이스에서 3승이야',
+    ])
+      expect(parseChoiceHtml(choice(label, '체력+10'), 0).choice!.kind, label).toBe('choice');
+  });
   it('(이벤트 발생 조건) → 선택지가 아니라 condition 문구', () => {
     const p = parseChoiceHtml(
       choice(
@@ -300,6 +331,14 @@ describe('엔티티·단계 번호', () => {
       step: 3,
     });
     expect(splitStep('우라랑☆시험공부')).toEqual({ nameKo: '우라랑☆시험공부', step: null });
+  });
+  it('"취재① : …"처럼 머리말에 붙은 번호도 step(이름은 화면 글자 그대로)', () => {
+    expect(splitStep('취재② : 관찰, 혹은…')).toEqual({ nameKo: '취재② : 관찰, 혹은…', step: 2 });
+    expect(splitStep('타카라즈카 기념 후에・키워드 ②').step).toBeNull();
+  });
+  it('이름에 남은 번호는 id를 바꾸지 않는다', () => {
+    const [e] = normalizeEvents([{ name: '취재① : 취재, 그리고', content: [] }], 's', '30266');
+    expect(e).toMatchObject({ id: 's30266-dfe94716', step: 1 });
   });
 });
 
