@@ -113,17 +113,24 @@ function SelectBar({
 }
 
 /** 삭제 확인. `ids`가 null이면 닫혀 있다. */
-function DeleteDialog({ ids, onConfirm }: { ids: Signal<string[] | null>; onConfirm: () => void }) {
-  const close = () => (ids.value = null);
+function DeleteDialog({
+  ids,
+  onClose,
+  onConfirm,
+}: {
+  ids: readonly string[] | null;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
   return (
     <Dialog
-      open={ids.value !== null}
+      open={ids !== null}
       size="sm"
-      onClose={close}
-      title={m.remove.title(ids.value?.length ?? 1)}
+      onClose={onClose}
+      title={m.remove.title(ids?.length ?? 1)}
       footer={
         <>
-          <Button onClick={close}>{m.remove.cancel}</Button>
+          <Button onClick={onClose}>{m.remove.cancel}</Button>
           <Button variant="danger" icon="trash" onClick={onConfirm}>
             {m.remove.confirm}
           </Button>
@@ -301,7 +308,11 @@ export default function ScreensPage() {
         }}
         onClose={() => (zoom.value = null)}
       />
-      <DeleteDialog ids={confirmIds} onConfirm={doDelete} />
+      <DeleteDialog
+        ids={confirmIds.value}
+        onClose={() => (confirmIds.value = null)}
+        onConfirm={doDelete}
+      />
 
       {dragging.value && (
         <div class="screens-drop" aria-hidden="true">

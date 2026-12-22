@@ -9,6 +9,13 @@ import ScreensPage from './ScreensPage.tsx';
 import { entries } from './state.ts';
 import { folderImportStore, ownerOf, screensStore, type ScreenItem } from './store.ts';
 
+// jsdom의 Blob은 structuredClone(메모리 저장소의 복사)을 거치면 Blob이 아니게 된다: node 것을 쓴다
+await vi.hoisted(async () => {
+  const node = 'node:buffer';
+  const { Blob, File } = (await import(node)) as typeof globalThis;
+  Object.assign(globalThis, { Blob, File });
+});
+
 type Platform = Parameters<typeof initRuntime>[0]['platform'];
 
 const openFiles = vi.fn<() => Promise<File[]>>(async () => []);
@@ -77,8 +84,6 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   desktop = false;
-  // jsdom의 Blob은 structuredClone(메모리 저장소의 복사)을 거치면 Blob이 아니게 된다
-  vi.stubGlobal('structuredClone', <T,>(v: T): T => v);
   let n = 0;
   vi.stubGlobal('createImageBitmap', async () => ({ width: 540, height: 1170, close() {} }));
   vi.stubGlobal(
