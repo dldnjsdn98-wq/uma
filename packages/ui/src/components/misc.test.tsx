@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
 import { pageItems } from './Pagination.tsx';
@@ -53,6 +53,50 @@ describe('Picker', () => {
     expect(screen.getByTestId('value').textContent).toBe('ss');
     fireEvent.input(input, { target: { value: 'special' } });
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['스페셜 위크']);
+  });
+
+  it('popover: 고른 뒤 포커스가 남은 채 다시 치면 목록이 다시 뜬다', () => {
+    const onChange = vi.fn();
+    render(
+      <Picker
+        label="카드"
+        mode="popover"
+        options={[
+          { value: 'a', label: '가속' },
+          { value: 'b', label: '회복' },
+        ]}
+        value={null}
+        onChange={onChange}
+      />,
+    );
+    const input = screen.getByRole('combobox');
+    fireEvent.focus(input);
+    fireEvent.input(input, { target: { value: '가속' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onChange).toHaveBeenLastCalledWith('a');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    // 포커스를 옮기지 않고 이어서 친다
+    fireEvent.input(input, { target: { value: '회복' } });
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['회복']);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onChange).toHaveBeenLastCalledWith('b');
+  });
+
+  it('한글 조합을 끝내는 Enter로는 고르지 않는다', () => {
+    const onChange = vi.fn();
+    render(
+      <Picker
+        label="카드"
+        options={[{ value: 'a', label: '가속' }]}
+        value={null}
+        onChange={onChange}
+      />,
+    );
+    const input = screen.getByRole('combobox');
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onChange).toHaveBeenCalledWith('a');
   });
 
   it('결과가 없으면 안내', () => {

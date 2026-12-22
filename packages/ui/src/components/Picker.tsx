@@ -101,7 +101,8 @@ export function Picker<V extends string>({
         }
         break;
       case 'Enter':
-        if (open && n) {
+        // 한글 조합을 끝내는 Enter는 고르기가 아니다(고른 뒤 남은 글자가 들어와 목록이 다시 뜰 수 있다)
+        if (open && n && !e.isComposing) {
           e.preventDefault();
           choose(filtered[active]);
         }
@@ -140,7 +141,11 @@ export function Picker<V extends string>({
           autoComplete="off"
           placeholder={placeholder}
           value={query}
-          onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
+          onInput={(e) => {
+            setQuery(e.currentTarget.value);
+            // 고르면 목록이 닫히지만 포커스는 남는다. 이어서 치면 다시 연다
+            setOpen(true);
+          }}
           onFocus={() => setOpen(true)}
           onBlur={() => mode === 'popover' && setTimeout(() => setOpen(false), 120)}
           onKeyDown={onKeyDown}
