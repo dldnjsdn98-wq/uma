@@ -138,3 +138,9 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - **리팩토링**(2026-12-22, `docs/refactor/2026-12-22-리팩토링.md`): 동작·공개 API 변경 없음. `OverlayController`(창 상태·알림)에서 `BubbleWindow`·`PanelWindow`(뷰와 창 위치), `PanelWeb`(패널 WebView), `OverlayTouch`(끌기), `OverlayScreen`(화면 크기·안전 영역)을 나누고, `ScreenCaptureService`(서비스 수명·투영·알림)에서 `FrameProcessor`(캡처 스레드, 그림 한 장 처리)와 `CaptureScreen`(화면 크기·막대 두께)을 나눴다. 순수 계산 `barHints`·`toSent`는 `GameArea`로 옮기고 테스트를 붙였다. 캡처 알림 만들기는 "알림 단추 동작은 모두 onStartCommand가 처리한다" 테스트가 서비스 파일을 보므로 그대로 뒀다.
 
 - **K5 테두리 연결 부분**(2026-12-22, TRN-12): `platform.overlay.setOutlines(outlines)`. 그리기와 지우기를 함수 하나로 하고(줄 때마다 전체 교체, `[]`면 지우기), 좌표는 T15가 인식 결과를 그대로 넘기게 마지막 캡처 프레임 기준 0~1로 정했다. 네이티브 다리의 `setOutlines?`는 선택이라 그리기(E4)가 병합되기 전에도 `false`만 돌려준다. **계약 변경(추가)**: `PlatformOverlay`.
+
+- **E4 목표 스킬 테두리 그리기**(2026-12-22, TRN-12): `OutlineOverlay`(버블·패널과 따로 뜨는 전체 화면 창 하나)가 그린다.
+  - **터치**: 창은 터치를 받지 않고(FLAG_NOT_TOUCHABLE) 불투명도는 시스템 한도(`maximumObscuringOpacityForTouch`, 보통 0.8) 이하다. Android 12+는 이보다 진한 다른 앱 창 아래로 터치를 보내지 않는다.
+  - **캡처**: 전체 화면 공유에 찍힌 테두리는 `OutlineEraser`가 보내기 전에 둘레 픽셀로 메운다. 오버레이 가림(`occlusions`)으로 넘기면 표시한 줄을 인식기가 아예 읽지 않게 되므로 쓰지 않았다. 선 색이 실제로 찍힌 테두리만 메워, 단일 앱 공유 프레임은 건드리지 않는다. 합성 스킬 화면 10장(스크롤 중 한 프레임 늦은 테두리 포함)에서 메운 뒤 인식 사건이 원본과 모두 같았고, 메우지 않으면 힌트 Lv 하나가 0 → 5로 틀렸다.
+  - **그리는 자리**(`OutlineShape`): 선은 줄 바깥, 표시("필수"·"목표")는 왼쪽 위 모서리에 걸친다. 그리기와 메우기가 같은 계산을 쓴다.
+  - **스스로 지우는 때**: 회전·화면 크기 변화, 캡처 끝. 그리지 못하면(권한 없음, 캡처 중 아님, 앱 하나만 공유해 화면에서의 자리를 모름) 남은 것도 지우고 `false`. 목록이 움직일 때 지우는 일은 줄 위치를 아는 T15가 `setOutlines([])`로 한다.

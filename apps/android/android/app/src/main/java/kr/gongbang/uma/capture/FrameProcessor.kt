@@ -5,6 +5,7 @@ import android.media.Image
 import android.os.SystemClock
 import android.util.Base64
 import java.io.ByteArrayOutputStream
+import kr.gongbang.uma.overlay.OutlineOverlay
 import kr.gongbang.uma.overlay.OverlayController
 
 /**
@@ -50,6 +51,7 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
         val sig = signature(bmp, w)
         CaptureSession.count(FrameGate.isBlack(sig), w, h)
         if (!gate.offer(now, sig)) return
+        eraseOutlines(bmp, w)
         val frame = if (bmp.width == w) bmp else Bitmap.createBitmap(bmp, 0, 0, w, h)
         val game = gameArea(frame, w, h)
         val crop = game?.takeIf { it.w != w || it.h != h }
@@ -64,6 +66,8 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
             return
         }
         CaptureSession.area = game
+        val (sw, sh) = screen.size()
+        CaptureSession.view = CaptureView(sw, sh, w, h, crop)
         publish(now, shot, crop, w, h)
     }
 
@@ -90,6 +94,20 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
         small.getPixels(px, 0, size, 0, 0, size, size)
         small.recycle()
         return FrameGate.signature(px, size, size)
+    }
+
+    /** 전체 화면 공유에 찍힌 우리 테두리(TRN-12)를 메워, 인식기가 테두리 없는 그림을 보게 한다 */
+    private fun eraseOutlines(bmp: Bitmap, w: Int) {
+        val d = OutlineOverlay.drawn ?: return
+        val px = object : OutlineEraser.Pixels {
+            override val width = w
+            override val height = bmp.height
+
+            override fun read(x: Int, y: Int, w: Int, h: Int) = IntArray(w * h).also { bmp.getPixels(it, 0, w, x, y, w, h) }
+
+            override fun write(px: IntArray, x: Int, y: Int, w: Int, h: Int) = bmp.setPixels(px, 0, w, x, y, w, h)
+        }
+        OutlineEraser.erase(px, d.shapes, d.alpha, d.screenW, d.screenH)
     }
 
     /** 보낼 그림 한 장(인코딩한 바이트와 크기, 그 안의 우리 오버레이 자리) */

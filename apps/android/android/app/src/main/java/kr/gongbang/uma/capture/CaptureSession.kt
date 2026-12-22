@@ -41,6 +41,11 @@ object CaptureSession {
     var area: GameArea.Rect? = null
         internal set
 
+    /** 마지막으로 보낸 프레임이 화면의 어디였는지(테두리를 화면 좌표로 되돌릴 때, TRN-12). 아직 없으면 null */
+    @Volatile
+    var view: CaptureView? = null
+        internal set
+
     /** 이 세션의 캡처에 우리 오버레이가 찍히는지(전체 화면 공유). 패널이 열린 프레임에서 정한다. 모르면 null */
     @Volatile
     var overlayCaptured: Boolean? = null
@@ -77,6 +82,7 @@ object CaptureSession {
         stats = Stats(0, 0, 0, 0)
         area = null
         areaNote = null
+        view = null
         overlayCaptured = null
         flow.reset(android.os.SystemClock.elapsedRealtime())
         pending = true
@@ -93,6 +99,7 @@ object CaptureSession {
         if (!running && !pending) return
         running = false
         pending = false
+        view = null
         mailbox.end()
         endListeners.forEach { it(reason) }
         runningListeners.forEach { it(false) }
