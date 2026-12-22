@@ -92,7 +92,7 @@ function DetailPanel({ entry, onClose, onZoom, onDelete }: DetailProps & { entry
                     <Chip
                       key={t}
                       icon="close"
-                      title={m.detail.removeTag(t)}
+                      aria-label={m.detail.removeTag(t)}
                       onClick={() =>
                         void save((item) => ({ tags: item.tags.filter((x) => x !== t) }))
                       }
