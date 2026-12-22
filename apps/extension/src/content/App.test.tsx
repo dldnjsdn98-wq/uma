@@ -5,7 +5,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/pr
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { classifyFactor } from '../engine/catalog.ts';
 import { DEFAULT_SETTINGS, parseFriendList, type FilterSettings } from '../engine/index.ts';
-import { App, type PageEnv } from './App.tsx';
+import { App } from './App.tsx';
+import type { PageEnv } from './env.ts';
 
 const HTML = readFileSync(
   resolve(import.meta.dirname, '../../../../fixtures/inven-friends/friends-sample.html'),
@@ -33,6 +34,9 @@ function makeEnv(stored?: unknown) {
 }
 
 afterEach(cleanup);
+
+/** 조건을 모두 푼 설정(fixture 6건이 모두 통과) */
+const ALL = { ...DEFAULT_SETTINGS, minWhite: 0, minG1: 0, recent: false };
 
 describe('확장 패널', () => {
   it('기본 조건으로 버튼에 일치/전체 수를 보여 준다', async () => {
@@ -69,12 +73,7 @@ describe('확장 패널', () => {
   });
 
   it('페이지 목록이 바뀌면 다시 읽는다', async () => {
-    const { env, doc, notify } = makeEnv({
-      ...DEFAULT_SETTINGS,
-      minWhite: 0,
-      minG1: 0,
-      recent: false,
-    });
+    const { env, doc, notify } = makeEnv(ALL);
     render(<App env={env} />);
     await waitFor(() => screen.getByRole('button', { name: /인자 필터 6\/6/ }));
     doc.querySelector('section[data-article-idx="900001"]')?.remove();
@@ -88,5 +87,88 @@ describe('확장 패널', () => {
     const panel = screen.getByRole('complementary');
     fireEvent.keyDown(panel, { key: 'Escape' });
     expect(panel.hidden).toBe(true);
+  });
+
+  const openPanel = async (label: RegExp) =>
+    fireEvent.click(await screen.findByRole('button', { name: label }));
+
+  it('열면 닫기 버튼, 닫으면 필터 버튼으로 초점을 옮긴다', async () => {
+    render(<App env={makeEnv().env} />);
+    await openPanel(/인자 필터/);
+    const close = screen.getByRole('button', { name: '닫기' });
+    await waitFor(() => expect(document.activeElement).toBe(close));
+    fireEvent.click(close);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: /인자 필터/ })),
+    );
+  });
+
+  it('인벤 검색·목록 더 불러오기는 패널을 닫고 페이지를 움직인다', async () => {
+    const { env } = makeEnv();
+    render(<App env={env} />);
+    const panel = screen.getByRole('complementary', { hidden: true });
+    await openPanel(/인자 필터/);
+    fireEvent.click(screen.getByRole('button', { name: '인벤 검색' }));
+    expect(env.toSearch).toHaveBeenCalledTimes(1);
+    expect(panel.hidden).toBe(true);
+    await openPanel(/인자 필터/);
+    fireEvent.click(screen.getByRole('button', { name: '목록 더 불러오기' }));
+    expect(env.toBottom).toHaveBeenCalledTimes(1);
+    expect(panel.hidden).toBe(true);
+  });
+
+  it('기본 조건으로 되돌리고 저장한다', async () => {
+    const { env } = makeEnv(ALL);
+    render(<App env={env} />);
+    await openPanel(/인자 필터 6\/6/);
+    fireEvent.click(screen.getByRole('button', { name: '기본 조건' }));
+    expect(screen.getByRole('status').textContent).toBe('6건 중 0건');
+    expect(screen.getByText('조건에 맞는 친구가 없어요')).toBeTruthy();
+    expect(env.saveSettings).toHaveBeenLastCalledWith(DEFAULT_SETTINGS);
+  });
+
+  it('집계 범위·GⅠ 대상·청인자 조건을 저장한다', async () => {
+    const { env } = makeEnv(ALL);
+    render(<App env={env} />);
+    await openPanel(/인자 필터 6\/6/);
+    fireEvent.click(screen.getByRole('radio', { name: '대표+부모' }));
+    fireEvent.click(screen.getByRole('radio', { name: '대표·부모 각각' }));
+    fireEvent.click(screen.getByRole('button', { name: '청·적인자' }));
+    fireEvent.change(screen.getByLabelText('청인자'), { target: { value: '스피드' } });
+    fireEvent.input(screen.getAllByLabelText('최소 별')[0]!, { target: { value: '99' } });
+    expect(env.saveSettings).toHaveBeenLastCalledWith({
+      ...ALL,
+      scope: 'total',
+      g1Scope: 'each',
+      blue: { name: '스피드', minStars: 9 },
+    });
+  });
+
+  it('결과를 50건씩 보여 주고 조건을 바꾸면 처음 50건으로 돌아간다', async () => {
+    const { env, doc } = makeEnv(ALL);
+    const source = doc.querySelector('section[data-article-idx="900001"]')!;
+    for (let i = 0; i < 54; i++) {
+      const copy = source.cloneNode(true) as Element;
+      copy.setAttribute('data-article-idx', String(910000 + i));
+      source.after(copy);
+    }
+    render(<App env={env} />);
+    await openPanel(/인자 필터 60\/60/);
+    const shown = () => document.querySelectorAll('.ext-result').length;
+    expect(shown()).toBe(50);
+    fireEvent.click(screen.getByText('결과 50건 더'));
+    expect(shown()).toBe(60);
+    expect(screen.queryByText('결과 50건 더')).toBeNull();
+    fireEvent.input(screen.getByLabelText('공통 스킬 종류'), { target: { value: '1' } });
+    expect(shown()).toBe(50);
+  });
+
+  it('읽지 못한 게시물 수와 빈 목록을 알린다', async () => {
+    const { env, doc } = makeEnv(ALL);
+    for (const li of doc.querySelectorAll('li.total-view')) li.remove();
+    render(<App env={env} />);
+    await openPanel(/인자 필터 0\/0/);
+    expect(screen.getByText('형식 미확인 6건')).toBeTruthy();
+    expect(screen.getByText('이 페이지에서 친구 목록을 찾지 못했어요')).toBeTruthy();
   });
 });
