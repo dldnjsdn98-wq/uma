@@ -150,6 +150,24 @@ describe('기믹 편집(GDE-04)', () => {
     expect(toast.success).toHaveBeenLastCalledWith('삭제됨');
   });
 
+  it('저장이 끝나기 전에 다시 눌러도 한 번만 저장하고, 실패하면 다시 저장할 수 있다', async () => {
+    let fail: (e: Error) => void = () => {};
+    actions.saveUserGimmick.mockImplementationOnce(() => new Promise((_, r) => void (fail = r)));
+    open({ kind: 'user', gimmick: null, scenarioId: 'larc' });
+    type('기믹 이름', '새것');
+    const save = () => screen.getByRole('button', { name: '저장' }) as HTMLButtonElement;
+    await waitFor(() => expect(save().disabled).toBe(false));
+    click('저장');
+    click('저장'); // 버튼이 다시 그려지기 전의 두 번째 누름
+    await waitFor(() => expect(save().disabled).toBe(true));
+    expect(actions.saveUserGimmick).toHaveBeenCalledOnce();
+    fail(new Error('저장소'));
+    await waitFor(() => expect(save().disabled).toBe(false));
+    click('저장');
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(actions.saveUserGimmick).toHaveBeenCalledTimes(2);
+  });
+
   it('선택은 6개까지만 추가한다', () => {
     open({ kind: 'default', gimmick, edit: null });
     for (let i = 0; i < 4; i++) click('선택 추가');
