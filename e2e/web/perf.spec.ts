@@ -78,7 +78,7 @@ test('대용량 보유: 출시 카드 전부 보유 → 보유·덱 화면', asy
     .map((x) => x.id);
   await page.goto('./#/import/json');
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: '파일 열기' }).click();
+  await page.getByRole('button', { name: 'JSON 가져오기' }).click();
   await (
     await chooser
   ).setFiles({

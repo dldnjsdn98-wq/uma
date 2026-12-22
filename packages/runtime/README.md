@@ -64,6 +64,18 @@ export const ownedCardIds = computed(() => new Set(ownership.value.value.ownedCa
 import { ownedCardIds } from '@uma/feature-collection/selectors';
 ```
 
+## 화면 데이터 읽기
+
+```tsx
+import { useLoad } from '@uma/runtime';
+
+const { data, error, retry } = useLoad(loadDeckData); // 열릴 때 한 번 읽음
+if (error) return <EmptyState … action={<Button onClick={retry}>다시 시도</Button>} />;
+if (!data) return <Skeleton />;
+```
+
+`load`는 열릴 때와 `retry()` 때만 부른다. 값이 바뀔 때마다 다시 읽는 용도가 아니다. 캐시는 `load`(기능의 `data.ts`)가 맡는다.
+
 ## 그 밖에
 
 ```ts

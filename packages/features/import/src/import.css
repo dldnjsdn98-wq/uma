@@ -3,26 +3,6 @@
   display: grid;
   gap: var(--uma-space-4);
 }
-.import-entry {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: var(--uma-space-4);
-}
-.import-entry__cell {
-  display: grid;
-}
-.import-entry__item {
-  display: grid;
-  width: 100%;
-  justify-items: start;
-  gap: var(--uma-space-2);
-  text-align: left;
-  cursor: pointer;
-}
-.import-entry__item:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
 .import-photo {
   display: grid;
   gap: var(--uma-space-3);
@@ -180,6 +160,11 @@
 }
 .import-live__pending {
   display: grid;
+}
+.import-json {
+  display: grid;
+  gap: var(--uma-space-3);
+  justify-items: start;
 }
 /* 폰 폭: 후보 줄의 대안 고르기·돌파 같은 조작은 이름 아래 줄로 내린다.
    같은 줄에 두면 이름 칸이 한두 글자 폭으로 눌려 세로로 쪼개지고 조작과 겹쳤다(UI 점검 2026-12-16, 390폭) */
