@@ -65,8 +65,9 @@ export function HelpIcon({ children, label = '도움말', placement = 'top' }: H
 
   useEffect(() => {
     if (!pinned) return;
+    // target이 아니라 경로로 본다: Shadow DOM 안(확장 패널)이면 target이 바깥 요소로 바뀌어 온다
     const onDown = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setPinned(false);
+      if (ref.current && !e.composedPath().includes(ref.current)) setPinned(false);
     };
     document.addEventListener('pointerdown', onDown);
     return () => document.removeEventListener('pointerdown', onDown);
