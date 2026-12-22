@@ -116,6 +116,13 @@ class ScreenCapturePlugin : Plugin() {
         return list
     }
 
+    /** 비슷한 프레임 거르기를 ms 동안 멈춘다. 캡처 중이 아니면 아무 일도 하지 않는다 */
+    @PluginMethod
+    fun passSimilar(call: PluginCall) {
+        CaptureSession.passSimilar?.invoke((call.getInt("ms") ?: 0).toLong())
+        call.resolve()
+    }
+
     @PluginMethod
     fun stop(call: PluginCall) {
         ScreenCaptureService.stop(context)
