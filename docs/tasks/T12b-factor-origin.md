@@ -2,7 +2,7 @@
 
 | 상태 | 선행 작업 | 명세 | 담당과 브랜치 |
 |---|---|---|---|
-| ✅ 1단계 완료 | T12, T07, T15 | FAC-12 | T12 `feat/t12-raising`(#415)·`feat/t12-origins`(#420), T01 `feat/t01-scenario-skills`(#416), T15 `feat/t15-link-raising`(#422) |
+| ✅ 1·2단계 완료 | T12, T07, T15 | FAC-12 | T12 `feat/t12-raising`(#415)·`feat/t12-origins`(#420), T01 `feat/t01-scenario-skills`(#416), T15 `feat/t15-link-raising`(#422). 2단계: T07(#453·#456), T12(#454) |
 
 사용자 결정(2026-12-23): **보여 주기만 하는 1단계부터** 한다. APK 123에는 넣지 않는다. PR은 준비해 두고, 총괄이 APK 123을 보낸 뒤에 병합한다.
 
