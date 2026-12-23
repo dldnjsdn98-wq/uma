@@ -59,6 +59,28 @@ test.describe('인자작 덱', () => {
       .toEqual(shown.map((src) => /(\d+)\D*$/.exec(src.replace(/\.\w+$/, ''))![1]));
   });
 
+  test('고른 인자작 대상이 이름으로 보이고, 새로고침해도 남으며, 비울 수 있다(D123) @phone', async ({
+    page,
+  }) => {
+    await page.goto('./#/goal');
+    await saveNewGoal(page, 'cm39', '한신');
+    await page.goto('./#/deck');
+    await page.getByRole('combobox', { name: '인자작 대상' }).fill('스틸 인 러브');
+    await page
+      .getByRole('option', { name: /스틸 인 러브/ })
+      .first()
+      .click();
+    const current = page.getByRole('group', { name: '인자작 대상' });
+    await expect(current.getByText(/스틸 인 러브/)).toBeVisible();
+    await expect
+      .poll(async () => (await storedRecord<{ trainee: string }>(page, 'deck.state'))?.trainee)
+      .toBeTruthy();
+    await page.reload();
+    await expect(current.getByText(/스틸 인 러브/)).toBeVisible();
+    await current.getByRole('button', { name: '비우기' }).click();
+    await expect(current).toBeHidden();
+  });
+
   test('폰에서도 설명을 읽는다: 못 얻는 이유, 경우의 표시(D63) @phone', async ({
     page,
     isMobile,
