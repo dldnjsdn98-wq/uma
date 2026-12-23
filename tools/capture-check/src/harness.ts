@@ -2,7 +2,6 @@
  * 화면 인식 측정 도구(T04): 녹화(합성 또는 실제)를 @uma/capture 파이프라인에 그대로 흘려 정확도를 잰다.
  * 브라우저 Worker 대신 같은 분석기(createFrameAnalyzer)를 Node에서 직접 돌린다.
  */
-import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -34,6 +33,8 @@ import {
 } from '@uma/vision';
 import type { NormRect, ScreenProfile } from '@uma/schema/capture';
 import type { CaptureScenario, ScenarioTruth } from '../../../fixtures/capture/screens.mjs';
+
+export { hasKoreanFont } from '../../../fixtures/shared/korean-font.ts';
 
 const require = createRequire(import.meta.url);
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -76,14 +77,6 @@ export function readTemplates(kind: 'cards' | 'supports'): OrbTemplateView[] {
   templateCache.set(kind, list);
   return list;
 }
-
-export const hasKoreanFont = (() => {
-  try {
-    return execSync('fc-list :lang=ko', { encoding: 'utf8' }).trim().length > 0;
-  } catch {
-    return false;
-  }
-})();
 
 export function nodeOcr(): OcrEngine {
   const langPath = path.join(
