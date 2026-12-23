@@ -93,7 +93,8 @@ async function readList(
       if (readSkillLines([retry], names).exact.length > 0) text = retry;
     }
     texts.push(text);
-    if (line.confidence >= MIN_CONFIDENCE) clear.add(text);
+    // 안드로이드 엔진은 확신도를 모르면 음수를 준다. 모르는 줄은 버리지 않는다
+    if (line.confidence < 0 || line.confidence >= MIN_CONFIDENCE) clear.add(text);
   }
   const reads = readSkillLines(texts, names);
   return {

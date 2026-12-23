@@ -78,7 +78,14 @@ export function RunnerDrawer({
           catalog={data.catalog}
           value={runner.cardId}
           onChange={(cardId) =>
-            edit((r) => setCard(r, cardId, (id) => data.catalog.card(id)?.skills.unique ?? []))
+            edit((r) =>
+              setCard(
+                r,
+                cardId,
+                (id) => data.catalog.card(id)?.skills.unique ?? [],
+                (id) => data.index.byId(id)?.parents ?? [],
+              ),
+            )
           }
         />
         <PhotoField

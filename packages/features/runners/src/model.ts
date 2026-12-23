@@ -86,15 +86,21 @@ export const removeSkill = (r: Runner, id: string): Runner => ({
   review: reviewed(r, skillKey(id)),
 });
 
-/** 카드를 바꾼다. 이전 카드의 본체 고유는 빼고 새 카드의 본체 고유를 넣는다 */
+/**
+ * 카드를 바꾼다. 이전 카드의 본체 고유는 빼고 새 카드의 본체 고유를 넣는다.
+ * 카드를 고르기 전에 읽은 글자는 이름이 같은 계승 스킬로 들어가 있다. 본체 고유와 함께 가질 수 없어 뺀다
+ */
 export function setCard(
   r: Runner,
   cardId: string | null,
   uniquesOf: (cardId: string) => readonly string[],
+  parentsOf: (skillId: string) => readonly string[],
 ): Runner {
-  const old = new Set(r.cardId ? uniquesOf(r.cardId) : []);
-  const own = cardId ? uniquesOf(cardId).at(-1) : undefined;
-  const cleared = [...old].reduce(removeSkill, r);
+  const uniques = cardId ? uniquesOf(cardId) : [];
+  const old = r.cardId ? uniquesOf(r.cardId) : [];
+  const sameName = r.skillIds.filter((id) => parentsOf(id).some((p) => uniques.includes(p)));
+  const cleared = [...old, ...sameName].reduce(removeSkill, r);
+  const own = uniques.at(-1);
   return { ...(own ? addSkills(cleared, [own]) : cleared), cardId };
 }
 
