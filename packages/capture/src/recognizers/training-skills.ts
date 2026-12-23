@@ -326,8 +326,8 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
           at: frame.at,
           key,
           name: nv.value,
-          hintLv: majorityVote(t.lvs).value,
-          cost: majorityVote(t.costs).value,
+          hintLv: t.acquired ? null : majorityVote(t.lvs).value,
+          cost: t.acquired ? null : majorityVote(t.costs).value,
           ...(t.acquired ? { acquired: true } : {}),
           raw: nv.tally.map((x) => x.value),
         };
