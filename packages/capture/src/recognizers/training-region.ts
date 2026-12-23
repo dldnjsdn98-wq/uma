@@ -3,6 +3,7 @@ import type { RecognitionEvent } from '@uma/schema/capture';
 import {
   binarizeForOcr,
   binarizeWhitish,
+  inkOnGreenBand,
   normRect,
   regionSignature,
   signatureMaxDiff,
@@ -104,8 +105,11 @@ export async function readRegion(
   };
   // 실기기 이벤트 제목·기분은 채도 높은 띠·단추 위 흰 글씨다: 밝기(Otsu) 이진화가 띠와 배경 장면을 가르면
   // 글자가 깨진다. 흰빛 이진화도 읽어 신뢰도가 높은 쪽(폴드 실측: 제목 3/3·기분 3/3)
-  let best = await read(binarizeForOcr(img));
-  if (opts.white) {
+  // 연두 띠는 둘 다 획이 끊겨서 따로 읽는다(D165). 못 읽으면 다른 띠처럼 읽는다
+  const green = opts.white ? inkOnGreenBand(img) : null;
+  let best = green ? await read(green) : { text: '', conf: 0 };
+  if (!best.text) best = await read(binarizeForOcr(img));
+  if (opts.white && !(green && best.text)) {
     const alt = await read(binarizeWhitish(img));
     if (alt.text && (!best.text || alt.conf > best.conf)) best = alt;
   }
