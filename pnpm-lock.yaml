@@ -456,6 +456,9 @@ importers:
       '@uma/assets':
         specifier: workspace:*
         version: link:../../assets
+      '@uma/capture':
+        specifier: workspace:*
+        version: link:../../capture
       '@uma/core':
         specifier: workspace:*
         version: link:../../core
@@ -1446,6 +1449,9 @@ importers:
       '@types/node':
         specifier: ^22.20.7
         version: 22.20.7
+      '@uma/capture':
+        specifier: workspace:*
+        version: link:../../packages/capture
       '@uma/domain':
         specifier: workspace:*
         version: link:../../packages/domain

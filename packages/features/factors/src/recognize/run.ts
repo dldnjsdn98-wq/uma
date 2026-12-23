@@ -12,6 +12,7 @@ export const recognizeInApp = (
   images: RgbaImage[],
   opts: {
     columns: 1 | 2;
+    detail: ReadonlySet<number>;
     signal: AbortSignal;
     onProgress: (done: number, total: number) => void;
   },

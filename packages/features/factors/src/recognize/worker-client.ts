@@ -4,7 +4,12 @@ import type { RgbaImage } from '@uma/vision';
 import type { ColumnPrep, PixelBackend, StarRegion } from './prepare.ts';
 
 type PixelsApi = {
-  prepareColumn(a: { src: RgbaImage; column: number; columns: 1 | 2 }): ColumnPrep;
+  prepareColumn(a: {
+    src: RgbaImage;
+    column: number;
+    columns: 1 | 2;
+    detail?: boolean;
+  }): ColumnPrep;
   goldStars(a: {
     src: RgbaImage;
     column: number;
@@ -22,8 +27,8 @@ const workers = () =>
 
 export function pixelsWorker(signal?: AbortSignal): PixelBackend {
   return {
-    prepareColumn: (src, column, columns) =>
-      workers().call('prepareColumn', { src, column, columns }, { signal }),
+    prepareColumn: (src, column, columns, detail) =>
+      workers().call('prepareColumn', { src, column, columns, detail }, { signal }),
     goldStars: (src, column, columns, regions) =>
       workers().call('goldStars', { src, column, columns, regions: [...regions] }, { signal }),
   };
