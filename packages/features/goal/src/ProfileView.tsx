@@ -265,6 +265,7 @@ export function ProfileView({
         <CourseRail
           label={m.summary.rail(profile.race.name)}
           length={profile.course.distance}
+          endTick
           format={(x) => `${x}m`}
           segments={rail.segments}
           slopes={rail.slopes}
