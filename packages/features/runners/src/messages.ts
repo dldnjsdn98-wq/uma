@@ -205,6 +205,7 @@ export const m = {
     none: '새로 읽은 값이 없어요',
     otherTab: '스킬 탭 사진이 아니라 스킬은 읽지 않았어요',
     failed: '사진을 읽지 못했어요',
+    unreadable: '글자를 알아보지 못한 스킬',
   },
   compare: {
     pick: '비교할 주자',

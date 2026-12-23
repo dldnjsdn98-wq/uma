@@ -20,12 +20,16 @@ export interface SkillReads {
   unknown: string[];
 }
 
-/** "스칼렛 릴리의 고양 Lv.4"의 레벨과 목록 기호를 뗀다. 글자 인식은 끝의 ○를 자음 ㅇ으로 읽는다 */
-const clean = (raw: string) =>
+/**
+ * "스칼렛 릴리의 고양 Lv.4"의 레벨과 앞쪽 부스러기를 뗀다. 글자 인식은 끝의 ○를 자음 ㅇ으로,
+ * '레이스의 진수・체'의 가운뎃점을 붙임표로 읽는다(붙임표가 든 스킬 이름은 없다)
+ */
+export const cleanName = (raw: string): string =>
   raw
-    .replace(/^[\s\-*•·]+/, '')
+    .replace(/^[\s\-*•·.,、。'"`|]+/, '')
     .replace(/\s*(?:Lv|레벨)\s*\.?\s*\d+\s*$/i, '')
     .replace(/([가-힣])\s*ㅇ\s*$/, '$1○')
+    .replace(/([가-힣])\s*[-–—]\s*(?=[가-힣])/g, '$1・')
     .trim();
 
 /** 본체 고유와 계승은 이름이 같다. 주자 카드의 고유면 본체 고유로 본다 */
@@ -39,7 +43,7 @@ export function readSkillLines(lines: readonly string[], ctx: SkillTextContext):
   const guess = new Map<string, string>();
   const unknown = new Set<string>();
   for (const line of lines) {
-    const raw = clean(line);
+    const raw = cleanName(line);
     if (!raw) continue;
     const hit = ctx.names.match(raw);
     if (!hit || hit.ambiguous) {
@@ -64,4 +68,14 @@ export function readSkillLines(lines: readonly string[], ctx: SkillTextContext):
 export const splitSkillText = (text: string, names: SkillDictionary): string[] =>
   text
     .split(/[\n\t]+/)
-    .flatMap((line) => (names.match(clean(line))?.score === 1 ? [line] : line.split(/[,，]/)));
+    .flatMap((line) => (names.match(cleanName(line))?.score === 1 ? [line] : line.split(/[,，]/)));
+
+/**
+ * 이름이 한국어인지. 데이터의 localized는 가운뎃점(・)이 든 한국어 이름도 미확인으로 두어
+ * ('레이스의 진수・체' 등 56개) 이름을 찾을 때는 글자로 가른다
+ */
+export const hasKoreanName = (s: { name: string; localized: boolean }): boolean =>
+  s.localized ||
+  (/[가-힣]/.test(s.name) &&
+    !/[\u3041-\u3096\u30a1-\u30fa]/.test(s.name) &&
+    !s.name.includes('미확인'));
