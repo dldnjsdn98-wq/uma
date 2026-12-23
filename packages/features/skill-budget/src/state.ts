@@ -7,6 +7,7 @@ import { guideTargetsFor, type GuideTargets } from '@uma/domain/guides';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { persisted } from '@uma/runtime';
 import { budgetData, budgetGuides, requestGuides } from './data.ts';
+import { runnerTriggers, withRunnerTriggers } from './model.ts';
 import { budgetStore } from './store.ts';
 
 export const budgetState = persisted(budgetStore);
@@ -24,12 +25,20 @@ export const guideTargets = computed<GuideTargets | null>(() => {
   return guideTargetsFor(guides, profile.goal, { profile });
 });
 
+/** 목표 주자의 고유·진화가 발동하려면 필요한 스킬 */
+export const goalTriggers = computed(() => runnerTriggers(activeGoalProfile.value));
+
+/** 화면과 계산이 쓰는 행: 저장된 행에 목표가 요구하는 우선 구매를 더한 것 */
+export const budgetRows = computed(() =>
+  withRunnerTriggers(budgetState.value.value.rows, goalTriggers.value),
+);
+
 /** 현재 행·보유 Pt·목표로 계산한 추천(데이터가 없으면 null). 입력이 바뀌면 다시 계산된다 */
 export const currentPlan = computed<BudgetPlan | null>(() => {
   const d = budgetData.value;
   if (!d || !budgetState.loaded.value) return null;
   const s = budgetState.value.value;
-  return planBudget(s.rows, s.points, {
+  return planBudget(budgetRows.value, s.points, {
     skills: d.index,
     profile: activeGoalProfile.value,
     discount: s.discount,

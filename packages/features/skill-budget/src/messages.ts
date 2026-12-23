@@ -10,9 +10,13 @@ import type {
   PickReason,
 } from '@uma/domain/budget';
 import type { SkillGrade } from '@uma/schema/goal';
-import type { BackupError } from './model.ts';
+import type { BackupError, RunnerTrigger } from './model.ts';
 
 const pt = (n: number) => `${n.toLocaleString('ko-KR')} Pt`;
+
+/** '고유', '진화', '고유와 진화' */
+const triggerNames = (t: RunnerTrigger) =>
+  t.kinds.map((k) => (k === 'unique' ? '고유' : '진화')).join('와 ');
 
 export const m = {
   title: '스킬 구입',
@@ -65,6 +69,12 @@ export const m = {
     guide: '공략 우선',
     value: '가치',
   } satisfies Record<PickReason, string>,
+  /** 목표 주자의 고유·진화가 발동하려면 필요한 스킬(D122) */
+  trigger: {
+    why: (t: RunnerTrigger) => `우선 구매: ${triggerNames(t)} 발동`,
+    detail: (t: RunnerTrigger) =>
+      `육성할 우마무스메의 ${triggerNames(t)} 스킬이 발동하려면 필요해요`,
+  },
   balance: {
     /** 충족: 짧은 배지. 실제값/필요값을 함께 적는다(폰에서는 title을 볼 수 없다) */
     met: (b: BalanceStatus) =>
