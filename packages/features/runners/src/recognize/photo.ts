@@ -6,7 +6,8 @@ import type { AptitudeKey } from '@uma/domain/grades';
 import type { StatKeyName } from '@uma/schema/goal';
 import { cropRgba, resizeRgba, type OcrEngine, type Rect, type RgbaImage } from '@uma/vision';
 import { m } from '../messages.ts';
-import { findHeader, isSkillTab, listRect, readAptitudes } from './header.ts';
+import { readCards, type CardName } from './card-name.ts';
+import { findHeader, isSkillTab, listRect, namePlate, readAptitudes } from './header.ts';
 import { joinPieces, keepNameInk, nameRows, type NameLine } from './name-lines.ts';
 import { endRing, type Ring } from './ring.ts';
 import { cleanName, readSkillLines, type SkillReads, type SkillTextContext } from './skill-text.ts';
@@ -21,6 +22,8 @@ export interface PhotoRead {
   stats: Record<StatKeyName, number | null>;
   aptitudes: Partial<Record<AptitudeKey, number>>;
   skills: SkillReads;
+  /** 머리의 칭호와 이름으로 찾은 육성 우마무스메 후보. 확실하지 않으면 비어 있다 */
+  cardIds: string[];
 }
 
 /** 글자를 읽기 좋은 크기(스탯 칸 폭 px). 폰 원본 크기와 같다 */
@@ -31,6 +34,8 @@ const MAX_PIXELS = 4_000_000;
 /** 못 맞춘 줄을 다시 읽을 때 키우는 배율과 둘레 여백(글자 높이 대비) */
 const RETRY_SCALE = 1.6;
 const RETRY_PAD = 0.4;
+/** 칭호·이름 줄을 읽는 높이(px) */
+const PLATE_HEIGHT = 72;
 /** 스킬 이름처럼 생겼는데 찾지 못한 줄만 알린다 */
 const MIN_CONFIDENCE = 80;
 
@@ -183,20 +188,45 @@ export async function readList(
 
 export async function readPhoto(
   img: RgbaImage,
-  { ocr, names, signal }: { ocr: OcrEngine; names: SkillTextContext; signal?: AbortSignal },
+  {
+    ocr,
+    names,
+    cards = [],
+    named = [],
+    signal,
+  }: {
+    ocr: OcrEngine;
+    names: SkillTextContext;
+    /** 육성 우마무스메 후보. 없으면 이름을 읽지 않는다 */
+    cards?: readonly CardName[];
+    /** 이미 이름을 읽은 사진의 스탯. 다섯 개가 모두 같으면 같은 주자라 이름을 다시 읽지 않는다 */
+    named?: readonly PhotoRead['stats'][];
+    signal?: AbortSignal;
+  },
 ): Promise<PhotoRead> {
   const header = findHeader(img);
   if (!header) {
     const skills = await readList(scaled(img, 1), null, ocr, names, signal);
     const tab = skills ? 'unknown' : 'other';
-    return { tab, stats: NO_STATS, aptitudes: {}, skills: skills ?? NO_SKILLS };
+    return { tab, stats: NO_STATS, aptitudes: {}, skills: skills ?? NO_SKILLS, cardIds: [] };
   }
   const { frame, stats } = header;
   const aptitudes = readAptitudes(img, frame);
-  if (!isSkillTab(img, frame)) return { tab: 'other', stats, aptitudes, skills: NO_SKILLS };
+  const keys = Object.keys(stats) as StatKeyName[];
+  const again = named.some((s) => keys.every((k) => s[k] != null && s[k] === stats[k]));
+  const plate = cards.length > 0 && !again ? namePlate(img, frame) : null;
+  const ink = (line: RgbaImage) =>
+    keepNameInk(
+      resizeRgba(line, Math.round((line.width * PLATE_HEIGHT) / line.height), PLATE_HEIGHT),
+    );
+  const cardIds = plate
+    ? await readCards({ title: ink(plate.title), name: ink(plate.name) }, cards, ocr, signal)
+    : [];
+  if (!isSkillTab(img, frame))
+    return { tab: 'other', stats, aptitudes, skills: NO_SKILLS, cardIds };
   const rect = listRect(img, frame);
   const list = scaled(cropRgba(img, rect), READ_UNIT / frame.unit);
   const skills =
     (await readList(list, (list.width / rect.width) * frame.unit, ocr, names, signal)) ?? NO_SKILLS;
-  return { tab: 'skill', stats, aptitudes, skills };
+  return { tab: 'skill', stats, aptitudes, skills, cardIds };
 }
