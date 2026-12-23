@@ -45,6 +45,35 @@ const val = (id: string, value: number, must = false): DeckSkill => ({ id, value
 const ids = (r: ReturnType<typeof balancedDeck>) => r.slots.map((s) => s?.cardId ?? '');
 
 describe('balancedDeck', () => {
+  it('필수를 정해도 핵심 대상을 더 많이 덮는 덱을 놓치지 않는다(D123)', () => {
+    let seed = 3;
+    const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const names = Array.from({ length: 40 }, (_, i) => `s${i}`);
+    let compared = 0;
+    for (let n = 0; n < 60; n++) {
+      const cards = Array.from({ length: 80 }, (_, i) =>
+        cand(String(i), {
+          skills: sk(...names.filter(() => rand() < 0.1)),
+          perf: { hint: rand() * 100, pt: rand() * 100, training: rand() * 100 },
+        }),
+      );
+      const must = new Set(names.filter(() => rand() < 0.08));
+      const skills = names.map((id) => ({ ...val(id, 1 + rand() * 9), core: true }));
+      const covers = (r: { covered: ReadonlySet<string> }) =>
+        names.filter((id) => r.covered.has(id)).length;
+      const free = balancedDeck(cards, skills);
+      if (!must.size || ![...must].every((id) => free.covered.has(id))) continue;
+      compared++;
+      const forced = balancedDeck(
+        cards,
+        skills.map((s) => ({ ...s, must: must.has(s.id) })),
+      );
+      expect(forced.missingRequired).toEqual([]);
+      expect(covers(forced)).toBeGreaterThanOrEqual(covers(free));
+    }
+    expect(compared).toBeGreaterThan(10);
+  });
+
   it('목표 스킬이 없는 카드는 후보에서 빠지고, 빈칸은 null', () => {
     const r = balancedDeck([cand('1', { skills: sk('a') }), cand('2')], [val('a', 10)]);
     expect(ids(r)).toEqual(['1', '', '', '', '', '']);
@@ -575,11 +604,13 @@ describe('designFactorDeck', () => {
       valuation('ban', 9, { suitable: false, judgement: judgement('banned') }),
       valuation('ng', 9, { suitable: false, judgement: judgement('ng') }),
       valuation('uq', 9, { obtainable: false }),
+      valuation('evo', 9), // 목표 주자의 진화 스킬은 얻을 수 있다고 판정된다(D124)
     ]);
     const idx2 = buildSkillIndex(
       file([
         ...['a', 'b', 'c', 'd', 'inn', 'ban', 'ng', 'uq'].map((id) => skillItem(id)),
         skillItem('e', { factorEligible: false }),
+        skillItem('evo', { factorEligible: false, rarity: 6 }),
         skillItem('par', { factorEligible: false, inherited: true }),
       ]),
     );
@@ -594,7 +625,7 @@ describe('designFactorDeck', () => {
           supportLB: (id) => (owned.has(id) ? 2 : undefined),
         },
         trainee: { characterId: 'zz', innate: ['inn'] },
-        required: new Set(['a', 'd', 'inn', 'ban', 'ng', 'uq', 'par', 'e', 'x']),
+        required: new Set(['a', 'd', 'inn', 'ban', 'ng', 'uq', 'evo', 'par', 'e', 'x']),
         excluded: new Set(['x']),
       },
       p2,
@@ -607,6 +638,7 @@ describe('designFactorDeck', () => {
       ban: 'banned',
       ng: 'mismatch',
       uq: 'unique',
+      evo: 'unique',
       par: 'parent',
       e: 'upper',
     });
