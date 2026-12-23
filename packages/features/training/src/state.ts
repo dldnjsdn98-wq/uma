@@ -38,6 +38,7 @@ import {
   hintsForBudget,
   hudTurn,
   latestTurn,
+  raisingInfo,
   resolveScenario,
   nextSeq,
   replay,
@@ -57,6 +58,7 @@ import {
   type MyEventDraft,
   type MyEventIndex,
 } from '@uma/domain/training';
+import type { FactorRaisingInput } from '@uma/schema/factors';
 import { ASSET_BASE, intents, keyedStore, persisted } from '@uma/runtime';
 import { absoluteAssetBase, frameAnalyzerClient } from '@uma/workers/vision';
 import { ocrEngine } from '@uma/workers/ocr';
@@ -579,6 +581,27 @@ export async function sendFactors(): Promise<boolean> {
   await intents.send('factors.addIndividual', { factors, source: 'training' });
   return true;
 }
+
+export const canLinkRaising = () => intents.has('factors.linkRaising');
+
+/** 육성 기록 → 그 개체의 키운 정보(FAC-12). 기록에 아는 것이 없으면 null. individualId = 연결할 개체(부모에서 뺀다) */
+export function raisingOf(recordId: string, individualId: string): FactorRaisingInput | null {
+  // 지금 기록은 저장보다 앞서 있을 수 있다
+  const log =
+    recordId === activeId.value
+      ? activeLog.value
+      : records.value.find((r) => r.id === recordId)?.log;
+  if (!log) return null;
+  const s = replay(log, { skills: skills.value, scenarios: scenarios.value });
+  return raisingInfo(
+    s,
+    scenarios.value,
+    (id) => id !== individualId && !!factorIndividuals.byId(id),
+  );
+}
+
+export const linkRaising = (individualId: string, raising: FactorRaisingInput) =>
+  intents.send('factors.linkRaising', { individualId, raising });
 
 // ── 게임 화면 인식 ──────────────────────────────────────────────────────────
 
