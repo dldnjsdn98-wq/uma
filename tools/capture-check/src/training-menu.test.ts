@@ -190,4 +190,20 @@ describe('훈련 메뉴에서도 HUD는 그대로 나온다', () => {
     if (m.selected === 'wit') expect(hud.energy).toBeNull();
     else expect(Math.abs(hud.energy! - m.hp)).toBeLessThanOrEqual(1);
   });
+
+  it('체력을 읽은 뒤 지능 훈련을 골라도 회복분을 더하지 않는다(D137)', async () => {
+    // 같은 턴의 스피드 훈련 화면에서 훈련 전 체력 50을 읽고, 지능 훈련(미리보기 55)으로 바꾼다
+    const [speed, wit] = await Promise.all([
+      load(file('tablet_train_b_speed.jpg')),
+      load(file('tablet_train_b_wit.jpg')),
+    ]);
+    const energies = (await run([speed, speed, wit, wit, wit])).flatMap((e) =>
+      e.type === 'training-hud' ? [e.energy] : [],
+    );
+    expect(new Set(energies)).toEqual(new Set([50]));
+    // 다른 턴의 메인(43/104 = 41%)을 본 뒤에도 미리보기 값으로 바꾸지 않는다
+    const main = await load('tablet/tablet_hud_left05.jpg');
+    const after = (await run([main, main, wit, wit])).findLast((e) => e.type === 'training-hud');
+    expect(after?.energy).toBe(42);
+  });
 });
