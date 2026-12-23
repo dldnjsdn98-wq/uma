@@ -105,12 +105,14 @@ test('겹침 표에서 인자작에서 뺄 스킬을 고르고, 도움이 안 �
   ).toBeLessThanOrEqual(0);
 });
 
-test('겹침 표에서 뺀 스킬은 덱의 대상에서 빠지고, 덱 화면에서 다시 넣으면 원래대로다(FAC-12) @phone', async ({
+test('겹침 표에서 뺀 ○ 스킬은 같은 계열의 ◎까지 덱의 대상에서 빠지고, 덱 화면에서 다시 넣으면 원래대로다(FAC-12) @phone', async ({
   page,
 }) => {
-  const name = '템포 업';
+  const name = '마일 코너○';
+  /** 공략이 없는 대회라 덱은 같은 계열의 ◎를 핵심 대상으로 삼는다 */
+  const upper = '마일 코너◎';
   await page.goto('./#/goal');
-  await saveNewGoal(page, 'cm39');
+  await saveNewGoal(page, 'cm42');
   await addIndividual(page, '조부모 후보', [name]);
   await addIndividual(page, '부모 후보', [name]);
   const individual = page.url();
@@ -128,7 +130,7 @@ test('겹침 표에서 뺀 스킬은 덱의 대상에서 빠지고, 덱 화면�
     await main.getByRole('button', { name: '카드별 목표 스킬' }).click();
     await main.getByRole('button', { name: /^못 얻는 목표 스킬/ }).click();
   };
-  const target = main.getByText(name, { exact: true });
+  const target = main.getByText(upper, { exact: true });
   await openDeck();
   await expect(target.first()).toBeVisible();
 
