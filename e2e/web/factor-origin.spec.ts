@@ -1,16 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
+import { saveIndividual } from '../helpers.ts';
 
-/** 텍스트로 인자를 넣어 개체를 저장한다 */
 async function addIndividual(page: Page, name: string, factors: string[]) {
   await page.goto('./#/factors/new');
-  await page.getByRole('textbox', { name: '개체 이름' }).fill(name);
-  await page.getByRole('button', { name: '텍스트로 추가' }).click();
-  await page
-    .getByRole('textbox', { name: '텍스트로 추가' })
-    .fill(factors.map((f) => `${f} 2`).join('\n'));
-  await page.getByRole('button', { name: '추가', exact: true }).click();
-  await page.getByRole('button', { name: '저장', exact: true }).click();
-  await expect(page).toHaveURL(/#\/factors\/f/);
+  await saveIndividual(page, name, factors);
 }
 
 test('키운 정보를 넣으면 흰 인자의 출처와 본육성 겹침이 나오고, 새로고침해도 남는다(FAC-12) @phone', async ({
