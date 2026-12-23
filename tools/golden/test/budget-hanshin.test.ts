@@ -178,6 +178,38 @@ describe('상위 단계 자동 비용: 자기 페널티 단계(×·서투름)는
     expect(cost('컨센트레이션')).toBe(280);
   });
 
+  it('약점 단계를 습득한 주자에게도 같은 계열을 추천할 수 있다(D151)', () => {
+    const row = (name: string, owned: boolean): BudgetRow => ({
+      key: name,
+      skillId: idOf(name),
+      name,
+      hintLv: 0,
+      cost: null,
+      screenCost: null,
+      reviewed: true,
+      owned,
+      required: false,
+    });
+    const profile = buildGoalProfile(goal('2'), {
+      skills: index.all,
+      details,
+      competitions,
+      course,
+      margins: null,
+    })!;
+    const reasons = (rows: BudgetRow[]) =>
+      planBudget(rows, 1500, { skills: index, profile }).candidates.map((c) => [c.name, c.reason]);
+    expect(
+      reasons([row('게이트 난동', true), row('집중력', false), row('컨센트레이션', false)]),
+    ).toEqual([
+      ['집중력', null],
+      ['컨센트레이션', null],
+    ]);
+    expect(reasons([row('시계(우) 방향×', true), row('시계(우) 방향○', false)])).toEqual([
+      ['시계(우) 방향○', null],
+    ]);
+  });
+
   it('어떤 상위 단계의 구입 하위에도 페널티 단계가 없다(87개 스킬이 영향받던 값)', () => {
     let affected = 0;
     for (const s of index.all) {
