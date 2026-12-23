@@ -1,11 +1,12 @@
 import { useState } from 'preact/hooks';
-import { Button, Chip, ChipGroup, Collapsible, Field, HelpIcon, toast } from '@uma/ui';
+import { Button, Collapsible, Field, toast } from '@uma/ui';
 import type { RunnersData } from '../data.ts';
 import { m } from '../messages.ts';
 import { addSkills } from '../model.ts';
 import { readSkillLines, splitSkillText, type SkillReads } from '../recognize/skill-text.ts';
 import type { Runner } from '../store.ts';
 import type { SkillNames } from '../view.ts';
+import { SkillHints } from './SkillHints.tsx';
 
 /** 글자를 붙여 넣어 스킬을 넣는다. 이름이 정확히 맞은 것만 바로 넣고, 비슷한 것은 골라 넣는다 */
 export function PasteSkills({
@@ -22,7 +23,6 @@ export function PasteSkills({
   const [text, setText] = useState('');
   const [reads, setReads] = useState<SkillReads | null>(null);
   const card = runner.cardId ? data.catalog.card(runner.cardId) : undefined;
-  const guesses = reads?.guess.filter((g) => !runner.skillIds.includes(g.skillId)) ?? [];
 
   const read = () => {
     const found = readSkillLines(splitSkillText(text, data.names), {
@@ -57,30 +57,7 @@ export function PasteSkills({
             {m.editor.pasteAdd}
           </Button>
         </div>
-        {guesses.length > 0 && (
-          <>
-            <span class="runners-row">
-              {m.editor.pasteGuess}
-              <HelpIcon label={m.editor.pasteGuess}>{m.editor.pasteGuessHelp}</HelpIcon>
-            </span>
-            <ChipGroup label={m.editor.pasteGuess}>
-              {guesses.map((g) => (
-                <Chip
-                  key={g.skillId}
-                  icon="plus"
-                  onClick={() => edit((r) => addSkills(r, [g.skillId]))}
-                >
-                  {m.editor.pasteGuessItem(g.raw, names(g.skillId))}
-                </Chip>
-              ))}
-            </ChipGroup>
-          </>
-        )}
-        {reads && reads.unknown.length > 0 && (
-          <p class="uma-muted runners-text" role="status">
-            {m.editor.pasteUnknown(reads.unknown.join(', '))}
-          </p>
-        )}
+        <SkillHints reads={reads} runner={runner} edit={edit} names={names} />
       </div>
     </Collapsible>
   );

@@ -9,6 +9,8 @@ export interface SkillTextContext {
   index: Pick<SkillIndex, 'byId'>;
   /** 주자 카드의 본체 고유 id. 이름이 같은 계승 스킬과 가른다 */
   uniqueIds: readonly string[];
+  /** 비슷한 이름으로 볼 최소 점수(0~1). 없으면 사전의 기준을 쓴다 */
+  minScore?: number;
 }
 
 export interface SkillReads {
@@ -41,7 +43,7 @@ export function readSkillLines(lines: readonly string[], ctx: SkillTextContext):
     const raw = clean(line);
     if (!raw) continue;
     const hit = ctx.names.match(raw);
-    if (!hit || hit.ambiguous) {
+    if (!hit || hit.ambiguous || hit.score < (ctx.minScore ?? 0)) {
       unknown.add(raw);
       continue;
     }
