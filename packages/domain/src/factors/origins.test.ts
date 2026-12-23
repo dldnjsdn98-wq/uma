@@ -35,12 +35,12 @@ const items = [
   skill('40', '외딴 스킬'),
   skill('50', '목표 스킬'),
   skill('60', '언덕 서투름'),
-  // 실제 id: 약점 스킬인데 공용 분류가 놓친다
+  // 출발 지연 배율(효과 10): 1배보다 크면 약점이다(D151)
   skill('200432', '집중력', { versions: ['200433'] }),
   skill('200433', '게이트 난동', { versions: ['200432'] }),
   skill('90', '고유 계승', { inherited: true, factorEligible: false }),
 ];
-const detail = (id: string, value: number) => ({
+const detail = (id: string, value: number, type = 1) => ({
   id,
   nameJa: null,
   description: '',
@@ -50,13 +50,20 @@ const detail = (id: string, value: number) => ({
       cooldown: null,
       precondition: '',
       condition: '',
-      effects: [{ type: 1, value, target: 1 }],
+      effects: [{ type, value, target: 1 }],
     },
   ],
 });
 const index = buildSkillIndex(
   { items } as unknown as SkillIndexFile,
-  { items: [detail('60', -1), detail('20', 1)] } as never,
+  {
+    items: [
+      detail('60', -1),
+      detail('20', 1),
+      detail('200432', 9000, 10),
+      detail('200433', 15000, 10),
+    ],
+  } as never,
 );
 
 const support = (id: string, hintSkills: string[], eventSkills: string[] = []) => ({

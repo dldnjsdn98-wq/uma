@@ -72,14 +72,8 @@ export interface FactorOverlap {
   routes: OriginRoute[];
 }
 
-/**
- * 공용 분류(classifyHarm)가 자기 페널티로 보지 않는 약점 스킬: 게이트 난동.
- * 출발 지연 배율(효과 10)이 늘어나는데, 그 분류는 값의 부호만 본다. '집중력'과 같은 계열이라 여기서 가른다.
- */
-const EXTRA_WEAKNESS: ReadonlySet<string> = new Set(['200433']);
-
-const isWeakness = (s: Pick<SkillEntry, 'id' | 'name' | 'harm'>) =>
-  s.harm === 'penalty' || s.name.endsWith('×') || EXTRA_WEAKNESS.has(s.id);
+const isWeakness = (s: Pick<SkillEntry, 'name' | 'harm'>) =>
+  s.harm === 'penalty' || s.name.endsWith('×');
 
 /**
  * 출처를 따질 흰 인자의 스킬 id. 아니면 null:

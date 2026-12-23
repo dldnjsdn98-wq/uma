@@ -56,3 +56,15 @@ export async function saveNewGoal(page: Page, competitionId: string, name?: stri
   if (name) await expect(page.getByTestId('goal-chip')).toContainText(name);
   await expect(dialog).toBeHidden();
 }
+
+/** 열려 있는 새 개체 편집기(#/factors/new)에 텍스트로 인자(별 2개씩)를 넣고 저장한다 */
+export async function saveIndividual(page: Page, name: string, factors: readonly string[]) {
+  await page.getByRole('textbox', { name: '개체 이름' }).fill(name);
+  await page.getByRole('button', { name: '텍스트로 추가' }).click();
+  await page
+    .getByRole('textbox', { name: '텍스트로 추가' })
+    .fill(factors.map((f) => `${f} 2`).join('\n'));
+  await page.getByRole('button', { name: '추가', exact: true }).click();
+  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(page).toHaveURL(/#\/factors\/f/);
+}
