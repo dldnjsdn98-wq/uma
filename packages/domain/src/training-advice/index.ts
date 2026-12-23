@@ -6,6 +6,8 @@ import { ADVICE_MAX } from './limits.ts';
 import { ADVICE_RULES } from './rules.ts';
 import type { Advice, AdviceInput } from './types.ts';
 
+export { shortfalls } from './rules.ts';
+export * from './compare.ts';
 export type { Advice, AdviceInput, AdviceTurn, StatGap } from './types.ts';
 
 /** 추천 목록(중요한 순, 최대 2개). 끝난 육성이면 빈 목록 */

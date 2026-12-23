@@ -10,6 +10,7 @@ import { initRuntime } from '@uma/runtime';
 import type { GuideFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
 import { createMemoryBackend, createStorage } from '@uma/storage';
+import truth from '../../../../../fixtures/capture/tablet/truth-121.json';
 import cm40 from '../../../../data/generated/guides/cm40/campaign.json';
 import { cover, eventHeld, stalled, watchFrame } from '../frame-watch.ts';
 import { m } from '../messages.ts';
@@ -17,6 +18,7 @@ import { OverlayView } from '../Overlay.tsx';
 import { isOverlaySnapshot, type OverlaySnapshot } from '../overlay-model.ts';
 import type * as StateNs from '../state.ts';
 import type * as AdviceNs from './advice-state.ts';
+import type * as MenuNs from './menu-reads.ts';
 
 vi.mock('../data.ts', async () => {
   const { signal } = await import('@preact/signals');
@@ -71,6 +73,7 @@ const targetsOf = (runner: string | null) =>
 const published: OverlaySnapshot[] = [];
 let S: typeof StateNs;
 let A: typeof AdviceNs;
+let M: typeof MenuNs;
 let profile: Signal<GoalProfile | null>;
 let targets: Signal<GuideTargets | null>;
 
@@ -90,6 +93,7 @@ beforeAll(async () => {
   await storage.register((await import('../index.ts')).default.storage!);
   S = await import('../state.ts');
   A = await import('./advice-state.ts');
+  M = await import('./menu-reads.ts');
   (await import('../overlay-state.ts')).wireOverlay();
   profile = (await import('@uma/feature-goal/selectors')).activeGoalProfile as typeof profile;
   targets = (await import('@uma/feature-guides/selectors')).activeGuideTargets as typeof targets;
@@ -278,4 +282,135 @@ it('육성 도우미의 스위치로 끈다', async () => {
   render(<LiveBar />);
   fireEvent.click(screen.getByRole('switch', { name: m.advice.toggle }));
   await waitFor(() => expect(kinds()).toEqual([]));
+});
+
+describe('훈련 비교(2단계): 실기기 캡처의 정답 값', () => {
+  type Menu = (typeof truth.menus)['tablet_train_b_speed.jpg'];
+  const menus = Object.entries(truth.menus as Record<string, Menu>);
+  const menu = (set: 'a' | 'b', stat: string) =>
+    menus.find(([k]) => k === `tablet_train_${set}_${stat}.jpg`)![1];
+  const press = (set: 'a' | 'b', ...stats: string[]) => {
+    for (const stat of stats) {
+      const x = menu(set, stat);
+      M.noteTrainingMenu({
+        selected: x.selected as MenuNs.TrainingMenuRead['selected'],
+        gains: x.gains,
+        skillPt: x.gainSkillPt,
+        failRate: x.failRate,
+      });
+    }
+  };
+  const ALL = ['speed', 'stamina', 'power', 'guts', 'wit'];
+  const hudOf = (set: 'a' | 'b', n: number) => {
+    const { stats, skillPt, turnsLeft, hp, mood } = menu(set, 'speed');
+    readHud(
+      { dateText: '주니어급 데뷔 이전', turnsLeft, stats, skillPt, energy: hp, moodText: mood },
+      n,
+    );
+    watchFrame('training-hud', null);
+  };
+  const seen = () =>
+    A.compareNow.value?.rows.filter((r) => r.status !== 'unseen').map((r) => r.stat) ?? [];
+  beforeEach(async () => {
+    S.stopLive();
+    await S.startSession({ trainee: STILL });
+    await S.startLive({ kind: 'window', stop() {} } as unknown as CaptureNs.FrameSource);
+    hudOf('b', 2);
+  });
+
+  it('두 개를 눌러 본 뒤부터 견주고, 모자란 스탯은 비교가 대신한다', () => {
+    press('b', 'speed');
+    expect(A.compareNow.value).toBeNull();
+    expect(kinds()).toEqual(['low-energy', 'stat-gap']);
+    press('b', ...ALL.slice(1));
+    expect(
+      A.compareNow.value!.rows.map((r) => r.status === 'read' && [r.fill, r.failRate]),
+    ).toEqual([
+      [20, 3],
+      [18, 1],
+      [24, 2],
+      [29, 4],
+      [13, 0],
+    ]);
+    expect(A.compareNow.value!.most).toEqual(['guts']);
+    expect(kinds()).toEqual(['low-energy']);
+  });
+  it('목표의 주자가 아니면 상승량과 실패율만 보인다', () => {
+    S.editDeck({ trainee: '100101' });
+    press('b', 'speed', 'wit');
+    expect(A.compareNow.value).toMatchObject({
+      most: [],
+      rows: [{ fill: null, failRate: 3 }, {}, {}, {}, {}],
+    });
+  });
+  it('누른 훈련을 모두 못 읽어 목표 칸이 없으면 모자란 스탯을 그대로 알린다', () => {
+    readHud({ energy: 100 }, 2);
+    for (const selected of ['speed', 'wit'] as const)
+      M.noteTrainingMenu({ selected, gains: [5, 0, 0, 0, 1], skillPt: 6, failRate: null });
+    expect(seen()).toEqual(['speed', 'wit']);
+    expect(kinds()).toEqual(['stat-gap']);
+  });
+  it('패널이 덮은 동안에도 그대로다', () => {
+    press('b', 'speed', 'wit');
+    for (let i = 0; i < 5; i++) watchFrame('other', 'hud');
+    expect(seen()).toEqual(['speed', 'wit']);
+  });
+  it('턴이 바뀌면 비운다. 새 턴의 값은 턴 글자보다 먼저 와도 남는다', () => {
+    press('b', 'speed', 'wit');
+    watchFrame('training-hud', null);
+    expect(seen()).toEqual(['speed', 'wit']);
+    press('a', 'guts'); // 같은 프레임에서 메뉴를 먼저 읽음
+    readHud({ dateText: '주니어급 데뷔 이전', turnsLeft: 7, stats: [140, 141, 160, 107, 113] }, 3);
+    watchFrame('training-hud', null);
+    expect(M.menuReads.value.map((x) => x.selected)).toEqual(['guts']);
+    press('a', 'power');
+    expect(seen()).toEqual(['power', 'guts']);
+  });
+  it('이벤트를 보았거나, 멈췄거나, 다시 연결했거나, 다른 육성이면 비운다', async () => {
+    const back = () => watchFrame('training-hud', null);
+    for (const leave of [
+      () => watchFrame('training-event', null),
+      () => (S.pauseLive(true), S.pauseLive(false)),
+      async () => {
+        S.stopLive();
+        await S.startLive({ kind: 'window', stop() {} } as unknown as CaptureNs.FrameSource);
+      },
+      () => S.startSession({ trainee: STILL }),
+    ]) {
+      press('b', 'speed', 'wit');
+      expect(M.menuReads.value).toHaveLength(2);
+      await leave();
+      back();
+      expect(M.menuReads.value).toEqual([]);
+    }
+  });
+  it('끄거나 이벤트 화면이면 숨는다', async () => {
+    press('b', 'speed', 'wit');
+    S.screenKind.value = 'training-event';
+    expect(A.compareNow.value).toBeNull();
+    S.screenKind.value = 'training-hud';
+    expect(A.compareNow.value).not.toBeNull();
+    await A.setAdviceOn(false);
+    expect(A.compareNow.value).toBeNull();
+  });
+  it('패널: 훈련마다 한 줄, 안 본 훈련과 못 읽은 훈련은 글자로 적는다', () => {
+    press('b', 'speed', 'guts');
+    M.noteTrainingMenu({ selected: 'wit', gains: [5, 0, 0, 0, null], skillPt: 6, failRate: 0 });
+    const snap = published.at(-1)!;
+    expect(JSON.parse(JSON.stringify(snap))).toEqual(snap);
+    expect(isOverlaySnapshot(snap)).toBe(true);
+    expect(snap.event).toBeNull();
+    render(<OverlayView snap={snap} clickThrough={false} />);
+    const rows = screen.getAllByRole('row').map((r) => [...r.children].map((c) => c.textContent));
+    expect(rows).toEqual([
+      ['훈련', '스피', '스태', '파워', '근성', '지능', '목표', '실패'],
+      ['스피', '17', '0', '3', '0', '0', '20', '3%'],
+      ['스태', '안 봄'],
+      ['파워', '안 봄'],
+      ['근성', '5', '0', '6', '18', '0', '29', '4%'],
+      ['지능', '못 읽음'],
+    ]);
+    expect(screen.getByText('근성이')).toBeTruthy();
+    expect(screen.getByText(m.advice.compare.mostReason)).toBeTruthy();
+  });
 });

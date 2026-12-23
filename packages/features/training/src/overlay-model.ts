@@ -19,6 +19,7 @@ import {
 } from '@uma/domain/training';
 import type { TrainingCover } from '@uma/capture';
 import type { GoalProfile } from '@uma/schema/goal';
+import type { TrainingComparison } from '@uma/domain/training-advice';
 import type { AdviceView } from './advice/view.ts';
 import type { DeckSlotView } from './deck-view.ts';
 import { m } from './messages.ts';
@@ -84,6 +85,8 @@ export interface OverlaySnapshot {
   missed?: MissedView[];
   /** 지금 할 만한 일(TRN-13, 최대 2). 없으면 생략 */
   advice?: AdviceView[];
+  /** 이번 턴에 눌러 본 훈련 비교(TRN-13 2단계). 두 개 이상 눌러 보기 전에는 생략 */
+  compare?: TrainingComparison;
   /** 이 패널이 게임의 읽을 자리를 덮음(전체 화면 공유, D85). 없으면 생략 */
   cover?: NonNullable<TrainingCover>;
 }
@@ -110,6 +113,7 @@ interface SnapshotInput {
   myEvents?: MyEventIndex | null;
   cover?: TrainingCover;
   advice?: readonly AdviceView[];
+  compare?: TrainingComparison | null;
 }
 
 export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
@@ -129,6 +133,7 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
     ...(i.gimmicks?.length ? { gimmicks: [...i.gimmicks] } : {}),
     ...(shown.unknownEvent ? { unknownEvent: shown.unknownEvent } : {}),
     ...(i.cover ? { cover: i.cover } : {}),
+    ...(i.compare ? { compare: i.compare } : {}),
     ...(i.advice?.length ? { advice: [...i.advice] } : {}),
     ...(missed.length ? { missed: missedView(missed) } : {}),
   };
