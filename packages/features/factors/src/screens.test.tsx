@@ -30,6 +30,11 @@ vi.mock('./data.ts', () => ({
   loadCatalog: async () =>
     buildFactorCatalog({ skills: [], details: [], catalog: { items: [], raceNames: [] } }),
   loadGuides: async () => [],
+  // 출처와 겹침(FAC-12)의 카드 데이터는 origin/origin.test.tsx에서 본다
+  data: () => {
+    const none = () => new Promise(() => undefined);
+    return { catalog: none, load: none };
+  },
 }));
 vi.mock('./actions.ts', async (orig) => {
   const real = await orig<typeof Actions>();

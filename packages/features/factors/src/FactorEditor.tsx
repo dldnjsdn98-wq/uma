@@ -17,6 +17,9 @@ import { normalizeForSave } from './editor.ts';
 import { FactorsPanel } from './FactorsPanel.tsx';
 import { m } from './messages.ts';
 import { scoreIndividual } from './model.ts';
+import { OverlapPanel } from './origin/OverlapPanel.tsx';
+import { RaisingPanel } from './origin/RaisingPanel.tsx';
+import { useOrigins } from './origin/use-origins.ts';
 import { PhotoPanel } from './PhotoPanel.tsx';
 import { attachComposite } from './receipts.ts';
 import { ScorePanel } from './ScorePanel.tsx';
@@ -105,6 +108,9 @@ function Editor({
     () => (cat ? scoreIndividual(ind, cat, profile, prefs.value.value.criteria, guideStats) : null),
     [ind, cat, profile, prefs.value.value.criteria, guideStats],
   );
+
+  // 키운 정보는 저장된 개체에만 붙는다(FAC-12)
+  const origins = useOrigins(isNew ? null : ind.id, scored?.evaluation.rows ?? null, cat, profile);
 
   /** 이 화면을 떠났으면 저장이 끝나도 주소를 옮기지 않는다 */
   const open = useRef(true);
@@ -203,14 +209,17 @@ function Editor({
           <FactorsPanel
             editor={editor}
             evaluation={ev ?? null}
+            origins={origins.byRow}
             catalog={cat}
             locked={locked}
             onEdit={setEditing}
           />
+          {!isNew && <OverlapPanel origins={origins} />}
         </div>
 
         <div class="factors-stack">
           <ScorePanel scored={scored} />
+          {!isNew && <RaisingPanel individual={ind} origins={origins} />}
           {(!isNew || fromDraft) && (
             <div>
               <Button
@@ -232,6 +241,7 @@ function Editor({
           row={editRow}
           classified={classified}
           catalog={cat}
+          origin={origins.describe(editRow.id)}
           onClose={() => setEditing(null)}
           onChange={(next) => change(next(ind))}
         />
