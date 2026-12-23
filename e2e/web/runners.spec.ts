@@ -1,6 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
 import { chooseFiles, storedRecord } from '../helpers.ts';
 
 /** 완성 주자 분석(RUN, T20): 1월 챔피언스 미팅 CLASSIC 선입, 스틸 인 러브로 전 과정 */
@@ -144,40 +143,21 @@ test('두 명을 나란히 비교하고, 지운 주자를 되돌린다 @phone', 
     .toEqual(['주자 1500', '주자 1700']);
 });
 
-/** 실기기 캡처(계승 탭)의 [스킬] 탭을 초록으로 칠한다. 스킬 탭의 실제 캡처가 없어 흐름만 본다 */
-async function skillTabPhoto(page: Page): Promise<Buffer> {
-  const file = readFileSync('fixtures/capture/fold/fold_factor_05.jpg').toString('base64');
-  const png = await page.evaluate(async (data) => {
-    const image = new Image();
-    image.src = `data:image/jpeg;base64,${data}`;
-    await image.decode();
-    const canvas = Object.assign(document.createElement('canvas'), {
-      width: image.width,
-      height: image.height,
-    });
-    const ctx = canvas.getContext('2d')!;
-    ctx.drawImage(image, 0, 0);
-    ctx.fillStyle = 'rgb(112, 192, 16)';
-    ctx.fillRect(60, 1100, 300, 50);
-    return canvas.toDataURL('image/png').split(',')[1]!;
-  }, file);
-  return Buffer.from(png, 'base64');
-}
-
 test('사진에서 읽은 값은 확인한 뒤에 결과에 들어간다 @phone', async ({ page }) => {
   test.setTimeout(90_000);
   await openWithGoal(page);
   await addStill(page);
-  const photo = await skillTabPhoto(page);
   await chooseFiles(
     page,
     () => editor(page).getByRole('button', { name: '사진에서 읽기' }).click(),
-    { name: 'runner.png', mimeType: 'image/png', buffer: photo },
+    'fixtures/capture/tablet/tablet_runner_skill_top.jpg',
   );
-  await expect(editor(page).getByLabel('스피드', { exact: true })).toHaveValue('1408', {
+  await expect(editor(page).getByLabel('스피드', { exact: true })).toHaveValue('1796', {
     timeout: 60_000,
   });
-  await expect(editor(page).getByRole('button', { name: '단아한 발걸음 빼기' })).toBeVisible();
+  // 한글 이름, 등급 기호가 붙은 이름, 영문 이름
+  for (const name of ['한줄기 질풍', '마일 코너◎', 'Road to Glory'])
+    await expect(editor(page).getByRole('button', { name: `${name} 빼기` })).toBeVisible();
   // 확인 전: 스탯을 아직 쓰지 않는다
   const stamina = checks(page).filter({ hasText: '온존' });
   await expect(stamina).toContainText('스탯 미입력');

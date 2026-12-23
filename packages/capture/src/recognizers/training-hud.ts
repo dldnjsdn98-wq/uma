@@ -93,6 +93,39 @@ export function energyInPreview(img: RgbaImage, bar: BarSpan): number | null {
   return now >= bar.width - 2 ? 100 : Math.round((now / full) * 100);
 }
 
+/**
+ * 훈련 메뉴의 왼쪽 아래 '돌아간다' 단추에서 보는 자리. 단위는 게임 열 폭, y는 화면 아래 끝에서 잰다(태블릿·폴드 실측).
+ * 글자 위아래의 흰 바탕과 가운데의 갈색 글자를 함께 본다: 흰 바탕만으로는 밝은 배경과 구별되지 않는다
+ */
+const BACK_BUTTON = { x: 0.07, width: 0.1, white: [0.093, 0.027], text: 0.058, height: 0.012 };
+
+/** 훈련 메뉴인지('돌아간다' 단추가 있다). 우리 오버레이가 그 자리를 덮었으면 null */
+async function inTrainingMenu(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+): Promise<boolean | null> {
+  const a = frame.info.area;
+  const unit = Math.min(a.width, (a.height * 9) / 16);
+  const strip = (up: number): Rect => ({
+    x: a.x + BACK_BUTTON.x * unit,
+    y: a.y + a.height - (up + BACK_BUTTON.height) * unit,
+    width: BACK_BUTTON.width * unit,
+    height: BACK_BUTTON.height * unit,
+  });
+  const share = async (up: number, test: (r: number, g: number, b: number) => boolean) => {
+    const { data } = await ctx.analyzer.crop(frame.info.id, strip(up), 400);
+    let n = 0;
+    for (let i = 0; i < data.length; i += 4) if (test(data[i]!, data[i + 1]!, data[i + 2]!)) n++;
+    return n / (data.length / 4);
+  };
+  const { white, text } = BACK_BUTTON;
+  if ([...white, text].some((up) => covered(frame, strip(up)))) return null;
+  for (const up of white)
+    if ((await share(up, (r, g, b) => Math.min(r, g, b) >= 220)) < 0.9) return false;
+  const brown = await share(text, (r, g, b) => r < 190 && r - b >= 40 && g < r);
+  return brown >= 0.1 && brown <= 0.7;
+}
+
 /** 영역 이름 → 마지막으로 읽은 서명과 글자(서명이 같으면 다시 읽지 않는다) */
 type ReadCache = Map<string, { sig: Uint8Array; text: string | null }>;
 
@@ -154,6 +187,7 @@ async function readHp(
   ctx: RecognizerContext,
   cache: ReadCache,
   last: number | null,
+  menu: boolean,
 ): Promise<{ energy: number | null; bar: number | null; text: string | null }> {
   const er = region(frame, 'energy');
   if (!er) return { energy: null, bar: null, text: null };
@@ -167,6 +201,9 @@ async function readHp(
     const energy = last != null && Math.abs(last - now) <= 6 ? last : now;
     return { energy, bar: span.fill, text: null };
   }
+  // 훈련 메뉴의 막대와 글자는 훈련 뒤의 값이다. 지능처럼 회복하는 훈련은 채운 부분이 늘어나 지금 값을 알 수 없으니
+  // 메인에서 읽은 값을 그대로 둔다(메뉴에서는 체력이 바뀌지 않는다, D137)
+  if (menu) return { energy: last, bar: span.fill, text: null };
   const k = win.height / img.height;
   const inner: Rect = { ...er, x: win.x + span.x * k, width: span.width * k };
   const text = await readEnergyText(frame, ctx, inner, cache);
@@ -214,6 +251,7 @@ export function trainingHudRecognizer(): ScreenRecognizer {
   let last = '';
   let dateKey = '';
   let lastHp: Hp = { energy: null, bar: null, text: null };
+  let menu = false;
   return {
     id: 'training:hud',
     kinds: ['training-hud', 'training-hint'],
@@ -251,11 +289,12 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       for (const n of HUD_STATS) stats.push(await readNumber(n, STAT_RULE));
       const skillPt = await readNumber('pt', PT_RULE);
       const er = region(frame, 'energy');
+      menu = (await inTrainingMenu(frame, ctx)) ?? menu;
       // 체력 글자는 막대 아래로 조금 걸친다
       const hp =
         er && covered(frame, { ...er, height: er.height * 1.35 })
           ? lastHp
-          : await readHp(frame, ctx, cache, lastHp.energy);
+          : await readHp(frame, ctx, cache, lastHp.energy, menu);
       lastHp = hp;
       const date = voteKey(texts['date'] ?? '');
       const dk = date.includes('데뷔') ? `${date}|${turnsLeft ?? ''}` : date;

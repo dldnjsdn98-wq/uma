@@ -67,3 +67,62 @@ export function joinPieces(lines: readonly OcrLine[]): NameLine[] {
     })
     .sort((a, b) => a.rect.y - b.rect.y);
 }
+
+/**
+ * 스킬 탭의 이름 칸(칸 폭 unit의 배수, 목록 그림의 왼쪽 끝부터). 아이콘 오른쪽에서 시작해 카드 끝까지다.
+ * 태블릿 실기기 캡처에서 잰 값이고, 화면 위쪽처럼 폰에서도 같은 비율로 본다
+ */
+const NAME_COLUMNS = [
+  { from: 0.47, to: 2.48 },
+  { from: 2.96, to: 5.0 },
+] as const;
+/** 이름으로 볼 글자 높이 */
+const ROW_HEIGHT = { min: 0.07, max: 0.2 };
+/** 한 줄 안의 세로 틈(받침 사이 등) */
+const ROW_GAP = 0.02;
+/** 이름과 오른쪽 끝의 'Lv 5' 사이처럼 이보다 벌어지면 다른 글자다 */
+const WORD_GAP = 0.3;
+/** keepNameInk에서 이보다 어두우면 글자 */
+const DARK = 140;
+
+/** 켜진 구간들. gap 이하로 떨어진 것은 잇는다 */
+function runs(on: readonly boolean[], gap: number): { from: number; to: number }[] {
+  const out: { from: number; to: number }[] = [];
+  on.forEach((v, i) => {
+    if (!v) return;
+    const last = out.at(-1);
+    if (last && i - last.to - 1 <= gap) last.to = i;
+    else out.push({ from: i, to: i });
+  });
+  return out;
+}
+
+/** 이름 칸에서 글자가 있는 줄의 자리. 글자 인식이 통째로 놓친 줄을 찾는다(ink는 keepNameInk의 결과) */
+export function nameRows(ink: RgbaImage, unit: number): Rect[] {
+  const dark = (x: number, y: number) => ink.data[(y * ink.width + x) * 4]! < DARK;
+  return NAME_COLUMNS.flatMap(({ from, to }) => {
+    const x0 = Math.round(from * unit);
+    const x1 = Math.min(ink.width, Math.round(to * unit));
+    const count = (y: number) => {
+      let n = 0;
+      for (let x = x0; x < x1 && n < 2; x++) if (dark(x, y)) n++;
+      return n;
+    };
+    const rows = runs(
+      Array.from({ length: ink.height }, (_, y) => count(y) >= 2),
+      unit * ROW_GAP,
+    );
+    return rows.flatMap((r) => {
+      const height = r.to - r.from + 1;
+      if (height < unit * ROW_HEIGHT.min || height > unit * ROW_HEIGHT.max) return [];
+      const cols = Array.from({ length: Math.max(0, x1 - x0) }, (_, i) => {
+        for (let y = r.from; y <= r.to; y++) if (dark(x0 + i, y)) return true;
+        return false;
+      });
+      const name = runs(cols, unit * WORD_GAP)[0];
+      // 이름은 칸의 왼쪽 끝에서 시작한다. 멀리서 시작하면 다른 글자다
+      if (!name || name.from > unit * WORD_GAP) return [];
+      return [{ x: x0 + name.from, y: r.from, width: name.to - name.from + 1, height }];
+    });
+  });
+}

@@ -1,13 +1,15 @@
 /**
  * '우마무스메 상세' 사진 한 장 읽기(RUN-01, 시험 중). 스탯·적성은 정해진 칸에서, 스킬은 줄을 찾아 읽는다.
- * 스킬 탭의 실제 캡처를 받기 전이라 스킬 칸의 자리는 정해 두지 않았다. DOM과 저장소를 모른다.
+ * 먼저 목록 전체를 읽고, 이름 칸에 글자가 있는데 못 맞춘 줄만 따로 읽는다. DOM과 저장소를 모른다.
  */
 import type { AptitudeKey } from '@uma/domain/grades';
 import type { StatKeyName } from '@uma/schema/goal';
 import { cropRgba, resizeRgba, type OcrEngine, type Rect, type RgbaImage } from '@uma/vision';
+import { m } from '../messages.ts';
 import { findHeader, isSkillTab, listRect, readAptitudes } from './header.ts';
-import { joinPieces, keepNameInk } from './name-lines.ts';
-import { readSkillLines, type SkillReads, type SkillTextContext } from './skill-text.ts';
+import { joinPieces, keepNameInk, nameRows, type NameLine } from './name-lines.ts';
+import { endRing, type Ring } from './ring.ts';
+import { cleanName, readSkillLines, type SkillReads, type SkillTextContext } from './skill-text.ts';
 
 export interface PhotoRead {
   /**
@@ -34,6 +36,8 @@ const MIN_CONFIDENCE = 80;
 
 /** 스킬 획득 화면에만 있는 단추 글자. 이 화면의 목록은 아직 사지 않은 스킬이다 */
 const SHOP = /설명\s*생략|디폴트/;
+
+const HANGUL = /[가-힣]{2}/;
 
 const NO_STATS: PhotoRead['stats'] = {
   speed: null,
@@ -69,9 +73,53 @@ function enlarge(img: RgbaImage, { x, y, width, height }: Rect): RgbaImage {
   );
 }
 
-/** 스킬 목록의 이름을 읽는다. 스킬 획득 화면이면 null */
-async function readList(
+const overlaps = (a: Rect, b: Rect) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/** inCell: 이름 칸에 있는 글자. 스킬 이름이 틀림없으니 못 맞추면 반드시 알린다 */
+type ListLine = NameLine & { inCell: boolean };
+
+/**
+ * 읽을 줄. 스킬 탭이면 이름 칸에서 찾은 자리마다 하나씩이고, 글자 인식이 그 칸만 읽은 결과가 있으면 붙인다.
+ * 두 열을 한 줄로 읽었거나 한 칸을 여러 조각으로 읽은 것은 버리고 칸을 따로 읽는다
+ */
+function linesToRead(found: readonly NameLine[], cells: readonly Rect[]): ListLine[] {
+  const cellsOf = (l: NameLine) => cells.filter((c) => overlaps(l.rect, c));
+  return [
+    ...cells.map((rect) => {
+      const own = found.filter((l) => overlaps(l.rect, rect));
+      const only = own.length === 1 && cellsOf(own[0]!).length === 1 ? own[0]! : null;
+      return { text: only?.text ?? '', confidence: only?.confidence ?? 0, rect, inCell: true };
+    }),
+    ...found.filter((l) => cellsOf(l).length === 0).map((l) => ({ ...l, inCell: false })),
+  ];
+}
+
+/**
+ * 읽은 글자를 이름으로 다듬는다. ○와 ◎는 다른 스킬인데 글자 인식이 자주 바꿔 읽어, 기호가 붙는 이름은
+ * 그림에서 본 고리(ring)로 정한다. 고리가 흐릿하면 '?'를 붙여 맞추지 않은 것으로 둔다
+ */
+function toName(text: string, ring: Ring | 'none' | null, names: SkillTextContext): string {
+  const raw = cleanName(text);
+  const exact = (t: string) => {
+    const hit = names.names.match(t);
+    return hit?.score === 1 ? hit.skill.name : null;
+  };
+  const name = exact(raw);
+  const plain = name != null && !/[○◎]$/.test(name);
+  if (plain && !exact(`${name}○`) && !exact(`${name}◎`)) return raw;
+  const known = ring === '○' || ring === '◎';
+  if (name == null && !known) return raw;
+  if (plain && ring === 'none') return raw;
+  // 끝의 기호나, 고리를 잘못 읽은 글자 하나를 뗀다('선행 코너6', '중거리 코너ㅇ')
+  const base = (name ?? raw).replace(/[^가-힣]+$/, '');
+  return base ? `${base}${known ? ring : '?'}` : raw;
+}
+
+/** 스킬 목록의 이름을 읽는다. unit은 스탯 칸 폭(스킬 탭일 때). 스킬 획득 화면이면 null */
+export async function readList(
   source: RgbaImage,
+  unit: number | null,
   ocr: OcrEngine,
   names: SkillTextContext,
   signal?: AbortSignal,
@@ -81,26 +129,56 @@ async function readList(
   const all = joinPieces((await ocr.recognize(img, { psm: 11, ...stop })).lines);
   if (all.some((l) => SHOP.test(l.text))) return null;
   const end = all.find((l) => l.text.replace(/\s/g, '') === '닫기');
-  const list = all.filter((l) => !end || l.rect.y < end.rect.y);
-  // 이름이 정확히 맞지 않은 줄만 그 줄을 키워 한 번 더 읽는다
+  const list = linesToRead(all, unit ? nameRows(img, unit) : []).filter(
+    (l) => !end || l.rect.y < end.rect.y,
+  );
   const texts: string[] = [];
   const clear = new Set<string>();
+  /** 이름 칸에 글자가 있는데 아무것도 읽지 못한 줄이 있음 */
+  let blank = false;
+  /** 영문 이름으로도 읽을지. 한 번 실패하면 이 사진에서는 그만둔다 */
+  let english = true;
   for (const line of list) {
-    let { text } = line;
-    if (readSkillLines([text], names).exact.length === 0 && /[가-힣]{2}/.test(text)) {
-      const again = await ocr.recognize(enlarge(img, line.rect), { psm: 7, ...stop });
-      const retry = again.lines.map((l) => l.text.trim()).join(' ');
-      if (readSkillLines([retry], names).exact.length > 0) text = retry;
+    const ring = endRing(img, line.rect);
+    const fix = (t: string) => toName(t, ring, names);
+    const isName = (t: string) => readSkillLines([fix(t)], names).exact.length > 0;
+    let { text, confidence } = line;
+    // 이름이 정확히 맞지 않은 줄만 그 줄을 키워 한 번 더 읽고, 한글이 없으면 영문 이름으로도 읽는다
+    if (!isName(text) && (unit || HANGUL.test(text))) {
+      const again = async (lang: 'kor' | 'eng') => {
+        const { lines } = await ocr.recognize(enlarge(img, line.rect), { psm: 7, lang, ...stop });
+        return {
+          text: lines.map((l) => l.text.trim()).join(' '),
+          confidence: Math.min(...lines.map((l) => l.confidence)),
+        };
+      };
+      const kor = await again('kor');
+      let best = kor;
+      if (english && !isName(kor.text) && !HANGUL.test(kor.text + text)) {
+        try {
+          best = await again('eng');
+        } catch (e) {
+          // 영어 데이터는 처음 쓸 때 따로 받는다. 못 받아도 이미 읽은 것은 살린다
+          if (signal?.aborted) throw e;
+          english = false;
+        }
+      }
+      if (isName(best.text) || !text) ({ text, confidence } = best);
+    }
+    text = fix(text);
+    if (!text) {
+      blank ||= line.inCell;
+      continue;
     }
     texts.push(text);
     // 안드로이드 엔진은 확신도를 모르면 음수를 준다. 모르는 줄은 버리지 않는다
-    if (line.confidence < 0 || line.confidence >= MIN_CONFIDENCE) clear.add(text);
+    const sure = confidence < 0 || confidence >= MIN_CONFIDENCE;
+    // 이름은 맞는데 ○인지 ◎인지 몰라 비운 것('?')도 반드시 알린다
+    if (line.inCell || text.endsWith('?') || (sure && HANGUL.test(text))) clear.add(text);
   }
   const reads = readSkillLines(texts, names);
-  return {
-    ...reads,
-    unknown: reads.unknown.filter((t) => clear.has(t) && /[가-힣]{2}/.test(t)),
-  };
+  const unknown = reads.unknown.filter((t) => clear.has(t));
+  return { ...reads, unknown: blank ? [...unknown, m.photo.unreadable] : unknown };
 }
 
 export async function readPhoto(
@@ -109,14 +187,16 @@ export async function readPhoto(
 ): Promise<PhotoRead> {
   const header = findHeader(img);
   if (!header) {
-    const skills = await readList(scaled(img, 1), ocr, names, signal);
+    const skills = await readList(scaled(img, 1), null, ocr, names, signal);
     const tab = skills ? 'unknown' : 'other';
     return { tab, stats: NO_STATS, aptitudes: {}, skills: skills ?? NO_SKILLS };
   }
   const { frame, stats } = header;
   const aptitudes = readAptitudes(img, frame);
   if (!isSkillTab(img, frame)) return { tab: 'other', stats, aptitudes, skills: NO_SKILLS };
-  const list = scaled(cropRgba(img, listRect(img, frame)), READ_UNIT / frame.unit);
-  const skills = (await readList(list, ocr, names, signal)) ?? NO_SKILLS;
+  const rect = listRect(img, frame);
+  const list = scaled(cropRgba(img, rect), READ_UNIT / frame.unit);
+  const skills =
+    (await readList(list, (list.width / rect.width) * frame.unit, ocr, names, signal)) ?? NO_SKILLS;
   return { tab: 'skill', stats, aptitudes, skills };
 }

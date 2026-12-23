@@ -1,9 +1,9 @@
 /**
- * 완성 주자 사진 읽기(T20 ③).
- * - 스탯·적성: 폴드 실기기 캡처 4장(계승 탭). 스킬 탭도 위쪽은 같은 화면이다. 네 장 모두 같은 주자라
- *   읽어 본 글자는 A·B·C·F, 스탯은 다섯 값뿐이다.
- * - 스킬 이름: 스킬 탭의 실제 캡처가 없어, 같은 캡처의 탭 색만 바꿔 인자 목록을 스킬 목록처럼 읽힌다.
- *   게임 글꼴로 이름을 읽는 흐름을 보는 것이고 스킬 탭의 정확도가 아니다.
+ * 완성 주자 사진 읽기(T20). 모두 실기기 캡처다.
+ * - 태블릿 3장: 스킬 탭(맨 위·중간·맨 아래, 같은 주자). 스탯·적성·스킬 이름을 정답과 견준다.
+ * - 폴드 4장: 계승 탭(다른 한 주자). 위쪽은 같은 화면이라 스탯·적성을 견준다. 목록은 탭 색만 바꿔 읽혀
+ *   화면 배치가 달라도 엉뚱한 스킬을 넣지 않는지 본다(스킬 탭의 정확도가 아니다).
+ * 글자 인식은 웹·데스크톱과 같은 tesseract다. 안드로이드의 ML Kit는 여기서 돌지 않는다.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,10 +13,17 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { createWorker } from 'tesseract.js';
 import { afterAll, describe, expect, it } from 'vitest';
-import type { SkillDetailsFile, SkillIndexFile } from '@uma/schema/data';
+import type { CardsFile, SkillDetailsFile, SkillIndexFile } from '@uma/schema/data';
+import { aptitudeKeyOf, GRADE_LABELS } from '@uma/domain/grades';
 import { buildSkillIndex } from '@uma/domain/skills';
 import { buildSkillDictionary } from '@uma/domain/training';
-import { readPhoto, type SkillTextContext } from '@uma/feature-runners/recognize';
+import {
+  hasKoreanName,
+  mergeReads,
+  readPhoto,
+  type PhotoRead,
+  type SkillTextContext,
+} from '@uma/feature-runners/recognize';
 import {
   createTesseractOcr,
   type OcrEngine,
@@ -27,10 +34,14 @@ import {
 const require = createRequire(import.meta.url);
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const FOLD = path.join(ROOT, 'fixtures/capture/fold');
-const LANG = path.join(
-  path.dirname(require.resolve('@tesseract.js-data/kor/package.json')),
-  '4.0.0_best_int',
-);
+const TABLET = path.join(ROOT, 'fixtures/capture/tablet');
+/** 앱처럼 한국어와 영어 학습 데이터를 한 폴더에 둔다(영문 스킬 이름) */
+const LANG = fs.mkdtempSync(path.join(os.tmpdir(), 'runner-lang-'));
+for (const lang of ['kor', 'eng']) {
+  const file = `${lang}.traineddata.gz`;
+  const dir = path.dirname(require.resolve(`@tesseract.js-data/${lang}/package.json`));
+  fs.copyFileSync(path.join(dir, '4.0.0_best_int', file), path.join(LANG, file));
+}
 const json = <T>(file: string) =>
   JSON.parse(fs.readFileSync(path.join(ROOT, 'packages/data/generated', file), 'utf8')) as T;
 const index = buildSkillIndex(
@@ -39,13 +50,13 @@ const index = buildSkillIndex(
 );
 const names: SkillTextContext = {
   index,
-  names: buildSkillDictionary(index.all.filter((s) => s.localized)),
+  names: buildSkillDictionary(index.all.filter(hasKoreanName)),
   uniqueIds: [],
 };
 const nameOf = (id: string) => index.byId(id)!.name;
 
-async function load(file: string, width: number, quality = 0): Promise<RgbaImage> {
-  let img = sharp(path.join(FOLD, file)).resize({ width });
+async function load(file: string, width: number, quality = 0, dir = FOLD): Promise<RgbaImage> {
+  let img = sharp(path.join(dir, file)).resize({ width });
   if (quality) img = sharp(await img.jpeg({ quality }).toBuffer());
   const { data, info } = await img.ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   return { width: info.width, height: info.height, data: new Uint8ClampedArray(data) };
@@ -123,20 +134,31 @@ const ocr = createTesseractOcr({
   createWorker: createWorker as unknown as TesseractCreateWorker,
   workerOptions: { langPath: LANG, gzip: true, cachePath: os.tmpdir(), cacheMethod: 'none' },
 });
-afterAll(() => ocr.dispose());
+afterAll(async () => {
+  await ocr.dispose();
+  fs.rmSync(LANG, { recursive: true, force: true });
+});
 
 const PHONE = { left: 36, unit: 201.6, top: 778.5 };
 const WIDE = { left: 226, unit: 125.8, top: 298.5 };
 const FIRST = ['가을 우마무스메○', '코너 가속○', '페이스 업', '뒷심', '중거리 코너○', '선입 직선○'];
-const LATER = ['장난은 끝이야!', '단아한 발걸음', '날것의 정열'];
+const LATER = [
+  '장난은 끝이야!',
+  '단아한 발걸음',
+  '날것의 정열',
+  '레이스의 진수・속',
+  '레이스의 진수・체',
+  '레이스의 진수・지',
+];
 
 describe('목록의 이름(탭 색만 바꾼 실기기 캡처)', () => {
   /** 화면에 보이는 스킬 이름과, 읽어야 하는 최소 개수(2026-12-23에 잰 값) */
   it.each([
     ['fold_factor_01.jpg', PHONE, FIRST, 6],
-    ['fold_factor_05.jpg', PHONE, [...FIRST, ...LATER], 9],
-    ['unfold_factor_01.jpg', WIDE, FIRST, 4],
-    ['unfold_factor_04.jpg', WIDE, LATER, 2],
+    ['fold_factor_05.jpg', PHONE, [...FIRST, ...LATER], 12],
+    // '중거리 코너○'는 고리가 끊겨 ○인지 ◎인지 몰라 넣지 않고 알린다
+    ['unfold_factor_01.jpg', WIDE, FIRST, 3],
+    ['unfold_factor_04.jpg', WIDE, LATER, 5],
   ])(
     '%s: 스킬 이름만 찾고 레이스·시나리오 인자는 넣지 않는다',
     async (file, frame, shown, min) => {
@@ -155,13 +177,90 @@ describe('목록의 이름(탭 색만 바꾼 실기기 캡처)', () => {
 it.each(['tablet_skill_top.jpg', 'tablet_skill_bottom.jpg'])(
   '%s: 스킬 획득 화면의 스킬은 습득으로 읽지 않는다',
   async (file) => {
-    const { data, info } = await sharp(path.join(ROOT, 'fixtures/capture/tablet', file))
-      .ensureAlpha()
-      .raw()
-      .toBuffer({ resolveWithObject: true });
-    const img = { width: info.width, height: info.height, data: new Uint8ClampedArray(data) };
-    const r = await readPhoto(img, { ocr, names });
+    const r = await readPhoto(await load(file, 720, 0, TABLET), { ocr, names });
     expect(r).toMatchObject({ tab: 'other', skills: { exact: [], guess: [] } });
   },
   60_000,
 );
+
+interface RunnerTruth {
+  name: string;
+  title: string;
+  stats: number[];
+  aptitude: Record<string, string>;
+  files: Record<string, string[]>;
+}
+
+describe('스킬 탭(태블릿 실기기 캡처)', () => {
+  const truth = (
+    JSON.parse(fs.readFileSync(path.join(TABLET, 'truth-121.json'), 'utf8')) as {
+      runner: RunnerTruth;
+    }
+  ).runner;
+  const card = json<CardsFile>('cards.json').items.find(
+    (c) => c.name === truth.name && c.title?.includes(truth.title),
+  )!;
+  const own = { ...names, uniqueIds: card.skills.unique };
+  const files = Object.keys(truth.files);
+  const stats = Object.fromEntries(Object.keys(STATS).map((k, i) => [k, truth.stats[i]]));
+  const aptitudes = Object.fromEntries(
+    Object.entries(truth.aptitude).map(([name, letter]) => [
+      aptitudeKeyOf(name)!,
+      (GRADE_LABELS as readonly string[]).indexOf(letter),
+    ]),
+  );
+  const read = async (file: string, width: number, quality = 0) =>
+    readPhoto(await load(file, width, quality, TABLET), { ocr, names: own });
+
+  /** 스탯·적성·스킬에 틀린 값이 없고, 못 넣은 스킬은 '비슷한 스킬'이나 '찾지 못함'으로 빠짐없이 알린다 */
+  function expectHonest(file: string, r: PhotoRead) {
+    const shown = truth.files[file]!;
+    const found = r.skills.exact.map(nameOf);
+    expect(r.tab).toBe('skill');
+    expect(r.stats).toEqual(stats);
+    expect(aptitudes).toMatchObject(r.aptitudes);
+    expect(shown).toEqual(expect.arrayContaining(found));
+    expect(r.skills.guess.length + r.skills.unknown.length).toBeGreaterThanOrEqual(
+      shown.length - found.length,
+    );
+    return found.length;
+  }
+
+  it('원본 크기: 세 장 모두 스탯·적성·스킬을 다 읽고, 합치면 겹친 스킬은 한 번만 들어간다', async () => {
+    const reads: PhotoRead[] = [];
+    for (const file of files) {
+      const r = await read(file, 1904);
+      expect(expectHonest(file, r)).toBe(truth.files[file]!.length);
+      expect(r.aptitudes).toEqual(aptitudes);
+      reads.push(r);
+    }
+    const merged = mergeReads(reads);
+    const all = new Set(Object.values(truth.files).flat());
+    expect(all.size).toBe(30);
+    expect(merged.skills.exact).toHaveLength(30);
+    expect(new Set(merged.skills.exact.map(nameOf))).toEqual(all);
+    expect(merged).toMatchObject({ stats, aptitudes, skills: { guess: [], unknown: [] } });
+    // 본체 고유는 이름이 같은 계승 스킬이 아니라 본체 고유로 들어간다
+    expect(merged.skills.exact).toContain(card.skills.unique.at(-1));
+  }, 60_000);
+
+  // 2026-12-23에 잰 값: 줄인 것은 모두 읽었고, 720px를 다시 압축한 세 장에서 42개 중 39개
+  it.each([
+    [1440, 0, 42],
+    [1080, 0, 42],
+    [720, 0, 42],
+    [720, 60, 38],
+  ])(
+    '폭 %i, JPEG %i: 스탯·적성을 다 읽고, 스킬은 틀린 값이 없고 못 읽은 것은 알린다',
+    async (width, quality, min) => {
+      let found = 0;
+      for (const file of files) {
+        const r = await read(file, width, quality);
+        found += expectHonest(file, r);
+        expect(r.aptitudes).toEqual(aptitudes);
+      }
+      expect(found).toBeGreaterThanOrEqual(min);
+    },
+    60_000,
+  );
+});
