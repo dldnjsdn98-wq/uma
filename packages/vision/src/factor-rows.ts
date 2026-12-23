@@ -11,6 +11,8 @@ const ROW_HEIGHT = 96 / 984;
 const STAR_X = [799 / 984, 845 / 984, 890 / 984] as const;
 /** 별 하나에서 색을 보는 상자(별 모양 안쪽) */
 const STAR_BOX = 18 / 984;
+/** 상자에서 금색(빈 별이면 회색)이 이만큼은 되어야 그 별로 본다 */
+const STAR_PART = 0.7;
 /** 이름 칸: 구슬 오른쪽부터 별 앞까지 */
 const NAME_X = [52 / 984, 752 / 984] as const;
 const NAME_HEIGHT = 56 / 984;
@@ -51,8 +53,8 @@ function rowStars(img: RgbaImage, card: Rect): 1 | 2 | 3 | null {
       width: size,
       height: size,
     };
-    if (fraction(img, box, (c) => isGold(...c)) >= 0.8) filled.push(true);
-    else if (fraction(img, box, isEmptyStar) >= 0.8) filled.push(false);
+    if (fraction(img, box, (c) => isGold(...c)) >= STAR_PART) filled.push(true);
+    else if (fraction(img, box, isEmptyStar) >= STAR_PART) filled.push(false);
     else return null;
   }
   const n = filled.filter(Boolean).length;
@@ -141,26 +143,21 @@ export function findFactorRows(img: RgbaImage, list: Rect): FactorCardHit[] {
  * 점 색이 바뀌는 중이거나 간격이 고르지 않으면 null이다(넘기는 중인 화면을 멈춘 화면으로 보지 않게)
  */
 export function readPageDots(img: RgbaImage): { index: number; count: number } | null {
-  type Dot = { from: number; to: number; green: number; brown: number; other: number };
+  type Dot = { from: number; to: number };
+  /** 바탕(흰색)이 아닌 연두 또는 갈색 */
+  const kindAt = (x: number, y: number): 'green' | 'brown' | null => {
+    const [r, g, b] = pixel(img, x, y);
+    if (g > 190 && g > r + 30 && b < 130) return 'green';
+    return r < 175 && r > g + 25 && g > b ? 'brown' : null;
+  };
   const dots: Dot[] = [];
   let cur: Dot | null = null;
   for (let x = 0; x < img.width; x++) {
-    let green = 0;
-    let brown = 0;
-    let other = 0;
-    for (let y = 0; y < img.height; y++) {
-      const [r, g, b] = pixel(img, x, y);
-      if (Math.min(r, g, b) > 200) continue;
-      if (g > 190 && g > r + 35 && b < 130) green++;
-      else if (r < 175 && r > g + 25 && g > b) brown++;
-      else if (b < 120) other++;
-    }
-    if (green + brown >= 2) {
-      cur ??= { from: x, to: x, green: 0, brown: 0, other: 0 };
+    let n = 0;
+    for (let y = 0; y < img.height; y++) if (kindAt(x, y)) n++;
+    if (n >= 2) {
+      cur ??= { from: x, to: x };
       cur.to = x;
-      cur.green += green;
-      cur.brown += brown;
-      cur.other += other;
     } else if (cur) {
       dots.push(cur);
       cur = null;
@@ -173,13 +170,35 @@ export function readPageDots(img: RgbaImage): { index: number; count: number } |
   const step = (mid(dots[dots.length - 1]!) - mid(dots[0]!)) / (dots.length - 1);
   if (dots.some((d, i) => i > 0 && Math.abs(mid(d) - mid(dots[i - 1]!) - step) > step * 0.2))
     return null;
+  // 가장자리는 바탕과 섞이고 녹화 영상에서는 색이 번진다: 점 안쪽만 본다. 색이 바뀌는 점은 안쪽에 두 색이 섞여 있다
+  const middleY = (() => {
+    let sum = 0;
+    let n = 0;
+    for (const d of dots)
+      for (let y = 0; y < img.height; y++)
+        if (kindAt(Math.round(mid(d)), y)) {
+          sum += y;
+          n++;
+        }
+    return n ? sum / n : img.height / 2;
+  })();
   let index = -1;
   for (const [i, d] of dots.entries()) {
-    const total = d.green + d.brown + d.other;
-    if (d.green >= total * 0.75) {
+    const half = width(d) * 0.3;
+    let green = 0;
+    let brown = 0;
+    let total = 0;
+    for (let y = Math.ceil(middleY - half); y <= middleY + half; y++)
+      for (let x = Math.ceil(mid(d) - half); x <= mid(d) + half; x++) {
+        const k = kindAt(x, Math.min(img.height - 1, Math.max(0, y)));
+        total++;
+        if (k === 'green') green++;
+        else if (k === 'brown') brown++;
+      }
+    if (green >= total * 0.9) {
       if (index >= 0) return null;
       index = i;
-    } else if (d.brown < total * 0.75) return null;
+    } else if (brown < total * 0.9) return null;
   }
   if (index < 0) return null;
   // 지금 쪽의 점은 다른 점보다 크다. 크기가 같으면 아직 바뀌는 중이다

@@ -4,7 +4,7 @@ import { createDataClient, fetchFromBaseUrl } from '@uma/data';
 import { DATA_BASE } from '@uma/runtime';
 import { catalog, loadCatalog } from './catalog.ts';
 
-/** 청·적 인자. 여기에 스킬 이름과 특수 인자를 더한다 */
+/** 청·적 인자. 여기에 스킬 이름과 특수 인자, 레이스 이름을 더한다 */
 const BASE_FACTORS = [
   '스피드',
   '스태미나',
@@ -36,6 +36,7 @@ export function factorDictionary(): Promise<string[]> {
         ...BASE_FACTORS,
         ...skills.items.map((s) => s.name),
         ...catalog.items.map((f) => f.name),
+        ...catalog.raceNames,
       ]),
     ];
   })().catch(() => {

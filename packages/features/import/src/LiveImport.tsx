@@ -5,6 +5,8 @@ import type { AndroidGameArea } from '@uma/capture/android';
 import { intents } from '@uma/runtime';
 import { Badge, Button, EmptyState, HelpIcon, Panel, toast } from '@uma/ui';
 import { LiveReviewPanel } from './LiveReviewPanel.tsx';
+import { RerollPanel } from './RerollPanel.tsx';
+import { reroll } from './reroll-state.ts';
 import { LiveToolbar } from './LiveToolbar.tsx';
 import {
   clock,
@@ -14,6 +16,7 @@ import {
   lastFrame,
   lastFrameAt,
   lastMs,
+  live,
   paused,
   preview,
   removePending,
@@ -132,6 +135,8 @@ function PendingFactors() {
 }
 
 export function LiveImport() {
+  // 재획득 화면만 읽었으면 빈 보유·인자 목록은 보이지 않는다
+  const onlyReroll = reroll.value.length > 0 && !live.value.own.size && !live.value.factors.size;
   return (
     <div class="import-photo">
       <LiveToolbar />
@@ -140,7 +145,10 @@ export function LiveImport() {
           <Status />
           <PendingFactors />
         </div>
-        <LiveReviewPanel />
+        <div class="import-live__results">
+          <RerollPanel />
+          {!onlyReroll && <LiveReviewPanel />}
+        </div>
       </div>
     </div>
   );

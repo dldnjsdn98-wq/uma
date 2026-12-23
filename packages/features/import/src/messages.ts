@@ -96,7 +96,7 @@ export const m = {
     failed: '화면을 연결하지 못했어요',
     idle: '게임 창을 연결하거나 녹화 영상을 여세요',
     idleHelp:
-      '보유 목록·서포트 목록·인자 상세 화면을 띄우고 천천히 스크롤하면 후보가 쌓여요. 화면은 저장하지 않아요',
+      '보유 목록·서포트 목록·인자 상세·재획득 인자선택 화면을 띄우고 천천히 스크롤하면 후보가 쌓여요. 화면은 저장하지 않아요',
     ended: '화면 연결이 끝났어요',
     endedError: '화면을 읽지 못했어요',
     videoDone: '영상을 끝까지 읽었어요',
@@ -165,6 +165,35 @@ export const m = {
     remove: '지우기',
     previewAlt: '연결한 화면 미리보기',
     stale: (sec: number) => `마지막 프레임 ${sec}초 전(다른 기능이 화면을 쓰는 중일 수 있어요)`,
+  },
+  reroll: {
+    title: '재획득 회차',
+    trial: '시험 중',
+    help: '회차마다 목록을 맨 아래까지 천천히 내려 주세요. 옆으로 넘긴 뒤에는 잠깐 멈추면 잘 읽혀요. 읽히지 않으면 재획득 비교에서 사진이나 직접 입력으로 넣을 수 있어요',
+    round: (n: number) => (n === 0 ? '기존 인자' : `재획득 인자 ${n}`),
+    unknown: '회차 모름',
+    which: '어느 회차인지',
+    choose: '회차 고르기',
+    complete: (n: number) => `다 읽음 · ${n}줄`,
+    partial: (n: number, total: number | null) =>
+      total === null ? `덜 읽음 · ${n}줄` : `덜 읽음 · ${n}/${total}줄`,
+    check: '확인 필요',
+    checkN: (n: number) => `확인 필요 ${n}`,
+    rowsOf: (name: string) => `${name} 줄 보기`,
+    sentBadge: '보냄',
+    changed: '보낸 뒤 바뀜',
+    ask: '다른 육성으로 보여요. 새 묶음인가요?',
+    newSet: '새 묶음',
+    sameSet: '앞 묶음에 이어서',
+    send: (n: number) => (n ? `${n}개 회차 보내기` : '보내기'),
+    sent: (n: number) => `${n}개 회차를 재획득 비교로 보냈어요`,
+    failed: '보내지 못했어요. 다시 시도하세요',
+    gone: '비교 화면에서 지운 묶음이에요. 다시 보내면 새로 만들어요',
+    compare: '비교 보기',
+    reading: (round: number | null, n: number, total: number | null, complete: boolean) =>
+      `${round === null ? '회차 모름' : round === 0 ? '기존 인자' : `재획득 인자 ${round}`} · ${
+        complete ? `다 읽음 ${n}줄` : `${n}${total === null ? '' : `/${total}`}줄`
+      }`,
   },
   command: {
     photo: '사진으로 보유 등록',

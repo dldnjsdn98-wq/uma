@@ -45,6 +45,9 @@ describe('ImportCard', () => {
     expect(screen.getByText(status.diag)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '일시정지' }));
     expect(onPause).toHaveBeenCalledWith(true);
+    expect(screen.queryByText(/재획득/)).toBeNull();
+    push({ ...status, reroll: '재획득 인자 3 · 8/23줄' });
+    expect(screen.getByText('재획득 인자 3 · 8/23줄')).toBeTruthy();
     push({ ...status, paused: true, diag: null });
     fireEvent.click(screen.getByRole('button', { name: '다시 시작' }));
     expect(onPause).toHaveBeenLastCalledWith(false);

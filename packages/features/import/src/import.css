@@ -169,6 +169,23 @@
   flex: 1;
   min-width: 0;
 }
+.import-live__results {
+  display: grid;
+  gap: var(--uma-space-4);
+  min-width: 0;
+}
+.import-reroll__row {
+  grid-template-columns: 2em 240px minmax(0, 1fr) auto;
+}
+.import-reroll__row .import-live__controls {
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+}
+.import-reroll__thumb {
+  width: 100%;
+  max-width: 320px; /* uma-style-ok: 줄 그림 크기 */
+}
 .import-json {
   display: grid;
   gap: var(--uma-space-3);
@@ -183,5 +200,15 @@
   }
   .import-row > :nth-child(n + 5) {
     grid-column: 2 / -1;
+  }
+  /* 재획득 줄: 줄 그림 아래에 이름과 별을 둔다 */
+  .import-reroll__row {
+    grid-template-columns: 2em minmax(0, 1fr) auto;
+  }
+  .import-reroll__row > :nth-child(2) {
+    grid-column: 2 / -1;
+  }
+  .import-reroll__row > :nth-child(3) {
+    grid-column: 2;
   }
 }

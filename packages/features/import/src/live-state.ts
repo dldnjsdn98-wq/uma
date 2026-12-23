@@ -42,6 +42,7 @@ import { appSettings, includeUnreleased } from '@uma/feature-shell/selectors';
 import { catalog } from './catalog.ts';
 import { factorDictionary, supportNameList } from './live-dictionaries.ts';
 import { m } from './messages.ts';
+import { onReroll, startRerollRun } from './reroll-state.ts';
 
 const log = createLogger('imports.live');
 
@@ -147,6 +148,9 @@ export async function changeThreshold(t: number): Promise<void> {
   await settings.update((s) => ({ ...s, threshold: live.value.threshold })).catch(() => undefined);
 }
 
+/** 비슷한 프레임도 보내 달라고 소스에 부탁하는 시간(안드로이드). 프레임마다 다시 부탁한다 */
+const PASS_SIMILAR_MS = 3000;
+
 let lastPreviewAt = -Infinity;
 /** startLive 호출 순번(겹친 호출 중 마지막 것만 산다) */
 let generation = 0;
@@ -172,7 +176,8 @@ export async function startLive(source: FrameSource): Promise<void> {
     registry,
     ocr: ocrEngine(assetBase),
     recognizer: { factorNames: names, supportNames },
-    sampler: { fps: 3 },
+    // 재획득 화면은 줄만 조금씩 움직여 비슷한 프레임으로 걸러지기 쉽다. 회차 확인에도 이어진 두 장이 필요하다
+    sampler: { fps: 3, skipSimilar: () => screenKind.value !== 'factor-reroll' },
     manualArea: () => manualArea.value,
     diagnostics: () => diagEnabled.value,
     // 진단을 켰을 때만 숫자·id 로그(안드로이드 디버그 빌드는 logcat "Capacitor/Console"로 나간다: grep UmaCapture)
@@ -199,6 +204,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       preview.value = small;
     },
     onFrame(info, stats) {
+      if (info.kind === 'factor-reroll') source.passSimilar?.(PASS_SIMILAR_MS);
       frames.value = stats.processed;
       lastFrame.value = toFrameDiag(info);
       lastFrameAt.value = Date.now();
@@ -219,6 +225,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     lastFrame.value = null;
     screenKind.value = null;
   });
+  startRerollRun();
   lastPreviewAt = -Infinity;
   source.onEnded?.((reason) => onSourceEnded(source, reason));
   void pipeline.run().then(
@@ -248,6 +255,10 @@ function onSourceEnded(source: FrameSource, reason: 'stopped' | 'ended' | 'error
 function onEvent(e: RecognitionEvent): void {
   if (e.type === 'screen') {
     screenKind.value = e.kind;
+    return;
+  }
+  if (e.type === 'factor-reroll') {
+    onReroll(e);
     return;
   }
   live.value = applyEvent(live.value, e);

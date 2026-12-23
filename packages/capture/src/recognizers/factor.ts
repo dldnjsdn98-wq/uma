@@ -195,12 +195,7 @@ const signature = (e: FactorEvent) =>
   `${e.name}|${e.stars}|${e.color}|${e.votes.name}/${e.votes.stars}/${e.votes.total}|${e.conflict}`;
 
 /** 이름부터 별 줄 아래까지의 카드 썸네일. 자를 수 없으면 undefined */
-export async function cropThumb(
-  ctx: RecognizerContext,
-  frameId: number,
-  card: FactorCardHit,
-  maxWidth = 120,
-) {
+async function cropThumb(ctx: RecognizerContext, frameId: number, card: FactorCardHit) {
   const r = card.name;
   try {
     return await ctx.analyzer.crop(
@@ -211,7 +206,7 @@ export async function cropThumb(
         width: r.width * 1.2,
         height: card.band.y + card.band.height - r.y + 4,
       },
-      maxWidth,
+      120,
     );
   } catch {
     return undefined;

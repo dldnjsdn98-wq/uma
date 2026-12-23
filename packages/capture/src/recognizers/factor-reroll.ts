@@ -18,7 +18,6 @@ import {
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
 import {
   createNameDictionary,
-  cropThumb,
   needsOcr,
   newFactorTrack,
   readNames,
@@ -50,6 +49,7 @@ const RECHECK_ROWS = 3;
 const DIFFERENT_FRAMES = 2;
 /** 이만큼 못 본 뒤에 다시 나오면 다른 육성으로 본다 */
 const NEW_SET_MS = 10 * 60_000;
+/** 줄 그림(이름부터 별까지) 폭 */
 const THUMB_WIDTH = 320;
 /** 목록 끝에서 튕기는 중으로 보는 어긋남(줄 간격 비율). 그동안은 막대 길이도 줄어 전체 줄 수를 잴 수 없다 */
 const BOUNCE = 0.15;
@@ -349,7 +349,7 @@ export function factorRerollRecognizer(): ScreenRecognizer {
         if (!t) p.rows.set(index, (t = newFactorTrack()));
         t.stars.push(card.stars);
         if (card.color) t.colors.push(card.color);
-        t.thumb ??= await cropThumb(ctx, info.id, card, THUMB_WIDTH);
+        t.thumb ??= await ctx.analyzer.crop(info.id, card.band, THUMB_WIDTH).catch(() => undefined);
         if (ctx.ocr && needsOcr(t)) queue.push({ card, track: t });
       }
       await readNames(queue, info.id, ctx, dict, NAME_READ);
