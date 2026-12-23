@@ -99,6 +99,34 @@ export function visibleMarkerLabels(
   return shown;
 }
 
+/** 눈금 글자 폭 어림(11px 글꼴, 실제보다 조금 넉넉히): 숫자·영문 8px, 한글 12px */
+const tickLabelWidth = (label: string) =>
+  [...label].reduce((w, c) => w + (c.charCodeAt(0) < 128 ? 8 : 12), 0);
+
+/**
+ * 보일 눈금 글자 고르기. every칸마다 하나씩 두되, 끝 글자(keepLast)를 먼저 두고 겹치는 이웃은 뺀다.
+ */
+function visibleTickLabels(
+  ticks: readonly { x: number; label: string }[],
+  every: number,
+  keepLast: boolean,
+  gap = 4,
+): Set<number> {
+  const last = ticks.length - 1;
+  const order = ticks.map((_, i) => i).filter((i) => i % every === 0 && !(keepLast && i === last));
+  if (keepLast) order.unshift(last);
+  const taken: [number, number][] = [];
+  const shown = new Set<number>();
+  for (const i of order) {
+    const { x, label } = ticks[i]!;
+    const half = tickLabelWidth(label) / 2;
+    if (taken.some(([l, r]) => x - half < r + gap && l < x + half + gap)) continue;
+    taken.push([x - half, x + half]);
+    shown.add(i);
+  }
+  return shown;
+}
+
 /** 좁은 칸에 쓸 짧은 글자: short, 없으면 label 속 숫자 */
 const shortOf = (s: RailSegment) => s.short ?? s.label?.replace(/[^0-9~]/g, '') ?? '';
 
@@ -244,6 +272,11 @@ export function CourseRail({
   // 글자 하나에 약 56px: 좁으면 눈금 글자를 건너뛴다
   const maxLabels = Math.max(2, Math.floor((W - 2 * PX) / minLabelSpacing));
   const labelEvery = Math.max(1, Math.ceil(ticks.length / maxLabels));
+  const shownTicks = visibleTickLabels(
+    ticks.map((t) => ({ x: x(t), label: format(t) })),
+    labelEvery,
+    ticks.at(-1) === length,
+  );
   const hasSeg = segments.length > 0 || slopes.length > 0;
   const yTickLabel = hasSeg ? Y_SEG + 32 : Y_RAIL + 22;
   const height = yTickLabel + 8;
@@ -278,7 +311,7 @@ export function CourseRail({
           y2={Y_RAIL}
         />
         {ticks.map((t, i) => {
-          const major = i % labelEvery === 0 || t === length;
+          const major = shownTicks.has(i);
           return (
             <g key={`t${t}`}>
               <line
