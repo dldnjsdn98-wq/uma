@@ -4,7 +4,7 @@
  */
 import { signal } from '@preact/signals';
 import type { TrainingMenuRead } from '@uma/domain/training-advice';
-import { UNKNOWN_TURN } from '@uma/domain/training';
+import { DEBUT_TURN, UNKNOWN_TURN } from '@uma/domain/training';
 import { cover, hudRead } from '../frame-watch.ts';
 
 interface Noted extends TrainingMenuRead {
@@ -19,6 +19,18 @@ export const menuReads = signal<readonly Noted[]>([]);
 
 export function clearTrainingMenu(): void {
   if (menuReads.peek().length) menuReads.value = [];
+}
+
+/**
+ * 패널이 떠 있는 채 훈련 메뉴를 나왔다(D147). 턴을 읽을 수 없으면 턴이 지났을 수 있으므로 비운다. 데뷔 전에는 시기 글자가
+ * 늘 같아 남은 턴도 보여야 안다. 읽을 수 있으면 그대로 둔다: 턴이 바뀌었으면 읽은 턴으로 가린다
+ */
+export function leftTrainingMenu(
+  seen: { date: boolean; turns: boolean },
+  turn: number | null,
+): void {
+  const readable = seen.date && (seen.turns || (turn != null && turn >= DEBUT_TURN));
+  if (!readable) clearTrainingMenu();
 }
 
 /** 훈련 하나를 읽음. turn = 지금 기록의 마지막 턴. 같은 훈련이 다시 오면(못 읽은 칸을 나중에 읽음) 바꾼다 */
