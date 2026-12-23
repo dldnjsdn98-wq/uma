@@ -54,7 +54,7 @@ export const om = {
 
   overlap: '본육성과 겹침',
   overlapHelp:
-    '이 개체를 부모로 쓸 때 본육성에서도 얻을 수 있는 스킬이에요. 힌트, 이벤트, 계승은 확률이라 겹쳐도 못 얻을 수 있어요',
+    '이 개체를 부모로 쓸 때 본육성에서도 얻을 수 있는 스킬이에요. 힌트, 이벤트, 계승은 확률이라 겹쳐도 못 얻을 수 있어요. 빼면 이 목표의 인자작 덱을 짤 때 챙기지 않아요. 개체 점수는 바뀌지 않아요',
   missing: '없는 정보',
   missingParts: {
     goal: '목표',
@@ -63,7 +63,15 @@ export const om = {
     grandparents: '부모 개체',
   },
   noOverlap: '겹치거나 남길 인자가 없어요',
-  col: { factor: '인자', overlap: '겹침', where: '본육성에서 얻는 곳' },
+  showUnneeded: (n: number) => `도움이 안 되는 스킬 ${n}개 보기`,
+  col: { factor: '인자', overlap: '겹침', where: '본육성에서 얻는 곳', exclude: '인자작' },
+  exclude: '빼기',
+  excludeLabel: (name: string) => `${name} 인자작에서 빼기`,
+  include: '다시 넣기',
+  includeLabel: (name: string) => `${name} 인자작에 다시 넣기`,
+  excluded: (name: string) => `${name}: 이 목표의 인자작에서 뺐어요`,
+  included: (name: string) => `${name}: 인자작에 다시 넣었어요`,
+  undo: '되돌리기',
   overlapKinds: {
     covered: '빼도 됨',
     awakening: '각성하면 얻음',

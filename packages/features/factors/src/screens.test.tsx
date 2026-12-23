@@ -24,7 +24,12 @@ const saving = vi.hoisted(() => ({ gate: null as null | Promise<void> }));
 
 vi.mock('@uma/feature-goal/selectors', async () => {
   const { signal } = await import('@preact/signals');
-  return { activeGoalProfile: signal(null), goalProfileStatus: signal('none') };
+  return {
+    activeGoalProfile: signal(null),
+    goalProfileStatus: signal('none'),
+    activeGoalAdjustments: signal(null),
+    goalList: signal([]),
+  };
 });
 vi.mock('./data.ts', () => ({
   loadCatalog: async () =>
