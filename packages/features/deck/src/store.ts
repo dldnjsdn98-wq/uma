@@ -106,7 +106,7 @@ export const shownDeckStore = defineStore<ShownDeck>({
   defaults: () => ({ key: '', slots: [...EMPTY_SLOTS] }),
 });
 
-/** 이 목표의 인자작 덱에서 뺄 스킬: 그 목표에서 뺀 것 + 예전의 전역 제외 */
+/** 이 목표에서 사용자가 뺀 스킬(누른 것만): 그 목표에서 뺀 것 + 예전의 전역 제외 */
 export const excludedFor = (
   state: Pick<DeckState, 'excluded' | 'factorExcluded'>,
   goalId: string,

@@ -17,6 +17,8 @@ import {
   obtainableRows,
 } from './model.ts';
 import { buildSkillIndex } from '@uma/domain/skills';
+import type { SkillIndexFile } from '@uma/schema/data';
+import rawIndex from '../../../data/generated/skills/index.json';
 import { MainTab } from './MainTab.tsx';
 import { SlotDrawer } from './SlotDrawer.tsx';
 import { toast } from '@uma/ui';
@@ -187,21 +189,34 @@ describe('계산(model)', () => {
     );
   });
 
-  it('○를 빼면 같은 계열의 ◎도 인자작 대상에서 빠진다(FAC-12)', () => {
-    const versions: Record<string, string[]> = { '1': ['4'], '4': ['1'] };
-    const all = data.index.all.map((s) => ({ ...s, versions: versions[s.id] ?? s.versions }));
-    const index = buildSkillIndex({ schemaVersion: 1, meta: { sources: [] }, items: all } as never);
-    const state = {
-      ...DEFAULT_DECK_STATE,
-      required: ['4'],
-      factorExcluded: { [profile.goal.id]: ['1'] },
-    };
-    const d = computeDesign({ ...ctxOf(state), data: { ...data, index } });
-    const targets = d.coverage.targets.map((t) => t.skillId);
-    expect(targets).not.toContain('1');
-    expect(targets).not.toContain('4');
-    expect(targets).toContain('3');
-    expect([...d.mustSkills]).toEqual([]);
+  it('실제 데이터의 ○를 빼면 ◎도 인자작 대상에서 빠지고, 약점 스킬은 넓히지 않는다(FAC-12)', () => {
+    const index = buildSkillIndex(rawIndex as unknown as SkillIndexFile);
+    const id = (name: string) => index.all.find((s) => s.name === name)!.id;
+    const [circle, double, other] = ['마일 코너○', '마일 코너◎', '단독○'].map(id) as [
+      string,
+      string,
+      string,
+    ];
+    const ids = [circle, double, other];
+    const skills = ids.map((skillId, i) => ({ ...profile.skills[i]!, skillId, suitable: true }));
+    const p = { ...profile, skills, index: Object.fromEntries(ids.map((x, i) => [x, i])) };
+    const design = (over: Partial<DeckState>) =>
+      computeDesign({
+        ...ctxOf({ ...DEFAULT_DECK_STATE, required: [double], ...over }),
+        data: { ...data, index },
+        profile: p,
+      });
+    const targets = (over: Partial<DeckState>) => design(over).skills.map((s) => s.id);
+    const g = profile.goal.id;
+    expect(targets({}).sort()).toEqual([...ids].sort());
+    expect(targets({ factorExcluded: { [g]: [circle] } })).toEqual([other]);
+    expect([...design({ factorExcluded: { [g]: [circle] } }).mustSkills]).toEqual([]);
+    expect(targets({ factorExcluded: { [g]: [double] } })).toEqual([other]);
+    // 예전 전역 제외는 그 id만 뺀다
+    expect(targets({ excluded: [circle] }).sort()).toEqual([double, other].sort());
+    const weak = design({ factorExcluded: { [g]: [id('시계(우) 방향○')] } }).excludedSkills;
+    expect(weak.has(id('시계(우) 방향◎'))).toBe(true);
+    expect(weak.has(id('시계(우) 방향×'))).toBe(false);
   });
 
   it('인자 비교: 우선 후보부터', () => {

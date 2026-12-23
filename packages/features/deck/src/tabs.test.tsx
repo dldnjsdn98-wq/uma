@@ -109,6 +109,17 @@ describe('인자작 덱 탭', () => {
     expect(screen.queryByRole('button', { name: /^뺀 스킬/ })).toBeNull();
   });
 
+  it('같은 계열을 따로 뺐어도 하나를 다시 넣으면 계열이 함께 돌아온다(FAC-12)', async () => {
+    const { data } = ctxOf(DEFAULT_DECK_STATE);
+    const family = (id: string) => (id === '1' || id === '2' ? ['1', '2'] : [id]);
+    await deckState.set({ ...DEFAULT_DECK_STATE, factorExcluded: { g: ['1', '2', '4'] } });
+    const index = { ...data.index, family };
+    render(<Page tab="factor" over={{ data: { ...data, index } }} />);
+    await click(button('뺀 스킬 3개'));
+    await click(button('스킬1 다시 넣기'));
+    expect(saved().factorExcluded).toEqual({ g: ['4'] });
+  });
+
   it('다른 기능이 스킬을 넘기면 카드 찾기를 한 번 펼치고, 접을 수 있다(deck.wantSkills)', async () => {
     const title = '챙길 스킬로 카드 찾기';
     const view = render(<Page tab="factor" />);

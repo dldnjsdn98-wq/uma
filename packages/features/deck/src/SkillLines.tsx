@@ -5,6 +5,7 @@ import type {
   TargetSkill,
   TargetStatus,
 } from '@uma/domain/deck';
+import { kinOf } from '@uma/domain/factors';
 import type { IconName } from '@uma/schema';
 import { goalList } from '@uma/feature-goal/selectors';
 import { Badge, Button, Chip, Collapsible, HelpIcon, type BadgeTone } from '@uma/ui';
@@ -141,7 +142,9 @@ export function ExcludedSkills({ ctx }: { ctx: DesignContext }) {
   const goalId = profile.goal.id;
   const ids = excludedFor(state, goalId);
   if (ids.length === 0) return null;
-  const restore = (back: readonly string[]) =>
+  /** 계열로 빠지므로, 같은 계열을 따로 뺀 것이 남으면 돌아오지 않는다. 함께 다시 넣는다 */
+  const restore = (picked: readonly string[]) => {
+    const back = picked.flatMap((id) => kinOf(id, data.index));
     void save((s) => {
       const keep = (list: readonly string[] = []) => list.filter((id) => !back.includes(id));
       return {
@@ -154,6 +157,7 @@ export function ExcludedSkills({ ctx }: { ctx: DesignContext }) {
         ),
       };
     });
+  };
   return (
     <Collapsible title={m.excluded.title(ids.length)}>
       <div class="deck-section">
