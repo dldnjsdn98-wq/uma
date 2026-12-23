@@ -19,6 +19,8 @@ import { isOverlaySnapshot, type OverlaySnapshot } from '../overlay-model.ts';
 import type * as StateNs from '../state.ts';
 import type * as AdviceNs from './advice-state.ts';
 import type * as MenuNs from './menu-reads.ts';
+import { latestTurn } from '@uma/domain/training';
+import type { TrainingMenuRead } from '@uma/domain/training-advice';
 
 vi.mock('../data.ts', async () => {
   const { signal } = await import('@preact/signals');
@@ -292,14 +294,16 @@ describe('훈련 비교(2단계): 실기기 캡처의 정답 값', () => {
   const press = (set: 'a' | 'b', ...stats: string[]) => {
     for (const stat of stats) {
       const x = menu(set, stat);
-      M.noteTrainingMenu({
-        selected: x.selected as MenuNs.TrainingMenuRead['selected'],
+      note({
+        selected: x.selected as TrainingMenuRead['selected'],
         gains: x.gains,
         skillPt: x.gainSkillPt,
         failRate: x.failRate,
       });
     }
   };
+  const note = (r: TrainingMenuRead) =>
+    M.noteTrainingMenu(r, latestTurn(S.state.value)?.turn ?? null);
   const ALL = ['speed', 'stamina', 'power', 'guts', 'wit'];
   const hudOf = (set: 'a' | 'b', n: number) => {
     const { stats, skillPt, turnsLeft, hp, mood } = menu(set, 'speed');
@@ -346,7 +350,7 @@ describe('훈련 비교(2단계): 실기기 캡처의 정답 값', () => {
   it('누른 훈련을 모두 못 읽어 목표 칸이 없으면 모자란 스탯을 그대로 알린다', () => {
     readHud({ energy: 100 }, 2);
     for (const selected of ['speed', 'wit'] as const)
-      M.noteTrainingMenu({ selected, gains: [5, 0, 0, 0, 1], skillPt: 6, failRate: null });
+      note({ selected, gains: [5, 0, 0, 0, 1], skillPt: 6, failRate: null });
     expect(seen()).toEqual(['speed', 'wit']);
     expect(kinds()).toEqual(['stat-gap']);
   });
@@ -395,7 +399,7 @@ describe('훈련 비교(2단계): 실기기 캡처의 정답 값', () => {
   });
   it('패널: 훈련마다 한 줄, 안 본 훈련과 못 읽은 훈련은 글자로 적는다', () => {
     press('b', 'speed', 'guts');
-    M.noteTrainingMenu({ selected: 'wit', gains: [5, 0, 0, 0, null], skillPt: 6, failRate: 0 });
+    note({ selected: 'wit', gains: [5, 0, 0, 0, null], skillPt: 6, failRate: 0 });
     const snap = published.at(-1)!;
     expect(JSON.parse(JSON.stringify(snap))).toEqual(snap);
     expect(isOverlaySnapshot(snap)).toBe(true);

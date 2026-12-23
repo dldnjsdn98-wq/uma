@@ -72,6 +72,7 @@ import {
 import { readingFrom, startFrameWatch, stopFrameWatch, watchFrame } from './frame-watch.ts';
 import { matchDiag, summarize } from './model.ts';
 import { newRunWatch, type NewRunWatch } from './new-run.ts';
+import { clearTrainingMenu, noteTrainingMenu } from './advice/menu-reads.ts';
 import { onScreen, onSkillRows, keepWatching } from './skill-rows.ts';
 import {
   myEventsStore,
@@ -651,6 +652,8 @@ export async function startLive(source: FrameSource): Promise<void> {
   const profiles = loadScreenProfiles();
   const watch = newRunWatch<HudEntry>((hud) => newRunEvidence(state.value, hud));
   newRun = watch;
+  /** 새 육성인지 기다리기 시작한 기록. 그동안 지금 화면은 이 기록의 턴이 아닐 수 있다 */
+  let heldIn: string | null = null;
   /** 새 세션으로 넘어간다(덱은 비운 채). 이전 세션은 지우지 않고 남겨 [되돌리기]로 돌아갈 수 있다 */
   const rollOver = (xs: { key: string; body: TrainingEntryBody }[]) => {
     const prev = activeId.value;
@@ -681,6 +684,12 @@ export async function startLive(source: FrameSource): Promise<void> {
       }
       if (e.type === 'training-skill-rows') {
         onSkillRows(e);
+        return;
+      }
+      if (e.type === 'training-menu') {
+        // 기록에 남기지 않는다. 끝낸 육성이거나 어느 육성인지 아직 모르면 받지 않는다
+        if (!state.value.ended && !rollover && !(watch.waiting() && heldIn === activeId.value))
+          noteTrainingMenu(e, latestTurn(state.value)?.turn ?? null);
         return;
       }
       const x = entryFromRecognition(e);
@@ -724,7 +733,11 @@ export async function startLive(source: FrameSource): Promise<void> {
             seenAfterEnd = seen === 'yes' ? { ...x, key: `${conn}:${x.key}` } : null;
         }
         const to = watch.hud(x, Date.now());
-        if (to === 'hold' && diagOn.value) debugLog('UmaCapture session new-run?');
+        if (to === 'hold') {
+          heldIn = activeId.value;
+          clearTrainingMenu();
+          if (diagOn.value) debugLog('UmaCapture session new-run?');
+        }
         if (typeof to !== 'string') rollOver(to);
         if (waiting || to !== 'append') return;
         if (nextDeck && isLaterTurn(state.value, x.body)) holdDeck(null);

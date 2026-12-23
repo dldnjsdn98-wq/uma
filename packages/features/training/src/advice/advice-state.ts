@@ -16,7 +16,7 @@ import { deckEvents, names, scenarios, skills, tiers } from '../data.ts';
 import { cover, eventHeld, hudRead, stalled } from '../frame-watch.ts';
 import { gradeOf } from '../model.ts';
 import { activeId, activeLog, live, paused, screenKind, settings, state } from '../state.ts';
-import { menuReads } from './menu-reads.ts';
+import { menuReads, settleTrainingMenu } from './menu-reads.ts';
 import { adviceView, type AdviceView } from './view.ts';
 
 export const adviceOn = computed(() => settings.value.value.advice !== false);
@@ -68,6 +68,12 @@ const input = computed<AdviceInput | null>(() => {
     tiers: tiers.value,
     events: deckEvents.value?.index ?? null,
   };
+});
+
+effect(() => {
+  void hudRead.value;
+  const session = activeId.value;
+  untracked(() => settleTrainingMenu(latestTurn(state.value)?.turn ?? null, session));
 });
 
 /** 이번 턴에 눌러 본 훈련 비교. 턴을 모르거나 두 개 이상 눌러 보기 전에는 null */

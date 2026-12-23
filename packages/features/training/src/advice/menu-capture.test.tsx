@@ -1,0 +1,260 @@
+// @vitest-environment jsdom
+/**
+ * 훈련 비교를 처음부터 끝까지(TRN-13 2단계): 실기기 캡처 → 인식기 → `state.ts` → 비교 → 패널의 표.
+ * 글자 인식 엔진만 바꿔 넣는다(시기 글자). 숫자는 인식기가 캡처에서 읽는다
+ */
+import path from 'node:path';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/preact';
+import type { Signal } from '@preact/signals';
+import sharp from 'sharp';
+import type * as CaptureNs from '@uma/capture';
+import type { FrameSource, RecognitionEvent } from '@uma/capture';
+import type { Platform } from '@uma/platform';
+import { initRuntime } from '@uma/runtime';
+import type { GoalProfile } from '@uma/schema/goal';
+import { createMemoryBackend, createStorage } from '@uma/storage';
+import type { RgbaImage } from '@uma/vision';
+import truth from '../../../../../fixtures/capture/tablet/truth-121.json';
+import { watchFrame } from '../frame-watch.ts';
+import { OverlayView } from '../Overlay.tsx';
+import type { OverlaySnapshot } from '../overlay-model.ts';
+import type * as StateNs from '../state.ts';
+
+vi.mock('../data.ts', async () => {
+  const { signal } = await import('@preact/signals');
+  return {
+    catalog: signal(null),
+    skills: signal(null),
+    tiers: signal(null),
+    skillNames: signal([]),
+    deckEvents: signal(null),
+    scenarios: signal([]),
+    loadFailed: signal({ base: false, events: false }),
+    loadBase: async () => {},
+    loadDeckEvents: async () => {},
+    titleLookup: signal(() => []),
+    loadTitleLookup: () => {},
+    names: { card: () => undefined, support: () => undefined },
+  };
+});
+vi.mock('@uma/workers/vision', async () => {
+  const { localAnalyzer } = await import('@uma/capture');
+  const { createFrameAnalyzer } = await import('@uma/vision');
+  return {
+    absoluteAssetBase: (b: string) => b,
+    frameAnalyzerClient: () =>
+      localAnalyzer(
+        createFrameAnalyzer({
+          matcher: { match: async () => ({ groups: [], scale: 1, keypoints: 0 }), dispose() {} },
+          templates: async () => [],
+        }),
+      ),
+  };
+});
+vi.mock('@uma/workers/ocr', () => ({
+  ocrEngine: () => ({
+    recognize: async () => {
+      const text = '주니어급 데뷔 이전';
+      return { text, confidence: 95, lines: [], words: [] };
+    },
+    dispose: async () => {},
+  }),
+}));
+/** 파이프라인이 `state.ts`에 넘기는 곳. 같은 사건을 다시 보내 볼 때 쓴다 */
+const pipe = vi.hoisted(() => ({
+  send: (_: unknown): void => {},
+  done: Promise.resolve(),
+  events: [] as unknown[],
+}));
+vi.mock('@uma/capture', async (orig) => {
+  const real = await orig<typeof CaptureNs>();
+  return {
+    ...real,
+    createCapturePipeline: (o: Parameters<typeof real.createCapturePipeline>[0]) => {
+      const onEvent = (e: RecognitionEvent) => {
+        pipe.events.push(e);
+        o.onEvent(e);
+      };
+      pipe.send = o.onEvent as typeof pipe.send;
+      const p = real.createCapturePipeline({
+        ...o,
+        onEvent,
+        sampler: { fps: 3, skipSimilar: false },
+      });
+      // 캡처를 다 읽은 뒤에도 연결은 그대로 둔다
+      return Object.assign(Object.create(p) as typeof p, {
+        run: () => {
+          pipe.done = p.run().then(() => undefined);
+          return new Promise<never>(() => {});
+        },
+      });
+    },
+  };
+});
+vi.mock('@uma/feature-guides/selectors', async () => {
+  const { signal } = await import('@preact/signals');
+  const stats = { speed: 1850, stamina: 1200, power: 1700, guts: 1300, wit: 1300 };
+  return { scenarioGimmicks: signal(null), activeGuideTargets: signal({ stats }) };
+});
+vi.mock('@uma/feature-goal/selectors', async () => {
+  const { signal } = await import('@preact/signals');
+  return { activeGoalProfile: signal(null) };
+});
+
+const STILL = '109701';
+const DIR = path.resolve(import.meta.dirname, '../../../../../fixtures/capture/tablet');
+const TRAININGS = ['speed', 'stamina', 'power', 'guts', 'wit'] as const;
+
+async function load(name: string): Promise<RgbaImage> {
+  const { data, info } = await sharp(path.join(DIR, name))
+    .resize({ width: 720 })
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return { width: info.width, height: info.height, data: new Uint8ClampedArray(data) };
+}
+
+let S: typeof StateNs;
+let snap: OverlaySnapshot | null = null;
+
+beforeAll(async () => {
+  const storage = createStorage(createMemoryBackend());
+  const platform = {
+    kind: 'web',
+    capabilities: new Set(),
+    has: () => false,
+    info: { appVersion: '0', os: 'test' },
+    overlay: {
+      onState: (cb: (s: unknown) => void) => (cb({ open: true, clickThrough: false }), () => {}),
+      publish: (_: string, d: OverlaySnapshot) => (snap = d),
+    },
+  } as unknown as Platform;
+  initRuntime({ storage, platform });
+  await storage.register((await import('../index.ts')).default.storage!);
+  S = await import('../state.ts');
+  (await import('../overlay-state.ts')).wireOverlay();
+  const { activeGoalProfile } = await import('@uma/feature-goal/selectors');
+  (activeGoalProfile as Signal<GoalProfile | null>).value = {
+    goal: { runnerCardId: STILL },
+    index: {},
+    skills: [],
+  } as unknown as GoalProfile;
+}, 30_000);
+beforeEach(() => S.startSession({ trainee: STILL }));
+afterEach(async () => {
+  cleanup();
+  S.stopLive();
+  for (const r of [...S.records.value]) await S.removeSession(r.id);
+});
+
+/** 캡처마다 두 프레임씩(인식기는 두 번 같아야 낸다) 실제 파이프라인으로 읽는다 */
+async function read(...names: string[]): Promise<void> {
+  const { arraySource } = await import('@uma/capture');
+  const images = await Promise.all(names.map(load));
+  const source: FrameSource = arraySource(
+    images.flatMap((i) => [async () => i, async () => i]),
+    { intervalMs: 400 },
+  );
+  // 캡처가 끝난 것을 화면 공유가 끝난 것으로 알리지 않는다
+  const { onEnded: _, ...open } = source;
+  await S.startLive(open);
+  await pipe.done;
+}
+const set = (k: 'a' | 'b') => TRAININGS.map((t) => `tablet_train_${k}_${t}.jpg`);
+const table = () => {
+  cleanup();
+  render(<OverlayView snap={snap} clickThrough={false} />);
+  return screen
+    .queryAllByRole('row')
+    .slice(1)
+    .map((r) => [...r.children].map((c) => c.textContent));
+};
+const SHORT = ['스피', '스태', '파워', '근성', '지능'];
+/** 정답의 상승량과 실패율(목표에는 모두 한참 모자라 채우는 양 = 상승량의 합) */
+const want = (k: 'a' | 'b') =>
+  set(k).map((name, i) => {
+    const t = truth.menus[name as keyof typeof truth.menus];
+    const sum = t.gains.reduce((a, b) => a + b, 0);
+    return [SHORT[i], ...t.gains.map(String), String(sum), `${t.failRate}%`];
+  });
+
+describe('훈련 비교: 실기기 캡처에서 표까지', () => {
+  it.each(['a', 'b'] as const)(
+    '%s 세트: 다섯 훈련을 차례로 누르면 정답과 같은 표가 나온다',
+    async (k) => {
+      await read(...set(k));
+      expect(table()).toEqual(want(k));
+      // 기록에는 남기지 않는다
+      expect(new Set(S.activeLog.value.map((e) => e.kind))).toEqual(new Set(['deck', 'hud']));
+    },
+    30_000,
+  );
+
+  it('두 세트를 이어 읽으면 뒤의 턴 것만 남는다', async () => {
+    await read(...set('a'), ...set('b').slice(0, 2));
+    expect(table()).toEqual([
+      ...want('b').slice(0, 2),
+      ['파워', '안 봄'],
+      ['근성', '안 봄'],
+      ['지능', '안 봄'],
+    ]);
+  }, 30_000);
+
+  it('못 읽은 칸이 나중에 읽히면(같은 key) 그 줄이 채워진다', async () => {
+    await read(...set('b').slice(0, 2));
+    const sent = (pipe.events as RecognitionEvent[]).findLast((e) => e.type === 'training-menu')!;
+    pipe.send({ ...sent, failRate: null });
+    expect(table()[1]).toEqual(['스태', '못 읽음']);
+    pipe.send(sent);
+    expect(table().slice(0, 2)).toEqual(want('b').slice(0, 2));
+  }, 30_000);
+
+  it('새 육성인지 기다리는 동안에는 비우고 받지 않으며, 넘어간 뒤에는 받는다', async () => {
+    await read(...set('b').slice(0, 2));
+    const events = pipe.events as RecognitionEvent[];
+    const menus = events.filter((e) => e.type === 'training-menu').slice(-2);
+    const hud = events.findLast((e) => e.type === 'training-hud')!;
+    const fresh = { ...hud, turnsLeft: 11, stats: [80, 81, 82, 60, 70], skillPt: 120 };
+    const agree = { stats: [2, 2, 2, 2, 2], skillPt: 2 };
+    pipe.send({ ...fresh, key: 'h8', agree });
+    menus.forEach(pipe.send);
+    expect(table()).toEqual([]);
+    const before = S.activeId.value;
+    pipe.send({ ...fresh, key: 'h9', skillPt: 121, agree });
+    await vi.waitFor(() => expect(S.activeId.value).not.toBe(before));
+    await vi.waitFor(() => expect(S.state.value.turns).not.toHaveLength(0));
+    S.editDeck({ trainee: STILL });
+    watchFrame('training-hud', null);
+    menus.forEach(pipe.send);
+    expect(table().slice(0, 2)).toEqual(want('b').slice(0, 2));
+  }, 30_000);
+
+  it('기다리는 중에 사용자가 새 육성을 시작하면 바로 다시 받는다', async () => {
+    await read(...set('b').slice(0, 2));
+    const events = pipe.events as RecognitionEvent[];
+    const menus = events.filter((e) => e.type === 'training-menu').slice(-2);
+    const hud = events.findLast((e) => e.type === 'training-hud')!;
+    const agree = { stats: [2, 2, 2, 2, 2], skillPt: 2 };
+    const fresh = { ...hud, turnsLeft: 11, stats: [80, 81, 82, 60, 70], skillPt: 120, agree };
+    S.endSession();
+    pipe.send({ ...fresh, key: 'h8' });
+    await S.startNextRun();
+    S.editDeck({ trainee: STILL });
+    watchFrame('training-hud', null);
+    // 그 뒤로 HUD가 바뀌지 않아도(사건이 오지 않아도) 받는다
+    menus.forEach(pipe.send);
+    expect(table().slice(0, 2)).toEqual(want('b').slice(0, 2));
+  }, 30_000);
+
+  it('끝낸 육성에서는 받지 않는다', async () => {
+    await read(...set('b').slice(0, 2));
+    const { menuReads } = await import('./menu-reads.ts');
+    const sent = (pipe.events as RecognitionEvent[]).findLast((e) => e.type === 'training-menu')!;
+    S.endSession();
+    expect(table()).toEqual([]);
+    const before = menuReads.value;
+    pipe.send({ ...sent, selected: 'wit' });
+    expect(menuReads.value).toBe(before);
+  }, 30_000);
+});
