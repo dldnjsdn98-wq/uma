@@ -16,7 +16,8 @@ export interface SkillsOutput {
   warnings: string[];
 }
 
-const JAPANESE = /[\u3040-\u30ff\u4e00-\u9fff]/;
+/** 가나·한자. 가운뎃점(・)과 장음 부호(ー)는 문자 체계가 '공용'이라 걸리지 않는다: 한국어 이름에도 쓴다 */
+const JAPANESE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
 
 type ConditionGroup = SkillIndexItem['conditionGroups'][number];
 
