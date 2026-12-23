@@ -24,7 +24,14 @@ import {
   type RerollGroup,
   type RerollPage,
 } from './reroll-review.ts';
-import { canSendReroll, clearReroll, reroll, sendReroll, sendingReroll } from './reroll-state.ts';
+import {
+  canSendReroll,
+  clearReroll,
+  isWaiting,
+  reroll,
+  sendReroll,
+  sendingReroll,
+} from './reroll-state.ts';
 
 function Row({ group, page, row }: { group: string; page: string; row: FactorRerollRow }) {
   const edit = (e: { name?: string; stars?: 1 | 2 | 3 }) =>
@@ -64,6 +71,7 @@ function PageRow({ group, page }: { group: RerollGroup; page: RerollPage }) {
   const name = round === null ? m.reroll.unknown : m.reroll.round(round);
   const unsure = unsureCount(page);
   const { missing, unread } = gapsOf(page);
+  const waiting = isWaiting(group.id, page);
   const listId = `reroll-${group.id}-${page.key}`.replace(/:/g, '-');
   return (
     <div class="import-reroll__page">
@@ -115,9 +123,9 @@ function PageRow({ group, page }: { group: RerollGroup; page: RerollPage }) {
           <Icon name={open ? 'chevron-up' : 'chevron-down'} />
         </Button>
       </div>
-      {(page.waiting || missing.length > 0 || unread.length > 0) && (
+      {(waiting || missing.length > 0 || unread.length > 0) && (
         <div class="import-results__bar import-reroll__gaps uma-muted uma-num" role="status">
-          {page.waiting && (
+          {waiting && (
             <Badge tone="warn" icon="chevron-up">
               {m.reroll.waiting}
             </Badge>

@@ -21,6 +21,7 @@ import {
 } from './reroll-review.ts';
 import {
   clearReroll,
+  endRerollRun,
   onReroll,
   reroll,
   rerollClears,
@@ -246,6 +247,19 @@ describe('재획득 회차 화면', () => {
     await act(async () => onReroll(event(3)));
     expect(screen.queryByText(/못 본 줄|못 읽은 줄/)).toBeNull();
     expect(screen.queryByText(m.reroll.waiting)).toBeNull();
+  });
+
+  it('기다리라는 안내는 다른 회차로 넘어가거나 연결이 끊기면 사라진다', async () => {
+    onReroll(event(3, { waiting: true }));
+    render(<RerollPanel />);
+    expect(screen.getByText(m.reroll.waiting)).toBeTruthy();
+    await act(async () => onReroll(event(2)));
+    expect(screen.queryByText(m.reroll.waiting)).toBeNull();
+    await act(async () => onReroll(event(2, { waiting: true })));
+    expect(screen.getByText(m.reroll.waiting)).toBeTruthy();
+    await act(async () => endRerollRun());
+    expect(screen.queryByText(m.reroll.waiting)).toBeNull();
+    expect(rerollStatus.value).toBeNull();
   });
 
   it('보내면 줄 그림을 비운다', async () => {

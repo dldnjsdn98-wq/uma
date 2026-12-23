@@ -14,6 +14,7 @@ import {
   targetOf,
   toSend,
   type RerollEvent,
+  type RerollPage,
   type RerollReview,
 } from './reroll-review.ts';
 
@@ -31,6 +32,15 @@ export function startRerollRun(): void {
   run++;
   reading.value = null;
 }
+
+/** 연결이 끊김: 기다리라는 안내와 버블의 한 줄을 거둔다. 읽은 회차는 남긴다 */
+export function endRerollRun(): void {
+  reading.value = null;
+}
+
+/** 지금 읽는 회차가 앞서 읽은 줄을 기다리는 중인지. 다른 회차로 넘어갔거나 끊겼으면 아니다 */
+export const isWaiting = (group: string, p: RerollPage): boolean =>
+  p.waiting && reading.value?.group === group && reading.value.key === p.key;
 
 export function onReroll(e: RerollEvent): void {
   reroll.value = applyReroll(reroll.value, run, e);
