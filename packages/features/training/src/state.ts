@@ -383,8 +383,8 @@ export async function persistNow(): Promise<void> {
 export function append(body: TrainingEntryBody, key?: string): void {
   if (!activeId.value) return;
   const entry = {
-    // 새 기록의 첫 턴에는 앞 육성의 값이 들어가지 않게 한다(D126)
-    ...(body.kind === 'hud' && !state.value.turns.length ? withoutUnread(body) : body),
+    // 인식기는 육성이 바뀐 것을 모른다: 이 기록에서 읽은 적 없는 칸에 앞 육성의 값이 들어가지 않게 한다(D126, D152)
+    ...(body.kind === 'hud' ? withoutUnread(body, activeLog.value) : body),
     key: key ?? `m:${createId()}`,
     seq: nextSeq(activeLog.value),
     at: Date.now(),

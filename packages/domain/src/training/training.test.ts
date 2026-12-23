@@ -1700,6 +1700,12 @@ describe('턴은 새 육성, 값은 앞 육성인 HUD(D126, APK 121 점검)', ()
       stats: [null, 141, null, 83, 113],
       skillPt: null,
     });
+    // 이 기록에서 읽은 적이 있는 칸은 그대로. agree 0으로만 온 칸은 읽은 것이 아니다
+    expect(withoutUnread(body(mixed), [old2])).toMatchObject({
+      stats: body(mixed).stats,
+      skillPt: 274,
+    });
+    expect(withoutUnread(body(mixed), [mixed])).toMatchObject({ skillPt: null });
     const legacy = body(hud('z', PRE, FRESH, { skillPt: 1 }));
     expect(withoutUnread(legacy)).toBe(legacy);
   });
