@@ -100,6 +100,7 @@ export interface OwnerLabelSource {
 
 export function ownerLabel(owner: EventOwner, names: OwnerLabelSource | null): string {
   if (owner.kind === 'common') return m.events.common;
+  if (owner.kind === 'shared') return m.events.shared;
   if (owner.kind === 'chara') return names?.card(owner.id) ?? m.events.chara;
   return names?.support(owner.id) ?? m.unknownCard;
 }
