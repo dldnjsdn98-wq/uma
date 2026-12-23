@@ -11,6 +11,7 @@ import {
   plannedNow,
   remainingEvents,
   summarizeChoice,
+  variesByCard,
   type EventIndex,
   type MyEventIndex,
   type SkillDictionary,
@@ -55,6 +56,8 @@ export interface OverlaySnapshot {
     title: string;
     /** 내 이벤트 기록(TRN-10)으로 맞춘 이벤트 */
     mine?: boolean;
+    /** 어느 카드의 이벤트인지 모르고, 카드마다 결과가 다르다(D127) */
+    varies?: boolean;
     choices: {
       label: string;
       effects: string[];
@@ -156,6 +159,7 @@ function shownEvent(
     return {
       event: {
         title: known.event.nameKo,
+        ...(i.events && variesByCard(i.events, known) ? { varies: true } : {}),
         choices: list.map((c) => {
           const sum = summarizeChoice(c);
           return {

@@ -32,7 +32,7 @@ import {
 } from './session-types.ts';
 import { isMyEventId } from './my-events.ts';
 import { matchScenario } from './scenario.ts';
-import { parseHintText } from './text.ts';
+import { parseHintText, similarity, textKey } from './text.ts';
 import { turnTracker } from './turns.ts';
 
 /** 같은 힌트 결과를 다시 읽은 것으로 보는 간격(ms). 같은 턴·같은 스킬·같은 +n일 때만 */
@@ -51,6 +51,8 @@ interface Replay {
   hints: Map<string, HintState>;
   seen: Map<string, SeenEvent>;
   current: CurrentEvent | null;
+  /** `current`를 읽은 때의 마지막 턴 */
+  eventTurn: number | null;
   /** 이벤트 기록 key → 맞춘 이벤트, 어느 이벤트인지 확실한지 */
   reads: Map<string, { eventId: string; sure: boolean }>;
   /** 이벤트 기록 key → 그 결과 창에서 또렷이 읽은 힌트(힌트가 이벤트보다 먼저 적힐 수 있어 따로 모은다) */
@@ -167,6 +169,41 @@ function preferDeck(
   });
 }
 
+/** 같은 화면을 다시 읽은 것으로 보는 간격(ms). 패널로 제목을 덮었다 걷으면 새 기록으로 온다 */
+const EVENT_REPEAT_MS = 120_000;
+
+/** 방금 읽던 이벤트를 다시 읽은 것이면 그 이벤트 id(같은 턴, 같은 제목, 가까운 시각) */
+function repeatedEvent(r: Replay, e: EntryOf<'event'>): string | null {
+  const last = r.current;
+  if (!last?.eventId || last.key === e.key || !last.title || !e.title) return null;
+  const turn = r.turns.lastTurn();
+  const same =
+    turn != null &&
+    turn === r.eventTurn &&
+    e.at - last.at <= EVENT_REPEAT_MS &&
+    similarity(textKey(e.title), textKey(last.title)) > SURE_TITLE;
+  return same ? last.eventId : null;
+}
+
+/**
+ * 덱에 없는 카드들의 같은 이벤트(제목·단계가 같음)는 후보 가운데 앞의 것 하나로만 본다. 육성에서는 한 번 나오는
+ * 이벤트라, 다시 읽었다고 다른 카드의 것으로 넘어가면 효과가 바뀐다(D127)
+ */
+function oncePerTitle(r: Replay, cands: readonly EventMatch[]): EventMatch[] {
+  const taken = new Set<string>();
+  return cands.filter((c) => {
+    const x = r.ctx.events!.byId(c.id)!;
+    const { owner, event } = x;
+    if (
+      owner.kind !== 'shared' &&
+      !(owner.kind === 'support' && !r.deck.supports.includes(owner.id))
+    )
+      return true;
+    const key = `${event.step ?? ''}|${event.nameKo}`;
+    return !taken.has(key) && !!taken.add(key);
+  });
+}
+
 /** 제목 후보 → 공개 데이터 이벤트 id. 사용자가 고친 대조가 먼저 */
 function eventIdOf(r: Replay, e: EntryOf<'event'>, cands: readonly EventMatch[]): string | null {
   if (r.eventAssign.has(e.key)) {
@@ -177,10 +214,13 @@ function eventIdOf(r: Replay, e: EntryOf<'event'>, cands: readonly EventMatch[])
   if (!events) return null;
   // 같은 제목(연속 이벤트 단계)이면 아직 안 본 가장 이른 단계, 같은 기록이 이미 본 것이면 그것
   const step = (id: string) => events.byId(id)!.event.step ?? 0;
+  const again = repeatedEvent(r, e);
+  if (again) return again;
+  const once = oncePerTitle(r, cands);
   const pick =
     cands.find((c) => r.seen.get(c.id)?.key === e.key) ??
-    [...cands].sort((a, b) => step(a.id) - step(b.id)).find((c) => !r.seen.has(c.id)) ??
-    cands[0];
+    [...once].sort((a, b) => step(a.id) - step(b.id)).find((c) => !r.seen.has(c.id)) ??
+    once[0];
   return pick?.id ?? null;
 }
 
@@ -210,6 +250,7 @@ function applyEvent(r: Replay, e: EntryOf<'event'>): void {
     // 같은 기록의 갱신이면 받아 둔 결과 문구는 이어 간다
     results: r.current?.key === e.key ? (r.current.results ?? []) : [],
   };
+  r.eventTurn = r.turns.lastTurn();
   if (eventId) {
     r.reads.set(e.key, { eventId, sure });
     if (!r.seen.has(eventId)) r.seen.set(eventId, { eventId, at: e.at, key: e.key });
@@ -296,6 +337,7 @@ export function replay(
     hints: new Map(),
     seen: new Map(),
     current: null,
+    eventTurn: null,
     reads: new Map(),
     got: new Map(),
     unresolved: [],
