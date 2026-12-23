@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { navigate } from '@uma/runtime';
+import { navigate, usePlatform } from '@uma/runtime';
 import { kstDate } from '@uma/core';
 import type { FactorReroll } from '@uma/schema/factors';
 import {
@@ -71,6 +71,12 @@ function RerollList({ list }: { list: readonly FactorReroll[] }) {
       setAdding(false);
     }
   };
+  // 화면을 읽을 수 없는 곳(모바일 브라우저 등)에는 입구를 두지 않는다
+  const readButton = usePlatform().capture && (
+    <Button icon="screen" onClick={() => navigate('/import/live')}>
+      {rm.read}
+    </Button>
+  );
   const addButton = (
     <Button variant="primary" icon="plus" disabled={adding} onClick={add}>
       {rm.add}
@@ -86,7 +92,12 @@ function RerollList({ list }: { list: readonly FactorReroll[] }) {
             <Button variant="ghost" icon="chevron-left" onClick={() => navigate('/factors')}>
               {rm.back}
             </Button>
-            {list.length > 0 && addButton}
+            {list.length > 0 && (
+              <>
+                {readButton}
+                {addButton}
+              </>
+            )}
           </>
         }
       />
@@ -96,7 +107,18 @@ function RerollList({ list }: { list: readonly FactorReroll[] }) {
         rowKey={(r) => r.id}
         caption={rm.title}
         onRowClick={(r) => navigate(`${REROLL_PATH}/${r.id}`)}
-        empty={<EmptyState icon="star" title={rm.empty} action={addButton} />}
+        empty={
+          <EmptyState
+            icon="star"
+            title={rm.empty}
+            action={
+              <div class="factors-row">
+                {readButton}
+                {addButton}
+              </div>
+            }
+          />
+        }
       />
     </div>
   );

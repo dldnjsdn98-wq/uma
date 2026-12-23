@@ -64,8 +64,8 @@ export function defaultSignature(frame: Frame): Signature | null {
 export interface SamplerOptions {
   /** 초당 최대 프레임(기본 3, 2~4 권장) */
   fps?: number;
-  /** 직전 통과 프레임과 비슷하면 건너뛴다(기본 true) */
-  skipSimilar?: boolean;
+  /** 직전 통과 프레임과 비슷하면 건너뛴다(기본 true). 함수면 프레임마다 다시 묻는다(화면에 따라 바꿀 때) */
+  skipSimilar?: boolean | (() => boolean);
   /** 서명 차이가 이 값 미만이면 비슷함(기본 1.5) */
   threshold?: number;
   /** 비슷해도 이 시간(ms)이 지나면 한 장 통과(기본 2000, 다수결 표를 모으려고) */
@@ -89,6 +89,7 @@ export function createSampler(source: FrameSource, opts: SamplerOptions = {}): S
   const fps = Math.max(0.1, opts.fps ?? 3);
   const interval = 1000 / fps;
   const skip = opts.skipSimilar ?? true;
+  const skipping = typeof skip === 'function' ? skip : () => skip;
   const threshold = opts.threshold ?? 1.5;
   const keepAlive = opts.keepAliveMs ?? 2000;
   const sign = opts.signature ?? defaultSignature;
@@ -106,7 +107,7 @@ export function createSampler(source: FrameSource, opts: SamplerOptions = {}): S
           closeFrame(f);
           continue;
         }
-        if (skip) {
+        if (skipping()) {
           const sig = sign(f);
           if (
             sig &&
@@ -119,7 +120,7 @@ export function createSampler(source: FrameSource, opts: SamplerOptions = {}): S
             continue;
           }
           lastSig = sig;
-        }
+        } else lastSig = null;
         lastAt = f.at;
         stats.passed++;
         yield f;

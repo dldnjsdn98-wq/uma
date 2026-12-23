@@ -542,3 +542,57 @@ describe.skipIf(!fs.existsSync(DIR) || !hasKoreanFont)(
     }, 300_000);
   },
 );
+
+describe.skipIf(!fs.existsSync(DIR) || !hasKoreanFont)(
+  '실기기 계승 상세: 인자 이름 사전에 레이스 이름을 더해도 다른 줄은 그대로다(FAC-11)',
+  () => {
+    const ocr = nodeOcr();
+    afterAll(() => ocr.dispose());
+
+    it('바뀌는 것은 못 읽던 레이스 세 줄뿐이고, 모두 읽은 글자 그대로의 이름이다', async () => {
+      const read = (f: string) =>
+        JSON.parse(fs.readFileSync(path.join(ROOT, 'packages/data/generated', f), 'utf8'));
+      const catalog = read('factor-catalog.json') as {
+        items: { name: string }[];
+        raceNames: string[];
+      };
+      const skills = read('skills/index.json') as { items: { name: string }[] };
+      const names = [...skills.items, ...catalog.items].map((x) => x.name);
+      const lines = async (name: string, factorNames: string[]) => {
+        const img = await load(name, 720);
+        const r = await runFrames([async () => img, async () => img], {
+          ocr,
+          profiles,
+          factorNames,
+          sampler: { skipSimilar: false },
+          areaCandidates: candidatesFor(name),
+        });
+        return new Map(
+          r.events.flatMap((e) =>
+            e.type === 'factor' ? [[e.key, [e.name, e.stars]] as const] : [],
+          ),
+        );
+      };
+      const changed: unknown[] = [];
+      for (const name of [
+        'fold_factor_01',
+        'fold_factor_05',
+        'unfold_factor_01',
+        'unfold_factor_04',
+      ]) {
+        const before = await lines(name, names);
+        const after = await lines(name, [...names, ...catalog.raceNames]);
+        expect(after.size).toBe(before.size);
+        for (const [key, was] of before) {
+          const now = after.get(key)!;
+          if (JSON.stringify(now) !== JSON.stringify(was)) changed.push([was[0], ...now]);
+        }
+      }
+      expect(changed).toEqual([
+        [null, '빅토리아 마일', 1],
+        [null, '텐노상(가을)', 2],
+        [null, '재팬컵', 2],
+      ]);
+    }, 300_000);
+  },
+);

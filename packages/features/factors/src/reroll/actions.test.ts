@@ -80,6 +80,88 @@ describe('factors.addRerollRound', () => {
     expect((await get(rerollId)).rounds[0]!.complete).toBe(true);
   });
 
+  describe('줄 번호가 있는 화면 줄(D157)', () => {
+    const line = (row: number, name: string, stars?: 1 | 2 | 3) => ({
+      name,
+      ...(stars ? { stars } : {}),
+      position: { image: 0, column: 0, row },
+    });
+
+    it.each([false, true])(
+      '덜 읽은 회차를 다시 보내면 같은 번호의 잘못 읽은 이름을 바꾼다(다시 보낸 것이 끝까지: %s)',
+      async (complete) => {
+        const { add, get } = await setup();
+        const { rerollId } = await add({
+          round: 1,
+          complete: false,
+          factors: [line(0, '스피드', 1), line(1, '엉뚱한이름', 3), line(5, '근성', 2)],
+        });
+        // 별은 이름이 같을 때만 물려받는다
+        await add({
+          rerollId,
+          round: 1,
+          complete,
+          factors: [line(0, '스피드'), line(1, '파워'), line(2, '지능', 2)],
+        });
+        expect(rows(await get(rerollId), 1)).toEqual([
+          ['근성', 2, false],
+          ['스피드', 1, false],
+          ['파워', null, false],
+          ['지능', 2, false],
+        ]);
+      },
+    );
+
+    it('사용자가 확인했거나 직접 넣은 줄은 번호가 같아도 그대로 둔다', async () => {
+      const { deps, add, get } = await setup();
+      const { rerollId } = await add({
+        round: 0,
+        complete: false,
+        factors: [line(0, '스피드', 1), line(1, '파워', 3)],
+      });
+      const b = await get(rerollId);
+      const [first, second] = b.rounds[0]!.factors;
+      first!.reviewed = true;
+      second!.origin = 'manual';
+      await deps.rerolls.put(rerollId, b);
+      await add({
+        rerollId,
+        round: 0,
+        complete: false,
+        factors: [line(0, '근성', 2), line(1, '지능', 2)],
+      });
+      expect(rows(await get(rerollId), 0)).toEqual([
+        ['스피드', 1, true],
+        ['파워', 3, false],
+        ['근성', 2, false],
+        ['지능', 2, false],
+      ]);
+    });
+
+    it('사진에서 읽은 줄과 다른 곳에서 온 줄의 번호와는 견주지 않는다', async () => {
+      const { deps, add, get } = await setup();
+      const { rerollId } = await add({
+        round: 0,
+        complete: false,
+        source: 'other',
+        factors: [line(0, '스피드', 1)],
+      });
+      const b = await get(rerollId);
+      b.rounds[0]!.factors.push({
+        id: 'photo',
+        name: '파워',
+        stars: 3,
+        reviewed: false,
+        origin: 'ocr',
+        sources: ['사진 1 · 1열'],
+        position: { image: 0, column: 0, row: 0 },
+      });
+      await deps.rerolls.put(rerollId, b);
+      await add({ rerollId, round: 0, complete: false, factors: [line(0, '근성', 2)] });
+      expect(rows(await get(rerollId), 0).map((r) => r[0])).toEqual(['스피드', '파워', '근성']);
+    });
+  });
+
   it('사용자가 확인한 줄은 다시 읽어도 바꾸지 않는다', async () => {
     const { deps, add, get } = await setup();
     const { rerollId } = await add({ round: 0, factors: [{ name: '스피드', stars: 2 }] });

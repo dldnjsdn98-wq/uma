@@ -238,7 +238,12 @@ export function prepareCandidates(
     const rawCost = r.cost ?? expectedCost;
     const cost = isCost(rawCost) ? rawCost : null;
     const sameOwned = ownedReviewed.filter((o) => family.has(o.skillId!));
-    const owned = ownedShare(sameOwned.map((o) => valuation(o.skillId!)));
+    // 약점 단계(×·서투름 등)는 내는 몫이 없다. 값을 모르는 스킬로 보면 같은 계열을 추천하지 못한다
+    const owned = ownedShare(
+      sameOwned
+        .filter((o) => skills.byId(o.skillId!)?.harm !== 'penalty')
+        .map((o) => valuation(o.skillId!)),
+    );
 
     const score = scoreOf(v);
     const value = score == null ? null : Math.max(0, score - owned.score);

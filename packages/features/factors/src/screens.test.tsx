@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** 편집기·목록 화면의 동작(저장소·media는 메모리, 이미지 디코딩·인식은 가짜) */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { buildFactorCatalog } from '@uma/domain/factors';
 import { initRuntime, intents, startFeatures } from '@uma/runtime';
 import type * as Actions from './actions.ts';
@@ -30,6 +30,11 @@ vi.mock('./data.ts', () => ({
   loadCatalog: async () =>
     buildFactorCatalog({ skills: [], details: [], catalog: { items: [], raceNames: [] } }),
   loadGuides: async () => [],
+  // 출처와 겹침(FAC-12)의 카드 데이터는 origin/origin.test.tsx에서 본다
+  data: () => {
+    const none = () => new Promise(() => undefined);
+    return { catalog: none, load: none };
+  },
 }));
 vi.mock('./actions.ts', async (orig) => {
   const real = await orig<typeof Actions>();
@@ -164,6 +169,7 @@ afterEach(cleanup);
 describe('편집기: 저장·임시 저장·삭제', () => {
   it('텍스트로 넣고 이름을 바꿔 저장하면 개체가 남고 그 개체 주소로 간다', async () => {
     await open('new');
+    expect(screen.getByRole('heading', { level: 1 })).toBeTruthy();
     await addText('스피드 3\n중거리 2');
     expect(screen.getByRole('button', { name: /스피드/ })).toBeTruthy();
     fireEvent.input(screen.getByRole('textbox', { name: '개체 이름' }), {
@@ -664,4 +670,29 @@ describe('목록', () => {
     await waitFor(() => expect(photos()).toBe(1));
     expect(pastedImages.value).toHaveLength(0);
   });
+});
+
+describe('목록: 더보기 메뉴', () => {
+  /** 실제로 누를 때처럼 pointerdown부터 보낸다(메뉴는 바깥의 pointerdown으로 닫힌다) */
+  const press = (el: HTMLElement) =>
+    act(async () => {
+      fireEvent.pointerDown(el);
+      el.focus();
+      fireEvent.click(el);
+    });
+
+  it.each(['닫기', '저장'])(
+    '[기준] 창을 [%s]로 닫으면 포커스가 [더보기]로 돌아온다(D159)',
+    async (closer) => {
+      await open('');
+      await press(button('더보기'));
+      await press(button('기준'));
+      // 창을 열 때 메뉴는 닫힌다
+      expect(screen.queryByRole('dialog', { name: '더보기' })).toBeNull();
+      const dialog = screen.getByRole('dialog', { name: '판정 기준' });
+      await press(within(dialog).getByRole('button', { name: closer }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(document.activeElement).toBe(button('더보기'));
+    },
+  );
 });

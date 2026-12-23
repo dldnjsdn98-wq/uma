@@ -64,6 +64,22 @@ describe('sampler', () => {
     for await (const f of b.frames()) got2.push(f.index);
     expect(got2).toEqual([0, 4, 8]);
   });
+  it('skipSimilar가 함수면 프레임마다 물어, 필요한 동안만 비슷한 프레임도 보낸다', async () => {
+    const frames = Array.from({ length: 9 }, () => solid(50));
+    let skip = true;
+    const s = createSampler(arraySource(frames, { intervalMs: 500 }), {
+      fps: 2,
+      keepAliveMs: 60_000,
+      skipSimilar: () => skip,
+    });
+    const got: number[] = [];
+    for await (const f of s.frames()) {
+      got.push(f.index);
+      skip = got.length > 3;
+    }
+    // 0번을 받은 뒤 거르지 않다가, 네 장째부터 다시 거른다(기준을 새로 잡는 한 장은 보낸다)
+    expect(got).toEqual([0, 1, 2, 3, 4]);
+  });
   it('서명 거리', () => {
     expect(signatureDistance(rgbaSignature(solid(10)), rgbaSignature(solid(10)))).toBe(0);
     expect(signatureDistance(rgbaSignature(solid(10)), rgbaSignature(solid(30)))).toBe(20);
@@ -784,7 +800,12 @@ describe('pipeline', () => {
     const port = fakeAnalyzer(items, script);
     const registry = createRecognizerRegistry();
     const off = registerDefaultRecognizers(registry);
-    expect(registry.ids()).toEqual(['ownership:cards', 'ownership:supports', 'factor']);
+    expect(registry.ids()).toEqual([
+      'ownership:cards',
+      'ownership:supports',
+      'factor',
+      'factor-reroll',
+    ]);
     const events: RecognitionEvent[] = [];
     const frames = script.map((_, i) => solid(i * 60));
     const p = createCapturePipeline({

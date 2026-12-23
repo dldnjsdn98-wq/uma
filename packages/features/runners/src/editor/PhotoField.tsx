@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createLogger } from '@uma/core';
 import { usePlatform } from '@uma/runtime';
-import { Badge, Button, HelpIcon, toast } from '@uma/ui';
+import { Button, HelpIcon, toast } from '@uma/ui';
 import { saveRunner } from '../actions.ts';
 import type { RunnersData } from '../data.ts';
 import { m } from '../messages.ts';
@@ -14,7 +14,7 @@ import { SkillHints } from './SkillHints.tsx';
 
 const log = createLogger('runners');
 
-/** '우마무스메 상세 › 스킬' 사진을 읽어 넣는다(시험 중). 읽은 값은 확인하기 전까지 결과에 쓰지 않는다 */
+/** '우마무스메 상세 › 스킬' 사진을 읽어 넣는다. 읽은 값은 확인하기 전까지 결과에 쓰지 않는다 */
 export function PhotoField({
   runner,
   edit,
@@ -81,12 +81,7 @@ export function PhotoField({
     <Group
       id="photo"
       title={m.photo.title}
-      extra={
-        <>
-          <Badge>{m.photo.trial}</Badge>
-          <HelpIcon label={m.photo.title}>{m.photo.help}</HelpIcon>
-        </>
-      }
+      extra={<HelpIcon label={m.photo.title}>{m.photo.help}</HelpIcon>}
     >
       <div class="runners-row">
         <Button icon="image" loading={progress != null} onClick={() => void read()}>

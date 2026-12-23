@@ -48,30 +48,79 @@ export const NEW_RUN_TURN_BACK = 3;
 export const isNewRun = (state: TrainingState, hud: Hud): boolean =>
   newRunEvidence(state, hud) === 'yes';
 
+/** HUD의 턴. 시기를 못 읽었으면 null */
+export const hudTurn = (hud: Pick<Hud, 'dateText' | 'turnsLeft'>): number | null =>
+  parseTrainingDate(hud.dateText, null, hud.turnsLeft)?.turn ?? null;
+
 /** `isNewRun`의 근거. 'unsure' = 턴은 되돌아갔는데 값을 아직 확인하지 못함: 적지도 넘어가지도 말고 기다린다(D126) */
-export function newRunEvidence(state: TrainingState, hud: Hud): 'yes' | 'unsure' | 'no' {
+export function newRunEvidence(
+  state: TrainingState,
+  hud: Hud,
+  /** 이 기록을 연 채 육성 시작 확인 화면을 봤는지(D148) */
+  startSeen = false,
+): 'yes' | 'unsure' | 'no' {
   const last = state.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
-  const turn = parseTrainingDate(hud.dateText, null, hud.turnsLeft)?.turn;
-  if (!last || turn == null) return 'no';
-  if (turn > last.turn - (state.ended ? 1 : NEW_RUN_TURN_BACK)) return 'no';
+  if (!last) return 'no';
+  const turn = hudTurn(hud);
+  if (startSeen && !state.ended) return afterStart(last, hud, turn);
+  if (turn == null || turn > last.turn - (state.ended ? 1 : NEW_RUN_TURN_BACK)) return 'no';
   return droppedTogether(last, hud, state.ended);
 }
 
-/** 이 화면에서 읽지 않은 칸(agree 0: 앞 화면의 값)을 비운 HUD. 새 기록의 첫 줄에 앞 육성의 값이 들어가지 않게 한다 */
-export function withoutUnread(hud: Hud): Hud {
+/**
+ * 시작 확인 화면을 본 뒤의 HUD(D148): 새 육성이거나, 시작을 취소하고 하던 육성으로 돌아온 것이다. 돌아왔으면 턴이 되돌아가지 않고
+ * 같은 턴의 스탯도 그대로다(스킬을 사면 Pt만 바뀐다). 그래서 한 턴만 되돌아가도, 같은 턴인데 스탯이 둘 넘게 달라도 새 육성이다
+ */
+function afterStart(last: TurnSnapshot, hud: Hud, turn: number | null): 'yes' | 'unsure' | 'no' {
+  if (turn == null) return 'unsure';
+  // 새 육성의 첫 턴들을 못 읽고 지나왔을 수 있다: 값이 함께 줄었으면 새 육성이다
+  if (turn > last.turn) return droppedTogether(last, hud) === 'yes' ? 'yes' : 'no';
+  const read = hud.stats.map((v, i) => (hud.agree?.stats[i] === 0 ? null : cleanStat(v)));
+  const unread = hud.stats.filter((v, i) => v != null && read[i] == null).length;
+  if (turn < last.turn)
+    return read.filter((v) => v != null).length >= SAME_STATS ? 'yes' : 'unsure';
+  const changed = read.filter((v, i) => v != null && last.stats[i] != null && v !== last.stats[i]);
+  return changed.length >= 2 ? 'yes' : changed.length + unread >= 2 ? 'unsure' : 'no';
+}
+
+/**
+ * 이 화면에서 읽지 않은 칸(agree 0: 확인을 기다리거나 가려져 앞에 낸 값) 가운데, 이 기록에서 한 번도 읽지 않은 칸을 비운 HUD.
+ * 인식기는 육성이 바뀐 것을 몰라, 그 값은 앞 육성의 것이다(D126, D152). 이 기록에서 읽은 적이 있으면 그대로 둔다(D85)
+ */
+export function withoutUnread(hud: Hud, log: readonly TrainingEntry[] = []): Hud {
   const { agree } = hud;
-  if (!agree) return hud;
+  if (!agree || !(agree.skillPt === 0 || agree.stats.includes(0))) return hud;
+  const huds = log.filter((e) => e.kind === 'hud');
+  const foreign = (
+    now: number | undefined,
+    value: (h: Hud) => number | null | undefined,
+    read: (h: Hud) => number | undefined,
+  ) => now === 0 && !huds.some((h) => value(h) != null && read(h) !== 0);
   return {
     ...hud,
-    stats: hud.stats.map((v, i) => (agree.stats[i] === 0 ? null : v)),
-    skillPt: agree.skillPt === 0 ? null : hud.skillPt,
+    stats: hud.stats.map((v, i) =>
+      foreign(
+        agree.stats[i],
+        (h) => h.stats[i],
+        (h) => h.agree?.stats[i],
+      )
+        ? null
+        : v,
+    ),
+    skillPt: foreign(
+      agree.skillPt,
+      (h) => h.skillPt,
+      (h) => h.agree?.skillPt,
+    )
+      ? null
+      : hud.skillPt,
   };
 }
 
 /** 이 육성의 마지막 턴이거나 그 뒤의 HUD인지(하던 육성이 이어짐). 시기를 못 읽었으면 아니라고 한다 */
 export function isLaterTurn(state: TrainingState, hud: Hud): boolean {
   const last = state.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
-  const turn = parseTrainingDate(hud.dateText, null, hud.turnsLeft)?.turn;
+  const turn = hudTurn(hud);
   return !!last && turn != null && turn >= last.turn;
 }
 
@@ -84,8 +133,7 @@ const SAME_STATS = 3;
  */
 export function isSameTurn(state: TrainingState, hud: Hud): boolean {
   const last = state.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
-  if (!last || parseTrainingDate(hud.dateText, null, hud.turnsLeft)?.turn !== last.turn)
-    return false;
+  if (!last || hudTurn(hud) !== last.turn) return false;
   const pairs = last.stats.flatMap((v, i) => {
     const now = cleanStat(hud.stats[i]);
     return v != null && now != null ? [v === now] : [];

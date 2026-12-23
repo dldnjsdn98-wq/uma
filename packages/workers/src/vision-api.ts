@@ -90,7 +90,7 @@ export type VisionApi = {
   frameFactorCards(args: { id: number; rect: Rect; columns: number }): FactorCardHit[];
   frameFactorNames(args: {
     id: number;
-    cards: Pick<FactorCardHit, 'name' | 'whiteText'>[];
+    cards: Pick<FactorCardHit, 'name' | 'whiteText' | 'whiteMin'>[];
   }): RgbaImage[];
   frameCrop(args: { id: number; rect: Rect; maxWidth?: number }): RgbaImage;
   frameRelease(args: { id: number }): { ok: true };

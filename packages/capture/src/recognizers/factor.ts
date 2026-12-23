@@ -13,11 +13,18 @@ const NAME_READS = 3;
 /** 카드 하나에 OCR을 시도하는 최대 횟수 */
 const MAX_OCR = 6;
 
-interface Track {
+/** 인자 한 줄(카드)에 모인 표. 재획득 줄 읽기(`factor-reroll.ts`)도 함께 쓴다 */
+export interface FactorTrack {
   names: (string | null)[];
   /** 사전 보정이 애매했던 이름과 그 읽기 번호 */
   ambiguous: Set<string>;
   ambiguousAt: number[];
+  /** 사전과 글자까지 똑같이 읽힌 적이 있는 이름 */
+  exact: Set<string>;
+  /** 그 이름을 영문도 함께 읽어서 얻음(다음에도 그렇게 읽는다) */
+  english: boolean;
+  /** 영문을 함께 읽지 못했음(학습 데이터를 못 받음 등). 한글로만 읽는다 */
+  koreanOnly: boolean;
   raw: string[];
   stars: (1 | 2 | 3 | null)[];
   colors: FactorColor[];
@@ -102,6 +109,14 @@ export function createNameDictionary(
       // 비슷한 이름: 원문·보정본 중 더 가까운 쪽(같으면 원문)
       const fuzzy = (key: string): NameCorrection | null => {
         if (key.length < 2) return null;
+        // 끝의 등급 기호만 놓친 이름이 먼저다: 기호가 세 글자로 세어져 '가와사키 경기장'이 '가와사키 기념'에 더 가까웠다
+        const graded = ['qqo', 'qqd', 'qqx'].flatMap((g) => exact.get(key + g) ?? []);
+        if (graded.length)
+          return {
+            name: graded[0]!,
+            similarity: 1 - 3 / (key.length + 3),
+            ambiguous: graded.length > 1,
+          };
         let best: NameCorrection | null = null;
         for (const e of entries) {
           if (
@@ -134,10 +149,13 @@ export const cleanOcrText = (s: string): string =>
     .replace(/\s+/g, ' ')
     .trim();
 
-const newTrack = (): Track => ({
+export const newFactorTrack = (): FactorTrack => ({
   names: [],
   ambiguous: new Set<string>(),
   ambiguousAt: [],
+  exact: new Set<string>(),
+  english: false,
+  koreanOnly: false,
   raw: [],
   stars: [],
   colors: [],
@@ -146,7 +164,7 @@ const newTrack = (): Track => ({
   lastFrame: -1,
 });
 
-function needsOcr(t: Track): boolean {
+export function needsOcr(t: FactorTrack): boolean {
   if (t.tries >= MAX_OCR) return false;
   const v = majorityVote(t.names);
   return v.total < NAME_READS || v.conflict;
@@ -155,7 +173,7 @@ function needsOcr(t: Track): boolean {
 type FactorEvent = Extract<RecognitionEvent, { type: 'factor' }>;
 
 /** 지금까지의 표로 정한 카드 값 */
-function toEvent(key: string, t: Track, at: number): FactorEvent {
+export function toEvent(key: string, t: FactorTrack, at: number): FactorEvent {
   const name = majorityVote(t.names);
   const stars = majorityVote(t.stars);
   const color = majorityVote(t.colors);
@@ -203,16 +221,24 @@ async function cropThumb(ctx: RecognizerContext, frameId: number, card: FactorCa
   }
 }
 
+export interface ReadNameOptions {
+  /** 원문을 사전에 맞추기 전에 한 번 더 다듬는다 */
+  clean?: (raw: string) => string;
+  /** 사전과 똑같이 읽히지 않으면 다음 번에는 영문도 함께 읽는다(NHK·FS 같은 이름) */
+  english?: boolean;
+}
+
 /**
  * 카드 이름을 차례로 읽어 이름 표를 더한다(사전이 있으면 사전 이름으로 보정).
  * 읽기가 끝난 것만 횟수로 센다: 글자 인식 준비가 잠시 실패해도 되살아나면 다시 읽는다(D79). 한 카드의 실패가 나머지
  * 카드와 이미 본 별·색까지 버리지 않게 하고, 사용자가 멈춘 경우만 오류를 올린다
  */
-async function readNames(
-  queue: readonly { card: FactorCardHit; track: Track }[],
+export async function readNames(
+  queue: readonly { card: FactorCardHit; track: FactorTrack }[],
   frameId: number,
   ctx: RecognizerContext,
   dict: NameDictionary | null,
+  opts: ReadNameOptions = {},
 ): Promise<void> {
   if (!ctx.ocr || !queue.length) return;
   const images = await ctx.analyzer.factorNames(
@@ -221,13 +247,25 @@ async function readNames(
   );
   for (const [i, { track }] of queue.entries()) {
     if (ctx.signal.aborted) break;
+    const english =
+      !!opts.english &&
+      !track.koreanOnly &&
+      (track.exact.size ? track.english : track.tries % 2 === 1);
     let raw: string;
     try {
       raw = cleanOcrText(
-        (await ctx.ocr.recognize(images[i]!, { psm: 7, signal: ctx.signal })).text,
+        (
+          await ctx.ocr.recognize(images[i]!, {
+            psm: 7,
+            signal: ctx.signal,
+            ...(english ? { lang: 'kor+eng' as const } : {}),
+          })
+        ).text,
       );
+      if (opts.clean) raw = opts.clean(raw);
     } catch (err) {
       if (ctx.signal.aborted) throw err;
+      if (english) track.koreanOnly = true;
       ctx.debug?.('UmaCapture factor-name error=1');
       continue;
     }
@@ -240,12 +278,16 @@ async function readNames(
       track.ambiguous.add(fix.name);
       track.ambiguousAt.push(track.names.length);
     }
+    if (fix?.similarity === 1) {
+      if (!track.exact.size) track.english = english;
+      track.exact.add(fix.name);
+    }
     track.names.push(fixed);
   }
 }
 
 export function factorRecognizer(): ScreenRecognizer {
-  let tracker: Tracker<Track> = createTracker<Track>(1, 'factor:');
+  let tracker: Tracker<FactorTrack> = createTracker<FactorTrack>(1, 'factor:');
   let segment = 0;
   let offset = 0;
   let dict: NameDictionary | null = null;
@@ -254,7 +296,7 @@ export function factorRecognizer(): ScreenRecognizer {
   const newSegment = (radius: number) => {
     segment++;
     offset = 0;
-    tracker = createTracker<Track>(radius, `factor:s${segment}:`);
+    tracker = createTracker<FactorTrack>(radius, `factor:s${segment}:`);
   };
 
   /** 스크롤만큼 옮기거나 새 구간을 시작한다. 추적이 크게 깨졌으면(다른 개체·탭 전환일 수 있음) true */
@@ -287,11 +329,11 @@ export function factorRecognizer(): ScreenRecognizer {
       if (followScroll(frame, radius)) out.push({ type: 'individual-change', at: frame.at });
 
       const cards = await ctx.analyzer.factorCards(info.id, list, columns);
-      const touched = new Map<string, Track>();
-      const ocrQueue: { card: FactorCardHit; track: Track }[] = [];
+      const touched = new Map<string, FactorTrack>();
+      const ocrQueue: { card: FactorCardHit; track: FactorTrack }[] = [];
       for (const card of cards) {
         const content = { x: card.center.x, y: card.center.y - list.y + offset };
-        const { track } = tracker.assign(content, newTrack);
+        const { track } = tracker.assign(content, newFactorTrack);
         const t = track.data;
         if (t.lastFrame === frame.index) continue;
         t.lastFrame = frame.index;

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { render as preactRender } from 'preact';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import type { MyEvent, MyEventDraft } from '@uma/domain/training';
@@ -46,6 +47,7 @@ vi.mock('@uma/ui', async (orig) => ({
   toast: { error: (...a: unknown[]) => toastError(...a), success: () => {}, info: () => {} },
 }));
 
+const { m } = await import('./messages.ts');
 const { MyEventDialog } = await import('./MyEventDialog.tsx');
 const { MyEventsList } = await import('./MyEvents.tsx');
 afterEach(cleanup);
@@ -109,5 +111,39 @@ describe('저장 실패(리뷰 #126)', () => {
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     await waitFor(() => expect(toastError).toHaveBeenCalledWith('저장하지 못했어요'));
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('열자마자 고치기(D156)', () => {
+  it('앞에 연 기록이 보이지 않고, 바로 친 글자가 남는다', async () => {
+    const root = document.body.appendChild(document.createElement('div'));
+    const rec = (id: string, title: string): MyEvent => ({
+      id,
+      title,
+      choices: [],
+      scenarioId: null,
+      owner: { kind: 'unknown', id: null },
+      trainee: null,
+      picked: null,
+      memo: '',
+      savedAt: 'T',
+      updatedAt: 'T',
+    });
+    // act를 거치지 않아 effect가 돌기 전의 화면을 본다
+    const show = (edit: MyEvent | null) =>
+      preactRender(<MyEventDialog open={edit !== null} edit={edit} onClose={() => {}} />, root);
+    const wait = () => new Promise((r) => setTimeout(r, 200));
+    show(rec('a', '첫 기록'));
+    await wait();
+    show(null);
+    await wait();
+    show(rec('b', '둘째 기록'));
+    const title = screen.getByLabelText<HTMLInputElement>(m.myEvents.title);
+    expect(title.value).toBe('둘째 기록');
+    fireEvent.input(title, { target: { value: '고친 제목' } });
+    await wait();
+    expect(screen.getByLabelText<HTMLInputElement>(m.myEvents.title).value).toBe('고친 제목');
+    preactRender(null, root);
+    root.remove();
   });
 });
