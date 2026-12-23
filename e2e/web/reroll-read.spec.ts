@@ -21,6 +21,29 @@ test('재획득 화면 녹화: 회차마다 읽은 줄을 보이고, 보내면 �
   await expect(page.getByRole('checkbox', { name: '기존 인자' })).not.toBeChecked();
   await expect(page.getByText('덜 읽음 · 8/17줄')).toBeVisible();
 
+  // 줄을 펼쳐도 칸 폭에 맞춰 놓인다(D158): 옆 스크롤이 없고, 확인 필요 줄의 이름도 여덟 자쯤 보인다
+  const toggle = page.getByRole('button', { name: '재획득 2 줄 보기' });
+  await toggle.click();
+  const names = page.getByRole('textbox', { name: '인자 이름' });
+  await expect(names).toHaveCount(16);
+  const before = page.viewportSize()!;
+  for (const width of [360, 768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
+      .toBeLessThanOrEqual(0);
+    const widths = await names.evaluateAll((all) =>
+      all.map((e) => e.getBoundingClientRect().width),
+    );
+    expect(Math.min(...widths), `${width}px`).toBeGreaterThanOrEqual(130);
+    // 펼치기 단추는 회차 이름과 같은 줄에 남는다
+    const button = (await toggle.boundingBox())!;
+    const box = (await page.getByRole('checkbox', { name: '재획득 2' }).boundingBox())!;
+    expect(button.y, `${width}px`).toBeLessThan(box.y + box.height);
+  }
+  await page.setViewportSize(before);
+  await toggle.click();
+
   await page.getByRole('checkbox', { name: '기존 인자' }).check();
   await page.getByRole('button', { name: '2개 회차 보내기' }).click();
   await page.getByRole('button', { name: '비교 보기' }).click();

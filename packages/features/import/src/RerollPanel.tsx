@@ -75,43 +75,44 @@ function PageRow({ group, page }: { group: RerollGroup; page: RerollPage }) {
   const listId = `reroll-${group.id}-${page.key}`.replace(/:/g, '-');
   return (
     <div class="import-reroll__page">
-      <div class="import-results__bar">
-        <Checkbox
-          checked={isPicked(page)}
-          disabled={round === null || group.join === 'ask'}
-          onChange={(on) => (reroll.value = pickPage(reroll.value, group.id, page.key, on))}
-          label={<strong>{name}</strong>}
-        />
-        {page.round === null && (
-          <Select
-            label={m.reroll.which}
-            value={page.chosen === null ? '' : String(page.chosen)}
-            options={[
-              { value: '', label: m.reroll.choose },
-              ...freeRounds(group, page).map((r) => ({
-                value: String(r),
-                label: m.reroll.round(r),
-              })),
-            ]}
-            onChange={(v) =>
-              v && (reroll.value = chooseRound(reroll.value, group.id, page.key, Number(v)))
-            }
+      <div class="import-results__bar import-reroll__head">
+        <div class="import-reroll__title">
+          <Checkbox
+            checked={isPicked(page)}
+            disabled={round === null || group.join === 'ask'}
+            onChange={(on) => (reroll.value = pickPage(reroll.value, group.id, page.key, on))}
+            label={<strong>{name}</strong>}
           />
-        )}
-        <Badge tone={isComplete(page) ? 'ok' : 'warn'}>
-          {isComplete(page)
-            ? m.reroll.complete(page.rows.length)
-            : m.reroll.partial(page.rows.length, page.total)}
-        </Badge>
-        {unsure > 0 && (
-          <Badge tone="warn" icon="warning">
-            {m.reroll.checkN(unsure)}
+          {page.round === null && (
+            <Select
+              label={m.reroll.which}
+              value={page.chosen === null ? '' : String(page.chosen)}
+              options={[
+                { value: '', label: m.reroll.choose },
+                ...freeRounds(group, page).map((r) => ({
+                  value: String(r),
+                  label: m.reroll.round(r),
+                })),
+              ]}
+              onChange={(v) =>
+                v && (reroll.value = chooseRound(reroll.value, group.id, page.key, Number(v)))
+              }
+            />
+          )}
+          <Badge tone={isComplete(page) ? 'ok' : 'warn'}>
+            {isComplete(page)
+              ? m.reroll.complete(page.rows.length)
+              : m.reroll.partial(page.rows.length, page.total)}
           </Badge>
-        )}
-        {page.sent !== null && (
-          <Badge>{page.sent === contentOf(page) ? m.reroll.sentBadge : m.reroll.changed}</Badge>
-        )}
-        <span class="import-spacer" />
+          {unsure > 0 && (
+            <Badge tone="warn" icon="warning">
+              {m.reroll.checkN(unsure)}
+            </Badge>
+          )}
+          {page.sent !== null && (
+            <Badge>{page.sent === contentOf(page) ? m.reroll.sentBadge : m.reroll.changed}</Badge>
+          )}
+        </div>
         <Button
           size="sm"
           variant="ghost"
