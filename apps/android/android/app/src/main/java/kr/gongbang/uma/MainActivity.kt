@@ -117,6 +117,8 @@ class MainActivity : BridgeActivity() {
     /**
      * 상단바·노치(디스플레이 컷아웃)·하단 내비게이션 바·키보드 자리를 WebView 바깥 여백으로 비운다.
      * 앱 화면(고정 하단 탭 포함)이 시스템 막대 밑에 깔리지 않는다. 막대 뒤 색은 DevicePlugin.setSystemBars가 테마에 맞춘다.
+     * 여백은 여기서만 준다: Capacitor의 SystemBars도 키보드 높이만큼 화면을 줄이므로 꺼 두었다(capacitor.config.json의
+     * insetsHandling, D110). 매니페스트의 adjustResize는 Android 10에서도 키보드 높이가 오게 한다.
      */
     private fun fitWebViewToSafeArea() {
         val web = bridge?.webView ?: return
