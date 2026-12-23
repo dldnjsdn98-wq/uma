@@ -118,6 +118,33 @@ describe('육성 시작: 시나리오 선택지', () => {
   });
 });
 
+describe('칸에 넣을 카드 고르기(D88)', () => {
+  it('서포트 종류는 한국어, [칸으로 돌아가기]는 칸을 바꾸지 않는다', async () => {
+    const { catalog } = await import('./data.ts');
+    const support = (id: string, type: string) => ({
+      id,
+      type,
+      rarity: 3,
+      display: { label: `카드 ${id}`, name: `카드 ${id}` },
+    });
+    const list = [support('30001', 'wit'), support('30002', 'friend')];
+    catalog.value = {
+      cards: [],
+      supports: list,
+      card: () => undefined,
+      support: (id: string) => list.find((x) => x.id === id),
+    } as never;
+    render(<DeckDialog open initial={null} onClose={() => {}} onSave={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: '서포트 1번: 고르기' }));
+    const rows = () => [...document.querySelectorAll('.uma-picker [role=option]')];
+    expect(rows().map((o) => o.textContent)).toEqual(['카드 30001지능', '카드 30002친구']);
+    fireEvent.click(screen.getByRole('button', { name: '칸으로 돌아가기' }));
+    expect(rows()).toEqual([]);
+    expect(screen.getByRole('button', { name: '서포트 1번: 고르기' })).toBeTruthy();
+    catalog.value = null;
+  });
+});
+
 describe('육성 시작: 덱·가계도에서 불러오기', () => {
   it('출처를 고르면 칸이 채워지고 시작하면 그 덱이 나간다', () => {
     const onSave = vi.fn();
