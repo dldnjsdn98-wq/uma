@@ -14,6 +14,7 @@ import planner from '@uma/feature-planner';
 import skillBudget from '@uma/feature-skill-budget';
 import stamina from '@uma/feature-stamina';
 import guides from '@uma/feature-guides';
+import runners from '@uma/feature-runners';
 import training from '@uma/feature-training';
 import home from '@uma/feature-home';
 
@@ -35,6 +36,7 @@ export const registry: readonly FeatureModule[] = [
   deck,
   planner,
   guides,
+  runners,
   future,
   training,
   skillBudget,
