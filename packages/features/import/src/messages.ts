@@ -107,6 +107,7 @@ export const m = {
       'support-list': '서포트 카드 목록',
       'support-detail': '서포트 카드 상세',
       'factor-detail': '인자 상세',
+      'factor-reroll': '재획득 인자 선택',
       'skill-purchase': '스킬 구입 · 여기서는 읽지 않아요',
       other: '인식할 화면 대기 중',
     } as Record<string, string>,

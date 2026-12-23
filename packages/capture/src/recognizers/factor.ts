@@ -23,6 +23,8 @@ export interface FactorTrack {
   exact: Set<string>;
   /** 그 이름을 영문도 함께 읽어서 얻음(다음에도 그렇게 읽는다) */
   english: boolean;
+  /** 영문을 함께 읽지 못했음(학습 데이터를 못 받음 등). 한글로만 읽는다 */
+  koreanOnly: boolean;
   raw: string[];
   stars: (1 | 2 | 3 | null)[];
   colors: FactorColor[];
@@ -145,6 +147,7 @@ export const newFactorTrack = (): FactorTrack => ({
   ambiguousAt: [],
   exact: new Set<string>(),
   english: false,
+  koreanOnly: false,
   raw: [],
   stars: [],
   colors: [],
@@ -241,7 +244,10 @@ export async function readNames(
   );
   for (const [i, { track }] of queue.entries()) {
     if (ctx.signal.aborted) break;
-    const english = !!opts.english && (track.exact.size ? track.english : track.tries % 2 === 1);
+    const english =
+      !!opts.english &&
+      !track.koreanOnly &&
+      (track.exact.size ? track.english : track.tries % 2 === 1);
     let raw: string;
     try {
       raw = cleanOcrText(
@@ -256,6 +262,7 @@ export async function readNames(
       if (opts.clean) raw = opts.clean(raw);
     } catch (err) {
       if (ctx.signal.aborted) throw err;
+      if (english) track.koreanOnly = true;
       ctx.debug?.('UmaCapture factor-name error=1');
       continue;
     }

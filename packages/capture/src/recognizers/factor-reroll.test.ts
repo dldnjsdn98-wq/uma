@@ -55,6 +55,8 @@ interface Shot {
   top?: number;
   at?: number;
   occlusions?: Rect[];
+  /** 영문 학습 데이터를 못 받음 */
+  noEnglish?: boolean;
 }
 
 function setup() {
@@ -63,6 +65,7 @@ function setup() {
   let text = '';
   let index = 0;
   let clock = 0;
+  const reads = new Map<number, number>();
   const analyzer = {
     async crop(_id: number, rect: Rect) {
       if (rect.y === 500)
@@ -75,6 +78,7 @@ function setup() {
         });
       if (rect.y === 600 && rect.width < 10) {
         const rows = shot.rows.length;
+        if (rows <= 8) return image(4, 1000, () => [255, 255, 255]);
         const size = list.height / (rows * PITCH);
         const range = rows * PITCH - (list.height - 28);
         const top = ((shot.top ?? 0) * PITCH) / range;
@@ -92,7 +96,7 @@ function setup() {
       return image(4, 4, () => [0, 0, 0]);
     },
     async factorCards(): Promise<FactorCardHit[]> {
-      const range = shot.rows.length * PITCH - (list.height - 28);
+      const range = Math.max(0, shot.rows.length * PITCH - (list.height - 28));
       const offset = Math.min((shot.top ?? 0) * PITCH, range);
       return shot.rows.flatMap((row, i) => {
         const y = list.y + 9 + i * PITCH - offset;
@@ -118,7 +122,9 @@ function setup() {
   const ctx = {
     analyzer,
     ocr: {
-      recognize: async (img: { row?: number }) => {
+      recognize: async (img: { row?: number }, o?: { lang?: string }) => {
+        if (o?.lang && shot.noEnglish) throw new Error('eng');
+        if (img.row !== undefined) reads.set(img.row, (reads.get(img.row) ?? 0) + 1);
         const t = img.row === undefined ? text : shot.rows[img.row]!.name;
         return { text: t, lines: t ? [{ text: t, confidence: 90 }] : [] };
       },
@@ -126,7 +132,7 @@ function setup() {
     signal: new AbortController().signal,
     options: { factorNames: dictionary },
   } as unknown as RecognizerContext;
-  return async (s: Shot, times = 1) => {
+  const show = async (s: Shot, times = 1) => {
     shot = s;
     const out: RecognitionEvent[] = [];
     for (let i = 0; i < times; i++) {
@@ -149,6 +155,7 @@ function setup() {
     }
     return out.flatMap((e) => (e.type === 'factor-reroll' ? [e] : []));
   };
+  return Object.assign(show, { reads });
 }
 const A = listOf(['지능', 1], 23);
 const r4: Shot = { title: '재획득 인자 4', page: [0, 5], rows: A };
@@ -237,6 +244,22 @@ describe('재획득 회차 읽기(FAC-11)', () => {
     await later({ ...r4, at: 1000 }, 3);
     const l = await later({ ...r4, at: 1000 + 11 * 60_000 }, 4);
     expect(l.at(-1)).toMatchObject({ set: 2, round: 4 });
+  });
+
+  it('스크롤할 것이 없는 짧은 목록은 보이는 줄이 전부다', async () => {
+    const show = setup();
+    const e = (await show({ ...r4, rows: listOf(['지능', 1], 6) }, 3)).at(-1)!;
+    expect(e).toMatchObject({ round: 4, total: 6, complete: true });
+  });
+
+  it('영문을 함께 읽을 수 없으면 한글로만 이어서 읽는다', async () => {
+    const show = setup();
+    const rows = A.map((r, i) => (i === 4 ? { ...r, name: 'NHK 마일' } : r));
+    const e = (await show({ ...r4, rows, noEnglish: true }, 6)).at(-1)!;
+    expect(e.rows[4]).toMatchObject({ name: 'NHK 마일', sure: false });
+    expect(e.rows[3]!.sure).toBe(true);
+    // 실패한 영문 읽기 뒤에도 한글 읽기가 이어진다
+    expect(show.reads.get(4)).toBeGreaterThanOrEqual(3);
   });
 
   it('우리 버블이 스크롤 막대나 제목을 덮으면 읽지 않고, 줄만 덮으면 그 줄만 뺀다', async () => {

@@ -190,7 +190,7 @@ export function readPageDots(img: RgbaImage): { index: number; count: number } |
 
 /**
  * 세로 스크롤 막대의 손잡이 자리: top은 막대 위에서 손잡이 위까지, size는 손잡이 길이(둘 다 막대 길이 비율).
- * img는 막대만 자른 그림. 손잡이가 하나로 뚜렷하지 않으면 null
+ * 막대가 없으면 꽉 찬 것으로 본다. img는 막대만 자른 그림. 손잡이가 하나로 뚜렷하지 않으면 null
  */
 export function readScrollThumb(img: RgbaImage): { top: number; size: number } | null {
   let first = -1;
@@ -211,6 +211,8 @@ export function readScrollThumb(img: RgbaImage): { top: number; size: number } |
       dark++;
     }
   }
+  // 막대가 아예 없다: 스크롤할 것이 없는 짧은 목록
+  if (first < 0) return { top: 0, size: 1 };
   const length = last - first + 1;
   const size = to - from + 1;
   if (from < 0 || length < img.height * 0.9 || dark < size * 0.95) return null;

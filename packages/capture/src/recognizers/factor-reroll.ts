@@ -108,7 +108,7 @@ function placeRows(
   const view = list.height / pitch;
   const total = known ?? Math.round(view / thumb.size);
   const range = Math.max(0, total - (view - END_GAP));
-  const offset = thumb.size < 1 ? (thumb.top / (1 - thumb.size)) * range : 0;
+  const offset = range > 0 && thumb.size < 1 ? (thumb.top / (1 - thumb.size)) * range : 0;
   const rows: { index: number; card: FactorCardHit }[] = [];
   for (const card of cards) {
     const at = offset + (card.band.y - list.y) / pitch - TOP_GAP;
@@ -316,8 +316,14 @@ export function factorRerollRecognizer(): ScreenRecognizer {
       if (!thumb) return [];
       const known = majorityVote(p.totals);
       const cards = await ctx.analyzer.factorCards(info.id, list, 1);
-      const total = known.votes >= SURE_VOTES && !known.conflict ? known.value : null;
-      const loose = bouncing(cards, list, thumb);
+      // 스크롤할 것이 없으면(막대가 없거나 꽉 참) 보이는 줄이 전부다. 이런 짧은 목록은 캡처로 확인하지 못했다
+      const short = thumb.size > 0.98;
+      const total = short
+        ? cards.length
+        : known.votes >= SURE_VOTES && !known.conflict
+          ? known.value
+          : null;
+      const loose = !short && bouncing(cards, list, thumb);
       if (loose && total === null) return [];
       const placed = placeRows(cards, list, thumb, total);
       if (!placed?.rows.length) return [];
@@ -333,7 +339,10 @@ export function factorRerollRecognizer(): ScreenRecognizer {
         }
       }
 
-      if (!loose) p.totals.push(Math.round(list.height / (list.width * PITCH) / thumb.size));
+      if (!loose)
+        p.totals.push(
+          short ? cards.length : Math.round(list.height / (list.width * PITCH) / thumb.size),
+        );
       const queue: { card: FactorCardHit; track: FactorTrack }[] = [];
       for (const { index, card } of rows) {
         let t = p.rows.get(index);
@@ -350,7 +359,6 @@ export function factorRerollRecognizer(): ScreenRecognizer {
         const name = majorityVote(t.colors).value === 'green' ? settledName(t) : null;
         if (name === null) continue;
         if (green !== null && green !== name) {
-          pages.delete(p.at.index);
           newSet();
           return [];
         }
