@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "90f551d4e3e177844e89aea3bd9da48f60463c702696b3febb8cb85764e1597c",
+  "contentHash": "85570e52f9f8918d0fd9f11f29b71acb65d1e0f597e1041725726ec1b5724eb5",
   "files": [
     {
       "path": "affinity.json",
@@ -5134,8 +5134,8 @@
     },
     {
       "path": "factor-details.json",
-      "bytes": 475692,
-      "sha256": "2a4af2aff0004caa8acb75bf700739769616507bf8ce3ee2ca2ee3e6bf5e3b4a",
+      "bytes": 475750,
+      "sha256": "99fc0338719faf9c65a16d5865a92a8899cd13398da70ab514422e3060b19091",
       "items": 894
     },
     {
@@ -5464,8 +5464,8 @@
     },
     {
       "path": "skills/index.json",
-      "bytes": 897412,
-      "sha256": "fd99aadf248d72561475324218006aa67c541f0b6b4380ca8671af973813a005",
+      "bytes": 897423,
+      "sha256": "9b2b242de40285306cdb70bbfbac60ecbe4b5194fade43ccbc5a2cb0b9470bee",
       "items": 2220
     },
     {
