@@ -49,7 +49,7 @@ function usePickerOptions(view: CatalogView | null) {
           value: s.id,
           label: s.display.label,
           keywords: [s.display.name],
-          description: s.type,
+          description: m.deck.types[s.type] ?? '',
         })),
     };
   }, [view]);
@@ -200,7 +200,7 @@ export function DeckDialog({
         </Button>
       }
     >
-      <div class="training-deck">
+      <div class={`training-deck${slot ? ' training-deck--picking' : ''}`}>
         {sources.length > 0 && (
           <Field label={m.deck.load} help={m.deck.loadHelp}>
             {(id) => (
@@ -257,9 +257,14 @@ export function DeckDialog({
               mode="inline"
               autoFocus
             />
-            <Button size="sm" variant="ghost" onClick={() => set(null)}>
-              {m.deck.clear}
-            </Button>
+            <div class="training-bar">
+              <Button size="sm" variant="ghost" onClick={() => set(null)}>
+                {m.deck.clear}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setSlot(null)}>
+                {m.deck.back}
+              </Button>
+            </div>
           </div>
         )}
       </div>
