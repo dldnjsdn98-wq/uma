@@ -83,23 +83,32 @@ export function editDistance(a: string, b: string): number {
 
 /**
  * 가장 가까운 사전 이름(정규화 후 편집 거리 ≤ 이름 길이의 25%, 최소 1). 같은 거리가 둘 이상이면 고르지 않는다.
+ * 끝의 ○를 놓친 이름은 ○를 뗀 모양과 견준다(D168): 기호와 글자 하나를 함께 놓쳐도 한 글자 차이로 센다.
+ * 사전이 ○ 없는 이름을 그 인자로 볼 때만이다(◎도 있는 계열도 ○가 하나면 ○로 본다).
  */
 export function closestFactorName(name: string, catalog: FactorCatalog): string | null {
   const key = normalizeFactorName(name);
   if (key.length < 2) return null;
   const limit = Math.max(1, Math.floor(key.length * 0.25));
+  const graded = /[○◎×]$/.test(key);
   let best: string | null = null;
   let bestD = limit + 1;
   let tie = false;
-  for (const n of catalog.names()) {
-    const k = normalizeFactorName(n);
-    if (Math.abs(k.length - key.length) > limit) continue;
+  const consider = (n: string, k: string) => {
+    if (Math.abs(k.length - key.length) > limit) return;
     const d = editDistance(key, k);
     if (d < bestD) {
       best = n;
       bestD = d;
       tie = false;
     } else if (d === bestD && n !== best) tie = true;
+  };
+  for (const n of catalog.names()) {
+    const k = normalizeFactorName(n);
+    consider(n, k);
+    if (graded || !k.endsWith('○')) continue;
+    const bare = k.slice(0, -1);
+    if (catalog.get(bare)?.name === n) consider(n, bare);
   }
   return best && !tie ? best : null;
 }

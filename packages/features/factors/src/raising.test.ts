@@ -9,7 +9,7 @@ import {
   saveIndividual,
   type FactorDeps,
 } from './actions.ts';
-import { linkRaising } from './raising.ts';
+import { linkRaising, saveRaising } from './raising.ts';
 import { rerollsStore } from './reroll/store.ts';
 import { draftStore, individualsStore, prefsStore, raisingsStore } from './store.ts';
 
@@ -40,7 +40,7 @@ const raising = (over: Partial<FactorRaisingInput> = {}): FactorRaisingInput => 
 });
 
 describe('factors.linkRaising', () => {
-  it('개체는 그대로 두고 키운 정보만 저장하며, 다시 보내면 통째로 바꾼다', async () => {
+  it('개체는 그대로 두고 키운 정보만 저장하며, 화면에서 고치면 통째로 바꾼다', async () => {
     const { deps, add } = await setup();
     const kid = await add('kid');
     await add('mom');
@@ -62,8 +62,25 @@ describe('factors.linkRaising', () => {
     });
     expect(await deps.individuals.get('kid')).toEqual(kid);
 
-    await linkRaising(deps, { individualId: 'kid', raising: raising({ source: 'manual' }) });
+    await saveRaising(deps, { individualId: 'kid', raising: raising({ source: 'manual' }) });
     expect(await deps.raisings.get('kid')).toMatchObject({ trainee: null, source: 'manual' });
+  });
+
+  it('연결할 때 기록에 없는 칸은 앞서 넣은 값을 남긴다(D170). 지워진 부모는 남기지 않는다', async () => {
+    const { deps, add } = await setup();
+    for (const id of ['kid', 'mom', 'dad']) await add(id);
+    await saveRaising(deps, {
+      individualId: 'kid',
+      raising: raising({ scenario: 'mujinto', parents: ['mom', 'dad'], source: 'manual' }),
+    });
+    await removeIndividual(deps, 'dad');
+    await linkRaising(deps, { individualId: 'kid', raising: raising({ trainee: '100101' }) });
+    expect(await deps.raisings.get('kid')).toMatchObject({
+      scenario: 'mujinto',
+      trainee: '100101',
+      parents: ['mom', null],
+      source: 'training',
+    });
   });
 
   it('저장되지 않은 개체를 가리키는 부모 칸은 비운다', async () => {
