@@ -30,6 +30,7 @@ import {
   entryFromRecognition,
   newRunEvidence,
   withoutUnread,
+  isLaterTurn,
   isSameTurn,
   hintsForBudget,
   latestTurn,
@@ -75,6 +76,7 @@ import {
   myEventsStore,
   sessionsStore,
   settingsStore,
+  type TrainingSettings,
   type TrainingSessionRecord,
 } from './store.ts';
 
@@ -221,6 +223,7 @@ export async function initTraining(): Promise<void> {
   sessions().subscribe(() => void reloadFromStore());
   await loadRecords();
   if (!settings.loaded.value) await settings.reload();
+  nextDeck ??= settings.value.value.nextDeck ?? null;
   const id = settings.value.value.activeId;
   if (id && !activeId.value) await openSession(id);
 }
@@ -378,7 +381,21 @@ export function append(body: TrainingEntryBody, key?: string): void {
   schedulePersist();
 }
 
-/** 새 세션(덱을 주면 사용자 지정 덱으로 시작) */
+type NextDeck = NonNullable<TrainingSettings['nextDeck']>;
+/** 시작 화면의 덱을 들고 있는 시간. 앱을 다시 켜도 남지만, 오래된 덱을 다른 육성에 넣지 않는다 */
+const NEXT_DECK_MS = 24 * 3600_000;
+/**
+ * 턴이 있는 기록을 연 채 본 육성 시작 화면의 덱(D132). 그 기록의 덱이 아니므로 적지 않고 들고 있다가 새 기록을 열 때 적는다.
+ * 시작을 취소하고 하던 육성이 이어지면 버린다
+ */
+let nextDeck: NextDeck | null = null;
+function holdDeck(next: NextDeck | null): void {
+  if (!next && !nextDeck) return;
+  nextDeck = next;
+  void settings.update((s) => ({ ...s, nextDeck: next })).catch(() => undefined);
+}
+
+/** 새 세션(덱을 주면 사용자 지정 덱으로 시작). 들고 있던 시작 화면의 덱으로 빈 칸을 채운다 */
 export async function startSession(deck?: Partial<TrainingDeck>): Promise<void> {
   switches++;
   leftover = null;
@@ -388,6 +405,9 @@ export async function startSession(deck?: Partial<TrainingDeck>): Promise<void> 
   const id = createId('trn');
   switchTo(id, new Date().toISOString());
   if (deck) append({ kind: 'deck', deck });
+  if (nextDeck && Date.now() - nextDeck.at < NEXT_DECK_MS)
+    append({ kind: 'deck-seen', deck: nextDeck.deck as Partial<TrainingDeck> }, nextDeck.key);
+  holdDeck(null);
   await settings.update((s) => ({ ...s, activeId: id })).catch(() => undefined);
   await persistNow();
 }
@@ -646,7 +666,15 @@ export async function startLive(source: FrameSource): Promise<void> {
       // 끝낸 육성에는 더 적지 않는다. 육성 시작 화면이 새로 나오면 새 육성이다(끝내기 전부터 떠 있던 것은 뺀다)
       if (waiting && !isHud(x)) {
         const old = activeLog.value.some((e) => e.key === `${conn}:${x.key}`);
-        if (x.body.kind === 'deck-seen' && !old) rollOver([x]);
+        if (x.body.kind === 'deck-seen' && !old) {
+          holdDeck(null);
+          rollOver([x]);
+        }
+        return;
+      }
+      if (x.body.kind === 'deck-seen' && state.value.turns.length) {
+        holdDeck({ key: `${conn}:${x.key}`, at: Date.now(), deck: x.body.deck });
+        if (diagOn.value) debugLog('UmaCapture session next-deck');
         return;
       }
       if (isHud(x)) {
@@ -660,6 +688,7 @@ export async function startLive(source: FrameSource): Promise<void> {
         if (to === 'hold' && diagOn.value) debugLog('UmaCapture session new-run?');
         if (typeof to !== 'string') rollOver(to);
         if (waiting || to !== 'append') return;
+        if (nextDeck && isLaterTurn(state.value, x.body)) holdDeck(null);
       }
       append(x.body, `${conn}:${x.key}`);
       if (diagOn.value) {

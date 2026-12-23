@@ -53,6 +53,19 @@ const settingsSchema = z.object({
   clickThrough: z.boolean(),
   /** 추천 행동(TRN-13) 보기. 없으면 켬 */
   advice: z.boolean().optional(),
+  /** 턴이 있는 기록을 연 채 본 육성 시작 화면의 덱. 새 기록을 열 때 적고 지운다(D132) */
+  nextDeck: z
+    .object({
+      key: z.string().max(200),
+      at: z.number(),
+      deck: z.object({
+        scenario: z.string().max(100).nullish(),
+        trainee: nullableId.optional(),
+        supports: z.array(nullableId).max(6).optional(),
+        parents: z.array(nullableId).max(2).optional(),
+      }),
+    })
+    .nullish(),
 });
 export type TrainingSettings = z.infer<typeof settingsSchema>;
 
