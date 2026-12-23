@@ -12,11 +12,12 @@ import type {
 } from '@uma/schema/data';
 import { gradeSymbolCandidates, hangulKey, similarity, textKey } from './text.ts';
 
-/** 이벤트 소유자: 서포트(덱 칸 번호와 id), 육성마, 공통 */
+/** 이벤트 소유자: 서포트(덱 칸 번호와 id), 육성마, 공통, 여러 카드에 같은 이벤트가 있어 어느 카드인지 모름 */
 export type EventOwner =
   | { kind: 'support'; id: string; slot: number }
   | { kind: 'chara'; id: string }
-  | { kind: 'common' };
+  | { kind: 'common' }
+  | { kind: 'shared' };
 
 export interface IndexedEvent {
   event: TrainingEvent;
@@ -36,6 +37,24 @@ export interface DeckEventFiles {
   supports: readonly ({ id: string; file: TrainingEventsFile | null } | null)[];
   chara?: { id: string; file: TrainingEventsFile | null } | null;
   common?: TrainingEventsCommonFile | null;
+  /** 어느 카드의 것인지 모르는 이벤트(`distinctEvents`). 대조에만 쓰고 소유자별 목록(남은 이벤트)에는 넣지 않는다 */
+  shared?: readonly TrainingEvent[];
+}
+
+/**
+ * 여러 카드에 있는 같은 제목의 이벤트를 내용(제목·단계·조건·선택지와 결과)이 같은 것끼리 하나로 줄인다.
+ * 많은 카드에 있는 내용이 먼저다
+ */
+export function distinctEvents(events: readonly TrainingEvent[]): TrainingEvent[] {
+  const groups = new Map<string, { event: TrainingEvent; count: number }>();
+  for (const event of events) {
+    const { nameKo, step, condition, choices } = event;
+    const key = JSON.stringify([nameKo, step, condition, choices]);
+    const g = groups.get(key);
+    if (g) g.count++;
+    else groups.set(key, { event, count: 1 });
+  }
+  return [...groups.values()].sort((a, b) => b.count - a.count).map((g) => g.event);
 }
 
 /** 덱 이벤트 대조표. 육성마 파일의 commonEventIds가 있으면 공통 이벤트는 그것만 넣는다 */
@@ -66,6 +85,11 @@ export function buildEventIndex(files: DeckEventFiles): EventIndex {
         : files.common.items;
     add({ kind: 'common' }, items);
   }
+  for (const event of files.shared ?? [])
+    if (!seen.has(event.id)) {
+      seen.add(event.id);
+      all.push({ event, owner: { kind: 'shared' }, key: textKey(event.nameKo) });
+    }
   const map = new Map(all.map((e) => [e.event.id, e]));
   return { all, owners, byId: (id) => map.get(id) };
 }
@@ -108,18 +132,23 @@ export function matchEventTitle(index: EventIndex, raw: string | null): EventMat
 
 /** 덱을 모를 때 제목 색인 대조 최소 비슷함(전체 카드라 덱 대조보다 높게) */
 export const TITLE_LOOKUP_MIN = 0.8;
-/** 같은 제목을 가진 주인이 이보다 많으면(흔한 제목) 고르지 않는다 */
+/** 같은 제목을 가진 주인이 이보다 많으면 주인을 정하지 않는다. 그 이벤트만 가져온다(`eventId`) */
 export const TITLE_LOOKUP_MAX_OWNERS = 3;
+/** 이보다 많으면(모든 육성마에게 있는 '신년 포부' 등) 찾지 않는다. 자료에서 그다음으로 많은 제목은 9명이다 */
+export const TITLE_SHARED_MAX_OWNERS = 12;
 
 export interface TitleOwner {
   kind: 'support' | 'chara';
   id: string;
+  /** 같은 제목의 주인이 많아 누구인지 모름: 이 이벤트만 쓴다(`distinctEvents`로 줄여 대조표의 `shared`에 넣는다) */
+  eventId?: string;
 }
 
 /**
  * 이벤트 제목 색인(`events/titles.json`) → 제목 원문으로 주인(서포트·육성마)을 찾는 함수. 덱이 비었거나 덱 밖 카드의
  * 이벤트일 때, 맞은 주인의 이벤트 파일만 더 불러와 대조표에 넣는 데 쓴다(실기기: 시작 화면을 못 읽어 덱이 비면 0건).
- * 가장 비슷한 묶음(최고점 −0.02 안)의 주인이 TITLE_LOOKUP_MAX_OWNERS 이하일 때만 돌려준다.
+ * 가장 비슷한 묶음(최고점 −0.02 안)의 주인을 돌려준다. TITLE_LOOKUP_MAX_OWNERS를 넘으면 이벤트 id를 함께,
+ * TITLE_SHARED_MAX_OWNERS를 넘으면 아무것도 돌려주지 않는다(D112).
  */
 export function buildTitleLookup(
   items: readonly TrainingEventTitle[],
@@ -140,11 +169,13 @@ export function buildTitleLookup(
         top = Math.max(top, score);
       }
     }
-    const owners = new Map<string, TitleOwner>();
-    for (const x of scored)
-      if (x.score >= top - 0.02)
-        owners.set(`${x.t.owner}:${x.t.ownerId}`, { kind: x.t.owner, id: x.t.ownerId });
-    return owners.size <= TITLE_LOOKUP_MAX_OWNERS ? [...owners.values()] : [];
+    const found = scored.filter((x) => x.score >= top - 0.02).map((x) => x.t);
+    const owners = new Map<string, TitleOwner>(
+      found.map((t) => [`${t.owner}:${t.ownerId}`, { kind: t.owner, id: t.ownerId }]),
+    );
+    if (owners.size <= TITLE_LOOKUP_MAX_OWNERS) return [...owners.values()];
+    if (owners.size > TITLE_SHARED_MAX_OWNERS) return [];
+    return found.map((t) => ({ kind: t.owner, id: t.ownerId, eventId: t.id }));
   };
 }
 

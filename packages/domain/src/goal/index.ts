@@ -36,6 +36,7 @@ import {
   statProfile,
 } from './course.ts';
 import { gradeSkill, reasonsFor, type ObtainLimit } from './grade.ts';
+import { runnerNeeds, type RunnerNeed } from './runner-needs.ts';
 import { resolveTarget } from './target.ts';
 import {
   analyzeEffects,
@@ -204,6 +205,8 @@ type Draft = Omit<SkillValuation, 'grade' | 'rank' | 'reasons'> & {
   limit: ObtainLimit;
   /** 목표 주자의 고유·진화 */
   runner: boolean;
+  /** 목표 주자의 고유·진화가 이 스킬을 요구함 */
+  need: RunnerNeed | null;
 };
 
 interface DraftContext {
@@ -220,6 +223,26 @@ interface DraftContext {
   /** 공략 우선순위: 스킬 id → 순위 */
   guidePriority: ReadonlyMap<string, number>;
   runnerSkillIds: ReadonlySet<string>;
+  runnerNeeds: ReadonlyMap<string, RunnerNeed>;
+}
+
+/** 이 대회·각질·코스에서 발동할 수 있는 고유·진화의 효과가 요구하는 스킬 */
+function needsOf(
+  runnerSkillIds: ReadonlySet<string>,
+  data: GoalData,
+  ctx: ConditionContext,
+  course: CourseAnalysis,
+): Map<string, RunnerNeed> {
+  const owned = data.skills.filter((s) => runnerSkillIds.has(s.id));
+  return runnerNeeds(
+    owned.map((s) => ({
+      id: s.id,
+      kind: s.rarity >= 6 ? 'evolution' : 'unique',
+      groups: liveGroups(data.details.get(s.id)?.groups ?? [], ctx).filter(
+        (g) => spanLength(skillZones([g], course)) > 0,
+      ),
+    })),
+  );
 }
 
 /** 스킬 하나: 판정(DOM-06) → 발동 구간 → 평가기 값 × 가중치 */
@@ -253,6 +276,7 @@ function draftSkill(skill: GoalSkill, c: DraftContext): Draft {
     obtainable: limit == null,
     limit,
     runner,
+    need: c.runnerNeeds.get(skill.id) ?? null,
     category: skillCategory(effects, skill.harm),
     lateAccel: isLateAccel(effects, zones, course),
     recoveryPct: Math.max(0, Math.round(effects.healPct * 10) / 10),
@@ -282,12 +306,13 @@ function rankDrafts(
     d.judgement.verdict !== 'banned' &&
     (d.suitable || inGuide(d)) &&
     (d.obtainable || required.has(d.skillId) || inGuide(d));
-  // 순서: 순위 대상 → 직접 필수 → 공략 우선순위(공략 순서) → 계산 가치
+  // 순서: 순위 대상 → 직접 필수 → 주자의 고유·진화에 필요 → 공략 우선순위(공략 순서) → 계산 가치
   const guideOrder = (d: Draft) => d.guideRank ?? Number.POSITIVE_INFINITY;
   const ordered = [...drafts].sort(
     (a, b) =>
       Number(rankable(b)) - Number(rankable(a)) ||
       Number(required.has(b.skillId)) - Number(required.has(a.skillId)) ||
+      Number(b.need != null) - Number(a.need != null) ||
       (inGuide(a) || inGuide(b) ? guideOrder(a) - guideOrder(b) : 0) ||
       b.score - a.score ||
       Number(a.skillId) - Number(b.skillId),
@@ -331,9 +356,11 @@ export function buildGoalProfile(
   const adj = goal.adjustments;
   const required = new Set(adj.required);
   const excluded = new Set(adj.excluded);
+  const conditions = conditionContext(resolved.context, pace);
+  const runnerSkillIds = new Set(data.runnerSkillIds ?? []);
   const draftContext: DraftContext = {
     race: resolved.context,
-    conditions: conditionContext(resolved.context, pace),
+    conditions,
     pace,
     course,
     recovery,
@@ -346,14 +373,15 @@ export function buildGoalProfile(
       ),
     ),
     guidePriority,
-    runnerSkillIds: new Set(data.runnerSkillIds ?? []),
+    runnerSkillIds,
+    runnerNeeds: needsOf(runnerSkillIds, data, conditions, course),
   };
   const { ranked, total } = rankDrafts(
     data.skills.map((skill) => draftSkill(skill, draftContext)),
     required,
     excluded,
   );
-  const skills: SkillValuation[] = ranked.map(({ recommended, limit, runner, ...d }) => {
+  const skills: SkillValuation[] = ranked.map(({ recommended, limit, runner, need, ...d }) => {
     const isRequired = required.has(d.skillId);
     const isExcluded = excluded.has(d.skillId);
     return {
@@ -363,6 +391,7 @@ export function buildGoalProfile(
         excluded: isExcluded,
         hasGuide,
         recommended,
+        runnerNeeds: need != null,
       }),
       reasons: reasonsFor(d, {
         isRequired,
@@ -370,6 +399,7 @@ export function buildGoalProfile(
         recommended,
         limit,
         runner,
+        need,
         total,
         recovery: recovery.requiredPct,
         guide: hasGuide ? { of: guidePriority.size, source: data.guide!.prioritySource } : null,

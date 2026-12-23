@@ -3,7 +3,7 @@ import { getStorage, lazyPage } from '@uma/runtime';
 import { storeBackupSlice } from '@uma/storage';
 import { handleDesignFor } from './actions.ts';
 import { m } from './messages.ts';
-import { deckStore } from './store.ts';
+import { deckStore, shownDeckStore } from './store.ts';
 
 /**
  * 인자작 덱 + 목표 기반 자동 설계(DECK, T07). 현재 목표(activeGoalProfile)의 핵심 스킬을
@@ -18,7 +18,7 @@ export default defineFeature({
   route: '/deck',
   nav: { group: 'plan' },
   Page: lazyPage(() => import('./DeckPage.tsx')),
-  storage: [deckStore],
+  storage: [deckStore, shownDeckStore],
   backup: storeBackupSlice(getStorage, { id: 'deck', title: '인자작 덱', stores: [deckStore] }),
   intents: { 'deck.designFor': handleDesignFor },
 });

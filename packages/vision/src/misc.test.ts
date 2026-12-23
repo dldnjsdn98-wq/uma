@@ -10,7 +10,7 @@ import {
 } from './ocr.ts';
 import { AbortError } from './orb.ts';
 import { findColorBand } from './screen.ts';
-import { barFill, binarizeWhitish, findLightBands } from './text.ts';
+import { barFill, binarizeWhitish, findLightBands, measureBar } from './text.ts';
 
 describe('groupByPosition', () => {
   it('inlier 순으로 대표를 정하고 35px 미만은 대안으로 묶는다', () => {
@@ -619,5 +619,50 @@ describe('findLightBands', () => {
     const rows = [...Array(3).fill(dark), ...Array(3).fill(cream), ...Array(3).fill(dark)];
     expect(findLightBands(img(rows))).toEqual([]);
     expect(findLightBands(img(rows), { minHeight: 2 })).toEqual([{ y: 3, height: 3 }]);
+  });
+});
+
+describe('measureBar', () => {
+  const COLORS: Record<string, [number, number, number]> = {
+    white: [255, 255, 255],
+    line: [70, 70, 70],
+    fill: [40, 220, 60],
+    empty: [115, 115, 115],
+  };
+  /** 색과 폭을 왼쪽부터 늘어놓은 27px 높이 띠 */
+  const strip = (...parts: [keyof typeof COLORS, number][]) => {
+    const row = parts.flatMap(([c, n]) => Array.from({ length: n }, () => COLORS[c]!));
+    const data = new Uint8ClampedArray(row.length * 27 * 4).fill(255);
+    for (let y = 0; y < 27; y++) row.forEach((rgb, x) => data.set(rgb, (y * row.length + x) * 4));
+    return { width: row.length, height: 27, data };
+  };
+  const left: [keyof typeof COLORS, number][] = [
+    ['white', 8],
+    ['line', 3],
+    ['white', 2],
+  ];
+  const right: [keyof typeof COLORS, number][] = [
+    ['white', 2],
+    ['line', 3],
+    ['white', 6],
+    ['fill', 20],
+  ];
+
+  it('막대가 길어져도 안쪽 끝까지 재고, 둥근 끝이 덮는 만큼을 더한다', () => {
+    // 98/108: 안쪽 272px, 채움 253px(태블릿 실기기 치수)
+    expect(measureBar(strip(...left, ['fill', 253], ['empty', 19], ...right))).toEqual({
+      x: 13,
+      width: 272,
+      fill: 91,
+    });
+    expect(measureBar(strip(...left, ['fill', 205], ['empty', 46], ...right))!.fill).toBe(80);
+    expect(measureBar(strip(...left, ['fill', 251], ...right))!.fill).toBe(100);
+    expect(measureBar(strip(...left, ['empty', 251], ...right))!.fill).toBe(0);
+  });
+
+  it('끝이 보이지 않거나 테두리가 없으면 null', () => {
+    expect(measureBar(strip(...left, ['fill', 200], ['empty', 60]))).toBeNull();
+    expect(measureBar(strip(['white', 20], ['fill', 200], ['white', 40]))).toBeNull();
+    expect(measureBar(strip(['empty', 300]))).toBeNull();
   });
 });

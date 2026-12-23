@@ -3,7 +3,7 @@
  * `replay`가 기록 순서대로 부른다
  */
 import type { TrainingEntry, TurnSnapshot } from './session-types.ts';
-import { parseMood, parseTrainingDate, STAT_KEYS } from './text.ts';
+import { DEBUT_TURN, parseMood, parseTrainingDate, STAT_KEYS } from './text.ts';
 
 /** 시기를 읽지 못한 HUD 기록의 턴(표시는 '—'). 나중에 시기를 읽은 턴이 오면 그쪽이 최신이 된다 */
 export const UNKNOWN_TURN = 0;
@@ -13,6 +13,92 @@ const STAT_MAX = 2000;
 export const STAT_DROP_MIN = 0.6;
 /** 직전 값 대비 이 비율 아래로 떨어진 스킬 Pt는 한 번은 잘못 읽은 것으로 본다(다음 HUD에서도 같으면 받아들임) */
 export const SKILL_PT_DROP_MIN = 0.5;
+/**
+ * 한 턴에 이보다 많이 오르지 않는다. 두 배를 넘고 이만큼 넘게 뛴 값은 숫자가 덧붙은 오독일 수 있어 확인한다
+ * (실기기 APK 120: 근성 83 → 838, 스태미나 141 → 1411). 여러 턴을 못 읽고 지나갔으면 다음 읽기에서 받아들인다
+ */
+const JUMP_MIN = 150;
+const jumped = (v: number, known: number) => v > known * 2 && v - known > JUMP_MIN;
+/** 확인으로 치는 새로 읽은 횟수 */
+const AGREED = 2;
+
+/** 턴이 바뀌는 동안 이만큼 안에서 움직였으면 같은 값에서 이어진 것으로 본다 */
+const TURN_GAIN_MAX = 100;
+
+/** 한 칸(스탯 하나, 스킬 Pt)의 규칙 */
+interface GateRule {
+  /** 직전 값 대비 이 비율 아래면 의심한다 */
+  dropMin: number;
+  /** 옛 기록에서 '같은 값'으로 치는 차이 */
+  oldNear: (base: number) => number;
+  /** 새로 읽은 값끼리 '그 근처'로 치는 차이 */
+  near: (base: number) => number;
+  /** 정말로 줄어들 수 있는 값(스킬을 사면 Pt가 준다) */
+  canDrop: boolean;
+}
+
+/**
+ * 크게 바뀐 값을 받아들일지(D108). 인식기는 그림이 그대로면 앞의 글자를 다시 쓰므로, 다음 HUD에 같은 값이 온 것만으로는
+ * 확인이 아니다. 새로 읽어 두 번 같았거나(agree), 다음에 다른 값으로 읽혔는데도 그 근처일 때 받아들인다.
+ * - agree가 없는 옛 기록, 그리고 직전 값도 한 번 읽었을 뿐이면(첫 값이 오독일 수 있다) 전의 규칙을 쓴다.
+ * - Pt는 정말로 줄 수 있어, 자릿수가 같거나 다음 턴에도 낮으면 받아들인다(472 → 100 → 다음 턴 160)
+ */
+function valueGate(rule: GateRule) {
+  let known: number | null = null;
+  /** 직전 값을 믿을 수 있는지: 두 번 새로 읽었거나, 다른 값에서 자연스럽게 이어졌다 */
+  let trusted = false;
+  let pending: { v: number; turn: number } | null = null;
+
+  const confirmed = (v: number, turn: number, agree: number | undefined, last: number) => {
+    if (agree !== undefined && agree >= AGREED) return true;
+    if (!pending) return false;
+    const gap = Math.abs(v - pending.v);
+    if (agree === undefined || !trusted) return gap <= rule.oldNear(pending.v);
+    const drop = rule.canDrop && v < last;
+    if (drop && String(v).length === String(last).length && gap <= rule.oldNear(pending.v))
+      return true;
+    if (v !== pending.v && gap <= rule.near(pending.v)) return true;
+    // 한 자리는 자릿수를 잃은 오독이 많아 다음 턴의 근거로 쓰지 않는다(실기기 APK 109·120: 190 → 6)
+    return (
+      turn !== pending.turn && pending.v >= 10 && gap <= TURN_GAIN_MAX && (drop || v !== pending.v)
+    );
+  };
+
+  return {
+    known: () => known,
+    /** 읽은 값을 받아들이면 true. 아니면 기억해 두고 다음 값과 견준다 */
+    accept(v: number, turn: number, agree: number | undefined): boolean {
+      const last = known;
+      const jump = last != null && jumped(v, last);
+      const suspect =
+        last != null && (v < last * rule.dropMin || (jump && trusted && agree !== undefined));
+      if (suspect && !confirmed(v, turn, agree, last)) {
+        pending = { v, turn };
+        return false;
+      }
+      trusted =
+        (agree ?? 0) >= AGREED ||
+        (suspect ? trusted : last != null && !jump && (trusted || v !== last));
+      pending = null;
+      known = v;
+      return true;
+    },
+    /** 못 읽음: 견주던 값을 잊는다 */
+    skip: () => {
+      pending = null;
+    },
+    /** 읽은 값 대신 이 값을 직전 값으로(같은 턴의 값) */
+    keep: (v: number) => {
+      known = v;
+    },
+    /** 사용자가 고친 값 */
+    set: (v: number) => {
+      known = v;
+      trusted = true;
+      pending = null;
+    },
+  };
+}
 /** 사용자가 고친 스탯: 상한 없이(9999까지) 양수만 */
 const cleanUserStat = (v: number | null | undefined) =>
   v != null && Number.isFinite(v) && v > 0 && v <= 9999 ? Math.round(v) : null;
@@ -22,66 +108,163 @@ export const cleanStat = (v: number | null | undefined) =>
 type Hud = Extract<TrainingEntry, { kind: 'hud' }>;
 type SetTurn = Extract<TrainingEntry, { kind: 'set-turn' }>;
 
+/** 주니어급 데뷔전 전("주니어급 데뷔 이전"): 시기 글자로는 턴을 가를 수 없다 */
+const isBeforeDebut = (text: string | null | undefined) =>
+  !!text && /데뷔(?:이전|전$|前)/.test(text.normalize('NFKC').replace(/\s+/g, ''));
+
 export function turnTracker() {
   const turns = new Map<number, TurnSnapshot>();
   let lastTurn: number | null = null;
-  // 오독 판정: 직전에 아는 값과, 한 번 버린 낮은 값(다음 HUD에서도 나오면 받아들인다)
-  const lastStats: (number | null)[] = [null, null, null, null, null];
-  const statPending: (number | null)[] = [null, null, null, null, null];
-  let lastPt: number | null = null;
-  let ptPending: number | null = null;
+  // 오독 판정: 칸마다 직전에 아는 값과, 한 번 버린 값
+  const statGates = STAT_KEYS.map(() =>
+    valueGate({
+      dropMin: STAT_DROP_MIN,
+      oldNear: (b) => Math.max(2, b * 0.03),
+      near: (b) => Math.max(10, b * 0.15),
+      canDrop: false,
+    }),
+  );
+  const ptGate = valueGate({
+    dropMin: SKILL_PT_DROP_MIN,
+    oldNear: (b) => Math.max(5, b * 0.1),
+    near: (b) => Math.max(5, b * 0.4),
+    canDrop: true,
+  });
+
+  /**
+   * 데뷔 전에는 시기 글자가 늘 같아 남은 턴으로만 턴을 안다. 못 읽거나 잘못 읽은 턴(실기기 APK 120: 2·6·9를 못 읽음,
+   * 10 → 0, 4 → 44, 6 → 9 → 6)으로 헛 줄이 남지 않게, 근거가 약한 줄을 기억해 두고 뒤의 읽기로 지운다(D106)
+   */
+  const weak = new Set<number>();
+  /** 그중 남은 턴을 못 읽어 짐작한 줄 */
+  let guessed: number | null = null;
 
   /**
    * 스탯은 육성 안에서 크게 줄지 않는다: 직전에 아는 값의 60% 아래면 자릿수를 잃은 OCR로 보고 버린다(직전 값을 둔다)
-   * (실기기 APK 108: 파워 113 → "1")
-   * 단, 같은 낮은 값이 다음 HUD에서도 나오면(±3%) 받아들인다: 앞의 높은 값이 오독이었을 수 있다(리뷰 I2: 113 → 1130)
+   * (실기기 APK 108: 파워 113 → "1"). 크게 뛴 값도 버린다(확인할 길이 없는 옛 기록은 그대로 둔다).
+   * 단, 확인된 값은 받아들인다: 앞의 값이 오독이었을 수 있다(리뷰 I2: 113 → 1130)
    */
-  const acceptStat = (i: number, raw: number | null | undefined, sameTurn: number | null) => {
-    const v = cleanStat(raw);
-    const known = lastStats[i] ?? null;
-    let ok = v != null && (known == null || v >= known * STAT_DROP_MIN);
-    if (!ok && v != null) {
-      const p = statPending[i];
-      if (p != null && Math.abs(v - p) <= Math.max(2, p * 0.03)) ok = true;
-      statPending[i] = ok ? null : v;
-    } else statPending[i] = null;
+  const acceptStat = (i: number, e: Hud, turn: number, sameTurn: number | null) => {
+    const v = cleanStat(e.stats[i]);
+    const gate = statGates[i]!;
+    if (v == null) gate.skip();
+    else if (gate.accept(v, turn, e.agree?.stats[i])) return v;
     // 잘못 읽은 값은 버리고 같은 턴 값, 없으면 직전에 아는 값
-    const out = ok ? v : (sameTurn ?? known);
-    if (out != null) lastStats[i] = out;
+    const out = sameTurn ?? gate.known();
+    if (out != null) gate.keep(out);
     return out;
   };
 
   /**
-   * 스킬 Pt: 직전 값의 절반 아래로 떨어지면 자릿수 잃은 오독으로 보고 직전 값(실기기 APK 109: 190 → 6).
-   * 스킬을 사면 줄어드는 것은 정상이라, 같은 낮은 값이 다음 HUD에서도 나오면(±10%) 받아들인다
+   * 스킬 Pt: 직전 값의 절반 아래로 떨어지거나 크게 뛰면 오독으로 보고 직전 값(실기기 APK 109: 190 → 6).
+   * 스킬을 사면 줄어드는 것은 정상이라 확인된 값은 받아들인다
    */
-  const acceptPt = (raw: number | null, sameTurn: number | null) => {
-    let pt = raw ?? sameTurn;
-    if (raw != null && lastPt != null && raw < lastPt * SKILL_PT_DROP_MIN) {
-      const again = ptPending != null && Math.abs(raw - ptPending) <= Math.max(5, ptPending * 0.1);
-      if (again) ptPending = null;
-      else {
-        ptPending = raw;
-        pt = sameTurn ?? lastPt;
+  const acceptPt = (e: Hud, turn: number, sameTurn: number | null) => {
+    const read = e.skillPt != null;
+    if (e.skillPt == null) ptGate.skip();
+    else if (ptGate.accept(e.skillPt, turn, e.agree?.skillPt)) return e.skillPt;
+    const out = sameTurn ?? (read ? ptGate.known() : null);
+    if (out != null) ptGate.keep(out);
+    return out;
+  };
+
+  /** 마지막 줄보다 나아갔는지(훈련하면 스탯·Pt가 오르고, 쉬면 체력이 바뀐다) */
+  const moved = (e: Hud, t: TurnSnapshot) =>
+    e.stats.some((x, i) => {
+      const v = cleanStat(x);
+      const known = t.stats[i];
+      return v != null && known != null && v > known && !jumped(v, known);
+    }) ||
+    (e.skillPt != null &&
+      t.skillPt != null &&
+      e.skillPt > t.skillPt &&
+      !jumped(e.skillPt, t.skillPt)) ||
+    (e.energy != null && t.energy != null && Math.abs(e.energy - t.energy) >= 5);
+
+  /** 줄어든 스탯이 있는지(다른 육성을 이어 적는 경우. 사용자가 [되돌리기]를 고름) */
+  const dropped = (e: Hud, t: TurnSnapshot) =>
+    e.stats.some((x, i) => {
+      const v = cleanStat(x);
+      const known = t.stats[i];
+      return v != null && known != null && v < known;
+    });
+
+  const removeWeak = (t: number) => {
+    weak.delete(t);
+    if (!turns.get(t)?.edited) turns.delete(t);
+  };
+
+  /** 데뷔 전 HUD의 턴. read = 남은 턴으로 읽은 턴(못 읽었거나 말이 안 되는 값이면 null) */
+  const turnBeforeDebut = (e: Hud, read: number | null): number => {
+    const last = lastTurn;
+    if (last == null) {
+      if (read == null) return UNKNOWN_TURN;
+      placeUnknown(e, read);
+      weak.add(read);
+      return read;
+    }
+    const row = turns.get(last);
+    if (read == null) {
+      // 못 읽었는데 값이 나아갔으면 다음 턴으로 짐작한다. 짐작 위에 또 짐작하지는 않는다
+      if (!row || guessed === last || last >= DEBUT_TURN || !moved(e, row)) return last;
+      guessed = last + 1;
+      weak.add(guessed);
+      return guessed;
+    }
+    if (read < last) {
+      // 되돌아갈 수 없다: 약한 줄이 틀렸거나, 이번에 잘못 읽었다
+      let top = last;
+      while (top > read && weak.has(top)) {
+        removeWeak(top);
+        top = Math.max(0, ...turns.keys());
       }
-    } else ptPending = null;
-    if (pt != null) lastPt = pt;
-    return pt;
+      if (top !== last) {
+        lastTurn = top || null;
+        guessed = null;
+        return turnBeforeDebut(e, read);
+      }
+      return row && !dropped(e, row) ? last : read;
+    }
+    // 바로 다음 턴으로 이어지면 앞의 줄도 맞다. 건너뛰었으면 아직 모른다
+    if (read <= last + 1) weak.delete(last);
+    else weak.add(read);
+    guessed = null;
+    return read;
+  };
+
+  /** 시기를 모른 채 적은 줄(턴 0)을 처음 안 턴에 맞춘다: 값이 같으면 같은 턴, 나아갔으면 바로 앞 턴 */
+  const placeUnknown = (e: Hud, read: number) => {
+    const row = turns.get(UNKNOWN_TURN);
+    if (!row || !isBeforeDebut(row.dateText)) return;
+    turns.delete(UNKNOWN_TURN);
+    const turn = moved(e, row) ? read - 1 : read;
+    if (turn > UNKNOWN_TURN) turns.set(turn, { ...row, turn });
   };
 
   const hud = (e: Hud) => {
     const date = parseTrainingDate(e.dateText, lastTurn, e.turnsLeft);
+    const before = isBeforeDebut(e.dateText);
+    const read = before ? (parseTrainingDate(e.dateText, null, e.turnsLeft)?.turn ?? null) : null;
     // 시기를 못 읽어도(실기기 글꼴·위치 차이) 스탯은 남긴다: 직전 턴, 그것도 없으면 0(시기 모름)
-    const turn = date?.turn ?? lastTurn ?? UNKNOWN_TURN;
+    const turn =
+      before && (lastTurn == null || lastTurn <= DEBUT_TURN)
+        ? turnBeforeDebut(e, read)
+        : (date?.turn ?? lastTurn ?? UNKNOWN_TURN);
     if (turn !== UNKNOWN_TURN) lastTurn = turn;
     const prev = turns.get(turn);
-    const stats = STAT_KEYS.map((_, i) => acceptStat(i, e.stats[i], prev?.stats[i] ?? null));
-    const pt = acceptPt(e.skillPt, prev?.skillPt ?? null);
+    const stats = STAT_KEYS.map((_, i) => acceptStat(i, e, turn, prev?.stats[i] ?? null));
+    const pt = acceptPt(e, turn, prev?.skillPt ?? null);
     const ef = prev?.editedFields;
+    // 데뷔 전의 남은 턴은 턴에서 나온다(0·44처럼 잘못 읽은 값을 보이지 않게)
+    const left = !before
+      ? e.turnsLeft
+      : turn !== UNKNOWN_TURN && turn < DEBUT_TURN
+        ? DEBUT_TURN - turn
+        : null;
     turns.set(turn, {
       turn,
       dateText: e.dateText ?? prev?.dateText ?? null,
-      turnsLeft: e.turnsLeft ?? prev?.turnsLeft ?? null,
+      turnsLeft: left ?? prev?.turnsLeft ?? null,
       // 사용자가 고친 칸만 그대로(칸별)
       stats: stats.map((v, i) => (ef?.stats[i] ? prev!.stats[i]! : v)),
       skillPt: ef?.skillPt ? prev!.skillPt : pt,
@@ -128,14 +311,9 @@ export function turnTracker() {
     // 가장 늦은 턴을 고쳤으면 오독 판정 기준(직전 값)도 고친 값으로(리뷰 I2: 1130을 113으로 고쳐도 이후 120이 버려졌다)
     if (lastTurn != null && e.turn < lastTurn) return;
     userStats.forEach((v, i) => {
-      if (v == null) return;
-      lastStats[i] = v;
-      statPending[i] = null;
+      if (v != null) statGates[i]!.set(v);
     });
-    if (e.skillPt != null) {
-      lastPt = e.skillPt;
-      ptPending = null;
-    }
+    if (e.skillPt != null) ptGate.set(e.skillPt);
   };
 
   return {

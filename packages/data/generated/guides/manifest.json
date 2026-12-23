@@ -38,6 +38,25 @@
       "sources": [
         "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6191261"
       ]
+    },
+    {
+      "key": "cm40/campaign",
+      "eventId": "cm40",
+      "kind": "campaign",
+      "title": "주자별 공략",
+      "file": "guides/cm40/campaign.json",
+      "checkedAt": "2026-12-23",
+      "sources": [
+        "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6209369",
+        "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6261704",
+        "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6261695",
+        "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6261696",
+        "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6261697",
+        "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6270569",
+        "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6274017",
+        "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6238220",
+        "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6273627"
+      ]
     }
   ]
 }

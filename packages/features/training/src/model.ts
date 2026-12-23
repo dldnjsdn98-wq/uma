@@ -89,6 +89,10 @@ export function turnLabel(turn: number | null | undefined): string | null {
   return `${m.years[y]} ${mo}월 ${(turn - 1) % 2 ? '후반' : '전반'}`;
 }
 
+/** 줄의 턴 이름. 턴을 모르면 화면의 시기 글자라도(예: '주니어급 데뷔 이전', D106) */
+export const snapshotLabel = (t: { turn: number; dateText: string | null }): string =>
+  turnLabel(t.turn) ?? t.dateText ?? '—';
+
 export interface OwnerLabelSource {
   support(id: string): string | undefined;
   card(id: string): string | undefined;
@@ -96,6 +100,7 @@ export interface OwnerLabelSource {
 
 export function ownerLabel(owner: EventOwner, names: OwnerLabelSource | null): string {
   if (owner.kind === 'common') return m.events.common;
+  if (owner.kind === 'shared') return m.events.shared;
   if (owner.kind === 'chara') return names?.card(owner.id) ?? m.events.chara;
   return names?.support(owner.id) ?? m.unknownCard;
 }

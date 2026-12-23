@@ -13,13 +13,14 @@ export type TrainingCover = 'event' | 'hud' | null;
 const PANEL_WIDTH = 0.3;
 
 /**
- * @param fromHud 육성 화면을 읽다가 이 프레임까지 왔는지. `other`에서 턴·스탯 자리는 이때만 본다: 홈·레이스처럼 육성 화면이
- *   아닌 곳에서 알리지 않게. 제목 자리까지 함께 덮었으면 읽던 화면인 `hud`로 알린다
+ * @param from 읽다가 이 프레임까지 온 화면. `other`에서 턴·스탯 자리는 `hud`일 때만 본다: 홈·레이스처럼 육성 화면이
+ *   아닌 곳에서 알리지 않게. 제목 자리까지 함께 덮었으면 읽던 화면인 `hud`로 알린다. `event`면 제목은 남고 화면을
+ *   알아보는 자리만 덮은 것도 본다(D111)
  */
 export function trainingCover(
   info: FrameInfo,
   profiles: readonly ScreenProfile[],
-  fromHud = false,
+  from: TrainingCover = null,
 ): TrainingCover {
   const { kind, area } = info;
   const panels = info.occlusions?.filter((o) => o.width >= area.width * PANEL_WIDTH);
@@ -35,7 +36,10 @@ export function trainingCover(
   if (kind !== 'other') return null;
   const screens = resolveProfile(profiles, area.width, area.height)?.screens ?? [];
   // 화면을 알아보는 자리(탐침)를 덮었을 때만 패널 때문에 못 알아본 것이다
+  const probed = (s: (typeof screens)[number]) => s.probes.some((p) => hit(p.at, 0));
   const hud = screens.find((s) => s.kind === 'training-hud');
-  if (fromHud && hud?.probes.some((p) => hit(p.at, 0)) && cells(hud.regions)) return 'hud';
-  return title(screens.find((s) => s.kind === 'training-event')?.regions);
+  if (from === 'hud' && hud && probed(hud) && cells(hud.regions)) return 'hud';
+  const events = screens.filter((s) => s.kind === 'training-event');
+  if (from === 'event' && events.some(probed)) return 'event';
+  return title(events[0]?.regions);
 }

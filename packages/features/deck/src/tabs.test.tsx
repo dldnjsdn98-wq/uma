@@ -76,6 +76,19 @@ describe('인자작 덱 탭', () => {
     );
   });
 
+  it('고른 인자작 대상의 이름을 보이고, 비우면 계획도 함께 지운다(D123)', async () => {
+    const plan = { cardId: '100101', targetSkills: ['2'] };
+    await deckState.set({ ...DEFAULT_DECK_STATE, trainee: '100101', plan });
+    const view = render(<Page tab="factor" />);
+    const name = ctxOf(saved()).data.catalog.card('100101')!.display.label;
+    const current = within(screen.getByRole('group', { name: '인자작 대상' }));
+    expect(current.getByText(name)).toBeTruthy();
+    await click(current.getByRole('button', { name: '비우기' }));
+    expect(saved()).toMatchObject({ trainee: null, plan: null });
+    view.rerender(<Page tab="factor" />);
+    expect(screen.queryByRole('group', { name: '인자작 대상' })).toBeNull();
+  });
+
   it('확보율 요약과 못 얻는 목표 스킬(필수는 따로)', async () => {
     await deckState.set({ ...DEFAULT_DECK_STATE, required: ['4'] });
     render(<Page tab="factor" />);
@@ -84,6 +97,37 @@ describe('인자작 덱 탭', () => {
     expect(within(required).getAllByText('경로 미확인').length).toBeGreaterThan(0);
     expect(button('못 얻는 목표 스킬 0')).toBeTruthy();
     expect(screen.getByText('0/1')).toBeTruthy();
+  });
+
+  it('계승 고유 스킬은 상위 스킬이 아니라 계승으로 보이고, 부모로 둘 카드를 알려 준다(D121)', async () => {
+    const { data } = ctxOf(DEFAULT_DECK_STATE);
+    const base = data.index.byId('9') ?? data.index.all[0]!;
+    const skill = { ...base, id: '900001', name: '계승 고유', factorEligible: false };
+    const inherited = {
+      ...skill,
+      inherited: true,
+      kind: 'inherited' as const,
+      parents: ['100001'],
+    };
+    const [first, ...rest] = data.catalog.cards;
+    const cards = [{ ...first!, skills: { ...first!.skills, unique: ['100001'] } }, ...rest];
+    const over = {
+      ...data,
+      catalog: { ...data.catalog, cards },
+      index: {
+        ...data.index,
+        byId: (id: string) => (id === '900001' ? inherited : data.index.byId(id)),
+      },
+    };
+    await deckState.set({ ...DEFAULT_DECK_STATE, required: ['900001'] });
+    render(<Page tab="factor" over={{ data: over }} />);
+    const required = within(screen.getByRole('region', { name: '필수 스킬' }));
+    expect(required.getByText('계승 고유')).toBeTruthy();
+    expect(required.queryByText('상위 스킬')).toBeNull();
+    await click(required.getByRole('button', { name: /^계승/ }));
+    const help = screen.getAllByRole('tooltip').map((t) => t.textContent);
+    expect(help.join()).toContain('부모로 계승해야 얻어요');
+    expect(help.join()).toContain(first!.display.label);
   });
 
   it('필수 스킬이 많으면 접어 둔다', async () => {

@@ -175,8 +175,8 @@ import {
   <Collapsible title="계산 근거">…</Collapsible>
 </Drawer>
 
-// 코스 레일: 거리·시간이 있는 정보
-<CourseRail label="한신 2200m" length={2200} format={(v) => `${v}m`}
+// 코스 레일: 거리·시간이 있는 정보. 거리면 endTick을 켜 2500m처럼 눈금 간격과 맞지 않는 결승도 표시한다
+<CourseRail label="한신 2200m" length={2200} endTick format={(v) => `${v}m`}
   segments={[{ from: 1100, to: 1700, kind: 'corner', label: '3~4코너' }]}
   ranges={[{ from: 1850, to: 2050, label: '직선 가속' }]}
   markers={[{ at: 1467, label: '종반', tone: 'accent' }]} />
