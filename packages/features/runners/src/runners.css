@@ -16,6 +16,9 @@
   align-items: center;
   gap: var(--uma-space-2);
 }
+.runners-row > .uma-section-title {
+  margin: 0;
+}
 .runners-row--spread {
   justify-content: space-between;
 }

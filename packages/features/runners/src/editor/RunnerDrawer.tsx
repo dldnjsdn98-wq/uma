@@ -9,6 +9,7 @@ import type { Runner } from '../store.ts';
 import type { SkillNames } from '../view.ts';
 import { CardField } from './CardField.tsx';
 import { AptitudesField, StatsField } from './NumbersField.tsx';
+import { PhotoField } from './PhotoField.tsx';
 import { SkillsField } from './SkillsField.tsx';
 
 /** 비운 이름은 저장하지 않고, 칸을 떠나면 저장된 이름으로 돌아간다 */
@@ -77,8 +78,22 @@ export function RunnerDrawer({
           catalog={data.catalog}
           value={runner.cardId}
           onChange={(cardId) =>
-            edit((r) => setCard(r, cardId, (id) => data.catalog.card(id)?.skills.unique ?? []))
+            edit((r) =>
+              setCard(
+                r,
+                cardId,
+                (id) => data.catalog.card(id)?.skills.unique ?? [],
+                (id) => data.index.byId(id)?.parents ?? [],
+              ),
+            )
           }
+        />
+        <PhotoField
+          key={`photo:${runner.id}`}
+          runner={runner}
+          edit={edit}
+          data={data}
+          names={names}
         />
         <StatsField runner={runner} edit={edit} />
         <AptitudesField runner={runner} edit={edit} profile={profile} />

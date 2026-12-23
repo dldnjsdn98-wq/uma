@@ -17,7 +17,7 @@ export function DeckButton({
   if (ids.length === 0 || !canFindCards()) return null;
   return (
     <Button size="sm" icon="deck" onClick={() => void findCards(ids)}>
-      {m.deck.find}
+      {m.deck.find(ids.length)}
     </Button>
   );
 }

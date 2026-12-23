@@ -35,6 +35,8 @@ describe('글자 → 스킬', () => {
     const name = (id: string) => index.byId(id)!.name;
     const [double, circle] = ['◎', '○'].map((x) => read(`선입 코너${x}`).exact[0]!);
     expect([name(double!), name(circle!)]).toEqual(['선입 코너◎', '선입 코너○']);
+    // 글자 인식은 ○를 자음 ㅇ으로 읽는다
+    expect(read('선입 코너ㅇ').exact).toEqual([circle]);
   });
 
   it('이름이 같으면 그 주자의 본체 고유, 다른 주자면 계승으로 본다', () => {

@@ -2,7 +2,9 @@ import { z } from 'zod';
 import { defineStore } from '@uma/storage';
 
 const Id = z.string().regex(/^\d+$/);
-const Stat = z.number().int().min(1).max(2500).nullable();
+/** 표시 스탯의 최댓값 */
+export const MAX_STAT = 2500;
+const Stat = z.number().int().min(1).max(MAX_STAT).nullable();
 const Grade = z.number().int().min(1).max(8);
 
 /** 비교할 수 있는 주자 수(RUN-04) */
