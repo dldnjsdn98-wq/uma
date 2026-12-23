@@ -75,7 +75,7 @@ test('육성할 우마무스메의 고유가 요구하는 스킬은 핵심이고
   await page.getByRole('button', { name: '새 목표' }).first().click();
   const dialog = page.getByRole('dialog', { name: '새 목표' });
   await dialog.getByLabel('대회').selectOption('cm40');
-  await dialog.getByLabel('각질').selectOption('3');
+  await dialog.getByRole('radiogroup', { name: '각질' }).getByText('선입').click();
   await dialog.getByTestId('runner-picker').getByRole('combobox').fill('스틸 인 러브');
   await page.getByRole('listbox').getByRole('option').first().click();
   await dialog.getByRole('button', { name: '저장' }).click();
