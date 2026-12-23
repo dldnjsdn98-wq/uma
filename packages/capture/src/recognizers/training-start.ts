@@ -8,6 +8,11 @@ import { attempt, covered, readRegion, region, voteKey } from './training-region
 const START_MATCH_FRAMES = 3;
 /** 서포트 칸을 이 폭까지 키워 대조한다: 태블릿에서는 88px이라 특징점이 모자라 못 찾는 카드가 있었다(D84) */
 const SUPPORT_WIDTH = 210;
+/**
+ * 서포트 칸의 특징점 상한. 키운 작은 그림에서 기본값(6000)이면 약한 점까지 4000개쯤 뽑아 시간만 는다. 실기기 카드 67장을 이
+ * 크기로 줄여 원본·압축·흐림으로 재면 2000개로도 모두 맞고 일치 수가 1% 안팎만 다르다(D138)
+ */
+const SUPPORT_FEATURES = { min: 2000, max: 2000, pxPerFeature: 1 };
 
 /**
  * 육성 시작 확인 화면(TRN-01): 육성마·서포트 6장·부모 2명 그림을 ORB로 대조한다.
@@ -52,7 +57,9 @@ export function trainingStartRecognizer(): ScreenRecognizer {
           frame.info.id,
           rect,
           kind,
-          kind === 'supports' ? { minWidth: SUPPORT_WIDTH } : undefined,
+          kind === 'supports'
+            ? { minWidth: SUPPORT_WIDTH, featureBudget: SUPPORT_FEATURES }
+            : undefined,
         );
         // 칸 안에서 가장 많이 맞은 묶음 하나
         const g = groups
@@ -60,11 +67,17 @@ export function trainingStartRecognizer(): ScreenRecognizer {
           .sort((a, b) => b.top - a.top)[0];
         if (g) found.push([slot, g.x.hits]);
       };
-      if (names.includes('trainee')) await match('trainee', 'cards');
-      for (let i = 0; i < 6; i++)
-        if (names.includes(`support${i}`)) await match(`support${i}`, 'supports');
-      for (let i = 0; i < 2; i++)
-        if (names.includes(`parent${i}`)) await match(`parent${i}`, 'cards');
+      // 대조기는 한 종류의 색인만 들고 있어 종류가 바뀔 때마다 새로 만든다: 종류끼리 묶고, 다음 프레임은 앞에서 끝난
+      // 종류부터 한다(프레임마다 세 번 → 한 번, D138)
+      const cards = async () => {
+        for (const slot of ['trainee', 'parent0', 'parent1'])
+          if (names.includes(slot)) await match(slot, 'cards');
+      };
+      const supports = async () => {
+        for (let i = 0; i < 6; i++)
+          if (names.includes(`support${i}`)) await match(`support${i}`, 'supports');
+      };
+      for (const group of frames % 2 ? [supports, cards] : [cards, supports]) await group();
       const title = region(frame, 'scenario');
       const read =
         title && !covered(frame, title)
