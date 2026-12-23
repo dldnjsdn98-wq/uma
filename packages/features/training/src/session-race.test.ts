@@ -189,6 +189,36 @@ describe.each(Object.entries(SPEEDS))('새 육성으로 넘어갈 때 새 기록
     expect(S.records.value).toHaveLength(before + 1);
   });
 
+  it('[새 육성 시작] 뒤에도 끝난 육성의 화면이 떠 있어 Pt만 바뀌면 적지 않는다. 턴이 진행되면 적는다(D104)', async () => {
+    const begin = async () => {
+      await S.startSession({ trainee: '100101' });
+      const first = S.activeId.value!;
+      const on = await connect();
+      on({ ...hud('h1', 2, OLD), skillPt: 240 });
+      S.endSession();
+      const going = S.startNextRun();
+      on({ ...hud('h1', 2, OLD), skillPt: 190 }); // 바꾸는 중에 와도
+      await going;
+      on({ ...hud('h1', 2, OLD), skillPt: 140 });
+      expect(turns()).toEqual([]);
+      return { on, first };
+    };
+    const a = await begin();
+    const second = S.activeId.value;
+    a.on(hud('h2', 11, NEW));
+    a.on(hud('h3', 10, NEW));
+    await expectKept(2, [a.first]);
+    expect(S.activeId.value).toBe(second);
+    expect(turns()).toEqual([1, 2]);
+    expect(S.rolledFrom.value).toBeNull();
+    // 실수로 끝내고 이어서 하는 경우: 다음 턴부터 적힌다
+    const b = await begin();
+    b.on(hud('h2', 1, OLD));
+    await expectKept(11, [b.first]);
+    b.on({ ...hud('h2', 1, OLD), skillPt: 90 });
+    expect(S.state.value.turns.at(-1)!.skillPt).not.toBe(200);
+  });
+
   it('새 육성의 첫 턴을 읽은 뒤에 끝난 육성으로 보이는 값이 오면 그 턴도 옮기지 않는다(D101)', async () => {
     await S.startSession({ trainee: '100101' });
     const on = await connect();
