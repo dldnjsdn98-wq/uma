@@ -30,6 +30,8 @@ import {
   type TrainingState,
   type Unresolved,
 } from './session-types.ts';
+import { isMyEventId } from './my-events.ts';
+import { matchScenario } from './scenario.ts';
 import { parseHintText } from './text.ts';
 import { turnTracker } from './turns.ts';
 
@@ -90,7 +92,11 @@ function mergeDeck(deck: TrainingDeck, d: Partial<TrainingDeck>, fillOnly: boole
  * 덱은 먼저 접는다: 이벤트를 읽은 뒤에 덱을 불러와도(시작 화면을 못 읽음, 새 육성으로 넘어감) 같은 제목 가운데
  * 덱 카드의 이벤트로 맞춰야 한다
  */
-function foldDeck(log: readonly TrainingEntry[], rejected: ReadonlySet<string>): TrainingDeck {
+function foldDeck(
+  log: readonly TrainingEntry[],
+  rejected: ReadonlySet<string>,
+  scenarios: TrainingContext['scenarios'],
+): TrainingDeck {
   const deck: TrainingDeck = {
     ...EMPTY_DECK,
     supports: [...EMPTY_DECK.supports],
@@ -98,7 +104,11 @@ function foldDeck(log: readonly TrainingEntry[], rejected: ReadonlySet<string>):
   };
   for (const e of log) {
     if (e.kind === 'deck') mergeDeck(deck, e.deck, false);
-    else if (e.kind === 'deck-seen' && !rejected.has(e.key)) mergeDeck(deck, e.deck, true);
+    else if (e.kind === 'deck-seen' && !rejected.has(e.key)) {
+      const { scenario, ...seen } = e.deck;
+      const id = scenario ? matchScenario(scenario, scenarios ?? [])?.id : undefined;
+      mergeDeck(deck, id ? { ...seen, scenario: id } : seen, true);
+    }
   }
   return deck;
 }
@@ -138,7 +148,7 @@ const isSure = (found: readonly EventMatch[]) => found.length === 1 && found[0]!
 
 /**
  * 같은 제목이면 덱에 있는 카드의 이벤트가 먼저다. 대조표에는 제목으로 더한 덱 밖 카드도 있어(SR과 SSR의 제목이 같은 등)
- * 덱 카드가 후보에 있으면 덱 밖 서포트는 뺀다
+ * 덱 카드가 후보에 있으면 덱 밖 서포트와 주인을 모르는 이벤트는 뺀다
  */
 function preferDeck(
   found: readonly EventMatch[],
@@ -151,12 +161,18 @@ function preferDeck(
     return o?.kind === 'support' && deck.supports.includes(o.id);
   };
   if (!found.some((c) => inDeck(c.id))) return found;
-  return found.filter((c) => owner(c.id)?.kind !== 'support' || inDeck(c.id));
+  return found.filter((c) => {
+    const kind = owner(c.id)?.kind;
+    return kind !== 'shared' && (kind !== 'support' || inDeck(c.id));
+  });
 }
 
 /** 제목 후보 → 공개 데이터 이벤트 id. 사용자가 고친 대조가 먼저 */
 function eventIdOf(r: Replay, e: EntryOf<'event'>, cands: readonly EventMatch[]): string | null {
-  if (r.eventAssign.has(e.key)) return r.eventAssign.get(e.key)!;
+  if (r.eventAssign.has(e.key)) {
+    const id = r.eventAssign.get(e.key)!;
+    return id && isMyEventId(id) ? null : id;
+  }
   const events = r.ctx.events;
   if (!events) return null;
   // 같은 제목(연속 이벤트 단계)이면 아직 안 본 가장 이른 단계, 같은 기록이 이미 본 것이면 그것
@@ -175,8 +191,11 @@ function applyEvent(r: Replay, e: EntryOf<'event'>): void {
   const eventId = eventIdOf(r, e, found);
   const sure = r.eventAssign.has(e.key) || isSure(found);
   // 데이터 → 내 기록 순. 사용자가 '대조 안 함'으로 고친 기록은 내 기록으로도 맞추지 않는다
-  const myEventId =
-    !eventId && !r.eventAssign.has(e.key) && r.ctx.myEvents
+  const saved = r.eventAssign.get(e.key);
+  const myEventId = saved
+    ? // 이 이벤트에서 저장한 기록(제목을 고쳐 저장했어도). 그 기록을 지웠으면 다시 못 찾은 이벤트다
+      (r.ctx.myEvents?.byId(saved)?.id ?? null)
+    : !eventId && !r.eventAssign.has(e.key) && r.ctx.myEvents
       ? (r.ctx.myEvents.match(e.title, { scenarioId: r.deck.scenario, trainee: r.deck.trainee })
           ?.event.id ?? null)
       : null;
@@ -272,7 +291,7 @@ export function replay(
     ctx,
     eventAssign: new Map(),
     hintAssign: new Map(),
-    deck: foldDeck(log, rejected),
+    deck: foldDeck(log, rejected, ctx.scenarios),
     turns: turnTracker(),
     hints: new Map(),
     seen: new Map(),

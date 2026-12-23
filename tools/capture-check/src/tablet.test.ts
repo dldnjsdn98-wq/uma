@@ -1,0 +1,217 @@
+/**
+ * 태블릿 실기기 프레임(APK 120, 720×1148, fixtures/capture/tablet, 정답 truth.json)으로 기본 프로필의
+ * 실전 메인(D96)·스킬 획득·육성 시작 화면(D84)을 지킨다.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import sharp from 'sharp';
+import { afterAll, describe, expect, it } from 'vitest';
+import {
+  arraySource,
+  createCapturePipeline,
+  createRecognizerRegistry,
+  loadScreenProfiles,
+  localAnalyzer,
+  registerTrainingRecognizers,
+  type RecognitionEvent,
+} from '@uma/capture';
+import { buildSkillDictionary } from '@uma/domain/training';
+import type { ScreenKind } from '@uma/schema/capture';
+import { createFrameAnalyzer, createPooledOrbMatcher } from '@uma/vision';
+import { hasKoreanFont, loadCv, nodeOcr, readTemplates, ROOT } from './harness.ts';
+
+const DIR = path.join(ROOT, 'fixtures/capture/tablet');
+const profiles = loadScreenProfiles();
+const truth = JSON.parse(fs.readFileSync(path.join(DIR, 'truth.json'), 'utf8')) as {
+  hud: Record<string, { turnsLeft: number | null; stats: number[]; skillPt: number }>;
+  skills: Record<
+    string,
+    { rows: { name: string | null; hintLv?: number; pt?: number; owned?: boolean }[] }
+  >;
+  start: Record<string, { scenario: string }>;
+};
+type Image = { width: number; height: number; data: Uint8ClampedArray };
+
+async function load(name: string): Promise<Image> {
+  const { data, info } = await sharp(path.join(DIR, name))
+    .resize({ width: 720 })
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return { width: info.width, height: info.height, data: new Uint8ClampedArray(data) };
+}
+/** 세로로 dy만큼 민 목록(스크롤 도중 멈춘 화면): 목록 상자 안만 민다 */
+function scrolled(img: Image, dy: number): Image {
+  const out = { ...img, data: new Uint8ClampedArray(img.data) };
+  const line = img.width * 4;
+  for (let y = 421; y < 866 - dy; y++)
+    out.data.set(img.data.subarray((y + dy) * line, (y + dy + 1) * line), y * line);
+  return out;
+}
+
+async function run(imgs: Image[], ocr: ReturnType<typeof nodeOcr>): Promise<RecognitionEvent[]> {
+  const { cv } = await loadCv();
+  const matcher = createPooledOrbMatcher(cv);
+  const registry = createRecognizerRegistry();
+  registerTrainingRecognizers(registry);
+  const events: RecognitionEvent[] = [];
+  await createCapturePipeline({
+    source: arraySource(
+      imgs.map((i) => async () => i),
+      { intervalMs: 400 },
+    ),
+    analyzer: localAnalyzer(
+      createFrameAnalyzer({ matcher, templates: async (k) => readTemplates(k) }),
+    ),
+    profiles,
+    registry,
+    ocr,
+    sampler: { fps: 3, skipSimilar: false },
+    onEvent: (e) => events.push(e),
+  }).run();
+  matcher.dispose();
+  return events;
+}
+type Of<T extends RecognitionEvent['type']> = Extract<RecognitionEvent, { type: T }>;
+const last = <T extends RecognitionEvent['type']>(events: RecognitionEvent[], type: T) =>
+  events.findLast((e): e is Of<T> => e.type === type)!;
+
+const KINDS: Record<string, ScreenKind> = {
+  tablet_owned_uma_01: 'owned-cards',
+  tablet_skill_top: 'training-skills',
+  tablet_skill_bottom: 'training-skills',
+  tablet_start: 'training-start',
+  tablet_training_menu: 'training-hud',
+  tablet_hud_race: 'training-hud',
+  tablet_event_scenario: 'training-event',
+  tablet_event_support_r: 'training-event',
+  tablet_event_support_sr: 'training-event',
+  tablet_panel_event_open: 'training-event',
+  tablet_island_plan: 'other',
+  ...Object.fromEntries(
+    ['02', '04', '05', '06', '09', '10', '12_bubble'].map((n) => [
+      `tablet_hud_left${n}`,
+      'training-hud' as const,
+    ]),
+  ),
+};
+
+describe('태블릿 실기기 프레임: 화면 판별', () => {
+  it('화면 종류가 맞고, 실전 배치는 실전 화면에만 쓴다', async () => {
+    const got: Record<string, ScreenKind> = {};
+    for (const name of Object.keys(KINDS)) {
+      const analyzer = createFrameAnalyzer({
+        matcher: { match: async () => ({ groups: [], scale: 1, keypoints: 0 }), dispose() {} },
+        templates: async () => [],
+      });
+      const info = await analyzer.ingest(await load(`${name}.jpg`), { profiles, manualArea: null });
+      got[name] = info.kind;
+      const stat = info.layout?.regions?.['stat0'];
+      if (info.kind === 'training-hud')
+        expect(stat![1] > 0.7, name).toBe(name === 'tablet_hud_race');
+    }
+    expect(got).toEqual(KINDS);
+  }, 60_000);
+});
+
+describe.skipIf(!hasKoreanFont)('태블릿 실기기 프레임: 글자·카드', () => {
+  const ocr = nodeOcr();
+  afterAll(() => ocr.dispose());
+
+  it("실전 메인: 스탯·Pt를 읽고 남은 턴은 '없음'(앞 화면의 숫자도 남지 않는다)", async () => {
+    const w = truth.hud['tablet_hud_race.jpg']!;
+    const race = await load('tablet_hud_race.jpg');
+    const events = await run([await load('tablet_hud_left02.jpg'), race, race], ocr);
+    const turns = events.flatMap((e) => (e.type === 'training-hud' ? [e.turnsLeft] : []));
+    // 같은 화면을 다시 읽으면 값은 같고 새로 읽은 횟수(agree)만 늘어 사건이 더 나올 수 있다
+    expect(turns.length).toBeGreaterThan(1);
+    expect(turns[0]).toBe(2);
+    expect(turns.slice(1).every((t) => t === null)).toBe(true);
+    const hud = last(events, 'training-hud');
+    expect(hud.stats).toEqual(w.stats);
+    expect(hud.skillPt).toBe(w.skillPt);
+  }, 300_000);
+
+  /** 화면에 남은 줄: 사건을 key로 이어 이름을 스킬 사전에 맞춘 것 */
+  const dictionary = buildSkillDictionary(
+    JSON.parse(
+      fs.readFileSync(path.join(ROOT, 'packages/data/generated/skills/index.json'), 'utf8'),
+    ).items,
+  );
+  /** 데이터는 '・', 정답표는 '·' */
+  const dot = (s?: string | null) => s?.replace(/・/g, '·') ?? null;
+  const rowsOf = (events: RecognitionEvent[]) => {
+    const byKey = new Map(
+      events.flatMap((e) => (e.type === 'training-skill' ? [[e.key, e] as const] : [])),
+    );
+    return last(events, 'training-skill-rows').rows.map((r) => {
+      const e = byKey.get(r.key)!;
+      return {
+        rect: r.rect,
+        sure: r.sure,
+        name: dot(dictionary.match(r.name ?? '')?.skill.name),
+        hintLv: e.hintLv,
+        cost: e.cost,
+        acquired: e.acquired ?? false,
+      };
+    });
+  };
+  const want = (file: string) =>
+    truth.skills[file]!.rows.filter((r) => r.name).map((r) => ({
+      sure: true,
+      // 영문 이름은 한글 글자 인식(tesseract kor)으로 읽지 못한다. 표시만 본다
+      name: r.owned ? null : dot(r.name),
+      hintLv: r.owned ? null : r.hintLv,
+      cost: r.owned ? null : r.pt,
+      acquired: r.owned ?? false,
+    }));
+
+  it('스킬 획득 맨 위: 이름·힌트 Lv·Pt·획득 완료, 줄 자리는 카드 둘레', async () => {
+    const img = await load('tablet_skill_top.jpg');
+    const rows = rowsOf(await run([img, img], ocr));
+    expect(rows).toMatchObject(want('tablet_skill_top.jpg'));
+    // 실측 카드 윗변 434·597·759(화면 높이 1148)
+    for (const [i, y] of [434, 597, 759].entries())
+      expect(Math.abs(rows[i]!.rect[1] * 1148 - y)).toBeLessThanOrEqual(2);
+  }, 300_000);
+
+  it('스킬 획득 맨 아래에서 시작: 줄 자리를 그림에서 맞추고, 이름이 잘린 첫 줄은 내지 않는다', async () => {
+    const img = await load('tablet_skill_bottom.jpg');
+    expect(rowsOf(await run([img, img], ocr))).toMatchObject(want('tablet_skill_bottom.jpg'));
+  }, 300_000);
+
+  it('목록 중간에서 멈춰도, 우리 테두리가 덜 지워져도 온전히 보이는 줄을 읽는다', async () => {
+    const img = scrolled(await load('tablet_skill_top.jpg'), 60);
+    // 둘째 줄 카드(65~655, 537~685) 둘레 4px 선
+    for (let y = 533; y < 689; y++)
+      for (let x = 61; x < 659; x++)
+        if (y < 537 || y >= 685 || x < 65 || x >= 655)
+          img.data.set([200, 60, 40, 255], (y * img.width + x) * 4);
+    const rows = rowsOf(await run([img, img], ocr));
+    expect(rows[0]).toMatchObject({ name: '반짝이는 별의 보드빌', hintLv: 3, cost: 140 });
+  }, 300_000);
+
+  it('한 번에 멀리 넘겨 이동량을 잘못 재도 앞 줄의 이름을 다른 줄에 붙이지 않는다', async () => {
+    const top = await load('tablet_skill_top.jpg');
+    const bottom = await load('tablet_skill_bottom.jpg');
+    const rows = rowsOf(await run([top, top, top, bottom, bottom, bottom], ocr));
+    expect(rows).toMatchObject(want('tablet_skill_bottom.jpg'));
+  }, 300_000);
+
+  it('육성 시작: 육성마·SSR 서포트·부모·시나리오 이름', async () => {
+    const img = await load('tablet_start.jpg');
+    const e = last(await run([img], ocr), 'training-start');
+    expect(e.trainee[0]?.id).toBe('107702');
+    // 둘째·셋째 칸은 SR: 대조할 그림(ORB)이 SSR만 있어 비운다. 엉뚱한 카드를 넣지 않는지 본다
+    expect(e.supports.map((s) => s[0]?.id ?? null)).toEqual([
+      '30179',
+      null,
+      null,
+      '30032',
+      '30215',
+      '30257',
+    ]);
+    expect(e.parents.map((p) => p[0]?.id)).toEqual(['110501', '100501']);
+    expect(e.scenario).toBe(truth.start['tablet_start.jpg']!.scenario);
+  }, 300_000);
+});

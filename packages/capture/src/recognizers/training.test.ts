@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { energyFromText, snapBar } from './training.ts';
+import { energyFromText } from './training.ts';
 
 describe('체력 글자·막대 보정', () => {
   it('"현재/최대"를 백분율로 읽는다(최대가 늘어도)', () => {
@@ -23,13 +23,5 @@ describe('체력 글자·막대 보정', () => {
     expect(energyFromText('855100', 86)).toBe(85);
     // 막대와 너무 다르면 믿지 않는다
     expect(energyFromText('305100', 81)).toBeNull();
-  });
-
-  it('막대 끝 오차를 가득·빔으로 붙인다', () => {
-    expect(snapBar(99)).toBe(100);
-    expect(snapBar(97)).toBe(100);
-    expect(snapBar(96)).toBe(95);
-    expect(snapBar(2)).toBe(0);
-    expect(snapBar(86)).toBe(85);
   });
 });

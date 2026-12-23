@@ -164,6 +164,7 @@ export const m = {
     } satisfies Record<StatKeyName, string>,
     recovery: '필요 회복',
     openStamina: '온존 계산 열기',
+    checkRunner: '주자 점검',
     ruleMin: (pct: number) => `균형 규칙 ${pct}% 이상`,
     recoveryUnit: '%',
     recoveryHelp: (r: {

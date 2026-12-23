@@ -1,5 +1,5 @@
 import type { RefObject } from 'preact';
-import { useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
 import { listedCards } from '@uma/feature-collection/selectors';
 import { ASSET_BASE } from '@uma/runtime';
@@ -8,6 +8,7 @@ import {
   Button,
   Collapsible,
   HelpIcon,
+  ImageCard,
   Picker,
   Stat,
   StatRow,
@@ -24,6 +25,7 @@ import type { Design, DesignContext } from './model.ts';
 import { traineeId } from './model.ts';
 import { ExtraCards, MissingSkills, missingTargets, RequiredSkills } from './SkillLines.tsx';
 import { SlotDrawer } from './SlotDrawer.tsx';
+import { openCases } from './view.ts';
 
 /** 인자작 대상과 가계도 계획 */
 function Trainee({
@@ -50,30 +52,46 @@ function Trainee({
     [data, ctx.includeUpcoming, ctx.today],
   );
 
+  const id = traineeId(state);
+  const current = id ? data.catalog.card(id) : undefined;
+
   return (
-    <div class="deck-row">
-      <div class="deck-grow" ref={traineeBox}>
+    <div class="deck-section">
+      {id && (
+        <div class="deck-row" role="group" aria-label={m.trainee.label}>
+          <ImageCard src={assetUrl('cards', id, 48, ASSET_BASE)} alt="" size={48} />
+          <span class="uma-strong">{current?.display.label ?? id}</span>
+          {state.plan && (
+            <>
+              <Badge tone="accent" icon="tree">
+                {m.trainee.plan}
+              </Badge>
+              <HelpIcon>{m.trainee.planHelp}</HelpIcon>
+              <Button size="sm" variant="ghost" onClick={() => void save({ plan: null })}>
+                {m.trainee.clearPlan}
+              </Button>
+            </>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => void save({ trainee: null, plan: null })}
+          >
+            {m.trainee.clear}
+          </Button>
+        </div>
+      )}
+      <div ref={traineeBox}>
         <Picker
           label={m.trainee.label}
           placeholder={m.trainee.placeholder}
           mode="popover"
           limit={30}
           options={traineeOptions}
-          value={traineeId(state)}
+          value={id}
           onChange={(v) => void save({ trainee: v, plan: null })}
         />
       </div>
-      {state.plan && (
-        <span class="deck-row">
-          <Badge tone="accent" icon="tree">
-            {m.trainee.plan}
-          </Badge>
-          <HelpIcon>{m.trainee.planHelp}</HelpIcon>
-          <Button size="sm" variant="ghost" onClick={() => void save({ plan: null })}>
-            {m.trainee.clearPlan}
-          </Button>
-        </span>
-      )}
     </div>
   );
 }
@@ -118,13 +136,21 @@ export function FactorTab({ ctx, design }: { ctx: DesignContext; design: Design 
   const { data, state } = ctx;
   const missing = missingTargets(design);
   const [selected, setSelected] = useState<string | null>(null);
+  const [finding, setFinding] = useState(false);
+  // 다른 기능이 스킬을 넘기면(deck.wantSkills) 카드 찾기를 펼친다
+  const asked = openCases.value;
+  useEffect(() => {
+    if (!asked) return;
+    setFinding(true);
+    openCases.value = false;
+  }, [asked]);
   const traineeBox = useRef<HTMLDivElement>(null);
   const focusTrainee = () => traineeBox.current?.querySelector('input')?.focus();
 
   return (
     <div class="deck-stack">
       <Trainee ctx={ctx} traineeBox={traineeBox} />
-      <Collapsible title={cm.title(state.required.length)}>
+      <Collapsible title={cm.title(state.required.length)} open={finding} onOpenChange={setFinding}>
         <CasesPanel ctx={ctx} design={design} />
       </Collapsible>
       <Summary data={data} design={design} />

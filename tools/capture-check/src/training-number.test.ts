@@ -36,6 +36,10 @@ import { loadCv, ROOT } from './harness.ts';
 
 const DIR = path.join(ROOT, 'fixtures/capture/tablet');
 interface Hud {
+  hp: number;
+  hpMax: number;
+  /** 훈련을 고른 화면: hp가 훈련 뒤의 값 */
+  preview?: boolean;
   turnsLeft: number | null;
   stats: number[];
   skillPt: number;
@@ -43,8 +47,10 @@ interface Hud {
 const truth = (
   JSON.parse(fs.readFileSync(path.join(DIR, 'truth.json'), 'utf8')) as { hud: Record<string, Hud> }
 ).hud;
-/** '실전' 메인은 화면 판별이 따로 필요하다(D96) */
-const names = Object.keys(truth).filter((n) => n !== 'tablet_hud_race.jpg');
+const names = Object.keys(truth);
+/** '실전' 메인은 남은 턴이 없고 스탯 줄이 아래에 있다(D96) */
+const RACE = 'tablet_hud_race.jpg';
+const plain = names.filter((n) => n !== RACE);
 
 async function load(name: string, width?: number): Promise<RgbaImage> {
   const s = sharp(path.join(DIR, name));
@@ -91,13 +97,25 @@ const run = async (frames: RgbaImage[]) =>
       ? [{ turnsLeft: e.turnsLeft, stats: e.stats, skillPt: e.skillPt }]
       : [],
   );
-const wanted = ({ turnsLeft, stats, skillPt }: Hud) => ({ turnsLeft, stats, skillPt });
+const wanted = ({ turnsLeft, stats, skillPt }: Pick<Hud, 'turnsLeft' | 'stats' | 'skillPt'>) => ({
+  turnsLeft,
+  stats,
+  skillPt,
+});
 
 describe('육성 HUD 숫자: 태블릿 실기기 프레임', () => {
   it.each(names)('%s: 글자 인식과 상관없이 첫 프레임에 모두 맞는다', async (name) => {
     expect(await run([await load(name)])).toEqual([wanted(truth[name]!)]);
     // 받는 프레임이 더 작아도 같다
     expect(await run([await load(name, 540)])).toEqual([wanted(truth[name]!)]);
+  });
+
+  it.each(names)('%s: 체력 비율도 1 안에서 맞는다(D119)', async (name) => {
+    const [e] = (await runEvents([await load(name)])).filter((x) => x.type === 'training-hud');
+    const { hp, hpMax, preview } = truth[name]!;
+    // 훈련을 고른 화면의 글자는 훈련 뒤의 값이다. 막대는 끝까지 차 있었으므로 지금 체력은 100(D114)
+    const want = preview ? 100 : Math.round((hp / hpMax) * 100);
+    expect(Math.abs((e!.energy ?? -100) - want)).toBeLessThanOrEqual(1);
   });
 
   it('턴이 이어지는 동안 틀린 값을 한 번도 내지 않고, 다음 프레임까지는 맞는 값이 된다', async () => {
@@ -159,7 +177,7 @@ describe('readDigits: 화면이 움직이는 순간', () => {
   it('멈춘 칸은 확실하게 읽고, 두 값이 겹쳐 보이면 틀린 값을 확실하다고 하지 않는다', async () => {
     let mixed = 0;
     for (const cell of cells)
-      for (const name of names) {
+      for (const name of plain) {
         const a = await cut(name, cell);
         const want = String(cell.of(truth[name]!));
         // 48: 처음 읽을 때, 64: 같은 그림을 다시 읽어 확인할 때
@@ -168,7 +186,7 @@ describe('readDigits: 화면이 움직이는 순간', () => {
             text: want,
             sure: true,
           });
-        for (const other of names) {
+        for (const other of plain) {
           const b = await cut(other, cell);
           for (const t of [0.2, 0.35, 0.5]) {
             const r = readDigits(binarizeForOcr(mix(a, b, t)));
@@ -177,6 +195,6 @@ describe('readDigits: 화면이 움직이는 순간', () => {
           }
         }
       }
-    expect(mixed).toBe(cells.length * names.length ** 2 * 3);
+    expect(mixed).toBe(cells.length * plain.length ** 2 * 3);
   }, 60_000);
 });

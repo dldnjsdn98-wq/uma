@@ -10,6 +10,7 @@ export const cm = {
   clear: '모두 빼기',
   remove: (name: string) => `${name} 빼기`,
   tooMany: (max: number) => `스킬은 ${max}개까지 담을 수 있어요`,
+  notAdded: (max: number, n: number) => `스킬은 ${max}개까지라 ${n}개는 담지 못했어요`,
   scope: { label: '카드 범위', mine: '보유 + 대여', any: '출시된 모든 카드' },
   scopeHelp: '보유 5장과 대여 1장으로 찾아요. 모든 카드로 짜면 미보유 카드에 표시가 붙어요',
   empty: '챙길 스킬을 담으면 얻을 수 있는 경우를 보여 줘요',

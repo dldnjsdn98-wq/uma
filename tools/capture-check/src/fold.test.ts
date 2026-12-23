@@ -299,7 +299,8 @@ describe.skipIf(!fs.existsSync(DIR) || !hasKoreanFont)(
     it('HUD: 시기·남은 턴·스탯 5종·스킬 Pt·체력', async () => {
       const want = {
         fold_training_21: { turns: 11, stats: [136, 103, 128, 79, 124], pt: 180, energy: 100 },
-        fold_training_22: { turns: 11, stats: [136, 103, 128, 79, 124], pt: 180, energy: 80 },
+        // 훈련을 고른 화면: 글자는 훈련 뒤의 값(80)이고 지금 체력은 100이다(D114)
+        fold_training_22: { turns: 11, stats: [136, 103, 128, 79, 124], pt: 180, energy: 100 },
         unfold_training_16: { turns: 8, stats: [154, 112, 150, 104, 150], pt: 223, energy: 65 },
       };
       for (const [name, w] of Object.entries(want)) {

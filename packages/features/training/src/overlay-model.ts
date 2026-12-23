@@ -3,6 +3,8 @@
  * 데스크톱 오버레이 창과 안드로이드 버블(T19)이 같은 OverlaySnapshot을 그린다
  */
 import {
+  choiceLabels,
+  hasChoices,
   hintRows,
   latestTurn,
   missedSkills,
@@ -145,8 +147,11 @@ function shownEvent(
   const cur = s.current;
   if (!cur) return { event: null };
   const known = cur.eventId ? i.events?.byId(cur.eventId) : undefined;
+  // 고를 것이 없으면(결과가 정해진 이벤트) 알리지 않는다: 버블의 '!'는 이 값으로 뜬다(D114)
+  if (known && !known.event.choices.some((c) => c.kind === 'choice')) return { event: null };
   if (known) {
     const planned = i.events && plannedNow(s, i.events);
+    const labels = choiceLabels(known, cur);
     const list = plannedFirst(known.event.choices, (c) => c.index === planned?.choiceIndex);
     return {
       event: {
@@ -154,7 +159,7 @@ function shownEvent(
         choices: list.map((c) => {
           const sum = summarizeChoice(c);
           return {
-            label: c.label ?? m.helper.choice(c.index),
+            label: labels[known.event.choices.indexOf(c)] ?? m.helper.choice(c.index),
             effects: describeChoice(sum),
             important: sum.hints.some((h) => isImportant(gradeOf(i.profile, h.skillId))),
             ...(planned?.choiceIndex === c.index ? { planned: plannedView(planned) } : {}),
@@ -165,6 +170,7 @@ function shownEvent(
   }
   // 내 기록으로 맞춘 이벤트: 저장한 선택지와 결과 문구
   const my = cur.myEventId ? i.myEvents?.byId(cur.myEventId) : undefined;
+  if (my && !my.choices.length) return { event: null };
   if (my)
     return {
       event: {
@@ -178,7 +184,7 @@ function shownEvent(
       },
     };
   // 데이터에도 내 기록에도 없는 이벤트: 제목만(저장은 앱 창에서, 버블은 단추를 연결한 뒤)
-  return !cur.eventId && cur.title
+  return !cur.eventId && cur.title && hasChoices(cur.choices)
     ? { event: null, unknownEvent: { title: cur.title } }
     : { event: null };
 }

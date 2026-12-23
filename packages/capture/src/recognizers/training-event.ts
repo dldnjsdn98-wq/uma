@@ -94,6 +94,8 @@ interface EventReads {
   tries: number;
   choices: string[];
   choiceReads: number;
+  /** 마지막으로 읽을 때 찾은 단추 수 */
+  bands: number;
   dialogSig: Uint8Array | null;
   hintReads: number;
   hintSeen: Set<string>;
@@ -105,6 +107,7 @@ const newReads = (): EventReads => ({
   tries: 0,
   choices: [],
   choiceReads: 0,
+  bands: 0,
   dialogSig: null,
   hintReads: 0,
   hintSeen: new Set(),
@@ -114,8 +117,15 @@ const newReads = (): EventReads => ({
  * 선택지 글자. 단추를 색(밝은 가로 띠)으로 찾는다: 기기 화면비에 따라 단추 높이가 달라 고정 칸이 빗나갔다
  * (태블릿 choices=0). 띠가 없으면 고정 칸
  */
-async function readChoices(frame: AnalyzedFrame, ctx: RecognizerContext, key: string) {
+async function readChoices(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  key: string,
+  /** 다 읽은 뒤: 단추가 둘 이상 새로 나온 때만 다시 읽는다 */
+  lateOnly: boolean,
+): Promise<{ read: string[]; bands: number } | null> {
   const found = await findChoices(frame, ctx);
+  if (lateOnly && found.bands.length < 2) return null;
   const slots = found.bands.length ? found.bands : fixedChoices(frame);
   // 단추 하나라도 패널에 덮이면 일부만 읽게 되니 다음 프레임으로 미룬다(D85)
   if (slots.some((s) => covered(frame, s, COVER_LINE))) return null;
@@ -127,7 +137,7 @@ async function readChoices(frame: AnalyzedFrame, ctx: RecognizerContext, key: st
   ctx.debug?.(
     `UmaCapture choices key=${key} bands=${found.bands.length} read=${read.length} window=${found.window ? 1 : 0}`,
   );
-  return read;
+  return { read, bands: found.bands.length };
 }
 
 /** 프로필의 고정 선택지 칸(처음부터 이어진 것만) */
@@ -216,12 +226,20 @@ export function trainingEventRecognizer(): ScreenRecognizer {
         }
       }
       const key = `e${segment}`;
-      // 들어온 다음 프레임부터(등장 효과가 끝난 뒤). 선택지는 두 번까지
-      if (!frame.kindChanged && reads.choiceReads < 2) {
-        const read = await attempt(ctx, `choices key=${key}`, () => readChoices(frame, ctx, key));
-        if (read) {
-          reads.choiceReads++;
-          if (read.length >= reads.choices.length) reads.choices = read;
+      // 들어온 다음 프레임부터(등장 효과가 끝난 뒤). 선택지는 두 번까지. 대화가 먼저 나오는 이벤트는 단추가 늦게 나오므로,
+      // 그동안 단추를 못 찾았으면 나온 뒤에 다시 읽는다(D114)
+      const late = reads.choiceReads >= 2;
+      if (!frame.kindChanged && (!late || reads.bands < 2)) {
+        const got = await attempt(ctx, `choices key=${key}`, () =>
+          readChoices(frame, ctx, key, late),
+        );
+        if (got) {
+          // 늦게 나온 단추는 등장 효과가 끝난 다음 프레임에 한 번 더 읽는다
+          reads.choiceReads = late ? 1 : reads.choiceReads + 1;
+          // 단추 없이 읽은 글자는 배경 그림일 수 있다: 단추를 찾으면 그쪽을 쓴다
+          if (got.read.length >= reads.choices.length || (got.bands >= 2 && reads.bands < 2))
+            reads.choices = got.read;
+          reads.bands = Math.max(reads.bands, got.bands);
         }
       }
       const hints =

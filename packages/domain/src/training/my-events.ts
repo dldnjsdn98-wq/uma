@@ -71,6 +71,10 @@ export function cleanMyEvent(e: MyEvent): MyEvent {
 /** 내 기록 대조 최소 비슷함(데이터 대조와 같다) */
 export const MY_EVENT_MATCH_MIN = EVENT_MATCH_MIN;
 
+/** 내 기록 id의 앞부분. 공개 데이터의 이벤트 id(s·c·g로 시작)와 겹치지 않는다 */
+export const MY_EVENT_ID = 'myev';
+export const isMyEventId = (id: string): boolean => id.startsWith(MY_EVENT_ID);
+
 export interface MyEventIndex {
   readonly items: readonly MyEvent[];
   byId(id: string): MyEvent | undefined;

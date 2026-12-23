@@ -93,6 +93,7 @@ const val = (skillId: string, o: Partial<SkillValuation>) => ({
   weight: 1,
   score: 1,
   grade: 'nice',
+  reasons: [],
   ...o,
 });
 const skills = [
@@ -378,6 +379,44 @@ describe('스킬 구입 화면', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: m.backup.import }));
     await waitFor(() => expect(toasts.success).toHaveBeenCalledWith(m.backup.restored));
     expect(S.budgetState.value.value.points).toBe(321);
+  });
+});
+
+describe('목표 주자의 고유·진화가 요구하는 스킬(D122)', () => {
+  beforeEach(async () => {
+    const need = val('105', {
+      score: 0,
+      reasons: [{ code: 'runner-trigger', skillIds: ['9'], kinds: ['unique', 'evolution'] }],
+    });
+    goal.profile.value = {
+      ...profile,
+      skills: [...profile.skills, need],
+      index: { ...profile.index, '105': profile.skills.length },
+    } as unknown as GoalProfile;
+    await setState({ rows: [ROWS[0]!, ROWS[1]!, row('105', '포지션 센스')], points: 300 });
+  });
+
+  it('점수가 0이어도 우선 구매로 추천하고 이유를 보인다. 끄면 끈 대로 둔다', async () => {
+    await ready();
+    const picks = () => cells(screen.getByRole('table', { name: m.result.caption }), NAMES);
+    expect(picks()[0]).toEqual([
+      '포지션 센스',
+      '우선 구매: 고유와 진화 발동',
+      '있으면 좋음',
+      '120',
+      '0.00',
+    ]);
+    const d = openRow('포지션 센스');
+    expect(
+      within(d).getByText('육성할 우마무스메의 고유와 진화 스킬이 발동하려면 필요해요'),
+    ).toBeTruthy();
+    const required = within(d).getByRole('checkbox', { name: m.detail.required });
+    expect((required as HTMLInputElement).checked).toBe(true);
+    // 저장된 행은 그대로라 목표를 바꾸면 우선 구매도 사라진다
+    expect(stored('포지션 센스').required).toBe(false);
+    fireEvent.click(required);
+    await waitFor(() => expect(picks().map((r) => r[0])).not.toContain('포지션 센스'));
+    expect(stored('포지션 센스')).toMatchObject({ required: false, requiredByUser: true });
   });
 });
 

@@ -28,7 +28,8 @@ import { appSettings } from '@uma/feature-shell/selectors';
 import {
   compactLog,
   entryFromRecognition,
-  isNewRun,
+  newRunEvidence,
+  withoutUnread,
   isSameTurn,
   hintsForBudget,
   latestTurn,
@@ -45,6 +46,7 @@ import {
   cleanMyEvent,
   draftMyEvent,
   matchEventTitle,
+  MY_EVENT_ID,
   myEventsInData,
   type MyEvent,
   type MyEventDraft,
@@ -65,7 +67,7 @@ import {
   titleLookup,
   type ExtraOwners,
 } from './data.ts';
-import { hudHeld, startFrameWatch, stopFrameWatch, watchFrame } from './frame-watch.ts';
+import { readingFrom, startFrameWatch, stopFrameWatch, watchFrame } from './frame-watch.ts';
 import { matchDiag, summarize } from './model.ts';
 import { newRunWatch, type NewRunWatch } from './new-run.ts';
 import { onScreen, onSkillRows, keepWatching } from './skill-rows.ts';
@@ -152,8 +154,12 @@ export function closeSaveEvent(): void {
 /** 새 기록 저장(정리·id·시각을 붙임) */
 export async function saveNewMyEvent(e: MyEvent): Promise<MyEvent> {
   const now = new Date().toISOString();
-  const rec = cleanMyEvent({ ...e, id: createId('myev'), savedAt: now, updatedAt: now });
+  const key = saveEventFor.value;
+  const rec = cleanMyEvent({ ...e, id: createId(MY_EVENT_ID), savedAt: now, updatedAt: now });
   await saveMyEvent(rec);
+  // 제목을 고쳐 저장했거나 '이 기록이 아님'으로 뺀 이벤트도 방금 저장한 기록으로 맞춘다
+  const cur = state.value.current;
+  if (key && cur?.key === key && cur.myEventId !== rec.id) assignEvent(key, rec.id);
   return rec;
 }
 
@@ -187,6 +193,7 @@ export const state = computed<TrainingState>(() =>
     events: deckEvents.value?.index ?? null,
     skills: skills.value,
     myEvents: myEventIndex.value,
+    scenarios: scenarios.value,
   }),
 );
 
@@ -221,10 +228,11 @@ export async function initTraining(): Promise<void> {
 /** 제목 원문 → 색인 대조 결과(같은 원문을 다시 대조하지 않는다) */
 const titleOwnerCache = new Map<string, TitleOwner[]>();
 /** 덱 밖 이벤트 주인(제목 색인으로 찾음). 세션이 바뀌면 비운다 */
-const extraOwners = signal<ExtraOwners>({ supports: [], chara: null });
+const NO_EXTRA: ExtraOwners = { supports: [], chara: null, shared: [] };
+const extraOwners = signal<ExtraOwners>(NO_EXTRA);
 effect(() => {
   void activeId.value;
-  extraOwners.value = { supports: [], chara: null };
+  extraOwners.value = NO_EXTRA;
 });
 
 effect(() => {
@@ -242,16 +250,26 @@ effect(() => {
   const deck = state.value.deck;
   const supports = new Set(cur.supports);
   let chara = cur.chara;
+  const shared = new Map(cur.shared.map((o) => [o.eventId, o]));
   for (const t of titles) {
     let owners = titleOwnerCache.get(t);
     if (!owners) titleOwnerCache.set(t, (owners = lookup(t)));
     for (const o of owners) {
+      if (o.eventId) {
+        // 육성마를 알면 다른 육성마의 이벤트는 아니다
+        if (o.kind === 'support' || !deck.trainee) shared.set(o.eventId, o);
+        continue;
+      }
       if (o.kind === 'support' && !deck.supports.includes(o.id)) supports.add(o.id);
       if (o.kind === 'chara' && !deck.trainee && !chara) chara = o.id;
     }
   }
-  if (supports.size !== cur.supports.length || chara !== cur.chara)
-    extraOwners.value = { supports: [...supports], chara };
+  if (
+    supports.size !== cur.supports.length ||
+    chara !== cur.chara ||
+    shared.size !== cur.shared.length
+  )
+    extraOwners.value = { supports: [...supports], chara, shared: [...shared.values()] };
 });
 
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
@@ -350,7 +368,8 @@ export async function persistNow(): Promise<void> {
 export function append(body: TrainingEntryBody, key?: string): void {
   if (!activeId.value) return;
   const entry = {
-    ...body,
+    // 새 기록의 첫 턴에는 앞 육성의 값이 들어가지 않게 한다(D126)
+    ...(body.kind === 'hud' && !state.value.turns.length ? withoutUnread(body) : body),
     key: key ?? `m:${createId()}`,
     seq: nextSeq(activeLog.value),
     at: Date.now(),
@@ -582,16 +601,16 @@ export async function startLive(source: FrameSource): Promise<void> {
   // 연결마다 인식기 key가 처음부터 다시 시작하므로 접두어로 구분한다
   const conn = `c${Date.now().toString(36)}`;
   const profiles = loadScreenProfiles();
-  const watch = newRunWatch<HudEntry>((hud) => isNewRun(state.value, hud));
+  const watch = newRunWatch<HudEntry>((hud) => newRunEvidence(state.value, hud));
   newRun = watch;
   /** 새 세션으로 넘어간다(덱은 비운 채). 이전 세션은 지우지 않고 남겨 [되돌리기]로 돌아갈 수 있다 */
-  const rollOver = (x: { key: string; body: TrainingEntryBody }) => {
+  const rollOver = (xs: { key: string; body: TrainingEntryBody }[]) => {
     const prev = activeId.value;
     if (diagOn.value) debugLog('UmaCapture session new-run');
     rollover = startSession().then(() => {
       rollover = null;
       rolledFrom.value = prev;
-      append(x.body, `${conn}:${x.key}`);
+      for (const x of xs) append(x.body, `${conn}:${x.key}`);
     });
   };
   const pipeline = createCapturePipeline({
@@ -627,16 +646,19 @@ export async function startLive(source: FrameSource): Promise<void> {
       // 끝낸 육성에는 더 적지 않는다. 육성 시작 화면이 새로 나오면 새 육성이다(끝내기 전부터 떠 있던 것은 뺀다)
       if (waiting && !isHud(x)) {
         const old = activeLog.value.some((e) => e.key === `${conn}:${x.key}`);
-        if (x.body.kind === 'deck-seen' && !old) rollOver(x);
+        if (x.body.kind === 'deck-seen' && !old) rollOver([x]);
         return;
       }
       if (isHud(x)) {
         if (leftover && !state.value.turns.length && isSameTurn(leftover, x.body)) return;
-        if (waiting)
-          seenAfterEnd = isNewRun(state.value, x.body) ? { ...x, key: `${conn}:${x.key}` } : null;
+        if (waiting) {
+          const seen = newRunEvidence(state.value, x.body);
+          if (seen !== 'unsure')
+            seenAfterEnd = seen === 'yes' ? { ...x, key: `${conn}:${x.key}` } : null;
+        }
         const to = watch.hud(x, Date.now());
         if (to === 'hold' && diagOn.value) debugLog('UmaCapture session new-run?');
-        if (to === 'new') rollOver(x);
+        if (typeof to !== 'string') rollOver(to);
         if (waiting || to !== 'append') return;
       }
       append(x.body, `${conn}:${x.key}`);
@@ -664,7 +686,7 @@ export async function startLive(source: FrameSource): Promise<void> {
         if (x) rollOver(x);
       }
       if (live.value?.source === source)
-        watchFrame(info.kind, trainingCover(info, profiles, hudHeld()));
+        watchFrame(info.kind, trainingCover(info, profiles, readingFrom()));
       lastFrame.value = toFrameDiag(info);
       // 진단: 가져오기와 같은 frame 줄 + 판정 못 한 화면은 육성 화면 후보별 탐침 색(시작·스킬 화면 보정 근거)
       if (diagOn.value) {

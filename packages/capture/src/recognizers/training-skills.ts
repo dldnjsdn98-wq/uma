@@ -1,5 +1,11 @@
 import type { NormRect, RecognitionEvent, TrainingSkillRow } from '@uma/schema/capture';
-import { majorityVote, regionSignature, signatureMaxDiff, type Rect } from '@uma/vision';
+import {
+  colorDistance,
+  majorityVote,
+  regionSignature,
+  signatureMaxDiff,
+  type Rect,
+} from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
 import {
   AGREE,
@@ -18,6 +24,8 @@ interface SkillRowTrack {
   names: string[];
   lvs: (number | null)[];
   costs: (number | null)[];
+  /** 마지막으로 읽었을 때 '획득 완료' 표시가 있었는지 */
+  acquired: boolean;
   tries: number;
   last: string;
   /** 같은 자리에 다른 스킬이 들어온 횟수(key를 새로 만든다) */
@@ -30,6 +38,7 @@ const newTrack = (changes = 0): SkillRowTrack => ({
   names: [],
   lvs: [],
   costs: [],
+  acquired: false,
   tries: 0,
   last: '',
   changes,
@@ -39,15 +48,88 @@ const newTrack = (changes = 0): SkillRowTrack => ({
 /** 줄 간격의 이 비율보다 많이 움직이면 스크롤 중(멈춘 화면의 이동량 추정 오차는 그보다 작다) */
 const MOVING = 0.02;
 
+/** 줄 카드 오른쪽 안쪽 세로 띠(카드 폭 비율): 글자가 없고, 줄 사이에서는 흰 바탕이 보인다 */
+const EDGE = [0.975, 0.02] as const;
+/** 줄 사이 흰 바탕의 최소 밝기(채널별). 카드는 은색·금색·보라 모두 이보다 어두운 채널이 있다 */
+const GAP_MIN = 235;
+/** '획득 완료' 표시(분홍 알약)가 Pt 칸을 채우는 최소 비율 */
+const BADGE_MIN = 0.25;
+
+/**
+ * 줄 카드의 윗변이 첫 줄 자리(card)에서 얼마나 밀렸는지(0 ~ 줄 간격)를 그림에서 잰다. 목록 중간에서 화면에 들어오거나
+ * 빠른 스크롤로 이동량을 놓쳐도 줄 자리를 안다. 경계가 안 보이면 null, 줄 간격이 프로필과 다르면 'mismatch'
+ */
+async function rowPhase(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  card: Rect,
+  list: Rect,
+  step: number,
+): Promise<number | 'mismatch' | null> {
+  const strip: Rect = {
+    x: Math.round(card.x + card.width * EDGE[0]),
+    y: list.y,
+    width: Math.max(2, Math.round(card.width * EDGE[1])),
+    height: list.height,
+  };
+  if (covered(frame, strip, 0)) return null;
+  const { data, width, height } = await ctx.analyzer.crop(frame.info.id, strip, 4096);
+  const k = strip.height / height;
+  const isGap = (y: number) => {
+    for (let c = 0; c < 3; c++) {
+      let sum = 0;
+      for (let x = 0; x < width; x++) sum += data[(y * width + x) * 4 + c]!;
+      if (sum < GAP_MIN * width) return false;
+    }
+    return true;
+  };
+  // 위아래가 모두 보이는 틈의 가운데로 잰다: 줄 둘레에 그린 우리 테두리(TRN-12)가 덜 지워져 틈이 좁아져도 가운데는 그대로다
+  const gap = step - card.height;
+  const tops: number[] = [];
+  let from = -1;
+  for (let y = 1; y < height; y++) {
+    if (isGap(y)) {
+      if (from < 0 && !isGap(y - 1)) from = y;
+      continue;
+    }
+    const size = (y - from) * k;
+    if (from >= 0 && size >= gap * 0.3 && size <= gap * 1.5)
+      tops.push(list.y + ((from + y) / 2) * k + gap / 2);
+    from = -1;
+  }
+  if (!tops.length) return null;
+  const wrap = (v: number) => v - Math.round(v / step) * step;
+  const base = tops[0]!;
+  const off = tops.map((t) => wrap(t - base));
+  if (off.some((v) => Math.abs(v) > step * MOVING * 2)) return 'mismatch';
+  const top = base + off.reduce((a, b) => a + b, 0) / off.length;
+  return (((card.y - top) % step) + step) % step;
+}
+
+/** Pt 칸에 '획득 완료' 표시(분홍 알약)가 있는지 */
+async function acquiredBadge(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  rect: Rect,
+): Promise<boolean> {
+  const { data, width, height } = await ctx.analyzer.crop(frame.info.id, rect, 4096);
+  let n = 0;
+  for (let i = 0; i < width * height * 4; i += 4)
+    if (colorDistance([data[i]!, data[i + 1]!, data[i + 2]!], [255, 52, 116]) <= 40) n++;
+  return n >= width * height * BADGE_MIN;
+}
+
 const isSure = (v: { votes: number; conflict: boolean }) => v.votes >= AGREE && !v.conflict;
 
 /**
- * 줄 상자: 가로는 목록 전체, 세로는 글자 묶음(이름~힌트 Lv·필요 Pt)을 가운데 둔 줄 간격만큼. 목록 밖은 자른다.
+ * 줄 상자: 프로필에 카드 자리(row0.card)가 있으면 그 카드. 없으면 가로는 목록 전체, 세로는 글자 묶음(이름~힌트 Lv·
+ * 필요 Pt)을 가운데 둔 줄 간격만큼. 목록 밖은 자른다.
  * 프레임 전체 기준으로 정규화하고 소수 셋째 자리로 맞춘다(추정 오차로 같은 자리를 다시 알리지 않게)
  */
 function rowRect(
   frame: AnalyzedFrame,
   slots: { name: Rect; lv: Rect | null; cost: Rect | null },
+  card: Rect | null,
   list: Rect,
   step: number,
   dy: number,
@@ -55,12 +137,13 @@ function rowRect(
   const texts = [slots.name, slots.lv, slots.cost].filter((r): r is Rect => !!r);
   const top = Math.min(...texts.map((r) => r.y));
   const bottom = Math.max(...texts.map((r) => r.y + r.height));
-  const y0 = (top + bottom - step) / 2 + dy;
+  const box = card ?? { ...list, y: (top + bottom - step) / 2, height: step };
+  const y0 = box.y + dy;
   const y1 = Math.max(list.y, y0);
-  const y2 = Math.min(list.y + list.height, y0 + step);
+  const y2 = Math.min(list.y + list.height, y0 + box.height);
   const { width, height } = frame.info;
   const n = (v: number) => Math.min(1, Math.max(0, Math.round(v * 1000) / 1000));
-  return [n(list.x / width), n(y1 / height), n(list.width / width), n((y2 - y1) / height)];
+  return [n(box.x / width), n(y1 / height), n(box.width / width), n((y2 - y1) / height)];
 }
 
 /**
@@ -77,9 +160,12 @@ async function readSkillRow(
 ): Promise<void> {
   const at = (r: Rect): Rect => ({ ...r, y: r.y + dy });
   const name = await readRegion(frame, ctx, at(slots.name));
-  const lv = slots.lv && (await readRegion(frame, ctx, at(slots.lv)));
-  const c = slots.cost && (await readRegion(frame, ctx, at(slots.cost), { numeric: true }));
+  const acquired = !!slots.cost && (await acquiredBadge(frame, ctx, at(slots.cost)));
+  const lv = !acquired && slots.lv && (await readRegion(frame, ctx, at(slots.lv)));
+  const c =
+    !acquired && slots.cost && (await readRegion(frame, ctx, at(slots.cost), { numeric: true }));
   t.tries++;
+  t.acquired = acquired;
   if (name.text && name.text.length >= 2) t.names.push(name.text);
   if (lv) {
     // "힌트 Lv3": 끝 숫자 하나(Lv 글자가 숫자로 읽혀도 마지막 자리가 단계)
@@ -89,27 +175,39 @@ async function readSkillRow(
   if (c) t.costs.push(toNumber(c.text, 9999));
 }
 
-/** 멈춘 화면에서 다 읽은 줄의 이름 칸이 바뀌었는지(스크롤 없이 다른 스킬로 바뀜) */
+/**
+ * 카드 경계로 줄 자리를 맞춘 화면에서 스크롤한 뒤 같은 줄인지 보는 서명 기준.
+ * 태블릿 실측: 같은 줄은 1px 어긋나도 36 이하, 다른 스킬은 67 이상
+ */
+const SCROLLED_CHANGED = 50;
+
+/**
+ * 다 읽은 줄의 이름 칸이 바뀌었는지: 스크롤 없이 다른 스킬로 바뀌었거나, 이동량을 잘못 재어 다른 줄을 이 줄로 알았거나
+ * (aligned = 카드 경계로 줄 자리를 맞췄을 때만 본다)
+ */
 async function replacedInPlace(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
   t: SkillRowTrack,
   name: Rect,
   offset: number,
+  aligned: boolean,
 ): Promise<boolean> {
   const sig = regionSignature(await ctx.analyzer.crop(frame.info.id, name, 4096));
   const before = t.seen;
   t.seen = { sig, offset };
-  // 스크롤한 뒤에는 칸이 몇 픽셀 어긋날 수 있어 서명을 새로 잡기만 한다
-  return (
-    !!before && Math.abs(before.offset - offset) < 1 && signatureMaxDiff(sig, before.sig) > CHANGED
-  );
+  if (!before) return false;
+  const diff = signatureMaxDiff(sig, before.sig);
+  if (Math.abs(before.offset - offset) < 1) return diff > CHANGED;
+  // 스크롤한 뒤에는 칸이 몇 픽셀 어긋날 수 있어, 자리를 맞추지 못했으면 서명을 새로 잡기만 한다
+  return aligned && diff > SCROLLED_CHANGED;
 }
 
 /**
  * 육성 중 스킬 화면(TRN-03): 줄마다 이름·힌트 Lv·필요 Pt. 스크롤 추적으로 같은 줄을 알아본다.
  * 지금 보이는 줄의 자리는 `training-skill-rows`로 따로 낸다(TRN-12).
  * 줄 위치는 프로필 regions의 'row0.name'·'row0.lv'·'row0.cost'와 다음 줄 'row1.name'(간격)으로 정한다.
+ * 줄 카드 자리 'row0.card'가 있으면 카드 경계를 그림에서 찾아 줄 자리를 맞춘다(목록 중간에서 시작해도 읽는다).
  */
 export function trainingSkillsRecognizer(): ScreenRecognizer {
   let segment = 0;
@@ -135,6 +233,7 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
       const n1 = region(frame, 'row1.name');
       const lv0 = region(frame, 'row0.lv');
       const c0 = region(frame, 'row0.cost');
+      const card = region(frame, 'row0.card');
       if (!list || !n0 || !n1) return [];
       if (frame.kindChanged) {
         lastRows = '';
@@ -153,6 +252,12 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
       } else if (scroll.ok) offset += scroll.dy;
       const step = n1.y - n0.y;
       if (step <= 0) return [];
+      const measured =
+        card && (await attempt(ctx, 'skill phase', () => rowPhase(frame, ctx, card, list, step)));
+      if (typeof measured === 'number') {
+        const d = measured - offset;
+        offset += d - Math.round(d / step) * step;
+      }
       const phase = ((offset % step) + step) % step;
       const moving = lost || (!!scroll?.ok && Math.abs(scroll.dy) > step * MOVING);
       const slots = { name: n0, lv: lv0, cost: c0 };
@@ -172,7 +277,8 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
       };
       // 움직임은 줄을 읽기(OCR) 전에 알린다: 표시를 바로 지워야 한다
       if (moving) show({ type: 'training-skill-rows', at: frame.at, moving, rows: [] });
-      for (let k = -1; k * step < list.height + step; k++) {
+      // 줄 간격이 프로필과 다르면(설명을 줄인 목록 등) 자리를 모르므로 읽지 않는다
+      for (let k = -1; measured !== 'mismatch' && k * step < list.height + step; k++) {
         const dy = k * step - phase;
         const top = n0.y + dy;
         const bottom = Math.max(top + n0.height, lv0 ? lv0.y + dy + lv0.height : 0);
@@ -192,7 +298,7 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
           !moving &&
           isSure(majorityVote(t.names, voteKey)) &&
           (await attempt(ctx, `skill row=${index}`, () =>
-            replacedInPlace(frame, ctx, before, name, offset),
+            replacedInPlace(frame, ctx, before, name, offset, typeof measured === 'number'),
           ))
         ) {
           t = newTrack(t.changes + 1);
@@ -210,7 +316,7 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
         const key = `k${segment}:${index}${t.changes ? `~${t.changes}` : ''}`;
         visible.push({
           key,
-          rect: rowRect(frame, slots, list, step, dy),
+          rect: rowRect(frame, slots, card, list, step, dy),
           name: nv.value,
           sure: isSure(nv),
         });
@@ -220,15 +326,16 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
           at: frame.at,
           key,
           name: nv.value,
-          hintLv: majorityVote(t.lvs).value,
-          cost: majorityVote(t.costs).value,
+          hintLv: t.acquired ? null : majorityVote(t.lvs).value,
+          cost: t.acquired ? null : majorityVote(t.costs).value,
+          ...(t.acquired ? { acquired: true } : {}),
           raw: nv.tally.map((x) => x.value),
         };
         const s = contentKey(e);
         if (s === t.last) continue;
         t.last = s;
         ctx.debug?.(
-          `UmaCapture skill key=${e.key} name_len=${nv.value.length} votes=${nv.votes}/${nv.total} lv=${e.hintLv ?? 'n'} sp=${e.cost ?? 'n'}`,
+          `UmaCapture skill key=${e.key} name_len=${nv.value.length} votes=${nv.votes}/${nv.total} lv=${e.hintLv ?? 'n'} sp=${e.cost ?? 'n'}${t.acquired ? ' acquired=1' : ''}`,
         );
         out.push(e);
       }

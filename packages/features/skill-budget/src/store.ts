@@ -23,6 +23,8 @@ const budgetRowSchema = z.object({
   reviewed: z.boolean(),
   owned: z.boolean(),
   required: z.boolean(),
+  /** 우선 구매를 직접 켜거나 껐음. 없으면 목표가 요구하는 스킬을 자동으로 우선 구매로 본다(D122) */
+  requiredByUser: z.boolean().optional(),
   source: z.enum(ROW_SOURCES),
   /** 근거 원문(사진·텍스트에서 읽은 부분) */
   raw: z.string().max(400),

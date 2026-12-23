@@ -7,7 +7,7 @@ import type {
 } from '@uma/domain/deck';
 import type { IconName } from '@uma/schema';
 import { Badge, Button, Chip, Collapsible, HelpIcon, type BadgeTone } from '@uma/ui';
-import { skillName, supportLabel } from './labels.ts';
+import { parentCardNames, skillName, supportLabel } from './labels.ts';
 import { Legend } from './Legend.tsx';
 import { m } from './messages.ts';
 import type { Design, DesignContext } from './model.ts';
@@ -38,6 +38,7 @@ const REQUIRED_TONE: Record<RequiredState, { tone: BadgeTone; icon: IconName }> 
   banned: { tone: 'danger', icon: 'error' },
   mismatch: { tone: 'warn', icon: 'warning' },
   unique: { tone: 'neutral', icon: 'info' },
+  parent: { tone: 'neutral', icon: 'tree' },
   upper: { tone: 'neutral', icon: 'info' },
   deck: { tone: 'ok', icon: 'success' },
   body: { tone: 'ok', icon: 'success' },
@@ -48,7 +49,10 @@ const REQUIRED_TONE: Record<RequiredState, { tone: BadgeTone; icon: IconName }> 
 
 function RequiredLine({ r, ...line }: LineProps & { r: RequiredSkillStatus }) {
   const look = REQUIRED_TONE[r.state];
-  const help = m.required.help[r.state];
+  const parents = r.state === 'parent' ? parentCardNames(line.data, r.skillId) : [];
+  const help =
+    m.required.help[r.state] &&
+    m.required.help[r.state] + (parents.length ? m.required.parentCards(parents.join(', ')) : '');
   return (
     <li class="deck-line">
       <span class="uma-strong">{skillName(line.data, r.skillId)}</span>
