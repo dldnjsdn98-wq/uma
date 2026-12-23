@@ -784,7 +784,12 @@ describe('pipeline', () => {
     const port = fakeAnalyzer(items, script);
     const registry = createRecognizerRegistry();
     const off = registerDefaultRecognizers(registry);
-    expect(registry.ids()).toEqual(['ownership:cards', 'ownership:supports', 'factor']);
+    expect(registry.ids()).toEqual([
+      'ownership:cards',
+      'ownership:supports',
+      'factor',
+      'factor-reroll',
+    ]);
     const events: RecognitionEvent[] = [];
     const frames = script.map((_, i) => solid(i * 60));
     const p = createCapturePipeline({
