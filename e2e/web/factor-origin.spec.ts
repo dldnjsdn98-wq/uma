@@ -104,3 +104,49 @@ test('겹침 표에서 인자작에서 뺄 스킬을 고르고, 도움이 안 �
     await table.evaluate((t) => t.scrollWidth - t.parentElement!.clientWidth),
   ).toBeLessThanOrEqual(0);
 });
+
+test('겹침 표에서 뺀 ○ 스킬은 같은 계열의 ◎까지 덱의 대상에서 빠지고, 덱 화면에서 다시 넣으면 원래대로다(FAC-12) @phone', async ({
+  page,
+}) => {
+  const name = '마일 코너○';
+  /** 공략이 없는 대회라 덱은 같은 계열의 ◎를 핵심 대상으로 삼는다 */
+  const upper = '마일 코너◎';
+  await page.goto('./#/goal');
+  await saveNewGoal(page, 'cm42');
+  await addIndividual(page, '조부모 후보', [name]);
+  await addIndividual(page, '부모 후보', [name]);
+  const individual = page.url();
+  await page.getByRole('button', { name: '키운 정보 넣기' }).click();
+  const dialog = page.getByRole('dialog', { name: '키운 정보' });
+  await dialog.getByRole('button', { name: '부모 1: 고르기' }).click();
+  await dialog.getByRole('option', { name: '조부모 후보' }).click();
+  await dialog.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  /** 덱의 목표 스킬(카드별 목록과 못 얻는 목록)에 이 스킬이 있는지 */
+  const main = page.locator('main');
+  const openDeck = async () => {
+    await page.goto('./#/deck');
+    await main.getByRole('button', { name: '카드별 목표 스킬' }).click();
+    await main.getByRole('button', { name: /^못 얻는 목표 스킬/ }).click();
+  };
+  const target = main.getByText(upper, { exact: true });
+  await openDeck();
+  await expect(target.first()).toBeVisible();
+
+  await page.goto(individual);
+  await page.getByRole('button', { name: `${name} 인자작에서 빼기` }).click();
+  await expect(page.getByRole('button', { name: `${name} 인자작에 다시 넣기` })).toBeVisible();
+
+  await openDeck();
+  const excluded = main.getByRole('button', { name: '뺀 스킬 1개' });
+  await expect(excluded).toBeVisible();
+  await expect(target).toHaveCount(0);
+  await excluded.click();
+  await main.getByRole('button', { name: `${name} 다시 넣기` }).click();
+  await expect(excluded).toBeHidden();
+  await expect(target.first()).toBeVisible();
+
+  await page.goto(individual);
+  await expect(page.getByRole('button', { name: `${name} 인자작에서 빼기` })).toBeVisible();
+});
