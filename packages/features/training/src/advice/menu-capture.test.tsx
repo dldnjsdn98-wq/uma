@@ -293,6 +293,16 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
     }, 30_000);
   });
 
+  it('비교 표를 꺼도 읽은 훈련은 기록에 계속 적는다(D169)', async () => {
+    const { setAdviceGroup } = await import('./advice-state.ts');
+    await setAdviceGroup('compare', false);
+    await read(...set('b').slice(0, 2));
+    expect(table()).toEqual([]);
+    expect(Object.values(S.state.value.menus).flat()).toHaveLength(2);
+    await setAdviceGroup('compare', true);
+    expect(table().slice(0, 2)).toEqual(want('b').slice(0, 2));
+  }, 30_000);
+
   it('끝낸 육성에서는 받지 않는다', async () => {
     await read(...set('b').slice(0, 2));
     const { menuReads } = await import('./menu-reads.ts');

@@ -134,7 +134,7 @@ afterEach(async () => {
   cover.value = null;
   stalled.value = false;
   eventHeld.value = false;
-  await A.setAdviceOn(true);
+  await S.settings.update(({ advice: _a, adviceOff: _o, ...rest }) => rest);
   S.stopLive();
   for (const r of [...S.records.value]) await S.removeSession(r.id);
 });
@@ -409,6 +409,19 @@ describe('훈련 비교(2단계): 실기기 캡처의 정답 값', () => {
     await A.setAdviceOn(false);
     expect(A.compareNow.value).toBeNull();
   });
+  it('비교만 끄면 모자란 스탯이 돌아오고, 읽은 값은 계속 기록한다(D169)', async () => {
+    press('b', 'speed', 'guts');
+    expect(kinds()).toEqual(['low-energy']);
+    await A.setAdviceGroup('compare', false);
+    expect(A.compareNow.value).toBeNull();
+    expect('compare' in published.at(-1)!).toBe(false);
+    expect(kinds()).toEqual(['low-energy', 'stat-gap']);
+    press('b', 'wit');
+    expect(M.menuReads.value).toHaveLength(3);
+    // 끈 동안 누른 것도 켜면 바로 보인다
+    await A.setAdviceGroup('compare', true);
+    expect(seen()).toEqual(['speed', 'guts', 'wit']);
+  });
   it('패널: 훈련마다 한 줄, 안 본 훈련과 못 읽은 훈련은 글자로 적는다', () => {
     press('b', 'speed', 'guts');
     note({ selected: 'wit', gains: [5, 0, 0, 0, null], skillPt: 6, failRate: 0 });
@@ -428,5 +441,67 @@ describe('훈련 비교(2단계): 실기기 캡처의 정답 값', () => {
     ]);
     expect(screen.getByText('근성이')).toBeTruthy();
     expect(screen.getByText(m.advice.compare.mostReason)).toBeTruthy();
+  });
+});
+
+describe('보일 추천 고르기', () => {
+  const open = async () => {
+    const { LiveBar } = await import('../LiveBar.tsx');
+    render(<LiveBar />);
+    fireEvent.click(screen.getByRole('button', { name: m.advice.choose }));
+  };
+  const box = (g: keyof typeof m.advice.groups) =>
+    screen.getByRole<HTMLInputElement>('checkbox', { name: m.advice.groups[g] });
+  const main = () => screen.getByRole('switch', { name: m.advice.toggle });
+  const isOn = () => main().getAttribute('aria-checked') === 'true';
+
+  it('기본은 모두 켜짐. 하나를 끄면 바로 반영되고 오버레이도 따른다', async () => {
+    readHud({ energy: 30 });
+    expect(published.at(-1)!.advice!.map((a) => a.kind)).toEqual(['low-energy', 'stat-gap']);
+    await open();
+    for (const g of ['condition', 'stats', 'skills', 'events', 'compare'] as const)
+      expect(box(g).checked).toBe(true);
+    fireEvent.click(box('condition'));
+    await waitFor(() => expect(kinds()).toEqual(['stat-gap']));
+    expect(published.at(-1)!.advice!.map((a) => a.kind)).toEqual(['stat-gap']);
+    expect(S.settings.value.value.adviceOff).toEqual(['condition']);
+  });
+  it('모두 끄면 [추천 보기]가 꺼지고, 다시 켜면 모두 켜진다', async () => {
+    await open();
+    for (const g of ['condition', 'stats', 'skills', 'events', 'compare'] as const) {
+      fireEvent.click(box(g));
+      await waitFor(() => expect(box(g).checked).toBe(false));
+    }
+    expect(isOn()).toBe(false);
+    expect(kinds()).toEqual([]);
+    // 하나만 다시 켤 수도 있다
+    fireEvent.click(box('events'));
+    await waitFor(() => expect(isOn()).toBe(true));
+    fireEvent.click(box('events'));
+    await waitFor(() => expect(isOn()).toBe(false));
+    fireEvent.click(main());
+    await waitFor(() => expect(kinds()).toEqual(['stat-gap']));
+    expect(box('condition').checked).toBe(true);
+  });
+  it('[추천 보기]를 껐다 켜도 고른 것은 남는다', async () => {
+    await A.setAdviceGroup('stats', false);
+    await open();
+    fireEvent.click(main());
+    await waitFor(() => expect(isOn()).toBe(false));
+    expect(box('stats').disabled).toBe(true);
+    fireEvent.click(main());
+    await waitFor(() => expect(isOn()).toBe(true));
+    expect(box('stats').checked).toBe(false);
+    expect(box('events').checked).toBe(true);
+  });
+  it('예전 설정(칸 없음)은 모두 켜짐으로, 모르는 종류는 무시하고 남긴다', async () => {
+    const { settingsStore } = await import('../store.ts');
+    const old = { activeId: null, clickThrough: false, advice: true };
+    expect(settingsStore.schema.parse(old)).toEqual(old);
+    expect(A.adviceOff.value.size).toBe(0);
+    await S.settings.update((s) => ({ ...s, adviceOff: ['future'] }));
+    expect(A.adviceOff.value.size).toBe(0);
+    await A.setAdviceGroup('stats', false);
+    expect(S.settings.value.value.adviceOff).toEqual(['future', 'stats']);
   });
 });
