@@ -47,6 +47,11 @@ export {
   type SupportNameIndex,
 } from './recognizers/support-name.ts';
 export {
+  menuExitRecognizer,
+  MENU_LEFT_FRAMES,
+  type MenuExitOptions,
+} from './recognizers/training-menu-exit.ts';
+export {
   trainingHudRecognizer,
   trainingMenuRecognizer,
   trainingEventRecognizer,
