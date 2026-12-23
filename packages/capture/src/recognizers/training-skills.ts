@@ -305,6 +305,13 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
           rows.set(index, t);
         }
         const v = majorityVote(t.names, voteKey);
+        // 다 읽은 줄도 이름은 그대로인 채 '획득 완료'로 바뀔 수 있다(D129)
+        if (!hidden && !moving && isSure(v) && !t.acquired && c0) {
+          const cost = { ...c0, y: c0.y + dy };
+          t.acquired =
+            (await attempt(ctx, `skill row=${index}`, () => acquiredBadge(frame, ctx, cost))) ??
+            false;
+        }
         if (!hidden && !isSure(v) && t.tries < MAX_TEXT_READS) {
           const track = t;
           // 한 줄의 오류로 앞줄에서 이미 '보냈다'고 적은 사건을 버리지 않는다(D68)
