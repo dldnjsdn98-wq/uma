@@ -2,7 +2,7 @@ import { factorIndividuals, factorRaisings } from '@uma/feature-factors/selector
 import type { FactorRaisingInput } from '@uma/schema/factors';
 import { Button, Dialog, EmptyState, HelpIcon, Picker, toast } from '@uma/ui';
 import { useMemo, useState } from 'preact/hooks';
-import { names, scenarios } from './data.ts';
+import { names, scenarios, skills } from './data.ts';
 import { m } from './messages.ts';
 import { linkRaising, raisingOf } from './state.ts';
 
@@ -43,9 +43,13 @@ export function LinkRaisingDialog({
         }),
     [list, trainee],
   );
-  const raising = useMemo(() => raisingOf(recordId, id ?? ''), [recordId, id]);
-  // 아직 못 읽었으면 있는지 모른다: 기다린다
-  const ready = factorRaisings.ready.value;
+  // 시나리오·스킬 자료가 늦게 오면 다시 만든다(D155)
+  const raising = useMemo(
+    () => raisingOf(recordId, id ?? ''),
+    [recordId, id, scenarios.value, skills.value],
+  );
+  // 자료를 못 읽었으면 시나리오와 힌트가 빠지고, 키운 정보를 못 읽었으면 있는지 모른다: 기다린다
+  const ready = factorRaisings.ready.value && scenarios.value.length > 0 && !!skills.value;
   const send = async () => {
     if (!id || !raising) return;
     if (!asking && factorRaisings.byId(id)) return setAsking(true);
