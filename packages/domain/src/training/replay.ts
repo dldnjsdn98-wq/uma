@@ -30,6 +30,7 @@ import {
   type TrainingState,
   type Unresolved,
 } from './session-types.ts';
+import { isMyEventId } from './my-events.ts';
 import { parseHintText } from './text.ts';
 import { turnTracker } from './turns.ts';
 
@@ -156,7 +157,10 @@ function preferDeck(
 
 /** 제목 후보 → 공개 데이터 이벤트 id. 사용자가 고친 대조가 먼저 */
 function eventIdOf(r: Replay, e: EntryOf<'event'>, cands: readonly EventMatch[]): string | null {
-  if (r.eventAssign.has(e.key)) return r.eventAssign.get(e.key)!;
+  if (r.eventAssign.has(e.key)) {
+    const id = r.eventAssign.get(e.key)!;
+    return id && isMyEventId(id) ? null : id;
+  }
   const events = r.ctx.events;
   if (!events) return null;
   // 같은 제목(연속 이벤트 단계)이면 아직 안 본 가장 이른 단계, 같은 기록이 이미 본 것이면 그것
@@ -175,8 +179,11 @@ function applyEvent(r: Replay, e: EntryOf<'event'>): void {
   const eventId = eventIdOf(r, e, found);
   const sure = r.eventAssign.has(e.key) || isSure(found);
   // 데이터 → 내 기록 순. 사용자가 '대조 안 함'으로 고친 기록은 내 기록으로도 맞추지 않는다
-  const myEventId =
-    !eventId && !r.eventAssign.has(e.key) && r.ctx.myEvents
+  const saved = r.eventAssign.get(e.key);
+  const myEventId = saved
+    ? // 이 이벤트에서 저장한 기록(제목을 고쳐 저장했어도). 그 기록을 지웠으면 다시 못 찾은 이벤트다
+      (r.ctx.myEvents?.byId(saved)?.id ?? null)
+    : !eventId && !r.eventAssign.has(e.key) && r.ctx.myEvents
       ? (r.ctx.myEvents.match(e.title, { scenarioId: r.deck.scenario, trainee: r.deck.trainee })
           ?.event.id ?? null)
       : null;

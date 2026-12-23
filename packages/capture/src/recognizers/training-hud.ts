@@ -8,6 +8,7 @@ import {
   signatureMaxDiff,
   stripHorizontalLines,
   type Rect,
+  type RgbaImage,
 } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
 import {
@@ -61,6 +62,31 @@ export function energyFromText(
  */
 export const snapBar = (v: number): number => (v >= 97 ? 100 : v <= 3 ? 0 : v - 1);
 
+/**
+ * 훈련을 고른 화면의 체력 막대: 줄어들 만큼이 어두운 갈색으로 남는다(빈 칸은 회색). 그 폭의 비율 0~100.
+ * 글자도 훈련 뒤의 값을 보여 주므로(실기기 APK 120: 실제 100 → 80) 이때는 글자를 쓰지 않는다
+ */
+export function barPreview(img: RgbaImage): number {
+  const y0 = Math.floor(img.height * 0.3);
+  const y1 = Math.max(y0 + 1, Math.ceil(img.height * 0.7));
+  let dark = 0;
+  for (let x = 0; x < img.width; x++) {
+    let sat = 0;
+    let val = 0;
+    for (let y = y0; y < y1; y++) {
+      const o = (y * img.width + x) * 4;
+      const [r, g, b] = [img.data[o]!, img.data[o + 1]!, img.data[o + 2]!];
+      sat += Math.max(r, g, b) - Math.min(r, g, b);
+      val += Math.max(r, g, b);
+    }
+    const n = y1 - y0;
+    if (sat / n >= 50 && val / n >= 60 && val / n < 180) dark++;
+  }
+  return Math.round((dark / Math.max(1, img.width)) * 100);
+}
+/** 채운 부분 끝의 번진 한두 열은 미리보기가 아니다 */
+const PREVIEW_MIN = 3;
+
 /** 영역 이름 → 마지막으로 읽은 서명과 글자(서명이 같으면 다시 읽지 않는다), 새로 읽어 같게 나온 횟수 */
 type ReadCache = Map<string, { sig: Uint8Array; text: string | null; agree?: number }>;
 
@@ -105,10 +131,18 @@ async function readHp(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
   cache: ReadCache,
+  last: number | null,
 ): Promise<{ energy: number | null; bar: number | null; text: string | null }> {
   const er = region(frame, 'energy');
   if (!er) return { energy: null, bar: null, text: null };
-  const bar = barFill(await ctx.analyzer.crop(frame.info.id, er, 400));
+  const img = await ctx.analyzer.crop(frame.info.id, er, 400);
+  const bar = barFill(img);
+  const preview = barPreview(img);
+  if (preview >= PREVIEW_MIN) {
+    // 지금 체력 = 채운 부분 + 줄어들 부분. 메인에서 읽은 값과 가까우면 그 값(막대는 1~2 어긋난다)
+    const now = snapBar(Math.min(100, bar + preview));
+    return { energy: last != null && Math.abs(last - now) <= 6 ? last : now, bar, text: null };
+  }
   const text = await readEnergyText(frame, ctx, er, cache);
   return { energy: energyFromText(text, bar) ?? snapBar(bar), bar, text };
 }
@@ -185,7 +219,7 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       const hp =
         er && covered(frame, { ...er, height: er.height * 1.35 })
           ? lastHp
-          : await readHp(frame, ctx, cache);
+          : await readHp(frame, ctx, cache, lastHp.energy);
       lastHp = hp;
       const turnsLeft = toNumber(texts['turns'] ?? null, 99);
       const date = voteKey(texts['date'] ?? '');
