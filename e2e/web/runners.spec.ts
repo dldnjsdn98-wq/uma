@@ -46,10 +46,25 @@ async function fillNumbers(page: Page, values: Record<string, string>) {
   }
 }
 
-/** 라이트와 다크 모두 axe 위반이 없다. 색이 바뀌는 중간값을 재지 않게 동작을 줄인다 */
+/**
+ * 색 모드를 바꾸고 화면의 색이 다 바뀔 때까지 기다린다. 문서의 color-scheme은 바로 바뀌지만
+ * 전환(transition)이 걸린 요소는 몇 프레임 동안 이전 색이나 중간색으로 남는다.
+ * '동작 줄이기'는 켜지 않는다: 모든 요소에 짧은 전환이 걸려 글자색까지 늦게 바뀐다
+ */
+async function switchColorScheme(page: Page, colorScheme: 'light' | 'dark') {
+  await page.emulateMedia({ colorScheme });
+  await page.waitForFunction(
+    (want) =>
+      getComputedStyle(document.documentElement).colorScheme === want &&
+      !document.getAnimations().some((a) => a instanceof CSSTransition),
+    colorScheme,
+  );
+}
+
+/** 라이트와 다크 모두 axe 위반이 없다 */
 async function expectAccessible(page: Page) {
   for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    await switchColorScheme(page, colorScheme);
     const { violations } = await new AxeBuilder({ page }).analyze();
     expect(
       violations.flatMap((v) =>
