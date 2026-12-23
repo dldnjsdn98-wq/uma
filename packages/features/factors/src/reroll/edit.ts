@@ -49,9 +49,17 @@ const isUserRow = (f: FactorEntry) => f.reviewed || (f.origin !== 'intent' && f.
 const keyOf = (f: FactorEntry) => normalizeFactorName(f.name);
 
 /**
+ * 화면에서 읽은 줄이 목록의 몇 번째인지(0부터). 그 밖의 줄은 null:
+ * 사진에서 읽은 줄의 position은 사진마다 0부터라 견줄 수 없다.
+ */
+const screenRow = (f: FactorEntry): number | null =>
+  f.origin === 'intent' && f.sources.includes('capture') ? (f.position?.row ?? null) : null;
+
+/**
  * 같은 회차를 다시 읽은 결과를 합친다.
  * - 사용자 줄은 그대로 두고, 같은 이름이거나 같은 원문으로 읽힌 새 줄은 버린다(이름을 고친 줄이 다시 생기지 않게).
  * - 이번에 안 읽힌 인식 줄은 남긴다(나눠 읽기). 두 번 다 끝까지 읽었을 때만 새로 읽은 것으로 바꾼다.
+ * - 화면에서 읽은 줄끼리는 줄 번호가 같으면 이름이 달라도 같은 줄이다: 앞서 잘못 읽은 이름을 새로 읽은 것으로 바꾼다(D157).
  * - 새로 읽은 줄에 별이 없으면 전에 읽은 별을 쓴다.
  */
 export function mergeRound(
@@ -67,8 +75,13 @@ export function mergeRound(
     .filter((f) => !userNames.has(keyOf(f)) && !(f.raw && userRaws.has(f.raw)))
     .map((f) => (f.stars == null && !f.conflict ? { ...f, stars: starsOf(before, f) } : f));
   const readNames = new Set(read.map(keyOf));
+  const readRows = new Set(next.factors.map(screenRow).filter((n) => n !== null));
   const reread = old.complete && next.complete;
-  const kept = old.factors.filter((f) => isUserRow(f) || (!reread && !readNames.has(keyOf(f))));
+  const replaced = (f: FactorEntry) => {
+    const n = screenRow(f);
+    return reread || readNames.has(keyOf(f)) || (n !== null && readRows.has(n));
+  };
+  const kept = old.factors.filter((f) => isUserRow(f) || !replaced(f));
   return { ...next, factors: [...kept, ...read], complete: old.complete || next.complete };
 }
 const starsOf = (before: ReadonlyMap<string, FactorEntry>, f: FactorEntry) =>
