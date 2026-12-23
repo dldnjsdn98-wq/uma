@@ -42,9 +42,18 @@ describe('저장 형식', () => {
     expect(deckStateSchema.parse(v2)).toMatchObject({ trainee: '100101', shrewd: false });
   });
   it('v2 → v3: 정한 이벤트 선택지는 비운 채로 더하고 나머지는 그대로다', () => {
-    const { eventChoices: _, ...v2 } = { ...DEFAULT_DECK_STATE, shrewd: true, required: ['1'] };
+    const {
+      eventChoices: _,
+      factorExcluded: __,
+      ...v2
+    } = { ...DEFAULT_DECK_STATE, shrewd: true, required: ['1'] };
     const v3 = deckStateSchema.parse(migrateValue(deckStore, v2, 2));
-    expect(v3).toEqual({ ...v2, eventChoices: [] });
+    expect(v3).toEqual({ ...v2, eventChoices: [], factorExcluded: {} });
+  });
+  it('v3 → v4: 목표별 제외는 비운 채로 더하고, 전역 제외와 나머지는 그대로다', () => {
+    const { factorExcluded: _, ...v3 } = { ...DEFAULT_DECK_STATE, excluded: ['7'] };
+    const v4 = deckStateSchema.parse(migrateValue(deckStore, v3, 3));
+    expect(v4).toEqual({ ...v3, factorExcluded: {} });
   });
 });
 
