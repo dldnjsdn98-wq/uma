@@ -237,7 +237,10 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
       const { pixels: img, upscale, cardUpscale } = frames.get(id);
       const r = clampRect(rect, img);
       const templates = await deps.templates(kind);
-      const k = kind === 'cards' ? cardUpscale : upscale;
+      const k = Math.max(
+        kind === 'cards' ? cardUpscale : upscale,
+        Math.min(3, (params?.minWidth ?? 0) / r.width),
+      );
       let crop = cropRgba(img, r);
       if (k > 1.05)
         crop = resizeRgba(crop, Math.round(crop.width * k), Math.round(crop.height * k));
