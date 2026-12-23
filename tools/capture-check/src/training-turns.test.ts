@@ -14,7 +14,13 @@ import {
   registerTrainingRecognizers,
   type RecognitionEvent,
 } from '@uma/capture';
-import { compactLog, entryFromRecognition, replay, type TrainingEntry } from '@uma/domain/training';
+import {
+  compactLog,
+  entryFromRecognition,
+  newRunEvidence,
+  replay,
+  type TrainingEntry,
+} from '@uma/domain/training';
 import type { RgbaPixels } from '@uma/schema/capture';
 import { createFrameAnalyzer, type FeatureMatcher } from '@uma/vision';
 import { hasKoreanFont, nodeOcr, ROOT } from './harness.ts';
@@ -39,6 +45,50 @@ async function load(name: string): Promise<RgbaPixels> {
 describe.skipIf(!hasKoreanFont)('태블릿 데뷔 전 육성', () => {
   const ocr = nodeOcr();
   afterAll(() => ocr.dispose());
+
+  it('새 육성으로 바로 이어져도 앞 기록에 섞이지 않고, 값을 확인하면 새 육성으로 본다(D126)', async () => {
+    const entries = async (...names: string[]) => {
+      const frames: RgbaPixels[] = [];
+      for (const n of names) {
+        const f = await load(n);
+        frames.push(f, f, f);
+      }
+      const events: RecognitionEvent[] = [];
+      const registry = createRecognizerRegistry();
+      registerTrainingRecognizers(registry);
+      await createCapturePipeline({
+        source: arraySource(frames, { intervalMs: 500 }),
+        analyzer: localAnalyzer(
+          createFrameAnalyzer({ matcher: noMatch, templates: async () => [] }),
+        ),
+        profiles: loadScreenProfiles(),
+        registry,
+        ocr,
+        sampler: { fps: 100, skipSimilar: false },
+        onEvent: (e) => events.push(e),
+      }).run();
+      return events.flatMap((e, i) => {
+        const x = entryFromRecognition(e);
+        return x?.body.kind === 'hud'
+          ? [{ ...x.body, key: x.key, at: e.at, seq: i + 1 } as TrainingEntry & { kind: 'hud' }]
+          : [];
+      });
+    };
+    for (const names of [
+      ['hud_left10', 'hud_left02', 'hud_left10'],
+      ['hud_left06', 'hud_left05', 'hud_left10'],
+      ['hud_left12_bubble', 'hud_left10'],
+    ]) {
+      const log = await entries(...names);
+      const at = log.findLastIndex((e) => e.key !== log.at(-1)!.key) + 1;
+      const old = replay(log.slice(0, at));
+      const seen = log.slice(at).map((e) => newRunEvidence(old, e));
+      expect(seen[0], names.join()).toBe('unsure');
+      expect(seen.at(-1), names.join()).toBe('yes');
+      expect(replay(log.slice(0, at + 1)).turns).toEqual(old.turns);
+      expect(log.at(-1)).toMatchObject({ stats: [135, 141, 164, 83, 113], skillPt: 190 });
+    }
+  }, 300_000);
 
   it('턴마다 한 줄이 쌓인다', async () => {
     const events: RecognitionEvent[] = [];

@@ -11,12 +11,14 @@ import type {
   TurnSnapshot,
 } from './session-types.ts';
 import { parseTrainingDate } from './text.ts';
-import { cleanStat, UNKNOWN_TURN } from './turns.ts';
+import { cleanStat, droppedTogether, UNKNOWN_TURN } from './turns.ts';
+
+type Hud = Extract<TrainingEntryBody, { kind: 'hud' }>;
 
 export * from './session-types.ts';
 export * from './log.ts';
 export { HINT_REPEAT_MS, replay } from './replay.ts';
-export { SKILL_PT_DROP_MIN, STAT_DROP_MIN, UNKNOWN_TURN } from './turns.ts';
+export { NEW_RUN_DROPS, SKILL_PT_DROP_MIN, STAT_DROP_MIN, UNKNOWN_TURN } from './turns.ts';
 
 /** 기록을 하나 더한 상태(= replay(log + entry)). 기록 배열과 상태를 함께 돌려준다 */
 export function reduce(
@@ -33,11 +35,6 @@ export const latestTurn = (s: TrainingState): TurnSnapshot | null => s.turns.at(
 
 /** 새 육성으로 보는 기준: 턴이 이만큼 이상 되돌아가고 **그리고** 줄 수 없는 값이 여럿 함께 줄었을 때 */
 export const NEW_RUN_TURN_BACK = 3;
-/** 스탯 5종과 스킬 Pt 가운데 함께 줄어야 하는 수(그중 스탯은 둘 이상) */
-export const NEW_RUN_DROPS = 3;
-/** 이 비율 아래로 내려가야 줄었다고 본다(끝자리 오독은 뺀다) */
-const DROPPED = 0.97;
-
 /**
  * 들어온 HUD가 지금 세션과 다른(새) 육성의 근거인지. 육성 안에서 턴은 되돌아가지 않고 스탯은 거의 줄지 않는다.
  * 근거 하나로는 넘어가지 않는다: 턴 되돌아감 **과** 여러 값의 감소가 함께 있어야 한다.
@@ -48,21 +45,27 @@ const DROPPED = 0.97;
  *
  * 사용자가 끝낸 육성이면 다음 육성을 기다리는 중이라 한 턴만 되돌아가고 스탯 둘만 줄어도 된다(D87)
  */
-export function isNewRun(
-  state: TrainingState,
-  hud: Extract<TrainingEntryBody, { kind: 'hud' }>,
-): boolean {
+export const isNewRun = (state: TrainingState, hud: Hud): boolean =>
+  newRunEvidence(state, hud) === 'yes';
+
+/** `isNewRun`의 근거. 'unsure' = 턴은 되돌아갔는데 값을 아직 확인하지 못함: 적지도 넘어가지도 말고 기다린다(D126) */
+export function newRunEvidence(state: TrainingState, hud: Hud): 'yes' | 'unsure' | 'no' {
   const last = state.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
-  if (!last) return false;
-  const date = parseTrainingDate(hud.dateText, null, hud.turnsLeft);
-  if (!date || date.turn > last.turn - (state.ended ? 1 : NEW_RUN_TURN_BACK)) return false;
-  const dropped = (before: number | null | undefined, now: number | null | undefined) =>
-    before != null && now != null && now < before * DROPPED;
-  const stats = last.stats.filter((v, i) => dropped(v, cleanStat(hud.stats[i]))).length;
-  return (
-    stats >= 2 &&
-    (state.ended || stats + Number(dropped(last.skillPt, hud.skillPt)) >= NEW_RUN_DROPS)
-  );
+  const turn = parseTrainingDate(hud.dateText, null, hud.turnsLeft)?.turn;
+  if (!last || turn == null) return 'no';
+  if (turn > last.turn - (state.ended ? 1 : NEW_RUN_TURN_BACK)) return 'no';
+  return droppedTogether(last, hud, state.ended);
+}
+
+/** 이 화면에서 읽지 않은 칸(agree 0: 앞 화면의 값)을 비운 HUD. 새 기록의 첫 줄에 앞 육성의 값이 들어가지 않게 한다 */
+export function withoutUnread(hud: Hud): Hud {
+  const { agree } = hud;
+  if (!agree) return hud;
+  return {
+    ...hud,
+    stats: hud.stats.map((v, i) => (agree.stats[i] === 0 ? null : v)),
+    skillPt: agree.skillPt === 0 ? null : hud.skillPt,
+  };
 }
 
 /** 같은 턴으로 보려면 이만큼의 스탯을 읽어 모두 같아야 한다 */
@@ -72,10 +75,7 @@ const SAME_STATS = 3;
  * 들어온 HUD가 이 육성의 마지막 턴이 그대로 이어진 것이 **분명한지**(D104): 턴이 같고, 읽은 스탯이 셋 이상이며 모두 같다.
  * 스킬을 사면 Pt만 바뀐다. 조금이라도 다르면 아니라고 한다: 새 육성의 턴을 놓치는 쪽이 더 나쁘다
  */
-export function isSameTurn(
-  state: TrainingState,
-  hud: Extract<TrainingEntryBody, { kind: 'hud' }>,
-): boolean {
+export function isSameTurn(state: TrainingState, hud: Hud): boolean {
   const last = state.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
   if (!last || parseTrainingDate(hud.dateText, null, hud.turnsLeft)?.turn !== last.turn)
     return false;

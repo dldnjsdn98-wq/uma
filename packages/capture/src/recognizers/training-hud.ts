@@ -235,9 +235,11 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       };
       const readNumber = async (name: string, rule: NumberRule) => {
         const slot = region(frame, name);
-        if (!slot || covered(frame, slot)) return numbers.last(name);
+        // 가려진 칸의 값은 이 화면에서 읽은 것이 아니다(agree 0): 새 육성에서도 앞 육성의 값이 남는다(D126)
+        const unread = () => ({ value: numbers.last(name).value, agree: 0 });
+        if (!slot || covered(frame, slot)) return unread();
         const rect = name === 'turns' ? await turnsBody(frame, ctx) : slot;
-        if (!rect || covered(frame, rect)) return numbers.last(name);
+        if (!rect || covered(frame, rect)) return unread();
         return numbers.read(frame, ctx, name, numberCell(name, rect), rule);
       };
       const texts: Record<string, string | null> = {};
