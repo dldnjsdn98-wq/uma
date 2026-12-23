@@ -164,6 +164,8 @@ export function Picker<V extends string>({
             // 고르면 목록이 닫히지만 포커스는 남는다. 이어서 치면 다시 연다
             setOpen(true);
           }}
+          // 고른 뒤나 키보드만 닫은 뒤에는 초점이 남아 focus가 오지 않는다. 칸을 다시 누르면 연다(D172)
+          onMouseDown={() => setOpen(true)}
           onFocus={() => {
             setFocused(true);
             setOpen(true);
