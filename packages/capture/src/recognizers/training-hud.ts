@@ -61,8 +61,8 @@ export function energyFromText(
  */
 export const snapBar = (v: number): number => (v >= 97 ? 100 : v <= 3 ? 0 : v - 1);
 
-/** 영역 이름 → 마지막으로 읽은 서명과 글자(서명이 같으면 다시 읽지 않는다) */
-type ReadCache = Map<string, { sig: Uint8Array; text: string | null }>;
+/** 영역 이름 → 마지막으로 읽은 서명과 글자(서명이 같으면 다시 읽지 않는다), 새로 읽어 같게 나온 횟수 */
+type ReadCache = Map<string, { sig: Uint8Array; text: string | null; agree?: number }>;
 
 const HUD_TEXT = ['date', 'turns', 'mood'] as const;
 const HUD_NUM = ['stat0', 'stat1', 'stat2', 'stat3', 'stat4', 'pt'] as const;
@@ -146,7 +146,8 @@ type Hp = Awaited<ReturnType<typeof readHp>>;
 
 /** 육성 HUD(TRN-02): 시기·남은 턴·스탯 5종·스킬 Pt·의욕·체력 막대. 힌트 문구가 떠 있는 화면에서도 읽는다 */
 export function trainingHudRecognizer(): ScreenRecognizer {
-  // 시기 글자가 바뀌면 새 key(턴마다 기록 하나). 영역 서명이 같으면 다시 읽지 않는다
+  // 시기 글자가 바뀌면 새 key(턴마다 기록 하나). 영역 서명이 같으면 다시 읽지 않는다.
+  // 데뷔 전에는 시기 글자가 늘 같아 남은 턴으로도 가른다(D106). 남은 턴을 잘못 읽어 key가 늘어도 상태 계산이 같은 턴으로 모은다
   let segment = 0;
   const cache: ReadCache = new Map();
   let last = '';
@@ -171,8 +172,10 @@ export function trainingHudRecognizer(): ScreenRecognizer {
         });
         if (r.skipped) return prev!.text;
         // 못 읽었으면 이전 값을 지우지 않는다(서명만 갱신하면 다음에 다시 읽지 않으므로 그대로 둔다)
-        if (r.text !== null || !prev) cache.set(name, { sig: r.sig, text: r.text });
-        return r.text ?? prev?.text ?? null;
+        const agree = r.text !== null && r.text === prev?.text ? (prev.agree ?? 1) + 1 : 1;
+        if (r.text !== null || !prev) cache.set(name, { sig: r.sig, text: r.text, agree });
+        // 남은 턴은 앞의 값으로 메우지 않는다: 턴이 넘어갔는데 앞 턴으로 적힌다(D106)
+        return r.text ?? (name === 'turns' ? null : (prev?.text ?? null));
       };
       const texts: Record<string, string | null> = {};
       for (const n of HUD_TEXT) texts[n] = await read(n, false);
@@ -184,7 +187,9 @@ export function trainingHudRecognizer(): ScreenRecognizer {
           ? lastHp
           : await readHp(frame, ctx, cache);
       lastHp = hp;
-      const dk = voteKey(texts['date'] ?? '');
+      const turnsLeft = toNumber(texts['turns'] ?? null, 99);
+      const date = voteKey(texts['date'] ?? '');
+      const dk = date.includes('데뷔') ? `${date}|${turnsLeft ?? ''}` : date;
       if (dk && dk !== dateKey) {
         if (dateKey) segment++;
         dateKey = dk;
@@ -194,11 +199,15 @@ export function trainingHudRecognizer(): ScreenRecognizer {
         at: frame.at,
         key: `h${segment}`,
         dateText: texts['date'] ?? null,
-        turnsLeft: toNumber(texts['turns'] ?? null, 99),
+        turnsLeft,
         stats: [0, 1, 2, 3, 4].map((i) => toNumber(texts[`stat${i}`] ?? null, 2000)),
         skillPt: toNumber(texts['pt'] ?? null, 9999),
         moodText: texts['mood'] ?? null,
         energy: hp.energy,
+        agree: {
+          stats: [0, 1, 2, 3, 4].map((i) => cache.get(`stat${i}`)?.agree ?? 0),
+          skillPt: cache.get('pt')?.agree ?? 0,
+        },
       };
       const sig = contentKey(e);
       if (sig === last) return [];

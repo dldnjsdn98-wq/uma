@@ -1,4 +1,5 @@
 /** 육성 세션의 기록(entry)과 상태 타입. 규칙은 `replay.ts` 맨 위 */
+import type { HudAgree } from '@uma/schema/capture';
 import type { EventIndex, SkillDictionary } from './catalog.ts';
 import type { MyEventIndex } from './my-events.ts';
 import type { Mood, StatValues } from './text.ts';
@@ -52,6 +53,8 @@ export type TrainingEntryBody =
       skillPt: number | null;
       moodText: string | null;
       energy: number | null;
+      /** 칸별로 새로 읽어 같게 나온 횟수(인식 사건 그대로). 옛 기록에는 없다 */
+      agree?: HudAgree;
     }
   | { kind: 'event'; title: string | null; choices: readonly string[] }
   | { kind: 'hint'; text: string | null }

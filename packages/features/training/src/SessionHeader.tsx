@@ -2,7 +2,7 @@ import { latestTurn } from '@uma/domain/training';
 import { Badge, IconButton, Panel } from '@uma/ui';
 import { DeckSkillRow } from './DeckSkills.tsx';
 import { m } from './messages.ts';
-import { turnLabel } from './model.ts';
+import { snapshotLabel } from './model.ts';
 import { state } from './state.ts';
 
 /** 세션 머리: 덱 줄과 지금 턴 한 줄. 스탯은 진행 탭(`TurnStats`)에 있다(B4: 선택지·힌트가 첫 화면에 보이게) */
@@ -19,7 +19,7 @@ export function SessionHeader({ onEditDeck }: { onEditDeck: () => void }) {
       </div>
       {t && (
         <div class="training-bar">
-          <strong>{turnLabel(t.turn) ?? '—'}</strong>
+          <strong>{snapshotLabel(t)}</strong>
           {t.turnsLeft != null && (
             <span class="uma-muted">
               {m.turnsLeft} {t.turnsLeft}
