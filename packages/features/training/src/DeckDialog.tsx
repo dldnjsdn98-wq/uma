@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
 import type { CatalogView } from '@uma/data';
 import { cardAliases } from '@uma/feature-collection/selectors';
@@ -122,12 +122,11 @@ function SlotTile({
  * 육성 시작·덱 고치기(TRN-01): 시나리오·육성마·서포트 6장·부모 2명. 자동 인식(시작 확인 화면)은 빈 칸만 채운다.
  * [불러오기]: 인자작 덱 기능(T07)의 본육성 덱·인자작 덱, 가계도(T09) 초안의 육성 단계(공개 selector로 읽는다).
  */
-export function DeckDialog({
-  open,
-  initial,
-  onClose,
-  onSave,
-}: {
+export function DeckDialog({ open, ...rest }: DeckDialogProps) {
+  return open ? <DeckForm {...rest} /> : null;
+}
+
+interface DeckDialogProps {
   open: boolean;
   initial: TrainingDeck | null;
   onClose: () => void;
@@ -138,19 +137,14 @@ export function DeckDialog({
     /** 덱에서 정한 이벤트 선택지(불러왔을 때만, 아니면 null = 그대로) */
     choices: readonly PlannedChoice[] | null,
   ) => void;
-}) {
-  const [deck, setDeck] = useState<TrainingDeck>(clone(EMPTY_DECK));
+}
+
+/** 열 때마다 새로 만든다. 연 뒤에 effect로 비우면 그 사이에 고른 칸이 지워진다(D155) */
+function DeckForm({ initial, onClose, onSave }: Omit<DeckDialogProps, 'open'>) {
+  const [deck, setDeck] = useState<TrainingDeck>(() => clone(initial ?? EMPTY_DECK));
   const [links, setLinks] = useState<ParentLinks>([null, null]);
   const [choices, setChoices] = useState<readonly PlannedChoice[] | null>(null);
   const [slot, setSlot] = useState<DeckSlotRef | null>(null);
-  useEffect(() => {
-    if (open) {
-      setDeck(clone(initial ?? EMPTY_DECK));
-      setLinks([null, null]);
-      setChoices(null);
-      setSlot(null);
-    }
-  }, [open]);
   const view = catalog.value;
   const options = usePickerOptions(view);
 
@@ -190,7 +184,7 @@ export function DeckDialog({
 
   return (
     <Dialog
-      open={open}
+      open
       onClose={onClose}
       title={initial ? m.deck.edit : m.deck.title}
       size="lg"
