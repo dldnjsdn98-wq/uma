@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { saveIndividual } from '../helpers.ts';
+import { saveIndividual, saveNewGoal, storedRecord } from '../helpers.ts';
 
 async function addIndividual(page: Page, name: string, factors: string[]) {
   await page.goto('./#/factors/new');
@@ -49,4 +49,58 @@ test('키운 정보를 넣으면 흰 인자의 출처와 본육성 겹침이 나
   // 어느 카드에서 왔는지는 칩을 눌러 글자로 본다
   await page.getByRole('button', { name: /^속박/ }).click();
   await expect(page.getByText(/출처: 메지로 도베르\(힌트\)/)).toBeVisible();
+});
+
+test('겹침 표에서 인자작에서 뺄 스킬을 고르고, 도움이 안 되는 스킬은 켜야 보인다(FAC-12) @phone', async ({
+  page,
+}) => {
+  await page.goto('./#/goal');
+  await saveNewGoal(page, 'cm39');
+  await addIndividual(page, '조부모 후보', [
+    '템포 업',
+    '코너 달인○',
+    '단거리 직선○',
+    '단거리 코너○',
+  ]);
+  await addIndividual(page, '부모 후보', ['템포 업', '코너 달인○', '단거리 직선○', '단거리 코너○']);
+  await page.getByRole('button', { name: '키운 정보 넣기' }).click();
+  const dialog = page.getByRole('dialog', { name: '키운 정보' });
+  await dialog.getByRole('button', { name: '부모 1: 고르기' }).click();
+  await dialog.getByRole('option', { name: '조부모 후보' }).click();
+  await dialog.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  const toggle = page.getByRole('switch', { name: /도움이 안 되는 스킬 \d+개 보기/ });
+  const table = page.getByRole('table', { name: '본육성과 겹침' });
+  await expect(toggle).not.toBeChecked();
+  await expect(table.getByText('단거리 직선○')).toBeHidden();
+  await toggle.click();
+  await expect(table.getByText('단거리 직선○')).toBeVisible();
+
+  await table.getByRole('button', { name: '단거리 직선○ 인자작에서 빼기' }).click();
+  const undo = page.getByRole('button', { name: '되돌리기' });
+  // 앞의 저장 알림들이 사라져야 나온다
+  await expect(undo).toBeVisible({ timeout: 15_000 });
+  const include = table.getByRole('button', { name: '단거리 직선○ 인자작에 다시 넣기' });
+  await expect(include).toBeVisible();
+  // 뺀 스킬은 도움이 안 돼도 숨기지 않고, 새로고침해도 남는다
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await expect
+    .poll(async () =>
+      JSON.stringify([
+        await storedRecord(page, 'deck.state'),
+        await storedRecord(page, 'factors.prefs'),
+      ]),
+    )
+    .toMatch(/"factorExcluded":\{"[^}]+\["\d+"\].*"showUnneeded":false/);
+  await page.reload();
+  await expect(include).toBeVisible();
+  await include.click();
+  await undo.click();
+  await expect(include).toBeVisible();
+  // 폰에서도 표가 옆으로 넘치지 않는다
+  expect(
+    await table.evaluate((t) => t.scrollWidth - t.parentElement!.clientWidth),
+  ).toBeLessThanOrEqual(0);
 });

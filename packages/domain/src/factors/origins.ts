@@ -64,12 +64,16 @@ export interface MainRunSources {
   grandparents: readonly FactorHolder[];
   /** 목표 등급. 목표가 없으면 늘 'none' */
   gradeOf: (skillId: string) => SkillGrade;
+  /** 사용자가 필수로 정한 스킬. 코스에 맞지 않으면 등급은 '불필요'일 수 있다 */
+  required?: ReadonlySet<string>;
 }
 
 export interface FactorOverlap {
   kind: OverlapKind;
   /** 본육성에서 얻을 수 있는 길 전부 */
   routes: OriginRoute[];
+  /** 이 스킬이나 같은 계열이 목표에 도움이 되거나 사용자가 필수로 정했다 */
+  useful: boolean;
 }
 
 const isWeakness = (s: Pick<SkillEntry, 'name' | 'harm'>) =>
@@ -180,13 +184,14 @@ export function overlapFinder(
     const routes = find(kin);
     // 주자가 하위 단계(○)만 가졌으면 ◎ 인자까지 대신하지 못한다: 그때는 chance로 남는다
     const same = [skillId, ...index.upper(skillId)].filter((id) => kin.includes(id));
+    const graded = kin.some((id) => main.gradeOf(id) !== 'none');
     const kind = ((): OverlapKind => {
       if (same.some((id) => innate.has(id))) return 'covered';
       if (same.some((id) => awakening.has(id))) return 'awakening';
       if (routes.length) return 'chance';
-      if (!kin.some((id) => main.gradeOf(id) !== 'none')) return 'none';
+      if (!graded) return 'none';
       return known ? 'keep' : 'target';
     })();
-    return { kind, routes };
+    return { kind, routes, useful: graded || kin.some((id) => !!main.required?.has(id)) };
   };
 }
