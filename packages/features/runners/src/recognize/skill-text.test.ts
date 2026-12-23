@@ -3,12 +3,7 @@ import { createDataClient } from '@uma/data';
 import { readFromDirectory } from '@uma/data/node';
 import { buildSkillIndex, type SkillIndex } from '@uma/domain/skills';
 import { buildSkillDictionary } from '@uma/domain/training';
-import {
-  hasKoreanName,
-  readSkillLines,
-  splitSkillText,
-  type SkillTextContext,
-} from './skill-text.ts';
+import { readSkillLines, splitSkillText, type SkillTextContext } from './skill-text.ts';
 
 let index: SkillIndex;
 let ctx: SkillTextContext;
@@ -17,7 +12,7 @@ beforeAll(async () => {
   index = buildSkillIndex(await client.load('skillIndex'), await client.load('skillDetails'));
   ctx = {
     index,
-    names: buildSkillDictionary(index.all.filter(hasKoreanName)),
+    names: buildSkillDictionary(index.all.filter((s) => s.localized)),
     uniqueIds: [],
   };
 });

@@ -18,7 +18,6 @@ import { aptitudeKeyOf, GRADE_LABELS } from '@uma/domain/grades';
 import { buildSkillIndex } from '@uma/domain/skills';
 import { buildSkillDictionary } from '@uma/domain/training';
 import {
-  hasKoreanName,
   mergeReads,
   readPhoto,
   type PhotoRead,
@@ -50,7 +49,7 @@ const index = buildSkillIndex(
 );
 const names: SkillTextContext = {
   index,
-  names: buildSkillDictionary(index.all.filter(hasKoreanName)),
+  names: buildSkillDictionary(index.all.filter((s) => s.localized)),
   uniqueIds: [],
 };
 const nameOf = (id: string) => index.byId(id)!.name;
