@@ -17,6 +17,9 @@ async function pasteSkills(page: Page, text: string) {
   if (!(await box.isVisible())) await page.getByRole('button', { name: '글자로 넣기' }).click();
   await box.fill(text);
   await editor(page).getByRole('button', { name: '넣기', exact: true }).click();
+  // 넣은 결과가 화면에 다 뜬 뒤에 다음으로 넘어간다
+  await expect(box).toHaveValue('');
+  await expect(page.getByText(/^스킬 \d+개 넣음$/).last()).toBeVisible();
 }
 
 async function openWithGoal(page: Page) {
@@ -46,8 +49,9 @@ async function fillNumbers(page: Page, values: Record<string, string>) {
 }
 
 /**
- * 색 모드를 바꾸고 화면의 색이 다 바뀔 때까지 기다린다. 문서의 color-scheme은 바로 바뀌지만
- * 전환(transition)이 걸린 요소는 몇 프레임 동안 이전 색이나 중간색으로 남는다.
+ * 색 모드를 바꾸고 화면의 움직임이 멎을 때까지 기다린다. 문서의 color-scheme은 바로 바뀌지만
+ * 전환(transition)이 걸린 요소는 몇 프레임 동안 이전 색이나 중간색으로 남고, 막 뜬 토스트는
+ * 애니메이션으로 나타나는 동안 반투명하다. 끝이 없는 애니메이션(불러오는 중 표시)은 기다리지 않는다.
  * '동작 줄이기'는 켜지 않는다: 모든 요소에 짧은 전환이 걸려 글자색까지 늦게 바뀐다
  */
 async function switchColorScheme(page: Page, colorScheme: 'light' | 'dark') {
@@ -55,7 +59,11 @@ async function switchColorScheme(page: Page, colorScheme: 'light' | 'dark') {
   await page.waitForFunction(
     (want) =>
       getComputedStyle(document.documentElement).colorScheme === want &&
-      !document.getAnimations().some((a) => a instanceof CSSTransition),
+      !document
+        .getAnimations()
+        .some(
+          (a) => a.playState !== 'finished' && a.effect?.getComputedTiming().endTime !== Infinity,
+        ),
     colorScheme,
   );
 }
