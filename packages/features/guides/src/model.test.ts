@@ -18,7 +18,7 @@ import {
 import { m } from './messages.ts';
 import { scenarioChoice } from './model.ts';
 import { ScenarioGimmick, type TrainingScenario } from '@uma/schema/data';
-import { hasTargets, itemTargets } from '@uma/domain/guides';
+import { guideTargetsFor, hasTargets, itemTargets } from '@uma/domain/guides';
 
 const client = createDataClient({ fetchJson: readFromDirectory() });
 const guides = await client.guides('cm39');
@@ -242,5 +242,45 @@ describe('참고 자료 링크', () => {
     ] as unknown as GuideFile[]);
     expect(refs.links.map((l) => l.url)).toEqual(['a', 'b']);
     expect(refs.scenarios).toEqual([{ id: 'x', name: 'x', source: 's' }]);
+  });
+});
+
+describe('1월 챔피언스 미팅(cm40) 선입 공략', () => {
+  const STILL = '109701';
+  /** 스틸 인 러브의 진화 스킬과 그 발동 조건(충동) */
+  const STILL_ONLY = ['109701211', '203781'];
+  const targetsOf = async (runnerCardId: string | null) =>
+    guideTargetsFor(await client.guides('cm40'), {
+      target: { kind: 'competition', competitionId: 'cm40' },
+      pace: '3',
+      runnerCardId,
+    })!;
+
+  it('스틸 인 러브 전용 필수는 스틸 인 러브에게만 요구한다', async () => {
+    const list = guideItems(await client.guides('cm40'));
+    expect(list.map((i) => i.id)).toEqual([
+      `cm40/campaign:${STILL}`,
+      'cm40/campaign:group-stalker',
+    ]);
+    const [still, common] = list.map(requiredSkillIds);
+    expect(still).toEqual([...STILL_ONLY, ...common!]);
+    expect((await targetsOf(STILL)).prioritizedSkillIds.slice(0, 2)).toEqual(STILL_ONLY);
+    // 다른 주자(러브즈 온리 유)와 주자를 정하지 않은 목표는 공통 값을 쓴다
+    for (const runner of ['113201', null]) {
+      const t = await targetsOf(runner);
+      expect(t.itemId).toBe('cm40/campaign:group-stalker');
+      expect(t.prioritizedSkillIds.filter((id) => STILL_ONLY.includes(id))).toEqual([]);
+    }
+  });
+
+  it('부모일 때만 계승되는 계속 계속 반짝여서는 필수가 아니라 조건부·계승기에 있다', async () => {
+    for (const { group } of guideItems(await client.guides('cm40'))) {
+      const has = (refs: { id: string | null }[]) => refs.some((s) => s.id === '92111091');
+      expect([group.required, group.conditional, group.parentSkills].map(has)).toEqual([
+        false,
+        true,
+        true,
+      ]);
+    }
   });
 });

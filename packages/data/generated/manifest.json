@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "b408bfaf8a27a52f67f6172ba8f9cc062f640e693f03cf0036e314ec130852b3",
+  "contentHash": "16c40b25ecc05c6424c15665018588e126b09779419387e9109431ec75d48555",
   "files": [
     {
       "path": "affinity.json",
@@ -5133,10 +5133,16 @@
       "items": null
     },
     {
+      "path": "guides/cm40/campaign.json",
+      "bytes": 13279,
+      "sha256": "01d3b64a858a17eca05d44231dea2be52fb23b2566850d6bdff6e58f7eea9847",
+      "items": null
+    },
+    {
       "path": "guides/manifest.json",
-      "bytes": 1516,
-      "sha256": "8aaff4d506f8637b0ba872cd537252d170a4d851b9fbb6e7013fcad297e39494",
-      "items": 2
+      "bytes": 2467,
+      "sha256": "ea84dd337076815b78523f38ce5a55c80632d10ccc33644228ad2daa4d06f3fd",
+      "items": 3
     },
     {
       "path": "guides/scenario-gimmicks.json",
