@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   linkRaising: vi.fn<(id: string, r: unknown) => Promise<void>>(async () => {}),
   info: null as unknown,
   has: new Set<string>(),
+  /** 앞서 넣은 값(없으면 남는 것이 없다) */
+  prev: null as unknown,
 }));
 vi.mock('./state.ts', () => ({
   linkRaising: mocks.linkRaising,
@@ -24,6 +26,7 @@ vi.mock('./data.ts', async () => {
   };
 });
 vi.mock('@uma/feature-factors/selectors', async () => {
+  const { mergeRaising } = await import('@uma/domain/factors');
   const { signal } = await import('@preact/signals');
   const all = [
     { id: 'a', name: '개체 가', cardId: '100101' },
@@ -34,6 +37,8 @@ vi.mock('@uma/feature-factors/selectors', async () => {
     factorRaisings: {
       ready: signal(true),
       byId: (id: string) => (mocks.has.has(id) ? {} : undefined),
+      preview: (_: string, r: FactorRaisingInput) =>
+        mergeRaising(mocks.prev as FactorRaisingInput | null, r),
     },
   };
 });
@@ -62,6 +67,7 @@ const pick = (name: RegExp) => fireEvent.click(screen.getByRole('option', { name
 beforeEach(() => {
   mocks.info = info;
   mocks.has.clear();
+  mocks.prev = null;
   ready.value = true;
 });
 afterEach(() => {
@@ -98,6 +104,34 @@ describe('[인자 평가에 연결]', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     // 자기 자신은 부모로 넘기지 않는다
     expect(mocks.linkRaising).toHaveBeenCalledWith('a', { ...info, parents: [null, null] });
+  });
+
+  it('묻는 동안에는 연결한 뒤의 값과, 앞의 값이 남는 칸을 보인다(D170)', () => {
+    mocks.has.add('a');
+    mocks.info = { ...info, scenario: null };
+    mocks.prev = { ...info, supports: ['1', '2', '3', '4', '5', '6'], parents: ['b', null] };
+    show();
+    pick(/개체 가/);
+    expect(screen.getByText(/^시나리오 모름 .* 부모 0\/2/)).toBeTruthy();
+    expect(screen.queryByText(m.raising.kept)).toBeNull();
+    fireEvent.click(btn(m.raising.link));
+    expect(
+      screen.getByText('무인도에 어서 오세요 · 카드107702 · 서포트 6/6 · 부모 1/2 · 힌트 1'),
+    ).toBeTruthy();
+    expect(screen.getByText(m.raising.kept)).toBeTruthy();
+    expect(
+      screen.getByText('시나리오 무인도에 어서 오세요 · 서포트 2장 · 부모 개체 나'),
+    ).toBeTruthy();
+  });
+
+  it('남는 칸이 없으면 표시하지 않는다(D170)', () => {
+    mocks.has.add('b');
+    mocks.prev = info;
+    show();
+    pick(/개체 나/);
+    fireEvent.click(btn(m.raising.link));
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(screen.queryByText(m.raising.kept)).toBeNull();
   });
 
   it('키운 정보를 아직 못 읽었으면 연결하지 못한다', () => {

@@ -286,3 +286,11 @@
     flex-basis: 100%;
   }
 }
+
+/* 앞서 넣은 값이 남는 칸(D170): 좁으면 배지 아래로 */
+.training-raising-kept {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
