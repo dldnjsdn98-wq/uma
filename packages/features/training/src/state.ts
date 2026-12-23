@@ -405,7 +405,7 @@ export function endSession(): void {
   void persistNow();
 }
 
-/** 끝낸 뒤 기다리지 않고 바로 새 육성을 시작한다. 그사이 읽은 턴이 있으면 그것부터 적는다 */
+/** 끝낸 뒤 기다리지 않고 바로 새 육성을 시작한다. 그사이 새 육성의 턴을 읽었으면 그것부터 적는다 */
 export async function startNextRun(): Promise<void> {
   const hud = seenAfterEnd;
   await startSession();
@@ -521,7 +521,7 @@ let generation = 0;
 let rollover: Promise<void> | null = null;
 /** 지금 연결의 새 육성 판정([되돌리기]가 알린다) */
 let newRun: NewRunWatch<HudEntry> | null = null;
-/** 육성을 끝낸 뒤 화면에서 마지막으로 읽은 HUD */
+/** 육성을 끝낸 뒤 마지막으로 읽은 HUD. 새 육성으로 보일 때만(끝낸 육성의 남은 화면은 담지 않는다, D101) */
 let seenAfterEnd: HudEntry | null = null;
 /** 새 육성으로 자동으로 넘어갔을 때 그 전 세션 id([되돌리기]용). 사용자가 다른 세션을 열면 지운다 */
 export const rolledFrom = signal<string | null>(null);
@@ -613,7 +613,8 @@ export async function startLive(source: FrameSource): Promise<void> {
         return;
       }
       if (isHud(x)) {
-        if (waiting) seenAfterEnd = { ...x, key: `${conn}:${x.key}` };
+        if (waiting)
+          seenAfterEnd = isNewRun(state.value, x.body) ? { ...x, key: `${conn}:${x.key}` } : null;
         const to = watch.hud(x, Date.now());
         if (to === 'hold' && diagOn.value) debugLog('UmaCapture session new-run?');
         if (to === 'new') rollOver(x);
