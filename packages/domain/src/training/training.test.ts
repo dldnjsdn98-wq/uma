@@ -1338,7 +1338,7 @@ describe('크게 바뀐 값은 새로 읽어 확인한다(D108, 실기기 APK 12
       skillPt,
       agree: { stats: agree, skillPt: ptAgree },
     });
-  const base = at(0, [200, 141, 191, 83, 113], 190);
+  const base = at(0, [200, 141, 191, 83, 113], 190, [2, 2, 2, 2, 2], 2);
   const last = (...e: TrainingEntry[]) => {
     const t = replay([base, ...e], ctx).turns.at(-1)!;
     return [...t.stats, t.skillPt];
@@ -1369,6 +1369,34 @@ describe('크게 바뀐 값은 새로 읽어 확인한다(D108, 실기기 APK 12
         at(2, [200, 141, 191, 83, 113], 20),
       ).at(-1),
     ).toBe(190);
+  });
+
+  it('스킬을 사서 정말로 줄어든 Pt는 다시 읽지 않아도 다음 턴에는 받아들인다', () => {
+    const s = [200, 141, 191, 83, 113];
+    const pt = (known: number, ...reads: [number, number][]) =>
+      replay([at(0, s, known, undefined, 2), ...reads.map(([i, v]) => at(i, s, v))], ctx).turns.at(
+        -1,
+      )!.skillPt;
+    expect(pt(472, [1, 100], [2, 130])).toBe(130);
+    expect(pt(472, [1, 100], [2, 170])).toBe(170);
+    expect(pt(472, [1, 40], [2, 75])).toBe(75);
+    // 다음 턴에 Pt가 그대로여도(휴식), 같은 턴의 다음 HUD에서도(자릿수가 같으면)
+    expect(pt(472, [1, 40], [2, 40])).toBe(40);
+    expect(pt(472, [2, 100], [3, 100])).toBe(100);
+  });
+
+  it('처음 읽은 값이 틀려도 뒤의 맞는 값을 막지 않는다', () => {
+    const first = (stats: number[], skillPt: number) => at(0, stats, skillPt);
+    const good = (i: number) => at(i, [200, 141, 191, 83, 113], 190);
+    const run = (...e: TrainingEntry[]) => {
+      const t = replay(e, ctx).turns.at(-1)!;
+      return [...t.stats, t.skillPt];
+    };
+    // 자릿수를 잃은 첫 값은 바로, 숫자가 덧붙은 첫 값은 다음 HUD에서
+    expect(run(first([200, 141, 16, 83, 113], 6), good(1))).toEqual([200, 141, 191, 83, 113, 190]);
+    expect(run(first([200, 1411, 191, 838, 113], 1901), good(1), good(2))).toEqual([
+      200, 141, 191, 83, 113, 190,
+    ]);
   });
 
   it('agree가 없는 옛 기록은 전처럼 읽힌다', () => {
