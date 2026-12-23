@@ -76,14 +76,14 @@ const near = (a: Rect, b: Rect, slack: number): boolean =>
   Math.abs(a.height - b.height) <= slack;
 
 /**
- * 고정한 영역보다 자동 영역이 같거나 더 맞는가. 같은 화면으로 판정했으면 점수 대신 제자리를 벗어난 탐침 수로 본다:
+ * 후보 영역(고정한 것 포함)보다 앞의 영역이 같거나 더 맞는가. 같은 화면으로 판정했으면 점수 대신 제자리를 벗어난 탐침 수로 본다:
  * 점수는 보이는 탐침 수가 크게 좌우해서, 앱 오버레이가 맞는 영역의 탐침만 가리면 어긋난 쪽이 이긴다.
  */
-function fitsAsWell(own: AreaPick, locked: AreaPick): boolean {
+function fitsAsWell(own: AreaPick, cand: AreaPick): boolean {
   if (own.kind === 'other') return false;
-  if (own.kind !== locked.kind) return own.score >= locked.score;
-  if (own.shifted !== locked.shifted) return own.shifted < locked.shifted;
-  return own.landmarks >= locked.landmarks;
+  if (own.kind !== cand.kind) return own.score >= cand.score;
+  if (own.shifted !== cand.shifted) return own.shifted < cand.shifted;
+  return own.landmarks >= cand.landmarks;
 }
 
 /** 판정된 쪽 중 점수가 높은 것, 없으면 프로필이 있는 쪽, 그다음 앞의 것 */
@@ -149,8 +149,12 @@ export function createAreaPicker(): AreaPicker {
   /** 자동 자르기·전체 프레임과 외부 후보를 겨룬다 */
   const search = (pixels: RgbaImage, req: AreaRequest, size: string): AreaPick => {
     let best = tryOwn(pixels, req);
-    for (const r of req.areaCandidates ?? [])
-      best = better(best, tryArea(pixels, frameRect(r, pixels), 'candidate', req));
+    for (const r of req.areaCandidates ?? []) {
+      const p = tryArea(pixels, frameRect(r, pixels), 'candidate', req);
+      // 고정을 풀 때와 같은 기준으로 견준다: 다르면 풀자마자 다시 고정하기를 되풀이한다
+      if (p.kind === 'other') best = better(best, p);
+      else if (!fitsAsWell(best, p)) best = p;
+    }
     // 고정한 영역이 이 프레임만 실패한 것일 수 있다: 이번 프레임은 이긴 쪽을 쓰되 고정은 LOCK_MISSES까지 둔다
     if (!locks.get(req.stream, size)) trackWins(best, req.stream, size);
     return best;
