@@ -37,7 +37,9 @@
   "devDependencies": {
     "@testing-library/preact": "^3.2.6",
     "@types/node": "^22.20.7",
+    "@uma/vision": "workspace:*",
     "fake-indexeddb": "^6.2.9",
+    "sharp": "0.34.4",
     "vitest": "^5.1.2"
   }
 }

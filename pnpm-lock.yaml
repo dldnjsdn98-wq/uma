@@ -1150,9 +1150,15 @@ importers:
       '@types/node':
         specifier: ^22.20.7
         version: 22.20.7
+      '@uma/vision':
+        specifier: workspace:*
+        version: link:../../vision
       fake-indexeddb:
         specifier: ^6.2.9
         version: 6.2.9
+      sharp:
+        specifier: 0.34.4
+        version: 0.34.4
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
