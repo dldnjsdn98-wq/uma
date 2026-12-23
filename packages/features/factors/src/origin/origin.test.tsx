@@ -58,7 +58,11 @@ vi.mock('../data.ts', () => ({
       card: (id: string) => cards.find((c) => c.id === id),
       support: (id: string) => supports.find((s) => s.id === id),
     }),
-    load: async (name: string) => (name === 'skillIndex' ? { items: skills } : { items: [] }),
+    load: async (name: string) => {
+      if (name === 'skillIndex') return { items: skills };
+      if (name === 'scenarioSkills') return { items: [{ skillId: '4', scenarioId: 'aoharu' }] };
+      return { items: [] };
+    },
   }),
 }));
 
@@ -258,6 +262,23 @@ describe('키운 정보와 출처', () => {
         source: 'deck',
       }),
     );
+  });
+
+  it('시나리오가 주는 스킬은 그 시나리오로 키웠을 때만 시나리오 출처가 붙는다', async () => {
+    const link = (scenario: string) =>
+      deps().raisings.put('아이', {
+        ...emptyRaising(),
+        scenario,
+        updatedAt: '2026-12-23T00:00:00.000Z',
+      });
+    await link('aoharu');
+    await waitFor(() => expect(raisings.value?.size).toBe(1));
+    await open('아이');
+    const group = screen.getByRole('group', { name: '출처' });
+    expect(within(group).getByRole('button', { name: /시나리오/ }).textContent).toBe('시나리오1');
+    await act(async () => void (await link('climax')));
+    await settle();
+    expect(within(group).queryByRole('button', { name: /시나리오/ })).toBeNull();
   });
 
   it('저장 전 개체에는 키운 정보를 넣는 자리가 없다', async () => {

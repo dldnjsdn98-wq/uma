@@ -36,7 +36,7 @@ export interface OriginLookups {
   card: (id: string) => Pick<Card, 'id' | 'skills'> | undefined;
   support: (id: string) => Pick<Support, 'id' | 'hintSkills' | 'eventSkills'> | undefined;
   index: SkillIndex;
-  /** 시나리오 id → 거기서만 얻는 스킬(T01의 표) */
+  /** 시나리오 id → 그 시나리오가 주는 스킬(다른 길이 있을 수도 있다) */
   scenarioSkills: ReadonlyMap<string, readonly string[]>;
 }
 

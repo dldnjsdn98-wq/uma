@@ -17,11 +17,19 @@ test('키운 정보를 넣으면 흰 인자의 출처와 본육성 겹침이 나
   page,
 }) => {
   await addIndividual(page, '조부모 후보', ['템포 업']);
-  await addIndividual(page, '부모 후보', ['스피드', '뒷심', '속박', '템포 업', '앞장서기']);
+  await addIndividual(page, '부모 후보', [
+    '스피드',
+    '뒷심',
+    '속박',
+    '템포 업',
+    '앞장서기',
+    '아오하루 점화・속',
+  ]);
   await expect(page.getByRole('group', { name: '출처' })).toBeHidden();
 
   await page.getByRole('button', { name: '키운 정보 넣기' }).click();
   const dialog = page.getByRole('dialog', { name: '키운 정보' });
+  await dialog.getByLabel('시나리오').selectOption('aoharu');
   await dialog.getByRole('button', { name: '육성마: 고르기' }).click();
   await dialog.getByRole('combobox', { name: '육성마' }).fill('스페셜 위크 스페셜 드리머');
   await dialog.getByRole('listbox').getByRole('option').first().click();
@@ -35,7 +43,7 @@ test('키운 정보를 넣으면 흰 인자의 출처와 본육성 겹침이 나
 
   const check = async () => {
     const origins = page.getByRole('group', { name: '출처' });
-    for (const name of [/^편성/, /^육성마/, /^부모 계승/, /^모름/])
+    for (const name of [/^편성/, /^육성마/, /^시나리오/, /^부모 계승/, /^모름/])
       await expect(origins.getByRole('button', { name })).toBeVisible();
     const row = page.getByRole('table', { name: '본육성과 겹침' }).getByRole('row');
     await expect(row.filter({ hasText: '템포 업' })).toContainText('겹침');

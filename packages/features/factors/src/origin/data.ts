@@ -25,16 +25,19 @@ export function loadOriginData(): Promise<void> {
     // 상세는 약점 스킬을 가르는 데 쓴다. 없으면 약점이 '빼도 됨'으로 나올 수 있어 못 읽으면 실패로 본다
     data().load('skillDetails'),
     data().load('scenarios'),
+    data().load('scenarioSkills'),
   ])
-    .then(([view, index, details, scenarios]) => {
+    .then(([view, index, details, scenarios, table]) => {
+      const scenarioSkills = new Map<string, string[]>();
+      for (const { scenarioId, skillId } of table.items)
+        scenarioSkills.set(scenarioId, [...(scenarioSkills.get(scenarioId) ?? []), skillId]);
       originData.value = {
         view,
         scenarios: scenarios.items,
         card: (id) => view.card(id),
         support: (id) => view.support(id),
         index: buildSkillIndex(index, details),
-        // 시나리오 전용 스킬 표는 T01이 만든다(T12b). 그 전에는 비어 있어 '시나리오' 출처가 나오지 않는다
-        scenarioSkills: new Map(),
+        scenarioSkills,
       };
       originDataFailed.value = false;
     })

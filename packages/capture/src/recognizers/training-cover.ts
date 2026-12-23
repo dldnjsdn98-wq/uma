@@ -11,6 +11,9 @@ export type TrainingCover = 'event' | 'hud' | null;
 
 /** 게임 폭의 이만큼은 돼야 패널로 본다. 버블만 떠 있을 때는 알리지 않는다 */
 const PANEL_WIDTH = 0.3;
+/** 이 프레임에 떠 있는 우리 패널 */
+export const panelsOver = ({ occlusions, area }: FrameInfo) =>
+  (occlusions ?? []).filter((o) => o.width >= area.width * PANEL_WIDTH);
 
 /**
  * @param from 읽다가 이 프레임까지 온 화면. `other`에서 턴·스탯 자리는 `hud`일 때만 본다: 홈·레이스처럼 육성 화면이
@@ -23,8 +26,8 @@ export function trainingCover(
   from: TrainingCover = null,
 ): TrainingCover {
   const { kind, area } = info;
-  const panels = info.occlusions?.filter((o) => o.width >= area.width * PANEL_WIDTH);
-  if (!panels?.length) return null;
+  const panels = panelsOver(info);
+  if (!panels.length) return null;
   type Box = readonly number[];
   type Regions = Record<string, Box> | undefined;
   const hit = (r: Box | undefined, max: number) =>

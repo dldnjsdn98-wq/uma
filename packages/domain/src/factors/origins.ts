@@ -32,7 +32,7 @@ export interface FactorHolder {
 export interface RaisingSources {
   supports: readonly SupportLike[];
   trainee: CardLike | null;
-  /** 시나리오와 거기서만 얻는 스킬. 시나리오를 모르거나 표가 없으면 null */
+  /** 시나리오와 그 시나리오가 주는 스킬(다른 길이 있을 수도 있다). 시나리오를 모르거나 표가 없으면 null */
   scenario: { id: string; skillIds: readonly string[] } | null;
   parents: readonly FactorHolder[];
   /** 육성 기록에서 힌트를 받은 스킬 */

@@ -9,7 +9,7 @@ import { cleanup, render, screen } from '@testing-library/preact';
 import type { Signal } from '@preact/signals';
 import sharp from 'sharp';
 import type * as CaptureNs from '@uma/capture';
-import type { FrameSource, RecognitionEvent } from '@uma/capture';
+import type { FrameSource, NormRect, RecognitionEvent } from '@uma/capture';
 import type { Platform } from '@uma/platform';
 import { initRuntime } from '@uma/runtime';
 import type { GoalProfile } from '@uma/schema/goal';
@@ -150,15 +150,24 @@ afterEach(async () => {
 
 /** 캡처마다 두 프레임씩(인식기는 두 번 같아야 낸다) 실제 파이프라인으로 읽는다 */
 async function read(...names: string[]): Promise<void> {
+  await play(names.flatMap((n) => [{ name: n }, { name: n }]));
+}
+/** 프레임 하나씩. panel = 그때 우리 패널이 덮은 자리(0~1) */
+async function play(frames: { name: string; panel?: NormRect }[]): Promise<void> {
   const { arraySource } = await import('@uma/capture');
-  const images = await Promise.all(names.map(load));
+  const loaded = new Map<string, RgbaImage>();
+  for (const { name } of frames) if (!loaded.has(name)) loaded.set(name, await load(name));
+  let panel: NormRect | undefined;
   const source: FrameSource = arraySource(
-    images.flatMap((i) => [async () => i, async () => i]),
+    frames.map((f) => async () => {
+      panel = f.panel;
+      return loaded.get(f.name)!;
+    }),
     { intervalMs: 400 },
   );
   // 캡처가 끝난 것을 화면 공유가 끝난 것으로 알리지 않는다
   const { onEnded: _, ...open } = source;
-  await S.startLive(open);
+  await S.startLive({ ...open, occlusions: () => (panel ? [panel] : []) } as FrameSource);
   await pipe.done;
 }
 const set = (k: 'a' | 'b') => TRAININGS.map((t) => `tablet_train_${k}_${t}.jpg`);
@@ -246,6 +255,42 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
     menus.forEach(pipe.send);
     expect(table().slice(0, 2)).toEqual(want('b').slice(0, 2));
   }, 30_000);
+
+  describe('패널이 떠 있는 채 메뉴를 나왔을 때(D147)', () => {
+    const [speed, stamina] = set('b') as [string, string];
+    const MAIN = 'tablet_hud_left05.jpg';
+    const times = (n: number, name: string, panel?: NormRect) =>
+      Array.from({ length: n }, () => ({ name, ...(panel ? { panel } : {}) }));
+    const pressed = [...times(2, stamina), ...times(2, speed)];
+    /** 모아 둔 훈련 수(표는 턴이 바뀐 것을 알면 그 전에도 숨는다) */
+    const seen = async () => (await import('./menu-reads.ts')).menuReads.value.length;
+
+    it.each<[string, NormRect]>([
+      ['시기와 남은 턴', [0.1, 0, 0.85, 0.3]],
+      ['스탯', [0.1, 0.55, 0.85, 0.2]],
+      ['화면을 알아보는 자리만', [0.1, 0.45, 0.85, 0.2]],
+    ])(
+      '%s을(를) 덮으면: 메뉴에서는 두고, 나온 지 세 프레임째에 비운다',
+      async (_name, panel) => {
+        const run = async (frames: Parameters<typeof play>[0]) => {
+          await play([...pressed, ...times(4, speed, panel), ...frames]);
+          const n = await seen();
+          S.stopLive();
+          await S.startSession({ trainee: STILL });
+          return n;
+        };
+        expect(await run([])).toBe(2);
+        expect(await run(times(2, MAIN, panel))).toBe(2);
+        expect(await run([...times(2, MAIN, panel), ...times(2, speed, panel)])).toBe(2);
+        expect(await run(times(3, MAIN, panel))).toBe(0);
+      },
+      30_000,
+    );
+    it('턴을 읽을 수 있는 자리에 떠 있으면 메뉴에서 비우지 않는다', async () => {
+      await play([...pressed, ...times(4, speed, [0.1, 0.2, 0.85, 0.3])]);
+      expect(await seen()).toBe(2);
+    }, 30_000);
+  });
 
   it('끝낸 육성에서는 받지 않는다', async () => {
     await read(...set('b').slice(0, 2));
