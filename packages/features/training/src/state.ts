@@ -64,7 +64,7 @@ import {
   titleLookup,
   type ExtraOwners,
 } from './data.ts';
-import { startFrameWatch, stopFrameWatch, watchFrame } from './frame-watch.ts';
+import { hudHeld, startFrameWatch, stopFrameWatch, watchFrame } from './frame-watch.ts';
 import { matchDiag, summarize } from './model.ts';
 import { newRunWatch, type NewRunWatch } from './new-run.ts';
 import { onScreen, onSkillRows, keepWatching } from './skill-rows.ts';
@@ -310,8 +310,15 @@ export async function reloadFromStore(): Promise<void> {
     clearTimeout(persistTimer);
     persistTimer = null;
   }
-  if (rec) known(rec);
-  switchTo(rec ? id : null, rec?.createdAt, rec && compactLog(rec.log));
+  if (rec) {
+    known(rec);
+    switchTo(id, rec.createdAt, compactLog(rec.log));
+    return;
+  }
+  // 바깥에서 지워짐: 연결도 끊는다. 남겨 두면 적을 곳이 없고 [게임 화면 연결]도 눌리지 않는다(D103).
+  // 세션을 먼저 비운다: 거꾸로 하면 끊을 때의 저장이 지운 기록을 되살린다
+  switchTo(null);
+  stopLive();
 }
 
 export async function persistNow(): Promise<void> {
@@ -644,7 +651,8 @@ export async function startLive(source: FrameSource): Promise<void> {
         const x = watch.frame(info.kind === 'training-hud', Date.now());
         if (x) rollOver(x);
       }
-      if (live.value?.source === source) watchFrame(info.kind, trainingCover(info, profiles));
+      if (live.value?.source === source)
+        watchFrame(info.kind, trainingCover(info, profiles, hudHeld()));
       lastFrame.value = toFrameDiag(info);
       // 진단: 가져오기와 같은 frame 줄 + 판정 못 한 화면은 육성 화면 후보별 탐침 색(시작·스킬 화면 보정 근거)
       if (diagOn.value) {

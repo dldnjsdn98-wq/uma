@@ -16,6 +16,12 @@ export const cover = signal<TrainingCover>(null);
 /** 이벤트를 보던 중에 패널이 제목을 덮어 화면을 못 알아봄: 보여 주던 선택지를 그대로 둔다 */
 export const eventHeld = signal(false);
 
+/** 육성 화면을 읽던 중에 패널이 덮어 못 알아보게 됐는지(D102). `trainingCover`에 넘긴다 */
+export const hudHeld = (): boolean => fromHud;
+let fromHud = false;
+/** 덮인 자리를 모른 채 못 알아본 프레임 수. 패널이 막 열릴 때 한두 장은 자리가 늦게 온다 */
+let unexplained = 0;
+
 let lastAt = 0;
 let timer: ReturnType<typeof setInterval> | undefined;
 let covered = 0;
@@ -36,6 +42,8 @@ export function stopFrameWatch(): void {
   stalled.value = false;
   cover.value = null;
   eventHeld.value = false;
+  fromHud = false;
+  unexplained = 0;
 }
 
 export function watchFrame(kind: ScreenKind, on: TrainingCover): void {
@@ -44,5 +52,9 @@ export function watchFrame(kind: ScreenKind, on: TrainingCover): void {
   inTraining ||= kind.startsWith('training-');
   covered = on && inTraining ? covered + 1 : 0;
   cover.value = covered >= COVER_FRAMES ? on : null;
+  if (kind === 'training-hud' || (fromHud && on === 'hud')) {
+    fromHud = true;
+    unexplained = 0;
+  } else if (kind !== 'other' || on || ++unexplained > 2) fromHud = false;
   eventHeld.value = kind === 'training-event' || (eventHeld.value && on === 'event');
 }

@@ -114,6 +114,25 @@ describe('가렸는지 알리기', () => {
     expect(trainingCover(infoOf('other', undefined, [below]), profiles)).toBeNull();
     expect(trainingCover(infoOf('other', undefined), profiles)).toBeNull();
   });
+  it('스탯 줄을 덮어 화면을 못 알아봐도, 육성 화면을 읽다가 그랬으면 hud(D102)', () => {
+    const wide = { x: 70, y: 1050, width: 860, height: 680 };
+    const other = (...o: Box[]) => infoOf('other', undefined, o);
+    expect(trainingCover(other(wide), profiles, true)).toBe('hud');
+    // 홈·레이스 등에서 패널을 연 것이면 알리지 않는다
+    expect(trainingCover(other(wide), profiles)).toBeNull();
+    // 제목 자리까지 함께 덮으면 읽던 화면으로
+    const both = { x: 70, y: 0, width: 860, height: 1500 };
+    expect(trainingCover(other(both), profiles, true)).toBe('hud');
+    expect(trainingCover(other(both), profiles)).toBe('event');
+    // 화면을 알아보는 자리를 덮지 않았으면 패널 때문이 아니다
+    const middle = { x: 70, y: 700, width: 860, height: 300 };
+    expect(trainingCover(other(middle), profiles, true)).toBeNull();
+  });
+  it('버블만 있으면 알리지 않는다', () => {
+    const bubble = { x: 850, y: 1290, width: 150, height: 150 };
+    expect(trainingCover(infoOf('other', undefined, [bubble]), profiles, true)).toBeNull();
+    expect(trainingCover(infoOf('training-hud', HUD, [bubble]), profiles)).toBeNull();
+  });
   it('턴·스탯 칸을 덮으면 hud. 다른 화면은 알리지 않는다', () => {
     const panel = { x: 0, y: 1300, width: 600, height: 300 };
     expect(trainingCover(infoOf('training-hud', HUD, [panel]), profiles)).toBe('hud');
