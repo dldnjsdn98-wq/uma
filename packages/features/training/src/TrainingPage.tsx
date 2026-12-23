@@ -75,7 +75,8 @@ export default function TrainingPage(_props: FeaturePageProps) {
           {waiting && <ConnectPanel title={m.waiting} onConnect={onConnect} onVideo={onVideo} />}
           <SessionHeader onEditDeck={() => setDeckOpen('edit')} />
           {adviceNow.value.length > 0 && (
-            <Panel>
+            <Panel class="training-stack">
+              <h2 class="uma-strong">{m.advice.title}</h2>
               <AdviceCard items={adviceNow.value} />
             </Panel>
           )}

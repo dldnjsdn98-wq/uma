@@ -118,6 +118,7 @@ export const m = {
     chara: '육성마',
     common: '공통',
     shared: '여러 카드',
+    varies: '카드마다 다름',
     noData: '이벤트 자료가 없어요',
     noDeck: '덱을 정하면 카드별 남은 이벤트를 보여 줘요',
     important: '목표 스킬 힌트',

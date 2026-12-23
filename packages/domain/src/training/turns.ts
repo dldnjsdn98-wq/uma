@@ -253,7 +253,15 @@ export function turnTracker() {
         guessed = null;
         return turnBeforeDebut(e, read);
       }
-      return row && !dropped(e, row) ? last : read;
+      // 이번에 잘못 읽었다: 못 읽은 것과 같이 다룬다. 앞 턴의 줄을 이 화면의 값으로 덮지 않는다(D128)
+      return row && !dropped(e, row) ? turnBeforeDebut(e, null) : read;
+    }
+    // 짐작한 줄과 값이 같으면 그 줄이 바로 이 턴이었다: 헛 줄로 남기지 않는다
+    if (row && guessed === last && read > last && !moved(e, row) && !dropped(e, row)) {
+      removeWeak(last);
+      lastTurn = Math.max(0, ...turns.keys()) || null;
+      guessed = null;
+      return turnBeforeDebut(e, read);
     }
     // 바로 다음 턴으로 이어지면 앞의 줄도 맞다. 건너뛰었으면 아직 모른다
     if (read <= last + 1) weak.delete(last);

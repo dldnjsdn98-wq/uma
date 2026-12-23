@@ -97,7 +97,11 @@ export function OverlayView({
         />
       ) : (
         <div class="training-overlay__body">
-          <AdviceCard items={snap.advice ?? []} />
+          {snap.advice && snap.advice.length > 0 && (
+            <Section title={m.advice.title}>
+              <AdviceCard items={snap.advice} />
+            </Section>
+          )}
           {snap.turn ? <TurnSection turn={snap.turn} /> : <p class="uma-muted">{m.noTurn}</p>}
           {snap.unknownEvent && (
             <UnknownEventSection title={snap.unknownEvent.title} onSaveEvent={onSaveEvent} />
@@ -208,8 +212,15 @@ function UnknownEventSection({
 function EventSection({ event }: { event: NonNullable<Snap['event']> }) {
   return (
     <Section title={m.tabs.helper}>
-      <strong>{event.title}</strong>
-      {event.mine && <Badge tone="accent">{m.myEvents.mine}</Badge>}
+      <div class="training-bar">
+        <strong>{event.title}</strong>
+        {event.mine && <Badge tone="accent">{m.myEvents.mine}</Badge>}
+        {event.varies && (
+          <Badge tone="warn" icon="warning">
+            {m.events.varies}
+          </Badge>
+        )}
+      </div>
       <ul class="training-rows">
         {event.choices.map((c, i) => (
           <li key={i} class="training-choice">

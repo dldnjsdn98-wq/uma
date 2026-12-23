@@ -11,6 +11,7 @@ import {
 } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
 import { cleanOcrText } from './factor.ts';
+import { similarity } from './support-name.ts';
 import {
   AGREE,
   attempt,
@@ -87,11 +88,21 @@ function dialogRect(frame: AnalyzedFrame): Rect | null {
   return { x: g.a.x + g.a.width * 0.05, y: top, width: g.a.width * 0.9, height: bottom - top };
 }
 
+/**
+ * 다 읽은 뒤 제목 그림의 한 칸이라도 이보다 바뀌면 제목을 다시 읽어 본다(D130). 띠 색이 같은 이벤트끼리는 평균 차이가
+ * 작아(태블릿 실측 9.9) NEW_TEXT로는 모른다. 같은 제목은 흐려지거나 어두워져도 19 이하, 다른 제목은 70 이상이었다
+ */
+const TITLE_CHANGED = 40;
+/** 다시 읽은 제목이 앞의 제목과 이보다 닮았으면 같은 제목(글자 몇 개를 잘못 읽음) */
+const SAME_TITLE = 0.6;
+
 /** 이벤트 하나(같은 key)를 읽는 동안 모은 것 */
 interface EventReads {
   titleSig: Uint8Array | null;
   titles: string[];
   tries: number;
+  /** 다 읽은 뒤 다르게 읽힌 제목과, 그것을 읽어 본 횟수 */
+  other: { title: string | null; tries: number };
   choices: string[];
   choiceReads: number;
   /** 마지막으로 읽을 때 찾은 단추 수 */
@@ -105,6 +116,7 @@ const newReads = (): EventReads => ({
   titleSig: null,
   titles: [],
   tries: 0,
+  other: { title: null, tries: 0 },
   choices: [],
   choiceReads: 0,
   bands: 0,
@@ -192,6 +204,32 @@ async function readDialogHints(
   return out;
 }
 
+/**
+ * 다른 화면 없이 바로 이어진 다음 이벤트인지(D130): 제목 그림이 바뀌었고 두 번 연달아 같은 다른 제목으로 읽히면 true.
+ * 우리 패널·버블이 제목에 조금이라도 걸치면 그림이 바뀐 까닭을 알 수 없어 보지 않는다(D111)
+ */
+async function titleReplaced(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  reads: EventReads,
+  rect: Rect,
+  sig: Uint8Array,
+  title: string,
+): Promise<boolean> {
+  if (covered(frame, rect, 0)) return false;
+  if (signatureMaxDiff(sig, reads.titleSig) <= TITLE_CHANGED) {
+    reads.other = { title: null, tries: 0 };
+    return false;
+  }
+  if (reads.other.tries >= MAX_TEXT_READS) return false;
+  const r = await readRegion(frame, ctx, rect, { white: true });
+  const before = reads.other.title;
+  const now = r.text && voteKey(r.text);
+  const other = now && similarity(now, voteKey(title)) < SAME_TITLE ? now : null;
+  reads.other = { title: other, tries: reads.other.tries + 1 };
+  return !!other && !!before && similarity(other, before) >= SAME_TITLE;
+}
+
 /** 이벤트 화면(TRN-04): 제목(다수결)과 선택지 원문 */
 export function trainingEventRecognizer(): ScreenRecognizer {
   let segment = 0;
@@ -220,7 +258,16 @@ export function trainingEventRecognizer(): ScreenRecognizer {
       } else {
         // 다 읽은 뒤에도 제목 영역이 크게 바뀌면 다음 이벤트
         const img = await ctx.analyzer.crop(frame.info.id, tr, 4096);
-        if (reads.titleSig && signatureDiff(regionSignature(img), reads.titleSig) > NEW_TEXT) {
+        const sig = regionSignature(img);
+        const title = v0.value;
+        if (
+          reads.titleSig &&
+          (signatureDiff(sig, reads.titleSig) > NEW_TEXT ||
+            (title &&
+              (await attempt(ctx, 'event title', () =>
+                titleReplaced(frame, ctx, reads, tr, sig, title),
+              ))))
+        ) {
           reset();
           return this.recognize(frame, ctx);
         }

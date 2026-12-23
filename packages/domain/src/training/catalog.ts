@@ -57,6 +57,17 @@ export function distinctEvents(events: readonly TrainingEvent[]): TrainingEvent[
   return [...groups.values()].sort((a, b) => b.count - a.count).map((g) => g.event);
 }
 
+/** 여러 카드에 있는데 카드마다 결과가 다른 이벤트인지. 어느 카드인지 모르므로 보이는 결과가 확실하지 않다(D127) */
+export const variesByCard = (index: EventIndex, x: IndexedEvent): boolean =>
+  x.owner.kind === 'shared' &&
+  index.all.some(
+    (o) =>
+      o !== x &&
+      o.owner.kind === 'shared' &&
+      o.event.nameKo === x.event.nameKo &&
+      o.event.step === x.event.step,
+  );
+
 /** 덱 이벤트 대조표. 육성마 파일의 commonEventIds가 있으면 공통 이벤트는 그것만 넣는다 */
 export function buildEventIndex(files: DeckEventFiles): EventIndex {
   const owners: { owner: EventOwner; events: IndexedEvent[] }[] = [];
