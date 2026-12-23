@@ -19,6 +19,8 @@ import {
   parseMood,
   HINT_REPEAT_MS,
   isNewRun,
+  newRunEvidence,
+  withoutUnread,
   isSameTurn,
   gradeSymbolCandidates,
   cleanMyEvent,
@@ -1566,5 +1568,68 @@ describe('시작 화면의 시나리오와 이미 획득한 스킬(D84)', () => 
     } as unknown as RecognitionEvent)!;
     const s = replay([{ ...x.body, key: x.key, at: 0, seq: 1 } as TrainingEntry], ctx);
     expect(s.acquired['200762']).toEqual({ acquired: true, manual: false });
+  });
+});
+
+describe('턴은 새 육성, 값은 앞 육성인 HUD(D126, APK 121 점검)', () => {
+  const PRE = '주니어급 데뷔 이전';
+  const h = (
+    key: string,
+    left: number,
+    stats: number[],
+    skillPt: number,
+    agree = [2, 2, 2, 2, 2],
+    pt = 2,
+    date = PRE,
+  ) => hud(key, date, stats, { turnsLeft: left, skillPt, agree: { stats: agree, skillPt: pt } });
+  const FRESH = [135, 141, 164, 83, 113];
+  // 태블릿 프레임에서 실제로 나온 값
+  const old10 = h('a', 10, FRESH, 190);
+  const old2 = h('b', 2, [241, 141, 195, 83, 113], 274);
+  const mixed = h('c', 10, [241, 141, 195, 83, 113], 274, [0, 2, 0, 2, 2], 0);
+  const sure = h('c', 10, FRESH, 190);
+  const body = (e: TrainingEntry) => e as Extract<TrainingEntry, { kind: 'hud' }>;
+
+  it('확인하기 전에는 unsure, 확인되면 새 육성', () => {
+    const s = replay([old10, old2], ctx);
+    expect(newRunEvidence(s, body(mixed))).toBe('unsure');
+    expect(newRunEvidence(s, body(sure))).toBe('yes');
+    // 데뷔 뒤(클래식)에서도
+    const late = replay([
+      hud('x', '클래식급 7월 전반', [600, 400, 500, 300, 350], { skillPt: 800 }),
+    ]);
+    const back = h('c', 11, [600, 400, 500, 300, 350], 800, [0, 0, 0, 0, 0], 0);
+    expect(newRunEvidence(late, body(back))).toBe('unsure');
+    expect(newRunEvidence(late, body(h('c', 11, FRESH, 120)))).toBe('yes');
+  });
+
+  it('확인하지 못한 칸이 하나뿐이고 나머지가 그대로면 기다리지 않는다', () => {
+    const s = replay([old10, old2], ctx);
+    const e = h('c', 10, [241, 141, 195, 83, 113], 274, [2, 2, 2, 2, 2], 0);
+    expect(newRunEvidence(s, body(e))).toBe('no');
+  });
+
+  it('저장된 기록에 있어도 턴을 되돌리거나 앞의 줄을 지우지 않는다', () => {
+    const before = replay([old10, old2], ctx).turns;
+    expect(before.map((t) => t.turn)).toEqual([2, 10]);
+    expect(replay([old10, old2, mixed], ctx).turns).toEqual(before);
+    // 데뷔 뒤
+    const july = hud('j', '주니어급 7월 전반', [291, 160, 216, 93, 123], { skillPt: 385 });
+    const stray = h('c', 10, [291, 160, 216, 93, 113], 385, [0, 0, 0, 0, 1], 0);
+    expect(replay([july, stray], ctx).turns.map((t) => t.turn)).toEqual([13]);
+  });
+
+  it('[되돌리기]로 새 육성을 이어 적어도 앞 육성의 마지막 줄은 남는다', () => {
+    const rows = replay([old10, old2, h('d', 9, [120, 110, 120, 80, 90], 130)], ctx).turns;
+    expect(rows.map((t) => t.turn)).toEqual([2, 3, 10]);
+  });
+
+  it('읽지 않은 칸을 비운다', () => {
+    expect(withoutUnread(body(mixed))).toMatchObject({
+      stats: [null, 141, null, 83, 113],
+      skillPt: null,
+    });
+    const legacy = body(hud('z', PRE, FRESH, { skillPt: 1 }));
+    expect(withoutUnread(legacy)).toBe(legacy);
   });
 });

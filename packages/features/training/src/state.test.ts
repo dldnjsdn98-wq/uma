@@ -608,6 +608,190 @@ describe('육성 끝내기 뒤 다음 육성 기다리기(D87)', () => {
   });
 });
 
+describe('새 육성으로 넘어갈 때 값이 섞이지 않는다(D126)', () => {
+  const PRE = '주니어급 데뷔 이전';
+  type Row = [
+    key: string,
+    left: number,
+    stats: number[],
+    pt: number,
+    unread?: boolean,
+    date?: string,
+  ];
+  const FRESH = [135, 141, 164, 83, 113];
+  const ev = ([key, turnsLeft, stats, skillPt, unread, dateText = PRE]: Row) => ({
+    type: 'training-hud',
+    at: 0,
+    key,
+    dateText,
+    turnsLeft,
+    stats,
+    skillPt,
+    moodText: null,
+    energy: 80,
+    agree: { stats: unread ? [0, 0, 0, 0, 0] : [2, 2, 2, 2, 2], skillPt: unread ? 0 : 2 },
+  });
+  const begin = async () => {
+    await S.startSession({});
+    await S.startLive({
+      kind: 'video',
+      label: 'v',
+      frames: async function* () {},
+      stop: () => {},
+    } as never);
+    const o = pipelineOpts.at(-1)! as {
+      onEvent(e: unknown): void;
+      onFrame(i: unknown, s: unknown): void;
+    };
+    return {
+      first: S.activeId.value!,
+      read: (...rows: Row[]) => rows.forEach((r) => o.onEvent(ev(r))),
+      /** 같은 화면이 ms 동안 이어짐 */
+      stay: (ms: number) => {
+        const now = Date.now();
+        const t = vi.spyOn(Date, 'now').mockReturnValue(now + ms);
+        o.onFrame({ kind: 'training-hud', area: {} }, { processed: 1 });
+        t.mockRestore();
+      },
+    };
+  };
+  const rows = () => S.state.value.turns.map((t) => [t.turn, ...t.stats, t.skillPt]);
+  const moved = (from: string) =>
+    vi.waitFor(() => {
+      expect(S.activeId.value).not.toBe(from);
+      expect(S.rolledFrom.value).toBe(from);
+      expect(S.state.value.turns.length).toBeGreaterThan(0);
+    });
+
+  const cases: [string, Row[], Row][] = [
+    [
+      '10 → 2 → 10',
+      [
+        ['h0', 10, FRESH, 190],
+        ['h1', 2, [241, 141, 195, 83, 113], 274],
+      ],
+      ['h2', 10, [241, 141, 195, 83, 113], 274, true],
+    ],
+    [
+      '6 → 5 → 10',
+      [
+        ['h0', 6, [189, 141, 188, 83, 113], 230],
+        ['h1', 5, [208, 141, 191, 83, 113], 239],
+      ],
+      ['h2', 10, [208, 141, 191, 83, 113], 239, true],
+    ],
+    [
+      '7월 전반 → 10',
+      [['h0', 12, [291, 160, 216, 93, 123], 385, false, '주니어급 7월 전반']],
+      ['h2', 10, [291, 160, 216, 93, 123], 385, true],
+    ],
+    [
+      '시니어 → 10',
+      [['h0', 3, [900, 700, 800, 500, 600], 1500, false, '시니어급 5월 후반']],
+      ['h2', 10, [900, 700, 800, 500, 600], 1500, true],
+    ],
+  ];
+  it.each(cases)('%s: 이전 기록은 그대로, 새 기록은 새 값부터', async (_, before, stray) => {
+    const { first, read, stay } = await begin();
+    read(...before);
+    const kept = rows();
+    const size = S.activeLog.value.length;
+    read(stray);
+    // 확인하지 못한 채 오래 머물러도 넘어가지 않는다
+    stay(10_000);
+    expect(S.activeId.value).toBe(first);
+    expect(S.activeLog.value).toHaveLength(size);
+    read(['h2', 10, FRESH, 190]);
+    expect(rows()).toEqual(kept);
+    stay(3000);
+    await moved(first);
+    expect(rows()).toEqual([[2, ...FRESH, 190]]);
+    await S.openSession(first);
+    expect(rows()).toEqual(kept);
+    S.stopLive();
+  });
+
+  it('첫 턴에 오래 머물지 않고 다음 턴으로 가도 첫 턴이 남는다', async () => {
+    const { first, read } = await begin();
+    read(
+      ...cases[0]![1],
+      cases[0]![2],
+      ['h2', 10, FRESH, 190],
+      ['h3', 9, [155, 141, 169, 83, 113], 201],
+    );
+    await moved(first);
+    await vi.waitFor(() =>
+      expect(rows()).toEqual([
+        [2, ...FRESH, 190],
+        [3, 155, 141, 169, 83, 113, 201],
+      ]),
+    );
+    S.stopLive();
+  });
+
+  it('확인이 끝내 오지 않아도 다음 턴부터 그대로 이어 적는다', async () => {
+    const { first, read } = await begin();
+    read(['h0', 6, [189, 141, 188, 83, 113], 230], ['h1', 5, [208, 141, 191, 83, 113], 239]);
+    read(['h2', 10, [208, 141, 191, 83, 113], 239, true], ['h3', 4, [215, 141, 193, 83, 113], 250]);
+    expect(S.activeId.value).toBe(first);
+    expect(rows().map((r) => r[0])).toEqual([6, 7, 8]);
+    S.stopLive();
+  });
+
+  it('[되돌리기] 뒤에는 확인을 기다리는 HUD가 와도 다시 넘어가지 않는다', async () => {
+    const { first, read, stay } = await begin();
+    read(...cases[1]![1], ['h2', 10, FRESH, 190]);
+    stay(3000);
+    await moved(first);
+    await S.undoRollover();
+    expect(S.activeId.value).toBe(first);
+    read(['h3', 9, FRESH, 190, true], ['h3', 9, [155, 141, 169, 83, 113], 201]);
+    stay(10_000);
+    read(['h4', 8, [160, 141, 175, 83, 113], 210]);
+    expect(S.activeId.value).toBe(first);
+    // 앞 육성의 마지막 줄(남은 5턴)은 남는다
+    expect(rows().find((r) => r[0] === 7)).toEqual([7, 208, 141, 191, 83, 113, 239]);
+    S.stopLive();
+  });
+
+  it('끝낸 육성 뒤, 연달아 두 번 새 육성도 섞이지 않는다', async () => {
+    const { first, read, stay } = await begin();
+    read(...cases[1]![1]);
+    S.endSession();
+    const kept = rows();
+    read(['h2', 10, [208, 141, 191, 83, 113], 239, true]);
+    stay(10_000);
+    expect(S.activeId.value).toBe(first);
+    read(['h2', 10, FRESH, 190]);
+    stay(3000);
+    await moved(first);
+    const second = S.activeId.value!;
+    read(['h3', 5, [208, 141, 191, 83, 113], 239]);
+    const mid = rows();
+    read(['h4', 11, [208, 141, 191, 83, 113], 239, true], ['h4', 11, [120, 110, 120, 80, 90], 120]);
+    stay(3000);
+    await moved(second);
+    expect(rows()).toEqual([[1, 120, 110, 120, 80, 90, 120]]);
+    await S.openSession(second);
+    expect(rows()).toEqual(mid);
+    await S.openSession(first);
+    expect(rows()).toEqual(kept);
+    S.stopLive();
+  });
+
+  it('[새 육성 시작] 뒤 첫 HUD에 앞 육성의 값이 있으면 그 칸은 비운다', async () => {
+    const { read } = await begin();
+    read(...cases[1]![1]);
+    S.endSession();
+    await S.startNextRun();
+    read(['h2', 10, [208, 141, 191, 83, 113], 239, true]);
+    expect(rows()).toEqual([[2, null, null, null, null, null, null]]);
+    read(['h2', 10, FRESH, 190]);
+    expect(rows()).toEqual([[2, ...FRESH, 190]]);
+    S.stopLive();
+  });
+});
+
 describe('패널이 이벤트 제목을 덮을 때(D85)', () => {
   it('몇 프레임 이어지면 알리고, 보던 선택지는 그대로 둔다. 육성 화면을 보기 전에는 알리지 않는다', async () => {
     const W = await import('./frame-watch.ts');
