@@ -248,3 +248,9 @@
     display: block;
   }
 }
+
+/* 표의 한 줄 단추들: 좁아도 나란히 */
+.training-row-actions {
+  display: inline-flex;
+  gap: var(--uma-space-1);
+}

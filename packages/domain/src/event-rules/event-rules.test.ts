@@ -93,6 +93,11 @@ describe('event-rules', () => {
     expect(classifyHarm(detail(eff(27, 4500), eff(9, -200)))).toBeNull(); // 대가 있는 가속
     expect(classifyHarm(detail(eff(27, 2500, 22)))).toBeNull(); // 아군 버프
     expect(classifyHarm(detail(eff(1, 400000)))).toBeNull();
+    // 출발 지연 배율(1/10000배): 1배보다 크면 불리하다
+    expect(classifyHarm(detail(eff(10, 15000)))).toBe('penalty'); // 게이트 난동
+    expect(classifyHarm(detail(eff(10, 9000)))).toBeNull(); // 집중력
+    expect(classifyHarm(detail(eff(10, 10000)))).toBeNull();
+    expect(classifyHarm(detail(eff(10, 15000), eff(31, 2000)))).toBeNull(); // 대가 있는 가속
     expect(classifyHarm({ groups: [] })).toBeNull();
   });
 });
