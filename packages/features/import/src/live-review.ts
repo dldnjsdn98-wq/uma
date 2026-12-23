@@ -203,9 +203,11 @@ const COLOR_TO_FACTOR: Partial<
   green: 'unique',
 };
 
+export const colorCategoryOf = (c: FactorColor) => COLOR_TO_FACTOR[c];
+
 /** `factors.addIndividual` 입력으로 바꾼다(일치도 0~1 → 0~100) */
 export function toFactorEntryInput(f: FactorEntryOut): FactorEntryInput {
-  const color = f.colorCategory ? COLOR_TO_FACTOR[f.colorCategory] : undefined;
+  const color = f.colorCategory ? colorCategoryOf(f.colorCategory) : undefined;
   return {
     name: f.name,
     stars: f.stars,

@@ -15,6 +15,7 @@ import {
   session,
   summary,
 } from './live-state.ts';
+import { rerollStatus } from './reroll-state.ts';
 import { diagText } from '@uma/capture';
 import { staleNote, toLiveStatus, type LiveStatus } from './live-status.ts';
 
@@ -49,6 +50,7 @@ export const liveStatus = computed<LiveStatus>(() => {
     kind: screenKind.value,
     counts: { cards: s.cards, supports: s.supports, factors: s.factors },
     frames: frames.value,
+    reroll: rerollStatus.value,
     diag:
       appSettings.value.showPreview && last
         ? [diagText(last, game), staleNote(lastFrameAt.value, clock.value)]

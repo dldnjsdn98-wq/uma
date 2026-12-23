@@ -180,3 +180,23 @@
     display: none;
   }
 }
+
+/* 재획득 인자별 표(FAC-11): 폰에서는 짧은 표기로 바꾸고 칸 여백을 줄여 다섯 회차를 한 화면에 */
+.factors-phone {
+  display: none;
+}
+@media (max-width: 640px) {
+  .factors-wide {
+    display: none;
+  }
+  .factors-phone {
+    display: revert;
+  }
+  .factors-matrix th,
+  .factors-matrix td {
+    padding-inline: var(--uma-space-1);
+  }
+  .factors-matrix td:first-child {
+    white-space: normal;
+  }
+}

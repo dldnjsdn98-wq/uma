@@ -83,14 +83,37 @@ function afterStart(last: TurnSnapshot, hud: Hud, turn: number | null): 'yes' | 
   return changed.length >= 2 ? 'yes' : changed.length + unread >= 2 ? 'unsure' : 'no';
 }
 
-/** 이 화면에서 읽지 않은 칸(agree 0: 앞 화면의 값)을 비운 HUD. 새 기록의 첫 줄에 앞 육성의 값이 들어가지 않게 한다 */
-export function withoutUnread(hud: Hud): Hud {
+/**
+ * 이 화면에서 읽지 않은 칸(agree 0: 확인을 기다리거나 가려져 앞에 낸 값) 가운데, 이 기록에서 한 번도 읽지 않은 칸을 비운 HUD.
+ * 인식기는 육성이 바뀐 것을 몰라, 그 값은 앞 육성의 것이다(D126, D152). 이 기록에서 읽은 적이 있으면 그대로 둔다(D85)
+ */
+export function withoutUnread(hud: Hud, log: readonly TrainingEntry[] = []): Hud {
   const { agree } = hud;
-  if (!agree) return hud;
+  if (!agree || !(agree.skillPt === 0 || agree.stats.includes(0))) return hud;
+  const huds = log.filter((e) => e.kind === 'hud');
+  const foreign = (
+    now: number | undefined,
+    value: (h: Hud) => number | null | undefined,
+    read: (h: Hud) => number | undefined,
+  ) => now === 0 && !huds.some((h) => value(h) != null && read(h) !== 0);
   return {
     ...hud,
-    stats: hud.stats.map((v, i) => (agree.stats[i] === 0 ? null : v)),
-    skillPt: agree.skillPt === 0 ? null : hud.skillPt,
+    stats: hud.stats.map((v, i) =>
+      foreign(
+        agree.stats[i],
+        (h) => h.stats[i],
+        (h) => h.agree?.stats[i],
+      )
+        ? null
+        : v,
+    ),
+    skillPt: foreign(
+      agree.skillPt,
+      (h) => h.skillPt,
+      (h) => h.agree?.skillPt,
+    )
+      ? null
+      : hud.skillPt,
   };
 }
 

@@ -31,6 +31,7 @@ export function RecordsTab() {
   const columns: Column<R>[] = [
     {
       key: 'date',
+      phone: { under: 'trainee' },
       header: m.records.date,
       sortValue: (r) => r.createdAt,
       cell: (r) => recordDate(r.createdAt),
@@ -39,21 +40,28 @@ export function RecordsTab() {
       key: 'trainee',
       header: m.records.trainee,
       cell: (r) => (
-        <span class="training-cell">
+        <span class="training-cell training-record">
           {r.summary.trainee ? (names.card(r.summary.trainee) ?? m.unknownCard) : '—'}
           {r.id === activeId.value && <Badge tone="accent">{m.records.current}</Badge>}
           {r.summary.ended && <Badge tone="neutral">{m.records.ended}</Badge>}
+          <span class="uma-muted training-record__turn">
+            {turnLabel(r.summary.lastTurn) ?? '—'}
+          </span>
         </span>
       ),
     },
     {
       key: 'turn',
+      // 폰과 넓은 창 사이에서는 육성마 칸 안에 보인다(training-record__turn)
+      narrow: 'hide',
+      phone: { under: 'trainee' },
       header: m.records.turn,
       cell: (r) => turnLabel(r.summary.lastTurn) ?? '—',
       sortValue: (r) => r.summary.lastTurn ?? 0,
     },
     {
       key: 'total',
+      phone: 'hide',
       header: m.records.total,
       numeric: true,
       sortValue: (r) => statTotal(r.summary.stats) ?? 0,
@@ -61,6 +69,7 @@ export function RecordsTab() {
     },
     {
       key: 'hints',
+      phone: 'hide',
       header: m.records.hints,
       numeric: true,
       sortValue: (r) => r.summary.hints,
@@ -73,7 +82,7 @@ export function RecordsTab() {
         <span class="training-row-actions">
           {canLinkRaising() && (
             <IconButton
-              icon="star"
+              icon="factor"
               size="sm"
               label={m.raising.open}
               onClick={() => setLinking(r.id)}

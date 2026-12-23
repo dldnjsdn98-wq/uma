@@ -1,3 +1,4 @@
+import { useRef } from 'preact/hooks';
 import { backupSlices, intents, navigate, persisted, usePlatform } from '@uma/runtime';
 import { exportBackup } from '@uma/storage';
 import { Button, HelpIcon, IconButton, PageHeader, Popover, toast } from '@uma/ui';
@@ -12,6 +13,7 @@ const draft = persisted(draftStore);
 /** 목록 머리말: 이어서 입력·영수증·추가, 더보기(기준·백업·현행 JSON 가져오기) */
 export function ListHeader({ onCriteria }: { onCriteria: () => void }) {
   const platform = usePlatform();
+  const menu = useRef<HTMLSpanElement>(null);
   const doBackup = async () => {
     try {
       const out = await exportBackup(backupSlices(), {
@@ -39,6 +41,16 @@ export function ListHeader({ onCriteria }: { onCriteria: () => void }) {
     }
   };
 
+  /**
+   * 메뉴를 닫고 포커스를 [더보기]로 옮긴 뒤 실행한다. 열어 둔 채 창을 띄우면, 창 안을 누를 때 메뉴가 닫히면서
+   * 창이 포커스를 돌려줄 단추가 사라진다(D159)
+   */
+  const choose = (close: () => void, run: () => void) => () => {
+    menu.current?.querySelector('button')?.focus();
+    close();
+    run();
+  };
+
   return (
     <PageHeader
       title={m.title}
@@ -58,26 +70,30 @@ export function ListHeader({ onCriteria }: { onCriteria: () => void }) {
           <Button variant="primary" icon="plus" onClick={() => navigate('/factors/new')}>
             {m.add}
           </Button>
-          <Popover
-            trigger={<IconButton icon="more" label="더보기" variant="ghost" />}
-            align="end"
-            label="더보기"
-          >
-            <div class="factors-menu">
-              <Button variant="ghost" icon="sliders" onClick={() => onCriteria()}>
-                {m.criteria}
-              </Button>
-              <Button variant="ghost" icon="compare" onClick={() => navigate(REROLL_PATH)}>
-                {m.reroll}
-              </Button>
-              <Button variant="ghost" icon="download" onClick={doBackup}>
-                {m.backup}
-              </Button>
-              <Button variant="ghost" icon="upload" onClick={doImport}>
-                {m.importLegacy}
-              </Button>
-            </div>
-          </Popover>
+          <span ref={menu}>
+            <Popover
+              trigger={<IconButton icon="more" label="더보기" variant="ghost" />}
+              align="end"
+              label="더보기"
+            >
+              {(close) => (
+                <div class="factors-menu">
+                  <Button variant="ghost" icon="sliders" onClick={choose(close, onCriteria)}>
+                    {m.criteria}
+                  </Button>
+                  <Button variant="ghost" icon="compare" onClick={() => navigate(REROLL_PATH)}>
+                    {m.reroll}
+                  </Button>
+                  <Button variant="ghost" icon="download" onClick={choose(close, doBackup)}>
+                    {m.backup}
+                  </Button>
+                  <Button variant="ghost" icon="upload" onClick={choose(close, doImport)}>
+                    {m.importLegacy}
+                  </Button>
+                </div>
+              )}
+            </Popover>
+          </span>
         </>
       }
     />

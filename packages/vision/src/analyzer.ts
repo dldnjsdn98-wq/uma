@@ -17,6 +17,7 @@ import { cropRgba, resizeRgba, type GrayImage, type Rect, type RgbaImage } from 
 import { readLimitBreak, readLimitBreakNear, type LimitBreakRead } from './limit-break.ts';
 import { rescale, type FeatureMatcher, type MatchParams, type OrbTemplateView } from './orb.ts';
 import { binarizeFactorName, findFactorCards, type FactorCardHit } from './factor.ts';
+import { findFactorRows } from './factor-rows.ts';
 import { explainScreen, type ScreenCandidate } from './screen.ts';
 import { applyCalibration, calibrateLayout, isOverrideLayout, type Calibration } from './layout.ts';
 import { estimateScroll, scrollSample } from './track.ts';
@@ -93,11 +94,12 @@ export interface FrameAnalyzer {
     spec: LimitBreakSpec,
     slack?: number,
   ): Promise<LimitBreakRead[]>;
+  /** 인자 카드. 1열이면 한 줄 목록(이름 왼쪽, 별 오른쪽)으로 읽는다(FAC-11) */
   factorCards(id: number, rect: Rect, columns: number): Promise<FactorCardHit[]>;
   /** OCR용 이진화 이름 그림 */
   factorNames(
     id: number,
-    cards: readonly Pick<FactorCardHit, 'name' | 'whiteText'>[],
+    cards: readonly Pick<FactorCardHit, 'name' | 'whiteText' | 'whiteMin'>[],
   ): Promise<RgbaImage[]>;
   /** 썸네일 등: 영역을 잘라 폭 maxWidth 이하로 */
   crop(id: number, rect: Rect, maxWidth?: number): Promise<RgbaImage>;
@@ -256,11 +258,14 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
     },
     async factorCards(id, rect, columns) {
       const { pixels: img } = frames.get(id);
-      return findFactorCards(img, clampRect(rect, img), columns);
+      const r = clampRect(rect, img);
+      return columns === 1 ? findFactorRows(img, r) : findFactorCards(img, r, columns);
     },
     async factorNames(id, cards) {
       const { pixels: img, upscale: k } = frames.get(id);
-      return cards.map((c) => binarizeFactorName(img, clampRect(c.name, img), c.whiteText, 2 * k));
+      return cards.map((c) =>
+        binarizeFactorName(img, clampRect(c.name, img), c.whiteText, 2 * k, c.whiteMin),
+      );
     },
     async crop(id, rect, maxWidth = 96) {
       const { pixels: img } = frames.get(id);

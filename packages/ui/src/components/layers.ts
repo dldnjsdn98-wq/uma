@@ -46,6 +46,14 @@ export function focusables(root: HTMLElement): HTMLElement[] {
   );
 }
 
+/**
+ * 배경(어두운 바탕)을 누를 때 부른다. 브라우저는 mousedown 뒤에 누른 자리로 포커스를 옮기는데, 배경은 포커스를
+ * 받지 못해 body로 간다. 그대로 두면 층이 닫히며 연 단추로 돌려준 포커스가 사라진다(D160). 그 기본 동작만 막는다.
+ */
+export function keepFocus(e: MouseEvent): void {
+  if (e.target === e.currentTarget) e.preventDefault();
+}
+
 /** 열린 층 개수(테스트·디버그용) */
 export function openLayerCount(): number {
   return stack.length;

@@ -23,7 +23,7 @@ import {
   toast,
   type Column,
 } from '@uma/ui';
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { m } from './messages.ts';
 import { fmtNum, snapshotLabel, statTotal } from './model.ts';
 import { TurnStats } from './TurnStats.tsx';
@@ -86,7 +86,7 @@ export function ProgressTab() {
         empty={<EmptyState icon="activity" title={m.noTurn} />}
       />
       <FactorsPanel />
-      <TurnEditor row={edit} onClose={() => setEdit(null)} />
+      {edit && <TurnEditor row={edit} onClose={() => setEdit(null)} />}
     </div>
   );
 }
@@ -154,16 +154,10 @@ function GoalProgress() {
 }
 
 /** 그 턴의 스탯·스킬 Pt 고치기 */
-function TurnEditor({ row, onClose }: { row: TimelineRow | null; onClose: () => void }) {
-  const [vals, setVals] = useState<string[]>([]);
-  useEffect(() => {
-    if (row)
-      setVals([
-        ...row.stats.map((v) => (v == null ? '' : String(v))),
-        row.skillPt == null ? '' : String(row.skillPt),
-      ]);
-  }, [row]);
-  if (!row) return null;
+function TurnEditor({ row, onClose }: { row: TimelineRow; onClose: () => void }) {
+  const [vals, setVals] = useState<string[]>(() =>
+    [...row.stats, row.skillPt].map((v) => (v == null ? '' : String(v))),
+  );
   const num = (s: string | undefined) => (s && /^\d+$/.test(s) ? Number(s) : null);
   return (
     <Dialog

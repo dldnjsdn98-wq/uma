@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { createNameDictionary } from '@uma/capture';
+import catalog from '../../../data/generated/factor-catalog.json' with { type: 'json' };
+import index from '../../../data/generated/skills/index.json' with { type: 'json' };
+import { factorNamesOf } from './live-dictionaries.ts';
+
+const races = createNameDictionary(factorNamesOf(index.items, catalog));
+const plain = createNameDictionary(factorNamesOf(index.items, { ...catalog, raceNames: [] }));
+const onlyRaces = createNameDictionary(catalog.raceNames);
+
+describe('인자 이름 사전에 레이스 이름을 더함(FAC-11)', () => {
+  it('레이스 이름은 그대로 읽힌다', () => {
+    for (const name of catalog.raceNames)
+      expect(races.correct(name)).toMatchObject({ similarity: 1, ambiguous: false });
+  });
+
+  it('스킬·특수 인자 이름은 한 글자를 빠뜨리거나 잘못 읽어도 레이스 이름으로 바뀌지 않는다', () => {
+    const names = factorNamesOf(
+      index.items.filter((s) => s.factorEligible || s.inherited),
+      { ...catalog, raceNames: [] },
+    );
+    const changed: string[] = [];
+    for (const name of names)
+      for (let i = 0; i < name.length; i++)
+        for (const raw of [
+          name.slice(0, i) + name.slice(i + 1),
+          `${name.slice(0, i)}빼${name.slice(i + 1)}`,
+        ]) {
+          // 레이스 이름과 비슷하지 않으면 바뀔 수 없다(전체 사전을 두 번 훑는 시간을 아낀다)
+          if (!onlyRaces.correct(raw)) continue;
+          const before = plain.correct(raw);
+          const after = races.correct(raw);
+          // 전에 맞게 고치던 것만 본다
+          if (
+            before?.name === name &&
+            (after?.name !== name || after.ambiguous !== before.ambiguous)
+          )
+            changed.push(`${name}: ${raw} → ${after?.name}`);
+        }
+    expect(changed).toEqual([]);
+  });
+});
