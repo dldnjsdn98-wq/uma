@@ -79,6 +79,7 @@ export const m = {
     action: '추정 행동',
     train: (s: string) => `${s} 훈련`,
     rest: '휴식',
+    race: '레이스',
     unknown: '—',
     edit: '고치기',
     goal: '목표 비중',
@@ -128,6 +129,7 @@ export const m = {
   helper: {
     none: '이벤트 화면이 뜨면 선택지 결과를 보여 줘요',
     unmatched: '이벤트를 찾지 못했어요',
+    noChoice: '고를 것이 없는 이벤트',
     pick: '이벤트 고르기',
     choice: (i: number) => `선택지 ${i + 1}`,
     branched: '확률',

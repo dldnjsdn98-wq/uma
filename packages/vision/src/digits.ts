@@ -79,21 +79,30 @@ const DIGITS: readonly { aspect: number; cells: string }[] = [
       '028cffa7104effffffc2bff7138ff8ffb0000cfdff90000bfeffb0000bffbff8569eff3dfffffffe0179999dfd0000001dfb0000018ff613566bffa12bfffffa2007cdba4200',
   },
 ];
-const TEMPLATES = DIGITS.map((d) => ({
-  aspect: d.aspect,
-  cells: Array.from(d.cells, (c) => parseInt(c, 16) / 15),
-}));
+/** 글자 하나의 본 */
+export interface GlyphTemplate {
+  aspect: number;
+  cells: number[];
+}
+export const parseGlyphs = (
+  glyphs: readonly { aspect: number; cells: string }[],
+): GlyphTemplate[] =>
+  glyphs.map((d) => ({
+    aspect: d.aspect,
+    cells: Array.from(d.cells, (c) => parseInt(c, 16) / 15),
+  }));
+const TEMPLATES = parseGlyphs(DIGITS);
 
 /** 덩어리의 자리(끝 포함) */
-interface Blob {
+export interface Blob {
   id: number;
   left: number;
   right: number;
   top: number;
   bottom: number;
 }
-const widthOf = (b: Blob) => b.right - b.left + 1;
-const heightOf = (b: Blob) => b.bottom - b.top + 1;
+export const widthOf = (b: Blob) => b.right - b.left + 1;
+export const heightOf = (b: Blob) => b.bottom - b.top + 1;
 
 export interface DigitRead {
   /** 모양으로 읽은 숫자. 숫자로 보이는 덩어리가 없으면 '' */
@@ -105,7 +114,7 @@ export interface DigitRead {
 }
 
 /** 이어진 검은 픽셀(8방향)을 덩어리로 묶는다. label은 픽셀마다 덩어리 번호(0 = 바탕) */
-function findBlobs(bin: RgbaImage): { blobs: Blob[]; label: Int32Array } {
+export function findBlobs(bin: RgbaImage): { blobs: Blob[]; label: Int32Array } {
   const { width, height, data } = bin;
   const label = new Int32Array(width * height);
   const blobs: Blob[] = [];
@@ -184,7 +193,7 @@ function splitMerged(b: Blob, inkAt: (x: number, y: number) => boolean): Blob[] 
 }
 
 /** 덩어리를 본과 같은 칸으로 줄인 잉크 비율(0~1) */
-function sampleCells(b: Blob, inkAt: (x: number, y: number) => boolean): number[] {
+export function sampleCells(b: Blob, inkAt: (x: number, y: number) => boolean): number[] {
   const w = widthOf(b);
   const h = heightOf(b);
   const SUB = 4;
@@ -203,12 +212,18 @@ function sampleCells(b: Blob, inkAt: (x: number, y: number) => boolean): number[
   return cells;
 }
 
-/** 가장 닮은 숫자와 확실한지 */
-function matchDigit(cells: readonly number[], aspect: number): { digit: number; sure: boolean } {
-  const scored = TEMPLATES.map((t, digit) => {
-    const diff = t.cells.reduce((s, v, i) => s + Math.abs(v - cells[i]!), 0) / cells.length;
-    return { digit, error: diff + Math.abs(t.aspect - aspect) / 2 };
-  }).sort((a, b) => a.error - b.error);
+/** 가장 닮은 본의 번호와 확실한지 */
+export function matchGlyph(
+  templates: readonly GlyphTemplate[],
+  cells: readonly number[],
+  aspect: number,
+): { digit: number; sure: boolean } {
+  const scored = templates
+    .map((t, digit) => {
+      const diff = t.cells.reduce((s, v, i) => s + Math.abs(v - cells[i]!), 0) / cells.length;
+      return { digit, error: diff + Math.abs(t.aspect - aspect) / 2 };
+    })
+    .sort((a, b) => a.error - b.error);
   const [first, second] = scored as [(typeof scored)[0], (typeof scored)[0]];
   return {
     digit: first.digit,
@@ -246,7 +261,7 @@ export function readDigits(bin: RgbaImage): DigitRead {
   for (const blob of kept) {
     const inkAt = (x: number, y: number) => label[y * bin.width + x] === blob.id;
     for (const b of splitMerged(blob, inkAt)) {
-      const m = matchDigit(sampleCells(b, inkAt), widthOf(b) / heightOf(b));
+      const m = matchGlyph(TEMPLATES, sampleCells(b, inkAt), widthOf(b) / heightOf(b));
       text += m.digit;
       sure &&= m.sure;
     }

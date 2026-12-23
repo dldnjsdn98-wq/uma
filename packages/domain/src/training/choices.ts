@@ -4,7 +4,7 @@ import type { CurrentEvent } from './session-types.ts';
 import { similarity, textKey } from './text.ts';
 
 /** 선택지 글자로 볼 만한지: 두 글자 넘게 이어진 한글이 있고 대부분이 한글이다(배경 그림을 읽은 잡글을 거른다) */
-const isChoiceText = (s: string): boolean => {
+export const isChoiceText = (s: string): boolean => {
   const letters = s.normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '');
   const hangul = letters.replace(/[^가-힣]/g, '').length;
   return /[가-힣]{2}/.test(s) && hangul >= letters.length * 0.6;

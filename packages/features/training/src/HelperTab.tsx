@@ -1,5 +1,11 @@
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
-import { choiceLabels, matchEventTitle, plannedNow, summarizeChoice } from '@uma/domain/training';
+import {
+  choiceLabels,
+  hasChoices,
+  matchEventTitle,
+  plannedNow,
+  summarizeChoice,
+} from '@uma/domain/training';
 import { Badge, Button, Chip, ChipGroup, EmptyState } from '@uma/ui';
 import { useState } from 'preact/hooks';
 import { deckEvents, names } from './data.ts';
@@ -33,17 +39,23 @@ export function HelperTab() {
       }}
     />
   );
+  // 훈련 이름·이야기처럼 고를 것이 없으면 못 찾은 것으로 알리지 않는다(D141). 선택지를 못 읽었을 수도 있어 저장은 남긴다
+  const quiet = !hasChoices(cur.choices);
   if (!ev)
     return (
       <>
         <EmptyState
-          icon="warning"
-          title={`${m.helper.unmatched}: ${cur.title ?? ''}`}
+          icon={quiet ? 'info' : 'warning'}
+          title={`${quiet ? m.helper.noChoice : m.helper.unmatched}: ${cur.title ?? ''}`}
           action={
             <span class="training-bar">
               {/* 처음 보는 이벤트 기록(TRN-10): 자동 저장하지 않고 사용자가 누를 때만 */}
               {myEventDraft.value && (
-                <Button variant="primary" icon="plus" onClick={() => requestSaveEvent()}>
+                <Button
+                  variant={quiet ? 'secondary' : 'primary'}
+                  icon="plus"
+                  onClick={() => requestSaveEvent()}
+                >
                   {m.myEvents.saveThis}
                 </Button>
               )}

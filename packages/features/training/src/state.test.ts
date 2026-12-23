@@ -874,6 +874,63 @@ describe('육성 시작 화면의 덱은 새 기록에 적는다(D132)', () => {
     S.stopLive();
   });
 
+  const event = (key: string, title: string) => ({
+    type: 'training-event',
+    at: 0,
+    key,
+    title,
+    titleRaw: [],
+    choices: title.startsWith('앞')
+      ? ['다음은 술래 교대!', '핸디캡을 좀 주는 게 어때?']
+      : ['오늘은 여기까지 하자', '물 주는 거 도와줄까?'],
+    votes: { title: 2, total: 2 },
+  });
+  const titles = () => S.activeLog.value.flatMap((e) => (e.kind === 'event' ? [e.title] : []));
+
+  it('시작 화면과 첫 메인 사이에 읽은 이벤트·힌트와 고친 것은 새 기록으로 옮긴다. [되돌리기]하면 제자리로', async () => {
+    const { onEvent, first } = await begin();
+    onEvent(event('e1', '앞 육성의 이벤트'));
+    onEvent(deckOf('107702'));
+    onEvent(event('e2', '새 육성의 첫 이벤트'));
+    // 읽는 동안에는 지금 이벤트로 보인다
+    expect(S.state.value.current?.title).toBe('새 육성의 첫 이벤트');
+    onEvent({ type: 'training-hint', at: 0, key: 'n1', text: '힌트', raw: [], votes: {} });
+    S.assignEvent(S.state.value.current!.key, null);
+    // 시작 화면을 다시 읽어도(같은 key) 옮길 자리는 그대로다
+    onEvent(deckOf('107702'));
+    const before = S.activeLog.value;
+    await roll(onEvent, first);
+    expect(titles()).toEqual(['새 육성의 첫 이벤트']);
+    expect(S.activeLog.value.map((e) => e.kind)).toEqual([
+      'deck-seen',
+      'event',
+      'hint',
+      'assign-event',
+      'hud',
+      'hud',
+    ]);
+    const second = S.activeId.value!;
+    await S.openSession(first);
+    expect(titles()).toEqual(['앞 육성의 이벤트']);
+    await S.openSession(second);
+    S.rolledFrom.value = first;
+    await S.undoRollover();
+    expect(S.activeLog.value).toEqual(before);
+    S.stopLive();
+  });
+
+  it('하던 육성이 이어지면 그 사이의 이벤트는 그 기록에 남고, 나중에 옮기지 않는다', async () => {
+    const { onEvent, first } = await begin();
+    onEvent(deckOf('107702'));
+    onEvent(event('e2', '하던 육성의 이벤트'));
+    onEvent(hud('h9', '주니어급 10월 전반', 5, [320, 285, 270, 150, 200], 440));
+    await roll(onEvent, first);
+    expect(titles()).toEqual([]);
+    await S.openSession(first);
+    expect(titles()).toEqual(['하던 육성의 이벤트']);
+    S.stopLive();
+  });
+
   it('시작을 취소하고 하던 육성으로 돌아오면 버린다', async () => {
     const { onEvent, first } = await begin();
     onEvent(deckOf('107702'));
@@ -932,6 +989,217 @@ describe('육성 시작 화면의 덱은 새 기록에 적는다(D132)', () => {
     const onEvent = await connect();
     onEvent(deckOf('107702'));
     expect(S.state.value.deck).toMatchObject(seen);
+    S.stopLive();
+  });
+});
+
+describe('시작 화면을 본 뒤에는 한 턴만 되돌아가도 새 육성(D148)', () => {
+  type Row = [key: string, left: number | null, stats: number[], pt: number, unread?: number[]];
+  const ONE = [116, 141, 142, 83, 113];
+  const TWO = [136, 141, 150, 83, 113];
+  /** 다른 육성마의 첫 턴 */
+  const OTHER = [98, 121, 160, 95, 104];
+  const ev = ([key, turnsLeft, stats, skillPt, unread = []]: Row) => ({
+    type: 'training-hud',
+    at: 0,
+    key,
+    dateText: '주니어급 데뷔 이전',
+    turnsLeft,
+    stats,
+    skillPt,
+    moodText: null,
+    energy: 80,
+    agree: { stats: stats.map((_, i) => (unread.includes(i) ? 0 : 2)), skillPt: 2 },
+  });
+  const begin = async (...rows: Row[]) => {
+    const menu = await import('./advice/menu-reads.ts');
+    menu.clearTrainingMenu();
+    await S.startSession({ trainee: '100101' });
+    await S.startLive({
+      kind: 'video',
+      label: 'v',
+      frames: async function* () {},
+      stop: () => {},
+    } as never);
+    const o = pipelineOpts.at(-1)! as {
+      onEvent(e: unknown): void;
+      onFrame(i: unknown, s: unknown): void;
+    };
+    const read = (...list: Row[]) => list.forEach((r) => o.onEvent(ev(r)));
+    read(...rows);
+    let clock = Date.now();
+    return {
+      first: S.activeId.value!,
+      read,
+      menuReads: () => menu.menuReads.value.map((x) => [x.selected, x.turn]),
+      press: (selected: string) =>
+        o.onEvent({
+          type: 'training-menu',
+          at: 0,
+          selected,
+          gains: [10, null, 5, null, null],
+          skillPt: 3,
+          failRate: 0,
+        }),
+      start: (key = 's1') =>
+        o.onEvent({
+          type: 'training-start',
+          at: 0,
+          key,
+          trainee: [{ id: '107702', score: 0.85, count: 40 }],
+          supports: [[], [], [], [], [], []],
+          parents: [[], []],
+        }),
+      event: (key: string, title: string) =>
+        o.onEvent({
+          type: 'training-event',
+          at: 0,
+          key,
+          title,
+          titleRaw: [],
+          choices: [],
+          votes: { title: 2, total: 2 },
+        }),
+      /** 육성 메인이 ms 동안 이어짐 */
+      stay: (ms: number, kind = 'training-hud') => {
+        for (const step of [0, ms]) {
+          clock += step;
+          const t = vi.spyOn(Date, 'now').mockReturnValue(clock);
+          o.onFrame({ kind, area: { x: 0, y: 0, width: 720, height: 1148 } }, { processed: 1 });
+          t.mockRestore();
+        }
+      },
+    };
+  };
+  const rows = () => S.state.value.turns.map((t) => [t.turn, ...t.stats, t.skillPt]);
+  const moved = (from: string) =>
+    vi.waitFor(() => {
+      expect(S.activeId.value).not.toBe(from);
+      expect(S.state.value.turns.length).toBeGreaterThan(0);
+    });
+
+  it.each([
+    [
+      '2턴에서 1턴',
+      [
+        ['h0', 11, ONE, 120],
+        ['h1', 10, TWO, 126],
+      ] as Row[],
+    ],
+    ['1턴에서 다른 육성마의 1턴', [['h0', 11, ONE, 120]] as Row[]],
+  ])('%s: 새 기록으로 넘어가고 이벤트와 턴이 섞이지 않는다', async (_, before) => {
+    const t = await begin(...before);
+    const kept = rows();
+    t.start();
+    t.event('e1', '새 육성의 이벤트');
+    t.read(['h5', 11, OTHER, 120]);
+    t.stay(3000);
+    await moved(t.first);
+    expect(rows()).toEqual([[1, ...OTHER, 120]]);
+    expect(S.state.value.deck.trainee).toBe('107702');
+    expect(S.activeLog.value.some((e) => e.kind === 'event')).toBe(true);
+    await S.openSession(t.first);
+    expect(rows()).toEqual(kept);
+    expect(S.activeLog.value.some((e) => e.kind === 'event')).toBe(false);
+    S.stopLive();
+  });
+
+  it('값을 아직 확인하지 못했거나 턴을 못 읽었으면 적지 않고 기다린다', async () => {
+    const t = await begin(['h0', 11, ONE, 120], ['h1', 10, TWO, 126]);
+    const kept = rows();
+    t.start();
+    t.read(['h5', null, OTHER, 120]);
+    t.read(['h5', 11, TWO, 120, [0, 1, 2]]);
+    t.stay(10_000);
+    expect(S.activeId.value).toBe(t.first);
+    expect(rows()).toEqual(kept);
+    t.read(['h5', 11, OTHER, 120]);
+    t.stay(3000);
+    await moved(t.first);
+    expect(rows()).toEqual([[1, ...OTHER, 120]]);
+    S.stopLive();
+  });
+
+  it('시작 화면을 보지 않았으면 전처럼 한 턴으로는 넘어가지 않는다', async () => {
+    const t = await begin(['h0', 11, ONE, 120], ['h1', 10, TWO, 126]);
+    t.read(['h5', 11, OTHER, 120]);
+    t.stay(3000);
+    expect(S.activeId.value).toBe(t.first);
+    S.stopLive();
+  });
+
+  it('취소하고 돌아오면 새 기록을 열지 않고 덱을 버린다. 값이 그대로라 HUD가 오지 않아도', async () => {
+    // 스킬을 사서 Pt만 바뀜 / 다음 턴으로 감
+    for (const back of [
+      ['h1', 10, TWO, 40],
+      ['h2', 9, [150, 141, 155, 83, 113], 133],
+    ] as Row[]) {
+      const t = await begin(['h0', 11, ONE, 120], ['h1', 10, TWO, 126]);
+      t.start();
+      t.read(back);
+      t.stay(5000);
+      expect(S.activeId.value).toBe(t.first);
+      await S.startSession({});
+      expect(S.state.value.deck.trainee).toBeNull();
+      S.stopLive();
+    }
+    const t = await begin(['h0', 11, ONE, 120], ['h1', 10, TWO, 126]);
+    t.start();
+    // 메인이 스쳐 갔을 뿐이면 아직 모른다
+    t.stay(1000);
+    t.stay(0, 'other');
+    expect(S.settings.value.value.nextDeck).not.toBeNull();
+    t.stay(3000);
+    S.endSession();
+    await S.startNextRun();
+    expect(S.state.value.deck.trainee).toBeNull();
+    S.stopLive();
+  });
+
+  it('[되돌리기] 뒤에는 이어지는 HUD로 다시 넘어가지 않는다', async () => {
+    const t = await begin(['h0', 11, ONE, 120], ['h1', 10, TWO, 126]);
+    t.start();
+    t.read(['h5', 11, OTHER, 120]);
+    t.stay(3000);
+    await moved(t.first);
+    await S.undoRollover();
+    t.read(['h6', 10, [110, 121, 165, 95, 104], 126]);
+    t.stay(5000);
+    expect(S.activeId.value).toBe(t.first);
+    S.stopLive();
+  });
+
+  it('새 육성인지 기다리는 동안 누른 훈련은 새 기록의 첫 턴에 남는다(D146)', async () => {
+    // 턴·기록이 바뀔 때 지난 훈련을 비우는 쪽도 함께 돌린다
+    await import('./advice/advice-state.ts');
+    const t = await begin(['h0', 11, ONE, 120], ['h1', 5, [208, 141, 191, 83, 113], 239]);
+    t.press('wit');
+    t.read(['h5', 11, OTHER, 120]);
+    expect(t.menuReads()).toEqual([]);
+    t.press('speed');
+    t.stay(3000);
+    t.press('guts');
+    await moved(t.first);
+    await vi.waitFor(() =>
+      expect(t.menuReads()).toEqual([
+        ['speed', 1],
+        ['guts', 1],
+      ]),
+    );
+    t.stay(1000);
+    expect(t.menuReads()).toHaveLength(2);
+    S.stopLive();
+  });
+
+  it('새 육성이 아니면 지금 기록의 턴에 맞는 훈련만 남는다(D146)', async () => {
+    const t = await begin(['h0', 11, ONE, 120], ['h1', 5, [208, 141, 191, 83, 113], 239]);
+    // 남은 턴을 11로 잘못 읽은 동안 누름 → 다시 5로
+    t.read(['h5', 11, [208, 141, 191, 83, 113], 239, [0, 1, 2]]);
+    t.press('speed');
+    t.read(['h6', 5, [208, 141, 191, 83, 113], 239]);
+    expect(t.menuReads()).toEqual([]);
+    t.press('power');
+    expect(t.menuReads()).toEqual([['power', 7]]);
     S.stopLive();
   });
 });

@@ -41,9 +41,9 @@ export const DATA_SOURCES: readonly DataSourceGroup[] = [
   },
   {
     name: '우마무스메 일본 공식 공지',
-    use: '미래시 일정',
+    use: '미래시 일정, 시나리오 소개',
     url: 'https://umamusume.jp/news/',
-    checkedAt: '2026-12-10',
+    checkedAt: '2026-12-23',
     match: /umamusume\.jp/,
   },
   {

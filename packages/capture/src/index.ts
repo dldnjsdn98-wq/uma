@@ -47,7 +47,13 @@ export {
   type SupportNameIndex,
 } from './recognizers/support-name.ts';
 export {
+  menuExitRecognizer,
+  MENU_LEFT_FRAMES,
+  type MenuExitOptions,
+} from './recognizers/training-menu-exit.ts';
+export {
   trainingHudRecognizer,
+  trainingMenuRecognizer,
   trainingEventRecognizer,
   trainingHintRecognizer,
   trainingSkillsRecognizer,
@@ -75,6 +81,7 @@ import {
   trainingEventRecognizer,
   trainingHintRecognizer,
   trainingHudRecognizer,
+  trainingMenuRecognizer,
   trainingSkillsRecognizer,
   trainingStartRecognizer,
 } from './recognizers/training.ts';
@@ -86,6 +93,7 @@ import {
 export function registerTrainingRecognizers(registry: RecognizerRegistry): () => void {
   const offs = [
     registry.register('training:hud', trainingHudRecognizer),
+    registry.register('training:menu', trainingMenuRecognizer),
     registry.register('training:event', trainingEventRecognizer),
     registry.register('training:hint', trainingHintRecognizer),
     registry.register('training:skills', trainingSkillsRecognizer),

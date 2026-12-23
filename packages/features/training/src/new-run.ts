@@ -9,7 +9,7 @@
  * 턴은 되돌아갔는데 값을 아직 확인하지 못한 HUD(D126)는 근거로도 쓰지 않고 적지도 않는다. 아무것도 기억하지 않으므로,
  * 확인이 끝내 오지 않아도 다음 HUD부터 그대로 이어진다
  */
-import { parseTrainingDate, type TrainingEntryBody } from '@uma/domain/training';
+import { hudTurn, type TrainingEntryBody } from '@uma/domain/training';
 
 type Hud = Extract<TrainingEntryBody, { kind: 'hud' }>;
 
@@ -21,21 +21,25 @@ export interface NewRunWatch<T extends { body: Hud }> {
   hud(x: T, now: number): 'append' | 'hold' | T[];
   /** 프레임마다: 기다리던 HUD가 확인됐으면 그것(새 세션으로), 아니면 null */
   frame(onHud: boolean, now: number): T[] | null;
+  /** 새 육성인지 기다리는 중(마지막 HUD를 적지 않음) */
+  waiting(): boolean;
   /** 사용자가 되돌림: 새 육성으로 보이는 HUD가 이어지는 동안은 다시 넘어가지 않는다 */
   dismiss(): void;
 }
 
-const turnOf = ({ body }: { body: Hud }) =>
-  parseTrainingDate(body.dateText, null, body.turnsLeft)?.turn ?? 0;
+const turnOf = ({ body }: { body: Hud }) => hudTurn(body) ?? 0;
 
 export function newRunWatch<T extends { body: Hud }>(
   evidence: (hud: Hud) => 'yes' | 'unsure' | 'no',
 ): NewRunWatch<T> {
   let held: { x: T; at: number } | null = null;
   let dismissed = false;
+  /** 값을 확인하지 못해 적지 않은 HUD가 마지막이다 */
+  let unsure = false;
   return {
     hud(x, now) {
       const seen = evidence(x.body);
+      unsure = seen === 'unsure' && !dismissed;
       // 되돌린 뒤에는 같은 key의 확인된 HUD가 덮으므로 적어도 된다(상태 계산도 확인 전에는 쓰지 않는다)
       if (seen === 'unsure') return dismissed ? 'append' : 'hold';
       if (seen === 'no') {
@@ -60,8 +64,10 @@ export function newRunWatch<T extends { body: Hud }>(
       // 그 사이 다른 세션을 열었거나 턴을 고쳤을 수 있다
       return evidence(x.body) === 'yes' ? [x] : null;
     },
+    waiting: () => held !== null || unsure,
     dismiss() {
       held = null;
+      unsure = false;
       dismissed = true;
     },
   };
