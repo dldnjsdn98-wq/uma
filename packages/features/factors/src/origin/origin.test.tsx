@@ -10,6 +10,7 @@ import type { SkillIndexItem } from '@uma/schema/data';
 const world = vi.hoisted(() => ({
   profile: null as unknown as { value: unknown },
   deck: null as unknown as { value: unknown },
+  adjustments: null as unknown as { value: unknown },
 }));
 
 const skill = (id: string, name: string) =>
@@ -41,7 +42,12 @@ const supports = [{ id: '900', display: display('응원 카드'), hintSkills: ['
 
 vi.mock('@uma/feature-goal/selectors', () => {
   world.profile = signal(null);
-  return { activeGoalProfile: world.profile, goalProfileStatus: signal('none') };
+  world.adjustments = signal(null);
+  return {
+    activeGoalProfile: world.profile,
+    goalProfileStatus: signal('none'),
+    activeGoalAdjustments: world.adjustments,
+  };
 });
 vi.mock('@uma/feature-deck/selectors', () => {
   world.deck = signal(null);
@@ -123,9 +129,15 @@ beforeAll(async () => {
   await startFeatures([factors] as never);
   await ensureCatalog();
 });
+const resetPrefs = async () => {
+  const { showUnneeded: _, ...rest } = await deps().prefs.get();
+  await deps().prefs.set(rest);
+};
 beforeEach(async () => {
+  await resetPrefs();
   for (const i of await deps().individuals.list()) await removeIndividual(deps(), i.id);
   world.profile.value = null;
+  world.adjustments.value = null;
   world.deck.value = {
     trainee: '102',
     mainDeck: [null, null, null, null, null, null],
@@ -149,6 +161,17 @@ const missing = () =>
     (b) => b.textContent,
   );
 const options = () => screen.queryAllByRole('option').filter((o) => o.tagName !== 'OPTION');
+
+/** 주자는 101, 목표에 도움이 되는 스킬은 외톨이(4)뿐 */
+const PROFILE = {
+  goal: { id: 'g', name: '', pace: '1', runnerCardId: '101', target: { kind: 'custom' } },
+  race: { ground: 1, distance: 1600, trackId: null, banned: [] },
+  course: { distanceType: 'mile', trackName: null },
+  skills: [{ skillId: '4', grade: 'core', suitable: false, judgement: { verdict: 'ok' } }],
+  index: { 4: 0 },
+  balance: [],
+  statProfile: { weights: { speed: 1, stamina: 0, power: 0, guts: 0, wit: 0 } },
+};
 
 describe('키운 정보와 출처', () => {
   it('덱에서 불러오고 부모를 골라 저장하면 출처와 겹침이 나오고, 비우면 사라진다', async () => {
@@ -210,16 +233,15 @@ describe('키운 정보와 출처', () => {
       factorDeck: [],
       eventChoices: [],
     };
-    world.profile.value = {
-      goal: { id: 'g', name: '', pace: '1', runnerCardId: '101', target: { kind: 'custom' } },
-      race: { ground: 1, distance: 1600, trackId: null, banned: [] },
-      course: { distanceType: 'mile', trackName: null },
-      skills: [{ skillId: '4', grade: 'core', suitable: false, judgement: { verdict: 'ok' } }],
-      index: { 4: 0 },
-      balance: [],
-      statProfile: { weights: { speed: 1, stamina: 0, power: 0, guts: 0, wit: 0 } },
-    };
+    world.profile.value = PROFILE;
+    // 목표에 도움이 안 되는 직선은 켜야 보인다
     await open('아이');
+    expect(overlapRows()).toEqual([['외톨이 ★★☆', '남기기', '']]);
+    await act(
+      async () =>
+        void fireEvent.click(screen.getByRole('switch', { name: '도움이 안 되는 스킬 1개 보기' })),
+    );
+    await settle();
     expect(overlapRows()).toEqual([
       ['직선 ★★☆', '빼도 됨', '응원 카드(힌트), 주자(초기)'],
       ['외톨이 ★★☆', '남기기', ''],
@@ -239,6 +261,30 @@ describe('키운 정보와 출처', () => {
     ]);
     await click('본육성 덱');
     expect(location.hash).toBe('#/deck');
+  });
+
+  it('도움이 안 되는 스킬은 기본으로 숨기고, 고른 값을 기억한다. 필수로 정한 스킬은 숨기지 않는다', async () => {
+    world.profile.value = PROFILE;
+    const toggle = () => screen.queryByRole('switch', { name: /도움이 안 되는 스킬/ });
+    await open('아이');
+    expect(toggle()?.getAttribute('aria-checked')).toBe('false');
+    expect(overlapRows().map((r) => r[0])).toEqual(['외톨이 ★★☆']);
+    await act(async () => void fireEvent.click(toggle()!));
+    await settle();
+    cleanup();
+    await open('아이');
+    expect(toggle()?.getAttribute('aria-checked')).toBe('true');
+    expect(overlapRows()).toHaveLength(2);
+    cleanup();
+
+    await resetPrefs();
+    world.adjustments.value = {
+      goalId: 'g',
+      adjustments: { required: ['1'], excluded: [], weights: {} },
+    };
+    await open('아이');
+    expect(overlapRows()).toHaveLength(2);
+    expect(toggle()).toBeNull();
   });
 
   it('부모로 연결한 개체를 지워도 화면이 깨지지 않고 그 칸은 없음이 된다', async () => {

@@ -220,6 +220,7 @@ function Editor({
           {!isNew && (
             <OverlapPanel
               origins={origins}
+              goalId={profile?.goal.id}
               onFill={(part) =>
                 part === 'grandparents'
                   ? setRaisingOpen(true)

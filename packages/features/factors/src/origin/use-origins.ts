@@ -8,7 +8,7 @@ import type {
 import type { FactorIndividual, FactorRaising } from '@uma/schema/factors';
 import type { GoalProfile } from '@uma/schema/goal';
 import { deckSelection } from '@uma/feature-deck/selectors';
-import { goalProfileStatus } from '@uma/feature-goal/selectors';
+import { activeGoalAdjustments, goalProfileStatus } from '@uma/feature-goal/selectors';
 import { individuals, raisings } from '../state.ts';
 import { loadOriginData, originData } from './data.ts';
 import { om } from './messages.ts';
@@ -26,6 +26,8 @@ export interface Origins {
   describe(rowId: string): string | undefined;
   routeText(route: OriginRoute): string;
 }
+
+const NOTHING: ReadonlySet<string> = new Set();
 
 /** 길 하나의 이름: 카드 이름(힌트), 개체 이름(계승), 시나리오 이름 */
 function routeText(route: OriginRoute): string {
@@ -60,6 +62,7 @@ export function useOrigins(
   const mainDeck = deckSelection.value?.mainDeck;
   // 목표나 덱을 아직 읽는 중이면 '없는 정보'로 적지 않고 기다린다
   const waiting = (!profile && goalProfileStatus.value === 'loading') || !mainDeck;
+  const goalId = profile?.goal.id;
   const parents = useMemo(() => parentsOf(raising, all), [raising, all]);
   const holders = useMemo(
     () => (data && catalog ? parents.map((p) => holderOf(p, catalog, data.index)) : []),
@@ -69,12 +72,17 @@ export function useOrigins(
     () => (data && rows && raising ? originsByRow(rows, raising, holders, data) : null),
     [data, rows, raising, holders],
   );
+  const adjusted = activeGoalAdjustments.value;
+  const required = useMemo(
+    () => new Set(adjusted?.goalId === goalId ? adjusted?.adjustments.required : []),
+    [adjusted, goalId],
+  );
   const overlap = useMemo(
     () =>
       data && rows && individualId && !waiting
-        ? overlapView(rows, profile, mainDeck!, holders, data)
+        ? overlapView(rows, profile, mainDeck!, holders, data, { required, excluded: NOTHING })
         : null,
-    [data, rows, individualId, waiting, profile, mainDeck, holders],
+    [data, rows, individualId, waiting, profile, mainDeck, holders, required],
   );
   return {
     raising,
