@@ -3,6 +3,7 @@ import { Chip, Picker, type PickerOption } from '@uma/ui';
 import type { RunnersData } from '../data.ts';
 import { m } from '../messages.ts';
 import { addSkills, removeSkill, skillKey } from '../model.ts';
+import { hasKoreanName } from '../recognize/skill-text.ts';
 import type { Runner } from '../store.ts';
 import type { SkillNames } from '../view.ts';
 import { ConfirmButton } from './ConfirmButton.tsx';
@@ -24,7 +25,7 @@ export function SkillsField({
   const options = useMemo<PickerOption[]>(
     () =>
       data.index.all
-        .filter((s) => s.localized && !s.eventOnly)
+        .filter((s) => hasKoreanName(s) && !s.eventOnly)
         .map((s) => ({
           value: s.id,
           label: s.name,

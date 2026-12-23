@@ -3,6 +3,7 @@ export { readGrade } from './letter.ts';
 export { applyReads, mergeReads } from './merge.ts';
 export { readPhoto, type PhotoRead } from './photo.ts';
 export {
+  hasKoreanName,
   readSkillLines,
   splitSkillText,
   type SkillReads,

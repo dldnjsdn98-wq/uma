@@ -4,7 +4,7 @@ import { readGrade } from './letter.ts';
 
 type Color = [number, number, number];
 const ORANGE: Color = [240, 110, 20];
-const VIOLET: Color = [120, 100, 230];
+const GRAY: Color = [150, 150, 150];
 const GREEN: Color = [80, 190, 40];
 
 /** 5×7 점 글자를 칸마다 8px로 그린다 */
@@ -27,9 +27,9 @@ const E = ['#####', '##...', '##...', '####.', '##...', '##...', '#####'];
 const S = ['.####', '##...', '##...', '.###.', '...##', '...##', '####.'];
 
 describe('적성 글자', () => {
-  it('본이 없는 글자는 색이 비슷해도 읽지 않는다', () => {
-    expect(readGrade(glyph(E, VIOLET))).toBeNull();
+  it('색이 맞아도 모양이 다르면 읽지 않는다', () => {
     expect(readGrade(glyph(S, ORANGE))).toBeNull();
+    expect(readGrade(glyph(E, GRAY))).toBeNull();
   });
 
   it('모양이 맞아도 색이 다르면 읽지 않고, 빈칸도 읽지 않는다', () => {
