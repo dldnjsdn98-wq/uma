@@ -683,6 +683,44 @@ describe('[이 이벤트 저장] 요청(TRN-10)', () => {
   });
 });
 
+describe('저장한 뒤에는 그 기록으로 맞는다(D114)', () => {
+  it('제목을 고쳐 저장해도, [다른 이벤트]로 뺀 뒤 새로 저장해도. 기록을 지우면 다시 못 찾은 이벤트다', async () => {
+    await S.startSession({});
+    S.append(
+      { kind: 'event', title: '꽃짐메서 1페미지', choices: ['가나', '다라'] },
+      'c1:event:e1',
+    );
+    const save = async (title: string) => {
+      S.requestSaveEvent();
+      expect(S.saveEventOpen.value).toBe(true);
+      const d = S.myEventDraft.value!;
+      return S.saveNewMyEvent({
+        id: '',
+        title,
+        choices: d.choices,
+        scenarioId: null,
+        owner: d.owner,
+        trainee: null,
+        picked: null,
+        memo: '',
+        savedAt: '',
+        updatedAt: '',
+      });
+    };
+    const first = await save('전혀 다른 제목으로 고침');
+    expect(S.state.value.current).toMatchObject({ myEventId: first.id, eventId: null });
+    expect(S.saveEventOpen.value).toBe(false);
+    S.notThisMyEvent();
+    expect(S.state.value.current!.myEventId).toBeNull();
+    const second = await save('꽃짐메서 1페미지');
+    expect(S.state.value.current!.myEventId).toBe(second.id);
+    await S.deleteMyEvent(second.id);
+    await S.deleteMyEvent(first.id);
+    expect(S.state.value.current!.myEventId).toBeNull();
+    expect(S.myEventDraft.value).not.toBeNull();
+  });
+});
+
 describe('저장소가 바깥에서 바뀔 때(백업 복원, 리뷰 15)', () => {
   it('내 저장은 그대로, 바깥 변경은 다시 읽고 예약 저장이 덮지 않는다', async () => {
     const { keyedStore } = await import('@uma/runtime');

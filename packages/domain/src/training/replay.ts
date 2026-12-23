@@ -31,6 +31,7 @@ import {
   type Unresolved,
 } from './session-types.ts';
 import { isMyEventId } from './my-events.ts';
+import { matchScenario } from './scenario.ts';
 import { parseHintText } from './text.ts';
 import { turnTracker } from './turns.ts';
 
@@ -91,7 +92,11 @@ function mergeDeck(deck: TrainingDeck, d: Partial<TrainingDeck>, fillOnly: boole
  * 덱은 먼저 접는다: 이벤트를 읽은 뒤에 덱을 불러와도(시작 화면을 못 읽음, 새 육성으로 넘어감) 같은 제목 가운데
  * 덱 카드의 이벤트로 맞춰야 한다
  */
-function foldDeck(log: readonly TrainingEntry[], rejected: ReadonlySet<string>): TrainingDeck {
+function foldDeck(
+  log: readonly TrainingEntry[],
+  rejected: ReadonlySet<string>,
+  scenarios: TrainingContext['scenarios'],
+): TrainingDeck {
   const deck: TrainingDeck = {
     ...EMPTY_DECK,
     supports: [...EMPTY_DECK.supports],
@@ -99,7 +104,11 @@ function foldDeck(log: readonly TrainingEntry[], rejected: ReadonlySet<string>):
   };
   for (const e of log) {
     if (e.kind === 'deck') mergeDeck(deck, e.deck, false);
-    else if (e.kind === 'deck-seen' && !rejected.has(e.key)) mergeDeck(deck, e.deck, true);
+    else if (e.kind === 'deck-seen' && !rejected.has(e.key)) {
+      const { scenario, ...seen } = e.deck;
+      const id = scenario ? matchScenario(scenario, scenarios ?? [])?.id : undefined;
+      mergeDeck(deck, id ? { ...seen, scenario: id } : seen, true);
+    }
   }
   return deck;
 }
@@ -279,7 +288,7 @@ export function replay(
     ctx,
     eventAssign: new Map(),
     hintAssign: new Map(),
-    deck: foldDeck(log, rejected),
+    deck: foldDeck(log, rejected, ctx.scenarios),
     turns: turnTracker(),
     hints: new Map(),
     seen: new Map(),

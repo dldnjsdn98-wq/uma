@@ -192,6 +192,7 @@ export const state = computed<TrainingState>(() =>
     events: deckEvents.value?.index ?? null,
     skills: skills.value,
     myEvents: myEventIndex.value,
+    scenarios: scenarios.value,
   }),
 );
 

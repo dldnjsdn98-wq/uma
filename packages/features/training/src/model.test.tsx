@@ -553,11 +553,15 @@ describe('오버레이: 내 이벤트 기록(TRN-10)', () => {
   });
 
   it('어디에도 없는 이벤트: 제목만, 저장 단추는 onSaveEvent를 준 곳에서만', () => {
-    const st = replay([E('e:9', { kind: 'event', title: '처음 보는 이벤트', choices: [] })], {
-      events: index,
-      skills,
-    });
-    const snap = overlaySnapshot({ ...base, state: st });
+    const read = (choices: string[]) =>
+      overlaySnapshot({
+        ...base,
+        state: replay([E('e:9', { kind: 'event', title: '처음 보는 이벤트', choices })], {
+          events: index,
+          skills,
+        }),
+      });
+    const snap = read(['다음은 술래 교대!', '핸디캡을 좀 주는 게 어때?']);
     expect(snap.unknownEvent).toEqual({ title: '처음 보는 이벤트' });
     const { unmount } = render(<OverlayView snap={snap} clickThrough={false} />);
     expect(screen.queryByRole('button', { name: m.myEvents.saveThis })).toBeNull();
@@ -566,6 +570,36 @@ describe('오버레이: 내 이벤트 기록(TRN-10)', () => {
     render(<OverlayView snap={snap} clickThrough={false} onSaveEvent={onSave} />);
     fireEvent.click(screen.getByRole('button', { name: m.myEvents.saveThis }));
     expect(onSave).toHaveBeenCalled();
+    // 선택지가 없는 이벤트와 훈련 이름은 알리지 않는다(D114). 잡글을 읽었어도
+    for (const none of [read([]), read(['7 、툴튜ㆍ 즈7'])]) {
+      expect(none.unknownEvent).toBeUndefined();
+      expect(none.event).toBeNull();
+    }
+  });
+
+  it('고를 것이 없는 이벤트는 자료에 있어도, 내 기록이어도 알리지 않는다(D114)', () => {
+    const none = {
+      ...index.all[0]!,
+      event: {
+        ...index.all[0]!.event,
+        choices: [{ index: 0, label: null, kind: 'none' as const, outcomes: [] }],
+      },
+    };
+    const events = { all: [none], owners: [], byId: () => none };
+    const title = none.event.nameKo;
+    const st = replay([E('e:9', { kind: 'event', title, choices: [] })], { events, skills });
+    expect(st.current!.eventId).toBe(none.event.id);
+    expect(overlaySnapshot({ ...base, events, state: st }).event).toBeNull();
+
+    const my = buildMyEventIndex([{ ...myEv, choices: [] }]);
+    const mine = replay([E('e:9', { kind: 'event', title: myEv.title, choices: [] })], {
+      events: index,
+      skills,
+      myEvents: my,
+    });
+    expect(mine.current!.myEventId).toBe(myEv.id);
+    const snap = overlaySnapshot({ ...base, state: mine, myEvents: my });
+    expect([snap.event, snap.unknownEvent]).toEqual([null, undefined]);
   });
 });
 
