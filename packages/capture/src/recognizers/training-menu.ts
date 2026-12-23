@@ -148,6 +148,8 @@ type MenuRead = Pick<MenuEvent, 'gains' | 'skillPt' | 'failRate'>;
 
 /** 고른 훈련 하나를 읽는 횟수: 두 번 같아야 내고, 못 읽은 칸이 있으면 이만큼까지 더 읽는다 */
 const MAX_READS = 6;
+/** 뜻밖의 값은 이만큼 이어서 같아야 한다 */
+const CERTAIN = 4;
 
 const complete = (r: MenuRead) => ![...r.gains, r.skillPt, r.failRate].includes(null);
 
@@ -157,6 +159,8 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
   let inside = false;
   let selected: number | null = null;
   let reads = 0;
+  /** 같은 값이 이어서 나온 횟수 */
+  let same = 0;
   /** 바로 앞에 읽은 것과 마지막으로 낸 것 */
   let last = '';
   let sent = '';
@@ -164,6 +168,7 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
   const start = (i: number | null) => {
     selected = i;
     reads = 0;
+    same = 0;
     last = '';
     sent = '';
     done = false;
@@ -194,12 +199,18 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
         failRate: await failRate(frame, ctx, now),
       };
       const own = read.gains[now]!;
-      // 고른 훈련의 스탯이 가장 많이 오른다. 아니면 단추 자리가 다른 화면이거나 숫자가 덜 나타났다
-      const fits = own === null || (own > 0 && read.gains.every((g) => g === null || g <= own));
       const text = JSON.stringify(read);
-      const agreed = fits && text === last;
+      same = text === last ? same + 1 : 1;
       last = text;
-      if (!agreed || text === sent) return [];
+      if (same < 2 || text === sent) return [];
+      // 고른 훈련의 스탯이 오르지 않았으면 단추 자리가 다른 화면이거나 숫자가 아직 나타나지 않았다
+      if (own === 0) return [];
+      // 보통은 고른 훈련의 스탯이 가장 많이 오른다. 서포트 보너스로 뒤집혔는지 숫자가 덜 나타났는지 알 수 없으니,
+      // 끝까지 그대로면 눌러 봤다는 것만 알리고 상승량은 비운다
+      if (own !== null && read.gains.some((g) => g !== null && g > own)) {
+        if (reads < MAX_READS || same < CERTAIN) return [];
+        read.gains = read.gains.map(() => null);
+      }
       sent = text;
       done = complete(read);
       const e: MenuEvent = {

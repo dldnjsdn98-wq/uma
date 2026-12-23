@@ -155,6 +155,33 @@ describe('훈련 메뉴: 태블릿 실기기 프레임', () => {
     }
   });
 
+  it('다른 스탯이 더 오른 훈련은 끝까지 그대로일 때만, 상승량을 비워 알린다', async () => {
+    // 스태미나(+12, 근성 +6) 화면의 상승량 줄을 근성(+18, 파워 +6, 스피드 +5) 화면에 옮기면: 근성 6 < 스태미나 12
+    const guts = await load(file('tablet_train_b_guts.jpg'));
+    const stamina = await load(file('tablet_train_b_stamina.jpg'));
+    const mixed = { ...guts, data: guts.data.slice() };
+    const line = guts.width * 4;
+    mixed.data.set(stamina.data.subarray(700 * line, 758 * line), 700 * line);
+    const times = (n: number) => Array.from({ length: n }, () => mixed);
+    expect(menusOf(await run(times(5)))).toEqual([]);
+    expect(valuesOf(await run(times(8)))).toEqual([
+      { selected: 'guts', gains: [null, null, null, null, null], skillPt: 7, failRate: 4 },
+    ]);
+    // 숫자가 덜 나타난 순간이었으면 맞는 값만 나온다
+    expect(valuesOf(await run([mixed, mixed, mixed, guts, guts]))).toEqual([
+      wanted(menus['tablet_train_b_guts.jpg']!),
+    ]);
+  });
+
+  it('고른 훈련의 스탯이 오르지 않았으면 내지 않는다(단추 자리가 다른 화면)', async () => {
+    const speed = await load(file('tablet_train_b_speed.jpg'));
+    const stamina = await load(file('tablet_train_b_stamina.jpg'));
+    const line = speed.width * 4;
+    const mixed = { ...speed, data: speed.data.slice() };
+    mixed.data.set(stamina.data.subarray(700 * line, 758 * line), 700 * line);
+    expect(menusOf(await run(Array.from({ length: 8 }, () => mixed)))).toEqual([]);
+  });
+
   it('실패율이 두 자리면 둘 다 읽거나 비운다. 앞자리를 잃지 않는다', async () => {
     // 두 자리 화면은 자료에 없어, 숫자 하나(12px)를 왼쪽에 하나 더 붙여 만든다: 3% → 33%
     for (const shift of [10, 12, 14, 16]) {
