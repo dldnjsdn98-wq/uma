@@ -350,6 +350,12 @@ export interface TrainingSkillRow {
  * 이벤트·스킬 DB 대조와 세션 상태 계산은 `@uma/domain/training`이 한다(안드로이드 T19도 같은 사건을 쓴다).
  * 같은 key가 다시 오면 갱신이다(표가 더 모임). 화면을 벗어났다 돌아오면 새 key.
  */
+/** `training-hud`의 칸별 확인 횟수 */
+export interface HudAgree {
+  stats: number[];
+  skillPt: number;
+}
+
 export type TrainingRecognitionEvent =
   | {
       type: 'training-hud';
@@ -366,6 +372,11 @@ export type TrainingRecognitionEvent =
       moodText: string | null;
       /** 체력 막대 비율 0~100(보이는 경우) */
       energy: number | null;
+      /**
+       * 칸을 새로 글자 인식해서 지금 값이 연달아 같게 나온 횟수(스탯 순서·스킬 Pt). 그림이 그대로라 앞의 글자를 다시 쓴 것은
+       * 세지 않는다. 크게 바뀐 값을 받아들일지 상태 계산이 이것으로 확인한다(D108). 없으면 알 수 없음
+       */
+      agree?: HudAgree;
     }
   | {
       type: 'training-event';
@@ -399,6 +410,8 @@ export type TrainingRecognitionEvent =
       hintLv: number | null;
       /** 표시된 필요 Pt */
       cost: number | null;
+      /** Pt 자리에 '획득 완료' 표시가 있음(이미 배운 스킬). 그때 hintLv·cost는 null이다. 모르면 없음 */
+      acquired?: boolean;
       raw: string[];
     }
   | {
@@ -423,4 +436,6 @@ export type TrainingRecognitionEvent =
       supports: CandidateAlternative[][];
       /** 부모 2칸 */
       parents: CandidateAlternative[][];
+      /** 시나리오 이름 원문(다수결). 못 읽었거나 그 자리를 모르는 프로필이면 없음. 시나리오 대조는 domain */
+      scenario?: string;
     };

@@ -65,7 +65,7 @@ import {
   titleLookup,
   type ExtraOwners,
 } from './data.ts';
-import { hudHeld, startFrameWatch, stopFrameWatch, watchFrame } from './frame-watch.ts';
+import { readingFrom, startFrameWatch, stopFrameWatch, watchFrame } from './frame-watch.ts';
 import { matchDiag, summarize } from './model.ts';
 import { newRunWatch, type NewRunWatch } from './new-run.ts';
 import { onScreen, onSkillRows, keepWatching } from './skill-rows.ts';
@@ -221,10 +221,11 @@ export async function initTraining(): Promise<void> {
 /** 제목 원문 → 색인 대조 결과(같은 원문을 다시 대조하지 않는다) */
 const titleOwnerCache = new Map<string, TitleOwner[]>();
 /** 덱 밖 이벤트 주인(제목 색인으로 찾음). 세션이 바뀌면 비운다 */
-const extraOwners = signal<ExtraOwners>({ supports: [], chara: null });
+const NO_EXTRA: ExtraOwners = { supports: [], chara: null, shared: [] };
+const extraOwners = signal<ExtraOwners>(NO_EXTRA);
 effect(() => {
   void activeId.value;
-  extraOwners.value = { supports: [], chara: null };
+  extraOwners.value = NO_EXTRA;
 });
 
 effect(() => {
@@ -242,16 +243,26 @@ effect(() => {
   const deck = state.value.deck;
   const supports = new Set(cur.supports);
   let chara = cur.chara;
+  const shared = new Map(cur.shared.map((o) => [o.eventId, o]));
   for (const t of titles) {
     let owners = titleOwnerCache.get(t);
     if (!owners) titleOwnerCache.set(t, (owners = lookup(t)));
     for (const o of owners) {
+      if (o.eventId) {
+        // 육성마를 알면 다른 육성마의 이벤트는 아니다
+        if (o.kind === 'support' || !deck.trainee) shared.set(o.eventId, o);
+        continue;
+      }
       if (o.kind === 'support' && !deck.supports.includes(o.id)) supports.add(o.id);
       if (o.kind === 'chara' && !deck.trainee && !chara) chara = o.id;
     }
   }
-  if (supports.size !== cur.supports.length || chara !== cur.chara)
-    extraOwners.value = { supports: [...supports], chara };
+  if (
+    supports.size !== cur.supports.length ||
+    chara !== cur.chara ||
+    shared.size !== cur.shared.length
+  )
+    extraOwners.value = { supports: [...supports], chara, shared: [...shared.values()] };
 });
 
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
@@ -664,7 +675,7 @@ export async function startLive(source: FrameSource): Promise<void> {
         if (x) rollOver(x);
       }
       if (live.value?.source === source)
-        watchFrame(info.kind, trainingCover(info, profiles, hudHeld()));
+        watchFrame(info.kind, trainingCover(info, profiles, readingFrom()));
       lastFrame.value = toFrameDiag(info);
       // 진단: 가져오기와 같은 frame 줄 + 판정 못 한 화면은 육성 화면 후보별 탐침 색(시작·스킬 화면 보정 근거)
       if (diagOn.value) {

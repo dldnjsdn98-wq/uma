@@ -23,6 +23,7 @@ describe.skipIf(!hasKoreanFont)('합성 육성 녹화(9:16)', () => {
     expect(rate(rows['덱(육성마·서포트 6·부모 2)']!)).toBeGreaterThanOrEqual(8 / 9);
     expect(rate(rows['HUD 시기(턴)']!)).toBeGreaterThanOrEqual(0.9);
     expect(rate(rows['HUD 스탯 칸']!)).toBeGreaterThanOrEqual(0.9);
+    expect(rate(rows['HUD 체력(±5)']!)).toBeGreaterThanOrEqual(0.9);
     expect(rate(rows['이벤트(제목 → DB)']!)).toBeGreaterThanOrEqual(5 / 6);
     expect(rate(rows['힌트 문구 → 스킬·Lv']!)).toBeGreaterThanOrEqual(5 / 6);
     expect(rate(rows['힌트 최종(스킬 화면 반영)']!)).toBeGreaterThanOrEqual(5 / 6);

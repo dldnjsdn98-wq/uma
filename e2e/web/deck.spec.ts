@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { saveNewGoal } from '../helpers.ts';
+import { saveNewGoal, storedRecord } from '../helpers.ts';
 
 /** 인자작 덱(T07): 본육성 덱의 획득 가능 스킬 드로어(DECK-05) — 넓은 화면과 폰 화면 모두 */
 test.describe('인자작 덱', () => {
@@ -41,6 +41,44 @@ test.describe('인자작 덱', () => {
     const chosen = page.getByRole('region', { name: '정한 이벤트 선택지' });
     await expect(chosen.getByText(/^2\. /)).toBeVisible();
     await expect(chosen.getByText(name)).toBeVisible();
+  });
+
+  test('육성 도우미가 불러올 수 있게 화면에 보인 6장을 남긴다(D113)', async ({ page }) => {
+    await page.goto('./#/goal');
+    await saveNewGoal(page, 'cm39', '한신');
+    await page.goto('./#/deck');
+    // R·SR은 항상 보유라 6장이 찬다
+    await page.getByRole('button', { name: '고급', exact: true }).click();
+    await page.getByText('R·SR도 후보에 넣기').click();
+    const cards = page.getByRole('group', { name: /^추천 덱 6장/ }).locator('.uma-image-card img');
+    await expect(cards).toHaveCount(6);
+    // 육성 도우미는 웹판에 없어 저장한 값으로 확인한다
+    const shown = await cards.evaluateAll((els) => els.map((el) => el.getAttribute('src')!));
+    await expect
+      .poll(async () => (await storedRecord<{ slots: string[] }>(page, 'deck.shown'))?.slots)
+      .toEqual(shown.map((src) => /(\d+)\D*$/.exec(src.replace(/\.\w+$/, ''))![1]));
+  });
+
+  test('고른 인자작 대상이 이름으로 보이고, 새로고침해도 남으며, 비울 수 있다(D123) @phone', async ({
+    page,
+  }) => {
+    await page.goto('./#/goal');
+    await saveNewGoal(page, 'cm39', '한신');
+    await page.goto('./#/deck');
+    await page.getByRole('combobox', { name: '인자작 대상' }).fill('스틸 인 러브');
+    await page
+      .getByRole('option', { name: /스틸 인 러브/ })
+      .first()
+      .click();
+    const current = page.getByRole('group', { name: '인자작 대상' });
+    await expect(current.getByText(/스틸 인 러브/)).toBeVisible();
+    await expect
+      .poll(async () => (await storedRecord<{ trainee: string }>(page, 'deck.state'))?.trainee)
+      .toBeTruthy();
+    await page.reload();
+    await expect(current.getByText(/스틸 인 러브/)).toBeVisible();
+    await current.getByRole('button', { name: '비우기' }).click();
+    await expect(current).toBeHidden();
   });
 
   test('폰에서도 설명을 읽는다: 못 얻는 이유, 경우의 표시(D63) @phone', async ({

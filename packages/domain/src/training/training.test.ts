@@ -29,6 +29,7 @@ import {
   parentSkillFactors,
   skillRowsSummary,
   buildTitleLookup,
+  distinctEvents,
   parseNumber,
   parseTrainingDate,
   resolveScenario,
@@ -769,6 +770,45 @@ describe('실기기 HUD·힌트 문구(APK 106 확인 결과)', () => {
   });
 });
 
+describe('여러 카드에 있는 같은 이벤트(D112)', () => {
+  const at = (id: string, label: string) => ({
+    ...index.byId('s30001-00000001')!.event,
+    id,
+    choices: [{ index: 0, label, kind: 'choice' as const, outcomes: [] }],
+  });
+  it('내용이 같은 것은 하나로, 많은 쪽이 먼저', () => {
+    const list = distinctEvents([at('x', '가'), at('y', '나'), at('z', '나')]);
+    expect(list.map((e) => e.id)).toEqual(['y', 'x']);
+  });
+  it('덱에 그 카드가 있으면 덱 카드의 이벤트로 맞춘다', () => {
+    const withShared = {
+      ...ctx,
+      events: {
+        ...index,
+        all: [
+          { event: at('s9-1', '가'), owner: { kind: 'shared' as const }, key: index.all[0]!.key },
+          ...index.all,
+        ],
+        byId: (id: string) =>
+          id === 's9-1'
+            ? { event: at('s9-1', '가'), owner: { kind: 'shared' as const }, key: '' }
+            : index.byId(id),
+      },
+    };
+    const title = index.all[0]!.event.nameKo;
+    const read = { kind: 'event', key: 'e', at: 0, seq: 2, title, choices: [] } as TrainingEntry;
+    const deck = {
+      kind: 'deck',
+      key: 'd',
+      at: 0,
+      seq: 1,
+      deck: { supports: ['30001'] },
+    } as unknown as TrainingEntry;
+    expect(replay([deck, read], withShared).current!.eventId).toBe(index.all[0]!.event.id);
+    expect(replay([read], withShared).current!.eventId).toBe('s9-1');
+  });
+});
+
 describe('buildTitleLookup', () => {
   const t = (
     id: string,
@@ -781,7 +821,7 @@ describe('buildTitleLookup', () => {
     owner,
     ownerId,
   });
-  it('가장 비슷한 제목의 주인, 흔한 제목(주인 4명 이상)은 고르지 않는다', () => {
+  it('가장 비슷한 제목의 주인. 4명 이상이면 이벤트 id까지, 너무 흔하면 고르지 않는다', () => {
     const lookup = buildTitleLookup([
       t('a', '모퉁이에선 조심할게요!', '30001'),
       t('b', '새해의 포부', '100101', 'chara'),
@@ -790,7 +830,16 @@ describe('buildTitleLookup', () => {
       t('e', '새해의 포부', '100401', 'chara'),
     ]);
     expect(lookup('모퉁이에선 조심할게요')).toEqual([{ kind: 'support', id: '30001' }]);
-    expect(lookup('새해의 포부')).toEqual([]);
+    expect(lookup('새해의 포부').map((o) => [o.id, o.eventId])).toEqual([
+      ['100101', 'b'],
+      ['100201', 'c'],
+      ['100301', 'd'],
+      ['100401', 'e'],
+    ]);
+    const all = buildTitleLookup(
+      Array.from({ length: 13 }, (_, i) => t(`n${i}`, '신년의 포부', `${1000 + i}`, 'chara')),
+    );
+    expect(all('신년의 포부')).toEqual([]);
     expect(lookup('전혀 다른 글자들')).toEqual([]);
   });
 });
@@ -1190,5 +1239,173 @@ describe('리뷰 7·8: 스킬 이름 사전', () => {
     expect(dict.match('액셀X')?.skill.id).toBe('201004');
     expect(dict.match('코너 회복()')?.skill.id).toBe('200331');
     expect(gradeSymbolCandidates('코너 회복0')).toEqual(['코너 회복0', '코너 회복○']);
+  });
+});
+
+describe('데뷔 전 턴 나누기(D106, 실기기 APK 120)', () => {
+  /** [남은 턴, 스탯, Pt, 체력]. 남은 턴 0·44·null은 못 읽었거나 잘못 읽은 값 */
+  type Read = [left: number | null, stats: number[], pt: number, energy: number];
+  const PRE = '주니어급 데뷔 이전';
+  const run = (reads: Read[], after: TrainingEntry[] = []) =>
+    replay(
+      [
+        ...reads.map(([turnsLeft, stats, skillPt, energy], i) =>
+          hud(`c:hud:h${i}`, PRE, stats, {
+            turnsLeft,
+            skillPt,
+            energy,
+            agree: { stats: [1, 1, 1, 1, 1], skillPt: 1 },
+          }),
+        ),
+        ...after,
+      ],
+      ctx,
+    );
+  const rows = (s: ReturnType<typeof run>) => s.turns.map((t) => [t.turn, t.turnsLeft, t.skillPt]);
+
+  const TEN: Read = [10, [135, 141, 164, 83, 113], 190, 80];
+  const NINE: Read = [9, [155, 141, 169, 83, 113], 201, 60];
+  const SIX: Read = [6, [189, 141, 188, 83, 113], 230, 64];
+  const FIVE: Read = [5, [208, 141, 191, 83, 113], 239, 43];
+  const as = (r: Read, left: number | null): Read => [left, r[1], r[2], r[3]];
+
+  it('남은 턴마다 한 줄', () => {
+    expect(rows(run([TEN, NINE, SIX, FIVE]))).toEqual([
+      [2, 10, 190],
+      [3, 9, 201],
+      [6, 6, 230],
+      [7, 5, 239],
+    ]);
+  });
+
+  it('남은 턴을 못 읽거나 0·44로 읽어도 값이 나아갔으면 다음 턴, 그대로면 같은 턴', () => {
+    for (const bad of [null, 0, 44])
+      expect(rows(run([TEN, as(NINE, bad)]))).toEqual([
+        [2, 10, 190],
+        [3, 9, 201],
+      ]);
+    expect(rows(run([TEN, as(TEN, null), as(TEN, 0), TEN]))).toEqual([[2, 10, 190]]);
+  });
+
+  it('다음 턴으로 짐작했다가 같은 턴으로 읽히면 헛 줄을 지운다', () => {
+    const more: Read = [null, [135, 141, 164, 83, 118], 190, 80];
+    const s = run([TEN, more, [10, more[1], 190, 80]]);
+    expect(rows(s)).toEqual([[2, 10, 190]]);
+    expect(s.turns[0]!.stats[4]).toBe(118);
+  });
+
+  it('6 → 9 → 6으로 읽어도 줄이 늘거나 턴이 되돌아가지 않는다', () => {
+    const s = run([[7, SIX[1], 225, 60], SIX, as(SIX, 9), SIX, FIVE]);
+    expect(rows(s).map((r) => r[0])).toEqual([5, 6, 7]);
+  });
+
+  it('앞서 읽은 턴(9를 6으로)이 틀렸으면 뒤의 읽기로 지운다', () => {
+    const eight: Read = [8, [165, 141, 175, 83, 113], 210, 50];
+    expect(rows(run([TEN, as(NINE, 6), eight])).map((r) => r[0])).toEqual([2, 4]);
+  });
+
+  it('처음부터 못 읽은 턴은 처음 안 턴에 맞춘다', () => {
+    expect(rows(run([as(NINE, null)]))).toEqual([[0, null, 201]]);
+    expect(rows(run([as(TEN, null), NINE]))).toEqual([
+      [2, null, 190],
+      [3, 9, 201],
+    ]);
+    expect(rows(run([as(NINE, null), NINE]))).toEqual([[3, 9, 201]]);
+  });
+
+  it('실전(남은 턴 없음)은 데뷔 턴, 그 뒤는 시기 글자로', () => {
+    const one: Read = [1, [260, 147, 200, 83, 113], 285, 90];
+    const race: Read = [null, [278, 147, 203, 83, 113], 291, 98];
+    const s = run([one, race], [hud('c:hud:z', '주니어급 7월 전반', [291, 160, 216, 93, 123])]);
+    expect(s.turns.map((t) => t.turn)).toEqual([11, 12, 13]);
+  });
+
+  it('스탯이 줄어든 채 되돌아가면(다른 육성을 이어 적음) 그 턴에 적는다', () => {
+    const s = run([SIX, FIVE, [11, [116, 100, 142, 80, 100], 180, 100]]);
+    expect(s.turns.map((t) => t.turn)).toEqual([1, 6, 7]);
+  });
+});
+
+describe('크게 바뀐 값은 새로 읽어 확인한다(D108, 실기기 APK 120)', () => {
+  const at = (
+    i: number,
+    stats: (number | null)[],
+    skillPt: number,
+    agree: number[] = [1, 1, 1, 1, 1],
+    ptAgree = 1,
+  ) =>
+    hud(`c:hud:h${i}`, `주니어급 ${7 + Math.floor(i / 2)}월 ${i % 2 ? '후반' : '전반'}`, stats, {
+      skillPt,
+      agree: { stats: agree, skillPt: ptAgree },
+    });
+  const base = at(0, [200, 141, 191, 83, 113], 190, [2, 2, 2, 2, 2], 2);
+  const last = (...e: TrainingEntry[]) => {
+    const t = replay([base, ...e], ctx).turns.at(-1)!;
+    return [...t.stats, t.skillPt];
+  };
+
+  it('앞의 글자를 다시 쓴 것뿐이면 몇 번이 와도 받아들이지 않는다(Pt 190 → 6, 파워 191 → 16)', () => {
+    const bad = (i: number) => at(i, [200, 141, 16, 83, 113], 6);
+    expect(last(bad(1), bad(2), bad(3), bad(4))).toEqual([200, 141, 191, 83, 113, 190]);
+  });
+
+  it('크게 뛴 값도 확인 전에는 받아들이지 않는다(근성 83 → 838, 스태미나 141 → 1411)', () => {
+    const bad = (i: number) => at(i, [200, 1411, 191, 838, 113], 1901);
+    expect(last(bad(1), bad(2), bad(3))).toEqual([200, 141, 191, 83, 113, 190]);
+  });
+
+  it('새로 읽어 두 번 같으면 받아들인다(스킬을 샀거나 앞의 값이 오독)', () => {
+    expect(last(at(1, [200, 141, 191, 83, 113], 40, undefined, 2)).at(-1)).toBe(40);
+    expect(last(at(1, [200, 141, 60, 83, 113], 190, [1, 1, 2, 1, 1]))[2]).toBe(60);
+  });
+
+  it('다음 턴에 다른 값으로 읽혔는데 그 근처면 받아들인다', () => {
+    const s = last(at(1, [600, 141, 191, 83, 113], 60), at(2, [620, 141, 191, 83, 113], 75));
+    expect([s[0], s.at(-1)]).toEqual([620, 75]);
+    // 서로 멀면 아직 모른다
+    expect(
+      last(
+        at(1, base.kind === 'hud' ? [...base.stats] : [], 6),
+        at(2, [200, 141, 191, 83, 113], 20),
+      ).at(-1),
+    ).toBe(190);
+  });
+
+  it('스킬을 사서 정말로 줄어든 Pt는 다시 읽지 않아도 다음 턴에는 받아들인다', () => {
+    const s = [200, 141, 191, 83, 113];
+    const pt = (known: number, ...reads: [number, number][]) =>
+      replay([at(0, s, known, undefined, 2), ...reads.map(([i, v]) => at(i, s, v))], ctx).turns.at(
+        -1,
+      )!.skillPt;
+    expect(pt(472, [1, 100], [2, 130])).toBe(130);
+    expect(pt(472, [1, 100], [2, 170])).toBe(170);
+    expect(pt(472, [1, 40], [2, 75])).toBe(75);
+    // 다음 턴에 Pt가 그대로여도(휴식), 같은 턴의 다음 HUD에서도(자릿수가 같으면)
+    expect(pt(472, [1, 40], [2, 40])).toBe(40);
+    expect(pt(472, [2, 100], [3, 100])).toBe(100);
+  });
+
+  it('처음 읽은 값이 틀려도 뒤의 맞는 값을 막지 않는다', () => {
+    const first = (stats: number[], skillPt: number) => at(0, stats, skillPt);
+    const good = (i: number) => at(i, [200, 141, 191, 83, 113], 190);
+    const run = (...e: TrainingEntry[]) => {
+      const t = replay(e, ctx).turns.at(-1)!;
+      return [...t.stats, t.skillPt];
+    };
+    // 자릿수를 잃은 첫 값은 바로, 숫자가 덧붙은 첫 값은 다음 HUD에서
+    expect(run(first([200, 141, 16, 83, 113], 6), good(1))).toEqual([200, 141, 191, 83, 113, 190]);
+    expect(run(first([200, 1411, 191, 838, 113], 1901), good(1), good(2))).toEqual([
+      200, 141, 191, 83, 113, 190,
+    ]);
+  });
+
+  it('agree가 없는 옛 기록은 전처럼 읽힌다', () => {
+    const old = (i: number, stats: number[], skillPt: number) => {
+      const { agree: _, ...e } = at(i, stats, skillPt) as TrainingEntry & { agree?: unknown };
+      return e as TrainingEntry;
+    };
+    expect(
+      last(old(1, [1320, 141, 191, 83, 113], 40), old(2, [1320, 141, 191, 83, 113], 40)),
+    ).toEqual([1320, 141, 191, 83, 113, 40]);
   });
 });

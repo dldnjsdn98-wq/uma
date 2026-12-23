@@ -8,6 +8,7 @@ import {
   Button,
   Collapsible,
   HelpIcon,
+  ImageCard,
   Picker,
   Stat,
   StatRow,
@@ -50,30 +51,46 @@ function Trainee({
     [data, ctx.includeUpcoming, ctx.today],
   );
 
+  const id = traineeId(state);
+  const current = id ? data.catalog.card(id) : undefined;
+
   return (
-    <div class="deck-row">
-      <div class="deck-grow" ref={traineeBox}>
+    <div class="deck-section">
+      {id && (
+        <div class="deck-row" role="group" aria-label={m.trainee.label}>
+          <ImageCard src={assetUrl('cards', id, 48, ASSET_BASE)} alt="" size={48} />
+          <span class="uma-strong">{current?.display.label ?? id}</span>
+          {state.plan && (
+            <>
+              <Badge tone="accent" icon="tree">
+                {m.trainee.plan}
+              </Badge>
+              <HelpIcon>{m.trainee.planHelp}</HelpIcon>
+              <Button size="sm" variant="ghost" onClick={() => void save({ plan: null })}>
+                {m.trainee.clearPlan}
+              </Button>
+            </>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => void save({ trainee: null, plan: null })}
+          >
+            {m.trainee.clear}
+          </Button>
+        </div>
+      )}
+      <div ref={traineeBox}>
         <Picker
           label={m.trainee.label}
           placeholder={m.trainee.placeholder}
           mode="popover"
           limit={30}
           options={traineeOptions}
-          value={traineeId(state)}
+          value={id}
           onChange={(v) => void save({ trainee: v, plan: null })}
         />
       </div>
-      {state.plan && (
-        <span class="deck-row">
-          <Badge tone="accent" icon="tree">
-            {m.trainee.plan}
-          </Badge>
-          <HelpIcon>{m.trainee.planHelp}</HelpIcon>
-          <Button size="sm" variant="ghost" onClick={() => void save({ plan: null })}>
-            {m.trainee.clearPlan}
-          </Button>
-        </span>
-      )}
     </div>
   );
 }

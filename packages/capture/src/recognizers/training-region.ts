@@ -65,6 +65,17 @@ export function eraseCovered(frame: AnalyzedFrame, img: RgbaImage, rect: Rect): 
   }
 }
 
+/** 글자가 없는 평평한 영역(빈 선택지 칸 등)인가 */
+export function isFlat(sig: Uint8Array): boolean {
+  let lo = 255;
+  let hi = 0;
+  for (const v of sig) {
+    lo = Math.min(lo, v);
+    hi = Math.max(hi, v);
+  }
+  return hi - lo < 12;
+}
+
 /** 영역을 잘라 이진화해 한 줄 OCR. 서명도 같이 돌려준다 */
 export async function readRegion(
   frame: AnalyzedFrame,
@@ -82,14 +93,8 @@ export async function readRegion(
   if (opts.skipIf && signatureMaxDiff(sig, opts.skipIf) <= CHANGED)
     return { text: null, sig, skipped: true };
   if (!ctx.ocr) return { text: null, sig, skipped: false };
-  // 글자가 없는 평평한 영역(빈 선택지 칸 등)은 읽지 않는다(JPEG 잡음이 글자로 읽히지 않게)
-  let lo = 255;
-  let hi = 0;
-  for (const v of sig) {
-    lo = Math.min(lo, v);
-    hi = Math.max(hi, v);
-  }
-  if (hi - lo < 12) return { text: null, sig, skipped: false };
+  // 평평한 영역은 읽지 않는다(JPEG 잡음이 글자로 읽히지 않게)
+  if (isFlat(sig)) return { text: null, sig, skipped: false };
   const read = async (bin: typeof img) => {
     const res = await ctx.ocr!.recognize(bin, { psm: 7, signal: ctx.signal });
     const conf = res.lines.length

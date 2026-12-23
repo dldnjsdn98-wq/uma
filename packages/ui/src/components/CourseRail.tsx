@@ -1,4 +1,5 @@
 import type { ColorToken } from '../tokens/index.ts';
+import { RAIL_PAD, railScale, railTicks, type Scale } from './rail-ticks.ts';
 import { useWidth } from './useWidth.ts';
 
 export type RailSegmentKind = 'straight' | 'corner' | 'uphill' | 'downhill';
@@ -40,6 +41,8 @@ export interface CourseRailProps {
   start?: number;
   /** 눈금 간격(거리는 200m) */
   step?: number;
+  /** 끝이 눈금 간격과 맞지 않아도 끝에 눈금과 글자를 넣는다(결승 거리, 2500m 등). 기본 false */
+  endTick?: boolean;
   /** 눈금 글자: 기본 숫자 그대로. 거리면 `(v) => \`${v}m\`` */
   format?: (v: number) => string;
   /** 아래 띠: 코너·직선·오르막, 또는 주니어·클래식·시니어 구간 */
@@ -67,7 +70,6 @@ export interface CourseRailProps {
   minLabelSpacing?: number;
 }
 
-const PX = 28;
 const Y_FLAG = 34;
 const Y_RANGE = 44;
 const Y_RAIL = 66;
@@ -101,9 +103,6 @@ export function visibleMarkerLabels(
 
 /** 좁은 칸에 쓸 짧은 글자: short, 없으면 label 속 숫자 */
 const shortOf = (s: RailSegment) => s.short ?? s.label?.replace(/[^0-9~]/g, '') ?? '';
-
-/** 값 → 가로 위치(px) */
-type Scale = (v: number) => number;
 
 /** 아래 띠(코너·직선·시기). 칸이 좁으면 짧은 글자를, 더 좁으면 글자 없이 */
 function Segments({ segments, x }: { segments: readonly RailSegment[]; x: Scale }) {
@@ -223,6 +222,7 @@ export function CourseRail({
   length,
   start = 0,
   step = 200,
+  endTick = false,
   format = (v) => String(v),
   segments = [],
   ranges = [],
@@ -236,14 +236,8 @@ export function CourseRail({
   minLabelSpacing = 56,
 }: CourseRailProps) {
   const [ref, W] = useWidth<HTMLDivElement>(1000);
-  const span = Math.max(1, length - start);
-  const x = (v: number) =>
-    PX + ((Math.min(length, Math.max(start, v)) - start) / span) * (W - 2 * PX);
-  const ticks: number[] = [];
-  for (let v = start; v <= length + 1e-9; v += step) ticks.push(v);
-  // 글자 하나에 약 56px: 좁으면 눈금 글자를 건너뛴다
-  const maxLabels = Math.max(2, Math.floor((W - 2 * PX) / minLabelSpacing));
-  const labelEvery = Math.max(1, Math.ceil(ticks.length / maxLabels));
+  const x = railScale(length, start, W);
+  const ticks = railTicks({ length, start, step, endTick, format, width: W, minLabelSpacing });
   const hasSeg = segments.length > 0 || slopes.length > 0;
   const yTickLabel = hasSeg ? Y_SEG + 32 : Y_RAIL + 22;
   const height = yTickLabel + 8;
@@ -269,33 +263,36 @@ export function CourseRail({
         <Slopes slopes={slopes} x={x} />
         <Ranges ranges={ranges} x={x} />
         {/* 레일(바깥선 + 안쪽선)과 기둥 */}
-        <line class="uma-rail__line" x1={PX} x2={W - PX} y1={Y_RAIL - 6} y2={Y_RAIL - 6} />
+        <line
+          class="uma-rail__line"
+          x1={RAIL_PAD}
+          x2={W - RAIL_PAD}
+          y1={Y_RAIL - 6}
+          y2={Y_RAIL - 6}
+        />
         <line
           class="uma-rail__line uma-rail__line--inner"
-          x1={PX}
-          x2={W - PX}
+          x1={RAIL_PAD}
+          x2={W - RAIL_PAD}
           y1={Y_RAIL}
           y2={Y_RAIL}
         />
-        {ticks.map((t, i) => {
-          const major = i % labelEvery === 0 || t === length;
-          return (
-            <g key={`t${t}`}>
-              <line
-                class={`uma-rail__post${major ? ' uma-rail__post--major' : ''}`}
-                x1={x(t)}
-                x2={x(t)}
-                y1={Y_RAIL - 6}
-                y2={major ? Y_RAIL + tickHeight : Y_RAIL}
-              />
-              {major && (
-                <text class="uma-rail__tick-label" x={x(t)} y={yTickLabel} text-anchor="middle">
-                  {format(t)}
-                </text>
-              )}
-            </g>
-          );
-        })}
+        {ticks.map((t) => (
+          <g key={`t${t.at}`}>
+            <line
+              class={`uma-rail__post${t.shown ? ' uma-rail__post--major' : ''}`}
+              x1={t.x}
+              x2={t.x}
+              y1={Y_RAIL - 6}
+              y2={t.shown ? Y_RAIL + tickHeight : Y_RAIL}
+            />
+            {t.shown && (
+              <text class="uma-rail__tick-label" x={t.x} y={yTickLabel} text-anchor="middle">
+                {t.label}
+              </text>
+            )}
+          </g>
+        ))}
         <Markers markers={markers} x={x} />
         {current !== undefined && (
           <circle class="uma-rail__current" cx={x(current)} cy={Y_RAIL - 3} r={6} />

@@ -1,12 +1,12 @@
 /**
  * 목표 기반 인자작 덱 설계(DECK 변경 상자): 목표 프로필 + 보유·돌파 → 추천 6장,
- * 카드별 '얻는 목표 스킬', 못 얻는 목표 스킬(대여 후보 / 가계도 계승 필요), 목표 핵심 스킬 확보율.
+ * 카드별 '얻는 목표 스킬', 못 얻는 목표 스킬(대여 후보 / 서포트 경로 없음), 목표 핵심 스킬 확보율.
  */
 import type { LimitBreak } from '@uma/schema';
 import type { Support, SupportPerformanceSlim } from '@uma/schema/data';
 import type { GoalProfile, SkillGrade, StatWeights } from '@uma/schema/goal';
 import { purchaseCost } from '../budget/index.ts';
-import type { SkillIndex } from '../skills/index.ts';
+import type { SkillIndex, SkillKind } from '../skills/index.ts';
 import {
   FULL_LB,
   peerMaxima,
@@ -181,7 +181,7 @@ export type TargetStatus =
   | 'owned'
   /** 미보유 카드에만 있음 → 대여 칸 후보 */
   | 'rental'
-  /** 어느 서포트로도 못 얻음 → 가계도 계승 필요 */
+  /** 서포트 경로를 못 찾음(부모의 흰 인자로 이어받을 수는 있음) */
   | 'inherit';
 
 export interface TargetSkill {
@@ -217,10 +217,11 @@ export interface FactorDeckResult extends DeckSearchResult {
  * 필수 스킬 확보 상태(DECK-07).
  * - banned: 대회 금지 / mismatch: 이 레이스·각질에서 발동하지 않음(정적 조건 불일치)
  * - unique: 본체 고유·진화 등 인자·구입으로 얻을 수 없음(별도 확인)
+ * - parent: 계승 고유(다른 우마무스메의 고유). 부모로 계승해야만 얻는다
  * - upper: 금색 등 흰 인자 대상이 아님(하위 흰 스킬로 이어 가는지 별도 확인)
  * - 그 밖: 덱 대상과 같은 상태(deck·body·owned·rental·inherit). inherit은 "경로 미확인"이며 획득 불가로 단정하지 않는다
  */
-export type RequiredState = 'banned' | 'mismatch' | 'unique' | 'upper' | TargetStatus;
+export type RequiredState = 'banned' | 'mismatch' | 'unique' | 'parent' | 'upper' | TargetStatus;
 
 export interface RequiredSkillStatus {
   skillId: string;
@@ -229,12 +230,13 @@ export interface RequiredSkillStatus {
   cards: readonly { cardId: string; route: Route }[];
 }
 
-/** 필수 스킬마다 상태: 금지·불일치 → 얻을 수 없음 → 흰 인자 아님 → 덱 확보 리포트 상태 */
+/** 필수 스킬마다 상태: 금지·불일치 → 얻을 수 없음 → 부모 계승 → 흰 인자 아님 → 덱 확보 리포트 상태 */
 export function requiredStatusOf(
   must: Iterable<string>,
   profile: GoalProfile,
   coverage: CoverageReport,
   eligible: (id: string) => boolean,
+  kindOf: (id: string) => SkillKind | undefined,
   excluded?: ReadonlySet<string>,
 ): RequiredSkillStatus[] {
   const targets = new Map(coverage.targets.map((t) => [t.skillId, t]));
@@ -244,16 +246,20 @@ export function requiredStatusOf(
     const v = profile.skills[profile.index[id] ?? -1];
     const t = targets.get(id);
     const verdict = v?.judgement.verdict;
+    // 목표 주자의 고유·진화는 얻을 수 있다고 판정되므로 종류로도 본다(D124)
+    const kind = kindOf(id);
     const state: RequiredState =
       verdict === 'banned'
         ? 'banned'
         : verdict === 'ng' && !t
           ? 'mismatch'
-          : v && !v.obtainable
+          : (v && !v.obtainable) || kind === 'unique' || kind === 'evolution'
             ? 'unique'
-            : !eligible(id)
-              ? 'upper'
-              : (t?.status ?? 'inherit');
+            : kind === 'inherited'
+              ? 'parent'
+              : !eligible(id)
+                ? 'upper'
+                : (t?.status ?? 'inherit');
     out.push({ skillId: id, state, cards: t?.cards ?? [] });
   }
   return out;
@@ -356,7 +362,14 @@ export function designFactorDeck(input: DesignInput, profile: GoalProfile): Fact
     skills,
     targets,
     coverage,
-    requiredStatus: requiredStatusOf(must, profile, coverage, eligible, input.excluded),
+    requiredStatus: requiredStatusOf(
+      must,
+      profile,
+      coverage,
+      eligible,
+      (id) => input.index.byId(id)?.kind,
+      input.excluded,
+    ),
   };
 }
 

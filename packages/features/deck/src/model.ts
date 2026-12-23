@@ -164,8 +164,8 @@ export interface CompareRow {
   main: readonly AcquireRoute[];
   required: boolean;
   bookmarked: boolean;
-  /** 필수인데 덱으로 챙길 수 없는 이유(DECK-07 상태 중 금지·불일치·고유·상위) */
-  conflict: Extract<RequiredState, 'banned' | 'mismatch' | 'unique' | 'upper'> | null;
+  /** 필수인데 덱으로 챙길 수 없는 이유(DECK-07 상태 중 금지·불일치·고유·계승·상위) */
+  conflict: Extract<RequiredState, 'banned' | 'mismatch' | 'unique' | 'parent' | 'upper'> | null;
   /** 시나리오 전용 등 구입·인자 밖 경로 */
   scenario: boolean;
 }
@@ -184,7 +184,7 @@ const BODY_KINDS: ReadonlySet<AcquireRoute['kind']> = new Set([
   'evolution',
   'cardEvent',
 ]);
-const CONFLICTS = new Set(['banned', 'mismatch', 'unique', 'upper']);
+const CONFLICTS = new Set(['banned', 'mismatch', 'unique', 'parent', 'upper']);
 
 const BENEFIT_ORDER: Record<FactorBenefit, number> = {
   priority: 0,

@@ -138,7 +138,7 @@ const isSure = (found: readonly EventMatch[]) => found.length === 1 && found[0]!
 
 /**
  * 같은 제목이면 덱에 있는 카드의 이벤트가 먼저다. 대조표에는 제목으로 더한 덱 밖 카드도 있어(SR과 SSR의 제목이 같은 등)
- * 덱 카드가 후보에 있으면 덱 밖 서포트는 뺀다
+ * 덱 카드가 후보에 있으면 덱 밖 서포트와 주인을 모르는 이벤트는 뺀다
  */
 function preferDeck(
   found: readonly EventMatch[],
@@ -151,7 +151,10 @@ function preferDeck(
     return o?.kind === 'support' && deck.supports.includes(o.id);
   };
   if (!found.some((c) => inDeck(c.id))) return found;
-  return found.filter((c) => owner(c.id)?.kind !== 'support' || inDeck(c.id));
+  return found.filter((c) => {
+    const kind = owner(c.id)?.kind;
+    return kind !== 'shared' && (kind !== 'support' || inDeck(c.id));
+  });
 }
 
 /** 제목 후보 → 공개 데이터 이벤트 id. 사용자가 고친 대조가 먼저 */
