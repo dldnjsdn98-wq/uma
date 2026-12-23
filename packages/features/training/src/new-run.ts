@@ -9,7 +9,7 @@
  * 턴은 되돌아갔는데 값을 아직 확인하지 못한 HUD(D126)는 근거로도 쓰지 않고 적지도 않는다. 아무것도 기억하지 않으므로,
  * 확인이 끝내 오지 않아도 다음 HUD부터 그대로 이어진다
  */
-import { parseTrainingDate, type TrainingEntryBody } from '@uma/domain/training';
+import { hudTurn, type TrainingEntryBody } from '@uma/domain/training';
 
 type Hud = Extract<TrainingEntryBody, { kind: 'hud' }>;
 
@@ -27,8 +27,7 @@ export interface NewRunWatch<T extends { body: Hud }> {
   dismiss(): void;
 }
 
-const turnOf = ({ body }: { body: Hud }) =>
-  parseTrainingDate(body.dateText, null, body.turnsLeft)?.turn ?? 0;
+const turnOf = ({ body }: { body: Hud }) => hudTurn(body) ?? 0;
 
 export function newRunWatch<T extends { body: Hud }>(
   evidence: (hud: Hud) => 'yes' | 'unsure' | 'no',
