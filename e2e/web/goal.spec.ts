@@ -198,7 +198,7 @@ test('자동으로 붙은 이름은 목표를 고치면 따라 바뀌고, 직접
   await page.goto('./#/goal');
   await saveNewGoal(page, 'cm39');
   const chip = page.getByTestId('goal-chip');
-  await expect(chip).toContainText('11월 챔피언스 미팅 CLASSIC 선행');
+  await expect(chip).toHaveText('11월 챔피언스 미팅 CLASSIC, 선행');
 
   const edit = async (competitionId: string, pace: string, name?: string) => {
     await page.getByRole('button', { name: '수정' }).click();
@@ -210,7 +210,7 @@ test('자동으로 붙은 이름은 목표를 고치면 따라 바뀌고, 직접
     await expect(dialog).toBeHidden();
   };
   await edit('cm38', '추입');
-  await expect(chip).toContainText('10월 챔피언스 미팅 CLASSIC 추입');
+  await expect(chip).toHaveText('10월 챔피언스 미팅 CLASSIC, 추입');
 
   await edit('cm38', '추입', '우리 팀');
   await edit('cm39', '선행');
