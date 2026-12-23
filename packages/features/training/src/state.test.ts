@@ -580,7 +580,7 @@ describe('육성 끝내기 뒤 다음 육성 기다리기(D87)', () => {
 
   it('[새 육성 시작]을 누르면 그사이 읽은 턴부터 적는다', async () => {
     const { onEvent, first } = await begin();
-    onEvent(hud('h2', 11, [200, 200, 200, 200, 200]));
+    onEvent(hud('h2', 11, [116, 141, 142, 83, 113]));
     await S.startNextRun();
     expect(S.activeId.value).not.toBe(first);
     expect(S.state.value.turns.at(-1)!.turn).toBe(1);

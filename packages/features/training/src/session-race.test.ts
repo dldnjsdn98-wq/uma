@@ -169,6 +169,37 @@ describe.each(Object.entries(SPEEDS))('새 육성으로 넘어갈 때 새 기록
     await expectKept(2, [first]);
   });
 
+  it('끝낸 육성의 남은 턴은 [새 육성 시작]으로 옮기지 않는다: 기록은 둘뿐이고 또 넘어가지 않는다(D101)', async () => {
+    await S.startSession({ trainee: '100101' });
+    const first = S.activeId.value!;
+    const before = S.records.value.length;
+    const on = await connect();
+    on({ ...hud('h1', 2, OLD), skillPt: 240 });
+    S.endSession();
+    on({ ...hud('h1', 2, OLD), skillPt: 140 }); // 끝낸 뒤 스킬을 삼
+    await S.startNextRun();
+    const second = S.activeId.value!;
+    expect(turns()).toEqual([]);
+    on(hud('h2', 11, NEW));
+    on(hud('h3', 10, NEW));
+    await expectKept(2, [first]);
+    expect(S.activeId.value).toBe(second);
+    expect(turns()).toEqual([1, 2]);
+    expect(S.rolledFrom.value).toBeNull();
+    expect(S.records.value).toHaveLength(before + 1);
+  });
+
+  it('새 육성의 첫 턴을 읽은 뒤에 끝난 육성으로 보이는 값이 오면 그 턴도 옮기지 않는다(D101)', async () => {
+    await S.startSession({ trainee: '100101' });
+    const on = await connect();
+    on(hud('h1', 6, OLD));
+    S.endSession();
+    on(hud('h2', 11, NEW));
+    on(hud('h3', 6, OLD));
+    await S.startNextRun();
+    expect(turns()).toEqual([]);
+  });
+
   it('끝낸 뒤 다시 연결', async () => {
     await S.startSession({ trainee: '100101' });
     const first = S.activeId.value!;
