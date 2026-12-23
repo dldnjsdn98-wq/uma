@@ -37,6 +37,7 @@ export {
   fixTrailingSymbol,
   type NameDictionary,
 } from './recognizers/factor.ts';
+export { factorRerollRecognizer } from './recognizers/factor-reroll.ts';
 export { addRange, subtractRanges, type Range } from './recognizers/ranges.ts';
 export {
   createSupportNameIndex,
@@ -65,14 +66,16 @@ export type { TrainingRecognitionEvent, CandidateAlternative } from '@uma/schema
 
 import { ownershipRecognizer } from './recognizers/ownership.ts';
 import { factorRecognizer } from './recognizers/factor.ts';
+import { factorRerollRecognizer } from './recognizers/factor-reroll.ts';
 import type { RecognizerRegistry } from './registry.ts';
 
-/** 기본 인식기 3종(말 보유·서포트+돌파·인자)을 등록한다. 돌려준 함수로 모두 해제 */
+/** 기본 인식기 4종(말 보유·서포트+돌파·인자·재획득 회차)을 등록한다. 돌려준 함수로 모두 해제 */
 export function registerDefaultRecognizers(registry: RecognizerRegistry): () => void {
   const offs = [
     registry.register('ownership:cards', () => ownershipRecognizer('cards')),
     registry.register('ownership:supports', () => ownershipRecognizer('supports')),
     registry.register('factor', factorRecognizer),
+    registry.register('factor-reroll', factorRerollRecognizer),
   ];
   return () => offs.forEach((off) => off());
 }

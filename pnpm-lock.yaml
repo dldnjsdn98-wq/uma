@@ -1371,6 +1371,9 @@ importers:
       '@techstark/opencv-js':
         specifier: 5.0.0-release.1
         version: 5.0.0-release.1
+      '@tesseract.js-data/eng':
+        specifier: 1.0.0
+        version: 1.0.0
       '@tesseract.js-data/kor':
         specifier: 1.0.0
         version: 1.0.0

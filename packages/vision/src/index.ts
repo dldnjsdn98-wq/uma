@@ -28,6 +28,7 @@ export * from './unreleased.ts';
 export * from './limit-break.ts';
 export * from './track.ts';
 export * from './factor.ts';
+export * from './factor-rows.ts';
 export * from './analyzer.ts';
 export { createLshIndex, hamming, type LshIndex, type LshOptions } from './lsh.ts';
 export * from './text.ts';

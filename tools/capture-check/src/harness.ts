@@ -19,6 +19,7 @@ import {
   localAnalyzer,
   registerDefaultRecognizers,
   type RecognitionEvent,
+  type SamplerOptions,
   type SupportName,
 } from '@uma/capture';
 import {
@@ -79,10 +80,16 @@ export function readTemplates(kind: 'cards' | 'supports'): OrbTemplateView[] {
 }
 
 export function nodeOcr(): OcrEngine {
-  const langPath = path.join(
-    path.dirname(require.resolve('@tesseract.js-data/kor/package.json')),
-    '4.0.0_best_int',
-  );
+  // 앱처럼 한글·영문 학습 데이터를 한 폴더에 둔다
+  const langPath = fs.mkdtempSync(path.join(os.tmpdir(), 'uma-ocr-'));
+  for (const lang of ['kor', 'eng'])
+    fs.copyFileSync(
+      path.join(
+        path.dirname(require.resolve(`@tesseract.js-data/${lang}/package.json`)),
+        `4.0.0_best_int/${lang}.traineddata.gz`,
+      ),
+      path.join(langPath, `${lang}.traineddata.gz`),
+    );
   return createTesseractOcr({
     createWorker: createWorker as unknown as TesseractCreateWorker,
     workerOptions: { langPath, gzip: true, cachePath: os.tmpdir(), cacheMethod: 'none' },
@@ -111,6 +118,8 @@ export async function runFrames(
     profiles?: readonly ScreenProfile[];
     /** 게임 영역 후보(실기기 안전 영역 등) */
     areaCandidates?: readonly NormRect[];
+    /** 샘플러 설정(기본 초당 3장, 비슷한 프레임은 건너뜀) */
+    sampler?: SamplerOptions;
     /** 진단 줄 받기(숫자·id만) */
     debug?: (line: string) => void;
   } = {},
@@ -136,7 +145,7 @@ export async function runFrames(
       ...(o.factorNames ? { factorNames: o.factorNames } : {}),
       ...(o.supportNames ? { supportNames: o.supportNames } : {}),
     },
-    sampler: { fps: 3 },
+    sampler: { fps: 3, ...o.sampler },
     ...(o.debug ? { debug: () => o.debug! } : {}),
     onEvent: (e) => events.push(e),
     onFrame: (info, s) => {

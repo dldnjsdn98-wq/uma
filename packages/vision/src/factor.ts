@@ -29,6 +29,8 @@ export interface FactorCardHit {
   color: FactorColor | null;
   /** 채도 높은 배경(청·적·녹) 위 흰 글씨 */
   whiteText: boolean;
+  /** 흰 글씨로 볼 최소 밝기(채널별, 기본 225). 글자가 가늘어 가장자리가 바탕과 섞이는 목록에서 낮춘다 */
+  whiteMin?: number;
   /** 이름 영역 배경 평균색 */
   background: [number, number, number];
 }
@@ -166,7 +168,7 @@ export function findFactorCards(img: RgbaImage, list: Rect, columns = 2): Factor
 
 /**
  * OCR용 이름 그림: 글자 픽셀을 검정, 나머지를 흰색으로 바꾸고 scale배(기본 2) 확대 + 여백 10px.
- * - 흰 글씨(채도 높은 배경): r,g,b > 225 → 잉크
+ * - 흰 글씨(채도 높은 배경): r,g,b > whiteMin(기본 225) → 잉크
  * - 그 밖(흰·회색 카드의 갈색 글씨): r<205, g<155, b<145, r>1.15g → 잉크
  */
 export function binarizeFactorName(
@@ -174,6 +176,7 @@ export function binarizeFactorName(
   name: Rect,
   whiteText: boolean,
   scale = 2,
+  whiteMin = 225,
 ): RgbaImage {
   const crop = cropRgba(img, name);
   const w = Math.round(crop.width * scale);
@@ -190,7 +193,7 @@ export function binarizeFactorName(
       const g = big[i + 1]!;
       const b = big[i + 2]!;
       const ink = whiteText
-        ? r > 225 && g > 225 && b > 225
+        ? r > whiteMin && g > whiteMin && b > whiteMin
         : r < 205 && g < 155 && b < 145 && r > g * 1.15;
       if (ink) {
         const o = ((y + pad) * W + x + pad) * 4;

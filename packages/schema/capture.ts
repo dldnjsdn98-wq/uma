@@ -20,6 +20,8 @@ export const SCREEN_KINDS = [
   'support-detail',
   /** 계승(인자) 상세·육성 결과 인자 목록(CAP-05) */
   'factor-detail',
+  /** 재획득 `인자선택` 화면(회차마다 한 줄 목록, FAC-11) */
+  'factor-reroll',
   /** 스킬 구입 화면(판별만, 처리는 T13 SPB-02) */
   'skill-purchase',
   /** 육성 HUD(시기·남은 턴·스탯·스킬 Pt·의욕·체력, TRN-02) — T15 */
@@ -322,6 +324,27 @@ export type RecognitionEvent =
       raw: string[];
       thumb?: RgbaPixels;
     }
+  | {
+      /** 재획득 회차 하나에서 지금까지 읽은 줄 모두(FAC-11). 같은 key가 다시 오면 통째로 바꾼다 */
+      type: 'factor-reroll';
+      at: number;
+      key: string;
+      /**
+       * 몇 번째 묶음(육성)으로 보이는지(1부터). 같은 쪽의 인자가 앞서 읽은 것과 다르거나 쪽 수가 달라지면 늘어난다.
+       * 늘어나면 새 묶음인지 사용자에게 묻는다(저절로 합치거나 나누지 않는다)
+       */
+      set: number;
+      /** 0 = `기존 인자`, n = `재획득 인자 n`. 제목을 읽지 못했거나 쪽 점과 어긋나면 null(사용자에게 묻는다) */
+      round: number | null;
+      /** 화면의 쪽 자리(0부터, 왼쪽부터)와 쪽 수 */
+      page: { index: number; count: number };
+      /** 읽은 줄. index 순서이고, 아직 못 본 줄은 빠져 있다 */
+      rows: FactorRerollRow[];
+      /** 목록 전체 줄 수(스크롤 막대로 잰 값). 아직 모르면 null */
+      total: number | null;
+      /** 맨 위부터 끝까지 모든 줄의 이름과 별을 읽었다. 사이가 비었거나 하나라도 못 읽었으면 false */
+      complete: boolean;
+    }
   | { type: 'list-end'; at: number; target: RecognitionTarget }
   | TrainingRecognitionEvent
   | {
@@ -329,6 +352,23 @@ export type RecognitionEvent =
       type: 'individual-change';
       at: number;
     };
+
+/** 재획득 회차의 인자 한 줄(FAC-11) */
+export interface FactorRerollRow {
+  /** 목록에서 몇 번째 줄인지(0부터) */
+  index: number;
+  /** 다수결 이름. 사전에 맞는 이름이 없으면 읽은 글자 그대로(그때 sure는 false), 아무것도 못 읽었으면 null */
+  name: string | null;
+  /** 다수결 별 수. 못 읽었으면 null */
+  stars: 1 | 2 | 3 | null;
+  color: FactorColor | null;
+  /** 이름이 사전과 똑같이 읽혔고, 이름과 별이 두 번 이상 같게 읽혔다. false면 확인이 필요하다 */
+  sure: boolean;
+  /** 읽은 원문(최다 순) */
+  raw: string[];
+  /** 줄 그림(RGBA, 메모리에만) */
+  thumb?: RgbaPixels;
+}
 
 /** 스킬 화면에 보이는 한 줄(TRN-12) */
 export interface TrainingSkillRow {
