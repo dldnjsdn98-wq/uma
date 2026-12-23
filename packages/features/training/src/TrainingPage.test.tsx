@@ -291,7 +291,15 @@ describe('육성 도우미 화면', () => {
     expect(screen.getByText('선택지 2')).toBeTruthy();
     expect(screen.getByText(m.helper.branched)).toBeTruthy();
     cleanup();
-    S.append({ kind: 'event', title: '전혀 모르는 제목', choices: [] }, 'e2');
+    // 고를 것이 없으면(훈련 이름, 이야기) 못 찾았다고 알리지 않는다(D141)
+    S.append({ kind: 'event', title: '괴짜 기자, 등장!?', choices: [] }, 'e1b');
+    show();
+    tab(m.tabs.now);
+    expect(screen.getByText(`${m.helper.noChoice}: 괴짜 기자, 등장!?`)).toBeTruthy();
+    expect(screen.queryByText(new RegExp(m.helper.unmatched))).toBeNull();
+    cleanup();
+    const choices = ['오늘은 여기까지 하자', '물 주는 거 도와줄까?'];
+    S.append({ kind: 'event', title: '전혀 모르는 제목', choices }, 'e2');
     show();
     tab(m.tabs.now);
     expect(screen.getByText(`${m.helper.unmatched}: 전혀 모르는 제목`)).toBeTruthy();

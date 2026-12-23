@@ -874,6 +874,63 @@ describe('육성 시작 화면의 덱은 새 기록에 적는다(D132)', () => {
     S.stopLive();
   });
 
+  const event = (key: string, title: string) => ({
+    type: 'training-event',
+    at: 0,
+    key,
+    title,
+    titleRaw: [],
+    choices: title.startsWith('앞')
+      ? ['다음은 술래 교대!', '핸디캡을 좀 주는 게 어때?']
+      : ['오늘은 여기까지 하자', '물 주는 거 도와줄까?'],
+    votes: { title: 2, total: 2 },
+  });
+  const titles = () => S.activeLog.value.flatMap((e) => (e.kind === 'event' ? [e.title] : []));
+
+  it('시작 화면과 첫 메인 사이에 읽은 이벤트·힌트와 고친 것은 새 기록으로 옮긴다. [되돌리기]하면 제자리로', async () => {
+    const { onEvent, first } = await begin();
+    onEvent(event('e1', '앞 육성의 이벤트'));
+    onEvent(deckOf('107702'));
+    onEvent(event('e2', '새 육성의 첫 이벤트'));
+    // 읽는 동안에는 지금 이벤트로 보인다
+    expect(S.state.value.current?.title).toBe('새 육성의 첫 이벤트');
+    onEvent({ type: 'training-hint', at: 0, key: 'n1', text: '힌트', raw: [], votes: {} });
+    S.assignEvent(S.state.value.current!.key, null);
+    // 시작 화면을 다시 읽어도(같은 key) 옮길 자리는 그대로다
+    onEvent(deckOf('107702'));
+    const before = S.activeLog.value;
+    await roll(onEvent, first);
+    expect(titles()).toEqual(['새 육성의 첫 이벤트']);
+    expect(S.activeLog.value.map((e) => e.kind)).toEqual([
+      'deck-seen',
+      'event',
+      'hint',
+      'assign-event',
+      'hud',
+      'hud',
+    ]);
+    const second = S.activeId.value!;
+    await S.openSession(first);
+    expect(titles()).toEqual(['앞 육성의 이벤트']);
+    await S.openSession(second);
+    S.rolledFrom.value = first;
+    await S.undoRollover();
+    expect(S.activeLog.value).toEqual(before);
+    S.stopLive();
+  });
+
+  it('하던 육성이 이어지면 그 사이의 이벤트는 그 기록에 남고, 나중에 옮기지 않는다', async () => {
+    const { onEvent, first } = await begin();
+    onEvent(deckOf('107702'));
+    onEvent(event('e2', '하던 육성의 이벤트'));
+    onEvent(hud('h9', '주니어급 10월 전반', 5, [320, 285, 270, 150, 200], 440));
+    await roll(onEvent, first);
+    expect(titles()).toEqual([]);
+    await S.openSession(first);
+    expect(titles()).toEqual(['하던 육성의 이벤트']);
+    S.stopLive();
+  });
+
   it('시작을 취소하고 하던 육성으로 돌아오면 버린다', async () => {
     const { onEvent, first } = await begin();
     onEvent(deckOf('107702'));

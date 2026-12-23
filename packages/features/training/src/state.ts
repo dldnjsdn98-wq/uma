@@ -30,6 +30,7 @@ import {
   entryFromRecognition,
   newRunEvidence,
   withoutUnread,
+  isAuto,
   isLaterTurn,
   isSameTurn,
   hintsForBudget,
@@ -395,18 +396,40 @@ function holdDeck(next: NextDeck | null): void {
   void settings.update((s) => ({ ...s, nextDeck: next })).catch(() => undefined);
 }
 
+/** 새 기록으로 옮긴 것([되돌리기]가 제자리로 돌린다) */
+let movedOut: { from: string; entries: TrainingEntry[] } | null = null;
+/**
+ * 시작 화면을 본 뒤 첫 메인 화면까지 읽은 이벤트·힌트와 그것을 고친 기록을 지금 기록에서 꺼낸다. 어느 육성의 것인지는 메인
+ * 화면을 봐야 알아서, 그때까지는 지금 기록에 적어 보여 준다. 턴(HUD)은 이미 갈라져 있어 옮기지 않는다
+ */
+function takeEarly(): TrainingEntry[] {
+  const { from, after } = nextDeck ?? {};
+  if (!from || from !== activeId.value || after === undefined) return [];
+  const late = activeLog.value.filter((e) => e.seq > after);
+  const keys = new Set(late.filter((e) => isAuto(e) && e.kind !== 'hud').map((e) => e.key));
+  const entries = late.filter((e) => keys.has(e.key) || ('target' in e && keys.has(e.target)));
+  if (!entries.length) return [];
+  activeLog.value = activeLog.value.filter((e) => !entries.includes(e));
+  movedOut = { from, entries };
+  return entries;
+}
+
 /** 새 세션(덱을 주면 사용자 지정 덱으로 시작). 들고 있던 시작 화면의 덱으로 빈 칸을 채운다 */
 export async function startSession(deck?: Partial<TrainingDeck>): Promise<void> {
   switches++;
   leftover = null;
   rolledFrom.value = null;
   seenAfterEnd = null;
+  movedOut = null;
+  const fresh = nextDeck && Date.now() - nextDeck.at < NEXT_DECK_MS ? nextDeck : null;
+  const early = fresh ? takeEarly() : [];
   await persistNow();
   const id = createId('trn');
   switchTo(id, new Date().toISOString());
   if (deck) append({ kind: 'deck', deck });
-  if (nextDeck && Date.now() - nextDeck.at < NEXT_DECK_MS)
-    append({ kind: 'deck-seen', deck: nextDeck.deck as Partial<TrainingDeck> }, nextDeck.key);
+  if (fresh) append({ kind: 'deck-seen', deck: fresh.deck as Partial<TrainingDeck> }, fresh.key);
+  for (const e of early)
+    activeLog.value = [...activeLog.value, { ...e, seq: nextSeq(activeLog.value) }];
   holdDeck(null);
   await settings.update((s) => ({ ...s, activeId: id })).catch(() => undefined);
   await persistNow();
@@ -587,10 +610,15 @@ export const rolledFrom = signal<string | null>(null);
 export async function undoRollover(): Promise<void> {
   const prev = rolledFrom.value;
   const cur = activeId.value;
+  const moved = movedOut;
   rolledFrom.value = null;
   if (!prev) return;
   newRun?.dismiss();
   await openSession(prev);
+  if (activeId.value === prev && moved?.from === prev) {
+    activeLog.value = compactLog([...activeLog.value, ...moved.entries]);
+    schedulePersist();
+  }
   // 이전 세션을 열지 못했으면 방금 만든 것을 지우지 않는다
   if (activeId.value === prev && cur && cur !== prev) await removeSession(cur);
 }
@@ -673,7 +701,18 @@ export async function startLive(source: FrameSource): Promise<void> {
         return;
       }
       if (x.body.kind === 'deck-seen' && state.value.turns.length) {
-        holdDeck({ key: `${conn}:${x.key}`, at: Date.now(), deck: x.body.deck });
+        const key = `${conn}:${x.key}`;
+        holdDeck({
+          key,
+          at: Date.now(),
+          from: activeId.value!,
+          // 같은 화면을 다시 읽은 것이면 처음 본 자리 그대로
+          after:
+            nextDeck?.key === key && nextDeck.after !== undefined
+              ? nextDeck.after
+              : nextSeq(activeLog.value) - 1,
+          deck: x.body.deck,
+        });
         if (diagOn.value) debugLog('UmaCapture session next-deck');
         return;
       }

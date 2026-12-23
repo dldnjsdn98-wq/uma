@@ -241,3 +241,10 @@
   margin: 0;
   padding-left: var(--uma-space-6);
 }
+
+/* 진행 표: 좁은 화면에서는 늘어난 값을 아랫줄에 둬 '추정 행동'까지 한 화면에 들어오게 한다(D139) */
+@media (max-width: 1023px) {
+  .training-delta {
+    display: block;
+  }
+}

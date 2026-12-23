@@ -58,6 +58,9 @@ const settingsSchema = z.object({
     .object({
       key: z.string().max(200),
       at: z.number(),
+      /** 그때 연 기록과 그 마지막 순번: 이 뒤에 읽은 이벤트·힌트는 새 육성의 것이다 */
+      from: z.string().max(60).optional(),
+      after: z.number().optional(),
       deck: z.object({
         scenario: z.string().max(100).nullish(),
         trainee: nullableId.optional(),
