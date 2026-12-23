@@ -64,3 +64,24 @@ export function isNewRun(
     (state.ended || stats + Number(dropped(last.skillPt, hud.skillPt)) >= NEW_RUN_DROPS)
   );
 }
+
+/** 같은 턴으로 보려면 이만큼의 스탯을 읽어 모두 같아야 한다 */
+const SAME_STATS = 3;
+
+/**
+ * 들어온 HUD가 이 육성의 마지막 턴이 그대로 이어진 것이 **분명한지**(D104): 턴이 같고, 읽은 스탯이 셋 이상이며 모두 같다.
+ * 스킬을 사면 Pt만 바뀐다. 조금이라도 다르면 아니라고 한다: 새 육성의 턴을 놓치는 쪽이 더 나쁘다
+ */
+export function isSameTurn(
+  state: TrainingState,
+  hud: Extract<TrainingEntryBody, { kind: 'hud' }>,
+): boolean {
+  const last = state.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
+  if (!last || parseTrainingDate(hud.dateText, null, hud.turnsLeft)?.turn !== last.turn)
+    return false;
+  const pairs = last.stats.flatMap((v, i) => {
+    const now = cleanStat(hud.stats[i]);
+    return v != null && now != null ? [v === now] : [];
+  });
+  return pairs.length >= SAME_STATS && pairs.every(Boolean);
+}

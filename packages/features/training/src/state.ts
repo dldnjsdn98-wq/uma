@@ -29,6 +29,7 @@ import {
   compactLog,
   entryFromRecognition,
   isNewRun,
+  isSameTurn,
   hintsForBudget,
   latestTurn,
   resolveScenario,
@@ -361,6 +362,7 @@ export function append(body: TrainingEntryBody, key?: string): void {
 /** 새 세션(덱을 주면 사용자 지정 덱으로 시작) */
 export async function startSession(deck?: Partial<TrainingDeck>): Promise<void> {
   switches++;
+  leftover = null;
   rolledFrom.value = null;
   seenAfterEnd = null;
   await persistNow();
@@ -373,6 +375,7 @@ export async function startSession(deck?: Partial<TrainingDeck>): Promise<void> 
 
 export async function openSession(id: string): Promise<void> {
   const turn = ++switches;
+  leftover = null;
   rolledFrom.value = null;
   await persistNow();
   // 목록은 늦을 수 있어 저장소 값을 먼저 본다(옛 값으로 열면 다음 저장이 마지막 기록을 덮는다)
@@ -415,7 +418,10 @@ export function endSession(): void {
 /** 끝낸 뒤 기다리지 않고 바로 새 육성을 시작한다. 그사이 새 육성의 턴을 읽었으면 그것부터 적는다 */
 export async function startNextRun(): Promise<void> {
   const hud = seenAfterEnd;
-  await startSession();
+  const finished = state.value;
+  const going = startSession();
+  leftover = finished;
+  await going;
   if (hud) append(hud.body, hud.key);
 }
 
@@ -530,6 +536,11 @@ let rollover: Promise<void> | null = null;
 let newRun: NewRunWatch<HudEntry> | null = null;
 /** 육성을 끝낸 뒤 마지막으로 읽은 HUD. 새 육성으로 보일 때만(끝낸 육성의 남은 화면은 담지 않는다, D101) */
 let seenAfterEnd: HudEntry | null = null;
+/**
+ * [새 육성 시작]으로 막 끝낸 육성. 새 기록에 턴이 생기기 전까지, 아직 떠 있는 끝낸 육성의 화면(스킬을 사서 Pt만 바뀜)을
+ * 새 기록에 적지 않으려고 견준다(D104). 다른 세션을 열거나 시작하면 비운다
+ */
+let leftover: TrainingState | null = null;
 /** 새 육성으로 자동으로 넘어갔을 때 그 전 세션 id([되돌리기]용). 사용자가 다른 세션을 열면 지운다 */
 export const rolledFrom = signal<string | null>(null);
 
@@ -620,6 +631,7 @@ export async function startLive(source: FrameSource): Promise<void> {
         return;
       }
       if (isHud(x)) {
+        if (leftover && !state.value.turns.length && isSameTurn(leftover, x.body)) return;
         if (waiting)
           seenAfterEnd = isNewRun(state.value, x.body) ? { ...x, key: `${conn}:${x.key}` } : null;
         const to = watch.hud(x, Date.now());
