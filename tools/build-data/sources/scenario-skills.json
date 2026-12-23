@@ -11,7 +11,7 @@
       "name": "GameTora 스킬 설명",
       "url": "https://gametora.com/ko/umamusume/skills",
       "checkedAt": "2026-12-23",
-      "note": "상위 스킬 설명에 시나리오 고유 요소가 적혀 있다: 'U.A.F. 결승 대회 우승 수', '획득한 요리 Pt', '총 연구 Lv', '총발전 Pt', '전설의 온천 여관'"
+      "note": "상위 스킬의 설명에 효과를 정하는 시나리오 고유 요소가 적혀 있다: 'U.A.F.決勝大会の優勝数', 'お料理Pt', '総研究Lv', '総発展Pt', '旅館ランク', 'チームランク'"
     },
     {
       "name": "인벤 공략 「아오하루 연소 스킬 가이드」",
@@ -32,16 +32,10 @@
       "note": "'시나리오 특별 레어 스킬은 너와 함께 이기고 싶어', 17곡 이하면 '꿈꾸는 도중'"
     },
     {
-      "name": "카카오게임즈 공식 카페 「신설! URA 파이널스」 업데이트 안내",
-      "url": "https://m.cafe.daum.net/umamusume-kor/ZBhu/103",
+      "name": "우마무스메 일본 공식 포털 「육성 시나리오」",
+      "url": "https://umamusume.jp/contents/game/scenario/",
       "checkedAt": "2026-12-23",
-      "note": "URA 시나리오의 '레이스의 진수' 스킬과 인자. 검색 결과 요약으로 확인했고 본문은 열지 않았다"
-    },
-    {
-      "name": "GameWith·kamigame·Game8 시나리오 스킬 안내",
-      "url": "https://gamewith.jp/uma-musume/",
-      "checkedAt": "2026-12-23",
-      "note": "시나리오별 전용 스킬과 받는 때(일본 서버). 검색 결과 요약으로 확인했고 본문은 열지 않았다"
+      "note": "시나리오별 소개 페이지. 'U.A.F.' 결승 대회, 대풍식제 '料理', 메카 '研究Lv', 무인도 '発展Pt', 온천 '旅館', Beyond Dreams 'チームランク'가 그 시나리오의 요소로 나온다. 일본어로 적은 다섯 낱말은 다른 시나리오 소개에는 없다"
     }
   ],
   "items": [
@@ -84,8 +78,7 @@
       "skillId": "210062",
       "scenarioId": "climax",
       "evidence": [
-        "인벤 공략 「뉴트랙 주요 변경점」",
-        "GameWith·kamigame·Game8 시나리오 스킬 안내"
+        "인벤 공략 「뉴트랙 주요 변경점」"
       ]
     },
     {
@@ -94,61 +87,6 @@
       "evidence": [
         "GameTora 스킬 목록(시나리오 표시)",
         "인벤 공략 「그랜드 라이브 육성 가이드」"
-      ]
-    },
-    {
-      "skillId": "210082",
-      "scenarioId": "ura",
-      "evidence": [
-        "GameWith·kamigame·Game8 시나리오 스킬 안내"
-      ]
-    },
-    {
-      "skillId": "210091",
-      "scenarioId": "ura",
-      "evidence": [
-        "카카오게임즈 공식 카페 「신설! URA 파이널스」 업데이트 안내",
-        "GameWith·kamigame·Game8 시나리오 스킬 안내"
-      ]
-    },
-    {
-      "skillId": "210101",
-      "scenarioId": "ura",
-      "evidence": [
-        "카카오게임즈 공식 카페 「신설! URA 파이널스」 업데이트 안내",
-        "GameWith·kamigame·Game8 시나리오 스킬 안내"
-      ]
-    },
-    {
-      "skillId": "210111",
-      "scenarioId": "ura",
-      "evidence": [
-        "카카오게임즈 공식 카페 「신설! URA 파이널스」 업데이트 안내",
-        "GameWith·kamigame·Game8 시나리오 스킬 안내"
-      ]
-    },
-    {
-      "skillId": "210121",
-      "scenarioId": "ura",
-      "evidence": [
-        "카카오게임즈 공식 카페 「신설! URA 파이널스」 업데이트 안내",
-        "GameWith·kamigame·Game8 시나리오 스킬 안내"
-      ]
-    },
-    {
-      "skillId": "210131",
-      "scenarioId": "ura",
-      "evidence": [
-        "카카오게임즈 공식 카페 「신설! URA 파이널스」 업데이트 안내",
-        "GameWith·kamigame·Game8 시나리오 스킬 안내"
-      ]
-    },
-    {
-      "skillId": "210141",
-      "scenarioId": "ura",
-      "evidence": [
-        "카카오게임즈 공식 카페 「신설! URA 파이널스」 업데이트 안내",
-        "GameWith·kamigame·Game8 시나리오 스킬 안내"
       ]
     },
     {
@@ -184,7 +122,7 @@
       "scenarioId": "uaf",
       "evidence": [
         "GameTora 스킬 설명",
-        "GameWith·kamigame·Game8 시나리오 스킬 안내"
+        "우마무스메 일본 공식 포털 「육성 시나리오」"
       ]
     },
     {
@@ -192,7 +130,7 @@
       "scenarioId": "daihoshoku",
       "evidence": [
         "GameTora 스킬 설명",
-        "GameWith·kamigame·Game8 시나리오 스킬 안내"
+        "우마무스메 일본 공식 포털 「육성 시나리오」"
       ]
     },
     {
@@ -200,14 +138,7 @@
       "scenarioId": "mecha",
       "evidence": [
         "GameTora 스킬 설명",
-        "GameWith·kamigame·Game8 시나리오 스킬 안내"
-      ]
-    },
-    {
-      "skillId": "210352",
-      "scenarioId": "legends",
-      "evidence": [
-        "GameWith·kamigame·Game8 시나리오 스킬 안내"
+        "우마무스메 일본 공식 포털 「육성 시나리오」"
       ]
     },
     {
@@ -215,7 +146,7 @@
       "scenarioId": "mujinto",
       "evidence": [
         "GameTora 스킬 설명",
-        "GameWith·kamigame·Game8 시나리오 스킬 안내"
+        "우마무스메 일본 공식 포털 「육성 시나리오」"
       ]
     },
     {
@@ -223,14 +154,15 @@
       "scenarioId": "onsen",
       "evidence": [
         "GameTora 스킬 설명",
-        "GameWith·kamigame·Game8 시나리오 스킬 안내"
+        "우마무스메 일본 공식 포털 「육성 시나리오」"
       ]
     },
     {
       "skillId": "210382",
       "scenarioId": "beyond-dreams",
       "evidence": [
-        "GameWith·kamigame·Game8 시나리오 스킬 안내"
+        "GameTora 스킬 설명",
+        "우마무스메 일본 공식 포털 「육성 시나리오」"
       ]
     }
   ]

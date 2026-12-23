@@ -41,9 +41,9 @@ export const DATA_SOURCES: readonly DataSourceGroup[] = [
   },
   {
     name: '우마무스메 일본 공식 공지',
-    use: '미래시 일정',
+    use: '미래시 일정, 시나리오 소개',
     url: 'https://umamusume.jp/news/',
-    checkedAt: '2026-12-10',
+    checkedAt: '2026-12-23',
     match: /umamusume\.jp/,
   },
   {
@@ -60,8 +60,8 @@ export const DATA_SOURCES: readonly DataSourceGroup[] = [
   },
   {
     name: '카카오게임즈 공식 안내',
-    use: '대회 금지 스킬, 시나리오 스킬',
-    checkedAt: '2026-12-23',
+    use: '대회 금지 스킬',
+    checkedAt: '2026-10-28',
     match: /카카오게임즈/,
   },
   {
@@ -72,8 +72,8 @@ export const DATA_SOURCES: readonly DataSourceGroup[] = [
   },
   {
     name: 'GameWith·Game8·게임 내 표기',
-    use: '서포트 돌파 상한·가챠 확률 교차 확인, 시나리오 스킬',
-    checkedAt: '2026-12-23',
+    use: '서포트 돌파 상한·가챠 확률 교차 확인',
+    checkedAt: '2026-12-10',
     match: /GameWith|Game8|가챠 제공 비율/i,
   },
 ];

@@ -14,7 +14,6 @@ const scenarioOf = (name: string) =>
 
 describe('시나리오 스킬', () => {
   it('확인한 대표 스킬의 시나리오', () => {
-    expect(scenarioOf('레이스의 진수・속')).toBe('ura');
     expect(scenarioOf('아오하루 점화・속')).toBe('aoharu');
     expect(scenarioOf('기라성')).toBe('climax');
     expect(scenarioOf('꿈꾸는 도중')).toBe('grand-live');
@@ -30,8 +29,7 @@ describe('시나리오 스킬', () => {
         return id;
       });
     });
-    // 레이스의 진수 6개만 상위 스킬이 없다
-    expect(upper.filter((u) => u.length === 0)).toHaveLength(6);
+    expect(upper.filter((u) => u.length === 0)).toEqual([]);
   });
   it('육성마가 가진 스킬이 아니다', () => {
     const own = new Set(
@@ -43,10 +41,20 @@ describe('시나리오 스킬', () => {
     const used = new Set(items.flatMap((x) => x.evidence));
     expect(meta.sources.filter((s) => !used.has(s.name) || !s.checkedAt)).toEqual([]);
   });
-  it('확인하지 못했거나 시나리오에서 얻는 것이 아닌 스킬은 없다', () => {
+  it('직접 확인하지 못했거나 시나리오가 주는 것이 아닌 스킬은 없다', () => {
     const ids = new Set(items.map((x) => x.skillId));
-    // 또렷한 생각, 애슬리트 정신·요리의 극의(시나리오 인자 계승), 트레센켄·준대제 스킬
-    for (const id of ['202292', '210311', '210331', '210392', '210402'])
+    // 앞만 바라보며, 레이스의 진수・속, 또렷한 생각, 애슬리트 정신·요리의 극의(시나리오 인자 계승),
+    // 시대를 바꾸는 자, 트레센켄·준대제 스킬
+    for (const id of [
+      '210082',
+      '210091',
+      '202292',
+      '210311',
+      '210331',
+      '210352',
+      '210392',
+      '210402',
+    ])
       expect(ids.has(id), id).toBe(false);
   });
 });

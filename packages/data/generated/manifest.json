@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "4380ee2e01f851795a31c256a6a014d23382fd1913c32befacbafd58dbe303d8",
+  "contentHash": "aa4dc083398d726c114c56b32f3d7866734224301b0d6985797fad9ec4cfd5e6",
   "files": [
     {
       "path": "affinity.json",
@@ -5446,9 +5446,9 @@
     },
     {
       "path": "scenario-skills.json",
-      "bytes": 7550,
-      "sha256": "6bed33bd0b1c016ff5e872fe4d4c0a22ad75e5a0bf3bdfd7cf5aab6ec729214d",
-      "items": 25
+      "bytes": 5593,
+      "sha256": "2be1eb832100caf37fb3ed50a73d26ee7ff9a4cfa2397ad891331fab7ae693cd",
+      "items": 17
     },
     {
       "path": "scenarios.json",
