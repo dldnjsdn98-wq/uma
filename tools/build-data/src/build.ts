@@ -19,7 +19,7 @@ import { emitGuides, emitScenarioGimmicks } from './emit/guides';
 import { emitMargins } from './emit/margins';
 import { emitOffset } from './emit/offset';
 import { emitPerformance } from './emit/performance';
-import { emitScenarios } from './emit/scenarios';
+import { emitScenarios, emitScenarioSkills } from './emit/scenarios';
 import { emitSkills } from './emit/skills';
 import { checkEventSkills, emitTrainingEvents, fillEventSkills } from './emit/training-events';
 import { OVERRIDES } from './paths';
@@ -75,6 +75,7 @@ export function buildAll(today: string = todayKst()): {
   const unreleased = unreleasedCardSkills(cat.cards, inheritedSkills);
   const sk = emitSkills(ctx, skills, inheritedSkills, unreleased);
   emitScenarios(ctx);
+  emitScenarioSkills(ctx, sk.index);
   const perf = emitPerformance(ctx);
   emitFactors(ctx, unreleased);
   const courses = emitCourses(ctx, racetracks, tracksSrc, trackNames);

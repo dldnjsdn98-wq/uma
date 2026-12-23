@@ -1,0 +1,169 @@
+{
+  "note": "시나리오가 주는 흰 스킬(인자가 되는 하위 스킬) → 시나리오(T12b FAC-12). 상위 스킬은 skills/index.json의 versions로 잇는다. 서포트 카드로도 얻게 될 수 있으니 '이 시나리오에서만'이라는 뜻은 아니다. 확인하지 못한 스킬은 넣지 않는다.",
+  "sources": [
+    {
+      "name": "GameTora 스킬 목록(시나리오 표시)",
+      "url": "https://gametora.com/ko/umamusume/skills",
+      "checkedAt": "2026-12-23",
+      "note": "시나리오 이벤트로 얻는 스킬 표시(sce_e). 그랜드 라이브·그랜드 마스터즈·개선문"
+    },
+    {
+      "name": "GameTora 스킬 설명",
+      "url": "https://gametora.com/ko/umamusume/skills",
+      "checkedAt": "2026-12-23",
+      "note": "상위 스킬의 설명에 효과를 정하는 시나리오 고유 요소가 적혀 있다: 'U.A.F.決勝大会の優勝数', 'お料理Pt', '総研究Lv', '総発展Pt', '旅館ランク', 'チームランク'"
+    },
+    {
+      "name": "인벤 공략 「아오하루 연소 스킬 가이드」",
+      "url": "https://uma.inven.co.kr/dataninfo/guide/?bidx=279883",
+      "checkedAt": "2026-12-23",
+      "note": "'아오하루 전용 스킬인 아오하루 연소 (하위 스킬 : 아오하루 점화)'"
+    },
+    {
+      "name": "인벤 공략 「뉴트랙 주요 변경점」",
+      "url": "https://uma.inven.co.kr/dataninfo/guide/?bidx=285693",
+      "checkedAt": "2026-12-23",
+      "note": "'시나리오 전용 스킬 샛별'. 기라성은 샛별의 하위 스킬"
+    },
+    {
+      "name": "인벤 공략 「그랜드 라이브 육성 가이드」",
+      "url": "https://uma.inven.co.kr/dataninfo/guide/?bidx=291390",
+      "checkedAt": "2026-12-23",
+      "note": "'시나리오 특별 레어 스킬은 너와 함께 이기고 싶어', 17곡 이하면 '꿈꾸는 도중'"
+    },
+    {
+      "name": "우마무스메 일본 공식 포털 「육성 시나리오」",
+      "url": "https://umamusume.jp/contents/game/scenario/",
+      "checkedAt": "2026-12-23",
+      "note": "시나리오별 소개 페이지. 'U.A.F.' 결승 대회, 대풍식제 '料理', 메카 '研究Lv', 무인도 '発展Pt', 온천 '旅館', Beyond Dreams 'チームランク'가 그 시나리오의 요소로 나온다. 일본어로 적은 다섯 낱말은 다른 시나리오 소개에는 없다"
+    }
+  ],
+  "items": [
+    {
+      "skillId": "210012",
+      "scenarioId": "aoharu",
+      "evidence": [
+        "인벤 공략 「아오하루 연소 스킬 가이드」"
+      ]
+    },
+    {
+      "skillId": "210022",
+      "scenarioId": "aoharu",
+      "evidence": [
+        "인벤 공략 「아오하루 연소 스킬 가이드」"
+      ]
+    },
+    {
+      "skillId": "210032",
+      "scenarioId": "aoharu",
+      "evidence": [
+        "인벤 공략 「아오하루 연소 스킬 가이드」"
+      ]
+    },
+    {
+      "skillId": "210042",
+      "scenarioId": "aoharu",
+      "evidence": [
+        "인벤 공략 「아오하루 연소 스킬 가이드」"
+      ]
+    },
+    {
+      "skillId": "210052",
+      "scenarioId": "aoharu",
+      "evidence": [
+        "인벤 공략 「아오하루 연소 스킬 가이드」"
+      ]
+    },
+    {
+      "skillId": "210062",
+      "scenarioId": "climax",
+      "evidence": [
+        "인벤 공략 「뉴트랙 주요 변경점」"
+      ]
+    },
+    {
+      "skillId": "210072",
+      "scenarioId": "grand-live",
+      "evidence": [
+        "GameTora 스킬 목록(시나리오 표시)",
+        "인벤 공략 「그랜드 라이브 육성 가이드」"
+      ]
+    },
+    {
+      "skillId": "210262",
+      "scenarioId": "grand-masters",
+      "evidence": [
+        "GameTora 스킬 목록(시나리오 표시)"
+      ]
+    },
+    {
+      "skillId": "210272",
+      "scenarioId": "grand-masters",
+      "evidence": [
+        "GameTora 스킬 목록(시나리오 표시)"
+      ]
+    },
+    {
+      "skillId": "210282",
+      "scenarioId": "grand-masters",
+      "evidence": [
+        "GameTora 스킬 목록(시나리오 표시)"
+      ]
+    },
+    {
+      "skillId": "210292",
+      "scenarioId": "larc",
+      "evidence": [
+        "GameTora 스킬 목록(시나리오 표시)"
+      ]
+    },
+    {
+      "skillId": "210302",
+      "scenarioId": "uaf",
+      "evidence": [
+        "GameTora 스킬 설명",
+        "우마무스메 일본 공식 포털 「육성 시나리오」"
+      ]
+    },
+    {
+      "skillId": "210322",
+      "scenarioId": "daihoshoku",
+      "evidence": [
+        "GameTora 스킬 설명",
+        "우마무스메 일본 공식 포털 「육성 시나리오」"
+      ]
+    },
+    {
+      "skillId": "210342",
+      "scenarioId": "mecha",
+      "evidence": [
+        "GameTora 스킬 설명",
+        "우마무스메 일본 공식 포털 「육성 시나리오」"
+      ]
+    },
+    {
+      "skillId": "210362",
+      "scenarioId": "mujinto",
+      "evidence": [
+        "GameTora 스킬 설명",
+        "우마무스메 일본 공식 포털 「육성 시나리오」"
+      ]
+    },
+    {
+      "skillId": "210372",
+      "scenarioId": "onsen",
+      "evidence": [
+        "GameTora 스킬 설명",
+        "우마무스메 일본 공식 포털 「육성 시나리오」"
+      ]
+    },
+    {
+      "skillId": "210382",
+      "scenarioId": "beyond-dreams",
+      "evidence": [
+        "GameTora 스킬 설명",
+        "우마무스메 일본 공식 포털 「육성 시나리오」"
+      ]
+    }
+  ]
+}

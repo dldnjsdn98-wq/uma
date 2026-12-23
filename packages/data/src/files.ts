@@ -31,6 +31,8 @@ export const DATA_FILES = {
   krJpOffset: { path: 'kr-jp-offset.json', schema: S.KrJpOffsetModel },
   limitBreak: { path: 'limit-break.json', schema: S.LimitBreakFile },
   scenarios: { path: 'scenarios.json', schema: S.ScenariosFile },
+  /** 시나리오가 주는 흰 스킬(T12b 인자 출처) */
+  scenarioSkills: { path: 'scenario-skills.json', schema: S.ScenarioSkillsFile },
   eventTitles: { path: 'events/titles.json', schema: S.TrainingEventTitlesFile },
   manifest: { path: 'manifest.json', schema: S.DataManifest },
   futureIncome: { path: 'future/income.json', schema: S.FutureIncomeFile },
