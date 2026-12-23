@@ -1,0 +1,252 @@
+// @vitest-environment jsdom
+/** 재획득 회차 검토(FAC-11): 묶음·회차 모으기, 보내기, 화면 */
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { IntentError } from '@uma/core';
+import type { FactorRerollRow } from '@uma/schema/capture';
+import { initRuntime, intents } from '@uma/runtime';
+import { createMemoryBackend, createStorage } from '@uma/storage';
+import { m } from './messages.ts';
+import { RerollPanel } from './RerollPanel.tsx';
+import {
+  chooseRound,
+  editRow,
+  factorsOf,
+  isComplete,
+  joinGroup,
+  pickPage,
+  rowsOfPage,
+  toSend,
+  type RerollEvent,
+} from './reroll-review.ts';
+import {
+  clearReroll,
+  onReroll,
+  reroll,
+  rerollClears,
+  rerollStatus,
+  sendReroll,
+  startRerollRun,
+} from './reroll-state.ts';
+
+const row = (index: number, o: Partial<FactorRerollRow> = {}): FactorRerollRow => ({
+  index,
+  name: `인자 ${index}`,
+  stars: 2,
+  color: 'white',
+  sure: true,
+  raw: [`인자 ${index}`],
+  ...o,
+});
+const event = (round: number | null, o: Partial<RerollEvent> = {}): RerollEvent => {
+  const page = o.page ?? { index: 4 - (round ?? 4), count: 5 };
+  return {
+    type: 'factor-reroll',
+    at: 1,
+    key: `reroll:s${o.set ?? 1}:p${page.index}`,
+    set: 1,
+    round,
+    page,
+    rows: [row(0, { color: 'blue' }), row(1), row(2)],
+    total: 3,
+    complete: true,
+    ...o,
+  };
+};
+const group = (i = 0) => reroll.value[i]!;
+const sent: { rerollId?: string; round: number; factors: unknown[]; complete: boolean }[] = [];
+let fail: Error | null = null;
+let made = 0;
+
+beforeAll(() => {
+  const storage = createStorage(createMemoryBackend());
+  const platform = { kind: 'web', has: () => false } as unknown as Parameters<
+    typeof initRuntime
+  >[0]['platform'];
+  initRuntime({ storage, platform });
+  intents.register('test', {
+    'factors.addRerollRound': async (p) => {
+      if (fail) throw fail;
+      sent.push(p);
+      return { rerollId: p.rerollId ?? `rr${++made}` };
+    },
+  });
+});
+beforeEach(() => {
+  clearReroll();
+  startRerollRun();
+  sent.length = 0;
+  fail = null;
+  made = 0;
+});
+afterEach(cleanup);
+
+describe('재획득 회차 보내기', () => {
+  it('첫 회차로 묶음을 만들고 다음 회차는 돌려받은 id로 보낸다. 다 읽은 회차만 기본으로 고른다', async () => {
+    onReroll(event(4));
+    onReroll(event(3, { rows: [row(0), row(2)] }));
+    onReroll(event(0));
+    expect(toSend(group()).map((p) => p.round)).toEqual([4, 0]);
+    expect(await sendReroll()).toEqual({ ok: true, text: m.reroll.sent(2) });
+    expect(sent.map((p) => [p.rerollId, p.round, p.complete])).toEqual([
+      [undefined, 4, true],
+      ['rr1', 0, true],
+    ]);
+    expect(sent[0]!.factors[0]).toEqual({
+      name: '인자 0',
+      stars: 2,
+      colorCategory: 'stat',
+      raw: '인자 0',
+      position: { image: 0, column: 0, row: 0 },
+    });
+    // 보낸 것은 다시 보내지 않는다. 더 읽으면 다시 보낼 수 있다
+    expect(toSend(group())).toEqual([]);
+    onReroll(event(4, { rows: [row(0), row(1), row(2), row(3)], total: 4 }));
+    expect(toSend(group()).map((p) => p.round)).toEqual([4]);
+    // 덜 읽은 회차도 직접 고르면 덜 읽음으로 보낸다
+    reroll.value = pickPage(reroll.value, group().id, 'reroll:s1:p1', true);
+    await sendReroll();
+    expect(sent.slice(2).map((p) => [p.rerollId, p.round, p.complete])).toEqual([
+      ['rr1', 4, true],
+      ['rr1', 3, false],
+    ]);
+  });
+
+  it('회차를 모르면 고를 때까지 보내지 않는다', () => {
+    onReroll(event(4));
+    onReroll(event(null, { page: { index: 1, count: 5 } }));
+    expect(toSend(group()).map((p) => p.round)).toEqual([4]);
+    reroll.value = chooseRound(reroll.value, group().id, 'reroll:s1:p1', 3);
+    expect(toSend(group())).toHaveLength(2);
+  });
+
+  it('다른 묶음으로 보이면 물어본 뒤에 보낸다: 새 묶음은 새 id, 이어서는 앞 묶음의 id', async () => {
+    onReroll(event(4));
+    await sendReroll();
+    onReroll(event(4, { set: 2 }));
+    expect(group(1).join).toBe('ask');
+    expect(toSend(group(1))).toEqual([]);
+    reroll.value = joinGroup(reroll.value, group(1).id, 'same');
+    await sendReroll();
+    expect(sent.at(-1)!.rerollId).toBe('rr1');
+
+    // 다시 연결하면 인식기의 묶음 번호가 1부터 다시 시작한다: 앞의 것과 섞지 않고 묻는다
+    startRerollRun();
+    onReroll(event(3));
+    expect(reroll.value).toHaveLength(3);
+    reroll.value = joinGroup(reroll.value, group(2).id, 'new');
+    await sendReroll();
+    expect(sent.at(-1)!.rerollId).toBeUndefined();
+    expect(group(2).rerollId).toBe('rr2');
+  });
+
+  it('비교 화면에서 묶음을 지웠으면 알리고, 다시 보내면 새로 만든다', async () => {
+    onReroll(event(4));
+    onReroll(event(3));
+    await sendReroll();
+    onReroll(event(2));
+    fail = new IntentError('없음', 'factors.addRerollRound');
+    expect(await sendReroll()).toEqual({ ok: false, text: m.reroll.gone });
+    fail = null;
+    await sendReroll();
+    expect(sent.slice(2).map((p) => [p.rerollId, p.round])).toEqual([
+      [undefined, 4],
+      ['rr2', 3],
+      ['rr2', 2],
+    ]);
+  });
+
+  it('덜 읽은 채 보냈던 회차를 다 읽어 보내면, 그때 잘못 읽은 줄이 바뀌도록 두 번 보낸다', async () => {
+    onReroll(event(4, { rows: [row(0, { name: '잘못' })] }));
+    reroll.value = pickPage(reroll.value, group().id, 'reroll:s1:p0', true);
+    await sendReroll();
+    onReroll(event(4));
+    await sendReroll();
+    expect(sent.map((p) => [p.rerollId, p.complete])).toEqual([
+      [undefined, false],
+      ['rr1', true],
+      ['rr1', true],
+    ]);
+  });
+
+  it('비우면 인식기에 알리고, 이름은 쓰는 동안 띄어쓰기를 지키되 보낼 때 다듬는다', () => {
+    const before = rerollClears();
+    clearReroll();
+    expect(rerollClears()).toBe(before + 1);
+    onReroll(event(4));
+    reroll.value = editRow(reroll.value, group().id, 'reroll:s1:p0', 1, { name: '활로를 ' });
+    expect(rowsOfPage(group().pages[0]!)[1]!.name).toBe('활로를 ');
+    expect(factorsOf(group().pages[0]!)[1]!.name).toBe('활로를');
+    reroll.value = editRow(reroll.value, group().id, 'reroll:s1:p0', 1, { name: ' ' });
+    expect(isComplete(group().pages[0]!)).toBe(false);
+  });
+
+  it('못 읽은 이름은 빼고, 못 읽은 별은 모름으로 보낸다. 고치면 다 읽음이 된다', () => {
+    onReroll(
+      event(4, {
+        rows: [
+          row(0),
+          row(1, { name: null, raw: [], sure: false }),
+          row(2, { stars: null, sure: false }),
+        ],
+        complete: false,
+      }),
+    );
+    const page = () => group().pages[0]!;
+    expect(factorsOf(page()).map((f) => [f.name, f.stars])).toEqual([
+      ['인자 0', 2],
+      ['인자 2', null],
+    ]);
+    expect(isComplete(page())).toBe(false);
+    reroll.value = editRow(reroll.value, group().id, page().key, 1, { name: '재팬컵' });
+    reroll.value = editRow(reroll.value, group().id, page().key, 1, { stars: 2 });
+    reroll.value = editRow(reroll.value, group().id, page().key, 2, { stars: 3 });
+    expect(isComplete(page())).toBe(true);
+    // 더 읽어도 고친 값은 남는다
+    onReroll(event(4));
+    expect(factorsOf(page()).map((f) => [f.name, f.stars])).toEqual([
+      ['인자 0', 2],
+      ['재팬컵', 2],
+      ['인자 2', 3],
+    ]);
+  });
+});
+
+describe('재획득 회차 화면', () => {
+  it('회차마다 읽은 줄 수를 보이고, 보낸 뒤 비교 화면으로 가는 단추를 준다', async () => {
+    onReroll(event(4));
+    onReroll(event(3, { rows: [row(0), row(1, { sure: false })] }));
+    render(<RerollPanel />);
+    expect(screen.getByText('재획득 인자 4')).toBeTruthy();
+    expect(screen.getByText(m.reroll.complete(3))).toBeTruthy();
+    expect(screen.getByText(m.reroll.partial(2, 3))).toBeTruthy();
+    expect(screen.getByText(m.reroll.checkN(1))).toBeTruthy();
+    expect(screen.getByText(m.reroll.trial)).toBeTruthy();
+    expect(rerollStatus.value).toBe('재획득 인자 3 · 2/3줄');
+
+    await act(
+      async () => void fireEvent.click(screen.getByRole('button', { name: m.reroll.send(1) })),
+    );
+    await vi.waitFor(() => expect(screen.getByText(m.reroll.sentBadge)).toBeTruthy());
+    await act(
+      async () => void fireEvent.click(screen.getByRole('button', { name: m.reroll.compare })),
+    );
+    expect(location.hash).toBe('#/factors/reroll/rr1');
+  });
+
+  it('다른 묶음이면 묻고, 답하기 전에는 보낼 수 없다', async () => {
+    onReroll(event(4));
+    await sendReroll();
+    onReroll(event(4, { set: 2 }));
+    render(<RerollPanel />);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: m.reroll.send(0) }).disabled).toBe(
+      true,
+    );
+    await act(
+      async () => void fireEvent.click(screen.getByRole('button', { name: m.reroll.newSet })),
+    );
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: m.reroll.send(1) }).disabled).toBe(
+      false,
+    );
+  });
+});

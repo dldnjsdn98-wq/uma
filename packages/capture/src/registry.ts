@@ -40,6 +40,8 @@ export interface RecognizerOptions {
    * 화면 프로필의 support-detail에 `regions.name`(캐릭터 이름 줄)이 있어야 읽는다(`regions.title`은 선택).
    */
   supportNames?: readonly SupportName[];
+  /** 재획득 검토 목록을 비운 횟수(프레임마다 다시 묻는다). 바뀌면 그때까지 읽은 회차를 버리고 새 묶음으로 읽는다(FAC-11) */
+  rerollClears?: () => number;
 }
 
 export interface RecognizerContext {

@@ -9,6 +9,7 @@ export type {
   FrameSource,
   FrameSourceKind,
   CaptureSourceInfo,
+  FactorRerollRow,
   RecognitionEvent,
   RecognitionTarget,
   RgbaPixels,

@@ -11,6 +11,8 @@ export interface LiveStatus {
   screen: string;
   counts: { cards: number; supports: number; factors: number };
   frames: number;
+  /** 재획득 화면을 읽었을 때만: 읽는 회차와 줄 수 한 줄 */
+  reroll?: string | null;
   /** 인식 진단일 때만: 진단 한 줄 */
   diag: string | null;
 }
@@ -21,6 +23,7 @@ export function toLiveStatus(i: {
   kind: string | null;
   counts: { cards: number; supports: number; factors: number };
   frames: number;
+  reroll?: string | null;
   diag: string | null;
 }): LiveStatus {
   const screen = !i.running
@@ -36,6 +39,7 @@ export function toLiveStatus(i: {
     screen,
     counts: { ...i.counts },
     frames: i.frames,
+    reroll: i.reroll ?? null,
     diag: i.diag,
   };
 }

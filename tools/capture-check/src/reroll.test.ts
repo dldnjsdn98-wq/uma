@@ -101,12 +101,10 @@ describe.skipIf(!hasKoreanFont)('재획득 인자선택 화면: 읽기', () => {
     }
     expect(wrong).toEqual([]);
     expect(count.rows).toBe(106);
-    expect(count.name).toBeGreaterThanOrEqual(104);
-    expect(count.stars).toBeGreaterThanOrEqual(104);
+    expect(count.name).toBe(106);
+    expect(count.stars).toBe(106);
     // 장면마다 세 장뿐이라 두 번 같게 읽힐 틈이 없던 줄이 있다
     expect(count.sure).toBeGreaterThanOrEqual(85);
-    // 재획득 3은 두 줄의 별이 터치 자국에 가린 장면뿐이라 덜 읽음으로 남는다
-    expect(pages.filter((p) => p.complete).map((p) => p.round)).toEqual([4, 2, 1, 0]);
-    expect(pages[1]!.rows.filter((r) => r.stars === null).map((r) => r.index)).toEqual([11, 13]);
+    expect(pages.every((p) => p.complete)).toBe(true);
   }, 400_000);
 });
