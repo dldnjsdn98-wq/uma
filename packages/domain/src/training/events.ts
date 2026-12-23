@@ -38,6 +38,7 @@ export function entryFromRecognition(
           skillPt: e.skillPt,
           moodText: e.moodText,
           energy: e.energy,
+          ...(e.agree ? { agree: e.agree } : {}),
         },
       };
     case 'training-event':
