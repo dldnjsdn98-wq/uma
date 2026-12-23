@@ -7,7 +7,8 @@ const t = m.advice.compare;
 const at = (s: StatName) => STAT_KEYS.indexOf(s);
 
 /**
- * 이번 턴에 눌러 본 훈련 비교(TRN-13 2단계). 좁은 패널(300)에서도 훈련마다 한 줄이다.
+ * 이번 턴에 눌러 본 훈련 비교(TRN-13 2단계). 패널 300에서 훈련마다 한 줄, 더 좁으면 두 줄이다(D149, advice.css).
+ * 두 줄일 때 행을 격자로 바꾸면 표의 역할이 사라져서 role을 적어 둔다.
  * 목표를 쓸 수 없으면 목표 칸과 '가장 많이 채움'이 없다
  */
 export function CompareTable({ compare: { rows, most } }: { compare: TrainingComparison }) {
@@ -22,20 +23,28 @@ export function CompareTable({ compare: { rows, most } }: { compare: TrainingCom
         </span>
         <HelpIcon label={t.title}>{filled ? `${t.help}. ${t.fillHelp}` : t.help}</HelpIcon>
       </div>
-      <table class="uma-num" aria-label={t.title}>
-        <thead class="uma-muted">
-          <tr>
-            <th scope="col">{t.training}</th>
+      <table role="table" class="uma-num" aria-label={t.title}>
+        <thead role="rowgroup" class="uma-muted">
+          <tr role="row">
+            <th role="columnheader" scope="col">
+              {t.training}
+            </th>
             {m.statsShort.map((s) => (
-              <th key={s} scope="col">
+              <th key={s} role="columnheader" scope="col">
                 {s}
               </th>
             ))}
-            {filled && <th scope="col">{t.fill}</th>}
-            <th scope="col">{t.fail}</th>
+            {filled && (
+              <th role="columnheader" scope="col" class="training-compare__fill">
+                {t.fill}
+              </th>
+            )}
+            <th role="columnheader" scope="col" class="training-compare__fail">
+              {t.fail}
+            </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {rows.map((r) => (
             <Row key={r.stat} row={r} filled={filled} most={most.includes(r.stat)} />
           ))}
@@ -49,16 +58,18 @@ function Row({ row, filled, most }: { row: TrainingRow; filled: boolean; most: b
   const name = m.statsShort[at(row.stat)];
   if (row.status !== 'read')
     return (
-      <tr class="uma-muted">
-        <th scope="row">{name}</th>
-        <td colSpan={STAT_KEYS.length + (filled ? 2 : 1)}>
+      <tr role="row" class="uma-muted">
+        <th role="rowheader" scope="row">
+          {name}
+        </th>
+        <td role="cell" colSpan={STAT_KEYS.length + (filled ? 2 : 1)}>
           {row.status === 'unseen' ? t.unseen : t.unread}
         </td>
       </tr>
     );
   return (
-    <tr>
-      <th scope="row">
+    <tr role="row">
+      <th role="rowheader" scope="row">
         <span class="training-compare__name">
           {name}
           {/* 색만으로 구분하지 않는다: 별과 굵기, 제목의 이름 */}
@@ -66,12 +77,18 @@ function Row({ row, filled, most }: { row: TrainingRow; filled: boolean; most: b
         </span>
       </th>
       {row.gains.map((g, k) => (
-        <td key={k} class={g ? undefined : 'uma-muted'}>
+        <td key={k} role="cell" class={g ? undefined : 'uma-muted'}>
           {g}
         </td>
       ))}
-      {filled && <td>{most ? <strong>{row.fill}</strong> : row.fill}</td>}
-      <td>{row.failRate}%</td>
+      {filled && (
+        <td role="cell" class="training-compare__fill">
+          {most ? <strong>{row.fill}</strong> : row.fill}
+        </td>
+      )}
+      <td role="cell" class="training-compare__fail">
+        {row.failRate}%
+      </td>
     </tr>
   );
 }

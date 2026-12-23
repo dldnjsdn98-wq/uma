@@ -20,8 +20,9 @@
   min-width: 0;
 }
 
-/* 훈련 비교: 300폭에서 여덟 칸이 한 줄 */
+/* 훈련 비교: 패널 300에서 여덟 칸이 한 줄 */
 .training-compare {
+  container-type: inline-size;
   display: grid;
   gap: var(--uma-space-1);
   max-width: 40rem;
@@ -56,4 +57,38 @@
 }
 .training-compare thead th:last-child {
   width: 17%;
+}
+/* 더 좁은 패널(최소 200, D149): 훈련마다 두 줄. 윗줄은 이름·목표·실패율, 아랫줄은 스탯 다섯 칸 */
+@container (max-width: 17rem) {
+  .training-compare :is(table, thead, tbody) {
+    display: block;
+  }
+  .training-compare tr {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding-bottom: var(--uma-space-2);
+  }
+  .training-compare thead :is(th:first-child, th:last-child) {
+    width: auto;
+  }
+  .training-compare :is(th, td) {
+    grid-row: 2;
+    padding: 0;
+  }
+  .training-compare
+    :is(th:first-child, td[colspan], .training-compare__fill, .training-compare__fail) {
+    grid-row: 1;
+  }
+  .training-compare th:first-child {
+    grid-column: 1 / 3;
+  }
+  .training-compare__fill {
+    grid-column: 3;
+  }
+  .training-compare__fail {
+    grid-column: 4 / 6;
+  }
+  .training-compare td[colspan] {
+    grid-column: 3 / 6;
+  }
 }
