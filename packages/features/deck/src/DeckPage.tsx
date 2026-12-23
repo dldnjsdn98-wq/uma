@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo } from 'preact/hooks';
 import type { FeaturePageProps } from '@uma/schema';
 import { navigate, todayKst, useLoad } from '@uma/runtime';
 import { Button, EmptyState, PageHeader, Skeleton, Tabs } from '@uma/ui';
@@ -15,11 +15,8 @@ import { m } from './messages.ts';
 import { computeDesign, deckCardIds, type Design, type DesignContext } from './model.ts';
 import { PerfTab } from './PerfTab.tsx';
 import { rememberShown } from './shown.ts';
+import { deckTab, type TabId } from './view.ts';
 import './deck.css';
-
-type TabId = 'factor' | 'main' | 'compare' | 'perf';
-/** 화면을 옮겨도 고른 탭 유지(새로고침하면 처음으로) */
-const tabMemory: { value: TabId } = { value: 'factor' };
 
 /** 지금 목표·보유·설정으로 설계한 덱. 아직 없는 입력이 있으면 null */
 function useDesign(data: DeckData | undefined) {
@@ -89,14 +86,10 @@ function Loading({ data }: { data: DeckData | undefined }) {
 function DeckTabs({ ctx, design }: { ctx: DesignContext; design: Design }) {
   // 육성 도우미가 화면과 같은 덱을 불러오게 남긴다(D113)
   useEffect(() => rememberShown(ctx, ownership.all().ssr, design), [ctx, design]);
-  const [tab, setTab] = useState<TabId>(tabMemory.value);
-  const select = (t: TabId) => {
-    tabMemory.value = t;
-    setTab(t);
-  };
+  const tab = deckTab.value;
   const items = (Object.keys(m.tabs) as TabId[]).map((value) => ({ value, label: m.tabs[value] }));
   return (
-    <Tabs items={items} value={tab} onChange={select} label={m.title}>
+    <Tabs items={items} value={tab} onChange={(t) => (deckTab.value = t)} label={m.title}>
       {tab === 'factor' && <FactorTab ctx={ctx} design={design} />}
       {tab === 'main' && <MainTab ctx={ctx} />}
       {tab === 'compare' && <CompareTab ctx={ctx} design={design} />}

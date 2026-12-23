@@ -13,6 +13,7 @@ import { MainTab } from './MainTab.tsx';
 import { computeDesign, type DesignContext } from './model.ts';
 import { PerfTab } from './PerfTab.tsx';
 import { SlotDrawer } from './SlotDrawer.tsx';
+import { openCases } from './view.ts';
 import { DEFAULT_DECK_STATE, setSlot } from './store.ts';
 
 const platform = { kind: 'web', has: () => false } as unknown as Parameters<
@@ -74,6 +75,18 @@ describe('인자작 덱 탭', () => {
     expect(document.activeElement).toBe(
       screen.getByLabelText('인자작 대상', { selector: 'input' }),
     );
+  });
+
+  it('다른 기능이 스킬을 넘기면 카드 찾기를 한 번 펼치고, 접을 수 있다(deck.wantSkills)', async () => {
+    const title = '챙길 스킬로 카드 찾기';
+    const view = render(<Page tab="factor" />);
+    expect(button(title).getAttribute('aria-expanded')).toBe('false');
+    await act(() => void (openCases.value = true));
+    expect(button(title).getAttribute('aria-expanded')).toBe('true');
+    expect(openCases.value).toBe(false);
+    await click(button(title));
+    expect(button(title).getAttribute('aria-expanded')).toBe('false');
+    view.unmount();
   });
 
   it('고른 인자작 대상의 이름을 보이고, 비우면 계획도 함께 지운다(D123)', async () => {

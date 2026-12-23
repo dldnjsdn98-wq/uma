@@ -273,6 +273,7 @@
 | `training.setPaused` | `{ paused: boolean }` | `void` | training | 구현(T15 UI 점검 #10, **계약 변경(추가)**). 실시간 인식 일시 정지·다시 시작(`imports.setPaused`와 같은 모양). 인식 중이 아니면 아무 일도 하지 않는다. 보내는 쪽: 데스크톱 오버레이 창의 [다시 시작](training 안 채널 `resume`), 안드로이드 버블(T19: PanelOutbound → intent) |
 | `stamina.open` | `{ fromGoal?: boolean }` | `void` | stamina | 구현(T06, GOAL-06). `#/stamina`로 이동하고 `fromGoal`이면 현재 목표의 코스·각질·마장·기준 스태미나·근성·온존 모드로 입력을 채움. 보내는 쪽: goal(목표 화면 '온존 계산 열기') |
 | `deck.designFor` | `{ cardId, targetSkills?: string[], mainDeck?: (string \| null)[] }` | `void` | deck | 구현(T07). 인자작 대상 = cardId, targetSkills는 필수로 설계, 직접 고정한 카드는 비우고 `#/deck`으로 이동. `mainDeck`(T08, GDE-03): 본육성 덱 제안 6칸(5 = 대여). 덱의 본육성 덱이 비어 있을 때만 적용(`mainDeckFromIntent`). 보내는 쪽: guides(T08, 처리기가 없으면 버튼 숨김), planner(T09, 결과의 '새로 육성할 개체' → 목표 흰 인자 스킬을 targetSkills로) |
+| `deck.wantSkills` | `{ skillIds: string[] }` | `{ added: number, unknown: string[] }` | deck | 구현(T07). 챙길 스킬로 카드 찾기(DECK-14)에 더하고 `#/deck`의 그 칸을 펼친다. 이미 담은 스킬, 고정한 카드, 인자작 대상, 본육성 덱은 그대로. 60개를 넘으면 앞에서부터 담고 못 담은 수를 화면에 알린다. `added` = 새로 담은 수, `unknown` = 스킬 데이터에 없거나 흰 인자로도 서포트 카드로도 얻을 수 없는 id(계승 고유·본체 고유 포함, 담지 않음). 데이터를 못 읽거나 저장하지 못하면 오류. 보내는 쪽: runners(T20, RUN-03) |
 
 ## 5. 공개 시그널·selector (읽기 전용)
 
