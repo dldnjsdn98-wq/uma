@@ -682,13 +682,14 @@ export function stopLive(): void {
   generation++;
   const s = live.value;
   if (!s) return;
-  s.pipeline.stop();
   stopFrameWatch();
+  // 먼저 비운다: 멈추는 소스가 바로 알리는 'stopped'를 공유가 끝난 것으로 받지 않게(onSourceEnd)
   batch(() => {
     live.value = null;
     paused.value = false;
     screenKind.value = null;
     onScreen(null);
   });
+  s.pipeline.stop();
   void persistNow();
 }

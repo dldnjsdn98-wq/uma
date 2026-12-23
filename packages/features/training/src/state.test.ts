@@ -40,12 +40,12 @@ vi.mock('@uma/capture', async (orig) => ({
   ...(await orig<typeof CaptureNs>()),
   createCapturePipeline: (o: Record<string, unknown>) => {
     pipelineOpts.push(o);
-    // 실제처럼 끊을 때까지 돈다
+    // 실제처럼 끊을 때까지 돌고, 끊으면 소스도 멈춘다
     return {
       run: () => runs.next ?? new Promise(() => {}),
       pause() {},
       resume() {},
-      stop() {},
+      stop: () => (o.source as { stop(): void }).stop(),
       paused: false,
       stats: {},
     };
@@ -416,6 +416,30 @@ describe('연결이 끝나거나 겹칠 때(실기기 APK 118 D87)', () => {
     await S.startLive(source({ onEnded: (cb: (r: string) => void) => (cb('stopped'), () => {}) }));
     expect(S.live.value).toBeNull();
     expect(S.ended.value).toBe('ended');
+  });
+
+  it('직접 끊거나 다른 연결로 바꾸면 공유가 끝났다고 알리지 않는다', async () => {
+    const { androidFrameSource } = await import('@uma/capture');
+    const connect = async () => {
+      const stop = vi.fn();
+      const port = { nextFrame: () => new Promise<null>(() => {}), stop };
+      await S.startLive(androidFrameSource(port));
+      return stop;
+    };
+    const first = await connect();
+    S.stopLive();
+    expect(S.live.value).toBeNull();
+    expect(S.ended.value).toBeNull();
+    expect(first).toHaveBeenCalledTimes(1);
+    const second = await connect();
+    const third = await connect();
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(third).not.toHaveBeenCalled();
+    expect(S.live.value).not.toBeNull();
+    expect(S.ended.value).toBeNull();
+    await S.closeSession();
+    expect(third).toHaveBeenCalledTimes(1);
+    expect(S.ended.value).toBeNull();
   });
 
   it('끝났다는 알림 없이 프레임만 끊겨 인식이 끝나도 상태를 푼다', async () => {
