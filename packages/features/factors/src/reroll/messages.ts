@@ -1,16 +1,22 @@
 /** 재획득 비교 화면 문구(FAC-11, docs/05 6장) */
 export const rm = {
   title: '재획득 비교',
-  help: '육성 뒤 처음 받은 인자와 재획득한 결과를 회차별로 비교해요. 어느 결과를 남길지는 게임에서 정해요',
+  help: '기존 인자(처음 받은 것)와 재획득한 결과를 회차별로 비교해요. 어느 결과를 남길지는 게임에서 정해요',
   back: '인자 평가',
   backToList: '목록',
   add: '새 육성',
+  read: '화면에서 읽기',
   defaultName: '육성 결과',
   empty: '모아 둔 육성 결과가 없어요',
   notFound: '재획득 묶음을 찾을 수 없어요',
   failed: '저장하지 못했어요. 다시 시도하세요',
   name: '육성 이름',
-  round: (n: number) => (n === 0 ? '처음' : `재획득 ${n}`),
+  round: (n: number) => (n === 0 ? '기존 인자' : `재획득 ${n}`),
+  /** 폰의 인자별 표: 열이 좁아 숫자만 적는다(뜻은 phoneLegend) */
+  roundShort: (n: number) => (n === 0 ? '기존' : String(n)),
+  starsShort: (stars: number | null) => (stars === null ? '?' : `${stars}★`),
+  phoneLegend: (unsure: boolean) =>
+    `숫자 열은 재획득 회차${unsure ? ', ?는 별 수를 모르거나 엇갈린 인자' : ''}`,
   addRound: (n: number) => `${rm.round(n)} 추가`,
   noRounds: '회차를 추가하고 인자를 넣으세요',
   col: {
