@@ -39,7 +39,9 @@ export function PickTable({
       key: 'why',
       header: m.result.why,
       phone: { under: 'name' },
-      cell: (r) => <Badge tone={WHY_TONE[r.why]}>{m.why[r.why]}</Badge>,
+      cell: (r) => (
+        <Badge tone={WHY_TONE[r.why]}>{r.trigger ? m.trigger.why(r.trigger) : m.why[r.why]}</Badge>
+      ),
     },
     {
       key: 'grade',
