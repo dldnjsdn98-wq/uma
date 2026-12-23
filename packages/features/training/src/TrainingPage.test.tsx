@@ -97,7 +97,13 @@ vi.mock('@uma/workers/vision', () => ({
 vi.mock('@uma/workers/ocr', () => ({ ocrEngine: () => null }));
 vi.mock('@uma/capture', async (orig) => ({
   ...(await orig<typeof CaptureNs>()),
-  createCapturePipeline: () => ({ run: async () => {}, pause() {}, resume() {}, stop() {} }),
+  // 실제처럼 끊을 때까지 돈다
+  createCapturePipeline: () => ({
+    run: () => new Promise<void>(() => {}),
+    pause() {},
+    resume() {},
+    stop() {},
+  }),
 }));
 vi.mock('@uma/feature-skill-budget/selectors', async () => {
   const { signal } = await import('@preact/signals');
@@ -430,6 +436,22 @@ describe('육성 도우미 화면', () => {
     show();
     fireEvent.click(btn('육성 닫기'));
     await waitFor(() => expect(S.activeId.value).toBeNull());
+  });
+
+  it('끝낸 뒤에도 연결은 남고, [새 육성 시작]으로 이어 간다(D87)', async () => {
+    show();
+    fireEvent.click(btn(m.connect));
+    fireEvent.click(await screen.findByText('게임 창'));
+    await screen.findByText(m.live.preparing);
+    started.length = 0;
+    const before = S.activeId.value;
+    fireEvent.click(btn(m.end));
+    expect(await screen.findByText(m.live.nextRun)).toBeTruthy();
+    expect(S.live.value).not.toBeNull();
+    fireEvent.click(btn(m.live.startNext));
+    await waitFor(() => expect(S.activeId.value).not.toBe(before));
+    await waitFor(() => expect(screen.queryByText(m.live.nextRun)).toBeNull());
+    expect(S.live.value).not.toBeNull();
   });
 
   it('연결: 창을 고르면 인식 중, 일시 정지·다시 시작·연결 끊기', async () => {

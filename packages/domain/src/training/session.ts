@@ -45,6 +45,8 @@ const DROPPED = 0.97;
  * - APK 109: 트레이닝 화면의 남은 턴 0 오독 하나로 가짜 새 육성 → 두 근거로 좁힘
  * - APK 118: 몇 턴만 하고 다시 시작하면 스탯 합이 14%만 줄어 합의 비율(85%)에 걸림 → 줄어든 칸 수로 본다(D83).
  *   한 칸만 자릿수를 잃은 오독(124 → 24)은 한 칸이라 걸러진다
+ *
+ * 사용자가 끝낸 육성이면 다음 육성을 기다리는 중이라 한 턴만 되돌아가고 스탯 둘만 줄어도 된다(D87)
  */
 export function isNewRun(
   state: TrainingState,
@@ -53,9 +55,33 @@ export function isNewRun(
   const last = state.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
   if (!last) return false;
   const date = parseTrainingDate(hud.dateText, null, hud.turnsLeft);
-  if (!date || date.turn > last.turn - NEW_RUN_TURN_BACK) return false;
+  if (!date || date.turn > last.turn - (state.ended ? 1 : NEW_RUN_TURN_BACK)) return false;
   const dropped = (before: number | null | undefined, now: number | null | undefined) =>
     before != null && now != null && now < before * DROPPED;
   const stats = last.stats.filter((v, i) => dropped(v, cleanStat(hud.stats[i]))).length;
-  return stats >= 2 && stats + Number(dropped(last.skillPt, hud.skillPt)) >= NEW_RUN_DROPS;
+  return (
+    stats >= 2 &&
+    (state.ended || stats + Number(dropped(last.skillPt, hud.skillPt)) >= NEW_RUN_DROPS)
+  );
+}
+
+/** 같은 턴으로 보려면 이만큼의 스탯을 읽어 모두 같아야 한다 */
+const SAME_STATS = 3;
+
+/**
+ * 들어온 HUD가 이 육성의 마지막 턴이 그대로 이어진 것이 **분명한지**(D104): 턴이 같고, 읽은 스탯이 셋 이상이며 모두 같다.
+ * 스킬을 사면 Pt만 바뀐다. 조금이라도 다르면 아니라고 한다: 새 육성의 턴을 놓치는 쪽이 더 나쁘다
+ */
+export function isSameTurn(
+  state: TrainingState,
+  hud: Extract<TrainingEntryBody, { kind: 'hud' }>,
+): boolean {
+  const last = state.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
+  if (!last || parseTrainingDate(hud.dateText, null, hud.turnsLeft)?.turn !== last.turn)
+    return false;
+  const pairs = last.stats.flatMap((v, i) => {
+    const now = cleanStat(hud.stats[i]);
+    return v != null && now != null ? [v === now] : [];
+  });
+  return pairs.length >= SAME_STATS && pairs.every(Boolean);
 }

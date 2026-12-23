@@ -153,6 +153,8 @@ interface Gain extends Hit {
 interface PoolRow {
   card: DeckCandidate;
   hits: readonly Hit[];
+  /** 체감을 적용하는 순서(가치 큰 순). 체감이 없으면 hits 그대로 */
+  ranked: readonly Hit[];
 }
 
 /** 탐색 내내 바뀌지 않는 값(후보·목표·설정) */
@@ -184,12 +186,12 @@ interface SearchPlan {
   providers: ReadonlyMap<string, number>;
 }
 
-/** 카드 한 장을 지금 덱에 넣는다고 할 때의 평가 */
+/** 후보를 견주는 데 쓰는 값. 후보마다 만들므로 가볍게 둔다 */
 interface Choice {
   row: PoolRow;
   rental: boolean;
-  gains: readonly Gain[];
-  parts: DeckRow['parts'];
+  /** 스킬 묶음 점수(0~100) */
+  skill: number;
   total: number;
   sameType: number;
   multiplier: number;
@@ -197,8 +199,9 @@ interface Choice {
   scarcity: number;
 }
 
-/** 덱에 넣은 카드와 고른 이유 */
+/** 덱에 넣은 카드, 새로 얻는 스킬, 고른 이유 */
 interface PickedChoice extends Choice {
+  gains: readonly Gain[];
   reason: PickReason;
 }
 
@@ -239,6 +242,17 @@ function statFitOf({ statBalance = 0, statWeights }: DeckSearchOptions): SearchP
   };
 }
 
+/** 필수 스킬마다 주는 카드 수 */
+function countProviders(required: readonly string[], pool: readonly PoolRow[]) {
+  const counts = new Map(required.map((id) => [id, 0]));
+  for (const { hits } of pool)
+    for (const id of new Set(hits.map((h) => h.skill.id))) {
+      const n = counts.get(id);
+      if (n !== undefined) counts.set(id, n + 1);
+    }
+  return counts;
+}
+
 function planSearch(
   candidates: readonly DeckCandidate[],
   skills: readonly DeckSkill[],
@@ -252,6 +266,13 @@ function planSearch(
   const required = uncovered.filter((s) => s.must).map((s) => s.id);
   const excludedCharacters = new Set(opts.excludedCharacters ?? []);
 
+  const rowOf = (card: DeckCandidate, hits: readonly Hit[]): PoolRow => ({
+    card,
+    hits,
+    ranked: opts.diminishing
+      ? [...hits].sort((a, b) => b.value - a.value || a.skill.id.localeCompare(b.skill.id))
+      : hits,
+  });
   const pool: PoolRow[] = [];
   for (const card of candidates) {
     if (card.characterId != null && excludedCharacters.has(card.characterId)) continue;
@@ -259,14 +280,14 @@ function planSearch(
       const skill = skillMap.get(id);
       return skill ? [{ skill, route, value: Math.max(0, skill.value) * routeFactor[route] }] : [];
     });
-    if (hits.length) pool.push({ card, hits });
+    if (hits.length) pool.push(rowOf(card, hits));
   }
   const fixed = opts.fixed ?? [];
   const fixedIds = new Set(fixed.map((f) => f.cardId));
   const byId = new Map(pool.map((r) => [r.card.id, r]));
   // 고정 카드는 목표 스킬이 없어도 넣는다
   for (const c of candidates)
-    if (fixedIds.has(c.id) && !byId.has(c.id)) byId.set(c.id, { card: c, hits: [] });
+    if (fixedIds.has(c.id) && !byId.has(c.id)) byId.set(c.id, rowOf(c, []));
 
   return {
     slots: opts.slots ?? 6,
@@ -286,66 +307,66 @@ function planSearch(
     fixed,
     byId,
     skillMax: Math.max(1, ...pool.map((r) => r.hits.reduce((n, h) => n + h.value, 0))),
-    providers: new Map(
-      required.map((id) => [id, pool.filter((r) => r.hits.some((h) => h.skill.id === id)).length]),
-    ),
+    providers: countProviders(required, pool),
   };
 }
 
 /** 필수 희소도: 주는 카드가 적은 필수일수록 크다 */
 const scarcityOf = (plan: SearchPlan, hit: Hit) => 1 / (plan.providers.get(hit.skill.id) || 1);
 
-/** 새로 얻는 스킬과 가치(같은 분야 체감 적용) */
-function freshGains(plan: SearchPlan, draft: Draft, row: PoolRow): Gain[] {
-  const fresh = row.hits.filter((h) => !draft.covered.has(h.skill.id));
-  const dim = plan.diminishing;
-  if (!dim) return fresh.map((h) => ({ ...h, gain: h.value }));
-  const local = new Map(draft.counts);
-  return [...fresh]
-    .sort((a, b) => b.value - a.value || a.skill.id.localeCompare(b.skill.id))
-    .map((h) => {
-      const cat = h.skill.category;
-      const rule = cat ? dim[cat] : undefined;
-      if (!cat || !rule) return { ...h, gain: h.value };
-      const n = local.get(cat) ?? 0;
-      local.set(cat, n + 1);
-      const over = n + 1 - rule.softCap;
-      return {
-        ...h,
-        gain: over > 0 && !h.skill.noDecay ? h.value * rule.decay ** over : h.value,
-      };
-    });
+/** 새로 얻는 스킬마다 `visit`을 부른다. gain은 같은 분야 체감까지 적용한 가치 */
+function eachGain(
+  plan: SearchPlan,
+  draft: Draft,
+  row: PoolRow,
+  visit: (hit: Hit, gain: number) => void,
+) {
+  /** 이 카드에서 앞서 센 분야별 스킬 수 */
+  let local: Map<string, number> | null = null;
+  for (const h of row.ranked) {
+    if (draft.covered.has(h.skill.id)) continue;
+    const cat = h.skill.category;
+    const rule = cat ? plan.diminishing?.[cat] : undefined;
+    if (!cat || !rule) {
+      visit(h, h.value);
+      continue;
+    }
+    local ??= new Map();
+    const seen = local.get(cat) ?? 0;
+    local.set(cat, seen + 1);
+    const over = (draft.counts.get(cat) ?? 0) + seen + 1 - rule.softCap;
+    visit(h, over > 0 && !h.skill.noDecay ? h.value * rule.decay ** over : h.value);
+  }
 }
 
-function evaluate(plan: SearchPlan, draft: Draft, row: PoolRow, rental: boolean): Choice {
+const perfOf = ({ perf, rentalPerf }: DeckCandidate, rental: boolean) =>
+  rental ? rentalPerf : (perf ?? rentalPerf);
+
+/** 카드 한 장을 지금 덱에 넣는다고 할 때의 평가. `rentals`의 방식(보유·대여)마다 하나씩 */
+function evaluate(plan: SearchPlan, draft: Draft, row: PoolRow, rentals: readonly boolean[]) {
   const { card } = row;
-  const gains = freshGains(plan, draft, row);
-  const mustGains = gains.filter((g) => g.skill.must);
-  const perf = rental ? card.rentalPerf : (card.perf ?? card.rentalPerf);
-  const parts = {
-    skill: (100 * gains.reduce((n, g) => n + g.gain, 0)) / plan.skillMax,
-    hint: perf.hint,
-    pt: perf.pt,
-    training: perf.training,
-  };
-  const sameType = draft.chosen.filter((c) => c.row.card.type === card.type).length;
+  let gained = 0;
+  let must = 0;
+  let scarcity = 0;
+  eachGain(plan, draft, row, (h, gain) => {
+    gained += gain;
+    if (!h.skill.must) return;
+    must++;
+    scarcity += scarcityOf(plan, h);
+  });
+  const skill = (100 * gained) / plan.skillMax;
+  let sameType = 0;
+  for (const c of draft.chosen) if (c.row.card.type === card.type) sameType++;
   const multiplier = (1 / (1 + plan.sameTypePenalty * sameType)) * plan.statFit(card.type);
-  const total = (Object.keys(parts) as (keyof typeof parts)[]).reduce(
-    (n, k) =>
-      n + (((parts[k] ?? 0) * plan.weights[k]) / plan.weightSum) * (k === 'skill' ? 1 : multiplier),
-    0,
-  );
-  return {
-    row,
-    rental,
-    gains,
-    parts,
-    total,
-    sameType,
-    multiplier,
-    must: mustGains.length,
-    scarcity: mustGains.reduce((n, g) => n + scarcityOf(plan, g), 0),
-  };
+  const { weights, weightSum } = plan;
+  return rentals.map((rental): Choice => {
+    const perf = perfOf(card, rental);
+    let total = (skill * weights.skill) / weightSum;
+    total += (((perf.hint ?? 0) * weights.hint) / weightSum) * multiplier;
+    total += (((perf.pt ?? 0) * weights.pt) / weightSum) * multiplier;
+    total += (((perf.training ?? 0) * weights.training) / weightSum) * multiplier;
+    return { row, rental, skill, total, sameType, multiplier, must, scarcity };
+  });
 }
 
 /** 고르는 순서: 미확보 필수 희소도 → 미확보 필수 수 → 가중 합계 → 카드 id */
@@ -355,10 +376,16 @@ const compareChoices = (a: Choice, b: Choice) =>
   b.total - a.total ||
   a.row.card.id.localeCompare(b.row.card.id);
 
-function addChoice(draft: Draft, c: Choice, reason: PickReason) {
-  draft.chosen.push({ ...c, reason });
+function addChoice(plan: SearchPlan, draft: Draft, c: Choice, reason?: PickReason) {
+  const gains: Gain[] = [];
+  eachGain(plan, draft, c.row, (h, gain) => gains.push({ ...h, gain }));
+  draft.chosen.push({
+    ...c,
+    gains,
+    reason: reason ?? (c.must ? 'must' : gains.length ? 'fresh' : 'performance'),
+  });
   if (c.row.card.characterId != null) draft.characters.add(c.row.card.characterId);
-  for (const g of c.gains) {
+  for (const g of gains) {
     const cat = g.skill.category;
     if (cat) draft.counts.set(cat, (draft.counts.get(cat) ?? 0) + 1);
   }
@@ -378,26 +405,37 @@ function placeFixed(plan: SearchPlan, draft: Draft) {
     const full = draft.rentals >= plan.rentalSlots;
     if (!row.card.owned && full) continue;
     const rental = (!!f.rental || !row.card.owned) && !full;
-    addChoice(draft, evaluate(plan, draft, row, rental), 'fixed');
+    addChoice(plan, draft, evaluate(plan, draft, row, [rental])[0]!, 'fixed');
   }
 }
 
-/** 다음 칸에 넣을 수 있는 카드(좋은 순) */
-function nextChoices(plan: SearchPlan, draft: Draft, rentOwned: boolean): Choice[] {
-  const taken = new Set(draft.chosen.map((c) => c.row.card.id));
+/** 평가할 방식: 보유로, 대여로, 둘 다 */
+const OWN = [false];
+const RENT = [true];
+const OWN_OR_RENT = [false, true];
+
+/** 다음 칸에 넣을 가장 좋은 카드. `only`가 있으면 그 카드만 본다 */
+function bestChoice(
+  plan: SearchPlan,
+  draft: Draft,
+  rentOwned: boolean,
+  only: string | null,
+): Choice | null {
   const canRent = draft.rentals < plan.rentalSlots;
-  const options: Choice[] = [];
+  let best: Choice | null = null;
   for (const row of plan.pool) {
     const { card } = row;
-    if (taken.has(card.id) || characterTaken(draft, card)) continue;
-    if (card.owned) {
-      const own = evaluate(plan, draft, row, false);
-      // 내 돌파가 풀돌이 아니면 같은 카드를 풀돌 대여로 쓰는 쪽도 본다
-      const rent = rentOwned && canRent && card.step < 4 ? evaluate(plan, draft, row, true) : null;
-      options.push(rent && rent.total > own.total ? rent : own);
-    } else if (canRent) options.push(evaluate(plan, draft, row, true));
+    if (only !== null && card.id !== only) continue;
+    if (!card.owned && !canRent) continue;
+    if (characterTaken(draft, card) || draft.chosen.some((c) => c.row.card.id === card.id))
+      continue;
+    // 내 돌파가 풀돌이 아니면 같은 카드를 풀돌 대여로 쓰는 쪽도 본다
+    const ways = !card.owned ? RENT : rentOwned && canRent && card.step < 4 ? OWN_OR_RENT : OWN;
+    const [own, rent] = evaluate(plan, draft, row, ways);
+    const choice = rent && rent.total > own!.total ? rent : own!;
+    if (!best || compareChoices(choice, best) < 0) best = choice;
   }
-  return options.sort(compareChoices);
+  return best;
 }
 
 /** 고정 카드 → 시작 카드(seed) → 가장 좋은 카드 순으로 칸을 채운다 */
@@ -413,13 +451,10 @@ function fillDeck(plan: SearchPlan, seed: string | null, rentOwned: boolean): Ru
   // 못 넣은 고정 카드가 있을 수 있어 고정 카드 수가 아니라 실제로 넣은 수를 센다
   const placed = draft.chosen.length;
   while (draft.chosen.length < plan.slots) {
-    const options = nextChoices(plan, draft, rentOwned);
-    const best =
-      draft.chosen.length === placed && seed
-        ? options.find((o) => o.row.card.id === seed)
-        : options[0];
+    const only = draft.chosen.length === placed ? seed : null;
+    const best = bestChoice(plan, draft, rentOwned, only);
     if (!best) break;
-    addChoice(draft, best, best.must ? 'must' : best.gains.length ? 'fresh' : 'performance');
+    addChoice(plan, draft, best);
   }
   const covered = (ids: readonly string[]) => ids.filter((id) => draft.covered.has(id)).length;
   return {
@@ -463,6 +498,7 @@ function isBetter(b: Run, a: Run): boolean {
 
 function toRow(c: PickedChoice): DeckRow {
   const { card, hits } = c.row;
+  const { hint, pt, training } = perfOf(card, c.rental);
   return {
     cardId: card.id,
     rental: c.rental,
@@ -477,7 +513,7 @@ function toRow(c: PickedChoice): DeckRow {
     overlap: hits
       .filter((h) => !c.gains.some((g) => g.skill.id === h.skill.id))
       .map((h) => h.skill.id),
-    parts: c.parts,
+    parts: { skill: c.skill, hint, pt, training },
     total: c.total,
     sameType: c.sameType,
     multiplier: c.multiplier,

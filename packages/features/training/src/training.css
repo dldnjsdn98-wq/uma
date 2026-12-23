@@ -121,6 +121,12 @@
   display: grid;
   gap: var(--uma-space-2);
 }
+/* 낮은 화면(가로로 든 폰·태블릿에서 키보드가 올라옴): 고르는 동안 검색과 결과만 남긴다(D88) */
+@media (max-height: 35rem) {
+  .training-deck--picking > :not(.training-deck__picker) {
+    display: none;
+  }
+}
 .training-sources {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));

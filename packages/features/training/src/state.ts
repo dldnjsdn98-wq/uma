@@ -14,6 +14,7 @@ import {
   loadScreenProfiles,
   registerTrainingRecognizers,
   toFrameDiag,
+  trainingCover,
   frameLogLine,
   candidatesLogLine,
   type AndroidGameArea,
@@ -28,6 +29,7 @@ import {
   compactLog,
   entryFromRecognition,
   isNewRun,
+  isSameTurn,
   hintsForBudget,
   latestTurn,
   resolveScenario,
@@ -63,6 +65,7 @@ import {
   titleLookup,
   type ExtraOwners,
 } from './data.ts';
+import { hudHeld, startFrameWatch, stopFrameWatch, watchFrame } from './frame-watch.ts';
 import { matchDiag, summarize } from './model.ts';
 import { newRunWatch, type NewRunWatch } from './new-run.ts';
 import { onScreen, onSkillRows, keepWatching } from './skill-rows.ts';
@@ -189,9 +192,13 @@ export const state = computed<TrainingState>(() =>
 
 const sessions = () => keyedStore(sessionsStore);
 
+let listing = 0;
 export async function loadRecords(): Promise<void> {
+  const turn = ++listing;
   try {
     const list = await sessions().list();
+    // 더 나중에 읽기 시작한 목록이 있으면 그것을 쓴다(늦게 온 옛 목록이 새 기록을 빼지 않게)
+    if (turn !== listing) return;
     records.value = list.map((x) => x.value).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   } catch (e) {
     log.warn('기록 읽기 실패', e instanceof Error ? e.name : 'error');
@@ -256,8 +263,30 @@ function schedulePersist(): void {
   }, 1500);
 }
 
-/** 이 창이 쓴 기록(id@updatedAt): 저장소 알림이 내 저장인지 바깥(백업 복원 등) 변경인지 가린다 */
+/** 이 창이 쓰거나 연 기록(id@updatedAt): 저장소 알림이 내 저장인지 바깥(백업 복원 등) 변경인지 가린다 */
 const ownWrites = new Set<string>();
+/**
+ * 저장소에 있는 것을 확인한 세션(저장이 끝났거나 저장소에서 읽음). 여기 없는 id는 저장소에서 못 찾아도 지워진 것이
+ * 아니라 아직 저장 전이다: 지워진 것으로 보고 닫으면 새 육성의 기록이 하나도 남지 않는다(D99)
+ */
+const stored = new Set<string>();
+const known = (rec: TrainingSessionRecord) => {
+  stored.add(rec.id);
+  ownWrites.add(`${rec.id}@${rec.updatedAt}`);
+};
+
+/** 세션을 바꾸자고 한 횟수. 여는 데 시간이 걸리므로, 그사이 더 나중 요청이 있으면 앞의 열기는 그만둔다 */
+let switches = 0;
+
+/** 지금 세션을 바꾼다. 저장을 미뤄 둔 것이 있으면 이전 세션에 먼저 적는다(그때의 값으로 바로 쓰기 시작한다) */
+function switchTo(id: string | null, createdAt = '', entries: TrainingEntry[] = []): void {
+  if (persistTimer) void persistNow();
+  batch(() => {
+    activeId.value = id;
+    activeCreatedAt = createdAt;
+    activeLog.value = entries;
+  });
+}
 
 /**
  * 저장소가 바깥에서 바뀌었을 때(백업 복원 등, 리뷰 15): 목록을 다시 읽고, 지금 세션이 바뀌었으면 예약된 저장을 취소하고
@@ -267,23 +296,30 @@ export async function reloadFromStore(): Promise<void> {
   await loadRecords();
   const id = activeId.value;
   if (!id) return;
-  const rec = await sessions()
-    .get(id)
-    .catch(() => undefined);
-  if (rec && ownWrites.has(`${id}@${rec.updatedAt}`)) return;
+  // 읽기 전에 본다: 읽는 사이에 첫 저장이 끝나면, 저장 전에 읽은 '없음'이 지워진 것처럼 보인다
+  const saved = stored.has(id);
+  let rec: TrainingSessionRecord | undefined;
+  try {
+    rec = await sessions().get(id);
+  } catch {
+    return; // 읽지 못한 것은 지워진 것이 아니다
+  }
+  // 읽는 사이에 다른 세션으로 바꿨으면 이 결과는 지금 세션의 것이 아니다
+  if (activeId.value !== id) return;
+  if (rec ? ownWrites.has(`${id}@${rec.updatedAt}`) : !saved) return;
   if (persistTimer) {
     clearTimeout(persistTimer);
     persistTimer = null;
   }
-  batch(() => {
-    if (!rec) {
-      activeId.value = null;
-      activeLog.value = [];
-      return;
-    }
-    activeCreatedAt = rec.createdAt;
-    activeLog.value = compactLog(rec.log);
-  });
+  if (rec) {
+    known(rec);
+    switchTo(id, rec.createdAt, compactLog(rec.log));
+    return;
+  }
+  // 바깥에서 지워짐: 연결도 끊는다. 남겨 두면 적을 곳이 없고 [게임 화면 연결]도 눌리지 않는다(D103).
+  // 세션을 먼저 비운다: 거꾸로 하면 끊을 때의 저장이 지운 기록을 되살린다
+  switchTo(null);
+  stopLive();
 }
 
 export async function persistNow(): Promise<void> {
@@ -303,6 +339,7 @@ export async function persistNow(): Promise<void> {
   ownWrites.add(`${id}@${rec.updatedAt}`);
   try {
     await sessions().put(id, rec);
+    stored.add(id);
     records.value = [rec, ...records.value.filter((r) => r.id !== id)];
   } catch (e) {
     log.warn('기록 저장 실패', e instanceof Error ? e.name : 'error');
@@ -324,43 +361,45 @@ export function append(body: TrainingEntryBody, key?: string): void {
 
 /** 새 세션(덱을 주면 사용자 지정 덱으로 시작) */
 export async function startSession(deck?: Partial<TrainingDeck>): Promise<void> {
+  switches++;
+  leftover = null;
   rolledFrom.value = null;
+  seenAfterEnd = null;
   await persistNow();
   const id = createId('trn');
-  batch(() => {
-    activeId.value = id;
-    activeCreatedAt = new Date().toISOString();
-    activeLog.value = [];
-  });
+  switchTo(id, new Date().toISOString());
   if (deck) append({ kind: 'deck', deck });
   await settings.update((s) => ({ ...s, activeId: id })).catch(() => undefined);
   await persistNow();
 }
 
 export async function openSession(id: string): Promise<void> {
+  const turn = ++switches;
+  leftover = null;
   rolledFrom.value = null;
   await persistNow();
-  const rec = records.value.find((r) => r.id === id) ?? (await sessions().get(id));
+  // 목록은 늦을 수 있어 저장소 값을 먼저 본다(옛 값으로 열면 다음 저장이 마지막 기록을 덮는다)
+  const listed = () => records.value.find((r) => r.id === id);
+  const rec =
+    (await sessions()
+      .get(id)
+      .catch(() => undefined)) ?? listed();
+  if (turn !== switches) return; // 여는 사이에 다른 세션을 열거나 시작하거나 닫았다
   if (!rec) {
-    await settings.update((s) => ({ ...s, activeId: null })).catch(() => undefined);
+    await settings.update((s) => ({ ...s, activeId: activeId.value })).catch(() => undefined);
     return;
   }
-  batch(() => {
-    activeId.value = rec.id;
-    activeCreatedAt = rec.createdAt;
-    activeLog.value = compactLog(rec.log);
-  });
+  known(rec);
+  switchTo(rec.id, rec.createdAt, compactLog(rec.log));
   await settings.update((s) => ({ ...s, activeId: rec.id })).catch(() => undefined);
 }
 
 export async function closeSession(): Promise<void> {
+  switches++;
   rolledFrom.value = null;
   await persistNow();
   stopLive();
-  batch(() => {
-    activeId.value = null;
-    activeLog.value = [];
-  });
+  switchTo(null);
   await settings.update((s) => ({ ...s, activeId: null })).catch(() => undefined);
 }
 
@@ -370,10 +409,20 @@ export async function removeSession(id: string): Promise<void> {
   records.value = records.value.filter((r) => r.id !== id);
 }
 
+/** 끝낸 육성으로 적는다. 화면 공유는 남겨 다음 육성을 기다린다(D87) */
 export function endSession(): void {
   append({ kind: 'end' });
-  stopLive();
   void persistNow();
+}
+
+/** 끝낸 뒤 기다리지 않고 바로 새 육성을 시작한다. 그사이 새 육성의 턴을 읽었으면 그것부터 적는다 */
+export async function startNextRun(): Promise<void> {
+  const hud = seenAfterEnd;
+  const finished = state.value;
+  const going = startSession();
+  leftover = finished;
+  await going;
+  if (hud) append(hud.body, hud.key);
 }
 
 // ── 사용자 수정 ─────────────────────────────────────────────────────────────
@@ -485,6 +534,13 @@ let generation = 0;
 let rollover: Promise<void> | null = null;
 /** 지금 연결의 새 육성 판정([되돌리기]가 알린다) */
 let newRun: NewRunWatch<HudEntry> | null = null;
+/** 육성을 끝낸 뒤 마지막으로 읽은 HUD. 새 육성으로 보일 때만(끝낸 육성의 남은 화면은 담지 않는다, D101) */
+let seenAfterEnd: HudEntry | null = null;
+/**
+ * [새 육성 시작]으로 막 끝낸 육성. 새 기록에 턴이 생기기 전까지, 아직 떠 있는 끝낸 육성의 화면(스킬을 사서 Pt만 바뀜)을
+ * 새 기록에 적지 않으려고 견준다(D104). 다른 세션을 열거나 시작하면 비운다
+ */
+let leftover: TrainingState | null = null;
 /** 새 육성으로 자동으로 넘어갔을 때 그 전 세션 id([되돌리기]용). 사용자가 다른 세션을 열면 지운다 */
 export const rolledFrom = signal<string | null>(null);
 
@@ -496,7 +552,8 @@ export async function undoRollover(): Promise<void> {
   if (!prev) return;
   newRun?.dismiss();
   await openSession(prev);
-  if (cur && cur !== prev) await removeSession(cur);
+  // 이전 세션을 열지 못했으면 방금 만든 것을 지우지 않는다
+  if (activeId.value === prev && cur && cur !== prev) await removeSession(cur);
 }
 
 type HudEntry = { key: string; body: Extract<TrainingEntryBody, { kind: 'hud' }> };
@@ -506,6 +563,12 @@ const isHud = (x: { key: string; body: TrainingEntryBody }): x is HudEntry => x.
 export async function startLive(source: FrameSource): Promise<void> {
   stopLive();
   const gen = ++generation;
+  // 시작을 준비하는 사이에 끝날 수도 있다: 먼저 구독해 둔다(놓치면 '인식 준비 중'이 남았다, D87)
+  let over: SourceEnd | null = null;
+  source.onEnded?.((reason) => {
+    over = reason;
+    onSourceEnd(source, reason);
+  });
   // 끝낸 세션에는 이어 쓰지 않는다(실기기: '육성 끝내기' 뒤 다시 연결해도 이전 육성 값에 머묾)
   if (!activeId.value || state.value.ended) await startSession();
   await loadBase();
@@ -518,10 +581,11 @@ export async function startLive(source: FrameSource): Promise<void> {
   registerTrainingRecognizers(registry);
   // 연결마다 인식기 key가 처음부터 다시 시작하므로 접두어로 구분한다
   const conn = `c${Date.now().toString(36)}`;
+  const profiles = loadScreenProfiles();
   const watch = newRunWatch<HudEntry>((hud) => isNewRun(state.value, hud));
   newRun = watch;
   /** 새 세션으로 넘어간다(덱은 비운 채). 이전 세션은 지우지 않고 남겨 [되돌리기]로 돌아갈 수 있다 */
-  const rollOver = (x: HudEntry) => {
+  const rollOver = (x: { key: string; body: TrainingEntryBody }) => {
     const prev = activeId.value;
     if (diagOn.value) debugLog('UmaCapture session new-run');
     rollover = startSession().then(() => {
@@ -533,7 +597,7 @@ export async function startLive(source: FrameSource): Promise<void> {
   const pipeline = createCapturePipeline({
     source,
     analyzer: frameAnalyzerClient(assetBase),
-    profiles: loadScreenProfiles(),
+    profiles,
     registry,
     ocr: ocrEngine(assetBase),
     recognizer: { factorNames: skillNames.value },
@@ -559,11 +623,21 @@ export async function startLive(source: FrameSource): Promise<void> {
         void rollover.then(() => append(x.body, `${conn}:${x.key}`));
         return;
       }
+      const waiting = state.value.ended;
+      // 끝낸 육성에는 더 적지 않는다. 육성 시작 화면이 새로 나오면 새 육성이다(끝내기 전부터 떠 있던 것은 뺀다)
+      if (waiting && !isHud(x)) {
+        const old = activeLog.value.some((e) => e.key === `${conn}:${x.key}`);
+        if (x.body.kind === 'deck-seen' && !old) rollOver(x);
+        return;
+      }
       if (isHud(x)) {
+        if (leftover && !state.value.turns.length && isSameTurn(leftover, x.body)) return;
+        if (waiting)
+          seenAfterEnd = isNewRun(state.value, x.body) ? { ...x, key: `${conn}:${x.key}` } : null;
         const to = watch.hud(x, Date.now());
         if (to === 'hold' && diagOn.value) debugLog('UmaCapture session new-run?');
         if (to === 'new') rollOver(x);
-        if (to !== 'append') return;
+        if (waiting || to !== 'append') return;
       }
       append(x.body, `${conn}:${x.key}`);
       if (diagOn.value) {
@@ -589,6 +663,8 @@ export async function startLive(source: FrameSource): Promise<void> {
         const x = watch.frame(info.kind === 'training-hud', Date.now());
         if (x) rollOver(x);
       }
+      if (live.value?.source === source)
+        watchFrame(info.kind, trainingCover(info, profiles, hudHeld()));
       lastFrame.value = toFrameDiag(info);
       // 진단: 가져오기와 같은 frame 줄 + 판정 못 한 화면은 육성 화면 후보별 탐침 색(시작·스킬 화면 보정 근거)
       if (diagOn.value) {
@@ -610,23 +686,39 @@ export async function startLive(source: FrameSource): Promise<void> {
     screenKind.value = null;
     onScreen(null);
   });
-  source.onEnded?.((reason) => {
-    if (live.value?.source !== source) return;
-    // 녹화 영상이 끝까지 재생된 것은 정상 종료다
-    if (reason === 'error' || (reason === 'ended' && source.kind !== 'video')) ended.value = reason;
-    stopLive();
-  });
-  void pipeline.run().catch((e) => {
-    log.warn('인식 중단', e instanceof Error ? e.name : 'error');
-    if (live.value?.source === source) ended.value = 'error';
-  });
+  startFrameWatch();
+  if (over) return onSourceEnd(source, over);
+  void pipeline.run().then(
+    // 프레임이 더 오지 않는데 끝났다는 알림을 받지 못한 경우
+    () => onSourceEnd(source, 'ended'),
+    (e) => {
+      log.warn('인식 중단', e instanceof Error ? e.name : 'error');
+      onSourceEnd(source, 'error');
+    },
+  );
+}
+
+type SourceEnd = 'stopped' | 'ended' | 'error';
+
+/** 소스가 끝남. 앱이 끊었으면 이미 `live`가 비어 있어 아무 일도 하지 않는다 */
+function onSourceEnd(source: FrameSource, reason: SourceEnd): void {
+  if (live.value?.source !== source) return;
+  // 녹화 영상이 끝까지 재생된 것은 정상 종료다
+  if (reason === 'error' || source.kind !== 'video')
+    ended.value = reason === 'error' ? 'error' : 'ended';
+  stopLive();
 }
 
 export function pauseLive(on: boolean): void {
   const s = live.value;
   if (!s || paused.value === on) return;
-  if (on) s.pipeline.pause();
-  else s.pipeline.resume();
+  if (on) {
+    s.pipeline.pause();
+    stopFrameWatch();
+  } else {
+    s.pipeline.resume();
+    startFrameWatch();
+  }
   batch(() => {
     paused.value = on;
     // 멈춘 사이 화면이 바뀔 수 있다: 옛 줄 자리는 버리고, 다시 시작한 첫 프레임부터 새로 받는다
@@ -638,12 +730,14 @@ export function stopLive(): void {
   generation++;
   const s = live.value;
   if (!s) return;
-  s.pipeline.stop();
+  stopFrameWatch();
+  // 먼저 비운다: 멈추는 소스가 바로 알리는 'stopped'를 공유가 끝난 것으로 받지 않게(onSourceEnd)
   batch(() => {
     live.value = null;
     paused.value = false;
     screenKind.value = null;
     onScreen(null);
   });
+  s.pipeline.stop();
   void persistNow();
 }

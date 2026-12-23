@@ -546,26 +546,27 @@ describe('createFrameAnalyzer', () => {
       ]);
     });
 
+    const hud: ScreenProfile = {
+      ...profile,
+      screens: [
+        {
+          kind: 'training-hud',
+          probes: [
+            { at: [0, 0, 1, 0.05], color: green, tolerance: 30 },
+            { at: [0, 0, 0.3, 0.05], color: green, tolerance: 30 },
+            { at: [0.4, 0.06, 0.2, 0.02], color: [240, 140, 40], tolerance: 30 },
+          ],
+        },
+      ],
+    };
+    const at = (dy: number) => {
+      const f = canvas(200, 400);
+      fill(f, 0, dy, 200, 30, green);
+      fill(f, 70, dy + 20, 60, 24, [240, 140, 40]);
+      return f;
+    };
+
     it('앱 오버레이가 자동 영역의 탐침만 가려도, 제자리에서 맞으면 고정을 푼다', async () => {
-      const hud: ScreenProfile = {
-        ...profile,
-        screens: [
-          {
-            kind: 'training-hud',
-            probes: [
-              { at: [0, 0, 1, 0.05], color: green, tolerance: 30 },
-              { at: [0, 0, 0.3, 0.05], color: green, tolerance: 30 },
-              { at: [0.4, 0.06, 0.2, 0.02], color: [240, 140, 40], tolerance: 30 },
-            ],
-          },
-        ],
-      };
-      const at = (dy: number) => {
-        const f = canvas(200, 400);
-        fill(f, 0, dy, 200, 30, green);
-        fill(f, 70, dy + 20, 60, 24, [240, 140, 40]);
-        return f;
-      };
       const a = analyzer();
       const o = { profiles: [hud], areaCandidates: cand };
       for (let k = 0; k < 3; k++) await a.ingest(at(16), o);
@@ -576,6 +577,18 @@ describe('createFrameAnalyzer', () => {
       const f = await a.ingest(at(0), { ...o, occlusions });
       vi.useRealTimers();
       expect([f.kind, f.areaFrom]).toEqual(['training-hud', 'auto']);
+    });
+
+    it('앱 오버레이가 자동 영역의 탐침만 계속 가려도, 제자리에서 맞으면 어긋난 후보로 옮겨 가지 않는다', async () => {
+      // 자동 영역의 셋째 탐침(y 24~32)에만 걸친다: 후보의 첫 탐침은 y 27.6까지, 셋째는 31.5부터
+      const occlusions: NormRect[] = [[0.4, 28 / 400, 0.2, 3 / 400]];
+      const a = analyzer();
+      const from: string[] = [];
+      for (let k = 0; k < 20; k++)
+        from.push(
+          (await a.ingest(at(0), { profiles: [hud], areaCandidates: cand, occlusions })).areaFrom!,
+        );
+      expect(from).toEqual(Array.from({ length: 20 }, () => 'auto'));
     });
 
     it('화면 종류가 바뀌면 바로 다시 겨룬다', async () => {
