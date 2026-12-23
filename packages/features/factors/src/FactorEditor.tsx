@@ -171,6 +171,8 @@ function Editor({
 
   return (
     <div class="factors-page">
+      {/* 화면의 큰 글자 자리는 이름 칸이라 제목은 소리로만 읽는다 */}
+      <h1 class="uma-visually-hidden">{m.title}</h1>
       <div class="factors-row factors-row--spread">
         <div class="factors-row factors-grow">
           <Button variant="ghost" icon="chevron-left" onClick={() => leaveTo('/factors')}>

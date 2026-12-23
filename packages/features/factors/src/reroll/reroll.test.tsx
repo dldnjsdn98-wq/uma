@@ -114,6 +114,7 @@ describe('재획득 비교 화면', () => {
     await click('새 육성');
     expect(path()).toMatch(/^\/factors\/reroll\/rr/);
     await openById();
+    expect(screen.getByRole('heading', { level: 1, name: '재획득 비교' })).toBeTruthy();
     await click('기존 인자 추가');
     await typeText('스피드 1\n중거리 2');
     await act(
