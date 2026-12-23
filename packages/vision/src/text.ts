@@ -190,6 +190,11 @@ export function stripHorizontalLines(img: RgbaImage, minFraction = 0.12): RgbaIm
  * 막대가 안 보이면(그런 열이 전혀 없음) 0.
  */
 export function barFill(img: RgbaImage, minSaturation = 50, minValue = 180): number {
+  const filled = filledColumns(img, minSaturation, minValue);
+  return Math.round((filled / Math.max(1, img.width)) * 100);
+}
+
+function filledColumns(img: RgbaImage, minSaturation = 50, minValue = 180): number {
   const y0 = Math.floor(img.height * 0.3);
   const y1 = Math.max(y0 + 1, Math.ceil(img.height * 0.7));
   let filled = 0;
@@ -208,7 +213,57 @@ export function barFill(img: RgbaImage, minSaturation = 50, minValue = 180): num
     // 채워진 칸은 밝고 채도가 높다(실기기: 줄어든 칸은 어두운 갈색으로 남아 채도만으로는 채워진 것처럼 보인다)
     if (sat / (y1 - y0) >= minSaturation && val / (y1 - y0) >= minValue) filled++;
   }
-  return Math.round((filled / Math.max(1, img.width)) * 100);
+  return filled;
+}
+
+/** 막대 안쪽의 자리(이미지 안 열)와 채움 비율 */
+export interface BarSpan {
+  x: number;
+  width: number;
+  /** 0~100 */
+  fill: number;
+}
+
+/**
+ * 테두리 있는 가로 막대(육성 체력)의 안쪽을 찾아 채움 비율을 잰다. 최대 체력이 늘면 막대가 오른쪽으로 길어져, 칸을 고정해
+ * 두면 빈 끝이 잘려 가득 찬 것으로 읽힌다(실기기: 98/108 → 100). 막대보다 양옆으로 넉넉히 자른 그림을 넣는다.
+ * 테두리는 안쪽에서부터 흰 줄 · 얇은 어두운 줄 · 흰 바탕이다. 양 끝이 이 모양으로 보이지 않으면 null
+ */
+export function measureBar(img: RgbaImage): BarSpan | null {
+  const y0 = Math.floor(img.height * 0.35);
+  const y1 = Math.max(y0 + 1, Math.ceil(img.height * 0.6));
+  const white: boolean[] = [];
+  for (let x = 0; x < img.width; x++) {
+    let lo = 0;
+    for (let y = y0; y < y1; y++) {
+      const o = (y * img.width + x) * 4;
+      lo += Math.min(img.data[o]!, img.data[o + 1]!, img.data[o + 2]!);
+    }
+    // 채운 색은 채도가 높고 빈 부분은 회색·갈색이라 가장 어두운 채널이 낮다
+    white.push(lo / (y1 - y0) >= 170);
+  }
+  const runs: { white: boolean; x: number; width: number }[] = [];
+  white.forEach((w, x) => {
+    const last = runs.at(-1);
+    if (last?.white === w) last.width++;
+    else runs.push({ white: w, x, width: 1 });
+  });
+  const at = runs.findIndex((r) => !r.white && r.width >= img.height * 3);
+  const thin = (r: (typeof runs)[0] | undefined) => !!r && r.width <= img.height * 0.3;
+  const framed = (side: 1 | -1) =>
+    thin(runs[at + side]) && thin(runs[at + side * 2]) && !!runs[at + side * 3];
+  if (at < 0 || !framed(-1) || !framed(1)) return null;
+  const { x, width } = runs[at]!;
+  const inner = new Uint8ClampedArray(width * img.height * 4);
+  for (let y = 0; y < img.height; y++) {
+    const o = (y * img.width + x) * 4;
+    inner.set(img.data.subarray(o, o + width * 4), y * width * 4);
+  }
+  const filled = filledColumns({ width, height: img.height, data: inner });
+  if (filled >= width - 1) return { x, width, fill: 100 };
+  // 게임은 막대 길이를 둥근 끝이 덮는 자리까지 쳐서 채운다: 그만큼 더해야 숫자와 맞는다(태블릿·폴드 12장에서 ±1)
+  const hidden = img.height * 0.2;
+  return { x, width, fill: Math.round((filled / (width + hidden)) * 100) };
 }
 
 /** 영역 평균색(RGB) */
