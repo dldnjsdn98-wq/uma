@@ -369,10 +369,17 @@ function evaluate(plan: SearchPlan, draft: Draft, row: PoolRow, rentals: readonl
   });
 }
 
-/** 고르는 순서: 미확보 필수 희소도 → 미확보 필수 수 → 가중 합계 → 카드 id */
-const compareChoices = (a: Choice, b: Choice) =>
-  b.scarcity - a.scarcity ||
-  b.must - a.must ||
+/** 칸을 채우는 방식 */
+interface FillMode {
+  /** 보유 카드를 풀돌 대여로 쓰는 쪽도 본다 */
+  rentOwned: boolean;
+  /** 미확보 필수를 주는 카드부터 고른다 */
+  mustFirst: boolean;
+}
+
+/** 고르는 순서: (필수부터면 미확보 필수 희소도 → 미확보 필수 수) → 가중 합계 → 카드 id */
+const compareChoices = (a: Choice, b: Choice, mustFirst: boolean) =>
+  (mustFirst && (b.scarcity - a.scarcity || b.must - a.must)) ||
   b.total - a.total ||
   a.row.card.id.localeCompare(b.row.card.id);
 
@@ -418,7 +425,7 @@ const OWN_OR_RENT = [false, true];
 function bestChoice(
   plan: SearchPlan,
   draft: Draft,
-  rentOwned: boolean,
+  { rentOwned, mustFirst }: FillMode,
   only: string | null,
 ): Choice | null {
   const canRent = draft.rentals < plan.rentalSlots;
@@ -433,13 +440,13 @@ function bestChoice(
     const ways = !card.owned ? RENT : rentOwned && canRent && card.step < 4 ? OWN_OR_RENT : OWN;
     const [own, rent] = evaluate(plan, draft, row, ways);
     const choice = rent && rent.total > own!.total ? rent : own!;
-    if (!best || compareChoices(choice, best) < 0) best = choice;
+    if (!best || compareChoices(choice, best, mustFirst) < 0) best = choice;
   }
   return best;
 }
 
 /** 고정 카드 → 시작 카드(seed) → 가장 좋은 카드 순으로 칸을 채운다 */
-function fillDeck(plan: SearchPlan, seed: string | null, rentOwned: boolean): Run {
+function fillDeck(plan: SearchPlan, seed: string | null, mode: FillMode): Run {
   const draft: Draft = {
     chosen: [],
     covered: new Set(plan.body),
@@ -452,7 +459,7 @@ function fillDeck(plan: SearchPlan, seed: string | null, rentOwned: boolean): Ru
   const placed = draft.chosen.length;
   while (draft.chosen.length < plan.slots) {
     const only = draft.chosen.length === placed ? seed : null;
-    const best = bestChoice(plan, draft, rentOwned, only);
+    const best = bestChoice(plan, draft, mode, only);
     if (!best) break;
     addChoice(plan, draft, best);
   }
@@ -465,9 +472,9 @@ function fillDeck(plan: SearchPlan, seed: string | null, rentOwned: boolean): Ru
   };
 }
 
-/** 시작 카드: 희소한 필수를 주는 카드, 이어서 핵심 대상을 많이 주는 카드 */
-function seedCards(plan: SearchPlan): string[] {
-  const mustSeeds = plan.pool
+/** 희소한 필수를 주는 시작 카드 */
+function mustSeeds(plan: SearchPlan): string[] {
+  return plan.pool
     .filter((r) => r.hits.some((h) => h.skill.must && !plan.body.has(h.skill.id)))
     .map((r) => ({
       id: r.card.id,
@@ -476,17 +483,19 @@ function seedCards(plan: SearchPlan): string[] {
     .sort((a, b) => b.s - a.s || a.id.localeCompare(b.id))
     .slice(0, plan.mustStarts)
     .map((x) => x.id);
-  // 핵심 대상을 많이 주는 카드도 시작점으로(현행 골든처럼 핵심 표시가 없으면 추가 없음)
-  const coreSeeds = plan.pool
+}
+
+/** 핵심 대상을 많이 주는 시작 카드(현행 골든처럼 핵심 표시가 없으면 없음). `except`는 뺀다 */
+function coreSeeds(plan: SearchPlan, except: readonly string[] = []): string[] {
+  return plan.pool
     .map((r) => ({
       id: r.card.id,
       n: r.hits.filter((h) => h.skill.core && !plan.body.has(h.skill.id)).length,
     }))
-    .filter((x) => x.n > 0 && !mustSeeds.includes(x.id))
+    .filter((x) => x.n > 0 && !except.includes(x.id))
     .sort((a, b) => b.n - a.n || a.id.localeCompare(b.id))
     .slice(0, plan.coreStarts)
     .map((x) => x.id);
-  return [...mustSeeds, ...coreSeeds];
 }
 
 /** b가 더 나은 덱인지: 필수 확보 → 핵심 대상 확보 → 가중 합계. 같으면 먼저 찾은 a */
@@ -546,13 +555,22 @@ export function balancedDeck(
   opts: DeckSearchOptions = {},
 ): DeckSearchResult {
   const plan = planSearch(candidates, skills, opts);
-  const seeds = [null, ...seedCards(plan)];
   // 보유 카드 대여는 대여 칸을 써 버리므로, 쓰는 탐색과 안 쓰는 탐색을 둘 다 돌려 나은 쪽을 고른다
   const rentModes = plan.pool.some((r) => r.card.owned && r.card.step < 4)
     ? [false, true]
     : [false];
-  const best = rentModes
-    .flatMap((rentOwned) => seeds.map((seed) => fillDeck(plan, seed, rentOwned)))
+  const must = mustSeeds(plan);
+  const passes = [{ mustFirst: true, seeds: [null, ...must, ...coreSeeds(plan, must)] }];
+  // 필수 카드부터 고르면 핵심 대상을 더 많이 덮는 덱을 놓칠 수 있다. 필수를 앞세우지 않은 탐색도 돌리고,
+  // 필수 확보 → 핵심 확보 순으로 견준다(핵심 표시가 없으면 현행 탐색만, D123)
+  if (plan.required.length && plan.coreIds.length)
+    passes.push({ mustFirst: false, seeds: [null, ...coreSeeds(plan)] });
+  const best = passes
+    .flatMap(({ mustFirst, seeds }) =>
+      rentModes.flatMap((rentOwned) =>
+        seeds.map((seed) => fillDeck(plan, seed, { rentOwned, mustFirst })),
+      ),
+    )
     .reduce((a, b) => (isBetter(b, a) ? b : a));
   const { chosen, covered } = best.draft;
   return {

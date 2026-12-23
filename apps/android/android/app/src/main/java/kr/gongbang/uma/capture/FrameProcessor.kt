@@ -27,6 +27,9 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
     private val area = GameArea.Stabilizer()
     private val guard = OverlayGuard()
 
+    /** 회전 뒤 그림이 옛 크기 자리에 남았는지(D109) */
+    val fit = RotationFit()
+
     /** 넓은 화면에서 찾은 가운데 기둥(원본 프레임 좌표). 자르지 않고 파이프라인에 영역 후보로 보낸다 */
     private var pillarCandidate: GameArea.Rect? = null
 
@@ -85,10 +88,12 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
         val h = bmp.height
         val sig = signature(bmp, w)
         CaptureSession.count(FrameGate.isBlack(sig), w, h)
+        val stale = fit.seen(isStale(now, bmp, w, h))
         if (!gate.offer(now, sig, sensitive = OutlineOverlay.drawn != null)) return
         eraseOutlines(bmp, w)
         val frame = if (bmp.width == w) bmp else Bitmap.createBitmap(bmp, 0, 0, w, h)
-        val game = gameArea(frame, w, h)
+        // 어긋난 그림으로 영역을 고정하면 다시 회전할 때까지 잘못 자른다
+        val game = if (stale) null else gameArea(frame, w, h)
         val crop = game?.takeIf { it.w != w || it.h != h }
         val sent = if (crop != null) Bitmap.createBitmap(frame, crop.x, crop.y, crop.w, crop.h) else frame
         val shot = if (guard.offer(now, overlayGrid(sent))) encode(frame, sent, crop) else null
@@ -102,9 +107,20 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
         }
         CaptureSession.area = game
         val (sw, sh) = screen.size()
-        CaptureSession.updateView(if (contentVisible) CaptureView(sw, sh, w, h, crop) else null)
+        CaptureSession.updateView(if (contentVisible && !stale) CaptureView(sw, sh, w, h, crop) else null)
         publish(now, shot, crop, w, h)
         OutlineOverlay.frameSent()
+    }
+
+    private fun isStale(now: Long, bmp: Bitmap, w: Int, h: Int): Boolean {
+        val (fw, fh) = fit.watching(now) ?: return false
+        val sw = (w / 4).coerceAtLeast(8)
+        val sh = (h * sw / w).coerceAtLeast(8)
+        val r = RotationFit.staleRect(screen.size(), fw * sw / w to fh * sw / w, sw, sh) ?: return false
+        val frame = if (bmp.width == w) bmp else Bitmap.createBitmap(bmp, 0, 0, w, h)
+        val px = scaledPixels(frame, sw, sh)
+        if (frame !== bmp) frame.recycle()
+        return RotationFit.isStale(px, sw, sh, r)
     }
 
     /** 그림을 비트맵으로 복사한다. 폭은 행 여백을 포함한다(그림 폭보다 넓을 수 있음) */

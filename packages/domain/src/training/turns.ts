@@ -69,6 +69,8 @@ function valueGate(rule: GateRule) {
     /** 읽은 값을 받아들이면 true. 아니면 기억해 두고 다음 값과 견준다 */
     accept(v: number, turn: number, agree: number | undefined): boolean {
       const last = known;
+      // agree 0은 새로 읽은 값이 아니라 확인을 기다리는 동안 낸 앞의 값이다: 근거로 세지 않는다
+      if (agree === 0 && last != null) return v === last;
       const jump = last != null && jumped(v, last);
       const suspect =
         last != null && (v < last * rule.dropMin || (jump && trusted && agree !== undefined));
@@ -111,6 +113,32 @@ type SetTurn = Extract<TrainingEntry, { kind: 'set-turn' }>;
 /** 주니어급 데뷔전 전("주니어급 데뷔 이전"): 시기 글자로는 턴을 가를 수 없다 */
 const isBeforeDebut = (text: string | null | undefined) =>
   !!text && /데뷔(?:이전|전$|前)/.test(text.normalize('NFKC').replace(/\s+/g, ''));
+
+/** 이 비율 아래로 내려가야 줄었다고 본다(끝자리 오독은 뺀다) */
+const DROPPED = 0.97;
+/** 새 육성으로 보는 기준: 스탯 5종과 스킬 Pt 가운데 함께 줄어야 하는 수(그중 스탯은 둘 이상) */
+export const NEW_RUN_DROPS = 3;
+
+/**
+ * 앞의 줄과 견줘 줄 수 없는 값이 여럿 함께 줄었는지(다른 육성). agree 0은 이 화면에서 읽은 값이 아니라 확인을 기다리는
+ * 동안(또는 가려진 동안) 낸 앞의 값이므로 줄었는지 아직 모른다: 그 칸에 따라 답이 갈리면 'unsure'(D126)
+ */
+export function droppedTogether(
+  before: Pick<TurnSnapshot, 'stats' | 'skillPt'>,
+  hud: Pick<Hud, 'stats' | 'skillPt' | 'agree'>,
+  /** 끝낸 육성 뒤에는 스탯 둘만 줄어도 된다(D87) */
+  ended = false,
+): 'yes' | 'unsure' | 'no' {
+  const look = (was: number | null | undefined, now: number | null, agree: number | undefined) =>
+    was == null || now == null ? 'no' : agree === 0 ? 'unsure' : now < was * DROPPED ? 'yes' : 'no';
+  const stats = before.stats.map((v, i) => look(v, cleanStat(hud.stats[i]), hud.agree?.stats[i]));
+  const pt = look(before.skillPt, hud.skillPt, hud.agree?.skillPt);
+  const enough = (...as: string[]) => {
+    const n = stats.filter((x) => as.includes(x)).length;
+    return n >= 2 && (ended || n + Number(as.includes(pt)) >= NEW_RUN_DROPS);
+  };
+  return enough('yes') ? 'yes' : enough('yes', 'unsure') ? 'unsure' : 'no';
+}
 
 export function turnTracker() {
   const turns = new Map<number, TurnSnapshot>();
@@ -212,6 +240,8 @@ export function turnTracker() {
       return guessed;
     }
     if (read < last) {
+      // 다른 육성을 이어 적는 경우([되돌리기]): 앞 육성의 줄은 약해도 지우지 않는다
+      if (row && droppedTogether(row, e) === 'yes') return read;
       // 되돌아갈 수 없다: 약한 줄이 틀렸거나, 이번에 잘못 읽었다
       let top = last;
       while (top > read && weak.has(top)) {
@@ -223,7 +253,15 @@ export function turnTracker() {
         guessed = null;
         return turnBeforeDebut(e, read);
       }
-      return row && !dropped(e, row) ? last : read;
+      // 이번에 잘못 읽었다: 못 읽은 것과 같이 다룬다. 앞 턴의 줄을 이 화면의 값으로 덮지 않는다(D128)
+      return row && !dropped(e, row) ? turnBeforeDebut(e, null) : read;
+    }
+    // 짐작한 줄과 값이 같으면 그 줄이 바로 이 턴이었다: 헛 줄로 남기지 않는다
+    if (row && guessed === last && read > last && !moved(e, row) && !dropped(e, row)) {
+      removeWeak(last);
+      lastTurn = Math.max(0, ...turns.keys()) || null;
+      guessed = null;
+      return turnBeforeDebut(e, read);
     }
     // 바로 다음 턴으로 이어지면 앞의 줄도 맞다. 건너뛰었으면 아직 모른다
     if (read <= last + 1) weak.delete(last);
@@ -245,6 +283,10 @@ export function turnTracker() {
     const date = parseTrainingDate(e.dateText, lastTurn, e.turnsLeft);
     const before = isBeforeDebut(e.dateText);
     const read = before ? (parseTrainingDate(e.dateText, null, e.turnsLeft)?.turn ?? null) : null;
+    // 턴은 되돌아갔는데 값은 아직 앞 육성의 것일 수 있다: 확인된 HUD가 같은 key로 다시 온다(D126)
+    const at = lastTurn == null ? undefined : turns.get(lastTurn);
+    const now = before ? read : (parseTrainingDate(e.dateText, null, e.turnsLeft)?.turn ?? null);
+    if (at && now != null && now < at.turn && droppedTogether(at, e) === 'unsure') return;
     // 시기를 못 읽어도(실기기 글꼴·위치 차이) 스탯은 남긴다: 직전 턴, 그것도 없으면 0(시기 모름)
     const turn =
       before && (lastTurn == null || lastTurn <= DEBUT_TURN)

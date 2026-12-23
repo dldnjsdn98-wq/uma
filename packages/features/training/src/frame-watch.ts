@@ -16,9 +16,15 @@ export const cover = signal<TrainingCover>(null);
 /** 이벤트를 보던 중에 패널이 제목을 덮어 화면을 못 알아봄: 보여 주던 선택지를 그대로 둔다 */
 export const eventHeld = signal(false);
 
-/** 육성 화면을 읽던 중에 패널이 덮어 못 알아보게 됐는지(D102). `trainingCover`에 넘긴다 */
-export const hudHeld = (): boolean => fromHud;
-let fromHud = false;
+/**
+ * 턴·스탯을 읽은 값이 지금 턴의 것인지(TRN-13). 가리지 않은 육성 화면을 처리할 때마다 늘고, 다른 육성 화면을 보거나
+ * 멈추면 0(턴이 지났을 수 있다). 패널이 덮은 동안에는 그대로다
+ */
+export const hudRead = signal(0);
+
+/** 읽던 화면. 패널이 덮어 못 알아보게 된 동안에도 남는다(D102, D111). `trainingCover`에 넘긴다 */
+export const readingFrom = (): TrainingCover => from;
+let from: TrainingCover = null;
 /** 덮인 자리를 모른 채 못 알아본 프레임 수. 패널이 막 열릴 때 한두 장은 자리가 늦게 온다 */
 let unexplained = 0;
 
@@ -31,7 +37,10 @@ let inTraining = false;
 export function startFrameWatch(): void {
   stopFrameWatch();
   lastAt = Date.now();
-  timer = setInterval(() => (stalled.value = Date.now() - lastAt >= STALL_MS), 5000);
+  timer = setInterval(() => {
+    stalled.value = Date.now() - lastAt >= STALL_MS;
+    if (stalled.value) hudRead.value = 0;
+  }, 5000);
 }
 
 export function stopFrameWatch(): void {
@@ -42,19 +51,24 @@ export function stopFrameWatch(): void {
   stalled.value = false;
   cover.value = null;
   eventHeld.value = false;
-  fromHud = false;
+  hudRead.value = 0;
+  from = null;
   unexplained = 0;
 }
 
 export function watchFrame(kind: ScreenKind, on: TrainingCover): void {
   lastAt = Date.now();
   stalled.value = false;
+  if (kind === 'training-hud') {
+    if (!on) hudRead.value++;
+  } else if (kind.startsWith('training-')) hudRead.value = 0;
   inTraining ||= kind.startsWith('training-');
   covered = on && inTraining ? covered + 1 : 0;
   cover.value = covered >= COVER_FRAMES ? on : null;
-  if (kind === 'training-hud' || (fromHud && on === 'hud')) {
-    fromHud = true;
+  const now = kind === 'training-hud' ? 'hud' : kind === 'training-event' ? 'event' : null;
+  if (now || (on && on === from && kind === 'other')) {
+    from = now ?? from;
     unexplained = 0;
-  } else if (kind !== 'other' || on || ++unexplained > 2) fromHud = false;
-  eventHeld.value = kind === 'training-event' || (eventHeld.value && on === 'event');
+  } else if (kind !== 'other' || on || ++unexplained > 2) from = null;
+  eventHeld.value = from === 'event';
 }

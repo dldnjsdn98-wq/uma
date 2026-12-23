@@ -2,7 +2,7 @@ import { useSignal } from '@preact/signals';
 import { useMemo } from 'preact/hooks';
 import type { Goal, GoalProfile, SkillGrade } from '@uma/schema/goal';
 import { raceContext } from '@uma/domain/race';
-import { intents, todayKst } from '@uma/runtime';
+import { intents, navigate, todayKst } from '@uma/runtime';
 import {
   Badge,
   Button,
@@ -280,14 +280,20 @@ export function ProfileView({
       </div>
       <div class="goal-row goal-row--spread">
         <StatsPanel profile={profile} />
-        <Button
-          variant="ghost"
-          size="sm"
-          icon="flask"
-          onClick={() => void intents.send('stamina.open', { fromGoal: true }).catch(saveFailed)}
-        >
-          {m.stats.openStamina}
-        </Button>
+        <div class="goal-row">
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="flask"
+            onClick={() => void intents.send('stamina.open', { fromGoal: true }).catch(saveFailed)}
+          >
+            {m.stats.openStamina}
+          </Button>
+          {/* 완성 주자 분석(T20). 기능끼리는 경로로만 잇는다 */}
+          <Button variant="ghost" size="sm" icon="trophy" onClick={() => navigate('/runners')}>
+            {m.stats.checkRunner}
+          </Button>
+        </div>
       </div>
       <section class="goal-section" aria-labelledby="goal-top">
         <div class="goal-row goal-row--spread">

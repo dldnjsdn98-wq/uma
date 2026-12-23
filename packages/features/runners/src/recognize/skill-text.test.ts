@@ -1,0 +1,55 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { createDataClient } from '@uma/data';
+import { readFromDirectory } from '@uma/data/node';
+import { buildSkillIndex, type SkillIndex } from '@uma/domain/skills';
+import { buildSkillDictionary } from '@uma/domain/training';
+import { readSkillLines, splitSkillText, type SkillTextContext } from './skill-text.ts';
+
+let index: SkillIndex;
+let ctx: SkillTextContext;
+beforeAll(async () => {
+  const client = createDataClient({ fetchJson: readFromDirectory() });
+  index = buildSkillIndex(await client.load('skillIndex'), await client.load('skillDetails'));
+  ctx = {
+    index,
+    names: buildSkillDictionary(index.all.filter((s) => s.localized)),
+    uniqueIds: [],
+  };
+});
+const read = (text: string, uniqueIds: string[] = []) =>
+  readSkillLines(splitSkillText(text, ctx.names), { ...ctx, uniqueIds });
+
+describe('글자 → 스킬', () => {
+  it('줄과 쉼표로 나누고 기호와 레벨을 뗀다. 중복은 한 번만', () => {
+    const r = read('충동\n- 천부적인 재능, 정점을 향해\n\n충동 Lv.4');
+    expect(r.exact).toEqual(['203781', '203831', '203832']);
+    expect(r).toMatchObject({ guess: [], unknown: [] });
+  });
+
+  it('이름에 쉼표가 든 스킬은 나누지 않는다', () => {
+    const skill = index.all.find((s) => s.name === '레디, 땅!')!;
+    expect(read('레디, 땅!').exact).toEqual([skill.id]);
+  });
+
+  it('◎와 ○를 구분한다', () => {
+    const name = (id: string) => index.byId(id)!.name;
+    const [double, circle] = ['◎', '○'].map((x) => read(`선입 코너${x}`).exact[0]!);
+    expect([name(double!), name(circle!)]).toEqual(['선입 코너◎', '선입 코너○']);
+    // 글자 인식은 ○를 자음 ㅇ으로 읽는다
+    expect(read('선입 코너ㅇ').exact).toEqual([circle]);
+  });
+
+  it('이름이 같으면 그 주자의 본체 고유, 다른 주자면 계승으로 본다', () => {
+    const own = read('스칼렛 릴리의 고양', ['100971']).exact;
+    const other = read('스칼렛 릴리의 고양').exact;
+    expect(own).toEqual(['100971']);
+    expect(index.byId(other[0]!)).toMatchObject({ inherited: true, parents: ['100971'] });
+  });
+
+  it('비슷한 이름은 넣지 않고 따로 알린다', () => {
+    const r = read('천부적인 재눙\n아무 글자나 적은 줄');
+    expect(r.exact).toEqual([]);
+    expect(r.guess).toEqual([{ skillId: '203831', raw: '천부적인 재눙' }]);
+    expect(r.unknown).toEqual(['아무 글자나 적은 줄']);
+  });
+});

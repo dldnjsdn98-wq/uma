@@ -7,6 +7,7 @@ export * from './catalog.ts';
 export * from './session.ts';
 export * from './views.ts';
 export * from './events.ts';
+export * from './choices.ts';
 export * from './scenario.ts';
 export * from './deck-skills.ts';
 export * from './my-events.ts';

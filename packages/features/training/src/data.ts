@@ -8,6 +8,7 @@ import {
   buildEventIndex,
   buildSkillDictionary,
   buildTitleLookup,
+  distinctEvents,
   type TitleOwner,
   type EventIndex,
   type SkillDictionary,
@@ -82,11 +83,18 @@ export const deckEvents = signal<DeckEvents | null>(null);
 export interface ExtraOwners {
   supports: readonly string[];
   chara: string | null;
+  /** 같은 제목이 여러 카드에 있어 주인을 모르는 이벤트. 그 이벤트만 더 넣는다 */
+  shared: readonly TitleOwner[];
 }
-const NO_EXTRA: ExtraOwners = { supports: [], chara: null };
+const NO_EXTRA: ExtraOwners = { supports: [], chara: null, shared: [] };
 
 const deckKey = (d: TrainingDeck, x: ExtraOwners) =>
-  [d.trainee ?? x.chara ?? '', ...d.supports.map((s) => s ?? ''), ...x.supports].join('|');
+  [
+    d.trainee ?? x.chara ?? '',
+    ...d.supports.map((s) => s ?? ''),
+    ...x.supports,
+    ...x.shared.map((o) => o.eventId),
+  ].join('|');
 
 /**
  * 덱(+ 제목으로 찾은 주인)이 바뀌면 이벤트 대조표를 다시 만든다(같으면 그대로). 덱이 비어도 공통 이벤트는 넣는다
@@ -118,7 +126,7 @@ export async function loadDeckEvents(
     ...extra.supports.filter((id) => !deck.supports.includes(id)),
   ];
   try {
-    const [supports, chara, common] = await Promise.all([
+    const [supports, chara, common, shared] = await Promise.all([
       Promise.all(
         supportIds.map(async (id) =>
           id ? { id, file: await orNull(c.trainingEvents('support', id)) } : null,
@@ -128,6 +136,11 @@ export async function loadDeckEvents(
         ? orNull(c.trainingEvents('chara', trainee).then((file) => ({ id: trainee, file })))
         : Promise.resolve(null),
       orNull(c.trainingEvents('common')),
+      Promise.all(
+        extra.shared.map(async (o) =>
+          (await orNull(c.trainingEvents(o.kind, o.id)))?.items.find((e) => e.id === o.eventId),
+        ),
+      ),
     ]);
     const attribution =
       common?.attribution.text ??
@@ -136,7 +149,13 @@ export async function loadDeckEvents(
       null;
     // 그 사이 덱이 또 바뀌었으면 버린다
     if (requested !== key) return;
-    deckEvents.value = { key, index: buildEventIndex({ supports, chara, common }), attribution };
+    const index = buildEventIndex({
+      supports,
+      chara,
+      common,
+      shared: distinctEvents(shared.filter((e) => !!e)),
+    });
+    deckEvents.value = { key, index, attribution };
     setFailed({ events: failed });
   } catch {
     if (requested !== key) return;

@@ -3,9 +3,8 @@
  * - 카드 방식 12개체(2열, 청·적·녹·흰 카드) + 블록 방식 4개체(1열 목록)
  * - 인식 → 사전 이름 보정(suggestFactorName) 후 이름·별·카드 색을 정답과 비교
  * - `FACTORS_OCR_REPORT=1`이면 packages/features/factors/docs/ocr-accuracy.md에 표를 쓴다.
- * 한글 글꼴이 없는 환경에서는 건너뛴다.
+ * 한글 글꼴이 없으면 건너뛴다(CI에서는 실패).
  */
-import { execSync } from 'node:child_process';
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -24,6 +23,7 @@ import {
 } from '@uma/domain/factors';
 import { recognizeFactorImages, type RecognizedRow } from '@uma/feature-factors/recognize';
 import type { FactorCatalogFile, FactorDetailsFile, SkillIndexFile } from '@uma/schema/data';
+import { hasKoreanFont } from '../../../fixtures/shared/korean-font.ts';
 import {
   factorCardsSvg,
   factorListSvg,
@@ -44,14 +44,6 @@ for (const l of ['kor', 'eng'])
     ),
     path.join(LANG, `${l}.traineddata.gz`),
   );
-const hasKoreanFont = (() => {
-  try {
-    return execSync('fc-list :lang=ko', { encoding: 'utf8' }).trim().length > 0;
-  } catch {
-    return false;
-  }
-})();
-
 const json = <T>(rel: string): T => require(path.join(ROOT, rel)) as T;
 const skills = json<SkillIndexFile>('packages/data/generated/skills/index.json').items;
 const catalog = buildFactorCatalog({

@@ -131,22 +131,37 @@ export interface TimelineRow extends TurnSnapshot {
   action: TurnAction | null;
 }
 
-/** 스탯 변화로 행동 추정: 한 스탯이 가장 크게(5 이상) 오르면 그 훈련, 스탯이 그대로고 체력이 오르면 휴식 */
+/** 휴식 뒤 이벤트로 스탯이 조금 오를 수 있다(실기기 APK 120: 체력 +64, 근성 +10) */
+const REST_ENERGY = 25;
+const REST_STAT_MAX = 15;
+
+/**
+ * 바로 앞 턴과의 차이로 행동 추정. 뚜렷할 때만 정하고 나머지는 모름으로 둔다(D114).
+ * - 휴식: 체력이 크게 올랐고 스탯은 그대로거나 조금만 올랐다
+ * - 훈련: 한 스탯이 가장 크게 올랐고 체력이 그 훈련답게 바뀌었다(지능은 거의 그대로, 나머지는 줄어든다). 레이스는 체력이
+ *   거의 줄지 않고, 여러 스탯과 스킬 Pt가 함께 크게 오른다
+ */
 export function inferAction(prev: TurnSnapshot, cur: TurnSnapshot): TurnAction {
-  const d = STAT_KEYS.map((_, i) => {
+  const unknown: TurnAction = { kind: 'unknown' };
+  if (cur.turn !== prev.turn + 1 || prev.energy == null || cur.energy == null) return unknown;
+  const d: number[] = [];
+  for (const i of STAT_KEYS.keys()) {
     const a = prev.stats[i];
     const b = cur.stats[i];
-    return a != null && b != null ? b - a : null;
-  });
-  const known = d.filter((x): x is number => x !== null);
-  if (!known.length) return { kind: 'unknown' };
-  const max = Math.max(...known);
-  const at = d.indexOf(max);
-  const second = [...known].sort((a, b) => b - a)[1] ?? -Infinity;
-  if (max >= 5 && max > second) return { kind: 'train', stat: STAT_KEYS[at]! };
-  if (max <= 0 && prev.energy != null && cur.energy != null && cur.energy - prev.energy >= 15)
+    if (a == null || b == null) return unknown;
+    d.push(b - a);
+  }
+  const energy = cur.energy - prev.energy;
+  const max = Math.max(...d);
+  if ((max <= 0 && energy >= 15) || (max <= REST_STAT_MAX && energy >= REST_ENERGY))
     return { kind: 'rest' };
-  return { kind: 'unknown' };
+  const second = [...d].sort((a, b) => b - a)[1]!;
+  const pt = prev.skillPt != null && cur.skillPt != null ? cur.skillPt - prev.skillPt : 0;
+  // 훈련은 스탯 두세 가지만 올린다. Pt가 스탯보다 많이 올랐으면 레이스일 수 있다
+  if (max < 5 || max === second || d.filter((x) => x > 0).length > 3 || pt > max) return unknown;
+  const stat = STAT_KEYS[d.indexOf(max)]!;
+  const fits = stat === 'wit' ? energy >= -3 && energy <= 15 : energy <= -5;
+  return fits ? { kind: 'train', stat } : unknown;
 }
 
 export function timeline(state: TrainingState): TimelineRow[] {

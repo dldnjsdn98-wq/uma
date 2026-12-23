@@ -1,5 +1,6 @@
 import { usePlatform } from '@uma/runtime';
 import { Badge, Button, HelpIcon, IconButton, Switch } from '@uma/ui';
+import { adviceOn, setAdviceOn } from './advice/advice-state.ts';
 import { stalled } from './frame-watch.ts';
 import { m } from './messages.ts';
 import { overlayState, setClickThrough } from './overlay-state.ts';
@@ -54,6 +55,11 @@ export function LiveBar({ onVideo }: { onVideo?: () => void }) {
         </span>
       )}
       <span class="training-spacer" />
+      <Switch
+        checked={adviceOn.value}
+        onChange={(v) => void setAdviceOn(v)}
+        label={m.advice.toggle}
+      />
       {on && (
         <Button size="sm" variant="ghost" onClick={() => pauseLive(!paused.value)}>
           {paused.value ? m.resume : m.pause}

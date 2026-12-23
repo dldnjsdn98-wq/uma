@@ -123,7 +123,10 @@ describe.skipIf(!hasKoreanFont)('태블릿 실기기 프레임: 글자·카드',
     const race = await load('tablet_hud_race.jpg');
     const events = await run([await load('tablet_hud_left02.jpg'), race, race], ocr);
     const turns = events.flatMap((e) => (e.type === 'training-hud' ? [e.turnsLeft] : []));
-    expect(turns).toEqual([2, null]);
+    // 같은 화면을 다시 읽으면 값은 같고 새로 읽은 횟수(agree)만 늘어 사건이 더 나올 수 있다
+    expect(turns.length).toBeGreaterThan(1);
+    expect(turns[0]).toBe(2);
+    expect(turns.slice(1).every((t) => t === null)).toBe(true);
     const hud = last(events, 'training-hud');
     expect(hud.stats).toEqual(w.stats);
     expect(hud.skillPt).toBe(w.skillPt);

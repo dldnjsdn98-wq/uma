@@ -149,6 +149,18 @@ export type IntentMap = {
     payload: { cardId: string; targetSkills?: string[]; mainDeck?: (string | null)[] };
     result: void;
   };
+  /**
+   * 챙길 스킬로 카드 찾기(DECK-14)에 스킬을 더하고 덱 화면의 그 칸을 펼친다. 받는 쪽: deck — T07, 보내는 쪽: runners(T20, RUN-03)
+   * - 이미 담은 스킬, 직접 고정한 카드, 인자작 대상, 본육성 덱은 바꾸지 않는다.
+   * - 담을 수 있는 수를 넘으면 앞에서부터 담고, 못 담은 수는 덱 화면이 알린다.
+   * - 데이터를 못 읽거나 저장하지 못하면 아무것도 바꾸지 않고 오류를 낸다.
+   * 결과 `added`는 새로 담은 수(이미 담은 것은 빼고 셈), `unknown`은 스킬 데이터에 없거나
+   * 흰 인자로도 서포트 카드로도 얻을 수 없는 id(담지 않음)
+   */
+  'deck.wantSkills': {
+    payload: { skillIds: string[] };
+    result: { added: number; unknown: string[] };
+  };
 
   /** 샘플: T00 계약 시연용(features/_example). 실제 기능은 쓰지 않는다. */
   '_example.echo': { payload: { text: string }; result: { text: string; at: string } };

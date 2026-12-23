@@ -5,6 +5,7 @@ import type {
   SkillIndexItem,
 } from '@uma/schema/data';
 import type { z } from 'zod';
+import type { SkillEvolution } from '../collect/skill-evolutions';
 import { byId, cmpStr, sid, uniqSorted } from '../util';
 
 export interface SkillsOutput {
@@ -69,7 +70,23 @@ function toDetail(id: string, s: any, d: any, groups: ConditionGroup[]): SkillDe
   };
 }
 
-export function buildSkills(skills: any, details: any, inheritedSrc: any): SkillsOutput {
+/** 진화 스킬에 원래 스킬을 붙인다. 목록에 아직 없는 진화 스킬은 넘어간다 */
+function linkEvolutions(index: SkillIndexItem[], evolutions: readonly SkillEvolution[]): void {
+  const items = new Map(index.map((s) => [s.id, s]));
+  for (const { id, from, cardId, scenario } of evolutions) {
+    const s = items.get(id);
+    if (!s) continue;
+    if (!items.has(from)) throw new Error(`skill ${id}: 원래 스킬 ${from} 없음`);
+    s.evolvesFrom = { skillId: from, cardId, scenario };
+  }
+}
+
+export function buildSkills(
+  skills: any,
+  details: any,
+  inheritedSrc: any,
+  evolutions: readonly SkillEvolution[],
+): SkillsOutput {
   const warnings: string[] = [];
   const detailById = new Map<string, any>(details.skills.map((d: any) => [sid(d.id), d]));
   const index: SkillIndexItem[] = [];
@@ -87,6 +104,7 @@ export function buildSkills(skills: any, details: any, inheritedSrc: any): Skill
     index.push(toIndexItem(id, s, d?.cost, groups));
     out.push(toDetail(id, s, d, groups));
   }
+  linkEvolutions(index, evolutions);
   index.sort(byId);
   out.sort(byId);
 

@@ -11,6 +11,7 @@ import {
 } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
 import { cleanOcrText } from './factor.ts';
+import { similarity } from './support-name.ts';
 import {
   AGREE,
   attempt,
@@ -87,13 +88,25 @@ function dialogRect(frame: AnalyzedFrame): Rect | null {
   return { x: g.a.x + g.a.width * 0.05, y: top, width: g.a.width * 0.9, height: bottom - top };
 }
 
+/**
+ * 다 읽은 뒤 제목 그림의 한 칸이라도 이보다 바뀌면 제목을 다시 읽어 본다(D130). 띠 색이 같은 이벤트끼리는 평균 차이가
+ * 작아(태블릿 실측 9.9) NEW_TEXT로는 모른다. 같은 제목은 흐려지거나 어두워져도 19 이하, 다른 제목은 70 이상이었다
+ */
+const TITLE_CHANGED = 40;
+/** 다시 읽은 제목이 앞의 제목과 이보다 닮았으면 같은 제목(글자 몇 개를 잘못 읽음) */
+const SAME_TITLE = 0.6;
+
 /** 이벤트 하나(같은 key)를 읽는 동안 모은 것 */
 interface EventReads {
   titleSig: Uint8Array | null;
   titles: string[];
   tries: number;
+  /** 다 읽은 뒤 다르게 읽힌 제목과, 그것을 읽어 본 횟수 */
+  other: { title: string | null; tries: number };
   choices: string[];
   choiceReads: number;
+  /** 마지막으로 읽을 때 찾은 단추 수 */
+  bands: number;
   dialogSig: Uint8Array | null;
   hintReads: number;
   hintSeen: Set<string>;
@@ -103,8 +116,10 @@ const newReads = (): EventReads => ({
   titleSig: null,
   titles: [],
   tries: 0,
+  other: { title: null, tries: 0 },
   choices: [],
   choiceReads: 0,
+  bands: 0,
   dialogSig: null,
   hintReads: 0,
   hintSeen: new Set(),
@@ -114,8 +129,15 @@ const newReads = (): EventReads => ({
  * 선택지 글자. 단추를 색(밝은 가로 띠)으로 찾는다: 기기 화면비에 따라 단추 높이가 달라 고정 칸이 빗나갔다
  * (태블릿 choices=0). 띠가 없으면 고정 칸
  */
-async function readChoices(frame: AnalyzedFrame, ctx: RecognizerContext, key: string) {
+async function readChoices(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  key: string,
+  /** 다 읽은 뒤: 단추가 둘 이상 새로 나온 때만 다시 읽는다 */
+  lateOnly: boolean,
+): Promise<{ read: string[]; bands: number } | null> {
   const found = await findChoices(frame, ctx);
+  if (lateOnly && found.bands.length < 2) return null;
   const slots = found.bands.length ? found.bands : fixedChoices(frame);
   // 단추 하나라도 패널에 덮이면 일부만 읽게 되니 다음 프레임으로 미룬다(D85)
   if (slots.some((s) => covered(frame, s, COVER_LINE))) return null;
@@ -127,7 +149,7 @@ async function readChoices(frame: AnalyzedFrame, ctx: RecognizerContext, key: st
   ctx.debug?.(
     `UmaCapture choices key=${key} bands=${found.bands.length} read=${read.length} window=${found.window ? 1 : 0}`,
   );
-  return read;
+  return { read, bands: found.bands.length };
 }
 
 /** 프로필의 고정 선택지 칸(처음부터 이어진 것만) */
@@ -182,6 +204,32 @@ async function readDialogHints(
   return out;
 }
 
+/**
+ * 다른 화면 없이 바로 이어진 다음 이벤트인지(D130): 제목 그림이 바뀌었고 두 번 연달아 같은 다른 제목으로 읽히면 true.
+ * 우리 패널·버블이 제목에 조금이라도 걸치면 그림이 바뀐 까닭을 알 수 없어 보지 않는다(D111)
+ */
+async function titleReplaced(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  reads: EventReads,
+  rect: Rect,
+  sig: Uint8Array,
+  title: string,
+): Promise<boolean> {
+  if (covered(frame, rect, 0)) return false;
+  if (signatureMaxDiff(sig, reads.titleSig) <= TITLE_CHANGED) {
+    reads.other = { title: null, tries: 0 };
+    return false;
+  }
+  if (reads.other.tries >= MAX_TEXT_READS) return false;
+  const r = await readRegion(frame, ctx, rect, { white: true });
+  const before = reads.other.title;
+  const now = r.text && voteKey(r.text);
+  const other = now && similarity(now, voteKey(title)) < SAME_TITLE ? now : null;
+  reads.other = { title: other, tries: reads.other.tries + 1 };
+  return !!other && !!before && similarity(other, before) >= SAME_TITLE;
+}
+
 /** 이벤트 화면(TRN-04): 제목(다수결)과 선택지 원문 */
 export function trainingEventRecognizer(): ScreenRecognizer {
   let segment = 0;
@@ -210,18 +258,35 @@ export function trainingEventRecognizer(): ScreenRecognizer {
       } else {
         // 다 읽은 뒤에도 제목 영역이 크게 바뀌면 다음 이벤트
         const img = await ctx.analyzer.crop(frame.info.id, tr, 4096);
-        if (reads.titleSig && signatureDiff(regionSignature(img), reads.titleSig) > NEW_TEXT) {
+        const sig = regionSignature(img);
+        const title = v0.value;
+        if (
+          reads.titleSig &&
+          (signatureDiff(sig, reads.titleSig) > NEW_TEXT ||
+            (title &&
+              (await attempt(ctx, 'event title', () =>
+                titleReplaced(frame, ctx, reads, tr, sig, title),
+              ))))
+        ) {
           reset();
           return this.recognize(frame, ctx);
         }
       }
       const key = `e${segment}`;
-      // 들어온 다음 프레임부터(등장 효과가 끝난 뒤). 선택지는 두 번까지
-      if (!frame.kindChanged && reads.choiceReads < 2) {
-        const read = await attempt(ctx, `choices key=${key}`, () => readChoices(frame, ctx, key));
-        if (read) {
-          reads.choiceReads++;
-          if (read.length >= reads.choices.length) reads.choices = read;
+      // 들어온 다음 프레임부터(등장 효과가 끝난 뒤). 선택지는 두 번까지. 대화가 먼저 나오는 이벤트는 단추가 늦게 나오므로,
+      // 그동안 단추를 못 찾았으면 나온 뒤에 다시 읽는다(D114)
+      const late = reads.choiceReads >= 2;
+      if (!frame.kindChanged && (!late || reads.bands < 2)) {
+        const got = await attempt(ctx, `choices key=${key}`, () =>
+          readChoices(frame, ctx, key, late),
+        );
+        if (got) {
+          // 늦게 나온 단추는 등장 효과가 끝난 다음 프레임에 한 번 더 읽는다
+          reads.choiceReads = late ? 1 : reads.choiceReads + 1;
+          // 단추 없이 읽은 글자는 배경 그림일 수 있다: 단추를 찾으면 그쪽을 쓴다
+          if (got.read.length >= reads.choices.length || (got.bands >= 2 && reads.bands < 2))
+            reads.choices = got.read;
+          reads.bands = Math.max(reads.bands, got.bands);
         }
       }
       const hints =

@@ -189,6 +189,36 @@ class ScreenCaptureService : Service() {
         dropWaiting()
         old?.close()
         frames?.reset()
+        val h2 = handler ?: return
+        h2.removeCallbacks(checkFit)
+        if (old == null) return
+        frames?.fit?.resized(SystemClock.elapsedRealtime(), old.width to old.height)
+        h2.postDelayed(checkFit, FIT_CHECK_MS)
+    }
+
+    /**
+     * 회전 뒤 잠시 지나 확인한다: 그사이 화면 크기가 또 바뀌었으면 맞추고, 그림이 옛 크기 자리에 남아 있으면(D109)
+     * 다시 맞추게 한다. 같은 크기로 부르는 resize는 무시되므로 두 줄 줄였다가 되돌린다. 횟수는 RotationFit이 제한한다.
+     */
+    private val checkFit = object : Runnable {
+        override fun run() {
+            val h = handler ?: return
+            val d = display ?: return
+            val f = frames ?: return
+            val size = reader?.let { it.width to it.height } ?: return
+            resize()
+            if (reader?.let { it.width to it.height } != size) return // 새 크기로 다시 예약됐다
+            val (from, to) = (f.fit.watching(SystemClock.elapsedRealtime()) ?: return) to size
+            val n = f.fit.nextTry()
+            if (n > 0) {
+                // 진단용(숫자만): 실기기에서 다시 맞춘 때와 횟수를 본다
+                Log.i(TAG, "refit $n/${RotationFit.MAX_TRIES} ${from.first}x${from.second} -> ${to.first}x${to.second}")
+                val dpi = resources.displayMetrics.densityDpi
+                d.resize(to.first, to.second - 2, dpi)
+                h.postDelayed({ if (reader?.width == to.first && reader?.height == to.second) d.resize(to.first, to.second, dpi) }, REFIT_BACK_MS)
+            }
+            h.postDelayed(this, FIT_CHECK_MS)
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -376,6 +406,12 @@ class ScreenCaptureService : Service() {
 
         /** 가려졌던 앱이 돌아온 뒤 비슷한 프레임도 보내는 시간 */
         private const val RETURN_PASS_MS = 1000L
+
+        /** 회전 뒤 그림이 제자리에 왔는지 보는 간격 */
+        private const val FIT_CHECK_MS = 700L
+
+        /** 다시 맞추려고 줄인 크기를 되돌리기까지 */
+        private const val REFIT_BACK_MS = 150L
 
         /** passSimilar 동안 마지막 그림을 다시 볼 간격(실제로 보내는 간격은 FrameGate의 초당 장수 제한이 정한다) */
         private const val REPEAT_MS = 100L

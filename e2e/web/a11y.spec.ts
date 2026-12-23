@@ -26,6 +26,7 @@ const ROUTES = [
   'receipts',
   'guides',
   'guides/scenario',
+  'runners',
   'settings',
 ];
 

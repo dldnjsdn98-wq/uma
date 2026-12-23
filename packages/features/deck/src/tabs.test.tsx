@@ -13,6 +13,7 @@ import { MainTab } from './MainTab.tsx';
 import { computeDesign, type DesignContext } from './model.ts';
 import { PerfTab } from './PerfTab.tsx';
 import { SlotDrawer } from './SlotDrawer.tsx';
+import { openCases } from './view.ts';
 import { DEFAULT_DECK_STATE, setSlot } from './store.ts';
 
 const platform = { kind: 'web', has: () => false } as unknown as Parameters<
@@ -76,6 +77,31 @@ describe('인자작 덱 탭', () => {
     );
   });
 
+  it('다른 기능이 스킬을 넘기면 카드 찾기를 한 번 펼치고, 접을 수 있다(deck.wantSkills)', async () => {
+    const title = '챙길 스킬로 카드 찾기';
+    const view = render(<Page tab="factor" />);
+    expect(button(title).getAttribute('aria-expanded')).toBe('false');
+    await act(() => void (openCases.value = true));
+    expect(button(title).getAttribute('aria-expanded')).toBe('true');
+    expect(openCases.value).toBe(false);
+    await click(button(title));
+    expect(button(title).getAttribute('aria-expanded')).toBe('false');
+    view.unmount();
+  });
+
+  it('고른 인자작 대상의 이름을 보이고, 비우면 계획도 함께 지운다(D123)', async () => {
+    const plan = { cardId: '100101', targetSkills: ['2'] };
+    await deckState.set({ ...DEFAULT_DECK_STATE, trainee: '100101', plan });
+    const view = render(<Page tab="factor" />);
+    const name = ctxOf(saved()).data.catalog.card('100101')!.display.label;
+    const current = within(screen.getByRole('group', { name: '인자작 대상' }));
+    expect(current.getByText(name)).toBeTruthy();
+    await click(current.getByRole('button', { name: '비우기' }));
+    expect(saved()).toMatchObject({ trainee: null, plan: null });
+    view.rerender(<Page tab="factor" />);
+    expect(screen.queryByRole('group', { name: '인자작 대상' })).toBeNull();
+  });
+
   it('확보율 요약과 못 얻는 목표 스킬(필수는 따로)', async () => {
     await deckState.set({ ...DEFAULT_DECK_STATE, required: ['4'] });
     render(<Page tab="factor" />);
@@ -90,7 +116,12 @@ describe('인자작 덱 탭', () => {
     const { data } = ctxOf(DEFAULT_DECK_STATE);
     const base = data.index.byId('9') ?? data.index.all[0]!;
     const skill = { ...base, id: '900001', name: '계승 고유', factorEligible: false };
-    const inherited = { ...skill, inherited: true, parents: ['100001'] };
+    const inherited = {
+      ...skill,
+      inherited: true,
+      kind: 'inherited' as const,
+      parents: ['100001'],
+    };
     const [first, ...rest] = data.catalog.cards;
     const cards = [{ ...first!, skills: { ...first!.skills, unique: ['100001'] } }, ...rest];
     const over = {

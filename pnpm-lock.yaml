@@ -223,6 +223,9 @@ importers:
       '@uma/feature-receipts':
         specifier: workspace:*
         version: link:../features/receipts
+      '@uma/feature-runners':
+        specifier: workspace:*
+        version: link:../features/runners
       '@uma/feature-screens':
         specifier: workspace:*
         version: link:../features/screens
@@ -808,6 +811,70 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/features/runners:
+    dependencies:
+      '@preact/signals':
+        specifier: ^2.11.4
+        version: 2.12.0(preact@10.29.8)
+      '@uma/assets':
+        specifier: workspace:*
+        version: link:../../assets
+      '@uma/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@uma/data':
+        specifier: workspace:*
+        version: link:../../data
+      '@uma/domain':
+        specifier: workspace:*
+        version: link:../../domain
+      '@uma/feature-collection':
+        specifier: workspace:*
+        version: link:../collection
+      '@uma/feature-goal':
+        specifier: workspace:*
+        version: link:../goal
+      '@uma/feature-guides':
+        specifier: workspace:*
+        version: link:../guides
+      '@uma/feature-shell':
+        specifier: workspace:*
+        version: link:../shell
+      '@uma/runtime':
+        specifier: workspace:*
+        version: link:../../runtime
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../../schema
+      '@uma/storage':
+        specifier: workspace:*
+        version: link:../../storage
+      '@uma/ui':
+        specifier: workspace:*
+        version: link:../../ui
+      '@uma/vision':
+        specifier: workspace:*
+        version: link:../../vision
+      '@uma/workers':
+        specifier: workspace:*
+        version: link:../../workers
+      preact:
+        specifier: ^10.29.8
+        version: 10.29.8
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@testing-library/preact':
+        specifier: ^3.2.6
+        version: 3.2.6(preact@10.29.8)
+      '@types/node':
+        specifier: ^22.20.7
+        version: 22.20.7
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
   packages/features/screens:
     dependencies:
       '@preact/signals':
@@ -1367,6 +1434,9 @@ importers:
       '@uma/feature-factors':
         specifier: workspace:*
         version: link:../../packages/features/factors
+      '@uma/feature-runners':
+        specifier: workspace:*
+        version: link:../../packages/features/runners
       '@uma/schema':
         specifier: workspace:*
         version: link:../../packages/schema
