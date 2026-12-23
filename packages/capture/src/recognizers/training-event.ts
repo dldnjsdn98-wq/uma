@@ -16,6 +16,9 @@ import {
   attempt,
   CHANGED,
   contentKey,
+  COVER_LINE,
+  covered,
+  eraseCovered,
   MAX_TEXT_READS,
   NEW_TEXT,
   readRegion,
@@ -114,6 +117,8 @@ const newReads = (): EventReads => ({
 async function readChoices(frame: AnalyzedFrame, ctx: RecognizerContext, key: string) {
   const found = await findChoices(frame, ctx);
   const slots = found.bands.length ? found.bands : fixedChoices(frame);
+  // 단추 하나라도 패널에 덮이면 일부만 읽게 되니 다음 프레임으로 미룬다(D85)
+  if (slots.some((s) => covered(frame, s, COVER_LINE))) return null;
   const read: string[] = [];
   for (const b of slots) {
     const r = await readRegion(frame, ctx, b);
@@ -150,6 +155,7 @@ async function readDialogHints(
   const dr = dialogRect(frame);
   if (!dr || !ctx.ocr) return [];
   const img = await ctx.analyzer.crop(frame.info.id, dr, 4096);
+  eraseCovered(frame, img, dr);
   const sig = regionSignature(img);
   if (reads.dialogSig && signatureMaxDiff(sig, reads.dialogSig) <= CHANGED) return [];
   const res = await ctx.ocr.recognize(binarizeForOcr(img), { psm: 6, signal: ctx.signal });
@@ -192,7 +198,7 @@ export function trainingEventRecognizer(): ScreenRecognizer {
     async recognize(frame, ctx) {
       if (frame.kindChanged) reset();
       const tr = region(frame, 'title');
-      if (!tr) return [];
+      if (!tr || covered(frame, tr, COVER_LINE)) return [];
       const v0 = vote();
       const done = v0.votes >= AGREE && !v0.conflict;
       if (!done && reads.tries < MAX_TEXT_READS) {

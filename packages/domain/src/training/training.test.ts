@@ -13,6 +13,7 @@ import {
   parseMood,
   HINT_REPEAT_MS,
   isNewRun,
+  isSameTurn,
   gradeSymbolCandidates,
   cleanMyEvent,
   MY_EVENT_LIMITS,
@@ -791,6 +792,34 @@ describe('buildTitleLookup', () => {
     expect(lookup('모퉁이에선 조심할게요')).toEqual([{ kind: 'support', id: '30001' }]);
     expect(lookup('새해의 포부')).toEqual([]);
     expect(lookup('전혀 다른 글자들')).toEqual([]);
+  });
+});
+
+describe('isSameTurn(끝낸 육성의 마지막 턴이 이어짐, D104)', () => {
+  const state = replay(
+    [hud('h1', '주니어급 데뷔 이전', [152, 154, 135, 109, 139], { turnsLeft: 2, skillPt: 240 })],
+    ctx,
+  );
+  const same = (stats: (number | null)[], turnsLeft: number | null, skillPt = 140) =>
+    isSameTurn(state, {
+      kind: 'hud',
+      dateText: '주니어급 데뷔 이전',
+      stats,
+      skillPt,
+      moodText: null,
+      energy: null,
+      turnsLeft,
+    });
+  it('턴과 스탯이 같고 Pt만 바뀌었으면 같은 턴', () => {
+    expect(same([152, 154, 135, 109, 139], 2)).toBe(true);
+    expect(same([152, null, 135, null, 139], 2)).toBe(true);
+  });
+  it('턴이 하나라도 다르거나, 스탯이 하나라도 다르거나, 읽은 것이 적으면 아니다', () => {
+    expect(same([152, 154, 135, 109, 139], 1)).toBe(false);
+    expect(same([152, 154, 135, 109, 140], 2)).toBe(false);
+    expect(same([152, 154, null, null, null], 2)).toBe(false);
+    expect(same([152, 154, 135, 109, 139], null)).toBe(false);
+    expect(isSameTurn(replay([], ctx), { ...state.turns[0]!, kind: 'hud' } as never)).toBe(false);
   });
 });
 

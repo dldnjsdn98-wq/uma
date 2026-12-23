@@ -1,0 +1,392 @@
+/**
+ * 세션 바꾸기와 저장소 알림이 겹칠 때(D99). 실제 IndexedDB처럼 읽고 쓰는 데 시간이 걸리는 저장소로 본다:
+ * 메모리 저장소는 너무 빨라 겹치지 않는다.
+ */
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Platform } from '@uma/platform';
+import { initRuntime, keyedStore } from '@uma/runtime';
+import { createMemoryBackend, createStorage, type StorageBackend } from '@uma/storage';
+import type * as CaptureNs from '@uma/capture';
+import type * as StateNs from './state.ts';
+import { sessionsStore } from './store.ts';
+
+vi.mock('./data.ts', async () => {
+  const { signal } = await import('@preact/signals');
+  return {
+    catalog: signal(null),
+    skills: signal(null),
+    skillNames: signal([]),
+    deckEvents: signal(null),
+    scenarios: signal([]),
+    loadBase: async () => {},
+    loadDeckEvents: async () => {},
+    titleLookup: signal(() => []),
+    loadTitleLookup: () => {},
+    names: { card: () => undefined, support: () => undefined },
+  };
+});
+vi.mock('@uma/workers/vision', () => ({
+  absoluteAssetBase: (b: string) => b,
+  frameAnalyzerClient: () => ({}),
+}));
+vi.mock('@uma/workers/ocr', () => ({ ocrEngine: () => null }));
+const pipelines = vi.hoisted(() => [] as { onEvent(e: unknown): void }[]);
+vi.mock('@uma/capture', async (orig) => ({
+  ...(await orig<typeof CaptureNs>()),
+  createCapturePipeline: (o: { onEvent(e: unknown): void; source: { stop(): void } }) => {
+    pipelines.push(o);
+    return {
+      run: () => new Promise(() => {}),
+      pause() {},
+      resume() {},
+      stop: () => o.source.stop(),
+    };
+  },
+}));
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** 저장소 일 하나마다 앞뒤로 걸리는 시간(ms). 어느 쪽이 느리든 겹침이 없어야 한다 */
+const SPEEDS = {
+  '쓰기가 느림': { entries: 3, get: 2, put: 15, other: 4 },
+  '목록이 느림': { entries: 25, get: 8, put: 4, other: 4 },
+};
+let delay: Record<string, number> = SPEEDS['쓰기가 느림'];
+/** 이 이름의 일이 실패하게 한다 */
+let failing: string | null = null;
+const slow = (b: StorageBackend): StorageBackend =>
+  new Proxy(b, {
+    get(target, name: string) {
+      const f = Reflect.get(target, name) as unknown;
+      if (typeof f !== 'function') return f;
+      return async (...args: unknown[]) => {
+        await wait(delay[name] ?? delay['other']!);
+        if (failing === name) throw new Error('storage');
+        const out = await (f as (...a: unknown[]) => unknown).apply(target, args);
+        await wait(delay[name] ?? delay['other']!);
+        return out;
+      };
+    },
+  });
+
+let S: typeof StateNs;
+beforeAll(async () => {
+  const storage = createStorage(slow(createMemoryBackend()));
+  initRuntime({
+    storage,
+    platform: {
+      kind: 'web',
+      capabilities: new Set(),
+      has: () => false,
+      info: { appVersion: '0', os: 'test' },
+    } as unknown as Platform,
+  });
+  const feature = (await import('./index.ts')).default;
+  await storage.register(feature.storage!);
+  S = await import('./state.ts');
+  await S.initTraining();
+});
+/** 겹친 일이 모두 끝날 때까지 */
+const settle = () => wait(400);
+const stored = () => keyedStore(sessionsStore);
+beforeEach(() => {
+  failing = null;
+});
+afterEach(async () => {
+  failing = null;
+  S.stopLive();
+  await settle();
+});
+
+const hud = (key: string, turnsLeft: number, stats: number[]) => ({
+  type: 'training-hud',
+  at: 0,
+  key,
+  dateText: '주니어급 데뷔 이전',
+  turnsLeft,
+  stats,
+  skillPt: 200,
+  moodText: null,
+  energy: 80,
+});
+const OLD = [152, 154, 135, 109, 139];
+const NEW = [116, 141, 142, 83, 113];
+const connect = async () => {
+  await S.startLive({
+    kind: 'android',
+    label: '폰',
+    frames: async function* () {},
+    stop: () => {},
+  } as never);
+  return (e: unknown) => pipelines.at(-1)!.onEvent(e);
+};
+const turns = () => S.state.value.turns.map((t) => t.turn);
+/** 지금 세션이 살아 있고, 읽은 턴이 저장소에도 남았는지 */
+const expectKept = async (turn: number, not: (string | null)[]) => {
+  await S.persistNow();
+  await settle();
+  const id = S.activeId.value;
+  expect(id).not.toBeNull();
+  expect(not).not.toContain(id);
+  expect(turns()).toContain(turn);
+  const rec = await stored().get(id!);
+  expect(rec!.log.some((e) => e.kind === 'hud')).toBe(true);
+  expect(S.records.value.map((r) => r.id)).toContain(id);
+};
+
+describe.each(Object.entries(SPEEDS))('새 육성으로 넘어갈 때 새 기록이 남는다(D99): %s', (_, d) => {
+  beforeEach(() => void (delay = d));
+
+  it('자동 전환, 이어서 [되돌리기]', async () => {
+    await S.startSession({ trainee: '100101' });
+    const first = S.activeId.value!;
+    const on = await connect();
+    on(hud('h1', 6, OLD));
+    await settle();
+    on(hud('h2', 11, NEW));
+    on(hud('h3', 10, NEW));
+    await settle();
+    expect(S.rolledFrom.value).toBe(first);
+    on(hud('h4', 9, NEW));
+    await expectKept(3, [first]);
+    const second = S.activeId.value!;
+    await S.undoRollover();
+    await settle();
+    expect(S.activeId.value).toBe(first);
+    expect(turns()).toEqual([6]);
+    expect(await stored().get(second)).toBeUndefined();
+    expect(S.records.value.map((r) => r.id)).not.toContain(second);
+  });
+
+  it('끝낸 뒤 [새 육성 시작]', async () => {
+    await S.startSession({ trainee: '100101' });
+    const first = S.activeId.value!;
+    const on = await connect();
+    on(hud('h1', 6, OLD));
+    S.endSession();
+    on(hud('h2', 11, NEW));
+    await S.startNextRun();
+    on(hud('h3', 10, NEW));
+    await expectKept(2, [first]);
+  });
+
+  it('끝낸 육성의 남은 턴은 [새 육성 시작]으로 옮기지 않는다: 기록은 둘뿐이고 또 넘어가지 않는다(D101)', async () => {
+    await S.startSession({ trainee: '100101' });
+    const first = S.activeId.value!;
+    const before = S.records.value.length;
+    const on = await connect();
+    on({ ...hud('h1', 2, OLD), skillPt: 240 });
+    S.endSession();
+    on({ ...hud('h1', 2, OLD), skillPt: 140 }); // 끝낸 뒤 스킬을 삼
+    await S.startNextRun();
+    const second = S.activeId.value!;
+    expect(turns()).toEqual([]);
+    on(hud('h2', 11, NEW));
+    on(hud('h3', 10, NEW));
+    await expectKept(2, [first]);
+    expect(S.activeId.value).toBe(second);
+    expect(turns()).toEqual([1, 2]);
+    expect(S.rolledFrom.value).toBeNull();
+    expect(S.records.value).toHaveLength(before + 1);
+  });
+
+  it('[새 육성 시작] 뒤에도 끝난 육성의 화면이 떠 있어 Pt만 바뀌면 적지 않는다. 턴이 진행되면 적는다(D104)', async () => {
+    const begin = async () => {
+      await S.startSession({ trainee: '100101' });
+      const first = S.activeId.value!;
+      const on = await connect();
+      on({ ...hud('h1', 2, OLD), skillPt: 240 });
+      S.endSession();
+      const going = S.startNextRun();
+      on({ ...hud('h1', 2, OLD), skillPt: 190 }); // 바꾸는 중에 와도
+      await going;
+      on({ ...hud('h1', 2, OLD), skillPt: 140 });
+      expect(turns()).toEqual([]);
+      return { on, first };
+    };
+    const a = await begin();
+    const second = S.activeId.value;
+    a.on(hud('h2', 11, NEW));
+    a.on(hud('h3', 10, NEW));
+    await expectKept(2, [a.first]);
+    expect(S.activeId.value).toBe(second);
+    expect(turns()).toEqual([1, 2]);
+    expect(S.rolledFrom.value).toBeNull();
+    // 실수로 끝내고 이어서 하는 경우: 다음 턴부터 적힌다
+    const b = await begin();
+    b.on(hud('h2', 1, OLD));
+    await expectKept(11, [b.first]);
+    b.on({ ...hud('h2', 1, OLD), skillPt: 90 });
+    expect(S.state.value.turns.at(-1)!.skillPt).not.toBe(200);
+  });
+
+  it('새 육성의 첫 턴을 읽은 뒤에 끝난 육성으로 보이는 값이 오면 그 턴도 옮기지 않는다(D101)', async () => {
+    await S.startSession({ trainee: '100101' });
+    const on = await connect();
+    on(hud('h1', 6, OLD));
+    S.endSession();
+    on(hud('h2', 11, NEW));
+    on(hud('h3', 6, OLD));
+    await S.startNextRun();
+    expect(turns()).toEqual([]);
+  });
+
+  it('끝낸 뒤 다시 연결', async () => {
+    await S.startSession({ trainee: '100101' });
+    const first = S.activeId.value!;
+    (await connect())(hud('h1', 6, OLD));
+    S.endSession();
+    S.stopLive();
+    const on = await connect();
+    on(hud('h1', 11, NEW));
+    await expectKept(1, [first]);
+  });
+
+  it('연속으로 두 번 넘어가도 세 기록이 모두 남는다', async () => {
+    await S.startSession({ trainee: '100101' });
+    const ids = [S.activeId.value!];
+    const on = await connect();
+    on(
+      hud(
+        'h1',
+        4,
+        OLD.map((v) => v + 100),
+      ),
+    );
+    on(hud('h2', 11, OLD));
+    on(hud('h3', 7, OLD));
+    await vi.waitFor(() => expect(S.rolledFrom.value).toBe(ids[0]));
+    ids.push(S.activeId.value!);
+    on(hud('h4', 11, NEW));
+    on(hud('h5', 10, NEW));
+    await vi.waitFor(() => expect(S.rolledFrom.value).toBe(ids[1]));
+    await expectKept(2, ids);
+    for (const id of ids)
+      expect((await stored().get(id))!.log.some((e) => e.kind === 'hud')).toBe(true);
+  });
+
+  it('바꾸는 사이에 적은 것도 이전 기록에 남는다', async () => {
+    await S.startSession({ trainee: '100101' });
+    const first = S.activeId.value!;
+    const going = S.startSession({ trainee: '100201' });
+    S.setHint('200762', 3); // 아직 이전 세션이다
+    expect(S.activeId.value).toBe(first);
+    await going;
+    await settle();
+    expect((await stored().get(first))!.log.some((e) => e.kind === 'set-hint')).toBe(true);
+    expect(S.activeId.value).not.toBe(first);
+  });
+});
+
+describe.each(Object.entries(SPEEDS))('저장소 알림과 지금 세션: %s', (_, d) => {
+  beforeEach(() => void (delay = d));
+
+  it('앱을 다시 켜고 연 세션에 적은 것은, 다른 기록을 지워도 저장 전 값이 남는다', async () => {
+    await S.startSession({ trainee: '100101' });
+    const other = S.activeId.value!;
+    // 이 창이 쓰지 않은 기록(지난번 실행)
+    const old = {
+      ...(await stored().get(other))!,
+      id: 'trn-old',
+      updatedAt: '2026-01-01T00:00:00Z',
+    };
+    await stored().put('trn-old', old);
+    await settle();
+    await S.openSession('trn-old');
+    S.setHint('200762', 2);
+    await S.removeSession(other);
+    await settle();
+    expect(S.activeId.value).toBe('trn-old');
+    expect(S.state.value.hints['200762']?.hintLv).toBe(2);
+  });
+
+  it('저장소를 읽지 못한 것은 지워진 것이 아니다', async () => {
+    await S.startSession({ trainee: '100101' });
+    await settle();
+    const id = S.activeId.value;
+    failing = 'get';
+    await S.reloadFromStore();
+    expect(S.activeId.value).toBe(id);
+  });
+
+  it('첫 저장이 끝나기 직전에 읽은 결과가 늦게 와도 닫지 않는다', async () => {
+    // 읽기는 바로 하고 결과만 늦게 온다: 저장 전 상태를 읽고, 저장이 끝난 뒤에 받는다
+    for (let ms = 0; ms <= 24; ms += 2) {
+      delay = { ...d, entries: 1, get: 20, put: 12 };
+      const going = S.startSession({ trainee: '100101' });
+      await wait(ms);
+      void S.reloadFromStore();
+      await going;
+      const id = S.activeId.value;
+      await wait(80);
+      expect(S.activeId.value).toBe(id);
+      expect(id).not.toBeNull();
+    }
+  });
+
+  it('저장에 계속 실패하는 세션도 닫지 않는다', async () => {
+    failing = 'put';
+    await S.startSession({ trainee: '100101' });
+    const id = S.activeId.value;
+    await S.reloadFromStore();
+    expect(S.activeId.value).toBe(id);
+    expect(id).not.toBeNull();
+  });
+
+  it('바깥에서 지운 세션은 닫고, 바뀐 세션은 저장소 값으로 바꾼다', async () => {
+    await S.startSession({ trainee: '100101' });
+    await settle();
+    const id = S.activeId.value!;
+    const rec = (await stored().get(id))!;
+    await stored().put(id, {
+      ...rec,
+      updatedAt: '2000-01-01T00:00:00Z',
+      log: rec.log.map((e) => (e.kind === 'deck' ? { ...e, deck: { trainee: '100201' } } : e)),
+    });
+    await settle();
+    expect(S.state.value.deck.trainee).toBe('100201');
+    await stored().delete(id);
+    await settle();
+    expect(S.activeId.value).toBeNull();
+  });
+
+  it('공유 중에 바깥에서 지워지면 연결도 끊고, 지운 기록을 되살리지 않는다. 다시 연결할 수 있다(D103)', async () => {
+    const { connectWith } = await import('./connect.ts');
+    await S.startSession({ trainee: '100101' });
+    const on = await connect();
+    on(hud('h1', 6, OLD));
+    await S.persistNow();
+    await settle();
+    const id = S.activeId.value!;
+    S.setHint('200762', 1); // 저장을 미뤄 둔 것이 있어도
+    await stored().clear(); // 육성 기록이 없는 백업으로 바꿈
+    await settle();
+    expect(S.activeId.value).toBeNull();
+    expect(S.live.value).toBeNull();
+    expect(S.ended.value).toBeNull();
+    await wait(1600);
+    expect(await stored().get(id)).toBeUndefined();
+    const start = vi.fn(async () => ({
+      kind: 'android',
+      label: '폰',
+      frames: async function* () {},
+      stop: () => {},
+    }));
+    await connectWith(start as never);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(S.live.value).not.toBeNull();
+    expect(S.activeId.value).not.toBeNull();
+  });
+
+  it('여는 중에 다른 세션으로 바꾸면 나중 것이 남는다', async () => {
+    await S.startSession({ trainee: '100101' });
+    const a = S.activeId.value!;
+    await S.startSession({ trainee: '100201' });
+    const b = S.activeId.value!;
+    await settle();
+    await Promise.all([S.openSession(a), S.startSession({ trainee: '100301' })]);
+    await settle();
+    expect([a, b]).not.toContain(S.activeId.value);
+    expect(S.state.value.deck.trainee).toBe('100301');
+    expect(S.settings.value.value.activeId).toBe(S.activeId.value);
+  });
+});

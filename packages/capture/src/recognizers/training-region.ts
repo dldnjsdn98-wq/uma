@@ -7,6 +7,7 @@ import {
   regionSignature,
   signatureMaxDiff,
   type Rect,
+  type RgbaImage,
 } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext } from '../registry.ts';
 import { cleanOcrText } from './factor.ts';
@@ -24,6 +25,44 @@ export const voteKey = (s: string) => s.replace(/\s+/g, '');
 export function region(frame: AnalyzedFrame, name: string): Rect | null {
   const r = frame.info.layout?.regions?.[name];
   return r ? normRect(r, frame.info.area) : null;
+}
+
+/** 숫자 칸: 조금만 덮여도 자릿수를 잃는다(모서리가 스치는 것은 봐준다) */
+export const COVER_CELL = 0.05;
+/** 넓은 글자 줄(이벤트 제목·선택지·힌트 문구): 끝에 걸친 버블 하나로는 글자가 가려지지 않는다 */
+export const COVER_LINE = 0.2;
+
+/** 우리 오버레이(버블·패널)가 이 자리를 max보다 많이 덮었는지. 그러면 읽지 않는다(D85) */
+export const coveredBy = (
+  occlusions: readonly Rect[] | undefined,
+  rect: Rect,
+  max = COVER_CELL,
+): boolean =>
+  !!occlusions?.some((o) => {
+    const w = Math.min(rect.x + rect.width, o.x + o.width) - Math.max(rect.x, o.x);
+    const h = Math.min(rect.y + rect.height, o.y + o.height) - Math.max(rect.y, o.y);
+    return w > 0 && h > 0 && w * h > rect.width * rect.height * max;
+  });
+export const covered = (frame: AnalyzedFrame, rect: Rect, max = COVER_CELL): boolean =>
+  coveredBy(frame.info.occlusions, rect, max);
+
+/**
+ * 자른 그림에서 우리 오버레이 자리를 흰색으로 지운다(그림을 고친다). 결과 창처럼 넓어서 건너뛸 수 없는 자리에 쓴다:
+ * 패널 글자를 게임 글자로 읽지 않고, 패널 내용이 바뀐 것을 화면이 바뀐 것으로 보지 않는다
+ */
+export function eraseCovered(frame: AnalyzedFrame, img: RgbaImage, rect: Rect): void {
+  const kx = img.width / rect.width;
+  const ky = img.height / rect.height;
+  const clamp = (v: number, max: number) => Math.max(0, Math.min(max, v));
+  for (const o of frame.info.occlusions ?? []) {
+    const x0 = clamp(Math.floor((o.x - rect.x) * kx), img.width);
+    const x1 = clamp(Math.ceil((o.x + o.width - rect.x) * kx), img.width);
+    const y0 = clamp(Math.floor((o.y - rect.y) * ky), img.height);
+    const y1 = clamp(Math.ceil((o.y + o.height - rect.y) * ky), img.height);
+    if (x1 <= x0) continue;
+    for (let y = y0; y < y1; y++)
+      img.data.fill(255, (y * img.width + x0) * 4, (y * img.width + x1) * 4);
+  }
 }
 
 /** 영역을 잘라 이진화해 한 줄 OCR. 서명도 같이 돌려준다 */

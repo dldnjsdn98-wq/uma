@@ -26,6 +26,45 @@ describe('groupByPosition', () => {
     expect(g.map((x) => x.hits.map((h) => h.id))).toEqual([['b', 'a', 'd'], ['c']]);
     expect([g[0]!.x, g[0]!.y]).toEqual([110, 110]);
   });
+
+  // 카드 하나(0~100px)를 두고 겨룬 두 의상: 진 쪽은 얼굴 근처만 맞아 중심이 35px보다 떨어진다(D92)
+  const grid = (x0: number, y0: number, size: number) =>
+    Array.from({ length: 25 }, (_, i) => [
+      x0 + ((i % 5) * size) / 4,
+      y0 + (Math.floor(i / 5) * size) / 4,
+    ]).flat();
+  const placed = (id: string, count: number, points: number[]) => {
+    const mean = (k: number) =>
+      points.filter((_, i) => i % 2 === k).reduce((a, b) => a + b, 0) / (points.length / 2);
+    return { id, count, ratio: 0.5, x: mean(0), y: mean(1), points };
+  };
+
+  it('같은 카드에서 진 의상은 중심이 멀어도 대안으로 묶고, 특징점은 결과에 남기지 않는다', () => {
+    const g = groupByPosition(
+      [placed('lost', 10, grid(65, 5, 25)), placed('won', 40, grid(0, 0, 100))],
+      35,
+    );
+    expect(g.map((x) => x.hits.map((h) => h.id))).toEqual([['won', 'lost']]);
+    expect(g[0]!.hits.some((h) => 'points' in h)).toBe(false);
+  });
+
+  it('특징점이 적은 대표도 튄 점 하나로 옆 카드를 삼키지 않는다', () => {
+    const few = [0, 0, 100, 0, 0, 100, 100, 100, 50, 50, 20, 60, 70, 30, 40, 80, 60, 10, 400, 110];
+    const g = groupByPosition([placed('won', 10, few), placed('next', 9, grid(200, 0, 100))], 35);
+    expect(g.map((x) => x.hits.map((h) => h.id))).toEqual([['won'], ['next']]);
+  });
+
+  it('조금만 걸친 옆 카드와, 이긴 쪽의 튄 특징점 하나가 닿은 카드는 따로 둔다', () => {
+    const g = groupByPosition(
+      [
+        placed('won', 40, [...grid(0, 0, 100), 400, 100]),
+        placed('next', 30, grid(90, 0, 100)),
+        placed('far', 20, grid(250, 0, 100)),
+      ],
+      35,
+    );
+    expect(g.map((x) => x.hits.map((h) => h.id))).toEqual([['won'], ['next'], ['far']]);
+  });
 });
 
 describe('image', () => {
