@@ -5,8 +5,11 @@
  * - 육성 화면이 그대로인데 HUD가 바뀌지 않는다. HUD 사건은 값이 바뀔 때만 와서, 첫 턴에 머물면 다음 HUD가 한참 뒤에
  *   온다(실기기 APK 118: 12분)
  * 확인할 때까지 그 HUD는 적지 않는다.
+ *
+ * 턴은 되돌아갔는데 값을 아직 확인하지 못한 HUD(D126)는 근거로도 쓰지 않고 적지도 않는다. 아무것도 기억하지 않으므로,
+ * 확인이 끝내 오지 않아도 다음 HUD부터 그대로 이어진다
  */
-import type { TrainingEntryBody } from '@uma/domain/training';
+import { parseTrainingDate, type TrainingEntryBody } from '@uma/domain/training';
 
 type Hud = Extract<TrainingEntryBody, { kind: 'hud' }>;
 
@@ -14,28 +17,38 @@ type Hud = Extract<TrainingEntryBody, { kind: 'hud' }>;
 export const NEW_RUN_STILL_MS = 2500;
 
 export interface NewRunWatch<T extends { body: Hud }> {
-  /** append = 지금 세션에 적기, hold = 아직 모름(적지 않음), new = 새 세션으로 */
-  hud(x: T, now: number): 'append' | 'hold' | 'new';
+  /** append = 지금 세션에 적기, hold = 아직 모름(적지 않음), 배열 = 새 세션으로(그 세션에 차례로 적을 HUD) */
+  hud(x: T, now: number): 'append' | 'hold' | T[];
   /** 프레임마다: 기다리던 HUD가 확인됐으면 그것(새 세션으로), 아니면 null */
-  frame(onHud: boolean, now: number): T | null;
+  frame(onHud: boolean, now: number): T[] | null;
   /** 사용자가 되돌림: 새 육성으로 보이는 HUD가 이어지는 동안은 다시 넘어가지 않는다 */
   dismiss(): void;
 }
 
-export function newRunWatch<T extends { body: Hud }>(isNew: (hud: Hud) => boolean): NewRunWatch<T> {
+const turnOf = ({ body }: { body: Hud }) =>
+  parseTrainingDate(body.dateText, null, body.turnsLeft)?.turn ?? 0;
+
+export function newRunWatch<T extends { body: Hud }>(
+  evidence: (hud: Hud) => 'yes' | 'unsure' | 'no',
+): NewRunWatch<T> {
   let held: { x: T; at: number } | null = null;
   let dismissed = false;
   return {
     hud(x, now) {
-      if (!isNew(x.body)) {
+      const seen = evidence(x.body);
+      // 되돌린 뒤에는 같은 key의 확인된 HUD가 덮으므로 적어도 된다(상태 계산도 확인 전에는 쓰지 않는다)
+      if (seen === 'unsure') return dismissed ? 'append' : 'hold';
+      if (seen === 'no') {
         held = null;
         dismissed = false;
         return 'append';
       }
       if (dismissed) return 'append';
       if (held) {
+        // 기다리던 HUD도 새 육성의 턴이다. 턴이 거꾸로면 잘못 읽은 것이라 뺀다
+        const first = held.x;
         held = null;
-        return 'new';
+        return turnOf(first) <= turnOf(x) ? [first, x] : [x];
       }
       held = { x, at: now };
       return 'hold';
@@ -45,7 +58,7 @@ export function newRunWatch<T extends { body: Hud }>(isNew: (hud: Hud) => boolea
       const { x } = held;
       held = null;
       // 그 사이 다른 세션을 열었거나 턴을 고쳤을 수 있다
-      return isNew(x.body) ? x : null;
+      return evidence(x.body) === 'yes' ? [x] : null;
     },
     dismiss() {
       held = null;

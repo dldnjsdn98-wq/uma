@@ -28,7 +28,8 @@ import { appSettings } from '@uma/feature-shell/selectors';
 import {
   compactLog,
   entryFromRecognition,
-  isNewRun,
+  newRunEvidence,
+  withoutUnread,
   isSameTurn,
   hintsForBudget,
   latestTurn,
@@ -367,7 +368,8 @@ export async function persistNow(): Promise<void> {
 export function append(body: TrainingEntryBody, key?: string): void {
   if (!activeId.value) return;
   const entry = {
-    ...body,
+    // 새 기록의 첫 턴에는 앞 육성의 값이 들어가지 않게 한다(D126)
+    ...(body.kind === 'hud' && !state.value.turns.length ? withoutUnread(body) : body),
     key: key ?? `m:${createId()}`,
     seq: nextSeq(activeLog.value),
     at: Date.now(),
@@ -599,16 +601,16 @@ export async function startLive(source: FrameSource): Promise<void> {
   // 연결마다 인식기 key가 처음부터 다시 시작하므로 접두어로 구분한다
   const conn = `c${Date.now().toString(36)}`;
   const profiles = loadScreenProfiles();
-  const watch = newRunWatch<HudEntry>((hud) => isNewRun(state.value, hud));
+  const watch = newRunWatch<HudEntry>((hud) => newRunEvidence(state.value, hud));
   newRun = watch;
   /** 새 세션으로 넘어간다(덱은 비운 채). 이전 세션은 지우지 않고 남겨 [되돌리기]로 돌아갈 수 있다 */
-  const rollOver = (x: { key: string; body: TrainingEntryBody }) => {
+  const rollOver = (xs: { key: string; body: TrainingEntryBody }[]) => {
     const prev = activeId.value;
     if (diagOn.value) debugLog('UmaCapture session new-run');
     rollover = startSession().then(() => {
       rollover = null;
       rolledFrom.value = prev;
-      append(x.body, `${conn}:${x.key}`);
+      for (const x of xs) append(x.body, `${conn}:${x.key}`);
     });
   };
   const pipeline = createCapturePipeline({
@@ -644,16 +646,19 @@ export async function startLive(source: FrameSource): Promise<void> {
       // 끝낸 육성에는 더 적지 않는다. 육성 시작 화면이 새로 나오면 새 육성이다(끝내기 전부터 떠 있던 것은 뺀다)
       if (waiting && !isHud(x)) {
         const old = activeLog.value.some((e) => e.key === `${conn}:${x.key}`);
-        if (x.body.kind === 'deck-seen' && !old) rollOver(x);
+        if (x.body.kind === 'deck-seen' && !old) rollOver([x]);
         return;
       }
       if (isHud(x)) {
         if (leftover && !state.value.turns.length && isSameTurn(leftover, x.body)) return;
-        if (waiting)
-          seenAfterEnd = isNewRun(state.value, x.body) ? { ...x, key: `${conn}:${x.key}` } : null;
+        if (waiting) {
+          const seen = newRunEvidence(state.value, x.body);
+          if (seen !== 'unsure')
+            seenAfterEnd = seen === 'yes' ? { ...x, key: `${conn}:${x.key}` } : null;
+        }
         const to = watch.hud(x, Date.now());
         if (to === 'hold' && diagOn.value) debugLog('UmaCapture session new-run?');
-        if (to === 'new') rollOver(x);
+        if (typeof to !== 'string') rollOver(to);
         if (waiting || to !== 'append') return;
       }
       append(x.body, `${conn}:${x.key}`);
