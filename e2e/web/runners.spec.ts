@@ -16,10 +16,13 @@ async function pasteSkills(page: Page, text: string) {
   const box = editor(page).getByLabel('스킬 이름(줄마다 하나)');
   if (!(await box.isVisible())) await page.getByRole('button', { name: '글자로 넣기' }).click();
   await box.fill(text);
+  // 알림은 한 번에 셋까지만 보이고 넘치면 자리가 날 때 뒤늦게 뜬다. 앞서 넣을 때의 같은 문구가
+  // 사라진 뒤에 넣어야, 아래에서 기다리는 것이 이번에 넣은 결과의 알림이다
+  const pasted = page.getByText(/^스킬 \d+개 넣음$/);
+  await expect(pasted).toHaveCount(0);
   await editor(page).getByRole('button', { name: '넣기', exact: true }).click();
-  // 넣은 결과가 화면에 다 뜬 뒤에 다음으로 넘어간다
   await expect(box).toHaveValue('');
-  await expect(page.getByText(/^스킬 \d+개 넣음$/).last()).toBeVisible();
+  await expect(pasted).toBeVisible();
 }
 
 async function openWithGoal(page: Page) {
