@@ -23,6 +23,8 @@ const PLUS_MAX = 0.92;
 const GAP_MAX = 0.9;
 /** 묶음 뒤 이만큼 안에 글자가 더 있으면 끊어 읽은 것일 수 있다: 11을 1로 내지 않는다 */
 const TAIL_MAX = 1.6;
+/** 윗변이 '+'의 아랫변보다 이만큼(숫자 높이 대비) 넘게 위에 있어야 같은 줄이다. 아니면 그 아래 스탯 표의 조각이다 */
+const LINE_MIN = 0.1;
 /** 숫자는 셋까지(훈련 하나로 1000 이상 오르지 않는다) */
 const DIGITS_MAX = 3;
 
@@ -175,7 +177,11 @@ export function readGains(img: RgbaImage, digitHeight: number): Gain[] {
     const run: typeof glyphs = [];
     let last = first;
     let cut = false;
-    for (const g of glyphs.slice(i + 1)) {
+    let end = i;
+    for (let k = i + 1; k < glyphs.length; k++) {
+      const g = glyphs[k]!;
+      // 표 머리글이 붉은 달에는 그 안의 아이콘 테두리가 글자 색으로 잡혀 '+'와 숫자 사이에 끼어든다(D163)
+      if (g.b.top > first.b.bottom - unit * LINE_MIN) continue;
       const gap = (g.b.left - last.b.right) / unit;
       if (g.plus || gap > TAIL_MAX) break;
       const joined = gap <= GAP_MAX && Math.abs(g.b.bottom - first.b.bottom) <= unit * 0.4;
@@ -184,11 +190,12 @@ export function readGains(img: RgbaImage, digitHeight: number): Gain[] {
       if (!joined) cut = true;
       run.push(g);
       last = g;
+      end = k;
     }
     const sure = !cut && run.length > 0 && run.length <= DIGITS_MAX && run.every(isDigit);
     const value = sure ? Number(run.map((g) => g.char).join('')) : null;
     out.push({ x: centre(first.b, (run.at(-1) ?? first).b), value: value || null });
-    i += run.length;
+    i = end;
   }
   return out;
 }

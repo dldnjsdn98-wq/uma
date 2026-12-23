@@ -9,7 +9,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { loadScreenProfiles, type RecognitionEvent } from '@uma/capture';
 import { buildFactorCatalog, normalizeFactorName } from '@uma/domain/factors';
 import type { FactorColor, NormRect } from '@uma/schema/capture';
-import { createFrameAnalyzer } from '@uma/vision';
+import { createFrameAnalyzer, regionSignature, signatureMaxDiff } from '@uma/vision';
 import { hasKoreanFont, nodeOcr, ROOT, runFrames } from './harness.ts';
 
 const DIR = path.join(ROOT, 'fixtures/capture/fold');
@@ -59,8 +59,8 @@ describe.skipIf(!hasKoreanFont)('재획득 인자선택 화면: 읽기', () => {
   const ocr = nodeOcr();
   afterAll(() => ocr.dispose());
 
-  const run = async (names: string[], each: number) => {
-    const imgs = await Promise.all(names.map(load));
+  const run = async (names: (string | Awaited<ReturnType<typeof load>>)[], each: number) => {
+    const imgs = await Promise.all(names.map((n) => (typeof n === 'string' ? load(n) : n)));
     const r = await runFrames(
       imgs.flatMap((img) => Array.from({ length: each }, () => async () => img)),
       { ocr, profiles, areaCandidates, factorNames, sampler: { skipSimilar: false } },
@@ -74,6 +74,34 @@ describe.skipIf(!hasKoreanFont)('재획득 인자선택 화면: 읽기', () => {
     const r = await run(truth.none, 5);
     expect(r.pages).toEqual([]);
   }, 120_000);
+
+  it('막대가 목록보다 한 줄 늦은 프레임이 끼어도 이름·별·줄 그림이 모두 제 줄의 것이다(D162)', async () => {
+    const top = await load('fold_reroll_r3_1');
+    const bottom = await load('fold_reroll_r3_3');
+    // 빨리 내리는 중: 스크롤 막대(x 702~706)만 한 줄(29px)만큼 위에 있다
+    const late = { ...bottom, data: new Uint8ClampedArray(bottom.data) };
+    for (let y = 438; y < 1118; y++)
+      for (let x = 702; x < 706; x++) {
+        const thumb = y >= 861 - 29 && y < 1118 - 29;
+        late.data.set(
+          thumb ? [122, 119, 136, 255] : [208, 207, 212, 255],
+          (y * late.width + x) * 4,
+        );
+      }
+    const clean = (await run([top, top, top, bottom, bottom, bottom], 1)).pages[0]!;
+    const mixed = (await run([top, top, top, late, bottom, bottom, bottom], 1)).pages[0]!;
+    const want = truth.rounds['3']!;
+    expect(mixed.rows.map((r) => r.index)).toEqual(clean.rows.map((r) => r.index));
+    for (const [i, r] of mixed.rows.entries()) {
+      const w = want[r.index]!;
+      expect(normalizeFactorName(r.name ?? ''), w.name).toBe(normalizeFactorName(w.name));
+      expect(r.stars, w.name).toBe(w.stars);
+      expect(
+        signatureMaxDiff(regionSignature(r.thumb!), regionSignature(clean.rows[i]!.thumb!)),
+        w.name,
+      ).toBeLessThanOrEqual(5);
+    }
+  }, 300_000);
 
   it('회차 화면을 차례로 넣으면(사이에 넘기는 장면) 다섯 회차가 섞이지 않고, 틀린 값을 확실한 값으로 내지 않는다', async () => {
     const names = Object.keys(truth.frames);

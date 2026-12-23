@@ -3,7 +3,7 @@ import type { TrainingScenario } from '@uma/schema/data';
 import type { HudAgree } from '@uma/schema/capture';
 import type { EventIndex, SkillDictionary } from './catalog.ts';
 import type { MyEventIndex } from './my-events.ts';
-import type { Mood, StatValues } from './text.ts';
+import type { Mood, StatName, StatValues } from './text.ts';
 
 /** 덱(TRN-01). id는 카탈로그 id(카드·서포트), 모르면 null */
 export interface TrainingDeck {
@@ -43,6 +43,13 @@ export interface PlannedChoice {
   auto?: boolean;
 }
 
+/** 훈련 메뉴에서 눌러 본 훈련 하나의 상승량. 표시가 없으면 0, 못 읽었으면 null */
+export interface MenuGains {
+  selected: StatName;
+  gains: StatValues;
+  skillPt: number | null;
+}
+
 /** 기록 하나. auto = 화면 인식, 나머지는 사용자 */
 export type TrainingEntryBody =
   // ── 자동(화면 인식) ──
@@ -69,6 +76,8 @@ export type TrainingEntryBody =
     }
   | { kind: 'deck-seen'; deck: Partial<TrainingDeck> }
   | ({ kind: 'factor' } & FactorRead)
+  /** 그 턴에 눌러 본 훈련 모두(추정 행동에 쓴다, D169). 턴마다 하나: key `menu:<턴>` */
+  | { kind: 'menu'; turn: number; reads: readonly MenuGains[] }
   // ── 사용자 ──
   | { kind: 'deck'; deck: Partial<TrainingDeck> }
   | { kind: 'reject'; target: string }
@@ -177,6 +186,8 @@ export interface TrainingState {
   deck: TrainingDeck;
   /** 턴 순 */
   turns: TurnSnapshot[];
+  /** 턴 → 그 턴에 눌러 본 훈련 */
+  menus: Record<number, readonly MenuGains[]>;
   /** 스킬 id → 힌트 */
   hints: Record<string, HintState>;
   /** 이벤트 id → 발생 */

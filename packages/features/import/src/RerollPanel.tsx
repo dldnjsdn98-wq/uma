@@ -195,7 +195,6 @@ export function RerollPanel() {
     <Panel class="import-results" padded={false}>
       <div class="import-results__bar">
         <strong>{m.reroll.title}</strong>
-        <Badge>{m.reroll.trial}</Badge>
         <HelpIcon>{m.reroll.help}</HelpIcon>
       </div>
       {groups.map((g) => (

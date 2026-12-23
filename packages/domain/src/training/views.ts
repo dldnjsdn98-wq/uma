@@ -9,7 +9,7 @@ import {
   type IndexedEvent,
   type SkillDictionary,
 } from './catalog.ts';
-import type { HintState, TrainingState, TurnSnapshot } from './session.ts';
+import type { HintState, MenuGains, TrainingState, TurnSnapshot } from './session.ts';
 import { DEBUT_TURN, STAT_KEYS, type StatName } from './text.ts';
 
 export interface RemainingEvent {
@@ -139,17 +139,40 @@ const REST_STAT_MAX = 15;
 const REST_SURE = 40;
 
 /**
+ * 메뉴에서 읽은 상승량이 스탯·Pt 변화와 똑같은 훈련(D169). 못 읽은 칸이 있어 역시 맞을 수 있는 훈련이 또 있으면 모른다
+ */
+function trainedFromMenu(
+  menu: readonly MenuGains[],
+  stats: readonly number[],
+  pt: number | null,
+): StatName | null {
+  if (pt == null || !stats.some((v) => v > 0)) return null;
+  const now = [...stats, pt];
+  const cells = (r: MenuGains) => STAT_KEYS.map((_, i) => r.gains[i] ?? null).concat(r.skillPt);
+  // 못 읽은 칸은 표시는 있던 칸이라 그만큼 올라야 한다
+  const fits = menu.filter((r) =>
+    cells(r).every((v, i) => (v == null ? now[i]! > 0 : v === now[i])),
+  );
+  const [only] = fits;
+  return only && fits.length === 1 && cells(only).every((v) => v != null) ? only.selected : null;
+}
+
+/**
  * 바로 앞 턴과의 차이로 행동 추정. 뚜렷할 때만 정하고 나머지는 모름으로 둔다(D114).
+ * - 앞 턴에 눌러 본 훈련(menu) 가운데 상승량이 변화와 똑같은 것이 하나뿐이면 그 훈련이다
  * - 휴식: 체력이 크게 올랐고 스탯은 그대로거나 조금만 올랐다
  * - 훈련: 한 스탯이 가장 크게 올랐고 체력이 그 훈련답게 바뀌었다(지능은 거의 그대로, 나머지는 줄어든다). 레이스는 체력이
  *   거의 줄지 않고, 여러 스탯과 스킬 Pt가 함께 크게 오른다
  */
-export function inferAction(prev: TurnSnapshot, cur: TurnSnapshot): TurnAction {
+export function inferAction(
+  prev: TurnSnapshot,
+  cur: TurnSnapshot,
+  menu: readonly MenuGains[] = [],
+): TurnAction {
   const unknown: TurnAction = { kind: 'unknown' };
   if (cur.turn !== prev.turn + 1) return unknown;
   // 데뷔전 턴에는 레이스만 할 수 있다
   if (prev.turn === DEBUT_TURN) return { kind: 'race' };
-  if (prev.energy == null || cur.energy == null) return unknown;
   const d: number[] = [];
   for (const i of STAT_KEYS.keys()) {
     const a = prev.stats[i];
@@ -157,6 +180,10 @@ export function inferAction(prev: TurnSnapshot, cur: TurnSnapshot): TurnAction {
     if (a == null || b == null) return unknown;
     d.push(b - a);
   }
+  const gotPt = prev.skillPt != null && cur.skillPt != null ? cur.skillPt - prev.skillPt : null;
+  const trained = trainedFromMenu(menu, d, gotPt);
+  if (trained) return { kind: 'train', stat: trained };
+  if (prev.energy == null || cur.energy == null) return unknown;
   const energy = cur.energy - prev.energy;
   const max = Math.max(...d);
   if (
@@ -166,7 +193,7 @@ export function inferAction(prev: TurnSnapshot, cur: TurnSnapshot): TurnAction {
   )
     return { kind: 'rest' };
   const second = [...d].sort((a, b) => b - a)[1]!;
-  const pt = prev.skillPt != null && cur.skillPt != null ? cur.skillPt - prev.skillPt : 0;
+  const pt = gotPt ?? 0;
   // 훈련은 스탯 두세 가지만 올린다. Pt가 스탯보다 많이 올랐으면 레이스일 수 있다
   if (max < 5 || max === second || d.filter((x) => x > 0).length > 3 || pt > max) return unknown;
   const stat = STAT_KEYS[d.indexOf(max)]!;
@@ -184,7 +211,7 @@ export function timeline(state: TrainingState): TimelineRow[] {
         const b = t.stats[k];
         return a != null && b != null ? b - a : null;
       }),
-      action: prev ? inferAction(prev, t) : null,
+      action: prev ? inferAction(prev, t, state.menus[prev.turn]) : null,
     };
   });
 }

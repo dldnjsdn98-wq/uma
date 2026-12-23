@@ -5,13 +5,18 @@
  *   먼저 바뀐다. 어긋나거나 못 읽은 프레임은 버린다.
  * - 줄 번호는 스크롤 막대와 줄 자리로 프레임마다 바로 구한다. 앞 프레임을 이어 따라가지 않으므로, 빨리 내려 건너뛴
  *   줄은 빈 번호로 남는다(덜 읽음).
+ * - 빨리 내리는 중에는 막대와 목록이 어긋나 번호가 밀릴 수 있다. 이름 그림을 앞서 본 줄과 견줘 밀린 프레임을 버리고,
+ *   멈춘 프레임을 더 믿는다(D162).
  * - 이름·별을 모으고 다수결로 정하는 것은 계승 상세(`factor.ts`)와 같다.
  */
 import type { FactorRerollRow, RecognitionEvent } from '@uma/schema/capture';
 import {
+  cropRgba,
   majorityVote,
   readPageDots,
   readScrollThumb,
+  regionSignature,
+  signatureMaxDiff,
   type FactorCardHit,
   type Rect,
 } from '@uma/vision';
@@ -62,10 +67,36 @@ const NAME_READ: ReadNameOptions = {
   english: true,
 };
 
+/** 이름 그림의 서명 차이가 이 안이면 같은 줄. 캡처 실측: 같은 줄은 21 이하, 다른 줄은 99%가 32 이상 */
+const SAME_ROW = 26;
+/** 줄 간격의 이 비율보다 덜 움직였으면 멈춘 프레임 */
+const STILL = 0.05;
+
+/**
+ * 번호가 서로 맞는 프레임들의 묶음. 겹치는 줄로 이어진 프레임은 번호가 다 같이 맞거나 다 같이 밀려 있다.
+ * still = 멈춘 프레임이 들어 있다(막대와 목록이 어긋날 수 없으니 번호를 믿는다)
+ */
+interface Run {
+  still: boolean;
+  frames: number;
+}
+
+interface RowTrack extends FactorTrack {
+  run: Run;
+  sig: Uint8Array;
+  /** 줄 그림을 자른 프레임에서 읽은 이름(못 읽었으면 null) */
+  thumbName: string | null;
+}
+
+interface PlacedRow {
+  index: number;
+  card: FactorCardHit;
+}
+
 interface Page {
   at: PageAt;
   round: number | null;
-  rows: Map<number, FactorTrack>;
+  rows: Map<number, RowTrack>;
   totals: number[];
   last: string;
 }
@@ -105,20 +136,20 @@ function placeRows(
   list: Rect,
   thumb: { top: number; size: number },
   known: number | null,
-): { total: number; rows: { index: number; card: FactorCardHit }[] } | null {
+): { total: number; offset: number; rows: PlacedRow[] } | null {
   const pitch = list.width * PITCH;
   const view = list.height / pitch;
   const total = known ?? Math.round(view / thumb.size);
   const range = Math.max(0, total - (view - END_GAP));
   const offset = range > 0 && thumb.size < 1 ? (thumb.top / (1 - thumb.size)) * range : 0;
-  const rows: { index: number; card: FactorCardHit }[] = [];
+  const rows: PlacedRow[] = [];
   for (const card of cards) {
     const at = offset + (card.band.y - list.y) / pitch - TOP_GAP;
     const index = Math.round(at);
     if (Math.abs(at - index) > INDEX_ERROR || index < 0 || index >= total) return null;
     rows.push({ index, card });
   }
-  return { total, rows };
+  return { total, offset, rows };
 }
 
 const settledName = (t: FactorTrack): string | null => {
@@ -141,6 +172,59 @@ function toRow(index: number, t: FactorTrack): FactorRerollRow {
   };
 }
 
+/** 목록 그림에서 줄마다 이름 자리의 서명. 목록을 한 번만 자르고 줄이지 않는다(줄이는 쪽이 훨씬 오래 걸린다) */
+async function rowSignatures(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  list: Rect,
+  rows: readonly PlacedRow[],
+): Promise<Uint8Array[]> {
+  const img = await ctx.analyzer.crop(frame.info.id, list, 4096);
+  const k = img.width / list.width;
+  return rows.map(({ card }) =>
+    regionSignature(
+      cropRgba(img, {
+        x: Math.round(img.width * 0.09),
+        y: Math.round((card.band.y - list.y) * k + card.band.height * k * 0.12),
+        width: Math.round(img.width * 0.67),
+        height: Math.max(1, Math.round(card.band.height * k * 0.75)),
+      }),
+    ),
+  );
+}
+
+/**
+ * 이 프레임의 줄 번호를 앞서 본 줄과 견준다. 번호가 맞으면 그 프레임이 들어갈 묶음, 버릴 프레임이면 null.
+ * 어긋나면 멈춘 프레임 쪽을 믿고, 둘 다 움직이는 중이면 여러 장이 맞은 쪽을 믿는다. 밀린 것으로 드러난 묶음의 줄은
+ * 지운다(지금 안 보이는 줄은 못 본 줄로 돌아간다)
+ */
+function agree(
+  p: Page,
+  rows: readonly PlacedRow[],
+  sigs: readonly Uint8Array[],
+  still: boolean,
+): Run | null {
+  const score = new Map<Run, number>();
+  for (const [i, { index }] of rows.entries()) {
+    const old = p.rows.get(index);
+    if (!old) continue;
+    const same = signatureMaxDiff(old.sig, sigs[i]!) <= SAME_ROW;
+    score.set(old.run, (score.get(old.run) ?? 0) + (same ? 1 : -1));
+  }
+  const wrong = [...score].flatMap(([run, n]) => (n < 0 ? [run] : []));
+  if (!still && wrong.some((run) => run.still || run.frames > 1)) return null;
+  for (const [index, t] of p.rows) if (wrong.includes(t.run)) p.rows.delete(index);
+  // 한 장씩뿐이고 둘 다 움직이는 중: 어느 쪽이 밀렸는지 모르니 둘 다 버린다
+  if (wrong.length && !still) return null;
+  const joined = [...score.keys()].filter((run) => !wrong.includes(run));
+  const run: Run = {
+    still: still || joined.some((r) => r.still),
+    frames: 1 + joined.reduce((n, r) => n + r.frames, 0),
+  };
+  for (const t of p.rows.values()) if (joined.includes(t.run)) t.run = run;
+  return run;
+}
+
 export function factorRerollRecognizer(): ScreenRecognizer {
   let set = 1;
   let pages = new Map<number, Page>();
@@ -154,6 +238,8 @@ export function factorRerollRecognizer(): ScreenRecognizer {
   let unknown = { page: -1, frames: 0 };
   /** 지금 보고 있는 쪽. 다른 쪽을 보다 돌아오면 같은 목록인지 다시 확인한다 */
   let visiting = -1;
+  /** 직전 프레임의 스크롤 자리와 줄(멈췄는지 본다) */
+  let before: { offset: number; tops: number[]; sigs: Uint8Array[] } | null = null;
   let checked = false;
   let different = 0;
   /** 견줄 줄이 안 보인 프레임이 이어진 수 */
@@ -166,6 +252,7 @@ export function factorRerollRecognizer(): ScreenRecognizer {
     previous = '';
     unknown = { page: -1, frames: 0 };
     visiting = -1;
+    before = null;
   };
   const newSet = () => {
     if (pages.size) set++;
@@ -219,6 +306,7 @@ export function factorRerollRecognizer(): ScreenRecognizer {
       if (checked) p.rows.clear();
       different = 0;
       waiting = 0;
+      before = null;
     }
     return p;
   };
@@ -228,17 +316,27 @@ export function factorRerollRecognizer(): ScreenRecognizer {
     frame: AnalyzedFrame,
     ctx: RecognizerContext,
     p: Page,
-    rows: readonly { index: number; card: FactorCardHit }[],
+    rows: readonly PlacedRow[],
   ): Promise<'same' | 'different' | 'unseen' | null> => {
     const seen = rows
       .flatMap(({ index, card }) => {
         const old = p.rows.get(index);
         const name = old && settledName(old);
-        return old && name ? [{ card, old, name, track: newFactorTrack() }] : [];
+        return old && name ? [{ index, card, old, name, track: newFactorTrack() }] : [];
       })
       .slice(0, RECHECK_ROWS);
     if (!seen.length) return 'unseen';
     await readNames(seen, frame.info.id, ctx, dict, NAME_READ);
+    // 읽은 이름이 모두 똑같은 칸수만큼 떨어진 줄의 것이면 다른 목록이 아니라 줄 번호가 밀린 프레임이다
+    const shifts = new Set(
+      seen.flatMap(({ index, track }) => {
+        const now = track.names[0] ?? null;
+        if (now === null || !track.exact.has(now)) return [];
+        const at = [...p.rows].find(([, t]) => settledName(t) === now)?.[0];
+        return [at === undefined ? null : at - index];
+      }),
+    );
+    if (shifts.size === 1 && ![0, null].includes([...shifts][0]!)) return null;
     let same = false;
     for (const { card, old, name, track } of seen) {
       const now = track.names[0] ?? null;
@@ -357,20 +455,53 @@ export function factorRerollRecognizer(): ScreenRecognizer {
         }
       }
 
+      const sigs = await rowSignatures(frame, ctx, list, rows);
+      const tops = rows.map((r) => r.card.band.y);
+      const near = list.width * PITCH * STILL;
+      const still =
+        !!before &&
+        before.tops.length === tops.length &&
+        Math.abs(placed.offset - before.offset) < STILL &&
+        tops.every((y, i) => Math.abs(y - before!.tops[i]!) <= near) &&
+        sigs.filter((s, i) => signatureMaxDiff(s, before!.sigs[i]!) <= SAME_ROW).length * 2 >
+          sigs.length;
+      before = { offset: placed.offset, tops, sigs };
+      const run = agree(p, rows, sigs, still);
+      ctx.debug?.(
+        `UmaCapture reroll-place first=${rows[0]?.index ?? 'n'} n=${rows.length} still=${still ? 1 : 0} use=${run ? 1 : 0}`,
+      );
+      if (!run) return [];
+
       if (!loose)
         p.totals.push(
           short ? cards.length : Math.round(list.height / (list.width * PITCH) / thumb.size),
         );
-      const queue: { card: FactorCardHit; track: FactorTrack }[] = [];
-      for (const { index, card } of rows) {
+      const seen: { card: FactorCardHit; track: RowTrack; reads: number }[] = [];
+      for (const [i, { index, card }] of rows.entries()) {
         let t = p.rows.get(index);
-        if (!t) p.rows.set(index, (t = newFactorTrack()));
+        if (!t) {
+          t = { ...newFactorTrack(), run, sig: sigs[i]!, thumbName: null };
+          p.rows.set(index, t);
+        } else if (still) t.sig = sigs[i]!;
+        seen.push({ card, track: t, reads: t.names.length });
         t.stars.push(card.stars);
         if (card.color) t.colors.push(card.color);
-        t.thumb ??= await ctx.analyzer.crop(info.id, card.band, THUMB_WIDTH).catch(() => undefined);
-        if (ctx.ocr && needsOcr(t)) queue.push({ card, track: t });
       }
+      const queue = ctx.ocr ? seen.filter((r) => needsOcr(r.track)) : [];
       await readNames(queue, info.id, ctx, dict, NAME_READ);
+      // 줄 그림은 정해진 이름과 같게 읽힌 프레임의 것을 쓴다. 이름이 바뀌면 그림도 바꾼다
+      for (const { card, track: t, reads } of seen) {
+        const read = t.names.length > reads ? (t.names.at(-1) ?? null) : null;
+        const better =
+          read !== null && read !== t.thumbName && read === majorityVote(t.names).value;
+        if (t.thumb && !better) continue;
+        const thumbImage = await ctx.analyzer
+          .crop(info.id, card.band, THUMB_WIDTH)
+          .catch(() => undefined);
+        if (!thumbImage) continue;
+        t.thumb = thumbImage;
+        t.thumbName = read;
+      }
 
       // 녹 인자(고유기)는 한 육성에서 바뀌지 않는다
       for (const t of p.rows.values()) {
