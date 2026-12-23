@@ -40,5 +40,17 @@ export const advice = {
     title: (card: string) => `${card} 이벤트 남음`,
     help: '남은 이벤트에서 얻을 수 있는 핵심 스킬이에요. 선택지에 따라 달라요',
   },
+  compare: {
+    title: '눌러 본 훈련',
+    most: (names: readonly string[]) => subject(names.join(', ')),
+    mostReason: '모자란 스탯을 가장 많이 채움',
+    training: '훈련',
+    fill: '목표',
+    fail: '실패',
+    unseen: '안 봄',
+    unread: '못 읽음',
+    help: '이번 턴에 눌러 본 훈련만 견줘요. 서포트의 우정과 힌트, 시나리오 효과, 체력은 보지 않아요',
+    fillHelp: '목표 칸은 공략의 목표에 모자란 스탯을 채우는 양이에요',
+  },
   more: (first: string, rest: number) => (rest > 0 ? `${first} 외 ${rest}개` : first),
 } as const;
