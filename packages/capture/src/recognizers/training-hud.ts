@@ -1,9 +1,9 @@
 /** 육성 HUD 인식(TRN-02): 시기·남은 턴·스탯·스킬 Pt·의욕·체력 */
 import type { RecognitionEvent } from '@uma/schema/capture';
 import {
-  barFill,
   binarizeForOcr,
   findLightBands,
+  measureBar,
   regionSignature,
   signatureMaxDiff,
   stripHorizontalLines,
@@ -62,12 +62,6 @@ export function energyFromText(
   return Math.abs(best - bar) <= 6 ? best : null;
 }
 
-/**
- * 막대 비율 보정: 97 이상은 가득, 3 이하는 빔, 그 사이는 1 뺀다. 채운 부분 끝의 둥근 머리 때문에 막대만 재면 1~1.5 높게 나온다
- * (실기기 APK 108 85→86·90→91, 폴드 80→81). 글자를 읽으면 글자가 우선
- */
-export const snapBar = (v: number): number => (v >= 97 ? 100 : v <= 3 ? 0 : v - 1);
-
 /** 영역 이름 → 마지막으로 읽은 서명과 글자(서명이 같으면 다시 읽지 않는다) */
 type ReadCache = Map<string, { sig: Uint8Array; text: string | null }>;
 
@@ -113,9 +107,16 @@ async function readEnergyText(
   return text;
 }
 
+/** 막대를 찾는 폭: 최대 체력이 늘면 오른쪽으로 길어진다(100 → 108에서 9%) */
+const barWindow = (er: Rect): Rect => ({
+  ...er,
+  x: Math.max(0, er.x - er.width * 0.1),
+  width: er.width * 1.35,
+});
+
 /**
- * 체력: 막대 안 "100/100" 글자가 있으면 그것(실기기: 막대 비율은 끝 둥근 모서리 때문에 99로 읽혔다), 없으면 막대 비율.
- * bar·text는 진단용
+ * 체력(최대치 대비 %): 막대 안 "98/108" 글자가 있으면 그것, 없으면 막대 비율. 막대 양 끝이 뚜렷하지 않으면 틀린 값 대신
+ * 비운다(D119). bar·text는 진단용
  */
 async function readHp(
   frame: AnalyzedFrame,
@@ -124,9 +125,14 @@ async function readHp(
 ): Promise<{ energy: number | null; bar: number | null; text: string | null }> {
   const er = region(frame, 'energy');
   if (!er) return { energy: null, bar: null, text: null };
-  const bar = barFill(await ctx.analyzer.crop(frame.info.id, er, 400));
-  const text = await readEnergyText(frame, ctx, er, cache);
-  return { energy: energyFromText(text, bar) ?? snapBar(bar), bar, text };
+  const win = barWindow(er);
+  const img = await ctx.analyzer.crop(frame.info.id, win, 600);
+  const span = measureBar(img);
+  if (!span) return { energy: null, bar: null, text: null };
+  const k = win.height / img.height;
+  const inner: Rect = { ...er, x: win.x + span.x * k, width: span.width * k };
+  const text = await readEnergyText(frame, ctx, inner, cache);
+  return { energy: energyFromText(text, span.fill) ?? span.fill, bar: span.fill, text };
 }
 
 /**
