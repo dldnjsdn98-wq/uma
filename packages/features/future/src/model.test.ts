@@ -581,14 +581,16 @@ describe('한국 서버 일정 보정(DOM-08)', () => {
   it('보정을 넘기면 일본 날짜가 있는 항목의 예상일이 보정만큼 옮겨지고, 확정·일본 날짜 없는 항목은 그대로', () => {
     // 기본 모델보다 10일 빠른 쌍
     const base = makeKrCalibration(data.offset, []).base;
-    const jp = '2025-08-01';
+    // 보정은 모델의 마지막 기준점보다 뒤여야 그 뒤 날짜에 이어진다(데이터를 새로 받으면 기준점이 늘어난다)
+    const jp = addDays(data.offset.anchors.at(-1)!.jpDate, 30);
+    const after = addDays(jp, 30);
     const kr = addDays(base(jp), -10);
     const cal = makeKrCalibration(data.offset, [{ jpDate: jp, krDate: kr }]);
     const plain = dateResolver(data, null);
     const calibrated = dateResolver(data, cal);
-    const later = { krDate: null, krEstimated: null, jpDate: '2025-09-01' };
+    const later = { krDate: null, krEstimated: null, jpDate: after };
     expect(calibrated(later)).toEqual({ date: addDays(plain(later).date!, -10), estimated: true });
-    const sheet = { krDate: null, krEstimated: '2026-12-25', jpDate: '2025-09-01' };
+    const sheet = { krDate: null, krEstimated: '2026-12-25', jpDate: after };
     expect(calibrated(sheet).date).toBe('2026-12-15');
     const noJp = { krDate: null, krEstimated: '2026-12-25', jpDate: null };
     expect(calibrated(noJp)).toEqual(plain(noJp));

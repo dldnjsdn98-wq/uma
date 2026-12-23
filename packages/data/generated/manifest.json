@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "b408bfaf8a27a52f67f6172ba8f9cc062f640e693f03cf0036e314ec130852b3",
+  "contentHash": "767af4f8389730f4f9212da66f76bd89effb4dce57a87a1e5be9ce76a9737e1a",
   "files": [
     {
       "path": "affinity.json",
@@ -10,14 +10,14 @@
     },
     {
       "path": "cards.json",
-      "bytes": 179960,
-      "sha256": "f550c8aea1bb1b404ed323e5a5284090bec71a240f3331af326ee2795a0b9661",
+      "bytes": 179657,
+      "sha256": "cb4bec2319933f2addb2cde24728e074cfd909a7ebcb093cd87930a8c0ae97db",
       "items": 271
     },
     {
       "path": "characters.json",
-      "bytes": 20133,
-      "sha256": "efdb09d663423982c75672f166dde177526c7e387c90f1f1b8f9edd9ec5d1018",
+      "bytes": 19830,
+      "sha256": "d310d59d368b13e64b7d2fd4fcc5d321ddf708a55f71a18259364735127d5e76",
       "items": 135
     },
     {
@@ -5153,7 +5153,7 @@
     {
       "path": "kr-jp-offset.json",
       "bytes": 2541,
-      "sha256": "93b32ceb50879ab472f3273e2f61ae96c1a5f71adb5a71b0f956fc608af69298",
+      "sha256": "50aa58a436bef6f6009d58febbefe6386ac50457bc584c426b94fb2c047b0eca",
       "items": 15
     },
     {
@@ -5434,8 +5434,8 @@
     },
     {
       "path": "supports.json",
-      "bytes": 212262,
-      "sha256": "4b37fe32af4c303ea2c59126467d8b6050ede09920e4d97fd69d61664f1a1640",
+      "bytes": 211959,
+      "sha256": "b269507aca03d266b1d5382f483ef0227bfddaa55989f6688d594becd9dce04c",
       "items": 563
     }
   ]
