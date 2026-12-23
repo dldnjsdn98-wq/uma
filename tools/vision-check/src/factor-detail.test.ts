@@ -114,14 +114,15 @@ const line = (r: RecognizedRow) => {
  * 줄 수와 별은 정답과 똑같아야 한다. 이름은 테서랙트가 영상에서 뽑은 작은 글자를 가끔 틀려서(잘라 넣은 사진도 같다)
  * 맞은 수만 본다.
  */
-function expectOwn(rows: readonly RecognizedRow[], from: number, to: number, names: number) {
+function expectRows(rows: readonly RecognizedRow[], truth: readonly string[], names: number) {
   const got = rows.map(line);
-  const want = OWN.slice(from, to).map((s) => s.normalize('NFKC'));
-  expect(got.map((s) => s.slice(-1))).toEqual(want.map((s) => s.slice(-1)));
-  const bare = (s: string) => s.replace(/ /g, '');
-  const hit = got.filter((s, i) => bare(s) === bare(want[i]!)).length;
+  const bare = (x: string) => x.normalize('NFKC').replace(/ /g, '');
+  expect(got.map((x) => x.slice(-1))).toEqual(truth.map((x) => x.slice(-1)));
+  const hit = got.filter((x, i) => bare(x) === bare(truth[i]!)).length;
   expect(hit, got.join(' | ')).toBeGreaterThanOrEqual(names);
 }
+const expectOwn = (rows: readonly RecognizedRow[], from: number, to: number, names: number) =>
+  expectRows(rows, OWN.slice(from, to), names);
 
 describe('계승 상세 전체 화면 사진', () => {
   const ocr = createTesseractOcr({
@@ -189,6 +190,34 @@ describe('계승 상세 전체 화면 사진', () => {
     const small = await read('fold/fold_factor_01.jpg', undefined, 720);
     expectOwn((await recognize(small)).rows, 0, 16, 5);
   }, 120_000);
+
+  it('태블릿 두 장(1904×3040): 한 줄만 겹쳐도 이어지고 부모의 인자는 섞이지 않는다', async () => {
+    const truth = require(path.join(ROOT, 'fixtures/capture/tablet/truth-125.json')) as {
+      factors: Record<string, { own: { name: string; stars: number }[] }>;
+    };
+    const top = truth.factors['tablet_factor_top.jpg']!.own;
+    const rest = truth.factors['tablet_factor_parent.jpg']!.own;
+    const want = [...top, ...rest.slice(2)].map((f) => `${f.name} ${f.stars}`);
+    expect(want).toHaveLength(18);
+    const a = await read('tablet/tablet_factor_top.jpg');
+    const b = await read('tablet/tablet_factor_parent.jpg');
+    for (const photos of [
+      [a, b],
+      [b, a],
+    ]) {
+      const r = await recognize(...photos);
+      expect(r.unsure).toEqual([]);
+      expectRows(r.rows, want, 17);
+    }
+    // 둘째 장만 넣으면 본인 것인지 알 수 없다: 묻고, 부모의 인자는 묻지도 않는다
+    const alone = await recognize(b);
+    expect(alone.rows).toEqual([]);
+    expectRows(
+      alone.unsure[0]!.rows,
+      rest.map((f) => `${f.name} ${f.stars}`),
+      3,
+    );
+  }, 180_000);
 
   it('잘라 넣은 사진과 다른 화면은 계승 상세 화면으로 보지 않는다', async () => {
     const list = { left: 208, top: 1240, width: 820, height: 720 };
