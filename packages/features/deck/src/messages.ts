@@ -122,6 +122,13 @@ export const m = {
     /** 계승 고유의 도움말 뒤에 붙인다 */
     parentCards: (names: string) => `. 부모 후보: ${names}`,
   },
+  excluded: {
+    title: (n: number) => `뺀 스킬 ${n}개`,
+    help: '이 목표의 인자작 덱에서만 빠져요',
+    restore: '다시 넣기',
+    restoreOne: (name: string) => `${name} 다시 넣기`,
+    restoreAll: '모두 다시 넣기',
+  },
   extra: { title: '추가 후보', none: '더 얻을 수 있는 카드가 없어요' },
   advanced: {
     title: '고급',
