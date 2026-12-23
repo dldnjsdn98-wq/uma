@@ -191,9 +191,13 @@ export const state = computed<TrainingState>(() =>
 
 const sessions = () => keyedStore(sessionsStore);
 
+let listing = 0;
 export async function loadRecords(): Promise<void> {
+  const turn = ++listing;
   try {
     const list = await sessions().list();
+    // 더 나중에 읽기 시작한 목록이 있으면 그것을 쓴다(늦게 온 옛 목록이 새 기록을 빼지 않게)
+    if (turn !== listing) return;
     records.value = list.map((x) => x.value).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   } catch (e) {
     log.warn('기록 읽기 실패', e instanceof Error ? e.name : 'error');
@@ -258,8 +262,30 @@ function schedulePersist(): void {
   }, 1500);
 }
 
-/** 이 창이 쓴 기록(id@updatedAt): 저장소 알림이 내 저장인지 바깥(백업 복원 등) 변경인지 가린다 */
+/** 이 창이 쓰거나 연 기록(id@updatedAt): 저장소 알림이 내 저장인지 바깥(백업 복원 등) 변경인지 가린다 */
 const ownWrites = new Set<string>();
+/**
+ * 저장소에 있는 것을 확인한 세션(저장이 끝났거나 저장소에서 읽음). 여기 없는 id는 저장소에서 못 찾아도 지워진 것이
+ * 아니라 아직 저장 전이다: 지워진 것으로 보고 닫으면 새 육성의 기록이 하나도 남지 않는다(D99)
+ */
+const stored = new Set<string>();
+const known = (rec: TrainingSessionRecord) => {
+  stored.add(rec.id);
+  ownWrites.add(`${rec.id}@${rec.updatedAt}`);
+};
+
+/** 세션을 바꾸자고 한 횟수. 여는 데 시간이 걸리므로, 그사이 더 나중 요청이 있으면 앞의 열기는 그만둔다 */
+let switches = 0;
+
+/** 지금 세션을 바꾼다. 저장을 미뤄 둔 것이 있으면 이전 세션에 먼저 적는다(그때의 값으로 바로 쓰기 시작한다) */
+function switchTo(id: string | null, createdAt = '', entries: TrainingEntry[] = []): void {
+  if (persistTimer) void persistNow();
+  batch(() => {
+    activeId.value = id;
+    activeCreatedAt = createdAt;
+    activeLog.value = entries;
+  });
+}
 
 /**
  * 저장소가 바깥에서 바뀌었을 때(백업 복원 등, 리뷰 15): 목록을 다시 읽고, 지금 세션이 바뀌었으면 예약된 저장을 취소하고
@@ -269,23 +295,23 @@ export async function reloadFromStore(): Promise<void> {
   await loadRecords();
   const id = activeId.value;
   if (!id) return;
-  const rec = await sessions()
-    .get(id)
-    .catch(() => undefined);
-  if (rec && ownWrites.has(`${id}@${rec.updatedAt}`)) return;
+  // 읽기 전에 본다: 읽는 사이에 첫 저장이 끝나면, 저장 전에 읽은 '없음'이 지워진 것처럼 보인다
+  const saved = stored.has(id);
+  let rec: TrainingSessionRecord | undefined;
+  try {
+    rec = await sessions().get(id);
+  } catch {
+    return; // 읽지 못한 것은 지워진 것이 아니다
+  }
+  // 읽는 사이에 다른 세션으로 바꿨으면 이 결과는 지금 세션의 것이 아니다
+  if (activeId.value !== id) return;
+  if (rec ? ownWrites.has(`${id}@${rec.updatedAt}`) : !saved) return;
   if (persistTimer) {
     clearTimeout(persistTimer);
     persistTimer = null;
   }
-  batch(() => {
-    if (!rec) {
-      activeId.value = null;
-      activeLog.value = [];
-      return;
-    }
-    activeCreatedAt = rec.createdAt;
-    activeLog.value = compactLog(rec.log);
-  });
+  if (rec) known(rec);
+  switchTo(rec ? id : null, rec?.createdAt, rec && compactLog(rec.log));
 }
 
 export async function persistNow(): Promise<void> {
@@ -305,6 +331,7 @@ export async function persistNow(): Promise<void> {
   ownWrites.add(`${id}@${rec.updatedAt}`);
   try {
     await sessions().put(id, rec);
+    stored.add(id);
     records.value = [rec, ...records.value.filter((r) => r.id !== id)];
   } catch (e) {
     log.warn('기록 저장 실패', e instanceof Error ? e.name : 'error');
@@ -326,44 +353,43 @@ export function append(body: TrainingEntryBody, key?: string): void {
 
 /** 새 세션(덱을 주면 사용자 지정 덱으로 시작) */
 export async function startSession(deck?: Partial<TrainingDeck>): Promise<void> {
+  switches++;
   rolledFrom.value = null;
   seenAfterEnd = null;
   await persistNow();
   const id = createId('trn');
-  batch(() => {
-    activeId.value = id;
-    activeCreatedAt = new Date().toISOString();
-    activeLog.value = [];
-  });
+  switchTo(id, new Date().toISOString());
   if (deck) append({ kind: 'deck', deck });
   await settings.update((s) => ({ ...s, activeId: id })).catch(() => undefined);
   await persistNow();
 }
 
 export async function openSession(id: string): Promise<void> {
+  const turn = ++switches;
   rolledFrom.value = null;
   await persistNow();
-  const rec = records.value.find((r) => r.id === id) ?? (await sessions().get(id));
+  // 목록은 늦을 수 있어 저장소 값을 먼저 본다(옛 값으로 열면 다음 저장이 마지막 기록을 덮는다)
+  const listed = () => records.value.find((r) => r.id === id);
+  const rec =
+    (await sessions()
+      .get(id)
+      .catch(() => undefined)) ?? listed();
+  if (turn !== switches) return; // 여는 사이에 다른 세션을 열거나 시작하거나 닫았다
   if (!rec) {
-    await settings.update((s) => ({ ...s, activeId: null })).catch(() => undefined);
+    await settings.update((s) => ({ ...s, activeId: activeId.value })).catch(() => undefined);
     return;
   }
-  batch(() => {
-    activeId.value = rec.id;
-    activeCreatedAt = rec.createdAt;
-    activeLog.value = compactLog(rec.log);
-  });
+  known(rec);
+  switchTo(rec.id, rec.createdAt, compactLog(rec.log));
   await settings.update((s) => ({ ...s, activeId: rec.id })).catch(() => undefined);
 }
 
 export async function closeSession(): Promise<void> {
+  switches++;
   rolledFrom.value = null;
   await persistNow();
   stopLive();
-  batch(() => {
-    activeId.value = null;
-    activeLog.value = [];
-  });
+  switchTo(null);
   await settings.update((s) => ({ ...s, activeId: null })).catch(() => undefined);
 }
 
@@ -508,7 +534,8 @@ export async function undoRollover(): Promise<void> {
   if (!prev) return;
   newRun?.dismiss();
   await openSession(prev);
-  if (cur && cur !== prev) await removeSession(cur);
+  // 이전 세션을 열지 못했으면 방금 만든 것을 지우지 않는다
+  if (activeId.value === prev && cur && cur !== prev) await removeSession(cur);
 }
 
 type HudEntry = { key: string; body: Extract<TrainingEntryBody, { kind: 'hud' }> };
