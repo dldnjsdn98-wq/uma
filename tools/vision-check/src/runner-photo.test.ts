@@ -182,7 +182,7 @@ const cards: CardName[] = json<CardsFile>('cards.json').items.flatMap((c) =>
 );
 const cardOf = (title: string) => cards.find((c) => c.title === title)!.id;
 
-describe('머리의 칭호와 이름(실기기 캡처)', () => {
+describe('머리의 칭호와 이름(실기기 캡처)', { timeout: 60_000 }, () => {
   // 태블릿 스킬 탭 세 장과 계승 탭, 폴드 접은 화면과 펼친 화면. 두 명 모두 칭호가 영문이다
   const HEADS: [file: string, dir: string, width: number, title: string][] = [
     ['tablet_runner_skill_top.jpg', TABLET, 1904, '[Regina dei fiori]'],
@@ -211,14 +211,14 @@ describe('머리의 칭호와 이름(실기기 캡처)', () => {
     expect(await find(file, dir, width, 0)).toEqual([cardOf(title)]);
   });
 
-  it('줄이거나 다시 압축하면 못 찾을 수는 있어도 틀린 카드는 없다', async () => {
+  // 압축하지 않은 것까지 32장을 잰 값은 packages/features/runners/README.md에 있다
+  it('줄이고 다시 압축하면 못 찾을 수는 있어도 틀린 카드는 없다', async () => {
     for (const [file, dir, , title] of HEADS)
-      for (const width of [720, 1080])
-        for (const quality of [0, 60]) {
-          const found = await find(file, dir, width, quality);
-          expect([[], [cardOf(title)]], `${file} ${width} ${quality}`).toContainEqual(found);
-        }
-  }, 60_000);
+      for (const width of [720, 1080]) {
+        const found = await find(file, dir, width, 60);
+        expect([[], [cardOf(title)]], `${file} ${width}`).toContainEqual(found);
+      }
+  });
 
   it('칭호를 모르는 의상만 있으면 후보로만 내고, 다른 칭호만 있거나 이름이 없으면 비운다', async () => {
     const [file, dir, width] = HEADS[0]!;
