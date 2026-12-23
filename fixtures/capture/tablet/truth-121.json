@@ -1,0 +1,328 @@
+{
+  "menus": {
+    "tablet_train_a_speed.jpg": {
+      "turnsLeft": 11,
+      "hp": 100,
+      "hpMax": 100,
+      "mood": "보통",
+      "stats": [
+        116,
+        141,
+        142,
+        83,
+        113
+      ],
+      "skillPt": 180,
+      "selected": "speed",
+      "previewHp": 80,
+      "gains": [
+        12,
+        0,
+        1,
+        0,
+        0
+      ],
+      "gainSkillPt": 6,
+      "failRate": 0
+    },
+    "tablet_train_a_stamina.jpg": {
+      "turnsLeft": 11,
+      "hp": 100,
+      "hpMax": 100,
+      "mood": "보통",
+      "stats": [
+        116,
+        141,
+        142,
+        83,
+        113
+      ],
+      "skillPt": 180,
+      "selected": "stamina",
+      "previewHp": 80,
+      "gains": [
+        0,
+        9,
+        0,
+        5,
+        0
+      ],
+      "gainSkillPt": 6,
+      "failRate": 0
+    },
+    "tablet_train_a_power.jpg": {
+      "turnsLeft": 11,
+      "hp": 100,
+      "hpMax": 100,
+      "mood": "보통",
+      "stats": [
+        116,
+        141,
+        142,
+        83,
+        113
+      ],
+      "skillPt": 180,
+      "selected": "power",
+      "previewHp": 80,
+      "gains": [
+        0,
+        3,
+        13,
+        0,
+        0
+      ],
+      "gainSkillPt": 6,
+      "failRate": 0
+    },
+    "tablet_train_a_guts.jpg": {
+      "turnsLeft": 11,
+      "hp": 100,
+      "hpMax": 100,
+      "mood": "보통",
+      "stats": [
+        116,
+        141,
+        142,
+        83,
+        113
+      ],
+      "skillPt": 180,
+      "selected": "guts",
+      "previewHp": 80,
+      "gains": [
+        2,
+        0,
+        4,
+        11,
+        0
+      ],
+      "gainSkillPt": 8,
+      "failRate": 0
+    },
+    "tablet_train_a_wit.jpg": {
+      "turnsLeft": 11,
+      "hp": 100,
+      "hpMax": 100,
+      "mood": "보통",
+      "stats": [
+        116,
+        141,
+        142,
+        83,
+        113
+      ],
+      "skillPt": 180,
+      "selected": "wit",
+      "previewHp": 100,
+      "gains": [
+        6,
+        0,
+        0,
+        0,
+        12
+      ],
+      "gainSkillPt": 7,
+      "failRate": 0
+    },
+    "tablet_train_b_speed.jpg": {
+      "turnsLeft": 8,
+      "hp": 50,
+      "hpMax": 100,
+      "mood": "양호",
+      "stats": [
+        135,
+        141,
+        155,
+        107,
+        113
+      ],
+      "skillPt": 214,
+      "selected": "speed",
+      "previewHp": 30,
+      "gains": [
+        17,
+        0,
+        3,
+        0,
+        0
+      ],
+      "gainSkillPt": 10,
+      "failRate": 3
+    },
+    "tablet_train_b_stamina.jpg": {
+      "turnsLeft": 8,
+      "hp": 50,
+      "hpMax": 100,
+      "mood": "양호",
+      "stats": [
+        135,
+        141,
+        155,
+        107,
+        113
+      ],
+      "skillPt": 214,
+      "selected": "stamina",
+      "previewHp": 30,
+      "gains": [
+        0,
+        12,
+        0,
+        6,
+        0
+      ],
+      "gainSkillPt": 7,
+      "failRate": 1
+    },
+    "tablet_train_b_power.jpg": {
+      "turnsLeft": 8,
+      "hp": 50,
+      "hpMax": 100,
+      "mood": "양호",
+      "stats": [
+        135,
+        141,
+        155,
+        107,
+        113
+      ],
+      "skillPt": 214,
+      "selected": "power",
+      "previewHp": 30,
+      "gains": [
+        0,
+        4,
+        20,
+        0,
+        0
+      ],
+      "gainSkillPt": 8,
+      "failRate": 2
+    },
+    "tablet_train_b_guts.jpg": {
+      "turnsLeft": 8,
+      "hp": 50,
+      "hpMax": 100,
+      "mood": "양호",
+      "stats": [
+        135,
+        141,
+        155,
+        107,
+        113
+      ],
+      "skillPt": 214,
+      "selected": "guts",
+      "previewHp": 34,
+      "gains": [
+        5,
+        0,
+        6,
+        18,
+        0
+      ],
+      "gainSkillPt": 11,
+      "failRate": 4
+    },
+    "tablet_train_b_wit.jpg": {
+      "turnsLeft": 8,
+      "hp": 50,
+      "hpMax": 100,
+      "mood": "양호",
+      "stats": [
+        135,
+        141,
+        155,
+        107,
+        113
+      ],
+      "skillPt": 214,
+      "selected": "wit",
+      "previewHp": 55,
+      "gains": [
+        5,
+        0,
+        0,
+        0,
+        8
+      ],
+      "gainSkillPt": 6,
+      "failRate": 0
+    }
+  },
+  "runner": {
+    "name": "젠틸돈나",
+    "title": "Regina dei fiori",
+    "stats": [
+      1796,
+      712,
+      1346,
+      1269,
+      1065
+    ],
+    "aptitude": {
+      "잔디": "S",
+      "더트": "G",
+      "단거리": "G",
+      "마일": "A",
+      "중거리": "A",
+      "장거리": "A",
+      "도주": "E",
+      "선행": "A",
+      "선입": "A",
+      "추입": "D"
+    },
+    "uniqueLv": 5,
+    "files": {
+      "tablet_runner_skill_top.jpg": [
+        "열화의 세례",
+        "Road to Glory",
+        "호선의 프로페서",
+        "코너 회복○",
+        "한줄기 질풍",
+        "집중력",
+        "마이동풍",
+        "논스톱 걸",
+        "마일 직선◎",
+        "마일 코너◎",
+        "기어 시프트",
+        "선행 코너◎",
+        "경애! 우마무스메 마니아",
+        "터다지기"
+      ],
+      "tablet_runner_skill_middle.jpg": [
+        "기어 시프트",
+        "선행 코너◎",
+        "경애! 우마무스메 마니아",
+        "터다지기",
+        "슬립 스트림",
+        "장난은 끝이야!",
+        "정면 승부",
+        "내리막 달인",
+        "공세",
+        "확실한 발걸음",
+        "우위형성",
+        "자신감",
+        "회심의 한 걸음",
+        "이쯤에서 맛 바꾸기!"
+      ],
+      "tablet_runner_skill_bottom.jpg": [
+        "정면 승부",
+        "내리막 달인",
+        "공세",
+        "확실한 발걸음",
+        "우위형성",
+        "자신감",
+        "회심의 한 걸음",
+        "이쯤에서 맛 바꾸기!",
+        "초반 달인",
+        "두근대는 하트",
+        "강자의 증명",
+        "레이스의 진수·체",
+        "레이스의 진수·역",
+        "우리가 달리는 여정"
+      ]
+    }
+  }
+}
