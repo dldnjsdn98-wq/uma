@@ -8,8 +8,7 @@
 import type { FactorCrop } from '@uma/schema/factors';
 import type { Rect, RgbaImage } from '@uma/vision';
 import { editDistance, normalizeFactorName } from '@uma/domain/factors';
-import type { CardCell } from './prepare.ts';
-import type { RecognizedRow } from './recognize.ts';
+import type { CardCell, RecognizedRow } from './prepare.ts';
 
 /** 화면 판별기가 찾은 목록 영역 위로 더 자르는 높이(목록 폭 비율). 스크롤하면 띠 자리에도 인자가 온다 */
 export const DETAIL_HEAD = 0.11;

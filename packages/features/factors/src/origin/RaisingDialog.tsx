@@ -6,7 +6,7 @@ import { deckSelection } from '@uma/feature-deck/selectors';
 import { includeUnreleased } from '@uma/feature-shell/selectors';
 import { ASSET_BASE, todayKst } from '@uma/runtime';
 import { Button, Dialog, Field, ImageCard, Picker, Select, toast } from '@uma/ui';
-import { clearRaising, linkRaising } from '../raising.ts';
+import { clearRaising, saveRaising } from '../raising.ts';
 import { deps, individuals } from '../state.ts';
 import type { OriginData } from './data.ts';
 import { om } from './messages.ts';
@@ -101,7 +101,7 @@ export function RaisingDialog({
         await clearRaising(deps(), individual.id);
         if (raising) toast.success(om.cleared);
       } else {
-        await linkRaising(deps(), { individualId: individual.id, raising: value });
+        await saveRaising(deps(), { individualId: individual.id, raising: value });
         toast.success(om.saved);
       }
       onClose();

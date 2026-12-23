@@ -12,7 +12,6 @@
  */
 import { createLogger } from '@uma/core';
 import { OcrResetError, type OcrEngine, type RgbaImage } from '@uma/vision';
-import type { FactorEntry } from '@uma/schema/factors';
 import { splitStars } from '@uma/domain/factors';
 import {
   hasFactorHeader,
@@ -28,6 +27,7 @@ import {
   type CardCell,
   type ColumnPrep,
   type PixelBackend,
+  type RecognizedRow,
 } from './prepare.ts';
 
 /**
@@ -38,7 +38,7 @@ const REREAD_BELOW = 75;
 
 const log = createLogger('factors');
 
-export type RecognizedRow = Omit<FactorEntry, 'id'>;
+export type { RecognizedRow } from './prepare.ts';
 
 export interface RecognizeOptions {
   columns: 1 | 2;

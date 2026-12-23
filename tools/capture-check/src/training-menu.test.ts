@@ -36,12 +36,29 @@ const { menus } = JSON.parse(fs.readFileSync(path.join(DIR, 'tablet/truth-121.js
 const names = Object.keys(menus);
 
 type Change = 'none' | 'small' | 'jpeg' | 'blur';
-async function load(name: string, change: Change = 'none'): Promise<RgbaImage> {
-  let s = sharp(path.join(DIR, name)).resize({ width: change === 'small' ? 540 : 720 });
+async function load(
+  name: string,
+  change: Change = 'none',
+  width = change === 'small' ? 540 : 720,
+): Promise<RgbaImage> {
+  let s = sharp(path.join(DIR, name)).resize({ width });
   if (change === 'jpeg') s = sharp(await s.jpeg({ quality: 60 }).toBuffer());
   if (change === 'blur') s = sharp(await s.png().toBuffer()).blur(0.7);
   const { data, info } = await s.ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   return { width: info.width, height: info.height, data: new Uint8ClampedArray(data) };
+}
+
+/** 분홍 스탯 표 머리글(흰 글자·아이콘과 섞인 가장자리까지)을 다른 색으로 바꾼다 */
+function recolored(img: RgbaImage, to: readonly number[]): RgbaImage {
+  const from = [246, 119, 208];
+  const data = new Uint8ClampedArray(img.data);
+  for (let i = Math.round(img.height * 0.6) * img.width * 4; i < data.length; i += 4) {
+    if (i > img.height * 0.7 * img.width * 4) break;
+    const t = Math.min(1, (255 - data[i + 1]!) / (255 - from[1]!));
+    const near = [0, 2].every((c) => Math.abs(data[i + c]! - (255 - t * (255 - from[c]!))) <= 20);
+    if (near) for (let c = 0; c < 3; c++) data[i + c] = 255 - t * (255 - to[c]!);
+  }
+  return { width: img.width, height: img.height, data };
 }
 
 async function run(
@@ -98,6 +115,34 @@ describe('훈련 메뉴: 태블릿 실기기 프레임', () => {
     const image = await load(file(name));
     expect(valuesOf(await run([image, image, image, image]))).toEqual([wanted(menus[name]!)]);
   });
+
+  /** 붉은 머리글(D163): 받은 그림은 600×958이라 앱이 처리하는 크기 등으로 키워서도 본다 */
+  const red = JSON.parse(fs.readFileSync(path.join(DIR, 'tablet/truth-125.json'), 'utf8')) as {
+    menus: Record<string, Menu>;
+  };
+  it.each(
+    Object.keys(red.menus).flatMap((name) =>
+      ([600, 720, 1080] as const).map((width) => [name, width] as const),
+    ),
+  )('%s 폭 %i: 표 머리글이 붉어도 맞다', async (name, width) => {
+    const image = await load(file(name), 'none', width);
+    expect(valuesOf(await run([image, image]))).toEqual([wanted(red.menus[name]!)]);
+  });
+
+  it.each([
+    ['붉은색', [232, 74, 83]],
+    ['주황색', [250, 150, 40]],
+    ['노란색', [250, 200, 60]],
+  ] as const)(
+    '머리글을 %s으로 바꿔도 열 훈련이 모두 맞다',
+    async (_, color) => {
+      for (const name of names) {
+        const image = recolored(await load(file(name)), color);
+        expect(valuesOf(await run([image, image])), name).toEqual([wanted(menus[name]!)]);
+      }
+    },
+    30_000,
+  );
 
   it('APK 120의 메뉴와 접은 폴드에서도 맞다', async () => {
     const tablet = await load('tablet/tablet_training_menu.jpg');

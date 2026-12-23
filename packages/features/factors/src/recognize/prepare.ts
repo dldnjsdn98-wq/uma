@@ -3,7 +3,7 @@
  * 앱에서는 Worker(`pixels.worker.ts`)로, 테스트·검증 도구에서는 그대로 부른다.
  */
 import { cropRgba, type RgbaImage } from '@uma/vision';
-import type { FactorColor } from '@uma/schema/factors';
+import type { FactorColor, FactorEntry } from '@uma/schema/factors';
 import {
   countGoldStars,
   countStripStars,
@@ -17,6 +17,9 @@ import {
 } from './pixels.ts';
 
 const GAP = 12;
+
+/** 인식한 인자 한 줄(확인 전) */
+export type RecognizedRow = Omit<FactorEntry, 'id'>;
 
 export interface CardCell {
   /** 이진화·2배 확대한 이름 칸(한 줄 다시 읽기용) */

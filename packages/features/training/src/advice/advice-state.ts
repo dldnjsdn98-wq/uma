@@ -15,7 +15,16 @@ import { activeGuideTargets } from '@uma/feature-guides/selectors';
 import { deckEvents, names, scenarios, skills, tiers } from '../data.ts';
 import { cover, eventHeld, hudRead, stalled } from '../frame-watch.ts';
 import { gradeOf } from '../model.ts';
-import { activeId, activeLog, live, paused, screenKind, settings, state } from '../state.ts';
+import {
+  activeId,
+  activeLog,
+  live,
+  paused,
+  recordMenu,
+  screenKind,
+  settings,
+  state,
+} from '../state.ts';
 import { menuReads, settleTrainingMenu } from './menu-reads.ts';
 import { adviceView, type AdviceView } from './view.ts';
 
@@ -73,7 +82,10 @@ const input = computed<AdviceInput | null>(() => {
 effect(() => {
   void hudRead.value;
   const session = activeId.value;
-  untracked(() => settleTrainingMenu(latestTurn(state.value)?.turn ?? null, session));
+  untracked(() => {
+    const turn = latestTurn(state.value)?.turn ?? null;
+    for (const read of settleTrainingMenu(turn, session)) recordMenu(read, turn);
+  });
 });
 
 /** 이번 턴에 눌러 본 훈련 비교. 턴을 모르거나 두 개 이상 눌러 보기 전에는 null */

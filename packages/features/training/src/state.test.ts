@@ -5,6 +5,7 @@ import { createMemoryBackend, createStorage, exportBackup, importBackup } from '
 import type { FeatureModule } from '@uma/schema';
 import type * as StateNs from './state.ts';
 import type * as CaptureNs from '@uma/capture';
+import { timeline } from '@uma/domain/training';
 
 type StateModule = typeof StateNs;
 
@@ -1032,13 +1033,13 @@ describe('시작 화면을 본 뒤에는 한 턴만 되돌아가도 새 육성(D
       first: S.activeId.value!,
       read,
       menuReads: () => menu.menuReads.value.map((x) => [x.selected, x.turn]),
-      press: (selected: string) =>
+      press: (selected: string, gains: (number | null)[] = [10, null, 5, null, null], pt = 3) =>
         o.onEvent({
           type: 'training-menu',
           at: 0,
           selected,
-          gains: [10, null, 5, null, null],
-          skillPt: 3,
+          gains,
+          skillPt: pt,
           failRate: 0,
         }),
       start: (key = 's1') =>
@@ -1208,6 +1209,38 @@ describe('시작 화면을 본 뒤에는 한 턴만 되돌아가도 새 육성(D
     );
     t.stay(1000);
     expect(t.menuReads()).toHaveLength(2);
+    // 기록에도 새 육성의 첫 턴으로 남는다(D169)
+    expect(S.state.value.menus[1]!.map((r) => r.selected)).toEqual(['speed', 'guts']);
+    S.stopLive();
+  });
+
+  it('눌러 본 훈련은 그 턴의 기록 하나에 모이고, 다시 열어도 추정 행동이 나온다(D169)', async () => {
+    // 실기기 APK 125의 둘째 턴
+    const t = await begin(['h0', 10, [165, 141, 164, 83, 127], 207]);
+    t.press('speed');
+    t.press('wit', [7, 0, 0, 0, 10], 9);
+    const n = S.activeLog.value.length;
+    // 다시 눌러 칸을 못 읽어도 읽은 값은 남고, 달라진 것이 없으면 적지 않는다
+    t.press('wit', [null, 0, 0, 0, 10], 9);
+    expect(S.activeLog.value).toHaveLength(n);
+    expect(S.activeLog.value.filter((e) => e.kind === 'menu')).toHaveLength(1);
+    t.read(['h1', 9, [172, 141, 164, 83, 137], 216]);
+    const action = () => timeline(S.state.value).at(-1)!.action;
+    expect(action()).toEqual({ kind: 'train', stat: 'wit' });
+    S.stopLive();
+    await S.closeSession();
+    await S.openSession(t.first);
+    expect(action()).toEqual({ kind: 'train', stat: 'wit' });
+  });
+
+  it('시작 화면을 본 뒤 앞 기록에 적은 훈련은 새 기록으로 옮기지 않는다(D169)', async () => {
+    const t = await begin(['h0', 11, ONE, 120], ['h1', 10, TWO, 126]);
+    t.start();
+    t.press('speed');
+    t.read(['h5', 11, OTHER, 120]);
+    t.stay(3000);
+    await moved(t.first);
+    expect(S.state.value.menus).toEqual({});
     S.stopLive();
   });
 

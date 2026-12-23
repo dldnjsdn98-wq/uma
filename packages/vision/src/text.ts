@@ -157,6 +157,62 @@ export function binarizeWhitish(
   return { width: W, height: sh + pad * 2, data: out };
 }
 
+/** 연두 띠 바탕 픽셀인가(메인 시나리오 이벤트의 제목 띠 rgb(115~150, 209~229, 26~52)) */
+const isGreenBand = (r: number, g: number, b: number) => g >= 150 && g > r && g - b >= 90;
+/** 연두 띠로 보는 바탕의 최소 비율. 띠 오른쪽 밖의 풀밭만으로는 넘지 않는다 */
+const GREEN_BAND_MIN = 0.35;
+/** 연두 바탕 위 흰 글자의 농도: 가장 어두운 채널(파랑)이 이 값이면 바탕, 뒤의 값이면 글자 */
+const GREEN_INK = [110, 235] as const;
+
+/**
+ * 연두 띠 위 흰 글자를 흰 바탕의 검은 글자로(D165). 연두는 파랑 채널이 거의 0이라 획 가장자리가 조금만 섞여도 채도가
+ * 커져 `binarizeWhitish`에서는 획이 끊긴다. 파랑 채널로 농도를 재어 가장자리를 회색으로 남긴다. 띠 오른쪽 밖의 배경과
+ * 왼쪽 끝에 걸친 그림은 지운다. 연두 띠가 아니면 null. 여백은 `binarizeForOcr`와 같다
+ */
+export function inkOnGreenBand(img: RgbaImage, targetHeight = 72): RgbaImage | null {
+  let band = 0;
+  for (let i = 0; i < img.data.length; i += 4)
+    if (isGreenBand(img.data[i]!, img.data[i + 1]!, img.data[i + 2]!)) band++;
+  if (band < img.width * img.height * GREEN_BAND_MIN) return null;
+  const scale = Math.min(3, Math.max(1, targetHeight / Math.max(1, img.height)));
+  const w = Math.round(img.width * scale);
+  const h = Math.round(img.height * scale);
+  const src =
+    w === img.width
+      ? img.data
+      : resampleRegion(img, 4, { x: 0, y: 0, width: img.width, height: img.height }, w, h);
+  const [paper, ink] = GREEN_INK;
+  const alpha = new Float32Array(w * h);
+  let end = 0;
+  /** 왼쪽 끝부터 이어진, 글자가 있는 열의 수 */
+  let edge = 0;
+  for (let x = 0; x < w; x++) {
+    let inBand = 0;
+    let marks = 0;
+    for (let y = 0; y < h; y++) {
+      const i = (y * w + x) * 4;
+      const [r, g, b] = [src[i]!, src[i + 1]!, src[i + 2]!];
+      if (isGreenBand(r, g, b)) inBand++;
+      const a = Math.min(1, Math.max(0, (Math.min(r, g, b) - paper) / (ink - paper)));
+      alpha[y * w + x] = a;
+      if (a > 0.2) marks++;
+    }
+    if (inBand >= h * 0.9) end = x + 1;
+    if (marks && edge === x) edge = x + 1;
+  }
+  // 왼쪽 끝에 닿은 것은 띠 앞의 그림이다(글자는 떨어져 있다). 글자 하나보다 넓으면 글자로 보고 둔다
+  const start = edge < h * 0.6 ? edge : 0;
+  const pad = 8;
+  const W = w + pad * 2;
+  const out = new Uint8ClampedArray(W * (h + pad * 2) * 4).fill(255);
+  for (let y = 0; y < h; y++)
+    for (let x = start; x < end; x++) {
+      const v = 255 * (1 - alpha[y * w + x]!);
+      out.fill(v, ((y + pad) * W + x + pad) * 4, ((y + pad) * W + x + pad) * 4 + 3);
+    }
+  return { width: W, height: h + pad * 2, data: out };
+}
+
 /**
  * 이진화된 그림(검정 글자·흰 바탕)에서 긴 가로 검정 줄(테두리·밑줄)을 지운다: 한 행에서 폭의 minFraction 이상 이어진
  * 검정 구간을 흰색으로. 글자 획은 그보다 짧다(T15 체력 글자: 막대 아래 테두리가 글자를 가로지른다)
