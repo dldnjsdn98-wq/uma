@@ -219,6 +219,17 @@ describe('계승 상세 전체 화면 사진', () => {
     );
   }, 180_000);
 
+  it('서로 다른 두 사람의 첫 화면은 첫 사람만 넣고 묻는다. 같은 사람을 두 번 찍은 사진은 합친다', async () => {
+    const fold = await read('fold/fold_factor_01.jpg');
+    const two = await recognize(fold, await read('tablet/tablet_factor_top.jpg'));
+    expectOwn(two.rows, 0, 16, 11);
+    expect(two.unsure.map((u) => [u.image, u.rows.length])).toEqual([[1, 16]]);
+    // 펼친 화면은 이름을 거의 잘못 읽는다: 별로 같은 사람임을 안다
+    const same = await recognize(fold, await read('fold/unfold_factor_01.jpg'));
+    expectOwn(same.rows, 0, 16, 11);
+    expect(same.unsure).toEqual([]);
+  }, 120_000);
+
   it('잘라 넣은 사진과 다른 화면은 계승 상세 화면으로 보지 않는다', async () => {
     const list = { left: 208, top: 1240, width: 820, height: 720 };
     expect(await prepare(await read('fold/fold_factor_01.jpg', list))).toBeNull();

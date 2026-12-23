@@ -100,7 +100,7 @@ export type IntentMap = {
   };
   /**
    * 개체에 키운 정보 연결(FAC-12). 받는 쪽: factors — T12, 보내는 쪽: training(T15)
-   * - 있던 키운 정보는 바꾸되, 모르는 칸(null, 빈 힌트)은 앞의 값을 남긴다(D170). 있는지는 `@uma/feature-factors/selectors`의
+   * - 있던 키운 정보는 바꾸되, 모르는 칸(null, 빈 힌트)은 앞의 값을 남긴다(D170). 육성마가 서로 다르면 남기지 않는다(D173). 있는지는 `@uma/feature-factors/selectors`의
    *   `factorRaisings.byId(id)`로 먼저 보고 묻고, 무엇이 남는지는 `factorRaisings.preview(id, raising)`으로 본다.
    * - `parents`는 카드 id가 아니라 인자 개체 id다. 저장된 개체가 아니면 그 칸은 비운다.
    * - 모르는 칸은 null, 힌트를 모르면 빈 배열.
