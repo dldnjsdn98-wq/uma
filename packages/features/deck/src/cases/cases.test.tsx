@@ -191,6 +191,19 @@ describe('경우 보기', () => {
     expect(button('얻을 수 있는 스킬은 모두 덮어요')).toBeTruthy();
   });
 
+  it('인자작에서 뺀 스킬도 직접 담았으면 찾고, 한 번에 담기에서는 뺀다(FAC-12)', async () => {
+    await want('1');
+    await deckState.set({
+      ...deckState.value.value,
+      factorExcluded: { [ctxNow().profile.goal.id]: ['1', '4'] },
+    });
+    await open();
+    expect(screen.getByText('경우 1')).toBeTruthy();
+    await click(button(/^목표 핵심 담기/));
+    expect(deckState.value.value.required).not.toContain('4');
+    expect(deckState.value.value.required).toContain('1');
+  });
+
   it('다른 화면에서 필수를 늘려 한도를 넘으면 기다리게 하지 않고 알린다', async () => {
     await want(...Array.from({ length: 61 }, (_, i) => String(i + 1)));
     await open();
