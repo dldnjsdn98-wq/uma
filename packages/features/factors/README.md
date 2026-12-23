@@ -11,7 +11,7 @@
 | `src/model.ts`                                                            | 판정·목표 점수·정렬 뷰모델 — 순수                                                                                                             |
 | `src/selectors.ts`                                                        | 공개: `factorIndividuals { list, ready, byId, scored(profile), active }`                                                                      |
 | `src/reroll/`                                                             | 재획득 비교(FAC-11, `#/factors/reroll`): store `factors.rerolls`, `factors.addRerollRound` 처리, 비교표와 회차 드로어                         |
-| `src/raising.ts`                                                          | 키운 정보(FAC-12): store `factors.raisings`(키 = 개체 id), `factors.linkRaising` 처리, 백업 조각                                              |
+| `src/raising.ts`                                                          | 키운 정보(FAC-12): store `factors.raisings`(키 = 개체 id), `factors.linkRaising` 처리(모르는 칸은 남긴다), 백업 조각                          |
 | `src/origin/`                                                             | 흰 인자 출처와 겹침(FAC-12): 키운 정보 고르기, 출처 표시, 겹침 표. 덱 selector와 카드 데이터는 개체 화면에서만 읽는다                         |
 | `src/recognize/`                                                          | 사진 인식(별 줄·금색 성분·카드 색·이름 이진화, 이름 칸을 쌓아 한 번에 OCR). `./recognize`로도 내보낸다(정확도 검증 `tools/vision-check` 전용) |
 | `src/FactorsPage.tsx`, `ListHeader`·`columns`                             | 목록(목표 점수순·비교). 머리말(기준·백업·가져오기), 표의 열                                                                                   |

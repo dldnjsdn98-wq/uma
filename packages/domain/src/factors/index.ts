@@ -14,3 +14,4 @@ export * from './context.ts';
 export * from './score.ts';
 export * from './reroll.ts';
 export * from './origins.ts';
+export * from './raising.ts';
