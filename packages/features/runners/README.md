@@ -16,5 +16,5 @@
 
 - 계산은 `@uma/domain/runner-analysis`에 있다. 이 패키지는 저장과 표시만 한다.
 - 목표는 `@uma/feature-goal/selectors`, 공략 목표 스탯은 `@uma/feature-guides/selectors`로만 읽는다.
-- 빠진 스킬은 intent `deck.designFor`로 넘긴다. 덱에 고정한 카드가 풀리므로 먼저 묻는다.
+- 빠진 스킬은 intent `deck.wantSkills`로 덱의 챙길 스킬(DECK-14)에 더한다.
 - 사진에서 읽은 값은 `review`에 열쇠(`stat:speed`, `apt:turf`, `skill:203781`)를 남기고, 확인하기 전에는 분석에 쓰지 않는다. 사진은 저장하지 않는다.

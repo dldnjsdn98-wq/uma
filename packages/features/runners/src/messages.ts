@@ -116,20 +116,14 @@ export const m = {
     state: {
       absent: '없음',
       'lower-only': '상위 스킬 없음',
-      'maybe-evolved': '확인 필요',
     } satisfies Record<MissingSkill['state'], string>,
-    evolvedHelp: '진화 스킬로 바뀌었을 수 있어요. 진화 전 스킬 자료가 없어 직접 확인해야 해요',
     has: (lower: string) => `${lower} 있음`,
     grades: { required: '필수', core: '핵심' },
     trigger: '발동 조건',
   },
   deck: {
     find: '덱에서 카드 찾기',
-    title: '덱으로 넘기기',
-    confirm: (count: number) =>
-      `빠진 스킬을 중요한 순서로 ${count}개까지 인자작 덱의 목표로 넣어요. 덱에 고정한 카드는 모두 풀려요.`,
-    ok: '넘기기',
-    cancel: '취소',
+    skipped: (count: number) => `카드로 얻을 수 없는 ${count}개는 뺐어요`,
     failed: '덱으로 넘기지 못했어요',
   },
   detail: {

@@ -25,13 +25,7 @@ export interface RunnerInput {
 /** 분석에 쓰는 카드 값(CardView가 이 모양을 따른다) */
 export interface RunnerCard {
   id: string;
-  skills: {
-    unique: readonly string[];
-    evolution: readonly string[];
-    innate: readonly string[];
-    awakening: readonly string[];
-    event: readonly string[];
-  };
+  skills: { unique: readonly string[]; evolution: readonly string[] };
 }
 
 export interface RunnerContext {
@@ -73,18 +67,17 @@ export type RunnerCheck = { status: CheckStatus } & (
 
 /**
  * 목표 스킬을 가졌는지.
- * - have: 그 스킬이나 상위 단계를 가짐
- * - lower-only: 하위 단계만 가짐(상위 스킬 없음)
- * - maybe-evolved: 이 카드의 금색 스킬이고 진화 스킬을 가졌다. 진화의 원래 스킬 자료가 없어 확인이 필요하다
+ * - have: 그 스킬이나 상위 단계, 그 스킬에서 진화한 스킬을 가짐
+ * - lower-only: 하위 단계나 진화하기 전 스킬만 가짐(상위 스킬 없음)
  * - absent: 없음
  */
-export type OwnState = 'have' | 'lower-only' | 'maybe-evolved' | 'absent';
+export type OwnState = 'have' | 'lower-only' | 'absent';
 
 export interface MissingSkill {
   skillId: string;
   grade: Extract<SkillGrade, 'required' | 'core'>;
   state: Exclude<OwnState, 'have'>;
-  /** 가지고 있는 하위 단계(lower-only일 때) */
+  /** 가지고 있는 하위 단계나 진화하기 전 스킬(lower-only일 때) */
   lowerId: string | null;
   /** 고유·진화 발동에 필요함 */
   trigger: boolean;

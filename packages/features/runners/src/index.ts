@@ -9,7 +9,7 @@ import { runnersStore } from './store.ts';
 
 /**
  * 완성 주자 분석(RUN, T20): 육성을 마친 주자를 현재 목표에 견줘 갖춘 것과 모자란 것을 보여 준다.
- * 메뉴에는 없고 목표 화면의 [주자 점검]과 명령 팔레트로 연다. 보내는 intent: deck.designFor.
+ * 메뉴에는 없고 목표 화면의 [주자 점검]과 명령 팔레트로 연다. 보내는 intent: deck.wantSkills.
  */
 export default defineFeature({
   id: 'runners',

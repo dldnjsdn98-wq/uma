@@ -9,6 +9,7 @@ import { m } from '../messages.ts';
 import { aptKey, setAptitude, setStat, statKey } from '../model.ts';
 import type { Runner } from '../store.ts';
 import { ConfirmButton } from './ConfirmButton.tsx';
+import { Group } from './Group.tsx';
 
 type Edit = (fn: (r: Runner) => Runner) => void;
 
@@ -29,8 +30,7 @@ function Cell({ children, pending }: { children: ComponentChildren; pending: Com
 
 export function StatsField({ runner, edit }: { runner: Runner; edit: Edit }) {
   return (
-    <fieldset class="runners-fieldset">
-      <legend class="uma-section-title">{m.editor.stats}</legend>
+    <Group id="stats" title={m.editor.stats}>
       <div class="runners-grid">
         {RUNNER_STATS.map((k) => (
           <Cell
@@ -50,7 +50,7 @@ export function StatsField({ runner, edit }: { runner: Runner; edit: Edit }) {
           </Cell>
         ))}
       </div>
-    </fieldset>
+    </Group>
   );
 }
 
@@ -66,11 +66,11 @@ export function AptitudesField({
   const keys = targetAptitudeKeys({ ...profile.race, pace: profile.goal.pace });
   const list: AptitudeKey[] = [keys.ground, keys.distance, keys.style];
   return (
-    <fieldset class="runners-fieldset">
-      <legend class="uma-section-title">
-        {m.editor.aptitudes}
-        <HelpIcon label={m.editor.aptitudes}>{m.editor.aptitudeHelp}</HelpIcon>
-      </legend>
+    <Group
+      id="aptitudes"
+      title={m.editor.aptitudes}
+      extra={<HelpIcon label={m.editor.aptitudes}>{m.editor.aptitudeHelp}</HelpIcon>}
+    >
       <div class="runners-grid">
         {list.map((k) => (
           <Cell
@@ -92,6 +92,6 @@ export function AptitudesField({
           </Cell>
         ))}
       </div>
-    </fieldset>
+    </Group>
   );
 }

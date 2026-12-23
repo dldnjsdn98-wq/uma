@@ -1,4 +1,4 @@
-/** 저장과 다른 기능에 보내는 요청(deck.designFor) */
+/** 저장과 다른 기능에 보내는 요청(deck.wantSkills) */
 import { intents } from '@uma/runtime';
 import { toast } from '@uma/ui';
 import { m } from './messages.ts';
@@ -16,12 +16,13 @@ export const save = (fn: (s: RunnersState) => RunnersState): Promise<boolean> =>
 export const saveRunner = (id: string, fn: (r: Runner) => Runner): Promise<boolean> =>
   save((s) => editRunner(s, id, fn));
 
-export const canFindCards = () => intents.has('deck.designFor');
+export const canFindCards = () => intents.has('deck.wantSkills');
 
-/** 없는 스킬을 덱으로 넘긴다. 덱은 고정한 카드를 비우고 이 계획으로 바꾼다 */
-export async function findCards(cardId: string, targetSkills: string[]): Promise<void> {
+/** 빠진 스킬을 덱의 챙길 스킬(DECK-14)에 더한다. 덱 화면은 받는 쪽이 연다 */
+export async function findCards(skillIds: string[]): Promise<void> {
   try {
-    await intents.send('deck.designFor', { cardId, targetSkills });
+    const { unknown } = await intents.send('deck.wantSkills', { skillIds });
+    if (unknown.length > 0) toast.show(m.deck.skipped(unknown.length));
   } catch {
     toast.error(m.deck.failed);
   }

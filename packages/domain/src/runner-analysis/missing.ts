@@ -66,15 +66,23 @@ export function missingSkills(
     if (found.state === 'have') coverage[grade].have++;
     else missing.push({ skillId: v.skillId, grade, trigger, ...found, state: found.state });
   }
-  // 상위와 하위가 모두 없으면 상위만 적는다. 하위가 더 중요한 등급이면 둘 다 둔다
   const byId = new Map(missing.map((s) => [s.skillId, s]));
-  const shown = missing.filter(
-    (s) =>
-      s.trigger ||
-      !index
-        .upper(s.skillId)
-        .some((up) => (byId.has(up) ? order(byId.get(up)!) <= order(s) : false)),
-  );
+  const evolvedFrom = (id: string) => index.byId(id)?.evolvesFrom?.skillId;
+  const branches = new Set<string>();
+  const shown = missing.filter((s) => {
+    if (s.trigger) return true;
+    // 진화 스킬은 원래 스킬부터 있어야 한다. 원래 스킬도 없으면 그것만, 갈래가 여럿이면 앞의 것만 적는다
+    const base = evolvedFrom(s.skillId);
+    if (base) {
+      if (byId.has(base) || branches.has(base)) return false;
+      branches.add(base);
+    }
+    // 상위와 하위가 모두 없으면 상위만 적는다. 하위가 더 중요한 등급이면 둘 다 둔다
+    return !index.upper(s.skillId).some((up) => {
+      const higher = byId.get(up);
+      return higher != null && order(higher) <= order(s);
+    });
+  });
   // sort는 순서를 지키므로 같은 등급 안에서는 목표 순위 그대로다
   return { missing: shown.sort((a, b) => order(a) - order(b)), coverage };
 }

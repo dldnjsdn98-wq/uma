@@ -6,6 +6,7 @@ import { addSkills, removeSkill, skillKey } from '../model.ts';
 import type { Runner } from '../store.ts';
 import type { SkillNames } from '../view.ts';
 import { ConfirmButton } from './ConfirmButton.tsx';
+import { Group } from './Group.tsx';
 import { PasteSkills } from './PasteSkills.tsx';
 
 /** 습득 스킬: 검색으로 고르거나 글자를 붙여 넣는다. 칩을 누르면 뺀다 */
@@ -46,27 +47,24 @@ export function SkillsField({
     </Chip>
   );
   return (
-    <fieldset class="runners-fieldset">
-      <legend class="uma-section-title">{m.editor.skills(runner.skillIds.length)}</legend>
-      <div class="runners-section">
-        <Picker
-          label={m.editor.skillSearch}
-          placeholder={m.editor.skillPlaceholder}
-          mode="popover"
-          limit={50}
-          options={options}
-          value={null}
-          onChange={(id) => edit((r) => addSkills(r, [id]))}
-        />
-        {pending.map((id) => (
-          <div key={id} class="runners-row">
-            {chip(id)}
-            <ConfirmButton runner={runner} edit={edit} field={skillKey(id)} name={names(id)} />
-          </div>
-        ))}
-        {confirmed.length > 0 && <div class="runners-chips">{confirmed.map(chip)}</div>}
-        <PasteSkills runner={runner} edit={edit} data={data} names={names} />
-      </div>
-    </fieldset>
+    <Group id="skills" title={m.editor.skills(runner.skillIds.length)}>
+      <Picker
+        label={m.editor.skillSearch}
+        placeholder={m.editor.skillPlaceholder}
+        mode="popover"
+        limit={50}
+        options={options}
+        value={null}
+        onChange={(id) => edit((r) => addSkills(r, [id]))}
+      />
+      {pending.map((id) => (
+        <div key={id} class="runners-row">
+          {chip(id)}
+          <ConfirmButton runner={runner} edit={edit} field={skillKey(id)} name={names(id)} />
+        </div>
+      ))}
+      {confirmed.length > 0 && <div class="runners-chips">{confirmed.map(chip)}</div>}
+      <PasteSkills runner={runner} edit={edit} data={data} names={names} />
+    </Group>
   );
 }

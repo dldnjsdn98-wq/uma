@@ -55,7 +55,6 @@ export function analyzeRunner(runner: RunnerInput, ctx: RunnerContext): RunnerAn
     checks: buildChecks(runner, ctx, {
       ownedIds,
       needs,
-      missing,
       required: coverage.required,
       stats,
       stamina,

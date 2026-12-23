@@ -10,7 +10,6 @@ import {
 import type {
   CheckStatus,
   Coverage,
-  MissingSkill,
   RunnerCheck,
   RunnerContext,
   RunnerInput,
@@ -74,15 +73,9 @@ function statsCheck(rows: readonly StatRow[]): RunnerCheck[] {
   return [{ kind: 'stats', status, short, empty }];
 }
 
-function requiredCheck(
-  { have, total }: Coverage,
-  missing: readonly MissingSkill[],
-  hasSkills: boolean,
-): RunnerCheck[] {
+function requiredCheck({ have, total }: Coverage, hasSkills: boolean): RunnerCheck[] {
   if (total === 0) return [];
-  const gone = missing.filter((s) => s.grade === 'required');
-  const sure = gone.some((s) => s.state !== 'maybe-evolved');
-  const status = have === total ? 'pass' : sure && hasSkills ? 'fail' : 'unknown';
+  const status = have === total ? 'pass' : hasSkills ? 'fail' : 'unknown';
   return [{ kind: 'required', status, have, total }];
 }
 
@@ -94,7 +87,6 @@ export function buildChecks(
   parts: {
     ownedIds: readonly string[];
     needs: readonly TriggerNeed[];
-    missing: readonly MissingSkill[];
     required: Coverage;
     stats: readonly StatRow[];
     stamina: RunnerStamina;
@@ -108,7 +100,7 @@ export function buildChecks(
       const status = need.owned ? 'pass' : hasSkills ? 'fail' : 'unknown';
       return { kind: 'trigger', status, need };
     }),
-    ...requiredCheck(parts.required, parts.missing, hasSkills),
+    ...requiredCheck(parts.required, hasSkills),
     ...of('aptitude'),
     { kind: 'stamina', status: staminaStatus(parts.stamina) },
     ...of('recovery'),

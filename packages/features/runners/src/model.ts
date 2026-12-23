@@ -1,6 +1,7 @@
 /** 저장한 주자를 고치는 순수 함수와, 저장값 → 분석 입력 변환 */
 import type { AptitudeKey } from '@uma/domain/grades';
 import type { MissingSkill, RunnerInput } from '@uma/domain/runner-analysis';
+import type { SkillIndex } from '@uma/domain/skills';
 import type { StatKeyName } from '@uma/schema/goal';
 import { MAX_RUNNERS, MAX_SKILLS, type Runner, type RunnersState } from './store.ts';
 
@@ -116,13 +117,19 @@ export function toInput(r: Runner): RunnerInput {
   };
 }
 
-/** 덱으로 한 번에 넘기는 핵심 스킬 수. 덱은 넘긴 스킬을 모두 필수로 봐서 많으면 고르는 뜻이 없다 */
+/** 덱으로 한 번에 넘기는 핵심 스킬 수. 많으면 카드 6장으로 무엇을 포기할지 고르기 어렵다 */
 export const DECK_CORE = 10;
 
-/** 덱으로 넘길 스킬: 발동 조건과 필수는 모두, 핵심은 순위가 높은 것부터. 진화했을 수 있는 것은 뺀다 */
-export function deckTargets(missing: readonly MissingSkill[]): string[] {
-  const sure = missing.filter((s) => s.state !== 'maybe-evolved');
-  const must = sure.filter((s) => s.trigger || s.grade === 'required');
-  const core = sure.filter((s) => !must.includes(s)).slice(0, DECK_CORE);
+/** 덱으로 넘길 스킬: 발동 조건과 필수는 모두, 핵심은 순위가 높은 것부터. 고유(계승 포함)와 진화는 카드로 얻지 않는다 */
+export function deckTargets(
+  missing: readonly MissingSkill[],
+  index: Pick<SkillIndex, 'byId'>,
+): string[] {
+  const fromCards = missing.filter((s) => {
+    const kind = index.byId(s.skillId)?.kind;
+    return kind === 'normal' || kind === 'rare';
+  });
+  const must = fromCards.filter((s) => s.trigger || s.grade === 'required');
+  const core = fromCards.filter((s) => !must.includes(s)).slice(0, DECK_CORE);
   return [...must, ...core].map((s) => s.skillId);
 }

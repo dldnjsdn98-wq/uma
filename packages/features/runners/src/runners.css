@@ -39,16 +39,6 @@
   grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
   gap: var(--uma-space-3);
 }
-.runners-fieldset {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.runners-fieldset > legend {
-  margin-bottom: var(--uma-space-2);
-  padding: 0;
-}
 .runners-paste {
   height: auto;
   resize: vertical;

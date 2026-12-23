@@ -1,5 +1,6 @@
 import type { MissingSkill } from '@uma/domain/runner-analysis';
-import { Badge, Collapsible, HelpIcon } from '@uma/ui';
+import { Badge, Collapsible } from '@uma/ui';
+import type { SkillIndex } from '@uma/domain/skills';
 import { DeckButton } from './DeckButton.tsx';
 import { m } from './messages.ts';
 import type { Runner } from './store.ts';
@@ -16,12 +17,7 @@ function MissingRow({ skill, names }: { skill: MissingSkill; names: SkillNames }
         {names(skill.skillId)}
         {lowerId && <span class="uma-row__desc">{m.next.has(names(lowerId))}</span>}
       </span>
-      <span class="uma-row__meta">
-        {m.next.state[state]}
-        {state === 'maybe-evolved' && (
-          <HelpIcon label={m.next.state[state]}>{m.next.evolvedHelp}</HelpIcon>
-        )}
-      </span>
+      <span class="uma-row__meta">{m.next.state[state]}</span>
       <Badge tone={skill.trigger || skill.grade === 'required' ? 'accent' : 'neutral'}>
         {skill.trigger ? m.next.trigger : m.next.grades[skill.grade]}
       </Badge>
@@ -34,9 +30,11 @@ export function NextSkills({
   missing,
   runner,
   names,
+  index,
 }: {
   missing: readonly MissingSkill[];
   runner: Runner;
+  index: SkillIndex;
   names: SkillNames;
 }) {
   const rest = missing.slice(TOP);
@@ -54,7 +52,7 @@ export function NextSkills({
         <h2 id="runners-next" class="uma-section-title">
           {m.next.title}
         </h2>
-        {!empty && <DeckButton cardId={runner.cardId} missing={missing} />}
+        {!empty && <DeckButton missing={missing} index={index} />}
       </div>
       {empty ? (
         <p class="uma-muted runners-text">{m.next.noSkills}</p>

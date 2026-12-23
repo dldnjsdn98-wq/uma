@@ -138,17 +138,28 @@ describe('상·하위 단계(완료 기준 2)', () => {
 });
 
 describe('진화와 고유', () => {
-  const [gold] = cardOf(STILL).skills.awakening.filter((id) => index.byId(id)?.kind === 'rare');
-  const [evolved] = cardOf(STILL).skills.evolution;
+  // 붉은 태동 ← 투쟁 본능(금색) > 호전적. 누구에게도 알리지 않은 맹세·깨어난 염원 ← 해방한 정념
+  const [red, vow, wish] = ['109701111', '109701211', '109701221'];
+  const [fight, belligerent, passion] = ['203791', '203792', '203801'];
 
-  it('진화 스킬이 있으면 카드의 금색 스킬은 확인 필요로 둔다', () => {
-    const c = contextOf(requiring([gold!]));
-    expect(state(analyzeRunner(runnerOf({ skillIds: [evolved!] }), c), gold!)).toBe(
-      'maybe-evolved',
-    );
-    const a = analyzeRunner(runnerOf({ skillIds: [evolved!, URGE] }), c);
-    expect(check(a, 'required')[0]?.status).toBe('unknown');
-    expect(state(analyzeRunner(runnerOf({ skillIds: [URGE] }), c), gold!)).toBe('absent');
+  it('진화 스킬을 가지면 원래 스킬과 그 하위가 있는 것으로 본다', () => {
+    const c = contextOf(requiring([fight, belligerent]));
+    const a = analyzeRunner(runnerOf({ skillIds: [red, URGE] }), c);
+    expect(state(a, fight)).toBe('have');
+    expect(check(a, 'required')[0]).toMatchObject({ status: 'pass', have: 2, total: 2 });
+    expect(state(analyzeRunner(runnerOf({ skillIds: [URGE] }), c), fight)).toBe('absent');
+  });
+
+  it('갈래가 둘인 진화는 하나만 있으면 된다. 원래 스킬도 없으면 원래 스킬만 적는다', () => {
+    const c = contextOf(requiring([vow, wish, passion]));
+    const listed = (skillIds: string[]) =>
+      analyzeRunner(runnerOf({ skillIds }), c)
+        .missing.filter((s) => s.grade === 'required')
+        .map((s) => s.skillId);
+    expect(listed([vow])).toEqual([]);
+    expect(listed([passion])).toHaveLength(1);
+    expect([vow, wish]).toContain(listed([passion])[0]);
+    expect(listed([URGE])).toEqual([passion]);
   });
 
   it('본체 고유는 넣지 않아도 모자란 것이 아니고, 같은 스킬의 계승도 요구하지 않는다', () => {

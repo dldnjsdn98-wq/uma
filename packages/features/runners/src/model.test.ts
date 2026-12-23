@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MissingSkill } from '@uma/domain/runner-analysis';
+import type { SkillEntry } from '@uma/domain/skills';
 import {
   activeRunner,
   addRunner,
@@ -86,7 +87,7 @@ describe('확인하지 않은 값', () => {
   });
 });
 
-it('덱에는 필수와 발동 조건을 모두, 핵심은 앞에서부터 넘기고 진화했을 수 있는 것은 뺀다', () => {
+it('덱에는 필수와 발동 조건을 모두, 핵심은 앞에서부터 넘기고 고유와 진화는 뺀다', () => {
   const skill = (skillId: string, patch: Partial<MissingSkill> = {}): MissingSkill => ({
     skillId,
     grade: 'core',
@@ -95,12 +96,19 @@ it('덱에는 필수와 발동 조건을 모두, 핵심은 앞에서부터 넘�
     trigger: false,
     ...patch,
   });
+  const kinds: Record<string, string> = { i: 'inherited', e: 'evolution', r: 'rare' };
+  const index = {
+    byId: (id: string) => ({ kind: kinds[id] ?? 'normal' }) as SkillEntry,
+  };
   const cores = Array.from({ length: 20 }, (_, i) => skill(`c${i}`));
-  const ids = deckTargets([
-    skill('t', { trigger: true }),
-    skill('r', { grade: 'required' }),
-    skill('e', { state: 'maybe-evolved' }),
-    ...cores,
-  ]);
+  const ids = deckTargets(
+    [
+      skill('t', { trigger: true }),
+      skill('r', { grade: 'required' }),
+      skill('i'),
+      skill('e'),
+    ].concat(cores),
+    index,
+  );
   expect(ids).toEqual(['t', 'r', ...cores.slice(0, DECK_CORE).map((s) => s.skillId)]);
 });
