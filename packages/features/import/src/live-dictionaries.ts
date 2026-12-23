@@ -22,6 +22,18 @@ const BASE_FACTORS = [
   '선입',
   '추입',
 ];
+/** 인자 이름 사전: 청·적 인자, 스킬, 특수 인자, 레이스 */
+export const factorNamesOf = (
+  skills: readonly { name: string }[],
+  catalog: { items: readonly { name: string }[]; raceNames: readonly string[] },
+): string[] => [
+  ...new Set([
+    ...BASE_FACTORS,
+    ...skills.map((s) => s.name),
+    ...catalog.items.map((f) => f.name),
+    ...catalog.raceNames,
+  ]),
+];
 let dictionary: Promise<string[]> | null = null;
 /** 도감을 못 읽으면 기본 인자만(다음에 다시 시도) */
 export function factorDictionary(): Promise<string[]> {
@@ -31,14 +43,7 @@ export function factorDictionary(): Promise<string[]> {
       client.load('skillIndex'),
       client.load('factorCatalog'),
     ]);
-    return [
-      ...new Set([
-        ...BASE_FACTORS,
-        ...skills.items.map((s) => s.name),
-        ...catalog.items.map((f) => f.name),
-        ...catalog.raceNames,
-      ]),
-    ];
+    return factorNamesOf(skills.items, catalog);
   })().catch(() => {
     dictionary = null;
     return BASE_FACTORS;

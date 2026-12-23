@@ -48,7 +48,7 @@ export function clearReroll(): void {
 export const rerollStatus = computed<string | null>(() => {
   const r = reading.value;
   const p = r && reroll.value.find((g) => g.id === r.group)?.pages.find((x) => x.key === r.key);
-  return p ? m.reroll.reading(roundOf(p), p.rows.length, p.total, isComplete(p)) : null;
+  return p ? m.reroll.reading(roundOf(p), p.rows.length, p.total, isComplete(p), p.waiting) : null;
 });
 
 export const canSendReroll = (): boolean => intents.has('factors.addRerollRound');

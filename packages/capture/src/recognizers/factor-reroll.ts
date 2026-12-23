@@ -47,6 +47,8 @@ const UNKNOWN_FRAMES = 4;
 const RECHECK_ROWS = 3;
 /** 다른 목록으로 보이는 프레임이 이만큼 이어지면 새 묶음으로 본다 */
 const DIFFERENT_FRAMES = 2;
+/** 견줄 줄이 안 보이는 프레임이 이만큼 이어지면 기다리는 중이라고 알린다 */
+const WAITING_FRAMES = 3;
 /** 이만큼 못 본 뒤에 다시 나오면 다른 육성으로 본다 */
 const NEW_SET_MS = 10 * 60_000;
 /** 줄 그림(이름부터 별까지) 폭 */
@@ -154,6 +156,8 @@ export function factorRerollRecognizer(): ScreenRecognizer {
   let visiting = -1;
   let checked = false;
   let different = 0;
+  /** 견줄 줄이 안 보인 프레임이 이어진 수 */
+  let waiting = 0;
   let dict: NameDictionary | null = null;
   let dictSource: readonly string[] | undefined;
   let title: { sig: Uint8Array; text: string | null } | null = null;
@@ -214,6 +218,7 @@ export function factorRerollRecognizer(): ScreenRecognizer {
       // 견줄 만큼 확실히 읽은 줄이 없으면 앞서 읽은 것에 섞지 않고 처음부터 다시 읽는다
       if (checked) p.rows.clear();
       different = 0;
+      waiting = 0;
     }
     return p;
   };
@@ -224,7 +229,7 @@ export function factorRerollRecognizer(): ScreenRecognizer {
     ctx: RecognizerContext,
     p: Page,
     rows: readonly { index: number; card: FactorCardHit }[],
-  ): Promise<'same' | 'different' | null> => {
+  ): Promise<'same' | 'different' | 'unseen' | null> => {
     const seen = rows
       .flatMap(({ index, card }) => {
         const old = p.rows.get(index);
@@ -232,7 +237,7 @@ export function factorRerollRecognizer(): ScreenRecognizer {
         return old && name ? [{ card, old, name, track: newFactorTrack() }] : [];
       })
       .slice(0, RECHECK_ROWS);
-    if (!seen.length) return null;
+    if (!seen.length) return 'unseen';
     await readNames(seen, frame.info.id, ctx, dict, NAME_READ);
     let same = false;
     for (const { card, old, name, track } of seen) {
@@ -267,11 +272,13 @@ export function factorRerollRecognizer(): ScreenRecognizer {
         rows.every((r, i) => r.index === i && r.name !== null && r.stars !== null) &&
         // 한 회차에 같은 인자는 한 번만 나온다. 두 번 나오면 줄 번호가 어긋난 것이다
         new Set(names).size === names.length,
+      ...(waiting >= WAITING_FRAMES ? { waiting: true } : {}),
     };
     const last = JSON.stringify([
       e.round,
       e.total,
       e.complete,
+      e.waiting,
       rows.map((r) => [r.index, r.name, r.stars, r.color, r.sure]),
     ]);
     if (last === p.last) return null;
@@ -335,11 +342,18 @@ export function factorRerollRecognizer(): ScreenRecognizer {
 
       if (!checked) {
         const result = await compare(frame, ctx, p, rows);
-        if (result === 'same') checked = true;
-        else {
+        if (result === 'same') {
+          checked = true;
+          waiting = 0;
+        } else {
           different = result === 'different' ? different + 1 : 0;
-          if (different >= DIFFERENT_FRAMES) newSet();
-          return [];
+          if (different >= DIFFERENT_FRAMES) {
+            newSet();
+            return [];
+          }
+          waiting = result === 'unseen' ? waiting + 1 : 0;
+          const e = waiting >= WAITING_FRAMES ? eventOf(p, frame.at) : null;
+          return e ? [e] : [];
         }
       }
 
