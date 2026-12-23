@@ -29,6 +29,7 @@ import {
   parentSkillFactors,
   skillRowsSummary,
   buildTitleLookup,
+  distinctEvents,
   parseNumber,
   parseTrainingDate,
   resolveScenario,
@@ -769,6 +770,45 @@ describe('실기기 HUD·힌트 문구(APK 106 확인 결과)', () => {
   });
 });
 
+describe('여러 카드에 있는 같은 이벤트(D112)', () => {
+  const at = (id: string, label: string) => ({
+    ...index.byId('s30001-00000001')!.event,
+    id,
+    choices: [{ index: 0, label, kind: 'choice' as const, outcomes: [] }],
+  });
+  it('내용이 같은 것은 하나로, 많은 쪽이 먼저', () => {
+    const list = distinctEvents([at('x', '가'), at('y', '나'), at('z', '나')]);
+    expect(list.map((e) => e.id)).toEqual(['y', 'x']);
+  });
+  it('덱에 그 카드가 있으면 덱 카드의 이벤트로 맞춘다', () => {
+    const withShared = {
+      ...ctx,
+      events: {
+        ...index,
+        all: [
+          { event: at('s9-1', '가'), owner: { kind: 'shared' as const }, key: index.all[0]!.key },
+          ...index.all,
+        ],
+        byId: (id: string) =>
+          id === 's9-1'
+            ? { event: at('s9-1', '가'), owner: { kind: 'shared' as const }, key: '' }
+            : index.byId(id),
+      },
+    };
+    const title = index.all[0]!.event.nameKo;
+    const read = { kind: 'event', key: 'e', at: 0, seq: 2, title, choices: [] } as TrainingEntry;
+    const deck = {
+      kind: 'deck',
+      key: 'd',
+      at: 0,
+      seq: 1,
+      deck: { supports: ['30001'] },
+    } as unknown as TrainingEntry;
+    expect(replay([deck, read], withShared).current!.eventId).toBe(index.all[0]!.event.id);
+    expect(replay([read], withShared).current!.eventId).toBe('s9-1');
+  });
+});
+
 describe('buildTitleLookup', () => {
   const t = (
     id: string,
@@ -781,7 +821,7 @@ describe('buildTitleLookup', () => {
     owner,
     ownerId,
   });
-  it('가장 비슷한 제목의 주인, 흔한 제목(주인 4명 이상)은 고르지 않는다', () => {
+  it('가장 비슷한 제목의 주인. 4명 이상이면 이벤트 id까지, 너무 흔하면 고르지 않는다', () => {
     const lookup = buildTitleLookup([
       t('a', '모퉁이에선 조심할게요!', '30001'),
       t('b', '새해의 포부', '100101', 'chara'),
@@ -790,7 +830,16 @@ describe('buildTitleLookup', () => {
       t('e', '새해의 포부', '100401', 'chara'),
     ]);
     expect(lookup('모퉁이에선 조심할게요')).toEqual([{ kind: 'support', id: '30001' }]);
-    expect(lookup('새해의 포부')).toEqual([]);
+    expect(lookup('새해의 포부').map((o) => [o.id, o.eventId])).toEqual([
+      ['100101', 'b'],
+      ['100201', 'c'],
+      ['100301', 'd'],
+      ['100401', 'e'],
+    ]);
+    const all = buildTitleLookup(
+      Array.from({ length: 13 }, (_, i) => t(`n${i}`, '신년의 포부', `${1000 + i}`, 'chara')),
+    );
+    expect(all('신년의 포부')).toEqual([]);
     expect(lookup('전혀 다른 글자들')).toEqual([]);
   });
 });
