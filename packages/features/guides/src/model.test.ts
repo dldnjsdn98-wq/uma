@@ -263,7 +263,8 @@ describe('1월 챔피언스 미팅(cm40) 선입 공략', () => {
       'cm40/campaign:group-stalker',
     ]);
     const [still, common] = list.map(requiredSkillIds);
-    expect(still).toEqual([...STILL_ONLY, ...common!]);
+    expect(still!.slice(0, 2)).toEqual(STILL_ONLY);
+    expect(common!.filter((id) => STILL_ONLY.includes(id))).toEqual([]);
     expect((await targetsOf(STILL)).prioritizedSkillIds.slice(0, 2)).toEqual(STILL_ONLY);
     // 다른 주자(러브즈 온리 유)와 주자를 정하지 않은 목표는 공통 값을 쓴다
     for (const runner of ['113201', null]) {
@@ -273,14 +274,14 @@ describe('1월 챔피언스 미팅(cm40) 선입 공략', () => {
     }
   });
 
-  it('부모일 때만 계승되는 계속 계속 반짝여서는 필수가 아니라 조건부·계승기에 있다', async () => {
-    for (const { group } of guideItems(await client.guides('cm40'))) {
-      const has = (refs: { id: string | null }[]) => refs.some((s) => s.id === '92111091');
-      expect([group.required, group.conditional, group.parentSkills].map(has)).toEqual([
-        false,
-        true,
-        true,
-      ]);
-    }
+  it('계속 계속 반짝여서는 공통에서 필수, 가속이 충분한 스틸 인 러브는 조건부', async () => {
+    const [still, common] = guideItems(await client.guides('cm40')).map(({ group }) =>
+      [group.required, group.conditional, group.parentSkills].map((refs) =>
+        refs.some((s) => s.id === '92111091'),
+      ),
+    );
+    // [필수, 조건부, 계승기]
+    expect(common).toEqual([true, false, true]);
+    expect(still).toEqual([false, true, true]);
   });
 });

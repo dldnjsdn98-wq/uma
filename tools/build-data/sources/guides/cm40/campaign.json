@@ -473,6 +473,10 @@
       "source": "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6261704",
       "required": [
         {
+          "id": "92111091",
+          "name": "계속 계속 반짝여서"
+        },
+        {
           "id": "203322",
           "name": "달려 내려가기"
         },
@@ -487,10 +491,6 @@
       ],
       "recommended": [],
       "conditional": [
-        {
-          "id": "92111091",
-          "name": "계속 계속 반짝여서"
-        },
         {
           "id": "201631",
           "name": "심퍼시"

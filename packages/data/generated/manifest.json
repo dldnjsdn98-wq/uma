@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "16c40b25ecc05c6424c15665018588e126b09779419387e9109431ec75d48555",
+  "contentHash": "f710a8881dcad1498f45e190f22826d6cfb172045cf08598c31daf5cf0298d06",
   "files": [
     {
       "path": "affinity.json",
@@ -5135,7 +5135,7 @@
     {
       "path": "guides/cm40/campaign.json",
       "bytes": 13279,
-      "sha256": "01d3b64a858a17eca05d44231dea2be52fb23b2566850d6bdff6e58f7eea9847",
+      "sha256": "a08a1bd10b5994c849d72b74601ee8ae48df6a5381aec3db4b8c6b3c7242cb4b",
       "items": null
     },
     {
