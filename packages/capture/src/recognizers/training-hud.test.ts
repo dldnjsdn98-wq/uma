@@ -87,15 +87,26 @@ describe('데뷔 전 HUD 기록 나누기(D106)', () => {
 });
 
 describe('새로 읽어 같게 나온 횟수(D108)', () => {
-  it('그림이 그대로면 세지 않고, 그림이 바뀌어 다시 읽은 값이 같으면 는다', async () => {
+  it('그림이 바뀌었거나 같은 그림을 다른 전처리로 읽어 값이 같을 때만 늘고, 2에서 멈춘다', async () => {
     const { cells, frame } = setup();
     expect((await frame())!.agree).toMatchObject({ skillPt: 1 });
-    cells.stat0 = { text: '140', look: 1 }; // 다른 칸만 바뀜
+    cells.stat0 = { text: '140', look: 1 }; // Pt는 멈춘 그림: 전처리를 바꿔 한 번 더 읽는다
     const e = (await frame())!;
-    expect([e.agree!.stats[0], e.agree!.skillPt]).toEqual([1, 1]);
-    cells.pt = { text: '190', look: 3 };
-    expect((await frame())!.agree!.skillPt).toBe(2);
-    cells.pt = { text: '6', look: 4 };
+    expect([e.agree!.stats[0], e.agree!.skillPt]).toEqual([1, 2]);
+    cells.pt = { text: '193', look: 3 };
     expect((await frame())!.agree!.skillPt).toBe(1);
+    cells.pt = { text: '193', look: 4 };
+    expect((await frame())!.agree!.skillPt).toBe(2);
+  });
+
+  it('크게 다른 값은 확인될 때까지 앞의 값을 agree 0으로 내고, 멈춘 화면에서도 확인을 마친다', async () => {
+    const { cells, frame } = setup();
+    cells.pt = { text: '472', look: 0 };
+    await frame();
+    cells.pt = { text: '100', look: 3 };
+    const held = (await frame())!;
+    expect([held.skillPt, held.agree!.skillPt]).toEqual([472, 0]);
+    const done = (await frame())!;
+    expect([done.skillPt, done.agree!.skillPt]).toEqual([100, 2]);
   });
 });
