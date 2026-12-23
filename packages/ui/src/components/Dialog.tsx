@@ -3,7 +3,7 @@ import { createPortal } from 'preact/compat';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { IconButton } from './Button.tsx';
 
-import { focusables, openLayerCount, pushLayer } from './layers.ts';
+import { focusables, keepFocus, openLayerCount, pushLayer } from './layers.ts';
 import { useUniqueId } from './uid.ts';
 
 /** 열린 층(대화상자·드로어·팝오버) 개수(테스트·디버그용) */
@@ -88,6 +88,7 @@ function DialogInner({
     <div
       class="uma-dialog-backdrop"
       onMouseDown={(e) => {
+        keepFocus(e);
         if (e.target === e.currentTarget && closeOnBackdrop && dismissible) onClose();
       }}
     >
