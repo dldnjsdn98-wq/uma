@@ -1,5 +1,5 @@
 import type { RefObject } from 'preact';
-import { useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
 import { listedCards } from '@uma/feature-collection/selectors';
 import { ASSET_BASE } from '@uma/runtime';
@@ -25,6 +25,7 @@ import type { Design, DesignContext } from './model.ts';
 import { traineeId } from './model.ts';
 import { ExtraCards, MissingSkills, missingTargets, RequiredSkills } from './SkillLines.tsx';
 import { SlotDrawer } from './SlotDrawer.tsx';
+import { openCases } from './view.ts';
 
 /** 인자작 대상과 가계도 계획 */
 function Trainee({
@@ -135,13 +136,21 @@ export function FactorTab({ ctx, design }: { ctx: DesignContext; design: Design 
   const { data, state } = ctx;
   const missing = missingTargets(design);
   const [selected, setSelected] = useState<string | null>(null);
+  const [finding, setFinding] = useState(false);
+  // 다른 기능이 스킬을 넘기면(deck.wantSkills) 카드 찾기를 펼친다
+  const asked = openCases.value;
+  useEffect(() => {
+    if (!asked) return;
+    setFinding(true);
+    openCases.value = false;
+  }, [asked]);
   const traineeBox = useRef<HTMLDivElement>(null);
   const focusTrainee = () => traineeBox.current?.querySelector('input')?.focus();
 
   return (
     <div class="deck-stack">
       <Trainee ctx={ctx} traineeBox={traineeBox} />
-      <Collapsible title={cm.title(state.required.length)}>
+      <Collapsible title={cm.title(state.required.length)} open={finding} onOpenChange={setFinding}>
         <CasesPanel ctx={ctx} design={design} />
       </Collapsible>
       <Summary data={data} design={design} />
