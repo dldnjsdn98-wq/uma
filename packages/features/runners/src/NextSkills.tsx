@@ -36,11 +36,11 @@ function MissingRow({
 
 /** 빠진 필수·핵심 스킬(RUN-03). 상위 몇 개만 보이고 나머지는 접는다 */
 export function NextSkills({
-  analysis: { missing, hasSkills },
+  analysis: { missing, hasSkills, coverage },
   names,
   index,
 }: {
-  analysis: Pick<RunnerAnalysis, 'missing' | 'hasSkills'>;
+  analysis: Pick<RunnerAnalysis, 'missing' | 'hasSkills' | 'coverage'>;
   index: SkillIndex;
   names: SkillNames;
 }) {
@@ -68,7 +68,9 @@ export function NextSkills({
         <>
           {rows(missing.slice(0, TOP))}
           {rest.length > 0 && (
-            <Collapsible title={m.next.more(rest.length)}>{rows(rest)}</Collapsible>
+            <Collapsible title={m.next.more(coverage.core.have, coverage.core.total)}>
+              {rows(rest)}
+            </Collapsible>
           )}
         </>
       )}

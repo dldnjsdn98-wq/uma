@@ -112,7 +112,7 @@ export const m = {
     title: '다음 육성에서 챙길 것',
     none: '필수와 핵심 스킬을 모두 갖췄어요',
     noSkills: '습득 스킬을 넣으면 빠진 스킬을 찾아요',
-    more: (count: number) => `나머지 ${count}개`,
+    more: (have: number, total: number) => `나머지 보기, 핵심 ${have}/${total} 보유`,
     state: {
       absent: '없음',
       'lower-only': '상위 스킬 없음',
