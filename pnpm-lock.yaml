@@ -1434,6 +1434,9 @@ importers:
       '@uma/feature-factors':
         specifier: workspace:*
         version: link:../../packages/features/factors
+      '@uma/feature-runners':
+        specifier: workspace:*
+        version: link:../../packages/features/runners
       '@uma/schema':
         specifier: workspace:*
         version: link:../../packages/schema
