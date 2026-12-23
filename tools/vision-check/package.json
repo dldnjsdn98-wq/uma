@@ -9,6 +9,7 @@
   "devDependencies": {
     "@techstark/opencv-js": "5.0.0-release.1",
     "@types/node": "^22.20.7",
+    "@uma/capture": "workspace:*",
     "@uma/vision": "workspace:*",
     "sharp": "0.34.4",
     "vitest": "^5.1.2",
