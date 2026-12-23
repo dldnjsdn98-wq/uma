@@ -48,17 +48,26 @@ export function noteTrainingMenu(r: TrainingMenuRead, turn: number | null): void
 }
 
 let last: { turn: number | null; frame: number; session: string | null } | null = null;
-/** 가리지 않은 육성 화면을 처리할 때마다, 그리고 기록이 바뀔 때 부른다. 지난 턴의 값을 지운다 */
-export function settleTrainingMenu(turn: number | null, session: string | null): void {
+/**
+ * 가리지 않은 육성 화면을 처리할 때마다, 그리고 기록이 바뀔 때 부른다. 지난 턴의 값을 지운다.
+ * 돌려주는 것: 앞 턴으로 받았지만 이 턴의 것인 훈련
+ */
+export function settleTrainingMenu(
+  turn: number | null,
+  session: string | null,
+): readonly TrainingMenuRead[] {
   const frame = hudRead.peek();
   const prev = last;
   last = { turn, frame, session };
   // 다른 육성 화면을 보았거나 멈췄거나 끊겼다(`hudRead`), 다른 육성이다, 시기를 모른다
-  if (!frame || (prev && prev.session !== session) || turn === UNKNOWN_TURN)
-    return clearTrainingMenu();
-  if (!prev || prev.turn === turn) return;
+  if (!frame || (prev && prev.session !== session) || turn === UNKNOWN_TURN) {
+    clearTrainingMenu();
+    return [];
+  }
+  if (!prev || prev.turn === turn) return [];
   // 새 턴: 그 턴에 받은 것과, 같은 프레임에서 턴 글자보다 먼저 받은 것만 남긴다
   menuReads.value = menuReads
     .peek()
     .filter((x) => x.turn === turn || (x.frame === prev.frame && frame === prev.frame + 1));
+  return menuReads.peek().filter((x) => x.turn !== turn);
 }
