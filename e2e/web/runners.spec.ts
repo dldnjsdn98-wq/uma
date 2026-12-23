@@ -80,11 +80,15 @@ test('충동이 없으면 발동 조건이 맨 위에 나오고, 넣으면 충�
   await expect(page.getByTestId('runner-next').getByRole('listitem').first()).toContainText('충동');
 
   // 빠진 스킬을 덱의 챙길 스킬에 담는다
-  await page.getByRole('button', { name: '덱에서 카드 찾기' }).click();
+  await page.getByRole('button', { name: /^덱에서 카드 찾기 \d+개$/ }).click();
+  await expect(page.getByText(/^챙길 스킬에 \d+개 담음$/)).toBeVisible();
   await expect(page).toHaveURL(/#\/deck$/);
   await expect
     .poll(async () => (await storedRecord<{ required: string[] }>(page, 'deck.state'))?.required[0])
     .toBe('203781');
+  await page.goto('./#/runners');
+  await page.getByRole('button', { name: /^덱에서 카드 찾기/ }).click();
+  await expect(page.getByText('이미 챙길 스킬에 담겨 있어요')).toBeVisible();
   await page.goto('./#/runners');
 
   await page.getByRole('button', { name: '고치기' }).click();

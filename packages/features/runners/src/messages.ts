@@ -120,9 +120,12 @@ export const m = {
     has: (lower: string) => `${lower} 있음`,
     grades: { required: '필수', core: '핵심' },
     trigger: '발동 조건',
+    inherit: '계승 필요',
   },
   deck: {
-    find: '덱에서 카드 찾기',
+    find: (count: number) => `덱에서 카드 찾기 ${count}개`,
+    added: (count: number) => `챙길 스킬에 ${count}개 담음`,
+    already: '이미 챙길 스킬에 담겨 있어요',
     skipped: (count: number) => `카드로 얻을 수 없는 ${count}개는 뺐어요`,
     failed: '덱으로 넘기지 못했어요',
   },
@@ -160,6 +163,8 @@ export const m = {
     none: '없음',
     assumed: '계산 조건',
     assumedValue: '절호조, 디버프 없음',
+    assumedHelp:
+      '컨디션 절호조, 디버프 없음으로 계산해요. 다른 조건은 온존 계산 화면에서 볼 수 있어요',
   },
   editor: {
     title: '주자 고치기',

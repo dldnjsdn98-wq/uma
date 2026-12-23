@@ -1,5 +1,5 @@
 import type { RunnerAnalysis } from '@uma/domain/runner-analysis';
-import { Badge, Stat, StatRow } from '@uma/ui';
+import { Badge, HelpIcon, Stat, StatRow } from '@uma/ui';
 import { m } from './messages.ts';
 import { checkText, countByStatus, STATUS_ICON, STATUS_TONE, type SkillNames } from './view.ts';
 
@@ -22,6 +22,9 @@ export function CheckList({ analysis, names }: { analysis: RunnerAnalysis; names
                 <span class="uma-strong">{title}</span>
                 <span class="uma-row__desc">{value}</span>
               </span>
+              {c.kind === 'stamina' && (
+                <HelpIcon label={m.detail.assumed}>{m.detail.assumedHelp}</HelpIcon>
+              )}
               <Badge tone={STATUS_TONE[c.status]} icon={STATUS_ICON[c.status]}>
                 {m.status[c.status]}
               </Badge>
