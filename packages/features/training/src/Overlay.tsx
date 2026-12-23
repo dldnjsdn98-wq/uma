@@ -148,18 +148,19 @@ function OverlayHead({
           {m.live[snap.live]}
         </Badge>
       )}
-      <span class="training-spacer" />
-      {/* 터치에서 44px(작은 아이콘 단추는 28px에 머문다): 기본 크기 */}
-      {onClickThrough && (
-        <IconButton
-          icon="click-through"
-          variant={clickThrough ? 'primary' : 'ghost'}
-          label={clickThrough ? m.clickThroughOff : m.clickThroughOn}
-          aria-pressed={clickThrough}
-          onClick={() => onClickThrough(!clickThrough)}
-        />
-      )}
-      {onClose && <IconButton icon="close" label={m.overlayClose} onClick={onClose} />}
+      <span class="training-overlay__tools">
+        {/* 터치에서 44px(작은 아이콘 단추는 28px에 머문다): 기본 크기 */}
+        {onClickThrough && (
+          <IconButton
+            icon="click-through"
+            variant={clickThrough ? 'primary' : 'ghost'}
+            label={clickThrough ? m.clickThroughOff : m.clickThroughOn}
+            aria-pressed={clickThrough}
+            onClick={() => onClickThrough(!clickThrough)}
+          />
+        )}
+        {onClose && <IconButton icon="close" label={m.overlayClose} onClick={onClose} />}
+      </span>
     </header>
   );
 }
