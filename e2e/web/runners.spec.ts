@@ -5,7 +5,12 @@ import { chooseFiles, storedRecord } from '../helpers.ts';
 /** 완성 주자 분석(RUN, T20): 1월 챔피언스 미팅 CLASSIC 선입, 스틸 인 러브로 전 과정 */
 
 interface Stored {
-  runners: { name: string; skillIds: string[]; stats: Record<string, number | null> }[];
+  runners: {
+    name: string;
+    cardId: string | null;
+    skillIds: string[];
+    stats: Record<string, number | null>;
+  }[];
 }
 const saved = async (page: Page) =>
   (await storedRecord<Stored>(page, 'runners.state'))?.runners ?? [];
@@ -173,9 +178,45 @@ test('사진에서 읽은 값은 확인한 뒤에 결과에 들어간다 @phone'
   const stamina = checks(page).filter({ hasText: '온존' });
   await expect(stamina).toContainText('스탯 미입력');
   await expect(page.getByTestId('runner-next')).toContainText('습득 스킬을 넣으면');
+  // 사진은 다른 우마무스메다. 누르기 전에는 바꾸지 않는다
+  const offer = page.getByTestId('runner-card-offer');
+  await expect(offer).toContainText('사진의 우마무스메: [Regina dei fiori] 젠틸돈나');
+  expect((await saved(page))[0]?.cardId).not.toBe('111601');
   await expectAccessible(page);
+  await offer.getByRole('button', { name: '[Regina dei fiori] 젠틸돈나 바꾸기' }).click();
+  await expect.poll(async () => (await saved(page))[0]?.cardId).toBe('111601');
+  await expect(offer).toBeHidden();
 
   await page.getByRole('button', { name: '모두 확인' }).click();
   await expect(stamina).not.toContainText('미입력');
   await expect(page.getByRole('button', { name: '모두 확인' })).toBeHidden();
+});
+
+test('두 명의 사진이 섞이면 넣지 않고, 카드를 안 고른 주자는 사진의 우마무스메를 물어 넣는다', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await openWithGoal(page);
+  await page.getByRole('button', { name: '주자 추가' }).first().click();
+  const pick = (files: string[]) =>
+    chooseFiles(
+      page,
+      () => editor(page).getByRole('button', { name: '사진에서 읽기' }).click(),
+      files,
+    );
+  await pick([
+    'fixtures/capture/tablet/tablet_factor_top.jpg',
+    'fixtures/capture/fold/fold_factor_01.jpg',
+  ]);
+  await expect(editor(page).getByText(/^서로 다른 우마무스메의 사진이 섞여/)).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(editor(page).getByLabel('스피드', { exact: true })).toHaveValue('');
+
+  await pick(['fixtures/capture/fold/fold_factor_01.jpg']);
+  await expect(editor(page).getByLabel('스피드', { exact: true })).toHaveValue('1408', {
+    timeout: 60_000,
+  });
+  await page.getByRole('button', { name: '[Universe-Naut] 네오 유니버스 넣기' }).click();
+  await expect(editor(page).getByText(/^네오 유니버스 \[Universe-Naut\]$/)).toBeVisible();
 });

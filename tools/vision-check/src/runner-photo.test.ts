@@ -18,8 +18,10 @@ import { aptitudeKeyOf, GRADE_LABELS } from '@uma/domain/grades';
 import { buildSkillIndex } from '@uma/domain/skills';
 import { buildSkillDictionary } from '@uma/domain/training';
 import {
+  mergeCards,
   mergeReads,
   readPhoto,
+  type CardName,
   type PhotoRead,
   type SkillTextContext,
 } from '@uma/feature-runners/recognize';
@@ -94,6 +96,7 @@ describe('위쪽 스탯과 적성(실기기 캡처)', () => {
       stats: STATS,
       aptitudes: APTITUDES,
       skills: { exact: [], guess: [], unknown: [] },
+      cardIds: [],
     });
   });
 
@@ -173,6 +176,86 @@ describe('목록의 이름(탭 색만 바꾼 실기기 캡처)', () => {
   );
 });
 
+/** 앱처럼 한국에 나온 카드만 후보로 준다(미출시 의상은 칭호가 없다) */
+const cards: CardName[] = json<CardsFile>('cards.json').items.flatMap((c) =>
+  c.name && c.title ? [{ id: c.id, name: c.name, title: c.title }] : [],
+);
+const cardOf = (title: string) => cards.find((c) => c.title === title)!.id;
+
+describe('머리의 칭호와 이름(실기기 캡처)', { timeout: 60_000 }, () => {
+  // 태블릿 스킬 탭 세 장과 계승 탭, 폴드 접은 화면과 펼친 화면. 두 명 모두 칭호가 영문이다
+  const HEADS: [file: string, dir: string, width: number, title: string][] = [
+    ['tablet_runner_skill_top.jpg', TABLET, 1904, '[Regina dei fiori]'],
+    ['tablet_runner_skill_middle.jpg', TABLET, 1904, '[Regina dei fiori]'],
+    ['tablet_runner_skill_bottom.jpg', TABLET, 1904, '[Regina dei fiori]'],
+    ['tablet_factor_top.jpg', TABLET, 1904, '[Regina dei fiori]'],
+    ...FACTOR.map((f): [string, string, number, string] => [f, FOLD, 1080, '[Universe-Naut]']),
+  ];
+  const find = async (file: string, dir: string, width: number, quality: number, pool = cards) =>
+    // 스킬 목록은 다른 시험이 잰다. 여기서는 목록 읽기를 비워 시간을 줄인다
+    (
+      await readPhoto(await load(file, width, quality, dir), {
+        ocr: {
+          ...ocr,
+          recognize: (img, o) =>
+            o?.psm === 7 && (img as RgbaImage).height === 72
+              ? ocr.recognize(img, o)
+              : Promise.resolve({ text: '', lines: [] }),
+        },
+        names,
+        cards: pool,
+      })
+    ).cardIds;
+
+  it.each(HEADS)('%s: 원본 크기에서 카드 하나를 찾는다', async (file, dir, width, title) => {
+    expect(await find(file, dir, width, 0)).toEqual([cardOf(title)]);
+  });
+
+  // 압축하지 않은 것까지 32장을 잰 값은 packages/features/runners/README.md에 있다
+  it('줄이고 다시 압축하면 못 찾을 수는 있어도 틀린 카드는 없다', async () => {
+    for (const [file, dir, , title] of HEADS)
+      for (const width of [720, 1080]) {
+        const found = await find(file, dir, width, 60);
+        expect([[], [cardOf(title)]], `${file} ${width}`).toContainEqual(found);
+      }
+  });
+
+  it('칭호를 모르는 의상만 있으면 후보로만 내고, 다른 칭호만 있거나 이름이 없으면 비운다', async () => {
+    const [file, dir, width] = HEADS[0]!;
+    const with_ = (...titles: (string | null)[]) =>
+      find(
+        file,
+        dir,
+        width,
+        0,
+        titles.map((title, i) => ({ id: `${i}`, name: '젠틸돈나', title })),
+      );
+    expect(await with_('[Regina dei fiori]', null)).toEqual(['0']);
+    expect(await with_(null, null)).toEqual(['0', '1']);
+    expect(await with_('[다른 의상]')).toEqual([]);
+    expect(await find(file, dir, width, 0, [{ id: '1', name: '골드 쉽', title: null }])).toEqual(
+      [],
+    );
+  });
+
+  it('스탯이 같은 사진에서 이미 이름을 읽었으면 다시 읽지 않는다', async () => {
+    const img = await load(FACTOR[0]!, 1080);
+    const again = await readPhoto(img, { ocr: noOcr, names, cards, named: [STATS] });
+    expect(again).toMatchObject({ stats: STATS, cardIds: [] });
+    const other = { ...STATS, speed: 1409 };
+    await expect(readPhoto(img, { ocr: noOcr, names, cards, named: [other] })).rejects.toThrow(
+      '부르면 안 됨',
+    );
+  });
+
+  it('두 명의 사진을 함께 넣으면 섞였다고 본다', async () => {
+    const reads = await Promise.all(
+      [HEADS[0]!, HEADS[4]!].map(async ([f, d, w]) => ({ cardIds: await find(f, d, w, 0) })),
+    );
+    expect(mergeCards(reads)).toEqual({ cardIds: [], mixed: true });
+  });
+});
+
 it.each(['tablet_skill_top.jpg', 'tablet_skill_bottom.jpg'])(
   '%s: 스킬 획득 화면의 스킬은 습득으로 읽지 않는다',
   async (file) => {
@@ -209,7 +292,7 @@ describe('스킬 탭(태블릿 실기기 캡처)', () => {
     ]),
   );
   const read = async (file: string, width: number, quality = 0) =>
-    readPhoto(await load(file, width, quality, TABLET), { ocr, names: own });
+    readPhoto(await load(file, width, quality, TABLET), { ocr, names: own, cards });
 
   /** 스탯·적성·스킬에 틀린 값이 없고, 못 넣은 스킬은 '비슷한 스킬'이나 '찾지 못함'으로 빠짐없이 알린다 */
   function expectHonest(file: string, r: PhotoRead) {
@@ -233,6 +316,7 @@ describe('스킬 탭(태블릿 실기기 캡처)', () => {
       expect(r.aptitudes).toEqual(aptitudes);
       reads.push(r);
     }
+    expect(mergeCards(reads)).toEqual({ cardIds: [card.id], mixed: false });
     const merged = mergeReads(reads);
     const all = new Set(Object.values(truth.files).flat());
     expect(all.size).toBe(30);

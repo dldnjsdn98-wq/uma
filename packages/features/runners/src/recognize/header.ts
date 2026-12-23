@@ -141,6 +141,17 @@ export function readAptitudes(
   );
 }
 
+/** 초상 오른쪽의 칭호 줄과 이름 줄. 사진이 그 위에서 잘렸으면 null */
+export function namePlate(
+  img: RgbaImage,
+  f: HeaderFrame,
+): { title: RgbaImage; name: RgbaImage } | null {
+  const title = at(f, 2.3, -1.54, 2.25, 0.23);
+  const name = at(f, 2.3, -1.31, 2.25, 0.24);
+  if (title.y < 0 || name.x + name.width > img.width) return null;
+  return { title: cropRgba(img, title), name: cropRgba(img, name) };
+}
+
 /** [스킬] 탭을 고른 화면인지. 고른 탭은 초록이다(글자가 없는 왼쪽 부분을 본다) */
 export function isSkillTab(img: RgbaImage, f: HeaderFrame): boolean {
   const { width, height, data } = cropRgba(img, at(f, 0.2, 1.66, 0.3, 0.12));
