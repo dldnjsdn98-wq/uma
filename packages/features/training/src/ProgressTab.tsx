@@ -39,7 +39,10 @@ const timelineColumns = (onEdit: (r: TimelineRow) => void): Column<TimelineRow>[
       <span>
         {fmtNum(r.stats[i])}
         {r.delta[i] ? (
-          <span class="uma-muted"> {r.delta[i]! > 0 ? `+${r.delta[i]}` : r.delta[i]}</span>
+          <span class="uma-muted training-delta">
+            {' '}
+            {r.delta[i]! > 0 ? `+${r.delta[i]}` : r.delta[i]}
+          </span>
         ) : null}
       </span>
     ),
@@ -51,8 +54,8 @@ const timelineColumns = (onEdit: (r: TimelineRow) => void): Column<TimelineRow>[
     cell: (r) =>
       !r.action || r.action.kind === 'unknown'
         ? m.timeline.unknown
-        : r.action.kind === 'rest'
-          ? m.timeline.rest
+        : r.action.kind !== 'train'
+          ? m.timeline[r.action.kind]
           : m.timeline.train(m.stats[STAT_KEYS.indexOf(r.action.stat)]!),
   },
   {
