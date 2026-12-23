@@ -197,7 +197,6 @@ export const m = {
   },
   photo: {
     title: '사진',
-    trial: '시험 중',
     help: "게임의 '우마무스메 상세'에서 스킬 탭을 찍은 사진을 읽어요. 여러 장이면 합쳐요. 사진은 기기 안에서만 읽고 저장하지 않아요",
     read: '사진에서 읽기',
     reading: (i: number, total: number) => `${i}/${total}장 읽는 중`,
