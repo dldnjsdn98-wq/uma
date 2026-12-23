@@ -42,7 +42,7 @@ import { appSettings, includeUnreleased } from '@uma/feature-shell/selectors';
 import { catalog } from './catalog.ts';
 import { factorDictionary, supportNameList } from './live-dictionaries.ts';
 import { m } from './messages.ts';
-import { onReroll, rerollClears, startRerollRun } from './reroll-state.ts';
+import { endRerollRun, onReroll, rerollClears, startRerollRun } from './reroll-state.ts';
 
 const log = createLogger('imports.live');
 
@@ -285,6 +285,7 @@ export function stopLive(): void {
   }
   const s = session.value;
   if (!s) return;
+  endRerollRun();
   batch(() => {
     session.value = null;
     screenKind.value = null;
