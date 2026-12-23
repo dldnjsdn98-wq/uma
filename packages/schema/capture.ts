@@ -350,6 +350,10 @@ export interface TrainingSkillRow {
  * 이벤트·스킬 DB 대조와 세션 상태 계산은 `@uma/domain/training`이 한다(안드로이드 T19도 같은 사건을 쓴다).
  * 같은 key가 다시 오면 갱신이다(표가 더 모임). 화면을 벗어났다 돌아오면 새 key.
  */
+/** 훈련 다섯 가지(화면 순서) */
+export const TRAINING_STATS = ['speed', 'stamina', 'power', 'guts', 'wit'] as const;
+export type TrainingStat = (typeof TRAINING_STATS)[number];
+
 /** `training-hud`의 칸별 확인 횟수 */
 export interface HudAgree {
   stats: number[];
@@ -425,6 +429,23 @@ export type TrainingRecognitionEvent =
       moving: boolean;
       /** 화면 위에서부터 온전히 보이는 줄 */
       rows: TrainingSkillRow[];
+    }
+  | {
+      /**
+       * 훈련 메뉴에서 고른 훈련의 상승량과 실패율(T21 2단계). 훈련을 고를 때마다 한 번 낸다: 같은 훈련을 다시 고르거나
+       * 메뉴에 다시 들어오면 값이 같아도 새로 낸다. 못 읽은 칸이 나중에 읽히면 같은 key로 한 번 더 온다. 기록에는 남기지 않는다
+       */
+      type: 'training-menu';
+      at: number;
+      /** 훈련 메뉴에 들어온 뒤로 같은 값. 고른 훈련마다 다르다 */
+      key: string;
+      selected: TrainingStat;
+      /** 스피드·스태미나·파워·근성·지능 순. 표시가 없으면 0, 있는데 못 읽었으면 null */
+      gains: (number | null)[];
+      /** 스킬 Pt 상승량. 규칙은 gains와 같다 */
+      skillPt: number | null;
+      /** 실패율 %. 못 읽었으면 null */
+      failRate: number | null;
     }
   | {
       type: 'training-start';
