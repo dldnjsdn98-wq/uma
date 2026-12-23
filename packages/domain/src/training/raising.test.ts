@@ -1,4 +1,5 @@
 import type { TrainingScenario } from '@uma/schema/data';
+import { FactorRaisingInput } from '@uma/schema/factors';
 import { describe, expect, it } from 'vitest';
 import {
   EMPTY_DECK,
@@ -42,11 +43,12 @@ describe('육성 기록의 키운 정보(FAC-12)', () => {
       },
     };
     expect(raisingInfo(state, scenarios)).toEqual({
-      scenarioId: 'mujinto',
+      scenario: 'mujinto',
       trainee: '107702',
       supports: ['30179', null, null, '30032', '30215', '30257'],
       parents: ['ind-a', null],
       hintSkillIds: ['200192', '200462'],
+      source: 'training',
     });
   });
 
@@ -57,12 +59,20 @@ describe('육성 기록의 키운 정보(FAC-12)', () => {
       deck: { ...EMPTY_DECK, scenario: '모르는 시나리오', supports: ['30179'] },
     };
     expect(raisingInfo(only, scenarios)).toEqual({
-      scenarioId: null,
+      scenario: null,
       trainee: null,
       supports: ['30179', null, null, null, null, null],
       parents: [null, null],
       hintSkillIds: [],
+      source: 'training',
     });
+  });
+
+  it('받는 쪽의 형식에 맞는다. 같은 개체를 부모 두 칸에 넣지 않는다', () => {
+    const state: Input = { ...empty, parentLinks: ['ind-b', 'ind-b'] };
+    const info = raisingInfo(state, scenarios)!;
+    expect(info.parents).toEqual(['ind-b', null]);
+    expect(FactorRaisingInput.safeParse(info).success).toBe(true);
   });
 
   it('연결할 개체 자신과 지워진 개체는 부모로 넘기지 않는다', () => {
