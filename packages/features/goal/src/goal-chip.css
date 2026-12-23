@@ -1,0 +1,5 @@
+/* 이름과 각질을 한 덩어리로 묶는다: 칩의 요소 간격이 쉼표 앞에 끼지 않고, 좁으면 이름만 줄어든다 */
+.goal-chip__label {
+  display: inline-flex;
+  min-width: 0;
+}
