@@ -69,11 +69,14 @@ function valueGate(rule: GateRule) {
     /** 읽은 값을 받아들이면 true. 아니면 기억해 두고 다음 값과 견준다 */
     accept(v: number, turn: number, agree: number | undefined): boolean {
       const last = known;
-      // agree 0은 새로 읽은 값이 아니라 확인을 기다리는 동안 낸 앞의 값이다: 근거로 세지 않는다
-      if (agree === 0 && last != null) return v === last;
       const jump = last != null && jumped(v, last);
       const suspect =
         last != null && (v < last * rule.dropMin || (jump && trusted && agree !== undefined));
+      // agree 0은 새로 읽은 값이 아니라 앞에 낸 값이다: 근거로 세지 않는다. 있을 만한 값이면 앞에서 이 턴에 읽은 것이다(D134)
+      if (agree === 0 && last != null) {
+        if (!suspect) known = v;
+        return !suspect;
+      }
       if (suspect && !confirmed(v, turn, agree, last)) {
         pending = { v, turn };
         return false;

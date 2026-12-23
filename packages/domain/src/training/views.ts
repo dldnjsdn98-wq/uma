@@ -10,7 +10,7 @@ import {
   type SkillDictionary,
 } from './catalog.ts';
 import type { HintState, TrainingState, TurnSnapshot } from './session.ts';
-import { STAT_KEYS, type StatName } from './text.ts';
+import { DEBUT_TURN, STAT_KEYS, type StatName } from './text.ts';
 
 export interface RemainingEvent {
   id: string;
@@ -122,7 +122,8 @@ export const hintsForBudget = (state: TrainingState): { skillId: string; hintLv:
     .filter((h) => h.hintLv > 0)
     .map((h) => ({ skillId: h.skillId, hintLv: h.hintLv }));
 
-export type TurnAction = { kind: 'train'; stat: StatName } | { kind: 'rest' } | { kind: 'unknown' };
+export type TurnAction =
+  { kind: 'race' } | { kind: 'train'; stat: StatName } | { kind: 'rest' } | { kind: 'unknown' };
 
 export interface TimelineRow extends TurnSnapshot {
   /** 직전 기록 턴 대비 스탯 변화(모르면 null) */
@@ -134,6 +135,8 @@ export interface TimelineRow extends TurnSnapshot {
 /** 휴식 뒤 이벤트로 스탯이 조금 오를 수 있다(실기기 APK 120: 체력 +64, 근성 +10) */
 const REST_ENERGY = 25;
 const REST_STAT_MAX = 15;
+/** 한 턴에 이만큼 오르는 것은 휴식뿐이다. 이벤트로 스탯이 더 올라도 휴식으로 본다(실기기 APK 121: 체력 30 → 90, 근성 오름) */
+const REST_SURE = 40;
 
 /**
  * 바로 앞 턴과의 차이로 행동 추정. 뚜렷할 때만 정하고 나머지는 모름으로 둔다(D114).
@@ -143,7 +146,10 @@ const REST_STAT_MAX = 15;
  */
 export function inferAction(prev: TurnSnapshot, cur: TurnSnapshot): TurnAction {
   const unknown: TurnAction = { kind: 'unknown' };
-  if (cur.turn !== prev.turn + 1 || prev.energy == null || cur.energy == null) return unknown;
+  if (cur.turn !== prev.turn + 1) return unknown;
+  // 데뷔전 턴에는 레이스만 할 수 있다
+  if (prev.turn === DEBUT_TURN) return { kind: 'race' };
+  if (prev.energy == null || cur.energy == null) return unknown;
   const d: number[] = [];
   for (const i of STAT_KEYS.keys()) {
     const a = prev.stats[i];
@@ -153,7 +159,11 @@ export function inferAction(prev: TurnSnapshot, cur: TurnSnapshot): TurnAction {
   }
   const energy = cur.energy - prev.energy;
   const max = Math.max(...d);
-  if ((max <= 0 && energy >= 15) || (max <= REST_STAT_MAX && energy >= REST_ENERGY))
+  if (
+    (max <= 0 && energy >= 15) ||
+    (max <= REST_STAT_MAX && energy >= REST_ENERGY) ||
+    energy >= REST_SURE
+  )
     return { kind: 'rest' };
   const second = [...d].sort((a, b) => b - a)[1]!;
   const pt = prev.skillPt != null && cur.skillPt != null ? cur.skillPt - prev.skillPt : 0;

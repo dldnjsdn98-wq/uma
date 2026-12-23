@@ -30,6 +30,7 @@ import {
   type TrainingState,
   type Unresolved,
 } from './session-types.ts';
+import { isChoiceText } from './choices.ts';
 import { isMyEventId } from './my-events.ts';
 import { matchScenario } from './scenario.ts';
 import { parseHintText, similarity, textKey } from './text.ts';
@@ -224,6 +225,28 @@ function eventIdOf(r: Replay, e: EntryOf<'event'>, cands: readonly EventMatch[])
   return pick?.id ?? null;
 }
 
+/** 선택지 문구가 같다고 볼 비슷함 */
+const SAME_CHOICE = 0.6;
+
+/**
+ * 제목을 못 읽었거나 어디에도 없는 제목인데, 사실은 읽던 이벤트가 그대로인지(D131). 패널을 옮기는 동안 제목이 빈 사건이나 패널
+ * 글자를 제목으로 읽은 사건이 온다. 선택지가 읽던 이벤트와 맞으면 그 이벤트다. 선택지도 알아볼 수 없으면 제목이 빈 경우만
+ * 그대로 둔다: 제목이나 선택지를 새로 읽었으면 다음 이벤트일 수 있다
+ */
+function isStillOn(r: Replay, e: EntryOf<'event'>): boolean {
+  const last = r.current;
+  if (!last || last.key === e.key || r.eventTurn !== r.turns.lastTurn()) return false;
+  if (e.at - last.at > EVENT_REPEAT_MS) return false;
+  const read = e.choices.filter(isChoiceText).map(textKey);
+  if (!read.length) return !e.title;
+  const known = (last.eventId && r.ctx.events?.byId(last.eventId)?.event.choices) || [];
+  const mine = (last.myEventId && r.ctx.myEvents?.byId(last.myEventId)?.choices) || [];
+  const labels = [...last.choices, ...known.map((c) => c.label), ...mine.map((c) => c.label)]
+    .filter((x): x is string => !!x)
+    .map(textKey);
+  return read.some((c) => labels.some((l) => similarity(c, l) >= SAME_CHOICE));
+}
+
 function applyEvent(r: Replay, e: EntryOf<'event'>): void {
   const found = r.ctx.events
     ? preferDeck(matchEventTitle(r.ctx.events, e.title), r.ctx.events, r.deck)
@@ -239,6 +262,13 @@ function applyEvent(r: Replay, e: EntryOf<'event'>): void {
       ? (r.ctx.myEvents.match(e.title, { scenarioId: r.deck.scenario, trainee: r.deck.trainee })
           ?.event.id ?? null)
       : null;
+  if (!found.length && !myEventId && !r.eventAssign.has(e.key) && isStillOn(r, e)) {
+    const last = r.current!;
+    last.at = e.at;
+    // 이 사건의 결과 창에서 읽은 힌트도 읽던 이벤트의 것이다
+    if (last.eventId) r.reads.set(e.key, { eventId: last.eventId, sure: !!last.sure });
+    return;
+  }
   r.current = {
     key: e.key,
     eventId,
