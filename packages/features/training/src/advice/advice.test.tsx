@@ -370,6 +370,18 @@ describe('훈련 비교(2단계): 실기기 캡처의 정답 값', () => {
     press('a', 'power');
     expect(seen()).toEqual(['power', 'guts']);
   });
+  it('덮인 채 메뉴를 나왔을 때: 턴을 읽을 수 있으면 두고, 아니면 비운다(D147)', () => {
+    const left = (date: boolean, turns: boolean, turn: number) => {
+      press('b', 'speed', 'wit');
+      M.leftTrainingMenu({ date, turns }, turn);
+      return M.menuReads.value.length;
+    };
+    expect(left(true, true, 4)).toBe(2);
+    // 데뷔 전에는 남은 턴도 보여야 턴을 안다
+    expect(left(true, false, 4)).toBe(0);
+    expect(left(true, false, 30)).toBe(2);
+    expect(left(false, true, 30)).toBe(0);
+  });
   it('이벤트를 보았거나, 멈췄거나, 다시 연결했거나, 다른 육성이면 비운다', async () => {
     const back = () => watchFrame('training-hud', null);
     for (const leave of [

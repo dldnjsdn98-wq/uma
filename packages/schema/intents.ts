@@ -6,7 +6,7 @@
  * 받는 쪽은 FeatureModule.intents에 처리기를 넣고, 보내는 쪽은 `@uma/runtime`의 `intents.send()`를 쓴다.
  */
 
-import type { FactorEntryInput } from './factors.ts';
+import type { FactorEntryInput, FactorRaisingInput } from './factors.ts';
 import type { GoalPace, GoalTarget } from './goal.ts';
 
 /** 서포트 돌파: 0~4, 모르면 null(계산은 풀돌 취급) */
@@ -95,6 +95,17 @@ export type IntentMap = {
       name?: string;
     };
     result: { rerollId: string };
+  };
+  /**
+   * 개체에 키운 정보 연결(FAC-12). 받는 쪽: factors — T12, 보내는 쪽: training(T15)
+   * - 있던 키운 정보는 통째로 바꾼다. 있는지는 `@uma/feature-factors/selectors`의 `factorRaisings.byId(id)`로 먼저 보고 묻는다.
+   * - `parents`는 카드 id가 아니라 인자 개체 id다. 저장된 개체가 아니면 그 칸은 비운다.
+   * - 모르는 칸은 null, 힌트를 모르면 빈 배열.
+   * - 없는 개체, 자기 자신이 부모인 경우, 형식이 틀린 값은 IntentError. 개체는 바꾸지 않고 화면도 옮기지 않는다.
+   */
+  'factors.linkRaising': {
+    payload: { individualId: string; raising: FactorRaisingInput };
+    result: void;
   };
   /** 영수증 합치기로 넘기기. 받는 쪽: receipts — T11 */
   'receipts.openWithImages': {
