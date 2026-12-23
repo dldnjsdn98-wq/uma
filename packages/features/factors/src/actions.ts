@@ -12,9 +12,17 @@ import {
   FactorIndividual,
   FactorReroll,
   type FactorEntry,
+  type FactorRaising,
 } from '@uma/schema/factors';
 import type { KeyedStore, MediaStore, SingleStore } from '@uma/storage';
 import { suggestFactorName, type FactorCatalog } from '@uma/domain/factors';
+import {
+  clearRaising,
+  listRaisings,
+  parseRaisings,
+  restoreRaisings,
+  type RaisingRecord,
+} from './raising.ts';
 import { restoreRerolls } from './reroll/queue.ts';
 import { DRAFT_ID, OWNER_PREFIX, factorPrefs, ownerOf, type FactorPrefs } from './store.ts';
 
@@ -26,6 +34,8 @@ export interface FactorDeps {
   draft: SingleStore<{ individual: FactorIndividual | null; receiptsFor?: string }>;
   /** 재획득 묶음(FAC-11, 저장은 reroll/actions.ts) */
   rerolls: KeyedStore<FactorReroll>;
+  /** 키운 정보(FAC-12, 저장은 raising.ts) */
+  raisings: KeyedStore<FactorRaising>;
   media: MediaStore;
   now?: () => Date;
 }
@@ -92,6 +102,7 @@ export async function removeIndividual(deps: FactorDeps, id: string): Promise<bo
   const prev = await deps.individuals.get(id);
   if (!prev) return false;
   await deps.individuals.delete(id);
+  await clearRaising(deps, id);
   for (const m of new Set(mediaIdsOf(prev))) await deps.media.release(m, ownerOf(id));
   const prefs = await deps.prefs.get();
   if (prefs.compare.includes(id))
@@ -236,6 +247,8 @@ interface BackupDataV1 {
   media: Record<string, string>;
   /** 재획득 묶음. 이 항목이 생기기 전 백업에는 없다 */
   rerolls?: FactorReroll[];
+  /** 키운 정보. 이 항목이 생기기 전 백업에는 없다 */
+  raisings?: RaisingRecord[];
 }
 
 function parseBackup(payload: BackupPayload): BackupDataV1 {
@@ -254,12 +267,13 @@ function parseBackup(payload: BackupPayload): BackupDataV1 {
   return {
     individuals,
     rerolls,
+    raisings: parseRaisings(d.raisings, new Set(individuals.map((i) => i.id))),
     prefs: factorPrefs.parse(d.prefs),
     media: d.media as Record<string, string>,
   };
 }
 
-/** BackupSlice: 개체·기준·재획득 묶음은 data, 사진은 media/factors/<mediaId>.<확장자>. 임시 입력은 넣지 않는다 */
+/** BackupSlice: 개체·기준·재획득 묶음·키운 정보는 data, 사진은 media/factors/<mediaId>.<확장자>. 임시 입력은 넣지 않는다 */
 export function factorsBackupSlice(getDeps: () => FactorDeps): BackupSlice {
   return {
     id: 'factors',
@@ -295,6 +309,7 @@ export function factorsBackupSlice(getDeps: () => FactorDeps): BackupSlice {
         prefs: await deps.prefs.get(),
         media: paths,
         rerolls: (await deps.rerolls.list()).map((e) => e.value),
+        raisings: await listRaisings(deps),
       };
       return { version: 1, data, media: files };
     },
@@ -331,6 +346,7 @@ export function factorsBackupSlice(getDeps: () => FactorDeps): BackupSlice {
         await deps.individuals.put(ind.id, { ...ind, images, composite });
       }
       await restoreRerolls(deps, d.rerolls ?? []);
+      await restoreRaisings(deps, d.raisings ?? []);
       await deps.prefs.set(d.prefs);
     },
   };
