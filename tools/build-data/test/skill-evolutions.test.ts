@@ -39,6 +39,7 @@ describe('빌드', () => {
         { id: '2', from, cardId: '100101', scenario: null },
         { id: '3', from: '1', cardId: '100101', scenario: null },
       ],
+      new Set(),
     ).index;
   it('진화 스킬에만 붙이고, 목록에 없는 진화 스킬은 넘어간다', () => {
     const [a, b] = build('1');

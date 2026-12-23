@@ -5,11 +5,15 @@ import { applyOverrides } from '../steps/overrides';
 import { buildSkills, type SkillsOutput } from '../steps/skills';
 import { GT, kstDay, legacy, source, type BuildContext } from './context';
 
-export function emitSkills({ emit, warnings, overrides }: BuildContext, skills: any): SkillsOutput {
+export function emitSkills(
+  { emit, warnings, overrides }: BuildContext,
+  skills: any,
+  inheritedSrc: any,
+  unreleased: ReadonlySet<string>,
+): SkillsOutput {
   const skillDetails = legacy('skill-details.json');
-  const inheritedSrc = legacy('inherited-skills.json');
   const evolutions = source('skill-evolutions.json');
-  const sk = buildSkills(skills, skillDetails, inheritedSrc, evolutions.items);
+  const sk = buildSkills(skills, skillDetails, inheritedSrc, evolutions.items, unreleased);
   warnings.push(...sk.warnings);
   applyOverrides(overrides, { skill: sk.index }, warnings);
   const skMeta: FileMeta = {
