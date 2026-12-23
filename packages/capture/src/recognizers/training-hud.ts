@@ -21,6 +21,7 @@ import {
   region,
   voteKey,
 } from './training-region.ts';
+import { inTrainingMenu } from './training-menu.ts';
 import {
   createNumberReader,
   PT_RULE,
@@ -91,39 +92,6 @@ export function energyInPreview(img: RgbaImage, bar: BarSpan): number | null {
   if ((dark / full) * 100 < PREVIEW_MIN) return null;
   const now = (bar.fill / 100) * full + dark;
   return now >= bar.width - 2 ? 100 : Math.round((now / full) * 100);
-}
-
-/**
- * 훈련 메뉴의 왼쪽 아래 '돌아간다' 단추에서 보는 자리. 단위는 게임 열 폭, y는 화면 아래 끝에서 잰다(태블릿·폴드 실측).
- * 글자 위아래의 흰 바탕과 가운데의 갈색 글자를 함께 본다: 흰 바탕만으로는 밝은 배경과 구별되지 않는다
- */
-const BACK_BUTTON = { x: 0.07, width: 0.1, white: [0.093, 0.027], text: 0.058, height: 0.012 };
-
-/** 훈련 메뉴인지('돌아간다' 단추가 있다). 우리 오버레이가 그 자리를 덮었으면 null */
-async function inTrainingMenu(
-  frame: AnalyzedFrame,
-  ctx: RecognizerContext,
-): Promise<boolean | null> {
-  const a = frame.info.area;
-  const unit = Math.min(a.width, (a.height * 9) / 16);
-  const strip = (up: number): Rect => ({
-    x: a.x + BACK_BUTTON.x * unit,
-    y: a.y + a.height - (up + BACK_BUTTON.height) * unit,
-    width: BACK_BUTTON.width * unit,
-    height: BACK_BUTTON.height * unit,
-  });
-  const share = async (up: number, test: (r: number, g: number, b: number) => boolean) => {
-    const { data } = await ctx.analyzer.crop(frame.info.id, strip(up), 400);
-    let n = 0;
-    for (let i = 0; i < data.length; i += 4) if (test(data[i]!, data[i + 1]!, data[i + 2]!)) n++;
-    return n / (data.length / 4);
-  };
-  const { white, text } = BACK_BUTTON;
-  if ([...white, text].some((up) => covered(frame, strip(up)))) return null;
-  for (const up of white)
-    if ((await share(up, (r, g, b) => Math.min(r, g, b) >= 220)) < 0.9) return false;
-  const brown = await share(text, (r, g, b) => r < 190 && r - b >= 40 && g < r);
-  return brown >= 0.1 && brown <= 0.7;
 }
 
 /** 영역 이름 → 마지막으로 읽은 서명과 글자(서명이 같으면 다시 읽지 않는다) */
@@ -319,7 +287,7 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       last = sig;
       // 진단(숫자만): 글자 원문은 남기지 않고 길이만
       ctx.debug?.(
-        `UmaCapture hud key=${e.key} date_len=${e.dateText?.length ?? 0} left=${e.turnsLeft ?? 'n'} hp=${e.energy ?? 'n'} stats=${e.stats.map((v) => v ?? 'n').join(',')} pt=${e.skillPt ?? 'n'} mood_len=${e.moodText?.length ?? 0} hpbar=${hp.bar ?? 'n'} hptxt=${hp.text?.replace(/\D/g, '') || 'n'}`,
+        `UmaCapture hud key=${e.key} date_len=${e.dateText?.length ?? 0} left=${e.turnsLeft ?? 'n'} hp=${e.energy ?? 'n'} stats=${e.stats.map((v) => v ?? 'n').join(',')} pt=${e.skillPt ?? 'n'} mood_len=${e.moodText?.length ?? 0} hpbar=${hp.bar ?? 'n'} hptxt=${hp.text?.replace(/\D/g, '') || 'n'} agree=${[...stats, skillPt].map((v) => v.agree).join(',')}`,
       );
       return [e];
     },

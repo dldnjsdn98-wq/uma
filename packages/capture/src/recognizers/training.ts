@@ -8,6 +8,7 @@
  * - 프레임은 메모리에서만 다룬다. 게임에 입력을 보내지 않는다.
  */
 export { energyFromText, trainingHudRecognizer } from './training-hud.ts';
+export { trainingMenuRecognizer } from './training-menu.ts';
 export { trainingEventRecognizer } from './training-event.ts';
 export { trainingHintRecognizer } from './training-hint.ts';
 export { trainingSkillsRecognizer } from './training-skills.ts';

@@ -1,0 +1,194 @@
+/**
+ * 훈련 메뉴의 상승량("+12") 읽기(T21): 스탯 표 위에 뜨는 노랑~주황 글자를 색으로 떼어 전용 글꼴의 본과 견준다.
+ * 글자 인식 엔진과 상관없다. 순수 계산(DOM 없음).
+ */
+import {
+  findBlobs,
+  heightOf,
+  parseGlyphs,
+  sampleCells,
+  widthOf,
+  type Blob,
+  type GlyphTemplate,
+} from './digits.ts';
+import { resizeRgba, type RgbaImage } from './image.ts';
+
+/** 본으로 견줄 때의 숫자 높이(px). 이보다 작으면 최대 3배까지 키운다 */
+const TARGET = 62;
+/** 글자 크기의 범위(숫자 높이 대비). '+'는 숫자의 0.8배쯤이다 */
+const SIZE = [0.6, 1.4] as const;
+/** '+'가 숫자보다 작은 정도: 이보다 크면 '+'가 아니다 */
+const PLUS_MAX = 0.92;
+/** 이어진 글자 사이의 틈(숫자 높이 대비). 가는 1끼리는 0.7까지 벌어진다 */
+const GAP_MAX = 0.9;
+/** 묶음 뒤 이만큼 안에 글자가 더 있으면 끊어 읽은 것일 수 있다: 11을 1로 내지 않는다 */
+const TAIL_MAX = 1.6;
+/** 숫자는 셋까지(훈련 하나로 1000 이상 오르지 않는다) */
+const DIGITS_MAX = 3;
+
+/** 0~9와 '+'의 본(폭/높이 비, 칸마다 잉크 비율). 태블릿·폴드 실기기 훈련 메뉴 12장의 글자를 평균한 것 */
+const GLYPHS = parseGlyphs([
+  {
+    aspect: 0.669,
+    cells:
+      '0038c98400028effd7600befffff725fff8afff29ff4009ff6dff0004ff8ffe0003ffcffc0002ffeffd0002ffdeff0003ff89ff3008ff65ffd57dfe20affffff60008beea500',
+  },
+  {
+    aspect: 0.455,
+    cells:
+      '00004beddb0005effffd26affffffceffffffffc8ffcdfffec16304fffeb00003fffeb00003fffeb00004fffeb00003fffeb00003fffeb00003fffea00003fffea00003dedd8',
+  },
+  {
+    aspect: 0.668,
+    cells:
+      '0167bc7420138dffe95229ffffffd34ffe98eff75ff7007ffb0272007ffa000004dff400019fff70005effb50004efd500001cfe3000005ffd8888848ffffffffa7eeedcefc8',
+  },
+  {
+    aspect: 0.663,
+    cells:
+      '02589a962027cefeeb824dfffffee55efb66dff71351008ff7000113dfe3001efffd30001efffe71000456cff60000003ffa2860004ffcdfe836dff95fffffffd2039becb820',
+  },
+  {
+    aspect: 0.721,
+    cells:
+      '000058ab5100035fff430013dfff440006ffff40002effff4000afd8ff4004ff46ff401dfa06ff409fe107ff40fffdefffdcffffffffff37477bff94000006ff40000005ff40',
+  },
+  {
+    aspect: 0.695,
+    cells:
+      '7deeeeeee38ffffffff37ffeddddd17ff51111108ff22330009ffbeffb509fffffffe36de8129ffb0000000efd0000000dfe7cd1003ffbaffd78eff61dffffffc00179dc9500',
+  },
+  {
+    aspect: 0.711,
+    cells:
+      '0259ab8520259effeb622affffffb46ffc67beb39fe2000410dfa1786100ffcdfffd30ffffdbffc2fff3007ee6dfc0003ef99fe1003ef75ffa33bfd309ffffff81017beec610',
+  },
+  {
+    aspect: 0.753,
+    cells:
+      '8dcddccdcaaffffffffc7eeeeffff7033339ff9000002dfb1000008ff3000003dfa0000006fe3000002bfe1000003ef80000006ff70000008ff3000000aff1000000aed00000',
+  },
+  {
+    aspect: 0.699,
+    cells:
+      '0128ab841004cffffb613efedbfed48ff813aff37ff2007ff44ffd56dfd107ffffff302cffffff909ff966cff5efd0003ffbefe0002ffdaff922bff63effefffc1038ceec710',
+  },
+  {
+    aspect: 0.693,
+    cells:
+      '024888830027bfffd7314dffffff918ffb67dfe4bfe1004ff9cfd0000ffcaff4005ffe5fff99ffff07ffffddfd0016850afb0130001ff84ee612bfe33dffffff60029cfdb600',
+  },
+  {
+    aspect: 1.018,
+    cells:
+      '0005dd40000007ff60000007ff60000007ff50000007ff60008aadffdaa8effffffffeeffffffffebddeffeddb1118ff61100007ff40000007ff40000007ff40000005ee3000',
+  },
+]);
+const PLUS = 10;
+
+/** 본과의 차이가 이 이하여야 글자다. 실기기의 글자는 0.28 이하, 배경 조각은 0.36 이상이었다 */
+const MAX_ERROR = 0.31;
+/** 차이가 이만큼 안에 있는 본끼리는 서로 다른 칸만 놓고 다시 견준다 */
+const CLOSE = 0.12;
+/** 그 칸들에서 한쪽에 치우친 정도(0 = 한가운데, 0.5 = 본과 같음). 잘못 고른 것은 0.04 이하였다 */
+const MIN_SIDE = 0.12;
+
+/** x가 본 b보다 a에 치우친 정도. 5와 6은 몇 칸만 달라 전체 평균 차이로는 갈리지 않는다 */
+function lean(x: readonly number[], a: readonly number[], b: readonly number[]): number {
+  let toward = 0;
+  let apart = 0;
+  for (let i = 0; i < x.length; i++) {
+    const d = a[i]! - b[i]!;
+    toward += (x[i]! - (a[i]! + b[i]!) / 2) * d;
+    apart += d * d;
+  }
+  return apart ? toward / apart : 0;
+}
+
+/** 가장 닮은 글자의 번호. 확실하지 않으면 null */
+function matchGain(cells: readonly number[], aspect: number): number | null {
+  const error = (t: GlyphTemplate) =>
+    t.cells.reduce((s, v, i) => s + Math.abs(v - cells[i]!), 0) / cells.length +
+    Math.abs(t.aspect - aspect) / 2;
+  const errors = GLYPHS.map(error);
+  const best = Math.min(...errors);
+  if (best > MAX_ERROR) return null;
+  const close = GLYPHS.flatMap((t, i) => (errors[i]! <= best + CLOSE ? [{ t, i }] : []));
+  const won = close.find(({ t, i }) =>
+    close.every((o) => o.i === i || lean(cells, t.cells, o.t.cells) >= MIN_SIDE),
+  );
+  return won && errors[won.i]! <= MAX_ERROR ? won.i : null;
+}
+
+export interface Gain {
+  /** 글자 묶음의 가로 가운데(이미지 안 px) */
+  x: number;
+  /** 못 읽었으면 null */
+  value: number | null;
+}
+
+/** 상승량 글자의 몸통 색(위는 노랑, 아래는 주황)만 검게 남긴다. 진한 테두리와 흰 테두리는 빠진다 */
+function gainInk(img: RgbaImage): RgbaImage {
+  const data = new Uint8ClampedArray(img.data.length).fill(255);
+  for (let i = 0; i < data.length; i += 4) {
+    const r = img.data[i]!;
+    const g = img.data[i + 1]!;
+    const b = img.data[i + 2]!;
+    if (r >= 225 && g >= 95 && r - b >= 70 && r - g >= 8) data[i] = data[i + 1] = data[i + 2] = 0;
+  }
+  return { width: img.width, height: img.height, data };
+}
+
+/**
+ * 한 줄에 뜬 상승량들(왼쪽부터). '+'로 시작하는 묶음만 상승량이고, 숫자를 하나라도 확실히 못 읽으면 value가 null이다.
+ * '+' 없이 숫자만 또렷하면(앞이 가려지거나 아직 덜 나타남) 그것도 null로 낸다: 없는 것(0)과 구별한다.
+ * digitHeight는 이미지 안에서 숫자 하나의 높이(px)
+ */
+export function readGains(img: RgbaImage, digitHeight: number): Gain[] {
+  const k = Math.min(3, Math.max(1, TARGET / digitHeight));
+  const big =
+    k > 1.05 ? resizeRgba(img, Math.round(img.width * k), Math.round(img.height * k)) : img;
+  const scale = big.width / img.width;
+  const unit = digitHeight * scale;
+  const { blobs, label } = findBlobs(gainInk(big));
+  const glyphs = blobs
+    .filter((b) => {
+      const h = heightOf(b);
+      const w = widthOf(b);
+      return h >= unit * SIZE[0] && h <= unit * SIZE[1] && w >= h * 0.3 && w <= h * 1.4;
+    })
+    .sort((a, b) => a.left - b.left)
+    .map((b) => {
+      const inkAt = (x: number, y: number) => label[y * big.width + x] === b.id;
+      const char = matchGain(sampleCells(b, inkAt), widthOf(b) / heightOf(b));
+      return { b, char, plus: char === PLUS && heightOf(b) <= unit * PLUS_MAX };
+    });
+  const isDigit = (g: (typeof glyphs)[0]) => g.char !== null && g.char !== PLUS;
+  const out: Gain[] = [];
+  const centre = (from: Blob, to: Blob) => (from.left + to.right + 1) / 2 / scale;
+  for (let i = 0; i < glyphs.length; i++) {
+    const first = glyphs[i]!;
+    if (!first.plus) {
+      if (isDigit(first)) out.push({ x: centre(first.b, first.b), value: null });
+      continue;
+    }
+    const run: typeof glyphs = [];
+    let last = first;
+    let cut = false;
+    for (const g of glyphs.slice(i + 1)) {
+      const gap = (g.b.left - last.b.right) / unit;
+      if (g.plus || gap > TAIL_MAX) break;
+      const joined = gap <= GAP_MAX && Math.abs(g.b.bottom - first.b.bottom) <= unit * 0.4;
+      // 떨어져 있어도 숫자가 틀림없으면 이 수의 뒷자리일 수 있다. 숫자가 아니면 배경 조각이다
+      if (!joined && !isDigit(g)) break;
+      if (!joined) cut = true;
+      run.push(g);
+      last = g;
+    }
+    const sure = !cut && run.length > 0 && run.length <= DIGITS_MAX && run.every(isDigit);
+    const value = sure ? Number(run.map((g) => g.char).join('')) : null;
+    out.push({ x: centre(first.b, (run.at(-1) ?? first).b), value: value || null });
+    i += run.length;
+  }
+  return out;
+}
