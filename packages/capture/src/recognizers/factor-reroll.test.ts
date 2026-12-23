@@ -53,6 +53,8 @@ interface Shot {
   rows: Row[];
   /** 맨 위에 온전히 보이는 줄 */
   top?: number;
+  /** 스크롤 막대가 가리키는 줄. 빨리 내리는 중에는 목록과 어긋날 수 있다 */
+  barTop?: number;
   at?: number;
   occlusions?: Rect[];
   /** 영문 학습 데이터를 못 받음 */
@@ -82,7 +84,7 @@ function setup() {
         if (rows <= 8) return image(4, 1000, () => [255, 255, 255]);
         const size = list.height / (rows * PITCH);
         const range = rows * PITCH - (list.height - 28);
-        const top = ((shot.top ?? 0) * PITCH) / range;
+        const top = ((shot.barTop ?? shot.top ?? 0) * PITCH) / range;
         const from = Math.min(1, top) * (1 - size);
         return image(4, 1000, (_x, y) =>
           y / 1000 >= from && y / 1000 < from + size ? [122, 119, 136] : [208, 207, 212],
@@ -94,7 +96,19 @@ function setup() {
         const p = 3 + ([...shot.title].reduce((s, c) => s + c.codePointAt(0)!, 0) % 7);
         return image(64, 16, (x) => (x % p < p / 2 ? [90, 50, 20] : [255, 255, 255]));
       }
-      return image(4, 4, () => [0, 0, 0]);
+      const range = Math.max(0, shot.rows.length * PITCH - (list.height - 28));
+      const offset = Math.min((shot.top ?? 0) * PITCH, range);
+      const rowAt = (y: number) => Math.floor((y - list.y - 9 + offset) / PITCH);
+      // 목록 전체(3분의 1): 줄마다 이름 자리의 무늬가 다르다
+      if (rect.height > 1000)
+        return image(328, 348, (x, y) => {
+          const n = rowAt(list.y + y * 3 + 1.5);
+          const c = shot.rows[n]?.name ?? '';
+          const h = [...c].reduce((s, ch) => (s * 31 + ch.codePointAt(0)!) % 99991, 7);
+          return (h >> (Math.floor(x / 20) % 16)) & 1 ? [90, 50, 20] : [224, 224, 224];
+        });
+      // 줄 그림: 어느 줄에서 잘랐는지 첫 픽셀에 적는다
+      return image(4, 4, () => [rowAt(rect.y + 48), 0, 0]);
     },
     async factorCards(): Promise<FactorCardHit[]> {
       const range = Math.max(0, shot.rows.length * PITCH - (list.height - 28));
@@ -278,6 +292,61 @@ describe('재획득 회차 읽기(FAC-11)', () => {
     expect(after).toMatchObject({ set: 2, round: 4 });
     expect(after.key).not.toBe(before.key);
     expect(after.rows).toHaveLength(8);
+  });
+
+  describe('줄 번호가 밀린 프레임(D162)', () => {
+    /** 줄 그림이 그 줄에서 잘린 것인지 */
+    const thumbsFit = (e: { rows: { index: number; thumb?: { data: ArrayLike<number> } }[] }) =>
+      e.rows.map((r) => [r.index, r.thumb?.data[0]]).filter(([i, from]) => i !== from);
+    const names = (e: { rows: { index: number; name: string | null }[] }) =>
+      e.rows.filter((r) => r.name !== A[r.index]!.name).map((r) => r.index);
+
+    it('처음 본 프레임이 한 줄 밀렸어도, 멈춘 뒤에는 이름과 그림이 모두 제 줄의 것이다', async () => {
+      const show = setup();
+      await show(r4, 3);
+      // 빨리 내려 겹치는 줄이 없다: 목록은 14줄인데 막대는 13줄
+      await show({ ...r4, top: 14, barTop: 13 });
+      const e = (await show({ ...r4, top: 15 }, 4)).at(-1)!;
+      expect(names(e)).toEqual([]);
+      expect(thumbsFit(e)).toEqual([]);
+      expect(e.rows.filter((r) => r.index >= 15).every((r) => r.sure)).toBe(true);
+    });
+
+    it('여러 장이 이어서 밀렸어도 멈춘 프레임이 바로잡고, 안 보이게 된 줄은 못 본 줄로 돌린다', async () => {
+      const show = setup();
+      await show(r4, 3);
+      await show({ ...r4, top: 11, barTop: 10 });
+      await show({ ...r4, top: 12, barTop: 11 });
+      await show({ ...r4, top: 13, barTop: 12 });
+      const e = (await show({ ...r4, top: 15 }, 4)).at(-1)!;
+      expect(names(e)).toEqual([]);
+      expect(thumbsFit(e)).toEqual([]);
+      expect(e.complete).toBe(false);
+      const all = (await show({ ...r4, top: 8 }, 3)).at(-1)!;
+      expect(all.complete).toBe(true);
+      expect(thumbsFit(all)).toEqual([]);
+    });
+
+    it('이미 읽은 줄과 어긋난 프레임은 별도 세지 않는다', async () => {
+      const show = setup();
+      const rows = A.map((r, i) => ({ ...r, stars: ((i % 3) + 1) as 1 | 2 | 3 }));
+      await show({ ...r4, rows }, 3);
+      for (let i = 0; i < 6; i++)
+        await show({ ...r4, rows, top: 2 + (i % 2), barTop: 1 + (i % 2) });
+      const e = (await show({ ...r4, rows, top: 3 }, 3)).at(-1)!;
+      expect(e.rows.map((r) => r.stars)).toEqual(rows.slice(0, 11).map((r) => r.stars));
+      expect(names(e)).toEqual([]);
+    });
+
+    it('돌아온 회차에서 한 줄 밀린 것을 다른 육성으로 보지 않는다', async () => {
+      const show = setup();
+      await show(r4, 3);
+      await show(r3, 3);
+      await show({ ...r4, top: 2, barTop: 1 }, 4);
+      const e = (await show({ ...r4, top: 3 }, 3)).at(-1)!;
+      expect(e.set).toBe(1);
+      expect(names(e)).toEqual([]);
+    });
   });
 
   it('우리 버블이 스크롤 막대나 제목을 덮으면 읽지 않고, 줄만 덮으면 그 줄만 뺀다', async () => {

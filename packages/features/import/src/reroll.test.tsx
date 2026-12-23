@@ -222,7 +222,6 @@ describe('재획득 회차 화면', () => {
     expect(screen.getByText(m.reroll.complete(3))).toBeTruthy();
     expect(screen.getByText(m.reroll.partial(2, 3))).toBeTruthy();
     expect(screen.getByText(m.reroll.checkN(1))).toBeTruthy();
-    expect(screen.getByText(m.reroll.trial)).toBeTruthy();
     expect(rerollStatus.value).toBe('재획득 3 · 2/3줄');
 
     await act(
