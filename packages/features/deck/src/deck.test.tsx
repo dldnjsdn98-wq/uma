@@ -16,6 +16,7 @@ import {
   mainPresets,
   obtainableRows,
 } from './model.ts';
+import { buildSkillIndex } from '@uma/domain/skills';
 import { MainTab } from './MainTab.tsx';
 import { SlotDrawer } from './SlotDrawer.tsx';
 import { toast } from '@uma/ui';
@@ -184,6 +185,23 @@ describe('계산(model)', () => {
     expect(obtainableRows(ctxOf({ ...main, factorExcluded: { g: ['1'] } }))).toEqual(
       obtainableRows(ctxOf(main)),
     );
+  });
+
+  it('○를 빼면 같은 계열의 ◎도 인자작 대상에서 빠진다(FAC-12)', () => {
+    const versions: Record<string, string[]> = { '1': ['4'], '4': ['1'] };
+    const all = data.index.all.map((s) => ({ ...s, versions: versions[s.id] ?? s.versions }));
+    const index = buildSkillIndex({ schemaVersion: 1, meta: { sources: [] }, items: all } as never);
+    const state = {
+      ...DEFAULT_DECK_STATE,
+      required: ['4'],
+      factorExcluded: { [profile.goal.id]: ['1'] },
+    };
+    const d = computeDesign({ ...ctxOf(state), data: { ...data, index } });
+    const targets = d.coverage.targets.map((t) => t.skillId);
+    expect(targets).not.toContain('1');
+    expect(targets).not.toContain('4');
+    expect(targets).toContain('3');
+    expect([...d.mustSkills]).toEqual([]);
   });
 
   it('인자 비교: 우선 후보부터', () => {

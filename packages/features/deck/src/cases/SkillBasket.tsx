@@ -4,7 +4,7 @@ import { Button, Chip, Picker, toast, type PickerOption } from '@uma/ui';
 import { save } from '../actions.ts';
 import { skillName } from '../labels.ts';
 import type { Design, DesignContext } from '../model.ts';
-import { excludedFor, toggleId } from '../store.ts';
+import { toggleId } from '../store.ts';
 import { cm } from './messages.ts';
 
 /** 접었을 때 보이는 담은 스킬 수 */
@@ -25,8 +25,9 @@ export function SkillBasket({ ctx, design }: { ctx: DesignContext; design: Desig
   );
   const goal = design.coverage.targets.map((t) => t.skillId).filter((id) => !wanted.has(id));
   // 이 목표의 인자작에서 뺀 스킬은 한 번에 담지 않는다. 직접 고르면 담긴다
-  const excluded = new Set(excludedFor(state, ctx.profile.goal.id));
-  const marked = [...skillRequired].filter((id) => !wanted.has(id) && !excluded.has(id));
+  const marked = [...skillRequired].filter(
+    (id) => !wanted.has(id) && !design.excludedSkills.has(id),
+  );
 
   const add = (ids: readonly string[]) => {
     const next = [...new Set([...state.required, ...ids])];

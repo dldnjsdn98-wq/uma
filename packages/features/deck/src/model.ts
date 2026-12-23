@@ -53,6 +53,8 @@ export interface Design extends FactorDeckResult {
   /** 필수(도감 + 덮어쓰기 + 계획). 인자작에서 뺀 스킬은 없다 */
   mustSkills: ReadonlySet<string>;
   bookmarkSkills: ReadonlySet<string>;
+  /** 이 목표의 인자작에서 빠진 스킬(뺀 스킬과 같은 계열) */
+  excludedSkills: ReadonlySet<string>;
 }
 
 /** 지금 인자작 대상(가계도 계획이 우선) */
@@ -90,8 +92,11 @@ export function computeDesign(ctx: DesignContext): Design {
   );
   const required = union(ctx.skillRequired, state.required);
   const bookmarked = union(ctx.skillBookmarks, state.bookmarked);
-  // 직접 뺀 것이라 필수·북마크·계획보다 앞선다. 인자작 덱에서만 빠진다(FAC-12)
-  const excluded = new Set(excludedFor(state, profile.goal.id));
+  // 직접 뺀 것이라 필수·북마크·계획보다 앞선다. 인자작 덱에서만 빠진다(FAC-12).
+  // ○를 빼도 ◎가 대상으로 남지 않게 같은 계열을 함께 뺀다
+  const excluded = new Set(
+    excludedFor(state, profile.goal.id).flatMap((x) => [x, ...data.index.family(x)]),
+  );
   const targetSkills = state.plan && state.plan.cardId === id ? state.plan.targetSkills : [];
   const main = mainRoutes(ctx);
   // profile을 넘기면 공략의 분류(초반 가속·회복)를 실제 스킬로 펼친다
@@ -136,6 +141,7 @@ export function computeDesign(ctx: DesignContext): Design {
     targetSkills,
     mustSkills: new Set([...required, ...targetSkills].filter((x) => !excluded.has(x))),
     bookmarkSkills: bookmarked,
+    excludedSkills: excluded,
     extra: extraCandidates(result, result.candidates, result.skills, {
       traineeCharacterId: trainee?.characterId ?? null,
     }),
