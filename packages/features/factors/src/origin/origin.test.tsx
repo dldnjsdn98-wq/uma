@@ -4,13 +4,14 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { signal } from '@preact/signals';
 import { buildFactorCatalog } from '@uma/domain/factors';
-import { initRuntime, startFeatures } from '@uma/runtime';
+import { initRuntime, intents, startFeatures } from '@uma/runtime';
 import type { SkillIndexItem } from '@uma/schema/data';
 
 const world = vi.hoisted(() => ({
   profile: null as unknown as { value: unknown },
   deck: null as unknown as { value: unknown },
   adjustments: null as unknown as { value: unknown },
+  excluded: null as unknown as { value: unknown },
 }));
 
 const skill = (id: string, name: string) =>
@@ -51,7 +52,8 @@ vi.mock('@uma/feature-goal/selectors', () => {
 });
 vi.mock('@uma/feature-deck/selectors', () => {
   world.deck = signal(null);
-  return { deckSelection: world.deck };
+  world.excluded = signal(null);
+  return { deckSelection: world.deck, factorExcluded: world.excluded };
 });
 vi.mock('../data.ts', () => ({
   loadCatalog: async () =>
@@ -73,6 +75,7 @@ vi.mock('../data.ts', () => ({
 }));
 
 const { createMemoryBackend, createStorage } = await import('@uma/storage');
+const { toast } = await import('@uma/ui');
 const { default: factors } = await import('../index.ts');
 const { default: FactorsPage } = await import('../FactorsPage.tsx');
 const { newIndividual, removeIndividual, saveIndividual } = await import('../actions.ts');
@@ -105,7 +108,7 @@ const open = async (id: string) => {
   await screen.findByRole('textbox', { name: '개체 이름' });
   await settle();
 };
-/** [인자, 겹침, 얻는 곳]. 첫 칸에는 폰에서만 보이는 둘째 줄(얻는 곳)도 들어 있어 뺀다 */
+/** [인자, 겹침, 얻는 곳]. 첫 칸에는 폰에서만 보이는 줄(겹침, 얻는 곳)도 들어 있어 별까지만 본다 */
 const overlapRows = () =>
   within(screen.getByRole('table', { name: '본육성과 겹침' }))
     .getAllByRole('row')
@@ -114,7 +117,7 @@ const overlapRows = () =>
       const [name, kind, where] = within(r)
         .getAllByRole('cell')
         .map((c) => c.textContent ?? '');
-      return [name!.slice(0, name!.length - where!.length), kind, where];
+      return [name!.match(/^.*[★☆]{3}/)![0], kind, where];
     });
 
 beforeAll(async () => {
@@ -138,6 +141,7 @@ beforeEach(async () => {
   for (const i of await deps().individuals.list()) await removeIndividual(deps(), i.id);
   world.profile.value = null;
   world.adjustments.value = null;
+  world.excluded.value = null;
   world.deck.value = {
     trainee: '102',
     mainDeck: [null, null, null, null, null, null],
@@ -285,6 +289,60 @@ describe('키운 정보와 출처', () => {
     await open('아이');
     expect(overlapRows()).toHaveLength(2);
     expect(toggle()).toBeNull();
+  });
+
+  it('줄마다 인자작에서 빼고 다시 넣는다. 되돌릴 수 있고 점수는 그대로다', async () => {
+    const off = intents.register('deck', {
+      'deck.setFactorExcluded': async ({ goalId, skillId, excluded }) => {
+        sent.push([goalId, skillId, excluded]);
+        if (fail) throw new Error('x');
+        world.excluded.value = { goalId, skillIds: new Set(excluded ? [skillId] : []) };
+      },
+    });
+    const sent: unknown[] = [];
+    let fail = false;
+    const done = vi.spyOn(toast, 'success');
+    const error = vi.spyOn(toast, 'error');
+    world.profile.value = PROFILE;
+    world.adjustments.value = {
+      goalId: 'g',
+      adjustments: { required: ['1'], excluded: [], weights: {} },
+    };
+    await open('아이');
+    const before = JSON.stringify(factorIndividuals.scored(PROFILE as never));
+    await click('직선 인자작에서 빼기');
+    expect(sent).toEqual([['g', '1', true]]);
+    // 필수가 아니게 돼도 뺀 스킬은 숨기지 않는다
+    world.adjustments.value = null;
+    await settle();
+    expect(screen.getByRole('button', { name: '직선 인자작에 다시 넣기' })).toBeTruthy();
+    expect(JSON.stringify(factorIndividuals.scored(PROFILE as never))).toBe(before);
+
+    // 목표를 바꾼 뒤에 되돌려도 뺄 때의 목표를 되돌린다
+    world.profile.value = { ...PROFILE, goal: { ...PROFILE.goal, id: 'h' } };
+    await settle();
+    expect(screen.queryByRole('button', { name: /직선 인자작/ })).toBeNull();
+    await act(async () => done.mock.calls.at(-1)![1]!.action!.onClick());
+    expect(sent.at(-1)).toEqual(['g', '1', false]);
+
+    fail = true;
+    await click('외톨이 인자작에서 빼기');
+    expect(error).toHaveBeenCalledWith('저장하지 못했어요');
+    expect(done).toHaveBeenCalledTimes(1);
+    off();
+  });
+
+  it('목표가 없으면 빼는 단추도 스위치도 없고 모두 보인다', async () => {
+    await deps().raisings.put('아이', {
+      ...emptyRaising(),
+      parents: ['엄마', null],
+      updatedAt: '2026-12-23T00:00:00.000Z',
+    });
+    await waitFor(() => expect(raisings.value?.size).toBe(1));
+    await open('아이');
+    expect(overlapRows()).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /인자작에서 빼기/ })).toBeNull();
+    expect(screen.queryByRole('switch', { name: /도움이 안 되는/ })).toBeNull();
   });
 
   it('부모로 연결한 개체를 지워도 화면이 깨지지 않고 그 칸은 없음이 된다', async () => {

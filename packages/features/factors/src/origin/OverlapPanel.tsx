@@ -62,6 +62,8 @@ export function OverlapPanel({
       key: 'overlap',
       header: om.col.overlap,
       cell: (r) => <Badge tone={TONE[r.kind]}>{om.overlapKinds[r.kind]}</Badge>,
+      // 폰에서는 이름 아래로: 빼는 단추가 표 밖으로 밀리지 않게
+      phone: { under: 'factor' },
     },
     {
       key: 'where',

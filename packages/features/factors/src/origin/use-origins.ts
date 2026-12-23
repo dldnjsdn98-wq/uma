@@ -7,7 +7,7 @@ import type {
 } from '@uma/domain/factors';
 import type { FactorIndividual, FactorRaising } from '@uma/schema/factors';
 import type { GoalProfile } from '@uma/schema/goal';
-import { deckSelection } from '@uma/feature-deck/selectors';
+import { deckSelection, factorExcluded } from '@uma/feature-deck/selectors';
 import { activeGoalAdjustments, goalProfileStatus } from '@uma/feature-goal/selectors';
 import { individuals, raisings } from '../state.ts';
 import { loadOriginData, originData } from './data.ts';
@@ -77,12 +77,14 @@ export function useOrigins(
     () => new Set(adjusted?.goalId === goalId ? adjusted?.adjustments.required : []),
     [adjusted, goalId],
   );
+  const out = factorExcluded.value;
+  const excluded = out && out.goalId === goalId ? out.skillIds : NOTHING;
   const overlap = useMemo(
     () =>
       data && rows && individualId && !waiting
-        ? overlapView(rows, profile, mainDeck!, holders, data, { required, excluded: NOTHING })
+        ? overlapView(rows, profile, mainDeck!, holders, data, { required, excluded })
         : null,
-    [data, rows, individualId, waiting, profile, mainDeck, holders, required],
+    [data, rows, individualId, waiting, profile, mainDeck, holders, required, excluded],
   );
   return {
     raising,

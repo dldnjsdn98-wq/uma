@@ -14,6 +14,9 @@ const send = async (goalId: string, skillId: string, excluded: boolean): Promise
   }
 };
 
+/** 마지막 되돌리기 토스트. 여러 스킬을 잇달아 뺄 때 쌓이지 않게 앞의 것은 닫는다(줄의 단추로도 되돌릴 수 있다) */
+let last = 0;
+
 /** 바꾸고 [되돌리기]를 띄운다. 그 사이 목표를 바꿔도 누를 때의 목표를 되돌린다 */
 export async function setExcluded(
   goalId: string,
@@ -21,7 +24,8 @@ export async function setExcluded(
   excluded: boolean,
 ): Promise<void> {
   if (!(await send(goalId, skillId, excluded))) return;
-  toast.success(excluded ? om.excluded(name) : om.included(name), {
+  toast.dismiss(last);
+  last = toast.success(excluded ? om.excluded(name) : om.included(name), {
     duration: 8000,
     action: { label: om.undo, onClick: () => void send(goalId, skillId, !excluded) },
   });
