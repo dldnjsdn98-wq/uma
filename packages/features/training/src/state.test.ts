@@ -21,7 +21,14 @@ vi.mock('./data.ts', async () => {
     loadDeckEvents: vi.fn(async () => {}),
     // 제목 색인: '매끈매끈' 제목만 서포트 20077로
     titleLookup: signal((t: string | null) =>
-      t?.includes('매끈매끈') ? [{ kind: 'support', id: '20077' }] : [],
+      t?.includes('매끈매끈')
+        ? [{ kind: 'support', id: '20077' }]
+        : t === '프린세스, 도주!'
+          ? [
+              { kind: 'support', id: '10063', eventId: 's10063-d6111419' },
+              { kind: 'chara', id: '100101', eventId: 'c100101-d6111419' },
+            ]
+          : [],
     ),
     loadTitleLookup: () => {},
     names: { card: () => undefined, support: () => undefined },
@@ -228,12 +235,25 @@ describe('세션 기록', () => {
     expect(S.records.value.find((r) => r.id === id)).toBeUndefined();
   });
 
+  it('주인을 모르는 이벤트는 그 이벤트만 더한다. 육성마를 알면 다른 육성마의 것은 뺀다(D112)', async () => {
+    const { loadDeckEvents } = await import('./data.ts');
+    const load = vi.mocked(loadDeckEvents);
+    await S.startSession({ trainee: '100201' });
+    S.append({ kind: 'event', title: '프린세스, 도주!', choices: [] }, 'c1:event:e1');
+    const own = { kind: 'support', id: '10063', eventId: 's10063-d6111419' };
+    expect(load.mock.lastCall![1]).toEqual({ supports: [], chara: null, shared: [own] });
+  });
+
   it('덱이 비어 대조 못 한 이벤트 제목은 색인으로 주인을 찾아 대조표에 더한다', async () => {
     const data = await import('./data.ts');
     const load = vi.mocked(data.loadDeckEvents);
     await S.startSession({});
     S.append({ kind: 'event', title: '매끈매끈. 탱글탱글.', choices: [] }, 'c1:event:e2');
-    expect(load).toHaveBeenLastCalledWith(expect.anything(), { supports: ['20077'], chara: null });
+    expect(load).toHaveBeenLastCalledWith(expect.anything(), {
+      supports: ['20077'],
+      chara: null,
+      shared: [],
+    });
     // 덱이 비어도 공통 이벤트 대조표는 만든다(주인 없이도 불렀다)
     expect(load.mock.calls.some(([, x]) => x?.supports.length === 0)).toBe(true);
   });
@@ -602,8 +622,23 @@ describe('패널이 이벤트 제목을 덮을 때(D85)', () => {
     W.watchFrame('other', 'event');
     expect(W.cover.value).toBe('event');
     expect(W.eventHeld.value).toBe(true);
-    W.watchFrame('other', null);
+    for (let i = 0; i < 3; i++) W.watchFrame('other', null);
     expect(W.cover.value).toBeNull();
+    expect(W.eventHeld.value).toBe(false);
+    W.stopFrameWatch();
+  });
+
+  it('패널을 옮기는 중에 덮인 자리가 한두 프레임 늦게 와도 보던 선택지는 그대로다(D111)', async () => {
+    const W = await import('./frame-watch.ts');
+    W.stopFrameWatch();
+    W.watchFrame('training-event', null);
+    W.watchFrame('other', null);
+    W.watchFrame('other', null);
+    expect(W.eventHeld.value).toBe(true);
+    for (let i = 0; i < 5; i++) W.watchFrame('other', 'event');
+    expect(W.eventHeld.value).toBe(true);
+    // 다음 화면을 알아보면 바로 지운다
+    W.watchFrame('training-hud', null);
     expect(W.eventHeld.value).toBe(false);
     W.stopFrameWatch();
   });
@@ -613,20 +648,20 @@ describe('패널이 스탯 줄을 덮어 육성 화면을 못 알아볼 때(D102
   it('육성 화면에서 이어졌을 때만 기억하고, 다른 화면으로 나갔으면 잊는다', async () => {
     const W = await import('./frame-watch.ts');
     W.stopFrameWatch();
-    expect(W.hudHeld()).toBe(false);
+    expect(W.readingFrom()).toBeNull();
     W.watchFrame('training-hud', null);
     W.watchFrame('other', null); // 패널이 열리는 중: 자리가 아직 오지 않음
-    expect(W.hudHeld()).toBe(true);
+    expect(W.readingFrom()).toBe('hud');
     for (let i = 0; i < 5; i++) W.watchFrame('other', 'hud');
     expect(W.cover.value).toBe('hud');
-    expect(W.hudHeld()).toBe(true);
+    expect(W.readingFrom()).toBe('hud');
     // 패널을 치웠는데 다른 화면이다
     for (let i = 0; i < 3; i++) W.watchFrame('other', null);
     expect(W.cover.value).toBeNull();
-    expect(W.hudHeld()).toBe(false);
+    expect(W.readingFrom()).toBeNull();
     W.watchFrame('training-hud', null);
     W.watchFrame('training-skills', null);
-    expect(W.hudHeld()).toBe(false);
+    expect(W.readingFrom()).toBeNull();
     W.stopFrameWatch();
   });
 });
