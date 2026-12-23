@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { FeaturePageProps } from '@uma/schema';
 import { navigate, todayKst, useLoad } from '@uma/runtime';
 import { Button, EmptyState, PageHeader, Skeleton, Tabs } from '@uma/ui';
@@ -14,6 +14,7 @@ import { MainTab } from './MainTab.tsx';
 import { m } from './messages.ts';
 import { computeDesign, deckCardIds, type Design, type DesignContext } from './model.ts';
 import { PerfTab } from './PerfTab.tsx';
+import { rememberShown } from './shown.ts';
 import './deck.css';
 
 type TabId = 'factor' | 'main' | 'compare' | 'perf';
@@ -86,6 +87,8 @@ function Loading({ data }: { data: DeckData | undefined }) {
 }
 
 function DeckTabs({ ctx, design }: { ctx: DesignContext; design: Design }) {
+  // 육성 도우미가 화면과 같은 덱을 불러오게 남긴다(D113)
+  useEffect(() => rememberShown(ctx, ownership.all().ssr, design), [ctx, design]);
   const [tab, setTab] = useState<TabId>(tabMemory.value);
   const select = (t: TabId) => {
     tabMemory.value = t;

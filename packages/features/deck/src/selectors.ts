@@ -1,9 +1,14 @@
 /**
  * 인자작 덱 기능이 공개하는 읽기 전용 값(다른 기능은 `@uma/feature-deck/selectors`만 import).
- * 덱을 바꾸려면 intent `deck.designFor`를 보낸다. 추천 결과는 저장하지 않으므로 공개하지 않는다.
+ * 덱을 바꾸려면 intent `deck.designFor`를 보낸다. 추천은 여기서 계산하지 않고, 덱 화면에 마지막으로 보인 6장만 준다.
  */
 import { computed } from '@preact/signals';
+import { ownership } from '@uma/feature-collection/selectors';
+import { activeGoalProfile, goalProfileStatus } from '@uma/feature-goal/selectors';
+import { includeUnreleased } from '@uma/feature-shell/selectors';
+import { requiredSkills, skillBookmarks } from '@uma/feature-skills/selectors';
 import { persisted } from '@uma/runtime';
+import { designKey, shownDeck } from './shown.ts';
 import { deckStore, type DeckEventChoice, type DeckState } from './store.ts';
 
 export type { DeckEventChoice };
@@ -13,25 +18,45 @@ export interface DeckSelection {
   trainee: string | null;
   /** 본육성 덱 6칸(5 = 대여, 빈 칸 null) */
   mainDeck: readonly (string | null)[];
-  /** 인자작 덱에서 직접 고정한 6칸(자동 설계 추천은 빠짐) */
+  /**
+   * 인자작 덱 화면에 마지막으로 보인 6칸(고정 + 추천, 5 = 대여). 그 뒤 목표·보유·고정 등이 바뀌었거나
+   * 덱 화면을 연 적이 없으면 직접 고정한 칸만
+   */
   factorDeck: readonly (string | null)[];
-  /** factorDeck 카드에서 고르기로 정한 이벤트 선택지(DECK-14). 정하지 않았으면 빈 목록 */
+  /** 고정한 카드에서 고르기로 정한 이벤트 선택지(DECK-14). 정하지 않았으면 빈 목록 */
   eventChoices: readonly DeckEventChoice[];
 }
 
-/** 저장값 → 공개 모양(순수). eventChoices가 없는 v2 모양도 받는다 */
+/** 저장값 → 공개 모양(순수). shown은 아직 맞는 '화면에 보인 6칸'(없으면 고정 칸). eventChoices가 없는 v2 모양도 받는다 */
 export const deckSelectionOf = (
   s: Omit<DeckState, 'eventChoices'> & Partial<Pick<DeckState, 'eventChoices'>>,
+  shown: readonly (string | null)[] | null = null,
 ): DeckSelection => ({
   trainee: s.plan?.cardId ?? s.trainee,
   mainDeck: [...s.mainDeck],
-  factorDeck: [...s.locked],
+  factorDeck: [...(shown ?? s.locked)],
   eventChoices: s.eventChoices ?? [],
 });
 
 const state = persisted(deckStore);
 
+/** 화면에 보인 덱이 지금 입력으로 만든 것이면 그 6칸. 목표를 계산하는 중이면 아직 모르므로 null */
+const freshShown = computed(() => {
+  const { key, slots } = shownDeck.value.value;
+  const profile = activeGoalProfile.value;
+  if (!key || !profile || goalProfileStatus.value !== 'ready') return null;
+  const now = designKey({
+    state: state.value.value,
+    profile,
+    ssr: ownership.all().ssr,
+    includeUpcoming: includeUnreleased.value,
+    skillRequired: requiredSkills.value,
+    skillBookmarks: skillBookmarks.value,
+  });
+  return now === key ? slots : null;
+});
+
 /** 저장된 덱 선택(T15 육성 도우미가 "덱에서 불러오기"에 쓴다). 저장소를 읽기 전에는 null */
 export const deckSelection = computed<DeckSelection | null>(() =>
-  state.loaded.value ? deckSelectionOf(state.value.value) : null,
+  state.loaded.value ? deckSelectionOf(state.value.value, freshShown.value) : null,
 );
