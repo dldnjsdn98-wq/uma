@@ -7,6 +7,7 @@ import {
   type Rect,
 } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
+import { similarity } from './support-name.ts';
 import {
   AGREE,
   attempt,
@@ -181,26 +182,55 @@ async function readSkillRow(
  */
 const SCROLLED_CHANGED = 50;
 
+/** 우리 테두리의 '필수' 표가 놓이는 자리는 카드 폭의 이만큼부터(네이티브 OutlineShape의 0.62). 이름 칸의 끝과 겹친다 */
+const TAG_FROM = 0.615;
+/** 이름이 이만큼 닮고 Pt도 같으면 같은 스킬(글자를 조금 잘못 읽음) */
+const SAME_NAME = 0.6;
+
+/** 이름 칸에서 우리 '필수' 표가 놓이는 자리를 뺀다: 켜지고 꺼지는 표를 스킬이 바뀐 것으로 보지 않게(D133) */
+const withoutTag = (name: Rect, card: Rect | null): Rect =>
+  card ? { ...name, width: Math.min(name.width, card.x + card.width * TAG_FROM - name.x) } : name;
+
 /**
- * 다 읽은 줄의 이름 칸이 바뀌었는지: 스크롤 없이 다른 스킬로 바뀌었거나, 이동량을 잘못 재어 다른 줄을 이 줄로 알았거나
- * (aligned = 카드 경계로 줄 자리를 맞췄을 때만 본다)
+ * 다 읽은 줄이 다른 스킬로 바뀌었는지: 스크롤 없이 바뀌었거나, 이동량을 잘못 재어 다른 줄을 이 줄로 알았거나
+ * (aligned = 카드 경계로 줄 자리를 맞췄을 때만 본다). 그림이 달라 보이면 이름을 다시 읽어 확인한다: 전체 화면 공유에
+ * 찍힌 우리 테두리나 1픽셀의 어긋남으로도 그림은 달라진다(D133)
  */
 async function replacedInPlace(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
   t: SkillRowTrack,
-  name: Rect,
+  slots: { name: Rect; cost: Rect | null; card: Rect | null },
   offset: number,
   aligned: boolean,
 ): Promise<boolean> {
-  const sig = regionSignature(await ctx.analyzer.crop(frame.info.id, name, 4096));
+  const mark = withoutTag(slots.name, slots.card);
+  const seen = { sig: regionSignature(await ctx.analyzer.crop(frame.info.id, mark, 4096)), offset };
   const before = t.seen;
-  t.seen = { sig, offset };
-  if (!before) return false;
-  const diff = signatureMaxDiff(sig, before.sig);
-  if (Math.abs(before.offset - offset) < 1) return diff > CHANGED;
+  const diff = before ? signatureMaxDiff(seen.sig, before.sig) : 0;
   // 스크롤한 뒤에는 칸이 몇 픽셀 어긋날 수 있어, 자리를 맞추지 못했으면 서명을 새로 잡기만 한다
-  return aligned && diff > SCROLLED_CHANGED;
+  const still = !!before && Math.abs(before.offset - offset) < 1;
+  const changed = still ? diff > CHANGED : aligned && diff > SCROLLED_CHANGED;
+  const same = !changed || (await sameSkill(frame, ctx, t, slots));
+  // 읽은 뒤에 적는다: 오류가 나면 다음 프레임에 다시 확인한다
+  t.seen = seen;
+  return !same;
+}
+
+/** 이름을 다시 읽어 같은 스킬인지 본다. 조금 다르게 읽히면 Pt까지 같아야 한다 */
+async function sameSkill(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  t: SkillRowTrack,
+  slots: { name: Rect; cost: Rect | null },
+): Promise<boolean> {
+  const known = voteKey(majorityVote(t.names, voteKey).value ?? '');
+  const now = voteKey((await readRegion(frame, ctx, slots.name)).text ?? '');
+  if (now && now === known) return true;
+  const cost = majorityVote(t.costs).value;
+  if (similarity(now, known) < SAME_NAME || cost === null || !slots.cost) return false;
+  const c = await readRegion(frame, ctx, slots.cost, { numeric: true });
+  return toNumber(c.text, 9999) === cost;
 }
 
 /**
@@ -298,7 +328,14 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
           !moving &&
           isSure(majorityVote(t.names, voteKey)) &&
           (await attempt(ctx, `skill row=${index}`, () =>
-            replacedInPlace(frame, ctx, before, name, offset, typeof measured === 'number'),
+            replacedInPlace(
+              frame,
+              ctx,
+              before,
+              { name, cost: c0 && { ...c0, y: c0.y + dy }, card },
+              offset,
+              typeof measured === 'number',
+            ),
           ))
         ) {
           t = newTrack(t.changes + 1);
