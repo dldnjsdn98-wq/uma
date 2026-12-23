@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'preact/hooks';
-import { Badge, Chip, ChipGroup, Table, toast, type Column } from '@uma/ui';
+import { Badge, Chip, ChipGroup, toast } from '@uma/ui';
 import { m } from './messages.ts';
 import { analyze, type CheckContext } from './state.ts';
 import { COMPARE_MAX, COMPARE_MIN, type Runner } from './store.ts';
@@ -23,6 +23,50 @@ function Cell({ cell }: { cell: CompareCell }) {
         {m.status[status]}
       </Badge>
     </span>
+  );
+}
+
+/**
+ * 폰에서도 4명이 가로로 넘치지 않게 항목 이름을 값 위에 둔다(넓으면 왼쪽 열).
+ * 줄 모양을 바꾸면 table 요소의 의미가 사라져 role로 적는다
+ */
+function CompareTable({
+  runners,
+  rows,
+}: {
+  runners: readonly Runner[];
+  rows: readonly CompareRow[];
+}) {
+  return (
+    <div
+      role="table"
+      aria-label={m.compare.caption}
+      class="runners-compare"
+      style={{ '--runners-count': runners.length }}
+    >
+      <div role="row" class="uma-row runners-compare__row">
+        <span role="columnheader" class="uma-muted">
+          {m.compare.item}
+        </span>
+        {runners.map((r) => (
+          <span key={r.id} role="columnheader" class="uma-strong">
+            {r.name}
+          </span>
+        ))}
+      </div>
+      {rows.map((row) => (
+        <div key={row.key} role="row" class="uma-row runners-compare__row">
+          <span role="rowheader" class="uma-muted">
+            {row.label}
+          </span>
+          {row.cells.map((cell, i) => (
+            <span key={runners[i]!.id} role="cell">
+              <Cell cell={cell} />
+            </span>
+          ))}
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -55,14 +99,6 @@ export function CompareView({
     else if (list.length >= COMPARE_MAX) toast.show(m.compare.max(COMPARE_MAX));
     else setPicked([...picked, id]);
   };
-  const columns: Column<CompareRow>[] = [
-    { key: 'label', header: m.compare.item, cell: (r) => r.label },
-    ...list.map((runner, i) => ({
-      key: runner.id,
-      header: runner.name,
-      cell: (r: CompareRow) => <Cell cell={r.cells[i]!} />,
-    })),
-  ];
   return (
     <div class="runners-stack" data-testid="runner-compare">
       <ChipGroup label={m.compare.pick}>
@@ -75,7 +111,7 @@ export function CompareView({
       {rows.length === 0 ? (
         <p class="uma-muted runners-text">{m.compare.need(COMPARE_MIN)}</p>
       ) : (
-        <Table columns={columns} rows={rows} rowKey={(r) => r.key} caption={m.compare.caption} />
+        <CompareTable runners={list} rows={rows} />
       )}
     </div>
   );

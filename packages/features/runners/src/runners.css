@@ -68,3 +68,19 @@
 .runners-facts dd {
   margin: 0;
 }
+/* 비교표: 항목 이름 열 + 주자 수만큼 같은 폭 */
+.runners-compare__row {
+  display: grid;
+  grid-template-columns: 7rem repeat(var(--runners-count), minmax(0, 1fr));
+}
+.runners-compare__row > * {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .runners-compare__row {
+    grid-template-columns: repeat(var(--runners-count), minmax(0, 1fr));
+  }
+  .runners-compare__row > :first-child {
+    grid-column: 1 / -1;
+  }
+}

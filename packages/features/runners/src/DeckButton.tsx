@@ -29,7 +29,7 @@ export function DeckButton({
         footer={
           <>
             <Button variant="ghost" onClick={() => setOpen(false)}>
-              {m.editor.done}
+              {m.deck.cancel}
             </Button>
             <Button
               variant="primary"

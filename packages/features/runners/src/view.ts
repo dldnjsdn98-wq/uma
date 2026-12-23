@@ -113,22 +113,23 @@ export function compareRows(list: readonly RunnerAnalysis[], names: SkillNames):
   });
   const count = (c: { have: number; total: number }): CompareCell =>
     c.total > 0 ? { text: m.checks.count(c.have, c.total), status: null } : none;
-  const check = (kind: RunnerCheck['kind']) => (a: RunnerAnalysis) => {
-    const found = a.checks.filter((c) => c.kind === kind);
-    const worst = found[0];
-    if (!worst) return none;
-    // 점검 목록은 부족한 것이 앞이라 첫 항목이 가장 나쁜 상태다
-    return {
-      status: worst.status,
-      text: found
-        .filter((c) => c.status === worst.status)
-        .map((c) => {
-          const { title, value } = checkText(c, a, names);
-          return kind === 'aptitude' ? `${title} ${value}` : value;
-        })
-        .join(', '),
+  /** 점검 목록은 부족한 것이 앞이라 첫 항목이 가장 나쁜 상태다 */
+  const check =
+    (kind: RunnerCheck['kind'], textOf: (c: RunnerCheck, a: RunnerAnalysis) => string) =>
+    (a: RunnerAnalysis): CompareCell => {
+      const found = a.checks.filter((c) => c.kind === kind);
+      const worst = found[0];
+      return worst
+        ? { status: worst.status, text: found.map((c) => textOf(c, a)).join(', ') }
+        : none;
     };
-  };
+  const value = (c: RunnerCheck, a: RunnerAnalysis) => checkText(c, a, names).value;
+  const aptitude = (c: RunnerCheck) =>
+    c.kind === 'aptitude'
+      ? `${m.aptitudes[c.key]} ${c.status === 'unknown' ? m.checks.noGrade : grade(c.rule.actual)}`
+      : '';
+  const stamina = (_: RunnerCheck, a: RunnerAnalysis) =>
+    a.stamina.kind === 'missing' ? m.compare.gaps : staminaText(a.stamina);
   const stats = (list[0]?.stats ?? []).map(({ key }) =>
     row(`stat:${key}`, m.stats[key], (a) => {
       const s = a.stats.find((x) => x.key === key)!;
@@ -137,18 +138,15 @@ export function compareRows(list: readonly RunnerAnalysis[], names: SkillNames):
       return { text: `${s.value.toLocaleString('ko-KR')}${diff}`, status: null };
     }),
   );
-  const checked: [RunnerCheck['kind'], string][] = [
-    ['trigger', m.compare.trigger],
-    ['aptitude', m.editor.aptitudes],
-    ['stamina', m.compare.stamina],
-    ['recovery', m.compare.recovery],
-    ['acceleration', m.compare.acceleration],
-  ];
   const rows = [
     ...stats,
     row('required', m.compare.required, (a) => count(a.coverage.required)),
     row('core', m.compare.core, (a) => count(a.coverage.core)),
-    ...checked.map(([kind, label]) => row(kind, label, check(kind))),
+    row('trigger', m.compare.trigger, check('trigger', value)),
+    row('aptitude', m.editor.aptitudes, check('aptitude', aptitude)),
+    row('stamina', m.compare.stamina, check('stamina', stamina)),
+    row('recovery', m.compare.recovery, check('recovery', value)),
+    row('acceleration', m.compare.acceleration, check('acceleration', value)),
   ];
   // 모든 주자가 비었으면 줄을 두지 않는다
   return rows.filter((r) => r.cells.some((c) => c !== none));

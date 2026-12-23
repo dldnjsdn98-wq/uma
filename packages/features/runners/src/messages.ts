@@ -81,7 +81,7 @@ export const m = {
     count: (have: number, total: number) => `${have}/${total}`,
     aptitude: (name: string) => `${name} 적성`,
     grade: (now: string, need: string) => `${now}, 기준 ${need}`,
-    noGrade: '적성 미입력',
+    noGrade: '미입력',
     stamina: '온존',
     recovery: '회복',
     recoveryValue: (now: number, need: number) => `${now}%, 기준 ${need}%`,
@@ -129,6 +129,7 @@ export const m = {
     confirm: (count: number) =>
       `빠진 스킬 ${count}개를 인자작 덱의 목표로 넣어요. 덱에 고정한 카드는 모두 풀려요.`,
     ok: '넘기기',
+    cancel: '취소',
     failed: '덱으로 넘기지 못했어요',
   },
   detail: {
@@ -208,6 +209,7 @@ export const m = {
     acceleration: '종반 가속',
     trigger: '고유와 진화',
     empty: '–',
+    gaps: '입력 부족',
   },
   command: { group: '주자 점검', open: (name: string) => `${name} 점검` },
 };

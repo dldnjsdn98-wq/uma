@@ -1,0 +1,103 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { storedRecord } from '../helpers.ts';
+
+/** 완성 주자 분석(RUN, T20): 1월 챔피언스 미팅 CLASSIC 선입, 스틸 인 러브로 전 과정 */
+
+interface Stored {
+  runners: { name: string; skillIds: string[]; stats: Record<string, number | null> }[];
+}
+const saved = async (page: Page) =>
+  (await storedRecord<Stored>(page, 'runners.state'))?.runners ?? [];
+const editor = (page: Page) => page.getByTestId('runner-editor');
+const checks = (page: Page) => page.getByTestId('runner-checks').getByRole('listitem');
+
+async function pasteSkills(page: Page, text: string) {
+  const box = editor(page).getByLabel('스킬 이름(줄마다 하나)');
+  if (!(await box.isVisible())) await page.getByRole('button', { name: '글자로 넣기' }).click();
+  await box.fill(text);
+  await editor(page).getByRole('button', { name: '넣기', exact: true }).click();
+}
+
+async function openWithGoal(page: Page) {
+  await page.goto('./#/goal');
+  await page.getByRole('button', { name: '새 목표' }).first().click();
+  const dialog = page.getByRole('dialog', { name: '새 목표' });
+  await dialog.getByLabel('대회').selectOption('cm40');
+  await dialog.getByRole('radiogroup', { name: '각질' }).getByText('선입').click();
+  await dialog.getByRole('button', { name: '저장' }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: '주자 점검' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: '주자 점검' })).toBeVisible();
+}
+
+async function addStill(page: Page) {
+  await page.getByRole('button', { name: '주자 추가' }).first().click();
+  await editor(page).getByRole('combobox', { name: '우마무스메 검색' }).fill('스틸 인 러브');
+  await page.getByRole('option', { name: /스틸 인 러브/ }).click();
+}
+
+async function fillNumbers(page: Page, values: Record<string, string>) {
+  for (const [label, value] of Object.entries(values)) {
+    const field = editor(page).getByLabel(label, { exact: true });
+    await field.fill(value);
+    await field.blur();
+  }
+}
+
+test('목표가 없으면 목표를 정하게 안내한다', async ({ page }) => {
+  await page.goto('./#/runners');
+  await page.getByRole('button', { name: '목표 열기' }).click();
+  await expect(page).toHaveURL(/#\/goal$/);
+});
+
+test('충동이 없으면 발동 조건이 맨 위에 나오고, 넣으면 충족이 된다 @phone', async ({ page }) => {
+  await openWithGoal(page);
+  await addStill(page);
+  await pasteSkills(page, '천부적인 재능');
+  await fillNumbers(page, { 스피드: '1600', 스태미나: '1000', 파워: '1200', 근성: '800' });
+  await page.getByRole('button', { name: '닫기' }).last().click();
+
+  await expect(checks(page).first()).toContainText('고유와 진화 발동');
+  await expect(checks(page).first()).toContainText('충동 없음');
+  await expect(checks(page).first()).toHaveAttribute('data-status', 'fail');
+  await expect(page.getByTestId('runner-next').getByRole('listitem').first()).toContainText('충동');
+
+  await page.getByRole('button', { name: '고치기' }).click();
+  await pasteSkills(page, '충동');
+  await page.getByRole('button', { name: '닫기' }).last().click();
+  await expect(checks(page).filter({ hasText: '고유와 진화 발동' })).toHaveAttribute(
+    'data-status',
+    'pass',
+  );
+  await expect.poll(async () => (await saved(page))[0]?.skillIds).toContain('203781');
+
+  await page.reload();
+  await expect(checks(page).filter({ hasText: '충동 있음' })).toBeVisible();
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations.map((v) => v.id)).toEqual([]);
+});
+
+test('두 명을 나란히 비교하고, 지운 주자를 되돌린다 @phone', async ({ page }) => {
+  await openWithGoal(page);
+  for (const speed of ['1500', '1700']) {
+    await addStill(page);
+    await fillNumbers(page, { 이름: `주자 ${speed}`, 스피드: speed });
+    await page.getByRole('button', { name: '닫기' }).last().click();
+    await expect.poll(async () => (await saved(page)).at(-1)?.stats.speed).toBe(Number(speed));
+  }
+  await page.getByRole('radio', { name: '비교' }).click();
+  const row = page.getByRole('row', { name: /스피드/ });
+  await expect(row).toContainText('1,500');
+  await expect(row).toContainText('1,700');
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations.map((v) => v.id)).toEqual([]);
+
+  await page.getByRole('radio', { name: '점검' }).click();
+  await page.getByRole('button', { name: '지우기' }).click();
+  await expect.poll(async () => (await saved(page)).length).toBe(1);
+  await page.getByRole('button', { name: '되돌리기' }).click();
+  await expect
+    .poll(async () => (await saved(page)).map((r) => r.name))
+    .toEqual(['주자 1500', '주자 1700']);
+});
