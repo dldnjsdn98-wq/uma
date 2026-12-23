@@ -281,7 +281,7 @@
 | `stamina.open` | `{ fromGoal?: boolean }` | `void` | stamina | 구현(T06, GOAL-06). `#/stamina`로 이동하고 `fromGoal`이면 현재 목표의 코스·각질·마장·기준 스태미나·근성·온존 모드로 입력을 채움. 보내는 쪽: goal(목표 화면 '온존 계산 열기') |
 | `deck.designFor` | `{ cardId, targetSkills?: string[], mainDeck?: (string \| null)[] }` | `void` | deck | 구현(T07). 인자작 대상 = cardId, targetSkills는 필수로 설계, 직접 고정한 카드는 비우고 `#/deck`으로 이동. `mainDeck`(T08, GDE-03): 본육성 덱 제안 6칸(5 = 대여). 덱의 본육성 덱이 비어 있을 때만 적용(`mainDeckFromIntent`). 보내는 쪽: guides(T08, 처리기가 없으면 버튼 숨김), planner(T09, 결과의 '새로 육성할 개체' → 목표 흰 인자 스킬을 targetSkills로) |
 | `deck.wantSkills` | `{ skillIds: string[] }` | `{ added: number, unknown: string[] }` | deck | 구현(T07). 챙길 스킬로 카드 찾기(DECK-14)에 더하고 `#/deck`의 그 칸을 펼친다. 이미 담은 스킬, 고정한 카드, 인자작 대상, 본육성 덱은 그대로. 60개를 넘으면 앞에서부터 담고 못 담은 수를 화면에 알린다. `added` = 새로 담은 수, `unknown` = 스킬 데이터에 없거나 흰 인자로도 서포트 카드로도 얻을 수 없는 id(계승 고유·본체 고유 포함, 담지 않음). 데이터를 못 읽거나 저장하지 못하면 오류. 보내는 쪽: runners(T20, RUN-03) |
-| `deck.setFactorExcluded` | `{ goalId: string, skillId: string, excluded: boolean }` | `void` | deck | 구현(T07). 그 목표의 인자작 덱에서만 스킬을 빼거나 다시 넣는다(FAC-12 2단계). 목표, 개체 점수, 본육성 덱은 그대로. 화면을 옮기지 않고, 이미 그 상태면 아무 일도 하지 않는다. 없는 목표나 잘못된 스킬 id면 IntentError, 저장하지 못하면 오류. 보내는 쪽: factors(T12) |
+| `deck.setFactorExcluded` | `{ goalId: string, skillId: string, excluded: boolean }` | `void` | deck | 구현(T07). 그 목표의 인자작 덱에서만 스킬을 빼거나 다시 넣는다(FAC-12 2단계). 덱 계산에서는 같은 계열(○·◎ 등)이 함께 빠진다. 목표, 개체 점수, 본육성 덱은 그대로. 화면을 옮기지 않고, 이미 그 상태면 아무 일도 하지 않는다. 없는 목표나 잘못된 스킬 id면 IntentError, 저장하지 못하면 오류. 보내는 쪽: factors(T12) |
 
 ## 5. 공개 시그널·selector (읽기 전용)
 
