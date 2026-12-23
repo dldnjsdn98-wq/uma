@@ -1,4 +1,3 @@
-import { useState } from 'preact/hooks';
 import type { FactorIndividual } from '@uma/schema/factors';
 import { Button, Panel } from '@uma/ui';
 import { raisings } from '../state.ts';
@@ -11,11 +10,15 @@ import type { Origins } from './use-origins.ts';
 export function RaisingPanel({
   individual,
   origins: { raising, parents },
+  editing,
+  setEditing,
 }: {
   individual: FactorIndividual;
   origins: Origins;
+  /** 고치기 창이 열렸는지(겹침 표에서도 연다) */
+  editing: boolean;
+  setEditing: (open: boolean) => void;
 }) {
-  const [editing, setEditing] = useState(false);
   const data = originData.value;
   const lines: [string, string][] = [];
   if (raising && data) {

@@ -55,12 +55,12 @@ export const om = {
   overlap: '본육성과 겹침',
   overlapHelp:
     '이 개체를 부모로 쓸 때 본육성에서도 얻을 수 있는 스킬이에요. 힌트, 이벤트, 계승은 확률이라 겹쳐도 못 얻을 수 있어요',
-  missing: (parts: readonly string[]) => `없는 정보: ${parts.join(', ')}`,
+  missing: '없는 정보',
   missingParts: {
     goal: '목표',
     runner: '목표의 주자',
     deck: '본육성 덱',
-    grandparents: '키운 정보의 부모 개체',
+    grandparents: '부모 개체',
   },
   noOverlap: '겹치거나 남길 인자가 없어요',
   col: { factor: '인자', overlap: '겹침', where: '본육성에서 얻는 곳' },
@@ -69,6 +69,7 @@ export const om = {
     awakening: '각성하면 얻음',
     chance: '겹침',
     keep: '남기기',
+    target: '목표 스킬',
     none: '',
   } satisfies Record<OverlapKind, string>,
 };

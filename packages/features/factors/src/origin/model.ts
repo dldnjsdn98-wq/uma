@@ -31,7 +31,7 @@ export function originFiltersOf(origin: FactorOrigin | undefined): OriginFilter[
   return kinds.size ? ORIGIN_FILTERS.filter((k) => k !== 'unknown' && kinds.has(k)) : ['unknown'];
 }
 
-/** 계산에 쓰는 데이터(카드·서포트 찾기, 스킬 계열, 시나리오 전용 스킬) */
+/** 계산에 쓰는 데이터(카드·서포트 찾기, 스킬 계열, 시나리오가 주는 스킬) */
 export interface OriginLookups {
   card: (id: string) => Pick<Card, 'id' | 'skills'> | undefined;
   support: (id: string) => Pick<Support, 'id' | 'hintSkills' | 'eventSkills'> | undefined;
@@ -115,7 +115,8 @@ const KIND_ORDER: Record<OverlapKind, number> = {
   awakening: 1,
   chance: 2,
   keep: 3,
-  none: 4,
+  target: 4,
+  none: 5,
 };
 
 /** 이 개체를 부모로 쓸 때의 겹침 표. 표시할 것이 없는 인자(none)는 뺀다 */

@@ -138,6 +138,15 @@ describe('overlapFinder', () => {
     expect(kindOf('12', { runner: card('r', { innate: ['11'] }) })).toBe('covered');
   });
 
+  it('주자나 본육성 덱을 모르면 남기기로 단정하지 않는다', () => {
+    expect(kindOf('50', { runner: null as never })).toBe('target');
+    expect(kindOf('50', { supports: [] })).toBe('target');
+    // 부모 개체를 몰라도 주자와 덱을 알면 남기기다
+    expect(kindOf('50', { grandparents: [] })).toBe('keep');
+    // 아는 것 안에서 겹치면 그대로 겹침이다
+    expect(kindOf('40', { runner: null as never, supports: [] })).toBe('chance');
+  });
+
   it('목표가 금색 상위 스킬이어도 남기기로 본다', () => {
     expect(kindOf('12', { runner: card('r', {}) })).toBe('keep');
   });

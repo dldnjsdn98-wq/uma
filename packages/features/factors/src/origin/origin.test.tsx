@@ -143,6 +143,11 @@ const inDialog = async (name: string) => {
   await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name })));
   await settle();
 };
+/** '없는 정보'의 단추들 */
+const missing = () =>
+  [...(screen.getByText('없는 정보').parentElement?.querySelectorAll('button') ?? [])].map(
+    (b) => b.textContent,
+  );
 const options = () => screen.queryAllByRole('option').filter((o) => o.tagName !== 'OPTION');
 
 describe('키운 정보와 출처', () => {
@@ -188,7 +193,7 @@ describe('키운 정보와 출처', () => {
 
     await open('아이');
     expect(overlapRows()).toEqual([['질주 ★★☆', '겹침', '엄마(계승)']]);
-    expect(screen.getByText('없는 정보: 목표, 본육성 덱')).toBeTruthy();
+    expect(missing()).toEqual(['목표', '본육성 덱']);
 
     await click('고치기');
     await inDialog('모두 비우기');
@@ -219,7 +224,21 @@ describe('키운 정보와 출처', () => {
       ['직선 ★★☆', '빼도 됨', '응원 카드(힌트), 주자(초기)'],
       ['외톨이 ★★☆', '남기기', ''],
     ]);
-    expect(screen.getByText('없는 정보: 키운 정보의 부모 개체')).toBeTruthy();
+    expect(missing()).toEqual(['부모 개체']);
+    // 폰에서는 키운 정보가 맨 아래라 여기서 바로 연다
+    await click('부모 개체');
+    expect(screen.getByRole('dialog', { name: '키운 정보' })).toBeTruthy();
+    cleanup();
+
+    // 덱을 모르면 다른 길이 없다고 할 수 없다
+    world.deck.value = { trainee: null, mainDeck: [null], factorDeck: [], eventChoices: [] };
+    await open('아이');
+    expect(overlapRows()).toEqual([
+      ['직선 ★★☆', '빼도 됨', '주자(초기)'],
+      ['외톨이 ★★☆', '목표 스킬', ''],
+    ]);
+    await click('본육성 덱');
+    expect(location.hash).toBe('#/deck');
   });
 
   it('부모로 연결한 개체를 지워도 화면이 깨지지 않고 그 칸은 없음이 된다', async () => {
@@ -231,7 +250,7 @@ describe('키운 정보와 출처', () => {
     await removeIndividual(deps(), '엄마');
     await waitFor(() => expect(individuals.value).toHaveLength(1));
     await open('아이');
-    expect(screen.getByText('없는 정보: 목표, 본육성 덱, 키운 정보의 부모 개체')).toBeTruthy();
+    expect(missing()).toEqual(['목표', '본육성 덱', '부모 개체']);
     await click('고치기');
     expect(screen.getByRole('button', { name: '부모 1: 고르기' })).toBeTruthy();
   });

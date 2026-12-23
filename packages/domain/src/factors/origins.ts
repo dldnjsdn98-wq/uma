@@ -50,10 +50,11 @@ export interface FactorOrigin {
  * - `covered`: 주자의 초기 스킬이라 빼도 된다
  * - `awakening`: 주자의 각성 스킬(각성 Lv은 모른다)
  * - `chance`: 카드·이벤트·조부모에서 얻을 수도 있다
- * - `keep`: 목표 스킬인데 다른 길이 없다
+ * - `keep`: 목표 스킬인데 다른 길이 없다(주자와 본육성 덱을 둘 다 알 때만)
+ * - `target`: 목표 스킬인데 주자나 본육성 덱을 몰라 다른 길이 있는지 모른다
  * - `none`: 목표 스킬이 아니고 겹치지도 않는다
  */
-export type OverlapKind = 'covered' | 'awakening' | 'chance' | 'keep' | 'none';
+export type OverlapKind = 'covered' | 'awakening' | 'chance' | 'keep' | 'target' | 'none';
 
 export interface MainRunSources {
   runner: CardLike | null;
@@ -177,6 +178,7 @@ export function overlapFinder(
   const runner = main.runner?.skills;
   const innate = new Set(runner?.innate);
   const awakening = new Set(runner?.awakening);
+  const known = main.runner !== null && main.supports.length > 0;
   return (skillId) => {
     const self = index.byId(skillId);
     if (!self || isWeakness(self)) return null;
@@ -188,7 +190,8 @@ export function overlapFinder(
       if (same.some((id) => innate.has(id))) return 'covered';
       if (same.some((id) => awakening.has(id))) return 'awakening';
       if (routes.length) return 'chance';
-      return kin.some((id) => main.gradeOf(id) !== 'none') ? 'keep' : 'none';
+      if (!kin.some((id) => main.gradeOf(id) !== 'none')) return 'none';
+      return known ? 'keep' : 'target';
     })();
     return { kind, routes };
   };
