@@ -14,7 +14,7 @@ const world = vi.hoisted(() => ({
   excluded: null as unknown as { value: unknown },
 }));
 
-const skill = (id: string, name: string) =>
+const skill = (id: string, name: string, versions: string[] = []) =>
   ({
     id,
     name,
@@ -25,13 +25,19 @@ const skill = (id: string, name: string) =>
     passive: false,
     factorEligible: true,
     cost: 100,
-    versions: [],
+    versions,
     parents: [],
     conditionGroups: [],
     hintSupports: [],
     eventSupports: [],
   }) as SkillIndexItem;
-const skills = [skill('1', '직선'), skill('2', '코너'), skill('3', '질주'), skill('4', '외톨이')];
+const skills = [
+  skill('1', '직선'),
+  skill('2', '코너'),
+  skill('3', '질주'),
+  skill('4', '외톨이', ['5']),
+  skill('5', '외톨이＋', ['4']),
+];
 const display = (name: string) => ({ name, title: '', label: name, localized: true });
 const cardOf = (id: string, name: string, innate: string[]) => ({
   id,
@@ -329,6 +335,37 @@ describe('키운 정보와 출처', () => {
     await click('외톨이 인자작에서 빼기');
     expect(error).toHaveBeenCalledWith('저장하지 못했어요');
     expect(done).toHaveBeenCalledTimes(1);
+    off();
+  });
+
+  it('같은 계열을 따로 뺐으면 한 번에 다시 넣고, 되돌리면 그때 넣은 것만 다시 뺀다', async () => {
+    const sent: unknown[] = [];
+    const off = intents.register('deck', {
+      'deck.setFactorExcluded': async (p) => void sent.push([p.skillId, p.excluded]),
+    });
+    const done = vi.spyOn(toast, 'success').mockClear();
+    world.profile.value = PROFILE;
+    // 5는 외톨이(4)와 같은 계열, 2는 상관없는 스킬
+    world.excluded.value = { goalId: 'g', skillIds: new Set(['5', '2']) };
+    await open('아이');
+    // 이 줄의 스킬을 뺀 것이 아니어도 덱에서는 계열째로 빠진다
+    await click('외톨이 인자작에 다시 넣기');
+    expect(sent).toEqual([['5', false]]);
+    world.excluded.value = { goalId: 'g', skillIds: new Set(['4', '5', '2']) };
+    await settle();
+    sent.length = 0;
+    await click('외톨이 인자작에 다시 넣기');
+    expect(sent).toEqual([
+      ['4', false],
+      ['5', false],
+    ]);
+    sent.length = 0;
+    await act(async () => done.mock.calls.at(-1)![1]!.action!.onClick());
+    await settle();
+    expect(sent).toEqual([
+      ['4', true],
+      ['5', true],
+    ]);
     off();
   });
 
