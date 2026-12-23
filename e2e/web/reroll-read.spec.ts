@@ -16,7 +16,7 @@ test('재획득 화면 녹화: 회차마다 읽은 줄을 보이고, 보내면 �
   await expect(page.getByText('영상을 끝까지 읽었어요')).toBeVisible({ timeout: 200_000 });
 
   // 끝까지 본 회차만 다 읽음이고 기본으로 골라져 있다
-  await expect(page.getByRole('checkbox', { name: '재획득 인자 2' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: '재획득 2' })).toBeChecked();
   await expect(page.getByText('다 읽음 · 16줄')).toBeVisible();
   await expect(page.getByRole('checkbox', { name: '기존 인자' })).not.toBeChecked();
   await expect(page.getByText('덜 읽음 · 8/17줄')).toBeVisible();

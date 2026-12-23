@@ -21,6 +21,7 @@ import {
 } from './reroll-review.ts';
 import {
   clearReroll,
+  endRerollRun,
   onReroll,
   reroll,
   rerollClears,
@@ -217,12 +218,12 @@ describe('재획득 회차 화면', () => {
     onReroll(event(4));
     onReroll(event(3, { rows: [row(0), row(1, { sure: false })] }));
     render(<RerollPanel />);
-    expect(screen.getByText('재획득 인자 4')).toBeTruthy();
+    expect(screen.getByText('재획득 4')).toBeTruthy();
     expect(screen.getByText(m.reroll.complete(3))).toBeTruthy();
     expect(screen.getByText(m.reroll.partial(2, 3))).toBeTruthy();
     expect(screen.getByText(m.reroll.checkN(1))).toBeTruthy();
     expect(screen.getByText(m.reroll.trial)).toBeTruthy();
-    expect(rerollStatus.value).toBe('재획득 인자 3 · 2/3줄');
+    expect(rerollStatus.value).toBe('재획득 3 · 2/3줄');
 
     await act(
       async () => void fireEvent.click(screen.getByRole('button', { name: m.reroll.send(1) })),
@@ -232,6 +233,41 @@ describe('재획득 회차 화면', () => {
       async () => void fireEvent.click(screen.getByRole('button', { name: m.reroll.compare })),
     );
     expect(location.hash).toBe('#/factors/reroll/rr1');
+  });
+
+  it('못 본 줄과 못 읽은 줄 번호, 기다리는 중임을 보인다. 다시 읽히면 사라진다', async () => {
+    onReroll(
+      event(3, { rows: [row(0), row(1, { stars: null }), row(5)], total: 7, waiting: true }),
+    );
+    render(<RerollPanel />);
+    expect(screen.getByText(m.reroll.missing('3~5, 7'))).toBeTruthy();
+    expect(screen.getByText(m.reroll.unread('2'))).toBeTruthy();
+    expect(screen.getByText(m.reroll.waiting)).toBeTruthy();
+    expect(rerollStatus.value).toBe('재획득 3 · 3/7줄 · 위로 올려 주세요');
+    await act(async () => onReroll(event(3)));
+    expect(screen.queryByText(/못 본 줄|못 읽은 줄/)).toBeNull();
+    expect(screen.queryByText(m.reroll.waiting)).toBeNull();
+  });
+
+  it('기다리라는 안내는 다른 회차로 넘어가거나 연결이 끊기면 사라진다', async () => {
+    onReroll(event(3, { waiting: true }));
+    render(<RerollPanel />);
+    expect(screen.getByText(m.reroll.waiting)).toBeTruthy();
+    await act(async () => onReroll(event(2)));
+    expect(screen.queryByText(m.reroll.waiting)).toBeNull();
+    await act(async () => onReroll(event(2, { waiting: true })));
+    expect(screen.getByText(m.reroll.waiting)).toBeTruthy();
+    await act(async () => endRerollRun());
+    expect(screen.queryByText(m.reroll.waiting)).toBeNull();
+    expect(rerollStatus.value).toBeNull();
+  });
+
+  it('보내면 줄 그림을 비운다', async () => {
+    const thumb = { width: 1, height: 1, data: new Uint8ClampedArray(4) };
+    onReroll(event(4, { rows: [row(0, { thumb })], total: 1 }));
+    await sendReroll();
+    expect(group().pages[0]!.rows[0]).not.toHaveProperty('thumb');
+    expect(toSend(group())).toEqual([]);
   });
 
   it('다른 묶음이면 묻고, 답하기 전에는 보낼 수 없다', async () => {

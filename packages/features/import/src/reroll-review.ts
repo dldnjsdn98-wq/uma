@@ -19,6 +19,8 @@ export interface RerollPage {
   page: RerollEvent['page'];
   total: number | null;
   rows: readonly FactorRerollRow[];
+  /** 돌아온 회차인데 앞서 읽은 줄이 안 보여 기다리는 중 */
+  waiting: boolean;
   edits: Readonly<Record<number, { name?: string; stars?: Stars }>>;
   /** 사용자가 고르거나 뺌. null이면 다 읽은 회차만 고른 것으로 본다 */
   pick: boolean | null;
@@ -55,7 +57,7 @@ export function applyReroll(s: RerollReview, run: number, e: RerollEvent): Rerol
   const groups = s.some((g) => g.id === id)
     ? s
     : [...s, { id, pages: [], join: s.length ? 'ask' : 'first', rerollId: null } as RerollGroup];
-  const read = { round: e.round, page: e.page, total: e.total, rows: e.rows };
+  const read = { round: e.round, page: e.page, total: e.total, rows: e.rows, waiting: !!e.waiting };
   return groups.map((g) => {
     if (g.id !== id) return g;
     if (g.pages.some((p) => p.key === e.key))
@@ -93,6 +95,29 @@ export function isComplete(p: RerollPage): boolean {
     rows.every((r, i) => r.index === i && !!r.name?.trim() && r.stars !== null) &&
     new Set(rows.map((r) => r.name?.trim())).size === rows.length
   );
+}
+
+/** 아직 채울 줄 번호(1부터): 못 본 줄, 이름이나 별을 못 읽은 줄 */
+export function gapsOf(p: RerollPage): { missing: number[]; unread: number[] } {
+  const rows = rowsOfPage(p);
+  const seen = new Set(rows.map((r) => r.index));
+  return {
+    missing: Array.from({ length: p.total ?? 0 }, (_, i) => i)
+      .filter((i) => !seen.has(i))
+      .map((i) => i + 1),
+    unread: rows.filter((r) => !r.name?.trim() || r.stars === null).map((r) => r.index + 1),
+  };
+}
+
+/** 줄 번호를 짧게: 1, 2, 3, 7 → "1~3, 7" */
+export function lineRanges(lines: readonly number[]): string {
+  const out: [number, number][] = [];
+  for (const n of lines) {
+    const last = out.at(-1);
+    if (last && n === last[1] + 1) last[1] = n;
+    else out.push([n, n]);
+  }
+  return out.map(([a, b]) => (a === b ? `${a}` : `${a}~${b}`)).join(', ');
 }
 
 export const unsureCount = (p: RerollPage): number => rowsOfPage(p).filter((r) => !r.sure).length;
@@ -162,14 +187,20 @@ export const pickPage = (s: RerollReview, group: string, key: string, on: boolea
 export const joinGroup = (s: RerollReview, id: string, join: 'new' | 'same'): RerollReview =>
   s.map((g) => (g.id === id ? { ...g, join } : g));
 
-/** 보낸 것을 적는다. content는 보낼 때의 내용(보내는 사이 더 읽었으면 다시 보낼 수 있게) */
+/** 보낸 것을 적고, 다 쓴 줄 그림을 비운다. content는 보낼 때의 내용(보내는 사이 더 읽었으면 다시 보낼 수 있게) */
 export const markSent = (
   s: RerollReview,
   group: string,
   key: string,
   content: string,
   complete: boolean,
-) => mapPage(s, group, key, (p) => ({ ...p, sent: content, sentComplete: complete }));
+) =>
+  mapPage(s, group, key, (p) => ({
+    ...p,
+    rows: p.rows.map(({ thumb: _thumb, ...r }) => r),
+    sent: content,
+    sentComplete: complete,
+  }));
 
 /** 묶음 id를 적는다. null이면(비교 화면에서 지움) 이 묶음에 보냈던 쪽도 다시 보낼 수 있게 한다 */
 export function setRerollId(s: RerollReview, target: string, rerollId: string | null) {

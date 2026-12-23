@@ -344,6 +344,8 @@ export type RecognitionEvent =
       total: number | null;
       /** 맨 위부터 끝까지 모든 줄의 이름과 별을 읽었다. 사이가 비었거나 하나라도 못 읽었으면 false */
       complete: boolean;
+      /** 돌아온 회차인데 앞서 읽은 줄이 화면에 없어, 같은 목록인지 몰라 읽지 않고 기다리는 중 */
+      waiting?: boolean;
     }
   | { type: 'list-end'; at: number; target: RecognitionTarget }
   | TrainingRecognitionEvent

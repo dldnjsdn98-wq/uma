@@ -170,7 +170,7 @@ export const m = {
     title: '재획득 회차',
     trial: '시험 중',
     help: '회차마다 목록을 맨 아래까지 천천히 내려 주세요. 옆으로 넘긴 뒤에는 잠깐 멈추면 잘 읽혀요. 읽히지 않으면 재획득 비교에서 사진이나 직접 입력으로 넣을 수 있어요',
-    round: (n: number) => (n === 0 ? '기존 인자' : `재획득 인자 ${n}`),
+    round: (n: number) => (n === 0 ? '기존 인자' : `재획득 ${n}`),
     unknown: '회차 모름',
     which: '어느 회차인지',
     choose: '회차 고르기',
@@ -190,10 +190,19 @@ export const m = {
     failed: '보내지 못했어요. 다시 시도하세요',
     gone: '비교 화면에서 지운 묶음이에요. 다시 보내면 새로 만들어요',
     compare: '비교 보기',
-    reading: (round: number | null, n: number, total: number | null, complete: boolean) =>
-      `${round === null ? '회차 모름' : round === 0 ? '기존 인자' : `재획득 인자 ${round}`} · ${
+    waiting: '읽은 줄이 보이게 위로 올려 주세요',
+    missing: (lines: string) => `못 본 줄 ${lines}`,
+    unread: (lines: string) => `못 읽은 줄 ${lines}`,
+    reading: (
+      round: number | null,
+      n: number,
+      total: number | null,
+      complete: boolean,
+      waiting: boolean,
+    ) =>
+      `${round === null ? '회차 모름' : round === 0 ? '기존 인자' : `재획득 ${round}`} · ${
         complete ? `다 읽음 ${n}줄` : `${n}${total === null ? '' : `/${total}`}줄`
-      }`,
+      }${waiting ? ' · 위로 올려 주세요' : ''}`,
   },
   command: {
     photo: '사진으로 보유 등록',
