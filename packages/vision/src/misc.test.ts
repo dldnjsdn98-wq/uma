@@ -10,7 +10,7 @@ import {
 } from './ocr.ts';
 import { AbortError } from './orb.ts';
 import { findColorBand } from './screen.ts';
-import { barFill, binarizeWhitish, findLightBands, measureBar } from './text.ts';
+import { barFill, binarizeWhitish, findLightBands, inkOnGreenBand, measureBar } from './text.ts';
 
 describe('groupByPosition', () => {
   it('inlier 순으로 대표를 정하고 35px 미만은 대안으로 묶는다', () => {
@@ -581,6 +581,36 @@ describe('binarizeWhitish', () => {
     const out = binarizeWhitish({ width: 4, height: 1, data: src }, 170, 60, 1);
     const at = (x: number) => out.data[(8 * out.width + 8 + x) * 4]!;
     expect([at(0), at(1), at(2), at(3)]).toEqual([0, 0, 255, 255]);
+  });
+});
+
+describe('inkOnGreenBand', () => {
+  /** 40×10: 왼쪽 끝 2칸 그림, 28칸까지 띠, 그 뒤는 흰 배경. 띠 가운데(x 10)에 흰 획과 반쯤 섞인 가장자리(x 11) */
+  const banner = (band: [number, number, number]) => {
+    const [width, height] = [40, 10];
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) {
+        const half = band.map((v) => (v + 255) / 2);
+        const c = x < 2 || x >= 28 || x === 10 ? [255, 255, 255] : x === 11 ? half : band;
+        data.set([...c, 255], (y * width + x) * 4);
+      }
+    return { width, height, data };
+  };
+  it('연두 띠: 글자는 검게, 가장자리는 회색으로 남기고 띠 앞 그림과 띠 밖 배경은 지운다', () => {
+    const out = inkOnGreenBand(banner([121, 213, 28]), 10)!;
+    const at = (x: number) => out.data[((8 + 5) * out.width + 8 + x) * 4]!;
+    expect([at(0), at(5), at(10), at(20), at(35)]).toEqual([255, 255, 0, 255, 255]);
+    expect(at(11)).toBeGreaterThan(80);
+    expect(at(11)).toBeLessThan(255);
+  });
+  it('다른 색 띠는 다루지 않는다', () => {
+    for (const c of [
+      [247, 117, 164],
+      [53, 156, 245],
+      [250, 160, 40],
+    ] as [number, number, number][])
+      expect(inkOnGreenBand(banner(c), 10)).toBeNull();
   });
 });
 
