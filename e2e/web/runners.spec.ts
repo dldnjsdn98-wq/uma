@@ -45,6 +45,21 @@ async function fillNumbers(page: Page, values: Record<string, string>) {
   }
 }
 
+/** 라이트와 다크 모두 axe 위반이 없다. 색이 바뀌는 중간값을 재지 않게 동작을 줄인다 */
+async function expectAccessible(page: Page) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    expect(
+      violations.flatMap((v) =>
+        v.nodes.map(
+          (n) => `${colorScheme} ${v.id} ${n.target.join(' ')} ${n.any[0]?.message ?? ''}`,
+        ),
+      ),
+    ).toEqual([]);
+  }
+}
+
 test('목표가 없으면 목표를 정하게 안내한다', async ({ page }) => {
   await page.goto('./#/runners');
   await page.getByRole('button', { name: '목표 열기' }).click();
@@ -73,6 +88,7 @@ test('충동이 없으면 발동 조건이 맨 위에 나오고, 넣으면 충�
 
   await page.getByRole('button', { name: '고치기' }).click();
   await pasteSkills(page, '충동');
+  await expectAccessible(page);
   await page.getByRole('button', { name: '닫기' }).last().click();
   await expect(checks(page).filter({ hasText: '고유와 진화 발동' })).toHaveAttribute(
     'data-status',
@@ -82,8 +98,7 @@ test('충동이 없으면 발동 조건이 맨 위에 나오고, 넣으면 충�
 
   await page.reload();
   await expect(checks(page).filter({ hasText: '충동 있음' })).toBeVisible();
-  const { violations } = await new AxeBuilder({ page }).analyze();
-  expect(violations.map((v) => v.id)).toEqual([]);
+  await expectAccessible(page);
 });
 
 test('두 명을 나란히 비교하고, 지운 주자를 되돌린다 @phone', async ({ page }) => {
@@ -98,8 +113,7 @@ test('두 명을 나란히 비교하고, 지운 주자를 되돌린다 @phone', 
   const row = page.getByRole('row', { name: /스피드/ });
   await expect(row).toContainText('1,500');
   await expect(row).toContainText('1,700');
-  const { violations } = await new AxeBuilder({ page }).analyze();
-  expect(violations.map((v) => v.id)).toEqual([]);
+  await expectAccessible(page);
 
   await page.getByRole('radio', { name: '점검' }).click();
   await page.getByRole('button', { name: '지우기' }).click();
