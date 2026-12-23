@@ -3,12 +3,13 @@ import * as S from '@uma/schema/data';
 import type { FileMeta } from '@uma/schema/data';
 import { applyOverrides } from '../steps/overrides';
 import { buildSkills, type SkillsOutput } from '../steps/skills';
-import { GT, kstDay, legacy, type BuildContext } from './context';
+import { GT, kstDay, legacy, source, type BuildContext } from './context';
 
 export function emitSkills({ emit, warnings, overrides }: BuildContext, skills: any): SkillsOutput {
   const skillDetails = legacy('skill-details.json');
   const inheritedSrc = legacy('inherited-skills.json');
-  const sk = buildSkills(skills, skillDetails, inheritedSrc);
+  const evolutions = source('skill-evolutions.json');
+  const sk = buildSkills(skills, skillDetails, inheritedSrc, evolutions.items);
   warnings.push(...sk.warnings);
   applyOverrides(overrides, { skill: sk.index }, warnings);
   const skMeta: FileMeta = {
@@ -18,7 +19,18 @@ export function emitSkills({ emit, warnings, overrides }: BuildContext, skills: 
     ],
     notes: [...(skillDetails.notes ?? [])],
   };
-  emit('skills/index.json', S.SkillIndexFile, { schemaVersion: 1, meta: skMeta, items: sk.index });
+  const indexMeta: FileMeta = {
+    ...skMeta,
+    sources: [
+      ...skMeta.sources,
+      { name: `${GT} 진화 스킬`, url: evolutions.source, checkedAt: evolutions.collectedAt },
+    ],
+  };
+  emit('skills/index.json', S.SkillIndexFile, {
+    schemaVersion: 1,
+    meta: indexMeta,
+    items: sk.index,
+  });
   emit('skills/details.json', S.SkillDetailsFile, {
     schemaVersion: 1,
     meta: skMeta,
