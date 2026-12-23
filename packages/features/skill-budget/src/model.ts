@@ -4,6 +4,7 @@
 import { createId } from '@uma/core';
 import { MAX_POINTS, type PurchaseRead } from '@uma/domain/budget';
 import type { IntentPayload, IntentResult } from '@uma/schema';
+import type { GoalProfile, GradeReason } from '@uma/schema/goal';
 import { budgetStateSchema, type BudgetState, type RowSource, type StoredRow } from './store.ts';
 
 /** 행 계산·기본값에 쓰는 스킬 정보(SkillIndex의 SkillEntry가 이 모양을 따른다) */
@@ -126,6 +127,41 @@ export function chooseSkill(state: BudgetState, key: string, skill: SkillInfo): 
     skillId: skill.id,
     name: skill.name,
     required: defaultRequired(skill),
+    requiredByUser: undefined,
+  });
+}
+
+export type RunnerTrigger = Extract<GradeReason, { code: 'runner-trigger' }>;
+
+/**
+ * 목표 주자의 고유·진화가 발동하려면 먼저 써야 하는 스킬(D122). 자체 점수가 0이라 점수로는 고르지 않는다.
+ * 목표에서 제외했거나 쓸 수 없는 스킬에는 이 근거가 붙지 않는다.
+ */
+export function runnerTriggers(
+  profile: Pick<GoalProfile, 'skills'> | null,
+): ReadonlyMap<string, RunnerTrigger> {
+  const out = new Map<string, RunnerTrigger>();
+  for (const s of profile?.skills ?? []) {
+    const reason = s.reasons.find((r) => r.code === 'runner-trigger');
+    if (reason) out.set(s.skillId, reason);
+  }
+  return out;
+}
+
+/**
+ * 목표가 요구하는 스킬을 우선 구매로 본 행(저장하지 않는다. 목표를 바꾸면 따라 바뀐다).
+ * 직접 켜거나 끈 행은 그대로 두고, 이미 습득했거나 같은 스킬이 앞에 있으면 건너뛴다(우선 구매 오류가 되지 않게).
+ */
+export function withRunnerTriggers(
+  rows: readonly StoredRow[],
+  triggers: ReadonlyMap<string, RunnerTrigger>,
+): readonly StoredRow[] {
+  if (triggers.size === 0) return rows;
+  const done = new Set(rows.filter((r) => r.owned).map((r) => r.skillId));
+  return rows.map((r) => {
+    if (!r.skillId || !triggers.has(r.skillId) || done.has(r.skillId)) return r;
+    done.add(r.skillId);
+    return r.required || r.requiredByUser ? r : { ...r, required: true };
   });
 }
 

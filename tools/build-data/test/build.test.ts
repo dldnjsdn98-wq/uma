@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildAll } from '../src/build';
 import { diffAll } from '../src/output';
+import { buildCatalog } from '../src/steps/catalog';
 
 describe('build-data', () => {
   const first = buildAll();
@@ -80,9 +81,36 @@ describe('인벤 한국 목록 보충(DOM-08 확정/추정 구분)', () => {
   );
 
   it('인벤 목록에만 있는 항목은 krDate가 아니라 krEstimated(격차 모델)', () => {
-    // 라인 크라프트 110902: 공식 날짜 없음 → 추정
-    expect(all.get('110902')).toMatchObject({ krDate: null, krEstimated: '2026-11-10' });
-    expect(all.get('30263')).toMatchObject({ krDate: null, krEstimated: '2026-11-19' });
+    const dates = (kr: string | null, listed: boolean) =>
+      buildCatalog({
+        catalog: { cards: [], supports: [{ id: 1, command: 0, publishedAt: null }] },
+        ko: { cards: {}, supports: {} },
+        skills: { characters: [], supports: [], skills: [] },
+        releases: { cards: [], supports: [{ id: '1', jp: '2025-07-22', kr }] },
+        model: JSON.parse(files.find((f) => f.path === 'kr-jp-offset.json')!.content),
+        presence: { checkedAt: '2026-12-23', cards: [], supports: listed ? ['1'] : [] },
+      });
+    const filled = dates(null, true);
+    expect(filled.supports[0]!.dates).toMatchObject({ krDate: null, krEstimated: '2026-11-10' });
+    expect(filled.presenceFilled).toEqual(['support 1']);
+    expect(dates('2026-11-10', true).supports[0]!.dates.krDate).toBe('2026-11-10');
+  });
+
+  it('GameTora 출시일 스냅숏으로 확정한 카드(인벤 한국 목록에도 있음)', () => {
+    for (const [id, day] of [
+      ['103103', '2026-10-30'],
+      ['20089', '2026-10-30'],
+      ['110902', '2026-11-10'],
+      ['111301', '2026-11-10'],
+      ['30259', '2026-11-10'],
+      ['10129', '2026-11-10'],
+      ['30263', '2026-11-19'],
+      ['30269', '2026-12-18'],
+      ['10084', '2024-02-07'],
+    ] as const)
+      expect(all.get(id), id).toMatchObject({ krDate: day, krEstimated: null });
+    // GameTora에는 날짜가 있지만 사용자가 한국 미출시로 확인했고 인벤 목록에도 없다
+    expect(all.get('30240')).toMatchObject({ krDate: null });
   });
 
   it('공식 근거(보도자료, R은 같은 캐릭터 SSR 일정에서 추론)가 있는 4.5주년 7장은 overrides로 krDate 2026-12-13', () => {

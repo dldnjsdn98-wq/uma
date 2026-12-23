@@ -410,6 +410,8 @@ export type TrainingRecognitionEvent =
       hintLv: number | null;
       /** 표시된 필요 Pt */
       cost: number | null;
+      /** Pt 자리에 '획득 완료' 표시가 있음(이미 배운 스킬). 그때 hintLv·cost는 null이다. 모르면 없음 */
+      acquired?: boolean;
       raw: string[];
     }
   | {
@@ -434,4 +436,6 @@ export type TrainingRecognitionEvent =
       supports: CandidateAlternative[][];
       /** 부모 2칸 */
       parents: CandidateAlternative[][];
+      /** 시나리오 이름 원문(다수결). 못 읽었거나 그 자리를 모르는 프로필이면 없음. 시나리오 대조는 domain */
+      scenario?: string;
     };
