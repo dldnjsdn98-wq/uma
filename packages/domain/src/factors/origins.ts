@@ -103,7 +103,7 @@ export const factorSkillIds = (
 ];
 
 /** 같은 길로 볼 스킬(자기 포함): 같은 계열에서 약점 스킬을 뺀 것. 약점 스킬이면 자기뿐 */
-function kinOf(skillId: string, index: SkillIndex): readonly string[] {
+export function kinOf(skillId: string, index: SkillIndex): readonly string[] {
   const self = index.byId(skillId);
   if (!self || isWeakness(self)) return [skillId];
   return index.family(skillId).filter((id) => {
