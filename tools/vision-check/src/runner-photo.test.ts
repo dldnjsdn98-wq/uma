@@ -251,10 +251,14 @@ describe('스킬 탭(태블릿 실기기 캡처)', () => {
     [720, 0, 42],
     [720, 60, 38],
   ])(
-    '폭 %i, JPEG %i: 틀린 값이 없고 못 읽은 것은 알린다',
+    '폭 %i, JPEG %i: 스탯·적성을 다 읽고, 스킬은 틀린 값이 없고 못 읽은 것은 알린다',
     async (width, quality, min) => {
       let found = 0;
-      for (const file of files) found += expectHonest(file, await read(file, width, quality));
+      for (const file of files) {
+        const r = await read(file, width, quality);
+        found += expectHonest(file, r);
+        expect(r.aptitudes).toEqual(aptitudes);
+      }
       expect(found).toBeGreaterThanOrEqual(min);
     },
     60_000,

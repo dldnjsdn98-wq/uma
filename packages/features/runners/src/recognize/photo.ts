@@ -117,7 +117,7 @@ function toName(text: string, ring: Ring | 'none' | null, names: SkillTextContex
 }
 
 /** 스킬 목록의 이름을 읽는다. unit은 스탯 칸 폭(스킬 탭일 때). 스킬 획득 화면이면 null */
-async function readList(
+export async function readList(
   source: RgbaImage,
   unit: number | null,
   ocr: OcrEngine,
@@ -136,6 +136,8 @@ async function readList(
   const clear = new Set<string>();
   /** 이름 칸에 글자가 있는데 아무것도 읽지 못한 줄이 있음 */
   let blank = false;
+  /** 영문 이름으로도 읽을지. 한 번 실패하면 이 사진에서는 그만둔다 */
+  let english = true;
   for (const line of list) {
     const ring = endRing(img, line.rect);
     const fix = (t: string) => toName(t, ring, names);
@@ -151,7 +153,16 @@ async function readList(
         };
       };
       const kor = await again('kor');
-      const best = isName(kor.text) || HANGUL.test(kor.text + text) ? kor : await again('eng');
+      let best = kor;
+      if (english && !isName(kor.text) && !HANGUL.test(kor.text + text)) {
+        try {
+          best = await again('eng');
+        } catch (e) {
+          // 영어 데이터는 처음 쓸 때 따로 받는다. 못 받아도 이미 읽은 것은 살린다
+          if (signal?.aborted) throw e;
+          english = false;
+        }
+      }
       if (isName(best.text) || !text) ({ text, confidence } = best);
     }
     text = fix(text);

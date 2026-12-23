@@ -28,6 +28,7 @@
 | 스탯 표 찾기, 스탯·적성 칸, 고른 탭 | `header.ts`     |
 | 적성 글자                           | `letter.ts`     |
 | 스킬 이름 줄 고르기                 | `name-lines.ts` |
+| 이름 끝의 ○·◎                       | `ring.ts`       |
 | 글자 → 스킬                         | `skill-text.ts` |
 | 사진 한 장                          | `photo.ts`      |
 | 여러 장 합치기, 주자에 넣기         | `merge.ts`      |
