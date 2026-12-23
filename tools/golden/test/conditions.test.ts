@@ -9,7 +9,7 @@ import { parseCondition, judgeSkill, type SkillJudgement } from '@uma/domain/con
 import { raceContext, type RunningStyle } from '@uma/domain/race';
 import { competitionById, index, skillsFile } from './goals.ts';
 import { legacyJudge, usesBasisDistance } from './legacy-judge.ts';
-import { readJson } from './load.ts';
+import { readJson, skillDetailsFile } from './load.ts';
 
 interface GoldenConditions {
   skillIds: string[];
@@ -82,6 +82,19 @@ describe('조건 판정 골든', () => {
     expect(j('201022').verdict).toBe('banned'); // 앞지르기 금지: 목록에 있음
     expect(j('200133').reason).toBe('mismatch'); // 근간거리×: 2200m는 비근간 → 발동 안 함(현행은 키 오타로 통과)
     expect(j('200143')).toMatchObject({ verdict: 'ng', reason: 'penalty' }); // 비근간거리×
+  });
+
+  it('출발 지연 배율(효과 10)로 자기 페널티가 되는 스킬은 게이트 난동 하나다(D151)', () => {
+    const hasDelayRate = new Set(
+      skillDetailsFile()
+        .items.filter((d) => d.groups.some((g) => g.effects.some((e) => e.type === 10)))
+        .map((d) => d.id),
+    );
+    // 배율을 줄이는 집중력·컨센트레이션·진화 스킬은 페널티가 아니다
+    expect(hasDelayRate.size).toBeGreaterThan(1);
+    expect(
+      index.all.filter((s) => hasDelayRate.has(s.id) && s.harm === 'penalty').map((s) => s.id),
+    ).toEqual(['200433']);
   });
 
   it('데이터의 모든 조건 항을 문법대로 읽는다(문법 밖 raw 항 0개)', () => {
