@@ -64,6 +64,33 @@ describe('scenarios.json', () => {
     expect(matchScenario('온천에서 푹 쉬고 싶은 날입니다', items)).toBeNull();
   });
 
+  it('두 줄로 적힌 긴 이름은 한 줄만 읽어도 맞춘다. 너무 짧거나 여럿에 맞으면 모른다(D166)', () => {
+    // 정식 이름은 T01이 별칭으로 넣는다. 그 전의 자료로도 돌도록 여기서 더한다
+    const full: Record<string, string> = {
+      'grand-live': '이어라, 비춰라, 빛나라. 우리의 그랜드 라이브',
+      larc: "Reach for the stars Project L'Arc",
+      mujinto: '무인도에 어서 오세요 -DESIGN YOUR ISLAND-',
+    };
+    const list = items.map((s) => ({ ...s, aliases: [...s.aliases, full[s.id] ?? s.nameKo] }));
+    const id = (raw: string) => matchScenario(raw, list)?.id ?? null;
+    expect(id('이어라, 비춰라, 빛나라.')).toBe('grand-live');
+    expect(id('이어라, 비춰라')).toBe('grand-live');
+    // 네 글자면 똑같아야 한다
+    expect(id('이어라, 비')).toBe('grand-live');
+    expect(id('이어러, 비')).toBeNull();
+    expect(id('이어라, 비춰라, 빗나라. 우리')).toBe('grand-live');
+    expect(id('우리의 그랜드 라이브')).toBe('grand-live');
+    expect(id('Reach for the')).toBe('larc');
+    expect(id("the stars Project L'Arc")).toBe('larc');
+    expect(id('-DESIGN YOUR ISLAND-')).toBe('mujinto');
+    expect(id('이어라')).toBeNull();
+    // 두 시나리오의 앞부분이다
+    const twin = list.map((s) =>
+      s.id === 'uaf' ? { ...s, aliases: ['이어라, 비춰라, 달려라'] } : s,
+    );
+    expect(matchScenario('이어라, 비춰라', twin)).toBeNull();
+  });
+
   it('읽은 글자로 저장된 기록도 다시 맞추고, 인자 평가로 넘긴다(D166)', () => {
     const log = [
       {

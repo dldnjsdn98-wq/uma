@@ -26,6 +26,9 @@ export function resolveScenario(
 const SCENARIO_MATCH_MIN = 0.7;
 /** 읽은 글자 안에서 찾을 이름의 최소 글자 수. 더 짧으면(온천, 메카) 우연히 들어 있을 수 있다 */
 const SCENARIO_PART_MIN = 3;
+/** 이름의 한 줄로 볼 최소 글자 수와 비슷함(네 글자면 똑같아야 하고, 길면 한두 글자를 잘못 읽어도 된다) */
+const SCENARIO_LINE_MIN = 4;
+const SCENARIO_LINE_SAME = 0.8;
 
 /**
  * 화면에서 읽은 이름 → 시나리오. 한두 글자를 잘못 읽어도 찾고, 뚜렷하지 않으면 null.
@@ -47,12 +50,19 @@ export function matchScenario(
     .sort((a, b) => b.score - a.score);
   if (first && first.score >= SCENARIO_MATCH_MIN && first.score - (next?.score ?? 0) >= 0.1)
     return first.s;
-  const inside = items.filter((s) =>
-    [s.nameKo, ...s.aliases]
-      .map(textKey)
-      .some((n) => n.length >= SCENARIO_PART_MIN && want.includes(n)),
+  const having = (test: (name: string) => boolean) =>
+    items.filter((s) => [s.nameKo, ...s.aliases].map(textKey).some(test));
+  const inside = having((n) => n.length >= SCENARIO_PART_MIN && want.includes(n));
+  if (inside.length) return inside.length === 1 ? inside[0]! : null;
+  // 화면은 긴 이름을 두 줄로 적고 인식기는 그중 한 줄만 읽는다: 이름의 앞부분이나 뒷부분이면 그것이다
+  const size = want.length;
+  if (size < SCENARIO_LINE_MIN) return null;
+  const line = having(
+    (n) =>
+      n.length > size &&
+      [n.slice(0, size), n.slice(-size)].some((x) => similarity(want, x) >= SCENARIO_LINE_SAME),
   );
-  return inside.length === 1 ? inside[0]! : null;
+  return line.length === 1 ? line[0]! : null;
 }
 
 export interface ScenarioListOptions {
