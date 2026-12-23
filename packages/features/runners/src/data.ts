@@ -4,7 +4,6 @@ import { buildSkillIndex, type SkillIndex } from '@uma/domain/skills';
 import { buildSkillDictionary, type SkillDictionary } from '@uma/domain/training';
 import { DATA_BASE } from '@uma/runtime';
 import type { Course, SkillDetail } from '@uma/schema/data';
-import { hasKoreanName } from './recognize/skill-text.ts';
 
 let client: DataClient | null = null;
 const data = (): DataClient =>
@@ -27,7 +26,7 @@ export function loadRunnersData(): Promise<RunnersData> {
         catalog,
         index,
         details: new Map(details.items.map((d) => [d.id, d])),
-        names: buildSkillDictionary(index.all.filter(hasKoreanName)),
+        names: buildSkillDictionary(index.all.filter((s) => s.localized)),
       };
     })
     .catch((e: unknown) => {

@@ -69,13 +69,3 @@ export const splitSkillText = (text: string, names: SkillDictionary): string[] =
   text
     .split(/[\n\t]+/)
     .flatMap((line) => (names.match(cleanName(line))?.score === 1 ? [line] : line.split(/[,，]/)));
-
-/**
- * 이름이 한국어인지. 데이터의 localized는 가운뎃점(・)이 든 한국어 이름도 미확인으로 두어
- * ('레이스의 진수・체' 등 56개) 이름을 찾을 때는 글자로 가른다
- */
-export const hasKoreanName = (s: { name: string; localized: boolean }): boolean =>
-  s.localized ||
-  (/[가-힣]/.test(s.name) &&
-    !/[\u3041-\u3096\u30a1-\u30fa]/.test(s.name) &&
-    !s.name.includes('미확인'));

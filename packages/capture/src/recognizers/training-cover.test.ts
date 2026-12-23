@@ -94,8 +94,89 @@ describe('이벤트 화면', () => {
     expect(await r.recognize(frame(0, infoOf('training-event', EVENT, [panel])), ctx)).toEqual([]);
     expect(read).toEqual([]);
     const bubble = { x: 860, y: 360, width: 140, height: 140 };
-    const e = await r.recognize(frame(1, infoOf('training-event', EVENT, [bubble])), ctx);
+    // 패널을 접은 프레임은 패널이 아직 찍혀 있을 수 있어 건너뛴다(D131)
+    expect(await r.recognize(frame(1, infoOf('training-event', EVENT, [bubble])), ctx)).toEqual([]);
+    const e = await r.recognize(frame(2, infoOf('training-event', EVENT, [bubble])), ctx);
     expect(e[0]).toMatchObject({ type: 'training-event', title: '모퉁이에선 조심' });
+  });
+});
+
+describe('패널을 옮기는 중(D131)', () => {
+  const EVENT = {
+    title: [0.15, 0.19, 0.8, 0.03],
+    choice0: [0.1, 0.4, 0.8, 0.03],
+    choice1: [0.1, 0.5, 0.8, 0.03],
+  };
+  /** 제목은 y 380~440 */
+  const at = (y: number, height = 300) => ({ x: 100, y, width: 600, height });
+  const titles = async (steps: [title: string, ...windows: Box[]][]) => {
+    const r = trainingEventRecognizer();
+    let title = '';
+    const { ctx } = context((y) => (y > 350 && y < 450 ? title : ''));
+    // 글자가 다르면 그림도 다르다
+    const plain = ctx.analyzer.crop;
+    ctx.analyzer.crop = async (id, r, w) => {
+      const img = await plain(id, r, w);
+      if (r.y > 350 && r.y < 450)
+        for (let i = 0; i < img.width * img.height; i++) {
+          const v = (i >> (title.startsWith('외장') ? 4 : 1)) % 2 ? 255 : 0;
+          img.data.fill(v, i * 4, i * 4 + 3);
+        }
+      return img;
+    };
+    const out: string[] = [];
+    for (const [i, [text, ...windows]] of steps.entries()) {
+      title = text;
+      const got = await r.recognize(frame(i, infoOf('training-event', EVENT, windows)), ctx);
+      for (const e of got)
+        if (e.type === 'training-event' && e.title) out.push(`${e.key} ${e.title}`);
+    }
+    return [...new Set(out)];
+  };
+
+  it('알려 준 자리가 화면보다 한 박자 빨라도 패널 글자를 제목으로 읽지 않는다', async () => {
+    // 패널이 제목 위(y 0)에서 아래(y 1000)로: 둘째 프레임에는 아직 제목 자리에 찍혀 있다
+    expect(
+      await titles([
+        ['모퉁이에선 조심', at(0)],
+        ['모퉁이에선 조심', at(0)],
+        ['외장 탱크 필수', at(1000)],
+        ['모퉁이에선 조심', at(1000)],
+        ['모퉁이에선 조심', at(1000)],
+      ]),
+    ).toEqual(['e1 모퉁이에선 조심']);
+    // 패널이 새로 열린 프레임, 닫힌 프레임도
+    expect(
+      await titles([
+        ['모퉁이에선 조심'],
+        ['모퉁이에선 조심'],
+        ['외장 탱크 필수', at(300)],
+        ['외장 탱크 필수'],
+        ['모퉁이에선 조심'],
+      ]),
+    ).toEqual(['e1 모퉁이에선 조심']);
+  });
+
+  it('패널을 띄운 채 다른 화면에서 오면 제목이 두 번 같아야 알린다. 버블만 있으면 바로 알린다', async () => {
+    expect(await titles([['외장 탱크 필수', at(1000)]])).toEqual([]);
+    expect(
+      await titles([
+        ['모퉁이에선 조심', at(1000)],
+        ['모퉁이에선 조심', at(1000)],
+      ]),
+    ).toEqual(['e1 모퉁이에선 조심']);
+    const bubble = { x: 860, y: 900, width: 140, height: 140 };
+    expect(await titles([['모퉁이에선 조심', bubble]])).toEqual(['e1 모퉁이에선 조심']);
+  });
+
+  it('제목에서 먼 곳에서 옮기면 그대로 읽는다', async () => {
+    expect(
+      await titles([
+        ['모퉁이에선 조심'],
+        ['모퉁이에선 조심', at(900)],
+        ['모퉁이에선 조심', at(1200)],
+      ]),
+    ).toEqual(['e1 모퉁이에선 조심']);
   });
 });
 

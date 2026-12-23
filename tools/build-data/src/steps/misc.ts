@@ -1,5 +1,6 @@
 import type { AffinityGroup, FactorDetail } from '@uma/schema/data';
 import { byId, sid, uniqSorted } from '../util';
+import { isKoreanName } from './korean-name';
 
 export function buildAffinity(src: any): AffinityGroup[] {
   return src.groups
@@ -25,14 +26,18 @@ export function buildFactorCatalog(src: any) {
   };
 }
 
-export function buildFactorDetails(src: any): FactorDetail[] {
+export function buildFactorDetails(src: any, unreleased: ReadonlySet<string>): FactorDetail[] {
+  /** 힌트 스킬이 모두 한국 미출시 카드의 것인 고유 인자 */
+  const isUnreleased = (e: any) =>
+    Boolean(e.hintSkillIds?.length) &&
+    e.hintSkillIds.every((id: unknown) => unreleased.has(sid(id)));
   return src.entries.map((e: any) => ({
     id: e.factorId != null && /^\d+$/.test(String(e.factorId)) ? String(e.factorId) : null,
     name: e.name,
     nameJa: e.japaneseName ?? null,
     category: e.category,
     kind: e.kind ?? null,
-    localized: Boolean(e.localized),
+    localized: Boolean(e.localized) && isKoreanName(e.name, isUnreleased(e)),
     verified: Boolean(e.verified),
     hintSkillIds: uniqSorted((e.hintSkillIds ?? []).map(sid)),
     rawType: typeof e.rawType === 'number' ? e.rawType : null,

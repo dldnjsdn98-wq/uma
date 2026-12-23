@@ -7,6 +7,7 @@ import type {
 import type { z } from 'zod';
 import type { SkillEvolution } from '../collect/skill-evolutions';
 import { byId, cmpStr, sid, uniqSorted } from '../util';
+import { isKoreanName } from './korean-name';
 
 export interface SkillsOutput {
   index: SkillIndexItem[];
@@ -15,9 +16,6 @@ export interface SkillsOutput {
   inherited: z.infer<typeof InheritedSkill>[];
   warnings: string[];
 }
-
-/** 가나·한자. 가운뎃점(・)과 장음 부호(ー)는 문자 체계가 '공용'이라 걸리지 않는다: 한국어 이름에도 쓴다 */
-const JAPANESE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
 
 type ConditionGroup = SkillIndexItem['conditionGroups'][number];
 
@@ -31,12 +29,17 @@ function conditionGroups(s: any): ConditionGroup[] {
     : (s.conditions ?? []).map((c: string) => ({ precondition: '', condition: c }));
 }
 
-function toIndexItem(id: string, s: any, cost: unknown, groups: ConditionGroup[]): SkillIndexItem {
+function toIndexItem(
+  id: string,
+  s: any,
+  cost: unknown,
+  groups: ConditionGroup[],
+  unreleased: boolean,
+): SkillIndexItem {
   return {
     id,
     name: s.name,
-    // 원본 localized가 true여도 이름이 일본어면 한국어 미확인으로 본다
-    localized: Boolean(s.localized) && !JAPANESE.test(s.name),
+    localized: Boolean(s.localized) && isKoreanName(s.name, unreleased),
     rarity: s.rarity,
     category: s.category,
     inherited: Boolean(s.inherited),
@@ -87,6 +90,8 @@ export function buildSkills(
   details: any,
   inheritedSrc: any,
   evolutions: readonly SkillEvolution[],
+  /** 한국에 나오지 않은 카드만 가진 스킬 */
+  unreleased: ReadonlySet<string>,
 ): SkillsOutput {
   const warnings: string[] = [];
   const detailById = new Map<string, any>(details.skills.map((d: any) => [sid(d.id), d]));
@@ -102,7 +107,7 @@ export function buildSkills(
       warnings.push(
         `skill ${id}: 조건 묶음 수 불일치(skills ${groups.length}, details ${detailGroups})`,
       );
-    index.push(toIndexItem(id, s, d?.cost, groups));
+    index.push(toIndexItem(id, s, d?.cost, groups, unreleased.has(id)));
     out.push(toDetail(id, s, d, groups));
   }
   linkEvolutions(index, evolutions);

@@ -19,6 +19,7 @@ import {
   contentKey,
   COVER_LINE,
   covered,
+  coveredBy,
   eraseCovered,
   MAX_TEXT_READS,
   NEW_TEXT,
@@ -230,11 +231,46 @@ async function titleReplaced(
   return !!other && !!before && similarity(other, before) >= SAME_TITLE;
 }
 
+/** 게임 폭의 이만큼은 돼야 패널이다. 늘 떠 있는 버블 때문에 모든 이벤트를 늦추지 않게 */
+const PANEL_WIDTH = 0.3;
+/** 창이 이만큼(프레임 폭 대비) 넘게 움직이거나 커지면 옮기는 중으로 본다 */
+const WINDOW_MOVED = 0.01;
+const sameWindow = (a: Rect, b: Rect, slack: number) =>
+  Math.abs(a.x - b.x) <= slack &&
+  Math.abs(a.y - b.y) <= slack &&
+  Math.abs(a.width - b.width) <= slack &&
+  Math.abs(a.height - b.height) <= slack;
+
+/** 두 자리를 모두 담는 사각형: 창이 그 사이 어디에 찍혔어도 들어간다 */
+const spanning = (a: Rect, b: Rect): Rect => {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return {
+    x,
+    y,
+    width: Math.max(a.x + a.width, b.x + b.width) - x,
+    height: Math.max(a.y + a.height, b.y + b.height) - y,
+  };
+};
+
+/**
+ * 우리 창이 방금 지나간 자리(D131). 알려 준 창 자리와 화면에 찍힌 자리는 한 박자 어긋날 수 있어, 옮기는 동안에는 앞의
+ * 자리와 지금 자리 사이를 모두 덮인 것으로 본다. 창이 열리거나 닫힌 때는 그 창의 자리다. 그대로면 빈 목록
+ */
+function sweptBy(before: readonly Rect[], now: readonly Rect[], slack: number): Rect[] {
+  if (before.length !== now.length) return [...before, ...now];
+  return now.flatMap((o, i) => (sameWindow(before[i]!, o, slack) ? [] : [spanning(before[i]!, o)]));
+}
+
 /** 이벤트 화면(TRN-04): 제목(다수결)과 선택지 원문 */
 export function trainingEventRecognizer(): ScreenRecognizer {
   let segment = 0;
   let reads = newReads();
   let last = '';
+  /** 바로 앞에 처리한 이벤트 프레임의 우리 창 자리 */
+  let windows: readonly Rect[] = [];
+  /** 패널을 띄운 채 다른 화면에서 막 왔다: 제목이 두 번 같게 읽힐 때까지 알리지 않는다 */
+  let unsure = false;
   const reset = () => {
     segment++;
     reads = newReads();
@@ -246,7 +282,15 @@ export function trainingEventRecognizer(): ScreenRecognizer {
     async recognize(frame, ctx) {
       if (frame.kindChanged) reset();
       const tr = region(frame, 'title');
-      if (!tr || covered(frame, tr, COVER_LINE)) return [];
+      const { occlusions = [], width, area } = frame.info;
+      // 다른 화면에서 막 왔으면 앞의 창 자리를 모른다
+      const swept = frame.kindChanged ? [] : sweptBy(windows, occlusions, width * WINDOW_MOVED);
+      windows = occlusions;
+      const panel = occlusions.some((o) => o.width >= area.width * PANEL_WIDTH);
+      unsure = panel && (frame.kindChanged || unsure);
+      if (!tr) return [];
+      if (coveredBy(swept, tr, 0)) return [];
+      if (covered(frame, tr, COVER_LINE)) return [];
       const v0 = vote();
       const done = v0.votes >= AGREE && !v0.conflict;
       if (!done && reads.tries < MAX_TEXT_READS) {
@@ -296,6 +340,8 @@ export function trainingEventRecognizer(): ScreenRecognizer {
             )) ?? [])
           : [];
       const v = vote();
+      if (unsure && (v.votes < AGREE || v.conflict)) return hints;
+      unsure = false;
       const { choices } = reads;
       const e: RecognitionEvent = {
         type: 'training-event',

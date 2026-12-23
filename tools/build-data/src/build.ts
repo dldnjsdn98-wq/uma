@@ -23,6 +23,7 @@ import { emitScenarios } from './emit/scenarios';
 import { emitSkills } from './emit/skills';
 import { checkEventSkills, emitTrainingEvents, fillEventSkills } from './emit/training-events';
 import { OVERRIDES } from './paths';
+import { unreleasedCardSkills } from './steps/korean-name';
 import { cmpStr, readJson, sha256, stringify } from './util';
 
 /** 추정일이 이만큼(일) 지났는데 krDate가 없으면 경고한다 */
@@ -63,6 +64,7 @@ export function buildAll(today: string = todayKst()): {
 
   // 여러 단계가 같이 쓰는 원본
   const skills = legacy('skills.json');
+  const inheritedSkills = legacy('inherited-skills.json');
   const releases = source('releases.json');
   const racetracks = source('racetracks.json');
   const tracksSrc = source('tracks.json');
@@ -70,10 +72,11 @@ export function buildAll(today: string = todayKst()): {
 
   const model = emitOffset(ctx, releases);
   const { cat, catMeta } = emitCatalog(ctx, model, skills, releases);
-  const sk = emitSkills(ctx, skills);
+  const unreleased = unreleasedCardSkills(cat.cards, inheritedSkills);
+  const sk = emitSkills(ctx, skills, inheritedSkills, unreleased);
   emitScenarios(ctx);
   const perf = emitPerformance(ctx);
-  emitFactors(ctx);
+  emitFactors(ctx, unreleased);
   const courses = emitCourses(ctx, racetracks, tracksSrc, trackNames);
   emitRaces(ctx, courses);
   const courseKeys = new Set(courses.map((c) => c.courseKey));
