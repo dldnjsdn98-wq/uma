@@ -20,6 +20,7 @@ const verdict = (now: string, best: string | null) =>
   }) as unknown as RunnerAnalysis['stamina'];
 const analysis = (checks: RunnerCheck[], patch: Partial<RunnerAnalysis> = {}): RunnerAnalysis => ({
   goalId: 'g',
+  hasSkills: true,
   checks,
   missing: [],
   coverage: { required: { have: 0, total: 0 }, core: { have: 3, total: 10 } },

@@ -16,6 +16,7 @@
     "@tesseract.js-data/eng": "1.0.0",
     "@tesseract.js-data/kor": "1.0.0",
     "@uma/feature-factors": "workspace:*",
+    "@uma/feature-runners": "workspace:*",
     "@uma/domain": "workspace:*",
     "@uma/schema": "workspace:*"
   }

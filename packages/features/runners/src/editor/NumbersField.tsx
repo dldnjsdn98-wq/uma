@@ -1,13 +1,13 @@
 /** 스탯 5개와 현재 목표에 쓰는 적성 3칸 */
 import type { ComponentChildren } from 'preact';
-import { GRADE_LABELS, type AptitudeKey } from '@uma/domain/grades';
+import { APTITUDE_KEYS, GRADE_LABELS, type AptitudeKey } from '@uma/domain/grades';
 import { targetAptitudeKeys } from '@uma/domain/goal';
 import { RUNNER_STATS } from '@uma/domain/runner-analysis';
 import type { GoalProfile } from '@uma/schema/goal';
 import { Field, HelpIcon, NumberField, Select } from '@uma/ui';
 import { m } from '../messages.ts';
 import { aptKey, setAptitude, setStat, statKey } from '../model.ts';
-import type { Runner } from '../store.ts';
+import { MAX_STAT, type Runner } from '../store.ts';
 import { ConfirmButton } from './ConfirmButton.tsx';
 import { Group } from './Group.tsx';
 
@@ -43,7 +43,7 @@ export function StatsField({ runner, edit }: { runner: Runner; edit: Edit }) {
               label={m.stats[k]}
               allowEmpty
               min={1}
-              max={2500}
+              max={MAX_STAT}
               value={runner.stats[k]}
               onChange={(v) => edit((r) => setStat(r, k, v))}
             />
@@ -64,7 +64,12 @@ export function AptitudesField({
   profile: GoalProfile;
 }) {
   const keys = targetAptitudeKeys({ ...profile.race, pace: profile.goal.pace });
-  const list: AptitudeKey[] = [keys.ground, keys.distance, keys.style];
+  const target: AptitudeKey[] = [keys.ground, keys.distance, keys.style];
+  // 사진에서 읽은 다른 적성도 확인할 때까지는 보인다
+  const pending = APTITUDE_KEYS.filter(
+    (k) => !target.includes(k) && runner.review.includes(aptKey(k)),
+  );
+  const list = [...target, ...pending];
   return (
     <Group
       id="aptitudes"

@@ -31,6 +31,7 @@ function ruleChecks(
   runner: RunnerInput,
   { profile }: Pick<RunnerContext, 'profile'>,
   ownedIds: readonly string[],
+  hasSkills: boolean,
 ): RunnerCheck[] {
   const keys: Record<AptitudeTarget, AptitudeKey> = targetAptitudeKeys({
     ...profile.race,
@@ -38,8 +39,8 @@ function ruleChecks(
   });
   const { rules } = evaluateBalance(
     {
-      // 스킬을 하나도 넣지 않았으면 부족이 아니라 모르는 것이다
-      ...(ownedIds.length > 0 ? { skillIds: ownedIds } : {}),
+      // 스킬을 넣지 않았으면 부족이 아니라 모르는 것이다
+      ...(hasSkills ? { skillIds: ownedIds } : {}),
       aptitudes: {
         ground: runner.aptitudes[keys.ground],
         distance: runner.aptitudes[keys.distance],
@@ -86,14 +87,15 @@ export function buildChecks(
   ctx: Pick<RunnerContext, 'profile'>,
   parts: {
     ownedIds: readonly string[];
+    hasSkills: boolean;
     needs: readonly TriggerNeed[];
     required: Coverage;
     stats: readonly StatRow[];
     stamina: RunnerStamina;
   },
 ): RunnerCheck[] {
-  const hasSkills = parts.ownedIds.length > 0;
-  const rules = ruleChecks(runner, ctx, parts.ownedIds);
+  const { hasSkills } = parts;
+  const rules = ruleChecks(runner, ctx, parts.ownedIds, hasSkills);
   const of = (kind: RunnerCheck['kind']) => rules.filter((r) => r.kind === kind);
   const list: RunnerCheck[] = [
     ...parts.needs.map((need): RunnerCheck => {

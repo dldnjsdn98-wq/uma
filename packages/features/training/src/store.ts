@@ -1,7 +1,7 @@
 /**
  * 육성 도우미 저장(TRN-06). 프레임·화면은 저장하지 않는다. 세션마다 기록(이벤트 소싱 log)과 목록 표시용 요약만 둔다.
  * - training.sessions(keyed): { id, createdAt, updatedAt, log, summary }
- * - training.settings(single): 지금 보는 세션, 오버레이 클릭 통과
+ * - training.settings(single): 지금 보는 세션, 오버레이 클릭 통과, 추천 보기
  * - training.myEvents(keyed): 내 이벤트 기록(TRN-10)
  */
 import { z } from 'zod';
@@ -51,6 +51,8 @@ export const sessionsStore = defineStore<TrainingSessionRecord>({
 const settingsSchema = z.object({
   activeId: z.string().nullable(),
   clickThrough: z.boolean(),
+  /** 추천 행동(TRN-13) 보기. 없으면 켬 */
+  advice: z.boolean().optional(),
 });
 export type TrainingSettings = z.infer<typeof settingsSchema>;
 

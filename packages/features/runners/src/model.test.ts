@@ -50,9 +50,21 @@ describe('주자 값', () => {
   });
 
   it('카드를 바꾸면 본체 고유만 바뀐다', () => {
-    const r = setCard(addSkills(base, ['5']), '200201', uniquesOf);
+    const r = setCard(addSkills(base, ['5']), '200201', uniquesOf, () => []);
     expect(r.cardId).toBe('200201');
     expect(r.skillIds).toEqual(['5', '200021']);
+  });
+
+  it('카드를 고르기 전에 계승으로 읽은 본체 고유는 본체 고유로 바뀐다', () => {
+    const read: Runner = {
+      ...newRunner('a', '가', null),
+      skillIds: ['900021', '900099'],
+      review: ['skill:900021', 'skill:900099'],
+    };
+    const parentsOf = (id: string) => (id === '900021' ? ['200021'] : ['999']);
+    const r = setCard(read, '200201', uniquesOf, parentsOf);
+    expect(r.skillIds).toEqual(['900099', '200021']);
+    expect(r.review).toEqual(['skill:900099']);
   });
 
   it('적성을 비우면 칸이 사라지고, 스킬은 중복 없이 들어간다', () => {

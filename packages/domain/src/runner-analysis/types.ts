@@ -138,6 +138,8 @@ export type RunnerStamina =
 
 export interface RunnerAnalysis {
   goalId: string;
+  /** 본체 고유 말고 습득 스킬을 하나라도 넣었는지. 아니면 스킬 항목은 모두 확인 필요다 */
+  hasSkills: boolean;
   checks: readonly RunnerCheck[];
   /** 필수·핵심 가운데 없는 것(고유·진화 발동 → 필수 → 목표 순위) */
   missing: readonly MissingSkill[];

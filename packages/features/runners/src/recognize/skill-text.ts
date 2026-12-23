@@ -20,11 +20,12 @@ export interface SkillReads {
   unknown: string[];
 }
 
-/** "스칼렛 릴리의 고양 Lv.4"의 레벨과 목록 기호를 뗀다 */
+/** "스칼렛 릴리의 고양 Lv.4"의 레벨과 목록 기호를 뗀다. 글자 인식은 끝의 ○를 자음 ㅇ으로 읽는다 */
 const clean = (raw: string) =>
   raw
     .replace(/^[\s\-*•·]+/, '')
     .replace(/\s*(?:Lv|레벨)\s*\.?\s*\d+\s*$/i, '')
+    .replace(/([가-힣])\s*ㅇ\s*$/, '$1○')
     .trim();
 
 /** 본체 고유와 계승은 이름이 같다. 주자 카드의 고유면 본체 고유로 본다 */

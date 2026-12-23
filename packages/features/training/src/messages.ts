@@ -1,7 +1,10 @@
 /**
  * 육성 도우미 문구(docs/05 6장). 버튼은 동사, 라벨은 명사, 메시지는 한 줄.
  */
+import { advice } from './advice/messages.ts';
+
 export const m = {
+  advice,
   title: '육성 도우미',
   startManual: '직접 시작',
   connect: '게임 화면 연결',
@@ -115,6 +118,7 @@ export const m = {
     chara: '육성마',
     common: '공통',
     shared: '여러 카드',
+    varies: '카드마다 다름',
     noData: '이벤트 자료가 없어요',
     noDeck: '덱을 정하면 카드별 남은 이벤트를 보여 줘요',
     important: '목표 스킬 힌트',

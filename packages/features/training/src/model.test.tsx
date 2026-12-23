@@ -577,6 +577,25 @@ describe('오버레이: 내 이벤트 기록(TRN-10)', () => {
     }
   });
 
+  it('카드마다 결과가 다른 이벤트에는 표시를 붙인다(D127)', () => {
+    const one = index.all.find((x) => x.event.choices.some((c) => c.kind === 'choice'))!;
+    const a = { ...one, owner: { kind: 'shared' as const } };
+    const b = { ...a, event: { ...a.event, id: 'other' } };
+    const shown = (...all: (typeof a)[]) => {
+      const events = { all, owners: [], byId: (id: string) => all.find((x) => x.event.id === id) };
+      const state = replay([E('e:9', { kind: 'event', title: one.event.nameKo, choices: [] })], {
+        events,
+        skills,
+      });
+      return overlaySnapshot({ ...base, events, state });
+    };
+    expect(shown(a).event!.varies).toBeUndefined();
+    const snap = shown(a, b);
+    expect(snap.event!.varies).toBe(true);
+    render(<OverlayView snap={snap} clickThrough={false} />);
+    expect(screen.getByText(m.events.varies)).toBeTruthy();
+  });
+
   it('고를 것이 없는 이벤트는 자료에 있어도, 내 기록이어도 알리지 않는다(D114)', () => {
     const none = {
       ...index.all[0]!,

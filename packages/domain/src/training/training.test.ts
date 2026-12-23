@@ -38,6 +38,8 @@ import {
   parentSkillFactors,
   skillRowsSummary,
   buildTitleLookup,
+  variesByCard,
+  type EventIndex,
   choiceLabels,
   hasChoices,
   distinctEvents,
@@ -1257,6 +1259,61 @@ describe('리뷰 7·8: 스킬 이름 사전', () => {
   });
 });
 
+describe('같은 이벤트를 다시 읽음(D127)', () => {
+  const events = (owner: 'shared' | 'support') => {
+    const base = index.byId('s30001-00000002')!;
+    const make = (id: string, label: string, step: number | null = null) => ({
+      ...base,
+      owner: owner === 'shared' ? { kind: owner } : { kind: owner, id: `9${id}`, slot: 6 },
+      event: {
+        ...base.event,
+        id,
+        step,
+        choices: [{ index: 0, label, kind: 'choice' as const, outcomes: [] }],
+      },
+    });
+    return (...list: [string, string, (number | null)?][]) => {
+      const all = list.map((x) => make(...x));
+      return {
+        all,
+        owners: [],
+        byId: (id: string) => all.find((x) => x.event.id === id),
+      } as EventIndex;
+    };
+  };
+  const title = index.byId('s30001-00000002')!.event.nameKo;
+  const read = (key: string, at: number): TrainingEntry => ({
+    ...E(key, { kind: 'event', title, choices: [] }),
+    at,
+  });
+  const turn = (key: string, date: string) => hud(key, date, [100, 100, 100, 100, 100]);
+
+  it('덱에 없는 카드의 이벤트는 다시 읽어도 다른 카드의 것으로 넘어가지 않는다', () => {
+    for (const owner of ['shared', 'support'] as const) {
+      const idx = events(owner)(['a', '스태미나 +10'], ['b', '스태미나 +11~12']);
+      const s = replay([read('e1', 0), read('e2', 9e5), read('e3', 18e5)], { ...ctx, events: idx });
+      expect(s.current).toMatchObject({ eventId: 'a' });
+      expect(s.current!.sure).toBeUndefined();
+      expect(Object.keys(s.seen)).toEqual(['a']);
+    }
+  });
+
+  it('연속 이벤트: 같은 턴에 바로 다시 읽으면 그 단계, 다음 턴이면 다음 단계', () => {
+    const idx = events('shared')(['a', '가', 1], ['b', '나', 2]);
+    const cur = (...log: TrainingEntry[]) => replay(log, { ...ctx, events: idx }).current!.eventId;
+    const first = [turn('h1', '주니어급 7월 전반'), read('e1', 0)];
+    expect(cur(...first, read('e2', 5000))).toBe('a');
+    expect(cur(...first, turn('h2', '주니어급 7월 후반'), read('e2', 9000))).toBe('b');
+  });
+
+  it('카드마다 결과가 다른지', () => {
+    const two = events('shared')(['a', '가'], ['b', '나']);
+    expect(variesByCard(two, two.all[0]!)).toBe(true);
+    const steps = events('shared')(['a', '가', 1], ['b', '나', 2]);
+    expect(variesByCard(steps, steps.all[0]!)).toBe(false);
+  });
+});
+
 describe('데뷔 전 턴 나누기(D106, 실기기 APK 120)', () => {
   /** [남은 턴, 스탯, Pt, 체력]. 남은 턴 0·44·null은 못 읽었거나 잘못 읽은 값 */
   type Read = [left: number | null, stats: number[], pt: number, energy: number];
@@ -1291,6 +1348,20 @@ describe('데뷔 전 턴 나누기(D106, 실기기 APK 120)', () => {
       [6, 6, 230],
       [7, 5, 239],
     ]);
+  });
+
+  it('남은 턴을 뒤로 잘못 읽어도 앞 턴의 줄을 덮지 않고, 헛 줄도 남지 않는다(D128)', () => {
+    const TWO: Read = [2, [241, 141, 195, 83, 113], 274, 62];
+    const want = [
+      [6, 6, 230],
+      [7, 5, 239],
+      [10, 2, 274],
+    ];
+    // 2를 9로 읽었다가(또는 못 읽었다가) 바로 읽음
+    expect(rows(run([SIX, FIVE, as(TWO, 9), TWO]))).toEqual(want);
+    expect(rows(run([SIX, FIVE, as(TWO, null), TWO]))).toEqual(want);
+    // 끝내 바로 읽지 못하면 다음 턴으로 짐작한다
+    expect(rows(run([SIX, FIVE, as(TWO, 9)]))).toEqual([...want.slice(0, 2), [8, 4, 274]]);
   });
 
   it('남은 턴을 못 읽거나 0·44로 읽어도 값이 나아갔으면 다음 턴, 그대로면 같은 턴', () => {

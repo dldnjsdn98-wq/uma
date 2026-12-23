@@ -1,5 +1,11 @@
 import { readFileSync } from 'node:fs';
-import { buildEventIndex, buildTitleLookup, distinctEvents, replay } from '@uma/domain/training';
+import {
+  buildEventIndex,
+  buildTitleLookup,
+  distinctEvents,
+  replay,
+  variesByCard,
+} from '@uma/domain/training';
 import { TrainingEventsFile, TrainingEventTitlesFile } from '@uma/schema/data';
 import { describe, expect, it } from 'vitest';
 import raw from '../../../data/generated/events/titles.json';
@@ -49,6 +55,8 @@ describe('이벤트 제목 색인(덱을 모를 때 대조)', () => {
     const near = find('꽃집에서의 1페이지');
     expect([near.owners, near.kinds, near.current.sure]).toEqual([6, 2, undefined]);
     expect(near.current.eventId).not.toContain('30081');
+    expect(variesByCard(near.index, near.index.byId(near.current.eventId!)!)).toBe(true);
+    expect(variesByCard(same.index, same.index.byId(same.current.eventId!)!)).toBe(false);
     // 주인을 모르므로 남은 이벤트 목록에는 넣지 않는다
     expect(near.index.owners).toEqual([]);
     // 모든 육성마에게 있는 제목은 찾지 않는다

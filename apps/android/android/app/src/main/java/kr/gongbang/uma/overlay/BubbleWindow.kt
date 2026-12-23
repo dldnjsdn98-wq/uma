@@ -13,15 +13,22 @@ import kr.gongbang.uma.R
 
 /** 버블 창의 뷰(아이콘 + 배지)와 창 위치. 띄우고 옮기는 일은 OverlayController가 한다 */
 internal class BubbleWindow(private val app: Context, private val screen: OverlayScreen, prefs: OverlayPrefs) {
-    private val iconBg = GradientDrawable().apply {
-        shape = GradientDrawable.OVAL
-        setColor(ContextCompat.getColor(app, R.color.overlay_bubble))
-    }
     private val icon = ImageView(app).apply {
         setImageResource(R.mipmap.ic_launcher_round)
-        background = iconBg
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(ContextCompat.getColor(app, R.color.overlay_bubble))
+        }
         elevation = screen.dp(4).toFloat()
         contentDescription = app.getString(R.string.overlay_bubble)
+    }
+
+    /** 클릭 통과 표시 테두리. 불투명한 아이콘이 버블을 꽉 채우므로 배경이 아니라 아이콘 위에 따로 그린다(크기는 아이콘과 같다) */
+    private val ring = View(app).apply {
+        visibility = View.GONE
+        elevation = screen.dp(5).toFloat() // 아이콘(4)과 배지(6) 사이
+        outlineProvider = null // 그림자는 아이콘 것만
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
     private val badge = TextView(app).apply {
         visibility = View.GONE
@@ -40,6 +47,7 @@ internal class BubbleWindow(private val app: Context, private val screen: Overla
     val root = FrameLayout(app).apply {
         val size = screen.dp(ICON_DP)
         addView(icon, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
+        addView(ring, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
         addView(badge, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, screen.dp(18), Gravity.TOP or Gravity.END))
     }
     private val total = screen.dp(ICON_DP) + screen.dp(8)
@@ -48,7 +56,11 @@ internal class BubbleWindow(private val app: Context, private val screen: Overla
     /** 겉모습: 클릭 통과 중이면 강조색 테두리를 두르고 아이콘을 흐리게(패널을 누를 수 없다는 표시) */
     fun style(clickThrough: Boolean) {
         val s = ClickThroughUi.bubble(clickThrough)
-        iconBg.setStroke(screen.dp(s.ringDp), ContextCompat.getColor(app, R.color.overlay_clickthrough))
+        ring.visibility = if (s.ringDp > 0) View.VISIBLE else View.GONE
+        ring.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setStroke(screen.dp(s.ringDp), ContextCompat.getColor(app, R.color.overlay_clickthrough))
+        }
         icon.alpha = s.iconAlpha
         icon.contentDescription = app.getString(
             if (clickThrough) R.string.overlay_bubble_clickthrough else R.string.overlay_bubble,

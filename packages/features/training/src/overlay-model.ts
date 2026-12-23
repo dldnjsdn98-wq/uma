@@ -11,6 +11,7 @@ import {
   plannedNow,
   remainingEvents,
   summarizeChoice,
+  variesByCard,
   type EventIndex,
   type MyEventIndex,
   type SkillDictionary,
@@ -18,6 +19,7 @@ import {
 } from '@uma/domain/training';
 import type { TrainingCover } from '@uma/capture';
 import type { GoalProfile } from '@uma/schema/goal';
+import type { AdviceView } from './advice/view.ts';
 import type { DeckSlotView } from './deck-view.ts';
 import { m } from './messages.ts';
 import {
@@ -55,6 +57,8 @@ export interface OverlaySnapshot {
     title: string;
     /** 내 이벤트 기록(TRN-10)으로 맞춘 이벤트 */
     mine?: boolean;
+    /** 어느 카드의 이벤트인지 모르고, 카드마다 결과가 다르다(D127) */
+    varies?: boolean;
     choices: {
       label: string;
       effects: string[];
@@ -78,6 +82,8 @@ export interface OverlaySnapshot {
   unknownEvent?: { title: string };
   /** 덱에서 챙기려 했지만 놓친 스킬(TRN-11). 없으면 생략 */
   missed?: MissedView[];
+  /** 지금 할 만한 일(TRN-13, 최대 2). 없으면 생략 */
+  advice?: AdviceView[];
   /** 이 패널이 게임의 읽을 자리를 덮음(전체 화면 공유, D85). 없으면 생략 */
   cover?: NonNullable<TrainingCover>;
 }
@@ -103,6 +109,7 @@ interface SnapshotInput {
   gimmicks?: readonly GimmickCard[] | null;
   myEvents?: MyEventIndex | null;
   cover?: TrainingCover;
+  advice?: readonly AdviceView[];
 }
 
 export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
@@ -122,6 +129,7 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
     ...(i.gimmicks?.length ? { gimmicks: [...i.gimmicks] } : {}),
     ...(shown.unknownEvent ? { unknownEvent: shown.unknownEvent } : {}),
     ...(i.cover ? { cover: i.cover } : {}),
+    ...(i.advice?.length ? { advice: [...i.advice] } : {}),
     ...(missed.length ? { missed: missedView(missed) } : {}),
   };
 }
@@ -156,6 +164,7 @@ function shownEvent(
     return {
       event: {
         title: known.event.nameKo,
+        ...(i.events && variesByCard(i.events, known) ? { varies: true } : {}),
         choices: list.map((c) => {
           const sum = summarizeChoice(c);
           return {

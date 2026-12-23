@@ -9,6 +9,17 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'"
     />
+    <!-- 테마를 붙이기 전의 바탕(토큰 bg와 같은 값). 시작 화면에서 넘어올 때 번쩍이지 않게 한다. html 선택자라 테마(:root)가 이긴다 -->
+    <style>
+      html {
+        --uma-bg: #f5f6f3;
+      }
+      @media (prefers-color-scheme: dark) {
+        html {
+          --uma-bg: #111814;
+        }
+      }
+    </style>
     <title>인자 공방</title>
   </head>
   <body>

@@ -852,6 +852,12 @@ importers:
       '@uma/ui':
         specifier: workspace:*
         version: link:../../ui
+      '@uma/vision':
+        specifier: workspace:*
+        version: link:../../vision
+      '@uma/workers':
+        specifier: workspace:*
+        version: link:../../workers
       preact:
         specifier: ^10.29.8
         version: 10.29.8
@@ -1428,6 +1434,9 @@ importers:
       '@uma/feature-factors':
         specifier: workspace:*
         version: link:../../packages/features/factors
+      '@uma/feature-runners':
+        specifier: workspace:*
+        version: link:../../packages/features/runners
       '@uma/schema':
         specifier: workspace:*
         version: link:../../packages/schema

@@ -21,7 +21,9 @@ export const canFindCards = () => intents.has('deck.wantSkills');
 /** 빠진 스킬을 덱의 챙길 스킬(DECK-14)에 더한다. 덱 화면은 받는 쪽이 연다 */
 export async function findCards(skillIds: string[]): Promise<void> {
   try {
-    const { unknown } = await intents.send('deck.wantSkills', { skillIds });
+    const { added, unknown } = await intents.send('deck.wantSkills', { skillIds });
+    if (added > 0) toast.success(m.deck.added(added));
+    else if (unknown.length < skillIds.length) toast.show(m.deck.already);
     if (unknown.length > 0) toast.show(m.deck.skipped(unknown.length));
   } catch {
     toast.error(m.deck.failed);
