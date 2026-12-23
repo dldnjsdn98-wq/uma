@@ -40,15 +40,20 @@ export function RecordsTab() {
       key: 'trainee',
       header: m.records.trainee,
       cell: (r) => (
-        <span class="training-cell">
+        <span class="training-cell training-record">
           {r.summary.trainee ? (names.card(r.summary.trainee) ?? m.unknownCard) : '—'}
           {r.id === activeId.value && <Badge tone="accent">{m.records.current}</Badge>}
           {r.summary.ended && <Badge tone="neutral">{m.records.ended}</Badge>}
+          <span class="uma-muted training-record__turn">
+            {turnLabel(r.summary.lastTurn) ?? '—'}
+          </span>
         </span>
       ),
     },
     {
       key: 'turn',
+      // 폰과 넓은 창 사이에서는 육성마 칸 안에 보인다(training-record__turn)
+      narrow: 'hide',
       phone: { under: 'trainee' },
       header: m.records.turn,
       cell: (r) => turnLabel(r.summary.lastTurn) ?? '—',

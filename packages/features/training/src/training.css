@@ -254,3 +254,17 @@
   display: inline-flex;
   gap: var(--uma-space-1);
 }
+
+/* 기록 표: 폰과 넓은 창 사이(펼친 폴드·세로 태블릿)에서는 마지막 턴을 육성마 칸으로 옮기고 긴 이름은 줄을 바꾼다(D154) */
+.training-record {
+  white-space: normal;
+}
+.training-record__turn {
+  display: none;
+}
+@media (min-width: 641px) and (max-width: 1023px) {
+  .training-record__turn {
+    display: inline;
+    flex-basis: 100%;
+  }
+}
