@@ -12,6 +12,7 @@ import {
   type CandidateGroup,
   type FrameInfo,
   type LimitBreakRead,
+  type MatchParams,
   type Rect,
 } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
@@ -29,6 +30,13 @@ const LOW_RETRIES = 2;
 /** 한 프레임에 다시 대조하는 낮은 점수 카드 수(한 번에 실기기 0.5초 안팎: 여러 장이면 그동안 스크롤을 놓친다) */
 const LOW_PER_FRAME = 2;
 const LOW_SCORE = 0.5;
+/**
+ * 말 목록의 특징점 수: 목록 전체(카드 25~30장)를 한 번에 보면 기본 6000개로는 색이 옅은 카드가 몫을 못 받아 빠졌다
+ * (D89, 태블릿 하루 우라라). 넓이에 맞춰 늘린다. 스크롤 뒤 새로 드러난 좁은 줄은 기본과 같다
+ */
+const UMA_LIST_MATCH: Partial<MatchParams> = {
+  featureBudget: { min: 6000, max: 16000, pxPerFeature: 75 },
+};
 /** 목록 그림 서명 평균 차이가 이보다 크면 '바뀜'(카드가 다른 카드로 바뀐 정도, JPEG 잡음은 2~3) */
 const LIST_CHANGED = 12;
 
@@ -206,6 +214,7 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
       info.id,
       { x: list.x, y: list.y + (lo - offset), width: list.width, height: hi - lo },
       target,
+      target === 'cards' ? UMA_LIST_MATCH : undefined,
     );
     const skipped: Range[] = [];
     for (const g of groups) {

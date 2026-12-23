@@ -89,6 +89,10 @@ export function turnLabel(turn: number | null | undefined): string | null {
   return `${m.years[y]} ${mo}월 ${(turn - 1) % 2 ? '후반' : '전반'}`;
 }
 
+/** 줄의 턴 이름. 턴을 모르면 화면의 시기 글자라도(예: '주니어급 데뷔 이전', D106) */
+export const snapshotLabel = (t: { turn: number; dateText: string | null }): string =>
+  turnLabel(t.turn) ?? t.dateText ?? '—';
+
 export interface OwnerLabelSource {
   support(id: string): string | undefined;
   card(id: string): string | undefined;
