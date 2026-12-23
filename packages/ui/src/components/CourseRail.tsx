@@ -40,6 +40,8 @@ export interface CourseRailProps {
   start?: number;
   /** 눈금 간격(거리는 200m) */
   step?: number;
+  /** 끝이 눈금 간격과 맞지 않아도 끝에 눈금과 글자를 넣는다(결승 거리, 2500m 등). 기본 false */
+  endTick?: boolean;
   /** 눈금 글자: 기본 숫자 그대로. 거리면 `(v) => \`${v}m\`` */
   format?: (v: number) => string;
   /** 아래 띠: 코너·직선·오르막, 또는 주니어·클래식·시니어 구간 */
@@ -251,6 +253,7 @@ export function CourseRail({
   length,
   start = 0,
   step = 200,
+  endTick = false,
   format = (v) => String(v),
   segments = [],
   ranges = [],
@@ -272,6 +275,7 @@ export function CourseRail({
   // 글자 하나에 약 56px: 좁으면 눈금 글자를 건너뛴다
   const maxLabels = Math.max(2, Math.floor((W - 2 * PX) / minLabelSpacing));
   const labelEvery = Math.max(1, Math.ceil(ticks.length / maxLabels));
+  if (endTick && ticks.at(-1) !== length) ticks.push(length);
   const shownTicks = visibleTickLabels(
     ticks.map((t) => ({ x: x(t), label: format(t) })),
     labelEvery,

@@ -340,10 +340,10 @@ describe('CourseRail 깃발 글자 겹침', () => {
 
 describe('CourseRail 눈금 글자 겹침(D118)', () => {
   /** 폭 W인 레일의 눈금 글자와 자리. 글자 폭은 실제 화면에서 잰 값(숫자 6.7px, m 9.6px)보다 조금 넉넉히 */
-  const labelsAt = (length: number, W: number) => {
+  const labelsAt = (length: number, W: number, endTick = false) => {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ width: W } as DOMRect);
     const { container, unmount } = render(
-      <CourseRail label="코스" length={length} format={(v) => `${v}m`} />,
+      <CourseRail label="코스" length={length} endTick={endTick} format={(v) => `${v}m`} />,
     );
     const labels = [...container.querySelectorAll('.uma-rail__tick-label')].map((t) => {
       const half = ((t.textContent!.length - 1) * 7 + 10) / 2;
@@ -363,10 +363,24 @@ describe('CourseRail 눈금 글자 겹침(D118)', () => {
     expect(labelsAt(2000, 1136)).toHaveLength(11);
   });
 
+  it('endTick이면 눈금 간격과 맞지 않는 끝에도 눈금과 글자를 넣는다(D120)', () => {
+    expect(labelsAt(2500, 370, true).map((l) => l.text)).toEqual([
+      '0m',
+      '600m',
+      '1200m',
+      '1800m',
+      '2500m',
+    ]);
+    // 넓어도 바로 옆 2400m와 겹치면 결승을 남긴다
+    expect(labelsAt(2500, 900, true).map((l) => l.text)).not.toContain('2400m');
+    // 턴·날짜 그림(기본)은 그대로 간격에 맞는 눈금만
+    expect(labelsAt(2500, 1136).at(-1)?.text).toBe('2400m');
+  });
+
   it('어느 거리와 폭에서도 겹치지 않고 끝 글자가 남는다', () => {
-    for (let length = 1000; length <= 3600; length += 200)
-      for (let W = 80; W <= 1200; W += 10) {
-        const labels = labelsAt(length, W);
+    for (let length = 1000; length <= 3600; length += 50)
+      for (let W = 80; W <= 1200; W += 20) {
+        const labels = labelsAt(length, W, true);
         const at = `${length}m, ${W}px: ${labels.map((l) => l.text).join(' ')}`;
         expect(labels.at(-1)?.text, at).toBe(`${length}m`);
         labels.slice(1).forEach((l, i) => expect(l.left, at).toBeGreaterThan(labels[i]!.right));

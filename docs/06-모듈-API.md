@@ -145,7 +145,7 @@
 - 레일선 목록 행 클래스(T03 요청, UI/UX #17): `ul.uma-rows > li.uma-row`(보기 전용), `li > (a|button).uma-row.uma-row--action`(행 전체 누름, 44px 이상), 안쪽 `uma-row__main`·`uma-row__desc`(폰에서 다음 줄)·`uma-row__meta`·`uma-row__go`. `LinkList`·`LinkRow`가 이 클래스를 쓴다
 - 이미지 격자 클래스 `uma-image-grid`(칸 최소 폭 `--uma-grid-col`, 카드는 칸 왼쪽, UI/UX #30)
 - 표시: `Panel`, `PageHeader`, `LinkList`·`LinkRow`(다른 화면으로 가는 레일선 행: `href`·`icon`·`meta`, T00 UI/UX #03), `Table`(정렬·선택 행·밀도), `ImageCard`·`LimitBreakMarks`, `Stat`·`StatRow`, `Skeleton`, `ProgressBar`(`tone`·`markers` 기준선), `EmptyState`, `Icon`(Lucide), `Chart`·`niceTicks`
-- 대표 요소: `CourseRail`(코스 레일: `step`·`lineWidth`·`lineColor`·`tickHeight`·`minLabelSpacing`, `slopes`(오르막·내리막 얇은 띠)·`RailSegment.short`(좁은 칸 짧은 글자), 깃발 글자는 겹치면 강조 표지 먼저 두고 나머지는 숨김(`visibleMarkerLabels`), UI/UX #06·#16), `PedigreeLines`(혈통서 괄호선: `draw`·`gap`·`lineWidth`·`lineColor`)
+- 대표 요소: `CourseRail`(코스 레일: `step`·`endTick`(결승처럼 간격과 맞지 않는 끝에도 눈금과 글자)·`lineWidth`·`lineColor`·`tickHeight`·`minLabelSpacing`, `slopes`(오르막·내리막 얇은 띠)·`RailSegment.short`(좁은 칸 짧은 글자), 깃발 글자는 겹치면 강조 표지 먼저 두고 나머지는 숨김(`visibleMarkerLabels`), UI/UX #06·#16), `PedigreeLines`(혈통서 괄호선: `draw`·`gap`·`lineWidth`·`lineColor`)
 - (T08) 링크 기본 모양(`base.css`의 `a`): 본문 색 + `line-strong` 밑줄, 가리키면 글자 색 밑줄. 브라우저 기본 파란색 대신
 - (T06) 상단 목표 칩 클래스 `.uma-shell-goal--button`·`--set`, 글자 유틸 `.uma-muted`·`.uma-strong`. `Field`·`Switch` 라벨 id는 마운트마다 고유(`useUniqueId`, 내부)
 - `Table`의 `virtual`(가상 스크롤, `maxHeight`와 함께, 행 높이 균일·60행 이상에서 켜짐), `virtualWindow(total, scrollTop, viewport, rowHeight)` (T05, 구현)
