@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.getcapacitor.BridgeActivity
@@ -33,6 +34,8 @@ class MainActivity : BridgeActivity() {
         super.onCreate(savedInstanceState)
         current = this
         enableEdgeToEdge()
+        // 웹 화면이 그려지기 전의 흰 바탕을 앱 바탕색으로 바꾼다(시작 화면에서 넘어올 때 번쩍이지 않게)
+        bridge?.webView?.setBackgroundColor(ContextCompat.getColor(this, R.color.app_background))
         // 게임 화면에 있는 동안(앱이 뒤에 있어도) 인식 파이프라인이 돌도록 WebView 렌더러 우선순위를 낮추지 않는다
         bridge?.webView?.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         recoverFromRendererGone()

@@ -13,10 +13,14 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- 시작 화면이 끝나고 웹 화면이 그려지기 전에 보이는 바탕 -->
+        <item name="android:windowBackground">@color/app_background</item>
     </style>
 
 
+    <!-- 시작 화면: 앱 첫 화면과 같은 바탕에 앱 표시. 안드로이드 12부터는 시스템이, 그 아래는 창 바탕이 그린다 -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="android:background">@drawable/splash</item>
+        <item name="windowSplashScreenBackground">@color/app_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
     </style>
 </resources>
