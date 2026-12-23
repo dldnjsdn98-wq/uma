@@ -18,11 +18,17 @@ export interface NumberRule {
   max: number;
   /** 앞의 값 다음에 바로 나올 만한 값인가. 아니면 한 번 더 확인한다 */
   expected: (before: number, now: number) => boolean;
+  /** 모양으로 확실히 읽었으면 크게 달라도 바로 낸다 */
+  trustShape?: boolean;
 }
 
-/** 남은 턴: 그대로거나 하나 줄어든다 */
+/**
+ * 남은 턴: 그대로거나 하나 줄어든다. 화면을 못 본 사이 여러 턴이 지났을 수 있어 확실한 숫자는 바로 낸다: 건너뛴 턴은
+ * 상태 계산이 뒤의 읽기로 바로잡고, 여기서 비워 두면 다음 턴으로 짐작해 헛 줄이 생긴다(D106)
+ */
 export const TURNS_RULE: NumberRule = {
   max: 99,
+  trustShape: true,
   expected: (before, now) => now === before || now === before - 1,
 };
 /** 스탯·Pt: 한 번에 크게 늘지 않고 거의 줄지 않는다(자릿수를 잃거나 테두리가 숫자로 붙으면 벗어난다) */
@@ -39,7 +45,10 @@ const AGAIN_HEIGHT = 64;
 
 export interface NumberValue {
   value: number | null;
-  /** 이 값이 따로 읽어 연달아 같게 나온 횟수(0~2). 그림이 바뀌었거나 다른 전처리로 읽은 것만 센다 */
+  /**
+   * 이 값이 따로 읽어 연달아 같게 나온 횟수(0~2). 그림이 바뀌었거나 다른 전처리로 읽은 것만 센다.
+   * 0이면 지금 그림에서 읽은 값이 아니다(못 읽었거나 확인을 기다리는 동안 앞의 값)
+   */
   agree: number;
 }
 
@@ -76,12 +85,12 @@ async function readOnce(
   img: RgbaImage,
   max: number,
   again: boolean,
-): Promise<{ value: number; weight: number } | null> {
+): Promise<{ value: number; weight: number; sure: boolean } | null> {
   const bin = again ? binarizeForOcr(img, AGAIN_HEIGHT) : binarizeForOcr(img);
   const shape = readDigits(bin);
   if (shape.sure) {
     const value = toNumber(shape.text, max);
-    if (value !== null) return { value, weight: 1 };
+    if (value !== null) return { value, weight: 1, sure: true };
   }
   if (!ctx.ocr) return null;
   const picture = again ? bin : (shape.image ?? bin);
@@ -90,7 +99,7 @@ async function readOnce(
   const value = toNumber(text, max);
   if (value === null) return null;
   const agrees = !shape.text || text.length === shape.text.length;
-  return { value, weight: agrees ? 1 : 0.5 };
+  return { value, weight: agrees ? 1 : 0.5, sure: false };
 }
 
 const result = (cell: Cell | undefined): NumberValue => {
@@ -119,13 +128,13 @@ export function createNumberReader(): NumberReader {
       };
       const got = isFlat(sig) ? null : await readOnce(ctx, img, rule.max, cell.reads % 2 === 0);
       if (got) {
-        const { value, weight } = got;
+        const { value, weight, sure } = got;
         // 그림이 바뀌었어도 지금 값이나 확인을 기다리던 값이 다시 나오면 이어서 센다
         const carry = !same && prev && (!prev.done || value === before);
         const waiting = carry ? (prev.votes.get(value) ?? 0) : 0;
         const votes = (cell.votes.get(value) ?? 0) + waiting + weight;
         cell.votes.set(value, votes);
-        const usual = before === null || rule.expected(before, value);
+        const usual = before === null || (sure && rule.trustShape) || rule.expected(before, value);
         const rival = cell.value === null ? 0 : (cell.votes.get(cell.value) ?? 0);
         if (votes >= (usual ? 1 : CONFIRMED) && (value === cell.value || votes > rival))
           cell.value = value;

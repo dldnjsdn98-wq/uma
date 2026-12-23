@@ -25,6 +25,7 @@ import {
   STAT_RULE,
   TURNS_RULE,
   type NumberRule,
+  type NumberValue,
 } from './training-number.ts';
 
 /**
@@ -161,7 +162,8 @@ type Hp = Awaited<ReturnType<typeof readHp>>;
 
 /** 육성 HUD(TRN-02): 시기·남은 턴·스탯 5종·스킬 Pt·의욕·체력 막대. 힌트 문구가 떠 있는 화면에서도 읽는다 */
 export function trainingHudRecognizer(): ScreenRecognizer {
-  // 시기 글자가 바뀌면 새 key(턴마다 기록 하나). 영역 서명이 같으면 다시 읽지 않는다
+  // 시기 글자가 바뀌면 새 key(턴마다 기록 하나). 영역 서명이 같으면 다시 읽지 않는다.
+  // 데뷔 전에는 시기 글자가 늘 같아 남은 턴으로도 가른다(D106). 남은 턴을 잘못 읽어 key가 늘어도 상태 계산이 같은 턴으로 모은다
   let segment = 0;
   const cache: ReadCache = new Map();
   const numbers = createNumberReader();
@@ -196,10 +198,12 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       };
       const texts: Record<string, string | null> = {};
       for (const n of HUD_TEXT) texts[n] = await read(n);
-      const turnsLeft = (await readNumber('turns', TURNS_RULE)).value;
-      const stats: (number | null)[] = [];
-      for (const n of HUD_STATS) stats.push((await readNumber(n, STAT_RULE)).value);
-      const skillPt = (await readNumber('pt', PT_RULE)).value;
+      const turns = await readNumber('turns', TURNS_RULE);
+      // 남은 턴은 앞의 값으로 메우지 않는다: 턴이 넘어갔는데 앞 턴으로 적힌다(D106)
+      const turnsLeft = turns.agree > 0 ? turns.value : null;
+      const stats: NumberValue[] = [];
+      for (const n of HUD_STATS) stats.push(await readNumber(n, STAT_RULE));
+      const skillPt = await readNumber('pt', PT_RULE);
       const er = region(frame, 'energy');
       // 체력 글자는 막대 아래로 조금 걸친다
       const hp =
@@ -207,7 +211,8 @@ export function trainingHudRecognizer(): ScreenRecognizer {
           ? lastHp
           : await readHp(frame, ctx, cache);
       lastHp = hp;
-      const dk = voteKey(texts['date'] ?? '');
+      const date = voteKey(texts['date'] ?? '');
+      const dk = date.includes('데뷔') ? `${date}|${turnsLeft ?? ''}` : date;
       if (dk && dk !== dateKey) {
         if (dateKey) segment++;
         dateKey = dk;
@@ -218,10 +223,11 @@ export function trainingHudRecognizer(): ScreenRecognizer {
         key: `h${segment}`,
         dateText: texts['date'] ?? null,
         turnsLeft,
-        stats,
-        skillPt,
+        stats: stats.map((v) => v.value),
+        skillPt: skillPt.value,
         moodText: texts['mood'] ?? null,
         energy: hp.energy,
+        agree: { stats: stats.map((v) => v.agree), skillPt: skillPt.agree },
       };
       const sig = contentKey(e);
       if (sig === last) return [];

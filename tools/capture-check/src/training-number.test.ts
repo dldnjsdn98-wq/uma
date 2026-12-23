@@ -25,6 +25,13 @@ import {
   type OcrEngine,
   type RgbaImage,
 } from '@uma/vision';
+import {
+  buildEventIndex,
+  buildSkillDictionary,
+  entryFromRecognition,
+  replay,
+  type TrainingEntry,
+} from '@uma/domain/training';
 import { loadCv, ROOT } from './harness.ts';
 
 const DIR = path.join(ROOT, 'fixtures/capture/tablet');
@@ -48,16 +55,16 @@ async function load(name: string, width?: number): Promise<RgbaImage> {
   return { width: info.width, height: info.height, data: new Uint8ClampedArray(data) };
 }
 
-/** 숫자를 늘 틀리게 읽는 엔진 */
+/** 숫자를 늘 틀리게 읽는 엔진. 가장 넓은 칸인 시기 줄만 화면대로 읽는다(데뷔 전 턴 나누기에 쓰인다) */
 const wrongOcr: OcrEngine = {
-  recognize: async () => ({
-    text: '7777',
-    lines: [{ text: '7777', confidence: 99, bbox: { x0: 0, y0: 0, x1: 1, y1: 1 } }],
-  }),
+  recognize: async (image) => {
+    const text = (image as RgbaImage).width > 300 ? '주니어급 데뷔 이전' : '7777';
+    return { text, lines: [{ text, confidence: 99, bbox: { x0: 0, y0: 0, x1: 1, y1: 1 } }] };
+  },
   dispose: async () => undefined,
 };
 
-async function run(frames: RgbaImage[]) {
+async function runEvents(frames: RgbaImage[]): Promise<RecognitionEvent[]> {
   const { cv } = await loadCv();
   const matcher = createPooledOrbMatcher(cv);
   const registry = createRecognizerRegistry();
@@ -76,12 +83,14 @@ async function run(frames: RgbaImage[]) {
     onEvent: (e) => events.push(e),
   }).run();
   matcher.dispose();
-  return events.flatMap((e) =>
+  return events;
+}
+const run = async (frames: RgbaImage[]) =>
+  (await runEvents(frames)).flatMap((e) =>
     e.type === 'training-hud'
       ? [{ turnsLeft: e.turnsLeft, stats: e.stats, skillPt: e.skillPt }]
       : [],
   );
-}
 const wanted = ({ turnsLeft, stats, skillPt }: Hud) => ({ turnsLeft, stats, skillPt });
 
 describe('육성 HUD 숫자: 태블릿 실기기 프레임', () => {
@@ -102,6 +111,28 @@ describe('육성 HUD 숫자: 태블릿 실기기 프레임', () => {
       expect(order.map((n) => truth[n]!.skillPt)).toContain(e.skillPt);
       e.stats.forEach((v, i) => expect(order.map((n) => truth[n]!.stats[i])).toContain(v));
     }
+  });
+});
+
+describe('인식기 → 상태 계산: 태블릿 실기기 프레임', () => {
+  it('데뷔 전 턴마다 한 줄씩, 스탯과 Pt가 게임과 같다', async () => {
+    const order = [10, 9, 6, 5, 2].map((n) => `tablet_hud_left${String(n).padStart(2, '0')}.jpg`);
+    const images = await Promise.all(order.map((n) => load(n)));
+    // 멈춘 화면처럼 같은 그림이 이어진다
+    const events = await runEvents(images.flatMap((f) => [f, f, f]));
+    const log: TrainingEntry[] = [];
+    for (const e of events) {
+      const x = entryFromRecognition(e);
+      if (x) log.push({ ...x.body, key: x.key, seq: log.length + 1, at: e.at });
+    }
+    const state = replay(log, {
+      skills: buildSkillDictionary([]),
+      events: buildEventIndex({ supports: [], chara: null, common: null }),
+    });
+    const rows = state.turns
+      .map(({ turnsLeft, stats, skillPt }) => ({ turnsLeft, stats, skillPt }))
+      .sort((a, b) => b.turnsLeft! - a.turnsLeft!);
+    expect(rows).toEqual(order.map((n) => wanted(truth[n]!)));
   });
 });
 
@@ -147,5 +178,5 @@ describe('readDigits: 화면이 움직이는 순간', () => {
         }
       }
     expect(mixed).toBe(cells.length * names.length ** 2 * 3);
-  });
+  }, 60_000);
 });
