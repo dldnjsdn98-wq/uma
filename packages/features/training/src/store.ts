@@ -1,7 +1,7 @@
 /**
  * 육성 도우미 저장(TRN-06). 프레임·화면은 저장하지 않는다. 세션마다 기록(이벤트 소싱 log)과 목록 표시용 요약만 둔다.
  * - training.sessions(keyed): { id, createdAt, updatedAt, log, summary }
- * - training.settings(single): 지금 보는 세션, 오버레이 클릭 통과, 추천 보기
+ * - training.settings(single): 지금 보는 세션, 오버레이 클릭 통과, 추천 보기와 끈 종류
  * - training.myEvents(keyed): 내 이벤트 기록(TRN-10)
  */
 import { z } from 'zod';
@@ -53,6 +53,8 @@ const settingsSchema = z.object({
   clickThrough: z.boolean(),
   /** 추천 행동(TRN-13) 보기. 없으면 켬 */
   advice: z.boolean().optional(),
+  /** 끈 추천 종류(AdviceGroup). 없으면 모두 켬. 모르는 값은 무시한다 */
+  adviceOff: z.array(z.string().max(40)).max(20).optional(),
   /** 턴이 있는 기록을 연 채 본 육성 시작 화면의 덱. 새 기록을 열 때 적고 지운다(D132) */
   nextDeck: z
     .object({

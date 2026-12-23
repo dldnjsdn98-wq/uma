@@ -92,3 +92,9 @@
     grid-column: 3 / 6;
   }
 }
+/* 보일 추천 고르기(팝오버) */
+.training-advice-groups {
+  display: grid;
+  gap: var(--uma-space-2);
+  white-space: nowrap;
+}

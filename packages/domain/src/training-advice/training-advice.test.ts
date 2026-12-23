@@ -8,7 +8,13 @@ import {
 } from '../training/index.ts';
 import type { BudgetSkills } from '../budget/index.ts';
 import { CAMP_READY_ENERGY, FAIL_ENERGY } from './limits.ts';
-import { trainingAdvice, type AdviceInput, type AdviceTurn } from './index.ts';
+import {
+  ADVICE_GROUPS,
+  trainingAdvice,
+  type AdviceGroup,
+  type AdviceInput,
+  type AdviceTurn,
+} from './index.ts';
 
 const turn = (x: Partial<AdviceTurn> = {}): AdviceTurn => ({
   turn: 30,
@@ -242,5 +248,36 @@ describe('남은 핵심 이벤트', () => {
     const all = { ...base, targetStats: targets, turn: turn({ energy: 30 }) };
     expect(kinds(all)).toEqual(['low-energy', 'stat-gap']);
     expect(kinds({ ...all, state: state({ deck, ended: true }) })).toEqual([]);
+  });
+});
+
+describe('종류별로 끄기', () => {
+  it('끈 종류의 자리는 다음 추천이 채우고, 모두 끄면 없다', () => {
+    const x = input({
+      state: withHints(hint('2')),
+      skills,
+      tiers,
+      gradeOf,
+      targetStats: targets,
+      turn: turn({ energy: 30, skillPt: 1000 }),
+    });
+    const kinds = (...off: AdviceGroup[]) => trainingAdvice(x, new Set(off)).map((a) => a.kind);
+    expect(kinds()).toEqual(['low-energy', 'stat-gap']);
+    expect(kinds('stats')).toEqual(['low-energy', 'buy-skills']);
+    expect(kinds('condition')).toEqual(['stat-gap', 'buy-skills']);
+    expect(kinds('condition', 'skills')).toEqual(['stat-gap']);
+    expect(kinds('compare')).toEqual(kinds());
+    expect(kinds(...ADVICE_GROUPS)).toEqual([]);
+  });
+  it('파이널즈의 스킬 구입도 스킬 구입으로 끈다', () => {
+    const x = input({
+      state: withHints(hint('2')),
+      skills,
+      tiers,
+      gradeOf,
+      turn: turn({ turn: 73, skillPt: 1000 }),
+    });
+    expect(trainingAdvice(x)).toHaveLength(1);
+    expect(trainingAdvice(x, new Set(['skills']))).toEqual([]);
   });
 });

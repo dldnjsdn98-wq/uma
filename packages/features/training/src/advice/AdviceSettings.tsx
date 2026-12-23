@@ -1,0 +1,40 @@
+import { ADVICE_GROUPS } from '@uma/domain/training-advice';
+import { Checkbox, IconButton, Popover, Switch } from '@uma/ui';
+import { m } from '../messages.ts';
+import {
+  adviceChoosable,
+  adviceOff,
+  adviceOn,
+  setAdviceGroup,
+  setAdviceOn,
+} from './advice-state.ts';
+
+/** [추천 보기]와 종류 고르기(TRN-13). 앱·오버레이·버블이 같은 설정을 따른다 */
+export function AdviceSettings() {
+  return (
+    <span class="training-bar__switch">
+      <Switch
+        checked={adviceOn.value}
+        onChange={(v) => void setAdviceOn(v)}
+        label={m.advice.toggle}
+      />
+      <Popover
+        align="end"
+        label={m.advice.choose}
+        trigger={<IconButton icon="sliders" label={m.advice.choose} />}
+      >
+        <div class="training-advice-groups">
+          {ADVICE_GROUPS.map((g) => (
+            <Checkbox
+              key={g}
+              checked={!adviceOff.value.has(g)}
+              disabled={!adviceChoosable.value}
+              onChange={(v) => void setAdviceGroup(g, v)}
+              label={m.advice.groups[g]}
+            />
+          ))}
+        </div>
+      </Popover>
+    </span>
+  );
+}

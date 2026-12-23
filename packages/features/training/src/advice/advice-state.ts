@@ -4,9 +4,11 @@
  */
 import { computed, effect, signal, untracked } from '@preact/signals';
 import {
+  ADVICE_GROUPS,
   compareTrainings,
   shortfalls,
   trainingAdvice,
+  type AdviceGroup,
   type AdviceInput,
 } from '@uma/domain/training-advice';
 import { latestTurn, resolveScenario } from '@uma/domain/training';
@@ -28,10 +30,37 @@ import {
 import { menuReads, settleTrainingMenu } from './menu-reads.ts';
 import { adviceView, type AdviceView } from './view.ts';
 
-export const adviceOn = computed(() => settings.value.value.advice !== false);
+/** 사용자가 끈 추천 종류 */
+export const adviceOff = computed<ReadonlySet<AdviceGroup>>(() => {
+  const off = settings.value.value.adviceOff ?? [];
+  return new Set(ADVICE_GROUPS.filter((g) => off.includes(g)));
+});
 
+/** 종류를 고를 수 있는지([추천 보기]를 끄면 고른 것을 기억만 한다) */
+export const adviceChoosable = computed(() => settings.value.value.advice !== false);
+
+/** 모두 끈 것은 [추천 보기]를 끈 것과 같다 */
+export const adviceOn = computed(
+  () => adviceChoosable.value && adviceOff.value.size < ADVICE_GROUPS.length,
+);
+
+/** 켤 때 켤 종류가 하나도 없으면 모두 켠다 */
 export const setAdviceOn = (on: boolean): Promise<void> =>
-  settings.update((s) => ({ ...s, advice: on })).catch(() => undefined);
+  settings
+    .update(({ adviceOff: off = [], ...s }) => {
+      const none = ADVICE_GROUPS.every((g) => off.includes(g));
+      return { ...s, advice: on, ...(off.length && !(on && none) ? { adviceOff: off } : {}) };
+    })
+    .catch(() => undefined);
+
+/** 종류 하나를 켜고 끈다 */
+export const setAdviceGroup = (group: AdviceGroup, on: boolean): Promise<void> =>
+  settings
+    .update((s) => {
+      const off = (s.adviceOff ?? []).filter((g) => g !== group);
+      return { ...s, adviceOff: on ? off : [...off, group] };
+    })
+    .catch(() => undefined);
 
 /** 이 연결에서 HUD를 읽었는지. 다시 연결한 직후에는 끊기 전의 값이 남아 있다 */
 const readHere = computed(() => {
@@ -91,12 +120,14 @@ effect(() => {
 /** 이번 턴에 눌러 본 훈련 비교. 턴을 모르거나 두 개 이상 눌러 보기 전에는 null */
 export const compareNow = computed(() => {
   const i = input.value;
-  return i?.turn ? compareTrainings(menuReads.value, shortfalls(i)) : null;
+  return i?.turn && !adviceOff.value.has('compare')
+    ? compareTrainings(menuReads.value, shortfalls(i))
+    : null;
 });
 
 export const adviceNow = computed<AdviceView[]>(() => {
   if (!input.value) return [];
-  const all = trainingAdvice(input.value);
+  const all = trainingAdvice(input.value, adviceOff.value);
   const compare = compareNow.value;
   if (!compare) return all.map((a) => adviceView(a, names.support));
   // 비교를 보이는 동안에는 하나만. 비교에 목표 칸이 있으면 모자란 스탯은 그것이 대신한다
