@@ -5,6 +5,7 @@
 import { normalizeText } from '@uma/core';
 import type { TrainingScenario } from '@uma/schema/data';
 import { isListed } from '../kr-release/index.ts';
+import { similarity, textKey } from './text.ts';
 
 const key = (s: string) => normalizeText(s);
 
@@ -19,6 +20,28 @@ export function resolveScenario(
   const k = key(value);
   if (!k) return null;
   return items.find((s) => key(s.nameKo) === k || s.aliases.some((a) => key(a) === k)) ?? null;
+}
+
+/** 화면에서 읽은 시나리오 이름의 최소 비슷함 */
+const SCENARIO_MATCH_MIN = 0.7;
+
+/** 화면에서 읽은 이름 → 시나리오. 한두 글자를 잘못 읽어도 찾고, 뚜렷하지 않으면 null */
+export function matchScenario(
+  raw: string,
+  items: readonly TrainingScenario[],
+): TrainingScenario | null {
+  const exact = resolveScenario(raw, items);
+  if (exact) return exact;
+  const want = textKey(raw);
+  const [first, next] = items
+    .map((s) => ({
+      s,
+      score: Math.max(...[s.nameKo, ...s.aliases].map((n) => similarity(want, textKey(n)))),
+    }))
+    .sort((a, b) => b.score - a.score);
+  return first && first.score >= SCENARIO_MATCH_MIN && first.score - (next?.score ?? 0) >= 0.1
+    ? first.s
+    : null;
 }
 
 export interface ScenarioListOptions {

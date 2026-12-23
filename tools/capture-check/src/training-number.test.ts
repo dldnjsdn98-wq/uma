@@ -38,6 +38,8 @@ const DIR = path.join(ROOT, 'fixtures/capture/tablet');
 interface Hud {
   hp: number;
   hpMax: number;
+  /** 훈련을 고른 화면: hp가 훈련 뒤의 값 */
+  preview?: boolean;
   turnsLeft: number | null;
   stats: number[];
   skillPt: number;
@@ -110,8 +112,10 @@ describe('육성 HUD 숫자: 태블릿 실기기 프레임', () => {
 
   it.each(names)('%s: 체력 비율도 1 안에서 맞는다(D119)', async (name) => {
     const [e] = (await runEvents([await load(name)])).filter((x) => x.type === 'training-hud');
-    const { hp, hpMax } = truth[name]!;
-    expect(Math.abs((e!.energy ?? -100) - Math.round((hp / hpMax) * 100))).toBeLessThanOrEqual(1);
+    const { hp, hpMax, preview } = truth[name]!;
+    // 훈련을 고른 화면의 글자는 훈련 뒤의 값이다. 막대는 끝까지 차 있었으므로 지금 체력은 100(D114)
+    const want = preview ? 100 : Math.round((hp / hpMax) * 100);
+    expect(Math.abs((e!.energy ?? -100) - want)).toBeLessThanOrEqual(1);
   });
 
   it('턴이 이어지는 동안 틀린 값을 한 번도 내지 않고, 다음 프레임까지는 맞는 값이 된다', async () => {

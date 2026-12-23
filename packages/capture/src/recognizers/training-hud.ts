@@ -7,7 +7,9 @@ import {
   regionSignature,
   signatureMaxDiff,
   stripHorizontalLines,
+  type BarSpan,
   type Rect,
+  type RgbaImage,
 } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
 import {
@@ -60,6 +62,35 @@ export function energyFromText(
   if (!candidates.length) return null;
   const best = candidates.reduce((a, b) => (Math.abs(b - bar) < Math.abs(a - bar) ? b : a));
   return Math.abs(best - bar) <= 6 ? best : null;
+}
+
+/** 줄어들 부분이 막대의 이만큼(%)은 돼야 미리보기로 본다. 채운 부분 끝의 번진 한두 열은 미리보기가 아니다 */
+const PREVIEW_MIN = 3;
+
+/**
+ * 훈련을 고른 화면의 지금 체력(%). 훈련을 고르면 줄어들 만큼이 막대에 어두운 갈색으로 남고(빈 칸은 회색), 글자도 훈련 뒤의
+ * 값을 보여 준다(실기기 APK 120: 실제 100 → 80). 지금 체력 = 채운 부분 + 줄어들 부분. 미리보기가 없으면 null
+ */
+export function energyInPreview(img: RgbaImage, bar: BarSpan): number | null {
+  const y0 = Math.floor(img.height * 0.35);
+  const n = Math.max(1, Math.ceil(img.height * 0.6) - y0);
+  let dark = 0;
+  for (let x = bar.x; x < bar.x + bar.width; x++) {
+    let sat = 0;
+    let val = 0;
+    for (let y = y0; y < y0 + n; y++) {
+      const o = (y * img.width + x) * 4;
+      const [r, g, b] = [img.data[o]!, img.data[o + 1]!, img.data[o + 2]!];
+      sat += Math.max(r, g, b) - Math.min(r, g, b);
+      val += Math.max(r, g, b);
+    }
+    if (sat / n >= 50 && val / n >= 60 && val / n < 180) dark++;
+  }
+  // 전체 길이는 `measureBar`와 같게: 안쪽 폭 + 둥근 끝이 덮는 자리
+  const full = bar.width + img.height * 0.2;
+  if ((dark / full) * 100 < PREVIEW_MIN) return null;
+  const now = (bar.fill / 100) * full + dark;
+  return now >= bar.width - 2 ? 100 : Math.round((now / full) * 100);
 }
 
 /** 영역 이름 → 마지막으로 읽은 서명과 글자(서명이 같으면 다시 읽지 않는다) */
@@ -122,6 +153,7 @@ async function readHp(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
   cache: ReadCache,
+  last: number | null,
 ): Promise<{ energy: number | null; bar: number | null; text: string | null }> {
   const er = region(frame, 'energy');
   if (!er) return { energy: null, bar: null, text: null };
@@ -129,6 +161,12 @@ async function readHp(
   const img = await ctx.analyzer.crop(frame.info.id, win, 600);
   const span = measureBar(img);
   if (!span) return { energy: null, bar: null, text: null };
+  const now = energyInPreview(img, span);
+  if (now !== null) {
+    // 메인에서 읽은 값과 가까우면 그 값(막대는 1~2 어긋난다)
+    const energy = last != null && Math.abs(last - now) <= 6 ? last : now;
+    return { energy, bar: span.fill, text: null };
+  }
   const k = win.height / img.height;
   const inner: Rect = { ...er, x: win.x + span.x * k, width: span.width * k };
   const text = await readEnergyText(frame, ctx, inner, cache);
@@ -215,7 +253,7 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       const hp =
         er && covered(frame, { ...er, height: er.height * 1.35 })
           ? lastHp
-          : await readHp(frame, ctx, cache);
+          : await readHp(frame, ctx, cache, lastHp.energy);
       lastHp = hp;
       const date = voteKey(texts['date'] ?? '');
       const dk = date.includes('데뷔') ? `${date}|${turnsLeft ?? ''}` : date;
