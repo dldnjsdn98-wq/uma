@@ -17,9 +17,15 @@ import {
   fixDigits,
   readRegion,
   region,
-  toNumber,
   voteKey,
 } from './training-region.ts';
+import {
+  createNumberReader,
+  PT_RULE,
+  STAT_RULE,
+  TURNS_RULE,
+  type NumberRule,
+} from './training-number.ts';
 
 /**
  * 체력 글자 "80/100"(최대 체력이 늘면 "100/110") → 0~100. 막대 테두리에 걸쳐 '/'가 5·-로 읽히거나 빠지므로
@@ -64,8 +70,17 @@ export const snapBar = (v: number): number => (v >= 97 ? 100 : v <= 3 ? 0 : v - 
 /** 영역 이름 → 마지막으로 읽은 서명과 글자(서명이 같으면 다시 읽지 않는다) */
 type ReadCache = Map<string, { sig: Uint8Array; text: string | null }>;
 
-const HUD_TEXT = ['date', 'turns', 'mood'] as const;
-const HUD_NUM = ['stat0', 'stat1', 'stat2', 'stat3', 'stat4', 'pt'] as const;
+const HUD_TEXT = ['date', 'mood'] as const;
+const HUD_STATS = ['stat0', 'stat1', 'stat2', 'stat3', 'stat4'] as const;
+
+/**
+ * 숫자가 칸 끝에 닿으면 잘린 조각과 구별할 수 없어 조금 넓혀 자른다: 스탯은 숫자 밑동이 칸 아래 끝에 닿고,
+ * 남은 턴은 두 자리일 때 앞의 1이 왼쪽 끝에 걸린다(실기기 태블릿: 10 → 0)
+ */
+function numberCell(name: string, r: Rect): Rect {
+  if (name === 'turns') return { ...r, x: r.x - r.width * 0.12, width: r.width * 1.12 };
+  return name === 'pt' ? r : { ...r, height: r.height * 1.2 };
+}
 
 /**
  * 체력 글자: 막대 아래 테두리에 걸친 "현재 / 최대"(가운데 30~75%, 막대 높이 0.5~1.35). 테두리 줄을 지우고 한 줄 OCR.
@@ -149,6 +164,7 @@ export function trainingHudRecognizer(): ScreenRecognizer {
   // 시기 글자가 바뀌면 새 key(턴마다 기록 하나). 영역 서명이 같으면 다시 읽지 않는다
   let segment = 0;
   const cache: ReadCache = new Map();
+  const numbers = createNumberReader();
   let last = '';
   let dateKey = '';
   let lastHp: Hp = { energy: null, bar: null, text: null };
@@ -156,15 +172,12 @@ export function trainingHudRecognizer(): ScreenRecognizer {
     id: 'training:hud',
     kinds: ['training-hud', 'training-hint'],
     async recognize(frame, ctx) {
-      const read = async (name: string, numeric: boolean) => {
-        const slot = region(frame, name);
+      const read = async (name: string) => {
+        const rect = region(frame, name);
         const prev = cache.get(name);
         // 우리 패널이 덮은 칸은 읽지 않고 앞의 값을 지킨다(D85)
-        if (slot && covered(frame, slot)) return prev?.text ?? null;
-        const rect = name === 'turns' ? await turnsBody(frame, ctx) : slot;
         if (!rect || covered(frame, rect)) return prev?.text ?? null;
         const r = await readRegion(frame, ctx, rect, {
-          numeric,
           skipIf: prev?.sig ?? null,
           // 기분 단추는 색 바탕 위 흰(크림색) 글씨
           white: name === 'mood',
@@ -174,9 +187,19 @@ export function trainingHudRecognizer(): ScreenRecognizer {
         if (r.text !== null || !prev) cache.set(name, { sig: r.sig, text: r.text });
         return r.text ?? prev?.text ?? null;
       };
+      const readNumber = async (name: string, rule: NumberRule) => {
+        const slot = region(frame, name);
+        if (!slot || covered(frame, slot)) return numbers.last(name);
+        const rect = name === 'turns' ? await turnsBody(frame, ctx) : slot;
+        if (!rect || covered(frame, rect)) return numbers.last(name);
+        return numbers.read(frame, ctx, name, numberCell(name, rect), rule);
+      };
       const texts: Record<string, string | null> = {};
-      for (const n of HUD_TEXT) texts[n] = await read(n, false);
-      for (const n of HUD_NUM) texts[n] = await read(n, true);
+      for (const n of HUD_TEXT) texts[n] = await read(n);
+      const turnsLeft = (await readNumber('turns', TURNS_RULE)).value;
+      const stats: (number | null)[] = [];
+      for (const n of HUD_STATS) stats.push((await readNumber(n, STAT_RULE)).value);
+      const skillPt = (await readNumber('pt', PT_RULE)).value;
       const er = region(frame, 'energy');
       // 체력 글자는 막대 아래로 조금 걸친다
       const hp =
@@ -194,9 +217,9 @@ export function trainingHudRecognizer(): ScreenRecognizer {
         at: frame.at,
         key: `h${segment}`,
         dateText: texts['date'] ?? null,
-        turnsLeft: toNumber(texts['turns'] ?? null, 99),
-        stats: [0, 1, 2, 3, 4].map((i) => toNumber(texts[`stat${i}`] ?? null, 2000)),
-        skillPt: toNumber(texts['pt'] ?? null, 9999),
+        turnsLeft,
+        stats,
+        skillPt,
         moodText: texts['mood'] ?? null,
         energy: hp.energy,
       };

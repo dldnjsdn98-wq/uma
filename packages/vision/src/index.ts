@@ -31,5 +31,6 @@ export * from './factor.ts';
 export * from './analyzer.ts';
 export { createLshIndex, hamming, type LshIndex, type LshOptions } from './lsh.ts';
 export * from './text.ts';
+export { readDigits, type DigitRead } from './digits.ts';
 export * from './layout.ts';
 export * from './photo-limit-break.ts';
