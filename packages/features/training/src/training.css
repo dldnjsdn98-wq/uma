@@ -246,6 +246,5 @@
 @media (max-width: 1023px) {
   .training-delta {
     display: block;
-    font-size: var(--uma-text-xs);
   }
 }
