@@ -1,5 +1,6 @@
 /** 키운 정보 저장(FAC-12). 개체를 지우는 일과 엇갈리지 않게 차례로 처리한다 */
 import { IntentError } from '@uma/core';
+import { mergeRaising, type MergedRaising } from '@uma/domain/factors';
 import type { IntentPayload } from '@uma/schema';
 import { FactorRaising, FactorRaisingInput, type FactorIndividual } from '@uma/schema/factors';
 import type { KeyedStore } from '@uma/storage';
@@ -19,8 +20,19 @@ export interface RaisingRecord {
 
 const LINK = 'factors.linkRaising';
 
-/** intent `factors.linkRaising`. 화면에서 고칠 때도 쓴다 */
-export function linkRaising(deps: RaisingDeps, payload: IntentPayload<typeof LINK>): Promise<void> {
+/** 화면에서 고친 키운 정보 저장. 통째로 바꾼다(비운 칸도 그대로 비운다) */
+export const saveRaising = (deps: RaisingDeps, payload: IntentPayload<typeof LINK>) =>
+  write(deps, payload, false);
+
+/** intent `factors.linkRaising`. 보낸 쪽이 모르는 칸은 앞서 넣은 값을 남긴다(D170) */
+export const linkRaising = (deps: RaisingDeps, payload: IntentPayload<typeof LINK>) =>
+  write(deps, payload, true);
+
+function write(
+  deps: RaisingDeps,
+  payload: IntentPayload<typeof LINK>,
+  keep: boolean,
+): Promise<void> {
   return inOrder(async () => {
     const { individualId } = payload;
     const parsed = FactorRaisingInput.safeParse(payload.raising);
@@ -30,14 +42,29 @@ export function linkRaising(deps: RaisingDeps, payload: IntentPayload<typeof LIN
     const input = parsed.data;
     if (input.parents.includes(individualId))
       throw new IntentError('자기 자신은 부모로 고를 수 없습니다', LINK);
-    await deps.raisings.put(individualId, {
+    const next = {
       ...input,
-      parents: input.parents.map((p) => (p !== null && known.has(p) ? p : null)),
+      parents: knownParents(input.parents, (id) => known.has(id)),
       hintSkillIds: [...new Set(input.hintSkillIds)],
+    };
+    const old = keep ? await deps.raisings.get(individualId) : undefined;
+    await deps.raisings.put(individualId, {
+      ...(old ? previewRaising(old, next, (id) => known.has(id)).raising : next),
       updatedAt: (deps.now ?? (() => new Date()))().toISOString(),
     });
   });
 }
+
+const knownParents = (parents: readonly (string | null)[], known: (id: string) => boolean) =>
+  parents.map((p) => (p !== null && known(p) ? p : null));
+
+/** 연결하면 될 값과 앞의 값이 남는 칸. 지워진 부모는 남기지 않는다 */
+export const previewRaising = (
+  prev: FactorRaisingInput | undefined,
+  next: FactorRaisingInput,
+  known: (id: string) => boolean,
+): MergedRaising =>
+  mergeRaising(prev && { ...prev, parents: knownParents(prev.parents, known) }, next);
 
 /** 키운 정보를 비운다. 이 개체를 부모로 가리키는 칸은 그대로 두고 읽을 때 '없음'으로 본다 */
 export const clearRaising = (
