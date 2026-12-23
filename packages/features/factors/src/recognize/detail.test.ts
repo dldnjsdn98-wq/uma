@@ -112,6 +112,29 @@ describe('resolveParts', () => {
     const near = lines(['이도류1', '연전연승1'], ['겨울 각성2', '더트 유전자1']);
     expect(resolveParts([part('self', SELF), part('tail', near)]).unsure).toHaveLength(1);
   });
+  it('서로 다른 두 사람의 첫 화면이면 첫 사람만 넣고 나머지는 묻는다(D173)', () => {
+    const other = lines(['파워3', '더트1'], ['터다지기1', '제왕상2']);
+    const r = resolveParts([
+      part('self', SELF),
+      part('self', other, false, 1),
+      part('tail', [...other.slice(1), ...MORE], true, 2),
+    ]);
+    expect(names(r.rows)).toEqual(all(SELF));
+    // 둘째 사람을 이은 사진은 그 사람과 함께 묻는다
+    expect(r.unsure.map((u) => [u.image, names(u.rows)])).toEqual([[1, all([...other, ...MORE])]]);
+  });
+  it('같은 사람의 첫 화면을 두 번 넣으면 합친다. 이름을 많이 잘못 읽어도 별이 모두 같으면 같은 사람이다', () => {
+    const long = [...SELF, ...MORE];
+    const same = resolveParts([part('self', SELF), part('self', long, false, 1)]);
+    expect(names(same.rows)).toEqual(all(long));
+    expect(same.unsure).toEqual([]);
+    const blurred = long.map((l) =>
+      l.map((c) => ({ ...c!, name: '###', confidence: 1 })),
+    ) as Line<RecognizedRow>[];
+    const r = resolveParts([part('self', long), part('self', blurred, false, 1)]);
+    expect(names(r.rows)).toEqual(all(long));
+    expect(r.unsure).toEqual([]);
+  });
   it('본인의 첫 줄이 찍힌 사진이 없으면 모두 묻는다', () => {
     const r = resolveParts([part('tail', SELF), part('head', MORE, false, 1)]);
     expect(r.rows).toEqual([]);

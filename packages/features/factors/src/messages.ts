@@ -120,7 +120,7 @@ export const m = {
       `후보 ${n}종${dup ? `, 중복 ${dup}건` : ''}. 별 수와 이름을 확인하세요`,
     unsure: (photo: number, n: number) =>
       `사진 ${photo}의 인자 ${n}개는 본인 것인지 알 수 없어 넣지 않았어요`,
-    unsureHelp: '앞 사진과 겹치는 줄이 없어요. 부모의 인자일 수도 있어요',
+    unsureHelp: '앞 사진과 겹치는 줄이 없어요. 부모나 다른 우마무스메의 인자일 수도 있어요',
     unsureAdd: '본인 인자로 넣기',
     unsureDrop: '넣지 않기',
     unsureSkipped: (photo: number) => `사진 ${photo}의 인자는 본인 것인지 알 수 없어 넣지 않았어요`,

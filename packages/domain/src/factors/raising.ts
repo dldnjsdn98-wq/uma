@@ -26,12 +26,16 @@ function fill(
   });
 }
 
-/** 새 키운 정보로 바꾸되, 새 정보가 모르는 칸(null, 힌트 없음)은 앞의 값을 남긴다 */
+/**
+ * 새 키운 정보로 바꾸되, 새 정보가 모르는 칸(null, 힌트 없음)은 앞의 값을 남긴다.
+ * 양쪽의 육성마를 알고 서로 다르면 다른 육성이다: 덱이 섞이지 않게 아무것도 남기지 않는다(D173).
+ */
 export function mergeRaising(
   prev: FactorRaisingInput | null | undefined,
   next: FactorRaisingInput,
 ): MergedRaising {
-  if (!prev) return { raising: next, kept: [] };
+  const other = !!prev?.trainee && !!next.trainee && prev.trainee !== next.trainee;
+  if (!prev || other) return { raising: next, kept: [] };
   const supports = fill(next.supports, prev.supports);
   const parents = fill(next.parents, prev.parents);
   const keepHints = !next.hintSkillIds.length && prev.hintSkillIds.length > 0;

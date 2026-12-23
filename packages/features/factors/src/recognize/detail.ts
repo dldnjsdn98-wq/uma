@@ -101,6 +101,19 @@ function sameLines(a: readonly Line<RecognizedRow>[], b: readonly Line<Recognize
   return n.names >= Math.max(2, n.cells / 2) && n.stars <= n.cells / 5;
 }
 
+/** 첫 줄부터 견준 별이 모두 같으면(열 칸 이상) 이름을 많이 잘못 읽었어도 같은 사람이다 */
+function sameStars(a: readonly Line<RecognizedRow>[], b: readonly Line<RecognizedRow>[]) {
+  let cells = 0;
+  for (let i = 0; i < Math.min(a.length, b.length); i++)
+    for (const c of [0, 1] as const) {
+      const [x, y] = [a[i]![c]?.stars, b[i]![c]?.stars];
+      if (!x || !y) continue;
+      if (x !== y) return false;
+      cells++;
+    }
+  return cells >= 10;
+}
+
 /** 두 번 읽은 칸은 신뢰도가 높은 쪽을 쓰고, 별은 읽힌 쪽을 쓴다 */
 function better(a: RecognizedRow | null, b: RecognizedRow | null): RecognizedRow | null {
   if (!a || !b) return a ?? b;
@@ -118,7 +131,10 @@ function join(self: Part, part: Part): Part | null {
     // 목록이 끝난 자리는 두 사진에서 같아야 한다
     if (self.closed && end > self.lines.length) continue;
     if (part.closed && end < self.lines.length) continue;
-    if (!sameLines(self.lines.slice(at), part.lines)) continue;
+    const same =
+      sameLines(self.lines.slice(at), part.lines) ||
+      (part.kind !== 'tail' && sameStars(self.lines, part.lines));
+    if (!same) continue;
     const lines = Array.from({ length: Math.max(end, self.lines.length) }, (_, i) => {
       const [a, b] = [self.lines[i], part.lines[i - at]];
       return [
@@ -142,29 +158,37 @@ const rowsOf = (p: Part): RecognizedRow[] =>
     l.flatMap((r, column) => (r ? [{ ...r, position: { image: p.image, column, row } }] : [])),
   );
 
-/** 사진들을 맞춰 본인의 줄과 누구 것인지 모르는 줄로 나눈다. 부모 것이 확실하면 버린다 */
+/**
+ * 사진들을 맞춰 본인의 줄과 누구 것인지 모르는 줄로 나눈다. 부모 것이 확실하면 버린다.
+ * '인자' 띠가 보이는 사진이 서로 다른 사람의 것이면 첫 사람만 본인으로 보고 나머지는 묻는다.
+ */
 export function resolveParts(parts: readonly Part[]): {
   rows: RecognizedRow[];
   unsure: UnsurePart[];
 } {
-  const selves = parts.filter((p) => p.kind === 'self');
+  const people: Part[] = [];
+  /** 이미 아는 사람의 목록에 잇는다. 이어지지 않으면 false */
+  const attach = (p: Part) =>
+    people.some((person, i) => {
+      const joined = join(person, p);
+      if (joined) people[i] = joined;
+      return joined !== null;
+    });
+  for (const p of parts) if (p.kind === 'self' && !attach(p)) people.push(p);
   let rest = parts.filter((p) => p.kind !== 'self' && p.lines.length > 0);
   // 사진 순서와 상관없이 더 이을 것이 없을 때까지
   for (let before = -1; before !== rest.length;) {
     before = rest.length;
-    rest = rest.filter((p) => {
-      for (const [i, self] of selves.entries()) {
-        const joined = join(self, p);
-        if (joined) return ((selves[i] = joined), false);
-      }
-      return true;
-    });
+    rest = rest.filter((p) => !attach(p));
   }
   // 본인의 첫 줄을 아는데 다른 첫 줄이거나, 본인의 목록이 끝난 것을 아는데 이어지지 않으면 부모·조부모다
   const parent = (p: Part) =>
-    selves.length > 0 && (p.kind === 'head' || selves.every((s) => s.closed));
+    people.length > 0 && (p.kind === 'head' || people.every((s) => s.closed));
+  const [own, ...others] = people;
   return {
-    rows: selves.flatMap(rowsOf),
-    unsure: rest.filter((p) => !parent(p)).map((p) => ({ image: p.image, rows: rowsOf(p) })),
+    rows: own ? rowsOf(own) : [],
+    unsure: [...others, ...rest.filter((p) => !parent(p))]
+      .sort((a, b) => a.image - b.image)
+      .map((p) => ({ image: p.image, rows: rowsOf(p) })),
   };
 }
