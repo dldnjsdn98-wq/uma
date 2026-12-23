@@ -109,6 +109,14 @@ export function createNameDictionary(
       // 비슷한 이름: 원문·보정본 중 더 가까운 쪽(같으면 원문)
       const fuzzy = (key: string): NameCorrection | null => {
         if (key.length < 2) return null;
+        // 끝의 등급 기호만 놓친 이름이 먼저다: 기호가 세 글자로 세어져 '가와사키 경기장'이 '가와사키 기념'에 더 가까웠다
+        const graded = ['qqo', 'qqd', 'qqx'].flatMap((g) => exact.get(key + g) ?? []);
+        if (graded.length)
+          return {
+            name: graded[0]!,
+            similarity: 1 - 3 / (key.length + 3),
+            ambiguous: graded.length > 1,
+          };
         let best: NameCorrection | null = null;
         for (const e of entries) {
           if (

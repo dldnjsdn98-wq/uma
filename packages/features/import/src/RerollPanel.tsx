@@ -10,9 +10,11 @@ import {
   contentOf,
   editRow,
   freeRounds,
+  gapsOf,
   isComplete,
   isPicked,
   joinGroup,
+  lineRanges,
   pickPage,
   roundOf,
   rowsOfPage,
@@ -61,6 +63,7 @@ function PageRow({ group, page }: { group: RerollGroup; page: RerollPage }) {
   const round = roundOf(page);
   const name = round === null ? m.reroll.unknown : m.reroll.round(round);
   const unsure = unsureCount(page);
+  const { missing, unread } = gapsOf(page);
   const listId = `reroll-${group.id}-${page.key}`.replace(/:/g, '-');
   return (
     <div class="import-reroll__page">
@@ -112,6 +115,17 @@ function PageRow({ group, page }: { group: RerollGroup; page: RerollPage }) {
           <Icon name={open ? 'chevron-up' : 'chevron-down'} />
         </Button>
       </div>
+      {(page.waiting || missing.length > 0 || unread.length > 0) && (
+        <div class="import-results__bar import-reroll__gaps uma-muted uma-num" role="status">
+          {page.waiting && (
+            <Badge tone="warn" icon="chevron-up">
+              {m.reroll.waiting}
+            </Badge>
+          )}
+          {missing.length > 0 && <span>{m.reroll.missing(lineRanges(missing))}</span>}
+          {unread.length > 0 && <span>{m.reroll.unread(lineRanges(unread))}</span>}
+        </div>
+      )}
       <div id={listId} class="import-results__list" hidden={!open}>
         {open &&
           rowsOfPage(page).map((r) => (

@@ -226,8 +226,15 @@ describe('재획득 회차 읽기(FAC-11)', () => {
     const show = setup();
     await show(r4, 3);
     await show(r3, 3);
-    expect(await show({ ...r4, top: 15 }, 4)).toEqual([]);
-    expect((await show(r4, 2)).at(-1) ?? { set: 1 }).toMatchObject({ set: 1 });
+    // 잠깐은 조용히 기다리고, 이어지면 기다리는 중이라고 한 번 알린다. 줄은 늘지 않는다
+    expect(await show({ ...r4, top: 15 }, 3)).toEqual([]);
+    const waiting = await show({ ...r4, top: 15 }, 4);
+    expect(waiting).toHaveLength(1);
+    expect(waiting[0]).toMatchObject({ set: 1, round: 4, waiting: true });
+    expect(waiting[0]!.rows).toHaveLength(8);
+    const back = (await show(r4, 2)).at(-1)!;
+    expect(back.waiting).toBeUndefined();
+    expect((await show({ ...r4, top: 15 }, 1)).at(-1)!.rows).toHaveLength(16);
   });
 
   it('다른 회차의 녹 인자가 다르거나, 쪽 수가 바뀌거나, 오래 뒤에 다시 나오면 새 묶음이다', async () => {
