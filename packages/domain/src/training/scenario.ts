@@ -24,8 +24,14 @@ export function resolveScenario(
 
 /** 화면에서 읽은 시나리오 이름의 최소 비슷함 */
 const SCENARIO_MATCH_MIN = 0.7;
+/** 읽은 글자 안에서 찾을 이름의 최소 글자 수. 더 짧으면(온천, 메카) 우연히 들어 있을 수 있다 */
+const SCENARIO_PART_MIN = 3;
 
-/** 화면에서 읽은 이름 → 시나리오. 한두 글자를 잘못 읽어도 찾고, 뚜렷하지 않으면 null */
+/**
+ * 화면에서 읽은 이름 → 시나리오. 한두 글자를 잘못 읽어도 찾고, 뚜렷하지 않으면 null.
+ * 화면에는 정식 이름이 나온다('무인도에 어서 오세요'). 자료에 짧은 이름만 있으면, 읽은 글자에 이름이 들어 있는
+ * 시나리오가 하나뿐일 때 그것으로 본다(D166)
+ */
 export function matchScenario(
   raw: string,
   items: readonly TrainingScenario[],
@@ -39,9 +45,14 @@ export function matchScenario(
       score: Math.max(...[s.nameKo, ...s.aliases].map((n) => similarity(want, textKey(n)))),
     }))
     .sort((a, b) => b.score - a.score);
-  return first && first.score >= SCENARIO_MATCH_MIN && first.score - (next?.score ?? 0) >= 0.1
-    ? first.s
-    : null;
+  if (first && first.score >= SCENARIO_MATCH_MIN && first.score - (next?.score ?? 0) >= 0.1)
+    return first.s;
+  const inside = items.filter((s) =>
+    [s.nameKo, ...s.aliases]
+      .map(textKey)
+      .some((n) => n.length >= SCENARIO_PART_MIN && want.includes(n)),
+  );
+  return inside.length === 1 ? inside[0]! : null;
 }
 
 export interface ScenarioListOptions {

@@ -53,6 +53,7 @@ import {
   statProgress,
   summarizeChoice,
   timeline,
+  type MenuGains,
   type TrainingContext,
   type TrainingEntry,
   type TrainingEntryBody,
@@ -1597,7 +1598,7 @@ describe('읽은 선택지(D114·D116)', () => {
 
 describe('시작 화면의 시나리오와 이미 획득한 스킬(D84)', () => {
   const scenarios = [
-    { id: 'mujinto', nameKo: '무인도에 어서 오세요', aliases: [] },
+    { id: 'mujinto', nameKo: '무인도', aliases: [] },
     { id: 'ura', nameKo: '신설! URA 파이널즈!!', aliases: ['URA 파이널즈'] },
   ] as unknown as TrainingScenario[];
   const start = (scenario: string) => {
@@ -1857,5 +1858,36 @@ describe('추정 행동: 데뷔전과 확실한 휴식(D136, 실기기 APK 121)'
     expect(inferAction(t(5, s, 80, 230), t(6, [172, 141, 164, 90, 133], 60, 240))).toEqual({
       kind: 'unknown',
     });
+  });
+});
+
+describe('추정 행동: 눌러 본 훈련과 같은 상승량(D169, 실기기 APK 125)', () => {
+  const t = (turn: number, stats: number[], skillPt: number | null) =>
+    ({ turn, stats, energy: null, skillPt }) as unknown as TurnSnapshot;
+  const before = t(2, [165, 141, 164, 83, 127], 207);
+  const after = t(3, [172, 141, 164, 83, 137], 216);
+  const wit: MenuGains = { selected: 'wit', gains: [7, 0, 0, 0, 10], skillPt: 9 };
+  const speed: MenuGains = { selected: 'speed', gains: [12, 0, 5, 0, 0], skillPt: 4 };
+  const unknown = { kind: 'unknown' };
+  it('똑같은 훈련이 하나뿐이면 체력을 몰라도 그 훈련', () => {
+    expect(inferAction(before, after)).toEqual(unknown);
+    expect(inferAction(before, after, [speed, wit])).toEqual({ kind: 'train', stat: 'wit' });
+  });
+  it('하나라도 다르거나, Pt를 모르거나, 다음 턴이 아니면 모른다', () => {
+    expect(inferAction(before, t(3, [172, 141, 164, 88, 137], 216), [speed, wit])).toEqual(unknown);
+    expect(inferAction(before, t(3, after.stats as number[], 219), [wit])).toEqual(unknown);
+    expect(inferAction(before, t(3, after.stats as number[], null), [wit])).toEqual(unknown);
+    expect(inferAction(before, { ...after, turn: 4 }, [wit])).toEqual(unknown);
+    expect(
+      inferAction(before, { ...before, turn: 3 }, [{ ...wit, gains: [0, 0, 0, 0, 0], skillPt: 0 }]),
+    ).toEqual(unknown);
+  });
+  it('못 읽은 칸이 있는 훈련은 고르지 않고, 역시 맞을 수 있으면 다른 훈련도 정하지 않는다', () => {
+    const part: MenuGains = { selected: 'guts', gains: [7, 0, 0, 0, null], skillPt: 9 };
+    expect(inferAction(before, after, [part])).toEqual(unknown);
+    expect(inferAction(before, after, [part, wit])).toEqual(unknown);
+    // 못 읽은 칸은 올라야 할 칸인데 그대로다: 이 훈련은 아니다
+    const other: MenuGains = { ...part, gains: [7, 0, 0, null, 10] };
+    expect(inferAction(before, after, [other, wit])).toEqual({ kind: 'train', stat: 'wit' });
   });
 });

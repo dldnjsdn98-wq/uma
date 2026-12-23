@@ -1,5 +1,5 @@
 /** 세션 기록 배열: 자동 기록 갱신(같은 key)과 순번 */
-import type { TrainingEntry, TrainingEntryBody } from './session-types.ts';
+import type { MenuGains, TrainingEntry, TrainingEntryBody } from './session-types.ts';
 
 export const AUTO_KINDS: ReadonlySet<TrainingEntryBody['kind']> = new Set([
   'hud',
@@ -8,6 +8,7 @@ export const AUTO_KINDS: ReadonlySet<TrainingEntryBody['kind']> = new Set([
   'skill-seen',
   'deck-seen',
   'factor',
+  'menu',
 ]);
 
 export const isAuto = (e: Pick<TrainingEntry, 'kind'>): boolean => AUTO_KINDS.has(e.kind);
@@ -53,6 +54,25 @@ export function compactLog(entries: readonly TrainingEntry[]): TrainingEntry[] {
     out.push(e);
   }
   return out;
+}
+
+/**
+ * 그 턴에 눌러 본 훈련에 하나를 더한다. 같은 훈련을 다시 읽었는데 이번에 못 읽은 칸이 있으면 앞에서 읽은 값을 둔다.
+ * 달라진 것이 없으면 null(적을 것 없음)
+ */
+export function withMenuRead(
+  reads: readonly MenuGains[],
+  { selected, gains, skillPt }: MenuGains,
+): MenuGains[] | null {
+  const was = reads.find((r) => r.selected === selected);
+  const next: MenuGains = {
+    selected,
+    gains: gains.map((v, i) => v ?? was?.gains[i] ?? null),
+    skillPt: skillPt ?? was?.skillPt ?? null,
+  };
+  if (was && was.skillPt === next.skillPt && next.gains.every((v, i) => v === was.gains[i]))
+    return null;
+  return [...reads.filter((r) => r !== was), next];
 }
 
 /** 다음 기록 순번 */

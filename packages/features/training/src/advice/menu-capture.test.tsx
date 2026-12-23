@@ -194,8 +194,9 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
     async (k) => {
       await read(...set(k));
       expect(table()).toEqual(want(k));
-      // 기록에는 남기지 않는다
-      expect(new Set(S.activeLog.value.map((e) => e.kind))).toEqual(new Set(['deck', 'hud']));
+      // 기록에는 턴마다 하나로 모아 남긴다(D169)
+      const kept = S.activeLog.value.filter((e) => e.kind !== 'deck' && e.kind !== 'hud');
+      expect(kept.map((e) => e.kind)).toEqual(['menu']);
     },
     30_000,
   );
