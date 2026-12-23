@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import type { Advice } from '@uma/domain/training-advice';
+import { adviceView } from './view.ts';
+
+const view = (a: Advice) => {
+  const v = adviceView(a, (id) => (id === 's1' ? '키타산 블랙' : undefined));
+  return [v.title, v.reason];
+};
+
+describe('추천 문구', () => {
+  it.each<[Advice, string[]]>([
+    [{ kind: 'low-energy', energy: 42 }, ['휴식', '체력 42%']],
+    [{ kind: 'before-camp', energy: 65 }, ['합숙 전 체력 회복', '체력 65%, 7월부터 합숙']],
+    [{ kind: 'low-mood', mood: 'bad', camp: false }, ['외출', '의욕 부조']],
+    [{ kind: 'low-mood', mood: 'worst', camp: true }, ['휴식', '의욕 절부조']],
+    [
+      {
+        kind: 'stat-gap',
+        first: { stat: 'wit', value: 1200, target: 1300, gap: 100 },
+        second: null,
+      },
+      ['지능이 가장 모자람', '100 남음'],
+    ],
+    [
+      { kind: 'buy-skills', skillPt: 1340, names: ['달려 내려가기', '충동'], ending: false },
+      ['스킬 구입 확인', '1,340 Pt로 달려 내려가기 외 1개'],
+    ],
+    [{ kind: 'key-events', supportId: 's1', names: ['충동'] }, ['키타산 블랙 이벤트 남음', '충동']],
+    [
+      { kind: 'key-events', supportId: 'x', names: ['충동'] },
+      ['알 수 없는 카드 이벤트 남음', '충동'],
+    ],
+  ])('%o', (a, want) => expect(view(a)).toEqual(want));
+});

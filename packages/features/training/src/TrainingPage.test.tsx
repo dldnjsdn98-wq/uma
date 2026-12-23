@@ -111,7 +111,7 @@ vi.mock('@uma/feature-skill-budget/selectors', async () => {
 });
 vi.mock('@uma/feature-guides/selectors', async () => {
   const { signal } = await import('@preact/signals');
-  return { scenarioGimmicks: signal(null) };
+  return { scenarioGimmicks: signal(null), activeGuideTargets: signal(null) };
 });
 vi.mock('@uma/feature-deck/selectors', async () => {
   const { signal } = await import('@preact/signals');

@@ -1,0 +1,44 @@
+/** 추천 행동 문구(TRN-13). `m.advice`로 쓴다. 특정 훈련을 누르라고 하지 않는다 */
+/** 스탯 이름 + 이·가(근성·지능만 받침이 있다) */
+const subject = (stat: string) => stat + (/[성능]$/.test(stat) ? '이' : '가');
+const n = (v: number) => v.toLocaleString('ko-KR');
+
+export const advice = {
+  title: '추천',
+  toggle: '추천 보기',
+  why: '추천 이유',
+  lowEnergy: {
+    title: '휴식',
+    reason: (e: number) => `체력 ${e}%`,
+    help: '체력이 50 이하면 훈련이 실패할 수 있어요',
+  },
+  beforeCamp: {
+    title: '합숙 전 체력 회복',
+    reason: (e: number) => `체력 ${e}%, 7월부터 합숙`,
+    help: '합숙에서는 모든 훈련이 5레벨이에요. 6월에 휴식이나 외출로 체력을 채워 두세요',
+  },
+  lowMood: {
+    title: '외출',
+    campTitle: '휴식',
+    reason: (mood: string) => `의욕 ${mood}`,
+    help: '의욕은 훈련과 레이스에 영향을 줘요. 외출하면 의욕이 오를 수 있어요',
+    campHelp: '합숙 중에는 외출이 없고, 휴식하면 체력 40과 의욕 1단계를 회복해요',
+  },
+  statGap: {
+    title: (stat: string) => `${subject(stat)} 가장 모자람`,
+    reason: (gap: number) => `${n(gap)} 남음`,
+    next: (stat: string) => `, 다음은 ${stat}`,
+    help: (target: number) => `공략의 목표(${n(target)})와 견줬어요. 육성이 끝날 때의 값이에요`,
+  },
+  buySkills: {
+    title: '스킬 구입 확인',
+    reason: (names: string, pt: number) => `${n(pt)} Pt로 ${names}`,
+    help: '힌트를 받은 핵심 스킬 가운데 지금 Pt로 살 수 있는 것이에요',
+    endingHelp: '파이널즈예요. 힌트를 받은 핵심 스킬을 살 Pt가 남아 있어요',
+  },
+  keyEvents: {
+    title: (card: string) => `${card} 이벤트 남음`,
+    help: '남은 이벤트에서 얻을 수 있는 핵심 스킬이에요. 선택지에 따라 달라요',
+  },
+  more: (first: string, rest: number) => (rest > 0 ? `${first} 외 ${rest}개` : first),
+} as const;

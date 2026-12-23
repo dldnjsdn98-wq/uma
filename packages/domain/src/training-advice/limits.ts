@@ -1,0 +1,60 @@
+/**
+ * 추천 행동의 기준 값과 출처(TRN-13). 규칙은 숫자를 직접 쓰지 않고 여기 것만 쓴다.
+ * 확인하지 못한 값은 넣지 않는다(지시서 T21 결정 기록). 출처는 2026-12-23에 열어 확인했다.
+ *
+ * - [트레이닝] 인벤 「트레이닝 A to Z」 https://uma.inven.co.kr/dataninfo/guide/?bidx=265601
+ * - [휴식] 인벤 「우마무스메 휴식과 외출」 https://uma.inven.co.kr/dataninfo/guide/?bidx=265596
+ * - [개선문] 인벤 「개선문 시나리오 공략」 https://uma.inven.co.kr/dataninfo/guide/?bidx=301688
+ * - [원정] GameTora 「Project L'Arc」 https://gametora.com/umamusume/project-larc
+ */
+
+/** [트레이닝] "현재 체력이 50 이하가 되면 트레이닝에 실패할 확률이 발생합니다". [휴식]도 50 이하를 휴식할 때로 본다 */
+export const FAIL_ENERGY = 50;
+
+/** [휴식] 휴식은 체력을 30·50·70 가운데 하나만큼 회복한다 */
+const REST_MIN_GAIN = 30;
+/**
+ * [트레이닝] "6월엔 레이스, 트레이닝은 자제하고 휴식 또는 외출로 체력을 회복해". 출처에 체력 숫자는 없다.
+ * 가장 적게 회복해도 넘치지 않는 체력부터 권한다(위 회복량에서 계산한 값)
+ */
+export const CAMP_READY_ENERGY = 100 - REST_MIN_GAIN;
+
+/** 턴 범위(양 끝 포함). 한 해 24턴, 한 달 2턴 */
+type Turns = readonly [from: number, to: number];
+const within = (ranges: readonly Turns[], turn: number) =>
+  ranges.some(([a, b]) => turn >= a && turn <= b);
+
+/** [트레이닝] 합숙은 클래식·시니어 7~8월, 준비는 그 앞 6월 */
+const CAMP: readonly Turns[] = [
+  [37, 40],
+  [61, 64],
+];
+const BEFORE_CAMP: readonly Turns[] = [
+  [35, 36],
+  [59, 60],
+];
+export const inCampMonths = (turn: number) => within(CAMP, turn);
+export const beforeCamp = (turn: number) => within(BEFORE_CAMP, turn);
+
+/**
+ * 7~8월이 보통의 여름 합숙인 시나리오. [원정] 개선문까지 나온 "다른 시나리오"는 모두 그렇다.
+ * 개선문은 원정으로 바뀌고, 그 뒤의 시나리오는 확인하지 못해 뺐다
+ */
+const CAMP_SCENARIOS: ReadonlySet<string> = new Set([
+  'ura',
+  'aoharu',
+  'climax',
+  'grand-live',
+  'grand-masters',
+]);
+export const hasSummerCamp = (scenarioId: string | null) =>
+  scenarioId != null && CAMP_SCENARIOS.has(scenarioId);
+
+/** [개선문] "휴식이나 일반 외출은 누르지 않는다". 합숙 전 체력은 기믹 카드가 알린다 */
+export const avoidsRest = (scenarioId: string | null) => scenarioId === 'larc';
+
+/** 3년(72턴)이 끝나면 파이널즈다. 턴 번호의 뜻(`parseTrainingDate`)이지 고른 기준이 아니다 */
+export const LAST_YEAR_TURN = 72;
+
+/** 한 번에 보이는 추천 수(TRN-13) */
+export const ADVICE_MAX = 2;

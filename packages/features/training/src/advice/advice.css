@@ -1,0 +1,21 @@
+/* 배치만(색·글꼴·모서리는 @uma/ui 토큰과 컴포넌트) */
+.training-advice {
+  display: grid;
+  gap: var(--uma-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.training-advice > li {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
+.training-advice__text {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--uma-space-2);
+  min-width: 0;
+}
