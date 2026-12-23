@@ -1,0 +1,124 @@
+// @vitest-environment jsdom
+/** 육성 기록 → 인자 평가 개체의 키운 정보(FAC-12) */
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import type { FactorRaisingInput } from '@uma/schema/factors';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { m } from './messages.ts';
+
+const mocks = vi.hoisted(() => ({
+  linkRaising: vi.fn<(id: string, r: unknown) => Promise<void>>(async () => {}),
+  info: null as unknown,
+  has: new Set<string>(),
+}));
+vi.mock('./state.ts', () => ({
+  linkRaising: mocks.linkRaising,
+  raisingOf: (_: string, id: string) =>
+    mocks.info && { ...(mocks.info as object), parents: [id === 'a' ? null : 'a', null] },
+}));
+vi.mock('./data.ts', () => ({
+  names: { card: (id: string) => `카드${id}` },
+  scenarios: { value: [{ id: 'mujinto', nameKo: '무인도에 어서 오세요' }] },
+}));
+vi.mock('@uma/feature-factors/selectors', async () => {
+  const { signal } = await import('@preact/signals');
+  const all = [
+    { id: 'a', name: '개체 가', cardId: '100101' },
+    { id: 'b', name: '개체 나', cardId: '107702' },
+  ];
+  return {
+    factorIndividuals: { list: signal(all), byId: (id: string) => all.find((x) => x.id === id) },
+    factorRaisings: {
+      ready: signal(true),
+      byId: (id: string) => (mocks.has.has(id) ? {} : undefined),
+    },
+  };
+});
+const { factorIndividuals, factorRaisings } = await import('@uma/feature-factors/selectors');
+const { LinkRaisingDialog } = await import('./LinkRaising.tsx');
+const ready = factorRaisings.ready as unknown as { value: boolean };
+const list = factorIndividuals.list as unknown as { value: unknown[] };
+
+const info: FactorRaisingInput = {
+  scenario: 'mujinto',
+  trainee: '107702',
+  supports: ['30179', null, null, '30032', '30215', '30257'],
+  parents: [null, null],
+  hintSkillIds: ['200192'],
+  source: 'training',
+};
+const onClose = vi.fn();
+const show = () => render(<LinkRaisingDialog recordId="r1" trainee="107702" onClose={onClose} />);
+const btn = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+const pick = (name: RegExp) => fireEvent.click(screen.getByRole('option', { name }));
+
+beforeEach(() => {
+  mocks.info = info;
+  mocks.has.clear();
+  ready.value = true;
+});
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe('[인자 평가에 연결]', () => {
+  it('넘길 것을 보이고, 같은 육성마의 개체를 앞에 둔다. 고르면 연결한다', async () => {
+    show();
+    expect(
+      screen.getByText('무인도에 어서 오세요 · 카드107702 · 서포트 4/6 · 부모 1/2 · 힌트 1'),
+    ).toBeTruthy();
+    expect(screen.getAllByRole('option')[0]!.textContent).toContain('개체 나');
+    expect(btn(m.raising.link).disabled).toBe(true);
+    pick(/개체 나/);
+    fireEvent.click(btn(m.raising.link));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mocks.linkRaising).toHaveBeenCalledWith('b', { ...info, parents: ['a', null] });
+  });
+
+  it('이미 키운 정보가 있으면 바꾸기 전에 묻는다. 다른 개체를 고르면 물음을 거둔다', async () => {
+    mocks.has.add('a');
+    show();
+    pick(/개체 가/);
+    fireEvent.click(btn(m.raising.link));
+    expect(screen.getByRole('alert').textContent).toBe(m.raising.replaceAsk);
+    expect(mocks.linkRaising).not.toHaveBeenCalled();
+    pick(/개체 나/);
+    expect(screen.queryByRole('alert')).toBeNull();
+    pick(/개체 가/);
+    fireEvent.click(btn(m.raising.link));
+    fireEvent.click(btn(m.raising.replace));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    // 자기 자신은 부모로 넘기지 않는다
+    expect(mocks.linkRaising).toHaveBeenCalledWith('a', { ...info, parents: [null, null] });
+  });
+
+  it('키운 정보를 아직 못 읽었으면 연결하지 못한다', () => {
+    ready.value = false;
+    show();
+    pick(/개체 나/);
+    expect(btn(m.raising.link).disabled).toBe(true);
+  });
+
+  it('실패하면 닫지 않는다', async () => {
+    mocks.linkRaising.mockRejectedValueOnce(new Error('x'));
+    show();
+    pick(/개체 나/);
+    fireEvent.click(btn(m.raising.link));
+    await waitFor(() => expect(btn(m.raising.link).disabled).toBe(false));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('넘길 것이 없는 기록, 개체가 없을 때', () => {
+    mocks.info = null;
+    show();
+    expect(screen.getByText(m.raising.nothing)).toBeTruthy();
+    cleanup();
+    mocks.info = info;
+    const all = list.value;
+    list.value = [];
+    show();
+    expect(screen.getByText(m.raising.noIndividuals)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: m.raising.link })).toBeNull();
+    list.value = all;
+  });
+});

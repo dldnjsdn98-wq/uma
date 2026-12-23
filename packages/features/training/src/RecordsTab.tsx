@@ -13,12 +13,15 @@ import { useState } from 'preact/hooks';
 import { names } from './data.ts';
 import { m } from './messages.ts';
 import { recordDate, sameDeck, statTotal, turnLabel } from './model.ts';
-import { activeId, openSession, records, removeSession } from './state.ts';
+import { LinkRaisingDialog } from './LinkRaising.tsx';
+import { activeId, canLinkRaising, openSession, records, removeSession } from './state.ts';
 
 /** 기록 탭: 저장된 육성 목록(열기·삭제·같은 덱만) */
 export function RecordsTab() {
   const [same, setSame] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [linking, setLinking] = useState<string | null>(null);
+  const linked = records.value.find((r) => r.id === linking);
   const current = records.value.find((r) => r.id === activeId.value);
   const list =
     same && current
@@ -65,14 +68,24 @@ export function RecordsTab() {
     },
     {
       key: 'act',
-      header: <span class="uma-visually-hidden">{m.records.remove}</span>,
+      header: <span class="uma-visually-hidden">{m.records.act}</span>,
       cell: (r) => (
-        <IconButton
-          icon="trash"
-          size="sm"
-          label={m.records.remove}
-          onClick={() => setRemoving(r.id)}
-        />
+        <span class="training-row-actions">
+          {canLinkRaising() && (
+            <IconButton
+              icon="star"
+              size="sm"
+              label={m.raising.open}
+              onClick={() => setLinking(r.id)}
+            />
+          )}
+          <IconButton
+            icon="trash"
+            size="sm"
+            label={m.records.remove}
+            onClick={() => setRemoving(r.id)}
+          />
+        </span>
       ),
     },
   ];
@@ -94,6 +107,13 @@ export function RecordsTab() {
         selectedKey={activeId.value}
         onRowClick={(r) => void openSession(r.id)}
       />
+      {linked && (
+        <LinkRaisingDialog
+          recordId={linked.id}
+          trainee={linked.summary.trainee}
+          onClose={() => setLinking(null)}
+        />
+      )}
       <Dialog
         open={!!removing}
         onClose={() => setRemoving(null)}

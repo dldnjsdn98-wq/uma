@@ -59,8 +59,16 @@ export function StarCell({ stars, status }: { stars: number | null; status?: Fac
   );
 }
 
-/** 인자 칩: 인자 색 + 이름 + 별. 금지·비유효·확인 필요는 배지 */
-export function FactorChip({ row, onClick }: { row: ClassifiedFactor; onClick?: () => void }) {
+/** 인자 칩: 인자 색 + 이름 + 별. 금지·비유효·확인 필요는 배지. origin은 출처 배지(개체 화면만) */
+export function FactorChip({
+  row,
+  origin,
+  onClick,
+}: {
+  row: ClassifiedFactor;
+  origin?: string;
+  onClick?: () => void;
+}) {
   const tone = FACTOR_TONE[row.category];
   const banned = row.courseFit?.banned === true;
   const invalid = !banned && tone !== 'stat' && tone !== 'unique' && row.courseFit?.valid === false;
@@ -73,6 +81,7 @@ export function FactorChip({ row, onClick }: { row: ClassifiedFactor; onClick?: 
           {starText(row.stars)}
         </span>
       </Chip>
+      {origin && <Badge>{origin}</Badge>}
       {banned && <Badge tone="danger">{m.factors.banned}</Badge>}
       {invalid && <Badge tone="warn">{m.factors.invalid}</Badge>}
       {unsure && !banned && !invalid && (
