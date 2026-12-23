@@ -21,7 +21,9 @@ export const outlines = computed<OverlayOutline[]>(() => {
   if (!live.value || ended.value || paused.value || screenKind.value !== 'training-skills')
     return [];
   if (!appSettings.value.skillOutlines || !profile || !shown || shown.moving) return [];
-  const { acquired } = state.value;
+  const { acquired, ended: over } = state.value;
+  // 끝낸 육성의 획득 표시로는 그리지 않는다(다음 육성을 기다리는 중)
+  if (over) return [];
   return skillOutlines(shown.rows, {
     skills: skills.value,
     gradeOf: (id) => gradeOf(profile, id),

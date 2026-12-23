@@ -10,6 +10,7 @@ import { scenarioGimmicks } from '@uma/feature-guides/selectors';
 import type { OverlayState } from '@uma/platform';
 import { getPlatform, intents } from '@uma/runtime';
 import { catalog, deckEvents, names, scenarios, skills } from './data.ts';
+import { cover, eventHeld } from './frame-watch.ts';
 import { deckSlotViews, type DeckSlotView } from './deck-view.ts';
 import { gimmickCards, gimmickScreenOf, type GimmickCard } from './model.ts';
 import { listenOverlayActions } from './overlay-actions.ts';
@@ -56,7 +57,11 @@ const snapshot = computed<OverlaySnapshot>(() =>
   overlaySnapshot({
     state: activeId.value ? state.value : null,
     live: live.value ? (paused.value ? 'paused' : 'on') : 'off',
-    eventOnScreen: screenKind.value === 'training-event',
+    // 패널이 제목을 덮어 화면을 못 알아보는 동안에도 보던 선택지는 그대로 둔다(D85)
+    eventOnScreen:
+      !state.value.ended &&
+      (screenKind.value === 'training-event' || (screenKind.value === 'other' && eventHeld.value)),
+    cover: cover.value,
     events: deckEvents.value?.index ?? null,
     skills: skills.value,
     profile: activeGoalProfile.value,

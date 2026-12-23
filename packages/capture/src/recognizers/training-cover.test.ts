@@ -1,0 +1,122 @@
+/** 우리 패널·버블이 덮은 자리(D85): 읽지 않고 앞의 값을 지키며, 가렸다고 알릴 수 있게 한다 */
+import { describe, expect, it } from 'vitest';
+import type { FrameInfo } from '@uma/vision';
+import type { ScreenKind } from '@uma/schema/capture';
+import type { AnalyzedFrame, FrameAnalyzerPort, RecognizerContext } from '../registry.ts';
+import { loadScreenProfiles } from '../profiles.ts';
+import { trainingCover } from './training-cover.ts';
+import { trainingEventRecognizer } from './training-event.ts';
+import { trainingHudRecognizer } from './training-hud.ts';
+
+const area = { x: 0, y: 0, width: 1000, height: 2000 };
+type Box = { x: number; y: number; width: number; height: number };
+const infoOf = (kind: ScreenKind, regions: unknown, occlusions?: Box[]) =>
+  ({
+    id: 1,
+    kind,
+    width: 1000,
+    height: 2000,
+    area,
+    layout: { regions },
+    occlusions,
+    list: null,
+  }) as unknown as FrameInfo;
+
+const HUD = {
+  date: [0.2, 0.03, 0.3, 0.02],
+  turns: [0.05, 0.05, 0.14, 0.04],
+  mood: [0.8, 0.11, 0.1, 0.02],
+  energy: [0.3, 0.11, 0.4, 0.02],
+  stat0: [0.1, 0.66, 0.1, 0.02],
+  pt: [0.83, 0.67, 0.12, 0.03],
+};
+/** 읽은 자리의 y로 글자를 정한다 */
+function context(textAt: (y: number, x: number) => string) {
+  let at = { x: 0, y: 0 };
+  const read: number[] = [];
+  const ctx = {
+    analyzer: {
+      crop: async (_id: number, r: Box) => {
+        at = r;
+        const data = new Uint8ClampedArray(64 * 16 * 4);
+        for (let i = 0; i < 64 * 16; i++)
+          data.fill((i >> 2) % 2 ? 255 : (r.y + r.x) % 200, i * 4, i * 4 + 4);
+        return { width: 64, height: 16, data };
+      },
+    } as unknown as FrameAnalyzerPort,
+    ocr: {
+      recognize: async () => {
+        read.push(at.y);
+        const text = textAt(at.y, at.x);
+        return { text, lines: [{ text, confidence: 90 }] };
+      },
+    },
+    signal: new AbortController().signal,
+    options: {},
+  } as unknown as RecognizerContext;
+  return { ctx, read };
+}
+const frame = (index: number, info: FrameInfo) =>
+  ({ index, at: index * 500, info, kindChanged: index === 0 }) as AnalyzedFrame;
+
+describe('육성 HUD', () => {
+  it('패널이 덮은 칸은 읽지 않고 앞의 값을 지킨다', async () => {
+    const r = trainingHudRecognizer();
+    let stat = '300';
+    let mood = '호조';
+    const { ctx } = context((y) => (y > 1300 ? stat : y > 200 ? mood : '클래식급 4월 후반'));
+    const before = (await r.recognize(frame(0, infoOf('training-hud', HUD)), ctx))[0]!;
+    expect(before).toMatchObject({ moodText: '호조', skillPt: 300 });
+    // 위쪽을 패널이 덮음: 덮인 자리의 글자는 우리 패널의 것이다
+    mood = '외장 탱크 Lv';
+    stat = '320';
+    const panel = { x: 250, y: 0, width: 750, height: 400 };
+    const { energy, dateText } = before as { energy: number; dateText: string };
+    const after = (await r.recognize(frame(1, infoOf('training-hud', HUD, [panel])), ctx))[0];
+    // 덮이지 않은 칸은 그대로 읽는다(그림이 같으면 다시 읽지 않아 사건이 없을 수도 있다)
+    if (after) expect(after).toMatchObject({ moodText: '호조', energy, dateText });
+    const fresh = trainingHudRecognizer();
+    const only = (await fresh.recognize(frame(0, infoOf('training-hud', HUD, [panel])), ctx))[0]!;
+    expect(only).toMatchObject({ moodText: null, energy: null, dateText: null, skillPt: 320 });
+  });
+});
+
+describe('이벤트 화면', () => {
+  const EVENT = {
+    title: [0.15, 0.19, 0.8, 0.03],
+    choice0: [0.1, 0.4, 0.8, 0.03],
+    choice1: [0.1, 0.5, 0.8, 0.03],
+  };
+  it('제목이 덮이면 읽지 않는다. 오른쪽 끝에 걸친 버블 하나는 괜찮다', async () => {
+    const r = trainingEventRecognizer();
+    const { ctx, read } = context(() => '모퉁이에선 조심');
+    const panel = { x: 100, y: 300, width: 600, height: 400 };
+    expect(await r.recognize(frame(0, infoOf('training-event', EVENT, [panel])), ctx)).toEqual([]);
+    expect(read).toEqual([]);
+    const bubble = { x: 860, y: 360, width: 140, height: 140 };
+    const e = await r.recognize(frame(1, infoOf('training-event', EVENT, [bubble])), ctx);
+    expect(e[0]).toMatchObject({ type: 'training-event', title: '모퉁이에선 조심' });
+  });
+});
+
+describe('가렸는지 알리기', () => {
+  const profiles = loadScreenProfiles();
+  it('제목 자리를 덮으면 화면을 못 알아봐도(other) event', () => {
+    const panel = { x: 100, y: 200, width: 600, height: 700 };
+    expect(trainingCover(infoOf('other', undefined, [panel]), profiles)).toBe('event');
+    expect(
+      trainingCover(
+        infoOf('training-event', { title: [0.15, 0.19, 0.8, 0.03] }, [panel]),
+        profiles,
+      ),
+    ).toBe('event');
+    const below = { x: 100, y: 1200, width: 600, height: 500 };
+    expect(trainingCover(infoOf('other', undefined, [below]), profiles)).toBeNull();
+    expect(trainingCover(infoOf('other', undefined), profiles)).toBeNull();
+  });
+  it('턴·스탯 칸을 덮으면 hud. 다른 화면은 알리지 않는다', () => {
+    const panel = { x: 0, y: 1300, width: 600, height: 300 };
+    expect(trainingCover(infoOf('training-hud', HUD, [panel]), profiles)).toBe('hud');
+    expect(trainingCover(infoOf('training-skills', HUD, [panel]), profiles)).toBeNull();
+  });
+});

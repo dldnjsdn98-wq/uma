@@ -1,7 +1,7 @@
 import type { CandidateAlternative, ScreenLayout } from '@uma/schema/capture';
 import type { ScreenRecognizer } from '../registry.ts';
 import { alternativesOf } from './ownership.ts';
-import { region } from './training-region.ts';
+import { covered, region } from './training-region.ts';
 
 /** 시작 화면에서 그림 대조를 하는 프레임 수(ORB는 비싸다) */
 const START_MATCH_FRAMES = 3;
@@ -42,7 +42,7 @@ export function trainingStartRecognizer(): ScreenRecognizer {
       const found: [slot: string, hits: { id: string; count: number }[]][] = [];
       const match = async (slot: string, kind: 'cards' | 'supports') => {
         const rect = region(frame, slot);
-        if (!rect) return;
+        if (!rect || covered(frame, rect)) return;
         const groups = await ctx.analyzer.match(frame.info.id, rect, kind);
         // 칸 안에서 가장 많이 맞은 묶음 하나
         const g = groups

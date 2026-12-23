@@ -34,11 +34,21 @@ vi.mock('@uma/workers/vision', () => ({
 vi.mock('@uma/workers/ocr', () => ({ ocrEngine: () => null }));
 // 파이프라인은 받은 옵션만 기록한다(실제 프레임 처리는 하지 않음)
 const pipelineOpts = vi.hoisted(() => [] as Record<string, unknown>[]);
+/** 다음 파이프라인의 run()(없으면 끝나지 않음) */
+const runs = vi.hoisted(() => ({ next: null as Promise<void> | null }));
 vi.mock('@uma/capture', async (orig) => ({
   ...(await orig<typeof CaptureNs>()),
   createCapturePipeline: (o: Record<string, unknown>) => {
     pipelineOpts.push(o);
-    return { run: async () => {}, pause() {}, resume() {}, stop() {}, paused: false, stats: {} };
+    // 실제처럼 끊을 때까지 돌고, 끊으면 소스도 멈춘다
+    return {
+      run: () => runs.next ?? new Promise(() => {}),
+      pause() {},
+      resume() {},
+      stop: () => (o.source as { stop(): void }).stop(),
+      paused: false,
+      stats: {},
+    };
   },
 }));
 vi.mock('@uma/feature-skill-budget/selectors', async () => {
@@ -388,6 +398,214 @@ describe('새 육성 자동 감지(실기기 APK 108·109)', () => {
     expect(S.rolledFrom.value).toBe(first);
     clock.mockRestore();
     S.stopLive();
+  });
+});
+
+describe('연결이 끝나거나 겹칠 때(실기기 APK 118 D87)', () => {
+  const source = (over: object = {}) =>
+    ({
+      kind: 'android',
+      label: '폰',
+      frames: async function* () {},
+      stop: vi.fn(),
+      onEnded: () => () => {},
+      ...over,
+    }) as never;
+
+  it('시작을 준비하는 사이에 공유가 끝나도 상태를 풀고 알린다', async () => {
+    await S.startLive(source({ onEnded: (cb: (r: string) => void) => (cb('stopped'), () => {}) }));
+    expect(S.live.value).toBeNull();
+    expect(S.ended.value).toBe('ended');
+  });
+
+  it('직접 끊거나 다른 연결로 바꾸면 공유가 끝났다고 알리지 않는다', async () => {
+    const { androidFrameSource } = await import('@uma/capture');
+    const connect = async () => {
+      const stop = vi.fn();
+      const port = { nextFrame: () => new Promise<null>(() => {}), stop };
+      await S.startLive(androidFrameSource(port));
+      return stop;
+    };
+    const first = await connect();
+    S.stopLive();
+    expect(S.live.value).toBeNull();
+    expect(S.ended.value).toBeNull();
+    expect(first).toHaveBeenCalledTimes(1);
+    const second = await connect();
+    const third = await connect();
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(third).not.toHaveBeenCalled();
+    expect(S.live.value).not.toBeNull();
+    expect(S.ended.value).toBeNull();
+    await S.closeSession();
+    expect(third).toHaveBeenCalledTimes(1);
+    expect(S.ended.value).toBeNull();
+  });
+
+  it('끝났다는 알림 없이 프레임만 끊겨 인식이 끝나도 상태를 푼다', async () => {
+    runs.next = Promise.resolve();
+    await S.startLive(source());
+    runs.next = null;
+    await vi.waitFor(() => expect(S.live.value).toBeNull());
+    expect(S.ended.value).toBe('ended');
+  });
+
+  it('연결하는 중에 또 누르면 두 번째는 하지 않는다(공유를 꺼 버리지 않게)', async () => {
+    const { connectWith, connecting } = await import('./connect.ts');
+    const stop = vi.fn();
+    const start = vi.fn(async () => source({ stop }));
+    await Promise.all([connectWith(start), connectWith(start)]);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(stop).not.toHaveBeenCalled();
+    expect(S.live.value).not.toBeNull();
+    expect(connecting.value).toBe(false);
+    await connectWith(start); // 이미 연결됨
+    expect(start).toHaveBeenCalledTimes(1);
+    S.stopLive();
+  });
+
+  it('프레임이 한동안 오지 않으면 알리고, 다시 오면 푼다. 멈춘 동안은 세지 않는다', async () => {
+    const W = await import('./frame-watch.ts');
+    vi.useFakeTimers();
+    await S.startLive(source());
+    // 다른 화면을 읽는 쪽에 양보하느라 몇 초씩 쉬는 것은 끊긴 것이 아니다(파이프라인 양보 최대 5초)
+    for (let i = 0; i < 12; i++) {
+      vi.advanceTimersByTime(8000);
+      W.watchFrame('other', null);
+      expect(W.stalled.value).toBe(false);
+    }
+    vi.advanceTimersByTime(W.STALL_MS + 5000);
+    expect(W.stalled.value).toBe(true);
+    W.watchFrame('training-hud', null);
+    expect(W.stalled.value).toBe(false);
+    S.pauseLive(true);
+    vi.advanceTimersByTime(W.STALL_MS * 2);
+    expect(W.stalled.value).toBe(false);
+    S.stopLive();
+    vi.useRealTimers();
+  });
+});
+
+describe('육성 끝내기 뒤 다음 육성 기다리기(D87)', () => {
+  const hud = (key: string, turnsLeft: number, stats: number[]) => ({
+    type: 'training-hud',
+    at: 0,
+    key,
+    dateText: '주니어급 데뷔 이전',
+    turnsLeft,
+    stats,
+    skillPt: 200,
+    moodText: null,
+    energy: 80,
+  });
+  const begin = async () => {
+    await S.startSession({ trainee: '100101' });
+    await S.startLive({
+      kind: 'video',
+      label: 'v',
+      frames: async function* () {},
+      stop: () => {},
+    } as never);
+    const onEvent = pipelineOpts.at(-1)!.onEvent as (e: unknown) => void;
+    onEvent(hud('h1', 6, [152, 154, 135, 109, 139]));
+    S.endSession();
+    return { onEvent, first: S.activeId.value!, size: S.activeLog.value.length };
+  };
+
+  it('공유는 남고, 끝낸 육성의 남은 화면은 적지도 새 세션을 만들지도 않는다', async () => {
+    const { onEvent, first, size } = await begin();
+    expect(S.live.value).not.toBeNull();
+    onEvent(hud('h2', 6, [152, 154, 135, 109, 139]));
+    onEvent(hud('h3', 5, [160, 154, 140, 109, 139]));
+    onEvent({
+      type: 'training-event',
+      at: 0,
+      key: 'e1',
+      title: '남은 이벤트',
+      titleRaw: [],
+      choices: [],
+      votes: { title: 2, total: 2 },
+    });
+    onEvent({
+      type: 'training-hint',
+      at: 0,
+      key: 'n1',
+      text: '외장 탱크의 힌트 Lv이 올랐다',
+      raw: [],
+      votes: { text: 2, total: 2 },
+    });
+    expect(S.activeId.value).toBe(first);
+    expect(S.activeLog.value).toHaveLength(size);
+    S.stopLive();
+  });
+
+  it('새 육성의 HUD가 나오면 새 세션으로 넘어간다(덜 되돌아가도)', async () => {
+    const { onEvent, first } = await begin();
+    onEvent(hud('h2', 8, [116, 141, 142, 109, 139]));
+    onEvent(hud('h3', 7, [118, 141, 142, 109, 139]));
+    await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+    await vi.waitFor(() => expect(S.state.value.turns.at(-1)?.turn).toBe(5));
+    expect(S.state.value.ended).toBe(false);
+    S.stopLive();
+  });
+
+  it('육성 시작 화면이 새로 나오면 새 세션. 끝내기 전부터 떠 있던 시작 화면은 아니다', async () => {
+    await S.startSession({});
+    await S.startLive({
+      kind: 'video',
+      label: 'v',
+      frames: async function* () {},
+      stop: () => {},
+    } as never);
+    const onEvent = pipelineOpts.at(-1)!.onEvent as (e: unknown) => void;
+    const start = (key: string) =>
+      onEvent({
+        type: 'training-start',
+        at: 0,
+        key,
+        trainee: [{ id: '100101', score: 1, count: 40 }],
+        supports: [[], [], [], [], [], []],
+        parents: [[], []],
+      });
+    start('s1');
+    expect(S.activeLog.value.at(-1)!.kind).toBe('deck-seen');
+    S.endSession();
+    const first = S.activeId.value;
+    start('s1');
+    expect(S.activeId.value).toBe(first);
+    start('s2');
+    await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+    S.stopLive();
+  });
+
+  it('[새 육성 시작]을 누르면 그사이 읽은 턴부터 적는다', async () => {
+    const { onEvent, first } = await begin();
+    onEvent(hud('h2', 11, [200, 200, 200, 200, 200]));
+    await S.startNextRun();
+    expect(S.activeId.value).not.toBe(first);
+    expect(S.state.value.turns.at(-1)!.turn).toBe(1);
+    S.stopLive();
+  });
+});
+
+describe('패널이 이벤트 제목을 덮을 때(D85)', () => {
+  it('몇 프레임 이어지면 알리고, 보던 선택지는 그대로 둔다. 육성 화면을 보기 전에는 알리지 않는다', async () => {
+    const W = await import('./frame-watch.ts');
+    W.stopFrameWatch();
+    for (let i = 0; i < 5; i++) W.watchFrame('other', 'event');
+    expect(W.cover.value).toBeNull();
+    W.watchFrame('training-event', null);
+    expect(W.eventHeld.value).toBe(true);
+    W.watchFrame('other', 'event');
+    expect(W.cover.value).toBeNull();
+    W.watchFrame('other', 'event');
+    W.watchFrame('other', 'event');
+    expect(W.cover.value).toBe('event');
+    expect(W.eventHeld.value).toBe(true);
+    W.watchFrame('other', null);
+    expect(W.cover.value).toBeNull();
+    expect(W.eventHeld.value).toBe(false);
+    W.stopFrameWatch();
   });
 });
 
