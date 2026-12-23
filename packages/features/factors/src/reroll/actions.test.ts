@@ -5,7 +5,7 @@ import { FactorReroll } from '@uma/schema/factors';
 import { createMediaStore, createMemoryBackend, createStorage } from '@uma/storage';
 import { buildFactorCatalog } from '@uma/domain/factors';
 import { factorsBackupSlice, type FactorDeps } from '../actions.ts';
-import { draftStore, individualsStore, prefsStore } from '../store.ts';
+import { draftStore, individualsStore, prefsStore, raisingsStore } from '../store.ts';
 import { addRerollRound } from './actions.ts';
 import { rerollsStore } from './store.ts';
 
@@ -17,12 +17,13 @@ const catalog = buildFactorCatalog({
 
 async function setup() {
   const storage = createStorage(createMemoryBackend());
-  await storage.register([individualsStore, prefsStore, draftStore, rerollsStore]);
+  await storage.register([individualsStore, prefsStore, draftStore, rerollsStore, raisingsStore]);
   const deps: FactorDeps = {
     individuals: storage.keyed(individualsStore),
     prefs: storage.single(prefsStore),
     draft: storage.single(draftStore),
     rerolls: storage.keyed(rerollsStore),
+    raisings: storage.keyed(raisingsStore),
     media: createMediaStore(storage),
     now: () => new Date('2026-12-22T00:00:00Z'),
   };

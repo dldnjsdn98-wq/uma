@@ -12,6 +12,7 @@ import {
   createRecognizerRegistry,
   diagText,
   loadScreenProfiles,
+  menuExitRecognizer,
   registerTrainingRecognizers,
   toFrameDiag,
   trainingCover,
@@ -74,7 +75,12 @@ import {
 import { readingFrom, startFrameWatch, stopFrameWatch, watchFrame } from './frame-watch.ts';
 import { matchDiag, summarize } from './model.ts';
 import { NEW_RUN_STILL_MS, newRunWatch, type NewRunWatch } from './new-run.ts';
-import { clearTrainingMenu, noteTrainingMenu } from './advice/menu-reads.ts';
+import {
+  clearTrainingMenu,
+  leftTrainingMenu,
+  menuReads,
+  noteTrainingMenu,
+} from './advice/menu-reads.ts';
 import { onScreen, onSkillRows, keepWatching } from './skill-rows.ts';
 import {
   myEventsStore,
@@ -656,6 +662,16 @@ export async function startLive(source: FrameSource): Promise<void> {
   // 연결마다 인식기 key가 처음부터 다시 시작하므로 접두어로 구분한다
   const conn = `c${Date.now().toString(36)}`;
   const profiles = loadScreenProfiles();
+  registry.register('training:menu-exit', () =>
+    menuExitRecognizer({
+      active: () => menuReads.peek().length > 0 || menus.length > 0,
+      onLeft: (seen) => {
+        leftTrainingMenu(seen, latestTurn(state.value)?.turn ?? null);
+        // 들고 있는 것도 같다: 턴이 지났을 수 있다
+        if (!seen.date || !seen.turns) menus = [];
+      },
+    }),
+  );
   const watch = newRunWatch<HudEntry>((hud) => newRunEvidence(state.value, hud, startSeen()));
   newRun = watch;
   /** 새 육성인지 기다리기 시작한 기록. 그동안 지금 화면은 이 기록의 턴이 아닐 수 있다 */
