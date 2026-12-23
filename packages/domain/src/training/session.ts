@@ -68,6 +68,13 @@ export function withoutUnread(hud: Hud): Hud {
   };
 }
 
+/** 이 육성의 마지막 턴이거나 그 뒤의 HUD인지(하던 육성이 이어짐). 시기를 못 읽었으면 아니라고 한다 */
+export function isLaterTurn(state: TrainingState, hud: Hud): boolean {
+  const last = state.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
+  const turn = parseTrainingDate(hud.dateText, null, hud.turnsLeft)?.turn;
+  return !!last && turn != null && turn >= last.turn;
+}
+
 /** 같은 턴으로 보려면 이만큼의 스탯을 읽어 모두 같아야 한다 */
 const SAME_STATS = 3;
 

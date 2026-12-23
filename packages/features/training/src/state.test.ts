@@ -792,6 +792,150 @@ describe('새 육성으로 넘어갈 때 값이 섞이지 않는다(D126)', () =
   });
 });
 
+describe('육성 시작 화면의 덱은 새 기록에 적는다(D132)', () => {
+  const FRESH = [135, 141, 164, 83, 113];
+  const deckOf = (trainee: string) => ({
+    type: 'training-start',
+    at: 0,
+    key: 's1',
+    trainee: [{ id: trainee, score: 0.85, count: 40 }],
+    supports: ['30179', null, null, '30032', '30215', '30257'].map((id) =>
+      id ? [{ id, score: 1, count: 40 }] : [],
+    ),
+    parents: ['110501', '100501'].map((id) => [{ id, score: 1, count: 40 }]),
+  });
+  const seen = {
+    trainee: '107702',
+    supports: ['30179', null, null, '30032', '30215', '30257'],
+    parents: ['110501', '100501'],
+  };
+  const hud = (
+    key: string,
+    dateText: string,
+    turnsLeft: number,
+    stats: number[],
+    skillPt: number,
+  ) => ({
+    type: 'training-hud',
+    at: 0,
+    key,
+    dateText,
+    turnsLeft,
+    stats,
+    skillPt,
+    moodText: null,
+    energy: 80,
+    agree: { stats: [2, 2, 2, 2, 2], skillPt: 2 },
+  });
+  const connect = async () => {
+    await S.startLive({
+      kind: 'video',
+      label: 'v',
+      frames: async function* () {},
+      stop: () => {},
+    } as never);
+    return pipelineOpts.at(-1)!.onEvent as (e: unknown) => void;
+  };
+  const OLD = [300, 280, 260, 150, 200];
+  const sept = (key: string) => hud(key, '주니어급 9월 후반', 6, OLD, 420);
+  /** 주니어 9월 후반까지 한, 끝내지 않은 기록 */
+  const begin = async () => {
+    await S.startSession({ trainee: '100101' });
+    const onEvent = await connect();
+    onEvent(sept('h1'));
+    return { onEvent, first: S.activeId.value! };
+  };
+  const roll = async (onEvent: (e: unknown) => void, first: string) => {
+    onEvent(hud('h2', '주니어급 데뷔 이전', 11, FRESH, 180));
+    onEvent(hud('h3', '주니어급 데뷔 이전', 10, [140, 141, 170, 83, 113], 188));
+    await vi.waitFor(() => {
+      expect(S.activeId.value).not.toBe(first);
+      expect(S.state.value.turns).toHaveLength(2);
+    });
+  };
+
+  it('이전 기록은 그대로 두고, 새 기록으로 넘어갈 때 덱 9칸을 채운다. [되돌리기]해도 이전 기록은 그대로', async () => {
+    const { onEvent, first } = await begin();
+    const size = S.activeLog.value.length;
+    for (let i = 0; i < 3; i++) onEvent(deckOf('107702'));
+    expect(S.activeLog.value).toHaveLength(size);
+    expect(S.state.value.deck.trainee).toBe('100101');
+    await roll(onEvent, first);
+    expect(S.state.value.deck).toMatchObject(seen);
+    await S.undoRollover();
+    expect(S.activeId.value).toBe(first);
+    expect(S.state.value.deck).toMatchObject({
+      trainee: '100101',
+      supports: [null, null, null, null, null, null],
+    });
+    // 한 번 쓴 덱은 다음 기록에 남지 않는다
+    await S.startSession({});
+    expect(S.state.value.deck.trainee).toBeNull();
+    S.stopLive();
+  });
+
+  it('시작을 취소하고 하던 육성으로 돌아오면 버린다', async () => {
+    const { onEvent, first } = await begin();
+    onEvent(deckOf('107702'));
+    onEvent(hud('h2', '주니어급 10월 전반', 5, [320, 285, 270, 150, 200], 440));
+    expect(S.activeId.value).toBe(first);
+    expect(S.state.value.deck.trainee).toBe('100101');
+    await roll(onEvent, first);
+    expect(S.state.value.deck.trainee).toBeNull();
+    S.stopLive();
+  });
+
+  it('다시 연결한 뒤에도 남고, 설정에도 적어 앱을 다시 켜도 남는다', async () => {
+    const { onEvent, first } = await begin();
+    onEvent(deckOf('107702'));
+    await vi.waitFor(() =>
+      expect(S.settings.value.value.nextDeck?.deck).toMatchObject({ trainee: '107702' }),
+    );
+    S.stopLive();
+    await roll(await connect(), first);
+    expect(S.state.value.deck).toMatchObject(seen);
+    await vi.waitFor(() => expect(S.settings.value.value.nextDeck).toBeNull());
+    S.stopLive();
+  });
+
+  it('앱을 다시 켜면 저장해 둔 덱을 쓴다. 하루가 지난 것은 쓰지 않는다', async () => {
+    for (const [ago, trainee] of [
+      [60_000, '107702'],
+      [25 * 3600_000, null],
+    ] as const) {
+      await S.startSession({});
+      const nextDeck = { key: 'c0:deck:s1', at: Date.now() - ago, deck: { trainee: '107702' } };
+      await S.settings.update((s) => ({ ...s, nextDeck }));
+      await S.initTraining();
+      await S.startSession({});
+      expect(S.state.value.deck.trainee).toBe(trainee);
+    }
+  });
+
+  it('[육성 끝내기] 뒤 [새 육성 시작]에도 채운다. 사용자가 고른 칸은 덮지 않는다', async () => {
+    const { onEvent } = await begin();
+    onEvent(deckOf('107702'));
+    S.endSession();
+    await S.startNextRun();
+    expect(S.state.value.deck).toMatchObject(seen);
+    S.stopLive();
+
+    const again = await begin();
+    again.onEvent(deckOf('107702'));
+    await S.startSession({ trainee: '100201' });
+    expect(S.state.value.deck).toMatchObject({ ...seen, trainee: '100201' });
+    S.stopLive();
+  });
+
+  it('아직 턴이 없는 기록이면 바로 채운다', async () => {
+    await S.startSession({});
+    const onEvent = await connect();
+    onEvent(deckOf('107702'));
+    expect(S.state.value.deck).toMatchObject(seen);
+    S.stopLive();
+  });
+});
+
 describe('패널이 이벤트 제목을 덮을 때(D85)', () => {
   it('몇 프레임 이어지면 알리고, 보던 선택지는 그대로 둔다. 육성 화면을 보기 전에는 알리지 않는다', async () => {
     const W = await import('./frame-watch.ts');
