@@ -36,7 +36,7 @@ function Row({ group, page, row }: { group: string; page: string; row: FactorRer
           value={row.name ?? ''}
           placeholder={m.live.unnamed}
           aria-label={m.live.factorName}
-          onChange={(v) => v.trim() && edit({ name: v.trim() })}
+          onChange={(v) => edit({ name: v })}
         />
       </div>
       <div class="import-live__controls">

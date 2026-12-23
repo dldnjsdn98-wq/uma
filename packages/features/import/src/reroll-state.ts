@@ -20,6 +20,9 @@ import {
 export const reroll = signal<RerollReview>([]);
 export const sendingReroll = signal(false);
 let run = 0;
+let clears = 0;
+/** 비운 횟수: 인식기가 이것을 보고 읽던 회차를 버린다 */
+export const rerollClears = (): number => clears;
 /** 지금 읽는 쪽(마지막으로 읽은 것) */
 const reading = signal<{ group: string; key: string } | null>(null);
 
@@ -36,6 +39,7 @@ export function onReroll(e: RerollEvent): void {
 
 /** 검토 목록을 비운다. 연결 중이면 다음에 읽는 것은 새 목록으로 쌓인다 */
 export function clearReroll(): void {
+  clears++;
   reroll.value = [];
   reading.value = null;
 }
@@ -60,18 +64,25 @@ export async function sendReroll(): Promise<{ ok: boolean; text: string }> {
       const target = targetOf(reroll.value, group);
       const known = target.rerollId;
       try {
-        const { rerollId } = await intents.send('factors.addRerollRound', {
-          ...(known ? { rerollId: known } : {}),
-          round: roundOf(page)!,
-          factors: factorsOf(page),
-          complete: isComplete(page),
-          source: 'capture',
-        });
+        const complete = isComplete(page);
+        const send = (id: string | null) =>
+          intents.send('factors.addRerollRound', {
+            ...(id ? { rerollId: id } : {}),
+            round: roundOf(page)!,
+            factors: factorsOf(page),
+            complete,
+            source: 'capture',
+          });
+        const { rerollId } = await send(known);
+        // 받는 쪽은 '다 읽음'을 다시 '다 읽음'으로 받을 때만 옛 줄을 바꾼다. 덜 읽은 채 보냈던 회차는 한 번 더 보내,
+        // 그때 잘못 읽은 이름이 남지 않게 한다
+        if (complete && page.sent !== null && !page.sentComplete) await send(rerollId);
         reroll.value = markSent(
           setRerollId(reroll.value, target.id, rerollId),
           group,
           page.key,
           contentOf(page),
+          complete,
         );
         count++;
       } catch (e) {

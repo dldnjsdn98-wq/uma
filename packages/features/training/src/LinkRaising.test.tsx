@@ -15,10 +15,14 @@ vi.mock('./state.ts', () => ({
   raisingOf: (_: string, id: string) =>
     mocks.info && { ...(mocks.info as object), parents: [id === 'a' ? null : 'a', null] },
 }));
-vi.mock('./data.ts', () => ({
-  names: { card: (id: string) => `카드${id}` },
-  scenarios: { value: [{ id: 'mujinto', nameKo: '무인도에 어서 오세요' }] },
-}));
+vi.mock('./data.ts', async () => {
+  const { signal } = await import('@preact/signals');
+  return {
+    names: { card: (id: string) => `카드${id}` },
+    scenarios: signal([{ id: 'mujinto', nameKo: '무인도에 어서 오세요' }]),
+    skills: signal({}),
+  };
+});
 vi.mock('@uma/feature-factors/selectors', async () => {
   const { signal } = await import('@preact/signals');
   const all = [
@@ -34,6 +38,10 @@ vi.mock('@uma/feature-factors/selectors', async () => {
   };
 });
 const { factorIndividuals, factorRaisings } = await import('@uma/feature-factors/selectors');
+const data = (await import('./data.ts')) as unknown as Record<
+  'scenarios' | 'skills',
+  { value: unknown }
+>;
 const { LinkRaisingDialog } = await import('./LinkRaising.tsx');
 const ready = factorRaisings.ready as unknown as { value: boolean };
 const list = factorIndividuals.list as unknown as { value: unknown[] };
@@ -97,6 +105,27 @@ describe('[인자 평가에 연결]', () => {
     show();
     pick(/개체 나/);
     expect(btn(m.raising.link).disabled).toBe(true);
+  });
+
+  it('시나리오·스킬 자료가 늦게 오면 기다렸다가 다시 만든다(D155)', async () => {
+    const [list, dict] = [data.scenarios.value, data.skills.value];
+    data.scenarios.value = [];
+    data.skills.value = null;
+    mocks.info = { ...info, scenario: null, hintSkillIds: [] };
+    show();
+    pick(/개체 나/);
+    expect(btn(m.raising.link).disabled).toBe(true);
+    mocks.info = info;
+    data.scenarios.value = list;
+    data.skills.value = dict;
+    await waitFor(() => expect(screen.getByText(/무인도에 어서 오세요 .* 힌트 1/)).toBeTruthy());
+    fireEvent.click(btn(m.raising.link));
+    await waitFor(() =>
+      expect(mocks.linkRaising).toHaveBeenCalledWith(
+        'b',
+        expect.objectContaining({ scenario: 'mujinto' }),
+      ),
+    );
   });
 
   it('실패하면 닫지 않는다', async () => {

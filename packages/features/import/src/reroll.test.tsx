@@ -15,6 +15,7 @@ import {
   isComplete,
   joinGroup,
   pickPage,
+  rowsOfPage,
   toSend,
   type RerollEvent,
 } from './reroll-review.ts';
@@ -22,6 +23,7 @@ import {
   clearReroll,
   onReroll,
   reroll,
+  rerollClears,
   rerollStatus,
   sendReroll,
   startRerollRun,
@@ -152,6 +154,31 @@ describe('재획득 회차 보내기', () => {
       ['rr2', 3],
       ['rr2', 2],
     ]);
+  });
+
+  it('덜 읽은 채 보냈던 회차를 다 읽어 보내면, 그때 잘못 읽은 줄이 바뀌도록 두 번 보낸다', async () => {
+    onReroll(event(4, { rows: [row(0, { name: '잘못' })] }));
+    reroll.value = pickPage(reroll.value, group().id, 'reroll:s1:p0', true);
+    await sendReroll();
+    onReroll(event(4));
+    await sendReroll();
+    expect(sent.map((p) => [p.rerollId, p.complete])).toEqual([
+      [undefined, false],
+      ['rr1', true],
+      ['rr1', true],
+    ]);
+  });
+
+  it('비우면 인식기에 알리고, 이름은 쓰는 동안 띄어쓰기를 지키되 보낼 때 다듬는다', () => {
+    const before = rerollClears();
+    clearReroll();
+    expect(rerollClears()).toBe(before + 1);
+    onReroll(event(4));
+    reroll.value = editRow(reroll.value, group().id, 'reroll:s1:p0', 1, { name: '활로를 ' });
+    expect(rowsOfPage(group().pages[0]!)[1]!.name).toBe('활로를 ');
+    expect(factorsOf(group().pages[0]!)[1]!.name).toBe('활로를');
+    reroll.value = editRow(reroll.value, group().id, 'reroll:s1:p0', 1, { name: ' ' });
+    expect(isComplete(group().pages[0]!)).toBe(false);
   });
 
   it('못 읽은 이름은 빼고, 못 읽은 별은 모름으로 보낸다. 고치면 다 읽음이 된다', () => {

@@ -42,7 +42,7 @@ import { appSettings, includeUnreleased } from '@uma/feature-shell/selectors';
 import { catalog } from './catalog.ts';
 import { factorDictionary, supportNameList } from './live-dictionaries.ts';
 import { m } from './messages.ts';
-import { onReroll, startRerollRun } from './reroll-state.ts';
+import { onReroll, rerollClears, startRerollRun } from './reroll-state.ts';
 
 const log = createLogger('imports.live');
 
@@ -175,7 +175,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     profiles: screenProfiles(),
     registry,
     ocr: ocrEngine(assetBase),
-    recognizer: { factorNames: names, supportNames },
+    recognizer: { factorNames: names, supportNames, rerollClears },
     // 재획득 화면은 줄만 조금씩 움직여 비슷한 프레임으로 걸러지기 쉽다. 회차 확인에도 이어진 두 장이 필요하다
     sampler: { fps: 3, skipSimilar: () => screenKind.value !== 'factor-reroll' },
     manualArea: () => manualArea.value,
@@ -187,7 +187,11 @@ export async function startLive(source: FrameSource): Promise<void> {
       (source as { areaCandidates?: () => readonly NormRect[] }).areaCandidates?.() ?? [],
     // 프레임에 찍힌 앱 오버레이(안드로이드 전체 화면 공유: 버블·패널, T19 소스의 occlusions())
     occlusions: () => (source as { occlusions?: () => readonly NormRect[] }).occlusions?.() ?? [],
-    onEvent: onEvent,
+    onEvent(e) {
+      // 끊은 연결이 늦게 낸 회차를 새 연결의 것과 섞지 않는다
+      if (e.type === 'factor-reroll' && session.value?.source !== source) return;
+      onEvent(e);
+    },
     async beforeIngest(frame) {
       // 미리보기: 1초에 한 장, 폭 220 축소본(메모리에만)
       if (frame.at - lastPreviewAt < 1000 || 'data' in frame.pixels) return;

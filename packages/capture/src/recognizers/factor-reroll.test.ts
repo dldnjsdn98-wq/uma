@@ -65,6 +65,7 @@ function setup() {
   let text = '';
   let index = 0;
   let clock = 0;
+  let clears = 0;
   const reads = new Map<number, number>();
   const analyzer = {
     async crop(_id: number, rect: Rect) {
@@ -130,7 +131,7 @@ function setup() {
       },
     },
     signal: new AbortController().signal,
-    options: { factorNames: dictionary },
+    options: { factorNames: dictionary, rerollClears: () => clears },
   } as unknown as RecognizerContext;
   const show = async (s: Shot, times = 1) => {
     shot = s;
@@ -155,7 +156,7 @@ function setup() {
     }
     return out.flatMap((e) => (e.type === 'factor-reroll' ? [e] : []));
   };
-  return Object.assign(show, { reads });
+  return Object.assign(show, { reads, clear: () => void clears++ });
 }
 const A = listOf(['지능', 1], 23);
 const r4: Shot = { title: '재획득 인자 4', page: [0, 5], rows: A };
@@ -260,6 +261,16 @@ describe('재획득 회차 읽기(FAC-11)', () => {
     expect(e.rows[3]!.sure).toBe(true);
     // 실패한 영문 읽기 뒤에도 한글 읽기가 이어진다
     expect(show.reads.get(4)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('검토 목록을 비우면 읽은 것을 버리고 새 묶음으로 처음부터 낸다', async () => {
+    const show = setup();
+    const before = (await show(r4, 3)).at(-1)!;
+    show.clear();
+    const after = (await show(r4, 4)).at(-1)!;
+    expect(after).toMatchObject({ set: 2, round: 4 });
+    expect(after.key).not.toBe(before.key);
+    expect(after.rows).toHaveLength(8);
   });
 
   it('우리 버블이 스크롤 막대나 제목을 덮으면 읽지 않고, 줄만 덮으면 그 줄만 뺀다', async () => {

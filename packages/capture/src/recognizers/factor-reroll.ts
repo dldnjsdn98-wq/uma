@@ -145,6 +145,7 @@ export function factorRerollRecognizer(): ScreenRecognizer {
   let pageCount = 0;
   let green: string | null = null;
   let lastAt = -1;
+  let clears = 0;
   /** 직전 프레임의 회차·쪽(맞았을 때만) */
   let previous = '';
   /** 쪽은 그대로인데 회차를 모르는 프레임이 이어진 수 */
@@ -293,6 +294,9 @@ export function factorRerollRecognizer(): ScreenRecognizer {
       if (frame.kindChanged) leave();
       if (lastAt >= 0 && frame.at - lastAt > NEW_SET_MS) newSet();
       lastAt = frame.at;
+      const cleared = ctx.options.rerollClears?.() ?? 0;
+      if (cleared !== clears) newSet();
+      clears = cleared;
       // 우리 버블·패널이 회차나 스크롤 막대를 덮으면 어느 줄인지 알 수 없다
       if ([spot.title, spot.pages, spot.bar].some((r) => covered(frame, r))) return [];
       if (ctx.options.factorNames !== dictSource) {

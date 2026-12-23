@@ -24,6 +24,8 @@ export interface RerollPage {
   pick: boolean | null;
   /** 마지막으로 보낸 내용(그 뒤에 더 읽거나 고쳤는지 안다) */
   sent: string | null;
+  /** 그때 다 읽음으로 보냈는지 */
+  sentComplete: boolean;
 }
 
 export interface RerollGroup {
@@ -65,6 +67,7 @@ export function applyReroll(s: RerollReview, run: number, e: RerollEvent): Rerol
       edits: {},
       pick: null,
       sent: null,
+      sentComplete: false,
     };
     return { ...g, pages: [...g.pages, page].sort((a, b) => a.page.index - b.page.index) };
   });
@@ -76,9 +79,9 @@ export const roundOf = (p: RerollPage): number | null => p.round ?? p.chosen;
 export const rowsOfPage = (p: RerollPage): FactorRerollRow[] =>
   p.rows.map((r) => {
     const e = p.edits[r.index];
-    return e
-      ? { ...r, ...e, sure: (e.name ?? r.name) !== null && (e.stars ?? r.stars) !== null }
-      : r;
+    if (!e) return r;
+    const row = { ...r, ...e };
+    return { ...row, sure: !!row.name?.trim() && row.stars !== null };
   });
 
 /** 맨 위부터 끝까지 이름과 별이 모두 있고 같은 인자가 두 번 없다 */
@@ -87,8 +90,8 @@ export function isComplete(p: RerollPage): boolean {
   return (
     p.total !== null &&
     rows.length === p.total &&
-    rows.every((r, i) => r.index === i && !!r.name && r.stars !== null) &&
-    new Set(rows.map((r) => r.name)).size === rows.length
+    rows.every((r, i) => r.index === i && !!r.name?.trim() && r.stars !== null) &&
+    new Set(rows.map((r) => r.name?.trim())).size === rows.length
   );
 }
 
@@ -108,11 +111,12 @@ export const isPicked = (p: RerollPage): boolean =>
 /** 보낼 인자. 이름을 못 읽은 줄은 뺀다(받는 쪽이 덜 읽음으로 둔다) */
 export function factorsOf(p: RerollPage): FactorEntryInput[] {
   return rowsOfPage(p).flatMap((r) => {
-    if (!r.name) return [];
+    const name = r.name?.trim();
+    if (!name) return [];
     const color = r.color ? colorCategoryOf(r.color) : undefined;
     return [
       {
-        name: r.name,
+        name,
         stars: r.stars,
         position: { image: 0, column: 0, row: r.index },
         ...(color ? { colorCategory: color } : {}),
@@ -159,8 +163,13 @@ export const joinGroup = (s: RerollReview, id: string, join: 'new' | 'same'): Re
   s.map((g) => (g.id === id ? { ...g, join } : g));
 
 /** 보낸 것을 적는다. content는 보낼 때의 내용(보내는 사이 더 읽었으면 다시 보낼 수 있게) */
-export const markSent = (s: RerollReview, group: string, key: string, content: string) =>
-  mapPage(s, group, key, (p) => ({ ...p, sent: content }));
+export const markSent = (
+  s: RerollReview,
+  group: string,
+  key: string,
+  content: string,
+  complete: boolean,
+) => mapPage(s, group, key, (p) => ({ ...p, sent: content, sentComplete: complete }));
 
 /** 묶음 id를 적는다. null이면(비교 화면에서 지움) 이 묶음에 보냈던 쪽도 다시 보낼 수 있게 한다 */
 export function setRerollId(s: RerollReview, target: string, rerollId: string | null) {
