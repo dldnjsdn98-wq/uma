@@ -3,6 +3,8 @@ import { videoFileSource, type CaptureSourceInfo, type FrameSource } from '@uma/
 import { usePlatform } from '@uma/runtime';
 import type { FeaturePageProps } from '@uma/schema';
 import { Button, PageHeader, Panel, Tabs, toast } from '@uma/ui';
+import { AdviceCard } from './advice/AdviceCard.tsx';
+import { adviceNow } from './advice/advice-state.ts';
 import { ConnectPanel } from './ConnectPanel.tsx';
 import { connecting, connectWith } from './connect.ts';
 import { loadBase } from './data.ts';
@@ -72,6 +74,12 @@ export default function TrainingPage(_props: FeaturePageProps) {
           <LiveBar {...(waiting ? {} : { onVideo })} />
           {waiting && <ConnectPanel title={m.waiting} onConnect={onConnect} onVideo={onVideo} />}
           <SessionHeader onEditDeck={() => setDeckOpen('edit')} />
+          {adviceNow.value.length > 0 && (
+            <Panel class="training-stack">
+              <h2 class="uma-strong">{m.advice.title}</h2>
+              <AdviceCard items={adviceNow.value} />
+            </Panel>
+          )}
           {gimmickNow.value.length > 0 && (
             <Panel>
               <GimmickCards cards={gimmickNow.value} />

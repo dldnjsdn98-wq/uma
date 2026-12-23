@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { Badge, Button, Chip, ChipGroup, Collapsible, EmptyState, IconButton } from '@uma/ui';
 import { useState } from 'preact/hooks';
+import { AdviceCard } from './advice/AdviceCard.tsx';
 import { GimmickCards } from './Gimmicks.tsx';
 import { m } from './messages.ts';
 import { fmtNum as num } from './model.ts';
@@ -96,6 +97,11 @@ export function OverlayView({
         />
       ) : (
         <div class="training-overlay__body">
+          {snap.advice && snap.advice.length > 0 && (
+            <Section title={m.advice.title}>
+              <AdviceCard items={snap.advice} />
+            </Section>
+          )}
           {snap.turn ? <TurnSection turn={snap.turn} /> : <p class="uma-muted">{m.noTurn}</p>}
           {snap.unknownEvent && (
             <UnknownEventSection title={snap.unknownEvent.title} onSaveEvent={onSaveEvent} />
