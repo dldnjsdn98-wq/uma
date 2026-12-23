@@ -94,6 +94,7 @@ export const m = {
       banned: '대회 금지',
       mismatch: '조건 불일치',
       unique: '고유',
+      parent: '계승',
       upper: '상위 스킬',
       deck: '덱',
       body: '본체',
@@ -105,11 +106,14 @@ export const m = {
       banned: '이 대회에서 금지된 스킬이에요',
       mismatch: '이 레이스·각질에서는 발동 조건이 맞지 않아요',
       unique: '본체 고유·진화 스킬이라 인자나 구입으로 얻을 수 없어요. 따로 확인하세요',
+      parent: '다른 우마무스메의 고유 스킬이라 부모로 계승해야 얻어요',
       upper: '금색 등 흰 인자로 남길 수 없는 스킬이에요. 하위 흰 스킬로 이어지는지 따로 확인하세요',
       owned: '보유 카드에 있지만 덱에 자리가 없어요',
       rental: '보유하지 않은 카드에만 있어요. 대여 칸 후보예요',
       inherit: '서포트 카드 경로를 찾지 못했어요. 획득 불가로 단정하지는 않아요',
     } as Partial<Record<RequiredState, string>>,
+    /** 계승 고유의 도움말 뒤에 붙인다 */
+    parentCards: (names: string) => `. 부모 후보: ${names}`,
   },
   extra: { title: '추가 후보', none: '더 얻을 수 있는 카드가 없어요' },
   advanced: {
