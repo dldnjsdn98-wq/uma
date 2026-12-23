@@ -10,7 +10,11 @@ import { fmtInt, parsePoints } from './view.ts';
 export function Settings() {
   const s = budgetState.value.value;
   const [points, setPoints] = useState(fmtInt(s.points));
-  useEffect(() => setPoints(fmtInt(s.points)), [s.points]);
+  // 칸을 비운 동안에는 0을 채워 넣지 않는다(이어서 새 숫자를 적는다). 칸을 벗어나면 0으로 보인다
+  useEffect(
+    () => setPoints((text) => (text === '' && s.points === 0 ? text : fmtInt(s.points))),
+    [s.points],
+  );
   return (
     <div class="spb-settings">
       <Field label={m.settings.points} help={m.settings.pointsHelp}>
