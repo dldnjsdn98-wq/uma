@@ -63,6 +63,21 @@ test('충동이 없으면 발동 조건이 맨 위에 나오고, 넣으면 충�
   await expect(checks(page).first()).toHaveAttribute('data-status', 'fail');
   await expect(page.getByTestId('runner-next').getByRole('listitem').first()).toContainText('충동');
 
+  // 덱으로 넘기기는 먼저 묻는다
+  await page.getByRole('button', { name: '덱에서 카드 찾기' }).click();
+  await page.getByRole('button', { name: '넘기기' }).click();
+  await expect(page).toHaveURL(/#\/deck$/);
+  await expect
+    .poll(async () => {
+      const deck = await storedRecord<{ plan: { cardId: string; targetSkills: string[] } }>(
+        page,
+        'deck.state',
+      );
+      return deck?.plan.cardId === '109701' && deck.plan.targetSkills[0];
+    })
+    .toBe('203781');
+  await page.goto('./#/runners');
+
   await page.getByRole('button', { name: '고치기' }).click();
   await pasteSkills(page, '충동');
   await page.getByRole('button', { name: '닫기' }).last().click();

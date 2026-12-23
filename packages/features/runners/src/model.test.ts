@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import type { MissingSkill } from '@uma/domain/runner-analysis';
 import {
   activeRunner,
   addRunner,
   addSkills,
   confirmOne,
+  DECK_CORE,
+  deckTargets,
   newRunner,
   removeRunner,
   removeSkill,
@@ -81,4 +84,23 @@ describe('확인하지 않은 값', () => {
     expect(toInput(setAptitude(read, 'turf', 8)).aptitudes.turf).toBe(8);
     expect(addSkills(read, ['2']).review).toEqual(['stat:speed', 'apt:turf']);
   });
+});
+
+it('덱에는 필수와 발동 조건을 모두, 핵심은 앞에서부터 넘기고 진화했을 수 있는 것은 뺀다', () => {
+  const skill = (skillId: string, patch: Partial<MissingSkill> = {}): MissingSkill => ({
+    skillId,
+    grade: 'core',
+    state: 'absent',
+    lowerId: null,
+    trigger: false,
+    ...patch,
+  });
+  const cores = Array.from({ length: 20 }, (_, i) => skill(`c${i}`));
+  const ids = deckTargets([
+    skill('t', { trigger: true }),
+    skill('r', { grade: 'required' }),
+    skill('e', { state: 'maybe-evolved' }),
+    ...cores,
+  ]);
+  expect(ids).toEqual(['t', 'r', ...cores.slice(0, DECK_CORE).map((s) => s.skillId)]);
 });

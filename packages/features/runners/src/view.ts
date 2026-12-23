@@ -24,6 +24,10 @@ export const STATUS_ICON: Record<CheckStatus, IconName> = {
   pass: 'success',
 };
 
+const APTITUDE_ORDER = ['ground', 'distance', 'style'];
+const targetOrder = (c: RunnerCheck) =>
+  c.kind === 'aptitude' ? APTITUDE_ORDER.indexOf(c.target) : 0;
+
 const grade = (g: number) => GRADE_LABELS[g] ?? '?';
 const statNames = (keys: readonly StatKeyName[]) => keys.map((k) => m.stats[k]).join(', ');
 
@@ -120,7 +124,13 @@ export function compareRows(list: readonly RunnerAnalysis[], names: SkillNames):
       const found = a.checks.filter((c) => c.kind === kind);
       const worst = found[0];
       return worst
-        ? { status: worst.status, text: found.map((c) => textOf(c, a)).join(', ') }
+        ? {
+            status: worst.status,
+            text: [...found]
+              .sort((x, y) => targetOrder(x) - targetOrder(y))
+              .map((c) => textOf(c, a))
+              .join(', '),
+          }
         : none;
     };
   const value = (c: RunnerCheck, a: RunnerAnalysis) => checkText(c, a, names).value;
