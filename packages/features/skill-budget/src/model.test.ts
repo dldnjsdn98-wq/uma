@@ -278,7 +278,10 @@ describe('숫자 표기·균형 문구(UI 점검 #18·#26)', () => {
     expect(parsePoints(' 20000 ')).toBe(20000);
     expect(parsePoints('20001')).toBeNull();
     expect(parsePoints('1.5')).toBeNull();
-    expect(parsePoints('')).toBeNull();
+    expect(parsePoints('12x')).toBeNull();
+    // 비우면 0(D140)
+    expect(parsePoints('')).toBe(0);
+    expect(parsePoints(' ')).toBe(0);
   });
 
   it('미충족 경고: 내부 수치 없이 해요체, 추천에 이미 있으면 "더 넣거나"', async () => {
