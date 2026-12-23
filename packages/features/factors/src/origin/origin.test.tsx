@@ -58,8 +58,7 @@ vi.mock('../data.ts', () => ({
       card: (id: string) => cards.find((c) => c.id === id),
       support: (id: string) => supports.find((s) => s.id === id),
     }),
-    load: async (name: string) =>
-      name === 'skillIndex' ? { items: skills } : name === 'scenarios' ? { items: [] } : undefined,
+    load: async (name: string) => (name === 'skillIndex' ? { items: skills } : { items: [] }),
   }),
 }));
 
@@ -231,6 +230,34 @@ describe('키운 정보와 출처', () => {
     expect(screen.getByText('없는 정보: 목표, 본육성 덱, 키운 정보의 부모 개체')).toBeTruthy();
     await click('고치기');
     expect(screen.getByRole('button', { name: '부모 1: 고르기' })).toBeTruthy();
+  });
+
+  it('덱을 불러와도 육성마만 정해진 덱이면 고른 서포트를 지우지 않고, 예전 기록의 힌트는 지운다', async () => {
+    world.deck.value = {
+      trainee: '101',
+      mainDeck: [],
+      factorDeck: [null, null, null, null, null, null],
+      eventChoices: [],
+    };
+    await deps().raisings.put('아이', {
+      ...emptyRaising('102'),
+      supports: ['900', null, null, null, null, null],
+      hintSkillIds: ['4'],
+      updatedAt: '2026-12-23T00:00:00.000Z',
+    });
+    await waitFor(() => expect(raisings.value?.size).toBe(1));
+    await open('아이');
+    await click('고치기');
+    await inDialog('인자작 덱 불러오기');
+    await inDialog('저장');
+    await waitFor(() =>
+      expect(factorRaisings.byId('아이')).toMatchObject({
+        trainee: '101',
+        supports: ['900', null, null, null, null, null],
+        hintSkillIds: [],
+        source: 'deck',
+      }),
+    );
   });
 
   it('저장 전 개체에는 키운 정보를 넣는 자리가 없다', async () => {

@@ -82,7 +82,12 @@ export function RaisingDialog({
     edit(
       {
         trainee: deck.trainee ?? value.trainee,
-        supports: value.supports.map((_, i) => deck.factorDeck[i] ?? null),
+        // 덱에 육성마만 정해져 있으면 고른 서포트를 지우지 않는다
+        ...(deck.factorDeck.some((x) => x !== null)
+          ? { supports: value.supports.map((_, i) => deck.factorDeck[i] ?? null) }
+          : {}),
+        // 힌트는 육성 기록의 것이라 다른 덱을 불러오면 맞지 않는다
+        hintSkillIds: [],
       },
       'deck',
     );

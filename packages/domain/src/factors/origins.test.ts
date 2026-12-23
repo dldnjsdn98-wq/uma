@@ -35,6 +35,9 @@ const items = [
   skill('40', '외딴 스킬'),
   skill('50', '목표 스킬'),
   skill('60', '언덕 서투름'),
+  // 실제 id: 약점 스킬인데 공용 분류가 놓친다
+  skill('200432', '집중력', { versions: ['200433'] }),
+  skill('200433', '게이트 난동', { versions: ['200432'] }),
   skill('90', '고유 계승', { inherited: true, factorEligible: false }),
 ];
 const detail = (id: string, value: number) => ({
@@ -143,6 +146,14 @@ describe('overlapFinder', () => {
     const grandparents = [{ id: 'mom', skillIds: ['13', '60'] }];
     expect(kindOf('13', { grandparents })).toBeUndefined();
     expect(kindOf('60', { grandparents })).toBeUndefined();
+    const runner = card('r', { innate: ['200432'] });
+    expect(kindOf('200433', { runner })).toBeUndefined();
+    expect(
+      kindOf('200432', {
+        runner: card('r', {}),
+        grandparents: [{ id: 'mom', skillIds: ['200433'] }],
+      }),
+    ).toBe('none');
   });
 
   it('주자·덱·조부모·목표가 없어도 계산한다', () => {
@@ -158,7 +169,18 @@ describe('factorSkillIds', () => {
   it('스킬인 흰 인자만 고른다', () => {
     const catalog = buildFactorCatalog({
       skills: items,
-      details: [],
+      details: [
+        {
+          id: 'd1',
+          name: '점화＋',
+          category: '스킬',
+          localized: true,
+          verified: true,
+          unconditional: false,
+          evidence: '',
+          hintSkillIds: ['30'],
+        },
+      ] as never,
       catalog: {
         items: [{ name: '무인도 시나리오', category: '시나리오' }] as never,
         raceNames: ['재팬컵'],
@@ -172,6 +194,7 @@ describe('factorSkillIds', () => {
       '무인도 시나리오',
       '없는 이름',
       '직선 질주',
+      '점화＋',
     ];
     const rows = [...names, '직선 질주'].map((name, i) =>
       classifyFactor(
@@ -180,6 +203,6 @@ describe('factorSkillIds', () => {
         NO_GOAL_CONTEXT,
       ),
     );
-    expect(factorSkillIds(rows, index)).toEqual(['20']);
+    expect(factorSkillIds(rows, index)).toEqual(['20', '30']);
   });
 });

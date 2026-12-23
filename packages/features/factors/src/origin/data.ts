@@ -22,10 +22,8 @@ export function loadOriginData(): Promise<void> {
   loading ??= Promise.all([
     data().catalog(),
     data().load('skillIndex'),
-    // 상세는 약점 스킬을 가르는 데만 쓴다. 못 읽으면 이름이 ×로 끝나는 것만 뺀다
-    data()
-      .load('skillDetails')
-      .catch(() => undefined),
+    // 상세는 약점 스킬을 가르는 데 쓴다. 없으면 약점이 '빼도 됨'으로 나올 수 있어 못 읽으면 실패로 본다
+    data().load('skillDetails'),
     data().load('scenarios'),
   ])
     .then(([view, index, details, scenarios]) => {
