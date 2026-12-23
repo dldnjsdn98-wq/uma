@@ -297,6 +297,25 @@ describe('스킬 구입 화면', () => {
     await waitFor(() => expect(S.budgetState.value.value.balance).toBe(false));
   });
 
+  it('보유 Pt를 비우면 0으로 계산하고, 비운 동안은 빈 칸·벗어나면 0(D140)', async () => {
+    await setState({ points: 1000, rows: [ROWS[0]!, ROWS[1]!] });
+    await ready();
+    const points = screen.getByRole('textbox', { name: m.settings.points }) as HTMLInputElement;
+    for (const text of ['100', '10', '1', '']) {
+      fireEvent.input(points, { target: { value: text } });
+      await waitFor(() => expect(S.budgetState.value.value.points).toBe(Number(text)));
+    }
+    expect(points.value).toBe('');
+    expect(screen.getByText('/ 0 Pt')).toBeTruthy();
+    // 이어서 적으면 앞에 0이 붙지 않는다
+    fireEvent.input(points, { target: { value: '5' } });
+    await waitFor(() => expect(S.budgetState.value.value.points).toBe(5));
+    fireEvent.input(points, { target: { value: '' } });
+    await waitFor(() => expect(S.budgetState.value.value.points).toBe(0));
+    fireEvent.focusOut(points);
+    await waitFor(() => expect(points.value).toBe('0'));
+  });
+
   it('전체 후보: 제외 목록과 표(효율 큰 순)', async () => {
     const { container } = await ready();
     fireEvent.click(btn(m.candidates.title(7)));

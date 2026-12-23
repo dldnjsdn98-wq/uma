@@ -121,9 +121,10 @@ export function excludedGroups(
 /** 천 단위 쉼표(한국어) */
 export const fmtInt = (n: number) => n.toLocaleString('ko-KR');
 
-/** 보유 Pt 입력: 쉼표·공백을 지운 0~20,000 정수, 아니면 null */
+/** 보유 Pt 입력: 쉼표·공백을 지운 0~20,000 정수. 비우면 0, 숫자가 아니거나 범위를 넘으면 null */
 export function parsePoints(text: string): number | null {
   const t = text.replace(/[,\s]/g, '');
+  if (t === '') return 0;
   if (!/^\d{1,5}$/.test(t)) return null;
   const n = Number(t);
   return n <= MAX_POINTS ? n : null;
