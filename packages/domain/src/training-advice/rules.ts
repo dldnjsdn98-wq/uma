@@ -57,10 +57,12 @@ export const lowMood: AdviceRule = (i) => {
 };
 
 /**
- * 공략의 목표 스탯에 가장 모자란 스탯. 목표 스탯은 끝날 때의 값이라 모자란 양과 순서만 낸다.
- * 목표의 주자를 키울 때만 쓴다. 목표가 있는 스탯을 하나라도 못 읽었으면 순서를 알 수 없어 내지 않는다
+ * 공략의 목표에 모자란 스탯(많이 모자란 순). 목표 스탯은 끝날 때의 값이라 모자란 양과 순서만 낸다. 목표의 주자를 키울
+ * 때만 쓴다. 목표가 있는 스탯을 하나라도 못 읽었으면 순서를 알 수 없어 null
  */
-export const statGap: AdviceRule = (i) => {
+export function shortfalls(
+  i: Pick<AdviceInput, 'turn' | 'targetStats' | 'runnerCardId' | 'trainee'>,
+): StatGap[] | null {
   if (!i.turn || !i.targetStats || !i.runnerCardId || i.trainee !== i.runnerCardId) return null;
   const gaps: StatGap[] = [];
   for (const [k, stat] of STAT_KEYS.entries()) {
@@ -70,8 +72,12 @@ export const statGap: AdviceRule = (i) => {
     if (value == null) return null;
     if (value < target) gaps.push({ stat, value, target, gap: target - value });
   }
-  gaps.sort((a, b) => b.gap - a.gap);
-  const [first, second] = gaps;
+  return gaps.sort((a, b) => b.gap - a.gap);
+}
+
+/** 목표에 가장 모자란 스탯과 그다음 */
+export const statGap: AdviceRule = (i) => {
+  const [first, second] = shortfalls(i) ?? [];
   return first ? { kind: 'stat-gap', first, second: second ?? null } : null;
 };
 

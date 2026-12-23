@@ -3,7 +3,12 @@ import { createDataClient } from '@uma/data';
 import { readFromDirectory } from '@uma/data/node';
 import { buildSkillIndex, type SkillIndex } from '@uma/domain/skills';
 import { buildSkillDictionary } from '@uma/domain/training';
-import { readSkillLines, splitSkillText, type SkillTextContext } from './skill-text.ts';
+import {
+  hasKoreanName,
+  readSkillLines,
+  splitSkillText,
+  type SkillTextContext,
+} from './skill-text.ts';
 
 let index: SkillIndex;
 let ctx: SkillTextContext;
@@ -12,7 +17,7 @@ beforeAll(async () => {
   index = buildSkillIndex(await client.load('skillIndex'), await client.load('skillDetails'));
   ctx = {
     index,
-    names: buildSkillDictionary(index.all.filter((s) => s.localized)),
+    names: buildSkillDictionary(index.all.filter(hasKoreanName)),
     uniqueIds: [],
   };
 });
@@ -24,6 +29,12 @@ describe('글자 → 스킬', () => {
     const r = read('충동\n- 천부적인 재능, 정점을 향해\n\n충동 Lv.4');
     expect(r.exact).toEqual(['203781', '203831', '203832']);
     expect(r).toMatchObject({ guess: [], unknown: [] });
+  });
+
+  it('가운뎃점을 붙임표나 다른 점으로 읽어도 같은 스킬이다', () => {
+    const id = index.all.find((s) => s.name === '레이스의 진수・체')!.id;
+    for (const text of ['레이스의 진수・체', '레이스의 진수·체', '레이스의 진수-체'])
+      expect(read(text).exact).toEqual([id]);
   });
 
   it('이름에 쉼표가 든 스킬은 나누지 않는다', () => {
