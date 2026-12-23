@@ -116,6 +116,14 @@ describe('덱에서 불러올 인자작 덱(D113)', () => {
     expect(factorDeck()).toEqual(shown);
   });
 
+  it('이 목표에서 스킬을 빼면 낡은 추천이 되고, 다른 목표의 목록은 상관없다(FAC-12)', async () => {
+    const shown = view();
+    await save({ factorExcluded: { 다른목표: ['1'] } });
+    expect(factorDeck()).toEqual(shown);
+    await save({ factorExcluded: { [profile.goal.id]: ['1'] } });
+    expect(factorDeck()).toEqual(locked);
+  });
+
   it('이벤트 선택지나 목표 이름만 바뀌면 그대로 쓴다', async () => {
     const shown = view();
     await save({ eventChoices: [] });

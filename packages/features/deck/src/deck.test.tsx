@@ -19,7 +19,14 @@ import {
 import { MainTab } from './MainTab.tsx';
 import { SlotDrawer } from './SlotDrawer.tsx';
 import { toast } from '@uma/ui';
-import { DEFAULT_DECK_STATE, deckStore, deckStateSchema, setSlot, toggleId } from './store.ts';
+import {
+  DEFAULT_DECK_STATE,
+  deckStore,
+  deckStateSchema,
+  setSlot,
+  toggleId,
+  type DeckState,
+} from './store.ts';
 
 afterEach(cleanup);
 
@@ -145,6 +152,38 @@ describe('계산(model)', () => {
     );
     const state = Object.fromEntries(d.requiredStatus.map((r) => [r.skillId, r.state]));
     expect(state).toEqual({ '1': 'deck', '3': 'body', '4': 'inherit' });
+  });
+
+  it('이 목표에서 뺀 스킬은 필수·북마크·계획이어도 인자작 덱에서만 빠진다(FAC-12)', () => {
+    const plan = { cardId: '100101', targetSkills: ['1'] };
+    const all = { ...DEFAULT_DECK_STATE, trainee: '100101', plan, required: ['1', '2'] };
+    const design = (factorExcluded: DeckState['factorExcluded'], goalId = 'g') =>
+      computeDesign({
+        ...ctxOf({ ...all, bookmarked: ['1'], factorExcluded }),
+        profile: { ...profile, goal: { ...profile.goal, id: goalId } },
+      });
+    const targets = (d: ReturnType<typeof design>) => d.coverage.targets.map((t) => t.skillId);
+    const before = structuredClone(profile);
+    const base = design({});
+    expect(targets(base)).toContain('1');
+
+    const d = design({ g: ['1'] });
+    expect(targets(d)).not.toContain('1');
+    expect(d.skills.some((s) => s.id === '1')).toBe(false);
+    expect(d.requiredStatus.map((r) => r.skillId)).toEqual(['2']);
+    expect([...d.mustSkills]).toEqual(['2']);
+    // 목표를 바꾸면 그 목표의 목록을 쓴다
+    expect(targets(design({ g: ['1'] }, 'g2'))).toEqual(targets(base));
+    expect(targets(design({ g: ['1'], g2: ['2'] }, 'g2'))).not.toContain('2');
+    // 예전 전역 제외는 어느 목표에서나 빠진다
+    const global = computeDesign(ctxOf({ ...all, excluded: ['1'] }));
+    expect(targets(global)).not.toContain('1');
+    // 목표와 본육성 덱에서 얻는 스킬은 그대로다
+    expect(profile).toEqual(before);
+    const main = { ...all, mainDeck: setSlot(all.mainDeck, 0, '30001') };
+    expect(obtainableRows(ctxOf({ ...main, factorExcluded: { g: ['1'] } }))).toEqual(
+      obtainableRows(ctxOf(main)),
+    );
   });
 
   it('인자 비교: 우선 후보부터', () => {

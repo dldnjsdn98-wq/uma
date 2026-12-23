@@ -106,6 +106,12 @@ export const shownDeckStore = defineStore<ShownDeck>({
   defaults: () => ({ key: '', slots: [...EMPTY_SLOTS] }),
 });
 
+/** 이 목표의 인자작 덱에서 뺄 스킬: 그 목표에서 뺀 것 + 예전의 전역 제외 */
+export const excludedFor = (
+  state: Pick<DeckState, 'excluded' | 'factorExcluded'>,
+  goalId: string,
+): string[] => [...new Set([...state.excluded, ...(state.factorExcluded[goalId] ?? [])])];
+
 /** 목록에 id를 넣거나 뺀다(순서 유지, 중복 없음) */
 export function toggleId(list: readonly string[], id: string, on: boolean): string[] {
   const rest = list.filter((x) => x !== id);

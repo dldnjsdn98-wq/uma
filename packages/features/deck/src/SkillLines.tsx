@@ -6,11 +6,14 @@ import type {
   TargetStatus,
 } from '@uma/domain/deck';
 import type { IconName } from '@uma/schema';
+import { goalList } from '@uma/feature-goal/selectors';
 import { Badge, Button, Chip, Collapsible, HelpIcon, type BadgeTone } from '@uma/ui';
+import { save, withFactorExcluded } from './actions.ts';
 import { parentCardNames, skillName, supportLabel } from './labels.ts';
 import { Legend } from './Legend.tsx';
 import { m } from './messages.ts';
 import type { Design, DesignContext } from './model.ts';
+import { excludedFor } from './store.ts';
 
 interface ListProps {
   data: DesignContext['data'];
@@ -129,6 +132,59 @@ export function MissingSkills({
         ))}
       </ul>
     </div>
+  );
+}
+
+/** 이 목표의 인자작 덱에서 뺀 스킬(FAC-12). 뺀 것이 없으면 자리도 없다 */
+export function ExcludedSkills({ ctx }: { ctx: DesignContext }) {
+  const { data, state, profile } = ctx;
+  const goalId = profile.goal.id;
+  const ids = excludedFor(state, goalId);
+  if (ids.length === 0) return null;
+  const restore = (back: readonly string[]) =>
+    void save((s) => {
+      const keep = (list: readonly string[] = []) => list.filter((id) => !back.includes(id));
+      return {
+        excluded: keep(s.excluded),
+        factorExcluded: withFactorExcluded(
+          s.factorExcluded,
+          goalId,
+          keep(s.factorExcluded[goalId]),
+          goalList.value.map((g) => g.id),
+        ),
+      };
+    });
+  return (
+    <Collapsible title={m.excluded.title(ids.length)}>
+      <div class="deck-section">
+        <span class="deck-row">
+          <span class="uma-muted">{m.excluded.help}</span>
+          {ids.length > 1 && (
+            <Button size="sm" variant="ghost" onClick={() => restore(ids)}>
+              {m.excluded.restoreAll}
+            </Button>
+          )}
+        </span>
+        <ul class="deck-lines">
+          {ids.map((id) => {
+            const name = skillName(data, id);
+            return (
+              <li key={id} class="deck-line">
+                <span class="uma-strong">{name}</span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={m.excluded.restoreOne(name)}
+                  onClick={() => restore([id])}
+                >
+                  {m.excluded.restore}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </Collapsible>
   );
 }
 

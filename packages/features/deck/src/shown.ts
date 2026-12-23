@@ -18,19 +18,23 @@ export interface DesignInputs {
 }
 
 /**
- * 추천 덱을 바꾸는 사용자 입력(덱 설정·고정, 목표와 조정, 보유·돌파, 필수·북마크)을 글자로 만든다.
+ * 추천 덱을 바꾸는 사용자 입력(덱 설정·고정, 목표와 조정, 이 목표에서 뺀 스킬, 보유·돌파, 필수·북마크)을 글자로 만든다.
  * 날짜와 앱 데이터는 넣지 않는다: 바뀌어도 사용자가 마지막으로 본 덱을 그대로 준다.
  */
 export function designKey(i: DesignInputs): string {
   const { goal, adjustments, balance, statProfile, recovery, valuator } = i.profile;
+  const { factorExcluded, ...state } = i.state;
+  // 다른 목표의 목록은 이 덱과 상관없다. 뺀 것이 없으면 v3에서 남긴 덱과 같은 글자가 된다
+  const excluded = [...(factorExcluded[goal.id] ?? [])].sort();
   return JSON.stringify([
-    { ...i.state, eventChoices: [] },
+    { ...state, eventChoices: [] },
     [{ ...goal, name: '' }, adjustments, balance, statProfile.weights],
     [recovery.conserveMode, valuator.id],
     [...i.ssr].sort(([a], [b]) => a.localeCompare(b)),
     i.includeUpcoming,
     [...i.skillRequired].sort(),
     [...i.skillBookmarks].sort(),
+    ...(excluded.length ? [excluded] : []),
   ]);
 }
 
