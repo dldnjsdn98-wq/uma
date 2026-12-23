@@ -1,5 +1,6 @@
 /** 스킬 등급과 근거(GOAL-03) */
 import type { GradeReason, SkillGrade, SkillValuation } from '@uma/schema/goal';
+import type { RunnerNeed } from './runner-needs.ts';
 import { ZONE_KEYS } from './zones.ts';
 
 /** 등급 경계(마신 환산 score) */
@@ -37,13 +38,22 @@ function baseGrade(
   return 'none';
 }
 
-/** 스킬 등급. 대회 추천 스킬은 순위가 있으면 최소 '핵심'(공략이 있으면 공략 우선순위가 대신 정한다) */
+/**
+ * 스킬 등급. 순위가 있으면 다음은 최소 '핵심': 목표 주자의 고유·진화 발동에 필요한 스킬,
+ * 대회 추천 스킬(공략이 있으면 공략 우선순위가 대신 정한다)
+ */
 export function gradeSkill(
   s: Parameters<typeof baseGrade>[0],
-  o: { required: boolean; excluded: boolean; hasGuide: boolean; recommended: boolean },
+  o: {
+    required: boolean;
+    excluded: boolean;
+    hasGuide: boolean;
+    recommended: boolean;
+    runnerNeeds: boolean;
+  },
 ): SkillGrade {
   const g = baseGrade(s, o.required, o.excluded, o.hasGuide);
-  const raise = !o.hasGuide && o.recommended && s.rank != null;
+  const raise = s.rank != null && (o.runnerNeeds || (!o.hasGuide && o.recommended));
   return raise && (g === 'nice' || g === 'none') ? 'core' : g;
 }
 
@@ -57,6 +67,8 @@ export function reasonsFor(
     recommended: boolean;
     limit: ObtainLimit;
     runner: boolean;
+    /** 목표 주자의 고유·진화가 이 스킬을 요구함 */
+    need: RunnerNeed | null;
     total: number;
     recovery: number;
     guide: { of: number; source: 'guide' | 'lists' } | null;
@@ -72,6 +84,7 @@ export function reasonsFor(
   else if (!d.suitable) r.push({ code: 'no-zone' });
   if (o.limit && !o.isRequired) r.push({ code: o.limit });
   if (o.runner) r.push({ code: 'runner' });
+  if (o.need && d.rank != null) r.push({ code: 'runner-trigger', ...o.need });
   if (o.guide && d.guideRank != null)
     r.push({ code: 'guide-priority', rank: d.guideRank, of: o.guide.of, source: o.guide.source });
   if (o.recommended && !o.guide) r.push({ code: 'guide' });

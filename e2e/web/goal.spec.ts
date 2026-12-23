@@ -70,6 +70,22 @@ test('목표 편집에서 육성할 우마무스메를 고른다', async ({ page
   ).toContainText(chosen);
 });
 
+test('육성할 우마무스메의 고유가 요구하는 스킬은 핵심이고 이유를 보여 준다', async ({ page }) => {
+  await page.goto('./#/goal');
+  await page.getByRole('button', { name: '새 목표' }).first().click();
+  const dialog = page.getByRole('dialog', { name: '새 목표' });
+  await dialog.getByLabel('대회').selectOption('cm40');
+  await dialog.getByRole('radiogroup', { name: '각질' }).getByText('선입').click();
+  await dialog.getByTestId('runner-picker').getByRole('combobox').fill('스틸 인 러브');
+  await page.getByRole('listbox').getByRole('option').first().click();
+  await dialog.getByRole('button', { name: '저장' }).click();
+  const row = page
+    .getByRole('table', { name: '핵심 스킬' })
+    .locator('tbody tr', { hasText: '충동' });
+  await row.click();
+  await expect(page.getByTestId('why-drawer')).toContainText('스킬이 발동하려면 필요해요');
+});
+
 test('새 목표에서 고른 가치 기준이 저장된다', async ({ page }) => {
   await page.goto('./#/goal');
   await page.getByRole('button', { name: '새 목표' }).first().click();
@@ -198,7 +214,7 @@ test('자동으로 붙은 이름은 목표를 고치면 따라 바뀌고, 직접
   await page.goto('./#/goal');
   await saveNewGoal(page, 'cm39');
   const chip = page.getByTestId('goal-chip');
-  await expect(chip).toContainText('11월 챔피언스 미팅 CLASSIC 선행');
+  await expect(chip).toHaveText('11월 챔피언스 미팅 CLASSIC, 선행');
 
   const edit = async (competitionId: string, pace: string, name?: string) => {
     await page.getByRole('button', { name: '수정' }).click();
@@ -210,7 +226,7 @@ test('자동으로 붙은 이름은 목표를 고치면 따라 바뀌고, 직접
     await expect(dialog).toBeHidden();
   };
   await edit('cm38', '추입');
-  await expect(chip).toContainText('10월 챔피언스 미팅 CLASSIC 추입');
+  await expect(chip).toHaveText('10월 챔피언스 미팅 CLASSIC, 추입');
 
   await edit('cm38', '추입', '우리 팀');
   await edit('cm39', '선행');

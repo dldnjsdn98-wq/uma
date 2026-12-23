@@ -24,7 +24,7 @@ import {
   importantLeft,
   isImportant,
   ownerLabel,
-  turnLabel,
+  snapshotLabel,
   type GimmickCard,
   type OwnerLabelSource,
 } from './model.ts';
@@ -128,7 +128,7 @@ function overlayTurn(s: TrainingState): OverlaySnapshot['turn'] {
   const t = latestTurn(s);
   if (!t) return null;
   return {
-    label: turnLabel(t.turn),
+    label: snapshotLabel(t),
     stats: t.stats,
     skillPt: t.skillPt,
     mood: t.mood ? (m.mood[t.mood] ?? null) : null,
