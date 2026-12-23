@@ -319,6 +319,34 @@ describe.each(Object.entries(SPEEDS))('저장소 알림과 지금 세션: %s', (
     expect(S.activeId.value).toBeNull();
   });
 
+  it('공유 중에 바깥에서 지워지면 연결도 끊고, 지운 기록을 되살리지 않는다. 다시 연결할 수 있다(D103)', async () => {
+    const { connectWith } = await import('./connect.ts');
+    await S.startSession({ trainee: '100101' });
+    const on = await connect();
+    on(hud('h1', 6, OLD));
+    await S.persistNow();
+    await settle();
+    const id = S.activeId.value!;
+    S.setHint('200762', 1); // 저장을 미뤄 둔 것이 있어도
+    await stored().clear(); // 육성 기록이 없는 백업으로 바꿈
+    await settle();
+    expect(S.activeId.value).toBeNull();
+    expect(S.live.value).toBeNull();
+    expect(S.ended.value).toBeNull();
+    await wait(1600);
+    expect(await stored().get(id)).toBeUndefined();
+    const start = vi.fn(async () => ({
+      kind: 'android',
+      label: '폰',
+      frames: async function* () {},
+      stop: () => {},
+    }));
+    await connectWith(start as never);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(S.live.value).not.toBeNull();
+    expect(S.activeId.value).not.toBeNull();
+  });
+
   it('여는 중에 다른 세션으로 바꾸면 나중 것이 남는다', async () => {
     await S.startSession({ trainee: '100101' });
     const a = S.activeId.value!;
