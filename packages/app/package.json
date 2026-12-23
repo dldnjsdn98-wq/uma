@@ -21,6 +21,7 @@
     "@uma/feature-import": "workspace:*",
     "@uma/feature-planner": "workspace:*",
     "@uma/feature-receipts": "workspace:*",
+    "@uma/feature-runners": "workspace:*",
     "@uma/feature-screens": "workspace:*",
     "@uma/feature-shell": "workspace:*",
     "@uma/feature-skill-budget": "workspace:*",
