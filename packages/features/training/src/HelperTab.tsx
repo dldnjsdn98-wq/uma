@@ -1,5 +1,5 @@
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
-import { matchEventTitle, plannedNow, summarizeChoice } from '@uma/domain/training';
+import { choiceLabels, matchEventTitle, plannedNow, summarizeChoice } from '@uma/domain/training';
 import { Badge, Button, Chip, ChipGroup, EmptyState } from '@uma/ui';
 import { useState } from 'preact/hooks';
 import { deckEvents, names } from './data.ts';
@@ -55,6 +55,7 @@ export function HelperTab() {
       </>
     );
   const planned = d && plannedNow(s, d.index);
+  const labels = choiceLabels(ev, cur);
   const others =
     d && cur.title ? matchEventTitle(d.index, cur.title).filter((x) => x.id !== ev.event.id) : [];
   return (
@@ -76,14 +77,15 @@ export function HelperTab() {
         {plannedFirst(ev.event.choices, (c) => c.index === planned?.choiceIndex).map((c) => {
           const sum = summarizeChoice(c);
           const effects = describeChoice(sum);
+          const label = labels[ev.event.choices.indexOf(c)] ?? m.helper.choice(c.index);
           return (
             <li key={c.index} class="training-choice">
               {planned?.choiceIndex === c.index && <PlannedMark planned={plannedView(planned)} />}
               <span class="training-choice__label">
-                <strong>{c.label ?? m.helper.choice(c.index)}</strong>
+                <strong>{label}</strong>
                 {sum.branched && <Badge tone="neutral">{m.helper.branched}</Badge>}
               </span>
-              <ChipGroup label={c.label ?? m.helper.choice(c.index)}>
+              <ChipGroup label={label}>
                 {effects.map((t) => {
                   const hint = sum.hints.find((h) => t.includes(h.name));
                   const imp = hint && isImportant(gradeOf(profile, hint.skillId));

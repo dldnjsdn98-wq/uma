@@ -154,6 +154,9 @@ export function parseTrainingDate(
   return { year, month: mo, half, turn: next };
 }
 
+/** 의욕 자모 비슷함의 최소 */
+const MOOD_MIN = 0.7;
+
 /** 의욕 원문 → 단계. 못 읽으면 null */
 export function parseMood(text: string | null | undefined): Mood | null {
   if (!text) return null;
@@ -166,16 +169,18 @@ export function parseMood(text: string | null | undefined): Mood | null {
     .flatMap((m) => MOOD_ALIASES[m].map((l) => ({ m, k: textKey(l) })))
     .sort((a, b) => b.k.length - a.k.length);
   for (const { m, k } of labels) if (t.includes(k)) return m;
-  let best: Mood | null = null;
-  let bestSim = 0.6;
+  // 두 글자뿐이라 한 글자만 틀려도 반이 다르다. 자모로 풀어, 앞뒤 잡티를 뺀 자리에서 가장 가까운 것을 고른다
+  // ('최싱' → 최상). 다른 단계와 비슷하게 가까우면(최앙: 최상·최악) 모른다
+  const sims = new Map<Mood, number>();
   for (const { m, k } of labels) {
-    const s = similarity(t, k);
-    if (s > bestSim) {
-      best = m;
-      bestSim = s;
+    const want = k.normalize('NFD');
+    for (let i = 0; i === 0 || i + k.length <= t.length; i++) {
+      const sim = similarity(t.slice(i, i + k.length).normalize('NFD'), want);
+      sims.set(m, Math.max(sims.get(m) ?? 0, sim));
     }
   }
-  return best;
+  const [first, next] = [...sims].sort((x, y) => y[1] - x[1]);
+  return first && first[1] >= MOOD_MIN && first[1] - (next?.[1] ?? 0) >= 0.1 ? first[0] : null;
 }
 
 /** 힌트 문구 해석 결과 */

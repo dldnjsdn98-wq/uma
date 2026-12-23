@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { hintCost } from '../budget/index.ts';
-import type { TrainingEvent, TrainingEventsCommonFile, TrainingEventsFile } from '@uma/schema/data';
+import type { RecognitionEvent } from '@uma/schema/capture';
+import type {
+  TrainingEvent,
+  TrainingEventsCommonFile,
+  TrainingEventsFile,
+  TrainingScenario,
+} from '@uma/schema/data';
 import {
   buildEventIndex,
   buildSkillDictionary,
@@ -23,12 +29,15 @@ import {
   myEventsInData,
   searchMyEvents,
   type MyEvent,
+  type IndexedEvent,
   supportSkillRows,
   traineeSkillRows,
   parentSkillRows,
   parentSkillFactors,
   skillRowsSummary,
   buildTitleLookup,
+  choiceLabels,
+  hasChoices,
   distinctEvents,
   parseNumber,
   parseTrainingDate,
@@ -520,8 +529,8 @@ describe('표시 계산', () => {
   });
 
   it('행동 추정과 타임라인', () => {
-    const t = (stats: number[], energy: number | null = null): TurnSnapshot => ({
-      turn: 1,
+    const t = (stats: number[], energy: number | null = null, turn = 1): TurnSnapshot => ({
+      turn,
       dateText: null,
       turnsLeft: null,
       stats,
@@ -531,22 +540,26 @@ describe('표시 계산', () => {
       at: 0,
       edited: false,
     });
-    expect(inferAction(t([100, 100, 100, 100, 100]), t([120, 100, 105, 100, 100]))).toEqual({
+    expect(
+      inferAction(t([100, 100, 100, 100, 100], 80), t([120, 100, 105, 100, 100], 60, 2)),
+    ).toEqual({
       kind: 'train',
       stat: 'speed',
     });
-    expect(inferAction(t([100, 100, 100, 100, 100], 30), t([100, 100, 100, 100, 100], 80))).toEqual(
-      {
-        kind: 'rest',
-      },
-    );
-    expect(inferAction(t([100, 100, 100, 100, 100]), t([103, 103, 100, 100, 100]))).toEqual({
+    expect(
+      inferAction(t([100, 100, 100, 100, 100], 30), t([100, 100, 100, 100, 100], 80, 2)),
+    ).toEqual({
+      kind: 'rest',
+    });
+    expect(
+      inferAction(t([100, 100, 100, 100, 100], 80), t([103, 103, 100, 100, 100], 60, 2)),
+    ).toEqual({
       kind: 'unknown',
     });
     const s = replay(
       [
-        hud('a', '주니어급 7월 전반', [100, 90, 90, 80, 70]),
-        hud('b', '주니어급 7월 후반', [100, 90, 90, 80, 95]),
+        hud('a', '주니어급 7월 전반', [100, 90, 90, 80, 70], { energy: 50 }),
+        hud('b', '주니어급 7월 후반', [100, 90, 90, 80, 95], { energy: 55 }),
       ],
       ctx,
     );
@@ -1399,6 +1412,14 @@ describe('크게 바뀐 값은 새로 읽어 확인한다(D108, 실기기 APK 12
     ]);
   });
 
+  it('agree 0(확인을 기다리는 동안 낸 앞의 값)은 근거로 세지 않는다', () => {
+    const stats = [200, 141, 191, 83, 113];
+    const wait = (i: number, pt: number) => at(i, stats, pt, [0, 0, 0, 0, 0], 0);
+    expect(last(at(1, stats, 60), wait(2, 60)).at(-1)).toBe(190);
+    // 앞의 값이 와도 견주던 값은 잊지 않는다
+    expect(last(at(1, stats, 60), wait(2, 190), at(3, stats, 75)).at(-1)).toBe(75);
+  });
+
   it('agree가 없는 옛 기록은 전처럼 읽힌다', () => {
     const old = (i: number, stats: number[], skillPt: number) => {
       const { agree: _, ...e } = at(i, stats, skillPt) as TrainingEntry & { agree?: unknown };
@@ -1407,5 +1428,143 @@ describe('크게 바뀐 값은 새로 읽어 확인한다(D108, 실기기 APK 12
     expect(
       last(old(1, [1320, 141, 191, 83, 113], 40), old(2, [1320, 141, 191, 83, 113], 40)),
     ).toEqual([1320, 141, 191, 83, 113, 40]);
+  });
+});
+
+describe('추정 행동(D114, 실기기 APK 120)', () => {
+  const t = (turn: number, stats: number[], energy: number | null, skillPt: number) =>
+    ({ turn, stats, energy, skillPt }) as unknown as TurnSnapshot;
+  const act = (a: TurnSnapshot, b: TurnSnapshot) => inferAction(a, b);
+  it('훈련: 태블릿 실측 두 턴', () => {
+    expect(
+      act(t(2, [135, 141, 164, 83, 113], 77, 190), t(3, [155, 141, 169, 83, 113], 58, 201)),
+    ).toEqual({ kind: 'train', stat: 'speed' });
+    expect(
+      act(t(6, [189, 141, 188, 83, 113], 62, 230), t(7, [208, 141, 191, 83, 113], 41, 239)),
+    ).toEqual({ kind: 'train', stat: 'speed' });
+  });
+  it('쉬고 이벤트로 스탯이 조금 올라도 휴식', () => {
+    expect(
+      act(t(5, [200, 141, 191, 83, 113], 36, 200), t(6, [200, 141, 191, 93, 113], 100, 200)),
+    ).toEqual({ kind: 'rest' });
+  });
+  it('뚜렷하지 않으면 모름: 레이스, 건너뛴 턴, 체력을 모름', () => {
+    const before = t(12, [278, 147, 203, 83, 113], 91, 291);
+    const unknown = { kind: 'unknown' };
+    // 여러 스탯과 Pt가 함께 오름
+    expect(act(before, t(13, [291, 160, 216, 93, 123], 99, 385))).toEqual(unknown);
+    // 스탯 하나와 Pt만 크게 오름
+    expect(act(before, t(13, [288, 147, 203, 83, 113], 80, 330))).toEqual(unknown);
+    // 체력이 그대로인데 스피드가 오름
+    expect(act(before, t(13, [298, 147, 208, 83, 113], 91, 300))).toEqual(unknown);
+    expect(act(before, t(15, [298, 147, 208, 83, 113], 70, 300))).toEqual(unknown);
+    expect(act(before, t(13, [298, 147, 208, 83, 113], null, 300))).toEqual(unknown);
+  });
+});
+
+describe('의욕을 한 글자 잘못 읽음(D114)', () => {
+  it('자모로 가장 가까운 단계. 두 단계와 똑같이 가까우면 모름', () => {
+    expect(parseMood('최싱')).toBe('best');
+    expect(parseMood('출 최싱')).toBe('best');
+    expect(parseMood('최산')).toBe('best');
+    expect(parseMood('최약')).toBe('worst');
+    expect(parseMood('양효')).toBe('good');
+    expect(parseMood('보동')).toBe('normal');
+    expect(parseMood('최앙')).toBeNull();
+    expect(parseMood('최')).toBeNull();
+    expect(parseMood('목표')).toBeNull();
+  });
+});
+
+describe('읽은 선택지(D114·D116)', () => {
+  it('배경 그림을 읽은 잡글은 선택지로 치지 않는다', () => {
+    expect(hasChoices(['다음은 술래 교대!', '핸디캡을 좀 주는 게 어때?'])).toBe(true);
+    expect(hasChoices(['무리하지 마', '힘내, 탑 로드…!'])).toBe(true);
+    // 태블릿 프레임에서 실제로 읽힌 잡글(시나리오 이벤트, 힌트 결과)
+    expect(hasChoices(['7 、툴튜ㆍ 즈7'])).toBe(false);
+    expect(hasChoices(['설 4. 했=ㅋ 셀', '、 개 > * -ㅜ 고 겠'])).toBe(false);
+    expect(hasChoices(['ㅣ7,…+Ｌｌ11135 7', '탤 102 . 패'])).toBe(false);
+    expect(hasChoices([])).toBe(false);
+  });
+  const extra = {
+    event: {
+      id: 'g0-dd4217ec',
+      nameKo: '추가 자율 트레이닝',
+      step: null,
+      condition: null,
+      choices: ['알겠어! 직성이 풀릴 때까지 달리자!', '진정해, 오버 트레이닝이 될 거야'].map(
+        (label, i) => ({ index: i, label, kind: 'choice' as const, outcomes: [] }),
+      ),
+    },
+    owner: { kind: 'common' as const },
+    key: '',
+  } as unknown as IndexedEvent;
+  const own = extra.event.choices.map((c) => c.label);
+  const labels = (choices: string[], sure = true, ev = extra) =>
+    choiceLabels(ev, { choices, ...(sure ? { sure } : {}) });
+  it('공통 이벤트는 화면에서 읽은 문구를 같은 순서로 보인다', () => {
+    expect(labels(['좋아, 더 달려 보자!', '오늘은 푹 쉬자'])).toEqual([
+      '좋아, 더 달려 보자!',
+      '오늘은 푹 쉬자',
+    ]);
+    // 자료와 거의 같으면 잘못 읽은 글자를 보이지 않는다
+    expect(labels(['알겠어! 직성이 풀릴 때까지 달리지!', '오늘은 푹 쉬자'])).toEqual([
+      own[0],
+      '오늘은 푹 쉬자',
+    ]);
+  });
+  it('하나라도 못 읽었거나, 제목이 뚜렷하지 않거나, 공통이 아니면 자료의 문구', () => {
+    expect(labels(['좋아, 더 달려 보자!'])).toEqual(own);
+    expect(labels(['좋아, 더 달려 보자!', '7 2 ㅋ'])).toEqual(own);
+    expect(labels(['좋아, 더 달려 보자!', '오늘은 푹 쉬자'], false)).toEqual(own);
+    const card = { ...extra, owner: { kind: 'chara' as const, id: '107701' } };
+    expect(labels(['좋아, 더 달려 보자!', '오늘은 푹 쉬자'], true, card)).toEqual(own);
+  });
+});
+
+describe('시작 화면의 시나리오와 이미 획득한 스킬(D84)', () => {
+  const scenarios = [
+    { id: 'mujinto', nameKo: '무인도에 어서 오세요', aliases: [] },
+    { id: 'ura', nameKo: '신설! URA 파이널즈!!', aliases: ['URA 파이널즈'] },
+  ] as unknown as TrainingScenario[];
+  const start = (scenario: string) => {
+    const x = entryFromRecognition({
+      type: 'training-start',
+      at: 0,
+      key: 's1',
+      trainee: [],
+      supports: [],
+      parents: [],
+      scenario,
+    } as unknown as RecognitionEvent)!;
+    return { ...x.body, key: x.key, at: 0, seq: 1 } as TrainingEntry;
+  };
+  it('읽은 이름을 시나리오로 맞춘다. 사용자가 고른 것이 먼저고, 못 맞추면 비운다', () => {
+    const deck = (raw: string, ...more: TrainingEntry[]) =>
+      replay([...more, start(raw)], { ...ctx, scenarios }).deck.scenario;
+    expect(deck('무인도에 어서 오세요')).toBe('mujinto');
+    expect(deck('무인도에 어셔 오세오')).toBe('mujinto');
+    expect(deck('전혀 다른 글자')).toBeNull();
+    const user = {
+      kind: 'deck',
+      key: 'd',
+      at: 0,
+      seq: 0,
+      deck: { scenario: 'ura' },
+    } as unknown as TrainingEntry;
+    expect(deck('무인도에 어서 오세요', user)).toBe('ura');
+  });
+  it('획득 완료로 읽은 스킬은 획득 상태가 된다', () => {
+    const x = entryFromRecognition({
+      type: 'training-skill',
+      at: 0,
+      key: 'k1',
+      name: '외장 탱크',
+      hintLv: null,
+      cost: null,
+      acquired: true,
+    } as unknown as RecognitionEvent)!;
+    const s = replay([{ ...x.body, key: x.key, at: 0, seq: 1 } as TrainingEntry], ctx);
+    expect(s.acquired['200762']).toEqual({ acquired: true, manual: false });
   });
 });

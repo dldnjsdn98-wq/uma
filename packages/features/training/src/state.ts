@@ -45,6 +45,7 @@ import {
   cleanMyEvent,
   draftMyEvent,
   matchEventTitle,
+  MY_EVENT_ID,
   myEventsInData,
   type MyEvent,
   type MyEventDraft,
@@ -152,8 +153,12 @@ export function closeSaveEvent(): void {
 /** 새 기록 저장(정리·id·시각을 붙임) */
 export async function saveNewMyEvent(e: MyEvent): Promise<MyEvent> {
   const now = new Date().toISOString();
-  const rec = cleanMyEvent({ ...e, id: createId('myev'), savedAt: now, updatedAt: now });
+  const key = saveEventFor.value;
+  const rec = cleanMyEvent({ ...e, id: createId(MY_EVENT_ID), savedAt: now, updatedAt: now });
   await saveMyEvent(rec);
+  // 제목을 고쳐 저장했거나 '이 기록이 아님'으로 뺀 이벤트도 방금 저장한 기록으로 맞춘다
+  const cur = state.value.current;
+  if (key && cur?.key === key && cur.myEventId !== rec.id) assignEvent(key, rec.id);
   return rec;
 }
 
@@ -187,6 +192,7 @@ export const state = computed<TrainingState>(() =>
     events: deckEvents.value?.index ?? null,
     skills: skills.value,
     myEvents: myEventIndex.value,
+    scenarios: scenarios.value,
   }),
 );
 
