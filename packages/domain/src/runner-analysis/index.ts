@@ -40,6 +40,8 @@ function statRows(
 export function analyzeRunner(runner: RunnerInput, ctx: RunnerContext): RunnerAnalysis {
   const { profile, index, card } = ctx;
   const ownedIds = normalizeOwned(runner.skillIds, index);
+  // 본체 고유는 카드를 고르면 들어온다. 그것만 있으면 아직 스킬을 넣지 않은 것이다
+  const hasSkills = ownedIds.some((id) => !card?.skills.unique.includes(id));
   const needs = triggerNeeds(ctx, new Set(ownedIds));
   const { missing, coverage } = missingSkills(
     profile,
@@ -52,8 +54,10 @@ export function analyzeRunner(runner: RunnerInput, ctx: RunnerContext): RunnerAn
   const stamina = runnerStamina(runner, ctx, ownedIds);
   return {
     goalId: profile.goal.id,
+    hasSkills,
     checks: buildChecks(runner, ctx, {
       ownedIds,
+      hasSkills,
       needs,
       required: coverage.required,
       stats,

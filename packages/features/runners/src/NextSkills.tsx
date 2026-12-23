@@ -1,9 +1,8 @@
-import type { MissingSkill } from '@uma/domain/runner-analysis';
+import type { MissingSkill, RunnerAnalysis } from '@uma/domain/runner-analysis';
 import { Badge, Collapsible } from '@uma/ui';
 import type { SkillIndex } from '@uma/domain/skills';
 import { DeckButton } from './DeckButton.tsx';
 import { m } from './messages.ts';
-import type { Runner } from './store.ts';
 import type { SkillNames } from './view.ts';
 
 /** 접기 전에 보이는 개수 */
@@ -27,13 +26,11 @@ function MissingRow({ skill, names }: { skill: MissingSkill; names: SkillNames }
 
 /** 빠진 필수·핵심 스킬(RUN-03). 상위 몇 개만 보이고 나머지는 접는다 */
 export function NextSkills({
-  missing,
-  runner,
+  analysis: { missing, hasSkills },
   names,
   index,
 }: {
-  missing: readonly MissingSkill[];
-  runner: Runner;
+  analysis: Pick<RunnerAnalysis, 'missing' | 'hasSkills'>;
   index: SkillIndex;
   names: SkillNames;
 }) {
@@ -45,16 +42,15 @@ export function NextSkills({
       ))}
     </ul>
   );
-  const empty = runner.skillIds.length === 0;
   return (
     <section class="runners-section" aria-labelledby="runners-next" data-testid="runner-next">
       <div class="runners-row runners-row--spread">
         <h2 id="runners-next" class="uma-section-title">
           {m.next.title}
         </h2>
-        {!empty && <DeckButton missing={missing} index={index} />}
+        {hasSkills && <DeckButton missing={missing} index={index} />}
       </div>
-      {empty ? (
+      {!hasSkills ? (
         <p class="uma-muted runners-text">{m.next.noSkills}</p>
       ) : missing.length === 0 ? (
         <p class="uma-muted runners-text">{m.next.none}</p>

@@ -51,12 +51,7 @@ function Report({ runner, ctx, names }: { runner: Runner; ctx: CheckContext; nam
       )}
       <div class="runners-columns">
         <CheckList analysis={analysis} names={names} />
-        <NextSkills
-          missing={analysis.missing}
-          runner={runner}
-          names={names}
-          index={ctx.data.index}
-        />
+        <NextSkills analysis={analysis} names={names} index={ctx.data.index} />
       </div>
       <Details analysis={analysis} names={names} />
     </div>

@@ -26,7 +26,8 @@ const requiring = (required: string[], patch = {}) =>
 /** 목표의 핵심 스킬 몇 개(구입할 수 있는 것) */
 const cores = profile.skills
   .filter((v) => v.grade === 'core' && v.skillId !== URGE)
-  .map((v) => v.skillId);
+  .map((v) => v.skillId)
+  .filter((id) => index.byId(id)?.cost != null);
 
 describe('고유·진화 발동(완료 기준 1)', () => {
   it('충동이 없으면 맨 위에 나오고, 넣으면 충족으로 바뀐다', () => {
@@ -191,6 +192,10 @@ describe('균형 규칙(완료 기준 3)', () => {
   it('스킬이나 적성을 넣지 않았으면 부족이 아니라 확인 필요다', () => {
     const a = analyzeRunner(runnerOf({ aptitudes: {}, skillIds: [] }), ctx);
     expect(a.checks.filter((c) => c.status === 'fail')).toEqual([]);
+    // 카드를 고르면 들어오는 본체 고유만 있어도 같다
+    const unique = analyzeRunner(runnerOf({ aptitudes: {}, skillIds: ['100971'] }), ctx);
+    expect(unique.checks).toEqual(a.checks);
+    expect(unique.hasSkills).toBe(false);
     expect(check(a, 'aptitude').map((c) => c.status)).toEqual(['unknown', 'unknown', 'unknown']);
   });
 

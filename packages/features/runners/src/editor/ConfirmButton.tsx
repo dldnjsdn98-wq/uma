@@ -20,12 +20,11 @@ export function ConfirmButton({
   return (
     <Button
       size="sm"
-      variant="ghost"
-      icon="warning"
+      icon="check"
       aria-label={m.editor.confirmOne(name)}
       onClick={() => edit((r) => confirmOne(r, field))}
     >
-      {m.editor.pending}
+      {m.editor.confirm}
     </Button>
   );
 }
