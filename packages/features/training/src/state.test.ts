@@ -609,6 +609,28 @@ describe('패널이 이벤트 제목을 덮을 때(D85)', () => {
   });
 });
 
+describe('패널이 스탯 줄을 덮어 육성 화면을 못 알아볼 때(D102)', () => {
+  it('육성 화면에서 이어졌을 때만 기억하고, 다른 화면으로 나갔으면 잊는다', async () => {
+    const W = await import('./frame-watch.ts');
+    W.stopFrameWatch();
+    expect(W.hudHeld()).toBe(false);
+    W.watchFrame('training-hud', null);
+    W.watchFrame('other', null); // 패널이 열리는 중: 자리가 아직 오지 않음
+    expect(W.hudHeld()).toBe(true);
+    for (let i = 0; i < 5; i++) W.watchFrame('other', 'hud');
+    expect(W.cover.value).toBe('hud');
+    expect(W.hudHeld()).toBe(true);
+    // 패널을 치웠는데 다른 화면이다
+    for (let i = 0; i < 3; i++) W.watchFrame('other', null);
+    expect(W.cover.value).toBeNull();
+    expect(W.hudHeld()).toBe(false);
+    W.watchFrame('training-hud', null);
+    W.watchFrame('training-skills', null);
+    expect(W.hudHeld()).toBe(false);
+    W.stopFrameWatch();
+  });
+});
+
 describe('[이 이벤트 저장] 요청(TRN-10)', () => {
   it('못 찾은 이벤트가 있을 때만 저장 대화상자를 연다(자동 저장 아님)', async () => {
     await S.startSession({});
