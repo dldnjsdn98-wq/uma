@@ -338,6 +338,42 @@ describe('CourseRail 깃발 글자 겹침', () => {
   });
 });
 
+describe('CourseRail 눈금 글자 겹침(D118)', () => {
+  /** 폭 W인 레일의 눈금 글자와 자리. 글자 폭은 실제 화면에서 잰 값(숫자 6.7px, m 9.6px)보다 조금 넉넉히 */
+  const labelsAt = (length: number, W: number) => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ width: W } as DOMRect);
+    const { container, unmount } = render(
+      <CourseRail label="코스" length={length} format={(v) => `${v}m`} />,
+    );
+    const labels = [...container.querySelectorAll('.uma-rail__tick-label')].map((t) => {
+      const half = ((t.textContent!.length - 1) * 7 + 10) / 2;
+      const x = Number(t.getAttribute('x'));
+      return { text: t.textContent!, left: x - half, right: x + half };
+    });
+    unmount();
+    vi.restoreAllMocks();
+    return labels;
+  };
+
+  it('끝 글자와 겹치는 이웃 글자를 뺀다(교토 2000m, 서랍 폭)', () => {
+    expect(labelsAt(2000, 370).map((l) => l.text)).toEqual(['0m', '600m', '1200m', '2000m']);
+  });
+
+  it('자리가 넉넉하면 모두 보인다', () => {
+    expect(labelsAt(2000, 1136)).toHaveLength(11);
+  });
+
+  it('어느 거리와 폭에서도 겹치지 않고 끝 글자가 남는다', () => {
+    for (let length = 1000; length <= 3600; length += 200)
+      for (let W = 80; W <= 1200; W += 10) {
+        const labels = labelsAt(length, W);
+        const at = `${length}m, ${W}px: ${labels.map((l) => l.text).join(' ')}`;
+        expect(labels.at(-1)?.text, at).toBe(`${length}m`);
+        labels.slice(1).forEach((l, i) => expect(l.left, at).toBeGreaterThan(labels[i]!.right));
+      }
+  });
+});
+
 describe('CourseRail 구간 글자', () => {
   it('칸이 좁으면 짧은 글자, 더 좁으면 글자 없이 이름만 남긴다', () => {
     const { container } = render(

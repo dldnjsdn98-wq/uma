@@ -229,6 +229,12 @@ export type GradeReason =
   | { code: 'scenario' }
   /** 육성할 우마무스메(목표 주자)가 가진 고유·진화 스킬 */
   | { code: 'runner' }
+  /** 목표 주자의 고유·진화가 이 스킬을 쓴 뒤에만 발동한다(최소 '핵심'). skillIds = 그 고유·진화 */
+  | {
+      code: 'runner-trigger';
+      skillIds: readonly string[];
+      kinds: readonly ('unique' | 'evolution')[];
+    }
   | { code: 'dynamic'; keys: readonly string[] }
   | { code: 'measured'; lengths: number }
   | { code: 'estimated'; lengths: number }

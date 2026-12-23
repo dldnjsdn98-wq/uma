@@ -265,6 +265,10 @@ export const m = {
         return '본체 고유 스킬이라 그 카드로 육성할 때만 얻어요';
       case 'runner':
         return '육성할 우마무스메의 고유 스킬이에요';
+      case 'runner-trigger': {
+        const names = r.kinds.map((k) => (k === 'unique' ? '고유' : '진화')).join('와 ');
+        return `육성할 우마무스메의 ${names} 스킬이 발동하려면 필요해요`;
+      }
       case 'scenario':
         return '시나리오 전용이라 구입이나 인자로 얻을 수 없어요';
       case 'dynamic':
