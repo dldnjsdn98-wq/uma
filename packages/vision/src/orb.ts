@@ -43,6 +43,8 @@ export interface MatchParams {
   minInlierRatio: number;
   /** 같은 위치로 묶는 거리(px, 축소된 이미지 기준) */
   groupRadius: number;
+  /** 자른 영역이 이 폭(px)보다 좁으면 이만큼 키워 대조한다(카드 한 장만 든 작은 칸, 분석기 match) */
+  minWidth?: number;
 }
 
 /** 현행(legacy ownership-worker) 파라미터 */

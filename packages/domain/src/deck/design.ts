@@ -217,10 +217,11 @@ export interface FactorDeckResult extends DeckSearchResult {
  * 필수 스킬 확보 상태(DECK-07).
  * - banned: 대회 금지 / mismatch: 이 레이스·각질에서 발동하지 않음(정적 조건 불일치)
  * - unique: 본체 고유·진화 등 인자·구입으로 얻을 수 없음(별도 확인)
+ * - parent: 계승 고유(다른 우마무스메의 고유). 부모로 계승해야만 얻는다
  * - upper: 금색 등 흰 인자 대상이 아님(하위 흰 스킬로 이어 가는지 별도 확인)
  * - 그 밖: 덱 대상과 같은 상태(deck·body·owned·rental·inherit). inherit은 "경로 미확인"이며 획득 불가로 단정하지 않는다
  */
-export type RequiredState = 'banned' | 'mismatch' | 'unique' | 'upper' | TargetStatus;
+export type RequiredState = 'banned' | 'mismatch' | 'unique' | 'parent' | 'upper' | TargetStatus;
 
 export interface RequiredSkillStatus {
   skillId: string;
@@ -229,12 +230,13 @@ export interface RequiredSkillStatus {
   cards: readonly { cardId: string; route: Route }[];
 }
 
-/** 필수 스킬마다 상태: 금지·불일치 → 얻을 수 없음 → 흰 인자 아님 → 덱 확보 리포트 상태 */
+/** 필수 스킬마다 상태: 금지·불일치 → 얻을 수 없음 → 부모 계승 → 흰 인자 아님 → 덱 확보 리포트 상태 */
 export function requiredStatusOf(
   must: Iterable<string>,
   profile: GoalProfile,
   coverage: CoverageReport,
   eligible: (id: string) => boolean,
+  inherited: (id: string) => boolean,
   excluded?: ReadonlySet<string>,
 ): RequiredSkillStatus[] {
   const targets = new Map(coverage.targets.map((t) => [t.skillId, t]));
@@ -251,9 +253,11 @@ export function requiredStatusOf(
           ? 'mismatch'
           : v && !v.obtainable
             ? 'unique'
-            : !eligible(id)
-              ? 'upper'
-              : (t?.status ?? 'inherit');
+            : inherited(id)
+              ? 'parent'
+              : !eligible(id)
+                ? 'upper'
+                : (t?.status ?? 'inherit');
     out.push({ skillId: id, state, cards: t?.cards ?? [] });
   }
   return out;
@@ -356,7 +360,14 @@ export function designFactorDeck(input: DesignInput, profile: GoalProfile): Fact
     skills,
     targets,
     coverage,
-    requiredStatus: requiredStatusOf(must, profile, coverage, eligible, input.excluded),
+    requiredStatus: requiredStatusOf(
+      must,
+      profile,
+      coverage,
+      eligible,
+      (id) => !!input.index.byId(id)?.inherited,
+      input.excluded,
+    ),
   };
 }
 

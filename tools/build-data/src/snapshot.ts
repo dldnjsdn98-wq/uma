@@ -7,8 +7,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { todayKst } from '@uma/data/server-date';
+import { toReleases } from './collect/releases';
 import { SOURCES } from './paths';
-import { readJson, sid, stringify, writeFile, numericSort } from './util';
+import { readJson, sid, stringify, writeFile } from './util';
 
 /** 한국 서버 미출시라 원본에 한국어 이름이 없는 경기장(임시 표기, 한국 출시 때 확인) */
 const TRACK_NAME_FALLBACK: Record<string, string> = {
@@ -31,12 +32,8 @@ export function snapshot(rawDir: string): void {
   const collected = todayKst(fs.statSync(gt('ko-events-champions-meeting.json')).mtime);
 
   // 1) 출시일(일본·한국) — GameTora 카드/서포트 목록
-  const cards = readJson<any[]>(gt('character-cards.json'))
-    .map((c) => ({ id: sid(c.card_id), jp: c.release ?? null, kr: c.release_ko ?? null }))
-    .sort((a, b) => numericSort(a.id, b.id));
-  const supports = readJson<any[]>(gt('support-cards.json'))
-    .map((c) => ({ id: sid(c.support_id), jp: c.release ?? null, kr: c.release_ko ?? null }))
-    .sort((a, b) => numericSort(a.id, b.id));
+  const cards = toReleases(readJson<any[]>(gt('character-cards.json')), 'card_id');
+  const supports = toReleases(readJson<any[]>(gt('support-cards.json')), 'support_id');
   writeFile(
     path.join(SOURCES, 'releases.json'),
     stringify(

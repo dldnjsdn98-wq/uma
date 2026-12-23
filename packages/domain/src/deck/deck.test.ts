@@ -562,7 +562,7 @@ describe('designFactorDeck', () => {
     expect(r.coverage.byStatus.inherit).toBe(1);
   });
 
-  it('필수 스킬마다 금지·불일치·고유·흰 인자 아님·덱 상태를 따로 낸다(DECK-07)', () => {
+  it('필수 스킬마다 금지·불일치·고유·계승·흰 인자 아님·덱 상태를 따로 낸다(DECK-07)', () => {
     const judgement = (verdict: 'banned' | 'ng') =>
       ({
         verdict,
@@ -580,6 +580,7 @@ describe('designFactorDeck', () => {
       file([
         ...['a', 'b', 'c', 'd', 'inn', 'ban', 'ng', 'uq'].map((id) => skillItem(id)),
         skillItem('e', { factorEligible: false }),
+        skillItem('par', { factorEligible: false, inherited: true }),
       ]),
     );
     const r = designFactorDeck(
@@ -593,7 +594,7 @@ describe('designFactorDeck', () => {
           supportLB: (id) => (owned.has(id) ? 2 : undefined),
         },
         trainee: { characterId: 'zz', innate: ['inn'] },
-        required: new Set(['a', 'd', 'inn', 'ban', 'ng', 'uq', 'e', 'x']),
+        required: new Set(['a', 'd', 'inn', 'ban', 'ng', 'uq', 'par', 'e', 'x']),
         excluded: new Set(['x']),
       },
       p2,
@@ -606,8 +607,12 @@ describe('designFactorDeck', () => {
       ban: 'banned',
       ng: 'mismatch',
       uq: 'unique',
+      par: 'parent',
       e: 'upper',
     });
+    // 계승 고유는 덱 카드로 챙길 대상이 아니라 미달로 세지 않는다
+    expect(r.coverage.targets.map((t) => t.skillId)).not.toContain('par');
+    expect(r.missingRequired).not.toContain('par');
     expect(r.requiredStatus.find((s) => s.skillId === 'a')!.cards.map((c) => c.cardId)).toEqual([
       '11',
     ]);

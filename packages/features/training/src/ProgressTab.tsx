@@ -25,12 +25,12 @@ import {
 } from '@uma/ui';
 import { useEffect, useState } from 'preact/hooks';
 import { m } from './messages.ts';
-import { fmtNum, statTotal, turnLabel } from './model.ts';
+import { fmtNum, snapshotLabel, statTotal } from './model.ts';
 import { TurnStats } from './TurnStats.tsx';
 import { canSendFactors, sendFactors, setTurn, state } from './state.ts';
 
 const timelineColumns = (onEdit: (r: TimelineRow) => void): Column<TimelineRow>[] => [
-  { key: 'turn', header: m.turn, cell: (r) => turnLabel(r.turn), sortValue: (r) => r.turn },
+  { key: 'turn', header: m.turn, cell: (r) => snapshotLabel(r), sortValue: (r) => r.turn },
   ...STAT_KEYS.map((k, i) => ({
     key: k,
     header: m.statsShort[i]!,
@@ -166,7 +166,7 @@ function TurnEditor({ row, onClose }: { row: TimelineRow | null; onClose: () => 
     <Dialog
       open
       onClose={onClose}
-      title={`${turnLabel(row.turn)} ${m.timeline.edit}`}
+      title={`${snapshotLabel(row)} ${m.timeline.edit}`}
       size="sm"
       footer={
         <Button

@@ -82,6 +82,24 @@ export const deckStore = defineStore<DeckState>({
   },
 });
 
+/**
+ * 화면에 마지막으로 보인 인자작 덱 6장(store: deck.shown, v1). 육성 도우미가 추천을 다시 계산하지 않고 불러오게 둔다.
+ * 설정이 아니라 다시 만들 수 있는 값이라 백업에 넣지 않는다.
+ */
+export const shownDeckSchema = z.object({
+  /** 이 덱을 만든 입력(shown.ts의 designKey). 지금 입력과 다르면 낡은 덱이다 */
+  key: z.string(),
+  slots: z.array(Slot).length(6),
+});
+export type ShownDeck = z.infer<typeof shownDeckSchema>;
+
+export const shownDeckStore = defineStore<ShownDeck>({
+  name: 'deck.shown',
+  version: 1,
+  schema: shownDeckSchema,
+  defaults: () => ({ key: '', slots: [...EMPTY_SLOTS] }),
+});
+
 /** 목록에 id를 넣거나 뺀다(순서 유지, 중복 없음) */
 export function toggleId(list: readonly string[], id: string, on: boolean): string[] {
   const rest = list.filter((x) => x !== id);
