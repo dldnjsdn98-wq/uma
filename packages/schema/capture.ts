@@ -420,8 +420,13 @@ export interface TrainingPartner {
 export interface TrainingIsland {
   /** 이 훈련으로 오르는 건설 Pt("+75") */
   gain: number | null;
-  /** 계획을 채우기까지 남은 Pt("앞으로 n pt"). 0 = 이 훈련으로 채운다. 이미 채웠으면(done) null */
+  /** 다음 목표(goal)까지 남은 Pt("앞으로 n pt"). 0 = 이 훈련으로 닿는다. 계획을 이미 채웠으면(done) null */
   left: number | null;
+  /**
+   * left가 어디까지인지. 'ticket' = 계획표의 파란 선(첫 섬 특훈권), 'plan' = 분홍 선(계획 완성). 줄의 색으로 안다.
+   * 못 읽었거나 이미 채웠으면 null, 읽지 않았으면 칸이 없다
+   */
+  goal?: 'ticket' | 'plan' | null;
   /** 이미 계획을 채웠는지("계획 달성!"). 가려졌거나 못 읽었으면 null, 읽지 않았으면 칸이 없다 */
   done?: boolean | null;
   /** 평가회까지 남은 턴. 물음표로 나올 때도 null */

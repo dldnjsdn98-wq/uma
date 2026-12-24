@@ -262,9 +262,9 @@ describe('비교 표의 표시와 시나리오', () => {
     markComparison(compareTrainings(list, null)!, input(list, x), new Set(off));
   it('안 눌러 본 훈련에는 `!`만 붙는다. 목표가 없어도 보인다', () => {
     const c = mark(menus, { gradeOf: () => null });
-    const only = { friendship: 0, bond: 0, bondMore: false, bondUnknown: false, hint: true };
+    const only = { friendship: false, bond: 0, bondMore: false, bondUnknown: false, hint: true };
     expect(c.rows.map((r) => r.marks)).toEqual([
-      { friendship: 1, bond: 1, bondMore: false, bondUnknown: false, hint: false },
+      { friendship: true, bond: 1, bondMore: false, bondUnknown: false, hint: false },
       only,
       only,
       undefined,
@@ -291,6 +291,7 @@ describe('비교 표의 표시와 시나리오', () => {
         { stat: 'speed', gain: 60, left: 20 },
         { stat: 'wit', gain: 75, left: 5 },
       ],
+      done: false,
       evalTurns: 3,
     });
     const blank = { gain: null, left: null, evalTurns: null };
@@ -310,4 +311,137 @@ it('새 칸이 하나도 없으면 전과 똑같다', () => {
   expect(advise(menus)).toEqual(trainingAdvice(input([])));
   const c = compareTrainings(menus, null)!;
   expect(markComparison(c, input(menus), new Set())).toStrictEqual(c);
+});
+
+describe('무지개 테두리(APK 130)', () => {
+  const lit = (
+    type: TrainingPartner['type'],
+    band: TrainingPartner['band'],
+    friendship: boolean | null,
+  ) => ({ ...face(type, band), friendship }) as TrainingPartner;
+  const reasonsOf = (menus: TrainingMenuRead[], x?: Partial<AdviceInput>) =>
+    advise(menus, x).flatMap((a) => (a.kind === 'training' ? a.reasons : []));
+
+  it('색이 아니라 테두리로 안다: 파란 그룹 카드도, 유형이 달라도 우정 훈련이다', () => {
+    expect(reasonsOf([read('stamina', { partners: [lit('group', 'blue', true)] })])).toEqual([
+      { kind: 'friendship', count: 1 },
+    ]);
+    // 주황이고 유형이 같아도 테두리가 없으면 아니다
+    expect(reasonsOf([read('speed', { partners: [lit('speed', 'orange', false)] })])).toEqual([]);
+  });
+  it('켜진 서포트는 쌓을 서포트로 세지 않는다', () => {
+    const partners = [lit('group', 'blue', true), lit('speed', 'blue', false)];
+    expect(reasonsOf([read('wit', { partners })])).toEqual([{ kind: 'friendship', count: 1 }]);
+  });
+  it('단추를 알면 단추가 먼저이고, 얼굴이 가려졌으면 몇 명인지는 말하지 않는다', () => {
+    expect(reasonsOf([read('speed', { friendshipButtons: buttons('speed') })])).toEqual([
+      { kind: 'friendship', count: null },
+    ]);
+    const old = { partners: [face('speed', 'max')] };
+    expect(reasonsOf([read('speed', { ...old, friendshipButtons: buttons() })])).toEqual([]);
+  });
+  it('테두리가 가려져 모르면(null) 색으로 넘어가지 않고 모름으로 둔다', () => {
+    const veiled = [null, null, null, null, null];
+    const known = read('wit', { partners: [], friendshipButtons: veiled });
+    for (const x of [
+      { partners: [lit('speed', 'max', null)] },
+      { partners: [face('speed', 'max')], friendshipButtons: veiled },
+      { partners: [lit('speed', 'max', null)], friendshipButtons: veiled },
+    ]) {
+      const menus = [read('speed', x), known];
+      expect(reasonsOf(menus)).toEqual([]);
+      const c = markComparison(compareTrainings(menus, null)!, input(menus), new Set());
+      expect(c.rows[0]!.marks).toMatchObject({ friendship: null });
+    }
+  });
+  it('표: 안 눌러 본 훈련의 단추가 가려졌거나 쌓을 서포트가 있어도 모름을 숨기지 않는다', () => {
+    const menus = [
+      read('speed', {
+        partners: [lit('wit', 'blue', false), lit('speed', 'orange', null)],
+        friendshipButtons: [null, false, null, false, false],
+      }),
+      read('wit', { partners: [] }),
+    ];
+    const c = markComparison(compareTrainings(menus, null)!, input(menus), new Set());
+    expect(c.rows.map((r) => r.marks?.friendship)).toEqual([
+      null,
+      undefined,
+      null,
+      undefined,
+      undefined,
+    ]);
+    expect(c.rows[0]!.marks).toMatchObject({ bond: 1 });
+  });
+  it('안 눌러 본 우정 훈련은 모두 말하고, 눌러 본 우정 훈련 다음이다', () => {
+    const menus = [
+      read('speed', {
+        partners: [lit('speed', 'max', true)],
+        friendshipButtons: buttons('speed', 'power', 'wit'),
+      }),
+    ];
+    expect(advise(menus)).toMatchObject([
+      { kind: 'training', stat: 'speed' },
+      { kind: 'friendship-buttons', stats: ['power', 'wit'], hint: null },
+    ]);
+    expect(advise(menus, {}, 'bond')).toEqual([]);
+  });
+  it('안 눌러 본 훈련에 우정과 `!`가 겹치면 한 줄로 모은다', () => {
+    const menus = [
+      read('speed', {
+        partners: [],
+        friendshipButtons: buttons('power', 'wit'),
+        hintButtons: buttons('power', 'guts'),
+      }),
+    ];
+    const names = ['스킬 a', '스킬 b', '스킬 c'];
+    expect(advise(menus)).toEqual([
+      {
+        kind: 'friendship-buttons',
+        stats: ['power', 'wit'],
+        hint: { stats: ['power'], names },
+      },
+      { kind: 'hint-buttons', stats: ['guts'], names },
+    ]);
+    expect(advise(menus, { gradeOf: () => null })).toMatchObject([{ hint: null }]);
+  });
+  it('표에도 안 눌러 본 우정 훈련이 붙는다', () => {
+    const menus = [
+      read('speed', { partners: [], friendshipButtons: buttons('power') }),
+      read('wit', { partners: [] }),
+    ];
+    const c = markComparison(compareTrainings(menus, null)!, input(menus), new Set());
+    expect(c.rows.map((r) => r.marks?.friendship ?? false)).toEqual(buttons('power'));
+  });
+});
+
+describe('무인도 평가회', () => {
+  const at = (stat: StatName, gain: number, left: number | null, evalTurns: number, done = false) =>
+    read(stat, { island: { gain, left, evalTurns, done } });
+  const plan = (...menus: TrainingMenuRead[]) =>
+    advise(menus).find((a) => a.kind === 'island-plan');
+  it('눌러 본 훈련의 양으로 채우는 데 걸리는 턴이 남은 턴보다 적지 않을 때만 알린다', () => {
+    // 남은 양 210, 가장 많이 오르는 84로 세 턴
+    const menus = (turns: number) => [at('speed', 84, 126, turns), at('wit', 60, 150, turns)];
+    expect(plan(...menus(4))).toBeUndefined();
+    expect(plan(...menus(3))).toEqual({ kind: 'island-plan', evalTurns: 3, fills: [] });
+  });
+  it('이번에 채우는 훈련을 함께 알리고, 이미 채웠거나 모르면 말하지 않는다', () => {
+    expect(plan(at('speed', 84, 0, 1), at('wit', 60, 20, 1))).toEqual({
+      kind: 'island-plan',
+      evalTurns: 1,
+      fills: ['speed'],
+    });
+    expect(plan(at('speed', 84, null, 1, true))).toBeUndefined();
+    expect(plan(at('speed', 84, null, 1))).toBeUndefined();
+    expect(plan(at('speed', 0, 50, 1))).toBeUndefined();
+    // 오르는 양을 못 읽었어도 이번에 채우는 것은 안다
+    const unread = read('speed', { island: { gain: null, left: 0, evalTurns: 1 } });
+    expect(plan(unread, at('wit', 60, 20, 1))).toMatchObject({ fills: ['speed'] });
+    expect(scenarioPlan([at('speed', 84, null, 7, true)])).toMatchObject({ done: true });
+  });
+  it('우정 훈련보다 먼저이고, 시나리오를 끄면 없다', () => {
+    const menus = [{ ...at('speed', 84, 0, 1), friendshipButtons: buttons('speed') }];
+    expect(advise(menus).map((a) => a.kind)).toEqual(['island-plan', 'training']);
+    expect(advise(menus, {}, 'scenario').map((a) => a.kind)).toEqual(['training']);
+  });
 });

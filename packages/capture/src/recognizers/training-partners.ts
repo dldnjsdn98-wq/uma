@@ -10,35 +10,91 @@ import { covered } from './training-region.ts';
 type Color = readonly [number, number, number];
 
 /** 첫 얼굴의 가운데(오른쪽 끝에서, 위에서)와 아래로 이어지는 간격 */
-const FACE = { right: 0.1075, top: 0.333, pitch: 0.1587, max: 5 };
+const FACE = { right: 0.1075, top: 0.333, pitch: 0.1595, max: 5 };
 /** 얼굴 가운데를 기준으로 한 얼굴 한 칸(표시·`!`·게이지까지) */
-const FACE_BOX = { left: 0.07, right: 0.075, up: 0.077, down: 0.066 };
+const FACE_BOX = { left: 0.08, right: 0.08, up: 0.08, down: 0.08 };
 /** 얼굴 왼쪽 위의 유형 표시: 가운데와, 그림이 닿지 않는 네 귀퉁이까지의 거리 */
 const BADGE = { x: -0.0447, y: -0.0418, corner: 0.0115 };
 /** 얼굴 오른쪽 위의 `!`. 창의 반 폭 */
 const FACE_MARK = { x: 0.0505, y: -0.0536 };
 const MARK_HALF = 0.02;
 /** 게이지: 얼굴 가운데에서 아래로, 흰 테두리 안쪽의 왼쪽 끝과 폭 */
-const GAUGE = { y: 0.0587, left: -0.0572, width: 0.1122, height: 0.006 };
+const GAUGE = { y: 0.0603, left: -0.0572, width: 0.1122, height: 0.006 };
 
-/** 유형 표시의 바탕색(위 귀퉁이, 아래 귀퉁이). 스태미나는 훈련 메뉴에서 본 적이 없어 서포트 목록의 같은 그림에서 쟀다 */
-const BADGES: readonly { type: TrainingPartner['type']; top: Color; bottom: Color }[] = [
+/**
+ * 유형 표시의 바탕색(위 귀퉁이, 아래 귀퉁이). 친구와 그룹은 바탕이 희어 서로도, 밝은 배경과도 갈리지 않는다: 가운데 사람
+ * 그림의 색(mid)도 본다
+ */
+const BADGES: readonly {
+  type: TrainingPartner['type'];
+  top: Color;
+  bottom: Color;
+  mid?: Color;
+}[] = [
   { type: 'speed', top: [60, 191, 253], bottom: [35, 171, 254] },
-  { type: 'stamina', top: [253, 136, 114], bottom: [253, 109, 91] },
+  { type: 'stamina', top: [253, 133, 116], bottom: [252, 109, 88] },
   { type: 'power', top: [253, 175, 18], bottom: [253, 153, 26] },
   { type: 'guts', top: [254, 135, 174], bottom: [253, 98, 160] },
   { type: 'wit', top: [28, 208, 157], bottom: [5, 191, 130] },
-  { type: 'friend', top: [254, 253, 236], bottom: [253, 251, 230] },
+  { type: 'friend', top: [254, 253, 236], bottom: [253, 251, 230], mid: [253, 195, 64] },
+  { type: 'group', top: [249, 253, 240], bottom: [238, 250, 220], mid: [113, 216, 56] },
 ];
 const BADGE_TOLERANCE = 30;
-/** 친구 표시는 바탕이 희어 밝은 배경과 갈리지 않는다: 가운데 얼굴 그림의 노랑도 본다 */
-const FRIEND_FACE: Color = [253, 195, 64];
 /** `!`의 분홍. 바탕에 이만큼 있으면 있는 것, 이보다 적으면 없는 것, 그 사이는 모름(실측 0.6 이상 / 0.07 이하) */
 const MARK_PINK: Color = [255, 52, 116];
 const MARK_ON = 0.35;
 const MARK_OFF = 0.1;
-/** 게이지의 파랑. 다른 색은 아직 캡처가 없다 */
-const GAUGE_BLUE: Color = [41, 186, 253];
+/** 게이지의 색(태블릿 실측) */
+const GAUGE_COLORS: readonly { band: NonNullable<TrainingPartner['band']>; color: Color }[] = [
+  { band: 'blue', color: [41, 191, 252] },
+  { band: 'green', color: [162, 232, 28] },
+  { band: 'orange', color: [252, 173, 29] },
+];
+/** 가득 차면 막대 대신 뜨는 노란 띠와 'MAX' 글자. 글자가 닿지 않는 양 끝에서 띠의 색을 본다 */
+const GAUGE_MAX: Color = [252, 232, 122];
+
+/**
+ * 우정 훈련의 무지개 테두리. 색의 순서가 늘 같다: 24등분한 각도(0 = 오른쪽, 시계 방향)마다 정해진 색상(도).
+ * 귀·표시·`!`·글자에 가려지는 각도는 넣지 않았다. 실측에서 맞는 비율이 있을 때 0.46 이상, 없을 때 0.31 이하였다
+ */
+const RAINBOW_FACE: Readonly<Record<number, number>> = {
+  0: 88,
+  1: 72,
+  2: 67,
+  3: 64,
+  9: 188,
+  10: 208,
+  11: 240,
+  12: 293,
+  13: 310,
+  17: 312,
+  18: 303,
+  19: 250,
+  20: 204,
+  21: 186,
+  22: 171,
+  23: 145,
+};
+const RAINBOW_BUTTON: Readonly<Record<number, number>> = {
+  0: 86,
+  1: 71,
+  10: 215,
+  11: 238,
+  12: 290,
+  13: 310,
+  14: 312,
+  15: 314,
+  16: 309,
+  20: 206,
+  21: 185,
+  22: 170,
+  23: 135,
+};
+const RAINBOW_ON = 0.42;
+const RAINBOW_OFF = 0.34;
+/** 테두리의 반지름(안쪽, 바깥쪽) */
+const FACE_RING = [0.066, 0.076] as const;
+const BUTTON_RING = [0.081, 0.088] as const;
 
 /** 한 번에 자른 그림과 화면 좌표 사이를 옮긴다 */
 class Patch {
@@ -104,6 +160,47 @@ function hasMark(
   return share >= MARK_ON ? true : share <= MARK_OFF ? false : null;
 }
 
+/** 색상(도). 색이 옅거나 어두우면 null */
+function hueOf([r, g, b]: Color): number | null {
+  const [lo, hi] = [Math.min(r, g, b), Math.max(r, g, b)];
+  const d = hi - lo;
+  if (hi < 128 || d < hi * 0.1) return null;
+  const h = hi === r ? ((g - b) / d) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+
+/** 무지개 테두리가 있는지. 많이 가려졌거나 또렷하지 않으면(뜨는 중) null */
+function hasRainbow(
+  frame: AnalyzedFrame,
+  p: Patch,
+  x: number,
+  y: number,
+  unit: number,
+  [inner, outer]: readonly [number, number],
+  hues: Readonly<Record<number, number>>,
+): boolean | null {
+  const angles = Object.entries(hues);
+  let seen = 0;
+  let hits = 0;
+  for (const [k, want] of angles) {
+    const t = (2 * Math.PI * Number(k)) / 24;
+    const at = (q: number) => [x + Math.cos(t) * q * unit, y + Math.sin(t) * q * unit] as const;
+    const [mx, my] = at((inner + outer) / 2);
+    if (covered(frame, { x: mx - 2, y: my - 2, width: 4, height: 4 }, 0)) continue;
+    seen++;
+    const across = [inner, (inner * 2 + outer) / 3, (inner + outer * 2) / 3, outer].map((q) =>
+      p.pixel(...at(q)),
+    );
+    const mean = [0, 1, 2].map((c) => across.reduce((n, px) => n + px[c]!, 0) / 4);
+    const h = hueOf(mean as unknown as Color);
+    if (h === null) continue;
+    const d = Math.abs(h - want);
+    if (Math.min(d, 360 - d) <= 22) hits++;
+  }
+  if (seen < angles.length * 0.7) return null;
+  return hits >= seen * RAINBOW_ON ? true : hits <= seen * RAINBOW_OFF ? false : null;
+}
+
 /** 게이지의 채운 정도 0~100과 색. 없으면 'absent', 있는지 또렷하지 않으면 null */
 function readGauge(
   p: Patch,
@@ -116,7 +213,7 @@ function readGauge(
   const cell = (GAUGE.width * unit) / cells;
   let known = 0;
   let filled = 0;
-  let blue = 0;
+  const colors = GAUGE_COLORS.map(() => 0);
   let ended = false;
   let broken = false;
   for (let c = 0; c < cells; c++)
@@ -129,7 +226,8 @@ function readGauge(
         known++;
         filled++;
         if (ended) broken = true;
-        if (near([r, g, b], GAUGE_BLUE, 45)) blue++;
+        const k = GAUGE_COLORS.findIndex((c) => near([r, g, b], c.color, 45));
+        if (k >= 0) colors[k]!++;
       } else if (hi - lo < 35 && hi >= 75 && hi <= 140) {
         known++;
         ended = true;
@@ -150,11 +248,17 @@ function readGauge(
   }).length;
   const total = cells * steps;
   // 실측: 게이지는 88% 이상, 금 2~4개, 테두리 154 이상. 게이지가 없는 자리는 금이 1개 이하이거나 색이 28% 이하
-  if (lines <= 1 || known < total * 0.6) return 'absent';
+  // MAX 글자의 획이 칸 사이의 금처럼 보이므로 먼저 본다
+  const max = [0.07, 0.1, 0.13, 0.87, 0.9].filter((q) =>
+    near(p.color(x + (GAUGE.left + q * GAUGE.width) * unit, row), GAUGE_MAX, 40),
+  ).length;
+  if (max >= 4) return { bond: 100, band: 'max' };
+  if (lines <= 1 || known < total * 0.6) return max >= 2 ? null : 'absent';
   if (known < total * 0.85 || broken || lines < 3 || ends < 150) return null;
+  const most = colors.indexOf(Math.max(...colors));
   return {
     bond: Math.round((filled / total) * 100),
-    band: filled && blue >= filled * 0.7 ? 'blue' : null,
+    band: filled && colors[most]! >= filled * 0.5 ? GAUGE_COLORS[most]!.band : null,
   };
 }
 
@@ -163,12 +267,16 @@ function readBadge(p: Patch, x: number, y: number, unit: number): TrainingPartne
     p.color(x + (BADGE.x + dx * BADGE.corner) * unit, y + (BADGE.y + dy * BADGE.corner) * unit);
   const top = [at(-1, -1), at(1, -1)];
   const bottom = [at(-1, 1), at(1, 1)];
+  let unclear = false;
   for (const b of BADGES) {
     const hits =
       top.filter((c) => near(c, b.top, BADGE_TOLERANCE)).length +
       bottom.filter((c) => near(c, b.bottom, BADGE_TOLERANCE)).length;
-    if (hits >= 3 && (b.type !== 'friend' || near(at(0, 0), FRIEND_FACE, 45))) return b.type;
+    if (hits >= 3 && (!b.mid || near(at(0, 0), b.mid, 45))) return b.type;
+    // 비슷하지만 또렷하지 않으면 표시가 없는 것으로 보지 않는다
+    if (b.mid ? near(at(0, 0), b.mid, 70) : hits >= 2) unclear = true;
   }
+  if (unclear) return null;
   // 모르는 색이지만 네모처럼 고르고 진하면 처음 보는 표시다
   const all = [...top, ...bottom];
   const plain = all.every((c) => near(c, all[0]!, 45) && Math.max(...c) - Math.min(...c) > 90);
@@ -211,6 +319,7 @@ export async function readPartners(
       type: readBadge(patch, x, y, unit),
       ...read,
       hint: hasMark(frame, patch, x + FACE_MARK.x * unit, y + FACE_MARK.y * unit, unit),
+      friendship: hasRainbow(frame, patch, x, y, unit, FACE_RING, RAINBOW_FACE),
     });
   }
   return out;
@@ -219,27 +328,38 @@ export async function readPartners(
 /** 단추 오른쪽 위의 `!`: 단추 가운데에서 오른쪽으로, 화면 아래 끝에서. 고른 단추는 위로 올라가 있다 */
 const BUTTON_MARK = { x: 0.052, up: 0.343, selectedUp: 0.402 };
 
-/** 다섯 훈련 단추의 `!`. buttonX = 단추 가운데의 x */
-export async function readHintButtons(
+/** 단추의 가운데: 화면 아래 끝에서 */
+const BUTTON = { up: 0.285, selectedUp: 0.343 };
+
+/** 다섯 훈련 단추의 `!`와 우정 훈련 테두리. buttonX = 단추 가운데의 x */
+export async function readButtonMarks(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
   buttonX: (i: number) => number,
   selected: number,
-): Promise<(boolean | null)[]> {
+): Promise<{ hintButtons: (boolean | null)[]; friendshipButtons: (boolean | null)[] }> {
   const { area } = frame.info;
   const unit = Math.min(area.width, (area.height * 9) / 16);
   const bottom = area.y + area.height;
-  const half = MARK_HALF * unit;
-  const top = bottom - BUTTON_MARK.selectedUp * unit - half;
+  const reach = 0.095 * unit;
+  const top = bottom - BUTTON.selectedUp * unit - reach;
   const rect: Rect = {
-    x: buttonX(0),
+    x: buttonX(0) - reach,
     y: top,
-    width: buttonX(4) - buttonX(0) + BUTTON_MARK.x * unit + half,
-    height: bottom - BUTTON_MARK.up * unit + half - top,
+    width: buttonX(4) - buttonX(0) + 2 * reach,
+    height: bottom - BUTTON.up * unit + reach - top,
   };
   const patch = new Patch(await ctx.analyzer.crop(frame.info.id, rect, 4096), rect);
-  return TRAINING_STATS.map((_, i) => {
-    const up = i === selected ? BUTTON_MARK.selectedUp : BUTTON_MARK.up;
-    return hasMark(frame, patch, buttonX(i) + BUTTON_MARK.x * unit, bottom - up * unit, unit);
-  });
+  const each = <T>(read: (x: number, raised: boolean) => T): T[] =>
+    TRAINING_STATS.map((_, i) => read(buttonX(i), i === selected));
+  return {
+    hintButtons: each((x, raised) => {
+      const up = raised ? BUTTON_MARK.selectedUp : BUTTON_MARK.up;
+      return hasMark(frame, patch, x + BUTTON_MARK.x * unit, bottom - up * unit, unit);
+    }),
+    friendshipButtons: each((x, raised) => {
+      const y = bottom - (raised ? BUTTON.selectedUp : BUTTON.up) * unit;
+      return hasRainbow(frame, patch, x, y, unit, BUTTON_RING, RAINBOW_BUTTON);
+    }),
+  };
 }

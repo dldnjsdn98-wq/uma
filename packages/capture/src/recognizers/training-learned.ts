@@ -1,0 +1,185 @@
+/**
+ * 스킬을 실제로 배운 때(D188): '스킬 획득 확인' 창의 이름을 들고 있다가 '스킬 획득 완료' 창이 뜨면 배운 것으로 낸다.
+ * 완료 창에는 그림만 있고 이름이 없다. 확인 창에서 스킬 화면으로 돌아오면(취소) 버린다.
+ * 두 창은 따로 알아보는 화면이 아니므로(`other`) 스킬 화면을 보던 중에만 창의 초록 제목 띠를 찾는다
+ */
+import type { RecognitionEvent } from '@uma/schema/capture';
+import {
+  colorDistance,
+  regionSignature,
+  signatureMaxDiff,
+  type Rect,
+  type RgbaImage,
+} from '@uma/vision';
+import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
+import { attempt, CHANGED, covered, readRegion, voteKey } from './training-region.ts';
+
+/** 자리의 단위는 게임 열 폭, 가로는 열 왼쪽에서(태블릿 실측). 세로는 창마다 달라 제목 띠부터 찾는다 */
+const TITLE = { green: [125, 203, 8] as const, height: 0.082, sideX: 0.13, sideWidth: 0.12 };
+const TITLE_TEXT = { x: 0.25, width: 0.5 };
+/** 확인 창의 스킬 카드: 글자가 없는 세로 띠, 카드 윗변에서 이름까지, 이름 칸 */
+const CARD = { edgeX: 0.86, edgeWidth: 0.02, minHeight: 0.08 };
+const NAME = { x: 0.215, width: 0.6, down: 0.014, height: 0.0434 };
+/** 카드 바깥 바탕(242)과 카드(205) 사이 */
+const CARD_MAX = 228;
+
+/** 화면 세로 전체에서 창의 초록 제목 띠를 찾는다. 없으면 null */
+function titleBand(strip: RgbaImage, minRows: number): { top: number; bottom: number } | null {
+  let from = -1;
+  for (let y = 0; y <= strip.height; y++) {
+    let n = 0;
+    for (let x = 0; y < strip.height && x < strip.width; x++) {
+      const i = (y * strip.width + x) * 4;
+      const c = [strip.data[i]!, strip.data[i + 1]!, strip.data[i + 2]!];
+      if (colorDistance(c, TITLE.green) <= 45) n++;
+    }
+    if (n >= strip.width * 0.6) {
+      if (from < 0) from = y;
+      continue;
+    }
+    if (from >= 0 && y - from >= minRows) return { top: from, bottom: y };
+    from = -1;
+  }
+  return null;
+}
+
+/**
+ * 카드들의 윗변(띠의 세로 좌표). 위가 잘린 카드는 이름이 안 보이므로 뺀다. 띠가 창 아래의 초록 [스킬 획득] 단추에 닿으면
+ * 끝이다. 카드 색으로는 가르지 않는다(은색·금색·보라가 있다)
+ */
+function cardTops(strip: RgbaImage, minRows: number): number[] {
+  const { data, width, height } = strip;
+  const tops: number[] = [];
+  let from = -1;
+  for (let y = 0; y <= height; y++) {
+    let [r, g, b] = [255, 255, 255];
+    if (y < height) {
+      [r, g, b] = [0, 0, 0];
+      for (let i = y * width * 4; i < (y + 1) * width * 4; i += 4) {
+        r += data[i]! / width;
+        g += data[i + 1]! / width;
+        b += data[i + 2]! / width;
+      }
+    }
+    if (g - b >= 90 && g > r) break;
+    const isCard = Math.min(r, g, b) < CARD_MAX;
+    if (isCard && from < 0) from = y;
+    if (isCard || from < 0) continue;
+    if (from > 0 && y - from >= minRows) tops.push(from);
+    from = -1;
+  }
+  return tops;
+}
+
+type Dialog = { kind: 'confirm'; top: number } | { kind: 'done' } | null;
+
+export function trainingLearnedRecognizer(): ScreenRecognizer {
+  /** 스킬 화면을 본 뒤인지: 그때만 창을 찾는다 */
+  let armed = false;
+  /** 확인 창에서 읽은 이름(글자 묶음 → 읽은 그대로) */
+  let names = new Map<string, string>();
+  let count = 0;
+  let title: { sig: Uint8Array; kind: 'confirm' | 'done' | null } | null = null;
+  let list: Uint8Array | null = null;
+  const forget = () => {
+    names = new Map();
+    title = null;
+    list = null;
+  };
+
+  async function findDialog(frame: AnalyzedFrame, ctx: RecognizerContext): Promise<Dialog> {
+    const { area, id } = frame.info;
+    const unit = Math.min(area.width, (area.height * 9) / 16);
+    const left = area.x + (area.width - unit) / 2;
+    const side: Rect = {
+      x: left + TITLE.sideX * unit,
+      y: area.y,
+      width: TITLE.sideWidth * unit,
+      height: area.height,
+    };
+    const strip = await ctx.analyzer.crop(id, side, 4096);
+    const k = side.height / strip.height;
+    const band = titleBand(strip, (TITLE.height * unit * 0.7) / k);
+    if (!band) return null;
+    const text: Rect = {
+      x: left + TITLE_TEXT.x * unit,
+      y: area.y + band.top * k,
+      width: TITLE_TEXT.width * unit,
+      height: (band.bottom - band.top) * k,
+    };
+    if (covered(frame, text)) return null;
+    const r = await readRegion(frame, ctx, text, { white: true, skipIf: title?.sig ?? null });
+    if (!r.skipped) {
+      const t = voteKey(r.text ?? '');
+      const kind = /획득.?완료/.test(t) ? 'done' : /획득.?확인/.test(t) ? 'confirm' : null;
+      title = { sig: r.sig, kind };
+      ctx.debug?.(`UmaCapture learn title=${kind ?? 'n'} names=${names.size}`);
+    }
+    if (title?.kind === 'confirm') return { kind: 'confirm', top: text.y + text.height };
+    return title?.kind === 'done' ? { kind: 'done' } : null;
+  }
+
+  async function readNames(frame: AnalyzedFrame, ctx: RecognizerContext, top: number) {
+    const { area, id } = frame.info;
+    const unit = Math.min(area.width, (area.height * 9) / 16);
+    const left = area.x + (area.width - unit) / 2;
+    const edge: Rect = {
+      x: left + CARD.edgeX * unit,
+      // 제목 띠의 그림자 아래부터
+      y: top + 0.02 * unit,
+      width: CARD.edgeWidth * unit,
+      height: area.y + area.height - top - 0.02 * unit,
+    };
+    const all: Rect = { ...edge, x: left + NAME.x * unit, width: NAME.width * unit };
+    const sig = regionSignature(await ctx.analyzer.crop(id, all, 400), 16, 32);
+    if (list && signatureMaxDiff(sig, list) <= CHANGED) return;
+    const strip = await ctx.analyzer.crop(id, edge, 4096);
+    const k = edge.height / strip.height;
+    for (const y of cardTops(strip, (CARD.minHeight * unit) / k)) {
+      const name: Rect = {
+        x: left + NAME.x * unit,
+        y: edge.y + y * k + NAME.down * unit,
+        width: NAME.width * unit,
+        height: NAME.height * unit,
+      };
+      if (covered(frame, name)) continue;
+      const { text } = await readRegion(frame, ctx, name);
+      if (text && text.length >= 2) names.set(voteKey(text), text);
+    }
+    // 읽은 뒤에 적는다: 오류가 나면 다음 프레임에 다시 읽는다
+    list = sig;
+  }
+
+  return {
+    id: 'training:learned',
+    // 확인 창은 패널에 덮이면 서포트 상세로 보이기도 한다
+    kinds: ['training-skills', 'training-hud', 'training-event', 'support-detail', 'other'],
+    async recognize(frame, ctx) {
+      const { kind } = frame.info;
+      if (kind === 'training-skills' || kind === 'training-hud' || kind === 'training-event') {
+        armed = kind === 'training-skills';
+        forget();
+        return [];
+      }
+      if (!armed || !ctx.ocr) return [];
+      const dialog = await attempt(ctx, 'learn', () => findDialog(frame, ctx));
+      if (dialog?.kind === 'confirm')
+        await attempt(ctx, 'learn names', () => readNames(frame, ctx, dialog.top));
+      if (dialog?.kind !== 'done' || !names.size) return [];
+      const batch = ++count;
+      const out = [...names.values()].map((name, i): RecognitionEvent => ({
+        type: 'training-skill',
+        at: frame.at,
+        key: `learned${batch}:${i}`,
+        name,
+        hintLv: null,
+        cost: null,
+        acquired: true,
+        raw: [name],
+      }));
+      ctx.debug?.(`UmaCapture learned batch=${batch} skills=${out.length}`);
+      names = new Map();
+      return out;
+    },
+  };
+}

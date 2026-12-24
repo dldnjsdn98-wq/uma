@@ -59,6 +59,7 @@ export {
   trainingEventRecognizer,
   trainingHintRecognizer,
   trainingSkillsRecognizer,
+  trainingLearnedRecognizer,
   trainingStartRecognizer,
   trainingCover,
   type TrainingCover,
@@ -87,6 +88,7 @@ import {
   trainingHudRecognizer,
   trainingMenuRecognizer,
   trainingSkillsRecognizer,
+  trainingLearnedRecognizer,
   trainingStartRecognizer,
 } from './recognizers/training.ts';
 
@@ -101,6 +103,7 @@ export function registerTrainingRecognizers(registry: RecognizerRegistry): () =>
     registry.register('training:event', trainingEventRecognizer),
     registry.register('training:hint', trainingHintRecognizer),
     registry.register('training:skills', trainingSkillsRecognizer),
+    registry.register('training:learned', trainingLearnedRecognizer),
     registry.register('training:start', trainingStartRecognizer),
     registry.register('factor', factorRecognizer),
   ];

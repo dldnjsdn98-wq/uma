@@ -21,12 +21,18 @@ import {
   voteKey,
 } from './training-region.ts';
 
+/**
+ * Pt 칸의 '획득 완료' 표시. 'picked' = 고르기만 한 줄: 표시 옆에 아직 − 단추가 있고 [취소]·[리셋]으로 풀린다(D196).
+ * 'learned' = 정말 배운 줄: 단추와 말풍선이 없다
+ */
+type SkillMark = 'none' | 'picked' | 'learned';
+
 interface SkillRowTrack {
   names: string[];
   lvs: (number | null)[];
   costs: (number | null)[];
-  /** 마지막으로 읽었을 때 '획득 완료' 표시가 있었는지 */
-  acquired: boolean;
+  /** 마지막으로 본 표시 */
+  mark: SkillMark;
   tries: number;
   last: string;
   /** 같은 자리에 다른 스킬이 들어온 횟수(key를 새로 만든다) */
@@ -39,7 +45,7 @@ const newTrack = (changes = 0): SkillRowTrack => ({
   names: [],
   lvs: [],
   costs: [],
-  acquired: false,
+  mark: 'none',
   tries: 0,
   last: '',
   changes,
@@ -152,17 +158,31 @@ async function findRows(
   return { kind: current, phase: kept };
 }
 
-/** Pt 칸에 '획득 완료' 표시(분홍 알약)가 있는지 */
-async function acquiredBadge(
+/** − 단추의 가운데(Pt 칸 왼쪽 끝에서 칸 폭 대비)와 보는 폭. 단추가 없으면 카드 바탕이라 밝기가 고르다 */
+const MINUS = { x: -0.52, size: 0.4, spread: 40 };
+
+/** Pt 칸에 '획득 완료' 표시(분홍 알약)가 있는지, 고르기만 한 것인지 */
+async function readMark(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
   rect: Rect,
-): Promise<boolean> {
+): Promise<SkillMark> {
   const { data, width, height } = await ctx.analyzer.crop(frame.info.id, rect, 4096);
   let n = 0;
   for (let i = 0; i < width * height * 4; i += 4)
     if (colorDistance([data[i]!, data[i + 1]!, data[i + 2]!], [255, 52, 116]) <= 40) n++;
-  return n >= width * height * BADGE_MIN;
+  if (n < width * height * BADGE_MIN) return 'none';
+  const size = rect.width * MINUS.size;
+  const minus: Rect = {
+    x: rect.x + rect.width * MINUS.x - size / 2,
+    y: rect.y + rect.height / 2 - size / 2,
+    width: size,
+    height: size,
+  };
+  // 우리 창이 단추 자리를 덮었으면 배운 것으로 굳히지 않는다
+  if (covered(frame, minus)) return 'picked';
+  const sig = regionSignature(await ctx.analyzer.crop(frame.info.id, minus, 4096), 6, 6);
+  return Math.max(...sig) - Math.min(...sig) >= MINUS.spread ? 'picked' : 'learned';
 }
 
 const isSure = (v: { votes: number; conflict: boolean }) => v.votes >= AGREE && !v.conflict;
@@ -206,12 +226,15 @@ async function readSkillRow(
 ): Promise<void> {
   const at = (r: Rect): Rect => ({ ...r, y: r.y + dy });
   const name = await readRegion(frame, ctx, at(slots.name));
-  const acquired = !!slots.cost && (await acquiredBadge(frame, ctx, at(slots.cost)));
-  const lv = !acquired && slots.lv && (await readRegion(frame, ctx, at(slots.lv)));
+  const mark = slots.cost ? await readMark(frame, ctx, at(slots.cost)) : 'none';
+  // 고르기만 한 줄은 힌트 Lv이 보이고 Pt 자리에는 표시가 있다
+  const lv = mark !== 'learned' && slots.lv && (await readRegion(frame, ctx, at(slots.lv)));
   const c =
-    !acquired && slots.cost && (await readRegion(frame, ctx, at(slots.cost), { numeric: true }));
+    mark === 'none' &&
+    slots.cost &&
+    (await readRegion(frame, ctx, at(slots.cost), { numeric: true }));
   t.tries++;
-  t.acquired = acquired;
+  t.mark = mark;
   if (name.text && name.text.length >= 2) t.names.push(name.text);
   if (lv) {
     // "힌트 Lv3": 끝 숫자 하나(Lv 글자가 숫자로 읽혀도 마지막 자리가 단계)
@@ -393,13 +416,18 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
           t = newTrack(t.changes + 1);
           rows.set(index, t);
         }
-        const v = majorityVote(t.names, voteKey);
-        // 다 읽은 줄도 이름은 그대로인 채 '획득 완료'로 바뀔 수 있다(D129)
-        if (!hidden && !moving && isSure(v) && !t.acquired && c0) {
+        let v = majorityVote(t.names, voteKey);
+        // 다 읽은 줄도 이름은 그대로인 채 고르거나, 풀거나, 배운 것으로 바뀔 수 있다(D129, D196)
+        if (!hidden && !moving && isSure(v) && c0) {
           const cost = { ...c0, y: c0.y + dy };
-          t.acquired =
-            (await attempt(ctx, `skill row=${index}`, () => acquiredBadge(frame, ctx, cost))) ??
-            false;
+          t.mark =
+            (await attempt(ctx, `skill row=${index}`, () => readMark(frame, ctx, cost))) ?? t.mark;
+          if (t.mark === 'none' && !t.costs.length) {
+            // 표시가 있을 때 처음 본 줄이 풀렸다: 이제 보이는 힌트 Lv과 Pt를 읽는다
+            t = newTrack(t.changes + 1);
+            rows.set(index, t);
+            v = majorityVote(t.names, voteKey);
+          }
         }
         if (!hidden && !isSure(v) && t.tries < MAX_TEXT_READS) {
           const track = t;
@@ -417,21 +445,23 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
           sure: isSure(nv),
         });
         if (!nv.value) continue;
+        const learned = t.mark === 'learned';
         const e: RecognitionEvent = {
           type: 'training-skill',
           at: frame.at,
           key,
           name: nv.value,
-          hintLv: t.acquired ? null : majorityVote(t.lvs).value,
-          cost: t.acquired ? null : majorityVote(t.costs).value,
-          ...(t.acquired ? { acquired: true } : {}),
+          hintLv: learned ? null : majorityVote(t.lvs).value,
+          // 고른 줄의 Pt는 가려져 있다. 고르기 전에 읽었으면 그대로 둔다
+          cost: learned ? null : majorityVote(t.costs).value,
+          ...(learned ? { acquired: true } : {}),
           raw: nv.tally.map((x) => x.value),
         };
         const s = contentKey(e);
         if (s === t.last) continue;
         t.last = s;
         ctx.debug?.(
-          `UmaCapture skill key=${e.key} name_len=${nv.value.length} votes=${nv.votes}/${nv.total} lv=${e.hintLv ?? 'n'} sp=${e.cost ?? 'n'}${t.acquired ? ' acquired=1' : ''}`,
+          `UmaCapture skill key=${e.key} name_len=${nv.value.length} votes=${nv.votes}/${nv.total} lv=${e.hintLv ?? 'n'} sp=${e.cost ?? 'n'}${t.mark === 'none' ? '' : ` mark=${t.mark}`}`,
         );
         out.push(e);
       }
