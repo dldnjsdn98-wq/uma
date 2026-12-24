@@ -422,7 +422,14 @@ function isForSale(
   const { tiers } = r.ctx;
   if (!tiers || e.acquired || e.cost == null || e.hintLv == null || m.score < SURE_NAME)
     return false;
-  return hintLvsForCost(tiers, m.skill.id, e.cost).includes(e.hintLv);
+  const { cost, hintLv } = e;
+  const fits = (id: string) => hintLvsForCost(tiers, id, cost).includes(hintLv);
+  // ○를 배우면 그 자리에 ◎가 나온다. 끝 기호만 다른 스킬의 비용일 수도 있으면 잘못 읽은 것과 가릴 수 없다
+  const plain = (id: string) => tiers.byId(id)?.name.replace(/[○◎]$/, '');
+  const twin = tiers
+    .family(m.skill.id)
+    .some((id) => id !== m.skill.id && plain(id) === plain(m.skill.id) && fits(id));
+  return fits(m.skill.id) && !twin;
 }
 
 /** 스킬 화면에서 본 줄: 획득 여부와 힌트 Lv(절대값) */
