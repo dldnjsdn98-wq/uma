@@ -400,13 +400,13 @@ const isRepeat = (last: LastHint, now: LastHint): boolean =>
   last.turn === now.turn &&
   Math.abs(now.at - last.at) <= HINT_REPEAT_MS;
 
-/** 인식이 적은 힌트의 key(`hint:n4`). 옛 기록의 다른 key는 이벤트의 것일 수 있다 */
-const AUTO_HINT = /hint:n\d/;
+/** 훈련(`hint:n4`)과 인자 계승(`hint:inherit1:3`)에서 읽은 힌트의 key. 옛 기록의 다른 key는 이벤트의 것일 수 있다 */
+const OUTSIDE_EVENT = /hint:(?:n|inherit)\d/;
 
 function applyHint(r: Replay, e: EntryOf<'hint'>): void {
   const from = eventKeyOfHint(e.key);
   // 이벤트가 아닌 곳(훈련, 인자 계승)에서 나온 힌트는 앞서 읽은 이벤트의 것이 아니다(D206)
-  const cur = from || !AUTO_HINT.test(e.key) ? r.current : null;
+  const cur = from || !OUTSIDE_EVENT.test(e.key) ? r.current : null;
   if (cur && e.text && !cur.results?.includes(e.text))
     cur.results = [...(cur.results ?? []), e.text];
   const parsed = parseHintText(e.text);
@@ -463,7 +463,7 @@ function applyHint(r: Replay, e: EntryOf<'hint'>): void {
 /** 스킬 화면에서 본 줄: 획득 여부와 힌트 Lv(절대값) */
 function applySkillSeen(r: Replay, e: EntryOf<'skill-seen'>): void {
   r.lastHints.clear();
-  if (!e.name || (e.acquired == null && e.hintLv == null)) return;
+  if (!e.name || (!e.acquired && e.hintLv == null && e.cost == null)) return;
   const assigned = r.hintAssign.get(e.key);
   // 사용자가 스킬이 아니라고 한 줄
   if (assigned === null) return;
@@ -488,7 +488,7 @@ function applySkillSeen(r: Replay, e: EntryOf<'skill-seen'>): void {
       }
     }
   }
-  if (e.hintLv == null) return;
+  if (e.hintLv == null && line?.hintLv == null) return;
   if (!line) {
     const group = textKey(e.name);
     r.unresolved.push({ key: e.key, kind: 'skill-seen', text: e.name, at: e.at, group });
@@ -498,6 +498,8 @@ function applySkillSeen(r: Replay, e: EntryOf<'skill-seen'>): void {
   const { id, sure } = line;
   const hintLv = Math.min(5, Math.max(0, line.hintLv!));
   const known = r.hints.get(id);
+  // 비용으로만 안 Lv은 이미 아는 Lv을 덮지 않는다
+  if (e.hintLv == null && known && known.hintLv > 0) return;
   // 사용자가 정했거나 스킬 화면에서 또렷이 읽은 힌트는 흐린 읽기로 되돌리지 않는다(D208).
   // 이벤트 결과로만 센 힌트는 놓친 것이 있을 수 있어, Lv이 다르면 읽은 값을 쓰고 확인을 받는다
   if (!sure && known && !known.uncertain && known.hintLv > 0)

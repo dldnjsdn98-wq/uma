@@ -32,7 +32,7 @@ export interface PlacedLine {
   ambiguous: boolean;
   /** 이름이나 비용으로 이 스킬 하나로 정해짐 */
   sure: boolean;
-  /** 최대를 잘못 읽었으면 비용으로 바로잡은 Lv(D207). 못 읽었으면 null */
+  /** 최대를 잘못 읽었거나 Lv을 못 읽었으면 비용으로 안 Lv(D207). 모르면 null */
   hintLv: number | null;
   /** 이름이 또렷하고, 읽은 Lv·비용이 이 스킬에만 맞음: 살 수 있는 줄이다(D196) */
   forSale: boolean;
@@ -60,8 +60,19 @@ export function placeSkillLine(
 ): PlacedLine | null {
   const { name, hintLv, cost } = read;
   const m = skills.match(name);
-  if (!tiers || read.acquired || cost == null || hintLv == null)
+  if (!tiers || read.acquired || cost == null)
     return m && { ...m, sure: isClear(m), hintLv, forSale: false };
+  // Lv을 못 읽었으면 비용으로 안다. 이름이 또렷하고 ○·◎ 다른 쪽의 비용일 수 없을 때만
+  if (hintLv == null) {
+    const twin =
+      m &&
+      twinsOf(skills, plain(m.skill.name)).some(
+        (t) => t.id !== m.skill.id && hintLvsForCost(tiers, t.id, cost).length,
+      );
+    const lvs = m && isClear(m) && !twin ? costLvs(tiers, m.skill.id, cost, discount) : [];
+    const lv = lvs.length === 1 ? lvs[0]! : null;
+    return m && { ...m, sure: isClear(m), hintLv: lv, forSale: false };
+  }
 
   const fits = (s: SkillEntry) => hintLvsForCost(tiers, s.id, cost).includes(hintLv);
   const only = (list: readonly SkillEntry[]) => {
@@ -108,10 +119,15 @@ export function placeSkillLine(
  * 다른 Lv으로는 고치지 않는다: 비용 한 자리를 잘못 읽은 것일 수 있다. 상태 할인을 몰라 여럿이면 아니라고 본다
  */
 function isMaxLv(tiers: BudgetSkills, id: string, cost: number, discount: number | null): boolean {
+  const lvs = costLvs(tiers, id, cost, discount);
+  return lvs.length === 1 && lvs[0] === MAX_LV;
+}
+
+/** 비용이 될 수 있는 Lv들. 상태 할인을 알고 아래 단계가 없으면 그 할인의 것만 */
+function costLvs(tiers: BudgetSkills, id: string, cost: number, discount: number | null): number[] {
   const lvs = hintLvsForCost(tiers, id, cost);
-  if (!lvs.includes(MAX_LV)) return false;
-  if (discount === null || purchaseLower(tiers, id).length) return lvs.length === 1;
-  return hintCost(tiers.byId(id)?.cost, MAX_LV, discount) === cost;
+  if (discount === null || purchaseLower(tiers, id).length) return lvs;
+  return lvs.filter((lv) => hintCost(tiers.byId(id)?.cost, lv, discount) === cost);
 }
 
 type SkillSeen = Extract<TrainingEntry, { kind: 'skill-seen' }>;

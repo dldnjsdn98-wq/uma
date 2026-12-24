@@ -2365,9 +2365,27 @@ describe('이벤트가 아닌 곳에서 나온 힌트(D206 인자 계승, 훈련
     const s = replay([event, E('c1:hint:n4:1', { kind: 'hint', text })], ctx);
     expect(s.hints['200762']).toMatchObject({ hintLv: 3, sources: [] });
     expect(s.current!.results).toEqual([]);
+    const inherit = replay([event, E('c1:hint:inherit1:3', { kind: 'hint', text })], ctx);
+    expect(inherit.hints['200762']).toMatchObject({ hintLv: 3, sources: [] });
+    expect(inherit.current!.results).toEqual([]);
     const mine = replay([event, E('c1:hint:e1:1', { kind: 'hint', text })], ctx);
     expect(mine.hints['200762']!.sources).toEqual([mine.current!.eventId]);
     expect(mine.current!.results).toEqual([text]);
+  });
+
+  it('계승의 창이 흐르며 같은 줄이 다시 보여도 한 번만 센다(truth-132)', () => {
+    const say = (name: string, n: number) => `「${name}」의 힌트 Lv이 ${n} 올랐다`;
+    const rows = [
+      say('외장 탱크', 2),
+      say('좋은 출발', 1),
+      say('외장 탱크', 2),
+      say('좋은 출발', 1),
+    ];
+    const log = rows.map((t, i) => E(`c1:hint:inherit1:${i + 1}`, { kind: 'hint', text: t }));
+    expect(replay(log, ctx).hints).toMatchObject({
+      '200762': { hintLv: 2 },
+      '200012': { hintLv: 1 },
+    });
   });
 
   it('그 뒤 스킬 화면을 읽어도 더해지지 않는다', () => {

@@ -186,6 +186,46 @@ describe('기록에서', () => {
     expect(run([got, row(1)]).hints['shadow']).toMatchObject({ hintLv: 1, uncertain: false });
   });
 
+  it('Lv을 못 읽은 줄은 비용으로 알 수 있을 때만 적고, 이미 아는 Lv을 덮지 않는다(D207)', () => {
+    // 162 = 180의 90%: Lv 1이거나 Lv 0에 할인 10%
+    expect(run([line('a', '그림자 밟기', null, 162)]).hints).toEqual({});
+    expect(run([line('a', '그림자 밟기', null, 117)]).hints['shadow']).toMatchObject({
+      hintLv: 4,
+      uncertain: false,
+    });
+    const known = line('a', '그림자 밟기', 3, 126);
+    expect(run([known, line('b', '그림자 밟기', null, 117)]).hints['shadow']!.hintLv).toBe(3);
+    expect(run([known, line('b', '그림자 밟기', null, null)]).hints['shadow']!.hintLv).toBe(3);
+    // 흐린 이름과, ○·◎ 어느 쪽인지 모르는 비용으로는 정하지 않는다
+    expect(run([line('a', '그림지 밟기', null, 117)]).hints).toEqual({});
+    expect(run([line('a', '선행 직선○', null, 98)]).hints).toEqual({});
+  });
+
+  it('실기기 캡처의 스킬 화면(truth-132): 최대를 1로 읽었어도 5다', () => {
+    const list = [
+      { id: 'a', name: '투쟁심', cost: 160 },
+      { id: 'b', name: '타개책', cost: 180 },
+      { id: 'c', name: '품행방정', cost: 180 },
+    ];
+    const over = {
+      skills: buildSkillDictionary(list),
+      tiers: {
+        byId: (id: string) => list.find((s) => s.id === id),
+        family: (id: string) => [id],
+        lower: () => [],
+      },
+    };
+    const at = 2_000_000_000;
+    for (const max of [1, null, 5]) {
+      const rows = [
+        line('1', '투쟁심', 1, 144, at),
+        line('2', '타개책', 3, 126, at),
+        line('3', '품행방정', max, 108, at),
+      ];
+      expect(run(rows, over).hints['c']!.hintLv).toBe(5);
+    }
+  });
+
   it('사용자가 무시한 줄은 상태 할인의 근거가 아니다', () => {
     const at = 1_000_000_000;
     const rows = [
