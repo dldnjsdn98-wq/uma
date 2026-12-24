@@ -70,6 +70,11 @@ export interface PlanOptions {
   balance?: boolean;
   /** 공략 우선순위(스킬 id, 앞이 높음. domain/guides의 prioritizedSkillIds). 없으면 가치만 */
   priority?: readonly string[];
+  /**
+   * 자동으로 우선 구매가 된 행의 key(레어·계승, 목표가 요구하는 스킬). 아직 계산할 수 없으면(확인 전 등)
+   * 오류로 전체 추천을 막지 않고 그 행만 뺀다. 직접 정한 우선 구매는 전처럼 오류로 알린다
+   */
+  autoRequired?: ReadonlySet<string>;
 }
 
 export interface BudgetPlan {
@@ -77,14 +82,21 @@ export interface BudgetPlan {
   result: OptimizeResult<Candidate>;
   /** 습득 + 추천 스킬의 균형 평가(목표가 없거나 실패면 null) */
   report: BalanceResult | null;
+  /** 자동 우선 구매지만 아직 계산할 수 없어 뺀 후보 */
+  held: Candidate[];
 }
 
 export function planBudget(
   rows: readonly BudgetRow[],
   points: number,
-  { skills, profile, discount = 0, balance = true, priority = [] }: PlanOptions,
+  { skills, profile, discount = 0, balance = true, priority = [], autoRequired }: PlanOptions,
 ): BudgetPlan {
-  const candidates = prepareCandidates(rows, { skills, profile, discount });
+  const prepared = prepareCandidates(rows, { skills, profile, discount });
+  const isHeld = (c: Candidate) => c.required && c.reason != null && !!autoRequired?.has(c.key);
+  const held = prepared.filter(isHeld);
+  const candidates = held.length
+    ? prepared.map((c) => (isHeld(c) ? { ...c, required: false, unvaluedRequired: false } : c))
+    : prepared;
   const owned = ownedSkillIds(rows);
   const targets = balance && profile ? balanceTargets(profile, owned) : null;
   const result = optimizeBudget(candidates, points, targets, priority);
@@ -92,5 +104,5 @@ export function planBudget(
     profile && result.ok
       ? evaluateBalance({ skillIds: effectiveSkillIds(owned, result.items, skills) }, profile)
       : null;
-  return { candidates, result, report };
+  return { candidates, result, report, held };
 }

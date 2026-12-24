@@ -30,7 +30,7 @@ import {
   type TrainingState,
   type Unresolved,
 } from './session-types.ts';
-import { isChoiceText } from './choices.ts';
+import { hasChoices, isChoiceText } from './choices.ts';
 import { isMyEventId } from './my-events.ts';
 import { matchScenario } from './scenario.ts';
 import { parseHintText, similarity, textKey } from './text.ts';
@@ -317,6 +317,7 @@ function applyEvent(r: Replay, e: EntryOf<'event'>): void {
       text: e.title,
       at: e.at,
       group: lostGroup(r, e.key, e.title, e.at),
+      choices: hasChoices(e.choices),
     });
 }
 

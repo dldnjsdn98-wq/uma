@@ -58,7 +58,8 @@ const BADGE_MIN = 0.25;
 
 /**
  * 줄 카드의 윗변이 첫 줄 자리(card)에서 얼마나 밀렸는지(0 ~ 줄 간격)를 그림에서 잰다. 목록 중간에서 화면에 들어오거나
- * 빠른 스크롤로 이동량을 놓쳐도 줄 자리를 안다. 경계가 안 보이면 null, 줄 간격이 프로필과 다르면 'mismatch'
+ * 빠른 스크롤로 이동량을 놓쳐도 줄 자리를 안다. 경계가 안 보이면 null, 줄 간격이 프로필과 다르면 'mismatch'.
+ * certain = 경계가 둘 이상 보여 줄 간격까지 맞은 것
  */
 async function rowPhase(
   frame: AnalyzedFrame,
@@ -66,7 +67,7 @@ async function rowPhase(
   card: Rect,
   list: Rect,
   step: number,
-): Promise<number | 'mismatch' | null> {
+): Promise<{ phase: number; certain: boolean } | 'mismatch' | null> {
   const strip: Rect = {
     x: Math.round(card.x + card.width * EDGE[0]),
     y: list.y,
@@ -104,7 +105,51 @@ async function rowPhase(
   const off = tops.map((t) => wrap(t - base));
   if (off.some((v) => Math.abs(v) > step * MOVING * 2)) return 'mismatch';
   const top = base + off.reduce((a, b) => a + b, 0) / off.length;
-  return (((card.y - top) % step) + step) % step;
+  return { phase: (((card.y - top) % step) + step) % step, certain: tops.length > 1 };
+}
+
+/** 첫 줄의 칸 자리와 줄 간격 */
+interface RowLayout {
+  name: Rect;
+  lv: Rect | null;
+  cost: Rect | null;
+  card: Rect | null;
+  step: number;
+}
+
+/**
+ * 프로필에 있는 줄 모양들: 보통(row0·row1)과 게임의 '설명 생략'을 켠 짧은 줄(short0·short1, D190). 둘 다 같은 화면에서
+ * 켜고 끌 수 있다
+ */
+function rowLayouts(frame: AnalyzedFrame): RowLayout[] {
+  return ['row', 'short'].flatMap((kind) => {
+    const at = (slot: string) => region(frame, `${kind}${slot}`);
+    const [name, next] = [at('0.name'), at('1.name')];
+    if (!name || !next || next.y <= name.y) return [];
+    return [
+      { name, lv: at('0.lv'), cost: at('0.cost'), card: at('0.card'), step: next.y - name.y },
+    ];
+  });
+}
+
+/** 지금 화면의 줄 모양과 밀린 정도. 줄 간격이 또렷이 맞는 것을 고르고, 모르면 앞 프레임의 모양(current)을 그대로 쓴다 */
+async function findRows(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  list: Rect,
+  layouts: readonly RowLayout[],
+  current: number,
+): Promise<{ kind: number; phase: number | 'mismatch' | null }> {
+  const order = [current, ...layouts.keys()].filter((k, i, all) => all.indexOf(k) === i);
+  let kept: number | 'mismatch' | null = null;
+  for (const kind of order) {
+    const { card, step } = layouts[kind]!;
+    if (!card) continue;
+    const m = await rowPhase(frame, ctx, card, list, step);
+    if (m && m !== 'mismatch' && m.certain) return { kind, phase: m.phase };
+    if (kind === current) kept = m && m !== 'mismatch' ? m.phase : m;
+  }
+  return { kind: current, phase: kept };
 }
 
 /** Pt 칸에 '획득 완료' 표시(분홍 알약)가 있는지 */
@@ -244,6 +289,8 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
   let offset = 0;
   let rows = new Map<number, SkillRowTrack>();
   let lastRows = '';
+  /** 줄 모양(rowLayouts의 번호). 화면에 다시 들어와도 남는다 */
+  let kind = 0;
   /** 이동량을 못 구한 프레임의 목록 서명(다음에도 같으면 멈춘 것) */
   let unsureSig: Uint8Array | null = null;
   /** 이동량을 못 구했을 때: 직전에도 못 구했고 그림이 그대로면 멈춘 화면이다(글자가 적거나 비슷한 줄이 되풀이됨) */
@@ -259,12 +306,9 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
     async recognize(frame, ctx) {
       const { info } = frame;
       const list = info.list;
-      const n0 = region(frame, 'row0.name');
-      const n1 = region(frame, 'row1.name');
-      const lv0 = region(frame, 'row0.lv');
-      const c0 = region(frame, 'row0.cost');
-      const card = region(frame, 'row0.card');
-      if (!list || !n0 || !n1) return [];
+      const layouts = rowLayouts(frame);
+      if (!list || !layouts.length) return [];
+      if (kind >= layouts.length) kind = 0;
       if (frame.kindChanged) {
         lastRows = '';
         unsureSig = null;
@@ -280,10 +324,18 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
         offset = 0;
         rows = new Map();
       } else if (scroll.ok) offset += scroll.dy;
-      const step = n1.y - n0.y;
-      if (step <= 0) return [];
-      const measured =
-        card && (await attempt(ctx, 'skill phase', () => rowPhase(frame, ctx, card, list, step)));
+      const found = await attempt(ctx, 'skill phase', () =>
+        findRows(frame, ctx, list, layouts, kind),
+      );
+      const measured = found?.phase ?? null;
+      if (found && found.kind !== kind) {
+        // '설명 생략'을 켜거나 껐다: 줄 번호가 처음부터 다시다
+        kind = found.kind;
+        segment++;
+        offset = 0;
+        rows = new Map();
+      }
+      const { name: n0, lv: lv0, cost: c0, card, step } = layouts[kind]!;
       if (typeof measured === 'number') {
         const d = measured - offset;
         offset += d - Math.round(d / step) * step;
@@ -311,7 +363,7 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
       for (let k = -1; measured !== 'mismatch' && k * step < list.height + step; k++) {
         const dy = k * step - phase;
         const top = n0.y + dy;
-        const bottom = Math.max(top + n0.height, lv0 ? lv0.y + dy + lv0.height : 0);
+        const bottom = Math.max(...[n0, lv0, c0].map((r) => (r ? r.y + dy + r.height : 0)));
         if (top < list.y - slack || bottom > list.y + list.height + slack) continue;
         const index = Math.round((n0.y + dy - n0.y + offset) / step);
         let t = rows.get(index);

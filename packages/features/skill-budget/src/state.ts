@@ -44,5 +44,8 @@ export const currentPlan = computed<BudgetPlan | null>(() => {
     discount: s.discount,
     balance: s.balance,
     priority: guideTargets.value?.prioritizedSkillIds ?? [],
+    autoRequired: new Set(
+      budgetRows.value.filter((r) => r.required && !r.requiredByUser).map((r) => r.key),
+    ),
   });
 });

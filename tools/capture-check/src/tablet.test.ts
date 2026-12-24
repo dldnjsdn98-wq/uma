@@ -198,6 +198,92 @@ describe.skipIf(!hasKoreanFont)('태블릿 실기기 프레임: 글자·카드',
     expect(rows).toMatchObject(want('tablet_skill_bottom.jpg'));
   }, 300_000);
 
+  /** '설명 생략'을 켠 화면(D190). 원본(1904×3040)을 앱이 처리하는 크기로 줄인다 */
+  const loadBrief = async (file: string): Promise<Image> => {
+    const { data, info } = await sharp(path.join(DIR, file))
+      .resize({ width: 720, height: 1148, fit: 'fill' })
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    return { width: info.width, height: info.height, data: new Uint8ClampedArray(data) };
+  };
+  const brief = JSON.parse(fs.readFileSync(path.join(DIR, 'truth-129.json'), 'utf8')) as {
+    skills: Record<
+      string,
+      {
+        cardHeight: number;
+        rows: {
+          name: string;
+          hintLv: number | null;
+          cost: number | null;
+          cardTop: number;
+          acquired?: boolean;
+        }[];
+      }
+    >;
+  };
+  /** 영문 이름은 읽지 못하므로 자리와 값만 본다 */
+  const wantBrief = (file: string) =>
+    brief.skills[file]!.rows.map(({ name, hintLv, cost, acquired }) => ({
+      ...(/[가-힣]/.test(name) ? { name, sure: true } : {}),
+      hintLv,
+      cost,
+      acquired: acquired ?? false,
+    }));
+
+  it.each(Object.keys(brief.skills))(
+    "'설명 생략'을 켠 %s: 네 줄을 읽고 줄 자리가 카드와 맞는다(D190)",
+    async (file) => {
+      const img = await loadBrief(file);
+      const rows = rowsOf(await run([img, img, img], ocr));
+      const { cardHeight, rows: cards } = brief.skills[file]!;
+      expect(rows).toMatchObject(wantBrief(file));
+      rows.forEach(({ rect }, i) => {
+        expect(Math.abs(rect[1] * 3040 - cards[i]!.cardTop), `${i}`).toBeLessThanOrEqual(8);
+        expect(Math.abs(rect[3] * 3040 - cardHeight), `${i}`).toBeLessThanOrEqual(8);
+      });
+    },
+    300_000,
+  );
+
+  it("'설명 생략'을 켠 목록이 어디서 멈춰도, 우리 테두리가 찍혀도 값을 섞지 않는다(D190)", async () => {
+    const file = 'tablet_skills_brief_top.jpg';
+    const top = await loadBrief(file);
+    const cards = wantBrief(file);
+    for (const dy of [15, 40, 65]) {
+      const img = scrolled(top, dy);
+      // 둘째 줄 카드 둘레에 4px 선과 '필수' 표
+      const y0 = Math.round((brief.skills[file]!.rows[1]!.cardTop / 3040) * 1148) - dy;
+      for (let y = y0 - 4; y < y0 + 100; y++)
+        for (let x = 61; x < 659; x++)
+          if (y < y0 || y >= y0 + 96 || x < 65 || x >= 655 || (y < y0 + 24 && x > 431 && x < 490))
+            img.data.set([200, 60, 40, 255], (y * img.width + x) * 4);
+      const rows = rowsOf(await run([img, img, img], ocr));
+      // 첫 줄은 밀려서 잘리고, 셋째·넷째 줄은 온전하다
+      expect(rows.length, `${dy}`).toBeGreaterThanOrEqual(3);
+      expect(rows.slice(-3), `${dy}`).toMatchObject(cards.slice(1));
+    }
+  }, 300_000);
+
+  it("화면을 떠나지 않고 '설명 생략'을 켜고 꺼도 다시 읽고, 앞 모양의 줄과 섞지 않는다(D190)", async () => {
+    const [off, on] = [
+      await load('tablet_skill_top.jpg'),
+      await loadBrief('tablet_skills_brief_top.jpg'),
+    ];
+    const events = await run([off, off, off, on, on, on, off, off, off], ocr);
+    const keys = (from: number, to: number) =>
+      new Set(
+        events.flatMap((e) =>
+          e.type === 'training-skill' && e.at >= from * 400 && e.at < to * 400 ? [e.key] : [],
+        ),
+      );
+    expect(rowsOf(events.filter((e) => e.at < 6 * 400))).toMatchObject(
+      wantBrief('tablet_skills_brief_top.jpg'),
+    );
+    expect(rowsOf(events)).toMatchObject(want('tablet_skill_top.jpg'));
+    expect([...keys(0, 3)].filter((k) => keys(3, 6).has(k))).toEqual([]);
+  }, 300_000);
+
   it('육성 시작: 육성마·SSR 서포트·부모·시나리오 이름', async () => {
     const img = await load('tablet_start.jpg');
     const e = last(await run([img], ocr), 'training-start');

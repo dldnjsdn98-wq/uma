@@ -5,7 +5,7 @@
 import { useSignal } from '@preact/signals';
 import { createLogger } from '@uma/core';
 import {
-  hintLvsForCost,
+  isPossibleCost,
   joinOcrRows,
   parsePurchaseScreen,
   readPurchasePhoto,
@@ -34,11 +34,7 @@ export function ImportDrawer({
   const progress = useSignal<string | null>(null);
 
   const parseText = (value: string) =>
-    parsePurchaseScreen(
-      value,
-      data.names,
-      (id, cost) => hintLvsForCost(data.index, id, cost).length > 0,
-    );
+    parsePurchaseScreen(value, data.names, (id, cost) => isPossibleCost(data.index, id, cost));
 
   const add = async (source: 'photo' | 'text', reads: readonly PurchaseRead[]) => {
     if (reads.length === 0) {
@@ -47,18 +43,21 @@ export function ImportDrawer({
     }
     let added = 0;
     let conflicts = 0;
+    let owned = 0;
     try {
       await updateState((s) => {
         const r = mergeReads(s, reads, source, data.index.byId);
         added = r.added;
         conflicts = r.conflicts;
+        owned = r.owned;
         return r.state;
       });
     } catch {
       toast.error(m.saveFailed);
       return;
     }
-    toast.success(m.import.added(added));
+    if (added || !owned) toast.success(m.import.added(added));
+    if (owned) toast.show(m.import.owned(owned));
     if (conflicts) toast.show(m.import.conflicts(conflicts));
   };
 

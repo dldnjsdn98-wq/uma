@@ -6,16 +6,18 @@ import {
   buildNameDictionary,
   hintCost,
   hintLvsForCost,
+  isPossibleCost,
   parsePurchaseScreen,
   readPurchasePhoto,
   type OcrFragment,
 } from '@uma/domain/budget';
 import { buildSkillIndex } from '@uma/domain/skills';
+import { isPurchasable } from './data.ts';
 
 const client = createDataClient({ fetchJson: readFromDirectory() });
 const details = await client.load('skillDetails');
 const index = buildSkillIndex(await client.load('skillIndex'), details);
-const buyable = index.all.filter((s) => s.cost != null);
+const buyable = index.all.filter(isPurchasable);
 const dict = buildNameDictionary(buyable);
 
 type Box = readonly [text: string, x0: number, y0: number, x1: number, y1: number];
@@ -190,7 +192,7 @@ describe('hintLvsForCost', () => {
   });
 
   it('모든 스킬에서 실제로 나오는 비용은 그 힌트 Lv를 포함한다', () => {
-    for (const s of buyable)
+    for (const s of buyable.filter((x) => x.cost != null))
       for (const discount of [0, 4, 10])
         for (let lv = 0; lv <= 5; lv++) {
           const lower = index
@@ -211,4 +213,103 @@ it('점이 든 이름을 ·, ・, -, 띄어쓰기 어느 것으로 읽어도 찾
       const [r] = parsePurchaseScreen(s.name.replace(/[・·]/g, dot), dict);
       expect(r?.options).toContain(s.id);
     }
+});
+
+/** APK 129 실기기(ML Kit)가 '설명 생략'을 켠 화면에서 읽은 원문(줄 순서대로) */
+const DEVICE_LINES =
+  '스킬 획득 / 트레이너스 / 가이드 / 스킬 필터 능력 / 변경 / 미설정 상세 / 시나리오 현재 스킬 Pt 281 / 진화 스킬, / 스칼렛 릴리의 고양 / 획득 완료 / 힌트 Lv 2 / Joy to the World / 160 / H / 진화조권성 / 힌트 Lv 1 / 계속 계속 반짝여서 / 180 / 진화(i. / 힌트 Lv 3 / 빠져나갈 준비 / 126 / 설명 생략 디폴트 오름 / 주파 / 결정 리셋 / 돌아간다'.split(
+    ' / ',
+  );
+/** 같은 화면(fixtures/capture/tablet/tablet_skills_brief_top.jpg)에서 잰 글자의 자리(폭 720) */
+const COMPACT: Box[] = [
+  ['스칼렛 릴리의 고양', 162, 448, 304, 468],
+  ['획득 완료', 532, 474, 594, 490],
+  ['힌트 Lv 2', 532, 545, 593, 560],
+  ['Joy to the World', 162, 559, 305, 578],
+  ['160', 548, 585, 585, 602],
+  ['진화 조건 달성', 67, 647, 158, 664],
+  ['힌트 Lv 1', 532, 655, 593, 670],
+  ['계속 계속 반짝여서', 161, 669, 306, 688],
+  ['180', 548, 695, 585, 712],
+  ['진화 (i', 175, 711, 242, 740],
+  ['힌트 Lv 3', 532, 765, 593, 780],
+  ['빠져나갈 준비', 161, 780, 267, 798],
+  ['126', 548, 805, 585, 822],
+];
+/** 같은 화면을 tesseract로 읽은 조각(폭 1080). 첫 이름의 상자 높이가 두 배로 읽혔고, 'Joy to the World'는 못 읽었다 */
+const COMPACT_1080: Box[] = [
+  ['스칼렛 릴리의 고양', 243, 653, 457, 701],
+  ['304 10 나6 \\아10', 244, 841, 455, 868],
+  ['빙 160 (에', 729, 854, 960, 926],
+  ['계속 계속 반짝여서', 244, 1005, 456, 1031],
+  ['틴 180 (해', 729, 1019, 960, 1091],
+  ['진화 (1)', 264, 1065, 364, 1111],
+  ['빠져나갈 준비', 244, 1171, 398, 1196],
+  ['6) 126 (에', 729, 1184, 960, 1260],
+];
+/** 아래쪽(tablet_skills_brief_mid.jpg). 그림이 첫 이름에 붙어 넓게 읽혔고, 112는 2·12로 잘못 읽혔다 */
+const COMPACT_MID_1080: Box[] = [
+  ['풍 직선 주파', 126, 660, 349, 752],
+  ['빙 144 (에', 729, 673, 960, 745],
+  ['스태미나 이터', 246, 825, 397, 848],
+  ['갔 2 (에', 729, 838, 960, 911],
+  ['미련 없음', 245, 990, 347, 1013],
+  ['빙 12 (의', 729, 1004, 960, 1076],
+  ['빈 224 [의', 729, 1169, 960, 1241],
+];
+
+describe('실기기 화면(D189·D191)', () => {
+  it('자료에 비용이 없는 계승도 읽은 비용으로 넣고, 획득 완료는 습득으로 읽는다', () => {
+    const reads = readPurchasePhoto(fragments(COMPACT), dict, index);
+    expect(reads.map((r) => [r.skillId, r.hintLv, r.screenCost, !!r.owned])).toEqual([
+      ['900971', null, null, true],
+      ['910771', 2, 160, false],
+      ['92111091', 1, 180, false], // 고유 111091이 아니라 계승
+      ['200582', 3, 126, false],
+    ]);
+  });
+
+  it('상자가 부풀거나 이웃 이름을 못 읽어도 다른 카드의 비용을 붙이지 않는다', () => {
+    expect(read(COMPACT_1080)).toEqual([
+      ['스칼렛 릴리의 고양', null, null],
+      ['계속 계속 반짝여서', null, 180],
+      ['빠져나갈 준비', null, null], // 단추가 '6)'으로 읽혀 어느 숫자인지 모른다
+    ]);
+    expect(read(COMPACT_MID_1080)).toEqual([
+      ['직선 주파', null, 144],
+      ['스태미나 이터', null, null],
+      ['미련 없음', null, null],
+    ]);
+  });
+
+  it('원문 글자로도 같은 스킬을 찾고, 다음 카드의 힌트를 앞 스킬에 붙이지 않는다', () => {
+    const fits = (id: string, cost: number) => isPossibleCost(index, id, cost);
+    const reads = parsePurchaseScreen(DEVICE_LINES, dict, fits);
+    expect(reads.map((r) => [r.skillId, r.hintLv, r.screenCost, !!r.owned])).toEqual([
+      ['900971', null, null, true],
+      ['910771', null, 160, false],
+      ['92111091', null, 180, false],
+      ['200582', null, 126, false],
+    ]);
+  });
+
+  it('획득 완료 표시는 이웃 카드에 붙지 않는다', () => {
+    const without = (...gone: string[]) => COMPACT.filter((b) => !gone.includes(b[0]));
+    const owned = (boxes: Box[]) =>
+      readPurchasePhoto(fragments(boxes), dict, index).filter((r) => r.owned);
+    // 표시가 있는 카드의 이름을 못 읽은 경우
+    expect(owned(without('스칼렛 릴리의 고양'))).toEqual([]);
+    // 맨 아래 카드에 표시가 있고 그 이름을 못 읽은 경우(바로 위 카드는 비용이 안 읽힘)
+    const last = without('빠져나갈 준비', '126', '180', '획득 완료');
+    expect(owned([...last, ['획득 완료', 532, 804, 594, 820]])).toEqual([]);
+  });
+
+  it('비용을 못 읽으면 비워 둔다(말풍선의 숫자를 비용으로 넣지 않는다)', () => {
+    const boxes = COMPACT.filter((b) => b[0] !== '180');
+    boxes.push(['12', 574, 655, 594, 667]);
+    const r = readPurchasePhoto(fragments(boxes), dict, index).find(
+      (x) => x.skillId === '92111091',
+    );
+    expect(r?.screenCost).toBeNull();
+  });
 });
