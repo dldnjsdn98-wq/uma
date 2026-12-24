@@ -90,17 +90,19 @@ export function unresolvedRows(list: readonly Unresolved[]): UnresolvedRow[] {
 }
 
 /**
- * 배운 스킬과 그 아래 단계(◎를 배웠으면 ○는 살 것이 아니다). 사용자가 배우지 않은 것으로 고친 스킬은 넣지 않는다
+ * 배운 스킬과 그 아래 단계(◎를 배웠으면 ○는 살 것이 아니다). 진화한 스킬을 배웠으면 진화 전 스킬도 배운 것이다. 사용자가 배우지 않은 것으로 고친 스킬은 넣지 않는다
  */
 export function learnedSkills(
   state: Pick<TrainingState, 'acquired'>,
   tiers?: BudgetSkills | null,
 ): Set<string> {
+  const allowed = (id: string) => state.acquired[id]?.acquired !== false;
   const got = Object.keys(state.acquired).filter((id) => state.acquired[id]!.acquired);
+  const bases = got.flatMap((id) => tiers?.byId(id)?.evolvesFrom?.skillId ?? []).filter(allowed);
   return new Set(
-    got
+    [...got, ...bases]
       .flatMap((id) => [id, ...(tiers ? purchaseLower(tiers, id) : [])])
-      .filter((id) => state.acquired[id]?.acquired !== false),
+      .filter(allowed),
   );
 }
 

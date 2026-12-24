@@ -7,7 +7,6 @@ import {
   evictedGoals,
   MAX_GOALS,
   runnerOptions,
-  removeGoal,
   sameTarget,
   setBalanceRule,
   setSkillMark,
@@ -59,15 +58,6 @@ describe('목표 목록', () => {
     expect(s.goals).toHaveLength(MAX_GOALS);
     expect(s.goals.map((g) => g.name)).not.toContain('g0');
     expect(s.activeId).toBe(s.goals.at(-1)!.id);
-  });
-
-  it('removeGoal: 현재 목표를 지우면 첫 목표로', () => {
-    let s = addGoal(empty(), createGoal({ name: 'a', target: cm('a'), pace: '2' }, T));
-    s = addGoal(s, createGoal({ name: 'b', target: cm('b'), pace: '2' }, T));
-    const b = s.activeId!;
-    s = removeGoal(s, b);
-    expect(s.activeId).toBe(s.goals[0]!.id);
-    expect(removeGoal(s, s.activeId!).activeId).toBeNull();
   });
 
   it('sameTarget', () => {

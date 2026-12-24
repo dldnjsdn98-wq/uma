@@ -557,6 +557,65 @@ describe('우정·힌트·시나리오(3단계)', () => {
     expect(M.menuReads.value[0]!.friendshipButtons).toEqual(none);
     expect(A.adviceNow.value.some((a) => a.reason.includes('우정 훈련'))).toBe(false);
   });
+  it('같은 턴에 가려진 채 다시 누르면 못 읽은 칸만 앞의 값으로 채운다(D225)', () => {
+    note(menu('speed', { ...full, gains: [17, 0, 3, 0, 0], failRate: 3 }));
+    note(
+      menu('speed', {
+        gains: [18, 0, null, 0, 0],
+        skillPt: null,
+        failRate: null,
+        partners: [
+          { ...face, band: null, bond: null, hint: null },
+          { ...full.partners[1]!, type: null },
+          full.partners[2]!,
+        ],
+        island: { gain: null, left: null, evalTurns: null },
+      }),
+    );
+    expect(M.menuReads.value).toHaveLength(1);
+    expect(M.menuReads.value[0]).toMatchObject({
+      gains: [18, 0, 3, 0, 0],
+      skillPt: 6,
+      failRate: 3,
+      partners: full.partners,
+      island: full.island,
+    });
+    note(menu('wit'));
+    expect(A.compareNow.value!.rows[0]).toMatchObject({ status: 'read', failRate: 3 });
+  });
+  it('무인도의 남은 양은 목표와 짝으로 잇고, 채웠으면 잇지 않는다(D225)', () => {
+    const island = (x: object) =>
+      menu('guts', { island: { gain: 60, evalTurns: 3, ...x } as never });
+    const now = () => M.menuReads.value[0]!.island;
+    note(island({ left: 30, goal: 'plan', done: false }));
+    note(island({ left: null, goal: null, done: null }));
+    expect(now()).toEqual({ gain: 60, left: 30, goal: 'plan', done: false, evalTurns: 3 });
+    note(island({ left: 30, goal: null }));
+    expect(now()).toMatchObject({ left: 30, goal: 'plan' });
+    note(island({ left: 10, goal: null }));
+    expect(now()).toMatchObject({ left: 10, goal: null });
+    note(island({ left: null, goal: null, done: true }));
+    expect(now()).toMatchObject({ left: null, goal: null, done: true });
+  });
+  it('새 턴의 것으로 밝혀지면 이어 쓴 상승량·실패율도 버린다(D225)', () => {
+    note(menu('guts', full));
+    watchFrame('training-hud', null);
+    note(menu('guts', { gains: [null, 0, 9, 20, 0], skillPt: null, failRate: null }));
+    readHud({ dateText: '클래식급 4월 후반' }, 2);
+    watchFrame('training-hud', null);
+    expect(M.menuReads.value[0]).toMatchObject({
+      gains: [null, 0, 9, 20, 0],
+      skillPt: null,
+      failRate: null,
+    });
+    // 이 턴에 다시 누르면 이 턴에 읽은 값만 잇는다
+    note(menu('guts', { gains: [4, 0, null, 20, 0], failRate: 5, skillPt: null }));
+    expect(M.menuReads.value[0]).toMatchObject({
+      gains: [4, 0, 9, 20, 0],
+      skillPt: null,
+      failRate: 5,
+    });
+  });
   it('턴 글자보다 먼저 온 새 턴의 값에는 앞 턴의 우정이 섞이지 않는다', () => {
     note(menu('guts', full));
     watchFrame('training-hud', null);

@@ -161,7 +161,7 @@ export function FactorTab({ ctx, design }: { ctx: DesignContext; design: Design 
       </Collapsible>
       <Summary data={data} design={design} />
       <DeckCards ctx={ctx} design={design} selected={selected} onPick={setSelected} />
-      <RequiredSkills data={data} design={design} onPick={setSelected} />
+      <RequiredSkills ctx={ctx} design={design} onPick={setSelected} />
       <ExcludedSkills ctx={ctx} />
       <Collapsible title={m.tree.title}>
         <DeckTree

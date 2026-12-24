@@ -232,3 +232,43 @@ test('자동으로 붙은 이름은 목표를 고치면 따라 바뀌고, 직접
   await edit('cm39', '선행');
   await expect(chip).toContainText('우리 팀');
 });
+
+for (const [name, viewport] of [
+  ['데스크톱', { width: 1280, height: 800 }],
+  ['폰', { width: 390, height: 844 }],
+] as const)
+  test(`목표를 여러 개 골라 지우고 한 번에 되돌린다(${name})`, async ({ browser, baseURL }) => {
+    const context = await browser.newContext({
+      viewport,
+      baseURL,
+      hasTouch: name === '폰',
+      isMobile: name === '폰',
+    });
+    const page = await context.newPage();
+    await page.goto('./#/goal');
+    for (const cm of ['cm38', 'cm39', 'cm40']) {
+      await page.getByRole('button', { name: '새 목표' }).first().click();
+      const dialog = page.getByRole('dialog', { name: '새 목표' });
+      await dialog.getByLabel('대회').selectOption(cm);
+      await dialog.getByRole('button', { name: '저장' }).click();
+      await expect(dialog).toBeHidden();
+    }
+    const chips = page.getByRole('group', { name: '목표 목록' }).getByRole('button');
+    await expect(chips).toHaveCount(3);
+    const before = await chips.allTextContents();
+
+    await page.getByRole('button', { name: '삭제', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '삭제할 목표' });
+    await dialog.getByRole('checkbox', { name: before[0]! }).check();
+    await dialog.getByRole('button', { name: '2개 삭제' }).click();
+    await expect(chips).toHaveText([before[1]!]);
+
+    // 새로 고쳐도 되돌린 목표가 남는다
+    await page.getByRole('button', { name: '되돌리기' }).click();
+    await expect(chips).toHaveText(before);
+    await expect(chips.nth(2)).toHaveAttribute('aria-pressed', 'true');
+    await page.reload();
+    await expect(chips).toHaveText(before);
+    await expect(chips.nth(2)).toHaveAttribute('aria-pressed', 'true');
+    await context.close();
+  });

@@ -14,6 +14,7 @@ import {
   extraCandidates,
   factorBenefit,
   factorEligible,
+  penalizedBy,
   priorityTargets,
   type AcquireRoute,
   type ExtraCandidate,
@@ -106,7 +107,12 @@ export function computeDesign(ctx: DesignContext): Design {
   // 우선순위 중 흰 인자로 남길 수 있는 스킬이 하나도 없으면 목표 점수 기준을 쓴다
   const guide =
     found &&
-    priorityTargets(found.prioritizedSkillIds, data.index, factorEligible(data.index)).length
+    priorityTargets(
+      found.prioritizedSkillIds,
+      data.index,
+      factorEligible(data.index),
+      penalizedBy(profile),
+    ).length
       ? found
       : null;
   const result = designFactorDeck(

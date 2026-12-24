@@ -249,8 +249,10 @@ describe('머리의 칭호와 이름(실기기 캡처)', { timeout: 60_000 }, ()
   });
 
   it('두 명의 사진을 함께 넣으면 섞였다고 본다', async () => {
+    // 이름만으로 가르는지 보려고 스탯은 비운다
+    const stats = { speed: null, stamina: null, power: null, guts: null, wit: null };
     const reads = await Promise.all(
-      [HEADS[0]!, HEADS[4]!].map(async ([f, d, w]) => ({ cardIds: await find(f, d, w, 0) })),
+      [HEADS[0]!, HEADS[4]!].map(async ([f, d, w]) => ({ stats, cardIds: await find(f, d, w, 0) })),
     );
     expect(mergeCards(reads)).toEqual({ cardIds: [], mixed: true });
   });

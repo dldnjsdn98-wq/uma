@@ -205,7 +205,7 @@ export const m = {
     otherTab: '스킬 탭 사진이 아니라 스킬은 읽지 않았어요',
     failed: '사진을 읽지 못했어요',
     unreadable: '글자를 알아보지 못한 스킬',
-    mixed: '서로 다른 우마무스메의 사진이 섞여 있어 넣지 않았어요. 한 명의 사진만 고르세요',
+    mixed: '서로 다른 주자의 사진이 섞여 있어 넣지 않았어요. 한 명의 사진만 고르세요',
     card: (name: string) => `사진의 우마무스메: ${name}`,
     cardAdd: '넣기',
     cardChange: '바꾸기',

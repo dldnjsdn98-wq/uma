@@ -51,20 +51,28 @@ const REQUIRED_TONE: Record<RequiredState, { tone: BadgeTone; icon: IconName }> 
   inherit: { tone: 'warn', icon: 'warning' },
 };
 
-function RequiredLine({ r, ...line }: LineProps & { r: RequiredSkillStatus }) {
+function RequiredLine({
+  r,
+  ctx,
+  onPick,
+}: {
+  r: RequiredSkillStatus;
+  ctx: DesignContext;
+  onPick: ListProps['onPick'];
+}) {
   const look = REQUIRED_TONE[r.state];
-  const parents = r.state === 'parent' ? parentCardNames(line.data, r.skillId) : [];
+  const parents = r.state === 'parent' ? parentCardNames(ctx, r.skillId) : [];
   const help =
     m.required.help[r.state] &&
     m.required.help[r.state] + (parents.length ? m.required.parentCards(parents.join(', ')) : '');
   return (
     <li class="deck-line">
-      <span class="uma-strong">{skillName(line.data, r.skillId)}</span>
+      <span class="uma-strong">{skillName(ctx.data, r.skillId)}</span>
       <Badge tone={look.tone} icon={look.icon}>
         {m.required.state[r.state]}
       </Badge>
       {help && <HelpIcon label={m.required.state[r.state]}>{help}</HelpIcon>}
-      <CardLinks {...line} cards={r.cards} />
+      <CardLinks data={ctx.data} onPick={onPick} cards={r.cards} />
     </li>
   );
 }
@@ -73,13 +81,17 @@ function RequiredLine({ r, ...line }: LineProps & { r: RequiredSkillStatus }) {
 const REQUIRED_OPEN = 5;
 
 /** 필수 스킬마다 상태(DECK-07) */
-export function RequiredSkills({ design, ...line }: ListProps) {
+export function RequiredSkills({
+  ctx,
+  design,
+  onPick,
+}: Omit<ListProps, 'data'> & { ctx: DesignContext }) {
   const items = design.requiredStatus;
   if (items.length === 0) return null;
   const lines = (
     <ul class="deck-lines">
       {items.map((r) => (
-        <RequiredLine key={r.skillId} r={r} {...line} />
+        <RequiredLine key={r.skillId} r={r} ctx={ctx} onPick={onPick} />
       ))}
     </ul>
   );

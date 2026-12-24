@@ -6,7 +6,7 @@ import type { LimitBreak } from '@uma/schema';
 import type { Support, SupportPerformanceSlim } from '@uma/schema/data';
 import type { GoalProfile, SkillGrade, StatWeights } from '@uma/schema/goal';
 import { purchaseCost } from '../budget/index.ts';
-import type { SkillIndex, SkillKind } from '../skills/index.ts';
+import { isWeakness, type SkillIndex, type SkillKind } from '../skills/index.ts';
 import {
   FULL_LB,
   peerMaxima,
@@ -129,22 +129,34 @@ export interface DesignInput extends CandidateInput {
   guidePriority?: readonly string[];
 }
 
-/** 공략 우선순위 → 덱 대상 id(흰 인자 대상만, 금색은 하위 흰 스킬로, 순서 유지·중복 없음) */
+/**
+ * 공략 우선순위 → 덱 대상 id(흰 인자 대상만, 금색은 하위 흰 스킬로, 순서 유지·중복 없음).
+ * 금색을 펼칠 때 같은 계열의 약점 스킬(×, `penalized`)은 넣지 않는다(D222)
+ */
 export function priorityTargets(
   priority: readonly string[],
   index: SkillIndex,
   eligible: (id: string) => boolean,
+  penalized: (id: string) => boolean = () => false,
 ): string[] {
+  const lower = (id: string) =>
+    index.lower(id).filter((x) => eligible(x) && !isWeakness(index.byId(x)!) && !penalized(x));
   const out: string[] = [];
   const seen = new Set<string>();
   for (const id of priority)
-    for (const x of !index.byId(id) ? [] : eligible(id) ? [id] : index.lower(id).filter(eligible))
+    for (const x of !index.byId(id) ? [] : eligible(id) ? [id] : lower(id))
       if (!seen.has(x)) {
         seen.add(x);
         out.push(x);
       }
   return out;
 }
+
+/** 목표 판정이 자기 페널티로 본 스킬인지(이름에 ×가 없는 약점 스킬) */
+export const penalizedBy =
+  (profile: Pick<GoalProfile, 'skills' | 'index'>) =>
+  (id: string): boolean =>
+    profile.skills[profile.index[id] ?? -1]?.judgement.reason === 'penalty';
 
 /** 상위 구입 비용 계산에 쓰는 힌트 Lv(흰 인자 계승·서포트 힌트 1회 = Lv1로 본다) */
 export const ASSUMED_HINT_LV = 1;
@@ -334,7 +346,7 @@ export function designFactorDeck(input: DesignInput, profile: GoalProfile): Fact
     upperShare: upperShareFor(input.index, input.discount ?? 0),
     core: input.core,
     priority: input.guidePriority?.length
-      ? priorityTargets(input.guidePriority, input.index, eligible)
+      ? priorityTargets(input.guidePriority, input.index, eligible, penalizedBy(profile))
       : undefined,
   });
   const skills =

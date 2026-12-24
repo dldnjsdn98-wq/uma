@@ -19,6 +19,7 @@ import {
   StatRow,
   Switch,
 } from '@uma/ui';
+import { isAssumedOwned } from './assumed.ts';
 import { collectionData } from './data.ts';
 import { m } from './messages.ts';
 import { saveSupport } from './owned-state.ts';
@@ -30,6 +31,7 @@ import {
   supportStatus,
   type LimitBreakFilter,
   type OwnedFilter,
+  type SupportStatus,
 } from './ownership.ts';
 import { Sentinel, useProgressive } from './progressive.tsx';
 import { releaseBadge, releaseNote } from './release-badge.tsx';
@@ -44,8 +46,6 @@ const LB_ITEMS: { value: LbValue; label: string }[] = [
   { value: 'unset', label: m.support.unset },
   ...LIMIT_BREAKS.map((n) => ({ value: String(n) as LbValue, label: m.lbOption(n) })),
 ];
-
-type SupportStatus = ReturnType<typeof supportStatus>;
 
 /** 필터 상태와 바꾸는 동작 */
 function useSupportFilters() {
@@ -78,6 +78,7 @@ type SupportFilters = ReturnType<typeof useSupportFilters>;
 
 export function SupportsTab({ supports }: { supports: SupportView[] }) {
   const lbById = ownership.all().ssr;
+  const statusOf = (s: SupportView) => supportStatus(s, lbById, isAssumedOwned(s));
   const filters = useSupportFilters();
   const openId = useSignal<string | null>(null);
 
@@ -89,7 +90,7 @@ export function SupportsTab({ supports }: { supports: SupportView[] }) {
     limitBreak: filters.limitBreak.value,
   };
   const shown = supports.filter(
-    (s) => matchItem(query, s) && matchSupportFilter(s, lbById, filter),
+    (s) => matchItem(query, s) && matchSupportFilter(s, statusOf(s), filter),
   );
   const list = useProgressive(
     shown,
@@ -114,7 +115,7 @@ export function SupportsTab({ supports }: { supports: SupportView[] }) {
             <SupportTile
               key={s.id}
               support={s}
-              status={supportStatus(s, lbById, s.id)}
+              status={statusOf(s)}
               onOpen={() => (openId.value = s.id)}
             />
           ))}
@@ -124,7 +125,7 @@ export function SupportsTab({ supports }: { supports: SupportView[] }) {
       {open && (
         <SupportDrawer
           support={open}
-          status={supportStatus(open, lbById, open.id)}
+          status={statusOf(open)}
           onClose={() => (openId.value = null)}
         />
       )}
@@ -195,7 +196,7 @@ function SupportTile({
   onOpen,
 }: {
   support: SupportView;
-  status: SupportStatus;
+  status: SupportStatus | undefined;
   onOpen: () => void;
 }) {
   const ssr = s.rarity === SSR;
@@ -217,12 +218,12 @@ function SupportTile({
   );
 }
 
-/** 서포트 타일 위 표시(#08): 돌파 미입력, 출시(추정). 특기 유형은 부제에 쓴다(카드 그림의 유형 아이콘을 가리지 않게) */
-function supportOverlay(s: SupportView, st: SupportStatus) {
+/** 서포트 타일 위 표시(#08): 돌파 미입력, 출시일. 특기 유형은 부제에 쓴다(카드 그림의 유형 아이콘을 가리지 않게) */
+function supportOverlay(s: SupportView, st: SupportStatus | undefined) {
   const unset = s.rarity === SSR && st && !st.assumed && st.limitBreak === null;
   return (
     <>
-      {releaseBadge(s.dates)}
+      {releaseBadge(s.dates, !!st && !st.assumed)}
       {unset && (
         <span class="collection-badge collection-badge--bottom">
           <Badge tone="warn" title={m.support.unsetTip}>
@@ -240,7 +241,7 @@ function SupportDrawer({
   onClose,
 }: {
   support: SupportView;
-  status: SupportStatus;
+  status: SupportStatus | undefined;
   onClose: () => void;
 }) {
   const table = collectionData.value?.limitBreak ?? [];
