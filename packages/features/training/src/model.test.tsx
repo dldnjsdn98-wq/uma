@@ -11,7 +11,7 @@ import {
   type TrainingEntry,
   type TrainingEntryBody,
 } from '@uma/domain/training';
-import type { TrainingEvent, TrainingEventsFile } from '@uma/schema/data';
+import type { EventReward, TrainingEvent, TrainingEventsFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
 import type { MergedGimmick } from '@uma/domain/guides';
 import feature from './index.ts';
@@ -132,6 +132,36 @@ describe('표시 계산', () => {
     expect(describeChoice(summarizeChoice(event.choices[1]!))).toEqual([
       '체력 -20~-5',
       '스킬 Pt +20',
+    ]);
+  });
+
+  it("조건이 맞아야 더해 받는 것은 섞지 않고 조건을 붙인다('전설급 회식!?', T01 자료)", () => {
+    const gain = (when: string | null, ...rewards: EventReward[]) => ({ when, rewards, raw: [] });
+    const outcomes = [
+      gain(null, { type: 'energy', value: 3 }, { type: 'skillPt', value: 3 }),
+      gain('정열 존 상태일 때', { type: 'skillPt', value: 5, max: 6 }),
+      gain('외출 이벤트 해금 + 정열 존 상태가 아닐 때', {
+        type: 'status',
+        nameKo: '정열 존',
+        gain: true,
+      } as EventReward),
+      gain('「② 다양한 얼굴의 마스크」이벤트에서 1번째 선택지 선택 후 성공 시', {
+        type: 'skillHint',
+        skillId: '200762',
+        nameKo: '외장 탱크',
+        hintLv: 2,
+      }),
+      // 자료에 원문만 있는 것은 적을 것이 없다
+      gain('시나리오 링크 시'),
+    ];
+    const sum = summarizeChoice({ index: 0, label: null, kind: 'choice', outcomes });
+    expect(sum.branched).toBe(false);
+    expect(describeChoice(sum)).toEqual([
+      '체력 +3',
+      '스킬 Pt +3',
+      '스킬 Pt +5~+6 (정열 존일 때)',
+      '정열 존 (외출 이벤트 해금 + 정열 존이 아닐 때)',
+      '힌트 외장 탱크 Lv2 (②에서 1번째 선택지 성공 시)',
     ]);
   });
 
