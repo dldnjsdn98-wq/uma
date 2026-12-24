@@ -15,16 +15,20 @@ import com.getcapacitor.annotation.CapacitorPlugin
 class OverlayPlugin : Plugin() {
     private val main = Handler(Looper.getMainLooper())
 
+    private val onOutlinesLost: () -> Unit = { notifyListeners("outlinesLost", JSObject()) }
+
     override fun load() {
         OverlayController.onPanelMessage = { json ->
             notifyListeners("message", JSObject().put("message", json))
         }
         OverlayController.onStateChange = { notifyListeners("state", stateObject()) }
+        OutlineOverlay.onLost = onOutlinesLost
     }
 
     override fun handleOnDestroy() {
         OverlayController.onPanelMessage = null
         OverlayController.onStateChange = null
+        if (OutlineOverlay.onLost === onOutlinesLost) OutlineOverlay.onLost = null
     }
 
     private fun ui(call: PluginCall, block: () -> Unit) {

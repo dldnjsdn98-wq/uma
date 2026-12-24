@@ -8,8 +8,8 @@ import type { RgbaImage } from '@uma/vision';
 
 exposeWorker(
   {
-    prepareColumn: (a: { src: RgbaImage; column: number; columns: 1 | 2 }) =>
-      prepareColumn(a.src, a.column, a.columns),
+    prepareColumn: (a: { src: RgbaImage; column: number; columns: 1 | 2; detail?: boolean }) =>
+      prepareColumn(a.src, a.column, a.columns, a.detail),
     goldStars: (a: { src: RgbaImage; column: number; columns: 1 | 2; regions: StarRegion[] }) =>
       goldStars(a.src, a.column, a.columns, a.regions),
   },

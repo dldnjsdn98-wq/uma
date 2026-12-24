@@ -1,4 +1,4 @@
-import { appendFile, mkdir, mkdtemp, symlink, utimes, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, rename, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -23,6 +23,11 @@ async function put(dir: string, name: string, data: string | Buffer, mtime: numb
   await writeFile(p, data);
   await utimes(p, mtime / 1000, mtime / 1000);
   return p;
+}
+
+/** 다 쓴 파일을 제 이름으로 옮긴다(쓰는 중간 상태가 감시에 보이지 않는다) */
+async function drop(dir: string, name: string, data: string, mtime: number) {
+  await rename(await put(dir, `${name}.part`, data, mtime), join(dir, name));
 }
 
 function setup(dir: string, since = T0) {
@@ -146,6 +151,54 @@ describe('스크린샷 폴더 감시', () => {
     expect(got).toHaveLength(1);
   });
 
+  it('기준 이전이라 걸러낸 파일도 새로 쓰였다는 알림이 오면 다시 본다', async () => {
+    const dir = await tempDir();
+    await put(dir, 'shot.png', 'old', T0 - 60_000);
+    const { got, settle, w } = setup(dir);
+    await settle();
+    await put(dir, 'shot.png', 'new', T0 + 1000);
+    w.changed('shot.png');
+    await settle();
+    expect(got.map((f) => Buffer.from(f.data).toString())).toEqual(['new']);
+  });
+
+  it('이름 없는 알림이 오면 걸러낸 파일을 모두 다시 본다', async () => {
+    const dir = await tempDir();
+    await put(dir, 'a.png', 'old', T0 - 60_000);
+    await put(dir, 'b.png', 'old', T0 - 60_000);
+    const { got, settle, w } = setup(dir);
+    await settle();
+    await put(dir, 'a.png', 'new', T0 + 1000);
+    await put(dir, 'b.png', 'new', T0 + 2000);
+    w.changed(null);
+    await settle();
+    expect(got.map((f) => f.name)).toEqual(['a.png', 'b.png']);
+  });
+
+  it('이미 알린 파일은 수정 시각이 바뀌었다는 알림이 와도 두 번 보내지 않는다', async () => {
+    const dir = await tempDir();
+    await put(dir, 'shot.png', 'x', T0 + 1000);
+    const { got, settle, w } = setup(dir);
+    await settle();
+    await put(dir, 'shot.png', 'x', T0 + 5000);
+    w.changed('shot.png');
+    w.changed(null);
+    await settle();
+    expect(got).toHaveLength(1);
+  });
+
+  it('검사하는 도중에 온 알림도 놓치지 않는다', async () => {
+    const dir = await tempDir();
+    await put(dir, 'shot.png', 'old', T0 - 60_000);
+    const { got, settle, w } = setup(dir);
+    const scanning = w.scan();
+    w.changed('shot.png'); // 이 검사는 옛 시각을 읽고 걸러낼 수 있다
+    await scanning;
+    await put(dir, 'shot.png', 'new', T0 + 1000);
+    await settle();
+    expect(got.map((f) => f.name)).toEqual(['shot.png']);
+  });
+
   it('한 번에 9장 이상이어도 빠짐없이, 오래된 것부터 나눠 보낸다', async () => {
     const dir = await tempDir();
     // 이름 순서(readdir)와 수정 시각 순서를 반대로 둔다: a가 가장 새 파일
@@ -228,35 +281,38 @@ describe('IPC 등록', () => {
     }
   });
 
-  // 실제 시간으로 기다린다: 알림까지 최대 5초 + 닫힌 뒤 1.5초. 기본 제한(5초)보다 길게 잡는다.
+  // 시각은 주입한다: 볼 때마다 1초씩 가는 시계라 두 번 살피면 쓰기가 끝난 것으로 본다
   it('감시 중 새 파일을 그 화면에만 보내고, 화면이 닫히면 멈춘다', async () => {
     const dir = await tempDir();
     const handlers = new Map<string, (e: { sender: WatchSender }) => unknown>();
     let since: number | undefined;
+    let clock = T0;
     const stopAll = registerScreenshotWatchIpc((ch, fn) => handlers.set(ch, fn), {
       getDir: () => dir,
       getSince: () => since,
       setSince: (t) => (since = t),
-      pollMs: 50,
+      now: () => (clock += 1000),
+      pollMs: 20,
     });
-    await put(dir, 'before.png', 'b', Date.now() - 60_000);
+    await put(dir, 'before.png', 'b', T0 - 60_000);
     const s = fakeSender();
     handlers.get(IPC.folderWatchStart)!({ sender: s.sender });
-    expect(since).toBeDefined();
-    await put(dir, 'after.png', 'a', Date.now() + 1000);
-    await vi.waitFor(
-      () => {
-        expect(s.sent.length).toBeGreaterThan(0);
-      },
-      { timeout: 5000, interval: 50 },
-    );
-    const [channel, files] = s.sent[0] as [string, BridgeWatchedFile[]];
-    expect(channel).toBe(IPC.folderWatchFiles);
-    expect(files.map((f) => f.name)).toEqual(['after.png']);
+    expect(since).toBe(T0 + 1000);
+    const names = () =>
+      s.sent.map(([channel, files]) => [
+        channel,
+        ...(files as BridgeWatchedFile[]).map((f) => f.name),
+      ]);
+    await drop(dir, 'after.png', 'a', T0 + 5000);
+    await vi.waitFor(() => expect(names()).toEqual([[IPC.folderWatchFiles, 'after.png']]), 5000);
+    // 이미 걸러낸 옛 파일을 덮어써도 폴더 알림(fs.watch)으로 다시 본다
+    await drop(dir, 'before.png', 'b2', T0 + 6000);
+    await vi.waitFor(() => expect(names()[1]).toEqual([IPC.folderWatchFiles, 'before.png']), 5000);
+
     s.destroy();
-    await put(dir, 'later.png', 'l', Date.now() + 5000);
-    await new Promise((r) => setTimeout(r, 1500));
-    expect(s.sent).toHaveLength(1);
+    await drop(dir, 'later.png', 'l', T0 + 7000);
+    await new Promise((r) => setTimeout(r, 300)); // 살아 있었다면 여러 번 살폈을 시간
+    expect(s.sent).toHaveLength(2);
     stopAll();
   }, 15_000);
 });

@@ -35,6 +35,22 @@ const hintColumns = (profile: GoalProfile | null): Column<HintRow>[] => [
             {m.hints.check}
           </Badge>
         )}
+        {/* 맞으면 여기서 끝낸다. 틀렸으면 Lv을 0으로 내린다(D198) */}
+        {r.uncertain && (
+          <Button
+            size="sm"
+            variant="secondary"
+            aria-label={m.hints.confirmLabel(r.name)}
+            onClick={() => setHint(r.skillId, r.hintLv)}
+          >
+            {m.hints.confirm}
+          </Button>
+        )}
+        {r.acquired && (
+          <Badge tone="ok" icon="check">
+            {m.deckSkills.acquired}
+          </Badge>
+        )}
         {r.manual && <Badge tone="neutral">{m.hints.manual}</Badge>}
       </span>
     ),
@@ -77,15 +93,19 @@ const hintColumns = (profile: GoalProfile | null): Column<HintRow>[] => [
   },
   {
     key: 'grade',
+    // 폰에서는 이름 아래에. 등급이 없으면 비운다(D184)
+    phone: { under: 'name' },
     header: m.hints.grade,
     sortValue: (r) =>
       ['required', 'core', 'nice', 'none'].indexOf(gradeOf(profile, r.skillId) ?? 'none'),
     cell: (r) => {
       const g = gradeOf(profile, r.skillId);
       return g && g !== 'none' ? (
-        <Badge tone={isImportant(g) ? 'accent' : 'neutral'}>{m.grades[g]}</Badge>
+        <span class="training-grade">
+          <Badge tone={isImportant(g) ? 'accent' : 'neutral'}>{m.grades[g]}</Badge>
+        </span>
       ) : (
-        '—'
+        <span class="training-grade--none">—</span>
       );
     },
   },
@@ -97,7 +117,10 @@ export function HintsTab() {
   const rows = hintRows(state.value, skills.value, { tiers: tiers.value }).sort((a, b) => {
     const ga = isImportant(gradeOf(profile, a.skillId));
     const gb = isImportant(gradeOf(profile, b.skillId));
-    return Number(gb) - Number(ga) || b.hintLv - a.hintLv;
+    // 배운 스킬은 아래로
+    return (
+      Number(a.acquired) - Number(b.acquired) || Number(gb) - Number(ga) || b.hintLv - a.hintLv
+    );
   });
   const [adding, setAdding] = useState(false);
   return (

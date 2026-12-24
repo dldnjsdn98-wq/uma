@@ -11,7 +11,7 @@
 
 ## 저장
 
-- store `skill-budget.state`(v1): 보유 Pt, 상태 할인, 균형 규칙 사용, 후보 행. 사진은 저장하지 않는다.
+- store `skill-budget.state`(v1): 보유 Pt, 상태 할인, 균형 규칙 사용, 후보 행(`requiredByUser`: 우선 구매를 직접 정했는지, 선택 항목). 사진은 저장하지 않는다.
 - 백업: 앱 전체 백업 slice `skill-budget` + 화면의 JSON 백업(`인자공방-스킬구입장.json`, `kind: 'skill-budget-v1'`).
 
 ## 화면

@@ -55,11 +55,7 @@ function Narrow({
           const name = skillName(data, id);
           const now = decisions.get(id);
           const chip = (d: Decision) => (
-            <Chip
-              selected={now === d}
-              title={d === 'keep' ? cm.keepOf(name) : cm.dropOf(name)}
-              onClick={() => onDecide(id, now === d ? null : d)}
-            >
+            <Chip selected={now === d} onClick={() => onDecide(id, now === d ? null : d)}>
               {d === 'keep' ? cm.keep : cm.drop}
             </Chip>
           );
@@ -109,12 +105,15 @@ function Cases({
   data,
   design,
   result,
+  searching,
   keep,
   drop,
 }: {
   data: Data;
   design: Design;
   result: CaseResult;
+  /** 정한 스킬에 맞게 다시 찾는 중 */
+  searching: boolean;
   keep: ReadonlySet<string>;
   drop: ReadonlySet<string>;
 }) {
@@ -125,7 +124,7 @@ function Cases({
   const keyOf = (c: DeckCase) => c.skills.join();
   const openKey = open ?? (shown[0] ? keyOf(shown[0]) : '');
   return (
-    <section class="deck-section" aria-labelledby="deck-cases">
+    <section class="deck-section" aria-labelledby="deck-cases" aria-busy={searching}>
       <h3 id="deck-cases" class="deck-h deck-row">
         {cm.count(shown.length, result.cases.length)}
         {!result.complete && (
@@ -137,7 +136,12 @@ function Cases({
           </>
         )}
       </h3>
-      {shown.length === 0 && <p class="uma-muted">{cm.none}</p>}
+      {searching && (
+        <p class="uma-muted" role="status">
+          {cm.searching}
+        </p>
+      )}
+      {!searching && shown.length === 0 && <p class="uma-muted">{cm.none}</p>}
       {shown.slice(0, limit).map((c) => (
         <CaseItem
           key={keyOf(c)}
@@ -173,7 +177,7 @@ export function CasesPanel({ ctx, design }: { ctx: DesignContext; design: Design
       new Set([...decisions].flatMap(([id, v]) => (v === d && wanted.includes(id) ? [id] : [])));
     return [of('keep'), of('drop')];
   }, [decisions, wanted]);
-  const { result, tooMany, attribution, error, retry } = useCases(ctx, design, wanted, {
+  const { result, searching, tooMany, attribution, failed, retry } = useCases(ctx, design, wanted, {
     anyCard,
     keep,
     drop,
@@ -208,16 +212,16 @@ export function CasesPanel({ ctx, design }: { ctx: DesignContext; design: Design
         <p class="uma-muted">{cm.empty}</p>
       ) : tooMany ? (
         <p role="alert">{cm.tooMany(MAX_WANTED)}</p>
-      ) : error ? (
+      ) : failed ? (
         <EmptyState
           icon="warning"
-          title={cm.failed}
+          title={failed}
           action={<Button onClick={retry}>{cm.retry}</Button>}
         />
       ) : !result ? (
         <div aria-busy="true" class="deck-stack">
           <p class="uma-muted" role="status">
-            {cm.loading}
+            {searching ? cm.searching : cm.loading}
           </p>
           <Skeleton lines={3} />
         </div>
@@ -226,7 +230,14 @@ export function CasesPanel({ ctx, design }: { ctx: DesignContext; design: Design
           {contested.length > 0 && (
             <Narrow data={data} skills={contested} decisions={decisions} onDecide={decide} />
           )}
-          <Cases data={data} design={design} result={result} keep={keep} drop={drop} />
+          <Cases
+            data={data}
+            design={design}
+            result={result}
+            searching={searching}
+            keep={keep}
+            drop={drop}
+          />
           <Unreachable data={data} items={result.unreachable} />
           {result.already.length > 0 && (
             <p class="uma-muted">

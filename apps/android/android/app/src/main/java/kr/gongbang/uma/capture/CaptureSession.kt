@@ -12,13 +12,21 @@ object CaptureSession {
     /** 네이티브가 올린 수 · JS 요청 수 · 넘긴 수(뒤에서 처리가 멈추는지 진단) */
     val flow = FrameFlow()
 
-    @Volatile
-    var running: Boolean = false
-        internal set
+    private val turn = CaptureTurn()
 
-    /** 허락을 받고 서비스를 띄웠지만 아직 첫 설정 전(이때 실패해도 JS에 끝났다고 알린다) */
-    @Volatile
-    internal var pending: Boolean = false
+    val running: Boolean get() = turn.running
+
+    /** 도는 중이거나, 허락을 받고 시작하는 중(이때 실패해도 JS에 끝났다고 알린다) */
+    internal val active: Boolean get() = turn.active
+
+    /** 새 시작 요청이 허락 창 없이 지금 공유를 함께 써도 되는지 */
+    internal val joinable: Boolean get() = turn.joinable
+
+    /** 마지막 공유가 끝난 이유. 끝난 뒤의 nextFrame에 실어, 종료 알림을 놓친 쪽도 알게 한다 */
+    internal val lastEnd: String get() = turn.lastEnd
+
+    /** 멈추라고 했다(끝나는 것은 서비스가 닫힐 때) */
+    internal fun stopping() = turn.stopping()
 
     /** 점검용 통계(본 프레임 수·검은 프레임 수·마지막 크기·알림이 겹쳐 버린 수). 그림은 남기지 않는다 */
     data class Stats(val frames: Int, val black: Int, val width: Int, val height: Int, val held: Int = 0)
@@ -44,7 +52,20 @@ object CaptureSession {
     /** 마지막으로 보낸 프레임이 화면의 어디였는지(테두리를 화면 좌표로 되돌릴 때, TRN-12). 아직 없으면 null */
     @Volatile
     var view: CaptureView? = null
-        internal set
+        private set
+
+    /** 인식이 끝난 뒤 처리 중이던 프레임이 늦게 값을 되살리지 않게, 끝내기([ended])와 같은 잠금 안에서 쓴다 */
+    @Synchronized
+    internal fun updateView(v: CaptureView?) {
+        view = if (running) v else null
+    }
+
+    @Synchronized
+    private fun endTurn(id: Int, reason: String): Boolean {
+        if (!turn.end(id, reason)) return false
+        view = null
+        return true
+    }
 
     /** 이 세션의 캡처에 우리 오버레이가 찍히는지(전체 화면 공유). 패널이 열린 프레임에서 정한다. 모르면 null */
     @Volatile
@@ -81,7 +102,8 @@ object CaptureSession {
         runningListeners.remove(l)
     }
 
-    internal fun starting() {
+    /** 새 공유를 연다. 돌려준 번호로 [started]·[ended]를 부른다 */
+    internal fun starting(): Int {
         mailbox.reset()
         stats = Stats(0, 0, 0, 0)
         area = null
@@ -89,21 +111,17 @@ object CaptureSession {
         view = null
         overlayCaptured = null
         flow.reset(android.os.SystemClock.elapsedRealtime())
-        pending = true
+        return turn.begin()
     }
 
-    internal fun started() {
-        running = true
-        pending = false
+    internal fun started(id: Int) {
+        check(turn.started(id)) { "session is over" }
         runningListeners.forEach { it(true) }
     }
 
     /** reason: 'stopped'(앱이 멈춤) · 'ended'(알림의 중지·시스템 회수) · 'error' */
-    internal fun ended(reason: String) {
-        if (!running && !pending) return
-        running = false
-        pending = false
-        view = null
+    internal fun ended(id: Int, reason: String) {
+        if (!endTurn(id, reason)) return
         mailbox.end()
         endListeners.forEach { it(reason) }
         runningListeners.forEach { it(false) }

@@ -1,0 +1,65 @@
+/**
+ * 무인도에 어서오세요: 건설 Pt와 평가회까지 남은 턴을 읽은 그대로 보인다. 못 채우면 무엇을 잃는지와 섬 특훈을 쓰는 때는
+ * 근거를 확인하지 못해 말하지 않는다. 근거는 게임 화면이다(docs/reviews/2026-12-24-APK130-실기기-점검.md)
+ */
+import type { StatName } from '../../training/index.ts';
+import type { AdviceRule, TrainingMenuRead } from '../types.ts';
+
+export interface IslandGain {
+  stat: StatName;
+  /** 건설 Pt 상승량 */
+  gain: number | null;
+  /** 이 훈련을 한 뒤 goal까지 남는 Pt. 0 = 이 훈련으로 닿음 */
+  left: number | null;
+  /** ticket = 첫 섬 특훈권(파란 줄), plan = 계획 완성(분홍 줄). 훈련이 파란 선을 넘으면 그 훈련만 plan이다 */
+  goal: 'ticket' | 'plan' | null;
+}
+
+export interface IslandPlan {
+  kind: 'island';
+  /** 눌러 본 훈련마다 */
+  gains: IslandGain[];
+  /** 이미 계획을 채움(`계획 달성!`) */
+  done: boolean;
+  /** 평가회까지 남은 턴. 훈련마다 다르게 읽혔으면 어느 것이 맞는지 몰라 null */
+  evalTurns: number | null;
+}
+
+export function islandPlan(menus: readonly TrainingMenuRead[]): IslandPlan | null {
+  const reads = menus.flatMap((r) => (r.island ? [{ stat: r.selected, ...r.island }] : []));
+  const gains = reads.flatMap(({ stat, gain, left, goal = null }) =>
+    gain != null || (left === 0 && goal) ? [{ stat, gain, left, goal }] : [],
+  );
+  const turns = new Set(reads.flatMap((r) => r.evalTurns ?? []));
+  const evalTurns = turns.size === 1 ? [...turns][0]! : null;
+  // 건설 Pt는 훈련을 해야 오르므로 한 턴 안에서는 어느 훈련을 눌러도 같다
+  const done = reads.some((r) => r.done);
+  return gains.length || done || evalTurns != null
+    ? { kind: 'island', gains, done, evalTurns }
+    : null;
+}
+
+/** 눌러 본 훈련 가운데 가장 많이 오르는 양으로 매 턴 지을 때 goal까지 걸리는 턴. 모르면 null */
+function turnsTo(goal: 'ticket' | 'plan', { gains }: IslandPlan): number | null {
+  // 남은 양은 goal이 같은 훈련끼리만 견준다
+  const same = gains.filter((g) => g.goal === goal);
+  if (same.some((g) => g.left === 0)) return 1;
+  const rest = same.flatMap((g) => (g.gain != null && g.left != null ? [g.gain + g.left] : []));
+  const best = Math.max(0, ...gains.map((g) => g.gain ?? 0));
+  return rest.length && best > 0 ? Math.ceil(Math.max(...rest) / best) : null;
+}
+
+/**
+ * 평가회 전에 계획을 채울 여유가 없음. 몇 턴 전부터라는 수는 근거가 없어, 화면의 값으로 걸리는 턴을 세어 견준다. 완성까지
+ * 남은 양을 모르면 특훈권까지로 견준다: 완성은 그보다 멀어서, 특훈권까지도 빠듯하면 계획은 더 빠듯하다
+ */
+export const islandDeadline: AdviceRule = (i) => {
+  const plan = i.turn ? islandPlan(i.menus ?? []) : null;
+  if (!plan || plan.done || plan.evalTurns == null) return null;
+  const toPlan = turnsTo('plan', plan);
+  const need = toPlan ?? turnsTo('ticket', plan);
+  if (need == null || need < plan.evalTurns) return null;
+  const fills = plan.gains.filter((g) => g.goal === 'plan' && g.left === 0).map((g) => g.stat);
+  const pace = need > plan.evalTurns ? 'short' : toPlan != null ? 'exact' : 'ticket';
+  return { kind: 'island-plan', evalTurns: plan.evalTurns, fills, pace };
+};

@@ -1,9 +1,14 @@
 // @vitest-environment jsdom
 /** 덱 화면 탭의 동작 고정: 무엇을 보여 주고, 누르면 무엇을 저장하는지 */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/preact';
 import { initRuntime, startFeatures } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
+
+vi.mock('@uma/feature-goal/selectors', async (original) => ({
+  ...(await original<object>()),
+  goalList: { value: [{ id: 'g', name: '목표', active: true }] },
+}));
 import { deckState } from './actions.ts';
 import { CompareTab } from './CompareTab.tsx';
 import { FactorTab } from './FactorTab.tsx';
@@ -13,6 +18,7 @@ import { MainTab } from './MainTab.tsx';
 import { computeDesign, type DesignContext } from './model.ts';
 import { PerfTab } from './PerfTab.tsx';
 import { SlotDrawer } from './SlotDrawer.tsx';
+import { openCases } from './view.ts';
 import { DEFAULT_DECK_STATE, setSlot } from './store.ts';
 
 const platform = { kind: 'web', has: () => false } as unknown as Parameters<
@@ -76,6 +82,69 @@ describe('인자작 덱 탭', () => {
     );
   });
 
+  it('뺀 스킬이 있을 때만 자리를 두고, 하나씩이나 모두 다시 넣는다(FAC-12)', async () => {
+    const view = render(<Page tab="factor" />);
+    expect(screen.queryByRole('button', { name: /^뺀 스킬/ })).toBeNull();
+    const goalId = ctxOf(saved()).profile.goal.id;
+    // 2는 직접 담은 챙길 스킬이기도 하다: 덱에서는 빠져도 담은 것은 그대로다
+    await deckState.set({
+      ...DEFAULT_DECK_STATE,
+      excluded: ['3'],
+      required: ['2'],
+      factorExcluded: { [goalId]: ['1', '2'] },
+    });
+    view.rerender(<Page tab="factor" />);
+    expect(screen.queryByRole('region', { name: '필수 스킬' })).toBeNull();
+    await click(button('뺀 스킬 3개'));
+    await click(button('스킬1 다시 넣기'));
+    expect(saved()).toMatchObject({
+      excluded: ['3'],
+      required: ['2'],
+      factorExcluded: { [goalId]: ['2'] },
+    });
+    view.rerender(<Page tab="factor" />);
+    await click(button('모두 다시 넣기'));
+    expect(saved()).toMatchObject({ excluded: [], required: ['2'], factorExcluded: {} });
+    view.rerender(<Page tab="factor" />);
+    expect(screen.queryByRole('button', { name: /^뺀 스킬/ })).toBeNull();
+  });
+
+  it('같은 계열을 따로 뺐어도 하나를 다시 넣으면 계열이 함께 돌아온다(FAC-12)', async () => {
+    const { data } = ctxOf(DEFAULT_DECK_STATE);
+    const family = (id: string) => (id === '1' || id === '2' ? ['1', '2'] : [id]);
+    await deckState.set({ ...DEFAULT_DECK_STATE, factorExcluded: { g: ['1', '2', '4'] } });
+    const index = { ...data.index, family };
+    render(<Page tab="factor" over={{ data: { ...data, index } }} />);
+    await click(button('뺀 스킬 3개'));
+    await click(button('스킬1 다시 넣기'));
+    expect(saved().factorExcluded).toEqual({ g: ['4'] });
+  });
+
+  it('다른 기능이 스킬을 넘기면 카드 찾기를 한 번 펼치고, 접을 수 있다(deck.wantSkills)', async () => {
+    const title = '챙길 스킬로 카드 찾기';
+    const view = render(<Page tab="factor" />);
+    expect(button(title).getAttribute('aria-expanded')).toBe('false');
+    await act(() => void (openCases.value = true));
+    expect(button(title).getAttribute('aria-expanded')).toBe('true');
+    expect(openCases.value).toBe(false);
+    await click(button(title));
+    expect(button(title).getAttribute('aria-expanded')).toBe('false');
+    view.unmount();
+  });
+
+  it('고른 인자작 대상의 이름을 보이고, 비우면 계획도 함께 지운다(D123)', async () => {
+    const plan = { cardId: '100101', targetSkills: ['2'] };
+    await deckState.set({ ...DEFAULT_DECK_STATE, trainee: '100101', plan });
+    const view = render(<Page tab="factor" />);
+    const name = ctxOf(saved()).data.catalog.card('100101')!.display.label;
+    const current = within(screen.getByRole('group', { name: '인자작 대상' }));
+    expect(current.getByText(name)).toBeTruthy();
+    await click(current.getByRole('button', { name: '비우기' }));
+    expect(saved()).toMatchObject({ trainee: null, plan: null });
+    view.rerender(<Page tab="factor" />);
+    expect(screen.queryByRole('group', { name: '인자작 대상' })).toBeNull();
+  });
+
   it('확보율 요약과 못 얻는 목표 스킬(필수는 따로)', async () => {
     await deckState.set({ ...DEFAULT_DECK_STATE, required: ['4'] });
     render(<Page tab="factor" />);
@@ -84,6 +153,37 @@ describe('인자작 덱 탭', () => {
     expect(within(required).getAllByText('경로 미확인').length).toBeGreaterThan(0);
     expect(button('못 얻는 목표 스킬 0')).toBeTruthy();
     expect(screen.getByText('0/1')).toBeTruthy();
+  });
+
+  it('계승 고유 스킬은 상위 스킬이 아니라 계승으로 보이고, 부모로 둘 카드를 알려 준다(D121)', async () => {
+    const { data } = ctxOf(DEFAULT_DECK_STATE);
+    const base = data.index.byId('9') ?? data.index.all[0]!;
+    const skill = { ...base, id: '900001', name: '계승 고유', factorEligible: false };
+    const inherited = {
+      ...skill,
+      inherited: true,
+      kind: 'inherited' as const,
+      parents: ['100001'],
+    };
+    const [first, ...rest] = data.catalog.cards;
+    const cards = [{ ...first!, skills: { ...first!.skills, unique: ['100001'] } }, ...rest];
+    const over = {
+      ...data,
+      catalog: { ...data.catalog, cards },
+      index: {
+        ...data.index,
+        byId: (id: string) => (id === '900001' ? inherited : data.index.byId(id)),
+      },
+    };
+    await deckState.set({ ...DEFAULT_DECK_STATE, required: ['900001'] });
+    render(<Page tab="factor" over={{ data: over }} />);
+    const required = within(screen.getByRole('region', { name: '필수 스킬' }));
+    expect(required.getByText('계승 고유')).toBeTruthy();
+    expect(required.queryByText('상위 스킬')).toBeNull();
+    await click(required.getByRole('button', { name: /^계승/ }));
+    const help = screen.getAllByRole('tooltip').map((t) => t.textContent);
+    expect(help.join()).toContain('부모로 계승해야 얻어요');
+    expect(help.join()).toContain(first!.display.label);
   });
 
   it('필수 스킬이 많으면 접어 둔다', async () => {
@@ -283,6 +383,28 @@ describe('인자 비교 탭', () => {
     render(<Page tab="compare" over={over} />);
     expect((screen.getByLabelText('스킬1 필수') as HTMLInputElement).disabled).toBe(true);
     expect((screen.getByLabelText('스킬2 북마크') as HTMLInputElement).disabled).toBe(true);
+  });
+  it('충돌 이유는 표 위에 한 번씩, 지금 보이는 줄에 있는 것만 적는다(D63)', async () => {
+    const required = ['1', '2', '3'];
+    await deckState.set({ ...DEFAULT_DECK_STATE, required });
+    const ctx = ctxOf(saved());
+    const design = computeDesign(ctx);
+    const state = { '1': 'banned', '2': 'banned', '3': 'upper' } as Record<
+      string,
+      'banned' | 'upper'
+    >;
+    const requiredStatus = design.requiredStatus.map((r) => ({ ...r, state: state[r.skillId]! }));
+    const { container } = render(<CompareTab ctx={ctx} design={{ ...design, requiredStatus }} />);
+    expect(screen.getAllByText('이 대회에서 금지된 스킬이에요')).toHaveLength(1);
+    expect(screen.getAllByText(/^금색 등 흰 인자로 남길 수 없는/)).toHaveLength(1);
+    expect(screen.queryByText(/발동 조건이 맞지 않아요/)).toBeNull();
+    expect(container.querySelector('.uma-badge[title]')).toBeNull();
+    // 찾기로 충돌이 있는 줄이 가려지면 그 이유도 사라진다
+    await act(() => {
+      fireEvent.input(screen.getByRole('searchbox'), { target: { value: '스킬3' } });
+    });
+    expect(screen.queryByText('이 대회에서 금지된 스킬이에요')).toBeNull();
+    expect(screen.getAllByText(/^금색 등 흰 인자로 남길 수 없는/)).toHaveLength(1);
   });
   it('이름으로 찾는다', async () => {
     render(<Page tab="compare" />);

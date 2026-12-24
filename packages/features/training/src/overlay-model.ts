@@ -3,27 +3,36 @@
  * 데스크톱 오버레이 창과 안드로이드 버블(T19)이 같은 OverlaySnapshot을 그린다
  */
 import {
+  choiceLabels,
+  hasChoices,
   hintRows,
   latestTurn,
   missedSkills,
   plannedNow,
   remainingEvents,
+  choiceHints,
   summarizeChoice,
+  variesByCard,
   type EventIndex,
   type MyEventIndex,
   type SkillDictionary,
   type TrainingState,
 } from '@uma/domain/training';
+import type { BudgetSkills } from '@uma/domain/budget';
+import type { TrainingCover } from '@uma/capture';
 import type { GoalProfile } from '@uma/schema/goal';
+import type { ScenarioPlan, TrainingComparison } from '@uma/domain/training-advice';
+import type { AdviceView } from './advice/view.ts';
 import type { DeckSlotView } from './deck-view.ts';
 import { m } from './messages.ts';
+import type { MissingHintView } from './missing-view.ts';
 import {
   describeChoice,
   gradeOf,
   importantLeft,
   isImportant,
   ownerLabel,
-  turnLabel,
+  snapshotLabel,
   type GimmickCard,
   type OwnerLabelSource,
 } from './model.ts';
@@ -52,6 +61,8 @@ export interface OverlaySnapshot {
     title: string;
     /** 내 이벤트 기록(TRN-10)으로 맞춘 이벤트 */
     mine?: boolean;
+    /** 어느 카드의 이벤트인지 모르고, 카드마다 결과가 다르다(D127) */
+    varies?: boolean;
     choices: {
       label: string;
       effects: string[];
@@ -62,6 +73,8 @@ export interface OverlaySnapshot {
   } | null;
   /** 최근에 오른 힌트(최대 6) */
   hints: { name: string; lv: number; important: boolean; uncertain: boolean }[];
+  /** 못 받은 힌트(TRN-14). 없거나 덱을 모르거나 끝난 육성이면 생략 */
+  missing?: MissingHintView[];
   /** 서포트 카드별 남은 이벤트 */
   remaining: { label: string; remaining: number; total: number; important: number }[];
   attribution: string | null;
@@ -75,6 +88,14 @@ export interface OverlaySnapshot {
   unknownEvent?: { title: string };
   /** 덱에서 챙기려 했지만 놓친 스킬(TRN-11). 없으면 생략 */
   missed?: MissedView[];
+  /** 지금 할 만한 일(TRN-13, 최대 2). 없으면 생략 */
+  advice?: AdviceView[];
+  /** 이번 턴에 눌러 본 훈련 비교(TRN-13 2단계). 두 개 이상 눌러 보기 전에는 생략 */
+  compare?: TrainingComparison;
+  /** 시나리오의 값(TRN-13 3단계). 읽지 않았으면 생략 */
+  scenario?: ScenarioPlan;
+  /** 이 패널이 게임의 읽을 자리를 덮음(전체 화면 공유, D85). 없으면 생략 */
+  cover?: NonNullable<TrainingCover>;
 }
 
 export interface OverlayDeckSlot {
@@ -90,6 +111,8 @@ interface SnapshotInput {
   eventOnScreen: boolean;
   events: EventIndex | null;
   skills: SkillDictionary | null;
+  /** 스킬 단계(◎를 배웠으면 ○의 힌트도 뺀다) */
+  tiers?: BudgetSkills | null;
   profile: GoalProfile | null;
   names: OwnerLabelSource | null;
   attribution: string | null;
@@ -97,6 +120,11 @@ interface SnapshotInput {
   deck?: readonly DeckSlotView[] | null;
   gimmicks?: readonly GimmickCard[] | null;
   myEvents?: MyEventIndex | null;
+  cover?: TrainingCover;
+  advice?: readonly AdviceView[];
+  compare?: TrainingComparison | null;
+  scenario?: ScenarioPlan | null;
+  missing?: readonly MissingHintView[];
 }
 
 export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
@@ -109,12 +137,17 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
     turn: s ? overlayTurn(s) : null,
     event: shown.event,
     hints: s ? overlayHints(s, i) : [],
+    ...(i.missing?.length ? { missing: [...i.missing] } : {}),
     remaining: s && i.events ? overlayRemaining(s, i.events, i) : [],
     attribution: i.attribution,
     ...(i.diag ? { diag: i.diag } : {}),
     ...(i.deck ? { deck: overlayDeck(i.deck, i.names) } : {}),
     ...(i.gimmicks?.length ? { gimmicks: [...i.gimmicks] } : {}),
     ...(shown.unknownEvent ? { unknownEvent: shown.unknownEvent } : {}),
+    ...(i.cover ? { cover: i.cover } : {}),
+    ...(i.compare ? { compare: i.compare } : {}),
+    ...(i.scenario ? { scenario: i.scenario } : {}),
+    ...(i.advice?.length ? { advice: [...i.advice] } : {}),
     ...(missed.length ? { missed: missedView(missed) } : {}),
   };
 }
@@ -123,7 +156,7 @@ function overlayTurn(s: TrainingState): OverlaySnapshot['turn'] {
   const t = latestTurn(s);
   if (!t) return null;
   return {
-    label: turnLabel(t.turn),
+    label: snapshotLabel(t),
     stats: t.stats,
     skillPt: t.skillPt,
     mood: t.mood ? (m.mood[t.mood] ?? null) : null,
@@ -140,18 +173,22 @@ function shownEvent(
   const cur = s.current;
   if (!cur) return { event: null };
   const known = cur.eventId ? i.events?.byId(cur.eventId) : undefined;
+  // 고를 것이 없으면(결과가 정해진 이벤트) 알리지 않는다: 버블의 '!'는 이 값으로 뜬다(D114)
+  if (known && !known.event.choices.some((c) => c.kind === 'choice')) return { event: null };
   if (known) {
     const planned = i.events && plannedNow(s, i.events);
+    const labels = choiceLabels(known, cur);
     const list = plannedFirst(known.event.choices, (c) => c.index === planned?.choiceIndex);
     return {
       event: {
         title: known.event.nameKo,
+        ...(i.events && variesByCard(i.events, known) ? { varies: true } : {}),
         choices: list.map((c) => {
           const sum = summarizeChoice(c);
           return {
-            label: c.label ?? m.helper.choice(c.index),
+            label: labels[known.event.choices.indexOf(c)] ?? m.helper.choice(c.index),
             effects: describeChoice(sum),
-            important: sum.hints.some((h) => isImportant(gradeOf(i.profile, h.skillId))),
+            important: choiceHints(sum).some((h) => isImportant(gradeOf(i.profile, h.skillId))),
             ...(planned?.choiceIndex === c.index ? { planned: plannedView(planned) } : {}),
           };
         }),
@@ -160,6 +197,7 @@ function shownEvent(
   }
   // 내 기록으로 맞춘 이벤트: 저장한 선택지와 결과 문구
   const my = cur.myEventId ? i.myEvents?.byId(cur.myEventId) : undefined;
+  if (my && !my.choices.length) return { event: null };
   if (my)
     return {
       event: {
@@ -173,14 +211,15 @@ function shownEvent(
       },
     };
   // 데이터에도 내 기록에도 없는 이벤트: 제목만(저장은 앱 창에서, 버블은 단추를 연결한 뒤)
-  return !cur.eventId && cur.title
+  return !cur.eventId && cur.title && hasChoices(cur.choices)
     ? { event: null, unknownEvent: { title: cur.title } }
     : { event: null };
 }
 
-/** 목표 스킬 먼저, Lv 높은 순으로 6개 */
+/** 아직 배우지 않은 힌트. 목표 스킬 먼저, Lv 높은 순으로 6개 */
 function overlayHints(s: TrainingState, i: SnapshotInput): OverlaySnapshot['hints'] {
-  return hintRows(s, i.skills)
+  return hintRows(s, i.skills, { tiers: i.tiers ?? null })
+    .filter((h) => !h.acquired)
     .map((h) => ({
       name: h.name,
       lv: h.hintLv,

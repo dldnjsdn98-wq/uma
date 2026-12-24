@@ -41,6 +41,24 @@ vi.mock('./data.ts', async () => {
             ],
             raw: [],
           },
+          // 조건 하나에 힌트가 여럿. 목표 스킬은 뒤에 있다
+          ...(id === 's2'
+            ? [
+                {
+                  when: '달성 보상',
+                  rewards: [
+                    { type: 'skillHint' as const, skillId: null, nameKo: '모르는 스킬', hintLv: 2 },
+                    {
+                      type: 'skillHint' as const,
+                      skillId: '200762',
+                      nameKo: '외장 탱크',
+                      hintLv: 2,
+                    },
+                  ],
+                  raw: [],
+                },
+              ]
+            : []),
         ],
       },
       {
@@ -97,7 +115,13 @@ vi.mock('@uma/workers/vision', () => ({
 vi.mock('@uma/workers/ocr', () => ({ ocrEngine: () => null }));
 vi.mock('@uma/capture', async (orig) => ({
   ...(await orig<typeof CaptureNs>()),
-  createCapturePipeline: () => ({ run: async () => {}, pause() {}, resume() {}, stop() {} }),
+  // 실제처럼 끊을 때까지 돈다
+  createCapturePipeline: () => ({
+    run: () => new Promise<void>(() => {}),
+    pause() {},
+    resume() {},
+    stop() {},
+  }),
 }));
 vi.mock('@uma/feature-skill-budget/selectors', async () => {
   const { signal } = await import('@preact/signals');
@@ -105,7 +129,7 @@ vi.mock('@uma/feature-skill-budget/selectors', async () => {
 });
 vi.mock('@uma/feature-guides/selectors', async () => {
   const { signal } = await import('@preact/signals');
-  return { scenarioGimmicks: signal(null) };
+  return { scenarioGimmicks: signal(null), activeGuideTargets: signal(null) };
 });
 vi.mock('@uma/feature-deck/selectors', async () => {
   const { signal } = await import('@preact/signals');
@@ -255,8 +279,53 @@ describe('육성 도우미 화면', () => {
     expect(S.state.value.hints['200762']!.hintLv).toBe(3);
   });
 
+  it("'확인 필요'인 힌트는 [맞음]으로 푼다. Lv은 그대로다(D198)", () => {
+    S.append({ kind: 'hint', text: '좋은 출빌의 힌트 Lv이 2 올랐다!' }, 'n2');
+    show();
+    expect(S.state.value.hints['200012']).toMatchObject({ hintLv: 2, uncertain: true });
+    expect(screen.getByText(m.hints.check)).toBeTruthy();
+    fireEvent.click(btn(m.hints.confirmLabel('좋은 출발')));
+    expect(S.state.value.hints['200012']).toMatchObject({ hintLv: 2, uncertain: false });
+    expect(screen.queryByText(m.hints.check)).toBeNull();
+  });
+
+  it('배운 스킬은 맨 아래에 획득으로 보이고 필요 Pt가 빈다(D180)', () => {
+    S.setHint('200012', 3);
+    S.setAcquired('200762', true);
+    show();
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(rows[0]!.textContent).toContain('좋은 출발');
+    expect(rows[0]!.textContent).not.toContain(m.deckSkills.acquired);
+    expect(rows[1]!.textContent).toContain('외장 탱크');
+    expect(rows[1]!.textContent).toContain(m.deckSkills.acquired);
+    expect(rows[1]!.textContent).not.toContain('162');
+  });
+
+  it('거듭 읽은 못 맞춘 이벤트는 한 줄이고, 고르기와 무시가 모두에 적용된다(D180)', () => {
+    const lost = (key: string, title: string, ...choices: string[]) =>
+      S.append({ kind: 'event', title, choices }, key);
+    lost('x1', '스틸 인 러브 등장!', '함께 달리자', '오늘은 쉬자');
+    lost('x2', '스틸 안 러브 등장!');
+    lost('x3', '스틸 인 러브 등장!');
+    lost('y1', '무인도 프로젝트, 시동!');
+    lost('y2', '무인도 프로젝트, 시동!', '섬을 둘러본다', '집을 짓는다');
+    show();
+    tab(m.tabs.events);
+    expect(screen.getAllByRole('button', { name: m.review.reject })).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole('button', { name: m.review.reject })[1]!);
+    expect(S.state.value.rejected).toEqual(['y1', 'y2']);
+    fireEvent.click(btn(m.review.eventPick));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('option', { name: /다른 이벤트/ }),
+    );
+    expect(S.state.value.unresolved).toEqual([]);
+    expect(S.state.value.seen['s2']).toBeTruthy();
+  });
+
   it('남은 이벤트: 카드별 남은 수, 발생 체크, 못 맞춘 이벤트 고르기·무시', () => {
-    S.append({ kind: 'event', title: '전혀 모르는 제목', choices: [] }, 'e2');
+    S.append({ kind: 'event', title: '전혀 모르는 제목', choices: ['가자!', '쉬자!'] }, 'e2');
+    // 고를 것이 없는 이벤트는 보이지 않는다(D194)
+    S.append({ kind: 'event', title: '레이스를 마치고', choices: [] }, 'e3');
     show();
     tab(m.tabs.events);
     const owner = () => btn(/카드30001.*남음/);
@@ -273,8 +342,20 @@ describe('육성 도우미 화면', () => {
       eventId: 's2',
     });
     expect(screen.queryByText('전혀 모르는 제목')).toBeNull();
+    expect(screen.queryByText('레이스를 마치고')).toBeNull();
+    expect(screen.queryByText(m.review.title)).toBeNull();
     fireEvent.click(owner());
     expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+
+  it('이벤트 선택지: 조건이 붙은 칩은 뒤에 있는 목표 스킬에도 별을 붙인다', () => {
+    S.append({ kind: 'event', title: '다른 이벤트', choices: ['가', '나'] }, 'e9');
+    show();
+    tab(m.tabs.now);
+    const chip = (text: string) => screen.getByText(text).closest('.uma-chip')!;
+    const both = '힌트 모르는 스킬 Lv2 · 힌트 외장 탱크 Lv2 (달성 보상)';
+    expect(chip(both).querySelector('svg')).toBeTruthy();
+    expect(chip('스피드 +10').querySelector('svg')).toBeNull();
   });
 
   it('이벤트 선택지: 결과·확률 표시. 못 찾은 이벤트는 저장·고르기', () => {
@@ -285,7 +366,15 @@ describe('육성 도우미 화면', () => {
     expect(screen.getByText('선택지 2')).toBeTruthy();
     expect(screen.getByText(m.helper.branched)).toBeTruthy();
     cleanup();
-    S.append({ kind: 'event', title: '전혀 모르는 제목', choices: [] }, 'e2');
+    // 고를 것이 없으면(훈련 이름, 이야기) 못 찾았다고 알리지 않는다(D141)
+    S.append({ kind: 'event', title: '괴짜 기자, 등장!?', choices: [] }, 'e1b');
+    show();
+    tab(m.tabs.now);
+    expect(screen.getByText(`${m.helper.noChoice}: 괴짜 기자, 등장!?`)).toBeTruthy();
+    expect(screen.queryByText(new RegExp(m.helper.unmatched))).toBeNull();
+    cleanup();
+    const choices = ['오늘은 여기까지 하자', '물 주는 거 도와줄까?'];
+    S.append({ kind: 'event', title: '전혀 모르는 제목', choices }, 'e2');
     show();
     tab(m.tabs.now);
     expect(screen.getByText(`${m.helper.unmatched}: 전혀 모르는 제목`)).toBeTruthy();
@@ -430,6 +519,22 @@ describe('육성 도우미 화면', () => {
     show();
     fireEvent.click(btn('육성 닫기'));
     await waitFor(() => expect(S.activeId.value).toBeNull());
+  });
+
+  it('끝낸 뒤에도 연결은 남고, [새 육성 시작]으로 이어 간다(D87)', async () => {
+    show();
+    fireEvent.click(btn(m.connect));
+    fireEvent.click(await screen.findByText('게임 창'));
+    await screen.findByText(m.live.preparing);
+    started.length = 0;
+    const before = S.activeId.value;
+    fireEvent.click(btn(m.end));
+    expect(await screen.findByText(m.live.nextRun)).toBeTruthy();
+    expect(S.live.value).not.toBeNull();
+    fireEvent.click(btn(m.live.startNext));
+    await waitFor(() => expect(S.activeId.value).not.toBe(before));
+    await waitFor(() => expect(screen.queryByText(m.live.nextRun)).toBeNull());
+    expect(S.live.value).not.toBeNull();
   });
 
   it('연결: 창을 고르면 인식 중, 일시 정지·다시 시작·연결 끊기', async () => {

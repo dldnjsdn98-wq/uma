@@ -8,7 +8,7 @@
  * 기준을 최소 매치 수보다 낮게 둔다. 측정한 사진에서는 결과가 모두 같았지만(D57) 겨우 통과하는 카드까지 보장하지는 않는다.
  */
 import { packDescriptors, pickRows, ratioMatches, type PackedDescriptors } from './exact-knn.ts';
-import type { MatchHit } from './group.ts';
+import type { PlacedHit } from './group.ts';
 import { createLshIndex, type LshIndex } from './lsh.ts';
 import {
   AbortError,
@@ -43,7 +43,7 @@ export function createPhotoMatcher(cv: OpenCv, base?: Partial<MatchParams>): Fea
       };
       if (opts.signal?.aborted) throw new AbortError();
       const photo = detectFeatures(cv, image, p);
-      const hits: MatchHit[] = [];
+      const hits: PlacedHit[] = [];
       try {
         // 기다리는 동안 WASM 메모리가 늘면 원본 배열이 무효가 될 수 있어 복사본만 쓴다
         const all = packDescriptors(photo.descriptors.data as Uint8Array, photo.count);
@@ -96,12 +96,12 @@ function matchExact(
   photo: PhotoFeatures,
   all: PackedDescriptors,
   p: MatchParams,
-): MatchHit | null {
+): PlacedHit | null {
   const pairs: PointPairs = { template: [], photo: [] };
   ratioMatches(query, all, p.ratio, (q, r) => {
     pairs.template.push(t.points[q * 2]!, t.points[q * 2 + 1]!);
     pairs.photo.push(photo.x[r]!, photo.y[r]!);
   });
   if (pairs.template.length / 2 < p.minGoodMatches) return null;
-  return withHomography(cv, pairs, p, (h) => toHit(t, h));
+  return withHomography(cv, pairs, p, (h) => toHit(t, h, pairs));
 }

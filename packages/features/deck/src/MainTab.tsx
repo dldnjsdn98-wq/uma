@@ -301,13 +301,14 @@ function Presets({ ctx, presets }: { ctx: DesignContext; presets: readonly Prese
       <h3 id="deck-presets" class="deck-h">
         {m.main.presetsTitle}
       </h3>
+      {presets.some((p) => p.missing.length > 0) && <p class="uma-muted">{m.main.missingHelp}</p>}
       <ul class="deck-lines">
         {presets.map((p) => (
           <li key={`${p.guideKey}:${p.preset.id}`} class="deck-stack deck-preset">
             <div class="deck-row">
               <span class="uma-strong">{p.preset.label}</span>
               {p.missing.length > 0 && (
-                <Badge tone="warn" icon="warning" title={m.main.missingHelp}>
+                <Badge tone="warn" icon="warning">
                   {m.main.missing(p.missing.length)}
                 </Badge>
               )}

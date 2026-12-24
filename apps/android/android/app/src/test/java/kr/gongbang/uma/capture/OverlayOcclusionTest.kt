@@ -88,4 +88,16 @@ class OverlayOcclusionTest {
     fun `재현 - 바탕색만 보던 전의 판정은 옅은 패널을 놓친다`() {
         assertEquals(false, OverlayOcclusion.matchesColor(IntArray(300) { over(gray(60), 0.8f) }, panel))
     }
+
+    @Test
+    fun probeIsSkippedOnlyWhenBubbleCoversTheStripOrItsEdges() {
+        val panel = Box(100, 200, 800, 600)
+        fun covered(b: Box?) = OverlayOcclusion.probeCovered(panel, 40, b)
+        assertTrue(covered(Box(90, 180, 150, 150))) // 왼쪽 위 모서리를 덮음
+        assertTrue(covered(Box(200, 40, 150, 155))) // 바로 위(뒤의 색을 읽는 줄)
+        assertFalse(covered(Box(100, 240, 150, 150))) // 띠 아래
+        assertFalse(covered(Box(750, 180, 150, 150))) // 오른쪽 위
+        assertFalse(covered(Box(100, 30, 150, 150))) // 띄워서 비켜 둔 자리
+        assertFalse(covered(null))
+    }
 }

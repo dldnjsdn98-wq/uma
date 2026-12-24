@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.View
 import android.view.WindowManager
@@ -15,18 +16,20 @@ import androidx.core.content.ContextCompat
 import java.util.concurrent.CopyOnWriteArraySet
 import kr.gongbang.uma.MainActivity
 import kr.gongbang.uma.R
+import kr.gongbang.uma.capture.CaptureSession
 import kr.gongbang.uma.capture.OverlayOcclusion
 import org.json.JSONObject
 
 /**
  * 게임 위에 떠 있는 버블(배지) + 접이식 패널(작은 WebView). "다른 앱 위에 표시" 권한이 있어야 한다.
- * - 버블: 끌어서 옮기고(놓으면 가장자리에 붙음), 누르면 패널을 펼치거나 접는다.
+ * - 버블: 끌어서 옮기고(놓으면 가장자리에 붙음, 화면 아래 가운데 닫기 자리에 놓으면 닫힘), 누르면 패널을 펼치거나 접는다.
+ *   늘 패널보다 위에 있고, 펼친 패널과 겹치면 옆으로 비켜 둔다(기억한 자리는 그대로, 접으면 되돌아간다).
  * - 패널: 위쪽 손잡이로 옮기고 오른쪽 아래 손잡이로 크기를 바꾼다. 투명도 조절.
  * - 위치·크기·투명도는 OverlayPrefs에 화면 비율로 기억하고, 화면이 회전하면 화면 안으로 다시 맞춘다.
  * 패널은 게임 입력을 가로채지 않는다(포커스를 받지 않음, 패널 밖 터치는 게임으로 간다).
  *
  * 여기는 창을 띄우고 없애는 상태와 알림만 맡는다. 뷰는 BubbleWindow·PanelWindow, WebView는 PanelWeb,
- * 끌기는 OverlayTouch, 화면 크기·안전 영역은 OverlayScreen. [occluders] 읽기 말고는 모두 메인 스레드에서 쓴다.
+ * 끌기는 OverlayTouch, 화면 크기·안전 영역은 OverlayScreen. [occluders]·[draggingUntil] 읽기 말고는 모두 메인 스레드에서 쓴다.
  */
 object OverlayController {
     /** 앱 컨텍스트에서 만든 것들(처음 show 때 한 번) */
@@ -34,11 +37,13 @@ object OverlayController {
         val prefs = OverlayPrefs(app)
         val wm: WindowManager = app.getSystemService(WindowManager::class.java)
         val screen = OverlayScreen(app, wm)
+        val closeTarget = CloseTarget(app, wm, screen)
     }
 
     private val main = Handler(Looper.getMainLooper())
     private var env: Env? = null
     private var bubble: BubbleWindow? = null
+    private var bubbleTouch: BubbleTouch? = null
     private var panel: PanelWindow? = null
     private var expanded = false
     private var clickThrough = false
@@ -82,6 +87,14 @@ object OverlayController {
 
     @Volatile
     var occluders = Occluders(null, null, 0, 0)
+        private set
+
+    /**
+     * 이 시각(elapsedRealtime)까지는 버블을 끄는 중이다. 움직이는 버블과 닫기 자리가 찍힌 프레임을 캡처 서비스가 보내지 않게
+     * 한다. 창을 없앤 뒤에도 앞서 찍힌 그림이 늦게 올 수 있어 잠깐 더 둔다.
+     */
+    @Volatile
+    var draggingUntil = 0L
         private set
 
     private fun snapshotOccluders() {
@@ -131,9 +144,12 @@ object OverlayController {
         snapshotOccluders()
         onStateChange?.invoke()
         stateListeners.forEach { it() }
-        // 패널(T15 오버레이)의 클릭 통과 단추가 지금 상태를 보이게 한다
-        postToPanel(JSONObject().put("type", "state").put("open", shown).put("clickThrough", clickThrough).toString())
+        postStateToPanel()
     }
+
+    /** 패널(T15 오버레이)의 클릭 통과 단추와 안내 띠가 지금 상태를 보이게 한다 */
+    private fun postStateToPanel() =
+        postToPanel(JSONObject().put("type", "state").put("open", shown).put("clickThrough", clickThrough).toString())
 
     fun permitted(ctx: Context): Boolean = Settings.canDrawOverlays(ctx)
 
@@ -148,24 +164,55 @@ object OverlayController {
         val e = env ?: Env(ctx.applicationContext).also { env = it }
         if (!permitted(e.app)) return false
         if (bubble != null) return true
+        // 창 순서는 띄운 차례다. 빈 패널 창을 먼저 숨겨서 띄워, 펼친 패널이 버블을 덮지 않게 한다(덮으면 누를 수 없다)
+        addPanel(e)
         val b = BubbleWindow(e.app, e.screen, e.prefs)
-        b.root.setOnTouchListener(BubbleTouch(e.screen, b.params, e.prefs, bubbleActions(b)))
+        val touch = BubbleTouch(e.screen, b.params, e.prefs, bubbleActions(e, b))
+        b.root.setOnTouchListener(touch)
         b.root.addOnAttachStateChangeListener(detachWatcher)
         e.wm.addView(b.root, b.params)
         bubble = b
+        bubbleTouch = touch
         b.style(clickThrough)
         e.app.registerComponentCallbacks(rotation)
         changed()
         return true
     }
 
-    private fun bubbleActions(b: BubbleWindow) = object : BubbleTouch.Actions {
-        override fun moved() = updateLayout(b.root, b.params)
+    private fun bubbleActions(e: Env, b: BubbleWindow) = object : BubbleTouch.Actions {
+        override fun dragStarted() {
+            draggingUntil = Long.MAX_VALUE
+            dragScreen = e.screen.size()
+            e.closeTarget.show()
+        }
+
+        override fun moved() {
+            if (!b.root.isAttachedToWindow) return
+            updateLayout(b.root, b.params)
+            e.closeTarget.track(b.params.run { OverlayGeometry.Box(x, y, width, height) }, b.root)
+        }
+
+        override fun dragEnded(released: Boolean): Boolean {
+            val close = released && e.closeTarget.over
+            e.closeTarget.hide()
+            draggingUntil = SystemClock.elapsedRealtime() + DRAG_SETTLE_MS
+            // 버블의 터치 콜백 안에서 그 창을 없애지 않도록 다음 차례에 닫는다
+            if (close) main.post { if (bubble === b) closeByDrag(e) }
+            return close
+        }
 
         override fun tapped() = setExpanded(!expanded)
 
         // 클릭 통과 켜고 끄기(통과 중에는 패널을 누를 수 없으므로 버블로 끈다)
         override fun longPressed() = setClickThrough(!clickThrough, fromBubble = true)
+    }
+
+    /** 패널의 [닫기]와 같다: 화면 인식은 계속된다. 인식 중에 처음이면 그렇다고 한 번 알린다 */
+    private fun closeByDrag(e: Env) {
+        hide()
+        if (!CaptureSession.running || e.prefs.closeHintShown) return
+        e.prefs.closeHintShown = true
+        Toast.makeText(e.app, R.string.overlay_closed_hint, Toast.LENGTH_LONG).show()
     }
 
     private val detachWatcher = object : View.OnAttachStateChangeListener {
@@ -187,18 +234,36 @@ object OverlayController {
 
     fun hide() {
         if (env == null) return
-        collapse()
-        dropPanel()
+        expanded = false
+        // 버블부터 없앤다: 패널을 접으며 버블이 기억한 자리로 되돌아가는 모습이 보이지 않게
         val b = bubble
         if (b != null) {
             safeRemove(b.root)
             forgetBubble()
         }
+        dropPanel()
         snapshotOccluders()
         if (b != null) changed()
     }
 
+    /** 버블을 기억한 자리에, 펼친 패널과 겹치면 그 옆에 둔다. 끄는 중이면 손가락을 따라가게 둔다 */
+    private fun placeBubble() {
+        val e = env ?: return
+        val b = bubble ?: return
+        if (bubbleTouch?.dragging == true) return
+        val open = if (expanded) panel?.params?.run { OverlayGeometry.Box(x, y, width, height) } else null
+        b.place(e.prefs, open)
+        try {
+            updateLayout(b.root, b.params)
+        } catch (x: IllegalArgumentException) {
+            // 시스템이 창을 먼저 떼어 냈다: detachWatcher가 곧 정리한다
+        }
+    }
+
     private fun forgetBubble() {
+        // 끌던 중이면 닫기 자리도 함께 없앤다
+        bubbleTouch?.cancel()
+        bubbleTouch = null
         env?.app?.unregisterComponentCallbacks(rotation)
         bubble = null
     }
@@ -226,36 +291,42 @@ object OverlayController {
         val was = expanded
         expanded = false
         panel?.root?.visibility = View.GONE
-        if (was) changed()
+        if (was) {
+            placeBubble()
+            changed()
+        }
     }
 
     private fun expand() {
         val e = env
-        if (e == null || bubble == null) return
+        val p = panel
+        if (e == null || bubble == null || p == null) return
         expanded = true
-        val existing = panel
-        if (existing != null) {
-            existing.root.visibility = View.VISIBLE
-            relayout()
-            changed()
-            return
-        }
-        val p = PanelWindow(e.app, e.screen, e.prefs, PanelWeb(e.app, ::handlePanelMessage, ::onPanelGone))
-        val attached = { panel != null }
-        val update = { updateLayout(p.root, p.params) }
-        p.grip.setOnTouchListener(PanelMoveTouch(e.screen, p.params, e.prefs, attached, update))
-        p.resize.setOnTouchListener(PanelResizeTouch(e.screen, p.params, e.prefs, attached, update))
-        e.wm.addView(p.root, p.params)
-        panel = p
-        if (clickThrough) setClickThrough(true) else changed()
+        if (p.web == null) p.attach(PanelWeb(e.app, ::handlePanelMessage, ::onPanelGone))
+        p.root.visibility = View.VISIBLE
+        placeWindows()
+        changed()
     }
 
-    /** 패널 렌더러가 죽었다: 패널만 버리고 버블은 둔다. 다음에 펼칠 때 새로 만든다 */
+    private fun addPanel(e: Env) {
+        dropPanel() // 앞서 버블을 띄우지 못해 남은 창이 있으면
+        val p = PanelWindow(e.app, e.screen, e.prefs)
+        val attached = { panel != null }
+        val update = { updateLayout(p.root, p.params) }
+        p.grip.setOnTouchListener(PanelMoveTouch(e.screen, p.params, e.prefs, attached, update, ::placeBubble))
+        p.resize.setOnTouchListener(PanelResizeTouch(e.screen, p.params, e.prefs, attached, update, ::placeBubble))
+        p.root.visibility = View.GONE
+        p.setTouchable(!clickThrough)
+        e.wm.addView(p.root, p.params)
+        panel = p
+    }
+
+    /** 패널 렌더러가 죽었다: WebView만 버리고 버블과 빈 창은 둔다. 다음에 펼칠 때 새로 만든다 */
     private fun onPanelGone(web: PanelWeb) {
         // 그 WebView의 콜백 안에서 없애지 않도록 다음 차례에. 그사이 새로 만든 패널은 건드리지 않는다
         main.post {
             if (panel?.web === web) {
-                dropPanel()
+                panel?.dropWeb()
                 collapse()
             }
         }
@@ -264,7 +335,7 @@ object OverlayController {
     private fun dropPanel() {
         panel?.let {
             safeRemove(it.root)
-            it.web.view.destroy()
+            it.dropWeb()
         }
         panel = null
     }
@@ -288,6 +359,11 @@ object OverlayController {
             return
         }
         when (type) {
+            // 새로 뜬 패널은 이제부터 받는다: 그 전에 보낸 상태는 닿지 않았으므로 다시 보낸다(D199). 내용은 앱이 보낸다
+            "ready" -> {
+                postStateToPanel()
+                onPanelMessage?.invoke(json)
+            }
             "open-app" -> openApp()
             "collapse" -> collapse()
             // 패널 WebView 콜백 안에서 그 WebView를 없애지 않도록 다음 차례에 닫는다
@@ -346,16 +422,24 @@ object OverlayController {
         override fun onLowMemory() = Unit
     }
 
+    /** 끌기 시작할 때의 화면 크기 */
+    private var dragScreen: Pair<Int, Int>? = null
+
     /** 기억한 비율로 다시 놓고 화면 안으로 맞춘다 */
     private fun relayout() {
+        // 끌던 중에 회전하면 그만두고 기억한 자리로 되돌린다(닫기 자리는 옛 화면 기준이다). 화면 크기가 그대로인 변화는 넘어간다
+        if (env?.screen?.size() != dragScreen) bubbleTouch?.cancel()
+        placeWindows()
+    }
+
+    private fun placeWindows() {
         val e = env ?: return
-        bubble?.let {
-            it.place(e.prefs)
-            updateLayout(it.root, it.params)
-        }
         panel?.let {
             it.place(e.prefs)
             updateLayout(it.root, it.params)
         }
+        placeBubble()
     }
+
+    private const val DRAG_SETTLE_MS = 400L
 }

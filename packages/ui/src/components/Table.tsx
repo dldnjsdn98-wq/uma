@@ -1,6 +1,7 @@
-import type { ComponentChildren, TargetedEvent } from 'preact';
+import type { ComponentChildren, RefObject, TargetedEvent } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Icon } from './Icon.tsx';
+import { focusables } from './layers.ts';
 
 export interface Column<R> {
   key: string;
@@ -157,6 +158,31 @@ function useVirtualRows(total: number, enabled: boolean) {
   };
 }
 
+/** 넘쳐서 스크롤해야 하는데 안에 포커스를 받을 것이 없는지(1px은 반올림 차이) */
+function needsTabStop(wrap: HTMLElement): boolean {
+  const overflows =
+    wrap.scrollHeight > wrap.clientHeight + 1 || wrap.scrollWidth > wrap.clientWidth + 1;
+  // 폰에서 숨긴 열의 버튼은 포커스를 받지 못한다
+  return overflows && !focusables(wrap).some((el) => el.getClientRects().length > 0);
+}
+
+/** 감싼 요소가 키보드 스크롤용 포커스를 받아야 하는지(D161). 그릴 때마다, 그리고 크기가 바뀔 때 다시 본다. drawn: 표를 그렸는지 */
+function useTabStop(wrap: RefObject<HTMLElement>, drawn: boolean): boolean {
+  const [on, setOn] = useState(false);
+  useLayoutEffect(() => {
+    if (wrap.current) setOn(needsTabStop(wrap.current));
+  });
+  useLayoutEffect(() => {
+    const el = wrap.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setOn(needsTabStop(el)));
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => ro.disconnect();
+  }, [drawn]);
+  return on;
+}
+
 /** 머리글 칸. 정렬할 수 있는 열이면 누를 때마다 오름차순 ↔ 내림차순 */
 function HeaderCell<R>({
   column: c,
@@ -236,8 +262,10 @@ export function Table<R>({
 
   const v = useVirtualRows(sorted.length, !!virtual);
   const stacked = useMemo(() => stackedColumns(columns), [columns]);
+  const drawn = rows.length > 0 || !empty;
+  const tabStop = useTabStop(v.wrap, drawn);
 
-  if (rows.length === 0 && empty) return <>{empty}</>;
+  if (!drawn) return <>{empty}</>;
 
   const visible = v.on ? sorted.slice(v.start, v.end) : sorted;
 
@@ -247,6 +275,8 @@ export function Table<R>({
       class="uma-table-wrap"
       style={maxHeight ? { maxHeight } : undefined}
       onScroll={v.onScroll}
+      // 이름은 표와 같다. 랜드마크를 늘리지 않으려고 region 대신 group을 쓴다
+      {...(tabStop && { tabIndex: 0, role: 'group', 'aria-label': caption })}
     >
       <table class="uma-table" aria-rowcount={v.on ? sorted.length + 1 : undefined}>
         {caption && <caption class="uma-visually-hidden">{caption}</caption>}

@@ -5,7 +5,7 @@
  *   <div class="word">선택지 문구</div>
  *   <div class="reward"><div>스피드+10</div><div class="red">체력-5</div><div><a data-uma-skill-code="200352">코너 회복○</a> 힌트 LV+1</div>…</div>
  *
- * - 보상 줄 하나 = `<div>` 하나. "성공 시 :", "G1 :", "또는" 같은 줄은 결과 분기 머리로 본다.
+ * - 보상 줄 하나 = `<div>` 하나. "성공 시 :", "G1 :", "또는", "정열 존 상태일 때" 같은 줄은 결과 분기 머리로 본다.
  * - 알아보지 못한 줄은 버리지 않고 해당 분기의 `raw`에 원문 텍스트로 남긴다(리포트에서 집계).
  */
 import type { EventChoice, EventOutcome, EventReward, StatKey } from '@uma/schema/data';
@@ -115,6 +115,18 @@ function splitLink(
     });
 }
 
+/** 콜론 없이 한 줄로 적힌 조건. 보상 문구와 헷갈리지 않게 줄 전체의 모양으로 본다 */
+const CONDITION_LINES = [
+  /^(?:외출 이벤트 해금 \+ )?정열 존 상태(?:일|가 아닐) 때$/,
+  /^시나리오 링크 시$/,
+  // "컨디션 최상", "컨디션 양호 또는 보통", "컨디션 저조 이상"
+  /^컨디션 (?:최상|양호|보통|저조|최악)(?: (?:이상|이하|또는 (?:양호|보통|저조|최악)))?$/,
+  // 앞 이벤트에서 고른 선택지에 따라 갈림
+  /^「.+」\s*이벤트에서 (?:\d+번째|다른) 선택지 선택(?: 후 성공 시)?$/,
+  // "스마트 팔콘 편성 시", "스마트 팔콘 미편성 시"
+  /^\S.* 미?편성 시$/,
+];
+
 /**
  * 분기 머리: "성공 시 :", "G1 :", "공통 :", "또는" / 같은 줄에 보상이 붙은 "꽝 : 컨디션-1"
  */
@@ -128,6 +140,7 @@ function parseBranchHead(html: string, text: string): ParsedLine | null {
     const rest = parseRewardLine(restHtml);
     if (rest.rewards) return { text, branch: label, rewards: rest.rewards };
   }
+  if (CONDITION_LINES.some((re) => re.test(text))) return { text, branch: text };
   if (text === '또는') return { text, branch: '또는' };
   return null;
 }

@@ -44,9 +44,18 @@ export async function hudFrame(sharp, W, H, t, seed, hint = null) {
   const img = image(W, H, [150, 200, 235]);
   header(img, seed);
   fill(img, 0, 0.05 * H, W, 0.06 * H, [245, 245, 250]);
-  // 체력 막대
-  fill(img, 0.1 * W, 0.12 * H, 0.6 * W, 0.02 * H, [175, 175, 180]);
-  fill(img, 0.1 * W, 0.12 * H, 0.6 * W * (t.energy / 100), 0.02 * H, [90, 200, 90]);
+  // 체력 막대. 게임처럼 안쪽부터 흰 줄·어두운 줄·흰 바탕으로 두른다(인식기가 이 테두리로 막대 끝을 찾는다)
+  const bar = { x: 0.1 * W, y: 0.12 * H, w: 0.6 * W, h: 0.02 * H };
+  for (const [pad, color] of [
+    [0.4, [255, 255, 255]],
+    [0.2, [70, 70, 70]],
+    [0.1, [255, 255, 255]],
+  ]) {
+    const d = Math.max(1, Math.round(bar.h * pad));
+    fill(img, bar.x - d, bar.y - d, bar.w + 2 * d, bar.h + 2 * d, color);
+  }
+  fill(img, bar.x, bar.y, bar.w, bar.h, [115, 115, 115]);
+  fill(img, bar.x, bar.y, bar.w * (t.energy / 100), bar.h, [90, 200, 90]);
   // 훈련 장면(잡음)
   for (let k = 0; k < 14; k++) fill(img, r() * W, (0.16 + r() * 0.55) * H, 40 + r() * 160, 20 + r() * 80, [100 + r() * 100, 150 + r() * 80, 120 + r() * 100].map(Math.round));
   fill(img, 0, 0.785 * H, W, 0.015 * H, PINK);

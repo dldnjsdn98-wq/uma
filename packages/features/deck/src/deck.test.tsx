@@ -16,10 +16,20 @@ import {
   mainPresets,
   obtainableRows,
 } from './model.ts';
+import { buildSkillIndex } from '@uma/domain/skills';
+import type { SkillIndexFile } from '@uma/schema/data';
+import rawIndex from '../../../data/generated/skills/index.json';
 import { MainTab } from './MainTab.tsx';
 import { SlotDrawer } from './SlotDrawer.tsx';
 import { toast } from '@uma/ui';
-import { DEFAULT_DECK_STATE, deckStore, deckStateSchema, setSlot, toggleId } from './store.ts';
+import {
+  DEFAULT_DECK_STATE,
+  deckStore,
+  deckStateSchema,
+  setSlot,
+  toggleId,
+  type DeckState,
+} from './store.ts';
 
 afterEach(cleanup);
 
@@ -42,9 +52,18 @@ describe('저장 형식', () => {
     expect(deckStateSchema.parse(v2)).toMatchObject({ trainee: '100101', shrewd: false });
   });
   it('v2 → v3: 정한 이벤트 선택지는 비운 채로 더하고 나머지는 그대로다', () => {
-    const { eventChoices: _, ...v2 } = { ...DEFAULT_DECK_STATE, shrewd: true, required: ['1'] };
+    const {
+      eventChoices: _,
+      factorExcluded: __,
+      ...v2
+    } = { ...DEFAULT_DECK_STATE, shrewd: true, required: ['1'] };
     const v3 = deckStateSchema.parse(migrateValue(deckStore, v2, 2));
-    expect(v3).toEqual({ ...v2, eventChoices: [] });
+    expect(v3).toEqual({ ...v2, eventChoices: [], factorExcluded: {} });
+  });
+  it('v3 → v4: 목표별 제외는 비운 채로 더하고, 전역 제외와 나머지는 그대로다', () => {
+    const { factorExcluded: _, ...v3 } = { ...DEFAULT_DECK_STATE, excluded: ['7'] };
+    const v4 = deckStateSchema.parse(migrateValue(deckStore, v3, 3));
+    expect(v4).toEqual({ ...v3, factorExcluded: {} });
   });
 });
 
@@ -136,6 +155,68 @@ describe('계산(model)', () => {
     );
     const state = Object.fromEntries(d.requiredStatus.map((r) => [r.skillId, r.state]));
     expect(state).toEqual({ '1': 'deck', '3': 'body', '4': 'inherit' });
+  });
+
+  it('이 목표에서 뺀 스킬은 필수·북마크·계획이어도 인자작 덱에서만 빠진다(FAC-12)', () => {
+    const plan = { cardId: '100101', targetSkills: ['1'] };
+    const all = { ...DEFAULT_DECK_STATE, trainee: '100101', plan, required: ['1', '2'] };
+    const design = (factorExcluded: DeckState['factorExcluded'], goalId = 'g') =>
+      computeDesign({
+        ...ctxOf({ ...all, bookmarked: ['1'], factorExcluded }),
+        profile: { ...profile, goal: { ...profile.goal, id: goalId } },
+      });
+    const targets = (d: ReturnType<typeof design>) => d.coverage.targets.map((t) => t.skillId);
+    const before = structuredClone(profile);
+    const base = design({});
+    expect(targets(base)).toContain('1');
+
+    const d = design({ g: ['1'] });
+    expect(targets(d)).not.toContain('1');
+    expect(d.skills.some((s) => s.id === '1')).toBe(false);
+    expect(d.requiredStatus.map((r) => r.skillId)).toEqual(['2']);
+    expect([...d.mustSkills]).toEqual(['2']);
+    // 목표를 바꾸면 그 목표의 목록을 쓴다
+    expect(targets(design({ g: ['1'] }, 'g2'))).toEqual(targets(base));
+    expect(targets(design({ g: ['1'], g2: ['2'] }, 'g2'))).not.toContain('2');
+    // 예전 전역 제외는 어느 목표에서나 빠진다
+    const global = computeDesign(ctxOf({ ...all, excluded: ['1'] }));
+    expect(targets(global)).not.toContain('1');
+    // 목표와 본육성 덱에서 얻는 스킬은 그대로다
+    expect(profile).toEqual(before);
+    const main = { ...all, mainDeck: setSlot(all.mainDeck, 0, '30001') };
+    expect(obtainableRows(ctxOf({ ...main, factorExcluded: { g: ['1'] } }))).toEqual(
+      obtainableRows(ctxOf(main)),
+    );
+  });
+
+  it('실제 데이터의 ○를 빼면 ◎도 인자작 대상에서 빠지고, 약점 스킬은 넓히지 않는다(FAC-12)', () => {
+    const index = buildSkillIndex(rawIndex as unknown as SkillIndexFile);
+    const id = (name: string) => index.all.find((s) => s.name === name)!.id;
+    const [circle, double, other] = ['마일 코너○', '마일 코너◎', '단독○'].map(id) as [
+      string,
+      string,
+      string,
+    ];
+    const ids = [circle, double, other];
+    const skills = ids.map((skillId, i) => ({ ...profile.skills[i]!, skillId, suitable: true }));
+    const p = { ...profile, skills, index: Object.fromEntries(ids.map((x, i) => [x, i])) };
+    const design = (over: Partial<DeckState>) =>
+      computeDesign({
+        ...ctxOf({ ...DEFAULT_DECK_STATE, required: [double], ...over }),
+        data: { ...data, index },
+        profile: p,
+      });
+    const targets = (over: Partial<DeckState>) => design(over).skills.map((s) => s.id);
+    const g = profile.goal.id;
+    expect(targets({}).sort()).toEqual([...ids].sort());
+    expect(targets({ factorExcluded: { [g]: [circle] } })).toEqual([other]);
+    expect([...design({ factorExcluded: { [g]: [circle] } }).mustSkills]).toEqual([]);
+    expect(targets({ factorExcluded: { [g]: [double] } })).toEqual([other]);
+    // 예전 전역 제외는 그 id만 뺀다
+    expect(targets({ excluded: [circle] }).sort()).toEqual([double, other].sort());
+    const weak = design({ factorExcluded: { [g]: [id('시계(우) 방향○')] } }).excludedSkills;
+    expect(weak.has(id('시계(우) 방향◎'))).toBe(true);
+    expect(weak.has(id('시계(우) 방향×'))).toBe(false);
   });
 
   it('인자 비교: 우선 후보부터', () => {
@@ -244,7 +325,10 @@ describe('이벤트 선택지(DECK-14)', () => {
     skillIds,
   });
   const locked = ['30001', '30002', null, null, null, null];
-  const eventChoices = [choice('30001', 's30001-a', ['1']), choice('30002', 's30002-b')];
+  const eventChoices = [
+    choice('30001', 's30001-a', ['1']),
+    { ...choice('30002', 's30002-b', ['4']), auto: true },
+  ];
 
   it('저장한 선택지를 deckSelection으로 공개한다', async () => {
     await deckState.set({ ...DEFAULT_DECK_STATE });
@@ -380,6 +464,11 @@ describe('공략 편성 적용(DECK-05)', () => {
       await new Promise((r) => setTimeout(r, 0));
     });
     expect(deckState.value.value.mainDeck).toEqual(before);
+  });
+  it('미보유 카드를 어떻게 넣는지 제목 아래에 한 번 적는다(D63)', () => {
+    const { container } = render(<PresetHarness />);
+    expect(screen.getAllByText(/나머지는 빈칸으로 둬요/)).toHaveLength(1);
+    expect(container.querySelector('.deck-preset [title]')).toBeNull();
   });
   it('저장에 실패하면 적용됨이라고 알리지 않는다(D19)', async () => {
     await deckState.set({ ...DEFAULT_DECK_STATE });

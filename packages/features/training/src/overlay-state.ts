@@ -9,8 +9,12 @@ import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { scenarioGimmicks } from '@uma/feature-guides/selectors';
 import type { OverlayState } from '@uma/platform';
 import { getPlatform, intents } from '@uma/runtime';
-import { catalog, deckEvents, names, scenarios, skills } from './data.ts';
+import { adviceNow, compareNow, scenarioNow } from './advice/advice-state.ts';
+import { catalog, deckEvents, names, scenarios, skills, tiers } from './data.ts';
+import { cover, eventHeld } from './frame-watch.ts';
 import { deckSlotViews, type DeckSlotView } from './deck-view.ts';
+import { missingRaw } from './missing-state.ts';
+import { missingHintViews, type MissingHintView } from './missing-view.ts';
 import { gimmickCards, gimmickScreenOf, type GimmickCard } from './model.ts';
 import { listenOverlayActions } from './overlay-actions.ts';
 import { overlaySnapshot, type OverlaySnapshot } from './overlay-model.ts';
@@ -52,13 +56,23 @@ export const gimmickNow = computed<GimmickCard[]>(() => {
   });
 });
 
+/** 못 받은 힌트(TRN-14)의 표시용 값 */
+export const missingNow = computed<MissingHintView[]>(() =>
+  missingHintViews(missingRaw.value, (id) => tiers.value?.byId(id)?.name, names),
+);
+
 const snapshot = computed<OverlaySnapshot>(() =>
   overlaySnapshot({
     state: activeId.value ? state.value : null,
     live: live.value ? (paused.value ? 'paused' : 'on') : 'off',
-    eventOnScreen: screenKind.value === 'training-event',
+    // 패널이 제목을 덮어 화면을 못 알아보는 동안에도 보던 선택지는 그대로 둔다(D85)
+    eventOnScreen:
+      !state.value.ended &&
+      (screenKind.value === 'training-event' || (screenKind.value === 'other' && eventHeld.value)),
+    cover: cover.value,
     events: deckEvents.value?.index ?? null,
     skills: skills.value,
+    tiers: tiers.value,
     profile: activeGoalProfile.value,
     names,
     attribution: deckEvents.value?.attribution ?? null,
@@ -66,6 +80,10 @@ const snapshot = computed<OverlaySnapshot>(() =>
     deck: activeId.value ? deckSlots.value : null,
     gimmicks: activeId.value ? gimmickNow.value : null,
     myEvents: myEventIndex.value,
+    advice: adviceNow.value,
+    compare: compareNow.value,
+    scenario: scenarioNow.value,
+    missing: missingNow.value,
   }),
 );
 

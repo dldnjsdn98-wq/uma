@@ -145,6 +145,29 @@ describe('공략 화면(GDE-01·02)', () => {
     expect(button.disabled).toBe(true);
   });
 
+  it('분류·데이터에 없는 스킬과 목표 버튼의 설명을 글자와 도움말로 읽을 수 있다(D63: 폰은 title을 못 읽음)', async () => {
+    const example = structuredClone(guides);
+    const closer = example.flatMap((g) => g.groups).find((g) => g.id === 'closer')!;
+    closer.required = [
+      { id: null, name: '힐 스킬', category: 'heal' },
+      { id: null, name: '없는 스킬' },
+    ] as typeof closer.required;
+    loadGuidesData.mockResolvedValue({
+      guides: example,
+      competitions: competitions.items,
+      catalog,
+    });
+    show('cm39', 'open=cm39/campaign:group-closer');
+    const chips = within(await screen.findByRole('group', { name: '필수 스킬' }));
+    expect(chips.getByText('힐 스킬').textContent).toBe('힐 스킬 (분류 — 목표에 맞는 스킬로 펼침)');
+    expect(chips.getByText('없는 스킬').textContent).toBe('없는 스킬 (데이터 없음)');
+    fireEvent.click(screen.getByRole('button', { name: '목표로 설정 도움말' }));
+    const help = await screen.findByRole('tooltip');
+    expect(help.textContent).toContain('이 대회와 각질로 목표를 바꾸고 필수 스킬을 넣어요');
+    expect(screen.getByRole('dialog').querySelector('[title*="요"]')).toBeNull();
+    expect(setGoalFrom).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['cm39', loadGuidesData, 'guide-list'],
     ['scenario/mujinto', loadScenarioData, 'gimmick-list'],

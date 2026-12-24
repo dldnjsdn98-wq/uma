@@ -1,5 +1,12 @@
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
-import { matchEventTitle, plannedNow, summarizeChoice } from '@uma/domain/training';
+import {
+  choiceLabels,
+  hasChoices,
+  matchEventTitle,
+  plannedNow,
+  choiceHints,
+  summarizeChoice,
+} from '@uma/domain/training';
 import { Badge, Button, Chip, ChipGroup, EmptyState } from '@uma/ui';
 import { useState } from 'preact/hooks';
 import { deckEvents, names } from './data.ts';
@@ -33,17 +40,23 @@ export function HelperTab() {
       }}
     />
   );
+  // 훈련 이름·이야기처럼 고를 것이 없으면 못 찾은 것으로 알리지 않는다(D141). 선택지를 못 읽었을 수도 있어 저장은 남긴다
+  const quiet = !hasChoices(cur.choices);
   if (!ev)
     return (
       <>
         <EmptyState
-          icon="warning"
-          title={`${m.helper.unmatched}: ${cur.title ?? ''}`}
+          icon={quiet ? 'info' : 'warning'}
+          title={`${quiet ? m.helper.noChoice : m.helper.unmatched}: ${cur.title ?? ''}`}
           action={
             <span class="training-bar">
               {/* 처음 보는 이벤트 기록(TRN-10): 자동 저장하지 않고 사용자가 누를 때만 */}
               {myEventDraft.value && (
-                <Button variant="primary" icon="plus" onClick={() => requestSaveEvent()}>
+                <Button
+                  variant={quiet ? 'secondary' : 'primary'}
+                  icon="plus"
+                  onClick={() => requestSaveEvent()}
+                >
                   {m.myEvents.saveThis}
                 </Button>
               )}
@@ -55,6 +68,7 @@ export function HelperTab() {
       </>
     );
   const planned = d && plannedNow(s, d.index);
+  const labels = choiceLabels(ev, cur);
   const others =
     d && cur.title ? matchEventTitle(d.index, cur.title).filter((x) => x.id !== ev.event.id) : [];
   return (
@@ -76,17 +90,20 @@ export function HelperTab() {
         {plannedFirst(ev.event.choices, (c) => c.index === planned?.choiceIndex).map((c) => {
           const sum = summarizeChoice(c);
           const effects = describeChoice(sum);
+          const label = labels[ev.event.choices.indexOf(c)] ?? m.helper.choice(c.index);
           return (
             <li key={c.index} class="training-choice">
               {planned?.choiceIndex === c.index && <PlannedMark planned={plannedView(planned)} />}
               <span class="training-choice__label">
-                <strong>{c.label ?? m.helper.choice(c.index)}</strong>
+                <strong>{label}</strong>
                 {sum.branched && <Badge tone="neutral">{m.helper.branched}</Badge>}
               </span>
-              <ChipGroup label={c.label ?? m.helper.choice(c.index)}>
+              <ChipGroup label={label}>
                 {effects.map((t) => {
-                  const hint = sum.hints.find((h) => t.includes(h.name));
-                  const imp = hint && isImportant(gradeOf(profile, hint.skillId));
+                  // 조건이 붙은 칩 하나에 힌트가 여럿일 수 있다
+                  const imp = choiceHints(sum).some(
+                    (h) => t.includes(h.name) && isImportant(gradeOf(profile, h.skillId)),
+                  );
                   return (
                     <Chip key={t} {...(imp ? { icon: 'star' as const } : {})}>
                       {t}

@@ -1,57 +1,25 @@
 import { assetUrl } from '@uma/assets';
-import type { CaseSlot, DeckCase, EventPick } from '@uma/domain/deck';
+import type { CaseSlot, DeckCase } from '@uma/domain/deck';
 import { ASSET_BASE } from '@uma/runtime';
 import { Badge, Button, Collapsible, HelpIcon, ImageCard } from '@uma/ui';
 import { skillName, supportLabel } from '../labels.ts';
+import { Legend, type LegendItem } from '../Legend.tsx';
 import { m } from '../messages.ts';
 import type { Design, DesignContext } from '../model.ts';
 import { cm } from './messages.ts';
 import { canApply } from './model.ts';
+import { PickLine } from './PickLine.tsx';
 
 type Data = DesignContext['data'];
 /** 제목에 이름을 적는 포기 스킬 수 */
 const NAMES = 4;
+const WARN = { tone: 'warn', icon: 'warning' } as const;
 
 function caseTitle(data: Data, c: DeckCase, partial: boolean): string {
   if (c.givenUp.length === 0) return partial ? cm.allReachable : cm.all;
   const names = c.givenUp.slice(0, NAMES).map((id) => skillName(data, id));
   const rest = c.givenUp.length - names.length;
   return cm.giveUp(rest > 0 ? `${names.join(', ')} ${cm.giveUpMore(rest)}` : names.join(', '));
-}
-
-/** 이벤트에서 고를 선택지 한 줄 */
-function PickLine({ data, pick }: { data: Data; pick: EventPick }) {
-  return (
-    <li class="deck-case__pick">
-      <span class="uma-muted">
-        {pick.eventName}
-        {/* 이름에 ①②③이 있으면 단계가 두 번 보이지 않게 한다 */}
-        {pick.step !== null && !/[①-⑨]/.test(pick.eventName) && ` (${pick.step})`}
-      </span>
-      <span class="deck-row">
-        {pick.kind === 'choice' ? (
-          <span class="uma-strong">
-            {pick.choiceIndex + 1}. {pick.label}
-          </span>
-        ) : (
-          <Badge>{pick.label ?? cm.auto}</Badge>
-        )}
-        {pick.skills.map((s) => (
-          <span key={s.skillId}>
-            {skillName(data, s.skillId)}
-            {s.hintLv !== null && ` ${cm.level(s.hintLv)}`}
-            {s.conditional && ` (${s.when ?? cm.conditional})`}
-          </span>
-        ))}
-        {pick.skills.length === 0 && <Badge icon="info">{cm.chainKeep}</Badge>}
-        {pick.mayEndChain && (
-          <Badge tone="warn" icon="warning" title={cm.mayEndHelp}>
-            {cm.mayEnd}
-          </Badge>
-        )}
-      </span>
-    </li>
-  );
 }
 
 /** 카드 한 장: 얻는 스킬, 고를 선택지, 바꿔 쓸 카드 */
@@ -93,9 +61,7 @@ function CardRow({ data, design, slot }: { data: Data; design: Design; slot: Cas
         )}
         {unknown.size > 0 && (
           <span class="deck-row">
-            <Badge icon="info" title={cm.unconfirmedHelp}>
-              {cm.unconfirmed}
-            </Badge>
+            <Badge icon="info">{cm.unconfirmed}</Badge>
             {option.unconfirmed.map((id) => skillName(data, id)).join(', ')}
           </span>
         )}
@@ -136,22 +102,29 @@ export function CaseItem({
   onApply: () => void;
 }) {
   const spare = 6 - item.slots.length;
+  const options = item.slots.map((s) => s.option);
+  const notes: LegendItem[] = [];
+  if (options.some((o) => o.picks.some((p) => p.mayEndChain)))
+    notes.push({ ...WARN, label: cm.mayEnd, help: cm.mayEndHelp });
+  if (options.some((o) => o.unconfirmed.length > 0))
+    notes.push({ icon: 'info', label: cm.unconfirmed, help: cm.unconfirmedHelp });
   return (
     <Collapsible title={caseTitle(data, item, partial)} open={open} onOpenChange={onOpenChange}>
-      <ul class="deck-case">
-        {item.slots.map((s) => (
-          <CardRow key={s.cardId} data={data} design={design} slot={s} />
-        ))}
-      </ul>
+      <div class="deck-stack">
+        <Legend items={notes} />
+        <ul class="deck-case">
+          {item.slots.map((s) => (
+            <CardRow key={s.cardId} data={data} design={design} slot={s} />
+          ))}
+        </ul>
+      </div>
       <div class="deck-row">
         {canApply(item) ? (
           <Button size="sm" variant="primary" icon="check" onClick={onApply}>
             {cm.apply}
           </Button>
         ) : (
-          <Badge tone="warn" icon="warning" title={cm.cannotApplyHelp}>
-            {cm.cannotApply}
-          </Badge>
+          <Legend items={[{ ...WARN, label: cm.cannotApply, help: cm.cannotApplyHelp }]} />
         )}
         {spare > 0 && (
           <span class="deck-row uma-muted">

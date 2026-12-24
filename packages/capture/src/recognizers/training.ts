@@ -7,8 +7,11 @@
  * - 화면에 들어올 때마다(종류가 바뀌면) 새 key. 같은 화면에서 글자 영역이 크게 바뀌어도 새 key.
  * - 프레임은 메모리에서만 다룬다. 게임에 입력을 보내지 않는다.
  */
-export { energyFromText, snapBar, trainingHudRecognizer } from './training-hud.ts';
+export { energyFromText, trainingHudRecognizer } from './training-hud.ts';
+export { trainingMenuRecognizer } from './training-menu.ts';
 export { trainingEventRecognizer } from './training-event.ts';
 export { trainingHintRecognizer } from './training-hint.ts';
 export { trainingSkillsRecognizer } from './training-skills.ts';
+export { trainingLearnedRecognizer } from './training-learned.ts';
 export { trainingStartRecognizer } from './training-start.ts';
+export { trainingCover, type TrainingCover } from './training-cover.ts';

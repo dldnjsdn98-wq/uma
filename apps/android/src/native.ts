@@ -9,13 +9,16 @@ import type {
   AndroidOverlayState,
   OverlayOutline,
 } from '@uma/platform';
+import { captureEnd, type EndReason } from './capture-end.ts';
 import { parseCssColor } from './css-color.ts';
-
-type EndReason = 'stopped' | 'ended' | 'error';
 
 interface ScreenCapturePlugin {
   start(opts: object): Promise<{ started: boolean }>;
-  nextFrame(req: { afterSeq: number; timeoutMs: number }): Promise<{ frame?: AndroidEncodedFrame }>;
+  /** ended: 공유가 이미 끝났을 때만 */
+  nextFrame(req: {
+    afterSeq: number;
+    timeoutMs: number;
+  }): Promise<{ frame?: AndroidEncodedFrame; ended?: EndReason }>;
   passSimilar(req: { ms: number }): Promise<void>;
   stop(): Promise<void>;
   isRunning(): Promise<{ running: boolean }>;
@@ -36,6 +39,7 @@ interface OverlayPlugin {
   post(req: { message: string }): Promise<void>;
   addListener(ev: 'message', cb: (e: { message: string }) => void): Promise<PluginListenerHandle>;
   addListener(ev: 'state', cb: (e: AndroidOverlayState) => void): Promise<PluginListenerHandle>;
+  addListener(ev: 'outlinesLost', cb: () => void): Promise<PluginListenerHandle>;
 }
 
 interface NativeOcrPlugin {
@@ -85,21 +89,27 @@ export const isNativeAndroid = (): boolean =>
 
 export async function createNativeBridge(): Promise<AndroidBridge> {
   const info = await Device.info();
+  const end = captureEnd((cb) =>
+    listen<{ reason: EndReason }>(
+      (h) => ScreenCapture.addListener('ended', h),
+      (e) => cb(e.reason),
+    ),
+  );
   return {
     appVersion: info.appVersion,
     os: info.os,
     capture: {
       start: (opts) => ScreenCapture.start(opts ?? {}),
-      nextFrame: async (req) => (await ScreenCapture.nextFrame(req)).frame ?? null,
+      nextFrame: async (req) => {
+        const { frame, ended } = await ScreenCapture.nextFrame(req);
+        if (ended) end.fire(ended);
+        return frame ?? null;
+      },
       passSimilar: (ms) => ScreenCapture.passSimilar({ ms }),
       stop: () => ScreenCapture.stop(),
       isRunning: async () => (await ScreenCapture.isRunning()).running,
       stats: () => ScreenCapture.stats(),
-      onEnded: (cb) =>
-        listen<{ reason: EndReason }>(
-          (h) => ScreenCapture.addListener('ended', h),
-          (e) => cb(e.reason),
-        ),
+      onEnded: end.on,
     },
     overlay: {
       state: () => Overlay.state(),
@@ -112,6 +122,7 @@ export async function createNativeBridge(): Promise<AndroidBridge> {
       setClickThrough: (on) => Overlay.setClickThrough({ on }),
       onState: (cb) => listen<AndroidOverlayState>((h) => Overlay.addListener('state', h), cb),
       setOutlines: async (outlines) => (await Overlay.setOutlines({ outlines })).drawn,
+      onOutlinesLost: (cb) => listen<void>((h) => Overlay.addListener('outlinesLost', h), cb),
       post: (message) => Overlay.post({ message: JSON.stringify(message) }),
       onMessage: (cb) =>
         listen<{ message: string }>(

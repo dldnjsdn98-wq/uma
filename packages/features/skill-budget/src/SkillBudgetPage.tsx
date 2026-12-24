@@ -27,7 +27,7 @@ import { MoreMenu } from './MoreMenu.tsx';
 import { RowDrawer } from './RowDrawer.tsx';
 import { save } from './save.ts';
 import { Settings } from './Settings.tsx';
-import { budgetState, currentPlan, guideTargets } from './state.ts';
+import { budgetRows, budgetState, currentPlan, goalTriggers, guideTargets } from './state.ts';
 import { Basis, Summary } from './Summary.tsx';
 import { pickRows } from './view.ts';
 import './skill-budget.css';
@@ -106,7 +106,7 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
   const importOpen = useSignal(false);
   const resetOpen = useSignal(false);
   const selected = useSignal<string | null>(null);
-  const s = budgetState.value.value;
+  const rows = budgetRows.value;
   const plan = currentPlan.value;
 
   const skillOptions = useMemo<PickerOption[]>(
@@ -157,8 +157,8 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
       </div>
     );
 
-  const picks = pickRows(plan, guideTargets.value?.prioritizedSkillIds);
-  const selRow = s.rows.find((r) => r.key === selected.value) ?? null;
+  const picks = pickRows(plan, guideTargets.value?.prioritizedSkillIds, goalTriggers.value);
+  const selRow = rows.find((r) => r.key === selected.value) ?? null;
   const selCandidate = plan?.candidates.find((c) => c.key === selected.value) ?? null;
 
   return (
@@ -167,7 +167,7 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
       <GoalLine />
       <Settings />
       <AddSkill data={data} options={skillOptions} />
-      {s.rows.length === 0 ? (
+      {rows.length === 0 ? (
         <EmptyState
           icon="coins"
           title={m.result.emptyNoRows}
@@ -183,7 +183,7 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
           <PickTable rows={picks} onSelect={(k) => (selected.value = k)} />
           <AllCandidates
             data={data}
-            rows={s.rows}
+            rows={rows}
             plan={plan}
             selected={selected.value}
             onSelect={(k) => (selected.value = k)}

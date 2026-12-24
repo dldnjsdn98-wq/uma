@@ -10,9 +10,13 @@ import type {
   PickReason,
 } from '@uma/domain/budget';
 import type { SkillGrade } from '@uma/schema/goal';
-import type { BackupError } from './model.ts';
+import type { BackupError, RunnerTrigger } from './model.ts';
 
 const pt = (n: number) => `${n.toLocaleString('ko-KR')} Pt`;
+
+/** '고유', '진화', '고유와 진화' */
+const triggerNames = (t: RunnerTrigger) =>
+  t.kinds.map((k) => (k === 'unique' ? '고유' : '진화')).join('와 ');
 
 export const m = {
   title: '스킬 구입',
@@ -65,9 +69,18 @@ export const m = {
     guide: '공략 우선',
     value: '가치',
   } satisfies Record<PickReason, string>,
+  /** 목표 주자의 고유·진화가 발동하려면 필요한 스킬(D122) */
+  trigger: {
+    why: (t: RunnerTrigger) => `우선 구매: ${triggerNames(t)} 발동`,
+    detail: (t: RunnerTrigger) =>
+      `육성할 우마무스메의 ${triggerNames(t)} 스킬이 발동하려면 필요해요`,
+  },
   balance: {
-    /** 충족: 짧은 배지 */
-    met: { recovery: '회복 충족', acceleration: '종반 가속 충족' },
+    /** 충족: 짧은 배지. 실제값/필요값을 함께 적는다(폰에서는 title을 볼 수 없다) */
+    met: (b: BalanceStatus) =>
+      b.kind === 'recovery'
+        ? `회복 충족 ${b.actual}/${b.required}%`
+        : `종반 가속 충족 ${b.actual}/${b.required}개`,
     /**
      * 미충족: 줄바꿈되는 알림 줄(내부 수치 없이 할 일만). picked = 추천에 든 그 분야 스킬 수
      */
@@ -77,10 +90,6 @@ export const m = {
         ? `추천한 ${what} 스킬만으로는 ${what}이 모자라요. ${what} 스킬 후보를 더 넣거나 보유 Pt를 늘려 보세요`
         : `추천에 ${what} 스킬이 없어요. ${what} 스킬 후보를 넣거나 보유 Pt를 늘려 보세요`;
     },
-    detail: (b: BalanceStatus) =>
-      b.kind === 'recovery'
-        ? `회복 ${b.actual}% / 필요 ${b.required}%`
-        : `종반 가속 ${b.actual}개 / 필요 ${b.required}개`,
   },
 
   error: (e: OptimizeError): string => {
@@ -97,6 +106,9 @@ export const m = {
         return '우선 구매 스킬의 총비용이 보유 Pt를 넘어요';
     }
   },
+  /** 자동 우선 구매인데 아직 계산할 수 없어 뺀 스킬(D191) */
+  held: (names: readonly string[]) =>
+    `우선 구매 스킬이 추천에서 빠져 있어요. 이름과 비용을 확인하세요: ${names.join(', ')}`,
   reasons: {
     unresolved: '스킬 선택 필요',
     unreviewed: '확인 필요',
@@ -185,6 +197,7 @@ export const m = {
     textHelp: '인식한 글자를 고치거나 직접 붙여 넣으세요. 한 줄에 스킬 이름, 힌트 Lv, 비용',
     parse: '후보 추가',
     added: (n: number) => `${n}개 후보 추가됨. 확인 표시 전까지 계산에서 빠져요`,
+    owned: (n: number) => `획득 완료인 스킬 ${n}개를 습득함으로 표시했어요`,
     conflicts: (n: number) => `${n}개 값이 서로 달라 비웠어요`,
     none: '스킬 이름을 찾지 못했어요. 글자를 고치거나 직접 추가하세요',
     failed: '사진을 읽지 못했어요',

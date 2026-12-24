@@ -169,6 +169,74 @@
   flex: 1;
   min-width: 0;
 }
+.import-live__results {
+  display: grid;
+  gap: var(--uma-space-4);
+  min-width: 0;
+}
+.import-reroll__gaps {
+  padding-top: 0;
+}
+/* 재획득 줄은 창이 아니라 칸 폭을 본다: 옆 칸과 사이드바 때문에 창이 넓어도 칸은 300px일 수 있다(D158) */
+.import-reroll__page {
+  container-type: inline-size;
+}
+/* 회차 이름과 배지는 줄을 바꾸고, 펼치기 단추는 늘 오른쪽 위에 둔다 */
+.import-reroll__head {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.import-reroll__title {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
+  min-width: 0;
+}
+/* 좁은 칸(기본): 줄 그림, 이름과 별, 확인 필요를 차례로 쌓는다 */
+.import-row.import-reroll__row {
+  grid-template-columns: 2em minmax(0, 1fr) auto;
+  column-gap: var(--uma-space-2);
+}
+.import-reroll__row > :nth-child(2),
+.import-reroll__row .uma-badge {
+  grid-column: 2 / -1;
+}
+.import-reroll__row > :nth-child(3) {
+  grid-column: 2;
+}
+.import-reroll__row .import-live__controls {
+  display: contents;
+}
+.import-reroll__row .uma-badge {
+  order: 1;
+  justify-self: start;
+}
+/* 넓은 칸: 한 줄. 이름에 여덟 자쯤 남기고 그림이 먼저 줄어든다 */
+@container (min-width: 37rem) {
+  .import-row.import-reroll__row {
+    grid-template-columns: 2em minmax(10rem, 15rem) minmax(8.5rem, 1fr) auto;
+    column-gap: var(--uma-space-3);
+  }
+  .import-reroll__row > :nth-child(2),
+  .import-reroll__row > :nth-child(3) {
+    grid-column: auto;
+  }
+  .import-reroll__row .import-live__controls {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-end;
+  }
+  .import-reroll__row .uma-badge {
+    order: 0;
+  }
+}
+.import-reroll__thumb {
+  width: 100%;
+  max-width: 320px; /* uma-style-ok: 줄 그림 크기 */
+}
 .import-json {
   display: grid;
   gap: var(--uma-space-3);

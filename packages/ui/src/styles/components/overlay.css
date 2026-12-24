@@ -187,6 +187,18 @@
     background: var(--uma-overlay);
   }
 }
+/* 가로로 든 태블릿에 화면 키보드가 뜬 것처럼 아주 낮은 화면(D135): 내용이 보이게 상단 바 자리까지 쓰고 머리·아래 줄을 줄인다 */
+@media (max-height: 480px) and (pointer: coarse) {
+  .uma-drawer--docked {
+    top: var(--uma-space-2);
+  }
+  .uma-drawer__header {
+    min-height: var(--uma-touch-min);
+  }
+  .uma-drawer__footer {
+    padding-block: var(--uma-space-1);
+  }
+}
 @keyframes uma-fade-in {
   from {
     opacity: 0;

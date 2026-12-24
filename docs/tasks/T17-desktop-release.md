@@ -92,3 +92,4 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
   - 릴리스 워크플로는 태그 버전을 `apps/desktop/package.json`(electron-builder·업데이트 비교)과 `UMA_APP_VERSION`(화면 표시)에 같이 넣는다.
 - **리팩토링(2026-12-22)**: 동작은 그대로 두고 main 프로세스를 역할별로 나눴다. `index.ts`는 시작 순서와 연결만 맡고, 창(`windows.ts`)·app://(`app-protocol.ts`)·IPC 보낸 쪽 검사(`ipc-guard.ts`)·파일 대화상자(`file-ipc.ts`)·폴더 설정(`folders.ts`)을 뺐다. 나누기 전 동작은 `index.test.ts`(가짜 Electron 위에서 `index.ts`를 통째로 부름)로 먼저 고정했다. 이제 `getFolder`는 `folders.ts`가 준다.
 - **녹화 영상(화면 점검 D2, 2026-12-22)**: 데스크톱 화면의 CSP에 `media-src 'self' blob:`을 더했다. 고른 영상은 `blob:` 주소의 `<video>`로 읽는데 `default-src 'self'`에 막혀 육성 도우미와 가져오기의 [녹화 영상]이 열리지 않았다. 웹판에는 CSP가 없어 웹 e2e로는 드러나지 않으므로 `e2e/desktop/video.spec.ts`로 확인한다.
+- **폴더 감시가 새 사진을 놓치던 문제(2026-12-23)**: 기준 시각 이전이라 걸러낸 파일 이름을 다시는 보지 않아, 같은 이름으로 덮어쓴 사진과 감시를 켠 직후 쓰기 시작한 사진을 영영 놓칠 수 있었다(`screenshot-watch.test.ts`의 간헐 실패 원인). 걸러낸 파일은 폴더 알림(`fs.watch`)이 오면 다시 본다. 이미 알린 파일은 두 번 가져오지 않게 그대로 다시 보내지 않는다.

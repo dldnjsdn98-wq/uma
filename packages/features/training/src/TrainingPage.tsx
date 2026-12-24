@@ -3,7 +3,10 @@ import { videoFileSource, type CaptureSourceInfo, type FrameSource } from '@uma/
 import { usePlatform } from '@uma/runtime';
 import type { FeaturePageProps } from '@uma/schema';
 import { Button, PageHeader, Panel, Tabs, toast } from '@uma/ui';
+import { AdviceCard } from './advice/AdviceCard.tsx';
+import { adviceNow, compareNow, scenarioNow } from './advice/advice-state.ts';
 import { ConnectPanel } from './ConnectPanel.tsx';
+import { connecting, connectWith } from './connect.ts';
 import { loadBase } from './data.ts';
 import { DeckDialog } from './DeckDialog.tsx';
 import { EventsTab } from './EventsTab.tsx';
@@ -32,7 +35,6 @@ import {
   saveEventOpen,
   screenKind,
   setPlannedChoices,
-  startLive,
   startSession,
   state,
   stopLive,
@@ -72,6 +74,16 @@ export default function TrainingPage(_props: FeaturePageProps) {
           <LiveBar {...(waiting ? {} : { onVideo })} />
           {waiting && <ConnectPanel title={m.waiting} onConnect={onConnect} onVideo={onVideo} />}
           <SessionHeader onEditDeck={() => setDeckOpen('edit')} />
+          {(compareNow.value || scenarioNow.value || adviceNow.value.length > 0) && (
+            <Panel class="training-stack">
+              <h2 class="uma-strong">{m.advice.title}</h2>
+              <AdviceCard
+                items={adviceNow.value}
+                compare={compareNow.value}
+                scenario={scenarioNow.value}
+              />
+            </Panel>
+          )}
           {gimmickNow.value.length > 0 && (
             <Panel>
               <GimmickCards cards={gimmickNow.value} />
@@ -145,8 +157,7 @@ function useCaptureSource() {
   const [picking, setPicking] = useState(false);
   const connect = async (start: () => Promise<FrameSource | null>) => {
     try {
-      const src = await start();
-      if (src) await startLive(src);
+      await connectWith(start);
     } catch {
       toast.error(m.live.failed);
     }
@@ -192,7 +203,7 @@ function HeaderActions({
           </Button>
         ) : (
           connectable && (
-            <Button variant="primary" icon="screen" onClick={onConnect}>
+            <Button variant="primary" icon="screen" loading={connecting.value} onClick={onConnect}>
               {m.connect}
             </Button>
           )

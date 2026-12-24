@@ -80,4 +80,19 @@ test('육성 도우미: 녹화 영상을 열어 화면을 인식한다', async (
   );
   await expect(noHud).toBeHidden();
   await expect(win.getByText('화면 공유가 끝났어요')).toHaveCount(0);
+
+  // 끝낸 뒤 새 육성을 시작해도 새 기록이 닫히지 않고, 다시 열어도 두 기록이 모두 남는다(D99, 실제 IndexedDB)
+  for (let runs = 2; runs <= 4; runs++) {
+    await win.getByRole('button', { name: '육성 끝내기' }).click();
+    await win.getByRole('button', { name: '새 육성 시작' }).click();
+    await expect(win.getByRole('button', { name: '육성 끝내기' })).toBeVisible();
+    await win.getByRole('tab', { name: '기록' }).click();
+    await expect(win.getByRole('table').getByRole('row')).toHaveCount(runs + 1);
+  }
+  // 저장과 저장소 알림이 모두 지나간 뒤에도 그대로다
+  await win.waitForTimeout(2000);
+  await expect(win.getByText('진행 중인 육성이 없어요')).toHaveCount(0);
+  await win.reload();
+  await win.getByRole('tab', { name: '기록' }).click();
+  await expect(win.getByRole('table').getByRole('row')).toHaveCount(5);
 });

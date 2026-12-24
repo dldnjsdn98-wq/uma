@@ -3,13 +3,24 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { buildFactorCatalog } from '@uma/domain/factors';
-import { initRuntime, startFeatures } from '@uma/runtime';
+import { initRuntime, startFeatures, usePlatform } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 
-const fake = vi.hoisted(() => ({ rows: [] as unknown[] }));
+const fake = vi.hoisted(() => ({
+  rows: [] as unknown[],
+  files: 1,
+  recognized: 0,
+  /** 사진 해석. 기본은 바로 끝난다 */
+  decode: null as null | (() => Promise<{ width: number; height: number; close(): void }>),
+}));
 vi.mock('@uma/feature-goal/selectors', async () => {
   const { signal } = await import('@preact/signals');
-  return { activeGoalProfile: signal(null), goalProfileStatus: signal('none') };
+  return {
+    activeGoalProfile: signal(null),
+    goalProfileStatus: signal('none'),
+    activeGoalAdjustments: signal(null),
+    goalList: signal([]),
+  };
 });
 vi.mock('../data.ts', () => ({
   loadCatalog: async () =>
@@ -17,15 +28,26 @@ vi.mock('../data.ts', () => ({
   loadGuides: async () => [],
 }));
 vi.mock('../recognize/run.ts', () => ({
-  recognizeInApp: async () => ({ rows: fake.rows, raw: [], skipped: 0 }),
-  showRecognizeFailure: () => undefined,
+  recognizeInApp: async () => (
+    fake.recognized++,
+    { rows: fake.rows, raw: [], skipped: 0, unsure: [] }
+  ),
+  showRecognizeFailure: (_e: unknown, aborted: boolean) =>
+    aborted ? toast.show('취소') : toast.error('실패'),
 }));
 vi.mock('../image-io.ts', async (orig) => ({
   ...(await orig<object>()),
   autoCrop: () => null,
-  cropForRecognize: () => ({ width: 1, height: 1, data: new Uint8ClampedArray(4) }),
+}));
+vi.mock('../photo-input.ts', async (orig) => ({
+  ...(await orig<object>()),
+  photoForRecognize: async () => ({
+    image: { width: 1, height: 1, data: new Uint8ClampedArray(4) },
+    detail: false,
+  }),
 }));
 
+const { toast } = await import('@uma/ui');
 const { default: factors } = await import('../index.ts');
 const { default: FactorsPage } = await import('../FactorsPage.tsx');
 const { deps, ensureCatalog } = await import('../state.ts');
@@ -64,13 +86,19 @@ beforeAll(async () => {
   HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
     this.open = false;
   };
-  vi.stubGlobal('createImageBitmap', async () => ({ width: 10, height: 10, close() {} }));
+  vi.stubGlobal(
+    'createImageBitmap',
+    async () => fake.decode?.() ?? { width: 10, height: 10, close() {} },
+  );
   initRuntime({
     storage: createStorage(createMemoryBackend()),
     platform: {
       kind: 'web',
       info: { appVersion: '0' },
-      files: { open: async () => [new Blob(['x'], { type: 'image/png' })] },
+      files: {
+        open: async () =>
+          Array.from({ length: fake.files }, () => new Blob(['x'], { type: 'image/png' })),
+      },
     },
   } as never);
   await startFeatures([factors]);
@@ -100,7 +128,8 @@ describe('재획득 비교 화면', () => {
     await click('새 육성');
     expect(path()).toMatch(/^\/factors\/reroll\/rr/);
     await openById();
-    await click('처음 추가');
+    expect(screen.getByRole('heading', { level: 1, name: '재획득 비교' })).toBeTruthy();
+    await click('기존 인자 추가');
     await typeText('스피드 1\n중거리 2');
     await act(
       async () => void fireEvent.click(screen.getByRole('checkbox', { name: '끝까지 넣음' })),
@@ -111,7 +140,7 @@ describe('재획득 비교 화면', () => {
     // 회차 칸에는 폰에서만 보이는 둘째 줄(부족한 목표)이 붙어 있다
     // 끝까지 넣었다고 하기 전에는 모두 채웠어도 순위가 없다
     expect(bodyRows()).toEqual([
-      ['1위', '처음스피드 1/3★', '1/2 채움', '스피드 1/3★', '2종 (확인 전 2)'],
+      ['1위', '기존 인자스피드 1/3★', '1/2 채움', '스피드 1/3★', '2종 (확인 전 2)'],
       ['—', '재획득 1덜 읽음', '모두 채움', '', '2종 (확인 전 2)'],
     ]);
     await act(
@@ -120,7 +149,7 @@ describe('재획득 비교 화면', () => {
     await settle();
     expect(bodyRows().map((r) => r.slice(0, 2))).toEqual([
       ['1위', '재획득 1'],
-      ['2위', '처음스피드 1/3★'],
+      ['2위', '기존 인자스피드 1/3★'],
     ]);
 
     await click('남긴 회차로 표시');
@@ -141,7 +170,7 @@ describe('재획득 비교 화면', () => {
       null,
     );
     await open(`reroll/${rerollId}`);
-    await act(async () => void fireEvent.click(screen.getByText('처음')));
+    await act(async () => void fireEvent.click(screen.getByText('기존 인자')));
     fake.rows = [{ name: '스피드', stars: 2, reviewed: false, sources: [], origin: 'ocr' }];
     await click('사진 인식');
     expect((await saved()).rounds[0]!.factors.map((f) => f.name)).toEqual(['파워', '스피드']);
@@ -159,6 +188,44 @@ describe('재획득 비교 화면', () => {
     expect(power!.category).toBeUndefined(); // 자동 분류를 고른 분류로 굳히지 않는다
   });
 
+  it.each(['취소', '서랍 닫기'])(
+    '사진을 읽는 중에 그만두면(%s) 남은 사진을 읽지 않고 실패도 알리지 않는다(D77)',
+    async (how) => {
+      const { rerollId } = await addRerollRound(
+        deps(),
+        { round: 0, factors: [{ name: '파워', stars: 1 }], complete: true, source: 'capture' },
+        null,
+      );
+      await open(`reroll/${rerollId}`);
+      await act(async () => void fireEvent.click(screen.getByText('기존 인자')));
+      await settle();
+      let decoded = 0;
+      const close = vi.fn();
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      fake.files = 3;
+      fake.recognized = 0;
+      fake.decode = async () => {
+        decoded++;
+        await gate;
+        return { width: 99_999, height: 99_999, close }; // 끝까지 가면 '너무 큼' 알림이 뜨는 크기
+      };
+      const show = vi.spyOn(toast, 'show');
+      const error = vi.spyOn(toast, 'error');
+      await click('사진 인식');
+      expect(decoded).toBe(1);
+      await click(how === '취소' ? '취소' : '닫기');
+      release();
+      await settle();
+      expect([decoded, close.mock.calls.length, fake.recognized]).toEqual([1, 1, 0]);
+      expect(error).not.toHaveBeenCalled();
+      // 직접 누른 [취소]만 한 번 답한다. 떠난 화면은 조용하다
+      expect(show).toHaveBeenCalledTimes(how === '취소' ? 1 : 0);
+      fake.files = 1;
+      fake.decode = null;
+    },
+  );
+
   it('빈 이름으로 추가하면 줄이 남지 않고, 회차와 묶음을 지울 수 있다', async () => {
     const { rerollId } = await addRerollRound(
       deps(),
@@ -166,7 +233,7 @@ describe('재획득 비교 화면', () => {
       null,
     );
     await open(`reroll/${rerollId}`);
-    await act(async () => void fireEvent.click(screen.getByText('처음')));
+    await act(async () => void fireEvent.click(screen.getByText('기존 인자')));
     await settle();
     await click('인자 추가');
     await click('적용');
@@ -178,6 +245,83 @@ describe('재획득 비교 화면', () => {
     await click('묶음 삭제');
     expect(await deps().rerolls.list()).toHaveLength(0);
     expect(path()).toBe('/factors/reroll');
+  });
+
+  it('인자별 표: 별 수를 모르거나 엇갈린 인자는 글자로 표시하고 범례를 둔다(D63)', async () => {
+    const add = (round: number, factors: { name: string; stars: 1 | 2 | 3 }[], rerollId?: string) =>
+      addRerollRound(deps(), { rerollId, round, factors, complete: true, source: 'capture' }, null);
+    const { rerollId } = await add(0, [{ name: '파워', stars: 1 }]);
+    await add(1, [{ name: '근성', stars: 2 }], rerollId);
+    await open(`reroll/${rerollId}`);
+    await click('인자별로 보기');
+    const matrix = () => screen.getByRole('table', { name: '인자별로 보기' });
+    expect(matrix().textContent).not.toContain('?');
+    expect(screen.queryByText(/별 수를 모르거나/)).toBeNull();
+    await act(async () => {
+      await add(
+        2,
+        [2, 3].map((stars) => ({ name: '지능', stars: stars as 2 | 3 })),
+        rerollId,
+      );
+    });
+    await settle();
+    expect(matrix().textContent).toContain('☆☆☆?별 수 확인 필요');
+    expect(screen.getByText('☆☆☆ ?는 별 수를 모르거나 엇갈린 인자')).toBeTruthy();
+    expect(document.querySelectorAll('td [title]:not(.uma-badge)')).toHaveLength(0);
+  });
+
+  it('화면을 읽을 수 있는 곳에서만 [화면에서 읽기] 입구를 둔다', async () => {
+    const platform = usePlatform() as { capture?: object };
+    await open('reroll');
+    expect(screen.queryByRole('button', { name: '화면에서 읽기' })).toBeNull();
+    cleanup();
+    platform.capture = {};
+    try {
+      await open('reroll');
+      await click('화면에서 읽기');
+      expect(location.hash).toBe('#/import/live');
+      cleanup();
+      // 묶음이 있을 때도 같은 자리에 있다
+      await addRerollRound(
+        deps(),
+        { round: 0, factors: [], complete: false, source: 'capture' },
+        null,
+      );
+      await waitFor(() => expect(rerolls.value).toHaveLength(1));
+      await open('reroll');
+      expect(screen.getByRole('button', { name: '화면에서 읽기' })).toBeTruthy();
+    } finally {
+      delete platform.capture;
+      location.hash = '';
+    }
+  });
+
+  it('나눠 읽은 회차를 합쳐 비교하고, 덜 읽은 회차에는 순위가 없다', async () => {
+    const send = (p: Omit<Parameters<typeof addRerollRound>[1], 'source'>) =>
+      addRerollRound(deps(), { source: 'capture', ...p }, null);
+    const { rerollId } = await send({
+      round: 4,
+      complete: false,
+      factors: [{ name: '스피드', stars: 3 }],
+    });
+    // 다 채운 것처럼 보여도 끝까지 읽지 않았으면 순위를 매기지 않는다
+    await send({
+      rerollId,
+      round: 0,
+      complete: false,
+      factors: [
+        { name: '스피드', stars: 3 },
+        { name: '중거리', stars: 3 },
+      ],
+    });
+    await send({ rerollId, round: 4, complete: true, factors: [{ name: '중거리', stars: 1 }] });
+    await waitFor(() => expect(rerolls.value?.[0]?.rounds).toHaveLength(2));
+    await waitFor(() => expect(rerolls.value?.[0]?.rounds[1]?.complete).toBe(true));
+    await open(`reroll/${rerollId}`);
+    expect(bodyRows().map((r) => r.slice(0, 3))).toEqual([
+      ['1위', '재획득 4중거리 1/2★', '1/2 채움'],
+      ['—', '기존 인자덜 읽음', '모두 채움'],
+    ]);
   });
 
   it('없는 묶음은 안내를 보인다', async () => {

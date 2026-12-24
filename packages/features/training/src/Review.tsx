@@ -1,5 +1,5 @@
 /** 확인 필요(대조 못 한 인식) 목록과, 이벤트·스킬을 직접 고르는 대화상자. 힌트·남은 이벤트·선택지 탭이 같이 쓴다 */
-import { remainingEvents } from '@uma/domain/training';
+import { remainingEvents, unresolvedRows } from '@uma/domain/training';
 import { Badge, Button, Dialog, Panel, Picker } from '@uma/ui';
 import { useMemo, useState } from 'preact/hooks';
 import { deckEvents, names, skills } from './data.ts';
@@ -8,8 +8,8 @@ import { eventName, ownerLabel } from './model.ts';
 import { assignEvent, assignHint, rejectEntry, state } from './state.ts';
 
 export function Unresolved({ kind }: { kind: 'event' | 'hint' }) {
-  const list = state.value.unresolved.filter((u) =>
-    kind === 'hint' ? u.kind !== 'event' : u.kind === 'event',
+  const list = unresolvedRows(state.value.unresolved).filter(
+    (u) => u.needsReview && (kind === 'event') === (u.kind === 'event'),
   );
   const [target, setTarget] = useState<string | null>(null);
   if (!list.length) return null;

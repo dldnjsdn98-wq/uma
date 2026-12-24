@@ -9,11 +9,10 @@ import type { CollectOptions } from './types';
 export async function collectTrainingEvents({
   out,
   source = 'inven',
-  refresh,
   refreshAll,
   offline,
 }: CollectOptions): Promise<void> {
   if (source !== 'inven') throw new Error(`알 수 없는 --source: ${source} (inven)`);
   const { collectInvenEvents } = await import('./inven/index');
-  return collectInvenEvents({ refresh, refreshAll, offline, outDir: out });
+  return collectInvenEvents({ refreshAll, offline, outDir: out });
 }

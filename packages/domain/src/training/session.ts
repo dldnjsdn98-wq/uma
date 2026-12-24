@@ -11,12 +11,14 @@ import type {
   TurnSnapshot,
 } from './session-types.ts';
 import { parseTrainingDate } from './text.ts';
-import { cleanStat, UNKNOWN_TURN } from './turns.ts';
+import { cleanStat, droppedTogether, UNKNOWN_TURN } from './turns.ts';
+
+type Hud = Extract<TrainingEntryBody, { kind: 'hud' }>;
 
 export * from './session-types.ts';
 export * from './log.ts';
 export { HINT_REPEAT_MS, replay } from './replay.ts';
-export { SKILL_PT_DROP_MIN, STAT_DROP_MIN, UNKNOWN_TURN } from './turns.ts';
+export { NEW_RUN_DROPS, SKILL_PT_DROP_MIN, STAT_DROP_MIN, UNKNOWN_TURN } from './turns.ts';
 
 /** 기록을 하나 더한 상태(= replay(log + entry)). 기록 배열과 상태를 함께 돌려준다 */
 export function reduce(
@@ -31,30 +33,110 @@ export function reduce(
 /** 마지막 턴 스냅숏(현재 상황) */
 export const latestTurn = (s: TrainingState): TurnSnapshot | null => s.turns.at(-1) ?? null;
 
-/** 새 육성으로 보는 기준: 턴이 이만큼 이상 되돌아가고 **그리고** 스탯 합이 이 비율 아래로 떨어질 때 */
+/** 새 육성으로 보는 기준: 턴이 이만큼 이상 되돌아가고 **그리고** 줄 수 없는 값이 여럿 함께 줄었을 때 */
 export const NEW_RUN_TURN_BACK = 3;
-export const NEW_RUN_STAT_RATIO = 0.85;
-/** 위 조건이 이만큼 연속한 HUD에서 맞아야 새 육성으로 넘어간다(부르는 쪽이 센다) */
-export const NEW_RUN_FRAMES = 2;
+/**
+ * 들어온 HUD가 지금 세션과 다른(새) 육성의 근거인지. 육성 안에서 턴은 되돌아가지 않고 스탯은 거의 줄지 않는다.
+ * 근거 하나로는 넘어가지 않는다: 턴 되돌아감 **과** 여러 값의 감소가 함께 있어야 한다.
+ * - APK 108: 새 육성을 같은 세션에 이어 적음 → 도입
+ * - APK 109: 트레이닝 화면의 남은 턴 0 오독 하나로 가짜 새 육성 → 두 근거로 좁힘
+ * - APK 118: 몇 턴만 하고 다시 시작하면 스탯 합이 14%만 줄어 합의 비율(85%)에 걸림 → 줄어든 칸 수로 본다(D83).
+ *   한 칸만 자릿수를 잃은 오독(124 → 24)은 한 칸이라 걸러진다
+ *
+ * 사용자가 끝낸 육성이면 다음 육성을 기다리는 중이라 한 턴만 되돌아가고 스탯 둘만 줄어도 된다(D87)
+ */
+export const isNewRun = (state: TrainingState, hud: Hud): boolean =>
+  newRunEvidence(state, hud) === 'yes';
+
+/** HUD의 턴. 시기를 못 읽었으면 null */
+export const hudTurn = (hud: Pick<Hud, 'dateText' | 'turnsLeft'>): number | null =>
+  parseTrainingDate(hud.dateText, null, hud.turnsLeft)?.turn ?? null;
+
+/** `isNewRun`의 근거. 'unsure' = 턴은 되돌아갔는데 값을 아직 확인하지 못함: 적지도 넘어가지도 말고 기다린다(D126) */
+export function newRunEvidence(
+  state: TrainingState,
+  hud: Hud,
+  /** 이 기록을 연 채 육성 시작 확인 화면을 봤는지(D148) */
+  startSeen = false,
+): 'yes' | 'unsure' | 'no' {
+  const last = state.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
+  if (!last) return 'no';
+  const turn = hudTurn(hud);
+  if (startSeen && !state.ended) return afterStart(last, hud, turn);
+  if (turn == null || turn > last.turn - (state.ended ? 1 : NEW_RUN_TURN_BACK)) return 'no';
+  return droppedTogether(last, hud, state.ended);
+}
 
 /**
- * 들어온 HUD가 지금 세션과 다른(새) 육성의 근거인지. 육성 안에서 턴은 되돌아가지 않고 스탯 합은 크게 줄지 않는다.
- * 근거 하나로는 넘어가지 않는다: 턴 되돌아감 **과** 스탯 합 감소가 함께 있어야 한다(둘 중 하나를 모르면 아니다).
- * 실기기 APK 108: 새 육성을 같은 세션에 이어 적음 → 도입. APK 109: 트레이닝 화면의 남은 턴 0 오독 하나로 가짜 새 육성 → 두 근거로 좁힘
+ * 시작 확인 화면을 본 뒤의 HUD(D148): 새 육성이거나, 시작을 취소하고 하던 육성으로 돌아온 것이다. 돌아왔으면 턴이 되돌아가지 않고
+ * 같은 턴의 스탯도 그대로다(스킬을 사면 Pt만 바뀐다). 그래서 한 턴만 되돌아가도, 같은 턴인데 스탯이 둘 넘게 달라도 새 육성이다
  */
-export function isNewRun(
-  state: TrainingState,
-  hud: Extract<TrainingEntryBody, { kind: 'hud' }>,
-): boolean {
+function afterStart(last: TurnSnapshot, hud: Hud, turn: number | null): 'yes' | 'unsure' | 'no' {
+  if (turn == null) return 'unsure';
+  // 새 육성의 첫 턴들을 못 읽고 지나왔을 수 있다: 값이 함께 줄었으면 새 육성이다
+  if (turn > last.turn) return droppedTogether(last, hud) === 'yes' ? 'yes' : 'no';
+  const read = hud.stats.map((v, i) => (hud.agree?.stats[i] === 0 ? null : cleanStat(v)));
+  const unread = hud.stats.filter((v, i) => v != null && read[i] == null).length;
+  if (turn < last.turn)
+    return read.filter((v) => v != null).length >= SAME_STATS ? 'yes' : 'unsure';
+  const changed = read.filter((v, i) => v != null && last.stats[i] != null && v !== last.stats[i]);
+  return changed.length >= 2 ? 'yes' : changed.length + unread >= 2 ? 'unsure' : 'no';
+}
+
+/**
+ * 이 화면에서 읽지 않은 칸(agree 0: 확인을 기다리거나 가려져 앞에 낸 값) 가운데, 이 기록에서 한 번도 읽지 않은 칸을 비운 HUD.
+ * 인식기는 육성이 바뀐 것을 몰라, 그 값은 앞 육성의 것이다(D126, D152). 이 기록에서 읽은 적이 있으면 그대로 둔다(D85)
+ */
+export function withoutUnread(hud: Hud, log: readonly TrainingEntry[] = []): Hud {
+  const { agree } = hud;
+  if (!agree || !(agree.skillPt === 0 || agree.stats.includes(0))) return hud;
+  const huds = log.filter((e) => e.kind === 'hud');
+  const foreign = (
+    now: number | undefined,
+    value: (h: Hud) => number | null | undefined,
+    read: (h: Hud) => number | undefined,
+  ) => now === 0 && !huds.some((h) => value(h) != null && read(h) !== 0);
+  return {
+    ...hud,
+    stats: hud.stats.map((v, i) =>
+      foreign(
+        agree.stats[i],
+        (h) => h.stats[i],
+        (h) => h.agree?.stats[i],
+      )
+        ? null
+        : v,
+    ),
+    skillPt: foreign(
+      agree.skillPt,
+      (h) => h.skillPt,
+      (h) => h.agree?.skillPt,
+    )
+      ? null
+      : hud.skillPt,
+  };
+}
+
+/** 이 육성의 마지막 턴이거나 그 뒤의 HUD인지(하던 육성이 이어짐). 시기를 못 읽었으면 아니라고 한다 */
+export function isLaterTurn(state: TrainingState, hud: Hud): boolean {
   const last = state.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
-  if (!last) return false;
-  const date = parseTrainingDate(hud.dateText, null, hud.turnsLeft);
-  if (!date || date.turn > last.turn - NEW_RUN_TURN_BACK) return false;
-  const sum = (v: readonly (number | null | undefined)[]) =>
-    v.length === 5 && v.every((x) => x != null && x > 0)
-      ? (v as number[]).reduce((a, b) => a + b, 0)
-      : null;
-  const before = sum(last.stats);
-  const now = sum(hud.stats.map((x) => cleanStat(x)));
-  return before != null && now != null && now < before * NEW_RUN_STAT_RATIO;
+  const turn = hudTurn(hud);
+  return !!last && turn != null && turn >= last.turn;
+}
+
+/** 같은 턴으로 보려면 이만큼의 스탯을 읽어 모두 같아야 한다 */
+const SAME_STATS = 3;
+
+/**
+ * 들어온 HUD가 이 육성의 마지막 턴이 그대로 이어진 것이 **분명한지**(D104): 턴이 같고, 읽은 스탯이 셋 이상이며 모두 같다.
+ * 스킬을 사면 Pt만 바뀐다. 조금이라도 다르면 아니라고 한다: 새 육성의 턴을 놓치는 쪽이 더 나쁘다
+ */
+export function isSameTurn(state: TrainingState, hud: Hud): boolean {
+  const last = state.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
+  if (!last || hudTurn(hud) !== last.turn) return false;
+  const pairs = last.stats.flatMap((v, i) => {
+    const now = cleanStat(hud.stats[i]);
+    return v != null && now != null ? [v === now] : [];
+  });
+  return pairs.length >= SAME_STATS && pairs.every(Boolean);
 }

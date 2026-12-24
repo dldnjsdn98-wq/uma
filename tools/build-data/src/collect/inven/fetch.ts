@@ -96,6 +96,12 @@ interface SearchGroup {
   detail?: unknown;
 }
 
+/**
+ * 기호 검색어('?'·'!' 등)는 서버의 강조 처리가 한글 바이트를 깨뜨린다. 깨진 글자(U+FFFD)가 있는 사본은 버린다
+ * (다른 검색어에서 온전한 것이 잡힌다).
+ */
+const isBroken = (ev: RawEvent): boolean => `${ev.name}${ev.content.join('')}`.includes('\uFFFD');
+
 /** 카드 이벤트 묶음(type scard/chara, code = 카드 id): 대조용으로 모아 둔다 */
 function collectOwnerEvents(group: SearchGroup, searchOwners: InvenRaw['searchOwners']): void {
   const code = String(group.code ?? '');
@@ -104,19 +110,18 @@ function collectOwnerEvents(group: SearchGroup, searchOwners: InvenRaw['searchOw
   let byName = owners.get(code);
   if (!byName) owners.set(code, (byName = new Map()));
   for (const ev of asEvents(group.detail) ?? []) {
+    if (isBroken(ev)) continue;
     const name = stripHighlight(ev.name);
     const content = ev.content.map(stripHighlight);
-    // 기호 검색어('?' 등)는 서버 강조가 한글 바이트를 깨뜨린다: 깨진 글자(U+FFFD)가 있거나
-    // 이름이 원문 이벤트명(eventname)과 다르면 버린다(다른 검색어에서 온전한 것이 잡힌다)
-    if (`${name}${content.join('')}`.includes('�')) continue;
+    // 이름이 원문 이벤트명(eventname)과 다른 것도 깨진 사본이다
     if (typeof group.eventname === 'string' && textOf(name) !== textOf(group.eventname)) continue;
     if (!byName.has(textOf(name))) byName.set(textOf(name), { name, content });
   }
 }
 
-/** 공통 이벤트 묶음. 반환: 묶음에 든 이벤트 수(이미 있던 것 포함) */
+/** 공통 이벤트 묶음. 반환: 묶음에 든 온전한 이벤트 수(이미 있던 것 포함) */
 function collectCommonEvents(group: SearchGroup, common: Map<string, RawEvent>): number {
-  const events = asEvents(group.detail) ?? [];
+  const events = (asEvents(group.detail) ?? []).filter((ev) => !isBroken(ev));
   for (const ev of events) {
     // 키는 강조(<span class="highlight">)를 걷어 낸 이름, 값은 원문(디코드는 정규화에서 한 번만)
     const name = stripHighlight(ev.name);
@@ -176,12 +181,33 @@ export async function fetchInven(
 
   const umamusume = await fetchDetails(cache, 'umamusume', list.umamusume, log);
   const supportCard = await fetchDetails(cache, 'supportCard', list.supportCard, log);
-  const keywords = [...new Set([...COMMON_SWEEP, ...commonCandidates(umamusume)])];
+  // 새 주인을 더하면 검색어 후보가 늘 수 있다. 오프라인에서는 받아 둔 검색만 쓴다
+  const keywords = [...new Set([...COMMON_SWEEP, ...commonCandidates(umamusume)])].filter((k) =>
+    cache.canSearch(k),
+  );
   const found = await fetchSearches(cache, keywords);
   log(
     `공통 이벤트 ${found.common.size}개(검색 ${keywords.length}회), 이번 실행 요청 ${cache.requests}건`,
   );
   return { list, listFetchedAt: listEntry.fetchedAt, umamusume, supportCard, ...found };
+}
+
+/** 고른 주인의 상세만 받는다(공통 이벤트 검색 없음) */
+export async function fetchOwners(
+  cache: InvenCache,
+  list: InvenList,
+  listFetchedAt: string,
+  log: (m: string) => void = () => {},
+): Promise<InvenRaw> {
+  return {
+    list,
+    listFetchedAt,
+    umamusume: await fetchDetails(cache, 'umamusume', list.umamusume, log),
+    supportCard: await fetchDetails(cache, 'supportCard', list.supportCard, log),
+    common: new Map(),
+    searchOwners: { umamusume: new Map(), supportCard: new Map() },
+    searches: [],
+  };
 }
 
 /**

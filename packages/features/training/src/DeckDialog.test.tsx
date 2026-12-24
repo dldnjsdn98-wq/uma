@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render as preactRender } from 'preact';
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 
 vi.mock('@uma/feature-deck/selectors', async () => {
@@ -35,6 +36,7 @@ vi.mock('./data.ts', async () => {
   });
   return {
     catalog: signal(null),
+    tiers: signal(null),
     scenarios: signal([
       {
         id: 'ura',
@@ -76,6 +78,7 @@ vi.mock('@uma/feature-shell/selectors', async () => {
   return { includeUnreleased: signal(false) };
 });
 
+const { m } = await import('./messages.ts');
 const { DeckDialog } = await import('./DeckDialog.tsx');
 afterEach(cleanup);
 
@@ -118,6 +121,33 @@ describe('육성 시작: 시나리오 선택지', () => {
   });
 });
 
+describe('칸에 넣을 카드 고르기(D88)', () => {
+  it('서포트 종류는 한국어, [칸으로 돌아가기]는 칸을 바꾸지 않는다', async () => {
+    const { catalog } = await import('./data.ts');
+    const support = (id: string, type: string) => ({
+      id,
+      type,
+      rarity: 3,
+      display: { label: `카드 ${id}`, name: `카드 ${id}` },
+    });
+    const list = [support('30001', 'wit'), support('30002', 'friend')];
+    catalog.value = {
+      cards: [],
+      supports: list,
+      card: () => undefined,
+      support: (id: string) => list.find((x) => x.id === id),
+    } as never;
+    render(<DeckDialog open initial={null} onClose={() => {}} onSave={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: '서포트 1번: 고르기' }));
+    const rows = () => [...document.querySelectorAll('.uma-picker [role=option]')];
+    expect(rows().map((o) => o.textContent)).toEqual(['카드 30001지능', '카드 30002친구']);
+    fireEvent.click(screen.getByRole('button', { name: '칸으로 돌아가기' }));
+    expect(rows()).toEqual([]);
+    expect(screen.getByRole('button', { name: '서포트 1번: 고르기' })).toBeTruthy();
+    catalog.value = null;
+  });
+});
+
 describe('육성 시작: 덱·가계도에서 불러오기', () => {
   it('출처를 고르면 칸이 채워지고 시작하면 그 덱이 나간다', () => {
     const onSave = vi.fn();
@@ -139,5 +169,26 @@ describe('육성 시작: 덱·가계도에서 불러오기', () => {
       // 본육성 덱을 불러오면 정한 선택지는 비우고, 가계도는 그대로 둔다(TRN-11)
       [],
     );
+  });
+
+  it('열자마자 고른 시나리오가 지워지지 않는다(D155)', async () => {
+    const root = document.body.appendChild(document.createElement('div'));
+    const onSave = vi.fn();
+    const show = (open: boolean) =>
+      preactRender(
+        <DeckDialog open={open} initial={null} onClose={() => {}} onSave={onSave} />,
+        root,
+      );
+    show(false);
+    // act를 거치지 않아 effect가 돌기 전에 고른다
+    show(true);
+    const select = screen.getByLabelText<HTMLSelectElement>(m.deck.scenario);
+    const picked = [...select.options].find((o) => o.value)!.value;
+    fireEvent.change(select, { target: { value: picked } });
+    await new Promise((r) => setTimeout(r, 200));
+    fireEvent.click(screen.getByRole('button', { name: m.deck.save }));
+    expect(onSave.mock.calls[0]![0]).toMatchObject({ scenario: picked });
+    preactRender(null, root);
+    root.remove();
   });
 });

@@ -62,6 +62,8 @@ const CIRCLE_MISREAD: readonly [RegExp, string][] = [
   [/\s*(?:[@©®◉⊙]|\(\(\s*\)\)|\(@\))$/, '◎'],
   [/\s*[@©®]$/, '○'],
 ];
+/** 가운뎃점을 잘못 읽은 모양 */
+const HYPHEN = /\s*[-‐‑–—−]\s*/g;
 
 /** 편집 거리(글자 단위) */
 export function editDistance(a: string, b: string): number {
@@ -82,26 +84,66 @@ export function editDistance(a: string, b: string): number {
 }
 
 /**
- * 가장 가까운 사전 이름(정규화 후 편집 거리 ≤ 이름 길이의 25%, 최소 1). 같은 거리가 둘 이상이면 고르지 않는다.
+ * 가장 가까운 사전 이름들(정규화 후 편집 거리 ≤ 이름 길이의 25%, 최소 1). 거리가 같으면 모두 준다.
+ * 끝의 ○를 놓친 이름은 ○를 뗀 모양과 견준다(D168): 기호와 글자 하나를 함께 놓쳐도 한 글자 차이로 센다.
+ * 사전이 ○ 없는 이름을 그 인자로 볼 때만이다(◎도 있는 계열도 ○가 하나면 ○로 본다).
+ */
+function nearestFactorNames(key: string, catalog: FactorCatalog): ReadonlySet<string> {
+  const limit = Math.max(1, Math.floor(key.length * 0.25));
+  const graded = /[○◎×]$/.test(key);
+  const best = new Set<string>();
+  let bestD = limit + 1;
+  if (key.length < 2) return best;
+  const consider = (n: string, k: string) => {
+    if (Math.abs(k.length - key.length) > limit) return;
+    const d = editDistance(key, k);
+    if (d > bestD || d > limit) return;
+    if (d < bestD) best.clear();
+    bestD = d;
+    best.add(n);
+  };
+  for (const n of catalog.names()) {
+    const k = normalizeFactorName(n);
+    consider(n, k);
+    if (graded || !k.endsWith('○')) continue;
+    const bare = k.slice(0, -1);
+    if (catalog.get(bare)?.name === n) consider(n, bare);
+  }
+  return best;
+}
+
+/**
+ * 가장 가까운 사전 이름. 같은 거리가 둘 이상이면 고르지 않는다. 다만 끝 글자 하나만 다르고 같은 계열의 ○와 ◎만 남으면
+ * ○로 본다('마일 직선이' → 마일 직선○, D179). ○ 없는 이름을 ○로 보는 것과 같은 기준이다.
  */
 export function closestFactorName(name: string, catalog: FactorCatalog): string | null {
   const key = normalizeFactorName(name);
-  if (key.length < 2) return null;
-  const limit = Math.max(1, Math.floor(key.length * 0.25));
-  let best: string | null = null;
-  let bestD = limit + 1;
-  let tie = false;
-  for (const n of catalog.names()) {
-    const k = normalizeFactorName(n);
-    if (Math.abs(k.length - key.length) > limit) continue;
-    const d = editDistance(key, k);
-    if (d < bestD) {
-      best = n;
-      bestD = d;
-      tie = false;
-    } else if (d === bestD && n !== best) tie = true;
+  const near = [...nearestFactorNames(key, catalog)];
+  if (near.length < 2) return near[0] ?? null;
+  if (/[○◎×x]$/.test(key)) return null;
+  const bare = [...key].slice(0, -1).join('');
+  const circle = catalog.get(bare)?.name;
+  const pair = [`${bare}○`, `${bare}◎`];
+  return circle?.endsWith('○') && near.every((n) => pair.includes(normalizeFactorName(n)))
+    ? circle
+    : null;
+}
+
+/**
+ * 읽은 그대로는 가까운 이름이 없을 때, 흔한 오인식을 고친 모양으로 한 번 더 찾는다(D179). 고친 글자가 실제로 든 이름만
+ * 받는다: '-'나 'O'가 진짜 글자인 이름을 다른 이름으로 바꾸지 않게.
+ */
+function closestAfterFix(name: string, catalog: FactorCatalog): string | null {
+  const dotted = name.replace(HYPHEN, '・');
+  if (dotted !== name) {
+    const near = closestFactorName(dotted, catalog);
+    if (near && /[·・]/.test(near)) return near;
   }
-  return best && !tie ? best : null;
+  for (const [re, mark] of CIRCLE_MISREAD) {
+    const near = re.test(name) ? closestFactorName(name.replace(re, mark), catalog) : null;
+    if (near?.endsWith(mark)) return near;
+  }
+  return null;
 }
 
 /**
@@ -119,7 +161,7 @@ export function suggestFactorName<T extends Pick<FactorEntry, 'name' | 'reviewed
       re.test(row.name) ? catalog.get(row.name.replace(re, mark)) : undefined,
     ).find(Boolean) ?? catalog.get(row.name.replace(TRAILING_NOISE, ''));
   if (fixed) return { ...row, name: fixed.name, reviewed: false, nameMethod: 'trimmed' };
-  const near = closestFactorName(row.name, catalog);
+  const near = closestFactorName(row.name, catalog) ?? closestAfterFix(row.name, catalog);
   return near ? { ...row, name: near, reviewed: false, nameMethod: 'fuzzy' } : row;
 }
 

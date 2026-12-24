@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { IconButton } from './Button.tsx';
-import { focusables, pushLayer } from './layers.ts';
+import { focusables, keepFocus, pushLayer } from './layers.ts';
 import { useUniqueId } from './uid.ts';
 
 export interface DrawerProps {
@@ -63,7 +63,7 @@ function DrawerInner({ onClose, title, children, footer, titleExtra, docked }: D
 
   return (
     <>
-      <div class="uma-drawer-scrim" onClick={onClose} aria-hidden="true" />
+      <div class="uma-drawer-scrim" onMouseDown={keepFocus} onClick={onClose} aria-hidden="true" />
       {/* role=dialog는 <aside>(complementary)에 붙일 수 없다(axe aria-allowed-role) */}
       <div
         ref={panel}

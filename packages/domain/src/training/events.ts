@@ -38,6 +38,7 @@ export function entryFromRecognition(
           skillPt: e.skillPt,
           moodText: e.moodText,
           energy: e.energy,
+          ...(e.agree ? { agree: e.agree } : {}),
         },
       };
     case 'training-event':
@@ -50,13 +51,21 @@ export function entryFromRecognition(
     case 'training-skill':
       return {
         key: `skill:${e.key}`,
-        body: { kind: 'skill-seen', name: e.name, hintLv: e.hintLv, cost: e.cost },
+        body: {
+          kind: 'skill-seen',
+          name: e.name,
+          hintLv: e.hintLv,
+          cost: e.cost,
+          ...(e.acquired ? { acquired: true } : {}),
+        },
       };
     case 'training-start': {
       const deck: Partial<TrainingDeck> = {
         trainee: topId(e.trainee),
         supports: e.supports.map(topId),
         parents: e.parents.map(topId),
+        // 읽은 글자 그대로. 어느 시나리오인지는 상태 계산이 정한다
+        ...(e.scenario ? { scenario: e.scenario } : {}),
       };
       return { key: `deck:${e.key}`, body: { kind: 'deck-seen', deck } };
     }

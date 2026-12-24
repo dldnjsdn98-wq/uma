@@ -1,8 +1,19 @@
 import type { ComponentChildren } from 'preact';
-import { Badge, Button, Chip, ChipGroup, Collapsible, EmptyState, IconButton } from '@uma/ui';
+import {
+  Badge,
+  Button,
+  Chip,
+  ChipGroup,
+  Collapsible,
+  EmptyState,
+  HelpIcon,
+  IconButton,
+} from '@uma/ui';
 import { useState } from 'preact/hooks';
+import { AdviceCard } from './advice/AdviceCard.tsx';
 import { GimmickCards } from './Gimmicks.tsx';
 import { m } from './messages.ts';
+import { MissingHints } from './MissingHints.tsx';
 import { fmtNum as num } from './model.ts';
 import { MissedSkills, PlannedMark } from './PlannedMarks.tsx';
 import type { OverlayDeckSlot, OverlaySnapshot } from './overlay-model.ts';
@@ -37,7 +48,7 @@ function Section({ title, children }: { title: string; children: ComponentChildr
 }
 
 /**
- * 오버레이 창 내용(TRN-05): 지금 턴·스탯, 이벤트 선택지 결과(이벤트 화면일 때), 기믹, 새 힌트, 카드별 남은 이벤트, 덱.
+ * 오버레이 창 내용(TRN-05): 지금 턴·스탯, 이벤트 선택지 결과(이벤트 화면일 때), 기믹, 새 힌트, 못 받은 힌트, 카드별 남은 이벤트, 덱.
  * 앱 창이 보낸 값만 그린다(저장소·캡처 없음). 구역은 레일선과 짧은 제목으로 나눈다
  */
 export function OverlayView({
@@ -66,6 +77,13 @@ export function OverlayView({
           {offHint && <span class="uma-muted">{offHint}</span>}
         </div>
       )}
+      {snap?.cover && (
+        <div class="training-overlay__band" role="status">
+          <Badge tone="warn" icon="warning">
+            {m.live.cover[snap.cover]}
+          </Badge>
+        </div>
+      )}
       {snap?.live === 'paused' && onResume && (
         <div class="training-overlay__band">
           <Button size="sm" variant="primary" onClick={onResume}>
@@ -89,6 +107,15 @@ export function OverlayView({
         />
       ) : (
         <div class="training-overlay__body">
+          {(snap.compare || snap.scenario || !!snap.advice?.length) && (
+            <Section title={m.advice.title}>
+              <AdviceCard
+                items={snap.advice ?? []}
+                compare={snap.compare}
+                scenario={snap.scenario}
+              />
+            </Section>
+          )}
           {snap.turn ? <TurnSection turn={snap.turn} /> : <p class="uma-muted">{m.noTurn}</p>}
           {snap.unknownEvent && (
             <UnknownEventSection title={snap.unknownEvent.title} onSaveEvent={onSaveEvent} />
@@ -101,6 +128,7 @@ export function OverlayView({
             </Section>
           )}
           {snap.hints.length > 0 && <HintsSection hints={snap.hints} />}
+          {!!snap.missing?.length && <MissingHints rows={snap.missing} />}
           {snap.remaining.length > 0 && <RemainingSection rows={snap.remaining} />}
           {snap.deck && snap.deck.length > 0 && (
             <Section title={m.deckSkills.row}>
@@ -135,18 +163,19 @@ function OverlayHead({
           {m.live[snap.live]}
         </Badge>
       )}
-      <span class="training-spacer" />
-      {/* 터치에서 44px(작은 아이콘 단추는 28px에 머문다): 기본 크기 */}
-      {onClickThrough && (
-        <IconButton
-          icon="click-through"
-          variant={clickThrough ? 'primary' : 'ghost'}
-          label={clickThrough ? m.clickThroughOff : m.clickThroughOn}
-          aria-pressed={clickThrough}
-          onClick={() => onClickThrough(!clickThrough)}
-        />
-      )}
-      {onClose && <IconButton icon="close" label={m.overlayClose} onClick={onClose} />}
+      <span class="training-overlay__tools">
+        {/* 터치에서 44px(작은 아이콘 단추는 28px에 머문다): 기본 크기 */}
+        {onClickThrough && (
+          <IconButton
+            icon="click-through"
+            variant={clickThrough ? 'primary' : 'ghost'}
+            label={clickThrough ? m.clickThroughOff : m.clickThroughOn}
+            aria-pressed={clickThrough}
+            onClick={() => onClickThrough(!clickThrough)}
+          />
+        )}
+        {onClose && <IconButton icon="close" label={m.overlayClose} onClick={onClose} />}
+      </span>
     </header>
   );
 }
@@ -199,8 +228,15 @@ function UnknownEventSection({
 function EventSection({ event }: { event: NonNullable<Snap['event']> }) {
   return (
     <Section title={m.tabs.helper}>
-      <strong>{event.title}</strong>
-      {event.mine && <Badge tone="accent">{m.myEvents.mine}</Badge>}
+      <div class="training-bar">
+        <strong>{event.title}</strong>
+        {event.mine && <Badge tone="accent">{m.myEvents.mine}</Badge>}
+        {event.varies && (
+          <Badge tone="warn" icon="warning">
+            {m.events.varies}
+          </Badge>
+        )}
+      </div>
       <ul class="training-rows">
         {event.choices.map((c, i) => (
           <li key={i} class="training-choice">
@@ -240,6 +276,10 @@ function HintsSection({ hints }: { hints: Snap['hints'] }) {
           </Chip>
         ))}
       </ChipGroup>
+      {/* 패널에서는 고칠 수 없다: 무엇을 하면 되는지 알린다(D198) */}
+      {hints.some((h) => h.uncertain) && (
+        <HelpIcon label={m.hints.check}>{m.hints.checkHelp}</HelpIcon>
+      )}
     </Section>
   );
 }

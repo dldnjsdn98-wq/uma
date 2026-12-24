@@ -18,11 +18,17 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
 
     /** 행 여백까지 담는 재사용 비트맵 */
     private var padded: Bitmap? = null
+
+    /** 공유 중인 앱이 화면에 보이는지(캡처 스레드). 가려진 동안 늦게 처리한 그림으로 테두리를 그릴 수 있다고 보지 않게 한다 */
+    var contentVisible = true
     private var frameW = 0
 
     /** 게임 영역(상태 표시줄·내비게이션 바·레터박스를 뺀 곳). 몇 프레임 같아야 고정하고, 회전·크기 변화 때 다시 찾는다 */
     private val area = GameArea.Stabilizer()
     private val guard = OverlayGuard()
+
+    /** 회전 뒤 그림이 옛 크기 자리에 남았는지(D109) */
+    val fit = RotationFit()
 
     /** 넓은 화면에서 찾은 가운데 기둥(원본 프레임 좌표). 자르지 않고 파이프라인에 영역 후보로 보낸다 */
     private var pillarCandidate: GameArea.Rect? = null
@@ -42,13 +48,15 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
     fun keepAlive(now: Long) {
         if (!gate.keepAliveDue(now)) return
         val bmp = padded
-        if (gate.hasNewer && bmp != null) {
+        // 가려졌다 돌아온 뒤 새 그림이 없으면 화면 정보(view)도 비어 있다: 다시 처리해 채운다
+        if ((gate.hasNewer || CaptureSession.view == null) && bmp != null) {
             process(now, bmp, frameW)
             return
         }
         if (CaptureSession.mailbox.republish(now - startedAt) != null) {
             gate.markSent(now)
             CaptureSession.flow.onPublished()
+            OutlineOverlay.frameSent()
         }
     }
 
@@ -78,12 +86,19 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
     /** bmp = 행 여백까지 담은 그림, w = 여백을 뺀 폭 */
     private fun process(now: Long, bmp: Bitmap, w: Int) {
         val h = bmp.height
+        // 움직이는 버블과 닫기 자리가 찍혔을 수 있다. 앱 하나만 공유하면(우리 창이 안 찍힘) 그대로 본다
+        if (now < OverlayController.draggingUntil && CaptureSession.overlayCaptured != false) {
+            gate.skip(now)
+            return
+        }
         val sig = signature(bmp, w)
         CaptureSession.count(FrameGate.isBlack(sig), w, h)
+        val stale = fit.seen(isStale(now, bmp, w, h))
         if (!gate.offer(now, sig, sensitive = OutlineOverlay.drawn != null)) return
         eraseOutlines(bmp, w)
         val frame = if (bmp.width == w) bmp else Bitmap.createBitmap(bmp, 0, 0, w, h)
-        val game = gameArea(frame, w, h)
+        // 어긋난 그림으로 영역을 고정하면 다시 회전할 때까지 잘못 자른다
+        val game = if (stale) null else gameArea(frame, w, h)
         val crop = game?.takeIf { it.w != w || it.h != h }
         val sent = if (crop != null) Bitmap.createBitmap(frame, crop.x, crop.y, crop.w, crop.h) else frame
         val shot = if (guard.offer(now, overlayGrid(sent))) encode(frame, sent, crop) else null
@@ -97,8 +112,20 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
         }
         CaptureSession.area = game
         val (sw, sh) = screen.size()
-        CaptureSession.view = CaptureView(sw, sh, w, h, crop)
+        CaptureSession.updateView(if (contentVisible && !stale) CaptureView(sw, sh, w, h, crop) else null)
         publish(now, shot, crop, w, h)
+        OutlineOverlay.frameSent()
+    }
+
+    private fun isStale(now: Long, bmp: Bitmap, w: Int, h: Int): Boolean {
+        val (fw, fh) = fit.watching(now) ?: return false
+        val sw = (w / 4).coerceAtLeast(8)
+        val sh = (h * sw / w).coerceAtLeast(8)
+        val r = RotationFit.staleRect(screen.size(), fw * sw / w to fh * sw / w, sw, sh) ?: return false
+        val frame = if (bmp.width == w) bmp else Bitmap.createBitmap(bmp, 0, 0, w, h)
+        val px = scaledPixels(frame, sw, sh)
+        if (frame !== bmp) frame.recycle()
+        return RotationFit.isStale(px, sw, sh, r)
     }
 
     /** 그림을 비트맵으로 복사한다. 폭은 행 여백을 포함한다(그림 폭보다 넓을 수 있음) */
@@ -212,7 +239,7 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
         val w = frame.width
         val h = frame.height
         val (sw, sh) = screen.size()
-        o.panel?.let { p ->
+        o.panel?.takeUnless { OverlayOcclusion.probeCovered(it, o.panelMarginPx, o.bubble) }?.let { p ->
             OverlayOcclusion.probeStrip(p, o.panelMarginPx, sw, sh, w, h)?.let { s ->
                 fun read(x: Int, y: Int, rw: Int, rh: Int) = IntArray(rw * rh).also { frame.getPixels(it, 0, rw, x, y, rw, rh) }
                 // 패널 바로 바깥(축소로 번진 폭을 건너뛴 자리)

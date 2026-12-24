@@ -32,6 +32,17 @@ export interface GuideDrawerProps {
   onClose: () => void;
 }
 
+/** 스킬 하나로 정해지지 않은 이름의 짧은 설명: 분류이거나, 스킬 데이터에 없는 이름 */
+function RefNote({ skill }: { skill: GuideSkillRef }) {
+  if (!skill.category && skill.id != null) return null;
+  return (
+    <span class="uma-muted">
+      {' '}
+      ({skill.category ? m.targets.categoryShort : m.targets.unresolvedShort})
+    </span>
+  );
+}
+
 /** 공략 목표 값(v3): 있을 때만 숫자 한 줄 + 우선순위 */
 function Targets({ item }: { item: GuideItem }) {
   const t = itemTargets(item);
@@ -66,11 +77,7 @@ function Targets({ item }: { item: GuideItem }) {
             {priority.map((s, i) => (
               <li key={`${i}-${s.name}`}>
                 {s.name}
-                {s.category ? (
-                  <span class="uma-muted"> ({m.targets.categoryShort})</span>
-                ) : (
-                  s.id == null && <span class="uma-muted"> ({m.targets.unresolvedShort})</span>
-                )}
+                <RefNote skill={s} />
               </li>
             ))}
           </ol>
@@ -86,19 +93,17 @@ function Skills({ label, list }: { label: string; list: readonly GuideSkillRef[]
     <section>
       <h3>{label}</h3>
       <ChipGroup label={label}>
-        {list.map((s) =>
-          s.category ? (
-            <Chip key={s.name} title={m.detail.category} icon="filter">
+        {list.map((s) => (
+          <Chip
+            key={s.id ?? s.name}
+            icon={s.category ? 'filter' : s.id == null ? 'help' : undefined}
+          >
+            <span>
               {s.name}
-            </Chip>
-          ) : s.id == null ? (
-            <Chip key={s.name} title={m.detail.unresolved} icon="help">
-              {s.name}
-            </Chip>
-          ) : (
-            <Chip key={s.id}>{s.name}</Chip>
-          ),
-        )}
+              <RefNote skill={s} />
+            </span>
+          </Chip>
+        ))}
       </ChipGroup>
     </section>
   );
@@ -171,15 +176,12 @@ function GuideActions({
   return (
     <div class="guides-row">
       {canSetGoal() && (
-        <Button
-          variant="primary"
-          icon="target"
-          title={m.actions.goalHelp}
-          loading={busy}
-          onClick={onGoal}
-        >
-          {m.actions.goal}
-        </Button>
+        <>
+          <Button variant="primary" icon="target" loading={busy} onClick={onGoal}>
+            {m.actions.goal}
+          </Button>
+          <HelpIcon label={m.actions.goalHelpLabel}>{m.actions.goalHelp}</HelpIcon>
+        </>
       )}
       {canDesignDeck() && (
         <Button icon="deck" disabled={busy || !deckReady} onClick={onDeck}>

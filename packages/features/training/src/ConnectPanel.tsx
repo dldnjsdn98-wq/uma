@@ -1,5 +1,6 @@
 import { usePlatform } from '@uma/runtime';
 import { Button, EmptyState, HelpIcon } from '@uma/ui';
+import { connecting } from './connect.ts';
 import { m } from './messages.ts';
 
 /**
@@ -26,7 +27,7 @@ export function ConnectPanel({
       action={
         <div class="training-bar training-connect">
           {canCapture && (
-            <Button variant="primary" icon="screen" onClick={onConnect}>
+            <Button variant="primary" icon="screen" loading={connecting.value} onClick={onConnect}>
               {m.connect}
             </Button>
           )}

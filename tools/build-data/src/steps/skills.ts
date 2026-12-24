@@ -5,7 +5,9 @@ import type {
   SkillIndexItem,
 } from '@uma/schema/data';
 import type { z } from 'zod';
+import type { SkillEvolution } from '../collect/skill-evolutions';
 import { byId, cmpStr, sid, uniqSorted } from '../util';
+import { isKoreanName } from './korean-name';
 
 export interface SkillsOutput {
   index: SkillIndexItem[];
@@ -14,8 +16,6 @@ export interface SkillsOutput {
   inherited: z.infer<typeof InheritedSkill>[];
   warnings: string[];
 }
-
-const JAPANESE = /[\u3040-\u30ff\u4e00-\u9fff]/;
 
 type ConditionGroup = SkillIndexItem['conditionGroups'][number];
 
@@ -29,12 +29,17 @@ function conditionGroups(s: any): ConditionGroup[] {
     : (s.conditions ?? []).map((c: string) => ({ precondition: '', condition: c }));
 }
 
-function toIndexItem(id: string, s: any, cost: unknown, groups: ConditionGroup[]): SkillIndexItem {
+function toIndexItem(
+  id: string,
+  s: any,
+  cost: unknown,
+  groups: ConditionGroup[],
+  unreleased: boolean,
+): SkillIndexItem {
   return {
     id,
     name: s.name,
-    // 원본 localized가 true여도 이름이 일본어면 한국어 미확인으로 본다
-    localized: Boolean(s.localized) && !JAPANESE.test(s.name),
+    localized: Boolean(s.localized) && isKoreanName(s.name, unreleased),
     rarity: s.rarity,
     category: s.category,
     inherited: Boolean(s.inherited),
@@ -69,7 +74,25 @@ function toDetail(id: string, s: any, d: any, groups: ConditionGroup[]): SkillDe
   };
 }
 
-export function buildSkills(skills: any, details: any, inheritedSrc: any): SkillsOutput {
+/** 진화 스킬에 원래 스킬을 붙인다. 목록에 아직 없는 진화 스킬은 넘어간다 */
+function linkEvolutions(index: SkillIndexItem[], evolutions: readonly SkillEvolution[]): void {
+  const items = new Map(index.map((s) => [s.id, s]));
+  for (const { id, from, cardId, scenario } of evolutions) {
+    const s = items.get(id);
+    if (!s) continue;
+    if (!items.has(from)) throw new Error(`skill ${id}: 원래 스킬 ${from} 없음`);
+    s.evolvesFrom = { skillId: from, cardId, scenario };
+  }
+}
+
+export function buildSkills(
+  skills: any,
+  details: any,
+  inheritedSrc: any,
+  evolutions: readonly SkillEvolution[],
+  /** 한국에 나오지 않은 카드만 가진 스킬 */
+  unreleased: ReadonlySet<string>,
+): SkillsOutput {
   const warnings: string[] = [];
   const detailById = new Map<string, any>(details.skills.map((d: any) => [sid(d.id), d]));
   const index: SkillIndexItem[] = [];
@@ -84,9 +107,10 @@ export function buildSkills(skills: any, details: any, inheritedSrc: any): Skill
       warnings.push(
         `skill ${id}: 조건 묶음 수 불일치(skills ${groups.length}, details ${detailGroups})`,
       );
-    index.push(toIndexItem(id, s, d?.cost, groups));
+    index.push(toIndexItem(id, s, d?.cost, groups, unreleased.has(id)));
     out.push(toDetail(id, s, d, groups));
   }
+  linkEvolutions(index, evolutions);
   index.sort(byId);
   out.sort(byId);
 

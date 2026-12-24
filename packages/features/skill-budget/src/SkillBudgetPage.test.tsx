@@ -93,6 +93,7 @@ const val = (skillId: string, o: Partial<SkillValuation>) => ({
   weight: 1,
   score: 1,
   grade: 'nice',
+  reasons: [],
   ...o,
 });
 const skills = [
@@ -248,7 +249,9 @@ describe('스킬 구입 화면', () => {
     const { container } = await ready();
     expect(container.querySelector('.uma-stat-row, .spb-stack')!.textContent).toContain('663');
     const balance = screen.getByTestId('spb-balance');
-    expect(within(balance).getByText(m.balance.met.acceleration)).toBeTruthy();
+    // 실제값과 필요값은 글자로 보인다(폰에서는 title을 볼 수 없다)
+    expect(within(balance).getByText('종반 가속 충족 1/1개')).toBeTruthy();
+    expect(balance.querySelector('[title]')).toBeNull();
     expect(within(balance).getByText(m.balance.short('recovery', 1))).toBeTruthy();
     expect(cells(screen.getByRole('table', { name: m.result.caption }), NAMES)).toEqual([
       ['금색 스킬', '우선 구매', '필수', '240', '1.25'],
@@ -258,6 +261,18 @@ describe('스킬 구입 화면', () => {
     ]);
   });
 
+  it('회복을 채우면 배지에 실제값과 필요값(%)을 적는다', async () => {
+    const [recovery, ...others] = profile.balance;
+    goal.profile.value = {
+      ...profile,
+      balance: [{ ...recovery, minPct: 2.5 }, ...others],
+    } as GoalProfile;
+    await ready();
+    const balance = screen.getByTestId('spb-balance');
+    expect(within(balance).getByText('회복 충족 3/2.5%')).toBeTruthy();
+    expect(within(balance).queryByText(m.balance.short('recovery', 1))).toBeNull();
+  });
+
   it('필수 비용이 보유 Pt를 넘으면 오류 한 줄', async () => {
     await setState({ points: 100 });
     await ready();
@@ -265,6 +280,22 @@ describe('스킬 구입 화면', () => {
       m.error({ code: 'required-over', required: 240, points: 100, short: 140 }),
     );
     expect(screen.queryByTestId('spb-balance')).toBeNull();
+  });
+
+  it('확인 전인 자동 우선 구매는 추천을 막지 않고 알린다. 직접 정한 것은 오류로 알린다(D191)', async () => {
+    const gold = row('103', '금색 스킬', { required: true, reviewed: false });
+    await setState({ rows: [ROWS[0]!, ROWS[1]!, gold] });
+    await ready();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText(m.held(['금색 스킬']))).toBeTruthy();
+    const table = screen.getByRole('table', { name: m.result.caption });
+    expect(cells(table, NAMES).map((r) => r[0])).toEqual(['코너 회복', '직선 가속']);
+    await setState({ rows: [ROWS[0]!, { ...gold, requiredByUser: true }] });
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe(
+        m.error({ code: 'required-invalid', id: '103', name: '금색 스킬', reason: 'unreviewed' }),
+      ),
+    );
   });
 
   it('설정: 보유 Pt·할인·균형을 저장한다', async () => {
@@ -280,6 +311,25 @@ describe('스킬 구입 화면', () => {
     await waitFor(() => expect(S.budgetState.value.value.discount).toBe(10));
     fireEvent.click(screen.getByRole('switch'));
     await waitFor(() => expect(S.budgetState.value.value.balance).toBe(false));
+  });
+
+  it('보유 Pt를 비우면 0으로 계산하고, 비운 동안은 빈 칸·벗어나면 0(D140)', async () => {
+    await setState({ points: 1000, rows: [ROWS[0]!, ROWS[1]!] });
+    await ready();
+    const points = screen.getByRole('textbox', { name: m.settings.points }) as HTMLInputElement;
+    for (const text of ['100', '10', '1', '']) {
+      fireEvent.input(points, { target: { value: text } });
+      await waitFor(() => expect(S.budgetState.value.value.points).toBe(Number(text)));
+    }
+    expect(points.value).toBe('');
+    expect(screen.getByText('/ 0 Pt')).toBeTruthy();
+    // 이어서 적으면 앞에 0이 붙지 않는다
+    fireEvent.input(points, { target: { value: '5' } });
+    await waitFor(() => expect(S.budgetState.value.value.points).toBe(5));
+    fireEvent.input(points, { target: { value: '' } });
+    await waitFor(() => expect(S.budgetState.value.value.points).toBe(0));
+    fireEvent.focusOut(points);
+    await waitFor(() => expect(points.value).toBe('0'));
   });
 
   it('전체 후보: 제외 목록과 표(효율 큰 순)', async () => {
@@ -364,6 +414,44 @@ describe('스킬 구입 화면', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: m.backup.import }));
     await waitFor(() => expect(toasts.success).toHaveBeenCalledWith(m.backup.restored));
     expect(S.budgetState.value.value.points).toBe(321);
+  });
+});
+
+describe('목표 주자의 고유·진화가 요구하는 스킬(D122)', () => {
+  beforeEach(async () => {
+    const need = val('105', {
+      score: 0,
+      reasons: [{ code: 'runner-trigger', skillIds: ['9'], kinds: ['unique', 'evolution'] }],
+    });
+    goal.profile.value = {
+      ...profile,
+      skills: [...profile.skills, need],
+      index: { ...profile.index, '105': profile.skills.length },
+    } as unknown as GoalProfile;
+    await setState({ rows: [ROWS[0]!, ROWS[1]!, row('105', '포지션 센스')], points: 300 });
+  });
+
+  it('점수가 0이어도 우선 구매로 추천하고 이유를 보인다. 끄면 끈 대로 둔다', async () => {
+    await ready();
+    const picks = () => cells(screen.getByRole('table', { name: m.result.caption }), NAMES);
+    expect(picks()[0]).toEqual([
+      '포지션 센스',
+      '우선 구매: 고유와 진화 발동',
+      '있으면 좋음',
+      '120',
+      '0.00',
+    ]);
+    const d = openRow('포지션 센스');
+    expect(
+      within(d).getByText('육성할 우마무스메의 고유와 진화 스킬이 발동하려면 필요해요'),
+    ).toBeTruthy();
+    const required = within(d).getByRole('checkbox', { name: m.detail.required });
+    expect((required as HTMLInputElement).checked).toBe(true);
+    // 저장된 행은 그대로라 목표를 바꾸면 우선 구매도 사라진다
+    expect(stored('포지션 센스').required).toBe(false);
+    fireEvent.click(required);
+    await waitFor(() => expect(picks().map((r) => r[0])).not.toContain('포지션 센스'));
+    expect(stored('포지션 센스')).toMatchObject({ required: false, requiredByUser: true });
   });
 });
 
