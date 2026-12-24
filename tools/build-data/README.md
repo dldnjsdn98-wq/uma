@@ -25,7 +25,7 @@
   - 기본 실행은 저장소에 없는 주인(카드·육성마)만 받아 더한다. 아직 이벤트가 없는 새 주인은 넣지 않고 다음에 다시 받는다. 확인일(`checkedAt`)은 더한 주인에만 적고 파일 전체의 것은 그대로 둔다.
   - `--refresh-all`은 전부(약 720건) 다시 받아 있던 주인이 바뀐 것을 `cache/inven-latest/CHANGES.md`에 적기만 한다. 받아들이려면 그 주인의 줄을 `chara.json`·`support.json`에서 지우고 기본 실행으로 다시 받는다. 이때는 인벤에서 빠진 이벤트도 함께 없어지니 먼저 보고를 확인한다.
   - `--offline`은 파서나 보정을 고친 뒤 캐시로 전부 다시 만든다(모든 주인의 캐시가 있어야 한다).
-  - 어느 쪽이든 주인·이벤트·선택지·보상이 줄어들면 쓰지 않고 멈추고 무엇이 없어지는지 적는다. 이벤트명 보정은 `sources/training-events-kr/overrides.json`의 `titles`(id는 유지).
+  - 어느 쪽이든 주인·이벤트·선택지·보상이 줄어들면 쓰지 않고 멈추고 무엇이 없어지는지 적는다. 이벤트명 보정은 `sources/training-events-kr/overrides.json`의 `titles`(id는 유지), 게임 화면과 다른 체력 값은 `energy`.
 - **새 서포트를 더했으면** `collect -- choiceless-events --owners <id,…>`로 선택지 없는 이벤트를 GameTora 카드 페이지에서 채운다(`training-events-extra.json`에 더함). 인벤과 제목만 다를 수 있거나 뜻을 모르는 보상은 넣지 않고 "확인 필요"로 출력한다. 육성마는 채우지 않는다(총괄 결정).
 - `sources/training-events-extra.json`: 인벤에 없는 '선택지 없는' 이벤트를 다른 출처에서 확인해 더하는 표. 인벤에 같은 이벤트가 생기면 빌드가 멈추니 표에서 지운다.
 - 원본 압축본은 저장소에 넣지 않는다(링크는 총괄·사용자에게). 저장소 밖 임시 폴더에 풀고 `data/private`는 열지 않는다.
