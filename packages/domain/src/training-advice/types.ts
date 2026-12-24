@@ -19,11 +19,6 @@ export type AdviceTurn = Pick<
   'turn' | 'turnsLeft' | 'stats' | 'skillPt' | 'mood' | 'energy'
 >;
 
-/** friendship = 얼굴의 무지개 테두리(우정 훈련). 가려졌으면 null, 옛 기록에는 없음 */
-export type TrainingFace = TrainingPartner & { friendship?: boolean | null };
-/** done = 이미 `계획 달성!`(이때 left는 null). left 0은 이 훈련으로 채운다는 뜻이다 */
-export type IslandRead = TrainingIsland & { done?: boolean };
-
 /** 훈련 메뉴에서 읽은 값 하나(인식 사건 `training-menu`의 값). 선택 칸은 없으면 '모름' */
 export interface TrainingMenuRead {
   selected: StatName;
@@ -32,12 +27,12 @@ export interface TrainingMenuRead {
   skillPt: number | null;
   /** % */
   failRate: number | null;
-  partners?: readonly TrainingFace[];
+  partners?: readonly TrainingPartner[];
   /** 훈련 단추 다섯의 `!`(`STAT_KEYS` 순). 가려졌으면 null */
   hintButtons?: readonly (boolean | null)[];
   /** 훈련 단추 다섯의 무지개 테두리(우정 훈련). 가려졌으면 null */
   friendshipButtons?: readonly (boolean | null)[];
-  island?: IslandRead;
+  island?: TrainingIsland;
 }
 
 export interface AdviceSupport {

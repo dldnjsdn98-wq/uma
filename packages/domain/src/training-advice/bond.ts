@@ -3,16 +3,18 @@
  * 켜지므로 테두리가 색보다 맞다. 테두리를 읽지 않은 옛 기록에서만 색으로 판단한다. 게이지의 길이는 몇쯤 어긋날 수 있어
  * 쓰지 않는다. 모르는 것은 우정 훈련이라고도, 쌓을 서포트라고도 하지 않는다
  */
+import type { TrainingPartner } from '@uma/schema/capture';
 import type { StatName } from '../training/index.ts';
 import { BOND_LAST_TURN, FRIEND_TYPE, FRIENDSHIP_BANDS } from './limits.ts';
-import { STAT_KEYS, type TrainingFace, type TrainingMenuRead } from './types.ts';
+import { STAT_KEYS, type TrainingMenuRead } from './types.ts';
 
 /** 유형 표시가 없는 얼굴은 덱에 없는 시나리오 인물이다 */
 const mine = (read: TrainingMenuRead) => read.partners?.filter((p) => p.type !== 'none');
 
-/** 이 얼굴이 우정 훈련을 켜는지. 모르면 null */
-function lights(p: TrainingFace, training: StatName): boolean | null {
+/** 이 얼굴이 우정 훈련을 켜는지. 모르면 null. 테두리를 읽는 인식이 모른다고 한 것(null)은 색으로 짐작하지 않는다 */
+function lights(p: TrainingPartner, { selected: training, friendshipButtons }: TrainingMenuRead) {
   if (p.friendship !== undefined) return p.friendship;
+  if (friendshipButtons) return null;
   if (p.type != null && p.type !== training) return false;
   if (p.band == null) return p.bond === 0 ? false : null;
   if (!FRIENDSHIP_BANDS.includes(p.band)) return false;
@@ -21,7 +23,7 @@ function lights(p: TrainingFace, training: StatName): boolean | null {
 
 /** 우정 훈련을 켜는 서포트 수. 얼굴을 못 읽었으면 null */
 export function friendshipCount(read: TrainingMenuRead): number | null {
-  const on = mine(read)?.map((p) => lights(p, read.selected));
+  const on = mine(read)?.map((p) => lights(p, read));
   if (!on) return null;
   return on.filter((x) => x).length || (on.includes(null) ? null : 0);
 }
@@ -43,11 +45,11 @@ export interface BondCount {
 }
 
 /** 확실히 더 쌓을 서포트. 빈 게이지는 색이 없지만 주황이 아닌 것은 확실하고, 이미 우정이 켜졌으면 쌓을 것이 아니다 */
-const low = (p: TrainingFace) =>
+const low = (p: TrainingPartner) =>
   p.type != null &&
   p.friendship !== true &&
   (p.bond === 0 || p.band === 'blue' || (p.band === 'green' && p.type !== FRIEND_TYPE));
-const unread = (p: TrainingFace) => p.type == null || (p.band == null && p.bond !== 0);
+const unread = (p: TrainingPartner) => p.type == null || (p.band == null && p.bond !== 0);
 
 /**
  * 우정을 쌓을 서포트. 얼굴을 못 읽었으면 null

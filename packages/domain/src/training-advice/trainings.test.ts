@@ -9,7 +9,6 @@ import {
   trainingAdvice,
   type AdviceGroup,
   type AdviceInput,
-  type TrainingFace,
   type TrainingMenuRead,
 } from './index.ts';
 
@@ -316,10 +315,10 @@ it('새 칸이 하나도 없으면 전과 똑같다', () => {
 
 describe('무지개 테두리(APK 130)', () => {
   const lit = (
-    type: TrainingFace['type'],
-    band: TrainingFace['band'],
+    type: TrainingPartner['type'],
+    band: TrainingPartner['band'],
     friendship: boolean | null,
-  ) => ({ ...face(type, band), friendship }) as TrainingFace;
+  ) => ({ ...face(type, band), friendship }) as TrainingPartner;
   const reasonsOf = (menus: TrainingMenuRead[], x?: Partial<AdviceInput>) =>
     advise(menus, x).flatMap((a) => (a.kind === 'training' ? a.reasons : []));
 
@@ -340,8 +339,20 @@ describe('무지개 테두리(APK 130)', () => {
     ]);
     const old = { partners: [face('speed', 'max')] };
     expect(reasonsOf([read('speed', { ...old, friendshipButtons: buttons() })])).toEqual([]);
-    const veiled = { ...old, friendshipButtons: [null, null, null, null, null] };
-    expect(reasonsOf([read('speed', veiled)])).toMatchObject([{ kind: 'friendship' }]);
+  });
+  it('테두리가 가려져 모르면(null) 색으로 넘어가지 않고 모름으로 둔다', () => {
+    const veiled = [null, null, null, null, null];
+    const known = read('wit', { partners: [], friendshipButtons: veiled });
+    for (const x of [
+      { partners: [lit('speed', 'max', null)] },
+      { partners: [face('speed', 'max')], friendshipButtons: veiled },
+      { partners: [lit('speed', 'max', null)], friendshipButtons: veiled },
+    ]) {
+      const menus = [read('speed', x), known];
+      expect(reasonsOf(menus)).toEqual([]);
+      const c = markComparison(compareTrainings(menus, null)!, input(menus), new Set());
+      expect(c.rows[0]!.marks).toMatchObject({ friendship: false, bondUnknown: true });
+    }
   });
   it('안 눌러 본 우정 훈련은 모두 말하고, 눌러 본 우정 훈련 다음이다', () => {
     const menus = [

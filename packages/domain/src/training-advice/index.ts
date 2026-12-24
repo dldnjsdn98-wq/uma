@@ -19,7 +19,6 @@ export type {
   AdviceSupport,
   AdviceTurn,
   StatGap,
-  TrainingFace,
   TrainingMenuRead,
   TrainingReason,
 } from './types.ts';
