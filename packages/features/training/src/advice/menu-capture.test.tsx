@@ -180,12 +180,19 @@ const table = () => {
     .map((r) => [...r.children].map((c) => c.textContent));
 };
 const SHORT = ['스피', '스태', '파워', '근성', '지능'];
+/** 이름 옆 표시: 그림을 보고 센 덱 서포트 수와 `!`(모두 파란 게이지, 정답은 capture-check의 training-partners) */
+const bond = (n: number, hint = false) =>
+  `, 우정 쌓을 서포트 ${n}명${hint ? ', 힌트' : ''}${n}${hint ? '!' : ''}`;
+const MARKS = {
+  a: ['', '', '', bond(1, true), bond(2)],
+  b: [bond(1), bond(1), bond(1), bond(2), ''],
+};
 /** 정답의 상승량과 실패율(목표에는 모두 한참 모자라 채우는 양 = 상승량의 합) */
 const want = (k: 'a' | 'b') =>
   set(k).map((name, i) => {
     const t = truth.menus[name as keyof typeof truth.menus];
     const sum = t.gains.reduce((a, b) => a + b, 0);
-    return [SHORT[i], ...t.gains.map(String), String(sum), `${t.failRate}%`];
+    return [SHORT[i]! + MARKS[k][i]!, ...t.gains.map(String), String(sum), `${t.failRate}%`];
   });
 
 describe('훈련 비교: 실기기 캡처에서 표까지', () => {
@@ -201,6 +208,26 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
     30_000,
   );
 
+  it('우정과 무인도 값이 추천까지 이어진다(3단계)', async () => {
+    const { setAdviceGroup } = await import('./advice-state.ts');
+    await setAdviceGroup('condition', false);
+    await read(...set('b'));
+    expect(snap!.scenario).toEqual({
+      kind: 'island',
+      // 남는 Pt는 그 훈련을 한 뒤의 값이라 상승량과 더하면 모두 같다
+      gains: [84, 66, 78, 78, 60].map((gain, i) => ({
+        stat: TRAININGS[i],
+        gain,
+        left: 116 - gain,
+      })),
+      evalTurns: 8,
+    });
+    expect(snap!.advice!.map((a) => [a.title, a.reason])).toEqual([
+      ['근성', '우정 쌓을 서포트 2명 · 실패 4%'],
+    ]);
+    await setAdviceGroup('condition', true);
+  }, 30_000);
+
   it('두 세트를 이어 읽으면 뒤의 턴 것만 남는다', async () => {
     await read(...set('a'), ...set('b').slice(0, 2));
     expect(table()).toEqual([
@@ -215,7 +242,7 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
     await read(...set('b').slice(0, 2));
     const sent = (pipe.events as RecognitionEvent[]).findLast((e) => e.type === 'training-menu')!;
     pipe.send({ ...sent, failRate: null });
-    expect(table()[1]).toEqual(['스태', '못 읽음']);
+    expect(table()[1]).toEqual(['스태' + bond(1), '못 읽음']);
     pipe.send(sent);
     expect(table().slice(0, 2)).toEqual(want('b').slice(0, 2));
   }, 30_000);
