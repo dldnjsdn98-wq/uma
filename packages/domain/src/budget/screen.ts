@@ -12,13 +12,14 @@ import {
   joinFragments,
   mapNormalized,
   namesIn,
+  OWNED_MARK,
   readHint,
   resolve,
   type NameDictionary,
   type OcrFragment,
   type PurchaseRead,
 } from './parse.ts';
-import { hintLvsForCost, type BudgetSkills } from './prepare.ts';
+import { hintLvsForCost, isPossibleCost, type BudgetSkills } from './prepare.ts';
 
 /** 거리 기준(이름 글자 높이의 배수). 카드 한 장의 높이는 약 9배다 */
 const NEAR = {
@@ -40,6 +41,9 @@ const BUBBLE = /^\D{0,2}힌트\D{0,6}([0-5])\D?$/;
 const COST_BOX = /^\D{0,3}(\d{2,4})(?:\s\D{0,3})?$/;
 /** 낱말이 든 글자(설명 글) */
 const TEXT = /\p{L}{2}/u;
+/** 비용 칸 둘레의 표시(말풍선의 '힌트 Lv 1'·'10% OFF', '획득 완료'). 설명 글이 아니다 */
+const LABEL = /힌트|off|획득/i;
+const isProse = (f: OcrFragment) => TEXT.test(f.text) && !LABEL.test(f.text);
 
 /** 조각들을 넓은 틈에서 나눈다 */
 function columns<T extends OcrFragment>(row: readonly T[]): T[][] {
@@ -71,11 +75,25 @@ function costNear(
     // 설명 글 속의 숫자가 아니려면 이름과 모든 설명 줄보다 오른쪽에 떨어져 있어야 한다
     const left = f.bbox.x0 - NEAR.gap * h;
     const inText = inCard.some(
-      (t) => t !== f && TEXT.test(t.text) && t.bbox.x0 < f.bbox.x0 && t.bbox.x1 > left,
+      (t) => t !== f && isProse(t) && t.bbox.x0 < f.bbox.x0 && t.bbox.x1 > left,
     );
     if (name.bbox.x1 <= left && !inText) found.add(Number(m[1]));
   }
   return found.size === 1 ? [...found][0]! : null;
+}
+
+/** 비용 자리에 '획득 완료'가 있는지 */
+function ownedNear(name: OcrFragment, fragments: readonly OcrFragment[]): boolean {
+  const h = name.bbox.y1 - name.bbox.y0;
+  return fragments.some((f) => {
+    const d = (cy(f) - cy(name)) / h;
+    return (
+      OWNED_MARK.test(f.text) &&
+      f.bbox.x0 > name.bbox.x1 &&
+      d >= NEAR.cost.from &&
+      d <= NEAR.cost.to
+    );
+  });
 }
 
 function hintNear(name: OcrFragment, fragments: readonly OcrFragment[]): number | null {
@@ -120,7 +138,7 @@ export function readPurchasePhoto(
     const levels = (cost: number) => [
       ...new Set(options.flatMap((s) => hintLvsForCost(skills, s.id, cost))),
     ];
-    const fits = (cost: number) => levels(cost).length > 0;
+    const fits = (cost: number) => options.some((s) => isPossibleCost(skills, s.id, cost));
     const inline = after.replace(HINT, ' ').match(COST_TAIL);
     const inlineCost = inline && fits(Number(inline[1])) ? Number(inline[1]) : null;
     const screenCost = inlineCost ?? costNear(box, fragments, fits);
@@ -128,15 +146,18 @@ export function readPurchasePhoto(
     if (screenCost != null) {
       const possible = levels(screenCost);
       if (possible.length === 1) hintLv = possible[0]!;
-      else if (hintLv != null && !possible.includes(hintLv)) hintLv = null;
+      else if (possible.length && hintLv != null && !possible.includes(hintLv)) hintLv = null;
     }
+    // 비용이 보이면 아직 안 산 스킬이다(표시는 이웃 카드의 것)
+    const owned = screenCost == null && ownedNear(box, fragments);
     const next = found.slice(k + 1).find((x) => x.line > line)?.line ?? rows.length;
     return {
       skillId: options.length === 1 ? options[0]!.id : null,
       options: options.map((s) => s.id),
       name: options[0]!.name,
-      hintLv,
+      hintLv: owned ? null : hintLv,
       screenCost,
+      ...(owned ? { owned } : {}),
       raw: rows
         .slice(line, Math.min(next, line + 6))
         .map(joinFragments)

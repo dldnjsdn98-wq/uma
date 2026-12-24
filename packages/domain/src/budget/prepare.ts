@@ -167,6 +167,18 @@ export function hintLvsForCost(skills: BudgetSkills, id: string, cost: number): 
   return [...found].sort((a, b) => a - b);
 }
 
+/** 자료에 기본 비용이 없을 때 비용으로 볼 범위(실제 비용은 가장 싼 스킬도 40을 넘는다) */
+const UNKNOWN_BASE_COST = { min: 40, max: 999 } as const;
+
+/**
+ * 화면에서 읽은 숫자가 그 스킬의 비용일 수 있는지.
+ * 자료에 기본 비용이 없으면(새로 나온 계승 스킬 등) 확인할 수 없으므로 범위만 본다.
+ */
+export function isPossibleCost(skills: BudgetSkills, id: string, cost: number): boolean {
+  if (skills.byId(id)?.cost != null) return hintLvsForCost(skills, id, cost).length > 0;
+  return Number.isInteger(cost) && cost >= UNKNOWN_BASE_COST.min && cost <= UNKNOWN_BASE_COST.max;
+}
+
 type Valuation = ProfileLike['skills'][number];
 
 /** 값이 있는 점수(값을 낸 평가기가 없으면 null) */

@@ -6,16 +6,18 @@ import {
   buildNameDictionary,
   hintCost,
   hintLvsForCost,
+  isPossibleCost,
   parsePurchaseScreen,
   readPurchasePhoto,
   type OcrFragment,
 } from '@uma/domain/budget';
 import { buildSkillIndex } from '@uma/domain/skills';
+import { isPurchasable } from './data.ts';
 
 const client = createDataClient({ fetchJson: readFromDirectory() });
 const details = await client.load('skillDetails');
 const index = buildSkillIndex(await client.load('skillIndex'), details);
-const buyable = index.all.filter((s) => s.cost != null);
+const buyable = index.all.filter(isPurchasable);
 const dict = buildNameDictionary(buyable);
 
 type Box = readonly [text: string, x0: number, y0: number, x1: number, y1: number];
@@ -190,7 +192,7 @@ describe('hintLvsForCost', () => {
   });
 
   it('모든 스킬에서 실제로 나오는 비용은 그 힌트 Lv를 포함한다', () => {
-    for (const s of buyable)
+    for (const s of buyable.filter((x) => x.cost != null))
       for (const discount of [0, 4, 10])
         for (let lv = 0; lv <= 5; lv++) {
           const lower = index
@@ -211,4 +213,67 @@ it('점이 든 이름을 ·, ・, -, 띄어쓰기 어느 것으로 읽어도 찾
       const [r] = parsePurchaseScreen(s.name.replace(/[・·]/g, dot), dict);
       expect(r?.options).toContain(s.id);
     }
+});
+
+/** APK 129 실기기(ML Kit)가 '설명 생략'을 켠 화면에서 읽은 원문(줄 순서대로) */
+const DEVICE_LINES =
+  '스킬 획득 / 트레이너스 / 가이드 / 스킬 필터 능력 / 변경 / 미설정 상세 / 시나리오 현재 스킬 Pt 281 / 진화 스킬, / 스칼렛 릴리의 고양 / 획득 완료 / 힌트 Lv 2 / Joy to the World / 160 / H / 진화조권성 / 힌트 Lv 1 / 계속 계속 반짝여서 / 180 / 진화(i. / 힌트 Lv 3 / 빠져나갈 준비 / 126 / 설명 생략 디폴트 오름 / 주파 / 결정 리셋 / 돌아간다'.split(
+    ' / ',
+  );
+/** 같은 화면의 자리. 원문에 상자가 없어 줄 간격(폭 720에서 110)과 끈 화면의 가로 자리로 만들었다 */
+const COMPACT: Box[] = [
+  ['스칼렛 릴리의 고양', 163, 460, 310, 478],
+  ['획득 완료', 530, 462, 597, 480],
+  ['힌트 Lv 2', 535, 545, 594, 557],
+  ['Joy to the World', 163, 570, 304, 588],
+  ['160', 548, 590, 588, 606],
+  ['힌트 Lv 1', 535, 655, 594, 667],
+  ['계속 계속 반짝여서', 163, 680, 310, 698],
+  ['180', 548, 700, 588, 716],
+  ['힌트 Lv 3', 535, 765, 594, 777],
+  ['빠져나갈 준비', 163, 790, 270, 808],
+  ['126', 548, 810, 588, 826],
+];
+
+describe('실기기 화면(D189·D191)', () => {
+  it('자료에 비용이 없는 계승도 읽은 비용으로 넣고, 획득 완료는 습득으로 읽는다', () => {
+    const reads = readPurchasePhoto(fragments(COMPACT), dict, index);
+    expect(reads.map((r) => [r.skillId, r.hintLv, r.screenCost, !!r.owned])).toEqual([
+      ['900971', null, null, true],
+      ['910771', 2, 160, false],
+      ['92111091', 1, 180, false], // 고유 111091이 아니라 계승
+      ['200582', 3, 126, false],
+    ]);
+  });
+
+  it('원문 글자로도 같은 스킬을 찾고, 다음 카드의 힌트를 앞 스킬에 붙이지 않는다', () => {
+    const fits = (id: string, cost: number) => isPossibleCost(index, id, cost);
+    const reads = parsePurchaseScreen(DEVICE_LINES, dict, fits);
+    expect(reads.map((r) => [r.skillId, r.hintLv, r.screenCost, !!r.owned])).toEqual([
+      ['900971', null, null, true],
+      ['910771', null, 160, false],
+      ['92111091', null, 180, false],
+      ['200582', null, 126, false],
+    ]);
+  });
+
+  it('획득 완료 표시는 이웃 카드에 붙지 않는다', () => {
+    const without = (...gone: string[]) => COMPACT.filter((b) => !gone.includes(b[0]));
+    const owned = (boxes: Box[]) =>
+      readPurchasePhoto(fragments(boxes), dict, index).filter((r) => r.owned);
+    // 표시가 있는 카드의 이름을 못 읽은 경우
+    expect(owned(without('스칼렛 릴리의 고양'))).toEqual([]);
+    // 맨 아래 카드에 표시가 있고 그 이름을 못 읽은 경우(바로 위 카드는 비용이 안 읽힘)
+    const last = without('빠져나갈 준비', '126', '180', '획득 완료');
+    expect(owned([...last, ['획득 완료', 530, 792, 597, 810]])).toEqual([]);
+  });
+
+  it('비용을 못 읽으면 비워 둔다(말풍선의 숫자를 비용으로 넣지 않는다)', () => {
+    const boxes = COMPACT.filter((b) => b[0] !== '180');
+    boxes.push(['12', 574, 655, 594, 667], ['30% OFF', 535, 668, 594, 680]);
+    const r = readPurchasePhoto(fragments(boxes), dict, index).find(
+      (x) => x.skillId === '92111091',
+    );
+    expect(r?.screenCost).toBeNull();
+  });
 });
