@@ -195,4 +195,45 @@ describe.skipIf(!hasKoreanFont)('배경만 바뀌는 이벤트(D178)', () => {
       '꽃진열하고올까',
     ]);
   }, 60_000);
+
+  /** 제목 띠의 색이 바뀌고 제목 칸에 아무것도 없는 화면(제목을 읽지 못하는 상태) */
+  const untitled = (img: RgbaImage) =>
+    painted(img, { x: 90, y: 212, width: 560, height: 48 }, [115, 209, 27]);
+
+  it('제목이 바뀐 뒤 계속 안 읽혀도 결과 창의 힌트와 선택지를 읽는다(D186)', async () => {
+    const result = await load('hint_01');
+    const talk = painted(result, DIALOG, [250, 250, 250]);
+    for (const before of [1, 3]) {
+      const first = Array<RgbaImage>(before).fill(talk);
+      // 넘어가는 첫 프레임에 바로 떠도, 오래 이어진 뒤에 떠도
+      for (const blank of [0, 8]) {
+        const all = await run([
+          ...first,
+          ...Array<RgbaImage>(blank).fill(untitled(talk)),
+          untitled(result),
+        ]);
+        expect(hintsOf(all), `${before}, ${blank}`).toHaveLength(1);
+      }
+    }
+    const shown = await load('event_support_r');
+    const quiet = painted(shown, CHOICES, [70, 70, 80]);
+    const late = await run([quiet, quiet, quiet, ...Array<RgbaImage>(4).fill(untitled(shown))]);
+    expect(eventsOf(late).at(-1)!.choices.map(hangul)).toEqual([
+      '물주는거도와줄까',
+      '꽃진열하고올까',
+    ]);
+  }, 60_000);
+
+  it('제목이 바뀌는 사이에 뜬 결과 창의 힌트는 한 번만 센다(D186)', async () => {
+    const result = await load('hint_01');
+    const talk = painted(result, DIALOG, [250, 250, 250]);
+    // 결과 창은 그대로인 채 제목만 다음 이벤트의 것으로 바뀐다
+    const other = await load('event_support_r');
+    const next = { ...result, data: new Uint8ClampedArray(result.data) };
+    for (let y = 205; y < 262; y++)
+      next.data.set(other.data.subarray(y * 720 * 4, (y + 1) * 720 * 4), y * 720 * 4);
+    const all = await run([talk, talk, talk, next, next, next, next]);
+    expect(eventsOf(all)).toHaveLength(2);
+    expect(hintsOf(all)).toHaveLength(1);
+  }, 60_000);
 });

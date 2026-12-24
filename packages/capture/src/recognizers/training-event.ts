@@ -105,6 +105,8 @@ const SAME_TITLE = 0.6;
 const TITLE_BAND = 0.74;
 /** 대화창을 MAX_TEXT_READS번 읽은 뒤에는 이만큼(ms) 지나야 다시 읽는다 */
 const DIALOG_AGAIN_MS = 1000;
+/** 제목이 바뀐 듯할 때 선택지 읽기를 미루는 프레임 수. 넘어가는 효과는 그 안에 끝난다 */
+const SETTLE_FRAMES = 2;
 
 /** 이벤트 하나(같은 key)를 읽는 동안 모은 것 */
 interface EventReads {
@@ -115,6 +117,8 @@ interface EventReads {
   other: { title: string | null; tries: number };
   choices: string[];
   choiceReads: number;
+  /** 제목이 바뀐 듯해 선택지를 미룬 프레임 수(이어진 것만) */
+  waits: number;
   /** 마지막으로 읽을 때 찾은 단추 수 */
   bands: number;
   dialogSig: Uint8Array | null;
@@ -133,6 +137,7 @@ const newReads = (): EventReads => ({
   other: { title: null, tries: 0 },
   choices: [],
   choiceReads: 0,
+  waits: 0,
   bands: 0,
   dialogSig: null,
   resultSig: null,
@@ -320,6 +325,13 @@ export function trainingEventRecognizer(): ScreenRecognizer {
     segment++;
     reads = newReads();
   };
+  /** 화면을 떠나지 않고 다음 이벤트로: 기다리는 동안 이미 읽은 결과 창을 새 이벤트에서 또 세지 않는다 */
+  const replace = () => {
+    const { resultSig, hintSeen } = reads;
+    reset();
+    reads.resultSig = resultSig;
+    reads.hintSeen = hintSeen;
+  };
   const vote = () => majorityVote(reads.titles, voteKey);
   return {
     id: 'training:event',
@@ -341,16 +353,15 @@ export function trainingEventRecognizer(): ScreenRecognizer {
       const band = { ...tr, width: tr.width * TITLE_BAND };
       const titleSig = regionSignature(await ctx.analyzer.crop(frame.info.id, band, 4096));
       const changed = !!reads.titleSig && signatureDiff(titleSig, reads.titleSig) > NEW_TEXT;
+      /** 제목이 바뀐 듯하지만 아직 모른다 */
+      let unsettled = false;
       if (!done && reads.tries < MAX_TEXT_READS) {
         const { text } = await readRegion(frame, ctx, tr, { white: true });
         if (changed && reads.titles.length) {
           // 띠의 그림이 달라져도 글자가 그대로면 같은 이벤트다(D178). 못 읽었으면 바뀌는 중일 수 있어 다음에 정한다
-          if (!text) {
-            reads.tries++;
-            return [];
-          }
-          if (reads.titles.some((t) => sameTitle(t, text))) reads.titleSig = titleSig;
-          else reset();
+          if (!text) unsettled = true;
+          else if (reads.titles.some((t) => sameTitle(t, text))) reads.titleSig = titleSig;
+          else replace();
         } else if (changed) reset();
         reads.titleSig ??= titleSig;
         reads.tries++;
@@ -358,15 +369,13 @@ export function trainingEventRecognizer(): ScreenRecognizer {
       } else {
         // 다 읽은 뒤에도 제목이 바뀌면 다음 이벤트
         const title = v0.value;
-        /** 제목이 바뀐 듯하지만 아직 모른다: 다음 이벤트의 선택지를 이 이벤트에 적지 않게 건너뛴다(D186) */
-        let unsettled = false;
         const next =
           reads.titleSig &&
           (title
             ? await attempt(ctx, 'event title', async () => {
                 if (!changed) {
                   const replaced = await titleReplaced(frame, ctx, reads, tr, titleSig, title);
-                  unsettled = !!reads.other.title && reads.other.tries < MAX_TEXT_READS;
+                  unsettled = !!reads.other.title;
                   return replaced;
                 }
                 const { text } = await readRegion(frame, ctx, tr, { white: true });
@@ -376,16 +385,18 @@ export function trainingEventRecognizer(): ScreenRecognizer {
               })
             : changed);
         if (next) {
-          reset();
+          replace();
           return this.recognize(frame, ctx);
         }
-        if (unsettled) return [];
       }
       const key = `e${segment}`;
       // 들어온 다음 프레임부터(등장 효과가 끝난 뒤). 선택지는 두 번까지. 대화가 먼저 나오는 이벤트는 단추가 늦게 나오므로,
       // 그동안 단추를 못 찾았으면 나온 뒤에 다시 읽는다(D114)
       const late = reads.choiceReads >= 2;
-      if (!frame.kindChanged && (!late || reads.bands < 2)) {
+      // 다음 이벤트의 선택지를 이 이벤트에 적지 않게 미룬다. 제목이 계속 안 읽히면 이 이벤트로 본다(D186)
+      reads.waits = unsettled ? reads.waits + 1 : 0;
+      const waiting = unsettled && reads.waits <= SETTLE_FRAMES;
+      if (!frame.kindChanged && !waiting && (!late || reads.bands < 2)) {
         const got = await attempt(ctx, `choices key=${key}`, () =>
           readChoices(frame, ctx, key, late),
         );
