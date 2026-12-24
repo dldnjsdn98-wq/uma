@@ -225,6 +225,17 @@ describe('힌트', () => {
     const button = { ...veiled('power'), hintButtons: buttons() };
     expect(hintOf([button])).toBeUndefined();
   });
+  it('하나는 `!`가 보이고 하나는 가려졌으면: 보이는 카드에 핵심이 남았을 때만 그 이름을 말한다', () => {
+    const two = (shown: TrainingPartner['type'], veiled: TrainingPartner['type']) =>
+      read('wit', {
+        partners: [face(shown, 'blue', { hint: true }), face(veiled, 'blue', { hint: null })],
+        hintButtons: buttons('wit'),
+      });
+    expect(hintOf([two('power', 'speed')])).toMatchObject({ supportId: 'pw', names: ['스킬 c'] });
+    // 근성 카드에는 핵심이 안 남았고, 가려진 파워 카드에는 남았다
+    expect(hintOf([two('guts', 'power')])).toMatchObject({ supportId: null, names: ['스킬 c'] });
+    expect(hintOf([two('guts', 'wit')])).toBeUndefined();
+  });
   it('안 눌러 본 훈련은 단추로 알고, 여럿이면 모두 말한다', () => {
     const menus = [read('speed', { partners: [], hintButtons: buttons('stamina', 'guts') })];
     expect(advise(menus)).toEqual([

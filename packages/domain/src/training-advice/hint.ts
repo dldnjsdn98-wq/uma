@@ -50,16 +50,19 @@ export function hintReason(
   i: AdviceInput,
   read: TrainingMenuRead,
 ): Extract<TrainingReason, { kind: 'hint' }> | null {
-  let ids = deckOf(i);
-  let supportId: string | null = null;
-  if (read.partners) {
-    const from = read.partners
-      // 얼굴의 `!` 자리만 가려졌으면(null) 그 카드일 수도 있다
-      .filter((p) => p.hint !== false && p.type !== 'none')
-      .map((p) => ({ ...cardsOf(i, p), hint: p.hint }));
-    ids = [...new Set(from.flatMap((x) => x.ids))];
-    if (from.length === 1 && from[0]!.sure && from[0]!.hint) supportId = ids[0]!;
+  if (!read.partners) return vague(keyHints(i, deckOf(i)));
+  // 얼굴의 `!` 자리만 가려졌으면(null) 그 카드일 수도 있다
+  const maybe = read.partners.filter((p) => p.hint !== false && p.type !== 'none');
+  const shown = maybe.filter((p) => p.hint);
+  if (shown.length === 1) {
+    // `!`가 보이는 카드가 하나로 좁혀지고 핵심이 남았으면, 가려진 얼굴이 있어도 그 카드는 맞다
+    const { ids, sure } = cardsOf(i, shown[0]!);
+    const names = sure ? keyHints(i, ids) : [];
+    if (names.length) return { kind: 'hint', supportId: ids[0]!, names };
   }
-  const names = keyHints(i, ids);
-  return names.length ? { kind: 'hint', supportId, names } : null;
+  return vague(keyHints(i, [...new Set(maybe.flatMap((p) => cardsOf(i, p).ids))]));
 }
+
+/** 누가 주는지 모름 */
+const vague = (names: string[]): Extract<TrainingReason, { kind: 'hint' }> | null =>
+  names.length ? { kind: 'hint', supportId: null, names } : null;
