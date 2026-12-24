@@ -7,6 +7,7 @@ import { TRAINING_EVENTS_COMMON_PATH, trainingEventsPath } from '@uma/data';
 import { SOURCES } from '../paths';
 import type { CatalogOutput } from '../steps/catalog';
 import { mergeEventSkills, missingEventSkills } from '../steps/event-skills';
+import { addExtraEvents } from '../steps/extra-events';
 import type { SkillsOutput } from '../steps/skills';
 import { buildTrainingEvents } from '../steps/training-events';
 import { source, type BuildContext } from './context';
@@ -36,6 +37,7 @@ export function emitTrainingEvents(
     { cards: cat.cards, supports: cat.supports, skills: sk.index },
   );
   warnings.push(...te.warnings);
+  addExtraEvents(te.owners, source('training-events-extra.json'));
   for (const o of te.owners)
     emit(trainingEventsPath(o.kind, o.file.owner.id), S.TrainingEventsFile, o.file);
   emit(TRAINING_EVENTS_COMMON_PATH, S.TrainingEventsCommonFile, te.common);

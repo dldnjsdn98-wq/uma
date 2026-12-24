@@ -65,21 +65,31 @@ export function mergeReads(
   reads: readonly PurchaseRead[],
   source: Extract<RowSource, 'photo' | 'text'>,
   lookup: SkillLookup,
-): { state: BudgetState; added: number; conflicts: number } {
+): { state: BudgetState; added: number; conflicts: number; owned: number } {
   const rows = [...state.rows];
   let added = 0;
   let conflicts = 0;
+  let owned = 0;
   for (const r of reads) {
     const at = r.skillId ? rows.findIndex((x) => x.skillId === r.skillId) : -1;
     if (at >= 0) {
       const prev = rows[at]!;
-      if (prev.reviewed || prev.owned) continue;
+      if (r.owned && !prev.owned) {
+        rows[at] = { ...prev, owned: true, reviewed: true };
+        owned++;
+      }
+      if (r.owned || prev.reviewed || prev.owned) continue;
       const merged = mergeRow(prev, r);
       if (merged.conflict) conflicts++;
       rows[at] = merged.row;
       continue;
     }
     const skill = r.skillId ? lookup(r.skillId) : undefined;
+    // 고유와 이름이 같은 스킬은 육성마의 고유일 수 있고, 다른 후보의 비용에도 영향이 없어 새로 넣지 않는다(D191)
+    if (r.owned && skill?.inherited) continue;
+    const isOwned = !!r.owned && !!skill;
+    if (isOwned) owned++;
+    else added++;
     rows.push(
       newRow({
         skillId: r.skillId,
@@ -89,14 +99,15 @@ export function mergeReads(
         screenCost: r.screenCost,
         // 화면 비용이 있으면 그것을 총비용 후보로(확인 전까지 계산 제외)
         cost: r.screenCost,
-        required: defaultRequired(skill),
+        required: !isOwned && defaultRequired(skill),
+        owned: isOwned,
+        reviewed: isOwned,
         source,
         raw: r.raw.slice(0, RAW_MAX),
       }),
     );
-    added++;
   }
-  return { state: { ...state, rows }, added, conflicts };
+  return { state: { ...state, rows }, added, conflicts, owned };
 }
 
 /** 직접 추가(힌트 Lv0, 확인됨). 이미 있으면 null */

@@ -72,6 +72,22 @@ object OverlayGeometry {
         return c.copy(x = if (left) 0 else screenW - c.w)
     }
 
+    /** 버블을 끄는 동안 보이는 닫기 자리: 안전 영역 아래 가운데, 아래에서 margin만큼 띄운다 */
+    fun closeTarget(screenW: Int, screenH: Int, i: Insets, size: Int, margin: Int): Box {
+        val left = i.left + (screenW - i.left - i.right - size) / 2
+        return inset(Box(left, screenH - i.bottom - margin - size, size, size), screenW, screenH, i)
+    }
+
+    /**
+     * 버블 가운데가 닫기 자리 가운데에서 reach 안에 들어왔는지. 경계에서 깜빡이지 않게 이미 들어와 있으면(was) 조금 더
+     * 벗어나야 나간 것으로 본다. 아래 가장자리 전체가 아니라 이 둘레만 닫힌다.
+     */
+    fun overCloseTarget(bubble: Box, target: Box, reach: Int, was: Boolean): Boolean {
+        val dx = (bubble.x + bubble.w / 2f) - (target.x + target.w / 2f)
+        val dy = (bubble.y + bubble.h / 2f) - (target.y + target.h / 2f)
+        return isTap(dx, dy, if (was) reach * 1.2f else reach.toFloat())
+    }
+
     /** 패널 크기(화면 비율, 0.3~1)를 픽셀로. 최소 크기를 지킨다 */
     fun panelSize(fw: Float, fh: Float, screenW: Int, screenH: Int, minPx: Int): Pair<Int, Int> {
         val w = (fw.coerceIn(0.3f, 1f) * screenW).roundToInt().coerceIn(min(minPx, screenW), screenW)

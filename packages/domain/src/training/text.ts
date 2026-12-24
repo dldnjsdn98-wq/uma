@@ -79,21 +79,22 @@ export function textKey(s: string): string {
 /** 한글만 남긴 키(라틴·숫자를 잘못 읽은 제목 대조용) */
 export const hangulKey = (s: string): string => textKey(s).replace(/[^가-힣]/g, '');
 
-/** OCR이 흔히 틀리는 끝 등급 기호를 고친다: "()"·"("·")"·"0" → ○, "@"·"0@"·"©" → ◎ (한글 뒤에서만) */
+/** OCR이 흔히 틀리는 끝 등급 기호를 고친다: "()"·"("·")"·"0"·한글 "ㅇ"(NFKC면 초성, D187) → ○, "@"·"0@"·"©" → ◎ (한글 뒤에서만) */
 export function fixGradeSymbol(s: string): string {
   return s
     .replace(/([가-힣])\s*(0?@|©|◎)[.\s]*$/, '$1◎')
-    .replace(/([가-힣])\s*(\(\)|\(.?|\)|[oO0]|◯|○)[.\s]*$/, '$1○')
+    .replace(/([가-힣])\s*(\(\)|\(.?|\)|[oO0°ㅇ\u110b〇]|◯|○)[.\s]*$/, '$1○')
     .replace(/([가-힣])\s*[xX×]\s*$/, '$1×');
 }
 
 /**
  * 이름 대조 후보: 원문 먼저, 끝 기호 보정본은 다르면 그다음(리뷰 8: 트릭(앞)·트릭(뒤)·플랜 X·액셀X 같은 실제 이름이
- * 보정으로 깨졌다). 스킬·인자 이름을 사전과 대조하는 곳이 이 순서로 정확 일치를 찾는다(T04 인자 인식도 같은 규칙)
+ * 보정으로 깨졌다). 스킬·인자 이름을 사전과 대조하는 곳이 이 순서로 정확 일치를 찾는다(T04 인자 인식도 같은 규칙).
+ * 끝에 붙은 문장 부호는 뗀 모양도 본다('악동,', D187). 부호가 진짜인 이름('KEEP IT REAL.')은 원문이 먼저 맞는다
  */
 export function gradeSymbolCandidates(raw: string): string[] {
-  const fixed = fixGradeSymbol(raw);
-  return fixed === raw ? [raw] : [raw, fixed];
+  const bare = raw.replace(/[\s,.、。·・:;'"`~-]+$/, '');
+  return [...new Set([raw, fixGradeSymbol(raw), ...(bare ? [bare, fixGradeSymbol(bare)] : [])])];
 }
 
 /** 두 키의 비슷함 0~1. 한쪽이 다른 쪽에 들어 있으면(잘린 제목) 0.85 */

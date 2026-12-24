@@ -21,6 +21,7 @@
 | `… collect -- future-sheet --src <시트.xlsx>`                                       | 사용자 시트 '말딸 미래시 계산기' xlsx          | `sources/future/{income,banners}.json`, 대조 fixture       | 시트 갱신 때만. 개인 메모는 넣지 않음(T14)                                                       |
 | `… collect -- future-news`                                                          | umamusume.jp 공지 API(1초 간격, 캐시)          | `sources/future/news-notices.json`                         | 빌드 시점에만. 공지 본문 텍스트 앞부분만 저장                                                    |
 
+- `sources/training-events-extra.json`: 인벤에 없는 '선택지 없는' 이벤트를 다른 출처에서 확인해 더하는 표. 인벤에 같은 이벤트가 생기면 빌드가 멈추니 표에서 지운다.
 - 원본 압축본은 저장소에 넣지 않는다(링크는 총괄·사용자에게). 저장소 밖 임시 폴더에 풀고 `data/private`는 열지 않는다.
 - `build`는 압축본 없이 돈다. 압축본이 필요한 단계(`snapshot`·`assets`·`vision`)는 결과물을 커밋한다.
 - 환경변수 `UMA_RAW_DIR`, `UMA_SRC_DIR`, `UMA_OUT_DIR`로 경로 인자를 대신할 수 있다.

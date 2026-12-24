@@ -73,8 +73,27 @@ describe('mergeReads', () => {
     for (const flag of ['reviewed', 'owned'] as const) {
       const state = { ...base, rows: base.rows.map((r) => ({ ...r, [flag]: true })) };
       const kept = mergeReads(state, [read({ hintLv: 5, screenCost: 1 })], 'photo', lookup);
-      expect(kept).toEqual({ state, added: 0, conflicts: 0 });
+      expect(kept).toEqual({ state, added: 0, conflicts: 0, owned: 0 });
     }
+  });
+
+  it('획득 완료: 있던 후보는 습득함으로 바꾸고, 새 스킬은 습득한 행으로 넣는다(D191)', () => {
+    const base = mergeReads(empty(), [read({}), read({ skillId: '12' })], 'photo', lookup).state;
+    const own = (id: string) =>
+      read({ skillId: id, options: [id], owned: true, hintLv: null, screenCost: null });
+    const r = mergeReads(base, [own('10'), own('12'), own('11')], 'photo', lookup);
+    expect(r).toMatchObject({ added: 0, owned: 3 });
+    expect(r.state.rows.map((x) => [x.skillId, x.owned, x.reviewed])).toEqual([
+      ['10', true, true],
+      ['12', true, true],
+      ['11', true, true],
+    ]);
+    // 금색이어도 습득한 행은 우선 구매가 아니다
+    expect(r.state.rows[2]!.required).toBe(false);
+    expect(budgetStore.schema.safeParse(r.state).success).toBe(true);
+    // 고유와 이름이 같은 스킬은 새로 넣지 않는다(육성마의 고유일 수 있다)
+    const unique = mergeReads(empty(), [own('12')], 'photo', lookup);
+    expect(unique).toMatchObject({ added: 0, owned: 0, state: { rows: [] } });
   });
 
   it('이름이 정해지지 않은 후보도 행으로 넣는다(options 유지)', () => {

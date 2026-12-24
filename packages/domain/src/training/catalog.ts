@@ -256,6 +256,24 @@ export function buildSkillDictionary(skills: readonly SkillEntry[]): SkillDictio
   };
 }
 
+/**
+ * 힌트 문구의 스킬 이름 → 스킬. 끝의 ○를 놓쳤거나 다른 글자로 읽어 못 찾으면 ○로 본다('진창길의 힌트', D187):
+ * 힌트 문구에는 보통 ○가 나온다. ○와 ◎ 가운데 하나를 글자로 가를 수 없을 때 ○로 보는 것은 인자 이름(D179)과 같다.
+ * 짐작한 것이므로 ambiguous다(확인 필요로 보인다)
+ */
+export function matchHintSkill(
+  skills: SkillDictionary,
+  raw: string,
+): ReturnType<SkillDictionary['match']> {
+  const found = skills.match(raw);
+  if ((found && !found.ambiguous) || /[◎×]\s*$/.test(raw)) return found;
+  for (const name of [raw, [...raw].slice(0, -1).join('')]) {
+    const circle = name.trim() && skills.match(`${name.trim()}○`);
+    if (circle && circle.score === 1) return { ...circle, ambiguous: true };
+  }
+  return found;
+}
+
 // ── 선택지 요약(이벤트 선택지 도우미) ─────────────────────────────────────
 
 export interface Range {
