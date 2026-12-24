@@ -100,8 +100,10 @@ export function HelperTab() {
               </span>
               <ChipGroup label={label}>
                 {effects.map((t) => {
-                  const hint = choiceHints(sum).find((h) => t.includes(h.name));
-                  const imp = hint && isImportant(gradeOf(profile, hint.skillId));
+                  // 조건이 붙은 칩 하나에 힌트가 여럿일 수 있다
+                  const imp = choiceHints(sum).some(
+                    (h) => t.includes(h.name) && isImportant(gradeOf(profile, h.skillId)),
+                  );
                   return (
                     <Chip key={t} {...(imp ? { icon: 'star' as const } : {})}>
                       {t}
