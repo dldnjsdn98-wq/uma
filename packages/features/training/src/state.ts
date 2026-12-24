@@ -41,7 +41,6 @@ import {
   unresolvedRows,
   hudTurn,
   latestTurn,
-  raisingInfo,
   resolveScenario,
   nextSeq,
   UNKNOWN_TURN,
@@ -51,7 +50,6 @@ import {
   type TrainingDeck,
   type TrainingEntry,
   type TrainingEntryBody,
-  type TitleOwner,
   type TrainingState,
   buildMyEventIndex,
   cleanMyEvent,
@@ -81,6 +79,7 @@ import {
   type ExtraOwners,
 } from './data.ts';
 import { readingFrom, startFrameWatch, stopFrameWatch, watchFrame } from './frame-watch.ts';
+import { lostTitles, NO_EXTRA, withOwners } from './event-owners.ts';
 import { matchDiag, summarize } from './model.ts';
 import { NEW_RUN_STILL_MS, newRunWatch, type NewRunWatch } from './new-run.ts';
 import {
@@ -247,10 +246,7 @@ export async function initTraining(): Promise<void> {
   if (id && !activeId.value) await openSession(id);
 }
 
-/** 제목 원문 → 색인 대조 결과(같은 원문을 다시 대조하지 않는다) */
-const titleOwnerCache = new Map<string, TitleOwner[]>();
 /** 덱 밖 이벤트 주인(제목 색인으로 찾음). 세션이 바뀌면 비운다 */
-const NO_EXTRA: ExtraOwners = { supports: [], chara: null, shared: [] };
 const extraOwners = signal<ExtraOwners>(NO_EXTRA);
 effect(() => {
   void activeId.value;
@@ -264,36 +260,14 @@ effect(() => {
 
 // 대조 못 한 이벤트 제목 → 제목 색인으로 주인을 찾아 대조표에 더한다(덱을 모르거나 덱 밖 카드)
 effect(() => {
-  const titles = state.value.unresolved
-    .filter((u) => u.kind === 'event')
-    .flatMap((u) => [u.text, ...(u.earlier ?? [])]);
-  if (!titles.length) return;
+  if (!lostTitles(state.value).length) return;
   const lookup = titleLookup.value;
   if (!lookup) return void loadTitleLookup();
-  const cur = untracked(() => extraOwners.value);
-  const deck = state.value.deck;
-  const supports = new Set(cur.supports);
-  let chara = cur.chara;
-  const shared = new Map(cur.shared.map((o) => [o.eventId, o]));
-  for (const t of titles) {
-    let owners = titleOwnerCache.get(t);
-    if (!owners) titleOwnerCache.set(t, (owners = lookup(t)));
-    for (const o of owners) {
-      if (o.eventId) {
-        // 육성마를 알면 다른 육성마의 이벤트는 아니다
-        if (o.kind === 'support' || !deck.trainee) shared.set(o.eventId, o);
-        continue;
-      }
-      if (o.kind === 'support' && !deck.supports.includes(o.id)) supports.add(o.id);
-      if (o.kind === 'chara' && !deck.trainee && !chara) chara = o.id;
-    }
-  }
-  if (
-    supports.size !== cur.supports.length ||
-    chara !== cur.chara ||
-    shared.size !== cur.shared.length
-  )
-    extraOwners.value = { supports: [...supports], chara, shared: [...shared.values()] };
+  extraOwners.value = withOwners(
+    state.value,
+    lookup,
+    untracked(() => extraOwners.value),
+  );
 });
 
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
@@ -617,22 +591,6 @@ export async function sendFactors(): Promise<boolean> {
 }
 
 export const canLinkRaising = () => intents.has('factors.linkRaising');
-
-/** 육성 기록 → 그 개체의 키운 정보(FAC-12). 기록에 아는 것이 없으면 null. individualId = 연결할 개체(부모에서 뺀다) */
-export function raisingOf(recordId: string, individualId: string): FactorRaisingInput | null {
-  // 지금 기록은 저장보다 앞서 있을 수 있다
-  const log =
-    recordId === activeId.value
-      ? activeLog.value
-      : records.value.find((r) => r.id === recordId)?.log;
-  if (!log) return null;
-  const s = replay(log, { skills: skills.value, scenarios: scenarios.value });
-  return raisingInfo(
-    s,
-    scenarios.value,
-    (id) => id !== individualId && !!factorIndividuals.byId(id),
-  );
-}
 
 export const linkRaising = (individualId: string, raising: FactorRaisingInput) =>
   intents.send('factors.linkRaising', { individualId, raising });

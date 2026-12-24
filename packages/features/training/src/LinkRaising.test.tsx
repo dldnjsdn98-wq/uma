@@ -9,19 +9,25 @@ const mocks = vi.hoisted(() => ({
   linkRaising: vi.fn<(id: string, r: unknown) => Promise<void>>(async () => {}),
   info: null as unknown,
   has: new Set<string>(),
+  /** 기록을 읽지 못함 */
+  broken: false,
+  recordState: vi.fn<(id: string) => Promise<unknown>>(),
+  retryLoad: vi.fn(async () => {}),
   /** 앞서 넣은 값(없으면 남는 것이 없다) */
   prev: null as unknown,
 }));
-vi.mock('./state.ts', () => ({
-  linkRaising: mocks.linkRaising,
-  raisingOf: (_: string, id: string) =>
+vi.mock('./state.ts', () => ({ linkRaising: mocks.linkRaising }));
+vi.mock('./record-state.ts', () => ({
+  recordState: mocks.recordState,
+  raisingOf: (_: unknown, id: string) =>
     mocks.info && { ...(mocks.info as object), parents: [id === 'a' ? null : 'a', null] },
 }));
 vi.mock('./data.ts', async () => {
   const { signal } = await import('@preact/signals');
   return {
     names: { card: (id: string) => `카드${id}` },
-    tiers: signal(null),
+    tiers: signal({}),
+    retryLoad: mocks.retryLoad,
     scenarios: signal([{ id: 'mujinto', nameKo: '무인도에 어서 오세요' }]),
     skills: signal({}),
   };
@@ -45,7 +51,7 @@ vi.mock('@uma/feature-factors/selectors', async () => {
 });
 const { factorIndividuals, factorRaisings } = await import('@uma/feature-factors/selectors');
 const data = (await import('./data.ts')) as unknown as Record<
-  'scenarios' | 'skills',
+  'scenarios' | 'skills' | 'tiers',
   { value: unknown }
 >;
 const { LinkRaisingDialog } = await import('./LinkRaising.tsx');
@@ -61,7 +67,10 @@ const info: FactorRaisingInput = {
   source: 'training',
 };
 const onClose = vi.fn();
-const show = () => render(<LinkRaisingDialog recordId="r1" trainee="107702" onClose={onClose} />);
+const show = async () => {
+  render(<LinkRaisingDialog recordId="r1" trainee="107702" onClose={onClose} />);
+  await waitFor(() => expect(screen.queryByRole('status', { name: m.raising.loading })).toBeNull());
+};
 const btn = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
 const pick = (name: RegExp) => fireEvent.click(screen.getByRole('option', { name }));
 
@@ -69,6 +78,11 @@ beforeEach(() => {
   mocks.info = info;
   mocks.has.clear();
   mocks.prev = null;
+  mocks.broken = false;
+  mocks.recordState.mockImplementation(async () => {
+    if (mocks.broken) throw new Error('자료');
+    return {};
+  });
   ready.value = true;
 });
 afterEach(() => {
@@ -78,7 +92,7 @@ afterEach(() => {
 
 describe('[인자 평가에 연결]', () => {
   it('넘길 것을 보이고, 같은 육성마의 개체를 앞에 둔다. 고르면 연결한다', async () => {
-    show();
+    await show();
     expect(
       screen.getByText('무인도에 어서 오세요 · 카드107702 · 서포트 4/6 · 부모 1/2 · 힌트 1'),
     ).toBeTruthy();
@@ -92,7 +106,7 @@ describe('[인자 평가에 연결]', () => {
 
   it('이미 키운 정보가 있으면 바꾸기 전에 묻는다. 다른 개체를 고르면 물음을 거둔다', async () => {
     mocks.has.add('a');
-    show();
+    await show();
     pick(/개체 가/);
     fireEvent.click(btn(m.raising.link));
     expect(screen.getByRole('alert').textContent).toBe(m.raising.replaceAsk);
@@ -107,11 +121,11 @@ describe('[인자 평가에 연결]', () => {
     expect(mocks.linkRaising).toHaveBeenCalledWith('a', { ...info, parents: [null, null] });
   });
 
-  it('묻는 동안에는 연결한 뒤의 값과, 앞의 값이 남는 칸을 보인다(D170)', () => {
+  it('묻는 동안에는 연결한 뒤의 값과, 앞의 값이 남는 칸을 보인다(D170)', async () => {
     mocks.has.add('a');
     mocks.info = { ...info, scenario: null };
     mocks.prev = { ...info, supports: ['1', '2', '3', '4', '5', '6'], parents: ['b', null] };
-    show();
+    await show();
     pick(/개체 가/);
     expect(screen.getByText(/^시나리오 모름 .* 부모 0\/2/)).toBeTruthy();
     expect(screen.queryByText(m.raising.kept)).toBeNull();
@@ -125,62 +139,73 @@ describe('[인자 평가에 연결]', () => {
     ).toBeTruthy();
   });
 
-  it('남는 칸이 없으면 표시하지 않는다(D170)', () => {
+  it('남는 칸이 없으면 표시하지 않는다(D170)', async () => {
     mocks.has.add('b');
     mocks.prev = info;
-    show();
+    await show();
     pick(/개체 나/);
     fireEvent.click(btn(m.raising.link));
     expect(screen.getByRole('alert')).toBeTruthy();
     expect(screen.queryByText(m.raising.kept)).toBeNull();
   });
 
-  it('키운 정보를 아직 못 읽었으면 연결하지 못한다', () => {
+  it('키운 정보를 아직 못 읽었으면 연결하지 못한다', async () => {
     ready.value = false;
-    show();
+    await show();
     pick(/개체 나/);
     expect(btn(m.raising.link).disabled).toBe(true);
   });
 
-  it('시나리오·스킬 자료가 늦게 오면 기다렸다가 다시 만든다(D155)', async () => {
-    const [list, dict] = [data.scenarios.value, data.skills.value];
-    data.scenarios.value = [];
-    data.skills.value = null;
-    mocks.info = { ...info, scenario: null, hintSkillIds: [] };
-    show();
+  it('기록을 다 읽기 전에는 넘기지 않고, 자료가 늦게 오면 다시 만든다(D155·D224)', async () => {
+    const pending: ((s: unknown) => void)[] = [];
+    mocks.recordState.mockImplementation(() => new Promise((ok) => pending.push(ok)));
+    render(<LinkRaisingDialog recordId="r1" trainee="107702" onClose={onClose} />);
+    expect(screen.getByRole('status', { name: m.raising.loading })).toBeTruthy();
     pick(/개체 나/);
     expect(btn(m.raising.link).disabled).toBe(true);
-    mocks.info = info;
-    data.scenarios.value = list;
-    data.skills.value = dict;
-    await waitFor(() => expect(screen.getByText(/무인도에 어서 오세요 .* 힌트 1/)).toBeTruthy());
+    // 스킬 단계 자료가 늦게 왔다: 앞의 계산은 버린다
+    data.tiers.value = {};
+    await waitFor(() => expect(pending).toHaveLength(2));
+    pending[0]!({});
+    await Promise.resolve();
+    expect(btn(m.raising.link).disabled).toBe(true);
+    pending[1]!({});
+    // 고른 개체는 그대로다
+    await waitFor(() => expect(btn(m.raising.link).disabled).toBe(false));
     fireEvent.click(btn(m.raising.link));
-    await waitFor(() =>
-      expect(mocks.linkRaising).toHaveBeenCalledWith(
-        'b',
-        expect.objectContaining({ scenario: 'mujinto' }),
-      ),
-    );
+    await waitFor(() => expect(mocks.linkRaising).toHaveBeenCalledTimes(1));
+  });
+
+  it('자료를 못 읽었으면 알리고, 다시 시도하면 이어 간다(D224)', async () => {
+    mocks.broken = true;
+    await show();
+    expect(await screen.findByText(m.raising.notReady)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: m.raising.link })).toBeNull();
+    mocks.broken = false;
+    fireEvent.click(btn(m.load.retry));
+    await waitFor(() => pick(/개체 나/));
+    expect(mocks.retryLoad).toHaveBeenCalledTimes(1);
+    expect(btn(m.raising.link).disabled).toBe(false);
   });
 
   it('실패하면 닫지 않는다', async () => {
     mocks.linkRaising.mockRejectedValueOnce(new Error('x'));
-    show();
+    await show();
     pick(/개체 나/);
     fireEvent.click(btn(m.raising.link));
     await waitFor(() => expect(btn(m.raising.link).disabled).toBe(false));
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('넘길 것이 없는 기록, 개체가 없을 때', () => {
+  it('넘길 것이 없는 기록, 개체가 없을 때', async () => {
     mocks.info = null;
-    show();
+    await show();
     expect(screen.getByText(m.raising.nothing)).toBeTruthy();
     cleanup();
     mocks.info = info;
     const all = list.value;
     list.value = [];
-    show();
+    await show();
     expect(screen.getByText(m.raising.noIndividuals)).toBeTruthy();
     expect(screen.queryByRole('button', { name: m.raising.link })).toBeNull();
     list.value = all;
