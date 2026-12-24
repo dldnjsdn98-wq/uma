@@ -6,6 +6,7 @@ import { Button, HelpIcon, Notice, toast } from '@uma/ui';
 import { saveRunner } from '../actions.ts';
 import type { RunnersData } from '../data.ts';
 import { m } from '../messages.ts';
+import { dropUnconfirmed } from '../model.ts';
 import { applyReads, mergeCards, mergeReads, type MergedReads } from '../recognize/merge.ts';
 import { ownSkills, type SkillReads } from '../recognize/skill-text.ts';
 import type { Runner } from '../store.ts';
@@ -23,6 +24,8 @@ interface Found extends ReturnType<typeof mergeCards> {
   otherTab: boolean;
   /** 고른 카드와 다른 우마무스메라 아직 넣지 않았음 */
   held: boolean;
+  /** 넣다가 저장에 실패했음. 다시 넣는 것은 사용자가 누른다 */
+  failed?: boolean;
 }
 
 /** '우마무스메 상세 › 스킬' 사진을 읽어 넣는다. 읽은 값은 확인하기 전까지 결과에 쓰지 않는다 */
@@ -55,20 +58,24 @@ export function PhotoField({
   const own = (skills: SkillReads, id: string | null) =>
     ownSkills(skills, { index: data.index, uniqueIds: uniqueIds(id) });
 
-  /** 읽은 값을 넣는다. change가 있으면 카드도 함께 바꾼다 */
+  /**
+   * 읽은 값을 넣는다. change가 있으면 카드도 함께 바꾼다. 카드가 바뀌면(묻는 동안 직접 고른 것도)
+   * 전에 읽고 확인하지 않은 값은 다른 우마무스메의 것이라 비운다
+   */
   const insert = async (from: Found, change?: string) => {
-    const { values, otherTab, held } = from;
+    const { values, otherTab, held, cardIds } = from;
     let added = 0;
     // 저장으로 카드가 바뀌어도 아래 효과가 한 번 더 넣지 않게 먼저 거둔다
     if (held) setFound(null);
     const saved = await saveRunner(runner.id, (r) => {
-      const base = change ? withCard(r, change) : r;
+      const card = change ?? (held && r.cardId && cardIds.includes(r.cardId) ? r.cardId : null);
+      const base = card ? withCard(dropUnconfirmed(r), card) : r;
       const next = applyReads(base, { ...values, skills: own(values.skills, base.cardId) });
       added = next.review.length - base.review.length;
       return next;
     });
     if (!saved) {
-      if (held) setFound(from);
+      if (held) setFound({ ...from, failed: true });
       return;
     }
     setReads(values.skills);
@@ -79,7 +86,8 @@ export function PhotoField({
 
   // 묻는 동안 사진의 카드를 직접 골랐으면 같은 카드이므로 바로 넣는다
   useEffect(() => {
-    if (found?.held && runner.cardId && found.cardIds.includes(runner.cardId)) void insert(found);
+    if (found?.held && !found.failed && runner.cardId && found.cardIds.includes(runner.cardId))
+      void insert(found);
   }, [found, runner.cardId]);
 
   const read = async () => {

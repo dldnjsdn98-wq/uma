@@ -17,8 +17,10 @@ export function CardOffer({
   /** 값을 아직 넣지 않았을 때: 카드는 두고 값만 넣는다 */
   onValuesOnly?: (() => void) | undefined;
 }) {
-  if (current && cardIds.includes(current)) return null;
-  const cards = cardIds.flatMap((id) => {
+  // 같은 카드인데 저장에 실패해 값을 못 넣었으면 다시 넣을 단추만 준다
+  const same = current != null && cardIds.includes(current);
+  if (same && !onValuesOnly) return null;
+  const cards = (same ? [current] : cardIds).flatMap((id) => {
     const card = catalog.card(id);
     return card ? [{ id, name: `${card.display.title} ${card.display.name}` }] : [];
   });
@@ -35,13 +37,15 @@ export function CardOffer({
       <div class="runners-row" data-testid="runner-card-offer">
         <span>{m.photo.card(only.name)}</span>
         <div class="runners-row">
-          <Button
-            size="sm"
-            aria-label={m.photo.cardAction(only.name, action)}
-            onClick={() => onCard(only.id)}
-          >
-            {action}
-          </Button>
+          {!same && (
+            <Button
+              size="sm"
+              aria-label={m.photo.cardAction(only.name, action)}
+              onClick={() => onCard(only.id)}
+            >
+              {action}
+            </Button>
+          )}
           {valuesOnly}
         </div>
       </div>
