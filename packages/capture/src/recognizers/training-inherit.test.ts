@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { newLines } from './training-inherit.ts';
+import { matchLines } from './training-inherit.ts';
 import { hintLvOf } from './training-skills.ts';
 
 const up = (name: string, n: number) => `「${name}」의 힌트 Lv이 ${n} 올랐다`;
+/** 앞에서 본 줄 뒤에 이어진 새 줄 */
+const newLines = (before: string[], now: string[]) => {
+  const found = matchLines(before, now);
+  return now.filter((_, i) => found[i]! < 0);
+};
 
 describe('인자 계승의 결과 창: 새 줄 고르기(D206)', () => {
   const [a, b, c, d] = [up('발판', 2), up('투쟁심', 1), up('페이스 업', 1), up('추입의 요령○', 3)];
@@ -41,6 +46,21 @@ describe('이름이 비슷한 다른 힌트(D229)', () => {
     expect(newLines([line], [corner])).toEqual([corner]);
     const [body, wit] = [up('레이스의 진수·체', 1), up('레이스의 진수·지', 1)];
     expect(newLines([kyoto, body], [body, wit])).toEqual([wit]);
+  });
+});
+
+describe('오른 값을 한 번은 못 읽은 줄(D236)', () => {
+  const [known, unknown] = [up('발판', 3), '「발판」의 힌트 Lv이 올랐다'];
+  it('이름이 똑같으면 어느 쪽을 먼저 읽었어도 같은 줄이다', () => {
+    expect(newLines([known], [unknown])).toEqual([]);
+    expect(newLines([unknown], [known])).toEqual([]);
+    // Lv이 숫자로 읽혀도 오른 값이 아니다
+    expect(newLines([known], ['「발판」의 힌트 ㄴ0이 올랐다'])).toEqual([]);
+  });
+  it('이름이 다르면 오른 값을 몰라도 다른 줄이다', () => {
+    expect(newLines([up('교토 경기장○', 1)], ['「도쿄 경기장○」의 힌트 Lv이 올랐다'])).toHaveLength(
+      1,
+    );
   });
 });
 
