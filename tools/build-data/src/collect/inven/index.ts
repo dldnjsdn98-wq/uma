@@ -24,7 +24,13 @@ import {
   splitCommon,
 } from './normalize';
 import { buildReport } from './report';
-import { applySkillIdOverrides, EventOverridesFile, type SkillIdOverride } from './overrides';
+import {
+  applySkillIdOverrides,
+  applyTitleOverrides,
+  EventOverridesFile,
+  type SkillIdOverride,
+  type TitleOverride,
+} from './overrides';
 import type { JpFixStats, KrEventsSource, KrOwnerEvents, NormalizedInven } from './types';
 
 export type { JpFixStats, KrEventsSource, KrOwnerEvents, NormalizedInven } from './types';
@@ -54,7 +60,9 @@ export function normalizeInven(
   skills: { id: string; name: string }[],
   legacyDir = LEGACY_DATA,
   overrides: SkillIdOverride[] = [],
+  titles: readonly TitleOverride[] = [],
 ): NormalizedInven {
+  const usedTitles = new Set<TitleOverride>();
   const usedOverrides = new Set<number>();
   const skillName = new Map(skills.map((x) => [x.id, x.name]));
   // 이름이 정확히 하나인 스킬만(동명 스킬은 id를 정할 수 없음)
@@ -71,7 +79,10 @@ export function normalizeInven(
   const resolve = (events: TrainingEvent[], kind: SkillIdOverride['kind'], ownerId: string) => {
     const r = resolveSkillNames(events, idByName);
     jp.resolvedNames += r.resolved;
-    return applySkillIdOverrides(r.events, kind, ownerId, overrides, usedOverrides);
+    const fixed = applySkillIdOverrides(r.events, kind, ownerId, overrides, usedOverrides);
+    return kind === 'common'
+      ? fixed
+      : applyTitleOverrides(fixed, kind, ownerId, titles, usedTitles);
   };
 
   const commonRaw = [...raw.common.values()].sort((a, b) =>
@@ -135,6 +146,11 @@ export function normalizeInven(
     throw new Error(
       `적용할 곳을 못 찾은 보정(overrides.json): ${stale.map((o) => `${o.kind} ${o.ownerIds.join('/')} "${o.event}" #${o.choice} ${o.fromSkillId}`).join(', ')}`,
     );
+  const staleTitles = titles.filter((x) => !usedTitles.has(x));
+  if (staleTitles.length)
+    throw new Error(
+      `적용할 곳을 못 찾은 제목 보정(overrides.json): ${staleTitles.map((o) => `${o.kind} ${o.ownerId} "${o.from}"`).join(', ')}`,
+    );
   return {
     chara,
     support,
@@ -182,9 +198,15 @@ export async function collectInvenEvents(opts: CollectInvenOptions = {}): Promis
   };
   const overridesFile = path.join(KR_EVENTS_DIR, 'overrides.json');
   const overrides = fs.existsSync(overridesFile)
-    ? EventOverridesFile.parse(readJson(overridesFile)).skillIds
-    : [];
-  const norm = normalizeInven(raw, catalog.skills, LEGACY_DATA, overrides);
+    ? EventOverridesFile.parse(readJson(overridesFile))
+    : { skillIds: [], titles: [] };
+  const norm = normalizeInven(
+    raw,
+    catalog.skills,
+    LEGACY_DATA,
+    overrides.skillIds,
+    overrides.titles,
+  );
 
   const outDir = opts.outDir ?? KR_EVENTS_DIR;
   const source = { name: '인벤 우마무스메 이벤트 선택지 검색기', url: INVEN_PAGE, checkedAt };
