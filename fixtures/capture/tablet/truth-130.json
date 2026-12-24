@@ -1,5 +1,5 @@
 {
-  "note": "APK 130 실기기(OPD2413, 2026-12-24). 사용자 허락으로 공개. 값은 화면을 눈으로 읽은 것이고 bond는 막대 길이의 어림값(몇쯤 다를 수 있음). type none = 덱에 없는 시나리오 인물. island.done = \"계획 달성!\"(이때 left 표시가 없음), left 0 = 이 훈련으로 채움",
+  "note": "APK 130 실기기(OPD2413, 2026-12-24). 사용자 허락으로 공개. 값은 화면을 눈으로 읽은 것이고 bond는 막대 길이의 어림값(몇쯤 다를 수 있음). type none = 덱에 없는 시나리오 인물. island.done = \"계획 달성!\"(이때 left 표시가 없음), island.goal = 남은 줄의 색(ticket 파랑: 첫 섬 특훈권까지, plan 분홍: 계획 완성까지), left 0 = 이 훈련으로 goal에 닿음",
   "menus": {
     "tablet_menu130_01.jpg": {
       "selected": "speed",
@@ -89,7 +89,8 @@
         "gain": 66,
         "left": 0,
         "done": false,
-        "evalTurns": 8
+        "evalTurns": 8,
+        "goal": "ticket"
       }
     },
     "tablet_menu130_08.jpg": {
@@ -137,7 +138,8 @@
         "gain": 78,
         "left": 0,
         "done": false,
-        "evalTurns": 4
+        "evalTurns": 4,
+        "goal": "plan"
       }
     },
     "tablet_menu130_09.jpg": {
@@ -192,7 +194,8 @@
         "gain": 84,
         "left": 0,
         "done": false,
-        "evalTurns": 4
+        "evalTurns": 4,
+        "goal": "plan"
       }
     },
     "tablet_menu130_10.jpg": {
@@ -247,7 +250,8 @@
         "gain": 84,
         "left": null,
         "done": true,
-        "evalTurns": 3
+        "evalTurns": 3,
+        "goal": null
       }
     },
     "tablet_menu130_11.jpg": {
@@ -295,7 +299,8 @@
         "gain": 84,
         "left": null,
         "done": true,
-        "evalTurns": 1
+        "evalTurns": 1,
+        "goal": null
       }
     },
     "tablet_menu130_14.jpg": {
@@ -350,7 +355,8 @@
         "gain": 94,
         "left": 6,
         "done": false,
-        "evalTurns": 11
+        "evalTurns": 11,
+        "goal": "ticket"
       }
     },
     "tablet_menu130_16.jpg": {
@@ -398,7 +404,8 @@
         "gain": 88,
         "left": 30,
         "done": false,
-        "evalTurns": 9
+        "evalTurns": 9,
+        "goal": "plan"
       }
     },
     "tablet_menu130_18.jpg": {
@@ -453,7 +460,8 @@
         "gain": 97,
         "left": null,
         "done": true,
-        "evalTurns": 7
+        "evalTurns": 7,
+        "goal": null
       }
     },
     "tablet_menu130_19.jpg": {
@@ -494,7 +502,8 @@
         "gain": 63,
         "left": null,
         "done": true,
-        "evalTurns": 7
+        "evalTurns": 7,
+        "goal": null
       }
     },
     "tablet_menu130_22.jpg": {
@@ -535,7 +544,8 @@
         "gain": 69,
         "left": null,
         "done": true,
-        "evalTurns": 6
+        "evalTurns": 6,
+        "goal": null
       }
     },
     "tablet_menu130_23.jpg": {
@@ -583,7 +593,8 @@
         "gain": 97,
         "left": null,
         "done": true,
-        "evalTurns": 5
+        "evalTurns": 5,
+        "goal": null
       }
     },
     "tablet_menu130_24.jpg": {
@@ -631,7 +642,8 @@
         "gain": 88,
         "left": null,
         "done": true,
-        "evalTurns": 5
+        "evalTurns": 5,
+        "goal": null
       }
     },
     "tablet_menu130_25.jpg": {
@@ -700,7 +712,8 @@
         "gain": 112,
         "left": null,
         "done": true,
-        "evalTurns": 1
+        "evalTurns": 1,
+        "goal": null
       }
     },
     "tablet_menu130_26.jpg": {
@@ -755,7 +768,8 @@
         "gain": 109,
         "left": 91,
         "done": false,
-        "evalTurns": 11
+        "evalTurns": 11,
+        "goal": "ticket"
       }
     },
     "tablet_menu130_27.jpg": {
@@ -796,7 +810,8 @@
         "gain": 109,
         "left": 91,
         "done": false,
-        "evalTurns": 11
+        "evalTurns": 11,
+        "goal": "ticket"
       }
     }
   },
