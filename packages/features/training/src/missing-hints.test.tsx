@@ -133,6 +133,13 @@ describe('실제 자료의 6장 덱', () => {
     expect(run({ kind: 'set-hint', skillId: all[0]!, hintLv: 1 })).toHaveLength(all.length - 1);
   });
 
+  it('상대를 늦추는 스킬은 남긴다', () => {
+    const debuff = all.filter((id) => index.byId(id)!.harm === 'debuff');
+    expect(debuff.map((id) => index.byId(id)!.name)).toContain('도주 주저');
+    const names = run().map((r) => r.name);
+    for (const id of debuff) expect(names).toContain(index.byId(id)!.name);
+  });
+
   it('[빼기]는 인자작 덱일 때만 듣는다', () => {
     const id = supports.get('30179')!.hintSkills[0]!;
     const name = index.byId(id)!.name;

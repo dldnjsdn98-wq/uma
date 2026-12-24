@@ -155,7 +155,7 @@ export function missingHints(i: MissingHintInput): MissingHint[] {
   const learned = learnedWithBases(state, skills);
   const got = (id: string) => learned.has(id) || (state.hints[id]?.hintLv ?? 0) > 0;
   const out = new Set([...(i.excluded ?? [])].flatMap((id) => kinOf(id, skills)));
-  // 자기에게 불리한 스킬('추입 주저' 등)은 받을 것이 아니다
+  // 자기에게 불리한 스킬('코너 회복×' 등)은 받을 것이 아니다. 상대를 늦추는 스킬(debuff, '추입 주저' 등)은 남긴다
   const unwanted = (id: string) => {
     const s = skills.byId(id);
     return !s || s.harm === 'penalty' || s.name.endsWith('×');

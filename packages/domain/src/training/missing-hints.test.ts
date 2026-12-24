@@ -171,6 +171,21 @@ describe('못 받은 힌트(TRN-14)', () => {
     expect(row(rows, BITE)).toMatchObject({ cards: [{ kind: 'trainee', id: UMA }], event: true });
   });
 
+  it('자기에게 불리한 스킬(penalty)은 빼고, 상대를 늦추는 스킬(debuff)은 남긴다', () => {
+    const harm = (kind: 'penalty' | 'debuff') =>
+      list(state([A, B]), {
+        skills: {
+          ...skills,
+          byId: (id) => {
+            const s = skills.byId(id);
+            return s && id === TANK ? { ...s, harm: kind } : s;
+          },
+        },
+      });
+    expect(ids(harm('penalty'))).not.toContain(TANK);
+    expect(ids(harm('debuff'))).toContain(TANK);
+  });
+
   it('힌트를 받았거나 배웠으면 뺀다. 상위 단계를 배웠으면 하위 단계도 받은 것이다', () => {
     expect(ids(list(state([A, B], hint(TANK))))).not.toContain(TANK);
     const learned = list(state([A, B], { kind: 'set-acquired', skillId: HI, acquired: true }));
