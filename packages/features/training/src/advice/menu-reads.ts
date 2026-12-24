@@ -35,12 +35,16 @@ export function leftTrainingMenu(
 
 /** 훈련 하나를 읽음. turn = 지금 기록의 마지막 턴. 같은 훈련이 다시 오면(못 읽은 칸을 나중에 읽음) 바꾼다 */
 export function noteTrainingMenu(r: TrainingMenuRead, turn: number | null): void {
-  const { selected, gains, skillPt, failRate } = r;
+  const { selected, gains, skillPt, failRate, partners, hintButtons, island } = r;
   const noted: Noted = {
     selected,
     gains: [...gains],
     skillPt,
     failRate,
+    // 안 읽은 칸은 '모름'이라 만들지 않는다(3단계)
+    ...(partners ? { partners } : {}),
+    ...(hintButtons ? { hintButtons } : {}),
+    ...(island ? { island } : {}),
     turn,
     frame: cover.peek() === 'hud' ? null : hudRead.peek(),
   };

@@ -6,6 +6,7 @@ import { computed, effect, signal, untracked } from '@preact/signals';
 import {
   ADVICE_GROUPS,
   compareTrainings,
+  markComparison,
   shortfalls,
   trainingAdvice,
   type AdviceGroup,
@@ -14,8 +15,9 @@ import {
 import { latestTurn, resolveScenario } from '@uma/domain/training';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { activeGuideTargets } from '@uma/feature-guides/selectors';
-import { deckEvents, names, scenarios, skills, tiers } from '../data.ts';
+import { catalog, deckEvents, names, scenarios, skills, tiers } from '../data.ts';
 import { cover, eventHeld, hudRead, stalled } from '../frame-watch.ts';
+import { missingRaw } from '../missing-state.ts';
 import { gradeOf } from '../model.ts';
 import {
   activeId,
@@ -105,6 +107,9 @@ const input = computed<AdviceInput | null>(() => {
     skills: skills.value,
     tiers: tiers.value,
     events: deckEvents.value?.index ?? null,
+    menus: menuReads.value,
+    missing: missingRaw.value,
+    support: (id) => catalog.value?.support(id),
   };
 });
 
@@ -120,9 +125,9 @@ effect(() => {
 /** 이번 턴에 눌러 본 훈련 비교. 턴을 모르거나 두 개 이상 눌러 보기 전에는 null */
 export const compareNow = computed(() => {
   const i = input.value;
-  return i?.turn && !adviceOff.value.has('compare')
-    ? compareTrainings(menuReads.value, shortfalls(i))
-    : null;
+  if (!i?.turn || adviceOff.value.has('compare')) return null;
+  const c = compareTrainings(menuReads.value, shortfalls(i));
+  return c && markComparison(c, i, adviceOff.value);
 });
 
 export const adviceNow = computed<AdviceView[]>(() => {

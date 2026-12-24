@@ -9,6 +9,9 @@ export const advice = {
   choose: '보일 추천 고르기',
   groups: {
     condition: '체력과 의욕',
+    bond: '우정',
+    hints: '훈련 힌트',
+    scenario: '시나리오',
     stats: '모자란 스탯',
     skills: '스킬 구입',
     events: '남은 이벤트',
@@ -31,6 +34,18 @@ export const advice = {
     reason: (mood: string) => `의욕 ${mood}`,
     help: '의욕은 훈련과 레이스에 영향을 줘요. 외출하면 의욕이 오를 수 있어요',
     campHelp: '합숙 중에는 외출이 없고, 휴식하면 체력 40과 의욕 1단계를 회복해요',
+  },
+  training: {
+    friendship: (n: number) => (n > 1 ? `우정 훈련 ${n}명` : '우정 훈련'),
+    bond: (n: number, more: boolean) => `우정 쌓을 서포트 ${n}명${more ? ' 이상' : ''}`,
+    hintFrom: (card: string, names: string) => `${card} 힌트, 남은 핵심 ${names}`,
+    hint: (names: string) => `힌트 표시, 덱에 남은 핵심 ${names}`,
+    fail: (rate: number | null) => (rate == null ? '실패율 못 읽음' : `실패 ${rate}%`),
+    help: {
+      friendship: '우정 게이지가 주황색 이상인 서포트가 자기 유형의 훈련에 있어요',
+      bond: '클래식 6월까지는 게이지가 주황색이 아닌 서포트가 2명 이상 있는 훈련으로 우정을 쌓아요',
+      hint: '!는 힌트를 줄 수 있다는 표시예요. 어느 스킬이 나올지는 알 수 없어요',
+    },
   },
   statGap: {
     title: (stat: string) => `${subject(stat)} 가장 모자람`,
@@ -57,7 +72,18 @@ export const advice = {
     fail: '실패',
     unseen: '안 봄',
     unread: '못 읽음',
-    help: '이번 턴에 눌러 본 훈련만 견줘요. 서포트의 우정과 힌트, 시나리오 효과, 체력은 보지 않아요',
+    help: '이번 턴에 눌러 본 훈련만 견줘요. 줄어드는 체력은 보지 않아요',
+    marksHelp:
+      '이름 옆은 우정 훈련, 우정을 쌓을 서포트 수(클래식 6월까지), !(힌트)예요. 못 읽은 것은 표시하지 않아요',
+    islandHelp: '건설 Pt와 평가회는 화면에서 읽은 값이에요',
+    friendship: '우정',
+    hint: '힌트',
+    island: {
+      gain: (stat: string, pt: number) => `${stat} +${pt}`,
+      gains: (list: string) => `건설 Pt ${list}`,
+      left: (pt: number) => `앞으로 ${n(pt)} Pt`,
+      evalTurns: (t: number) => `평가회까지 ${t}턴`,
+    },
     fillHelp: '목표 칸은 공략의 목표에 모자란 스탯을 채우는 양이에요',
   },
   more: (first: string, rest: number) => (rest > 0 ? `${first} 외 ${rest}개` : first),

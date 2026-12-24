@@ -27,7 +27,7 @@ function AdviceList({ items }: { items: readonly AdviceView[] }) {
   return (
     <ul class="training-advice" aria-label={m.advice.title}>
       {items.map((a) => (
-        <li key={a.kind}>
+        <li key={`${a.kind}:${a.title}`}>
           <Icon name={a.icon} size={16} />
           <span class="training-advice__text">
             <strong>{a.title}</strong>

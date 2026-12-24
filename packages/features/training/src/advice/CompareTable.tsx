@@ -1,6 +1,11 @@
 import { HelpIcon, Icon } from '@uma/ui';
 import { STAT_KEYS, type StatName } from '@uma/domain/training';
-import type { TrainingComparison, TrainingRow } from '@uma/domain/training-advice';
+import type {
+  ScenarioPlan,
+  TrainingComparison,
+  TrainingMarks,
+  TrainingRow,
+} from '@uma/domain/training-advice';
 import { m } from '../messages.ts';
 
 const t = m.advice.compare;
@@ -11,8 +16,19 @@ const at = (s: StatName) => STAT_KEYS.indexOf(s);
  * 두 줄일 때 행을 격자로 바꾸면 표의 역할이 사라져서 role을 적어 둔다.
  * 목표를 쓸 수 없으면 목표 칸과 '가장 많이 채움'이 없다
  */
-export function CompareTable({ compare: { rows, most } }: { compare: TrainingComparison }) {
+export function CompareTable({
+  compare: { rows, most, scenario },
+}: {
+  compare: TrainingComparison;
+}) {
   const filled = rows.some((r) => r.status === 'read' && r.fill != null);
+  const marked = rows.some((r) => r.marks);
+  const help = [
+    t.help,
+    ...(marked ? [t.marksHelp] : []),
+    ...(filled ? [t.fillHelp] : []),
+    ...(scenario ? [t.islandHelp] : []),
+  ].join('. ');
   const title = most.length ? t.most(most.map((s) => m.stats[at(s)]!)) : t.title;
   return (
     <div class="training-compare">
@@ -21,9 +37,13 @@ export function CompareTable({ compare: { rows, most } }: { compare: TrainingCom
           <strong>{title}</strong>
           {most.length > 0 && <span class="uma-muted">{t.mostReason}</span>}
         </span>
-        <HelpIcon label={t.title}>{filled ? `${t.help}. ${t.fillHelp}` : t.help}</HelpIcon>
+        <HelpIcon label={t.title}>{help}</HelpIcon>
       </div>
-      <table role="table" class="uma-num" aria-label={t.title}>
+      <table
+        role="table"
+        class={`uma-num${marked ? ' training-compare--marked' : ''}`}
+        aria-label={t.title}
+      >
         <thead role="rowgroup" class="uma-muted">
           <tr role="row">
             <th role="columnheader" scope="col">
@@ -50,7 +70,49 @@ export function CompareTable({ compare: { rows, most } }: { compare: TrainingCom
           ))}
         </tbody>
       </table>
+      {scenario && <Scenario plan={scenario} />}
     </div>
+  );
+}
+
+/** 시나리오 값(3단계). 읽은 그대로이고 권하지 않는다 */
+function Scenario({ plan }: { plan: ScenarioPlan }) {
+  const { gains, left, evalTurns } = plan;
+  const parts = [
+    gains.length &&
+      t.island.gains(gains.map((g) => t.island.gain(m.statsShort[at(g.stat)]!, g.gain)).join(', ')),
+    left != null && t.island.left(left),
+    evalTurns != null && t.island.evalTurns(evalTurns),
+  ].filter(Boolean);
+  return <span class="uma-muted uma-num">{parts.join(' · ')}</span>;
+}
+
+/** 이름 옆 표시: 글자·숫자·아이콘 모양으로 구분한다(색만으로 구분하지 않음). 좁아서 우정 훈련이면 쌓을 수는 뺀다 */
+function Marks({ marks: { friendship, bond, bondMore, hint } }: { marks: TrainingMarks }) {
+  const w = m.advice.training;
+  const label = [
+    ...(friendship ? [w.friendship(friendship)] : []),
+    ...(bond ? [w.bond(bond, bondMore)] : []),
+    ...(hint ? [t.hint] : []),
+  ].join(', ');
+  return (
+    <>
+      <span class="uma-visually-hidden">{`, ${label}`}</span>
+      <span class="training-compare__marks" aria-hidden="true">
+        {friendship ? (
+          <span>{t.friendship}</span>
+        ) : (
+          bond > 0 && (
+            <span>
+              <Icon name="users" size={12} />
+              {bond}
+              {bondMore && '+'}
+            </span>
+          )
+        )}
+        {hint && <strong>!</strong>}
+      </span>
+    </>
   );
 }
 
@@ -60,7 +122,10 @@ function Row({ row, filled, most }: { row: TrainingRow; filled: boolean; most: b
     return (
       <tr role="row" class="uma-muted">
         <th role="rowheader" scope="row">
-          {name}
+          <span class="training-compare__name">
+            {name}
+            {row.marks && <Marks marks={row.marks} />}
+          </span>
         </th>
         <td role="cell" colSpan={STAT_KEYS.length + (filled ? 2 : 1)}>
           {row.status === 'unseen' ? t.unseen : t.unread}
@@ -74,6 +139,7 @@ function Row({ row, filled, most }: { row: TrainingRow; filled: boolean; most: b
           {name}
           {/* 색만으로 구분하지 않는다: 별과 굵기, 제목의 이름 */}
           {most && <Icon name="star" size={12} />}
+          {row.marks && <Marks marks={row.marks} />}
         </span>
       </th>
       {row.gains.map((g, k) => (

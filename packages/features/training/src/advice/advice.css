@@ -58,6 +58,25 @@
 .training-compare thead th:last-child {
   width: 17%;
 }
+/* 이름 옆 표시(우정·힌트, 3단계)가 있을 때. 한 칸에 다 못 넣으면 표시만 이름 아래로 */
+.training-compare--marked .training-compare__name {
+  flex-wrap: wrap;
+  column-gap: var(--uma-space-1);
+}
+.training-compare__marks,
+.training-compare__marks > span {
+  display: inline-flex;
+  align-items: center;
+}
+.training-compare__marks {
+  column-gap: var(--uma-space-1);
+}
+.training-compare--marked thead th:first-child {
+  width: 23%;
+}
+.training-compare--marked thead th:last-child {
+  width: 15.5%;
+}
 /* 더 좁은 패널(최소 200, D149). 기기의 글자 크기 설정이 크면 더 일찍 나누도록 em으로 잰다(D164): 훈련마다 두 줄. 윗줄은 이름·목표·실패율, 아랫줄은 스탯 다섯 칸 */
 @container (max-width: 19.5em) {
   .training-compare :is(table, thead, tbody) {
