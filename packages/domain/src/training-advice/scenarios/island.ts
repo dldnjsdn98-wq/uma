@@ -56,8 +56,10 @@ function turnsTo(goal: 'ticket' | 'plan', { gains }: IslandPlan): number | null 
 export const islandDeadline: AdviceRule = (i) => {
   const plan = i.turn ? islandPlan(i.menus ?? []) : null;
   if (!plan || plan.done || plan.evalTurns == null) return null;
-  const need = turnsTo('plan', plan) ?? turnsTo('ticket', plan);
+  const toPlan = turnsTo('plan', plan);
+  const need = toPlan ?? turnsTo('ticket', plan);
   if (need == null || need < plan.evalTurns) return null;
   const fills = plan.gains.filter((g) => g.goal === 'plan' && g.left === 0).map((g) => g.stat);
-  return { kind: 'island-plan', evalTurns: plan.evalTurns, fills };
+  const pace = need > plan.evalTurns ? 'short' : toPlan != null ? 'exact' : 'ticket';
+  return { kind: 'island-plan', evalTurns: plan.evalTurns, fills, pace };
 };

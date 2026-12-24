@@ -110,8 +110,17 @@ export type Advice =
       stats: StatName[];
       hint: { stats: StatName[]; names: string[] } | null;
     }
-  /** 무인도: 평가회 전에 건설 계획을 채울 여유가 없음. fills = 눌러 본 훈련 가운데 이번에 채우는 것 */
-  | { kind: 'island-plan'; evalTurns: number; fills: StatName[] }
+  /**
+   * 무인도: 평가회 전에 건설 계획을 채울 여유가 없음. fills = 눌러 본 훈련 가운데 이번에 채우는 것.
+   * pace = 눌러 본 훈련의 양으로 매 턴 지을 때: short 남은 턴 안에 어려움, exact 남은 턴을 모두 써야 채움,
+   * ticket 첫 섬 특훈권까지만 해도 남은 턴을 모두 씀(완성까지는 모른다)
+   */
+  | {
+      kind: 'island-plan';
+      evalTurns: number;
+      fills: StatName[];
+      pace: 'short' | 'exact' | 'ticket';
+    }
   /** 아직 안 눌러 본, `!`가 뜬 훈련들. names = 덱에 남은 필수·핵심 힌트 */
   | { kind: 'hint-buttons'; stats: StatName[]; names: string[] }
   | { kind: 'stat-gap'; first: StatGap; second: StatGap | null }
