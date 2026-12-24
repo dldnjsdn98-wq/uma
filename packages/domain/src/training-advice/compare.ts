@@ -12,8 +12,10 @@ export interface TrainingMarks {
   friendship: number;
   /** 우정을 쌓을 서포트 수(쌓는 시기에만) */
   bond: number;
-  /** 게이지 색을 모르는 서포트가 있어 bond보다 많을 수 있음 */
+  /** 못 읽은 얼굴이 있어 bond보다 많을 수 있음 */
   bondMore: boolean;
+  /** 얼굴이 가려졌거나 못 읽어 우정을 모름(0명이 아니다) */
+  bondUnknown: boolean;
   /** 훈련 단추의 `!` */
   hint: boolean;
 }

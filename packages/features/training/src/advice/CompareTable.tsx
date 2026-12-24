@@ -63,11 +63,16 @@ export function CompareTable({ compare: { rows, most } }: { compare: TrainingCom
 }
 
 /** 이름 옆 표시: 글자·숫자·아이콘 모양으로 구분한다(색만으로 구분하지 않음). 좁아서 우정 훈련이면 쌓을 수는 뺀다 */
-function Marks({ marks: { friendship, bond, bondMore, hint } }: { marks: TrainingMarks }) {
+function Marks({
+  marks: { friendship, bond, bondMore, bondUnknown, hint },
+}: {
+  marks: TrainingMarks;
+}) {
   const w = m.advice.training;
   const label = [
     ...(friendship ? [w.friendship(friendship)] : []),
     ...(bond ? [w.bond(bond, bondMore)] : []),
+    ...(bondUnknown ? [t.bondUnknown] : []),
     ...(hint ? [t.hint] : []),
   ].join(', ');
   return (
@@ -84,6 +89,11 @@ function Marks({ marks: { friendship, bond, bondMore, hint } }: { marks: Trainin
               {bondMore && '+'}
             </span>
           )
+        )}
+        {bondUnknown && (
+          <span>
+            <Icon name="users" size={12} />?
+          </span>
         )}
         {hint && <strong>!</strong>}
       </span>

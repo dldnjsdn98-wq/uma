@@ -79,7 +79,7 @@ describe('우정', () => {
   it('주황이 아닌 서포트가 2명 이상이면 쌓기를 권한다. 유형은 달라도 된다', () => {
     expect(advise([read('speed', { partners: [face('wit')] })])).toEqual([]);
     expect(
-      advise([read('speed', { failRate: 3, partners: [face('wit'), face(null, 'green')] })]),
+      advise([read('speed', { failRate: 3, partners: [face('wit'), face('guts', 'green')] })]),
     ).toEqual([
       {
         kind: 'training',
@@ -101,6 +101,19 @@ describe('우정', () => {
     expect(advise([read('speed', { partners: [none, none, face('wit')] })])).toEqual([]);
     const empty = face('wit', null, { bond: 0 });
     expect(advise([read('speed', { partners: [empty, empty] })])).toHaveLength(1);
+  });
+  it('유형을 못 읽은 얼굴은 세지 않고 더 많을 수 있다고만 한다', () => {
+    expect(advise([read('speed', { partners: [face('wit'), face(null)] })])).toEqual([]);
+    expect(
+      advise([read('speed', { partners: [face('wit'), face('guts'), face(null)] })])[0],
+    ).toMatchObject({ reasons: [{ kind: 'bond', count: 2, more: true }] });
+  });
+  it('친구 카드는 파랑일 때만 쌓을 서포트이고, 우정 훈련은 없다', () => {
+    const w = (band: TrainingPartner['band']) =>
+      advise([read('speed', { partners: [face('wit'), face('friend', band)] })]);
+    expect(w('blue')).toHaveLength(1);
+    expect(w('green')).toEqual([]);
+    expect(w('max')).toEqual([]);
   });
   it('색을 모르면 길이가 어떻든 우정 훈련도 쌓기도 아니다. 센 수보다 많을 수 있다고만 한다', () => {
     const unknown = [95, 30, null].map((bond) => face('speed', null, { bond }));
@@ -204,6 +217,14 @@ describe('힌트', () => {
     );
     expect(hintOf([hinting('power')], { gradeOf: () => null })).toBeUndefined();
   });
+  it('얼굴의 `!`만 가려졌으면 그 카드일 수 있다고만 본다', () => {
+    const veiled = (type: TrainingPartner['type']) =>
+      read('wit', { partners: [face(type, 'blue', { hint: null })], hintButtons: buttons('wit') });
+    expect(hintOf([veiled('power')])).toEqual({ kind: 'hint', supportId: null, names: ['스킬 c'] });
+    expect(hintOf([veiled('guts')])).toBeUndefined();
+    const button = { ...veiled('power'), hintButtons: buttons() };
+    expect(hintOf([button])).toBeUndefined();
+  });
   it('안 눌러 본 훈련은 단추로 알고, 여럿이면 모두 말한다', () => {
     const menus = [read('speed', { partners: [], hintButtons: buttons('stamina', 'guts') })];
     expect(advise(menus)).toEqual([
@@ -230,23 +251,35 @@ describe('비교 표의 표시와 시나리오', () => {
     markComparison(compareTrainings(list, null)!, input(list, x), new Set(off));
   it('안 눌러 본 훈련에는 `!`만 붙는다. 목표가 없어도 보인다', () => {
     const c = mark(menus, { gradeOf: () => null });
-    const only = { friendship: 0, bond: 0, bondMore: false, hint: true };
+    const only = { friendship: 0, bond: 0, bondMore: false, bondUnknown: false, hint: true };
     expect(c.rows.map((r) => r.marks)).toEqual([
-      { friendship: 1, bond: 1, bondMore: false, hint: false },
+      { friendship: 1, bond: 1, bondMore: false, bondUnknown: false, hint: false },
       only,
       only,
       undefined,
       undefined,
     ]);
   });
-  it('무인도는 읽은 값만. 훈련마다 다르게 읽힌 값은 뺀다', () => {
+  it('얼굴이 가려졌거나 못 읽은 훈련은 0명이 아니라 모름이다', () => {
+    const [speed] = menus;
+    const unknownAt = (x: Partial<TrainingMenuRead>, turn = 20) =>
+      mark([speed!, read('wit', x)], at(turn)).rows[4]!.marks?.bondUnknown ?? false;
+    expect(unknownAt({})).toBe(true);
+    expect(unknownAt({ partners: [] })).toBe(false);
+    expect(unknownAt({ partners: [face('none', null)] })).toBe(false);
+    const other = { partners: [face('power', null, { bond: 70 })] };
+    expect(unknownAt(other)).toBe(true);
+    // 쌓는 시기가 지나면 우정 훈련일 수 있는 얼굴만
+    expect(unknownAt(other, 50)).toBe(false);
+    expect(unknownAt({ partners: [face('wit', null, { bond: 90 })] }, 50)).toBe(true);
+  });
+  it('무인도는 읽은 값만. 남는 Pt는 훈련마다 다르다', () => {
     expect(scenarioPlan(menus)).toEqual({
       kind: 'island',
       gains: [
-        { stat: 'speed', gain: 60 },
-        { stat: 'wit', gain: 75 },
+        { stat: 'speed', gain: 60, left: 20 },
+        { stat: 'wit', gain: 75, left: 5 },
       ],
-      left: null,
       evalTurns: 3,
     });
     const blank = { gain: null, left: null, evalTurns: null };

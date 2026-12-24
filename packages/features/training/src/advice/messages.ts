@@ -65,9 +65,9 @@ export const advice = {
   },
   /** 무인도의 값 */
   island: {
-    gain: (stat: string, pt: number) => `${stat} +${pt}`,
+    gain: (stat: string, pt: number, left: number | null) =>
+      `${stat} +${pt}${left == null ? '' : `(${n(left)} 남음)`}`,
     gains: (list: readonly string[]) => `건설 Pt ${list.join(', ')}`,
-    left: (pt: number) => `앞으로 ${n(pt)} Pt`,
     evalTurns: (t: number) => `평가회까지 ${t}턴`,
   },
   compare: {
@@ -81,8 +81,9 @@ export const advice = {
     unread: '못 읽음',
     help: '이번 턴에 눌러 본 훈련만 견줘요. 줄어드는 체력은 보지 않아요',
     marksHelp:
-      '이름 옆은 우정 훈련, 우정을 쌓을 서포트 수(클래식 6월까지), !(힌트)예요. 못 읽은 것은 표시하지 않아요',
+      '이름 옆은 우정 훈련, 우정을 쌓을 서포트 수(클래식 6월까지), !(힌트)예요. 가려져서 못 읽은 우정은 ?예요',
     friendship: '우정',
+    bondUnknown: '우정 모름',
     hint: '힌트',
     fillHelp: '목표 칸은 공략의 목표에 모자란 스탯을 채우는 양이에요',
   },

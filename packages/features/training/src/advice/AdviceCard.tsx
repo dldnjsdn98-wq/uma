@@ -27,13 +27,16 @@ export function AdviceCard({ items, compare, scenario }: AdviceCardProps) {
 }
 
 /** 시나리오 값(3단계). 읽은 그대로이고 권하지 않는다 */
-function Scenario({ plan: { gains, left, evalTurns } }: { plan: ScenarioPlan }) {
+function Scenario({ plan: { gains, evalTurns } }: { plan: ScenarioPlan }) {
   const t = m.advice.island;
   const parts = [
     ...(gains.length
-      ? [t.gains(gains.map((g) => t.gain(m.statsShort[STAT_KEYS.indexOf(g.stat)]!, g.gain)))]
+      ? [
+          t.gains(
+            gains.map((g) => t.gain(m.statsShort[STAT_KEYS.indexOf(g.stat)]!, g.gain, g.left)),
+          ),
+        ]
       : []),
-    ...(left != null ? [t.left(left)] : []),
     ...(evalTurns != null ? [t.evalTurns(evalTurns)] : []),
   ];
   return <p class="training-scenario uma-muted uma-num">{parts.join(' · ')}</p>;

@@ -77,6 +77,8 @@ export function markComparison(
 ): TrainingComparison {
   const menus = latest(i);
   const hinted = off.has('hints') ? [] : hintedTrainings(menus);
+  // 얼굴이 가려진 훈련이 0명처럼 보이지 않게 한다. 새 칸을 하나도 못 읽는 곳에서는 전과 같다
+  const reading = menus.some((r) => r.partners || r.hintButtons || r.island);
   const rows = c.rows.map((row) => {
     const read = off.has('bond') ? undefined : menus.find((r) => r.selected === row.stat);
     const b = read ? bondCount(read, i.turn?.turn ?? 0) : null;
@@ -84,9 +86,12 @@ export function markComparison(
       friendship: b?.friendship ?? 0,
       bond: b?.bond ?? 0,
       bondMore: b?.bondMore ?? false,
+      bondUnknown: b?.bondUnknown ?? (reading && !!read),
       hint: hinted.includes(row.stat),
     };
-    return marks.friendship || marks.bond || marks.hint ? { ...row, marks } : row;
+    return marks.friendship || marks.bond || marks.bondUnknown || marks.hint
+      ? { ...row, marks }
+      : row;
   });
   return { ...c, rows };
 }

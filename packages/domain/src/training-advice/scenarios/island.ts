@@ -7,26 +7,18 @@ import type { TrainingMenuRead } from '../types.ts';
 
 export interface IslandPlan {
   kind: 'island';
-  /** 눌러 본 훈련의 건설 Pt */
-  gains: { stat: StatName; gain: number }[];
-  /** 다음 건설까지 남은 Pt */
-  left: number | null;
-  /** 평가회까지 남은 턴 */
+  /** 눌러 본 훈련의 건설 Pt와, 그 훈련을 한 뒤 다음 건설까지 남는 Pt(그래서 훈련마다 다르다) */
+  gains: { stat: StatName; gain: number; left: number | null }[];
+  /** 평가회까지 남은 턴. 훈련마다 다르게 읽혔으면 어느 것이 맞는지 몰라 null */
   evalTurns: number | null;
 }
 
-/** 훈련마다 다르게 읽혔으면 어느 것이 맞는지 모른다 */
-const agreed = (xs: readonly (number | null)[]): number | null => {
-  const seen = new Set(xs.filter((x) => x != null));
-  return seen.size === 1 ? [...seen][0]! : null;
-};
-
 export function islandPlan(menus: readonly TrainingMenuRead[]): IslandPlan | null {
   const reads = menus.flatMap((r) => (r.island ? [{ stat: r.selected, ...r.island }] : []));
-  const gains = reads.flatMap(({ stat, gain }) => (gain != null ? [{ stat, gain }] : []));
-  const left = agreed(reads.map((r) => r.left));
-  const evalTurns = agreed(reads.map((r) => r.evalTurns));
-  return gains.length || left != null || evalTurns != null
-    ? { kind: 'island', gains, left, evalTurns }
-    : null;
+  const gains = reads.flatMap(({ stat, gain, left }) =>
+    gain != null ? [{ stat, gain, left }] : [],
+  );
+  const turns = new Set(reads.flatMap((r) => r.evalTurns ?? []));
+  const evalTurns = turns.size === 1 ? [...turns][0]! : null;
+  return gains.length || evalTurns != null ? { kind: 'island', gains, evalTurns } : null;
 }

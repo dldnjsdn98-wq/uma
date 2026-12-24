@@ -53,9 +53,12 @@ export function hintReason(
   let ids = deckOf(i);
   let supportId: string | null = null;
   if (read.partners) {
-    const from = read.partners.filter((p) => p.hint && p.type !== 'none').map((p) => cardsOf(i, p));
+    const from = read.partners
+      // 얼굴의 `!` 자리만 가려졌으면(null) 그 카드일 수도 있다
+      .filter((p) => p.hint !== false && p.type !== 'none')
+      .map((p) => ({ ...cardsOf(i, p), hint: p.hint }));
     ids = [...new Set(from.flatMap((x) => x.ids))];
-    if (from.length === 1 && from[0]!.sure) supportId = ids[0]!;
+    if (from.length === 1 && from[0]!.sure && from[0]!.hint) supportId = ids[0]!;
   }
   const names = keyHints(i, ids);
   return names.length ? { kind: 'hint', supportId, names } : null;
