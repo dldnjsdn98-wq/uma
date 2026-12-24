@@ -14,6 +14,7 @@ import {
   registerTrainingRecognizers,
   type RecognitionEvent,
 } from '@uma/capture';
+import { parseHintText } from '@uma/domain/training';
 import type { NormRect } from '@uma/schema/capture';
 import { createFrameAnalyzer, type OcrEngine, type RgbaImage } from '@uma/vision';
 import { hasKoreanFont, nodeOcr, ROOT } from './harness.ts';
@@ -166,4 +167,50 @@ describe('끝까지 못 읽는 칸이 있을 때(D232)', () => {
     expect(menus.at(-1)!.friendshipButtons).toEqual([false, false, false, false, false]);
     expect(menus.at(-1)!.gains).toEqual(menus[0]!.gains);
   }, 30_000);
+});
+
+describe('인자 계승: 오른 값을 한 번은 못 읽었을 때(D236)', () => {
+  const RESULT = /inherit/;
+  /** 창 그림마다 정한 글자를 돌려주는 가짜 글자 인식. 창에는 줄이 셋 있다 */
+  const reader = (pages: string[][]) => {
+    let n = 0;
+    return {
+      recognize: async () => {
+        const text = pages[Math.floor(n / 3)]?.[n % 3] ?? '';
+        n++;
+        return { text, confidence: 90, lines: [{ text, confidence: 90 }], words: [] };
+      },
+      dispose: async () => {},
+    } as unknown as OcrEngine;
+  };
+  const [known, unknown] = ['「발판」의 힌트 Lv이 3 올랐다', '「발판」의 힌트 Lv이 올랐다'];
+  const first = '지능 상한이 4 올랐다';
+  const second = '지능이(가) 17 올랐다';
+
+  it.each([
+    ['숫자 먼저', known, unknown],
+    ['숫자 없이 먼저', unknown, known],
+  ])(
+    '%s: 받는 쪽의 힌트는 Lv 3이다',
+    async (_name, a, b) => {
+      const pages = [
+        [first, second, a],
+        [second, b, '「페이스 업」의 힌트 Lv이 1 올랐다'],
+      ];
+      const shots = [
+        ...times(2, await load('inherit132_1')),
+        ...times(2, await load('inherit132_2')),
+      ];
+      const hints = only(await run(shots, reader(pages)), 'training-hint').filter((e) =>
+        RESULT.test(e.key),
+      );
+      // 기록은 같은 key를 나중 것으로 바꾼다
+      const kept = [...new Map(hints.map((e) => [e.key, parseHintText(e.text)])).values()];
+      expect(kept).toEqual([
+        { name: '발판', delta: 3 },
+        { name: '페이스 업', delta: 1 },
+      ]);
+    },
+    30_000,
+  );
 });
