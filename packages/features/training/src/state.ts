@@ -264,7 +264,9 @@ effect(() => {
 
 // 대조 못 한 이벤트 제목 → 제목 색인으로 주인을 찾아 대조표에 더한다(덱을 모르거나 덱 밖 카드)
 effect(() => {
-  const titles = state.value.unresolved.filter((u) => u.kind === 'event').map((u) => u.text);
+  const titles = state.value.unresolved
+    .filter((u) => u.kind === 'event')
+    .flatMap((u) => [u.text, ...(u.earlier ?? [])]);
   if (!titles.length) return;
   const lookup = titleLookup.value;
   if (!lookup) return void loadTitleLookup();
@@ -561,7 +563,9 @@ export const assignEvent = (key: string, eventId: string | null) =>
     for (const target of withGroup(key)) append({ kind: 'assign-event', target, eventId });
   });
 export const assignHint = (target: string, skillId: string | null) =>
-  append({ kind: 'assign-hint', target, skillId });
+  batch(() => {
+    for (const x of withGroup(target)) append({ kind: 'assign-hint', target: x, skillId });
+  });
 export const setTurn = (turn: number, stats: (number | null)[], skillPt?: number | null) =>
   append({ kind: 'set-turn', turn, stats, ...(skillPt !== undefined ? { skillPt } : {}) });
 
@@ -841,6 +845,7 @@ export async function startLive(source: FrameSource): Promise<void> {
         const line = matchDiag(x.body, {
           events: deckEvents.value?.index ?? null,
           skills: skills.value,
+          tiers: tiers.value,
         });
         if (line) debugLog(line);
       }

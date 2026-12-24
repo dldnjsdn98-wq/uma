@@ -13,6 +13,17 @@ export const AUTO_KINDS: ReadonlySet<TrainingEntryBody['kind']> = new Set([
 
 export const isAuto = (e: Pick<TrainingEntry, 'kind'>): boolean => AUTO_KINDS.has(e.kind);
 
+type EventEntry = Extract<TrainingEntry, { kind: 'event' }>;
+/** 이벤트 하나에 남길 앞선 제목 수 */
+const EARLIER_TITLES = 4;
+
+/** 같은 화면(key)의 이벤트를 다시 읽음. 뒤에 잘못 읽은 제목이 맞는 제목을 지우지 않게 앞의 것을 남긴다(D210) */
+function mergeEvent(before: EventEntry, now: EventEntry): EventEntry {
+  const titles = [before.title, ...(now.earlier ?? []), ...(before.earlier ?? [])];
+  const earlier = [...new Set(titles)].filter((t): t is string => !!t && t !== now.title);
+  return earlier.length ? { ...now, earlier: earlier.slice(0, EARLIER_TITLES) } : now;
+}
+
 type Hud = Extract<TrainingEntry, { kind: 'hud' }>;
 
 /**
@@ -45,7 +56,12 @@ export function compactLog(entries: readonly TrainingEntry[]): TrainingEntry[] {
       const i = pos.get(e.key);
       if (i !== undefined) {
         const before = out[i]!;
-        const next = e.kind === 'hud' && before.kind === 'hud' ? mergeHud(before, e) : e;
+        const next =
+          e.kind === 'hud' && before.kind === 'hud'
+            ? mergeHud(before, e)
+            : e.kind === 'event' && before.kind === 'event'
+              ? mergeEvent(before, e)
+              : e;
         out[i] = { ...next, seq: before.seq };
         continue;
       }
