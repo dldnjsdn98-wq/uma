@@ -9,6 +9,7 @@ import {
   type IndexedEvent,
   type SkillDictionary,
 } from './catalog.ts';
+import { eventStatus } from './event-progress.ts';
 import type { HintState, MenuGains, TrainingState, TurnSnapshot, Unresolved } from './session.ts';
 import { DEBUT_TURN, STAT_KEYS, type StatName } from './text.ts';
 
@@ -17,6 +18,8 @@ export interface RemainingEvent {
   nameKo: string;
   step: number | null;
   seen: boolean;
+  /** 보지는 못했지만 확실히 지나갔거나 이어질 수 없음 */
+  gone: boolean;
   hints: { skillId: string | null; name: string }[];
 }
 
@@ -25,21 +28,26 @@ export interface OwnerEvents {
   events: RemainingEvent[];
   total: number;
   remaining: number;
-  /** 아직 안 본 이벤트가 주는 힌트 스킬 id */
+  /** 남은 이벤트가 주는 힌트 스킬 id */
   remainingHintSkills: string[];
 }
 
-/** 소유자(덱 칸·육성마·공통)별 이벤트 목록과 남은 수 */
+/**
+ * 소유자(덱 칸·육성마·공통)별 이벤트 목록과 남은 수. 못 보고 지나간 것은 남은 수에서 빼고 목록에는 둔다: 사용자가 고칠 수 있다.
+ * 지나갔는지 확실하지 않으면 남은 것으로 센다
+ */
 export function remainingEvents(state: TrainingState, index: EventIndex): OwnerEvents[] {
+  const status = eventStatus(state, index);
   return index.owners.map(({ owner, events }) => {
     const list = events.map((e: IndexedEvent) => ({
       id: e.event.id,
       nameKo: e.event.nameKo,
       step: e.event.step,
       seen: !!state.seen[e.event.id],
+      gone: !state.seen[e.event.id] && status(e) === 'gone',
       hints: eventHints(e.event),
     }));
-    const left = list.filter((e) => !e.seen);
+    const left = list.filter((e) => !e.seen && !e.gone);
     return {
       owner,
       events: list,
@@ -90,17 +98,19 @@ export function unresolvedRows(list: readonly Unresolved[]): UnresolvedRow[] {
 }
 
 /**
- * 배운 스킬과 그 아래 단계(◎를 배웠으면 ○는 살 것이 아니다). 사용자가 배우지 않은 것으로 고친 스킬은 넣지 않는다
+ * 배운 스킬과 그 아래 단계(◎를 배웠으면 ○는 살 것이 아니다). 진화한 스킬을 배웠으면 진화 전 스킬도 배운 것이다. 사용자가 배우지 않은 것으로 고친 스킬은 넣지 않는다
  */
 export function learnedSkills(
   state: Pick<TrainingState, 'acquired'>,
   tiers?: BudgetSkills | null,
 ): Set<string> {
+  const allowed = (id: string) => state.acquired[id]?.acquired !== false;
   const got = Object.keys(state.acquired).filter((id) => state.acquired[id]!.acquired);
+  const bases = got.flatMap((id) => tiers?.byId(id)?.evolvesFrom?.skillId ?? []).filter(allowed);
   return new Set(
-    got
+    [...got, ...bases]
       .flatMap((id) => [id, ...(tiers ? purchaseLower(tiers, id) : [])])
-      .filter((id) => state.acquired[id]?.acquired !== false),
+      .filter(allowed),
   );
 }
 

@@ -7,8 +7,8 @@
 import type { SkillGrade } from '@uma/schema/goal';
 import { kinOf } from '../factors/index.ts';
 import type { SkillIndex } from '../skills/index.ts';
-import { eventHints, type EventIndex, type IndexedEvent } from './catalog.ts';
-import { chainProgress, EVENT_OVER_MS, isOver } from './event-progress.ts';
+import { eventHints, type EventIndex } from './catalog.ts';
+import { eventStatus, type EventStatus } from './event-progress.ts';
 import { missedSkills } from './planned-choices.ts';
 import type { TrainingState } from './session.ts';
 import { learnedSkills } from './views.ts';
@@ -71,44 +71,6 @@ export function isFactorRun(
   return state.planned.length > 0 && state.planned.every((p) => supports.includes(p.cardId));
 }
 
-type EventStatus = 'left' | 'gone' | 'unknown';
-
-/** 이벤트마다 남았는지, 지나갔는지. 확실히 읽었거나 사용자가 체크한 것으로만 지나갔다고 한다 */
-function eventStatus(state: TrainingState, index: EventIndex): (ev: IndexedEvent) => EventStatus {
-  const sure = (id: string) => {
-    const seen = state.seen[id];
-    return !!seen && (seen.key === null || !!state.reads[id]?.sure);
-  };
-  const known = chainProgress(state, index, sure);
-  const maybe = chainProgress(state, index);
-  const lastHud = Math.max(...state.turns.map((t) => t.at), 0);
-  const lastSeen = Math.max(...Object.values(state.seen).map((x) => x.at), 0);
-  return (ev) => {
-    const id = ev.event.id;
-    const seen = state.seen[id];
-    if (!seen) {
-      if (known.passed(ev) || known.unreachable(ev)) return 'gone';
-      return maybe.passed(ev) || maybe.unreachable(ev) ? 'unknown' : 'left';
-    }
-    if (!sure(id)) return 'unknown';
-    if (seen.key === null) return 'gone';
-    // 지금 이 이벤트가 떠 있으면 받을 수 있다. 다른 이벤트가 떠 있으면(무엇인지 몰라도) 그 사이에 지나간 근거를 본다
-    if (state.current?.eventId === id) return isOver(state, id) ? 'gone' : 'left';
-    const over = isOver(state, id) || lastSeen > seen.at || lastHud >= seen.at + EVENT_OVER_MS;
-    return over ? 'gone' : 'left';
-  };
-}
-
-/** 배운 스킬. 진화한 스킬을 배웠으면 진화 전 스킬과 그 아래 단계도 배운 것이다 */
-function learnedWithBases(state: TrainingState, skills: SkillIndex): Set<string> {
-  const acquired = { ...state.acquired };
-  for (const [id, a] of Object.entries(state.acquired)) {
-    const base = a.acquired ? skills.byId(id)?.evolvesFrom?.skillId : undefined;
-    if (base) acquired[base] ??= { acquired: true, manual: false };
-  }
-  return learnedSkills({ acquired }, skills);
-}
-
 interface Source {
   card: HintCard;
   training: boolean;
@@ -152,7 +114,7 @@ export function missingHints(i: MissingHintInput): MissingHint[] {
   const trainee = deck.trainee ? i.card(deck.trainee) : undefined;
   if (deck.trainee && trainee) add({ kind: 'trainee', id: deck.trainee }, [], trainee.skills.event);
 
-  const learned = learnedWithBases(state, skills);
+  const learned = learnedSkills(state, skills);
   const got = (id: string) => learned.has(id) || (state.hints[id]?.hintLv ?? 0) > 0;
   const out = new Set([...(i.excluded ?? [])].flatMap((id) => kinOf(id, skills)));
   // 자기에게 불리한 스킬('코너 회복×' 등)은 받을 것이 아니다. 상대를 늦추는 스킬(debuff, '추입 주저' 등)은 남긴다

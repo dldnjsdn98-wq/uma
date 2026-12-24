@@ -17,7 +17,11 @@ describe('ownership.error·retry', () => {
       calls += 1;
       if (fail) throw new Error('limit-break.json: 불러오기 실패');
       return {
-        catalog: { card: () => undefined, support: () => undefined } as unknown as CatalogView,
+        catalog: {
+          supports: [],
+          card: () => undefined,
+          support: () => undefined,
+        } as unknown as CatalogView,
         limitBreak: [],
       };
     });
@@ -42,7 +46,11 @@ describe('ownership.error·retry', () => {
   /** D8: 실패 뒤 다른 곳이 이미 다시 불러오는 중이면 [다시 시도]가 그 요청에 합쳐져, 그 요청이 실패하면 누른 것이 사라졌다. */
   it('진행 중인 요청이 있어도 retry는 새로 불러온다', async () => {
     const data = {
-      catalog: { card: () => undefined, support: () => undefined } as unknown as CatalogView,
+      catalog: {
+        supports: [],
+        card: () => undefined,
+        support: () => undefined,
+      } as unknown as CatalogView,
       limitBreak: [],
     };
     const requests: { resolve(d: typeof data): void; reject(e: Error): void }[] = [];

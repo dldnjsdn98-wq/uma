@@ -43,7 +43,7 @@ describe('여러 장 합치기', () => {
 });
 
 describe('사진마다 찾은 육성 우마무스메', () => {
-  const of = (...found: string[][]) => mergeCards(found.map((cardIds) => ({ cardIds })));
+  const of = (...found: string[][]) => mergeCards(found.map((cardIds) => photo({ cardIds })));
 
   it('머리가 안 보인 사진은 세지 않고, 여러 장이면 겹치는 후보로 좁힌다', () => {
     expect(of([], [])).toEqual({ cardIds: [], mixed: false });
@@ -53,6 +53,37 @@ describe('사진마다 찾은 육성 우마무스메', () => {
 
   it('겹치는 후보가 없으면 다른 우마무스메의 사진이 섞인 것이다', () => {
     expect(of(['1', '2'], [], ['3'])).toEqual({ cardIds: [], mixed: true });
+  });
+});
+
+describe('여러 장의 스탯으로 같은 주자인지 보기(D215)', () => {
+  const stats = (speed: number | null, stamina: number | null, power: number | null) => ({
+    speed,
+    stamina,
+    power,
+    guts: null,
+    wit: null,
+  });
+  const mixed = (a: Partial<PhotoRead>, b: Partial<PhotoRead>) =>
+    mergeCards([photo(a), photo(b)]).mixed;
+
+  it('같은 카드여도 함께 읽은 스탯이 둘 이상 다르면 다른 주자다', () => {
+    const [a, b] = [stats(1408, 861, 1214), stats(1500, 900, 1214)];
+    expect(
+      mergeCards([photo({ cardIds: ['1'], stats: a }), photo({ cardIds: ['1'], stats: b })]),
+    ).toEqual({ cardIds: [], mixed: true });
+  });
+
+  it('이름을 못 읽은 사진도 스탯으로 가른다', () => {
+    const [a, b] = [stats(1408, 861, 1214), stats(1500, 900, 1300)];
+    expect(mixed({ cardIds: ['1'], stats: a }, { cardIds: [], stats: b })).toBe(true);
+  });
+
+  it('하나만 다르거나, 스탯이 한 장에만 보이면 같은 주자다', () => {
+    const a = stats(1408, 861, 1214);
+    expect(mixed({ stats: a }, { stats: stats(1408, 881, 1214) })).toBe(false);
+    expect(mixed({ stats: a }, { stats: stats(null, null, null) })).toBe(false);
+    expect(mixed({ stats: a }, { stats: stats(1500, null, null) })).toBe(false);
   });
 });
 
