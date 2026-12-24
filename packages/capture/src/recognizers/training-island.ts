@@ -22,6 +22,13 @@ const DONE: Box = [0.05, 0.981, 0.12, 0.028];
 /** 노랑~주황 바탕과 글자(rgb(255, 189~217, 24~154)) */
 const isGold = (r: number, g: number, b: number) =>
   r >= 240 && g >= 150 && g <= 235 && b <= 195 && r - b >= 55;
+/**
+ * 그 금색이 차지하는 비율. 채운 화면은 0.46(거칠게 압축되면 0.32)이고 채우지 않은 화면은 0이다. 줄이는 방법에 따라 달라지므로
+ * 넉넉히 둔다(D202)
+ */
+const DONE_MIN = 0.2;
+/** 머리글과 파랑·분홍 줄의 색이 차지하는 비율 */
+const COLOR_MIN = 0.4;
 const GAIN: Box = [0.2, 0.922, 0.14, 0.062];
 const GAIN_DIGIT = 0.028;
 const LEFT: Box = [0.106, 0.9825, 0.0665, 0.0275];
@@ -43,18 +50,29 @@ export async function readIsland(
   });
   const crop = async (r: Rect) => (covered(frame, r, 0) ? null : ctx.analyzer.crop(id, r, 4096));
   /** 흰 글자가 섞여 있어 평균이 아니라 비율로 본다 */
-  const share = async (box: Box, test: (r: number, g: number, b: number) => boolean) => {
+  const share = async (
+    box: Box,
+    test: (r: number, g: number, b: number) => boolean,
+    min = COLOR_MIN,
+  ) => {
     const { data } = (await crop(at(box))) ?? { data: [] };
     let n = 0;
     for (let i = 0; i < data.length; i += 4) if (test(data[i]!, data[i + 1]!, data[i + 2]!)) n++;
-    return n * 4 > data.length * 0.4;
+    return n * 4 > data.length * min;
   };
   const isColor = (box: Box, color: readonly number[]) =>
     share(box, (...c) => colorDistance(c, color) <= 30);
   let goal: TrainingIsland['goal'] = null;
   for (const g of GOAL_COLORS) if (!goal && (await isColor(LEFT_BAR, g.color))) goal = g.goal;
-  if (!goal && !(await isColor(HEADER, HEADER_COLOR))) return null;
-  const done = goal ? false : (await share(DONE, isGold)) || null;
+  const gold = !goal && (await share(DONE, isGold, DONE_MIN));
+  const gainImg = await crop(at(GAIN));
+  const gains = gainImg ? readGains(gainImg, GAIN_DIGIT * unit) : [];
+  const gain = gains.length === 1 ? gains[0]!.value : null;
+  if (!goal && !(await isColor(HEADER, HEADER_COLOR))) {
+    // 버블이 머리글에 걸쳤으면 '계획 달성!'과 그 옆의 상승량으로 안다(D202)
+    if (!covered(frame, at(HEADER), 0) || !gold || gain === null) return null;
+  }
+  const done = goal ? false : gold || null;
   const digits = async (r: Rect) => {
     const img = await crop(r);
     if (!img) return null;
@@ -66,10 +84,8 @@ export async function readIsland(
     const again = wider && readDigits(binarizeForOcr(wider));
     return again?.sure && again.text === read.text ? Number(read.text) : null;
   };
-  const gainImg = await crop(at(GAIN));
-  const gains = gainImg ? readGains(gainImg, GAIN_DIGIT * unit) : [];
   return {
-    gain: gains.length === 1 ? gains[0]!.value : null,
+    gain,
     left: done ? null : await digits(at(LEFT)),
     goal,
     done,

@@ -173,6 +173,19 @@ for (const [file, m] of Object.entries(menus))
     },
   };
 const names = Object.keys(TRUTH);
+/** 우정 테두리가 없다는 것까지 정해지는 만큼 이어진 프레임(400ms 간격) */
+const long = (image: RgbaImage) => Array.from({ length: 7 }, () => image);
+/** 네모 안의 색을 뺀 그림 */
+function grey(img: RgbaImage, x0: number, y0: number, x1: number, y1: number): RgbaImage {
+  const data = new Uint8ClampedArray(img.data);
+  for (let y = y0; y < y1; y++)
+    for (let x = x0; x < x1; x++) {
+      const i = (y * img.width + x) * 4;
+      const v = (data[i]! + data[i + 1]! + data[i + 2]!) / 3;
+      data.set([v, v, v], i);
+    }
+  return { ...img, data };
+}
 const textOf = (xs?: (boolean | null)[]) =>
   xs?.map((v) => (v === null ? '?' : v ? '1' : '0')).join('');
 const marksOf = (m: Menu) => textOf(m.hintButtons);
@@ -181,9 +194,12 @@ describe('훈련 메뉴의 우정·힌트·무인도: 실기기 프레임', () =
   it.each(names)('%s', async (name) => {
     const want = TRUTH[name]!;
     const image = await load(name);
-    const events = await menuOf([image, image, image], { fold: name.startsWith('fold/') });
-    expect(events).toHaveLength(1);
-    const [m] = events;
+    const events = await menuOf(long(image), { fold: name.startsWith('fold/') });
+    // 값은 바로 내고, 우정이 없다는 것이 정해지면 같은 key로 한 번 더 낸다
+    expect(events).toHaveLength(2);
+    expect(events[1]!.key).toBe(events[0]!.key);
+    expect(textOf(events[0]!.friendshipButtons)).toBe((want.rings ?? '00000').replaceAll('0', '?'));
+    const m = events.at(-1);
     expect(m!.partners).toEqual(
       want.partners.map((p) => ({ ...p, bond: expect.any(Number) as number })),
     );
@@ -209,7 +225,7 @@ describe('훈련 메뉴의 우정·힌트·무인도: 실기기 프레임', () =
       for (const name of names) {
         const want = TRUTH[name]!;
         const image = await load(name, change);
-        const [m] = await menuOf([image, image], { fold: name.startsWith('fold/') });
+        const m = (await menuOf(long(image), { fold: name.startsWith('fold/') })).at(-1);
         check(m!.partners?.length, want.partners.length, `${name} 인원`);
         m!.partners?.forEach((p, i) => {
           const w = want.partners[i]!;
@@ -246,21 +262,27 @@ describe('우정 테두리', () => {
   it('한 프레임에서 옅어도 없는 것으로 굳히지 않는다', async () => {
     const lit = await load('tablet/tablet_menu130_18.jpg');
     // 첫 단추와 두 얼굴의 테두리를 지운 그림: 색을 빼서 회색 고리로 만든다
-    const data = new Uint8ClampedArray(lit.data);
-    const grey = (x0: number, y0: number, x1: number, y1: number) => {
-      for (let y = y0; y < y1; y++)
-        for (let x = x0; x < x1; x++) {
-          const i = (y * lit.width + x) * 4;
-          const v = (data[i]! + data[i + 1]! + data[i + 2]!) / 3;
-          data.set([v, v, v], i);
-        }
-    };
-    grey(30, 868, 170, 955);
-    const dim = { ...lit, data };
+    const dim = grey(lit, 30, 868, 170, 955);
     const [flicker] = await menuOf([dim, lit]);
     expect(flicker!.friendshipButtons![0]).toBe(true);
-    const [gone] = await menuOf([dim, dim]);
-    expect(gone!.friendshipButtons![0]).toBe(false);
+    // 두 번 연달아 옅은 것으로도 모른다(D201). 오래 보아도 없으면 없는 것이다
+    const gone = await menuOf(long(dim));
+    expect(gone[0]!.friendshipButtons![0]).toBeNull();
+    expect(gone.at(-1)!.friendshipButtons![0]).toBe(false);
+    // 값을 낸 뒤에 다시 밝아져도 안다
+    const late = await menuOf([dim, dim, dim, lit]);
+    expect(late.map((e) => e.friendshipButtons![0])).toEqual([null, true]);
+  });
+
+  it('다른 훈련을 골라도 앞서 본 단추의 우정은 그대로다(D201)', async () => {
+    const speed = await load('tablet/tablet_menu130_18.jpg');
+    // 같은 턴에 스태미나를 고른 화면. 스피드 단추의 테두리가 옅어진 때로 만든다
+    const stamina = grey(await load('tablet/tablet_menu130_19.jpg'), 10, 900, 150, 1040);
+    const events = await menuOf([speed, speed, ...long(stamina)]);
+    const after = events.filter((e) => e.selected === 'stamina');
+    expect(after.length).toBeGreaterThan(0);
+    for (const e of after) expect(e.friendshipButtons![0]).toBe(true);
+    expect(textOf(after.at(-1)!.friendshipButtons)).toBe('10000');
   });
 
   it('섬 특훈을 고른 화면은 훈련 메뉴의 값으로 내지 않는다', async () => {
@@ -268,6 +290,61 @@ describe('우정 테두리', () => {
       const image = await load(`tablet/tablet_island_training_${n}.jpg`);
       expect(await menuOf([image, image, image])).toEqual([]);
     }
+  });
+});
+
+describe('건설 계획을 채운 화면(D202)', () => {
+  const file = path.join(ROOT, 'fixtures/capture/tablet/tablet_menu130_19.jpg');
+
+  it('거칠게 압축된 그림에서도 계획 달성을 안다', async () => {
+    const rough = await sharp(file)
+      .resize({ width: 720, height: 1148, fit: 'fill' })
+      .jpeg({ quality: 50 })
+      .toBuffer();
+    const { data, info } = await sharp(rough)
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const image = {
+      width: info.width,
+      height: info.height,
+      data: new Uint8ClampedArray(data),
+    };
+    expect((await menuOf([image, image]))[0]!.island).toMatchObject({ gain: 63, done: true });
+  });
+
+  it('버블이 머리글에 걸쳐도 무인도 칸을 잃지 않는다', async () => {
+    const image = await load('tablet/tablet_menu130_19.jpg');
+    const [m] = await menuOf([image, image], { occlusions: [[0, 0.225, 0.12, 0.03]] });
+    expect(m!.island).toEqual({ gain: 63, left: null, goal: null, done: true, evalTurns: 7 });
+  });
+
+  it('첫 두 프레임에 글자가 아직 없으면, 나타난 뒤에 붙여서 다시 낸다', async () => {
+    const image = await load('tablet/tablet_menu130_19.jpg');
+    const data = new Uint8ClampedArray(image.data);
+    for (let y = 632; y < 654; y++)
+      for (let x = 16; x < 134; x++) data.set([255, 255, 255, 255], (y * image.width + x) * 4);
+    const early = { ...image, data };
+    const events = await menuOf([early, early, image, image, image]);
+    expect(events[0]!.island!.done).toBeNull();
+    expect(events.at(-1)!.island!.done).toBe(true);
+    expect(events.at(-1)!.gains).toEqual(events[0]!.gains);
+  });
+});
+
+describe('게이지가 없는 얼굴 자리', () => {
+  it('노란 나무 바닥을 MAX 게이지로 보지 않는다(D205)', async () => {
+    const a = await load('tablet/tablet_menu130_23.jpg');
+    const data = new Uint8ClampedArray(a.data);
+    // 셋째 자리부터 아래로 띠와 같은 색의 바닥을 깐다. 널빤지 사이에는 옅은 금이 있다
+    for (let y = 360; y < 680; y++)
+      for (let x = 595; x < 720; x++)
+        data.set((x + y) % 40 ? [250, 226, 128, 255] : [214, 178, 96, 255], (y * a.width + x) * 4);
+    const m = (await menuOf(long({ ...a, data }))).at(-1)!;
+    expect(m.partners!.map((p) => [p.type, p.band])).toEqual([
+      ['group', 'blue'],
+      ['speed', 'max'],
+    ]);
   });
 });
 
@@ -303,7 +380,7 @@ describe('가려진 자리는 모름이다', () => {
 });
 
 describe('사건이 나오는 때와 다른 값은 그대로다', () => {
-  it('얼굴이 바뀌는 중이어도 상승량이 정해지면 한 번만 내고, 얼굴은 비운다', async () => {
+  it('얼굴이 바뀌는 중이어도 상승량이 정해지면 바로 내고, 얼굴은 정해진 뒤에 붙인다', async () => {
     const a = await load('tablet/tablet_train_b_stamina.jpg');
     // 첫 프레임에는 얼굴이 아직 없다
     const data = new Uint8ClampedArray(a.data);
@@ -311,9 +388,12 @@ describe('사건이 나오는 때와 다른 값은 그대로다', () => {
       for (let x = 595; x < 715; x++) data.set([180, 200, 240, 255], (y * a.width + x) * 4);
     const early = { ...a, data };
     const events = await menuOf([early, a, a, a]);
-    expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({ gains: [0, 12, 0, 6, 0], skillPt: 7, failRate: 1 });
+    // 상승량은 기다리지 않고 내고, 다음 프레임에 얼굴이 정해지면 붙여서 다시 낸다
+    expect(events).toHaveLength(2);
+    for (const e of events)
+      expect(e).toMatchObject({ gains: [0, 12, 0, 6, 0], skillPt: 7, failRate: 1 });
     expect(events[0]!.partners).toBeUndefined();
+    expect(events[1]!.partners).toHaveLength(1);
     expect((await menuOf([a, a, a]))[0]!.partners).toHaveLength(1);
   });
 });

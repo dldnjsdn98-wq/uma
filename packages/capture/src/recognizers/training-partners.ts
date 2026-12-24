@@ -52,6 +52,11 @@ const GAUGE_COLORS: readonly { band: NonNullable<TrainingPartner['band']>; color
 ];
 /** 가득 차면 막대 대신 뜨는 노란 띠와 'MAX' 글자. 글자가 닿지 않는 양 끝에서 띠의 색을 본다 */
 const GAUGE_MAX: Color = [252, 232, 122];
+/**
+ * 'MAX' 글자의 진한 테두리가 띠 가운데에서 차지하는 비율. 실측은 0.30 이상이다. 띠의 색만 보면 훈련장의 노란 나무 바닥도
+ * 가득 찬 게이지가 된다(D205)
+ */
+const MAX_TEXT = 0.15;
 
 /**
  * 우정 훈련의 무지개 테두리. 색의 순서가 늘 같다: 24등분한 각도(0 = 오른쪽, 시계 방향)마다 정해진 색상(도).
@@ -201,6 +206,19 @@ function hasRainbow(
   return hits >= seen * RAINBOW_ON ? true : hits <= seen * RAINBOW_OFF ? false : null;
 }
 
+/** 게이지 자리의 가운데에서 진한 점의 비율('MAX' 글자의 테두리) */
+function maxText(p: Patch, x: number, row: number, unit: number): number {
+  let n = 0;
+  let dark = 0;
+  for (let q = 0.2; q <= 0.8; q += 0.01)
+    for (const dy of [-0.008, -0.004, 0, 0.004, 0.008]) {
+      const [r, g, b] = p.pixel(x + (GAUGE.left + q * GAUGE.width) * unit, row + dy * unit);
+      n++;
+      if (r + g + b < 390) dark++;
+    }
+  return dark / n;
+}
+
 /** 게이지의 채운 정도 0~100과 색. 없으면 'absent', 있는지 또렷하지 않으면 null */
 function readGauge(
   p: Patch,
@@ -252,8 +270,10 @@ function readGauge(
   const max = [0.07, 0.1, 0.13, 0.87, 0.9].filter((q) =>
     near(p.color(x + (GAUGE.left + q * GAUGE.width) * unit, row), GAUGE_MAX, 40),
   ).length;
-  if (max >= 4) return { bond: 100, band: 'max' };
-  if (lines <= 1 || known < total * 0.6) return max >= 2 ? null : 'absent';
+  const isText = maxText(p, x, row, unit) >= MAX_TEXT;
+  const framed = ends >= 150;
+  if (max >= 4 && isText && framed) return { bond: 100, band: 'max' };
+  if (lines <= 1 || known < total * 0.6) return max >= 2 && (isText || framed) ? null : 'absent';
   if (known < total * 0.85 || broken || lines < 3 || ends < 150) return null;
   const most = colors.indexOf(Math.max(...colors));
   return {
