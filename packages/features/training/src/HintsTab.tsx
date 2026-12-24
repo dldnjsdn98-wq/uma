@@ -82,15 +82,19 @@ const hintColumns = (profile: GoalProfile | null): Column<HintRow>[] => [
   },
   {
     key: 'grade',
+    // 폰에서는 이름 아래에. 등급이 없으면 비운다(D184)
+    phone: { under: 'name' },
     header: m.hints.grade,
     sortValue: (r) =>
       ['required', 'core', 'nice', 'none'].indexOf(gradeOf(profile, r.skillId) ?? 'none'),
     cell: (r) => {
       const g = gradeOf(profile, r.skillId);
       return g && g !== 'none' ? (
-        <Badge tone={isImportant(g) ? 'accent' : 'neutral'}>{m.grades[g]}</Badge>
+        <span class="training-grade">
+          <Badge tone={isImportant(g) ? 'accent' : 'neutral'}>{m.grades[g]}</Badge>
+        </span>
       ) : (
-        '—'
+        <span class="training-grade--none">—</span>
       );
     },
   },
