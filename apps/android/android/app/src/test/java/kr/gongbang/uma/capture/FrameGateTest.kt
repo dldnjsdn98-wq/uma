@@ -122,4 +122,15 @@ class FrameGateTest {
         assertTrue(g.offer(1000, oneRow, sensitive = true))
         assertFalse(g.offer(1500, oneRow, sensitive = true))
     }
+
+    @Test
+    fun `건너뛴 그림은 보내지 않고, 화면이 멈춰도 나중에 다시 보게 남긴다`() {
+        val g = FrameGate(fps = 2.0, threshold = 1.5, keepAliveMs = 2000)
+        g.offer(0, IntArray(FrameGate.SIG * FrameGate.SIG) { 100 })
+        g.skip(1500)
+        assertTrue(g.hasNewer)
+        assertTrue(g.tooSoon(1600))
+        assertFalse(g.keepAliveDue(1900)) // 보낸 시각은 그대로다
+        assertTrue(g.keepAliveDue(2000))
+    }
 }
