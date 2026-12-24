@@ -84,6 +84,7 @@ function fakeCache() {
       cache.requests++;
       return entry(DETAIL[code]);
     },
+    canSearch: () => true,
     async search(keyword: string) {
       searched.push(keyword);
       return entry(SEARCH[keyword] ?? []);

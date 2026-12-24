@@ -181,12 +181,33 @@ export async function fetchInven(
 
   const umamusume = await fetchDetails(cache, 'umamusume', list.umamusume, log);
   const supportCard = await fetchDetails(cache, 'supportCard', list.supportCard, log);
-  const keywords = [...new Set([...COMMON_SWEEP, ...commonCandidates(umamusume)])];
+  // 새 주인을 더하면 검색어 후보가 늘 수 있다. 오프라인에서는 받아 둔 검색만 쓴다
+  const keywords = [...new Set([...COMMON_SWEEP, ...commonCandidates(umamusume)])].filter((k) =>
+    cache.canSearch(k),
+  );
   const found = await fetchSearches(cache, keywords);
   log(
     `공통 이벤트 ${found.common.size}개(검색 ${keywords.length}회), 이번 실행 요청 ${cache.requests}건`,
   );
   return { list, listFetchedAt: listEntry.fetchedAt, umamusume, supportCard, ...found };
+}
+
+/** 고른 주인의 상세만 받는다(공통 이벤트 검색 없음) */
+export async function fetchOwners(
+  cache: InvenCache,
+  list: InvenList,
+  listFetchedAt: string,
+  log: (m: string) => void = () => {},
+): Promise<InvenRaw> {
+  return {
+    list,
+    listFetchedAt,
+    umamusume: await fetchDetails(cache, 'umamusume', list.umamusume, log),
+    supportCard: await fetchDetails(cache, 'supportCard', list.supportCard, log),
+    common: new Map(),
+    searchOwners: { umamusume: new Map(), supportCard: new Map() },
+    searches: [],
+  };
 }
 
 /**
