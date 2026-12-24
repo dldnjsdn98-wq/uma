@@ -160,6 +160,8 @@ export interface Unresolved {
   at: number;
   /** 거듭 읽은 묶음. 이벤트는 처음 기록의 key(D180), 스킬 줄은 이름(D211) */
   group?: string;
+  /** 이벤트만: 같은 화면에서 앞서 읽은 제목(D210). 주인을 찾는 데 쓴다 */
+  earlier?: readonly string[];
   /** 이벤트만: 고를 것이 있는 이벤트로 읽음(`hasChoices`) */
   choices?: boolean;
 }

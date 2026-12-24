@@ -2312,6 +2312,34 @@ describe('같은 화면에서 뒤에 잘못 읽은 제목(D210, 실기기 APK 13
     expect(s.unresolved).toMatchObject([{ text: '처음 보는 이야기', choices: true }]);
   });
 
+  it('결과 창의 이름판을 선택지로 읽어도 앞의 이벤트를 유지한다(D209와 함께)', () => {
+    const s = replay([event(1, RIGHT), event(2, '성장의 힌트', ['외장 탱크', '좋은 출발'])], ctx);
+    expect(s.current!.eventId).toBe('s30001-00000001');
+  });
+
+  it('공통 이벤트는 육성마마다 문구가 달라 선택지로 가리지 않는다(D116)', () => {
+    const [item] = SUPPORT_A.items;
+    const common = { ...SUPPORT_A, items: [{ ...item!, id: 'c1' }] };
+    const events = buildEventIndex({
+      supports: [],
+      common: common as unknown as TrainingEventsCommonFile,
+    });
+    const own = ['내일은 바다에 가자', '도서관에서 공부하자'];
+    const s = replay([event(1, RIGHT), event(2, '처음 보는 이야기', own)], { ...ctx, events });
+    expect(s.current!.eventId).toBe('c1');
+  });
+
+  it('내 기록으로 맞춘 이벤트도 앞선 제목으로 유지한다', () => {
+    const mine = {
+      match: (t: string) =>
+        t === '나만 아는 이벤트' ? { event: { id: 'my:1', choices: [] }, score: 1 } : null,
+      byId: () => undefined,
+    };
+    const over = { ...ctx, myEvents: mine as unknown as TrainingContext['myEvents'] };
+    const s = replay([event(1, '나만 아는 이벤트'), event(2, '버블의 글자를 읽음')], over);
+    expect(s.current).toMatchObject({ myEventId: 'my:1', title: '나만 아는 이벤트' });
+  });
+
   it('앞선 제목은 네 개까지만 남긴다', () => {
     const log = Array.from({ length: 9 }, (_, i) => event(i, `잘못 읽은 제목 ${i}`));
     expect(compactLog(log)[0]).toMatchObject({

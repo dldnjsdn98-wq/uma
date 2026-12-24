@@ -47,6 +47,11 @@ describe('이름이 조금 틀린 줄은 비용으로 확인한다(D208)', () =>
   });
   it('비슷하게 가까운 다른 이름도 비용이 맞으면 확인이 필요하다', () => {
     expect(place('선일 주저', 3, 91)![2]).toBe(false);
+    // 비용을 모르는 스킬도 그 비용일 수 있다
+    const more = [...LIST, { id: 'new', name: '그림책 밟기', cost: null }];
+    const known = { ...tiers, byId: (id: string) => more.find((s) => s.id === id) };
+    const read = { name: '그림지 밟기', hintLv: 3, cost: 126 };
+    expect(placeSkillLine(read, buildSkillDictionary(more), known)?.sure).toBe(false);
   });
 });
 
@@ -54,7 +59,8 @@ describe('○와 ◎는 비용으로 가린다(D211)', () => {
   it('98 Pt(Lv 3)는 ◎다. ○로 읽었거나 기호를 놓쳤어도 같다', () => {
     for (const name of ['선행 직선○', '선행 직선', '선행 직선◎'])
       expect(place(name, 3, 98)).toEqual(['lead2', 3, true]);
-    expect(place('선행 직선◎', 3, 91)).toEqual(['lead1', 3, true]);
+    // ◎로 읽었는데 비용이 ○의 것이면 비용을 잘못 읽었을 수도 있다
+    expect(place('선행 직선◎', 3, 91)).toEqual(['lead1', 3, false]);
   });
   it('비용으로 가릴 수 없으면 읽은 대로 두고, 기호를 놓쳤으면 정하지 않는다', () => {
     // 100 Pt는 어느 쪽의 Lv 3 값도 아니다
@@ -69,13 +75,13 @@ describe('비용으로 정해지는 힌트 Lv(D207)', () => {
     // 108은 Lv 5이거나 Lv 3 + 수완가(10%)다: 할인을 모르면 바꾸지 않는다
     expect(place('품행방정', 1, 108)).toEqual(['good', 1, true]);
     expect(place('품행방정', 1, 108, 0)).toEqual(['good', 5, true]);
-    expect(place('품행방정', 1, 108, 10)).toEqual(['good', 3, true]);
+    expect(place('품행방정', 1, 108, 10)).toEqual(['good', 1, true]);
     expect(place('선입 주저', 1, 78, 0)).toEqual(['h1', 5, true]);
-    // 117 = 65%: Lv 4뿐
-    expect(place('품행방정', 1, 117)).toEqual(['good', 4, true]);
+    // 비용 한 자리를 잘못 읽은 것일 수 있어 최대가 아닌 Lv으로는 고치지 않는다(117 = Lv 4)
+    expect(place('품행방정', 3, 117)).toEqual(['good', 3, true]);
   });
   it('이름이 흐리거나 맞는 Lv이 없으면 읽은 Lv 그대로다', () => {
-    expect(place('품햄방정', 1, 117)).toEqual(['good', 1, false]);
+    expect(place('품햄방정', 1, 108, 0)).toEqual(['good', 1, false]);
     expect(place('품행방정', 1, 33)).toEqual(['good', 1, true]);
   });
 });
@@ -135,6 +141,33 @@ describe('기록에서', () => {
     expect(s.hints['lead1']).toBeUndefined();
   });
 
+  it('비용 없이 ○로 읽었던 줄이 ◎로 밝혀지면 ○의 힌트는 남지 않는다. 따로 받은 힌트는 남는다', () => {
+    const early = line('a', '선행 직선○', 3, null);
+    const priced = line('b', '선행 직선○', 3, 98);
+    expect(Object.keys(run([early, priced]).hints)).toEqual(['lead2']);
+    const got = E('hint:n1', { kind: 'hint', text: '선행 직선○의 힌트 Lv이 3 올랐다' });
+    const again = [line('c', '선행 직선○', 3, null), line('d', '선행 직선○', 3, 98)];
+    expect(Object.keys(run([got, ...again]).hints).sort()).toEqual(['lead1', 'lead2']);
+  });
+
+  it('이벤트 결과로만 센 힌트는 흐린 줄의 Lv이 다르면 그 값을 쓰고 확인을 받는다', () => {
+    const got = E('hint:n1', { kind: 'hint', text: '그림자 밟기의 힌트 Lv이 1 올랐다' });
+    const row = (lv: number) => line(`r${lv}`, '그림지 밟기', lv, null);
+    expect(run([got, row(3)]).hints['shadow']).toMatchObject({ hintLv: 3, uncertain: true });
+    expect(run([got, row(1)]).hints['shadow']).toMatchObject({ hintLv: 1, uncertain: false });
+  });
+
+  it('사용자가 무시한 줄은 상태 할인의 근거가 아니다', () => {
+    const at = 1_000_000_000;
+    const rows = [
+      line('a', '품행방정', 1, 108, at),
+      line('b', '그림자 밟기', 3, 126, at),
+      line('c', '비할 바 없는', 1, 180, at),
+    ];
+    const reject = E('m', { kind: 'reject', target: 'c' });
+    expect(run([...rows, reject]).hints['good']!.hintLv).toBe(1);
+  });
+
   it("이름만으로 못 맞춘 같은 이름은 '확인 필요' 한 묶음이고, 맞춘 줄이 있으면 없다(D211)", () => {
     const lost = [line('a', '선행 직선', 3, null), line('b', '선행 직선', 3, 100)];
     const { unresolved } = run(lost);
@@ -149,6 +182,9 @@ describe('기록에서', () => {
       unresolved: [],
       hints: { lead1: { hintLv: 3, uncertain: false } },
     });
+    // 고른 뒤 새로 읽은 줄은 감추지 않는다
+    const later = line('z', '선행 직선', 4, null);
+    expect(run([lost, pick('lead1'), later]).unresolved).toMatchObject([{ key: 'z' }]);
     expect(run([lost, pick(null)])).toMatchObject({ unresolved: [], hints: {} });
   });
 

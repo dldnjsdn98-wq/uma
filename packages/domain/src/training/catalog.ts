@@ -213,6 +213,8 @@ export interface SkillDictionary {
 }
 
 export const SKILL_MATCH_MIN = 0.7;
+/** 기억할 대조 결과 수(육성 한 번의 원문은 수백 개) */
+const MATCH_MEMO_MAX = 4000;
 
 /**
  * 이름 가운데의 ×를 글자 인식이 x로 읽은 것('앵글링x스키밍', D181). 한글·한자·가나 바로 뒤에 있고 글자가 이어질 때만
@@ -239,30 +241,40 @@ export function buildSkillDictionary(skills: readonly SkillEntry[]): SkillDictio
     if (!cur || (cur.cost == null && e.s.cost != null)) exact.set(e.key, e.s);
   }
   const ids = new Map(skills.map((s) => [s.id, s]));
+  const find = (raw: string): SkillMatch | null => {
+    // 원문 정확 일치 → 끝 기호 보정본 정확 일치 → 비슷함(두 키 중 큰 값)
+    const keys = gradeSymbolCandidates(raw)
+      .map(symKey)
+      .filter((k) => k.length >= 2);
+    if (!keys.length) return null;
+    for (const k of keys) {
+      const hit = exact.get(k);
+      if (hit) return { skill: hit, score: 1, ambiguous: false };
+    }
+    const near: NonNullable<SkillMatch['near']> = [];
+    let best: SkillMatch | null = null;
+    for (const e of entries) {
+      const score = Math.max(...keys.map((k) => similarity(k, e.key)));
+      if (score < SKILL_MATCH_MIN) continue;
+      near.push({ skill: e.s, score });
+      if (!best || score > best.score) best = { skill: e.s, score, ambiguous: false, near };
+      else if (score === best.score && e.s.name !== best.skill.name) best.ambiguous = true;
+      else if (score === best.score && best.skill.cost == null && e.s.cost != null)
+        best.skill = e.s;
+    }
+    return best;
+  };
+  // 기록을 접을 때마다 같은 원문을 다시 대조한다: 결과를 기억한다(스킬이 2천 개가 넘어 한 번이 몇 ms다)
+  const memo = new Map<string, SkillMatch | null>();
   return {
     byId: (id) => ids.get(id),
     match(raw) {
-      // 원문 정확 일치 → 끝 기호 보정본 정확 일치 → 비슷함(두 키 중 큰 값)
-      const keys = gradeSymbolCandidates(raw)
-        .map(symKey)
-        .filter((k) => k.length >= 2);
-      if (!keys.length) return null;
-      for (const k of keys) {
-        const hit = exact.get(k);
-        if (hit) return { skill: hit, score: 1, ambiguous: false };
+      let m = memo.get(raw);
+      if (m === undefined) {
+        if (memo.size >= MATCH_MEMO_MAX) memo.clear();
+        memo.set(raw, (m = find(raw)));
       }
-      const near: NonNullable<SkillMatch['near']> = [];
-      let best: SkillMatch | null = null;
-      for (const e of entries) {
-        const score = Math.max(...keys.map((k) => similarity(k, e.key)));
-        if (score < SKILL_MATCH_MIN) continue;
-        near.push({ skill: e.s, score });
-        if (!best || score > best.score) best = { skill: e.s, score, ambiguous: false, near };
-        else if (score === best.score && e.s.name !== best.skill.name) best.ambiguous = true;
-        else if (score === best.score && best.skill.cost == null && e.s.cost != null)
-          best.skill = e.s;
-      }
-      return best;
+      return m;
     },
   };
 }

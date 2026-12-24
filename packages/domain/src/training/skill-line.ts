@@ -22,13 +22,15 @@ export interface LineRead {
 
 export interface PlacedLine {
   skill: SkillEntry;
+  /** 비용을 따라 ○·◎를 바꿨으면, 이름으로 읽은 쪽의 id(D211) */
+  instead?: string;
   /** 이름 대조 점수 */
   score: number;
   /** 똑같이 가까운 다른 이름이 있음(비용으로 가리기 전) */
   ambiguous: boolean;
   /** 이름이나 비용으로 이 스킬 하나로 정해짐 */
   sure: boolean;
-  /** 비용으로 바로잡은 Lv(D207). 못 읽었으면 null */
+  /** 최대를 잘못 읽었으면 비용으로 바로잡은 Lv(D207). 못 읽었으면 null */
   hintLv: number | null;
   /** 이름이 또렷하고, 읽은 Lv·비용이 이 스킬에만 맞음: 살 수 있는 줄이다(D196) */
   forSale: boolean;
@@ -71,37 +73,42 @@ export function placeSkillLine(
   }
 
   const near = (m.near ?? []).filter((c) => c.score >= m.score - RIVAL);
-  const twins = twinsOf(skills, plain(m.skill.name));
+  const twins = /[○◎]$/.test(m.skill.name) ? twinsOf(skills, plain(m.skill.name)) : [];
   // 읽은 이름의 비용이 아니면 ○·◎가 바뀐 것인지, 똑같이 가까운 다른 이름인지 본다(D211)
   const tied = m.ambiguous ? near.filter((c) => c.score === m.score).map((c) => c.skill) : [];
-  const chosen = fits(m.skill) ? m.skill : (only(twins) ?? only(tied) ?? m.skill);
+  const twin = fits(m.skill) ? null : only(twins);
+  const chosen = fits(m.skill) ? m.skill : (twin ?? only(tied) ?? m.skill);
   const priced = fits(chosen);
   const twinFits = twins.some((t) => t.id !== chosen.id && fits(t));
-  const rival = near.some((c) => plain(c.skill.name) !== plain(chosen.name) && fits(c.skill));
+  // 비용을 모르는 스킬은 이 비용일 수도 있다
+  const maybe = (s: SkillEntry) => (tiers.byId(s.id)?.cost == null ? true : fits(s));
+  const rival = near.some((c) => plain(c.skill.name) !== plain(chosen.name) && maybe(c.skill));
+  // ◎의 안쪽 원을 놓쳐 ○로 읽는 일은 흔하다. 반대는 드물어, 비용 한 자리를 잘못 읽은 것일 수 있다
+  const doubtful = !!twin && m.skill.name.endsWith('◎');
   return {
     skill: chosen,
+    ...(twin ? { instead: m.skill.id } : {}),
     score: m.score,
     ambiguous: m.ambiguous,
     // 한 글자 틀린 이름도, 가까운 이름 가운데 비용까지 맞는 것이 이것뿐이면 맞다(D208)
-    sure: isClear(m) || (priced && !twinFits && !rival),
-    hintLv: priced || !isClear(m) ? hintLv : (lvByCost(tiers, chosen.id, cost, discount) ?? hintLv),
-    forSale: isClear(m) && priced && !twinFits,
+    sure: !doubtful && (isClear(m) || (priced && !twinFits && !rival)),
+    hintLv: !priced && isClear(m) && isMaxLv(tiers, chosen.id, cost, discount) ? MAX_LV : hintLv,
+    // 비용으로 ○·◎를 바꾼 줄은 획득을 풀 만큼 확실하지는 않다
+    forSale: isClear(m) && priced && !twin && !twinFits,
   };
 }
 
-/** 비용으로 정해지는 Lv(D207). 상태 할인을 몰라 여럿이면 null */
-function lvByCost(
-  tiers: BudgetSkills,
-  id: string,
-  cost: number,
-  discount: number | null,
-): number | null {
-  const all = hintLvsForCost(tiers, id, cost);
-  const lvs =
-    all.length > 1 && discount !== null && !purchaseLower(tiers, id).length
-      ? all.filter((lv) => hintCost(tiers.byId(id)?.cost, lv, discount) === cost)
-      : all;
-  return lvs.length === 1 ? lvs[0]! : null;
+const MAX_LV = 5;
+
+/**
+ * 비용이 최대 Lv의 것인지(D207). '힌트 Lv 최대'의 글자를 숫자로 잘못 읽으면 어떤 숫자든 될 수 있지만 맞는 값은 최대뿐이다.
+ * 다른 Lv으로는 고치지 않는다: 비용 한 자리를 잘못 읽은 것일 수 있다. 상태 할인을 몰라 여럿이면 아니라고 본다
+ */
+function isMaxLv(tiers: BudgetSkills, id: string, cost: number, discount: number | null): boolean {
+  const lvs = hintLvsForCost(tiers, id, cost);
+  if (!lvs.includes(MAX_LV)) return false;
+  if (discount === null || purchaseLower(tiers, id).length) return lvs.length === 1;
+  return hintCost(tiers.byId(id)?.cost, MAX_LV, discount) === cost;
 }
 
 type SkillSeen = Extract<TrainingEntry, { kind: 'skill-seen' }>;
