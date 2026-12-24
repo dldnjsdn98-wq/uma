@@ -2327,6 +2327,9 @@ describe('같은 화면에서 뒤에 잘못 읽은 제목(D210, 실기기 APK 13
     const own = ['내일은 바다에 가자', '도서관에서 공부하자'];
     const s = replay([event(1, RIGHT), event(2, '처음 보는 이야기', own)], { ...ctx, events });
     expect(s.current!.eventId).toBe('c1');
+    // 이름판 글자를 선택지 문구로 보이지 않는다
+    const plates = event(2, '성장의 힌트', ['외장 탱크', '좋은 출발']);
+    expect(replay([event(1, RIGHT), plates], { ...ctx, events }).current!.choices).toEqual([]);
   });
 
   it('내 기록으로 맞춘 이벤트도 앞선 제목으로 유지한다', () => {
@@ -2338,6 +2341,11 @@ describe('같은 화면에서 뒤에 잘못 읽은 제목(D210, 실기기 APK 13
     const over = { ...ctx, myEvents: mine as unknown as TrainingContext['myEvents'] };
     const s = replay([event(1, '나만 아는 이벤트'), event(2, '버블의 글자를 읽음')], over);
     expect(s.current).toMatchObject({ myEventId: 'my:1', title: '나만 아는 이벤트' });
+  });
+
+  it('마지막에 제목을 못 읽었어도 앞서 읽은 제목으로 주인을 찾을 수 있게 알린다', () => {
+    const s = replay([event(1, '덱 밖 카드의 이벤트'), event(2, null)], ctx);
+    expect(s.unresolved).toMatchObject([{ text: '덱 밖 카드의 이벤트' }]);
   });
 
   it('앞선 제목은 네 개까지만 남긴다', () => {

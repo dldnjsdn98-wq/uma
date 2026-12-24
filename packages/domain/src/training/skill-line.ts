@@ -10,6 +10,8 @@ import { similarity, textKey } from './text.ts';
 
 /** 스킬 이름을 또렷이 읽었다고 보는 비슷함. 아래면 이름만으로는 '확인 필요' */
 export const SURE_NAME = 0.85;
+/** 힌트 Lv의 최대. 화면에는 '최대'로 나온다 */
+const MAX_LV = 5;
 /** 가장 가까운 이름과 이만큼 안의 다른 이름은, 비용까지 맞으면 어느 쪽인지 모른다 */
 const RIVAL = 0.1;
 
@@ -76,7 +78,10 @@ export function placeSkillLine(
   const twins = /[○◎]$/.test(m.skill.name) ? twinsOf(skills, plain(m.skill.name)) : [];
   // 읽은 이름의 비용이 아니면 ○·◎가 바뀐 것인지, 똑같이 가까운 다른 이름인지 본다(D211)
   const tied = m.ambiguous ? near.filter((c) => c.score === m.score).map((c) => c.skill) : [];
-  const twin = fits(m.skill) ? null : only(twins);
+  // '최대'를 다른 숫자로 읽은 ○일 수도 있다(D207)
+  const own = isClear(m) && hintLvsForCost(tiers, m.skill.id, cost).includes(MAX_LV);
+  const isMax = own && isMaxLv(tiers, m.skill.id, cost, discount);
+  const twin = fits(m.skill) || isMax ? null : only(twins);
   const chosen = fits(m.skill) ? m.skill : (twin ?? only(tied) ?? m.skill);
   const priced = fits(chosen);
   const twinFits = twins.some((t) => t.id !== chosen.id && fits(t));
@@ -84,7 +89,7 @@ export function placeSkillLine(
   const maybe = (s: SkillEntry) => (tiers.byId(s.id)?.cost == null ? true : fits(s));
   const rival = near.some((c) => plain(c.skill.name) !== plain(chosen.name) && maybe(c.skill));
   // ◎의 안쪽 원을 놓쳐 ○로 읽는 일은 흔하다. 반대는 드물어, 비용 한 자리를 잘못 읽은 것일 수 있다
-  const doubtful = !!twin && m.skill.name.endsWith('◎');
+  const doubtful = !!twin && (own || m.skill.name.endsWith('◎'));
   return {
     skill: chosen,
     ...(twin ? { instead: m.skill.id } : {}),
@@ -92,13 +97,11 @@ export function placeSkillLine(
     ambiguous: m.ambiguous,
     // 한 글자 틀린 이름도, 가까운 이름 가운데 비용까지 맞는 것이 이것뿐이면 맞다(D208)
     sure: !doubtful && (isClear(m) || (priced && !twinFits && !rival)),
-    hintLv: !priced && isClear(m) && isMaxLv(tiers, chosen.id, cost, discount) ? MAX_LV : hintLv,
+    hintLv: !priced && isMax ? MAX_LV : hintLv,
     // 비용으로 ○·◎를 바꾼 줄은 획득을 풀 만큼 확실하지는 않다
     forSale: isClear(m) && priced && !twin && !twinFits,
   };
 }
-
-const MAX_LV = 5;
 
 /**
  * 비용이 최대 Lv의 것인지(D207). '힌트 Lv 최대'의 글자를 숫자로 잘못 읽으면 어떤 숫자든 될 수 있지만 맞는 값은 최대뿐이다.

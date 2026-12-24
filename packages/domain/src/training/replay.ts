@@ -93,7 +93,7 @@ interface Replay {
   lastHints: Map<string, LastHint>;
   /** 스킬 화면에서 마지막으로 확실히 읽은 때와 그때 배운 상태였는지 */
   lines: Map<string, { at: number; acquired: boolean }>;
-  /** 스킬 화면에서 또렷이 읽은 줄로 Lv을 정한 스킬. 비용을 못 읽고 이름만으로 정했으면 false */
+  /** 스킬 화면의 줄로 Lv을 정한 스킬. 비용으로 확인하지 못했고 다른 데서 받은 적도 없으면 false */
   rows: Map<string, boolean>;
   /** 스킬 화면에서 어느 스킬인지 정한 줄의 이름. 같은 이름을 못 맞춘 줄은 알릴 것이 없다(D211) */
   placed: Set<string>;
@@ -304,19 +304,22 @@ function lostGroup(r: Replay, key: string, title: string, at: number): string {
   return key;
 }
 
+/** 읽은 선택지 가운데 이 이벤트의 문구가 있는지. 견줄 글자가 없으면 null */
+function sameChoices(labels: readonly (string | null)[], choices: readonly string[]) {
+  const own = labels.flatMap((l) => (l ? [textKey(l)] : []));
+  const read = choices.filter(isChoiceText).map(textKey);
+  if (!own.length || !read.length) return null;
+  return read.some((c) => own.some((l) => similarity(c, l) >= SAME_CHOICE));
+}
+
 type MyMatch = ReturnType<NonNullable<TrainingContext['myEvents']>['match']>;
 
 /** 제목으로 찾은 것: 데이터 → 내 기록 순. 새로 읽은 제목으로 못 찾으면 같은 화면에서 앞서 읽은 제목으로 찾는다(D210) */
 function titleMatches(r: Replay, e: EntryOf<'event'>, choices: readonly string[]) {
   const { events, myEvents } = r.ctx;
   const where = { scenarioId: r.deck.scenario, trainee: r.deck.trainee };
-  const read = choices.filter(isChoiceText).map(textKey);
   // 앞의 제목이 틀린 것이면 읽은 선택지가 그 이벤트의 것이 아니다. 견줄 글자가 없으면 그렇다고 본다
-  const fits = (labels: readonly (string | null)[]) => {
-    const own = labels.flatMap((l) => (l ? [textKey(l)] : []));
-    if (!own.length || !read.length) return true;
-    return read.some((c) => own.some((l) => similarity(c, l) >= SAME_CHOICE));
-  };
+  const fits = (labels: readonly (string | null)[]) => sameChoices(labels, choices) ?? true;
   const fitsEvent = ({ id }: EventMatch) => {
     const { owner, event } = events!.byId(id)!;
     // 공통 이벤트는 육성마마다 문구가 달라 견줄 수 없다(D116)
@@ -330,14 +333,21 @@ function titleMatches(r: Replay, e: EntryOf<'event'>, choices: readonly string[]
     if (found.length || (mine && (now || fits(mine.event.choices.map((c) => c.label)))))
       return { title, found, mine };
   }
-  return { title: e.title, found: [] as readonly EventMatch[], mine: null as MyMatch };
+  // 마지막에 제목을 못 읽었어도 앞서 읽은 제목으로 주인을 찾을 수 있게 남긴다
+  const title = e.title ?? e.earlier?.[0] ?? null;
+  return { title, found: [] as readonly EventMatch[], mine: null as MyMatch };
 }
 
 function applyEvent(r: Replay, entry: EntryOf<'event'>): void {
   // 자료에 없는 이벤트의 선택지가 모두 스킬 이름이면 결과 창의 이름판이다(D209)
   const plates = areSkillPlates(entry.choices.filter(isChoiceText), r.ctx.skills);
   const { title, found, mine } = titleMatches(r, entry, plates ? [] : entry.choices);
-  const e = { ...entry, title, choices: plates && !found.length ? [] : entry.choices };
+  // 스킬 이름과 같은 선택지 문구도 있다: 그 이벤트의 문구이면 그대로 둔다
+  const isOwn = found.some((c) => {
+    const labels = r.ctx.events!.byId(c.id)!.event.choices.map((x) => x.label);
+    return sameChoices(labels, entry.choices);
+  });
+  const e = { ...entry, title, choices: plates && !isOwn ? [] : entry.choices };
   const eventId = eventIdOf(r, e, found);
   const sure = r.eventAssign.has(e.key) || isSure(found);
   // 데이터 → 내 기록 순. 사용자가 '대조 안 함'으로 고친 기록은 내 기록으로도 맞추지 않는다
@@ -443,6 +453,8 @@ function applyHint(r: Replay, e: EntryOf<'hint'>): void {
     }
     r.lastHints.set(skillId, now);
   }
+  // 스킬 화면의 줄 말고도 받은 힌트다
+  if (r.rows.has(skillId)) r.rows.set(skillId, true);
   h.hintLv = Math.min(5, h.hintLv + delta);
   h.uncertain ||= unsure;
   if (cur?.eventId && !h.sources.includes(cur.eventId)) h.sources.push(cur.eventId);
@@ -491,13 +503,14 @@ function applySkillSeen(r: Replay, e: EntryOf<'skill-seen'>): void {
   if (!sure && known && !known.uncertain && known.hintLv > 0)
     if (known.manual || r.rows.has(id) || known.hintLv === hintLv) return;
   // 앞서 비용 없이 ○로 읽은 줄이 사실은 ◎였다: 그 힌트는 없던 것이다
-  if (found?.instead && r.rows.get(found.instead) === false) {
+  if (sure && found?.instead && r.rows.get(found.instead) === false) {
     r.hints.delete(found.instead);
     r.rows.delete(found.instead);
   }
   const h = hintOf(r, id);
   h.hintLv = hintLv;
   h.uncertain = !sure;
+  if (!sure && !known) r.rows.set(id, false);
   // 다른 데서도 받은 힌트이면 이름만으로 정한 것이 아니다
   if (sure)
     r.rows.set(id, e.cost != null || r.rows.get(id) === true || (!!known && !r.rows.has(id)));

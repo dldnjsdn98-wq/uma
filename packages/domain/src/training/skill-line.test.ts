@@ -80,6 +80,22 @@ describe('비용으로 정해지는 힌트 Lv(D207)', () => {
     // 비용 한 자리를 잘못 읽은 것일 수 있어 최대가 아닌 Lv으로는 고치지 않는다(117 = Lv 4)
     expect(place('품행방정', 3, 117)).toEqual(['good', 3, true]);
   });
+  it("'최대'를 4로 읽은 ○를 ◎로 바꾸지 않는다", () => {
+    // 마일 직선 100/110: 60 Pt는 ○의 최대이거나, ◎의 Lv 4에 할인 10%다
+    const list = [
+      { id: 'm2', name: '마일 직선◎', cost: 110 },
+      { id: 'm1', name: '마일 직선○', cost: 100 },
+    ];
+    const t: BudgetSkills = {
+      byId: (id) => list.find((s) => s.id === id),
+      family: () => ['m2', 'm1'],
+      lower: (id) => (id === 'm2' ? ['m1'] : []),
+    };
+    const read = { name: '마일 직선○', hintLv: 4, cost: 60 };
+    const at = (d: number | null) => placeSkillLine(read, buildSkillDictionary(list), t, d);
+    expect(at(0)).toMatchObject({ skill: { id: 'm1' }, hintLv: 5, sure: true });
+    expect(at(null)!.sure).toBe(false);
+  });
   it('이름이 흐리거나 맞는 Lv이 없으면 읽은 Lv 그대로다', () => {
     expect(place('품햄방정', 1, 108, 0)).toEqual(['good', 1, false]);
     expect(place('품행방정', 1, 33)).toEqual(['good', 1, true]);
@@ -148,6 +164,19 @@ describe('기록에서', () => {
     const got = E('hint:n1', { kind: 'hint', text: '선행 직선○의 힌트 Lv이 3 올랐다' });
     const again = [line('c', '선행 직선○', 3, null), line('d', '선행 직선○', 3, 98)];
     expect(Object.keys(run([got, ...again]).hints).sort()).toEqual(['lead1', 'lead2']);
+  });
+
+  it('줄을 읽은 뒤에 따로 받은 힌트도 남고, 비용을 잘못 읽은 ◎는 지워지지 않는다', () => {
+    const early = line('a', '선행 직선○', 1, null);
+    const got = E('hint:n1', { kind: 'hint', text: '선행 직선○의 힌트 Lv이 2 올랐다' });
+    const priced = line('b', '선행 직선○', 3, 98);
+    expect(run([early, got, priced]).hints['lead1']!.hintLv).toBe(3);
+    const hi = [line('c', '선행 직선◎', 3, null), line('d', '선행 직선◎', 3, 91)];
+    expect(run(hi).hints['lead2']).toMatchObject({ hintLv: 3, uncertain: false });
+    // 흐리게 ○로 읽었던 줄도 ◎로 밝혀지면 남지 않는다
+    const blur = [line('e', '선햄 직산○', 3, null), line('f', '선행 직선○', 3, 98)];
+    expect(run(blur.slice(0, 1)).hints['lead1']!.uncertain).toBe(true);
+    expect(Object.keys(run(blur).hints)).toEqual(['lead2']);
   });
 
   it('이벤트 결과로만 센 힌트는 흐린 줄의 Lv이 다르면 그 값을 쓰고 확인을 받는다', () => {
