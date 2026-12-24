@@ -22,7 +22,10 @@ function column(frame: AnalyzedFrame) {
  */
 const BACK_BUTTON = { x: 0.07, width: 0.1, white: [0.093, 0.027], text: 0.058, height: 0.012 };
 
-/** 훈련 메뉴인지('돌아간다' 단추가 있다). 우리 오버레이가 그 자리를 덮었으면 null */
+/**
+ * 훈련 메뉴인지('돌아간다' 단추가 있다). 우리 오버레이가 그 자리를 덮었으면 고른 훈련의 '결정' 화살표로 안다(D230).
+ * 화살표도 안 보이면 null: 바뀌는 중이거나 그 자리까지 덮였을 수 있다
+ */
 export async function inTrainingMenu(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
@@ -42,7 +45,8 @@ export async function inTrainingMenu(
     return n / (data.length / 4);
   };
   const { white, text } = BACK_BUTTON;
-  if ([...white, text].some((up) => covered(frame, strip(up)))) return null;
+  if ([...white, text].some((up) => covered(frame, strip(up))))
+    return (await selectedButton(frame, ctx)) ? true : null;
   for (const up of white)
     if ((await share(up, (r, g, b) => Math.min(r, g, b) >= 220)) < 0.9) return false;
   const brown = await share(text, (r, g, b) => r < 190 && r - b >= 40 && g < r);
@@ -423,8 +427,9 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
       const now = at.index;
       if (now !== selected) start(now);
       if (done || reads >= MAX_READS) {
-        if (!event || extraReads >= MAX_EXTRA_READS || !unsure(known)) return [];
-        await readExtras(frame, ctx, at);
+        // 더 읽지 않아도, 값을 내지 못한 프레임에서 정해진 칸이 남아 있을 수 있다(D232)
+        if (event && extraReads < MAX_EXTRA_READS && unsure(known))
+          await readExtras(frame, ctx, at);
         return update(frame, ctx);
       }
       const cells = await gainCells(frame, ctx);

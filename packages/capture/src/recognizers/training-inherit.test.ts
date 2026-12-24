@@ -27,6 +27,23 @@ describe('인자 계승의 결과 창: 새 줄 고르기(D206)', () => {
   });
 });
 
+describe('이름이 비슷한 다른 힌트(D229)', () => {
+  it('한 글자만 다른 스킬을 같은 줄로 보지 않는다', () => {
+    const [kyoto, tokyo, hanshin] = [
+      up('교토 경기장○', 1),
+      up('도쿄 경기장○', 1),
+      up('한신 경기장○', 1),
+    ];
+    expect(newLines([kyoto, tokyo], [tokyo, hanshin])).toEqual([hanshin]);
+    expect(newLines([kyoto], [tokyo])).toEqual([tokyo]);
+    const [line, corner] = [up('선행 직선○', 1), up('선행 코너○', 1)];
+    expect(newLines([line], [line, corner])).toEqual([corner]);
+    expect(newLines([line], [corner])).toEqual([corner]);
+    const [body, wit] = [up('레이스의 진수·체', 1), up('레이스의 진수·지', 1)];
+    expect(newLines([kyoto, body], [body, wit])).toEqual([wit]);
+  });
+});
+
 describe('힌트 Lv 글자(D207)', () => {
   it('맨 끝의 숫자만 단계로 보고, 최대는 5다', () => {
     expect(hintLvOf(null)).toBe(0);
