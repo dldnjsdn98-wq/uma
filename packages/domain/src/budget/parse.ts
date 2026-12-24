@@ -54,6 +54,8 @@ export interface PurchaseRead {
   hintLv: number | null;
   /** 화면에 보인 비용(Pt), 못 읽으면 null */
   screenCost: number | null;
+  /** '획득 완료' 표시가 이 스킬의 것임(이미 습득) */
+  owned?: boolean;
   /** 근거 원문(이 스킬 부분 + 이어진 줄) */
   raw: string;
   /** 원문 줄 번호(0부터) */
@@ -190,6 +192,9 @@ export const HINT =
 export const COST_TAIL = /(?:^|\s)(\d{1,4})\s*(?:pt|ポイント|포인트)?\s*$/i;
 const NUMBER_ONLY = /^\s*(\d{1,4})\s*(?:pt|ポイント|포인트)?\s*$/i;
 
+/** 이미 습득한 스킬의 표시(비용 자리에 나온다) */
+export const OWNED_MARK = /^\s*획득\s*완료\s*$/;
+
 export function readHint(s: string): number | null {
   HINT.lastIndex = 0;
   const m = HINT.exec(s);
@@ -245,6 +250,9 @@ export function parsePurchaseScreen(
       if (hitsByLine[j]!.length > 0) break;
       tail.push(lines[j]!);
     }
+    // 숫자나 '획득 완료' 뒤에 나온 힌트는 다음 카드의 말풍선이다
+    const last = tail.findIndex((t) => NUMBER_ONLY.test(t) || OWNED_MARK.test(t));
+    const ownTail = last < 0 ? tail : tail.slice(0, last + 1);
     const tailHints = tail.flatMap(allHints);
     const tailCosts = tail
       .map((t) => t.match(NUMBER_ONLY))
@@ -259,11 +267,13 @@ export function parsePurchaseScreen(
       const after = line.slice(origEnd(h), next ? origStart(next) : line.length);
       const segment = line.slice(origStart(h), next ? origStart(next) : line.length).trim();
       let hintLv = readHint(after);
-      if (hintLv == null && hits.length === 1) hintLv = readHint(tail.join('\n'));
+      if (hintLv == null && hits.length === 1) hintLv = readHint(ownTail.join('\n'));
       else if (hintLv == null) hintLv = tailHints[hintCursor++] ?? null;
       const own = after.replace(HINT, ' ').match(COST_TAIL);
       let screenCost = own ? Number(own[1]) : null;
       if (screenCost == null) screenCost = tailNumbers[costCursor++] ?? null;
+      // 이름 바로 다음 줄일 때만 이 스킬의 표시로 본다
+      const owned = hits.length === 1 && OWNED_MARK.test(tail[0] ?? '');
       const options = resolve(dict.names.get(h.key)!);
       const cost = screenCost;
       if (cost != null && plausibleCost && !options.some((s) => plausibleCost(s.id, cost)))
@@ -272,8 +282,9 @@ export function parsePurchaseScreen(
         skillId: options.length === 1 ? options[0]!.id : null,
         options: options.map((s) => s.id),
         name: options[0]!.name,
-        hintLv,
-        screenCost,
+        hintLv: owned ? null : hintLv,
+        screenCost: owned ? null : screenCost,
+        ...(owned ? { owned } : {}),
         raw: hits.length === 1 ? [line, ...tail].join('\n') : [segment, ...tail].join('\n'),
         line: li,
       });
