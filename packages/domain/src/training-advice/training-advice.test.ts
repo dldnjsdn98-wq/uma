@@ -199,6 +199,27 @@ describe('스킬 구입', () => {
   });
 });
 
+describe('진화시킨 스킬(D227)', () => {
+  /** e1 = 스킬 1을 진화시킨 것 */
+  const evolved = {
+    ...tiers,
+    byId: (id: string) =>
+      id === 'e1' ? { id, name: '진화', cost: 0, evolvesFrom: { skillId: '1' } } : tiers.byId(id),
+  } as BudgetSkills;
+  it('바탕 스킬을 사라고 하지 않는다', () => {
+    const x = {
+      state: withHints(hint('1')),
+      skills,
+      tiers: evolved,
+      gradeOf,
+      turn: turn({ skillPt: 1000 }),
+    };
+    expect(kinds(x)).toEqual(['buy-skills']);
+    const acquired = { e1: { acquired: true, manual: false } };
+    expect(kinds({ ...x, state: { ...x.state, acquired } })).toEqual([]);
+  });
+});
+
 describe('남은 핵심 이벤트', () => {
   const file = (skillId: string) =>
     ({
@@ -243,6 +264,34 @@ describe('남은 핵심 이벤트', () => {
     const acquired = { 1: { acquired: true, manual: true } };
     expect(kinds({ ...base, state: state({ deck, acquired }) })).toEqual([]);
     expect(kinds({ ...base, turn: turn({ turn: 75 }) })).toEqual([]);
+  });
+  it('못 읽었어도 뒤 단계를 보았으면 지나간 이벤트다. 못 받은 힌트와 같은 판정(D226)', () => {
+    // 서포트 20009의 연속 이벤트와 같은 모양: 1단계만 코너 회복○를 준다
+    const CORNER = '200352';
+    const chain = [
+      { ...file(CORNER).items[0]!, id: 'c1', step: 1 },
+      { ...file('201242').items[0]!, id: 'c2', step: 2 },
+    ];
+    const [first, second] = chain;
+    const index = buildEventIndex({
+      supports: [{ id: '20009', file: { items: chain } as unknown as TrainingEventsFile }],
+    });
+    const at = (seen: TrainingState['seen'], reads: TrainingState['reads'] = {}) =>
+      trainingAdvice(
+        input({
+          state: state({ deck: { ...state().deck, supports: ['20009'] }, seen, reads }),
+          events: index,
+          skills: buildSkillDictionary([{ id: CORNER, name: '코너 회복○', cost: 170 }]),
+          gradeOf: (id) => (id === CORNER ? 'core' : null),
+        }),
+      );
+    const left = [{ kind: 'key-events', supportId: '20009', names: ['코너 회복○'] }];
+    expect(at({})).toEqual(left);
+    expect(at({ [second!.id]: { eventId: second!.id, at: 1, key: null } })).toEqual([]);
+    expect(at({ [first!.id]: { eventId: first!.id, at: 1, key: null } })).toEqual([]);
+    // 읽은 2단계가 확실하지 않아도 남았다고 하지 않는다
+    const unsure = { [second!.id]: { eventId: second!.id, at: 1, key: 'e1' } };
+    expect(at(unsure, { [second!.id]: { sure: false, got: [] } } as never)).toEqual([]);
   });
   it('최대 두 개, 끝난 육성은 없음', () => {
     const all = { ...base, targetStats: targets, turn: turn({ energy: 30 }) };
