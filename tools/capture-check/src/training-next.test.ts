@@ -22,6 +22,7 @@ const DIR = path.join(ROOT, 'fixtures/capture/tablet');
 
 async function load(name: string): Promise<RgbaImage> {
   const { data, info } = await sharp(path.join(DIR, `tablet_${name}.jpg`))
+    .resize({ width: 720, height: 1148, fit: 'fill' })
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });
@@ -105,6 +106,57 @@ describe.skipIf(!hasKoreanFont)('같은 화면에서 내용만 바뀜', () => {
     expect(
       eventsOf(await run([a, a, a, under, under, under, a], (k) => (k >= 3 && k < 6 ? [at] : []))),
     ).toEqual([SR]);
+  }, 120_000);
+
+  it.each([
+    ['띠 오른쪽 밖의 버블', { x: 570, y: 200, width: 70, height: 70 }],
+    ['띠 끝에 걸친 버블', { x: 440, y: 205, width: 60, height: 60 }],
+    ['제목에 위쪽이 닿은 패널', { x: 60, y: 250, width: 600, height: 300 }],
+  ])(
+    '%s: 가만히 있으면 다음 이벤트를 놓치지 않고, 새로 뜨면 나누지 않는다(D197)',
+    async (_, box) => {
+      const a = await load('hint_01');
+      const b = await load('event_support_r');
+      const at: NormRect = [box.x / 720, box.y / 1148, box.width / 720, box.height / 1148];
+      const under = (img: RgbaImage) => painted(img, box, () => [30, 34, 36, 255]);
+      const next = await run(
+        [a, a, a, b, b, b, b].map((i) => under(i)),
+        () => [at],
+      );
+      const keys = [...new Set(next.flatMap((e) => (e.type === 'training-event' ? [e.key] : [])))];
+      expect(keys).toHaveLength(2);
+      const titles = eventsOf(next).map((e) => e.title);
+      expect(titles[0]).toContain('성장의힌트');
+      expect(titles[1]).toContain('꽃집에서의');
+      // 앞 이벤트에 다음 이벤트의 선택지가 붙지 않는다
+      expect(eventsOf(next)[0]!.choices).not.toContain('물주는거도와줄까');
+
+      const same = await run([a, a, a, under(a), under(a), under(a), a, a], (k) =>
+        k >= 3 && k < 6 ? [at] : [],
+      );
+      expect(eventsOf(same)).toHaveLength(1);
+    },
+    120_000,
+  );
+
+  it('"성장의 힌트" 바로 뒤의 "전설급 회식!?"을 새 이벤트로 읽고 선택지 셋을 붙인다(D197)', async () => {
+    const [before, after] = [await load('hint_01'), await load('event_legend_dinner')];
+    /** 화면을 dy픽셀 올린다: 글자가 견주는 칸에 걸리는 자리에 따라 차이가 달라진다 */
+    const lifted = (img: RgbaImage, dy: number): RgbaImage => {
+      const data = new Uint8ClampedArray(img.data);
+      data.copyWithin(0, dy * img.width * 4);
+      return { ...img, data };
+    };
+    for (const dy of [0, 1, 2]) {
+      const [a, b] = [lifted(before, dy), lifted(after, dy)];
+      const got = eventsOf(await run([a, a, a, b, b, b, b]));
+      expect(got, `${dy}`).toHaveLength(2);
+      expect(got[1]).toEqual({
+        title: '전설급회식',
+        choices: ['세인트라이트에게말을건다', '스피드심볼리에게말을건다', '하이세이코에게말을건다'],
+      });
+      expect(got[0]!.choices.join()).not.toContain('말을건다');
+    }
   }, 120_000);
 
   it("이름은 그대로인 채 '획득 완료'로 바뀐 줄을 알린다(D129)", async () => {
