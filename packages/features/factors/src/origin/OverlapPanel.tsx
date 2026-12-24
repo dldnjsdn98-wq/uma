@@ -14,7 +14,7 @@ import { persisted } from '@uma/runtime';
 import { prefsStore } from '../store.ts';
 import { starText } from '../view.tsx';
 import { originDataFailed } from './data.ts';
-import { setExcluded } from './exclude.ts';
+import { toggleExcluded } from './exclude.ts';
 import { om } from './messages.ts';
 import type { MissingPart, OverlapRow } from './model.ts';
 import type { Origins } from './use-origins.ts';
@@ -53,7 +53,7 @@ export function OverlapPanel({
       header: om.col.factor,
       cell: (r) => (
         <>
-          <span class={r.excluded ? 'uma-muted' : undefined}>{r.name}</span>{' '}
+          <span class={r.excluded.length ? 'uma-muted' : undefined}>{r.name}</span>{' '}
           <span class="uma-muted factors-nowrap">{starText(r.stars)}</span>
         </>
       ),
@@ -81,12 +81,14 @@ export function OverlapPanel({
                 size="sm"
                 // 다른 길이 없는 목표 스킬은 덜 눈에 띄게
                 variant={
-                  !r.excluded && (r.kind === 'keep' || r.kind === 'target') ? 'ghost' : 'secondary'
+                  !r.excluded.length && (r.kind === 'keep' || r.kind === 'target')
+                    ? 'ghost'
+                    : 'secondary'
                 }
-                aria-label={r.excluded ? om.includeLabel(r.name) : om.excludeLabel(r.name)}
-                onClick={() => void setExcluded(goalId, r, !r.excluded)}
+                aria-label={r.excluded.length ? om.includeLabel(r.name) : om.excludeLabel(r.name)}
+                onClick={() => void toggleExcluded(goalId, r)}
               >
-                {r.excluded ? om.include : om.exclude}
+                {r.excluded.length ? om.include : om.exclude}
               </Button>
             ),
           },
@@ -115,7 +117,9 @@ export function OverlapPanel({
               </div>
             )}
             {rows.length > 0 ? (
-              <Table columns={columns} rows={rows} rowKey={(r) => r.id} caption={om.overlap} />
+              <div class="factors-overlap">
+                <Table columns={columns} rows={rows} rowKey={(r) => r.id} caption={om.overlap} />
+              </div>
             ) : (
               !hidden && <p class="uma-muted factors-legend">{om.noOverlap}</p>
             )}
