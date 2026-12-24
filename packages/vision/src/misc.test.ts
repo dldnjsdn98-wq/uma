@@ -10,7 +10,14 @@ import {
 } from './ocr.ts';
 import { AbortError } from './orb.ts';
 import { findColorBand } from './screen.ts';
-import { barFill, binarizeWhitish, findLightBands, inkOnGreenBand, measureBar } from './text.ts';
+import {
+  barFill,
+  binarizeWhitish,
+  findLightBands,
+  inkOnGreenBand,
+  measureBar,
+  resultInk,
+} from './text.ts';
 
 describe('groupByPosition', () => {
   it('inlier 순으로 대표를 정하고 35px 미만은 대안으로 묶는다', () => {
@@ -611,6 +618,32 @@ describe('inkOnGreenBand', () => {
       [250, 160, 40],
     ] as [number, number, number][])
       expect(inkOnGreenBand(banner(c), 10)).toBeNull();
+  });
+});
+
+describe('resultInk', () => {
+  /** 100×20 어두운 장면 위의 말풍선(x 10~89). 갈색 글자 x 20~29, value 색 글자 x 40~49(줄 8~11) */
+  const window = (value: [number, number, number]) => {
+    const [width, height] = [100, 20];
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) {
+        const text = y >= 8 && y < 12;
+        let c = x >= 10 && x < 90 ? [250, 245, 245] : [30, 20, 25];
+        if (text && x >= 20 && x < 30) c = [120, 70, 40];
+        if (text && x >= 40 && x < 50) c = value;
+        data.set([...c, 255], (y * width + x) * 4);
+      }
+    return { width, height, data };
+  };
+  it('주황 글자가 있으면 갈색 글자와 함께 검게 남기고 말풍선 밖은 지운다', () => {
+    const out = resultInk(window([255, 110, 50]))!;
+    const at = (x: number, y: number) => out.data[(y * out.width + x) * 4]!;
+    expect([at(25, 10), at(45, 10)]).toEqual([0, 0]);
+    expect([at(3, 10), at(60, 10), at(97, 10), at(3, 2)]).toEqual([255, 255, 255, 255]);
+  });
+  it('주황 글자가 없으면(대화 창) null', () => {
+    expect(resultInk(window([120, 70, 40]))).toBeNull();
   });
 });
 

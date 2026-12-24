@@ -83,6 +83,12 @@ describe('글자 → 스킬', () => {
       expect(ownSkills(read(text), { index, uniqueIds })).toEqual(read(text, uniqueIds));
   });
 
+  it('글자마다 자모 하나씩 틀린 이름은 비슷한 스킬로 알리고 넣지 않는다', () => {
+    const r = read('톰 러녀');
+    expect(r).toMatchObject({ exact: [], unknown: [] });
+    expect(r.guess.map((g) => index.byId(g.skillId)!.name)).toEqual(['톱 러너']);
+  });
+
   it('비슷한 이름은 넣지 않고 따로 알린다', () => {
     const r = read('천부적인 재눙\n아무 글자나 적은 줄');
     expect(r.exact).toEqual([]);

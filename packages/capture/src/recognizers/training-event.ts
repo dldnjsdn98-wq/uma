@@ -5,6 +5,7 @@ import {
   findLightBands,
   majorityVote,
   regionSignature,
+  resultInk,
   signatureDiff,
   signatureMaxDiff,
   type Rect,
@@ -104,6 +105,8 @@ const SAME_TITLE = 0.6;
 const TITLE_BAND = 0.74;
 /** 대화창을 MAX_TEXT_READS번 읽은 뒤에는 이만큼(ms) 지나야 다시 읽는다 */
 const DIALOG_AGAIN_MS = 1000;
+/** 제목이 바뀐 듯할 때 선택지 읽기를 미루는 프레임 수. 넘어가는 효과는 그 안에 끝난다 */
+const SETTLE_FRAMES = 2;
 
 /** 이벤트 하나(같은 key)를 읽는 동안 모은 것 */
 interface EventReads {
@@ -114,9 +117,13 @@ interface EventReads {
   other: { title: string | null; tries: number };
   choices: string[];
   choiceReads: number;
+  /** 제목이 바뀐 듯해 선택지를 미룬 프레임 수(이어진 것만) */
+  waits: number;
   /** 마지막으로 읽을 때 찾은 단추 수 */
   bands: number;
   dialogSig: Uint8Array | null;
+  /** 마지막으로 읽은 결과 창의 글자 그림 */
+  resultSig: Uint8Array | null;
   hintReads: number;
   /** 대화창을 마지막으로 읽은 때(frame.at) */
   hintAt: number;
@@ -130,8 +137,10 @@ const newReads = (): EventReads => ({
   other: { title: null, tries: 0 },
   choices: [],
   choiceReads: 0,
+  waits: 0,
   bands: 0,
   dialogSig: null,
+  resultSig: null,
   hintReads: 0,
   hintAt: 0,
   hintSeen: new Set(),
@@ -188,19 +197,40 @@ async function readDialogHints(
 ): Promise<RecognitionEvent[]> {
   const dr = dialogRect(frame);
   if (!dr || !ctx.ocr) return [];
-  // 긴 이벤트는 대화가 여러 번 넘어간 뒤에 결과가 나온다: 횟수로 끊지 않고 뜸하게 읽는다(D178)
-  if (reads.hintReads >= MAX_TEXT_READS && frame.at - reads.hintAt < DIALOG_AGAIN_MS) return [];
   const img = await ctx.analyzer.crop(frame.info.id, dr, 4096);
   eraseCovered(frame, img, dr);
+  // 결과 창(주황 글자)은 곧 지나가므로 뜨는 대로 읽는다(D186). 글자만 남긴 그림이라 뒤의 장면이 움직여도 다시 읽지 않는다
+  const result = resultInk(img);
+  if (result) {
+    const sig = regionSignature(result);
+    if (reads.resultSig && signatureMaxDiff(sig, reads.resultSig) <= CHANGED) return [];
+    const res = await ctx.ocr.recognize(result, { psm: 6, signal: ctx.signal });
+    // 읽은 뒤에 적는다: 오류가 나면 다음 프레임에 다시 읽는다(D68, D79)
+    reads.resultSig = sig;
+    return hintsIn(frame, ctx, reads, key, res.lines, 'result');
+  }
+  // 긴 이벤트는 대화가 여러 번 넘어간 뒤에 결과가 나온다: 횟수로 끊지 않고 뜸하게 읽는다(D178)
+  if (reads.hintReads >= MAX_TEXT_READS && frame.at - reads.hintAt < DIALOG_AGAIN_MS) return [];
   const sig = regionSignature(img);
   if (reads.dialogSig && signatureMaxDiff(sig, reads.dialogSig) <= CHANGED) return [];
   const res = await ctx.ocr.recognize(binarizeForOcr(img), { psm: 6, signal: ctx.signal });
-  // 읽은 뒤에 적고 센다: 오류가 나면 다음 프레임에 다시 읽는다(D68, D79)
   reads.hintReads++;
   reads.hintAt = frame.at;
   reads.dialogSig = sig;
+  return hintsIn(frame, ctx, reads, key, res.lines, 'dialog');
+}
+
+/** 읽은 줄 가운데 새 힌트 문구 */
+function hintsIn(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  reads: EventReads,
+  key: string,
+  lines: readonly { text: string }[],
+  from: 'result' | 'dialog',
+): RecognitionEvent[] {
   const out: RecognitionEvent[] = [];
-  for (const line of res.lines) {
+  for (const line of lines) {
     const text = cleanOcrText(line.text);
     const k = voteKey(text);
     if (!HINT_RESULT.test(text) || reads.hintSeen.has(k)) continue;
@@ -216,6 +246,9 @@ async function readDialogHints(
     out.push(hint);
     ctx.debug?.(`UmaCapture hint key=${hint.key} text_len=${text.length} votes=1/1 from=event`);
   }
+  ctx.debug?.(
+    `UmaCapture dialog key=${key} from=${from} lines=${lines.length} hints=${out.length}`,
+  );
   return out;
 }
 
@@ -292,6 +325,13 @@ export function trainingEventRecognizer(): ScreenRecognizer {
     segment++;
     reads = newReads();
   };
+  /** 화면을 떠나지 않고 다음 이벤트로: 기다리는 동안 이미 읽은 결과 창을 새 이벤트에서 또 세지 않는다 */
+  const replace = () => {
+    const { resultSig, hintSeen } = reads;
+    reset();
+    reads.resultSig = resultSig;
+    reads.hintSeen = hintSeen;
+  };
   const vote = () => majorityVote(reads.titles, voteKey);
   return {
     id: 'training:event',
@@ -313,16 +353,15 @@ export function trainingEventRecognizer(): ScreenRecognizer {
       const band = { ...tr, width: tr.width * TITLE_BAND };
       const titleSig = regionSignature(await ctx.analyzer.crop(frame.info.id, band, 4096));
       const changed = !!reads.titleSig && signatureDiff(titleSig, reads.titleSig) > NEW_TEXT;
+      /** 제목이 바뀐 듯하지만 아직 모른다 */
+      let unsettled = false;
       if (!done && reads.tries < MAX_TEXT_READS) {
         const { text } = await readRegion(frame, ctx, tr, { white: true });
         if (changed && reads.titles.length) {
           // 띠의 그림이 달라져도 글자가 그대로면 같은 이벤트다(D178). 못 읽었으면 바뀌는 중일 수 있어 다음에 정한다
-          if (!text) {
-            reads.tries++;
-            return [];
-          }
-          if (reads.titles.some((t) => sameTitle(t, text))) reads.titleSig = titleSig;
-          else reset();
+          if (!text) unsettled = true;
+          else if (reads.titles.some((t) => sameTitle(t, text))) reads.titleSig = titleSig;
+          else replace();
         } else if (changed) reset();
         reads.titleSig ??= titleSig;
         reads.tries++;
@@ -334,14 +373,19 @@ export function trainingEventRecognizer(): ScreenRecognizer {
           reads.titleSig &&
           (title
             ? await attempt(ctx, 'event title', async () => {
-                if (!changed) return titleReplaced(frame, ctx, reads, tr, titleSig, title);
+                if (!changed) {
+                  const replaced = await titleReplaced(frame, ctx, reads, tr, titleSig, title);
+                  unsettled = !!reads.other.title;
+                  return replaced;
+                }
                 const { text } = await readRegion(frame, ctx, tr, { white: true });
                 if (sameTitle(title, text)) reads.titleSig = titleSig;
+                unsettled = !text;
                 return !!text && !sameTitle(title, text);
               })
             : changed);
         if (next) {
-          reset();
+          replace();
           return this.recognize(frame, ctx);
         }
       }
@@ -349,7 +393,10 @@ export function trainingEventRecognizer(): ScreenRecognizer {
       // 들어온 다음 프레임부터(등장 효과가 끝난 뒤). 선택지는 두 번까지. 대화가 먼저 나오는 이벤트는 단추가 늦게 나오므로,
       // 그동안 단추를 못 찾았으면 나온 뒤에 다시 읽는다(D114)
       const late = reads.choiceReads >= 2;
-      if (!frame.kindChanged && (!late || reads.bands < 2)) {
+      // 다음 이벤트의 선택지를 이 이벤트에 적지 않게 미룬다. 제목이 계속 안 읽히면 이 이벤트로 본다(D186)
+      reads.waits = unsettled ? reads.waits + 1 : 0;
+      const waiting = unsettled && reads.waits <= SETTLE_FRAMES;
+      if (!frame.kindChanged && !waiting && (!late || reads.bands < 2)) {
         const got = await attempt(ctx, `choices key=${key}`, () =>
           readChoices(frame, ctx, key, late),
         );
