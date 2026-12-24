@@ -4,7 +4,7 @@ import { readList, readPhoto } from './photo.ts';
 
 const names = {
   names: { byId: () => undefined, match: () => null },
-  index: { byId: () => undefined },
+  index: { byId: () => undefined, all: [] },
   uniqueIds: [],
 };
 const blank = { width: 300, height: 200, data: new Uint8ClampedArray(300 * 200 * 4).fill(255) };
