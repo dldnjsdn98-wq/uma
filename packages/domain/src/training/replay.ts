@@ -45,6 +45,11 @@ import { turnTracker } from './turns.ts';
 
 /** 같은 힌트 결과를 다시 읽은 것으로 보는 간격(ms). 같은 턴·같은 스킬·같은 +n일 때만 */
 export const HINT_REPEAT_MS = 30_000;
+/**
+ * 배운 뒤 이 시간(ms) 안에 적힌 살 수 있는 줄은 그 전 화면을 늦게 읽은 것으로 본다. 기록의 `at`은 화면을 본 때가 아니라
+ * 적은 때다(D196)
+ */
+const LATE_LINE_MS = 5_000;
 /** 스킬 이름을 또렷이 읽었다고 보는 비슷함. 아래면 '확인 필요' */
 const SURE_NAME = 0.85;
 
@@ -429,7 +434,9 @@ function applySkillSeen(r: Replay, e: EntryOf<'skill-seen'>): void {
     const { id } = m.skill;
     // 같은 줄의 기록은 처음 자리에서 내용만 바뀐다: 순서가 아니라 읽은 때로 뒤의 것을 가린다
     const before = r.lines.get(id);
-    if (!before || e.at >= before.at) {
+    // 살 수 있는 줄은 배운 때보다 확실히 뒤여야 이긴다
+    const late = (a: boolean) => (a ? 0 : LATE_LINE_MS);
+    if (!before || e.at - late(!!e.acquired) >= before.at - late(before.acquired)) {
       r.lines.set(id, { at: e.at, acquired: !!e.acquired });
       if (!r.acquired.get(id)?.manual) {
         if (e.acquired) r.acquired.set(id, { acquired: true, manual: false });

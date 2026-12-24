@@ -2203,7 +2203,7 @@ describe('고르기만 한 스킬의 획득 풀기(D196, 실기기 APK 130)', ()
         hintLv: cost === null && hintLv === 3 ? null : hintLv,
         ...(cost === null && hintLv === 3 ? { acquired: true } : {}),
       }),
-      at,
+      at: at * 100,
     }) as TrainingEntry;
   const acquired = (log: TrainingEntry[], over: Partial<TrainingContext> = {}) =>
     Object.keys(replay(log, { ...ctx, skills: dict, tiers, ...over }).acquired);
@@ -2244,11 +2244,24 @@ describe('고르기만 한 스킬의 획득 풀기(D196, 실기기 APK 130)', ()
     expect(acquired(log)).toEqual(['1']);
   });
 
+  it("'스킬 획득 완료' 창으로 적은 획득은 Lv을 지우지 않고, 늦게 온 그 전 화면의 줄로 풀리지 않는다", () => {
+    const list = line('k1', 100, 84);
+    const done = line('learned:1', 200, null);
+    // 0.5초 뒤에 적힌 살 수 있는 줄은 확정 전의 화면이다
+    const log = [list, done, line('k2', 205, 84)];
+    expect(acquired(log)).toEqual(['1']);
+    expect(replay(log, { ...ctx, skills: dict, tiers }).hints['1']!.hintLv).toBe(3);
+    // 고르기만 한 줄(비용 없음)로도 풀리지 않는다
+    expect(acquired([list, done, line('k2', 900, null, 2)])).toEqual(['1']);
+    // 늦게 온 줄이 먼저 적힌 자리(같은 key)에 있어도 같다
+    expect(acquired([line('k1', 205, 84), done])).toEqual(['1']);
+  });
+
   it('상위 단계는 아래 단계를 더한 비용으로도, 아래 단계를 배운 뒤의 자기 비용으로도 푼다', () => {
     const hi = (key: string, at: number, cost: number | null) =>
       line(key, at, cost, cost === null ? 3 : 0, '코너 회복◎');
     // 200 = 110 + 90, 173 = 110 + 90의 70%(아래 단계의 힌트를 아직 못 읽었어도), 110 = 아래 단계는 배움
     for (const cost of [200, 173, 110])
-      expect(acquired([hi('a', 1, null), hi('b', 2, cost)])).toEqual([]);
+      expect(acquired([hi('a', 100, null), hi('b', 200, cost)])).toEqual([]);
   });
 });
