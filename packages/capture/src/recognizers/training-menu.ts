@@ -5,7 +5,9 @@
 import { TRAINING_STATS, type RecognitionEvent } from '@uma/schema/capture';
 import { binarizeForOcr, readDigits, readGains, type Rect, type RgbaImage } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
-import { covered, region } from './training-region.ts';
+import { readIsland } from './training-island.ts';
+import { readHintButtons, readPartners } from './training-partners.ts';
+import { attempt, covered, region } from './training-region.ts';
 
 /** 게임 열의 왼쪽 끝과 폭, 화면 아래 끝. 메뉴의 단추들은 이 폭에 비례하고 아래에서부터 놓인다 */
 function column(frame: AnalyzedFrame) {
@@ -146,6 +148,58 @@ async function failRate(
 type MenuEvent = Extract<RecognitionEvent, { type: 'training-menu' }>;
 type MenuRead = Pick<MenuEvent, 'gains' | 'skillPt' | 'failRate'>;
 
+/** 추천(TRN-13)에 쓰는 선택 칸 */
+type MenuExtras = Pick<MenuEvent, 'partners' | 'hintButtons' | 'island'>;
+
+async function menuExtras(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  selected: number,
+): Promise<MenuExtras> {
+  const c = column(frame);
+  const partners = await readPartners(frame, ctx);
+  const hintButtons = await readHintButtons(frame, ctx, (i) => buttonX(c, i), selected);
+  const island = await readIsland(frame, ctx);
+  return { ...(partners && { partners }), hintButtons, ...(island && { island }) };
+}
+
+/** `!`는 뜨고 가라앉는다: 한 번이라도 또렷이 보였으면 있는 것 */
+const seenMark = (a: boolean | null, b: boolean | null) => (a || b ? true : (b ?? a));
+const agreed = <T>(a: T | null, b: T | null): T | null => (a === b ? b : null);
+
+/** 이어진 두 프레임에서 같은 것만 남긴다. 얼굴 수나 유형이 다르면 나타나는 중이다 */
+function confirmed(a: MenuExtras, b: MenuExtras): MenuExtras {
+  const same =
+    a.partners?.length === b.partners?.length &&
+    !!b.partners?.every((p, i) => p.type === a.partners![i]!.type);
+  return {
+    ...(same && {
+      partners: b.partners!.map((p, i) => {
+        const was = a.partners![i]!;
+        const steady = p.bond === was.bond;
+        return {
+          ...p,
+          bond: steady ? p.bond : null,
+          band: steady ? p.band : null,
+          hint: seenMark(was.hint, p.hint),
+        };
+      }),
+    }),
+    ...(a.hintButtons &&
+      b.hintButtons && {
+        hintButtons: b.hintButtons.map((v, i) => seenMark(a.hintButtons![i]!, v)),
+      }),
+    ...(a.island &&
+      b.island && {
+        island: {
+          gain: agreed(a.island.gain, b.island.gain),
+          left: agreed(a.island.left, b.island.left),
+          evalTurns: agreed(a.island.evalTurns, b.island.evalTurns),
+        },
+      }),
+  };
+}
+
 /** 고른 훈련 하나를 읽는 횟수: 두 번 같아야 내고, 못 읽은 칸이 있으면 이만큼까지 더 읽는다 */
 const MAX_READS = 6;
 /** 뜻밖의 값은 이만큼 이어서 같아야 한다 */
@@ -165,6 +219,8 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
   let last = '';
   let sent = '';
   let done = false;
+  /** 바로 앞에 읽은 선택 칸 */
+  let extras: MenuExtras = {};
   const start = (i: number | null) => {
     selected = i;
     reads = 0;
@@ -172,6 +228,7 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
     last = '';
     sent = '';
     done = false;
+    extras = {};
   };
   return {
     id: 'training:menu',
@@ -198,6 +255,9 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
         skillPt: cells[5]!,
         failRate: await failRate(frame, ctx, now),
       };
+      // 덧붙이는 칸이다: 여기서 난 오류로 상승량을 잃지 않는다. 사건이 나오는 때에도 끼어들지 않는다
+      const before = extras;
+      extras = (await attempt(ctx, 'menu extras', () => menuExtras(frame, ctx, now))) ?? {};
       const own = read.gains[now]!;
       const text = JSON.stringify(read);
       same = text === last ? same + 1 : 1;
@@ -219,6 +279,7 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
         key: `m${visit}:${TRAINING_STATS[now]}`,
         selected: TRAINING_STATS[now]!,
         ...read,
+        ...confirmed(before, extras),
       };
       const n = (v: number | null) => v ?? 'n';
       ctx.debug?.(
