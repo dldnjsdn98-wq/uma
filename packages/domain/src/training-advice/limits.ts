@@ -19,6 +19,22 @@ const REST_MIN_GAIN = 30;
  */
 export const CAMP_READY_ENERGY = 100 - REST_MIN_GAIN;
 
+/**
+ * 우정 쌓기를 권하는 마지막 턴(클래식 6월 후반). [트레이닝] "클래식 급(2년차) 7월까진 가능한 서포트 카드가 2명 이상 있는
+ * 트레이닝을 진행해". 7월부터는 합숙이라 그 앞까지로 본다
+ */
+export const BOND_LAST_TURN = 36;
+/** [트레이닝] 위와 같은 문장의 "2명 이상" */
+export const BOND_MIN = 2;
+/** [트레이닝] 우정 훈련은 "인연 게이지가 주황색 이상이 된 서포트 카드가 주 스탯과 동일한 트레이닝에 있을 경우" */
+export const FRIENDSHIP_BANDS: readonly (string | null)[] = ['orange', 'max'];
+
+/**
+ * 친구 카드는 초록이면 더 쌓을 서포트로 세지 않는다. [트레이닝] "동료 서포트 카드 채용 시 인연 게이지가 초록색(61~79)
+ * 이상이고 외출 이벤트가 발생한 경우, 1월 전반에 추가 스킬 힌트 이벤트". 자기 유형의 훈련이 없어 우정 훈련도 없다
+ */
+export const FRIEND_TYPE = 'friend';
+
 /** 턴 범위(양 끝 포함). 한 해 24턴, 한 달 2턴 */
 type Turns = readonly [from: number, to: number];
 const within = (ranges: readonly Turns[], turn: number) =>

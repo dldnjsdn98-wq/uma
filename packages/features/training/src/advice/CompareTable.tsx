@@ -1,6 +1,6 @@
 import { HelpIcon, Icon } from '@uma/ui';
 import { STAT_KEYS, type StatName } from '@uma/domain/training';
-import type { TrainingComparison, TrainingRow } from '@uma/domain/training-advice';
+import type { TrainingComparison, TrainingMarks, TrainingRow } from '@uma/domain/training-advice';
 import { m } from '../messages.ts';
 
 const t = m.advice.compare;
@@ -13,6 +13,10 @@ const at = (s: StatName) => STAT_KEYS.indexOf(s);
  */
 export function CompareTable({ compare: { rows, most } }: { compare: TrainingComparison }) {
   const filled = rows.some((r) => r.status === 'read' && r.fill != null);
+  const marked = rows.some((r) => r.marks);
+  const help = [t.help, ...(marked ? [t.marksHelp] : []), ...(filled ? [t.fillHelp] : [])].join(
+    '. ',
+  );
   const title = most.length ? t.most(most.map((s) => m.stats[at(s)]!)) : t.title;
   return (
     <div class="training-compare">
@@ -21,9 +25,13 @@ export function CompareTable({ compare: { rows, most } }: { compare: TrainingCom
           <strong>{title}</strong>
           {most.length > 0 && <span class="uma-muted">{t.mostReason}</span>}
         </span>
-        <HelpIcon label={t.title}>{filled ? `${t.help}. ${t.fillHelp}` : t.help}</HelpIcon>
+        <HelpIcon label={t.title}>{help}</HelpIcon>
       </div>
-      <table role="table" class="uma-num" aria-label={t.title}>
+      <table
+        role="table"
+        class={`uma-num${marked ? ' training-compare--marked' : ''}`}
+        aria-label={t.title}
+      >
         <thead role="rowgroup" class="uma-muted">
           <tr role="row">
             <th role="columnheader" scope="col">
@@ -54,13 +62,56 @@ export function CompareTable({ compare: { rows, most } }: { compare: TrainingCom
   );
 }
 
+/** 이름 옆 표시: 글자·숫자·아이콘 모양으로 구분한다(색만으로 구분하지 않음). 좁아서 우정 훈련이면 쌓을 수는 뺀다 */
+function Marks({
+  marks: { friendship, bond, bondMore, bondUnknown, hint },
+}: {
+  marks: TrainingMarks;
+}) {
+  const w = m.advice.training;
+  const label = [
+    ...(friendship ? [w.friendship(null)] : friendship === null ? [t.friendshipUnknown] : []),
+    ...(bond ? [w.bond(bond, bondMore)] : []),
+    ...(bondUnknown ? [t.bondUnknown] : []),
+    ...(hint ? [t.hint] : []),
+  ].join(', ');
+  return (
+    <>
+      <span class="uma-visually-hidden">{`, ${label}`}</span>
+      <span class="training-compare__marks" aria-hidden="true">
+        {friendship === null && <span>{t.friendship}?</span>}
+        {friendship ? (
+          <span>{t.friendship}</span>
+        ) : (
+          bond > 0 && (
+            <span>
+              <Icon name="users" size={12} />
+              {bond}
+              {bondMore && '+'}
+            </span>
+          )
+        )}
+        {bondUnknown && (
+          <span>
+            <Icon name="users" size={12} />?
+          </span>
+        )}
+        {hint && <strong>!</strong>}
+      </span>
+    </>
+  );
+}
+
 function Row({ row, filled, most }: { row: TrainingRow; filled: boolean; most: boolean }) {
   const name = m.statsShort[at(row.stat)];
   if (row.status !== 'read')
     return (
       <tr role="row" class="uma-muted">
         <th role="rowheader" scope="row">
-          {name}
+          <span class="training-compare__name">
+            {name}
+            {row.marks && <Marks marks={row.marks} />}
+          </span>
         </th>
         <td role="cell" colSpan={STAT_KEYS.length + (filled ? 2 : 1)}>
           {row.status === 'unseen' ? t.unseen : t.unread}
@@ -74,6 +125,7 @@ function Row({ row, filled, most }: { row: TrainingRow; filled: boolean; most: b
           {name}
           {/* 색만으로 구분하지 않는다: 별과 굵기, 제목의 이름 */}
           {most && <Icon name="star" size={12} />}
+          {row.marks && <Marks marks={row.marks} />}
         </span>
       </th>
       {row.gains.map((g, k) => (

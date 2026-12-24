@@ -4,12 +4,24 @@
  */
 import { ADVICE_MAX } from './limits.ts';
 import { ADVICE_RULES } from './rules.ts';
+import { trainingRows } from './trainings.ts';
 import type { Advice, AdviceGroup, AdviceInput } from './types.ts';
 
 export { shortfalls } from './rules.ts';
 export * from './compare.ts';
+export { markComparison } from './trainings.ts';
+export { scenarioPlan, type ScenarioPlan } from './scenario.ts';
 export { ADVICE_GROUPS } from './types.ts';
-export type { Advice, AdviceGroup, AdviceInput, AdviceTurn, StatGap } from './types.ts';
+export type {
+  Advice,
+  AdviceGroup,
+  AdviceInput,
+  AdviceSupport,
+  AdviceTurn,
+  StatGap,
+  TrainingMenuRead,
+  TrainingReason,
+} from './types.ts';
 
 /** 추천 목록(중요한 순, 최대 2개). 끝난 육성이면 빈 목록. off = 사용자가 끈 종류(자리는 다음 추천이 채운다) */
 export function trainingAdvice(
@@ -18,15 +30,18 @@ export function trainingAdvice(
 ): Advice[] {
   if (input.state.ended) return [];
   const out: Advice[] = [];
-  for (const { group, rules } of ADVICE_RULES) {
-    if (off.has(group)) continue;
-    for (const rule of rules) {
-      const hit = rule(input);
-      if (!hit) continue;
-      out.push(hit);
-      break;
+  for (const step of ADVICE_RULES) {
+    if (step.group === 'trainings') {
+      out.push(...trainingRows(input, off));
+    } else if (!off.has(step.group)) {
+      for (const rule of step.rules) {
+        const hit = rule(input);
+        if (!hit) continue;
+        out.push(hit);
+        break;
+      }
     }
-    if (out.length === ADVICE_MAX) break;
+    if (out.length >= ADVICE_MAX) break;
   }
-  return out;
+  return out.slice(0, ADVICE_MAX);
 }

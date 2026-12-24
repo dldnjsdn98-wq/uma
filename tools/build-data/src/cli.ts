@@ -67,6 +67,7 @@ async function main(): Promise<void> {
         out: arg('out'),
         raw: arg('raw'),
         src: arg('src'),
+        owners: arg('owners'),
         source: rest.includes('--source') ? rest[rest.indexOf('--source') + 1] : undefined,
         refresh: rest.includes('--refresh'),
         refreshAll: rest.includes('--refresh-all'),

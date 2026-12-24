@@ -12,16 +12,16 @@ import {
   inCampMonths,
   LAST_YEAR_TURN,
 } from './limits.ts';
+import { SCENARIO_RULES } from './scenario.ts';
 import {
   STAT_KEYS,
   type Advice,
   type AdviceGroup,
   type AdviceInput,
+  type AdviceRule,
   type AdviceTurn,
   type StatGap,
 } from './types.ts';
-
-export type AdviceRule = (i: AdviceInput) => Advice | null;
 
 /** 쉬거나 외출할 수 있는 턴. 레이스 날(남은 턴 0), 파이널즈, 시기를 모르는 턴은 뺀다 */
 function freeTurn(i: AdviceInput): AdviceTurn | null {
@@ -88,7 +88,7 @@ function ownedSkills(i: AdviceInput): Set<string> {
   return new Set(got.flatMap((id) => [id, ...(i.tiers?.lower(id) ?? [])]));
 }
 
-const isKey = (i: AdviceInput, id: string) => {
+export const isKey = (i: AdviceInput, id: string) => {
   const g = i.gradeOf(id);
   return g === 'required' || g === 'core';
 };
@@ -151,9 +151,15 @@ export const keyEvents: AdviceRule = (i) => {
  * 규칙 목록(앞이 먼저). 한 줄에서는 하나만 낸다: 체력·의욕을 함께 말하면 두 자리를 다 쓴다.
  * 기믹은 이미 기믹 카드(TRN-08)가 같은 화면에 알리므로 넣지 않는다
  */
-export const ADVICE_RULES: readonly { group: AdviceGroup; rules: readonly AdviceRule[] }[] = [
+export const ADVICE_RULES: readonly (
+  | { group: AdviceGroup; rules: readonly AdviceRule[] }
+  /** 우정 훈련 → 우정 쌓기 → 핵심 힌트(`trainings.ts`) */
+  | { group: 'trainings' }
+)[] = [
   { group: 'condition', rules: [lowEnergy, campReady, lowMood] },
   { group: 'skills', rules: [buyBeforeEnd] },
+  { group: 'scenario', rules: SCENARIO_RULES },
+  { group: 'trainings' },
   { group: 'stats', rules: [statGap] },
   { group: 'skills', rules: [buySkills] },
   { group: 'events', rules: [keyEvents] },

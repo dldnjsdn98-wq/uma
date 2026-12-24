@@ -2,7 +2,8 @@
  * 신규 데이터 수집 골격(GOAL-02 코스, TRN-04 육성 이벤트, GOAL-03 스킬 효과).
  *
  *   pnpm --filter @uma/build-data collect -- <courses|training-events|skill-effects> [--out <폴더>] [--raw <data/raw>]
- *   pnpm --filter @uma/build-data collect -- training-events --source inven [--refresh|--refresh-all|--offline]
+ *   pnpm --filter @uma/build-data collect -- training-events --source inven [--refresh-all|--offline]
+ *   pnpm --filter @uma/build-data collect -- choiceless-events --owners <서포트 id,…>   (새 서포트의 선택지 없는 이벤트, GameTora)
  *   pnpm --filter @uma/build-data collect -- kr-presence [--offline]   (인벤 목록으로 한국 출시 여부)
  *   pnpm --filter @uma/build-data collect -- races   (GameTora 레이스 목록·육성 일정 → sources/races.json)
  *   pnpm --filter @uma/build-data collect -- releases   (GameTora 카드·서포트 출시일 → sources/releases.json)
@@ -59,6 +60,10 @@ export async function collect(name: string | undefined, opts: CollectOptions): P
       const { collectRaceEvents } = await import('./race-events');
       return collectRaceEvents();
     }
+    case 'choiceless-events': {
+      const { collectChoicelessEvents } = await import('./choiceless-events');
+      return collectChoicelessEvents(opts);
+    }
     case 'kr-presence': {
       const { collectKrPresence } = await import('./kr-presence');
       await collectKrPresence(opts);
@@ -66,7 +71,7 @@ export async function collect(name: string | undefined, opts: CollectOptions): P
     }
     default:
       throw new Error(
-        '수집 대상: courses | training-events | skill-effects | utools-margins | kr-presence | races | releases | skill-evolutions | race-events | future-sheet | future-news',
+        '수집 대상: courses | training-events | choiceless-events | skill-effects | utools-margins | kr-presence | races | releases | skill-evolutions | race-events | future-sheet | future-news',
       );
   }
 }
