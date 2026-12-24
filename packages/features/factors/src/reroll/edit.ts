@@ -55,9 +55,38 @@ const keyOf = (f: FactorEntry) => normalizeFactorName(f.name);
 const screenRow = (f: FactorEntry): number | null =>
   f.origin === 'intent' && f.sources.includes('capture') ? (f.position?.row ?? null) : null;
 
+/** 사용자가 고치거나 확인한 줄이 화면 목록의 몇 번째였는지. 화면에서 온 줄이 아니면 null */
+const editedRow = (f: FactorEntry): number | null =>
+  f.sources.length > 0 && f.sources.every((s) => s === 'capture')
+    ? (f.position?.row ?? null)
+    : null;
+
+/** 화면 줄의 원문은 읽은 모양을 많이 나온 순서로 이은 것이라 더 읽으면 늘어난다. 가장 많이 나온 모양 */
+const leadRaw = (f: FactorEntry) => f.raw?.split(' / ')[0] || undefined;
+
+/**
+ * 다시 읽은 줄이 사용자 줄을 읽은 것인지 가리는 함수(D221).
+ * - 이름이 같거나, 원문이나 가장 많이 나온 모양이 같으면 그 줄이다. 뒤에 붙은 모양은 줄이 밀린 프레임에서 온 이웃 줄일
+ *   수 있어(D162) 보지 않는다.
+ * - 그렇게 찾지 못한 화면 줄은 줄 번호가 같은 새 줄이다. 다만 앞서 다른 번호로 읽은 이름이면 목록이 밀린 것이라 버리지 않는다.
+ */
+function userRowMatcher(old: readonly FactorEntry[], next: readonly FactorEntry[]) {
+  const users = old.filter(isUserRow);
+  const same = (u: FactorEntry, f: FactorEntry) =>
+    keyOf(u) === keyOf(f) || (!!f.raw && (f.raw === u.raw || leadRaw(f) === leadRaw(u)));
+  const lost = new Set(users.filter((u) => !next.some((f) => same(u, f))).map(editedRow));
+  const rowOf = new Map(old.filter((f) => !isUserRow(f)).map((f) => [keyOf(f), screenRow(f)]));
+  return (f: FactorEntry) => {
+    if (users.some((u) => same(u, f))) return true;
+    const n = screenRow(f);
+    const before = rowOf.get(keyOf(f));
+    return n !== null && lost.has(n) && (before == null || before === n);
+  };
+}
+
 /**
  * 같은 회차를 다시 읽은 결과를 합친다.
- * - 사용자 줄은 그대로 두고, 같은 이름이거나 같은 원문으로 읽힌 새 줄은 버린다(이름을 고친 줄이 다시 생기지 않게).
+ * - 사용자 줄은 그대로 두고, 그 줄을 다시 읽은 새 줄은 버린다(이름을 고친 줄이 다시 생기지 않게, `userRowMatcher`).
  * - 이번에 안 읽힌 인식 줄은 남긴다(나눠 읽기). 두 번 다 끝까지 읽었을 때만 새로 읽은 것으로 바꾼다.
  * - 화면에서 읽은 줄끼리는 줄 번호가 같으면 이름이 달라도 같은 줄이다: 앞서 잘못 읽은 이름을 새로 읽은 것으로 바꾼다(D157).
  * - 새로 읽은 줄에 별이 없으면 전에 읽은 별을 쓴다.
@@ -67,12 +96,10 @@ export function mergeRound(
   next: FactorRerollRound,
 ): FactorRerollRound {
   if (!old) return next;
-  const userRows = old.factors.filter(isUserRow);
-  const userNames = new Set(userRows.map(keyOf));
-  const userRaws = new Set(userRows.map((f) => f.raw).filter(Boolean));
+  const isUsers = userRowMatcher(old.factors, next.factors);
   const before = new Map(old.factors.map((f) => [keyOf(f), f]));
   const read = next.factors
-    .filter((f) => !userNames.has(keyOf(f)) && !(f.raw && userRaws.has(f.raw)))
+    .filter((f) => !isUsers(f))
     .map((f) => (f.stars == null && !f.conflict ? { ...f, stars: starsOf(before, f) } : f));
   const readNames = new Set(read.map(keyOf));
   const readRows = new Set(next.factors.map(screenRow).filter((n) => n !== null));
