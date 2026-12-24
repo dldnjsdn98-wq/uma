@@ -1,0 +1,214 @@
+/** 스킬 획득 화면 사진 읽기(D185): 실제 캡처의 OCR 조각과 스킬 데이터 전체로 확인한다 */
+import { describe, expect, it } from 'vitest';
+import { createDataClient } from '@uma/data';
+import { readFromDirectory } from '@uma/data/node';
+import {
+  buildNameDictionary,
+  hintCost,
+  hintLvsForCost,
+  parsePurchaseScreen,
+  readPurchasePhoto,
+  type OcrFragment,
+} from '@uma/domain/budget';
+import { buildSkillIndex } from '@uma/domain/skills';
+
+const client = createDataClient({ fetchJson: readFromDirectory() });
+const details = await client.load('skillDetails');
+const index = buildSkillIndex(await client.load('skillIndex'), details);
+const buyable = index.all.filter((s) => s.cost != null);
+const dict = buildNameDictionary(buyable);
+
+type Box = readonly [text: string, x0: number, y0: number, x1: number, y1: number];
+const fragments = (boxes: readonly Box[]): OcrFragment[] =>
+  boxes.map(([text, x0, y0, x1, y1]) => ({ text, bbox: { x0, y0, x1, y1 } }));
+const read = (boxes: readonly Box[]) =>
+  readPurchasePhoto(fragments(boxes), dict, index).map((r) => [r.name, r.hintLv, r.screenCost]);
+
+// fixtures/capture/tablet의 두 캡처를 앱의 글자 인식(tesseract, psm 11)으로 읽은 조각
+const BOTTOM_720: Box[] = [
+  ["월 경'", 177, 423, 208, 438],
+  ['270', 551, 434, 585, 449],
+  ['100 이하일 때 앞으로 나간다.', 262, 439, 448, 457],
+  ['남은 거리.', 163, 441, 222, 455],
+  ['선입/추', 177, 459, 228, 474],
+  ['힌트ㄴ# 3', 535, 542, 593, 554],
+  ['날것의 정열', 163, 546, 248, 564],
+  ['찌아', 558, 561, 595, 572],
+  ['추월 경쟁을 하면 남은 거리가', 163, 584, 351, 600],
+  ['본 126', 486, 588, 585, 628],
+  ['2000 이하일 때 약간 앞으로 나간다', 163, 603, 400, 618],
+  ['<선입/추입>', 168, 621, 252, 636],
+  ['어그레시브', 163, 709, 243, 725],
+  ['분 160 (에', 486, 740, 640, 791],
+  ['레이스 중반에 지구력을 다소 사용해서', 163, 747, 408, 763],
+  ['속도가 다소 상승한다 <작전-선행>', 163, 765, 389, 781],
+  ['<토957@리|', 399, 832, 669, 910],
+];
+const TOP_720: Box[] = [
+  ['401', 545, 366, 587, 386],
+  ['[30]', 535, 608, 593, 620],
+  ['반짝이는 별의 보드빌', 163, 612, 319, 629],
+  ['(개이코로', 558, 627, 595, 638],
+  ['총반에 전방에서 다소 앞서 있으면', 163, 651, 380, 666],
+  ['뿐 140', 486, 654, 585, 694],
+  ['남은 거리가 300 이하일 때', 163, 669, 350, 684],
+  ['속도가 다소 상승한다', 163, 687, 301, 702],
+  ['12', 574, 772, 594, 783],
+  ['애드 아스트라]', 163, 775, 269, 790],
+  ['20% 0', 533, 789, 595, 801],
+  ['%', 87, 805, 140, 862],
+  ['본 160 에', 486, 810, 640, 857],
+  ['레이스 중간 부근에서 중위권 그룹에 있으면', 163, 814, 440, 829],
+  ['속도가 약간 상승하며, 중거리 레이스에서', 163, 831, 427, 847],
+  ['스킬을 7회 이상 발동했다면 다소 상승한다', 163, 849, 438, 865],
+];
+const TOP_1440: Box[] = [
+  ['획득 완료', 1067, 1001, 1186, 1032],
+  ['반짝이는 별의 보드빌', 326, 1225, 638, 1259],
+  ['09', 174, 1286, 281, 1399],
+  ['( 140 (래', 972, 1292, 1281, 1388],
+  ['종반에 전방에서 다소 앞서 있으면', 326, 1302, 761, 1333],
+  ['남은 거리가 3000 이하일 때', 327, 1338, 701, 1369],
+  ['속도가 다소 상승한다', 326, 1374, 602, 1405],
+  ['애드-아스트라', 326, 1551, 539, 1581],
+  ['빙 160 (에', 972, 1616, 1281, 1714],
+  ['레이스', 326, 1628, 409, 1655],
+  ['에서 중위권 그룹에 있으면', 542, 1628, 880, 1658],
+  ['속도가 약간 상승하며, 중거리 레이스에서', 326, 1663, 854, 1695],
+];
+
+describe('실제 스킬 획득 화면', () => {
+  // 정답(truth.json): 날것의 정열 Lv3 126, 어그레시브 Lv0 160, 보드빌 Lv3 140, 애드・아스트라 Lv2 160
+  it('비용을 모두 읽고, 힌트 Lv는 읽었거나 비용으로 하나로 정해질 때만 넣는다', () => {
+    expect(read(BOTTOM_720)).toEqual([
+      ['날것의 정열', 3, 126],
+      ['어그레시브', 0, 160],
+    ]);
+    // 말풍선을 못 읽었고 비용만으로는 상태 할인에 따라 둘 다 가능하다 → 비운다
+    const top = [
+      ['반짝이는 별의 보드빌', null, 140],
+      ['애드・아스트라', null, 160],
+    ];
+    expect(read(TOP_720)).toEqual(top);
+    expect(read(TOP_1440)).toEqual(top);
+  });
+
+  it('말풍선을 제대로 읽으면 자기 스킬에 붙는다(바로 앞 스킬이 아니라)', () => {
+    const boxes = TOP_720.map((b): Box => {
+      if (b[0] === '[30]')
+        return ['힌트 Lv 3', ...(b.slice(1) as [number, number, number, number])];
+      if (b[0] === '12') return ['힌트 Lv 2', 535, 772, 594, 783];
+      return b;
+    });
+    expect(read(boxes)).toEqual([
+      ['반짝이는 별의 보드빌', 3, 140],
+      ['애드・아스트라', 2, 160],
+    ]);
+  });
+
+  it('이름을 못 읽은 카드의 비용·힌트를 이웃 스킬에 붙이지 않는다', () => {
+    const drop = (boxes: Box[], ...gone: string[]) => boxes.filter((b) => !gone.includes(b[0]));
+    expect(read(drop(BOTTOM_720, '어그레시브', '본 126'))).toEqual([['날것의 정열', 3, null]]);
+    expect(read(drop(BOTTOM_720, '날것의 정열', '분 160 (에'))).toEqual([
+      ['어그레시브', null, null],
+    ]);
+    expect(read(drop(TOP_720, '애드 아스트라]', '뿐 140'))).toEqual([
+      ['반짝이는 별의 보드빌', null, null],
+    ]);
+  });
+
+  it('원문에 그 카드의 줄이 남는다(다음 스킬 전까지)', () => {
+    const [first] = readPurchasePhoto(fragments(BOTTOM_720), dict, index);
+    expect(first!.raw).toContain('본 126');
+    expect(first!.raw).not.toContain('어그레시브');
+  });
+});
+
+describe('설명 글 속의 숫자', () => {
+  const H = 18;
+  /** 이름 아래에 설명을 폭에 맞춰 놓는다. 숫자를 따로 떨어진 조각으로 읽은 경우까지 만든다 */
+  function card(name: string, description: string, width: number, split: boolean): Box[] {
+    const lines = [''];
+    for (const w of description.split(/\s+/)) {
+      const i = lines.length - 1;
+      if (lines[i] && lines[i]!.length + 1 + w.length > width) lines.push(w);
+      else lines[i] = lines[i] ? `${lines[i]} ${w}` : w;
+    }
+    const at = (chars: number) => 163 + chars * 12;
+    const out: Box[] = [[name, 163, 0, at(name.length), H]];
+    lines.forEach((line, i) => {
+      const y = 38 + i * H;
+      const parts = split ? line.split(/(\d+)/).filter((p) => p.trim()) : [line];
+      let x = 0;
+      for (const p of parts) {
+        const start = line.indexOf(p, x);
+        x = start + p.length;
+        out.push([p.trim(), at(start), y, at(x), y + 15]);
+      }
+    });
+    return out;
+  }
+
+  it('모든 스킬: 비용 칸을 못 읽었을 때 설명의 숫자를 비용이나 힌트로 넣지 않는다', () => {
+    const wrong: string[] = [];
+    let withNumber = 0;
+    let seen = 0;
+    const byId = new Map(details.items.map((d) => [d.id, d.description]));
+    for (const s of buyable) {
+      const text = byId.get(s.id) ?? '';
+      if (/\d/.test(text)) withNumber++;
+      for (const width of [14, 18, 22, 26])
+        for (const split of [false, true]) {
+          const [r] = readPurchasePhoto(fragments(card(s.name, text, width, split)), dict, index);
+          if (r) seen++;
+          if (r && (r.screenCost != null || r.hintLv != null)) wrong.push(`${s.name}: ${text}`);
+        }
+    }
+    expect(withNumber).toBeGreaterThan(50);
+    // 이름은 읽힌 채로 확인했다
+    expect(seen).toBeGreaterThan(buyable.length * 8 * 0.95);
+    expect(wrong).toEqual([]);
+  });
+
+  it('붙여 넣은 글자도 그 스킬의 비용으로 나올 수 없는 숫자는 비운다', () => {
+    const fits = (id: string, cost: number) => hintLvsForCost(index, id, cost).length > 0;
+    const cost = (text: string) => parsePurchaseScreen(text, dict, fits)[0]!.screenCost;
+    expect(cost('애드 아스트라]   12')).toBeNull();
+    expect(cost('애드・아스트라 Lv2 160')).toBe(160);
+    expect(cost('애드・아스트라\n160')).toBe(160);
+  });
+});
+
+describe('hintLvsForCost', () => {
+  const id = (name: string) => buyable.find((s) => s.name === name)!.id;
+
+  it('상태 할인 0·4·10을 모두 따진다', () => {
+    expect(hintLvsForCost(index, id('어그레시브'), 160)).toEqual([0]);
+    expect(hintLvsForCost(index, id('날것의 정열'), 126)).toEqual([2, 3]); // 30% = Lv3 또는 Lv2 + 10%
+    expect(hintLvsForCost(index, id('날것의 정열'), 200)).toEqual([]);
+    expect(hintLvsForCost(index, id('날것의 정열'), 0)).toEqual([]);
+  });
+
+  it('모든 스킬에서 실제로 나오는 비용은 그 힌트 Lv를 포함한다', () => {
+    for (const s of buyable)
+      for (const discount of [0, 4, 10])
+        for (let lv = 0; lv <= 5; lv++) {
+          const lower = index
+            .lower(s.id)
+            .filter((l) => index.byId(l)?.harm !== 'penalty')
+            .reduce((n, l) => n + (hintCost(index.byId(l)!.cost, 0, discount) ?? 0), 0);
+          const total = hintCost(s.cost, lv, discount)! + lower;
+          if (total > 0) expect(hintLvsForCost(index, s.id, total)).toContain(lv);
+        }
+  });
+});
+
+it('점이 든 이름을 ·, ・, -, 띄어쓰기 어느 것으로 읽어도 찾는다', () => {
+  const dotted = buyable.filter((s) => s.name.includes('・') || s.name.includes('·'));
+  expect(dotted.length).toBeGreaterThan(20);
+  for (const s of dotted)
+    for (const dot of ['·', '・', '-', ' ']) {
+      const [r] = parsePurchaseScreen(s.name.replace(/[・·]/g, dot), dict);
+      expect(r?.options).toContain(s.id);
+    }
+});

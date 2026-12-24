@@ -7,25 +7,25 @@
  * OCR 결과는 사람이 확인해야 한다. 도감 기본 비용으로 화면 비용을 대신 채우지 않는다.
  */
 
-/** 이름 대조용 정규화: NFKC, 공백·가운뎃점 제거, ◯〇 → ○, 소문자 */
+/** 이름 대조용 정규화: NFKC, 공백·가운뎃점(·・)과 그것을 잘못 읽은 줄표 제거, ◯〇 → ○, 소문자 */
 export function normalizeSkillName(s: string): string {
   return mapNormalized(s).text;
 }
 
 /** 정규화 문자열과 각 글자가 원문 어디서 왔는지(원문 인덱스) */
-interface Mapped {
+export interface Mapped {
   text: string;
   from: number[];
 }
 
-function mapNormalized(s: string): Mapped {
+export function mapNormalized(s: string): Mapped {
   let text = '';
   const from: number[] = [];
   let i = 0;
   for (const ch of s) {
     const n = ch
       .normalize('NFKC')
-      .replace(/[\s·ㆍ]/g, '')
+      .replace(/[\s·ㆍ・•‐–-]/g, '')
       .replace(/[◯〇]/g, '○')
       .toLowerCase();
     for (const c of n) {
@@ -96,7 +96,7 @@ export function buildNameDictionary(skills: readonly NamedSkill[]): NameDictiona
   return { names, maxLength };
 }
 
-interface Hit {
+export interface Hit {
   start: number;
   end: number;
   key: string;
@@ -180,16 +180,17 @@ function shortNamesIn(
 }
 
 /** 줄의 모든 이름(왼쪽부터) */
-function namesIn(line: string, mapped: Mapped, dict: NameDictionary): Hit[] {
+export function namesIn(line: string, mapped: Mapped, dict: NameDictionary): Hit[] {
   const long = findNames(mapped.text, dict);
   return [...long, ...shortNamesIn(line, mapped, long, dict)].sort((a, b) => a.start - b.start);
 }
 
-const HINT = /(?:힌트\s*(?:레벨|렙|lv\.?)?|ヒント\s*(?:lv\.?)?|lv\.?)\s*[:：]?\s*([0-5])(?!\d)/gi;
-const COST_TAIL = /(?:^|\s)(\d{1,4})\s*(?:pt|ポイント|포인트)?\s*$/i;
+export const HINT =
+  /(?:힌트\s*(?:레벨|렙|lv\.?)?|ヒント\s*(?:lv\.?)?|lv\.?)\s*[:：]?\s*([0-5])(?!\d)/gi;
+export const COST_TAIL = /(?:^|\s)(\d{1,4})\s*(?:pt|ポイント|포인트)?\s*$/i;
 const NUMBER_ONLY = /^\s*(\d{1,4})\s*(?:pt|ポイント|포인트)?\s*$/i;
 
-function readHint(s: string): number | null {
+export function readHint(s: string): number | null {
   HINT.lastIndex = 0;
   const m = HINT.exec(s);
   return m ? Number(m[1]) : null;
@@ -207,7 +208,7 @@ function numberTokens(s: string): number[] {
 }
 
 /** 이름이 겹칠 때: 구입 가능한(비용 있는) 스킬만 남기고, 그래도 여럿이면 모두 후보 */
-function resolve(list: readonly NamedSkill[]): readonly NamedSkill[] {
+export function resolve(list: readonly NamedSkill[]): readonly NamedSkill[] {
   const buyable = list.filter((s) => s.cost != null);
   return buyable.length > 0 ? buyable : list;
 }
@@ -215,10 +216,12 @@ function resolve(list: readonly NamedSkill[]): readonly NamedSkill[] {
 /**
  * 구입 화면 글자 → 후보 목록. 입력은 줄 배열 또는 여러 줄 문자열(OCR `lines[].text` 그대로).
  * 사전은 미리 만든 것(buildNameDictionary)이나 스킬 목록을 넘긴다.
+ * plausibleCost를 주면 그 스킬의 비용으로 나올 수 없는 숫자(설명 글의 거리 등)는 비운다.
  */
 export function parsePurchaseScreen(
   input: string | readonly string[],
   skills: NameDictionary | readonly NamedSkill[],
+  plausibleCost?: (skillId: string, cost: number) => boolean,
 ): PurchaseRead[] {
   const dict = 'names' in skills ? skills : buildNameDictionary(skills);
   const lines = (
@@ -262,6 +265,9 @@ export function parsePurchaseScreen(
       let screenCost = own ? Number(own[1]) : null;
       if (screenCost == null) screenCost = tailNumbers[costCursor++] ?? null;
       const options = resolve(dict.names.get(h.key)!);
+      const cost = screenCost;
+      if (cost != null && plausibleCost && !options.some((s) => plausibleCost(s.id, cost)))
+        screenCost = null;
       out.push({
         skillId: options.length === 1 ? options[0]!.id : null,
         options: options.map((s) => s.id),
@@ -282,14 +288,11 @@ export interface OcrFragment {
   bbox: { x0: number; y0: number; x1: number; y1: number };
 }
 
-/**
- * OCR 조각을 화면의 가로줄로 다시 묶는다. 흩어진 글자 모드(PSM 11)는 2열 배치의 왼쪽·오른쪽을
- * 따로 돌려주므로, 세로 가운데가 줄 높이의 절반 안에 드는 조각을 왼쪽부터 이어 붙인다.
- */
-export function joinOcrRows(fragments: readonly OcrFragment[]): string[] {
+/** 같은 높이의 조각끼리 묶는다(위에서 아래, 왼쪽부터). 세로 가운데가 줄 높이의 절반 안에 들면 같은 줄이다 */
+export function groupRows<T extends OcrFragment>(fragments: readonly T[]): T[][] {
   const items = fragments
     .filter((f) => f.text.trim())
-    .map((f) => ({ ...f, cy: (f.bbox.y0 + f.bbox.y1) / 2, h: Math.max(1, f.bbox.y1 - f.bbox.y0) }))
+    .map((f) => ({ f, cy: (f.bbox.y0 + f.bbox.y1) / 2, h: Math.max(1, f.bbox.y1 - f.bbox.y0) }))
     .sort((a, b) => a.cy - b.cy);
   const rows: (typeof items)[] = [];
   for (const it of items) {
@@ -298,10 +301,16 @@ export function joinOcrRows(fragments: readonly OcrFragment[]): string[] {
     if (ref && Math.abs(it.cy - ref.cy) <= Math.min(ref.h, it.h) / 2) row.push(it);
     else rows.push([it]);
   }
-  return rows.map((r) =>
-    r
-      .sort((a, b) => a.bbox.x0 - b.bbox.x0)
-      .map((f) => f.text.trim())
-      .join('   '),
-  );
+  return rows.map((r) => r.map((x) => x.f).sort((a, b) => a.bbox.x0 - b.bbox.x0));
 }
+
+/** 조각을 한 줄 글자로 잇는다 */
+export const joinFragments = (row: readonly OcrFragment[]): string =>
+  row.map((f) => f.text.trim()).join('   ');
+
+/**
+ * OCR 조각을 화면의 가로줄로 다시 묶는다. 흩어진 글자 모드(PSM 11)는 2열 배치의 왼쪽·오른쪽을
+ * 따로 돌려주므로 같은 높이의 조각을 왼쪽부터 이어 붙인다.
+ */
+export const joinOcrRows = (fragments: readonly OcrFragment[]): string[] =>
+  groupRows(fragments).map(joinFragments);
