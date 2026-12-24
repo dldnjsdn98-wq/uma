@@ -274,13 +274,13 @@ describe('육성 도우미 화면', () => {
   });
 
   it('거듭 읽은 못 맞춘 이벤트는 한 줄이고, 고르기와 무시가 모두에 적용된다(D180)', () => {
-    const lost = (key: string, title: string) =>
-      S.append({ kind: 'event', title, choices: [] }, key);
-    lost('x1', '스틸 인 러브 등장!');
+    const lost = (key: string, title: string, ...choices: string[]) =>
+      S.append({ kind: 'event', title, choices }, key);
+    lost('x1', '스틸 인 러브 등장!', '함께 달리자', '오늘은 쉬자');
     lost('x2', '스틸 안 러브 등장!');
     lost('x3', '스틸 인 러브 등장!');
     lost('y1', '무인도 프로젝트, 시동!');
-    lost('y2', '무인도 프로젝트, 시동!');
+    lost('y2', '무인도 프로젝트, 시동!', '섬을 둘러본다', '집을 짓는다');
     show();
     tab(m.tabs.events);
     expect(screen.getAllByRole('button', { name: m.review.reject })).toHaveLength(2);
@@ -295,7 +295,9 @@ describe('육성 도우미 화면', () => {
   });
 
   it('남은 이벤트: 카드별 남은 수, 발생 체크, 못 맞춘 이벤트 고르기·무시', () => {
-    S.append({ kind: 'event', title: '전혀 모르는 제목', choices: [] }, 'e2');
+    S.append({ kind: 'event', title: '전혀 모르는 제목', choices: ['가자!', '쉬자!'] }, 'e2');
+    // 고를 것이 없는 이벤트는 보이지 않는다(D194)
+    S.append({ kind: 'event', title: '레이스를 마치고', choices: [] }, 'e3');
     show();
     tab(m.tabs.events);
     const owner = () => btn(/카드30001.*남음/);
@@ -312,6 +314,8 @@ describe('육성 도우미 화면', () => {
       eventId: 's2',
     });
     expect(screen.queryByText('전혀 모르는 제목')).toBeNull();
+    expect(screen.queryByText('레이스를 마치고')).toBeNull();
+    expect(screen.queryByText(m.review.title)).toBeNull();
     fireEvent.click(owner());
     expect(screen.queryByRole('checkbox')).toBeNull();
   });

@@ -63,6 +63,11 @@ export interface UnresolvedRow {
   text: string;
   /** 묶인 기록 모두 */
   keys: string[];
+  /**
+   * 사용자에게 보일 줄인지. 선택지를 읽지 못한 이벤트는 아니다(D194): 자료에 없는 이야기·레이스 앞뒤 이벤트라 할 일이 없다.
+   * 버블이 모르는 이벤트를 알리는 기준(`hasChoices`)과 같다
+   */
+  needsReview: boolean;
 }
 
 export function unresolvedRows(list: readonly Unresolved[]): UnresolvedRow[] {
@@ -74,7 +79,13 @@ export function unresolvedRows(list: readonly Unresolved[]): UnresolvedRow[] {
   return [...groups.values()].map((us) => {
     const count = (t: string) => us.filter((u) => u.text === t).length;
     const text = us.reduce((best, u) => (count(u.text) > count(best) ? u.text : best), us[0]!.text);
-    return { key: us[0]!.key, kind: us[0]!.kind, text, keys: us.map((u) => u.key) };
+    return {
+      key: us[0]!.key,
+      kind: us[0]!.kind,
+      text,
+      keys: us.map((u) => u.key),
+      needsReview: us.some((u) => u.kind !== 'event' || !!u.choices),
+    };
   });
 }
 

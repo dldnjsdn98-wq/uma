@@ -26,22 +26,35 @@ test('재획득 화면 녹화: 회차마다 읽은 줄을 보이고, 보내면 �
   await toggle.click();
   const names = page.getByRole('textbox', { name: '인자 이름' });
   await expect(names).toHaveCount(16);
+  const narrowest = () =>
+    names.evaluateAll((all) => Math.min(...all.map((e) => e.getBoundingClientRect().width)));
   const before = page.viewportSize()!;
+  // 왼쪽 메뉴의 폭 전환 도중에 재면 중간값이 나온다: 전환을 끄고, 이어서 잰 두 값이 같아진 뒤에 본다
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const width of [360, 768, 1024, 1280]) {
     await page.setViewportSize({ width, height: 900 });
+    let last = NaN;
     await expect
-      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
-      .toBeLessThanOrEqual(0);
-    const widths = await names.evaluateAll((all) =>
-      all.map((e) => e.getBoundingClientRect().width),
-    );
-    expect(Math.min(...widths), `${width}px`).toBeGreaterThanOrEqual(130);
+      .poll(
+        async () => {
+          const now = await narrowest();
+          const settled = now === last;
+          last = now;
+          return settled;
+        },
+        { intervals: [100] },
+      )
+      .toBe(true);
+    expect(last, `${width}px`).toBeGreaterThanOrEqual(130);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    expect(over, `${width}px`).toBeLessThanOrEqual(0);
     // 펼치기 단추는 회차 이름과 같은 줄에 남는다
     const button = (await toggle.boundingBox())!;
     const box = (await page.getByRole('checkbox', { name: '재획득 2' }).boundingBox())!;
     expect(button.y, `${width}px`).toBeLessThan(box.y + box.height);
   }
   await page.setViewportSize(before);
+  await page.emulateMedia({ reducedMotion: null });
   await toggle.click();
 
   await page.getByRole('checkbox', { name: '기존 인자' }).check();

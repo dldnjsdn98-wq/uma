@@ -153,6 +153,8 @@ export interface Unresolved {
   at: number;
   /** 이벤트만: 같은 이벤트를 거듭 읽은 묶음(처음 기록의 key, D180) */
   group?: string;
+  /** 이벤트만: 고를 것이 있는 이벤트로 읽음(`hasChoices`) */
+  choices?: boolean;
 }
 
 export interface SeenEvent {
