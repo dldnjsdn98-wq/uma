@@ -37,6 +37,7 @@ vi.mock('./data.ts', async () => {
   const { signal } = await import('@preact/signals');
   return {
     names: { card: (id: string) => `카드${id}`, support: (id: string) => `서포트${id}` },
+    tiers: signal(null),
     scenarios: signal([{ id: 'mujinto', nameKo: '무인도' }]),
     loadTitleLookup: () => {},
   };
