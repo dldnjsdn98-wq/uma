@@ -282,6 +282,22 @@ describe('스킬 구입 화면', () => {
     expect(screen.queryByTestId('spb-balance')).toBeNull();
   });
 
+  it('확인 전인 자동 우선 구매는 추천을 막지 않고 알린다. 직접 정한 것은 오류로 알린다(D191)', async () => {
+    const gold = row('103', '금색 스킬', { required: true, reviewed: false });
+    await setState({ rows: [ROWS[0]!, ROWS[1]!, gold] });
+    await ready();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText(m.held(['금색 스킬']))).toBeTruthy();
+    const table = screen.getByRole('table', { name: m.result.caption });
+    expect(cells(table, NAMES).map((r) => r[0])).toEqual(['코너 회복', '직선 가속']);
+    await setState({ rows: [ROWS[0]!, { ...gold, requiredByUser: true }] });
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe(
+        m.error({ code: 'required-invalid', id: '103', name: '금색 스킬', reason: 'unreviewed' }),
+      ),
+    );
+  });
+
   it('설정: 보유 Pt·할인·균형을 저장한다', async () => {
     await ready();
     const points = screen.getByRole('textbox', { name: m.settings.points }) as HTMLInputElement;

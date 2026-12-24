@@ -46,6 +46,12 @@ class FrameGate(fps: Double, private val threshold: Double, private val keepAliv
         return true
     }
 
+    /** 지금은 보내면 안 되는 그림이다(버블을 끄는 중). 화면이 그대로 멈춰도 나중에 [keepAliveDue]가 다시 보게 남긴다 */
+    fun skip(now: Long) {
+        lastLookedAt = now
+        hasNewer = true
+    }
+
     /** ms 동안 비슷한 프레임도 보낸다(초당 장수 제한은 그대로). 시간이 지나면 저절로 원래대로 */
     fun passSimilar(now: Long, ms: Long) {
         passUntil = now + ms.coerceIn(0, MAX_PASS_MS)

@@ -106,6 +106,9 @@ export const m = {
         return '우선 구매 스킬의 총비용이 보유 Pt를 넘어요';
     }
   },
+  /** 자동 우선 구매인데 아직 계산할 수 없어 뺀 스킬(D191) */
+  held: (names: readonly string[]) =>
+    `우선 구매 스킬이 추천에서 빠져 있어요. 이름과 비용을 확인하세요: ${names.join(', ')}`,
   reasons: {
     unresolved: '스킬 선택 필요',
     unreviewed: '확인 필요',
@@ -194,6 +197,7 @@ export const m = {
     textHelp: '인식한 글자를 고치거나 직접 붙여 넣으세요. 한 줄에 스킬 이름, 힌트 Lv, 비용',
     parse: '후보 추가',
     added: (n: number) => `${n}개 후보 추가됨. 확인 표시 전까지 계산에서 빠져요`,
+    owned: (n: number) => `획득 완료인 스킬 ${n}개를 습득함으로 표시했어요`,
     conflicts: (n: number) => `${n}개 값이 서로 달라 비웠어요`,
     none: '스킬 이름을 찾지 못했어요. 글자를 고치거나 직접 추가하세요',
     failed: '사진을 읽지 못했어요',

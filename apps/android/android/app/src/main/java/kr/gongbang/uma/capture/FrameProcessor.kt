@@ -86,6 +86,11 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
     /** bmp = 행 여백까지 담은 그림, w = 여백을 뺀 폭 */
     private fun process(now: Long, bmp: Bitmap, w: Int) {
         val h = bmp.height
+        // 움직이는 버블과 닫기 자리가 찍혔을 수 있다. 앱 하나만 공유하면(우리 창이 안 찍힘) 그대로 본다
+        if (now < OverlayController.draggingUntil && CaptureSession.overlayCaptured != false) {
+            gate.skip(now)
+            return
+        }
         val sig = signature(bmp, w)
         CaptureSession.count(FrameGate.isBlack(sig), w, h)
         val stale = fit.seen(isStale(now, bmp, w, h))

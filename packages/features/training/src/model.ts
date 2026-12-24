@@ -6,6 +6,7 @@ import {
   EVENT_OVER_MS,
   latestTurn,
   matchEventTitle,
+  matchHintSkill,
   parseHintText,
   parseTrainingDate,
   type ChoiceSummary,
@@ -162,7 +163,7 @@ export function matchDiag(
     }
     case 'hint': {
       const h = parseHintText(body.text);
-      const s = h && ctx.skills ? ctx.skills.match(h.name) : null;
+      const s = h && ctx.skills ? matchHintSkill(ctx.skills, h.name) : null;
       return `UmaCapture match hint ids=${s?.skill.id ?? 'n'} lv=+${h?.delta ?? 'n'} conf=${conf(s?.score)}`;
     }
     case 'skill-seen': {

@@ -3,10 +3,11 @@
  */
 import type { SkillIndex } from '@uma/domain/skills';
 import type { SkillDictionary } from '@uma/domain/training';
+import { buildJamoNames, type JamoNames } from './jamo.ts';
 
 export interface SkillTextContext {
   names: SkillDictionary;
-  index: Pick<SkillIndex, 'byId'>;
+  index: Pick<SkillIndex, 'byId' | 'all'>;
   /** 주자 카드의 본체 고유 id. 이름이 같은 계승 스킬과 가른다 */
   uniqueIds: readonly string[];
 }
@@ -53,6 +54,19 @@ export function ownSkills(
   };
 }
 
+const jamoNames = new WeakMap<object, JamoNames>();
+
+/** 사전이 못 찾은 이름을 자모로 찾는다. 처음 쓸 때 한 번 만든다 */
+function nearestByJamo(raw: string, { index, names }: SkillTextContext) {
+  let jamo = jamoNames.get(index.all);
+  if (!jamo) {
+    jamo = buildJamoNames(index.all.filter((s) => s.localized).map((s) => s.name));
+    jamoNames.set(index.all, jamo);
+  }
+  const name = jamo.nearest(raw);
+  return name ? names.match(name) : null;
+}
+
 export function readSkillLines(lines: readonly string[], ctx: SkillTextContext): SkillReads {
   const exact = new Set<string>();
   const guess = new Map<string, string>();
@@ -60,13 +74,15 @@ export function readSkillLines(lines: readonly string[], ctx: SkillTextContext):
   for (const line of lines) {
     const raw = cleanName(line);
     if (!raw) continue;
-    const hit = ctx.names.match(raw);
+    const found = ctx.names.match(raw);
+    const hit = found ?? nearestByJamo(raw, ctx);
     if (!hit || hit.ambiguous) {
       unknown.add(raw);
       continue;
     }
     const id = ownVersion(hit.skill.id, ctx);
-    if (hit.score === 1) exact.add(id);
+    // 자모로 찾은 것은 확정하지 않는다
+    if (found?.score === 1) exact.add(id);
     else if (!guess.has(id)) guess.set(id, raw);
   }
   return {
