@@ -2,6 +2,7 @@
  * 스킬 구입 화면 글자(OCR 원문·직접 입력) → 구입 후보(SPB-02).
  * - 줄마다 스킬 이름을 모두 찾는다(한 줄에 2개 이상인 2열 배치도 처리, 현행은 하나만 잡았다).
  * - 같은 위치에서 겹치면 긴 이름이 이긴다("코너 회복○" > "회복○").
+ * - 두 글자 이름("충동")은 줄에 스킬 이름과 숫자류 말고 다른 낱말이 없을 때만 받는다(설명 글과 섞이지 않게).
  * - 힌트 Lv·비용은 그 스킬 뒤 글자에서, 없으면 아래 줄(최대 3줄, 다른 스킬 이름이 나오면 멈춤)에서 읽는다.
  * OCR 결과는 사람이 확인해야 한다. 도감 기본 비용으로 화면 비용을 대신 채우지 않는다.
  */
@@ -12,7 +13,12 @@ export function normalizeSkillName(s: string): string {
 }
 
 /** 정규화 문자열과 각 글자가 원문 어디서 왔는지(원문 인덱스) */
-function mapNormalized(s: string): { text: string; from: number[] } {
+interface Mapped {
+  text: string;
+  from: number[];
+}
+
+function mapNormalized(s: string): Mapped {
   let text = '';
   const from: number[] = [];
   let i = 0;
@@ -54,12 +60,15 @@ export interface PurchaseRead {
   line: number;
 }
 
-/** 이름 사전: 정규화 이름(3글자 이상)과 잘못 읽힌 꼴(가운데 × → x) → 스킬 목록 */
+/** 이름 사전: 정규화 이름(2글자 이상)과 잘못 읽힌 꼴(가운데 × → x) → 스킬 목록 */
 export interface NameDictionary {
   readonly names: ReadonlyMap<string, readonly NamedSkill[]>;
   /** 가장 긴 정규화 이름 길이 */
   readonly maxLength: number;
 }
+
+/** 짧은 이름의 글자 수. 이 길이는 줄 전체를 보고 받는다(shortNamesIn) */
+const SHORT_NAME = 2;
 
 /**
  * 이름 가운데의 ×를 글자 인식이 x로 읽는다('앵글링×스키밍' → '앵글링x스키밍', D182).
@@ -72,7 +81,7 @@ export function buildNameDictionary(skills: readonly NamedSkill[]): NameDictiona
   let maxLength = 0;
   for (const s of skills) {
     const key = normalizeSkillName(s.name);
-    if (key.length < 3) continue;
+    if (key.length < SHORT_NAME) continue;
     const list = names.get(key);
     if (list) list.push(s);
     else names.set(key, [s]);
@@ -93,13 +102,13 @@ interface Hit {
   key: string;
 }
 
-/** 정규화 줄에서 이름을 왼쪽부터, 같은 위치면 긴 것을 먼저 겹치지 않게 찾는다 */
+/** 정규화 줄에서 이름(3글자 이상)을 왼쪽부터, 같은 위치면 긴 것을 먼저 겹치지 않게 찾는다 */
 function findNames(text: string, dict: NameDictionary): Hit[] {
   const hits: Hit[] = [];
   let i = 0;
   while (i < text.length) {
     let found: Hit | null = null;
-    for (let len = Math.min(dict.maxLength, text.length - i); len >= 3; len--) {
+    for (let len = Math.min(dict.maxLength, text.length - i); len > SHORT_NAME; len--) {
       const key = text.slice(i, i + len);
       if (dict.names.has(key)) {
         found = { start: i, end: i + len, key };
@@ -112,6 +121,68 @@ function findNames(text: string, dict: NameDictionary): Hit[] {
     } else i++;
   }
   return hits;
+}
+
+/** 이름 옆에 올 수 있는 숫자류: 힌트 Lv, 비용, 할인 */
+const PURCHASE_TOKEN =
+  /^(?:(?:힌트|ヒント)\S{0,6}|레벨|렙|lv\.?\d?|\d{1,5}(?:pt|포인트|ポイント|%)?|pt|포인트|ポイント|%|off|할인)$/i;
+/** 낱말이 되는 글자. 테두리를 잘못 읽은 낱자(ㅣ 등)는 아니다. NFKC가 낱자를 U+1100대로 바꾼다 */
+const WORD = /[^\P{L}\u1100-\u11ff\u3131-\u318e]/u;
+/** 이름 앞뒤에 붙은 테두리(\u1175 = NFKC를 거친 ㅣ) */
+const LEAD_NOISE = /^[|[\]\u1175]+/;
+const TAIL_NOISE = /[|[\]\u1175]+$/;
+
+/**
+ * 짧은 이름 찾기. 스킬 화면은 이름이 한 줄에 따로 있고 그 아래에 설명 글이 온다. 그래서 줄에
+ * 스킬 이름과 숫자류 말고 다른 낱말이 하나라도 있으면 설명 글(또는 다른 이름의 일부)로 보고 받지 않는다.
+ */
+function shortNamesIn(
+  line: string,
+  mapped: Mapped,
+  long: readonly Hit[],
+  dict: NameDictionary,
+): Hit[] {
+  const hits: Hit[] = [];
+  const words: { start: number; end: number }[] = [];
+  /** 정규화 글자 i 바로 앞이 줄의 시작이거나 띄어쓰기인지 */
+  const gapBefore = (i: number) =>
+    i === 0 || i >= mapped.text.length || /\s/.test(line.slice(mapped.from[i - 1], mapped.from[i]));
+  // 긴 이름이 차지한 곳을 뺀 나머지 글자를 띄어쓰기로 나눈다(위치는 정규화 글자 기준)
+  let next = 0;
+  for (let i = 0; i < mapped.text.length; i++) {
+    const h = long[next];
+    if (h && i >= h.end) next++;
+    const cur = long[next];
+    if (cur && i >= cur.start) continue;
+    const prev = words.at(-1);
+    const joined = prev?.end === i && !gapBefore(i);
+    if (joined) prev.end = i + 1;
+    else words.push({ start: i, end: i + 1 });
+  }
+  for (let k = 0; k < words.length; k++) {
+    const w = words[k]!;
+    // 긴 이름에 붙은 글자는 다른 낱말의 일부다
+    if (!gapBefore(w.start) || !gapBefore(w.end)) return [];
+    const text = mapped.text.slice(w.start, w.end);
+    const lead = text.length - text.replace(LEAD_NOISE, '').length;
+    const name = text.slice(lead).replace(TAIL_NOISE, '');
+    const after = words[k + 1];
+    // '록 온'처럼 띄어 쓰는 이름
+    const pair = after?.start === w.end ? mapped.text.slice(w.start, after.end) : '';
+    if (name.length === SHORT_NAME && dict.names.has(name)) {
+      hits.push({ start: w.start + lead, end: w.start + lead + SHORT_NAME, key: name });
+    } else if (pair.length === SHORT_NAME && dict.names.has(pair)) {
+      hits.push({ start: w.start, end: after!.end, key: pair });
+      k++;
+    } else if (WORD.test(text) && !PURCHASE_TOKEN.test(text)) return [];
+  }
+  return hits;
+}
+
+/** 줄의 모든 이름(왼쪽부터) */
+function namesIn(line: string, mapped: Mapped, dict: NameDictionary): Hit[] {
+  const long = findNames(mapped.text, dict);
+  return [...long, ...shortNamesIn(line, mapped, long, dict)].sort((a, b) => a.start - b.start);
 }
 
 const HINT = /(?:힌트\s*(?:레벨|렙|lv\.?)?|ヒント\s*(?:lv\.?)?|lv\.?)\s*[:：]?\s*([0-5])(?!\d)/gi;
@@ -156,7 +227,7 @@ export function parsePurchaseScreen(
     .map((s) => s.trim())
     .filter(Boolean);
   const mapped = lines.map(mapNormalized);
-  const hitsByLine = mapped.map((m) => findNames(m.text, dict));
+  const hitsByLine = mapped.map((m, i) => namesIn(lines[i]!, m, dict));
   const out: PurchaseRead[] = [];
   for (let li = 0; li < lines.length; li++) {
     const hits = hitsByLine[li]!;
