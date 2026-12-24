@@ -97,6 +97,14 @@ const TITLE_CHANGED = 40;
 /** 다시 읽은 제목이 앞의 제목과 이보다 닮았으면 같은 제목(글자 몇 개를 잘못 읽음) */
 const SAME_TITLE = 0.6;
 
+/**
+ * 제목 칸에서 띠 안쪽인 왼쪽 부분. 그 오른쪽은 띠가 끝나고 뒤의 장면이 보여, 제목이 바뀌었는지 볼 때 넣으면 장면이 바뀔
+ * 때마다 새 이벤트가 된다(D178). 태블릿·폴드 실측으로 띠의 아랫변이 0.748까지다
+ */
+const TITLE_BAND = 0.74;
+/** 대화창을 MAX_TEXT_READS번 읽은 뒤에는 이만큼(ms) 지나야 다시 읽는다 */
+const DIALOG_AGAIN_MS = 1000;
+
 /** 이벤트 하나(같은 key)를 읽는 동안 모은 것 */
 interface EventReads {
   titleSig: Uint8Array | null;
@@ -110,6 +118,8 @@ interface EventReads {
   bands: number;
   dialogSig: Uint8Array | null;
   hintReads: number;
+  /** 대화창을 마지막으로 읽은 때(frame.at) */
+  hintAt: number;
   hintSeen: Set<string>;
 }
 
@@ -123,6 +133,7 @@ const newReads = (): EventReads => ({
   bands: 0,
   dialogSig: null,
   hintReads: 0,
+  hintAt: 0,
   hintSeen: new Set(),
 });
 
@@ -177,6 +188,8 @@ async function readDialogHints(
 ): Promise<RecognitionEvent[]> {
   const dr = dialogRect(frame);
   if (!dr || !ctx.ocr) return [];
+  // 긴 이벤트는 대화가 여러 번 넘어간 뒤에 결과가 나온다: 횟수로 끊지 않고 뜸하게 읽는다(D178)
+  if (reads.hintReads >= MAX_TEXT_READS && frame.at - reads.hintAt < DIALOG_AGAIN_MS) return [];
   const img = await ctx.analyzer.crop(frame.info.id, dr, 4096);
   eraseCovered(frame, img, dr);
   const sig = regionSignature(img);
@@ -184,6 +197,7 @@ async function readDialogHints(
   const res = await ctx.ocr.recognize(binarizeForOcr(img), { psm: 6, signal: ctx.signal });
   // 읽은 뒤에 적고 센다: 오류가 나면 다음 프레임에 다시 읽는다(D68, D79)
   reads.hintReads++;
+  reads.hintAt = frame.at;
   reads.dialogSig = sig;
   const out: RecognitionEvent[] = [];
   for (const line of res.lines) {
@@ -204,6 +218,9 @@ async function readDialogHints(
   }
   return out;
 }
+
+const sameTitle = (a: string, b: string | null): boolean =>
+  !!b && similarity(voteKey(b), voteKey(a)) >= SAME_TITLE;
 
 /**
  * 다른 화면 없이 바로 이어진 다음 이벤트인지(D130): 제목 그림이 바뀌었고 두 번 연달아 같은 다른 제목으로 읽히면 true.
@@ -226,9 +243,9 @@ async function titleReplaced(
   const r = await readRegion(frame, ctx, rect, { white: true });
   const before = reads.other.title;
   const now = r.text && voteKey(r.text);
-  const other = now && similarity(now, voteKey(title)) < SAME_TITLE ? now : null;
+  const other = now && !sameTitle(title, now) ? now : null;
   reads.other = { title: other, tries: reads.other.tries + 1 };
-  return !!other && !!before && similarity(other, before) >= SAME_TITLE;
+  return !!other && !!before && sameTitle(before, other);
 }
 
 /** 게임 폭의 이만큼은 돼야 패널이다. 늘 떠 있는 버블 때문에 모든 이벤트를 늦추지 않게 */
@@ -293,25 +310,37 @@ export function trainingEventRecognizer(): ScreenRecognizer {
       if (covered(frame, tr, COVER_LINE)) return [];
       const v0 = vote();
       const done = v0.votes >= AGREE && !v0.conflict;
+      const band = { ...tr, width: tr.width * TITLE_BAND };
+      const titleSig = regionSignature(await ctx.analyzer.crop(frame.info.id, band, 4096));
+      const changed = !!reads.titleSig && signatureDiff(titleSig, reads.titleSig) > NEW_TEXT;
       if (!done && reads.tries < MAX_TEXT_READS) {
-        const r = await readRegion(frame, ctx, tr, { white: true });
-        if (reads.titleSig && signatureDiff(r.sig, reads.titleSig) > NEW_TEXT) reset();
-        reads.titleSig ??= r.sig;
+        const { text } = await readRegion(frame, ctx, tr, { white: true });
+        if (changed && reads.titles.length) {
+          // 띠의 그림이 달라져도 글자가 그대로면 같은 이벤트다(D178). 못 읽었으면 바뀌는 중일 수 있어 다음에 정한다
+          if (!text) {
+            reads.tries++;
+            return [];
+          }
+          if (reads.titles.some((t) => sameTitle(t, text))) reads.titleSig = titleSig;
+          else reset();
+        } else if (changed) reset();
+        reads.titleSig ??= titleSig;
         reads.tries++;
-        if (r.text) reads.titles.push(r.text);
+        if (text) reads.titles.push(text);
       } else {
-        // 다 읽은 뒤에도 제목 영역이 크게 바뀌면 다음 이벤트
-        const img = await ctx.analyzer.crop(frame.info.id, tr, 4096);
-        const sig = regionSignature(img);
+        // 다 읽은 뒤에도 제목이 바뀌면 다음 이벤트
         const title = v0.value;
-        if (
+        const next =
           reads.titleSig &&
-          (signatureDiff(sig, reads.titleSig) > NEW_TEXT ||
-            (title &&
-              (await attempt(ctx, 'event title', () =>
-                titleReplaced(frame, ctx, reads, tr, sig, title),
-              ))))
-        ) {
+          (title
+            ? await attempt(ctx, 'event title', async () => {
+                if (!changed) return titleReplaced(frame, ctx, reads, tr, titleSig, title);
+                const { text } = await readRegion(frame, ctx, tr, { white: true });
+                if (sameTitle(title, text)) reads.titleSig = titleSig;
+                return !!text && !sameTitle(title, text);
+              })
+            : changed);
+        if (next) {
           reset();
           return this.recognize(frame, ctx);
         }
@@ -333,12 +362,9 @@ export function trainingEventRecognizer(): ScreenRecognizer {
           reads.bands = Math.max(reads.bands, got.bands);
         }
       }
+      const readHints = () => readDialogHints(frame, ctx, reads, key);
       const hints =
-        !frame.kindChanged && reads.hintReads < MAX_TEXT_READS
-          ? ((await attempt(ctx, `hint key=${key}`, () =>
-              readDialogHints(frame, ctx, reads, key),
-            )) ?? [])
-          : [];
+        (!frame.kindChanged && (await attempt(ctx, `hint key=${key}`, readHints))) || [];
       const v = vote();
       if (unsure && (v.votes < AGREE || v.conflict)) return hints;
       unsure = false;
