@@ -1,0 +1,76 @@
+/** 이벤트가 지나갔는지, 연속 이벤트가 끊겼는지. 놓친 스킬(TRN-11)과 못 받은 힌트(TRN-14)가 같은 규칙을 쓴다 */
+import { chainOrder, endsChain } from '../event-chain/index.ts';
+import type { EventIndex, IndexedEvent } from './catalog.ts';
+import type { TrainingState } from './session.ts';
+
+/** 이벤트를 본 뒤 HUD가 이만큼(ms) 지나 다시 보이면 지나간 것으로 본다(결과 문구를 읽을 시간) */
+export const EVENT_OVER_MS = 10_000;
+
+/** 서포트 카드 id(육성마·공통 이벤트는 null) */
+export const cardOf = (ev: IndexedEvent) => (ev.owner.kind === 'support' ? ev.owner.id : null);
+
+/** 덱에서 일어날 수 있는 이벤트인지. 대조표에는 제목으로 더한 덱 밖 카드도 있다 */
+export const inDeck = (state: TrainingState, ev: IndexedEvent) => {
+  const card = cardOf(ev);
+  return !card || state.deck.supports.includes(card);
+};
+
+/** 카드의 연속 이벤트에서 몇 번째인지. 덱의 카드 찾기와 같은 규칙을 쓴다(D70·D80) */
+const orderOf = (ev: IndexedEvent) => chainOrder(ev.event);
+
+/** 그 이벤트에서 읽은 힌트와 맞는 결과들(선택지 번호, 주는 스킬, 연속 이벤트가 끊기는지). 확실히 읽은 것이 없으면 빈 목록 */
+export function outcomesByHints(state: TrainingState, ev: IndexedEvent) {
+  const read = state.reads[ev.event.id];
+  if (!read?.sure || !read.got.length) return [];
+  return ev.event.choices
+    .flatMap((c) =>
+      c.outcomes.map((o) => ({
+        choice: c.index,
+        skills: o.rewards.flatMap((r) => (r.type === 'skillHint' && r.skillId ? [r.skillId] : [])),
+        ends: endsChain(o),
+      })),
+    )
+    .filter((o) => read.got.every((id) => o.skills.includes(id)));
+}
+
+/** 이벤트가 지나갔는지: 다른 이벤트로 넘어갔거나, 시간이 지나 HUD가 다시 보임 */
+export function isOver(state: TrainingState, eventId: string): boolean {
+  const seen = state.seen[eventId];
+  if (!seen) return false;
+  const cur = state.current;
+  if (cur?.eventId && cur.eventId !== eventId) return true;
+  // 지금 화면을 어느 이벤트인지 못 맞췄으면 아직 같은 이벤트일 수 있다: 시간으로만 본다
+  return Math.max(...state.turns.map((t) => t.at), 0) >= (cur?.at ?? seen.at) + EVENT_OVER_MS;
+}
+
+/** 카드마다의 연속 이벤트 진행: 본 단계보다 앞이라 지나갔는지(passed), 끊겨서 나오지 않는지(unreachable) */
+export function chainProgress(state: TrainingState, index: EventIndex) {
+  // 연속 이벤트가 끊긴 단계(카드 → 가장 이른 단계). 정하지 않은 단계에서 끊긴 것도 본다
+  const brokenAt = new Map<string, number>();
+  for (const ev of index.all) {
+    const at = orderOf(ev);
+    const card = cardOf(ev);
+    if (at == null || !card) continue;
+    const found = outcomesByHints(state, ev);
+    if (found.length && found.every((o) => o.ends))
+      brokenAt.set(card, Math.min(at, brokenAt.get(card) ?? Infinity));
+  }
+  // 카드마다 본 단계 가운데 가장 늦은 것: 그 앞 단계는 못 읽었어도 이미 지나갔다.
+  // 외출이 이어져야 나오는 이벤트는 단계 사이에도 나오므로 지나간 근거로 쓰지 않는다
+  const latest = new Map<string, number>();
+  for (const e of index.all) {
+    const card = cardOf(e);
+    const at = orderOf(e);
+    if (!card || at == null || !state.seen[e.event.id]) continue;
+    // 끊겼다고 본 뒤의 단계가 나타났으면 끊기지 않은 것이다
+    if (at > (brokenAt.get(card) ?? Infinity)) brokenAt.delete(card);
+    if (at !== Infinity) latest.set(card, Math.max(at, latest.get(card) ?? 0));
+  }
+  const passed = (ev: IndexedEvent) =>
+    (orderOf(ev) ?? Infinity) < (latest.get(cardOf(ev) ?? '') ?? 0);
+  const unreachable = (ev: IndexedEvent) => {
+    const broken = brokenAt.get(cardOf(ev) ?? '');
+    return broken != null && (orderOf(ev) ?? -1) > broken;
+  };
+  return { passed, unreachable };
+}

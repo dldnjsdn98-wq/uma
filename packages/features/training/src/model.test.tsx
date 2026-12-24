@@ -171,6 +171,21 @@ describe('표시 계산', () => {
       important: true,
       effects: ['스피드 +10', '힌트 외장 탱크 Lv1'],
     });
+    // 못 받은 힌트(TRN-14)는 있을 때만 싣는다
+    expect(on).not.toHaveProperty('missing');
+    const missing = [
+      {
+        name: '좋은 출발',
+        cards: ['서포트 A'],
+        ways: ['training' as const],
+        gone: false,
+        planned: false,
+        important: false,
+      },
+    ];
+    const more = overlaySnapshot({ ...base, eventOnScreen: false, missing });
+    expect(more).toEqual({ ...off, missing });
+    expect(JSON.parse(JSON.stringify(more))).toEqual(more);
     // 직렬화해도 같다(BroadcastChannel로 보냄)
     expect(JSON.parse(JSON.stringify(on))).toEqual(on);
     expect(isOverlaySnapshot(on)).toBe(true);

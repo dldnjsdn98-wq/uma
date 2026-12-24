@@ -146,6 +146,14 @@ export const m = {
     left: (names: readonly string[]) => `남은 이벤트: ${names.join(', ')}`,
     noneLeft: '남은 이벤트에는 없어요',
   },
+  missing: {
+    title: '못 받은 힌트',
+    ways: { training: '훈련 힌트', event: '이벤트 남음' },
+    gone: '지나감',
+    more: '모두 보기',
+    less: '접기',
+    help: '지금 덱에서 아직 못 받은 힌트예요. 앱이 못 읽은 힌트는 앱의 힌트 표에 넣으면 사라져요',
+  },
   review: {
     title: '확인 필요',
     reject: '무시',

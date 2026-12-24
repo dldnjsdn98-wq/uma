@@ -314,3 +314,17 @@
     display: none;
   }
 }
+
+/* 못 받은 힌트(TRN-14): 이름과 표시, 그 아래 카드. 긴 이름은 줄을 바꾼다 */
+.training-missing {
+  display: grid;
+  gap: var(--uma-space-1);
+  padding: var(--uma-space-2) 0;
+  overflow-wrap: anywhere;
+}
+.training-missing__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
