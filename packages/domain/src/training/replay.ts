@@ -511,9 +511,11 @@ function applySkillSeen(r: Replay, e: EntryOf<'skill-seen'>): void {
   h.hintLv = hintLv;
   h.uncertain = !sure;
   if (!sure && !known) r.rows.set(id, false);
-  // 다른 데서도 받은 힌트이면 이름만으로 정한 것이 아니다
-  if (sure)
-    r.rows.set(id, e.cost != null || r.rows.get(id) === true || (!!known && !r.rows.has(id)));
+  // 사용자가 골랐거나, 비용으로 확인했거나, 다른 데서도 받은 힌트이면 이름만으로 정한 것이 아니다
+  if (sure) {
+    const elsewhere = !!known && !r.rows.has(id);
+    r.rows.set(id, !!assigned || e.cost != null || r.rows.get(id) === true || elsewhere);
+  }
 }
 
 /** 사용자 지정 Lv */

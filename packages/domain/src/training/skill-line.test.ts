@@ -214,6 +214,9 @@ describe('기록에서', () => {
     // 고른 뒤 새로 읽은 줄은 감추지 않는다
     const later = line('z', '선행 직선', 4, null);
     expect(run([lost, pick('lead1'), later]).unresolved).toMatchObject([{ key: 'z' }]);
+    // 고른 힌트는 같은 이름의 줄이 ◎로 밝혀져도 지우지 않는다
+    const twin = line('y', '선행 직선○', 3, 98);
+    expect(run([lost, pick('lead1'), twin]).hints['lead1']!.hintLv).toBe(3);
     expect(run([lost, pick(null)])).toMatchObject({ unresolved: [], hints: {} });
   });
 
