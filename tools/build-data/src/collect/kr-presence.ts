@@ -23,7 +23,7 @@ export interface KrPresence {
 
 export async function collectKrPresence(opts: CollectOptions = {}): Promise<KrPresence> {
   // 목록은 항상 새로 받는다(출시 반영이 목적). --offline이면 캐시 사용
-  const cache = new InvenCache({ online: !opts.offline, refresh: !opts.offline });
+  const cache = new InvenCache({ online: !opts.offline, refreshAll: !opts.offline });
   const entry = await cache.listPage();
   const list = parseInvenList(entry.response);
   const presence: KrPresence = {
