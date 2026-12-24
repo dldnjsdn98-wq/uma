@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@preact/signals": "^2.11.4",
+    "@uma/capture": "workspace:*",
     "@uma/core": "workspace:*",
     "@uma/data": "workspace:*",
     "@uma/domain": "workspace:*",

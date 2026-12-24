@@ -4,13 +4,13 @@ import {
   classifyFactor,
   factorSkillId,
   factorSkillIds,
+  kinOf,
   originFinder,
   overlapFinder,
   type ClassifiedFactor,
   type FactorCatalog,
   type FactorHolder,
   type FactorOrigin,
-  type FactorOverlap,
   type OriginKind,
   type OriginRoute,
   type OverlapKind,
@@ -96,10 +96,15 @@ export function originsByRow(
 
 export interface OverlapRow {
   id: string;
+  skillId: string;
   name: string;
   stars: number | null;
   kind: Exclude<OverlapKind, 'none'>;
   routes: OriginRoute[];
+  /** 사용자가 인자작에서 뺀 같은 계열의 스킬. 덱은 계열째로 빼므로 하나라도 있으면 이 줄도 빠진 것이다 */
+  excluded: readonly string[];
+  /** 지금 목표에 도움이 되지 않는다. 뺀 스킬과 필수로 정한 스킬은 아니다. 목표가 없으면 늘 false */
+  unneeded: boolean;
 }
 
 export type MissingPart = 'goal' | 'runner' | 'deck' | 'grandparents';
@@ -126,6 +131,8 @@ export function overlapView(
   mainDeck: readonly (string | null)[],
   grandparents: readonly FactorHolder[],
   data: OriginLookups,
+  /** 이 목표에서 사용자가 필수로 정한 스킬과 인자작에서 뺀 스킬 */
+  chosen: { required: ReadonlySet<string>; excluded: ReadonlySet<string> },
 ): OverlapView {
   const runnerId = profile?.goal.runnerCardId ?? null;
   const supports = supportsOf(mainDeck, data);
@@ -135,15 +142,27 @@ export function overlapView(
       supports,
       grandparents,
       gradeOf: (id) => profile?.skills[profile.index[id] ?? -1]?.grade ?? 'none',
+      required: chosen.required,
     },
     data.index,
   );
   const out: OverlapRow[] = [];
   for (const r of rows) {
     const id = factorSkillId(r, data.index);
-    const found: FactorOverlap | null = id ? overlap(id) : null;
-    if (found && found.kind !== 'none')
-      out.push({ id: r.id, name: r.name, stars: r.stars, kind: found.kind, routes: found.routes });
+    if (!id) continue;
+    const found = overlap(id);
+    if (!found || found.kind === 'none') continue;
+    const excluded = kinOf(id, data.index).filter((k) => chosen.excluded.has(k));
+    out.push({
+      id: r.id,
+      skillId: id,
+      name: r.name,
+      stars: r.stars,
+      kind: found.kind,
+      routes: found.routes,
+      excluded,
+      unneeded: profile !== null && !excluded.length && !found.useful,
+    });
   }
   out.sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.name.localeCompare(b.name, 'ko'));
   const missing: MissingPart[] = [];

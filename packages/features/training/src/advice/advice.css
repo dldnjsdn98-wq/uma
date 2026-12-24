@@ -58,8 +58,8 @@
 .training-compare thead th:last-child {
   width: 17%;
 }
-/* 더 좁은 패널(최소 200, D149): 훈련마다 두 줄. 윗줄은 이름·목표·실패율, 아랫줄은 스탯 다섯 칸 */
-@container (max-width: 17rem) {
+/* 더 좁은 패널(최소 200, D149). 기기의 글자 크기 설정이 크면 더 일찍 나누도록 em으로 잰다(D164): 훈련마다 두 줄. 윗줄은 이름·목표·실패율, 아랫줄은 스탯 다섯 칸 */
+@container (max-width: 19.5em) {
   .training-compare :is(table, thead, tbody) {
     display: block;
   }
@@ -91,4 +91,10 @@
   .training-compare td[colspan] {
     grid-column: 3 / 6;
   }
+}
+/* 보일 추천 고르기(팝오버) */
+.training-advice-groups {
+  display: grid;
+  gap: var(--uma-space-2);
+  white-space: nowrap;
 }

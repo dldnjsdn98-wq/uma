@@ -13,6 +13,7 @@ import {
   removeSkill,
   restoreRunner,
   setAptitude,
+  dropUnconfirmed,
   setCard,
   setStat,
   toInput,
@@ -76,6 +77,13 @@ describe('주자 값', () => {
 });
 
 describe('확인하지 않은 값', () => {
+  it('비우면 확인한 값만 남는다', () => {
+    const left = dropUnconfirmed(read);
+    expect(left.stats).toEqual({ ...base.stats, power: 900 });
+    expect(left).toMatchObject({ aptitudes: { mile: 6 }, skillIds: ['1'], review: [] });
+    expect(left.cardId).toBe(read.cardId);
+  });
+
   const read: Runner = {
     ...base,
     stats: { ...base.stats, speed: 1200, power: 900 },

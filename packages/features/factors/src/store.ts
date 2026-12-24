@@ -29,6 +29,8 @@ export const factorPrefs = z.object({
   passOnly: z.boolean(),
   /** 비교에 고른 개체 id */
   compare: z.array(z.string()).max(20),
+  /** 겹침 표에 목표에 도움이 안 되는 스킬도 보이기(FAC-12). 예전 저장값에는 없다 */
+  showUnneeded: z.boolean().optional(),
 });
 export type FactorPrefs = z.infer<typeof factorPrefs>;
 

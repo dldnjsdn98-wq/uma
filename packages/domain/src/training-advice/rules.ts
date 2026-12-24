@@ -15,6 +15,7 @@ import {
 import {
   STAT_KEYS,
   type Advice,
+  type AdviceGroup,
   type AdviceInput,
   type AdviceTurn,
   type StatGap,
@@ -147,13 +148,13 @@ export const keyEvents: AdviceRule = (i) => {
 };
 
 /**
- * 규칙 목록(앞이 먼저). 한 묶음에서는 하나만 낸다: 체력·의욕을 함께 말하면 두 자리를 다 쓴다.
+ * 규칙 목록(앞이 먼저). 한 줄에서는 하나만 낸다: 체력·의욕을 함께 말하면 두 자리를 다 쓴다.
  * 기믹은 이미 기믹 카드(TRN-08)가 같은 화면에 알리므로 넣지 않는다
  */
-export const ADVICE_RULES: readonly (readonly AdviceRule[])[] = [
-  [lowEnergy, campReady, lowMood],
-  [buyBeforeEnd],
-  [statGap],
-  [buySkills],
-  [keyEvents],
+export const ADVICE_RULES: readonly { group: AdviceGroup; rules: readonly AdviceRule[] }[] = [
+  { group: 'condition', rules: [lowEnergy, campReady, lowMood] },
+  { group: 'skills', rules: [buyBeforeEnd] },
+  { group: 'stats', rules: [statGap] },
+  { group: 'skills', rules: [buySkills] },
+  { group: 'events', rules: [keyEvents] },
 ];

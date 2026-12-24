@@ -4,18 +4,23 @@
  */
 import { ADVICE_MAX } from './limits.ts';
 import { ADVICE_RULES } from './rules.ts';
-import type { Advice, AdviceInput } from './types.ts';
+import type { Advice, AdviceGroup, AdviceInput } from './types.ts';
 
 export { shortfalls } from './rules.ts';
 export * from './compare.ts';
-export type { Advice, AdviceInput, AdviceTurn, StatGap } from './types.ts';
+export { ADVICE_GROUPS } from './types.ts';
+export type { Advice, AdviceGroup, AdviceInput, AdviceTurn, StatGap } from './types.ts';
 
-/** 추천 목록(중요한 순, 최대 2개). 끝난 육성이면 빈 목록 */
-export function trainingAdvice(input: AdviceInput): Advice[] {
+/** 추천 목록(중요한 순, 최대 2개). 끝난 육성이면 빈 목록. off = 사용자가 끈 종류(자리는 다음 추천이 채운다) */
+export function trainingAdvice(
+  input: AdviceInput,
+  off: ReadonlySet<AdviceGroup> = new Set(),
+): Advice[] {
   if (input.state.ended) return [];
   const out: Advice[] = [];
-  for (const group of ADVICE_RULES) {
-    for (const rule of group) {
+  for (const { group, rules } of ADVICE_RULES) {
+    if (off.has(group)) continue;
+    for (const rule of rules) {
       const hit = rule(input);
       if (!hit) continue;
       out.push(hit);

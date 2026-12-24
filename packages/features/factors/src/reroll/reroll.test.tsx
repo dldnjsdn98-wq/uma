@@ -15,7 +15,12 @@ const fake = vi.hoisted(() => ({
 }));
 vi.mock('@uma/feature-goal/selectors', async () => {
   const { signal } = await import('@preact/signals');
-  return { activeGoalProfile: signal(null), goalProfileStatus: signal('none') };
+  return {
+    activeGoalProfile: signal(null),
+    goalProfileStatus: signal('none'),
+    activeGoalAdjustments: signal(null),
+    goalList: signal([]),
+  };
 });
 vi.mock('../data.ts', () => ({
   loadCatalog: async () =>
@@ -23,14 +28,23 @@ vi.mock('../data.ts', () => ({
   loadGuides: async () => [],
 }));
 vi.mock('../recognize/run.ts', () => ({
-  recognizeInApp: async () => (fake.recognized++, { rows: fake.rows, raw: [], skipped: 0 }),
+  recognizeInApp: async () => (
+    fake.recognized++,
+    { rows: fake.rows, raw: [], skipped: 0, unsure: [] }
+  ),
   showRecognizeFailure: (_e: unknown, aborted: boolean) =>
     aborted ? toast.show('취소') : toast.error('실패'),
 }));
 vi.mock('../image-io.ts', async (orig) => ({
   ...(await orig<object>()),
   autoCrop: () => null,
-  cropForRecognize: () => ({ width: 1, height: 1, data: new Uint8ClampedArray(4) }),
+}));
+vi.mock('../photo-input.ts', async (orig) => ({
+  ...(await orig<object>()),
+  photoForRecognize: async () => ({
+    image: { width: 1, height: 1, data: new Uint8ClampedArray(4) },
+    detail: false,
+  }),
 }));
 
 const { toast } = await import('@uma/ui');

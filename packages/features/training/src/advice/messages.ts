@@ -6,6 +6,14 @@ const n = (v: number) => v.toLocaleString('ko-KR');
 export const advice = {
   title: '추천',
   toggle: '추천 보기',
+  choose: '보일 추천 고르기',
+  groups: {
+    condition: '체력과 의욕',
+    stats: '모자란 스탯',
+    skills: '스킬 구입',
+    events: '남은 이벤트',
+    compare: '훈련 비교',
+  },
   why: '추천 이유',
   lowEnergy: {
     title: '휴식',

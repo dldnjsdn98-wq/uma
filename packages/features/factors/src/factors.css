@@ -181,6 +181,16 @@
   }
 }
 
+/* 겹침 표: 이름과 얻는 곳을 낱말 단위로 줄바꿈해 빼는 단추가 칸 밖으로 밀리지 않게(D174). 배지와 단추는 한 줄로 둔다 */
+.factors-overlap th,
+.factors-overlap td {
+  white-space: normal;
+  word-break: keep-all;
+}
+.factors-overlap td > :is(button, .uma-badge) {
+  white-space: nowrap;
+}
+
 /* 재획득 인자별 표(FAC-11): 폰에서는 짧은 표기로 바꾸고 칸 여백을 줄여 다섯 회차를 한 화면에 */
 .factors-phone {
   display: none;

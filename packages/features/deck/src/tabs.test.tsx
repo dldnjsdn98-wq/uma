@@ -1,9 +1,14 @@
 // @vitest-environment jsdom
 /** 덱 화면 탭의 동작 고정: 무엇을 보여 주고, 누르면 무엇을 저장하는지 */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/preact';
 import { initRuntime, startFeatures } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
+
+vi.mock('@uma/feature-goal/selectors', async (original) => ({
+  ...(await original<object>()),
+  goalList: { value: [{ id: 'g', name: '목표', active: true }] },
+}));
 import { deckState } from './actions.ts';
 import { CompareTab } from './CompareTab.tsx';
 import { FactorTab } from './FactorTab.tsx';
@@ -75,6 +80,44 @@ describe('인자작 덱 탭', () => {
     expect(document.activeElement).toBe(
       screen.getByLabelText('인자작 대상', { selector: 'input' }),
     );
+  });
+
+  it('뺀 스킬이 있을 때만 자리를 두고, 하나씩이나 모두 다시 넣는다(FAC-12)', async () => {
+    const view = render(<Page tab="factor" />);
+    expect(screen.queryByRole('button', { name: /^뺀 스킬/ })).toBeNull();
+    const goalId = ctxOf(saved()).profile.goal.id;
+    // 2는 직접 담은 챙길 스킬이기도 하다: 덱에서는 빠져도 담은 것은 그대로다
+    await deckState.set({
+      ...DEFAULT_DECK_STATE,
+      excluded: ['3'],
+      required: ['2'],
+      factorExcluded: { [goalId]: ['1', '2'] },
+    });
+    view.rerender(<Page tab="factor" />);
+    expect(screen.queryByRole('region', { name: '필수 스킬' })).toBeNull();
+    await click(button('뺀 스킬 3개'));
+    await click(button('스킬1 다시 넣기'));
+    expect(saved()).toMatchObject({
+      excluded: ['3'],
+      required: ['2'],
+      factorExcluded: { [goalId]: ['2'] },
+    });
+    view.rerender(<Page tab="factor" />);
+    await click(button('모두 다시 넣기'));
+    expect(saved()).toMatchObject({ excluded: [], required: ['2'], factorExcluded: {} });
+    view.rerender(<Page tab="factor" />);
+    expect(screen.queryByRole('button', { name: /^뺀 스킬/ })).toBeNull();
+  });
+
+  it('같은 계열을 따로 뺐어도 하나를 다시 넣으면 계열이 함께 돌아온다(FAC-12)', async () => {
+    const { data } = ctxOf(DEFAULT_DECK_STATE);
+    const family = (id: string) => (id === '1' || id === '2' ? ['1', '2'] : [id]);
+    await deckState.set({ ...DEFAULT_DECK_STATE, factorExcluded: { g: ['1', '2', '4'] } });
+    const index = { ...data.index, family };
+    render(<Page tab="factor" over={{ data: { ...data, index } }} />);
+    await click(button('뺀 스킬 3개'));
+    await click(button('스킬1 다시 넣기'));
+    expect(saved().factorExcluded).toEqual({ g: ['4'] });
   });
 
   it('다른 기능이 스킬을 넘기면 카드 찾기를 한 번 펼치고, 접을 수 있다(deck.wantSkills)', async () => {

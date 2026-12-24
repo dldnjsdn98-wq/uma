@@ -63,3 +63,26 @@ test('마우스를 쓰는 기기에서는 창이 낮아져도 화면을 움직�
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   expect(await list.evaluate((el) => el.style.maxHeight)).toBe('');
 });
+
+test.describe('초점이 남은 칸을 다시 누르기(D172)', () => {
+  const { width, height, withKeyboard } = DEVICES['태블릿 가로'];
+  test.use({ viewport: { width, height }, isMobile: true, hasTouch: true });
+
+  test('고른 뒤에는 닫힌 채 있고, 키보드를 닫았다가 칸을 다시 누르면 열린다', async ({ page }) => {
+    const input = await SCREENS['스킬 구입 > 스킬 추가']!(page);
+    const list = page.getByRole('listbox');
+    await input.tap();
+    await page.setViewportSize({ width, height: withKeyboard });
+    await page.getByRole('option').first().tap();
+    await expect(list).toBeHidden();
+    await expect(input).toBeFocused();
+    await page.setViewportSize({ width, height }); // 키보드만 닫는다
+    await page.waitForTimeout(300); // 늦게라도 다시 열리지 않는다
+    await expect(list).toBeHidden();
+
+    await input.tap();
+    await expect(list).toBeVisible();
+    await page.setViewportSize({ width, height: withKeyboard });
+    await expect.poll(() => visibleRows(page)).toBeGreaterThanOrEqual(4);
+  });
+});

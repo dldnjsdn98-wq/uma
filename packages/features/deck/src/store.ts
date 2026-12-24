@@ -19,11 +19,13 @@ const eventChoiceSchema = z.object({
 export type DeckEventChoice = z.infer<typeof eventChoiceSchema>;
 
 /**
- * 인자작 덱 설정(store: deck.state, v3). 추천 결과는 저장하지 않고 다시 계산한다.
+ * 인자작 덱 설정(store: deck.state, v4). 추천 결과는 저장하지 않고 다시 계산한다.
  * - trainee: 인자작 대상 육성 카드. plan은 가계도가 deck.designFor로 넘긴 계획(목표 스킬 포함)
  * - locked: 인자작 덱에서 직접 고정한 카드(칸 0~5, 5 = 대여). 나머지는 자동 설계로 채운다
  * - mainDeck: 본육성 덱 6장(5 = 대여)
  * - required·bookmarked·excluded: 덱 계산에서만 쓰는 덮어쓰기(스킬 도감의 필수·북마크와 합친다)
+ *   excluded는 모든 목표에 걸린다. 새로 넣는 곳은 없고 예전 값만 존중한다
+ * - factorExcluded: 목표 id → 그 목표의 인자작 덱에서만 뺄 스킬(v4, FAC-12). 지워진 목표의 것은 바꿀 때 정리한다
  * - eventChoices: 고정한 카드에서 고를 이벤트 선택지(v3). 고정이 풀린 카드의 것은 저장할 때 지운다
  * - shrewd: 육성 중 '수완가'(스킬 Pt 10% 할인)를 가정할지(v2)
  */
@@ -46,6 +48,7 @@ export const deckStateSchema = z.object({
   excluded: z.array(Id),
   shrewd: z.boolean(),
   eventChoices: z.array(eventChoiceSchema),
+  factorExcluded: z.record(z.string().min(1), z.array(Id)),
 });
 export type DeckState = z.infer<typeof deckStateSchema>;
 
@@ -67,18 +70,21 @@ export const DEFAULT_DECK_STATE: DeckState = {
   excluded: [],
   shrewd: false,
   eventChoices: [],
+  factorExcluded: {},
 };
 
 export const deckStore = defineStore<DeckState>({
   name: 'deck.state',
-  version: 3,
+  version: 4,
   schema: deckStateSchema,
   defaults: () => structuredClone(DEFAULT_DECK_STATE),
   migrations: {
     // v2: 수완가 토글 추가(기본 꺼짐)
-    2: (prev) => ({ ...(prev as Omit<DeckState, 'shrewd' | 'eventChoices'>), shrewd: false }),
+    2: (prev) => ({ ...(prev as object), shrewd: false }),
     // v3: 이벤트 선택지 추가(정한 것 없음)
-    3: (prev) => ({ ...(prev as Omit<DeckState, 'eventChoices'>), eventChoices: [] }),
+    3: (prev) => ({ ...(prev as object), eventChoices: [] }),
+    // v4: 목표별로 인자작에서 뺄 스킬 추가(뺀 것 없음)
+    4: (prev) => ({ ...(prev as object), factorExcluded: {} }),
   },
 });
 
@@ -99,6 +105,12 @@ export const shownDeckStore = defineStore<ShownDeck>({
   schema: shownDeckSchema,
   defaults: () => ({ key: '', slots: [...EMPTY_SLOTS] }),
 });
+
+/** 이 목표에서 사용자가 뺀 스킬(누른 것만): 그 목표에서 뺀 것 + 예전의 전역 제외 */
+export const excludedFor = (
+  state: Pick<DeckState, 'excluded' | 'factorExcluded'>,
+  goalId: string,
+): string[] => [...new Set([...state.excluded, ...(state.factorExcluded[goalId] ?? [])])];
 
 /** 목록에 id를 넣거나 뺀다(순서 유지, 중복 없음) */
 export function toggleId(list: readonly string[], id: string, on: boolean): string[] {

@@ -42,6 +42,13 @@ export interface StatGap {
   gap: number;
 }
 
+/**
+ * 켜고 끄는 단위(사용자 선택). condition = 휴식·합숙 전 회복·외출, stats = 모자란 스탯, skills = 스킬 구입,
+ * events = 남은 이벤트, compare = 훈련 비교 표
+ */
+export const ADVICE_GROUPS = ['condition', 'stats', 'skills', 'events', 'compare'] as const;
+export type AdviceGroup = (typeof ADVICE_GROUPS)[number];
+
 /** 추천 하나. 문구는 화면이 만든다 */
 export type Advice =
   | { kind: 'low-energy'; energy: number }

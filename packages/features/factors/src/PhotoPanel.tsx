@@ -93,6 +93,33 @@ export function PhotoPanel({ editor, photos, recognition }: Props) {
             </Button>
           )}
         </div>
+        {recognition.asks.map((part) => (
+          <div
+            class="factors-stack"
+            role="group"
+            aria-label={`사진 ${part.image + 1}`}
+            key={part.image}
+          >
+            <span>
+              {m.photos.unsure(part.image + 1, part.rows.length)}{' '}
+              <HelpIcon>{m.photos.unsureHelp}</HelpIcon>
+            </span>
+            <span class="uma-muted">
+              {part.rows
+                .slice(0, 4)
+                .map((r) => r.name)
+                .join(', ')}
+            </span>
+            <div class="factors-row">
+              <Button size="sm" onClick={() => recognition.settle(part, true)}>
+                {m.photos.unsureAdd}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => recognition.settle(part, false)}>
+                {m.photos.unsureDrop}
+              </Button>
+            </div>
+          </div>
+        ))}
         {!ind.composite && ind.images.length > 0 && (
           <CropFields editor={editor} photos={photos} locked={locked} />
         )}

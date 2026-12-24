@@ -133,6 +133,20 @@ describe('overlapFinder', () => {
     expect(kindOf('40', { grandparents: [] })).toBe('none');
   });
 
+  it('목표에 도움이 되는지는 같은 계열까지 보고, 사용자의 필수는 등급이 불필요여도 도움이 된다고 본다', () => {
+    const useful = (id: string, required: string[] = []) =>
+      overlapFinder({ ...main, required: new Set(required) }, index)(id)!.useful;
+    expect([useful('50'), useful('12'), useful('20'), useful('40')]).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
+    expect(useful('40', ['40'])).toBe(true);
+    // 필수로 정했다고 겹침의 갈래가 바뀌지는 않는다
+    expect(overlapFinder({ ...main, required: new Set(['40']) }, index)('40')!.kind).toBe('chance');
+  });
+
   it('겹치는 길을 모두 준다', () => {
     expect(overlapFinder(main, index)('20')!.routes).toEqual([
       { kind: 'support', cardId: 's9', via: 'hint' },
@@ -177,7 +191,7 @@ describe('overlapFinder', () => {
       { runner: null, supports: [], grandparents: [], gradeOf: () => 'none' },
       index,
     );
-    expect(none('20')).toEqual({ kind: 'none', routes: [] });
+    expect(none('20')).toEqual({ kind: 'none', routes: [], useful: false });
   });
 });
 
