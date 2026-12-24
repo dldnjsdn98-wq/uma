@@ -107,6 +107,37 @@ describe.skipIf(!hasKoreanFont)('같은 화면에서 내용만 바뀜', () => {
     ).toEqual([SR]);
   }, 120_000);
 
+  it.each([
+    ['띠 오른쪽 밖의 버블', { x: 570, y: 200, width: 70, height: 70 }],
+    ['띠 끝에 걸친 버블', { x: 440, y: 205, width: 60, height: 60 }],
+    ['제목에 위쪽이 닿은 패널', { x: 60, y: 250, width: 600, height: 300 }],
+  ])(
+    '%s: 가만히 있으면 다음 이벤트를 놓치지 않고, 새로 뜨면 나누지 않는다(D197)',
+    async (_, box) => {
+      const a = await load('hint_01');
+      const b = await load('event_support_r');
+      const at: NormRect = [box.x / 720, box.y / 1148, box.width / 720, box.height / 1148];
+      const under = (img: RgbaImage) => painted(img, box, () => [30, 34, 36, 255]);
+      const next = await run(
+        [a, a, a, b, b, b, b].map((i) => under(i)),
+        () => [at],
+      );
+      const keys = [...new Set(next.flatMap((e) => (e.type === 'training-event' ? [e.key] : [])))];
+      expect(keys).toHaveLength(2);
+      const titles = eventsOf(next).map((e) => e.title);
+      expect(titles[0]).toContain('성장의힌트');
+      expect(titles[1]).toContain('꽃집에서의');
+      // 앞 이벤트에 다음 이벤트의 선택지가 붙지 않는다
+      expect(eventsOf(next)[0]!.choices).not.toContain('물주는거도와줄까');
+
+      const same = await run([a, a, a, under(a), under(a), under(a), a, a], (k) =>
+        k >= 3 && k < 6 ? [at] : [],
+      );
+      expect(eventsOf(same)).toHaveLength(1);
+    },
+    120_000,
+  );
+
   it("이름은 그대로인 채 '획득 완료'로 바뀐 줄을 알린다(D129)", async () => {
     const before = await load('skill_top');
     // 첫 줄(획득 완료)의 오른쪽 칸을 둘째 줄에 옮긴다. 줄 간격 163px

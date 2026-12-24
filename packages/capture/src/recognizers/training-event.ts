@@ -6,7 +6,6 @@ import {
   majorityVote,
   regionSignature,
   resultInk,
-  signatureDiff,
   signatureMaxDiff,
   type Rect,
 } from '@uma/vision';
@@ -92,9 +91,9 @@ function dialogRect(frame: AnalyzedFrame): Rect | null {
 
 /**
  * 다 읽은 뒤 제목 그림의 한 칸이라도 이보다 바뀌면 제목을 다시 읽어 본다(D130). 띠 색이 같은 이벤트끼리는 평균 차이가
- * 작아(태블릿 실측 9.9) NEW_TEXT로는 모른다. 같은 제목은 흐려지거나 어두워져도 19 이하, 다른 제목은 70 이상이었다
+ * 작아(태블릿 실측 3.8~5.7) NEW_TEXT로는 모른다. 같은 제목은 흐려지거나 어두워져도 19 이하, 다른 제목은 45 이상이었다
  */
-const TITLE_CHANGED = 40;
+const TITLE_CHANGED = 30;
 /** 다시 읽은 제목이 앞의 제목과 이보다 닮았으면 같은 제목(글자 몇 개를 잘못 읽음) */
 const SAME_TITLE = 0.6;
 
@@ -108,13 +107,66 @@ const DIALOG_AGAIN_MS = 1000;
 /** 제목이 바뀐 듯할 때 선택지 읽기를 미루는 프레임 수. 넘어가는 효과는 그 안에 끝난다 */
 const SETTLE_FRAMES = 2;
 
+/**
+ * 제목 칸에서 우리 버블·패널이 걸친 끝을 잘라 낸 자리. 창의 글자나 테두리가 섞이면 제목을 못 읽거나 잘못 읽는다(D197).
+ * 창마다 오른쪽·위·아래 가운데 가장 많이 남는 쪽을 자른다. 왼쪽은 글자의 처음이라 자르지 않는다
+ */
+function uncovered(frame: AnalyzedFrame, title: Rect): Rect {
+  return (frame.info.occlusions ?? []).reduce((r, o) => {
+    if (!coveredBy([o], r, 0)) return r;
+    const [right, bottom] = [r.x + r.width, r.y + r.height];
+    const cuts: Rect[] = [
+      { ...r, width: Math.max(1, o.x - r.x) },
+      { ...r, y: o.y + o.height, height: Math.max(1, bottom - o.y - o.height) },
+      { ...r, height: Math.max(1, o.y - r.y) },
+    ].filter((c) => c.x + c.width <= right && c.y >= r.y && c.y + c.height <= bottom);
+    return cuts.sort((a, b) => b.width * b.height - a.width * a.height)[0] ?? r;
+  }, title);
+}
+
+/** 제목 띠의 그림과, 그때 우리 버블·패널이 덮고 있던 칸 */
+interface TitleView {
+  sig: Uint8Array;
+  hidden: boolean[];
+}
+
+async function viewTitle(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  title: Rect,
+): Promise<TitleView> {
+  const [cols, rows] = [32, 6];
+  const band = { ...title, width: title.width * TITLE_BAND };
+  const sig = regionSignature(await ctx.analyzer.crop(frame.info.id, band, 4096), cols, rows);
+  const [w, h] = [band.width / cols, band.height / rows];
+  const hidden = Array.from({ length: cols * rows }, (_, i) => {
+    // 창의 그림자와 자리의 반올림까지 넉넉히
+    const cell = { x: band.x + ((i % cols) - 1) * w, y: band.y + (Math.floor(i / cols) - 1) * h };
+    return covered(frame, { ...cell, width: w * 3, height: h * 3 }, 0);
+  });
+  return { sig, hidden };
+}
+
+/** 두 때에 모두 보이던 칸만 견준 차이(평균, 최대) */
+function titleDiff(a: TitleView, b: TitleView): { mean: number; max: number } {
+  let [sum, n, max] = [0, 0, 0];
+  a.sig.forEach((v, i) => {
+    if (a.hidden[i] || b.hidden[i]) return;
+    const d = Math.abs(v - b.sig[i]!);
+    sum += d;
+    n++;
+    max = Math.max(max, d);
+  });
+  return { mean: n ? sum / n : 0, max };
+}
+
 /** 이벤트 하나(같은 key)를 읽는 동안 모은 것 */
 interface EventReads {
-  titleSig: Uint8Array | null;
+  titleView: TitleView | null;
   titles: string[];
   tries: number;
   /** 다 읽은 뒤 다르게 읽힌 제목과, 그것을 읽어 본 횟수 */
-  other: { title: string | null; tries: number };
+  other: { title: string | null; tries: number; view?: TitleView };
   choices: string[];
   choiceReads: number;
   /** 제목이 바뀐 듯해 선택지를 미룬 프레임 수(이어진 것만) */
@@ -131,7 +183,7 @@ interface EventReads {
 }
 
 const newReads = (): EventReads => ({
-  titleSig: null,
+  titleView: null,
   titles: [],
   tries: 0,
   other: { title: null, tries: 0 },
@@ -257,27 +309,31 @@ const sameTitle = (a: string, b: string | null): boolean =>
 
 /**
  * 다른 화면 없이 바로 이어진 다음 이벤트인지(D130): 제목 그림이 바뀌었고 두 번 연달아 같은 다른 제목으로 읽히면 true.
- * 우리 패널·버블이 제목에 조금이라도 걸치면 그림이 바뀐 까닭을 알 수 없어 보지 않는다(D111)
+ * 우리 패널·버블이 덮은 칸은 견주지 않는다(D111): 창이 바뀐 것은 제목이 바뀐 것이 아니고, 창이 띠에 조금 걸쳤다고 다음
+ * 이벤트를 놓쳐서도 안 된다(D197)
  */
 async function titleReplaced(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
   reads: EventReads,
   rect: Rect,
-  sig: Uint8Array,
+  view: TitleView,
   title: string,
 ): Promise<boolean> {
-  if (covered(frame, rect, 0)) return false;
-  if (signatureMaxDiff(sig, reads.titleSig) <= TITLE_CHANGED) {
+  if (!reads.titleView || titleDiff(view, reads.titleView).max <= TITLE_CHANGED) {
     reads.other = { title: null, tries: 0 };
     return false;
   }
+  // 반짝임 때문에 횟수를 다 썼어도, 그 뒤에 그림이 또 바뀌면 다시 읽는다
+  const { view: tried } = reads.other;
+  if (tried && titleDiff(view, tried).max > TITLE_CHANGED) reads.other.tries = 0;
   if (reads.other.tries >= MAX_TEXT_READS) return false;
-  const r = await readRegion(frame, ctx, rect, { white: true });
+  const r = await readRegion(frame, ctx, uncovered(frame, rect), { white: true });
   const before = reads.other.title;
   const now = r.text && voteKey(r.text);
   const other = now && !sameTitle(title, now) ? now : null;
-  reads.other = { title: other, tries: reads.other.tries + 1 };
+  reads.other = { title: other, tries: reads.other.tries + 1, view };
+  ctx.debug?.(`UmaCapture title again tries=${reads.other.tries} new=${other ? 1 : 0}`);
   return !!other && !!before && sameTitle(before, other);
 }
 
@@ -350,36 +406,37 @@ export function trainingEventRecognizer(): ScreenRecognizer {
       if (covered(frame, tr, COVER_LINE)) return [];
       const v0 = vote();
       const done = v0.votes >= AGREE && !v0.conflict;
-      const band = { ...tr, width: tr.width * TITLE_BAND };
-      const titleSig = regionSignature(await ctx.analyzer.crop(frame.info.id, band, 4096));
-      const changed = !!reads.titleSig && signatureDiff(titleSig, reads.titleSig) > NEW_TEXT;
+      const view = await viewTitle(frame, ctx, tr);
+      const changed = !!reads.titleView && titleDiff(view, reads.titleView).mean > NEW_TEXT;
       /** 제목이 바뀐 듯하지만 아직 모른다 */
       let unsettled = false;
       if (!done && reads.tries < MAX_TEXT_READS) {
-        const { text } = await readRegion(frame, ctx, tr, { white: true });
+        const { text } = await readRegion(frame, ctx, uncovered(frame, tr), { white: true });
         if (changed && reads.titles.length) {
           // 띠의 그림이 달라져도 글자가 그대로면 같은 이벤트다(D178). 못 읽었으면 바뀌는 중일 수 있어 다음에 정한다
           if (!text) unsettled = true;
-          else if (reads.titles.some((t) => sameTitle(t, text))) reads.titleSig = titleSig;
+          else if (reads.titles.some((t) => sameTitle(t, text))) reads.titleView = view;
           else replace();
         } else if (changed) reset();
-        reads.titleSig ??= titleSig;
+        reads.titleView ??= view;
         reads.tries++;
         if (text) reads.titles.push(text);
       } else {
         // 다 읽은 뒤에도 제목이 바뀌면 다음 이벤트
         const title = v0.value;
         const next =
-          reads.titleSig &&
+          reads.titleView &&
           (title
             ? await attempt(ctx, 'event title', async () => {
                 if (!changed) {
-                  const replaced = await titleReplaced(frame, ctx, reads, tr, titleSig, title);
+                  const replaced = await titleReplaced(frame, ctx, reads, tr, view, title);
                   unsettled = !!reads.other.title;
                   return replaced;
                 }
-                const { text } = await readRegion(frame, ctx, tr, { white: true });
-                if (sameTitle(title, text)) reads.titleSig = titleSig;
+                const { text } = await readRegion(frame, ctx, uncovered(frame, tr), {
+                  white: true,
+                });
+                if (sameTitle(title, text)) reads.titleView = view;
                 unsettled = !text;
                 return !!text && !sameTitle(title, text);
               })
