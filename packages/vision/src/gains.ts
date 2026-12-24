@@ -3,6 +3,7 @@
  * 글자 인식 엔진과 상관없다. 순수 계산(DOM 없음).
  */
 import {
+  COLS,
   findBlobs,
   heightOf,
   parseGlyphs,
@@ -95,7 +96,7 @@ const CLOSE = 0.12;
 /** 그 칸들에서 한쪽에 치우친 정도(0 = 한가운데, 0.5 = 본과 같음). 잘못 고른 것은 0.04 이하였다 */
 const MIN_SIDE = 0.12;
 
-/** x가 본 b보다 a에 치우친 정도. 5와 6은 몇 칸만 달라 전체 평균 차이로는 갈리지 않는다 */
+/** x가 본 b보다 a에 치우친 정도. 몇 칸만 다른 글자는 전체 평균 차이로는 갈리지 않는다 */
 function lean(x: readonly number[], a: readonly number[], b: readonly number[]): number {
   let toward = 0;
   let apart = 0;
@@ -107,19 +108,37 @@ function lean(x: readonly number[], a: readonly number[], b: readonly number[]):
   return apart ? toward / apart : 0;
 }
 
+/**
+ * 5와 6·8·0은 왼쪽 아래(0부터 세어 8~9번째 줄의 왼쪽 세 칸)가 비었는지로 가른다(D177). 화면이 줄어들며 글자 윗줄이 잘리면
+ * 칸이 모두 조금씩 밀려 6도 5와 비슷해지지만, 이 자리는 5가 0.14 이하, 나머지가 0.77 이상으로 그대로다
+ */
+function leftBelow(cells: readonly number[]): number {
+  let s = 0;
+  for (const row of [8, 9]) for (let c = 0; c < 3; c++) s += cells[row * COLS + c]!;
+  return s / 6;
+}
+const OPEN_MAX = 0.3;
+const FILLED_MIN = 0.6;
+const FILLED = [0, 6, 8];
+
+/** 글자 a로 볼 까닭이 b보다 뚜렷한지 */
+function beats(cells: readonly number[], a: number, b: number): boolean {
+  if (a === 5 && FILLED.includes(b)) return leftBelow(cells) <= OPEN_MAX;
+  if (b === 5 && FILLED.includes(a)) return leftBelow(cells) >= FILLED_MIN;
+  return lean(cells, GLYPHS[a]!.cells, GLYPHS[b]!.cells) >= MIN_SIDE;
+}
+
 /** 가장 닮은 글자의 번호. 확실하지 않으면 null */
-function matchGain(cells: readonly number[], aspect: number): number | null {
+export function matchGain(cells: readonly number[], aspect: number): number | null {
   const error = (t: GlyphTemplate) =>
     t.cells.reduce((s, v, i) => s + Math.abs(v - cells[i]!), 0) / cells.length +
     Math.abs(t.aspect - aspect) / 2;
   const errors = GLYPHS.map(error);
   const best = Math.min(...errors);
   if (best > MAX_ERROR) return null;
-  const close = GLYPHS.flatMap((t, i) => (errors[i]! <= best + CLOSE ? [{ t, i }] : []));
-  const won = close.find(({ t, i }) =>
-    close.every((o) => o.i === i || lean(cells, t.cells, o.t.cells) >= MIN_SIDE),
-  );
-  return won && errors[won.i]! <= MAX_ERROR ? won.i : null;
+  const close = GLYPHS.flatMap((_, i) => (errors[i]! <= best + CLOSE ? [i] : []));
+  const won = close.find((i) => close.every((o) => o === i || beats(cells, i, o)));
+  return won !== undefined && errors[won]! <= MAX_ERROR ? won : null;
 }
 
 export interface Gain {

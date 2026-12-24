@@ -54,12 +54,18 @@ export interface PurchaseRead {
   line: number;
 }
 
-/** 이름 사전: 정규화 이름(3글자 이상) → 스킬 목록 */
+/** 이름 사전: 정규화 이름(3글자 이상)과 잘못 읽힌 꼴(가운데 × → x) → 스킬 목록 */
 export interface NameDictionary {
   readonly names: ReadonlyMap<string, readonly NamedSkill[]>;
   /** 가장 긴 정규화 이름 길이 */
   readonly maxLength: number;
 }
+
+/**
+ * 이름 가운데의 ×를 글자 인식이 x로 읽는다('앵글링×스키밍' → '앵글링x스키밍', D182).
+ * 한글·한자·가나 바로 뒤에 있고 글자가 이어지는 ×만 본다. 끝의 ×(등급)는 아니다
+ */
+const MIDDLE_TIMES = /(?<=[\p{sc=Hangul}\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}ー])×(?=\p{L})/gu;
 
 export function buildNameDictionary(skills: readonly NamedSkill[]): NameDictionary {
   const names = new Map<string, NamedSkill[]>();
@@ -71,6 +77,12 @@ export function buildNameDictionary(skills: readonly NamedSkill[]): NameDictiona
     if (list) list.push(s);
     else names.set(key, [s]);
     maxLength = Math.max(maxLength, key.length);
+  }
+  // 화면 글자의 x를 ×로 바꾸면 2열 줄의 '플랜 X  직선 가속'까지 바뀌므로, 사전에 x로 읽힌 이름을 더한다.
+  // 길이가 같아 원문 위치도 그대로다. 그 글자가 다른 스킬의 이름이면 그 스킬을 지킨다
+  for (const [key, list] of [...names]) {
+    const misread = key.replace(MIDDLE_TIMES, 'x');
+    if (!names.has(misread)) names.set(misread, list);
   }
   return { names, maxLength };
 }
