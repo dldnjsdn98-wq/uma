@@ -396,6 +396,31 @@ export interface TrainingSkillRow {
 export const TRAINING_STATS = ['speed', 'stamina', 'power', 'guts', 'wit'] as const;
 export type TrainingStat = (typeof TRAINING_STATS)[number];
 
+/** 훈련 메뉴에서 고른 훈련에 있는 얼굴 하나(우정 게이지가 달린 것만) */
+export interface TrainingPartner {
+  /**
+   * 얼굴 왼쪽 위의 유형 표시. 'none' = 표시가 없는 얼굴(게이지는 있지만 훈련 유형이 없다), null = 표시는 있는데 못 읽음.
+   * 'friend'·'group'은 아직 캡처가 없어 내지 않는다
+   */
+  type: TrainingStat | 'friend' | 'group' | 'none' | null;
+  /** 우정 게이지 0~100. 막대 길이로 잰 값이라 몇쯤 어긋날 수 있다. 못 읽었으면 null */
+  bond: number | null;
+  /** 게이지의 색. 모르는 색이거나 빈 게이지면 null(지금은 'blue'만 낸다) */
+  band: 'blue' | 'green' | 'orange' | 'max' | null;
+  /** 얼굴 오른쪽 위의 `!`(이 훈련에서 힌트를 줄 수 있음) */
+  hint: boolean;
+}
+
+/** 시나리오 무인도의 훈련 메뉴에 보이는 값. 못 읽은 칸은 null */
+export interface TrainingIsland {
+  /** 이 훈련으로 오르는 건설 Pt("+75") */
+  gain: number | null;
+  /** 다음 건설까지 남은 Pt("앞으로 n pt") */
+  left: number | null;
+  /** 평가회까지 남은 턴. 물음표로 나올 때도 null */
+  evalTurns: number | null;
+}
+
 /** `training-hud`의 칸별 확인 횟수 */
 export interface HudAgree {
   stats: number[];
@@ -489,6 +514,15 @@ export type TrainingRecognitionEvent =
       skillPt: number | null;
       /** 실패율 %. 못 읽었으면 null */
       failRate: number | null;
+      /**
+       * 고른 훈련에 있는, 우정 게이지가 달린 얼굴들. 화면 위에서부터(TRN-13 3단계). 아무도 없으면 빈 배열.
+       * 얼굴이 뜨는 자리가 조금이라도 가려졌으면 몇 명인지 알 수 없으므로 칸이 없다
+       */
+      partners?: TrainingPartner[];
+      /** 다섯 훈련 단추의 `!`(힌트). TRAINING_STATS 순. 가려진 단추는 null. 읽지 않았으면 칸이 없다 */
+      hintButtons?: (boolean | null)[];
+      /** 시나리오 무인도의 칸. 다른 시나리오이거나 그 자리가 가려졌으면 칸이 없다 */
+      island?: TrainingIsland;
     }
   | {
       type: 'training-start';
