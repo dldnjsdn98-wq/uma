@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   linkRaising: vi.fn<(id: string, r: unknown) => Promise<void>>(async () => {}),
   info: null as unknown,
   has: new Set<string>(),
+  log: [] as unknown[],
   /** 기록을 읽지 못함 */
   broken: false,
   recordState: vi.fn<(id: string) => Promise<unknown>>(),
@@ -16,8 +17,12 @@ const mocks = vi.hoisted(() => ({
   /** 앞서 넣은 값(없으면 남는 것이 없다) */
   prev: null as unknown,
 }));
-vi.mock('./state.ts', () => ({ linkRaising: mocks.linkRaising }));
+vi.mock('./state.ts', async () => {
+  const { signal } = await import('@preact/signals');
+  return { linkRaising: mocks.linkRaising, myEvents: signal([]) };
+});
 vi.mock('./record-state.ts', () => ({
+  logOf: () => mocks.log,
   recordState: mocks.recordState,
   raisingOf: (_: unknown, id: string) =>
     mocks.info && { ...(mocks.info as object), parents: [id === 'a' ? null : 'a', null] },
@@ -173,7 +178,21 @@ describe('[인자 평가에 연결]', () => {
     // 고른 개체는 그대로다
     await waitFor(() => expect(btn(m.raising.link).disabled).toBe(false));
     fireEvent.click(btn(m.raising.link));
+    pending[2]!({});
     await waitFor(() => expect(mocks.linkRaising).toHaveBeenCalledTimes(1));
+  });
+
+  it('연 뒤에 늘어난 기록도 보낸다', async () => {
+    await show();
+    pick(/개체 나/);
+    mocks.info = { ...info, hintSkillIds: ['200192', '200762'] };
+    fireEvent.click(btn(m.raising.link));
+    await waitFor(() =>
+      expect(mocks.linkRaising).toHaveBeenCalledWith(
+        'b',
+        expect.objectContaining({ hintSkillIds: ['200192', '200762'] }),
+      ),
+    );
   });
 
   it('자료를 못 읽었으면 알리고, 다시 시도하면 이어 간다(D224)', async () => {

@@ -15,8 +15,8 @@ import {
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { names, retryLoad, scenarios, skills, tiers } from './data.ts';
 import { m } from './messages.ts';
-import { raisingOf, recordState } from './record-state.ts';
-import { linkRaising } from './state.ts';
+import { logOf, raisingOf, recordState } from './record-state.ts';
+import { linkRaising, myEvents } from './state.ts';
 
 const count = (list: readonly (string | null)[]) => list.filter(Boolean).length;
 
@@ -55,23 +55,33 @@ function keptText(
   return kept.map((k) => text[k]()).join(' · ');
 }
 
-/** 기록의 상태를 화면과 같은 재료로 계산해 온다(D224). 다 읽기 전에는 undefined, 자료가 늦게 오면 다시 만든다(D155) */
+/** 기록의 상태를 화면과 같은 재료로 계산해 온다(D224). 다 읽기 전에는 undefined. 자료가 늦게 오거나(D155) 기록이 늘면 다시 만든다 */
 function useRecordState(recordId: string) {
   const [found, setFound] = useState<TrainingState | null>();
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
   useEffect(() => {
     let on = true;
-    setFound(undefined);
-    setFailed(false);
     recordState(recordId).then(
-      (s) => on && setFound(s),
+      (s) => {
+        if (!on) return;
+        setFound(s);
+        setFailed(false);
+      },
       () => on && setFailed(true),
     );
     return () => {
       on = false;
     };
-  }, [recordId, round, scenarios.value, skills.value, tiers.value]);
+  }, [
+    recordId,
+    round,
+    logOf(recordId),
+    scenarios.value,
+    skills.value,
+    tiers.value,
+    myEvents.value,
+  ]);
   const retry = () => void retryLoad().finally(() => setRound((n) => n + 1));
   return { found, failed, retry };
 }
@@ -110,7 +120,9 @@ export function LinkRaisingDialog({
     if (!asking && factorRaisings.byId(id)) return setAsking(true);
     setBusy(true);
     try {
-      await linkRaising(id, raising);
+      // 육성 중인 기록은 그 사이에도 는다: 누른 때의 것을 보낸다
+      const now = await recordState(recordId);
+      await linkRaising(id, (now && raisingOf(now, id)) ?? raising);
       toast.success(m.raising.done(factorIndividuals.byId(id)?.name ?? ''));
       onClose();
     } catch {

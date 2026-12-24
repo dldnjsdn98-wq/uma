@@ -20,13 +20,13 @@ import { activeId, activeLog, myEventIndex, records } from './state.ts';
 /** 덱 밖 주인을 더하며 다시 계산하는 횟수의 상한(보통 한두 번에 끝난다) */
 const MAX_ROUNDS = 8;
 
+/** 기록의 내용. 지금 기록은 저장보다 앞서 있을 수 있다 */
+export const logOf = (recordId: string) =>
+  recordId === activeId.value ? activeLog.value : records.value.find((r) => r.id === recordId)?.log;
+
 /** 기록이 없으면 null. 자료를 못 읽었으면 던진다 */
 export async function recordState(recordId: string): Promise<TrainingState | null> {
-  // 지금 기록은 저장보다 앞서 있을 수 있다
-  const log =
-    recordId === activeId.value
-      ? activeLog.value
-      : records.value.find((r) => r.id === recordId)?.log;
+  const log = logOf(recordId);
   if (!log) return null;
   await loadBase();
   if (!skills.value || !tiers.value || !scenarios.value.length) throw new Error('base');
