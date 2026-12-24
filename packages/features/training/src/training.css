@@ -294,3 +294,8 @@
   align-items: center;
   gap: var(--uma-space-2);
 }
+
+/* 연결 전 머리: 단추가 넓어 좁은 폭에서 제목이 한 글자씩 쪼개졌다. 제목은 한 줄로 두고 단추를 아랫줄로 내린다(D176) */
+.training-page--off .uma-page-header__title {
+  flex: 1 0 auto;
+}
