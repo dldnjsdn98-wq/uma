@@ -36,11 +36,28 @@ export const TitleOverride = z
   .strict();
 export type TitleOverride = z.infer<typeof TitleOverride>;
 
+/** 게임 화면과 다른 체력 값. 그 이벤트에서 from과 같은 체력을 모두 to로 바꾼다 */
+export const EnergyOverride = z
+  .object({
+    kind: z.enum(['chara', 'support']),
+    ownerId: z.string().regex(/^\d+$/),
+    event: z.string().min(1),
+    from: z.object({ value: z.number().int(), max: z.number().int().optional() }).strict(),
+    to: z.number().int(),
+    /** 고친 값의 출처 */
+    source: z.string().min(1),
+    reason: z.string().min(1),
+    checkedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  })
+  .strict();
+export type EnergyOverride = z.infer<typeof EnergyOverride>;
+
 export const EventOverridesFile = z
   .object({
     schemaVersion: z.literal(1),
     skillIds: z.array(SkillIdOverride),
     titles: z.array(TitleOverride),
+    energy: z.array(EnergyOverride),
   })
   .strict();
 export type EventOverridesFile = z.infer<typeof EventOverridesFile>;
@@ -97,5 +114,36 @@ export function applyTitleOverrides(
     used.add(o);
     const [original] = normalizeEvents([{ name: o.from, content: [] }], prefix, ownerId);
     return { ...e, id: original!.id, nameKo: o.to };
+  });
+}
+
+/** 체력 값을 게임 화면의 것으로 고친다. 인벤 값이 from과 다르면 그대로 두고 `used`에도 더하지 않는다 */
+export function applyEnergyOverrides(
+  events: TrainingEvent[],
+  kind: EnergyOverride['kind'],
+  ownerId: string,
+  overrides: readonly EnergyOverride[],
+  used: Set<EnergyOverride>,
+): TrainingEvent[] {
+  const mine = overrides.filter((o) => o.kind === kind && o.ownerId === ownerId);
+  if (!mine.length) return events;
+  return events.map((e) => {
+    const o = mine.find((x) => x.event === e.nameKo);
+    if (!o) return e;
+    return {
+      ...e,
+      choices: e.choices.map((c) => ({
+        ...c,
+        outcomes: c.outcomes.map((oc) => ({
+          ...oc,
+          rewards: oc.rewards.map((r) => {
+            if (r.type !== 'energy' || r.value !== o.from.value || r.max !== o.from.max) return r;
+            used.add(o);
+            const { max: _max, ...rest } = r;
+            return { ...rest, value: o.to };
+          }),
+        })),
+      })),
+    };
   });
 }
