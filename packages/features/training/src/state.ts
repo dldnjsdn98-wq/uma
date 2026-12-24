@@ -37,6 +37,8 @@ import {
   isLaterTurn,
   isSameTurn,
   hintsForBudget,
+  learnedForBudget,
+  unresolvedRows,
   hudTurn,
   latestTurn,
   raisingInfo,
@@ -74,6 +76,7 @@ import {
   loadTitleLookup,
   skillNames,
   skills,
+  tiers,
   titleLookup,
   type ExtraOwners,
 } from './data.ts';
@@ -541,13 +544,21 @@ export const setPlannedChoices = (choices: readonly PlannedChoice[] | null) => {
 /** 스킬 획득 직접 체크·해제(null = 직접 값 지움) */
 export const setAcquired = (skillId: string, acquired: boolean | null) =>
   append({ kind: 'set-acquired', skillId, acquired });
-export const rejectEntry = (key: string) => append({ kind: 'reject', target: key });
+/** '확인 필요' 한 줄에 묶인 기록 모두(D180). 묶이지 않은 기록이면 그것만 */
+const withGroup = (key: string): string[] =>
+  unresolvedRows(state.value.unresolved).find((r) => r.keys.includes(key))?.keys ?? [key];
+export const rejectEntry = (key: string) =>
+  batch(() => {
+    for (const target of withGroup(key)) append({ kind: 'reject', target });
+  });
 export const setHint = (skillId: string, hintLv: number) =>
   append({ kind: 'set-hint', skillId, hintLv });
 export const markEvent = (eventId: string, seen: boolean) =>
   append({ kind: 'mark-event', eventId, seen });
-export const assignEvent = (target: string, eventId: string | null) =>
-  append({ kind: 'assign-event', target, eventId });
+export const assignEvent = (key: string, eventId: string | null) =>
+  batch(() => {
+    for (const target of withGroup(key)) append({ kind: 'assign-event', target, eventId });
+  });
 export const assignHint = (target: string, skillId: string | null) =>
   append({ kind: 'assign-hint', target, skillId });
 export const setTurn = (turn: number, stats: (number | null)[], skillPt?: number | null) =>
@@ -563,11 +574,14 @@ export const canSendFactors = () => intents.has('factors.addIndividual');
  * open=false(육성 중): 화면 이동 없이 추천만 갱신(budgetPlan으로 읽음), open=true: 구입장을 연다.
  */
 export async function sendToBudget(open: boolean): Promise<number> {
-  const hints = hintsForBudget(state.value);
-  if (!hints.length || !canSendBudget()) return 0;
+  const hints = hintsForBudget(state.value, tiers.value);
+  const owned = learnedForBudget(state.value, tiers.value);
+  if (!(hints.length || owned.length) || !canSendBudget()) return 0;
   const pt = latestTurn(state.value)?.skillPt;
   await intents.send('skillBudget.importCandidates', {
     hints,
+    // 앞서 보낸 뒤에 배운 스킬이 구입장에 남지 않게 한다(D180)
+    ...(owned.length ? { owned } : {}),
     mode: 'merge',
     open,
     ...(pt != null ? { points: pt } : {}),

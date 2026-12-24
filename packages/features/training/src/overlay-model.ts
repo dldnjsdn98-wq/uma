@@ -17,12 +17,14 @@ import {
   type SkillDictionary,
   type TrainingState,
 } from '@uma/domain/training';
+import type { BudgetSkills } from '@uma/domain/budget';
 import type { TrainingCover } from '@uma/capture';
 import type { GoalProfile } from '@uma/schema/goal';
 import type { TrainingComparison } from '@uma/domain/training-advice';
 import type { AdviceView } from './advice/view.ts';
 import type { DeckSlotView } from './deck-view.ts';
 import { m } from './messages.ts';
+import type { MissingHintView } from './missing-view.ts';
 import {
   describeChoice,
   gradeOf,
@@ -70,6 +72,8 @@ export interface OverlaySnapshot {
   } | null;
   /** 최근에 오른 힌트(최대 6) */
   hints: { name: string; lv: number; important: boolean; uncertain: boolean }[];
+  /** 못 받은 힌트(TRN-14). 없거나 덱을 모르거나 끝난 육성이면 생략 */
+  missing?: MissingHintView[];
   /** 서포트 카드별 남은 이벤트 */
   remaining: { label: string; remaining: number; total: number; important: number }[];
   attribution: string | null;
@@ -104,6 +108,8 @@ interface SnapshotInput {
   eventOnScreen: boolean;
   events: EventIndex | null;
   skills: SkillDictionary | null;
+  /** 스킬 단계(◎를 배웠으면 ○의 힌트도 뺀다) */
+  tiers?: BudgetSkills | null;
   profile: GoalProfile | null;
   names: OwnerLabelSource | null;
   attribution: string | null;
@@ -114,6 +120,7 @@ interface SnapshotInput {
   cover?: TrainingCover;
   advice?: readonly AdviceView[];
   compare?: TrainingComparison | null;
+  missing?: readonly MissingHintView[];
 }
 
 export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
@@ -126,6 +133,7 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
     turn: s ? overlayTurn(s) : null,
     event: shown.event,
     hints: s ? overlayHints(s, i) : [],
+    ...(i.missing?.length ? { missing: [...i.missing] } : {}),
     remaining: s && i.events ? overlayRemaining(s, i.events, i) : [],
     attribution: i.attribution,
     ...(i.diag ? { diag: i.diag } : {}),
@@ -203,9 +211,10 @@ function shownEvent(
     : { event: null };
 }
 
-/** 목표 스킬 먼저, Lv 높은 순으로 6개 */
+/** 아직 배우지 않은 힌트. 목표 스킬 먼저, Lv 높은 순으로 6개 */
 function overlayHints(s: TrainingState, i: SnapshotInput): OverlaySnapshot['hints'] {
-  return hintRows(s, i.skills)
+  return hintRows(s, i.skills, { tiers: i.tiers ?? null })
+    .filter((h) => !h.acquired)
     .map((h) => ({
       name: h.name,
       lv: h.hintLv,

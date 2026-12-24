@@ -7,7 +7,6 @@
 .training-bar,
 .training-cell,
 .training-bar__switch,
-.training-stepper,
 .training-head__deck,
 .training-head__supports,
 .training-deckrow,
@@ -19,6 +18,12 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  gap: var(--uma-space-2);
+}
+/* 단추와 숫자는 좁아도 한 줄(D184) */
+.training-stepper {
+  display: inline-flex;
+  align-items: center;
   gap: var(--uma-space-2);
 }
 .training-planned {
@@ -298,4 +303,28 @@
 /* 머리 단추가 넓어 좁은 폭에서 제목이 쪼개졌다. 제목은 한 줄로 두고 단추를 아랫줄로 내린다(D176) */
 .training-page .uma-page-header__title {
   flex: 1 0 auto;
+}
+
+@media (max-width: 640px) {
+  .training-grade {
+    display: inline-block;
+    margin-top: var(--uma-space-2);
+  }
+  .training-grade--none {
+    display: none;
+  }
+}
+
+/* 못 받은 힌트(TRN-14): 이름과 표시, 그 아래 카드. 긴 이름은 줄을 바꾼다 */
+.training-missing {
+  display: grid;
+  gap: var(--uma-space-1);
+  padding: var(--uma-space-2) 0;
+  overflow-wrap: anywhere;
+}
+.training-missing__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
 }

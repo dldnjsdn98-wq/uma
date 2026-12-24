@@ -3,17 +3,19 @@
  * 바뀔 때마다 오버레이 창·안드로이드 패널로 내용을 보낸다
  */
 import { computed, effect, signal } from '@preact/signals';
-import { latestTurn, resolveScenario } from '@uma/domain/training';
+import { isFactorRun, latestTurn, missingHints, resolveScenario } from '@uma/domain/training';
+import { deckSelection, factorExcluded } from '@uma/feature-deck/selectors';
 import { factorIndividuals } from '@uma/feature-factors/selectors';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { scenarioGimmicks } from '@uma/feature-guides/selectors';
 import type { OverlayState } from '@uma/platform';
 import { getPlatform, intents } from '@uma/runtime';
 import { adviceNow, compareNow } from './advice/advice-state.ts';
-import { catalog, deckEvents, names, scenarios, skills } from './data.ts';
+import { catalog, deckEvents, names, scenarios, skills, tiers } from './data.ts';
 import { cover, eventHeld } from './frame-watch.ts';
 import { deckSlotViews, type DeckSlotView } from './deck-view.ts';
-import { gimmickCards, gimmickScreenOf, type GimmickCard } from './model.ts';
+import { missingHintViews, type MissingHintView } from './missing-view.ts';
+import { gimmickCards, gimmickScreenOf, gradeOf, type GimmickCard } from './model.ts';
 import { listenOverlayActions } from './overlay-actions.ts';
 import { overlaySnapshot, type OverlaySnapshot } from './overlay-model.ts';
 import {
@@ -54,6 +56,24 @@ export const gimmickNow = computed<GimmickCard[]>(() => {
   });
 });
 
+/** 못 받은 힌트(TRN-14). 인자작에서 뺀 스킬은 지금 육성이 인자작일 때만 뺀다: 본육성에서는 오히려 필요하다 */
+export const missingNow = computed<MissingHintView[]>(() => {
+  const s = state.value;
+  const [view, index, profile] = [catalog.value, tiers.value, activeGoalProfile.value];
+  if (!activeId.value || !view || !index) return [];
+  const excluded = isFactorRun(s, deckSelection.value) ? factorExcluded.value?.skillIds : null;
+  const list = missingHints({
+    state: s,
+    support: (id) => view.support(id),
+    card: (id) => view.card(id),
+    events: deckEvents.value?.index ?? null,
+    skills: index,
+    gradeOf: (id) => gradeOf(profile, id),
+    ...(excluded ? { excluded } : {}),
+  });
+  return missingHintViews(list, (id) => index.byId(id)?.name, names);
+});
+
 const snapshot = computed<OverlaySnapshot>(() =>
   overlaySnapshot({
     state: activeId.value ? state.value : null,
@@ -65,6 +85,7 @@ const snapshot = computed<OverlaySnapshot>(() =>
     cover: cover.value,
     events: deckEvents.value?.index ?? null,
     skills: skills.value,
+    tiers: tiers.value,
     profile: activeGoalProfile.value,
     names,
     attribution: deckEvents.value?.attribution ?? null,
@@ -74,6 +95,7 @@ const snapshot = computed<OverlaySnapshot>(() =>
     myEvents: myEventIndex.value,
     advice: adviceNow.value,
     compare: compareNow.value,
+    missing: missingNow.value,
   }),
 );
 

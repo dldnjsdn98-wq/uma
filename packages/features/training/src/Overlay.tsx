@@ -4,6 +4,7 @@ import { useState } from 'preact/hooks';
 import { AdviceCard } from './advice/AdviceCard.tsx';
 import { GimmickCards } from './Gimmicks.tsx';
 import { m } from './messages.ts';
+import { MissingHints } from './MissingHints.tsx';
 import { fmtNum as num } from './model.ts';
 import { MissedSkills, PlannedMark } from './PlannedMarks.tsx';
 import type { OverlayDeckSlot, OverlaySnapshot } from './overlay-model.ts';
@@ -38,7 +39,7 @@ function Section({ title, children }: { title: string; children: ComponentChildr
 }
 
 /**
- * 오버레이 창 내용(TRN-05): 지금 턴·스탯, 이벤트 선택지 결과(이벤트 화면일 때), 기믹, 새 힌트, 카드별 남은 이벤트, 덱.
+ * 오버레이 창 내용(TRN-05): 지금 턴·스탯, 이벤트 선택지 결과(이벤트 화면일 때), 기믹, 새 힌트, 못 받은 힌트, 카드별 남은 이벤트, 덱.
  * 앱 창이 보낸 값만 그린다(저장소·캡처 없음). 구역은 레일선과 짧은 제목으로 나눈다
  */
 export function OverlayView({
@@ -114,6 +115,7 @@ export function OverlayView({
             </Section>
           )}
           {snap.hints.length > 0 && <HintsSection hints={snap.hints} />}
+          {!!snap.missing?.length && <MissingHints rows={snap.missing} />}
           {snap.remaining.length > 0 && <RemainingSection rows={snap.remaining} />}
           {snap.deck && snap.deck.length > 0 && (
             <Section title={m.deckSkills.row}>

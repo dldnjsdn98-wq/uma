@@ -58,28 +58,35 @@ async function fillNumbers(page: Page, values: Record<string, string>) {
 
 /**
  * 색 모드를 바꾸고 화면의 움직임이 멎을 때까지 기다린다. 문서의 color-scheme은 바로 바뀌지만
- * 전환(transition)이 걸린 요소는 몇 프레임 동안 이전 색이나 중간색으로 남고, 막 뜬 토스트는
+ * 전환(transition)이 걸린 요소는 몇 프레임 동안 이전 색이나 중간색으로 남고, 막 뜬 알림은
  * 애니메이션으로 나타나는 동안 반투명하다. 끝이 없는 애니메이션(불러오는 중 표시)은 기다리지 않는다.
- * '동작 줄이기'는 켜지 않는다: 모든 요소에 짧은 전환이 걸려 글자색까지 늦게 바뀐다
+ * '동작 줄이기'는 켜지 않는다: 모든 요소에 짧은 전환이 걸려 글자색까지 늦게 바뀐다.
+ *
+ * 떠 있는 알림은 마우스를 올린 것처럼 붙잡아 둔다. 알림은 셋까지만 보이고 나머지는 줄을 서므로, 하나가
+ * 닫히면 다음 것이 재는 도중에 떠오른다. 붙잡으면 새로 뜨지 않고, 멈춘 알림의 대비도 함께 잰다
  */
-async function switchColorScheme(page: Page, colorScheme: 'light' | 'dark') {
+async function settle(page: Page, colorScheme: 'light' | 'dark') {
   await page.emulateMedia({ colorScheme });
-  await page.waitForFunction(
-    (want) =>
+  await page.waitForFunction(async (want) => {
+    // 방금 닫힌 자리에 뜰 알림이 그려질 때까지 두 프레임을 준다
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    for (const toast of document.querySelectorAll('.uma-toast'))
+      toast.dispatchEvent(new MouseEvent('mouseenter'));
+    return (
       getComputedStyle(document.documentElement).colorScheme === want &&
       !document
         .getAnimations()
         .some(
           (a) => a.playState !== 'finished' && a.effect?.getComputedTiming().endTime !== Infinity,
-        ),
-    colorScheme,
-  );
+        )
+    );
+  }, colorScheme);
 }
 
 /** 라이트와 다크 모두 axe 위반이 없다 */
 async function expectAccessible(page: Page) {
   for (const colorScheme of ['light', 'dark'] as const) {
-    await switchColorScheme(page, colorScheme);
+    await settle(page, colorScheme);
     const { violations } = await new AxeBuilder({ page }).analyze();
     expect(
       violations.flatMap((v) =>
@@ -89,6 +96,11 @@ async function expectAccessible(page: Page) {
       ),
     ).toEqual([]);
   }
+  // 붙잡은 알림을 놓는다
+  await page.evaluate(() => {
+    for (const toast of document.querySelectorAll('.uma-toast'))
+      toast.dispatchEvent(new MouseEvent('mouseleave'));
+  });
 }
 
 test('목표가 없으면 목표를 정하게 안내한다', async ({ page }) => {
