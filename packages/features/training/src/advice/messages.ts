@@ -63,6 +63,13 @@ export const advice = {
     title: (card: string) => `${card} 이벤트 남음`,
     help: '남은 이벤트에서 얻을 수 있는 핵심 스킬이에요. 선택지에 따라 달라요',
   },
+  /** 무인도의 값 */
+  island: {
+    gain: (stat: string, pt: number) => `${stat} +${pt}`,
+    gains: (list: readonly string[]) => `건설 Pt ${list.join(', ')}`,
+    left: (pt: number) => `앞으로 ${n(pt)} Pt`,
+    evalTurns: (t: number) => `평가회까지 ${t}턴`,
+  },
   compare: {
     title: '눌러 본 훈련',
     most: (names: readonly string[]) => subject(names.join(', ')),
@@ -75,15 +82,8 @@ export const advice = {
     help: '이번 턴에 눌러 본 훈련만 견줘요. 줄어드는 체력은 보지 않아요',
     marksHelp:
       '이름 옆은 우정 훈련, 우정을 쌓을 서포트 수(클래식 6월까지), !(힌트)예요. 못 읽은 것은 표시하지 않아요',
-    islandHelp: '건설 Pt와 평가회는 화면에서 읽은 값이에요',
     friendship: '우정',
     hint: '힌트',
-    island: {
-      gain: (stat: string, pt: number) => `${stat} +${pt}`,
-      gains: (list: string) => `건설 Pt ${list}`,
-      left: (pt: number) => `앞으로 ${n(pt)} Pt`,
-      evalTurns: (t: number) => `평가회까지 ${t}턴`,
-    },
     fillHelp: '목표 칸은 공략의 목표에 모자란 스탯을 채우는 양이에요',
   },
   more: (first: string, rest: number) => (rest > 0 ? `${first} 외 ${rest}개` : first),

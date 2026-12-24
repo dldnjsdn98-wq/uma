@@ -1,10 +1,9 @@
 /**
  * 훈련 비교(TRN-13 2단계): 한 턴에 눌러 본 훈련의 상승량과 실패율을 나란히 놓는다. 게임은 고른 훈련 하나의 값만
- * 보여 주므로, 안 눌러 본 훈련은 추측하지 않는다. 우정·힌트·시나리오(3단계)는 `markComparison`이 표시로 더하고
+ * 보여 주므로, 안 눌러 본 훈련은 추측하지 않는다. 우정·힌트·시나리오(3단계)는 `markComparison`이 표시로 더하고(시나리오 값은 표 밖)
  * 상승량에 섞지 않는다. 체력 변화는 보지 않는다
  */
 import type { StatName } from '../training/index.ts';
-import type { ScenarioPlan } from './scenario.ts';
 import { STAT_KEYS, type StatGap, type TrainingMenuRead } from './types.ts';
 
 /** 훈련 이름 옆 표시(3단계). 없는 것은 0·false */
@@ -37,8 +36,6 @@ export interface TrainingComparison {
   rows: TrainingRow[];
   /** 모자란 스탯을 가장 많이 채우는 훈련(같으면 여럿). 견줄 수 없거나 모두 같으면 빈 목록 */
   most: StatName[];
-  /** 시나리오의 값. 읽지 않았으면 없음 */
-  scenario?: ScenarioPlan;
 }
 
 /** 이만큼은 눌러 봐야 견준다 */

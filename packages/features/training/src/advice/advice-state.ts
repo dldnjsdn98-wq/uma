@@ -7,6 +7,7 @@ import {
   ADVICE_GROUPS,
   compareTrainings,
   markComparison,
+  scenarioPlan,
   shortfalls,
   trainingAdvice,
   type AdviceGroup,
@@ -129,6 +130,11 @@ export const compareNow = computed(() => {
   const c = compareTrainings(menuReads.value, shortfalls(i));
   return c && markComparison(c, i, adviceOff.value);
 });
+
+/** 시나리오의 값(3단계). 비교를 껐거나 하나만 눌러 봤어도 보인다 */
+export const scenarioNow = computed(() =>
+  input.value?.turn && !adviceOff.value.has('scenario') ? scenarioPlan(menuReads.value) : null,
+);
 
 export const adviceNow = computed<AdviceView[]>(() => {
   if (!input.value) return [];

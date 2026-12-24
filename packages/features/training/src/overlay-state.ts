@@ -9,7 +9,7 @@ import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { scenarioGimmicks } from '@uma/feature-guides/selectors';
 import type { OverlayState } from '@uma/platform';
 import { getPlatform, intents } from '@uma/runtime';
-import { adviceNow, compareNow } from './advice/advice-state.ts';
+import { adviceNow, compareNow, scenarioNow } from './advice/advice-state.ts';
 import { catalog, deckEvents, names, scenarios, skills, tiers } from './data.ts';
 import { cover, eventHeld } from './frame-watch.ts';
 import { deckSlotViews, type DeckSlotView } from './deck-view.ts';
@@ -82,6 +82,7 @@ const snapshot = computed<OverlaySnapshot>(() =>
     myEvents: myEventIndex.value,
     advice: adviceNow.value,
     compare: compareNow.value,
+    scenario: scenarioNow.value,
     missing: missingNow.value,
   }),
 );

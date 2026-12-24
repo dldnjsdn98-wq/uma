@@ -32,7 +32,10 @@
   display: flex;
   align-items: center;
 }
-.training-compare + .training-advice {
+.training-scenario {
+  margin: 0;
+}
+:is(.training-compare, .training-scenario) + :is(.training-advice, .training-scenario) {
   margin-top: var(--uma-space-2);
 }
 .training-compare table {

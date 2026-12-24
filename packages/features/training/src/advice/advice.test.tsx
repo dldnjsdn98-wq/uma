@@ -505,9 +505,41 @@ describe('우정·힌트·시나리오(3단계)', () => {
     expect(A.compareNow.value!.rows[3]!.marks).toMatchObject({ bond: 0, hint: true });
     await A.setAdviceGroup('hints', false);
     expect(A.compareNow.value!.rows.some((r) => r.marks)).toBe(false);
-    expect(A.compareNow.value!.scenario).toBeDefined();
+    expect(A.scenarioNow.value).not.toBeNull();
     await A.setAdviceGroup('scenario', false);
-    expect('scenario' in A.compareNow.value!).toBe(false);
+    expect(A.scenarioNow.value).toBeNull();
+    expect('scenario' in published.at(-1)!).toBe(false);
+  });
+  it('무인도 값은 하나만 눌렀거나 훈련 비교를 꺼도 보인다', async () => {
+    await A.setAdviceGroup('compare', false);
+    await A.setAdviceGroup('bond', false);
+    await A.setAdviceGroup('stats', false);
+    note(menu('guts', full));
+    const snap = published.at(-1)!;
+    expect('compare' in snap || 'advice' in snap).toBe(false);
+    render(<OverlayView snap={snap} clickThrough={false} />);
+    expect(screen.getByText('건설 Pt 근성 +75 · 앞으로 0 Pt · 평가회까지 3턴')).toBeTruthy();
+  });
+  it('같은 턴에 가려진 채 다시 누르면 앞서 읽은 값을 쓴다', () => {
+    note(menu('guts', full));
+    note(menu('guts', { gains: [6, 0, 6, 18, 0], hintButtons: [null, true, null, false, null] }));
+    expect(M.menuReads.value).toHaveLength(1);
+    expect(M.menuReads.value[0]).toMatchObject({
+      gains: [6, 0, 6, 18, 0],
+      partners: full.partners,
+      island: full.island,
+      hintButtons: [true, true, null, false, false],
+    });
+  });
+  it('턴 글자보다 먼저 온 새 턴의 값에는 앞 턴의 우정이 섞이지 않는다', () => {
+    note(menu('guts', full));
+    watchFrame('training-hud', null);
+    note(menu('guts', { hintButtons: [false, false, false, false, true] }));
+    readHud({ dateText: '클래식급 4월 후반' }, 2);
+    watchFrame('training-hud', null);
+    const [read] = M.menuReads.value;
+    expect(read!.hintButtons).toEqual([false, false, false, false, true]);
+    expect('partners' in read! || 'island' in read!).toBe(false);
   });
   it('턴이 바뀌면 함께 사라진다', () => {
     note(menu('guts', full));

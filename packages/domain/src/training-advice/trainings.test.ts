@@ -5,6 +5,7 @@ import {
   ADVICE_GROUPS,
   compareTrainings,
   markComparison,
+  scenarioPlan,
   trainingAdvice,
   type AdviceGroup,
   type AdviceInput,
@@ -239,7 +240,7 @@ describe('비교 표의 표시와 시나리오', () => {
     ]);
   });
   it('무인도는 읽은 값만. 훈련마다 다르게 읽힌 값은 뺀다', () => {
-    expect(mark(menus).scenario).toEqual({
+    expect(scenarioPlan(menus)).toEqual({
       kind: 'island',
       gains: [
         { stat: 'speed', gain: 60 },
@@ -249,12 +250,12 @@ describe('비교 표의 표시와 시나리오', () => {
       evalTurns: 3,
     });
     const blank = { gain: null, left: null, evalTurns: null };
-    expect('scenario' in mark(menus.map((r) => ({ ...r, island: blank })))).toBe(false);
+    expect(scenarioPlan(menus.map((r) => ({ ...r, island: blank })))).toBeNull();
+    expect(scenarioPlan([read('speed')])).toBeNull();
   });
   it('종류를 끄면 그 표시만 사라진다', () => {
     expect(mark(menus, {}, 'bond').rows[0]!.marks).toBeUndefined();
     expect(mark(menus, {}, 'hints').rows[1]!.marks).toBeUndefined();
-    expect('scenario' in mark(menus, {}, 'scenario')).toBe(false);
     expect(advise(menus, {}, 'bond', 'hints')).toEqual([]);
     expect(advise(menus, {}, ...ADVICE_GROUPS)).toEqual([]);
   });

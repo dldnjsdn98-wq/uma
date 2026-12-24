@@ -7,7 +7,6 @@ import { bondCount } from './bond.ts';
 import type { TrainingComparison, TrainingMarks } from './compare.ts';
 import { deckKeyHints, hintedTrainings, hintReason } from './hint.ts';
 import { BOND_MIN } from './limits.ts';
-import { scenarioPlan } from './scenario.ts';
 import type {
   Advice,
   AdviceGroup,
@@ -70,7 +69,7 @@ export function trainingRows(i: AdviceInput, off: Off): Advice[] {
   return out;
 }
 
-/** 비교 표에 우정·`!`·시나리오 값을 더한다. 읽은 칸이 없으면 받은 그대로다 */
+/** 비교 표에 우정·`!`를 더한다. 읽은 칸이 없으면 받은 그대로다 */
 export function markComparison(
   c: TrainingComparison,
   i: AdviceInput,
@@ -78,7 +77,6 @@ export function markComparison(
 ): TrainingComparison {
   const menus = latest(i);
   const hinted = off.has('hints') ? [] : hintedTrainings(menus);
-  const scenario = off.has('scenario') ? null : scenarioPlan(menus);
   const rows = c.rows.map((row) => {
     const read = off.has('bond') ? undefined : menus.find((r) => r.selected === row.stat);
     const b = read ? bondCount(read, i.turn?.turn ?? 0) : null;
@@ -90,5 +88,5 @@ export function markComparison(
     };
     return marks.friendship || marks.bond || marks.hint ? { ...row, marks } : row;
   });
-  return { ...c, rows, ...(scenario ? { scenario } : {}) };
+  return { ...c, rows };
 }

@@ -1,11 +1,6 @@
 import { HelpIcon, Icon } from '@uma/ui';
 import { STAT_KEYS, type StatName } from '@uma/domain/training';
-import type {
-  ScenarioPlan,
-  TrainingComparison,
-  TrainingMarks,
-  TrainingRow,
-} from '@uma/domain/training-advice';
+import type { TrainingComparison, TrainingMarks, TrainingRow } from '@uma/domain/training-advice';
 import { m } from '../messages.ts';
 
 const t = m.advice.compare;
@@ -16,19 +11,12 @@ const at = (s: StatName) => STAT_KEYS.indexOf(s);
  * 두 줄일 때 행을 격자로 바꾸면 표의 역할이 사라져서 role을 적어 둔다.
  * 목표를 쓸 수 없으면 목표 칸과 '가장 많이 채움'이 없다
  */
-export function CompareTable({
-  compare: { rows, most, scenario },
-}: {
-  compare: TrainingComparison;
-}) {
+export function CompareTable({ compare: { rows, most } }: { compare: TrainingComparison }) {
   const filled = rows.some((r) => r.status === 'read' && r.fill != null);
   const marked = rows.some((r) => r.marks);
-  const help = [
-    t.help,
-    ...(marked ? [t.marksHelp] : []),
-    ...(filled ? [t.fillHelp] : []),
-    ...(scenario ? [t.islandHelp] : []),
-  ].join('. ');
+  const help = [t.help, ...(marked ? [t.marksHelp] : []), ...(filled ? [t.fillHelp] : [])].join(
+    '. ',
+  );
   const title = most.length ? t.most(most.map((s) => m.stats[at(s)]!)) : t.title;
   return (
     <div class="training-compare">
@@ -70,21 +58,8 @@ export function CompareTable({
           ))}
         </tbody>
       </table>
-      {scenario && <Scenario plan={scenario} />}
     </div>
   );
-}
-
-/** 시나리오 값(3단계). 읽은 그대로이고 권하지 않는다 */
-function Scenario({ plan }: { plan: ScenarioPlan }) {
-  const { gains, left, evalTurns } = plan;
-  const parts = [
-    gains.length &&
-      t.island.gains(gains.map((g) => t.island.gain(m.statsShort[at(g.stat)]!, g.gain)).join(', ')),
-    left != null && t.island.left(left),
-    evalTurns != null && t.island.evalTurns(evalTurns),
-  ].filter(Boolean);
-  return <span class="uma-muted uma-num">{parts.join(' · ')}</span>;
 }
 
 /** 이름 옆 표시: 글자·숫자·아이콘 모양으로 구분한다(색만으로 구분하지 않음). 좁아서 우정 훈련이면 쌓을 수는 뺀다 */

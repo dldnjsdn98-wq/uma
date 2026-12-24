@@ -10,7 +10,7 @@ import type { Advice, AdviceGroup, AdviceInput } from './types.ts';
 export { shortfalls } from './rules.ts';
 export * from './compare.ts';
 export { markComparison } from './trainings.ts';
-export type { ScenarioPlan } from './scenario.ts';
+export { scenarioPlan, type ScenarioPlan } from './scenario.ts';
 export { ADVICE_GROUPS } from './types.ts';
 export type {
   Advice,
