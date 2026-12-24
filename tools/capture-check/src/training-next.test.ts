@@ -22,6 +22,7 @@ const DIR = path.join(ROOT, 'fixtures/capture/tablet');
 
 async function load(name: string): Promise<RgbaImage> {
   const { data, info } = await sharp(path.join(DIR, `tablet_${name}.jpg`))
+    .resize({ width: 720, height: 1148, fit: 'fill' })
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });
@@ -137,6 +138,26 @@ describe.skipIf(!hasKoreanFont)('같은 화면에서 내용만 바뀜', () => {
     },
     120_000,
   );
+
+  it('"성장의 힌트" 바로 뒤의 "전설급 회식!?"을 새 이벤트로 읽고 선택지 셋을 붙인다(D197)', async () => {
+    const [before, after] = [await load('hint_01'), await load('event_legend_dinner')];
+    /** 화면을 dy픽셀 올린다: 글자가 견주는 칸에 걸리는 자리에 따라 차이가 달라진다 */
+    const lifted = (img: RgbaImage, dy: number): RgbaImage => {
+      const data = new Uint8ClampedArray(img.data);
+      data.copyWithin(0, dy * img.width * 4);
+      return { ...img, data };
+    };
+    for (const dy of [0, 1, 2]) {
+      const [a, b] = [lifted(before, dy), lifted(after, dy)];
+      const got = eventsOf(await run([a, a, a, b, b, b, b]));
+      expect(got, `${dy}`).toHaveLength(2);
+      expect(got[1]).toEqual({
+        title: '전설급회식',
+        choices: ['세인트라이트에게말을건다', '스피드심볼리에게말을건다', '하이세이코에게말을건다'],
+      });
+      expect(got[0]!.choices.join()).not.toContain('말을건다');
+    }
+  }, 120_000);
 
   it("이름은 그대로인 채 '획득 완료'로 바뀐 줄을 알린다(D129)", async () => {
     const before = await load('skill_top');

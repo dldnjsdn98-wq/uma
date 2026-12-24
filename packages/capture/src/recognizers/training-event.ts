@@ -91,9 +91,11 @@ function dialogRect(frame: AnalyzedFrame): Rect | null {
 
 /**
  * 다 읽은 뒤 제목 그림의 한 칸이라도 이보다 바뀌면 제목을 다시 읽어 본다(D130). 띠 색이 같은 이벤트끼리는 평균 차이가
- * 작아(태블릿 실측 3.8~5.7) NEW_TEXT로는 모른다. 같은 제목은 흐려지거나 어두워져도 19 이하, 다른 제목은 45 이상이었다
+ * 작아(태블릿 실측 3~6) NEW_TEXT로는 모른다. 칸이 크면 글자 수와 자리가 비슷한 제목이 묻힌다: 32×6에서는 '성장의 힌트'와
+ * '전설급 회식!?'의 차이가 38~41이었다(D197). 64×10에서 같은 제목은 흐려지거나 어두워져도 24 이하, 다른 제목은 85 이상
  */
-const TITLE_CHANGED = 30;
+const TITLE_GRID = [64, 10] as const;
+const TITLE_CHANGED = 45;
 /** 다시 읽은 제목이 앞의 제목과 이보다 닮았으면 같은 제목(글자 몇 개를 잘못 읽음) */
 const SAME_TITLE = 0.6;
 
@@ -135,15 +137,24 @@ async function viewTitle(
   ctx: RecognizerContext,
   title: Rect,
 ): Promise<TitleView> {
-  const [cols, rows] = [32, 6];
+  const [cols, rows] = TITLE_GRID;
   const band = { ...title, width: title.width * TITLE_BAND };
   const sig = regionSignature(await ctx.analyzer.crop(frame.info.id, band, 4096), cols, rows);
   const [w, h] = [band.width / cols, band.height / rows];
-  const hidden = Array.from({ length: cols * rows }, (_, i) => {
-    // 창의 그림자와 자리의 반올림까지 넉넉히
-    const cell = { x: band.x + ((i % cols) - 1) * w, y: band.y + (Math.floor(i / cols) - 1) * h };
-    return covered(frame, { ...cell, width: w * 3, height: h * 3 }, 0);
-  });
+  // 창의 그림자와 자리의 반올림까지 넉넉히
+  const pad = band.height * 0.2;
+  const hidden = Array.from({ length: cols * rows }, (_, i) =>
+    covered(
+      frame,
+      {
+        x: band.x + (i % cols) * w - pad,
+        y: band.y + Math.floor(i / cols) * h - pad,
+        width: w + pad * 2,
+        height: h + pad * 2,
+      },
+      0,
+    ),
+  );
   return { sig, hidden };
 }
 
@@ -166,7 +177,7 @@ interface EventReads {
   titles: string[];
   tries: number;
   /** 다 읽은 뒤 다르게 읽힌 제목과, 그것을 읽어 본 횟수 */
-  other: { title: string | null; tries: number; view?: TitleView };
+  other: { title: string | null; tries: number; view?: TitleView; at?: number };
   choices: string[];
   choiceReads: number;
   /** 제목이 바뀐 듯해 선택지를 미룬 프레임 수(이어진 것만) */
@@ -325,14 +336,18 @@ async function titleReplaced(
     return false;
   }
   // 반짝임 때문에 횟수를 다 썼어도, 그 뒤에 그림이 또 바뀌면 다시 읽는다
-  const { view: tried } = reads.other;
-  if (tried && titleDiff(view, tried).max > TITLE_CHANGED) reads.other.tries = 0;
-  if (reads.other.tries >= MAX_TEXT_READS) return false;
+  const { view: tried, at = 0 } = reads.other;
+  if (reads.other.tries >= MAX_TEXT_READS) {
+    // 계속 반짝이는 동안 프레임마다 읽지 않게 뜸하게
+    if (frame.at - at < DIALOG_AGAIN_MS) return false;
+    if (!tried || titleDiff(view, tried).max <= TITLE_CHANGED) return false;
+    reads.other.tries = 0;
+  }
   const r = await readRegion(frame, ctx, uncovered(frame, rect), { white: true });
   const before = reads.other.title;
   const now = r.text && voteKey(r.text);
   const other = now && !sameTitle(title, now) ? now : null;
-  reads.other = { title: other, tries: reads.other.tries + 1, view };
+  reads.other = { title: other, tries: reads.other.tries + 1, view, at: frame.at };
   ctx.debug?.(`UmaCapture title again tries=${reads.other.tries} new=${other ? 1 : 0}`);
   return !!other && !!before && sameTitle(before, other);
 }
