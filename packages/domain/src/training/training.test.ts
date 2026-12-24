@@ -1993,6 +1993,47 @@ describe('확인 필요: 거듭 읽은 이벤트는 한 줄(D180, 실기기 APK 
   });
 });
 
+describe('선택지가 없는 모르는 이벤트는 확인 필요에 보이지 않는다(D194)', () => {
+  const TWO = ['함께 달리자', '오늘은 쉬자'];
+  const ev = (key: string, title: string, choices: string[] = []) =>
+    E(key, { kind: 'event', title, choices });
+  const run = (...log: TrainingEntry[]) => replay(log, ctx);
+  const shown = (s: ReturnType<typeof run>) =>
+    unresolvedRows(s.unresolved)
+      .filter((r) => r.needsReview)
+      .map((r) => r.text);
+  const A = '스틸 인 러브 등장!';
+
+  it('선택지를 읽은 이벤트와 힌트 줄만 남는다. 기록과 대조할 목록은 그대로다', () => {
+    const s = run(
+      ev('a', A),
+      ev('b', '무인도 프로젝트, 시동!', TWO),
+      // 배경 그림을 글자로 읽은 것
+      ev('c', '레이스를 마치고', ['7 2 ㅋ', '||']),
+      E('h', { kind: 'hint', text: '없는 스킬 이름의 힌트 Lv이 올랐다' }),
+    );
+    expect(shown(s)).toEqual(['무인도 프로젝트, 시동!', '없는 스킬 이름의 힌트 Lv이 올랐다']);
+    expect(s.unresolved.map((u) => u.key)).toEqual(['a', 'b', 'c', 'h']);
+  });
+
+  it('선택지가 늦게 읽히면 그때 들어온다: 같은 기록의 갱신, 같은 묶음의 다른 기록', () => {
+    expect(shown(run(ev('a', A)))).toEqual([]);
+    expect(shown(run(ev('a', A), ev('a', A, TWO)))).toEqual([A]);
+    const s = run(ev('a', A), ev('b', '스틸 안 러브 등장!', TWO), ev('c', A));
+    expect(shown(s)).toEqual([A]);
+    expect(unresolvedRows(s.unresolved)[0]!.keys).toEqual(['a', 'b', 'c']);
+  });
+
+  it('본 이벤트와 남은 이벤트의 계산은 달라지지 않는다', () => {
+    const known = ev('k', '모퉁이에선 조심할게요!');
+    const only = run(known);
+    const more = run(ev('a', A), known, ev('b', '전혀 다른 이야기'));
+    expect(Object.keys(more.seen)).toEqual(Object.keys(only.seen));
+    expect(Object.keys(only.seen)).toHaveLength(1);
+    expect(remainingEvents(more, ctx.events!)).toEqual(remainingEvents(only, ctx.events!));
+  });
+});
+
 describe('끝의 ○를 다르게 읽은 힌트(D187, 실기기 APK 129)', () => {
   const dict = buildSkillDictionary([
     { id: '200161', name: '진창길◎', cost: 110 },

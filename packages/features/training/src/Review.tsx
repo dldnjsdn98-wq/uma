@@ -8,8 +8,8 @@ import { eventName, ownerLabel } from './model.ts';
 import { assignEvent, assignHint, rejectEntry, state } from './state.ts';
 
 export function Unresolved({ kind }: { kind: 'event' | 'hint' }) {
-  const list = unresolvedRows(state.value.unresolved).filter((u) =>
-    kind === 'hint' ? u.kind !== 'event' : u.kind === 'event',
+  const list = unresolvedRows(state.value.unresolved).filter(
+    (u) => u.needsReview && (kind === 'event') === (u.kind === 'event'),
   );
   const [target, setTarget] = useState<string | null>(null);
   if (!list.length) return null;
