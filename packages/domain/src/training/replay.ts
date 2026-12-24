@@ -65,7 +65,7 @@ interface Replay {
   lost: { group: string; turn: number | null; at: number; titles: string[] } | null;
   acquired: Map<string, AcquiredState>;
   /** 스킬 화면에서 읽은 줄(기록 순): 쓴 Pt로 짐작한 것보다 뒤에 읽은 것이 이긴다(D188) */
-  lines: { seq: number; skillId: string; acquired: boolean }[];
+  lines: { seq: number; skillId: string; priced: boolean }[];
   /** 획득을 직접 정한 마지막 기록의 순번 */
   manualAt: Map<string, number>;
   /**
@@ -369,7 +369,7 @@ function applySkillSeen(r: Replay, e: EntryOf<'skill-seen'>): void {
   if (!e.name || (e.acquired == null && e.hintLv == null)) return;
   const m = r.ctx.skills?.match(e.name);
   if (m && !m.ambiguous && (e.acquired || e.cost != null))
-    r.lines.push({ seq: e.seq, skillId: m.skill.id, acquired: !!e.acquired });
+    r.lines.push({ seq: e.seq, skillId: m.skill.id, priced: e.cost != null });
   if (e.acquired != null && m && !m.ambiguous && !r.acquired.get(m.skill.id)?.manual)
     r.acquired.set(m.skill.id, { acquired: e.acquired, manual: false });
   if (e.hintLv == null) return;
@@ -393,12 +393,12 @@ function applySpent(r: Replay, spent: readonly EntryOf<'spent'>[]): SpentAsk[] {
         ...e,
         later(id) {
           const line = r.lines.find((x) => x.skillId === id && x.seq > e.seq);
-          return line ? (line.acquired ? 'acquired' : 'cost') : null;
+          return line ? (line.priced ? 'cost' : 'acquired') : null;
         },
         manual(id) {
           const a = r.acquired.get(id);
           return a?.manual
-            ? { acquired: a.acquired, after: (r.manualAt.get(id) ?? 0) > e.seq }
+            ? { acquired: a.acquired, after: (r.manualAt.get(id) ?? 0) > e.from }
             : null;
         },
       },
@@ -409,7 +409,7 @@ function applySpent(r: Replay, spent: readonly EntryOf<'spent'>[]): SpentAsk[] {
     else
       for (const id of found.learned)
         if (!r.acquired.has(id))
-          r.acquired.set(id, { acquired: true, manual: false, inferred: true });
+          r.acquired.set(id, { acquired: true, manual: false, inferred: e.key });
   }
   return asks;
 }

@@ -276,7 +276,7 @@ describe('육성 도우미 화면', () => {
   it('쓴 Pt로 배운 스킬을 가리지 못하면 눌러 고르고, 무시할 수 있다(D188)', () => {
     const row = { name: '외장 탱크', cost: 162, hintLv: 1, acquired: false, old: false };
     const spend = (key: string) =>
-      S.append({ kind: 'spent', turn: 32, points: 162, rows: [row] }, key);
+      S.append({ kind: 'spent', turn: 32, points: 162, rows: [row], from: 0, unread: false }, key);
     spend('s1');
     show();
     const ask = () => screen.queryByText(m.review.spent(162));
@@ -287,6 +287,10 @@ describe('육성 도우미 화면', () => {
     fireEvent.click(btn('외장 탱크'));
     expect(S.state.value.acquired['200762']).toEqual({ acquired: true, manual: true });
     expect(ask()).toBeNull();
+    // 잘못 골랐으면 되돌린다
+    fireEvent.click(btn(m.hints.undo));
+    expect(S.state.value.acquired['200762']).toBeUndefined();
+    expect(ask()).toBeTruthy();
   });
 
   it('거듭 읽은 못 맞춘 이벤트는 한 줄이고, 고르기와 무시가 모두에 적용된다(D180)', () => {

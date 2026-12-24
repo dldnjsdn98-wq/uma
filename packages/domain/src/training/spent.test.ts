@@ -44,6 +44,8 @@ const spent = (points: number, ...rows: SpentRow[]): TrainingEntryBody => ({
   turn: 8,
   points,
   rows,
+  from: 0,
+  unread: false,
 });
 const read = (name: string, cost: number | null): TrainingEntryBody => ({
   kind: 'skill-seen',
@@ -66,7 +68,7 @@ const learned = (s: ReturnType<typeof run>) =>
 describe('쓴 Pt로 배운 스킬 가리기(D188)', () => {
   it('맞는 것이 하나뿐이면 배운 것이다. 힌트 표와 구입장에서도 정리된다', () => {
     const s = run(spent(112, eater, tank, start));
-    expect(s.acquired).toEqual({ '1': { acquired: true, manual: false, inferred: true } });
+    expect(s.acquired).toEqual({ '1': { acquired: true, manual: false, inferred: 'k3' } });
     expect(s.spentAsks).toEqual([]);
     expect(hintRows(s, skills, { tiers }).find((r) => r.skillId === EATER)).toMatchObject({
       acquired: true,
@@ -176,6 +178,67 @@ describe('쓴 Pt로 배운 스킬 가리기(D188)', () => {
       { skills: buildSkillDictionary(six) },
     );
     expect(s.spentAsks).toEqual([]);
+  });
+
+  it('스킬 화면에 있는 동안 직접 체크한 스킬의 비용도 뺀다', () => {
+    const tick: TrainingEntryBody = { kind: 'set-acquired', skillId: EATER!, acquired: true };
+    const body = spent(112, eater, noRegret);
+    expect(learned(run(tick, body))).toEqual([EATER]);
+    // 들어가기 전에 체크했으면 이번에 산 것이 아니다
+    expect(learned(run(tick, { ...body, from: 4 } as TrainingEntryBody))).toEqual([
+      EATER,
+      NOREGRET,
+    ]);
+    // 배우지 않은 것으로 고쳤어도 실제로 '획득'으로 읽었으면 그 비용이다
+    const got = spent(112, { ...eater, acquired: true }, noRegret);
+    expect(learned(run({ ...tick, acquired: false } as TrainingEntryBody, got))).toEqual([]);
+  });
+
+  it('다른 턴에 배운 스킬 때문에 앞에서 정한 것이 뒤집히지 않는다', () => {
+    const first = spent(112, eater, noRegret);
+    const priced = read('미련 없음', 112);
+    expect(learned(run(first, priced))).toEqual([EATER]);
+    const tick: TrainingEntryBody = { kind: 'set-acquired', skillId: NOREGRET!, acquired: true };
+    expect(learned(run(first, priced, tick)).sort()).toEqual([EATER, NOREGRET]);
+    // 같은 줄이 제자리에서 '획득 완료'로 바뀜(같은 key의 기록은 하나로 합쳐진다)
+    const at = (b: TrainingEntryBody, key: string, seq: number) =>
+      ({ ...b, key, seq, at: seq }) as TrainingEntry;
+    const s = replay(
+      [
+        at({ kind: 'set-hint', skillId: EATER!, hintLv: 3 }, 'h', 1),
+        at(first, 'p', 2),
+        at(priced, 'row', 3),
+        at(read('미련 없음', null), 'row', 4),
+      ],
+      { skills, tiers },
+    );
+    expect(learned(s).sort()).toEqual([EATER, NOREGRET]);
+  });
+
+  it('상위 단계의 비용에 든 아래 단계는 두 번 빼지 않고, 함께 산 것으로도 보지 않는다', () => {
+    const hi = line('코너 회복◎', 200, 0);
+    const lo = line('코너 회복○', 90, 0);
+    const done = { acquired: true };
+    expect(learned(run(spent(312, { ...hi, ...done }, { ...lo, ...done }, eater)))).toEqual([
+      EATER,
+    ]);
+    // ○를 먼저 사서 ◎가 자기 비용만 남았으면 둘 다 뺀다
+    const own = { ...line('코너 회복◎', 110, 0), ...done };
+    expect(learned(run(spent(312, own, { ...lo, ...done }, eater)))).toEqual([EATER]);
+    expect(learned(run(spent(290, hi, lo)))).toEqual([]);
+  });
+
+  it('읽지 못한 줄이 있거나, 이름이 흐리거나, 획득한 줄의 비용이 맞지 않으면 묻기만 한다', () => {
+    const cases = [
+      { ...spent(112, eater, tank), unread: true },
+      spent(112, line('스태미너 이터', 112, 3), tank),
+      spent(156, line('외장 탱크', 44, 2, { acquired: true }), eater),
+    ] as TrainingEntryBody[];
+    for (const body of cases) {
+      const s = run(body);
+      expect(learned(s)).toEqual([]);
+      expect(s.spentAsks[0]?.options).toEqual([[EATER]]);
+    }
   });
 
   it('비용을 확인할 자료가 없으면 묻기만 한다', () => {

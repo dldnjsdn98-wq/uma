@@ -552,6 +552,12 @@ export const setLearned = (skillIds: readonly string[]) =>
   batch(() => {
     for (const id of skillIds) setAcquired(id, true);
   });
+/** 획득 표시를 되돌린다: 직접 정한 것이면 지우고, 쓴 Pt로 알아낸 것이면 그 기록을 무시한다(D188) */
+export function undoLearned(skillId: string): void {
+  const a = state.value.acquired[skillId];
+  if (a?.manual) setAcquired(skillId, null);
+  else if (a?.inferred) rejectEntry(a.inferred);
+}
 /** '확인 필요' 한 줄에 묶인 기록 모두(D180). 묶이지 않은 기록이면 그것만 */
 const withGroup = (key: string): string[] =>
   unresolvedRows(state.value.unresolved).find((r) => r.keys.includes(key))?.keys ?? [key];
@@ -756,10 +762,16 @@ export async function startLive(source: FrameSource): Promise<void> {
     if (!t || t.turn === UNKNOWN_TURN || t.skillPt === null) return null;
     if (state.value.ended || hud?.skillPt !== t.skillPt || (hud.agree?.skillPt ?? 0) < 2)
       return null;
-    return { turn: t.turn, skillPt: t.skillPt };
+    return {
+      run: activeId.value!,
+      seq: nextSeq(activeLog.value) - 1,
+      turn: t.turn,
+      skillPt: t.skillPt,
+    };
   };
-  const noteSpent = () => {
-    const now = ptNow();
+  /** 이 화면에서 새로 확인한 Pt만 본다: 확인을 기다리는 동안에는 앞의 Pt가 온다 */
+  const noteSpent = (hud: HudEntry['body']) => {
+    const now = (hud.agree?.skillPt ?? 0) >= 2 ? ptNow() : null;
     const spent = now && visit.hud(now);
     if (!spent) return;
     append(spent, `${conn}:spent:${nextSeq(activeLog.value)}`);
@@ -800,6 +812,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       }
       if (e.type === 'training-skill-rows') {
         onSkillRows(e);
+        visit.visible(e);
         return;
       }
       if (e.type === 'training-menu') {
@@ -866,7 +879,7 @@ export async function startLive(source: FrameSource): Promise<void> {
         visit.row(e, !!known && !!state.value.acquired[known.skill.id]?.acquired);
       }
       append(x.body, `${conn}:${x.key}`);
-      if (isHud(x)) noteSpent();
+      if (isHud(x)) noteSpent(x.body);
       if (isHud(x) && menus.length) settleMenus();
       if (diagOn.value) {
         const line = matchDiag(x.body, {

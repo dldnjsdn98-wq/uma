@@ -101,7 +101,16 @@ export type TrainingEntryBody =
   /** 그 턴에 눌러 본 훈련 모두(추정 행동에 쓴다, D169). 턴마다 하나: key `menu:<턴>` */
   | { kind: 'menu'; turn: number; reads: readonly MenuGains[] }
   /** 스킬 화면에 다녀와 Pt가 줄었음(D188). HUD 기록은 턴마다 하나라 앞의 Pt가 덮이므로 따로 남긴다 */
-  | { kind: 'spent'; turn: number; points: number; rows: readonly SpentRow[] }
+  | {
+      kind: 'spent';
+      turn: number;
+      points: number;
+      rows: readonly SpentRow[];
+      /** 스킬 화면에 들어갈 때의 마지막 기록 순번 */
+      from: number;
+      /** 보였는데 이름을 끝내 읽지 못한 줄이 있음(패널에 가려짐 등) */
+      unread: boolean;
+    }
   // ── 사용자 ──
   | { kind: 'deck'; deck: Partial<TrainingDeck> }
   | { kind: 'reject'; target: string }
@@ -240,8 +249,8 @@ export interface AcquiredState {
   acquired: boolean;
   /** 사용자가 직접 체크·해제함 */
   manual: boolean;
-  /** 화면에서 읽은 것이 아니라 쓴 Pt로 알아냄(D188) */
-  inferred?: boolean;
+  /** 화면에서 읽은 것이 아니라 쓴 Pt로 알아냈으면 그 `spent` 기록의 key(D188) */
+  inferred?: string;
 }
 
 export interface TrainingContext {

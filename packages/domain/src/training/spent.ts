@@ -20,6 +20,9 @@ import type { HintState, SpentAsk, SpentRow } from './session-types.ts';
 /** 고르게 보일 후보의 최대 수. 더 많으면 골라 달라고 하지 않는다 */
 const MAX_OPTIONS = 4;
 
+/** 이보다 덜 비슷한 이름은 스스로 정하는 데 쓰지 않는다(스킬 줄의 '확인 필요'와 같은 기준) */
+const SURE_NAME = 0.85;
+
 /** `spent` 기록 하나와, 그 뒤에 알게 된 것 */
 export interface SpentInput {
   key: string;
@@ -27,7 +30,9 @@ export interface SpentInput {
   rows: readonly SpentRow[];
   /** 그 뒤에 스킬 화면에서 처음 읽은 상태. 실제로 읽은 것이 짐작을 이긴다 */
   later: (skillId: string) => 'cost' | 'acquired' | null;
-  /** 사용자가 획득을 직접 정한 것. after = 이 기록보다 뒤에 정함 */
+  /** 보였는데 이름을 읽지 못한 줄이 있음 */
+  unread: boolean;
+  /** 사용자가 획득을 직접 정한 것. after = 이 스킬 화면에 들어간 뒤에 정함 */
   manual: (skillId: string) => { acquired: boolean; after: boolean } | null;
 }
 
@@ -88,7 +93,7 @@ export function explainSpent(
   e: SpentInput,
   ctx: SpentContext,
 ): { learned: string[] } | { ask: SpentAsk } | null {
-  let unsure = false;
+  let unsure = e.unread;
   const unknown: Item[] = [];
   const byId = new Map<string, SpentRow & { sure: boolean }>();
   for (const row of e.rows) {
@@ -98,6 +103,7 @@ export function explainSpent(
       if (row.cost) unknown.push({ id: null, cost: row.cost });
       continue;
     }
+    if (m.score < SURE_NAME) unsure = true;
     // 같은 스킬을 여러 번 읽었으면(스크롤, 다시 들어옴) 하나로
     const { id } = m.skill;
     const was = byId.get(id);
@@ -111,42 +117,55 @@ export function explainSpent(
     });
   }
 
-  let left = e.points;
+  /** 비용에 아래 단계가 들어 있으면 그 단계들(이미 배웠으면 자기 비용만 보인다) */
+  const lowerOf = (id: string) => (ctx.tiers ? purchaseLower(ctx.tiers, id) : []);
+  const included = (id: string) => {
+    const row = byId.get(id)!;
+    const base = ctx.tiers?.byId(id)?.cost;
+    const alone = STATUS_DISCOUNTS.some((d) => hintCost(base, row.hintLv, d) === row.cost);
+    return alone ? [] : lowerOf(id);
+  };
+
   const items: (Item & { id: string })[] = [];
   const bought: string[] = [];
   for (const [id, row] of byId) {
     const manual = e.manual(id);
     const later = e.later(id);
-    if (manual ? !manual.acquired || !manual.after : !row.acquired && later === 'cost') continue;
-    if (manual || row.acquired || later === 'acquired') {
-      if (row.cost) {
-        left -= row.cost;
-        bought.push(id);
-      } else if (!row.old) unsure = true;
+    const seen = row.acquired && !row.old;
+    // 뒤에 살 수 있는 줄로 읽혔으면 이번에 배운 것이 아니다
+    if (!seen && later === 'cost') continue;
+    // 전부터 배웠거나, 배우지 않은 것으로 고친 스킬
+    if (!seen && (row.old || (manual && !(manual.acquired && manual.after)))) continue;
+    if (seen || manual || later === 'acquired') {
+      bought.push(id);
+      if (row.cost == null || !row.sure) unsure = true;
       continue;
     }
     if (!row.cost || !row.sure) unsure = true;
     if (row.cost) items.push({ id, cost: row.cost });
   }
+  // 상위 단계의 비용에 든 아래 단계는 따로 빼지 않는다
+  const covered = new Set(bought.flatMap(included));
+  const paid = bought.filter((id) => !covered.has(id));
+  const left = e.points - paid.reduce((sum, id) => sum + (byId.get(id)!.cost ?? 0), 0);
   if (left <= 0) return null;
-  // 상위 단계를 배웠으면 아래 단계도 그 비용에 들어 있다
-  const lowerOf = (id: string) => (ctx.tiers ? purchaseLower(ctx.tiers, id) : []);
-  const covered = new Set(bought.flatMap(lowerOf));
   const open = items.filter((x) => !covered.has(x.id));
 
+  /** 상위 단계와 그 비용에 든 아래 단계를 함께 산 것으로 볼 수 없다 */
+  const possible = (ids: readonly string[]) =>
+    !ids.some((id) => included(id).some((low) => ids.includes(low)));
   const only = onlySubset<Item>([...open, ...unknown], left);
   if (!only) return null;
-  if (only !== 'many' && !unsure) return { learned: only.map((x) => x.id!) };
+  if (only !== 'many') {
+    const ids = only.flatMap((x) => x.id ?? []);
+    if (!possible(ids)) return null;
+    if (!unsure) return { learned: ids };
+  }
 
   const options = open.filter((x) => x.cost === left).map((x) => [x.id]);
   for (const [i, a] of open.entries())
     for (const b of open.slice(i + 1))
-      if (
-        a.cost + b.cost === left &&
-        !lowerOf(a.id).includes(b.id) &&
-        !lowerOf(b.id).includes(a.id)
-      )
-        options.push([a.id, b.id]);
+      if (a.cost + b.cost === left && possible([a.id, b.id])) options.push([a.id, b.id]);
   // 힌트를 받은 스킬이 하나도 없으면 고쳐질 것이 없다
   const matters = options.some((ids) => ids.some((id) => (ctx.hints.get(id)?.hintLv ?? 0) > 0));
   if (!matters || options.length > MAX_OPTIONS) return null;

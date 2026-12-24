@@ -37,6 +37,15 @@ function mergeHud(before: Hud, now: Hud): Hud {
   };
 }
 
+/** 같은 key의 자동 기록을 다시 읽음 */
+function mergeSame(before: TrainingEntry, now: TrainingEntry): TrainingEntry {
+  if (now.kind === 'hud' && before.kind === 'hud') return mergeHud(before, now);
+  // 같은 줄이 '획득 완료'로 바뀌면 비용이 사라진다. 배우기 전에 값이 보였다는 것을 남긴다(D188)
+  if (now.kind === 'skill-seen' && before.kind === 'skill-seen' && now.acquired)
+    return { ...now, cost: now.cost ?? before.cost };
+  return now;
+}
+
 /** 같은 key 자동 기록은 처음 자리에 최신 내용으로(갱신), 사용자 기록은 그대로 */
 export function compactLog(entries: readonly TrainingEntry[]): TrainingEntry[] {
   const pos = new Map<string, number>();
@@ -46,7 +55,7 @@ export function compactLog(entries: readonly TrainingEntry[]): TrainingEntry[] {
       const i = pos.get(e.key);
       if (i !== undefined) {
         const before = out[i]!;
-        const next = e.kind === 'hud' && before.kind === 'hud' ? mergeHud(before, e) : e;
+        const next = mergeSame(before, e);
         out[i] = { ...next, seq: before.seq };
         continue;
       }

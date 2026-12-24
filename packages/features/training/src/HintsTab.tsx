@@ -20,7 +20,13 @@ import { skills, tiers } from './data.ts';
 import { m } from './messages.ts';
 import { fmtNum, gradeOf, isImportant } from './model.ts';
 import { SkillPickDialog, SpentAsks, Unresolved } from './Review.tsx';
-import { canSendBudget, sendToBudget, setHint, state } from './state.ts';
+import { canSendBudget, sendToBudget, setHint, state, undoLearned } from './state.ts';
+
+/** 화면에서 읽은 획득은 되돌리지 않는다. 직접 골랐거나 쓴 Pt로 알아낸 것만(D188) */
+const canUndo = (id: string) => {
+  const a = state.value.acquired[id];
+  return !!a?.acquired && (a.manual || !!a.inferred);
+};
 
 const hintColumns = (profile: GoalProfile | null): Column<HintRow>[] => [
   {
@@ -39,6 +45,11 @@ const hintColumns = (profile: GoalProfile | null): Column<HintRow>[] => [
           <Badge tone="ok" icon="check">
             {m.deckSkills.acquired}
           </Badge>
+        )}
+        {r.acquired && canUndo(r.skillId) && (
+          <Button size="sm" variant="ghost" onClick={() => undoLearned(r.skillId)}>
+            {m.hints.undo}
+          </Button>
         )}
         {r.manual && <Badge tone="neutral">{m.hints.manual}</Badge>}
       </span>

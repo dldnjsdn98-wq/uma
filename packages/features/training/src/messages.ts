@@ -86,6 +86,7 @@ export const m = {
     goalHelp: '지금 스탯 합계를 목표 스탯 비중대로 나눈 값과 비교해요',
   },
   hints: {
+    undo: '획득 취소',
     skill: '스킬',
     lv: '힌트 Lv',
     cost: '필요 Pt',

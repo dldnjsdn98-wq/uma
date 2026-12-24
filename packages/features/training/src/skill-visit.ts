@@ -6,9 +6,14 @@ import type { ScreenKind, TrainingRecognitionEvent } from '@uma/schema/capture';
 import type { SpentRow, TrainingEntryBody } from '@uma/domain/training';
 
 type SkillEvent = Extract<TrainingRecognitionEvent, { type: 'training-skill' }>;
+type RowsEvent = Extract<TrainingRecognitionEvent, { type: 'training-skill-rows' }>;
 type Spent = Extract<TrainingEntryBody, { kind: 'spent' }>;
 
 export interface PtNow {
+  /** 지금 기록 id. 다른 기록으로 바꾸면 앞의 방문은 버린다 */
+  run: string;
+  /** 지금 기록의 마지막 순번 */
+  seq: number;
   turn: number;
   skillPt: number;
 }
@@ -18,10 +23,14 @@ export interface SkillVisit {
   screen(kind: ScreenKind | null, now: PtNow | null): void;
   /** 스킬 줄을 읽음. learned = 이 줄을 읽기 전에 이미 배운 것으로 알던 스킬인지 */
   row(e: SkillEvent, learned: boolean): void;
-  /** 육성 화면의 확인된 Pt. 줄었으면 남길 기록 */
+  /** 지금 보이는 줄. 이름을 끝내 읽지 못한 줄이 있는지 안다 */
+  visible(e: RowsEvent): void;
+  /** 육성 화면에서 새로 확인한 Pt. 줄었으면 남길 기록 */
   hud(now: PtNow): Spent | null;
   reset(): void;
 }
+
+const samePlace = (a: PtNow, b: PtNow) => a.run === b.run && a.turn === b.turn;
 
 export function createSkillVisit(): SkillVisit {
   let start: PtNow | null = null;
@@ -29,20 +38,31 @@ export function createSkillVisit(): SkillVisit {
   /** 스킬 화면을 벗어난 적이 있는지. 확정 창을 거치지 않았으면 그때까지 '획득'인 줄은 전부터 배운 것이다 */
   let left = false;
   const rows = new Map<string, SpentRow>();
+  const shown = new Set<string>();
   const reset = () => {
     start = null;
     left = false;
     rows.clear();
+    shown.clear();
   };
   return {
     screen(kind, now) {
       const enter = kind === 'training-skills';
       if (inside && !enter) left = true;
-      if (enter && !inside && !start) {
+      // 들어갈 때마다 확인한다: 그사이 턴이나 Pt가 바뀌었으면 앞의 방문은 끝난 것이다. Pt를 아직 모르면 이어 간다
+      if (
+        enter &&
+        !inside &&
+        now &&
+        !(start && samePlace(start, now) && start.skillPt === now.skillPt)
+      ) {
         reset();
         start = now;
       }
       inside = enter;
+    },
+    visible(e) {
+      if (start && !e.moving) for (const x of e.rows) shown.add(x.key);
     },
     row(e, learned) {
       if (!start || !e.name) return;
@@ -58,13 +78,24 @@ export function createSkillVisit(): SkillVisit {
     },
     hud(now) {
       if (!start) return null;
-      if (now.turn !== start.turn) {
+      if (!samePlace(start, now)) {
         reset();
         return null;
       }
       const points = start.skillPt - now.skillPt;
-      if (points <= 0) return null;
-      const body: Spent = { kind: 'spent', turn: now.turn, points, rows: [...rows.values()] };
+      // 사지 않고 나왔다(그 뒤 Pt가 올랐을 수도 있다)
+      if (points <= 0) {
+        reset();
+        return null;
+      }
+      const body: Spent = {
+        kind: 'spent',
+        turn: now.turn,
+        points,
+        rows: [...rows.values()],
+        from: start.seq,
+        unread: [...shown].some((key) => !rows.has(key)),
+      };
       reset();
       return body.rows.length ? body : null;
     },
