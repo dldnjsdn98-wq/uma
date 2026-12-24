@@ -29,9 +29,11 @@ import {
 } from './normalize';
 import { buildReport } from './report';
 import {
+  applyEnergyOverrides,
   applySkillIdOverrides,
   applyTitleOverrides,
   EventOverridesFile,
+  type EnergyOverride,
   type SkillIdOverride,
   type TitleOverride,
 } from './overrides';
@@ -60,6 +62,8 @@ function stringifySource(src: KrEventsSource): string {
 }
 
 interface NormalizeOptions {
+  /** 체력 값 보정 */
+  energy?: readonly EnergyOverride[];
   /** 이미 있는 공통 이벤트. 주면 raw.common 대신 쓴다(새 주인만 더할 때) */
   common?: TrainingEvent[];
   /** 적용할 곳을 못 찾은 보정을 받는다. 없으면 오류로 멈춘다 */
@@ -73,9 +77,10 @@ export function normalizeInven(
   legacyDir = LEGACY_DATA,
   overrides: SkillIdOverride[] = [],
   titles: readonly TitleOverride[] = [],
-  { common, onStale }: NormalizeOptions = {},
+  { common, onStale, energy = [] }: NormalizeOptions = {},
 ): NormalizedInven {
   const usedTitles = new Set<TitleOverride>();
+  const usedEnergy = new Set<EnergyOverride>();
   const usedOverrides = new Set<number>();
   const skillName = new Map(skills.map((x) => [x.id, x.name]));
   // 이름이 정확히 하나인 스킬만(동명 스킬은 id를 정할 수 없음)
@@ -93,9 +98,9 @@ export function normalizeInven(
     const r = resolveSkillNames(events, idByName);
     jp.resolvedNames += r.resolved;
     const fixed = applySkillIdOverrides(r.events, kind, ownerId, overrides, usedOverrides);
-    return kind === 'common'
-      ? fixed
-      : applyTitleOverrides(fixed, kind, ownerId, titles, usedTitles);
+    if (kind === 'common') return fixed;
+    const named = applyTitleOverrides(fixed, kind, ownerId, titles, usedTitles);
+    return applyEnergyOverrides(named, kind, ownerId, energy, usedEnergy);
   };
 
   const commonRaw = [...raw.common.values()].sort((a, b) =>
@@ -168,6 +173,11 @@ export function normalizeInven(
   if (staleTitles.length)
     reportStale(
       `적용할 곳을 못 찾은 제목 보정(overrides.json): ${staleTitles.map((o) => `${o.kind} ${o.ownerId} "${o.from}"`).join(', ')}`,
+    );
+  const staleEnergy = energy.filter((x) => !usedEnergy.has(x));
+  if (staleEnergy.length)
+    reportStale(
+      `적용할 곳을 못 찾은 체력 보정(overrides.json): ${staleEnergy.map((o) => `${o.kind} ${o.ownerId} "${o.event}"`).join(', ')}`,
     );
   return {
     chara,
@@ -278,14 +288,18 @@ async function rebuildFromCache({ opts, base, outDir, overrides }: CollectContex
     LEGACY_DATA,
     overrides.skillIds,
     overrides.titles,
-    { onStale: (m) => stale.push(m) },
+    { onStale: (m) => stale.push(m), energy: overrides.energy },
   );
-  /** 있던 주인의 확인일을 물려주고, 이벤트가 없는 새 주인은 뺀다 */
+  /** 있던 주인의 순서와 확인일을 지키고, 이벤트가 없는 새 주인은 뺀다 */
   const keepDates = (kind: 'chara' | 'support'): KrOwnerEvents[] => {
     const known = new Map(base[kind].map((o) => [o.ownerId, o.checkedAt]));
+    const order = [...known.keys()];
+    const rank = (o: KrOwnerEvents) => (known.has(o.ownerId) ? order.indexOf(o.ownerId) : Infinity);
     return norm[kind]
       .filter((o) => hasEvents(o) || known.has(o.ownerId))
-      .map((o) => withDate(o, known.get(o.ownerId)));
+      .map((o) => ({ o: withDate(o, known.get(o.ownerId)), at: rank(o) }))
+      .sort((a, b) => (a.at === b.at ? 0 : a.at - b.at))
+      .map((x) => x.o);
   };
   const next: Owners = {
     chara: keepDates('chara'),
@@ -331,7 +345,10 @@ async function addNewOwners({ opts, base, outDir, overrides }: CollectContext): 
       (o) => o.kind !== 'common' && o.ownerIds.some((id) => ids[o.kind as 'chara'].has(id)),
     ),
     overrides.titles.filter((o) => ids[o.kind].has(o.ownerId)),
-    { common: base.common[0]!.events },
+    {
+      common: base.common[0]!.events,
+      energy: overrides.energy.filter((o) => ids[o.kind].has(o.ownerId)),
+    },
   );
   const today = checkedAtOf(raw);
   const dated = (items: KrOwnerEvents[]) => items.filter(hasEvents).map((o) => withDate(o, today));
@@ -370,7 +387,7 @@ async function reportChanges({ opts, base, overrides }: CollectContext): Promise
     LEGACY_DATA,
     overrides.skillIds,
     overrides.titles,
-    { onStale: (m) => lines.push(m) },
+    { onStale: (m) => lines.push(m), energy: overrides.energy },
   );
   lines.push(
     ...ownerChanges('chara', base.chara, norm.chara),
