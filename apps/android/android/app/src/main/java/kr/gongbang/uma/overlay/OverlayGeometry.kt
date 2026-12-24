@@ -1,5 +1,6 @@
 package kr.gongbang.uma.overlay
 
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -13,7 +14,9 @@ object OverlayGeometry {
     const val HANDLE_TOUCH_DP = 48
     const val GRIP_TOUCH_DP = 24
 
-    data class Box(val x: Int, val y: Int, val w: Int, val h: Int)
+    data class Box(val x: Int, val y: Int, val w: Int, val h: Int) {
+        fun overlaps(o: Box): Boolean = x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h
+    }
 
     /** 시스템 막대·노치(컷아웃)가 차지하는 화면 가장자리 두께 */
     data class Insets(val left: Int = 0, val top: Int = 0, val right: Int = 0, val bottom: Int = 0)
@@ -86,6 +89,23 @@ object OverlayGeometry {
         val dx = (bubble.x + bubble.w / 2f) - (target.x + target.w / 2f)
         val dy = (bubble.y + bubble.h / 2f) - (target.y + target.h / 2f)
         return isTap(dx, dy, if (was) reach * 1.2f else reach.toFloat())
+    }
+
+    /**
+     * 펼친 패널과 겹치는 버블이 잠깐 비켜 있을 자리. 같은 가장자리의 패널 위·아래 중 가까운 쪽, 없으면 반대쪽 가장자리.
+     * 빈 곳이 없으면(패널이 화면을 거의 채움) 패널 위에 겹쳐 두되, 위 줄(닫기·클릭 통과 단추)과 아래 줄(크기 손잡이)은
+     * [barPx]만큼 비운다. 겹치지 않으면 그대로 둔다.
+     */
+    fun besidePanel(b: Box, panel: Box, screenW: Int, screenH: Int, i: Insets, gap: Int, barPx: Int): Box {
+        if (!b.overlaps(panel)) return b
+        fun fits(c: Box) = !c.overlaps(panel) && inset(c, screenW, screenH, i) == c
+        val vertical = listOf(b.copy(y = panel.y - gap - b.h), b.copy(y = panel.y + panel.h + gap))
+        vertical.filter(::fits).minByOrNull { abs(it.y - b.y) }?.let { return it }
+        val sides = listOf(b.copy(x = i.left), b.copy(x = screenW - i.right - b.w))
+        sides.firstOrNull(::fits)?.let { return it }
+        val top = panel.y + barPx
+        val bottom = max(top, panel.y + panel.h - barPx - b.h)
+        return inset(b.copy(y = b.y.coerceIn(top, bottom)), screenW, screenH, i)
     }
 
     /** 패널 크기(화면 비율, 0.3~1)를 픽셀로. 최소 크기를 지킨다 */

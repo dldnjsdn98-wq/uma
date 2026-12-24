@@ -30,7 +30,8 @@ internal class BubbleTouch(
     private var startY = 0
     private var downX = 0f
     private var downY = 0f
-    private var dragging = false
+    var dragging = false
+        private set
     private var downAt = 0L
 
     /** 누른 뒤 아직 떼지 않았는지. 끌기를 그만두면([cancel]) 다음에 누를 때까지 움직임을 무시한다 */
@@ -119,6 +120,7 @@ internal class PanelMoveTouch(
     private val prefs: OverlayPrefs,
     private val attached: () -> Boolean,
     private val moved: () -> Unit,
+    private val done: () -> Unit,
 ) : View.OnTouchListener {
     private var startX = 0
     private var startY = 0
@@ -144,7 +146,10 @@ internal class PanelMoveTouch(
                 params.x = box.x
                 params.y = box.y
                 moved()
-                if (e.actionMasked == MotionEvent.ACTION_UP) prefs.savePanelPosition(box, sw, sh)
+                if (e.actionMasked == MotionEvent.ACTION_UP) {
+                    prefs.savePanelPosition(box, sw, sh)
+                    done()
+                }
             }
         }
         return true
@@ -159,6 +164,7 @@ internal class PanelResizeTouch(
     private val prefs: OverlayPrefs,
     private val attached: () -> Boolean,
     private val resized: () -> Unit,
+    private val done: () -> Unit,
 ) : View.OnTouchListener {
     private var startW = 0
     private var startH = 0
@@ -195,6 +201,7 @@ internal class PanelResizeTouch(
                     prefs.panelW = box.w.toFloat() / sw
                     prefs.panelH = box.h.toFloat() / sh
                     prefs.savePanelPosition(box, sw, sh)
+                    done()
                 }
             }
         }

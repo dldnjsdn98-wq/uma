@@ -239,7 +239,7 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
         val w = frame.width
         val h = frame.height
         val (sw, sh) = screen.size()
-        o.panel?.let { p ->
+        o.panel?.takeUnless { OverlayOcclusion.probeCovered(it, o.panelMarginPx, o.bubble) }?.let { p ->
             OverlayOcclusion.probeStrip(p, o.panelMarginPx, sw, sh, w, h)?.let { s ->
                 fun read(x: Int, y: Int, rw: Int, rh: Int) = IntArray(rw * rh).also { frame.getPixels(it, 0, rw, x, y, rw, rh) }
                 // 패널 바로 바깥(축소로 번진 폭을 건너뛴 자리)
