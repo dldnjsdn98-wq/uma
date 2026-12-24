@@ -13,7 +13,6 @@
  *
  * 턴·스탯(오독 판정, 고친 칸)은 `turns.ts`가 맡는다.
  */
-import { hintLvsForCost } from '../budget/index.ts';
 import {
   eventHints,
   matchEventTitle,
@@ -40,6 +39,7 @@ import {
 import { hasChoices, isChoiceText } from './choices.ts';
 import { isMyEventId } from './my-events.ts';
 import { matchScenario } from './scenario.ts';
+import { areSkillPlates, placeSkillLine, statusDiscounts, SURE_NAME } from './skill-line.ts';
 import { parseHintText, similarity, textKey } from './text.ts';
 import { turnTracker } from './turns.ts';
 
@@ -50,8 +50,6 @@ export const HINT_REPEAT_MS = 30_000;
  * 적은 때다(D196)
  */
 const LATE_LINE_MS = 5_000;
-/** 스킬 이름을 또렷이 읽었다고 보는 비슷함. 아래면 '확인 필요' */
-const SURE_NAME = 0.85;
 
 type EntryOf<K extends TrainingEntry['kind']> = Extract<TrainingEntry, { kind: K }>;
 
@@ -95,6 +93,10 @@ interface Replay {
   lastHints: Map<string, LastHint>;
   /** 스킬 화면에서 마지막으로 확실히 읽은 때와 그때 배운 상태였는지 */
   lines: Map<string, { at: number; acquired: boolean }>;
+  /** 스킬 화면에서 어느 스킬인지 정한 줄의 이름. 같은 이름을 못 맞춘 줄은 알릴 것이 없다(D211) */
+  placed: Set<string>;
+  /** 그때의 상태 할인(모르면 null) */
+  discountAt: (at: number) => number | null;
 }
 
 /** 거절·복원: key별 마지막 사용자 판단 */
@@ -300,10 +302,33 @@ function lostGroup(r: Replay, key: string, title: string, at: number): string {
   return key;
 }
 
-function applyEvent(r: Replay, e: EntryOf<'event'>): void {
-  const found = r.ctx.events
-    ? preferDeck(matchEventTitle(r.ctx.events, e.title), r.ctx.events, r.deck)
-    : [];
+/** 제목 후보. 새로 읽은 제목으로 못 찾으면 같은 화면에서 앞서 읽은 제목으로 찾는다(D210) */
+function titleMatches(r: Replay, e: EntryOf<'event'>) {
+  const { events } = r.ctx;
+  const none = { title: e.title, found: [] as readonly EventMatch[] };
+  if (!events) return none;
+  for (const title of [e.title, ...(e.earlier ?? [])]) {
+    const found = preferDeck(matchEventTitle(events, title), events, r.deck);
+    // 읽은 선택지가 그 이벤트의 것이 아니면 앞의 제목이 틀린 것이다
+    const same = found.filter((c) => title === e.title || fitsChoices(events, c.id, e.choices));
+    if (same.length) return { title, found: same };
+  }
+  return none;
+}
+
+/** 읽은 선택지가 이 이벤트의 것일 수 있는지. 견줄 글자가 없으면 그렇다고 본다 */
+function fitsChoices(events: EventIndex, id: string, choices: readonly string[]): boolean {
+  const labels = events.byId(id)!.event.choices.flatMap((c) => (c.label ? [textKey(c.label)] : []));
+  const read = choices.filter(isChoiceText).map(textKey);
+  if (!labels.length || !read.length) return true;
+  return read.some((c) => labels.some((l) => similarity(c, l) >= SAME_CHOICE));
+}
+
+function applyEvent(r: Replay, entry: EntryOf<'event'>): void {
+  const { title, found } = titleMatches(r, entry);
+  // 자료에 없는 이벤트의 선택지가 모두 스킬 이름이면 결과 창의 이름판이다(D209)
+  const plates = !found.length && areSkillPlates(entry.choices.filter(isChoiceText), r.ctx.skills);
+  const e = { ...entry, title, choices: plates ? [] : entry.choices };
   const eventId = eventIdOf(r, e, found);
   const sure = r.eventAssign.has(e.key) || isSure(found);
   // 데이터 → 내 기록 순. 사용자가 '대조 안 함'으로 고친 기록은 내 기록으로도 맞추지 않는다
@@ -356,8 +381,13 @@ const isRepeat = (last: LastHint, now: LastHint): boolean =>
   last.turn === now.turn &&
   Math.abs(now.at - last.at) <= HINT_REPEAT_MS;
 
+/** 인식이 적은 힌트의 key(`hint:n4`). 옛 기록의 다른 key는 이벤트의 것일 수 있다 */
+const AUTO_HINT = /hint:n\d/;
+
 function applyHint(r: Replay, e: EntryOf<'hint'>): void {
-  const cur = r.current;
+  const from = eventKeyOfHint(e.key);
+  // 이벤트가 아닌 곳(훈련, 인자 계승)에서 나온 힌트는 앞서 읽은 이벤트의 것이 아니다(D206)
+  const cur = from || !AUTO_HINT.test(e.key) ? r.current : null;
   if (cur && e.text && !cur.results?.includes(e.text))
     cur.results = [...(cur.results ?? []), e.text];
   const parsed = parseHintText(e.text);
@@ -369,7 +399,6 @@ function applyHint(r: Replay, e: EntryOf<'hint'>): void {
     if (e.text) r.unresolved.push({ key: e.key, kind: 'hint', text: e.text, at: e.at });
     return;
   }
-  const from = eventKeyOfHint(e.key);
   const read = from ? r.reads.get(from) : undefined;
   const source = read?.sure ? read.eventId : null;
   // 흐리게 읽었어도, 이 힌트가 나온 이벤트가 주는 스킬이면 맞게 읽은 것이다
@@ -410,35 +439,21 @@ function applyHint(r: Replay, e: EntryOf<'hint'>): void {
   if (cur?.eventId && !h.sources.includes(cur.eventId)) h.sources.push(cur.eventId);
 }
 
-/**
- * 살 수 있는 줄로 확실히 읽었는지(D196): 이름이 또렷하고, 비용이 그 힌트 Lv로 계산한 값과 맞는다(상태 할인과
- * 아래 단계의 힌트·습득은 어느 것이든). 이름·Lv·비용이 서로 맞아야 하므로 한 번의 흔들린 읽기로는 채워지지 않는다
- */
-function isForSale(
-  r: Replay,
-  e: EntryOf<'skill-seen'>,
-  m: { skill: { id: string }; score: number },
-) {
-  const { tiers } = r.ctx;
-  if (!tiers || e.acquired || e.cost == null || e.hintLv == null || m.score < SURE_NAME)
-    return false;
-  const { cost, hintLv } = e;
-  const fits = (id: string) => hintLvsForCost(tiers, id, cost).includes(hintLv);
-  // ○를 배우면 그 자리에 ◎가 나온다. 끝 기호만 다른 스킬의 비용일 수도 있으면 잘못 읽은 것과 가릴 수 없다
-  const plain = (id: string) => tiers.byId(id)?.name.replace(/[○◎]$/, '');
-  const twin = tiers
-    .family(m.skill.id)
-    .some((id) => id !== m.skill.id && plain(id) === plain(m.skill.id) && fits(id));
-  return fits(m.skill.id) && !twin;
-}
-
 /** 스킬 화면에서 본 줄: 획득 여부와 힌트 Lv(절대값) */
 function applySkillSeen(r: Replay, e: EntryOf<'skill-seen'>): void {
   r.lastHints.clear();
   if (!e.name || (e.acquired == null && e.hintLv == null)) return;
-  const m = r.ctx.skills?.match(e.name);
-  if (m && !m.ambiguous && (e.acquired || isForSale(r, e, m))) {
-    const { id } = m.skill;
+  const assigned = r.hintAssign.get(e.key);
+  // 사용자가 스킬이 아니라고 한 줄
+  if (assigned === null) return;
+  const { skills, tiers } = r.ctx;
+  const read = { name: e.name, hintLv: e.hintLv, cost: e.cost, acquired: e.acquired };
+  const found = skills && placeSkillLine(read, skills, tiers, r.discountAt(e.at));
+  const line = assigned
+    ? { id: assigned, sure: true, ambiguous: false, hintLv: e.hintLv, forSale: false }
+    : found && { ...found, id: found.skill.id };
+  if (line && (e.acquired ? !line.ambiguous : line.forSale)) {
+    const { id } = line;
     // 같은 줄의 기록은 처음 자리에서 내용만 바뀐다: 순서가 아니라 읽은 때로 뒤의 것을 가린다
     const before = r.lines.get(id);
     // 살 수 있는 줄은 배운 때보다 확실히 뒤여야 이긴다
@@ -453,13 +468,18 @@ function applySkillSeen(r: Replay, e: EntryOf<'skill-seen'>): void {
     }
   }
   if (e.hintLv == null) return;
-  if (!m) {
-    r.unresolved.push({ key: e.key, kind: 'skill-seen', text: e.name, at: e.at });
+  if (!line) {
+    const group = textKey(e.name);
+    r.unresolved.push({ key: e.key, kind: 'skill-seen', text: e.name, at: e.at, group });
     return;
   }
-  const h = hintOf(r, m.skill.id);
-  h.hintLv = Math.min(5, Math.max(0, e.hintLv));
-  h.uncertain = m.ambiguous || m.score < SURE_NAME;
+  r.placed.add(textKey(e.name));
+  const known = r.hints.get(line.id);
+  // 사용자가 정했거나 또렷이 읽은 힌트는 흐린 읽기로 되돌리지 않는다(D208)
+  if (!line.sure && known && !known.uncertain && (known.manual || known.hintLv > 0)) return;
+  const h = hintOf(r, line.id);
+  h.hintLv = Math.min(5, Math.max(0, line.hintLv!));
+  h.uncertain = !line.sure;
 }
 
 /** 사용자 지정 Lv */
@@ -496,6 +516,8 @@ export function replay(
     acquired: new Map(),
     lastHints: new Map(),
     lines: new Map(),
+    placed: new Set(),
+    discountAt: statusDiscounts(log, ctx.skills, ctx.tiers),
   };
   for (const e of log) {
     if (e.kind === 'assign-event') r.eventAssign.set(e.target, e.eventId);
@@ -570,7 +592,9 @@ export function replay(
     seen: Object.fromEntries(r.seen),
     current: r.current,
     factors: [...factors.values()],
-    unresolved: r.unresolved.filter((u) => !rejected.has(u.key)),
+    unresolved: r.unresolved.filter(
+      (u) => !rejected.has(u.key) && !(u.kind === 'skill-seen' && r.placed.has(textKey(u.text))),
+    ),
     rejected: [...rejected],
     ended,
     acquired: Object.fromEntries(r.acquired),

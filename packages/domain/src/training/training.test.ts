@@ -38,6 +38,7 @@ import {
   parentSkillRows,
   parentSkillFactors,
   skillRowsSummary,
+  compactLog,
   buildTitleLookup,
   variesByCard,
   type EventIndex,
@@ -2283,5 +2284,60 @@ describe('고르기만 한 스킬의 획득 풀기(D196, 실기기 APK 130)', ()
     // 200 = 110 + 90, 173 = 110 + 90의 70%(아래 단계의 힌트를 아직 못 읽었어도), 110 = 아래 단계는 배움
     for (const cost of [200, 173, 110])
       expect(acquired([hi('a', 100, null), hi('b', 200, cost)])).toEqual([]);
+  });
+});
+
+describe('같은 화면에서 뒤에 잘못 읽은 제목(D210, 실기기 APK 132)', () => {
+  const event = (n: number, title: string | null, choices: string[] = []) =>
+    ({ ...E('event:e1', { kind: 'event', title, choices }), at: n * 1000 }) as TrainingEntry;
+  const RIGHT = '모퉁이에선 조심할게';
+
+  it('새 제목으로 아무것도 못 찾으면 앞서 찾은 이벤트를 유지한다. 저장하고 다시 불러와도 같다', () => {
+    const log = compactLog([event(1, RIGHT), event(2, '버블의 글자를 읽음'), event(3, null)]);
+    expect(log).toHaveLength(1);
+    const s = replay(JSON.parse(JSON.stringify(log)) as TrainingEntry[], ctx);
+    expect(s.current).toMatchObject({ eventId: 's30001-00000001', title: RIGHT });
+    expect(s.unresolved).toEqual([]);
+  });
+
+  it('새 제목이 다른 이벤트를 찾으면 새 제목을 따른다', () => {
+    const s = replay([event(1, RIGHT), event(2, '비 오는 날의 약속')], ctx);
+    expect(s.current!.title).toBe('비 오는 날의 약속');
+  });
+
+  it('읽은 선택지가 앞의 이벤트와 다르면 유지하지 않는다', () => {
+    const other = ['내일은 바다에 가자', '도서관에서 공부하자'];
+    const s = replay([event(1, RIGHT), event(2, '처음 보는 이야기', other)], ctx);
+    expect(s.current!.eventId).toBeNull();
+    expect(s.unresolved).toMatchObject([{ text: '처음 보는 이야기', choices: true }]);
+  });
+
+  it('앞선 제목은 네 개까지만 남긴다', () => {
+    const log = Array.from({ length: 9 }, (_, i) => event(i, `잘못 읽은 제목 ${i}`));
+    expect(compactLog(log)[0]).toMatchObject({
+      title: '잘못 읽은 제목 8',
+      earlier: [7, 6, 5, 4].map((i) => `잘못 읽은 제목 ${i}`),
+    });
+  });
+});
+
+describe('이벤트가 아닌 곳에서 나온 힌트(D206 인자 계승, 훈련)', () => {
+  const event = E('c1:event:e1', { kind: 'event', title: '함께 달리는 아침', choices: [] });
+  const text = '외장 탱크의 힌트 Lv이 3 올랐다';
+
+  it('앞서 읽은 이벤트의 출처나 결과로 묶이지 않는다', () => {
+    const s = replay([event, E('c1:hint:n4:1', { kind: 'hint', text })], ctx);
+    expect(s.hints['200762']).toMatchObject({ hintLv: 3, sources: [] });
+    expect(s.current!.results).toEqual([]);
+    const mine = replay([event, E('c1:hint:e1:1', { kind: 'hint', text })], ctx);
+    expect(mine.hints['200762']!.sources).toEqual([mine.current!.eventId]);
+    expect(mine.current!.results).toEqual([text]);
+  });
+
+  it('그 뒤 스킬 화면을 읽어도 더해지지 않는다', () => {
+    const hint = E('c1:hint:n4:1', { kind: 'hint', text });
+    const line = E('c1:skill:k1', { kind: 'skill-seen', name: '외장 탱크', hintLv: 3, cost: 126 });
+    const s = replay([event, hint, line], ctx);
+    expect(s.hints['200762']!.hintLv).toBe(3);
   });
 });

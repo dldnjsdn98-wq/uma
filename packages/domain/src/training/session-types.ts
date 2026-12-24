@@ -65,7 +65,13 @@ export type TrainingEntryBody =
       /** 칸별로 새로 읽어 같게 나온 횟수(인식 사건 그대로). 옛 기록에는 없다 */
       agree?: HudAgree;
     }
-  | { kind: 'event'; title: string | null; choices: readonly string[] }
+  | {
+      kind: 'event';
+      title: string | null;
+      choices: readonly string[];
+      /** 같은 화면(key)에서 앞서 읽은 다른 제목(최근 것이 앞). 새 제목으로 못 찾을 때 쓴다(D210) */
+      earlier?: readonly string[];
+    }
   | { kind: 'hint'; text: string | null }
   | {
       kind: 'skill-seen';
@@ -152,7 +158,7 @@ export interface Unresolved {
   kind: 'event' | 'hint' | 'skill-seen';
   text: string;
   at: number;
-  /** 이벤트만: 같은 이벤트를 거듭 읽은 묶음(처음 기록의 key, D180) */
+  /** 거듭 읽은 묶음. 이벤트는 처음 기록의 key(D180), 스킬 줄은 이름(D211) */
   group?: string;
   /** 이벤트만: 고를 것이 있는 이벤트로 읽음(`hasChoices`) */
   choices?: boolean;

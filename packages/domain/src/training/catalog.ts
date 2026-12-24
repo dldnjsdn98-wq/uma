@@ -198,10 +198,18 @@ export interface SkillEntry {
   cost: number | null;
 }
 
+export interface SkillMatch {
+  skill: SkillEntry;
+  score: number;
+  ambiguous: boolean;
+  /** 글자까지 맞지 않을 때만: 이름이 가까운 스킬 모두(`SKILL_MATCH_MIN` 이상, 고른 것 포함) */
+  near?: { skill: SkillEntry; score: number }[];
+}
+
 export interface SkillDictionary {
   byId(id: string): SkillEntry | undefined;
   /** 이름 원문 → 스킬. 애매하면(같은 정도로 가까운 다른 이름) ambiguous */
-  match(raw: string): { skill: SkillEntry; score: number; ambiguous: boolean } | null;
+  match(raw: string): SkillMatch | null;
 }
 
 export const SKILL_MATCH_MIN = 0.7;
@@ -243,11 +251,13 @@ export function buildSkillDictionary(skills: readonly SkillEntry[]): SkillDictio
         const hit = exact.get(k);
         if (hit) return { skill: hit, score: 1, ambiguous: false };
       }
-      let best: { skill: SkillEntry; score: number; ambiguous: boolean } | null = null;
+      const near: NonNullable<SkillMatch['near']> = [];
+      let best: SkillMatch | null = null;
       for (const e of entries) {
         const score = Math.max(...keys.map((k) => similarity(k, e.key)));
         if (score < SKILL_MATCH_MIN) continue;
-        if (!best || score > best.score) best = { skill: e.s, score, ambiguous: false };
+        near.push({ skill: e.s, score });
+        if (!best || score > best.score) best = { skill: e.s, score, ambiguous: false, near };
         else if (score === best.score && e.s.name !== best.skill.name) best.ambiguous = true;
         else if (score === best.score && best.skill.cost == null && e.s.cost != null)
           best.skill = e.s;

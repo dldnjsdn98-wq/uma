@@ -841,6 +841,7 @@ export async function startLive(source: FrameSource): Promise<void> {
         const line = matchDiag(x.body, {
           events: deckEvents.value?.index ?? null,
           skills: skills.value,
+          tiers: tiers.value,
         });
         if (line) debugLog(line);
       }

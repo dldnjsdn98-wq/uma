@@ -9,6 +9,7 @@ import {
   matchHintSkill,
   parseHintText,
   parseTrainingDate,
+  placeSkillLine,
   type ChoiceSummary,
   type RewardSummary,
   type EventIndex,
@@ -20,6 +21,7 @@ import {
   type TrainingEntryBody,
   type TrainingState,
 } from '@uma/domain/training';
+import type { BudgetSkills } from '@uma/domain/budget';
 import { kstDate } from '@uma/core';
 import { activeGimmicks, timingLabel, type MergedGimmick } from '@uma/domain/guides';
 import type { GoalProfile, SkillGrade } from '@uma/schema/goal';
@@ -170,7 +172,7 @@ export const statTotal = (stats: readonly (number | null)[]): number | null =>
  */
 export function matchDiag(
   body: TrainingEntryBody,
-  ctx: { events: EventIndex | null; skills: SkillDictionary | null },
+  ctx: { events: EventIndex | null; skills: SkillDictionary | null; tiers?: BudgetSkills | null },
 ): string | null {
   const conf = (n: number | undefined) => (n == null ? 'n' : n.toFixed(2));
   switch (body.kind) {
@@ -186,8 +188,11 @@ export function matchDiag(
       return `UmaCapture match hint ids=${s?.skill.id ?? 'n'} lv=+${h?.delta ?? 'n'} conf=${conf(s?.score)}`;
     }
     case 'skill-seen': {
-      const s = body.name && ctx.skills ? ctx.skills.match(body.name) : null;
-      return `UmaCapture match skill ids=${s?.skill.id ?? 'n'} lv=${body.hintLv ?? 'n'} sp=${body.cost ?? 'n'} conf=${conf(s?.score)}`;
+      const s =
+        body.name && ctx.skills
+          ? placeSkillLine({ ...body, name: body.name }, ctx.skills, ctx.tiers)
+          : null;
+      return `UmaCapture match skill ids=${s?.skill.id ?? 'n'} lv=${s?.hintLv ?? body.hintLv ?? 'n'} sp=${body.cost ?? 'n'} conf=${conf(s?.score)}`;
     }
     default:
       return null;
