@@ -8,7 +8,7 @@
 | ------------------------------------------------------------------------ | ---------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm build:data` (= `pnpm --filter @uma/build-data build`)              | `legacy/dist/data`, `sources/`, `overrides/`   | `packages/data/generated/**`                               | 오프라인·결정적. 깨끗한 환경에서 같은 바이트                                                                                                         |
 | `pnpm --filter @uma/build-data check`                                    | 같음                                           | (비교만)                                                   | 커밋된 generated가 빌드 결과와 다르면 실패. CI용                                                                                                     |
-| `… snapshot -- --raw <압축본>/data/raw`                                  | 원본 압축본 `data/raw`                         | `sources/*.json`                                           | raw 갱신 때만. 결과를 커밋                                                                                                                           |
+| `… snapshot -- --raw <압축본>/data/raw`                                  | 원본 압축본 `data/raw`                         | `sources/{racetracks,tracks,kr-champions-meetings}.json`   | raw 갱신 때만. 출시일(`releases.json`)은 건드리지 않는다(`collect releases`로 받는다). 결과를 커밋                                                   |
 | `… assets -- --src <압축본>/dist/assets`                                 | 카드·서포트 PNG                                | `packages/assets/images/**`, `manifest.json`               | 약 4분. 결과를 커밋                                                                                                                                  |
 | `… vision -- --src <압축본>/dist/assets`                                 | 같음                                           | `packages/assets/vision/orb-*.{bin,json}`                  | 결과를 커밋                                                                                                                                          |
 | `… collect -- <courses\|training-events\|skill-effects> --out <폴더>`    | 웹·legacy                                      | `--out` 초안                                               | 검토 후 `sources/`로 옮긴다                                                                                                                          |
@@ -98,7 +98,7 @@
 | 육성 이벤트(한국어 이벤트명·선택지·보상)                | 인벤 이벤트 선택지 검색기 (`uma.inven.co.kr/dataninfo/deckbuilder`) | 인벤이 정리한 자료. 공개 설치 파일에 포함(총괄 결정 2026-12-10), 확인일·출처 보존, 앱 안 출처 표기(`attribution.text`) 필수. 인벤이 삭제를 요청하면 번들에서 빼고 실행 시 받는 방식으로 바꾼다(읽는 곳은 `trainingEvents()` 하나) |
 
 - 원본 게임 데이터·이미지의 권리는 Cygames에 있다. 팬 도구 용도로만 쓰고 이미지·데이터를 따로 배포하지 않는다.
-- 갱신 순서: 압축본 갱신(또는 `collect`로 초안) → `snapshot` → `build:data` → `assets`·`vision`(카드 추가 시) → 테스트 → 커밋.
+- 갱신 순서: 압축본 갱신(또는 `collect`로 초안) → `snapshot`, `collect releases` → `build:data` → `assets`·`vision`(카드 추가 시) → 테스트 → 커밋.
 - 기본 개발 환경에서는 GameTora·攻略.tools 호스트가 네트워크 정책으로 막혀 있을 수 있다. `collect`는 허용된 환경에서 실행한다(uma 환경은 攻略.tools 허용).
 
 ## 이미지 (`packages/assets`)
