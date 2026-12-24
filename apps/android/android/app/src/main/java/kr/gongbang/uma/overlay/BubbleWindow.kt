@@ -72,9 +72,12 @@ internal class BubbleWindow(private val app: Context, private val screen: Overla
         badge.visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
     }
 
-    /** 기억한 비율로 지금 화면에 다시 놓는다(창 갱신은 부르는 쪽이) */
-    fun place(prefs: OverlayPrefs) {
-        val box = box(prefs)
+    /** 기억한 비율로 지금 화면에 다시 놓는다(창 갱신은 부르는 쪽이). 펼친 패널과 겹치면 비켜 둔다: 기억한 자리는 그대로다 */
+    fun place(prefs: OverlayPrefs, panel: OverlayGeometry.Box?) {
+        val saved = box(prefs)
+        val (sw, sh) = screen.size()
+        val box = if (panel == null) saved
+        else OverlayGeometry.besidePanel(saved, panel, sw, sh, screen.insets(), screen.dp(GAP_DP), screen.dp(BAR_DP))
         params.x = box.x
         params.y = box.y
     }
@@ -86,5 +89,11 @@ internal class BubbleWindow(private val app: Context, private val screen: Overla
 
     private companion object {
         const val ICON_DP = 52
+
+        /** 비켜 둘 때 패널과의 틈 */
+        const val GAP_DP = 8
+
+        /** 패널에 겹칠 수밖에 없을 때 비울 위·아래 줄 높이 */
+        const val BAR_DP = 64
     }
 }

@@ -36,6 +36,7 @@ vi.mock('./data.ts', async () => {
   });
   return {
     catalog: signal(null),
+    tiers: signal(null),
     scenarios: signal([
       {
         id: 'ura',

@@ -67,8 +67,18 @@ export const advice = {
   },
   /** 무인도의 값 */
   island: {
-    gain: (stat: string, pt: number | null, left: number | null) =>
-      `${stat}${pt == null ? ' ' : ` +${pt}`}${left == null ? '' : left ? `(${n(left)} 남음)` : '(채움)'}`,
+    /** goal = 남은 양이 어디까지인지. 모르면 말하지 않는다 */
+    gain: (
+      stat: string,
+      pt: number | null,
+      left: number | null,
+      goal: 'ticket' | 'plan' | null,
+    ) => {
+      const to = goal === 'ticket' ? '특훈권까지' : goal === 'plan' ? '완성까지' : '앞으로';
+      const reached = goal === 'ticket' ? '섬 특훈권' : '계획 완성';
+      const rest = left == null ? [] : left === 0 && goal ? [reached] : [`${to} ${n(left)}`];
+      return [stat, ...(pt == null ? [] : [`+${pt}`]), ...rest.map((x) => `(${x})`)].join(' ');
+    },
     gains: (list: readonly string[]) => `건설 Pt ${list.join(', ')}`,
     done: '계획 달성',
     evalTurns: (t: number) => `평가회까지 ${t}턴`,

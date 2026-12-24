@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { cardOptions, plannedPicks } from '@uma/domain/deck';
+import { choiceResults } from '@uma/domain/event-chain';
 import type { TrainingEvent } from '@uma/schema/data';
 
 const DIR = resolve(import.meta.dirname, '../../../../data/generated/events/support');
@@ -75,6 +76,39 @@ describe('실제 서포트 이벤트: 정한 선택지를 다시 풀기(D93)', (
     expect(plannedPicks(events, [{ eventId, choiceIndex: 9, skillIds: [] }])).toEqual([]);
     expect(plannedPicks(events, [{ eventId, choiceIndex: 0, skillIds: ['1'] }])).toEqual([]);
     expect(plannedPicks(events, [{ eventId: '없음', choiceIndex: 0, skillIds: [] }])).toEqual([]);
+  });
+});
+
+describe('실제 서포트 이벤트: 선택지 결과의 구분', () => {
+  const choices = cards.flatMap(({ id, events }) =>
+    events.flatMap((e) => e.choices.map((c) => ({ id, events, e, c }))),
+  );
+  it('더해 받는 조건이 없는 선택지는 자료의 결과 그대로다', () => {
+    let checked = 0;
+    for (const { id, e, c } of choices) {
+      const { results, extras } = choiceResults(c);
+      if (extras.length) continue;
+      const same = c.outcomes.map(({ when, rewards }) => ({ when, rewards }));
+      expect(results, `${id} ${e.nameKo}`).toEqual(same);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(1000);
+  });
+  it('어느 결과에서나 받는 힌트는 조건부로 보이지 않는다', () => {
+    let checked = 0;
+    for (const { id, events, e, c } of choices) {
+      const base = c.outcomes.filter((o) => o.when === null || o.when === '또는');
+      if (!base.some((o) => o.when === null)) continue;
+      const of = (o: (typeof base)[number]) =>
+        o.rewards.flatMap((r) => (r.type === 'skillHint' && r.skillId ? [r.skillId] : []));
+      for (const skillId of of(base[0]!).filter((s) => base.every((o) => of(o).includes(s)))) {
+        const saved = [{ eventId: e.id, choiceIndex: c.index, skillIds: [skillId] }];
+        const got = plannedPicks(events, saved).flatMap((p) => p.skills);
+        expect(got, `${id} ${e.nameKo}`).toMatchObject([{ skillId, conditional: false }]);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(100);
   });
 });
 

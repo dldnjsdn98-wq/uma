@@ -41,6 +41,24 @@ vi.mock('./data.ts', async () => {
             ],
             raw: [],
           },
+          // 조건 하나에 힌트가 여럿. 목표 스킬은 뒤에 있다
+          ...(id === 's2'
+            ? [
+                {
+                  when: '달성 보상',
+                  rewards: [
+                    { type: 'skillHint' as const, skillId: null, nameKo: '모르는 스킬', hintLv: 2 },
+                    {
+                      type: 'skillHint' as const,
+                      skillId: '200762',
+                      nameKo: '외장 탱크',
+                      hintLv: 2,
+                    },
+                  ],
+                  raw: [],
+                },
+              ]
+            : []),
         ],
       },
       {
@@ -261,6 +279,16 @@ describe('육성 도우미 화면', () => {
     expect(S.state.value.hints['200762']!.hintLv).toBe(3);
   });
 
+  it("'확인 필요'인 힌트는 [맞음]으로 푼다. Lv은 그대로다(D198)", () => {
+    S.append({ kind: 'hint', text: '좋은 출빌의 힌트 Lv이 2 올랐다!' }, 'n2');
+    show();
+    expect(S.state.value.hints['200012']).toMatchObject({ hintLv: 2, uncertain: true });
+    expect(screen.getByText(m.hints.check)).toBeTruthy();
+    fireEvent.click(btn(m.hints.confirmLabel('좋은 출발')));
+    expect(S.state.value.hints['200012']).toMatchObject({ hintLv: 2, uncertain: false });
+    expect(screen.queryByText(m.hints.check)).toBeNull();
+  });
+
   it('배운 스킬은 맨 아래에 획득으로 보이고 필요 Pt가 빈다(D180)', () => {
     S.setHint('200012', 3);
     S.setAcquired('200762', true);
@@ -318,6 +346,16 @@ describe('육성 도우미 화면', () => {
     expect(screen.queryByText(m.review.title)).toBeNull();
     fireEvent.click(owner());
     expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+
+  it('이벤트 선택지: 조건이 붙은 칩은 뒤에 있는 목표 스킬에도 별을 붙인다', () => {
+    S.append({ kind: 'event', title: '다른 이벤트', choices: ['가', '나'] }, 'e9');
+    show();
+    tab(m.tabs.now);
+    const chip = (text: string) => screen.getByText(text).closest('.uma-chip')!;
+    const both = '힌트 모르는 스킬 Lv2 · 힌트 외장 탱크 Lv2 (달성 보상)';
+    expect(chip(both).querySelector('svg')).toBeTruthy();
+    expect(chip('스피드 +10').querySelector('svg')).toBeNull();
   });
 
   it('이벤트 선택지: 결과·확률 표시. 못 찾은 이벤트는 저장·고르기', () => {

@@ -13,7 +13,14 @@
  *
  * 턴·스탯(오독 판정, 고친 칸)은 `turns.ts`가 맡는다.
  */
-import { matchEventTitle, matchHintSkill, type EventIndex, type EventMatch } from './catalog.ts';
+import { hintLvsForCost } from '../budget/index.ts';
+import {
+  eventHints,
+  matchEventTitle,
+  matchHintSkill,
+  type EventIndex,
+  type EventMatch,
+} from './catalog.ts';
 import { eventKeyOfHint } from './events.ts';
 import { compactLog, isAuto } from './log.ts';
 import {
@@ -38,8 +45,27 @@ import { turnTracker } from './turns.ts';
 
 /** 같은 힌트 결과를 다시 읽은 것으로 보는 간격(ms). 같은 턴·같은 스킬·같은 +n일 때만 */
 export const HINT_REPEAT_MS = 30_000;
+/**
+ * 배운 뒤 이 시간(ms) 안에 적힌 살 수 있는 줄은 그 전 화면을 늦게 읽은 것으로 본다. 기록의 `at`은 화면을 본 때가 아니라
+ * 적은 때다(D196)
+ */
+const LATE_LINE_MS = 5_000;
+/** 스킬 이름을 또렷이 읽었다고 보는 비슷함. 아래면 '확인 필요' */
+const SURE_NAME = 0.85;
 
 type EntryOf<K extends TrainingEntry['kind']> = Extract<TrainingEntry, { kind: K }>;
+
+interface LastHint {
+  delta: number;
+  turn: number | null;
+  at: number;
+  /** 이 힌트 때문에 '확인 필요'가 붙었는지. 다시 읽어 또렷해지면 뗀다(D198) */
+  raised: boolean;
+  /** 이름이 조금 달라 확실하지 않았지만 후보는 이 스킬 하나였던 읽기의 이름 */
+  near: string | null;
+  /** 힌트를 준 이벤트(확실히 맞춘 것만). 다른 이벤트의 힌트는 다시 읽은 것이 아니다 */
+  source: string | null;
+}
 
 /** 접는 중인 상태 가운데 종류별 함수가 같이 쓰는 것(나머지는 `replay` 안에) */
 interface Replay {
@@ -63,10 +89,12 @@ interface Replay {
   lost: { group: string; turn: number | null; at: number; titles: string[] } | null;
   acquired: Map<string, AcquiredState>;
   /**
-   * 직전 자동 힌트. 같은 결과 창을 두 번 읽은 힌트(OCR 원문이 조금 달라 key가 다름)를 한 번으로:
+   * 스킬마다 직전 자동 힌트. 같은 결과 창을 다시 읽은 힌트(OCR 원문이 조금 달라 key가 다름)를 한 번으로:
    * 스킬·+n·턴이 같고 가까우면 건너뜀
    */
-  lastHint: { skillId: string; delta: number; turn: number | null; at: number } | null;
+  lastHints: Map<string, LastHint>;
+  /** 스킬 화면에서 마지막으로 확실히 읽은 때와 그때 배운 상태였는지 */
+  lines: Map<string, { at: number; acquired: boolean }>;
 }
 
 /** 거절·복원: key별 마지막 사용자 판단 */
@@ -322,9 +350,8 @@ function applyEvent(r: Replay, e: EntryOf<'event'>): void {
 }
 
 /** 직전 자동 힌트를 다시 읽은 것인지 */
-const isRepeat = (last: Replay['lastHint'], now: NonNullable<Replay['lastHint']>): boolean =>
-  !!last &&
-  last.skillId === now.skillId &&
+const isRepeat = (last: LastHint, now: LastHint): boolean =>
+  !(last.source && now.source && last.source !== now.source) &&
   last.delta === now.delta &&
   last.turn === now.turn &&
   Math.abs(now.at - last.at) <= HINT_REPEAT_MS;
@@ -342,29 +369,89 @@ function applyHint(r: Replay, e: EntryOf<'hint'>): void {
     if (e.text) r.unresolved.push({ key: e.key, kind: 'hint', text: e.text, at: e.at });
     return;
   }
-  const unsure = !!match && (match.ambiguous || match.score < 0.85);
-  // 같은 줄을 다시 읽은 것이어도 이번에 또렷하면 근거로 남긴다(처음에 흐리게 읽혔을 수 있다)
   const from = eventKeyOfHint(e.key);
+  const read = from ? r.reads.get(from) : undefined;
+  const source = read?.sure ? read.eventId : null;
+  // 흐리게 읽었어도, 이 힌트가 나온 이벤트가 주는 스킬이면 맞게 읽은 것이다
+  const event = source ? r.ctx.events?.byId(source)?.event : undefined;
+  const given = !!event && eventHints(event).some((h) => h.skillId === skillId);
+  const unsure = !!match && !given && (match.ambiguous || match.score < SURE_NAME);
+  // 같은 줄을 다시 읽은 것이어도 이번에 또렷하면 근거로 남긴다(처음에 흐리게 읽혔을 수 있다)
   if (from && !unsure) r.got.set(from, (r.got.get(from) ?? new Set()).add(skillId));
   const delta = parsed?.delta ?? 1;
-  if (!assigned) {
-    const last = r.lastHint;
-    r.lastHint = { skillId, delta, turn: r.turns.lastTurn(), at: e.at };
-    if (isRepeat(last, r.lastHint)) return;
-  }
   const h = hintOf(r, skillId);
+  if (!assigned) {
+    const now: LastHint = {
+      delta,
+      turn: r.turns.lastTurn(),
+      at: e.at,
+      raised: unsure && !h.uncertain,
+      near: unsure && !match!.ambiguous ? textKey(parsed!.name) : null,
+      source,
+    };
+    const last = r.lastHints.get(skillId);
+    if (last && isRepeat(last, now)) {
+      // 같은 힌트를 다시 읽었다. 이번에 또렷하거나, 다르게 읽은 두 글자가 모두 이 스킬에 가장 가까우면 맞다
+      // (똑같이 읽은 글자는 새 근거가 아니다)
+      const agree = !!now.near && !!last.near && now.near !== last.near;
+      if (last.raised && (!unsure || agree)) {
+        h.uncertain = false;
+        last.raised = false;
+      }
+      last.at = e.at;
+      last.near ??= now.near;
+      last.source ??= source;
+      return;
+    }
+    r.lastHints.set(skillId, now);
+  }
   h.hintLv = Math.min(5, h.hintLv + delta);
   h.uncertain ||= unsure;
   if (cur?.eventId && !h.sources.includes(cur.eventId)) h.sources.push(cur.eventId);
 }
 
+/**
+ * 살 수 있는 줄로 확실히 읽었는지(D196): 이름이 또렷하고, 비용이 그 힌트 Lv로 계산한 값과 맞는다(상태 할인과
+ * 아래 단계의 힌트·습득은 어느 것이든). 이름·Lv·비용이 서로 맞아야 하므로 한 번의 흔들린 읽기로는 채워지지 않는다
+ */
+function isForSale(
+  r: Replay,
+  e: EntryOf<'skill-seen'>,
+  m: { skill: { id: string }; score: number },
+) {
+  const { tiers } = r.ctx;
+  if (!tiers || e.acquired || e.cost == null || e.hintLv == null || m.score < SURE_NAME)
+    return false;
+  const { cost, hintLv } = e;
+  const fits = (id: string) => hintLvsForCost(tiers, id, cost).includes(hintLv);
+  // ○를 배우면 그 자리에 ◎가 나온다. 끝 기호만 다른 스킬의 비용일 수도 있으면 잘못 읽은 것과 가릴 수 없다
+  const plain = (id: string) => tiers.byId(id)?.name.replace(/[○◎]$/, '');
+  const twin = tiers
+    .family(m.skill.id)
+    .some((id) => id !== m.skill.id && plain(id) === plain(m.skill.id) && fits(id));
+  return fits(m.skill.id) && !twin;
+}
+
 /** 스킬 화면에서 본 줄: 획득 여부와 힌트 Lv(절대값) */
 function applySkillSeen(r: Replay, e: EntryOf<'skill-seen'>): void {
-  r.lastHint = null;
+  r.lastHints.clear();
   if (!e.name || (e.acquired == null && e.hintLv == null)) return;
   const m = r.ctx.skills?.match(e.name);
-  if (e.acquired != null && m && !m.ambiguous && !r.acquired.get(m.skill.id)?.manual)
-    r.acquired.set(m.skill.id, { acquired: e.acquired, manual: false });
+  if (m && !m.ambiguous && (e.acquired || isForSale(r, e, m))) {
+    const { id } = m.skill;
+    // 같은 줄의 기록은 처음 자리에서 내용만 바뀐다: 순서가 아니라 읽은 때로 뒤의 것을 가린다
+    const before = r.lines.get(id);
+    // 살 수 있는 줄은 배운 때보다 확실히 뒤여야 이긴다
+    const late = (a: boolean) => (a ? 0 : LATE_LINE_MS);
+    if (!before || e.at - late(!!e.acquired) >= before.at - late(before.acquired)) {
+      r.lines.set(id, { at: e.at, acquired: !!e.acquired });
+      if (!r.acquired.get(id)?.manual) {
+        if (e.acquired) r.acquired.set(id, { acquired: true, manual: false });
+        // 고르기만 했다가 취소했다
+        else r.acquired.delete(id);
+      }
+    }
+  }
   if (e.hintLv == null) return;
   if (!m) {
     r.unresolved.push({ key: e.key, kind: 'skill-seen', text: e.name, at: e.at });
@@ -372,7 +459,7 @@ function applySkillSeen(r: Replay, e: EntryOf<'skill-seen'>): void {
   }
   const h = hintOf(r, m.skill.id);
   h.hintLv = Math.min(5, Math.max(0, e.hintLv));
-  h.uncertain = m.ambiguous || m.score < 0.85;
+  h.uncertain = m.ambiguous || m.score < SURE_NAME;
 }
 
 /** 사용자 지정 Lv */
@@ -407,7 +494,8 @@ export function replay(
     unresolved: [],
     lost: null,
     acquired: new Map(),
-    lastHint: null,
+    lastHints: new Map(),
+    lines: new Map(),
   };
   for (const e of log) {
     if (e.kind === 'assign-event') r.eventAssign.set(e.target, e.eventId);

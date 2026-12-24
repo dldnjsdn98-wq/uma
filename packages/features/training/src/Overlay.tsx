@@ -1,5 +1,14 @@
 import type { ComponentChildren } from 'preact';
-import { Badge, Button, Chip, ChipGroup, Collapsible, EmptyState, IconButton } from '@uma/ui';
+import {
+  Badge,
+  Button,
+  Chip,
+  ChipGroup,
+  Collapsible,
+  EmptyState,
+  HelpIcon,
+  IconButton,
+} from '@uma/ui';
 import { useState } from 'preact/hooks';
 import { AdviceCard } from './advice/AdviceCard.tsx';
 import { GimmickCards } from './Gimmicks.tsx';
@@ -267,6 +276,10 @@ function HintsSection({ hints }: { hints: Snap['hints'] }) {
           </Chip>
         ))}
       </ChipGroup>
+      {/* 패널에서는 고칠 수 없다: 무엇을 하면 되는지 알린다(D198) */}
+      {hints.some((h) => h.uncertain) && (
+        <HelpIcon label={m.hints.check}>{m.hints.checkHelp}</HelpIcon>
+      )}
     </Section>
   );
 }

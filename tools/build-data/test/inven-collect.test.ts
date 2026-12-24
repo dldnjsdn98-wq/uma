@@ -36,7 +36,8 @@ describe.skipIf(!hasCache)('인벤 수집 재현(캐시 있을 때만)', () => {
     }
     // REPORT.md는 generated 카탈로그(이름 대조)에도 의존해 비교하지 않는다
     for (const kind of ['chara', 'support', 'common'])
-      expect(byOwner(out, kind), kind).toEqual(byOwner(KR_EVENTS_DIR, kind));
+      // 캐시가 저장소보다 앞서면(새 주인을 받아만 둔 때) 저장소의 주인만 견준다
+      expect(byOwner(out, kind), kind).toMatchObject(byOwner(KR_EVENTS_DIR, kind));
     fs.rmSync(out, { recursive: true });
   }, 120_000);
 });
