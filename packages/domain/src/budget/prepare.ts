@@ -35,9 +35,16 @@ export interface BudgetRow {
 
 /** 후보 계산에 필요한 스킬 정보(@uma/domain/skills의 SkillIndex가 이 모양을 따른다) */
 export interface BudgetSkills {
-  byId(
-    id: string,
-  ): { id: string; name: string; cost: number | null; harm?: string | null } | undefined;
+  byId(id: string):
+    | {
+        id: string;
+        name: string;
+        cost: number | null;
+        harm?: string | null;
+        /** 진화 전 스킬 */
+        evolvesFrom?: { skillId: string } | null;
+      }
+    | undefined;
   /** 같은 계열(자기 포함) */
   family(id: string): readonly string[];
   /** 자기보다 아래 단계(가까운 순) */

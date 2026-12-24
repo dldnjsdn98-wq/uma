@@ -12,40 +12,80 @@ interface Noted extends TrainingMenuRead {
   turn: number | null;
   /** 받은 때까지 처리한 육성 화면 수. 덮여 있었으면 null */
   frame: number | null;
-  /** 이 사건에 있던 칸만. 이어 쓴 칸이 없으면 없음 */
-  own?: Seen;
+  /** 이 사건에서 읽은 값만. 앞의 값을 이어 쓰지 않았으면 없음 */
+  own?: Values;
 }
 
-/** 화면이 가려지면 사건에 없는 칸(3단계) */
-type Seen = Pick<TrainingMenuRead, 'partners' | 'hintButtons' | 'friendshipButtons' | 'island'>;
-const seenOf = ({ partners, hintButtons, friendshipButtons, island }: Seen): Seen => ({
-  ...(partners ? { partners } : {}),
-  ...(hintButtons ? { hintButtons } : {}),
-  ...(friendshipButtons ? { friendshipButtons } : {}),
-  ...(island ? { island } : {}),
+/** 훈련 하나에서 읽은 값. 안 읽은 칸은 '모름'이라 만들지 않는다 */
+type Values = Omit<TrainingMenuRead, 'selected'>;
+const valuesOf = (r: TrainingMenuRead): Values => ({
+  gains: [...r.gains],
+  skillPt: r.skillPt,
+  failRate: r.failRate,
+  ...(r.partners ? { partners: r.partners } : {}),
+  ...(r.hintButtons ? { hintButtons: r.hintButtons } : {}),
+  ...(r.friendshipButtons ? { friendshipButtons: r.friendshipButtons } : {}),
+  ...(r.island ? { island: r.island } : {}),
 });
+
+type Flag = boolean | null | undefined;
 /** 우정의 테두리는 옅어져 '없음'으로 읽힐 때가 있어, 한 번 보았으면 그대로 둔다(D201) */
-const glow = (now: boolean | null | undefined, before: boolean | null | undefined) =>
-  before || (now ?? before);
-/** 같은 턴에 다시 눌렀는데 가려졌으면 앞서 읽은 값을 쓴다 */
-function carry(own: Seen, prev: Seen): Seen {
-  const hintButtons = own.hintButtons?.map((b, k) => b ?? prev.hintButtons?.[k] ?? null);
-  const friendshipButtons = own.friendshipButtons?.map(
+const glow = (now: Flag, before: Flag) => before || (now ?? before);
+
+type Faces = NonNullable<Values['partners']>;
+/** 같은 턴의 같은 훈련이라 얼굴도 같다. 수나 유형이 다르게 읽혔으면 어느 얼굴인지 몰라 잇지 않는다 */
+function carryFaces(now: Faces, before: Faces): Faces {
+  const same =
+    now.length === before.length &&
+    now.every((p, k) => p.type == null || before[k]!.type == null || p.type === before[k]!.type);
+  if (!same) return now;
+  return now.map((p, k) => {
+    const was = before[k]!;
+    const friendship = glow(p.friendship, was.friendship);
+    return {
+      type: p.type ?? was.type,
+      bond: p.bond ?? was.bond,
+      // 빈 게이지는 색이 없는 것이지 못 읽은 것이 아니다
+      band: p.band ?? (p.bond === 0 ? null : was.band),
+      hint: p.hint ?? was.hint,
+      ...(friendship !== undefined ? { friendship } : {}),
+    };
+  });
+}
+
+type Island = NonNullable<Values['island']>;
+function carryIsland(now: Island, before: Island): Island {
+  const done = now.done ?? before.done;
+  // 남은 양은 어디까지인지(goal)와 짝이다. 채웠으면 남은 양이 없다
+  const from = now.left == null && !done ? before : now;
+  const goal = from.goal ?? (from.left === before.left ? before.goal : undefined) ?? now.goal;
+  return {
+    gain: now.gain ?? before.gain,
+    left: from.left,
+    ...(goal !== undefined ? { goal: done ? null : goal } : {}),
+    ...(done !== undefined ? { done } : {}),
+    evalTurns: now.evalTurns ?? before.evalTurns,
+  };
+}
+
+/** 같은 턴에 다시 눌렀는데 가려졌으면 못 읽은 칸만 앞서 읽은 값으로 채운다(D225). 기록(`withMenuRead`)과 같다 */
+function carry(own: Values, prev: Values): Values {
+  const hints = own.hintButtons?.map((b, k) => b ?? prev.hintButtons?.[k] ?? null);
+  const friendly = own.friendshipButtons?.map(
     (b, k) => glow(b, prev.friendshipButtons?.[k]) ?? null,
   );
-  // 같은 턴의 같은 훈련이라 얼굴도 같다. 유형이 다르게 읽혔으면 어느 얼굴인지 몰라 잇지 않는다
-  const before = prev.partners;
-  const same =
-    before?.length === own.partners?.length &&
-    before?.every((p, k) => p.type === own.partners![k]!.type);
   const partners =
-    same && own.partners?.map((p, k) => (before![k]!.friendship ? { ...p, friendship: true } : p));
+    own.partners && prev.partners ? carryFaces(own.partners, prev.partners) : own.partners;
+  const island = own.island && prev.island ? carryIsland(own.island, prev.island) : own.island;
   return {
-    ...seenOf(prev),
-    ...own,
-    ...(hintButtons ? { hintButtons } : {}),
-    ...(friendshipButtons ? { friendshipButtons } : {}),
+    ...prev,
+    gains: own.gains.map((g, k) => g ?? prev.gains[k] ?? null),
+    skillPt: own.skillPt ?? prev.skillPt,
+    failRate: own.failRate ?? prev.failRate,
     ...(partners ? { partners } : {}),
+    ...(hints ? { hintButtons: hints } : {}),
+    ...(friendly ? { friendshipButtons: friendly } : {}),
+    ...(island ? { island } : {}),
   };
 }
 
@@ -70,32 +110,24 @@ export function leftTrainingMenu(
 
 /** 훈련 하나를 읽음. turn = 지금 기록의 마지막 턴. 같은 훈련이 다시 오면(못 읽은 칸을 나중에 읽음) 바꾼다 */
 export function noteTrainingMenu(r: TrainingMenuRead, turn: number | null): void {
-  const { selected, gains, skillPt, failRate } = r;
-  const own = seenOf(r);
+  const { selected } = r;
+  const own = valuesOf(r);
   const prev = menuReads.peek().find((x) => x.selected === selected && x.turn === turn);
   const noted: Noted = {
     selected,
-    gains: [...gains],
-    skillPt,
-    failRate,
-    ...(prev ? { ...carry(own, prev), own } : own),
+    ...(prev ? { ...carry(own, valuesOf(prev)), own } : own),
     turn,
     frame: cover.peek() === 'hud' ? null : hudRead.peek(),
   };
   menuReads.value = [...menuReads.peek().filter((x) => x.selected !== selected), noted];
 }
 
-/** 새 턴의 것이었다: 앞 턴에서 이어 쓴 칸을 버린다 */
-const withoutCarried = ({
-  partners: _p,
-  hintButtons: _h,
-  friendshipButtons: _f,
-  island: _i,
-  own,
-  ...x
-}: Noted): Noted => ({
-  ...x,
+/** 새 턴의 것이었다: 앞 턴에서 이어 쓴 값을 버린다 */
+const withoutCarried = ({ selected, turn, frame, own }: Noted & { own: Values }): Noted => ({
+  selected,
   ...own,
+  turn,
+  frame,
 });
 
 let last: { turn: number | null; frame: number; session: string | null } | null = null;
@@ -117,9 +149,11 @@ export function settleTrainingMenu(
   }
   if (!prev || prev.turn === turn) return [];
   // 새 턴: 그 턴에 받은 것과, 같은 프레임에서 턴 글자보다 먼저 받은 것만 남긴다
-  menuReads.value = menuReads
+  const kept = menuReads
     .peek()
     .filter((x) => x.turn === turn || (x.frame === prev.frame && frame === prev.frame + 1))
-    .map((x) => (x.turn === turn || !x.own ? x : withoutCarried(x)));
-  return menuReads.peek().filter((x) => x.turn !== turn);
+    .map((x) => (x.turn === turn || !x.own ? x : withoutCarried({ ...x, own: x.own })));
+  // 이 턴의 것으로 밝혀졌으니, 이 턴에 다시 누르면 이어 쓴다
+  menuReads.value = kept.map((x) => ({ ...x, turn }));
+  return kept.filter((x) => x.turn !== turn);
 }

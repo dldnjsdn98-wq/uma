@@ -296,6 +296,12 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
   it('못 읽은 칸이 나중에 읽히면(같은 key) 그 줄이 채워진다', async () => {
     await read(...set('b').slice(0, 2));
     const sent = (pipe.events as RecognitionEvent[]).findLast((e) => e.type === 'training-menu')!;
+    // 다 읽은 뒤에 일부가 가려진 채 다시 와도 읽은 값은 남는다(D225)
+    pipe.send({ ...sent, failRate: null });
+    expect(table().slice(0, 2)).toEqual(want('b').slice(0, 2));
+    // 처음부터 못 읽었으면 나중에 읽은 값으로 채운다
+    const { menuReads } = await import('./menu-reads.ts');
+    menuReads.value = menuReads.value.filter((x) => x.selected !== sent.selected);
     pipe.send({ ...sent, failRate: null });
     expect(table()[1]).toEqual(['스태' + bond(1), '못 읽음']);
     pipe.send(sent);
