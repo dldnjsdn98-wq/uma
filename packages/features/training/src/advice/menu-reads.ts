@@ -24,13 +24,29 @@ const seenOf = ({ partners, hintButtons, friendshipButtons, island }: Seen): See
   ...(friendshipButtons ? { friendshipButtons } : {}),
   ...(island ? { island } : {}),
 });
+/** 우정의 테두리는 옅어져 '없음'으로 읽힐 때가 있어, 한 번 보았으면 그대로 둔다(D201) */
+const glow = (now: boolean | null | undefined, before: boolean | null | undefined) =>
+  before || (now ?? before);
 /** 같은 턴에 다시 눌렀는데 가려졌으면 앞서 읽은 값을 쓴다 */
 function carry(own: Seen, prev: Seen): Seen {
-  const merge = (key: 'hintButtons' | 'friendshipButtons') => {
-    const buttons = own[key]?.map((b, k) => b ?? prev[key]?.[k] ?? null);
-    return buttons ? { [key]: buttons } : {};
+  const hintButtons = own.hintButtons?.map((b, k) => b ?? prev.hintButtons?.[k] ?? null);
+  const friendshipButtons = own.friendshipButtons?.map(
+    (b, k) => glow(b, prev.friendshipButtons?.[k]) ?? null,
+  );
+  // 같은 턴의 같은 훈련이라 얼굴도 같다. 유형이 다르게 읽혔으면 어느 얼굴인지 몰라 잇지 않는다
+  const before = prev.partners;
+  const same =
+    before?.length === own.partners?.length &&
+    before?.every((p, k) => p.type === own.partners![k]!.type);
+  const partners =
+    same && own.partners?.map((p, k) => (before![k]!.friendship ? { ...p, friendship: true } : p));
+  return {
+    ...seenOf(prev),
+    ...own,
+    ...(hintButtons ? { hintButtons } : {}),
+    ...(friendshipButtons ? { friendshipButtons } : {}),
+    ...(partners ? { partners } : {}),
   };
-  return { ...seenOf(prev), ...own, ...merge('hintButtons'), ...merge('friendshipButtons') };
 }
 
 /** 이번 턴에 눌러 본 순서대로(같은 훈련은 나중 값) */

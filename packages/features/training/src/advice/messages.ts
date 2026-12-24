@@ -83,7 +83,11 @@ export const advice = {
     done: '계획 달성',
     evalTurns: (t: number) => `평가회까지 ${t}턴`,
     fills: (stats: string) => `건설 계획을 이번에 채우는 훈련: ${stats}`,
-    unfilled: '눌러 본 훈련으로는 건설 계획을 채우기 빠듯함',
+    pace: {
+      short: '눌러 본 훈련으로는 남은 턴 안에 건설 계획을 채우기 어려움',
+      exact: '남은 턴을 모두 훈련해야 건설 계획을 채움',
+      ticket: '첫 섬 특훈권까지만 해도 남은 턴을 모두 훈련해야 함',
+    },
     help: '눌러 본 훈련 가운데 건설 Pt가 가장 많이 오르는 양으로 남은 턴을 따졌어요',
   },
   compare: {

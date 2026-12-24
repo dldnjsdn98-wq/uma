@@ -372,6 +372,30 @@ describe('무지개 테두리(APK 130)', () => {
     ]);
     expect(c.rows[0]!.marks).toMatchObject({ bond: 1 });
   });
+  it('한 턴에 한 번이라도 테두리를 보았으면 나중에 없음으로 읽혀도 우정 훈련이다(D201)', () => {
+    const lit1 = read('speed', { partners: [], friendshipButtons: buttons('stamina', 'power') });
+    const faded = read('stamina', {
+      partners: [lit('stamina', 'orange', false)],
+      friendshipButtons: buttons(),
+    });
+    for (const menus of [
+      [lit1, faded],
+      [faded, lit1],
+    ]) {
+      expect(advise(menus)).toMatchObject([
+        { kind: 'training', stat: 'stamina', reasons: [{ kind: 'friendship', count: null }] },
+        { kind: 'friendship-buttons', stats: ['power'] },
+      ]);
+      const c = markComparison(compareTrainings(menus, null)!, input(menus), new Set());
+      expect(c.rows.map((r) => r.marks?.friendship ?? false)).toEqual(buttons('stamina', 'power'));
+    }
+    // 얼굴의 테두리만 보았어도 같다
+    const byFace = read('speed', {
+      partners: [lit('speed', 'orange', true)],
+      friendshipButtons: buttons(),
+    });
+    expect(reasonsOf([byFace])).toEqual([{ kind: 'friendship', count: 1 }]);
+  });
   it('안 눌러 본 우정 훈련은 모두 말하고, 눌러 본 우정 훈련 다음이다', () => {
     const menus = [
       read('speed', {
@@ -431,10 +455,16 @@ describe('무인도 평가회', () => {
     // 남은 양 210, 가장 많이 오르는 84로 세 턴
     const menus = (turns: number) => [at('speed', 84, 126, turns), at('wit', 60, 150, turns)];
     expect(plan(...menus(4))).toBeUndefined();
-    expect(plan(...menus(3))).toEqual({ kind: 'island-plan', evalTurns: 3, fills: [] });
+    expect(plan(...menus(3))).toEqual({
+      kind: 'island-plan',
+      evalTurns: 3,
+      fills: [],
+      pace: 'exact',
+    });
+    expect(plan(...menus(2))).toMatchObject({ pace: 'short' });
   });
   it('이번에 채우는 훈련을 함께 알리고, 이미 채웠거나 모르면 말하지 않는다', () => {
-    const fills = { kind: 'island-plan', evalTurns: 1, fills: ['speed'] };
+    const fills = { kind: 'island-plan', evalTurns: 1, fills: ['speed'], pace: 'exact' };
     expect(plan(at('speed', 84, 0, 1), at('wit', 60, 20, 1))).toEqual(fills);
     // 오르는 양을 못 읽었어도 이번에 채우는 것은 안다
     expect(plan(at('speed', null, 0, 1), at('wit', 60, 20, 1))).toEqual(fills);
@@ -444,11 +474,18 @@ describe('무인도 평가회', () => {
     expect(plan(at('speed', 0, 50, 1))).toBeUndefined();
     expect(plan(at('speed', 84, 0, 1, null))).toBeUndefined();
   });
+  it('실기기(D214): 177 남음, 가장 많이 +101, 두 턴이면 모두 훈련해야 채우는 것이다', () => {
+    const menus = (turns: number) => [at('speed', 101, 76, turns), at('wit', 60, 117, turns)];
+    expect(plan(...menus(3))).toBeUndefined();
+    expect(plan(...menus(2))).toMatchObject({ pace: 'exact', fills: [] });
+    expect(plan(...menus(1))).toMatchObject({ pace: 'short' });
+  });
   it('특훈권에 닿는 것은 계획을 채우는 것이 아니다. 특훈권까지도 빠듯할 때만 알린다', () => {
     expect(plan(at('speed', 84, 0, 2, 'ticket'))).toBeUndefined();
     expect(plan(at('speed', 84, 0, 1, 'ticket'))).toMatchObject({ fills: [] });
     expect(plan(at('speed', 84, 100, 4, 'ticket'))).toBeUndefined();
-    expect(plan(at('speed', 84, 100, 3, 'ticket'))).toMatchObject({ evalTurns: 3, fills: [] });
+    expect(plan(at('speed', 84, 100, 3, 'ticket'))).toMatchObject({ pace: 'ticket', fills: [] });
+    expect(plan(at('speed', 84, 100, 2, 'ticket'))).toMatchObject({ pace: 'short' });
   });
   it('훈련마다 goal이 다르면 완성까지로만 센다', () => {
     // 스피드는 파란 선을 넘어 완성까지 160, 지능은 특훈권까지 5
