@@ -55,7 +55,8 @@ function Trainee({
           ),
         }),
       ),
-    [data, ctx.includeUpcoming, ctx.today],
+    // 보유(등록한 미출시 카드)와 일정 보정도 목록을 바꾼다. 바뀌면 ctx가 새로 만들어진다(D234)
+    [ctx],
   );
 
   const id = traineeId(state);

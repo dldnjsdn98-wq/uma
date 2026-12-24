@@ -4,7 +4,7 @@ import { navigate, todayKst, useLoad } from '@uma/runtime';
 import { Button, EmptyState, PageHeader, Skeleton, Tabs } from '@uma/ui';
 import { ownership } from '@uma/feature-collection/selectors';
 import { activeGoalProfile, goalProfileStatus } from '@uma/feature-goal/selectors';
-import { includeUnreleased } from '@uma/feature-shell/selectors';
+import { includeUnreleased, krCalibration } from '@uma/feature-shell/selectors';
 import { requiredSkills, skillBookmarks } from '@uma/feature-skills/selectors';
 import { deckState } from './actions.ts';
 import { CompareTab } from './CompareTab.tsx';
@@ -29,6 +29,8 @@ function useDesign(data: DeckData | undefined) {
   const today = todayKst.value;
   const skillRequired = requiredSkills.value;
   const bookmarks = skillBookmarks.value;
+  // 출시 판정(krDates)이 읽는다. 화면보다 늦게 읽힐 수 있다(D234)
+  const calibration = krCalibration.value;
 
   const ctx: DesignContext | null = useMemo(
     () =>
@@ -53,6 +55,7 @@ function useDesign(data: DeckData | undefined) {
       owned.ssr,
       includeUpcoming,
       today,
+      calibration,
       skillRequired,
       bookmarks,
     ],
