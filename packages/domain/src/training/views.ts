@@ -9,6 +9,7 @@ import {
   type IndexedEvent,
   type SkillDictionary,
 } from './catalog.ts';
+import { eventStatus } from './event-progress.ts';
 import type { HintState, MenuGains, TrainingState, TurnSnapshot, Unresolved } from './session.ts';
 import { DEBUT_TURN, STAT_KEYS, type StatName } from './text.ts';
 
@@ -17,6 +18,8 @@ export interface RemainingEvent {
   nameKo: string;
   step: number | null;
   seen: boolean;
+  /** 보지는 못했지만 확실히 지나갔거나 이어질 수 없음 */
+  gone: boolean;
   hints: { skillId: string | null; name: string }[];
 }
 
@@ -25,21 +28,26 @@ export interface OwnerEvents {
   events: RemainingEvent[];
   total: number;
   remaining: number;
-  /** 아직 안 본 이벤트가 주는 힌트 스킬 id */
+  /** 남은 이벤트가 주는 힌트 스킬 id */
   remainingHintSkills: string[];
 }
 
-/** 소유자(덱 칸·육성마·공통)별 이벤트 목록과 남은 수 */
+/**
+ * 소유자(덱 칸·육성마·공통)별 이벤트 목록과 남은 수. 못 보고 지나간 것은 남은 수에서 빼고 목록에는 둔다: 사용자가 고칠 수 있다.
+ * 지나갔는지 확실하지 않으면 남은 것으로 센다
+ */
 export function remainingEvents(state: TrainingState, index: EventIndex): OwnerEvents[] {
+  const status = eventStatus(state, index);
   return index.owners.map(({ owner, events }) => {
     const list = events.map((e: IndexedEvent) => ({
       id: e.event.id,
       nameKo: e.event.nameKo,
       step: e.event.step,
       seen: !!state.seen[e.event.id],
+      gone: !state.seen[e.event.id] && status(e) === 'gone',
       hints: eventHints(e.event),
     }));
-    const left = list.filter((e) => !e.seen);
+    const left = list.filter((e) => !e.seen && !e.gone);
     return {
       owner,
       events: list,
