@@ -6,8 +6,8 @@ import { Button, HelpIcon, Notice, toast } from '@uma/ui';
 import { saveRunner } from '../actions.ts';
 import type { RunnersData } from '../data.ts';
 import { m } from '../messages.ts';
-import { applyReads, mergeCards, mergeReads } from '../recognize/merge.ts';
-import type { SkillReads } from '../recognize/skill-text.ts';
+import { applyReads, mergeCards, mergeReads, type MergedReads } from '../recognize/merge.ts';
+import { ownSkills, type SkillReads } from '../recognize/skill-text.ts';
 import type { Runner } from '../store.ts';
 import type { SkillNames } from '../view.ts';
 import { CardOffer } from './CardOffer.tsx';
@@ -16,27 +16,71 @@ import { SkillHints } from './SkillHints.tsx';
 
 const log = createLogger('runners');
 
+/** 한 번에 읽은 사진들의 결과. 본체 고유와 계승은 넣을 때의 카드로 가른다 */
+interface Found extends ReturnType<typeof mergeCards> {
+  values: MergedReads;
+  /** 스킬 탭 사진이 하나도 없음 */
+  otherTab: boolean;
+  /** 고른 카드와 다른 우마무스메라 아직 넣지 않았음 */
+  held: boolean;
+}
+
 /** '우마무스메 상세 › 스킬' 사진을 읽어 넣는다. 읽은 값은 확인하기 전까지 결과에 쓰지 않는다 */
 export function PhotoField({
   runner,
   edit,
-  onCard,
+  withCard,
   data,
   names,
 }: {
   runner: Runner;
   edit: (fn: (r: Runner) => Runner) => void;
-  onCard: (cardId: string) => void;
+  /** 카드를 바꾼 주자 */
+  withCard: (r: Runner, cardId: string) => Runner;
   data: RunnersData;
   names: SkillNames;
 }) {
   const platform = usePlatform();
   const [progress, setProgress] = useState<string | null>(null);
   const [reads, setReads] = useState<SkillReads | null>(null);
-  const [cards, setCards] = useState<ReturnType<typeof mergeCards> | null>(null);
+  const [found, setFound] = useState<Found | null>(null);
+  /** 읽는 동안 카드를 바꿀 수 있어 지금 값을 본다 */
+  const cardId = useRef(runner.cardId);
+  cardId.current = runner.cardId;
   const abort = useRef<AbortController | null>(null);
   // 드로어를 닫거나 다른 주자로 바꾸면 읽기를 멈춘다
   useEffect(() => () => abort.current?.abort(), []);
+
+  const uniqueIds = (id: string | null) => (id && data.catalog.card(id)?.skills.unique) || [];
+  const own = (skills: SkillReads, id: string | null) =>
+    ownSkills(skills, { index: data.index, uniqueIds: uniqueIds(id) });
+
+  /** 읽은 값을 넣는다. change가 있으면 카드도 함께 바꾼다 */
+  const insert = async (from: Found, change?: string) => {
+    const { values, otherTab, held } = from;
+    let added = 0;
+    // 저장으로 카드가 바뀌어도 아래 효과가 한 번 더 넣지 않게 먼저 거둔다
+    if (held) setFound(null);
+    const saved = await saveRunner(runner.id, (r) => {
+      const base = change ? withCard(r, change) : r;
+      const next = applyReads(base, { ...values, skills: own(values.skills, base.cardId) });
+      added = next.review.length - base.review.length;
+      return next;
+    });
+    if (!saved) {
+      if (held) setFound(from);
+      return;
+    }
+    setReads(values.skills);
+    if (added > 0) toast.success(m.photo.added(added));
+    else toast.show(m.photo.none, { tone: 'warning' });
+    if (otherTab) toast.show(m.photo.otherTab, { tone: 'warning' });
+  };
+
+  // 묻는 동안 사진의 카드를 직접 골랐으면 같은 카드이므로 바로 넣는다
+  useEffect(() => {
+    if (found?.held && runner.cardId && found.cardIds.includes(runner.cardId)) void insert(found);
+  }, [found, runner.cardId]);
 
   const read = async () => {
     const files = await platform.files.open({
@@ -47,14 +91,13 @@ export function PhotoField({
     const control = new AbortController();
     abort.current = control;
     setProgress(m.photo.reading(1, files.length));
-    setCards(null);
+    setFound(null);
     try {
       const { readFiles } = await import('../recognize/read-files.ts');
-      const card = runner.cardId ? data.catalog.card(runner.cardId) : undefined;
       const photos = await readFiles(
         files,
         {
-          names: { names: data.names, index: data.index, uniqueIds: card?.skills.unique ?? [] },
+          names: { names: data.names, index: data.index, uniqueIds: [] },
           // 미출시 카드는 빼고, 보유로 등록한 카드는 남긴다
           cards: listedCards(data.catalog, { includeUpcoming: false, today: todayKst.value }).map(
             (c) => ({ id: c.id, name: c.display.name, title: c.title }),
@@ -66,26 +109,19 @@ export function PhotoField({
         },
       );
       if (control.signal.aborted) return;
-      const found = mergeCards(photos);
-      setCards(found);
-      if (found.mixed) {
-        setReads(null);
-        return;
-      }
-      const merged = mergeReads(photos);
-      let before = 0;
-      let after = 0;
-      const saved = await saveRunner(runner.id, (r) => {
-        const next = applyReads(r, merged);
-        before = r.review.length;
-        after = next.review.length;
-        return next;
-      });
-      if (!saved || control.signal.aborted) return;
-      setReads(merged.skills);
-      if (after > before) toast.success(m.photo.added(after - before));
-      else toast.show(m.photo.none, { tone: 'warning' });
-      if (photos.every((p) => p.tab === 'other')) toast.show(m.photo.otherTab, { tone: 'warning' });
+      const { cardIds, mixed } = mergeCards(photos);
+      const now = cardId.current;
+      const next: Found = {
+        cardIds,
+        mixed,
+        values: mergeReads(photos),
+        otherTab: photos.every((p) => p.tab === 'other'),
+        held: now != null && cardIds.length > 0 && !cardIds.includes(now),
+      };
+      setFound(next);
+      setReads(null);
+      if (next.held) toast.show(m.photo.held, { tone: 'warning' });
+      else if (!mixed) await insert(next);
     } catch (e) {
       if (control.signal.aborted) return;
       log.warn('주자 사진 읽기 실패', e instanceof Error ? e.message : 'unknown');
@@ -111,21 +147,31 @@ export function PhotoField({
           </span>
         )}
       </div>
-      {cards?.mixed && (
+      {found?.mixed && (
         <div role="status">
           <Notice tone="warn">{m.photo.mixed}</Notice>
         </div>
       )}
       <CardOffer
-        cardIds={cards?.cardIds ?? []}
+        cardIds={found?.cardIds ?? []}
         current={runner.cardId}
         catalog={data.catalog}
         onCard={(id) => {
-          onCard(id);
-          setCards(null);
+          if (found?.held) {
+            void insert(found, id);
+            return;
+          }
+          edit((r) => withCard(r, id));
+          setFound(null);
         }}
+        onValuesOnly={found?.held ? () => void insert(found) : undefined}
       />
-      <SkillHints reads={reads} runner={runner} edit={edit} names={names} />
+      <SkillHints
+        reads={reads && own(reads, runner.cardId)}
+        runner={runner}
+        edit={edit}
+        names={names}
+      />
     </Group>
   );
 }

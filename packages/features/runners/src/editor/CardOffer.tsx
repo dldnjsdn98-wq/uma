@@ -8,11 +8,14 @@ export function CardOffer({
   current,
   catalog,
   onCard,
+  onValuesOnly,
 }: {
   cardIds: readonly string[];
   current: string | null;
   catalog: CatalogView;
   onCard: (cardId: string) => void;
+  /** 값을 아직 넣지 않았을 때: 카드는 두고 값만 넣는다 */
+  onValuesOnly?: (() => void) | undefined;
 }) {
   if (current && cardIds.includes(current)) return null;
   const cards = cardIds.flatMap((id) => {
@@ -22,17 +25,25 @@ export function CardOffer({
   const [only] = cards;
   if (!only) return null;
   const action = current ? m.photo.cardChange : m.photo.cardAdd;
+  const valuesOnly = onValuesOnly && (
+    <Button size="sm" onClick={onValuesOnly}>
+      {m.photo.valuesOnly}
+    </Button>
+  );
   if (cards.length === 1)
     return (
       <div class="runners-row" data-testid="runner-card-offer">
         <span>{m.photo.card(only.name)}</span>
-        <Button
-          size="sm"
-          aria-label={m.photo.cardAction(only.name, action)}
-          onClick={() => onCard(only.id)}
-        >
-          {action}
-        </Button>
+        <div class="runners-row">
+          <Button
+            size="sm"
+            aria-label={m.photo.cardAction(only.name, action)}
+            onClick={() => onCard(only.id)}
+          >
+            {action}
+          </Button>
+          {valuesOnly}
+        </div>
       </div>
     );
   const label = current ? m.photo.cardPickOther : m.photo.cardPick;
@@ -50,6 +61,7 @@ export function CardOffer({
           </Chip>
         ))}
       </ChipGroup>
+      {valuesOnly && <div class="runners-row">{valuesOnly}</div>}
     </div>
   );
 }

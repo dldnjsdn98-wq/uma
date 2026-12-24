@@ -3,7 +3,7 @@ import { createDataClient } from '@uma/data';
 import { readFromDirectory } from '@uma/data/node';
 import { buildSkillIndex, type SkillIndex } from '@uma/domain/skills';
 import { buildSkillDictionary } from '@uma/domain/training';
-import { readSkillLines, splitSkillText, type SkillTextContext } from './skill-text.ts';
+import { ownSkills, readSkillLines, splitSkillText, type SkillTextContext } from './skill-text.ts';
 
 let index: SkillIndex;
 let ctx: SkillTextContext;
@@ -50,6 +50,12 @@ describe('글자 → 스킬', () => {
     const other = read('스칼렛 릴리의 고양').exact;
     expect(own).toEqual(['100971']);
     expect(index.byId(other[0]!)).toMatchObject({ inherited: true, parents: ['100971'] });
+  });
+
+  it('카드를 모르고 읽은 뒤 카드를 정해도 그 카드를 알고 읽은 것과 같다', () => {
+    const text = '스칼렛 릴리의 고양\n충동\n스칼렛 릴리의 고앙';
+    for (const uniqueIds of [['100971'], ['100011'], []])
+      expect(ownSkills(read(text), { index, uniqueIds })).toEqual(read(text, uniqueIds));
   });
 
   it('비슷한 이름은 넣지 않고 따로 알린다', () => {

@@ -159,34 +159,60 @@ test('두 명을 나란히 비교하고, 지운 주자를 되돌린다 @phone', 
     .toEqual(['주자 1500', '주자 1700']);
 });
 
-test('사진에서 읽은 값은 확인한 뒤에 결과에 들어간다 @phone', async ({ page }) => {
+test('사진이 고른 우마무스메와 다르면 고른 뒤에 넣고, 읽은 값은 확인한 뒤에 결과에 들어간다 @phone', async ({
+  page,
+}) => {
   test.setTimeout(90_000);
   await openWithGoal(page);
   await addStill(page);
-  await chooseFiles(
-    page,
-    () => editor(page).getByRole('button', { name: '사진에서 읽기' }).click(),
-    'fixtures/capture/tablet/tablet_runner_skill_top.jpg',
-  );
-  await expect(editor(page).getByLabel('스피드', { exact: true })).toHaveValue('1796', {
+  await fillNumbers(page, { 근성: '800' });
+  const before = (await saved(page))[0]!;
+  const pick = () =>
+    chooseFiles(
+      page,
+      () => editor(page).getByRole('button', { name: '사진에서 읽기' }).click(),
+      'fixtures/capture/tablet/tablet_runner_skill_top.jpg',
+    );
+  const offer = page.getByTestId('runner-card-offer');
+  const speed = editor(page).getByLabel('스피드', { exact: true });
+
+  // 고르지 않고 닫으면 아무것도 바뀌지 않는다
+  await pick();
+  await expect(offer).toContainText('사진의 우마무스메: [Regina dei fiori] 젠틸돈나', {
     timeout: 60_000,
   });
+  await expect(speed).toHaveValue('');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: '닫기' }).last().click();
+  await page.getByRole('button', { name: '고치기' }).click();
+  await expect(offer).toBeHidden();
+  expect((await saved(page))[0]).toEqual(before);
+
+  // [값만 넣기]: 카드는 그대로
+  await pick();
+  await offer.getByRole('button', { name: '값만 넣기' }).click({ timeout: 60_000 });
+  await expect(speed).toHaveValue('1796');
+  await expect(offer).toBeHidden();
+  expect((await saved(page))[0]).toMatchObject({ cardId: before.cardId, stats: { guts: 800 } });
+
+  // [바꾸기]: 카드와 값을 함께
+  await pick();
+  await offer
+    .getByRole('button', { name: '[Regina dei fiori] 젠틸돈나 바꾸기' })
+    .click({ timeout: 60_000 });
+  await expect.poll(async () => (await saved(page))[0]?.cardId).toBe('111601');
+  await expect(offer).toBeHidden();
   // 한글 이름, 등급 기호가 붙은 이름, 영문 이름
   for (const name of ['한줄기 질풍', '마일 코너◎', 'Road to Glory'])
     await expect(editor(page).getByRole('button', { name: `${name} 빼기` })).toBeVisible();
+  // 본체 고유는 이름이 같은 계승 스킬과 겹치지 않는다
+  await expect(editor(page).getByRole('button', { name: '열화의 세례 빼기' })).toHaveCount(1);
+
   // 확인 전: 스탯을 아직 쓰지 않는다
   const stamina = checks(page).filter({ hasText: '온존' });
   await expect(stamina).toContainText('스탯 미입력');
   await expect(page.getByTestId('runner-next')).toContainText('습득 스킬을 넣으면');
-  // 사진은 다른 우마무스메다. 누르기 전에는 바꾸지 않는다
-  const offer = page.getByTestId('runner-card-offer');
-  await expect(offer).toContainText('사진의 우마무스메: [Regina dei fiori] 젠틸돈나');
-  expect((await saved(page))[0]?.cardId).not.toBe('111601');
   await expectAccessible(page);
-  await offer.getByRole('button', { name: '[Regina dei fiori] 젠틸돈나 바꾸기' }).click();
-  await expect.poll(async () => (await saved(page))[0]?.cardId).toBe('111601');
-  await expect(offer).toBeHidden();
-
   await page.getByRole('button', { name: '모두 확인' }).click();
   await expect(stamina).not.toContainText('미입력');
   await expect(page.getByRole('button', { name: '모두 확인' })).toBeHidden();
@@ -219,4 +245,14 @@ test('두 명의 사진이 섞이면 넣지 않고, 카드를 안 고른 주자�
   });
   await page.getByRole('button', { name: '[Universe-Naut] 네오 유니버스 넣기' }).click();
   await expect(editor(page).getByText(/^네오 유니버스 \[Universe-Naut\]$/)).toBeVisible();
+
+  // 묻는 동안 사진의 우마무스메를 직접 골라도 값이 들어간다
+  await editor(page).getByRole('combobox', { name: '우마무스메 검색' }).fill('스틸 인 러브');
+  await page.getByRole('option', { name: /스틸 인 러브/ }).click();
+  await pick(['fixtures/capture/tablet/tablet_factor_top.jpg']);
+  await expect(page.getByTestId('runner-card-offer')).toBeVisible({ timeout: 60_000 });
+  await expect(editor(page).getByLabel('스피드', { exact: true })).toHaveValue('1408');
+  await editor(page).getByRole('combobox', { name: '우마무스메 검색' }).fill('젠틸돈나');
+  await page.getByRole('option', { name: /젠틸돈나/ }).click();
+  await expect(editor(page).getByLabel('스피드', { exact: true })).toHaveValue('1796');
 });

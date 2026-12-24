@@ -209,6 +209,8 @@ export const m = {
     card: (name: string) => `사진의 우마무스메: ${name}`,
     cardAdd: '넣기',
     cardChange: '바꾸기',
+    valuesOnly: '값만 넣기',
+    held: '지금 고른 우마무스메와 달라 아직 넣지 않았어요',
     cardAction: (name: string, action: string) => `${name} ${action}`,
     cardPick: '사진의 우마무스메를 고르세요',
     cardPickOther: '지금과 다른 우마무스메예요. 바꾸려면 고르세요',
