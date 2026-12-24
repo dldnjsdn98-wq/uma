@@ -1,7 +1,7 @@
 /**
  * 훈련 상승량을 화면 공유처럼 줄인 그림에서도 읽는지(T03 D177). 기기는 큰 화면을 축소 필터 없이 점으로 뽑아 폭 720으로
  * 줄이므로, 글자가 픽셀에 걸리는 자리에 따라 획과 구멍이 달라진다. 실기기 캡처를 2.64배로 또렷하게 키운 뒤 1/4픽셀씩
- * 밀며 점으로 뽑아 흉내 낸다. 5와 6을 바꿔 읽느니 비워야 한다.
+ * 밀며 점으로 뽑아 흉내 낸다. 원본 크기(1904×3040)로 받은 캡처는 그대로 뽑는다. 5와 6을 바꿔 읽느니 비워야 한다.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,7 +21,7 @@ interface Menu {
 }
 /** 캡처 → 왼쪽부터 화면에 뜬 상승량 */
 const shown = Object.fromEntries(
-  ['truth-121.json', 'truth-125.json'].flatMap((file) => {
+  ['truth-121.json', 'truth-125.json', 'truth-128.json'].flatMap((file) => {
     const { menus } = JSON.parse(fs.readFileSync(path.join(DIR, 'tablet', file), 'utf8')) as {
       menus: Record<string, Menu>;
     };
@@ -41,9 +41,11 @@ const toImage = async (s: sharp.Sharp): Promise<RgbaImage> => {
 const toSharp = (i: RgbaImage) =>
   sharp(Buffer.from(i.data), { raw: { width: i.width, height: i.height, channels: 4 } });
 
-/** 상승량 줄(720폭 기준)과 숫자 높이 */
-async function gainRow(name: string): Promise<{ row: RgbaImage; digit: number }> {
-  const image = await toImage(sharp(path.join(DIR, name)).resize({ width: 720 }));
+/** 상승량 줄을 원본 크기로, 줄인 뒤의 폭 720에서 숫자 높이 */
+async function gainRow(name: string): Promise<{ big: RgbaImage; digit: number }> {
+  const file = sharp(path.join(DIR, name));
+  const { width: full, height: tall } = await file.metadata();
+  const image = await toImage(file.clone().resize({ width: 720 }));
   const analyzer = createFrameAnalyzer({
     matcher: { match: async () => ({ groups: [], scale: 1, keypoints: 0 }), dispose() {} },
     templates: async () => [],
@@ -55,15 +57,20 @@ async function gainRow(name: string): Promise<{ row: RgbaImage; digit: number }>
   });
   const stat = normRect(layout!.regions!['stat0']!, area);
   const unit = Math.min(area.width, (area.height * 9) / 16);
-  const row = toSharp(image).extract({
+  const cut = (k: number) => ({
     left: 0,
-    top: Math.round(stat.y - 0.09 * unit),
-    width: image.width,
-    height: Math.round(0.08 * unit),
+    top: Math.round((stat.y - 0.09 * unit) * k),
+    width: Math.round(image.width * k),
+    height: Math.round(0.08 * unit * k),
   });
-  return { row: await toImage(row), digit: 0.032 * unit };
+  const digit = 0.032 * unit;
+  if (full! >= WIDTH * 2)
+    return { big: await toImage(file.extract(cut(tall! / image.height))), digit };
+  return { big: await enlarged(await toImage(toSharp(image).extract(cut(1)))), digit };
 }
 
+/** 앱이 처리하는 폭 */
+const WIDTH = 720;
 const SCALE = 2.64;
 /** 원본 크기로 키운다. 흐려진 획의 가장자리를 세우되 둘레 7픽셀의 밝기 범위를 넘지 않게 한다 */
 async function enlarged(row: RgbaImage): Promise<RgbaImage> {
@@ -120,11 +127,10 @@ describe('화면 공유처럼 줄인 훈련 상승량(D177)', () => {
     expect(new Set(Object.values(shown).flat().join(''))).toEqual(new Set('0123456789'));
   });
   it.each(Object.keys(shown))('%s: 어떻게 밀려도 모두 맞다', async (name) => {
-    const { row, digit } = await gainRow(name);
-    const big = await enlarged(row);
+    const { big, digit } = await gainRow(name);
     for (const dx of SHIFTS)
       for (const dy of SHIFTS) {
-        const got = readGains(sampled(big, row.width, dx, dy), digit).map((g) => g.value);
+        const got = readGains(sampled(big, WIDTH, dx, dy), digit).map((g) => g.value);
         expect(got, `${dx}, ${dy}`).toEqual(shown[name]);
       }
   });
