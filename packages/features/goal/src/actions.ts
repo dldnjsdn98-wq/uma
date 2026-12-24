@@ -17,11 +17,11 @@ import {
   applySetActive,
   createGoal,
   findMatchingGoal,
-  removeGoal,
   setSkillRequired,
   updateGoal,
   type NewGoal,
 } from './model.ts';
+import { emptyLog, removeGoals, restoreGoals, type Removed } from './removal.ts';
 import { goalStore, type GoalState } from './store.ts';
 
 export const goalState = persisted(goalStore);
@@ -32,7 +32,39 @@ export const saveFailed = () => toast.error(m.saveFailed);
 const now = () => new Date().toISOString();
 
 export const setActive = (id: string) => goalState.update((s) => activate(s, id));
-export const deleteGoal = (id: string) => goalState.update((s) => removeGoal(s, id));
+
+let removalLog = emptyLog;
+
+/** 지운 목표를 되돌린다. 저장하지 못하면 다시 누를 수 있게 알림을 새로 띄운다 */
+async function undoDelete(removed: Removed): Promise<void> {
+  try {
+    const r = restoreGoals(goalState.value.value, removed, removalLog);
+    await goalState.set(r.state);
+    removalLog = r.log;
+  } catch {
+    toast.error(m.saveFailed, {
+      action: { label: m.undo, onClick: () => void undoDelete(removed) },
+    });
+  }
+}
+
+/** 고른 목표를 한 번에 지우고 [되돌리기]를 띄운다. 지운 묶음마다 알림이 따로 있다 */
+export async function deleteGoals(ids: readonly string[]): Promise<void> {
+  const r = removeGoals(goalState.value.value, new Set(ids), removalLog);
+  if (r.removed.goals.length === 0) return;
+  removalLog = r.log;
+  try {
+    await goalState.set(r.state);
+  } catch {
+    saveFailed();
+    return;
+  }
+  toast.success(m.removed(r.removed.goals.map((g) => g.name)), {
+    duration: 8000,
+    action: { label: m.undo, onClick: () => void undoDelete(r.removed) },
+  });
+}
+
 /**
  * 목표 개수 상한(MAX_GOALS)을 넘겨 가장 오래 안 고친 목표가 빠졌으면 알린다(조용히 지우지 않는다).
  */
