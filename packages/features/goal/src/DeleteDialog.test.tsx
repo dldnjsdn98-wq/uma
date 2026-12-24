@@ -1,0 +1,86 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { initRuntime } from '@uma/runtime';
+import { createMemoryBackend, createStorage } from '@uma/storage';
+import { toast } from '@uma/ui';
+import { deleteGoals, goalState } from './actions.ts';
+import { DeleteDialog } from './DeleteDialog.tsx';
+import { addGoal, createGoal } from './model.ts';
+import { goalStore } from './store.ts';
+
+type RuntimePlatform = Parameters<typeof initRuntime>[0]['platform'];
+const storage = createStorage(createMemoryBackend());
+const names = () => goalState.value.value.goals.map((g) => g.name).join('');
+const undo = () => toast.visible.value.at(-1)!.action!.onClick();
+
+describe('목표 삭제 창', () => {
+  beforeAll(async () => {
+    initRuntime({ storage, platform: { has: () => false } as unknown as RuntimePlatform });
+    await storage.register([goalStore]);
+  });
+  beforeEach(async () => {
+    toast.clear();
+    await goalState.set({ activeId: null, goals: [] });
+    for (const name of 'abc')
+      await goalState.update((s) =>
+        addGoal(
+          s,
+          createGoal(
+            { name, pace: '2', target: { kind: 'competition', competitionId: 'cm39' } },
+            '2026-12-24T00:00:00.000Z',
+          ),
+        ),
+      );
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    cleanup();
+  });
+  const open = () => {
+    const { goals } = goalState.value.value;
+    render(<DeleteDialog goals={goals} current={goals.at(-1)!} onClose={() => {}} />);
+  };
+
+  it('지금 목표가 골라져 있고, 더 골라 한 번에 지우고 한 번에 되돌린다', async () => {
+    const before = goalState.value.value;
+    open();
+    expect(screen.getByRole('checkbox', { name: 'c' })).toHaveProperty('checked', true);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'a' }));
+    fireEvent.click(screen.getByRole('button', { name: '2개 삭제' }));
+    await waitFor(() => expect(toast.visible.value).toHaveLength(1));
+    expect(names()).toBe('b');
+    expect(toast.visible.value[0]!.message).toBe('목표 2개 삭제됨');
+    undo();
+    await waitFor(() => expect(names()).toBe('abc'));
+    // 저장된 값도 같다
+    await goalState.reload();
+    expect(goalState.value.value).toEqual(before);
+  });
+
+  it('모두 풀면 삭제할 수 없고, 모두 선택하면 전부 지운다', () => {
+    open();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'c' }));
+    expect(screen.getByRole('button', { name: '삭제' })).toHaveProperty('disabled', true);
+    fireEvent.click(screen.getByRole('checkbox', { name: '모두 선택' }));
+    expect(screen.getByRole('button', { name: '3개 삭제' })).toHaveProperty('disabled', false);
+  });
+
+  it('목표가 하나면 고르는 목록 없이 묻는다', () => {
+    const goal = goalState.value.value.goals[0]!;
+    render(<DeleteDialog goals={[goal]} current={goal} onClose={() => {}} />);
+    expect(screen.getByRole('dialog', { name: "'a' 목표를 삭제할까요?" })).toBeTruthy();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+
+  it('되돌리기를 저장하지 못하면 다시 누를 수 있다', async () => {
+    await deleteGoals([goalState.value.value.goals[0]!.id]);
+    const set = vi.spyOn(goalState, 'set').mockRejectedValueOnce(new Error('full'));
+    undo();
+    await waitFor(() => expect(toast.visible.value.at(-1)!.tone).toBe('danger'));
+    expect(names()).toBe('bc');
+    set.mockRestore();
+    undo();
+    await waitFor(() => expect(names()).toBe('abc'));
+  });
+});

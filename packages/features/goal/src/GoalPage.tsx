@@ -6,17 +6,16 @@ import {
   Button,
   Chip,
   ChipGroup,
-  Dialog,
   EmptyState,
   HelpIcon,
   IconButton,
   PageHeader,
   Skeleton,
-  toast,
 } from '@uma/ui';
-import { activeGoal, deleteGoal, goalState, saveFailed, setActive } from './actions.ts';
+import { activeGoal, goalState, saveFailed, setActive } from './actions.ts';
 import { retryProfile } from './engine.ts';
 import { loadBase } from './data.ts';
+import { DeleteDialog } from './DeleteDialog.tsx';
 import { GoalEditor } from './GoalEditor.tsx';
 import { m } from './messages.ts';
 import { activeGoalProfile, goalProfileStatus } from './selectors.ts';
@@ -169,31 +168,9 @@ export default function GoalPage({ query }: FeaturePageProps) {
           onClose={() => setEditor({ open: false, goal: null })}
         />
       )}
-      <Dialog
-        open={confirm}
-        onClose={() => setConfirm(false)}
-        title={goal ? m.removeConfirm(goal.name) : ''}
-        size="sm"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setConfirm(false)}>
-              {m.editor.cancel}
-            </Button>
-            <Button
-              variant="danger"
-              onClick={() => {
-                setConfirm(false);
-                if (goal)
-                  void deleteGoal(goal.id)
-                    .then(() => toast.success(m.removed))
-                    .catch(saveFailed);
-              }}
-            >
-              {m.remove}
-            </Button>
-          </>
-        }
-      />
+      {confirm && goal && (
+        <DeleteDialog goals={s.goals} current={goal} onClose={() => setConfirm(false)} />
+      )}
     </>
   );
 }

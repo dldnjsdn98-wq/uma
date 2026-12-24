@@ -32,7 +32,14 @@ export const m = {
   edit: '수정',
   remove: '삭제',
   removeConfirm: (name: string) => `'${name}' 목표를 삭제할까요?`,
-  removed: '삭제됨',
+  /** 목표가 둘 이상일 때의 삭제 창 제목 */
+  removeMany: '삭제할 목표',
+  removeCount: (n: number) => `${n}개 삭제`,
+  selectAll: '모두 선택',
+  current: '지금 목표',
+  removed: (names: readonly string[]) =>
+    names.length === 1 ? `'${names[0]}' 삭제됨` : `목표 ${names.length}개 삭제됨`,
+  undo: '되돌리기',
   saved: '저장됨',
   switched: (name: string) => `'${name}'으로 전환됨`,
   activate: '전환',
