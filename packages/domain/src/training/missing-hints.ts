@@ -7,8 +7,8 @@
 import type { SkillGrade } from '@uma/schema/goal';
 import { kinOf } from '../factors/index.ts';
 import type { SkillIndex } from '../skills/index.ts';
-import { eventHints, type EventIndex, type IndexedEvent } from './catalog.ts';
-import { chainProgress, EVENT_OVER_MS, isOver } from './event-progress.ts';
+import { eventHints, type EventIndex } from './catalog.ts';
+import { eventStatus, type EventStatus } from './event-progress.ts';
 import { missedSkills } from './planned-choices.ts';
 import type { TrainingState } from './session.ts';
 import { learnedSkills } from './views.ts';
@@ -69,37 +69,6 @@ export function isFactorRun(
   if (decks && sameSix(supports, decks.mainDeck)) return false;
   if (decks && sameSix(supports, decks.factorDeck)) return true;
   return state.planned.length > 0 && state.planned.every((p) => supports.includes(p.cardId));
-}
-
-export type EventStatus = 'left' | 'gone' | 'unknown';
-
-/** 이벤트마다 남았는지, 지나갔는지(못 받은 힌트와 추천이 함께 쓴다). 확실히 읽었거나 사용자가 체크한 것으로만 지나갔다고 한다 */
-export function eventStatus(
-  state: TrainingState,
-  index: EventIndex,
-): (ev: IndexedEvent) => EventStatus {
-  const sure = (id: string) => {
-    const seen = state.seen[id];
-    return !!seen && (seen.key === null || !!state.reads[id]?.sure);
-  };
-  const known = chainProgress(state, index, sure);
-  const maybe = chainProgress(state, index);
-  const lastHud = Math.max(...state.turns.map((t) => t.at), 0);
-  const lastSeen = Math.max(...Object.values(state.seen).map((x) => x.at), 0);
-  return (ev) => {
-    const id = ev.event.id;
-    const seen = state.seen[id];
-    if (!seen) {
-      if (known.passed(ev) || known.unreachable(ev)) return 'gone';
-      return maybe.passed(ev) || maybe.unreachable(ev) ? 'unknown' : 'left';
-    }
-    if (!sure(id)) return 'unknown';
-    if (seen.key === null) return 'gone';
-    // 지금 이 이벤트가 떠 있으면 받을 수 있다. 다른 이벤트가 떠 있으면(무엇인지 몰라도) 그 사이에 지나간 근거를 본다
-    if (state.current?.eventId === id) return isOver(state, id) ? 'gone' : 'left';
-    const over = isOver(state, id) || lastSeen > seen.at || lastHud >= seen.at + EVENT_OVER_MS;
-    return over ? 'gone' : 'left';
-  };
 }
 
 interface Source {
