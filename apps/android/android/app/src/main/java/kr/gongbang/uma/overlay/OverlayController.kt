@@ -12,7 +12,6 @@ import android.provider.Settings
 import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
-import androidx.core.content.ContextCompat
 import java.util.concurrent.CopyOnWriteArraySet
 import kr.gongbang.uma.MainActivity
 import kr.gongbang.uma.R
@@ -29,7 +28,7 @@ import org.json.JSONObject
  * 패널은 게임 입력을 가로채지 않는다(포커스를 받지 않음, 패널 밖 터치는 게임으로 간다).
  *
  * 여기는 창을 띄우고 없애는 상태와 알림만 맡는다. 뷰는 BubbleWindow·PanelWindow, WebView는 PanelWeb,
- * 끌기는 OverlayTouch, 화면 크기·안전 영역은 OverlayScreen. [occluders]·[draggingUntil] 읽기 말고는 모두 메인 스레드에서 쓴다.
+ * 끌기는 OverlayTouch, 화면 크기·안전 영역은 OverlayScreen. [occluders]·[hold] 읽기 말고는 모두 메인 스레드에서 쓴다.
  */
 object OverlayController {
     /** 앱 컨텍스트에서 만든 것들(처음 show 때 한 번) */
@@ -89,13 +88,8 @@ object OverlayController {
     var occluders = Occluders(null, null, 0, 0)
         private set
 
-    /**
-     * 이 시각(elapsedRealtime)까지는 버블을 끄는 중이다. 움직이는 버블과 닫기 자리가 찍힌 프레임을 캡처 서비스가 보내지 않게
-     * 한다. 창을 없앤 뒤에도 앞서 찍힌 그림이 늦게 올 수 있어 잠깐 더 둔다.
-     */
-    @Volatile
-    var draggingUntil = 0L
-        private set
+    /** 우리 창이 바뀌는 중에 찍힌 프레임을 캡처 서비스가 보내지 않게 한다 */
+    val hold = FrameHold()
 
     private fun snapshotOccluders() {
         fun box(p: WindowManager.LayoutParams) = OverlayOcclusion.Box(p.x, p.y, p.width, p.height)
@@ -103,7 +97,7 @@ object OverlayController {
         occluders = Occluders(
             bubble = bubble?.let { box(it.params) },
             panel = if (expanded) panel?.let { box(it.params) } else null,
-            panelColor = if (e != null) ContextCompat.getColor(e.app, R.color.overlay_panel) else 0,
+            panelColor = panel?.paintedColor ?: 0,
             panelMarginPx = e?.screen?.dp(PanelWindow.TOP_MARGIN_DP) ?: 0,
             panelAlpha = panel?.let { it.params.alpha * it.root.alpha } ?: 1f,
         )
@@ -173,7 +167,8 @@ object OverlayController {
         e.wm.addView(b.root, b.params)
         bubble = b
         bubbleTouch = touch
-        b.style(clickThrough)
+        b.paint(clickThrough)
+        b.setBadge(badge)
         e.app.registerComponentCallbacks(rotation)
         changed()
         return true
@@ -181,7 +176,7 @@ object OverlayController {
 
     private fun bubbleActions(e: Env, b: BubbleWindow) = object : BubbleTouch.Actions {
         override fun dragStarted() {
-            draggingUntil = Long.MAX_VALUE
+            hold.dragStarted()
             dragScreen = e.screen.size()
             e.closeTarget.show()
         }
@@ -195,7 +190,7 @@ object OverlayController {
         override fun dragEnded(released: Boolean): Boolean {
             val close = released && e.closeTarget.over
             e.closeTarget.hide()
-            draggingUntil = SystemClock.elapsedRealtime() + DRAG_SETTLE_MS
+            hold.dragEnded(SystemClock.elapsedRealtime())
             // 버블의 터치 콜백 안에서 그 창을 없애지 않도록 다음 차례에 닫는다
             if (close) main.post { if (bubble === b) closeByDrag(e) }
             return close
@@ -277,7 +272,11 @@ object OverlayController {
         }
     }
 
+    /** 앱이 보낸 배지 글자. 앱은 바뀔 때만 보내므로, 버블을 다시 띄울 때 붙이려고 버블이 없을 때도 기억한다(D218) */
+    private var badge: String? = null
+
     fun setBadge(text: String?) {
+        badge = text
         bubble?.setBadge(text)
     }
 
@@ -415,11 +414,23 @@ object OverlayController {
 
     private val rotation = object : ComponentCallbacks {
         override fun onConfigurationChanged(newConfig: Configuration) {
-            main.post { relayout() }
+            main.post {
+                repaint()
+                relayout()
+            }
         }
 
         @Deprecated("Deprecated in Java")
         override fun onLowMemory() = Unit
+    }
+
+    /**
+     * 라이트·다크가 바뀌면 떠 있는 창도 새 색으로 칠한다. 바뀌는 동안의 프레임은 보내지 않는다: 옛 색의 패널이 찍힌 그림을
+     * 새 색으로 판정하면 '찍히지 않음'이 되어, 패널의 글자를 게임 화면으로 읽는다(D219)
+     */
+    private fun repaint() {
+        bubble?.paint(clickThrough)
+        if (panel?.paint() == true) hold.changed(SystemClock.elapsedRealtime())
     }
 
     /** 끌기 시작할 때의 화면 크기 */
@@ -440,6 +451,4 @@ object OverlayController {
         }
         placeBubble()
     }
-
-    private const val DRAG_SETTLE_MS = 400L
 }
