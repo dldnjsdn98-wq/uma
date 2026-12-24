@@ -15,6 +15,7 @@ vi.mock('./data.ts', async () => {
     skills: signal(buildSkillDictionary([{ id: '200762', name: '외장 탱크', cost: 180 }])),
     skillNames: signal([]),
     deckEvents: signal(null),
+    tiers: signal(null),
     scenarios: signal([]),
     titleLookup: signal(null),
     loadBase: async () => {},

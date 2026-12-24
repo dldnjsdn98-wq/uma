@@ -195,11 +195,22 @@ function checkedAtOf(raw: InvenRaw): string {
 }
 
 type Owners = Record<SourceKind, KrOwnerEvents[]>;
+interface Base extends Owners {
+  /** 파일 전체를 확인한 날. 새 주인을 더해도 바뀌지 않는다(있던 주인은 다시 확인하지 않았다) */
+  checkedAt: string;
+}
 const KINDS = ['chara', 'support', 'common'] as const;
 
-function readBase(dir: string): Owners {
-  const items = (k: SourceKind) => (readJson(path.join(dir, `${k}.json`)) as KrEventsSource).items;
-  return { chara: items('chara'), support: items('support'), common: items('common') };
+function readBase(dir: string): Base {
+  const [chara, support, common] = (['chara', 'support', 'common'] as const).map(
+    (k) => readJson(path.join(dir, `${k}.json`)) as KrEventsSource,
+  ) as [KrEventsSource, KrEventsSource, KrEventsSource];
+  return {
+    chara: chara.items,
+    support: support.items,
+    common: common.items,
+    checkedAt: common.source.checkedAt,
+  };
 }
 
 function writeSource(dir: string, kind: SourceKind, items: KrOwnerEvents[], checkedAt: string) {
@@ -239,7 +250,7 @@ export async function collectInvenEvents(opts: CollectInvenOptions = {}): Promis
 
 interface CollectContext {
   opts: CollectInvenOptions;
-  base: Owners;
+  base: Base;
   outDir: string;
   overrides: EventOverridesFile;
 }
@@ -247,11 +258,14 @@ interface CollectContext {
 const catalogSkills = () => readJson(path.join(GENERATED, 'skills/index.json')).items;
 const say = (m: string) => console.log(`inven: ${m}`);
 
+const withDate = (o: KrOwnerEvents, checkedAt: string | undefined): KrOwnerEvents =>
+  checkedAt ? { ...o, checkedAt } : o;
+
 /** 캐시로 전부 다시 만든다 */
 async function rebuildFromCache({ opts, base, outDir, overrides }: CollectContext): Promise<void> {
   const cache = new InvenCache({ dir: opts.cacheDir, online: false, log: console.log });
   const raw = await fetchInven(cache, say);
-  const checkedAt = checkedAtOf(raw);
+  const { checkedAt } = base;
   const catalog = {
     cards: readJson(path.join(GENERATED, 'cards.json')).items,
     supports: readJson(path.join(GENERATED, 'supports.json')).items,
@@ -266,11 +280,16 @@ async function rebuildFromCache({ opts, base, outDir, overrides }: CollectContex
     overrides.titles,
     { onStale: (m) => stale.push(m) },
   );
-  const known = (kind: SourceKind) => new Set(base[kind].map((o) => o.ownerId));
-  const [charaIds, supportIds] = [known('chara'), known('support')];
+  /** 있던 주인의 확인일을 물려주고, 이벤트가 없는 새 주인은 뺀다 */
+  const keepDates = (kind: 'chara' | 'support'): KrOwnerEvents[] => {
+    const known = new Map(base[kind].map((o) => [o.ownerId, o.checkedAt]));
+    return norm[kind]
+      .filter((o) => hasEvents(o) || known.has(o.ownerId))
+      .map((o) => withDate(o, known.get(o.ownerId)));
+  };
   const next: Owners = {
-    chara: norm.chara.filter((o) => hasEvents(o) || charaIds.has(o.ownerId)),
-    support: norm.support.filter((o) => hasEvents(o) || supportIds.has(o.ownerId)),
+    chara: keepDates('chara'),
+    support: keepDates('support'),
     common: [norm.common],
   };
   // 이벤트가 빠지면 보정할 곳도 없어진다. 무엇이 빠졌는지를 먼저 알린다
@@ -314,14 +333,15 @@ async function addNewOwners({ opts, base, outDir, overrides }: CollectContext): 
     overrides.titles.filter((o) => ids[o.kind].has(o.ownerId)),
     { common: base.common[0]!.events },
   );
-  const added = { chara: norm.chara.filter(hasEvents), support: norm.support.filter(hasEvents) };
+  const today = checkedAtOf(raw);
+  const dated = (items: KrOwnerEvents[]) => items.filter(hasEvents).map((o) => withDate(o, today));
+  const added = { chara: dated(norm.chara), support: dated(norm.support) };
   const next: Owners = {
     chara: [...base.chara, ...added.chara],
     support: [...base.support, ...added.support],
     common: base.common,
   };
   assertNothingLost(base, next);
-  const today = checkedAtOf(raw);
   for (const kind of ['chara', 'support'] as const) {
     const label = kind === 'chara' ? '육성마' : '서포트';
     for (const o of norm[kind])
@@ -330,7 +350,7 @@ async function addNewOwners({ opts, base, outDir, overrides }: CollectContext): 
           ? `새 ${label} ${o.ownerId} ${o.invenName}: 이벤트 ${o.events.length}개, 공통 ${o.commonEventIds.length}개`
           : `새 ${label} ${o.ownerId} ${o.invenName}: 아직 이벤트가 없어 넣지 않음`,
       );
-    if (added[kind].length) writeSource(outDir, kind, next[kind], today);
+    if (added[kind].length) writeSource(outDir, kind, next[kind], base.checkedAt);
   }
   if (added.support.length)
     say(

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { todayKst } from '@uma/data/server-date';
 import { collectInvenEvents } from '../src/collect/inven/index';
 import { lostItems, ownerChanges } from '../src/collect/inven/merge';
 import { normalizeEvents } from '../src/collect/inven/normalize';
@@ -63,7 +64,10 @@ beforeEach(() => {
   requests = [];
   fs.mkdirSync(path.join(dir, 'src'));
   const write = (kind: string, items: KrOwnerEvents[]) =>
-    fs.writeFileSync(path.join(dir, 'src', `${kind}.json`), JSON.stringify({ items }));
+    fs.writeFileSync(
+      path.join(dir, 'src', `${kind}.json`),
+      JSON.stringify({ source: { checkedAt: '2026-12-01' }, items }),
+    );
   write('chara', [owner('c', '100101', KEEP)]);
   write('support', [owner('s', '30001', KEEP)]);
   write('common', [owner('g', '0', [COMMON])]);
@@ -96,6 +100,9 @@ describe('인벤 다시 받기', () => {
       ['30001', ['고르는 것', '그냥 생김']],
       ['30270', ['새 카드']],
     ]);
+    // 다시 확인하지 않은 주인의 확인일은 그대로다
+    expect(JSON.parse(read('support')).source.checkedAt).toBe('2026-12-01');
+    expect(itemsOf('support').map((o) => o.checkedAt)).toEqual([undefined, todayKst()]);
     // 공통 이벤트는 저장소의 것으로 가려낸다
     const added = itemsOf('chara')[1]!;
     expect(added.events.map((e) => e.nameKo)).toEqual(['새 육성마']);

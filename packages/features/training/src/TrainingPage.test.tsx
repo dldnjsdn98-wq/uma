@@ -279,6 +279,16 @@ describe('육성 도우미 화면', () => {
     expect(S.state.value.hints['200762']!.hintLv).toBe(3);
   });
 
+  it("'확인 필요'인 힌트는 [맞음]으로 푼다. Lv은 그대로다(D198)", () => {
+    S.append({ kind: 'hint', text: '좋은 출빌의 힌트 Lv이 2 올랐다!' }, 'n2');
+    show();
+    expect(S.state.value.hints['200012']).toMatchObject({ hintLv: 2, uncertain: true });
+    expect(screen.getByText(m.hints.check)).toBeTruthy();
+    fireEvent.click(btn(m.hints.confirmLabel('좋은 출발')));
+    expect(S.state.value.hints['200012']).toMatchObject({ hintLv: 2, uncertain: false });
+    expect(screen.queryByText(m.hints.check)).toBeNull();
+  });
+
   it('배운 스킬은 맨 아래에 획득으로 보이고 필요 Pt가 빈다(D180)', () => {
     S.setHint('200012', 3);
     S.setAcquired('200762', true);

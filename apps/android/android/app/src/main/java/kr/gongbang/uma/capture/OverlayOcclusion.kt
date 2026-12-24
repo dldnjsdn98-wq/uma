@@ -50,14 +50,28 @@ object OverlayOcclusion {
      * 패널이 프레임에 찍혔는지 볼 띠(캡처 프레임 좌표): 패널 위쪽 여백(손잡이 줄)의 왼쪽 부분 — 손잡이 막대(가운데)를
      * 피해 폭 5~35%, 높이는 위 여백(marginPx, 화면 px) 안쪽. 프레임 밖이면 null.
      */
-    fun probeStrip(panel: Box, marginPx: Int, screenW: Int, screenH: Int, frameW: Int, frameH: Int): GameArea.Rect? {
-        val strip = Box(
-            panel.x + panel.w * 5 / 100,
-            panel.y + max(1, marginPx / 4),
-            max(1, panel.w * 30 / 100),
-            max(1, marginPx / 2),
-        )
-        return toFrame(strip, screenW, screenH, frameW, frameH, null, frameW, frameH)
+    fun probeStrip(panel: Box, marginPx: Int, screenW: Int, screenH: Int, frameW: Int, frameH: Int): GameArea.Rect? =
+        toFrame(strip(panel, marginPx), screenW, screenH, frameW, frameH, null, frameW, frameH)
+
+    private fun strip(panel: Box, marginPx: Int) = Box(
+        panel.x + panel.w * 5 / 100,
+        panel.y + max(1, marginPx / 4),
+        max(1, panel.w * 30 / 100),
+        max(1, marginPx / 2),
+    )
+
+    /**
+     * 버블이 판정할 띠나 그 바로 바깥(뒤의 색을 읽는 곳)을 덮는지. 버블은 패널보다 위에 있어, 덮은 채로 보면 찍힌 패널을
+     * 찍히지 않은 것으로 잘못 정한다. 덮였으면 앞서 내린 판정을 그대로 둔다.
+     */
+    fun probeCovered(panel: Box, marginPx: Int, bubble: Box?): Boolean {
+        if (bubble == null) return false
+        val s = strip(panel, marginPx)
+        val pad = marginPx / 3
+        // 바깥 색은 패널 왼쪽 바로 옆과 위쪽 바로 위에서 읽는다
+        val left = panel.x - pad
+        val top = panel.y - pad
+        return bubble.x < s.x + s.w && left < bubble.x + bubble.w && bubble.y < s.y + s.h && top < bubble.y + bubble.h
     }
 
     /** 이보다 진하면 뒤의 게임 색이 거의 비치지 않아(TOL 안) 바탕색만으로 판정한다 */
