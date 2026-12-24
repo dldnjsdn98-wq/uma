@@ -128,18 +128,71 @@ describe.skipIf(!hasKoreanFont)('배경만 바뀌는 이벤트(D178)', () => {
 
   it('대화창이 여러 번 바뀐 뒤에 나온 힌트 문구도 읽는다', async () => {
     const result = await load('hint_01');
-    // 대화가 넘어갈 때마다 글자 줄의 자리가 다르다
-    const talking = Array.from({ length: 9 }, (_, i) =>
+    const all = await run([...talkingBefore(result), result, result, result, result]);
+    expect(eventsOf(all)).toHaveLength(1);
+    const hints = all.flatMap((e) => (e.type === 'training-hint' ? [hangul(e.text)] : []));
+    expect(hints).toHaveLength(1);
+    expect(hints[0]).toContain('힌트');
+  }, 60_000);
+
+  /** 대화가 넘어가는 화면 아홉(글자 줄의 자리가 다르다) */
+  const talkingBefore = (result: RgbaImage) =>
+    Array.from({ length: 9 }, (_, i) =>
       painted(
         painted(result, DIALOG, [250, 250, 250]),
         { x: 100 + (i % 3) * 120, y: 870 + (i % 4) * 28, width: 150, height: 22 },
         [120, 70, 40],
       ),
     );
-    const all = await run([...talking, result, result, result, result]);
-    expect(eventsOf(all)).toHaveLength(1);
-    const hints = all.flatMap((e) => (e.type === 'training-hint' ? [hangul(e.text)] : []));
-    expect(hints).toHaveLength(1);
-    expect(hints[0]).toContain('힌트');
+  /** 말풍선 밖을 한 색으로 칠한다(밤이나 실내처럼 뒤가 어두운 장면) */
+  function around(img: RgbaImage, color: Color): RgbaImage {
+    const [left, right, top, bottom] = [52, 668, 834, 1018];
+    const r = (bottom - top) / 2;
+    const data = new Uint8ClampedArray(img.data);
+    for (let y = 640; y < img.height; y++)
+      for (let x = 0; x < img.width; x++) {
+        const cx = Math.max(left + r, Math.min(right - r, x));
+        if (Math.hypot(x - cx, y - (top + bottom) / 2) > r)
+          data.set(color, (y * img.width + x) * 4);
+      }
+    return { ...img, data };
+  }
+  const hintsOf = (all: RecognitionEvent[]) =>
+    all.flatMap((e) => (e.type === 'training-hint' ? [hangul(e.text)] : []));
+
+  it('긴 대화 끝에 결과 창이 한 프레임만 떠도 힌트를 읽는다(D186)', async () => {
+    const result = await load('hint_01');
+    const talking = talkingBefore(result);
+    for (const pages of [7, 8, 9]) {
+      const all = await run([...talking.slice(0, pages), result, talking[0]!, talking[1]!]);
+      expect(hintsOf(all), `${pages}`).toEqual([
+        expect.stringMatching(/^장난은끝이야의힌트.*올랐다$/),
+      ]);
+    }
+  }, 60_000);
+
+  it.each([
+    ['hint_01', '장난은끝이야'],
+    ['hint_02', '두려워하지않는마음'],
+  ])(
+    '%s: 뒤의 장면이 어두워도 주황 글자의 힌트를 읽는다(D186)',
+    async (name, skill) => {
+      const dark = around(await load(name), [40, 30, 35]);
+      const all = await run([dark, dark, dark]);
+      expect(hintsOf(all)).toEqual([expect.stringMatching(new RegExp(`${skill}의힌트.*올랐다`))]);
+    },
+    60_000,
+  );
+
+  it('다음 이벤트의 선택지를 앞 이벤트에 적지 않는다(D186)', async () => {
+    const [a, b] = [await load('hint_01'), await load('event_support_r')];
+    const all = await run([a, a, a, a, b, b, b, b]);
+    const events = all.flatMap((e) => (e.type === 'training-event' ? [e] : []));
+    const first = events.filter((e) => e.key === events[0]!.key);
+    expect(first.every((e) => !e.choices.some((c) => hangul(c) === '물주는거도와줄까'))).toBe(true);
+    expect(eventsOf(all).at(-1)!.choices.map(hangul)).toEqual([
+      '물주는거도와줄까',
+      '꽃진열하고올까',
+    ]);
   }, 60_000);
 });

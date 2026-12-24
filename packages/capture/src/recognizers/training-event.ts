@@ -5,6 +5,7 @@ import {
   findLightBands,
   majorityVote,
   regionSignature,
+  resultInk,
   signatureDiff,
   signatureMaxDiff,
   type Rect,
@@ -117,6 +118,8 @@ interface EventReads {
   /** 마지막으로 읽을 때 찾은 단추 수 */
   bands: number;
   dialogSig: Uint8Array | null;
+  /** 마지막으로 읽은 결과 창의 글자 그림 */
+  resultSig: Uint8Array | null;
   hintReads: number;
   /** 대화창을 마지막으로 읽은 때(frame.at) */
   hintAt: number;
@@ -132,6 +135,7 @@ const newReads = (): EventReads => ({
   choiceReads: 0,
   bands: 0,
   dialogSig: null,
+  resultSig: null,
   hintReads: 0,
   hintAt: 0,
   hintSeen: new Set(),
@@ -188,19 +192,40 @@ async function readDialogHints(
 ): Promise<RecognitionEvent[]> {
   const dr = dialogRect(frame);
   if (!dr || !ctx.ocr) return [];
-  // 긴 이벤트는 대화가 여러 번 넘어간 뒤에 결과가 나온다: 횟수로 끊지 않고 뜸하게 읽는다(D178)
-  if (reads.hintReads >= MAX_TEXT_READS && frame.at - reads.hintAt < DIALOG_AGAIN_MS) return [];
   const img = await ctx.analyzer.crop(frame.info.id, dr, 4096);
   eraseCovered(frame, img, dr);
+  // 결과 창(주황 글자)은 곧 지나가므로 뜨는 대로 읽는다(D186). 글자만 남긴 그림이라 뒤의 장면이 움직여도 다시 읽지 않는다
+  const result = resultInk(img);
+  if (result) {
+    const sig = regionSignature(result);
+    if (reads.resultSig && signatureMaxDiff(sig, reads.resultSig) <= CHANGED) return [];
+    const res = await ctx.ocr.recognize(result, { psm: 6, signal: ctx.signal });
+    // 읽은 뒤에 적는다: 오류가 나면 다음 프레임에 다시 읽는다(D68, D79)
+    reads.resultSig = sig;
+    return hintsIn(frame, ctx, reads, key, res.lines, 'result');
+  }
+  // 긴 이벤트는 대화가 여러 번 넘어간 뒤에 결과가 나온다: 횟수로 끊지 않고 뜸하게 읽는다(D178)
+  if (reads.hintReads >= MAX_TEXT_READS && frame.at - reads.hintAt < DIALOG_AGAIN_MS) return [];
   const sig = regionSignature(img);
   if (reads.dialogSig && signatureMaxDiff(sig, reads.dialogSig) <= CHANGED) return [];
   const res = await ctx.ocr.recognize(binarizeForOcr(img), { psm: 6, signal: ctx.signal });
-  // 읽은 뒤에 적고 센다: 오류가 나면 다음 프레임에 다시 읽는다(D68, D79)
   reads.hintReads++;
   reads.hintAt = frame.at;
   reads.dialogSig = sig;
+  return hintsIn(frame, ctx, reads, key, res.lines, 'dialog');
+}
+
+/** 읽은 줄 가운데 새 힌트 문구 */
+function hintsIn(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  reads: EventReads,
+  key: string,
+  lines: readonly { text: string }[],
+  from: 'result' | 'dialog',
+): RecognitionEvent[] {
   const out: RecognitionEvent[] = [];
-  for (const line of res.lines) {
+  for (const line of lines) {
     const text = cleanOcrText(line.text);
     const k = voteKey(text);
     if (!HINT_RESULT.test(text) || reads.hintSeen.has(k)) continue;
@@ -216,6 +241,9 @@ async function readDialogHints(
     out.push(hint);
     ctx.debug?.(`UmaCapture hint key=${hint.key} text_len=${text.length} votes=1/1 from=event`);
   }
+  ctx.debug?.(
+    `UmaCapture dialog key=${key} from=${from} lines=${lines.length} hints=${out.length}`,
+  );
   return out;
 }
 
@@ -330,13 +358,20 @@ export function trainingEventRecognizer(): ScreenRecognizer {
       } else {
         // 다 읽은 뒤에도 제목이 바뀌면 다음 이벤트
         const title = v0.value;
+        /** 제목이 바뀐 듯하지만 아직 모른다: 다음 이벤트의 선택지를 이 이벤트에 적지 않게 건너뛴다(D186) */
+        let unsettled = false;
         const next =
           reads.titleSig &&
           (title
             ? await attempt(ctx, 'event title', async () => {
-                if (!changed) return titleReplaced(frame, ctx, reads, tr, titleSig, title);
+                if (!changed) {
+                  const replaced = await titleReplaced(frame, ctx, reads, tr, titleSig, title);
+                  unsettled = !!reads.other.title && reads.other.tries < MAX_TEXT_READS;
+                  return replaced;
+                }
                 const { text } = await readRegion(frame, ctx, tr, { white: true });
                 if (sameTitle(title, text)) reads.titleSig = titleSig;
+                unsettled = !text;
                 return !!text && !sameTitle(title, text);
               })
             : changed);
@@ -344,6 +379,7 @@ export function trainingEventRecognizer(): ScreenRecognizer {
           reset();
           return this.recognize(frame, ctx);
         }
+        if (unsettled) return [];
       }
       const key = `e${segment}`;
       // 들어온 다음 프레임부터(등장 효과가 끝난 뒤). 선택지는 두 번까지. 대화가 먼저 나오는 이벤트는 단추가 늦게 나오므로,
