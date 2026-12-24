@@ -99,10 +99,20 @@ test('겹침 표에서 인자작에서 뺄 스킬을 고르고, 도움이 안 �
   await include.click();
   await undo.click();
   await expect(include).toBeVisible();
-  // 폰에서도 표가 옆으로 넘치지 않는다
-  expect(
-    await table.evaluate((t) => t.scrollWidth - t.parentElement!.clientWidth),
-  ).toBeLessThanOrEqual(0);
+  // 폰에서도, 옆 칸이 생기는 폭(D174)에서도 표가 옆으로 넘치지 않는다
+  const phone = page.viewportSize()!.width <= 640;
+  for (const width of phone ? [360] : [901, 1024, 1040, 1100, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    // 새 폭이 적용된 뒤에 잰다
+    await page.waitForFunction((w) => innerWidth === w, width);
+    await page.evaluate(
+      () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+    );
+    expect(
+      await table.evaluate((t) => t.scrollWidth - t.parentElement!.clientWidth),
+      `폭 ${width}`,
+    ).toBeLessThanOrEqual(0);
+  }
 });
 
 test('겹침 표에서 뺀 ○ 스킬은 같은 계열의 ◎까지 덱의 대상에서 빠지고, 덱 화면에서 다시 넣으면 원래대로다(FAC-12) @phone', async ({
