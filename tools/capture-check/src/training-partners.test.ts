@@ -315,7 +315,7 @@ describe('건설 계획을 채운 화면(D202)', () => {
 
   it('버블이 머리글에 걸쳐도 무인도 칸을 잃지 않는다', async () => {
     const image = await load('tablet/tablet_menu130_19.jpg');
-    const [m] = await menuOf([image, image], { occlusions: [[0, 0.225, 0.12, 0.03]] });
+    const [m] = await menuOf([image, image], { occlusions: [APK132.occlusions.bubble!] });
     expect(m!.island).toEqual({ gain: 63, left: null, goal: null, done: true, evalTurns: 7 });
   });
 
@@ -329,6 +329,82 @@ describe('건설 계획을 채운 화면(D202)', () => {
     expect(events[0]!.island!.done).toBeNull();
     expect(events.at(-1)!.island!.done).toBe(true);
     expect(events.at(-1)!.gains).toEqual(events[0]!.gains);
+  });
+});
+
+/** APK 132 캡처(이미 720×1148): 정답은 truth-132.json */
+const APK132 = JSON.parse(
+  fs.readFileSync(path.join(ROOT, 'fixtures/capture/tablet/truth-132.json'), 'utf8'),
+) as {
+  occlusions: Record<string, NormRect>;
+  menus: Record<
+    string,
+    NonNullable<Truth['values']> & {
+      partners: Partner[];
+      hintButtons: boolean[];
+      friendshipButtons: boolean[];
+      island: NonNullable<Menu['island']>;
+      occlusions: string[];
+      camp?: boolean;
+    }
+  >;
+};
+
+/**
+ * 한 장으로는 알 수 없는 칸. 우정 테두리는 숨 쉬듯 옅어져 한 장에서는 안 보이기도 하고(D201), 한 장은 `!`가 말풍선에 반쯤
+ * 가렸으며, 한 장은 실패율 말풍선이 튀어나오는 중이다
+ */
+const FAINT_RINGS: Record<string, string> = {
+  '25_power_a': '00000',
+  '25_power_b': '00000',
+  '28_guts': '0?100',
+  '28_power': '00100',
+  '29_power': '00000',
+  '50_speed': '10000',
+  '50_power': '?0000',
+  '51_guts': '0000?',
+};
+
+describe('훈련 메뉴: APK 132 캡처(D201~D205)', () => {
+  it.each(Object.keys(APK132.menus))('%s', async (name) => {
+    const want = APK132.menus[name]!;
+    const id = /132_(.*)\.jpg/.exec(name)![1]!;
+    const image = await load(`tablet/${name}`);
+    const occlusions = want.occlusions.map((k) => APK132.occlusions[k]!);
+    const events = await menuOf(long(image), { occlusions });
+    const m = events.at(-1)!;
+    expect(m).toMatchObject({
+      selected: want.selected,
+      gains: want.gains,
+      skillPt: want.skillPt,
+      failRate: id === '50_speed' ? null : want.failRate,
+    });
+    expect(m.partners).toEqual(
+      want.partners.map((p) => ({ ...p, bond: expect.any(Number) as number })),
+    );
+    m.partners!.forEach((p, i) =>
+      expect(Math.abs(p.bond! - want.partners[i]!.bond!), `${i}`).toBeLessThanOrEqual(6),
+    );
+    expect(m.hintButtons).toEqual(
+      want.hintButtons.map((v, i) => (id === '28_guts' && i === 1 ? null : v)),
+    );
+    // 패널이 덮은 상승량은 모름이다
+    const { gain, ...island } = want.island;
+    expect(m.island).toEqual({ ...island, gain: want.occlusions.includes('panel') ? null : gain });
+    // 처음 내는 값에서는 안 보이는 테두리를 없다고 하지 않는다
+    expect(events[0]!.friendshipButtons).not.toContain(false);
+    expect(textOf(m.friendshipButtons)).toBe(
+      want.camp ? '?????' : (FAINT_RINGS[id] ?? bits(want.friendshipButtons)),
+    );
+  });
+
+  it('같은 턴에 다른 훈련을 눌러도 앞서 본 우정이 남는다(턴 35, 스피드 → 파워 → 근성)', async () => {
+    const images = await Promise.all(
+      ['35_speed', '35_power', '35_guts'].map((n) => load(`tablet/tablet_menu132_${n}.jpg`)),
+    );
+    const events = await menuOf(images.flatMap((i) => [i, i, i]));
+    expect(new Set(events.map((e) => e.selected))).toEqual(new Set(['speed', 'power', 'guts']));
+    for (const e of events) expect(e.friendshipButtons![0], e.selected).toBe(true);
   });
 });
 

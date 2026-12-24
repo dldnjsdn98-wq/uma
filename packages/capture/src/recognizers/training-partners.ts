@@ -271,9 +271,8 @@ function readGauge(
     near(p.color(x + (GAUGE.left + q * GAUGE.width) * unit, row), GAUGE_MAX, 40),
   ).length;
   const isText = maxText(p, x, row, unit) >= MAX_TEXT;
-  const framed = ends >= 150;
-  if (max >= 4 && isText && framed) return { bond: 100, band: 'max' };
-  if (lines <= 1 || known < total * 0.6) return max >= 2 && (isText || framed) ? null : 'absent';
+  if (max >= 4 && isText && ends >= 150) return { bond: 100, band: 'max' };
+  if (lines <= 1 || known < total * 0.6) return max >= 2 && isText && lines >= 2 ? null : 'absent';
   if (known < total * 0.85 || broken || lines < 3 || ends < 150) return null;
   const most = colors.indexOf(Math.max(...colors));
   return {
@@ -346,17 +345,21 @@ export async function readPartners(
 }
 
 /** 단추 오른쪽 위의 `!`: 단추 가운데에서 오른쪽으로, 화면 아래 끝에서. 고른 단추는 위로 올라가 있다 */
-const BUTTON_MARK = { x: 0.052, up: 0.343, selectedUp: 0.402 };
+const BUTTON_MARK = { x: 0.052, up: 0.343, selectedUp: 0.402, campSelectedUp: 0.413 };
 
 /** 단추의 가운데: 화면 아래 끝에서 */
 const BUTTON = { up: 0.285, selectedUp: 0.343 };
 
-/** 다섯 훈련 단추의 `!`와 우정 훈련 테두리. buttonX = 단추 가운데의 x */
+/**
+ * 다섯 훈련 단추의 `!`와 우정 훈련 테두리. buttonX = 단추 가운데의 x. 섬 합숙(camp)의 단추는 네모라 둥근 테두리를 재지
+ * 않는다: 그 우정 표시는 아직 본 적이 없어 모름으로 둔다(D203)
+ */
 export async function readButtonMarks(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
   buttonX: (i: number) => number,
   selected: number,
+  camp: boolean,
 ): Promise<{ hintButtons: (boolean | null)[]; friendshipButtons: (boolean | null)[] }> {
   const { area } = frame.info;
   const unit = Math.min(area.width, (area.height * 9) / 16);
@@ -374,10 +377,12 @@ export async function readButtonMarks(
     TRAINING_STATS.map((_, i) => read(buttonX(i), i === selected));
   return {
     hintButtons: each((x, raised) => {
-      const up = raised ? BUTTON_MARK.selectedUp : BUTTON_MARK.up;
+      const { up: flat, selectedUp, campSelectedUp } = BUTTON_MARK;
+      const up = !raised ? flat : camp ? campSelectedUp : selectedUp;
       return hasMark(frame, patch, x + BUTTON_MARK.x * unit, bottom - up * unit, unit);
     }),
     friendshipButtons: each((x, raised) => {
+      if (camp) return null;
       const y = bottom - (raised ? BUTTON.selectedUp : BUTTON.up) * unit;
       return hasRainbow(frame, patch, x, y, unit, BUTTON_RING, RAINBOW_BUTTON);
     }),

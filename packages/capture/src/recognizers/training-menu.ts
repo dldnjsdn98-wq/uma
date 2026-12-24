@@ -49,28 +49,61 @@ export async function inTrainingMenu(
   return brown >= 0.1 && brown <= 0.7;
 }
 
-/** 훈련 단추 다섯: 첫 단추의 가운데와 간격(열 폭 대비) */
-const BUTTON = { first: 0.093, pitch: 0.1625 };
+/** 훈련 단추 다섯의 배치. 첫 단추의 가운데와 간격(열 폭 대비) */
+interface MenuLayout {
+  first: number;
+  pitch: number;
+  /** 말풍선의 숫자 자리: 단추 가운데에서 오른쪽으로, 화면 아래 끝에서 위로 */
+  fail: { from: number; up: number };
+  camp: boolean;
+}
+/**
+ * 보통 메뉴와 무인도의 섬 합숙(D203). 합숙의 단추는 네모이고 간격이 넓다. 맞는 배치에서는 '결정' 화살표가 자리의 0.44 이상을
+ * 채우고 다른 배치에서는 0.23 이하다
+ */
+const LAYOUTS: readonly MenuLayout[] = [
+  { first: 0.093, pitch: 0.1625, fail: { from: -0.01, up: 0.442 }, camp: false },
+  { first: 0.1454, pitch: 0.177, fail: { from: 0, up: 0.461 }, camp: true },
+];
 /** 고른 단추 아래의 노란 '결정' 화살표 자리: 가운데에서 좌우, 아래 끝에서의 높이 */
 const CONFIRM = { half: 0.05, up: 0.17, height: 0.09 };
 /** 고른 단추 위 말풍선에서 "실패율" 뒤의 숫자 자리 */
-const FAIL_RATE = { from: -0.01, width: 0.095, up: 0.442, height: 0.04 };
+const FAIL_RATE = { width: 0.095, height: 0.04 };
 /** 상승량이 뜨는 줄(스탯 칸 윗변 기준)과 숫자 높이 */
 const GAIN_ROW = { above: 0.09, height: 0.08, digit: 0.032 };
 
-const buttonX = (c: ReturnType<typeof column>, i: number) =>
-  c.left + (BUTTON.first + i * BUTTON.pitch) * c.unit;
+const buttonX = (c: ReturnType<typeof column>, l: MenuLayout, i: number) =>
+  c.left + (l.first + i * l.pitch) * c.unit;
 
-/** 고른 훈련(0~4). '결정' 화살표가 하나만 뚜렷하지 않으면 null */
+/** 지금 메뉴의 배치와 고른 훈련(0~4) */
+interface Selection {
+  layout: MenuLayout;
+  index: number;
+}
+
+/** 어느 배치에서도 '결정' 화살표를 못 찾으면 null */
 async function selectedButton(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
+): Promise<Selection | null> {
+  for (const layout of LAYOUTS) {
+    const index = await confirmAt(frame, ctx, layout);
+    if (index !== null) return { layout, index };
+  }
+  return null;
+}
+
+/** 그 배치에서 고른 훈련(0~4). '결정' 화살표가 하나만 뚜렷하지 않으면 null */
+async function confirmAt(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  layout: MenuLayout,
 ): Promise<number | null> {
   const c = column(frame);
   const share: number[] = [];
   for (let i = 0; i < TRAINING_STATS.length; i++) {
     const rect: Rect = {
-      x: buttonX(c, i) - CONFIRM.half * c.unit,
+      x: buttonX(c, layout, i) - CONFIRM.half * c.unit,
       y: c.bottom - (CONFIRM.up + CONFIRM.height) * c.unit,
       width: 2 * CONFIRM.half * c.unit,
       height: CONFIRM.height * c.unit,
@@ -128,19 +161,19 @@ function cutAtLeft({ data, width, height }: RgbaImage): boolean {
 async function failRate(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
-  selected: number,
+  { layout, index }: Selection,
 ): Promise<number | null> {
   const c = column(frame);
   const rect: Rect = {
-    x: buttonX(c, selected) + FAIL_RATE.from * c.unit,
-    y: c.bottom - (FAIL_RATE.up + FAIL_RATE.height) * c.unit,
+    x: buttonX(c, layout, index) + layout.fail.from * c.unit,
+    y: c.bottom - (layout.fail.up + FAIL_RATE.height) * c.unit,
     width: FAIL_RATE.width * c.unit,
     height: FAIL_RATE.height * c.unit,
   };
   if (covered(frame, rect)) return null;
   const bin = binarizeForOcr(await ctx.analyzer.crop(frame.info.id, rect, 4096));
   if (cutAtLeft(bin)) return null;
-  const r = readDigits(bin);
+  const r = readDigits(bin, { percent: true });
   const value = r.sure ? Number(r.text) : null;
   return value !== null && value <= 100 ? value : null;
 }
@@ -154,11 +187,17 @@ type MenuExtras = Pick<MenuEvent, 'partners' | 'hintButtons' | 'friendshipButton
 async function menuExtras(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
-  selected: number,
+  { layout, index }: Selection,
 ): Promise<MenuExtras> {
   const c = column(frame);
   const partners = await readPartners(frame, ctx);
-  const buttons = await readButtonMarks(frame, ctx, (i) => buttonX(c, i), selected);
+  const buttons = await readButtonMarks(
+    frame,
+    ctx,
+    (i) => buttonX(c, layout, i),
+    index,
+    layout.camp,
+  );
   const island = await readIsland(frame, ctx);
   return { ...(partners && { partners }), ...buttons, ...(island && { island }) };
 }
@@ -334,10 +373,10 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
     faceRings = [];
   };
   /** 선택 칸을 한 번 더 읽어 known에 모은다. 덧붙이는 칸이라 여기서 난 오류로 상승량을 잃지 않는다 */
-  const readExtras = async (frame: AnalyzedFrame, ctx: RecognizerContext, now: number) => {
+  const readExtras = async (frame: AnalyzedFrame, ctx: RecognizerContext, at: Selection) => {
     extraReads++;
     const before = extras;
-    extras = (await attempt(ctx, 'menu extras', () => menuExtras(frame, ctx, now))) ?? {};
+    extras = (await attempt(ctx, 'menu extras', () => menuExtras(frame, ctx, at))) ?? {};
     const { partners, friendshipButtons } = extras;
     const buttons = friendshipButtons?.map((v, i) =>
       watchRing((buttonRings[i] ??= newRing()), v, frame.at),
@@ -378,13 +417,14 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
       }
       inside = menu;
       if (!menu) return [];
-      const now = await selectedButton(frame, ctx);
+      const at = await selectedButton(frame, ctx);
       // 바뀌는 중이거나 덮였다: 앞에 고른 것을 그대로 둔다(다시 고른 것으로 보지 않게)
-      if (now === null) return [];
+      if (!at) return [];
+      const now = at.index;
       if (now !== selected) start(now);
       if (done || reads >= MAX_READS) {
         if (!event || extraReads >= MAX_EXTRA_READS || !unsure(known)) return [];
-        await readExtras(frame, ctx, now);
+        await readExtras(frame, ctx, at);
         return update(frame, ctx);
       }
       const cells = await gainCells(frame, ctx);
@@ -393,9 +433,9 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
       const read: MenuRead = {
         gains: cells.slice(0, 5),
         skillPt: cells[5]!,
-        failRate: await failRate(frame, ctx, now),
+        failRate: await failRate(frame, ctx, at),
       };
-      await readExtras(frame, ctx, now);
+      await readExtras(frame, ctx, at);
       const own = read.gains[now]!;
       const text = JSON.stringify(read);
       same = text === last ? same + 1 : 1;

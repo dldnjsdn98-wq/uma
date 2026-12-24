@@ -11,6 +11,7 @@ type Box = readonly [x: number, y: number, width: number, height: number];
 /** '건설 계획' 머리글의 주황 */
 const HEADER: Box = [0.03, 0.421, 0.13, 0.019];
 const HEADER_COLOR = [217, 116, 61] as const;
+const HEADER_PARTS = 8;
 /** '앞으로 n pt' 줄의 글자 위쪽 여백. 첫 섬 특훈권까지는 파랑, 계획 완성까지는 분홍이다 */
 const LEFT_BAR: Box = [0.04, 0.982, 0.14, 0.005];
 const GOAL_COLORS = [
@@ -62,16 +63,27 @@ export async function readIsland(
   };
   const isColor = (box: Box, color: readonly number[]) =>
     share(box, (...c) => colorDistance(c, color) <= 30);
+  /** 버블은 왼쪽 가장자리에 붙어 머리글의 앞부분을 자주 덮는다(D202): 보이는 조각으로만 본다 */
+  const hasHeader = async () => {
+    const [x, y, width, height] = HEADER;
+    const w = width / HEADER_PARTS;
+    let seen = 0;
+    let hits = 0;
+    for (let k = 0; k < HEADER_PARTS; k++) {
+      const part: Box = [x + k * w, y, w, height];
+      if (covered(frame, at(part), 0)) continue;
+      seen++;
+      if (await isColor(part, HEADER_COLOR)) hits++;
+    }
+    return seen >= 2 && hits > seen / 2;
+  };
   let goal: TrainingIsland['goal'] = null;
   for (const g of GOAL_COLORS) if (!goal && (await isColor(LEFT_BAR, g.color))) goal = g.goal;
   const gold = !goal && (await share(DONE, isGold, DONE_MIN));
   const gainImg = await crop(at(GAIN));
   const gains = gainImg ? readGains(gainImg, GAIN_DIGIT * unit) : [];
   const gain = gains.length === 1 ? gains[0]!.value : null;
-  if (!goal && !(await isColor(HEADER, HEADER_COLOR))) {
-    // 버블이 머리글에 걸쳤으면 '계획 달성!'과 그 옆의 상승량으로 안다(D202)
-    if (!covered(frame, at(HEADER), 0) || !gold || gain === null) return null;
-  }
+  if (!goal && !(await hasHeader())) return null;
   const done = goal ? false : gold || null;
   const digits = async (r: Rect) => {
     const img = await crop(r);
