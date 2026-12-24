@@ -220,6 +220,7 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
         gain,
         left: 116 - gain,
       })),
+      done: false,
       evalTurns: 8,
     });
     expect(snap!.advice!.map((a) => [a.title, a.reason])).toEqual([

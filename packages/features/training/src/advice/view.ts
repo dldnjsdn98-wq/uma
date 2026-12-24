@@ -65,6 +65,29 @@ export function adviceView(a: Advice, supportName: SupportName): AdviceView {
         ].join(' · '),
         help: a.reasons.map((r) => t.training.help[r.kind]).join('. '),
       };
+    case 'friendship-buttons':
+      return {
+        kind: a.kind,
+        icon: 'users',
+        title: a.stats.map(statName).join(', '),
+        reason: [
+          t.training.friendshipUnseen,
+          ...(a.hint
+            ? [t.training.hintAt(a.hint.stats.map(statName).join(', '), list(a.hint.names))]
+            : []),
+        ].join(' · '),
+        help: [t.training.help.friendship, ...(a.hint ? [t.training.help.hint] : [])].join('. '),
+      };
+    case 'island-plan':
+      return {
+        kind: a.kind,
+        icon: 'calendar',
+        title: t.island.evalTurns(a.evalTurns),
+        reason: a.fills.length
+          ? t.island.fills(a.fills.map(statName).join(', '))
+          : t.island.unfilled,
+        help: t.island.help,
+      };
     case 'hint-buttons':
       return {
         kind: a.kind,

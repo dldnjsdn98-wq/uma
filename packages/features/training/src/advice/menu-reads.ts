@@ -17,16 +17,20 @@ interface Noted extends TrainingMenuRead {
 }
 
 /** 화면이 가려지면 사건에 없는 칸(3단계) */
-type Seen = Pick<TrainingMenuRead, 'partners' | 'hintButtons' | 'island'>;
-const seenOf = ({ partners, hintButtons, island }: Seen): Seen => ({
+type Seen = Pick<TrainingMenuRead, 'partners' | 'hintButtons' | 'friendshipButtons' | 'island'>;
+const seenOf = ({ partners, hintButtons, friendshipButtons, island }: Seen): Seen => ({
   ...(partners ? { partners } : {}),
   ...(hintButtons ? { hintButtons } : {}),
+  ...(friendshipButtons ? { friendshipButtons } : {}),
   ...(island ? { island } : {}),
 });
 /** 같은 턴에 다시 눌렀는데 가려졌으면 앞서 읽은 값을 쓴다 */
 function carry(own: Seen, prev: Seen): Seen {
-  const buttons = own.hintButtons?.map((b, k) => b ?? prev.hintButtons?.[k] ?? null);
-  return { ...seenOf(prev), ...own, ...(buttons ? { hintButtons: buttons } : {}) };
+  const merge = (key: 'hintButtons' | 'friendshipButtons') => {
+    const buttons = own[key]?.map((b, k) => b ?? prev[key]?.[k] ?? null);
+    return buttons ? { [key]: buttons } : {};
+  };
+  return { ...seenOf(prev), ...own, ...merge('hintButtons'), ...merge('friendshipButtons') };
 }
 
 /** 이번 턴에 눌러 본 순서대로(같은 훈련은 나중 값) */
@@ -69,6 +73,7 @@ export function noteTrainingMenu(r: TrainingMenuRead, turn: number | null): void
 const withoutCarried = ({
   partners: _p,
   hintButtons: _h,
+  friendshipButtons: _f,
   island: _i,
   own,
   ...x

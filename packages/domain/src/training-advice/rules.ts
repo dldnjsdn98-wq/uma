@@ -12,16 +12,16 @@ import {
   inCampMonths,
   LAST_YEAR_TURN,
 } from './limits.ts';
+import { SCENARIO_RULES } from './scenario.ts';
 import {
   STAT_KEYS,
   type Advice,
   type AdviceGroup,
   type AdviceInput,
+  type AdviceRule,
   type AdviceTurn,
   type StatGap,
 } from './types.ts';
-
-export type AdviceRule = (i: AdviceInput) => Advice | null;
 
 /** 쉬거나 외출할 수 있는 턴. 레이스 날(남은 턴 0), 파이널즈, 시기를 모르는 턴은 뺀다 */
 function freeTurn(i: AdviceInput): AdviceTurn | null {
@@ -158,6 +158,7 @@ export const ADVICE_RULES: readonly (
 )[] = [
   { group: 'condition', rules: [lowEnergy, campReady, lowMood] },
   { group: 'skills', rules: [buyBeforeEnd] },
+  { group: 'scenario', rules: SCENARIO_RULES },
   { group: 'trainings' },
   { group: 'stats', rules: [statGap] },
   { group: 'skills', rules: [buySkills] },

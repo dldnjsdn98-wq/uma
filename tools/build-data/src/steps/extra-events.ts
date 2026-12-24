@@ -3,10 +3,11 @@ import { z } from 'zod';
 import { SourceRef, type TrainingEventsFile } from '@uma/schema/data';
 import { normalizeEvents } from '../collect/inven/normalize';
 
-const ExtraEvent = z
+export const ExtraEvent = z
   .object({
     kind: z.enum(['chara', 'support']),
     ownerId: z.string().regex(/^\d+$/),
+    /** 차례대로 일어나는 이벤트는 인벤처럼 앞에 ①②…를 붙인다 */
     nameKo: z.string().min(1),
     /** 받는 것. 인벤 문구 그대로("모든 파라미터+5"). 스킬은 "중반 달인{202792} 힌트 LV+3" */
     rewards: z.array(z.string().min(1)).min(1),
@@ -14,6 +15,7 @@ const ExtraEvent = z
     reason: z.string().min(1),
   })
   .strict();
+export type ExtraEvent = z.infer<typeof ExtraEvent>;
 export const ExtraEventsSource = z
   .object({ note: z.string(), items: z.array(ExtraEvent) })
   .strict();
@@ -22,8 +24,9 @@ export const ExtraEventsSource = z
 const skillLink = (line: string): string =>
   line.replace(/^(.+)\{(\d+)\}/, '<a data-uma-skill-code="$2">$1</a>');
 
-/** 띄어쓰기·문장부호만 다른 제목은 같은 이벤트로 본다 */
-const titleKey = (name: string): string => name.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+/** 띄어쓰기·문장부호·앞의 단계 번호만 다른 제목은 같은 이벤트로 본다 */
+export const titleKey = (name: string): string =>
+  name.replace(/^[①-⑳]|[^\p{L}\p{N}]/gu, '').toLowerCase();
 
 type Owner = { kind: 'chara' | 'support'; file: TrainingEventsFile };
 

@@ -27,7 +27,7 @@ export function AdviceCard({ items, compare, scenario }: AdviceCardProps) {
 }
 
 /** 시나리오 값(3단계). 읽은 그대로이고 권하지 않는다 */
-function Scenario({ plan: { gains, evalTurns } }: { plan: ScenarioPlan }) {
+function Scenario({ plan: { gains, done, evalTurns } }: { plan: ScenarioPlan }) {
   const t = m.advice.island;
   const parts = [
     ...(gains.length
@@ -37,6 +37,7 @@ function Scenario({ plan: { gains, evalTurns } }: { plan: ScenarioPlan }) {
           ),
         ]
       : []),
+    ...(done ? [t.done] : []),
     ...(evalTurns != null ? [t.evalTurns(evalTurns)] : []),
   ];
   return <p class="training-scenario uma-muted uma-num">{parts.join(' · ')}</p>;

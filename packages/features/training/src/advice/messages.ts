@@ -36,13 +36,15 @@ export const advice = {
     campHelp: '합숙 중에는 외출이 없고, 휴식하면 체력 40과 의욕 1단계를 회복해요',
   },
   training: {
-    friendship: (n: number) => (n > 1 ? `우정 훈련 ${n}명` : '우정 훈련'),
+    friendship: (n: number | null) => (n != null && n > 1 ? `우정 훈련 ${n}명` : '우정 훈련'),
     bond: (n: number, more: boolean) => `우정 쌓을 서포트 ${n}명${more ? ' 이상' : ''}`,
+    friendshipUnseen: '우정 훈련, 아직 안 눌러 봄',
+    hintAt: (stats: string, names: string) => `${stats}에 힌트 표시, 덱에 남은 핵심 ${names}`,
     hintFrom: (card: string, names: string) => `${card} 힌트, 남은 핵심 ${names}`,
     hint: (names: string) => `힌트 표시, 덱에 남은 핵심 ${names}`,
     fail: (rate: number | null) => (rate == null ? '실패율 못 읽음' : `실패 ${rate}%`),
     help: {
-      friendship: '우정 게이지가 주황색 이상인 서포트가 자기 유형의 훈련에 있어요',
+      friendship: '무지개 테두리가 뜬 훈련이에요. 우정 훈련은 스탯이 더 많이 올라요',
       bond: '클래식 6월까지는 게이지가 주황색이 아닌 서포트가 2명 이상 있는 훈련으로 우정을 쌓아요',
       hint: '!는 힌트를 줄 수 있다는 표시예요. 어느 스킬이 나올지는 알 수 없어요',
     },
@@ -65,10 +67,14 @@ export const advice = {
   },
   /** 무인도의 값 */
   island: {
-    gain: (stat: string, pt: number, left: number | null) =>
-      `${stat} +${pt}${left == null ? '' : `(${n(left)} 남음)`}`,
+    gain: (stat: string, pt: number | null, left: number | null) =>
+      `${stat}${pt == null ? ' ' : ` +${pt}`}${left == null ? '' : left ? `(${n(left)} 남음)` : '(채움)'}`,
     gains: (list: readonly string[]) => `건설 Pt ${list.join(', ')}`,
+    done: '계획 달성',
     evalTurns: (t: number) => `평가회까지 ${t}턴`,
+    fills: (stats: string) => `건설 계획을 이번에 채우는 훈련: ${stats}`,
+    unfilled: '눌러 본 훈련으로는 건설 계획을 채우기 빠듯함',
+    help: '눌러 본 훈련 가운데 건설 Pt가 가장 많이 오르는 양으로 남은 턴을 따졌어요',
   },
   compare: {
     title: '눌러 본 훈련',
@@ -81,9 +87,10 @@ export const advice = {
     unread: '못 읽음',
     help: '이번 턴에 눌러 본 훈련만 견줘요. 줄어드는 체력은 보지 않아요',
     marksHelp:
-      '이름 옆은 우정 훈련, 우정을 쌓을 서포트 수(클래식 6월까지), !(힌트)예요. 가려져서 못 읽은 우정은 ?예요',
+      '이름 옆은 우정 훈련, 우정을 쌓을 서포트 수(클래식 6월까지), !(힌트)예요. 가려져서 못 읽은 것은 ?예요',
     friendship: '우정',
     bondUnknown: '우정 모름',
+    friendshipUnknown: '우정 훈련인지 모름',
     hint: '힌트',
     fillHelp: '목표 칸은 공략의 목표에 모자란 스탯을 채우는 양이에요',
   },
