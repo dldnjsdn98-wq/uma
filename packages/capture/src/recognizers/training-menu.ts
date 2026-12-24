@@ -49,28 +49,61 @@ export async function inTrainingMenu(
   return brown >= 0.1 && brown <= 0.7;
 }
 
-/** 훈련 단추 다섯: 첫 단추의 가운데와 간격(열 폭 대비) */
-const BUTTON = { first: 0.093, pitch: 0.1625 };
+/** 훈련 단추 다섯의 배치. 첫 단추의 가운데와 간격(열 폭 대비) */
+interface MenuLayout {
+  first: number;
+  pitch: number;
+  /** 말풍선의 숫자 자리: 단추 가운데에서 오른쪽으로, 화면 아래 끝에서 위로 */
+  fail: { from: number; up: number };
+  camp: boolean;
+}
+/**
+ * 보통 메뉴와 무인도의 섬 합숙(D203). 합숙의 단추는 네모이고 간격이 넓다. 맞는 배치에서는 '결정' 화살표가 자리의 0.44 이상을
+ * 채우고 다른 배치에서는 0.23 이하다
+ */
+const LAYOUTS: readonly MenuLayout[] = [
+  { first: 0.093, pitch: 0.1625, fail: { from: -0.01, up: 0.442 }, camp: false },
+  { first: 0.1454, pitch: 0.177, fail: { from: 0, up: 0.461 }, camp: true },
+];
 /** 고른 단추 아래의 노란 '결정' 화살표 자리: 가운데에서 좌우, 아래 끝에서의 높이 */
 const CONFIRM = { half: 0.05, up: 0.17, height: 0.09 };
 /** 고른 단추 위 말풍선에서 "실패율" 뒤의 숫자 자리 */
-const FAIL_RATE = { from: -0.01, width: 0.095, up: 0.442, height: 0.04 };
+const FAIL_RATE = { width: 0.095, height: 0.04 };
 /** 상승량이 뜨는 줄(스탯 칸 윗변 기준)과 숫자 높이 */
 const GAIN_ROW = { above: 0.09, height: 0.08, digit: 0.032 };
 
-const buttonX = (c: ReturnType<typeof column>, i: number) =>
-  c.left + (BUTTON.first + i * BUTTON.pitch) * c.unit;
+const buttonX = (c: ReturnType<typeof column>, l: MenuLayout, i: number) =>
+  c.left + (l.first + i * l.pitch) * c.unit;
 
-/** 고른 훈련(0~4). '결정' 화살표가 하나만 뚜렷하지 않으면 null */
+/** 지금 메뉴의 배치와 고른 훈련(0~4) */
+interface Selection {
+  layout: MenuLayout;
+  index: number;
+}
+
+/** 어느 배치에서도 '결정' 화살표를 못 찾으면 null */
 async function selectedButton(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
+): Promise<Selection | null> {
+  for (const layout of LAYOUTS) {
+    const index = await confirmAt(frame, ctx, layout);
+    if (index !== null) return { layout, index };
+  }
+  return null;
+}
+
+/** 그 배치에서 고른 훈련(0~4). '결정' 화살표가 하나만 뚜렷하지 않으면 null */
+async function confirmAt(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  layout: MenuLayout,
 ): Promise<number | null> {
   const c = column(frame);
   const share: number[] = [];
   for (let i = 0; i < TRAINING_STATS.length; i++) {
     const rect: Rect = {
-      x: buttonX(c, i) - CONFIRM.half * c.unit,
+      x: buttonX(c, layout, i) - CONFIRM.half * c.unit,
       y: c.bottom - (CONFIRM.up + CONFIRM.height) * c.unit,
       width: 2 * CONFIRM.half * c.unit,
       height: CONFIRM.height * c.unit,
@@ -128,19 +161,19 @@ function cutAtLeft({ data, width, height }: RgbaImage): boolean {
 async function failRate(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
-  selected: number,
+  { layout, index }: Selection,
 ): Promise<number | null> {
   const c = column(frame);
   const rect: Rect = {
-    x: buttonX(c, selected) + FAIL_RATE.from * c.unit,
-    y: c.bottom - (FAIL_RATE.up + FAIL_RATE.height) * c.unit,
+    x: buttonX(c, layout, index) + layout.fail.from * c.unit,
+    y: c.bottom - (layout.fail.up + FAIL_RATE.height) * c.unit,
     width: FAIL_RATE.width * c.unit,
     height: FAIL_RATE.height * c.unit,
   };
   if (covered(frame, rect)) return null;
   const bin = binarizeForOcr(await ctx.analyzer.crop(frame.info.id, rect, 4096));
   if (cutAtLeft(bin)) return null;
-  const r = readDigits(bin);
+  const r = readDigits(bin, { percent: true });
   const value = r.sure ? Number(r.text) : null;
   return value !== null && value <= 100 ? value : null;
 }
@@ -154,29 +187,57 @@ type MenuExtras = Pick<MenuEvent, 'partners' | 'hintButtons' | 'friendshipButton
 async function menuExtras(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
-  selected: number,
+  { layout, index }: Selection,
 ): Promise<MenuExtras> {
   const c = column(frame);
   const partners = await readPartners(frame, ctx);
-  const buttons = await readButtonMarks(frame, ctx, (i) => buttonX(c, i), selected);
+  const buttons = await readButtonMarks(
+    frame,
+    ctx,
+    (i) => buttonX(c, layout, i),
+    index,
+    layout.camp,
+  );
   const island = await readIsland(frame, ctx);
   return { ...(partners && { partners }), ...buttons, ...(island && { island }) };
 }
 
 /** `!`는 뜨고 가라앉는다: 한 번이라도 또렷이 보였으면 있는 것 */
 const seenMark = (a: boolean | null, b: boolean | null) => (a || b ? true : (b ?? a));
-/** 우정 테두리는 반짝이며 옅어진다: 두 번 모두 또렷이 없어야 없는 것 */
-const seenRing = (a: boolean | null | undefined, b: boolean | null | undefined) =>
-  a || b ? true : a === false && b === false ? false : null;
 const agreed = <T>(a: T | null, b: T | null): T | null => (a === b ? b : null);
 
-/** 이어진 두 프레임에서 같은 것만 남긴다. 얼굴 수나 유형이 다르면 나타나는 중이다 */
+/**
+ * 우정 테두리 하나를 본 기록. 테두리는 숨 쉬듯 옅어져, 있을 때도 한 프레임만으로는 없는 것과 구별되지 않는다(D201: 맞는
+ * 비율이 0까지 떨어진다). 한 번이라도 또렷하면 있는 것, 여러 번 오래 보아도 안 보여야 없는 것이다
+ */
+interface Ring {
+  lit: boolean;
+  /** 안 보인 횟수와 처음 안 보인 때 */
+  misses: number;
+  since: number;
+}
+const RING_MISSES = 5;
+const RING_MISS_MS = 1500;
+const newRing = (): Ring => ({ lit: false, misses: 0, since: 0 });
+
+/** 이번에 읽은 것을 더하고, 지금까지로 아는 것을 돌려준다 */
+function watchRing(ring: Ring, seen: boolean | null | undefined, at: number): boolean | null {
+  if (seen) ring.lit = true;
+  else if (seen === false) {
+    if (!ring.misses++) ring.since = at;
+  }
+  if (ring.lit) return true;
+  return ring.misses >= RING_MISSES && at - ring.since >= RING_MISS_MS ? false : null;
+}
+
+type Partners = NonNullable<MenuExtras['partners']>;
+const sameFaces = (a?: Partners, b?: Partners): boolean =>
+  !!a && !!b && a.length === b.length && b.every((p, i) => p.type === a[i]!.type);
+
+/** 이어진 두 프레임에서 같은 것만 남긴다. 얼굴 수나 유형이 다르면 나타나는 중이다. 우정 테두리는 따로 센다(watchRing) */
 function confirmed(a: MenuExtras, b: MenuExtras): MenuExtras {
-  const same =
-    a.partners?.length === b.partners?.length &&
-    !!b.partners?.every((p, i) => p.type === a.partners![i]!.type);
   return {
-    ...(same && {
+    ...(sameFaces(a.partners, b.partners) && {
       partners: b.partners!.map((p, i) => {
         const was = a.partners![i]!;
         const steady = p.bond === was.bond;
@@ -185,7 +246,6 @@ function confirmed(a: MenuExtras, b: MenuExtras): MenuExtras {
           bond: steady ? p.bond : null,
           band: steady ? p.band : null,
           hint: seenMark(was.hint, p.hint),
-          friendship: seenRing(was.friendship, p.friendship),
         };
       }),
     }),
@@ -193,10 +253,7 @@ function confirmed(a: MenuExtras, b: MenuExtras): MenuExtras {
       b.hintButtons && {
         hintButtons: b.hintButtons.map((v, i) => seenMark(a.hintButtons![i]!, v)),
       }),
-    ...(a.friendshipButtons &&
-      b.friendshipButtons && {
-        friendshipButtons: b.friendshipButtons.map((v, i) => seenRing(a.friendshipButtons![i], v)),
-      }),
+    ...(b.friendshipButtons && { friendshipButtons: b.friendshipButtons }),
     ...(a.island &&
       b.island && {
         island: {
@@ -210,10 +267,72 @@ function confirmed(a: MenuExtras, b: MenuExtras): MenuExtras {
   };
 }
 
+/** 새로 읽은 칸을 쓰고, 이번에 못 읽은 칸은 앞서 읽은 것을 둔다 */
+const filled = <T extends object>(before: T | undefined, now: T): T =>
+  before
+    ? (Object.fromEntries(
+        Object.entries(now).map(([k, v]) => [k, v ?? before[k as keyof T] ?? null]),
+      ) as T)
+    : now;
+
+/** 같은 훈련을 고른 동안 확인한 선택 칸을 모은다 */
+function merged(before: MenuExtras, now: MenuExtras): MenuExtras {
+  const partners = !now.partners
+    ? before.partners
+    : sameFaces(before.partners, now.partners)
+      ? now.partners.map((p, i) => ({
+          ...filled(before.partners![i]!, p),
+          hint: seenMark(before.partners![i]!.hint, p.hint),
+        }))
+      : now.partners;
+  const hintButtons =
+    now.hintButtons?.map((v, i) => seenMark(before.hintButtons?.[i] ?? null, v)) ??
+    before.hintButtons;
+  const friendshipButtons = now.friendshipButtons ?? before.friendshipButtons;
+  // '앞으로 n pt'와 '계획 달성!'은 함께 있을 수 없다: 서로 다르게 읽히면 앞의 것을 섞지 않는다
+  const { island: was } = before;
+  const swapped =
+    !!was && now.island?.done != null && was.done != null && was.done !== now.island.done;
+  const island = now.island ? filled(swapped ? undefined : was, now.island) : was;
+  return {
+    ...(partners && { partners }),
+    ...(hintButtons && { hintButtons }),
+    ...(friendshipButtons && { friendshipButtons }),
+    ...(island && { island }),
+  };
+}
+
+/** 모르는 칸이 남았는지. 가려져 아예 없는 칸은 창을 치우면 읽을 수 있다 */
+function unsure({ partners, hintButtons, friendshipButtons, island }: MenuExtras): boolean {
+  const { left: _left, goal: _goal, ...rest } = island ?? {};
+  return (
+    !partners ||
+    partners.some((p) => Object.values(p).includes(null)) ||
+    [...(hintButtons ?? [null]), ...(friendshipButtons ?? [null])].includes(null) ||
+    Object.values(rest).includes(null) ||
+    (island?.done === false && (island.left === null || island.goal === null))
+  );
+}
+
+/** 진단 로그 한 줄: 우정 단추, `!`, 얼굴 수, 무인도 칸. 숫자와 정해진 낱말만 적는다 */
+function extrasLine({ partners, hintButtons, friendshipButtons, island }: MenuExtras): string {
+  const bits = (xs?: (boolean | null)[]) =>
+    xs?.map((v) => (v === null ? 'n' : v ? '1' : '0')).join('') ?? '-';
+  const n = (v: number | string | boolean | null | undefined) =>
+    v === null || v === undefined ? 'n' : typeof v === 'boolean' ? (v ? 1 : 0) : v;
+  const faces = partners?.map((p) => `${n(p.type)}/${n(p.band)}/${n(p.bond)}/${n(p.friendship)}`);
+  const isle = island
+    ? `gain=${n(island.gain)} left=${n(island.left)} goal=${n(island.goal)} done=${n(island.done)} eval=${n(island.evalTurns)}`
+    : 'island=-';
+  return `ring=${bits(friendshipButtons)} hint=${bits(hintButtons)} faces=${partners?.length ?? '-'}${faces?.length ? ` [${faces.join(' ')}]` : ''} ${isle}`;
+}
+
 /** 고른 훈련 하나를 읽는 횟수: 두 번 같아야 내고, 못 읽은 칸이 있으면 이만큼까지 더 읽는다 */
 const MAX_READS = 6;
 /** 뜻밖의 값은 이만큼 이어서 같아야 한다 */
 const CERTAIN = 4;
+/** 값을 낸 뒤에도 선택 칸에 모르는 것이 남았으면 이만큼까지 더 본다(고른 훈련마다) */
+const MAX_EXTRA_READS = 15;
 
 const complete = (r: MenuRead) => ![...r.gains, r.skillPt, r.failRate].includes(null);
 
@@ -229,8 +348,16 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
   let last = '';
   let sent = '';
   let done = false;
-  /** 바로 앞에 읽은 선택 칸 */
+  /** 바로 앞에 읽은 선택 칸과, 지금까지 확인한 것 */
   let extras: MenuExtras = {};
+  let known: MenuExtras = {};
+  let extraReads = 0;
+  /** 마지막으로 낸 사건과 그 선택 칸 */
+  let event: MenuEvent | null = null;
+  let sentExtras = '';
+  /** 우정 테두리: 단추는 메뉴에 있는 동안, 얼굴은 훈련을 고른 동안 */
+  let buttonRings: Ring[] = [];
+  let faceRings: Ring[] = [];
   const start = (i: number | null) => {
     selected = i;
     reads = 0;
@@ -239,7 +366,44 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
     sent = '';
     done = false;
     extras = {};
+    known = {};
+    extraReads = 0;
+    event = null;
+    sentExtras = '';
+    faceRings = [];
   };
+  /** 선택 칸을 한 번 더 읽어 known에 모은다. 덧붙이는 칸이라 여기서 난 오류로 상승량을 잃지 않는다 */
+  const readExtras = async (frame: AnalyzedFrame, ctx: RecognizerContext, at: Selection) => {
+    extraReads++;
+    const before = extras;
+    extras = (await attempt(ctx, 'menu extras', () => menuExtras(frame, ctx, at))) ?? {};
+    const { partners, friendshipButtons } = extras;
+    const buttons = friendshipButtons?.map((v, i) =>
+      watchRing((buttonRings[i] ??= newRing()), v, frame.at),
+    );
+    if (partners && !sameFaces(before.partners, partners)) faceRings = [];
+    const faces = partners?.map((p, i) => ({
+      ...p,
+      friendship: watchRing((faceRings[i] ??= newRing()), p.friendship, frame.at),
+    }));
+    known = merged(
+      known,
+      confirmed(before, {
+        ...extras,
+        ...(buttons && { friendshipButtons: buttons }),
+        ...(faces && { partners: faces }),
+      }),
+    );
+  };
+  /** 선택 칸이 새로 정해졌으면 같은 값에 붙여 다시 낸다 */
+  const emit = (ctx: RecognizerContext, base: MenuEvent): RecognitionEvent[] => {
+    event = base;
+    sentExtras = JSON.stringify(known);
+    ctx.debug?.(`UmaCapture menu extras key=${base.key} reads=${extraReads} ${extrasLine(known)}`);
+    return [{ ...base, ...known }];
+  };
+  const update = (frame: AnalyzedFrame, ctx: RecognizerContext): RecognitionEvent[] =>
+    !event || JSON.stringify(known) === sentExtras ? [] : emit(ctx, { ...event, at: frame.at });
   return {
     id: 'training:menu',
     kinds: ['training-hud'],
@@ -249,29 +413,34 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
       if (menu && !inside) {
         visit++;
         start(null);
+        buttonRings = [];
       }
       inside = menu;
       if (!menu) return [];
-      const now = await selectedButton(frame, ctx);
+      const at = await selectedButton(frame, ctx);
       // 바뀌는 중이거나 덮였다: 앞에 고른 것을 그대로 둔다(다시 고른 것으로 보지 않게)
-      if (now === null) return [];
+      if (!at) return [];
+      const now = at.index;
       if (now !== selected) start(now);
-      if (done || reads >= MAX_READS) return [];
+      if (done || reads >= MAX_READS) {
+        if (!event || extraReads >= MAX_EXTRA_READS || !unsure(known)) return [];
+        await readExtras(frame, ctx, at);
+        return update(frame, ctx);
+      }
       const cells = await gainCells(frame, ctx);
       if (!cells) return [];
       reads++;
       const read: MenuRead = {
         gains: cells.slice(0, 5),
         skillPt: cells[5]!,
-        failRate: await failRate(frame, ctx, now),
+        failRate: await failRate(frame, ctx, at),
       };
-      // 덧붙이는 칸이다: 여기서 난 오류로 상승량을 잃지 않는다. 사건이 나오는 때에도 끼어들지 않는다
-      const before = extras;
-      extras = (await attempt(ctx, 'menu extras', () => menuExtras(frame, ctx, now))) ?? {};
+      await readExtras(frame, ctx, at);
       const own = read.gains[now]!;
       const text = JSON.stringify(read);
       same = text === last ? same + 1 : 1;
       last = text;
+      if (event && text === sent) return update(frame, ctx);
       if (same < 2 || text === sent) return [];
       // 고른 훈련의 스탯이 오르지 않았으면 단추 자리가 다른 화면이거나 숫자가 아직 나타나지 않았다
       if (own === 0) return [];
@@ -289,13 +458,12 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
         key: `m${visit}:${TRAINING_STATS[now]}`,
         selected: TRAINING_STATS[now]!,
         ...read,
-        ...confirmed(before, extras),
       };
       const n = (v: number | null) => v ?? 'n';
       ctx.debug?.(
         `UmaCapture menu key=${e.key} gains=${e.gains.map(n).join(',')} pt=${n(e.skillPt)} fail=${n(e.failRate)} reads=${reads}`,
       );
-      return [e];
+      return emit(ctx, e);
     },
   };
 }

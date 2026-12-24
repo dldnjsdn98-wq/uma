@@ -11,6 +11,7 @@ type Box = readonly [x: number, y: number, width: number, height: number];
 /** '건설 계획' 머리글의 주황 */
 const HEADER: Box = [0.03, 0.421, 0.13, 0.019];
 const HEADER_COLOR = [217, 116, 61] as const;
+const HEADER_PARTS = 8;
 /** '앞으로 n pt' 줄의 글자 위쪽 여백. 첫 섬 특훈권까지는 파랑, 계획 완성까지는 분홍이다 */
 const LEFT_BAR: Box = [0.04, 0.982, 0.14, 0.005];
 const GOAL_COLORS = [
@@ -22,6 +23,13 @@ const DONE: Box = [0.05, 0.981, 0.12, 0.028];
 /** 노랑~주황 바탕과 글자(rgb(255, 189~217, 24~154)) */
 const isGold = (r: number, g: number, b: number) =>
   r >= 240 && g >= 150 && g <= 235 && b <= 195 && r - b >= 55;
+/**
+ * 그 금색이 차지하는 비율. 채운 화면은 0.46(거칠게 압축되면 0.32)이고 채우지 않은 화면은 0이다. 줄이는 방법에 따라 달라지므로
+ * 넉넉히 둔다(D202)
+ */
+const DONE_MIN = 0.2;
+/** 머리글과 파랑·분홍 줄의 색이 차지하는 비율 */
+const COLOR_MIN = 0.4;
 const GAIN: Box = [0.2, 0.922, 0.14, 0.062];
 const GAIN_DIGIT = 0.028;
 const LEFT: Box = [0.106, 0.9825, 0.0665, 0.0275];
@@ -43,18 +51,40 @@ export async function readIsland(
   });
   const crop = async (r: Rect) => (covered(frame, r, 0) ? null : ctx.analyzer.crop(id, r, 4096));
   /** 흰 글자가 섞여 있어 평균이 아니라 비율로 본다 */
-  const share = async (box: Box, test: (r: number, g: number, b: number) => boolean) => {
+  const share = async (
+    box: Box,
+    test: (r: number, g: number, b: number) => boolean,
+    min = COLOR_MIN,
+  ) => {
     const { data } = (await crop(at(box))) ?? { data: [] };
     let n = 0;
     for (let i = 0; i < data.length; i += 4) if (test(data[i]!, data[i + 1]!, data[i + 2]!)) n++;
-    return n * 4 > data.length * 0.4;
+    return n * 4 > data.length * min;
   };
   const isColor = (box: Box, color: readonly number[]) =>
     share(box, (...c) => colorDistance(c, color) <= 30);
+  /** 버블은 왼쪽 가장자리에 붙어 머리글의 앞부분을 자주 덮는다(D202): 보이는 조각으로만 본다 */
+  const hasHeader = async () => {
+    const [x, y, width, height] = HEADER;
+    const w = width / HEADER_PARTS;
+    let seen = 0;
+    let hits = 0;
+    for (let k = 0; k < HEADER_PARTS; k++) {
+      const part: Box = [x + k * w, y, w, height];
+      if (covered(frame, at(part), 0)) continue;
+      seen++;
+      if (await isColor(part, HEADER_COLOR)) hits++;
+    }
+    return seen >= 2 && hits > seen / 2;
+  };
   let goal: TrainingIsland['goal'] = null;
   for (const g of GOAL_COLORS) if (!goal && (await isColor(LEFT_BAR, g.color))) goal = g.goal;
-  if (!goal && !(await isColor(HEADER, HEADER_COLOR))) return null;
-  const done = goal ? false : (await share(DONE, isGold)) || null;
+  const gold = !goal && (await share(DONE, isGold, DONE_MIN));
+  const gainImg = await crop(at(GAIN));
+  const gains = gainImg ? readGains(gainImg, GAIN_DIGIT * unit) : [];
+  const gain = gains.length === 1 ? gains[0]!.value : null;
+  if (!goal && !(await hasHeader())) return null;
+  const done = goal ? false : gold || null;
   const digits = async (r: Rect) => {
     const img = await crop(r);
     if (!img) return null;
@@ -66,10 +96,8 @@ export async function readIsland(
     const again = wider && readDigits(binarizeForOcr(wider));
     return again?.sure && again.text === read.text ? Number(read.text) : null;
   };
-  const gainImg = await crop(at(GAIN));
-  const gains = gainImg ? readGains(gainImg, GAIN_DIGIT * unit) : [];
   return {
-    gain: gains.length === 1 ? gains[0]!.value : null,
+    gain,
     left: done ? null : await digits(at(LEFT)),
     goal,
     done,

@@ -160,6 +160,34 @@ function gainInk(img: RgbaImage): RgbaImage {
   return { width: img.width, height: img.height, data };
 }
 
+/** 글자의 진한 테두리: 이 이하의 초록 값(실측 40~125). 그 바깥의 흰 테두리와 노란 바닥은 모두 이보다 밝다 */
+const EDGE_GREEN = 125;
+/** 테두리를 찾는 폭(숫자 높이 대비)과, 양옆에 테두리가 있어야 하는 줄의 비율. 글자는 0.43 이상, 바닥 조각은 0.02 이하 */
+const EDGE_REACH = 0.1;
+const EDGE_MIN = 0.2;
+
+/**
+ * 진한 테두리를 두른 덩어리인지. 노란 나무 바닥은 글자와 색이 같아, 글자의 흰 테두리에 잘린 조각이 숫자 사이에 끼어
+ * 상승량을 통째로 못 읽게 했다(D204)
+ */
+function isEdged(img: RgbaImage, label: Int32Array, b: Blob, unit: number): boolean {
+  const reach = Math.max(1, Math.round(unit * EDGE_REACH));
+  let edged = 0;
+  for (let y = b.top; y <= b.bottom; y++)
+    for (const step of [1, -1]) {
+      let x = step > 0 ? b.left : b.right;
+      while (label[y * img.width + x] !== b.id && x >= b.left && x <= b.right) x += step;
+      for (let q = 1; q <= reach; q++) {
+        const out = x - step * q;
+        if (out < 0 || out >= img.width) break;
+        if (img.data[(y * img.width + out) * 4 + 1]! > EDGE_GREEN) continue;
+        edged++;
+        break;
+      }
+    }
+  return edged >= heightOf(b) * 2 * EDGE_MIN;
+}
+
 /**
  * 한 줄에 뜬 상승량들(왼쪽부터). '+'로 시작하는 묶음만 상승량이고, 숫자를 하나라도 확실히 못 읽으면 value가 null이다.
  * '+' 없이 숫자만 또렷하면(앞이 가려지거나 아직 덜 나타남) 그것도 null로 낸다: 없는 것(0)과 구별한다.
@@ -176,7 +204,8 @@ export function readGains(img: RgbaImage, digitHeight: number): Gain[] {
     .filter((b) => {
       const h = heightOf(b);
       const w = widthOf(b);
-      return h >= unit * SIZE[0] && h <= unit * SIZE[1] && w >= h * 0.3 && w <= h * 1.4;
+      if (h < unit * SIZE[0] || h > unit * SIZE[1] || w < h * 0.3 || w > h * 1.4) return false;
+      return isEdged(big, label, b, unit);
     })
     .sort((a, b) => a.left - b.left)
     .map((b) => {

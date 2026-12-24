@@ -153,10 +153,19 @@ afterEach(async () => {
   for (const r of [...S.records.value]) await S.removeSession(r.id);
 });
 
-/** 캡처마다 두 프레임씩(인식기는 두 번 같아야 낸다) 실제 파이프라인으로 읽는다 */
+/**
+ * 캡처마다 두 프레임씩(인식기는 두 번 같아야 낸다) 실제 파이프라인으로 읽는다. 마지막 캡처는 우정 테두리가 없다는 것이 정해질
+ * 때까지 둔다(D201: 다섯 번, 1.5초)
+ */
 async function read(...names: string[]): Promise<void> {
-  await play(names.flatMap((n) => [{ name: n }, { name: n }]));
+  const last = names.at(-1)!;
+  await play([...names.flatMap((n) => [n, n]), last, last, last, last].map((name) => ({ name })));
 }
+/** 스피드와 스태미나를 읽은 마지막 사건 */
+const lastMenus = (events: RecognitionEvent[]) =>
+  (['speed', 'stamina'] as const).map((stat) =>
+    events.findLast((e) => e.type === 'training-menu' && e.selected === stat)!,
+  );
 /** 프레임 하나씩. panel = 그때 우리 패널이 덮은 자리(0~1) */
 async function play(frames: { name: string; panel?: NormRect }[]): Promise<void> {
   const { arraySource } = await import('@uma/capture');
@@ -296,7 +305,7 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
   it('새 육성인지 기다리는 동안에는 비우고 받지 않으며, 넘어간 뒤에는 받는다', async () => {
     await read(...set('b').slice(0, 2));
     const events = pipe.events as RecognitionEvent[];
-    const menus = events.filter((e) => e.type === 'training-menu').slice(-2);
+    const menus = lastMenus(events);
     const hud = events.findLast((e) => e.type === 'training-hud')!;
     const fresh = { ...hud, turnsLeft: 11, stats: [80, 81, 82, 60, 70], skillPt: 120 };
     const agree = { stats: [2, 2, 2, 2, 2], skillPt: 2 };
@@ -316,7 +325,7 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
   it('기다리는 중에 사용자가 새 육성을 시작하면 바로 다시 받는다', async () => {
     await read(...set('b').slice(0, 2));
     const events = pipe.events as RecognitionEvent[];
-    const menus = events.filter((e) => e.type === 'training-menu').slice(-2);
+    const menus = lastMenus(events);
     const hud = events.findLast((e) => e.type === 'training-hud')!;
     const agree = { stats: [2, 2, 2, 2, 2], skillPt: 2 };
     const fresh = { ...hud, turnsLeft: 11, stats: [80, 81, 82, 60, 70], skillPt: 120, agree };
