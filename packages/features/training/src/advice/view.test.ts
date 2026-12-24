@@ -59,5 +59,15 @@ describe('추천 문구', () => {
       { kind: 'hint-buttons', stats: ['power', 'guts'], names: ['충동'] },
       ['파워, 근성', '힌트 표시, 덱에 남은 핵심 충동'],
     ],
+    ...(
+      [
+        ['short', '눌러 본 훈련으로는 남은 턴 안에 건설 계획을 채우기 어려움'],
+        ['exact', '남은 턴을 모두 훈련해야 건설 계획을 채움'],
+        ['ticket', '첫 섬 특훈권까지만 해도 남은 턴을 모두 훈련해야 함'],
+      ] as const
+    ).map(([pace, reason]): [Advice, string[]] => [
+      { kind: 'island-plan', evalTurns: 2, fills: [], pace },
+      ['평가회까지 2턴', reason],
+    ]),
   ])('%o', (a, want) => expect(view(a)).toEqual(want));
 });
