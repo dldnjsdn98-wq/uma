@@ -4,7 +4,15 @@
  * 이미 습득한 같은 계열이 있으면 그 점수를 뺀 증분 가치로 본다.
  */
 import type { GoalProfile, RecoveryTiming, SkillCategory, SkillGrade } from '@uma/schema/goal';
-import { costCheck, MAX_POINTS, purchaseCost, type CostStatus } from './cost.ts';
+import {
+  costCheck,
+  HINT_DISCOUNT,
+  hintCost,
+  MAX_POINTS,
+  purchaseCost,
+  STATUS_DISCOUNTS,
+  type CostStatus,
+} from './cost.ts';
 
 /** 구입장 한 줄(저장 형식과 같은 모양) */
 export interface BudgetRow {
@@ -134,6 +142,29 @@ export function autoCost(
     return { base: skills.byId(id)?.cost ?? null, hintLv: r?.hintLv ?? null, owned: r?.owned };
   });
   return purchaseCost({ base: skill.cost, hintLv: row.hintLv }, lower, discount);
+}
+
+/**
+ * 화면 비용이 나올 수 있는 힌트 Lv들(상태 할인 0·4·10과 하위 단계의 힌트·습득을 모두 따져 본다).
+ * 비어 있으면 이 스킬의 비용이 아니다. 하나뿐이면 비용만으로 힌트 Lv를 안다.
+ */
+export function hintLvsForCost(skills: BudgetSkills, id: string, cost: number): number[] {
+  const base = skills.byId(id)?.cost;
+  if (base == null || !Number.isInteger(cost) || cost <= 0) return [];
+  const lower = purchaseLower(skills, id).map((l) => skills.byId(l)?.cost ?? null);
+  const found = new Set<number>();
+  for (const discount of STATUS_DISCOUNTS) {
+    const prices = (b: number | null) => HINT_DISCOUNT.map((_, lv) => hintCost(b, lv, discount));
+    /** 남은 금액이 하위 단계들의 비용(습득한 단계는 0)으로 딱 떨어지는지 */
+    const fits = (rest: number, k: number): boolean =>
+      k === lower.length
+        ? rest === 0
+        : [0, ...prices(lower[k]!)].some((c) => c != null && c <= rest && fits(rest - c, k + 1));
+    prices(base).forEach((own, lv) => {
+      if (own != null && own <= cost && fits(cost - own, 0)) found.add(lv);
+    });
+  }
+  return [...found].sort((a, b) => a - b);
 }
 
 type Valuation = ProfileLike['skills'][number];

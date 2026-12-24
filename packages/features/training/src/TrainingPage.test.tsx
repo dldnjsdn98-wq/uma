@@ -261,6 +261,39 @@ describe('육성 도우미 화면', () => {
     expect(S.state.value.hints['200762']!.hintLv).toBe(3);
   });
 
+  it('배운 스킬은 맨 아래에 획득으로 보이고 필요 Pt가 빈다(D180)', () => {
+    S.setHint('200012', 3);
+    S.setAcquired('200762', true);
+    show();
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(rows[0]!.textContent).toContain('좋은 출발');
+    expect(rows[0]!.textContent).not.toContain(m.deckSkills.acquired);
+    expect(rows[1]!.textContent).toContain('외장 탱크');
+    expect(rows[1]!.textContent).toContain(m.deckSkills.acquired);
+    expect(rows[1]!.textContent).not.toContain('162');
+  });
+
+  it('거듭 읽은 못 맞춘 이벤트는 한 줄이고, 고르기와 무시가 모두에 적용된다(D180)', () => {
+    const lost = (key: string, title: string) =>
+      S.append({ kind: 'event', title, choices: [] }, key);
+    lost('x1', '스틸 인 러브 등장!');
+    lost('x2', '스틸 안 러브 등장!');
+    lost('x3', '스틸 인 러브 등장!');
+    lost('y1', '무인도 프로젝트, 시동!');
+    lost('y2', '무인도 프로젝트, 시동!');
+    show();
+    tab(m.tabs.events);
+    expect(screen.getAllByRole('button', { name: m.review.reject })).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole('button', { name: m.review.reject })[1]!);
+    expect(S.state.value.rejected).toEqual(['y1', 'y2']);
+    fireEvent.click(btn(m.review.eventPick));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('option', { name: /다른 이벤트/ }),
+    );
+    expect(S.state.value.unresolved).toEqual([]);
+    expect(S.state.value.seen['s2']).toBeTruthy();
+  });
+
   it('남은 이벤트: 카드별 남은 수, 발생 체크, 못 맞춘 이벤트 고르기·무시', () => {
     S.append({ kind: 'event', title: '전혀 모르는 제목', choices: [] }, 'e2');
     show();

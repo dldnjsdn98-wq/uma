@@ -6,7 +6,7 @@
 import type { RgbaImage } from './image.ts';
 
 /** 본의 칸 수(가로 × 세로) */
-const COLS = 10;
+export const COLS = 10;
 const ROWS = 14;
 /** binarizeForOcr가 둘레에 두는 흰 여백 */
 const PAD = 8;

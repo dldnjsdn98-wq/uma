@@ -18,6 +18,7 @@ vi.mock('./data.ts', async () => {
     skillNames: signal([]),
     deckEvents: signal(null),
     scenarios: signal([]),
+    tiers: signal(null),
     loadBase: async () => {},
     loadDeckEvents: vi.fn(async () => {}),
     // 제목 색인: '매끈매끈' 제목만 서포트 20077로
@@ -152,9 +153,14 @@ describe('세션 기록', () => {
     });
     // 대조표 없이 들어온 힌트 문구는 스킬을 몰라 빠지고, 직접 지정한 힌트만 간다
     expect(await S.sendToBudget(false)).toBe(1);
+    // 보낸 뒤에 배웠으면 습득으로 알린다(D180)
+    S.setAcquired('200762', true);
+    expect(await S.sendToBudget(false)).toBe(0);
+    S.setAcquired('200762', null);
     off();
     expect(got).toEqual([
       { hints: [{ skillId: '200762', hintLv: 2 }], mode: 'merge', open: false, points: 120 },
+      { hints: [], owned: ['200762'], mode: 'merge', open: false, points: 120 },
     ]);
   });
 
