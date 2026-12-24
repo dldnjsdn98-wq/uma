@@ -31,6 +31,24 @@ it('하나면 [넣기], 다른 카드를 골랐으면 [바꾸기]로 묻고 누�
   expect(change).toHaveBeenCalledWith('a');
 });
 
+it('값을 아직 안 넣었으면 [값만 넣기]도 준다. 후보가 여럿이어도 같다', () => {
+  for (const ids of [['a'], ['a', 'b']]) {
+    const onValuesOnly = vi.fn();
+    render(
+      <CardOffer
+        cardIds={ids}
+        current="z"
+        catalog={catalog}
+        onCard={vi.fn()}
+        onValuesOnly={onValuesOnly}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '값만 넣기' }));
+    expect(onValuesOnly).toHaveBeenCalledOnce();
+    cleanup();
+  }
+});
+
 it('여럿이면 모두 보여 주고 고른 것을 넘긴다', () => {
   const onCard = show(['a', 'b'], null);
   expect(buttons()).toEqual(['[가] 보드카 넣기', '[나] 보드카 넣기']);
