@@ -17,6 +17,7 @@ import {
   type SkillDictionary,
   type TrainingState,
 } from '@uma/domain/training';
+import type { BudgetSkills } from '@uma/domain/budget';
 import type { TrainingCover } from '@uma/capture';
 import type { GoalProfile } from '@uma/schema/goal';
 import type { TrainingComparison } from '@uma/domain/training-advice';
@@ -104,6 +105,8 @@ interface SnapshotInput {
   eventOnScreen: boolean;
   events: EventIndex | null;
   skills: SkillDictionary | null;
+  /** 스킬 단계(◎를 배웠으면 ○의 힌트도 뺀다) */
+  tiers?: BudgetSkills | null;
   profile: GoalProfile | null;
   names: OwnerLabelSource | null;
   attribution: string | null;
@@ -203,9 +206,10 @@ function shownEvent(
     : { event: null };
 }
 
-/** 목표 스킬 먼저, Lv 높은 순으로 6개 */
+/** 아직 배우지 않은 힌트. 목표 스킬 먼저, Lv 높은 순으로 6개 */
 function overlayHints(s: TrainingState, i: SnapshotInput): OverlaySnapshot['hints'] {
-  return hintRows(s, i.skills)
+  return hintRows(s, i.skills, { tiers: i.tiers ?? null })
+    .filter((h) => !h.acquired)
     .map((h) => ({
       name: h.name,
       lv: h.hintLv,

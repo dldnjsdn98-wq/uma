@@ -59,6 +59,8 @@ interface Replay {
   /** 이벤트 기록 key → 그 결과 창에서 또렷이 읽은 힌트(힌트가 이벤트보다 먼저 적힐 수 있어 따로 모은다) */
   got: Map<string, Set<string>>;
   unresolved: Unresolved[];
+  /** 이어서 읽고 있는 못 찾은 이벤트. 다른 이벤트를 읽으면 끝난다 */
+  lost: { group: string; turn: number | null; at: number; titles: string[] } | null;
   acquired: Map<string, AcquiredState>;
   /**
    * 직전 자동 힌트. 같은 결과 창을 두 번 읽은 힌트(OCR 원문이 조금 달라 key가 다름)를 한 번으로:
@@ -247,6 +249,29 @@ function isStillOn(r: Replay, e: EntryOf<'event'>): boolean {
   return read.some((c) => labels.some((l) => similarity(c, l) >= SAME_CHOICE));
 }
 
+/** 못 찾은 제목이 거의 같다고 볼 비슷함(여덟 글자에서 두 글자까지 잘못 읽음) */
+const SAME_LOST = 0.75;
+
+/** 못 찾은 이벤트의 묶음: 같은 턴에 이어서 읽은, 거의 같은 제목이면 앞의 것과 같다(D180) */
+function lostGroup(r: Replay, key: string, title: string, at: number): string {
+  const text = textKey(title);
+  const turn = r.turns.lastTurn();
+  const last = r.lost;
+  if (
+    last &&
+    last.turn === turn &&
+    // 턴을 모르면 가까운 시각만 같은 것으로 본다
+    (turn !== null || at - last.at <= EVENT_REPEAT_MS) &&
+    last.titles.some((t) => t === text || similarity(t, text) >= SAME_LOST)
+  ) {
+    last.at = at;
+    last.titles.push(text);
+    return last.group;
+  }
+  r.lost = { group: key, turn, at, titles: [text] };
+  return key;
+}
+
 function applyEvent(r: Replay, e: EntryOf<'event'>): void {
   const found = r.ctx.events
     ? preferDeck(matchEventTitle(r.ctx.events, e.title), r.ctx.events, r.deck)
@@ -281,11 +306,18 @@ function applyEvent(r: Replay, e: EntryOf<'event'>): void {
     results: r.current?.key === e.key ? (r.current.results ?? []) : [],
   };
   r.eventTurn = r.turns.lastTurn();
+  if (eventId || myEventId) r.lost = null;
   if (eventId) {
     r.reads.set(e.key, { eventId, sure });
     if (!r.seen.has(eventId)) r.seen.set(eventId, { eventId, at: e.at, key: e.key });
   } else if (e.title && !myEventId)
-    r.unresolved.push({ key: e.key, kind: 'event', text: e.title, at: e.at });
+    r.unresolved.push({
+      key: e.key,
+      kind: 'event',
+      text: e.title,
+      at: e.at,
+      group: lostGroup(r, e.key, e.title, e.at),
+    });
 }
 
 /** 직전 자동 힌트를 다시 읽은 것인지 */
@@ -371,6 +403,7 @@ export function replay(
     reads: new Map(),
     got: new Map(),
     unresolved: [],
+    lost: null,
     acquired: new Map(),
     lastHint: null,
   };

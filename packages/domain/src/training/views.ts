@@ -1,7 +1,7 @@
 /**
  * 상태 → 표시용 계산(TRN-02~04): 카드별 남은 이벤트, 힌트 표, 턴 타임라인(행동 추정), 목표 비중 대비 진행.
  */
-import { autoCost, hintCost, type BudgetSkills } from '../budget/index.ts';
+import { autoCost, hintCost, purchaseLower, type BudgetSkills } from '../budget/index.ts';
 import {
   eventHints,
   type EventIndex,
@@ -9,7 +9,7 @@ import {
   type IndexedEvent,
   type SkillDictionary,
 } from './catalog.ts';
-import type { HintState, MenuGains, TrainingState, TurnSnapshot } from './session.ts';
+import type { HintState, MenuGains, TrainingState, TurnSnapshot, Unresolved } from './session.ts';
 import { DEBUT_TURN, STAT_KEYS, type StatName } from './text.ts';
 
 export interface RemainingEvent {
@@ -54,6 +54,45 @@ export function remainingEvents(state: TrainingState, index: EventIndex): OwnerE
   });
 }
 
+/** '확인 필요' 한 줄. 같은 이벤트를 거듭 읽은 기록은 한 줄로 모은다(D180) */
+export interface UnresolvedRow {
+  /** 처음 기록의 key */
+  key: string;
+  kind: Unresolved['kind'];
+  /** 가장 많이 읽은 글자(같으면 먼저 읽은 것) */
+  text: string;
+  /** 묶인 기록 모두 */
+  keys: string[];
+}
+
+export function unresolvedRows(list: readonly Unresolved[]): UnresolvedRow[] {
+  const groups = new Map<string, Unresolved[]>();
+  for (const u of list) {
+    const id = `${u.kind}|${u.group ?? u.key}`;
+    groups.set(id, [...(groups.get(id) ?? []), u]);
+  }
+  return [...groups.values()].map((us) => {
+    const count = (t: string) => us.filter((u) => u.text === t).length;
+    const text = us.reduce((best, u) => (count(u.text) > count(best) ? u.text : best), us[0]!.text);
+    return { key: us[0]!.key, kind: us[0]!.kind, text, keys: us.map((u) => u.key) };
+  });
+}
+
+/**
+ * 배운 스킬과 그 아래 단계(◎를 배웠으면 ○는 살 것이 아니다). 사용자가 배우지 않은 것으로 고친 스킬은 넣지 않는다
+ */
+export function learnedSkills(
+  state: Pick<TrainingState, 'acquired'>,
+  tiers?: BudgetSkills | null,
+): Set<string> {
+  const got = Object.keys(state.acquired).filter((id) => state.acquired[id]!.acquired);
+  return new Set(
+    got
+      .flatMap((id) => [id, ...(tiers ? purchaseLower(tiers, id) : [])])
+      .filter((id) => state.acquired[id]?.acquired !== false),
+  );
+}
+
 export interface HintRow {
   skillId: string;
   name: string;
@@ -62,10 +101,13 @@ export interface HintRow {
   /**
    * 필요 Pt(추정): 구입장(T13)과 같은 계산 — 기본 비용 × (100 − 힌트 할인 − 상태 할인)% 내림,
    * 상위 단계(◎·금색)는 아직 사지 않은 하위 단계 비용을 더한다(하위 힌트는 이 표의 Lv, 없으면 Lv0).
+   * 배운 스킬은 null(D180)
    */
   cost: number | null;
   uncertain: boolean;
   manual: boolean;
+  /** 이미 배움 */
+  acquired: boolean;
   sources: string[];
 }
 
@@ -74,7 +116,7 @@ export interface HintCostOptions {
   tiers?: BudgetSkills | null;
   /** 상태 할인(0·4·10, 구입장 설정과 같은 값) */
   discount?: number;
-  /** 이미 습득한 스킬(하위 단계 비용에서 뺀다) */
+  /** 기록에서 배운 것 말고도 습득한 것으로 볼 스킬(하위 단계 비용에서 뺀다) */
   owned?: readonly string[];
 }
 
@@ -85,7 +127,8 @@ export function hintRows(
   opts: HintCostOptions = {},
 ): HintRow[] {
   const discount = opts.discount ?? 0;
-  const owned = new Set(opts.owned ?? []);
+  const learned = learnedSkills(state, opts.tiers);
+  const owned = new Set([...learned, ...(opts.owned ?? [])]);
   // 구입장이 힌트를 받아 만드는 행과 같은 모양(힌트 Lv, 습득 여부)
   const rows = [
     ...Object.values(state.hints).map((h) => ({
@@ -100,9 +143,12 @@ export function hintRows(
   return Object.values(state.hints).map((h: HintState) => {
     const s = skills?.byId(h.skillId);
     const base = s?.cost ?? null;
-    const cost = opts.tiers
-      ? autoCost({ skillId: h.skillId, hintLv: h.hintLv }, rows, opts.tiers, discount)
-      : hintCost(base, h.hintLv, discount);
+    const acquired = learned.has(h.skillId);
+    const cost = acquired
+      ? null
+      : opts.tiers
+        ? autoCost({ skillId: h.skillId, hintLv: h.hintLv }, rows, opts.tiers, discount)
+        : hintCost(base, h.hintLv, discount);
     return {
       skillId: h.skillId,
       name: s?.name ?? h.skillId,
@@ -111,16 +157,35 @@ export function hintRows(
       cost,
       uncertain: h.uncertain,
       manual: h.manual,
+      acquired,
       sources: h.sources,
     };
   });
 }
 
-/** 구입장으로 보낼 힌트(skillBudget.importCandidates payload의 hints) */
-export const hintsForBudget = (state: TrainingState): { skillId: string; hintLv: number }[] =>
-  Object.values(state.hints)
-    .filter((h) => h.hintLv > 0)
+/** 구입장으로 보낼 힌트(skillBudget.importCandidates payload의 hints). 배운 스킬은 뺀다 */
+export function hintsForBudget(
+  state: TrainingState,
+  tiers?: BudgetSkills | null,
+): { skillId: string; hintLv: number }[] {
+  const learned = learnedSkills(state, tiers);
+  return Object.values(state.hints)
+    .filter((h) => h.hintLv > 0 && !learned.has(h.skillId))
     .map((h) => ({ skillId: h.skillId, hintLv: h.hintLv }));
+}
+
+/**
+ * 구입장에 습득으로 알릴 스킬(payload의 owned): 힌트를 받은 것(앞서 구입장에 보냈을 수 있다)과, 보내는 힌트의 아래 단계
+ * (상위 단계의 비용이 달라진다) 가운데 배운 것만
+ */
+export function learnedForBudget(state: TrainingState, tiers?: BudgetSkills | null): string[] {
+  const about = Object.keys(state.hints).flatMap((id) => [
+    id,
+    ...(tiers ? purchaseLower(tiers, id) : []),
+  ]);
+  const learned = learnedSkills(state, tiers);
+  return [...new Set(about)].filter((id) => learned.has(id));
+}
 
 export type TurnAction =
   { kind: 'race' } | { kind: 'train'; stat: StatName } | { kind: 'rest' } | { kind: 'unknown' };

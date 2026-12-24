@@ -54,6 +54,8 @@ import {
   summarizeChoice,
   timeline,
   type MenuGains,
+  learnedForBudget,
+  unresolvedRows,
   type TrainingContext,
   type TrainingEntry,
   type TrainingEntryBody,
@@ -700,6 +702,58 @@ describe('힌트 표 필요 Pt = 구입장 계산(상위 단계는 하위 합산
       hintRows(s, skills, { tiers, owned: ['200332'] }).find((x) => x.skillId === '200331')!.cost,
     ).toBe(160);
     expect(hintRows(hints({ '200762': 1 }), skills, { tiers, discount: 10 })[0]!.cost).toBe(144);
+  });
+  it('배운 스킬은 표시하고 Pt를 비우며, 구입장에는 습득으로 알린다(D180)', () => {
+    const log = (...more: TrainingEntryBody[]) =>
+      replay(
+        [
+          E('a', { kind: 'set-hint', skillId: '200331', hintLv: 2 }),
+          E('b', { kind: 'set-hint', skillId: '200762', hintLv: 3 }),
+          ...more.map((b, i) => E(`x${i}`, b)),
+        ],
+        ctx,
+      );
+    const row = (s: ReturnType<typeof log>, id: string) =>
+      hintRows(s, skills, { tiers }).find((r) => r.skillId === id)!;
+    const seen = { kind: 'skill-seen', name: '외장 탱크', hintLv: null, cost: null } as const;
+    const s = log({ ...seen, acquired: true });
+    expect(row(s, '200762')).toMatchObject({ acquired: true, cost: null, hintLv: 3 });
+    expect(row(s, '200331')).toMatchObject({ acquired: false, cost: 360 });
+    expect(hintsForBudget(s, tiers)).toEqual([{ skillId: '200331', hintLv: 2 }]);
+    expect(learnedForBudget(s, tiers)).toEqual(['200762']);
+    // 직접 고친 값이 먼저다
+    const no = log(
+      { ...seen, acquired: true },
+      { kind: 'set-acquired', skillId: '200762', acquired: false },
+    );
+    expect(row(no, '200762')).toMatchObject({ acquired: false, cost: 126 });
+    expect(learnedForBudget(no, tiers)).toEqual([]);
+    // 아래 단계를 배웠으면 상위 단계가 싸진다. 힌트를 받은 적 없는 다른 스킬은 알리지 않는다
+    const low = log(
+      { kind: 'set-acquired', skillId: '200332', acquired: true },
+      { kind: 'set-acquired', skillId: '999999', acquired: true },
+    );
+    expect(row(low, '200331').cost).toBe(160);
+    expect(learnedForBudget(low, tiers)).toEqual(['200332']);
+  });
+  it('상위 단계를 배웠으면 아래 단계의 힌트도 배운 것이다. 자기 페널티 단계는 배운 것이 아니다(D180)', () => {
+    const bad = {
+      ...tiers,
+      byId: (id: string) =>
+        id === '200333' ? { id, name: '코너 회복×', cost: 50, harm: 'penalty' } : tiers.byId(id),
+      lower: (id: string) =>
+        id === '200331' ? ['200332', '200333'] : id === '200332' ? ['200333'] : [],
+    };
+    const s = replay(
+      [
+        E('a', { kind: 'set-hint', skillId: '200332', hintLv: 1 }),
+        E('b', { kind: 'set-acquired', skillId: '200331', acquired: true }),
+      ],
+      ctx,
+    );
+    expect(hintRows(s, skills, { tiers: bad })[0]).toMatchObject({ acquired: true, cost: null });
+    expect(hintsForBudget(s, bad)).toEqual([]);
+    expect(learnedForBudget(s, bad)).toEqual(['200332']);
   });
   it('계열 사전이 없으면 힌트 할인만', () => {
     expect(hintRows(hints({ '200331': 2 }), skills)[0]!.cost).toBe(160);
@@ -1889,5 +1943,51 @@ describe('추정 행동: 눌러 본 훈련과 같은 상승량(D169, 실기기 A
     // 못 읽은 칸은 올라야 할 칸인데 그대로다: 이 훈련은 아니다
     const other: MenuGains = { ...part, gains: [7, 0, 0, null, 10] };
     expect(inferAction(before, after, [other, wit])).toEqual({ kind: 'train', stat: 'wit' });
+  });
+});
+
+describe('확인 필요: 거듭 읽은 이벤트는 한 줄(D180, 실기기 APK 128)', () => {
+  const ev = (key: string, title: string, at = 0) =>
+    ({ ...E(key, { kind: 'event', title, choices: [] }), at }) as TrainingEntry;
+  const turn = (key: string, date: string) => hud(key, date, [300, 200, 250, 150, 220]);
+  const rows = (...log: TrainingEntry[]) =>
+    unresolvedRows(replay(log, ctx).unresolved).map((r) => [r.text, r.keys]);
+  const A = '스틸 인 러브 등장!';
+  const B = '무인도 프로젝트, 시동!';
+  it('같은 턴에 이어서 나온 거의 같은 제목을 모으고, 가장 많이 읽은 글자를 보인다', () => {
+    expect(
+      rows(
+        turn('t1', '클래식급 4월 전반'),
+        ev('a1', '스틸 안 러브 등장!'),
+        ev('a2', A),
+        ev('a3', '스틸 인 레브 등장!'),
+        ev('a4', A),
+        ev('b1', B),
+        ev('b2', B),
+      ),
+    ).toEqual([
+      [A, ['a1', 'a2', 'a3', 'a4']],
+      [B, ['b1', 'b2']],
+    ]);
+  });
+  it('다른 턴이거나, 사이에 다른 이벤트가 있으면 나눈다', () => {
+    expect(
+      rows(
+        turn('t1', '클래식급 4월 전반'),
+        ev('a1', A),
+        turn('t2', '클래식급 4월 후반'),
+        ev('a2', A),
+        ev('b1', B),
+        ev('a3', A),
+        ev('k', '모퉁이에선 조심할게요!'),
+        ev('a4', A),
+      ).map(([, keys]) => keys),
+    ).toEqual([['a1'], ['a2'], ['b1'], ['a3'], ['a4']]);
+  });
+  it('턴을 모르면 가까운 시각의 것만 모은다', () => {
+    expect(rows(ev('a1', A, 0), ev('a2', A, 60_000), ev('a3', A, 600_000))).toEqual([
+      [A, ['a1', 'a2']],
+      [A, ['a3']],
+    ]);
   });
 });
