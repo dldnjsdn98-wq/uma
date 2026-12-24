@@ -24,6 +24,7 @@ import {
   type FactorRead,
   type HintState,
   type SeenEvent,
+  type SpentAsk,
   type TrainingContext,
   type TrainingDeck,
   type TrainingEntry,
@@ -33,6 +34,7 @@ import {
 import { isChoiceText } from './choices.ts';
 import { isMyEventId } from './my-events.ts';
 import { matchScenario } from './scenario.ts';
+import { explainSpent } from './spent.ts';
 import { parseHintText, similarity, textKey } from './text.ts';
 import { turnTracker } from './turns.ts';
 
@@ -62,6 +64,10 @@ interface Replay {
   /** 이어서 읽고 있는 못 찾은 이벤트. 다른 이벤트를 읽으면 끝난다 */
   lost: { group: string; turn: number | null; at: number; titles: string[] } | null;
   acquired: Map<string, AcquiredState>;
+  /** 스킬 화면에서 읽은 줄(기록 순): 쓴 Pt로 짐작한 것보다 뒤에 읽은 것이 이긴다(D188) */
+  lines: { seq: number; skillId: string; acquired: boolean }[];
+  /** 획득을 직접 정한 마지막 기록의 순번 */
+  manualAt: Map<string, number>;
   /**
    * 직전 자동 힌트. 같은 결과 창을 두 번 읽은 힌트(OCR 원문이 조금 달라 key가 다름)를 한 번으로:
    * 스킬·+n·턴이 같고 가까우면 건너뜀
@@ -362,6 +368,8 @@ function applySkillSeen(r: Replay, e: EntryOf<'skill-seen'>): void {
   r.lastHint = null;
   if (!e.name || (e.acquired == null && e.hintLv == null)) return;
   const m = r.ctx.skills?.match(e.name);
+  if (m && !m.ambiguous && (e.acquired || e.cost != null))
+    r.lines.push({ seq: e.seq, skillId: m.skill.id, acquired: !!e.acquired });
   if (e.acquired != null && m && !m.ambiguous && !r.acquired.get(m.skill.id)?.manual)
     r.acquired.set(m.skill.id, { acquired: e.acquired, manual: false });
   if (e.hintLv == null) return;
@@ -372,6 +380,38 @@ function applySkillSeen(r: Replay, e: EntryOf<'skill-seen'>): void {
   const h = hintOf(r, m.skill.id);
   h.hintLv = Math.min(5, Math.max(0, e.hintLv));
   h.uncertain = m.ambiguous || m.score < 0.85;
+}
+
+/** 쓴 Pt로 배운 스킬을 가린다(D188). 뒤에 읽거나 고친 것까지 알아야 하므로 마지막에 한다. 돌려주는 것: 골라야 하는 것 */
+function applySpent(r: Replay, spent: readonly EntryOf<'spent'>[]): SpentAsk[] {
+  const { skills, tiers } = r.ctx;
+  if (!skills) return [];
+  const asks: SpentAsk[] = [];
+  for (const e of spent) {
+    const found = explainSpent(
+      {
+        ...e,
+        later(id) {
+          const line = r.lines.find((x) => x.skillId === id && x.seq > e.seq);
+          return line ? (line.acquired ? 'acquired' : 'cost') : null;
+        },
+        manual(id) {
+          const a = r.acquired.get(id);
+          return a?.manual
+            ? { acquired: a.acquired, after: (r.manualAt.get(id) ?? 0) > e.seq }
+            : null;
+        },
+      },
+      { skills, tiers, hints: r.hints },
+    );
+    if (!found) continue;
+    if ('ask' in found) asks.push(found.ask);
+    else
+      for (const id of found.learned)
+        if (!r.acquired.has(id))
+          r.acquired.set(id, { acquired: true, manual: false, inferred: true });
+  }
+  return asks;
 }
 
 /** 사용자 지정 Lv */
@@ -406,6 +446,8 @@ export function replay(
     unresolved: [],
     lost: null,
     acquired: new Map(),
+    lines: [],
+    manualAt: new Map(),
     lastHint: null,
   };
   for (const e of log) {
@@ -416,6 +458,7 @@ export function replay(
   const parentLinks: TrainingState['parentLinks'] = [null, null];
   const menus: TrainingState['menus'] = {};
   let planned: TrainingState['planned'] = [];
+  const spent: EntryOf<'spent'>[] = [];
   let ended = false;
 
   for (const e of log) {
@@ -446,6 +489,10 @@ export function replay(
       case 'set-acquired':
         if (e.acquired == null) r.acquired.delete(e.skillId);
         else r.acquired.set(e.skillId, { acquired: e.acquired, manual: true });
+        r.manualAt.set(e.skillId, e.seq);
+        break;
+      case 'spent':
+        spent.push(e);
         break;
       case 'link-parent':
         if (e.slot === 0 || e.slot === 1) parentLinks[e.slot] = e.individualId;
@@ -473,6 +520,7 @@ export function replay(
     }
   }
 
+  const spentAsks = applySpent(r, spent);
   return {
     deck: r.deck,
     turns: r.turns.list(),
@@ -485,6 +533,7 @@ export function replay(
     rejected: [...rejected],
     ended,
     acquired: Object.fromEntries(r.acquired),
+    spentAsks,
     parentLinks,
     reads: readsByEvent(r),
     planned,

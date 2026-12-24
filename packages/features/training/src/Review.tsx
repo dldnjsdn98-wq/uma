@@ -5,7 +5,7 @@ import { useMemo, useState } from 'preact/hooks';
 import { deckEvents, names, skills } from './data.ts';
 import { m } from './messages.ts';
 import { eventName, ownerLabel } from './model.ts';
-import { assignEvent, assignHint, rejectEntry, state } from './state.ts';
+import { assignEvent, assignHint, rejectEntry, setLearned, state } from './state.ts';
 
 export function Unresolved({ kind }: { kind: 'event' | 'hint' }) {
   const list = unresolvedRows(state.value.unresolved).filter((u) =>
@@ -52,6 +52,37 @@ export function Unresolved({ kind }: { kind: 'event' | 'hint' }) {
           }}
         />
       )}
+    </Panel>
+  );
+}
+
+/** 쓴 Pt에 맞는 스킬이 여럿: 배운 것을 눌러 고른다(D188) */
+export function SpentAsks() {
+  const asks = state.value.spentAsks;
+  if (!asks.length) return null;
+  const name = (id: string) => skills.value?.byId(id)?.name ?? id;
+  return (
+    <Panel>
+      <div class="training-bar">
+        <Badge tone="warn" icon="warning">
+          {m.review.title}
+        </Badge>
+      </div>
+      <ul class="training-rows">
+        {asks.map((a) => (
+          <li key={a.key} class="training-row">
+            <span>{m.review.spent(a.points)}</span>
+            {a.options.map((ids) => (
+              <Button key={ids.join()} size="sm" onClick={() => setLearned(ids)}>
+                {ids.map(name).join(' + ')}
+              </Button>
+            ))}
+            <Button size="sm" variant="ghost" onClick={() => rejectEntry(a.key)}>
+              {m.review.reject}
+            </Button>
+          </li>
+        ))}
+      </ul>
     </Panel>
   );
 }

@@ -1,5 +1,6 @@
 /** 육성 세션의 기록(entry)과 상태 타입. 규칙은 `replay.ts` 맨 위 */
 import type { TrainingScenario } from '@uma/schema/data';
+import type { BudgetSkills } from '../budget/index.ts';
 import type { HudAgree } from '@uma/schema/capture';
 import type { EventIndex, SkillDictionary } from './catalog.ts';
 import type { MyEventIndex } from './my-events.ts';
@@ -50,6 +51,27 @@ export interface MenuGains {
   skillPt: number | null;
 }
 
+/** Pt를 쓴 스킬 화면에서 읽은 줄(D188) */
+export interface SpentRow {
+  name: string;
+  /** 화면에 보인 비용(할인이 들어 있다). '획득 완료'로 바뀌었으면 그 전에 읽은 값 */
+  cost: number | null;
+  hintLv: number | null;
+  /** 마지막에 '획득 완료'였는지 */
+  acquired: boolean;
+  /** 이번에 배운 것이 아니라 전부터 배운 것이 분명함 */
+  old: boolean;
+}
+
+/** 쓴 Pt에 맞는 스킬이 여럿이라 사용자가 골라야 하는 것 */
+export interface SpentAsk {
+  /** `spent` 기록의 key(무시할 때 쓴다) */
+  key: string;
+  points: number;
+  /** 후보마다 스킬 id(함께 배운 조합이면 둘) */
+  options: string[][];
+}
+
 /** 기록 하나. auto = 화면 인식, 나머지는 사용자 */
 export type TrainingEntryBody =
   // ── 자동(화면 인식) ──
@@ -78,6 +100,8 @@ export type TrainingEntryBody =
   | ({ kind: 'factor' } & FactorRead)
   /** 그 턴에 눌러 본 훈련 모두(추정 행동에 쓴다, D169). 턴마다 하나: key `menu:<턴>` */
   | { kind: 'menu'; turn: number; reads: readonly MenuGains[] }
+  /** 스킬 화면에 다녀와 Pt가 줄었음(D188). HUD 기록은 턴마다 하나라 앞의 Pt가 덮이므로 따로 남긴다 */
+  | { kind: 'spent'; turn: number; points: number; rows: readonly SpentRow[] }
   // ── 사용자 ──
   | { kind: 'deck'; deck: Partial<TrainingDeck> }
   | { kind: 'reject'; target: string }
@@ -202,6 +226,8 @@ export interface TrainingState {
   ended: boolean;
   /** 스킬 id → 획득(직접 체크가 인식보다 우선) */
   acquired: Record<string, AcquiredState>;
+  /** 쓴 Pt로 배운 스킬을 가리지 못해 골라야 하는 것(D188) */
+  spentAsks: SpentAsk[];
   /** 부모 칸 → 연결한 인자 평가 개체 id(사용자가 직접 연결했을 때만) */
   parentLinks: [string | null, string | null];
   /** 이벤트 id → 읽은 정도(화면에서 읽은 이벤트만) */
@@ -214,6 +240,8 @@ export interface AcquiredState {
   acquired: boolean;
   /** 사용자가 직접 체크·해제함 */
   manual: boolean;
+  /** 화면에서 읽은 것이 아니라 쓴 Pt로 알아냄(D188) */
+  inferred?: boolean;
 }
 
 export interface TrainingContext {
@@ -221,6 +249,8 @@ export interface TrainingContext {
   skills?: SkillDictionary | null;
   /** 내 이벤트 기록(TRN-10): 데이터에서 못 찾은 제목을 다음으로 대조한다 */
   myEvents?: MyEventIndex | null;
+  /** 스킬 계열과 비용: 쓴 Pt로 배운 스킬을 가릴 때 읽은 비용이 맞는지 본다(D188) */
+  tiers?: BudgetSkills | null;
   /** 시작 화면에서 읽은 시나리오 이름을 맞출 목록. 없으면 읽은 이름은 쓰지 않는다 */
   scenarios?: readonly TrainingScenario[];
 }

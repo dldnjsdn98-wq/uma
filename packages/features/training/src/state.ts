@@ -90,6 +90,7 @@ import {
   noteTrainingMenu,
 } from './advice/menu-reads.ts';
 import { onScreen, onSkillRows, keepWatching } from './skill-rows.ts';
+import { createSkillVisit, type PtNow } from './skill-visit.ts';
 import {
   myEventsStore,
   sessionsStore,
@@ -214,6 +215,7 @@ export const state = computed<TrainingState>(() =>
     skills: skills.value,
     myEvents: myEventIndex.value,
     scenarios: scenarios.value,
+    tiers: tiers.value,
   }),
 );
 
@@ -437,7 +439,8 @@ function takeEarly(): TrainingEntry[] {
   const { from, after } = nextDeck ?? {};
   if (!from || from !== activeId.value || after === undefined) return [];
   const late = activeLog.value.filter((e) => e.seq > after);
-  const mine = late.filter((e) => isAuto(e) && e.kind !== 'hud' && e.kind !== 'menu');
+  const turnOnly = ['hud', 'menu', 'spent'];
+  const mine = late.filter((e) => isAuto(e) && !turnOnly.includes(e.kind));
   const keys = new Set(mine.map((e) => e.key));
   const entries = late.filter((e) => keys.has(e.key) || ('target' in e && keys.has(e.target)));
   if (!entries.length) return [];
@@ -544,6 +547,11 @@ export const setPlannedChoices = (choices: readonly PlannedChoice[] | null) => {
 /** 스킬 획득 직접 체크·해제(null = 직접 값 지움) */
 export const setAcquired = (skillId: string, acquired: boolean | null) =>
   append({ kind: 'set-acquired', skillId, acquired });
+/** 함께 배운 스킬을 직접 정한다(쓴 Pt의 후보에서 고름, D188) */
+export const setLearned = (skillIds: readonly string[]) =>
+  batch(() => {
+    for (const id of skillIds) setAcquired(id, true);
+  });
 /** '확인 필요' 한 줄에 묶인 기록 모두(D180). 묶이지 않은 기록이면 그것만 */
 const withGroup = (key: string): string[] =>
   unresolvedRows(state.value.unresolved).find((r) => r.keys.includes(key))?.keys ?? [key];
@@ -740,12 +748,30 @@ export async function startLive(source: FrameSource): Promise<void> {
     menus = [];
     for (const x of mine) noteMenu(x.menu, x.turn);
   };
+  const visit = createSkillVisit();
+  /** 지금 기록의 턴과 Pt. 두 번 같게 읽은 Pt만 쓴다: 잘못 읽은 값으로 배운 스킬을 가리지 않게 */
+  const ptNow = (): PtNow | null => {
+    const t = latestTurn(state.value);
+    const hud = activeLog.value.findLast((x) => x.kind === 'hud');
+    if (!t || t.turn === UNKNOWN_TURN || t.skillPt === null) return null;
+    if (state.value.ended || hud?.skillPt !== t.skillPt || (hud.agree?.skillPt ?? 0) < 2)
+      return null;
+    return { turn: t.turn, skillPt: t.skillPt };
+  };
+  const noteSpent = () => {
+    const now = ptNow();
+    const spent = now && visit.hud(now);
+    if (!spent) return;
+    append(spent, `${conn}:spent:${nextSeq(activeLog.value)}`);
+    if (diagOn.value) debugLog(`UmaCapture spent points=${spent.points} rows=${spent.rows.length}`);
+  };
   /** 시작 화면 뒤 육성 메인이 이어지기 시작한 때 */
   let backAt: number | null = null;
   /** 새 세션으로 넘어간다(덱은 비운 채). 이전 세션은 지우지 않고 남겨 [되돌리기]로 돌아갈 수 있다 */
   const rollOver = (xs: { key: string; body: TrainingEntryBody }[]) => {
     const prev = activeId.value;
     if (diagOn.value) debugLog('UmaCapture session new-run');
+    visit.reset();
     rollover = startSession().then(() => {
       rollover = null;
       rolledFrom.value = prev;
@@ -768,6 +794,7 @@ export async function startLive(source: FrameSource): Promise<void> {
         batch(() => {
           screenKind.value = e.kind;
           onScreen(e.kind);
+          visit.screen(e.kind, ptNow());
         });
         return;
       }
@@ -834,7 +861,12 @@ export async function startLive(source: FrameSource): Promise<void> {
         if (waiting || to !== 'append') return;
         if (nextDeck && isLaterTurn(state.value, x.body)) holdDeck(null);
       }
+      if (e.type === 'training-skill') {
+        const known = e.name && skills.value?.match(e.name);
+        visit.row(e, !!known && !!state.value.acquired[known.skill.id]?.acquired);
+      }
       append(x.body, `${conn}:${x.key}`);
+      if (isHud(x)) noteSpent();
       if (isHud(x) && menus.length) settleMenus();
       if (diagOn.value) {
         const line = matchDiag(x.body, {

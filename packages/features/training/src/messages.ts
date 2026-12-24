@@ -160,6 +160,7 @@ export const m = {
     assign: '대조',
     eventPick: '이벤트 고르기',
     skillPick: '스킬 고르기',
+    spent: (pt: number) => `${pt.toLocaleString('ko-KR')} Pt로 배운 스킬`,
     restore: '되살리기',
   },
   deck: {

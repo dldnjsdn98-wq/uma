@@ -14,5 +14,6 @@ export * from './deck-skills.ts';
 export * from './my-events.ts';
 export * from './skill-outlines.ts';
 export * from './planned-choices.ts';
+export { explainSpent, onlySubset } from './spent.ts';
 export { EVENT_OVER_MS } from './event-progress.ts';
 export * from './missing-hints.ts';

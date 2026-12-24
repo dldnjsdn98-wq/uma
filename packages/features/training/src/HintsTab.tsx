@@ -19,7 +19,7 @@ import { useState } from 'preact/hooks';
 import { skills, tiers } from './data.ts';
 import { m } from './messages.ts';
 import { fmtNum, gradeOf, isImportant } from './model.ts';
-import { SkillPickDialog, Unresolved } from './Review.tsx';
+import { SkillPickDialog, SpentAsks, Unresolved } from './Review.tsx';
 import { canSendBudget, sendToBudget, setHint, state } from './state.ts';
 
 const hintColumns = (profile: GoalProfile | null): Column<HintRow>[] => [
@@ -129,6 +129,7 @@ export function HintsTab() {
         caption={m.tabs.hints}
         empty={<EmptyState icon="star" title={m.hints.empty} />}
       />
+      <SpentAsks />
       <Unresolved kind="hint" />
       <SkillPickDialog
         open={adding}

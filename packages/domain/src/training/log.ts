@@ -9,6 +9,7 @@ export const AUTO_KINDS: ReadonlySet<TrainingEntryBody['kind']> = new Set([
   'deck-seen',
   'factor',
   'menu',
+  'spent',
 ]);
 
 export const isAuto = (e: Pick<TrainingEntry, 'kind'>): boolean => AUTO_KINDS.has(e.kind);

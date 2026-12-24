@@ -1239,6 +1239,32 @@ describe('시작 화면을 본 뒤에는 한 턴만 되돌아가도 새 육성(D
     expect(action()).toEqual({ kind: 'train', stat: 'wit' });
   });
 
+  it('스킬 화면에 다녀와 같은 턴의 Pt가 줄면 쓴 Pt와 읽은 줄을 한 번 남긴다(D188)', async () => {
+    const t = await begin(['h0', 5, [208, 141, 191, 83, 113], 281]);
+    const send = (pipelineOpts.at(-1)! as { onEvent(e: unknown): void }).onEvent;
+    const go = (kind: string) => send({ type: 'screen', at: 0, kind });
+    const line = (key: string, name: string, cost: number) =>
+      send({ type: 'training-skill', at: 0, key, name, hintLv: 3, cost, raw: [] });
+    const spent = () => S.activeLog.value.filter((e) => e.kind === 'spent');
+    go('training-skills');
+    line('k1:0', '스태미나 이터', 112);
+    line('k1:1', '외장 탱크', 126);
+    go('training-hud');
+    // 아직 확인하지 않은 Pt로는 남기지 않는다
+    send({
+      ...ev(['h0', 5, [208, 141, 191, 83, 113], 169]),
+      agree: { stats: [2, 2, 2, 2, 2], skillPt: 1 },
+    });
+    expect(spent()).toEqual([]);
+    t.read(['h0', 5, [208, 141, 191, 83, 113], 169]);
+    expect(spent()).toMatchObject([
+      { turn: 7, points: 112, rows: [{ name: '스태미나 이터', cost: 112 }, { name: '외장 탱크' }] },
+    ]);
+    t.read(['h0', 5, [208, 141, 191, 83, 113], 160]);
+    expect(spent()).toHaveLength(1);
+    S.stopLive();
+  });
+
   it('시작 화면을 본 뒤 앞 기록에 적은 훈련은 새 기록으로 옮기지 않는다(D169)', async () => {
     const t = await begin(['h0', 11, ONE, 120], ['h1', 10, TWO, 126]);
     t.start();

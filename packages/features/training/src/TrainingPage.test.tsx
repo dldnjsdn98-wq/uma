@@ -4,7 +4,7 @@
  * 상태는 실제 `state.ts`를 쓰고, 데이터·캡처·다른 기능 selector만 바꿔 넣는다.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import type { FeaturePageProps } from '@uma/schema';
 import type { TrainingEvent, TrainingEventsFile } from '@uma/schema/data';
 import type { CaptureSourceInfo } from '@uma/capture';
@@ -271,6 +271,22 @@ describe('육성 도우미 화면', () => {
     expect(rows[1]!.textContent).toContain('외장 탱크');
     expect(rows[1]!.textContent).toContain(m.deckSkills.acquired);
     expect(rows[1]!.textContent).not.toContain('162');
+  });
+
+  it('쓴 Pt로 배운 스킬을 가리지 못하면 눌러 고르고, 무시할 수 있다(D188)', () => {
+    const row = { name: '외장 탱크', cost: 162, hintLv: 1, acquired: false, old: false };
+    const spend = (key: string) =>
+      S.append({ kind: 'spent', turn: 32, points: 162, rows: [row] }, key);
+    spend('s1');
+    show();
+    const ask = () => screen.queryByText(m.review.spent(162));
+    expect(ask()).toBeTruthy();
+    fireEvent.click(btn(m.review.reject));
+    expect(ask()).toBeNull();
+    act(() => spend('s2'));
+    fireEvent.click(btn('외장 탱크'));
+    expect(S.state.value.acquired['200762']).toEqual({ acquired: true, manual: true });
+    expect(ask()).toBeNull();
   });
 
   it('거듭 읽은 못 맞춘 이벤트는 한 줄이고, 고르기와 무시가 모두에 적용된다(D180)', () => {
