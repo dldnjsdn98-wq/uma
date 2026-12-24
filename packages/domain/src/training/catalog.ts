@@ -205,10 +205,23 @@ export interface SkillDictionary {
 
 export const SKILL_MATCH_MIN = 0.7;
 
+/**
+ * 이름 가운데의 ×를 글자 인식이 x로 읽은 것('앵글링x스키밍', D181). 한글·한자·가나 바로 뒤에 있고 글자가 이어질 때만
+ * ×로 본다. 끝의 X('플랜 X')와 영문 이름 안의 x('The Next Phase')는 그대로 둔다
+ */
+const MIDDLE_X =
+  /([\p{sc=Hangul}\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}ー]\s*)[xXｘＸ](?=\s*\p{L})/gu;
+
 /** 스킬 이름 사전. ○·◎ 같은 등급 기호는 글자로 남겨 구분한다 */
 export function buildSkillDictionary(skills: readonly SkillEntry[]): SkillDictionary {
   const symKey = (s: string) =>
-    textKey(s.replace(/◎/g, ' qqd ').replace(/[○◯]/g, ' qqo ').replace(/[×✕]/g, ' qqx '));
+    textKey(
+      s
+        .replace(MIDDLE_X, '$1×')
+        .replace(/◎/g, ' qqd ')
+        .replace(/[○◯]/g, ' qqo ')
+        .replace(/[×✕]/g, ' qqx '),
+    );
   const entries = skills.map((s) => ({ s, key: symKey(s.name) })).filter((e) => e.key);
   // 이름이 같은 스킬(고유 계승·진화 등)은 구입할 수 있는(비용 있는) 쪽을 먼저(리뷰 7: 힌트가 고유 id로 기록돼 필요 Pt가 비었다)
   const exact = new Map<string, SkillEntry>();
