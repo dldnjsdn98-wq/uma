@@ -209,6 +209,54 @@ describe('cardOptions: 카드 한 장으로 함께 챙길 수 있는 스킬', ()
   });
 });
 
+describe('조건이 맞아야 더해 받는 결과', () => {
+  const LINK = '시나리오 링크 시';
+  const event = (outcomes: Outcome[]) =>
+    ({
+      id: 'x',
+      nameKo: '메이와의 인연',
+      step: null,
+      condition: null,
+      jpRef: null,
+      choices: [{ index: 0, label: null, kind: 'none', outcomes }],
+    }) as TrainingEvent;
+  const skills = (outcomes: Outcome[], ids: string[]) =>
+    cardOptions({ hintSkills: [], eventSkills: ids }, [event(outcomes)], new Set(ids)).map((o) =>
+      o.picks.flatMap((x) => x.skills),
+    );
+  it('늘 받는 힌트는 조건이 있는 결과가 붙어도 조건부가 아니다(10094·30160 직선 달인)', () => {
+    const outcomes = [
+      { when: null, rewards: [hint('직선', 3)], raw: [] },
+      { when: LINK, rewards: [], raw: [] },
+    ];
+    expect(skills(outcomes, ['직선'])).toEqual([
+      [{ skillId: '직선', hintLv: 3, conditional: false, when: null }],
+    ]);
+  });
+  it("'또는'으로 갈려도 양쪽에 있으면 확실하다(10104·30188 ⑤)", () => {
+    const outcomes = [
+      { when: null, rewards: [hint('달인', 3)], raw: [] },
+      { when: '또는', rewards: [hint('달인', 1)], raw: [] },
+      { when: LINK, rewards: [], raw: [] },
+    ];
+    expect(skills(outcomes, ['달인'])).toEqual([
+      [{ skillId: '달인', hintLv: 1, conditional: false, when: null }],
+    ]);
+  });
+  it('조건이 맞아야 받는 힌트는 늘 받는 힌트와 함께 챙기되 조건부다', () => {
+    const outcomes = [
+      { when: null, rewards: [hint('늘')], raw: [] },
+      { when: LINK, rewards: [hint('늘', 2), hint('조건', 2)], raw: [] },
+    ];
+    expect(skills(outcomes, ['늘', '조건'])).toEqual([
+      [
+        { skillId: '늘', hintLv: 1, conditional: false, when: null },
+        { skillId: '조건', hintLv: 2, conditional: true, when: LINK },
+      ],
+    ]);
+  });
+});
+
 describe('findDeckCases: 챙길 스킬로 카드 찾기(DECK-14)', () => {
   it('모두 챙길 수 있으면 포기 없는 경우 하나, 필요한 카드만 쓴다', () => {
     const r = find(

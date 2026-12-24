@@ -30,6 +30,8 @@ export interface TrainingMenuRead {
   partners?: readonly TrainingPartner[];
   /** 훈련 단추 다섯의 `!`(`STAT_KEYS` 순). 가려졌으면 null */
   hintButtons?: readonly (boolean | null)[];
+  /** 훈련 단추 다섯의 무지개 테두리(우정 훈련). 가려졌으면 null */
+  friendshipButtons?: readonly (boolean | null)[];
   island?: TrainingIsland;
 }
 
@@ -87,7 +89,8 @@ export type AdviceGroup = (typeof ADVICE_GROUPS)[number];
 
 /** 훈련을 말하는 이유 하나 */
 export type TrainingReason =
-  | { kind: 'friendship'; count: number }
+  /** count = 우정 훈련을 켜는 서포트 수. 얼굴을 못 읽었으면 null */
+  | { kind: 'friendship'; count: number | null }
   /** more = 색을 모르는 게이지가 있어 더 많을 수 있음 */
   | { kind: 'bond'; count: number; more: boolean }
   /** supportId = 힌트를 주는 카드(하나로 좁혀졌을 때만). names = 그 카드(모르면 덱)에 남은 필수·핵심 힌트 */
@@ -101,9 +104,29 @@ export type Advice =
   | { kind: 'low-mood'; mood: Mood; camp: boolean }
   /** 눌러 본 훈련 하나와 그 이유 모두(중요한 순). failRate를 못 읽었으면 null */
   | { kind: 'training'; stat: StatName; reasons: TrainingReason[]; failRate: number | null }
+  /** 아직 안 눌러 본 우정 훈련들. hint = 그 가운데 `!`도 뜬 훈련과 덱에 남은 필수·핵심 힌트 */
+  | {
+      kind: 'friendship-buttons';
+      stats: StatName[];
+      hint: { stats: StatName[]; names: string[] } | null;
+    }
+  /**
+   * 무인도: 평가회 전에 건설 계획을 채울 여유가 없음. fills = 눌러 본 훈련 가운데 이번에 채우는 것.
+   * pace = 눌러 본 훈련의 양으로 매 턴 지을 때: short 남은 턴 안에 어려움, exact 남은 턴을 모두 써야 채움,
+   * ticket 첫 섬 특훈권까지만 해도 남은 턴을 모두 씀(완성까지는 모른다)
+   */
+  | {
+      kind: 'island-plan';
+      evalTurns: number;
+      fills: StatName[];
+      pace: 'short' | 'exact' | 'ticket';
+    }
   /** 아직 안 눌러 본, `!`가 뜬 훈련들. names = 덱에 남은 필수·핵심 힌트 */
   | { kind: 'hint-buttons'; stats: StatName[]; names: string[] }
   | { kind: 'stat-gap'; first: StatGap; second: StatGap | null }
   /** names = 지금 Pt로 함께 살 수 있는 핵심 스킬. ending = 파이널즈 */
   | { kind: 'buy-skills'; skillPt: number; names: string[]; ending: boolean }
   | { kind: 'key-events'; supportId: string; names: string[] };
+
+/** 규칙 하나. 근거가 되는 값이 없으면 null */
+export type AdviceRule = (i: AdviceInput) => Advice | null;

@@ -87,6 +87,9 @@ export const m = {
   },
   hints: {
     skill: '스킬',
+    confirm: '맞음',
+    confirmLabel: (name: string) => `${name} 맞음`,
+    checkHelp: '세모 표시는 흐리게 읽은 힌트예요. 앱의 힌트 표에서 [맞음]을 누르면 표시가 사라져요',
     lv: '힌트 Lv',
     cost: '필요 Pt',
     grade: '목표 등급',

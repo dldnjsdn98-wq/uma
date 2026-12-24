@@ -10,6 +10,7 @@ import {
   parseHintText,
   parseTrainingDate,
   type ChoiceSummary,
+  type RewardSummary,
   type EventIndex,
   type DeckSlotRef,
   type EventOwner,
@@ -40,8 +41,26 @@ const signed = (v: number) => (v > 0 ? `+${v}` : String(v));
 const rangeText = (r: Range): string =>
   r.min === r.max ? signed(r.min) : `${signed(r.min)}~${signed(r.max)}`;
 
-/** 선택지 결과 → 짧은 문장 목록("스피드 +10", "체력 -20~-5", "힌트 외장 탱크 Lv1") */
-export function describeChoice(s: ChoiceSummary): string[] {
+/** 조건 원문을 짧게: "정열 존 상태일 때" → "정열 존일 때" */
+const shortWhen = (when: string): string =>
+  when
+    .replace(/「([①-⑨]).*?」\s*이벤트에서 (\d+)번째 선택지 선택 후/, '$1에서 $2번째 선택지')
+    .replace(' 상태일 때', '일 때')
+    .replace(' 상태가 아닐 때', '이 아닐 때');
+
+/**
+ * 선택지 결과 → 짧은 문장 목록("스피드 +10", "체력 -20~-5", "힌트 외장 탱크 Lv1").
+ * 조건이 맞아야 더해 받는 것은 뒤에 조건을 붙여 적는다("스킬 Pt +5~+6 (정열 존일 때)")
+ */
+export const describeChoice = (s: ChoiceSummary): string[] => [
+  ...describeRewards(s),
+  ...s.extras.flatMap((x) => {
+    const got = describeRewards(x);
+    return got.length ? [`${got.join(' · ')} (${shortWhen(x.when)})`] : [];
+  }),
+];
+
+function describeRewards(s: RewardSummary): string[] {
   const out: string[] = [];
   for (const [k, r] of Object.entries(s.stats))
     if (r) out.push(`${STAT_LABEL[k] ?? k} ${rangeText(r)}`);

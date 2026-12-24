@@ -4,24 +4,29 @@
 
 ## 명령
 
-| 명령                                                                                | 입력                                           | 출력                                                       | 비고                                                                                             |
-| ----------------------------------------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `pnpm build:data` (= `pnpm --filter @uma/build-data build`)                         | `legacy/dist/data`, `sources/`, `overrides/`   | `packages/data/generated/**`                               | 오프라인·결정적. 깨끗한 환경에서 같은 바이트                                                     |
-| `pnpm --filter @uma/build-data check`                                               | 같음                                           | (비교만)                                                   | 커밋된 generated가 빌드 결과와 다르면 실패. CI용                                                 |
-| `… snapshot -- --raw <압축본>/data/raw`                                             | 원본 압축본 `data/raw`                         | `sources/*.json`                                           | raw 갱신 때만. 결과를 커밋                                                                       |
-| `… assets -- --src <압축본>/dist/assets`                                            | 카드·서포트 PNG                                | `packages/assets/images/**`, `manifest.json`               | 약 4분. 결과를 커밋                                                                              |
-| `… vision -- --src <압축본>/dist/assets`                                            | 같음                                           | `packages/assets/vision/orb-*.{bin,json}`                  | 결과를 커밋                                                                                      |
-| `… collect -- <courses\|training-events\|skill-effects> --out <폴더>`               | 웹·legacy                                      | `--out` 초안                                               | 검토 후 `sources/`로 옮긴다                                                                      |
-| `… collect -- training-events --source inven [--refresh\|--refresh-all\|--offline]` | 인벤 이벤트 선택지 검색기(캐시 `cache/inven/`) | `sources/training-events-kr/*.json` + `REPORT.md`          | 약 720건, 1.1초 간격·동시 1개. 캐시가 있으면 `--offline`으로 재현. 결과를 커밋                   |
-| `… collect -- utools-margins [--refresh]`                                           | u-tools 코스별 스킬 효과 페이지(각질 4종)      | `sources/utools-margins/{courseKey}.json` + `_status.json` | 2초 간격·동시 1개, 코스마다 바로 저장해 중단 후 이어받기. 원본 HTML은 저장하지 않음. 결과를 커밋 |
-| `… fit-heuristic [--out <보고서.md>]`                                               | `generated/margins/*`                          | 휴리스틱 계수 재적합 표(stdout)                            | 실측 전 코스로 최소제곱·거리 구분별·코스 하나 빼고 맞추기                                        |
-| `… collect -- releases`                                                             | GameTora 카드·서포트 목록                      | `sources/releases.json`                                    | 일본·한국 출시일. 새 카드가 한국에 나왔을 때 다시 받는다. 결과를 커밋                            |
-| `… collect -- skill-evolutions`                                                     | GameTora 스킬 목록의 `pre_evo`                 | `sources/skill-evolutions.json`                            | 진화 스킬 → 원래 스킬. 새 진화 스킬이 나오면 다시 받는다. 결과를 커밋                            |
-| `… collect -- race-events`                                                          | GameTora 챔피언스 미팅·리그 오브 히어로스 일정 | `sources/race-events.json`                                 | 시작·종료일만. 새 대회 일정이 나오면 다시 받는다. 결과를 커밋                                    |
-| `… collect -- future-sheet --src <시트.xlsx>`                                       | 사용자 시트 '말딸 미래시 계산기' xlsx          | `sources/future/{income,banners}.json`, 대조 fixture       | 시트 갱신 때만. 개인 메모는 넣지 않음(T14)                                                       |
-| `… collect -- future-news`                                                          | umamusume.jp 공지 API(1초 간격, 캐시)          | `sources/future/news-notices.json`                         | 빌드 시점에만. 공지 본문 텍스트 앞부분만 저장                                                    |
+| 명령                                                                     | 입력                                           | 출력                                                       | 비고                                                                                                                                                 |
+| ------------------------------------------------------------------------ | ---------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm build:data` (= `pnpm --filter @uma/build-data build`)              | `legacy/dist/data`, `sources/`, `overrides/`   | `packages/data/generated/**`                               | 오프라인·결정적. 깨끗한 환경에서 같은 바이트                                                                                                         |
+| `pnpm --filter @uma/build-data check`                                    | 같음                                           | (비교만)                                                   | 커밋된 generated가 빌드 결과와 다르면 실패. CI용                                                                                                     |
+| `… snapshot -- --raw <압축본>/data/raw`                                  | 원본 압축본 `data/raw`                         | `sources/*.json`                                           | raw 갱신 때만. 결과를 커밋                                                                                                                           |
+| `… assets -- --src <압축본>/dist/assets`                                 | 카드·서포트 PNG                                | `packages/assets/images/**`, `manifest.json`               | 약 4분. 결과를 커밋                                                                                                                                  |
+| `… vision -- --src <압축본>/dist/assets`                                 | 같음                                           | `packages/assets/vision/orb-*.{bin,json}`                  | 결과를 커밋                                                                                                                                          |
+| `… collect -- <courses\|training-events\|skill-effects> --out <폴더>`    | 웹·legacy                                      | `--out` 초안                                               | 검토 후 `sources/`로 옮긴다                                                                                                                          |
+| `… collect -- training-events --source inven [--refresh-all\|--offline]` | 인벤 이벤트 선택지 검색기(캐시 `cache/inven/`) | `sources/training-events-kr/*.json` + `REPORT.md`          | 저장소에 없는 새 주인만 받아 더한다(목록 1건 + 새 주인 수, 1.1초 간격·동시 1개, 캐시 없어도 됨). 아래 "인벤 이벤트를 다시 받을 때" 참고. 결과를 커밋 |
+| `… collect -- utools-margins [--refresh]`                                | u-tools 코스별 스킬 효과 페이지(각질 4종)      | `sources/utools-margins/{courseKey}.json` + `_status.json` | 2초 간격·동시 1개, 코스마다 바로 저장해 중단 후 이어받기. 원본 HTML은 저장하지 않음. 결과를 커밋                                                     |
+| `… fit-heuristic [--out <보고서.md>]`                                    | `generated/margins/*`                          | 휴리스틱 계수 재적합 표(stdout)                            | 실측 전 코스로 최소제곱·거리 구분별·코스 하나 빼고 맞추기                                                                                            |
+| `… collect -- releases`                                                  | GameTora 카드·서포트 목록                      | `sources/releases.json`                                    | 일본·한국 출시일. 새 카드가 한국에 나왔을 때 다시 받는다. 결과를 커밋                                                                                |
+| `… collect -- skill-evolutions`                                          | GameTora 스킬 목록의 `pre_evo`                 | `sources/skill-evolutions.json`                            | 진화 스킬 → 원래 스킬. 새 진화 스킬이 나오면 다시 받는다. 결과를 커밋                                                                                |
+| `… collect -- race-events`                                               | GameTora 챔피언스 미팅·리그 오브 히어로스 일정 | `sources/race-events.json`                                 | 시작·종료일만. 새 대회 일정이 나오면 다시 받는다. 결과를 커밋                                                                                        |
+| `… collect -- future-sheet --src <시트.xlsx>`                            | 사용자 시트 '말딸 미래시 계산기' xlsx          | `sources/future/{income,banners}.json`, 대조 fixture       | 시트 갱신 때만. 개인 메모는 넣지 않음(T14)                                                                                                           |
+| `… collect -- future-news`                                               | umamusume.jp 공지 API(1초 간격, 캐시)          | `sources/future/news-notices.json`                         | 빌드 시점에만. 공지 본문 텍스트 앞부분만 저장                                                                                                        |
 
-- **인벤 이벤트를 `--refresh-all`로, 또는 캐시(`cache/inven/`) 없이 다시 받지 않는다.** 2026-12-24부터 인벤 검색기에 선택지 없는 이벤트가 없어, 다시 받으면 지금 있는 이벤트가 사라진다. 이벤트명 보정은 `sources/training-events-kr/overrides.json`의 `titles`(id는 유지).
+- **인벤 이벤트를 다시 받을 때**: 인벤은 이벤트를 뺄 때가 있다(2026-12-24부터 검색기에 선택지 없는 이벤트가 없다). 그래서 기준은 저장소의 `sources/training-events-kr`이다.
+  - 기본 실행은 저장소에 없는 주인(카드·육성마)만 받아 더한다. 아직 이벤트가 없는 새 주인은 넣지 않고 다음에 다시 받는다. 확인일(`checkedAt`)은 더한 주인에만 적고 파일 전체의 것은 그대로 둔다.
+  - `--refresh-all`은 전부(약 720건) 다시 받아 있던 주인이 바뀐 것을 `cache/inven-latest/CHANGES.md`에 적기만 한다. 받아들이려면 그 주인의 줄을 `chara.json`·`support.json`에서 지우고 기본 실행으로 다시 받는다. 이때는 인벤에서 빠진 이벤트도 함께 없어지니 먼저 보고를 확인한다.
+  - `--offline`은 파서나 보정을 고친 뒤 캐시로 전부 다시 만든다(모든 주인의 캐시가 있어야 한다).
+  - 어느 쪽이든 주인·이벤트·선택지·보상이 줄어들면 쓰지 않고 멈추고 무엇이 없어지는지 적는다. 이벤트명 보정은 `sources/training-events-kr/overrides.json`의 `titles`(id는 유지).
+- **새 서포트를 더했으면** `collect -- choiceless-events --owners <id,…>`로 선택지 없는 이벤트를 GameTora 카드 페이지에서 채운다(`training-events-extra.json`에 더함). 인벤과 제목만 다를 수 있거나 뜻을 모르는 보상은 넣지 않고 "확인 필요"로 출력한다. 육성마는 채우지 않는다(총괄 결정).
 - `sources/training-events-extra.json`: 인벤에 없는 '선택지 없는' 이벤트를 다른 출처에서 확인해 더하는 표. 인벤에 같은 이벤트가 생기면 빌드가 멈추니 표에서 지운다.
 - 원본 압축본은 저장소에 넣지 않는다(링크는 총괄·사용자에게). 저장소 밖 임시 폴더에 풀고 `data/private`는 열지 않는다.
 - `build`는 압축본 없이 돈다. 압축본이 필요한 단계(`snapshot`·`assets`·`vision`)는 결과물을 커밋한다.
@@ -134,15 +139,15 @@
 
 ```bash
 # 프록시 환경이면 NODE_USE_ENV_PROXY=1 (Node 22 fetch가 HTTPS_PROXY를 쓰게)
-NODE_USE_ENV_PROXY=1 pnpm --filter @uma/build-data collect -- training-events --source inven            # 캐시 우선(없는 것만 받음)
-NODE_USE_ENV_PROXY=1 pnpm --filter @uma/build-data collect -- training-events --source inven --refresh  # 목록만 새로 받아 새 카드만(차분)
-NODE_USE_ENV_PROXY=1 pnpm --filter @uma/build-data collect -- training-events --source inven --refresh-all  # 전부 다시
+NODE_USE_ENV_PROXY=1 pnpm --filter @uma/build-data collect -- training-events --source inven                # 새 주인만 받아 더함
+NODE_USE_ENV_PROXY=1 pnpm --filter @uma/build-data collect -- choiceless-events --owners 30270,20090         # 새 서포트의 선택지 없는 이벤트(GameTora)
+NODE_USE_ENV_PROXY=1 pnpm --filter @uma/build-data collect -- training-events --source inven --refresh-all  # 있던 주인이 바뀐 것까지 보고(고치지 않음)
 pnpm --filter @uma/build-data collect -- training-events --source inven --offline   # 네트워크 없이 캐시로 재생성
 pnpm build:data                                                                       # sources → generated/events/**
 ```
 
 - 받는 것: 목록 페이지 `li[data-code]`(육성마·서포트) → `detail.ajax.php`(카드별 이벤트) → `search.ajax.php`(공통 이벤트, `type=common`만). 검색어는 자주 쓰는 음절 묶음 + 여러 캐릭터 상세에 같은 이름으로 나오는 이벤트명.
 - 수집 매너: 요청 간 1.1초 이상, 동시 1개, 캐시 우선, 일반 User-Agent, 쿠키·개인정보 없음. 원본 캐시 `tools/build-data/cache/inven/`는 커밋하지 않는다(gitignore).
-- 정규화(`src/collect/inven/`): 보상 줄 파서(`reward-parser.ts`, 순수 함수) → 스탯·체력·최대 체력·컨디션·스킬 Pt·힌트(`data-uma-skill-code`)·스킬 획득·컨디션 상태·우정도. "성공 시 :", "G1 :", "또는" 같은 줄은 결과 분기(`outcomes[].when`), 해석 못 한 줄은 `raw`. 서포트 이벤트명 ①②… → `step`. 육성마 상세에 섞인 공통 이벤트는 `events/common.json`으로 빼고 `commonEventIds`로 가리킨다.
+- 정규화(`src/collect/inven/`): 보상 줄 파서(`reward-parser.ts`, 순수 함수) → 스탯·체력·최대 체력·컨디션·스킬 Pt·힌트(`data-uma-skill-code`)·스킬 획득·컨디션 상태·우정도. "성공 시 :", "G1 :", "또는", "정열 존 상태일 때" 같은 줄은 결과 분기(`outcomes[].when`; 읽는 규칙은 T01 결정 기록), 해석 못 한 줄은 `raw`. 서포트 이벤트명 ①②… → `step`. 육성마 상세에 섞인 공통 이벤트는 `events/common.json`으로 빼고 `commonEventIds`로 가리킨다.
 - 일본어 연결·보정: legacy 서포트 이벤트(일본어)와 보상 토큰 유사도 → 연속 이벤트 단계 → 소거 순으로 1:1 연결해 `jpRef`. 인벤에 빠진 힌트는 연결된 일본어 이벤트에서 채운다(`fix: "jp"`). build는 스킬 보상 이름을 카탈로그 이름으로 통일한다.
 - 리포트: `sources/training-events-kr/REPORT.md`(수집 건수·누락, 파싱 성공률·미해석 문구, 카드·서포트·스킬 id 대조, jpRef 연결률).

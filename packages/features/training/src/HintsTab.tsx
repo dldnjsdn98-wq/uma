@@ -35,6 +35,17 @@ const hintColumns = (profile: GoalProfile | null): Column<HintRow>[] => [
             {m.hints.check}
           </Badge>
         )}
+        {/* 맞으면 여기서 끝낸다. 틀렸으면 Lv을 0으로 내린다(D198) */}
+        {r.uncertain && (
+          <Button
+            size="sm"
+            variant="secondary"
+            aria-label={m.hints.confirmLabel(r.name)}
+            onClick={() => setHint(r.skillId, r.hintLv)}
+          >
+            {m.hints.confirm}
+          </Button>
+        )}
         {r.acquired && (
           <Badge tone="ok" icon="check">
             {m.deckSkills.acquired}

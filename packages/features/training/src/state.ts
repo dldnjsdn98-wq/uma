@@ -214,6 +214,7 @@ export const state = computed<TrainingState>(() =>
     skills: skills.value,
     myEvents: myEventIndex.value,
     scenarios: scenarios.value,
+    tiers: tiers.value,
   }),
 );
 

@@ -10,7 +10,13 @@
  *
  * 자동·조건 단계(`auto`)는 사용자가 정한 것이 아니다: 강조하지 않고, 놓친 이유로 '다른 선택지'를 대지 않는다(D66).
  */
-import { eventHints, summarizeChoice, type EventIndex, type IndexedEvent } from './catalog.ts';
+import {
+  choiceHints,
+  eventHints,
+  summarizeChoice,
+  type EventIndex,
+  type IndexedEvent,
+} from './catalog.ts';
 import { cardOf, chainProgress, inDeck, isOver, outcomesByHints } from './event-progress.ts';
 import type { PlannedChoice, TrainingState } from './session.ts';
 
@@ -24,7 +30,7 @@ export interface PlannedNow {
   choiceIndex: number;
   /** 이 선택지로 챙기는 스킬. 빈 목록이면 연속 이벤트를 잇는 선택지 */
   skills: PlannedSkill[];
-  /** 결과가 갈리는 선택지(성공 시 등) */
+  /** 결과가 갈려(성공 시, 조건 등) 이 스킬을 못 받을 수 있음 */
   branched: boolean;
 }
 
@@ -53,11 +59,14 @@ function resolve(
   const sum = summarizeChoice(choice);
   const skills: PlannedSkill[] = [];
   for (const id of p.skillIds) {
-    const h = sum.hints.find((x) => x.skillId === id);
+    const h = choiceHints(sum).find((x) => x.skillId === id);
     if (!h) return null;
     skills.push({ skillId: id, name: h.name, hintLv: h.hintLv });
   }
-  return { ev, choiceIndex: p.choiceIndex, skills, branched: sum.branched };
+  // 조건이 맞아야 더해 받는 스킬도 못 받을 수 있다
+  const branched =
+    sum.branched || skills.some((s) => !sum.hints.some((h) => h.skillId === s.skillId));
+  return { ev, choiceIndex: p.choiceIndex, skills, branched };
 }
 
 /** 지금 이벤트에서 고르기로 정한 선택지. 이벤트를 확실히 맞추지 못했으면 null */

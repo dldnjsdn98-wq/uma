@@ -16,6 +16,7 @@ import type { GoalProfile } from '@uma/schema/goal';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 import type { RgbaImage } from '@uma/vision';
 import truth from '../../../../../fixtures/capture/tablet/truth-121.json';
+import truth130 from '../../../../../fixtures/capture/tablet/truth-130.json';
 import { watchFrame } from '../frame-watch.ts';
 import { OverlayView } from '../Overlay.tsx';
 import type { OverlaySnapshot } from '../overlay-model.ts';
@@ -52,10 +53,13 @@ vi.mock('@uma/workers/vision', async () => {
       ),
   };
 });
+/** 가짜 글자 인식이 돌려주는 시기 */
+const BEFORE_DEBUT = '주니어급 데뷔 이전';
+const screenDate = vi.hoisted(() => ({ text: '주니어급 데뷔 이전' }));
 vi.mock('@uma/workers/ocr', () => ({
   ocrEngine: () => ({
     recognize: async () => {
-      const text = '주니어급 데뷔 이전';
+      const { text } = screenDate;
       return { text, confidence: 95, lines: [], words: [] };
     },
     dispose: async () => {},
@@ -143,6 +147,7 @@ beforeAll(async () => {
 }, 30_000);
 beforeEach(() => S.startSession({ trainee: STILL }));
 afterEach(async () => {
+  screenDate.text = BEFORE_DEBUT;
   cleanup();
   S.stopLive();
   for (const r of [...S.records.value]) await S.removeSession(r.id);
@@ -219,7 +224,9 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
         stat: TRAININGS[i],
         gain,
         left: 116 - gain,
+        goal: 'ticket', // 모두 파란 줄
       })),
+      done: false,
       evalTurns: 8,
     });
     expect(snap!.advice!.map((a) => [a.title, a.reason])).toEqual([
@@ -227,6 +234,45 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
     ]);
     await setAdviceGroup('condition', true);
   }, 30_000);
+
+  it.each(Object.entries(truth130.menus))(
+    'APK 130 %s: 우정 훈련·쌓을 서포트·무인도 값이 추천까지 이어진다',
+    async (name, want) => {
+      const { setAdviceGroup } = await import('./advice-state.ts');
+      const names = ['스피드', '스태미나', '파워', '근성', '지능'];
+      await setAdviceGroup('condition', false);
+      // 남은 턴이 데뷔 전보다 많은 캡처가 있어, 쌓는 시기 안의 날짜로 읽힌 것으로 둔다
+      screenDate.text = '주니어급 7월 전반';
+      await read(name);
+      const advice = snap!.advice ?? [];
+      const told = advice
+        .filter((a) => a.reason.includes('우정 훈련'))
+        .flatMap((a) => a.title.split(', '));
+      expect(told.sort()).toEqual(names.filter((_, k) => want.friendshipButtons[k]).sort());
+      // 친구 카드는 이 캡처에 없다
+      const low = want.partners.filter(
+        (p) => p.type !== 'none' && !p.friendship && ['blue', 'green'].includes(p.band),
+      ).length;
+      const pressed = names[TRAININGS.indexOf(want.selected as (typeof TRAININGS)[number])];
+      const row = advice.find((a) => a.kind === 'training' && a.title === pressed);
+      expect(row?.reason.match(/쌓을 서포트 (\d)명/)?.[1]).toBe(low >= 2 ? String(low) : undefined);
+      const { island } = want;
+      expect(snap!.scenario).toEqual(
+        island
+          ? {
+              kind: 'island',
+              gains: [
+                { stat: want.selected, gain: island.gain, left: island.left, goal: island.goal },
+              ],
+              done: island.done,
+              evalTurns: island.evalTurns,
+            }
+          : undefined,
+      );
+      await setAdviceGroup('condition', true);
+    },
+    30_000,
+  );
 
   it('두 세트를 이어 읽으면 뒤의 턴 것만 남는다', async () => {
     await read(...set('a'), ...set('b').slice(0, 2));

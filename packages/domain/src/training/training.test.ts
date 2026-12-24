@@ -2089,3 +2089,199 @@ describe('끝의 ○를 다르게 읽은 힌트(D187, 실기기 APK 129)', () =>
     expect(dict.match('KEEP IT REAL.')).toMatchObject({ score: 1, skill: { id: '900001' } });
   });
 });
+
+describe("맞게 읽은 힌트의 '확인 필요'(D198, 실기기 APK 130)", () => {
+  const dict = buildSkillDictionary([
+    { id: '200052', name: '한신 경기장○', cost: 90 },
+    { id: '200051', name: '한신 경기장◎', cost: 110 },
+    { id: '202932', name: '그림자 밟기', cost: 160 },
+    { id: '200762', name: '외장 탱크', cost: 180 },
+  ]);
+  const hint = (n: number, text: string, at: number) =>
+    ({ ...E(`hint:e13:${n}`, { kind: 'hint', text }), at }) as TrainingEntry;
+  const run = (log: TrainingEntry[]) => replay(log, { ...ctx, skills: dict }).hints;
+  const LV = '의 힌트 Lv이 1 올랐다';
+
+  it('처음에 ○를 놓쳤어도 다시 또렷이 읽으면 풀린다. 순서가 바뀌어도 같고 한 번으로 센다', () => {
+    const reads = [`한신 경기장이${LV}`, `한신 경기장○${LV}.`, `한신 경기장${LV}`];
+    for (const order of [
+      [0, 1, 2],
+      [1, 0, 2],
+      [2, 0, 1],
+    ])
+      expect(run(order.map((k, i) => hint(i + 1, reads[k]!, i * 1000)))).toEqual({
+        '200052': expect.objectContaining({ hintLv: 1, uncertain: false }),
+      });
+    // ○를 놓친 읽기만 있으면 아직 모른다
+    expect(run([hint(1, reads[0]!, 0), hint(2, reads[2]!, 1000)])['200052']!.uncertain).toBe(true);
+  });
+
+  it('이름이 조금씩 다르게 두 번 읽혀도 같은 스킬에 가장 가까우면 맞다', () => {
+    const one = hint(1, `그림자 밞기${LV}`, 0);
+    expect(run([one])['202932']).toMatchObject({ hintLv: 1, uncertain: true });
+    expect(run([one, hint(2, `그림지 밟기${LV}`, 1000)])['202932']).toMatchObject({
+      hintLv: 1,
+      uncertain: false,
+    });
+    // 똑같이 틀린 글자를 다시 읽은 것은 새 근거가 아니다
+    expect(run([one, hint(2, `그림자 밞기${LV}.`, 1000)])['202932']!.uncertain).toBe(true);
+    // 첫 읽기에서 ○를 놓쳤어도, 뒤의 두 읽기가 서로 다르게 가까우면 맞다
+    const lost = [`한신 경기장이${LV}`, `한산 경기잔○${LV}`, `한진 겅기장○${LV}`];
+    const reads = lost.map((t, i) => hint(i + 1, t, i * 1000));
+    expect(run(reads.slice(0, 2))['200052']!.uncertain).toBe(true);
+    expect(run(reads)['200052']).toMatchObject({ hintLv: 1, uncertain: false });
+  });
+
+  it('한 결과 창의 두 힌트를 번갈아 다시 읽어도 한 번씩만 센다', () => {
+    const [a, b] = [`한신 경기장이${LV}`, `외장 탱크${LV}`];
+    const log = [a, b, `한신 경기장○${LV}`, `${b}.`].map((t, i) => hint(i + 1, t, i * 500));
+    expect(run(log)).toMatchObject({
+      '200052': { hintLv: 1, uncertain: false },
+      '200762': { hintLv: 1, uncertain: false },
+    });
+  });
+
+  it('다른 턴의 또렷한 힌트로는 앞의 흐린 힌트가 풀리지 않는다', () => {
+    const at = (key: string, date: string) => hud(key, date, [300, 200, 250, 150, 220]);
+    const s = run([
+      at('t1', '클래식급 4월 전반'),
+      hint(1, `한신 경기장이${LV}`, 0),
+      at('t2', '클래식급 4월 후반'),
+      hint(2, `한신 경기장○${LV}`, 1000),
+    ]);
+    expect(s['200052']).toMatchObject({ hintLv: 2, uncertain: true });
+  });
+
+  it('서로 다른 이벤트가 준 같은 힌트는 가까이 있어도 따로 센다', () => {
+    const got = (key: string) => E(key, { kind: 'hint', text: `외장 탱크${LV}` });
+    const log = [
+      E('event:e1', { kind: 'event', title: '모퉁이에선 조심할게요!', choices: [] }),
+      got('hint:e1:1'),
+      E('event:e2', { kind: 'event', title: '비 오는 날의 약속', choices: [] }),
+      got('hint:e2:1'),
+    ].map((e, i) => ({ ...e, at: i * 1000 }) as TrainingEntry);
+    expect(replay(log, ctx).hints['200762']!.hintLv).toBe(2);
+  });
+
+  it('힌트가 나온 이벤트가 주는 스킬이면 흐리게 읽어도 맞다. 사용자가 확인하면 풀린다', () => {
+    const event = E('event:e1', { kind: 'event', title: '모퉁이에선 조심할게요!', choices: [] });
+    const blur = E('hint:e1:1', { kind: 'hint', text: '외장 탱쿠의 힌트 Lv이 1 올랐다' });
+    expect(replay([blur], ctx).hints['200762']!.uncertain).toBe(true);
+    expect(replay([event, blur], ctx).hints['200762']!.uncertain).toBe(false);
+    // 앞서 읽은 이벤트가 주는 스킬이어도, 그 이벤트에서 나온 힌트가 아니면 근거가 아니다
+    const other = E('hint:n1', { kind: 'hint', text: '외장 탱쿠의 힌트 Lv이 1 올랐다' });
+    expect(replay([event, other], ctx).hints['200762']!.uncertain).toBe(true);
+    const ok = E('m', { kind: 'set-hint', skillId: '200762', hintLv: 1 });
+    expect(replay([blur, ok], ctx).hints['200762']).toMatchObject({ hintLv: 1, uncertain: false });
+  });
+});
+
+describe('고르기만 한 스킬의 획득 풀기(D196, 실기기 APK 130)', () => {
+  const LIST = [
+    { id: '1', name: '외장 탱크', cost: 120 },
+    { id: '2', name: '코너 회복◎', cost: 110 },
+    { id: '3', name: '코너 회복○', cost: 90 },
+  ];
+  const tiers = {
+    byId: (id: string) => LIST.find((s) => s.id === id),
+    family: (id: string) => (id === '1' ? ['1'] : ['2', '3']),
+    lower: (id: string) => (id === '2' ? ['3'] : []),
+  };
+  const dict = buildSkillDictionary(LIST);
+  const line = (
+    key: string,
+    at: number,
+    cost: number | null,
+    hintLv: number | null = 3,
+    name = '외장 탱크',
+  ) =>
+    ({
+      ...E(key, {
+        kind: 'skill-seen',
+        name,
+        cost,
+        hintLv: cost === null && hintLv === 3 ? null : hintLv,
+        ...(cost === null && hintLv === 3 ? { acquired: true } : {}),
+      }),
+      at: at * 100,
+    }) as TrainingEntry;
+  const acquired = (log: TrainingEntry[], over: Partial<TrainingContext> = {}) =>
+    Object.keys(replay(log, { ...ctx, skills: dict, tiers, ...over }).acquired);
+  const picked = line('k1', 100, null);
+
+  it('뒤에 살 수 있는 줄로 읽으면 풀리고, 다시 배우면 적힌다', () => {
+    expect(acquired([picked])).toEqual(['1']);
+    // 120 × 70% = 84
+    const back = line('k2', 200, 84);
+    expect(acquired([picked, back])).toEqual([]);
+    expect(acquired([picked, back, line('k3', 300, null)])).toEqual(['1']);
+    // 상태 할인(10%)이 붙은 비용
+    expect(acquired([picked, line('k2', 200, 72)])).toEqual([]);
+  });
+
+  it('비용이나 Lv을 못 읽었거나, 서로 맞지 않거나, 이름이 흐리면 풀지 않는다', () => {
+    for (const odd of [
+      line('k2', 200, null, 2),
+      line('k2', 200, 84, null),
+      line('k2', 200, 34),
+      line('k2', 200, 84, 1),
+      line('k2', 200, 84, 3, '외장 탱쿠'),
+    ])
+      expect(acquired([picked, odd])).toEqual(['1']);
+    // 비용을 견줄 자료가 없을 때
+    expect(acquired([picked, line('k2', 200, 84)], { tiers: null })).toEqual(['1']);
+  });
+
+  it('○를 배운 자리의 ◎를 ○로 잘못 읽어도, 비용으로 가릴 수 없으면 풀지 않는다', () => {
+    const list = [
+      { id: 'hi', name: '마일 직선◎', cost: 110 },
+      { id: 'lo', name: '마일 직선○', cost: 100 },
+    ];
+    const over = {
+      skills: buildSkillDictionary(list),
+      tiers: {
+        byId: (id: string) => list.find((s) => s.id === id),
+        family: () => ['hi', 'lo'],
+        lower: (id: string) => (id === 'hi' ? ['lo'] : []),
+      },
+    };
+    const lo = (key: string, at: number, cost: number | null) =>
+      line(key, at, cost, 3, '마일 직선○');
+    // Lv 3의 66 Pt는 ○에 상태 할인 4%일 수도, ◎에 10%일 수도 있다. 70 Pt는 ○뿐이다
+    expect(acquired([lo('k1', 100, null), lo('k2', 200, 66)], over)).toEqual(['lo']);
+    expect(acquired([lo('k1', 100, null), lo('k2', 200, 70)], over)).toEqual([]);
+  });
+
+  it('사용자가 적은 획득은 그대로다', () => {
+    const tick = E('m', { kind: 'set-acquired', skillId: '1', acquired: true });
+    expect(acquired([picked, tick, line('k2', 200, 84)])).toEqual(['1']);
+    expect(acquired([picked, line('k2', 200, 84), tick])).toEqual(['1']);
+  });
+
+  it('기록 순서가 아니라 읽은 때로 뒤의 것을 가린다', () => {
+    // k1은 먼저 만들어졌지만 '획득 완료'로 바뀐 것은 k2를 읽은 뒤다(같은 key는 처음 자리에서 갱신)
+    const log = [line('k1', 100, 84), line('k2', 200, 84), line('k1', 300, null)];
+    expect(acquired(log)).toEqual(['1']);
+  });
+
+  it("'스킬 획득 완료' 창으로 적은 획득은 Lv을 지우지 않고, 늦게 온 그 전 화면의 줄로 풀리지 않는다", () => {
+    const list = line('k1', 100, 84);
+    const done = line('learned:1', 200, null);
+    // 0.5초 뒤에 적힌 살 수 있는 줄은 확정 전의 화면이다
+    const log = [list, done, line('k2', 205, 84)];
+    expect(acquired(log)).toEqual(['1']);
+    expect(replay(log, { ...ctx, skills: dict, tiers }).hints['1']!.hintLv).toBe(3);
+    // 고르기만 한 줄(비용 없음)로도 풀리지 않는다
+    expect(acquired([list, done, line('k2', 900, null, 2)])).toEqual(['1']);
+    // 늦게 온 줄이 먼저 적힌 자리(같은 key)에 있어도 같다
+    expect(acquired([line('k1', 205, 84), done])).toEqual(['1']);
+  });
+
+  it('상위 단계는 아래 단계를 더한 비용으로도, 아래 단계를 배운 뒤의 자기 비용으로도 푼다', () => {
+    const hi = (key: string, at: number, cost: number | null) =>
+      line(key, at, cost, cost === null ? 3 : 0, '코너 회복◎');
+    // 200 = 110 + 90, 173 = 110 + 90의 70%(아래 단계의 힌트를 아직 못 읽었어도), 110 = 아래 단계는 배움
+    for (const cost of [200, 173, 110])
+      expect(acquired([hi('a', 100, null), hi('b', 200, cost)])).toEqual([]);
+  });
+});

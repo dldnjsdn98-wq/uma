@@ -123,10 +123,12 @@ describe('인벤 한국 목록 보충(DOM-08 확정/추정 구분)', () => {
       ['2026-11-19', ['108802', '108902', '30261', '10131', '30262']],
       ['2026-12-03', ['109102']],
       ['2026-12-18', ['109302', '110602', '30267', '10135', '30268', '10136']],
-      ['2026-12-29', ['108101', '30270', '20090']],
+      ['2026-12-29', ['108101', '30270']],
     ] as const)
       for (const id of ids)
         expect(all.get(id), id).toMatchObject({ krDate: day, krEstimated: null });
+    // 스케줄에 이름이 없는 비코 페가수스는 확정하지 않는다(DOM-08). 예상일은 같은 날 일본에 나온 두 카드와 같다
+    expect(all.get('20090')).toMatchObject({ krDate: null, krEstimated: '2026-12-29' });
     const loh = items('competitions.json').find((c) => c.id === 'loh12')!;
     // 스케줄은 날짜만 알려 준다. 코스·날씨는 일본 회차 기준이라 대회 조건은 예상으로 남는다
     expect(loh).toMatchObject({ status: 'estimated', endKr: '2026-12-13' });
