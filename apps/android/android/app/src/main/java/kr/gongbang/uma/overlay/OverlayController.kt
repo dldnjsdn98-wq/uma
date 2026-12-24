@@ -144,9 +144,12 @@ object OverlayController {
         snapshotOccluders()
         onStateChange?.invoke()
         stateListeners.forEach { it() }
-        // 패널(T15 오버레이)의 클릭 통과 단추가 지금 상태를 보이게 한다
-        postToPanel(JSONObject().put("type", "state").put("open", shown).put("clickThrough", clickThrough).toString())
+        postStateToPanel()
     }
+
+    /** 패널(T15 오버레이)의 클릭 통과 단추와 안내 띠가 지금 상태를 보이게 한다 */
+    private fun postStateToPanel() =
+        postToPanel(JSONObject().put("type", "state").put("open", shown).put("clickThrough", clickThrough).toString())
 
     fun permitted(ctx: Context): Boolean = Settings.canDrawOverlays(ctx)
 
@@ -179,6 +182,7 @@ object OverlayController {
     private fun bubbleActions(e: Env, b: BubbleWindow) = object : BubbleTouch.Actions {
         override fun dragStarted() {
             draggingUntil = Long.MAX_VALUE
+            dragScreen = e.screen.size()
             e.closeTarget.show()
         }
 
@@ -230,13 +234,14 @@ object OverlayController {
 
     fun hide() {
         if (env == null) return
-        collapse()
-        dropPanel()
+        expanded = false
+        // 버블부터 없앤다: 패널을 접으며 버블이 기억한 자리로 되돌아가는 모습이 보이지 않게
         val b = bubble
         if (b != null) {
             safeRemove(b.root)
             forgetBubble()
         }
+        dropPanel()
         snapshotOccluders()
         if (b != null) changed()
     }
@@ -354,6 +359,11 @@ object OverlayController {
             return
         }
         when (type) {
+            // 새로 뜬 패널은 이제부터 받는다: 그 전에 보낸 상태는 닿지 않았으므로 다시 보낸다(D199). 내용은 앱이 보낸다
+            "ready" -> {
+                postStateToPanel()
+                onPanelMessage?.invoke(json)
+            }
             "open-app" -> openApp()
             "collapse" -> collapse()
             // 패널 WebView 콜백 안에서 그 WebView를 없애지 않도록 다음 차례에 닫는다
@@ -412,10 +422,13 @@ object OverlayController {
         override fun onLowMemory() = Unit
     }
 
+    /** 끌기 시작할 때의 화면 크기 */
+    private var dragScreen: Pair<Int, Int>? = null
+
     /** 기억한 비율로 다시 놓고 화면 안으로 맞춘다 */
     private fun relayout() {
-        // 끌던 중에 회전하면 그만두고 기억한 자리로 되돌린다(닫기 자리는 옛 화면 기준이다)
-        bubbleTouch?.cancel()
+        // 끌던 중에 회전하면 그만두고 기억한 자리로 되돌린다(닫기 자리는 옛 화면 기준이다). 화면 크기가 그대로인 변화는 넘어간다
+        if (env?.screen?.size() != dragScreen) bubbleTouch?.cancel()
         placeWindows()
     }
 
