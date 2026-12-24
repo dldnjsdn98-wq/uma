@@ -109,8 +109,8 @@ describe.skipIf(!hasKoreanFont)('같은 화면에서 내용만 바뀜', () => {
 
   it("이름은 그대로인 채 '획득 완료'로 바뀐 줄을 알린다(D129)", async () => {
     const before = await load('skill_top');
-    // 첫 줄(획득 완료)의 오른쪽 칸을 둘째 줄에 옮긴다. 줄 간격 163px
-    const after = painted(before, { x: 545, y: 602, width: 95, height: 78 }, (x, y) => {
+    // 첫 줄(획득 완료)의 오른쪽 칸을 −·+ 단추 자리까지 둘째 줄에 옮긴다. 줄 간격 163px
+    const after = painted(before, { x: 480, y: 602, width: 160, height: 78 }, (x, y) => {
       const o = ((y - 163) * before.width + x) * 4;
       return before.data.subarray(o, o + 4);
     });
