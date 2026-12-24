@@ -359,7 +359,8 @@ async function titleReplaced(
   reads: EventReads,
   rect: Rect,
   view: TitleView,
-  title: string,
+  /** 지금 이벤트의 제목으로 읽은 것들 */
+  titles: readonly string[],
 ): Promise<boolean> {
   if (!reads.titleView || titleDiff(view, reads.titleView).max <= TITLE_CHANGED) {
     reads.other = { title: null, tries: 0 };
@@ -376,7 +377,7 @@ async function titleReplaced(
   const r = await readRegion(frame, ctx, uncovered(frame, rect), { white: true });
   const before = reads.other.title;
   const now = r.text && voteKey(r.text);
-  const other = now && !sameTitle(title, now) ? now : null;
+  const other = now && !titles.some((t) => sameTitle(t, now)) ? now : null;
   reads.other = { title: other, tries: reads.other.tries + 1, view, at: frame.at };
   ctx.debug?.(`UmaCapture title again tries=${reads.other.tries} new=${other ? 1 : 0}`);
   return !!other && !!before && sameTitle(before, other);
@@ -471,9 +472,11 @@ export function trainingEventRecognizer(): ScreenRecognizer {
       let unsettled = false;
       const open = uncovered(frame, tr);
       const visible = visibleShare(tr, open);
-      if (!done && !changed && reads.titles.length && visible < reads.visible - LESS_VISIBLE) {
-        // 창이 띠를 더 덮었다: 잘린 글자는 늘 똑같이 잘못 읽혀, 조금씩 다르게 읽힌 맞는 제목을 표에서 이긴다(D210)
-      } else if (!done && reads.tries < MAX_TEXT_READS) {
+      // 창이 띠를 더 덮었다: 잘린 글자는 늘 똑같이 잘못 읽혀, 조금씩 다르게 읽힌 맞는 제목을 표에서 이긴다(D210).
+      // 표에 넣지는 않아도 다음 이벤트로 바뀌었는지는 본다(D228)
+      const less =
+        !done && !changed && !!reads.titles.length && visible < reads.visible - LESS_VISIBLE;
+      if (!less && !done && reads.tries < MAX_TEXT_READS) {
         const { text } = await readRegion(frame, ctx, open, { white: true });
         if (changed && reads.titles.length) {
           // 띠의 그림이 달라져도 글자가 그대로면 같은 이벤트다(D178). 못 읽었으면 바뀌는 중일 수 있어 다음에 정한다
@@ -490,12 +493,13 @@ export function trainingEventRecognizer(): ScreenRecognizer {
       } else {
         // 다 읽은 뒤에도 제목이 바뀌면 다음 이벤트
         const title = v0.value;
+        const titles = less ? reads.titles : title ? [title] : [];
         const next =
           reads.titleView &&
           (title
             ? await attempt(ctx, 'event title', async () => {
                 if (!changed) {
-                  const replaced = await titleReplaced(frame, ctx, reads, tr, view, title);
+                  const replaced = await titleReplaced(frame, ctx, reads, tr, view, titles);
                   unsettled = !!reads.other.title;
                   return replaced;
                 }
