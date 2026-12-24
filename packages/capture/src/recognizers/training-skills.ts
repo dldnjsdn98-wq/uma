@@ -213,6 +213,18 @@ function rowRect(
 }
 
 /**
+ * "힌트 Lv 3"의 단계. 표시가 없으면 0, 모르면 null. Lv은 숫자로도 읽히므로 맨 끝의 숫자만 본다. 다섯째 단계는 숫자가 아니라
+ * '최대'다: 한 글자가 숫자로 읽혀도('1대') 그 숫자를 단계로 보지 않는다(D207)
+ */
+export function hintLvOf(text: string | null): number | null {
+  if (!text) return 0;
+  const s = voteKey(text);
+  if (/최|대$/.test(s)) return 5;
+  const d = /([1-5])$/.exec(s);
+  return d ? Number(d[1]) : null;
+}
+
+/**
  * 한 줄을 한 번 읽어 표에 더한다. 칸은 첫 줄 자리, dy는 그 줄까지의 세로 거리.
  * 표는 세 칸을 모두 읽은 뒤에 더한다: 이름만 더해지면 힌트 Lv을 못 읽은 채 다 읽은 줄이 된다.
  * 횟수도 그때 센다: 글자 인식 준비가 잠시 실패한 동안 횟수를 다 쓰면 되살아난 뒤에 읽지 않는다(D79)
@@ -237,9 +249,7 @@ async function readSkillRow(
   t.mark = mark;
   if (name.text && name.text.length >= 2) t.names.push(name.text);
   if (lv) {
-    // "힌트 Lv3": 끝 숫자 하나(Lv 글자가 숫자로 읽혀도 마지막 자리가 단계)
-    const d = lv.text ? /(\d)\D*$/.exec(lv.text) : null;
-    t.lvs.push(d ? Math.min(5, Number(d[1])) : lv.text ? null : 0);
+    t.lvs.push(hintLvOf(lv.text));
   }
   if (c) t.costs.push(toNumber(c.text, 9999));
 }
