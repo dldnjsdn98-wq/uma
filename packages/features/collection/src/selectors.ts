@@ -21,10 +21,21 @@ import { ownershipStore } from './store.ts';
 
 const store = persisted(ownershipStore);
 const cardSet = computed(() => new Set(store.value.value.ownedCards));
-const ssrMap = computed(
-  () =>
-    new Map<string, LimitBreak>(store.value.value.ownedSupports.map((s) => [s.id, s.limitBreak])),
+/** 보유로 치는 R·SR 목록(글자). 내용이 같으면 바뀌지 않은 것으로 본다 */
+const assumedKey = computed(() =>
+  (collectionData.value?.catalog.supports ?? [])
+    .filter(isAssumedOwned)
+    .map((s) => s.id)
+    .join(),
 );
+const ssrMap = computed(() => {
+  // 쓰는 쪽은 all()의 Set·Map이 새 객체인지로 보유가 바뀐 것을 안다. 나온 R·SR이 달라져도(날짜, 늦게 읽은
+  // 일정 보정) 다시 계산하도록 여기서 함께 읽는다
+  void assumedKey.value;
+  return new Map<string, LimitBreak>(
+    store.value.value.ownedSupports.map((s) => [s.id, s.limitBreak]),
+  );
+});
 
 export interface OwnershipSnapshot {
   /** 보유한 육성 카드 id */

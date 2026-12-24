@@ -33,6 +33,7 @@ const supports = new Map([
   ['30270', { rarity: 3, dates: dates('2026-12-29', null) }],
 ]);
 const catalog = {
+  supports: [...supports].map(([id, s]) => ({ id, ...s })),
   card: () => undefined,
   support: (id: string) => supports.get(id),
 } as unknown as CatalogView;
@@ -86,6 +87,20 @@ describe('R·SR 보유 가정과 출시일', () => {
     expect(held.value).toEqual(['10001', '20090']);
     estimate.value = null;
     expect(held.value).toEqual(['10001']);
+  });
+
+  it('나온 R·SR이 달라지면 all().ssr도 새 객체가 된다(덱·미래시가 이것으로 다시 계산한다)', () => {
+    today.value = '2026-12-27';
+    const map = () => ownership.all().ssr;
+    const before = map();
+    today.value = '2026-12-28'; // 날짜만 바뀌고 나온 카드는 그대로
+    expect(map()).toBe(before);
+    estimate.value = '2026-12-01'; // 일정 보정을 화면보다 늦게 읽은 경우
+    const calibrated = map();
+    expect(calibrated).not.toBe(before);
+    estimate.value = null;
+    today.value = '2026-12-29';
+    expect(map()).not.toBe(calibrated);
   });
 
   it('SSR은 출시일과 관계없이 등록한 것만', async () => {

@@ -20,6 +20,7 @@ const supports = new Map([
   ['10001', { rarity: 1, dates: { krDate: '2022-06-20', krEstimated: null, jpDate: null } }],
 ]);
 const catalog = {
+  supports: [...supports].map(([id, s]) => ({ id, ...s })),
   card: (id: string) => cards.get(String(id)),
   support: (id: string) => supports.get(String(id)),
 } as unknown as CatalogView;
