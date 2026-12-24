@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "c3dc439623c4b42bfdae5404f82b7258ae88d3f74118929513e97ad654eae218",
+  "contentHash": "2b278ba458722a412a6e2f0aa8d61f8c9310bf50beded3275eff9adbbd7828f4",
   "files": [
     {
       "path": "affinity.json",
@@ -922,8 +922,8 @@
     },
     {
       "path": "events/chara/100403.json",
-      "bytes": 10756,
-      "sha256": "c61ec8195db690811a0283693d50d765d20b97955b94462960042da5702c5b05",
+      "bytes": 10838,
+      "sha256": "af1c2c82bda2185b0cbfac22d3c07b2c5b6a5ca6a4a32f41d1ba9747817dfe95",
       "items": 18
     },
     {
@@ -1192,8 +1192,8 @@
     },
     {
       "path": "events/chara/102403.json",
-      "bytes": 8522,
-      "sha256": "1ef13013782e46d984f670fc04bfe03ba4fbae325ebf0a2f3be07141a93b307a",
+      "bytes": 8578,
+      "sha256": "5aa3e76a0a8847af4e6885404fab6937259591df1e73b268f5df78d89b6780ee",
       "items": 14
     },
     {
@@ -1204,8 +1204,8 @@
     },
     {
       "path": "events/chara/102502.json",
-      "bytes": 10217,
-      "sha256": "f2501bb3a15611a6af669d8207be659f4fdad611546f97d54535c272b9d603b9",
+      "bytes": 10273,
+      "sha256": "f72dcd814b6fdcd87059432adaf1ab56baccbb70f95d194a614df70251456ba1",
       "items": 16
     },
     {
@@ -1246,8 +1246,8 @@
     },
     {
       "path": "events/chara/102902.json",
-      "bytes": 10826,
-      "sha256": "e523f035f73cee95a9a6e35bd3e641f37acf9e4be30eac400aeffd8a7e004c30",
+      "bytes": 10882,
+      "sha256": "220ab9c1216ca90798b512ed7d1ad05c53e2b544aacb23351dc7955bab50bd76",
       "items": 17
     },
     {
@@ -1414,8 +1414,8 @@
     },
     {
       "path": "events/chara/104003.json",
-      "bytes": 14063,
-      "sha256": "4ad86566f7a5f4438dc3f9083256af4927fe4e73e7249fd138f07864d3f912d7",
+      "bytes": 14141,
+      "sha256": "785da5f85a3ea8f1338d029fe29027ed1c6773648f7fdbf793c4f483a6ae2166",
       "items": 18
     },
     {
@@ -1438,8 +1438,8 @@
     },
     {
       "path": "events/chara/104202.json",
-      "bytes": 9109,
-      "sha256": "26126b0cf4dcc7c844b8b21446fe85720411bc40eec8e8c0ee62c1f6842a898d",
+      "bytes": 9165,
+      "sha256": "57ec2b90a0cc3db0422ac7aa24ef4512ecaa0b413fdafd45b127eb915ae962a5",
       "items": 15
     },
     {
@@ -1924,8 +1924,8 @@
     },
     {
       "path": "events/chara/108602.json",
-      "bytes": 10480,
-      "sha256": "fe72e35fef614999bc0031101f73e58f61c92a9de3683ed643df2843775b4ae5",
+      "bytes": 10532,
+      "sha256": "a783ac36454346b45e0ccb2f313333f88da2b93a02611651a6bec86803e5769d",
       "items": 16
     },
     {
@@ -2206,8 +2206,8 @@
     },
     {
       "path": "events/common.json",
-      "bytes": 33078,
-      "sha256": "14c30d40f8a6113f23f7e5364afc4740f42acd80cefc6638b56b0c7f56eca183",
+      "bytes": 33182,
+      "sha256": "896a50d9ad5151a4261efff4750de7d7bd30fc8703e58fc9444984dd5d53e295",
       "items": 52
     },
     {
@@ -2770,8 +2770,8 @@
     },
     {
       "path": "events/support/10094.json",
-      "bytes": 7332,
-      "sha256": "41b55104382bb08d485efdb65a56fe4a6096553d8a6cdb34cbc4b342bb4ab416",
+      "bytes": 7393,
+      "sha256": "2de4bd93e88b361ab68ade1e9b9fa626c2dae352f3d9dc54361c881beb9d3242",
       "items": 12
     },
     {
@@ -2830,8 +2830,8 @@
     },
     {
       "path": "events/support/10104.json",
-      "bytes": 6937,
-      "sha256": "d7318bb35c1a6ba66fd527b147e909b5589127b56c00fb96ed9e96677fe5f634",
+      "bytes": 7092,
+      "sha256": "a595bdd5fcec83f28174a9ebbf602ad587ec66ab85cbe9288135e77406b20f5f",
       "items": 12
     },
     {
@@ -3928,8 +3928,8 @@
     },
     {
       "path": "events/support/30067.json",
-      "bytes": 11008,
-      "sha256": "4c113164e412f697cbddbf55d67fb664bb6806990bd36f5244d59455501f4e7d",
+      "bytes": 11191,
+      "sha256": "da4466d8d615c424e12ed785450a23ae56c0cf3e91e0baca60fa62b98449b39b",
       "items": 18
     },
     {
@@ -4012,8 +4012,8 @@
     },
     {
       "path": "events/support/30081.json",
-      "bytes": 15293,
-      "sha256": "c05b7f9b6ee95166d45246a975c719eec6fb790eff4198303b5270ad096e0963",
+      "bytes": 15386,
+      "sha256": "54ec352774852011f27d29abb15c1963f1877333950bcbfda6b098b0ff710bba",
       "items": 26
     },
     {
@@ -4138,8 +4138,8 @@
     },
     {
       "path": "events/support/30102.json",
-      "bytes": 3503,
-      "sha256": "30c1d0319e5ee748ddab00fead43e61d20f6e6456b7efee11e10cb5980ede934",
+      "bytes": 3534,
+      "sha256": "352920ad07629cabb7662bd25930aa1346b88b9fb450eafe06b1deb3b06cd473",
       "items": 5
     },
     {
@@ -4348,8 +4348,8 @@
     },
     {
       "path": "events/support/30137.json",
-      "bytes": 13191,
-      "sha256": "f6d5156df48cd4c3e5d797c409a3230ef306a264513a13ac52531fd11bb120ec",
+      "bytes": 13281,
+      "sha256": "99c1c419987d5ee1fea1cdf7a80f371e1b4a87ecec151685193da77e6c8b77c3",
       "items": 18
     },
     {
@@ -4480,8 +4480,8 @@
     },
     {
       "path": "events/support/30160.json",
-      "bytes": 7360,
-      "sha256": "4f6e028a4c47559b1863b753018d9db41dbe6e92b137cf4546b7a942f741f812",
+      "bytes": 7421,
+      "sha256": "4e2ad2e3cb55896061478f0790cbee56318b1fd2a8e5037527ddca8805d8b8b1",
       "items": 12
     },
     {
@@ -4600,8 +4600,8 @@
     },
     {
       "path": "events/support/30180.json",
-      "bytes": 10278,
-      "sha256": "a5b6f7cbc87d789dad567b541ab0c8dc6d81792fe5dfb8d22c49e139710fddc0",
+      "bytes": 10461,
+      "sha256": "b38793e65914ea9f1405296d652e475f3240b812ef334df4fa00f6a3700d3b5f",
       "items": 17
     },
     {
@@ -4648,8 +4648,8 @@
     },
     {
       "path": "events/support/30188.json",
-      "bytes": 6926,
-      "sha256": "b697e85ccd8925775d8459da51b89c6cedd311a9884e2f952cc43bb56d71f7e3",
+      "bytes": 7081,
+      "sha256": "1edacbcdd2565af1e9fe12da469549429dc6ace06be1650f2a355c400fe0dae6",
       "items": 12
     },
     {
@@ -4960,8 +4960,8 @@
     },
     {
       "path": "events/support/30241.json",
-      "bytes": 13781,
-      "sha256": "129b052fad699d3b163a3ce9e6e57bef0d776f77cf74440de449b53fb9d1b66a",
+      "bytes": 13962,
+      "sha256": "82732db7a50852afcb21e6b53951b2a1b740356e529a11245f36f4ae4d42bb94",
       "items": 18
     },
     {
