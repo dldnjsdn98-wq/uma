@@ -33,7 +33,9 @@ function Scenario({ plan: { gains, done, evalTurns } }: { plan: ScenarioPlan }) 
     ...(gains.length
       ? [
           t.gains(
-            gains.map((g) => t.gain(m.statsShort[STAT_KEYS.indexOf(g.stat)]!, g.gain, g.left)),
+            gains.map((g) =>
+              t.gain(m.statsShort[STAT_KEYS.indexOf(g.stat)]!, g.gain, g.left, g.goal),
+            ),
           ),
         ]
       : []),

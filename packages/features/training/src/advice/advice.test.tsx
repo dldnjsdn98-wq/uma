@@ -497,7 +497,7 @@ describe('우정·힌트·시나리오(3단계)', () => {
       '지능, 우정 모름?',
     ]);
     expect(screen.getAllByRole('columnheader')).toHaveLength(8);
-    expect(screen.getByText('건설 Pt 근성 +75(채움) · 평가회까지 3턴')).toBeTruthy();
+    expect(screen.getByText('건설 Pt 근성 +75 (앞으로 0) · 평가회까지 3턴')).toBeTruthy();
   });
   it('종류마다 따로 끈다', async () => {
     note(menu('guts', full));
@@ -519,7 +519,7 @@ describe('우정·힌트·시나리오(3단계)', () => {
     const snap = published.at(-1)!;
     expect('compare' in snap || 'advice' in snap).toBe(false);
     render(<OverlayView snap={snap} clickThrough={false} />);
-    expect(screen.getByText('건설 Pt 근성 +75(채움) · 평가회까지 3턴')).toBeTruthy();
+    expect(screen.getByText('건설 Pt 근성 +75 (앞으로 0) · 평가회까지 3턴')).toBeTruthy();
   });
   it('같은 턴에 가려진 채 다시 누르면 앞서 읽은 값을 쓴다', () => {
     note(menu('guts', full));

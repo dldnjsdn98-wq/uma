@@ -288,8 +288,8 @@ describe('비교 표의 표시와 시나리오', () => {
     expect(scenarioPlan(menus)).toEqual({
       kind: 'island',
       gains: [
-        { stat: 'speed', gain: 60, left: 20 },
-        { stat: 'wit', gain: 75, left: 5 },
+        { stat: 'speed', gain: 60, left: 20, goal: null },
+        { stat: 'wit', gain: 75, left: 5, goal: null },
       ],
       done: false,
       evalTurns: 3,
@@ -415,10 +415,18 @@ describe('무지개 테두리(APK 130)', () => {
 });
 
 describe('무인도 평가회', () => {
-  const at = (stat: StatName, gain: number, left: number | null, evalTurns: number, done = false) =>
-    read(stat, { island: { gain, left, evalTurns, done } });
+  type Goal = 'ticket' | 'plan' | null;
+  const at = (
+    stat: StatName,
+    gain: number | null,
+    left: number | null,
+    evalTurns: number,
+    goal: Goal = 'plan',
+  ) => read(stat, { island: { gain, left, evalTurns, goal, done: false } });
+  const done = read('speed', { island: { gain: 84, left: null, evalTurns: 1, done: true } });
   const plan = (...menus: TrainingMenuRead[]) =>
     advise(menus).find((a) => a.kind === 'island-plan');
+
   it('눌러 본 훈련의 양으로 채우는 데 걸리는 턴이 남은 턴보다 적지 않을 때만 알린다', () => {
     // 남은 양 210, 가장 많이 오르는 84로 세 턴
     const menus = (turns: number) => [at('speed', 84, 126, turns), at('wit', 60, 150, turns)];
@@ -426,18 +434,30 @@ describe('무인도 평가회', () => {
     expect(plan(...menus(3))).toEqual({ kind: 'island-plan', evalTurns: 3, fills: [] });
   });
   it('이번에 채우는 훈련을 함께 알리고, 이미 채웠거나 모르면 말하지 않는다', () => {
-    expect(plan(at('speed', 84, 0, 1), at('wit', 60, 20, 1))).toEqual({
-      kind: 'island-plan',
-      evalTurns: 1,
-      fills: ['speed'],
-    });
-    expect(plan(at('speed', 84, null, 1, true))).toBeUndefined();
+    const fills = { kind: 'island-plan', evalTurns: 1, fills: ['speed'] };
+    expect(plan(at('speed', 84, 0, 1), at('wit', 60, 20, 1))).toEqual(fills);
+    // 오르는 양을 못 읽었어도 이번에 채우는 것은 안다
+    expect(plan(at('speed', null, 0, 1), at('wit', 60, 20, 1))).toEqual(fills);
+    expect(plan(done)).toBeUndefined();
+    expect(scenarioPlan([done])).toMatchObject({ done: true });
     expect(plan(at('speed', 84, null, 1))).toBeUndefined();
     expect(plan(at('speed', 0, 50, 1))).toBeUndefined();
-    // 오르는 양을 못 읽었어도 이번에 채우는 것은 안다
-    const unread = read('speed', { island: { gain: null, left: 0, evalTurns: 1 } });
-    expect(plan(unread, at('wit', 60, 20, 1))).toMatchObject({ fills: ['speed'] });
-    expect(scenarioPlan([at('speed', 84, null, 7, true)])).toMatchObject({ done: true });
+    expect(plan(at('speed', 84, 0, 1, null))).toBeUndefined();
+  });
+  it('특훈권에 닿는 것은 계획을 채우는 것이 아니다. 특훈권까지도 빠듯할 때만 알린다', () => {
+    expect(plan(at('speed', 84, 0, 2, 'ticket'))).toBeUndefined();
+    expect(plan(at('speed', 84, 0, 1, 'ticket'))).toMatchObject({ fills: [] });
+    expect(plan(at('speed', 84, 100, 4, 'ticket'))).toBeUndefined();
+    expect(plan(at('speed', 84, 100, 3, 'ticket'))).toMatchObject({ evalTurns: 3, fills: [] });
+  });
+  it('훈련마다 goal이 다르면 완성까지로만 센다', () => {
+    // 스피드는 파란 선을 넘어 완성까지 160, 지능은 특훈권까지 5
+    const menus = (turns: number) => [
+      at('speed', 80, 80, turns),
+      at('wit', 60, 5, turns, 'ticket'),
+    ];
+    expect(plan(...menus(3))).toBeUndefined();
+    expect(plan(...menus(2))).toMatchObject({ evalTurns: 2, fills: [] });
   });
   it('우정 훈련보다 먼저이고, 시나리오를 끄면 없다', () => {
     const menus = [{ ...at('speed', 84, 0, 1), friendshipButtons: buttons('speed') }];
