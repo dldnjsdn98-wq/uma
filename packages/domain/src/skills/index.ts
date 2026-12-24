@@ -29,6 +29,10 @@ export interface SkillEntry extends SkillIndexItem {
   searchKey: string;
 }
 
+/** 약점 스킬인지(×, 자기 페널티). 페널티는 상세로 만든 색인에서만 안다 */
+export const isWeakness = (s: Pick<SkillEntry, 'name' | 'harm'>): boolean =>
+  s.harm === 'penalty' || s.name.endsWith('×');
+
 export interface SkillIndex {
   readonly all: readonly SkillEntry[];
   byId(id: string): SkillEntry | undefined;
