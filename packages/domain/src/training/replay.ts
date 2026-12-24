@@ -13,7 +13,7 @@
  *
  * 턴·스탯(오독 판정, 고친 칸)은 `turns.ts`가 맡는다.
  */
-import { matchEventTitle, type EventIndex, type EventMatch } from './catalog.ts';
+import { matchEventTitle, matchHintSkill, type EventIndex, type EventMatch } from './catalog.ts';
 import { eventKeyOfHint } from './events.ts';
 import { compactLog, isAuto } from './log.ts';
 import {
@@ -334,7 +334,8 @@ function applyHint(r: Replay, e: EntryOf<'hint'>): void {
     cur.results = [...(cur.results ?? []), e.text];
   const parsed = parseHintText(e.text);
   const assigned = r.hintAssign.has(e.key);
-  const match = !assigned && parsed ? r.ctx.skills?.match(parsed.name) : null;
+  const match =
+    !assigned && parsed && r.ctx.skills ? matchHintSkill(r.ctx.skills, parsed.name) : null;
   const skillId = assigned ? r.hintAssign.get(e.key)! : (match?.skill.id ?? null);
   if (!skillId) {
     if (e.text) r.unresolved.push({ key: e.key, kind: 'hint', text: e.text, at: e.at });

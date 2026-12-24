@@ -23,6 +23,7 @@ import {
   withoutUnread,
   isSameTurn,
   gradeSymbolCandidates,
+  matchHintSkill,
   cleanMyEvent,
   MY_EVENT_LIMITS,
   buildMyEventIndex,
@@ -1989,5 +1990,61 @@ describe('확인 필요: 거듭 읽은 이벤트는 한 줄(D180, 실기기 APK 
       [A, ['a1', 'a2']],
       [A, ['a3']],
     ]);
+  });
+});
+
+describe('끝의 ○를 다르게 읽은 힌트(D187, 실기기 APK 129)', () => {
+  const dict = buildSkillDictionary([
+    { id: '200161', name: '진창길◎', cost: 110 },
+    { id: '200162', name: '진창길○', cost: 90 },
+    { id: '200163', name: '진창길×', cost: 50 },
+    { id: '200411', name: '악동', cost: 120 },
+    { id: '900001', name: 'KEEP IT REAL.', cost: 200 },
+    { id: '900002', name: '방패막이', cost: 100 },
+  ]);
+  const hint = (key: string, text: string, at = 0) =>
+    ({ ...E(key, { kind: 'hint', text }), at }) as TrainingEntry;
+  const run = (...texts: string[]) =>
+    replay(
+      texts.map((t, i) => hint(`h${i}`, t, i * 1000)),
+      { ...ctx, skills: dict },
+    );
+
+  it('같은 결과 창을 두 번 읽은 원문이 한 번의 힌트가 된다', () => {
+    const s = run('진창길ㅇ의 힌트 Lv이 3 올랐다', '진창길ㅇ의 힌트 Lu이 3 올랐다.');
+    expect(s.unresolved).toEqual([]);
+    expect(s.hints).toMatchObject({ '200162': { hintLv: 3, uncertain: false } });
+  });
+
+  it.each(['ㅇ', 'O', 'o', '0', '〇', '°', '()'])('끝의 %s는 ○다', (mark) => {
+    expect(matchHintSkill(dict, `진창길${mark}`)).toMatchObject({
+      skill: { id: '200162' },
+      ambiguous: false,
+    });
+  });
+
+  it('◎와 ×로 읽은 것은 그대로다', () => {
+    expect(matchHintSkill(dict, '진창길◎')?.skill.id).toBe('200161');
+    expect(matchHintSkill(dict, '진창길@')?.skill.id).toBe('200161');
+    expect(matchHintSkill(dict, '진창길×')?.skill.id).toBe('200163');
+  });
+
+  it('○가 빠졌거나 다른 글자면 힌트 문구에서만 ○로 보고 확인 필요로 둔다', () => {
+    for (const raw of ['진창길', '진창길이'])
+      expect(matchHintSkill(dict, raw)).toMatchObject({ skill: { id: '200162' }, ambiguous: true });
+    expect(run('진창길의 힌트 Lv이 1 올랐다').hints['200162']).toMatchObject({ uncertain: true });
+    expect(matchHintSkill(dict, '없는 스킬')).toBeNull();
+    expect(matchHintSkill(dict, '방패막이')).toMatchObject({
+      skill: { id: '900002' },
+      ambiguous: false,
+    });
+  });
+
+  it('끝에 붙은 문장 부호는 떼고 찾는다. 부호가 이름의 일부면 그대로 맞는다', () => {
+    expect(run('악동,의 힌트 Lv이 4 올랐다').hints['200411']).toMatchObject({
+      hintLv: 4,
+      uncertain: false,
+    });
+    expect(dict.match('KEEP IT REAL.')).toMatchObject({ score: 1, skill: { id: '900001' } });
   });
 });
