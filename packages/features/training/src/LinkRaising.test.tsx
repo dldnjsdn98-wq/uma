@@ -21,6 +21,7 @@ vi.mock('./data.ts', async () => {
   const { signal } = await import('@preact/signals');
   return {
     names: { card: (id: string) => `카드${id}` },
+    tiers: signal(null),
     scenarios: signal([{ id: 'mujinto', nameKo: '무인도에 어서 오세요' }]),
     skills: signal({}),
   };

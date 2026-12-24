@@ -1,5 +1,6 @@
 /** 육성 세션의 기록(entry)과 상태 타입. 규칙은 `replay.ts` 맨 위 */
 import type { TrainingScenario } from '@uma/schema/data';
+import type { BudgetSkills } from '../budget/index.ts';
 import type { HudAgree } from '@uma/schema/capture';
 import type { EventIndex, SkillDictionary } from './catalog.ts';
 import type { MyEventIndex } from './my-events.ts';
@@ -223,6 +224,8 @@ export interface TrainingContext {
   skills?: SkillDictionary | null;
   /** 내 이벤트 기록(TRN-10): 데이터에서 못 찾은 제목을 다음으로 대조한다 */
   myEvents?: MyEventIndex | null;
+  /** 스킬 계열과 비용. 살 수 있는 줄로 확실히 읽었는지 볼 때 쓴다(D196). 없으면 읽은 획득을 풀지 않는다 */
+  tiers?: BudgetSkills | null;
   /** 시작 화면에서 읽은 시나리오 이름을 맞출 목록. 없으면 읽은 이름은 쓰지 않는다 */
   scenarios?: readonly TrainingScenario[];
 }
