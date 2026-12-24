@@ -62,7 +62,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
   // 시작만 하고 아직 읽거나 적은 것이 없음: 연결을 앞세운다(손으로 적기 시작하면 비킨다)
   const waiting = !!platform.capture && !live.value && !state.value.ended && isBlank(state.value);
   return (
-    <div class={`training-page${live.value ? '' : ' training-page--off'}`}>
+    <div class="training-page">
       {/* 연결 단추는 한 화면에 하나만: 연결 전에는 가운데(ConnectPanel), 그 뒤에는 머리(UI 점검 #24, B4) */}
       <PageHeader
         title={m.title}
