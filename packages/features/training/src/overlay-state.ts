@@ -10,7 +10,7 @@ import { scenarioGimmicks } from '@uma/feature-guides/selectors';
 import type { OverlayState } from '@uma/platform';
 import { getPlatform, intents } from '@uma/runtime';
 import { adviceNow, compareNow } from './advice/advice-state.ts';
-import { catalog, deckEvents, names, scenarios, skills } from './data.ts';
+import { catalog, deckEvents, names, scenarios, skills, tiers } from './data.ts';
 import { cover, eventHeld } from './frame-watch.ts';
 import { deckSlotViews, type DeckSlotView } from './deck-view.ts';
 import { gimmickCards, gimmickScreenOf, type GimmickCard } from './model.ts';
@@ -65,6 +65,7 @@ const snapshot = computed<OverlaySnapshot>(() =>
     cover: cover.value,
     events: deckEvents.value?.index ?? null,
     skills: skills.value,
+    tiers: tiers.value,
     profile: activeGoalProfile.value,
     names,
     attribution: deckEvents.value?.attribution ?? null,

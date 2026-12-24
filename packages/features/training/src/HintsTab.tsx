@@ -35,6 +35,11 @@ const hintColumns = (profile: GoalProfile | null): Column<HintRow>[] => [
             {m.hints.check}
           </Badge>
         )}
+        {r.acquired && (
+          <Badge tone="ok" icon="check">
+            {m.deckSkills.acquired}
+          </Badge>
+        )}
         {r.manual && <Badge tone="neutral">{m.hints.manual}</Badge>}
       </span>
     ),
@@ -97,7 +102,10 @@ export function HintsTab() {
   const rows = hintRows(state.value, skills.value, { tiers: tiers.value }).sort((a, b) => {
     const ga = isImportant(gradeOf(profile, a.skillId));
     const gb = isImportant(gradeOf(profile, b.skillId));
-    return Number(gb) - Number(ga) || b.hintLv - a.hintLv;
+    // 배운 스킬은 아래로
+    return (
+      Number(a.acquired) - Number(b.acquired) || Number(gb) - Number(ga) || b.hintLv - a.hintLv
+    );
   });
   const [adding, setAdding] = useState(false);
   return (

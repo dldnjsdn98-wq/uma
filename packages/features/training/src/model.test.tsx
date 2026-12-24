@@ -162,6 +162,9 @@ describe('표시 계산', () => {
     expect(off.event).toBeNull();
     expect(off.turn).toMatchObject({ label: '클래식 4월 후반', skillPt: 340, mood: '양호' });
     expect(off.hints).toEqual([{ name: '외장 탱크', lv: 1, important: true, uncertain: false }]);
+    // 배운 스킬은 힌트에서 뺀다(D180)
+    const learned = { ...state, acquired: { '200762': { acquired: true, manual: false } } };
+    expect(overlaySnapshot({ ...base, state: learned, eventOnScreen: false }).hints).toEqual([]);
     expect(off.remaining).toEqual([{ label: '서포트 A', remaining: 1, total: 2, important: 0 }]);
     const on = overlaySnapshot({ ...base, eventOnScreen: true });
     expect(on.event!.choices[0]).toMatchObject({
