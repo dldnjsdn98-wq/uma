@@ -1,0 +1,35 @@
+{
+  "note": "인벤 이벤트 선택지 검색기에 없는 이벤트(선택지 없음)를 다른 출처에서 확인해 더한다. 인벤 수집 결과(training-events-kr)와 따로 두어 다시 수집해도 남는다. rewards는 인벤과 같은 문구로 적는다",
+  "items": [
+    {
+      "kind": "support",
+      "ownerId": "30241",
+      "nameKo": "누구를 향한 환호성인가?",
+      "rewards": [
+        "모든 파라미터+5",
+        "전설을 구현한 자의 우정도+10",
+        "모든 지침 게이지+3"
+      ],
+      "source": {
+        "name": "GameTora 서포트 카드 이벤트",
+        "url": "https://gametora.com/ko/umamusume/supports/30241-group",
+        "checkedAt": "2026-12-24"
+      },
+      "reason": "D192. 한국 서버에서 서포트 카드 이벤트로 나왔는데 인벤에 없다. 일본어 이름 その歓声は誰のもの？. 값은 이벤트 효과 증가를 뺀 기본값"
+    },
+    {
+      "kind": "chara",
+      "ownerId": "109701",
+      "nameKo": "Still Dreaming",
+      "rewards": [
+        "파워+5"
+      ],
+      "source": {
+        "name": "GameTora 육성마 이벤트",
+        "url": "https://gametora.com/ko/umamusume/characters/109701-still-in-love",
+        "checkedAt": "2026-12-24"
+      },
+      "reason": "D192. 한국 서버에서 나왔는데 인벤에 없다. 한국에 나온 서포트 487장과 육성마 222장의 GameTora 페이지 가운데 이 제목은 여기에만 있다"
+    }
+  ]
+}
