@@ -8,13 +8,14 @@ import { todayKst, type CardView, type CatalogView, type SupportView } from '@um
 import { isListed } from '@uma/domain/kr-release';
 import { krDates } from '@uma/feature-shell/selectors';
 import { persisted } from '@uma/runtime';
+import { isAssumedOwned } from './assumed.ts';
 import {
   collectionData,
   collectionDataError,
   loadCollectionData,
   retryCollectionData,
 } from './data.ts';
-import { levelOf, SSR } from './ownership.ts';
+import { levelOf, supportStatus } from './ownership.ts';
 import { CARD_ALIASES } from './search.ts';
 import { ownershipStore } from './store.ts';
 
@@ -28,17 +29,20 @@ const ssrMap = computed(
 export interface OwnershipSnapshot {
   /** 보유한 육성 카드 id */
   cards: ReadonlySet<string>;
-  /** 보유한 SSR 서포트 id → 돌파(null = 미입력). R·SR은 들어 있지 않다(항상 보유) */
+  /** 보유한 SSR 서포트 id → 돌파(null = 미입력). R·SR은 들어 있지 않다(`hasSupport`로 본다) */
   ssr: ReadonlyMap<string, LimitBreak>;
 }
 
-function rarityOf(id: string): number | undefined {
+function supportOf(id: string): SupportView | undefined {
   const d = collectionData.value;
-  if (!d) {
-    void loadCollectionData().catch(() => undefined);
-    return undefined;
-  }
-  return d.catalog.support(id)?.rarity;
+  if (!d) void loadCollectionData().catch(() => undefined);
+  return d?.catalog.support(id);
+}
+
+/** 보유 화면의 supportStatus와 같은 규칙. 카탈로그를 읽기 전에는 등록한 SSR만 안다 */
+function statusOf(id: string) {
+  const s = supportOf(id);
+  return supportStatus({ id }, ssrMap.value, !!s && isAssumedOwned(s));
 }
 
 export const ownership = {
@@ -62,26 +66,20 @@ export const ownership = {
   hasCard(id: string): boolean {
     return cardSet.value.has(String(id));
   },
-  /** 서포트 보유: R·SR은 항상 true, SSR은 체크한 것만 */
+  /** 서포트 보유: 한국에 나온 R·SR은 true(안 나온 것은 false), SSR은 체크한 것만 */
   hasSupport(id: string): boolean {
-    const r = rarityOf(String(id));
-    return (r !== undefined && r < SSR) || ssrMap.value.has(String(id));
+    return statusOf(String(id)) !== undefined;
   },
-  /** 서포트 돌파: 미보유 undefined, SSR 미입력 null, R·SR은 4(풀돌 가정) */
+  /** 서포트 돌파: 미보유 undefined, SSR 미입력 null, 나온 R·SR은 4(풀돌 가정) */
   supportLB(id: string): LimitBreak | undefined {
-    const key = String(id);
-    const r = rarityOf(key);
-    if (r !== undefined && r < SSR) return 4;
-    return ssrMap.value.has(key) ? ssrMap.value.get(key)! : undefined;
+    return statusOf(String(id))?.limitBreak;
   },
   /** 계산용 레벨 상한: 미보유·모르는 카드 undefined, SSR 미입력은 0돌 레벨 */
   level(id: string): number | undefined {
-    const key = String(id);
     const d = collectionData.value;
-    const r = rarityOf(key);
-    if (!d || r === undefined) return undefined;
-    const lb = ownership.supportLB(key);
-    return lb === undefined ? undefined : levelOf(r, lb, d.limitBreak);
+    const s = supportOf(String(id));
+    const lb = ownership.supportLB(id);
+    return !d || !s || lb === undefined ? undefined : levelOf(s.rarity, lb, d.limitBreak);
   },
   /** 보유 전체 */
   all(): OwnershipSnapshot {
