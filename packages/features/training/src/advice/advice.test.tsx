@@ -532,6 +532,31 @@ describe('우정·힌트·시나리오(3단계)', () => {
       hintButtons: [true, true, null, false, false],
     });
   });
+  it('다시 누른 훈련의 테두리가 옅어져도 앞서 본 우정을 지우지 않고, 턴이 바뀌면 비운다(D201)', () => {
+    const none = [false, false, false, false, false];
+    const lit = (on: boolean) =>
+      menu('guts', {
+        partners: [
+          { ...face, type: 'guts', band: 'orange', friendship: on },
+          { ...face, friendship: false },
+        ],
+        friendshipButtons: on ? [true, false, false, true, false] : none,
+      });
+    note(lit(true));
+    note(lit(false));
+    expect(M.menuReads.value[0]).toMatchObject({
+      partners: [{ friendship: true }, { friendship: false }],
+      friendshipButtons: [true, false, false, true, false],
+    });
+    expect(A.adviceNow.value.map((a) => a.title)).toEqual(['근성', '스피드']);
+    watchFrame('training-hud', null);
+    readHud({ dateText: '클래식급 4월 후반' }, 2);
+    watchFrame('training-hud', null);
+    expect(M.menuReads.value).toEqual([]);
+    note(lit(false));
+    expect(M.menuReads.value[0]!.friendshipButtons).toEqual(none);
+    expect(A.adviceNow.value.some((a) => a.reason.includes('우정 훈련'))).toBe(false);
+  });
   it('턴 글자보다 먼저 온 새 턴의 값에는 앞 턴의 우정이 섞이지 않는다', () => {
     note(menu('guts', full));
     watchFrame('training-hud', null);

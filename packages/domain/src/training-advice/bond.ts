@@ -28,14 +28,17 @@ export function friendshipCount(read: TrainingMenuRead): number | null {
   return on.filter((x) => x).length || (on.includes(null) ? null : 0);
 }
 
-/** 우정 훈련인지. 나중에 읽은 단추가 먼저이고, 단추를 모르면 눌러 본 훈련의 얼굴로 안다. 모르면 null */
+/**
+ * 우정 훈련인지. 테두리는 숨 쉬듯 옅어져 있는데도 '없음'으로 읽힐 때가 있다(D201). 그래서 이번 턴에 단추나 얼굴에서 한 번이라도
+ * 보았으면 우정 훈련이다. 본 적이 없으면 단추, 단추를 모르면 눌러 본 훈련의 얼굴로 안다. 모르면 null
+ */
 export function friendshipOf(menus: readonly TrainingMenuRead[], stat: StatName): boolean | null {
   const k = STAT_KEYS.indexOf(stat);
-  const button = menus.findLast((r) => r.friendshipButtons?.[k] != null)?.friendshipButtons?.[k];
-  if (button != null) return button;
+  const buttons = menus.map((r) => r.friendshipButtons?.[k]);
   const read = menus.findLast((r) => r.selected === stat);
-  const count = read && friendshipCount(read);
-  return count == null ? null : count > 0;
+  const count = read ? friendshipCount(read) : null;
+  if (buttons.includes(true) || count) return true;
+  return buttons.includes(false) || count === 0 ? false : null;
 }
 
 export interface BondCount {

@@ -85,7 +85,7 @@ export function adviceView(a: Advice, supportName: SupportName): AdviceView {
         title: t.island.evalTurns(a.evalTurns),
         reason: a.fills.length
           ? t.island.fills(a.fills.map(statName).join(', '))
-          : t.island.unfilled,
+          : t.island.pace[a.pace],
         help: t.island.help,
       };
     case 'hint-buttons':
