@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** 덱 화면이 무엇을 기다리는지, 실패하면 무엇을 다시 시도하는지 */
-import { signal } from '@preact/signals';
+import { signal, type Signal } from '@preact/signals';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import type { GoalProfile } from '@uma/schema/goal';
@@ -23,6 +23,17 @@ vi.mock('@uma/feature-collection/selectors', async (original) => ({
     return of('ownership');
   },
 }));
+vi.mock('@uma/feature-shell/selectors', async (original) => ({
+  ...(await original<object>()),
+  get krCalibration() {
+    return of('calibration');
+  },
+  /** 보정하면 예상일을 그날로 당긴다 */
+  krDates: (d: { krEstimated: string | null }) => {
+    const to = (of('calibration') as { value: string | null }).value;
+    return to && d.krEstimated ? { ...d, krEstimated: to } : d;
+  },
+}));
 vi.mock('./data.ts', () => ({ loadDeckData: () => (of('load') as () => Promise<unknown>)() }));
 vi.mock('./actions.ts', () => ({
   save: () => {},
@@ -42,6 +53,8 @@ let status: ReturnType<typeof signal<string>>;
 let ready: ReturnType<typeof signal<boolean>>;
 let ownershipError: ReturnType<typeof signal<unknown>>;
 let loaded: ReturnType<typeof signal<boolean>>;
+let ssr: Signal<Map<string, number>>;
+let calibration: Signal<string | null>;
 
 beforeEach(() => {
   load.mockReset().mockResolvedValue(data);
@@ -52,18 +65,20 @@ beforeEach(() => {
   ownershipError = signal<unknown>(null);
   loaded = signal(true);
   const cards = new Set<string>();
-  const ssr = new Map<string, number>();
+  ssr = signal(new Map());
+  calibration = signal<string | null>(null);
   fake.value = {
     profile: goal,
     status,
+    calibration,
     load,
     deckState: { value: signal<DeckState>(DEFAULT_DECK_STATE), loaded },
     ownership: {
       ready,
       error: ownershipError,
       retry: retryOwnership,
-      all: () => ({ cards, ssr }),
-      hasSupport: () => false,
+      all: () => ({ cards, ssr: ssr.value }),
+      hasSupport: (id: string) => ssr.value.has(id),
       supportLB: () => undefined,
     },
   };
@@ -134,6 +149,40 @@ describe('덱 화면 상태', () => {
     expect(screen.getByText('목표를 계산하지 못했어요')).toBeTruthy();
     await click('목표 정하기');
     expect(location.hash).toBe('#/goal');
+  });
+
+  describe('본육성 덱을 연 채로 바뀌면 칸 선택기에 바로 나온다(D234)', () => {
+    /** 칸 선택기를 열어 나온 카드 이름 */
+    const options = async (slot: number) => {
+      const input = screen.getAllByRole('combobox')[slot]!;
+      await step(() => input.focus());
+      const names = screen.queryAllByRole('option').map((o) => o.textContent);
+      await step(() => input.blur());
+      return names.join();
+    };
+    const openMain = async (dates?: object) => {
+      const { catalog } = data;
+      const supports = catalog.supports.map((s) =>
+        s.id === '30001' && dates ? { ...s, dates: { ...s.dates, ...dates } } : s,
+      );
+      load.mockResolvedValue({ ...data, catalog: { ...catalog, supports } });
+      await open();
+      await click('본육성 덱', 'tab');
+    };
+
+    it('보유를 바꿈', async () => {
+      await openMain();
+      expect(await options(0)).not.toContain('서포트30001');
+      await step(() => void (ssr.value = new Map([['30001', 4]])));
+      expect(await options(0)).toContain('서포트30001');
+    });
+
+    it('일정 보정을 늦게 읽음', async () => {
+      await openMain({ krDate: null, krEstimated: '2999-01-01' });
+      expect(await options(5)).not.toContain('서포트30001');
+      await step(() => void (calibration.value = '2026-01-01'));
+      expect(await options(5)).toContain('서포트30001');
+    });
   });
 
   it('고른 탭은 화면을 나갔다 와도 남는다', async () => {

@@ -9,7 +9,7 @@ import type { Card, Support } from '@uma/schema/data';
 import { FACTOR_TONE } from '@uma/schema/factors';
 import type { SkillGrade } from '@uma/schema/goal';
 import { acquisition, type AcquireRoute } from '../deck/index.ts';
-import type { SkillEntry, SkillIndex } from '../skills/index.ts';
+import { isWeakness, type SkillIndex } from '../skills/index.ts';
 import type { ClassifiedFactor } from './evaluate.ts';
 
 /** 스킬을 얻을 수 있는 길 하나 */
@@ -75,9 +75,6 @@ export interface FactorOverlap {
   /** 이 스킬이나 같은 계열이 목표에 도움이 되거나 사용자가 필수로 정했다 */
   useful: boolean;
 }
-
-const isWeakness = (s: Pick<SkillEntry, 'name' | 'harm'>) =>
-  s.harm === 'penalty' || s.name.endsWith('×');
 
 /**
  * 출처를 따질 흰 인자의 스킬 id. 아니면 null:

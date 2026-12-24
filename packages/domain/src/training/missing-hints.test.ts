@@ -13,6 +13,7 @@ import {
   EVENT_OVER_MS,
   isFactorRun,
   missingHints,
+  remainingEvents,
   replay,
   type EventIndex,
   type MissingHintInput,
@@ -360,5 +361,73 @@ describe('인자작에서 뺀 스킬(TRN-14)', () => {
     expect(isFactorRun(planned('9'), null)).toBe(false);
     // 인자작을 불러온 뒤 손으로 본육성 덱으로 바꿨다
     expect(isFactorRun(planned('3'), { mainDeck: six, factorDeck: other })).toBe(false);
+  });
+});
+
+describe('카드별 남은 이벤트도 같은 판정을 쓴다(D233)', () => {
+  const index = buildEventIndex({
+    supports: [
+      {
+        id: A,
+        file: events([
+          event('s1', '첫째 이야기', [[START]], 1),
+          event('s2', '둘째 이야기', [[RAIN]], 2),
+          event('s3', '셋째 이야기', [[BITE]], 3),
+        ]),
+      },
+    ],
+  });
+  const run = (...bodies: TrainingEntryBody[]) => {
+    const s = replay(
+      [{ kind: 'deck' as const, deck: { supports: [A], trainee: null } }, ...bodies].map(
+        (b, i) => ({ key: `event:e${i}`, at: i * 100, ...b, seq: i + 1 }) as TrainingEntry,
+      ),
+      { events: index, skills: dict },
+    );
+    return remainingEvents(s, index)[0]!;
+  };
+  const seen = (eventId: string): TrainingEntryBody => ({
+    kind: 'mark-event',
+    eventId,
+    seen: true,
+  });
+
+  it('못 읽고 지나간 단계는 남은 수와 남은 힌트에서 빼고, 목록에는 표시해 남긴다', () => {
+    expect(run()).toMatchObject({ total: 3, remaining: 3 });
+    const o = run(seen('s2'));
+    expect(o).toMatchObject({ total: 3, remaining: 1, remainingHintSkills: [BITE] });
+    expect(o.events.map((e) => [e.id, e.seen, e.gone])).toEqual([
+      ['s1', false, true],
+      ['s2', true, false],
+      ['s3', false, false],
+    ]);
+  });
+  it('직접 본 것으로 체크하면 지나감 표시가 사라지고, 뒤 단계의 체크를 풀면 다시 남는다', () => {
+    expect(run(seen('s2'), seen('s1')).events[0]).toMatchObject({ seen: true, gone: false });
+    const back = run(seen('s2'), { kind: 'mark-event', eventId: 's2', seen: false });
+    expect(back).toMatchObject({ remaining: 3 });
+  });
+  it('확실하지 않으면 남은 것으로 센다', () => {
+    const s = replay(
+      [
+        {
+          key: 'd',
+          at: 0,
+          seq: 1,
+          kind: 'deck',
+          deck: { supports: [A], trainee: null },
+        } as TrainingEntry,
+      ],
+      { events: index, skills: dict },
+    );
+    const unsure = {
+      ...s,
+      seen: { s2: { eventId: 's2', at: 1, key: 'e1' } },
+      reads: { s2: { sure: false, got: [] } },
+    } as unknown as typeof s;
+    expect(remainingEvents(unsure, index)[0]).toMatchObject({
+      remaining: 2,
+      remainingHintSkills: [START, BITE],
+    });
   });
 });

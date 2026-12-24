@@ -757,6 +757,32 @@ describe('힌트 표 필요 Pt = 구입장 계산(상위 단계는 하위 합산
     expect(hintsForBudget(s, bad)).toEqual([]);
     expect(learnedForBudget(s, bad)).toEqual(['200332']);
   });
+  it('진화한 스킬을 배웠으면 진화 전 스킬과 그 아래 단계도 배운 것이다(D227)', () => {
+    const evolved = {
+      ...tiers,
+      byId: (id: string) =>
+        id === 'evo'
+          ? { id, name: '진화', cost: 0, evolvesFrom: { skillId: '200331' } }
+          : tiers.byId(id),
+    };
+    const log = (...more: TrainingEntryBody[]) =>
+      replay(
+        [
+          E('a', { kind: 'set-hint', skillId: '200331', hintLv: 2 }),
+          E('b', { kind: 'set-hint', skillId: '200332', hintLv: 1 }),
+          E('c', { kind: 'set-acquired', skillId: 'evo', acquired: true }),
+          ...more.map((b, i) => E(`x${i}`, b)),
+        ],
+        ctx,
+      );
+    const s = log();
+    expect(hintsForBudget(s, evolved)).toEqual([]);
+    expect(learnedForBudget(s, evolved).sort()).toEqual(['200331', '200332']);
+    expect(hintRows(s, skills, { tiers: evolved }).every((r) => r.acquired)).toBe(true);
+    // 직접 고친 값이 먼저다
+    const no = log({ kind: 'set-acquired', skillId: '200331', acquired: false });
+    expect(hintsForBudget(no, evolved).map((h) => h.skillId)).toContain('200331');
+  });
   it('계열 사전이 없으면 힌트 할인만', () => {
     expect(hintRows(hints({ '200331': 2 }), skills)[0]!.cost).toBe(160);
   });

@@ -13,21 +13,35 @@ function agreed<V>(values: readonly (V | null | undefined)[]): V | null {
 /** 합친 값. 육성 우마무스메는 사용자가 고르므로 따로 합친다(mergeCards) */
 export type MergedReads = Omit<PhotoRead, 'tab' | 'cardIds'>;
 
+type Stats = PhotoRead['stats'];
+const STAT_KEYS = ['speed', 'stamina', 'power', 'guts', 'wit'] as const;
+/** 함께 읽은 스탯이 이만큼 다르면 다른 주자다. 하나는 잘못 읽은 것일 수 있다 */
+const OTHER_STATS = 2;
+
+const statsDiffer = (a: Stats, b: Stats) =>
+  STAT_KEYS.filter((k) => a[k] != null && b[k] != null && a[k] !== b[k]).length >= OTHER_STATS;
+
+/** 두 후보 목록이 서로 다른 우마무스메인지. 한쪽이라도 모르면 아니다 */
+export const cardsDiffer = (a: readonly string[], b: readonly string[]) =>
+  a.length > 0 && b.length > 0 && !a.some((id) => b.includes(id));
+
 /**
- * 사진마다 찾은 후보를 좁힌다. 머리가 안 보인 사진은 세지 않는다.
- * 겹치는 후보가 하나도 없으면 다른 우마무스메의 사진이 섞인 것이다(mixed)
+ * 사진마다 찾은 후보를 좁힌다. 머리가 안 보인 사진은 후보에서 세지 않는다.
+ * 겹치는 후보가 하나도 없거나, 어느 두 장의 스탯이 여럿 다르면 다른 주자의 사진이 섞인 것이다(mixed)
  */
-export function mergeCards(reads: readonly Pick<PhotoRead, 'cardIds'>[]): {
+export function mergeCards(reads: readonly Pick<PhotoRead, 'cardIds' | 'stats'>[]): {
   cardIds: string[];
   mixed: boolean;
 } {
   const seen = reads.map((r) => r.cardIds).filter((ids) => ids.length > 0);
   const cardIds = (seen[0] ?? []).filter((id) => seen.every((ids) => ids.includes(id)));
-  return { cardIds, mixed: seen.length > 0 && cardIds.length === 0 };
+  const mixed =
+    (seen.length > 0 && cardIds.length === 0) ||
+    reads.some((a, i) => reads.slice(i + 1).some((b) => statsDiffer(a.stats, b.stats)));
+  return { cardIds: mixed ? [] : cardIds, mixed };
 }
 
 export function mergeReads(reads: readonly PhotoRead[]): MergedReads {
-  const statKeys = ['speed', 'stamina', 'power', 'guts', 'wit'] as const;
   const aptKeys = new Set(reads.flatMap((r) => Object.keys(r.aptitudes) as AptitudeKey[]));
   const exact = new Set(reads.flatMap((r) => r.skills.exact));
   const guess = new Map(
@@ -35,7 +49,7 @@ export function mergeReads(reads: readonly PhotoRead[]): MergedReads {
   );
   return {
     stats: Object.fromEntries(
-      statKeys.map((k) => [k, agreed(reads.map((r) => r.stats[k]))]),
+      STAT_KEYS.map((k) => [k, agreed(reads.map((r) => r.stats[k]))]),
     ) as PhotoRead['stats'],
     aptitudes: Object.fromEntries(
       [...aptKeys].flatMap((k) => {
@@ -76,3 +90,19 @@ export function applyReads(runner: Runner, { stats, aptitudes, skills }: MergedR
   for (const id of fresh) review.add(skillKey(id));
   return { ...next, skillIds: [...runner.skillIds, ...fresh], review: [...review] };
 }
+
+/** 주자에 남은 확인 안 한 스탯이 이번 사진과 여럿 다른지. 그러면 앞서 읽은 것은 다른 주자의 값이다 */
+export function hasOtherReads(runner: Runner, { stats }: Pick<MergedReads, 'stats'>): boolean {
+  const pending = Object.fromEntries(
+    STAT_KEYS.map((k) => [k, runner.review.includes(statKey(k)) ? runner.stats[k] : null]),
+  ) as Stats;
+  return statsDiffer(pending, stats);
+}
+
+/** 사진을 넣어 새로 생기거나 바뀐 값의 수 */
+export const countChanged = (before: Runner, after: Runner): number =>
+  STAT_KEYS.filter((k) => before.stats[k] !== after.stats[k]).length +
+  (Object.keys(after.aptitudes) as AptitudeKey[]).filter(
+    (k) => before.aptitudes[k] !== after.aptitudes[k],
+  ).length +
+  after.skillIds.filter((id) => !before.skillIds.includes(id)).length;

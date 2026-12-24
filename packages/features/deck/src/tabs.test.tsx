@@ -184,6 +184,21 @@ describe('인자작 덱 탭', () => {
     const help = screen.getAllByRole('tooltip').map((t) => t.textContent);
     expect(help.join()).toContain('부모로 계승해야 얻어요');
     expect(help.join()).toContain(first!.display.label);
+
+    // '미출시 항목 포함'을 끄면 아직 나오지 않은 카드는 부모 후보로 보이지 않는다(D223)
+    cleanup();
+    const dates = { krDate: null, krEstimated: '2999-01-01', jpDate: '2026-01-01' };
+    const later = { ...over.catalog, cards: [{ ...cards[0]!, dates }, ...rest] };
+    const show = async (includeUpcoming: boolean) => {
+      render(<Page tab="factor" over={{ data: { ...over, catalog: later }, includeUpcoming }} />);
+      const line = within(screen.getByRole('region', { name: '필수 스킬' }));
+      await click(line.getByRole('button', { name: /^계승/ }));
+      const text = screen.getAllByRole('tooltip').map((t) => t.textContent);
+      cleanup();
+      return text.join();
+    };
+    expect(await show(false)).toMatch(/부모로 계승해야 얻어요$/);
+    expect(await show(true)).toContain(first!.display.label);
   });
 
   it('필수 스킬이 많으면 접어 둔다', async () => {
