@@ -70,7 +70,7 @@ function Marks({
 }) {
   const w = m.advice.training;
   const label = [
-    ...(friendship ? [w.friendship(friendship)] : []),
+    ...(friendship ? [w.friendship(null)] : []),
     ...(bond ? [w.bond(bond, bondMore)] : []),
     ...(bondUnknown ? [t.bondUnknown] : []),
     ...(hint ? [t.hint] : []),

@@ -19,6 +19,11 @@ export type AdviceTurn = Pick<
   'turn' | 'turnsLeft' | 'stats' | 'skillPt' | 'mood' | 'energy'
 >;
 
+/** friendship = 얼굴의 무지개 테두리(우정 훈련). 가려졌으면 null, 옛 기록에는 없음 */
+export type TrainingFace = TrainingPartner & { friendship?: boolean | null };
+/** done = 이미 `계획 달성!`(이때 left는 null). left 0은 이 훈련으로 채운다는 뜻이다 */
+export type IslandRead = TrainingIsland & { done?: boolean };
+
 /** 훈련 메뉴에서 읽은 값 하나(인식 사건 `training-menu`의 값). 선택 칸은 없으면 '모름' */
 export interface TrainingMenuRead {
   selected: StatName;
@@ -27,10 +32,12 @@ export interface TrainingMenuRead {
   skillPt: number | null;
   /** % */
   failRate: number | null;
-  partners?: readonly TrainingPartner[];
+  partners?: readonly TrainingFace[];
   /** 훈련 단추 다섯의 `!`(`STAT_KEYS` 순). 가려졌으면 null */
   hintButtons?: readonly (boolean | null)[];
-  island?: TrainingIsland;
+  /** 훈련 단추 다섯의 무지개 테두리(우정 훈련). 가려졌으면 null */
+  friendshipButtons?: readonly (boolean | null)[];
+  island?: IslandRead;
 }
 
 export interface AdviceSupport {
@@ -87,7 +94,8 @@ export type AdviceGroup = (typeof ADVICE_GROUPS)[number];
 
 /** 훈련을 말하는 이유 하나 */
 export type TrainingReason =
-  | { kind: 'friendship'; count: number }
+  /** count = 우정 훈련을 켜는 서포트 수. 얼굴을 못 읽었으면 null */
+  | { kind: 'friendship'; count: number | null }
   /** more = 색을 모르는 게이지가 있어 더 많을 수 있음 */
   | { kind: 'bond'; count: number; more: boolean }
   /** supportId = 힌트를 주는 카드(하나로 좁혀졌을 때만). names = 그 카드(모르면 덱)에 남은 필수·핵심 힌트 */
@@ -101,6 +109,14 @@ export type Advice =
   | { kind: 'low-mood'; mood: Mood; camp: boolean }
   /** 눌러 본 훈련 하나와 그 이유 모두(중요한 순). failRate를 못 읽었으면 null */
   | { kind: 'training'; stat: StatName; reasons: TrainingReason[]; failRate: number | null }
+  /** 아직 안 눌러 본 우정 훈련들. hint = 그 가운데 `!`도 뜬 훈련과 덱에 남은 필수·핵심 힌트 */
+  | {
+      kind: 'friendship-buttons';
+      stats: StatName[];
+      hint: { stats: StatName[]; names: string[] } | null;
+    }
+  /** 무인도: 평가회 전에 건설 계획을 채울 여유가 없음. fills = 눌러 본 훈련 가운데 이번에 채우는 것 */
+  | { kind: 'island-plan'; evalTurns: number; fills: StatName[] }
   /** 아직 안 눌러 본, `!`가 뜬 훈련들. names = 덱에 남은 필수·핵심 힌트 */
   | { kind: 'hint-buttons'; stats: StatName[]; names: string[] }
   | { kind: 'stat-gap'; first: StatGap; second: StatGap | null }

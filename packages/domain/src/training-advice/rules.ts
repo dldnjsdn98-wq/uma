@@ -12,6 +12,7 @@ import {
   inCampMonths,
   LAST_YEAR_TURN,
 } from './limits.ts';
+import { SCENARIO_RULES } from './scenario.ts';
 import {
   STAT_KEYS,
   type Advice,
@@ -158,6 +159,7 @@ export const ADVICE_RULES: readonly (
 )[] = [
   { group: 'condition', rules: [lowEnergy, campReady, lowMood] },
   { group: 'skills', rules: [buyBeforeEnd] },
+  { group: 'scenario', rules: SCENARIO_RULES },
   { group: 'trainings' },
   { group: 'stats', rules: [statGap] },
   { group: 'skills', rules: [buySkills] },
