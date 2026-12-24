@@ -4,6 +4,7 @@ import {
   hasChoices,
   matchEventTitle,
   plannedNow,
+  choiceHints,
   summarizeChoice,
 } from '@uma/domain/training';
 import { Badge, Button, Chip, ChipGroup, EmptyState } from '@uma/ui';
@@ -99,7 +100,7 @@ export function HelperTab() {
               </span>
               <ChipGroup label={label}>
                 {effects.map((t) => {
-                  const hint = sum.hints.find((h) => t.includes(h.name));
+                  const hint = choiceHints(sum).find((h) => t.includes(h.name));
                   const imp = hint && isImportant(gradeOf(profile, hint.skillId));
                   return (
                     <Chip key={t} {...(imp ? { icon: 'star' as const } : {})}>

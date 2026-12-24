@@ -90,7 +90,8 @@ const plan = (eventId: string, skillIds: string[], over: Partial<PlannedChoice> 
   skillIds,
   ...over,
 });
-const run = (
+const runWith = (
+  events: typeof index,
   choices: PlannedChoice[],
   ...bodies: (TrainingEntryBody & { at?: number; key?: string })[]
 ) =>
@@ -100,8 +101,10 @@ const run = (
       { kind: 'plan-choices' as const, choices },
       ...bodies,
     ].map((b, i) => ({ key: `k${i}`, at: i * 100, ...b, seq: i + 1 }) as TrainingEntry),
-    { events: index, skills },
+    { events, skills },
   );
+const run = (choices: PlannedChoice[], ...bodies: Parameters<typeof runWith>[2][]) =>
+  runWith(index, choices, ...bodies);
 const seen = (title: string, n = 1) => ({
   kind: 'event' as const,
   title,
@@ -178,6 +181,42 @@ describe('지금 이벤트에서 정한 선택지(TRN-11)', () => {
   it('다시 불러오면 통째로 바뀐다', () => {
     const s = run([plan('e1', [SK.a])], { kind: 'plan-choices', choices: [] }, seen(E1));
     expect(s.planned).toEqual([]);
+  });
+});
+
+describe('조건이 맞아야 더해 받는 스킬', () => {
+  const P1 = '조건이 붙은 하루';
+  // 힌트 a는 늘 받고, 힌트 b는 조건이 맞아야 더해 받는다
+  const extra = {
+    ...event('p1', '조건이 붙은 하루', null, [[]]),
+    choices: [
+      {
+        index: 0,
+        label: null,
+        kind: 'choice',
+        outcomes: [
+          { when: null, rewards: [hint(SK.a)], raw: [] },
+          { when: '정열 존 상태일 때', rewards: [hint(SK.b)], raw: [] },
+        ],
+      },
+      { index: 1, label: null, kind: 'choice', outcomes: [{ when: null, rewards: [], raw: [] }] },
+    ],
+  } as TrainingEvent;
+  const index = buildEventIndex({ supports: [{ id: '30001', file: file([extra]) }] });
+  const run = (skillIds: string[], ...bodies: Parameters<typeof runWith>[2][]) =>
+    runWith(index, [plan('p1', skillIds)], ...bodies);
+  it('늘 받는 스킬만 정했으면 갈리지 않고, 조건부 스킬이 있으면 갈린다', () => {
+    expect(plannedNow(run([SK.a], seen(P1)), index)?.branched).toBe(false);
+    expect(plannedNow(run([SK.a, SK.b], seen(P1)), index)?.branched).toBe(true);
+  });
+  it('두 힌트를 함께 읽어도 다른 선택지로 보지 않고, 조건부 스킬만 없으면 확실하지 않다고 한다', () => {
+    const p = [SK.a, SK.b];
+    const both = run(p, seen(P1), got('외장 탱크'), { ...got('좋은 출발'), key: 'c1:hint:e1:2' });
+    expect(missedSkills(both, index)).toEqual([]);
+    const one = run(p, seen(P1), got('외장 탱크'), hud(EVENT_OVER_MS * 2));
+    expect(missedSkills(one, index)).toMatchObject([
+      { skillId: SK.b, reason: 'not-read', sure: false },
+    ]);
   });
 });
 

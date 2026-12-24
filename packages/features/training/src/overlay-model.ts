@@ -10,6 +10,7 @@ import {
   missedSkills,
   plannedNow,
   remainingEvents,
+  choiceHints,
   summarizeChoice,
   variesByCard,
   type EventIndex,
@@ -187,7 +188,7 @@ function shownEvent(
           return {
             label: labels[known.event.choices.indexOf(c)] ?? m.helper.choice(c.index),
             effects: describeChoice(sum),
-            important: sum.hints.some((h) => isImportant(gradeOf(i.profile, h.skillId))),
+            important: choiceHints(sum).some((h) => isImportant(gradeOf(i.profile, h.skillId))),
             ...(planned?.choiceIndex === c.index ? { planned: plannedView(planned) } : {}),
           };
         }),

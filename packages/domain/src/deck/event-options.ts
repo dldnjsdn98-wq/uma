@@ -5,7 +5,13 @@
  * 끊는 선택지를 고르면 뒤 단계의 스킬을 못 얻는다. 앞 단계의 선택이 조건인 갈래도 그 선택과 함께만 얻는다. 한 선택지의 결과가 갈리면 결과마다 따로 본다. 확률이라 "얻을 수 있음"이지 획득 보장이 아니다.
  */
 import type { EventChoice, TrainingEvent } from '@uma/schema/data';
-import { chainOrder, chainStep, circledNumber, endsChain } from '../event-chain/index.ts';
+import {
+  chainOrder,
+  chainStep,
+  choiceResults,
+  circledNumber,
+  endsChain,
+} from '../event-chain/index.ts';
 
 export interface EventSkill {
   skillId: string;
@@ -81,14 +87,20 @@ function branchesOf(
   wanted: ReadonlySet<string>,
 ): Branch[] {
   return event.choices.flatMap((c) => {
-    const levels = c.outcomes.map((o) => {
+    const { results, extras } = choiceResults(c);
+    const levelsOf = (o: (typeof results)[number]) => {
       const lv = new Map<string, number | null>();
       for (const r of o.rewards)
         if (r.type === 'skillHint' && r.skillId !== null && wanted.has(r.skillId))
           lv.set(r.skillId, lower(lv.get(r.skillId) ?? null, r.hintLv));
       return lv;
-    });
-    return c.outcomes.map((o, i): Branch => {
+    };
+    const levels = results.map(levelsOf);
+    // 조건이 맞으면 더해 받는 스킬
+    const added = extras.flatMap((o) =>
+      [...levelsOf(o)].map(([id, lv]) => ({ id, lv, when: o.when })),
+    );
+    return results.map((o, i): Branch => {
       const ends = chained && endsChain(o);
       return {
         ends,
@@ -101,18 +113,25 @@ function branchesOf(
           label: c.label,
           // 하나뿐인 선택지에 문구가 있으면 고르는 것이 아니라 발생 조건이다
           kind: c.kind === 'choice' && event.choices.length === 1 ? 'condition' : c.kind,
-          mayEndChain: !ends && chained && c.outcomes.some(endsChain),
-          skills: [...levels[i]!].map(([skillId, hintLv]): EventSkill => {
-            const conditional = levels.some((lv) => !lv.has(skillId));
-            return {
-              skillId,
-              hintLv: conditional
-                ? hintLv
-                : levels.reduce((n, lv) => lower(n, lv.get(skillId)!), hintLv),
-              conditional,
-              when: conditional && o.when !== '또는' ? o.when : null,
-            };
-          }),
+          mayEndChain: !ends && chained && [...results, ...extras].some(endsChain),
+          skills: [
+            ...[...levels[i]!].map(([skillId, hintLv]): EventSkill => {
+              const conditional = levels.some((lv) => !lv.has(skillId));
+              return {
+                skillId,
+                hintLv: conditional
+                  ? hintLv
+                  : levels.reduce((n, lv) => lower(n, lv.get(skillId)!), hintLv),
+                conditional,
+                when: conditional && o.when !== '또는' ? o.when : null,
+              };
+            }),
+            ...added
+              .filter(
+                (x, k) => !levels[i]!.has(x.id) && added.findIndex((y) => y.id === x.id) === k,
+              )
+              .map((x) => ({ skillId: x.id, hintLv: x.lv, conditional: true, when: x.when })),
+          ],
         },
       };
     });
