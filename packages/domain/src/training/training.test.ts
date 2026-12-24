@@ -2232,6 +2232,26 @@ describe('고르기만 한 스킬의 획득 풀기(D196, 실기기 APK 130)', ()
     expect(acquired([picked, line('k2', 200, 84)], { tiers: null })).toEqual(['1']);
   });
 
+  it('○를 배운 자리의 ◎를 ○로 잘못 읽어도, 비용으로 가릴 수 없으면 풀지 않는다', () => {
+    const list = [
+      { id: 'hi', name: '마일 직선◎', cost: 110 },
+      { id: 'lo', name: '마일 직선○', cost: 100 },
+    ];
+    const over = {
+      skills: buildSkillDictionary(list),
+      tiers: {
+        byId: (id: string) => list.find((s) => s.id === id),
+        family: () => ['hi', 'lo'],
+        lower: (id: string) => (id === 'hi' ? ['lo'] : []),
+      },
+    };
+    const lo = (key: string, at: number, cost: number | null) =>
+      line(key, at, cost, 3, '마일 직선○');
+    // Lv 3의 66 Pt는 ○에 상태 할인 4%일 수도, ◎에 10%일 수도 있다. 70 Pt는 ○뿐이다
+    expect(acquired([lo('k1', 100, null), lo('k2', 200, 66)], over)).toEqual(['lo']);
+    expect(acquired([lo('k1', 100, null), lo('k2', 200, 70)], over)).toEqual([]);
+  });
+
   it('사용자가 적은 획득은 그대로다', () => {
     const tick = E('m', { kind: 'set-acquired', skillId: '1', acquired: true });
     expect(acquired([picked, tick, line('k2', 200, 84)])).toEqual(['1']);
