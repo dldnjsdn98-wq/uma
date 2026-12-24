@@ -12,6 +12,21 @@ interface Noted extends TrainingMenuRead {
   turn: number | null;
   /** 받은 때까지 처리한 육성 화면 수. 덮여 있었으면 null */
   frame: number | null;
+  /** 이 사건에 있던 칸만. 이어 쓴 칸이 없으면 없음 */
+  own?: Seen;
+}
+
+/** 화면이 가려지면 사건에 없는 칸(3단계) */
+type Seen = Pick<TrainingMenuRead, 'partners' | 'hintButtons' | 'island'>;
+const seenOf = ({ partners, hintButtons, island }: Seen): Seen => ({
+  ...(partners ? { partners } : {}),
+  ...(hintButtons ? { hintButtons } : {}),
+  ...(island ? { island } : {}),
+});
+/** 같은 턴에 다시 눌렀는데 가려졌으면 앞서 읽은 값을 쓴다 */
+function carry(own: Seen, prev: Seen): Seen {
+  const buttons = own.hintButtons?.map((b, k) => b ?? prev.hintButtons?.[k] ?? null);
+  return { ...seenOf(prev), ...own, ...(buttons ? { hintButtons: buttons } : {}) };
 }
 
 /** 이번 턴에 눌러 본 순서대로(같은 훈련은 나중 값) */
@@ -36,16 +51,31 @@ export function leftTrainingMenu(
 /** 훈련 하나를 읽음. turn = 지금 기록의 마지막 턴. 같은 훈련이 다시 오면(못 읽은 칸을 나중에 읽음) 바꾼다 */
 export function noteTrainingMenu(r: TrainingMenuRead, turn: number | null): void {
   const { selected, gains, skillPt, failRate } = r;
+  const own = seenOf(r);
+  const prev = menuReads.peek().find((x) => x.selected === selected && x.turn === turn);
   const noted: Noted = {
     selected,
     gains: [...gains],
     skillPt,
     failRate,
+    ...(prev ? { ...carry(own, prev), own } : own),
     turn,
     frame: cover.peek() === 'hud' ? null : hudRead.peek(),
   };
   menuReads.value = [...menuReads.peek().filter((x) => x.selected !== selected), noted];
 }
+
+/** 새 턴의 것이었다: 앞 턴에서 이어 쓴 칸을 버린다 */
+const withoutCarried = ({
+  partners: _p,
+  hintButtons: _h,
+  island: _i,
+  own,
+  ...x
+}: Noted): Noted => ({
+  ...x,
+  ...own,
+});
 
 let last: { turn: number | null; frame: number; session: string | null } | null = null;
 /**
@@ -68,6 +98,7 @@ export function settleTrainingMenu(
   // 새 턴: 그 턴에 받은 것과, 같은 프레임에서 턴 글자보다 먼저 받은 것만 남긴다
   menuReads.value = menuReads
     .peek()
-    .filter((x) => x.turn === turn || (x.frame === prev.frame && frame === prev.frame + 1));
+    .filter((x) => x.turn === turn || (x.frame === prev.frame && frame === prev.frame + 1))
+    .map((x) => (x.turn === turn || !x.own ? x : withoutCarried(x)));
   return menuReads.peek().filter((x) => x.turn !== turn);
 }

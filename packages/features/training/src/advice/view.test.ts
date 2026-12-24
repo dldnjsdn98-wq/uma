@@ -30,5 +30,34 @@ describe('추천 문구', () => {
       { kind: 'key-events', supportId: 'x', names: ['충동'] },
       ['알 수 없는 카드 이벤트 남음', '충동'],
     ],
+    [
+      {
+        kind: 'training',
+        stat: 'speed',
+        failRate: 3,
+        reasons: [
+          { kind: 'friendship', count: 1 },
+          { kind: 'bond', count: 3, more: true },
+          { kind: 'hint', supportId: 's1', names: ['충동', '집중력'] },
+        ],
+      },
+      [
+        '스피드',
+        '우정 훈련 · 우정 쌓을 서포트 3명 이상 · 키타산 블랙 힌트, 남은 핵심 충동 외 1개 · 실패 3%',
+      ],
+    ],
+    [
+      {
+        kind: 'training',
+        stat: 'wit',
+        failRate: null,
+        reasons: [{ kind: 'hint', supportId: null, names: ['충동'] }],
+      },
+      ['지능', '힌트 표시, 덱에 남은 핵심 충동 · 실패율 못 읽음'],
+    ],
+    [
+      { kind: 'hint-buttons', stats: ['power', 'guts'], names: ['충동'] },
+      ['파워, 근성', '힌트 표시, 덱에 남은 핵심 충동'],
+    ],
   ])('%o', (a, want) => expect(view(a)).toEqual(want));
 });
