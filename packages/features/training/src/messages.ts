@@ -295,6 +295,8 @@ export const m = {
     unknown: '알 수 없음',
     noIndividuals: '인자 평가에 저장한 개체가 없어요',
     nothing: '이 기록에는 넘길 정보가 없어요',
+    loading: '기록을 읽는 중',
+    notReady: '자료를 불러오지 못해 연결할 수 없어요',
     done: (name: string) => `${name}에 연결했어요`,
     failed: '연결하지 못했어요',
     noScenario: '시나리오 모름',

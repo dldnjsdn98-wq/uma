@@ -49,7 +49,7 @@ export function MyEventView({ ev }: { ev: MyEvent }) {
 export function MyEventsList() {
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState<MyEvent | null>(null);
-  useEffect(() => loadTitleLookup(), []);
+  useEffect(() => void loadTitleLookup(), []);
   const list = useMemo(() => searchMyEvents(myEvents.value, q), [myEvents.value, q]);
   const inData = myEventsInDataIds.value;
   const scenarioName = (id: string | null) =>
