@@ -8,7 +8,7 @@ import type { SkillGrade } from '@uma/schema/goal';
 import { kinOf } from '../factors/index.ts';
 import type { SkillIndex } from '../skills/index.ts';
 import { eventHints, type EventIndex, type IndexedEvent } from './catalog.ts';
-import { chainProgress, isOver } from './event-progress.ts';
+import { chainProgress, EVENT_OVER_MS, isOver } from './event-progress.ts';
 import { missedSkills } from './planned-choices.ts';
 import type { TrainingState } from './session.ts';
 import { learnedSkills } from './views.ts';
@@ -57,33 +57,56 @@ function sameSix(a: readonly (string | null)[], b: readonly (string | null)[]): 
 }
 
 /**
- * 지금 육성의 덱이 인자작 덱인지. 기록에는 덱의 출처가 없으므로, 덱에서 불러온 선택지가 있거나 인자작 덱과 같은
- * 6장일 때만 그렇다고 본다. 본육성 덱과도 같으면 알 수 없다
+ * 지금 육성의 덱이 인자작 덱인지. 기록에는 덱의 출처가 없으므로, 인자작 덱과 같은 6장이거나 덱에서 불러온 선택지의 카드가
+ * 모두 지금 덱에 있을 때만 그렇다고 본다. 본육성 덱과 같으면 아니거나 알 수 없다(불러온 뒤 카드를 손으로 바꿔도 선택지는
+ * 기록에 남는다)
  */
 export function isFactorRun(
   state: Pick<TrainingState, 'deck' | 'planned'>,
   decks: { mainDeck: readonly (string | null)[]; factorDeck: readonly (string | null)[] } | null,
 ): boolean {
   const { supports } = state.deck;
-  if (state.planned.some((p) => supports.includes(p.cardId))) return true;
-  return !!decks && sameSix(supports, decks.factorDeck) && !sameSix(supports, decks.mainDeck);
+  if (decks && sameSix(supports, decks.mainDeck)) return false;
+  if (decks && sameSix(supports, decks.factorDeck)) return true;
+  return state.planned.length > 0 && state.planned.every((p) => supports.includes(p.cardId));
 }
 
 type EventStatus = 'left' | 'gone' | 'unknown';
 
-/** 이벤트마다 남았는지, 지나갔는지 */
+/** 이벤트마다 남았는지, 지나갔는지. 확실히 읽었거나 사용자가 체크한 것으로만 지나갔다고 한다 */
 function eventStatus(state: TrainingState, index: EventIndex): (ev: IndexedEvent) => EventStatus {
-  const { passed, unreachable } = chainProgress(state, index);
+  const sure = (id: string) => {
+    const seen = state.seen[id];
+    return !!seen && (seen.key === null || !!state.reads[id]?.sure);
+  };
+  const known = chainProgress(state, index, sure);
+  const maybe = chainProgress(state, index);
+  const lastHud = Math.max(...state.turns.map((t) => t.at), 0);
+  const lastSeen = Math.max(...Object.values(state.seen).map((x) => x.at), 0);
   return (ev) => {
     const id = ev.event.id;
     const seen = state.seen[id];
-    if (!seen) return passed(ev) || unreachable(ev) ? 'gone' : 'left';
-    // 사용자가 직접 체크한 이벤트
+    if (!seen) {
+      if (known.passed(ev) || known.unreachable(ev)) return 'gone';
+      return maybe.passed(ev) || maybe.unreachable(ev) ? 'unknown' : 'left';
+    }
+    if (!sure(id)) return 'unknown';
     if (seen.key === null) return 'gone';
-    if (!state.reads[id]?.sure) return 'unknown';
-    // 아직 떠 있는 이벤트에서는 받을 수 있다
-    return isOver(state, id) ? 'gone' : 'left';
+    // 지금 이 이벤트가 떠 있으면 받을 수 있다. 다른 이벤트가 떠 있으면(무엇인지 몰라도) 그 사이에 지나간 근거를 본다
+    if (state.current?.eventId === id) return isOver(state, id) ? 'gone' : 'left';
+    const over = isOver(state, id) || lastSeen > seen.at || lastHud >= seen.at + EVENT_OVER_MS;
+    return over ? 'gone' : 'left';
   };
+}
+
+/** 배운 스킬. 진화한 스킬을 배웠으면 진화 전 스킬과 그 아래 단계도 배운 것이다 */
+function learnedWithBases(state: TrainingState, skills: SkillIndex): Set<string> {
+  const acquired = { ...state.acquired };
+  for (const [id, a] of Object.entries(state.acquired)) {
+    const base = a.acquired ? skills.byId(id)?.evolvesFrom?.skillId : undefined;
+    if (base) acquired[base] ??= { acquired: true, manual: false };
+  }
+  return learnedSkills({ acquired }, skills);
 }
 
 interface Source {
@@ -129,7 +152,7 @@ export function missingHints(i: MissingHintInput): MissingHint[] {
   const trainee = deck.trainee ? i.card(deck.trainee) : undefined;
   if (deck.trainee && trainee) add({ kind: 'trainee', id: deck.trainee }, [], trainee.skills.event);
 
-  const learned = learnedSkills(state, skills);
+  const learned = learnedWithBases(state, skills);
   const got = (id: string) => learned.has(id) || (state.hints[id]?.hintLv ?? 0) > 0;
   const out = new Set([...(i.excluded ?? [])].flatMap((id) => kinOf(id, skills)));
   // 자기에게 불리한 스킬('추입 주저' 등)은 받을 것이 아니다
@@ -138,10 +161,15 @@ export function missingHints(i: MissingHintInput): MissingHint[] {
     return !s || s.harm === 'penalty' || s.name.endsWith('×');
   };
   const planned = new Set(
-    state.planned.filter((p) => deck.supports.includes(p.cardId)).flatMap((p) => p.skillIds),
+    // 자동·조건 단계는 사용자가 정한 것이 아니다(D66)
+    state.planned
+      .filter((p) => !p.auto && deck.supports.includes(p.cardId))
+      .flatMap((p) => p.skillIds),
   );
   /** '놓친 스킬'에 이미 나온 것 */
   const missed = new Set(events ? missedSkills(state, events).map((x) => x.skillId) : []);
+  /** 공통 이벤트 자료를 못 읽었으면 다른 데서 얻을 수 있는지 모른다 */
+  const commonKnown = !!events?.owners.some((o) => o.owner.kind === 'common');
   /** 공통 이벤트로도 얻을 수 있으면 지나갔다고 하지 않는다 */
   const elsewhere = new Set(
     (events?.all ?? [])
@@ -153,7 +181,7 @@ export function missingHints(i: MissingHintInput): MissingHint[] {
   for (const [skillId, from] of sources) {
     if (got(skillId) || out.has(skillId) || unwanted(skillId)) continue;
     const open = from.filter((s) => s.training || s.events.some((e) => e !== 'gone'));
-    const gone = !open.length && !elsewhere.has(skillId);
+    const gone = !open.length && commonKnown && !elsewhere.has(skillId);
     if (gone && missed.has(skillId)) continue;
     rows.push({
       skillId,

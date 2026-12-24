@@ -47,6 +47,7 @@ const file = {
     skill('201002', '좋은 출발'),
     skill('201003', '비의 날'),
     skill('201004', '물고 늘어지기'),
+    { ...skill('100101111', '코너의 지배자'), evolvesFrom: { skillId: '200331' } },
   ],
 } as unknown as SkillIndexFile;
 const skills = buildSkillIndex(file);
@@ -62,6 +63,7 @@ const [HI, LO, BAD, TANK, START, RAIN, BITE] = file.items.map((s) => s.id) as [
   string,
   string,
 ];
+const EVO = '100101111';
 const nameOf = (id: string) => skills.byId(id)!.name;
 
 const event = (
@@ -98,11 +100,14 @@ const events = (items: TrainingEvent[]) => ({ items }) as unknown as TrainingEve
 const A = '30001';
 const B = '30002';
 const UMA = '100101';
+/** 여기서 보는 스킬을 주지 않는 공통 이벤트 */
+const COMMON = events([event('c0', '신년 포부', [[]])]) as never;
 const index = buildEventIndex({
   supports: [
     { id: A, file: events([event('a1', '모퉁이에선 조심할게요', [[START], [RAIN]])]) },
     { id: B, file: events([event('b1', '두 번째 이야기의 시작', [[START]])]) },
   ],
+  common: COMMON,
   chara: { id: UMA, file: events([event('u1', '비 오는 날의 산책길', [[BITE]])]) },
 });
 const cards: Record<string, { hintSkills: string[]; eventSkills: string[] }> = {
@@ -171,6 +176,12 @@ describe('못 받은 힌트(TRN-14)', () => {
     const learned = list(state([A, B], { kind: 'set-acquired', skillId: HI, acquired: true }));
     expect(ids(learned)).not.toContain(HI);
     expect(ids(learned)).not.toContain(LO);
+    // 진화한 스킬만 읽었어도 진화 전 스킬과 그 아래 단계는 배운 것이다
+    const evolved = ids(
+      list(state([A, B], { kind: 'set-acquired', skillId: EVO, acquired: true })),
+    );
+    expect(evolved).not.toContain(HI);
+    expect(evolved).not.toContain(LO);
     // ○만 받았으면 ◎는 남는다
     const low = ids(list(state([A, B], hint(LO))));
     expect(low).toContain(HI);
@@ -194,6 +205,16 @@ describe('못 받은 힌트(TRN-14)', () => {
     const rows = list(s, { gradeOf: (id) => grades[id] ?? null });
     expect(ids(rows)).toEqual([START, HI, BITE, TANK, LO, RAIN]);
     expect(rows[0]!.planned).toBe(true);
+    // 자동 단계의 스킬은 앞세우지 않는다
+    const auto = list(
+      state(
+        [A, B],
+        plan([{ cardId: B, eventId: 'b1', choiceIndex: 0, skillIds: [START], auto: true }]),
+      ),
+      { gradeOf: (id) => grades[id] ?? null },
+    );
+    expect(auto[0]!.skillId).toBe(HI);
+    expect(row(auto, START)!.planned).toBe(false);
     expect(rows.at(-1)!.gone).toBe(true);
   });
 });
@@ -235,6 +256,47 @@ describe('지나감(TRN-14)', () => {
     const unsure = state([A, B], read('모퉁이에선 조심'), later);
     expect(unsure.reads['a1']?.sure).toBe(false);
     expect(row(list(unsure), RAIN)).toMatchObject(blank);
+  });
+
+  it('확실하지 않은 제목으로는 앞 단계도 지나갔다고 하지 않는다', () => {
+    const chain = buildEventIndex({
+      common: COMMON,
+      supports: [
+        {
+          id: A,
+          file: events([
+            event('s1', '첫 번째 약속의 날', [[RAIN]], 1),
+            event('s2', '모퉁이에선 조심할게요', [[START]], 2),
+          ]),
+        },
+      ],
+    });
+    const at = (title: string) => {
+      const s = replay(
+        [{ kind: 'deck' as const, deck: { supports: [A] } }, read(title), later].map(
+          (b, i) => ({ key: `event:e${i}`, at: i * 100, ...b, seq: i + 1 }) as TrainingEntry,
+        ),
+        { events: chain, skills: dict },
+      );
+      return row(list(s, { events: chain }), RAIN)!;
+    };
+    expect(at('모퉁이에선 조심할게요')).toMatchObject({ gone: true });
+    expect(at('모퉁이에선 조심')).toMatchObject({ gone: false, event: false });
+  });
+
+  it('지나간 뒤에 모르는 이벤트가 떠도 되돌아오지 않는다', () => {
+    const lost = { ...read('전혀 모르는 다른 제목'), at: EVENT_OVER_MS * 6 };
+    expect(row(list(state([A, B], first, later, lost)), RAIN)!.gone).toBe(true);
+    // 그 사이에 육성 화면도 다른 이벤트도 보지 못했으면 같은 이벤트를 잘못 읽은 것일 수 있다
+    expect(row(list(state([A, B], first, { ...lost, at: 500 })), RAIN)!.gone).toBe(false);
+  });
+
+  it('공통 이벤트 자료를 못 읽었으면 길을 비운다', () => {
+    const part = buildEventIndex({
+      supports: [{ id: A, file: events([event('a1', '모퉁이에선 조심할게요', [[RAIN]])]) }],
+    });
+    const rows = list(state([A], first, later), { events: part });
+    expect(row(rows, RAIN)).toMatchObject({ training: false, event: false, gone: false });
   });
 
   it('공통 이벤트로도 얻을 수 있으면 지나갔다고 하지 않는다', () => {
@@ -281,5 +343,7 @@ describe('인자작에서 뺀 스킬(TRN-14)', () => {
     expect(isFactorRun(planned('3'), null)).toBe(true);
     // 정한 카드가 지금 덱에 없으면 앞 덱의 것이다
     expect(isFactorRun(planned('9'), null)).toBe(false);
+    // 인자작을 불러온 뒤 손으로 본육성 덱으로 바꿨다
+    expect(isFactorRun(planned('3'), { mainDeck: six, factorDeck: other })).toBe(false);
   });
 });

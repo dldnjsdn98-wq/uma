@@ -44,7 +44,12 @@ export function isOver(state: TrainingState, eventId: string): boolean {
 }
 
 /** 카드마다의 연속 이벤트 진행: 본 단계보다 앞이라 지나갔는지(passed), 끊겨서 나오지 않는지(unreachable) */
-export function chainProgress(state: TrainingState, index: EventIndex) {
+export function chainProgress(
+  state: TrainingState,
+  index: EventIndex,
+  /** 본 것으로 칠 이벤트 */
+  isSeen: (eventId: string) => boolean = (id) => !!state.seen[id],
+) {
   // 연속 이벤트가 끊긴 단계(카드 → 가장 이른 단계). 정하지 않은 단계에서 끊긴 것도 본다
   const brokenAt = new Map<string, number>();
   for (const ev of index.all) {
@@ -61,7 +66,7 @@ export function chainProgress(state: TrainingState, index: EventIndex) {
   for (const e of index.all) {
     const card = cardOf(e);
     const at = orderOf(e);
-    if (!card || at == null || !state.seen[e.event.id]) continue;
+    if (!card || at == null || !isSeen(e.event.id)) continue;
     // 끊겼다고 본 뒤의 단계가 나타났으면 끊기지 않은 것이다
     if (at > (brokenAt.get(card) ?? Infinity)) brokenAt.delete(card);
     if (at !== Infinity) latest.set(card, Math.max(at, latest.get(card) ?? 0));
