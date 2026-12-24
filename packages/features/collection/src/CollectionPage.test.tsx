@@ -4,12 +4,22 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import type { CatalogView } from '@uma/data';
 import type { Platform } from '@uma/platform';
-import { getStorage, initRuntime } from '@uma/runtime';
+import { getStorage, initRuntime, todayKst } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 import { toast } from '@uma/ui';
+import type { Signal } from '@preact/signals';
 import CollectionPage from './CollectionPage.tsx';
 import { setCollectionDataLoader, type CollectionData } from './data.ts';
 import { ownershipStore, type OwnershipState } from './store.ts';
+
+const { includeAll } = await vi.hoisted(async () => {
+  const { signal } = await import('@preact/signals');
+  return { includeAll: signal(false) }; // 설정 '미출시 항목 포함'
+});
+vi.mock('@uma/feature-shell/selectors', async (orig) => ({
+  ...(await orig<object>()),
+  includeUnreleased: includeAll,
+}));
 
 const released = { jpDate: '2021-01-01', krDate: '2022-06-20', krEstimated: null };
 const estimated = { jpDate: '2021-01-01', krDate: null, krEstimated: '2022-06-20' };
@@ -295,7 +305,7 @@ describe('출시(추정)의 예상일과 근거를 서랍에 글자로 적는다
     await open('cards');
     await click(screen.getByRole('radio', { name: '캐릭터별' }));
     await click(screen.getByRole('button', { name: /스페셜 위크/ }));
-    const list = within(screen.getByRole('dialog')).getByRole('list', { name: '출시(추정)' });
+    const list = within(screen.getByRole('dialog')).getByRole('list', { name: '한국 출시일' });
     expect([...list.children].map((li) => li.textContent)).toEqual([`여름${note}`]);
     await click(screen.getByRole('button', { name: /사일런스 스즈카/ }));
     expect(within(screen.getByRole('dialog')).queryByRole('list')).toBeNull();
@@ -309,6 +319,97 @@ describe('출시(추정)의 예상일과 근거를 서랍에 글자로 적는다
     expect(within(screen.getByRole('dialog')).getByText(note)).toBeTruthy();
     await click(screen.getByRole('button', { name: /슈퍼 크릭/ }));
     expect(within(screen.getByRole('dialog')).queryByText(/한국 출시일 미확인/)).toBeNull();
+  });
+});
+
+describe('미출시 카드의 배지와 설명(미출시 항목 포함)', () => {
+  // 2026-12-29에 나오는 실제 카드: 108101·30270은 날짜 확정, 20090은 예상
+  const confirmed = { jpDate: '2025-09-09', krDate: '2026-12-29', krEstimated: null };
+  const guess = { jpDate: '2025-09-09', krDate: null, krEstimated: '2026-12-29' };
+  const unknown = { jpDate: null, krDate: null, krEstimated: null };
+  const newCards = {
+    cards: [
+      item('108101', '에스푸아르 시티', 'Red Devil Gear', confirmed),
+      item('108102', '에스푸아르 시티', '먼 의상', { ...guess, krEstimated: '2028-01-19' }),
+      item('108103', '에스푸아르 시티', '모르는 의상', unknown),
+    ],
+    characters: [
+      { id: '1081', displayName: '에스푸아르 시티', cardIds: ['108101', '108102', '108103'] },
+    ],
+    supports: [
+      support('30270', '다이이치 루비', 3, 'speed', confirmed),
+      support('20090', '비코 페가수스', 2, 'power', guess),
+    ],
+  };
+  const setToday = (d: string) => act(async () => void ((todayKst as Signal<string>).value = d));
+  /** 출시 배지만(아래쪽 "미입력" 배지는 뺀다) */
+  const badges = () =>
+    [...document.querySelectorAll('.collection-badge:not(.collection-badge--bottom)')].map(
+      (b) => b.textContent,
+    );
+  const real = todayKst.value;
+
+  beforeEach(async () => {
+    includeAll.value = true;
+    await setToday('2026-12-24');
+  });
+  afterEach(async () => {
+    includeAll.value = false;
+    await setToday(real);
+  });
+
+  it('확정은 출시 날짜, 예상은 예상 날짜로 나눠 적고, 올해가 아니면 연도를 붙인다', async () => {
+    await open('cards', undefined, newCards);
+    expect(badges()).toEqual(['12/29 출시', '예상 2028/1/19', '출시일 모름']);
+    cleanup();
+    await open('supports', undefined, newCards);
+    await click(screen.getByRole('radio', { name: '전체' }));
+    expect(badges()).toEqual(['12/29 출시', '예상 12/29']);
+  });
+
+  it('출시일이 되면 확정 배지가 없어지고, 예상일은 7일이 지나야 출시(추정)이 된다', async () => {
+    await open('supports', undefined, newCards);
+    await click(screen.getByRole('radio', { name: '전체' }));
+    await setToday('2026-12-28');
+    expect(badges()).toEqual(['12/29 출시', '예상 12/29']);
+    await setToday('2026-12-29');
+    expect(badges()).toEqual(['예상 12/29']);
+    await setToday('2027-01-04');
+    expect(badges()).toEqual(['예상 2026/12/29']);
+    await setToday('2027-01-05');
+    expect(badges()).toEqual(['출시(추정)']);
+  });
+
+  it('직접 보유로 등록한 카드에는 달지 않는다(R·SR의 보유 가정은 등록이 아님)', async () => {
+    await open(
+      'supports',
+      { ownedCards: [], ownedSupports: [{ id: '30270', limitBreak: 0 }] },
+      newCards,
+    );
+    await click(screen.getByRole('radio', { name: '전체' }));
+    expect(badges()).toEqual(['예상 12/29']);
+    cleanup();
+    await open('cards', { ownedCards: ['108101'], ownedSupports: [] }, newCards);
+    expect(badges()).toEqual(['예상 2028/1/19', '출시일 모름']);
+  });
+
+  it('서랍에는 확정과 예상을 나눠 글자로 적고, 보유로 바꿔도 남는다', async () => {
+    await open('cards', undefined, newCards);
+    await click(screen.getByRole('radio', { name: '캐릭터별' }));
+    await click(screen.getByRole('button', { name: /에스푸아르 시티/ }));
+    const list = within(screen.getByRole('dialog')).getByRole('list', { name: '한국 출시일' });
+    expect([...list.children].map((li) => li.textContent)).toEqual([
+      'Red Devil Gear한국 출시 2026-12-29(확정)',
+      '먼 의상한국 출시일 미확인, 예상 2028-01-19(기본 모델)',
+      '모르는 의상한국 출시일 미확인, 예상할 자료 없음',
+    ]);
+    cleanup();
+    await open('supports', undefined, newCards);
+    await click(screen.getByRole('button', { name: /다이이치 루비/ }));
+    const drawer = screen.getByRole('dialog');
+    await click(within(drawer).getByRole('switch', { name: '보유' }));
+    await waitFor(() => expect(badges()).toEqual([]));
+    expect(within(drawer).getByText('한국 출시 2026-12-29(확정)')).toBeTruthy();
   });
 });
 

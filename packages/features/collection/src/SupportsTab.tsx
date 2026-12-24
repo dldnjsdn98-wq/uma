@@ -217,12 +217,12 @@ function SupportTile({
   );
 }
 
-/** 서포트 타일 위 표시(#08): 돌파 미입력, 출시(추정). 특기 유형은 부제에 쓴다(카드 그림의 유형 아이콘을 가리지 않게) */
+/** 서포트 타일 위 표시(#08): 돌파 미입력, 출시일. 특기 유형은 부제에 쓴다(카드 그림의 유형 아이콘을 가리지 않게) */
 function supportOverlay(s: SupportView, st: SupportStatus) {
   const unset = s.rarity === SSR && st && !st.assumed && st.limitBreak === null;
   return (
     <>
-      {releaseBadge(s.dates)}
+      {releaseBadge(s.dates, !!st && !st.assumed)}
       {unset && (
         <span class="collection-badge collection-badge--bottom">
           <Badge tone="warn" title={m.support.unsetTip}>

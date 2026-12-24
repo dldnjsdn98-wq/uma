@@ -59,7 +59,13 @@ export const m = {
   },
   lbOption: (n: number) => `${n}`,
   release: {
-    estimated: '출시(추정)',
+    label: '한국 출시일',
+    scheduled: (date: string) => `${date} 출시`,
+    scheduledNote: (date: string) => `한국 출시 ${date}(확정)`,
+    estimated: (date: string) => `예상 ${date}`,
+    releasedEstimated: '출시(추정)',
+    unknown: '출시일 모름',
+    unknownNote: '한국 출시일 미확인, 예상할 자료 없음',
     estimatedNote: (date: string, user: boolean) =>
       `한국 출시일 미확인, 예상 ${date}(${user ? '사용자 보정' : '기본 모델'})`,
   },
