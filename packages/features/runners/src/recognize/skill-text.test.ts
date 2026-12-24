@@ -45,6 +45,31 @@ describe('글자 → 스킬', () => {
     expect(read('선입 코너ㅇ').exact).toEqual([circle]);
   });
 
+  it('이름 가운데의 ×는 x로 읽어도 같은 스킬이고, 끝의 기호와 영문 이름의 x는 그대로다', () => {
+    const name = (text: string) => read(text).exact.map((id) => index.byId(id)!.name);
+    for (const text of ['앵글링×스키밍', '앵글링x스키밍', '앵글링X스키밍', '앵글링 x 스키밍'])
+      expect(name(text)).toEqual(['앵글링×스키밍']);
+    expect(name('커팅xDRIVE!')).toEqual(['커팅×DRIVE!']);
+    for (const same of ['플랜 X', '액셀X', 'Presents from X', '선입 코너○', '선입 코너◎'])
+      expect(name(same)).toEqual([same]);
+    expect(name('코너 가속x')).toEqual(['코너 가속×']);
+  });
+
+  it('사전의 모든 이름이 ×를 x로 읽어도 다른 이름과 같아지지 않는다', () => {
+    const dictionary = buildSkillDictionary(index.all);
+    const names = [...new Set(index.all.map((s) => s.name))];
+    const middle = names.filter((n) => /×(?!$)/.test(n));
+    expect(middle.length).toBeGreaterThan(0);
+    // 두 이름의 키가 같아지면 한쪽이 다른 이름으로 나온다
+    const wrong = names.flatMap((n) =>
+      [n, n.replaceAll(/×(?!$)/g, 'x'), n.replaceAll(/×(?!$)/g, 'X')].flatMap((read) => {
+        const hit = dictionary.match(read);
+        return hit?.score === 1 && hit.skill.name === n ? [] : [`${read} → ${hit?.skill.name}`];
+      }),
+    );
+    expect(wrong).toEqual([]);
+  });
+
   it('이름이 같으면 그 주자의 본체 고유, 다른 주자면 계승으로 본다', () => {
     const own = read('스칼렛 릴리의 고양', ['100971']).exact;
     const other = read('스칼렛 릴리의 고양').exact;
