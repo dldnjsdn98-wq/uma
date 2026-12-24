@@ -20,6 +20,10 @@
   flex-wrap: wrap;
   gap: var(--uma-space-2);
 }
+/* 조건이 붙은 결과는 길다: 좁은 화면에서는 줄을 바꾼다 */
+.training-choice .uma-chip {
+  white-space: normal;
+}
 /* 단추와 숫자는 좁아도 한 줄(D184) */
 .training-stepper {
   display: inline-flex;
