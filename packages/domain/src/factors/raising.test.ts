@@ -25,9 +25,30 @@ describe('mergeRaising', () => {
       hintSkillIds: ['9'],
       source: 'manual',
     });
-    const { raising: out, kept } = mergeRaising(prev, raising({ trainee: '2' }));
-    expect(out).toEqual({ ...prev, trainee: '2', source: 'training' });
+    const { raising: out, kept } = mergeRaising(
+      prev,
+      raising({ trainee: '1', supports: ['7', null, null, null, null, null] }),
+    );
+    expect(out).toEqual({
+      ...prev,
+      supports: ['7', null, null, null, null, null],
+      source: 'training',
+    });
     expect(kept).toEqual(['scenario', 'parents', 'hints']);
+  });
+  it('육성마가 서로 다르면 다른 육성이라 아무것도 남기지 않는다(D173)', () => {
+    const prev = raising({
+      scenario: 'a',
+      trainee: '1',
+      supports: ['1', '2', null, null, null, null],
+      parents: ['mom', null],
+      hintSkillIds: ['9'],
+    });
+    const next = raising({ trainee: '2' });
+    expect(mergeRaising(prev, next)).toEqual({ raising: next, kept: [] });
+    // 한쪽이라도 모르면 남긴다
+    expect(mergeRaising(prev, raising()).kept).toHaveLength(5);
+    expect(mergeRaising({ ...prev, trainee: null }, next).kept).toContain('supports');
   });
   it('모두 있으면 남는 것이 없다', () => {
     const prev = raising({ scenario: 'a', parents: ['mom', 'dad'] });

@@ -100,7 +100,7 @@ export type IntentMap = {
   };
   /**
    * 개체에 키운 정보 연결(FAC-12). 받는 쪽: factors — T12, 보내는 쪽: training(T15)
-   * - 있던 키운 정보는 바꾸되, 모르는 칸(null, 빈 힌트)은 앞의 값을 남긴다(D170). 있는지는 `@uma/feature-factors/selectors`의
+   * - 있던 키운 정보는 바꾸되, 모르는 칸(null, 빈 힌트)은 앞의 값을 남긴다(D170). 육성마가 서로 다르면 남기지 않는다(D173). 있는지는 `@uma/feature-factors/selectors`의
    *   `factorRaisings.byId(id)`로 먼저 보고 묻고, 무엇이 남는지는 `factorRaisings.preview(id, raising)`으로 본다.
    * - `parents`는 카드 id가 아니라 인자 개체 id다. 저장된 개체가 아니면 그 칸은 비운다.
    * - 모르는 칸은 null, 힌트를 모르면 빈 배열.
@@ -174,6 +174,17 @@ export type IntentMap = {
   'deck.wantSkills': {
     payload: { skillIds: string[] };
     result: { added: number; unknown: string[] };
+  };
+  /**
+   * 한 목표의 인자작 덱에서 스킬 하나를 빼거나 다시 넣는다(FAC-12 2단계). 받는 쪽: deck — T07, 보내는 쪽: factors(T12)
+   * - 그 목표의 인자작 덱 추천에서만 빠진다. 목표(등급·필수)와 개체 점수, 본육성 덱은 바뀌지 않는다.
+   * - 화면을 옮기지 않는다. 이미 그 상태면 아무 일도 하지 않는다.
+   * - 없는 목표거나 스킬 id 형식이 틀리면 IntentError. 저장하지 못하면 오류를 낸다.
+   * 지금 목표에서 뺀 목록은 `@uma/feature-deck/selectors`의 `factorExcluded`로 읽는다
+   */
+  'deck.setFactorExcluded': {
+    payload: { goalId: string; skillId: string; excluded: boolean };
+    result: void;
   };
 
   /** 샘플: T00 계약 시연용(features/_example). 실제 기능은 쓰지 않는다. */

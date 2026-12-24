@@ -286,3 +286,16 @@
     flex-basis: 100%;
   }
 }
+
+/* 앞서 넣은 값이 남는 칸(D170): 좁으면 배지 아래로 */
+.training-raising-kept {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
+
+/* 머리 단추가 넓어 좁은 폭에서 제목이 쪼개졌다. 제목은 한 줄로 두고 단추를 아랫줄로 내린다(D176) */
+.training-page .uma-page-header__title {
+  flex: 1 0 auto;
+}

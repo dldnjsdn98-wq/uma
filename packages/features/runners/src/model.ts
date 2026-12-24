@@ -107,20 +107,26 @@ export function setCard(
 export const confirmAll = (r: Runner): Runner => ({ ...r, review: [] });
 export const confirmOne = (r: Runner, key: string): Runner => ({ ...r, review: reviewed(r, key) });
 
-/** 분석 입력. 확인하지 않은 값은 모르는 값으로 둔다 */
-export function toInput(r: Runner): RunnerInput {
+/** 사진에서 읽고 확인하지 않은 값을 비운다 */
+export function dropUnconfirmed(r: Runner): Runner {
   const pending = new Set(r.review);
-  const stats = Object.fromEntries(
-    Object.entries(r.stats).map(([k, v]) => [k, pending.has(`stat:${k}`) ? null : v]),
-  ) as RunnerInput['stats'];
   return {
-    cardId: r.cardId,
-    stats,
+    ...r,
+    stats: Object.fromEntries(
+      Object.entries(r.stats).map(([k, v]) => [k, pending.has(`stat:${k}`) ? null : v]),
+    ) as Runner['stats'],
     aptitudes: Object.fromEntries(
       Object.entries(r.aptitudes).filter(([k]) => !pending.has(`apt:${k}`)),
     ),
     skillIds: r.skillIds.filter((id) => !pending.has(skillKey(id))),
+    review: [],
   };
+}
+
+/** 분석 입력. 확인하지 않은 값은 모르는 값으로 둔다 */
+export function toInput(r: Runner): RunnerInput {
+  const { cardId, stats, aptitudes, skillIds } = dropUnconfirmed(r);
+  return { cardId, stats, aptitudes, skillIds };
 }
 
 /** 덱으로 한 번에 넘기는 핵심 스킬 수. 많으면 카드 6장으로 무엇을 포기할지 고르기 어렵다 */

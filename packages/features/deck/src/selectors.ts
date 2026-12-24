@@ -4,7 +4,7 @@
  */
 import { computed } from '@preact/signals';
 import { ownership } from '@uma/feature-collection/selectors';
-import { activeGoalProfile, goalProfileStatus } from '@uma/feature-goal/selectors';
+import { activeGoalProfile, goalList, goalProfileStatus } from '@uma/feature-goal/selectors';
 import { includeUnreleased } from '@uma/feature-shell/selectors';
 import { requiredSkills, skillBookmarks } from '@uma/feature-skills/selectors';
 import { persisted } from '@uma/runtime';
@@ -29,7 +29,7 @@ export interface DeckSelection {
 
 /** 저장값 → 공개 모양(순수). shown은 아직 맞는 '화면에 보인 6칸'(없으면 고정 칸). eventChoices가 없는 v2 모양도 받는다 */
 export const deckSelectionOf = (
-  s: Omit<DeckState, 'eventChoices'> & Partial<Pick<DeckState, 'eventChoices'>>,
+  s: Omit<DeckState, 'eventChoices' | 'factorExcluded'> & Partial<Pick<DeckState, 'eventChoices'>>,
   shown: readonly (string | null)[] | null = null,
 ): DeckSelection => ({
   trainee: s.plan?.cardId ?? s.trainee,
@@ -60,3 +60,20 @@ const freshShown = computed(() => {
 export const deckSelection = computed<DeckSelection | null>(() =>
   state.loaded.value ? deckSelectionOf(state.value.value, freshShown.value) : null,
 );
+
+export interface FactorExcluded {
+  /** 지금 목표. intent `deck.setFactorExcluded`에 그대로 넘긴다 */
+  goalId: string;
+  /** 이 목표의 인자작 덱에서 뺀 스킬 */
+  skillIds: ReadonlySet<string>;
+}
+
+/**
+ * 지금 목표의 인자작 덱에서 뺀 스킬(FAC-12). 목표를 바꾸면 따라 바뀐다.
+ * 저장소를 읽기 전이거나 목표가 없으면 null
+ */
+export const factorExcluded = computed<FactorExcluded | null>(() => {
+  const goalId = goalList.value.find((g) => g.active)?.id;
+  if (!state.loaded.value || !goalId) return null;
+  return { goalId, skillIds: new Set(state.value.value.factorExcluded[goalId]) };
+});

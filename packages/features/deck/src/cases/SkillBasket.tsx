@@ -24,7 +24,10 @@ export function SkillBasket({ ctx, design }: { ctx: DesignContext; design: Desig
     [data],
   );
   const goal = design.coverage.targets.map((t) => t.skillId).filter((id) => !wanted.has(id));
-  const marked = [...skillRequired].filter((id) => !wanted.has(id));
+  // 이 목표의 인자작에서 뺀 스킬은 한 번에 담지 않는다. 직접 고르면 담긴다
+  const marked = [...skillRequired].filter(
+    (id) => !wanted.has(id) && !design.excludedSkills.has(id),
+  );
 
   const add = (ids: readonly string[]) => {
     const next = [...new Set([...state.required, ...ids])];

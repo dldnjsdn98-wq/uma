@@ -380,6 +380,7 @@ export function replay(
   }
   const factors = new Map<string, FactorRead & { key: string }>();
   const parentLinks: TrainingState['parentLinks'] = [null, null];
+  const menus: TrainingState['menus'] = {};
   let planned: TrainingState['planned'] = [];
   let ended = false;
 
@@ -427,6 +428,9 @@ export function replay(
           conflict: e.conflict,
         });
         break;
+      case 'menu':
+        menus[e.turn] = e.reads;
+        break;
       case 'end':
         ended = true;
         break;
@@ -438,6 +442,7 @@ export function replay(
   return {
     deck: r.deck,
     turns: r.turns.list(),
+    menus,
     hints: Object.fromEntries([...r.hints].filter(([, h]) => h.hintLv > 0)),
     seen: Object.fromEntries(r.seen),
     current: r.current,

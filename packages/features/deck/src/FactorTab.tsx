@@ -23,7 +23,13 @@ import { DeckTree } from './DeckTree.tsx';
 import { m } from './messages.ts';
 import type { Design, DesignContext } from './model.ts';
 import { traineeId } from './model.ts';
-import { ExtraCards, MissingSkills, missingTargets, RequiredSkills } from './SkillLines.tsx';
+import {
+  ExcludedSkills,
+  ExtraCards,
+  MissingSkills,
+  missingTargets,
+  RequiredSkills,
+} from './SkillLines.tsx';
 import { SlotDrawer } from './SlotDrawer.tsx';
 import { openCases } from './view.ts';
 
@@ -156,6 +162,7 @@ export function FactorTab({ ctx, design }: { ctx: DesignContext; design: Design 
       <Summary data={data} design={design} />
       <DeckCards ctx={ctx} design={design} selected={selected} onPick={setSelected} />
       <RequiredSkills data={data} design={design} onPick={setSelected} />
+      <ExcludedSkills ctx={ctx} />
       <Collapsible title={m.tree.title}>
         <DeckTree
           ctx={ctx}

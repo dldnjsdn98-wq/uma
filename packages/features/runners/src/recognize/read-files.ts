@@ -1,6 +1,7 @@
 /** 사진 파일 → 픽셀 → 읽기. 사진은 기기 안에서만 읽고 저장하지 않는다 */
 import { ASSET_BASE } from '@uma/runtime';
 import type { RgbaImage } from '@uma/vision';
+import type { CardName } from './card-name.ts';
 import { readPhoto, type PhotoRead } from './photo.ts';
 import type { SkillTextContext } from './skill-text.ts';
 
@@ -22,7 +23,7 @@ async function decode(file: Blob): Promise<RgbaImage> {
 
 export async function readFiles(
   files: readonly File[],
-  names: SkillTextContext,
+  { names, cards }: { names: SkillTextContext; cards: readonly CardName[] },
   o: { signal: AbortSignal; onProgress: (index: number) => void },
 ): Promise<PhotoRead[]> {
   // OCR 엔진(tesseract.js)은 무거워서 필요할 때만 불러온다
@@ -33,7 +34,9 @@ export async function readFiles(
   for (const [i, file] of files.entries()) {
     o.signal.throwIfAborted();
     o.onProgress(i);
-    out.push(await readPhoto(await decode(file), { ocr, names, signal: o.signal }));
+    const named = out.filter((r) => r.cardIds.length > 0).map((r) => r.stats);
+    const image = await decode(file);
+    out.push(await readPhoto(image, { ocr, names, cards, named, signal: o.signal }));
   }
   return out;
 }

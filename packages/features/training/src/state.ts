@@ -31,6 +31,7 @@ import {
   compactLog,
   entryFromRecognition,
   newRunEvidence,
+  withMenuRead,
   withoutUnread,
   isAuto,
   isLaterTurn,
@@ -41,7 +42,9 @@ import {
   raisingInfo,
   resolveScenario,
   nextSeq,
+  UNKNOWN_TURN,
   replay,
+  type MenuGains,
   type PlannedChoice,
   type TrainingDeck,
   type TrainingEntry,
@@ -393,6 +396,17 @@ export function append(body: TrainingEntryBody, key?: string): void {
   schedulePersist();
 }
 
+/** 눌러 본 훈련의 상승량을 그 턴에 적는다: 추정 행동에 쓴다(D169). 턴마다 기록 하나를 고쳐 쓴다 */
+export function recordMenu(read: MenuGains, turn: number | null): void {
+  if (turn === null || turn === UNKNOWN_TURN) return;
+  const reads = withMenuRead(state.value.menus[turn] ?? [], read);
+  if (reads) append({ kind: 'menu', turn, reads }, `menu:${turn}`);
+}
+const noteMenu = (menu: MenuRead, turn: number | null) => {
+  noteTrainingMenu(menu, turn);
+  recordMenu(menu, turn);
+};
+
 type NextDeck = NonNullable<TrainingSettings['nextDeck']>;
 /** 시작 화면의 덱을 들고 있는 시간. 앱을 다시 켜도 남지만, 오래된 덱을 다른 육성에 넣지 않는다 */
 const NEXT_DECK_MS = 24 * 3600_000;
@@ -414,13 +428,14 @@ const startSeen = (): boolean => !!nextDeck?.from && nextDeck.from === activeId.
 let movedOut: { from: string; entries: TrainingEntry[] } | null = null;
 /**
  * 시작 화면을 본 뒤 첫 메인 화면까지 읽은 이벤트·힌트와 그것을 고친 기록을 지금 기록에서 꺼낸다. 어느 육성의 것인지는 메인
- * 화면을 봐야 알아서, 그때까지는 지금 기록에 적어 보여 준다. 턴(HUD)은 이미 갈라져 있어 옮기지 않는다
+ * 화면을 봐야 알아서, 그때까지는 지금 기록에 적어 보여 준다. 턴(HUD)과 그 턴의 훈련은 이미 갈라져 있어 옮기지 않는다
  */
 function takeEarly(): TrainingEntry[] {
   const { from, after } = nextDeck ?? {};
   if (!from || from !== activeId.value || after === undefined) return [];
   const late = activeLog.value.filter((e) => e.seq > after);
-  const keys = new Set(late.filter((e) => isAuto(e) && e.kind !== 'hud').map((e) => e.key));
+  const mine = late.filter((e) => isAuto(e) && e.kind !== 'hud' && e.kind !== 'menu');
+  const keys = new Set(mine.map((e) => e.key));
   const entries = late.filter((e) => keys.has(e.key) || ('target' in e && keys.has(e.target)));
   if (!entries.length) return [];
   activeLog.value = activeLog.value.filter((e) => !entries.includes(e));
@@ -709,7 +724,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     const now = latestTurn(state.value)?.turn;
     const mine = menus.filter((x) => x.turn !== null && x.turn === now);
     menus = [];
-    for (const x of mine) noteTrainingMenu(x.menu, x.turn);
+    for (const x of mine) noteMenu(x.menu, x.turn);
   };
   /** 시작 화면 뒤 육성 메인이 이어지기 시작한 때 */
   let backAt: number | null = null;
@@ -747,10 +762,10 @@ export async function startLive(source: FrameSource): Promise<void> {
         return;
       }
       if (e.type === 'training-menu') {
-        // 기록에 남기지 않는다. 어느 육성인지 아직 모르면 들고 있고, 끝낸 육성의 것은 받지 않는다
+        // 어느 육성인지 아직 모르면 들고 있고, 끝낸 육성의 것은 받지 않는다
         if (rollover || (watch.waiting() && heldIn === activeId.value))
           menus.push({ menu: e, turn: hudAt });
-        else if (!state.value.ended) noteTrainingMenu(e, latestTurn(state.value)?.turn ?? null);
+        else if (!state.value.ended) noteMenu(e, latestTurn(state.value)?.turn ?? null);
         return;
       }
       const x = entryFromRecognition(e);

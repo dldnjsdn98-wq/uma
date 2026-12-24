@@ -49,6 +49,13 @@ export function RunnerDrawer({
 }) {
   if (!runner) return null;
   const edit = (fn: (r: Runner) => Runner) => void saveRunner(runner.id, fn);
+  const withCard = (r: Runner, cardId: string) =>
+    setCard(
+      r,
+      cardId,
+      (id) => data.catalog.card(id)?.skills.unique ?? [],
+      (id) => data.index.byId(id)?.parents ?? [],
+    );
   return (
     <Drawer
       open
@@ -77,21 +84,13 @@ export function RunnerDrawer({
         <CardField
           catalog={data.catalog}
           value={runner.cardId}
-          onChange={(cardId) =>
-            edit((r) =>
-              setCard(
-                r,
-                cardId,
-                (id) => data.catalog.card(id)?.skills.unique ?? [],
-                (id) => data.index.byId(id)?.parents ?? [],
-              ),
-            )
-          }
+          onChange={(cardId) => edit((r) => withCard(r, cardId))}
         />
         <PhotoField
           key={`photo:${runner.id}`}
           runner={runner}
           edit={edit}
+          withCard={withCard}
           data={data}
           names={names}
         />

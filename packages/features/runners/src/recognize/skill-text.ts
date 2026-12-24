@@ -33,9 +33,24 @@ export const cleanName = (raw: string): string =>
     .trim();
 
 /** 본체 고유와 계승은 이름이 같다. 주자 카드의 고유면 본체 고유로 본다 */
-function ownVersion(id: string, { index, uniqueIds }: SkillTextContext): string {
+function ownVersion(
+  id: string,
+  { index, uniqueIds }: Pick<SkillTextContext, 'index' | 'uniqueIds'>,
+): string {
   const skill = index.byId(id);
   return (skill?.inherited && skill.parents.find((p) => uniqueIds.includes(p))) || id;
+}
+
+/** 카드를 모르고 읽은 스킬을 그 카드의 주자가 가진 것으로 바꾼다 */
+export function ownSkills(
+  reads: SkillReads,
+  ctx: Pick<SkillTextContext, 'index' | 'uniqueIds'>,
+): SkillReads {
+  return {
+    ...reads,
+    exact: [...new Set(reads.exact.map((id) => ownVersion(id, ctx)))],
+    guess: reads.guess.map((g) => ({ ...g, skillId: ownVersion(g.skillId, ctx) })),
+  };
 }
 
 export function readSkillLines(lines: readonly string[], ctx: SkillTextContext): SkillReads {

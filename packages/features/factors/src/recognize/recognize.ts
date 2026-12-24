@@ -12,9 +12,23 @@
  */
 import { createLogger } from '@uma/core';
 import { OcrResetError, type OcrEngine, type RgbaImage } from '@uma/vision';
-import type { FactorEntry } from '@uma/schema/factors';
 import { splitStars } from '@uma/domain/factors';
-import { localPixels, type ColumnPrep, type PixelBackend } from './prepare.ts';
+import {
+  hasFactorHeader,
+  ownPart,
+  resolveParts,
+  toLines,
+  type Line,
+  type UnsurePart,
+} from './detail.ts';
+import {
+  cardPrep,
+  localPixels,
+  type CardCell,
+  type ColumnPrep,
+  type PixelBackend,
+  type RecognizedRow,
+} from './prepare.ts';
 
 /**
  * 라틴 문자가 든 이름('L'Arc・강심장', 'Shadow Break' 등)은 한국어만으로 읽지 못한다. 그렇다고 처음부터 둘을 함께 쓰면
@@ -24,10 +38,12 @@ const REREAD_BELOW = 75;
 
 const log = createLogger('factors');
 
-export type RecognizedRow = Omit<FactorEntry, 'id'>;
+export type { RecognizedRow } from './prepare.ts';
 
 export interface RecognizeOptions {
   columns: 1 | 2;
+  /** 계승 상세 화면의 목록만 자른 사진의 번호. 늘 2열로 보고 본인의 인자만 읽는다(D167) */
+  detail?: ReadonlySet<number>;
   ocr: OcrEngine;
   signal?: AbortSignal;
   /** 진행(끝낸 칸 수 / 전체 칸 수) */
@@ -42,6 +58,8 @@ export interface RecognizeResult {
   raw: string[];
   /** 별 줄을 찾지 못한 칸 수(습득 스킬 화면 등) */
   skipped: number;
+  /** 본인 것인지 부모 것인지 알 수 없어 넣지 않은 인자(사진마다) */
+  unsure: UnsurePart[];
 }
 
 export class RecognizeError extends Error {
@@ -221,19 +239,49 @@ export function mergeRows(lines: readonly OcrLine[]): OcrLine[] {
   });
 }
 
+/** 계승 상세 화면 한 장: 두 열의 칸을 줄로 맞춰 본인 것일 수 있는 칸만 읽는다 */
+async function detailImage(src: RgbaImage, ctx: Omit<Ctx, 'column'>, pixels: PixelBackend) {
+  const cells = async (column: number): Promise<CardCell[]> => {
+    const prep = await pixels.prepareColumn(src, column, 2, true);
+    check(ctx.opts.signal);
+    return prep.kind === 'card' ? prep.cells : [];
+  };
+  const part = ownPart(toLines([await cells(0), await cells(1)]), hasFactorHeader(src));
+  const lines = part.lines.map((): Line<RecognizedRow> => [null, null]);
+  const raw: string[] = [];
+  for (const column of [0, 1] as const) {
+    // 줄 번호는 두 열을 맞춘 뒤의 것으로
+    const mine = part.lines.flatMap((l, row) => (l[column] ? [{ ...l[column], row }] : []));
+    const r = await cardColumn(cardPrep(mine), { ...ctx, column });
+    r.rows.forEach((row, i) => (lines[mine[i]!.row]![column] = row));
+    raw.push(...r.raw);
+  }
+  return { part: { ...part, lines, image: ctx.image }, raw };
+}
+
 export async function recognizeFactorImages(
   images: readonly RgbaImage[],
   opts: RecognizeOptions,
 ): Promise<RecognizeResult> {
   const rows: RecognizedRow[] = [];
   const raw: string[] = [];
+  const parts: Parameters<typeof resolveParts>[0][number][] = [];
   let skipped = 0;
-  const total = images.length * opts.columns;
+  const columnsOf = (image: number) => (opts.detail?.has(image) ? 2 : opts.columns);
+  const total = images.reduce((n, _, i) => n + columnsOf(i), 0);
   let done = 0;
   const pixels = opts.pixels ?? localPixels;
   const english = { ok: true };
   for (let image = 0; image < images.length; image++) {
     const src = images[image]!;
+    if (opts.detail?.has(image)) {
+      check(opts.signal);
+      const r = await detailImage(src, { image, opts, english }, pixels);
+      parts.push(r.part);
+      raw.push(...r.raw);
+      opts.onProgress?.((done += 2), total);
+      continue;
+    }
     for (let column = 0; column < opts.columns; column++) {
       check(opts.signal);
       const prep = await pixels.prepareColumn(src, column, opts.columns);
@@ -251,8 +299,12 @@ export async function recognizeFactorImages(
       opts.onProgress?.(++done, total);
     }
   }
-  if (!rows.some((r) => r.stars !== null)) throw new RecognizeError('no-stars');
-  return { rows: readingOrder(rows), raw, skipped };
+  const { rows: own, unsure } = resolveParts(parts);
+  // 본인의 줄은 여러 사진을 이은 순서 그대로 둔다
+  const all = [...readingOrder(rows), ...own];
+  if (![all, ...unsure.map((u) => u.rows)].flat().some((r) => r.stars !== null))
+    throw new RecognizeError('no-stars');
+  return { rows: all, raw, skipped, unsure };
 }
 
 /** 열 단위로 읽은 것을 좌→우 읽기 순서로(사진 → 행 → 열) */

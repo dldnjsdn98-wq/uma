@@ -24,7 +24,12 @@ const saving = vi.hoisted(() => ({ gate: null as null | Promise<void> }));
 
 vi.mock('@uma/feature-goal/selectors', async () => {
   const { signal } = await import('@preact/signals');
-  return { activeGoalProfile: signal(null), goalProfileStatus: signal('none') };
+  return {
+    activeGoalProfile: signal(null),
+    goalProfileStatus: signal('none'),
+    activeGoalAdjustments: signal(null),
+    goalList: signal([]),
+  };
 });
 vi.mock('./data.ts', () => ({
   loadCatalog: async () =>
@@ -291,12 +296,46 @@ describe('편집기: 사진·인식', () => {
     expect(info).toHaveBeenCalledWith('인식이 끝난 뒤 사진을 넣으세요');
     await act(async () => {
       const { id: _, ...row } = entry('x', '스피드', 3, false);
-      finish({ rows: [{ ...row, origin: 'ocr', sources: ['사진 1 · 1열'] }], raw: [], skipped: 0 });
+      finish({
+        rows: [{ ...row, origin: 'ocr', sources: ['사진 1 · 1열'] }],
+        raw: [],
+        skipped: 0,
+        unsure: [],
+      });
     });
     await waitFor(() => expect(ok).toHaveBeenCalledWith('후보 1종. 별 수와 이름을 확인하세요'));
     expect(photos()).toBe(1);
     expect(screen.getByRole('button', { name: /파워/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /스피드/ })).toBeTruthy();
+  });
+
+  it('본인 것인지 모르는 사진의 인자는 넣지 않고 묻는다(D167)', async () => {
+    await open('new');
+    await act(async () => paste(png('a'), png('b'), png('c')));
+    await waitFor(() => expect(photos()).toBe(3));
+    const row = (name: string) => {
+      const { id: _, ...r } = entry('x', name, 3, false);
+      return { ...r, origin: 'ocr' as const, sources: ['사진 1 · 1열'] };
+    };
+    recognizer.run = async () => ({
+      rows: [row('스피드')],
+      raw: [],
+      skipped: 0,
+      unsure: [
+        { image: 1, rows: [row('파워')] },
+        { image: 2, rows: [row('근성')] },
+      ],
+    });
+    await click('인식');
+    const second = await screen.findByRole('group', { name: '사진 2' });
+    expect(screen.queryByRole('button', { name: /파워/ })).toBeNull();
+    fireEvent.click(within(second).getByRole('button', { name: '본인 인자로 넣기' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /파워/ })).toBeTruthy());
+    expect(screen.getByRole('button', { name: /스피드/ })).toBeTruthy();
+    const third = screen.getByRole('group', { name: '사진 3' });
+    fireEvent.click(within(third).getByRole('button', { name: '넣지 않기' }));
+    await waitFor(() => expect(screen.queryByRole('group', { name: '사진 3' })).toBeNull());
+    expect(screen.queryByRole('button', { name: /근성/ })).toBeNull();
   });
 
   it('인식을 취소하면 목록을 그대로 두고 안내한다', async () => {
@@ -376,7 +415,7 @@ describe('편집기: 사진·인식', () => {
     first.unmount();
     await open('draft');
     expect(screen.getByRole('button', { name: '원본으로 인식' })).toBeTruthy();
-    recognizer.run = async () => ({ rows: [], raw: [], skipped: 0 });
+    recognizer.run = async () => ({ rows: [], raw: [], skipped: 0, unsure: [] });
     await click('인식');
     await waitFor(() => expect(crops.used).toEqual([{ top: 0, bottom: 0, left: 0, right: 0 }]));
   });
