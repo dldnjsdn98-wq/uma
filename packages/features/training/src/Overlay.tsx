@@ -98,9 +98,13 @@ export function OverlayView({
         />
       ) : (
         <div class="training-overlay__body">
-          {(snap.compare || !!snap.advice?.length) && (
+          {(snap.compare || snap.scenario || !!snap.advice?.length) && (
             <Section title={m.advice.title}>
-              <AdviceCard items={snap.advice ?? []} compare={snap.compare} />
+              <AdviceCard
+                items={snap.advice ?? []}
+                compare={snap.compare}
+                scenario={snap.scenario}
+              />
             </Section>
           )}
           {snap.turn ? <TurnSection turn={snap.turn} /> : <p class="uma-muted">{m.noTurn}</p>}

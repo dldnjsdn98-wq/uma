@@ -1,6 +1,6 @@
 /** 추천 → 표시용 값(직렬화 가능). 앱 화면과 오버레이·버블이 같은 값을 쓴다 */
 import type { IconName } from '@uma/schema';
-import type { Advice } from '@uma/domain/training-advice';
+import type { Advice, TrainingReason } from '@uma/domain/training-advice';
 import { STAT_KEYS, type StatName } from '@uma/domain/training';
 import { m } from '../messages.ts';
 
@@ -16,7 +16,18 @@ export interface AdviceView {
 const statName = (s: StatName) => m.stats[STAT_KEYS.indexOf(s)]!;
 const list = (names: readonly string[]) => m.advice.more(names[0]!, names.length - 1);
 
-export function adviceView(a: Advice, supportName: (id: string) => string | undefined): AdviceView {
+type SupportName = (id: string) => string | undefined;
+
+const reasonText = (r: TrainingReason, supportName: SupportName): string => {
+  const t = m.advice.training;
+  if (r.kind === 'friendship') return t.friendship(r.count);
+  if (r.kind === 'bond') return t.bond(r.count, r.more);
+  return r.supportId
+    ? t.hintFrom(supportName(r.supportId) ?? m.unknownCard, list(r.names))
+    : t.hint(list(r.names));
+};
+
+export function adviceView(a: Advice, supportName: SupportName): AdviceView {
   const t = m.advice;
   switch (a.kind) {
     case 'low-energy':
@@ -42,6 +53,25 @@ export function adviceView(a: Advice, supportName: (id: string) => string | unde
         title: a.camp ? t.lowMood.campTitle : t.lowMood.title,
         reason: t.lowMood.reason(m.mood[a.mood] ?? a.mood),
         help: a.camp ? t.lowMood.campHelp : t.lowMood.help,
+      };
+    case 'training':
+      return {
+        kind: a.kind,
+        icon: a.reasons[0]?.kind === 'hint' ? 'info' : 'users',
+        title: statName(a.stat),
+        reason: [
+          ...a.reasons.map((r) => reasonText(r, supportName)),
+          t.training.fail(a.failRate),
+        ].join(' · '),
+        help: a.reasons.map((r) => t.training.help[r.kind]).join('. '),
+      };
+    case 'hint-buttons':
+      return {
+        kind: a.kind,
+        icon: 'info',
+        title: a.stats.map(statName).join(', '),
+        reason: t.training.hint(list(a.names)),
+        help: t.training.help.hint,
       };
     case 'stat-gap':
       return {
