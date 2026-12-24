@@ -10,13 +10,18 @@ import android.widget.ImageView
 import androidx.core.content.ContextCompat
 import kr.gongbang.uma.R
 
-/** 패널 창의 뷰(WebView + 옮기기·크기 손잡이)와 창 위치·크기. 띄우고 옮기는 일은 OverlayController가 한다 */
+/**
+ * 패널 창의 뷰(WebView + 옮기기·크기 손잡이)와 창 위치·크기. 띄우고 옮기는 일은 OverlayController가 한다.
+ * WebView는 처음 펼칠 때 넣는다([attach]): 창만 먼저 숨겨서 띄워 두어 버블보다 아래에 있게 한다.
+ */
 internal class PanelWindow(
     app: Context,
     private val screen: OverlayScreen,
     prefs: OverlayPrefs,
-    val web: PanelWeb,
 ) {
+    var web: PanelWeb? = null
+        private set
+
     /** 옮기기 손잡이. 보이는 막대(36×4dp)보다 넓게 잡히도록 터치 영역을 둔다 */
     val grip = FrameLayout(app).apply {
         val bar = View(app).apply {
@@ -56,12 +61,6 @@ internal class PanelWindow(
         clipToOutline = true
         elevation = screen.dp(8).toFloat()
         addView(
-            web.view,
-            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
-                topMargin = screen.dp(TOP_MARGIN_DP)
-            },
-        )
-        addView(
             grip,
             FrameLayout.LayoutParams(
                 screen.dp(96),
@@ -73,6 +72,27 @@ internal class PanelWindow(
         addView(resize, FrameLayout.LayoutParams(handle, handle, Gravity.BOTTOM or Gravity.END))
     }
     val params: WindowManager.LayoutParams = box(prefs).let { screen.windowParams(it.x, it.y, it.w, it.h) }
+
+    /** WebView를 손잡이 아래에 넣는다 */
+    fun attach(w: PanelWeb) {
+        dropWeb()
+        web = w
+        root.addView(
+            w.view,
+            0,
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
+                topMargin = screen.dp(TOP_MARGIN_DP)
+            },
+        )
+    }
+
+    /** WebView를 없앤다. 창은 둔다 */
+    fun dropWeb() {
+        val w = web ?: return
+        web = null
+        root.removeView(w.view)
+        w.view.destroy()
+    }
 
     /** 터치를 받지 않고 모두 게임으로 보낼지(창 갱신은 부르는 쪽이) */
     fun setTouchable(on: Boolean) {
