@@ -148,6 +148,6 @@ pnpm build:data                                                                 
 
 - 받는 것: 목록 페이지 `li[data-code]`(육성마·서포트) → `detail.ajax.php`(카드별 이벤트) → `search.ajax.php`(공통 이벤트, `type=common`만). 검색어는 자주 쓰는 음절 묶음 + 여러 캐릭터 상세에 같은 이름으로 나오는 이벤트명.
 - 수집 매너: 요청 간 1.1초 이상, 동시 1개, 캐시 우선, 일반 User-Agent, 쿠키·개인정보 없음. 원본 캐시 `tools/build-data/cache/inven/`는 커밋하지 않는다(gitignore).
-- 정규화(`src/collect/inven/`): 보상 줄 파서(`reward-parser.ts`, 순수 함수) → 스탯·체력·최대 체력·컨디션·스킬 Pt·힌트(`data-uma-skill-code`)·스킬 획득·컨디션 상태·우정도. "성공 시 :", "G1 :", "또는" 같은 줄은 결과 분기(`outcomes[].when`), 해석 못 한 줄은 `raw`. 서포트 이벤트명 ①②… → `step`. 육성마 상세에 섞인 공통 이벤트는 `events/common.json`으로 빼고 `commonEventIds`로 가리킨다.
+- 정규화(`src/collect/inven/`): 보상 줄 파서(`reward-parser.ts`, 순수 함수) → 스탯·체력·최대 체력·컨디션·스킬 Pt·힌트(`data-uma-skill-code`)·스킬 획득·컨디션 상태·우정도. "성공 시 :", "G1 :", "또는", "정열 존 상태일 때" 같은 줄은 결과 분기(`outcomes[].when`; 읽는 규칙은 T01 결정 기록), 해석 못 한 줄은 `raw`. 서포트 이벤트명 ①②… → `step`. 육성마 상세에 섞인 공통 이벤트는 `events/common.json`으로 빼고 `commonEventIds`로 가리킨다.
 - 일본어 연결·보정: legacy 서포트 이벤트(일본어)와 보상 토큰 유사도 → 연속 이벤트 단계 → 소거 순으로 1:1 연결해 `jpRef`. 인벤에 빠진 힌트는 연결된 일본어 이벤트에서 채운다(`fix: "jp"`). build는 스킬 보상 이름을 카탈로그 이름으로 통일한다.
 - 리포트: `sources/training-events-kr/REPORT.md`(수집 건수·누락, 파싱 성공률·미해석 문구, 카드·서포트·스킬 id 대조, jpRef 연결률).
