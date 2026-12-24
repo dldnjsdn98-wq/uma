@@ -117,7 +117,9 @@ export function OverlapPanel({
               </div>
             )}
             {rows.length > 0 ? (
-              <Table columns={columns} rows={rows} rowKey={(r) => r.id} caption={om.overlap} />
+              <div class="factors-overlap">
+                <Table columns={columns} rows={rows} rowKey={(r) => r.id} caption={om.overlap} />
+              </div>
             ) : (
               !hidden && <p class="uma-muted factors-legend">{om.noOverlap}</p>
             )}
