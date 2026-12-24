@@ -17,9 +17,10 @@ const cards = new Map([
 const supports = new Map([
   ['30001', { rarity: 3 }],
   ['30002', { rarity: 3 }],
-  ['10001', { rarity: 1 }],
+  ['10001', { rarity: 1, dates: { krDate: '2022-06-20', krEstimated: null, jpDate: null } }],
 ]);
 const catalog = {
+  supports: [...supports].map(([id, s]) => ({ id, ...s })),
   card: (id: string) => cards.get(String(id)),
   support: (id: string) => supports.get(String(id)),
 } as unknown as CatalogView;
