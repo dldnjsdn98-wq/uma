@@ -13,7 +13,7 @@
  *
  * 턴·스탯(오독 판정, 고친 칸)은 `turns.ts`가 맡는다.
  */
-import { autoCost, purchaseLower, STATUS_DISCOUNTS } from '../budget/index.ts';
+import { hintLvsForCost } from '../budget/index.ts';
 import {
   eventHints,
   matchEventTitle,
@@ -56,8 +56,10 @@ interface LastHint {
   at: number;
   /** 이 힌트 때문에 '확인 필요'가 붙었는지. 다시 읽어 또렷해지면 뗀다(D198) */
   raised: boolean;
-  /** 이름이 조금 달라 확실하지 않았지만 후보는 이 스킬 하나였음 */
-  near: boolean;
+  /** 이름이 조금 달라 확실하지 않았지만 후보는 이 스킬 하나였던 읽기의 이름 */
+  near: string | null;
+  /** 힌트를 준 이벤트(확실히 맞춘 것만). 다른 이벤트의 힌트는 다시 읽은 것이 아니다 */
+  source: string | null;
 }
 
 /** 접는 중인 상태 가운데 종류별 함수가 같이 쓰는 것(나머지는 `replay` 안에) */
@@ -343,7 +345,8 @@ function applyEvent(r: Replay, e: EntryOf<'event'>): void {
 }
 
 /** 직전 자동 힌트를 다시 읽은 것인지 */
-const isRepeat = (last: LastHint, now: Pick<LastHint, 'delta' | 'turn' | 'at'>): boolean =>
+const isRepeat = (last: LastHint, now: LastHint): boolean =>
+  !(last.source && now.source && last.source !== now.source) &&
   last.delta === now.delta &&
   last.turn === now.turn &&
   Math.abs(now.at - last.at) <= HINT_REPEAT_MS;
@@ -361,29 +364,41 @@ function applyHint(r: Replay, e: EntryOf<'hint'>): void {
     if (e.text) r.unresolved.push({ key: e.key, kind: 'hint', text: e.text, at: e.at });
     return;
   }
-  // 흐리게 읽었어도, 지금 이벤트가 주는 힌트이면 맞게 읽은 것이다
-  const event = cur?.eventId && cur.sure ? r.ctx.events?.byId(cur.eventId)?.event : undefined;
+  const from = eventKeyOfHint(e.key);
+  const read = from ? r.reads.get(from) : undefined;
+  const source = read?.sure ? read.eventId : null;
+  // 흐리게 읽었어도, 이 힌트가 나온 이벤트가 주는 스킬이면 맞게 읽은 것이다
+  const event = source ? r.ctx.events?.byId(source)?.event : undefined;
   const given = !!event && eventHints(event).some((h) => h.skillId === skillId);
   const unsure = !!match && !given && (match.ambiguous || match.score < SURE_NAME);
-  const near = unsure && !match.ambiguous;
   // 같은 줄을 다시 읽은 것이어도 이번에 또렷하면 근거로 남긴다(처음에 흐리게 읽혔을 수 있다)
-  const from = eventKeyOfHint(e.key);
   if (from && !unsure) r.got.set(from, (r.got.get(from) ?? new Set()).add(skillId));
   const delta = parsed?.delta ?? 1;
   const h = hintOf(r, skillId);
   if (!assigned) {
-    const now = { delta, turn: r.turns.lastTurn(), at: e.at };
+    const now: LastHint = {
+      delta,
+      turn: r.turns.lastTurn(),
+      at: e.at,
+      raised: unsure && !h.uncertain,
+      near: unsure && !match!.ambiguous ? textKey(parsed!.name) : null,
+      source,
+    };
     const last = r.lastHints.get(skillId);
     if (last && isRepeat(last, now)) {
       // 같은 힌트를 다시 읽었다. 이번에 또렷하거나, 다르게 읽은 두 글자가 모두 이 스킬에 가장 가까우면 맞다
-      if (last.raised && (!unsure || (near && last.near))) {
+      // (똑같이 읽은 글자는 새 근거가 아니다)
+      const agree = !!now.near && !!last.near && now.near !== last.near;
+      if (last.raised && (!unsure || agree)) {
         h.uncertain = false;
         last.raised = false;
       }
       last.at = e.at;
+      last.near ??= now.near;
+      last.source ??= source;
       return;
     }
-    r.lastHints.set(skillId, { ...now, raised: unsure && !h.uncertain, near });
+    r.lastHints.set(skillId, now);
   }
   h.hintLv = Math.min(5, h.hintLv + delta);
   h.uncertain ||= unsure;
@@ -391,8 +406,8 @@ function applyHint(r: Replay, e: EntryOf<'hint'>): void {
 }
 
 /**
- * 살 수 있는 줄로 확실히 읽었는지(D196): 이름이 또렷하고, 비용이 그 힌트 Lv로 계산한 값과 맞는다(상태 할인은 모르므로
- * 어느 것이든). 이름·Lv·비용이 서로 맞아야 하므로 한 번의 흔들린 읽기로는 채워지지 않는다
+ * 살 수 있는 줄로 확실히 읽었는지(D196): 이름이 또렷하고, 비용이 그 힌트 Lv로 계산한 값과 맞는다(상태 할인과
+ * 아래 단계의 힌트·습득은 어느 것이든). 이름·Lv·비용이 서로 맞아야 하므로 한 번의 흔들린 읽기로는 채워지지 않는다
  */
 function isForSale(
   r: Replay,
@@ -402,17 +417,7 @@ function isForSale(
   const { tiers } = r.ctx;
   if (!tiers || e.acquired || e.cost == null || e.hintLv == null || m.score < SURE_NAME)
     return false;
-  const self = { skillId: m.skill.id, hintLv: e.hintLv };
-  const lower = purchaseLower(tiers, self.skillId).map((id) => ({
-    skillId: id,
-    hintLv: r.hints.get(id)?.hintLv ?? 0,
-    owned: false,
-  }));
-  // 아래 단계를 이미 배웠으면 자기 비용만 보인다
-  const alone = lower.map((x) => ({ ...x, owned: true }));
-  return STATUS_DISCOUNTS.some((d) =>
-    [lower, alone].some((rows) => autoCost(self, rows, tiers, d) === e.cost),
-  );
+  return hintLvsForCost(tiers, m.skill.id, e.cost).includes(e.hintLv);
 }
 
 /** 스킬 화면에서 본 줄: 획득 여부와 힌트 Lv(절대값) */

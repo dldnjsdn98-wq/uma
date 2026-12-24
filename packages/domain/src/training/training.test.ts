@@ -2123,6 +2123,13 @@ describe("맞게 읽은 힌트의 '확인 필요'(D198, 실기기 APK 130)", () 
       hintLv: 1,
       uncertain: false,
     });
+    // 똑같이 틀린 글자를 다시 읽은 것은 새 근거가 아니다
+    expect(run([one, hint(2, `그림자 밞기${LV}.`, 1000)])['202932']!.uncertain).toBe(true);
+    // 첫 읽기에서 ○를 놓쳤어도, 뒤의 두 읽기가 서로 다르게 가까우면 맞다
+    const lost = [`한신 경기장이${LV}`, `한산 경기잔○${LV}`, `한진 겅기장○${LV}`];
+    const reads = lost.map((t, i) => hint(i + 1, t, i * 1000));
+    expect(run(reads.slice(0, 2))['200052']!.uncertain).toBe(true);
+    expect(run(reads)['200052']).toMatchObject({ hintLv: 1, uncertain: false });
   });
 
   it('한 결과 창의 두 힌트를 번갈아 다시 읽어도 한 번씩만 센다', () => {
@@ -2145,11 +2152,25 @@ describe("맞게 읽은 힌트의 '확인 필요'(D198, 실기기 APK 130)", () 
     expect(s['200052']).toMatchObject({ hintLv: 2, uncertain: true });
   });
 
-  it('지금 이벤트가 주는 힌트이면 흐리게 읽어도 맞다. 사용자가 확인하면 풀린다', () => {
+  it('서로 다른 이벤트가 준 같은 힌트는 가까이 있어도 따로 센다', () => {
+    const got = (key: string) => E(key, { kind: 'hint', text: `외장 탱크${LV}` });
+    const log = [
+      E('event:e1', { kind: 'event', title: '모퉁이에선 조심할게요!', choices: [] }),
+      got('hint:e1:1'),
+      E('event:e2', { kind: 'event', title: '비 오는 날의 약속', choices: [] }),
+      got('hint:e2:1'),
+    ].map((e, i) => ({ ...e, at: i * 1000 }) as TrainingEntry);
+    expect(replay(log, ctx).hints['200762']!.hintLv).toBe(2);
+  });
+
+  it('힌트가 나온 이벤트가 주는 스킬이면 흐리게 읽어도 맞다. 사용자가 확인하면 풀린다', () => {
     const event = E('event:e1', { kind: 'event', title: '모퉁이에선 조심할게요!', choices: [] });
     const blur = E('hint:e1:1', { kind: 'hint', text: '외장 탱쿠의 힌트 Lv이 1 올랐다' });
     expect(replay([blur], ctx).hints['200762']!.uncertain).toBe(true);
     expect(replay([event, blur], ctx).hints['200762']!.uncertain).toBe(false);
+    // 앞서 읽은 이벤트가 주는 스킬이어도, 그 이벤트에서 나온 힌트가 아니면 근거가 아니다
+    const other = E('hint:n1', { kind: 'hint', text: '외장 탱쿠의 힌트 Lv이 1 올랐다' });
+    expect(replay([event, other], ctx).hints['200762']!.uncertain).toBe(true);
     const ok = E('m', { kind: 'set-hint', skillId: '200762', hintLv: 1 });
     expect(replay([blur, ok], ctx).hints['200762']).toMatchObject({ hintLv: 1, uncertain: false });
   });
@@ -2226,7 +2247,8 @@ describe('고르기만 한 스킬의 획득 풀기(D196, 실기기 APK 130)', ()
   it('상위 단계는 아래 단계를 더한 비용으로도, 아래 단계를 배운 뒤의 자기 비용으로도 푼다', () => {
     const hi = (key: string, at: number, cost: number | null) =>
       line(key, at, cost, cost === null ? 3 : 0, '코너 회복◎');
-    for (const cost of [200, 110])
+    // 200 = 110 + 90, 173 = 110 + 90의 70%(아래 단계의 힌트를 아직 못 읽었어도), 110 = 아래 단계는 배움
+    for (const cost of [200, 173, 110])
       expect(acquired([hi('a', 1, null), hi('b', 2, cost)])).toEqual([]);
   });
 });
