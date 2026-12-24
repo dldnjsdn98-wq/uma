@@ -6,7 +6,7 @@ import { TRAINING_STATS, type RecognitionEvent } from '@uma/schema/capture';
 import { binarizeForOcr, readDigits, readGains, type Rect, type RgbaImage } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
 import { readIsland } from './training-island.ts';
-import { readHintButtons, readPartners } from './training-partners.ts';
+import { readButtonMarks, readPartners } from './training-partners.ts';
 import { attempt, covered, region } from './training-region.ts';
 
 /** 게임 열의 왼쪽 끝과 폭, 화면 아래 끝. 메뉴의 단추들은 이 폭에 비례하고 아래에서부터 놓인다 */
@@ -149,7 +149,7 @@ type MenuEvent = Extract<RecognitionEvent, { type: 'training-menu' }>;
 type MenuRead = Pick<MenuEvent, 'gains' | 'skillPt' | 'failRate'>;
 
 /** 추천(TRN-13)에 쓰는 선택 칸 */
-type MenuExtras = Pick<MenuEvent, 'partners' | 'hintButtons' | 'island'>;
+type MenuExtras = Pick<MenuEvent, 'partners' | 'hintButtons' | 'friendshipButtons' | 'island'>;
 
 async function menuExtras(
   frame: AnalyzedFrame,
@@ -158,13 +158,16 @@ async function menuExtras(
 ): Promise<MenuExtras> {
   const c = column(frame);
   const partners = await readPartners(frame, ctx);
-  const hintButtons = await readHintButtons(frame, ctx, (i) => buttonX(c, i), selected);
+  const buttons = await readButtonMarks(frame, ctx, (i) => buttonX(c, i), selected);
   const island = await readIsland(frame, ctx);
-  return { ...(partners && { partners }), hintButtons, ...(island && { island }) };
+  return { ...(partners && { partners }), ...buttons, ...(island && { island }) };
 }
 
 /** `!`는 뜨고 가라앉는다: 한 번이라도 또렷이 보였으면 있는 것 */
 const seenMark = (a: boolean | null, b: boolean | null) => (a || b ? true : (b ?? a));
+/** 우정 테두리는 반짝이며 옅어진다: 두 번 모두 또렷이 없어야 없는 것 */
+const seenRing = (a: boolean | null | undefined, b: boolean | null | undefined) =>
+  a || b ? true : a === false && b === false ? false : null;
 const agreed = <T>(a: T | null, b: T | null): T | null => (a === b ? b : null);
 
 /** 이어진 두 프레임에서 같은 것만 남긴다. 얼굴 수나 유형이 다르면 나타나는 중이다 */
@@ -182,6 +185,7 @@ function confirmed(a: MenuExtras, b: MenuExtras): MenuExtras {
           bond: steady ? p.bond : null,
           band: steady ? p.band : null,
           hint: seenMark(was.hint, p.hint),
+          friendship: seenRing(was.friendship, p.friendship),
         };
       }),
     }),
@@ -189,11 +193,17 @@ function confirmed(a: MenuExtras, b: MenuExtras): MenuExtras {
       b.hintButtons && {
         hintButtons: b.hintButtons.map((v, i) => seenMark(a.hintButtons![i]!, v)),
       }),
+    ...(a.friendshipButtons &&
+      b.friendshipButtons && {
+        friendshipButtons: b.friendshipButtons.map((v, i) => seenRing(a.friendshipButtons![i], v)),
+      }),
     ...(a.island &&
       b.island && {
         island: {
           gain: agreed(a.island.gain, b.island.gain),
           left: agreed(a.island.left, b.island.left),
+          goal: agreed(a.island.goal ?? null, b.island.goal ?? null),
+          done: agreed(a.island.done ?? null, b.island.done ?? null),
           evalTurns: agreed(a.island.evalTurns, b.island.evalTurns),
         },
       }),
