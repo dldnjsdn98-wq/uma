@@ -251,10 +251,26 @@ function digitsImage(blobs: readonly Blob[], label: Int32Array, width: number): 
   return { width: W, height: H, data };
 }
 
-/** `binarizeForOcr`의 결과(검은 글자·흰 바탕)에서 숫자를 읽는다. 숫자가 칸 끝에 닿지 않게 넉넉히 자른 칸이어야 한다 */
-export function readDigits(bin: RgbaImage): DigitRead {
+/** '%'의 빗금: 왼쪽 위와 오른쪽 아래가 비었다. 그런 숫자는 없다. 동그라미 둘은 작아서 이미 빠져 있다 */
+function isSlash(cells: readonly number[]): boolean {
+  let s = 0;
+  for (let k = 0; k < COLS; k++) {
+    const [row, last] = k < COLS / 2 ? [0, 1] : [ROWS - 2, ROWS - 1];
+    s += cells[row! * COLS + k]! + cells[last! * COLS + k]!;
+  }
+  return s / (COLS * 2) <= 0.05;
+}
+
+/**
+ * `binarizeForOcr`의 결과(검은 글자·흰 바탕)에서 숫자를 읽는다. 숫자가 칸 끝에 닿지 않게 넉넉히 자른 칸이어야 한다.
+ * percent: 뒤에 '%'가 붙는 칸이다. 숫자만큼 큰 '%'(섬 합숙)의 빗금을 숫자로 보지 않는다
+ */
+export function readDigits(bin: RgbaImage, { percent = false } = {}): DigitRead {
   const { blobs, label } = findBlobs(bin);
   const kept = digitBlobs(blobs, bin.width, bin.height);
+  const tail = kept.at(-1);
+  if (percent && tail && isSlash(sampleCells(tail, (x, y) => label[y * bin.width + x] === tail.id)))
+    kept.pop();
   if (!kept.length) return { text: '', sure: false, image: null };
   let text = '';
   let sure = true;

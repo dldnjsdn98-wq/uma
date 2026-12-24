@@ -52,6 +52,11 @@ const GAUGE_COLORS: readonly { band: NonNullable<TrainingPartner['band']>; color
 ];
 /** 가득 차면 막대 대신 뜨는 노란 띠와 'MAX' 글자. 글자가 닿지 않는 양 끝에서 띠의 색을 본다 */
 const GAUGE_MAX: Color = [252, 232, 122];
+/**
+ * 'MAX' 글자의 진한 테두리가 띠 가운데에서 차지하는 비율. 실측은 0.30 이상이다. 띠의 색만 보면 훈련장의 노란 나무 바닥도
+ * 가득 찬 게이지가 된다(D205)
+ */
+const MAX_TEXT = 0.15;
 
 /**
  * 우정 훈련의 무지개 테두리. 색의 순서가 늘 같다: 24등분한 각도(0 = 오른쪽, 시계 방향)마다 정해진 색상(도).
@@ -201,6 +206,19 @@ function hasRainbow(
   return hits >= seen * RAINBOW_ON ? true : hits <= seen * RAINBOW_OFF ? false : null;
 }
 
+/** 게이지 자리의 가운데에서 진한 점의 비율('MAX' 글자의 테두리) */
+function maxText(p: Patch, x: number, row: number, unit: number): number {
+  let n = 0;
+  let dark = 0;
+  for (let q = 0.2; q <= 0.8; q += 0.01)
+    for (const dy of [-0.008, -0.004, 0, 0.004, 0.008]) {
+      const [r, g, b] = p.pixel(x + (GAUGE.left + q * GAUGE.width) * unit, row + dy * unit);
+      n++;
+      if (r + g + b < 390) dark++;
+    }
+  return dark / n;
+}
+
 /** 게이지의 채운 정도 0~100과 색. 없으면 'absent', 있는지 또렷하지 않으면 null */
 function readGauge(
   p: Patch,
@@ -252,8 +270,9 @@ function readGauge(
   const max = [0.07, 0.1, 0.13, 0.87, 0.9].filter((q) =>
     near(p.color(x + (GAUGE.left + q * GAUGE.width) * unit, row), GAUGE_MAX, 40),
   ).length;
-  if (max >= 4) return { bond: 100, band: 'max' };
-  if (lines <= 1 || known < total * 0.6) return max >= 2 ? null : 'absent';
+  const isText = maxText(p, x, row, unit) >= MAX_TEXT;
+  if (max >= 4 && isText && ends >= 150) return { bond: 100, band: 'max' };
+  if (lines <= 1 || known < total * 0.6) return max >= 2 && isText && lines >= 2 ? null : 'absent';
   if (known < total * 0.85 || broken || lines < 3 || ends < 150) return null;
   const most = colors.indexOf(Math.max(...colors));
   return {
@@ -326,17 +345,21 @@ export async function readPartners(
 }
 
 /** 단추 오른쪽 위의 `!`: 단추 가운데에서 오른쪽으로, 화면 아래 끝에서. 고른 단추는 위로 올라가 있다 */
-const BUTTON_MARK = { x: 0.052, up: 0.343, selectedUp: 0.402 };
+const BUTTON_MARK = { x: 0.052, up: 0.343, selectedUp: 0.402, campSelectedUp: 0.413 };
 
 /** 단추의 가운데: 화면 아래 끝에서 */
 const BUTTON = { up: 0.285, selectedUp: 0.343 };
 
-/** 다섯 훈련 단추의 `!`와 우정 훈련 테두리. buttonX = 단추 가운데의 x */
+/**
+ * 다섯 훈련 단추의 `!`와 우정 훈련 테두리. buttonX = 단추 가운데의 x. 섬 합숙(camp)의 단추는 네모라 둥근 테두리를 재지
+ * 않는다: 그 우정 표시는 아직 본 적이 없어 모름으로 둔다(D203)
+ */
 export async function readButtonMarks(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
   buttonX: (i: number) => number,
   selected: number,
+  camp: boolean,
 ): Promise<{ hintButtons: (boolean | null)[]; friendshipButtons: (boolean | null)[] }> {
   const { area } = frame.info;
   const unit = Math.min(area.width, (area.height * 9) / 16);
@@ -354,10 +377,12 @@ export async function readButtonMarks(
     TRAINING_STATS.map((_, i) => read(buttonX(i), i === selected));
   return {
     hintButtons: each((x, raised) => {
-      const up = raised ? BUTTON_MARK.selectedUp : BUTTON_MARK.up;
+      const { up: flat, selectedUp, campSelectedUp } = BUTTON_MARK;
+      const up = !raised ? flat : camp ? campSelectedUp : selectedUp;
       return hasMark(frame, patch, x + BUTTON_MARK.x * unit, bottom - up * unit, unit);
     }),
     friendshipButtons: each((x, raised) => {
+      if (camp) return null;
       const y = bottom - (raised ? BUTTON.selectedUp : BUTTON.up) * unit;
       return hasRainbow(frame, patch, x, y, unit, BUTTON_RING, RAINBOW_BUTTON);
     }),

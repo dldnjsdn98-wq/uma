@@ -535,7 +535,8 @@ export type TrainingRecognitionEvent =
       hintButtons?: (boolean | null)[];
       /**
        * 다섯 훈련 단추 둘레의 무지개 테두리: 누르면 우정 훈련이다. 고르지 않은 단추에도 뜬다. TRAINING_STATS 순.
-       * 가려졌거나 또렷하지 않으면 null. 읽지 않았으면 칸이 없다
+       * 가려졌거나 또렷하지 않으면 null. 테두리는 옅어졌다 밝아지므로 false는 여러 번 보아도 없을 때만 나온다: 처음에는
+       * null이었다가 같은 key의 다음 사건에서 정해진다. 섬 합숙에서는 모두 null이다. 읽지 않았으면 칸이 없다
        */
       friendshipButtons?: (boolean | null)[];
       /** 시나리오 무인도의 칸. 다른 시나리오이거나 그 자리가 가려졌으면 칸이 없다 */
