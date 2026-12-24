@@ -107,23 +107,25 @@ export function markComparison(
   const reading = k.menus.some(
     (r) => r.partners || r.hintButtons || r.friendshipButtons || r.island,
   );
+  const bordered = k.menus.some((r) => r.friendshipButtons);
   const rows = c.rows.map((row) => {
     const read = off.has('bond') ? undefined : k.menus.find((r) => r.selected === row.stat);
     const b = read && bondCount(read, i.turn?.turn ?? 0);
-    const friendship = k.friendly.includes(row.stat);
     const bond = b?.bond ?? 0;
     const missed = !!read && (b ? b.more : reading);
+    const lit = off.has('bond') ? false : friendshipOf(k.menus, row.stat);
+    // 테두리를 읽는 인식이 모른다고 했으면 안 눌러 본 훈련에도 모름을 붙인다
+    const friendship = lit ?? (bordered ? null : false);
     const marks: TrainingMarks = {
       friendship,
       bond,
       bondMore: bond > 0 && missed,
-      bondUnknown:
-        !friendship &&
-        !bond &&
-        (missed || (reading && !!read && friendshipOf(k.menus, row.stat) === null)),
+      bondUnknown: friendship === false && !bond && (missed || (reading && !!read && lit === null)),
       hint: k.hinted.includes(row.stat),
     };
-    return friendship || bond || marks.bondUnknown || marks.hint ? { ...row, marks } : row;
+    return friendship !== false || bond || marks.bondUnknown || marks.hint
+      ? { ...row, marks }
+      : row;
   });
   return { ...c, rows };
 }

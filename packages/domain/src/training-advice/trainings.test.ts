@@ -351,8 +351,26 @@ describe('무지개 테두리(APK 130)', () => {
       const menus = [read('speed', x), known];
       expect(reasonsOf(menus)).toEqual([]);
       const c = markComparison(compareTrainings(menus, null)!, input(menus), new Set());
-      expect(c.rows[0]!.marks).toMatchObject({ friendship: false, bondUnknown: true });
+      expect(c.rows[0]!.marks).toMatchObject({ friendship: null });
     }
+  });
+  it('표: 안 눌러 본 훈련의 단추가 가려졌거나 쌓을 서포트가 있어도 모름을 숨기지 않는다', () => {
+    const menus = [
+      read('speed', {
+        partners: [lit('wit', 'blue', false), lit('speed', 'orange', null)],
+        friendshipButtons: [null, false, null, false, false],
+      }),
+      read('wit', { partners: [] }),
+    ];
+    const c = markComparison(compareTrainings(menus, null)!, input(menus), new Set());
+    expect(c.rows.map((r) => r.marks?.friendship)).toEqual([
+      null,
+      undefined,
+      null,
+      undefined,
+      undefined,
+    ]);
+    expect(c.rows[0]!.marks).toMatchObject({ bond: 1 });
   });
   it('안 눌러 본 우정 훈련은 모두 말하고, 눌러 본 우정 훈련 다음이다', () => {
     const menus = [
@@ -416,6 +434,9 @@ describe('무인도 평가회', () => {
     expect(plan(at('speed', 84, null, 1, true))).toBeUndefined();
     expect(plan(at('speed', 84, null, 1))).toBeUndefined();
     expect(plan(at('speed', 0, 50, 1))).toBeUndefined();
+    // 오르는 양을 못 읽었어도 이번에 채우는 것은 안다
+    const unread = read('speed', { island: { gain: null, left: 0, evalTurns: 1 } });
+    expect(plan(unread, at('wit', 60, 20, 1))).toMatchObject({ fills: ['speed'] });
     expect(scenarioPlan([at('speed', 84, null, 7, true)])).toMatchObject({ done: true });
   });
   it('우정 훈련보다 먼저이고, 시나리오를 끄면 없다', () => {

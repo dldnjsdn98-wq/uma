@@ -7,8 +7,8 @@ import type { AdviceRule, TrainingMenuRead } from '../types.ts';
 
 export interface IslandPlan {
   kind: 'island';
-  /** 눌러 본 훈련의 건설 Pt와, 그 훈련을 한 뒤 남는 Pt(그래서 훈련마다 다르다). left 0 = 이 훈련으로 채움 */
-  gains: { stat: StatName; gain: number; left: number | null }[];
+  /** 눌러 본 훈련의 건설 Pt와, 그 훈련을 한 뒤 남는 Pt(그래서 훈련마다 다르다). left 0 = 이 훈련으로 채움(오르는 양을 못 읽었어도 안다) */
+  gains: { stat: StatName; gain: number | null; left: number | null }[];
   /** 이미 계획을 채움(`계획 달성!`) */
   done: boolean;
   /** 평가회까지 남은 턴. 훈련마다 다르게 읽혔으면 어느 것이 맞는지 몰라 null */
@@ -18,7 +18,7 @@ export interface IslandPlan {
 export function islandPlan(menus: readonly TrainingMenuRead[]): IslandPlan | null {
   const reads = menus.flatMap((r) => (r.island ? [{ stat: r.selected, ...r.island }] : []));
   const gains = reads.flatMap(({ stat, gain, left }) =>
-    gain != null ? [{ stat, gain, left }] : [],
+    gain != null || left === 0 ? [{ stat, gain, left }] : [],
   );
   const turns = new Set(reads.flatMap((r) => r.evalTurns ?? []));
   const evalTurns = turns.size === 1 ? [...turns][0]! : null;
@@ -31,9 +31,11 @@ export function islandPlan(menus: readonly TrainingMenuRead[]): IslandPlan | nul
 
 /** 눌러 본 훈련 가운데 가장 많이 오르는 양으로 매 턴 짓는다면 채우는 데 걸리는 턴. 모르면 null */
 function turnsToFill({ gains }: IslandPlan): number | null {
-  const known = gains.flatMap((g) => (g.left != null ? [{ ...g, left: g.left }] : []));
+  if (gains.some((g) => g.left === 0)) return 1;
+  const known = gains.flatMap(({ gain, left }) =>
+    gain != null && left != null ? [{ gain, left }] : [],
+  );
   if (!known.length) return null;
-  if (known.some((g) => g.left === 0)) return 1;
   const best = Math.max(...known.map((g) => g.gain));
   return best > 0 ? Math.ceil(Math.max(...known.map((g) => g.gain + g.left)) / best) : null;
 }

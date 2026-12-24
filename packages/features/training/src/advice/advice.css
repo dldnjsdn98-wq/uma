@@ -72,6 +72,7 @@
   align-items: center;
 }
 .training-compare__marks {
+  flex-wrap: wrap;
   column-gap: var(--uma-space-1);
 }
 .training-compare--marked thead th:first-child {

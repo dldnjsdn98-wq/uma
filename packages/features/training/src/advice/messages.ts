@@ -67,13 +67,13 @@ export const advice = {
   },
   /** 무인도의 값 */
   island: {
-    gain: (stat: string, pt: number, left: number | null) =>
-      `${stat} +${pt}${left == null ? '' : left ? `(${n(left)} 남음)` : '(채움)'}`,
+    gain: (stat: string, pt: number | null, left: number | null) =>
+      `${stat}${pt == null ? ' ' : ` +${pt}`}${left == null ? '' : left ? `(${n(left)} 남음)` : '(채움)'}`,
     gains: (list: readonly string[]) => `건설 Pt ${list.join(', ')}`,
     done: '계획 달성',
     evalTurns: (t: number) => `평가회까지 ${t}턴`,
     fills: (stats: string) => `건설 계획을 이번에 채우는 훈련: ${stats}`,
-    unfilled: '건설 계획을 채울 여유가 없음',
+    unfilled: '눌러 본 훈련으로는 건설 계획을 채우기 빠듯함',
     help: '눌러 본 훈련 가운데 건설 Pt가 가장 많이 오르는 양으로 남은 턴을 따졌어요',
   },
   compare: {
@@ -87,9 +87,10 @@ export const advice = {
     unread: '못 읽음',
     help: '이번 턴에 눌러 본 훈련만 견줘요. 줄어드는 체력은 보지 않아요',
     marksHelp:
-      '이름 옆은 우정 훈련, 우정을 쌓을 서포트 수(클래식 6월까지), !(힌트)예요. 가려져서 못 읽은 우정은 ?예요',
+      '이름 옆은 우정 훈련, 우정을 쌓을 서포트 수(클래식 6월까지), !(힌트)예요. 가려져서 못 읽은 것은 ?예요',
     friendship: '우정',
     bondUnknown: '우정 모름',
+    friendshipUnknown: '우정 훈련인지 모름',
     hint: '힌트',
     fillHelp: '목표 칸은 공략의 목표에 모자란 스탯을 채우는 양이에요',
   },

@@ -70,7 +70,7 @@ function Marks({
 }) {
   const w = m.advice.training;
   const label = [
-    ...(friendship ? [w.friendship(null)] : []),
+    ...(friendship ? [w.friendship(null)] : friendship === null ? [t.friendshipUnknown] : []),
     ...(bond ? [w.bond(bond, bondMore)] : []),
     ...(bondUnknown ? [t.bondUnknown] : []),
     ...(hint ? [t.hint] : []),
@@ -79,6 +79,7 @@ function Marks({
     <>
       <span class="uma-visually-hidden">{`, ${label}`}</span>
       <span class="training-compare__marks" aria-hidden="true">
+        {friendship === null && <span>{t.friendship}?</span>}
         {friendship ? (
           <span>{t.friendship}</span>
         ) : (
