@@ -400,23 +400,30 @@ export type TrainingStat = (typeof TRAINING_STATS)[number];
 export interface TrainingPartner {
   /**
    * 얼굴 왼쪽 위의 유형 표시. 'none' = 표시가 없는 얼굴: 게이지는 있지만 덱의 서포트가 아닌 시나리오 인물이다(같은 인물이
-   * 덱에 있으면 'friend'로 나온다). null = 표시는 있는데 못 읽음. 'group'은 아직 캡처가 없어 내지 않는다
+   * 덱에 있으면 'friend'로 나온다). null = 표시는 있는데 못 읽음
    */
   type: TrainingStat | 'friend' | 'group' | 'none' | null;
   /** 우정 게이지 0~100. 막대 길이로 잰 값이라 몇쯤 어긋날 수 있다. 못 읽었으면 null */
   bond: number | null;
-  /** 게이지의 색. 모르는 색이거나 빈 게이지면 null(지금은 'blue'만 낸다) */
+  /** 게이지의 색. 'max' = 막대 대신 MAX가 뜬 것(이때 bond 100). 모르는 색이거나 빈 게이지면 null */
   band: 'blue' | 'green' | 'orange' | 'max' | null;
   /** 얼굴 오른쪽 위의 `!`(이 훈련에서 힌트를 줄 수 있음). 그 자리만 버블 등에 가려졌으면 null */
   hint: boolean | null;
+  /**
+   * 얼굴 둘레의 무지개 테두리: 지금 이 훈련이 이 서포트와의 우정 훈련이다. 게이지 색이 아니라 이것으로 판단한다(그룹 카드는
+   * 파랑·초록이어도 켜진다). 가려졌거나 또렷하지 않으면 null, 읽지 않았으면 칸이 없다
+   */
+  friendship?: boolean | null;
 }
 
 /** 시나리오 무인도의 훈련 메뉴에 보이는 값. 못 읽은 칸은 null */
 export interface TrainingIsland {
   /** 이 훈련으로 오르는 건설 Pt("+75") */
   gain: number | null;
-  /** 다음 건설까지 남은 Pt("앞으로 n pt") */
+  /** 계획을 채우기까지 남은 Pt("앞으로 n pt"). 0 = 이 훈련으로 채운다. 이미 채웠으면(done) null */
   left: number | null;
+  /** 이미 계획을 채웠는지("계획 달성!"). 가려졌거나 못 읽었으면 null, 읽지 않았으면 칸이 없다 */
+  done?: boolean | null;
   /** 평가회까지 남은 턴. 물음표로 나올 때도 null */
   evalTurns: number | null;
 }
@@ -521,6 +528,11 @@ export type TrainingRecognitionEvent =
       partners?: TrainingPartner[];
       /** 다섯 훈련 단추의 `!`(힌트). TRAINING_STATS 순. 가려진 단추는 null. 읽지 않았으면 칸이 없다 */
       hintButtons?: (boolean | null)[];
+      /**
+       * 다섯 훈련 단추 둘레의 무지개 테두리: 누르면 우정 훈련이다. 고르지 않은 단추에도 뜬다. TRAINING_STATS 순.
+       * 가려졌거나 또렷하지 않으면 null. 읽지 않았으면 칸이 없다
+       */
+      friendshipButtons?: (boolean | null)[];
       /** 시나리오 무인도의 칸. 다른 시나리오이거나 그 자리가 가려졌으면 칸이 없다 */
       island?: TrainingIsland;
     }
