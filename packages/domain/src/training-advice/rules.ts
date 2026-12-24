@@ -18,11 +18,10 @@ import {
   type Advice,
   type AdviceGroup,
   type AdviceInput,
+  type AdviceRule,
   type AdviceTurn,
   type StatGap,
 } from './types.ts';
-
-export type AdviceRule = (i: AdviceInput) => Advice | null;
 
 /** 쉬거나 외출할 수 있는 턴. 레이스 날(남은 턴 0), 파이널즈, 시기를 모르는 턴은 뺀다 */
 function freeTurn(i: AdviceInput): AdviceTurn | null {

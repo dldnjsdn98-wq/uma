@@ -3,8 +3,7 @@
  * 근거를 확인하지 못해 말하지 않는다. 근거는 게임 화면이다(docs/reviews/2026-12-24-APK130-실기기-점검.md)
  */
 import type { StatName } from '../../training/index.ts';
-import type { AdviceRule } from '../rules.ts';
-import type { TrainingMenuRead } from '../types.ts';
+import type { AdviceRule, TrainingMenuRead } from '../types.ts';
 
 export interface IslandPlan {
   kind: 'island';

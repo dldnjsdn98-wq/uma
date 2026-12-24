@@ -123,3 +123,6 @@ export type Advice =
   /** names = 지금 Pt로 함께 살 수 있는 핵심 스킬. ending = 파이널즈 */
   | { kind: 'buy-skills'; skillPt: number; names: string[]; ending: boolean }
   | { kind: 'key-events'; supportId: string; names: string[] };
+
+/** 규칙 하나. 근거가 되는 값이 없으면 null */
+export type AdviceRule = (i: AdviceInput) => Advice | null;
