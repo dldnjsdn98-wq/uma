@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import type { TrainingEvent } from '@uma/schema/data';
+import { normalizeEvents, type OwnerPrefix } from './normalize';
 
 export const SkillIdOverride = z
   .object({
@@ -22,8 +23,25 @@ export const SkillIdOverride = z
   .strict();
 export type SkillIdOverride = z.infer<typeof SkillIdOverride>;
 
+/** 게임과 다른 이벤트명. 이벤트 id는 처음 이름(from)의 것을 유지한다: 저장된 육성 기록이 id로 가리킨다 */
+export const TitleOverride = z
+  .object({
+    kind: z.enum(['chara', 'support']),
+    ownerId: z.string().regex(/^\d+$/),
+    from: z.string().min(1),
+    to: z.string().min(1),
+    reason: z.string().min(1),
+    checkedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  })
+  .strict();
+export type TitleOverride = z.infer<typeof TitleOverride>;
+
 export const EventOverridesFile = z
-  .object({ schemaVersion: z.literal(1), skillIds: z.array(SkillIdOverride) })
+  .object({
+    schemaVersion: z.literal(1),
+    skillIds: z.array(SkillIdOverride),
+    titles: z.array(TitleOverride),
+  })
   .strict();
 export type EventOverridesFile = z.infer<typeof EventOverridesFile>;
 
@@ -57,4 +75,27 @@ export function applySkillIdOverrides(
       })),
     })),
   }));
+}
+
+/**
+ * 이벤트명을 게임 표기로 고친다. 인벤이 이미 고친 이름(to)으로 나와도 id는 from의 것으로 맞춘다.
+ * `used`에 적용된 보정을 더한다
+ */
+export function applyTitleOverrides(
+  events: TrainingEvent[],
+  kind: TitleOverride['kind'],
+  ownerId: string,
+  overrides: readonly TitleOverride[],
+  used: Set<TitleOverride>,
+): TrainingEvent[] {
+  const prefix: OwnerPrefix = kind === 'support' ? 's' : 'c';
+  const mine = overrides.filter((o) => o.kind === kind && o.ownerId === ownerId);
+  if (!mine.length) return events;
+  return events.map((e) => {
+    const o = mine.find((x) => x.from === e.nameKo || x.to === e.nameKo);
+    if (!o) return e;
+    used.add(o);
+    const [original] = normalizeEvents([{ name: o.from, content: [] }], prefix, ownerId);
+    return { ...e, id: original!.id, nameKo: o.to };
+  });
 }
