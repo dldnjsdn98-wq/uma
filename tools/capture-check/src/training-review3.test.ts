@@ -143,6 +143,44 @@ describe('메뉴를 나온 뒤의 체력(D231)', () => {
   }, 30_000);
 });
 
+describe('버블이 [돌아간다]를 가린 채 메뉴에서 바로 메인으로(D235)', () => {
+  it('화살표가 이어서 없으면 나온 것으로 보고 새 체력을 읽는다', async () => {
+    const [menu, main] = [await load('train_a_speed'), await load('hud_left09')];
+    const events = await run([...times(4, menu, ON_BACK), ...times(6, main, ON_BACK)], null);
+    expect(events.filter((e) => e.type === 'screen')).toHaveLength(1);
+    expect(only(events, 'training-hud').at(-1)!.energy).toBe(58);
+  }, 30_000);
+
+  it('훈련을 바꿔 누르는 동안 화살표가 잠깐 없어도 같은 메뉴다', async () => {
+    const [speed, wit] = [await load('train_a_speed'), await load('train_a_wit')];
+    const data = new Uint8ClampedArray(speed.data);
+    for (let y = 975; y < 1045; y++)
+      for (let x = 55; x < 140; x++) data.set([90, 140, 60, 255], (y * 720 + x) * 4);
+    const between = { ...speed, data };
+    const menus = only(
+      await run(
+        [...times(3, speed, ON_BACK), ...times(2, between, ON_BACK), ...times(3, wit, ON_BACK)],
+        null,
+      ),
+      'training-menu',
+    );
+    expect(new Set(menus.map((e) => e.key.split(':')[0])).size).toBe(1);
+    expect(new Set(menus.map((e) => e.selected))).toEqual(new Set(['speed', 'wit']));
+  }, 30_000);
+
+  it('섬 특훈을 고른 메뉴도 메뉴다', async () => {
+    const [speed, island] = [await load('train_a_speed'), await load('island_training_15')];
+    const menus = only(
+      await run(
+        [...times(3, speed, ON_BACK), ...times(5, island, ON_BACK), ...times(3, speed, ON_BACK)],
+        null,
+      ),
+      'training-menu',
+    );
+    expect(new Set(menus.map((e) => e.key))).toEqual(new Set(['m1:speed']));
+  }, 30_000);
+});
+
 describe('끝까지 못 읽는 칸이 있을 때(D232)', () => {
   it('읽는 횟수를 다 쓴 프레임에서 정해진 우정도 내보낸다', async () => {
     const image = await load('train_b_speed');

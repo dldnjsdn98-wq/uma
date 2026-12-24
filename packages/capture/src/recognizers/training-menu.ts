@@ -23,13 +23,14 @@ function column(frame: AnalyzedFrame) {
 const BACK_BUTTON = { x: 0.07, width: 0.1, white: [0.093, 0.027], text: 0.058, height: 0.012 };
 
 /**
- * 훈련 메뉴인지('돌아간다' 단추가 있다). 우리 오버레이가 그 자리를 덮었으면 고른 훈련의 '결정' 화살표로 안다(D230).
- * 화살표도 안 보이면 null: 바뀌는 중이거나 그 자리까지 덮였을 수 있다
+ * 훈련 메뉴인지. 'in'·'out' = '돌아간다' 단추로 앎. 우리 오버레이가 그 자리를 덮었으면 고른 훈련의 '결정' 화살표로 본다(D230):
+ * 화살표가 있으면 'in', 화살표가 뜨는 줄이 다 보이는데 없으면 'gone'(훈련을 바꿔 누르는 순간일 수도 있어 이어지는지 봐야
+ * 한다, D235), 그 줄까지 덮였으면 null
  */
-export async function inTrainingMenu(
+export async function menuState(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
-): Promise<boolean | null> {
+): Promise<'in' | 'out' | 'gone' | null> {
   const a = frame.info.area;
   const unit = Math.min(a.width, (a.height * 9) / 16);
   const strip = (up: number): Rect => ({
@@ -45,12 +46,31 @@ export async function inTrainingMenu(
     return n / (data.length / 4);
   };
   const { white, text } = BACK_BUTTON;
-  if ([...white, text].some((up) => covered(frame, strip(up))))
-    return (await selectedButton(frame, ctx)) ? true : null;
+  if ([...white, text].some((up) => covered(frame, strip(up)))) return anyConfirm(frame, ctx);
   for (const up of white)
-    if ((await share(up, (r, g, b) => Math.min(r, g, b) >= 220)) < 0.9) return false;
+    if ((await share(up, (r, g, b) => Math.min(r, g, b) >= 220)) < 0.9) return 'out';
   const brown = await share(text, (r, g, b) => r < 190 && r - b >= 40 && g < r);
-  return brown >= 0.1 && brown <= 0.7;
+  return brown >= 0.1 && brown <= 0.7 ? 'in' : 'out';
+}
+
+/** 화살표가 이만큼(프레임) 이어서 없어야 메뉴를 나온 것이다 */
+const GONE_FRAMES = 3;
+
+/** 훈련 메뉴 안에 있는지를 프레임마다 이어서 본다. 모르는 동안은 앞의 판단을 두고, 다른 화면을 거치면 지운다(D231) */
+export function createMenuWatch() {
+  let inside = false;
+  let gone = 0;
+  return async (frame: AnalyzedFrame, ctx: RecognizerContext): Promise<boolean> => {
+    if (frame.kindChanged) {
+      inside = false;
+      gone = 0;
+    }
+    const state = await menuState(frame, ctx);
+    gone = state === 'gone' ? gone + 1 : 0;
+    if (state === 'in') inside = true;
+    else if (state === 'out' || gone >= GONE_FRAMES) inside = false;
+    return inside;
+  };
 }
 
 /** 훈련 단추 다섯의 배치. 첫 단추의 가운데와 간격(열 폭 대비) */
@@ -71,6 +91,47 @@ const LAYOUTS: readonly MenuLayout[] = [
 ];
 /** 고른 단추 아래의 노란 '결정' 화살표 자리: 가운데에서 좌우, 아래 끝에서의 높이 */
 const CONFIRM = { half: 0.05, up: 0.17, height: 0.09 };
+/** '결정' 화살표의 노랑 */
+const isConfirm = (r: number, g: number, b: number) => r >= 225 && g >= 180 && b <= 110;
+/**
+ * 화살표가 뜨는 줄 전체에서, 화살표 하나의 폭 안에 노랑이 가장 많은 비율. 섬 특훈까지 메뉴는 모두 0.43 이상이고 육성 메인·
+ * 훈련 장면·이벤트는 0.17 이하다. 그 사이면 모른다
+ */
+const CONFIRM_ROW = { x: 0.04, width: 0.92, on: 0.35, off: 0.22 };
+
+async function anyConfirm(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+): Promise<'in' | 'gone' | null> {
+  // 줄의 일부가 덮였어도 고른 단추가 보이면 메뉴다
+  if (await selectedButton(frame, ctx)) return 'in';
+  const c = column(frame);
+  const row: Rect = {
+    x: c.left + CONFIRM_ROW.x * c.unit,
+    y: c.bottom - (CONFIRM.up + CONFIRM.height) * c.unit,
+    width: CONFIRM_ROW.width * c.unit,
+    height: CONFIRM.height * c.unit,
+  };
+  if (covered(frame, row, 0)) return null;
+  const { data, width, height } = await ctx.analyzer.crop(frame.info.id, row, 4096);
+  const columns = Array.from({ length: width }, (_, x) => {
+    let n = 0;
+    for (let y = 0; y < height; y++) {
+      const i = (y * width + x) * 4;
+      if (isConfirm(data[i]!, data[i + 1]!, data[i + 2]!)) n++;
+    }
+    return n / height;
+  });
+  const span = Math.round((width * 2 * CONFIRM.half) / CONFIRM_ROW.width);
+  let sum = 0;
+  let best = 0;
+  columns.forEach((v, x) => {
+    sum += v - (columns[x - span] ?? 0);
+    best = Math.max(best, sum / span);
+  });
+  return best >= CONFIRM_ROW.on ? 'in' : best <= CONFIRM_ROW.off ? 'gone' : null;
+}
+
 /** 고른 단추 위 말풍선에서 "실패율" 뒤의 숫자 자리 */
 const FAIL_RATE = { width: 0.095, height: 0.04 };
 /** 상승량이 뜨는 줄(스탯 칸 윗변 기준)과 숫자 높이 */
@@ -116,7 +177,7 @@ async function confirmAt(
     const { data } = await ctx.analyzer.crop(frame.info.id, rect, 60);
     let n = 0;
     for (let k = 0; k < data.length; k += 4)
-      if (data[k]! >= 225 && data[k + 1]! >= 180 && data[k + 2]! <= 110) n++;
+      if (isConfirm(data[k]!, data[k + 1]!, data[k + 2]!)) n++;
     share.push(n / (data.length / 4));
   }
   const best = share.indexOf(Math.max(...share));
@@ -344,6 +405,7 @@ const complete = (r: MenuRead) => ![...r.gains, r.skillPt, r.failRate].includes(
 export function trainingMenuRecognizer(): ScreenRecognizer {
   let visit = 0;
   let inside = false;
+  const watch = createMenuWatch();
   let selected: number | null = null;
   let reads = 0;
   /** 같은 값이 이어서 나온 횟수 */
@@ -413,7 +475,7 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
     kinds: ['training-hud'],
     async recognize(frame, ctx) {
       if (frame.kindChanged) inside = false;
-      const menu = (await inTrainingMenu(frame, ctx)) ?? inside;
+      const menu = await watch(frame, ctx);
       if (menu && !inside) {
         visit++;
         start(null);

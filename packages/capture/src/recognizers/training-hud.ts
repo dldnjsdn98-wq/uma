@@ -21,7 +21,7 @@ import {
   region,
   voteKey,
 } from './training-region.ts';
-import { inTrainingMenu } from './training-menu.ts';
+import { createMenuWatch } from './training-menu.ts';
 import {
   createNumberReader,
   PT_RULE,
@@ -219,7 +219,7 @@ export function trainingHudRecognizer(): ScreenRecognizer {
   let last = '';
   let dateKey = '';
   let lastHp: Hp = { energy: null, bar: null, text: null };
-  let menu = false;
+  const inMenu = createMenuWatch();
   return {
     id: 'training:hud',
     kinds: ['training-hud', 'training-hint'],
@@ -257,9 +257,7 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       for (const n of HUD_STATS) stats.push(await readNumber(n, STAT_RULE));
       const skillPt = await readNumber('pt', PT_RULE);
       const er = region(frame, 'energy');
-      // 다른 화면을 거쳤으면 메뉴에서 나온 것이다: [돌아간다]가 가려져 있어도 앞의 판단을 잇지 않는다(D231)
-      if (frame.kindChanged) menu = false;
-      menu = (await inTrainingMenu(frame, ctx)) ?? menu;
+      const menu = await inMenu(frame, ctx);
       // 체력 글자는 막대 아래로 조금 걸친다
       const hp =
         er && covered(frame, { ...er, height: er.height * 1.35 })
