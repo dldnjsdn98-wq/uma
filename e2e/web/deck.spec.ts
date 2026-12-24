@@ -107,7 +107,7 @@ test.describe('인자작 덱', () => {
     await page.getByRole('button', { name: '챙길 스킬로 카드 찾기' }).click();
     const search = page.getByRole('combobox', { name: '챙길 스킬' });
     // 앞은 연속 이벤트가 끊길 수 있고, 뒤는 선택지 자료가 없다. 둘 다 미보유라 적용할 수 없다
-    for (const name of ['슈퍼 럭키 세븐', '비할 바 없는']) {
+    for (const name of ['슈퍼 럭키 세븐', '공회전']) {
       await search.fill(name);
       await page.getByRole('option', { name, exact: true }).click();
     }

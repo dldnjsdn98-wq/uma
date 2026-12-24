@@ -2,7 +2,7 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { TrainingEventsFile, TrainingEventTitlesFile } from '@uma/schema/data';
-import { GENERATED } from '../src/paths';
+import { GENERATED, SOURCES } from '../src/paths';
 import { addExtraEvents } from '../src/steps/extra-events';
 import { readJson } from '../src/util';
 
@@ -49,6 +49,40 @@ describe('생성 데이터', () => {
   });
 });
 
+describe('그룹 카드의 선택지 없는 이벤트', () => {
+  const extra = readJson<{ items: { kind: string; ownerId: string; nameKo: string }[] }>(
+    path.join(SOURCES, 'training-events-extra.json'),
+  ).items;
+  const events = (id: string) => read<TrainingEventsFile>(`support/${id}.json`).items;
+
+  it('모두 선택지 없는 보통 이벤트로 들어간다(순서를 확인하지 못해 단계는 비운다)', () => {
+    const added = extra.filter((x) => x.kind === 'support');
+    expect(added).toHaveLength(17);
+    for (const x of added) {
+      const same = events(x.ownerId).filter((e) => e.nameKo === x.nameKo);
+      expect(same, x.nameKo).toHaveLength(1);
+      expect(same[0]!.step).toBeNull();
+      expect(same[0]!.choices.map((c) => c.kind)).toEqual(['none']);
+    }
+  });
+  it('인벤에 다른 제목으로 있는 이벤트는 넣지 않았다', () => {
+    const names = new Set(extra.map((x) => x.nameKo));
+    for (const n of ['전설급 회식!?', '걷는 속도로', '듬직한 선배', '동기, 키류인 트레이너'])
+      expect(names.has(n), n).toBe(false);
+  });
+  it('스킬 힌트와 확률로 갈리는 결과를 읽는다', () => {
+    const cross = events('30241').find((e) => e.nameKo === '교차하는 궤적')!;
+    expect(cross.choices[0]!.outcomes[0]!.rewards).toContainEqual({
+      type: 'skillHint',
+      skillId: '202792',
+      nameKo: '중반 달인',
+      hintLv: 3,
+    });
+    const needle = events('30080').find((e) => e.nameKo === '모든 길은 세침으로 통한다')!;
+    expect(needle.choices[0]!.outcomes.map((o) => o.when)).toEqual([null, '또는']);
+  });
+});
+
 describe('보충 규칙', () => {
   const owner = () => ({
     kind: 'support' as const,
@@ -69,6 +103,7 @@ describe('보충 규칙', () => {
   });
   it('이미 있는 이벤트거나 주인이 없으면 멈춘다', () => {
     expect(() => addExtraEvents([owner()], src('옛 배움터'))).toThrow('인벤에도 있음');
+    expect(() => addExtraEvents([owner()], src('옛배움터!'))).toThrow('인벤에도 있음');
     expect(() => addExtraEvents([owner()], src('새 이벤트', '1'))).toThrow('이벤트 파일이 없음');
   });
 });
