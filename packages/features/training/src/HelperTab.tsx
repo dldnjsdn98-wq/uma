@@ -4,6 +4,7 @@ import {
   hasChoices,
   matchEventTitle,
   plannedNow,
+  choiceHints,
   summarizeChoice,
 } from '@uma/domain/training';
 import { Badge, Button, Chip, ChipGroup, EmptyState } from '@uma/ui';
@@ -99,8 +100,10 @@ export function HelperTab() {
               </span>
               <ChipGroup label={label}>
                 {effects.map((t) => {
-                  const hint = sum.hints.find((h) => t.includes(h.name));
-                  const imp = hint && isImportant(gradeOf(profile, hint.skillId));
+                  // 조건이 붙은 칩 하나에 힌트가 여럿일 수 있다
+                  const imp = choiceHints(sum).some(
+                    (h) => t.includes(h.name) && isImportant(gradeOf(profile, h.skillId)),
+                  );
                   return (
                     <Chip key={t} {...(imp ? { icon: 'star' as const } : {})}>
                       {t}

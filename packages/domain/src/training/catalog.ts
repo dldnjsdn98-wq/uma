@@ -10,6 +10,7 @@ import type {
   TrainingEventsFile,
   TrainingEventTitle,
 } from '@uma/schema/data';
+import { choiceResults } from '../event-chain/index.ts';
 import { gradeSymbolCandidates, hangulKey, similarity, textKey } from './text.ts';
 
 /** 이벤트 소유자: 서포트(덱 칸 번호와 id), 육성마, 공통, 여러 카드에 같은 이벤트가 있어 어느 카드인지 모름 */
@@ -281,10 +282,8 @@ export interface Range {
   max: number;
 }
 
-export interface ChoiceSummary {
-  index: number;
-  label: string | null;
-  kind: EventChoice['kind'];
+/** 받는 것을 종류별로 모은 값 */
+export interface RewardSummary {
   /** 스탯(스피드… / all / random / lastTrained)별 범위. 분기가 여럿이면 최소·최대 */
   stats: Partial<Record<string, Range>>;
   energy: Range | null;
@@ -295,9 +294,17 @@ export interface ChoiceSummary {
   hints: { skillId: string | null; name: string; hintLv: number | null }[];
   /** 상태 획득·해소 등 그 밖의 효과(원문 이름) */
   statuses: { name: string; gain: boolean }[];
-  /** 분기 이름("성공 시" 등)이 있으면 true(결과가 확률적) */
-  branched: boolean;
   chainEnd: boolean;
+}
+
+export interface ChoiceSummary extends RewardSummary {
+  index: number;
+  label: string | null;
+  kind: EventChoice['kind'];
+  /** 여러 결과 가운데 하나만 받거나 분기 이름("성공 시" 등)이 있음 */
+  branched: boolean;
+  /** 조건(원문)이 맞으면 위에 더해 받는 것 */
+  extras: (RewardSummary & { when: string })[];
 }
 
 const widen = (r: Range | null | undefined, v: number, max?: number): Range => {
@@ -306,12 +313,8 @@ const widen = (r: Range | null | undefined, v: number, max?: number): Range => {
   return r ? { min: Math.min(r.min, lo), max: Math.max(r.max, hi) } : { min: lo, max: hi };
 };
 
-/** 선택지 하나의 결과를 표시용으로 모은다 */
-export function summarizeChoice(choice: EventChoice): ChoiceSummary {
-  const s: ChoiceSummary = {
-    index: choice.index,
-    label: choice.label,
-    kind: choice.kind,
+function summarizeRewards(outcomes: readonly { rewards: readonly EventReward[] }[]): RewardSummary {
+  const s: RewardSummary = {
     stats: {},
     energy: null,
     maxEnergy: null,
@@ -320,12 +323,11 @@ export function summarizeChoice(choice: EventChoice): ChoiceSummary {
     bond: null,
     hints: [],
     statuses: [],
-    branched: choice.outcomes.length > 1 || choice.outcomes.some((o) => o.when !== null),
     chainEnd: false,
   };
   const hintKeys = new Set<string>();
-  for (const o of choice.outcomes)
-    for (const r of o.rewards as EventReward[]) {
+  for (const o of outcomes)
+    for (const r of o.rewards) {
       switch (r.type) {
         case 'stat':
           s.stats[r.stat] = widen(s.stats[r.stat], r.value, r.max);
@@ -364,6 +366,25 @@ export function summarizeChoice(choice: EventChoice): ChoiceSummary {
     }
   return s;
 }
+
+/** 선택지 하나의 결과를 표시용으로 모은다. 조건이 맞아야 더해 받는 것은 섞지 않고 `extras`에 둔다 */
+export function summarizeChoice(choice: EventChoice): ChoiceSummary {
+  const { results, extras } = choiceResults(choice);
+  return {
+    index: choice.index,
+    label: choice.label,
+    kind: choice.kind,
+    ...summarizeRewards(results),
+    branched: results.length > 1 || results.some((o) => o.when !== null),
+    extras: extras.map((o) => ({ when: o.when!, ...summarizeRewards([o]) })),
+  };
+}
+
+/** 선택지가 줄 수 있는 힌트(조건이 맞아야 받는 것까지). 늘 받는 것이 먼저다 */
+export const choiceHints = (s: ChoiceSummary): RewardSummary['hints'] => [
+  ...s.hints,
+  ...s.extras.flatMap((x) => x.hints),
+];
 
 /** 이벤트가 주는 스킬 힌트(모든 선택지 합, 중복 제거) */
 export function eventHints(event: TrainingEvent): { skillId: string | null; name: string }[] {

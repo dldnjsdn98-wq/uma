@@ -1,5 +1,5 @@
 /** 이벤트가 지나갔는지, 연속 이벤트가 끊겼는지. 놓친 스킬(TRN-11)과 못 받은 힌트(TRN-14)가 같은 규칙을 쓴다 */
-import { chainOrder, endsChain } from '../event-chain/index.ts';
+import { chainOrder, choiceResults, endsChain } from '../event-chain/index.ts';
 import type { EventIndex, IndexedEvent } from './catalog.ts';
 import type { TrainingState } from './session.ts';
 
@@ -23,13 +23,18 @@ export function outcomesByHints(state: TrainingState, ev: IndexedEvent) {
   const read = state.reads[ev.event.id];
   if (!read?.sure || !read.got.length) return [];
   return ev.event.choices
-    .flatMap((c) =>
-      c.outcomes.map((o) => ({
+    .flatMap((c) => {
+      const { results, extras } = choiceResults(c);
+      // 조건이 맞으면 더해 받는 스킬도 함께 읽힐 수 있다
+      const added = extras.flatMap((o) => o.rewards);
+      return results.map((o) => ({
         choice: c.index,
-        skills: o.rewards.flatMap((r) => (r.type === 'skillHint' && r.skillId ? [r.skillId] : [])),
+        skills: [...o.rewards, ...added].flatMap((r) =>
+          r.type === 'skillHint' && r.skillId ? [r.skillId] : [],
+        ),
         ends: endsChain(o),
-      })),
-    )
+      }));
+    })
     .filter((o) => read.got.every((id) => o.skills.includes(id)));
 }
 
