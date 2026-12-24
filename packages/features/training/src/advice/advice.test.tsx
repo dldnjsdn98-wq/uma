@@ -11,6 +11,7 @@ import type { GuideFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 import truth from '../../../../../fixtures/capture/tablet/truth-121.json';
+import truth130 from '../../../../../fixtures/capture/tablet/truth-130.json';
 import cm40 from '../../../../data/generated/guides/cm40/campaign.json';
 import { cover, eventHeld, stalled, watchFrame } from '../frame-watch.ts';
 import { m } from '../messages.ts';
@@ -496,7 +497,7 @@ describe('우정·힌트·시나리오(3단계)', () => {
       '지능, 우정 모름?',
     ]);
     expect(screen.getAllByRole('columnheader')).toHaveLength(8);
-    expect(screen.getByText('건설 Pt 근성 +75(0 남음) · 평가회까지 3턴')).toBeTruthy();
+    expect(screen.getByText('건설 Pt 근성 +75(채움) · 평가회까지 3턴')).toBeTruthy();
   });
   it('종류마다 따로 끈다', async () => {
     note(menu('guts', full));
@@ -518,7 +519,7 @@ describe('우정·힌트·시나리오(3단계)', () => {
     const snap = published.at(-1)!;
     expect('compare' in snap || 'advice' in snap).toBe(false);
     render(<OverlayView snap={snap} clickThrough={false} />);
-    expect(screen.getByText('건설 Pt 근성 +75(0 남음) · 평가회까지 3턴')).toBeTruthy();
+    expect(screen.getByText('건설 Pt 근성 +75(채움) · 평가회까지 3턴')).toBeTruthy();
   });
   it('같은 턴에 가려진 채 다시 누르면 앞서 읽은 값을 쓴다', () => {
     note(menu('guts', full));
@@ -540,6 +541,22 @@ describe('우정·힌트·시나리오(3단계)', () => {
     const [read] = M.menuReads.value;
     expect(read!.hintButtons).toEqual([false, false, false, false, true]);
     expect('partners' in read! || 'island' in read!).toBe(false);
+  });
+  it('APK 130 캡처의 정답 값: 우정 훈련은 눌렀든 안 눌렀든 추천에 나온다', async () => {
+    await A.setAdviceGroup('scenario', false);
+    const names = ['스피드', '스태미나', '파워', '근성', '지능'];
+    let seen = 0;
+    for (const [file, { island, ...x }] of Object.entries(truth130.menus)) {
+      M.clearTrainingMenu();
+      note({ ...x, ...(island ? { island } : {}) } as TrainingMenuRead);
+      const told = A.adviceNow.value
+        .filter((a) => a.reason.includes('우정 훈련'))
+        .flatMap((a) => a.title.split(', '));
+      const want = names.filter((_, k) => x.friendshipButtons[k]);
+      expect(told.sort(), file).toEqual(want.sort());
+      seen += want.length;
+    }
+    expect(seen).toBeGreaterThan(0);
   });
   it('턴이 바뀌면 함께 사라진다', () => {
     note(menu('guts', full));

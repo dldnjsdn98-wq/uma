@@ -6,10 +6,10 @@
 import type { StatName } from '../training/index.ts';
 import { STAT_KEYS, type StatGap, type TrainingMenuRead } from './types.ts';
 
-/** 훈련 이름 옆 표시(3단계). 없는 것은 0·false */
+/** 훈련 이름 옆 표시(3단계). 단추로 아는 것은 안 눌러 본 훈련에도 붙는다. 없는 것은 0·false */
 export interface TrainingMarks {
-  /** 우정 훈련을 일으키는 서포트 수 */
-  friendship: number;
+  /** 우정 훈련. 테두리가 가려져 모르면 null */
+  friendship: boolean | null;
   /** 우정을 쌓을 서포트 수(쌓는 시기에만) */
   bond: number;
   /** 못 읽은 얼굴이 있어 bond보다 많을 수 있음 */
