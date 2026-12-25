@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Platform } from '@uma/platform';
 import { initRuntime, intents } from '@uma/runtime';
 import { createMemoryBackend, createStorage, exportBackup, importBackup } from '@uma/storage';
@@ -1574,4 +1574,125 @@ describe('저장소가 바깥에서 바뀔 때(백업 복원, 리뷰 15)', () =>
     await S.reloadFromStore();
     expect(S.activeId.value).toBeNull();
   }, 10_000);
+});
+
+describe('저장한 이벤트의 버블 표시(TRN-10)', () => {
+  const event = (title: string, key: string, choices = ['가나다', '라마바']) =>
+    S.append({ kind: 'event', title, choices }, key);
+  const rec = (title: string) => ({
+    id: '',
+    title,
+    choices: [
+      { label: '가나다', result: null },
+      { label: '라마바', result: null },
+    ],
+    scenarioId: null,
+    owner: { kind: 'unknown' as const, id: null },
+    trainee: null,
+    picked: null,
+    memo: '',
+    savedAt: '',
+    updatedAt: '',
+  });
+  let off = () => {};
+  /** 오버레이로 마지막에 보낸 이벤트 */
+  const setup = async () => {
+    const publish = vi.fn();
+    let push: (s: { open: boolean; clickThrough: boolean }) => void = () => {};
+    (platform as { overlay?: unknown }).overlay = {
+      onState: (cb: typeof push) => {
+        push = cb;
+        return () => {};
+      },
+      publish,
+    };
+    const O = await import('./overlay-state.ts');
+    off = O.wireOverlay()!;
+    push({ open: true, clickThrough: false });
+    await S.startSession({});
+    S.screenKind.value = 'training-event';
+    return {
+      last: () =>
+        publish.mock.calls.at(-1)![1] as {
+          event: { title: string; saved?: boolean } | null;
+          unknownEvent?: { title: string };
+        },
+    };
+  };
+  afterEach(async () => {
+    off();
+    delete (platform as { overlay?: unknown }).overlay;
+    S.screenKind.value = null;
+    for (const e of S.myEvents.value) await S.deleteMyEvent(e.id);
+  });
+
+  it('저장을 마치면 저장함으로 알리고, 게임으로 돌아와 같은 화면을 다시 읽어도 그대로다', async () => {
+    const o = await setup();
+    event('처음 보는 이벤트 하나', 'c1:event:s1');
+    expect(o.last().unknownEvent).toEqual({ title: '처음 보는 이벤트 하나' });
+    S.requestSaveEvent();
+    await S.saveNewMyEvent(rec('처음 보는 이벤트 하나'));
+    expect(o.last().event).toMatchObject({ title: '처음 보는 이벤트 하나', saved: true });
+    event('처음 보는 이벤트 하나', 'c1:event:s2');
+    expect(o.last().event).toMatchObject({ saved: true });
+  });
+
+  it('다른 이벤트를 지나 다시 만나면 보통의 내 기록이다', async () => {
+    const o = await setup();
+    event('처음 보는 이벤트 둘', 'c1:event:s3');
+    S.requestSaveEvent();
+    await S.saveNewMyEvent(rec('처음 보는 이벤트 둘'));
+    event('전혀 다른 새 사건', 'c1:event:s4', ['사아자', '차카타']);
+    expect(o.last().unknownEvent).toEqual({ title: '전혀 다른 새 사건' });
+    event('처음 보는 이벤트 둘', 'c1:event:s5');
+    expect(o.last().event).toMatchObject({ title: '처음 보는 이벤트 둘' });
+    expect(o.last().event!.saved).toBeUndefined();
+  });
+
+  it('턴이 바뀐 뒤 다시 만나면 보통의 내 기록이다', async () => {
+    const o = await setup();
+    const hud = (dateText: string, turnsLeft: number, key: string) =>
+      S.append(
+        {
+          kind: 'hud',
+          dateText,
+          turnsLeft,
+          stats: [100, 90, 95, 80, 70],
+          skillPt: 120,
+          moodText: '보통',
+          energy: 80,
+        },
+        key,
+      );
+    hud('주니어급 7월 전반', 59, 'c1:hud:s1');
+    event('처음 보는 이벤트 넷', 'c1:event:s7');
+    S.requestSaveEvent();
+    await S.saveNewMyEvent(rec('처음 보는 이벤트 넷'));
+    expect(o.last().event).toMatchObject({ saved: true });
+    hud('주니어급 7월 후반', 58, 'c1:hud:s2');
+    event('처음 보는 이벤트 넷', 'c1:event:s8');
+    expect(o.last().event).toMatchObject({ title: '처음 보는 이벤트 넷' });
+    expect(o.last().event!.saved).toBeUndefined();
+  });
+
+  it('취소하거나 저장에 실패하거나 기록을 지우면 못 찾은 이벤트로 남는다', async () => {
+    const o = await setup();
+    event('처음 보는 이벤트 셋', 'c1:event:s6');
+    S.requestSaveEvent();
+    S.closeSaveEvent();
+    expect(o.last().unknownEvent).toEqual({ title: '처음 보는 이벤트 셋' });
+    S.requestSaveEvent();
+    // 저장소가 받지 않는 값: 저장 실패
+    const bad = { ...rec('처음 보는 이벤트 셋'), owner: { kind: 'bogus', id: null } };
+    const failed = await S.saveNewMyEvent(bad as never).then(
+      () => false,
+      () => true,
+    );
+    expect(failed).toBe(true);
+    expect(o.last().unknownEvent).toEqual({ title: '처음 보는 이벤트 셋' });
+    const saved = await S.saveNewMyEvent(rec('제목을 고쳐 저장'));
+    expect(o.last().event).toMatchObject({ title: '제목을 고쳐 저장', saved: true });
+    await S.deleteMyEvent(saved.id);
+    expect(o.last().unknownEvent).toEqual({ title: '처음 보는 이벤트 셋' });
+  });
 });

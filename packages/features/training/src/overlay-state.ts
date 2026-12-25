@@ -22,6 +22,7 @@ import { listenOverlayActions } from './overlay-actions.ts';
 import { overlaySnapshot, type OverlaySnapshot } from './overlay-model.ts';
 import {
   activeId,
+  currentEventSaved,
   live,
   liveDiag,
   myEventIndex,
@@ -109,6 +110,7 @@ const snapshot = computed<OverlaySnapshot>(() =>
     deck: activeId.value ? deckSlots.value : null,
     gimmicks: activeId.value ? gimmickNow.value : null,
     myEvents: myEventIndex.value,
+    eventSaved: currentEventSaved.value,
     advice: adviceNow.value,
     compare: compareNow.value,
     scenario: scenarioNow.value,
