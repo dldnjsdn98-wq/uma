@@ -2,7 +2,12 @@
 import { createDataClient, fetchFromBaseUrl, type CatalogView, type DataClient } from '@uma/data';
 import { DATA_BASE } from '@uma/runtime';
 import { buildSkillIndex, type SkillIndex } from '@uma/domain/skills';
-import type { GuideFile, SupportPerformanceSlim, TrainingEvent } from '@uma/schema/data';
+import type {
+  GuideFile,
+  SupportPerformanceSlim,
+  TrainingEvent,
+  TrainingEventsFile,
+} from '@uma/schema/data';
 
 let client: DataClient | null = null;
 function data(): DataClient {
@@ -50,12 +55,25 @@ export interface SupportEvents {
   attribution: string | null;
 }
 
-/** 서포트 카드들의 이벤트 선택지(DECK-14). 한 번 읽은 카드는 데이터 클라이언트가 캐시한다 */
-export async function loadSupportEvents(ids: readonly string[]): Promise<SupportEvents> {
-  const files = await Promise.all(ids.map((id) => data().trainingEvents('support', id)));
-  const found = files.flatMap((f, i) => (f ? [{ id: ids[i]!, f }] : []));
+/** 읽은 카드의 이벤트. 자료가 없는 카드는 null. 다시 쓸 때 기다리지 않게 둔다 */
+const readEvents = new Map<string, TrainingEventsFile | null>();
+
+/** 서포트 카드들의 이벤트 선택지(DECK-14). 아직 읽지 않은 카드가 있으면 null */
+export function knownSupportEvents(ids: readonly string[]): SupportEvents | null {
+  if (!ids.every((id) => readEvents.has(id))) return null;
+  const found = ids.flatMap((id) => {
+    const f = readEvents.get(id);
+    return f ? [{ id, f }] : [];
+  });
   return {
     byCard: new Map(found.map(({ id, f }) => [id, f.items])),
     attribution: found[0]?.f.attribution.text ?? null,
   };
+}
+
+/** 이벤트 선택지를 읽는다. 하나라도 못 읽으면 실패한다 */
+export async function loadSupportEvents(ids: readonly string[]): Promise<SupportEvents> {
+  const files = await Promise.all(ids.map((id) => data().trainingEvents('support', id)));
+  files.forEach((f, i) => readEvents.set(ids[i]!, f));
+  return knownSupportEvents(ids)!;
 }

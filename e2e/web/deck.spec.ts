@@ -38,7 +38,7 @@ test.describe('인자작 덱', () => {
       .getByRole('group', { name: /^추천 덱/ })
       .getByRole('button', { name: '선택지 1', exact: true })
       .click();
-    const chosen = page.getByRole('region', { name: '정한 이벤트 선택지' });
+    const chosen = page.getByRole('region', { name: '고를 이벤트 선택지' });
     await expect(chosen.getByText(/^2\. /)).toBeVisible();
     await expect(chosen.getByText(name)).toBeVisible();
   });

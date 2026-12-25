@@ -45,6 +45,7 @@ const REQUIRED_TONE: Record<RequiredState, { tone: BadgeTone; icon: IconName }> 
   upper: { tone: 'neutral', icon: 'info' },
   deck: { tone: 'ok', icon: 'success' },
   body: { tone: 'ok', icon: 'success' },
+  choice: { tone: 'neutral', icon: 'info' },
   owned: { tone: 'neutral', icon: 'info' },
   rental: { tone: 'neutral', icon: 'info' },
   inherit: { tone: 'warn', icon: 'warning' },

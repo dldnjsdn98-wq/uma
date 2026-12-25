@@ -3,7 +3,7 @@
  * 카드별 '얻는 목표 스킬', 못 얻는 목표 스킬(대여 후보 / 서포트 경로 없음), 목표 핵심 스킬 확보율.
  */
 import type { LimitBreak } from '@uma/schema';
-import type { Support, SupportPerformanceSlim } from '@uma/schema/data';
+import type { Support, SupportPerformanceSlim, TrainingEvent } from '@uma/schema/data';
 import type { GoalProfile, SkillGrade, StatWeights } from '@uma/schema/goal';
 import { purchaseCost } from '../budget/index.ts';
 import { isWeakness, type SkillIndex, type SkillKind } from '../skills/index.ts';
@@ -15,16 +15,18 @@ import {
   type PerfBasis,
   type PerfCard,
 } from '../support-perf/index.ts';
-import {
-  balancedDeck,
-  type DeckCandidate,
-  type DeckSearchOptions,
-  type DeckSearchResult,
-  type DeckSkill,
-  type Diminishing,
-  type PerfScores,
-  type Route,
-} from './balanced.ts';
+import { balancedDeck } from './balanced.ts';
+import { bestDeck } from './best-deck.ts';
+import { cardOptions, type EventCard, type EventPick } from './event-options.ts';
+import type {
+  DeckCandidate,
+  DeckSearchOptions,
+  DeckSearchResult,
+  DeckSkill,
+  Diminishing,
+  PerfScores,
+  Route,
+} from './types.ts';
 import {
   fixedSkillValues,
   goalSkillValues,
@@ -65,11 +67,14 @@ export interface CandidateInput {
   allowed?: (id: string) => boolean;
 }
 
-/** 덱 후보 만들기: 성능은 후보 풀 안 같은 등급·유형 풀돌 최댓값 대비 */
-export function buildCandidates(input: CandidateInput): DeckCandidate[] {
-  const pool = input.supports.filter(
+const candidatePool = (input: CandidateInput) =>
+  input.supports.filter(
     (s) => (s.rarity === 3 || !!input.includeLowerRarity) && (input.allowed?.(s.id) ?? true),
   );
+
+/** 덱 후보 만들기: 성능은 후보 풀 안 같은 등급·유형 풀돌 최댓값 대비 */
+export function buildCandidates(input: CandidateInput): DeckCandidate[] {
+  const pool = candidatePool(input);
   const perfById = new Map(input.performance.map((p) => [p.id, p]));
   const perfCards = new Map<string, PerfCard>();
   for (const s of pool) {
@@ -129,6 +134,10 @@ export interface DesignInput extends CandidateInput {
    * 있으면 덱 핵심 대상을 이 목록으로 정한다. 흰 인자 대상이 아닌 스킬(금색)은 그 하위 흰 스킬로 바꾼다
    */
   guidePriority?: readonly string[];
+  /** 카드 id → 이벤트. 있는 카드는 함께 얻을 수 있는 선택지로만 스킬을 센다(`eventCardsFor`) */
+  events?: ReadonlyMap<string, readonly TrainingEvent[]>;
+  /** 카드 id → 이미 고르기로 정한 선택지(이벤트 id → 선택지) */
+  decided?: ReadonlyMap<string, ReadonlyMap<string, number>>;
 }
 
 /**
@@ -211,6 +220,8 @@ export type TargetStatus =
   | 'deck'
   /** 인자작 대상 본체 기본 스킬 */
   | 'body'
+  /** 덱 카드가 주지만 함께 고를 수 없는 다른 선택지에 있음 */
+  | 'choice'
   /** 보유 카드에 있지만 자리가 모자람 */
   | 'owned'
   /** 미보유 카드에만 있음 → 대여 칸 후보 */
@@ -240,6 +251,8 @@ export interface FactorDeckResult extends DeckSearchResult {
   candidates: readonly DeckCandidate[];
   /** 계산에 쓴 스킬 가치(고정 가중치 모드면 현행 점수) */
   skills: readonly DeckSkill[];
+  /** 덱을 찾은 입력. `proven`이 false면 `budget` 없이 다시 찾을 수 있다 */
+  search: DeckSearch;
   /** 목표 기반 덱 대상(가중치 모드와 상관없이 같음): 핵심·필수 표시 */
   targets: readonly GoalDeckSkill[];
   coverage: CoverageReport;
@@ -348,8 +361,8 @@ function fixedFromProfile(
   );
 }
 
-/** 목표 기반 인자작 덱 설계 */
-export function designFactorDeck(input: DesignInput, profile: GoalProfile): FactorDeckResult {
+/** 덱 대상 스킬의 가치(목표 기준 `targets`, 가중치 모드에 맞춘 `skills`)와 필수 */
+function deckSkills(input: DesignInput, profile: GoalProfile) {
   const eligible = factorEligible(input.index, input.requireLocalized ?? true);
   const duplicate = input.mainSkills?.size
     ? duplicateSet(input.index, input.mainSkills)
@@ -375,25 +388,71 @@ export function designFactorDeck(input: DesignInput, profile: GoalProfile): Fact
     input.weighting === 'fixed'
       ? fixedFromProfile(profile, eligible, input, duplicate, must)
       : targets;
-  const candidates = buildCandidates(input);
-  const goalMode = input.weighting !== 'fixed';
-  const result = balancedDeck(candidates, skills, {
-    ...(goalMode
-      ? {
-          ...GOAL_SEARCH,
-          statWeights: profile.statProfile.weights as StatWeights,
-          diminishing: diminishingFrom(profile),
-        }
-      : {}),
+  return { eligible, must, targets, skills };
+}
+
+/** 이벤트로만 주는, 덱이 챙길 스킬 */
+const eventOnlyOf = (card: EventCard, wanted: ReadonlySet<string>) =>
+  card.eventSkills.filter((id) => wanted.has(id) && !card.hintSkills.includes(id));
+
+/**
+ * 추천 덱을 찾기 전에 이벤트 선택지를 읽어야 하는 카드: 이벤트로만 주는 대상 스킬이 둘 이상이라
+ * 선택지가 겹칠 수 있는 카드, 그리고 고를 선택지를 이미 정한 카드. 하나뿐이면 언제나 얻을 수 있다
+ */
+export function eventCardsFor(input: DesignInput, profile: GoalProfile): string[] {
+  const { skills, targets } = deckSkills(input, profile);
+  const wanted = new Set([...skills, ...targets].map((s) => s.id));
+  return candidatePool(input)
+    .filter((s) => {
+      const n = eventOnlyOf(s, wanted).length;
+      return n > 1 || (n === 1 && !!input.decided?.has(s.id));
+    })
+    .map((s) => s.id);
+}
+
+/** 덱을 찾는 데 필요한 것만 모은 값. 그대로 Worker에 넘길 수 있다 */
+export interface DeckSearch {
+  candidates: readonly DeckCandidate[];
+  skills: readonly DeckSkill[];
+  options: DeckSearchOptions;
+}
+
+/**
+ * 목표 기반 인자작 덱 설계. `found`는 같은 입력의 `search`로 따로(Worker에서) 찾은 덱이다.
+ * 주면 찾지 않고 그 덱으로 결과를 만든다
+ */
+export function designFactorDeck(
+  input: DesignInput,
+  profile: GoalProfile,
+  found?: DeckSearchResult,
+): FactorDeckResult {
+  const { eligible, must, targets, skills } = deckSkills(input, profile);
+  const wanted = new Set([...skills, ...targets].map((s) => s.id));
+  const cards = new Map(candidatePool(input).map((s) => [s.id, s]));
+  const candidates = buildCandidates(input).map((c): DeckCandidate => {
+    const events = input.events?.get(c.id);
+    return events
+      ? { ...c, options: cardOptions(cards.get(c.id)!, events, wanted, input.decided?.get(c.id)) }
+      : c;
+  });
+  const fixedWeights = input.weighting === 'fixed';
+  const options: DeckSearchOptions = {
+    ...(!fixedWeights && {
+      ...GOAL_SEARCH,
+      statWeights: profile.statProfile.weights as StatWeights,
+      diminishing: diminishingFrom(profile),
+    }),
     ...input.search,
     excludedCharacters: input.trainee ? [input.trainee.characterId] : [],
     covered: input.trainee?.innate ?? [],
-  });
+  };
+  const result = found ?? (fixedWeights ? balancedDeck : bestDeck)(candidates, skills, options);
   const coverage = coverageReport(result, candidates, targets, input.trainee ?? null);
   return {
     ...result,
     candidates,
     skills,
+    search: { candidates, skills, options },
     targets,
     coverage,
     requiredStatus: requiredStatusOf(
@@ -405,6 +464,30 @@ export function designFactorDeck(input: DesignInput, profile: GoalProfile): Fact
       input.excluded,
     ),
   };
+}
+
+/**
+ * 추천 덱의 카드마다 고를 이벤트 선택지(순서대로). 덱이 세는 스킬을 모두 주는 방법을 고른다.
+ * 이벤트 자료가 없는 카드는 없다
+ */
+export function deckPicks(
+  slots: DeckSearchResult['slots'],
+  supports: readonly (EventCard & { id: string })[],
+  events: DesignInput['events'],
+  decided?: DesignInput['decided'],
+): Map<string, readonly EventPick[]> {
+  const cards = new Map(supports.map((s) => [s.id, s]));
+  return new Map(
+    slots.flatMap((row) => {
+      const list = row && events?.get(row.cardId);
+      if (!list) return [];
+      const ids = new Set([...row.gains.map((g) => g.skillId), ...row.overlap]);
+      const option = cardOptions(cards.get(row.cardId)!, list, ids, decided?.get(row.cardId)).find(
+        (o) => o.skills.length === ids.size,
+      );
+      return option ? [[row.cardId, option.picks] as const] : [];
+    }),
+  );
 }
 
 /**
@@ -434,14 +517,20 @@ export function coverageReport(
     const status: TargetStatus = innate.has(t.id)
       ? 'body'
       : inDeck.length
-        ? 'deck'
+        ? result.covered.has(t.id)
+          ? 'deck'
+          : 'choice'
         : list.some((p) => p.card.owned)
           ? 'owned'
           : list.length
             ? 'rental'
             : 'inherit';
     const shown =
-      status === 'deck' ? inDeck : status === 'owned' ? list.filter((p) => p.card.owned) : list;
+      status === 'deck' || status === 'choice'
+        ? inDeck
+        : status === 'owned'
+          ? list.filter((p) => p.card.owned)
+          : list;
     targets.push({
       skillId: t.id,
       grade: t.must ? 'required' : 'core',
@@ -450,7 +539,7 @@ export function coverageReport(
       cards: shown.map((p) => ({ cardId: p.card.id, route: p.route })),
     });
   }
-  const byStatus = { deck: 0, body: 0, owned: 0, rental: 0, inherit: 0 };
+  const byStatus = { deck: 0, body: 0, choice: 0, owned: 0, rental: 0, inherit: 0 };
   for (const t of targets) byStatus[t.status]++;
   const covered = byStatus.deck + byStatus.body;
   return { targets, covered, ratio: targets.length ? covered / targets.length : 1, byStatus };

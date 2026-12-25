@@ -5,7 +5,7 @@
  *   덱 계산에서는 60으로 자른다(필수는 가치가 아니라 사전식으로 우선). 골든 대조용이다.
  */
 import type { GoalProfile, SkillCategory } from '@uma/schema/goal';
-import type { DeckSkill } from './balanced.ts';
+import type { DeckSkill } from './types.ts';
 
 /** 현행 고정 가중치 */
 export interface FixedWeights {

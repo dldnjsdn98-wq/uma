@@ -89,21 +89,24 @@ export const deckStore = defineStore<DeckState>({
 });
 
 /**
- * 화면에 마지막으로 보인 인자작 덱 6장(store: deck.shown, v1). 육성 도우미가 추천을 다시 계산하지 않고 불러오게 둔다.
+ * 화면에 마지막으로 보인 인자작 덱 6장(store: deck.shown, v2). 육성 도우미가 추천을 다시 계산하지 않고 불러오게 둔다.
  * 설정이 아니라 다시 만들 수 있는 값이라 백업에 넣지 않는다.
  */
 export const shownDeckSchema = z.object({
   /** 이 덱을 만든 입력(shown.ts의 designKey). 지금 입력과 다르면 낡은 덱이다 */
   key: z.string(),
   slots: z.array(Slot).length(6),
+  /** 이 덱에서 고를 이벤트 선택지(v2). null이면 v1에서 남긴 덱이라 모른다 */
+  eventChoices: z.array(eventChoiceSchema).nullable(),
 });
 export type ShownDeck = z.infer<typeof shownDeckSchema>;
 
 export const shownDeckStore = defineStore<ShownDeck>({
   name: 'deck.shown',
-  version: 1,
+  version: 2,
   schema: shownDeckSchema,
-  defaults: () => ({ key: '', slots: [...EMPTY_SLOTS] }),
+  defaults: () => ({ key: '', slots: [...EMPTY_SLOTS], eventChoices: null }),
+  migrations: { 2: (prev) => ({ ...(prev as object), eventChoices: null }) },
 });
 
 /** 이 목표에서 사용자가 뺀 스킬(누른 것만): 그 목표에서 뺀 것 + 예전의 전역 제외 */

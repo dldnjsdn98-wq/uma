@@ -18,6 +18,9 @@ const NO_ROUTE = {
   help: '서포트 카드 경로를 찾지 못했어요. 획득 불가로 단정하지는 않아요',
 };
 
+/** 덱 카드가 주지만 고를 수 없는 스킬 */
+const CHOICE_HELP = '덱 카드가 주지만, 더 챙기는 다른 선택지와 함께 고를 수 없어요';
+
 export const m = {
   /** 화면·메뉴 이름. 탭 이름(인자작 덱·본육성 덱)과 구분한다 */
   title: '덱',
@@ -84,11 +87,13 @@ export const m = {
   status: {
     deck: '덱',
     body: '본체',
+    choice: '다른 선택지',
     owned: '자리 부족',
     rental: '대여 후보',
     inherit: NO_ROUTE.label,
   } satisfies Record<TargetStatus, string>,
   statusHelp: {
+    choice: CHOICE_HELP,
     owned: '보유 카드에 있지만 덱에 자리가 없어요',
     rental: '보유하지 않은 카드에만 있어요. 대여 칸 후보예요',
     inherit: NO_ROUTE.help,
@@ -105,6 +110,7 @@ export const m = {
       upper: '상위 스킬',
       deck: '덱',
       body: '본체',
+      choice: '다른 선택지',
       owned: '자리 부족',
       rental: '대여 후보',
       inherit: NO_ROUTE.label,
@@ -117,6 +123,7 @@ export const m = {
       upper: '금색 등 흰 인자로 남길 수 없는 스킬이에요. 하위 흰 스킬로 이어지는지 따로 확인하세요',
       owned: '보유 카드에 있지만 덱에 자리가 없어요',
       rental: '보유하지 않은 카드에만 있어요. 대여 칸 후보예요',
+      choice: CHOICE_HELP,
       inherit: NO_ROUTE.help,
     } as Partial<Record<RequiredState, string>>,
     /** 계승 고유의 도움말 뒤에 붙인다 */

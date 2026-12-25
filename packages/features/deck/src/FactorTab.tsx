@@ -31,6 +31,7 @@ import {
   RequiredSkills,
 } from './SkillLines.tsx';
 import { SlotDrawer } from './SlotDrawer.tsx';
+import type { ShownDesign } from './useDesign.ts';
 import { openCases } from './view.ts';
 
 /** 인자작 대상과 가계도 계획 */
@@ -139,7 +140,15 @@ function Summary({ data, design }: { data: DesignContext['data']; design: Design
 }
 
 /** 인자작 덱: 조건을 정하면 추천 덱 6장을 먼저 보여 준다. 스킬은 카드를 누르거나 펼쳐서 본다 */
-export function FactorTab({ ctx, design }: { ctx: DesignContext; design: Design }) {
+export function FactorTab({
+  ctx,
+  design,
+  retryEvents = null,
+}: {
+  ctx: DesignContext;
+  design: Design;
+  retryEvents?: ShownDesign['retryEvents'];
+}) {
   const { data, state } = ctx;
   const missing = missingTargets(design);
   const [selected, setSelected] = useState<string | null>(null);
@@ -161,6 +170,14 @@ export function FactorTab({ ctx, design }: { ctx: DesignContext; design: Design 
         <CasesPanel ctx={ctx} design={design} />
       </Collapsible>
       <Summary data={data} design={design} />
+      {retryEvents && (
+        <div class="deck-row" role="alert">
+          {cm.failed}
+          <Button size="sm" onClick={retryEvents}>
+            {cm.retry}
+          </Button>
+        </div>
+      )}
       <DeckCards ctx={ctx} design={design} selected={selected} onPick={setSelected} />
       <RequiredSkills ctx={ctx} design={design} onPick={setSelected} />
       <ExcludedSkills ctx={ctx} />
