@@ -1,4 +1,4 @@
-import type { TrainingIsland, TrainingPartner } from '@uma/schema/capture';
+import type { IslandSpecial, TrainingIsland, TrainingPartner } from '@uma/schema/capture';
 import type { Race } from '@uma/schema/data';
 import type { SkillGrade } from '@uma/schema/goal';
 import type { BudgetSkills } from '../budget/index.ts';
@@ -35,6 +35,8 @@ export interface TrainingMenuRead {
   /** 훈련 단추 다섯의 무지개 테두리(우정 훈련). 가려졌으면 null */
   friendshipButtons?: readonly (boolean | null)[];
   island?: TrainingIsland;
+  /** [섬 특훈] 단추 */
+  islandSpecial?: IslandSpecial;
 }
 
 export interface AdviceSupport {
@@ -217,6 +219,18 @@ export type TurnChoice =
   /** 휴식과 일반 외출이 없는 시나리오에서 체력을 채워 두는 외출 */
   | { kind: 'outing'; why: 'refill'; energy: number }
   | RaceChoice
+  /**
+   * 무인도의 섬 특훈. friendship = 우정 훈련이 충분히 모임, expiring = 다음 특훈권이 이번이나 다음 훈련에 나옴,
+   * spare = 우정이 더 많은 훈련이 있어 특훈권을 아껴도 됨(다른 대안이 없을 때의 대안).
+   * soon = 다음 특훈권이 이번이나 다음 훈련에 나옴. friends = 단추의 `우정 n명`. hint = 단추의 `!`
+   */
+  | {
+      kind: 'special';
+      why: 'friendship' | 'expiring' | 'spare';
+      friends: number | null;
+      hint: boolean;
+      soon: boolean;
+    }
   /** 아직 안 눌러 본 훈련을 눌러 보기: 우정 훈련(무지개 테두리)이거나 `!`가 떴고 덱에 핵심 힌트(names)가 남음 */
   | { kind: 'press'; why: 'friendship' | 'hint'; stats: StatName[]; names: string[] }
   | {

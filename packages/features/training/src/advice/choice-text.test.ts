@@ -74,6 +74,21 @@ describe('이유', () => {
       '레이스',
       '우정 훈련 서포트가 2명이 안 돼요. 잔디·중거리 적성이 맞아요',
     ],
+    [
+      { kind: 'special', why: 'friendship', friends: 3, hint: false, soon: false },
+      '섬 특훈',
+      '우정 훈련 3명이에요. 모든 스탯이 함께 올라요',
+    ],
+    [
+      { kind: 'special', why: 'spare', friends: 2, hint: false, soon: false },
+      '섬 특훈',
+      '우정 훈련 2명이에요. 특훈권은 아껴 둬도 돼요',
+    ],
+    [
+      { kind: 'special', why: 'expiring', friends: 1, hint: true, soon: false },
+      '섬 특훈',
+      '다음 특훈권이 곧 나와요. 그 전에 쓰지 않으면 버려져요',
+    ],
     [race({ why: 'quiet' }), '레이스', '연구 Lv과 스킬 Pt를 얻어요. 잔디·중거리 적성이 맞아요'],
     [
       race({ why: 'fans', milestone: { turn: 51, fans: 60_000 } }),

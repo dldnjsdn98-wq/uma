@@ -61,6 +61,17 @@ const BEFORE_CAMP: readonly Turns[] = [
 export const inCampMonths = (turn: number) => within(CAMP, turn);
 export const beforeCamp = (turn: number) => within(BEFORE_CAMP, turn);
 
+/**
+ * 무인도: 우정 훈련이 이만큼 모이면 섬 특훈을 쓴다. 게임위드 499493(일본 서버) "基本的には友情トレが2~3人以上発動しているタイミングを
+ * 狙おう"
+ */
+export const SPECIAL_FRIENDS = 2;
+/**
+ * 특훈권을 한 장만 가질 수 있는 마지막 턴(시니어 6월 후반의 마지막 평가회). 같은 글 "島トレ券は終盤の最終評価会後を除いて1枚まで
+ * しか所持できない"
+ */
+export const ONE_TICKET_LAST_TURN = 60;
+
 /** 3년(72턴)이 끝나면 파이널즈다. 턴 번호의 뜻(`parseTrainingDate`)이지 고른 기준이 아니다 */
 export const LAST_YEAR_TURN = 72;
 

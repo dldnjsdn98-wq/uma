@@ -347,3 +347,93 @@ it('어느 시나리오의 규칙으로 골랐는지 알린다', () => {
     undefined,
   ]);
 });
+
+describe('무인도의 섬 특훈', () => {
+  type Read = Partial<TrainingMenuRead>;
+  type Special = NonNullable<TrainingMenuRead['islandSpecial']>;
+  const isle = (x: Partial<TrainingIsland> = {}, special: Partial<Special> = {}): Read => ({
+    island: { gain: 90, left: 400, goal: 'ticket', evalTurns: 11, done: false, ...x },
+    islandSpecial: { state: 'ready', friends: 2, hint: false, ...special },
+  });
+  const at = (read: Read, friends = 1, t: Partial<AdviceTurn> = {}, ...off: AdviceGroup[]) =>
+    plan(input('mujinto', t, [press('speed', friends, read)], { races: [] }), ...off);
+
+  it('우정 훈련이 2명 이상이면 맨 앞이다. 다른 훈련의 우정이 더 많으면 특훈권을 남긴다', () => {
+    expect(at(isle())).toBe('special:friendship / speed');
+    expect(at(isle(), 2)).toBe('special:friendship / speed');
+    // 다른 대안이 없을 때만 알린다
+    expect(at(isle(), 3)).toBe('speed / special:spare');
+    const lit = { ...isle(), friendshipButtons: [true, false, false, false, true] };
+    expect(at(lit, 3)).toBe('speed / press:wit');
+    expect(at(isle({}, { friends: 1 }), 3)).toBe('speed / -');
+    expect(at(isle({}, { friends: 3 }), 3)).toBe('special:friendship / speed');
+  });
+  it('다음 특훈권이 이번이나 다음 훈련에 나오면 우정이 적어도 먼저 쓴다', () => {
+    const near = { left: 90 };
+    expect(at(isle({ left: 0 }, { friends: 0 }))).toBe('special:expiring / speed');
+    expect(at(isle(near, { friends: 1 }))).toBe('special:expiring / speed');
+    expect(at(isle(near, { friends: null }))).toBe('special:expiring / speed');
+    expect(at(isle({ left: 91 }, { friends: 1 }))).toBe('speed / outing:weak');
+    // 우정이 더 많은 훈련이 있어도 버려지기 전에 쓴다
+    expect(at(isle(near), 3)).toBe('special:friendship / speed');
+    expect(at(isle({ ...near, goal: 'plan' }, { friends: 1 }))).toBe('special:expiring / speed');
+    // 얼마나 남았는지, 어디까지인지 모르거나 이미 채웠으면 말하지 않는다
+    for (const x of [
+      { left: null },
+      { ...near, goal: null },
+      { left: null, goal: null, done: true },
+    ])
+      expect(at(isle(x, { friends: 1 }))).not.toContain('special');
+  });
+  it('평가회가 먼저 오면 서두르지 않고, 계획을 채울 마지막 기회면 그 훈련이 먼저다', () => {
+    expect(at(isle({ left: 90, evalTurns: 1 }, { friends: 0 }))).not.toContain('special');
+    expect(at(isle({ left: 0, goal: 'plan', evalTurns: 1 }, { friends: 1 }))).toBe(
+      'speed / special:expiring',
+    );
+  });
+  it('체력이 낮아도 훈련이 추천이면, 버려질 특훈권을 휴식보다 먼저 알린다', () => {
+    const low = (left: number) => at({ ...isle({ left }), failRate: 2 }, 1, { energy: 49 });
+    expect(low(0)).toBe('speed / special:friendship');
+    expect(low(400)).toBe('speed / rest:energy');
+  });
+  it('우정을 껐으면 우정을 이유로 권하지 않는다', () => {
+    expect(at(isle(), 3, {}, 'bond')).not.toContain('special');
+    expect(at(isle({ left: 0 }), 3, {}, 'bond')).toContain('special:expiring');
+  });
+  it('마지막 평가회 뒤에는 여러 장을 가질 수 있어 서두르지 않는다', () => {
+    expect(at(isle({ left: 0 }, { friends: 1 }), 1, { turn: 60 })).toContain('special:expiring');
+    expect(at(isle({ left: 0 }, { friends: 1 }), 1, { turn: 65 })).not.toContain('special');
+    expect(at(isle(), 1, { turn: 65 })).toContain('special:friendship');
+  });
+  it('없거나 잠겼거나 모르거나 시나리오를 껐으면 말하지 않는다', () => {
+    for (const state of ['none', 'locked'] as const)
+      expect(at(isle({ left: 0 }, { state }))).not.toContain('special');
+    expect(at({ ...isle(), islandSpecial: undefined })).not.toContain('special');
+    // 못 읽은 배지는 앞서 누른 훈련에서 읽은 것을 쓴다
+    const two = (...friends: (number | null)[]) =>
+      plan(
+        input(
+          'mujinto',
+          {},
+          friends.map((n, k) => press(STATS[k]!, 0, isle({}, { friends: n }))),
+        ),
+      );
+    expect(two(2, null)).toContain('special:friendship');
+    expect(two(null, null)).not.toContain('special');
+    expect(at(isle(), 1, {}, 'scenario')).toBe('speed / -');
+  });
+  it('체력이 50 이하면 휴식이 먼저, 의욕이 낮으면 외출이 먼저다. 안 눌러 본 우정 훈련은 대안에 든다', () => {
+    const risky = (x: object = {}) =>
+      plan(
+        input('mujinto', { energy: 40 }, [press('speed', 1, { ...isle(), failRate: 12, ...x })]),
+      );
+    expect(risky()).toBe('rest:energy / special:friendship');
+    expect(risky({ failRate: 2 })).toBe('speed / rest:energy');
+    expect(at(isle(), 1, { mood: 'bad' })).toBe('outing:low / special:friendship');
+    const lit = press('power', 0, {
+      ...isle(),
+      friendshipButtons: [true, false, false, false, false],
+    });
+    expect(plan(input('mujinto', {}, [lit]))).toBe('special:friendship / press:speed');
+  });
+});
