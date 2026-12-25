@@ -9,7 +9,8 @@ import { freeTurn } from './rules.ts';
 import { styleOf } from './scenario.ts';
 import type { AdviceGroup, AdviceInput, TrainingFacts, TurnChoice } from './types.ts';
 
-const ANY_TRAINING: ReadonlySet<TurnChoice['kind']> = new Set(['training', 'press']);
+/** 섬 특훈도 훈련이다 */
+const ANY_TRAINING: ReadonlySet<TurnChoice['kind']> = new Set(['training', 'press', 'special']);
 
 interface Lined {
   line: readonly TurnChoice[];

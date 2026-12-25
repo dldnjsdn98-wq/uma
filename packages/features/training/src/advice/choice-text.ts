@@ -146,6 +146,15 @@ function ownText(c: TurnChoice, support: (id: string) => string | undefined): Ch
         ].join('. '),
       };
     }
+    case 'special':
+      return {
+        title: t.special.title,
+        reason:
+          c.why === 'expiring' || c.why === 'camp'
+            ? t.special[c.why]
+            : t.special[c.why](c.friends!),
+        help: [t.special.help, ...(c.hint ? [t.special.hint] : [])].join('. '),
+      };
     case 'press':
       return {
         title: t.press.title(c.stats.map(statName).join(', ')),

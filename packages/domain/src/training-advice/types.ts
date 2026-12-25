@@ -35,7 +35,7 @@ export interface TrainingMenuRead {
   /** 훈련 단추 다섯의 무지개 테두리(우정 훈련). 가려졌으면 null */
   friendshipButtons?: readonly (boolean | null)[];
   island?: TrainingIsland;
-  /** [섬 특훈] 단추. 읽어 두기만 하고 아직 권하지 않는다(근거를 뺌, 지시서 T21) */
+  /** [섬 특훈] 단추 */
   islandSpecial?: IslandSpecial;
 }
 
@@ -195,6 +195,8 @@ export interface ScenarioStyle {
   firstRace?: Race['grade'];
   /** 눌러 본 훈련에 우정·쌓기·핵심 힌트가 없을 때 대안으로 낼 레이스의 가장 낮은 등급 */
   weakRace?: Race['grade'];
+  /** 건설 Pt가 있어 평가회가 빠듯하면 휴식을 대안으로 내지 않는다 */
+  restBuildsNothing?: true;
   /** 고유 스킬이 총 팬 수로 오름 */
   fans?: true;
   /** 이기면 쓰는 체력 */
@@ -220,6 +222,16 @@ type Action =
   /** 휴식과 일반 외출이 없는 시나리오에서 체력을 채워 두는 외출. 기믹이 권하는데 체력을 못 읽었으면 null */
   | { kind: 'outing'; why: 'refill'; energy: number | null }
   | RaceChoice
+  /**
+   * 무인도의 섬 특훈. friendship = 우정 훈련이 충분히 모임, expiring = 다음 특훈권이 이번이나 다음 훈련에 나옴, camp = 클래식 여름
+   * 합숙이 시작되면 특훈권이 사라짐, spare = 아껴도 됨(다른 대안이 없을 때의 대안). friends = 단추의 `우정 n명`. hint = 단추의 `!`
+   */
+  | {
+      kind: 'special';
+      why: 'friendship' | 'expiring' | 'camp' | 'spare';
+      friends: number | null;
+      hint: boolean;
+    }
   /** 아직 안 눌러 본 훈련을 눌러 보기: 우정 훈련(무지개 테두리)이거나 `!`가 떴고 덱에 핵심 힌트(names)가 남음 */
   | { kind: 'press'; why: 'friendship' | 'hint' | 'gimmick'; stats: StatName[]; names: string[] }
   | {

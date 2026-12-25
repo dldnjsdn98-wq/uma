@@ -61,6 +61,21 @@ const BEFORE_CAMP: readonly Turns[] = [
 export const inCampMonths = (turn: number) => within(CAMP, turn);
 export const beforeCamp = (turn: number) => within(BEFORE_CAMP, turn);
 
+/**
+ * 무인도의 섬 특훈. 한국 서버 공략 영상(나기)을 T22가 AI로 읽은 내용이다(2026-12-25. 구간을 다시 물어 같은 답이
+ * 나왔거나 영상 둘 이상이 같은 것만 쓴다. 사람이 영상을 보고 확인한 것은 아니다)
+ * - [무인도 G] https://www.youtube.com/watch?v=BxZTbWN2iM0  - [무인도 H] https://www.youtube.com/watch?v=N7NIjn1gxjs
+ * - [무인도 P] https://www.youtube.com/watch?v=L7zlNFfm8aY
+ */
+/** [G 14:06] 우정 훈련이 뜨기 시작하면 3명 이상일 때 쓴다(영상의 추천) */
+export const SPECIAL_FRIENDS = 3;
+/** [H 6:37] 평가회 직전에는 다음 계획에 쓰려고 남기되, 우정 5명 같은 좋은 자리면 쓴다(영상의 추천) */
+export const SPECIAL_FRIENDS_BEFORE_EVAL = 5;
+/** [G 10:37, H 1:15, P 10:22] 한 장만 가질 수 있고 더 얻으면 사라진다. 마지막 평가회(시니어 6월 후반) 뒤에는 건설이 없다 [G 14:49] */
+export const ONE_TICKET_LAST_TURN = 60;
+/** [H 8:27] 클래식 합숙 중에는 쓸 수 없고 사라진다. 합숙 직전의 마지막 턴 */
+export const TICKET_LOST_AFTER = 36;
+
 /** 3년(72턴)이 끝나면 파이널즈다. 턴 번호의 뜻(`parseTrainingDate`)이지 고른 기준이 아니다 */
 export const LAST_YEAR_TURN = 72;
 
