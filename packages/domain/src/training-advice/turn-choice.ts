@@ -38,9 +38,13 @@ const POINT: Record<TrainingPoint, (f: TrainingFacts) => number | null> = {
   fill: (f) => f.fill,
   skillPt: (f) => f.skillPt,
 };
+/** 인자작은 힌트가 우정보다 앞서므로, 누가 주는지 아는 것만으로 앞세우지 않는다 */
+const valueOf = (f: TrainingFacts, p: TrainingPoint, points: readonly TrainingPoint[]) =>
+  p === 'hint' && points === FACTOR_POINTS ? Number(!!f.hint) : POINT[p](f);
 /** 순서를 정할 때의 값. 실패율은 `SAFE_FAIL` 이하인지만 본다. 모르는 값은 가장 뒤 */
-const rankOf = (f: TrainingFacts, p: TrainingPoint) =>
-  p === 'fail' ? Number(f.failRate != null && f.failRate <= SAFE_FAIL) : (POINT[p](f) ?? -1);
+const rankOf = (f: TrainingFacts, p: TrainingPoint, points: readonly TrainingPoint[]) =>
+  p === 'fail' ? Number(isSafe(f)) : (valueOf(f, p, points) ?? -1);
+const isSafe = (f: TrainingFacts) => f.failRate != null && f.failRate <= SAFE_FAIL;
 
 /** 훈련끼리 견주는 순서 */
 const pointsOf = (i: AdviceInput): readonly TrainingPoint[] =>
@@ -49,7 +53,7 @@ const pointsOf = (i: AdviceInput): readonly TrainingPoint[] =>
 /** a가 먼저면 음수. 모두 같으면 실패율이 낮은 것, 그다음 `STAT_KEYS` 순이라 같은 값에서 늘 같다 */
 const orderBy = (points: readonly TrainingPoint[]) => (a: TrainingFacts, b: TrainingFacts) => {
   for (const p of points) {
-    const d = rankOf(b, p) - rankOf(a, p);
+    const d = rankOf(b, p, points) - rankOf(a, p, points);
     if (d) return d;
   }
   const fail = (a.failRate ?? 100) - (b.failRate ?? 100);
@@ -57,11 +61,11 @@ const orderBy = (points: readonly TrainingPoint[]) => (a: TrainingFacts, b: Trai
 };
 
 /** a가 b보다 못한 점이 하나도 없음. 덜 읽은 점이 있으면 그렇다고 하지 않는다 */
-const covers = (a: TrainingFacts, b: TrainingFacts) =>
+const covers = (a: TrainingFacts, b: TrainingFacts, points: readonly TrainingPoint[]) =>
   !a.unknown.length &&
   !b.unknown.length &&
   // 둘 다 읽었는데 값이 없는 것은 목표를 쓸 수 없는 때의 채우는 양뿐이다
-  TRAINING_POINTS.every((p) => (POINT[p](a) ?? 0) >= (POINT[p](b) ?? 0));
+  points.every((p) => (valueOf(a, p, points) ?? 0) >= (valueOf(b, p, points) ?? 0));
 
 /** 눌러 본 훈련 가운데 모자란 스탯을 가장 많이 채우는지. 가장 많이 채우는 스탯도 앞서면 그 스탯. 인자작이면 스킬 Pt로 본다 */
 function fillsMost(
@@ -81,13 +85,14 @@ function fillsMost(
 
 function asTraining(f: TrainingFacts, all: readonly TrainingFacts[], factor: boolean): Training {
   const others = all.filter((x) => x !== f);
+  const points = factor ? FACTOR_POINTS : TRAINING_POINTS;
   return {
     kind: 'training',
     facts: f,
     seen: all.length,
     fillsMost: fillsMost(f, others, factor),
     onlySafe: f.failRate === 0 && others.length > 0 && others.every((x) => !!x.failRate),
-    best: others.length > 0 && others.every((x) => covers(f, x) && !covers(x, f)),
+    best: others.length > 0 && others.every((x) => covers(f, x, points) && !covers(x, f, points)),
   };
 }
 
@@ -137,12 +142,12 @@ type Press = Extract<TurnChoice, { kind: 'press' }>;
 function factorLine(pressed: readonly TurnChoice[], press: readonly Press[]): TurnChoice[] {
   const hint = press.find((c) => c.why === 'hint');
   const friend = press.find((c) => c.why === 'friendship');
-  // 같은 훈련을 두 번 말하지 않는다
-  const rest = friend && hint ? without(friend, hint) : friend;
   const level = (c: TurnChoice) => {
     if (c.kind !== 'training') return 0;
     const { plan, hint, friendship } = c.facts;
-    return plan != null || hint ? 2 : friendship ? 1 : 0;
+    if (plan != null) return 2;
+    // 실패율이 높거나 모르는 훈련은 안 눌러 본 훈련보다 먼저 두지 않는다
+    return !isSafe(c.facts) ? 0 : hint ? 2 : friendship ? 1 : 0;
   };
   const split = (min: number) => {
     const at = pressed.findIndex((c) => level(c) < min);
@@ -153,7 +158,7 @@ function factorLine(pressed: readonly TurnChoice[], press: readonly Press[]): Tu
     ...pressed.slice(0, a),
     ...(hint ? [hint] : []),
     ...pressed.slice(a, b),
-    ...(rest ? [rest] : []),
+    ...(friend ? [friend] : []),
     ...pressed.slice(b),
   ];
 }
@@ -374,7 +379,10 @@ function openPress(
     trainings.find((c) => c.kind === 'press' && c.why === why);
   const hint = i.factorRun ? by('hint') : undefined;
   const has = pick && (pick === hint || (pick.kind === 'training' && pick.facts.hint));
-  return hint && !has ? hint : by('friendship');
+  if (hint && !has) return hint;
+  const friend = by('friendship');
+  // 추천이 이미 말한 훈련을 두 번 말하지 않는다
+  return hint && friend && pick === hint ? (without(friend, hint) ?? undefined) : friend;
 }
 
 export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnAdvice {
@@ -413,7 +421,7 @@ function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnAdvice 
   if (ask.kind === 'outing' && alt?.kind === 'outing' && alt.why === 'save')
     return { pick, alt: { ...alt, gimmick: ask.gimmick } };
   // 특훈권을 곧 잃는다는 것도 남는다
-  const kept = losing(alt) || (!!lit && lit === alt);
+  const kept = losing(alt) || (!!lit && !!alt && same(lit, alt));
   if (pick && same(ask, pick)) {
     // 이미 추천이면 이유는 그대로 두고 기믹도 권한다고 알린다
     const next = second && !same(second, pick) && !kept ? second : alt;
@@ -426,7 +434,8 @@ function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnAdvice 
       completes(pick) ||
       losing(pick));
   if (must || !fitsNow(i, off, ask)) return pick ? { pick, alt: kept ? alt : ask } : base;
-  const next = [losing(alt) ? alt : null, without(lit, ask), second, pick, alt].find(
+  const open = openPress(i, lined.trainings, ask);
+  const next = [losing(alt) ? alt : null, without(open, ask), second, pick, alt].find(
     (c) => c && !same(c, ask),
   );
   return { pick: ask, alt: next ?? null };

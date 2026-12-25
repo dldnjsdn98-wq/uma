@@ -151,6 +151,21 @@ describe('인자작', () => {
     expect(plan(input(menus))).toBe('speed / stamina');
     expect(plan(input(menus, {}, MAIN))).toBe('stamina / speed');
   });
+  it('누가 주는지 아는 힌트라고 우정 훈련을 겸한 힌트보다 앞세우지 않는다', () => {
+    const vague = press('stamina', { friends: 3, hint: true });
+    vague.partners = vague.partners!.map((p) => ({ ...p, type: null }) as never);
+    const menus = lights(
+      [press('speed', { hint: true }), vague],
+      ['stamina'],
+      ['speed', 'stamina'],
+    );
+    expect(trainingAdvice(input(menus)).pick).toMatchObject({ facts: { stat: 'stamina' } });
+  });
+  it('기믹이 추천이 되면 안 눌러 본 힌트가 대안에 남는다', () => {
+    const menus = lights([press('guts')], ['stamina'], ['wit']);
+    const gimmicks = [{ name: 'g', actions: [{ kind: 'outing' as const }] }];
+    expect(plan(input(menus, { energy: 60 }, { gimmicks }))).toBe('outing:gimmick / press:wit');
+  });
   it('실패율과 체력의 기준은 그대로다', () => {
     const menus = (failRate: number) =>
       lights(
@@ -184,6 +199,13 @@ describe('인자작', () => {
     );
     // 같은 훈련을 추천과 대안에 두 번 적지 않는다
     expect(at([press('guts')], ['wit'], ['wit'])).toBe('press:wit / -');
+    // 우정 훈련이면서 `!`도 뜬 안 눌러 본 훈련은 추천에 힌트가 있어도 대안에 남는다
+    const both = lights([press('speed', { hint: true })], ['wit'], ['speed', 'wit']);
+    expect(plan(input(both, { mood: 'bad' }))).toBe('outing:low / press:wit');
+    expect(plan(input(both))).toBe('speed / press:wit');
+    // 실패율이 높은 훈련은 힌트가 있어도 안 눌러 본 훈련보다 먼저 두지 않는다
+    const risky = lights([press('speed', { hint: true, failRate: 30 })], ['stamina'], ['speed']);
+    expect(plan(input(risky))).toBe('press:stamina / speed');
     // 추천이 휴식이어도 안 눌러 본 힌트는 대안에 남는다
     const low = input(lights([press('guts', { failRate: 30 })], ['stamina'], ['wit']), {
       energy: 30,

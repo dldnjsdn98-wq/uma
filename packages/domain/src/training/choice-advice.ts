@@ -241,17 +241,21 @@ type Rule = (i: ChoiceAdviceInput, ev: IndexedEvent, left: Option[]) => Step | n
 const hintStep: Rule = (i, ev, left) => {
   const want = wanted(i);
   const later = laterSkills(i, ev);
+  // 인자작은 되도록 많이 받는 것이 목적이다. 끊는 선택지가 있으면, 끊지 않는 쪽에 뒤 단계에서 받을 것을 더한다
+  const next = i.factorRun && left.some((o) => o.harm.chainEnds) ? laterBest(i, ev) : want([]);
+  const total = (o: Option, best: Wanted) =>
+    count(o.harm.chainEnds ? best : new Map([...best, ...next]));
+  // 모두 같으면 지금 받는 쪽이다. 끊지 않아도 뒤에서 받는 것은 끊을 이유가 아니다
+  const own = (o: Option, best: Wanted) =>
+    count(o.harm.chainEnds ? new Map([...best].filter(([id]) => !later.has(id))) : best);
   const rows = left.map((o) => {
     // 연속 이벤트를 끊어야 받는 힌트가 뒤 단계에도 남아 있거나, 끊으면 필수를 잃으면서 핵심만 받는 것은 이득이 아니다
     const pick = (rewards: Rewards) => {
       const got = want(rewards);
-      if (!o.harm.chainEnds) return got;
+      // 인자작은 뒤 단계에서 받을 것까지 더해 견준다(아래)
+      if (!o.harm.chainEnds || i.factorRun) return got;
       for (const id of later.keys()) got.delete(id);
-      // 인자작은 하나라도 더 받는 것이 목적이라, 끊어서 잃는 것이 더 많아도 이득이 아니다
-      const loses = i.factorRun
-        ? compare(count(later), count(got)) > 0
-        : hasRequired(later) && !hasRequired(got);
-      return loses ? want([]) : got;
+      return hasRequired(later) && !hasRequired(got) ? want([]) : got;
     };
     // 갈리는 결과는 함께 받지 못한다: 가장 많이 받는 결과로 센다
     const each = o.results.map(pick);
@@ -264,7 +268,7 @@ const hintStep: Rule = (i, ev, left) => {
       const got = pick(r.filter((x) => !('random' in x)));
       return [...best.keys()].every((id) => got.has(id));
     });
-    return { o, best, sure, key: [...count(best), Number(sure)] };
+    return { o, best, sure, key: [...total(o, best), ...own(o, best), Number(sure)] };
   });
   const top = rows.reduce((a, b) => (compare(b.key, a.key) > 0 ? b : a));
   if (!top.best.size) return null;
@@ -284,18 +288,34 @@ const count = (skills: Wanted) =>
 const compare = (a: readonly number[], b: readonly number[]) =>
   a.map((v, k) => v - b[k]!).find((d) => d !== 0) ?? 0;
 
-/** 이 카드의 연속 이벤트에서 지금보다 뒤에 남은 못 받은 핵심 스킬 */
-function laterSkills(i: ChoiceAdviceInput, ev: IndexedEvent) {
+/** 이 카드의 연속 이벤트에서 지금보다 뒤에 남은 것 */
+function laterEvents(i: ChoiceAdviceInput, ev: IndexedEvent): IndexedEvent[] {
   const at = chainOrder(ev.event);
   const card = cardOf(ev);
-  if (at === null || !card) return wanted(i)([]);
+  if (at === null || !card) return [];
   const status = eventStatus(i.state, i.events!);
-  const later = i.events!.all.filter(
+  return i.events!.all.filter(
     (x) => cardOf(x) === card && (chainOrder(x.event) ?? -1) > at && status(x) === 'left',
   );
-  return wanted(i)(
-    later.flatMap((x) => x.event.choices.flatMap((c) => c.outcomes.flatMap((o) => o.rewards))),
+}
+
+/** 뒤 단계에 남은 못 받은 핵심 스킬(인자작이면 못 받은 스킬 모두) */
+const laterSkills = (i: ChoiceAdviceInput, ev: IndexedEvent) =>
+  wanted(i)(
+    laterEvents(i, ev).flatMap((x) =>
+      x.event.choices.flatMap((c) => c.outcomes.flatMap((o) => o.rewards)),
+    ),
   );
+
+/** 뒤 단계에서 많아야 받을 수 있는 것: 이벤트마다 가장 많이 받는 선택지의 결과 하나 */
+function laterBest(i: ChoiceAdviceInput, ev: IndexedEvent): Wanted {
+  const want = wanted(i);
+  const each = laterEvents(i, ev).map((x) =>
+    x.event.choices
+      .flatMap((c) => choiceResults(c).results.map((o) => want(o.rewards)))
+      .reduce((a, b) => (compare(count(b), count(a)) > 0 ? b : a), want([])),
+  );
+  return new Map(each.flatMap((x) => [...x]));
 }
 
 /** 뒤 단계에 못 받은 핵심 스킬이 남았으면 연속 이벤트를 끊지 않는 쪽 */

@@ -358,6 +358,20 @@ describe('선택지 추천(TRN-15): 인자작', () => {
       choiceIndex: 1,
       reason: { kind: 'chain', grade: 'any', names: ['스킬b', '스킬c'] },
     });
+    // 뒤 단계의 선택지는 하나만 고를 수 있어, 갈리는 것을 모두 세지 않는다
+    const either = [
+      event([[[null, hint('a'), END]], [[null, nothing]]], { step: 1 }),
+      event([[[null, hint('b')]], [[null, hint('c')]]], { id: 'e2', nameKo: '두 번째', step: 2 }),
+    ];
+    expect(run(either)).toMatchObject({ choiceIndex: 0, reason: { kind: 'hint' } });
+    // 이어 가는 쪽은 지금 받는 것과 뒤에서 받을 것을 더한다
+    const sum = [
+      event([[[null, hint('a'), hint('b'), END]], [[null, hint('c')]]], { step: 1 }),
+      later('d', 'e'),
+    ];
+    expect(run(sum)).toMatchObject({ choiceIndex: 1, reason: { names: ['스킬c'] } });
+    // 끊지 않아도 뒤에서 받는 힌트는 끊을 이유가 아니다
+    expect(run(chain(['a'], 'a'))).toMatchObject({ choiceIndex: 1, reason: { kind: 'chain' } });
     expect(run(chain(['a', 'b'], 'c'))).toMatchObject({ choiceIndex: 0, reason: { kind: 'hint' } });
   });
   it('목표에 모자란 스탯은 이유가 되지 않는다', () => {
