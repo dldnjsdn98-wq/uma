@@ -1,7 +1,7 @@
 /** 미래시 데이터 로딩(지연·한 번). 앱은 빌드 때 만든 JSON만 읽는다(외부 사이트 접근 없음). */
 import { signal } from '@preact/signals';
 import { createDataClient, fetchFromBaseUrl } from '@uma/data';
-import type { CoursesIndex } from '@uma/schema/data';
+import type { CoursesIndex, FutureOpinionsFile } from '@uma/schema/data';
 import { DATA_BASE } from '@uma/runtime';
 import type { FutureData } from './model.ts';
 
@@ -55,6 +55,20 @@ export function loadPickupNames(): Promise<void> {
       names = null;
     });
   return names;
+}
+
+/** 유튜버 의견. 없어도 화면은 그대로 쓴다(드로어를 열 때 읽는다) */
+export const futureOpinions = signal<FutureOpinionsFile | null>(null);
+let opinions: Promise<void> | null = null;
+export function loadOpinions(): Promise<void> {
+  opinions ??= createDataClient({ fetchJson: fetchFromBaseUrl(DATA_BASE) })
+    .load('futureOpinions')
+    .then((f) => void (futureOpinions.value = f))
+    .catch(() => {
+      // 다음에 드로어를 열 때 다시 읽는다
+      opinions = null;
+    });
+  return opinions;
 }
 
 let courses: Promise<CoursesIndex> | null = null;

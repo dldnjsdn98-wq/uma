@@ -1,0 +1,935 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "sources": [
+      {
+        "name": "유튜브 나기 미래시 영상",
+        "url": "https://www.youtube.com/watch?v=tLaaBr-ZpEk",
+        "checkedAt": "2026-12-25"
+      },
+      {
+        "name": "유튜브 꿈틀 미래시 영상",
+        "url": "https://www.youtube.com/watch?v=gRjRsIeZ56g",
+        "checkedAt": "2026-12-25"
+      },
+      {
+        "name": "유튜브 꿈틀 미래시 영상",
+        "url": "https://www.youtube.com/watch?v=gLPgot40baQ",
+        "checkedAt": "2026-12-25"
+      },
+      {
+        "name": "유튜브 꿈틀 미래시 영상",
+        "url": "https://www.youtube.com/watch?v=ImXmgKZOyJg",
+        "checkedAt": "2026-12-25"
+      },
+      {
+        "name": "유튜브 꿈틀 미래시 영상",
+        "url": "https://www.youtube.com/watch?v=MMYi8-gnUR4",
+        "checkedAt": "2026-12-25"
+      },
+      {
+        "name": "유튜브 나기 미래시 영상",
+        "url": "https://www.youtube.com/watch?v=MX6tJR2HftQ",
+        "checkedAt": "2026-12-25"
+      }
+    ],
+    "notes": [
+      "유튜브 미래시 영상을 AI가 읽어 정리했고 사람이 대조하지 않았다. 추천은 유튜버의 의견이며 계산에 쓰지 않는다."
+    ]
+  },
+  "videos": [
+    {
+      "id": "n16",
+      "channel": "나기",
+      "url": "https://www.youtube.com/watch?v=tLaaBr-ZpEk",
+      "publishedAt": "2026-12-16"
+    },
+    {
+      "id": "k17",
+      "channel": "꿈틀",
+      "url": "https://www.youtube.com/watch?v=gRjRsIeZ56g",
+      "publishedAt": "2026-12-12"
+    },
+    {
+      "id": "k18",
+      "channel": "꿈틀",
+      "url": "https://www.youtube.com/watch?v=gLPgot40baQ",
+      "publishedAt": "2026-12-17"
+    },
+    {
+      "id": "k19",
+      "channel": "꿈틀",
+      "url": "https://www.youtube.com/watch?v=ImXmgKZOyJg",
+      "publishedAt": "2026-11-02"
+    },
+    {
+      "id": "k20",
+      "channel": "꿈틀",
+      "url": "https://www.youtube.com/watch?v=MMYi8-gnUR4",
+      "publishedAt": "2026-11-19"
+    },
+    {
+      "id": "n21",
+      "channel": "나기",
+      "url": "https://www.youtube.com/watch?v=MX6tJR2HftQ",
+      "publishedAt": "2026-10-20"
+    }
+  ],
+  "items": [
+    {
+      "target": {
+        "kind": "event",
+        "id": "inc-champions-meeting-2025-09-27-1764db"
+      },
+      "videoId": "k19",
+      "at": null,
+      "subject": null,
+      "text": null,
+      "runners": [
+        {
+          "name": "스틸 인 러브",
+          "cardId": "109701",
+          "styles": [
+            "3"
+          ]
+        },
+        {
+          "name": "크로노 제네시스",
+          "cardId": "113301",
+          "styles": [
+            "2"
+          ]
+        },
+        {
+          "name": "러브즈 온리 유",
+          "cardId": null,
+          "styles": [
+            "3"
+          ]
+        }
+      ],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "event",
+        "id": "inc-champions-meeting-2025-10-28-d3ef47"
+      },
+      "videoId": "k19",
+      "at": null,
+      "subject": null,
+      "text": null,
+      "runners": [
+        {
+          "name": "그란 알레그리아",
+          "cardId": "113101",
+          "styles": [
+            "3",
+            "4"
+          ]
+        },
+        {
+          "name": "뱀부 메모리 여름",
+          "cardId": "105302",
+          "styles": [
+            "3"
+          ]
+        },
+        {
+          "name": "뒤랑달",
+          "cardId": "112101",
+          "styles": [
+            "4"
+          ]
+        }
+      ],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "event",
+        "id": "inc-champions-meeting-2025-12-26-39d4d9"
+      },
+      "videoId": "k19",
+      "at": null,
+      "subject": null,
+      "text": null,
+      "runners": [
+        {
+          "name": "그란 알레그리아",
+          "cardId": "113101",
+          "styles": [
+            "3",
+            "4"
+          ]
+        },
+        {
+          "name": "스틸 인 러브",
+          "cardId": "109701",
+          "styles": [
+            "3"
+          ]
+        },
+        {
+          "name": "부에나 비스타",
+          "cardId": "111401",
+          "styles": [
+            "4"
+          ]
+        }
+      ],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "event",
+        "id": "inc-champions-meeting-2026-01-27-9c5550"
+      },
+      "videoId": "k19",
+      "at": null,
+      "subject": null,
+      "text": null,
+      "runners": [
+        {
+          "name": "크로노 제네시스",
+          "cardId": "113301",
+          "styles": [
+            "2"
+          ]
+        },
+        {
+          "name": "젠틸돈나",
+          "cardId": null,
+          "styles": [
+            "2"
+          ]
+        },
+        {
+          "name": "오르페브르",
+          "cardId": "111501",
+          "styles": [
+            "4"
+          ]
+        }
+      ],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "event",
+        "id": "inc-champions-meeting-2026-03-27-1764db"
+      },
+      "videoId": "k19",
+      "at": null,
+      "subject": null,
+      "text": null,
+      "runners": [
+        {
+          "name": "아몬드 아이",
+          "cardId": "112901",
+          "styles": [
+            "2"
+          ]
+        },
+        {
+          "name": "러브즈 온리 유 드레스",
+          "cardId": null,
+          "styles": [
+            "2"
+          ]
+        },
+        {
+          "name": "오르페브르",
+          "cardId": "111501",
+          "styles": [
+            "4"
+          ]
+        }
+      ],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "event",
+        "id": "inc-champions-meeting-2026-04-28-210411"
+      },
+      "videoId": "k19",
+      "at": null,
+      "subject": null,
+      "text": null,
+      "runners": [
+        {
+          "name": "스마트 팔콘 마칭",
+          "cardId": "104603",
+          "styles": [
+            "1"
+          ]
+        },
+        {
+          "name": "빅투아르 피사",
+          "cardId": "114301",
+          "styles": [
+            "3"
+          ]
+        },
+        {
+          "name": "홋코 타루마에 수영복",
+          "cardId": "109902",
+          "styles": [
+            "2"
+          ]
+        }
+      ],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "event",
+        "id": "inc-champions-meeting-2026-06-29-1764db"
+      },
+      "videoId": "k19",
+      "at": null,
+      "subject": null,
+      "text": null,
+      "runners": [
+        {
+          "name": "아몬드 아이",
+          "cardId": "112901",
+          "styles": [
+            "2"
+          ]
+        },
+        {
+          "name": "스페셜 위크",
+          "cardId": null,
+          "styles": [
+            "3"
+          ]
+        },
+        {
+          "name": "빅투아르 피사",
+          "cardId": "114301",
+          "styles": [
+            "3"
+          ]
+        }
+      ],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "event",
+        "id": "inc-champions-meeting-2026-07-30-9c5550"
+      },
+      "videoId": "k19",
+      "at": null,
+      "subject": null,
+      "text": null,
+      "runners": [
+        {
+          "name": "나리타 탑 로드 라멘",
+          "cardId": "107703",
+          "styles": [
+            "2"
+          ]
+        },
+        {
+          "name": "맨하탄 카페 웨딩",
+          "cardId": "102503",
+          "styles": [
+            "3"
+          ]
+        },
+        {
+          "name": "메지로 맥퀸 수영복",
+          "cardId": "101303",
+          "styles": [
+            "2"
+          ]
+        }
+      ],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "event",
+        "id": "jp-3452"
+      },
+      "videoId": "k19",
+      "at": null,
+      "subject": null,
+      "text": null,
+      "runners": [
+        {
+          "name": "베르시나",
+          "cardId": "109001",
+          "styles": [
+            "2"
+          ]
+        },
+        {
+          "name": "버블검 펠로 신년",
+          "cardId": "112402",
+          "styles": [
+            "2"
+          ]
+        },
+        {
+          "name": "노스 플라이트 댄스",
+          "cardId": "108202",
+          "styles": [
+            "4"
+          ]
+        }
+      ],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "event",
+        "id": "jp-3463"
+      },
+      "videoId": "k19",
+      "at": null,
+      "subject": null,
+      "text": null,
+      "runners": [
+        {
+          "name": "아몬드 아이",
+          "cardId": "112901",
+          "styles": [
+            "2"
+          ]
+        },
+        {
+          "name": "에피파네이아",
+          "cardId": "114101",
+          "styles": [
+            "2"
+          ]
+        },
+        {
+          "name": "부에나 비스타",
+          "cardId": "111401",
+          "styles": [
+            "4"
+          ]
+        }
+      ],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "event",
+        "id": "jp-3495"
+      },
+      "videoId": "k19",
+      "at": null,
+      "subject": null,
+      "text": null,
+      "runners": [
+        {
+          "name": "아몬드 아이",
+          "cardId": "112901",
+          "styles": [
+            "2"
+          ]
+        },
+        {
+          "name": "심볼리 루돌프 핼러윈",
+          "cardId": null,
+          "styles": [
+            "2",
+            "3"
+          ]
+        },
+        {
+          "name": "어드마이어 그루브",
+          "cardId": "111801",
+          "styles": [
+            "3"
+          ]
+        }
+      ],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "event",
+        "id": "inc-league-of-heroes-2025-11-29-d82bd5"
+      },
+      "videoId": "k18",
+      "at": 250,
+      "subject": null,
+      "text": null,
+      "runners": [
+        {
+          "name": "스마트 팔콘 마칭",
+          "cardId": "104603",
+          "styles": []
+        }
+      ],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "event",
+        "id": "inc-league-of-heroes-2026-02-23-abad74"
+      },
+      "videoId": "k18",
+      "at": 171,
+      "subject": null,
+      "text": "도주, 선행 강세",
+      "runners": [
+        {
+          "name": "베르시나",
+          "cardId": "109001",
+          "styles": []
+        }
+      ],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-40c7c1"
+      },
+      "videoId": "n21",
+      "at": 278,
+      "subject": "스틸 인 러브",
+      "text": "매우 추천. 마일과 중거리 선입, 1월 챔피언스 미팅 1티어",
+      "runners": [],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-40c7c1"
+      },
+      "videoId": "n21",
+      "at": 303,
+      "subject": "어드마이어 그루브, 스테이 골드",
+      "text": "당장 6개월은 필요. 선입을 안 키우면 스테이 골드만",
+      "runners": [],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-8d2240"
+      },
+      "videoId": "n16",
+      "at": 492,
+      "subject": "뒤랑달",
+      "text": "추입용으로 좋지만 5주년에 대체돼 되도록 빌리기",
+      "runners": [],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-8d2240"
+      },
+      "videoId": "n16",
+      "at": 425,
+      "subject": "칼스톤 라이트 오",
+      "text": "단거리 전용이라 빌리기",
+      "runners": [],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-8d2240"
+      },
+      "videoId": "n16",
+      "at": 217,
+      "subject": "케이에스 미라클",
+      "text": "단거리 선행 A~A+",
+      "runners": [],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-8d2240"
+      },
+      "videoId": "n16",
+      "at": 389,
+      "subject": "히시 미라클",
+      "text": "중거리 선입 S, 스틸 인 러브보다는 아래",
+      "runners": [],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-a473b8"
+      },
+      "videoId": "k20",
+      "at": 172,
+      "subject": "에스푸아르 시티",
+      "text": "리그 오브 히어로즈를 챙기면 추천",
+      "runners": [],
+      "basis": "추입 계정",
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-6aeb25"
+      },
+      "videoId": "n21",
+      "at": 336,
+      "subject": "에이신 플래시",
+      "text": "좋은 선입 카드지만 무리할 필요는 없음",
+      "runners": [],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-6aeb25"
+      },
+      "videoId": "n21",
+      "at": 356,
+      "subject": "히시 아케보노, 마블러스 선데이",
+      "text": "넘겨도 됨",
+      "runners": [],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-996d5a"
+      },
+      "videoId": "n21",
+      "at": 369,
+      "subject": "카렌 부케도르",
+      "text": "한 장이면 거의 최대 성능",
+      "runners": [],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-a28abe"
+      },
+      "videoId": "n21",
+      "at": 446,
+      "subject": "토카이 테이오",
+      "text": "선행을 키우면 꼭",
+      "runners": [],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-a28abe"
+      },
+      "videoId": "k20",
+      "at": 209,
+      "subject": "토카이 테이오",
+      "text": "꼭 필요하고 1년 이상 쓰임",
+      "runners": [],
+      "basis": "일반 유저",
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-a28abe"
+      },
+      "videoId": "k20",
+      "at": 200,
+      "subject": "호시나 키요코",
+      "text": "무료 뽑기에서 한 장 나오면 멈추기",
+      "runners": [],
+      "basis": "추입 계정",
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-7bdf10"
+      },
+      "videoId": "n21",
+      "at": 488,
+      "subject": "미호노 부르봉",
+      "text": "도주를 키울 때만",
+      "runners": [],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-7bdf10"
+      },
+      "videoId": "k20",
+      "at": 231,
+      "subject": "미호노 부르봉",
+      "text": "도주를 키울 때만",
+      "runners": [],
+      "basis": "추입 계정",
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-fc7d61"
+      },
+      "videoId": "n21",
+      "at": 515,
+      "subject": "부에나 비스타",
+      "text": "추입이 하락세라 미뤄도 됨",
+      "runners": [],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-fc7d61"
+      },
+      "videoId": "k20",
+      "at": 265,
+      "subject": "부에나 비스타",
+      "text": "추입을 키우는 계정이면 확보",
+      "runners": [],
+      "basis": "추입 계정",
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-3b7cee"
+      },
+      "videoId": "n21",
+      "at": 586,
+      "subject": "페노메노",
+      "text": "5월 챔피언스 미팅 뒤 쓸 곳이 적어 빌리기",
+      "runners": [],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-3b7cee"
+      },
+      "videoId": "k17",
+      "at": 221,
+      "subject": "페노메노",
+      "text": "5월 챔피언스 미팅 뒤 쓸 곳이 적어 빌리기",
+      "runners": [],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-702128"
+      },
+      "videoId": "n21",
+      "at": 652,
+      "subject": "오구리 캡",
+      "text": "넘겨도 됨. 스테이 골드가 우선",
+      "runners": [],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-34d5f4"
+      },
+      "videoId": "n21",
+      "at": 657,
+      "subject": "스테이 골드",
+      "text": "선입과 추입의 필수 계승기",
+      "runners": [],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-34d5f4"
+      },
+      "videoId": "k20",
+      "at": 324,
+      "subject": "스테이 골드",
+      "text": "추입이면 필수, 선행만 키우면 없어도 됨",
+      "runners": [],
+      "basis": "추입 계정",
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-240a08"
+      },
+      "videoId": "n21",
+      "at": 733,
+      "subject": "에어 그루브",
+      "text": "꼭 필요",
+      "runners": [],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-240a08"
+      },
+      "videoId": "k20",
+      "at": 378,
+      "subject": "에어 그루브",
+      "text": "5주년 뒤 중거리 7번 중 6번 주전",
+      "runners": [],
+      "basis": "추입 계정",
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-240a08"
+      },
+      "videoId": "n21",
+      "at": 688,
+      "subject": "파인 모션",
+      "text": "선행을 키우면 함께",
+      "runners": [],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-1710cc"
+      },
+      "videoId": "n21",
+      "at": 854,
+      "subject": "네오 유니버스",
+      "text": "5주년 교환으로 얻기",
+      "runners": [],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-1710cc"
+      },
+      "videoId": "k20",
+      "at": 413,
+      "subject": "네오 유니버스",
+      "text": "5주년 교환으로 얻기",
+      "runners": [],
+      "basis": "추입 계정",
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-1710cc"
+      },
+      "videoId": "n21",
+      "at": 821,
+      "subject": "타이키 셔틀, 사운즈 오브 어스",
+      "text": "5주년 스텝업이나 선택권으로 얻기",
+      "runners": [],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-f13029"
+      },
+      "videoId": "n21",
+      "at": 878,
+      "subject": "아몬드 아이, 포에버 영",
+      "text": "꼭 필요",
+      "runners": [],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-c4b969"
+      },
+      "videoId": "n21",
+      "at": 924,
+      "subject": "빅투아르 피사",
+      "text": "5주년 뒤 이런 캐릭터를 위해 재화 아끼기",
+      "runners": [],
+      "basis": null,
+      "until": null
+    },
+    {
+      "target": {
+        "kind": "event",
+        "id": "kr-anniv-4-5-3"
+      },
+      "videoId": "k18",
+      "at": null,
+      "subject": "캐릭터 선택권",
+      "text": "1순위 그란 알레그리아. 그다음은 순서 없이 크로노 제네시스, 베르시나, 스마트 팔콘 마칭",
+      "runners": [],
+      "basis": null,
+      "until": "2027-01-29"
+    },
+    {
+      "target": {
+        "kind": "event",
+        "id": "kr-anniv-4-5-3"
+      },
+      "videoId": "k17",
+      "at": 375,
+      "subject": "서포트 풀돌 선택",
+      "text": "1순위 데어링 택트 지능, 2순위 라인 크라프트 스피드",
+      "runners": [],
+      "basis": null,
+      "until": "2027-01-29"
+    },
+    {
+      "target": {
+        "kind": "event",
+        "id": "kr-anniv-4-5-3"
+      },
+      "videoId": "k17",
+      "at": 2,
+      "subject": "스텝업",
+      "text": "1월 29일 11시 59분까지",
+      "runners": [],
+      "basis": null,
+      "until": "2027-01-29"
+    }
+  ]
+}

@@ -14,6 +14,7 @@ import { estimatedTip, pickupTitle, type PlanView, type incomeBefore } from './m
 import { futureOverridesStore, type FutureOverride } from './store.ts';
 import { FieldGrid, NumberField, POOL_ITEMS_WITH_BOTH } from './fields.tsx';
 import { BannerEditor } from './BannerForms.tsx';
+import { Opinions } from './Opinions.tsx';
 import { notifySaved } from './override-actions.ts';
 
 export function PlanDrawer(props: {
@@ -73,6 +74,7 @@ export function PlanDrawer(props: {
             )}
           </dl>
         )}
+        <Opinions target={{ kind: 'banner', id: banner.id }} />
         <BannerEditor
           // 저장·되돌리기로 값이 바뀌면 입력칸을 새 값으로 다시 채운다
           key={[banner.id, banner.start, banner.end, banner.freePulls, banner.note].join('|')}

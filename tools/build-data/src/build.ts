@@ -90,7 +90,7 @@ export function buildAll(today: string = todayKst()): {
     skills: new Set(sk.index.map((x) => x.id)),
   });
   emitScenarioGimmicks(ctx);
-  emitFuture(ctx, cat, model, competitions);
+  emitFuture(ctx, cat, model, competitions, courses);
   const krEvents = emitTrainingEvents(ctx, cat, sk);
   // cat.supports를 고치므로 supports.json과 교차 검증보다 먼저
   const supportNotes = fillEventSkills(cat, sk, krEvents);

@@ -47,6 +47,12 @@ export const DATA_SOURCES: readonly DataSourceGroup[] = [
     match: /umamusume\.jp/,
   },
   {
+    name: '유튜브 미래시 영상',
+    use: '대회 코스, 유튜버 의견(AI가 정리)',
+    checkedAt: '2026-12-25',
+    match: /youtube\.com/,
+  },
+  {
     name: '사용자 시트 「말딸 미래시 계산기」',
     use: '미래시 수입원·계산 기준',
     checkedAt: '2026-12-10',
@@ -62,7 +68,7 @@ export const DATA_SOURCES: readonly DataSourceGroup[] = [
     name: '카카오게임즈 공식 안내',
     use: '대회 금지 스킬',
     checkedAt: '2026-10-28',
-    match: /카카오게임즈/,
+    match: /카카오게임즈|kakaogames/,
   },
   {
     name: '커뮤니티 공략(디시 등)',
