@@ -46,7 +46,8 @@ export interface GuideTargets {
 export const CATEGORY_LIMIT = 3;
 
 /**
- * 분류 참조를 목표 프로필의 스킬로 펼친다(프로필 순서 = 적합·점수 높은 순, 적합한 스킬만).
+ * 분류 참조를 목표 프로필의 스킬로 펼친다(프로필 순서 = 점수 높은 순). 적합하고 얻을 수 있는 스킬만 넣고,
+ * 제외·금지한 스킬(순위 없음)은 뺀다(D256). 공략을 반영하기 전의 프로필을 넘긴다.
  * - heal: 분류가 회복(recovery)
  * - early-accel: 분류가 가속(acceleration)이고 발동 구간이 초반(0~1/6)과 겹침
  */
@@ -57,7 +58,7 @@ export function expandCategory(
 ): string[] {
   const early = phaseSpans(profile.course.distance).filter((p) => p.id === 0);
   const hit = profile.skills.filter((v) => {
-    if (!v.suitable) return false;
+    if (!v.suitable || !v.obtainable || v.rank === null) return false;
     if (category === 'heal') return v.category === 'recovery';
     return v.category === 'acceleration' && spanLength(intersectSpans(v.zones, early)) > 0;
   });
@@ -93,8 +94,24 @@ function mergeStats(
 }
 
 export interface GuideTargetsOptions {
-  /** 목표 프로필. 주면 우선순위의 분류 참조를 실제 스킬로 펼친다 */
-  profile?: Pick<GoalProfile, 'skills' | 'course'> | null;
+  /**
+   * 목표 프로필. 주면 우선순위의 분류 참조를 실제 스킬로 펼친다.
+   * 이 공략 칸을 이미 반영한 프로필이면 다시 펼치지 않고 목표 계산이 쓴 우선순위를 그대로 돌려준다
+   */
+  profile?: Pick<GoalProfile, 'skills' | 'course' | 'guide'> | null;
+}
+
+/**
+ * 프로필이 이 공략 칸으로 계산됐으면 그때 쓴 우선순위(guideRank 순), 아니면 null.
+ * 공략을 반영하면 순서와 회복 스킬의 점수가 바뀌어, 다시 펼치면 목표 화면과 다른 스킬이 나온다(D258).
+ */
+function usedPriority(item: GuideItem, profile: GuideTargetsOptions['profile']): string[] | null {
+  const used = profile?.guide;
+  if (!profile || used?.guideKey !== item.guide.key || used.itemId !== item.id) return null;
+  return profile.skills
+    .filter((v) => v.guideRank != null)
+    .sort((a, b) => a.guideRank! - b.guideRank!)
+    .map((v) => v.skillId);
 }
 
 /**
@@ -105,10 +122,13 @@ export function itemTargets(item: GuideItem, { profile }: GuideTargetsOptions = 
   const g = item.group;
   const r = item.runner;
   const custom = r?.priority.length ? r.priority : g.priority;
-  const prioritized = expandSkillRefs(
-    custom.length ? custom : [...g.required, ...g.recommended, ...g.conditional],
-    profile,
-  );
+  const used = usedPriority(item, profile);
+  const prioritized = used
+    ? { ids: used, pending: [] }
+    : expandSkillRefs(
+        custom.length ? custom : [...g.required, ...g.recommended, ...g.conditional],
+        profile,
+      );
   return {
     guideKey: item.guide.key,
     itemId: item.id,

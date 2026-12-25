@@ -83,4 +83,30 @@ describe('목표 삭제 창', () => {
     undo();
     await waitFor(() => expect(names()).toBe('abc'));
   });
+
+  it('다음 삭제를 저장하지 못해도 앞의 되돌리기는 쓰던 목표까지 되돌린다(D260)', async () => {
+    const before = goalState.value.value;
+    const [a, b, c] = before.goals.map((g) => g.id);
+    await deleteGoals([c!]);
+    const first = toast.visible.value.at(-1)!.action!;
+    expect(goalState.value.value.activeId).toBe(a);
+    vi.spyOn(goalState, 'set').mockRejectedValueOnce(new Error('full'));
+    await deleteGoals([a!]);
+    expect(goalState.value.value.goals.map((g) => g.id)).toEqual([a, b]);
+    first.onClick();
+    await waitFor(() => expect(goalState.value.value).toEqual(before));
+  });
+
+  it('두 되돌리기를 기다리지 않고 잇달아 눌러도 모두 돌아온다', async () => {
+    const before = goalState.value.value;
+    const [a, , c] = before.goals.map((g) => g.id);
+    await deleteGoals([c!]);
+    await deleteGoals([a!]);
+    const [one, two] = toast.visible.value.map((t) => t.action!);
+    two!.onClick();
+    one!.onClick();
+    await waitFor(() => expect(goalState.value.value).toEqual(before));
+    await goalState.reload();
+    expect(goalState.value.value).toEqual(before);
+  });
 });

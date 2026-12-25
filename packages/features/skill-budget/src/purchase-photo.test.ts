@@ -12,7 +12,7 @@ import {
   type OcrFragment,
 } from '@uma/domain/budget';
 import { buildSkillIndex } from '@uma/domain/skills';
-import { isPurchasable } from './data.ts';
+import { isPurchasable } from './model.ts';
 
 const client = createDataClient({ fetchJson: readFromDirectory() });
 const details = await client.load('skillDetails');
@@ -311,5 +311,50 @@ describe('실기기 화면(D189·D191)', () => {
       (x) => x.skillId === '92111091',
     );
     expect(r?.screenCost).toBeNull();
+  });
+});
+
+describe('외부 리뷰(D251·D252)', () => {
+  it('사진을 읽은 뒤에도 붙여 넣은 글자의 힌트가 제 스킬에 붙는다', () => {
+    const two = '어그레시브   날것의 정열\n힌트 Lv 2   힌트 Lv 4';
+    const hints = () => parsePurchaseScreen(two, dict).map((r) => r.hintLv);
+    expect(hints()).toEqual([2, 4]);
+    // 이름과 힌트가 한 칸에 붙어 읽힌 사진
+    expect(read([['어그레시브 힌트 Lv 3', 163, 0, 330, 18]])).toEqual([['어그레시브', 3, null]]);
+    expect(hints()).toEqual([2, 4]);
+  });
+
+  it('2열 배치: 오른쪽 카드의 표시·힌트·비용을 왼쪽 스킬에 붙이지 않는다', () => {
+    const left: Box = ['어그레시브', 40, 0, 120, 18];
+    const right: Box = ['날것의 정열', 420, 0, 505, 18];
+    const list = (boxes: Box[]) =>
+      readPurchasePhoto(fragments(boxes), dict, index).map((r) => [
+        r.name,
+        r.hintLv,
+        r.screenCost,
+        !!r.owned,
+      ]);
+    expect(list([left, right, ['획득 완료', 700, 50, 760, 66]])).toEqual([
+      ['어그레시브', null, null, false],
+      ['날것의 정열', null, null, true],
+    ]);
+    expect(list([left, right, ['힌트 Lv 4', 700, 0, 760, 14]])).toEqual([
+      ['어그레시브', null, null, false],
+      ['날것의 정열', 4, null, false],
+    ]);
+    // 양쪽에 말풍선과 비용이 있으면 각자의 것을 읽는다
+    expect(
+      list([
+        left,
+        ['힌트 Lv 1', 280, 0, 340, 14],
+        ['144', 290, 48, 325, 64],
+        right,
+        ['힌트 Lv 3', 700, 0, 760, 14],
+        ['126', 710, 48, 745, 64],
+      ]),
+    ).toEqual([
+      ['어그레시브', 1, 144, false],
+      ['날것의 정열', 3, 126, false],
+    ]);
   });
 });

@@ -76,6 +76,7 @@ export function App({ env }: { env: PageEnv }) {
           )}
           <Results
             found={found}
+            settings={settings}
             total={list.items.length}
             limit={limit}
             onMore={showMore}

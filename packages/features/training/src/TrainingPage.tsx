@@ -142,7 +142,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
           if (deckOpen === 'edit') {
             editDeck(deck);
             load();
-          } else void startSession(deck).then(load);
+          } else void startSession(deck, load);
           setDeckOpen(null);
         }}
       />

@@ -1,5 +1,6 @@
 /** 보유 화면의 육성 우마무스메 탭: 의상별 격자, 캐릭터별 격자와 드로어 */
 import { useSignal } from '@preact/signals';
+import { useMemo } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
 import type { CardView, CharacterView } from '@uma/data';
 import { ASSET_BASE } from '@uma/runtime';
@@ -36,10 +37,15 @@ export function CardsTab({
   const ownedFilter = useSignal<OwnedFilter>('all');
   const openChar = useSignal<string | null>(null);
 
-  const byId = new Map(cards.map((c) => [c.id, c]));
-  const filter = { query: query.value, owned: ownedFilter.value };
-  const shownCards = filterCards(cards, ownedIds, filter);
-  const charRows = filterCharacters(characters, byId, ownedIds, filter);
+  // 서랍을 여닫거나 목록을 더 그릴 때는 다시 거르지 않는다
+  const byId = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
+  const [shownCards, charRows] = useMemo(() => {
+    const filter = { query: query.value, owned: ownedFilter.value };
+    return [
+      filterCards(cards, ownedIds, filter),
+      filterCharacters(characters, byId, ownedIds, filter),
+    ];
+  }, [cards, characters, byId, ownedIds, query.value, ownedFilter.value]);
   const costume = view.value === 'costume';
   const count = costume ? shownCards.length : charRows.length;
   const resetKey = [view.value, query.value, ownedFilter.value].join('|');

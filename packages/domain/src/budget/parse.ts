@@ -195,15 +195,10 @@ const NUMBER_ONLY = /^\s*(\d{1,4})\s*(?:pt|ポイント|포인트)?\s*$/i;
 /** 이미 습득한 스킬의 표시(비용 자리에 나온다) */
 export const OWNED_MARK = /^\s*획득\s*완료\s*$/;
 
-export function readHint(s: string): number | null {
-  HINT.lastIndex = 0;
-  const m = HINT.exec(s);
-  return m ? Number(m[1]) : null;
-}
+/** exec·test를 쓰면 전역 정규식에 읽던 자리가 남아 다음 글자의 앞부분을 건너뛴다(D251) */
+const allHints = (s: string): number[] => [...s.matchAll(HINT)].map((m) => Number(m[1]));
 
-function allHints(s: string): number[] {
-  return [...s.matchAll(HINT)].map((m) => Number(m[1]));
-}
+export const readHint = (s: string): number | null => allHints(s)[0] ?? null;
 
 /** 힌트 표기를 지운 뒤 숫자 토큰(비용 후보) */
 function numberTokens(s: string): number[] {

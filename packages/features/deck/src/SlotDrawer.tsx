@@ -5,7 +5,7 @@ import type { DeckCandidate, DeckRow } from '@uma/domain/deck';
 import { PERF_GROUP_KEYS } from '@uma/domain/support-perf';
 import { ASSET_BASE } from '@uma/runtime';
 import { Badge, Button, Checkbox, Drawer, ImageCard, Select, Stat, StatRow } from '@uma/ui';
-import { save } from './actions.ts';
+import { save, setRequired } from './actions.ts';
 import { ChosenEvents } from './cases/ChosenEvents.tsx';
 import { rarityLabel, skillName } from './labels.ts';
 import { m } from './messages.ts';
@@ -154,9 +154,7 @@ function TargetSkills({
               <Checkbox
                 checked={design.mustSkills.has(s.id)}
                 disabled={ctx.skillRequired.has(s.id)}
-                onChange={(on) =>
-                  void save((st) => ({ required: toggleId(st.required, s.id, on) }))
-                }
+                onChange={(on) => void setRequired(s.id, on)}
                 label={m.drawer.mustMark}
               />
               <Checkbox

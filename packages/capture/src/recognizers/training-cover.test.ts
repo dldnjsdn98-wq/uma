@@ -99,6 +99,64 @@ describe('이벤트 화면', () => {
     const e = await r.recognize(frame(2, infoOf('training-event', EVENT, [bubble])), ctx);
     expect(e[0]).toMatchObject({ type: 'training-event', title: '모퉁이에선 조심' });
   });
+
+  /** 버블 하나가 이렇게 걸쳤을 때 글자를 읽으려고 자른 제목 자리(제목은 x 150~950, y 380~440) */
+  const titleCut = async (bubble: Box) => {
+    const { ctx } = context(() => '모퉁이에선 조심');
+    const crop = ctx.analyzer.crop;
+    let at: Box | null = null;
+    const cuts: Box[] = [];
+    ctx.analyzer.crop = async (id, r, w) => {
+      at = r;
+      return crop(id, r, w);
+    };
+    const recognize = ctx.ocr!.recognize;
+    ctx.ocr!.recognize = async (img, o) => {
+      if (at && at.y > 350 && at.y < 450) cuts.push(at);
+      return recognize(img, o);
+    };
+    const info = infoOf('training-event', EVENT, [bubble]);
+    const e = await trainingEventRecognizer().recognize(frame(0, info), ctx);
+    return { cut: cuts[0], e };
+  };
+
+  it('버블이 왼쪽 끝에 닿으면 버블 오른쪽의 글자를 읽는다(D316)', async () => {
+    for (const x of [60, 90, 150]) {
+      const { cut, e } = await titleCut({ x, y: 340, width: 140, height: 140 });
+      expect(cut).toEqual({ x: x + 140, y: 380, width: 810 - x, height: 60 });
+      expect(e[0]).toMatchObject({ type: 'training-event', title: '모퉁이에선 조심' });
+    }
+    // 첫 글자만 보이는 자리
+    const near = await titleCut({ x: 200, y: 340, width: 140, height: 140 });
+    expect(near.cut).toEqual({ x: 340, y: 380, width: 610, height: 60 });
+  });
+
+  it('왼쪽에 걸쳤어도 제목의 처음이 넉넉히 보이면 처음부터 읽는다', async () => {
+    const { cut } = await titleCut({ x: 450, y: 340, width: 140, height: 140 });
+    expect(cut).toEqual({ x: 150, y: 380, width: 300, height: 60 });
+    // 위 끝을 스치기만 했으면 아래로 남은 줄을 읽는다
+    const top = await titleCut({ x: 100, y: 250, width: 140, height: 140 });
+    expect(top.cut).toEqual({ x: 150, y: 390, width: 800, height: 50 });
+  });
+
+  it('제목을 모두 가리면 읽지 않고, 비켜나면 바로 읽는다(D316)', async () => {
+    const whole = { x: 150, y: 380, width: 800, height: 60 };
+    const { cut, e } = await titleCut(whole);
+    expect(cut).toBeUndefined();
+    expect(e).toEqual([]);
+
+    const r = trainingEventRecognizer();
+    const { ctx, read } = context(() => '모퉁이에선 조심');
+    for (let i = 0; i < 8; i++)
+      expect(await r.recognize(frame(i, infoOf('training-event', EVENT, [whole])), ctx)).toEqual(
+        [],
+      );
+    expect(read).toEqual([]);
+    const got = [];
+    for (let i = 8; i < 11; i++)
+      got.push(...(await r.recognize(frame(i, infoOf('training-event', EVENT)), ctx)));
+    expect(got[0]).toMatchObject({ type: 'training-event', title: '모퉁이에선 조심' });
+  });
 });
 
 describe('패널을 옮기는 중(D131)', () => {

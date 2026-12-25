@@ -611,6 +611,31 @@ describe('편집기: 인자 칩', () => {
     expect((await deps().individuals.get(ind.id))!.factors[1]!.category).toBeUndefined();
   });
 
+  it('이름을 다른 줄과 같게 고치면 충돌을 보이고, 칩을 한 번 고쳐 풀 수 있다(D273)', async () => {
+    const ind = await seed('가', { factors: [entry('r1', '스피드', 2), entry('r2', '파워', 3)] });
+    await open(ind.id);
+    await click(/파워/);
+    await act(
+      async () =>
+        void fireEvent.input(screen.getByLabelText('이름'), { target: { value: '스피드' } }),
+    );
+    await click('적용');
+    await click(/스피드/);
+    expect(screen.getByText(/별 수가 서로 달라요/)).toBeTruthy();
+    const stars = screen.getByRole('combobox', { name: '별' });
+    await act(async () => void fireEvent.change(stars, { target: { value: '3' } }));
+    await act(
+      async () => void fireEvent.click(screen.getByRole('checkbox', { name: '이름과 별 확인' })),
+    );
+    await click('적용');
+    expect(screen.getByRole('button', { name: /스피드/ }).textContent).toContain('★★★');
+    await click('저장');
+    await settle();
+    expect((await deps().individuals.get(ind.id))!.factors).toMatchObject([
+      { name: '스피드', stars: 3, reviewed: true },
+    ]);
+  });
+
   it('칩을 눌러 별을 고치면 바뀌고, 삭제하면 빠진다', async () => {
     const ind = await seed('가', { factors: [entry('r1', '스피드', 2), entry('r2', '파워', 1)] });
     await open(ind.id);

@@ -14,6 +14,13 @@ export function addRange(set: readonly Range[], r: Range): Range[] {
   return out;
 }
 
+/** 두 구간이 겹친 부분(없으면 null) */
+export function intersect(a: Range, b: Range): Range | null {
+  const lo = Math.max(a[0], b[0]);
+  const hi = Math.min(a[1], b[1]);
+  return hi > lo ? [lo, hi] : null;
+}
+
 /** r에서 set이 덮지 않은 부분 */
 export function subtractRanges(r: Range, set: readonly Range[]): Range[] {
   let parts: Range[] = r[1] > r[0] ? [r] : [];
