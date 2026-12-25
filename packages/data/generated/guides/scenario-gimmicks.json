@@ -402,6 +402,121 @@
       "checkedAt": "2026-12-14"
     },
     {
+      "id": "classic-camp-ticket",
+      "scenarioId": "mujinto",
+      "name": "클래식 합숙 전 섬 특훈권",
+      "timing": {
+        "kind": "turns",
+        "from": 35,
+        "to": 36
+      },
+      "choices": [
+        "남은 특훈권 모두 쓰기"
+      ],
+      "reason": "합숙 전에 쓰지 않으면 사라진다",
+      "source": "https://www.youtube.com/watch?v=N7NIjn1gxjs",
+      "checkedAt": "2026-12-25"
+    },
+    {
+      "id": "plan-1",
+      "scenarioId": "mujinto",
+      "name": "건설 계획 1",
+      "timing": {
+        "kind": "turns",
+        "from": 2,
+        "to": 3
+      },
+      "choices": [
+        "스피드 1, 스태미나 1, 파워 1, 근성 1"
+      ],
+      "reason": "숫자는 시설 레벨. 건설 계획은 모두 다섯 번 세운다",
+      "source": "https://www.youtube.com/watch?v=DE7SQj11Wkk",
+      "checkedAt": "2026-12-25"
+    },
+    {
+      "id": "plan-2",
+      "scenarioId": "mujinto",
+      "name": "건설 계획 2(데뷔전 뒤)",
+      "timing": {
+        "kind": "turns",
+        "from": 12,
+        "to": 13
+      },
+      "choices": [
+        "바다의 집 1, 지능 1",
+        "스피드 2",
+        "스태미나나 근성 2"
+      ],
+      "reason": "숫자는 시설 레벨. 건설 계획은 모두 다섯 번 세운다",
+      "source": "https://www.youtube.com/watch?v=DE7SQj11Wkk",
+      "checkedAt": "2026-12-25"
+    },
+    {
+      "id": "plan-3",
+      "scenarioId": "mujinto",
+      "name": "건설 계획 3(주니어 12월 뒤)",
+      "timing": {
+        "kind": "turns",
+        "from": 24,
+        "to": 25
+      },
+      "choices": [
+        "스피드 3",
+        "스태미나나 근성 3(본능)"
+      ],
+      "reason": "숫자는 시설 레벨. 건설 계획은 모두 다섯 번 세운다",
+      "source": "https://www.youtube.com/watch?v=DE7SQj11Wkk",
+      "checkedAt": "2026-12-25"
+    },
+    {
+      "id": "plan-4",
+      "scenarioId": "mujinto",
+      "name": "건설 계획 4(클래식 6월 뒤)",
+      "timing": {
+        "kind": "turns",
+        "from": 36,
+        "to": 37
+      },
+      "choices": [
+        "계획 3에서 올린 시설을 4로(본능)"
+      ],
+      "reason": "숫자는 시설 레벨. 건설 계획은 모두 다섯 번 세운다",
+      "source": "https://www.youtube.com/watch?v=DE7SQj11Wkk",
+      "checkedAt": "2026-12-25"
+    },
+    {
+      "id": "plan-5",
+      "scenarioId": "mujinto",
+      "name": "건설 계획 5(클래식 12월 뒤)",
+      "timing": {
+        "kind": "turns",
+        "from": 48,
+        "to": 49
+      },
+      "choices": [
+        "계획 4에서 올린 시설을 5로(본능)"
+      ],
+      "reason": "숫자는 시설 레벨. 건설 계획은 모두 다섯 번 세운다",
+      "source": "https://www.youtube.com/watch?v=DE7SQj11Wkk",
+      "checkedAt": "2026-12-25"
+    },
+    {
+      "id": "senior-camp-ticket",
+      "scenarioId": "mujinto",
+      "name": "시니어 합숙 전 섬 특훈권",
+      "timing": {
+        "kind": "turns",
+        "from": 59,
+        "to": 60
+      },
+      "choices": [
+        "특훈권 1장 남기기"
+      ],
+      "reason": "남겨 두면 합숙 뒤에 3장을 쓸 수 있다",
+      "source": "https://www.youtube.com/watch?v=BxZTbWN2iM0",
+      "checkedAt": "2026-12-25"
+    },
+    {
       "id": "senior-link-skill",
       "scenarioId": "mujinto",
       "name": "시니어 전반 링크 스킬 이벤트",
@@ -417,6 +532,23 @@
       "reason": "「トレセンのススメ」(한국명 미확인). 링크 캐릭터면 상위 스킬",
       "source": "https://gametora.com/umamusume/design-your-island",
       "checkedAt": "2026-12-14"
+    },
+    {
+      "id": "ticket-use",
+      "scenarioId": "mujinto",
+      "name": "섬 특훈권 쓰는 때",
+      "timing": {
+        "kind": "turns",
+        "from": 3,
+        "to": 72
+      },
+      "choices": [
+        "바다의 집 전: 아끼지 않고 인연 쌓기",
+        "바다의 집 뒤: 우정 훈련 3명 이상일 때"
+      ],
+      "reason": "한 장만 가질 수 있다. 다음 특훈권을 받기 전에 쓴다",
+      "source": "https://www.youtube.com/watch?v=N7NIjn1gxjs",
+      "checkedAt": "2026-12-25"
     },
     {
       "id": "unique-lv-apr",

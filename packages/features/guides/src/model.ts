@@ -156,6 +156,14 @@ export function eventOptions(
   );
 }
 
+/** 한 대회에 같은 주자나 '선입 공통'이 여러 공략에 있는 항목 id. 목록에서 공략 제목으로 구별한다 */
+export function repeatedItems(items: readonly GuideItem[]): Set<string> {
+  const keyOf = (i: GuideItem) => i.runner?.cardId ?? `pace-${i.group.pace}`;
+  const count = new Map<string, number>();
+  for (const i of items) count.set(keyOf(i), (count.get(keyOf(i)) ?? 0) + 1);
+  return new Set(items.filter((i) => count.get(keyOf(i))! > 1).map((i) => i.id));
+}
+
 /** 기본으로 고를 대회: 끝나지 않은 가장 가까운 대회, 없으면 가장 최근 대회 */
 export function defaultEvent(opts: readonly EventOption[]): string | null {
   const live = opts.filter((o) => !o.ended);

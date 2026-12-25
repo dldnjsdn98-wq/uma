@@ -16,7 +16,7 @@ import {
   type GuideItem,
 } from './model.ts';
 import { m } from './messages.ts';
-import { scenarioChoice } from './model.ts';
+import { repeatedItems, scenarioChoice } from './model.ts';
 import { ScenarioGimmick, type TrainingScenario } from '@uma/schema/data';
 import {
   guideEvidence,
@@ -265,6 +265,51 @@ describe('참고 자료 링크', () => {
   });
 });
 
+describe('1월 챔피언스 미팅(cm40) 유튜브 공략', () => {
+  const targetsOf = async (pace: '1' | '2' | '3' | '4', runnerCardId: string | null = null) =>
+    guideTargetsFor(await client.guides('cm40'), {
+      target: { kind: 'competition', competitionId: 'cm40' },
+      pace,
+      runnerCardId,
+    })!;
+
+  it('도주·선행·추입 목표가 유튜브 공략을 쓴다', async () => {
+    const got = await Promise.all((['1', '2', '4'] as const).map((p) => targetsOf(p)));
+    expect(got.map((t) => [t.itemId, t.stats.stamina, t.staminaCut])).toEqual([
+      ['cm40/youtube:group-front', 1600, 1200],
+      ['cm40/youtube:group-leader', 1400, 1150],
+      ['cm40/youtube:group-closer', 1300, 1050],
+    ]);
+    expect(got[2]!.prioritizedSkillIds[0]).toBe('203902');
+    expect(got.every((t) => t.prioritySource === 'guide')).toBe(true);
+  });
+  it('선입 목표는 먼저 등록한 공략을 그대로 쓴다', async () => {
+    expect((await targetsOf('3')).guideKey).toBe('cm40/campaign');
+    expect((await targetsOf('3', '109701')).itemId).toBe('cm40/campaign:109701');
+  });
+  it('다른 공략에도 있는 주자와 각질 공통만 겹친 항목으로 본다', async () => {
+    const list = guideItems(await client.guides('cm40'));
+    expect([...repeatedItems(list)]).toEqual([
+      'cm40/campaign:109701',
+      'cm40/campaign:group-stalker',
+      'cm40/youtube:109701',
+      'cm40/youtube:group-stalker',
+    ]);
+    expect(repeatedItems(items).size).toBe(0);
+  });
+  it('id를 못 찾은 스킬은 넣지 않는다', async () => {
+    const file = (await client.guides('cm40')).find((g) => g.key === 'cm40/youtube')!;
+    const refs = file.groups.flatMap((g) => [
+      ...g.required,
+      ...g.recommended,
+      ...g.conditional,
+      ...g.parentSkills,
+      ...g.priority,
+    ]);
+    expect(refs.filter((r) => r.id == null)).toEqual([]);
+  });
+});
+
 describe('1월 챔피언스 미팅(cm40) 선입 공략', () => {
   const STILL = '109701';
   /** 스틸 인 러브의 진화 스킬과 그 발동 조건(충동) */
@@ -277,7 +322,9 @@ describe('1월 챔피언스 미팅(cm40) 선입 공략', () => {
     })!;
 
   it('스틸 인 러브 전용 필수는 스틸 인 러브에게만 요구한다', async () => {
-    const list = guideItems(await client.guides('cm40'));
+    const list = guideItems(await client.guides('cm40')).filter(
+      (i) => i.guide.key === 'cm40/campaign',
+    );
     expect(list.map((i) => i.id)).toEqual([
       `cm40/campaign:${STILL}`,
       'cm40/campaign:group-stalker',
