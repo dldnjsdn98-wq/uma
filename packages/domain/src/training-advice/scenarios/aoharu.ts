@@ -5,4 +5,4 @@
  */
 import type { ScenarioStyle } from '../types.ts';
 
-export const aoharu: ScenarioStyle = { camp: true, fans: true };
+export const aoharu: ScenarioStyle = { camp: true, fans: true, raceCost: 15 };

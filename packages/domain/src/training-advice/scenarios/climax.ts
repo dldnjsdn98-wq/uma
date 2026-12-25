@@ -14,5 +14,5 @@ export const climax: ScenarioStyle = {
   camp: true,
   raceBelow: 2,
   firstRace: 'G3',
-  raceWin: { cost: 20, pt: null },
+  raceCost: 20,
 };

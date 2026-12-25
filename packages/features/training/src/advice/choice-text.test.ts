@@ -39,8 +39,7 @@ const race = (x: Partial<RaceChoice> = {}): RaceChoice => ({
   last: false,
   fansLeft: null,
   milestone: null,
-  cost: 15,
-  winPt: null,
+  cost: null,
   streakRisk: false,
   terrain: 'turf',
   distance: 'middle',
@@ -72,45 +71,14 @@ describe('이유', () => {
       '눌러 본 훈련에 우정·핵심 힌트가 없어요. 잔디·중거리 적성이 맞아요',
     ],
     [
-      race({ why: 'lonely' }),
-      '레이스',
-      '우정 훈련 서포트가 2명이 안 돼요. 잔디·중거리 적성이 맞아요',
-    ],
-    [
-      { kind: 'special', why: 'friendship', friends: 3, hint: false, soon: false },
-      '섬 특훈',
-      '우정 훈련 3명이에요. 모든 스탯이 함께 올라요',
-    ],
-    [
-      { kind: 'special', why: 'spare', friends: 2, hint: false, soon: false },
-      '섬 특훈',
-      '우정 훈련 2명이에요. 특훈권은 아껴 둬도 돼요',
-    ],
-    [
-      { kind: 'special', why: 'expiring', friends: 1, hint: true, soon: false },
-      '섬 특훈',
-      '다음 특훈권이 곧 나와요. 그 전에 쓰지 않으면 버려져요',
-    ],
-    [race({ why: 'quiet' }), '레이스', '연구 Lv과 스킬 Pt를 얻어요. 잔디·중거리 적성이 맞아요'],
-    [
       race({ why: 'fans', milestone: { turn: 51, fans: 60_000 } }),
       '레이스',
       '시니어 2월 전반까지 팬 6만이 필요해요',
     ],
     [
-      { kind: 'outing', why: 'weak', mood: 'normal' },
-      '외출',
-      '우정 훈련이 적은 턴이에요. 의욕은 보통이에요',
-    ],
-    [
       { kind: 'outing', why: 'refill', energy: 62 },
       '외출',
       '체력 62%예요. 7월 원정 전에 외출로 채워 두세요',
-    ],
-    [
-      training({ stat: 'wit' }, { instead: true }),
-      '지능',
-      '실패율이 0%예요. 쉬는 대신 훈련할 수 있어요',
     ],
     [
       { kind: 'outing', why: 'low', mood: 'bad' },
@@ -253,10 +221,10 @@ describe('시나리오의 ⓘ', () => {
     expect(helpOf(null)[0]).toContain('공통 순서');
     expect(helpOf()[0]).not.toContain('시나리오');
   });
-  it('레이스의 ⓘ: 체력과 스킬 Pt, 이어 나갈 때의 불이익은 있을 수 있는 턴에만', () => {
+  it('레이스의 ⓘ: 체력은 아는 시나리오에서만, 이어 나갈 때의 불이익은 있을 수 있는 턴에만', () => {
     const help = (x: Partial<RaceChoice>) => text(race(x)).help;
-    expect(help({ winPt: 45, streakRisk: true })).toMatch(/체력을 15쯤 쓰고.*Pt 45.*세 번째/);
-    expect(help({ cost: 20 })).toContain('이겨도 체력을 20쯤 써요');
-    expect(help({ cost: 20 })).not.toMatch(/Pt|세 번째/);
+    expect(help({ cost: 20, streakRisk: true })).toMatch(/체력을 기본 20 써요.*이어 나가면/);
+    expect(help({})).toContain('체력 소모는 아직 몰라요');
+    expect(help({})).not.toContain('이어 나가면');
   });
 });

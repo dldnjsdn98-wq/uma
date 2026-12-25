@@ -5,4 +5,4 @@
  */
 import type { ScenarioStyle } from '../types.ts';
 
-export const ura: ScenarioStyle = { camp: true, weakRace: 'G1', fans: true };
+export const ura: ScenarioStyle = { camp: true, weakRace: 'G1', fans: true, raceCost: 15 };
