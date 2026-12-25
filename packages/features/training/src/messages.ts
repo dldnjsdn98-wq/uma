@@ -149,6 +149,24 @@ export const m = {
     left: (names: readonly string[]) => `남은 이벤트: ${names.join(', ')}`,
     noneLeft: '남은 이벤트에는 없어요',
   },
+  /** 이벤트 선택지 추천(TRN-15). 이유는 한 문장, 40자까지(`choice-advice-view.ts`가 이름을 줄인다) */
+  choice: {
+    mark: '추천',
+    guide: (name: string) => `시나리오 공략 '${name}'의 추천 선택지예요`,
+    grade: { required: '필수', core: '핵심' },
+    hint: (skills: string) => `못 받은 ${skills} 힌트를 주는 선택지예요`,
+    hintBranched: (skills: string) => `${skills} 힌트를 줄 수 있어요. 결과가 갈려요`,
+    hintButEnds: (skills: string, sure: boolean) =>
+      `${skills} 힌트를 주지만 연속 이벤트가 ${sure ? '끊겨요' : '끊길 수 있어요'}`,
+    hintButStatus: (skills: string, status: string) =>
+      `${skills} 힌트를 주지만 '${status}' 위험이 있어요`,
+    chain: (skills: string) => `연속 이벤트가 이어져 ${skills} 힌트가 남아요`,
+    chainBranched: (skills: string) => `${skills} 힌트가 남아 있어 덜 끊기는 쪽이에요`,
+    energy: (now: number, gain: number) => `체력이 ${now}%예요. 체력을 ${gain} 회복하는 선택지예요`,
+    mood: (mood: string) => `의욕이 ${mood}예요. 의욕을 올려 주는 선택지예요`,
+    stat: (stat: string, gain: number) => `목표에 모자란 ${stat} ${gain} 채우는 선택지예요`,
+    stats: (stats: string) => `목표에 모자란 ${stats} 가장 많이 채워요`,
+  },
   missing: {
     title: '못 받은 힌트',
     ways: { training: '훈련 힌트', event: '이벤트 남음' },

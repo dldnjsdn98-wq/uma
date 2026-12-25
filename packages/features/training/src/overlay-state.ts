@@ -3,19 +3,21 @@
  * 바뀔 때마다 오버레이 창·안드로이드 패널로 내용을 보낸다
  */
 import { computed, effect, signal } from '@preact/signals';
-import { latestTurn, resolveScenario } from '@uma/domain/training';
+import { choiceAdvice, latestTurn, resolveScenario } from '@uma/domain/training';
+import { shortfalls } from '@uma/domain/training-advice';
 import { factorIndividuals } from '@uma/feature-factors/selectors';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
-import { scenarioGimmicks } from '@uma/feature-guides/selectors';
+import { activeGuideTargets, scenarioGimmicks } from '@uma/feature-guides/selectors';
 import type { OverlayState } from '@uma/platform';
 import { getPlatform, intents } from '@uma/runtime';
-import { adviceNow, compareNow, scenarioNow } from './advice/advice-state.ts';
+import { adviceNow, adviceOn, compareNow, scenarioNow } from './advice/advice-state.ts';
+import { choiceAdviceView, type ChoiceAdviceView } from './choice-advice-view.ts';
 import { catalog, deckEvents, names, scenarios, skills, tiers } from './data.ts';
 import { cover, eventHeld } from './frame-watch.ts';
 import { deckSlotViews, type DeckSlotView } from './deck-view.ts';
 import { missingRaw } from './missing-state.ts';
 import { missingHintViews, type MissingHintView } from './missing-view.ts';
-import { gimmickCards, gimmickScreenOf, type GimmickCard } from './model.ts';
+import { gimmickCards, gimmickScreenOf, gradeOf, type GimmickCard } from './model.ts';
 import { listenOverlayActions } from './overlay-actions.ts';
 import { overlaySnapshot, type OverlaySnapshot } from './overlay-model.ts';
 import {
@@ -56,6 +58,32 @@ export const gimmickNow = computed<GimmickCard[]>(() => {
   });
 });
 
+/**
+ * 지금 이벤트의 추천 선택지(TRN-15). [추천 보기]를 따른다.
+ * 체력과 의욕은 이벤트 화면에서 읽지 않는다. 마지막으로 읽은 값은 훈련이나 휴식 전의 것일 수 있어 모르는 것으로 넘긴다
+ */
+export const choiceNow = computed<ChoiceAdviceView | null>(() => {
+  if (!activeId.value || !adviceOn.value) return null;
+  const s = state.value;
+  const profile = activeGoalProfile.value;
+  const advice = choiceAdvice({
+    state: s,
+    events: deckEvents.value?.index ?? null,
+    tiers: tiers.value,
+    gradeOf: (id) => gradeOf(profile, id),
+    gimmicks: gimmickNow.value,
+    energy: null,
+    mood: null,
+    gaps: shortfalls({
+      turn: latestTurn(s),
+      targetStats: activeGuideTargets.value?.stats ?? null,
+      runnerCardId: profile?.goal?.runnerCardId ?? null,
+      trainee: s.deck.trainee,
+    }),
+  });
+  return advice && choiceAdviceView(advice);
+});
+
 /** 못 받은 힌트(TRN-14)의 표시용 값 */
 export const missingNow = computed<MissingHintView[]>(() =>
   missingHintViews(missingRaw.value, (id) => tiers.value?.byId(id)?.name, names),
@@ -84,6 +112,7 @@ const snapshot = computed<OverlaySnapshot>(() =>
     compare: compareNow.value,
     scenario: scenarioNow.value,
     missing: missingNow.value,
+    choice: choiceNow.value,
   }),
 );
 
