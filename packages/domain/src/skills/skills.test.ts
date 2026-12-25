@@ -98,6 +98,9 @@ describe('skills index', () => {
     expect(idx.upper('200012')).toEqual(['200011', '200014']);
     expect(idx.lower('200012')).toEqual(['200013']);
     expect(idx.upper('200014')).toEqual([]);
+    // 자료에 없는 id(D262)
+    expect(idx.upper('999999')).toEqual([]);
+    expect(idx.lower('999999')).toEqual([]);
   });
 
   it('이벤트 전용 스킬(효과가 모두 이벤트 보너스)', () => {
