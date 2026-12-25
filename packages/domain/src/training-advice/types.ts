@@ -223,8 +223,8 @@ type Action =
   | { kind: 'outing'; why: 'refill'; energy: number | null }
   | RaceChoice
   /**
-   * 무인도의 섬 특훈. friendship = 우정 훈련이 충분히 모임, expiring = 다음 특훈권이 이번이나 다음 훈련에 나옴, camp = 클래식 여름
-   * 합숙 중에는 쓸 수 없음, spare = 아껴도 됨(다른 대안이 없을 때의 대안). friends = 단추의 `우정 n명`. hint = 단추의 `!`
+   * 무인도의 섬 특훈. friendship = 우정 훈련이 충분히 모임, expiring = 다음 특훈권이 이번이나 다음 훈련에 나옴, camp = 클래식
+   * 합숙 전에 다 쓰기, spare = 아껴도 됨(다른 대안이 없을 때의 대안). friends = 단추의 `우정 n명`. hint = 단추의 `!`
    */
   | {
       kind: 'special';

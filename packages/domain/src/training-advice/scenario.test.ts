@@ -384,6 +384,10 @@ describe('무인도의 섬 특훈', () => {
     expect(at(one, 1, { turn: 35 })).toBe('speed / -');
     expect(at(one, 1, { turn: 35, turnsLeft: 1 })).toBe('special:camp / speed');
     expect(at(one, 1, { turn: 60 })).toBe('speed / -');
+    for (const t of [{ turn: 60 }, { turn: 59, turnsLeft: 1 }])
+      expect(at(isle(), 1, t)).toBe('speed / special:spare');
+    expect(at(isle(), 1, { turn: 59 })).toBe('special:friendship / speed');
+    expect(at(isle({}, { friends: 5 }), 1, { turn: 60 })).toBe('special:friendship / speed');
   });
   it('마지막 평가회 뒤에는 건설이 없어 서두르지 않는다', () => {
     expect(at(isle({ left: 0 }, { friends: 1 }), 1, { turn: 60 })).toContain('special:expiring');

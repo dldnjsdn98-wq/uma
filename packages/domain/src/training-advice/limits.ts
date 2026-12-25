@@ -71,9 +71,9 @@ export const beforeCamp = (turn: number) => within(BEFORE_CAMP, turn);
 export const SPECIAL_FRIENDS = 3;
 /** [H 6:37] 평가회 직전에는 다음 계획에 쓰려고 남기되, 우정 5명 같은 좋은 자리면 쓴다(영상의 추천) */
 export const SPECIAL_FRIENDS_BEFORE_EVAL = 5;
-/** [G 10:37, H 1:15, P 10:22] 한 장만 가질 수 있고 더 얻으면 사라진다. 마지막 평가회(시니어 6월 후반) 뒤에는 건설이 없다 [G 14:49] */
+/** [G 10:37, H 1:15, P 10:22] 시니어 합숙 전까지는 한 장만 가질 수 있고 더 얻으면 사라진다. 한 장 남겨 합숙에 간다 [G 14:49, H 1:47]. 마지막 평가회(시니어 6월 후반) 뒤에는 건설이 없다 [G 14:49] */
 export const ONE_TICKET_LAST_TURN = 60;
-/** [H 8:27] 클래식 합숙 중에는 쓸 수 없어 그 전에 쓴다(남긴 것이 사라지는지는 모른다). 합숙 직전의 마지막 턴 */
+/** [H 8:27] 클래식 합숙 전에 다 쓴다(영상의 추천. 남긴 것이 사라지는지는 모른다). 합숙 직전의 마지막 턴 */
 export const LAST_TURN_BEFORE_CAMP = 36;
 
 /** 3년(72턴)이 끝나면 파이널즈다. 턴 번호의 뜻(`parseTrainingDate`)이지 고른 기준이 아니다 */

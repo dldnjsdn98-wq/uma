@@ -99,7 +99,7 @@ describe('이유', () => {
     [
       { kind: 'special', why: 'camp', friends: 0, hint: false },
       '섬 특훈',
-      '여름 합숙 중에는 섬 특훈을 할 수 없어요. 지금 쓰세요',
+      '클래식 합숙 전에는 특훈권을 다 쓰는 게 좋아요',
     ],
     [
       { kind: 'special', why: 'spare', friends: 3, hint: false },

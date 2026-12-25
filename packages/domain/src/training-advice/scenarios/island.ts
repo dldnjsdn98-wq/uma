@@ -100,11 +100,13 @@ export function islandSpecial(
   // 평가회가 먼저 오면 이 계획에서는 다음 특훈권에 닿지 못한다
   const soon = turn <= ONE_TICKET_LAST_TURN && next != null && next <= Math.min(2, evalTurns ?? 2);
   // 다음 턴이 레이스 날이면 이번이 마지막이다
-  const lastBeforeCamp =
-    turn === LAST_TURN_BEFORE_CAMP || (turn === LAST_TURN_BEFORE_CAMP - 1 && turnsLeft === 1);
+  const lastTurn = (t: number) => turn === t || (turn === t - 1 && turnsLeft === 1);
+  const lastBeforeCamp = lastTurn(LAST_TURN_BEFORE_CAMP);
   const enough = pressed != null && friends != null && friends >= SPECIAL_FRIENDS;
-  // 평가회 직전에 계획을 이미 채웠으면 다음 계획에 쓴다
-  const wait = !!plan?.done && evalTurns === 1 && (friends ?? 0) < SPECIAL_FRIENDS_BEFORE_EVAL;
+  // 평가회 직전에 계획을 이미 채웠으면 다음 계획에 쓰고, 시니어 합숙 전에는 한 장 남긴다
+  const wait =
+    ((!!plan?.done && evalTurns === 1) || lastTurn(ONE_TICKET_LAST_TURN)) &&
+    (friends ?? 0) < SPECIAL_FRIENDS_BEFORE_EVAL;
   // 때가 있는 것이 우정 수보다 급한 이유다
   if (lastBeforeCamp) return { ...base, why: 'camp' };
   if (soon) return { ...base, why: 'expiring' };
