@@ -172,6 +172,70 @@ describe('screens actions', () => {
     expect(await mediaResidue(backend)).toBe(0);
   });
 
+  it('시작 정리와 겹쳐 더해도 사진이 지워지지 않는다(D297)', async () => {
+    // setTimeout은 한 번에 1ms 넘게 걸려 느리다
+    const turn = () =>
+      new Promise<void>((done) => {
+        const { port1, port2 } = new MessageChannel();
+        port1.onmessage = () => {
+          port1.close();
+          done();
+        };
+        port2.postMessage(null);
+      });
+    const wait = async (n: number) => {
+      for (let i = 0; i < n; i++) await turn();
+    };
+    /** 저장소 호출마다 한 박자 쉬게 해 두 작업이 어디서든 갈마들게 한다 */
+    const slowBackend = (): StorageBackend => {
+      const b = createMemoryBackend();
+      const slow =
+        <A extends unknown[], R>(fn: (...a: A) => Promise<R>) =>
+        async (...a: A) => {
+          await turn();
+          return fn(...a);
+        };
+      return {
+        ...b,
+        get: slow(b.get),
+        put: slow(b.put),
+        delete: slow(b.delete),
+        entries: slow(b.entries),
+      };
+    };
+    const lost: string[] = [];
+    const check = async (label: string, deps: ScreensDeps, count: number) => {
+      const items = await deps.items.list();
+      expect(items).toHaveLength(count);
+      for (const { value } of items) if (!(await deps.media.get(value.mediaId))) lost.push(label);
+    };
+    // 더하기와 정리 중 어느 쪽이 얼마나 먼저 시작해도 같아야 한다
+    for (let lead = -16; lead <= 16; lead++) {
+      const { deps, media } = await setup(slowBackend());
+      await addScreens(deps, [png('old.png')], 'file');
+      const ghost = await media.put(png('ghost.png'), { owner: 'screens:ghost' });
+      const adding = wait(Math.max(0, lead)).then(() =>
+        addScreens(deps, [png('a.png'), png('b.png')], 'paste'),
+      );
+      await wait(Math.max(0, -lead));
+      await Promise.all([adding, reconcileScreens(deps)]);
+      await check(`더하기 ${lead}`, deps, 3);
+      expect(await media.get(ghost.id)).toBeUndefined(); // 진짜 고아는 정리된다
+
+      // 백업 복원도 사진 → 레코드 순서로 쓴다
+      const slice = screensBackupSlice(() => deps);
+      const payload = await slice.export();
+      const b = await setup(slowBackend());
+      const restoring = wait(Math.max(0, lead)).then(() =>
+        screensBackupSlice(() => b.deps).import(payload),
+      );
+      await wait(Math.max(0, -lead));
+      await Promise.all([restoring, reconcileScreens(b.deps)]);
+      await check(`복원 ${lead}`, b.deps, 3);
+    }
+    expect(lost).toEqual([]);
+  });
+
   it('백업을 내보내고 다시 들여오면 같고, 고아가 없다', async () => {
     const a = await setup();
     const { added } = await addScreens(a.deps, [png('1.png'), png('2.png')], 'file');
