@@ -5,7 +5,7 @@
 import {
   SAFE_FAIL,
   type RaceChoice,
-  type RaceEntry,
+  type EntryChoice,
   type TrainingPoint,
   type TurnChoice,
 } from '@uma/domain/training-advice';
@@ -122,7 +122,7 @@ function trainingReason(
   }
 }
 
-const entryReason = ({ name }: RaceEntry): string => {
+const entryReason = ({ name }: EntryChoice): string => {
   const t = m.advice.race;
   if (!name) return t.entry;
   const room = REASON_MAX - t.entryNamed('').length;

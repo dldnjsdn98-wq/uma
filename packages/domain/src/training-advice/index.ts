@@ -23,7 +23,7 @@ export type {
   Aptitudes,
   FanMilestone,
   RaceChoice,
-  RaceEntry,
+  EntryChoice,
   StatGap,
   TrainingMenuRead,
   TrainingFacts,

@@ -61,7 +61,7 @@ vi.mock('@uma/feature-guides/selectors', async () => {
 });
 vi.mock('@uma/feature-goal/selectors', async () => {
   const { signal } = await import('@preact/signals');
-  return { activeGoalProfile: signal(null) };
+  return { activeGoalProfile: signal(null), goalList: signal([]) };
 });
 
 /** 스틸 인 러브 */
@@ -213,6 +213,35 @@ describe('보이고 숨는 때', () => {
       data.races.value = [];
       data.catalog.value = null;
     }
+  });
+  it('이번 턴이 출주표에 있으면 그 레이스가 추천이고, 지우면 없다', async () => {
+    const data = await import('../data.ts');
+    const { items } = (await import('../../../../data/generated/races.json')).default;
+    data.races.value = items as unknown as typeof data.races.value;
+    const { id, nameKo } = items[0]!;
+    try {
+      readHud({ energy: 30 });
+      S.setRaceEntries([{ turn: 31, raceId: id }]); // 클래식급 4월 전반
+      expect(A.adviceNow.value.slice(0, 2)).toMatchObject([
+        { kind: 'race', role: 'pick', reason: m.advice.race.entryNamed(nameKo) },
+        { kind: 'rest', role: 'alt' },
+      ]);
+      S.setRaceEntries([{ turn: 32, raceId: id }]);
+      expect(A.adviceNow.value[0]).toMatchObject({ kind: 'rest', role: 'pick' });
+    } finally {
+      data.races.value = [];
+    }
+  });
+  it('육성 목적이 인자작이면 목표 스탯을 쓰지 않는다. 추천의 ⓘ에 그렇다고 적는다', () => {
+    expect(kinds()).toEqual(['stat-gap']);
+    S.setPurpose('factor');
+    expect(kinds()).toEqual([]);
+    readHud({ energy: 30 });
+    expect(A.adviceNow.value).toMatchObject([
+      { kind: 'rest', help: expect.stringContaining(m.advice.factorRun) as string },
+    ]);
+    S.setPurpose('main');
+    expect(kinds()).toEqual(['rest', 'stat-gap']);
   });
   it('이번 턴의 기믹이 권하는 행동이 추천이 된다. 사용자가 고친 값을 따르고 추천 선택을 모두 숨기면 없다', async () => {
     const guides = await import('@uma/feature-guides/selectors');

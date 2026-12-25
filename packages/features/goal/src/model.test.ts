@@ -122,6 +122,15 @@ describe('goal.setActive({ race })', () => {
     expect(s.goals).toHaveLength(2);
   });
 
+  it('공략을 주면 새 목표와 있던 목표 모두 그 공략을 쓰고, 안 주면 고른 공략을 남긴다', () => {
+    let s = applySetActive(empty(), { race: cm('cm40'), guideKey: 'cm40/a' }, defaults, T);
+    expect(s.goals[0]!.guideKey).toBe('cm40/a');
+    s = applySetActive(s, { race: cm('cm40'), guideKey: 'cm40/b' }, defaults, T);
+    expect(s.goals.map((g) => g.guideKey)).toEqual(['cm40/b']);
+    s = applySetActive(s, { race: cm('cm40') }, defaults, T);
+    expect(s.goals.map((g) => g.guideKey)).toEqual(['cm40/b']);
+  });
+
   it('주자를 주지 않으면 주자와 상관없이 같은 대상 목표를 쓰고 주자를 바꾸지 않는다', () => {
     let s = applySetActive(empty(), { race: cm('cm40'), runnerCardId: 'a1' }, defaults, T);
     s = applySetActive(s, { race: cm('cm40') }, defaults, T);

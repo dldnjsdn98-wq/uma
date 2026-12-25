@@ -15,6 +15,10 @@
   display: inline-flex;
   align-items: center;
 }
+/* 고르는 칸이 줄 전체로 늘어나지 않게 */
+.goal-pick {
+  flex: 0 1 12rem;
+}
 .goal-row--loose {
   gap: var(--uma-space-4);
 }

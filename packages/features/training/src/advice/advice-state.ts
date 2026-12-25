@@ -19,7 +19,7 @@ import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { activeGuideTargets, scenarioGimmicks } from '@uma/feature-guides/selectors';
 import { catalog, deckEvents, names, races, scenarios, skills, tiers } from '../data.ts';
 import { cover, eventHeld, hudRead, stalled } from '../frame-watch.ts';
-import { missingRaw } from '../missing-state.ts';
+import { factorRun, missingRaw } from '../missing-state.ts';
 import { gradeOf } from '../model.ts';
 import {
   activeId,
@@ -113,6 +113,7 @@ const input = computed<AdviceInput | null>(() => {
     events: deckEvents.value?.index ?? null,
     menus: menuReads.value,
     missing: missingRaw.value,
+    factorRun: factorRun.value,
     support: (id) => catalog.value?.support(id),
     races: races.value,
     // 추천 선택을 모두 숨긴 기믹은 카드도 나오지 않는다(`gimmickCards`)

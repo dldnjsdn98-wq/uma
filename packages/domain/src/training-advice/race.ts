@@ -18,7 +18,7 @@ import {
 } from './limits.ts';
 import { freeTurn } from './rules.ts';
 import { styleOf } from './scenario.ts';
-import type { AdviceInput, FanMilestone, RaceChoice, RaceEntry } from './types.ts';
+import type { AdviceInput, FanMilestone, RaceChoice, EntryChoice } from './types.ts';
 
 const GRADES: readonly Race['grade'][] = ['G1', 'G2', 'G3', 'OP', 'Pre-OP'];
 
@@ -27,9 +27,9 @@ const canRace = (i: AdviceInput, turn: number) =>
   turn > DEBUT_TURN && turn <= LAST_YEAR_TURN && !within(styleOf(i.scenarioId)?.noRace ?? [], turn);
 
 /** 이번 턴의 출주표. 없거나 레이스를 고를 수 없는 턴이면 null */
-export function raceEntry(i: AdviceInput): RaceEntry | null {
+export function raceEntry(i: AdviceInput): EntryChoice | null {
   const t = freeTurn(i);
-  const at = (turn: number) => i.entries?.find((e) => e.turn === turn);
+  const at = (turn: number) => i.state.entries.find((e) => e.turn === turn);
   const entry = t && at(t.turn);
   if (!entry || !canRace(i, t.turn)) return null;
   return {

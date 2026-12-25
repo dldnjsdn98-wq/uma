@@ -1,6 +1,11 @@
 /** 추천·대안의 이유(TRN-13 4단계): 40자 안, 화면에서 읽은 값 */
 import { describe, expect, it } from 'vitest';
-import type { RaceChoice, RaceEntry, TrainingFacts, TurnChoice } from '@uma/domain/training-advice';
+import type {
+  RaceChoice,
+  EntryChoice,
+  TrainingFacts,
+  TurnChoice,
+} from '@uma/domain/training-advice';
 import { FACTOR_POINTS, STYLED_SCENARIOS, TRAINING_POINTS } from '@uma/domain/training-advice';
 import scenarios from '../../../../data/generated/scenarios.json';
 import raceData from '../../../../data/generated/races.json';
@@ -327,7 +332,7 @@ describe('인자작의 이유', () => {
 });
 
 describe('출주표의 레이스', () => {
-  const entry = (x: Partial<RaceEntry> = {}): RaceEntry => ({
+  const entry = (x: Partial<EntryChoice> = {}): EntryChoice => ({
     kind: 'race',
     why: 'entry',
     name: '사츠키상',

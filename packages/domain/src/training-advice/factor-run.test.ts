@@ -69,12 +69,13 @@ const miss = (skillId: string): MissingHint => ({
   planned: false,
   grade: null,
 });
+type Extra = Partial<AdviceInput> & { entries?: { turn: number; raceId: string }[] };
 const input = (
   menus: TrainingMenuRead[],
   t: Partial<AdviceTurn> = {},
-  x: Partial<AdviceInput> = {},
+  { entries = [], ...x }: Extra = {},
 ): AdviceInput => ({
-  state: { ...replay([]), deck: { ...replay([]).deck, supports: STATS as string[] } },
+  state: { ...replay([]), deck: { ...replay([]).deck, supports: STATS as string[] }, entries },
   turn: {
     turn: 30,
     turnsLeft: 5,
@@ -250,7 +251,7 @@ describe('출주표', () => {
   it.each([true, false])(
     '언제나 추천이고, 없었다면 추천했을 행동이 대안이다(인자작 %s)',
     (factorRun) => {
-      const at = (x: Partial<AdviceInput>, t: Partial<AdviceTurn> = {}) =>
+      const at = (x: Extra, t: Partial<AdviceTurn> = {}) =>
         plan(input(friend, t, { factorRun, ...x }));
       expect(at(entries(30))).toBe('race:entry / speed');
       expect(at(entries(29, 31))).toBe('speed / -');
@@ -273,8 +274,7 @@ describe('출주표', () => {
     },
   );
   it('적성이나 등급으로 거르지 않고, 레이스 자료가 없어도 말한다', () => {
-    const pick = (t: Partial<AdviceTurn>, x: Partial<AdviceInput>) =>
-      trainingAdvice(input([], t, x)).pick;
+    const pick = (t: Partial<AdviceTurn>, x: Extra) => trainingAdvice(input([], t, x)).pick;
     expect(pick({ turn: 31 }, entries(31))).toMatchObject({ why: 'entry', name: '레이스2' });
     expect(pick({ turn: 31 }, { ...entries(31), races: [], aptitudes: null })).toMatchObject({
       why: 'entry',

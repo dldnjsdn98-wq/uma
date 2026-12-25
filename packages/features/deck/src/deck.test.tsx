@@ -83,6 +83,38 @@ describe('계산(model)', () => {
     expect(d.coverage.ratio).toBeCloseTo(3 / 4);
   });
 
+  it('같은 대회·각질의 공략이 여럿이면 목표에서 고른 공략을 쓴다', () => {
+    const guide = (key: string, id: string) =>
+      ({
+        key,
+        eventId: 'cm1',
+        groups: [
+          {
+            id: 'leader',
+            pace: '2',
+            required: [],
+            recommended: [],
+            conditional: [],
+            priority: [{ id, name: id }],
+            stats: null,
+            staminaCut: null,
+            accelMin: null,
+            presets: [],
+          },
+        ],
+        runners: [],
+      }) as unknown as GuideFile;
+    const ctx = ctxOf({ ...DEFAULT_DECK_STATE, trainee: '100101' });
+    const used = (guideKey?: string) =>
+      computeDesign({
+        ...ctx,
+        data: { ...data, guides: [guide('cm1/a', '1'), guide('cm1/b', '2')] },
+        profile: { ...ctx.profile, goal: { ...ctx.profile.goal, guideKey } },
+      }).guide;
+    expect(used()).toMatchObject({ guideKey: 'cm1/a', prioritizedSkillIds: ['1'] });
+    expect(used('cm1/b')).toMatchObject({ guideKey: 'cm1/b', prioritizedSkillIds: ['2'] });
+  });
+
   it('목표에 맞는 공략에 우선순위가 있으면 그 스킬을 덱 대상으로 쓴다', () => {
     const guide = {
       key: 'cm/cm1',

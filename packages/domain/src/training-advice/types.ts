@@ -83,8 +83,6 @@ export interface AdviceInput {
   gimmicks?: readonly { name: string; actions?: readonly GimmickAction[] }[];
   /** 인자작이면 목표 스탯을 쓰지 않고 못 받은 힌트를 모두 센다 */
   factorRun?: boolean;
-  /** 출주표: 사용자가 나가기로 정한 레이스(턴마다 하나) */
-  entries?: readonly { turn: number; raceId: string }[];
 }
 
 export interface StatGap {
@@ -194,7 +192,7 @@ export interface RaceChoice {
 }
 
 /** 출주표에 넣은 이번 턴의 레이스. 사용자가 정한 것이라 적성이나 등급으로 거르지 않는다 */
-export interface RaceEntry {
+export interface EntryChoice {
   kind: 'race';
   why: 'entry';
   /** 레이스 자료를 못 불러왔으면 null */
@@ -256,7 +254,7 @@ type Action =
   /** 무인도: 건설 Pt를 올리지 않고 다음 턴의 섬 특훈을 기다림(대안에만) */
   | { kind: 'outing'; why: 'save' }
   | RaceChoice
-  | RaceEntry
+  | EntryChoice
   /**
    * 무인도의 섬 특훈. friendship = 우정 훈련이 충분히 모임, expiring = 다음 특훈권이 이번이나 다음 훈련에 나옴, camp = 클래식
    * 합숙이 시작되면 특훈권이 사라짐, spare = 아껴도 됨(다른 대안이 없을 때의 대안). friends = 단추의 `우정 n명`. hint = 단추의 `!`
