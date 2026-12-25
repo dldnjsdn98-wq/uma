@@ -78,7 +78,7 @@
 | `SingleStore<T>` / `KeyedStore<T>` | `{ get, set, update, reset, subscribe }` / `{ get, put, delete, list, clear, subscribe }` | store별 접근(소유 기능만 쓰기). single의 쓰기와 백업 복원은 store 이름마다 부른 순서대로 하나씩 돌고, 나머지 접근은 먼저 부른 이 작업들을 기다린다(같은 탭 안). keyed를 읽고 고쳐 쓸 때는 쓰는 쪽이 줄 세운다 | 구현 |
 | `createIdbBackend(name?)`, `createMemoryBackend()` | `=> StorageBackend` | IndexedDB(고정 구조) / 테스트용. `replaceAll`·`replaceMany(items)`(여러 store를 한 트랜잭션)·`migrate`는 원자적: 키가 잘못되거나 쓰기·변환이 실패하면 트랜잭션을 되돌린다. `assertEntryKeys(store, entries)`. `migrate(store, transform, version, expected) => MigrateResult`는 같은 트랜잭션에서 버전을 다시 확인한다(여러 탭이 동시에 시작해도 한 번만 돔, T00 리뷰) | 구현 |
 | `migrateValue(def, value, from)`, `StoreVersionError` | | 버전 올리기(순수), 더 새 버전 거부 | 구현 |
-| `storeBackupSlice(storage, { id, title, stores })` | `=> BackupSlice` | media 없는 기능의 기본 백업 | 구현 |
+| `storeBackupSlice(storage, { id, title, stores })` | `=> BackupSlice` | media 없는 기능의 기본 백업. 복원할 때 아는 store가 하나도 없거나 store 값이 망가졌으면 거부하고, 일부만 없으면(그 store가 생기기 전의 백업) 그 store는 비운다 | 구현 |
 | `collectBackup(slices, { only? })` / `restoreBackup(slices, backup, { only?, storage? })` | `=> { manifest, payloads }` / `=> { restored, unknown }` | 기능별 BackupSlice 수집·분배(검증 후 교체). `storage`를 주면 가져오기 전 저장소 전체를 떠 두고, 어느 slice든 교체 중 실패하면 그 상태로 되돌린다(`BackupError`) | 구현 |
 | `exportBackup(slices, { only?, app?, now?, fileNamePrefix? })` / `importBackup(slices, file, { only? })` | `=> { blob, fileName, manifest }` / `=> RestoreReport` | 위 수집기 + ZIP 묶기·풀기 | 구현 |
 | `packBackup(collected)` / `unpackBackup(file)`, `backupFileName(manifest, opts)`, `isSafeMediaPath(p)`, `BACKUP_LIMITS` | | ZIP 단계별(화면에서 확인을 받을 때 unpack → restoreBackup) | 구현 |
