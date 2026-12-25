@@ -44,6 +44,15 @@ export interface PlannedChoice {
   auto?: boolean;
 }
 
+/** 출주표 한 줄: 그 턴에 나갈 레이스. `raceId`는 `races.json`의 id */
+export interface RaceEntry {
+  turn: number;
+  raceId: string;
+}
+
+/** 육성 목적: 본육성 / 인자작 */
+export type TrainingPurpose = 'main' | 'factor';
+
 /** 훈련 메뉴에서 눌러 본 훈련 하나의 상승량. 표시가 없으면 0, 못 읽었으면 null */
 export interface MenuGains {
   selected: StatName;
@@ -108,6 +117,10 @@ export type TrainingEntryBody =
   | { kind: 'link-parent'; slot: 0 | 1; individualId: string | null }
   /** 덱에서 불러온 이벤트 선택지(불러온 시점의 값, 다시 불러오면 통째로 바뀐다, TRN-11) */
   | { kind: 'plan-choices'; choices: readonly PlannedChoice[] }
+  /** 사용자가 정한 출주표(고칠 때마다 통째로 바뀐다) */
+  | { kind: 'race-entries'; entries: readonly RaceEntry[] }
+  /** 사용자가 정한 육성 목적(null = 정하지 않음으로 되돌림) */
+  | { kind: 'set-purpose'; purpose: TrainingPurpose | null }
   /** 그 턴의 값 고치기(빈 칸은 그대로) */
   | {
       kind: 'set-turn';
@@ -229,6 +242,10 @@ export interface TrainingState {
   reads: Record<string, EventRead>;
   /** 덱에서 정해 불러온 이벤트 선택지(TRN-11). 없으면 빈 목록 */
   planned: readonly PlannedChoice[];
+  /** 출주표: 턴마다 하나, 턴 순. 정하지 않았으면 빈 목록 */
+  entries: readonly RaceEntry[];
+  /** 육성 목적. 사용자가 정하지 않았으면 null */
+  purpose: TrainingPurpose | null;
 }
 
 export interface AcquiredState {

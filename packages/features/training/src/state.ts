@@ -44,6 +44,7 @@ import {
   learnedForBudget,
   unresolvedRows,
   hudTurn,
+  cleanEntries,
   latestTurn,
   resolveScenario,
   nextSeq,
@@ -52,6 +53,8 @@ import {
   replay,
   type MenuGains,
   type PlannedChoice,
+  type RaceEntry,
+  type TrainingPurpose,
   type TrainingDeck,
   type TrainingEntry,
   type TrainingEntryBody,
@@ -567,6 +570,12 @@ export const linkParents = (links: readonly (string | null)[]) =>
 export const setPlannedChoices = (choices: readonly PlannedChoice[] | null) => {
   if (choices) append({ kind: 'plan-choices', choices });
 };
+/** 출주표를 통째로 바꾼다(빈 목록 = 비움) */
+export const setRaceEntries = (entries: readonly RaceEntry[]) =>
+  append({ kind: 'race-entries', entries: cleanEntries(entries) });
+/** 육성 목적(null = 정하지 않음: 덱으로 짐작한다) */
+export const setPurpose = (purpose: TrainingPurpose | null) =>
+  append({ kind: 'set-purpose', purpose });
 /** 스킬 획득 직접 체크·해제(null = 직접 값 지움) */
 export const setAcquired = (skillId: string, acquired: boolean | null) =>
   append({ kind: 'set-acquired', skillId, acquired });

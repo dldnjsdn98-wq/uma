@@ -411,3 +411,29 @@ describe('공략의 분류 참조(D256, D258)', () => {
     }
   });
 });
+
+describe('목표에 쓸 공략 고르기(Goal.guideKey)', () => {
+  const at = async (over: Partial<Goal>) => {
+    const g = { ...goal('cm40', '3'), ...over };
+    return buildWithGuide(g, await goalData(g), await goalGuides(g))!;
+  };
+  it('고른 공략으로 순위와 기준 스태미나를 정하고, 프로필에 남겨 다른 기능이 따라 쓴다', async () => {
+    const [none, youtube, gone] = await Promise.all([
+      at({}),
+      at({ guideKey: 'cm40/youtube' }),
+      at({ guideKey: 'cm40/지워짐' }),
+    ]);
+    expect(none.guide?.guideKey).toBe('cm40/campaign');
+    expect(none.goal).not.toHaveProperty('guideKey');
+    expect(youtube.guide).toMatchObject({ guideKey: 'cm40/youtube', referenceStamina: 1300 });
+    expect(youtube.goal.guideKey).toBe('cm40/youtube');
+    // 자료에서 없어진 공략이면 기본으로 돌아간다
+    expect(gone.guide).toEqual(none.guide);
+  });
+  it('공략을 바꿔도 사용자가 정한 필수·제외·가중치는 그대로다', async () => {
+    const adjustments = { required: ['201592'], excluded: ['203322'], weights: { '200362': 2 } };
+    const p = await at({ guideKey: 'cm40/youtube', adjustments });
+    expect(p.adjustments).toEqual(adjustments);
+    expect(valuationOf(p, '203322')!.grade).toBe('none');
+  });
+});
