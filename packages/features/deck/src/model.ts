@@ -31,7 +31,7 @@ import {
 } from '@uma/domain/deck';
 import type { GoalProfile, SkillGrade, SkillValuation } from '@uma/schema/goal';
 import type { DeckData, SupportEvents } from './data.ts';
-import { RENTAL_SLOT, type DeckEventChoice, type DeckState } from './store.ts';
+import { RENTAL_SLOT, traineeId, type DeckEventChoice, type DeckState } from './store.ts';
 
 /** 수완가 스킬 Pt 할인(%): domain/budget의 상태 할인 중 가장 큰 값 */
 const SHREWD_DISCOUNT = Math.max(...STATUS_DISCOUNTS);
@@ -69,11 +69,6 @@ export interface Design extends FactorDeckResult {
   excludedSkills: ReadonlySet<string>;
 }
 
-/** 지금 인자작 대상(가계도 계획이 우선) */
-export function traineeId(state: DeckState): string | null {
-  return state.plan?.cardId ?? state.trainee;
-}
-
 const union = (a: Iterable<string>, b: Iterable<string>) => new Set([...a, ...b]);
 
 /** 본육성(최종 주자 + 본육성 덱)에서 얻는 스킬 경로 */
@@ -86,12 +81,18 @@ function mainRoutes(ctx: Pick<DesignContext, 'data' | 'profile' | 'state'>) {
   return acquisition(supports, runner);
 }
 
-/** 고정한 카드에서 정해 둔 선택지가 주는 스킬: 카드 → 스킬 */
-const chosenSkills = ({ eventChoices }: DeckState) => {
+/** 정해 둔 선택지가 주는 스킬: 카드 → 스킬 */
+const skillsByCard = (choices: readonly DeckEventChoice[]) => {
   const out = new Map<string, string[]>();
-  for (const c of eventChoices) out.set(c.cardId, [...(out.get(c.cardId) ?? []), ...c.skillIds]);
+  for (const c of choices) out.set(c.cardId, [...(out.get(c.cardId) ?? []), ...c.skillIds]);
   return out;
 };
+
+/** 칸마다 정한 카드 → 탐색의 고정 카드 */
+const fixedSlots = (slots: readonly (string | null)[]) =>
+  slots.flatMap((cardId, i) =>
+    cardId ? [i === RENTAL_SLOT ? { cardId, rental: true } : { cardId, slot: i }] : [],
+  );
 
 /** 설계 입력과, 화면이 함께 쓰는 값 */
 function designInput(ctx: DesignContext) {
@@ -154,13 +155,11 @@ function designInput(ctx: DesignContext) {
     guidePriority: guide?.prioritizedSkillIds,
     search: {
       weights: state.weights,
-      fixed: state.locked.flatMap((cardId, i) =>
-        cardId ? [i === RENTAL_SLOT ? { cardId, rental: true } : { cardId, slot: i }] : [],
-      ),
+      fixed: fixedSlots(state.locked),
       budget: SCREEN_BUDGET,
     },
     skillOptions: data.skillOptions,
-    chosenSkills: chosenSkills(state),
+    chosenSkills: skillsByCard(state.eventChoices),
   };
   return { input, guide, trainee, targetSkills, required, bookmarked, excluded };
 }
@@ -177,8 +176,88 @@ export const pickCards = (
 
 /** `found`는 Worker가 끝까지 찾은 덱(`search.ts`) */
 export function computeDesign(ctx: DesignContext, found?: DeckSearchResult): Design {
-  const { input, guide, trainee, targetSkills, required, bookmarked, excluded } = designInput(ctx);
-  const result = designFactorDeck(input, ctx.profile, found);
+  const made = designInput(ctx);
+  return toDesign(ctx, made, designFactorDeck(made.input, ctx.profile, found));
+}
+
+/** 카드를 모두 정한 덱(다른 추천, 고른 덱). 빈칸은 채우지 않는다 */
+export interface FixedDeck {
+  slots: readonly (string | null)[];
+  /** 카드 → 이 덱에서 세는 스킬. 이벤트 선택지가 갈리는 카드를 어느 쪽으로 쓸지 정한다 */
+  skills: ReadonlyMap<string, readonly string[]>;
+}
+
+export function designOf(ctx: DesignContext, { slots, skills }: FixedDeck): Design {
+  const made = designInput(ctx);
+  const input: DesignInput = {
+    ...made.input,
+    chosenSkills: skills,
+    search: { ...made.input.search, fixed: fixedSlots(slots), fill: false },
+  };
+  const result = designFactorDeck(input, ctx.profile);
+  const design = toDesign(ctx, made, {
+    ...result,
+    // 직접 고정한 카드만 '고정'이다. 나머지는 추천과 같은 이유를 붙인다
+    slots: result.slots.map(
+      (row) =>
+        row &&
+        (ctx.state.locked.includes(row.cardId)
+          ? row
+          : {
+              ...row,
+              reason: row.gains.some((g) => g.must)
+                ? 'must'
+                : row.gains.length
+                  ? 'fresh'
+                  : 'performance',
+            }),
+    ),
+  });
+  return design;
+}
+
+/** 고른 덱에서 쓸 수 없게 된 카드 */
+export function lostCards(
+  { data }: Pick<DesignContext, 'data'>,
+  { candidates, trainee }: Pick<Design, 'candidates' | 'trainee'>,
+  slots: readonly (string | null)[],
+): string[] {
+  const usable = new Map(candidates.map((c) => [c.id, c]));
+  const characters = new Set([trainee?.characterId]);
+  return slots.flatMap((id, i) => {
+    if (!id) return [];
+    const card = usable.get(id);
+    const character = data.catalog.support(id)?.characterId;
+    const lost =
+      !card || (i !== RENTAL_SLOT && !card.owned) || (character && characters.has(character));
+    if (!lost && character) characters.add(character);
+    return lost ? [id] : [];
+  });
+}
+
+/** [이 덱 쓰기]로 고른 덱. 고르지 않았으면 null. `lost`는 쓸 수 없게 된 카드(칸을 비운다) */
+export function chosenDesign(
+  ctx: DesignContext,
+  best: Design,
+): { design: Design; lost: readonly string[] } | null {
+  const deck = ctx.state.chosen[ctx.profile.goal.id];
+  if (!deck) return null;
+  const lost = lostCards(ctx, best, deck.slots);
+  const design = designOf(ctx, {
+    slots: deck.slots.map((id) => (id && lost.includes(id) ? null : id)),
+    skills: skillsByCard(deck.eventChoices),
+  });
+  return {
+    design: { ...design, choices: deck.eventChoices.filter((c) => !lost.includes(c.cardId)) },
+    lost,
+  };
+}
+
+function toDesign(
+  ctx: DesignContext,
+  { guide, trainee, targetSkills, required, bookmarked, excluded }: ReturnType<typeof designInput>,
+  result: FactorDeckResult,
+): Design {
   return {
     ...result,
     guide,
@@ -223,7 +302,7 @@ export function deckChoices(
   events: SupportEvents['byCard'],
 ): DeckEventChoice[] {
   const saved = state.eventChoices;
-  const picks = deckPicks(slots, data.catalog.supports, events, chosenSkills(state));
+  const picks = deckPicks(slots, data.catalog.supports, events, skillsByCard(state.eventChoices));
   const known = new Set(saved.map((c) => `${c.cardId}/${c.eventId}`));
   return [
     ...saved,
@@ -231,6 +310,34 @@ export function deckChoices(
       .flatMap(([id, list]) => choicesOf(id, list))
       .filter((c) => !known.has(`${c.cardId}/${c.eventId}`)),
   ];
+}
+
+/** 이 칸에 바꿔 넣어도 덱이 챙기는 핵심 스킬이 그대로인 카드. 카드 묶음마다 하나면 된다 */
+export function swapCards(
+  design: Pick<Design, 'slots' | 'candidates' | 'skills' | 'trainee'>,
+  slot: number,
+): string[] {
+  const core = new Set(design.skills.filter((s) => s.core).map((s) => s.id));
+  const others = design.slots.flatMap((r, i) => (r && i !== slot ? [r] : []));
+  const has = new Set(others.flatMap(rowSkills));
+  const need = rowSkills(design.slots[slot]!).filter((id) => core.has(id) && !has.has(id));
+  const byId = new Map(design.candidates.map((c) => [c.id, c]));
+  const taken = new Set([
+    design.trainee?.characterId,
+    ...others.map((r) => byId.get(r.cardId)?.characterId),
+  ]);
+  const deck = new Set(design.slots.map((r) => r?.cardId));
+  return design.candidates
+    .filter(
+      (c) =>
+        !deck.has(c.id) &&
+        (c.owned || slot === RENTAL_SLOT) &&
+        !(c.characterId && taken.has(c.characterId)) &&
+        (c.options?.length ? c.options : [c.skills.map((s) => s.id)]).some((o) =>
+          need.every((id) => o.includes(id)),
+        ),
+    )
+    .map((c) => c.id);
 }
 
 /** 덱 카드 id(빈칸 제외) */

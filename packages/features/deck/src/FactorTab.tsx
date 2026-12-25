@@ -20,10 +20,12 @@ import { AdvancedOptions } from './AdvancedOptions.tsx';
 import { CasesPanel } from './cases/CasesPanel.tsx';
 import { cm } from './cases/messages.ts';
 import { DeckCards } from './DeckCards.tsx';
+import { ChosenDeck, DeckOptions } from './DeckOptions.tsx';
+import { DeckSkills } from './DeckSkills.tsx';
 import { DeckTree } from './DeckTree.tsx';
 import { m } from './messages.ts';
 import type { Design, DesignContext } from './model.ts';
-import { traineeId } from './model.ts';
+import { traineeId } from './store.ts';
 import {
   ExcludedSkills,
   ExtraCards,
@@ -151,12 +153,11 @@ function Summary({ data, design }: { data: DesignContext['data']; design: Design
 export function FactorTab({
   ctx,
   design,
+  best = design,
+  others = [],
+  lost = null,
   retryEvents = null,
-}: {
-  ctx: DesignContext;
-  design: Design;
-  retryEvents?: ShownDesign['retryEvents'];
-}) {
+}: Pick<ShownDesign, 'ctx' | 'design'> & Partial<ShownDesign>) {
   const { data, state } = ctx;
   const missing = missingTargets(design);
   const [selected, setSelected] = useState<string | null>(null);
@@ -177,6 +178,7 @@ export function FactorTab({
       <Collapsible title={cm.title(state.required.length)} open={finding} onOpenChange={setFinding}>
         <CasesPanel ctx={ctx} design={design} />
       </Collapsible>
+      <ChosenDeck ctx={ctx} design={design} best={best} lost={lost} />
       <Summary data={data} design={design} />
       <DeckCards ctx={ctx} design={design} selected={selected} onPick={setSelected} />
       {retryEvents && (
@@ -187,8 +189,12 @@ export function FactorTab({
           </Button>
         </div>
       )}
+      <DeckOptions ctx={ctx} design={design} best={best} others={others} onPick={setSelected} />
       <RequiredSkills ctx={ctx} design={design} onPick={setSelected} />
       <ExcludedSkills ctx={ctx} />
+      <Collapsible title={m.options.got(design.coverage.covered)}>
+        <DeckSkills ctx={ctx} design={design} onPick={setSelected} />
+      </Collapsible>
       <Collapsible title={m.tree.title}>
         <DeckTree
           ctx={ctx}
@@ -207,7 +213,13 @@ export function FactorTab({
       <Collapsible title={m.advanced.title}>
         <AdvancedOptions state={state} />
       </Collapsible>
-      <SlotDrawer ctx={ctx} design={design} cardId={selected} onClose={() => setSelected(null)} />
+      <SlotDrawer
+        ctx={ctx}
+        design={design}
+        cardId={selected}
+        onPick={setSelected}
+        onClose={() => setSelected(null)}
+      />
     </div>
   );
 }

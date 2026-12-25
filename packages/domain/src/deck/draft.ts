@@ -42,6 +42,8 @@ export interface PoolRow {
 /** 탐색 내내 바뀌지 않는 값(후보·목표·설정) */
 export interface SearchPlan {
   slots: number;
+  /** 고정 카드 뒤에 남는 칸을 채울지 */
+  fill: boolean;
   rentalSlots: number;
   sameTypePenalty: number;
   /** 필수를 가진 카드에서 시작하는 수 */
@@ -167,6 +169,7 @@ export function planSearch(
 
   return {
     slots: opts.slots ?? 6,
+    fill: opts.fill ?? true,
     rentalSlots: opts.rentalSlots ?? 1,
     sameTypePenalty: opts.sameTypePenalty ?? 0.35,
     mustStarts: opts.multiStart ?? 24,
@@ -390,6 +393,25 @@ function layOut(rows: readonly DeckRow[], { slots, fixed }: SearchPlan): (DeckRo
   }
   for (let i = 0; i < laid.length; i++) laid[i] ??= rest.shift() ?? null;
   return [...laid, rows.find((r) => r.rental) ?? rest[0] ?? null];
+}
+
+/** 같은 카드를 보이는 칸 순서대로 다시 놓는다. 같은 6장이면 찾은 순서와 상관없이 점수와 '새로 얻는 스킬'이 같다 */
+export function inSlotOrder(plan: SearchPlan, { draft }: Run): Run {
+  const of = new Map(draft.chosen.map((c) => [c.row.card.id, c]));
+  const next: Draft = {
+    chosen: [],
+    covered: new Set(plan.body),
+    counts: new Map(),
+    characters: new Set(plan.excludedCharacters),
+    rentals: 0,
+  };
+  for (const slot of layOut(draft.chosen.map(toRow), plan)) {
+    const c = slot && of.get(slot.cardId)!;
+    if (!c) continue;
+    const reason = c.reason === 'fixed' ? c.reason : undefined;
+    addChoice(plan, next, evaluate(plan, next, c.row, [c.rental])[0]!, reason);
+  }
+  return { draft: next, total: next.chosen.reduce((n, c) => n + c.total, 0) };
 }
 
 /** 다 채운 덱 → 결과 */

@@ -67,6 +67,11 @@ describe('저장 형식', () => {
     const v4 = deckStateSchema.parse(migrateValue(deckStore, v3, 3));
     expect(v4).toEqual({ ...v3, factorExcluded: {} });
   });
+  it('v4 → v5: 고른 덱 없이 읽고 나머지는 그대로다', () => {
+    const { chosen: _, ...v4 } = { ...DEFAULT_DECK_STATE, required: ['1'] };
+    const v5 = deckStateSchema.parse(migrateValue(deckStore, v4, 4));
+    expect(v5).toEqual({ ...v4, chosen: {} });
+  });
 });
 
 describe('계산(model)', () => {

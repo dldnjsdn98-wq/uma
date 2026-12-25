@@ -70,6 +70,42 @@ test.describe('인자작 덱', () => {
       .toBeGreaterThan(0);
   });
 
+  test('다른 추천 덱의 스킬을 보고 골라 쓰고, 새로고침해도 남으며, 추천으로 되돌린다 @phone', async ({
+    page,
+  }) => {
+    await page.goto('./#/goal');
+    await saveNewGoal(page, 'cm39', '한신');
+    await page.goto('./#/deck');
+    await page.getByRole('button', { name: '고급', exact: true }).click();
+    await page.getByText('R·SR도 후보에 넣기').click();
+    const options = page.getByRole('region', { name: '다른 추천 덱' });
+    await expect(options.getByRole('group')).toHaveCount(3);
+    const second = options.getByRole('group', { name: '추천 2' });
+    await second.getByRole('button', { name: '스킬 보기' }).click();
+    await expect(second.getByRole('region', { name: /^얻는 목표 스킬/ })).toBeVisible();
+    const names = (box: Locator) =>
+      box
+        .getByRole('img')
+        .evaluateAll((els) =>
+          els.flatMap((el) => (el instanceof HTMLImageElement ? [el.alt] : [])).sort(),
+        );
+    const cards = page.getByRole('group', { name: /^추천 덱/ });
+    const [first, picked] = [await names(cards), await names(second)];
+    expect(picked).not.toEqual(first);
+
+    await second.getByRole('button', { name: '이 덱 쓰기' }).click();
+    await expect(page.getByText('고른 덱', { exact: true })).toBeVisible();
+    expect(await names(cards)).toEqual(picked);
+    await page.reload();
+    await expect(page.getByText('고른 덱', { exact: true })).toBeVisible();
+    expect(await names(cards)).toEqual(picked);
+    // 추천은 목록으로 내려가 있다
+    await expect(options.getByRole('group', { name: '추천 1' })).toBeVisible();
+    await page.getByRole('button', { name: '추천으로 바꾸기' }).click();
+    await expect(page.getByText('고른 덱', { exact: true })).toHaveCount(0);
+    expect(await names(cards)).toEqual(first);
+  });
+
   test('육성 도우미가 불러올 수 있게 화면에 보인 6장을 남긴다(D113)', async ({ page }) => {
     await page.goto('./#/goal');
     await saveNewGoal(page, 'cm39', '한신');

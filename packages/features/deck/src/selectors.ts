@@ -19,17 +19,18 @@ export interface DeckSelection {
   /** 본육성 덱 6칸(5 = 대여, 빈 칸 null) */
   mainDeck: readonly (string | null)[];
   /**
-   * 인자작 덱 화면에 마지막으로 보인 6칸(고정 + 추천, 5 = 대여). 그 뒤 목표·보유·고정 등이 바뀌었거나
-   * 덱 화면을 연 적이 없으면 직접 고정한 칸만
+   * 지금 목표에서 [이 덱 쓰기]로 고른 6칸(5 = 대여). 고르지 않았으면 덱 화면에 마지막으로 보인 추천(고정 포함)이고,
+   * 그 뒤 목표·보유·고정 등이 바뀌었거나 덱 화면을 연 적이 없으면 직접 고정한 칸만
    */
   factorDeck: readonly (string | null)[];
   /** factorDeck의 카드에서 고를 이벤트 선택지: 직접 정한 것(DECK-14)과 추천이 정한 것. 없으면 빈 목록 */
   eventChoices: readonly DeckEventChoice[];
 }
 
-/** 저장값 → 공개 모양(순수). shown은 아직 맞는 '화면에 보인 덱'(없으면 고정 칸). eventChoices가 없는 v2 모양도 받는다 */
+/** 저장값 → 공개 모양(순수). shown은 고른 덱이나 아직 맞는 '화면에 보인 덱'(없으면 고정 칸). eventChoices가 없는 v2 모양도 받는다 */
 export const deckSelectionOf = (
-  s: Omit<DeckState, 'eventChoices' | 'factorExcluded'> & Partial<Pick<DeckState, 'eventChoices'>>,
+  s: Omit<DeckState, 'eventChoices' | 'factorExcluded' | 'chosen'> &
+    Partial<Pick<DeckState, 'eventChoices'>>,
   shown: Pick<ShownDeck, 'slots' | 'eventChoices'> | null = null,
 ): DeckSelection => ({
   trainee: s.plan?.cardId ?? s.trainee,
@@ -39,6 +40,12 @@ export const deckSelectionOf = (
 });
 
 const state = persisted(deckStore);
+
+/** 지금 목표에서 고른 덱 */
+const chosenDeck = computed(() => {
+  const goalId = goalList.value.find((g) => g.active)?.id;
+  return (goalId && state.value.value.chosen[goalId]) || null;
+});
 
 /** 화면에 보인 덱이 지금 입력으로 만든 것이면 그 덱. 목표를 계산하는 중이면 아직 모르므로 null */
 const freshShown = computed(() => {
@@ -58,7 +65,9 @@ const freshShown = computed(() => {
 
 /** 저장된 덱 선택(T15 육성 도우미가 "덱에서 불러오기"에 쓴다). 저장소를 읽기 전에는 null */
 export const deckSelection = computed<DeckSelection | null>(() =>
-  state.loaded.value ? deckSelectionOf(state.value.value, freshShown.value) : null,
+  state.loaded.value
+    ? deckSelectionOf(state.value.value, chosenDeck.value ?? freshShown.value)
+    : null,
 );
 
 export interface FactorExcluded {

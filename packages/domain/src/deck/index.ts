@@ -8,6 +8,7 @@ export * from './balanced.ts';
 export * from './best-deck.ts';
 export * from './weights.ts';
 export * from './design.ts';
+export * from './other-decks.ts';
 export * from './main.ts';
 export * from './event-options.ts';
 export * from './cases.ts';
