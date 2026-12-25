@@ -13,7 +13,8 @@ import { deckEvents, names } from './data.ts';
 import { m } from './messages.ts';
 import { describeChoice, gradeOf, isImportant, ownerLabel } from './model.ts';
 import { MyEventView } from './MyEvents.tsx';
-import { PlannedMark } from './PlannedMarks.tsx';
+import { choiceNow } from './overlay-state.ts';
+import { ChoiceMark, PlannedMark } from './PlannedMarks.tsx';
 import { plannedFirst, plannedView } from './planned-view.ts';
 import { EventPickDialog } from './Review.tsx';
 import { assignEvent, myEventDraft, myEventIndex, requestSaveEvent, state } from './state.ts';
@@ -69,6 +70,7 @@ export function HelperTab() {
     );
   const planned = d && plannedNow(s, d.index);
   const labels = choiceLabels(ev, cur);
+  const advice = choiceNow.value;
   const others =
     d && cur.title ? matchEventTitle(d.index, cur.title).filter((x) => x.id !== ev.event.id) : [];
   return (
@@ -94,6 +96,7 @@ export function HelperTab() {
           return (
             <li key={c.index} class="training-choice">
               {planned?.choiceIndex === c.index && <PlannedMark planned={plannedView(planned)} />}
+              {advice?.choiceIndex === c.index && <ChoiceMark reason={advice.reason} />}
               <span class="training-choice__label">
                 <strong>{label}</strong>
                 {sum.branched && <Badge tone="neutral">{m.helper.branched}</Badge>}

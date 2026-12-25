@@ -373,8 +373,11 @@ function applyEvent(r: Replay, entry: EntryOf<'event'>): void {
     at: e.at,
     ...(eventId && sure ? { sure } : {}),
     myEventId,
-    // 같은 기록의 갱신이면 받아 둔 결과 문구는 이어 간다
-    results: r.current?.key === e.key ? (r.current.results ?? []) : [],
+    // 같은 기록의 갱신이거나 같은 화면을 새 기록으로 다시 읽은 것이면 받아 둔 결과 문구는 이어 간다
+    results:
+      r.current?.key === e.key || (eventId && eventId === repeatedEvent(r, e))
+        ? (r.current?.results ?? [])
+        : [],
   };
   r.eventTurn = r.turns.lastTurn();
   if (eventId || myEventId) r.lost = null;
