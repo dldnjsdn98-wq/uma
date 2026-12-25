@@ -91,7 +91,9 @@ export function PhotoField({
       if (held) setFound({ ...from, failed: true });
       return;
     }
-    if (cardIds.length > 0 || other) lastCards.current = cardIds;
+    // [값만 넣기]는 사진의 후보를 물리고 지금 카드의 값으로 넣은 것이다(D281)
+    if (held && !change && runner.cardId) lastCards.current = [runner.cardId];
+    else if (cardIds.length > 0 || other) lastCards.current = cardIds;
     setReads(values.skills);
     if (added > 0) toast.success(m.photo.added(added));
     else toast.show(m.photo.none, { tone: 'warning' });
