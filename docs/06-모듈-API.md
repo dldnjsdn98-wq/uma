@@ -92,7 +92,7 @@
 |---|---|---|---|
 | `intents` | `IntentBus<IntentMap>` | `send(name, payload)`, `has(name)`. 받기는 `FeatureModule.intents` | 구현 |
 | `navigate(path, { query?, replace? })`, `currentLocation`, `parseHash`, `formatHash`, `matchRoute`, `installRouter()` | 해시 라우터 | 새로고침·뒤로가기·딥링크 | 구현 |
-| `persisted(def)` | `=> { value, loaded, set, update, reload }` | single store 시그널(같은 정의면 같은 객체). selectors.ts에서 공개 | 구현 |
+| `persisted(def)` | `=> { value, loaded, set, update, reload }` | single store 시그널(같은 정의면 같은 객체). selectors.ts에서 공개. `update(fn)`은 저장된 값이 화면과 다르면 저장된 값에서 `fn`을 다시 부르므로 `fn`은 받은 값만 고쳐 돌려준다(D285) | 구현 |
 | `keyedStore(def)` | `=> KeyedStore<T>` | keyed store 핸들 | 구현 |
 | `lazyPage(loader)` | `=> ComponentType` | 화면 지연 로딩 | 구현 |
 | `useLoad(load)` | `(() => Promise<T>) => { data?, error?, retry }`(`LoadState<T>`) | 화면이 열릴 때 데이터를 한 번 읽는 훅. `retry()`는 값과 오류를 비우고 다시 읽는다. 닫힌 뒤나 다시 시도한 뒤에 온 이전 결과는 버린다. 캐시는 `load`가 맡는다 | 구현 |
