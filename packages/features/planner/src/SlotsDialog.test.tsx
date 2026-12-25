@@ -41,7 +41,8 @@ const settle = (fn: () => void) =>
     await new Promise((r) => setTimeout(r, 0));
   });
 const name = () => screen.getByLabelText<HTMLInputElement>('이름');
-const save = () => settle(() => fireEvent.click(screen.getByRole('button', { name: '저장' })));
+// fireEvent와 달리 click()은 꺼진 버튼에서 실제 누름처럼 아무 일도 하지 않는다
+const save = () => settle(() => screen.getByRole('button', { name: '저장' }).click());
 
 it('슬롯을 저장하지 못하면 이름을 남기고 저장됐다고 하지 않는다(D279)', async () => {
   broken = true;
