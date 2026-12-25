@@ -249,6 +249,33 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
     await setAdviceGroup('condition', true);
   }, 30_000);
 
+  /** 캡처 한 장만 읽었을 때의 [추천, 대안]. 체력과 의욕의 추천은 껐다 */
+  const TOLD: Record<string, string[]> = {
+    'tablet_menu130_01.jpg': ['스피드'],
+    'tablet_menu130_05.jpg': [],
+    'tablet_menu130_08.jpg': ['섬 특훈', '스피드'],
+    'tablet_menu130_09.jpg': ['섬 특훈', '스태미나'],
+    'tablet_menu130_10.jpg': ['근성'],
+    'tablet_menu130_11.jpg': ['파워'],
+    'tablet_menu130_14.jpg': ['섬 특훈', '스태미나'],
+    'tablet_menu130_16.jpg': ['섬 특훈'],
+    'tablet_menu130_18.jpg': ['섬 특훈', '스피드'],
+    'tablet_menu130_19.jpg': ['섬 특훈', '스피드 눌러 보기'],
+    'tablet_menu130_22.jpg': [],
+    'tablet_menu130_23.jpg': ['스태미나'],
+    'tablet_menu130_24.jpg': ['스태미나 눌러 보기'],
+    'tablet_menu130_25.jpg': ['섬 특훈', '스피드'],
+    'tablet_menu130_26.jpg': ['섬 특훈', '스태미나 눌러 보기'],
+    'tablet_menu130_27.jpg': ['섬 특훈', '스피드 눌러 보기'],
+  };
+  /** 섬 특훈을 우정 때문에 권하는 캡처와 단추의 인원 */
+  const SPECIAL_FRIENDS: Record<string, number> = {
+    'tablet_menu130_18.jpg': 2,
+    'tablet_menu130_19.jpg': 2,
+    'tablet_menu130_25.jpg': 3,
+    'tablet_menu130_26.jpg': 2,
+    'tablet_menu130_27.jpg': 2,
+  };
   it.each(Object.entries(truth130.menus))(
     'APK 130 %s: 우정 훈련·쌓을 서포트·무인도 값이 추천까지 이어진다',
     async (name, want) => {
@@ -259,10 +286,14 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
       screenDate.text = '주니어급 7월 전반';
       await read(name);
       const advice = snap!.advice ?? [];
-      const told = advice
-        .filter((a) => a.kind === 'press' || a.reason.includes('우정 훈련'))
-        .flatMap((a) => a.title.replace(' 눌러 보기', '').split(', '));
-      expect(told.sort()).toEqual(names.filter((_, k) => want.friendshipButtons[k]).sort());
+      const turn = advice.filter((a) => a.role);
+      expect(turn.map((a) => a.title)).toEqual(TOLD[name]);
+      // 단추의 `우정 n명`이 이유까지 이어진다. 적지 않은 캡처의 섬 특훈은 다음 특훈권 때문이다
+      const special = turn.find((a) => a.kind === 'special');
+      const n = SPECIAL_FRIENDS[name];
+      if (special)
+        expect(special.reason).toBe(n ? m.advice.special.friendship(n) : m.advice.special.expiring);
+      else expect(n).toBeUndefined();
       // 친구 카드는 이 캡처에 없다
       const low = want.partners.filter(
         (p) => p.type !== 'none' && !p.friendship && ['blue', 'green'].includes(p.band),
