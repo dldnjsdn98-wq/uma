@@ -416,6 +416,10 @@ describe('육성 도우미 화면', () => {
     render(<OverlayView snap={snap()} clickThrough={false} />);
     expect(screen.getByText(reason).closest('.training-choice')!.textContent).toContain('천천히');
     cleanup();
+    // 힌트를 받은 뒤: 이벤트 화면에서 읽은 체력으로만 권한다(턴 기록의 체력은 쓰지 않는다)
+    S.setHint('200762', 1);
+    expect(choiceNow.value).toBeNull();
+    S.setHint('200762', 0);
     await setAdviceOn(false);
     expect(snap().event!.choices.some((c) => c.advice)).toBe(false);
     show();

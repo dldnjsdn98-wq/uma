@@ -44,7 +44,13 @@ export function entryFromRecognition(
     case 'training-event':
       return {
         key: `event:${e.key}`,
-        body: { kind: 'event', title: e.title, choices: [...e.choices] },
+        body: {
+          kind: 'event',
+          title: e.title,
+          choices: [...e.choices],
+          ...(e.energy != null ? { energy: e.energy } : {}),
+          ...(e.moodText ? { moodText: e.moodText } : {}),
+        },
       };
     case 'training-hint':
       return { key: `hint:${e.key}`, body: { kind: 'hint', text: e.text } };

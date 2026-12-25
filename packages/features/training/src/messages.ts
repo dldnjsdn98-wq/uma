@@ -1,6 +1,7 @@
 /**
  * 육성 도우미 문구(docs/05 6장). 버튼은 동사, 라벨은 명사, 메시지는 한 줄.
  */
+import { be } from './josa.ts';
 import { advice } from './advice/messages.ts';
 
 export const m = {
@@ -170,7 +171,7 @@ export const m = {
     chain: (skills: string) => `연속 이벤트가 이어져 ${skills} 힌트가 남아요`,
     chainBranched: (skills: string) => `${skills} 힌트가 남아 있어 덜 끊기는 쪽이에요`,
     energy: (now: number, gain: number) => `체력이 ${now}%예요. 체력을 ${gain} 회복하는 선택지예요`,
-    mood: (mood: string) => `의욕이 ${mood}예요. 의욕을 올려 주는 선택지예요`,
+    mood: (mood: string) => `의욕이 ${be(mood)}. 의욕을 올려 주는 선택지예요`,
     stat: (stat: string, gain: number) => `목표에 모자란 ${stat} ${gain} 채우는 선택지예요`,
     stats: (stats: string) => `목표에 모자란 ${stats} 가장 많이 채워요`,
   },
