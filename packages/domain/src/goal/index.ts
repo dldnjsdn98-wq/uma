@@ -436,6 +436,7 @@ export function buildGoalProfile(
       target: goal.target,
       pace: goal.pace,
       runnerCardId: goal.runnerCardId,
+      ...(goal.guideKey ? { guideKey: goal.guideKey } : {}),
     },
     race: resolved.profile,
     course,

@@ -92,6 +92,7 @@ describe('목표·덱 요청(intent payload)', () => {
       // 원래 필수 4개 + 원문 우선순위의 필수(앵글링×스키밍·훌륭한 진수성찬! 계승)
       required: ['201262', '200452', '210052', '201601', '900201', '910681'],
       runnerCardId: '100202',
+      guideKey: 'cm39/campaign',
     });
     expect(goalRequest(revision, 'x').required).toEqual([]);
     expect(goalRequest(revision, 'x')).not.toHaveProperty('runnerCardId');
@@ -286,6 +287,24 @@ describe('1월 챔피언스 미팅(cm40) 유튜브 공략', () => {
   it('선입 목표는 먼저 등록한 공략을 그대로 쓴다', async () => {
     expect((await targetsOf('3')).guideKey).toBe('cm40/campaign');
     expect((await targetsOf('3', '109701')).itemId).toBe('cm40/campaign:109701');
+  });
+  it('선입 목표에서 유튜브 공략을 고르면 그 값을 쓴다', async () => {
+    const files = await client.guides('cm40');
+    const goal = {
+      target: { kind: 'competition' as const, competitionId: 'cm40' },
+      pace: '3' as const,
+      runnerCardId: null,
+      guideKey: 'cm40/youtube',
+    };
+    const t = guideTargetsFor(files, goal)!;
+    expect([t.itemId, t.stats.stamina, t.staminaCut]).toEqual([
+      'cm40/youtube:group-stalker',
+      1300,
+      1060,
+    ]);
+    expect(guideTargetsFor(files, { ...goal, runnerCardId: '109701' })!.itemId).toBe(
+      'cm40/youtube:109701',
+    );
   });
   it('다른 공략에도 있는 주자와 각질 공통만 겹친 항목으로 본다', async () => {
     const list = guideItems(await client.guides('cm40'));
