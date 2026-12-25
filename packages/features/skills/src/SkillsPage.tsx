@@ -16,7 +16,15 @@ import { activeGoalProfile, goalProfileStatus } from '@uma/feature-goal/selector
 import { loadSkillsData, type SkillsData } from './data.ts';
 import { FactorsTab } from './FactorsTab.tsx';
 import { m } from './messages.ts';
-import { activeRace, buildRows, DEFAULT_FILTERS, filterRows, type RowFilters } from './model.ts';
+import {
+  activeRace,
+  DEFAULT_FILTERS,
+  filterRows,
+  judgeRows,
+  withMarks,
+  type RacePrefs,
+  type RowFilters,
+} from './model.ts';
 import { RacePanel } from './RacePanel.tsx';
 import { skillColumns } from './SkillColumns.tsx';
 import { SkillDrawer } from './SkillDrawer.tsx';
@@ -57,7 +65,14 @@ function SkillsTab({ data }: { data: SkillsData }) {
     ).catch(() => toast.error(m.saveFailed));
 
   const goal = activeGoalProfile.value;
-  const race = useMemo(() => activeRace(p, data.competitions, today, goal), [p, data, today, goal]);
+  // 북마크나 필수를 고쳐도 다시 판정하지 않게 대회 설정만, 그것도 내용으로 견준다(D263).
+  // 저장할 때마다 설정 전체가 새 객체로 온다
+  const { raceId, useCustom, custom, pace } = p;
+  const raceKey = JSON.stringify({ raceId, useCustom, custom, pace } satisfies RacePrefs);
+  const race = useMemo(
+    () => activeRace(JSON.parse(raceKey) as RacePrefs, data.competitions, today, goal),
+    [raceKey, data, today, goal],
+  );
   const values = useMemo(
     // 목표 화면과 같은 순서: 적합하고 얻을 수 있는 스킬(rank 있음)만 점수로, 나머지는 그 뒤
     () =>
@@ -66,10 +81,8 @@ function SkillsTab({ data }: { data: SkillsData }) {
         : null,
     [goal],
   );
-  const rows = useMemo(
-    () => (race ? buildRows(data.index, race, marks, values) : []),
-    [data, race, marks, values],
-  );
+  const judged = useMemo(() => (race ? judgeRows(data.index, race) : []), [data, race]);
+  const rows = useMemo(() => withMarks(judged, marks, values), [judged, marks, values]);
   const f = filters.value;
   const visible = useMemo(() => filterRows(rows, f), [rows, f]);
   const goalStatus = goalProfileStatus.value;

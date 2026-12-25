@@ -11,10 +11,16 @@ import { prefsStore } from './store.ts';
 
 const prefs = persisted(prefsStore);
 
-/** 현재 목표의 id와 필수(없으면 null) — 이 기능 안에서 쓴다 */
+/** 현재 목표의 id와 필수·제외(없으면 null) — 이 기능 안에서 쓴다 */
 export const activeGoalMarks = computed<ActiveGoalMarks | null>(() => {
   const a = activeGoalAdjustments.value;
-  return a ? { goalId: a.goalId, required: a.adjustments.required } : null;
+  return a
+    ? {
+        goalId: a.goalId,
+        required: a.adjustments.required,
+        excluded: a.adjustments.excluded,
+      }
+    : null;
 });
 
 const marks = computed(() => effectiveMarks(prefs.value.value, activeGoalMarks.value));
