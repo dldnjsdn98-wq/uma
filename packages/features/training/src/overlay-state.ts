@@ -60,7 +60,7 @@ export const gimmickNow = computed<GimmickCard[]>(() => {
 
 /**
  * 지금 이벤트의 추천 선택지(TRN-15). [추천 보기]를 따른다.
- * 체력과 의욕은 이벤트 화면에서 읽지 않는다. 마지막으로 읽은 값은 훈련이나 휴식 전의 것일 수 있어 모르는 것으로 넘긴다
+ * 체력과 의욕은 이벤트 화면에서 읽은 것만 쓴다. 턴 기록의 값은 훈련이나 휴식 전의 것일 수 있다
  */
 export const choiceNow = computed<ChoiceAdviceView | null>(() => {
   if (!activeId.value || !adviceOn.value) return null;
@@ -73,8 +73,8 @@ export const choiceNow = computed<ChoiceAdviceView | null>(() => {
     gradeOf: (id) => gradeOf(profile, id),
     excluded: excludedKin.value,
     gimmicks: gimmickNow.value,
-    energy: null,
-    mood: null,
+    energy: s.current?.energy ?? null,
+    mood: s.current?.mood ?? null,
     gaps: shortfalls({
       turn: latestTurn(s),
       targetStats: activeGuideTargets.value?.stats ?? null,

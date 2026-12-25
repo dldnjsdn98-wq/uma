@@ -71,6 +71,9 @@ export type TrainingEntryBody =
       choices: readonly string[];
       /** 같은 화면(key)에서 앞서 읽은 다른 제목(최근 것이 앞). 새 제목으로 못 찾을 때 쓴다(D210) */
       earlier?: readonly string[];
+      /** 이벤트가 떴을 때의 체력(0~100)과 의욕 원문. 못 읽었으면 생략 */
+      energy?: number;
+      moodText?: string;
     }
   | { kind: 'hint'; text: string | null }
   | {
@@ -193,6 +196,9 @@ export interface CurrentEvent {
   myEventId?: string | null;
   /** 이 이벤트가 떠 있는 동안 읽은 결과 문구("…의 힌트 Lv이 N 올랐다" 등). 저장 초안에 쓴다 */
   results?: string[];
+  /** 이벤트가 떴을 때의 체력(0~100)과 의욕. 못 읽었으면 생략(턴 기록의 값은 훈련이나 휴식 전의 것일 수 있다) */
+  energy?: number;
+  mood?: Mood;
 }
 
 export interface TrainingState {
