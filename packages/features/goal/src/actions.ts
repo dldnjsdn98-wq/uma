@@ -21,7 +21,7 @@ import {
   updateGoal,
   type NewGoal,
 } from './model.ts';
-import { emptyLog, removeGoals, restoreGoals, type Removed } from './removal.ts';
+import { emptyLog, removeGoals, restoreGoals, type RemovalLog, type Removed } from './removal.ts';
 import { goalStore, type GoalState } from './store.ts';
 
 export const goalState = persisted(goalStore);
@@ -35,12 +35,25 @@ export const setActive = (id: string) => goalState.update((s) => activate(s, id)
 
 let removalLog = emptyLog;
 
+/**
+ * 목표와 지운 기록을 함께 바꾼다. 저장하지 못하면 둘 다 이전으로 되돌리고 오류를 낸다.
+ * 저장을 기다리는 사이 이어서 지우거나 되돌려도 어긋나지 않게 기록도 목표처럼 바로 바꾼다.
+ */
+async function commit(next: { state: GoalState; log: RemovalLog }): Promise<void> {
+  const prev = removalLog;
+  removalLog = next.log;
+  try {
+    await goalState.set(next.state);
+  } catch (e) {
+    if (removalLog === next.log) removalLog = prev;
+    throw e;
+  }
+}
+
 /** 지운 목표를 되돌린다. 저장하지 못하면 다시 누를 수 있게 알림을 새로 띄운다 */
 async function undoDelete(removed: Removed): Promise<void> {
   try {
-    const r = restoreGoals(goalState.value.value, removed, removalLog);
-    await goalState.set(r.state);
-    removalLog = r.log;
+    await commit(restoreGoals(goalState.value.value, removed, removalLog));
   } catch {
     toast.error(m.saveFailed, {
       action: { label: m.undo, onClick: () => void undoDelete(removed) },
@@ -52,9 +65,8 @@ async function undoDelete(removed: Removed): Promise<void> {
 export async function deleteGoals(ids: readonly string[]): Promise<void> {
   const r = removeGoals(goalState.value.value, new Set(ids), removalLog);
   if (r.removed.goals.length === 0) return;
-  removalLog = r.log;
   try {
-    await goalState.set(r.state);
+    await commit(r);
   } catch {
     saveFailed();
     return;

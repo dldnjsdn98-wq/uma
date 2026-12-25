@@ -8,6 +8,7 @@ import {
   editFactor,
   editLimitBreak,
   emptyLive,
+  factorName,
   factorRows,
   isNewRow,
   isPicked,
@@ -19,6 +20,7 @@ import {
   summaryOf,
   toFactorEntryInput,
   togglePick,
+  typedName,
 } from './live-review.ts';
 
 const cand = (
@@ -274,5 +276,17 @@ describe('보유에 없던 N종(CAP-03)', () => {
     // 사용자가 끈 행은 picked에서 빠진다
     const off = togglePick(togglePick(s0, 'b', false), 'd', false);
     expect(newSummary(off, 'cards', owned).picked).toBe(0);
+  });
+
+  it('이름을 쓰는 동안 띄어쓰기와 빈 칸을 지키고, 보낼 때 다듬는다(D275)', () => {
+    let s = run([fac('f1', '엉뚱', 2)]);
+    s = editFactor(s, 'f1', { name: '가을 ' });
+    expect(typedName(s.factors.get('f1')!)).toBe('가을 ');
+    expect(factorName(s.factors.get('f1')!)).toBe('가을');
+    expect(payloadOf(s).factors.map((f) => f.name)).toEqual(['가을']);
+    s = editFactor(s, 'f1', { name: ' ' });
+    expect(typedName(s.factors.get('f1')!)).toBe(' ');
+    expect(factorName(s.factors.get('f1')!)).toBeNull();
+    expect(payloadOf(s).factors).toEqual([]);
   });
 });

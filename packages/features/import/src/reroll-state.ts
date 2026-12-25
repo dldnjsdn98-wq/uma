@@ -69,7 +69,9 @@ export async function sendReroll(): Promise<{ ok: boolean; text: string }> {
   sendingReroll.value = true;
   let count = 0;
   try {
-    const plan = reroll.value.flatMap((g) => toSend(g).map((p) => ({ group: g.id, page: p })));
+    const plan = reroll.value.flatMap((g) =>
+      toSend(reroll.value, g).map((p) => ({ group: g.id, page: p })),
+    );
     for (const { group, page } of plan) {
       const target = targetOf(reroll.value, group);
       const known = target.rerollId;

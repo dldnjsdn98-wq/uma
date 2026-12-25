@@ -193,6 +193,8 @@ export function mergeFactors(
     duplicates++;
     const merged: FactorEntry = {
       ...old,
+      // 하나라도 직접 넣었거나 고친 줄이면 그 표시를 지킨다(다시 읽은 값으로 바꾸지 않게)
+      ...(f.origin === 'manual' ? { origin: f.origin } : {}),
       sources: [...new Set([...old.sources, ...f.sources])].slice(0, 20),
     };
     const variants = [...new Set([...(old.variants ?? [old.stars]), ...(f.variants ?? [f.stars])])];
