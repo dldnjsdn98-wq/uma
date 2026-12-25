@@ -4,7 +4,7 @@
  * 상태는 실제 `state.ts`를 쓰고, 데이터·캡처·다른 기능 selector만 바꿔 넣는다.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import type { FeaturePageProps } from '@uma/schema';
 import type { TrainingEvent, TrainingEventsFile } from '@uma/schema/data';
 import type { CaptureSourceInfo } from '@uma/capture';
@@ -101,7 +101,16 @@ vi.mock('./data.ts', async () => {
     retryLoad: async () => {
       loadFailed.value = { base: false, events: false };
     },
-    races: signal([]),
+    races: signal([
+      {
+        id: '1',
+        nameKo: '청엽상',
+        grade: 'G2',
+        terrain: 'turf',
+        distance: 2400,
+        schedule: [{ year: 2, month: 4, half: 2 }],
+      },
+    ]),
     loadBase: async () => {},
     loadDeckEvents: async () => {},
     titleLookup: signal(() => []),
@@ -216,6 +225,55 @@ describe('육성 도우미 화면', () => {
     fireEvent.click(btn(m.startManual));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: m.deck.save }));
     await waitFor(() => expect(S.activeId.value).not.toBeNull());
+  });
+
+  it('화면 인식으로 시작된 육성에서도 [덱 고치기]로 목적과 출주표를 정하고, 다시 열면 남아 있다', async () => {
+    await S.startSession();
+    S.append(
+      {
+        kind: 'hud',
+        dateText: '클래식급 4월 전반',
+        turnsLeft: 12,
+        stats: [300, 200, 250, 150, 220],
+        skillPt: 340,
+        moodText: null,
+        energy: 80,
+      },
+      'c1:hud:h1',
+    );
+    show();
+    const dialog = () => within(screen.getByRole('dialog'));
+    const click = (name: string) => fireEvent.click(dialog().getByRole('button', { name }));
+    fireEvent.click(btn(m.deck.edit));
+    click(m.plan.purposes.factor);
+    click('출주표');
+    fireEvent.change(dialog().getByLabelText('클래식 4월 후반 레이스'), { target: { value: '1' } });
+    click(m.deck.apply);
+    expect(S.state.value).toMatchObject({
+      purpose: 'factor',
+      entries: [{ turn: 32, raceId: '1' }],
+    });
+    expect(S.state.value.turns).toHaveLength(1);
+    fireEvent.click(btn(m.deck.edit));
+    expect(dialog().getByRole('button', { name: '출주표 1개' })).toBeTruthy();
+    // 바꾸지 않고 [반영]하면 목적과 출주표는 다시 적지 않는다
+    const kinds = () => S.activeLog.value.filter((e) => /race-entries|set-purpose/.test(e.kind));
+    click(m.deck.apply);
+    expect(kinds()).toHaveLength(2);
+  });
+
+  it('덱을 고치는 사이 새 육성으로 넘어가면 창을 닫고 새 기록에 적지 않는다', async () => {
+    show();
+    fireEvent.click(btn(m.deck.edit));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: m.plan.purposes.factor }),
+    );
+    await act(async () => void (await S.startSession()));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(S.state.value.purpose).toBeNull();
+    // 새 기록에서 다시 열 수 있다
+    fireEvent.click(btn(m.deck.edit));
+    expect(screen.getByRole('dialog')).toBeTruthy();
   });
 
   it('머리에는 지금 턴, 스탯·Pt·의욕은 진행 탭 맨 위', () => {

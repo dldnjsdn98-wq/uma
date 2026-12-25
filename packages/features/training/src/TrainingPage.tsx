@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { videoFileSource, type CaptureSourceInfo, type FrameSource } from '@uma/capture';
 import { usePlatform } from '@uma/runtime';
 import type { FeaturePageProps } from '@uma/schema';
@@ -35,6 +35,8 @@ import {
   saveEventOpen,
   screenKind,
   setPlannedChoices,
+  setPurpose,
+  setRaceEntries,
   startSession,
   state,
   stopLive,
@@ -49,6 +51,15 @@ export default function TrainingPage(_props: FeaturePageProps) {
   const [deckOpen, setDeckOpen] = useState<'new' | 'edit' | null>(null);
   const { onConnect, onVideo, picker } = useCaptureSource();
   useEffect(() => void loadBase(), []);
+  // 고치는 사이 새 육성으로 넘어갔다: 앞 육성의 덱과 출주표를 새 기록에 적지 않는다
+  const editing = useRef<string | null>(null);
+  useEffect(() => {
+    if (deckOpen === 'edit' && editing.current !== null && editing.current !== activeId.value) {
+      setDeckOpen(null);
+      toast.error(m.deck.moved);
+    }
+    editing.current = deckOpen === 'edit' ? activeId.value : null;
+  }, [deckOpen, activeId.value]);
   // 이벤트 화면이 뜨면 지금 탭으로(사용자가 기록 탭을 보고 있지 않을 때)
   useEffect(() => {
     if (screenKind.value === 'training-event' && tab !== 'records') setTab('now');
@@ -133,11 +144,14 @@ export default function TrainingPage(_props: FeaturePageProps) {
       <DeckDialog
         open={deckOpen !== null}
         initial={deckOpen === 'edit' ? state.value.deck : null}
+        {...(deckOpen === 'edit' && { plan: state.value })}
         onClose={() => setDeckOpen(null)}
-        onSave={(deck, links, choices) => {
+        onSave={(deck, links, choices, plan) => {
           const load = () => {
             linkParents(links);
             setPlannedChoices(choices);
+            if (plan.purpose !== undefined) setPurpose(plan.purpose);
+            if (plan.entries) setRaceEntries(plan.entries);
           };
           if (deckOpen === 'edit') {
             editDeck(deck);
