@@ -183,8 +183,9 @@ describe('공략 화면(GDE-01·02)', () => {
     });
     show('cm39', 'open=cm39/campaign:group-closer');
     const list = within(await screen.findByRole('region', { name: '필수 스킬' }));
-    expect(list.getByText('힐 스킬').textContent).toBe('힐 스킬 (분류 — 목표에 맞는 스킬로 펼침)');
-    expect(list.getByText('없는 스킬').textContent).toBe('없는 스킬 (데이터 없음)');
+    const row = (name: string) => list.getByText(name).closest('li')!.textContent;
+    expect(row('힐 스킬')).toBe('힐 스킬분류 — 목표에 맞는 스킬로 펼침');
+    expect(row('없는 스킬')).toBe('없는 스킬데이터 없음');
     fireEvent.click(screen.getByRole('button', { name: '목표로 설정 도움말' }));
     const help = await screen.findByRole('tooltip');
     expect(help.textContent).toContain('이 대회와 각질로 목표를 바꾸고 필수 스킬을 넣어요');

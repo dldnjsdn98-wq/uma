@@ -27,51 +27,46 @@ const conflictOf = (basis: SkillBasis, id: string | null) => {
   return v && skillConflict(v);
 };
 
-/** 스킬 하나로 정해지지 않은 이름의 짧은 설명: 분류이거나, 스킬 데이터에 없는 이름 */
-function RefNote({ skill }: { skill: GuideSkillRef }) {
-  if (!skill.category && skill.id != null) return null;
-  return (
-    <span class="uma-muted">
-      {' '}
-      ({skill.category ? m.targets.categoryShort : m.targets.unresolvedShort})
-    </span>
-  );
+/** 이름 아래 한 줄. 스킬 하나로 정해지지 않은 이름(분류, 데이터에 없는 이름)은 그 사정을, 나머지는 이유를 말한다 */
+function describe(skill: GuideSkillRef, basis: SkillBasis, ordered: boolean): string | null {
+  if (skill.category) return m.targets.categoryShort;
+  if (skill.id == null) return m.targets.unresolvedShort;
+  return skillReason({
+    // 번호가 붙은 목록에서는 순위를 다시 말하지 않는다
+    rank: ordered ? null : (basis.ranks.get(skill.id) ?? null),
+    valuation: valuationOf(basis, skill.id),
+    course: basis.profile?.course,
+  });
 }
 
 function SkillRow({
   skill,
   basis,
-  ordered,
+  no,
 }: {
   skill: GuideSkillRef;
   basis: SkillBasis;
-  ordered: boolean;
+  /** 순서가 우선순위인 목록의 번호 */
+  no: number | null;
 }) {
   const conflict = conflictOf(basis, skill.id);
-  const reason =
-    skill.id == null
-      ? null
-      : skillReason({
-          // 번호가 붙은 목록에서는 순위를 다시 말하지 않는다
-          rank: ordered ? null : (basis.ranks.get(skill.id) ?? null),
-          valuation: valuationOf(basis, skill.id),
-          course: basis.profile?.course,
-        });
+  const line = describe(skill, basis, no != null);
   return (
-    <li>
-      <span>
-        {skill.name}
-        <RefNote skill={skill} />
+    <li class="uma-row">
+      {no != null && (
+        <span class="guides-no uma-muted uma-num" aria-hidden="true">
+          {no}
+        </span>
+      )}
+      <span class="uma-row__main">
+        <span>{skill.name}</span>
+        {line && <span class="uma-row__desc">{line}</span>}
       </span>
       {conflict && (
-        <>
-          {' '}
-          <Badge tone="warn" icon="warning">
-            {m.skills.conflict[conflict]}
-          </Badge>
-        </>
+        <Badge tone="warn" icon="warning">
+          {m.skills.conflict[conflict]}
+        </Badge>
       )}
-      {reason && <p class="guides-reason uma-muted">{reason}</p>}
     </li>
   );
 }
@@ -97,14 +92,19 @@ export function SkillList({
   const rest = list.slice(head.length);
   const rows = (skills: readonly GuideSkillRef[], start: number): ComponentChildren => {
     const items = skills.map((s, i) => (
-      <SkillRow key={`${start + i}-${s.name}`} skill={s} basis={basis} ordered={ordered} />
+      <SkillRow
+        key={`${start + i}-${s.name}`}
+        skill={s}
+        basis={basis}
+        no={ordered ? start + i : null}
+      />
     ));
     return ordered ? (
-      <ol class="guides-list guides-skills" start={start} data-testid={testId}>
+      <ol class="uma-rows" start={start} data-testid={testId}>
         {items}
       </ol>
     ) : (
-      <ul class="guides-skills guides-skills--plain">{items}</ul>
+      <ul class="uma-rows">{items}</ul>
     );
   };
   return (

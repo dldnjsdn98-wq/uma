@@ -49,24 +49,11 @@
   margin: 0;
   padding-left: var(--uma-space-4);
 }
-/* 스킬 목록(GDE-05): 이름 아래 이유 한 줄, 레일선 행 */
-.guides-skills {
-  padding-left: var(--uma-space-6);
-}
-.guides-skills--plain {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.guides-skills > li {
-  padding-block: var(--uma-space-1);
-}
-.guides-skills > li + li {
-  border-top: 1px solid var(--uma-line);
-}
-.guides-reason {
-  margin: 0;
-  font-size: var(--uma-text-xs);
+/* 스킬 우선순위 번호(GDE-05): 두 자리까지 줄을 맞춘다 */
+.guides-no {
+  flex: none;
+  min-width: 1.5rem;
+  text-align: right;
 }
 .guides-link {
   display: inline-flex;
