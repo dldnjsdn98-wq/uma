@@ -491,6 +491,12 @@ export type TrainingRecognitionEvent =
       choices: string[];
       /** 제목 표: 득표/전체 */
       votes: { title: number; total: number };
+      /**
+       * 그 이벤트에 들어왔을 때의 체력(0~100)과 의욕 원문. 뜻은 `training-hud`와 같다. 가려졌거나 못 읽었으면 칸이 없다.
+       * 제목과 선택지를 낸 뒤에 읽어 같은 key로 다시 낸다. 한 번 정해지면 결과로 체력이 바뀌어도 그 이벤트 동안 그대로다
+       */
+      energy?: number | null;
+      moodText?: string | null;
     }
   | {
       type: 'training-hint';

@@ -13,6 +13,7 @@ import {
 } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
 import {
+  attempt,
   CHANGED,
   contentKey,
   covered,
@@ -21,6 +22,7 @@ import {
   region,
   voteKey,
 } from './training-region.ts';
+import { createGoalReader } from './training-goal.ts';
 import { createMenuWatch } from './training-menu.ts';
 import {
   createNumberReader,
@@ -95,7 +97,7 @@ export function energyInPreview(img: RgbaImage, bar: BarSpan): number | null {
 }
 
 /** 영역 이름 → 마지막으로 읽은 서명과 글자(서명이 같으면 다시 읽지 않는다) */
-type ReadCache = Map<string, { sig: Uint8Array; text: string | null }>;
+export type ReadCache = Map<string, { sig: Uint8Array; text: string | null }>;
 
 const HUD_TEXT = ['date', 'mood'] as const;
 const HUD_STATS = ['stat0', 'stat1', 'stat2', 'stat3', 'stat4'] as const;
@@ -139,6 +141,12 @@ async function readEnergyText(
   return text;
 }
 
+/** 체력 칸이 덮였는지. 체력 글자는 막대 아래로 조금 걸친다 */
+export const energyCovered = (frame: AnalyzedFrame): boolean => {
+  const r = region(frame, 'energy');
+  return !!r && covered(frame, { ...r, height: r.height * 1.35 });
+};
+
 /** 막대를 찾는 폭: 최대 체력이 늘면 오른쪽으로 길어진다(100 → 108에서 9%) */
 const barWindow = (er: Rect): Rect => ({
   ...er,
@@ -150,7 +158,7 @@ const barWindow = (er: Rect): Rect => ({
  * 체력(최대치 대비 %): 막대 안 "98/108" 글자가 있으면 그것, 없으면 막대 비율. 막대 양 끝이 뚜렷하지 않으면 틀린 값 대신
  * 비운다(D119). bar·text는 진단용
  */
-async function readHp(
+export async function readHp(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
   cache: ReadCache,
@@ -176,6 +184,18 @@ async function readHp(
   const inner: Rect = { ...er, x: win.x + span.x * k, width: span.width * k };
   const text = await readEnergyText(frame, ctx, inner, cache);
   return { energy: energyFromText(text, span.fill) ?? span.fill, bar: span.fill, text };
+}
+
+/** 체력 막대가 최대 체력 100일 때의 끝에서 얼마나 길어졌는지. 의욕 단추가 그만큼 오른쪽으로 밀린다. 막대를 못 찾으면 0 */
+export async function energyOverrun(frame: AnalyzedFrame, ctx: RecognizerContext): Promise<number> {
+  const er = region(frame, 'energy');
+  if (!er || energyCovered(frame)) return 0;
+  const win = barWindow(er);
+  const img = await ctx.analyzer.crop(frame.info.id, win, 600);
+  const span = measureBar(img);
+  if (!span) return 0;
+  const end = win.x + ((span.x + span.width) * win.width) / img.width;
+  return Math.max(0, Math.min(er.width * 0.25, end - er.x - er.width));
 }
 
 /**
@@ -209,6 +229,9 @@ async function turnsBody(frame: AnalyzedFrame, ctx: RecognizerContext): Promise<
 
 type Hp = Awaited<ReturnType<typeof readHp>>;
 
+/** 목표 칸 읽기를 미루는 프레임 수 */
+const GOAL_WAIT = 2;
+
 /** 육성 HUD(TRN-02): 시기·남은 턴·스탯 5종·스킬 Pt·의욕·체력 막대. 힌트 문구가 떠 있는 화면에서도 읽는다 */
 export function trainingHudRecognizer(): ScreenRecognizer {
   // 시기 글자가 바뀌면 새 key(턴마다 기록 하나). 영역 서명이 같으면 다시 읽지 않는다.
@@ -217,9 +240,14 @@ export function trainingHudRecognizer(): ScreenRecognizer {
   const cache: ReadCache = new Map();
   const numbers = createNumberReader();
   let last = '';
+  /** 목표를 뺀 마지막 사건 */
+  let lastRest = '';
+  /** 값이 이어서 바뀐 프레임 수 */
+  let busy = 0;
   let dateKey = '';
   let lastHp: Hp = { energy: null, bar: null, text: null };
   const inMenu = createMenuWatch();
+  const readGoal = createGoalReader();
   return {
     id: 'training:hud',
     kinds: ['training-hud', 'training-hint'],
@@ -256,13 +284,10 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       const stats: NumberValue[] = [];
       for (const n of HUD_STATS) stats.push(await readNumber(n, STAT_RULE));
       const skillPt = await readNumber('pt', PT_RULE);
-      const er = region(frame, 'energy');
       const menu = await inMenu(frame, ctx);
-      // 체력 글자는 막대 아래로 조금 걸친다
-      const hp =
-        er && covered(frame, { ...er, height: er.height * 1.35 })
-          ? lastHp
-          : await readHp(frame, ctx, cache, lastHp.energy, menu);
+      const hp = energyCovered(frame)
+        ? lastHp
+        : await readHp(frame, ctx, cache, lastHp.energy, menu);
       lastHp = hp;
       const date = voteKey(texts['date'] ?? '');
       const dk = date.includes('데뷔') ? `${date}|${turnsLeft ?? ''}` : date;
@@ -282,14 +307,24 @@ export function trainingHudRecognizer(): ScreenRecognizer {
         energy: hp.energy,
         agree: { stats: stats.map((v) => v.agree), skillPt: skillPt.agree },
       };
-      const sig = contentKey(e);
+      // 목표 글자는 다른 값이 그대로인 프레임에서 읽는다: 바뀐 턴·스탯이 글자 인식을 기다리지 않게. 계속 바뀌면 더 미루지 않는다
+      const rest = contentKey(e);
+      const quiet = rest === lastRest;
+      busy = quiet ? 0 : busy + 1;
+      // 덧붙이는 칸이다: 여기서 난 오류로 나머지 값을 잃지 않는다
+      const goal = await attempt(ctx, 'goal', () =>
+        readGoal(frame, ctx, quiet || busy > GOAL_WAIT),
+      );
+      const full: RecognitionEvent = goal ? { ...e, goal } : e;
+      const sig = contentKey(full);
       if (sig === last) return [];
       last = sig;
+      lastRest = rest;
       // 진단(숫자만): 글자 원문은 남기지 않고 길이만
       ctx.debug?.(
         `UmaCapture hud key=${e.key} date_len=${e.dateText?.length ?? 0} left=${e.turnsLeft ?? 'n'} hp=${e.energy ?? 'n'} stats=${e.stats.map((v) => v ?? 'n').join(',')} pt=${e.skillPt ?? 'n'} mood_len=${e.moodText?.length ?? 0} hpbar=${hp.bar ?? 'n'} hptxt=${hp.text?.replace(/\D/g, '') || 'n'} agree=${[...stats, skillPt].map((v) => v.agree).join(',')}`,
       );
-      return [e];
+      return [full];
     },
   };
 }
