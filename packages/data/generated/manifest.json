@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "cf28d988db70ad070c1a65b3f69d2d48037e30f5790f2f608b699be39ee4ba20",
+  "contentHash": "2796de68d70aac880319834cef8f6d40f4b6ebae3025e35e6b879158b6f76532",
   "files": [
     {
       "path": "affinity.json",
@@ -5200,8 +5200,8 @@
     },
     {
       "path": "guides/cm40/youtube.json",
-      "bytes": 7953,
-      "sha256": "b2c7e87b4502693568bf512104b6e896747b17b281463a902231f5f39c81621e",
+      "bytes": 8279,
+      "sha256": "181c50c0a5a10941e0d98d58a59ac4aa9d595c515792d0392a75cbaaa0ec3a0a",
       "items": null
     },
     {
@@ -5212,8 +5212,8 @@
     },
     {
       "path": "guides/scenario-gimmicks.json",
-      "bytes": 18845,
-      "sha256": "43ca23d392e49066f773577136b097f92739edb47c077c2a1a191346a52ec0a9",
+      "bytes": 19268,
+      "sha256": "4cae6cf9a0e2ddb88f03a87f51e2d3775445778cc8602f3860a6e538ca3a3db1",
       "items": 37
     },
     {
