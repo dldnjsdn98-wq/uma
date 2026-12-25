@@ -342,6 +342,19 @@ function eachGain(
 const perfOf = ({ perf, rentalPerf }: DeckCandidate, rental: boolean) =>
   rental ? rentalPerf : (perf ?? rentalPerf);
 
+/** 스킬 점수와 (같은 유형·스탯 보정을 곱한) 성능의 가중 합계 */
+function weighted(
+  { weights, weightSum }: SearchPlan,
+  { skill, multiplier }: Pick<Choice, 'skill' | 'multiplier'>,
+  perf: ReturnType<typeof perfOf>,
+) {
+  let total = (skill * weights.skill) / weightSum;
+  total += (((perf.hint ?? 0) * weights.hint) / weightSum) * multiplier;
+  total += (((perf.pt ?? 0) * weights.pt) / weightSum) * multiplier;
+  total += (((perf.training ?? 0) * weights.training) / weightSum) * multiplier;
+  return total;
+}
+
 /** 카드 한 장을 지금 덱에 넣는다고 할 때의 평가. `rentals`의 방식(보유·대여)마다 하나씩 */
 function evaluate(plan: SearchPlan, draft: Draft, row: PoolRow, rentals: readonly boolean[]) {
   const { card } = row;
@@ -358,13 +371,8 @@ function evaluate(plan: SearchPlan, draft: Draft, row: PoolRow, rentals: readonl
   let sameType = 0;
   for (const c of draft.chosen) if (c.row.card.type === card.type) sameType++;
   const multiplier = (1 / (1 + plan.sameTypePenalty * sameType)) * plan.statFit(card.type);
-  const { weights, weightSum } = plan;
   return rentals.map((rental): Choice => {
-    const perf = perfOf(card, rental);
-    let total = (skill * weights.skill) / weightSum;
-    total += (((perf.hint ?? 0) * weights.hint) / weightSum) * multiplier;
-    total += (((perf.pt ?? 0) * weights.pt) / weightSum) * multiplier;
-    total += (((perf.training ?? 0) * weights.training) / weightSum) * multiplier;
+    const total = weighted(plan, { skill, multiplier }, perfOf(card, rental));
     return { row, rental, skill, total, sameType, multiplier, must, scarcity };
   });
 }
@@ -472,14 +480,53 @@ function fillDeck(plan: SearchPlan, seed: string | null, mode: FillMode): Run {
   };
 }
 
+/**
+ * 다 채운 덱의 대여 칸을 이득이 큰 보유 카드부터 다시 나눈다(D266).
+ * 칸을 채울 때는 먼저 고른 카드가 이득이 작아도 대여 칸을 쓰기 때문이다. 카드와 얻는 스킬은 그대로고 합계만 오른다
+ */
+function assignRentals(plan: SearchPlan, run: Run): Run {
+  const { chosen } = run.draft;
+  const gains = new Map(
+    chosen
+      .filter((c) => c.reason !== 'fixed' && c.row.card.owned && c.row.card.step < 4)
+      .map((c) => {
+        const [own, rent] = [false, true].map((r) => weighted(plan, c, perfOf(c.row.card, r)));
+        return [c, rent! - own!] as const;
+      }),
+  );
+  const taken = chosen.filter((c) => c.rental && !gains.has(c)).length;
+  const rented = new Set(
+    [...gains]
+      .filter(([, gain]) => gain > 0)
+      .sort(([a, x], [b, y]) => y - x || a.row.card.id.localeCompare(b.row.card.id))
+      .slice(0, Math.max(0, plan.rentalSlots - taken))
+      .map(([c]) => c),
+  );
+  if ([...gains.keys()].every((c) => c.rental === rented.has(c))) return run;
+  const next = chosen.map((c) => {
+    const rental = gains.has(c) ? rented.has(c) : c.rental;
+    return rental === c.rental
+      ? c
+      : { ...c, rental, total: weighted(plan, c, perfOf(c.row.card, rental)) };
+  });
+  return {
+    ...run,
+    draft: { ...run.draft, chosen: next },
+    total: next.reduce((n, c) => n + c.total, 0),
+  };
+}
+
 /** 희소한 필수를 주는 시작 카드 */
 function mustSeeds(plan: SearchPlan): string[] {
   return plan.pool
-    .filter((r) => r.hits.some((h) => h.skill.must && !plan.body.has(h.skill.id)))
     .map((r) => ({
       id: r.card.id,
-      s: r.hits.reduce((n, h) => n + (h.skill.must ? scarcityOf(plan, h) : 0), 0),
+      // 본체가 이미 가진 필수는 세지 않는다(D267)
+      s: r.hits
+        .filter((h) => h.skill.must && !plan.body.has(h.skill.id))
+        .reduce((n, h) => n + scarcityOf(plan, h), 0),
     }))
+    .filter((x) => x.s > 0)
     .sort((a, b) => b.s - a.s || a.id.localeCompare(b.id))
     .slice(0, plan.mustStarts)
     .map((x) => x.id);
@@ -568,7 +615,7 @@ export function balancedDeck(
   const best = passes
     .flatMap(({ mustFirst, seeds }) =>
       rentModes.flatMap((rentOwned) =>
-        seeds.map((seed) => fillDeck(plan, seed, { rentOwned, mustFirst })),
+        seeds.map((seed) => assignRentals(plan, fillDeck(plan, seed, { rentOwned, mustFirst }))),
       ),
     )
     .reduce((a, b) => (isBetter(b, a) ? b : a));

@@ -14,8 +14,7 @@ import {
   extraCandidates,
   factorBenefit,
   factorEligible,
-  penalizedBy,
-  priorityTargets,
+  guideDeckTargets,
   type AcquireRoute,
   type ExtraCandidate,
   type FactorBenefit,
@@ -56,7 +55,7 @@ export interface Design extends FactorDeckResult {
   /** 필수(도감 + 덮어쓰기 + 계획). 인자작에서 뺀 스킬은 없다 */
   mustSkills: ReadonlySet<string>;
   bookmarkSkills: ReadonlySet<string>;
-  /** 이 목표의 인자작에서 빠진 스킬(뺀 스킬과 같은 계열) */
+  /** 이 목표의 인자작에서 빠진 스킬(목표에서 제외한 스킬, 인자작에서 뺀 스킬과 그 계열) */
   excludedSkills: ReadonlySet<string>;
 }
 
@@ -93,11 +92,14 @@ export function computeDesign(ctx: DesignContext): Design {
       )
       .map((s) => s.id),
   );
-  const required = union(ctx.skillRequired, state.required);
+  const direct = new Set(state.required);
+  const required = union(ctx.skillRequired, direct);
   const bookmarked = union(ctx.skillBookmarks, state.bookmarked);
   // 직접 뺀 것이라 필수·북마크·계획보다 앞선다. 인자작 덱에서만 빠진다(FAC-12).
   // ○를 빼도 ◎가 대상으로 남지 않게 겹침 판정과 같은 기준의 계열을 함께 뺀다. 예전 전역 제외는 그 id만 뺀다
+  // 목표에서 제외한 스킬도 빼되, 인자작 덱에서 직접 필수로 넣었으면 둔다(D265)
   const excluded = new Set([
+    ...profile.adjustments.excluded.filter((x) => !direct.has(x)),
     ...state.excluded,
     ...(state.factorExcluded[profile.goal.id] ?? []).flatMap((x) => kinOf(x, data.index)),
   ]);
@@ -105,15 +107,13 @@ export function computeDesign(ctx: DesignContext): Design {
   const main = mainRoutes(ctx);
   // profile을 넘기면 공략의 분류(초반 가속·회복)를 실제 스킬로 펼친다
   const found = guideTargetsFor(data.guides, profile.goal, { profile });
-  // 우선순위 중 흰 인자로 남길 수 있는 스킬이 하나도 없으면 목표 점수 기준을 쓴다
+  // 우선순위 중 덱 대상으로 남는 스킬이 하나도 없으면 목표 점수 기준을 쓴다
   const guide =
     found &&
-    priorityTargets(
-      found.prioritizedSkillIds,
-      data.index,
-      factorEligible(data.index),
-      penalizedBy(profile),
-    ).length
+    guideDeckTargets(found.prioritizedSkillIds, profile, data.index, factorEligible(data.index), {
+      excluded,
+      direct,
+    }).length
       ? found
       : null;
   const result = designFactorDeck(
@@ -130,6 +130,7 @@ export function computeDesign(ctx: DesignContext): Design {
       required,
       bookmarked,
       excluded,
+      direct,
       targetSkills,
       weighting: state.weighting,
       discount: state.shrewd ? SHREWD_DISCOUNT : 0,
