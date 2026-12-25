@@ -194,12 +194,12 @@ describe.skipIf(!hasKoreanFont)('버블이 왼쪽 끝에 닿은 제목(D316)', (
   afterAll(() => ocr.dispose());
 
   /**
-   * 제목 칸(왼쪽 97, 가운데 y 237) 왼쪽 끝에 지름 60의 버블을 그린다. over = 칸 안으로 들어온 폭. 띠의 윗줄은 화면을
-   * 알아보는 자리라 비워 둔다: 그 줄까지 덮이면 이벤트 화면인지 모른다
+   * 제목 칸(왼쪽 97, 가운데 y 237) 왼쪽 끝에 지름 60의 버블을 그린다. over = 칸 안으로 들어온 폭.
+   * cy 253은 화면을 알아보는 띠의 윗줄을 비워 둔 자리, 237은 그 줄까지 덮은 자리(D328)
    */
-  const withBubble = (image: RgbaImage, over: number): [RgbaImage, NormRect] => {
+  const withBubble = (image: RgbaImage, over: number, cy: number): [RgbaImage, NormRect] => {
     const data = new Uint8ClampedArray(image.data);
-    const [cx, cy, r] = [97 + over - 30, 253, 30];
+    const [cx, r] = [97 + over - 30, 30];
     for (let y = cy - r; y < cy + r; y++)
       for (let x = Math.max(0, cx - r); x < cx + r; x++) {
         const d = Math.hypot(x - cx, y - cy);
@@ -217,10 +217,12 @@ describe.skipIf(!hasKoreanFont)('버블이 왼쪽 끝에 닿은 제목(D316)', (
   ] as const)(
     '%s: 가린 첫 글자를 뺀 나머지를 읽는다',
     async (name, over, rest) => {
-      const [image, bubble] = withBubble(await load(name), over);
-      const events = await run([image, image, image], ocr, () => [bubble]);
-      const titles = events.flatMap((e) => (e.type === 'training-event' ? [e.title] : []));
-      expect(titles.at(-1)).toMatch(rest);
+      for (const cy of [253, 237]) {
+        const [image, bubble] = withBubble(await load(name), over, cy);
+        const events = await run([image, image, image], ocr, () => [bubble]);
+        const titles = events.flatMap((e) => (e.type === 'training-event' ? [e.title] : []));
+        expect(titles.at(-1), `cy ${cy}`).toMatch(rest);
+      }
     },
     60_000,
   );
