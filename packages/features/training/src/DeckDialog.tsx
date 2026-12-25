@@ -176,6 +176,8 @@ function DeckForm({ initial, plan = EMPTY_PLAN, onClose, onSave }: Omit<DeckDial
   const [slot, setSlot] = useState<DeckSlotRef | null>(null);
   const [planned] = useState(plan);
   const [purpose, setPurpose] = useState(planned.purpose);
+  /** 사용자가 정한 목적이 있다: 덱을 불러와도 바꾸지 않는다 */
+  const [decided, setDecided] = useState(planned.purpose !== null);
   const [entries, setEntries] = useState(planned.entries);
   const view = catalog.value;
   const options = usePickerOptions(view);
@@ -188,8 +190,9 @@ function DeckForm({ initial, plan = EMPTY_PLAN, onClose, onSave }: Omit<DeckDial
     // 덱은 부모를 바꾸지 않는다: 가계도에서 불러온 연결을 그대로 둔다(D247)
     if (o.source.kind === 'plan') setLinks(planParentLinks(o.source, plannerTrainings.value));
     setChoices((cur) => sourceChoices(o.source, deckSelection.value) ?? cur);
-    // 덱을 불러오면 그 덱의 목적을 고른다. 가계도는 단계마다 달라 그대로 둔다
-    if (o.source.kind !== 'plan') setPurpose(o.source.kind);
+    // 덱을 불러오면 그 덱의 목적을 함께 정한다: 나중에 덱 화면에서 다른 덱을 골라도 이 육성의 목적은 그대로다.
+    // 가계도는 단계마다 달라 그대로 둔다
+    if (o.source.kind !== 'plan' && !decided) setPurpose(o.source.kind);
     setSlot(null);
   };
 
@@ -284,7 +287,13 @@ function DeckForm({ initial, plan = EMPTY_PLAN, onClose, onSave }: Omit<DeckDial
           </div>
         </div>
         <p class="uma-muted">{m.deck.auto}</p>
-        <PurposePick value={purpose} onChange={setPurpose} />
+        <PurposePick
+          value={purpose}
+          onChange={(p) => {
+            setPurpose(p);
+            setDecided(p !== null);
+          }}
+        />
         <EntriesField trainee={deck.trainee} entries={entries} onChange={setEntries} />
         {slot && (
           <div class="training-deck__picker">

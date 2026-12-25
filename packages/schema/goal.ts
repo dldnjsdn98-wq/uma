@@ -127,6 +127,11 @@ export const Goal = z.object({
    * 없으면 normal(예전 저장값 호환)
    */
   conserveMode: z.enum(['normal', 'extreme']).optional(),
+  /**
+   * 이 목표에 쓸 공략(GuideFile.key). 같은 대회·각질에 공략이 여럿일 때 사용자가 고른 것.
+   * 없거나 맞는 공략이 아니면 앱이 고른다(`@uma/domain/guides`의 guideTargetsFor)
+   */
+  guideKey: z.string().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -293,6 +298,8 @@ export interface GoalProfile {
     target: GoalTarget;
     pace: GoalPace;
     runnerCardId: string | null;
+    /** 사용자가 고른 공략(Goal.guideKey). 고르지 않았으면 없음 */
+    guideKey?: string;
   };
   race: {
     /** 화면 이름: 대회명 또는 "한신 잔디 2200m" */

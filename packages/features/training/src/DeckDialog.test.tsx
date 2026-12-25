@@ -366,7 +366,13 @@ describe('육성 목적과 출주표', () => {
     expect(on()).toEqual(['factor']);
     click(m.plan.purposes.main);
     expect(on()).toEqual(['main']);
+    // 사용자가 고른 것은 덱을 불러와도 그대로다. 풀면 다시 덱을 따른다
+    load('factor');
+    expect(on()).toEqual(['main']);
     click(m.plan.purposes.main);
+    load('factor');
+    expect(on()).toEqual(['factor']);
+    click(m.plan.purposes.factor);
     click(m.deck.apply);
     expect(onSave.mock.calls[0]![3]).toEqual({});
   });

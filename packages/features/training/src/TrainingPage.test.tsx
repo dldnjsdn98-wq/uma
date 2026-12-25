@@ -14,6 +14,7 @@ import type * as CaptureNs from '@uma/capture';
 import type * as StateNs from './state.ts';
 import { initRuntime } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
+import { isFactorRun } from '@uma/domain/training';
 import { m } from './messages.ts';
 
 const nameOf = (id: string) => `카드${id}`;
@@ -262,6 +263,42 @@ describe('육성 도우미 화면', () => {
     expect(kinds()).toHaveLength(2);
   });
 
+  it('인자작 덱을 불러와 시작한 뒤 덱 화면에서 다른 덱을 골라도, 이 육성의 덱·선택지·목적은 그대로다', async () => {
+    const { deckSelection } = (await import('@uma/feature-deck/selectors')) as unknown as {
+      deckSelection: { value: unknown };
+    };
+    const deck = (trainee: string, first: string) => ({
+      trainee,
+      mainDeck: [null, null, null, null, null, null],
+      factorDeck: [first, '30002', '30003', '30004', '30005', '30006'],
+      eventChoices: [{ cardId: first, eventId: 's1', choiceIndex: 0, skillIds: [] }],
+    });
+    await S.closeSession();
+    deckSelection.value = deck('100201', '30001');
+    show();
+    fireEvent.click(btn(m.startManual));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('불러오기'), { target: { value: 'factor' } });
+    fireEvent.click(dialog.getByRole('button', { name: m.deck.save }));
+    await waitFor(() => expect(S.state.value.purpose).toBe('factor'));
+    const run = () => {
+      const { deck: d, planned, purpose } = S.state.value;
+      return {
+        d,
+        planned,
+        purpose,
+        factor: isFactorRun(S.state.value, deckSelection.value as never),
+      };
+    };
+    const before = run();
+    expect(before).toMatchObject({ d: { trainee: '100201' }, factor: true });
+    expect(before.planned).toHaveLength(1);
+    deckSelection.value = { ...deck('100301', '30010'), mainDeck: before.d.supports };
+    expect(run()).toEqual(before);
+    deckSelection.value = null;
+    expect(run()).toEqual(before);
+  });
+
   it('덱을 고치는 사이 새 육성으로 넘어가면 창을 닫고 새 기록에 적지 않는다', async () => {
     show();
     fireEvent.click(btn(m.deck.edit));
@@ -271,6 +308,7 @@ describe('육성 도우미 화면', () => {
     await act(async () => void (await S.startSession()));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(S.state.value.purpose).toBeNull();
+    (await import('@uma/ui')).toast.clear();
     // 새 기록에서 다시 열 수 있다
     fireEvent.click(btn(m.deck.edit));
     expect(screen.getByRole('dialog')).toBeTruthy();
