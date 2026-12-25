@@ -24,7 +24,14 @@ import {
   type RaisingRecord,
 } from './raising.ts';
 import { restoreRerolls } from './reroll/queue.ts';
-import { DRAFT_ID, OWNER_PREFIX, factorPrefs, ownerOf, type FactorPrefs } from './store.ts';
+import {
+  DRAFT_ID,
+  EDIT_OWNER,
+  OWNER_PREFIX,
+  factorPrefs,
+  ownerOf,
+  type FactorPrefs,
+} from './store.ts';
 
 const log = createLogger('factors');
 
@@ -83,6 +90,23 @@ async function swapRefs(
   for (const id of new Set(prev)) if (!keep.has(id)) await media.release(id, owner);
 }
 
+/**
+ * 사진은 잡았지만 레코드는 아직 쓰지 않았을 수 있는 소유자와 하는 일의 수. 시작 정리(`reconcileFactors`)가 고아로 보고
+ * 지우지 않게 표시한다(보관함의 D297과 같은 방식). 잠그지 않으므로 다른 작업이 기다리지 않는다.
+ */
+const holding = new Map<string, number>();
+
+export async function whileHolding<T>(owner: string, task: () => Promise<T>): Promise<T> {
+  holding.set(owner, (holding.get(owner) ?? 0) + 1);
+  try {
+    return await task();
+  } finally {
+    const left = holding.get(owner)! - 1;
+    if (left) holding.set(owner, left);
+    else holding.delete(owner);
+  }
+}
+
 /** 저장(검증 → 사진 참조 → 레코드). 같은 id면 덮어쓴다 */
 export async function saveIndividual(
   deps: FactorDeps,
@@ -92,9 +116,11 @@ export async function saveIndividual(
   const prev = await deps.individuals.get(next.id);
   if (!prev && (await deps.individuals.list()).length >= FACTOR_LIMITS.individuals)
     throw new Error(`개체는 최대 ${FACTOR_LIMITS.individuals}개입니다`);
-  await swapRefs(deps.media, ownerOf(next.id), mediaIdsOf(prev), mediaIdsOf(next));
-  await deps.individuals.put(next.id, next);
-  return next;
+  return whileHolding(ownerOf(next.id), async () => {
+    await swapRefs(deps.media, ownerOf(next.id), mediaIdsOf(prev), mediaIdsOf(next));
+    await deps.individuals.put(next.id, next);
+    return next;
+  });
 }
 
 /** 개체를 지우고 사진 참조를 놓는다(다른 기능이 쓰지 않으면 사진도 지워진다) */
@@ -119,14 +145,16 @@ export async function saveDraft(
 ): Promise<void> {
   const cur = await deps.draft.get();
   const next = FactorIndividual.parse(ind);
-  await swapRefs(deps.media, ownerOf(DRAFT_ID), mediaIdsOf(cur.individual), mediaIdsOf(next));
   // 영수증 표시는 보낼 때 새로 달고, 같은 개체를 다시 임시 저장할 때만 유지한다
   const receiptsFor = opts.receipts
     ? next.id
     : cur.receiptsFor === next.id
       ? cur.receiptsFor
       : undefined;
-  await deps.draft.set(receiptsFor ? { individual: next, receiptsFor } : { individual: next });
+  await whileHolding(ownerOf(DRAFT_ID), async () => {
+    await swapRefs(deps.media, ownerOf(DRAFT_ID), mediaIdsOf(cur.individual), mediaIdsOf(next));
+    await deps.draft.set(receiptsFor ? { individual: next, receiptsFor } : { individual: next });
+  });
 }
 
 /**
@@ -218,21 +246,25 @@ export async function addIndividualFromIntent(
 
 /**
  * 레코드가 가리키지 않는 '인자 평가 소유' 참조를 정리한다(앱 시작 때 한 번).
- * 뒤에서 도는 사이 새로 넣은 사진(startedAt 뒤)은 아직 레코드가 없을 뿐이라 건드리지 않는다.
+ * 뒤에서 도는 사이 편집기에 넣은 사진(startedAt 뒤)은 아직 저장하지 않았을 뿐이라 건드리지 않는다.
  */
 export async function reconcileFactors(
   deps: FactorDeps,
   startedAt = new Date().toISOString(),
 ): Promise<number> {
-  const live = new Set((await deps.individuals.list()).map((e) => ownerOf(e.id)));
+  // 순서가 중요하다: 사진 목록 → 저장 중인 것 → 레코드. 목록에 있는 사진은 레코드가 이미 있거나 저장 중이다
+  const infos = await deps.media.list();
+  const live = new Set(holding.keys());
+  for (const e of await deps.individuals.list()) live.add(ownerOf(e.id));
   if ((await deps.draft.get()).individual) live.add(ownerOf(DRAFT_ID));
   let released = 0;
-  for (const info of (await deps.media.list()).filter((x) => x.createdAt <= startedAt))
-    for (const owner of info.owners)
-      if (owner.startsWith(OWNER_PREFIX) && !live.has(owner)) {
-        await deps.media.release(info.id, owner);
-        released++;
-      }
+  for (const info of infos)
+    for (const owner of info.owners) {
+      if (!owner.startsWith(OWNER_PREFIX) || live.has(owner)) continue;
+      if (owner === EDIT_OWNER && info.createdAt >= startedAt) continue;
+      await deps.media.release(info.id, owner);
+      released++;
+    }
   return released;
 }
 
@@ -334,23 +366,24 @@ export function factorsBackupSlice(getDeps: () => FactorDeps): BackupSlice {
       await deps.individuals.clear();
       await deps.media.releaseOwners(OWNER_PREFIX);
       await deps.draft.set({ individual: null });
-      for (const ind of d.individuals) {
-        const images: string[] = [];
-        let composite = ind.composite;
-        for (const id of mediaIdsOf(ind)) {
-          const blob = blobs.get(d.media[id] ?? '');
-          try {
-            if (!blob) throw new Error('없음');
-            const info = await deps.media.put(blob, { id, owner: ownerOf(ind.id) });
-            if (composite?.mediaId === id) composite = { ...composite, mediaId: info.id };
-            else images.push(info.id);
-          } catch (e) {
-            log.warn('백업 사진을 복원하지 못했습니다', (e as Error).message);
-            if (composite?.mediaId === id) composite = null;
+      for (const ind of d.individuals)
+        await whileHolding(ownerOf(ind.id), async () => {
+          const images: string[] = [];
+          let composite = ind.composite;
+          for (const id of mediaIdsOf(ind)) {
+            const blob = blobs.get(d.media[id] ?? '');
+            try {
+              if (!blob) throw new Error('없음');
+              const info = await deps.media.put(blob, { id, owner: ownerOf(ind.id) });
+              if (composite?.mediaId === id) composite = { ...composite, mediaId: info.id };
+              else images.push(info.id);
+            } catch (e) {
+              log.warn('백업 사진을 복원하지 못했습니다', (e as Error).message);
+              if (composite?.mediaId === id) composite = null;
+            }
           }
-        }
-        await deps.individuals.put(ind.id, { ...ind, images, composite });
-      }
+          await deps.individuals.put(ind.id, { ...ind, images, composite });
+        });
       await restoreRerolls(deps, d.rerolls ?? []);
       await restoreRaisings(deps, d.raisings ?? []);
       await deps.prefs.set(d.prefs);
