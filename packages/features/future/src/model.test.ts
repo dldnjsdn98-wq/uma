@@ -682,9 +682,9 @@ describe('한국 서버 일정 보정(DOM-08)', () => {
     expect(get(40, edit(own))).toMatchObject(own);
     expect(get(40, edit({ end: '2028-01-09' })).end).toBe('2028-01-09');
     expect(get(40, edit({ end: null })).end).toBeNull();
-    // 시작일만 고쳤는데 보정으로 옮긴 종료일이 그보다 이르면 기간을 유지한다
-    const b = get(-40, edit({ start }));
-    expect(b).toMatchObject({ start, end: target.endKr });
+    // 시작일만 고친 예전 기록: 보정이 어느 쪽이든 데이터의 종료일 그대로
+    for (const days of [40, -40])
+      expect(get(days, edit({ start }))).toMatchObject({ start, end: target.endKr });
   });
 
   it('보정을 넘기면 일본 날짜가 있는 항목의 예상일이 보정만큼 옮겨지고, 확정·일본 날짜 없는 항목은 그대로', () => {

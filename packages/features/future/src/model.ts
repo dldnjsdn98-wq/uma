@@ -138,15 +138,10 @@ export function incomeWithOverrides(
   };
 }
 
-/**
- * 데이터 픽업의 종료일. 예상 픽업은 보정으로 시작일이 옮겨진 만큼 함께 옮긴다(확정이면 0일).
- * 사용자가 고친 시작일보다 일러지면 원래 기간을 유지한다.
- */
-function bannerEnd(b: FutureBanner, resolved: string | null, start: string): string | null {
+/** 데이터 픽업의 종료일. 예상 픽업은 보정으로 시작일이 옮겨진 만큼 함께 옮긴다(확정이면 그대로) */
+function shiftedEnd(b: FutureBanner, resolved: string | null): string | null {
   const from = b.dates.krDate ?? b.dates.krEstimated;
-  if (!b.endKr || !from || !resolved) return b.endKr;
-  const end = addDays(b.endKr, diffDays(resolved, from));
-  return end >= start ? end : addDays(start, diffDays(b.endKr, from));
+  return b.endKr && from && resolved ? addDays(b.endKr, diffDays(resolved, from)) : b.endKr;
 }
 
 export function planBanners(
@@ -162,12 +157,14 @@ export function planBanners(
     const resolved = resolve(b.dates);
     const date = e?.start ?? resolved.date;
     if (!date) return [];
+    // 시작일을 고쳤으면 보정을 따르지 않는다. 종료일도 데이터 값 그대로다(예전 기록은 시작일만 있다)
+    const end = e?.end !== undefined ? e.end : e?.start ? b.endKr : shiftedEnd(b, resolved.date);
     return [
       {
         id: b.id,
         name: b.name,
         start: date,
-        end: e?.end !== undefined ? e.end : bannerEnd(b, resolved.date, date),
+        end,
         // 사용자가 시작일을 고쳤으면 예상이 아니다
         estimated: e?.start ? false : resolved.estimated,
         freePulls: e?.freePulls ?? b.freePulls,
