@@ -128,6 +128,16 @@ describe('개체 저장·삭제와 사진 참조', () => {
     expect(await reconcileFactors(deps)).toBe(1);
     expect((await media.info(a.id))?.owners.sort()).toEqual([`factors:${ind.id}`, 'screens:x']);
   });
+  it('앱을 켜자마자 넣은 사진은 정리하지 않는다', async () => {
+    const { media, deps } = await setup();
+    const old = await media.put(png('old'), { owner: 'factors:edit' });
+    const cleaning = reconcileFactors(deps, new Date(Date.now() + 1000).toISOString());
+    await cleaning;
+    expect(await media.info(old.id)).toBeFalsy();
+    const fresh = await media.put(png('new'), { owner: 'factors:edit' });
+    expect(await reconcileFactors(deps, '2000-01-01T00:00:00.000Z')).toBe(0);
+    expect((await media.info(fresh.id))?.owners).toEqual(['factors:edit']);
+  });
 });
 
 describe('factors.addIndividual', () => {

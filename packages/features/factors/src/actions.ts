@@ -216,12 +216,18 @@ export async function addIndividualFromIntent(
   return { individualId: saved.id };
 }
 
-/** 레코드가 가리키지 않는 '인자 평가 소유' 참조를 정리한다(앱 시작 때 한 번) */
-export async function reconcileFactors(deps: FactorDeps): Promise<number> {
+/**
+ * 레코드가 가리키지 않는 '인자 평가 소유' 참조를 정리한다(앱 시작 때 한 번).
+ * 뒤에서 도는 사이 새로 넣은 사진(startedAt 뒤)은 아직 레코드가 없을 뿐이라 건드리지 않는다.
+ */
+export async function reconcileFactors(
+  deps: FactorDeps,
+  startedAt = new Date().toISOString(),
+): Promise<number> {
   const live = new Set((await deps.individuals.list()).map((e) => ownerOf(e.id)));
   if ((await deps.draft.get()).individual) live.add(ownerOf(DRAFT_ID));
   let released = 0;
-  for (const info of await deps.media.list())
+  for (const info of (await deps.media.list()).filter((x) => x.createdAt <= startedAt))
     for (const owner of info.owners)
       if (owner.startsWith(OWNER_PREFIX) && !live.has(owner)) {
         await deps.media.release(info.id, owner);

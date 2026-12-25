@@ -13,7 +13,7 @@ import {
 } from './actions.ts';
 import { ChipEditDialog } from './ChipEditDialog.tsx';
 import { useEditorState } from './editor-state.ts';
-import { normalizeForSave } from './editor.ts';
+import { joinSameNames, normalizeForSave } from './editor.ts';
 import { FactorsPanel } from './FactorsPanel.tsx';
 import { m } from './messages.ts';
 import { scoreIndividual } from './model.ts';
@@ -263,7 +263,7 @@ function Editor({
           catalog={cat}
           origin={origins.describe(editRow.id)}
           onClose={() => setEditing(null)}
-          onChange={(next) => change(next(ind))}
+          onChange={(next) => change(joinSameNames(next(ind), cat))}
         />
       )}
       <Dialog
