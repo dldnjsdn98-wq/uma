@@ -136,6 +136,23 @@
     display: none;
   }
 }
+/* 출주표: 턴 이름과 고르는 칸 */
+.training-entries,
+.training-entries__list {
+  display: grid;
+  gap: var(--uma-space-2);
+}
+.training-entries__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.training-entry {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--uma-space-2);
+}
 .training-sources {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));

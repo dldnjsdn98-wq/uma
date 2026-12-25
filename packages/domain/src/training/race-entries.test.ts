@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { isFactorRun, replay, type TrainingEntry, type TrainingEntryBody } from './index.ts';
+import type { Race } from '@uma/schema/data';
+import {
+  isFactorRun,
+  lastEntries,
+  raceTable,
+  replay,
+  withEntry,
+  type TrainingEntry,
+  type TrainingEntryBody,
+} from './index.ts';
 
 const run = (...bodies: TrainingEntryBody[]) =>
   replay(bodies.map((b, i) => ({ ...b, key: `m:${i}`, seq: i + 1, at: i }) as TrainingEntry));
@@ -55,5 +64,87 @@ describe('육성 목적', () => {
     expect(isFactorRun(run(deck, purpose('main')), factorDeck)).toBe(false);
     expect(isFactorRun(run(deck, purpose('factor')), mainDeck)).toBe(true);
     expect(isFactorRun(run(deck, purpose('factor'), purpose(null)), mainDeck)).toBe(false);
+  });
+});
+
+describe('출주표를 고칠 목록', () => {
+  const race = (id: string, over: Partial<Race>, ...turns: number[]) =>
+    ({
+      id,
+      nameKo: id,
+      grade: 'G1',
+      terrain: 'turf',
+      distance: 1600,
+      schedule: turns.map((t) => ({
+        year: Math.floor((t - 1) / 24) + 1,
+        month: Math.floor(((t - 1) % 24) / 2) + 1,
+        half: ((t - 1) % 2) + 1,
+      })),
+      ...over,
+    }) as Race;
+  const RACES = [
+    race('op', { grade: 'OP' }, 20, 30),
+    race('g3', { grade: 'G3' }, 30),
+    race('g1', {}, 30, 54),
+    race('dirt', { terrain: 'dirt' }, 30, 60),
+    race('long', { distance: 3000 }, 44),
+    race('early', {}, 12),
+  ];
+  const aptitudes = { turf: 7, dirt: 1, short: 1, mile: 8, middle: 7, long: 6 };
+  const table = (...a: Parameters<typeof raceTable> extends [unknown, ...infer R] ? R : never) =>
+    raceTable(RACES, ...a).map((x) => [x.turn, x.races.map((r) => r.id), x.picked]);
+
+  it('적성에 맞는 G1~G3만 턴 순, 등급 순으로. 데뷔 전 턴은 없다', () => {
+    expect(table([], { aptitudes })).toEqual([
+      [30, ['g1', 'g3'], null],
+      [54, ['g1'], null],
+    ]);
+  });
+
+  it('거르기를 풀면 나머지도 나온다. 육성마를 모르면 적성으로 거르지 않는다', () => {
+    expect(table([], { aptitudes, minor: true }).map((x) => x[1])).toEqual([
+      ['op'],
+      ['g1', 'g3', 'op'],
+      ['g1'],
+    ]);
+    expect(table([]).map((x) => x[0])).toEqual([30, 44, 54, 60]);
+  });
+
+  it('고른 레이스는 거르기와 관계없이 보인다. 자료에 없는 것도 줄은 남긴다', () => {
+    const picked = [
+      { turn: 40, raceId: 'gone' },
+      { turn: 60, raceId: 'dirt' },
+    ];
+    expect(table(picked, { aptitudes }).filter((x) => x[2])).toEqual([
+      [40, [], 'gone'],
+      [60, ['dirt'], 'dirt'],
+    ]);
+  });
+
+  it('한 턴만 바꾸거나 뺀다', () => {
+    const a = withEntry([{ turn: 54, raceId: 'g1' }], 30, 'g3');
+    expect(a.map((e) => e.raceId)).toEqual(['g3', 'g1']);
+    expect(withEntry(a, 30, 'g1').map((e) => e.raceId)).toEqual(['g1', 'g1']);
+    expect(withEntry(a, 54, null)).toEqual([{ turn: 30, raceId: 'g3' }]);
+  });
+});
+
+describe('지난 육성에서 불러오기', () => {
+  const past = (day: number, trainee: string, ...bodies: TrainingEntryBody[]) => ({
+    createdAt: `2026-12-${day}T00:00:00Z`,
+    trainee,
+    log: bodies.map((b, i) => ({ ...b, key: `m:${i}`, seq: i + 1, at: i }) as TrainingEntry),
+  });
+  it('같은 육성마의 가장 최근 것. 비어 있는 것과 다른 육성마의 것은 건너뛴다', () => {
+    const runs = [
+      past(11, '100101', entries([30, 'old'])),
+      past(13, '100101', entries([30, 'first']), entries([31, 'last'])),
+      past(14, '100101', entries([30, 'x']), entries()),
+      past(15, '100101'),
+      past(16, '100201', entries([30, 'other'])),
+    ];
+    expect(lastEntries(runs, '100101')).toEqual([{ turn: 31, raceId: 'last' }]);
+    expect(lastEntries(runs, '100301')).toBeNull();
+    expect(lastEntries(runs, null)).toBeNull();
   });
 });
