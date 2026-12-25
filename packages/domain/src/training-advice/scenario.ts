@@ -46,7 +46,7 @@ export type ScenarioPlan = IslandPlan;
 export const scenarioPlan = (menus: readonly TrainingMenuRead[]): ScenarioPlan | null =>
   islandPlan(menus);
 
-/** 시나리오에만 있는 행동. friends = 눌러 본 훈련의 가장 많은 우정 서포트 */
+/** 시나리오에만 있는 행동. friends = 눌러 본 훈련의 가장 많은 우정 서포트(우정을 껐으면 null) */
 export const scenarioSpecial = (i: AdviceInput, friends: number | null) =>
   islandSpecial(i, friends);
 

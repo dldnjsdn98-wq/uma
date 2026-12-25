@@ -52,7 +52,16 @@ export const m = {
     failed: '게임 화면을 연결하지 못했어요',
     pickTitle: '게임 창 고르기',
     pickEmpty: '캡처할 수 있는 창이 없어요',
-    privacy: '화면은 기기 안에서만 읽고 저장하지 않아요',
+    privacy: '화면은 기기 안에서만 읽어요. [지금 화면 저장]을 누를 때만 이 기기의 보관함에 남겨요',
+    snapshot: {
+      action: '지금 화면 저장',
+      name: '게임 화면',
+      saved: (sec: number) =>
+        sec < 5 ? '보관함에 저장했어요' : `${sec}초 전 화면을 보관함에 저장했어요`,
+      none: '저장할 게임 화면이 아직 없어요',
+      stale: '게임 화면이 한동안 오지 않아 저장하지 않았어요',
+      failed: '화면을 저장하지 못했어요',
+    },
   },
   tabs: {
     progress: '진행',

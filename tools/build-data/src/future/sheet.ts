@@ -25,6 +25,7 @@ import type {
   Resources,
   RewardTable,
   RewardTableId,
+  SourceRef,
 } from '@uma/schema/data';
 import {
   FutureBannersFile as BannersSchema,
@@ -313,6 +314,17 @@ function readRules(book: Map<string, Sheet>): IncomeRule[] {
   ];
 }
 
+/**
+ * 시트의 근거 링크(H열). GameWith는 자동 수집을 자제해 달라고 안내하므로 링크를 싣지 않고
+ * 값의 출처인 사용자 시트를 적는다(사용자 결정 2026-12-25)
+ */
+export function sheetSources(url: string | null | undefined, checkedAt: string): SourceRef[] {
+  if (!url?.startsWith('http')) return [];
+  return /^https?:\/\/([\w-]+\.)*gamewith\.(?:jp|net)(?:[/:?#]|$)/i.test(url)
+    ? [{ name: '사용자 시트 「말딸 미래시 계산기」', checkedAt }]
+    : [{ name: '시트 출처', url }];
+}
+
 /** 날짜형 수입원 시트의 항목 */
 function readDatedItems(book: Map<string, Sheet>, checkedAt: string): IncomeItem[] {
   const items: IncomeItem[] = [];
@@ -327,14 +339,14 @@ function readDatedItems(book: Map<string, Sheet>, checkedAt: string): IncomeItem
       const formula = sheet.get(`D${r}`)?.f ?? '';
       const table = TABLE_BY_RANGE.find(([re]) => re.test(formula))?.[1];
       const value = res(Object.fromEntries(cols.map((c) => [RES_OF[c], numAt(sheet, `${c}${r}`)])));
-      const url = str(sheet, `H${r}`);
+      const sources = sheetSources(str(sheet, `H${r}`), checkedAt);
       items.push({
         id: `${category}-${jp ?? kr}-${shortHash(title)}`,
         category,
         name: koName(title),
         dates: krDates(kr, jp, checkedAt),
         reward: table ? { kind: 'table', table } : { kind: 'fixed', value },
-        ...(url?.startsWith('http') ? { sources: [{ name: '시트 출처', url }] } : {}),
+        ...(sources.length ? { sources } : {}),
       });
     }
   }

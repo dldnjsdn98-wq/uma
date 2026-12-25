@@ -1,9 +1,10 @@
 import { useState } from 'preact/hooks';
 import { kstDate } from '@uma/core';
 import { Button, Dialog, EmptyState, Field, Input, toast } from '@uma/ui';
-import { commit, store } from './actions.ts';
+import { commit, store, withinLimit } from './actions.ts';
 import type { PlannerCtx } from './context.ts';
 import { m } from './messages.ts';
+import { SLOT_MAX } from './store.ts';
 
 /** 저장 슬롯(PLN-12): 이름 붙인 트리·설정 스냅샷. 불러오기는 되돌릴 수 있다 */
 export function SlotsDialog({
@@ -16,7 +17,8 @@ export function SlotsDialog({
   onClose: () => void;
 }) {
   const [name, setName] = useState('');
-  const save = () => {
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
     const slot = {
       id: `slot-${Date.now().toString(36)}`,
       name: name.trim() || `${m.slots.title} ${ctx.state.slots.length + 1}`,
@@ -24,8 +26,13 @@ export function SlotsDialog({
       draft: [...ctx.state.draft],
       settings: { ...ctx.state.settings },
     };
-    void store((s) => ({ slots: [slot, ...s.slots].slice(0, 50) }));
-    setName('');
+    setSaving(true);
+    const saved = await store((s) => ({
+      slots: withinLimit([slot, ...s.slots], SLOT_MAX, m.slots.full),
+    }));
+    setSaving(false);
+    if (!saved) return;
+    setName((n) => (n === name ? '' : n)); // 그사이 이어 친 이름은 남긴다
     toast.success(m.slots.saved);
   };
   return (
@@ -35,7 +42,7 @@ export function SlotsDialog({
           <Field label={m.slots.name}>
             {(id) => <Input id={id} value={name} maxLength={80} onChange={setName} />}
           </Field>
-          <Button variant="primary" onClick={save}>
+          <Button variant="primary" disabled={saving} onClick={() => void save()}>
             {m.actions.save}
           </Button>
         </div>

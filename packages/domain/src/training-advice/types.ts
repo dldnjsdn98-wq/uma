@@ -1,5 +1,5 @@
 import type { IslandSpecial, TrainingIsland, TrainingPartner } from '@uma/schema/capture';
-import type { Race } from '@uma/schema/data';
+import type { GimmickAction, Race } from '@uma/schema/data';
 import type { SkillGrade } from '@uma/schema/goal';
 import type { BudgetSkills } from '../budget/index.ts';
 import type { DistanceType } from '../race/index.ts';
@@ -79,6 +79,8 @@ export interface AdviceInput {
   /** 육성 일정이 있는 레이스와 육성마 카드의 적성(7 = A). 못 읽었으면 없음 */
   races?: readonly Race[];
   aptitudes?: Aptitudes | null;
+  /** 이번 턴의 기믹 가운데 보이는 것(사용자가 고친 값). actions = 그 턴에 할 행동(앞이 추천, 뒤가 대안) */
+  gimmicks?: readonly { name: string; actions?: readonly GimmickAction[] }[];
 }
 
 export interface StatGap {
@@ -157,10 +159,9 @@ export interface RaceChoice {
   kind: 'race';
   /**
    * goal = 목표의 팬 수가 모자람, first = 시나리오가 훈련보다 레이스를 먼저 둠, fans = 팬 수 기준이 남음,
-   * weak = 눌러 본 훈련에 우정·쌓기·핵심 힌트가 없음, lonely = 우정 훈련의 서포트가 모자람,
-   * quiet = 훈련이 마땅치 않을 때 외출보다 나은 레이스
+   * weak = 눌러 본 훈련에 우정·쌓기·핵심 힌트가 없음
    */
-  why: 'goal' | 'first' | 'fans' | 'weak' | 'lonely' | 'quiet';
+  why: 'goal' | 'first' | 'fans' | 'weak' | 'gimmick';
   /** goal: 목표까지 맞는 레이스가 열리는 턴이 이번뿐 */
   last: boolean;
   /** goal: 모자란 팬 수 */
@@ -169,6 +170,8 @@ export interface RaceChoice {
   milestone: FanMilestone | null;
   /** 이기면 쓰는 체력. 확인하지 못한 시나리오면 null */
   cost: number | null;
+  /** 이어 나가면 불이익이 있을 수 있는 턴. 지금 몇 번째인지는 모른다 */
+  streakRisk: boolean;
   terrain: Race['terrain'];
   distance: DistanceType;
   /** 이번 턴의 맞는 레이스(등급 순) */
@@ -192,47 +195,45 @@ export interface ScenarioStyle {
   firstRace?: Race['grade'];
   /** 눌러 본 훈련에 우정·쌓기·핵심 힌트가 없을 때 대안으로 낼 레이스의 가장 낮은 등급 */
   weakRace?: Race['grade'];
-  /** 우정 훈련의 서포트가 이보다 적으면 레이스나 외출이 대안 */
-  lonelyBelow?: number;
-  /** 누를 이유가 있는 훈련이 없으면 맞는 레이스가 외출보다 먼저, 있으면 대안 */
-  quietRace?: true;
+  /** 건설 Pt가 있어 평가회가 빠듯하면 휴식을 대안으로 내지 않는다 */
+  restBuildsNothing?: true;
   /** 고유 스킬이 총 팬 수로 오름 */
   fans?: true;
   /** 이기면 쓰는 체력 */
   raceCost?: number;
-  /** 체력이 낮을 때 실패율 0%인 지능이 휴식의 대안 */
-  witInstead?: true;
 }
 
 /** 턴 범위(양 끝 포함). 한 해 24턴, 한 달 2턴 */
 export type Turns = readonly [from: number, to: number];
 
-/** 이번 턴에 할 수 있는 행동 하나와 그 이유 */
-export type TurnChoice =
+/** 이번 턴에 할 수 있는 행동 하나와 그 이유. gimmick = 이 행동을 권하는 이번 턴 기믹의 이름(GDE-04) */
+export type TurnChoice = Action & { gimmick?: string };
+
+/** why가 gimmick이면 기믹이 권해서이고 다른 이유는 없다 */
+type Action =
   /** minFail = 눌러 본 훈련의 가장 낮은 실패율. 안 눌러 봤거나 못 읽었으면 null */
   | { kind: 'rest'; why: 'energy'; energy: number; minFail: number | null }
   | { kind: 'rest'; why: 'camp'; energy: number }
+  | { kind: 'rest'; why: 'gimmick' }
+  | { kind: 'outing'; why: 'gimmick' }
   /** 합숙 중에는 외출이 없고 휴식이 의욕도 올린다 */
   | { kind: 'rest'; why: 'mood'; mood: Mood }
-  /** low = 의욕이 낮음, weak = 훈련이 약한 턴(시나리오 규칙) */
-  | { kind: 'outing'; why: 'low' | 'weak'; mood: Mood }
-  /** 휴식과 일반 외출이 없는 시나리오에서 체력을 채워 두는 외출 */
-  | { kind: 'outing'; why: 'refill'; energy: number }
+  | { kind: 'outing'; why: 'low'; mood: Mood }
+  /** 휴식과 일반 외출이 없는 시나리오에서 체력을 채워 두는 외출. 기믹이 권하는데 체력을 못 읽었으면 null */
+  | { kind: 'outing'; why: 'refill'; energy: number | null }
   | RaceChoice
   /**
-   * 무인도의 섬 특훈. friendship = 우정 훈련이 충분히 모임, expiring = 다음 특훈권이 이번이나 다음 훈련에 나옴,
-   * spare = 우정이 더 많은 훈련이 있어 특훈권을 아껴도 됨(다른 대안이 없을 때의 대안).
-   * soon = 다음 특훈권이 이번이나 다음 훈련에 나옴. friends = 단추의 `우정 n명`. hint = 단추의 `!`
+   * 무인도의 섬 특훈. friendship = 우정 훈련이 충분히 모임, expiring = 다음 특훈권이 이번이나 다음 훈련에 나옴, camp = 클래식
+   * 합숙 전에 다 쓰기, spare = 아껴도 됨(다른 대안이 없을 때의 대안). friends = 단추의 `우정 n명`. hint = 단추의 `!`
    */
   | {
       kind: 'special';
-      why: 'friendship' | 'expiring' | 'spare';
+      why: 'friendship' | 'expiring' | 'camp' | 'spare';
       friends: number | null;
       hint: boolean;
-      soon: boolean;
     }
   /** 아직 안 눌러 본 훈련을 눌러 보기: 우정 훈련(무지개 테두리)이거나 `!`가 떴고 덱에 핵심 힌트(names)가 남음 */
-  | { kind: 'press'; why: 'friendship' | 'hint'; stats: StatName[]; names: string[] }
+  | { kind: 'press'; why: 'friendship' | 'hint' | 'gimmick'; stats: StatName[]; names: string[] }
   | {
       kind: 'training';
       facts: TrainingFacts;
@@ -244,8 +245,6 @@ export type TurnChoice =
       onlySafe: boolean;
       /** 눌러 본 다른 훈련보다 모든 점에서 낫거나 같음 */
       best: boolean;
-      /** 휴식 대신 낼 수 있음(실패율 0%인 지능) */
-      instead?: true;
       /** 대안일 때: 추천보다 나은 점(by = 그 차이)과 못한 점 */
       versus?: { better: TrainingPoint; by: number | null; worse: TrainingPoint };
     };

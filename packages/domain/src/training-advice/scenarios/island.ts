@@ -3,14 +3,20 @@
  * 근거를 확인하지 못해 말하지 않는다. 값의 근거는 게임 화면이다(docs/reviews/2026-12-24-APK130-실기기-점검.md)
  */
 import type { StatName } from '../../training/index.ts';
-import { ONE_TICKET_LAST_TURN, SPECIAL_FRIENDS } from '../limits.ts';
+import {
+  ONE_TICKET_LAST_TURN,
+  SPECIAL_FRIENDS,
+  SPECIAL_FRIENDS_BEFORE_EVAL,
+  LAST_TURN_BEFORE_CAMP,
+} from '../limits.ts';
 import type { Advice, AdviceInput, ScenarioStyle, TrainingMenuRead, TurnChoice } from '../types.ts';
 
 /**
- * 게임위드 499493 https://gamewith.jp/uma-musume/article/show/499493 (일본 서버, 2026-12-25 확인) "友情0~1人の通常トレーニングでは
- * あまりステが伸びないため、その場合はレース出走でスキルPtを稼いだり、お出かけを"
+ * 팬 수 기준은 GameTora https://gametora.com/umamusume/design-your-island (2026-12-25 확인). 나머지는 `limits.ts`의 [무인도] 영상:
+ * 우정 훈련이 적을 때는 스킬 Pt가 적은 훈련보다 레이스가 낫다 [H 3:56], 건설 Pt는 훈련·레이스로 얻고 휴식으로는 얻지 못한다 [G 7:42].
+ * '적을 때'의 수는 말하지 않아, 눌러 본 훈련에 우정·쌓기·핵심 힌트가 하나도 없을 때로 본다
  */
-export const island: ScenarioStyle = { lonelyBelow: 2, fans: true };
+export const island: ScenarioStyle = { weakRace: 'Pre-OP', restBuildsNothing: true, fans: true };
 
 export interface IslandGain {
   stat: StatName;
@@ -72,30 +78,38 @@ export const islandDeadline = (i: AdviceInput): Extract<Advice, { kind: 'island-
 };
 
 /**
- * 섬 특훈을 쓸 때. 근거는 위의 게임위드 499493: 모든 스탯이 오르고, 우정 훈련이 2~3명 이상일 때를 노리되, 다음 특훈권까지 아끼면
- * 버려진다. 첫 특훈은 바로 써도 된다지만 첫 특훈인지 화면으로 알 수 없어 넣지 않는다
- * @param pressed 눌러 본 훈련의 가장 많은 우정 서포트. 섬 특훈보다 많으면 그 훈련이 먼저다(spare). 우정을 껐으면
- *   null이고, 우정을 이유로 권하지 않는다
+ * 섬 특훈을 쓸 때(근거는 `limits.ts`의 [무인도]). 바다의 집을 짓기 전에는 아끼지 않는다지만 지었는지 화면으로 알 수 없어 넣지 않는다
+ * @param pressed 눌러 본 훈련의 가장 많은 우정 서포트. 섬 특훈보다 많으면 그 훈련이 먼저다. 우정을 껐으면 null이고, 우정을
+ *   이유로 권하지 않는다
  */
 export function islandSpecial(
   i: AdviceInput,
   pressed: number | null,
 ): Extract<TurnChoice, { kind: 'special' }> | null {
-  const turn = i.turn?.turn ?? 0;
+  const { turn = 0, turnsLeft = null } = i.turn ?? {};
   if (turn <= 0) return null;
   // 단추는 어느 훈련을 눌러도 같다. 나중에 읽은 것이 맞고, 못 읽은 칸만 앞에서 채운다
   const seen = (i.menus ?? []).flatMap((r) => r.islandSpecial ?? []);
   if (seen.at(-1)?.state !== 'ready') return null;
   const friends = seen.findLast((x) => x.friends != null)?.friends ?? null;
   const hint = seen.findLast((x) => x.hint != null)?.hint === true;
+  const base = { kind: 'special' as const, friends, hint };
   const plan = islandPlan(i.menus ?? []);
+  const evalTurns = plan?.evalTurns ?? null;
   const next = plan && !plan.done ? (turnsTo('ticket', plan) ?? turnsTo('plan', plan)) : null;
-  // 평가회가 먼저 오면 이 계획에서는 특훈권에 닿지 못한다
-  const left = Math.min(2, plan?.evalTurns ?? 2);
-  const soon = turn <= ONE_TICKET_LAST_TURN && next != null && next <= left;
-  const base = { kind: 'special' as const, friends, hint, soon };
+  // 평가회가 먼저 오면 이 계획에서는 다음 특훈권에 닿지 못한다
+  const soon = turn <= ONE_TICKET_LAST_TURN && next != null && next <= Math.min(2, evalTurns ?? 2);
+  // 다음 턴이 레이스 날이면 이번이 마지막이다
+  const lastTurn = (t: number) => turn === t || (turn === t - 1 && turnsLeft === 1);
+  const lastBeforeCamp = lastTurn(LAST_TURN_BEFORE_CAMP);
   const enough = pressed != null && friends != null && friends >= SPECIAL_FRIENDS;
-  if (enough && (soon || friends >= pressed)) return { ...base, why: 'friendship' };
-  if (enough) return { ...base, why: 'spare' };
-  return soon ? { ...base, why: 'expiring' } : null;
+  // 평가회 직전에 계획을 이미 채웠으면 다음 계획에 쓰고, 시니어 합숙 전에는 한 장 남긴다
+  const wait =
+    ((!!plan?.done && evalTurns === 1) || lastTurn(ONE_TICKET_LAST_TURN)) &&
+    (friends ?? 0) < SPECIAL_FRIENDS_BEFORE_EVAL;
+  // 때가 있는 것이 우정 수보다 급한 이유다
+  if (lastBeforeCamp) return { ...base, why: 'camp' };
+  if (soon) return { ...base, why: 'expiring' };
+  if (!enough) return null;
+  return { ...base, why: friends >= pressed && !wait ? 'friendship' : 'spare' };
 }

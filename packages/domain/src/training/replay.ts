@@ -515,8 +515,11 @@ function applySkillSeen(r: Replay, e: EntryOf<'skill-seen'>): void {
   if (e.hintLv == null && known && known.hintLv > 0) return;
   // 사용자가 정했거나 스킬 화면에서 또렷이 읽은 힌트는 흐린 읽기로 되돌리지 않는다(D208).
   // 이벤트 결과로만 센 힌트는 놓친 것이 있을 수 있어, Lv이 다르면 읽은 값을 쓰고 확인을 받는다
-  if (!sure && known && !known.uncertain && known.hintLv > 0)
-    if (known.manual || r.rows.has(id) || known.hintLv === hintLv) return;
+  // 사용자가 0으로 지운 것도 정한 것이다(D246)
+  if (!sure && known && !known.uncertain) {
+    if (known.manual) return;
+    if (known.hintLv > 0 && (r.rows.has(id) || known.hintLv === hintLv)) return;
+  }
   // 앞서 비용 없이 ○로 읽은 줄이 사실은 ◎였다: 그 힌트는 없던 것이다
   if (sure && found?.instead && r.rows.get(found.instead) === false) {
     r.hints.delete(found.instead);

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "6c56c07f69f2430eaaa659ce37c9d50d68f8da8b8ee1bd7cd63824260e4b24b5",
+  "contentHash": "cf28d988db70ad070c1a65b3f69d2d48037e30f5790f2f608b699be39ee4ba20",
   "files": [
     {
       "path": "affinity.json",
@@ -5164,8 +5164,8 @@
     },
     {
       "path": "future/events.json",
-      "bytes": 122170,
-      "sha256": "c523a13b5af1715cca551875118397b1d137d34e1ebd5bc4b383e769e7211253",
+      "bytes": 122188,
+      "sha256": "c065d59992e9d1cedf80cfe0ebed133f65d98f5c4581b2c42943ca9ab83b051a",
       "items": 179
     },
     {
@@ -5176,8 +5176,8 @@
     },
     {
       "path": "future/income.json",
-      "bytes": 203249,
-      "sha256": "bf2bfe8c2d5093cbf3a2121f85c937bf6dc5c690efc6c636fad055ebf722fc96",
+      "bytes": 203295,
+      "sha256": "37cbcc302b6853e19893377a920d5a1747dfca0b3d47f0c0e560132c30c024b6",
       "items": 641
     },
     {
@@ -5199,16 +5199,22 @@
       "items": null
     },
     {
+      "path": "guides/cm40/youtube.json",
+      "bytes": 7953,
+      "sha256": "b2c7e87b4502693568bf512104b6e896747b17b281463a902231f5f39c81621e",
+      "items": null
+    },
+    {
       "path": "guides/manifest.json",
-      "bytes": 2467,
-      "sha256": "ea84dd337076815b78523f38ce5a55c80632d10ccc33644228ad2daa4d06f3fd",
-      "items": 3
+      "bytes": 2971,
+      "sha256": "5dee2ed8c34bede11804814074d79fd75281a84682ad33af6b0576bb5712b194",
+      "items": 4
     },
     {
       "path": "guides/scenario-gimmicks.json",
-      "bytes": 13979,
-      "sha256": "0924688cc4fa4f7eecbef19329ed7e435bea5939070072d26a24594d0a3e65a8",
-      "items": 27
+      "bytes": 18845,
+      "sha256": "43ca23d392e49066f773577136b097f92739edb47c077c2a1a191346a52ec0a9",
+      "items": 37
     },
     {
       "path": "inherited-skills.json",
@@ -5224,8 +5230,8 @@
     },
     {
       "path": "limit-break.json",
-      "bytes": 1405,
-      "sha256": "ecdfd0d1288a59d8183cbe008b590335062f87704669169942224814e6aa734b",
+      "bytes": 1499,
+      "sha256": "900cb3ad4527181a81733f410b449ba03d7d657587052d58a3cd4f1aae770af8",
       "items": 3
     },
     {

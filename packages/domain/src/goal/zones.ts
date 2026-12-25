@@ -150,7 +150,8 @@ function termSpans(t: Term, c: CourseAnalysis, branch: readonly Term[]): Span[] 
     case 'corner':
     case 'corner_random': {
       if (c.estimated) return null;
-      if (value === 0 && op === '==') return straightsOrGaps();
+      // 직선 목록에는 출발 직후 등이 빠진 코스가 있다(D326). 이 조건은 "코너가 아님"이라 코너의 나머지를 쓴다
+      if (value === 0 && op === '==') return complement(c.corners, L);
       if ((value === 0 && op === '!=') || (op === '>=' && value <= 1)) return [...c.corners];
       return corners((n) => cmp(n, op as Op, value));
     }

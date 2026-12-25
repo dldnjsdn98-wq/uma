@@ -29,6 +29,11 @@
         "사타케 메이와 외출",
         "휴식"
       ],
+      "actions": [
+        {
+          "kind": "outing"
+        }
+      ],
       "reason": "원정 첫 턴 휴식은 스탯·적성 포인트 손해가 크다",
       "source": "https://uma.inven.co.kr/dataninfo/guide/?bidx=301688",
       "checkedAt": "2026-12-14"
@@ -236,6 +241,121 @@
       "reason": "후반엔 노랑으로 강제 우정 훈련. 지식표 1·5번 색을 맞춘다",
       "source": "https://uma.inven.co.kr/dataninfo/guide/?bidx=296470",
       "checkedAt": "2026-12-14"
+    },
+    {
+      "id": "plan-1",
+      "scenarioId": "mujinto",
+      "name": "건설 계획 1",
+      "timing": {
+        "kind": "turns",
+        "from": 2,
+        "to": 3
+      },
+      "choices": [
+        "스피드 1, 스태미나 1, 파워 1, 근성 1"
+      ],
+      "reason": "숫자는 시설 레벨. 건설 계획은 모두 다섯 번 세운다",
+      "source": "https://www.youtube.com/watch?v=DE7SQj11Wkk",
+      "checkedAt": "2026-12-25"
+    },
+    {
+      "id": "plan-2",
+      "scenarioId": "mujinto",
+      "name": "건설 계획 2(데뷔전 뒤)",
+      "timing": {
+        "kind": "turns",
+        "from": 12,
+        "to": 13
+      },
+      "choices": [
+        "바다의 집 1, 지능 1",
+        "스피드 2",
+        "스태미나나 근성 2"
+      ],
+      "reason": "숫자는 시설 레벨. 건설 계획은 모두 다섯 번 세운다",
+      "source": "https://www.youtube.com/watch?v=DE7SQj11Wkk",
+      "checkedAt": "2026-12-25"
+    },
+    {
+      "id": "plan-3",
+      "scenarioId": "mujinto",
+      "name": "건설 계획 3(주니어 12월 뒤)",
+      "timing": {
+        "kind": "turns",
+        "from": 24,
+        "to": 25
+      },
+      "choices": [
+        "스피드 3",
+        "스태미나나 근성 3(본능)"
+      ],
+      "reason": "숫자는 시설 레벨. 건설 계획은 모두 다섯 번 세운다",
+      "source": "https://www.youtube.com/watch?v=DE7SQj11Wkk",
+      "checkedAt": "2026-12-25"
+    },
+    {
+      "id": "plan-4",
+      "scenarioId": "mujinto",
+      "name": "건설 계획 4(클래식 6월 뒤)",
+      "timing": {
+        "kind": "turns",
+        "from": 36,
+        "to": 37
+      },
+      "choices": [
+        "계획 3에서 올린 시설을 4로(본능)"
+      ],
+      "reason": "숫자는 시설 레벨. 건설 계획은 모두 다섯 번 세운다",
+      "source": "https://www.youtube.com/watch?v=DE7SQj11Wkk",
+      "checkedAt": "2026-12-25"
+    },
+    {
+      "id": "plan-5",
+      "scenarioId": "mujinto",
+      "name": "건설 계획 5(클래식 12월 뒤)",
+      "timing": {
+        "kind": "turns",
+        "from": 48,
+        "to": 49
+      },
+      "choices": [
+        "계획 4에서 올린 시설을 5로(본능)"
+      ],
+      "reason": "숫자는 시설 레벨. 건설 계획은 모두 다섯 번 세운다",
+      "source": "https://www.youtube.com/watch?v=DE7SQj11Wkk",
+      "checkedAt": "2026-12-25"
+    },
+    {
+      "id": "classic-camp-ticket",
+      "scenarioId": "mujinto",
+      "name": "클래식 합숙 전 섬 특훈권",
+      "timing": {
+        "kind": "turns",
+        "from": 35,
+        "to": 36
+      },
+      "choices": [
+        "가진 특훈권 모두 쓰기"
+      ],
+      "reason": "시니어 합숙 전까지는 한 장만 가질 수 있다",
+      "source": "https://www.youtube.com/watch?v=N7NIjn1gxjs",
+      "checkedAt": "2026-12-25"
+    },
+    {
+      "id": "senior-camp-ticket",
+      "scenarioId": "mujinto",
+      "name": "시니어 합숙 전 섬 특훈권",
+      "timing": {
+        "kind": "turns",
+        "from": 59,
+        "to": 60
+      },
+      "choices": [
+        "특훈권 1장 남기기"
+      ],
+      "reason": "합숙 뒤에 받는 2장과 합쳐 3장을 쓴다",
+      "source": "https://www.youtube.com/watch?v=BxZTbWN2iM0",
+      "checkedAt": "2026-12-25"
     },
     {
       "id": "senior-link-skill",
@@ -450,6 +570,55 @@
       "reason": "시니어 12월 후반까지 팬 12만이면 레벨업(더트 특화는 8만)",
       "source": "https://gametora.com/umamusume/great-food-festival",
       "checkedAt": "2026-12-14"
+    },
+    {
+      "id": "unique-lv-feb",
+      "scenarioId": "onsen",
+      "name": "고유 스킬 Lv업: 팬 6만",
+      "timing": {
+        "kind": "turns",
+        "from": 51,
+        "to": 51
+      },
+      "choices": [
+        "팬 6만 이상"
+      ],
+      "reason": "시니어 2월 전반까지 팬 6만이면 고유 스킬 레벨업(더트 특화는 4만)",
+      "source": "https://gametora.com/umamusume/yukoma-hot-springs",
+      "checkedAt": "2026-12-25"
+    },
+    {
+      "id": "unique-lv-apr",
+      "scenarioId": "onsen",
+      "name": "고유 스킬 Lv업: 팬 7만·이사장 우정",
+      "timing": {
+        "kind": "turns",
+        "from": 55,
+        "to": 55
+      },
+      "choices": [
+        "팬 7만 이상",
+        "아키카와 이사장 우정 게이지 초록"
+      ],
+      "reason": "시니어 4월 전반까지 두 조건을 채우면 레벨업(더트 특화는 팬 6만)",
+      "source": "https://gametora.com/umamusume/yukoma-hot-springs",
+      "checkedAt": "2026-12-25"
+    },
+    {
+      "id": "unique-lv-dec",
+      "scenarioId": "onsen",
+      "name": "고유 스킬 Lv업: 팬 12만",
+      "timing": {
+        "kind": "turns",
+        "from": 72,
+        "to": 72
+      },
+      "choices": [
+        "팬 12만 이상"
+      ],
+      "reason": "시니어 12월 후반까지 팬 12만이면 레벨업(더트 특화는 8만)",
+      "source": "https://gametora.com/umamusume/yukoma-hot-springs",
+      "checkedAt": "2026-12-25"
     }
   ]
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { buildAffinityIndex } from '../affinity/index.ts';
 import { makeWorld } from '../lineage/fixture.test-util.ts';
 import { draftFromPlan, fillDraft, individualKey } from '../lineage/index.ts';
 import {
@@ -19,6 +20,8 @@ import {
   toIndividualSource,
   type SearchInput,
 } from './index.ts';
+import { createPreciseSpace } from './precise-space.ts';
+import { prepare } from './prepare.ts';
 
 const race = { surface: 'turf' as const, distance: 2400, pace: '2' as const };
 const { cards, affinity } = makeWorld(18);
@@ -290,5 +293,140 @@ describe('상성 반영 확보 확률과 도달 가능 상한(B안)', () => {
     expect(out.alternatives[0]!.objective!.total).toBeGreaterThanOrEqual(
       fast.objective!.total - 1e-9,
     );
+  });
+});
+
+describe('정밀 탐색의 상한(D277)', () => {
+  // 모든 조합의 2인·3인 상성이 60: 상성 배율이 기준(1)보다 크다
+  const close = buildAffinityIndex({
+    items: [{ id: '1', point: 60, members: cards.map((c) => c.characterId) }],
+  });
+  const targets = [{ id: 's', name: '목표', value: 1, cards: [cards[5]!.id] }];
+  const options = { weights: OBJECTIVE_PRESETS.skill, runner: cards[0]!, race, targets };
+
+  it.each([
+    ['후보 풀 있음', cards.map((c) => ({ card: c, key: c.id }))],
+    ['후보 풀 없음', undefined],
+  ])('완성 배치의 상한은 실제 점수보다 작지 않다: %s', (_, pool) => {
+    const objective = buildObjective({
+      ...options,
+      output: 'middle',
+      isOwned: base.isOwned,
+      affinity: close,
+      ...(pool ? { pool } : {}),
+    });
+    const input: SearchInput = { ...base, affinity: close, objective };
+    const p = prepare(input);
+    if ('error' in p) throw new Error(p.error.code);
+    const space = runToEnd(createPreciseSpace(input, p.prepared))!;
+    const { alternatives } = searchPlans(input);
+    expect(alternatives.length).toBeGreaterThan(0);
+    for (const a of alternatives) {
+      expect(a.objective!.parts.skill).toBeGreaterThan(0);
+      const nodes = a.slots.map((k) => ({ card: cards.find((c) => c.id === k)!, key: k }));
+      expect(space.bound(nodes)).toBeGreaterThanOrEqual(a.objective!.total);
+    }
+  });
+});
+
+describe('실제 개체 중복(6-B4)', () => {
+  it('같은 개체는 한 안의 두 칸에 들어가지 않는다(고정해도)', () => {
+    const individual = {
+      id: 'one',
+      name: '개체',
+      cardId: cards[3]!.id,
+      factors: [{ type: 'middle' as const, stars: 3 }],
+      own: { type: 'middle' as const, stars: 3 },
+      skills: {},
+    };
+    const pinned = fillDraft([], 'middle').map((n) =>
+      n.index === 4 || n.index === 5
+        ? { ...n, cardId: individual.cardId, individualId: 'one', mode: 'exact' as const }
+        : n,
+    );
+    const key = individualKey('one');
+    const free = searchPlans({ ...base, individuals: [individual] });
+    expect(free.alternatives.length).toBeGreaterThan(0);
+    for (const a of free.alternatives)
+      expect(a.slots.filter((k) => k === key).length).toBeLessThanOrEqual(1);
+    expect(searchPlans({ ...base, individuals: [individual], draft: pinned }).alternatives).toEqual(
+      [],
+    );
+  });
+});
+
+describe('정밀 탐색의 준비(D278)', () => {
+  const { cards: many, affinity: manyAffinity } = makeWorld(120);
+  const targets = many.slice(5, 15).map((c, i) => ({
+    id: String(i),
+    name: String(i),
+    value: 10 - i,
+    cards: [c.id],
+  }));
+  const objective = buildObjective({
+    weights: OBJECTIVE_PRESETS.balanced,
+    runner: many[0]!,
+    race,
+    output: 'middle',
+    targets,
+    isOwned: () => true,
+    affinity: manyAffinity,
+    pool: many.map((c) => ({ card: c, key: c.id })),
+  });
+  const input: SearchInput = {
+    ...base,
+    runner: many[0]!,
+    cards: many,
+    isOwned: () => true,
+    affinity: manyAffinity,
+    objective,
+  };
+
+  it('준비하는 동안에도 취소를 받는다', () => {
+    let work = 0;
+    const counted = {
+      ...objective,
+      slotBonus: (...args: Parameters<typeof objective.slotBonus>) => {
+        work++;
+        return objective.slotBonus(...args);
+      },
+    };
+    let cancel = false;
+    const gen = preciseSearch(
+      { ...input, objective: counted },
+      { now: () => 0, cancelled: () => cancel },
+    );
+    while (!gen.next().value); // 첫 결과까지
+    work = 0;
+    expect(gen.next().value).toBeNull();
+    expect(work).toBeLessThanOrEqual(many.length + 2); // 부모 후보 하나의 몫만 셈했다
+    cancel = true;
+    const out = runToEnd(gen);
+    expect(out.preciseScope).toMatchObject({ stopped: 'cancelled', expanded: 0 });
+    expect(out.alternatives.length).toBeGreaterThan(0);
+    expect(work).toBeLessThanOrEqual(many.length + 2);
+  });
+
+  it('조부모 후보는 기여가 큰 순서이고, 같으면 키 순서다. 칸 잠금은 그 칸에만 걸린다', () => {
+    const locked = many[20]!.id;
+    const draft = fillDraft([], 'middle').map((n) =>
+      n.index === 5 ? { ...n, cardId: locked, mode: 'exact' as const } : n,
+    );
+    const p = prepare({ ...input, draft });
+    if ('error' in p) throw new Error(p.error.code);
+    const space = runToEnd(createPreciseSpace({ ...input, draft }, p.prepared))!;
+    const entry = (i: number) => ({ card: many[i]!, key: many[i]!.id });
+    const nodes = [entry(0), entry(1), entry(2)];
+    const gain = (e: { card: { characterId: string }; key: string }) =>
+      objective.affinityWeight *
+        manyAffinity.triple(many[0]!.characterId, many[1]!.characterId, e.card.characterId)! +
+      objective.slotBonus(e as never, 3, [entry(0), entry(1), undefined, e as never]);
+    const list = space.candidates(nodes, 3, 0);
+    expect(list.length).toBeGreaterThan(50);
+    const expected = [...list].sort((a, b) => gain(b) - gain(a) || a.key.localeCompare(b.key));
+    expect(list.map((e) => e.key)).toEqual(expected.map((e) => e.key));
+    expect(space.candidates(nodes, 4, 0).map((e) => e.key)).toEqual(list.map((e) => e.key));
+    expect(space.candidates(nodes, 5, 0).map((e) => e.key)).toEqual([locked]);
+    expect(space.candidates(nodes, 6, 0).length).toBeGreaterThan(50);
   });
 });

@@ -62,23 +62,36 @@ export const inCampMonths = (turn: number) => within(CAMP, turn);
 export const beforeCamp = (turn: number) => within(BEFORE_CAMP, turn);
 
 /**
- * 무인도: 우정 훈련이 이만큼 모이면 섬 특훈을 쓴다. 게임위드 499493(일본 서버) "基本的には友情トレが2~3人以上発動しているタイミングを
- * 狙おう"
+ * 무인도의 섬 특훈. 한국 서버 공략 영상(나기)을 T22가 AI로 읽은 내용이다(2026-12-25. 구간을 다시 물어 같은 답이
+ * 나왔거나 영상 둘 이상이 같은 것만 쓴다. 사람이 영상을 보고 확인한 것은 아니다)
+ * - [무인도 G] https://www.youtube.com/watch?v=BxZTbWN2iM0  - [무인도 H] https://www.youtube.com/watch?v=N7NIjn1gxjs
+ * - [무인도 P] https://www.youtube.com/watch?v=L7zlNFfm8aY
  */
-export const SPECIAL_FRIENDS = 2;
-/**
- * 특훈권을 한 장만 가질 수 있는 마지막 턴(시니어 6월 후반의 마지막 평가회). 같은 글 "島トレ券は終盤の最終評価会後を除いて1枚まで
- * しか所持できない"
- */
+/** [G 14:06] 우정 훈련이 뜨기 시작하면 3명 이상일 때 쓴다(영상의 추천) */
+export const SPECIAL_FRIENDS = 3;
+/** [H 6:37] 평가회 직전에는 다음 계획에 쓰려고 남기되, 우정 5명 같은 좋은 자리면 쓴다(영상의 추천) */
+export const SPECIAL_FRIENDS_BEFORE_EVAL = 5;
+/** [G 10:37, H 1:15, P 10:22] 시니어 합숙 전까지는 한 장만 가질 수 있고 더 얻으면 사라진다. 한 장 남겨 합숙에 간다 [G 14:49, H 1:47]. 마지막 평가회(시니어 6월 후반) 뒤에는 건설이 없다 [G 14:49] */
 export const ONE_TICKET_LAST_TURN = 60;
+/** [H 8:27] 클래식 합숙 전에 다 쓴다(영상의 추천. 남긴 것이 사라지는지는 모른다). 합숙 직전의 마지막 턴 */
+export const LAST_TURN_BEFORE_CAMP = 36;
 
 /** 3년(72턴)이 끝나면 파이널즈다. 턴 번호의 뜻(`parseTrainingDate`)이지 고른 기준이 아니다 */
 export const LAST_YEAR_TURN = 72;
 
 /**
  * 레이스를 권하는 근거: [일정] "육성 목표 외의 레이스를 최소 3~4회 이상 출주해 스킬 Pt와 팬 수를 확보해".
- * 등급별 보상, 연속 출전의 불이익, 출전 조건은 읽은 글에 없어 쓰지 않는다
+ *
+ * [연속] 인벤 285710 https://uma.inven.co.kr/dataninfo/guide/?bidx=285710 (클라이맥스, 2026-12-25 확인) "기본적으로는 3대회 출주 -
+ * 휴식의 사이클을 지키는 것이 좋습니다", "매년 12월 후반의 마지막 대회는 출주하더라도 아무런 페널티 이벤트(컨디션이나, 스탯 등)가
+ * 발생하지 않기 때문에", "피부 트러블까지 걸리면서 3연속 4연속". 몇 번째부터인지는 적혀 있지 않다. 앞 턴이 레이스였는지는 기록으로
+ * 확실히 알 수 없어(`inferAction`은 데뷔전만 안다) 추천의 조건으로 쓰지 않고 ⓘ에만 적는다
+ *
+ * 등급별 보상과 출전 조건은 읽은 글에 없어 쓰지 않는다
  */
+/** 연속 출전의 불이익이 없는 턴: 해마다 12월 후반 */
+export const streakSafe = (turn: number) => turn % 24 === 0;
+
 /** 맞는 적성은 A 이상(카드의 기본값). 출처의 기준이 아니라 우리가 고른 선이고 ⓘ에 적는다 */
 export const RACE_APTITUDE = 7;
 

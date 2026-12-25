@@ -29,6 +29,8 @@ export function useRebuild(ctx: PlannerCtx, request: PlannerRequest | null, inde
   /** 아직 결과가 없는 후보를 계산한다. budgetMs는 전체 시간 */
   const run = async (cardIds: readonly string[], budgetMs: number) => {
     if (!request || index === null) return;
+    // 앞 실행을 멈춘다. 그 뒤에 온 앞 실행의 결과와 종료는 무시한다
+    abort.current?.abort();
     const ac = new AbortController();
     abort.current = ac;
     const ids = cardIds.filter((id) => !batch.results.has(id));
@@ -51,6 +53,7 @@ export function useRebuild(ctx: PlannerCtx, request: PlannerRequest | null, inde
         {
           signal: ac.signal,
           onProgress: (e) => {
+            if (ac.signal.aborted) return;
             if (!('kind' in e) || e.kind !== 'result' || !e.outcome) return;
             const prev = results.get(e.cardId);
             if (!prev || bestOf(e.outcome) >= bestOf(prev)) results.set(e.cardId, e.outcome);
@@ -61,7 +64,7 @@ export function useRebuild(ctx: PlannerCtx, request: PlannerRequest | null, inde
     } catch {
       /* 중단 */
     }
-    setBatch((b) => ({ ...b, running: false }));
+    if (abort.current === ac) setBatch((b) => ({ ...b, running: false }));
   };
 
   return {

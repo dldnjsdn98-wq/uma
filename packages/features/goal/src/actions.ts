@@ -38,14 +38,19 @@ let removalLog = emptyLog;
 /**
  * 목표와 지운 기록을 함께 바꾼다. 저장하지 못하면 둘 다 이전으로 되돌리고 오류를 낸다.
  * 저장을 기다리는 사이 이어서 지우거나 되돌려도 어긋나지 않게 기록도 목표처럼 바로 바꾼다.
+ * step은 저장된 목표에서 다시 불릴 수 있다(다른 탭이 바꾼 목표를 지우지 않게, D285). 기록은 화면의 값으로 정한다.
  */
-async function commit(next: { state: GoalState; log: RemovalLog }): Promise<void> {
+async function commit<R extends { state: GoalState; log: RemovalLog }>(
+  step: (state: GoalState, log: RemovalLog) => R,
+): Promise<R> {
   const prev = removalLog;
-  removalLog = next.log;
+  const result = step(goalState.value.value, prev);
+  removalLog = result.log;
   try {
-    await goalState.set(next.state);
+    await goalState.update((s) => step(s, prev).state);
+    return result;
   } catch (e) {
-    if (removalLog === next.log) removalLog = prev;
+    if (removalLog === result.log) removalLog = prev;
     throw e;
   }
 }
@@ -53,7 +58,7 @@ async function commit(next: { state: GoalState; log: RemovalLog }): Promise<void
 /** 지운 목표를 되돌린다. 저장하지 못하면 다시 누를 수 있게 알림을 새로 띄운다 */
 async function undoDelete(removed: Removed): Promise<void> {
   try {
-    await commit(restoreGoals(goalState.value.value, removed, removalLog));
+    await commit((s, log) => restoreGoals(s, removed, log));
   } catch {
     toast.error(m.saveFailed, {
       action: { label: m.undo, onClick: () => void undoDelete(removed) },
@@ -63,17 +68,20 @@ async function undoDelete(removed: Removed): Promise<void> {
 
 /** 고른 목표를 한 번에 지우고 [되돌리기]를 띄운다. 지운 묶음마다 알림이 따로 있다 */
 export async function deleteGoals(ids: readonly string[]): Promise<void> {
-  const r = removeGoals(goalState.value.value, new Set(ids), removalLog);
-  if (r.removed.goals.length === 0) return;
+  const picked = new Set(ids);
+  let removed: Removed;
   try {
-    await commit(r);
+    // 다른 탭에서 고친 목표를 옛 내용으로 되돌리지 않게, 지우기 전에 저장된 목표를 읽는다
+    await goalState.reload();
+    ({ removed } = await commit((s, log) => removeGoals(s, picked, log)));
   } catch {
     saveFailed();
     return;
   }
-  toast.success(m.removed(r.removed.goals.map((g) => g.name)), {
+  if (removed.goals.length === 0) return;
+  toast.success(m.removed(removed.goals.map((g) => g.name)), {
     duration: 8000,
-    action: { label: m.undo, onClick: () => void undoDelete(r.removed) },
+    action: { label: m.undo, onClick: () => void undoDelete(removed) },
   });
 }
 

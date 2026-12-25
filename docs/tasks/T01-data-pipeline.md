@@ -95,6 +95,12 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 ## 결정 기록
 
+### 후속(2026-12-25): GameWith를 출처에서 뺀다
+
+- **까닭**: GameWith 페이지에 자동 수집을 자제해 달라는 안내가 있어 사용자가 빼기로 했다. 앞으로 gamewith.jp·gamewith.net을 읽지 않는다.
+- **미래시 수입원 21개**: 모두 사용자 시트의 값이고 GameWith는 시트에 적힌 근거 링크였다. 우리가 GameWith를 읽어 넣은 값은 없다. 값·날짜·합계는 그대로 두고 출처를 사용자 시트로 바꿨다. 시트를 다시 변환해도 이 링크는 싣지 않는다(`sheetSources`).
+- **돌파 상한**: 값은 그대로이고, 근거를 GameTora 카드 페이지의 돌파 단계별 효과값으로 바꿨다(SSR·SR·R 한 장씩).
+
 ### 후속(2026-12-24): `snapshot`은 출시일을 만들지 않는다(D220)
 
 - `snapshot`이 `releases.json`을 확인 없이 덮어써, 예전 압축본으로 돌리면 `collect releases`로 새로 받은 카드와 한국 날짜를 잃었다. 날짜를 견줘 멈추는 대신 `snapshot`에서 뺐다: 출시일은 `collect releases` 한 곳에서만 받으면 되고, 압축본에만 있는 자료가 아니다.
@@ -361,9 +367,9 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - **스킬 인덱스 보정**: 계승 스킬 등 `conditionGroups`가 빈 항목은 `conditions`로 채운다(현행은 빈 배열이라 조건 판정이 "미확인"이 됨). 원본 `localized=true`여도 이름이 일본어면 `false`.
 - **서포트 돌파별 레벨 상한(`limit-break.json`, 확인일 2026-12-10)**: SSR 30/35/40/45/50, SR 25/30/35/40/45, R 20/25/30/35/40(돌파마다 +5). **기획값과 같다.**
   - 근거 1 — 게임 데이터: 압축본 원본(ウマ娘.攻略.tools 효과표) 563장 전부 최대 레벨이 SSR 50 / SR 45 / R 40이고 효과표가 Lv1~50으로 채워져 있다. 빌드가 카드마다 `maxLevel = 풀돌 레벨`을 검사한다(어긋나면 빌드 실패).
-  - 근거 2 — [GameWith 돌파 표](https://gamewith.net/uma-musume/69682): SSR 30→35→40→45→50, SR 25→30→35→40→45.
+  - 근거 2 — GameTora 서포트 카드 페이지(2026-12-25 확인): SSR [30241](https://gametora.com/ko/umamusume/supports/30241-group), SR [20090](https://gametora.com/ko/umamusume/supports/20090-biko-pegasus), R [10131](https://gametora.com/ko/umamusume/supports/10131-win-variation)에서 돌파를 0~4로 바꿔 본 효과값이 이 레벨 상한으로 계산한 값과 모두 같다.
   - Game8 영문 가이드([541847](https://game8.co/games/Umamusume-Pretty-Derby/archives/541847))의 4단계(SSR 30/35/40/45, SR 25/30/35/40, R 20/25/30/35)는 0~3돌까지만 적고 풀돌 열이 빠진 표로 판단했다. 최대 레벨이 게임 데이터와 5 차이 나고, 앞 4단계는 위 표와 정확히 일치한다.
-  - 한국 서버 공식 공지에서 단계별 수치를 찾지 못했다(미확인). R 단계별 값을 직접 적은 공략 출처는 찾지 못했고, 게임 데이터 최대 레벨 40과 +5 규칙으로 정했다.
+  - 한국 서버 공식 공지에서 단계별 수치를 찾지 못했다(미확인). R 단계별 값은 처음에 게임 데이터 최대 레벨 40과 +5 규칙으로 정했고, 2026-12-25에 GameTora의 R 카드로 확인했다.
   - 원본은 사람이 적는 `tools/build-data/sources/limit-break.json`(출처 포함)이다. 서포트 성능 슬림본도 이 표를 쓴다.
 - **서포트 성능 슬림본**: 돌파 0~4에 해당하는 레벨 값만(`limit-break.json` 기준). `status=missing` 지표는 null.
 - **고유효과 수치 없음**: 일부 서포트 고유효과는 수치가 없어 `value: null`.

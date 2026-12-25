@@ -278,5 +278,6 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
   - D47: 저장소 값에 입력칸을 맞추는 일은 effect가 아니라 그리는 중에 한다(늦게 도는 effect가 방금 넣은 값을 덮어씀).
   - D63: `Chip`의 `aria-label`은 누르는 칩에만 붙는다. 표시용 칩은 역할이 없는 글자라 이름을 붙여도 읽히지 않는다.
   - D63: 일정 보정의 차이는 부호 대신 "기본 예상보다 10일 빠름"으로 쓴다. `HelpIcon` 없이 글자만으로 읽힌다.
+  - Drawer·Dialog는 첫 포커스 가능 요소가 접힌 아래에 있으면 본문(`tabIndex=-1`)에 포커스를 준다. `preventScroll`로 단추에 두면 포커스가 보이지 않는 곳에 있고 Enter가 그 단추를 누른다. 본문에 두면 방향키·PageDown으로 바로 읽어 내려갈 수 있다. `initialFocus`를 준 대화상자는 그대로 그 요소로 간다.
 - **버전**: TypeScript 6.0(typescript-eslint가 <6.1 지원), Preact 10.29(11은 테스트 도구 호환을 확인하지 않음), Vite 8, Vitest 5, Electron 45, electron-vite 6, Playwright 1.63, zod 4, Node 22.
 - **폰트**: (개편 직후) SUIT → Pretendard → 시스템 순서였고, T01 통합 때 SUIT를 번들하기로 바꿨다(위 "글꼴").

@@ -3,12 +3,14 @@
  *
  * - 세션 = 기록(log). 상태는 언제나 `replay(log, 대조표)`로 다시 만든다(이벤트 소싱, domain/training).
  * - 화면 인식 사건은 기록이 되고(같은 key는 갱신), 사용자 수정도 기록이 된다(거절·지정·표시).
- * - 프레임은 Worker 메모리에서만 처리하고 저장·전송하지 않는다. 저장되는 것은 읽은 글자·숫자뿐이다.
+ * - 프레임은 메모리에서만 처리하고 전송하지 않는다. 저장되는 것은 읽은 글자·숫자와, 사용자가 [지금 화면 저장]을 눌렀을
+ *   때의 한 장뿐이다(`saveScreen`).
  */
 import { batch, computed, effect, signal, untracked } from '@preact/signals';
 import { createId, createLogger } from '@uma/core';
 import {
   createCapturePipeline,
+  createFrameKeeper,
   createRecognizerRegistry,
   diagText,
   loadScreenProfiles,
@@ -21,7 +23,9 @@ import {
   type AndroidGameArea,
   type CapturePipeline,
   type FrameDiag,
+  type FrameKeeper,
   type FrameSource,
+  type SnapshotResult,
   type NormRect,
   type RecognitionEvent,
   type ScreenKind,
@@ -81,6 +85,7 @@ import {
 } from './data.ts';
 import { readingFrom, startFrameWatch, stopFrameWatch, watchFrame } from './frame-watch.ts';
 import { menuTurnQueue } from './menu-turn.ts';
+import { m } from './messages.ts';
 import { lostTitles, NO_EXTRA, withOwners } from './event-owners.ts';
 import { matchDiag, summarize } from './model.ts';
 import { NEW_RUN_STILL_MS, newRunWatch, type NewRunWatch } from './new-run.ts';
@@ -180,7 +185,10 @@ export async function saveNewMyEvent(e: MyEvent): Promise<MyEvent> {
   await saveMyEvent(rec);
   // 제목을 고쳐 저장했거나 '이 기록이 아님'으로 뺀 이벤트도 방금 저장한 기록으로 맞춘다
   const cur = state.value.current;
-  if (key && cur?.key === key && cur.myEventId !== rec.id) assignEvent(key, rec.id);
+  if (key && cur?.key === key) {
+    if (cur.myEventId !== rec.id) assignEvent(key, rec.id);
+    savedEvent.value = { id: rec.id, turn: latestTurn(state.value)?.turn ?? null };
+  }
   return rec;
 }
 
@@ -218,6 +226,25 @@ export const state = computed<TrainingState>(() =>
     tiers: tiers.value,
   }),
 );
+
+/** 이번에 떴을 때 [이 이벤트 저장]으로 저장한 기록과 그 턴 */
+const savedEvent = signal<{ id: string; turn: number | null } | null>(null);
+/**
+ * 지금 이벤트가 방금 저장을 마친 그 이벤트인지(버블의 '!'를 지운다). 저장하러 앱에 다녀오면 같은 화면을 새 기록으로 다시
+ * 읽으므로 기록 key가 아니라 맞춘 기록과 턴으로 본다. 다른 이벤트를 만나거나 턴이 바뀌면 잊는다: 나중에 다시 만나면
+ * 보통의 내 기록이다
+ */
+export const currentEventSaved = computed(() => {
+  const saved = savedEvent.value;
+  return (
+    !!saved &&
+    state.value.current?.myEventId === saved.id &&
+    (latestTurn(state.value)?.turn ?? null) === saved.turn
+  );
+});
+effect(() => {
+  if (savedEvent.value && !currentEventSaved.value) savedEvent.value = null;
+});
 
 const sessions = () => keyedStore(sessionsStore);
 
@@ -619,9 +646,12 @@ export const linkRaising = (individualId: string, raising: FactorRaisingInput) =
 
 // ── 게임 화면 인식 ──────────────────────────────────────────────────────────
 
-export const live = signal<{ source: FrameSource; pipeline: CapturePipeline; conn: string } | null>(
-  null,
-);
+export const live = signal<{
+  source: FrameSource;
+  pipeline: CapturePipeline;
+  conn: string;
+  keeper: FrameKeeper;
+} | null>(null);
 export const paused = signal(false);
 export const ended = signal<'ended' | 'error' | null>(null);
 export const screenKind = signal<ScreenKind | null>(null);
@@ -662,7 +692,7 @@ export async function undoRollover(): Promise<void> {
   const moved = movedOut;
   rolledFrom.value = null;
   if (!prev) return;
-  newRun?.dismiss();
+  newRun?.dismiss(prev);
   await openSession(prev);
   if (activeId.value === prev && moved?.from === prev) {
     activeLog.value = compactLog([...activeLog.value, ...moved.entries]);
@@ -711,20 +741,28 @@ export async function startLive(source: FrameSource): Promise<void> {
       },
     }),
   );
-  const watch = newRunWatch<HudEntry>((hud) => newRunEvidence(state.value, hud, startSeen()));
+  const watch = newRunWatch<HudEntry>(
+    (hud) => newRunEvidence(state.value, hud, startSeen()),
+    () => activeId.value,
+  );
   newRun = watch;
-  /** 새 육성인지 기다리기 시작한 기록. 그동안 지금 화면은 이 기록의 턴이 아닐 수 있다 */
-  let heldIn: string | null = null;
   /**
    * 그동안 읽은 훈련 메뉴와 그때 화면의 턴. 인식기는 같은 값을 다시 보내지 않으므로 버리지 않고 들고 있다가, 어느 기록의
    * 턴인지 정해지면 넣는다(D146)
    */
   let menus: { menu: MenuRead; turn: number | null }[] = [];
+  /** 그것을 받은 기록. 사용자가 다른 기록을 열면 버린다: 턴이 우연히 같으면 거기에 섞인다(2-B3) */
+  let menusIn = activeId.value;
+  const followSession = () => {
+    if (rollover || menusIn === activeId.value) return;
+    menusIn = activeId.value;
+    menus = [];
+  };
   let hudAt: number | null = null;
   /** 아직 기록에 적지 않은 훈련(D240) */
   const unwritten = menuTurnQueue<{ menu: MenuRead; session: string | null }>();
   /** 어느 육성인지 아직 모른다 */
-  const undecided = () => !!rollover || (watch.waiting() && heldIn === activeId.value);
+  const undecided = () => !!rollover || watch.waiting();
   const writeMenus = (list: { menu: MenuRead; session: string | null }[]) => {
     for (const { menu, session } of list) {
       if (session !== activeId.value) continue;
@@ -753,10 +791,12 @@ export async function startLive(source: FrameSource): Promise<void> {
       if (kept) {
         rolledFrom.value = prev;
         settleMenus();
+        menusIn = activeId.value;
       } else menus = [];
       return kept;
     });
   };
+  const keeper = createFrameKeeper(source);
   const pipeline = createCapturePipeline({
     source,
     analyzer: frameAnalyzerClient(assetBase),
@@ -768,6 +808,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     sampler: { fps: 2, skipSimilar: source.kind !== 'android' },
     onEvent(e) {
       if (live.value?.source !== source) return;
+      followSession();
       if (e.type === 'screen') {
         batch(() => {
           screenKind.value = e.kind;
@@ -835,7 +876,6 @@ export async function startLive(source: FrameSource): Promise<void> {
         }
         const to = watch.hud(x, Date.now());
         if (to === 'hold') {
-          heldIn = activeId.value;
           clearTrainingMenu();
           if (diagOn.value) debugLog('UmaCapture session new-run?');
         }
@@ -862,9 +902,15 @@ export async function startLive(source: FrameSource): Promise<void> {
     occlusions: () => (source as { occlusions?: () => readonly NormRect[] }).occlusions?.() ?? [],
     // 진단을 켰을 때만 숫자·id 로그(안드로이드 디버그 빌드는 logcat "Capacitor/Console": grep UmaCapture)
     debug: () => (diagOn.value ? debugLog : null),
+    async beforeIngest(frame) {
+      // 녹화 영상에는 [지금 화면 저장]이 없다
+      if (source.kind !== 'video') await keeper.hold(frame);
+    },
     onFrame(info, stats) {
+      keeper.settle(info.kind);
       frames.value = stats.processed;
       keepWatching(source);
+      followSession();
       if (live.value?.source === source && !paused.value && !rollover) {
         const x = watch.frame(info.kind === 'training-hud', Date.now());
         if (x) rollOver(x);
@@ -892,7 +938,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     },
   });
   batch(() => {
-    live.value = { source, pipeline, conn };
+    live.value = { source, pipeline, conn, keeper };
     paused.value = false;
     ended.value = null;
     frames.value = 0;
@@ -952,6 +998,14 @@ export function stopLive(): void {
     screenKind.value = null;
     onScreen(null);
   });
+  s.keeper.close();
   s.pipeline.stop();
   void persistNow();
+}
+
+/** 지금 화면 한 장을 보관함에 넣는다. 사용자가 눌렀을 때만 부른다 */
+export async function saveScreen(): Promise<SnapshotResult> {
+  const keeper = live.value?.keeper;
+  if (!keeper) return { status: 'none' };
+  return keeper.save((image) => intents.send('screens.add', { image, name: m.live.snapshot.name }));
 }
