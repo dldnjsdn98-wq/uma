@@ -4,7 +4,7 @@ const subject = (stat: string) => stat + (/[성능]$/.test(stat) ? '이' : '가'
 /** 스탯 이름 + 을·를 */
 const object = (stat: string) => stat + (/[성능탯]$/.test(stat) ? '을' : '를');
 /** 낱말 + 예요·이에요 */
-const be = (word: string) =>
+export const be = (word: string) =>
   word + ((word.charCodeAt(word.length - 1) - 0xac00) % 28 > 0 ? '이에요' : '예요');
 const n = (v: number) => v.toLocaleString('ko-KR');
 
@@ -82,10 +82,11 @@ export const advice = {
       hint: '남은 핵심 힌트를 받을 수도 있어요',
       fill: (sum: number) => `모자란 스탯을 ${sum}만큼 채워요`,
     },
+    /** 대안: 추천보다 실패율이 낮음. 그 값을 적는다 */
+    lowerFail: (rate: number) => `실패율은 ${rate}%로 더 낮지만`,
     /** 대안: 추천보다 나은 점 */
     better: {
       plan: () => '건설 계획을 채우지만',
-      fail: (d: number | null) => `실패율이 ${d}% 낮지만`,
       friendship: (d: number | null) =>
         d == null ? '우정 훈련이지만' : `우정 서포트가 ${d}명 더 있지만`,
       bond: (d: number | null) => `우정 쌓을 서포트가 ${d}명 많지만`,
@@ -104,6 +105,7 @@ export const advice = {
     },
     help: {
       scope: '이번 턴에 눌러 본 훈련만 견줘요',
+      fail: (max: number) => `실패율 ${max}%까지는 눌러 볼 만하다는 공략을 따라요`,
       friendship: '무지개 테두리가 뜬 훈련이에요. 우정 훈련은 스탯이 더 많이 올라요',
       bond: '클래식 6월까지는 게이지가 주황색이 아닌 서포트가 2명 이상 있는 훈련으로 우정을 쌓아요',
       hint: (names: string) =>

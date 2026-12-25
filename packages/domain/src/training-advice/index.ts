@@ -12,6 +12,7 @@ export { shortfalls } from './rules.ts';
 export * from './compare.ts';
 export { markComparison } from './trainings.ts';
 export { scenarioPlan, type ScenarioPlan } from './scenario.ts';
+export { SAFE_FAIL } from './limits.ts';
 export { ADVICE_GROUPS, TRAINING_POINTS } from './types.ts';
 export type {
   Advice,

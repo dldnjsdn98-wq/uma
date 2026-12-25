@@ -157,6 +157,19 @@ describe('체력과 의욕', () => {
     expect(trainingAdvice(input({ energy: 42 }, [risky])).pick).toMatchObject({ minFail: 12 });
     expect(plan(input({ energy: 42 }, [press('speed', FRIEND)]))).toEqual(['speed', 'rest:energy']);
   });
+  it('체력 50 이하: 실패율 1~10%면 우정 훈련·건설 계획만 휴식보다 먼저다. 쌓기나 채우는 양뿐이면 휴식이다', () => {
+    const tired = (...menus: TrainingMenuRead[]) => plan(input({ energy: 42 }, menus));
+    const friend = (failRate: number) => press('speed', { ...FRIEND, failRate });
+    expect(tired(friend(10))).toEqual(['speed', 'rest:energy']);
+    expect(tired(friend(11))).toEqual(['rest:energy', 'speed']);
+    const build = press('power', { partners: [face('wit'), face('guts')], failRate: 4 });
+    expect(tired(build)).toEqual(['rest:energy', 'power']);
+    expect(tired(press('speed', { failRate: 3 }), press('power', { failRate: 4 }))[0]).toBe(
+      'rest:energy',
+    );
+    // 0%인 훈련이 있어 훈련이 먼저일 때, 쌓기뿐인 4%가 그 앞에 서지 않는다
+    expect(tired(build, press('speed'))).toEqual(['speed', 'rest:energy']);
+  });
   it('합숙 전 휴식 → 의욕 → 훈련. 체력과 의욕이 모두 낮으면 외출이 대안이다', () => {
     const friend = [press('speed', FRIEND)];
     expect(plan(input({ turn: 36, energy: 65 }, friend))).toEqual(['rest:camp', 'speed']);
@@ -182,8 +195,11 @@ describe('훈련끼리', () => {
       versus: { better: 'fill', by: 6, worse: 'fail' },
     });
   });
-  it('실패할 수 있는 훈련은 0%인 훈련보다 뒤다. 채우는 양은 모자란 스탯만 센다', () => {
-    const friend = press('speed', { ...FRIEND, failRate: 5 });
+  it('실패율이 10%를 넘는 훈련은 뒤다. 10%까지는 0%와 같은 줄이고, 다른 점이 같으면 낮은 쪽이다. 채우는 양은 모자란 스탯만 센다', () => {
+    const near = press('speed', { ...FRIEND, failRate: 10 });
+    expect(plan(input({}, [near, press('power')]))).toEqual(['speed', 'power']);
+    expect(plan(input({}, [press('speed', { failRate: 3 }), press('power')]))[0]).toBe('power');
+    const friend = press('speed', { ...FRIEND, failRate: 11 });
     const safe = input({}, [friend, press('power')]);
     expect(plan(safe)).toEqual(['power', 'speed']);
     expect(trainingAdvice(safe).pick).toMatchObject({ onlySafe: true });

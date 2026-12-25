@@ -2,6 +2,7 @@
  * 이번 턴의 추천 하나와 대안 하나(TRN-13 4단계). 할 수 있는 행동을 한 줄로 세워 앞에서 고른다. 점수로 합치지 않으므로
  * 어느 줄에서 정해졌는지가 그대로 이유가 된다. 순서의 뜻은 지시서 T21 4단계에 있다
  */
+import { SAFE_FAIL } from './limits.ts';
 import { lowEnergy, campReady, lowMood } from './rules.ts';
 import { raceForGoal } from './race.ts';
 import { scenarioDeadline } from './scenario.ts';
@@ -29,17 +30,18 @@ const POINT: Record<TrainingPoint, (f: TrainingFacts) => number | null> = {
   fill: (f) => f.fill,
   skillPt: (f) => f.skillPt,
 };
-/** 순서를 정할 때의 값. 실패율은 0%인지만 본다. 모르는 값은 가장 뒤 */
+/** 순서를 정할 때의 값. 실패율은 `SAFE_FAIL` 이하인지만 본다. 모르는 값은 가장 뒤 */
 const rankOf = (f: TrainingFacts, p: TrainingPoint) =>
-  p === 'fail' ? Number(f.failRate === 0) : (POINT[p](f) ?? -1);
+  p === 'fail' ? Number(f.failRate != null && f.failRate <= SAFE_FAIL) : (POINT[p](f) ?? -1);
 
-/** a가 먼저면 음수. 모두 같으면 `STAT_KEYS` 순이라 같은 값에서 늘 같다 */
+/** a가 먼저면 음수. 모두 같으면 실패율이 낮은 것, 그다음 `STAT_KEYS` 순이라 같은 값에서 늘 같다 */
 const order = (a: TrainingFacts, b: TrainingFacts) => {
   for (const p of TRAINING_POINTS) {
     const d = rankOf(b, p) - rankOf(a, p);
     if (d) return d;
   }
-  return STAT_KEYS.indexOf(a.stat) - STAT_KEYS.indexOf(b.stat);
+  const fail = (a.failRate ?? 100) - (b.failRate ?? 100);
+  return fail || STAT_KEYS.indexOf(a.stat) - STAT_KEYS.indexOf(b.stat);
 };
 
 /** a가 b보다 못한 점이 하나도 없음. 덜 읽은 점이 있으면 그렇다고 하지 않는다 */
@@ -97,6 +99,11 @@ const hasReason = (f: TrainingFacts, all: readonly TrainingFacts[]) =>
   !!f.hint ||
   (!!f.fill && all.filter((x) => x.fill != null).length > 1);
 
+/** 체력이 낮아도 휴식보다 먼저 할 만함: 실패율이 0%이거나, `SAFE_FAIL` 이하이고 우정 훈련·핵심 힌트·건설 계획이 있음 */
+const worthRisk = ({ facts: f }: Training) =>
+  f.failRate === 0 ||
+  (f.failRate != null && f.failRate <= SAFE_FAIL && (f.friendship || !!f.hint || f.plan != null));
+
 /** 훈련 줄에 설 것들(앞이 먼저): 눌러 본 훈련과, 단추로만 아는 안 눌러 본 훈련 */
 function trainingLine({ facts, friendly, hinted }: PressedTrainings): TurnChoice[] {
   const pressed = facts.filter((f) => hasReason(f, facts)).sort(order);
@@ -133,15 +140,24 @@ export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnA
   const camp = care ? campReady(i) : null;
   const mood = care ? lowMood(i) : null;
   const race = off.has('race') ? null : raceForGoal(i);
-  const trainings = trainingLine(pressed);
+  const inOrder = trainingLine(pressed);
+  // 체력이 낮으면 휴식보다 먼저 할 만한 훈련만 휴식 앞에 선다. 안 눌러 본 것은 그런 훈련이 있을 때만 함께 선다
+  const good = inOrder.filter((c) => c.kind === 'training' && worthRisk(c));
+  const trainings =
+    energy == null
+      ? inOrder
+      : [
+          ...inOrder.filter((c) => c.kind === 'press' || good.includes(c)),
+          ...inOrder.filter((c) => c.kind === 'training' && !good.includes(c)),
+        ];
 
   const fails = facts.flatMap((f) => f.failRate ?? []);
   const tired: TurnChoice[] =
     energy != null
       ? [{ kind: 'rest', why: 'energy', energy, minFail: fails.length ? Math.min(...fails) : null }]
       : [];
-  // 이유가 없어 추천하지 않을 훈련의 0%는 셈하지 않는다
-  const safe = trainings.some((c) => c.kind === 'training' && c.facts.failRate === 0);
+  // 이유가 없어 추천하지 않을 훈련은 셈하지 않는다
+  const safe = good.length > 0;
   const line: TurnChoice[] = [
     ...(race?.last ? [race] : []),
     ...(camp != null ? [{ kind: 'rest', why: 'camp', energy: camp } as const] : []),
@@ -154,7 +170,7 @@ export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnA
         ]
       : []),
     ...trainings,
-    // 실패율이 0%인 훈련이 있어도 체력이 낮은 것은 쉴 이유다
+    // 먼저 할 만한 훈련이 있어도 체력이 낮은 것은 쉴 이유다
     ...tired,
     ...(race ? [race] : []),
   ];

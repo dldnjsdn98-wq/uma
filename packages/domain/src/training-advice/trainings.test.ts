@@ -154,10 +154,11 @@ describe('우정', () => {
 describe('순서와 묶기', () => {
   const friendly = read('power', { failRate: 9, partners: [face('power', 'orange')] });
   const build = read('speed', { partners: [face('wit'), face('guts'), face('friend')] });
-  it('우정 훈련이 쌓기보다 먼저지만, 실패할 수 있는 훈련은 0%인 훈련보다 뒤다', () => {
+  it('우정 훈련이 쌓기보다 먼저지만, 실패율이 10%를 넘으면 뒤다', () => {
     const safe = { ...friendly, failRate: 0 };
     expect(advise([build, safe])).toMatchObject([{ stat: 'power' }, { stat: 'speed' }]);
-    expect(advise([build, friendly])).toMatchObject([{ stat: 'speed' }, { stat: 'power' }]);
+    const risky = { ...friendly, failRate: 11 };
+    expect(advise([build, risky])).toMatchObject([{ stat: 'speed' }, { stat: 'power' }]);
   });
   it('한 훈련에 이유가 겹치면 한 줄이다', () => {
     const both = read('power', {

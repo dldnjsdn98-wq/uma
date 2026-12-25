@@ -51,7 +51,7 @@ describe('선택지 추천의 이유', () => {
       '체력이 42%예요. 체력을 10 회복하는 선택지예요',
     );
     expect(say({ kind: 'mood', mood: 'worst' })).toBe(
-      '의욕이 절부조예요. 의욕을 올려 주는 선택지예요',
+      '의욕이 최악이에요. 의욕을 올려 주는 선택지예요',
     );
     expect(say({ kind: 'stat', fills: [{ stat: 'wit', gain: 20 }] })).toBe(
       '목표에 모자란 지능을 20 채우는 선택지예요',

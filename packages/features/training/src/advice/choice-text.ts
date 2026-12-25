@@ -3,6 +3,7 @@
  * 순수 계산
  */
 import type { TurnChoice } from '@uma/domain/training-advice';
+import { SAFE_FAIL } from '@uma/domain/training-advice';
 import { STAT_KEYS, type StatName } from '@uma/domain/training';
 import { m } from '../messages.ts';
 
@@ -27,7 +28,10 @@ type Training = Extract<TurnChoice, { kind: 'training' }>;
 function trainingReason(c: Training, support: (id: string) => string | undefined): string {
   const t = m.advice.training;
   const { facts: f, versus } = c;
-  if (versus) {
+  // 이때 못한 점은 실패율이 아니다
+  if (versus?.better === 'fail' && versus.worse !== 'fail')
+    return `${t.lowerFail(f.failRate ?? 0)} ${t.worse[versus.worse]}`;
+  if (versus && versus.better !== 'fail') {
     // 실패할 수 있거나 실패율을 모르면 그것을 꼭 알린다
     const worse =
       versus.worse === 'fail' || f.failRate !== 0 ? t.failEnd(f.failRate) : t.worse[versus.worse];
@@ -124,6 +128,7 @@ export function choiceText(c: TurnChoice, support: (id: string) => string | unde
         ...(seen < STAT_KEYS.length ? { scope: t.scope(seen) } : {}),
         help: [
           h.scope,
+          ...(f.failRate && f.failRate <= SAFE_FAIL ? [h.fail(SAFE_FAIL)] : []),
           ...(f.plan != null ? [t.island.help] : []),
           ...(f.friendship ? [h.friendship] : []),
           ...(f.bond ? [h.bond] : []),
