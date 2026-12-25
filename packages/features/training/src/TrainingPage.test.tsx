@@ -299,6 +299,29 @@ describe('육성 도우미 화면', () => {
     expect(run()).toEqual(before);
   });
 
+  it('덱과 함께 정한 목적은 다른 덱을 불러오면 바뀌고, 직접 고른 목적은 그대로다', async () => {
+    const { deckSelection } = (await import('@uma/feature-deck/selectors')) as unknown as {
+      deckSelection: { value: unknown };
+    };
+    const six = ['30001', '30002', '30003', '30004', '30005', '30006'];
+    deckSelection.value = { trainee: null, mainDeck: six, factorDeck: six, eventChoices: [] };
+    show();
+    const edit = (source: string | null, press?: string) => {
+      fireEvent.click(btn(m.deck.edit));
+      const dialog = within(screen.getByRole('dialog'));
+      if (press) fireEvent.click(dialog.getByRole('button', { name: press }));
+      if (source)
+        fireEvent.change(dialog.getByLabelText('불러오기'), { target: { value: source } });
+      fireEvent.click(dialog.getByRole('button', { name: m.deck.apply }));
+      return S.state.value.purpose;
+    };
+    expect(edit('main')).toBe('main');
+    expect(edit('factor')).toBe('factor');
+    expect(edit(null, m.plan.purposes.main)).toBe('main');
+    expect(edit('factor')).toBe('main');
+    deckSelection.value = null;
+  });
+
   it('덱을 고치는 사이 새 육성으로 넘어가면 창을 닫고 새 기록에 적지 않는다', async () => {
     show();
     fireEvent.click(btn(m.deck.edit));

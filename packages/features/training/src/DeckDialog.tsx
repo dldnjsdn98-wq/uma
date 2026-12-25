@@ -147,8 +147,10 @@ export function DeckDialog({ open, ...rest }: DeckDialogProps) {
 export interface RunPlan {
   purpose: TrainingPurpose | null;
   entries: readonly RaceEntry[];
+  /** 목적을 사용자가 직접 골랐다: 덱을 불러와도 바꾸지 않는다 */
+  decided: boolean;
 }
-const EMPTY_PLAN: RunPlan = { purpose: null, entries: [] };
+const EMPTY_PLAN: RunPlan = { purpose: null, entries: [], decided: false };
 
 interface DeckDialogProps {
   open: boolean;
@@ -176,8 +178,7 @@ function DeckForm({ initial, plan = EMPTY_PLAN, onClose, onSave }: Omit<DeckDial
   const [slot, setSlot] = useState<DeckSlotRef | null>(null);
   const [planned] = useState(plan);
   const [purpose, setPurpose] = useState(planned.purpose);
-  /** 사용자가 정한 목적이 있다: 덱을 불러와도 바꾸지 않는다 */
-  const [decided, setDecided] = useState(planned.purpose !== null);
+  const [decided, setDecided] = useState(planned.decided);
   const [entries, setEntries] = useState(planned.entries);
   const view = catalog.value;
   const options = usePickerOptions(view);
@@ -231,7 +232,10 @@ function DeckForm({ initial, plan = EMPTY_PLAN, onClose, onSave }: Omit<DeckDial
           variant="primary"
           onClick={() =>
             onSave(initial ? changedOnto(initial, opened, deck) : deck, links, choices, {
-              ...(purpose !== planned.purpose && { purpose }),
+              ...((purpose !== planned.purpose || decided !== planned.decided) && {
+                purpose,
+                decided,
+              }),
               ...(entries !== planned.entries && { entries }),
             })
           }

@@ -34,6 +34,7 @@ import {
   records,
   saveEventOpen,
   screenKind,
+  purposeDecided,
   setPlannedChoices,
   setPurpose,
   setRaceEntries,
@@ -144,13 +145,19 @@ export default function TrainingPage(_props: FeaturePageProps) {
       <DeckDialog
         open={deckOpen !== null}
         initial={deckOpen === 'edit' ? state.value.deck : null}
-        {...(deckOpen === 'edit' && { plan: state.value })}
+        {...(deckOpen === 'edit' && {
+          plan: {
+            purpose: state.value.purpose,
+            entries: state.value.entries,
+            decided: purposeDecided(),
+          },
+        })}
         onClose={() => setDeckOpen(null)}
         onSave={(deck, links, choices, plan) => {
           const load = () => {
             linkParents(links);
             setPlannedChoices(choices);
-            if (plan.purpose !== undefined) setPurpose(plan.purpose);
+            if (plan.purpose !== undefined) setPurpose(plan.purpose, !plan.decided);
             if (plan.entries) setRaceEntries(plan.entries);
           };
           if (deckOpen === 'edit') {

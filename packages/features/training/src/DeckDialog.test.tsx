@@ -205,7 +205,7 @@ describe('육성 시작: 덱·가계도에서 불러오기', () => {
       [null, 'ind-9'],
       // 본육성 덱을 불러오면 정한 선택지는 비우고, 가계도는 그대로 둔다(TRN-11)
       [],
-      { purpose: 'main' },
+      { purpose: 'main', decided: false },
     );
   });
 
@@ -329,6 +329,7 @@ describe('육성 목적과 출주표', () => {
     click(m.deck.apply);
     expect(onSave.mock.calls[1]![3]).toEqual({
       purpose: 'factor',
+      decided: true,
       entries: [{ turn: 31, raceId: '1' }],
     });
     done();
@@ -347,7 +348,7 @@ describe('육성 목적과 출주표', () => {
 
   it('덱을 불러오면 그 덱의 목적이 골라지고, 바꾸거나 풀 수 있다', () => {
     const onSave = vi.fn();
-    const plan = { purpose: null, entries: [] };
+    const plan = { purpose: null, entries: [], decided: false };
     render(<DeckDialog open initial={deck} plan={plan} onClose={() => {}} onSave={onSave} />);
     const load = (value: string) =>
       fireEvent.change(screen.getByLabelText('불러오기'), { target: { value } });
