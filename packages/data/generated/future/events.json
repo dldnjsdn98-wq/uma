@@ -116,7 +116,11 @@
       },
       "durationDays": 6,
       "summary": null,
-      "course": null,
+      "course": {
+        "trackName": "한신",
+        "distance": 1400,
+        "ground": "turf"
+      },
       "incomeIds": [
         "champions-meeting-2024-02-23-d3ef47"
       ],
@@ -124,6 +128,10 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "목표의 대회 목록",
+          "url": "https://gametora.com/ko/umamusume/events"
         }
       ]
     },
@@ -254,7 +262,11 @@
       },
       "durationDays": 6,
       "summary": null,
-      "course": null,
+      "course": {
+        "trackName": "한신",
+        "distance": 1600,
+        "ground": "turf"
+      },
       "incomeIds": [
         "champions-meeting-2024-04-18-39d4d9"
       ],
@@ -262,6 +274,10 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "목표의 대회 목록",
+          "url": "https://gametora.com/ko/umamusume/events"
         }
       ]
     },
@@ -392,7 +408,11 @@
       },
       "durationDays": 6,
       "summary": null,
-      "course": null,
+      "course": {
+        "trackName": "도쿄",
+        "distance": 2400,
+        "ground": "turf"
+      },
       "incomeIds": [
         "champions-meeting-2024-06-26-1764db"
       ],
@@ -400,6 +420,10 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "목표의 대회 목록",
+          "url": "https://gametora.com/ko/umamusume/events"
         }
       ]
     },
@@ -576,7 +600,11 @@
       },
       "durationDays": 6,
       "summary": null,
-      "course": null,
+      "course": {
+        "trackName": "츄쿄",
+        "distance": 1800,
+        "ground": "dirt"
+      },
       "incomeIds": [
         "champions-meeting-2024-08-30-210411"
       ],
@@ -584,6 +612,10 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "목표의 대회 목록",
+          "url": "https://gametora.com/ko/umamusume/events"
         }
       ]
     },
@@ -760,7 +792,11 @@
       },
       "durationDays": 6,
       "summary": null,
-      "course": null,
+      "course": {
+        "trackName": "도쿄",
+        "distance": 2000,
+        "ground": "turf"
+      },
       "incomeIds": [
         "champions-meeting-2024-10-28-1764db"
       ],
@@ -768,6 +804,10 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "목표의 대회 목록",
+          "url": "https://gametora.com/ko/umamusume/events"
         }
       ]
     },
@@ -967,7 +1007,11 @@
       },
       "durationDays": 6,
       "summary": null,
-      "course": null,
+      "course": {
+        "trackName": "나카야마",
+        "distance": 2500,
+        "ground": "turf"
+      },
       "incomeIds": [
         "champions-meeting-2024-12-27-9c5550"
       ],
@@ -975,6 +1019,10 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "목표의 대회 목록",
+          "url": "https://gametora.com/ko/umamusume/events"
         }
       ]
     },
@@ -1059,7 +1107,11 @@
       },
       "durationDays": 6,
       "summary": null,
-      "course": null,
+      "course": {
+        "trackName": "한신",
+        "distance": 2400,
+        "ground": "turf"
+      },
       "incomeIds": [
         "champions-meeting-2025-01-29-1764db"
       ],
@@ -1067,6 +1119,10 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "목표의 대회 목록",
+          "url": "https://gametora.com/ko/umamusume/events"
         }
       ]
     },
@@ -1220,7 +1276,11 @@
       },
       "durationDays": 6,
       "summary": null,
-      "course": null,
+      "course": {
+        "trackName": "한신",
+        "distance": 1600,
+        "ground": "turf"
+      },
       "incomeIds": [
         "champions-meeting-2025-03-30-39d4d9"
       ],
@@ -1228,6 +1288,10 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "목표의 대회 목록",
+          "url": "https://gametora.com/ko/umamusume/events"
         }
       ]
     },
@@ -1335,7 +1399,11 @@
       },
       "durationDays": 6,
       "summary": null,
-      "course": null,
+      "course": {
+        "trackName": "교토",
+        "distance": 3200,
+        "ground": "turf"
+      },
       "incomeIds": [
         "champions-meeting-2025-04-28-9c5550"
       ],
@@ -1343,6 +1411,10 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "목표의 대회 목록",
+          "url": "https://gametora.com/ko/umamusume/events"
         }
       ]
     },
@@ -1496,7 +1568,11 @@
       },
       "durationDays": 6,
       "summary": null,
-      "course": null,
+      "course": {
+        "trackName": "도쿄",
+        "distance": 2400,
+        "ground": "turf"
+      },
       "incomeIds": [
         "champions-meeting-2025-06-26-1764db"
       ],
@@ -1504,6 +1580,10 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "목표의 대회 목록",
+          "url": "https://gametora.com/ko/umamusume/events"
         }
       ]
     },
@@ -1588,7 +1668,11 @@
       },
       "durationDays": 6,
       "summary": null,
-      "course": null,
+      "course": {
+        "trackName": "한신",
+        "distance": 2200,
+        "ground": "turf"
+      },
       "incomeIds": [
         "champions-meeting-2025-07-30-1764db"
       ],
@@ -1596,6 +1680,10 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "목표의 대회 목록",
+          "url": "https://kakaogames.oqupie.com/portals/1576/articles/57861"
         }
       ]
     },
@@ -1714,7 +1802,11 @@
       },
       "durationDays": 9,
       "summary": null,
-      "course": null,
+      "course": {
+        "trackName": "삿포로",
+        "distance": 2600,
+        "ground": "turf"
+      },
       "incomeIds": [
         "league-of-heroes-2025-08-23-3d9c5d"
       ],
@@ -1722,6 +1814,10 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "목표의 대회 목록",
+          "url": "https://www.inven.co.kr/board/uma/5848/876"
         }
       ]
     },
@@ -1870,7 +1966,11 @@
       },
       "durationDays": 6,
       "summary": null,
-      "course": null,
+      "course": {
+        "trackName": "교토",
+        "distance": 2000,
+        "ground": "turf"
+      },
       "incomeIds": [
         "champions-meeting-2025-09-27-1764db"
       ],
@@ -1878,6 +1978,10 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "목표의 대회 목록",
+          "url": "https://gametora.com/ko/umamusume/events"
         }
       ]
     },
@@ -1962,7 +2066,11 @@
       },
       "durationDays": 6,
       "summary": null,
-      "course": null,
+      "course": {
+        "trackName": "니이가타",
+        "distance": 1200,
+        "ground": "turf"
+      },
       "incomeIds": [
         "champions-meeting-2025-10-28-d3ef47"
       ],
@@ -1970,6 +2078,10 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "목표의 대회 목록",
+          "url": "https://gametora.com/ko/umamusume/events"
         }
       ]
     },
@@ -2054,7 +2166,11 @@
       },
       "durationDays": 9,
       "summary": null,
-      "course": null,
+      "course": {
+        "trackName": "모리오카",
+        "distance": 1600,
+        "ground": "dirt"
+      },
       "incomeIds": [
         "league-of-heroes-2025-11-29-d82bd5"
       ],
@@ -2062,6 +2178,11 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "유튜브 꿈틀 미래시 영상",
+          "url": "https://www.youtube.com/watch?v=gLPgot40baQ&t=250s",
+          "checkedAt": "2026-12-25"
         }
       ]
     },
@@ -2169,7 +2290,11 @@
       },
       "durationDays": 6,
       "summary": null,
-      "course": null,
+      "course": {
+        "trackName": "한신",
+        "distance": 1600,
+        "ground": "turf"
+      },
       "incomeIds": [
         "champions-meeting-2025-12-26-39d4d9"
       ],
@@ -2177,6 +2302,10 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "목표의 대회 목록",
+          "url": "https://gametora.com/ko/umamusume/events"
         }
       ]
     },
@@ -2261,7 +2390,11 @@
       },
       "durationDays": 6,
       "summary": null,
-      "course": null,
+      "course": {
+        "trackName": "나카야마",
+        "distance": 2500,
+        "ground": "turf"
+      },
       "incomeIds": [
         "champions-meeting-2026-01-27-9c5550"
       ],
@@ -2269,6 +2402,10 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "목표의 대회 목록",
+          "url": "https://gametora.com/ko/umamusume/events"
         }
       ]
     },
@@ -2330,7 +2467,11 @@
       },
       "durationDays": 9,
       "summary": null,
-      "course": null,
+      "course": {
+        "trackName": "도쿄",
+        "distance": 1600,
+        "ground": "turf"
+      },
       "incomeIds": [
         "league-of-heroes-2026-02-23-abad74"
       ],
@@ -2338,6 +2479,11 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "유튜브 꿈틀 미래시 영상",
+          "url": "https://www.youtube.com/watch?v=gLPgot40baQ&t=171s",
+          "checkedAt": "2026-12-25"
         }
       ]
     },
@@ -2422,7 +2568,11 @@
       },
       "durationDays": 6,
       "summary": null,
-      "course": null,
+      "course": {
+        "trackName": "델 마",
+        "distance": 2200,
+        "ground": "turf"
+      },
       "incomeIds": [
         "champions-meeting-2026-03-27-1764db"
       ],
@@ -2430,6 +2580,12 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "유튜브 꿈틀 미래시 영상",
+          "url": "https://www.youtube.com/watch?v=gLPgot40baQ&t=65s",
+          "checkedAt": "2026-12-25",
+          "note": "k19 표는 숫자 하나가 흐리다"
         }
       ]
     },
@@ -2537,7 +2693,11 @@
       },
       "durationDays": 6,
       "summary": null,
-      "course": null,
+      "course": {
+        "trackName": "델 마",
+        "distance": 2000,
+        "ground": "dirt"
+      },
       "incomeIds": [
         "champions-meeting-2026-04-28-210411"
       ],
@@ -2545,6 +2705,11 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "유튜브 꿈틀 미래시 영상",
+          "url": "https://www.youtube.com/watch?v=gLPgot40baQ&t=65s",
+          "checkedAt": "2026-12-25"
         }
       ]
     },
@@ -2629,7 +2794,11 @@
       },
       "durationDays": 9,
       "summary": null,
-      "course": null,
+      "course": {
+        "trackName": "교토",
+        "distance": 1200,
+        "ground": "turf"
+      },
       "incomeIds": [
         "league-of-heroes-2026-05-30-0b4b74"
       ],
@@ -2637,6 +2806,11 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "유튜브 꿈틀 미래시 영상",
+          "url": "https://www.youtube.com/watch?v=gLPgot40baQ&t=65s",
+          "checkedAt": "2026-12-25"
         }
       ]
     },
@@ -2721,7 +2895,11 @@
       },
       "durationDays": 6,
       "summary": null,
-      "course": null,
+      "course": {
+        "trackName": "도쿄",
+        "distance": 2400,
+        "ground": "turf"
+      },
       "incomeIds": [
         "champions-meeting-2026-06-29-1764db"
       ],
@@ -2729,6 +2907,11 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "유튜브 꿈틀 미래시 영상",
+          "url": "https://www.youtube.com/watch?v=gLPgot40baQ&t=65s",
+          "checkedAt": "2026-12-25"
         }
       ]
     },
@@ -2813,7 +2996,11 @@
       },
       "durationDays": 6,
       "summary": null,
-      "course": null,
+      "course": {
+        "trackName": "나카야마",
+        "distance": 3600,
+        "ground": "turf"
+      },
       "incomeIds": [
         "champions-meeting-2026-07-30-9c5550"
       ],
@@ -2821,6 +3008,12 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "유튜브 꿈틀 미래시 영상",
+          "url": "https://www.youtube.com/watch?v=ImXmgKZOyJg&t=922s",
+          "checkedAt": "2026-12-25",
+          "note": "k19에만 있다"
         }
       ]
     },
@@ -2882,7 +3075,11 @@
       },
       "durationDays": 9,
       "summary": null,
-      "course": null,
+      "course": {
+        "trackName": "나카야마",
+        "distance": 2000,
+        "ground": "turf"
+      },
       "incomeIds": [
         "league-of-heroes-2026-08-22-0b4b74"
       ],
@@ -2890,6 +3087,12 @@
         {
           "name": "사용자 시트 「말딸 미래시 계산기」",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "유튜브 꿈틀 미래시 영상",
+          "url": "https://www.youtube.com/watch?v=gLPgot40baQ&t=65s",
+          "checkedAt": "2026-12-25",
+          "note": "k18에만 있다"
         }
       ]
     },

@@ -1,9 +1,10 @@
 import { intents } from '@uma/runtime';
 import { Badge, Button, Drawer, toast } from '@uma/ui';
-import { loadCoursesIndex } from './data.ts';
+import { loadCompetitions, loadCoursesIndex } from './data.ts';
 import type { EventRow } from './event-rows.ts';
 import { fmtDate, m } from './messages.ts';
 import { estimatedTip, goalTargetFor } from './model.ts';
+import { Opinions, eventOpinionTarget } from './Opinions.tsx';
 import { RewardCell } from './rewards.tsx';
 
 /** 일정 상세 드로어. 챔피언스 미팅·리그 오브 히어로스는 목표로 보낼 수 있다 */
@@ -18,8 +19,8 @@ export function EventDrawer({
 }) {
   const canSetGoal = intents.has('goal.setActive');
   const setGoal = async (r: EventRow) => {
-    // goal.setActive는 GoalTarget을 받는다(T06 계약): 경기장·거리·마장으로 코스를 찾아 보낸다
-    const race = goalTargetFor(r.e, await loadCoursesIndex());
+    // goal.setActive는 GoalTarget을 받는다(T06 계약): 목표의 대회 목록, 없으면 경기장·거리·마장으로 찾는다
+    const race = goalTargetFor(r.e, await loadCoursesIndex(), await loadCompetitions());
     if (!race) return;
     await intents.send('goal.setActive', { race, name: r.e.name });
     toast.success(m.actions.goalSet);
@@ -33,6 +34,7 @@ export function EventDrawer({
       footer={
         sel &&
         canSetGoal &&
+        (sel.end ?? sel.date) >= today &&
         sel.e.course?.distance != null &&
         (sel.e.kind === 'champions-meeting' || sel.e.kind === 'league-of-heroes') ? (
           <Button variant="primary" icon="target" onClick={() => void setGoal(sel)}>
@@ -41,7 +43,12 @@ export function EventDrawer({
         ) : undefined
       }
     >
-      {sel && <EventDetail row={sel} today={today} />}
+      {sel && (
+        <div class="future-stack">
+          <EventDetail row={sel} today={today} />
+          <Opinions target={eventOpinionTarget(sel.e.id)} />
+        </div>
+      )}
     </Drawer>
   );
 }
@@ -91,16 +98,18 @@ function EventDetail({ row: r, today }: { row: EventRow; today: string }) {
       </dd>
       <dt>{m.events.source}</dt>
       <dd>
-        {e.sources.map((s, i) =>
-          s.url ? (
-            <a key={i} href={s.url} target="_blank" rel="noopener noreferrer">
-              {s.name}
-            </a>
-          ) : (
-            <span key={i}>{s.name}</span>
-          ),
-        )}
-        {e.sources[0]?.checkedAt && <small> ({e.sources[0].checkedAt})</small>}
+        {e.sources.map((s, i) => (
+          <div key={i}>
+            {s.url ? (
+              <a href={s.url} target="_blank" rel="noopener noreferrer">
+                {s.name}
+              </a>
+            ) : (
+              s.name
+            )}
+            {s.checkedAt && <small> ({s.checkedAt})</small>}
+          </div>
+        ))}
       </dd>
     </dl>
   );

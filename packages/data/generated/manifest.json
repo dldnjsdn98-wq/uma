@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "2796de68d70aac880319834cef8f6d40f4b6ebae3025e35e6b879158b6f76532",
+  "contentHash": "1bc15bfb891c0c3ac6834de55b6888661408b3b3967d70e957e09f3ad0c4cf29",
   "files": [
     {
       "path": "affinity.json",
@@ -5164,8 +5164,8 @@
     },
     {
       "path": "future/events.json",
-      "bytes": 122188,
-      "sha256": "c065d59992e9d1cedf80cfe0ebed133f65d98f5c4581b2c42943ca9ab83b051a",
+      "bytes": 127946,
+      "sha256": "7ab4a95509046e98ae74730dea36d956226c24345ea1e36b2ad5a57a8ce6c712",
       "items": 179
     },
     {
@@ -5179,6 +5179,12 @@
       "bytes": 203295,
       "sha256": "37cbcc302b6853e19893377a920d5a1747dfca0b3d47f0c0e560132c30c024b6",
       "items": 641
+    },
+    {
+      "path": "future/opinions.json",
+      "bytes": 20804,
+      "sha256": "920aab4fc6a3ca10d8ec53ba4713c3702cb538beeafec029b500a73bfeef0e82",
+      "items": 47
     },
     {
       "path": "guides/cm39/campaign.json",
