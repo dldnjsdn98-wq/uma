@@ -337,6 +337,7 @@ describe('훈련 비교(2단계): 실기기 캡처의 정답 값', () => {
   const note = (r: TrainingMenuRead) =>
     M.noteTrainingMenu(r, latestTurn(S.state.value)?.turn ?? null);
   const ALL = ['speed', 'stamina', 'power', 'guts', 'wit'];
+  const seenNow = () => M.menuReads.value.map((x) => x.selected);
   const hudOf = (set: 'a' | 'b', n: number) => {
     const { stats, skillPt, turnsLeft, hp, mood } = menu(set, 'speed');
     readHud(
@@ -406,6 +407,27 @@ describe('훈련 비교(2단계): 실기기 캡처의 정답 값', () => {
     press('a', 'power');
     expect(seen()).toEqual(['power', 'guts']);
   });
+  it.each([
+    ['덮었다고 정하기 전인 한 프레임', ['hud']],
+    ['덮었다고 정하기 전인 두 프레임', ['hud', 'hud']],
+    ['화면을 못 알아본 프레임', [null]],
+  ] as const)(
+    '%s에 읽은 지난 턴의 훈련은 새 턴의 비교와 기록에 남지 않는다(D249)',
+    (_name, frames) => {
+      readHud({ dateText: '클래식급 4월 전반', turnsLeft: 8 }, 10);
+      watchFrame('training-hud', null);
+      press('b', 'speed');
+      for (const on of frames) watchFrame(on ? 'training-hud' : 'other', on);
+      expect(cover.value).toBeNull();
+      expect(seenNow()).toEqual(['speed']);
+      watchFrame('other', null); // 훈련 연출
+      readHud({ dateText: '클래식급 4월 후반', turnsLeft: 7 }, 11);
+      watchFrame('training-hud', null);
+      expect(seenNow()).toEqual([]);
+      const { turn } = latestTurn(S.state.value)!;
+      expect(S.state.value.menus[turn]).toBeUndefined();
+    },
+  );
   it('덮인 채 메뉴를 나왔을 때: 턴을 읽을 수 있으면 두고, 아니면 비운다(D147)', () => {
     const left = (date: boolean, turns: boolean, turn: number) => {
       press('b', 'speed', 'wit');

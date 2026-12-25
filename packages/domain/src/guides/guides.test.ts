@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GuideFile } from '@uma/schema/data';
-import type { Goal } from '@uma/schema/goal';
+import type { Goal, GoalProfile } from '@uma/schema/goal';
 import {
   expandCategory,
   expandSkillRefs,
@@ -180,6 +180,8 @@ describe('분류 참조(초반 가속·힐 스킬) 펼치기', () => {
     skillId,
     category,
     suitable,
+    obtainable: true,
+    rank: suitable ? Number(skillId) : null,
     zones: zones.map(([start, end]) => ({ start, end })),
   });
   const profile = {
@@ -198,6 +200,41 @@ describe('분류 참조(초반 가속·힐 스킬) 펼치기', () => {
     expect(expandCategory('early-accel', profile)).toEqual(['1', '6']);
     expect(expandCategory('heal', profile)).toEqual(['2', '5']);
     expect(expandCategory('heal', profile, 1)).toEqual(['2']);
+  });
+  it('expandCategory: 얻을 수 없거나 제외한 스킬은 자리를 차지하지 않는다(D256)', () => {
+    const [accel, heal, ...rest] = profile.skills;
+    const skills = [
+      { ...accel!, skillId: '91', obtainable: false }, // 다른 우마무스메의 고유
+      { ...heal!, skillId: '92', rank: null }, // 목표에서 제외
+      accel!,
+      heal!,
+      ...rest,
+    ];
+    expect(expandCategory('early-accel', { ...profile, skills }, 1)).toEqual(['1']);
+    expect(expandCategory('heal', { ...profile, skills }, 1)).toEqual(['2']);
+  });
+  it('이 공략을 이미 반영한 프로필이면 그때 쓴 우선순위를 그대로 쓴다(D258)', () => {
+    const priority = [ref('6'), { id: null, name: '힐 스킬', category: 'heal' as const }];
+    const g = file({ groups: [group('leader', '2', { priority })] });
+    const first = guideTargetsFor([g], goal('2'), { profile })!;
+    expect(first.prioritizedSkillIds).toEqual(['6', '2', '5']);
+    // 반영한 뒤: 공략 순서로 늘어서고 다른 회복 스킬이 앞질러도 다시 고르지 않는다
+    const rank = new Map(first.prioritizedSkillIds.map((id, i) => [id, i + 1]));
+    const extra = { ...profile.skills[1]!, skillId: '8' };
+    const after = {
+      ...profile,
+      skills: [extra, ...profile.skills].map((s) => ({ ...s, guideRank: rank.get(s.skillId) })),
+      guide: { guideKey: first.guideKey, itemId: first.itemId } as GoalProfile['guide'],
+    };
+    expect(guideTargetsFor([g], goal('2'), { profile: after })).toEqual(first);
+    // 다른 공략 칸으로 계산한 프로필이면 새로 펼친다
+    const other = { ...after, guide: { ...after.guide!, itemId: 'other' } };
+    expect(guideTargetsFor([g], goal('2'), { profile: other })!.prioritizedSkillIds).toEqual([
+      '6',
+      '8',
+      '2',
+      '5',
+    ]);
   });
   it('expandSkillRefs: 제자리에 펼치고 중복 제거, 프로필이 없으면 pending', () => {
     const list = [

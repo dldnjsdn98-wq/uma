@@ -1,9 +1,23 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type * as NodeFs from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG_FILE, loadConfig, parseConfig, saveConfig } from './config.ts';
 import { checkDataTarget, DATA_MARKER, resolveDataDir, startupDataDir } from './locations.ts';
+
+/** 켜면 복사가 일부만 된 채 실패한다(디스크 공간 부족 흉내) */
+const disk = vi.hoisted(() => ({ full: false }));
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof NodeFs>();
+  const cpSync: typeof fs.cpSync = (from, to, opts) => {
+    fs.cpSync(from, to, opts);
+    if (!disk.full) return;
+    fs.rmSync(`${String(to)}/IndexedDB/db.ldb`);
+    throw new Error('ENOSPC: no space left on device');
+  };
+  return { ...fs, cpSync };
+});
 
 let tmp: string;
 let base: string;
@@ -12,7 +26,10 @@ beforeEach(() => {
   base = join(tmp, 'base');
   mkdirSync(base);
 });
-afterEach(() => rmSync(tmp, { recursive: true, force: true }));
+afterEach(() => {
+  disk.full = false;
+  rmSync(tmp, { recursive: true, force: true });
+});
 
 describe('데스크톱 설정 파일', () => {
   it('잘못된 값은 버리고 기본값', () => {
@@ -94,6 +111,50 @@ describe('시작 때 데이터 폴더 옮기기', () => {
     expect(r.dataDir).toBe(base);
     expect(r.config).toEqual({ updateChannel: 'stable' });
     expect(r.error).toContain('not-empty');
+    // 원래 있던 사용자의 파일은 '복사하다 만 파일'이 아니다
+    expect(r.failed).toEqual({ to: full, leftover: false });
+  });
+});
+
+describe('옮기다 실패한 폴더(D286)', () => {
+  const cfg = (to: string) => ({ updateChannel: 'stable' as const, pendingDataDir: to });
+  beforeEach(() => {
+    mkdirSync(join(base, 'IndexedDB'));
+    writeFileSync(join(base, 'IndexedDB', 'db.ldb'), 'data');
+    writeFileSync(join(base, 'IndexedDB', 'log'), 'log');
+    writeFileSync(join(base, DATA_MARKER), ''); // 앱이 시작할 때마다 남긴다
+  });
+
+  it('반만 복사된 폴더를 다시 골라도 그 폴더로 넘어가지 않고, 파일은 지우지 않는다', () => {
+    const to = join(tmp, 'moved');
+    disk.full = true;
+    const first = resolveDataDir(base, cfg(to));
+    expect(first.dataDir).toBe(base);
+    expect(first.error).toContain('ENOSPC');
+    expect(existsSync(join(to, 'IndexedDB', 'log'))).toBe(true);
+    expect(first.failed).toEqual({ to, leftover: true });
+
+    disk.full = false;
+    expect(checkDataTarget(to, base)).toBe('incomplete');
+    const again = resolveDataDir(base, cfg(to));
+    expect(again.dataDir).toBe(base);
+    expect(again.config).toEqual({ updateChannel: 'stable' });
+    expect(again.error).toContain('incomplete');
+    expect(again.failed).toEqual({ to, leftover: true });
+    expect(existsSync(join(to, 'IndexedDB', 'log'))).toBe(true);
+  });
+
+  it('남은 파일을 지우고 다시 고르면 처음부터 옮긴다', () => {
+    const to = join(tmp, 'moved');
+    disk.full = true;
+    resolveDataDir(base, cfg(to));
+    disk.full = false;
+    rmSync(to, { recursive: true });
+    mkdirSync(to);
+    const r = resolveDataDir(base, cfg(to));
+    expect(r.dataDir).toBe(to);
+    expect(readFileSync(join(to, 'IndexedDB', 'db.ldb'), 'utf8')).toBe('data');
+    expect(checkDataTarget(to, base)).toBe('ok'); // 다 옮겼으면 예전 데이터 폴더로 고를 수 있다
   });
 });
 

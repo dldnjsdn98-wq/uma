@@ -111,10 +111,10 @@ function rejectedKeys(log: readonly TrainingEntry[]): Set<string> {
   return rejected;
 }
 
-/** 덱 합치기. fillOnly(자동 인식)면 빈 칸만 채운다 */
+/** 덱 합치기. fillOnly(자동 인식)면 빈 칸만 채운다: 못 읽은 빈 칸(null)은 지우지 않는다. 사용자의 null은 비운 것이다(D239) */
 function mergeDeck(deck: TrainingDeck, d: Partial<TrainingDeck>, fillOnly: boolean): void {
   const put = <T>(cur: T | null, v: T | null | undefined) =>
-    v === undefined ? cur : fillOnly && cur != null ? cur : (v ?? cur);
+    v === undefined ? cur : fillOnly ? (cur ?? v) : v;
   deck.scenario = put(deck.scenario, d.scenario);
   deck.trainee = put(deck.trainee, d.trainee);
   d.supports?.forEach((v, i) => {

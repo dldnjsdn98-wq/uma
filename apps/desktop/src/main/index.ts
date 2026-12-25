@@ -5,7 +5,9 @@ import {
   BrowserWindow,
   crashReporter,
   desktopCapturer,
+  dialog,
   Notification,
+  screen,
   session,
 } from 'electron';
 import electronUpdater from 'electron-updater';
@@ -15,11 +17,11 @@ import { registerBackupFolderIpc } from './backup-folder.ts';
 import { createCaptureService } from './capture.ts';
 import { CONFIG_FILE, createConfigStore, loadConfig, saveConfig } from './config.ts';
 import { registerFileIpc } from './file-ipc.ts';
-import { createFolders } from './folders.ts';
+import { createFolders, moveFailedMessage } from './folders.ts';
 import { createIpcGuard } from './ipc-guard.ts';
 import { DATA_MARKER, startupDataDir } from './locations.ts';
 import { createLogger, describeError } from './log.ts';
-import { createOverlayService } from './overlay.ts';
+import { createOverlayService, fitBounds } from './overlay.ts';
 import { registerScreenshotWatchIpc } from './screenshot-watch.ts';
 import { createUpdateService } from './updates.ts';
 import { broadcast, createAppWindows } from './windows.ts';
@@ -86,17 +88,34 @@ app.on('child-process-gone', (_e, d) =>
 registerAppScheme();
 
 // ── 부분 잇기 ───────────────────────────────────────────────────────────────
+/** 데이터 폴더를 옮기지 못했으면 메인 창이 처음 보일 때 한 번 알린다(예약은 지워져 다음 실행에는 없다) */
+let moveFailure = resolved.failed;
+
 const windows = createAppWindows({
   devUrl,
   packaged: app.isPackaged,
   preload: join(__dirname, '../preload/index.cjs'),
+  onMainShown: (win) => {
+    if (!moveFailure) return;
+    void dialog.showMessageBox(win, moveFailedMessage(moveFailure));
+    moveFailure = undefined;
+  },
   // 메인 창을 닫으면 오버레이도 닫는다. 클릭 통과 오버레이만 남으면 닫을 방법도, 앱으로 돌아갈 방법도 없다.
   onMainClosed: () => overlay.close(),
 });
 
 const overlay = createOverlayService({
   create: windows.createOverlay,
-  bounds: () => config.get().overlayBounds,
+  bounds: () => {
+    const saved = config.get().overlayBounds;
+    if (!saved) return undefined;
+    const main = screen.getPrimaryDisplay();
+    const others = screen.getAllDisplays().filter((s) => s.id !== main.id);
+    return fitBounds(
+      saved,
+      [main, ...others].map((s) => s.workArea),
+    );
+  },
   saveBounds: (b) => config.update((c) => ({ ...c, overlayBounds: b })),
   onState: (s) => broadcast(IPC.overlayChanged, s),
 });

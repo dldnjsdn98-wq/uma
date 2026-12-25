@@ -5,4 +5,5 @@ export * from './storage.ts';
 export * from './backup.ts';
 export * from './backup-zip.ts';
 export * from './image-codec.ts';
+export * from './media-stores.ts';
 export * from './media.ts';
