@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { ScreenKind, ScreenLayout } from '@uma/schema/capture';
 import type { AnalyzedFrame, FrameAnalyzerPort, RecognizerContext } from '../registry.ts';
 import { trainingEventRecognizer } from './training-event.ts';
+import { trainingHintRecognizer } from './training-hint.ts';
+import { trainingHudRecognizer } from './training-hud.ts';
 import { trainingStartRecognizer } from './training-start.ts';
 
 const area = { x: 0, y: 0, width: 1000, height: 2000 };
@@ -119,5 +121,67 @@ describe('시작 화면', () => {
       trainee: [{ id: '100101' }],
     });
     expect(e.type === 'training-start' && e.supports[0]![0]!.id).toBe('30001');
+  });
+});
+
+describe('육성 메인(1-B2)', () => {
+  const regions = {
+    date: [0.2, 0.03, 0.3, 0.02],
+    stat0: [0.1, 0.66, 0.1, 0.02],
+  } as unknown as ScreenLayout['regions'];
+  /** 첫 프레임에서 그 칸(y로 가른다)을 읽을 때만 오류가 난다 */
+  const twoFrames = async (broken: (y: number) => boolean) => {
+    const r = trainingHudRecognizer();
+    let y = 0;
+    let fails = true;
+    const ctx = contextOf({
+      ocr: () => {
+        if (fails && broken(y)) throw new Error('ocr');
+        return y > 1000 ? '300' : '클래식급 4월 후반';
+      },
+    });
+    const crop = ctx.analyzer.crop;
+    ctx.analyzer.crop = (id, rect, w) => {
+      y = rect.y;
+      return crop(id, rect, w);
+    };
+    const [first] = await r.recognize(frameOf('training-hud', regions, 0), ctx);
+    fails = false;
+    const [second] = await r.recognize(frameOf('training-hud', regions, 1), ctx);
+    return [first, second];
+  };
+  const date = '클래식급 4월 후반';
+  const stats = [300, null, null, null, null];
+
+  it('시기를 읽다가 오류가 나도 스탯은 나오고, 시기는 다음 프레임에 다시 읽는다', async () => {
+    const [first, second] = await twoFrames((y) => y < 1000);
+    expect(first).toMatchObject({ type: 'training-hud', dateText: null, stats });
+    expect(second).toMatchObject({ dateText: date, stats });
+  });
+
+  it('스탯을 읽다가 오류가 나도 시기는 나오고, 스탯은 다음 프레임에 다시 읽는다', async () => {
+    const [first, second] = await twoFrames((y) => y > 1000);
+    expect(first).toMatchObject({ dateText: date, stats: stats.map(() => null) });
+    expect(second).toMatchObject({ dateText: date, stats });
+  });
+});
+
+describe('힌트 문구', () => {
+  it('한 문구를 끝내 못 정했어도 이어서 뜬 다음 문구는 읽는다(D319)', async () => {
+    const r = trainingHintRecognizer();
+    let text = '';
+    let look = 2;
+    const ctx = contextOf({ ocr: () => text });
+    ctx.analyzer.crop = async () => {
+      const data = new Uint8ClampedArray(64 * 16 * 4);
+      for (let i = 0; i < 64 * 16; i++) data.fill((i >> look) % 2 ? 255 : 0, i * 4, i * 4 + 4);
+      return { width: 64, height: 16, data };
+    };
+    const regions = { hint: [0.1, 0.4, 0.8, 0.05] } as unknown as ScreenLayout['regions'];
+    const run = (i: number) => r.recognize(frameOf('training-hint', regions, i), ctx);
+    for (let i = 0; i < 7; i++) expect(await run(i)).toEqual([]);
+    text = '외장 탱크 힌트 Lv UP';
+    look = 4;
+    expect((await run(7))[0]).toMatchObject({ type: 'training-hint', text });
   });
 });

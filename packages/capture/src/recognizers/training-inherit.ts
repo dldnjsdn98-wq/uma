@@ -161,15 +161,22 @@ export function inheritReader(): InheritReader {
       );
       now.forEach((text, i) => {
         const was = lines[found[i]!];
+        const isNew = () => HINT_RESULT.test(text) && ![...seen].some((s) => equal(s, text));
         if (was) {
+          // 처음에 흐리게 읽혀 힌트로 내지 못한 줄이 이제 힌트로 읽혔다(D321)
+          if (!was.key && !HINT_RESULT.test(was.text) && isNew()) {
+            was.text = text;
+            was.key = `inherit${scene}:${++count}`;
+            send(was.key, text);
+            return;
+          }
           // 처음에 못 읽은 오른 값을 이제 읽었으면 같은 key로 고쳐 낸다(D236)
           if (amountOf(was.text) || !amountOf(text)) return;
           was.text = text;
           if (was.key) send(was.key, text);
           return;
         }
-        const isNew = HINT_RESULT.test(text) && ![...seen].some((s) => equal(s, text));
-        const key = isNew ? `inherit${scene}:${++count}` : null;
+        const key = isNew() ? `inherit${scene}:${++count}` : null;
         lines.push({ text, key });
         if (key) send(key, text);
       });

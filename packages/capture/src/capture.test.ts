@@ -647,6 +647,51 @@ describe('영상 소스', () => {
   });
 });
 
+describe('영상 소스를 기다리는 중에 멈춤(1-B5)', () => {
+  /** answers = 이 순서로 사건에 답한다. 다 쓰면 아무 답도 하지 않는다 */
+  const stopWhileWaiting = async (answers: string[], duration: number) => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+    const waiting = new Map<string, () => void>();
+    const video = {
+      duration,
+      currentTime: 0,
+      removeAttribute() {},
+      load() {},
+      addEventListener: (ev: string, cb: () => void) => {
+        if (ev === answers[0]) {
+          answers.shift();
+          queueMicrotask(cb);
+        } else waiting.set(ev, cb);
+      },
+      removeEventListener() {},
+    };
+    vi.stubGlobal('document', { createElement: () => video });
+    try {
+      const src = videoFileSource(new Blob(['x']));
+      const reasons: string[] = [];
+      src.onEnded!((r) => reasons.push(r));
+      const next = src.frames()[Symbol.asyncIterator]().next();
+      await new Promise((r) => setTimeout(r, 5));
+      src.stop();
+      const got = await Promise.race([
+        next.then((r) => r.done),
+        new Promise((r) => setTimeout(() => r('멈추지 않음'), 200)),
+      ]);
+      return { got, reasons, revoked: revoke.mock.calls.length };
+    } finally {
+      vi.unstubAllGlobals();
+      revoke.mockRestore();
+    }
+  };
+  const stopped = { got: true, reasons: ['stopped'], revoked: 1 };
+
+  it('영상 정보를, 길이를, 다음 장면을 기다리다가 멈춰도 끝나고 object URL을 푼다', async () => {
+    expect(await stopWhileWaiting([], 3)).toEqual(stopped);
+    expect(await stopWhileWaiting(['loadedmetadata'], Infinity)).toEqual(stopped);
+    expect(await stopWhileWaiting(['loadedmetadata'], 3)).toEqual(stopped);
+  });
+});
+
 describe('서포트 상세', () => {
   it('카드를 못 정한 상세 그림은 같은 그림이라도 3번까지 다시 보고, 정한 뒤에는 다시 보지 않는다', async () => {
     const detailLayout: ScreenLayout = {
