@@ -3,7 +3,7 @@
  * - gimmicksFor: 시나리오 id → 기믹 목록(시점 순)
  * - activeGimmicks: (시나리오, 지금 턴·화면) → 지금 해당하는 기믹. 시나리오를 모르면 빈 목록(아무것도 띄우지 않는다)
  */
-import type { GimmickTiming, ScenarioGimmick } from '@uma/schema/data';
+import type { GimmickAction, GimmickTiming, ScenarioGimmick } from '@uma/schema/data';
 
 /**
  * 지금 육성 위치. turn = 육성 턴 번호(1~72, 파이널즈 73~, `parseTrainingDate`의 turn — HUD의 '남은 턴'은
@@ -100,6 +100,8 @@ export interface GimmickEdit {
   /** null = 기본 이유 그대로 */
   reason: string | null;
   memo: string;
+  /** 그 턴에 할 행동. 없으면(예전 기록 포함) 고르지 않은 것이라 기본값을 따르고, 빈 목록이면 행동 없음 */
+  actions?: GimmickAction[];
   base: { choices: string[]; reason: string };
 }
 
@@ -112,6 +114,8 @@ export interface UserGimmick {
   choices: GimmickChoiceEdit[];
   reason: string;
   memo: string;
+  /** 그 턴에 할 행동. 없으면 정하지 않음 */
+  actions?: GimmickAction[];
 }
 
 export interface GimmickEdits {
@@ -138,6 +142,11 @@ export interface MergedGimmick {
   choices: string[];
   /** 숨긴 추천 선택(편집 화면용) */
   hiddenChoices: string[];
+  /**
+   * 그 턴에 할 행동(앞이 추천, 뒤가 대안). 비었거나 없으면 이 기믹은 행동을 말하지 않는다.
+   * 화면에 보이는 추천 선택(choices)과 따로 정한 값이라 순서나 개수가 같지 않을 수 있다
+   */
+  actions?: readonly GimmickAction[];
   reason: string;
   memo: string | null;
   /** 사용자 기믹은 null */
@@ -180,6 +189,15 @@ function splitChoices(list: readonly GimmickChoiceEdit[]) {
 }
 
 /**
+ * 고친 기믹의 행동. 사용자가 고르지 않았으면 기본값을 따르되, 추천 선택을 고쳤으면 비운다:
+ * 기본 행동이 사용자가 바꾼 방향과 어긋날 수 있다
+ */
+function editedActions(g: ScenarioGimmick, e: GimmickEdit, visible: readonly string[]) {
+  if (e.actions) return e.actions;
+  return sameList(visible, g.choices) ? (g.actions ?? []) : [];
+}
+
+/**
  * 기본 기믹 + 사용자 편집 → 합친 기믹. 데이터가 갱신돼도 고친 기믹은 덮어쓰지 않고(defaultChanged만 표시)
  * 사용자 기믹은 그대로 더한다. 순서는 입력 순서(시점 정렬은 gimmicksFor).
  */
@@ -199,6 +217,7 @@ export function mergeGimmicks(
         timing: g.timing,
         choices: [...g.choices],
         hiddenChoices: [],
+        actions: g.actions ?? [],
         reason: g.reason,
         memo: null,
         source: g.source,
@@ -206,13 +225,15 @@ export function mergeGimmicks(
         origin: 'default',
         defaultChanged: false,
       };
+    const shown = splitChoices(e.choices);
     return {
       key,
       id: g.id,
       scenarioId: g.scenarioId,
       name: g.name,
       timing: g.timing,
-      ...splitChoices(e.choices),
+      ...shown,
+      actions: editedActions(g, e, shown.choices),
       reason: e.reason?.trim() || g.reason,
       memo: e.memo.trim() || null,
       source: g.source,
@@ -229,6 +250,7 @@ export function mergeGimmicks(
       name: u.name,
       timing: u.timing,
       ...splitChoices(u.choices),
+      actions: u.actions ?? [],
       reason: u.reason.trim(),
       memo: u.memo.trim() || null,
       source: null,

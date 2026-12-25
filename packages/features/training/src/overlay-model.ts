@@ -62,6 +62,8 @@ export interface OverlaySnapshot {
     title: string;
     /** 내 이벤트 기록(TRN-10)으로 맞춘 이벤트 */
     mine?: boolean;
+    /** 이번에 떴을 때 저장을 마친 기록이다: 버블이 '!'를 지운다 */
+    saved?: boolean;
     /** 어느 카드의 이벤트인지 모르고, 카드마다 결과가 다르다(D127) */
     varies?: boolean;
     choices: {
@@ -123,6 +125,8 @@ interface SnapshotInput {
   deck?: readonly DeckSlotView[] | null;
   gimmicks?: readonly GimmickCard[] | null;
   myEvents?: MyEventIndex | null;
+  /** 지금 이벤트를 방금 내 기록으로 저장했는지 */
+  eventSaved?: boolean;
   cover?: TrainingCover;
   advice?: readonly AdviceView[];
   compare?: TrainingComparison | null;
@@ -208,6 +212,7 @@ function shownEvent(
       event: {
         title: my.title,
         mine: true,
+        ...(i.eventSaved ? { saved: true } : {}),
         choices: my.choices.map((c, k) => ({
           label: c.label || m.helper.choice(k),
           effects: c.result ? [c.result] : [],

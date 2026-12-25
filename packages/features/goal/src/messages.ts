@@ -253,8 +253,6 @@ export const m = {
     switch (r.code) {
       case 'required-user':
         return '직접 필수로 지정했어요';
-      case 'required-guide':
-        return '공략의 필수 스킬이에요';
       case 'guide':
         return '대회 추천 스킬이라 핵심 이상으로 봐요';
       case 'excluded':

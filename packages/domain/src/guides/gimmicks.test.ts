@@ -10,6 +10,7 @@ import {
   gimmickKey,
   mergeGimmicks,
   EMPTY_GIMMICK_EDITS,
+  type GimmickEdit,
   type GimmickEdits,
 } from './gimmicks.ts';
 
@@ -148,5 +149,55 @@ describe('사용자 편집 합치기(GDE-04)', () => {
       '내 기믹',
     ]);
     expect(gimmicksFor(merged, 'island').map((x) => x.id)).toEqual(['early', 'u-1']);
+  });
+});
+
+describe('그 턴에 할 행동(GDE-04)', () => {
+  const camp: ScenarioGimmick = {
+    id: 'camp-rest',
+    scenarioId: 'larc',
+    name: '합숙 전 체력',
+    timing: { kind: 'turns', from: 35, to: 36 },
+    choices: ['외출하기', '휴식'],
+    actions: [{ kind: 'outing' }, { kind: 'rest' }],
+    reason: '이유',
+    source: 'https://example.com/a',
+    checkedAt: '2026-12-25',
+  };
+  const merged = (edit?: Partial<GimmickEdit>) =>
+    mergeGimmicks([camp], {
+      edits: edit ? { 'larc/camp-rest': { ...editFromDefault(camp), ...edit } } : {},
+      added: [],
+    })[0]!.actions;
+
+  it('기본값을 넘기고, 적지 않은 기믹은 빈 목록이다', () => {
+    expect(merged()).toEqual([{ kind: 'outing' }, { kind: 'rest' }]);
+    const { actions: _drop, ...plain } = camp;
+    expect(mergeGimmicks([plain], EMPTY_GIMMICK_EDITS)[0]!.actions).toEqual([]);
+  });
+
+  it('행동 칸이 없던 때 고친 기믹: 추천 선택이 그대로면 기본 행동, 고쳤으면 비운다', () => {
+    expect(merged({ memo: '메모만' })).toEqual(camp.actions);
+    const swapped = [
+      { text: '휴식', hidden: false },
+      { text: '외출하기', hidden: false },
+    ];
+    expect(merged({ choices: swapped })).toEqual([]);
+    expect(merged({ choices: [{ text: '외출하기', hidden: true }, swapped[0]!] })).toEqual([]);
+  });
+
+  it('사용자가 고른 행동이 이긴다. 빈 목록은 행동 없음', () => {
+    expect(merged({ actions: [{ kind: 'race' }] })).toEqual([{ kind: 'race' }]);
+    expect(merged({ actions: [] })).toEqual([]);
+  });
+
+  it('형식: 화면 기믹과 3개 이상, 모르는 행동은 거부한다', () => {
+    const ok = (over: object) => ScenarioGimmick.safeParse({ ...camp, ...over }).success;
+    expect(ok({})).toBe(true);
+    expect(ok({ actions: [{ kind: 'training', stat: 'wit' }] })).toBe(true);
+    expect(ok({ actions: [] })).toBe(false);
+    expect(ok({ actions: [{ kind: 'special' }] })).toBe(false);
+    expect(ok({ actions: [{ kind: 'rest' }, { kind: 'outing' }, { kind: 'race' }] })).toBe(false);
+    expect(ok({ timing: { kind: 'screen', screen: 'x' } })).toBe(false);
   });
 });

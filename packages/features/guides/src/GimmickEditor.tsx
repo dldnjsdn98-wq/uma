@@ -2,14 +2,18 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   gimmickKey,
   MAX_EDIT_CHOICES,
+  STAT_KEYS,
   turnLabel,
   type GimmickChoiceEdit,
 } from '@uma/domain/guides';
+import type { GimmickAction } from '@uma/schema/data';
 import { Button, Checkbox, Drawer, Field, IconButton, Input, Select, toast } from '@uma/ui';
 import { deleteUserGimmick, resetEdit, saveEdit, saveUserGimmick } from './gimmick-actions.ts';
 import {
+  actionKey,
   draftOf,
   move,
+  setAction,
   toEdit,
   toUserGimmick,
   type EditTarget,
@@ -19,6 +23,56 @@ import { m } from './messages.ts';
 
 const TURNS = Array.from({ length: 75 }, (_, i) => i + 1);
 const turnOptions = TURNS.map((t) => ({ value: String(t), label: turnLabel(t) }));
+
+const ACTIONS: readonly GimmickAction[] = [
+  { kind: 'rest' },
+  { kind: 'outing' },
+  { kind: 'race' },
+  { kind: 'training' },
+  ...STAT_KEYS.map((stat) => ({ kind: 'training', stat }) as const),
+];
+const actionLabel = (a: GimmickAction) =>
+  a.kind === 'training' && a.stat
+    ? m.edit.trainingOf(m.targets.stats[a.stat])
+    : m.edit.action[a.kind];
+const actionOptions = [
+  { value: '', label: m.edit.actionNone },
+  ...ACTIONS.map((a) => ({ value: actionKey(a), label: actionLabel(a) })),
+];
+
+/** 그 턴에 할 행동: 추천 하나와 대안 하나. 추천을 정해야 대안을 고를 수 있다 */
+function ActionFields({
+  actions,
+  onChange,
+}: {
+  actions: GimmickAction[];
+  onChange: (actions: GimmickAction[]) => void;
+}) {
+  return (
+    <div class="guides-row">
+      {([0, 1] as const).map((i) => {
+        const current = actions[i];
+        if (i === 1 && !actions.length) return null;
+        return (
+          <div key={i} class="guides-select">
+            <Field label={m.edit.actions[i]!} help={i === 0 ? m.edit.actionsHelp : undefined}>
+              {(id) => (
+                <Select
+                  id={id}
+                  value={current ? actionKey(current) : ''}
+                  options={actionOptions}
+                  onChange={(v) =>
+                    onChange(setAction(actions, i, ACTIONS.find((a) => actionKey(a) === v) ?? null))
+                  }
+                />
+              )}
+            </Field>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 function TurnSelect({
   label,
@@ -231,6 +285,9 @@ export function GimmickEditor({
           defaults={target.kind === 'default' ? target.gimmick.choices : null}
           onChange={(choices) => set({ choices })}
         />
+        {(target.kind === 'user' || target.gimmick.timing.kind === 'turns') && (
+          <ActionFields actions={draft.actions} onChange={(actions) => set({ actions })} />
+        )}
         <Field label={m.edit.reason} help={m.edit.reasonHelp}>
           {(id) => (
             <Input

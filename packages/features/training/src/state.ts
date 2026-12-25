@@ -185,7 +185,10 @@ export async function saveNewMyEvent(e: MyEvent): Promise<MyEvent> {
   await saveMyEvent(rec);
   // 제목을 고쳐 저장했거나 '이 기록이 아님'으로 뺀 이벤트도 방금 저장한 기록으로 맞춘다
   const cur = state.value.current;
-  if (key && cur?.key === key && cur.myEventId !== rec.id) assignEvent(key, rec.id);
+  if (key && cur?.key === key) {
+    if (cur.myEventId !== rec.id) assignEvent(key, rec.id);
+    savedEvent.value = { id: rec.id, turn: latestTurn(state.value)?.turn ?? null };
+  }
   return rec;
 }
 
@@ -223,6 +226,25 @@ export const state = computed<TrainingState>(() =>
     tiers: tiers.value,
   }),
 );
+
+/** 이번에 떴을 때 [이 이벤트 저장]으로 저장한 기록과 그 턴 */
+const savedEvent = signal<{ id: string; turn: number | null } | null>(null);
+/**
+ * 지금 이벤트가 방금 저장을 마친 그 이벤트인지(버블의 '!'를 지운다). 저장하러 앱에 다녀오면 같은 화면을 새 기록으로 다시
+ * 읽으므로 기록 key가 아니라 맞춘 기록과 턴으로 본다. 다른 이벤트를 만나거나 턴이 바뀌면 잊는다: 나중에 다시 만나면
+ * 보통의 내 기록이다
+ */
+export const currentEventSaved = computed(() => {
+  const saved = savedEvent.value;
+  return (
+    !!saved &&
+    state.value.current?.myEventId === saved.id &&
+    (latestTurn(state.value)?.turn ?? null) === saved.turn
+  );
+});
+effect(() => {
+  if (savedEvent.value && !currentEventSaved.value) savedEvent.value = null;
+});
 
 const sessions = () => keyedStore(sessionsStore);
 
