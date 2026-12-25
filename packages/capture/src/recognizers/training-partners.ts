@@ -7,7 +7,7 @@ import { colorDistance, type Rect, type RgbaImage } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext } from '../registry.ts';
 import { covered } from './training-region.ts';
 
-type Color = readonly [number, number, number];
+export type Color = readonly [number, number, number];
 
 /** 첫 얼굴의 가운데(오른쪽 끝에서, 위에서)와 아래로 이어지는 간격 */
 const FACE = { right: 0.1075, top: 0.333, pitch: 0.1595, max: 5 };
@@ -102,7 +102,7 @@ const FACE_RING = [0.066, 0.076] as const;
 const BUTTON_RING = [0.081, 0.088] as const;
 
 /** 한 번에 자른 그림과 화면 좌표 사이를 옮긴다 */
-class Patch {
+export class Patch {
   constructor(
     private readonly img: RgbaImage,
     private readonly rect: Rect,
@@ -148,10 +148,10 @@ class Patch {
   }
 }
 
-const near = (a: Color, b: Color, tolerance: number) => colorDistance(a, b) <= tolerance;
+export const near = (a: Color, b: Color, tolerance: number) => colorDistance(a, b) <= tolerance;
 
 /** `!`가 있는지. 가려졌거나 반쯤 보이면(뜨는 중, 말풍선에 걸침) null */
-function hasMark(
+export function hasMark(
   frame: AnalyzedFrame,
   p: Patch,
   x: number,
