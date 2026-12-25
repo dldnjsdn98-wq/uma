@@ -3,12 +3,14 @@
  *
  * - 세션 = 기록(log). 상태는 언제나 `replay(log, 대조표)`로 다시 만든다(이벤트 소싱, domain/training).
  * - 화면 인식 사건은 기록이 되고(같은 key는 갱신), 사용자 수정도 기록이 된다(거절·지정·표시).
- * - 프레임은 Worker 메모리에서만 처리하고 저장·전송하지 않는다. 저장되는 것은 읽은 글자·숫자뿐이다.
+ * - 프레임은 메모리에서만 처리하고 전송하지 않는다. 저장되는 것은 읽은 글자·숫자와, 사용자가 [지금 화면 저장]을 눌렀을
+ *   때의 한 장뿐이다(`saveScreen`).
  */
 import { batch, computed, effect, signal, untracked } from '@preact/signals';
 import { createId, createLogger } from '@uma/core';
 import {
   createCapturePipeline,
+  createFrameKeeper,
   createRecognizerRegistry,
   diagText,
   loadScreenProfiles,
@@ -21,7 +23,9 @@ import {
   type AndroidGameArea,
   type CapturePipeline,
   type FrameDiag,
+  type FrameKeeper,
   type FrameSource,
+  type SnapshotResult,
   type NormRect,
   type RecognitionEvent,
   type ScreenKind,
@@ -81,6 +85,7 @@ import {
 } from './data.ts';
 import { readingFrom, startFrameWatch, stopFrameWatch, watchFrame } from './frame-watch.ts';
 import { menuTurnQueue } from './menu-turn.ts';
+import { m } from './messages.ts';
 import { lostTitles, NO_EXTRA, withOwners } from './event-owners.ts';
 import { matchDiag, summarize } from './model.ts';
 import { NEW_RUN_STILL_MS, newRunWatch, type NewRunWatch } from './new-run.ts';
@@ -641,9 +646,12 @@ export const linkRaising = (individualId: string, raising: FactorRaisingInput) =
 
 // ── 게임 화면 인식 ──────────────────────────────────────────────────────────
 
-export const live = signal<{ source: FrameSource; pipeline: CapturePipeline; conn: string } | null>(
-  null,
-);
+export const live = signal<{
+  source: FrameSource;
+  pipeline: CapturePipeline;
+  conn: string;
+  keeper: FrameKeeper;
+} | null>(null);
 export const paused = signal(false);
 export const ended = signal<'ended' | 'error' | null>(null);
 export const screenKind = signal<ScreenKind | null>(null);
@@ -788,6 +796,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       return kept;
     });
   };
+  const keeper = createFrameKeeper(source);
   const pipeline = createCapturePipeline({
     source,
     analyzer: frameAnalyzerClient(assetBase),
@@ -893,7 +902,12 @@ export async function startLive(source: FrameSource): Promise<void> {
     occlusions: () => (source as { occlusions?: () => readonly NormRect[] }).occlusions?.() ?? [],
     // 진단을 켰을 때만 숫자·id 로그(안드로이드 디버그 빌드는 logcat "Capacitor/Console": grep UmaCapture)
     debug: () => (diagOn.value ? debugLog : null),
+    async beforeIngest(frame) {
+      // 녹화 영상에는 [지금 화면 저장]이 없다
+      if (source.kind !== 'video') await keeper.hold(frame);
+    },
     onFrame(info, stats) {
+      keeper.settle(info.kind);
       frames.value = stats.processed;
       keepWatching(source);
       followSession();
@@ -924,7 +938,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     },
   });
   batch(() => {
-    live.value = { source, pipeline, conn };
+    live.value = { source, pipeline, conn, keeper };
     paused.value = false;
     ended.value = null;
     frames.value = 0;
@@ -984,6 +998,14 @@ export function stopLive(): void {
     screenKind.value = null;
     onScreen(null);
   });
+  s.keeper.close();
   s.pipeline.stop();
   void persistNow();
+}
+
+/** 지금 화면 한 장을 보관함에 넣는다. 사용자가 눌렀을 때만 부른다 */
+export async function saveScreen(): Promise<SnapshotResult> {
+  const keeper = live.value?.keeper;
+  if (!keeper) return { status: 'none' };
+  return keeper.save((image) => intents.send('screens.add', { image, name: m.live.snapshot.name }));
 }
