@@ -77,6 +77,16 @@ describe('목표 지우기와 되돌리기', () => {
     }
   });
 
+  it('쓰지 않던 목표와 쓰던 목표를 이어 지우고 앞의 것만 되돌려도 쓰는 목표가 있다(D255)', () => {
+    const before = make('ab', 'a');
+    const one = del(before, 'b');
+    const two = del(one.state, 'a', one.log);
+    const back = restoreGoals(two.state, one.removed, two.log);
+    expect(back.state.activeId).toBe('b');
+    // 앱이 대신 고른 것이라, 원래 쓰던 목표를 되돌리면 그리로 돌아간다
+    expect(restoreGoals(back.state, two.removed, back.log).state).toEqual(before);
+  });
+
   it('두 번 되돌려도 겹치지 않는다', () => {
     const r = del(make('ab', 'a'), 'a');
     const once = undo(r.state, r);

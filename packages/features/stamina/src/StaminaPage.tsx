@@ -17,7 +17,8 @@ const form$ = persisted(staminaStore);
 
 export default function StaminaPage() {
   const [base, setBase] = useState<StaminaBase | null>(null);
-  const [error, setError] = useState(false);
+  const [baseError, setBaseError] = useState(false);
+  const [courseError, setCourseError] = useState(false);
   const [course, setCourse] = useState<Course | null>(null);
   const form = form$.value.value;
   const profile = activeGoalProfile.value;
@@ -25,9 +26,9 @@ export default function StaminaPage() {
   // 다시 시도는 기본 데이터와 코스를 모두 다시 읽는다(attempt가 코스 읽기를 다시 돌린다)
   const [attempt, setAttempt] = useState(0);
   const load = () => {
-    setError(false);
+    setBaseError(false);
     setAttempt((n) => n + 1);
-    loadBase().then(setBase, () => setError(true));
+    loadBase().then(setBase, () => setBaseError(true));
   };
   useEffect(load, []);
 
@@ -52,14 +53,16 @@ export default function StaminaPage() {
     void save((f) => ({ ...f, courseKey: fallback.courseKey, competitionId: null })).then(
       (ok) => ok && toast.show(m.courseMissing, { tone: 'warning' }),
     );
-  }, [known, base]);
+  }, [known, base, form$.loaded.value]);
 
   useEffect(() => {
     if (!known) return;
     let live = true;
+    // 앞의 코스(사라진 코스 등)를 못 읽은 오류를 남기지 않는다
+    setCourseError(false);
     loadCourse(form.courseKey).then(
       (c) => live && setCourse(c),
-      () => live && setError(true),
+      () => live && setCourseError(true),
     );
     return () => {
       live = false;
@@ -78,7 +81,7 @@ export default function StaminaPage() {
 
   const changes = detailChanges(form);
 
-  if (error)
+  if (baseError || courseError)
     return (
       <>
         <PageHeader title={m.title} />
