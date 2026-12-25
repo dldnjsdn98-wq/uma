@@ -8,6 +8,7 @@ import { getStorage, initRuntime, todayKst } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 import { toast } from '@uma/ui';
 import type { Signal } from '@preact/signals';
+import type * as SearchModule from './search.ts';
 import CollectionPage from './CollectionPage.tsx';
 import { setCollectionDataLoader, type CollectionData } from './data.ts';
 import { ownershipStore, type OwnershipState } from './store.ts';
@@ -20,6 +21,15 @@ vi.mock('@uma/feature-shell/selectors', async (orig) => ({
   ...(await orig<object>()),
   includeUnreleased: includeAll,
 }));
+
+const search_ = vi.hoisted(() => ({ calls: 0 }));
+vi.mock('./search.ts', async (orig) => {
+  const real = await orig<typeof SearchModule>();
+  return {
+    ...real,
+    matchItem: (...a: Parameters<typeof real.matchItem>) => (search_.calls++, real.matchItem(...a)),
+  };
+});
 
 const released = { jpDate: '2021-01-01', krDate: '2022-06-20', krEstimated: null };
 const estimated = { jpDate: '2021-01-01', krDate: null, krEstimated: '2022-06-20' };
@@ -410,6 +420,27 @@ describe('미출시 카드의 배지와 설명(미출시 항목 포함)', () => 
     await click(within(drawer).getByRole('switch', { name: '보유' }));
     await waitFor(() => expect(badges()).toEqual([]));
     expect(within(drawer).getByText('한국 출시 2026-12-29(확정)')).toBeTruthy();
+  });
+});
+
+describe('다시 거르기(D264)', () => {
+  /** act 동안 목록을 다시 거르느라 검색어를 맞춰 본 횟수 */
+  const calls = async (act: () => Promise<unknown>) => {
+    search_.calls = 0;
+    await act();
+    return search_.calls;
+  };
+  it('서랍을 여닫거나 더 그릴 때는 거르지 않고, 조건이 바뀌면 거른다', async () => {
+    await open('cards');
+    await click(screen.getByRole('radio', { name: '캐릭터별' }));
+    expect(await calls(() => click(screen.getByRole('button', { name: /스페셜 위크/ })))).toBe(0);
+    expect(await calls(() => click(button('닫기')))).toBe(0);
+    expect(await calls(() => search('스즈카'))).toBeGreaterThan(0);
+    cleanup();
+    await open('supports');
+    expect(await calls(() => click(screen.getByRole('button', { name: /슈퍼 크릭/ })))).toBe(0);
+    expect(await calls(() => click(button('닫기')))).toBe(0);
+    expect(await calls(() => click(button('스태미나')))).toBeGreaterThan(0);
   });
 });
 

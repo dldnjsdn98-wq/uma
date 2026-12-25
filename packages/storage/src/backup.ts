@@ -16,9 +16,21 @@ export function storeBackupSlice(
   const get = typeof storage === 'function' ? storage : () => storage;
   const prepare = (payload: BackupPayload): PreparedRestore[] => {
     if (payload.version > 1) throw new Error(`"${opts.title}" 백업 형식이 더 새 버전입니다`);
-    const data = (payload.data ?? {}) as Record<string, StoreDump | undefined>;
+    // 아는 store가 하나도 없으면 망가진 파일로 본다(그대로 두면 모두 비우고 성공으로 끝난다).
+    // 일부만 없는 것은 그 store가 생기기 전의 백업이라 비운다
+    // 아는 store가 하나도 없으면 망가진 파일로 본다(그대로 두면 모두 비우고 성공으로 끝난다).
+    // 일부만 없으면 그 store가 생기기 전의 백업이라 비운다
+    const data = Object.entries(
+      typeof payload.data === 'object' && payload.data !== null ? payload.data : {},
+    );
+    const dumps = new Map(data as [string, StoreDump][]);
+    if (!opts.stores.some((def) => dumps.has(def.name)))
+      throw new Error(`"${opts.title}" 백업 형식이 잘못됐습니다`);
     return opts.stores.map((def) =>
-      get().prepareRestore(def, data[def.name] ?? { version: def.version, entries: [] }),
+      get().prepareRestore(
+        def,
+        dumps.has(def.name) ? dumps.get(def.name)! : { version: def.version, entries: [] },
+      ),
     );
   };
   return {

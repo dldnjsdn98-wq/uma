@@ -1,5 +1,6 @@
 /** 보유 화면의 서포트 카드 탭: 필터, 격자, 보유·돌파를 바꾸는 드로어 */
 import { useSignal } from '@preact/signals';
+import { useMemo } from 'preact/hooks';
 import type { LimitBreak } from '@uma/schema';
 import { assetUrl } from '@uma/assets';
 import type { SupportView } from '@uma/data';
@@ -83,22 +84,21 @@ export function SupportsTab({ supports }: { supports: SupportView[] }) {
   const openId = useSignal<string | null>(null);
 
   const query = filters.query.value;
-  const filter = {
-    types: filters.types.value,
-    rarity: RARITY[filters.rarity.value],
-    owned: filters.owned.value,
-    limitBreak: filters.limitBreak.value,
-  };
-  const shown = supports.filter(
-    (s) => matchItem(query, s) && matchSupportFilter(s, statusOf(s), filter),
-  );
-  const list = useProgressive(
-    shown,
-    [query, filter.types.join(), filters.rarity.value, filter.owned, filter.limitBreak].join('|'),
-  );
+  const types = filters.types.value;
+  const rarity = filters.rarity.value;
+  const owned = filters.owned.value;
+  const limitBreak = filters.limitBreak.value;
+  // 서랍을 여닫거나 목록을 더 그릴 때는 다시 거르지 않는다. 날짜·일정 보정으로 보유로 치는 R·SR이 달라지면
+  // lbById가 새 객체가 된다(selectors의 assumedKey)
+  const shown = useMemo(() => {
+    const filter = { types, rarity: RARITY[rarity], owned, limitBreak };
+    return supports.filter(
+      (s) => matchItem(query, s) && matchSupportFilter(s, statusOf(s), filter),
+    );
+  }, [supports, lbById, query, types, rarity, owned, limitBreak]);
+  const list = useProgressive(shown, [query, types.join(), rarity, owned, limitBreak].join('|'));
   const open = openId.value ? supports.find((s) => s.id === openId.value) : undefined;
-  const anyFilter =
-    !!query || filter.types.length > 0 || filter.owned !== 'all' || filter.limitBreak !== 'all';
+  const anyFilter = !!query || types.length > 0 || owned !== 'all' || limitBreak !== 'all';
 
   return (
     <>
