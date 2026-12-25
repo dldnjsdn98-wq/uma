@@ -140,8 +140,14 @@ describe('계산(model)', () => {
       data: { ...data, guides: [guide] },
     });
     expect(d.guide).toMatchObject({ guideKey: 'cm/cm1', prioritizedSkillIds: ['2', '1'] });
-    // 목표 점수가 높은 4는 공략에 없으니 대상이 아니다
-    expect(d.coverage.targets.map((t) => t.skillId).sort()).toEqual(['1', '2']);
+    // 공략에 없는 3·4는 목표 점수로 채운다. 어느 쪽인지 표시한다
+    const guided = d.coverage.targets.map((t) => [t.skillId, t.guide]);
+    expect(guided.sort()).toEqual([
+      ['1', true],
+      ['2', true],
+      ['3', false],
+      ['4', false],
+    ]);
     // 다른 각질 목표면 공략을 쓰지 않는다
     const other = computeDesign({
       ...ctxOf({ ...DEFAULT_DECK_STATE, trainee: '100101' }),
@@ -266,8 +272,8 @@ describe('계산(model)', () => {
     const targets = (d: ReturnType<typeof design>) => d.coverage.targets.map((t) => t.skillId);
 
     it('목표에서 제외한 스킬은 공략이 있든 없든 대상에서 빠진다', () => {
-      expect(targets(design(profile))).toEqual(['1', '2']);
-      expect(targets(design(excluded))).toEqual(['2']);
+      expect(targets(design(profile))).toEqual(['1', '2', '3', '4']);
+      expect(targets(design(excluded))).toEqual(['2', '3', '4']);
       expect(design(excluded, {}, []).skills.map((s) => s.id)).not.toContain('1');
       expect(design(excluded, { weighting: 'fixed' }).skills.map((s) => s.id)).not.toContain('1');
       // 가계도 계획의 목표 스킬이어도 빠지고, 필수 스킬 목록에도 없다
@@ -277,10 +283,10 @@ describe('계산(model)', () => {
     });
 
     it('대회가 금지한 스킬은 공략 우선순위에 있어도 대상에서 빠진다', () => {
-      expect(targets(design(banned))).toEqual(['2']);
+      expect(targets(design(banned))).toEqual(['2', '3', '4']);
       // 가계도 계획으로 온 필수는 금지라고 알리기만 한다(DECK-07)
       const planned = design(banned, { plan: PLAN });
-      expect(targets(planned)).toEqual(['2']);
+      expect(targets(planned)).toEqual(['2', '3', '4']);
       expect(planned.requiredStatus.map((r) => [r.skillId, r.state])).toEqual([['1', 'banned']]);
     });
 

@@ -329,7 +329,7 @@ describe('정한 선택지를 덱에서 보기(D93)', () => {
   it('카드에 고를 선택지 수를 보이고, 누르면 이벤트와 문구를 보여 준다. 자동 단계는 세지 않는다', async () => {
     await show([choice(event.id, ['1']), choice(auto.id, ['4'], { auto: true })]);
     await click(button('선택지 1'));
-    const chosen = within(screen.getByRole('region', { name: '정한 이벤트 선택지' }));
+    const chosen = within(screen.getByRole('region', { name: '고를 이벤트 선택지' }));
     expect(chosen.getByText('갈림길')).toBeTruthy();
     expect(chosen.getByText('1. 선택 1')).toBeTruthy();
     expect(chosen.getByText('자동 발생')).toBeTruthy();

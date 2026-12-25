@@ -42,13 +42,14 @@ export function designKey(i: DesignInputs): string {
 export function rememberShown(
   ctx: DesignContext,
   ssr: DesignInputs['ssr'],
-  design: Pick<Design, 'slots'>,
+  design: Pick<Design, 'slots' | 'choices'>,
 ): void {
   const next = {
     key: designKey({ ...ctx, ssr }),
     slots: design.slots.map((s) => s?.cardId ?? null),
+    eventChoices: [...design.choices],
   };
   const cur = shownDeck.value.value;
-  if (cur.key === next.key && cur.slots.join() === next.slots.join()) return;
+  if (JSON.stringify(cur) === JSON.stringify(next)) return;
   shownDeck.set(next).catch(() => undefined);
 }

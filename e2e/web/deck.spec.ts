@@ -36,11 +36,38 @@ test.describe('인자작 덱', () => {
     await page.getByRole('button', { name: '덱에 적용' }).click();
     await page
       .getByRole('group', { name: /^추천 덱/ })
-      .getByRole('button', { name: '선택지 1', exact: true })
+      .getByRole('listitem')
+      .filter({ hasText: '나카야마 페스타' })
+      .getByRole('button', { name: /^선택지 \d/ })
       .click();
-    const chosen = page.getByRole('region', { name: '정한 이벤트 선택지' });
-    await expect(chosen.getByText(/^2\. /)).toBeVisible();
+    const chosen = page.getByRole('region', { name: '고를 이벤트 선택지' });
+    // 추천이 정한 다른 선택지와 섞여도 정한 것이 그대로 보인다
     await expect(chosen.getByText(name)).toBeVisible();
+    await expect(chosen.getByText(/^2\. /).first()).toBeVisible();
+  });
+
+  test('추천 덱에서 고를 이벤트 선택지를 보이고, 육성 도우미가 읽게 남긴다 @phone', async ({
+    page,
+  }) => {
+    await page.goto('./#/goal');
+    await saveNewGoal(page, 'cm39', '한신');
+    await page.goto('./#/deck');
+    await page.getByRole('button', { name: '고급', exact: true }).click();
+    await page.getByText('R·SR도 후보에 넣기').click();
+    // 고정하지 않은 추천 카드에도 선택지가 붙는다
+    const cards = page.getByRole('group', { name: /^추천 덱 6장/ });
+    await cards
+      .getByRole('button', { name: /^선택지 \d/ })
+      .first()
+      .click();
+    await expect(page.getByRole('region', { name: '고를 이벤트 선택지' })).toBeVisible();
+    await expect
+      .poll(
+        async () =>
+          (await storedRecord<{ eventChoices: unknown[] }>(page, 'deck.shown'))?.eventChoices
+            .length,
+      )
+      .toBeGreaterThan(0);
   });
 
   test('육성 도우미가 불러올 수 있게 화면에 보인 6장을 남긴다(D113)', async ({ page }) => {

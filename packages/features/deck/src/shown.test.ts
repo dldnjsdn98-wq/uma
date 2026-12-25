@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { LimitBreak } from '@uma/schema';
 import type { GoalProfile } from '@uma/schema/goal';
 import { initRuntime, startFeatures } from '@uma/runtime';
-import { createMemoryBackend, createStorage } from '@uma/storage';
+import { createMemoryBackend, createStorage, migrateValue } from '@uma/storage';
 
 const fake = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 const of = (name: string) => fake.value[name] as never;
@@ -32,7 +32,7 @@ import deck from './index.ts';
 import { computeDesign } from './model.ts';
 import { deckSelection } from './selectors.ts';
 import { rememberShown, shownDeck } from './shown.ts';
-import { DEFAULT_DECK_STATE, setSlot, shownDeckStore } from './store.ts';
+import { DEFAULT_DECK_STATE, setSlot, shownDeckStore, type DeckEventChoice } from './store.ts';
 
 const storage = createStorage(createMemoryBackend());
 let stop = () => {};
@@ -49,14 +49,14 @@ afterAll(() => stop());
 const eventChoices = [{ cardId: '30001', eventId: 'e', choiceIndex: 0, skillIds: ['1'] }];
 const locked = ['30001', null, null, null, null, null];
 /** 덱 화면을 연 것처럼 지금 상태의 추천을 남긴다. 화면에 보인 카드를 돌려준다 */
-const view = () => {
+const view = (choices?: DeckEventChoice[]) => {
   const ctx = {
     ...ctxOf(deckState.value.value),
     profile: goal.value!,
     includeUpcoming: false,
   };
   const design = computeDesign({ ...ctx, includeUpcoming: true });
-  rememberShown(ctx, ssr.value, design);
+  rememberShown(ctx, ssr.value, choices ? { ...design, choices } : design);
   return design.slots.map((s) => s?.cardId ?? null);
 };
 const factorDeck = () => deckSelection.value!.factorDeck;
@@ -76,6 +76,16 @@ describe('덱에서 불러올 인자작 덱(D113)', () => {
     expect(shown.filter(Boolean).length).toBeGreaterThan(1);
     expect(shown).toContain('30001');
     expect(factorDeck()).toEqual(shown);
+    expect(deckSelection.value!.eventChoices).toEqual(eventChoices);
+  });
+
+  it('추천한 카드에서 고를 선택지도 함께 주고, v1에서 남긴 덱이면 정해 둔 것만 준다', async () => {
+    const extra = { cardId: '30002', eventId: 'e2', choiceIndex: 1, skillIds: ['2'] };
+    view([...eventChoices, extra]);
+    expect(deckSelection.value!.eventChoices).toEqual([...eventChoices, extra]);
+    const { eventChoices: _, ...v1 } = shownDeck.value.value;
+    await shownDeck.set(shownDeckStore.schema.parse(migrateValue(shownDeckStore, v1, 1)));
+    expect(factorDeck()).toEqual(v1.slots);
     expect(deckSelection.value!.eventChoices).toEqual(eventChoices);
   });
 

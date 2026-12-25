@@ -137,6 +137,7 @@ function TargetSkills({
   const targets = new Set(design.skills.map((s) => s.id));
   const skills = (candidate?.skills ?? []).filter((s) => targets.has(s.id));
   const gains = new Set(row?.gains.map((g) => g.skillId));
+  const overlap = new Set(row?.overlap);
   return (
     <section class="deck-section" aria-labelledby="deck-drawer-skills">
       <h3 id="deck-drawer-skills" class="deck-h">
@@ -149,7 +150,11 @@ function TargetSkills({
               {skillName(ctx.data, s.id)}
             </span>
             <Badge>{m.drawer.route[s.route]}</Badge>
-            {row && !gains.has(s.id) && <span class="uma-muted">{m.drawer.overlap}</span>}
+            {row && !gains.has(s.id) && (
+              <span class="uma-muted">
+                {overlap.has(s.id) ? m.drawer.overlap : m.status.choice}
+              </span>
+            )}
             <span class="deck-line__end">
               <Checkbox
                 checked={design.mustSkills.has(s.id)}
@@ -228,7 +233,7 @@ export function SlotDrawer({
     >
       <div class="deck-stack">
         <CardSummary support={support} candidate={candidate} row={row} unset={unset} />
-        <ChosenEvents ctx={ctx} cardId={cardId} />
+        <ChosenEvents ctx={ctx} design={design} cardId={cardId} />
         <TargetSkills ctx={ctx} design={design} candidate={candidate} row={row} />
         {row && <ScoreParts row={row} />}
         {candidate && !owned && <p class="uma-muted">{m.perf.notOwned}</p>}

@@ -10,26 +10,34 @@ import { guideItems, guideTargetsFor, presetMainDeck, type GuideTargets } from '
 import type { GuideDeckPreset } from '@uma/schema/data';
 import {
   acquisition,
+  deckPicks,
   designFactorDeck,
   extraCandidates,
   factorBenefit,
   factorEligible,
   guideDeckTargets,
   type AcquireRoute,
+  type DeckSearchResult,
+  type DesignInput,
+  type EventPick,
   type ExtraCandidate,
   type FactorBenefit,
   type FactorDeckResult,
   routeDelta,
+  rowSkills,
   type OwnershipLookup,
   type RouteDelta,
   type RequiredState,
 } from '@uma/domain/deck';
 import type { GoalProfile, SkillGrade, SkillValuation } from '@uma/schema/goal';
-import type { DeckData } from './data.ts';
-import { RENTAL_SLOT, type DeckState } from './store.ts';
+import type { DeckData, SupportEvents } from './data.ts';
+import { RENTAL_SLOT, type DeckEventChoice, type DeckState } from './store.ts';
 
 /** 수완가 스킬 Pt 할인(%): domain/budget의 상태 할인 중 가장 큰 값 */
 const SHREWD_DISCOUNT = Math.max(...STATUS_DISCOUNTS);
+
+/** 화면에서 바로 찾을 때 살펴볼 마디 수. 보통 목표는 천 안팎이고, 넘으면 Worker가 끝까지 찾는다(search.ts) */
+const SCREEN_BUDGET = 5000;
 
 /** 덱 화면 계산의 입력. 보유·날짜·일정 보정처럼 답을 바꾸는 것이 바뀌면 새 객체를 만든다(useMemo의 의존으로 쓴다) */
 export interface DesignContext {
@@ -52,6 +60,8 @@ export interface Design extends FactorDeckResult {
   /** 가계도 계획의 목표 스킬(있으면) */
   targetSkills: readonly string[];
   extra: readonly ExtraCandidate[];
+  /** 덱 카드에서 고를 이벤트 선택지. 이벤트를 읽기 전에는 고정한 카드에서 정해 둔 것뿐이다(`deckChoices`) */
+  choices: readonly DeckEventChoice[];
   /** 필수(도감 + 덮어쓰기 + 계획). 인자작에서 뺀 스킬은 없다 */
   mustSkills: ReadonlySet<string>;
   bookmarkSkills: ReadonlySet<string>;
@@ -76,7 +86,15 @@ function mainRoutes(ctx: Pick<DesignContext, 'data' | 'profile' | 'state'>) {
   return acquisition(supports, runner);
 }
 
-export function computeDesign(ctx: DesignContext): Design {
+/** 고정한 카드에서 정해 둔 선택지가 주는 스킬: 카드 → 스킬 */
+const chosenSkills = ({ eventChoices }: DeckState) => {
+  const out = new Map<string, string[]>();
+  for (const c of eventChoices) out.set(c.cardId, [...(out.get(c.cardId) ?? []), ...c.skillIds]);
+  return out;
+};
+
+/** 설계 입력과, 화면이 함께 쓰는 값 */
+function designInput(ctx: DesignContext) {
   const { data, state, profile } = ctx;
   const id = traineeId(state);
   const trainee = id ? (data.catalog.card(id) ?? null) : null;
@@ -116,34 +134,51 @@ export function computeDesign(ctx: DesignContext): Design {
     }).length
       ? found
       : null;
-  const result = designFactorDeck(
-    {
-      supports: data.catalog.supports,
-      performance: data.performance,
-      ownership: ctx.ownership,
-      basis: state.basis,
-      includeLowerRarity: state.includeLowerRarity,
-      allowed: (sid) => visible.has(sid),
-      index: data.index,
-      trainee: trainee ? { characterId: trainee.characterId, innate: trainee.skills.innate } : null,
-      mainSkills: new Set(main.keys()),
-      required,
-      bookmarked,
-      excluded,
-      direct,
-      targetSkills,
-      weighting: state.weighting,
-      discount: state.shrewd ? SHREWD_DISCOUNT : 0,
-      guidePriority: guide?.prioritizedSkillIds,
-      search: {
-        weights: state.weights,
-        fixed: state.locked.flatMap((cardId, i) =>
-          cardId ? [i === RENTAL_SLOT ? { cardId, rental: true } : { cardId, slot: i }] : [],
-        ),
-      },
+  const input: DesignInput = {
+    supports: data.catalog.supports,
+    performance: data.performance,
+    ownership: ctx.ownership,
+    basis: state.basis,
+    includeLowerRarity: state.includeLowerRarity,
+    allowed: (sid) => visible.has(sid),
+    index: data.index,
+    trainee: trainee ? { characterId: trainee.characterId, innate: trainee.skills.innate } : null,
+    mainSkills: new Set(main.keys()),
+    required,
+    bookmarked,
+    excluded,
+    direct,
+    targetSkills,
+    weighting: state.weighting,
+    discount: state.shrewd ? SHREWD_DISCOUNT : 0,
+    guidePriority: guide?.prioritizedSkillIds,
+    search: {
+      weights: state.weights,
+      fixed: state.locked.flatMap((cardId, i) =>
+        cardId ? [i === RENTAL_SLOT ? { cardId, rental: true } : { cardId, slot: i }] : [],
+      ),
+      budget: SCREEN_BUDGET,
     },
-    profile,
-  );
+    skillOptions: data.skillOptions,
+    chosenSkills: chosenSkills(state),
+  };
+  return { input, guide, trainee, targetSkills, required, bookmarked, excluded };
+}
+
+/** 덱에 든 카드 중 고를 이벤트 선택지가 있는 카드 */
+export const pickCards = (
+  { data }: Pick<DesignContext, 'data'>,
+  { slots }: Pick<Design, 'slots'>,
+) =>
+  slots.flatMap((row) => {
+    const card = row && data.catalog.support(row.cardId);
+    return card && rowSkills(row).some((id) => !card.hintSkills.includes(id)) ? [card.id] : [];
+  });
+
+/** `found`는 Worker가 끝까지 찾은 덱(`search.ts`) */
+export function computeDesign(ctx: DesignContext, found?: DeckSearchResult): Design {
+  const { input, guide, trainee, targetSkills, required, bookmarked, excluded } = designInput(ctx);
+  const result = designFactorDeck(input, ctx.profile, found);
   return {
     ...result,
     guide,
@@ -152,6 +187,7 @@ export function computeDesign(ctx: DesignContext): Design {
     mustSkills: new Set([...required, ...targetSkills].filter((x) => !excluded.has(x))),
     bookmarkSkills: bookmarked,
     excludedSkills: excluded,
+    choices: ctx.state.eventChoices,
     extra: extraCandidates(result, result.candidates, result.skills, {
       traineeCharacterId: trainee?.characterId ?? null,
     }),
@@ -167,6 +203,35 @@ export const isUnsetInDeck = (
   ctx: Pick<DesignContext, 'ownership' | 'state'>,
   card: { cardId: string; rental: boolean },
 ) => ctx.state.basis === 'mine' && !card.rental && isUnsetLimitBreak(ctx, card.cardId);
+
+/** 고를 선택지를 저장 모양으로. 고르지 않아도 나오는 단계는 스킬을 줄 때만 남긴다 */
+export const choicesOf = (cardId: string, picks: readonly EventPick[]): DeckEventChoice[] =>
+  picks
+    .filter((p) => p.kind === 'choice' || p.skills.length > 0)
+    .map((p) => ({
+      cardId,
+      eventId: p.eventId,
+      choiceIndex: p.choiceIndex,
+      skillIds: p.skills.map((x) => x.skillId),
+      ...(p.kind !== 'choice' && { auto: true }),
+    }));
+
+/** 보이는 덱에서 고를 이벤트 선택지: 고정한 카드에서 정해 둔 것 + 추천이 센 스킬을 얻는 것 */
+export function deckChoices(
+  { data, state }: Pick<DesignContext, 'data' | 'state'>,
+  { slots }: Pick<Design, 'slots'>,
+  events: SupportEvents['byCard'],
+): DeckEventChoice[] {
+  const saved = state.eventChoices;
+  const picks = deckPicks(slots, data.catalog.supports, events, chosenSkills(state));
+  const known = new Set(saved.map((c) => `${c.cardId}/${c.eventId}`));
+  return [
+    ...saved,
+    ...[...picks]
+      .flatMap(([id, list]) => choicesOf(id, list))
+      .filter((c) => !known.has(`${c.cardId}/${c.eventId}`)),
+  ];
+}
 
 /** 덱 카드 id(빈칸 제외) */
 export const deckCardIds = (d: Pick<Design, 'slots'>) =>
@@ -228,12 +293,22 @@ export function compareRows(
 ): CompareRow[] {
   const { catalog, index } = ctx.data;
   const eligible = factorEligible(index);
+  const rows = new Map(design.slots.flatMap((r) => (r ? [[r.cardId, r] as const] : [])));
+  const targets = new Map(design.targets.map((t) => [t.id, t]));
+  /** 덱에서 고를 선택지로는 받지 못하는 목표 스킬 */
+  const missed = (cardId: string, id: string) => {
+    return targets.has(id) && !rowSkills(rows.get(cardId)!).includes(id);
+  };
   const factor = acquisition(
-    deckCardIds(design).flatMap((id) => [catalog.support(id)!].filter(Boolean)),
+    [...rows.keys()].flatMap((cardId) => {
+      const card = catalog.support(cardId);
+      return card
+        ? [{ ...card, eventSkills: card.eventSkills.filter((id) => !missed(cardId, id)) }]
+        : [];
+    }),
     design.trainee,
   );
   const main = mainRoutes(ctx);
-  const targets = new Map(design.targets.map((t) => [t.id, t]));
   const required = new Map(design.requiredStatus.map((r) => [r.skillId, r.state]));
   const gradeOf = (id: string): SkillGrade => {
     const t = targets.get(id);
