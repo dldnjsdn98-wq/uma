@@ -242,9 +242,9 @@ const hintStep: Rule = (i, ev, left) => {
   const want = wanted(i);
   const later = laterSkills(i, ev);
   // 인자작은 되도록 많이 받는 것이 목적이다. 끊는 선택지가 있으면, 끊지 않는 쪽에 뒤 단계에서 받을 것을 더한다
-  const next = i.factorRun && left.some((o) => o.harm.chainEnds) ? laterBest(i, ev) : want([]);
+  const further = i.factorRun && left.some((o) => o.harm.chainEnds) ? reach(i, ev) : null;
   const total = (o: Option, best: Wanted) =>
-    count(o.harm.chainEnds ? best : new Map([...best, ...next]));
+    count(o.harm.chainEnds || !further ? best : further(best));
   // 모두 같으면 지금 받는 쪽이다. 끊지 않아도 뒤에서 받는 것은 끊을 이유가 아니다
   const own = (o: Option, best: Wanted) =>
     count(o.harm.chainEnds ? new Map([...best].filter(([id]) => !later.has(id))) : best);
@@ -307,15 +307,27 @@ const laterSkills = (i: ChoiceAdviceInput, ev: IndexedEvent) =>
     ),
   );
 
-/** 뒤 단계에서 많아야 받을 수 있는 것: 이벤트마다 가장 많이 받는 선택지의 결과 하나 */
-function laterBest(i: ChoiceAdviceInput, ev: IndexedEvent): Wanted {
+/** have를 받고 연속 이벤트를 이어 갈 때 많아야 받는 것. 이벤트마다 선택지의 결과 하나이고, 끊는 결과를 고르면 거기서 끝난다 */
+function reach(i: ChoiceAdviceInput, ev: IndexedEvent): (have: Wanted) => Wanted {
   const want = wanted(i);
-  const each = laterEvents(i, ev).map((x) =>
-    x.event.choices
-      .flatMap((c) => choiceResults(c).results.map((o) => want(o.rewards)))
-      .reduce((a, b) => (compare(count(b), count(a)) > 0 ? b : a), want([])),
-  );
-  return new Map(each.flatMap((x) => [...x]));
+  const steps = laterEvents(i, ev)
+    .sort((a, b) => chainOrder(a.event)! - chainOrder(b.event)!)
+    .map((x) =>
+      x.event.choices.flatMap((c) => {
+        const { results, extras } = choiceResults(c);
+        // 조건이 맞아야 더해 받는 것도 받을 수 있는 것으로 센다
+        const more = extras.flatMap((o) => o.rewards);
+        return results.map((o) => ({ got: want([...o.rewards, ...more]), ends: endsChain(o) }));
+      }),
+    );
+  const from = (at: number, have: Wanted): Wanted =>
+    (steps[at] ?? [])
+      .map(({ got, ends }) => {
+        const sum = new Map([...have, ...got]);
+        return ends ? sum : from(at + 1, sum);
+      })
+      .reduce((a, b) => (compare(count(b), count(a)) > 0 ? b : a), have);
+  return (have) => from(0, have);
 }
 
 /** 뒤 단계에 못 받은 핵심 스킬이 남았으면 연속 이벤트를 끊지 않는 쪽 */

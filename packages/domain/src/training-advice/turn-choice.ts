@@ -286,7 +286,7 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
   // 인자작이면 힌트가 있는 훈련이 우정이 이유인 섬 특훈보다 먼저다
   const byHint =
     factor && special?.why === 'friendship' && !special.hint
-      ? trainings.filter((c) => c.kind === 'training' && !!c.facts.hint && fit(c.facts))
+      ? trainings.filter((c) => c.kind === 'training' && !!c.facts.hint && isSafe(c.facts))
       : [];
   const use = special && special.why !== 'spare' ? [...byHint, special] : [];
   const rest = safe ? [] : tired;
@@ -378,11 +378,11 @@ function openPress(
   const by = (why: 'friendship' | 'hint') =>
     trainings.find((c) => c.kind === 'press' && c.why === why);
   const hint = i.factorRun ? by('hint') : undefined;
-  const has = pick && (pick === hint || (pick.kind === 'training' && pick.facts.hint));
-  if (hint && !has) return hint;
+  const said = !!hint && !!pick && same(pick, hint);
+  if (hint && !said && !(pick?.kind === 'training' && pick.facts.hint)) return hint;
   const friend = by('friendship');
   // 추천이 이미 말한 훈련을 두 번 말하지 않는다
-  return hint && friend && pick === hint ? (without(friend, hint) ?? undefined) : friend;
+  return said && friend ? (without(friend, hint) ?? undefined) : friend;
 }
 
 export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnAdvice {

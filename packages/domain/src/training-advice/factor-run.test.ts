@@ -165,6 +165,9 @@ describe('인자작', () => {
     const menus = lights([press('guts')], ['stamina'], ['wit']);
     const gimmicks = [{ name: 'g', actions: [{ kind: 'outing' as const }] }];
     expect(plan(input(menus, { energy: 60 }, { gimmicks }))).toBe('outing:gimmick / press:wit');
+    // 기믹이 안 눌러 본 힌트를 권하면 우정 훈련이 대안에 남는다
+    const any = { gimmicks: [{ name: 'g', actions: [{ kind: 'training' as const }] }] };
+    expect(plan(input(menus, { mood: 'bad' }, any))).toBe('press:wit / press:stamina');
   });
   it('실패율과 체력의 기준은 그대로다', () => {
     const menus = (failRate: number) =>
@@ -230,6 +233,10 @@ describe('인자작', () => {
         { scenarioId: 'mujinto' },
       );
     expect(plan(special(false))).toBe('speed / special:friendship');
+    // 실패율을 못 읽은 훈련은 섬 특훈보다 먼저 두지 않는다
+    const unread = special(false);
+    unread.menus = unread.menus!.map((r) => ({ ...r, failRate: null }));
+    expect(plan(unread)).toBe('special:friendship / speed');
     expect(plan(special(true))).toBe('special:friendship / speed');
   });
 });

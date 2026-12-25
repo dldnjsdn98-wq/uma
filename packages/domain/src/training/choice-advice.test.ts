@@ -364,6 +364,32 @@ describe('선택지 추천(TRN-15): 인자작', () => {
       event([[[null, hint('b')]], [[null, hint('c')]]], { id: 'e2', nameKo: '두 번째', step: 2 }),
     ];
     expect(run(either)).toMatchObject({ choiceIndex: 0, reason: { kind: 'hint' } });
+    // 뒤에서 고르기에 따라 받을 수 있는 것은 모두 세고, 거기서 끊기면 그 뒤는 세지 않는다
+    const step = (n: number, ...choices: Outcome[][]) =>
+      event(choices, { id: `e${n}`, nameKo: `${n}번째 이야기`, step: n });
+    const start = (...now: string[]) =>
+      step(1, [[null, ...now.map((x) => hint(x)), END]], [[null, nothing]]);
+    const first = (e: TrainingEvent) => ({ ...e, nameKo: '첫 번째 이야기의 시작' });
+    const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((x): Outcome[] => [[null, hint(x)]]);
+    expect(run([first(start('x')), step(2, a!, b!), step(3, a!, c!)])).toMatchObject({
+      choiceIndex: 1,
+    });
+    const cut = (x: string): Outcome[] => [[null, hint(x), END]];
+    const none: Outcome[] = [[null, nothing]];
+    expect(
+      run([
+        first(start('x', 'y', 'z')),
+        step(2, cut('b'), none),
+        step(3, cut('c'), none),
+        step(4, d!),
+      ]),
+    ).toMatchObject({ choiceIndex: 0 });
+    // 조건이 붙은 필수 힌트가 뒤에 남아도 끊지 않는다
+    const extra: Outcome[] = [
+      [null, nothing],
+      ['정열 존 상태일 때', hint('r1')],
+    ];
+    expect(run([first(start('k1')), step(2, extra, none)])).toMatchObject({ choiceIndex: 1 });
     // 이어 가는 쪽은 지금 받는 것과 뒤에서 받을 것을 더한다
     const sum = [
       event([[[null, hint('a'), hint('b'), END]], [[null, hint('c')]]], { step: 1 }),
