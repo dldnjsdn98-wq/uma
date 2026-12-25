@@ -5,6 +5,9 @@
 import type { CourseAnalysis, Span } from '@uma/schema/goal';
 import { parseCondition, type Term } from '../conditions/index.ts';
 
+/** 한 펄롱(m). 게임은 출발부터 200m씩 0에서 센다: furlong==1 = 2펄롱째 = 200~400m */
+const FURLONG = 200;
+
 type Op = '==' | '!=' | '>=' | '<=' | '>' | '<';
 
 /** 발동 구간 지도로 바꾸는 위치 조건 키(근거 표시에서 "레이스 중 조건"으로 따로 세지 않는다) */
@@ -24,6 +27,7 @@ export const ZONE_KEYS: ReadonlySet<string> = new Set([
   'distance_rate',
   'distance_rate_after_random',
   'remain_distance',
+  'furlong',
   'is_lastspurt',
   'corner',
   'corner_random',
@@ -37,6 +41,7 @@ export const ZONE_KEYS: ReadonlySet<string> = new Set([
   'is_last_straight_onetime',
   'slope',
   'up_slope_random',
+  'up_slope_random_later_half',
   'down_slope_random',
 ]);
 
@@ -133,6 +138,10 @@ function termSpans(t: Term, c: CourseAnalysis): Span[] | null {
       if (op === '>=' || op === '>') return [{ start: 0, end: Math.max(0, at) }];
       return [{ start: Math.max(0, at), end: Math.min(L, at + 10) }];
     }
+    case 'furlong':
+      return Array.from({ length: Math.ceil(L / FURLONG) }, (_, i) => i)
+        .filter((i) => cmp(i, op as Op, value))
+        .map((i) => ({ start: i * FURLONG, end: Math.min(L, (i + 1) * FURLONG) }));
     case 'is_lastspurt':
       return value === 1 ? [{ start: c.spurtStart, end: L }] : [{ start: 0, end: c.spurtStart }];
     case 'corner':
@@ -172,6 +181,8 @@ function termSpans(t: Term, c: CourseAnalysis): Span[] | null {
       return value === 1 ? [...c.uphills] : value === 2 ? [...c.downhills] : null;
     case 'up_slope_random':
       return c.estimated ? null : [...c.uphills];
+    case 'up_slope_random_later_half':
+      return within([{ start: L / 2, end: L }], () => c.uphills);
     case 'down_slope_random':
       return c.estimated ? null : [...c.downhills];
     default:

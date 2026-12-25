@@ -30,8 +30,6 @@ const NOT_ZONE: Record<string, string> = {
 /** 위치 조건이지만 아직 구간으로 바꾸지 않은 키(구간이 실제보다 넓게 나온다) */
 const NOT_YET: Record<string, string> = {
   straight_front_type: '코스 분석에 직선 종류(정면·건너편)가 없다',
-  furlong: '몇 번째 펄롱인지',
-  up_slope_random_later_half: '레이스 후반의 오르막',
 };
 
 it('위치처럼 보이는 조건 키는 모두 구간으로 바꾸거나 이유를 적어 뒀다', async () => {

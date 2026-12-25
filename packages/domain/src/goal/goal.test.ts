@@ -398,6 +398,20 @@ describe('발동 구간', () => {
     expect(conditionZones('phase_straight_random==2', c)).toEqual([]);
   });
 
+  it('펄롱(출발부터 200m씩, 0부터)과 후반 오르막', () => {
+    // 무이 2펄롱째, 무삼 3펄롱째, 칼스톤 라이트 오의 고유 4펄롱째
+    expect(conditionZones('furlong==1', c)).toEqual([{ start: 200, end: 400 }]);
+    expect(conditionZones('furlong==2', c)).toEqual([{ start: 400, end: 600 }]);
+    expect(conditionZones('furlong==3', c)).toEqual([{ start: 600, end: 800 }]);
+    expect(conditionZones('furlong==1&corner==0', c)).toEqual([{ start: 200, end: 400 }]);
+    expect(conditionZones('furlong>=10', c)).toEqual([{ start: 2000, end: 2200 }]);
+    // 오르막 295~420과 2000~2125 가운데 후반 것만
+    expect(conditionZones('up_slope_random_later_half==1', c)).toEqual([
+      { start: 2000, end: 2125 },
+    ]);
+    expect(conditionZones('up_slope_random_later_half==1', noSlope)).toEqual([]);
+  });
+
   it('추정 코스는 직선을 몰라 구간까지만 좁힌다', () => {
     const est = analyzeCourse(null, {
       distance: 2400,
