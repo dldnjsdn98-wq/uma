@@ -7,7 +7,7 @@ import type * as CaptureNs from '@uma/capture';
 import { guideTargetsFor, type GuideTargets } from '@uma/domain/guides';
 import type { Platform } from '@uma/platform';
 import { initRuntime } from '@uma/runtime';
-import type { GuideFile } from '@uma/schema/data';
+import type { GuideFile, TrainingEventsFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 import truth from '../../../../../fixtures/capture/tablet/truth-121.json';
@@ -242,6 +242,62 @@ describe('보이고 숨는 때', () => {
     ]);
     S.setPurpose('main');
     expect(kinds()).toEqual(['rest', 'stat-gap']);
+  });
+  it('육성 목적을 바꾸면 훈련 추천의 순서가 바뀌고, 되돌리면 돌아온다', () => {
+    const turn = latestTurn(S.state.value)!.turn;
+    const read = { gains: [30, 0, 0, 0, 0], skillPt: 2, failRate: 0 };
+    M.noteTrainingMenu({ ...read, selected: 'speed' }, turn);
+    M.noteTrainingMenu({ ...read, selected: 'wit', gains: [5, 0, 0, 0, 5], skillPt: 9 }, turn);
+    const pick = () => A.adviceNow.value.find((a) => a.role === 'pick')?.title;
+    const filled = () => A.compareNow.value!.rows.map((r) => r.status === 'read' && r.fill);
+    expect(pick()).toBe('스피드');
+    expect(filled()[0]).toBe(30);
+    S.setPurpose('factor');
+    expect(pick()).toBe('지능');
+    expect(filled()[0]).toBeNull();
+    S.setPurpose('main');
+    expect(pick()).toBe('스피드');
+    expect(filled()[0]).toBe(30);
+  });
+  it('이벤트 선택지 추천도 육성 목적을 따른다: 본육성은 모자란 스탯, 인자작은 못 받은 힌트', async () => {
+    const data = await import('../data.ts');
+    const { choiceNow } = await import('../overlay-state.ts');
+    const { buildEventIndex } = await import('@uma/domain/training');
+    const choice = (index: number, reward: object) => ({
+      index,
+      label: null,
+      kind: 'choice',
+      outcomes: [{ when: null, rewards: [reward], raw: [] }],
+    });
+    const event = {
+      id: 'e1',
+      nameKo: '다른 이벤트',
+      step: null,
+      condition: null,
+      jpRef: null,
+      choices: [
+        choice(0, { type: 'stat', stat: 'speed', value: 20 }),
+        // 목표의 필수·핵심이 아닌 스킬
+        choice(1, { type: 'skillHint', skillId: '1', nameKo: '좋은 출발', hintLv: 1 }),
+      ],
+    };
+    const file = { items: [event] } as unknown as TrainingEventsFile;
+    const index = buildEventIndex({ supports: [{ id: '30001', file }] });
+    data.deckEvents.value = { key: 'k', index, attribution: '' } as never;
+    try {
+      S.editDeck({ supports: ['30001'] });
+      S.append({ kind: 'event', title: '다른 이벤트', choices: ['가', '나'] }, 'e9');
+      expect(choiceNow.value).toMatchObject({ choiceIndex: 0 });
+      S.setPurpose('factor');
+      expect(choiceNow.value).toEqual({
+        choiceIndex: 1,
+        reason: m.choice.hint("'좋은 출발'"),
+      });
+      S.setPurpose('main');
+      expect(choiceNow.value).toMatchObject({ choiceIndex: 0 });
+    } finally {
+      data.deckEvents.value = null;
+    }
   });
   it('이번 턴의 기믹이 권하는 행동이 추천이 된다. 사용자가 고친 값을 따르고 추천 선택을 모두 숨기면 없다', async () => {
     const guides = await import('@uma/feature-guides/selectors');
