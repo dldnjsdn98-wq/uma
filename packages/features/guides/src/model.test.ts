@@ -18,7 +18,18 @@ import {
 import { m } from './messages.ts';
 import { scenarioChoice } from './model.ts';
 import { ScenarioGimmick, type TrainingScenario } from '@uma/schema/data';
-import { guideTargetsFor, hasTargets, itemTargets } from '@uma/domain/guides';
+import {
+  guideEvidence,
+  guideProfile,
+  guideRanks,
+  guideTargetsFor,
+  hasTargets,
+  itemTargets,
+  REASON_MAX,
+  skillConflict,
+  skillReason,
+} from '@uma/domain/guides';
+import { buildSkillIndex } from '@uma/domain/skills';
 
 const client = createDataClient({ fetchJson: readFromDirectory() });
 const guides = await client.guides('cm39');
@@ -283,5 +294,63 @@ describe('1월 챔피언스 미팅(cm40) 선입 공략', () => {
     // [필수, 조건부, 계승기]
     expect(common).toEqual([true, false, true]);
     expect(still).toEqual([false, true, true]);
+  });
+});
+
+describe('스킬 이유와 근거(GDE-05): 실제 공략 전체', async () => {
+  const [index, details, competitions, catalog, all] = await Promise.all([
+    client.load('skillIndex'),
+    client.load('skillDetails'),
+    client.load('competitions'),
+    client.catalog(),
+    client.guides(),
+  ]);
+  const skills = buildSkillIndex(index, details).all;
+  const byId = new Map(details.items.map((d) => [d.id, d]));
+  const cases = await Promise.all(
+    guideItems(all).map(async (item) => {
+      const { courseKey } = competitions.items.find((c) => c.id === item.guide.eventId)!;
+      const card = item.runner && catalog.card(item.runner.cardId);
+      const profile = guideProfile(item, {
+        skills,
+        details: byId,
+        competitions: competitions.items,
+        course: (await client.course(courseKey!)).course,
+        runnerSkillIds: card ? [...card.skills.unique, ...card.skills.evolution] : [],
+      })!;
+      const g = item.group;
+      const lists = [g.required, g.recommended, g.conditional, g.parentSkills, g.priority];
+      const refs = [...lists, item.runner?.priority ?? []].flat();
+      return { item, profile, ids: [...new Set(refs.flatMap((s) => (s.id ? [s.id] : [])))] };
+    }),
+  );
+
+  it.each(cases.map((c) => [c.item.id, c] as const))(
+    '%s: 이유는 40자까지, 앱 판정과 어긋나는 스킬은 없다',
+    (_, { item, profile, ids }) => {
+      const ranks = guideRanks(item);
+      for (const id of ids) {
+        const valuation = profile.skills[profile.index[id]!]!;
+        expect(skillConflict(valuation), id).toBeNull();
+        for (const rank of [null, ranks.get(id) ?? null]) {
+          const line = skillReason({ rank, valuation, course: profile.course });
+          if (line != null) expect(line.length, line).toBeLessThanOrEqual(REASON_MAX);
+        }
+      }
+    },
+  );
+
+  it('공략이 순서를 정하지 않았으면 순위를 말하지 않는다', () => {
+    expect(guideRanks(items.find((i) => i.id === REVISION)!).size).toBe(0);
+  });
+
+  it('근거: 참고한 글 수와 기준 서버. 서버를 모르면 비운다', () => {
+    const evidence = (key: string) => guideEvidence(all.find((g) => g.key === key)!);
+    expect(evidence('cm40/campaign')).toEqual({
+      articles: 9,
+      server: 'jp',
+      checkedAt: '2026-12-23',
+    });
+    expect(evidence('cm39/revision-6191261')).toMatchObject({ articles: 1, server: null });
   });
 });
