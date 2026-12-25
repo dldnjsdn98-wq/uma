@@ -114,6 +114,21 @@ describe('저장 슬롯 50개(D329)', () => {
     expect(messages()).toEqual([FULL]);
     expect(name().value).toBe('새 슬롯');
     expect((await stored()).slots.map((s) => s.id)).toEqual(slots(50).map((s) => s.id));
+    // 무엇이 채웠는지 화면에도 보인다
+    expect(plannerState.value.value.slots).toHaveLength(50);
+  });
+
+  it('화면에는 가득 차 보여도 다른 탭이 하나 지웠으면 저장한다', async () => {
+    await plannerState.set({ ...plannerState.value.value, slots: slots(50) });
+    render(<Page />);
+    await typeName();
+    await (await otherTab()).update((s) => ({ ...s, slots: slots(49) }));
+    await save();
+    expect(messages()).toEqual(['저장됨']);
+    expect((await stored()).slots.map((s) => s.name)).toEqual([
+      '새 슬롯',
+      ...slots(49).map((s) => s.name),
+    ]);
   });
 
   it('49개면 50번째를 저장한다', async () => {

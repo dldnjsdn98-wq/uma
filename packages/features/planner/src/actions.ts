@@ -44,14 +44,19 @@ function failureText(e: unknown): string {
  * 저장한다. 실패하면 알리고 이전 값으로 돌아간다(persisted). 저장됐는지를 돌려준다.
  * fn은 저장된 최신 값에서 다시 불릴 수 있다: 화면에서 읽은 값을 쓰지 말고 받은 값만 고친다
  */
-function write(fn: (s: PlannerState) => PlannerState): Promise<boolean> {
-  return plannerState.update(fn).then(
-    () => true,
-    (e: unknown) => {
-      toast.error(failureText(e));
-      return false;
-    },
-  );
+async function write(fn: (s: PlannerState) => PlannerState, retry = true): Promise<boolean> {
+  try {
+    await plannerState.update(fn);
+    return true;
+  } catch (e) {
+    // 다른 탭의 변경은 화면에 알려지지 않는다. 저장된 목록을 다시 읽고 한 번 더 해 본다
+    if (e instanceof FullError && retry) {
+      await plannerState.reload().catch(() => undefined);
+      return write(fn, false);
+    }
+    toast.error(failureText(e));
+    return false;
+  }
 }
 
 /** 이력에 남기는 편집 */
