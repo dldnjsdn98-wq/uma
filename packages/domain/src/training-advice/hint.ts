@@ -18,10 +18,11 @@ export function hintedTrainings(menus: readonly TrainingMenuRead[]): StatName[] 
 }
 
 /** 이 훈련에 `!`가 있는지 모름: 단추도 얼굴도 못 읽었다 */
-export function hintUnread(menus: readonly TrainingMenuRead[], read: TrainingMenuRead): boolean {
-  const k = STAT_KEYS.indexOf(read.selected);
+export function hintUnread(menus: readonly TrainingMenuRead[], stat: StatName): boolean {
+  const k = STAT_KEYS.indexOf(stat);
   if (menus.some((r) => r.hintButtons?.[k] != null)) return false;
-  return !read.partners || read.partners.some((p) => p.hint == null);
+  const read = menus.findLast((r) => r.selected === stat);
+  return !read?.partners || read.partners.some((p) => p.hint == null);
 }
 
 /** 카드들이 훈련 힌트로 주는 스킬 가운데 못 받은 필수·핵심 */

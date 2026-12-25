@@ -6,6 +6,7 @@ const subject = (stat: string) => stat + (/[성능]$/.test(stat) ? '이' : '가'
 /** 스탯 이름 + 을·를 */
 const object = (stat: string) => stat + (/[성능탯]$/.test(stat) ? '을' : '를');
 const n = (v: number) => v.toLocaleString('ko-KR');
+const man = (v: number) => `${n(v / 10_000)}만`;
 
 export const advice = {
   title: '추천',
@@ -41,8 +42,14 @@ export const advice = {
   },
   outing: {
     title: '외출',
-    reason: (mood: string) => `의욕이 ${be(mood)}. 외출하면 의욕이 오를 수 있어요`,
-    help: '의욕은 훈련과 레이스에 영향을 줘요. 외출은 체력보다 의욕을 올리는 데 무게를 둬요',
+    low: (mood: string) => `의욕이 ${be(mood)}. 외출하면 의욕이 오를 수 있어요`,
+    weak: (mood: string) => `우정 훈련이 적은 턴이에요. 의욕은 ${be(mood)}`,
+    refill: (e: number) => `체력 ${e}%예요. 7월 원정 전에 외출로 채워 두세요`,
+    help: {
+      low: '의욕은 훈련과 레이스에 영향을 줘요. 외출은 체력보다 의욕을 올리는 데 무게를 둬요',
+      weak: '의욕은 훈련과 레이스에 영향을 줘요. 외출은 체력보다 의욕을 올리는 데 무게를 둬요',
+      refill: '일반 외출이 아니라 사타케 메이와의 외출이에요',
+    },
   },
   race: {
     title: '레이스',
@@ -52,8 +59,22 @@ export const advice = {
       left == null ? '목표의 팬 수가 모자라요' : `목표까지 팬 ${n(left)}명 모자라요`,
     fit: (terrain: string, distance: string) => `${terrain}·${distance} 적성이 맞아요`,
     last: '맞는 레이스는 이번 턴뿐이에요',
-    help: (names: string) =>
-      `이번 턴의 맞는 레이스: ${names}. 카드의 기본 적성이 A 이상인 것이고, 출전 조건과 체력 소모는 보지 않았어요`,
+    /** 레이스가 훈련보다 먼저인 시나리오 */
+    first: '우정 훈련 2명이 안 되면 레이스로 성적 Pt를 모아요',
+    weak: '눌러 본 훈련에 우정·핵심 힌트가 없어요',
+    lonely: '우정 훈련 서포트가 2명이 안 돼요',
+    quiet: '연구 Lv과 스킬 Pt를 얻어요',
+    /** 팬 수 기준의 턴 */
+    until: { 51: '시니어 2월 전반', 55: '시니어 4월 전반', 72: '시니어 12월 후반' } as Record<
+      number,
+      string
+    >,
+    milestone: (until: string, fans: number) => `${until}까지 팬 ${man(fans)}이 필요해요`,
+    milestoneHelp: '고유 스킬 레벨이 오르는 팬 수예요. 이미 채웠는지는 화면에서 읽지 못해요',
+    help: (names: string, cost: number | null) =>
+      `이번 턴의 맞는 레이스: ${names}. 카드의 기본 적성이 A 이상인 것이고, 출전 조건은 보지 않았어요. ${
+        cost == null ? '체력 소모는 아직 몰라요' : `이겨도 체력을 기본 ${cost} 써요`
+      }`,
   },
   press: {
     title: (stats: string) => `${stats} 눌러 보기`,
@@ -69,6 +90,8 @@ export const advice = {
     failEnd: (rate: number | null) => (rate == null ? '실패율을 못 읽었어요' : `실패 ${rate}%예요`),
     anyStat: '스탯',
     /** 이유가 채우는 양뿐인데 실패할 수 있음 */
+    /** 휴식 대신 낼 수 있는 지능 */
+    instead: '실패율이 0%예요. 쉬는 대신 훈련할 수 있어요',
     fillBut: (sum: number) => `모자란 스탯을 ${sum}만큼 채우지만`,
     /** 문장을 맺는 말 */
     end: {
@@ -126,6 +149,29 @@ export const advice = {
   keyEvents: {
     title: (card: string) => `${card} 이벤트 남음`,
     help: '남은 이벤트에서 얻을 수 있는 핵심 스킬이에요. 선택지에 따라 달라요',
+  },
+  /** 이 시나리오에서는: 추천의 ⓘ 끝에 붙는다. 읽지 못하는 값은 여기에만 적는다 */
+  scenario: {
+    common: '시나리오 공략은 아직 반영하지 않고 공통 순서로 골랐어요',
+    line: (text: string) => `이 시나리오에서는: ${text}`,
+    styles: {
+      ura: '목표 밖 레이스도 3~4회는 나가 스킬 Pt와 팬을 모아요',
+      aoharu:
+        '목표 밖 레이스는 팬 수를 채울 1~3회면 충분해요. 특훈과 혼 폭발은 화면에서 읽지 못해요',
+      climax: '칭호에 드는 레이스가 가장 먼저예요. 어느 레이스인지는 알려 주지 못해요',
+      'grand-live': '우정 훈련이 먼저예요. 레이스는 목표와 팬 수에 필요한 만큼만 나가요',
+      'grand-masters':
+        '우정 훈련과 목표 레이스는 조각을 2개 줘요. X2가 뜬 휴식·외출·레이스도 살펴보세요. X2는 화면에서 읽지 못해요',
+      larc: '휴식과 일반 외출은 하지 않아요. 클래식 6월, 시니어 5월 후반~6월 전반에 체력을 채워요',
+      uaf: '목표 밖 레이스는 나가지 않아도 돼요. 휴식·외출·레이스 다음 턴은 종목 레벨이 더 오르고, 지능 훈련도 체력을 써요(일본 서버 기준)',
+      daihoshoku:
+        '초반에는 우정을 쌓고 그 뒤에는 우정 훈련을 먼저 해요. 요리 Pt는 화면에서 읽지 못해요(일본 서버 기준)',
+      mecha:
+        '누를 훈련이 마땅치 않으면 레이스가 외출보다 나아요. 메카 기어와 게이지는 화면에서 읽지 못해요(일본 서버 기준)',
+      legends: '지능 훈련으로 휴식을 줄여요. 지침 게이지는 화면에서 읽지 못해요(일본 서버 기준)',
+      mujinto:
+        '우정 훈련이 0~1명이면 레이스나 외출도 좋아요. 섬 특훈은 2~3명 이상일 때 쓰고, 특훈권 수는 화면에서 읽지 못해요(일본 서버 기준)',
+    } as Record<string, string>,
   },
   /** 무인도의 값 */
   island: {

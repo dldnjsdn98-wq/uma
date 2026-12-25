@@ -28,6 +28,10 @@ export function friendshipCount(read: TrainingMenuRead): number | null {
   return on.filter((x) => x).length || (on.includes(null) ? null : 0);
 }
 
+/** 켜는지 모르는 얼굴이 있어 `friendshipCount`보다 많을 수 있음 */
+export const friendshipMore = (read: TrainingMenuRead) =>
+  !!mine(read)?.some((p) => lights(p, read) == null);
+
 /**
  * 우정 훈련인지. 테두리는 숨 쉬듯 옅어져 있는데도 '없음'으로 읽힐 때가 있다(D201). 그래서 이번 턴에 단추나 얼굴에서 한 번이라도
  * 보았으면 우정 훈련이다. 본 적이 없으면 단추, 단추를 모르면 눌러 본 훈련의 얼굴로 안다. 모르면 null

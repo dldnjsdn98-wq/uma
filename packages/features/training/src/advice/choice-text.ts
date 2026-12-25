@@ -2,8 +2,7 @@
  * 추천·대안의 제목과 이유(TRN-13 4단계). 이유는 한 문장, 40자(공백 포함)를 넘지 않는다. 넘으면 덜 중요한 것부터 뺀다.
  * 순수 계산
  */
-import type { TurnChoice } from '@uma/domain/training-advice';
-import { SAFE_FAIL } from '@uma/domain/training-advice';
+import { SAFE_FAIL, type RaceChoice, type TurnChoice } from '@uma/domain/training-advice';
 import { STAT_KEYS, type StatName } from '@uma/domain/training';
 import { m } from '../messages.ts';
 
@@ -28,6 +27,7 @@ type Training = Extract<TurnChoice, { kind: 'training' }>;
 function trainingReason(c: Training, support: (id: string) => string | undefined): string {
   const t = m.advice.training;
   const { facts: f, versus } = c;
+  if (c.instead) return t.instead;
   // 이때 못한 점은 실패율이 아니다
   if (versus?.better === 'fail' && versus.worse !== 'fail')
     return `${t.lowerFail(f.failRate ?? 0)} ${t.worse[versus.worse]}`;
@@ -79,6 +79,15 @@ function trainingReason(c: Training, support: (id: string) => string | undefined
   }
 }
 
+function raceReason(c: RaceChoice): string {
+  const t = m.advice.race;
+  if (c.why === 'first') return t.first;
+  if (c.milestone) return t.milestone(t.until[c.milestone.turn]!, c.milestone.fans);
+  const fit = t.fit(t.terrain[c.terrain], t.distance[c.distance]);
+  if (c.why === 'weak' || c.why === 'lonely' || c.why === 'quiet') return `${t[c.why]}. ${fit}`;
+  return `${t.fans(c.fansLeft)}. ${c.last ? t.last : fit}`;
+}
+
 export function choiceText(c: TurnChoice, support: (id: string) => string | undefined): ChoiceText {
   const t = m.advice;
   switch (c.kind) {
@@ -98,16 +107,18 @@ export function choiceText(c: TurnChoice, support: (id: string) => string | unde
     case 'outing':
       return {
         title: t.outing.title,
-        reason: t.outing.reason(moodName(c.mood)),
-        help: t.outing.help,
+        reason: c.why === 'refill' ? t.outing.refill(c.energy) : t.outing[c.why](moodName(c.mood)),
+        help: t.outing.help[c.why],
       };
     case 'race': {
-      const fit = t.race.fit(t.race.terrain[c.terrain], t.race.distance[c.distance]);
-      const more = c.names.slice(0, 3).join(', ');
+      const names = c.names.slice(0, 3).join(', ');
       return {
         title: t.race.title,
-        reason: `${t.race.fans(c.fansLeft)}. ${c.last ? t.race.last : fit}`,
-        help: t.race.help(c.names.length > 3 ? t.more(more, c.names.length - 3) : more),
+        reason: raceReason(c),
+        help: [
+          t.race.help(c.names.length > 3 ? t.more(names, c.names.length - 3) : names, c.cost),
+          ...(c.milestone ? [t.race.milestoneHelp] : []),
+        ].join('. '),
       };
     }
     case 'press':
