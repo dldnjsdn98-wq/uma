@@ -77,6 +77,12 @@ describe('예산·목표', () => {
     expect(copiesNeeded({ pool: 'support', owned: true, limitBreak: 2 })).toBe(2);
     expect(copiesNeeded({ pool: 'support', owned: true, limitBreak: 2, stones: 1 })).toBe(1);
     expect(copiesNeeded({ pool: 'support', owned: true, limitBreak: null })).toBe(0);
+    // 돌파석은 가진 서포트에만 쓴다: 없으면 적어도 한 장은 뽑는다(D323)
+    const none = { pool: 'support' as const, owned: false };
+    expect(copiesNeeded({ ...none, targetLimitBreak: 0, stones: 1 })).toBe(1);
+    expect(copiesNeeded({ ...none, stones: 4 })).toBe(1);
+    expect(copiesNeeded({ ...none, stones: 10 })).toBe(1);
+    expect(copiesNeeded({ pool: 'support', owned: true, limitBreak: 0, stones: 10 })).toBe(0);
     expect(copiesNeeded({ pool: 'chara', owned: true })).toBe(0);
     expect(copiesNeeded({ pool: 'chara', owned: false })).toBe(1);
   });

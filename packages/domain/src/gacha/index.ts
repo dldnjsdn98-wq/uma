@@ -177,6 +177,7 @@ export const pullsFromBudget = (b: GachaBudget, pullCost: number): number =>
 /**
  * 목표 장수(COL-06 보유·돌파 반영).
  * 서포트: 풀돌(4돌)까지 targetLB+1장. 이미 가진 장수와 한계돌파석 사용 수만큼 줄인다.
+ * 돌파석은 가진 서포트에만 쓸 수 있어, 없으면 적어도 1장은 뽑아야 한다.
  * 말: 1장(이미 있으면 0).
  */
 export function copiesNeeded(opts: {
@@ -192,7 +193,7 @@ export function copiesNeeded(opts: {
   if (opts.pool === 'chara') return opts.owned ? 0 : 1;
   const target = (opts.targetLimitBreak ?? 4) + 1;
   const have = opts.owned ? (opts.limitBreak ?? 4) + 1 : 0;
-  return Math.max(0, target - have - Math.max(0, opts.stones ?? 0));
+  return Math.max(opts.owned ? 0 : 1, target - have - Math.max(0, opts.stones ?? 0));
 }
 
 /** 계획 요약용: 예산으로 1장 확보 확률·목표 장수 확보 확률 */
