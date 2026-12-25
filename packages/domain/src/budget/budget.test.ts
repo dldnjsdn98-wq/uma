@@ -611,3 +611,87 @@ describe('균형 기여는 습득한 같은 계열을 뺀 증분', () => {
     expect(c[0]!.lateAccel).toBe(false);
   });
 });
+
+describe('습득한 스킬끼리의 상·하위(D250)', () => {
+  // '2'(금색 5.5%)는 '1'(흰색 3.5%)의 상위 단계다. 육성 도우미는 둘 다 습득으로 보낸다
+  const owned = [row('1', { owned: true }), row('2', { owned: true })];
+
+  it('하위의 회복량을 더하지 않아 모자란 만큼 더 추천한다', () => {
+    const P = profileOf(PROFILE.skills as SkillValuation[], rules(7, 0));
+    const plan = planBudget([...owned, row('3')], 500, { skills, profile: P });
+    expect(plan.result.ok && plan.result.items.map((c) => c.id)).toEqual(['3']);
+    expect(plan.result.ok && plan.result.balance).toEqual([
+      { kind: 'recovery', required: 7, actual: 7, met: true },
+    ]);
+    const alone = planBudget(owned, 500, { skills, profile: P });
+    expect(alone.result.ok && alone.result.balance[0]).toMatchObject({ actual: 5.5, met: false });
+    expect(alone.report?.rules.find((r) => r.kind === 'recovery')).toMatchObject({
+      actual: 5.5,
+      status: 'fail',
+    });
+  });
+
+  it('같은 계열의 종반 가속은 하나로 센다', () => {
+    const P = profileOf(
+      [val('1', { lateAccel: true }), val('2', { lateAccel: true }), val('4', { lateAccel: true })],
+      rules(0, 2),
+    );
+    const plan = planBudget([...owned, row('4')], 500, { skills, profile: P });
+    expect(plan.result.ok && plan.result.balance).toEqual([
+      { kind: 'acceleration', required: 2, actual: 2, met: true },
+    ]);
+    const alone = planBudget(owned, 500, { skills, profile: P });
+    expect(alone.result.ok && alone.result.balanceMet).toBe(false);
+  });
+});
+
+describe('회복량은 0.1% 단위로 본다(외부 리뷰 2-B1)', () => {
+  const item = (id: string, recoveryPct: number, value = 1): OptimizeItem => ({
+    id,
+    group: id,
+    cost: 100,
+    value,
+    reason: null,
+    required: false,
+    unvaluedRequired: false,
+    recoveryPct,
+  });
+  const need = (minPct: number) => ({ recovery: { minPct, ownedPct: 0 } });
+
+  it('5.3%가 필요한데 5%면 충족이 아니다', () => {
+    const r = optimizeBudget([item('a', 3.5), item('b', 1.5)], 1000, need(5.3));
+    expect(r.ok && r.balance).toEqual([{ kind: 'recovery', required: 5.3, actual: 5, met: false }]);
+  });
+
+  it('0.4%짜리도 모아서 센다', () => {
+    const rows = [item('a', 0.4, 0.1), item('b', 0.4, 0.1), item('c', 3.5, 0.1), item('d', 0, 5)];
+    const r = optimizeBudget(rows, 300, need(4.3));
+    expect(r.ok && r.items.map((x) => x.id)).toEqual(['a', 'b', 'c']);
+    expect(r.ok && r.balanceMet).toBe(true);
+  });
+});
+
+it('보유 Pt가 커도 후보를 다 사는 값부터는 결과가 같고 오래 걸리지 않는다(D254)', () => {
+  const rows = Array.from({ length: 60 }, (_, i) => ({
+    id: `s${i}`,
+    group: `g${i >> 1}`,
+    cost: 90 + ((i * 37) % 200),
+    value: ((i * 53) % 97) / 30,
+    reason: null,
+    required: false,
+    unvaluedRequired: false,
+    recoveryPct: i % 5 ? 0 : 1.5,
+    lateAccel: i % 7 === 0,
+  }));
+  const balance = {
+    recovery: { minPct: 11, ownedPct: 0 },
+    acceleration: { minCount: 2, ownedCount: 0 },
+  };
+  const start = performance.now();
+  const big = optimizeBudget(rows, 20000, balance);
+  expect(performance.now() - start).toBeLessThan(2000);
+  expect(big.ok && { ...big, remaining: 0 }).toEqual({
+    ...optimizeBudget(rows, 12000, balance),
+    remaining: 0,
+  });
+});

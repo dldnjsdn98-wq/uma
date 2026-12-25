@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { OverlayState } from '@uma/platform';
 import {
   createOverlayService,
+  fitBounds,
   parseBounds,
   type Bounds,
   type OverlayWindowLike,
@@ -97,5 +98,33 @@ describe('오버레이 창 서비스', () => {
     expect(parseBounds({ x: 1, y: 2, width: 10, height: 400 })).toBeUndefined();
     expect(parseBounds({ x: 'a', y: 2, width: 300, height: 400 })).toBeUndefined();
     expect(parseBounds(null)).toBeUndefined();
+  });
+});
+
+describe('화면 밖에 저장된 위치(D289)', () => {
+  const main = { x: 0, y: 0, width: 1920, height: 1040 };
+  const right = { x: 1920, y: 0, width: 1920, height: 1080 };
+  const at = (x: number, y: number) => ({ x, y, width: 340, height: 560 });
+
+  it('보이는 위치는 그대로 둔다(보조 모니터, 가장자리에 걸친 창 포함)', () => {
+    expect(fitBounds(at(2100, 120), [main, right])).toEqual(at(2100, 120));
+    expect(fitBounds(at(1800, 700), [main])).toEqual(at(1800, 700));
+    expect(fitBounds(at(-200, 0), [main])).toEqual(at(-200, 0));
+  });
+
+  it('보조 모니터를 떼면 주 화면 안으로 옮긴다', () => {
+    expect(fitBounds(at(2100, 120), [main])).toEqual(at(1580, 120));
+    expect(fitBounds(at(-1500, 300), [main])).toEqual(at(0, 300));
+    expect(fitBounds(at(100, 1500), [main])).toEqual(at(100, 480));
+  });
+
+  it('머리 줄을 잡을 수 없으면 옮긴다', () => {
+    expect(fitBounds(at(100, -300), [main])).toEqual(at(100, 0));
+    expect(fitBounds(at(1900, 100), [main])).toEqual(at(1580, 100));
+  });
+
+  it('작은 화면에서는 크기도 줄인다', () => {
+    const small = { x: 0, y: 25, width: 800, height: 600 };
+    expect(fitBounds({ x: 3000, y: 0, width: 900, height: 1200 }, [small])).toEqual(small);
   });
 });

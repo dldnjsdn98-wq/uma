@@ -1,13 +1,18 @@
-import { z } from 'zod';
 import { createId, createLogger } from '@uma/core';
 import type { MediaId } from '@uma/schema';
-import { defineStore } from './define.ts';
 import {
   browserImageCodec,
   DEFAULT_THUMB,
   type ImageCodec,
   type ThumbSpec,
 } from './image-codec.ts';
+import {
+  MEDIA_STORES,
+  mediaBlobStore,
+  mediaInfoStore,
+  mediaThumbStore,
+  type MediaInfo,
+} from './media-stores.ts';
 import type { Storage, StoreListener } from './storage.ts';
 
 const log = createLogger('media');
@@ -22,21 +27,6 @@ const log = createLogger('media');
  *
  * 원본과 썸네일은 IndexedDB에 Blob 그대로 들어간다. 화면·사진은 기기 밖으로 나가지 않는다.
  */
-
-/** 저장된 사진 하나의 정보. */
-export interface MediaInfo {
-  id: MediaId;
-  /** MIME 형식(image/png 등) */
-  type: string;
-  /** 원본 바이트 수 */
-  size: number;
-  width: number;
-  height: number;
-  /** ISO 시각(UTC) */
-  createdAt: string;
-  /** 참조하는 소유자('screens:<id>' 등). 비면 지워진다. */
-  owners: string[];
-}
 
 export class MediaError extends Error {
   override name = 'MediaError';
@@ -71,52 +61,6 @@ export interface MediaStore {
   /** 사진이 늘거나 줄 때 알림 */
   subscribe(listener: StoreListener): () => void;
 }
-
-// ─── store 정의 ─────────────────────────────────────────
-
-/** jsdom·Node·브라우저의 Blob 구현이 달라 instanceof 대신 모양으로 검사한다. */
-const blobSchema = z.custom<Blob>(
-  (v) =>
-    typeof v === 'object' &&
-    v !== null &&
-    typeof (v as Blob).size === 'number' &&
-    typeof (v as Blob).arrayBuffer === 'function',
-  { message: 'Blob이 아닙니다' },
-);
-
-export const mediaInfoSchema = z.object({
-  id: z.string().min(1),
-  type: z.string(),
-  size: z.number().int().nonnegative(),
-  width: z.number().int().positive(),
-  height: z.number().int().positive(),
-  createdAt: z.string(),
-  owners: z.array(z.string().min(1)),
-});
-
-/** 사진 정보(키 = media id) */
-export const mediaInfoStore = defineStore<MediaInfo>({
-  kind: 'keyed',
-  name: '_media.info',
-  version: 1,
-  schema: mediaInfoSchema,
-});
-/** 원본 Blob(키 = media id) */
-export const mediaBlobStore = defineStore<Blob>({
-  kind: 'keyed',
-  name: '_media.blob',
-  version: 1,
-  schema: blobSchema,
-});
-/** 썸네일 Blob(키 = media id) */
-export const mediaThumbStore = defineStore<Blob>({
-  kind: 'keyed',
-  name: '_media.thumb',
-  version: 1,
-  schema: blobSchema,
-});
-
-export const MEDIA_STORES = [mediaInfoStore, mediaBlobStore, mediaThumbStore] as const;
 
 // ─── 구현 ───────────────────────────────────────────────
 

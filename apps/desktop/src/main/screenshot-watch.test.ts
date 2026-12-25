@@ -1,3 +1,4 @@
+import type * as NodeFs from 'node:fs/promises';
 import { appendFile, mkdir, mkdtemp, rename, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,6 +11,17 @@ import {
   screenshotType,
   type WatchSender,
 } from './screenshot-watch.ts';
+
+/** 이 이름은 읽을 수 없다(다른 프로그램이 잡고 있는 파일 흉내) */
+const disk = vi.hoisted(() => ({ locked: '' }));
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof NodeFs>();
+  const open: typeof fs.open = async (path, ...rest) => {
+    if (disk.locked && String(path).endsWith(disk.locked)) throw new Error('EBUSY');
+    return fs.open(path, ...rest);
+  };
+  return { ...fs, open };
+});
 
 const T0 = Date.UTC(2026, 11, 10, 3, 0, 0);
 
@@ -226,6 +238,54 @@ describe('스크린샷 폴더 감시', () => {
     // 첫 묶음 뒤 기준 시각은 남은 파일(T0+9000)보다 앞이어야 한다
     expect(sinces).toEqual([T0 + 8000, T0 + 12_000]);
     expect(w.since).toBe(T0 + 12_000);
+  });
+
+  it.each([
+    ['같은 시각', 0],
+    ['더 이른 시각', -500],
+  ])('먼저 보낸 파일보다 늦게 나타난 %s의 파일도 빠뜨리지 않는다(D287)', async (_name, diff) => {
+    const dir = await tempDir();
+    await put(dir, 'a.png', 'a', T0 + 1000);
+    const { got, w, tick, onSince } = setup(dir);
+    await w.scan();
+    tick(1000);
+    await put(dir, 'b.png', 'b', T0 + 1000 + diff);
+    await w.scan(); // a는 보내고, b는 처음 본다
+    expect(got.map((f) => f.name)).toEqual(['a.png']);
+    expect(w.since).toBe(T0); // 다시 켜도 b를 볼 수 있게 기준을 올리지 않는다
+    tick(1000);
+    await w.scan();
+    expect(got.map((f) => f.name)).toEqual(['a.png', 'b.png']);
+    // 남은 것이 없으면 보낸 것 중 가장 늦은 시각까지 올린다
+    expect(w.since).toBe(T0 + 1000);
+    expect(onSince).toHaveBeenLastCalledWith(T0 + 1000);
+  });
+
+  it('읽다가 바뀐 파일은 뒤 파일을 보낸 뒤에도 다시 가져온다(D287)', async () => {
+    const dir = await tempDir();
+    await put(dir, 'a.png', 'a', T0 + 1000);
+    await put(dir, 'b.png', 'b', T0 + 2000);
+    const { got, w, tick } = setup(dir);
+    await w.scan();
+    tick(1000);
+    disk.locked = 'a.png';
+    await w.scan();
+    expect(got.map((f) => f.name)).toEqual(['b.png']);
+    disk.locked = '';
+    await w.scan();
+    tick(1000);
+    await w.scan();
+    expect(got.map((f) => f.name)).toEqual(['b.png', 'a.png']);
+    expect(w.since).toBe(T0 + 2000);
+  });
+
+  it('빈 파일이 남아 있어도 기준 시각은 올라간다', async () => {
+    const dir = await tempDir();
+    await put(dir, 'empty.png', '', T0 + 500);
+    await put(dir, 'a.png', 'a', T0 + 1000);
+    const { settle, w } = setup(dir);
+    await settle();
+    expect(w.since).toBe(T0 + 1000);
   });
 
   it('없는 폴더는 조용히 넘어간다', async () => {

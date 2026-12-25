@@ -17,6 +17,13 @@ export interface SkillInfo {
 }
 export type SkillLookup = (id: string) => SkillInfo | undefined;
 
+/**
+ * 스킬 획득 화면에 나올 수 있는 스킬. 계승 스킬은 자료에 비용이 아직 없어도 넣는다(화면에서 읽은 비용을 쓴다, D189).
+ * 비용 없는 나머지(고유·진화·시나리오)는 이 화면에서 살 수 없다. 고유와 이름이 같으면 계승이 골라진다
+ */
+export const isPurchasable = (s: { cost: number | null; inherited: boolean }): boolean =>
+  s.cost != null || s.inherited;
+
 /** 금색(레어) 스킬·계승기는 기본 필수 구매 */
 const defaultRequired = (s: Pick<SkillInfo, 'rarity' | 'inherited'> | undefined): boolean =>
   !!s && (s.rarity === 2 || s.inherited);
@@ -199,7 +206,7 @@ export function applyImport(
   let updated = 0;
   const known = (id: string) => {
     const s = lookup(id);
-    if (!s || s.cost == null) {
+    if (!s || !isPurchasable(s)) {
       if (!unknown.includes(id)) unknown.push(id);
       return undefined;
     }

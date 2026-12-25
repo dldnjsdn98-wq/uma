@@ -22,7 +22,7 @@ import { loadData, requestGuides, type BudgetData } from './data.ts';
 import { GoalLine } from './GoalLine.tsx';
 import { ImportDrawer } from './ImportDrawer.tsx';
 import { m } from './messages.ts';
-import { addSkill, resetState } from './model.ts';
+import { addSkill, isPurchasable, resetState } from './model.ts';
 import { MoreMenu } from './MoreMenu.tsx';
 import { RowDrawer } from './RowDrawer.tsx';
 import { save } from './save.ts';
@@ -113,7 +113,7 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
     () =>
       data
         ? data.index.all
-            .filter((x) => x.cost != null)
+            .filter(isPurchasable)
             .map((x) => ({ value: x.id, label: x.name, keywords: [x.id] }))
         : [],
     [data],
