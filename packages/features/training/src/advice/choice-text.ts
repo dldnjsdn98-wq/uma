@@ -102,10 +102,11 @@ function raceReason(c: RaceChoice & { gimmick?: string }): string {
 
 export function choiceText(c: TurnChoice, support: (id: string) => string | undefined): ChoiceText {
   const text = ownText(c, support);
-  const { help } = m.advice.gimmick;
-  return c.gimmick
-    ? { ...text, help: [text.help, help(c.gimmick)].filter((x) => x).join('. ') }
-    : text;
+  const more = [
+    ...(c.tucker ? [m.advice.outing.tucker[c.tucker]] : []),
+    ...(c.gimmick ? [m.advice.gimmick.help(c.gimmick)] : []),
+  ];
+  return more.length ? { ...text, help: [text.help, ...more].filter((x) => x).join('. ') } : text;
 }
 
 function ownText(c: TurnChoice, support: (id: string) => string | undefined): ChoiceText {
@@ -131,7 +132,12 @@ function ownText(c: TurnChoice, support: (id: string) => string | undefined): Ch
         return { title: t.outing.title, reason: gimmickReason(c.gimmick), help: '' };
       return {
         title: t.outing.title,
-        reason: c.why === 'refill' ? t.outing.refill(c.energy) : t.outing[c.why](moodName(c.mood)),
+        reason:
+          c.why === 'save'
+            ? t.outing.save
+            : c.why === 'refill'
+              ? t.outing.refill(c.energy)
+              : t.outing.low(moodName(c.mood)),
         help: t.outing.help[c.why],
       };
     case 'race': {

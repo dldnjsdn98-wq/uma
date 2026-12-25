@@ -207,7 +207,11 @@ export interface ScenarioStyle {
 export type Turns = readonly [from: number, to: number];
 
 /** 이번 턴에 할 수 있는 행동 하나와 그 이유. gimmick = 이 행동을 권하는 이번 턴 기믹의 이름(GDE-04) */
-export type TurnChoice = Action & { gimmick?: string };
+export type TurnChoice = Action & {
+  gimmick?: string;
+  /** 외출에만: 무인도의 터커 외출에서 고를 것. book = 건설 Pt가 오르는 책, photo = 오르지 않는 사진집(특훈권이 버려질 수 있음) */
+  tucker?: 'book' | 'photo';
+};
 
 /** why가 gimmick이면 기믹이 권해서이고 다른 이유는 없다 */
 type Action =
@@ -221,10 +225,12 @@ type Action =
   | { kind: 'outing'; why: 'low'; mood: Mood }
   /** 휴식과 일반 외출이 없는 시나리오에서 체력을 채워 두는 외출. 기믹이 권하는데 체력을 못 읽었으면 null */
   | { kind: 'outing'; why: 'refill'; energy: number | null }
+  /** 무인도: 건설 Pt를 올리지 않고 다음 턴의 섬 특훈을 기다림(대안에만) */
+  | { kind: 'outing'; why: 'save' }
   | RaceChoice
   /**
    * 무인도의 섬 특훈. friendship = 우정 훈련이 충분히 모임, expiring = 다음 특훈권이 이번이나 다음 훈련에 나옴, camp = 클래식
-   * 합숙 전에 다 쓰기, spare = 아껴도 됨(다른 대안이 없을 때의 대안). friends = 단추의 `우정 n명`. hint = 단추의 `!`
+   * 합숙이 시작되면 특훈권이 사라짐, spare = 아껴도 됨(다른 대안이 없을 때의 대안). friends = 단추의 `우정 n명`. hint = 단추의 `!`
    */
   | {
       kind: 'special';

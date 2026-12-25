@@ -99,7 +99,7 @@ describe('이유', () => {
     [
       { kind: 'special', why: 'camp', friends: 0, hint: false },
       '섬 특훈',
-      '클래식 합숙 전에는 특훈권을 다 쓰는 게 좋아요',
+      '클래식 합숙이 시작되면 특훈권이 사라져요. 지금 쓰세요',
     ],
     [
       { kind: 'special', why: 'spare', friends: 3, hint: false },
@@ -115,6 +115,11 @@ describe('이유', () => {
       { kind: 'outing', why: 'refill', energy: 62 },
       '외출',
       '체력 62%예요. 7월 원정 전에 외출로 채워 두세요',
+    ],
+    [
+      { kind: 'outing', why: 'save', tucker: 'photo' },
+      '외출',
+      '건설 Pt를 아끼고 우정이 더 모일 때 섬 특훈을 노려요',
     ],
     [
       { kind: 'outing', why: 'low', mood: 'bad' },
