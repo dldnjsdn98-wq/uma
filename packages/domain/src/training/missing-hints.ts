@@ -6,7 +6,7 @@
  */
 import type { SkillGrade } from '@uma/schema/goal';
 import { kinOf } from '../factors/index.ts';
-import type { SkillIndex } from '../skills/index.ts';
+import { isWeakness, type SkillIndex } from '../skills/index.ts';
 import { eventHints, type EventIndex } from './catalog.ts';
 import { eventStatus, type EventStatus } from './event-progress.ts';
 import { missedSkills } from './planned-choices.ts';
@@ -120,7 +120,7 @@ export function missingHints(i: MissingHintInput): MissingHint[] {
   // 자기에게 불리한 스킬('코너 회복×' 등)은 받을 것이 아니다. 상대를 늦추는 스킬(debuff, '추입 주저' 등)은 남긴다
   const unwanted = (id: string) => {
     const s = skills.byId(id);
-    return !s || s.harm === 'penalty' || s.name.endsWith('×');
+    return !s || isWeakness(s);
   };
   const planned = new Set(
     // 자동·조건 단계는 사용자가 정한 것이 아니다(D66)
