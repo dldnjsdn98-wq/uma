@@ -222,6 +222,66 @@ describe('balancedDeck', () => {
     ]);
   });
 
+  it('빌려야만 순위가 오르는 보유 카드도 대여해서 시작해 본다(D325)', () => {
+    // 1번을 빌리면(70) 2번은 내 돌파로 가장 낮아(10) 덱에서 빠진다: 70 + 20.
+    // 2번을 빌려야(65) 1번을 내 것으로 쓰고도 더 높다: 30 + 65
+    const at = (n: number) => ({ hint: n, pt: 0, training: 0 });
+    const cards = [
+      cand('1', { skills: sk('a'), step: 1, perf: at(30), rentalPerf: at(70) }),
+      cand('2', { skills: sk('b'), step: 0, perf: at(10), rentalPerf: at(65) }),
+      cand('3', { skills: sk('c'), perf: at(20), rentalPerf: at(20) }),
+    ];
+    const r = balancedDeck(cards, [val('a', 1), val('b', 1), val('c', 1)], {
+      slots: 2,
+      sameTypePenalty: 0,
+      weights: { skill: 0, hint: 1, pt: 0, training: 0 },
+    });
+    expect(r.slots.map((s) => [s!.cardId, s!.rental])).toEqual([
+      ['1', false],
+      ['2', true],
+    ]);
+    expect(r.total).toBeCloseTo(95);
+  });
+
+  it('보유 카드를 하나씩 빌려 다시 찾은 덱보다 못한 경우가 줄어든다(D325)', () => {
+    let seed = 7;
+    const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const perfAt = (step: number, full: number) => (full * (4 + step)) / 8;
+    const names = Array.from({ length: 40 }, (_, i) => `s${i}`);
+    let missed = 0;
+    for (let n = 0; n < 40; n++) {
+      const cards = Array.from({ length: 60 }, (_, i) => {
+        const step = ([0, 1, 2, 3, 4] as const)[Math.floor(rand() * 5)]!;
+        const full = { hint: rand() * 100, pt: rand() * 100, training: rand() * 100 };
+        return cand(String(i), {
+          step,
+          type: (['speed', 'stamina', 'power', 'guts', 'wit'] as const)[i % 5],
+          skills: sk(...names.filter(() => rand() < 0.1)),
+          perf: {
+            hint: perfAt(step, full.hint),
+            pt: perfAt(step, full.pt),
+            training: perfAt(step, full.training),
+          },
+          rentalPerf: full,
+        });
+      });
+      const skills = names.map((id) => ({ ...val(id, 1 + rand() * 9), core: rand() < 0.4 }));
+      const score = (r: ReturnType<typeof balancedDeck>) =>
+        skills.filter((s) => s.core && r.covered.has(s.id)).length * 1e6 + r.total;
+      const found = score(balancedDeck(cards, skills));
+      const best = Math.max(
+        ...cards
+          .filter((c) => c.step < 4)
+          .map((c) =>
+            score(balancedDeck(cards, skills, { fixed: [{ cardId: c.id, rental: true }] })),
+          ),
+      );
+      if (best > found + 1e-6) missed++;
+    }
+    // 시작을 늘리기 전에는 40건 가운데 37건이었다. 모두 없애려면 계산이 몇십 배로 늘어 21건에서 멈췄다
+    expect(missed).toBeLessThanOrEqual(21);
+  }, 60000);
+
   it('본체가 이미 가진 필수는 시작 카드의 순위를 올리지 않는다(D267)', () => {
     // 모두 같은 캐릭터라 한 장만 넣는다. 1번은 가장 희소한 필수 하나, 2번은 필수 둘을 새로 준다.
     // 4번은 새로 주는 필수가 하나뿐인데, 본체가 가진 필수까지 세면 2번보다 앞서 시작 카드 자리를 차지한다
