@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "f0224a4646ee6e4360b8bf83740298432d8fa867a51905fea9a7ab7bc14a094d",
+  "contentHash": "2796de68d70aac880319834cef8f6d40f4b6ebae3025e35e6b879158b6f76532",
   "files": [
     {
       "path": "affinity.json",
@@ -5200,8 +5200,8 @@
     },
     {
       "path": "guides/cm40/youtube.json",
-      "bytes": 7973,
-      "sha256": "fdd10051dc6b04da32a4cfd3ffc01fae4f59eb16dcc6a742d0e826a3643b147b",
+      "bytes": 8279,
+      "sha256": "181c50c0a5a10941e0d98d58a59ac4aa9d595c515792d0392a75cbaaa0ec3a0a",
       "items": null
     },
     {
