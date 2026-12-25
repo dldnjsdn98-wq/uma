@@ -22,6 +22,10 @@ export const eventHeld = signal(false);
  */
 export const hudRead = signal(0);
 
+/** 처리한 프레임 수. 가렸든 못 알아봤든 는다. 한 프레임의 사건은 그 프레임을 세기 전에 온다 */
+export const frameCount = (): number => frames;
+let frames = 0;
+
 /** 읽던 화면. 패널이 덮어 못 알아보게 된 동안에도 남는다(D102, D111). `trainingCover`에 넘긴다 */
 export const readingFrom = (): TrainingCover => from;
 let from: TrainingCover = null;
@@ -58,6 +62,7 @@ export function stopFrameWatch(): void {
 
 export function watchFrame(kind: ScreenKind, on: TrainingCover): void {
   lastAt = Date.now();
+  frames++;
   stalled.value = false;
   if (kind === 'training-hud') {
     if (!on) hudRead.value++;
