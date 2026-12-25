@@ -445,9 +445,11 @@ describe('무인도의 섬 특훈', () => {
     const two = [press('power', 4, { ...isle(), failRate: 15 }), press('speed', 1, isle())];
     expect(plan(input('mujinto', none, two, { races: [] }))).toMatch(/^special:friendship /);
   });
-  it('안 눌러 본 우정 훈련이 있어도 특훈권을 곧 잃는다는 것을 먼저 알린다', () => {
+  it('안 눌러 본 우정 훈련이 있어도 특훈권이 곧 버려진다는 것을 먼저 알린다', () => {
     const lit = { ...isle(DONE), friendshipButtons: [true, false, false, false, true] };
-    expect(at(lit, 1, { turn: 36, mood: 'bad' })).toBe('outing:low / special:camp');
+    const near = { ...lit, ...isle({ left: 90 }) };
+    expect(at(near, 1, { mood: 'bad' })).toBe('outing:low / special:expiring');
+    expect(at(lit, 1, { turn: 36, mood: 'bad' })).toBe('outing:low / press:wit');
     expect(at(lit, 1, { turn: 36 })).toBe('special:camp / press:wit');
   });
   it('훈련의 우정이 몇 명인지 덜 읽었으면 섬 특훈을 앞세우지 않는다', () => {

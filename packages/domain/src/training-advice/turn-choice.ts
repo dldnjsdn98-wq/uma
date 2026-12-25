@@ -263,7 +263,7 @@ function firstTwo(
   // 안 눌러 본 우정 훈련은 추천이나 대안 가운데 하나에 꼭 들어간다
   const friendly = trainings.find((c) => c.kind === 'press' && c.why === 'friendship');
   // 특훈권을 곧 잃는 것은 그보다 먼저 알린다
-  const losing = special?.why === 'camp' || special?.why === 'expiring';
+  const losing = special?.why === 'expiring';
   const urgent = line.find(
     (c) => family(c) !== family(pick) && (c.kind === 'special' || completes(c)),
   );
@@ -317,7 +317,7 @@ export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnA
     !!pick &&
     ((pick.kind === 'race' && pick.last) ||
       completes(pick) ||
-      (pick.kind === 'special' && pick.why !== 'friendship'));
+      (pick.kind === 'special' && pick.why === 'expiring'));
   if (must || !fitsNow(i, off, ask))
     return pick ? { pick, alt: lit && lit === alt ? alt : ask } : base;
   const next = [without(lit, ask), second, pick, alt].find((c) => c && !same(c, ask));

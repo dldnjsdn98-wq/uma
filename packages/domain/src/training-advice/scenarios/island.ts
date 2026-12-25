@@ -7,7 +7,7 @@ import {
   ONE_TICKET_LAST_TURN,
   SPECIAL_FRIENDS,
   SPECIAL_FRIENDS_BEFORE_EVAL,
-  TICKET_LOST_AFTER,
+  LAST_TURN_BEFORE_CAMP,
 } from '../limits.ts';
 import type { Advice, AdviceInput, ScenarioStyle, TrainingMenuRead, TurnChoice } from '../types.ts';
 
@@ -101,11 +101,11 @@ export function islandSpecial(
   const soon = turn <= ONE_TICKET_LAST_TURN && next != null && next <= Math.min(2, evalTurns ?? 2);
   // 다음 턴이 레이스 날이면 이번이 마지막이다
   const lastBeforeCamp =
-    turn === TICKET_LOST_AFTER || (turn === TICKET_LOST_AFTER - 1 && turnsLeft === 1);
+    turn === LAST_TURN_BEFORE_CAMP || (turn === LAST_TURN_BEFORE_CAMP - 1 && turnsLeft === 1);
   const enough = pressed != null && friends != null && friends >= SPECIAL_FRIENDS;
   // 평가회 직전에 계획을 이미 채웠으면 다음 계획에 쓴다
   const wait = !!plan?.done && evalTurns === 1 && (friends ?? 0) < SPECIAL_FRIENDS_BEFORE_EVAL;
-  // 곧 잃는 것이 우정 수보다 급한 이유다
+  // 때가 있는 것이 우정 수보다 급한 이유다
   if (lastBeforeCamp) return { ...base, why: 'camp' };
   if (soon) return { ...base, why: 'expiring' };
   if (!enough) return null;
