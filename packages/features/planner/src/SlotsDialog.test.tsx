@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { initRuntime, startFeatures } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
@@ -8,6 +8,7 @@ import { plannerState } from './actions.ts';
 import type { PlannerCtx } from './context.ts';
 import planner from './index.ts';
 import { SlotsDialog } from './SlotsDialog.tsx';
+import { plannerStore } from './store.ts';
 
 const platform = { kind: 'web', has: () => false } as unknown as Parameters<
   typeof initRuntime
@@ -16,8 +17,8 @@ let stop = () => {};
 let broken = false;
 /** 있으면 저장소 쓰기가 이것을 기다린다 */
 let slow: Promise<void> | null = null;
+const backend = createMemoryBackend();
 beforeAll(async () => {
-  const backend = createMemoryBackend();
   const put = backend.put.bind(backend);
   backend.put = (...args) =>
     broken ? Promise.reject(new Error('disk')) : Promise.resolve(slow).then(() => put(...args));
@@ -72,4 +73,55 @@ it('저장을 기다리는 동안 두 번 눌러도 한 번만 저장하고, 이
   await settle(() => release());
   expect(plannerState.value.value.slots.map((s) => s.name)).toEqual(['A']);
   expect(name().value).toBe('B');
+});
+
+describe('저장 슬롯 50개(D329)', () => {
+  const FULL = '저장은 50개까지예요. 안 쓰는 것을 지우세요';
+  const slots = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `s${i}`,
+      name: `슬롯 ${i}`,
+      created: '2026-12-25T00:00:00.000Z',
+      draft: [],
+      settings: plannerState.value.value.settings,
+    }));
+  /** 같은 저장소를 쓰는 다른 탭 */
+  const otherTab = async () => {
+    const storage = createStorage(backend);
+    await storage.register([plannerStore]);
+    return storage.single(plannerStore);
+  };
+  const stored = async () => (await otherTab()).get();
+  const messages = () => toast.visible.value.map((t) => t.message);
+  const typeName = () => settle(() => fireEvent.input(name(), { target: { value: '새 슬롯' } }));
+
+  it('가득 차 있으면 저장하지 않고 알린다. 이미 저장된 것과 입력은 남는다', async () => {
+    await plannerState.set({ ...plannerState.value.value, slots: slots(50) });
+    render(<Page />);
+    await typeName();
+    await save();
+    expect(messages()).toEqual([FULL]);
+    expect(name().value).toBe('새 슬롯');
+    expect((await stored()).slots).toEqual(slots(50));
+  });
+
+  it('화면이 모르는 사이 다른 탭이 채웠어도 지우지 않는다', async () => {
+    await plannerState.set({ ...plannerState.value.value, slots: slots(49) });
+    render(<Page />);
+    await typeName();
+    await (await otherTab()).update((s) => ({ ...s, slots: slots(50) }));
+    await save();
+    expect(messages()).toEqual([FULL]);
+    expect(name().value).toBe('새 슬롯');
+    expect((await stored()).slots.map((s) => s.id)).toEqual(slots(50).map((s) => s.id));
+  });
+
+  it('49개면 50번째를 저장한다', async () => {
+    await plannerState.set({ ...plannerState.value.value, slots: slots(49) });
+    render(<Page />);
+    await typeName();
+    await save();
+    expect(messages()).toEqual(['저장됨']);
+    expect((await stored()).slots).toHaveLength(50);
+  });
 });

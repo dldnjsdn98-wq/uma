@@ -1,9 +1,10 @@
 import { useState } from 'preact/hooks';
 import { kstDate } from '@uma/core';
 import { Button, Dialog, EmptyState, Field, Input, toast } from '@uma/ui';
-import { commit, store } from './actions.ts';
+import { commit, store, withinLimit } from './actions.ts';
 import type { PlannerCtx } from './context.ts';
 import { m } from './messages.ts';
+import { SLOT_MAX } from './store.ts';
 
 /** 저장 슬롯(PLN-12): 이름 붙인 트리·설정 스냅샷. 불러오기는 되돌릴 수 있다 */
 export function SlotsDialog({
@@ -26,7 +27,9 @@ export function SlotsDialog({
       settings: { ...ctx.state.settings },
     };
     setSaving(true);
-    const saved = await store((s) => ({ slots: [slot, ...s.slots].slice(0, 50) }));
+    const saved = await store((s) => ({
+      slots: withinLimit([slot, ...s.slots], SLOT_MAX, m.slots.full),
+    }));
     setSaving(false);
     if (!saved) return;
     setName((n) => (n === name ? '' : n)); // 그사이 이어 친 이름은 남긴다

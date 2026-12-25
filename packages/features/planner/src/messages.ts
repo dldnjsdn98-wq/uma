@@ -288,6 +288,7 @@ export const m = {
     title: '저장 슬롯',
     name: '이름',
     empty: '저장한 가계도가 없어요',
+    full: (max: number) => `저장은 ${max}개까지예요. 안 쓰는 것을 지우세요`,
     saved: '저장됨',
   },
   deckSent: '인자작 덱으로 보냄',

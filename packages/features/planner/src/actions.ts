@@ -26,6 +26,20 @@ const snapshot = (s: PlannerState): Snapshot => ({
   settings: s.settings,
 });
 
+/** 목록이 가득 차 저장하지 않는다. message를 그대로 알린다 */
+class FullError extends Error {}
+
+/** 새 목록이 max개를 넘으면 저장하지 않게 던진다(store의 fn 안에서 쓴다: 저장된 최신 값으로 센다) */
+export function withinLimit<T>(list: T[], max: number, message: (max: number) => string): T[] {
+  if (list.length > max) throw new FullError(message(max));
+  return list;
+}
+
+function failureText(e: unknown): string {
+  if (e instanceof LineageError) return m.failure(asFailure(e));
+  return e instanceof FullError ? e.message : m.saveFailed;
+}
+
 /**
  * 저장한다. 실패하면 알리고 이전 값으로 돌아간다(persisted). 저장됐는지를 돌려준다.
  * fn은 저장된 최신 값에서 다시 불릴 수 있다: 화면에서 읽은 값을 쓰지 말고 받은 값만 고친다
@@ -34,7 +48,7 @@ function write(fn: (s: PlannerState) => PlannerState): Promise<boolean> {
   return plannerState.update(fn).then(
     () => true,
     (e: unknown) => {
-      toast.error(e instanceof LineageError ? m.failure(asFailure(e)) : m.saveFailed);
+      toast.error(failureText(e));
       return false;
     },
   );

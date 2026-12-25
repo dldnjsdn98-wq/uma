@@ -12,7 +12,7 @@ import {
   toast,
   type PickerOption,
 } from '@uma/ui';
-import { store } from './actions.ts';
+import { store, withinLimit } from './actions.ts';
 import { cardOption } from './card-options.tsx';
 import type { PlannerCtx } from './context.ts';
 import { apt, m } from './messages.ts';
@@ -91,10 +91,6 @@ export function RentalDialog({
       toast.error(m.failure(asFailure(e)));
       return;
     }
-    if (!id && ctx.state.rentals.length >= RENTAL_MAX) {
-      toast.error(m.rental.full(RENTAL_MAX));
-      return;
-    }
     const skills = rec.skills.map((_, k) => parseSkills(skillTexts[k] ?? ''));
     const entry: SavedRental = {
       id: id || `rental-${Date.now().toString(36)}`,
@@ -110,7 +106,11 @@ export function RentalDialog({
     const form = loads.current;
     setSaving(true);
     const saved = await store((s) => ({
-      rentals: [...s.rentals.filter((r) => r.id !== entry.id), entry],
+      rentals: withinLimit(
+        [...s.rentals.filter((r) => r.id !== entry.id), entry],
+        RENTAL_MAX,
+        m.rental.full,
+      ),
     }));
     setSaving(false);
     if (!saved) return;
