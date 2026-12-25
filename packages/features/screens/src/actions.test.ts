@@ -198,9 +198,17 @@ describe('screens actions', () => {
       return {
         ...b,
         get: slow(b.get),
-        put: slow(b.put),
+        // 레코드 쓰기는 더 느리게: 사진만 있고 레코드는 없는 틈에 정리가 통째로 들어갈 수 있다
+        put: async (store, key, value) => {
+          await wait(store === screensStore.name ? 6 : 1);
+          return b.put(store, key, value);
+        },
         delete: slow(b.delete),
-        entries: slow(b.entries),
+        // 목록 읽기도 느리게: 두 목록을 읽는 사이에 사진 한 장이 통째로 들어올 수 있다
+        entries: async (store) => {
+          await wait(8);
+          return b.entries(store);
+        },
       };
     };
     const lost: string[] = [];
@@ -210,7 +218,7 @@ describe('screens actions', () => {
       for (const { value } of items) if (!(await deps.media.get(value.mediaId))) lost.push(label);
     };
     // 더하기와 정리 중 어느 쪽이 얼마나 먼저 시작해도 같아야 한다
-    for (let lead = -16; lead <= 16; lead++) {
+    for (let lead = -24; lead <= 24; lead++) {
       const { deps, media } = await setup(slowBackend());
       await addScreens(deps, [png('old.png')], 'file');
       const ghost = await media.put(png('ghost.png'), { owner: 'screens:ghost' });
