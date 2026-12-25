@@ -329,3 +329,91 @@ describe('선택지 추천(TRN-15): 권하지 않는 때', () => {
     expect(advise([event([[[null, hint('k1')]]])])).toBeNull();
   });
 });
+
+describe('선택지 추천(TRN-15): 인자작', () => {
+  const run = (events: TrainingEvent[], over: Parameters<typeof advise>[1] = {}) =>
+    advise(events, { factorRun: true, ...over });
+  it('필수·핵심이 아닌 힌트도 센다. 필수·핵심을 더 받는 쪽이 먼저고, 같으면 더 많이 받는 쪽이다', () => {
+    const one = [event([[[null, nothing]], [[null, hint('a')]]])];
+    expect(run(one)).toMatchObject({ choiceIndex: 1, reason: { grade: 'any', names: ['스킬a'] } });
+    expect(advise(one)).toBeNull();
+    const key = [event([[[null, hint('a'), hint('b'), hint('c')]], [[null, hint('k1')]]])];
+    expect(run(key)).toMatchObject({ choiceIndex: 1, reason: { grade: 'core' } });
+    const more = [event([[[null, hint('k1')]], [[null, hint('a'), hint('k2')]]])];
+    expect(run(more)).toMatchObject({ choiceIndex: 1, reason: { names: ['스킬k2', '스킬a'] } });
+    expect(advise(more)).toBeNull();
+  });
+  it('뺀 스킬과 불리한 스킬은 세지 않는다', () => {
+    const e = [event([[[null, hint('a')]], [[null, nothing]]])];
+    expect(run(e, { excluded: new Set(['a']) })).toBeNull();
+    const weak = [event([[[null, hint('a', { nameKo: '코너 회복×' })]], [[null, nothing]]])];
+    expect(run(weak)).toBeNull();
+  });
+  it('뒤 단계에 못 받은 힌트가 더 많으면 연속 이벤트를 끊지 않는다', () => {
+    const chain = (now: string[], ...next: string[]) => [
+      event([[[null, ...now.map((x) => hint(x)), END]], [[null, nothing]]], { step: 1 }),
+      later(...next),
+    ];
+    expect(run(chain(['a'], 'b', 'c'))).toMatchObject({
+      choiceIndex: 1,
+      reason: { kind: 'chain', grade: 'any', names: ['스킬b', '스킬c'] },
+    });
+    // 뒤 단계의 선택지는 하나만 고를 수 있어, 갈리는 것을 모두 세지 않는다
+    const either = [
+      event([[[null, hint('a'), END]], [[null, nothing]]], { step: 1 }),
+      event([[[null, hint('b')]], [[null, hint('c')]]], { id: 'e2', nameKo: '두 번째', step: 2 }),
+    ];
+    expect(run(either)).toMatchObject({ choiceIndex: 0, reason: { kind: 'hint' } });
+    // 뒤에서 고르기에 따라 받을 수 있는 것은 모두 세고, 거기서 끊기면 그 뒤는 세지 않는다
+    const step = (n: number, ...choices: Outcome[][]) =>
+      event(choices, { id: `e${n}`, nameKo: `${n}번째 이야기`, step: n });
+    const start = (...now: string[]) =>
+      step(1, [[null, ...now.map((x) => hint(x)), END]], [[null, nothing]]);
+    const first = (e: TrainingEvent) => ({ ...e, nameKo: '첫 번째 이야기의 시작' });
+    const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((x): Outcome[] => [[null, hint(x)]]);
+    expect(run([first(start('x')), step(2, a!, b!), step(3, a!, c!)])).toMatchObject({
+      choiceIndex: 1,
+    });
+    const cut = (x: string): Outcome[] => [[null, hint(x), END]];
+    const none: Outcome[] = [[null, nothing]];
+    expect(
+      run([
+        first(start('x', 'y', 'z')),
+        step(2, cut('b'), none),
+        step(3, cut('c'), none),
+        step(4, d!),
+      ]),
+    ).toMatchObject({ choiceIndex: 0 });
+    // 끊길 수도 있는 선택지는 이어질 때 뒤에서 받을 것까지 센다
+    const maybe: Outcome[] = [
+      ['성공 시', hint('a')],
+      ['실패 시', END],
+    ];
+    const sure: Outcome[] = [[null, hint('a'), hint('d'), END]];
+    expect(run([first(step(1, maybe, sure)), step(2, b!), step(3, c!)])).toMatchObject({
+      choiceIndex: 0,
+      branched: true,
+    });
+    // 조건이 붙은 필수 힌트가 뒤에 남아도 끊지 않는다
+    const extra: Outcome[] = [
+      [null, nothing],
+      ['정열 존 상태일 때', hint('r1')],
+    ];
+    expect(run([first(start('k1')), step(2, extra, none)])).toMatchObject({ choiceIndex: 1 });
+    // 이어 가는 쪽은 지금 받는 것과 뒤에서 받을 것을 더한다
+    const sum = [
+      event([[[null, hint('a'), hint('b'), END]], [[null, hint('c')]]], { step: 1 }),
+      later('d', 'e'),
+    ];
+    expect(run(sum)).toMatchObject({ choiceIndex: 1, reason: { names: ['스킬c'] } });
+    // 끊지 않아도 뒤에서 받는 힌트는 끊을 이유가 아니다
+    expect(run(chain(['a'], 'a'))).toMatchObject({ choiceIndex: 1, reason: { kind: 'chain' } });
+    expect(run(chain(['a', 'b'], 'c'))).toMatchObject({ choiceIndex: 0, reason: { kind: 'hint' } });
+  });
+  it('목표에 모자란 스탯은 이유가 되지 않는다', () => {
+    const two = [event([[[null, stat('speed', 20)]], [[null, nothing]]])];
+    const gaps = [{ stat: 'speed' as const, gap: 300 }];
+    expect(picked(two, { gaps })).toEqual([0, 'stat']);
+    expect(run(two, { gaps })).toBeNull();
+  });
+});

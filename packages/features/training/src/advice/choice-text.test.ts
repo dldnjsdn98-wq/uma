@@ -1,8 +1,14 @@
 /** 추천·대안의 이유(TRN-13 4단계): 40자 안, 화면에서 읽은 값 */
 import { describe, expect, it } from 'vitest';
-import type { RaceChoice, TrainingFacts, TurnChoice } from '@uma/domain/training-advice';
-import { STYLED_SCENARIOS, TRAINING_POINTS } from '@uma/domain/training-advice';
+import type {
+  RaceChoice,
+  EntryChoice,
+  TrainingFacts,
+  TurnChoice,
+} from '@uma/domain/training-advice';
+import { FACTOR_POINTS, STYLED_SCENARIOS, TRAINING_POINTS } from '@uma/domain/training-advice';
 import scenarios from '../../../../data/generated/scenarios.json';
+import raceData from '../../../../data/generated/races.json';
 import { choiceText, REASON_MAX } from './choice-text.ts';
 import { planViews } from './view.ts';
 
@@ -267,5 +273,91 @@ describe('시나리오의 ⓘ', () => {
     expect(help({ cost: 20, streakRisk: true })).toMatch(/체력을 기본 20 써요.*이어 나가면/);
     expect(help({})).toContain('체력 소모는 아직 몰라요');
     expect(help({})).not.toContain('이어 나가면');
+  });
+});
+
+describe('인자작의 이유', () => {
+  const say = (c: TurnChoice) =>
+    choiceText(c, (id) => (id === 's1' ? '타마모 크로스' : LONG), true);
+  const hint = { supportId: 's1', names: ['스킬 가', '스킬 나'] };
+  it.each<[TurnChoice, string]>([
+    [training({ hint }), '타마모 크로스 힌트, 못 받은 힌트 스킬 가 외 1개'],
+    [
+      training({ hint: { ...hint, supportId: null }, failRate: 3 }),
+      '실패 3%, 못 받은 힌트 스킬 가 외 1개',
+    ],
+    [training({}, { fillsMost: 'skillPt' }), '스킬 Pt가 가장 많아요'],
+    [training({}), '스킬 Pt를 10 받아요'],
+    [training({ failRate: 12 }), '스킬 Pt를 10 받지만 실패 12%예요'],
+    [
+      training({ hint }, { versus: { better: 'hint', by: 1, worse: 'friendship' } }),
+      '못 받은 힌트를 받을 수도 있지만 우정 훈련 서포트가 적어요',
+    ],
+    [
+      training({ friendship: true }, { versus: { better: 'friendship', by: 2, worse: 'hint' } }),
+      '우정 서포트가 2명 더 있지만 못 받은 힌트가 없어요',
+    ],
+    [
+      { kind: 'press', why: 'hint', stats: ['wit'], names: ['스킬 가', '스킬 나'] },
+      '힌트 표시가 떴어요. 못 받은 힌트: 스킬 가 외 1개',
+    ],
+  ])('%#', (c, want) => expect(say(c).reason).toBe(want));
+  it('긴 이름과 여러 이유가 겹쳐도 40자 안이고, 핵심이라고 하지 않는다', () => {
+    const names = Array.from({ length: 30 }, (_, k) => `아주아주 긴 스킬의 이름 ${k}`);
+    for (const supportId of ['s2', null])
+      for (const friendship of [true, false])
+        for (const bond of [0, 3])
+          for (const failRate of [0, 12, null])
+            for (const plan of [null, 1]) {
+              const f = {
+                hint: { supportId, names },
+                friendship,
+                friends: 3,
+                bond,
+                bondMore: true,
+              };
+              const c = training({ ...f, failRate, plan });
+              expect(say(c).reason.length).toBeLessThanOrEqual(REASON_MAX);
+              expect(say(c).reason + say(c).help).not.toContain('핵심');
+              for (const better of FACTOR_POINTS)
+                for (const worse of FACTOR_POINTS)
+                  expect(
+                    say({ ...c, versus: { better, by: 100, worse } }).reason.length,
+                  ).toBeLessThanOrEqual(REASON_MAX);
+            }
+    expect(
+      say({ kind: 'press', why: 'hint', stats: ['wit'], names }).reason.length,
+    ).toBeLessThanOrEqual(REASON_MAX);
+  });
+});
+
+describe('출주표의 레이스', () => {
+  const entry = (x: Partial<EntryChoice> = {}): EntryChoice => ({
+    kind: 'race',
+    why: 'entry',
+    name: '사츠키상',
+    cost: null,
+    lowEnergy: null,
+    streak: null,
+    ...x,
+  });
+  it('이름과 이유를 말하고, 낮은 체력과 연속 출전은 ⓘ에 적는다', () => {
+    expect(text(entry())).toMatchObject({
+      title: '레이스',
+      reason: '사츠키상. 출주표에 넣은 레이스예요',
+    });
+    expect(text(entry({ name: null })).reason).toBe('출주표에 넣은 레이스예요');
+    expect(text(entry()).help).not.toMatch(/낮아요|이어 나가면/);
+    const { help } = text(entry({ lowEnergy: 32, streak: 'table' }));
+    expect(help).toContain('체력이 32%로 낮아요');
+    expect(help).toContain('앞 턴에도 출주표가 있어요');
+    expect(text(entry({ streak: 'unknown' })).help).toContain('이어 나가면');
+  });
+  it('실제 레이스 이름은 모두 40자 안에 그대로 들어간다', () => {
+    for (const { nameKo } of raceData.items) {
+      const { reason } = text(entry({ name: nameKo }));
+      expect(reason.length).toBeLessThanOrEqual(REASON_MAX);
+      expect(reason).toContain(nameKo);
+    }
   });
 });

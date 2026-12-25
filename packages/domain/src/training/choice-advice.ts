@@ -3,7 +3,7 @@
  *
  * 점수로 합치지 않고 위에서부터 견준다. 한 줄에서 하나로 좁혀지면 그 줄이 이유다. 여럿이 똑같이 앞서면 그것들만
  * 다음 줄에서 견주고, 끝까지 좁혀지지 않으면 권하지 않는다:
- * 시나리오 공략 → 못 받은 필수·핵심 힌트 → 뒤 단계의 핵심 힌트 → 낮은 체력 → 낮은 의욕 → 목표에 모자란 스탯.
+ * 시나리오 공략 → 못 받은 필수·핵심 힌트(인자작이면 못 받은 힌트 모두) → 뒤 단계의 핵심 힌트 → 낮은 체력 → 낮은 의욕 → 목표에 모자란 스탯.
  * 덱에서 정한 선택지(TRN-11)가 있으면 그것이 답이므로 권하지 않는다.
  */
 import type { EventReward } from '@uma/schema/data';
@@ -16,13 +16,16 @@ import type { TrainingState } from './session.ts';
 import { similarity, textKey, type Mood, type StatName } from './text.ts';
 import { learnedSkills } from './views.ts';
 
+/** 이유에 든 스킬 가운데 가장 높은 등급. any = 필수·핵심이 아닌 것뿐(인자작에만) */
+export type HintGrade = 'required' | 'core' | 'any';
+
 export type ChoiceReason =
   /** 시나리오 기믹 공략(GDE-04)이 권하는 선택지. name = 공략 이름 */
   | { kind: 'guide'; name: string }
   /** 아직 못 받은 스킬의 힌트. 필수가 하나라도 있으면 grade는 required이고 names의 앞이 필수다 */
-  | { kind: 'hint'; grade: 'required' | 'core'; names: string[] }
+  | { kind: 'hint'; grade: HintGrade; names: string[] }
   /** 연속 이벤트가 이어져 뒤 단계의 필수·핵심 스킬이 남는다. grade는 names의 앞의 것 */
-  | { kind: 'chain'; grade: 'required' | 'core'; names: string[] }
+  | { kind: 'chain'; grade: HintGrade; names: string[] }
   | { kind: 'energy'; energy: number; gain: number }
   | { kind: 'mood'; mood: Mood }
   /** 목표에 모자란 스탯을 채우는 양(많이 채우는 순) */
@@ -51,6 +54,8 @@ export interface ChoiceAdviceInput {
   mood: Mood | null;
   /** 목표에 모자란 스탯(`shortfalls`). 목표의 주자가 아니거나 모르면 null */
   gaps: readonly { stat: StatName; gap: number }[] | null;
+  /** 인자작이면 필수·핵심이 아니어도 못 받은 힌트를 모두 세고, 스탯은 보지 않는다 */
+  factorRun?: boolean;
 }
 
 /** 훈련이 실패할 수 있는 체력. 추천 행동(TRN-13)의 `FAIL_ENERGY`와 같은 근거다 */
@@ -80,6 +85,8 @@ interface Option {
   label: string | null;
   /** 이 가운데 하나를 받는다 */
   results: Rewards[];
+  /** 그 결과에서 연속 이벤트가 끊기는지 */
+  ends: boolean[];
   /** 어느 결과를 받을지가 앱이 모르는 조건에 달렸음 */
   unknown: boolean;
   harm: ChoiceAdvice['harm'];
@@ -153,6 +160,7 @@ function optionsOf(ev: IndexedEvent): Option[] {
       index: c.index,
       label: c.label,
       results: results.map((o) => o.rewards),
+      ends: results.map(endsChain),
       unknown: results.some((o) => o.when !== null && !CHANCE.test(o.when)),
       harm: {
         chainEnds:
@@ -194,42 +202,68 @@ function guideChoice(i: ChoiceAdviceInput, ev: IndexedEvent, options: Option[]) 
   return null;
 }
 
-/** 못 받은 필수·핵심 스킬 id → 이름. 이미 받은 힌트와 배운 스킬은 뺀다 */
+/** 0 = 필수, 1 = 핵심, 2 = 나머지 */
+type Rank = 0 | 1 | 2;
+type Wanted = ReadonlyMap<string, { name: string; rank: Rank }>;
+const GRADE_NAMES = ['required', 'core', 'any'] as const;
+
+/** 못 받은 필수·핵심 스킬(인자작이면 못 받은 스킬 모두) id → 이름. 이미 받은 힌트와 배운 스킬은 뺀다 */
 function wanted(i: ChoiceAdviceInput) {
   const learned = learnedSkills(i.state, i.tiers);
-  return (rewards: Rewards): Map<string, { name: string; required: boolean }> => {
-    const out = new Map<string, { name: string; required: boolean }>();
+  /** 불리한 스킬은 받을 것이 아니다 */
+  const weak = (id: string, name: string) =>
+    BAD_SKILLS.has(name) || name.endsWith('×') || i.tiers?.byId(id)?.harm === 'penalty';
+  return (rewards: Rewards): Map<string, { name: string; rank: Rank }> => {
+    const out = new Map<string, { name: string; rank: Rank }>();
     for (const r of rewards) {
       if ((r.type !== 'skillHint' && r.type !== 'skill') || !r.skillId) continue;
       const grade = i.gradeOf(r.skillId);
-      if (grade !== 'required' && grade !== 'core') continue;
+      const key = grade === 'required' || grade === 'core';
+      if (!key && (!i.factorRun || weak(r.skillId, r.nameKo))) continue;
       if (learned.has(r.skillId) || (i.state.hints[r.skillId]?.hintLv ?? 0) > 0) continue;
       if (i.excluded?.has(r.skillId)) continue;
-      out.set(r.skillId, { name: r.nameKo, required: grade === 'required' });
+      out.set(r.skillId, {
+        name: r.nameKo,
+        rank: grade === 'required' ? 0 : key ? 1 : 2,
+      });
     }
     return out;
   };
 }
-/** 필수를 앞에 둔 이름 */
-const namesOf = (skills: ReadonlyMap<string, { name: string; required: boolean }>) =>
-  [...skills.values()].sort((a, b) => Number(b.required) - Number(a.required)).map((s) => s.name);
+/** 필수, 핵심 순의 이름 */
+const namesOf = (skills: Wanted) =>
+  [...skills.values()].sort((a, b) => a.rank - b.rank).map((s) => s.name);
 
-const hasRequired = (skills: ReadonlyMap<string, { required: boolean }>) =>
-  [...skills.values()].some((s) => s.required);
-const gradeName = (skills: ReadonlyMap<string, { required: boolean }>) =>
-  hasRequired(skills) ? 'required' : 'core';
+const hasRequired = (skills: Wanted) => [...skills.values()].some((s) => s.rank === 0);
+const gradeName = (skills: Wanted) =>
+  GRADE_NAMES[Math.min(...[...skills.values()].map((s) => s.rank))]!;
 
 type Rule = (i: ChoiceAdviceInput, ev: IndexedEvent, left: Option[]) => Step | null;
 
-/** 필수 힌트가 많은 쪽 → 핵심 힌트가 많은 쪽 → 결과가 갈리지 않는 쪽 */
+/** 필수 힌트가 많은 쪽 → 핵심 힌트가 많은 쪽 → (인자작) 나머지 힌트가 많은 쪽 → 결과가 갈리지 않는 쪽 */
 const hintStep: Rule = (i, ev, left) => {
   const want = wanted(i);
   const later = laterSkills(i, ev);
+  // 인자작은 되도록 많이 받는 것이 목적이다. 끊는 선택지가 있으면, 끊지 않는 쪽에 뒤 단계에서 받을 것을 더한다
+  const further = i.factorRun && left.some((o) => o.harm.chainEnds) ? reach(i, ev) : null;
+  const total = (o: Option, best: Wanted, each: readonly Wanted[]) => {
+    if (!further) return count(best);
+    return each
+      .map((x, k) => {
+        const got = o.unknown ? best : x;
+        return count(o.ends[k] ? got : further(got));
+      })
+      .reduce((a, b) => (compare(b, a) > 0 ? b : a));
+  };
+  // 모두 같으면 지금 받는 쪽이다. 끊지 않아도 뒤에서 받는 것은 끊을 이유가 아니다
+  const own = (o: Option, best: Wanted) =>
+    count(o.harm.chainEnds ? new Map([...best].filter(([id]) => !later.has(id))) : best);
   const rows = left.map((o) => {
     // 연속 이벤트를 끊어야 받는 힌트가 뒤 단계에도 남아 있거나, 끊으면 필수를 잃으면서 핵심만 받는 것은 이득이 아니다
     const pick = (rewards: Rewards) => {
       const got = want(rewards);
-      if (!o.harm.chainEnds) return got;
+      // 인자작은 뒤 단계에서 받을 것까지 더해 견준다(아래)
+      if (!o.harm.chainEnds || i.factorRun) return got;
       for (const id of later.keys()) got.delete(id);
       return hasRequired(later) && !hasRequired(got) ? want([]) : got;
     };
@@ -244,7 +278,7 @@ const hintStep: Rule = (i, ev, left) => {
       const got = pick(r.filter((x) => !('random' in x)));
       return [...best.keys()].every((id) => got.has(id));
     });
-    return { o, best, sure, key: [...count(best), Number(sure)] };
+    return { o, best, sure, key: [...total(o, best, each), ...own(o, best), Number(sure)] };
   });
   const top = rows.reduce((a, b) => (compare(b.key, a.key) > 0 ? b : a));
   if (!top.best.size) return null;
@@ -258,26 +292,52 @@ const hintStep: Rule = (i, ev, left) => {
     branched: (o) => !row(o).sure,
   };
 };
-const count = (skills: ReadonlyMap<string, { required: boolean }>) => {
-  const required = [...skills.values()].filter((s) => s.required).length;
-  return [required, skills.size - required];
-};
+const count = (skills: Wanted) =>
+  [0, 1, 2].map((rank) => [...skills.values()].filter((s) => s.rank === rank).length);
 /** 앞 칸부터 견준다 */
 const compare = (a: readonly number[], b: readonly number[]) =>
   a.map((v, k) => v - b[k]!).find((d) => d !== 0) ?? 0;
 
-/** 이 카드의 연속 이벤트에서 지금보다 뒤에 남은 못 받은 핵심 스킬 */
-function laterSkills(i: ChoiceAdviceInput, ev: IndexedEvent) {
+/** 이 카드의 연속 이벤트에서 지금보다 뒤에 남은 것 */
+function laterEvents(i: ChoiceAdviceInput, ev: IndexedEvent): IndexedEvent[] {
   const at = chainOrder(ev.event);
   const card = cardOf(ev);
-  if (at === null || !card) return wanted(i)([]);
+  if (at === null || !card) return [];
   const status = eventStatus(i.state, i.events!);
-  const later = i.events!.all.filter(
+  return i.events!.all.filter(
     (x) => cardOf(x) === card && (chainOrder(x.event) ?? -1) > at && status(x) === 'left',
   );
-  return wanted(i)(
-    later.flatMap((x) => x.event.choices.flatMap((c) => c.outcomes.flatMap((o) => o.rewards))),
+}
+
+/** 뒤 단계에 남은 못 받은 핵심 스킬(인자작이면 못 받은 스킬 모두) */
+const laterSkills = (i: ChoiceAdviceInput, ev: IndexedEvent) =>
+  wanted(i)(
+    laterEvents(i, ev).flatMap((x) =>
+      x.event.choices.flatMap((c) => c.outcomes.flatMap((o) => o.rewards)),
+    ),
   );
+
+/** have를 받고 연속 이벤트를 이어 갈 때 많아야 받는 것. 이벤트마다 선택지의 결과 하나이고, 끊는 결과를 고르면 거기서 끝난다 */
+function reach(i: ChoiceAdviceInput, ev: IndexedEvent): (have: Wanted) => Wanted {
+  const want = wanted(i);
+  const steps = laterEvents(i, ev)
+    .sort((a, b) => chainOrder(a.event)! - chainOrder(b.event)!)
+    .map((x) =>
+      x.event.choices.flatMap((c) => {
+        const { results, extras } = choiceResults(c);
+        // 조건이 맞아야 더해 받는 것도 받을 수 있는 것으로 센다
+        const more = extras.flatMap((o) => o.rewards);
+        return results.map((o) => ({ got: want([...o.rewards, ...more]), ends: endsChain(o) }));
+      }),
+    );
+  const from = (at: number, have: Wanted): Wanted =>
+    (steps[at] ?? [])
+      .map(({ got, ends }) => {
+        const sum = new Map([...have, ...got]);
+        return ends ? sum : from(at + 1, sum);
+      })
+      .reduce((a, b) => (compare(count(b), count(a)) > 0 ? b : a), have);
+  return (have) => from(0, have);
 }
 
 /** 뒤 단계에 못 받은 핵심 스킬이 남았으면 연속 이벤트를 끊지 않는 쪽 */
@@ -327,8 +387,8 @@ const moodStep: Rule = ({ mood }, _, left) => {
 };
 
 /** 목표에 모자란 스탯을 더 채우는 쪽. 다른 선택지가 체력을 많이 아끼거나 의욕을 지키면 분명히 낫다고 하지 않는다 */
-const statStep: Rule = ({ gaps }, _, left) => {
-  if (!gaps?.length) return null;
+const statStep: Rule = ({ gaps, factorRun }, _, left) => {
+  if (factorRun || !gaps?.length) return null;
   const fills = (o: Option) =>
     gaps
       .map(({ stat, gap }) => {

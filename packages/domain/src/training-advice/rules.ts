@@ -68,11 +68,12 @@ export function lowMood(i: AdviceInput): { mood: Mood; camp: boolean } | null {
 
 /**
  * 공략의 목표에 모자란 스탯(많이 모자란 순). 목표 스탯은 끝날 때의 값이라 모자란 양과 순서만 낸다. 목표의 주자를 키울
- * 때만 쓴다. 목표가 있는 스탯을 하나라도 못 읽었으면 순서를 알 수 없어 null
+ * 때만 쓰고 인자작에는 쓰지 않는다. 목표가 있는 스탯을 하나라도 못 읽었으면 순서를 알 수 없어 null
  */
 export function shortfalls(
-  i: Pick<AdviceInput, 'turn' | 'targetStats' | 'runnerCardId' | 'trainee'>,
+  i: Pick<AdviceInput, 'turn' | 'targetStats' | 'runnerCardId' | 'trainee' | 'factorRun'>,
 ): StatGap[] | null {
+  if (i.factorRun) return null;
   if (!i.turn || !i.targetStats || !i.runnerCardId || i.trainee !== i.runnerCardId) return null;
   const gaps: StatGap[] = [];
   for (const [k, stat] of STAT_KEYS.entries()) {

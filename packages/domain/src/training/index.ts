@@ -24,4 +24,5 @@ export {
   type ChoiceAdvice,
   type ChoiceAdviceInput,
   type ChoiceReason,
+  type HintGrade,
 } from './choice-advice.ts';
