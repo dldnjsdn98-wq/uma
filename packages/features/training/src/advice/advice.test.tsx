@@ -184,6 +184,36 @@ describe('보이고 숨는 때', () => {
     cover.value = 'hud';
     expect(kinds()).toEqual(['stat-gap']);
   });
+  it('패널이 목표 칸을 덮어 그 뒤로 읽지 못해도 이번 턴의 레이스 추천은 남고, 턴이 바뀌면 없다', async () => {
+    const data = await import('../data.ts');
+    const { items } = (await import('../../../../data/generated/races.json')).default;
+    const cards = (await import('../../../../data/generated/cards.json')).default.items;
+    const card = cards.find((c) => c.id === STILL);
+    data.races.value = items as unknown as typeof data.races.value;
+    data.catalog.value = { card: () => card, support: () => undefined } as never;
+    try {
+      const at = { dateText: '클래식급 5월 전반', turnsLeft: 6 };
+      const goal = { text: '팬을 5000명 모은다', status: 'short', fansLeft: 3752 };
+      readHud({ ...at, goal }, 2);
+      watchFrame('training-hud', null);
+      expect(A.adviceNow.value[0]).toMatchObject({ kind: 'race', role: 'pick' });
+      // 덮인 HUD는 목표 칸 없이 온다
+      for (let i = 0; i < 5; i++) watchFrame('training-hud', 'hud');
+      readHud(at, 2);
+      readHud(at, 3);
+      expect(cover.value).toBe('hud');
+      expect(A.adviceNow.value[0]).toMatchObject({
+        kind: 'race',
+        reason: expect.stringContaining('3,752명') as string,
+      });
+      watchFrame('training-hud', null);
+      readHud({ dateText: '클래식급 5월 후반', turnsLeft: 5 }, 4);
+      expect(kinds()).not.toContain('race');
+    } finally {
+      data.races.value = [];
+      data.catalog.value = null;
+    }
+  });
   it('프레임 순서: 덮음 → 보임, 이벤트 → 다시 덮음 → 숨음, HUD를 읽으면 → 보임', () => {
     const frames = (n: number, ...f: Parameters<typeof watchFrame>) => {
       for (let i = 0; i < n; i++) watchFrame(...f);
@@ -525,6 +555,18 @@ describe('우정·힌트·시나리오(3단계)', () => {
     expect('compare' in snap || 'advice' in snap).toBe(false);
     render(<OverlayView snap={snap} clickThrough={false} />);
     expect(screen.getByText('건설 Pt 근성 +75 (앞으로 0) · 평가회까지 3턴')).toBeTruthy();
+  });
+  it('[섬 특훈] 단추는 훈련마다가 아니라 이번 턴에 마지막으로 읽은 것을 쓴다', () => {
+    const special = () => M.menuReads.value.at(-1)!.islandSpecial;
+    const ready = { state: 'ready', friends: 2, hint: null } as const;
+    note(menu('speed', { islandSpecial: ready }));
+    note(menu('guts', { islandSpecial: { state: 'ready', friends: null, hint: true } }));
+    expect(special()).toEqual({ state: 'ready', friends: 2, hint: true });
+    const none = { state: 'none', friends: null, hint: null } as const;
+    note(menu('wit', { islandSpecial: none }));
+    // 단추가 가려진 채 앞의 훈련을 다시 눌러도 옛 값으로 돌아가지 않는다
+    note(menu('speed', {}));
+    expect(special()).toEqual(none);
   });
   it('같은 턴에 가려진 채 다시 누르면 앞서 읽은 값을 쓴다', () => {
     note(menu('guts', full));

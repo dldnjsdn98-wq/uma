@@ -4,14 +4,14 @@
  */
 import { compareTrainings } from './compare.ts';
 import { buyBeforeEnd, buySkills, keyEvents, shortfalls, statGap } from './rules.ts';
-import { scenarioDeadline } from './scenario.ts';
+import { scenarioDeadline, styleOf } from './scenario.ts';
 import { chooseTurn, type TurnAdvice } from './turn-choice.ts';
 import type { Advice, AdviceGroup, AdviceInput } from './types.ts';
 
 export { shortfalls } from './rules.ts';
 export * from './compare.ts';
 export { markComparison } from './trainings.ts';
-export { scenarioPlan, type ScenarioPlan } from './scenario.ts';
+export { scenarioPlan, STYLED_SCENARIOS, type ScenarioPlan } from './scenario.ts';
 export { SAFE_FAIL } from './limits.ts';
 export { ADVICE_GROUPS, TRAINING_POINTS } from './types.ts';
 export type {
@@ -21,6 +21,8 @@ export type {
   AdviceSupport,
   AdviceTurn,
   Aptitudes,
+  FanMilestone,
+  RaceChoice,
   StatGap,
   TrainingMenuRead,
   TrainingFacts,
@@ -33,6 +35,8 @@ export interface TurnPlan extends TurnAdvice {
   first: Advice | null;
   /** 추천·대안 아래에 둘 알림: 모자란 스탯(훈련을 견주기 전의 사실)과, 그 밖의 하나. 턴을 쓰는 행동이 아니다 */
   notes: Advice[];
+  /** 추천에 쓴 시나리오 규칙의 id. 규칙이 없어 공통 순서면 null, 시나리오 추천을 껐으면 없음 */
+  scenario?: string | null;
 }
 
 /**
@@ -56,6 +60,9 @@ export function trainingAdvice(
       (r) => r.status === 'read' && r.fill != null,
     );
   return {
+    ...(off.has('scenario')
+      ? {}
+      : { scenario: styleOf(input.scenarioId) ? input.scenarioId : null }),
     first: unlessOff('skills', () => buyBeforeEnd(input)),
     pick,
     alt,

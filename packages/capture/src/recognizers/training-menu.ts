@@ -2,10 +2,10 @@
  * 훈련 메뉴 읽기(T21 2단계): 고른 훈련, 상승량, 실패율. 게임은 고른 훈련 하나의 값만 보여 준다.
  * 글자 인식 엔진 없이 색과 모양으로만 읽는다. 자리는 HUD 스탯 칸과 게임 열 폭에서 구한다(태블릿·폴드 실측).
  */
-import { TRAINING_STATS, type RecognitionEvent } from '@uma/schema/capture';
+import { TRAINING_STATS, type IslandSpecial, type RecognitionEvent } from '@uma/schema/capture';
 import { binarizeForOcr, readDigits, readGains, type Rect, type RgbaImage } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
-import { readIsland } from './training-island.ts';
+import { readIsland, readSpecial, type SpecialRead } from './training-island.ts';
 import { readButtonMarks, readPartners } from './training-partners.ts';
 import { attempt, covered, region } from './training-region.ts';
 
@@ -247,7 +247,10 @@ type MenuEvent = Extract<RecognitionEvent, { type: 'training-menu' }>;
 type MenuRead = Pick<MenuEvent, 'gains' | 'skillPt' | 'failRate'>;
 
 /** 추천(TRN-13)에 쓰는 선택 칸 */
-type MenuExtras = Pick<MenuEvent, 'partners' | 'hintButtons' | 'friendshipButtons' | 'island'>;
+type MenuExtras = Pick<
+  MenuEvent,
+  'partners' | 'hintButtons' | 'friendshipButtons' | 'island' | 'islandSpecial'
+>;
 
 async function menuExtras(
   frame: AnalyzedFrame,
@@ -293,6 +296,40 @@ function watchRing(ring: Ring, seen: boolean | null | undefined, at: number): bo
   }
   if (ring.lit) return true;
   return ring.misses >= RING_MISSES && at - ring.since >= RING_MISS_MS ? false : null;
+}
+
+/** [섬 특훈] 단추를 메뉴에 있는 동안 이어서 본다: 고른 훈련과 상관없다 */
+function createSpecialWatch() {
+  let last: SpecialRead | null = null;
+  let known: IslandSpecial | null = null;
+  let badge: number | null = null;
+  /** 배지가 안 보인 것은 우정 테두리처럼 여러 번 본 뒤에 정한다 */
+  let ring = newRing();
+  return (now: SpecialRead | null, at: number): IslandSpecial | null => {
+    const before = last;
+    last = now;
+    // 가려졌거나 바뀌는 중이면 앞서 정한 것을 둔다
+    if (!now) return known;
+    const same = before?.state === now.state;
+    if (!same) {
+      badge = null;
+      ring = newRing();
+    }
+    const shown = watchRing(ring, now.badge === null ? null : now.badge !== 'absent', at);
+    // 이어진 두 프레임에서 같아야 한다
+    if (!same) return known;
+    if (typeof now.badge === 'number' && now.badge === before.badge) badge = now.badge;
+    const was = known?.state === now.state ? known.hint : null;
+    known =
+      now.state === 'ready'
+        ? {
+            state: now.state,
+            friends: badge ?? (shown === false ? 0 : null),
+            hint: seenMark(was, seenMark(before.hint, now.hint)),
+          }
+        : { state: now.state, friends: null, hint: null };
+    return known;
+  };
 }
 
 type Partners = NonNullable<MenuExtras['partners']>;
@@ -354,6 +391,7 @@ function merged(before: MenuExtras, now: MenuExtras): MenuExtras {
     now.hintButtons?.map((v, i) => seenMark(before.hintButtons?.[i] ?? null, v)) ??
     before.hintButtons;
   const friendshipButtons = now.friendshipButtons ?? before.friendshipButtons;
+  const islandSpecial = now.islandSpecial ?? before.islandSpecial;
   // '앞으로 n pt'와 '계획 달성!'은 함께 있을 수 없다: 서로 다르게 읽히면 앞의 것을 섞지 않는다
   const { island: was } = before;
   const swapped =
@@ -364,23 +402,38 @@ function merged(before: MenuExtras, now: MenuExtras): MenuExtras {
     ...(hintButtons && { hintButtons }),
     ...(friendshipButtons && { friendshipButtons }),
     ...(island && { island }),
+    ...(islandSpecial && { islandSpecial }),
   };
 }
 
 /** 모르는 칸이 남았는지. 가려져 아예 없는 칸은 창을 치우면 읽을 수 있다 */
-function unsure({ partners, hintButtons, friendshipButtons, island }: MenuExtras): boolean {
+function unsure({
+  partners,
+  hintButtons,
+  friendshipButtons,
+  island,
+  islandSpecial,
+}: MenuExtras): boolean {
   const { left: _left, goal: _goal, ...rest } = island ?? {};
   return (
     !partners ||
     partners.some((p) => Object.values(p).includes(null)) ||
     [...(hintButtons ?? [null]), ...(friendshipButtons ?? [null])].includes(null) ||
     Object.values(rest).includes(null) ||
+    (islandSpecial?.state === 'ready' &&
+      (islandSpecial.friends === null || islandSpecial.hint === null)) ||
     (island?.done === false && (island.left === null || island.goal === null))
   );
 }
 
 /** 진단 로그 한 줄: 우정 단추, `!`, 얼굴 수, 무인도 칸. 숫자와 정해진 낱말만 적는다 */
-function extrasLine({ partners, hintButtons, friendshipButtons, island }: MenuExtras): string {
+function extrasLine({
+  partners,
+  hintButtons,
+  friendshipButtons,
+  island,
+  islandSpecial,
+}: MenuExtras): string {
   const bits = (xs?: (boolean | null)[]) =>
     xs?.map((v) => (v === null ? 'n' : v ? '1' : '0')).join('') ?? '-';
   const n = (v: number | string | boolean | null | undefined) =>
@@ -389,7 +442,7 @@ function extrasLine({ partners, hintButtons, friendshipButtons, island }: MenuEx
   const isle = island
     ? `gain=${n(island.gain)} left=${n(island.left)} goal=${n(island.goal)} done=${n(island.done)} eval=${n(island.evalTurns)}`
     : 'island=-';
-  return `ring=${bits(friendshipButtons)} hint=${bits(hintButtons)} faces=${partners?.length ?? '-'}${faces?.length ? ` [${faces.join(' ')}]` : ''} ${isle}`;
+  return `ring=${bits(friendshipButtons)} hint=${bits(hintButtons)} faces=${partners?.length ?? '-'}${faces?.length ? ` [${faces.join(' ')}]` : ''} ${isle}${islandSpecial ? ` special=${islandSpecial.state}/${n(islandSpecial.friends)}/${n(islandSpecial.hint)}` : ''}`;
 }
 
 /** 고른 훈련 하나를 읽는 횟수: 두 번 같아야 내고, 못 읽은 칸이 있으면 이만큼까지 더 읽는다 */
@@ -423,6 +476,7 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
   let sentExtras = '';
   /** 우정 테두리: 단추는 메뉴에 있는 동안, 얼굴은 훈련을 고른 동안 */
   let buttonRings: Ring[] = [];
+  let watchSpecial = createSpecialWatch();
   let faceRings: Ring[] = [];
   const start = (i: number | null) => {
     selected = i;
@@ -443,6 +497,9 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
     extraReads++;
     const before = extras;
     extras = (await attempt(ctx, 'menu extras', () => menuExtras(frame, ctx, at))) ?? {};
+    const special = at.layout.camp
+      ? null
+      : watchSpecial(await attempt(ctx, 'menu special', () => readSpecial(frame, ctx)), frame.at);
     const { partners, friendshipButtons } = extras;
     const buttons = friendshipButtons?.map((v, i) =>
       watchRing((buttonRings[i] ??= newRing()), v, frame.at),
@@ -460,6 +517,7 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
         ...(faces && { partners: faces }),
       }),
     );
+    if (special) known = { ...known, islandSpecial: special };
   };
   /** 선택 칸이 새로 정해졌으면 같은 값에 붙여 다시 낸다 */
   const emit = (ctx: RecognizerContext, base: MenuEvent): RecognitionEvent[] => {
@@ -480,6 +538,7 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
         visit++;
         start(null);
         buttonRings = [];
+        watchSpecial = createSpecialWatch();
       }
       inside = menu;
       if (!menu) return [];

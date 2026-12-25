@@ -77,7 +77,7 @@ describe('합숙 전(6월)', () => {
     expect(kinds({ turn: turn({ turn: 36, energy: null }) })).toEqual([]);
   });
   it('합숙을 확인한 시나리오에서만. 모르거나 확인하지 못했으면 말하지 않는다', () => {
-    for (const scenarioId of [null, 'larc', 'onsen'])
+    for (const scenarioId of [null, 'onsen', 'mecha'])
       expect(kinds({ scenarioId, turn: turn({ turn: 36, energy: 60 }) })).toEqual([]);
   });
 });
@@ -85,7 +85,7 @@ describe('합숙 전(6월)', () => {
 describe('의욕', () => {
   it('저조·최악만. 체력도 낮으면 휴식이 먼저, 외출이 대안이다', () => {
     expect(listOf(input({ turn: turn({ mood: 'bad' }) }))).toEqual([
-      { kind: 'outing', mood: 'bad' },
+      { kind: 'outing', why: 'low', mood: 'bad' },
     ]);
     expect(kinds({ turn: turn({ mood: 'normal' }) })).toEqual([]);
     expect(kinds({ turn: turn({ mood: null }) })).toEqual([]);

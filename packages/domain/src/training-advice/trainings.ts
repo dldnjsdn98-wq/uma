@@ -3,7 +3,7 @@
  * 무엇이 나은지는 `turn-choice.ts`가 정한다
  */
 import type { StatName } from '../training/index.ts';
-import { bondCount, friendshipCount, friendshipOf } from './bond.ts';
+import { bondCount, friendshipCount, friendshipMore, friendshipOf } from './bond.ts';
 import { isRead, type TrainingComparison, type TrainingMarks } from './compare.ts';
 import { deckKeyHints, hintedTrainings, hintReason, hintUnread } from './hint.ts';
 import { BOND_MIN } from './limits.ts';
@@ -38,6 +38,8 @@ export interface PressedTrainings {
   facts: TrainingFacts[];
   /** 아직 안 눌러 본 우정 훈련 */
   friendly: StatName[];
+  /** 다섯 훈련이 우정 훈련인지, 핵심 힌트가 남았으면 `!`가 떴는지도 모두 앎 */
+  allKnown: boolean;
   /** 아직 안 눌러 본, `!`가 뜬 훈련. 덱에 핵심 힌트가 안 남았으면 null */
   hinted: { stats: StatName[]; names: string[] } | null;
 }
@@ -51,7 +53,7 @@ export function trainingFacts(
   off: Off,
   deadline: { evalTurns: number; fills: readonly StatName[] } | null,
 ): PressedTrainings {
-  if (!i.turn) return { facts: [], friendly: [], hinted: null };
+  if (!i.turn) return { facts: [], friendly: [], allKnown: false, hinted: null };
   const k = known(i, off);
   const short = off.has('stats') ? null : shortfalls(i);
   const names = deckKeyHints(i);
@@ -71,10 +73,13 @@ export function trainingFacts(
     miss('fail', read.failRate == null);
     miss(
       'friendship',
-      !off.has('bond') && (friendship ? friends == null : friendshipOf(k.menus, stat) == null),
+      !off.has('bond') &&
+        (friendship
+          ? friends == null || friendshipMore(read)
+          : friendshipOf(k.menus, stat) == null),
     );
     miss('bond', !off.has('bond') && (!b || b.more));
-    miss('hint', !off.has('hints') && names.length > 0 && hintUnread(k.menus, read));
+    miss('hint', !off.has('hints') && names.length > 0 && hintUnread(k.menus, stat));
     miss('fill', !!short?.length && !readable);
     miss('skillPt', read.skillPt == null);
     return [
@@ -100,6 +105,9 @@ export function trainingFacts(
   return {
     facts,
     friendly: unseen(k.friendly),
+    allKnown: STAT_KEYS.every(
+      (s) => friendshipOf(k.menus, s) != null && !(names.length && hintUnread(k.menus, s)),
+    ),
     hinted: hinted.length ? { stats: hinted, names } : null,
   };
 }

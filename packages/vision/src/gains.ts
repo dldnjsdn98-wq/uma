@@ -247,3 +247,33 @@ export function readGains(img: RgbaImage, digitHeight: number): Gain[] {
   }
   return out;
 }
+
+/**
+ * 상승량과 같은 글꼴의 흰 숫자 하나(무인도 `우정 n명`). 색 있는 테두리를 두른 흰 몸통만 남겨 같은 본과 견준다.
+ * minHeight~maxHeight(이미지 안 px)인 덩어리가 하나뿐이고 본과 또렷이 닮았을 때만 낸다
+ */
+export function readWhiteDigit(
+  img: RgbaImage,
+  minHeight: number,
+  maxHeight: number,
+): number | null {
+  const k = Math.min(3, Math.max(1, TARGET / maxHeight));
+  const big =
+    k > 1.05 ? resizeRgba(img, Math.round(img.width * k), Math.round(img.height * k)) : img;
+  const scale = big.width / img.width;
+  const data = new Uint8ClampedArray(big.data.length).fill(255);
+  for (let i = 0; i < data.length; i += 4)
+    if (Math.min(big.data[i]!, big.data[i + 1]!, big.data[i + 2]!) >= 215)
+      data[i] = data[i + 1] = data[i + 2] = 0;
+  const { blobs, label } = findBlobs({ width: big.width, height: big.height, data });
+  const found = blobs.filter((b) => {
+    const h = heightOf(b);
+    const inside = b.left > 0 && b.top > 0 && b.right < big.width - 1 && b.bottom < big.height - 1;
+    return inside && h >= minHeight * scale && h <= maxHeight * scale;
+  });
+  if (found.length !== 1) return null;
+  const b = found[0]!;
+  const inkAt = (x: number, y: number) => label[y * big.width + x] === b.id;
+  const char = matchGain(sampleCells(b, inkAt), widthOf(b) / heightOf(b));
+  return char === PLUS ? null : char;
+}

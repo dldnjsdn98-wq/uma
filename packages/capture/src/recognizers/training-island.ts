@@ -2,9 +2,17 @@
  * 시나리오 '무인도'의 훈련 메뉴 칸(TRN-13 3단계): 건설 Pt 상승량, 다음 건설까지 남은 Pt, 평가회까지 남은 턴.
  * 건설 계획 표는 화면 왼쪽 끝에, 평가회 칸은 게임 열에 붙는다. 단위는 게임 열 폭(태블릿·펼친 폴드 실측)
  */
-import type { TrainingIsland } from '@uma/schema/capture';
-import { binarizeForOcr, colorDistance, readDigits, readGains, type Rect } from '@uma/vision';
+import type { IslandSpecial, TrainingIsland } from '@uma/schema/capture';
+import {
+  binarizeForOcr,
+  colorDistance,
+  readDigits,
+  readGains,
+  readWhiteDigit,
+  type Rect,
+} from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext } from '../registry.ts';
+import { hasMark, near, Patch, type Color } from './training-partners.ts';
 import { covered } from './training-region.ts';
 
 type Box = readonly [x: number, y: number, width: number, height: number];
@@ -103,4 +111,113 @@ export async function readIsland(
     done,
     evalTurns: await digits(at(EVAL, area.x + (area.width - unit) / 2)),
   };
+}
+
+/** [섬 특훈] 단추의 가운데(열 왼쪽에서, 화면 아래 끝에서)와 단추의 반 폭. 훈련 단추 다섯의 다음 자리다 */
+const SPECIAL = { x: 0.9055, up: 0.285, half: 0.075 };
+/** 단추 안에서 그림의 색이 고른 자리 */
+const SPECIAL_AT = [
+  [-0.045, 0.015],
+  [0.05, 0.005],
+  [0.05, -0.02],
+  [-0.05, 0.03],
+  [0.055, 0.03],
+  [0, -0.06],
+  [-0.02, -0.06],
+] as const;
+/** 상태마다 그 자리들의 색(태블릿 실측). 캡처마다 3 안팎으로만 다르다 */
+const SPECIAL_COLORS: Readonly<Record<IslandSpecial['state'], readonly Color[]>> = {
+  ready: [
+    [52, 162, 233],
+    [86, 204, 249],
+    [128, 226, 251],
+    [57, 148, 224],
+    [47, 165, 232],
+    [150, 221, 65],
+    [122, 184, 196],
+  ],
+  none: [
+    [36, 113, 162],
+    [59, 143, 174],
+    [90, 158, 176],
+    [39, 103, 155],
+    [33, 115, 163],
+    [104, 155, 45],
+    [86, 128, 138],
+  ],
+  locked: [
+    [85, 85, 85],
+    [112, 112, 112],
+    [131, 131, 131],
+    [80, 80, 80],
+    [107, 107, 107],
+    [127, 127, 127],
+    [130, 130, 130],
+  ],
+};
+/** `!`의 가운데(단추 가운데에서) */
+const SPECIAL_MARK = { x: 0.054, y: -0.059 };
+/** `우정 n명` 배지: 양 끝의 바탕색과 자리, 숫자를 찾는 칸과 숫자의 높이. 위아래로 몇 픽셀 움직인다 */
+const FRIENDS = {
+  left: { x: -0.06, y: -0.105, color: [252, 174, 240] },
+  right: { x: 0.0675, y: -0.105, color: [115, 245, 182] },
+  digit: { x: -0.001, y: -0.14, width: 0.035, height: 0.062, min: 0.028, max: 0.042 },
+} as const;
+
+/** 채널마다 이만큼까지. 밝은 바닥은 분홍과 50쯤 떨어져 있다 */
+const FRIENDS_TOLERANCE = 35;
+
+/** 한 프레임에서 본 [섬 특훈] 단추. badge = 배지의 숫자, 'absent' = 배지가 안 보임, null = 모름 */
+export interface SpecialRead {
+  state: IslandSpecial['state'];
+  badge: number | 'absent' | null;
+  hint: boolean | null;
+}
+
+/** [섬 특훈] 단추. 다른 시나리오이거나, 가려졌거나, 어느 상태와도 닮지 않았으면 null */
+export async function readSpecial(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+): Promise<SpecialRead | null> {
+  const { area, id } = frame.info;
+  const unit = Math.min(area.width, (area.height * 9) / 16);
+  const x = area.x + (area.width - unit) / 2 + SPECIAL.x * unit;
+  const y = area.y + area.height - SPECIAL.up * unit;
+  const half = SPECIAL.half * unit;
+  const button: Rect = { x: x - half, y: y - half, width: half * 2, height: half * 2 };
+  if (covered(frame, button, 0)) return null;
+  const all: Rect = { ...button, y: y - 0.145 * unit, height: 0.145 * unit + half };
+  const patch = new Patch(await ctx.analyzer.crop(id, all, 4096), all);
+  const seen = SPECIAL_AT.map(([dx, dy]) => patch.color(x + dx * unit, y + dy * unit));
+  const state = (['ready', 'none', 'locked'] as const).find(
+    (k) => seen.filter((c, i) => near(c, SPECIAL_COLORS[k][i]!, 24)).length >= 6,
+  );
+  if (!state) return null;
+  // 특훈권이 없으면 배지와 `!`를 보여 주지 않는다
+  if (state !== 'ready') return { state, badge: null, hint: null };
+  const hint = hasMark(frame, patch, x + SPECIAL_MARK.x * unit, y + SPECIAL_MARK.y * unit, unit);
+  const { left, right, digit } = FRIENDS;
+  const above: Rect = { ...all, height: button.y - all.y };
+  if (covered(frame, above, 0)) return { state, badge: null, hint };
+  const ends = [left, right].filter((p) =>
+    near(patch.color(x + p.x * unit, y + p.y * unit), p.color, FRIENDS_TOLERANCE),
+  ).length;
+  const cell: Rect = {
+    x: x + digit.x * unit,
+    y: y + digit.y * unit,
+    width: digit.width * unit,
+    height: digit.height * unit,
+  };
+  const img = await ctx.analyzer.crop(id, cell, 4096);
+  if (ends) {
+    const number = readWhiteDigit(img, digit.min * unit, digit.max * unit);
+    return { state, badge: number || null, hint };
+  }
+  // 양 끝이 반짝임에 가렸을 수 있다: 숫자 둘레의 파랑·보라까지 없어야 배지가 없는 것이다
+  let blue = 0;
+  for (let i = 0; i < img.data.length; i += 4) {
+    const [r, g, b] = [img.data[i]!, img.data[i + 1]!, img.data[i + 2]!];
+    if (b >= 150 && b - Math.min(r, g) >= 80) blue++;
+  }
+  return { state, badge: blue * 4 < img.data.length * 0.05 ? 'absent' : null, hint };
 }
