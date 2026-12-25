@@ -22,7 +22,7 @@ import { loadData, requestGuides, type BudgetData } from './data.ts';
 import { GoalLine } from './GoalLine.tsx';
 import { ImportDrawer } from './ImportDrawer.tsx';
 import { m } from './messages.ts';
-import { addSkill, isPurchasable, resetState } from './model.ts';
+import { addSkill, isPurchasable, newRowKey, resetState, type SkillInfo } from './model.ts';
 import { MoreMenu } from './MoreMenu.tsx';
 import { RowDrawer } from './RowDrawer.tsx';
 import { save } from './save.ts';
@@ -39,6 +39,14 @@ const loadPage = () => {
 };
 
 function AddSkill({ data, options }: { data: BudgetData; options: readonly PickerOption[] }) {
+  const add = async (skill: SkillInfo) => {
+    const key = newRowKey();
+    // 저장된 최신 값에 더한다. 다른 탭이 같은 스킬을 먼저 넣었으면 그대로 둔다
+    if (!(await save((s) => addSkill(s, skill, key) ?? s))) return;
+    const added = budgetState.value.value.rows.some((r) => r.key === key);
+    if (added) toast.success(m.candidates.added(skill.name));
+    else toast.error(m.candidates.duplicate);
+  };
   return (
     <Field label={m.candidates.add}>
       {() => (
@@ -52,12 +60,8 @@ function AddSkill({ data, options }: { data: BudgetData; options: readonly Picke
           onChange={(id) => {
             const skill = data.index.byId(id);
             if (!skill) return;
-            const next = addSkill(budgetState.value.value, skill);
-            if (!next) {
-              toast.error(m.candidates.duplicate);
-              return;
-            }
-            void save(() => next).then((ok) => ok && toast.success(m.candidates.added(skill.name)));
+            if (addSkill(budgetState.value.value, skill)) void add(skill);
+            else toast.error(m.candidates.duplicate);
           }}
         />
       )}

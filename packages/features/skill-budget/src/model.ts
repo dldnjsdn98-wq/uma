@@ -31,9 +31,12 @@ const defaultRequired = (s: Pick<SkillInfo, 'rarity' | 'inherited'> | undefined)
 const clampPt = (n: number) => Math.min(MAX_POINTS, Math.max(0, Math.round(n)));
 const clampHint = (n: number) => Math.min(5, Math.max(0, Math.round(n)));
 
+/** 새 행의 키 */
+export const newRowKey = () => createId('row');
+
 function newRow(o: Partial<StoredRow> & Pick<StoredRow, 'skillId' | 'name' | 'source'>): StoredRow {
   return {
-    key: createId('row'),
+    key: newRowKey(),
     options: o.skillId ? [o.skillId] : [],
     hintLv: null,
     cost: null,
@@ -117,10 +120,15 @@ export function mergeReads(
   return { state: { ...state, rows }, added, conflicts, owned };
 }
 
-/** 직접 추가(힌트 Lv0, 확인됨). 이미 있으면 null */
-export function addSkill(state: BudgetState, skill: SkillInfo): BudgetState | null {
+/** 직접 추가(힌트 Lv0, 확인됨). 이미 있으면 null. 저장할 때 두 번 불릴 수 있어 키는 밖에서 정한다 */
+export function addSkill(
+  state: BudgetState,
+  skill: SkillInfo,
+  key: string = newRowKey(),
+): BudgetState | null {
   if (state.rows.some((r) => r.skillId === skill.id)) return null;
   const row = newRow({
+    key,
     skillId: skill.id,
     name: skill.name,
     hintLv: 0,
