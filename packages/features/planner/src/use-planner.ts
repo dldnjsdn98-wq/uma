@@ -12,7 +12,7 @@ import type { PlannerRequest } from '@uma/workers/planner';
 import { plannerState } from './actions.ts';
 import type { PlannerCtx } from './context.ts';
 import { loadFactorCatalog, type PlannerData } from './data.ts';
-import { buildRequest, resolveInputs } from './model.ts';
+import { buildRequest, resolveInputs, withRunner } from './model.ts';
 import { preview, workerInput } from './search.ts';
 
 function useFactorCatalog(enabled: boolean) {
@@ -70,11 +70,8 @@ export function usePlannerCtx(
       factorEligible: data.factorEligible,
     });
     // 트리 #0이 비어 있으면 목표(또는 설정)의 주자를 넣는다(저장 초안 기준, 탐색 서명도 이것으로)
-    const withRunner =
-      inputs.runner && !state.draft[0]?.cardId
-        ? state.draft.map((n) => (n.index === 0 ? { ...n, cardId: inputs.runner!.id } : n))
-        : state.draft;
-    const draft = shown ?? withRunner;
+    const editDraft = withRunner(state.draft, inputs.runner?.id);
+    const draft = shown ?? editDraft;
     const indMap = new Map(individuals.map((x) => [x.id, x]));
     const evalCtx: EvaluateContext = {
       card,
@@ -99,7 +96,7 @@ export function usePlannerCtx(
       evalCtx,
       evaluation: evaluateTree(draft, evalCtx),
       draft,
-      editDraft: withRunner,
+      editDraft,
       previewing: !!shown,
       worker: workerInput(cards, data.version),
     };
