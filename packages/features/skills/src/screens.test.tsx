@@ -280,6 +280,8 @@ describe('판정을 다시 하지 않는 때(D263)', () => {
     await waitFor(() => expect(star.getAttribute('aria-pressed')).toBe('true'));
     fireEvent.click(screen.getAllByRole('checkbox', { name: '우회전 스킬 필수' })[0]!);
     await waitFor(() => expect(prefs.value.value.base.required).toEqual(['1']));
+    // 저장이 끝나면 저장소를 다시 읽어 설정이 새 객체로 온다. 그 뒤까지 기다린다
+    await act(() => new Promise((r) => setTimeout(r, 200)));
     expect(judged.count).toBe(0);
     // 대회 조건이 바뀌면 다시 판정한다
     fireEvent.click(screen.getByRole('radio', { name: '추입' }));

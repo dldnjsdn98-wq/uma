@@ -22,6 +22,7 @@ import {
   filterRows,
   judgeRows,
   withMarks,
+  type RacePrefs,
   type RowFilters,
 } from './model.ts';
 import { RacePanel } from './RacePanel.tsx';
@@ -64,11 +65,13 @@ function SkillsTab({ data }: { data: SkillsData }) {
     ).catch(() => toast.error(m.saveFailed));
 
   const goal = activeGoalProfile.value;
-  // 북마크나 필수를 고쳐도 다시 판정하지 않게 대회 설정만 본다(D263)
+  // 북마크나 필수를 고쳐도 다시 판정하지 않게 대회 설정만, 그것도 내용으로 견준다(D263).
+  // 저장할 때마다 설정 전체가 새 객체로 온다
   const { raceId, useCustom, custom, pace } = p;
+  const raceKey = JSON.stringify({ raceId, useCustom, custom, pace } satisfies RacePrefs);
   const race = useMemo(
-    () => activeRace({ raceId, useCustom, custom, pace }, data.competitions, today, goal),
-    [raceId, useCustom, custom, pace, data, today, goal],
+    () => activeRace(JSON.parse(raceKey) as RacePrefs, data.competitions, today, goal),
+    [raceKey, data, today, goal],
   );
   const values = useMemo(
     // 목표 화면과 같은 순서: 적합하고 얻을 수 있는 스킬(rank 있음)만 점수로, 나머지는 그 뒤
