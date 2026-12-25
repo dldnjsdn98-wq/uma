@@ -27,10 +27,10 @@ export function similarity(a: string, b: string): number {
 }
 
 /** 캐릭터 이름으로 인정하는 비슷함 */
-export const NAME_MIN = 0.7;
+const NAME_MIN = 0.7;
 /** 칭호로 인정하는 비슷함, 그리고 2위와의 차이 */
-export const TITLE_MIN = 0.6;
-export const TITLE_MARGIN = 0.15;
+const TITLE_MIN = 0.6;
+const TITLE_MARGIN = 0.15;
 
 export interface NameMatch {
   /** 정한 카드(없으면 null) */

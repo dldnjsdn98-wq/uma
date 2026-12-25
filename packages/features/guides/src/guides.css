@@ -30,11 +30,11 @@
 .guides-select {
   flex: 0 1 16rem;
 }
-.guides-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
-  gap: var(--uma-space-4);
-  justify-items: center;
+.guides-badge {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: var(--uma-space-1);
+  inset-inline-start: var(--uma-space-1);
 }
 .guides-deck {
   display: grid;
@@ -48,6 +48,12 @@
 .guides-list {
   margin: 0;
   padding-left: var(--uma-space-4);
+}
+/* 스킬 우선순위 번호(GDE-05): 두 자리까지 줄을 맞춘다 */
+.guides-no {
+  flex: none;
+  min-width: 1.5rem;
+  text-align: right;
 }
 .guides-link {
   display: inline-flex;

@@ -204,6 +204,11 @@ describe('텍스트·병합', () => {
         nameMethod: 'fuzzy',
       },
     );
+    // 끝의 ○와 글자 하나를 함께 놓침(D168)
+    expect(suggestFactorName({ name: '가을 우미무스메', reviewed: false }, catalog)).toMatchObject({
+      name: '가을 우마무스메○',
+      nameMethod: 'fuzzy',
+    });
     expect(
       suggestFactorName({ name: '전혀 다른 글자', reviewed: false }, catalog).nameMethod,
     ).toBeUndefined();
@@ -318,7 +323,7 @@ describe('개체 판정', () => {
     );
     expect(empty.reasons.map((r) => r.code)).toContain('empty');
   });
-  it('최소 스킬 미달·필수 인자', () => {
+  it('최소 스킬 미달·조건 인자', () => {
     const e = evaluateIndividual(
       { id: 'a', name: 'A', complete: true, factors: [f('스피드', 3), f('잔디', 1)] },
       {
@@ -330,7 +335,7 @@ describe('개체 판정', () => {
     expect(e.status).toBe('fail');
     expect(e.reasons.map(describeReason)).toEqual([
       '유효 스킬 0/2종 · 미달',
-      '필수 잔디 · 별 수 부족',
+      '조건 인자 잔디 · 별 수 부족',
     ]);
     const missing = evaluateIndividual(
       { id: 'a', name: 'A', complete: true, factors: [f('스피드', 3)] },
@@ -340,7 +345,7 @@ describe('개체 판정', () => {
         criteria: { minSkills: 0, minHidden: 0, required: [{ name: '연전연승', stars: 1 }] },
       },
     );
-    expect(describeReason(missing.reasons[0]!)).toBe('필수 연전연승 1★ 이상 · 없음');
+    expect(describeReason(missing.reasons[0]!)).toBe('조건 인자 연전연승 1★ 이상 · 없음');
   });
   it('비교: 모두 공통 → 일부 → 단독', () => {
     const ev = (id: string, names: string[]) =>

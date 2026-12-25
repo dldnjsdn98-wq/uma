@@ -15,7 +15,6 @@ body {
   font-family: var(--uma-font-base);
   font-size: var(--uma-text-sm);
   line-height: var(--uma-leading);
-  font-feature-settings: 'tnum' 0;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -26,6 +25,9 @@ h4 {
   margin: 0;
   line-height: 1.3;
   font-weight: var(--uma-weight-strong);
+  /* 한국어 제목이 낱자 단위로 끊기지 않게("미래 / 시"). 너무 긴 낱말만 끊는다 */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 p {

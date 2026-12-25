@@ -1,5 +1,6 @@
 import { snapshot } from './snapshot';
-import { STALE_ESTIMATE_DAYS, buildAll, diffAll, writeAll } from './build';
+import { STALE_ESTIMATE_DAYS, buildAll } from './build';
+import { diffAll, writeAll } from './output';
 
 const [cmd = 'build', ...rest] = process.argv.slice(2);
 const arg = (name: string): string | undefined => {
@@ -66,6 +67,7 @@ async function main(): Promise<void> {
         out: arg('out'),
         raw: arg('raw'),
         src: arg('src'),
+        owners: arg('owners'),
         source: rest.includes('--source') ? rest[rest.indexOf('--source') + 1] : undefined,
         refresh: rest.includes('--refresh'),
         refreshAll: rest.includes('--refresh-all'),

@@ -5,11 +5,12 @@
  */
 import { describe, expect, it } from 'vitest';
 import { buildGoalProfile, createMarginsValuator } from '@uma/domain/goal';
-import { planBudget, type BudgetRow } from '@uma/domain/budget';
-import { buildSkillIndex } from '@uma/domain/skills';
+import { autoCost, planBudget, purchaseLower, type BudgetRow } from '@uma/domain/budget';
 import type { CourseFile, MarginsFile } from '@uma/schema/data';
-import type { Goal } from '@uma/schema/goal';
-import { competitionsFile, readJson, skillDetailsFile, skillIndexFile } from './load.ts';
+import type { GoalPace } from '@uma/schema/goal';
+import { competitionGoal, competitions, details, index } from './goals.ts';
+import { withoutFollowRule } from './legacy-judge.ts';
+import { readJson } from './load.ts';
 
 interface Case {
   eventId: string;
@@ -30,32 +31,24 @@ interface Case {
 }
 
 const golden = readJson<{ cases: Case[] }>('fixtures/golden/mckp-hanshin.json');
-const detailsFile = skillDetailsFile();
-const index = buildSkillIndex(skillIndexFile(), detailsFile);
-const details = new Map(detailsFile.items.map((d) => [d.id, d]));
-const competitions = competitionsFile().items;
 const margins = readJson<MarginsFile>('fixtures/golden/margins-10906-legacy.json');
 const course = readJson<CourseFile>('packages/data/generated/courses/10906.json').course;
 
-const goal = (pace: Goal['pace']): Goal => ({
-  id: 'g',
-  name: '한신 2200',
-  target: { kind: 'competition', competitionId: 'cm39' },
-  pace,
-  runnerCardId: null,
-  adjustments: { required: [], excluded: [], weights: {} },
-  balance: null,
-  valuator: 'auto',
-  createdAt: '',
-  updatedAt: '',
-});
+const goal = (pace: GoalPace) => competitionGoal('cm39', pace);
 
 const profiles = new Map(
   (['1', '2', '3', '4'] as const).map((p) => [
     p,
     buildGoalProfile(
       goal(p),
-      { skills: index.all, details, competitions, course, margins },
+      {
+        // 판정은 현행처럼(먼저 발동할 분기 규칙 D44 없이) 두고 나머지 과정을 대조한다
+        skills: index.all.map(withoutFollowRule),
+        details,
+        competitions,
+        course,
+        margins,
+      },
       { valuator: createMarginsValuator(margins) },
     )!,
   ]),
@@ -169,5 +162,67 @@ describe('대도주(escape) — 현행 NaN 수정', () => {
       expect(plan.result.items.length).toBeGreaterThan(0);
       expect(Number.isNaN(plan.report!.value)).toBe(false);
     }
+  });
+});
+
+describe('상위 단계 자동 비용: 자기 페널티 단계(×·서투름)는 더하지 않는다', () => {
+  const idOf = (name: string) => index.all.find((s) => s.name === name)!.id;
+  const cost = (name: string) => autoCost({ skillId: idOf(name), hintLv: 0 }, [], index, 0);
+
+  it('실제 데이터 값(힌트 Lv0, 할인 0)', () => {
+    expect(cost('시계(우) 방향○')).toBe(90);
+    expect(cost('시계(우) 방향◎')).toBe(200);
+    expect(cost('시계 방향의 귀신')).toBe(330);
+    // 하위에 게이트 난동(출발 지연이 늘어나는 약점, D151)을 더하지 않는다
+    expect(cost('집중력')).toBe(140);
+    expect(cost('컨센트레이션')).toBe(280);
+  });
+
+  it('약점 단계를 습득한 주자에게도 같은 계열을 추천할 수 있다(D151)', () => {
+    const row = (name: string, owned: boolean): BudgetRow => ({
+      key: name,
+      skillId: idOf(name),
+      name,
+      hintLv: 0,
+      cost: null,
+      screenCost: null,
+      reviewed: true,
+      owned,
+      required: false,
+    });
+    const profile = buildGoalProfile(goal('2'), {
+      skills: index.all,
+      details,
+      competitions,
+      course,
+      margins: null,
+    })!;
+    const reasons = (rows: BudgetRow[]) =>
+      planBudget(rows, 1500, { skills: index, profile }).candidates.map((c) => [c.name, c.reason]);
+    expect(
+      reasons([row('게이트 난동', true), row('집중력', false), row('컨센트레이션', false)]),
+    ).toEqual([
+      ['집중력', null],
+      ['컨센트레이션', null],
+    ]);
+    expect(reasons([row('시계(우) 방향×', true), row('시계(우) 방향○', false)])).toEqual([
+      ['시계(우) 방향○', null],
+    ]);
+  });
+
+  it('어떤 상위 단계의 구입 하위에도 페널티 단계가 없다(87개 스킬이 영향받던 값)', () => {
+    let affected = 0;
+    for (const s of index.all) {
+      const all = index.lower(s.id);
+      const buy = purchaseLower(index, s.id);
+      expect(buy.every((l) => index.byId(l)!.harm !== 'penalty')).toBe(true);
+      if (
+        s.cost != null &&
+        all.length !== buy.length &&
+        all.some((l) => /×$/.test(index.byId(l)!.name))
+      )
+        affected++;
+    }
+    expect(affected).toBe(87);
   });
 });

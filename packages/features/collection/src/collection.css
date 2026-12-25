@@ -13,14 +13,9 @@
 .collection-count {
   margin-inline-start: auto;
 }
-.collection-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
-  gap: var(--uma-space-4);
-  justify-items: center;
-}
+/* 격자는 공용 uma-image-grid(T00 #181, 폰에서도 왼쪽 시작선). 드로어 안 격자만 칸을 좁힌다 */
 .collection-grid--drawer {
-  grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr));
+  --uma-grid-col: 5rem;
 }
 .collection-actions {
   display: flex;
@@ -31,6 +26,16 @@
   gap: var(--uma-space-4);
   justify-items: start;
 }
+.collection-notes {
+  display: grid;
+  gap: var(--uma-space-3);
+  margin: var(--uma-space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.collection-notes > li {
+  display: grid;
+}
 .collection-field {
   display: grid;
   gap: var(--uma-space-2);
@@ -39,4 +44,32 @@
   position: absolute;
   inset-block-start: var(--uma-space-1);
   inset-inline-start: var(--uma-space-1);
+}
+.collection-badge--bottom {
+  inset-block-start: auto;
+  inset-block-end: var(--uma-space-6);
+}
+/* 돌파 드롭다운은 줄 하나를 독점하지 않게 내용 폭으로(#22) */
+.collection-inline {
+  flex: 0 1 10rem;
+  min-inline-size: 8rem;
+}
+.collection-chips {
+  min-inline-size: 0;
+  flex: 1 1 auto;
+}
+.collection-sentinel {
+  grid-column: 1 / -1;
+  block-size: 1px;
+}
+/* 폰: 필터 칩은 한 줄로 두고 가로로 넘긴다(#22) */
+@media (max-width: 640px) {
+  .collection-chips > .uma-chip-group {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .collection-toolbar {
+    margin-block: var(--uma-space-2);
+    gap: var(--uma-space-2);
+  }
 }

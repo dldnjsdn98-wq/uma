@@ -6,20 +6,48 @@
 import type { FutureEventKind, IncomeCategory, IncomeGroup } from '@uma/schema/data';
 
 const n = (v: number) => v.toLocaleString('ko-KR');
+/**
+ * 날짜 표기(UI 점검 #26): 기준 해와 같으면 `12월 15일`, 다르면 `27년 1월 8일`. 앱 안 모든 날짜를 이것으로 쓴다
+ * (레일 눈금은 달만 `12월`).
+ */
+export const fmtDate = (iso: string, ref?: string): string => {
+  const [y, mo, d] = iso.split('-').map(Number) as [number, number, number];
+  const md = `${mo}월 ${d}일`;
+  return ref && ref.slice(0, 4) === iso.slice(0, 4) ? md : `${String(y).slice(2)}년 ${md}`;
+};
+
+/** 그래프 가로축(1년 안): 연도 없이 `1월 6일` */
+export const fmtDay = (iso: string): string =>
+  `${Number(iso.slice(5, 7))}월 ${Number(iso.slice(8, 10))}일`;
+
 const pct = (p: number) => `${p >= 0.995 && p < 1 ? '99' : Math.round(p * 100)}%`;
 
 export const m = {
   title: '미래시',
   tabs: {
     label: '미래시',
-    plan: '가챠 계획',
-    income: '기간 수입',
-    odds: '기대값',
+    plan: '계획',
     events: '일정',
-    scenarios: '시나리오',
+    calc: '계산',
+  },
+  /** 계산 탭 안의 두 계산 */
+  calc: { label: '계산 종류', income: '기간 수입', odds: '기대값' },
+  more: '더 보기',
+  next: {
+    label: (dDay: string) => `다음 픽업까지 ${dDay}`,
+    help: '그때까지 모은 재화를 모두 쓸 때. 티켓은 픽업 종류에 맞는 것만 세요',
+    unit: '연 가능',
+    parts: (jewels: number, tickets: number, free: number) =>
+      [
+        `쥬얼 ${n(jewels)}연`,
+        tickets ? `티켓 ${n(tickets)}연` : null,
+        free ? `무료 ${n(free)}연` : null,
+      ]
+        .filter(Boolean)
+        .join(', '),
   },
   actions: {
-    state: '현재 상태',
+    state: '계산 조건',
     exportCsv: 'CSV 내보내기',
     exported: 'CSV 저장됨',
     exportFailed: 'CSV를 저장하지 못했어요. 다시 시도하세요',
@@ -61,7 +89,9 @@ export const m = {
     repeat: '계속',
     times: (n: number) => `${n}회`,
     range: (from: string | null, to: string | null) =>
-      from === null && to === null ? '항상' : `${from ?? '처음'} ~ ${to ?? '계속'}`,
+      from === null && to === null
+        ? '항상'
+        : `${from ? fmtDate(from) : '처음'} ~ ${to ? fmtDate(to) : '계속'}`,
     remove: '구매 일정 지우기',
     none: '구매 계획 없음',
     summary: (n: number) => (n ? `구매 계획 ${n}건` : '구매 계획'),
@@ -69,6 +99,7 @@ export const m = {
   reward: {
     rankBased: '랭크 기준',
     unknown: '보상 미확인',
+    noRest: '티켓, 조각 없음',
     between: '이 픽업 전 수입',
     daily: '매일 수입',
   },
@@ -76,17 +107,25 @@ export const m = {
   loadFailed: '미래시 데이터를 읽지 못했어요',
   res: {
     jewels: '쥬얼',
-    charTickets: '말 티켓',
+    charTickets: '육성마 티켓',
     supportTickets: '서포트 티켓',
     shards: '무지개 조각',
   },
-  resShort: { jewels: '쥬얼', charTickets: '말티켓', supportTickets: '서폿티켓', shards: '조각' },
-  badge: { estimated: '예상', short: '부족', past: '종료' },
+  resShort: {
+    jewels: '쥬얼',
+    charTickets: '육성마 티켓',
+    supportTickets: '서포트 티켓',
+    shards: '조각',
+  },
+  badge: { estimated: '예상', basis: '예상 근거', short: '부족', past: '종료' },
   state: {
-    title: '현재 상태',
+    title: '계산 조건',
     base: '기준일',
     baseHelp: '비우면 오늘(한국 시간)',
     holdings: '보유',
+    /** 접은 보유 줄 제목. 0인 재화는 뺀다 */
+    holdingsLine: (parts: string[], base: string | null) =>
+      `보유 ${parts.length ? parts.join(', ') : '없음'}${base ? `, 기준일 ${fmtDate(base)}` : ''}`,
     ranks: '랭크·등급',
     circle: '서클 등급',
     teamRace: '팀 레이스 클래스',
@@ -102,13 +141,14 @@ export const m = {
     heukwoo: '흑우팩',
     medalShop: '메달 상점',
     monthlyShop: '월초 상점 교환',
-    monthlyChar: '말 티켓 교환 수',
+    monthlyChar: '육성마 티켓 교환 수',
     monthlySupport: '서포트 티켓 교환 수',
     expected: '기대값',
-    expectedHelp: '단순: 고정 쥬얼 / 계산: 천장 포함 확률로 구한 기대 쥬얼(말 1장, 서포트 풀돌)',
+    expectedHelp:
+      '단순: 고정 쥬얼 / 계산: 천장 포함 확률로 구한 기대 쥬얼(육성마 1장, 서포트 풀돌)',
     simple: '단순',
     calc: '계산',
-    simpleChara: '말 기대 쥬얼',
+    simpleChara: '육성마 기대 쥬얼',
     simpleSupport: '서포트 기대 쥬얼',
     horizon: '계획 끝',
     horizonHelp: '비우면 기준일부터 1년',
@@ -126,16 +166,16 @@ export const m = {
     chartTitle: '쥬얼 잔액',
     empty: '앞으로 예정된 픽업이 없어요',
     dDay: (d: number) => (d === 0 ? 'D-day' : `D-${d}`),
-    ongoing: (end: string | null) =>
-      end ? `진행 중 ~${end.slice(5).replace('-', '.')}` : '진행 중',
+    ongoing: (end: string | null, ref?: string) =>
+      end ? `진행 중, ${fmtDate(end, ref)}까지` : '진행 중',
     free: (v: number) => `무료 ${n(v)}연`,
     freeLabel: '무료 연차',
     pull: '뽑기',
     pool: '풀',
-    poolChara: '말',
+    poolChara: '육성마',
     poolSupport: '서포트',
     poolBoth: '둘 다',
-    useChar: '말 티켓 사용',
+    useChar: '육성마 티켓 사용',
     useSupport: '서포트 티켓 사용',
     extra: '추가 쥬얼',
     extraHelp: '과금 등으로 더 쓸 쥬얼. 뽑기를 끄더라도 사용 쥬얼에 더해요',
@@ -168,6 +208,7 @@ export const m = {
     pullsCount: (v: number) => `${n(v)}회`,
     addBanner: '픽업 추가',
     bannerName: '픽업 이름',
+    originalName: '원래 이름',
     start: '시작',
     end: '종료',
     kind: '종류',
@@ -205,7 +246,7 @@ export const m = {
     cost: (pulls: number, jewels: number) => `${n(pulls)}회, ${n(jewels)} 쥬얼`,
     chart: (mean: number) => `달성 확률 누적, 기대 ${n(Math.round(mean))}회`,
     split: '두 픽업에 나누기',
-    splitHelp: '위 예산의 뽑기 횟수를 두 픽업에 나눌 때 각각 확보할 확률(말 1장, 서포트 풀돌)',
+    splitHelp: '위 예산의 뽑기 횟수를 두 픽업에 나눌 때 각각 확보할 확률(육성마 1장, 서포트 풀돌)',
     splitA: 'A 픽업 풀',
     splitB: 'B 픽업 풀',
     splitTotal: '총 횟수',
@@ -249,6 +290,7 @@ export const m = {
     approx: '±7일',
   },
   scenarios: {
+    title: '시나리오 비교',
     name: '시나리오',
     current: '지금 계획',
     pass: (premium: boolean) => (premium ? '패스 프리미엄' : '패스 일반'),

@@ -5,6 +5,8 @@ import {
   collectionStats,
   levelOf,
   matchSupportFilter,
+  supportStatus,
+  sanitizeOwnershipDiff,
   setCardsOwned,
   setSupportOwned,
   type SupportFilter,
@@ -147,6 +149,37 @@ describe('collection.applyOwnership', () => {
   });
 });
 
+describe('applyOwnership payload 정리', () => {
+  it('범위 밖 돌파는 모름(null), 잘못된 id는 빼고 나머지는 반영한다', () => {
+    expect(
+      sanitizeOwnershipDiff({
+        cards: ['100101', 7, null, ''],
+        supports: [
+          { id: '30001', limitBreak: 9 },
+          { id: '30002', limitBreak: 2.5 },
+          { id: '30003', limitBreak: 3 },
+          { id: 30004, limitBreak: 1 },
+          null,
+          { id: '30005' },
+        ],
+      }),
+    ).toEqual({
+      cards: ['100101'],
+      supports: [
+        { id: '30001', limitBreak: null },
+        { id: '30002', limitBreak: null },
+        { id: '30003', limitBreak: 3 },
+        { id: '30005', limitBreak: null },
+      ],
+    });
+    expect(sanitizeOwnershipDiff(null)).toEqual({ cards: [], supports: [] });
+    expect(sanitizeOwnershipDiff({ cards: 'x', supports: {} })).toEqual({
+      cards: [],
+      supports: [],
+    });
+  });
+});
+
 describe('서포트 필터·통계', () => {
   const lb = new Map<string, LimitBreak>([
     ['s1', 4],
@@ -160,7 +193,9 @@ describe('서포트 필터·통계', () => {
     { id: 'r1', rarity: 1, type: 'speed' },
   ];
   const ids = (f: Partial<SupportFilter>) =>
-    items.filter((s) => matchSupportFilter(s, lb, { ...all, ...f })).map((s) => s.id);
+    items
+      .filter((s) => matchSupportFilter(s, supportStatus(s, lb, s.rarity < 3), { ...all, ...f }))
+      .map((s) => s.id);
 
   it('유형·등급·보유·돌파', () => {
     expect(ids({ types: ['speed'] })).toEqual(['s1', 's3', 'r1']);
@@ -169,6 +204,17 @@ describe('서포트 필터·통계', () => {
     expect(ids({ owned: 'unowned' })).toEqual(['s3']);
     expect(ids({ limitBreak: 'unset' })).toEqual(['s2']);
     expect(ids({ limitBreak: 4 })).toEqual(['s1']);
+  });
+
+  it('안 나온 R·SR은 보유로 치지 않는다', () => {
+    expect(supportStatus({ id: 'r1' }, lb, true)).toEqual({
+      limitBreak: 4,
+      assumed: true,
+    });
+    expect(supportStatus({ id: 'r1' }, lb, false)).toBeUndefined();
+    const r = { id: 'r1', rarity: 1, type: 'speed' };
+    expect(matchSupportFilter(r, undefined, { ...all, owned: 'owned' })).toBe(false);
+    expect(matchSupportFilter(r, undefined, { ...all, owned: 'unowned' })).toBe(true);
   });
 
   it('통계: 보유 수는 원시 개수, 풀돌·미입력', () => {

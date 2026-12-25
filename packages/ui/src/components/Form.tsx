@@ -2,6 +2,7 @@ import type { ComponentChildren, JSX, RefObject } from 'preact';
 import { useUniqueId } from './uid.ts';
 import { IconButton } from './Button.tsx';
 import { Icon } from './Icon.tsx';
+import { numberText } from './number-text.ts';
 import { HelpIcon } from './Tooltip.tsx';
 
 type InputAttrs = Omit<JSX.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value' | 'ref'>;
@@ -12,14 +13,17 @@ export interface InputProps extends InputAttrs {
   inputRef?: RefObject<HTMLInputElement>;
 }
 
-/** 한 줄 입력. 값은 문자열로 주고받는다. */
+/** 한 줄 입력. 값은 문자열로 주고받는다. `type="number"`면 앞의 0을 뗀다("03" → "3"). */
 export function Input({ value, onChange, class: cls, inputRef, ...rest }: InputProps) {
   return (
     <input
       ref={inputRef}
       class={`uma-input${cls ? ` ${cls}` : ''}`}
       value={value}
-      onInput={(e) => onChange((e.target as HTMLInputElement).value)}
+      onInput={(e) => {
+        const input = e.currentTarget;
+        onChange(input.type === 'number' ? numberText(input, e) : input.value);
+      }}
       {...rest}
     />
   );
@@ -49,6 +53,7 @@ export function SearchInput({
         onChange={onChange}
         onKeyDown={(e) => {
           if (e.key === 'Escape' && value) {
+            e.preventDefault();
             e.stopPropagation();
             onChange('');
           }

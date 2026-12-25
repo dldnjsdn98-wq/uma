@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { expandIncome } from '@uma/domain/income';
+import { EMPTY_PLAN } from '@uma/domain/future-plan';
 import {
   INCOME_CATEGORIES,
   INCOME_CATEGORY_GROUP,
@@ -30,6 +31,9 @@ import {
   eventReward,
   incomeBefore,
   planBanners,
+  pickupTitle,
+  railMarkers,
+  negativeRuns,
   originalBanner,
   originalIncome,
   bannerEvents,
@@ -43,14 +47,19 @@ import {
 import {
   futureOverridesStore,
   futurePlanStore,
+  DEFAULT_PLAN,
+  FuturePlanSchema,
+  OverrideSchema,
+  type FutureOverride,
   FuturePlanV1Schema,
+  stableBannerId,
   migratePlanV1,
   type FuturePlan,
   type FuturePlanV1,
 } from './store.ts';
 import { csvCell, planCsv } from './csv.ts';
 import { changedFields, editBannerId, editIncomeId, overrideRows } from './overrides.ts';
-import { GROUP_LABEL, m } from './messages.ts';
+import { GROUP_LABEL, fmtDate, m } from './messages.ts';
 import { makeKrCalibration } from '@uma/domain/kr-release';
 import { addDays } from '@uma/data/server-date';
 
@@ -396,6 +405,21 @@ describe('저장 형식 v1 → v2, 백업 왕복(FUT-08)', () => {
     defaults: () => sheetPlanV1,
   });
 
+  it('v1 저장값 일부가 형식에 안 맞아도 맞는 필드는 살리고 기능은 뜬다(리뷰 사소)', () => {
+    const broken = {
+      ...sheetPlanV1,
+      holdings: { jewels: 'x' },
+      purchases: { dailyPack: 'yes' },
+      expectedMode: 'calc',
+    };
+    const out = migratePlanV1(broken);
+    expect(out.holdings).toEqual(DEFAULT_PLAN.holdings);
+    expect(out.purchases).toEqual([]);
+    expect(out.expectedMode).toBe('calc');
+    expect(out.ranks).toEqual(sheetPlanV1.ranks);
+    expect(migratePlanV1(null)).toEqual(DEFAULT_PLAN);
+  });
+
   it('옛 앱(v1)이 저장한 계획을 새 앱이 읽으면 구매 일정으로 옮겨진다', async () => {
     const backend = createMemoryBackend();
     const oldApp = createStorage(backend);
@@ -557,14 +581,16 @@ describe('한국 서버 일정 보정(DOM-08)', () => {
   it('보정을 넘기면 일본 날짜가 있는 항목의 예상일이 보정만큼 옮겨지고, 확정·일본 날짜 없는 항목은 그대로', () => {
     // 기본 모델보다 10일 빠른 쌍
     const base = makeKrCalibration(data.offset, []).base;
-    const jp = '2025-08-01';
+    // 보정은 모델의 마지막 기준점보다 뒤여야 그 뒤 날짜에 이어진다(데이터를 새로 받으면 기준점이 늘어난다)
+    const jp = addDays(data.offset.anchors.at(-1)!.jpDate, 30);
+    const after = addDays(jp, 30);
     const kr = addDays(base(jp), -10);
     const cal = makeKrCalibration(data.offset, [{ jpDate: jp, krDate: kr }]);
     const plain = dateResolver(data, null);
     const calibrated = dateResolver(data, cal);
-    const later = { krDate: null, krEstimated: null, jpDate: '2025-09-01' };
+    const later = { krDate: null, krEstimated: null, jpDate: after };
     expect(calibrated(later)).toEqual({ date: addDays(plain(later).date!, -10), estimated: true });
-    const sheet = { krDate: null, krEstimated: '2026-12-25', jpDate: '2025-09-01' };
+    const sheet = { krDate: null, krEstimated: '2026-12-25', jpDate: after };
     expect(calibrated(sheet).date).toBe('2026-12-15');
     const noJp = { krDate: null, krEstimated: '2026-12-25', jpDate: null };
     expect(calibrated(noJp)).toEqual(plain(noJp));
@@ -574,7 +600,7 @@ describe('한국 서버 일정 보정(DOM-08)', () => {
 });
 
 describe('진행 중 픽업·일정의 픽업 행(APK 108 확인)', () => {
-  const anniv = 'b-2026-12-13-40c7c1';
+  const anniv = 'b-40c7c1';
 
   it('오늘 시작·진행 중 픽업도 가챠 계획에 남는다', () => {
     const b = (start: string, end: string | null) => ({
@@ -591,7 +617,7 @@ describe('진행 중 픽업·일정의 픽업 행(APK 108 확인)', () => {
     expect(activeOrUpcoming(b('2026-12-03', '2026-12-12'), '2026-12-13')).toBe(false);
     expect(activeOrUpcoming(b('2026-12-03', null), '2026-12-13')).toBe(false);
     const on13 = buildPlanView(data, { ...sheetPlan, base: null }, [], '2026-12-13');
-    expect(on13.upcoming[0]!.id).toBe('b-2026-12-03-b61eda');
+    expect(on13.upcoming[0]!.id).toBe('b-b61eda');
     expect(on13.upcoming.map((b) => b.id)).toContain(anniv);
     const after = buildPlanView(data, { ...sheetPlan, base: null }, [], '2026-12-20');
     expect(after.upcoming.map((b) => b.id)).toContain(anniv);
@@ -615,7 +641,7 @@ describe('진행 중 픽업·일정의 픽업 행(APK 108 확인)', () => {
 
 describe('데이터 항목 고치기·되돌리기(FUT-02·03)', () => {
   const item = data.income.items.find((i) => i.id === 'scenario-login-2025-08-24-94ca60')!;
-  const bannerId = 'b-2026-12-13-40c7c1';
+  const bannerId = 'b-40c7c1';
   const R = (jewels: number) => ({ jewels, charTickets: 0, supportTickets: 0, shards: 0 });
 
   it('수입 항목: 날짜·보상을 고치면 확정일·고정 보상이 된다', () => {
@@ -729,5 +755,197 @@ describe('고치기는 바꾼 필드만 저장(리뷰 #139)', () => {
     ]).items.find((i) => i.id === item.id)!;
     expect(edited.dates).toEqual(item.dates);
     expect(edited.reward).toEqual({ kind: 'fixed', value: R(77) });
+  });
+});
+
+describe("시나리오 '뽑지 않기'·'건너뛰기'는 그 픽업 지출을 모두 비운다(리뷰 보통 18)", () => {
+  it('티켓 10·돌파석 2·직접 지정 30,000인 픽업', () => {
+    const base = buildPlanView(data, sheetPlan, [], '2026-12-10');
+    const target = base.upcoming.find((b) => base.plans[b.id]?.pull)!;
+    const plan: FuturePlan = {
+      ...sheetPlan,
+      plans: {
+        ...sheetPlan.plans,
+        [target.id]: {
+          ...base.plans[target.id]!,
+          useCharTickets: 10,
+          useStones: 2,
+          jewelsOverride: 30000,
+        },
+      },
+    };
+    const s = buildScenarios(data, plan, [], '2026-12-10', m.scenarios);
+    const cur = s.find((x) => x.id === 'current')!;
+    const rules = data.gachaRules;
+    for (const id of ['noPull', `skip:${target.id}`]) {
+      const v = s.find((x) => x.id === id)!;
+      expect(v.final.charTickets).toBeGreaterThanOrEqual(cur.final.charTickets + 10);
+      expect(v.final.shards).toBeGreaterThanOrEqual(cur.final.shards + 2 * rules.shardsPerStone);
+      expect(v.final.jewels).toBeGreaterThanOrEqual(cur.final.jewels + 30000);
+    }
+  });
+});
+
+describe('일정 보상에 수입 고치기·숨김 반영(리뷰 사소)', () => {
+  it('고친 보상이 보이고, 연결 항목을 모두 숨기면 0', () => {
+    const ev = data.events.items.find((e) => e.id === 'kr-anniv-4-5-2')!;
+    const id = ev.incomeIds[0]!;
+    const R = (jewels: number) => ({ jewels, charTickets: 0, supportTickets: 0, shards: 0 });
+    const before = eventReward(ev, '2026-12-13', data, sheetPlan, '2026-12-13').reward!;
+    const edited = {
+      income: incomeWithOverrides(data, [
+        { id: editIncomeId(id), kind: 'editIncome', target: id, reward: R(0) },
+      ]),
+    };
+    const after = eventReward(ev, '2026-12-13', edited, sheetPlan, '2026-12-13').reward!;
+    expect(after.jewels).toBeLessThan(before.jewels);
+    const hiddenAll = {
+      income: incomeWithOverrides(
+        data,
+        ev.incomeIds.map((t, i) => ({ id: `h${i}`, kind: 'hide' as const, target: t })),
+      ),
+    };
+    expect(eventReward(ev, '2026-12-13', hiddenAll, sheetPlan, '2026-12-13').reward).toEqual(R(0));
+  });
+
+  it('내가 추가한 픽업을 숨기면 목록에서 빠지고 되돌릴 수 있다', () => {
+    const own = {
+      id: 'user-banner-x',
+      kind: 'banner' as const,
+      name: '내 픽업',
+      start: '2027-01-01',
+      end: null,
+      bannerKind: 'chara' as const,
+      freePulls: 0,
+    };
+    const hide = { id: 'h1', kind: 'hide' as const, target: own.id };
+    const resolve = dateResolver(data, null);
+    expect(planBanners(data, [own], resolve).some((b) => b.id === own.id)).toBe(true);
+    expect(planBanners(data, [own, hide], resolve).some((b) => b.id === own.id)).toBe(false);
+    expect(overrideRows(data, [own, hide]).map((r) => [r.kind, r.name])).toEqual([
+      ['hidden', '내 픽업'],
+      ['added', '내 픽업'],
+    ]);
+  });
+});
+
+describe('픽업 id에서 날짜 빼기(리뷰 보통 5)', () => {
+  it('데이터 픽업 id에 날짜가 없고 겹치지 않는다', () => {
+    const ids = data.banners.items.map((b) => b.id);
+    expect(ids.filter((id) => /^b-\d{4}-/.test(id))).toEqual([]);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('옛 id로 저장된 계획·숨김·고치기가 새 id로 옮겨진다', async () => {
+    expect(stableBannerId('b-2026-12-13-40c7c1')).toBe('b-40c7c1');
+    expect(stableBannerId('scenario-login-2025-08-24-94ca60')).toBe(
+      'scenario-login-2025-08-24-94ca60',
+    );
+    const v2Plan = defineStore<FuturePlan>({
+      name: 'future.plan',
+      version: 2,
+      schema: FuturePlanSchema,
+      defaults: () => DEFAULT_PLAN,
+      migrations: { 2: (v) => v },
+    });
+    const v1Over = defineStore<FutureOverride>({
+      name: 'future.overrides',
+      kind: 'keyed',
+      version: 1,
+      schema: OverrideSchema,
+    });
+    const backend = createMemoryBackend();
+    const old = createStorage(backend);
+    await old.register([v2Plan, v1Over]);
+    const bp = { ...EMPTY_PLAN, pull: true, useCharTickets: 3 };
+    await old.single(v2Plan).set({ ...DEFAULT_PLAN, plans: { 'b-2026-12-13-40c7c1': bp } });
+    await old.keyed(v1Over).put('h1', { id: 'h1', kind: 'hide', target: 'b-2026-12-18-8d2240' });
+    await old.keyed(v1Over).put('e1', {
+      id: 'e1',
+      kind: 'editBanner',
+      target: 'b-2026-12-13-40c7c1',
+      note: '메모',
+    });
+    const app = createStorage(backend);
+    await app.register([futurePlanStore, futureOverridesStore]);
+    expect((await app.single(futurePlanStore).get()).plans).toEqual({ 'b-40c7c1': bp });
+    const rows = (await app.keyed(futureOverridesStore).list()).map((r) => r.value);
+    expect(rows.map((o) => ('target' in o ? o.target : null)).sort()).toEqual([
+      'b-40c7c1',
+      'b-8d2240',
+    ]);
+    // 새 id로 픽업 목록에 적용된다
+    const list = planBanners(data, rows, dateResolver(data, null));
+    expect(list.some((b) => b.id === 'b-8d2240')).toBe(false);
+    expect(list.find((b) => b.id === 'b-40c7c1')!.note).toBe('메모');
+  });
+});
+
+describe('UI 점검(2026-12-16) #06·#23·#26', () => {
+  const names = {
+    card: (id: string) => ({ '109701': '스틸 인 러브' })[id],
+    support: (id: string) => ({ '30264': '스테이 골드', '30265': '어드마이어 그루브' })[id],
+  };
+
+  it('#23 픽업 이름은 도감 정식 이름, 매핑이 없으면 시트 이름', () => {
+    const view = buildPlanView(data, sheetPlan, [], '2026-12-13');
+    const b = view.banners.find((x) => x.id === 'b-40c7c1')!;
+    expect(pickupTitle(b, names)).toBe('스틸 인 러브, 어드마이어 그루브, 스테이 골드');
+    expect(pickupTitle(b, null)).toBe(b.name);
+    expect(pickupTitle({ ...b, targets: { cards: [], supports: [] } }, names)).toBe(b.name);
+  });
+
+  it('#06 레일: 1년 치 픽업을 모두 켜도 라벨은 겹치지 않게 최대 5개', () => {
+    const base = buildPlanView(data, sheetPlan, [], '2026-12-13');
+    const allOn: FuturePlan = {
+      ...sheetPlan,
+      plans: Object.fromEntries(
+        base.upcoming.map((b) => [b.id, { ...base.plans[b.id]!, pull: true }]),
+      ),
+    };
+    const view = buildPlanView(data, allOn, [], '2026-12-13');
+    const marks = railMarkers(view, names);
+    const labeled = marks.filter((x) => x.label);
+    expect(labeled).toEqual(marks);
+    expect(railMarkers(view, names, 2).length).toBeLessThanOrEqual(2);
+    expect(labeled.length).toBeGreaterThan(1);
+    expect(labeled.length).toBeLessThanOrEqual(5);
+    const at = labeled.map((x) => x.at).sort((a, b) => a - b);
+    const length = (Date.parse(view.horizon) - Date.parse(view.base)) / 86_400_000;
+    for (let i = 1; i < at.length; i++)
+      expect(at[i]! - at[i - 1]!).toBeGreaterThanOrEqual(length / 5);
+    // 잔액이 모자라는 픽업은 먼저 라벨을 단다
+    const short = view.projections.find((p) => p.after.jewels < 0);
+    if (short) expect(marks.find((x) => x.bannerId === short.bannerId)!.label).not.toBe('');
+  });
+
+  it('#06 레일: 아무것도 켜지 않으면 다음 픽업 하나만', () => {
+    const view = buildPlanView(data, { ...sheetPlan, plans: {} }, [], '2026-12-13');
+    const marks = railMarkers(view, names);
+    expect(marks).toHaveLength(1);
+    expect(marks[0]!.label).not.toBe('');
+  });
+
+  it('#06 잔액 부족은 이어지는 구간 하나로', () => {
+    const v = (date: string, value: number) => ({ date, value });
+    expect(
+      negativeRuns([
+        v('2026-12-13', 10),
+        v('2026-12-14', -1),
+        v('2026-12-15', -5),
+        v('2026-12-16', 3),
+        v('2026-12-17', -2),
+      ]),
+    ).toEqual([
+      { from: '2026-12-14', to: '2026-12-15' },
+      { from: '2026-12-17', to: '2026-12-17' },
+    ]);
+  });
+
+  it('#26 날짜 표기 하나: 같은 해는 월·일, 다른 해는 두 자리 연도', () => {
+    expect(fmtDate('2026-12-15', '2026-12-13')).toBe('12월 15일');
+    expect(fmtDate('2027-01-08', '2026-12-13')).toBe('27년 1월 8일');
+    expect(m.plan.ongoing('2027-01-08', '2026-12-13')).toBe('진행 중, 27년 1월 8일까지');
+    expect(m.purchase.range('2026-12-20', null)).toBe('26년 12월 20일 ~ 계속');
   });
 });

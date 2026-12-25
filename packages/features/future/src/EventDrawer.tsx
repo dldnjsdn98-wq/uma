@@ -1,0 +1,107 @@
+import { intents } from '@uma/runtime';
+import { Badge, Button, Drawer, toast } from '@uma/ui';
+import { loadCoursesIndex } from './data.ts';
+import type { EventRow } from './event-rows.ts';
+import { fmtDate, m } from './messages.ts';
+import { estimatedTip, goalTargetFor } from './model.ts';
+import { RewardCell } from './rewards.tsx';
+
+/** 일정 상세 드로어. 챔피언스 미팅·리그 오브 히어로스는 목표로 보낼 수 있다 */
+export function EventDrawer({
+  row: sel,
+  today,
+  onClose,
+}: {
+  row: EventRow | null;
+  today: string;
+  onClose: () => void;
+}) {
+  const canSetGoal = intents.has('goal.setActive');
+  const setGoal = async (r: EventRow) => {
+    // goal.setActive는 GoalTarget을 받는다(T06 계약): 경기장·거리·마장으로 코스를 찾아 보낸다
+    const race = goalTargetFor(r.e, await loadCoursesIndex());
+    if (!race) return;
+    await intents.send('goal.setActive', { race, name: r.e.name });
+    toast.success(m.actions.goalSet);
+  };
+  return (
+    <Drawer
+      open={!!sel}
+      onClose={onClose}
+      title={sel?.e.name ?? ''}
+      titleExtra={sel?.estimated ? <Badge tone="warn">{m.badge.estimated}</Badge> : undefined}
+      footer={
+        sel &&
+        canSetGoal &&
+        sel.e.course?.distance != null &&
+        (sel.e.kind === 'champions-meeting' || sel.e.kind === 'league-of-heroes') ? (
+          <Button variant="primary" icon="target" onClick={() => void setGoal(sel)}>
+            {m.actions.setGoal}
+          </Button>
+        ) : undefined
+      }
+    >
+      {sel && <EventDetail row={sel} today={today} />}
+    </Drawer>
+  );
+}
+
+function EventDetail({ row: r, today }: { row: EventRow; today: string }) {
+  const { e } = r;
+  return (
+    <dl class="future-dl">
+      <dt>{m.events.date}</dt>
+      <dd>
+        {fmtDate(r.date, today)}
+        {r.end ? ` ~ ${fmtDate(r.end, today)}` : ''}
+        {r.estimated ? ` (${m.events.approx})` : ''}
+      </dd>
+      {r.estimated && (
+        <>
+          <dt>{m.badge.basis}</dt>
+          <dd>{estimatedTip(e.dates)}</dd>
+        </>
+      )}
+      {e.dates.jpDate && (
+        <>
+          <dt>{m.events.jpDate}</dt>
+          <dd>{fmtDate(e.dates.jpDate, today)}</dd>
+        </>
+      )}
+      {e.nameJa && e.nameJa !== e.name && (
+        <>
+          <dt>{m.events.name}</dt>
+          <dd lang="ja">{e.nameJa}</dd>
+        </>
+      )}
+      {(e.course || e.summary) && (
+        <>
+          <dt>{m.events.summary}</dt>
+          <dd>
+            {e.course && (
+              <div>{m.events.course(e.course.trackName, e.course.ground, e.course.distance)}</div>
+            )}
+            {e.summary && <div lang={e.nameJa ? 'ja' : undefined}>{e.summary}</div>}
+          </dd>
+        </>
+      )}
+      <dt>{m.events.reward}</dt>
+      <dd>
+        <RewardCell r={r} named />
+      </dd>
+      <dt>{m.events.source}</dt>
+      <dd>
+        {e.sources.map((s, i) =>
+          s.url ? (
+            <a key={i} href={s.url} target="_blank" rel="noopener noreferrer">
+              {s.name}
+            </a>
+          ) : (
+            <span key={i}>{s.name}</span>
+          ),
+        )}
+        {e.sources[0]?.checkedAt && <small> ({e.sources[0].checkedAt})</small>}
+      </dd>
+    </dl>
+  );
+}

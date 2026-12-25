@@ -15,16 +15,20 @@ import com.getcapacitor.annotation.CapacitorPlugin
 class OverlayPlugin : Plugin() {
     private val main = Handler(Looper.getMainLooper())
 
+    private val onOutlinesLost: () -> Unit = { notifyListeners("outlinesLost", JSObject()) }
+
     override fun load() {
         OverlayController.onPanelMessage = { json ->
             notifyListeners("message", JSObject().put("message", json))
         }
         OverlayController.onStateChange = { notifyListeners("state", stateObject()) }
+        OutlineOverlay.onLost = onOutlinesLost
     }
 
     override fun handleOnDestroy() {
         OverlayController.onPanelMessage = null
         OverlayController.onStateChange = null
+        if (OutlineOverlay.onLost === onOutlinesLost) OutlineOverlay.onLost = null
     }
 
     private fun ui(call: PluginCall, block: () -> Unit) {
@@ -93,6 +97,27 @@ class OverlayPlugin : Plugin() {
     fun setClickThrough(call: PluginCall) = ui(call) {
         OverlayController.setClickThrough(call.getBoolean("on", false) == true)
         call.resolve()
+    }
+
+    /** 게임 화면 위 테두리(TRN-12): outlines [{ rect: { x, y, w, h }, tone, label }], 빈 목록이면 지운다 → { drawn } */
+    @PluginMethod
+    fun setOutlines(call: PluginCall) = ui(call) {
+        val list = call.getArray("outlines")?.toList<org.json.JSONObject>().orEmpty().map { o ->
+            val r = o.getJSONObject("rect")
+            OutlineRequest(
+                r.getDouble("x"),
+                r.getDouble("y"),
+                r.getDouble("w"),
+                r.getDouble("h"),
+                required = o.optString("tone") == "required",
+                label = o.optString("label").take(LABEL_MAX),
+            )
+        }
+        call.resolve(JSObject().put("drawn", OutlineOverlay.set(context, list)))
+    }
+
+    private companion object {
+        const val LABEL_MAX = 8
     }
 
     @PluginMethod

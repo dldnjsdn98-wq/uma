@@ -4,9 +4,9 @@ import {
   addGoal,
   applySetActive,
   createGoal,
+  evictedGoals,
   MAX_GOALS,
   runnerOptions,
-  removeGoal,
   sameTarget,
   setBalanceRule,
   setSkillMark,
@@ -30,6 +30,24 @@ describe('목표 목록', () => {
     expect(goalStore.schema.safeParse({ activeId: g.id, goals: [g] }).success).toBe(true);
   });
 
+  it('createGoal: 고른 가치 평가 방식을 저장하고, 없으면 자동', () => {
+    const input = { name: 'g', target: cm('cm39'), pace: '2' as const };
+    expect(createGoal({ ...input, valuator: 'heuristic' }, T).valuator).toBe('heuristic');
+    expect(createGoal(input, T).valuator).toBe('auto');
+  });
+
+  it('evictedGoals: 상한으로 밀려난 목표를 알려 준다(알림용)', () => {
+    let s = empty();
+    for (let i = 0; i < MAX_GOALS; i++)
+      s = addGoal(s, createGoal({ name: `g${i}`, target: cm(`c${i}`), pace: '2' }, T));
+    const before = s.goals;
+    const next = addGoal(s, createGoal({ name: 'new', target: cm('new'), pace: '2' }, T));
+    const gone = evictedGoals(before, new Set(next.goals.map((g) => g.id)));
+    expect(gone).toHaveLength(1);
+    expect(next.goals.some((g) => g.id === gone[0]!.id)).toBe(false);
+    expect(evictedGoals(next.goals, new Set(next.goals.map((g) => g.id)))).toEqual([]);
+  });
+
   it('addGoal은 현재 목표로 만들고, 상한을 넘으면 가장 오래된 목표를 뺀다', () => {
     let s = empty();
     for (let i = 0; i < MAX_GOALS + 2; i++)
@@ -40,15 +58,6 @@ describe('목표 목록', () => {
     expect(s.goals).toHaveLength(MAX_GOALS);
     expect(s.goals.map((g) => g.name)).not.toContain('g0');
     expect(s.activeId).toBe(s.goals.at(-1)!.id);
-  });
-
-  it('removeGoal: 현재 목표를 지우면 첫 목표로', () => {
-    let s = addGoal(empty(), createGoal({ name: 'a', target: cm('a'), pace: '2' }, T));
-    s = addGoal(s, createGoal({ name: 'b', target: cm('b'), pace: '2' }, T));
-    const b = s.activeId!;
-    s = removeGoal(s, b);
-    expect(s.activeId).toBe(s.goals[0]!.id);
-    expect(removeGoal(s, s.activeId!).activeId).toBeNull();
   });
 
   it('sameTarget', () => {
@@ -89,6 +98,35 @@ describe('goal.setActive({ race })', () => {
     let s = applySetActive(empty(), { race: cm('cm40'), pace: '2' }, defaults, T);
     s = applySetActive(s, { race: cm('cm40'), pace: '4' }, defaults, T);
     expect(s.goals.map((g) => g.pace)).toEqual(['2', '4']);
+  });
+
+  it('주자를 주면 새 목표에 주자를 넣는다', () => {
+    const s = applySetActive(empty(), { race: cm('cm40'), runnerCardId: '100101' }, defaults, T);
+    expect(s.goals[0]!.runnerCardId).toBe('100101');
+  });
+
+  it('주자: 같은 주자 목표 → 주자 미정 목표(주자를 채움) 순, 다른 주자 목표만 있으면 새로 만든다', () => {
+    let s = applySetActive(empty(), { race: cm('cm40'), pace: '2' }, defaults, T);
+    const open = s.goals[0]!.id;
+    s = applySetActive(s, { race: cm('cm40'), pace: '2', runnerCardId: 'a1' }, defaults, T);
+    expect(s.goals).toHaveLength(1);
+    expect(s.activeId).toBe(open);
+    expect(s.goals[0]!.runnerCardId).toBe('a1');
+    s = applySetActive(s, { race: cm('cm40'), pace: '2', runnerCardId: 'b2' }, defaults, T);
+    expect(s.goals.map((g) => g.runnerCardId)).toEqual(['a1', 'b2']);
+    const b = s.activeId;
+    s = applySetActive(s, { race: cm('cm40'), pace: '2', runnerCardId: 'a1' }, defaults, T);
+    expect(s.activeId).toBe(open);
+    s = applySetActive(s, { race: cm('cm40'), pace: '2', runnerCardId: 'b2' }, defaults, T);
+    expect(s.activeId).toBe(b);
+    expect(s.goals).toHaveLength(2);
+  });
+
+  it('주자를 주지 않으면 주자와 상관없이 같은 대상 목표를 쓰고 주자를 바꾸지 않는다', () => {
+    let s = applySetActive(empty(), { race: cm('cm40'), runnerCardId: 'a1' }, defaults, T);
+    s = applySetActive(s, { race: cm('cm40') }, defaults, T);
+    expect(s.goals).toHaveLength(1);
+    expect(s.goals[0]!.runnerCardId).toBe('a1');
   });
 });
 

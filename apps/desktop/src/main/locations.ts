@@ -86,3 +86,16 @@ export function resolveDataDir(baseDir: string, cfg: DesktopConfig): ResolvedDat
     };
   }
 }
+
+/**
+ * 시작 때 쓸 데이터 폴더. 단일 인스턴스 잠금을 얻은 첫 인스턴스(primary)만 예약된 이동을 실행한다.
+ * 두 번째 인스턴스는 곧 꺼지므로 아무것도 옮기거나 저장하지 않는다(열려 있는 프로필을 복사하지 않게).
+ */
+export function startupDataDir(
+  baseDir: string,
+  cfg: DesktopConfig,
+  primary: boolean,
+): ResolvedData {
+  if (!primary) return { dataDir: cfg.dataDir ?? baseDir, config: cfg, changed: false };
+  return resolveDataDir(baseDir, cfg);
+}

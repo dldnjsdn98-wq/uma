@@ -199,12 +199,18 @@ describe('휴리스틱만 쓴 샘플 3코스(검토표, 실측이 생긴 뒤에�
   });
 });
 
+// 코스마다 프로필을 두 번 계산해 모두 1~2초 걸린다. 한 테스트로 묶으면 부하가 있을 때 제한 시간을 넘어 코스별로 나눈다
+const marginCourses = (await client.load('marginsIndex')).items.map((i) => i.courseKey);
+
 describe('실측 마신차가 있는 모든 코스(T06b)', () => {
-  it('목표 코스에 마신차 파일이 있으면 수집값을 먼저 쓴다(레이스·직접 입력 목표)', async () => {
-    const base = await loadBase();
-    const index = await client.load('marginsIndex');
-    expect(index.items.length).toBeGreaterThan(1);
-    for (const { courseKey } of index.items) {
+  it('실측 코스가 여럿이다', () => {
+    expect(marginCourses.length).toBeGreaterThan(1);
+  });
+
+  it.each(marginCourses)(
+    '코스 %s: 마신차 파일이 있으면 수집값을 먼저 쓴다(레이스·직접 입력 목표)',
+    async (courseKey) => {
+      const base = await loadBase();
       const m = (await client.margins(courseKey))!;
       const course = base.courses.items.find((c) => c.courseKey === courseKey)!;
       const targets: Goal['target'][] = [
@@ -239,8 +245,8 @@ describe('실측 마신차가 있는 모든 코스(T06b)', () => {
             6,
           );
       }
-    }
-  });
+    },
+  );
 });
 
 describe('공략 반영(T08 GuideFile v3, 2단계 계산)', () => {
@@ -289,6 +295,53 @@ describe('최종 주자(runnerCardId)', () => {
     expect(valuationOf(without, uniqueId)?.obtainable).toBe(false);
     expect(valuationOf(p, uniqueId)).toMatchObject({ obtainable: true });
     expect(valuationOf(p, uniqueId)!.reasons).toContainEqual({ code: 'runner' });
+  });
+});
+
+describe('목표 주자의 고유·진화가 요구하는 스킬(D117)', () => {
+  /** 스틸 인 러브: 고유와 진화가 '충동'을 쓴 뒤에 발동한다 */
+  const STILL = '109701';
+  const URGE = '203781';
+  const profile = async (g: Goal) => buildGoalProfile(g, await goalData(g))!;
+
+  it('1월 챔미 선입 스틸 인 러브: 충동이 핵심이고 이유가 나온다', async () => {
+    const p = await profile({ ...goal('cm40', '3'), runnerCardId: STILL });
+    const v = valuationOf(p, URGE)!;
+    expect(v.grade).toBe('core');
+    expect(v.rank).toBe(1); // 핵심 표(상위 10개)에서 잘리지 않는다
+    expect(v.reasons).toContainEqual({
+      code: 'runner-trigger',
+      skillIds: ['100971', '109701111', '109701211', '109701221'],
+      kinds: ['unique', 'evolution'],
+    });
+    expect(p.skills.filter((s) => s.reasons.some((r) => r.code === 'runner-trigger'))).toEqual([v]);
+  });
+
+  it('공략이 있어도 핵심이고, 제외하면 그대로 제외된다', async () => {
+    const g = { ...goal('cm40', '3'), runnerCardId: STILL };
+    const data = await goalData(g);
+    const guide = {
+      guideKey: 'k',
+      itemId: 'i',
+      prioritizedSkillIds: ['200331', '200332'],
+      prioritySource: 'guide' as const,
+      accelMin: null,
+    };
+    expect(valuationOf(buildGoalProfile(g, { ...data, guide })!, URGE)!.grade).toBe('core');
+    const excluded = { ...g, adjustments: { ...g.adjustments, excluded: [URGE] } };
+    expect(valuationOf(buildGoalProfile(excluded, data)!, URGE)!.grade).toBe('none');
+  });
+
+  it('주자가 없거나 이 대회·각질에서 쓸 수 없으면 올리지 않는다', async () => {
+    for (const g of [
+      goal('cm40', '3'),
+      { ...goal('cm40', '2'), runnerCardId: STILL }, // 충동은 선입만
+      { ...goal('cm41', '3'), runnerCardId: STILL }, // 단거리: 요구하는 효과가 발동하지 않는다
+    ]) {
+      const v = valuationOf(await profile(g), URGE)!;
+      expect(v.grade).toBe('none');
+      expect(v.reasons.some((r) => r.code === 'runner-trigger')).toBe(false);
+    }
   });
 });
 

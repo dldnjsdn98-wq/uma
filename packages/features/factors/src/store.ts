@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineStore } from '@uma/storage';
-import { FactorCriteria, FactorIndividual } from '@uma/schema/factors';
+import { FactorCriteria, FactorIndividual, FactorRaising } from '@uma/schema/factors';
 
 /** 인자 개체(키 = 개체 id). 개체 하나 = 레코드 하나 */
 export const individualsStore = defineStore<FactorIndividual>({
@@ -8,6 +8,14 @@ export const individualsStore = defineStore<FactorIndividual>({
   name: 'factors.individuals',
   version: 1,
   schema: FactorIndividual,
+});
+
+/** 키운 정보(FAC-12, 키 = 개체 id). 개체 레코드의 형식을 바꾸지 않으려고 따로 둔다 */
+export const raisingsStore = defineStore<FactorRaising>({
+  kind: 'keyed',
+  name: 'factors.raisings',
+  version: 1,
+  schema: FactorRaising,
 });
 
 export const SORTS = ['score', 'status', 'updated', 'name'] as const;
@@ -21,6 +29,8 @@ export const factorPrefs = z.object({
   passOnly: z.boolean(),
   /** 비교에 고른 개체 id */
   compare: z.array(z.string()).max(20),
+  /** 겹침 표에 목표에 도움이 안 되는 스킬도 보이기(FAC-12). 예전 저장값에는 없다 */
+  showUnneeded: z.boolean().optional(),
 });
 export type FactorPrefs = z.infer<typeof factorPrefs>;
 
@@ -38,11 +48,18 @@ export const prefsStore = defineStore<FactorPrefs>({
 });
 
 /** 임시 입력(FAC-07): 하나만 둔다. 사진은 소유자 `factors:draft`로 잡는다 */
-export const draftStore = defineStore<{ individual: FactorIndividual | null }>({
+export const draftStore = defineStore<{
+  individual: FactorIndividual | null;
+  /** 영수증(T11)으로 보낸 개체 id. 돌아온 합성본은 임시 입력이 이 개체일 때만 붙인다 */
+  receiptsFor?: string;
+}>({
   kind: 'single',
   name: 'factors.draft',
   version: 1,
-  schema: z.object({ individual: FactorIndividual.nullable() }),
+  schema: z.object({
+    individual: FactorIndividual.nullable(),
+    receiptsFor: z.string().max(100).optional(),
+  }),
   defaults: () => ({ individual: null }),
 });
 

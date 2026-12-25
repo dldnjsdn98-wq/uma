@@ -2,7 +2,6 @@
  * 화면 인식 측정 도구(T04): 녹화(합성 또는 실제)를 @uma/capture 파이프라인에 그대로 흘려 정확도를 잰다.
  * 브라우저 Worker 대신 같은 분석기(createFrameAnalyzer)를 Node에서 직접 돌린다.
  */
-import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -20,6 +19,7 @@ import {
   localAnalyzer,
   registerDefaultRecognizers,
   type RecognitionEvent,
+  type SamplerOptions,
   type SupportName,
 } from '@uma/capture';
 import {
@@ -35,10 +35,12 @@ import {
 import type { NormRect, ScreenProfile } from '@uma/schema/capture';
 import type { CaptureScenario, ScenarioTruth } from '../../../fixtures/capture/screens.mjs';
 
+export { hasKoreanFont } from '../../../fixtures/shared/korean-font.ts';
+
 const require = createRequire(import.meta.url);
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const VISION = path.join(ROOT, 'packages/assets/vision');
-export const RECORDINGS = path.join(ROOT, 'fixtures/capture/recordings');
+const RECORDINGS = path.join(ROOT, 'fixtures/capture/recordings');
 
 /**
  * 합성 화면 전용 프로필(fixtures/capture/synthetic-profiles.json) + 폰 프로필. 합성 녹화는 이 틀로 그린다.
@@ -77,19 +79,17 @@ export function readTemplates(kind: 'cards' | 'supports'): OrbTemplateView[] {
   return list;
 }
 
-export const hasKoreanFont = (() => {
-  try {
-    return execSync('fc-list :lang=ko', { encoding: 'utf8' }).trim().length > 0;
-  } catch {
-    return false;
-  }
-})();
-
 export function nodeOcr(): OcrEngine {
-  const langPath = path.join(
-    path.dirname(require.resolve('@tesseract.js-data/kor/package.json')),
-    '4.0.0_best_int',
-  );
+  // 앱처럼 한글·영문 학습 데이터를 한 폴더에 둔다
+  const langPath = fs.mkdtempSync(path.join(os.tmpdir(), 'uma-ocr-'));
+  for (const lang of ['kor', 'eng'])
+    fs.copyFileSync(
+      path.join(
+        path.dirname(require.resolve(`@tesseract.js-data/${lang}/package.json`)),
+        `4.0.0_best_int/${lang}.traineddata.gz`,
+      ),
+      path.join(langPath, `${lang}.traineddata.gz`),
+    );
   return createTesseractOcr({
     createWorker: createWorker as unknown as TesseractCreateWorker,
     workerOptions: { langPath, gzip: true, cachePath: os.tmpdir(), cacheMethod: 'none' },
@@ -118,6 +118,8 @@ export async function runFrames(
     profiles?: readonly ScreenProfile[];
     /** 게임 영역 후보(실기기 안전 영역 등) */
     areaCandidates?: readonly NormRect[];
+    /** 샘플러 설정(기본 초당 3장, 비슷한 프레임은 건너뜀) */
+    sampler?: SamplerOptions;
     /** 진단 줄 받기(숫자·id만) */
     debug?: (line: string) => void;
   } = {},
@@ -143,7 +145,7 @@ export async function runFrames(
       ...(o.factorNames ? { factorNames: o.factorNames } : {}),
       ...(o.supportNames ? { supportNames: o.supportNames } : {}),
     },
-    sampler: { fps: 3 },
+    sampler: { fps: 3, ...o.sampler },
     ...(o.debug ? { debug: () => o.debug! } : {}),
     onEvent: (e) => events.push(e),
     onFrame: (info, s) => {

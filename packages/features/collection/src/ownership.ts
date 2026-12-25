@@ -1,5 +1,5 @@
 /**
- * 보유 판정·수정 규칙(순수 함수). DOM-07: 육성 카드는 체크한 것만, 서포트는 R·SR 항상 보유, SSR은 체크한 것만.
+ * 보유 판정·수정 규칙(순수 함수). DOM-07: 육성 카드는 체크한 것만, 서포트는 한국에 나온 R·SR은 보유(`assumed.ts`), SSR은 체크한 것만.
  * 돌파 미입력(null)은 계산에서 0돌로 본다(총괄 확정, docs/06 4장. 02 문서 4.1.1의 "풀돌 취급"을 대체).
  */
 import type { LimitBreak } from '@uma/schema';
@@ -72,6 +72,34 @@ export interface OwnershipDiff {
   supports: readonly { id: string; limitBreak: LimitBreak }[];
 }
 
+/**
+ * intent payload를 런타임에 정리한다(다른 기능·인식 결과에서 오므로 타입만 믿지 않는다).
+ * - id가 문자열이 아닌 항목은 뺀다.
+ * - 돌파가 0~4 정수가 아니면 "모름"(null)으로 본다. 값 하나 때문에 diff 전체가 거부되지 않게 한다.
+ */
+export function sanitizeOwnershipDiff(raw: unknown): OwnershipDiff {
+  const r = (raw ?? {}) as { cards?: unknown; supports?: unknown };
+  const cards = Array.isArray(r.cards)
+    ? r.cards.filter((id): id is string => typeof id === 'string' && id !== '')
+    : [];
+  const supports: { id: string; limitBreak: LimitBreak }[] = [];
+  if (Array.isArray(r.supports)) {
+    for (const s of r.supports as unknown[]) {
+      const { id, limitBreak } = (s ?? {}) as { id?: unknown; limitBreak?: unknown };
+      if (typeof id !== 'string' || !id) continue;
+      const lb =
+        typeof limitBreak === 'number' &&
+        Number.isInteger(limitBreak) &&
+        limitBreak >= 0 &&
+        limitBreak <= 4
+          ? (limitBreak as LimitBreak)
+          : null;
+      supports.push({ id, limitBreak: lb });
+    }
+  }
+  return { cards, supports };
+}
+
 export interface ApplyResult {
   state: OwnershipState;
   /** 새로 보유한 카드·SSR 수 */
@@ -135,24 +163,30 @@ export interface SupportFilter {
   limitBreak: LimitBreakFilter;
 }
 
-/** 서포트 보유 상태: undefined = 미보유, R·SR은 항상 { limitBreak: 4, assumed: true } */
+/** 보유한 서포트의 상태. 미보유는 undefined */
+export interface SupportStatus {
+  limitBreak: LimitBreak;
+  /** 등록한 것이 아니라 가정한 보유(나온 R·SR, 풀돌) */
+  assumed: boolean;
+}
+
+/** 서포트 보유 상태. assumed: 체크하지 않아도 보유로 치는 카드인지(`isAssumedOwned`) */
 export function supportStatus(
-  s: { rarity: number },
+  s: { id: string },
   lbById: ReadonlyMap<string, LimitBreak>,
-  id: string,
-): { limitBreak: LimitBreak; assumed: boolean } | undefined {
-  if (s.rarity < SSR) return { limitBreak: 4, assumed: true };
-  return lbById.has(id) ? { limitBreak: lbById.get(id)!, assumed: false } : undefined;
+  assumed: boolean,
+): SupportStatus | undefined {
+  if (assumed) return { limitBreak: 4, assumed: true };
+  return lbById.has(s.id) ? { limitBreak: lbById.get(s.id)!, assumed: false } : undefined;
 }
 
 export function matchSupportFilter(
   s: SupportLike,
-  lbById: ReadonlyMap<string, LimitBreak>,
+  st: SupportStatus | undefined,
   f: SupportFilter,
 ): boolean {
   if (f.types.length && !f.types.includes(s.type)) return false;
   if (f.rarity !== null && s.rarity !== f.rarity) return false;
-  const st = supportStatus(s, lbById, s.id);
   if (f.owned === 'owned' && !st) return false;
   if (f.owned === 'unowned' && st) return false;
   if (f.limitBreak !== 'all') {

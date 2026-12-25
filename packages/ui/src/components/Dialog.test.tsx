@@ -2,7 +2,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
+import { Drawer } from './Drawer.tsx';
 import { Dialog, openDialogCount } from './Dialog.tsx';
+import { Picker } from './Picker.tsx';
 
 function Nested() {
   const [outer, setOuter] = useState(false);
@@ -117,5 +119,53 @@ describe('Dialog', () => {
     );
     fireEvent.mouseDown(document.querySelector('.uma-dialog-backdrop')!);
     expect(closed).toBe(1);
+  });
+
+  it('대화상자 안 선택기에서 ESC는 검색어만 지우고, 한 번 더 누르면 대화상자를 닫는다', () => {
+    function WithPicker() {
+      const [open, setOpen] = useState(true);
+      return (
+        <Dialog open={open} onClose={() => setOpen(false)} title="고르기">
+          <Picker
+            label="말 검색"
+            options={[{ value: 'a', label: '스페셜 위크' }]}
+            value={null}
+            onChange={() => {}}
+          />
+        </Dialog>
+      );
+    }
+    render(<WithPicker />);
+    const input = screen.getByRole('combobox', { name: '말 검색' });
+    input.focus();
+    fireEvent.input(input, { target: { value: '스페' } });
+    esc();
+    expect((input as HTMLInputElement).value).toBe('');
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+    esc();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('드로어 옆에 뜬 확인 대화상자는 자기 제목으로 읽힌다(id가 겹치지 않음)', () => {
+    function Host() {
+      const [confirm, setConfirm] = useState(false);
+      return (
+        <div>
+          <Drawer open onClose={() => {}} title="상세">
+            <button onClick={() => setConfirm(true)}>삭제</button>
+          </Drawer>
+          <Dialog open={confirm} onClose={() => {}} title="삭제할까요?">
+            <button>확인</button>
+          </Dialog>
+        </div>
+      );
+    }
+    render(<Host />);
+    fireEvent.click(screen.getByText('삭제'));
+    // aria-labelledby가 실제로 가리키는 글자로 찾는다
+    expect(screen.getAllByRole('dialog', { name: '상세' })).toHaveLength(1);
+    expect(screen.getAllByRole('dialog', { name: '삭제할까요?' })).toHaveLength(1);
+    const ids = [...document.querySelectorAll('[id]')].map((e) => e.id);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });

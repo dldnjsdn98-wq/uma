@@ -29,6 +29,10 @@ class OverlayPrefs(ctx: Context) {
     var clickThroughHintShown: Boolean
         get() = sp.getBoolean("clickThroughHintShown", false)
         set(v) = sp.edit().putBoolean("clickThroughHintShown", v).apply()
+    /** 인식 중에 버블을 끌어서 처음 닫았을 때 "인식은 계속돼요"를 한 번 알렸는지 */
+    var closeHintShown: Boolean
+        get() = sp.getBoolean("closeHintShown", false)
+        set(v) = sp.edit().putBoolean("closeHintShown", v).apply()
     var opacity: Float
         get() = sp.getFloat("opacity", 0.94f)
         set(v) = sp.edit().putFloat("opacity", v).apply()

@@ -53,6 +53,16 @@
       "checkedAt": "2026-12-11"
     },
     {
+      "target": "skill",
+      "id": "92111091",
+      "set": {
+        "cost": 200
+      },
+      "reason": "계승 스킬인데 원본(GameTora)에 비용이 없다. 한국 서버 스킬 획득 화면에서 힌트 Lv1(10% OFF)에 180이라 기본 비용은 200이고, 다른 계승 스킬 269개와 같다",
+      "source": "한국 서버 실기기 화면(APK 129 점검, docs/reviews/2026-12-24-APK129-실기기-점검.md D189)",
+      "checkedAt": "2026-12-24"
+    },
+    {
       "target": "card",
       "id": "109701",
       "set": {
@@ -121,6 +131,161 @@
       "reason": "한국 출시일 2026-12-13. 어드마이어 그루브 [트레센 학원] R — 보도자료에 R 카드 언급은 없고, 같은 캐릭터 SSR(30265)과 일본 출시일(2025-08-24)이 같아 보도자료의 12-13 일정에서 추론(총괄 승인). 이전 빌드는 인벤 목록 확인일(12-11)로 잘못 당겨졌음",
       "source": "카카오게임즈 보도자료(인벤 2026-12-11 게시) https://www.inven.co.kr/webzine/news/?news=324509 의 SSR 30265 일정에서 추론 — T14 제보",
       "checkedAt": "2026-12-12"
+    },
+    {
+      "target": "card",
+      "id": "108802",
+      "set": {
+        "dates.krDate": "2026-11-19"
+      },
+      "reason": "한국 출시일 2026-11-19(픽업 시작일). 사토노 크라운 [맑은 섬에 핀 아름다운 꽃]. 격차 모델 예상일과 같다",
+      "source": "우마무스메 공식 카페 12월 스케줄(2026-11-26, 인벤에 옮긴 글 https://www.inven.co.kr/board/uma/5848/876)",
+      "checkedAt": "2026-12-22"
+    },
+    {
+      "target": "card",
+      "id": "108902",
+      "set": {
+        "dates.krDate": "2026-11-19"
+      },
+      "reason": "한국 출시일 2026-11-19(픽업 시작일). 슈발 그랑 [잔잔한 여름의 네이비 드롭]. 격차 모델 예상일과 같다",
+      "source": "우마무스메 공식 카페 12월 스케줄(2026-11-26, 인벤에 옮긴 글 https://www.inven.co.kr/board/uma/5848/876)",
+      "checkedAt": "2026-12-22"
+    },
+    {
+      "target": "support",
+      "id": "30261",
+      "set": {
+        "dates.krDate": "2026-11-19"
+      },
+      "reason": "한국 출시일 2026-11-19(픽업 시작일). 윈 바리아시옹 [수면의 프린시펄] SSR. 격차 모델 예상일과 같다",
+      "source": "우마무스메 공식 카페 12월 스케줄(2026-11-26, 인벤에 옮긴 글 https://www.inven.co.kr/board/uma/5848/876)",
+      "checkedAt": "2026-12-22"
+    },
+    {
+      "target": "support",
+      "id": "10131",
+      "set": {
+        "dates.krDate": "2026-11-19"
+      },
+      "reason": "한국 출시일 2026-11-19(픽업 시작일). 윈 바리아시옹 [트레센 학원] R. 격차 모델 예상일과 같다",
+      "source": "우마무스메 공식 카페 12월 스케줄(2026-11-26, 인벤에 옮긴 글 https://www.inven.co.kr/board/uma/5848/876)",
+      "checkedAt": "2026-12-22"
+    },
+    {
+      "target": "support",
+      "id": "30262",
+      "set": {
+        "dates.krDate": "2026-11-19"
+      },
+      "reason": "한국 출시일 2026-11-19(픽업 시작일). 두라멘테 [Tranquillo] SSR. 격차 모델 예상일과 같다",
+      "source": "우마무스메 공식 카페 12월 스케줄(2026-11-26, 인벤에 옮긴 글 https://www.inven.co.kr/board/uma/5848/876)",
+      "checkedAt": "2026-12-22"
+    },
+    {
+      "target": "card",
+      "id": "109102",
+      "set": {
+        "dates.krDate": "2026-12-03"
+      },
+      "reason": "한국 출시일 2026-12-03(픽업 시작일). 비블로스 [Éclat d'été]. 격차 모델 예상일과 같다",
+      "source": "카카오게임즈 보도자료(인벤 뉴스 https://www.inven.co.kr/webzine/news/?news=324162)",
+      "checkedAt": "2026-12-22"
+    },
+    {
+      "target": "card",
+      "id": "109302",
+      "set": {
+        "dates.krDate": "2026-12-18"
+      },
+      "reason": "한국 출시일 2026-12-18(픽업 시작일). 케이에스 미라클 [가을빛 안단테]. 격차 모델 예상일과 같다",
+      "source": "우마무스메 공식 카페 12월 스케줄(2026-11-26, 인벤에 옮긴 글 https://www.inven.co.kr/board/uma/5848/876)",
+      "checkedAt": "2026-12-22"
+    },
+    {
+      "target": "card",
+      "id": "110602",
+      "set": {
+        "dates.krDate": "2026-12-18"
+      },
+      "reason": "한국 출시일 2026-12-18(픽업 시작일). 히시 미라클 [해피・리틀・노츠]. 격차 모델 예상일과 같다",
+      "source": "우마무스메 공식 카페 12월 스케줄(2026-11-26, 인벤에 옮긴 글 https://www.inven.co.kr/board/uma/5848/876)",
+      "checkedAt": "2026-12-22"
+    },
+    {
+      "target": "support",
+      "id": "30267",
+      "set": {
+        "dates.krDate": "2026-12-18"
+      },
+      "reason": "한국 출시일 2026-12-18(픽업 시작일). 칼스톤 라이트 오 [칼스톤 라이트 오, 고양이입니다] SSR. 격차 모델 예상일과 같다",
+      "source": "우마무스메 공식 카페 12월 스케줄(2026-11-26, 인벤에 옮긴 글 https://www.inven.co.kr/board/uma/5848/876)",
+      "checkedAt": "2026-12-22"
+    },
+    {
+      "target": "support",
+      "id": "10135",
+      "set": {
+        "dates.krDate": "2026-12-18"
+      },
+      "reason": "한국 출시일 2026-12-18(픽업 시작일). 칼스톤 라이트 오 [트레센 학원] R. 격차 모델 예상일과 같다",
+      "source": "우마무스메 공식 카페 12월 스케줄(2026-11-26, 인벤에 옮긴 글 https://www.inven.co.kr/board/uma/5848/876)",
+      "checkedAt": "2026-12-22"
+    },
+    {
+      "target": "support",
+      "id": "30268",
+      "set": {
+        "dates.krDate": "2026-12-18"
+      },
+      "reason": "한국 출시일 2026-12-18(픽업 시작일). 뒤랑달 [오늘 밤, 주군을 위하여] SSR. 격차 모델 예상일과 같다",
+      "source": "우마무스메 공식 카페 12월 스케줄(2026-11-26, 인벤에 옮긴 글 https://www.inven.co.kr/board/uma/5848/876)",
+      "checkedAt": "2026-12-22"
+    },
+    {
+      "target": "support",
+      "id": "10136",
+      "set": {
+        "dates.krDate": "2026-12-18"
+      },
+      "reason": "한국 출시일 2026-12-18(픽업 시작일). 뒤랑달 [트레센 학원] R. 격차 모델 예상일과 같다",
+      "source": "우마무스메 공식 카페 12월 스케줄(2026-11-26, 인벤에 옮긴 글 https://www.inven.co.kr/board/uma/5848/876)",
+      "checkedAt": "2026-12-22"
+    },
+    {
+      "target": "card",
+      "id": "108101",
+      "set": {
+        "dates.krDate": "2026-12-29"
+      },
+      "reason": "한국 출시일 2026-12-29(픽업 시작일). 에스푸아르 시티 [Red Devil Gear]. 격차 모델 예상일과 같다",
+      "source": "우마무스메 공식 카페 12월 스케줄(2026-11-26, 인벤에 옮긴 글 https://www.inven.co.kr/board/uma/5848/876)",
+      "checkedAt": "2026-12-22"
+    },
+    {
+      "target": "support",
+      "id": "30270",
+      "set": {
+        "dates.krDate": "2026-12-29"
+      },
+      "reason": "한국 출시일 2026-12-29(픽업 시작일). 다이이치 루비 [Inseparable] SSR. 격차 모델 예상일과 같다",
+      "source": "우마무스메 공식 카페 12월 스케줄(2026-11-26, 인벤에 옮긴 글 https://www.inven.co.kr/board/uma/5848/876)",
+      "checkedAt": "2026-12-22"
+    },
+    {
+      "target": "competition",
+      "id": "loh12",
+      "set": {
+        "name": "12월 리그 오브 히어로스",
+        "dates.krDate": "2026-12-04",
+        "status": "estimated",
+        "endKr": "2026-12-13",
+        "source": "https://www.inven.co.kr/board/uma/5848/876",
+        "note": "날짜는 공식 12월 스케줄 확인 · 코스는 일본 제12회 기준 예상 · 날씨/마장 무작위 가정"
+      },
+      "reason": "한국 일정만 확정(12월 4일~13일). 코스·날씨는 한국 공지를 확인하지 못해 status는 예상으로 둔다(인자 평가가 '예상 대회 조건'으로 알린다)",
+      "source": "우마무스메 공식 카페 12월 스케줄(2026-11-26, 인벤에 옮긴 글 https://www.inven.co.kr/board/uma/5848/876)",
+      "checkedAt": "2026-12-22"
     }
   ]
 }

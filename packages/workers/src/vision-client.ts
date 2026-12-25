@@ -69,10 +69,16 @@ export function frameAnalyzerClient(assetBase: string, signal?: AbortSignal) {
       w.call('frameLimitBreaks', { id, arts: [...arts], spec, ...(slack ? { slack } : {}) }, o),
     factorCards: (id: number, rect: Rect, columns: number) =>
       w.call('frameFactorCards', { id, rect, columns }, o),
-    factorNames: (id: number, cards: readonly Pick<FactorCardHit, 'name' | 'whiteText'>[]) =>
+    factorNames: (
+      id: number,
+      cards: readonly Pick<FactorCardHit, 'name' | 'whiteText' | 'whiteMin'>[],
+    ) =>
       w.call(
         'frameFactorNames',
-        { id, cards: cards.map((c) => ({ name: c.name, whiteText: c.whiteText })) },
+        {
+          id,
+          cards: cards.map((c) => ({ name: c.name, whiteText: c.whiteText, whiteMin: c.whiteMin })),
+        },
         o,
       ),
     crop: (id: number, rect: Rect, maxWidth?: number) =>

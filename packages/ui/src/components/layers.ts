@@ -37,7 +37,7 @@ export function avoidBoxes(): Box[] {
   return stack.flatMap((l) => (l.avoid && l.panel.current ? [layoutBox(l.panel.current)] : []));
 }
 
-export const FOCUSABLE =
+const FOCUSABLE =
   'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
 
 export function focusables(root: HTMLElement): HTMLElement[] {
@@ -46,23 +46,42 @@ export function focusables(root: HTMLElement): HTMLElement[] {
   );
 }
 
+/**
+ * 배경(어두운 바탕)을 누를 때 부른다. 브라우저는 mousedown 뒤에 누른 자리로 포커스를 옮기는데, 배경은 포커스를
+ * 받지 못해 body로 간다. 그대로 두면 층이 닫히며 연 단추로 돌려준 포커스가 사라진다(D160). 그 기본 동작만 막는다.
+ */
+export function keepFocus(e: MouseEvent): void {
+  if (e.target === e.currentTarget) e.preventDefault();
+}
+
 /** 열린 층 개수(테스트·디버그용) */
 export function openLayerCount(): number {
   return stack.length;
 }
 
+/** 이 패널이 맨 위 층인지. 문서에서 키를 듣는 층은 가려져 있을 때 듣지 않아야 한다 */
+export function isTopLayer(panel: Element | null | undefined): boolean {
+  return !!panel && stack[stack.length - 1]?.panel.current === panel;
+}
+
 let listening = false;
 
-function onKeyDown(e: KeyboardEvent) {
+/**
+ * ESC는 버블 단계에서 듣는다: 층 안 컴포넌트(검색어 지우기, 선택기 닫기 등)가 먼저 처리하고
+ * preventDefault로 알리면 층은 닫지 않는다. 그래서 층 안 컴포넌트는 ESC가 아닌 키만 막아야 한다.
+ */
+function onEscapeKey(e: KeyboardEvent) {
   const top = stack[stack.length - 1];
-  if (!top) return;
-  if (e.key === 'Escape') {
-    e.preventDefault();
-    e.stopPropagation();
-    top.onEscape();
-    return;
-  }
-  if (e.key === 'Tab' && top.modal) {
+  if (!top || e.defaultPrevented || e.key !== 'Escape') return;
+  e.preventDefault();
+  top.onEscape();
+}
+
+/** Tab 가두기는 캡처 단계에서 한다(안쪽 컴포넌트가 전파를 막아도 포커스가 새지 않게) */
+function onTabKey(e: KeyboardEvent) {
+  const top = stack[stack.length - 1];
+  if (!top || e.key !== 'Tab') return;
+  if (top.modal) {
     const panel = top.panel.current;
     if (!panel) return;
     const items = focusables(panel);
@@ -94,7 +113,7 @@ function onFocusIn(e: FocusEvent) {
 }
 
 /** 앱이 시스템 뒤로가기를 알리는 이벤트(안드로이드, T19). 처리하면 preventDefault로 알려 준다 */
-export const BACK_EVENT = 'uma:back';
+const BACK_EVENT = 'uma:back';
 
 /** 시스템 뒤로가기: 떠 있는 층이 있으면 ESC처럼 맨 위 층만 닫는다(웹·데스크톱에서는 이 이벤트가 오지 않는다) */
 function onBack(e: Event) {
@@ -108,7 +127,8 @@ function onBack(e: Event) {
 export function pushLayer(layer: Layer): () => void {
   if (!listening) {
     listening = true;
-    document.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('keydown', onEscapeKey);
+    document.addEventListener('keydown', onTabKey, true);
     document.addEventListener('focusin', onFocusIn);
     window.addEventListener(BACK_EVENT, onBack);
   }

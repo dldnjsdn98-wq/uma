@@ -46,7 +46,7 @@
    "notOwned": "",
    "expect": {
     "found": 25,
-    "extra": 1
+    "extra": 0
    }
   },
   "fold_owned_uma_01": {
@@ -98,7 +98,7 @@
    "notOwned": "",
    "expect": {
     "found": 35,
-    "extra": 1
+    "extra": 0
    }
   },
   "unfold_owned_08": {

@@ -1,11 +1,12 @@
 import { matchText } from '@uma/core';
 import type { Command, CommandSource } from '@uma/schema';
 import { createPortal } from 'preact/compat';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Kbd } from './Badge.tsx';
 import { Icon } from './Icon.tsx';
-import { pushLayer } from './layers.ts';
+import { keepFocus, pushLayer } from './layers.ts';
 import { scrollWithin } from './scroll.ts';
+import { useUniqueId } from './uid.ts';
 
 /** 고정 명령 목록을 질의로 거른다(CommandSource 구현용). 빈 질의면 앞에서 limit개. */
 export function filterCommands(commands: readonly Command[], query: string, limit = 8): Command[] {
@@ -32,12 +33,78 @@ export function CommandPalette(props: CommandPaletteProps) {
   return createPortal(<PaletteInner {...props} />, document.body);
 }
 
+/** 명령을 group별로 묶는다. 순서는 처음 나온 순서이고, i는 전체 목록에서의 자리(↑↓ 이동용) */
+function groupCommands(items: readonly Command[]): [string, { c: Command; i: number }[]][] {
+  const groups: [string, { c: Command; i: number }[]][] = [];
+  items.forEach((c, i) => {
+    const g = c.group ?? '';
+    let entry = groups.find(([name]) => name === g);
+    if (!entry) groups.push((entry = [g, []]));
+    entry[1].push({ c, i });
+  });
+  return groups;
+}
+
+/** 결과 목록의 안쪽(group 제목과 항목) */
+function Results({
+  id,
+  items,
+  active,
+  onActive,
+  onRun,
+}: {
+  id: string;
+  items: readonly Command[];
+  active: number;
+  onActive: (index: number) => void;
+  onRun: (command: Command) => void;
+}) {
+  if (items.length === 0)
+    return (
+      <li class="uma-palette__empty" role="presentation">
+        결과가 없어요
+      </li>
+    );
+  return (
+    <>
+      {groupCommands(items).map(([name, entries]) => (
+        <li key={name} role="presentation">
+          {name && <div class="uma-palette__group">{name}</div>}
+          <ul
+            role="group"
+            aria-label={name || undefined}
+            style={{ listStyle: 'none', margin: 0, padding: 0 }}
+          >
+            {entries.map(({ c, i }) => (
+              <li
+                key={c.id}
+                id={`${id}-${i}`}
+                data-index={i}
+                role="option"
+                class="uma-palette__item"
+                aria-selected={i === active}
+                onMouseMove={() => onActive(i)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => onRun(c)}
+              >
+                {c.icon && <Icon name={c.icon} />}
+                <span>{c.title}</span>
+                {c.hint && <span class="uma-palette__hint">{c.hint}</span>}
+              </li>
+            ))}
+          </ul>
+        </li>
+      ))}
+    </>
+  );
+}
+
 function PaletteInner({
   onClose,
   sources,
   placeholder = '검색하거나 이동할 곳을 입력',
 }: CommandPaletteProps) {
-  const id = useId();
+  const id = useUniqueId();
   const panel = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -110,19 +177,11 @@ function PaletteInner({
     }
   };
 
-  // group 순서는 처음 나온 순서
-  const groups: [string, { c: Command; i: number }[]][] = [];
-  items.forEach((c, i) => {
-    const g = c.group ?? '';
-    let entry = groups.find(([name]) => name === g);
-    if (!entry) groups.push((entry = [g, []]));
-    entry[1].push({ c, i });
-  });
-
   return (
     <div
-      class="uma-dialog-backdrop"
+      class="uma-dialog-backdrop uma-dialog-backdrop--top"
       onMouseDown={(e) => {
+        keepFocus(e);
         if (e.target === e.currentTarget) onClose();
       }}
     >
@@ -157,40 +216,7 @@ function PaletteInner({
           role="listbox"
           aria-label="결과"
         >
-          {items.length === 0 ? (
-            <li class="uma-palette__empty" role="presentation">
-              결과가 없어요
-            </li>
-          ) : (
-            groups.map(([name, entries]) => (
-              <li key={name} role="presentation">
-                {name && <div class="uma-palette__group">{name}</div>}
-                <ul
-                  role="group"
-                  aria-label={name || undefined}
-                  style={{ listStyle: 'none', margin: 0, padding: 0 }}
-                >
-                  {entries.map(({ c, i }) => (
-                    <li
-                      key={c.id}
-                      id={`${id}-${i}`}
-                      data-index={i}
-                      role="option"
-                      class="uma-palette__item"
-                      aria-selected={i === active}
-                      onMouseMove={() => setActive(i)}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => run(c)}
-                    >
-                      {c.icon && <Icon name={c.icon} />}
-                      <span>{c.title}</span>
-                      {c.hint && <span class="uma-palette__hint">{c.hint}</span>}
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))
-          )}
+          <Results id={id} items={items} active={active} onActive={setActive} onRun={run} />
         </ul>
         <div class="uma-palette__foot" aria-hidden="true">
           <span>

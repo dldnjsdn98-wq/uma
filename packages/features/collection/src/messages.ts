@@ -6,7 +6,7 @@ export const m = {
   import: '가져오기',
   tabs: { label: '보유 종류', cards: '육성 우마무스메', supports: '서포트 카드' },
   stats: {
-    cards: '육성',
+    cards: '육성마',
     ssr: 'SSR',
     full: '풀돌 SSR',
     unset: '돌파 미입력',
@@ -36,6 +36,8 @@ export const m = {
     group: '그룹',
   } as Record<string, string>,
   count: (n: number) => `${n}종`,
+  /** 서포트 타일 부제: 특기 유형 + 의상(#08) */
+  supportSubtitle: (type: string, title: string) => `${type} ${title}`,
   empty: '조건에 맞는 카드가 없어요',
   clearFilters: '필터 지우기',
   loadFailed: '데이터를 불러오지 못했어요',
@@ -53,11 +55,18 @@ export const m = {
     level: '레벨',
     levelUnsetHelp: '돌파를 모르면 0돌로 계산해요',
     assumed: '모두 보유, 풀돌 가정',
+    unsetTip: '돌파를 입력하지 않았어요. 눌러서 입력하세요',
   },
   lbOption: (n: number) => `${n}`,
   release: {
-    estimated: '출시(추정)',
-    estimatedTip: (date: string, user: boolean) =>
+    label: '한국 출시일',
+    scheduled: (date: string) => `${date} 출시`,
+    scheduledNote: (date: string) => `한국 출시 ${date}(확정)`,
+    estimated: (date: string) => `예상 ${date}`,
+    releasedEstimated: '출시(추정)',
+    unknown: '출시일 모름',
+    unknownNote: '한국 출시일 미확인, 예상할 자료 없음',
+    estimatedNote: (date: string, user: boolean) =>
       `한국 출시일 미확인, 예상 ${date}(${user ? '사용자 보정' : '기본 모델'})`,
   },
 } as const;

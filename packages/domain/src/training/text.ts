@@ -13,13 +13,13 @@ export type StatValues = readonly (number | null)[];
 export const MOODS = ['worst', 'bad', 'normal', 'good', 'best'] as const;
 export type Mood = (typeof MOODS)[number];
 
-/** 의욕 표시 문구. 최상·양호·보통은 한국 서버 화면에서 확인(실기기 APK 107·108), 나머지는 아직 확인 전 */
+/** 의욕 표시 문구. 최상·양호·보통·저조는 한국 서버 화면에서 확인(실기기 APK 107·108·130), 최악은 아직 확인 전 */
 export const MOOD_LABELS: Readonly<Record<Mood, string>> = {
   best: '최상',
   good: '양호',
   normal: '보통',
-  bad: '부조',
-  worst: '절부조',
+  bad: '저조',
+  worst: '최악',
 };
 
 /**
@@ -30,7 +30,7 @@ const MOOD_ALIASES: Readonly<Record<Mood, readonly string[]>> = {
   best: ['최상', '절호조'],
   good: ['양호', '좋음', '호조'],
   normal: ['보통'],
-  bad: ['나쁨', '부조'],
+  bad: ['저조', '나쁨', '부조'],
   worst: ['최악', '절부조'],
 };
 
@@ -79,12 +79,22 @@ export function textKey(s: string): string {
 /** 한글만 남긴 키(라틴·숫자를 잘못 읽은 제목 대조용) */
 export const hangulKey = (s: string): string => textKey(s).replace(/[^가-힣]/g, '');
 
-/** OCR이 흔히 틀리는 끝 등급 기호를 고친다: "()"·"("·")"·"0" → ○, "@"·"0@"·"©" → ◎ (한글 뒤에서만) */
+/** OCR이 흔히 틀리는 끝 등급 기호를 고친다: "()"·"("·")"·"0"·한글 "ㅇ"(NFKC면 초성, D187) → ○, "@"·"0@"·"©" → ◎ (한글 뒤에서만) */
 export function fixGradeSymbol(s: string): string {
   return s
     .replace(/([가-힣])\s*(0?@|©|◎)[.\s]*$/, '$1◎')
-    .replace(/([가-힣])\s*(\(\)|\(.?|\)|[oO0]|◯|○)[.\s]*$/, '$1○')
+    .replace(/([가-힣])\s*(\(\)|\(.?|\)|[oO0°ㅇ\u110b〇]|◯|○)[.\s]*$/, '$1○')
     .replace(/([가-힣])\s*[xX×]\s*$/, '$1×');
+}
+
+/**
+ * 이름 대조 후보: 원문 먼저, 끝 기호 보정본은 다르면 그다음(리뷰 8: 트릭(앞)·트릭(뒤)·플랜 X·액셀X 같은 실제 이름이
+ * 보정으로 깨졌다). 스킬·인자 이름을 사전과 대조하는 곳이 이 순서로 정확 일치를 찾는다(T04 인자 인식도 같은 규칙).
+ * 끝에 붙은 문장 부호는 뗀 모양도 본다('악동,', D187). 부호가 진짜인 이름('KEEP IT REAL.')은 원문이 먼저 맞는다
+ */
+export function gradeSymbolCandidates(raw: string): string[] {
+  const bare = raw.replace(/[\s,.、。·・:;'"`~-]+$/, '');
+  return [...new Set([raw, fixGradeSymbol(raw), ...(bare ? [bare, fixGradeSymbol(bare)] : [])])];
 }
 
 /** 두 키의 비슷함 0~1. 한쪽이 다른 쪽에 들어 있으면(잘린 제목) 0.85 */
@@ -98,10 +108,10 @@ export function similarity(a: string, b: string): number {
   return sim;
 }
 
-/** "클래식급 4월 후반" → { year: 2, month: 4, half: 1, turn: 32 }. 못 읽으면 null */
 /** 주니어급 데뷔전 턴(6월 후반). 그 전 턴은 HUD에 "주니어급 데뷔 이전"으로만 나온다 */
 export const DEBUT_TURN = 12;
 
+/** "클래식급 4월 후반" → { year: 2, month: 4, half: 1, turn: 32 }. 못 읽으면 null */
 export function parseTrainingDate(
   text: string | null | undefined,
   /** 월을 못 읽었을 때 추정에 쓰는 직전 턴 */
@@ -136,13 +146,17 @@ export function parseTrainingDate(
   const m = month ? Number(month[1]) : NaN;
   if (m >= 1 && m <= 12)
     return { year, month: m, half, turn: (year - 1) * 24 + (m - 1) * 2 + half + 1 };
-  // 월을 잘못 읽음(예: 11월 → 14월): 직전 턴 바로 다음의 같은 전반·후반 턴으로 본다(같은 해 안에서만)
+  // 월을 잘못 읽음(예: 11월 → 14월): 전반·후반이 직전 턴과 같으면 같은 화면을 다시 읽은 것으로 보고 같은 턴,
+  // 다르면 바로 다음 턴(같은 해 안에서만). 리뷰 10: 예전에는 같은 반기면 2턴 앞으로 뛰었다
   if (prevTurn == null) return null;
-  const next = prevTurn + ((prevTurn + 1 - 1) % 2 === half ? 1 : 2);
+  const next = (prevTurn - 1) % 2 === half ? prevTurn : prevTurn + 1;
   if (Math.floor((next - 1) / 24) !== yi) return null;
   const mo = Math.floor(((next - 1) % 24) / 2) + 1;
   return { year, month: mo, half, turn: next };
 }
+
+/** 의욕 자모 비슷함의 최소 */
+const MOOD_MIN = 0.7;
 
 /** 의욕 원문 → 단계. 못 읽으면 null */
 export function parseMood(text: string | null | undefined): Mood | null {
@@ -156,16 +170,18 @@ export function parseMood(text: string | null | undefined): Mood | null {
     .flatMap((m) => MOOD_ALIASES[m].map((l) => ({ m, k: textKey(l) })))
     .sort((a, b) => b.k.length - a.k.length);
   for (const { m, k } of labels) if (t.includes(k)) return m;
-  let best: Mood | null = null;
-  let bestSim = 0.6;
+  // 두 글자뿐이라 한 글자만 틀려도 반이 다르다. 자모로 풀어, 앞뒤 잡티를 뺀 자리에서 가장 가까운 것을 고른다
+  // ('최싱' → 최상). 다른 단계와 비슷하게 가까우면(최앙: 최상·최악) 모른다
+  const sims = new Map<Mood, number>();
   for (const { m, k } of labels) {
-    const s = similarity(t, k);
-    if (s > bestSim) {
-      best = m;
-      bestSim = s;
+    const want = k.normalize('NFD');
+    for (let i = 0; i === 0 || i + k.length <= t.length; i++) {
+      const sim = similarity(t.slice(i, i + k.length).normalize('NFD'), want);
+      sims.set(m, Math.max(sims.get(m) ?? 0, sim));
     }
   }
-  return best;
+  const [first, next] = [...sims].sort((x, y) => y[1] - x[1]);
+  return first && first[1] >= MOOD_MIN && first[1] - (next?.[1] ?? 0) >= 0.1 ? first[0] : null;
 }
 
 /** 힌트 문구 해석 결과 */

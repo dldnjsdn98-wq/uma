@@ -1,0 +1,91 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { AndroidBridge, AndroidOverlayBridge } from './android-bridge.ts';
+import { createAndroidPlatform } from './android.ts';
+import type { DesktopBridge } from './bridge.ts';
+import { createElectronPlatform } from './electron.ts';
+import { cleanOutlines, OUTLINE_MAX, type OverlayOutline } from './outlines.ts';
+
+const outline = (x: number, y: number, w: number, h: number): OverlayOutline => ({
+  rect: { x, y, w, h },
+  tone: 'required',
+  label: '필수',
+});
+
+const android = (setOutlines?: AndroidOverlayBridge['setOutlines']) =>
+  createAndroidPlatform({
+    appVersion: '1',
+    os: 'Android',
+    overlay: { onMessage: () => () => {}, ...(setOutlines ? { setOutlines } : {}) },
+  } as unknown as AndroidBridge).overlay!;
+
+describe('cleanOutlines', () => {
+  it('프레임 밖은 잘라 내고 표시와 색은 그대로 둔다', () => {
+    expect(cleanOutlines([outline(-0.25, 0.5, 0.5, 1)])).toEqual([outline(0, 0.5, 0.25, 0.5)]);
+  });
+
+  it('그릴 수 없는 값은 뺀다', () => {
+    const bad = [
+      outline(Number.NaN, 0, 1, 1),
+      outline(0, 0, Infinity, 1),
+      outline(0.1, 0.1, 0, 0.2),
+      outline(0.5, 0.5, -0.1, 0.1),
+      outline(1.2, 0, 0.5, 0.5),
+    ];
+    expect(cleanOutlines(bad)).toEqual([]);
+  });
+
+  it(`최대 ${OUTLINE_MAX}개`, () => {
+    const many = Array.from({ length: OUTLINE_MAX + 5 }, () => outline(0, 0, 0.5, 0.5));
+    expect(cleanOutlines(many)).toHaveLength(OUTLINE_MAX);
+  });
+});
+
+describe('overlay.setOutlines', () => {
+  it('안드로이드: 정리한 목록을 네이티브로 넘기고 결과를 돌려준다. 빈 목록은 지우기', async () => {
+    const set = vi.fn(async () => true);
+    const overlay = android(set);
+    expect(await overlay.setOutlines([outline(0, 0, 0.5, 2), outline(0, 0, 0, 0)])).toBe(true);
+    expect(set).toHaveBeenLastCalledWith([outline(0, 0, 0.5, 1)]);
+    await overlay.setOutlines([]);
+    expect(set).toHaveBeenLastCalledWith([]);
+  });
+
+  it('안드로이드: 네이티브가 지원하지 않거나 실패하면 false', async () => {
+    expect(await android().setOutlines([outline(0, 0, 1, 1)])).toBe(false);
+    const broken = android(async () => {
+      throw new Error('x');
+    });
+    expect(await broken.setOutlines([outline(0, 0, 1, 1)])).toBe(false);
+  });
+
+  it('데스크톱: 아무 일도 하지 않고 false', async () => {
+    const p = createElectronPlatform({ overlay: {} } as unknown as DesktopBridge);
+    expect(await p.overlay!.setOutlines([outline(0, 0, 1, 1)])).toBe(false);
+  });
+
+  it('onOutlinesLost: 네이티브 알림을 넘기고 끊을 수 있다. 지원하지 않으면 조용하다', () => {
+    let fire = () => {};
+    const off = vi.fn();
+    const overlay = createAndroidPlatform({
+      appVersion: '1',
+      os: 'Android',
+      overlay: {
+        onMessage: () => () => {},
+        onOutlinesLost: (cb: () => void) => {
+          fire = cb;
+          return off;
+        },
+      },
+    } as unknown as AndroidBridge).overlay!;
+    const cb = vi.fn();
+    const stop = overlay.onOutlinesLost(cb);
+    fire();
+    expect(cb).toHaveBeenCalledTimes(1);
+    stop();
+    expect(off).toHaveBeenCalledTimes(1);
+
+    expect(() => android().onOutlinesLost(cb)()).not.toThrow();
+    const desktop = createElectronPlatform({ overlay: {} } as unknown as DesktopBridge);
+    expect(() => desktop.overlay!.onOutlinesLost(cb)()).not.toThrow();
+  });
+});

@@ -1,0 +1,114 @@
+/** 세션 기록 배열: 자동 기록 갱신(같은 key)과 순번 */
+import { mergeGoal } from './hud-goal.ts';
+import type { MenuGains, TrainingEntry, TrainingEntryBody } from './session-types.ts';
+
+export const AUTO_KINDS: ReadonlySet<TrainingEntryBody['kind']> = new Set([
+  'hud',
+  'event',
+  'hint',
+  'skill-seen',
+  'deck-seen',
+  'factor',
+  'menu',
+]);
+
+export const isAuto = (e: Pick<TrainingEntry, 'kind'>): boolean => AUTO_KINDS.has(e.kind);
+
+type EventEntry = Extract<TrainingEntry, { kind: 'event' }>;
+/** 이벤트 하나에 남길 앞선 제목 수 */
+const EARLIER_TITLES = 4;
+
+/** 이벤트의 체력과 의욕: 앞서 읽은 것이 먼저 */
+function condition(before: EventEntry, now: EventEntry): Pick<EventEntry, 'energy' | 'moodText'> {
+  const energy = before.energy ?? now.energy;
+  const moodText = before.moodText ?? now.moodText;
+  return { ...(energy != null ? { energy } : {}), ...(moodText ? { moodText } : {}) };
+}
+
+/** 같은 화면(key)의 이벤트를 다시 읽음. 뒤에 잘못 읽은 제목이 맞는 제목을 지우지 않게 앞의 것을 남긴다(D210) */
+function mergeEvent(before: EventEntry, now: EventEntry): EventEntry {
+  const titles = [before.title, ...(now.earlier ?? []), ...(before.earlier ?? [])];
+  const earlier = [...new Set(titles)].filter((t): t is string => !!t && t !== now.title);
+  return {
+    ...now,
+    ...(earlier.length ? { earlier: earlier.slice(0, EARLIER_TITLES) } : {}),
+    // 체력과 의욕은 이벤트가 떴을 때의 값이다: 처음 읽은 것을 그대로 둔다
+    ...condition(before, now),
+  };
+}
+
+type Hud = Extract<TrainingEntry, { kind: 'hud' }>;
+
+/**
+ * 같은 화면(key)의 HUD를 다시 읽음. agree 0인 칸은 이번에 읽은 값이 아니므로(확인을 기다림, 패널에 가려짐), 앞에서 이 화면에서
+ * 읽은 값이 있으면 그것을 남긴다. 확인 전의 HUD가 확인된 기록을 밀어내지 않게 한다(D134)
+ */
+function mergeHud(before: Hud, next: Hud): Hud {
+  // 같은 턴에 목표 칸만 가려졌으면 앞서 읽은 것을 남긴다. 시기나 남은 턴이 다르면 다른 턴일 수 있어 잇지 않는다
+  const sameTurn =
+    (next.dateText ?? before.dateText) === before.dateText &&
+    (next.turnsLeft ?? before.turnsLeft) === before.turnsLeft;
+  const now = sameTurn ? { ...next, ...mergeGoal(next.goal, before.goal) } : next;
+  if (!before.agree || !now.agree) return now;
+  const was = before.agree;
+  const keep = now.agree.stats.map((a, i) => a === 0 && (was.stats[i] ?? 0) > 0);
+  const keepPt = now.agree.skillPt === 0 && was.skillPt > 0;
+  if (!keepPt && !keep.some(Boolean)) return now;
+  return {
+    ...now,
+    stats: now.stats.map((v, i) => (keep[i] ? (before.stats[i] ?? null) : v)),
+    skillPt: keepPt ? before.skillPt : now.skillPt,
+    agree: {
+      stats: now.agree.stats.map((a, i) => (keep[i] ? was.stats[i]! : a)),
+      skillPt: keepPt ? was.skillPt : now.agree.skillPt,
+    },
+  };
+}
+
+/** 같은 key 자동 기록은 처음 자리에 최신 내용으로(갱신), 사용자 기록은 그대로 */
+export function compactLog(entries: readonly TrainingEntry[]): TrainingEntry[] {
+  const pos = new Map<string, number>();
+  const out: TrainingEntry[] = [];
+  for (const e of [...entries].sort((a, b) => a.seq - b.seq)) {
+    if (isAuto(e)) {
+      const i = pos.get(e.key);
+      if (i !== undefined) {
+        const before = out[i]!;
+        const next =
+          e.kind === 'hud' && before.kind === 'hud'
+            ? mergeHud(before, e)
+            : e.kind === 'event' && before.kind === 'event'
+              ? mergeEvent(before, e)
+              : e;
+        out[i] = { ...next, seq: before.seq };
+        continue;
+      }
+      pos.set(e.key, out.length);
+    }
+    out.push(e);
+  }
+  return out;
+}
+
+/**
+ * 그 턴에 눌러 본 훈련에 하나를 더한다. 같은 훈련을 다시 읽었는데 이번에 못 읽은 칸이 있으면 앞에서 읽은 값을 둔다.
+ * 달라진 것이 없으면 null(적을 것 없음)
+ */
+export function withMenuRead(
+  reads: readonly MenuGains[],
+  { selected, gains, skillPt }: MenuGains,
+): MenuGains[] | null {
+  const was = reads.find((r) => r.selected === selected);
+  const next: MenuGains = {
+    selected,
+    gains: gains.map((v, i) => v ?? was?.gains[i] ?? null),
+    skillPt: skillPt ?? was?.skillPt ?? null,
+  };
+  if (was && was.skillPt === next.skillPt && next.gains.every((v, i) => v === was.gains[i]))
+    return null;
+  return [...reads.filter((r) => r !== was), next];
+}
+
+/** 다음 기록 순번 */
+export const nextSeq = (log: readonly TrainingEntry[]): number =>
+  log.reduce((m, e) => Math.max(m, e.seq), 0) + 1;

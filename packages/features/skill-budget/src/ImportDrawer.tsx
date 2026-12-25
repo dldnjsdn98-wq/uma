@@ -4,7 +4,13 @@
  */
 import { useSignal } from '@preact/signals';
 import { createLogger } from '@uma/core';
-import { joinOcrRows, parsePurchaseScreen } from '@uma/domain/budget';
+import {
+  isPossibleCost,
+  joinOcrRows,
+  parsePurchaseScreen,
+  readPurchasePhoto,
+  type PurchaseRead,
+} from '@uma/domain/budget';
 import { ASSET_BASE, usePlatform } from '@uma/runtime';
 import { Button, Drawer, Field, toast } from '@uma/ui';
 import { updateState } from './actions.ts';
@@ -27,26 +33,31 @@ export function ImportDrawer({
   const text = useSignal('');
   const progress = useSignal<string | null>(null);
 
-  const add = async (source: 'photo' | 'text', value: string) => {
-    const reads = parsePurchaseScreen(value, data.names);
+  const parseText = (value: string) =>
+    parsePurchaseScreen(value, data.names, (id, cost) => isPossibleCost(data.index, id, cost));
+
+  const add = async (source: 'photo' | 'text', reads: readonly PurchaseRead[]) => {
     if (reads.length === 0) {
       toast.error(m.import.none);
       return;
     }
     let added = 0;
     let conflicts = 0;
+    let owned = 0;
     try {
       await updateState((s) => {
         const r = mergeReads(s, reads, source, data.index.byId);
         added = r.added;
         conflicts = r.conflicts;
+        owned = r.owned;
         return r.state;
       });
     } catch {
       toast.error(m.saveFailed);
       return;
     }
-    toast.success(m.import.added(added));
+    if (added || !owned) toast.success(m.import.added(added));
+    if (owned) toast.show(m.import.owned(owned));
     if (conflicts) toast.show(m.import.conflicts(conflicts));
   };
 
@@ -63,14 +74,16 @@ export function ImportDrawer({
       const base = new URL(`${ASSET_BASE}/`, document.baseURI).href.replace(/\/$/, '');
       const ocr = ocrEngine(base);
       const rows: string[] = [];
+      const reads: PurchaseRead[] = [];
       for (let i = 0; i < files.length; i++) {
         progress.value = m.import.reading(i + 1, files.length);
         const res = await ocr.recognize(files[i]!, { psm: 11 });
         rows.push(...joinOcrRows(res.lines));
+        reads.push(...readPurchasePhoto(res.lines, data.names, data.index));
       }
       const joined = rows.join('\n');
       text.value = text.value ? `${text.value}\n${joined}` : joined;
-      await add('photo', joined);
+      await add('photo', reads);
     } catch (e) {
       log.warn('구입 화면 OCR 실패', e instanceof Error ? e.message : 'unknown');
       toast.error(m.import.failed);
@@ -113,7 +126,7 @@ export function ImportDrawer({
             variant="primary"
             icon="plus"
             disabled={!text.value.trim()}
-            onClick={() => void add('text', text.value)}
+            onClick={() => void add('text', parseText(text.value))}
           >
             {m.import.parse}
           </Button>

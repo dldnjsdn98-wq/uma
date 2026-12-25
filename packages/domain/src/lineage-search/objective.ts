@@ -13,12 +13,12 @@
  */
 import type { AffinityBreakdown, AffinityIndex } from '../affinity/index.ts';
 import { GRADE_A, requiredStars, type AptitudeKey } from '../grades/index.ts';
-import type { IndividualSource, LineagePlan, TopEntry } from '../lineage/foundations.ts';
+import type { IndividualSource, LineagePlan, TopEntry } from '../lineage/plan.ts';
 import { individualKey } from '../lineage/constraints.ts';
 import { borrowedBy } from '../lineage/ownership.ts';
 import { raceTypes, type LineageRace } from '../lineage/targets.ts';
 import type { LineageCard } from '../lineage/tree.ts';
-import type { ObjectiveScore, SearchObjective } from './beam.ts';
+import type { ObjectiveScore, SearchObjective } from './types.ts';
 
 export interface ObjectiveWeights {
   affinity: number;

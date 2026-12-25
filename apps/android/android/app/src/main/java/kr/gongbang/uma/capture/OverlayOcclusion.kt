@@ -50,14 +50,71 @@ object OverlayOcclusion {
      * 패널이 프레임에 찍혔는지 볼 띠(캡처 프레임 좌표): 패널 위쪽 여백(손잡이 줄)의 왼쪽 부분 — 손잡이 막대(가운데)를
      * 피해 폭 5~35%, 높이는 위 여백(marginPx, 화면 px) 안쪽. 프레임 밖이면 null.
      */
-    fun probeStrip(panel: Box, marginPx: Int, screenW: Int, screenH: Int, frameW: Int, frameH: Int): GameArea.Rect? {
-        val strip = Box(
-            panel.x + panel.w * 5 / 100,
-            panel.y + max(1, marginPx / 4),
-            max(1, panel.w * 30 / 100),
-            max(1, marginPx / 2),
-        )
-        return toFrame(strip, screenW, screenH, frameW, frameH, null, frameW, frameH)
+    fun probeStrip(panel: Box, marginPx: Int, screenW: Int, screenH: Int, frameW: Int, frameH: Int): GameArea.Rect? =
+        toFrame(strip(panel, marginPx), screenW, screenH, frameW, frameH, null, frameW, frameH)
+
+    private fun strip(panel: Box, marginPx: Int) = Box(
+        panel.x + panel.w * 5 / 100,
+        panel.y + max(1, marginPx / 4),
+        max(1, panel.w * 30 / 100),
+        max(1, marginPx / 2),
+    )
+
+    /**
+     * 버블이 판정할 띠나 그 바로 바깥(뒤의 색을 읽는 곳)을 덮는지. 버블은 패널보다 위에 있어, 덮은 채로 보면 찍힌 패널을
+     * 찍히지 않은 것으로 잘못 정한다. 덮였으면 앞서 내린 판정을 그대로 둔다.
+     */
+    fun probeCovered(panel: Box, marginPx: Int, bubble: Box?): Boolean {
+        if (bubble == null) return false
+        val s = strip(panel, marginPx)
+        val pad = marginPx / 3
+        // 바깥 색은 패널 왼쪽 바로 옆과 위쪽 바로 위에서 읽는다
+        val left = panel.x - pad
+        val top = panel.y - pad
+        return bubble.x < s.x + s.w && left < bubble.x + bubble.w && bubble.y < s.y + s.h && top < bubble.y + bubble.h
+    }
+
+    /** 이보다 진하면 뒤의 게임 색이 거의 비치지 않아(TOL 안) 바탕색만으로 판정한다 */
+    private const val SOLID = 0.9f
+
+    /** 옅은 패널: 찍혔을 때와 아닐 때의 색이 이만큼은 달라야 판정에 쓴다 */
+    private const val MIN_CONTRAST = 40
+    private const val MIN_INFORMATIVE = 0.3
+
+    /**
+     * 패널이 프레임에 찍혔는지. 알 수 없으면 null(앞서 내린 판정을 그대로 둔다 — 공유 방식은 캡처 도중에 바뀌지 않는다).
+     *  - strip: 패널 위 여백 띠의 픽셀(가로 w). alpha: 창 불투명도 × 패널 투명도
+     *  - 옅은 패널은 뒤의 게임 색이 비친다. 패널 바로 바깥의 색(above: 띠 위쪽 한 줄, 없으면 side: 띠 옆 한 열)을 뒤의 색으로
+     *    어림해, 찍혔을 때의 색(바탕색과 섞인 색)과 찍히지 않았을 때의 색(바깥 색 그대로) 중 어느 쪽에 가까운지 센다.
+     */
+    fun captured(strip: IntArray, w: Int, above: IntArray?, side: IntArray?, color: Int, alpha: Float): Boolean? {
+        if (strip.isEmpty()) return null
+        if (alpha >= SOLID) return matchesColor(strip, color)
+        if (above == null && side == null) return null
+        var informative = 0
+        var yes = 0
+        for (i in strip.indices) {
+            val bg = if (above != null) above[i % w] else side!![i / w]
+            if (alpha * distance(color, bg) < MIN_CONTRAST) continue
+            informative++
+            val mixed = mix(color, bg, alpha)
+            if (distance(strip[i], mixed) < distance(strip[i], bg)) yes++
+        }
+        if (informative < strip.size * MIN_INFORMATIVE) return null
+        return when {
+            yes >= informative * MATCH_SHARE -> true
+            yes <= informative * (1 - MATCH_SHARE) -> false
+            else -> null
+        }
+    }
+
+    /** 가장 많이 다른 채널의 차 */
+    private fun distance(a: Int, b: Int): Int =
+        maxOf(abs((a shr 16 and 0xff) - (b shr 16 and 0xff)), abs((a shr 8 and 0xff) - (b shr 8 and 0xff)), abs((a and 0xff) - (b and 0xff)))
+
+    private fun mix(top: Int, under: Int, alpha: Float): Int {
+        fun ch(s: Int) = ((top shr s and 0xff) * alpha + (under shr s and 0xff) * (1 - alpha)).toInt() shl s
+        return ch(16) or ch(8) or ch(0)
     }
 
     /** 표본 픽셀(ARGB)이 거의 모두 바탕색(color)과 맞는지 */

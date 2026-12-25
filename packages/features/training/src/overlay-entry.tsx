@@ -8,7 +8,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { subscribeOverlay, type OverlayPage, type Platform } from '@uma/platform';
 import { DEFAULT_THEME_ID, getTheme, installFonts, installTheme, ThemeProvider } from '@uma/ui';
 import '@uma/ui/styles.css';
-import { isOverlaySnapshot, type OverlaySnapshot } from './model.ts';
+import { isOverlaySnapshot, type OverlaySnapshot } from './overlay-model.ts';
 import { OverlayView } from './Overlay.tsx';
 import { postOverlayAction } from './overlay-actions.ts';
 import { m } from './messages.ts';
@@ -24,16 +24,24 @@ export interface MountOverlayOptions {
    * subscribe를 바꿔 넣은 곳(안드로이드 패널)은 이것도 넣어야 단추가 보인다(T19: PanelOutbound → intent)
    */
   onSaveEvent?: () => void;
+  /** 일시 정지 중 [다시 시작](UI 점검 #10). 기본(데스크톱)은 training 안 채널. 안드로이드는 T19가 training.setPaused로 */
+  onResume?: () => void;
+  /** 빈 상태 [앱 열기](UI 점검 #10). 데스크톱 오버레이 창에는 없다(앱 창을 앞으로 띄우는 API 없음). 안드로이드는 open-app */
+  onOpenApp?: () => void;
 }
 
 function OverlayApp({
   platform,
   subscribe,
   onSaveEvent,
+  onResume,
+  onOpenApp,
 }: {
   platform: Platform;
   subscribe: OverlaySubscribe;
   onSaveEvent?: (() => void) | undefined;
+  onResume?: (() => void) | undefined;
+  onOpenApp?: (() => void) | undefined;
 }) {
   const [snap, setSnap] = useState<OverlaySnapshot | null>(null);
   const [clickThrough, setClickThrough] = useState(false);
@@ -54,6 +62,8 @@ function OverlayApp({
         onClickThrough={(on) => void platform.overlay?.setClickThrough(on)}
         onClose={() => void platform.overlay?.close()}
         {...(onSaveEvent ? { onSaveEvent } : {})}
+        {...(onResume ? { onResume } : {})}
+        {...(onOpenApp ? { onOpenApp } : {})}
       />
     </ThemeProvider>
   );
@@ -74,6 +84,11 @@ export function mountTrainingOverlay(
         opts.onSaveEvent ??
         (opts.subscribe ? undefined : () => void postOverlayAction({ type: 'save-event' }))
       }
+      onResume={
+        opts.onResume ??
+        (opts.subscribe ? undefined : () => void postOverlayAction({ type: 'resume' }))
+      }
+      onOpenApp={opts.onOpenApp}
     />,
     root,
   );

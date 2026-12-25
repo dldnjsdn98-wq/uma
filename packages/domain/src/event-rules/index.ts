@@ -53,11 +53,13 @@ export const NO_RULES: EventRules = {
 };
 
 /**
- * 금지 정책이 디버프 금지인지. 데이터에 전용 플래그가 없어 정책 이름으로 판단한다
- * (지시서 결정 기록 참고).
+ * 금지 정책이 디버프 금지인지. 데이터의 `forbidsDebuff` 플래그를 먼저 보고,
+ * 플래그가 없을 때만 정책 이름("디버프 없음" 등)으로 판단한다(지시서 결정 기록 참고).
  */
 export function banPolicyForbidsDebuff(policy: BanPolicy | null | undefined): boolean {
-  return policy != null && /디버프/.test(policy.name);
+  if (!policy) return false;
+  if (typeof policy.forbidsDebuff === 'boolean') return policy.forbidsDebuff;
+  return /디버프/.test(policy.name);
 }
 
 export function eventRules(source: RuleSource): EventRules {
@@ -100,10 +102,19 @@ export function isBanned(skill: RuleSkill, rules: EventRules): boolean {
 
 /** 효과 종류: 흥분(掛かり) 시간 변화. 타인에게 걸면 양수도 불리하다 */
 const EFFECT_TEMPTATION = 13;
+/** 효과 종류: 출발 지연 배율(1/10000배). 1배보다 크면 불리하다 */
+const EFFECT_START_DELAY_RATE = 10;
 /** 효과 종류: 출발 지연 추가. 양수가 불리하다 */
 const EFFECT_START_DELAY = 14;
 
 const isSelf = (target: number | null) => target == null || target === 1;
+
+/** 자신에게 걸렸을 때 불리한 효과인지 */
+function isBadForSelf({ type, value }: { type: number; value: number }): boolean {
+  if (type === EFFECT_START_DELAY_RATE) return value > 10000;
+  if (type === EFFECT_START_DELAY) return value > 0;
+  return value < 0;
+}
 
 /** 스킬 상세의 효과로 해로운 효과를 분류한다. 해당 없으면 null. */
 export function classifyHarm(detail: Pick<SkillDetail, 'groups'>): SkillHarm | null {
@@ -113,7 +124,5 @@ export function classifyHarm(detail: Pick<SkillDetail, 'groups'>): SkillHarm | n
     (e) => !isSelf(e.target) && (e.value < 0 || e.type === EFFECT_TEMPTATION),
   );
   if (debuff) return 'debuff';
-  const bad = (e: (typeof effects)[number]) =>
-    isSelf(e.target) && (e.type === EFFECT_START_DELAY ? e.value > 0 : e.value < 0);
-  return effects.every(bad) ? 'penalty' : null;
+  return effects.every((e) => isSelf(e.target) && isBadForSelf(e)) ? 'penalty' : null;
 }

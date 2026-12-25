@@ -1,0 +1,992 @@
+{
+  "note": "APK 132 실기기(OPD2413, 2026-12-24). 사용자 허락으로 공개. 1904×3040을 앱이 처리하는 720×1148로 줄였다. 파일 이름의 수는 턴이다. 값은 화면을 눈으로 읽은 것이다. partners는 게이지가 달린 얼굴만, faces는 게이지 없는 시나리오 인물까지 센 수. bond는 막대 길이의 어림값. island.gain은 게임의 값이며 패널이 덮은 캡처에서는 읽을 수 없는 것이 맞다. occlusions는 우리 버블·패널이 덮은 자리(화면 대비 비율)",
+  "occlusions": {
+    "bubble": [
+      0.0047,
+      0.239,
+      0.0717,
+      0.0449
+    ],
+    "panel": [
+      0.1962,
+      0.1625,
+      0.5828,
+      0.4022
+    ]
+  },
+  "menus": {
+    "tablet_menu132_25_power_a.jpg": {
+      "selected": "power",
+      "gains": [
+        0,
+        3,
+        14,
+        0,
+        0
+      ],
+      "skillPt": 6,
+      "failRate": 0,
+      "partners": [],
+      "faces": 2,
+      "hintButtons": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "island": {
+        "gain": 79,
+        "left": 121,
+        "goal": "ticket",
+        "done": false,
+        "evalTurns": 11
+      },
+      "occlusions": [
+        "bubble",
+        "panel"
+      ]
+    },
+    "tablet_menu132_25_power_b.jpg": {
+      "selected": "power",
+      "gains": [
+        0,
+        3,
+        14,
+        0,
+        0
+      ],
+      "skillPt": 6,
+      "failRate": 0,
+      "partners": [],
+      "faces": 2,
+      "hintButtons": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "island": {
+        "gain": 79,
+        "left": 121,
+        "goal": "ticket",
+        "done": false,
+        "evalTurns": 11
+      },
+      "occlusions": [
+        "bubble",
+        "panel"
+      ]
+    },
+    "tablet_menu132_28_guts.jpg": {
+      "selected": "guts",
+      "gains": [
+        2,
+        0,
+        2,
+        13,
+        0
+      ],
+      "skillPt": 6,
+      "failRate": 0,
+      "partners": [
+        {
+          "type": "none",
+          "band": "blue",
+          "bond": 35,
+          "hint": false,
+          "friendship": false
+        }
+      ],
+      "faces": 4,
+      "hintButtons": [
+        false,
+        true,
+        false,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        false,
+        true,
+        true,
+        false,
+        false
+      ],
+      "island": {
+        "gain": 85,
+        "left": 0,
+        "goal": "plan",
+        "done": false,
+        "evalTurns": 8
+      },
+      "occlusions": [
+        "bubble",
+        "panel"
+      ]
+    },
+    "tablet_menu132_28_power.jpg": {
+      "selected": "power",
+      "gains": [
+        0,
+        5,
+        22,
+        0,
+        0
+      ],
+      "skillPt": 13,
+      "failRate": 0,
+      "partners": [
+        {
+          "type": "group",
+          "band": "orange",
+          "bond": 98,
+          "hint": false,
+          "friendship": true
+        },
+        {
+          "type": "speed",
+          "band": "max",
+          "bond": 100,
+          "hint": false,
+          "friendship": false
+        }
+      ],
+      "faces": 3,
+      "hintButtons": [
+        false,
+        true,
+        false,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        false,
+        true,
+        true,
+        false,
+        false
+      ],
+      "island": {
+        "gain": 101,
+        "left": 0,
+        "goal": "plan",
+        "done": false,
+        "evalTurns": 8
+      },
+      "occlusions": [
+        "bubble",
+        "panel"
+      ]
+    },
+    "tablet_menu132_29_power.jpg": {
+      "selected": "power",
+      "gains": [
+        0,
+        7,
+        18,
+        0,
+        0
+      ],
+      "skillPt": 11,
+      "failRate": 0,
+      "partners": [
+        {
+          "type": "speed",
+          "band": "max",
+          "bond": 100,
+          "hint": true,
+          "friendship": false
+        },
+        {
+          "type": "wit",
+          "band": "orange",
+          "bond": 78,
+          "hint": false,
+          "friendship": false
+        },
+        {
+          "type": "stamina",
+          "band": "green",
+          "bond": 73,
+          "hint": false,
+          "friendship": false
+        }
+      ],
+      "faces": 4,
+      "hintButtons": [
+        false,
+        false,
+        true,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "island": {
+        "gain": 92,
+        "left": null,
+        "goal": null,
+        "done": true,
+        "evalTurns": 7
+      },
+      "occlusions": [
+        "bubble",
+        "panel"
+      ]
+    },
+    "tablet_menu132_30_power.jpg": {
+      "selected": "power",
+      "gains": [
+        0,
+        8,
+        23,
+        0,
+        0
+      ],
+      "skillPt": 13,
+      "failRate": 0,
+      "partners": [
+        {
+          "type": "speed",
+          "band": "max",
+          "bond": 100,
+          "hint": false,
+          "friendship": false
+        },
+        {
+          "type": "stamina",
+          "band": "max",
+          "bond": 100,
+          "hint": false,
+          "friendship": false
+        },
+        {
+          "type": "wit",
+          "band": "orange",
+          "bond": 90,
+          "hint": false,
+          "friendship": false
+        }
+      ],
+      "faces": 5,
+      "hintButtons": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "island": {
+        "gain": 99,
+        "left": null,
+        "goal": null,
+        "done": true,
+        "evalTurns": 6
+      },
+      "occlusions": [
+        "bubble",
+        "panel"
+      ]
+    },
+    "tablet_menu132_33_speed.jpg": {
+      "selected": "speed",
+      "gains": [
+        32,
+        0,
+        6,
+        0,
+        0
+      ],
+      "skillPt": 16,
+      "failRate": 0,
+      "partners": [
+        {
+          "type": "speed",
+          "band": "max",
+          "bond": 100,
+          "hint": false,
+          "friendship": true
+        }
+      ],
+      "faces": 3,
+      "hintButtons": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        true,
+        false,
+        false,
+        false,
+        true
+      ],
+      "island": {
+        "gain": 101,
+        "left": null,
+        "goal": null,
+        "done": true,
+        "evalTurns": 3
+      },
+      "occlusions": [
+        "bubble",
+        "panel"
+      ]
+    },
+    "tablet_menu132_35_speed.jpg": {
+      "selected": "speed",
+      "gains": [
+        30,
+        0,
+        6,
+        0,
+        0
+      ],
+      "skillPt": 13,
+      "failRate": 0,
+      "partners": [
+        {
+          "type": "group",
+          "band": "max",
+          "bond": 100,
+          "hint": false,
+          "friendship": true
+        },
+        {
+          "type": "stamina",
+          "band": "max",
+          "bond": 100,
+          "hint": true,
+          "friendship": false
+        },
+        {
+          "type": "stamina",
+          "band": "orange",
+          "bond": 90,
+          "hint": false,
+          "friendship": false
+        }
+      ],
+      "faces": 4,
+      "hintButtons": [
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "island": {
+        "gain": 109,
+        "left": null,
+        "goal": null,
+        "done": true,
+        "evalTurns": 1
+      },
+      "occlusions": [
+        "bubble",
+        "panel"
+      ]
+    },
+    "tablet_menu132_35_power.jpg": {
+      "selected": "power",
+      "gains": [
+        0,
+        4,
+        19,
+        0,
+        0
+      ],
+      "skillPt": 8,
+      "failRate": 0,
+      "partners": [
+        {
+          "type": "none",
+          "band": "blue",
+          "bond": 35,
+          "hint": false,
+          "friendship": false
+        },
+        {
+          "type": "wit",
+          "band": "orange",
+          "bond": 96,
+          "hint": false,
+          "friendship": false
+        }
+      ],
+      "faces": 5,
+      "hintButtons": [
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "island": {
+        "gain": 92,
+        "left": null,
+        "goal": null,
+        "done": true,
+        "evalTurns": 1
+      },
+      "occlusions": [
+        "bubble",
+        "panel"
+      ]
+    },
+    "tablet_menu132_35_guts.jpg": {
+      "selected": "guts",
+      "gains": [
+        2,
+        0,
+        2,
+        15,
+        0
+      ],
+      "skillPt": 7,
+      "failRate": 0,
+      "partners": [
+        {
+          "type": "none",
+          "band": "blue",
+          "bond": 40,
+          "hint": false,
+          "friendship": false
+        }
+      ],
+      "faces": 4,
+      "hintButtons": [
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "island": {
+        "gain": 85,
+        "left": null,
+        "goal": null,
+        "done": true,
+        "evalTurns": 1
+      },
+      "occlusions": [
+        "bubble",
+        "panel"
+      ]
+    },
+    "tablet_menu132_37_camp.jpg": {
+      "selected": "guts",
+      "gains": [
+        11,
+        10,
+        10,
+        24,
+        5
+      ],
+      "skillPt": 25,
+      "failRate": 0,
+      "partners": [
+        {
+          "type": "group",
+          "band": "max",
+          "bond": 100,
+          "hint": false,
+          "friendship": false
+        },
+        {
+          "type": "stamina",
+          "band": "max",
+          "bond": 100,
+          "hint": true,
+          "friendship": false
+        }
+      ],
+      "faces": 3,
+      "hintButtons": [
+        false,
+        false,
+        false,
+        true,
+        false
+      ],
+      "friendshipButtons": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "island": {
+        "gain": 85,
+        "left": 115,
+        "goal": "ticket",
+        "done": false,
+        "evalTurns": 11
+      },
+      "occlusions": [
+        "bubble"
+      ],
+      "camp": true
+    },
+    "tablet_menu132_37_camp_panel.jpg": {
+      "selected": "guts",
+      "gains": [
+        11,
+        10,
+        10,
+        24,
+        5
+      ],
+      "skillPt": 25,
+      "failRate": 0,
+      "partners": [
+        {
+          "type": "group",
+          "band": "max",
+          "bond": 100,
+          "hint": false,
+          "friendship": false
+        },
+        {
+          "type": "stamina",
+          "band": "max",
+          "bond": 100,
+          "hint": true,
+          "friendship": false
+        }
+      ],
+      "faces": 3,
+      "hintButtons": [
+        false,
+        false,
+        false,
+        true,
+        false
+      ],
+      "friendshipButtons": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "island": {
+        "gain": 85,
+        "left": 115,
+        "goal": "ticket",
+        "done": false,
+        "evalTurns": 11
+      },
+      "occlusions": [
+        "bubble",
+        "panel"
+      ],
+      "camp": true
+    },
+    "tablet_menu132_48_wit.jpg": {
+      "selected": "wit",
+      "gains": [
+        11,
+        0,
+        0,
+        0,
+        14
+      ],
+      "skillPt": 11,
+      "failRate": 0,
+      "partners": [
+        {
+          "type": "speed",
+          "band": "max",
+          "bond": 100,
+          "hint": false,
+          "friendship": false
+        }
+      ],
+      "faces": 3,
+      "hintButtons": [
+        false,
+        false,
+        true,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "island": {
+        "gain": 85,
+        "left": null,
+        "goal": null,
+        "done": true,
+        "evalTurns": null
+      },
+      "occlusions": [
+        "bubble",
+        "panel"
+      ]
+    },
+    "tablet_menu132_50_speed.jpg": {
+      "selected": "speed",
+      "gains": [
+        46,
+        0,
+        11,
+        0,
+        0
+      ],
+      "skillPt": 21,
+      "failRate": 0,
+      "partners": [
+        {
+          "type": "stamina",
+          "band": "max",
+          "bond": 100,
+          "hint": true,
+          "friendship": false
+        },
+        {
+          "type": "wit",
+          "band": "max",
+          "bond": 100,
+          "hint": false,
+          "friendship": false
+        },
+        {
+          "type": "speed",
+          "band": "max",
+          "bond": 100,
+          "hint": false,
+          "friendship": true
+        }
+      ],
+      "faces": 5,
+      "hintButtons": [
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "island": {
+        "gain": 121,
+        "left": 66,
+        "goal": "ticket",
+        "done": false,
+        "evalTurns": 10
+      },
+      "occlusions": [
+        "bubble",
+        "panel"
+      ]
+    },
+    "tablet_menu132_50_power.jpg": {
+      "selected": "power",
+      "gains": [
+        0,
+        6,
+        20,
+        0,
+        0
+      ],
+      "skillPt": 8,
+      "failRate": 0,
+      "partners": [
+        {
+          "type": "none",
+          "band": "blue",
+          "bond": 35,
+          "hint": false,
+          "friendship": false
+        }
+      ],
+      "faces": 5,
+      "hintButtons": [
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "island": {
+        "gain": 96,
+        "left": 91,
+        "goal": "ticket",
+        "done": false,
+        "evalTurns": 10
+      },
+      "occlusions": [
+        "bubble",
+        "panel"
+      ]
+    },
+    "tablet_menu132_51_guts.jpg": {
+      "selected": "guts",
+      "gains": [
+        2,
+        0,
+        3,
+        18,
+        0
+      ],
+      "skillPt": 8,
+      "failRate": 0,
+      "partners": [],
+      "faces": 3,
+      "hintButtons": [
+        true,
+        false,
+        false,
+        false,
+        true
+      ],
+      "friendshipButtons": [
+        true,
+        false,
+        false,
+        false,
+        true
+      ],
+      "island": {
+        "gain": 89,
+        "left": 0,
+        "goal": "ticket",
+        "done": false,
+        "evalTurns": 9
+      },
+      "occlusions": [
+        "bubble",
+        "panel"
+      ]
+    },
+    "tablet_menu132_46_wit.jpg": {
+      "selected": "wit",
+      "gains": [
+        6,
+        0,
+        0,
+        0,
+        13
+      ],
+      "skillPt": 8,
+      "failRate": 0,
+      "partners": [],
+      "faces": 3,
+      "hintButtons": [
+        false,
+        false,
+        true,
+        true,
+        false
+      ],
+      "friendshipButtons": [
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "island": {
+        "gain": 85,
+        "left": 92,
+        "goal": "plan",
+        "done": false,
+        "evalTurns": 2
+      },
+      "occlusions": [
+        "bubble",
+        "panel"
+      ]
+    }
+  },
+  "inherit": {
+    "note": "인자 계승(마음의 계승)의 결과 창. HUD가 없다. 줄이 위로 흐르며 같은 줄이 다음 창에 다시 보인다(11은 흐르는 중). 같은 힌트를 두 번 더하면 안 된다. 계승 전체의 힌트: 계속 계속 반짝여서 +2, 페이스 업 +1, 발판 +2, 교토 경기장○ +3, 투쟁심 +1, 장난은 끝이야! +4, 레이스의 진수·지 +4, 가을 우마무스메○ +1",
+    "screens": {
+      "tablet_inherit132_1.jpg": {
+        "lines": [
+          "지능 상한이 4 올랐다",
+          "지능이(가) 17 올랐다",
+          "「계속 계속 반짝여서」의 힌트 Lv이 2 올랐다"
+        ]
+      },
+      "tablet_inherit132_2.jpg": {
+        "lines": [
+          "지능이(가) 17 올랐다",
+          "「계속 계속 반짝여서」의 힌트 Lv이 2 올랐다",
+          "「페이스 업」의 힌트 Lv이 1 올랐다"
+        ]
+      },
+      "tablet_inherit132_3.jpg": {
+        "lines": [
+          "「발판」의 힌트 Lv이 2 올랐다",
+          "「교토 경기장○」의 힌트 Lv이 3 올랐다",
+          "「투쟁심」의 힌트 Lv이 1 올랐다"
+        ]
+      },
+      "tablet_inherit132_4.jpg": {
+        "lines": [
+          "「투쟁심」의 힌트 Lv이 1 올랐다",
+          "「장난은 끝이야!」의 힌트 Lv이 4 올랐다",
+          "「레이스의 진수·지」의 힌트 Lv이 4 올랐다"
+        ],
+        "scrolling": true
+      },
+      "tablet_inherit132_5.jpg": {
+        "lines": [
+          "「장난은 끝이야!」의 힌트 Lv이 4 올랐다",
+          "「레이스의 진수·지」의 힌트 Lv이 4 올랐다",
+          "「가을 우마무스메○」의 힌트 Lv이 1 올랐다"
+        ]
+      }
+    }
+  },
+  "skills": {
+    "tablet_skill132_max.jpg": {
+      "note": "품행방정은 힌트 Lv 최대 = 5",
+      "rows": [
+        {
+          "name": "투쟁심",
+          "hintLv": 1,
+          "cost": 144
+        },
+        {
+          "name": "타개책",
+          "hintLv": 3,
+          "cost": 126
+        },
+        {
+          "name": "품행방정",
+          "hintLv": 5,
+          "cost": 108
+        },
+        {
+          "name": "초반 달인",
+          "hintLv": 4,
+          "cost": 104
+        }
+      ]
+    },
+    "tablet_skill132_circle_before.jpg": {
+      "rows": [
+        {
+          "name": "선행 직선○",
+          "hintLv": 3,
+          "cost": 91
+        },
+        {
+          "name": "추입의 요령○",
+          "hintLv": 4,
+          "cost": 71
+        },
+        {
+          "name": "수상한 작전",
+          "hintLv": 1,
+          "cost": 108
+        }
+      ]
+    },
+    "tablet_skill132_circle_after.jpg": {
+      "note": "선행 직선○를 배운 직후. 같은 자리에 ◎가 나온다",
+      "rows": [
+        {
+          "name": "선행 직선◎",
+          "hintLv": 3,
+          "cost": 98
+        },
+        {
+          "name": "추입의 요령○",
+          "hintLv": 4,
+          "cost": 71
+        },
+        {
+          "name": "수상한 작전",
+          "hintLv": 1,
+          "cost": 108
+        }
+      ]
+    }
+  },
+  "events": {
+    "tablet_event132_title_covered.jpg": {
+      "title": "『요정님』이 있는 교실",
+      "note": "패널이 제목 글자를 대부분 덮었다. 덮인 상태에서 새 제목을 내면 안 된다",
+      "choices": [
+        "너는 정말 착하구나",
+        "분명 다들 기뻐할 거야!"
+      ],
+      "occlusions": [
+        "bubble",
+        "panel"
+      ]
+    }
+  }
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeWorld } from '../lineage/fixture.test-util.ts';
-import { fillDraft, individualKey } from '../lineage/index.ts';
+import { draftFromPlan, fillDraft, individualKey } from '../lineage/index.ts';
 import {
   AFFINITY_ONLY,
   AFFINITY_REF,
@@ -51,6 +51,27 @@ describe('빠른 탐색', () => {
     const out = searchPlans({ ...base, draft });
     expect(out.alternatives[0]!.slots[2]).toBe(cards[5]!.id);
   });
+  it('포함·계통 고정 개체가 다른 칸으로 옮겨도 고정 모드와 메모가 남는다', () => {
+    for (const mode of ['include', 'branch'] as const) {
+      const pinned = cards[3]!.id;
+      const draft = fillDraft([], 'middle').map((n) =>
+        n.index === 6 ? { ...n, cardId: pinned, mode, note: '고정 메모' } : n,
+      );
+      const out = searchPlans({ ...base, draft });
+      expect(out.alternatives.length).toBeGreaterThan(0);
+      let moved = 0;
+      for (const a of out.alternatives) {
+        const next = draftFromPlan(a.plan, draft, 'middle');
+        const n = next.find((x) => x.instanceId === 'slot-6')!;
+        expect(n.cardId).toBe(pinned);
+        expect(n.mode).toBe(mode);
+        expect(n.note).toBe('고정 메모');
+        // 앞 칸으로 옮긴 경우(그 칸의 자동 노드에 가려지던 경우)
+        if (n.index < 6) moved++;
+      }
+      expect(moved).toBeGreaterThan(0);
+    }
+  });
   it('필수 계승기: 배치 실패는 코드로', () => {
     const catalog = [
       { id: '900001', originalIds: ['100001'], name: '계승기', cards: [cards[0]!.id] },
@@ -89,6 +110,15 @@ describe('정밀 탐색', () => {
     );
     expect(out.preciseScope.stopped).toBe('cancelled');
     expect(out.preciseScope.completed).toBe(false);
+  });
+  it('빠른 탐색·검증 도중에도 취소 지점(null)을 내고, 그 뒤 취소를 받는다', () => {
+    let cancel = false;
+    const gen = preciseSearch(base, { budgetMs: 60_000, now: () => 0, cancelled: () => cancel });
+    // 첫 결과(initial)보다 먼저 취소 지점이 온다
+    expect(gen.next().value).toBeNull();
+    cancel = true;
+    const out = runToEnd(gen);
+    expect(out.preciseScope.stopped).toBe('cancelled');
   });
   it('시간 예산', () => {
     let t = 0;

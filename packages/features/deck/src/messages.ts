@@ -1,4 +1,4 @@
-/** 인자작 덱 화면 문구(docs/05 6장: 버튼은 동사, 라벨은 명사, 메시지는 한 줄) */
+/** 덱 화면 문구(docs/05 6장: 버튼은 동사, 라벨은 명사, 메시지는 한 줄) */
 import type {
   FactorBenefit,
   MainDeckWarning,
@@ -7,24 +7,39 @@ import type {
   TargetStatus,
 } from '@uma/domain/deck';
 import type { SupportType } from '@uma/schema/data';
+import { RENTAL_SLOT } from './store.ts';
 
 const n0 = (v: number) => Math.round(v).toLocaleString('ko-KR');
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
+/** 흰 스킬인데 주는 서포트를 못 찾음. 필수 목록과 못 얻는 목표 스킬에서 같은 말을 쓴다 */
+const NO_ROUTE = {
+  label: '경로 미확인',
+  help: '서포트 카드 경로를 찾지 못했어요. 획득 불가로 단정하지는 않아요',
+};
+
 export const m = {
-  title: '인자작 덱',
-  loading: '불러오는 중',
+  /** 화면·메뉴 이름. 탭 이름(인자작 덱·본육성 덱)과 구분한다 */
+  title: '덱',
+  loadingStep: {
+    data: '서포트·스킬 데이터를 불러오는 중',
+    goal: '목표를 계산하는 중',
+    ownership: '보유 목록을 불러오는 중',
+    design: '덱을 설계하는 중',
+  },
   loadFailed: '데이터를 불러오지 못했어요',
   retry: '다시 시도',
   saveFailed: '저장하지 못했어요',
   noGoal: '목표를 정하면 덱을 설계해요',
   goalFailed: '목표를 계산하지 못했어요',
+  ownershipFailed: '보유 데이터를 불러오지 못했어요',
   setGoal: '목표 정하기',
   tabs: { factor: '인자작 덱', main: '본육성 덱', compare: '인자 비교', perf: '성능 비교' },
   trainee: {
     label: '인자작 대상',
     placeholder: '육성 우마무스메 이름',
-    none: '대상 없음',
+    pick: '대상 고르기',
+    clear: '비우기',
     plan: '가계도 계획',
     clearPlan: '계획 해제',
     planHelp: '가계도가 넘긴 새로 육성할 개체예요. 목표 스킬을 반드시 남기도록 설계해요',
@@ -44,12 +59,13 @@ export const m = {
     coverage: '목표 핵심 스킬',
     required: '필수',
     deck: '덱 점수',
+    deckHelp: '덱 6장이 주는 목표 스킬 가치와 성능의 합이에요. 같은 목표에서 덱끼리 비교할 때 써요',
     coverageHelp: '목표의 필수·핵심 스킬 중 이 덱과 인자작 대상 본체로 얻는 비율',
-    guideHelp: '공략의 스킬 우선순위를 덱 대상으로 써요. 금색 스킬은 하위 흰 스킬로 바꿔요',
+    guideHelp: (name: string, source: 'guide' | 'lists') =>
+      `‘${name}’의 ${source === 'guide' ? '스킬 우선순위' : '필수·추천 순서'}를 덱 대상으로 써요. 금색 스킬은 하위 흰 스킬로 바꿔요`,
   },
   guideBasis: '공략 기준',
-  guideTitle: (key: string, source: 'guide' | 'lists') =>
-    `${key}: ${source === 'guide' ? '공략 우선순위' : '공략 필수·추천 순서'}`,
+  guideFallback: '공략',
   slot: {
     rental: '대여',
     empty: '빈칸',
@@ -57,7 +73,7 @@ export const m = {
     unowned: '미보유',
     gains: (n: number) => `목표 스킬 ${n}`,
     none: '새 목표 스킬 없음',
-    label: (i: number) => (i === 5 ? '6번(대여)' : `${i + 1}번`),
+    label: (i: number) => (i === RENTAL_SLOT ? '6번(대여)' : `${i + 1}번`),
   },
   reason: {
     fixed: '직접 고정',
@@ -70,36 +86,48 @@ export const m = {
     body: '본체',
     owned: '자리 부족',
     rental: '대여 후보',
-    inherit: '계승 필요',
+    inherit: NO_ROUTE.label,
   } satisfies Record<TargetStatus, string>,
   statusHelp: {
     owned: '보유 카드에 있지만 덱에 자리가 없어요',
     rental: '보유하지 않은 카드에만 있어요. 대여 칸 후보예요',
-    inherit: '어느 서포트로도 얻을 수 없어요. 가계도 계승이 필요해요',
+    inherit: NO_ROUTE.help,
   } as Partial<Record<TargetStatus, string>>,
-  missing: { title: '못 얻는 목표 스킬', none: '목표 핵심 스킬을 모두 덮어요' },
+  tree: { title: '카드별 목표 스킬' },
+  missing: { count: (n: number) => `못 얻는 목표 스킬 ${n}`, none: '목표 핵심 스킬을 모두 덮어요' },
   required: {
     title: '필수 스킬',
     state: {
       banned: '대회 금지',
       mismatch: '조건 불일치',
       unique: '고유',
+      parent: '계승',
       upper: '상위 스킬',
       deck: '덱',
       body: '본체',
       owned: '자리 부족',
       rental: '대여 후보',
-      inherit: '경로 미확인',
+      inherit: NO_ROUTE.label,
     } satisfies Record<RequiredState, string>,
     help: {
       banned: '이 대회에서 금지된 스킬이에요',
       mismatch: '이 레이스·각질에서는 발동 조건이 맞지 않아요',
       unique: '본체 고유·진화 스킬이라 인자나 구입으로 얻을 수 없어요. 따로 확인하세요',
+      parent: '다른 우마무스메의 고유 스킬이라 부모로 계승해야 얻어요',
       upper: '금색 등 흰 인자로 남길 수 없는 스킬이에요. 하위 흰 스킬로 이어지는지 따로 확인하세요',
       owned: '보유 카드에 있지만 덱에 자리가 없어요',
       rental: '보유하지 않은 카드에만 있어요. 대여 칸 후보예요',
-      inherit: '서포트 카드 경로를 찾지 못했어요. 획득 불가로 단정하지는 않아요',
+      inherit: NO_ROUTE.help,
     } as Partial<Record<RequiredState, string>>,
+    /** 계승 고유의 도움말 뒤에 붙인다 */
+    parentCards: (names: string) => `. 부모 후보: ${names}`,
+  },
+  excluded: {
+    title: (n: number) => `뺀 스킬 ${n}개`,
+    help: '이 목표의 인자작 덱에서만 빠져요',
+    restore: '다시 넣기',
+    restoreOne: (name: string) => `${name} 다시 넣기`,
+    restoreAll: '모두 다시 넣기',
   },
   extra: { title: '추가 후보', none: '더 얻을 수 있는 카드가 없어요' },
   advanced: {
@@ -128,6 +156,7 @@ export const m = {
     replacePlaceholder: '서포트 이름',
     route: { hint: '힌트', event: '이벤트' },
     level: (step: number) => (step === 4 ? '풀돌' : `${step}돌`),
+    unsetLevel: (step: number) => `미입력, ${step}돌로 계산`,
     mustMark: '필수',
     bookmarkMark: '북마크',
     exclude: '제외',
@@ -136,7 +165,7 @@ export const m = {
   main: {
     runner: '최종 주자',
     noRunner: '목표에서 최종 주자를 정하면 본체 스킬도 반영해요',
-    slot: (i: number) => (i === 5 ? '6번 대여' : `${i + 1}번`),
+    slot: (i: number) => (i === RENTAL_SLOT ? '6번 대여' : `${i + 1}번`),
     clear: '비우기',
     obtainable: (n: number) => `획득 가능 스킬 ${n}`,
     help: '본육성에서 얻는 스킬과 같은 계열은 인자작 추천 우선순위를 낮춰요(×0.15)',
@@ -154,7 +183,7 @@ export const m = {
     presetApplied: (label: string) => `${label} 적용됨`,
     undo: '되돌리기',
     missing: (n: number) => `미보유 ${n}장`,
-    missingHelp: '대여 칸 1장 말고 더 없는 카드는 빈칸으로 둬요',
+    missingHelp: '미보유 카드는 한 장만 대여 칸에 넣고, 나머지는 빈칸으로 둬요',
     gained: '새로 얻는 스킬',
     lost: '잃는 스킬',
     noDelta: '지금 덱과 얻는 목표 스킬이 같아요',
@@ -222,6 +251,8 @@ export const m = {
     level: '돌파',
     mine: '내 돌파',
     step: (s: number) => (s === 4 ? '풀돌(4돌)' : `${s}돌`),
+    unset: '미입력',
+    comparedAt: (s: number) => `${s}돌로 비교`,
     metric: '효과',
     relative: '상대 지표',
     relativeHelp: '같은 등급·유형 카드의 풀돌 최댓값 대비 비율(0~100)의 평균',

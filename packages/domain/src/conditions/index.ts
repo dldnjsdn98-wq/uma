@@ -28,7 +28,8 @@ export interface ConditionAst {
   branches: readonly (readonly Term[])[];
 }
 
-const TERM = /^([a-z_]+)\s*(==|!=|>=|<=|>|<)\s*(-?\d+(?:\.\d+)?)$/;
+/** 키에는 숫자가 들어갈 수 있다(예: order_rate_in50_continue) */
+const TERM = /^([a-z0-9_]+)\s*(==|!=|>=|<=|>|<)\s*(-?\d+(?:\.\d+)?)$/;
 const cache = new Map<string, ConditionAst>();
 
 /** 조건식을 구문 트리로 바꾼다. 같은 문자열은 캐시한 결과를 돌려준다. */
@@ -64,6 +65,17 @@ export const STATIC_CONDITION_KEYS = [
   'ground_condition',
   'running_style',
   'is_basis_distance',
+] as const;
+/**
+ * 판정하지 않지만 대회를 고르면 정해지는 조건 키. 레이스 중 조건과 구분해 알리는 데 쓴다.
+ * 게이트·인기·컨디션처럼 출전할 때마다 달라지는 것은 넣지 않는다.
+ */
+export const UNJUDGED_RACE_KEYS = [
+  'corner_count',
+  'grade',
+  'is_abroad',
+  'is_dirtgrade',
+  'time',
 ] as const;
 export type StaticConditionKey = (typeof STATIC_CONDITION_KEYS)[number];
 
@@ -155,7 +167,7 @@ export interface JudgeableSkill {
 /**
  * - `ok`: 정적 조건이 모두 확인되어 일치
  * - `dynamic`: 정적 조건은 통과, 레이스 중 조건이나 값을 모르는 조건이 남음(확인 필요)
- * - `ng`: 이 레이스·각질에서 발동하지 않음, 또는 자기 페널티 스킬
+ * - `ng`: 이 레이스·각질에서 발동하지 않음(먼저 발동해야 할 분기가 맞지 않는 것 포함), 또는 자기 페널티 스킬
  * - `banned`: 대회 금지
  */
 export type Verdict = 'ok' | 'dynamic' | 'ng' | 'banned';
@@ -172,12 +184,23 @@ export interface SkillJudgement {
 }
 
 const BANNED: SkillJudgement = { verdict: 'banned', reason: 'banned', matches: 0, unknownKeys: [] };
+const MISMATCH: SkillJudgement = {
+  verdict: 'ng',
+  reason: 'mismatch',
+  matches: 0,
+  unknownKeys: [],
+};
 const NO_DATA: SkillJudgement = {
   verdict: 'dynamic',
   reason: 'no-data',
   matches: 0,
   unknownKeys: [],
 };
+
+/** 같은 스킬의 다른 분기가 먼저 발동해야 하는 조건 키(데이터에는 `==1`만 있다) */
+const FOLLOWS_KEY = 'is_activate_other_skill_detail';
+const followsOther = (g: { precondition: string; condition: string }) =>
+  g.precondition.includes(FOLLOWS_KEY) || g.condition.includes(FOLLOWS_KEY);
 
 /** 컨텍스트를 직접 받아 판정한다(테스트·고급 용도). 보통은 judgeSkill을 쓴다. */
 export function judgeWithContext(
@@ -199,8 +222,14 @@ export function judgeWithContext(
           unknownKeys: [...a.unknownKeys, ...b.unknownKeys],
         });
   }
-  if (branches.length === 0)
-    return { verdict: 'ng', reason: 'mismatch', matches: 0, unknownKeys: [] };
+  if (branches.length === 0) return MISMATCH;
+  // 먼저 발동할 분기가 모두 이 레이스에 맞지 않으면 뒤따르는 분기도 발동할 수 없다(D44).
+  // 먼저 발동할 분기에 모르는 조건만 있으면 살아 있는 것으로 본다. 데이터에 그런 분기가 없으면 판단하지 않는다
+  if (
+    branches.every((b) => b.unknownKeys.includes(FOLLOWS_KEY)) &&
+    !skill.conditionGroups.every(followsOther)
+  )
+    return MISMATCH;
   const matches = Math.max(...branches.map((b) => b.matched));
   const unknownKeys = [...new Set(branches.flatMap((b) => b.unknownKeys))];
   if (skill.harm === 'penalty') return { verdict: 'ng', reason: 'penalty', matches, unknownKeys };

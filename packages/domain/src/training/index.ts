@@ -4,9 +4,23 @@
  */
 export * from './text.ts';
 export * from './catalog.ts';
+export { placeSkillLine, type PlacedLine } from './skill-line.ts';
 export * from './session.ts';
 export * from './views.ts';
 export * from './events.ts';
+export * from './choices.ts';
 export * from './scenario.ts';
+export * from './raising.ts';
 export * from './deck-skills.ts';
 export * from './my-events.ts';
+export * from './skill-outlines.ts';
+export * from './planned-choices.ts';
+export { EVENT_OVER_MS, eventStatus, type EventStatus } from './event-progress.ts';
+export * from './missing-hints.ts';
+export {
+  BAD_STATUSES,
+  choiceAdvice,
+  type ChoiceAdvice,
+  type ChoiceAdviceInput,
+  type ChoiceReason,
+} from './choice-advice.ts';

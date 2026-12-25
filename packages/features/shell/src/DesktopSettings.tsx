@@ -1,38 +1,13 @@
-import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import type {
-  AppFolderKind,
-  AppFolders,
-  Platform,
-  UpdateChannel,
-  UpdateStatus,
-} from '@uma/platform';
-import { Button, HelpIcon, ProgressBar, Segmented, Tooltip, toast } from '@uma/ui';
+import type { AppFolderKind, Platform, UpdateChannel, UpdateStatus } from '@uma/platform';
+import { Button, HelpIcon, ProgressBar, Segmented, toast } from '@uma/ui';
+import { appFolders, chooseFolder, loadFolders } from './folders-state.ts';
+import { Row } from './SettingsRow.tsx';
 
 /**
  * 설정 > 데스크톱(T17): 자동 업데이트·채널, 데이터·백업·로그 폴더.
  * 데스크톱 플랫폼에 `folders`·`updater`가 있을 때만 그린다.
  */
-
-function Row({
-  label,
-  help,
-  children,
-}: {
-  label: string;
-  help?: string;
-  children: ComponentChildren;
-}) {
-  return (
-    <div class="uma-shell-settings__row">
-      <span class="uma-shell-settings__label">
-        {label}
-        {help && <HelpIcon label={`${label} 도움말`}>{help}</HelpIcon>}
-      </span>
-      {children}
-    </div>
-  );
-}
 
 export function updateStatusText(s: UpdateStatus): string {
   switch (s.state) {
@@ -73,12 +48,9 @@ function UpdateRows({ updater }: { updater: NonNullable<Platform['updater']> }) 
     <>
       <Row label="업데이트">
         <span class="uma-shell-settings__value">
-          {status.state === 'error' ? (
-            <Tooltip content={status.message}>
-              <span>{text}</span>
-            </Tooltip>
-          ) : (
-            text
+          {text}
+          {status.state === 'error' && (
+            <HelpIcon label="업데이트 오류 내용">{status.message}</HelpIcon>
           )}
         </span>
         {status.state === 'ready' ? (
@@ -119,14 +91,11 @@ function UpdateRows({ updater }: { updater: NonNullable<Platform['updater']> }) 
 }
 
 function FolderRows({ folders }: { folders: NonNullable<Platform['folders']> }) {
-  const [paths, setPaths] = useState<AppFolders | null>(null);
+  // 백업 섹션(자동 백업)과 같은 값을 본다(folders-state)
+  const paths = appFolders.value;
 
   useEffect(() => {
-    let alive = true;
-    void folders.get().then((f) => alive && setPaths(f));
-    return () => {
-      alive = false;
-    };
+    void loadFolders(folders).catch(() => undefined);
   }, [folders]);
 
   if (!paths) return null;
@@ -134,10 +103,7 @@ function FolderRows({ folders }: { folders: NonNullable<Platform['folders']> }) 
   const open = (kind: AppFolderKind) =>
     folders.open(kind).catch(() => toast.error('폴더를 열지 못했어요'));
   const choose = (kind: 'data' | 'backup') =>
-    folders
-      .choose(kind)
-      .then((f) => f && setPaths(f))
-      .catch(() => toast.error('폴더를 바꾸지 못했어요'));
+    chooseFolder(folders, kind).catch(() => toast.error('폴더를 바꾸지 못했어요'));
 
   return (
     <>

@@ -3,8 +3,8 @@
  */
 import { createId } from '@uma/core';
 import type { CatalogView } from '@uma/data';
-import type { Competition, CoursesIndex } from '@uma/schema/data';
-import type { BalanceRule, Goal, GoalPace, GoalTarget } from '@uma/schema/goal';
+import type { Competition, CoursesIndex, Race } from '@uma/schema/data';
+import type { BalanceRule, Goal, GoalPace, GoalProfile, GoalTarget } from '@uma/schema/goal';
 import type { GoalState } from './store.ts';
 
 export const MAX_GOALS = 30;
@@ -12,7 +12,15 @@ export const MAX_GOALS = 30;
 const startOf = (c: Competition) => c.dates.krDate ?? c.dates.krEstimated ?? c.dates.jpDate ?? '';
 const endOf = (c: Competition) => c.endKr ?? startOf(c);
 export const competitionStart = startOf;
-export const isEnded = (c: Competition, today: string) => endOf(c) < today;
+
+/** 목표 레이스가 끝났는지(한국 서버 종료일이 지남). 날짜가 없는 레이스·직접 입력은 끝나지 않는다 */
+export function raceEnded(
+  race: Pick<GoalProfile['race'], 'startKr' | 'endKr'>,
+  today: string,
+): boolean {
+  const end = race.endKr ?? race.startKr;
+  return end != null && end < today;
+}
 
 /** 진행 중 → 가장 가까운 다음 대회 → 가장 최근 대회 */
 export function defaultCompetition(
@@ -41,6 +49,8 @@ export function sameTarget(a: GoalTarget, b: GoalTarget): boolean {
       return (
         b.kind === 'race' &&
         a.courseKey === b.courseKey &&
+        // 둘 다 레이스를 골랐을 때만 레이스까지 본다(코스로만 보낸 요청은 같은 코스 목표로 전환)
+        (a.raceId == null || b.raceId == null || a.raceId === b.raceId) &&
         a.season === b.season &&
         a.weather === b.weather &&
         a.condition === b.condition
@@ -62,13 +72,23 @@ export function sameTarget(a: GoalTarget, b: GoalTarget): boolean {
   }
 }
 
-/** goal.setActive({ race })가 재사용할 기존 목표 */
+/**
+ * goal.setActive({ race })가 재사용할 기존 목표.
+ * 주자를 주면 같은 주자 목표 → 주자 미정 목표 순(다른 주자 목표는 쓰지 않는다).
+ */
 export function findMatchingGoal(
   state: GoalState,
   race: GoalTarget,
   pace: GoalPace | undefined,
+  runnerCardId?: string,
 ): Goal | undefined {
-  return state.goals.find((g) => sameTarget(g.target, race) && (pace == null || g.pace === pace));
+  const same = state.goals.filter(
+    (g) => sameTarget(g.target, race) && (pace == null || g.pace === pace),
+  );
+  if (runnerCardId == null) return same[0];
+  return (
+    same.find((g) => g.runnerCardId === runnerCardId) ?? same.find((g) => g.runnerCardId == null)
+  );
 }
 
 export interface NewGoal {
@@ -77,6 +97,7 @@ export interface NewGoal {
   pace: GoalPace;
   required?: readonly string[];
   runnerCardId?: string | null;
+  valuator?: Goal['valuator'];
 }
 
 export function createGoal(input: NewGoal, now: string): Goal {
@@ -88,7 +109,7 @@ export function createGoal(input: NewGoal, now: string): Goal {
     runnerCardId: input.runnerCardId ?? null,
     adjustments: { required: [...new Set(input.required ?? [])], excluded: [], weights: {} },
     balance: null,
-    valuator: 'auto',
+    valuator: input.valuator ?? 'auto',
     createdAt: now,
     updatedAt: now,
   };
@@ -106,6 +127,11 @@ export function addGoal(state: GoalState, goal: Goal): GoalState {
   return { activeId: goal.id, goals };
 }
 
+/** 저장 전후로 빠진 목표(상한으로 밀려난 목표) */
+export function evictedGoals(before: readonly Goal[], afterIds: ReadonlySet<string>): Goal[] {
+  return before.filter((g) => !afterIds.has(g.id));
+}
+
 export function updateGoal(
   state: GoalState,
   id: string,
@@ -118,12 +144,6 @@ export function updateGoal(
   };
 }
 
-export function removeGoal(state: GoalState, id: string): GoalState {
-  const goals = state.goals.filter((g) => g.id !== id);
-  const activeId = state.activeId === id ? (goals[0]?.id ?? null) : state.activeId;
-  return { activeId, goals };
-}
-
 export function activate(state: GoalState, id: string): GoalState {
   return state.goals.some((g) => g.id === id) ? { ...state, activeId: id } : state;
 }
@@ -134,42 +154,57 @@ export function activate(state: GoalState, id: string): GoalState {
  */
 export function applySetActive(
   state: GoalState,
-  input: { race: GoalTarget; pace?: GoalPace; name?: string; required?: readonly string[] },
+  input: {
+    race: GoalTarget;
+    pace?: GoalPace;
+    name?: string;
+    required?: readonly string[];
+    runnerCardId?: string;
+  },
   defaults: { name: string; pace: GoalPace },
   now: string,
 ): GoalState {
   const pace = input.pace ?? defaults.pace;
-  const hit = findMatchingGoal(state, input.race, input.pace);
+  const hit = findMatchingGoal(state, input.race, input.pace, input.runnerCardId);
   if (hit) {
     const add = (input.required ?? []).filter((id) => !hit.adjustments.required.includes(id));
-    const next = add.length
-      ? updateGoal(
-          state,
-          hit.id,
-          (g) => ({
-            ...g,
-            adjustments: {
-              ...g.adjustments,
-              required: [...g.adjustments.required, ...add],
-              excluded: g.adjustments.excluded.filter((id) => !add.includes(id)),
-            },
-          }),
-          now,
-        )
-      : state;
+    const fillRunner = input.runnerCardId != null && hit.runnerCardId == null;
+    const next =
+      add.length || fillRunner
+        ? updateGoal(
+            state,
+            hit.id,
+            (g) => ({
+              ...g,
+              runnerCardId: fillRunner ? input.runnerCardId! : g.runnerCardId,
+              adjustments: {
+                ...g.adjustments,
+                required: [...g.adjustments.required, ...add],
+                excluded: g.adjustments.excluded.filter((id) => !add.includes(id)),
+              },
+            }),
+            now,
+          )
+        : state;
     return activate(next, hit.id);
   }
   return addGoal(
     state,
     createGoal(
-      { name: input.name ?? defaults.name, target: input.race, pace, required: input.required },
+      {
+        name: input.name ?? defaults.name,
+        target: input.race,
+        pace,
+        required: input.required,
+        runnerCardId: input.runnerCardId ?? null,
+      },
       now,
     ),
   );
 }
 
 /** 목록에 id를 넣거나 뺀다(순서 유지, 중복 없음) */
-export function toggleId(list: readonly string[], id: string, on: boolean): string[] {
+function toggleId(list: readonly string[], id: string, on: boolean): string[] {
   const rest = list.filter((x) => x !== id);
   return on ? [...rest, id] : rest;
 }
@@ -251,4 +286,28 @@ export function targetRace(
     return c ? { ground: c.terrain, distance: c.length } : null;
   }
   return { ground: target.ground, distance: target.distance };
+}
+
+// ─── 레이스 이름으로 고르기 ──────────────────────────────
+
+const GRADE_ORDER: Record<Race['grade'], number> = { G1: 0, G2: 1, G3: 2, OP: 3, 'Pre-OP': 4 };
+
+/** 육성 일정 첫 칸의 달 → 계절 코드(1 봄 3~5월, 2 여름, 3 가을, 4 겨울). 일정이 없으면 0(미확인) */
+export function raceSeason(race: Pick<Race, 'schedule'>): number {
+  const month = race.schedule[0]?.month;
+  if (month == null) return 0;
+  if (month >= 3 && month <= 5) return 1;
+  if (month >= 6 && month <= 8) return 2;
+  if (month >= 9 && month <= 11) return 3;
+  return 4;
+}
+
+/** 레이스 선택기 순서: 등급(G1 먼저) → 육성 일정에 있는 것 먼저 → 이름 */
+export function sortedRaces(races: readonly Race[]): Race[] {
+  return [...races].sort(
+    (a, b) =>
+      GRADE_ORDER[a.grade] - GRADE_ORDER[b.grade] ||
+      Number(b.schedule.length > 0) - Number(a.schedule.length > 0) ||
+      a.nameKo.localeCompare(b.nameKo, 'ko'),
+  );
 }

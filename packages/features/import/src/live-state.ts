@@ -14,11 +14,10 @@ import {
   type NormRect,
   type RecognitionEvent,
   type ScreenKind,
-  type SupportName,
 } from '@uma/capture';
-import { createDataClient, fetchFromBaseUrl, isVisible } from '@uma/data';
+import { isVisible } from '@uma/data';
 import type { ServerDates } from '@uma/schema/data';
-import { ASSET_BASE, DATA_BASE, getPlatform, intents, persisted } from '@uma/runtime';
+import { ASSET_BASE, getPlatform, intents, persisted } from '@uma/runtime';
 import { absoluteAssetBase, frameAnalyzerClient } from '@uma/workers/vision';
 import { ocrEngine } from '@uma/workers/ocr';
 import {
@@ -40,8 +39,10 @@ import { liveStore } from './live-store.ts';
 import { frameLogLine, toFrameDiag, type AndroidGameArea, type FrameDiag } from '@uma/capture';
 import { ownership } from '@uma/feature-collection/selectors';
 import { appSettings, includeUnreleased } from '@uma/feature-shell/selectors';
-import { catalog, loadCatalog } from './catalog.ts';
+import { catalog } from './catalog.ts';
+import { factorDictionary, supportNameList } from './live-dictionaries.ts';
 import { m } from './messages.ts';
+import { endRerollRun, onReroll, rerollClears, startRerollRun } from './reroll-state.ts';
 
 const log = createLogger('imports.live');
 
@@ -72,9 +73,8 @@ export const frames = signal(0);
 export const lastMs = signal(0);
 /** 마지막 프레임 판정 요약(개발용 진단, 숫자·이름만) */
 export const lastFrame = signal<FrameDiag | null>(null);
-/** 개발용 진단 줄을 보이는 중인지(화면이 정한다). 켜져 있을 때만 판정 진단을 계산한다 */
 /**
- * 개발용 진단(안드로이드 + 설정 '개발 중 기능'). 화면 수명과 무관하게 설정을 따른다: 전에는 가져오기 화면의
+ * 개발용 진단(안드로이드 + 설정 '인식 진단'). 화면 수명과 무관하게 설정을 따른다: 전에는 가져오기 화면의
  * 상태 줄이 켜고 화면을 벗어나면 껐기 때문에, 다른 화면으로 가면 인식은 계속되는데 진단 줄(frame·card·lb)만 멈췄다(APK 106).
  */
 export const diagEnabled = computed(() => {
@@ -148,66 +148,12 @@ export async function changeThreshold(t: number): Promise<void> {
   await settings.update((s) => ({ ...s, threshold: live.value.threshold })).catch(() => undefined);
 }
 
-// ── 인자 이름 사전(OCR 보정): 청·적 인자 + 스킬 이름 + 특수 인자 ─────────────────
-const BASE_FACTORS = [
-  '스피드',
-  '스태미나',
-  '파워',
-  '근성',
-  '지능',
-  '잔디',
-  '더트',
-  '단거리',
-  '마일',
-  '중거리',
-  '장거리',
-  '도주',
-  '선행',
-  '선입',
-  '추입',
-];
-let dictionary: Promise<string[]> | null = null;
-function factorDictionary(): Promise<string[]> {
-  dictionary ??= (async () => {
-    const client = createDataClient({ fetchJson: fetchFromBaseUrl(DATA_BASE) });
-    const [skills, catalog] = await Promise.all([
-      client.load('skillIndex'),
-      client.load('factorCatalog'),
-    ]);
-    return [
-      ...new Set([
-        ...BASE_FACTORS,
-        ...skills.items.map((s) => s.name),
-        ...catalog.items.map((f) => f.name),
-      ]),
-    ];
-  })().catch(() => {
-    dictionary = null;
-    return BASE_FACTORS;
-  });
-  return dictionary;
-}
+/** 비슷한 프레임도 보내 달라고 소스에 부탁하는 시간(안드로이드). 프레임마다 다시 부탁한다 */
+const PASS_SIMILAR_MS = 3000;
 
 let lastPreviewAt = -Infinity;
 /** startLive 호출 순번(겹친 호출 중 마지막 것만 산다) */
 let generation = 0;
-
-/**
- * 서포트 상세 카드명 OCR 교차 확인(CAP-04)용 SSR 이름·칭호. 한국어 칭호가 없는(일본어뿐인) 카드는 칭호 없이.
- * 도감을 못 읽으면 빈 목록(그림 대조 + 돌파만).
- */
-async function supportNameList(): Promise<SupportName[]> {
-  await loadCatalog();
-  const view = catalog.value?.view;
-  if (!view) return [];
-  return view.supports
-    .filter((s) => s.rarity === 3)
-    .map((s) => ({
-      id: s.id,
-      name: s.display.name,
-      title: /[가-힣]/.test(s.display.title) ? s.display.title : null,
-    }));
-}
 
 /** 새 소스로 인식을 시작한다(기존 세션은 끝낸다) */
 export async function startLive(source: FrameSource): Promise<void> {
@@ -229,8 +175,9 @@ export async function startLive(source: FrameSource): Promise<void> {
     profiles: screenProfiles(),
     registry,
     ocr: ocrEngine(assetBase),
-    recognizer: { factorNames: names, supportNames },
-    sampler: { fps: 3 },
+    recognizer: { factorNames: names, supportNames, rerollClears },
+    // 재획득 화면은 줄만 조금씩 움직여 비슷한 프레임으로 걸러지기 쉽다. 회차 확인에도 이어진 두 장이 필요하다
+    sampler: { fps: 3, skipSimilar: () => screenKind.value !== 'factor-reroll' },
     manualArea: () => manualArea.value,
     diagnostics: () => diagEnabled.value,
     // 진단을 켰을 때만 숫자·id 로그(안드로이드 디버그 빌드는 logcat "Capacitor/Console"로 나간다: grep UmaCapture)
@@ -240,7 +187,11 @@ export async function startLive(source: FrameSource): Promise<void> {
       (source as { areaCandidates?: () => readonly NormRect[] }).areaCandidates?.() ?? [],
     // 프레임에 찍힌 앱 오버레이(안드로이드 전체 화면 공유: 버블·패널, T19 소스의 occlusions())
     occlusions: () => (source as { occlusions?: () => readonly NormRect[] }).occlusions?.() ?? [],
-    onEvent: onEvent,
+    onEvent(e) {
+      // 끊은 연결이 늦게 낸 회차를 새 연결의 것과 섞지 않는다
+      if (e.type === 'factor-reroll' && session.value?.source !== source) return;
+      onEvent(e);
+    },
     async beforeIngest(frame) {
       // 미리보기: 1초에 한 장, 폭 220 축소본(메모리에만)
       if (frame.at - lastPreviewAt < 1000 || 'data' in frame.pixels) return;
@@ -257,6 +208,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       preview.value = small;
     },
     onFrame(info, stats) {
+      if (info.kind === 'factor-reroll') source.passSimilar?.(PASS_SIMILAR_MS);
       frames.value = stats.processed;
       lastFrame.value = toFrameDiag(info);
       lastFrameAt.value = Date.now();
@@ -277,20 +229,40 @@ export async function startLive(source: FrameSource): Promise<void> {
     lastFrame.value = null;
     screenKind.value = null;
   });
+  startRerollRun();
   lastPreviewAt = -Infinity;
-  source.onEnded?.((reason) => {
-    if (session.value?.source !== source) return;
-    if (reason !== 'stopped') ended.value = reason;
-  });
-  void pipeline.run().catch((e) => {
-    log.warn('인식 중단', e instanceof Error ? e.name : 'error');
-    if (session.value?.source === source) ended.value = 'error';
-  });
+  source.onEnded?.((reason) => onSourceEnded(source, reason));
+  void pipeline.run().then(
+    () => {
+      // 이름 사전을 읽는 사이 공유가 끝났으면 위 알림을 놓친다: 프레임이 끝난 것으로 안다
+      if (source.kind !== 'video') onSourceEnded(source, 'ended');
+    },
+    (e: unknown) => {
+      log.warn('인식 중단', e instanceof Error ? e.name : 'error');
+      onSourceEnded(source, 'error');
+    },
+  );
+}
+
+/**
+ * 소스가 끝났다. 화면 연결이면 연결을 풀고 끊긴 상태로 바꾼다: 안드로이드는 공유가 하나라, 육성 도우미가 끊으면
+ * 여기에도 'stopped'로 온다(직접 끊을 때는 stopLive가 세션을 먼저 비워 여기 오지 않는다). 전에는 그것을 넘겨
+ * 연결된 것처럼 남았다(APK 118). 녹화 영상은 다 읽은 결과를 볼 수 있게 연결을 남긴다
+ */
+function onSourceEnded(source: FrameSource, reason: 'stopped' | 'ended' | 'error'): void {
+  if (session.value?.source !== source) return;
+  if (source.kind !== 'video') stopLive();
+  else if (reason === 'stopped') return;
+  ended.value = reason === 'error' ? 'error' : 'ended';
 }
 
 function onEvent(e: RecognitionEvent): void {
   if (e.type === 'screen') {
     screenKind.value = e.kind;
+    return;
+  }
+  if (e.type === 'factor-reroll') {
+    onReroll(e);
     return;
   }
   live.value = applyEvent(live.value, e);
@@ -313,7 +285,7 @@ export function stopLive(): void {
   }
   const s = session.value;
   if (!s) return;
-  s.pipeline.stop();
+  endRerollRun();
   batch(() => {
     session.value = null;
     screenKind.value = null;
@@ -321,6 +293,7 @@ export function stopLive(): void {
     preview.value?.close();
     preview.value = null;
   });
+  s.pipeline.stop();
 }
 
 export function resetLive(): void {
@@ -337,14 +310,32 @@ export interface ApplyOutcome {
   text: string;
 }
 
-/** 선택한 항목 반영: 보유·돌파는 collection.applyOwnership, 인자는 factors.addIndividual(없으면 임시 보관) */
+/** 선택한 항목을 반영하는 중인지 */
+export const applying = signal(false);
+
+/** 선택한 항목 반영. 이미 반영하는 중이면 아무것도 하지 않는다(같은 인자가 두 번 가지 않게, 알릴 문구 없음) */
 export async function applyLive(targets: readonly LiveTarget[]): Promise<ApplyOutcome> {
+  if (applying.value) return { ok: false, text: '' };
+  applying.value = true;
+  try {
+    return await applySelected(targets);
+  } finally {
+    applying.value = false;
+  }
+}
+
+/**
+ * 보유·돌파는 collection.applyOwnership, 인자는 factors.addIndividual(없으면 임시 보관).
+ * 보유만 반영되고 인자가 실패하면 반영한 행은 지우고(다시 눌러도 남은 인자만 보낸다) ok는 false로 알린다
+ */
+async function applySelected(targets: readonly LiveTarget[]): Promise<ApplyOutcome> {
   const p = payloadOf(live.value);
   const cards = targets.includes('cards') ? p.cards : [];
   const supports = targets.includes('supports') ? p.supports : [];
   const factors = targets.includes('factors') ? p.factors : [];
   const parts: string[] = [];
   const applied: LiveTarget[] = [];
+  let failed = false;
   if (cards.length || supports.length) {
     if (!intents.has('collection.applyOwnership'))
       return { ok: false, text: m.review.noCollection };
@@ -377,7 +368,9 @@ export async function applyLive(targets: readonly LiveTarget[]): Promise<ApplyOu
       }
       applied.push('factors');
     } catch {
-      return { ok: false, text: m.review.applyFailed };
+      if (!applied.length) return { ok: false, text: m.review.applyFailed };
+      failed = true;
+      parts.push(m.live.factorsFailed);
     }
   }
   if (!applied.length) return { ok: false, text: '' };
@@ -385,24 +378,42 @@ export async function applyLive(targets: readonly LiveTarget[]): Promise<ApplyOu
     live.value,
     applied.flatMap((t) => p.keys[t]),
   );
-  return { ok: true, text: parts.join(' · ') };
+  return { ok: !failed, text: parts.join(' · ') };
 }
 
-/** 임시 보관한 인자 묶음을 인자 평가로 보낸다(T12 연결 후) */
-export async function sendPending(id: string): Promise<boolean> {
+/** 지금 보내는 중인 보관 묶음 id(보관 목록에서 지울 때까지) */
+export const sendingPending = signal<ReadonlySet<string>>(new Set());
+
+/**
+ * 임시 보관한 인자 묶음을 인자 평가로 보내고 보관 목록에서 지운다. 실패하면 알릴 문구, 되면 null.
+ * 이미 보내는 중인 묶음은 다시 보내지 않는다(개체가 둘 생기지 않게)
+ */
+export async function sendPending(id: string): Promise<string | null> {
   const set = settings.value.value.pendingFactors.find((x) => x.id === id);
-  if (!set || !intents.has('factors.addIndividual')) return false;
-  await intents.send('factors.addIndividual', {
-    factors: set.factors.map(toFactorEntryInput),
-    source: 'capture',
-  });
-  await removePending(id);
-  return true;
+  if (!set || sendingPending.value.has(id)) return null;
+  sendingPending.value = new Set([...sendingPending.value, id]);
+  try {
+    await intents.send('factors.addIndividual', {
+      factors: set.factors.map(toFactorEntryInput),
+      source: 'capture',
+    });
+    return (await removePending(id)) && m.live.pendingSentNotRemoved;
+  } catch {
+    return m.live.pendingSendFailed;
+  } finally {
+    sendingPending.value = new Set([...sendingPending.value].filter((x) => x !== id));
+  }
 }
 
-export function removePending(id: string): Promise<void> {
-  return settings.update((s) => ({
-    ...s,
-    pendingFactors: s.pendingFactors.filter((x) => x.id !== id),
-  }));
+/** 보관한 인자 묶음을 지운다. 실패하면 알릴 문구, 되면 null */
+export async function removePending(id: string): Promise<string | null> {
+  try {
+    await settings.update((s) => ({
+      ...s,
+      pendingFactors: s.pendingFactors.filter((x) => x.id !== id),
+    }));
+    return null;
+  } catch {
+    return m.live.pendingRemoveFailed;
+  }
 }

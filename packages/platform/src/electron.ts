@@ -1,9 +1,13 @@
 import type { Capability } from '@uma/schema';
-import type { DesktopBridge } from './bridge.ts';
+import type { BridgeWatchedFile, DesktopBridge } from './bridge.ts';
 import { capabilitySet, type Platform, type PlatformCapture } from './types.ts';
 import { DISPLAY_MEDIA_CONSTRAINTS, isCaptureCancel, streamFrameSource } from './stream-source.ts';
 import { createOverlayPublisher, type ChannelFactory } from './overlay-channel.ts';
 import type { PlatformOverlay } from './types.ts';
+
+/** main이 읽어 보낸 바이트 → File */
+const toFile = (f: BridgeWatchedFile) =>
+  new File([f.data], f.name, { type: f.type, lastModified: f.lastModified });
 
 /** 오버레이 창(T15): 창은 main이 띄우고, 내용은 같은 출처 BroadcastChannel로 보낸다 */
 function electronOverlay(
@@ -23,6 +27,9 @@ function electronOverlay(
       publisher ??= createOverlayPublisher(channel);
       publisher.publish(page, data);
     },
+    // 게임 위 테두리(TRN-12)는 안드로이드만
+    setOutlines: async () => false,
+    onOutlinesLost: () => () => {},
   };
 }
 
@@ -82,9 +89,7 @@ export function createElectronPlatform(
       },
       async open(req = {}) {
         const files = await bridge.openFile(req);
-        return files.map(
-          (f) => new File([f.data], f.name, { type: f.type, lastModified: f.lastModified }),
-        );
+        return files.map(toFile);
       },
     },
     backupFolder: {
@@ -120,14 +125,7 @@ export function createElectronPlatform(
       open: (kind) => bridge.folders.open(kind),
     },
     folderWatch: {
-      start: (onFiles) =>
-        bridge.folderWatch.start((files) =>
-          onFiles(
-            files.map(
-              (f) => new File([f.data], f.name, { type: f.type, lastModified: f.lastModified }),
-            ),
-          ),
-        ),
+      start: (onFiles) => bridge.folderWatch.start((files) => onFiles(files.map(toFile))),
     },
   };
 }

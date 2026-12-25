@@ -133,7 +133,7 @@ describe('목록 집계(FAC-09)', () => {
 });
 
 describe('분류 근거 문장', async () => {
-  const { evidenceText } = await import('./FactorGrid.tsx');
+  const { evidenceText } = await import('./ChipEditDialog.tsx');
   it('주소는 빼고 설명만', () => {
     expect(
       evidenceText(

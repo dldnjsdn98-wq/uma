@@ -75,3 +75,21 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - **수동 배포(2026-12-11, 총괄)**: `workflow_dispatch`(main 전용, `version` 입력)를 추가했다. 태그 push와 같은 경로로 Releases에 올린다. 클라우드 세션은 태그를 push할 수 없어 이 경로로 배포한다.
 - **웹 배포**: `deploy-web.yml` — main push 때 `wrangler pages deploy`. Cloudflare 비밀값이 없으면 빌드만 하고 건너뛴다. dist는 약 2,700개 파일·82MB로 Pages 한도(파일 2만 개, 파일당 25MiB) 안.
 - T10b가 폴더 종류에 `screenshots`를 더했다(`folders.choose/open('screenshots')`, 설정 `screenshotsDir`·`screenshotsSince`). 감시 처리기는 `apps/desktop/src/main/screenshot-watch.ts`, index.ts에는 등록 한 줄.
+- **전체 코드 리뷰 반영(2026-12-15)**:
+  - I4 단일 인스턴스: 잠금을 데이터 폴더를 정하기 **전에** 기본 폴더(`<appData>/uma-gongbang`) 기준으로 얻는다. 잠금을 얻은 첫 인스턴스만 예약된 데이터 폴더 이동을 실행하고(`startupDataDir`), 두 번째 실행은 아무것도 옮기거나 저장하지 않고 끝난다. 예전에는 잠금이 옮긴 데이터 폴더에 생겨, 앱이 켜진 채 다시 실행하면 두 번째 앱이 열린 프로필을 복사하거나 두 앱이 함께 떴다(e2e `single-instance.spec.ts`로 재현·확인).
+  - 29 메인 창을 닫으면 오버레이도 닫는다(클릭 통과 오버레이만 남는 문제). 두 번째 실행·macOS 독 클릭은 창 목록의 첫 창이 아니라 메인 창을 앞으로 가져온다(없으면 새로).
+  - 28 스크린샷 폴더 감시: 안정된 파일을 수정 시각순으로 8장씩 보내고, 기준 시각은 아직 남은 파일보다 앞에 둔다(9장 이상일 때 빠지던 문제).
+  - 26 데스크톱 진입점: 시작이 실패하면 흰 화면 대신 "앱을 시작하지 못했어요" + 다시 시도(`renderer/startup-error.tsx`). 웹 진입점은 T00 몫이라 손대지 않았다(같은 함수를 옮겨 쓸 수 있다).
+  - 사소: 릴리스 워크플로는 올리는 빌드에만 배포 토큰·서명 인증서를 넘긴다(PR 빌드에는 비밀값 없음). 서드파티 액션(`pnpm/action-setup`, `cloudflare/wrangler-action`)을 T17 워크플로에서 커밋 SHA로 고정했다(SHA는 이 저장소 CI 로그의 다운로드 기록에서 확인). `ci.yml`·`android.yml`은 다른 작업 소유라 그대로 두었다.
+- **앱 버전 한 곳에서(UI/UX 점검 #29, 2026-12-16)**: 설정 > 정보의 버전이 `0.0.0`으로 보이던 문제. 앱마다 자기 package.json(`0.0.0`)의 `npm_package_version`을 읽고 있었다.
+  - 제품 버전은 **루트 `package.json`의 `version`** 하나(지금 `0.1.0`)에서 올린다. 앱별 package.json의 version은 쓰지 않는다.
+  - 빌드 때 `tools/vite-static/app-version.ts` `resolveAppVersion()`이 정해 `__APP_VERSION__`으로 넣는다. `UMA_APP_VERSION`(릴리스 CI가 태그에서 넣음)이 있으면 그 값, 없으면 `<루트 버전>-dev+<커밋 짧은 SHA>`(개발·PR 빌드).
+  | 실행 형태 | 화면에 보이는 버전을 어디서 읽나 |
+  |---|---|
+  | 웹 | `apps/web/vite.config.ts` → `__APP_VERSION__` → `createWebPlatform({ appVersion })` |
+  | 데스크톱 | `electron.vite.config.ts`가 main에 `__APP_VERSION__`을 넣고, main이 preload에 `--uma-version=`으로 넘긴다 → `window.umaDesktop.appVersion`. 릴리스 빌드에서는 태그 = `app.getVersion()`(자동 업데이트 비교는 계속 `app.getVersion()`) |
+  | 안드로이드 | 네이티브 `PackageInfo.versionName`(Gradle `UMA_VERSION_NAME`, 없으면 루트 package.json + `-dev`). CI는 `<루트 버전>-dev.<실행 번호>`를 웹뷰(`UMA_APP_VERSION`)와 APK에 같이 넣는다. 네이티브 다리가 없을 때만 웹뷰의 `__APP_VERSION__` |
+  - 릴리스 워크플로는 태그 버전을 `apps/desktop/package.json`(electron-builder·업데이트 비교)과 `UMA_APP_VERSION`(화면 표시)에 같이 넣는다.
+- **리팩토링(2026-12-22)**: 동작은 그대로 두고 main 프로세스를 역할별로 나눴다. `index.ts`는 시작 순서와 연결만 맡고, 창(`windows.ts`)·app://(`app-protocol.ts`)·IPC 보낸 쪽 검사(`ipc-guard.ts`)·파일 대화상자(`file-ipc.ts`)·폴더 설정(`folders.ts`)을 뺐다. 나누기 전 동작은 `index.test.ts`(가짜 Electron 위에서 `index.ts`를 통째로 부름)로 먼저 고정했다. 이제 `getFolder`는 `folders.ts`가 준다.
+- **녹화 영상(화면 점검 D2, 2026-12-22)**: 데스크톱 화면의 CSP에 `media-src 'self' blob:`을 더했다. 고른 영상은 `blob:` 주소의 `<video>`로 읽는데 `default-src 'self'`에 막혀 육성 도우미와 가져오기의 [녹화 영상]이 열리지 않았다. 웹판에는 CSP가 없어 웹 e2e로는 드러나지 않으므로 `e2e/desktop/video.spec.ts`로 확인한다.
+- **폴더 감시가 새 사진을 놓치던 문제(2026-12-23)**: 기준 시각 이전이라 걸러낸 파일 이름을 다시는 보지 않아, 같은 이름으로 덮어쓴 사진과 감시를 켠 직후 쓰기 시작한 사진을 영영 놓칠 수 있었다(`screenshot-watch.test.ts`의 간헐 실패 원인). 걸러낸 파일은 폴더 알림(`fs.watch`)이 오면 다시 본다. 이미 알린 파일은 두 번 가져오지 않게 그대로 다시 보내지 않는다.

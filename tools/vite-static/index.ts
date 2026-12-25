@@ -4,6 +4,8 @@ import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 
+export { resolveAppVersion } from './app-version.ts';
+
 /**
  * T01 산출물(데이터 JSON·이미지·ORB 템플릿)을 앱이 정적 파일로 내보내는 Vite 플러그인.
  *  - 개발 서버: 아래 경로를 그대로 서빙
@@ -65,10 +67,11 @@ export const STATIC_FILES: readonly { url: string; file: string }[] = [
   ...['tesseract-core-lstm', 'tesseract-core-simd-lstm', 'tesseract-core-relaxedsimd-lstm'].map(
     (n) => ({ url: `assets/ocr/${n}.wasm.js`, file: join(TESS_CORE, `${n}.wasm.js`) }),
   ),
-  {
-    url: 'assets/ocr/kor.traineddata.gz',
-    file: join(WORKERS_NM, '@tesseract.js-data/kor/4.0.0_best_int/kor.traineddata.gz'),
-  },
+  // 학습 데이터: 한국어 + 영어(라틴 문자 인자명용, T12. 'kor+eng'로 불러올 때만 내려받는다)
+  ...['kor', 'eng'].map((l) => ({
+    url: `assets/ocr/${l}.traineddata.gz`,
+    file: join(WORKERS_NM, `@tesseract.js-data/${l}/4.0.0_best_int/${l}.traineddata.gz`),
+  })),
   { url: 'assets/licenses/opencv-js.txt', file: join(WORKERS_NM, '@techstark/opencv-js/LICENSE') },
   { url: 'assets/licenses/tesseract-js.txt', file: join(WORKERS_NM, 'tesseract.js/LICENSE.md') },
   { url: 'assets/licenses/tesseract-core.txt', file: join(TESS_CORE, 'LICENSE') },

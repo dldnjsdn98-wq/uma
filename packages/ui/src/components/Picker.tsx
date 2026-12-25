@@ -1,8 +1,10 @@
 import { matchText } from '@uma/core';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Icon } from './Icon.tsx';
+import { revealList } from './reveal-list.ts';
 import { scrollWithin } from './scroll.ts';
+import { useUniqueId } from './uid.ts';
 
 export interface PickerOption<V extends string = string> {
   value: V;
@@ -48,10 +50,11 @@ export function Picker<V extends string>({
   emptyText = '찾는 항목이 없습니다',
   autoFocus,
 }: PickerProps<V>) {
-  const id = useId();
+  const id = useUniqueId();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(mode === 'inline');
   const [active, setActive] = useState(0);
+  const [focused, setFocused] = useState(false);
   const listRef = useRef<HTMLUListElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -101,7 +104,8 @@ export function Picker<V extends string>({
         }
         break;
       case 'Enter':
-        if (open && n) {
+        // 한글 조합을 끝내는 Enter는 고르기가 아니다(고른 뒤 남은 글자가 들어와 목록이 다시 뜰 수 있다)
+        if (open && n && !e.isComposing) {
           e.preventDefault();
           choose(filtered[active]);
         }
@@ -121,6 +125,21 @@ export function Picker<V extends string>({
   };
 
   const showList = mode === 'inline' || open;
+
+  // 목록이 열리거나 결과가 바뀔 때, 그리고 화면 키보드가 뜨고 질 때(창이나 보이는 화면의 크기가 바뀜) 자리를 맞춘다
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!showList || !focused || !list) return;
+    const fit = () => inputRef.current && revealList(inputRef.current, list);
+    fit();
+    const targets = [window, window.visualViewport];
+    for (const t of targets) t?.addEventListener('resize', fit);
+    return () => {
+      for (const t of targets) t?.removeEventListener('resize', fit);
+      list.style.maxHeight = '';
+    };
+  }, [showList, focused, filtered]);
+
   const activeId = filtered[active] ? `${id}-opt-${active}` : undefined;
 
   return (
@@ -140,9 +159,21 @@ export function Picker<V extends string>({
           autoComplete="off"
           placeholder={placeholder}
           value={query}
-          onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
-          onFocus={() => setOpen(true)}
-          onBlur={() => mode === 'popover' && setTimeout(() => setOpen(false), 120)}
+          onInput={(e) => {
+            setQuery(e.currentTarget.value);
+            // 고르면 목록이 닫히지만 포커스는 남는다. 이어서 치면 다시 연다
+            setOpen(true);
+          }}
+          // 고른 뒤나 키보드만 닫은 뒤에는 초점이 남아 focus가 오지 않는다. 칸을 다시 누르면 연다(D172)
+          onMouseDown={() => setOpen(true)}
+          onFocus={() => {
+            setFocused(true);
+            setOpen(true);
+          }}
+          onBlur={() => {
+            setFocused(false);
+            if (mode === 'popover') setTimeout(() => setOpen(false), 120);
+          }}
           onKeyDown={onKeyDown}
         />
       </div>

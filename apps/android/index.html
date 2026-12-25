@@ -4,6 +4,22 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
+    <!-- 데스크톱과 같은 CSP(T19): 번들 안 스크립트만, 외부 연결 없음. Capacitor 다리는 문서 시작 스크립트로 들어와 막히지 않는다 -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'"
+    />
+    <!-- 테마를 붙이기 전의 바탕(토큰 bg와 같은 값). 시작 화면에서 넘어올 때 번쩍이지 않게 한다. html 선택자라 테마(:root)가 이긴다 -->
+    <style>
+      html {
+        --uma-bg: #f5f6f3;
+      }
+      @media (prefers-color-scheme: dark) {
+        html {
+          --uma-bg: #111814;
+        }
+      }
+    </style>
     <title>인자 공방</title>
   </head>
   <body>

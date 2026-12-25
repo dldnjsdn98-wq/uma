@@ -40,7 +40,7 @@ export const ScenarioGimmick = z
     /** 추천 선택 1~3개(앞이 우선) */
     choices: z.array(z.string().min(1).max(40)).min(1).max(3),
     /** 이유 한 줄(ⓘ 툴팁) */
-    reason: z.string().min(1).max(80),
+    reason: z.string().min(1).max(40),
     /** 원문 링크(요약 출처) */
     source: z.string().url(),
     /** 내용을 확인한 날(KST) */

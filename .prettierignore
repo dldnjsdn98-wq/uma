@@ -17,3 +17,5 @@ tools/build-data/.cache/
 # 인벤 수집 캐시(collect training-events·kr-presence, gitignore)
 tools/build-data/cache/
 apps/android/android/
+# 외부 스킬(원본 그대로 둔다)
+.claude/skills/

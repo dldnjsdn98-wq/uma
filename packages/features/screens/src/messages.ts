@@ -5,6 +5,7 @@
 export const m = {
   title: '보관함',
   add: '추가',
+  receipts: '영수증 합치기',
   select: '선택',
   done: '완료',
   search: '이름, 태그, 메모 검색',
@@ -15,6 +16,8 @@ export const m = {
   empty: '보관한 사진이 없어요',
   noMatch: '조건에 맞는 사진이 없어요',
   clearFilter: '필터 지우기',
+  loadFailed: '보관함을 불러오지 못했어요',
+  retry: '다시 시도',
   count: (n: number) => `${n}장`,
   selected: (n: number) => `${n}장 선택`,
   selectAll: '모두 선택',
@@ -52,6 +55,7 @@ export const m = {
     confirm: '삭제',
     cancel: '취소',
     done: (n: number) => `${n}장 삭제됨`,
+    failed: '삭제하지 못했어요. 다시 시도하세요',
   },
   folder: {
     menu: '스크린샷 폴더',
@@ -65,11 +69,13 @@ export const m = {
     needFolder: '폴더를 먼저 지정하세요',
     chooseFailed: '폴더를 지정하지 못했어요',
     openFailed: '폴더를 열지 못했어요',
+    saveFailed: '설정을 저장하지 못했어요. 다시 시도하세요',
     imported: (n: number) => `폴더에서 ${n}장 추가됨`,
   },
   lightbox: {
     prev: '이전 사진',
     next: '다음 사진',
+    failed: '사진을 읽지 못했어요',
     position: (i: number, n: number) => `${i} / ${n}`,
     close: '닫기',
   },

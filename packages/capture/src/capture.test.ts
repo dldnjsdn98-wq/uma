@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Frame, RecognitionEvent, ScreenLayout } from '@uma/schema/capture';
 import type {
   CandidateGroup,
@@ -7,7 +7,7 @@ import type {
   LimitBreakRead,
   OcrEngine,
 } from '@uma/vision';
-import { arraySource } from './sources.ts';
+import { arraySource, videoFileSource } from './sources.ts';
 import { createSampler, rgbaSignature, signatureDistance } from './sampler.ts';
 import { loadScreenProfiles } from './profiles.ts';
 import {
@@ -18,7 +18,8 @@ import {
 } from './registry.ts';
 import { createCapturePipeline } from './pipeline.ts';
 import { addRange, subtractRanges } from './recognizers/ranges.ts';
-import { CARD_FULL_INLIERS, ownershipRecognizer, matchScore } from './recognizers/ownership.ts';
+import { ownershipRecognizer } from './recognizers/ownership.ts';
+import { CARD_FULL_INLIERS, matchScore } from './recognizers/candidates.ts';
 import {
   cleanOcrText,
   createNameDictionary,
@@ -62,6 +63,22 @@ describe('sampler', () => {
     const got2: number[] = [];
     for await (const f of b.frames()) got2.push(f.index);
     expect(got2).toEqual([0, 4, 8]);
+  });
+  it('skipSimilar가 함수면 프레임마다 물어, 필요한 동안만 비슷한 프레임도 보낸다', async () => {
+    const frames = Array.from({ length: 9 }, () => solid(50));
+    let skip = true;
+    const s = createSampler(arraySource(frames, { intervalMs: 500 }), {
+      fps: 2,
+      keepAliveMs: 60_000,
+      skipSimilar: () => skip,
+    });
+    const got: number[] = [];
+    for await (const f of s.frames()) {
+      got.push(f.index);
+      skip = got.length > 3;
+    }
+    // 0번을 받은 뒤 거르지 않다가, 네 장째부터 다시 거른다(기준을 새로 잡는 한 장은 보낸다)
+    expect(got).toEqual([0, 1, 2, 3, 4]);
   });
   it('서명 거리', () => {
     expect(signatureDistance(rgbaSignature(solid(10)), rgbaSignature(solid(10)))).toBe(0);
@@ -134,6 +151,24 @@ describe('name dictionary', () => {
     expect(dict.correct('직선가솟')?.name).toBe('직선 가속');
     expect(dict.correct('전혀다른말')).toBeNull();
     expect(dict.correct('a')).toBeNull();
+  });
+  it('괄호·X로 끝나는 진짜 이름은 끝 기호 보정 없이 원문으로 맞춘다(트릭(앞)·플랜 X 등)', () => {
+    const d = createNameDictionary([
+      '트릭(앞)',
+      '트릭(뒤)',
+      '플랜 X',
+      '액셀X',
+      '코너 회복○',
+      '장거리 코너○',
+      '장거리 코너×',
+    ]);
+    for (const n of ['트릭(앞)', '트릭(뒤)', '플랜 X', '액셀X'])
+      expect(d.correct(n)).toEqual({ name: n, similarity: 1, ambiguous: false });
+    // 원문이 정확히 맞지 않으면 예전처럼 끝 기호를 고친다
+    expect(d.correct('코너 회복0')?.name).toBe('코너 회복○');
+    expect(d.correct('장거리 코너x')?.name).toBe('장거리 코너×');
+    // 오타가 섞여도 원문 쪽이 더 가까우면 원문을 따른다
+    expect(d.correct('트릭(압)')?.name).toBe('트릭(앞)');
   });
   it('편집 거리·정리', () => {
     expect(editDistance('abc', 'abd')).toBe(1);
@@ -359,6 +394,66 @@ describe('ownershipRecognizer', () => {
     expect(port.matched.length).toBe(3);
   });
 
+  it('가장자리에 걸쳤던 줄이 스크롤로 다 보이면 새 줄 대조 한 번으로 자리까지 고친다(카드마다 다시 대조하지 않음)', async () => {
+    // 목록 높이 800, 줄 간격 140: 0에서 6번째 줄(중심 770)은 아래에 걸치고, 60을 내리면 다 보인다
+    const port = fakeAnalyzer(grid(28), [
+      { offset: 0, kind: 'support-list' },
+      { offset: 60, kind: 'support-list' },
+    ]);
+    // 걸친 카드도 찾게: 대조 범위에 중심이 들면 돌려준다
+    const all = port.match;
+    port.match = (id, rect, kind) =>
+      all(id, { ...rect, y: rect.y - 50, height: rect.height + 100 }, kind);
+    await runFrames(ownershipRecognizer('supports'), port, 2);
+    expect(port.matched).toHaveLength(2);
+  });
+
+  it('자리를 못 고친 가장자리 카드가 여럿이면 한 번에 모아 대조한다', async () => {
+    // 6번째 줄(중심 760)이 아래에 걸쳤다가 25를 내리면 다 보인다. 새로 드러난 높이가 적어 새 줄 대조는 하지 않는다
+    const items = grid(24).map((it) => ({ ...it, y: it.y - 10 }));
+    const port = fakeAnalyzer(items, [
+      { offset: 0, kind: 'support-list' },
+      { offset: 25, kind: 'support-list' },
+    ]);
+    const all = port.match;
+    port.match = (id, rect, kind) =>
+      all(id, { ...rect, y: rect.y - 50, height: rect.height + 100 }, kind);
+    await runFrames(ownershipRecognizer('supports'), port, 2);
+    expect(port.matched).toHaveLength(2);
+  });
+
+  it('낮은 점수 카드가 많아도 한 프레임에 2장까지만 다시 대조한다', async () => {
+    const items = grid(8).map((it) => ({ ...it, counts: [10] }));
+    const port = fakeAnalyzer(items, [{ offset: 0 }, { offset: 0 }, { offset: 0 }]);
+    await runFrames(ownershipRecognizer('cards'), port, 3);
+    expect(port.matched).toHaveLength(1 + 2 + 2);
+  });
+
+  it('다시 대조하기 전에 새로 찾은 카드를 먼저 낸다', async () => {
+    const items = grid(40).map((it) => ({ ...it, counts: [10] }));
+    // 멈춤으로 추정했지만 그림이 바뀐 프레임: 새 구간 대조와 낮은 점수 재대조가 한 프레임에 겹친다
+    const port = fakeAnalyzer(items, [{ offset: 0 }, { offset: 600, fakeDy: 0 }]);
+    const base = ownershipRecognizer('cards');
+    const early = new Map<string, number>();
+    await runFrames(
+      {
+        ...base,
+        recognize: (f, c) =>
+          base.recognize(f, {
+            ...c,
+            emit: (e) => {
+              if (e.type === 'candidate') early.set(e.alternatives[0]!.id, port.matched.length);
+            },
+          }),
+      },
+      port,
+      2,
+    );
+    // 첫 프레임 대조 1번 + 새 구간 대조 1번 뒤, 재대조(3번째)보다 먼저
+    expect(early.get('c39')).toBe(2);
+    expect(port.matched.length).toBeGreaterThan(2);
+  });
+
   it('앱 오버레이에 걸린 카드는 대조·돌파를 읽지 않는다', async () => {
     const items = grid(8);
     // 오른쪽 위 카드(c3: x 420, 목록 y 70 → 프레임 y 170)를 패널이 가린다
@@ -527,6 +622,177 @@ describe('factorRecognizer', () => {
   });
 });
 
+describe('영상 소스', () => {
+  it('프레임을 돌리기 전에 멈춰도 object URL을 푼다', () => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+    const video = {
+      muted: false,
+      playsInline: false,
+      preload: '',
+      removeAttribute() {},
+      load() {},
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    vi.stubGlobal('document', { createElement: () => video });
+    try {
+      const src = videoFileSource(new Blob(['x']));
+      src.stop();
+      src.stop();
+      expect(revoke).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+      revoke.mockRestore();
+    }
+  });
+});
+
+describe('서포트 상세', () => {
+  it('카드를 못 정한 상세 그림은 같은 그림이라도 3번까지 다시 보고, 정한 뒤에는 다시 보지 않는다', async () => {
+    const detailLayout: ScreenLayout = {
+      kind: 'support-detail',
+      probes: [],
+      art: [0.1, 0.1, 0.8, 0.5],
+    };
+    let matches = 0;
+    const port: FrameAnalyzerPort = {
+      async ingest(frame) {
+        return {
+          id: frame.index + 1,
+          width: 500,
+          height: 1000,
+          area: { x: 0, y: 0, width: 500, height: 1000 },
+          profileId: 'p',
+          kind: 'support-detail',
+          layout: detailLayout,
+          list: null,
+          scroll: null,
+        };
+      },
+      // 처음 두 번은 대조 실패(전환 중), 세 번째에 찾는다
+      async match(): Promise<CandidateGroup[]> {
+        matches++;
+        if (matches < 3) return [];
+        return [{ x: 250, y: 300, hits: [{ id: '30001', count: 60, ratio: 0.6, x: 250, y: 300 }] }];
+      },
+      async limitBreaks() {
+        return [];
+      },
+      async factorCards() {
+        return [];
+      },
+      async factorNames() {
+        return [];
+      },
+      // 같은 그림(서명이 같다)
+      async crop() {
+        return { width: 8, height: 8, data: new Uint8ClampedArray(8 * 8 * 4).fill(120) };
+      },
+      release() {},
+      reset() {},
+    };
+    const ev = await runFrames(ownershipRecognizer('supports'), port, 6);
+    expect(matches).toBe(3);
+    expect(latest(ev).map((c) => c.alternatives[0]!.id)).toEqual(['30001']);
+  });
+
+  it('가벼운 대조로 확실하면 한 번만, 아니면 특징점을 모두 뽑아 다시 대조한다', async () => {
+    const run = async (quick: number) => {
+      const budgets: (number | undefined)[] = [];
+      const port: FrameAnalyzerPort = {
+        ...fakeAnalyzer([], []),
+        match: async (_id, _rect, _kind, params) => {
+          budgets.push(params?.featureBudget?.max);
+          const count = params ? quick : 50;
+          return [{ x: 1, y: 1, hits: [{ id: '30001', count, ratio: 0.6, x: 1, y: 1 }] }];
+        },
+        crop: async () => solid(120, 8, 8),
+      };
+      const info = {
+        id: 1,
+        area: { x: 0, y: 0, width: 500, height: 1000 },
+        kind: 'support-detail',
+        layout: { kind: 'support-detail', probes: [], art: [0.1, 0.1, 0.8, 0.5] },
+      } as unknown as FrameInfo;
+      const events = await ownershipRecognizer('supports').recognize(
+        { index: 0, at: 0, info, kindChanged: true },
+        { analyzer: port, ocr: null, signal: new AbortController().signal, options: {} },
+      );
+      return { budgets, score: latest(events)[0]!.alternatives[0]!.score };
+    };
+    expect(await run(45)).toEqual({ budgets: [2000], score: 1 });
+    expect(await run(20)).toEqual({ budgets: [2000, undefined], score: 1 });
+  });
+
+  /** 그림 대조는 늘 실패하고 글자 영역은 늘 같은 그림인 상세 화면. texts는 OCR이 차례로 돌려주는 글자(끝나면 마지막) */
+  async function readNames(texts: string[], artOf: (frame: number) => number, n = 6) {
+    let reads = 0;
+    const recognize = vi.fn(async () => {
+      const text = texts[Math.min(reads++, texts.length - 1)]!;
+      return { text, lines: text ? [{ text, confidence: 90 }] : [] };
+    });
+    const layout: ScreenLayout = {
+      kind: 'support-detail',
+      probes: [],
+      art: [0.1, 0.1, 0.8, 0.5],
+      regions: { nameBlock: [0.1, 0.7, 0.8, 0.1] },
+    };
+    const area = { x: 0, y: 0, width: 500, height: 1000 };
+    const port = {
+      ingest: async () => {
+        throw new Error('쓰지 않음');
+      },
+      match: async () => [],
+      limitBreaks: async () => [],
+      factorCards: async () => [],
+      factorNames: async () => [],
+      crop: async (id: number, r: { y: number }) => ({
+        width: 8,
+        height: 8,
+        data: new Uint8ClampedArray(8 * 8 * 4).fill(r.y < 600 ? artOf(id) : 120),
+      }),
+      release() {},
+      reset() {},
+    } as FrameAnalyzerPort;
+    const r = ownershipRecognizer('supports');
+    const ctx: RecognizerContext = {
+      analyzer: port,
+      ocr: { recognize, dispose: async () => undefined } as unknown as OcrEngine,
+      signal: new AbortController().signal,
+      options: { supportNames: [{ id: '30001', name: '스페셜 위크', title: '[꿈은 이루어진다]' }] },
+    };
+    const events: RecognitionEvent[] = [];
+    for (let id = 0; id < n; id++) {
+      const info: FrameInfo = {
+        id,
+        width: 500,
+        height: 1000,
+        area,
+        profileId: 'p',
+        kind: 'support-detail',
+        layout,
+        list: null,
+        scroll: null,
+      };
+      events.push(...(await r.recognize({ index: id, at: id, info, kindChanged: !id }, ctx)));
+    }
+    return {
+      reads: recognize.mock.calls.length,
+      ids: latest(events).map((c) => c.alternatives[0]!.id),
+    };
+  }
+
+  it('이름을 못 읽었으면 글자 영역이 거의 같은 다음 프레임에서 다시 읽는다', async () => {
+    const r = await readNames(['', '꿈은 이루어진다'], () => 120);
+    expect(r).toEqual({ reads: 2, ids: ['30001'] });
+  });
+
+  it('끝까지 못 읽으면 그림 칸이 계속 바뀌어도 같은 글자 영역은 3번까지만 읽는다', async () => {
+    const r = await readNames([''], (id) => (id % 2 ? 40 : 200), 8);
+    expect(r).toEqual({ reads: 3, ids: [] });
+  });
+});
+
 describe('pipeline', () => {
   it('화면이 바뀔 때 screen 사건, 맡은 인식기만 부르고 끝에 finish', async () => {
     const items = grid(8);
@@ -534,7 +800,12 @@ describe('pipeline', () => {
     const port = fakeAnalyzer(items, script);
     const registry = createRecognizerRegistry();
     const off = registerDefaultRecognizers(registry);
-    expect(registry.ids()).toEqual(['ownership:cards', 'ownership:supports', 'factor']);
+    expect(registry.ids()).toEqual([
+      'ownership:cards',
+      'ownership:supports',
+      'factor',
+      'factor-reroll',
+    ]);
     const events: RecognitionEvent[] = [];
     const frames = script.map((_, i) => solid(i * 60));
     const p = createCapturePipeline({
@@ -580,6 +851,96 @@ describe('pipeline', () => {
     expect(streams[1]).not.toBe(streams[0]);
     // 시작할 때 한 번, 끝날 때 한 번: 둘 다 자기 흐름만
     expect(resets.map((r) => r.stream)).toEqual([streams[0], streams[0], streams[1], streams[1]]);
+  });
+
+  /** 화면 종류 하나만 나오는 분석기. 부른 순서를 log에 남긴다 */
+  const oneKind = (name: string, log: string[], kind: FrameInfo['kind']): FrameAnalyzerPort => ({
+    ...fakeAnalyzer([], []),
+    ingest: async (f) => {
+      log.push(`${name} ingest`);
+      return {
+        id: f.index,
+        width: 1,
+        height: 1,
+        area: { x: 0, y: 0, width: 1, height: 1 },
+        profileId: 'p',
+        kind,
+        layout: null,
+        list: null,
+        scroll: null,
+      };
+    },
+  });
+  const tick = (ms = 5) => new Promise<void>((r) => setTimeout(r, ms));
+
+  it('다른 파이프라인이 읽는 동안, 지금 화면을 다루지 않는 파이프라인은 다음 프레임을 분석하지 않고 기다린다', async () => {
+    const log: string[] = [];
+    let finishRead = () => {};
+    const reading = createRecognizerRegistry();
+    reading.register('slow', () => ({
+      id: 'slow',
+      kinds: ['support-list'],
+      recognize: async () => {
+        log.push('read start');
+        await new Promise<void>((r) => (finishRead = r));
+        log.push('read end');
+        return [];
+      },
+    }));
+    const make = (name: string, registry: typeof reading, n: number) =>
+      createCapturePipeline({
+        source: arraySource(
+          Array.from({ length: n }, (_, i) => solid(i * 60)),
+          { intervalMs: 1000 },
+        ),
+        analyzer: oneKind(name, log, 'support-list'),
+        profiles: [],
+        registry,
+        onEvent: () => {},
+      });
+    const idle = make('idle', createRecognizerRegistry(), 3).run();
+    const busy = make('busy', reading, 1).run();
+    await tick(30);
+    // 첫 프레임은 화면을 알아야 하므로 분석한다. 그다음부터 기다린다
+    expect(log.filter((l) => l === 'idle ingest')).toHaveLength(1);
+    finishRead();
+    await Promise.all([idle, busy]);
+    expect(log.filter((l) => l === 'idle ingest')).toHaveLength(3);
+    expect(log.indexOf('read end')).toBeLessThan(log.lastIndexOf('idle ingest'));
+  });
+
+  it('기다리는 파이프라인도 멈추면 바로 끝난다', async () => {
+    const log: string[] = [];
+    let finishRead = () => {};
+    const reading = createRecognizerRegistry();
+    reading.register('slow', () => ({
+      id: 'slow',
+      kinds: ['support-list'],
+      recognize: async () => {
+        await new Promise<void>((r) => (finishRead = r));
+        return [];
+      },
+    }));
+    const make = (name: string, registry: typeof reading, n: number) =>
+      createCapturePipeline({
+        source: arraySource(
+          Array.from({ length: n }, (_, i) => solid(i * 60)),
+          { intervalMs: 1000 },
+        ),
+        analyzer: oneKind(name, log, 'support-list'),
+        profiles: [],
+        registry,
+        onEvent: () => {},
+      });
+    const idle = make('idle', createRecognizerRegistry(), 3);
+    const idleRun = idle.run();
+    const busy = make('busy', reading, 1).run();
+    await tick(30);
+    idle.stop();
+    await idleRun;
+    expect(log.filter((l) => l === 'idle ingest')).toHaveLength(1);
+    finishRead();
+    await busy;
   });
 
   it('녹화 영상은 멈춘 동안 다음 프레임을 당기지 않고, 재개하면 이어서 처리한다', async () => {

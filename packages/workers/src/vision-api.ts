@@ -70,8 +70,6 @@ export interface FrameIngestArgs {
 export type VisionApi = {
   matchOwnership(args: MatchOwnershipArgs): MatchOwnershipResult;
   stitch(args: { inputs: StitchInput[]; opts?: StitchOptions }): StitchResult;
-  /** 엔진과 템플릿을 미리 읽어 둔다 */
-  warmup(args: { assetBase: string; kinds: TemplateKind[] }): { ready: true };
 
   // ── 실시간 인식(T04): 프레임은 Worker 메모리에 최근 3장만, 저장·전송 없음 ──
   /** 프레임을 받아 판별·스크롤 추정. 이후 요청은 돌려준 id로 */
@@ -92,7 +90,7 @@ export type VisionApi = {
   frameFactorCards(args: { id: number; rect: Rect; columns: number }): FactorCardHit[];
   frameFactorNames(args: {
     id: number;
-    cards: Pick<FactorCardHit, 'name' | 'whiteText'>[];
+    cards: Pick<FactorCardHit, 'name' | 'whiteText' | 'whiteMin'>[];
   }): RgbaImage[];
   frameCrop(args: { id: number; rect: Rect; maxWidth?: number }): RgbaImage;
   frameRelease(args: { id: number }): { ok: true };

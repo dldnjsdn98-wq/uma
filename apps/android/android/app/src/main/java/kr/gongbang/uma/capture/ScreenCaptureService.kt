@@ -10,74 +10,83 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
-import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.Image
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
-import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.SystemClock
-import android.util.Base64
 import android.util.Log
-import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.IntentCompat
-import java.io.ByteArrayOutputStream
 import kr.gongbang.uma.MainActivity
 import kr.gongbang.uma.R
+import kr.gongbang.uma.overlay.OutlineOverlay
 import kr.gongbang.uma.overlay.OverlayController
 
 /**
  * 화면 캡처 포그라운드 서비스(type mediaProjection, 상시 알림).
  * MediaProjection → 축소한 VirtualDisplay → ImageReader → FrameGate(초당 fps장, 변화 없으면 건너뜀)
  * → JPEG/PNG 인코딩 → CaptureSession.mailbox(메모리 한 장). 파일로 저장하거나 네트워크로 보내지 않는다.
+ * 여기는 서비스 수명·투영·알림만 맡고, 그림 한 장을 다루는 일은 FrameProcessor(캡처 스레드)가 한다.
  *
  * Android 14+: 허락(createScreenCaptureIntent)은 세션마다 받고, startForeground(type mediaProjection)를
  * 허락 뒤·getMediaProjection 전에 부른다. 콜백을 등록한 뒤에 VirtualDisplay를 만든다.
  */
 class ScreenCaptureService : Service() {
-    private var thread: HandlerThread? = null
-    private var handler: Handler? = null
-    private var projection: MediaProjection? = null
-    private var display: VirtualDisplay? = null
-    private var reader: ImageReader? = null
-    private var gate: FrameGate? = null
+    @Volatile private var thread: HandlerThread? = null
+    @Volatile private var handler: Handler? = null
+    @Volatile private var projection: MediaProjection? = null
+    @Volatile private var display: VirtualDisplay? = null
+    @Volatile private var reader: ImageReader? = null
+    private var frames: FrameProcessor? = null
+    /** 초당 장수 제한에 걸려 아직 보지 않은 가장 새 그림(캡처 스레드). 화면이 이 그림에서 멈추면 새 그림이 다시 오지 않는다 */
+    private var waiting: Image? = null
+    /** 공유 중인 앱이 화면에 보이는지(앱 하나만 공유, Android 14+). 가려지면 마지막 그림을 다시 보내지 않는다 */
+    private var contentVisible = true
     private var opts = CaptureOptions()
-    private var startedAt = 0L
-    private var padded: Bitmap? = null
-    /** 단일 앱 캡처(Android 14+)에서 알려 준 내용 크기. 없으면 화면 크기 */
-    private var contentSize: Pair<Int, Int>? = null
+    private val screen = CaptureScreen(this)
     private var endReason = "stopped"
-    /** 게임 영역(상태 표시줄·내비게이션 바·레터박스를 뺀 곳). 몇 프레임 같아야 고정하고, 회전·크기 변화 때 다시 찾는다 */
-    private val area = GameArea.Stabilizer()
-    private val guard = OverlayGuard()
-    /** 넓은 화면에서 찾은 가운데 기둥(원본 프레임 좌표). 자르지 않고 파이프라인에 영역 후보로 보낸다 */
-    private var pillarCandidate: GameArea.Rect? = null
+
+    /** 이 서비스가 맡은 공유 번호(CaptureSession.starting). 아직 없으면 0 */
+    private var session = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_SHOW_BUBBLE) {
             // 상시 알림의 [버블 띄우기]: 패널을 닫아 버블이 사라졌을 때 다시 띄운다(캡처 중일 때만 알림이 있다)
-            if (projection == null) stopSelf() else OverlayController.show(this)
+            if (session == 0) stopSelf(startId) else OverlayController.show(this)
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_HIDE_BUBBLE) {
             // 상시 알림의 [버블 숨기기]: 오버레이(버블·패널)를 끈다. 캡처는 계속한다
-            if (projection == null) stopSelf() else OverlayController.hide()
+            if (session == 0) stopSelf(startId) else OverlayController.hide()
             return START_NOT_STICKY
         }
         if (intent == null || intent.action == ACTION_STOP) {
+            if (session == 0) {
+                // 맡은 공유가 없다. 바로 뒤에 새 시작이 와 있으면 그것까지 끄지 않게 startId로 멈춘다
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
             endReason = if (intent?.getBooleanExtra(EXTRA_FROM_APP, false) == true) "stopped" else "ended"
+            CaptureSession.stopping()
             stopSelf()
             return START_NOT_STICKY
         }
-        if (projection != null) return START_NOT_STICKY // 이미 캡처 중
+        val id = intent.getIntExtra(EXTRA_SESSION, 0)
+        if (session != 0) {
+            // 이미 다른 공유를 맡았다(끝나는 중): 새 공유는 시작하지 못했다고 알린다
+            CaptureSession.ended(id, "error")
+            return START_NOT_STICKY
+        }
+        session = id
         val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
         val data = IntentCompat.getParcelableExtra(intent, EXTRA_DATA, Intent::class.java)
         if (resultCode != Activity.RESULT_OK || data == null) {
@@ -102,7 +111,6 @@ class ScreenCaptureService : Service() {
         thread = t
         val h = Handler(t.looper)
         handler = h
-        gate = FrameGate(opts.fps, opts.diffThreshold, opts.keepAliveMs)
         val mpm = getSystemService(MediaProjectionManager::class.java)
         val mp = mpm.getMediaProjection(resultCode, data) ?: throw IllegalStateException("no projection")
         projection = mp
@@ -111,18 +119,33 @@ class ScreenCaptureService : Service() {
                 override fun onStop() {
                     // 사용자가 시스템 UI에서 공유를 멈추거나 다른 앱이 캡처를 가져감
                     if (endReason == "stopped") endReason = "ended"
+                    CaptureSession.stopping()
                     stopSelf()
                 }
 
                 override fun onCapturedContentResize(width: Int, height: Int) {
-                    contentSize = width to height
+                    screen.contentSize = width to height
                     h.post { resize() }
+                }
+
+                override fun onCapturedContentVisibilityChanged(isVisible: Boolean) {
+                    contentVisible = isVisible
+                    frames?.contentVisible = isVisible
+                    // 다른 앱 위에 옛 화면 기준의 테두리가 남지 않게
+                    if (!isVisible) {
+                        dropWaiting()
+                        CaptureSession.updateView(null)
+                        Handler(mainLooper).post { OutlineOverlay.lose() }
+                    } else {
+                        // 돌아온 화면이 가려지기 전과 비슷해도 바로 보내, 테두리를 다시 그릴 수 있음을 곧 알린다
+                        frames?.passSimilar(SystemClock.elapsedRealtime(), RETURN_PASS_MS)
+                    }
                 }
             },
             h,
         )
-        startedAt = SystemClock.elapsedRealtime()
-        CaptureSession.started()
+        frames = FrameProcessor(screen, opts)
+        CaptureSession.started(session)
         val (w, h2) = targetSize()
         val r = newReader(w, h2)
         reader = r
@@ -137,31 +160,19 @@ class ScreenCaptureService : Service() {
             h,
         )
         scheduleKeepAlive()
+        CaptureSession.passSimilar = { ms -> h.post { passSimilar(h, ms) } }
         // 캡처 중에는 버블을 띄워 둔다(발견 0건이어도). 허락 창에서 시스템이 버블을 떼어 냈으면 다시 만든다
         Handler(mainLooper).post { OverlayController.show(this) }
     }
 
-    private fun screenSize(): Pair<Int, Int> {
-        contentSize?.let { return it }
-        val wm = getSystemService(WindowManager::class.java)
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val b = wm.currentWindowMetrics.bounds
-            b.width() to b.height()
-        } else {
-            val m = android.util.DisplayMetrics()
-            @Suppress("DEPRECATION")
-            wm.defaultDisplay.getRealMetrics(m)
-            m.widthPixels to m.heightPixels
-        }
-    }
-
     private fun targetSize(): Pair<Int, Int> {
-        val (sw, sh) = screenSize()
+        val (sw, sh) = screen.size()
         return FrameGate.scaledSize(sw, sh, opts.maxWidth)
     }
 
     private fun newReader(w: Int, h: Int): ImageReader =
-        ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2).also {
+        // 3장: 들고 있는 그림(waiting) + acquireLatestImage가 쓰는 2장
+        ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3).also {
             it.setOnImageAvailableListener({ r -> onImage(r) }, handler)
         }
 
@@ -175,11 +186,39 @@ class ScreenCaptureService : Service() {
         reader = r
         d.resize(w, h, resources.displayMetrics.densityDpi)
         d.surface = r.surface
+        dropWaiting()
         old?.close()
-        padded = null
-        area.reset()
-        guard.reset()
-        pillarCandidate = null
+        frames?.reset()
+        val h2 = handler ?: return
+        h2.removeCallbacks(checkFit)
+        if (old == null) return
+        frames?.fit?.resized(SystemClock.elapsedRealtime(), old.width to old.height)
+        h2.postDelayed(checkFit, FIT_CHECK_MS)
+    }
+
+    /**
+     * 회전 뒤 잠시 지나 확인한다: 그사이 화면 크기가 또 바뀌었으면 맞추고, 그림이 옛 크기 자리에 남아 있으면(D109)
+     * 다시 맞추게 한다. 같은 크기로 부르는 resize는 무시되므로 두 줄 줄였다가 되돌린다. 횟수는 RotationFit이 제한한다.
+     */
+    private val checkFit = object : Runnable {
+        override fun run() {
+            val h = handler ?: return
+            val d = display ?: return
+            val f = frames ?: return
+            val size = reader?.let { it.width to it.height } ?: return
+            resize()
+            if (reader?.let { it.width to it.height } != size) return // 새 크기로 다시 예약됐다
+            val (from, to) = (f.fit.watching(SystemClock.elapsedRealtime()) ?: return) to size
+            val n = f.fit.nextTry()
+            if (n > 0) {
+                // 진단용(숫자만): 실기기에서 다시 맞춘 때와 횟수를 본다
+                Log.i(TAG, "refit $n/${RotationFit.MAX_TRIES} ${from.first}x${from.second} -> ${to.first}x${to.second}")
+                val dpi = resources.displayMetrics.densityDpi
+                d.resize(to.first, to.second - 2, dpi)
+                h.postDelayed({ if (reader?.width == to.first && reader?.height == to.second) d.resize(to.first, to.second, dpi) }, REFIT_BACK_MS)
+            }
+            h.postDelayed(this, FIT_CHECK_MS)
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -193,148 +232,27 @@ class ScreenCaptureService : Service() {
         } catch (e: IllegalStateException) {
             null
         } ?: return
-        image.use { img ->
-            val g = gate ?: return
-            val now = SystemClock.elapsedRealtime()
-            if (g.tooSoon(now)) return
-            val plane = img.planes[0]
-            val pixelStride = plane.pixelStride
-            val rowPx = plane.rowStride / pixelStride
-            val w = img.width
-            val h = img.height
-            var bmp = padded
-            if (bmp == null || bmp.width != rowPx || bmp.height != h) {
-                bmp = Bitmap.createBitmap(rowPx, h, Bitmap.Config.ARGB_8888)
-                padded = bmp
-            }
-            plane.buffer.rewind()
-            bmp.copyPixelsFromBuffer(plane.buffer)
-            val small = Bitmap.createScaledBitmap(bmp, FrameGate.SIG * rowPx / w, FrameGate.SIG, true)
-            val px = IntArray(FrameGate.SIG * FrameGate.SIG)
-            small.getPixels(px, 0, FrameGate.SIG, 0, 0, FrameGate.SIG, FrameGate.SIG)
-            small.recycle()
-            val sig = FrameGate.signature(px, FrameGate.SIG, FrameGate.SIG)
-            CaptureSession.count(FrameGate.isBlack(sig), w, h)
-            if (!g.offer(now, sig)) return
-            val frame = if (rowPx == w) bmp else Bitmap.createBitmap(bmp, 0, 0, w, h)
-            val game = gameArea(frame, w, h)
-            val crop = game != null && (game.w != w || game.h != h)
-            val sent = if (crop) Bitmap.createBitmap(frame, game!!.x, game.y, game.w, game.h) else frame
-            if (!guard.offer(now, overlayGrid(sent))) {
-                // 위쪽에 알림·상태 표시줄이 겹쳤다: 이 프레임은 버리고 다음 프레임을 기다린다
-                CaptureSession.held()
-                if (sent !== frame) sent.recycle()
-                if (frame !== bmp) frame.recycle()
-                return
-            }
-            val occluded = occlusions(frame, w, h, if (crop) game else null, sent.width, sent.height)
-            val out = ByteArrayOutputStream(64 * 1024)
-            sent.compress(if (opts.png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, opts.quality, out)
-            if (sent !== frame) sent.recycle()
-            if (frame !== bmp) frame.recycle()
-            CaptureSession.area = game
-            CaptureSession.flow.onPublished()
-            CaptureSession.mailbox.publish(
-                now - startedAt,
-                sent.width,
-                sent.height,
-                if (opts.png) "image/png" else "image/jpeg",
-                Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP),
-                if (crop) game else null,
-                w,
-                h,
-                CaptureSession.areaNote,
-                listOfNotNull(
-                    pillarCandidate?.let { relativeTo(it, if (crop) game else null, sent.width, sent.height) },
-                    GameArea.safeArea(barHints(w, h).top, if (crop) game else null, sent.width, sent.height),
-                ),
-                CaptureSession.stats.held,
-                occluded,
-            )
+        dropWaiting()
+        val wait = frames?.waitMs(SystemClock.elapsedRealtime()) ?: 0
+        if (wait > 0) {
+            // 버리지 않고 들고 있다가 볼 때가 되면 본다. 그사이 더 새 그림이 오면 그것으로 바꾼다
+            waiting = image
+            handler?.postDelayed(lookAtWaiting, wait)
+            return
         }
+        image.use { frames?.offer(it) }
     }
 
-    /**
-     * 게임 영역 찾기(고정되기 전까지만): 폭 1/4로 줄인 그림에서 가장자리 띠를 걷고, 같은 값이 이어지면 고정한다.
-     * 시스템 막대 두께는 힌트로 쓴다(상태 표시줄·노치·내비게이션 바, 프레임 크기로 환산).
-     */
-    private fun gameArea(frame: Bitmap, w: Int, h: Int): GameArea.Rect? {
-        area.fixed?.let { return it }
-        val sw = (w / 4).coerceAtLeast(8)
-        val sh = (h * sw / w).coerceAtLeast(8)
-        val small = Bitmap.createScaledBitmap(frame, sw, sh, true)
-        val px = IntArray(sw * sh)
-        small.getPixels(px, 0, sw, 0, 0, sw, sh)
-        if (small !== frame) small.recycle()
-        val found = GameArea.explain(px, sw, sh, barHints(sw, sh), findPillar = opts.areaCandidates)
-        val fixed = area.offer(GameArea.scale(found.rect, sw, sh, w, h))
-        pillarCandidate = found.pillar?.let { GameArea.scale(GameArea.Rect(it.x, found.rect.y, it.w, found.rect.h), sw, sh, w, h) }
-        // 고정되기 전까지는 마지막 판단의 이유를, 고정되면 고정 순간의 이유를 남긴다(진단용)
-        CaptureSession.areaNote = GameArea.note(found, w.toDouble() / sw)
-        return fixed
+    private val lookAtWaiting = Runnable {
+        val image = waiting ?: return@Runnable
+        waiting = null
+        image.use { frames?.offer(it) }
     }
 
-    /** 알림 겹침 판단용 밝기 격자(게임 영역을 16×40으로) */
-    private fun overlayGrid(b: Bitmap): IntArray {
-        val small = Bitmap.createScaledBitmap(b, OverlayGuard.COLS, OverlayGuard.ROWS, true)
-        val px = IntArray(OverlayGuard.COLS * OverlayGuard.ROWS)
-        small.getPixels(px, 0, OverlayGuard.COLS, 0, 0, OverlayGuard.COLS, OverlayGuard.ROWS)
-        if (small !== b) small.recycle()
-        return OverlayGuard.grid(px)
-    }
-
-    /**
-     * 이 프레임에 찍힌 우리 오버레이(버블·패널) 사각형(보낸 프레임 좌표). 전체 화면 공유만 오버레이를 찍으므로,
-     * 패널이 열려 있을 때 그 위 여백 띠가 프레임에서 패널 바탕색인지로 "찍힘"을 정해 두고(세션 동안),
-     * 찍힐 때만 보낸다(단일 앱 공유에서 게임을 괜히 가리지 않게). 파이프라인(T04)이 그 안 탐침을 뺀다.
-     */
-    private fun occlusions(frame: Bitmap, w: Int, h: Int, crop: GameArea.Rect?, outW: Int, outH: Int): List<GameArea.Rect> {
-        val o = OverlayController.occluders
-        if (o.bubble == null && o.panel == null) return emptyList()
-        val (sw, sh) = screenSize()
-        o.panel?.let { p ->
-            OverlayOcclusion.probeStrip(p, o.panelMarginPx, sw, sh, w, h)?.let { s ->
-                val px = IntArray(s.w * s.h)
-                frame.getPixels(px, 0, s.w, s.x, s.y, s.w, s.h)
-                CaptureSession.overlayCaptured = OverlayOcclusion.matchesColor(px, o.panelColor)
-            }
-        }
-        if (CaptureSession.overlayCaptured != true) return emptyList()
-        return listOfNotNull(o.bubble, o.panel).mapNotNull { OverlayOcclusion.toFrame(it, sw, sh, w, h, crop, outW, outH) }
-    }
-
-    /** 원본 프레임 좌표 사각형 → 보낸(잘린) 프레임 좌표 */
-    private fun relativeTo(r: GameArea.Rect, crop: GameArea.Rect?, outW: Int, outH: Int): GameArea.Rect {
-        val ox = crop?.x ?: 0
-        val oy = crop?.y ?: 0
-        val x = (r.x - ox).coerceIn(0, outW - 1)
-        val y = (r.y - oy).coerceIn(0, outH - 1)
-        return GameArea.Rect(x, y, r.w.coerceAtMost(outW - x), r.h.coerceAtMost(outH - y))
-    }
-
-    private fun dimenPx(name: String): Int {
-        val id = resources.getIdentifier(name, "dimen", "android")
-        return if (id > 0) resources.getDimensionPixelSize(id) else 0
-    }
-
-    /** 시스템 막대·컷아웃 두께(화면 픽셀) → 이 프레임 픽셀. 세로면 위·아래, 가로면 위·오른쪽에 내비게이션 바 */
-    private fun barHints(fw: Int, fh: Int): GameArea.Hints {
-        val (screenW, screenH) = screenSize()
-        val k = fw.toDouble() / screenW.coerceAtLeast(1)
-        val cutout = try {
-            getSystemService(DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY)?.cutout
-        } catch (e: Exception) {
-            null
-        }
-        val status = maxOf(dimenPx("status_bar_height"), cutout?.safeInsetTop ?: 0)
-        val nav = dimenPx("navigation_bar_height")
-        val portrait = screenH >= screenW
-        return GameArea.Hints(
-            top = (status * k).toInt(),
-            bottom = if (portrait) (nav * k).toInt() else 0,
-            left = ((cutout?.safeInsetLeft ?: 0) * k).toInt(),
-            right = if (portrait) ((cutout?.safeInsetRight ?: 0) * k).toInt() else (nav * k).toInt(),
-        ).let { if (fh <= 0) GameArea.Hints() else it }
+    private fun dropWaiting() {
+        handler?.removeCallbacks(lookAtWaiting)
+        waiting?.close()
+        waiting = null
     }
 
     /** 화면이 멈추면 새 그림이 오지 않는다: keepAliveMs마다 마지막 프레임을 다시 올린다(다수결 표) */
@@ -343,18 +261,29 @@ class ScreenCaptureService : Service() {
         h.postDelayed(
             object : Runnable {
                 override fun run() {
-                    val g = gate ?: return
+                    val f = frames ?: return
                     val now = SystemClock.elapsedRealtime()
-                    if (g.keepAliveDue(now) && CaptureSession.mailbox.republish(now - startedAt) != null) {
-                        g.markSent(now)
-                        CaptureSession.flow.onPublished()
-                    }
+                    if (contentVisible) f.keepAlive(now)
                     logFlow(now)
                     h.postDelayed(this, opts.keepAliveMs / 2)
                 }
             },
             opts.keepAliveMs,
         )
+    }
+
+    /** JS 요청(FrameSource.passSimilar): ms 동안 비슷한 프레임도 초당 장수 제한 안에서 보낸다 */
+    private fun passSimilar(h: Handler, ms: Long) {
+        frames?.passSimilar(SystemClock.elapsedRealtime(), ms) ?: return
+        h.removeCallbacks(repeatLast)
+        h.post(repeatLast)
+    }
+
+    private val repeatLast = object : Runnable {
+        override fun run() {
+            val again = contentVisible && frames?.repeatLast(SystemClock.elapsedRealtime()) == true
+            if (again) handler?.postDelayed(this, REPEAT_MS)
+        }
     }
 
     private var lastFlowLog = 0L
@@ -434,8 +363,30 @@ class ScreenCaptureService : Service() {
 
     override fun onDestroy() {
         OverlayController.removeStateListener(refreshNotification)
-        handler?.removeCallbacksAndMessages(null)
+        CaptureSession.passSimilar = null
+        val h = handler
+        val t = thread
+        handler = null
+        thread = null
+        if (h != null) {
+            // 캡처 스레드에서 해제한다: 그 스레드가 처리 중인 프레임(onImage)이 끝난 뒤에 차례가 와서,
+            // 쓰는 중인 ImageReader·비트맵을 메인 스레드가 먼저 닫는 경쟁이 없다
+            h.removeCallbacksAndMessages(null)
+            h.post {
+                releaseCapture()
+                t?.quitSafely()
+            }
+        } else {
+            releaseCapture()
+            t?.quitSafely()
+        }
+        CaptureSession.ended(session, endReason)
+        super.onDestroy()
+    }
+
+    private fun releaseCapture() {
         try {
+            waiting?.close()
             display?.release()
             reader?.close()
             projection?.stop()
@@ -445,16 +396,25 @@ class ScreenCaptureService : Service() {
         display = null
         reader = null
         projection = null
-        padded = null
-        thread?.quitSafely()
-        thread = null
-        CaptureSession.ended(endReason)
-        super.onDestroy()
+        waiting = null
+        frames = null
     }
 
     companion object {
         private const val TAG = "UmaCapture"
         private const val FLOW_LOG_MS = 30_000L
+
+        /** 가려졌던 앱이 돌아온 뒤 비슷한 프레임도 보내는 시간 */
+        private const val RETURN_PASS_MS = 1000L
+
+        /** 회전 뒤 그림이 제자리에 왔는지 보는 간격 */
+        private const val FIT_CHECK_MS = 700L
+
+        /** 다시 맞추려고 줄인 크기를 되돌리기까지 */
+        private const val REFIT_BACK_MS = 150L
+
+        /** passSimilar 동안 마지막 그림을 다시 볼 간격(실제로 보내는 간격은 FrameGate의 초당 장수 제한이 정한다) */
+        private const val REPEAT_MS = 100L
         private const val CHANNEL_ID = "capture"
         private const val NOTIFICATION_ID = 0x7519
         const val ACTION_START = "kr.gongbang.uma.capture.START"
@@ -464,17 +424,20 @@ class ScreenCaptureService : Service() {
         const val EXTRA_RESULT_CODE = "resultCode"
         const val EXTRA_DATA = "data"
         const val EXTRA_FROM_APP = "fromApp"
+        const val EXTRA_SESSION = "session"
 
-        fun start(ctx: Context, resultCode: Int, data: Intent, opts: CaptureOptions) {
+        fun start(ctx: Context, session: Int, resultCode: Int, data: Intent, opts: CaptureOptions) {
             val i = Intent(ctx, ScreenCaptureService::class.java)
                 .setAction(ACTION_START)
+                .putExtra(EXTRA_SESSION, session)
                 .putExtra(EXTRA_RESULT_CODE, resultCode)
                 .putExtra(EXTRA_DATA, data)
             ctx.startForegroundService(opts.writeTo(i))
         }
 
         fun stop(ctx: Context) {
-            if (!CaptureSession.running && !CaptureSession.pending) return
+            if (!CaptureSession.active) return
+            CaptureSession.stopping()
             ctx.startService(
                 Intent(ctx, ScreenCaptureService::class.java).setAction(ACTION_STOP).putExtra(EXTRA_FROM_APP, true),
             )

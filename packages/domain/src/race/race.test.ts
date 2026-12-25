@@ -10,9 +10,12 @@ import {
 
 describe('race', () => {
   it('거리 구분(DOM-03 경계)', () => {
-    expect([1200, 1599, 1600, 1800, 1801, 2400, 2401].map(distanceType)).toEqual([
+    expect([1200, 1300, 1400, 1401, 1500, 1600, 1800, 1801, 2400, 2401].map(distanceType)).toEqual([
       'short',
       'short',
+      'short',
+      'mile',
+      'mile',
       'mile',
       'mile',
       'middle',

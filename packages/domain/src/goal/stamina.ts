@@ -236,6 +236,7 @@ export const STAMINA_SIM = {
   effectAt: 0.4,
   samples: 256,
 } as const;
+const S = STAMINA_SIM;
 
 // ─── 보조 ──────────────────────────────────────────────
 
@@ -332,14 +333,15 @@ interface Run {
   downClock: number;
 }
 
-// ─── 본체 ──────────────────────────────────────────────
+// ─── 레이스 모델 ───────────────────────────────────────
 
-/** 온존 계산(GOAL-06) */
-export function simulateStamina(input: StaminaInput): StaminaResult {
-  const S = STAMINA_SIM;
+type SlopeAt = { grade: number } | undefined;
+
+/** 입력에서 정해지는 값: 속도·소모·판정선과 스퍼트·위치 잡기 상수. 달리는 동안 바뀌지 않는다 */
+function raceModel(input: StaminaInput) {
   const D = input.course.distance;
-  const style = STYLE[STYLE_OF[String(input.pace)] ?? 'lead'];
   const styleKey = STYLE_OF[String(input.pace)] ?? 'lead';
+  const style = STYLE[styleKey];
   const st = correctStats(input);
   const mood = MOOD_COEF[input.mood];
   const distSpeed = DIST_SPEED[input.aptitude.distance];
@@ -372,7 +374,7 @@ export function simulateStamina(input: StaminaInput): StaminaResult {
 
   const slopes = input.course.slopes.filter((x) => Math.abs(x.grade) >= 1);
   const slopeAt = (p: number) => slopes.find((x) => p >= x.start - 1e-6 && p < x.end - 1e-6);
-  const uphillCut = (sl: { grade: number } | undefined) =>
+  const uphillCut = (sl: SlopeAt) =>
     sl && sl.grade > 0 ? (sl.grade * 200) / Math.max(1, st.power) : 0;
 
   // 스태미나 승부(표시 스태미나 × 컨디션 + 더하는 값, 1200 초과 환산 전)
@@ -398,168 +400,11 @@ export function simulateStamina(input: StaminaInput): StaminaResult {
   const temptation = input.temptation ?? 'off';
   const downEnter = Math.min(1, st.wit * S.downhillEnter);
 
-  const accelOf = (r: Run, sl: { grade: number } | undefined, phase: 0 | 1 | 2) =>
-    (sl && sl.grade > 0 ? 0.0004 : 0.0006) *
-      Math.sqrt(500 * st.power) *
-      style.accel[phase] *
-      distAccel +
-    (r.startDash ? 24 : 0);
-
-  const step = (r: Run, target: number, accel: number, decel: number, dt: number) => {
-    const v =
-      r.speed < target
-        ? Math.min(r.speed + accel * dt, target)
-        : Math.max(r.speed + decel * dt, target);
-    return r.startDash ? Math.min(v, base * 0.85) : Math.max(v, vMin);
-  };
-
-  const markHp = (r: Run) => {
-    r.minHp = Math.min(r.minHp, r.hp);
-    if (r.hp < 0) r.exhausted = true;
-  };
-
-  /** 2/3 지점 전까지 달린다: until 위치 또는 seconds 초 */
-  const runEarly = (r: Run, until: number, seconds: number, boost: number, rand: Draw) => {
-    let t = 0;
-    while (r.pos < until - 1e-6 && t < seconds - 1e-9) {
-      const sl = slopeAt(r.pos);
-      // 내리막 모드(1초마다 판정, 경사가 끊기면 해제)
-      const downIdx = sl && sl.grade < 0 ? slopes.indexOf(sl) : -1;
-      if (downIdx !== r.downSlope) {
-        r.downSlope = downIdx;
-        r.downActive = false;
-        r.downClock = 0;
-      }
-      if (r.temptAt != null && r.pos >= r.temptAt && r.temptLeft === 0) {
-        r.temptLeft = S.temptationSeconds;
-        r.temptAt = null;
-      }
-      const phase = r.pos < earlyEnd ? 0 : 1;
-      const down = r.downActive && sl ? Math.abs(sl.grade) / 10 + 0.3 : 0;
-      const target = Math.max(1, (phase === 0 ? vEarly : vMid) + boost - uphillCut(sl) + down);
-      let dt = Math.min(S.dt, seconds - t);
-      const v0 = step(r, target, accelOf(r, sl, phase), phase === 0 ? -1.2 : -0.8, dt);
-      dt = Math.min(dt, (until - r.pos) / Math.max(1, v0));
-      if (dt <= 1e-9) break;
-      const v = step(r, target, accelOf(r, sl, phase), phase === 0 ? -1.2 : -0.8, dt);
-      const mult = (r.temptLeft > 0 ? S.temptationHp : 1) * (r.downActive && sl ? S.downhillHp : 1);
-      r.hp -= burn(v, false) * mult * dt;
-      r.speed = v;
-      r.pos = Math.min(until, r.pos + v * dt);
-      markHp(r);
-      t += dt;
-      if (r.temptLeft > 0) r.temptLeft = Math.max(0, r.temptLeft - dt);
-      if (r.startDash && r.speed >= base * 0.85 - 1e-6) r.startDash = false;
-      if (downIdx >= 0 && downhill === 'expected') {
-        const before = Math.floor(r.downClock);
-        r.downClock += dt;
-        for (let k = before; k < Math.floor(r.downClock); k++)
-          r.downActive = r.downActive
-            ? rand(STREAM.downhill) >= S.downhillExit
-            : rand(STREAM.downhill) < downEnter;
-      }
-    }
-  };
-
-  /** 2/3 지점부터 결승까지 */
-  const runLate = (r: Run, spurtFrom: number, spurtSpeed: number, isMax: boolean) => {
-    let guard = 0;
-    while (r.pos < D - 1e-6 && guard++ < 100000) {
-      if (r.hp < 0) r.exhausted = true;
-      const sl = slopeAt(r.pos);
-      const inSpurt = r.pos >= spurtFrom - 1e-6;
-      if (isMax && inSpurt && r.speed >= vMax - 1e-6) {
-        if (duelEligible) r.duel = true;
-        if (fullEligible) r.full = true;
-      }
-      const target = Math.max(
-        1,
-        (inSpurt ? spurtSpeed : vLate) + (r.duel ? duelBonus : 0) - uphillCut(sl),
-      );
-      const accel = accelOf(r, sl, 2);
-      const fullAccel = r.full ? (accel * 0.068) / (D / 1000) ** 1.5 : 0;
-      let dt = S.dt;
-      let v = step(r, target, accel, -1, dt);
-      let move = Math.max(1, v + r.extra + fullAccel * dt);
-      dt = Math.min(dt, (D - r.pos) / move);
-      if (!inSpurt && spurtFrom > r.pos) dt = Math.min(dt, (spurtFrom - r.pos) / move);
-      if (dt <= 1e-9) break;
-      v = step(r, target, accel, -1, dt);
-      r.extra += fullAccel * dt;
-      move = Math.max(1, v + r.extra);
-      r.speed = v;
-      r.hp -= burn(move, true) * dt;
-      r.pos = Math.min(D, r.pos + move * dt);
-      markHp(r);
-    }
-    return !r.exhausted && r.hp >= 0;
-  };
-
-  /** 종반 시작 시점의 라스트 스퍼트 계획(최고 속도가 안 되면 0.1m/s 단위 후보 중 고른다) */
-  const planSpurt = (hp: number, rand: Draw) => {
-    const left = D - lateStart;
-    const paid = Math.max(0, left - S.spurtTail);
-    const perM = (v: number) => burn(v, true) / Math.max(1, v);
-    const cruise = perM(vLate) * paid;
-    const reach = (v: number) => {
-      const extra = perM(v) - perM(vLate);
-      return extra <= 1e-9 ? left : (hp - cruise) / extra + S.spurtTail;
-    };
-    if (reach(vMax) >= left) return { speed: vMax, from: lateStart, max: true };
-    if (hp < cruise) return { speed: vLate, from: D, max: false };
-    const options: { speed: number; from: number; time: number }[] = [];
-    for (let k = Math.ceil(vLate * 10 - 1e-9); k <= Math.floor(vMax * 10 - 1e-9); k++) {
-      const v = k / 10;
-      if (v <= vLate + 1e-9) continue;
-      const len = Math.min(left, Math.max(0, reach(v)));
-      options.push({ speed: v, from: D - len, time: len / v + (left - len) / Math.max(1, vLate) });
-    }
-    if (options.length === 0) return { speed: vLate, from: D, max: false };
-    options.sort((a, b) => a.time - b.time);
-    // 지능에 따라 빠른 후보부터 받아들인다
-    const accept = Math.min(1, (15 + 0.05 * st.wit) / 100);
-    const pick = options.find(() => rand(STREAM.spurt) < accept) ?? options.at(-1)!;
-    return { speed: pick.speed, from: pick.from, max: false };
-  };
-
   // 판정 기준 필요량: 남은 중반을 중반 속도로 + 마지막 1/3을 최고 스퍼트로
-  const lateNeed = ((burn(vMax, true) * (D / 3)) / Math.max(1, vMax)) * 1;
+  const lateNeed = (burn(vMax, true) * (D / 3)) / Math.max(1, vMax);
   const needAt = (pos: number) =>
     ((burn(vMid, false) * Math.max(0, lateStart - pos)) / Math.max(1, vMid) + lateNeed) *
     CONSERVE.factor;
-
-  /** 온존 판정 구간을 달린다. guard면 온존이 걸린 뒤 위치 잡기 조정을 하지 않는다 */
-  const runWindow = (r: Run, guard: boolean, rand: Draw) => {
-    let margin = r.hp - needAt(r.pos) * safety;
-    let kept = false;
-    let adjustCool = false;
-    let leadCool = false;
-    let adjusts = 0;
-    let leads = 0;
-    while (r.pos < winEnd - 1e-6) {
-      const need = needAt(r.pos);
-      margin = Math.min(margin, r.hp - need * safety);
-      if (r.hp < need) kept = true;
-      let boost = 0;
-      if (positionKeep === 'expected') {
-        if (!adjustCool && !(guard && kept) && rand(STREAM.adjust) < S.adjustChance) {
-          r.hp -= adjustCost;
-          boost += adjustSpeed;
-          adjusts++;
-          adjustCool = true;
-        } else adjustCool = false;
-        if (styleKey !== 'chase' && !leadCool && rand(STREAM.lead) < S.leadChance) {
-          r.hp -= leadCost;
-          boost += leadSpeed;
-          leads++;
-          leadCool = true;
-        } else leadCool = false;
-        markHp(r);
-      }
-      runEarly(r, winEnd, S.decision, boost, rand);
-    }
-    return { margin, kept, adjusts, leads };
-  };
 
   // 회복·디버프(판정 시작 전 한 위치에서 발동: 디버프 먼저)
   const amount = (table: Readonly<Record<string, number>> | undefined) =>
@@ -571,12 +416,307 @@ export function simulateStamina(input: StaminaInput): StaminaResult {
   const debuffTotal = amount(input.debuffs);
   const effectAt = Math.min(winStart, D * S.effectAt);
 
-  const random =
-    positionKeep === 'expected' ||
-    temptation === 'expected' ||
-    (downhill === 'expected' && slopes.some((x) => x.grade < 0 && x.start < lateStart));
-  const samples = random ? Math.max(1, input.samples ?? S.samples) : 1;
+  return {
+    D,
+    base,
+    st,
+    styleKey,
+    accelStyle: style.accel,
+    distAccel,
+    safety,
+    maxHp,
+    vEarly,
+    vMid,
+    vLate,
+    vMax,
+    vMin,
+    burn,
+    needAt,
+    winStart,
+    winEnd,
+    lateStart,
+    earlyEnd,
+    effectAt,
+    slopes,
+    slopeAt,
+    uphillCut,
+    duelCoef,
+    duelEligible,
+    duelBonus,
+    fullEligible,
+    adjustCost,
+    adjustSpeed,
+    leadCost,
+    leadSpeed,
+    positionKeep,
+    downhill,
+    temptation,
+    downEnter,
+    healTotal,
+    debuffTotal,
+  };
+}
+type RaceModel = ReturnType<typeof raceModel>;
 
+// ─── 구간별 달리기 ─────────────────────────────────────
+
+const accelOf = (M: RaceModel, r: Run, sl: SlopeAt, phase: 0 | 1 | 2) =>
+  (sl && sl.grade > 0 ? 0.0004 : 0.0006) *
+    Math.sqrt(500 * M.st.power) *
+    M.accelStyle[phase] *
+    M.distAccel +
+  (r.startDash ? 24 : 0);
+
+/** dt초 뒤의 속도 */
+const step = (M: RaceModel, r: Run, target: number, accel: number, decel: number, dt: number) => {
+  const v =
+    r.speed < target
+      ? Math.min(r.speed + accel * dt, target)
+      : Math.max(r.speed + decel * dt, target);
+  return r.startDash ? Math.min(v, M.base * 0.85) : Math.max(v, M.vMin);
+};
+
+const markHp = (r: Run) => {
+  r.minHp = Math.min(r.minHp, r.hp);
+  if (r.hp < 0) r.exhausted = true;
+};
+
+/** 2/3 지점 전까지 달린다: until 위치 또는 seconds 초 */
+function runEarly(M: RaceModel, r: Run, until: number, seconds: number, boost: number, rand: Draw) {
+  const { base, vEarly, vMid, earlyEnd, slopes, slopeAt, uphillCut, burn, downhill, downEnter } = M;
+  let t = 0;
+  while (r.pos < until - 1e-6 && t < seconds - 1e-9) {
+    const sl = slopeAt(r.pos);
+    // 내리막 모드(1초마다 판정, 경사가 끊기면 해제)
+    const downIdx = sl && sl.grade < 0 ? slopes.indexOf(sl) : -1;
+    if (downIdx !== r.downSlope) {
+      r.downSlope = downIdx;
+      r.downActive = false;
+      r.downClock = 0;
+    }
+    if (r.temptAt != null && r.pos >= r.temptAt && r.temptLeft === 0) {
+      r.temptLeft = S.temptationSeconds;
+      r.temptAt = null;
+    }
+    const phase = r.pos < earlyEnd ? 0 : 1;
+    const down = r.downActive && sl ? Math.abs(sl.grade) / 10 + 0.3 : 0;
+    const target = Math.max(1, (phase === 0 ? vEarly : vMid) + boost - uphillCut(sl) + down);
+    const accel = accelOf(M, r, sl, phase);
+    const decel = phase === 0 ? -1.2 : -0.8;
+    let dt = Math.min(S.dt, seconds - t);
+    const v0 = step(M, r, target, accel, decel, dt);
+    dt = Math.min(dt, (until - r.pos) / Math.max(1, v0));
+    if (dt <= 1e-9) break;
+    const v = step(M, r, target, accel, decel, dt);
+    const mult = (r.temptLeft > 0 ? S.temptationHp : 1) * (r.downActive && sl ? S.downhillHp : 1);
+    r.hp -= burn(v, false) * mult * dt;
+    r.speed = v;
+    r.pos = Math.min(until, r.pos + v * dt);
+    markHp(r);
+    t += dt;
+    if (r.temptLeft > 0) r.temptLeft = Math.max(0, r.temptLeft - dt);
+    if (r.startDash && r.speed >= base * 0.85 - 1e-6) r.startDash = false;
+    if (downIdx >= 0 && downhill === 'expected') {
+      const before = Math.floor(r.downClock);
+      r.downClock += dt;
+      for (let k = before; k < Math.floor(r.downClock); k++)
+        r.downActive = r.downActive
+          ? rand(STREAM.downhill) >= S.downhillExit
+          : rand(STREAM.downhill) < downEnter;
+    }
+  }
+}
+
+/** 2/3 지점부터 결승까지 */
+function runLate(M: RaceModel, r: Run, spurtFrom: number, spurtSpeed: number, isMax: boolean) {
+  const { D, vLate, vMax, slopeAt, uphillCut, burn, duelEligible, duelBonus, fullEligible } = M;
+  let guard = 0;
+  while (r.pos < D - 1e-6 && guard++ < 100000) {
+    if (r.hp < 0) r.exhausted = true;
+    const sl = slopeAt(r.pos);
+    const inSpurt = r.pos >= spurtFrom - 1e-6;
+    if (isMax && inSpurt && r.speed >= vMax - 1e-6) {
+      if (duelEligible) r.duel = true;
+      if (fullEligible) r.full = true;
+    }
+    const target = Math.max(
+      1,
+      (inSpurt ? spurtSpeed : vLate) + (r.duel ? duelBonus : 0) - uphillCut(sl),
+    );
+    const accel = accelOf(M, r, sl, 2);
+    const fullAccel = r.full ? (accel * 0.068) / (D / 1000) ** 1.5 : 0;
+    let dt = S.dt;
+    let v = step(M, r, target, accel, -1, dt);
+    let move = Math.max(1, v + r.extra + fullAccel * dt);
+    dt = Math.min(dt, (D - r.pos) / move);
+    if (!inSpurt && spurtFrom > r.pos) dt = Math.min(dt, (spurtFrom - r.pos) / move);
+    if (dt <= 1e-9) break;
+    v = step(M, r, target, accel, -1, dt);
+    r.extra += fullAccel * dt;
+    move = Math.max(1, v + r.extra);
+    r.speed = v;
+    r.hp -= burn(move, true) * dt;
+    r.pos = Math.min(D, r.pos + move * dt);
+    markHp(r);
+  }
+  return !r.exhausted && r.hp >= 0;
+}
+
+/** 종반 시작 시점의 라스트 스퍼트 계획(최고 속도가 안 되면 0.1m/s 단위 후보 중 고른다) */
+function planSpurt(M: RaceModel, hp: number, rand: Draw) {
+  const { D, lateStart, vLate, vMax, burn, st } = M;
+  const left = D - lateStart;
+  const paid = Math.max(0, left - S.spurtTail);
+  const perM = (v: number) => burn(v, true) / Math.max(1, v);
+  const cruise = perM(vLate) * paid;
+  const reach = (v: number) => {
+    const extra = perM(v) - perM(vLate);
+    return extra <= 1e-9 ? left : (hp - cruise) / extra + S.spurtTail;
+  };
+  if (reach(vMax) >= left) return { speed: vMax, from: lateStart, max: true };
+  if (hp < cruise) return { speed: vLate, from: D, max: false };
+  const options: { speed: number; from: number; time: number }[] = [];
+  for (let k = Math.ceil(vLate * 10 - 1e-9); k <= Math.floor(vMax * 10 - 1e-9); k++) {
+    const v = k / 10;
+    if (v <= vLate + 1e-9) continue;
+    const len = Math.min(left, Math.max(0, reach(v)));
+    options.push({ speed: v, from: D - len, time: len / v + (left - len) / Math.max(1, vLate) });
+  }
+  if (options.length === 0) return { speed: vLate, from: D, max: false };
+  options.sort((a, b) => a.time - b.time);
+  // 지능에 따라 빠른 후보부터 받아들인다
+  const accept = Math.min(1, (15 + 0.05 * st.wit) / 100);
+  const pick = options.find(() => rand(STREAM.spurt) < accept) ?? options.at(-1)!;
+  return { speed: pick.speed, from: pick.from, max: false };
+}
+
+/** 온존 판정 구간을 달린다. guard면 온존이 걸린 뒤 위치 잡기 조정을 하지 않는다 */
+function runWindow(M: RaceModel, r: Run, guard: boolean, rand: Draw) {
+  const {
+    winEnd,
+    needAt,
+    safety,
+    positionKeep,
+    styleKey,
+    adjustCost,
+    adjustSpeed,
+    leadCost,
+    leadSpeed,
+  } = M;
+  let margin = r.hp - needAt(r.pos) * safety;
+  let kept = false;
+  let adjustCool = false;
+  let leadCool = false;
+  let adjusts = 0;
+  let leads = 0;
+  while (r.pos < winEnd - 1e-6) {
+    const need = needAt(r.pos);
+    margin = Math.min(margin, r.hp - need * safety);
+    if (r.hp < need) kept = true;
+    let boost = 0;
+    if (positionKeep === 'expected') {
+      if (!adjustCool && !(guard && kept) && rand(STREAM.adjust) < S.adjustChance) {
+        r.hp -= adjustCost;
+        boost += adjustSpeed;
+        adjusts++;
+        adjustCool = true;
+      } else adjustCool = false;
+      if (styleKey !== 'chase' && !leadCool && rand(STREAM.lead) < S.leadChance) {
+        r.hp -= leadCost;
+        boost += leadSpeed;
+        leads++;
+        leadCool = true;
+      } else leadCool = false;
+      markHp(r);
+    }
+    runEarly(M, r, winEnd, S.decision, boost, rand);
+  }
+  return { margin, kept, adjusts, leads };
+}
+
+// ─── 본체 ──────────────────────────────────────────────
+
+/** 출발 상태. 흥분은 앞 1/3의 여덟 구간 가운데 한 곳에서 일어난다 */
+function startRun(M: RaceModel, rand: Draw): Run {
+  return {
+    pos: 0,
+    hp: M.maxHp,
+    minHp: M.maxHp,
+    speed: S.startSpeed,
+    extra: 0,
+    startDash: true,
+    exhausted: false,
+    duel: false,
+    full: false,
+    temptLeft: 0,
+    temptAt:
+      M.temptation === 'expected'
+        ? (M.D * (Math.floor(rand(STREAM.temptation) * 8) + 1)) / 24
+        : null,
+    downSlope: -1,
+    downActive: false,
+    downClock: 0,
+  };
+}
+
+/** 표본 하나를 출발부터 결승까지 달린다. draw는 (흐름, 순번) → 이 표본의 난수 */
+function runSample(M: RaceModel, draw: (stream: number, k: number) => number) {
+  let counters = [0, 0, 0, 0, 0];
+  const rand: Draw = (stream) => draw(stream, counters[stream]!++);
+  let r = startRun(M, rand);
+  // 회복·디버프 전까지
+  runEarly(M, r, M.effectAt, Infinity, 0, rand);
+  r.hp -= M.debuffTotal;
+  markHp(r);
+  const heal = Math.min(M.healTotal, Math.max(0, M.maxHp - r.hp));
+  r.hp += heal;
+  runEarly(M, r, M.winStart, Infinity, 0, rand);
+  const usable = r.hp;
+
+  // 온존 판정 구간: 2초마다 판정, 위치 잡기. 여유(라인)는 위치 잡기를 끝까지 하는 경우로 보고,
+  // 그 사이 온존이 걸리면 실제 진행은 온존이 걸린 뒤 위치 잡기 조정을 멈춘 경우로 다시 달린다.
+  const start = { ...r };
+  const startCounters = [...counters];
+  const first = runWindow(M, r, false, rand);
+  let used = first;
+  if (M.positionKeep === 'expected' && first.kept) {
+    r = start;
+    counters = startCounters;
+    used = runWindow(M, r, true, rand);
+  }
+  runEarly(M, r, M.lateStart, Infinity, 0, rand);
+
+  const plan = planSpurt(M, r.hp, rand);
+  const finished = runLate(M, r, plan.from, plan.speed, plan.max);
+  return {
+    heal,
+    usable,
+    margin: first.margin,
+    minHp: r.minHp,
+    adjusts: used.adjusts,
+    leads: used.leads,
+    finished,
+    // 스퍼트는 종반 시작 시점의 계획으로 센다(끝까지 버티는지는 finishRate)
+    spurted: plan.from < M.D,
+    maxSpurt: plan.max,
+    duel: r.duel,
+    full: r.full,
+  };
+}
+
+/** 달릴 표본 수: 무작위 요소가 없으면 한 번 */
+function sampleCount(M: RaceModel, requested: number | undefined): number {
+  const random =
+    M.positionKeep === 'expected' ||
+    M.temptation === 'expected' ||
+    (M.downhill === 'expected' && M.slopes.some((x) => x.grade < 0 && x.start < M.lateStart));
+  return random ? Math.max(1, requested ?? S.samples) : 1;
+}
+
+/** 온존 계산(GOAL-06) */
+export function simulateStamina(input: StaminaInput): StaminaResult {
+  const M = raceModel(input);
+  const samples = sampleCount(M, input.samples);
   const draw = stratified(samples);
   let usable = 0;
   let margin = Infinity;
@@ -591,65 +731,18 @@ export function simulateStamina(input: StaminaInput): StaminaResult {
   let leads = 0;
 
   for (let i = 0; i < samples; i++) {
-    const counters = [0, 0, 0, 0, 0];
-    const rand: Draw = (stream) => draw(i, stream, counters[stream]!++);
-    const sections = Array.from({ length: 8 }, (_, k) => (D * (k + 1)) / 24);
-    const r: Run = {
-      pos: 0,
-      hp: maxHp,
-      minHp: maxHp,
-      speed: S.startSpeed,
-      extra: 0,
-      startDash: true,
-      exhausted: false,
-      duel: false,
-      full: false,
-      temptLeft: 0,
-      temptAt:
-        temptation === 'expected'
-          ? sections[Math.floor(rand(STREAM.temptation) * sections.length)]!
-          : null,
-      downSlope: -1,
-      downActive: false,
-      downClock: 0,
-    };
-    // 회복·디버프 전까지
-    runEarly(r, effectAt, Infinity, 0, rand);
-    r.hp -= debuffTotal;
-    markHp(r);
-    const heal = Math.min(healTotal, Math.max(0, maxHp - r.hp));
-    r.hp += heal;
-    healed += heal / samples;
-    runEarly(r, winStart, Infinity, 0, rand);
-    const atWindow = r.hp;
-    usable += atWindow / samples;
-
-    // 온존 판정 구간: 2초마다 판정, 위치 잡기. 여유(라인)는 위치 잡기를 끝까지 하는 경우로 보고,
-    // 그 사이 온존이 걸리면 실제 진행은 온존이 걸린 뒤 위치 잡기 조정을 멈춘 경우로 다시 달린다.
-    const trial = { ...r };
-    const trialCounters = [...counters];
-    const first = runWindow(trial, false, (st) => draw(i, st, trialCounters[st]!++));
-    margin = Math.min(margin, first.margin);
-    let used = first;
-    if (positionKeep === 'expected' && first.kept) {
-      used = runWindow(r, true, rand);
-    } else {
-      Object.assign(r, trial);
-      counters.splice(0, counters.length, ...trialCounters);
-    }
-    adjusts += used.adjusts / samples;
-    leads += used.leads / samples;
-    runEarly(r, lateStart, Infinity, 0, rand);
-
-    const plan = planSpurt(r.hp, rand);
-    const ok = runLate(r, plan.from, plan.speed, plan.max);
-    if (ok) finished += 1 / samples;
-    // 스퍼트는 종반 시작 시점의 계획으로 센다(끝까지 버티는지는 finishRate)
-    if (plan.from < D) spurted += 1 / samples;
-    if (plan.max) maxSpurt += 1 / samples;
-    if (r.duel) duel += 1 / samples;
-    if (r.full) full += 1 / samples;
-    minHp = Math.min(minHp, r.minHp);
+    const one = runSample(M, (stream, k) => draw(i, stream, k));
+    usable += one.usable / samples;
+    healed += one.heal / samples;
+    adjusts += one.adjusts / samples;
+    leads += one.leads / samples;
+    if (one.finished) finished += 1 / samples;
+    if (one.spurted) spurted += 1 / samples;
+    if (one.maxSpurt) maxSpurt += 1 / samples;
+    if (one.duel) duel += 1 / samples;
+    if (one.full) full += 1 / samples;
+    margin = Math.min(margin, one.margin);
+    minHp = Math.min(minHp, one.minHp);
   }
 
   const conserveLineHp = usable - margin;
@@ -666,7 +759,7 @@ export function simulateStamina(input: StaminaInput): StaminaResult {
   const round = (n: number) => Math.round(n);
   const round1 = (n: number) => Math.round(n * 10) / 10;
   return {
-    maxHp: round(maxHp),
+    maxHp: round(M.maxHp),
     usableHp: round(usable),
     conserveLineHp: round(conserveLineHp),
     finishLineHp: round(finishLineHp),
@@ -675,21 +768,21 @@ export function simulateStamina(input: StaminaInput): StaminaResult {
     finishLinePct: conserveLineHp > 0 ? round1((finishLineHp / conserveLineHp) * 100) : 0,
     finishRate,
     verdict,
-    safety,
+    safety: M.safety,
     lastSpurt: { rate: spurted, maxSpeedRate: maxSpurt },
     staminaDuel: {
-      eligible: duelEligible,
+      eligible: M.duelEligible,
       rate: duel,
-      speedBonus: Math.round(duelBonus * 1000) / 1000,
-      coefficient: duelCoef,
+      speedBonus: Math.round(M.duelBonus * 1000) / 1000,
+      coefficient: M.duelCoef,
     },
-    fullSpurt: { eligible: fullEligible, rate: full },
+    fullSpurt: { eligible: M.fullEligible, rate: full },
     recoveryHp: round(healed),
-    wastedRecoveryHp: round(Math.max(0, healTotal - healed)),
-    debuffHp: round(debuffTotal),
-    temptationPct: Math.ceil(Math.min(100, (6.5 / Math.log10(0.1 * st.wit + 1)) ** 2)),
+    wastedRecoveryHp: round(Math.max(0, M.healTotal - healed)),
+    debuffHp: round(M.debuffTotal),
+    temptationPct: Math.ceil(Math.min(100, (6.5 / Math.log10(0.1 * M.st.wit + 1)) ** 2)),
     positionAdjustments: round1(adjusts),
     secureLeads: round1(leads),
-    correctedStats: st,
+    correctedStats: M.st,
   };
 }

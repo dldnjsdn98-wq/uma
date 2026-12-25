@@ -53,6 +53,23 @@ const frame = (seq: number, at: number): AndroidEncodedFrame => ({
 });
 
 describe('androidFrameSource', () => {
+  it('passSimilar: 네이티브로 넘기고, 지원하지 않거나 실패하거나 끝난 뒤에는 조용히 넘어간다', async () => {
+    const { port } = fakePort([]);
+    const passSimilar = vi.fn(async (_ms: number) => {});
+    const src = androidFrameSource({ ...port, passSimilar });
+    src.passSimilar!(1500);
+    expect(passSimilar).toHaveBeenCalledWith(1500);
+    src.stop();
+    src.passSimilar!(1500);
+    expect(passSimilar).toHaveBeenCalledTimes(1);
+    expect(() => androidFrameSource(fakePort([]).port).passSimilar!(1000)).not.toThrow();
+    const failing = androidFrameSource({
+      ...fakePort([]).port,
+      passSimilar: () => Promise.reject(new Error('bridge')),
+    });
+    expect(() => failing.passSimilar!(1000)).not.toThrow();
+  });
+
   it('새 프레임만 차례로 내고, 시간 초과(null)·같은 순번은 건너뛴다', async () => {
     const { port, calls } = fakePort([frame(1, 0), null, frame(1, 0), frame(3, 900), 'end']);
     const decoded: number[] = [];
@@ -191,6 +208,19 @@ describe('androidFrameSource', () => {
     expect(port.stopped).toBe(1);
   });
 
+  it('구독하기 전에 끝난 소스도 구독하면 끝났다고 알린다(D87)', async () => {
+    const { port } = fakePort(['end']);
+    const src = androidFrameSource(port, { decode: async () => px(4, 8) });
+    for await (const _ of src.frames());
+    const late = vi.fn();
+    src.onEnded!(late);
+    const gone = vi.fn();
+    src.onEnded!(gone)();
+    await Promise.resolve();
+    expect(late).toHaveBeenCalledExactlyOnceWith('ended');
+    expect(gone).not.toHaveBeenCalled();
+  });
+
   it('다리 오류는 error로 끝나고, 깨진 그림은 건너뛴다', async () => {
     const { port } = fakePort([frame(1, 0), frame(2, 300), 'throw']);
     let n = 0;
@@ -261,12 +291,12 @@ describe('폰 화면 프로필(추정치)', () => {
       expect(kindsOf(id)).toEqual(expect.arrayContaining(TRAINING));
       expect(new Set(kindsOf(id)).size).toBe(kindsOf(id).length);
     }
-    // 육성 HUD 영역 이름은 PC와 같다(인식기가 같은 이름으로 읽는다)
+    // 육성 HUD 영역 이름은 PC와 같다(인식기가 같은 이름으로 읽는다). 목표 칸은 추정 프로필에 두지 않는다: 없으면 모름이다
     const regions = (id: string) =>
       Object.keys(
         all.find((p) => p.id === id)!.screens.find((s) => s.kind === 'training-hud')!.regions!,
       );
-    expect(regions('phone-20x9')).toEqual(regions('portrait-9x16'));
+    expect(regions('phone-20x9')).toEqual(regions('portrait-9x16').filter((n) => n !== 'goal'));
   });
 
   it('mergeProfiles: 같은 id는 없는 화면 종류만 더하고 기존 화면을 덮어쓰지 않는다', () => {

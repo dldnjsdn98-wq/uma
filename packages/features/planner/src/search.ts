@@ -44,8 +44,6 @@ export const selectedAlt = signal(0);
 let controller: AbortController | null = null;
 let signature = '';
 
-export const isRunning = () => !!search.value?.running;
-
 function update(patch: Partial<SearchView>) {
   if (search.value) search.value = { ...search.value, ...patch };
 }
@@ -128,6 +126,7 @@ export async function startSearch(
     // 다른 탐색이 시작됐거나, 결과 목록에서 안을 골라 끝냈거나, 입력이 바뀌어 버린 경우: 이 탐색은 손대지 않는다
     if (controller !== ac) return;
     if (isAbort(e)) {
+      if (!stillValid()) return discard(ac);
       if (last) accept(last);
       finish('cancelled');
     } else {
@@ -137,9 +136,15 @@ export async function startSearch(
   }
 }
 
-/** 지금 입력이 탐색 시작 때와 같은지 */
-let currentSignature: () => string = () => signature;
-export const watchSignature = (fn: () => string) => void (currentSignature = fn);
+/** 지금 입력이 탐색 시작 때와 같은지. 화면이 없으면(null) 언제나 다르다 */
+let currentSignature: () => string | null = () => signature;
+/** 화면이 지금 입력 서명을 알려 준다. 돌려준 함수로 해제하면 그 뒤 결과는 반영하지 않는다 */
+export function watchSignature(fn: () => string): () => void {
+  currentSignature = fn;
+  return () => {
+    if (currentSignature === fn) currentSignature = () => null;
+  };
+}
 const stillValid = () => currentSignature() === signature;
 
 function discard(ac: AbortController) {
@@ -164,6 +169,16 @@ function finish(end: SearchEnd) {
 
 export function cancelSearch() {
   controller?.abort();
+}
+
+/** 화면을 떠날 때: 탐색을 멈추고 결과는 반영하지 않는다 */
+export function abandonSearch() {
+  supersede();
+  batch(() => {
+    search.value = null;
+    preview.value = null;
+    selectedAlt.value = 0;
+  });
 }
 
 /** 새 탐색이 이전 탐색을 끝낼 때: 이전 탐색 결과는 반영하지 않는다 */
@@ -202,9 +217,19 @@ export function workerInput(
   base: string,
 ): WorkerInput {
   return {
-    version: `${base}:${cards.length}:${cards.at(-1)?.id ?? ''}`,
+    version: `${base}:${cards.length}:${idsDigest(cards)}`,
     data: (d) => ({ cards: cards.map(lineageCard), affinity: { items: d.affinityFile.items } }),
   };
+}
+
+/** 카드 id 목록 요약(FNV-1a 32비트). 고를 수 있는 카드 구성이 바뀌면 Worker 데이터를 다시 보낸다 */
+function idsDigest(cards: readonly { id: string }[]): string {
+  let h = 0x811c9dc5;
+  for (const c of cards) {
+    for (let i = 0; i < c.id.length; i++) h = Math.imul(h ^ c.id.charCodeAt(i), 0x01000193);
+    h = Math.imul(h ^ 0x2c, 0x01000193); // 구분자
+  }
+  return (h >>> 0).toString(36);
 }
 
 /** Worker로 보낼 카드(가계도 계산에 필요한 값만) */

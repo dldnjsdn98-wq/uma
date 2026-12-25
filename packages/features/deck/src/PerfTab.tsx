@@ -21,8 +21,9 @@ import {
   type Column,
   type PickerOption,
 } from '@uma/ui';
+import { rarityLabel, supportLabel } from './labels.ts';
 import { m } from './messages.ts';
-import type { DesignContext } from './model.ts';
+import { isUnsetLimitBreak, type DesignContext } from './model.ts';
 
 const METRICS = PERF_GROUP_KEYS.flatMap((g) => PERF_GROUPS[g]);
 type StepChoice = 'mine' | '0' | '1' | '2' | '3' | '4';
@@ -59,10 +60,11 @@ export function PerfTab({
         value: s.id,
         label: s.display.label,
         keywords: [s.nameJa, s.id],
-        description: `${['R', 'SR', 'SSR'][s.rarity - 1]} ${m.types[s.type]}`,
+        description: `${rarityLabel(s.rarity)} ${m.types[s.type]}`,
       }));
     return { cards, maxima: peerMaxima([...cards.values()]), options };
-  }, [data, ctx.includeUpcoming, ctx.today]);
+    // 보유(등록한 미출시 카드)와 일정 보정도 목록을 바꾼다. 바뀌면 ctx가 새로 만들어진다(D234)
+  }, [ctx]);
 
   const stepFor = (id: string): LimitBreakStep => {
     const c = cards.get(id)!;
@@ -70,6 +72,9 @@ export function PerfTab({
     if (!ctx.ownership.hasSupport(id)) return 4;
     return stepOf(c.rarity, ctx.ownership.supportLB(id) ?? null);
   };
+  /** 돌파를 입력하지 않은 SSR(0돌로 비교한다). 돌파를 직접 골랐으면 해당 없음 */
+  const isUnset = (id: string) => choice === 'mine' && isUnsetLimitBreak(ctx, id);
+  const stepText = (id: string) => (isUnset(id) ? m.perf.unset : m.perf.step(stepFor(id)));
   const picked = ids.filter((id): id is string => !!id && cards.has(id));
 
   const fmt = (v: number | null) => (v == null ? m.perf.missing : String(v));
@@ -77,7 +82,7 @@ export function PerfTab({
     { key: 'metric', header: m.perf.metric, cell: (k) => m.metrics[k] },
     ...picked.map((id, i) => ({
       key: `c${i}`,
-      header: `${data.catalog.support(id)?.display.name ?? id} (${m.perf.step(stepFor(id))})`,
+      header: `${data.catalog.support(id)?.display.name ?? id} (${stepText(id)})`,
       numeric: true,
       cell: (k: PerformanceMetricKey) => fmt(effectAt(cards.get(id)!, k, stepFor(id))),
     })),
@@ -86,18 +91,27 @@ export function PerfTab({
   return (
     <div class="deck-stack">
       <div class="deck-row">
-        {[0, 1].map((i) => (
-          <div key={i} class="deck-grow">
-            <Picker
-              label={i === 0 ? m.perf.cardA : m.perf.cardB}
-              mode="popover"
-              limit={30}
-              options={options}
-              value={ids[i]!}
-              onChange={(v) => setIds((cur) => (i === 0 ? [v, cur[1]] : [cur[0], v]))}
-            />
-          </div>
-        ))}
+        {[0, 1].map((i) => {
+          const label = i === 0 ? m.perf.cardA : m.perf.cardB;
+          const id = ids[i];
+          return (
+            <div key={i} class="deck-grow deck-section" role="group" aria-label={label}>
+              {/* 선택 칸은 고른 값을 보여 주지 않아 위에 이름을 적는다 */}
+              <span class="deck-row">
+                <span class="uma-muted">{label}</span>
+                {id && <span class="uma-strong">{supportLabel(data, id)}</span>}
+              </span>
+              <Picker
+                label={label}
+                mode="popover"
+                limit={30}
+                options={options}
+                value={id ?? null}
+                onChange={(v) => setIds((cur) => (i === 0 ? [v, cur[1]] : [cur[0], v]))}
+              />
+            </div>
+          );
+        })}
         <div class="deck-select">
           <Select
             label={m.perf.level}
@@ -123,7 +137,8 @@ export function PerfTab({
               <StatRow key={id}>
                 <Stat
                   label={data.catalog.support(id)?.display.name ?? id}
-                  value={m.perf.step(stepFor(id))}
+                  value={stepText(id)}
+                  hint={isUnset(id) ? m.perf.comparedAt(stepFor(id)) : undefined}
                 />
                 {PERF_GROUP_KEYS.map((g) => (
                   <Stat

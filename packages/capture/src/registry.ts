@@ -40,6 +40,8 @@ export interface RecognizerOptions {
    * 화면 프로필의 support-detail에 `regions.name`(캐릭터 이름 줄)이 있어야 읽는다(`regions.title`은 선택).
    */
   supportNames?: readonly SupportName[];
+  /** 재획득 검토 목록을 비운 횟수(프레임마다 다시 묻는다). 바뀌면 그때까지 읽은 회차를 버리고 새 묶음으로 읽는다(FAC-11) */
+  rerollClears?: () => number;
 }
 
 export interface RecognizerContext {
@@ -52,6 +54,11 @@ export interface RecognizerContext {
    * 진단 로그 한 줄(선택, 진단을 켰을 때만): 숫자와 id만 넣는다(그림·픽셀 금지). 파이프라인이 프레임당 줄 수를 제한한다.
    */
   debug?: (line: string) => void;
+  /**
+   * 사건을 바로 낸다(선택). `recognize`가 돌려주는 사건은 그 프레임의 OCR이 모두 끝난 뒤에야 나가므로, 늦으면 안 되는
+   * 것(목록이 움직이기 시작함 등)만 이것으로 낸다. 없으면 돌려주는 사건에 넣는다
+   */
+  emit?: (e: RecognitionEvent) => void;
 }
 
 export interface ScreenRecognizer {

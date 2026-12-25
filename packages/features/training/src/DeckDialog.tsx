@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
+import type { CatalogView } from '@uma/data';
 import { cardAliases } from '@uma/feature-collection/selectors';
 import {
   EMPTY_DECK,
   resolveScenario,
   scenarioOptions,
+  type DeckSlotRef,
+  type PlannedChoice,
   type TrainingDeck,
 } from '@uma/domain/training';
 import { includeUnreleased } from '@uma/feature-shell/selectors';
@@ -14,9 +17,15 @@ import { deckSelection } from '@uma/feature-deck/selectors';
 import { plannerTrainings } from '@uma/feature-planner/selectors';
 import { catalog, scenarios } from './data.ts';
 import { m } from './messages.ts';
-import { applySource, planParentLinks, sourceOptions, type ParentLinks } from './sources.ts';
-
-type Slot = { kind: 'trainee' } | { kind: 'support'; i: number } | { kind: 'parent'; i: number };
+import { slotLabel } from './model.ts';
+import {
+  applySource,
+  planParentLinks,
+  sourceChoices,
+  sourceOptions,
+  type ParentLinks,
+  type SourceOption,
+} from './sources.ts';
 
 const clone = (d: TrainingDeck): TrainingDeck => ({
   ...d,
@@ -24,34 +33,9 @@ const clone = (d: TrainingDeck): TrainingDeck => ({
   parents: [...d.parents],
 });
 
-/**
- * 육성 시작·덱 고치기(TRN-01): 시나리오·육성마·서포트 6장·부모 2명. 자동 인식(시작 확인 화면)은 빈 칸만 채운다.
- * [불러오기]: 인자작 덱 기능(T07)의 본육성 덱·인자작 덱, 가계도(T09) 초안의 육성 단계(공개 selector로 읽는다).
- */
-export function DeckDialog({
-  open,
-  initial,
-  onClose,
-  onSave,
-}: {
-  open: boolean;
-  initial: TrainingDeck | null;
-  onClose: () => void;
-  /** links: 가계도에서 불러온 부모 칸의 인자 평가 개체 연결(가계도에서 사용자가 연결한 것만) */
-  onSave: (deck: TrainingDeck, links: ParentLinks) => void;
-}) {
-  const [deck, setDeck] = useState<TrainingDeck>(clone(EMPTY_DECK));
-  const [links, setLinks] = useState<ParentLinks>([null, null]);
-  const [slot, setSlot] = useState<Slot | null>(null);
-  useEffect(() => {
-    if (open) {
-      setDeck(clone(initial ?? EMPTY_DECK));
-      setLinks([null, null]);
-      setSlot(null);
-    }
-  }, [open]);
-  const view = catalog.value;
-  const options = useMemo(() => {
+/** 칸에 넣을 카드 선택지(R 서포트 제외) */
+function usePickerOptions(view: CatalogView | null) {
+  return useMemo(() => {
     if (!view) return { cards: [], supports: [] };
     return {
       cards: view.cards.map((c) => ({
@@ -65,95 +49,152 @@ export function DeckDialog({
           value: s.id,
           label: s.display.label,
           keywords: [s.display.name],
-          description: s.type,
+          description: m.deck.types[s.type] ?? '',
         })),
     };
   }, [view]);
+}
 
-  const sources = sourceOptions(deckSelection.value, plannerTrainings.value);
+/** [불러오기] 목록의 이름: 본육성 덱·인자작 덱·가계도 단계 */
+function sourceLabel(o: SourceOption, view: CatalogView | null): string {
   const cardName = (id: string | null) =>
     id ? (view?.card(id)?.display.name ?? m.unknownCard) : '';
-  const sourceLabel = (o: (typeof sources)[number]) => {
-    if (o.kind === 'main') return m.deck.fromMain;
-    if (o.kind === 'factor')
-      return o.trainee ? `${m.deck.fromFactor} · ${cardName(o.trainee)}` : m.deck.fromFactor;
-    const parents = (o.parents ?? []).filter(Boolean).map(cardName).join(', ');
-    return `${m.deck.fromPlan} · ${m.deck.depth[o.depth ?? 0] ?? ''} ${cardName(o.trainee)}${parents ? ` (${parents})` : ''}`;
+  if (o.kind === 'main') return m.deck.fromMain;
+  if (o.kind === 'factor')
+    return o.trainee ? `${m.deck.fromFactor} · ${cardName(o.trainee)}` : m.deck.fromFactor;
+  const parents = (o.parents ?? []).filter(Boolean).map(cardName).join(', ');
+  return `${m.deck.fromPlan} · ${m.deck.depth[o.depth ?? 0] ?? ''} ${cardName(o.trainee)}${parents ? ` (${parents})` : ''}`;
+}
+
+/** 시나리오 선택지: 데이터(출시 표시 규칙으로 거름, 최신이 위). 저장된 값은 예전 이름 문자열이어도 읽힌다 */
+function scenarioSelect(saved: string | null) {
+  const current = resolveScenario(saved, scenarios.value);
+  return {
+    value: current?.id ?? saved ?? '',
+    options: [
+      { value: '', label: '—' },
+      ...scenarioOptions(scenarios.value, {
+        includeUpcoming: includeUnreleased.value,
+        today: todayKst.value,
+        current: saved,
+      }).map((s) => ({ value: s.id, label: s.nameKo })),
+      // 데이터에 없는 예전 값은 그대로 보여 준다(지우지 않음)
+      ...(saved && !current ? [{ value: saved, label: saved }] : []),
+    ],
   };
+}
+
+function SlotTile({
+  slot,
+  id,
+  label,
+  active,
+  onPick,
+}: {
+  slot: DeckSlotRef;
+  id: string | null;
+  label: string;
+  active: boolean;
+  onPick: () => void;
+}) {
+  const view = catalog.value;
+  const support = slot.kind === 'support';
+  const name = id ? (support ? view?.support(id) : view?.card(id))?.display.label : undefined;
+  return (
+    <button
+      type="button"
+      class={`training-slot${active ? ' training-slot--active' : ''}`}
+      onClick={onPick}
+      aria-label={`${slotLabel(slot)}: ${name ?? m.deck.pick}`}
+    >
+      <ImageCard
+        alt={name ?? label}
+        src={id ? assetUrl(support ? 'supports' : 'cards', id, 72, ASSET_BASE) : undefined}
+        size={support ? 48 : 72}
+        ratio={support ? 0.75 : 1}
+      />
+      <span class="uma-muted">{label}</span>
+    </button>
+  );
+}
+
+/**
+ * 육성 시작·덱 고치기(TRN-01): 시나리오·육성마·서포트 6장·부모 2명. 자동 인식(시작 확인 화면)은 빈 칸만 채운다.
+ * [불러오기]: 인자작 덱 기능(T07)의 본육성 덱·인자작 덱, 가계도(T09) 초안의 육성 단계(공개 selector로 읽는다).
+ */
+export function DeckDialog({ open, ...rest }: DeckDialogProps) {
+  return open ? <DeckForm {...rest} /> : null;
+}
+
+interface DeckDialogProps {
+  open: boolean;
+  initial: TrainingDeck | null;
+  onClose: () => void;
+  /** links: 가계도에서 불러온 부모 칸의 인자 평가 개체 연결(가계도에서 사용자가 연결한 것만) */
+  onSave: (
+    deck: TrainingDeck,
+    links: ParentLinks,
+    /** 덱에서 정한 이벤트 선택지(불러왔을 때만, 아니면 null = 그대로) */
+    choices: readonly PlannedChoice[] | null,
+  ) => void;
+}
+
+/** 열 때마다 새로 만든다. 연 뒤에 effect로 비우면 그 사이에 고른 칸이 지워진다(D155) */
+function DeckForm({ initial, onClose, onSave }: Omit<DeckDialogProps, 'open'>) {
+  const [deck, setDeck] = useState<TrainingDeck>(() => clone(initial ?? EMPTY_DECK));
+  const [links, setLinks] = useState<ParentLinks>([null, null]);
+  const [choices, setChoices] = useState<readonly PlannedChoice[] | null>(null);
+  const [slot, setSlot] = useState<DeckSlotRef | null>(null);
+  const view = catalog.value;
+  const options = usePickerOptions(view);
+
+  const sources = sourceOptions(deckSelection.value, plannerTrainings.value);
   const load = (value: string) => {
     const o = sources.find((x) => x.value === value);
     if (!o) return;
     setDeck((d) => applySource(d, o.source, deckSelection.value, plannerTrainings.value));
     setLinks(planParentLinks(o.source, plannerTrainings.value));
+    setChoices((cur) => sourceChoices(o.source, deckSelection.value) ?? cur);
     setSlot(null);
   };
 
-  // 시나리오: 데이터(출시 표시 규칙으로 거름, 최신이 위). 저장된 값은 예전 이름 문자열이어도 읽힌다
-  const current = resolveScenario(deck.scenario, scenarios.value);
-  const scenarioValue = current?.id ?? deck.scenario ?? '';
-  const scenarioChoices = [
-    { value: '', label: '—' },
-    ...scenarioOptions(scenarios.value, {
-      includeUpcoming: includeUnreleased.value,
-      today: todayKst.value,
-      current: deck.scenario,
-    }).map((s) => ({ value: s.id, label: s.nameKo })),
-    // 데이터에 없는 예전 값은 그대로 보여 준다(지우지 않음)
-    ...(deck.scenario && !current ? [{ value: deck.scenario, label: deck.scenario }] : []),
-  ];
+  const scenario = scenarioSelect(deck.scenario);
 
   const set = (id: string | null) => {
     if (!slot) return;
     setDeck((d) => {
       const n = clone(d);
       if (slot.kind === 'trainee') n.trainee = id;
-      else if (slot.kind === 'support') n.supports[slot.i] = id;
-      else n.parents[slot.i] = id;
+      else if (slot.kind === 'support') n.supports[slot.index] = id;
+      else n.parents[slot.index] = id;
       return n;
     });
     setSlot(null);
   };
 
-  const slotName = (s: Slot) =>
-    s.kind === 'trainee'
-      ? m.deck.trainee
-      : s.kind === 'parent'
-        ? m.deck.parentSlot(s.i)
-        : m.deck.supportSlot(s.i);
-  const tile = (s: Slot, id: string | null, label: string) => {
-    const support = s.kind === 'support';
-    const name = id ? (support ? view?.support(id) : view?.card(id))?.display.label : undefined;
-    return (
-      <button
-        type="button"
-        class={`training-slot${slot && JSON.stringify(slot) === JSON.stringify(s) ? ' training-slot--active' : ''}`}
-        onClick={() => setSlot(s)}
-        aria-label={`${slotName(s)}: ${name ?? m.deck.pick}`}
-      >
-        <ImageCard
-          alt={name ?? label}
-          src={id ? assetUrl(support ? 'supports' : 'cards', id, 72, ASSET_BASE) : undefined}
-          size={support ? 48 : 72}
-          ratio={support ? 0.75 : 1}
-        />
-        <span class="uma-muted">{label}</span>
-      </button>
-    );
-  };
+  const tile = (s: DeckSlotRef, id: string | null, label: string) => (
+    <SlotTile
+      slot={s}
+      id={id}
+      label={label}
+      active={slot !== null && JSON.stringify(slot) === JSON.stringify(s)}
+      onPick={() => setSlot(s)}
+    />
+  );
 
   return (
     <Dialog
-      open={open}
+      open
       onClose={onClose}
       title={initial ? m.deck.edit : m.deck.title}
       size="lg"
       footer={
-        <Button variant="primary" onClick={() => onSave(deck, links)}>
+        <Button variant="primary" onClick={() => onSave(deck, links, choices)}>
           {initial ? m.deck.apply : m.deck.save}
         </Button>
       }
     >
-      <div class="training-deck">
+      <div class={`training-deck${slot ? ' training-deck--picking' : ''}`}>
         {sources.length > 0 && (
           <Field label={m.deck.load} help={m.deck.loadHelp}>
             {(id) => (
@@ -163,7 +204,7 @@ export function DeckDialog({
                 onChange={load}
                 options={[
                   { value: '', label: m.deck.loadPick },
-                  ...sources.map((o) => ({ value: o.value, label: sourceLabel(o) })),
+                  ...sources.map((o) => ({ value: o.value, label: sourceLabel(o, view) })),
                 ]}
               />
             )}
@@ -173,9 +214,9 @@ export function DeckDialog({
           {(id) => (
             <Select
               id={id}
-              value={scenarioValue}
+              value={scenario.value}
               onChange={(v) => setDeck((d) => ({ ...d, scenario: v || null }))}
-              options={scenarioChoices}
+              options={scenario.options}
             />
           )}
         </Field>
@@ -187,14 +228,16 @@ export function DeckDialog({
           <div class="training-deck__group">
             <strong>{m.deck.parents}</strong>
             <div class="training-deck__slots">
-              {deck.parents.map((id, i) => tile({ kind: 'parent', i }, id, m.deck.slot(i)))}
+              {deck.parents.map((id, i) =>
+                tile({ kind: 'parent', index: i as 0 | 1 }, id, m.deck.slot(i)),
+              )}
             </div>
           </div>
         </div>
         <div class="training-deck__group">
           <strong>{m.deck.supports}</strong>
           <div class="training-deck__slots">
-            {deck.supports.map((id, i) => tile({ kind: 'support', i }, id, m.deck.slot(i)))}
+            {deck.supports.map((id, i) => tile({ kind: 'support', index: i }, id, m.deck.slot(i)))}
           </div>
         </div>
         <p class="uma-muted">{m.deck.auto}</p>
@@ -208,9 +251,14 @@ export function DeckDialog({
               mode="inline"
               autoFocus
             />
-            <Button size="sm" variant="ghost" onClick={() => set(null)}>
-              {m.deck.clear}
-            </Button>
+            <div class="training-bar">
+              <Button size="sm" variant="ghost" onClick={() => set(null)}>
+                {m.deck.clear}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setSlot(null)}>
+                {m.deck.back}
+              </Button>
+            </div>
           </div>
         )}
       </div>

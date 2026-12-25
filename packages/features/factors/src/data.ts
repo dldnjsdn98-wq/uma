@@ -5,7 +5,8 @@ import { buildFactorCatalog, type FactorCatalog } from '@uma/domain/factors';
 import type { GuideFile } from '@uma/schema/data';
 
 let client: DataClient | null = null;
-const data = (): DataClient =>
+/** 이 기능의 데이터 로더(파일마다 한 번만 읽는다) */
+export const data = (): DataClient =>
   (client ??= createDataClient({ fetchJson: fetchFromBaseUrl(DATA_BASE) }));
 
 let catalog: Promise<FactorCatalog> | null = null;

@@ -27,6 +27,8 @@ export const staminaInputSchema = z.object({
   downhill: Mode,
   temptation: Mode,
   mode: z.enum(['normal', 'extreme']),
+  /** 코스·각질을 마지막으로 채운 목표(자동 채우기를 목표마다 한 번만 하려고 둔다) */
+  filledFrom: z.string().optional(),
 });
 export type StaminaForm = z.infer<typeof staminaInputSchema>;
 

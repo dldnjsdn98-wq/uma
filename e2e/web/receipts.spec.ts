@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { chooseFiles } from '../helpers.ts';
 import { receiptScreens } from '../../fixtures/vision/synth.mjs';
-import { encodePng } from './png.ts';
+import { encodePng } from '../png.ts';
 
 const fx = receiptScreens();
 const photos = (page: Page) => page.getByRole('listbox', { name: '사진' }).getByRole('option');
@@ -8,11 +9,9 @@ const top = ((fx.header / (fx.header + fx.windowHeight + fx.footer)) * 100).toFi
 const bottom = ((fx.footer / (fx.header + fx.windowHeight + fx.footer)) * 100).toFixed(2);
 
 async function addShuffled(page: Page) {
-  const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: '사진 추가' }).first().click();
-  await (
-    await chooser
-  ).setFiles(
+  await chooseFiles(
+    page,
+    () => page.getByRole('button', { name: '사진 추가' }).first().click(),
     [2, 0, 1].map((i) => ({
       name: `scroll-${i}.png`,
       mimeType: 'image/png',
@@ -63,7 +62,6 @@ test('영수증: 순서 상관없이 합치고, 새로고침해도 작업과 결
 test('영수증: 수동 보정으로 이음매 겹침을 고쳐 다시 합친다', async ({ page }) => {
   test.setTimeout(180_000);
   await page.goto('./#/receipts');
-  await page.getByRole('button', { name: '새 작업' }).click();
   await addShuffled(page);
   await cropAll(page);
   await page.getByRole('button', { name: '합치기', exact: true }).click();
@@ -80,4 +78,18 @@ test('영수증: 수동 보정으로 이음매 겹침을 고쳐 다시 합친다
     timeout: 150_000,
   });
   await expect(page.locator('.receipts-status')).toContainText('수동 순서: 1 → 2 → 3');
+});
+
+test('보관함에서 영수증 합치기로 바로 가고, 빈 화면의 주요 버튼은 하나씩만 있다(#14·#24)', async ({
+  page,
+}) => {
+  await page.goto('./#/screens');
+  await expect(page.getByRole('button', { name: '추가', exact: true })).toHaveCount(1);
+  await page.getByRole('button', { name: '영수증 합치기' }).click();
+  await expect(page).toHaveURL(/#\/receipts$/);
+  await expect(page.getByRole('heading', { name: '영수증 합치기' })).toBeVisible();
+  // 빈 작업: 본문의 [사진 추가]만 있고, 아직 쓸 수 없는 순서 선택·[합치기]는 없다
+  await expect(page.getByRole('button', { name: '사진 추가' })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: '합치기', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('radiogroup', { name: '순서' })).toHaveCount(0);
 });

@@ -4,6 +4,16 @@
  */
 export * from './cost.ts';
 export * from './optimize.ts';
-export * from './parse.ts';
+export {
+  buildNameDictionary,
+  joinOcrRows,
+  normalizeSkillName,
+  parsePurchaseScreen,
+  type NameDictionary,
+  type NamedSkill,
+  type OcrFragment,
+  type PurchaseRead,
+} from './parse.ts';
 export * from './plan.ts';
 export * from './prepare.ts';
+export * from './screen.ts';

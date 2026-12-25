@@ -11,7 +11,7 @@ import { CourseRail } from './CourseRail.tsx';
 import { Dialog } from './Dialog.tsx';
 import { Drawer } from './Drawer.tsx';
 import { SearchInput } from './Form.tsx';
-import { LimitBreakMarks } from './ImageCard.tsx';
+import { ImageCard, LimitBreakMarks } from './ImageCard.tsx';
 import { openLayerCount } from './layers.ts';
 import { PedigreeLines } from './PedigreeLines.tsx';
 import { Popover } from './Popover.tsx';
@@ -158,6 +158,19 @@ describe('CommandPalette', () => {
 });
 
 describe('작은 컴포넌트', () => {
+  it('Chip: aria-label은 누르는 칩의 이름이 되고 표시용에는 붙지 않는다', () => {
+    render(
+      <>
+        <Chip icon="close" aria-label="단거리 빼기" onClick={() => {}}>
+          단거리
+        </Chip>
+        <Chip aria-label="마일 빼기">마일</Chip>
+      </>,
+    );
+    expect(screen.getByRole('button', { name: '단거리 빼기' }).textContent).toBe('단거리');
+    expect(screen.queryByLabelText('마일 빼기')).toBeNull();
+  });
+
   it('Chip: 누르면 aria-pressed, 표시용은 버튼이 아님', () => {
     const onClick = vi.fn();
     render(
@@ -274,5 +287,109 @@ describe('CommandPalette 입력 직후 Enter', () => {
     fireEvent.input(input, { target: { value: 'ㅅㅈ' } });
     fireEvent.keyDown(input, { key: 'Enter' }); // 디바운스 전에 Enter
     await waitFor(() => expect(ran).toEqual(['b']));
+  });
+});
+
+describe('ImageCard 이미지 실패', () => {
+  it('이미지를 못 불러오면 빈칸 대신 이름 첫 글자를 보인다', () => {
+    const { container } = render(<ImageCard src="assets/missing.webp" alt="애스턴 마짱" />);
+    const img = container.querySelector('img')!;
+    fireEvent.error(img);
+    expect(container.querySelector('img')).toBeNull();
+    const ph = container.querySelector('.uma-image-card__placeholder')!;
+    expect(ph.textContent).toBe('애');
+    expect(ph.getAttribute('aria-label')).toBe('애스턴 마짱');
+  });
+
+  it('불러오는 동안은 밑에 첫 글자를 깔고, 다 불러오면 지운다', () => {
+    const { container } = render(<ImageCard src="assets/a.webp" alt="크로노 제네시스" />);
+    const under = () => container.querySelector('.uma-image-card__placeholder--under');
+    expect(under()?.textContent).toBe('크');
+    fireEvent.load(container.querySelector('img')!);
+    expect(under()).toBeNull();
+  });
+});
+
+describe('CourseRail 깃발 글자 겹침', () => {
+  it('겹치면 강조 표지 글자를 먼저 두고 나머지는 숨긴다', async () => {
+    const { visibleMarkerLabels } = await import('./CourseRail.tsx');
+    const shown = visibleMarkerLabels([
+      { x: 100, label: '합창단', accent: false },
+      { x: 120, label: '케이엔', accent: false },
+      { x: 130, label: '목표', accent: true },
+      { x: 400, label: '할로윈', accent: false },
+    ]);
+    // 강조 표지(2)도 자기 글자 자리에 다른 깃발이 없을 때만: 여기서는 0·1 깃발이 왼쪽이라 보인다
+    expect([...shown].sort()).toEqual([2, 3]);
+    // 글자 자리에 다른 깃발이 서 있으면 숨긴다(깃발이 글자를 덮지 않게)
+    expect([
+      ...visibleMarkerLabels([
+        { x: 100, label: '픽업 A', accent: false },
+        { x: 130, label: '픽업', accent: false },
+      ]),
+    ]).toEqual([1]);
+    // 같은 자리 깃발이어도 강조 표지 글자는 보인다
+    expect([
+      ...visibleMarkerLabels([
+        { x: 300, label: '목표', accent: true },
+        { x: 300, label: '픽업 B', accent: false },
+      ]),
+    ]).toEqual([0]);
+  });
+});
+
+// 거리와 폭의 모든 조합은 rail-ticks.test.ts가 계산만으로 본다. 여기서는 그 결과가 그려지는지 대표만 본다
+describe('CourseRail 눈금 글자 겹침(D118)', () => {
+  /** 폭 W인 레일에 그려진 눈금 글자 */
+  const labelsAt = (length: number, W: number, endTick = false) => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ width: W } as DOMRect);
+    const { container, unmount } = render(
+      <CourseRail label="코스" length={length} endTick={endTick} format={(v) => `${v}m`} />,
+    );
+    const labels = [...container.querySelectorAll('.uma-rail__tick-label')].map(
+      (t) => t.textContent,
+    );
+    unmount();
+    vi.restoreAllMocks();
+    return labels;
+  };
+
+  it('끝 글자와 겹치는 이웃 글자를 뺀다(교토 2000m, 서랍 폭)', () => {
+    expect(labelsAt(2000, 370)).toEqual(['0m', '600m', '1200m', '2000m']);
+  });
+
+  it('자리가 넉넉하면 모두 보인다', () => {
+    expect(labelsAt(2000, 1136)).toHaveLength(11);
+  });
+
+  it('endTick이면 눈금 간격과 맞지 않는 끝에도 눈금과 글자를 넣는다(D120)', () => {
+    expect(labelsAt(2500, 370, true)).toEqual(['0m', '600m', '1200m', '1800m', '2500m']);
+    // 넓어도 바로 옆 2400m와 겹치면 결승을 남긴다
+    expect(labelsAt(2500, 900, true)).not.toContain('2400m');
+    // 턴·날짜 그림(기본)은 그대로 간격에 맞는 눈금만
+    expect(labelsAt(2500, 1136).at(-1)).toBe('2400m');
+  });
+});
+
+describe('CourseRail 구간 글자', () => {
+  it('칸이 좁으면 짧은 글자, 더 좁으면 글자 없이 이름만 남긴다', () => {
+    const { container } = render(
+      <CourseRail
+        label="코스"
+        length={1000}
+        segments={[
+          { from: 0, to: 500, label: '3~4코너' },
+          { from: 500, to: 530, label: '3~4코너' },
+          { from: 530, to: 560, label: '직선', short: '직' },
+          { from: 560, to: 590, label: '직선' },
+          { from: 590, to: 600, label: '1코너' },
+        ]}
+      />,
+    );
+    const texts = [...container.querySelectorAll('g')]
+      .filter((g) => g.querySelector('.uma-rail__seg'))
+      .map((g) => g.querySelector('.uma-rail__seg-label')?.textContent ?? null);
+    expect(texts).toEqual(['3~4코너', '3~4', '직', null, null]);
+    expect(container.querySelectorAll('title')).toHaveLength(5);
   });
 });

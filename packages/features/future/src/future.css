@@ -20,6 +20,11 @@
   grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
   align-items: end;
   gap: var(--uma-space-3);
+}
+.future-top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-3);
   margin-bottom: var(--uma-space-4);
 }
 .future-holdings__action {
@@ -30,6 +35,22 @@
   display: inline-flex;
   flex-wrap: wrap;
   gap: var(--uma-space-1);
+}
+.future-pickup {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--uma-space-3);
+}
+.future-thumbs {
+  display: inline-flex;
+  flex: none;
+  gap: var(--uma-space-1);
+}
+/* 폰에서는 첫 대상만(이름 칸이 너무 좁아지지 않게) */
+@media (max-width: 640px) {
+  .future-thumbs > :not(:first-child) {
+    display: none;
+  }
 }
 .future-note {
   margin: 0;
@@ -44,6 +65,16 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--uma-space-2);
+}
+.future-phone-line {
+  display: none;
+}
+@media (max-width: 640px) {
+  .future-phone-line {
+    display: block;
+    flex-basis: 100%;
+    white-space: normal;
+  }
 }
 .future-badges {
   display: inline-flex;

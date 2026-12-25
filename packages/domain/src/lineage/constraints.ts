@@ -54,36 +54,39 @@ export function constraintDomains(n: Pick<DraftNode, 'mode' | 'index'>): readonl
 
 /**
  * 부모·조부모 6칸의 고정 개체를 칸에 짝짓는다. keys[i] = 그 칸 후보 키(빈칸 undefined).
- * complete가 아니면 빈칸도 후보로 본다(부분 배치). 실패하면 null.
+ * complete가 아니면 빈칸도 앉을 수 있는 자리로 본다(부분 배치). 짝이 없으면 null.
+ *
+ * 앉을 자리가 적은 개체부터(같으면 초안 순서) 자리를 정하고, 막히면 앞 개체의 자리를 바꾼다.
  */
 export function matchConstraints(
   keys: readonly (string | null | undefined)[],
   constraints: readonly Constraint[],
   complete = false,
 ): Record<string, number> | null {
-  const items = constraints
-    .filter((n) => n.index > 0 && n.index <= 6 && n.mode !== 'auto')
-    .map((n) => ({
-      n,
-      slots: constraintDomains(n).filter((i) => (keys[i] ? keys[i] === n.key : !complete)),
-    }))
-    .sort((a, b) => a.slots.length - b.slots.length);
-  const used = new Set<number>();
-  const matches: Record<string, number> = {};
-  const visit = (k: number): boolean => {
-    if (k === items.length) return true;
-    const { n, slots } = items[k]!;
-    for (const i of slots) {
-      if (used.has(i)) continue;
-      used.add(i);
-      matches[n.instanceId] = i;
-      if (visit(k + 1)) return true;
-      used.delete(i);
-      delete matches[n.instanceId];
+  const fits = (n: Constraint, slot: number) => {
+    const k = keys[slot];
+    return k ? k === n.key : !complete;
+  };
+  const pins = constraints
+    .filter((n) => n.index >= 1 && n.index <= 6 && n.mode !== 'auto')
+    .map((n) => ({ id: n.instanceId, options: constraintDomains(n).filter((i) => fits(n, i)) }))
+    .sort((a, b) => a.options.length - b.options.length);
+  const seatOf: Record<string, number> = {};
+  const taken = new Set<number>();
+  const seat = (k: number): boolean => {
+    const pin = pins[k];
+    if (!pin) return true;
+    for (const slot of pin.options) {
+      if (taken.has(slot)) continue;
+      taken.add(slot);
+      seatOf[pin.id] = slot;
+      if (seat(k + 1)) return true;
+      taken.delete(slot);
     }
+    delete seatOf[pin.id];
     return false;
   };
-  return visit(0) ? matches : null;
+  return seat(0) ? seatOf : null;
 }
 
 export interface Lock {
@@ -94,8 +97,25 @@ export interface Lock {
 }
 export type Locks = Record<number, Lock>;
 
+const sameFactor = (a: RedFactor, b: RedFactor) => a.type === b.type && a.stars === b.stars;
+
+/** 초안 노드 하나가 거는 잠금(없으면 null): 고정 모드면 개체, 적인자 잠금이면 적인자 */
+function lockOf(n: Constraint): Lock | null {
+  const pinsIndividual = n.mode !== 'auto';
+  if (!pinsIndividual && !n.factorLocked) return null;
+  return {
+    ...(pinsIndividual ? { cardId: n.cardId, key: n.key } : {}),
+    ...(n.factorLocked && n.factor ? { factor: { ...n.factor } } : {}),
+  };
+}
+
+/** 같은 칸에 걸린 두 잠금이 서로 다른 개체나 다른 적인자를 요구하는지 */
+const clashes = (a: Lock, b: Lock) =>
+  (!!a.key && !!b.key && a.key !== b.key) ||
+  (!!a.factor && !!b.factor && !sameFactor(a.factor, b.factor));
+
 /**
- * 잠금: 매칭된 칸(없으면 원래 칸)에 개체(auto가 아니면)와 적인자(factorLocked면)를 둔다.
+ * 잠금: 짝지어진 칸(없으면 원래 칸)에 개체(auto가 아니면)와 적인자(factorLocked면)를 둔다.
  * 자동 칸의 적인자 잠금은 위치에 남고, 고정 개체의 적인자 잠금은 개체를 따라간다.
  */
 export function designLocks(
@@ -104,39 +124,26 @@ export function designLocks(
 ): Locks {
   const locks: Locks = {};
   for (const n of constraints) {
-    if (!n.index) continue;
-    if (n.mode === 'auto' && !n.factorLocked) continue;
-    const i = matches[n.instanceId] ?? n.index;
-    const next: Lock = {
-      ...(n.mode === 'auto' ? {} : { cardId: n.cardId, key: n.key }),
-      ...(n.factorLocked && n.factor ? { factor: { ...n.factor } } : {}),
-    };
-    const prev = locks[i];
-    if (
-      prev &&
-      ((prev.key && next.key && prev.key !== next.key) ||
-        (prev.factor &&
-          next.factor &&
-          (prev.factor.type !== next.factor.type || prev.factor.stars !== next.factor.stars)))
-    )
-      throw new LineageError('lock-conflict', { index: i });
-    locks[i] = { ...prev, ...next };
+    if (n.index === 0) continue;
+    const lock = lockOf(n);
+    if (!lock) continue;
+    const at = matches[n.instanceId] ?? n.index;
+    const held = locks[at];
+    if (held && clashes(held, lock)) throw new LineageError('lock-conflict', { index: at });
+    locks[at] = { ...held, ...lock };
   }
   return locks;
 }
 
 /** 잠금이 등록 대여 원본과 다르면 그 위치 */
 export function rentalConflict(locks: Locks, rentalLocks: Locks | undefined): number | null {
-  for (const [k, n] of Object.entries(locks)) {
-    const r = rentalLocks?.[Number(k)];
-    if (
-      r &&
-      ((n.cardId && n.cardId !== r.cardId) ||
-        (n.factor &&
-          r.factor &&
-          (n.factor.type !== r.factor.type || n.factor.stars !== r.factor.stars)))
-    )
-      return Number(k);
+  if (!rentalLocks) return null;
+  for (const [k, mine] of Object.entries(locks)) {
+    const theirs = rentalLocks[Number(k)];
+    if (!theirs) continue;
+    const otherCard = !!mine.cardId && mine.cardId !== theirs.cardId;
+    const otherFactor = !!mine.factor && !!theirs.factor && !sameFactor(mine.factor, theirs.factor);
+    if (otherCard || otherFactor) return Number(k);
   }
   return null;
 }

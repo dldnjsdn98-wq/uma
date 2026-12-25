@@ -8,7 +8,7 @@ import { SOURCES } from '../paths';
 import { stringify, writeFile } from '../util';
 import { gametoraDataUrl, politeJson } from './http';
 
-export const RACES_SOURCE_PAGE = 'https://gametora.com/ko/umamusume/races';
+const RACES_SOURCE_PAGE = 'https://gametora.com/ko/umamusume/races';
 
 export interface RacesSource {
   source: string;

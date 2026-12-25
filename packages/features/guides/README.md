@@ -15,12 +15,13 @@
 | --------------------------- | -------------------------- |
 | ![](docs/targets-light.png) | ![](docs/targets-dark.png) |
 
-<img src="docs/phone-light.png" alt="폰 밝게" width="280">
+<img src="docs/phone-light.png" alt="폰 밝게" width="280"> <img src="docs/phone-dark.png" alt="폰 어둡게" width="280">
 
 ## 동작
 
 - **목록(GDE-01)**: 공략이 있는 대회만 고를 수 있고, 기본은 끝나지 않은 가장 가까운 대회(없으면 가장 최근). 검색(이름·각질·그룹 메모·필수/추천 스킬·편성 이름, 초성 가능)과 각질 필터. 각질 선택지는 데이터에 있는 각질로 만든다(현행 "대도주" 옵션 누락 버그 수정).
-- 칸은 주자 공략(주자별) 또는 **주자 한정 없는 각질 공략**(예: "선행 공통", 그룹에 주자가 없을 때)이다.
+- 주자 공략은 이미지 카드(이름 + 의상명, 미보유면 `미보유` 배지)로, **주자 한정 없는 각질 공략**(예: "선행 공통", 그룹에 주자가 없을 때)은 그 아래 레일선 행(공략 · 필수 스킬 수 · 편성)으로 보인다.
+- 머리의 [‹ 목표]로 목표 화면에 돌아간다(공략은 메뉴에 없고 목표의 [공략에서 시작]으로 들어온다).
 - **상세(GDE-02)**: 목표 값(스탯·온존 컷·종반 가속·스킬 우선순위, 공략에 있을 때만)·그룹 메모·주자 조건·필수/추천/조건부/계승기·편성(서포트 6장, 보유 표시, 대여 칸)·메모·원문 링크.
 - **[목표로 설정](GDE-03)**: `goal.setActive({ race: { kind: 'competition', competitionId: eventId }, pace, name, required })`. 같은 대회·각질 목표가 있으면 그것으로 전환하고 필수 스킬을 더한다(T06 계약).
 - **[덱 설계]**: 목표를 맞춘 뒤 `deck.designFor({ cardId, targetSkills })`. 노릴 스킬 = 필수 → 고른 편성의 목표 스킬 → 추천(id 있는 것만). 주자 한정 없는 공략은 현재 목표의 주자를 쓰고, 그것도 없으면 버튼을 끈다. `deck.designFor` 처리기(T07)가 없으면 버튼을 숨긴다.
@@ -82,6 +83,7 @@ guideTargetsFor(guides, goal, { profile }); // 같은 계산의 순수 함수(go
   "title": "주자별 공략",
   "publishedAt": null, // 원문 게시 시각(ISO 8601) 또는 null
   "checkedAt": "2026-12-10", // 내용을 확인한 날(KST)
+  "sourceServer": "jp", // 선택: 참고한 글의 기준 서버 "jp" | "kr". 모르면 뺀다(화면에 적지 않음)
   "links": [{ "label": "선행 공략", "url": "https://…" }], // 화면 아래 "참고 자료"
   "scenario": null, // 또는 { "id", "name", "status", "source" } — source가 있으면 "{name} 도움말" 링크
   "groups": [
@@ -137,7 +139,7 @@ guideTargetsFor(guides, goal, { profile }); // 같은 계산의 순수 함수(go
 ```
 
 - 스킬 `id`를 모르면 `null`로 둔다. 화면에는 ⓘ 표시와 함께 이름만 보이고 목표·덱에는 넣지 않는다.
-- 주자가 없는 그룹은 "{각질} 공통" 칸으로 보인다(편성은 `groups[].presets`).
+- 주자가 없는 그룹은 "{각질} 공통" 행으로 보인다(편성은 `groups[].presets`).
 
 ### 목표 값 입력 요령(v3)
 
@@ -153,6 +155,13 @@ guideTargetsFor(guides, goal, { profile }); // 같은 계산의 순수 함수(go
 - 특정 스킬이 아닌 묶음("초반 가속", "힐 스킬")은 분류 참조로 쓴다: `{ "id": null, "name": "초반 가속", "category": "early-accel" }`, `{ "id": null, "name": "힐 스킬", "category": "heal" }`. 우선순위에서 목표 프로필의 스킬 분류로 펼쳐진다(분류마다 적합한 상위 3개, 프로필 순서). 초반 가속 = 가속 스킬 중 발동 구간이 초반(0~1/6)과 겹치는 것, 힐 = 회복 스킬. 필수에 넣어도 목표 필수에는 들어가지 않는다.
 - 스킬 id는 `packages/data/generated/skills/index.json`이나 앱의 스킬 도감에서 찾는다. 이름만 알면 `"id": null`로 둔다(표시만 되고 우선순위 id 목록에서는 빠짐).
 - schemaVersion 2 파일은 그대로 읽힌다(목표 값이 비어 있는 v3로 바뀜). 새 파일은 3으로 쓴다.
+
+### 스킬 이유와 근거 (GDE-05)
+
+- 공략 파일에 이유를 적지 않는다. 앱이 공략 순위와 목표 프로필 계산(분류, 발동 구간, 회복 시점, 주자의 고유·진화에 필요한지)으로 40자까지 만든다(`@uma/domain/guides`의 `skillReason`). 근거가 없으면 비운다.
+- 계산은 지금 목표가 아니라 **보고 있는 공략**의 대회 코스·각질·주자로 한다(`guideProfile`). 못 읽으면 공략 순위만 말한다.
+- 근거 줄의 글 수는 `links`, 그룹 `source`, 주자 `conditionSource`, 편성 `source`의 서로 다른 주소 수다.
+- 앱의 판정과 어긋나는 스킬(대회 금지, 대회 조건과 안 맞음, 이 코스에 발동 구간 없음)은 배지로 알리기만 한다.
 
 ## 시나리오 기믹 공략 (GDE-04)
 
@@ -198,7 +207,7 @@ guideTargetsFor(guides, goal, { profile }); // 같은 계산의 순수 함수(go
       "timing": { "kind": "turns", "from": 13, "to": 13 }, // 육성 턴 번호 범위(포함)
       // 또는 화면으로 나오는 기믹: { "kind": "screen", "screen": "mujinto-facility" }
       "choices": ["트레이닝 시설", "휴식 시설"], // 추천 선택 1~3개(앞이 우선)
-      "reason": "초반 스피드 훈련 효율이 가장 높다", // 이유 한 줄(80자 이내, ⓘ 툴팁)
+      "reason": "초반 스피드 훈련 효율이 가장 높다", // 이유 한 줄(40자 이내, ⓘ 툴팁)
       "source": "https://…", // 요약한 원문 링크
       "checkedAt": "2026-12-12", // 확인한 날(KST)
     },
@@ -214,11 +223,16 @@ guideTargetsFor(guides, goal, { profile }); // 같은 계산의 순수 함수(go
 
 ## 파일
 
-| 파일              | 내용                                                                                                   |
-| ----------------- | ------------------------------------------------------------------------------------------------------ |
-| `model.ts`        | 순수 함수(공략 → 칸·목표 값은 `@uma/domain/guides`): 각질 선택지, 검색·필터, intent payload, 대회 선택 |
-| `actions.ts`      | intent 보내기(`goal.setActive`, `deck.designFor`)                                                      |
-| `selectors.ts`    | 공개: `activeGuideTargets`, `guideTargetsFor`                                                          |
-| `data.ts`         | `client.guides()`·대회·카탈로그 로딩                                                                   |
-| `GuidesPage.tsx`  | 목록 화면                                                                                              |
-| `GuideDrawer.tsx` | 상세 패널                                                                                              |
+| 파일                 | 내용                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------ |
+| `model.ts`           | 순수 함수(공략 → 칸·목표 값은 `@uma/domain/guides`): 각질 선택지, 검색·필터, intent payload, 대회 선택 |
+| `actions.ts`         | intent 보내기(`goal.setActive`, `deck.designFor`)                                                      |
+| `selectors.ts`       | 공개: `activeGuideTargets`, `guideTargetsFor`                                                          |
+| `data.ts`            | `client.guides()`·대회·카탈로그 로딩                                                                   |
+| `GuidesPage.tsx`     | 목록 화면                                                                                              |
+| `SkillList.tsx`      | 스킬 목록(이유 한 줄, 어긋남 배지, 앞 5개만 펼침)                                                      |
+| `GuideDrawer.tsx`    | 상세 패널                                                                                              |
+| `ScenarioTab.tsx`    | 시나리오 기믹 화면(GDE-04)                                                                             |
+| `GimmickEditor.tsx`  | 기믹 편집 패널                                                                                         |
+| `gimmick-draft.ts`   | 순수 함수: 기믹 편집의 시작값, 순서 바꾸기, 저장할 값                                                  |
+| `gimmick-actions.ts` | 기믹 편집 저장소 쓰기                                                                                  |

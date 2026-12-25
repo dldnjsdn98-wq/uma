@@ -10,10 +10,20 @@ import {
   FactorColor,
   FactorEntryInput,
   FactorIndividual,
+  FactorReroll,
   type FactorEntry,
+  type FactorRaising,
 } from '@uma/schema/factors';
 import type { KeyedStore, MediaStore, SingleStore } from '@uma/storage';
 import { suggestFactorName, type FactorCatalog } from '@uma/domain/factors';
+import {
+  clearRaising,
+  listRaisings,
+  parseRaisings,
+  restoreRaisings,
+  type RaisingRecord,
+} from './raising.ts';
+import { restoreRerolls } from './reroll/queue.ts';
 import { DRAFT_ID, OWNER_PREFIX, factorPrefs, ownerOf, type FactorPrefs } from './store.ts';
 
 const log = createLogger('factors');
@@ -21,13 +31,18 @@ const log = createLogger('factors');
 export interface FactorDeps {
   individuals: KeyedStore<FactorIndividual>;
   prefs: SingleStore<FactorPrefs>;
-  draft: SingleStore<{ individual: FactorIndividual | null }>;
+  draft: SingleStore<{ individual: FactorIndividual | null; receiptsFor?: string }>;
+  /** 재획득 묶음(FAC-11, 저장은 reroll/actions.ts) */
+  rerolls: KeyedStore<FactorReroll>;
+  /** 키운 정보(FAC-12, 저장은 raising.ts) */
+  raisings: KeyedStore<FactorRaising>;
   media: MediaStore;
   now?: () => Date;
 }
 
 const nowIso = (deps: Pick<FactorDeps, 'now'>) => (deps.now ?? (() => new Date()))().toISOString();
 
+/** 자르지 않음 */
 export const DEFAULT_CROP = { top: 0, bottom: 0, left: 0, right: 0 };
 
 export function newIndividual(
@@ -53,9 +68,8 @@ export function newIndividual(
 }
 
 /** 개체가 참조하는 사진 id */
-export const mediaIdsOf = (
-  ind: Pick<FactorIndividual, 'images' | 'composite'> | null | undefined,
-) => (ind ? [...ind.images, ...(ind.composite ? [ind.composite.mediaId] : [])] : []);
+const mediaIdsOf = (ind: Pick<FactorIndividual, 'images' | 'composite'> | null | undefined) =>
+  ind ? [...ind.images, ...(ind.composite ? [ind.composite.mediaId] : [])] : [];
 
 /** owner의 참조를 prev → next로 바꾼다(새 것 retain 먼저, 빠진 것 release) */
 async function swapRefs(
@@ -88,6 +102,7 @@ export async function removeIndividual(deps: FactorDeps, id: string): Promise<bo
   const prev = await deps.individuals.get(id);
   if (!prev) return false;
   await deps.individuals.delete(id);
+  await clearRaising(deps, id);
   for (const m of new Set(mediaIdsOf(prev))) await deps.media.release(m, ownerOf(id));
   const prefs = await deps.prefs.get();
   if (prefs.compare.includes(id))
@@ -97,11 +112,43 @@ export async function removeIndividual(deps: FactorDeps, id: string): Promise<bo
 
 // ─── 임시 입력(FAC-07) ───────────────────────────────────
 
-export async function saveDraft(deps: FactorDeps, ind: FactorIndividual): Promise<void> {
-  const prev = (await deps.draft.get()).individual;
+export async function saveDraft(
+  deps: FactorDeps,
+  ind: FactorIndividual,
+  opts: { receipts?: boolean } = {},
+): Promise<void> {
+  const cur = await deps.draft.get();
   const next = FactorIndividual.parse(ind);
-  await swapRefs(deps.media, ownerOf(DRAFT_ID), mediaIdsOf(prev), mediaIdsOf(next));
-  await deps.draft.set({ individual: next });
+  await swapRefs(deps.media, ownerOf(DRAFT_ID), mediaIdsOf(cur.individual), mediaIdsOf(next));
+  // 영수증 표시는 보낼 때 새로 달고, 같은 개체를 다시 임시 저장할 때만 유지한다
+  const receiptsFor = opts.receipts
+    ? next.id
+    : cur.receiptsFor === next.id
+      ? cur.receiptsFor
+      : undefined;
+  await deps.draft.set(receiptsFor ? { individual: next, receiptsFor } : { individual: next });
+}
+
+/**
+ * 영수증에서 돌아온 합성본을 임시 입력에 붙인다.
+ * 임시 입력이 영수증으로 보낸 그 개체일 때만 붙인다(그 사이 다른 개체를 임시 저장했으면 붙이지 않음).
+ */
+export async function attachReceiptComposite(
+  deps: FactorDeps,
+  composite: string,
+  sourceCount?: number,
+): Promise<'attached' | 'same' | 'mismatch' | 'missing'> {
+  const cur = await deps.draft.get();
+  const draft = cur.individual;
+  if (!draft || !(await deps.media.info(composite))) return 'missing';
+  if (cur.receiptsFor !== draft.id) return 'mismatch';
+  if (draft.composite?.mediaId === composite) return 'same';
+  await saveDraft(deps, {
+    ...draft,
+    composite: { mediaId: composite, sourceCount: sourceCount ?? draft.images.length },
+    complete: false,
+  });
+  return 'attached';
 }
 
 export async function clearDraft(deps: FactorDeps): Promise<void> {
@@ -198,6 +245,10 @@ interface BackupDataV1 {
   prefs: FactorPrefs;
   /** media id → ZIP 안 경로 */
   media: Record<string, string>;
+  /** 재획득 묶음. 이 항목이 생기기 전 백업에는 없다 */
+  rerolls?: FactorReroll[];
+  /** 키운 정보. 이 항목이 생기기 전 백업에는 없다 */
+  raisings?: RaisingRecord[];
 }
 
 function parseBackup(payload: BackupPayload): BackupDataV1 {
@@ -210,14 +261,19 @@ function parseBackup(payload: BackupPayload): BackupDataV1 {
   const individuals = d.individuals.map((x) => FactorIndividual.parse(x));
   if (new Set(individuals.map((i) => i.id)).size !== individuals.length)
     throw new Error('인자 평가 백업에 같은 개체 id가 있습니다');
+  const rerolls = (d.rerolls ?? []).map((x) => FactorReroll.parse(x));
+  if (rerolls.length > FACTOR_LIMITS.rerolls)
+    throw new Error(`재획득 묶음은 최대 ${FACTOR_LIMITS.rerolls}개입니다`);
   return {
     individuals,
+    rerolls,
+    raisings: parseRaisings(d.raisings, new Set(individuals.map((i) => i.id))),
     prefs: factorPrefs.parse(d.prefs),
     media: d.media as Record<string, string>,
   };
 }
 
-/** BackupSlice: 개체·기준은 data, 사진은 media/factors/<mediaId>.<확장자>. 임시 입력은 넣지 않는다 */
+/** BackupSlice: 개체·기준·재획득 묶음·키운 정보는 data, 사진은 media/factors/<mediaId>.<확장자>. 임시 입력은 넣지 않는다 */
 export function factorsBackupSlice(getDeps: () => FactorDeps): BackupSlice {
   return {
     id: 'factors',
@@ -248,7 +304,13 @@ export function factorsBackupSlice(getDeps: () => FactorDeps): BackupSlice {
           composite: value.composite && has.has(value.composite.mediaId) ? value.composite : null,
         });
       }
-      const data: BackupDataV1 = { individuals, prefs: await deps.prefs.get(), media: paths };
+      const data: BackupDataV1 = {
+        individuals,
+        prefs: await deps.prefs.get(),
+        media: paths,
+        rerolls: (await deps.rerolls.list()).map((e) => e.value),
+        raisings: await listRaisings(deps),
+      };
       return { version: 1, data, media: files };
     },
     async validate(payload) {
@@ -283,6 +345,8 @@ export function factorsBackupSlice(getDeps: () => FactorDeps): BackupSlice {
         }
         await deps.individuals.put(ind.id, { ...ind, images, composite });
       }
+      await restoreRerolls(deps, d.rerolls ?? []);
+      await restoreRaisings(deps, d.raisings ?? []);
       await deps.prefs.set(d.prefs);
     },
   };

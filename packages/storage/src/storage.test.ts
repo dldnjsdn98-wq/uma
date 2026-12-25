@@ -130,3 +130,261 @@ describe('defineStore', () => {
     expect(migrateValue(def, 1, 2)).toBe(10);
   });
 });
+
+describe('여러 탭이 동시에 시작할 때', () => {
+  const counted = () => {
+    let runs = 0;
+    const def = defineStore({
+      name: 'sample.profile',
+      version: 2,
+      schema: z.object({ displayName: z.string(), tags: z.array(z.string()) }),
+      defaults: () => ({ displayName: '', tags: [] }),
+      migrations: {
+        2: (prev) => {
+          runs++;
+          const p = prev as { name: string };
+          return { displayName: p.name, tags: [] };
+        },
+      },
+    });
+    return { def, runs: () => runs };
+  };
+
+  it('같은 DB를 연 두 탭이 함께 올려도 마이그레이션은 한 번만 돈다(IndexedDB)', async () => {
+    const name = `test-tabs-${Math.random()}`;
+    const seed = createStorage(await createIdbBackend(name));
+    await seed.register([v1]);
+    await seed.single(v1).set({ name: '스페셜 위크' });
+
+    const { def, runs } = counted();
+    const tabA = createStorage(await createIdbBackend(name));
+    const tabB = createStorage(await createIdbBackend(name));
+    await Promise.all([tabA.register([def]), tabB.register([def])]);
+    expect(runs()).toBe(1);
+    expect(await tabB.single(def).get()).toEqual({ displayName: '스페셜 위크', tags: [] });
+  });
+
+  it('읽은 뒤 다른 탭이 더 높은 버전으로 올렸으면 쓰지 않고 거부한다', async () => {
+    const backend = createMemoryBackend();
+    const seed = createStorage(backend);
+    await seed.register([v1]);
+    await seed.single(v1).set({ name: '스페셜 위크' });
+    // getVersion은 1을 읽었지만, migrate 직전에 다른(새 버전) 탭이 v3으로 올렸다
+    const stale: StorageBackend = {
+      ...backend,
+      async getVersion(store) {
+        const v = await backend.getVersion(store);
+        await backend.setVersion(store, 3);
+        return v;
+      },
+    };
+    const { def, runs } = counted();
+    await expect(createStorage(stale).register([def])).rejects.toBeInstanceOf(StoreVersionError);
+    expect(runs()).toBe(0);
+    expect(await backend.getVersion('sample.profile')).toBe(3);
+  });
+
+  it('변환이 실패하면 아무것도 바뀌지 않는다(IndexedDB)', async () => {
+    const backend = await createIdbBackend(`test-fail-${Math.random()}`);
+    const seed = createStorage(backend);
+    await seed.register([notes]);
+    await seed.keyed(notes).put('a', { text: '하나' });
+    await seed.keyed(notes).put('b', { text: '둘' });
+    // a는 키를 바꿔(원래 항목 삭제) 넘기고, b에서 실패한다 → a 삭제도 되돌려야 한다
+    const r = backend.migrate(
+      'sample.notes',
+      ([k, v]) => {
+        if (k === 'b') throw new Error('변환 실패');
+        return [`${k}2`, v];
+      },
+      2,
+      1,
+    );
+    await expect(r).rejects.toThrow('변환 실패');
+    expect(await backend.getVersion('sample.notes')).toBe(1);
+    expect(await backend.entries('sample.notes')).toEqual([
+      ['a', { text: '하나' }],
+      ['b', { text: '둘' }],
+    ]);
+  });
+});
+
+describe.each(backends)('single store의 겹친 쓰기 (%s)', (_label, make) => {
+  const counter = defineStore({
+    name: 'sample.counter',
+    version: 1,
+    schema: z.object({ n: z.number(), tags: z.array(z.string()) }),
+    defaults: () => ({ n: 0, tags: [] as string[] }),
+  });
+  const other = defineStore({
+    name: 'sample.other',
+    version: 1,
+    schema: z.object({ n: z.number() }),
+    defaults: () => ({ n: 0 }),
+  });
+  const setup = async () => {
+    const backend = await make();
+    const storage = createStorage(backend);
+    await storage.register([counter, other]);
+    return { backend, storage };
+  };
+  const addTag = (tag: string) => (s: { n: number; tags: string[] }) => ({
+    ...s,
+    tags: [...s.tags, tag],
+  });
+
+  it('손잡이가 달라도 update가 앞의 변경을 덮지 않는다', async () => {
+    const { storage } = await setup();
+    const results = await Promise.all(
+      ['a', 'b', 'c'].map((t) => storage.single(counter).update(addTag(t))),
+    );
+    expect(results.map((r) => r.tags)).toEqual([['a'], ['a', 'b'], ['a', 'b', 'c']]);
+    expect((await storage.single(counter).get()).tags).toEqual(['a', 'b', 'c']);
+  });
+
+  it('set·reset도 부른 순서대로 끼어든다', async () => {
+    const { storage } = await setup();
+    const store = () => storage.single(counter);
+    await Promise.all([
+      store().update(addTag('a')),
+      store().set({ n: 5, tags: [] }),
+      store().update(addTag('b')),
+    ]);
+    expect(await store().get()).toEqual({ n: 5, tags: ['b'] });
+    await Promise.all([store().update(addTag('c')), store().reset(), store().update(addTag('d'))]);
+    expect(await store().get()).toEqual({ n: 0, tags: ['d'] });
+  });
+
+  it('하나가 실패해도 다음 쓰기는 된다', async () => {
+    const { storage } = await setup();
+    const store = () => storage.single(counter);
+    const results = await Promise.allSettled([
+      store().update(addTag('a')),
+      store().update(() => {
+        throw new Error('계산 실패');
+      }),
+      store().set({ n: 'x' } as never), // 형식이 틀림
+      store().update(addTag('b')),
+    ]);
+    expect(results.map((r) => r.status)).toEqual([
+      'fulfilled',
+      'rejected',
+      'rejected',
+      'fulfilled',
+    ]);
+    expect((await store().get()).tags).toEqual(['a', 'b']);
+  });
+
+  it('set은 부른 때의 값을 저장한다(기다리는 동안 원본을 고쳐도)', async () => {
+    const { storage } = await setup();
+    const value = { n: 1, tags: ['처음'] };
+    const first = storage.single(counter).update(addTag('a'));
+    const second = storage.single(counter).set(value);
+    value.n = 99;
+    await Promise.all([first, second]);
+    expect(await storage.single(counter).get()).toEqual({ n: 1, tags: ['처음'] });
+  });
+
+  it('알림을 받은 쪽이 다시 고쳐도 멈추지 않고, 다른 store는 기다리지 않는다', async () => {
+    const { backend, storage } = await setup();
+    let nested: Promise<unknown> | null = null;
+    const stop = storage.single(counter).subscribe(() => {
+      nested ??= storage.single(counter).update(addTag('알림'));
+    });
+    await storage.single(counter).update(addTag('a'));
+    await nested;
+    stop();
+    expect((await storage.single(counter).get()).tags).toEqual(['a', '알림']);
+
+    // counter의 읽기가 멈춰 있어도 other는 저장된다
+    let release = () => {};
+    const get = backend.get.bind(backend);
+    backend.get = async (s, k) => {
+      if (s === counter.name) await new Promise<void>((r) => (release = r));
+      return get(s, k);
+    };
+    const stuck = storage.single(counter).update(addTag('b'));
+    await storage.single(other).update((s) => ({ n: s.n + 1 }));
+    expect(await storage.single(other).get()).toEqual({ n: 1 });
+    release();
+    await stuck;
+  });
+
+  it('get은 먼저 부른 쓰기를 모두 본다(기다리지 않고 읽어도)', async () => {
+    const { storage } = await setup();
+    const store = () => storage.single(counter);
+    void store().set({ n: 1, tags: [] });
+    void store().set({ n: 2, tags: [] });
+    expect((await store().get()).n).toBe(2);
+    // 첫 쓰기의 알림을 받고 읽어도 뒤에 줄 선 값을 본다(화면이 이전 값으로 돌아가지 않게)
+    const seen: Promise<{ n: number }>[] = [];
+    const stop = store().subscribe(() => void seen.push(store().get()));
+    await Promise.all([store().set({ n: 3, tags: [] }), store().set({ n: 4, tags: [] })]);
+    stop();
+    expect((await Promise.all(seen)).map((v) => v.n)).toEqual([4, 4]);
+  });
+
+  it('백업 복원·되돌리기는 먼저 부른 쓰기 뒤에 돌아 덮이지 않는다', async () => {
+    const { storage } = await setup();
+    const store = () => storage.single(counter);
+    const prepared = storage.prepareRestore(counter, {
+      version: 1,
+      entries: [['', { n: 100, tags: ['복원'] }]],
+    });
+    await Promise.all([
+      store().update(addTag('a')),
+      store().update(addTag('b')),
+      storage.commitRestoreMany([prepared]),
+    ]);
+    expect(await store().get()).toEqual({ n: 100, tags: ['복원'] });
+
+    // 백업·스냅샷도 먼저 부른 쓰기를 담는다
+    void store().update(addTag('c'));
+    void store().update(addTag('d'));
+    const [dump, snapshot] = await Promise.all([storage.dump(counter), storage.snapshot()]);
+    expect(dump.entries).toEqual([['', { n: 100, tags: ['복원', 'c', 'd'] }]]);
+
+    await Promise.all([
+      store().update(addTag('e')),
+      store().update(addTag('f')),
+      storage.restoreSnapshot(snapshot),
+    ]);
+    expect((await store().get()).tags).toEqual(['복원', 'c', 'd']);
+  });
+
+  it('복원을 부른 뒤의 keyed 쓰기는 복원 뒤에 남고, 읽기는 앞선 쓰기를 본다', async () => {
+    const { storage } = await setup();
+    await storage.register([notes]);
+    const restore = [
+      storage.prepareRestore(counter, { version: 1, entries: [] }),
+      storage.prepareRestore(notes, { version: 1, entries: [['복원', { text: '복원' }]] }),
+    ];
+    const jobs = [
+      storage.keyed(notes).put('전', { text: '전' }),
+      storage.single(counter).update(addTag('a')),
+      storage.single(counter).update(addTag('b')), // 복원이 이 줄을 기다린다
+      storage.commitRestoreMany(restore),
+      storage.keyed(notes).put('후', { text: '후' }),
+    ];
+    expect(await storage.keyed(notes).get('후')).toEqual({ text: '후' });
+    await Promise.all(jobs);
+    expect((await storage.keyed(notes).list()).map((e) => e.id)).toEqual(['복원', '후']);
+  });
+
+  it('읽기끼리는 서로 기다리지 않는다', async () => {
+    const { backend, storage } = await setup();
+    await storage.register([notes]);
+    await storage.keyed(notes).put('a', { text: '하나' });
+    let running = 0;
+    let most = 0;
+    const get = backend.get.bind(backend);
+    backend.get = async (s, k) => {
+      most = Math.max(most, ++running);
+      const v = await get(s, k);
+      running -= 1;
+      return v;
+    };
+    await Promise.all([1, 2, 3].map(() => storage.keyed(notes).get('a')));
+    expect(most).toBe(3);
+  });
+});

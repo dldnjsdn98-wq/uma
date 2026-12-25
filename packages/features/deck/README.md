@@ -4,11 +4,12 @@
 
 - 화면 `#/deck`: 인자작 덱(혈통서 선으로 카드 → 얻는 목표 스킬, 못 얻는 목표 스킬, 추가 후보, 고급) / 본육성 덱 / 인자 비교 / 성능 비교
 - 받는 intent: `deck.designFor({ cardId, targetSkills? })` — 가계도의 '새로 육성할 개체'. targetSkills는 필수로 설계한다
-- 저장: `deck.state`(v1) — 인자작 대상, 계획, 성능 기준, 고정 카드, 본육성 덱, 덮어쓰기(필수·북마크·제외). 추천 결과는 저장하지 않는다
+- 받는 intent: `deck.wantSkills({ skillIds }) => { added, unknown }` — 완성 주자 분석(T20)의 [덱에서 카드 찾기]. 챙길 스킬(60개까지)에 더하고 덱 화면의 '챙길 스킬로 카드 찾기'를 펼친다
+- 받는 intent: `deck.setFactorExcluded({ goalId, skillId, excluded })` — 인자 평가(T12)에서 고른, 그 목표의 인자작 덱에서만 뺄 스킬(FAC-12)
+- 저장: `deck.state`(v4) — 인자작 대상, 계획, 성능 기준, 고정 카드, 본육성 덱, 덮어쓰기(필수·북마크·제외), 고정 카드에서 고를 이벤트 선택지, 목표별로 뺄 스킬. 추천 결과는 저장하지 않는다. `deck.shown`(v1) — 화면에 마지막으로 보인 6장(육성 도우미용, 백업 제외)
 - 공략: 목표에 맞는 공략(`@uma/domain/guides` `guideTargetsFor`)에 스킬 우선순위가 있으면 덱 대상으로 쓴다. 공략 데이터는 `client.guides()`로 읽는다(feature-guides import 없음)
-- 공개 selector 없음
 - 확보율 리포트: `DECK_REPORT=1 pnpm vitest run tools/golden/test/deck-coverage.test.ts` → `docs/tasks/img/T07-coverage.md`
 
 ## 공개 selector(`@uma/feature-deck/selectors`)
 
-- `deckSelection`: 저장된 인자작 대상(계획 카드 우선)·본육성 덱 6칸·인자작 덱 고정 6칸(읽기 전용, 저장소를 읽기 전 null). 육성 도우미(T15)의 [불러오기]가 쓴다. 추천 결과는 저장하지 않아 공개하지 않는다.
+- `deckSelection`: 저장된 인자작 대상(계획 카드 우선)·본육성 덱 6칸·인자작 덱 화면에 마지막으로 보인 6칸(낡았으면 고정 칸만), 정한 이벤트 선택지 `eventChoices`(읽기 전용, 저장소를 읽기 전 null). 육성 도우미(T15)의 [불러오기]가 쓴다.

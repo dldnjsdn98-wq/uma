@@ -18,7 +18,14 @@ vi.mock('@uma/runtime', () => ({
   intents: { send: async (name: string, payload: unknown) => void sent.push([name, payload]) },
 }));
 
-const { badgeText, isImportsPause, isTrainingSaveEvent, wireBubble } = await import('./bubble.ts');
+const {
+  badgeText,
+  eventOnScreen,
+  isImportsPause,
+  isTrainingResume,
+  isTrainingSaveEvent,
+  wireBubble,
+} = await import('./bubble.ts');
 const sel = (await import('@uma/feature-import/selectors')) as unknown as {
   __set: (v: { running: boolean; count: number }) => void;
   __status: (v: unknown) => void;
@@ -104,6 +111,27 @@ describe('가져오기 카드 연결', () => {
     expect(isTrainingSaveEvent({ type: 'imports-pause', paused: true })).toBe(false);
     expect(isTrainingSaveEvent(null)).toBe(false);
   });
+
+  it('패널의 [다시 시작]을 training.setPaused({ paused: false })로 넘긴다(UI/UX #10)', () => {
+    let panel: (m: unknown) => void = () => {};
+    const overlay = {
+      show: vi.fn(async () => true),
+      setBadge: vi.fn(async () => {}),
+      setExpanded: vi.fn(async () => {}),
+      onMessage: vi.fn((cb: (m: unknown) => void) => {
+        panel = cb;
+        return () => {};
+      }),
+    };
+    wireBubble(
+      { overlay } as unknown as AndroidBridge,
+      { overlay: { publish: vi.fn() } } as unknown as Platform,
+    );
+    sent.length = 0;
+    panel({ type: 'training-resume' });
+    expect(sent).toEqual([['training.setPaused', { paused: false }]]);
+    expect(isTrainingResume({ type: 'training-save-event' })).toBe(false);
+  });
 });
 
 describe('이벤트 알림 방식(TRN-07)', () => {
@@ -164,5 +192,22 @@ describe('이벤트 알림 방식(TRN-07)', () => {
     expect(vib.overlay.setExpanded).not.toHaveBeenCalled();
     expect(vib.device.vibrate).toHaveBeenCalledTimes(1);
     expect(vib.overlay.setBadge).toHaveBeenLastCalledWith('!');
+  });
+
+  it('데이터에 없는 이벤트(unknownEvent)도 이벤트로 알린다(설정한 방식 그대로)', () => {
+    const unknown = { v: 1, event: null, unknownEvent: { title: '처음 보는 이벤트' } };
+    const exp = setup({ alert: 'expand', collapseSec: 0 });
+    exp.publish('training', unknown);
+    expect(exp.overlay.setExpanded).toHaveBeenLastCalledWith(true);
+    expect(exp.overlay.setBadge).toHaveBeenLastCalledWith('!');
+    const vib = setup({ alert: 'vibrate', collapseSec: 0 });
+    vib.publish('training', unknown);
+    expect(vib.device.vibrate).toHaveBeenCalledTimes(1);
+    expect(vib.overlay.setExpanded).not.toHaveBeenCalled();
+    // 이벤트가 사라지면 배지도 지운다
+    vib.publish('training', { v: 1, event: null });
+    expect(vib.overlay.setBadge).toHaveBeenLastCalledWith(null);
+    expect(eventOnScreen({ v: 1, event: null, unknownEvent: null })).toBe(false);
+    expect(eventOnScreen({ v: 2, unknownEvent: { title: 'x' } })).toBeNull();
   });
 });

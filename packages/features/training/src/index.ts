@@ -16,6 +16,8 @@ export default defineFeature({
   order: 400,
   route: '/training',
   nav: { group: 'train' },
+  // 데스크톱·안드로이드에서만 보인다(docs/05 3장, UI/UX #24). 웹판에는 오버레이 창이 없다
+  requires: ['overlayWindow'],
   Page: lazyPage(() => import('./TrainingPage.tsx')),
   storage: [sessionsStore, settingsStore, myEventsStore],
   backup: storeBackupSlice(getStorage, {
@@ -34,6 +36,11 @@ export default defineFeature({
     },
   ],
   intents: {
+    // 오버레이·버블의 [다시 시작](UI 점검 #10)
+    'training.setPaused': async ({ paused }) => {
+      const { pauseLive } = await import('./state.ts');
+      pauseLive(paused);
+    },
     // 오버레이·버블의 [이 이벤트 저장](TRN-10): 육성 도우미로 가서 저장 대화상자를 연다(자동 저장 아님)
     'training.saveUnknownEvent': async () => {
       navigate('/training');
@@ -42,11 +49,18 @@ export default defineFeature({
     },
   },
   async setup() {
-    const { initTraining, wireOverlay, persistNow } = await import('./state.ts');
+    const [{ initTraining, persistNow }, { wireOverlay }, { wireSkillOutlines }] =
+      await Promise.all([
+        import('./state.ts'),
+        import('./overlay-state.ts'),
+        import('./skill-outlines.ts'),
+      ]);
     void initTraining();
     const off = wireOverlay();
+    const offOutlines = wireSkillOutlines();
     return () => {
       off?.();
+      offOutlines?.();
       void persistNow();
     };
   },

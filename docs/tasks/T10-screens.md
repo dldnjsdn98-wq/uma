@@ -63,3 +63,6 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 - 메뉴 순서 960(도구 그룹). 900 미만이면 첫 화면이 바뀌어 셸 e2e가 깨진다. 홈이 생기면 다시 정한다.
 - 받는 기능(import·receipts·factors)이 아직 없어 보내기 버튼은 `intents.has()`로 꺼 둔다. 받는 쪽이 사진을 계속 쓰려면 직접 `retain`한다(README).
 - 보류했던 스크린샷 폴더 자동 가져오기는 T10b에서 구현했다(`platform.folderWatch`, 보관함 머리 아이콘 메뉴, `screens.folderImport` store로 중복 방지).
+- **리팩토링(2026-12-22, `docs/refactor/2026-12-22-리팩토링.md`)**: 동작·문구·저장 형식·공개 API는 그대로다. `ScreensPage.tsx`(832줄)를 `add-files`·`VirtualGrid`·`DetailDrawer`·`Lightbox`·`SendButtons`·`FolderMenu`·`labels`로 나누고, 화면에는 상태와 배치만 남겼다. 나누기 전에 화면 동작을 고정하는 테스트(`ScreensPage.test.tsx`)를 먼저 넣었다.
+- **보관함 문제 7건(D26, 2026-12-22, `docs/reviews/2026-12-22-화면-점검-작업-분배.md`)**: 첫 읽기 실패에 [다시 시도], 원본을 못 읽을 때 안내, 저장 실패를 이미지 아님(`MediaError`)과 나눠 알림(`AddResult.failed`, 폴더 자동 가져오기도), 삭제·설정 저장 실패 문구를 넣었다. 레코드 수정과 삭제는 한 줄로 실행하고 태그 수정은 저장된 최신 값에서 계산한다(같은 창 안에서만. 여러 탭의 동시 수정은 막지 않는다). 크게 보는 사진은 순서가 아니라 id로 기억한다.
+- **태그 칩 이름(D63, 2026-12-22)**: 상세의 × 칩은 동작을 `title` 대신 `aria-label`("비교 태그 빼기")로 전한다. `title`은 폰에서 읽을 수 없다.

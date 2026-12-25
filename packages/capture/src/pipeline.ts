@@ -12,9 +12,12 @@ import type {
   ScreenProfile,
 } from '@uma/schema/capture';
 import type { FrameInfo } from '@uma/vision';
+import { closeFrame } from './frame.ts';
 import { createSampler, type SamplerOptions, type SamplerStats } from './sampler.ts';
 import type {
+  AnalyzedFrame,
   FrameAnalyzerPort,
+  RecognizerContext,
   RecognizerOptions,
   RecognizerRegistry,
   ScreenRecognizer,
@@ -85,6 +88,30 @@ export interface CapturePipeline {
 /** 파이프라인마다 다른 프레임 흐름 이름(같은 분석기를 함께 써도 스크롤 기준이 섞이지 않게) */
 let pipelineSeq = 0;
 
+/**
+ * 지금 자기 화면을 읽는 중인 파이프라인(흐름 이름 → 끝나면 풀리는 약속). 가져오기와 육성 도우미가 같은 화면을 함께 보면
+ * 분석기(공용 Worker)를 번갈아 써서 읽는 쪽이 늦어진다(APK 118: 목록 한 프레임 사이에 다른 쪽이 6프레임, 약 1.5초)
+ */
+const reading = new Map<string, Promise<void>>();
+/** 기다리는 상한: 읽는 쪽이 멈춰 버려도 다른 쪽이 영영 서지 않게 */
+const YIELD_MAX_MS = 5000;
+
+/** 다른 파이프라인이 읽고 있으면 끝날 때까지 기다린다. 멈추거나 상한이 지나면 바로 돌아온다 */
+async function yieldToReaders(stream: string, signal: AbortSignal): Promise<void> {
+  const others = [...reading].flatMap(([name, done]) => (name === stream ? [] : [done]));
+  if (!others.length || signal.aborted) return;
+  await new Promise<void>((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, YIELD_MAX_MS);
+    signal.addEventListener('abort', finish);
+    void Promise.all(others).then(finish);
+  });
+}
+
 export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
   const stream = `pipeline-${++pipelineSeq}`;
   const controller = new AbortController();
@@ -106,11 +133,98 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
   let lastKind: ScreenKind | null = null;
   let lastAt = 0;
   const forKind = (k: ScreenKind) => recognizers.filter((r) => r.kinds.includes(k));
-  const ctx = {
+  const ctx: RecognizerContext = {
     analyzer: o.analyzer,
     ocr: o.ocr ?? null,
     signal: controller.signal,
     options: o.recognizer ?? {},
+    emit: (e) => o.onEvent(e),
+  };
+
+  /** 샘플러 프레임. 영상·이미지는 멈춘 동안 다음 프레임을 만들지 않는다 */
+  const pausableFrames = (): AsyncIterable<Frame> => {
+    const it = sampler.frames()[Symbol.asyncIterator]();
+    return {
+      [Symbol.asyncIterator]: () => ({
+        async next() {
+          while (paused && holdsWhilePaused && !controller.signal.aborted)
+            await new Promise<void>((r) => (wake = r));
+          wake = null;
+          return it.next();
+        },
+        return: () => it.return?.() ?? Promise.resolve({ done: true as const, value: undefined }),
+      }),
+    };
+  };
+
+  /** 맡은 인식기를 차례로 부르고 사건을 넘긴다(인식기 하나가 실패해도 계속). 읽는 동안 다른 파이프라인에 알린다 */
+  const recognize = async (frame: AnalyzedFrame) => {
+    const mine = forKind(frame.info.kind);
+    if (!mine.length) return;
+    let finish = () => {};
+    reading.set(stream, new Promise<void>((r) => (finish = r)));
+    try {
+      await runRecognizers(mine, frame);
+    } finally {
+      reading.delete(stream);
+      finish();
+    }
+  };
+
+  const runRecognizers = async (mine: readonly ScreenRecognizer[], frame: AnalyzedFrame) => {
+    const sink = o.debug?.() ?? null;
+    let lines = 0;
+    const debug = (line: string) => {
+      if (lines++ < DEBUG_LINES_PER_FRAME) sink?.(line);
+    };
+    const frameCtx = sink ? { ...ctx, debug } : ctx;
+    for (const r of mine) {
+      try {
+        for (const e of await r.recognize(frame, frameCtx)) o.onEvent(e);
+      } catch {
+        if (controller.signal.aborted) break;
+        stats.errors++;
+      }
+    }
+    if (sink && lines > DEBUG_LINES_PER_FRAME)
+      sink(`UmaCapture frame=${frame.index} more=${lines - DEBUG_LINES_PER_FRAME}`);
+  };
+
+  /** 프레임 하나: 미리보기 → 분석(판별·스크롤) → 인식 → 상태. 프레임 소유권은 분석기로 넘어간다 */
+  const processFrame = async (frame: Frame) => {
+    const { index, at } = frame;
+    const started = performance.now();
+    try {
+      await o.beforeIngest?.(frame);
+    } catch {
+      /* 미리보기 실패는 무시 */
+    }
+    let info: FrameInfo;
+    try {
+      info = await o.analyzer.ingest(frame, {
+        profiles: o.profiles,
+        manualArea: o.manualArea?.() ?? null,
+        diagnostics: o.diagnostics?.() ?? false,
+        areaCandidates: o.areaCandidates?.() ?? [],
+        occlusions: o.occlusions?.() ?? [],
+        stream,
+      });
+    } catch {
+      stats.errors++;
+      return;
+    }
+    lastAt = at;
+    const kindChanged = info.kind !== lastKind;
+    if (kindChanged) {
+      o.onEvent({ type: 'screen', at, kind: info.kind, profileId: info.profileId });
+      lastKind = info.kind;
+    }
+    await recognize({ index, at, info, kindChanged });
+    o.analyzer.release(info.id);
+    stats.processed++;
+    stats.byKind[info.kind] = (stats.byKind[info.kind] ?? 0) + 1;
+    stats.lastMs = performance.now() - started;
+    o.onFrame?.(info, stats);
   };
 
   return {
@@ -135,27 +249,15 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
     },
     async run() {
       o.analyzer.reset({ stream });
-      const it = sampler.frames()[Symbol.asyncIterator]();
-      const frames = {
-        [Symbol.asyncIterator]: () => ({
-          async next() {
-            // 영상·이미지: 멈춘 동안 다음 프레임을 만들지 않는다
-            while (paused && holdsWhilePaused && !controller.signal.aborted)
-              await new Promise<void>((r) => (wake = r));
-            wake = null;
-            return it.next();
-          },
-          return: () => it.return?.() ?? Promise.resolve({ done: true as const, value: undefined }),
-        }),
-      };
+      const incoming = pausableFrames();
       try {
-        for await (const frame of frames) {
+        for await (const frame of incoming) {
           if (controller.signal.aborted) {
-            if (!('data' in frame.pixels)) frame.pixels.close();
+            closeFrame(frame);
             break;
           }
           if (paused) {
-            if (!('data' in frame.pixels)) frame.pixels.close();
+            closeFrame(frame);
             continue;
           }
           if (resetPending) {
@@ -164,60 +266,15 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
             o.analyzer.reset({ keepCalibration: true, stream });
             lastKind = null;
           }
-          const started = performance.now();
-          try {
-            await o.beforeIngest?.(frame);
-          } catch {
-            /* 미리보기 실패는 무시 */
-          }
-          let info: FrameInfo;
-          try {
-            info = await o.analyzer.ingest(frame, {
-              profiles: o.profiles,
-              manualArea: o.manualArea?.() ?? null,
-              diagnostics: o.diagnostics?.() ?? false,
-              areaCandidates: o.areaCandidates?.() ?? [],
-              occlusions: o.occlusions?.() ?? [],
-              stream,
-            });
-          } catch {
-            stats.errors++;
-            continue;
-          }
-          lastAt = frame.at;
-          const kindChanged = info.kind !== lastKind;
-          if (kindChanged) {
-            o.onEvent({ type: 'screen', at: frame.at, kind: info.kind, profileId: info.profileId });
-            lastKind = info.kind;
-          }
-          const sink = o.debug?.() ?? null;
-          let lines = 0;
-          let dropped = 0;
-          const debug = sink
-            ? (line: string) => {
-                if (lines++ < DEBUG_LINES_PER_FRAME) sink(line);
-                else dropped++;
-              }
-            : undefined;
-          for (const r of forKind(info.kind)) {
-            try {
-              const events = await r.recognize(
-                { index: frame.index, at: frame.at, info, kindChanged },
-                debug ? { ...ctx, debug } : ctx,
-              );
-              for (const e of events) o.onEvent(e);
-            } catch (e) {
-              if (controller.signal.aborted) break;
-              stats.errors++;
-              void e;
+          // 지금 화면을 다루지 않으면 읽는 쪽에 분석기를 양보한다(첫 프레임은 화면을 알아야 하니 바로 분석)
+          if (lastKind !== null && !forKind(lastKind).length) {
+            await yieldToReaders(stream, controller.signal);
+            if (controller.signal.aborted) {
+              closeFrame(frame);
+              break;
             }
           }
-          if (sink && dropped) sink(`UmaCapture frame=${frame.index} more=${dropped}`);
-          o.analyzer.release(info.id);
-          stats.processed++;
-          stats.byKind[info.kind] = (stats.byKind[info.kind] ?? 0) + 1;
-          stats.lastMs = performance.now() - started;
-          o.onFrame?.(info, stats);
+          await processFrame(frame);
         }
       } finally {
         for (const r of recognizers) for (const e of r.finish?.(lastAt) ?? []) o.onEvent(e);

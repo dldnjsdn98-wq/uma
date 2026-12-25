@@ -45,6 +45,35 @@ const val = (id: string, value: number, must = false): DeckSkill => ({ id, value
 const ids = (r: ReturnType<typeof balancedDeck>) => r.slots.map((s) => s?.cardId ?? '');
 
 describe('balancedDeck', () => {
+  it('필수를 정해도 핵심 대상을 더 많이 덮는 덱을 놓치지 않는다(D123)', () => {
+    let seed = 3;
+    const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const names = Array.from({ length: 40 }, (_, i) => `s${i}`);
+    let compared = 0;
+    for (let n = 0; n < 60; n++) {
+      const cards = Array.from({ length: 80 }, (_, i) =>
+        cand(String(i), {
+          skills: sk(...names.filter(() => rand() < 0.1)),
+          perf: { hint: rand() * 100, pt: rand() * 100, training: rand() * 100 },
+        }),
+      );
+      const must = new Set(names.filter(() => rand() < 0.08));
+      const skills = names.map((id) => ({ ...val(id, 1 + rand() * 9), core: true }));
+      const covers = (r: { covered: ReadonlySet<string> }) =>
+        names.filter((id) => r.covered.has(id)).length;
+      const free = balancedDeck(cards, skills);
+      if (!must.size || ![...must].every((id) => free.covered.has(id))) continue;
+      compared++;
+      const forced = balancedDeck(
+        cards,
+        skills.map((s) => ({ ...s, must: must.has(s.id) })),
+      );
+      expect(forced.missingRequired).toEqual([]);
+      expect(covers(forced)).toBeGreaterThanOrEqual(covers(free));
+    }
+    expect(compared).toBeGreaterThan(10);
+  });
+
   it('목표 스킬이 없는 카드는 후보에서 빠지고, 빈칸은 null', () => {
     const r = balancedDeck([cand('1', { skills: sk('a') }), cand('2')], [val('a', 10)]);
     expect(ids(r)).toEqual(['1', '', '', '', '', '']);
@@ -128,6 +157,32 @@ describe('balancedDeck', () => {
     });
     expect(r.slots.find((s) => s?.cardId === '9')!.reason).toBe('fixed');
     expect(r.slots.filter(Boolean)).toHaveLength(3);
+  });
+
+  it('고정 카드가 둘 다 대여면 한 장만 대여 칸에 넣고, 빠진 카드는 확보에 세지 않는다', () => {
+    const cards = [
+      cand('1', { skills: sk('a'), owned: false }),
+      cand('2', { skills: sk('b'), owned: false }),
+      cand('3', { skills: sk('c') }),
+    ];
+    const r = balancedDeck(cards, [val('a', 10), val('b', 10), val('c', 10)], {
+      fixed: [{ cardId: '1' }, { cardId: '2' }],
+      slots: 3,
+    });
+    const ids = r.slots.filter(Boolean).map((s) => s!.cardId);
+    expect(ids).toContain('1');
+    expect(ids).not.toContain('2');
+    expect(r.covered.has('b')).toBe(false);
+  });
+
+  it('대여 칸이 찬 뒤 대여로 고정한 보유 카드는 보유 칸에 둔다', () => {
+    const cards = [cand('1', { skills: sk('a'), owned: false }), cand('2', { skills: sk('b') })];
+    const r = balancedDeck(cards, [val('a', 10), val('b', 10)], {
+      fixed: [{ cardId: '1' }, { cardId: '2', rental: true }],
+      slots: 3,
+    });
+    expect(r.slots.find((s) => s?.cardId === '2')!.rental).toBe(false);
+    expect(r.covered.has('b')).toBe(true);
   });
 
   it('내 돌파가 낮은 보유 카드는 풀돌 대여가 낫다면 대여 칸으로 쓴다', () => {
@@ -215,6 +270,36 @@ describe('balancedDeck', () => {
       slots: 2,
     });
     expect(r.requiredCovered).toBe(2);
+  });
+
+  it('넣을 수 없는 고정 카드가 있어도 고정이 없을 때와 같은 덱을 찾는다(D18)', () => {
+    // 첫 카드를 1번으로 시작하면 c를 놓친다. 2번에서 시작해야 핵심 넷을 모두 덮는다
+    const cards = [
+      cand('1', { skills: sk('a', 'd') }),
+      cand('2', { skills: sk('a', 'b') }),
+      cand('3', { skills: sk('c', 'd') }),
+    ];
+    const skills = ['a', 'b', 'c', 'd'].map((id) => ({ ...val(id, 10), core: true }));
+    const plain = balancedDeck(cards, skills, { slots: 2 });
+    expect(ids(plain)).toEqual(['2', '3']);
+    const r = balancedDeck(cards, skills, { slots: 2, fixed: [{ cardId: '없는 카드' }] });
+    expect(r).toEqual(plain);
+  });
+
+  it('칸을 정한 고정 카드는 그 칸에 두고, 나머지가 빈 칸을 앞에서부터 채운다(D19)', () => {
+    const cards = ['1', '2', '3'].map((id) => cand(id, { skills: sk('a', id) }));
+    const skills = [val('a', 10), val('1', 9), val('2', 5), val('3', 1)];
+    const r = balancedDeck(cards, skills, { slots: 4, fixed: [{ cardId: '3', slot: 2 }] });
+    expect(ids(r)).toEqual(['1', '2', '3', '']);
+    // 보유 카드만으로 다 차면 칸을 정하지 않은 카드가 대여 칸으로 간다
+    const full = balancedDeck(cards, skills, { slots: 3, fixed: [{ cardId: '3', slot: 1 }] });
+    expect(ids(full)).toEqual(['1', '3', '2']);
+  });
+  it('같은 칸을 두 장이 정하면 먼저 정한 카드가 그 칸을, 다음 카드는 빈 칸을 쓴다(D19)', () => {
+    const cards = ['1', '2'].map((id) => cand(id, { skills: sk(id) }));
+    const fixed = ['1', '2'].map((cardId) => ({ cardId, slot: 1 }));
+    const r = balancedDeck(cards, [val('1', 1), val('2', 1)], { slots: 4, fixed });
+    expect(ids(r)).toEqual(['2', '1', '', '']);
   });
 });
 
@@ -351,12 +436,19 @@ describe('goalSkillValues', () => {
     expect(v.map((s) => s.id)).toEqual(['a', 'b', 'req']);
     expect(v.find((s) => s.id === 'req')!.must).toBe(true);
   });
-  it('북마크는 최고 점수의 절반까지 올리고, 제외·본육성 중복을 반영', () => {
+  it('북마크는 최고 점수의 절반까지 올린 뒤 핵심 대상으로 두고, 제외·본육성 중복을 반영', () => {
+    const bm = goalSkillValues(p, () => true, { bookmarked: new Set(['b']) });
+    const b = bm.find((s) => s.id === 'b')!;
+    expect(b).toMatchObject({ core: true, noDecay: true });
+    // 핵심과 같은 보정: √(하한 × 최고) × boost
+    expect(b.value).toBeCloseTo(Math.sqrt(10 * 0.5 * 10) * DECK_CORE.boost);
     const v = goalSkillValues(p, () => true, {
       bookmarked: new Set(['b']),
       duplicate: new Set(['b']),
     });
-    expect(v.find((s) => s.id === 'b')!.value).toBeCloseTo(10 * 0.5 * 0.15);
+    expect(v.find((s) => s.id === 'b')!.value).toBeCloseTo(
+      Math.sqrt(10 * 0.5 * 10) * DECK_CORE.boost * 0.15,
+    );
     const ex = goalSkillValues(p, () => true, { excluded: new Set(['a']) });
     expect(ex.some((s) => s.id === 'a')).toBe(false);
   });
@@ -419,6 +511,17 @@ describe('goalSkillValues', () => {
     expect(priorityTargets(['g', 'x', 'w'], index, eligible)).toEqual(['w', 'x']);
     // 인덱스에 없는 id는 건너뛴다
     expect(priorityTargets(['nope', 'x'], index, eligible)).toEqual(['x']);
+    // 금색을 아래로 펼칠 때 약점 스킬(×, 목표가 페널티로 본 것)은 넣지 않는다(D222)
+    const weak = buildSkillIndex(
+      file([
+        skillItem('g', { rarity: 2, factorEligible: false, versions: ['w', 'n', 'p'] }),
+        skillItem('w', { name: '코너 회복○', versions: ['g', 'n', 'p'] }),
+        skillItem('n', { name: '코너 회복×', versions: ['g', 'w', 'p'] }),
+        skillItem('p', { name: '게이트 난동', versions: ['g', 'w', 'n'] }),
+      ]),
+    );
+    const all = (id: string) => id !== 'g';
+    expect(priorityTargets(['g'], weak, all, (id) => id === 'p')).toEqual(['w']);
   });
 
   it('수완가(스킬 Pt 할인)면 금색 구입 비용 비율만큼 더 넘긴다', () => {
@@ -499,7 +602,7 @@ describe('designFactorDeck', () => {
     expect(r.coverage.byStatus.inherit).toBe(1);
   });
 
-  it('필수 스킬마다 금지·불일치·고유·흰 인자 아님·덱 상태를 따로 낸다(DECK-07)', () => {
+  it('필수 스킬마다 금지·불일치·고유·계승·흰 인자 아님·덱 상태를 따로 낸다(DECK-07)', () => {
     const judgement = (verdict: 'banned' | 'ng') =>
       ({
         verdict,
@@ -512,11 +615,14 @@ describe('designFactorDeck', () => {
       valuation('ban', 9, { suitable: false, judgement: judgement('banned') }),
       valuation('ng', 9, { suitable: false, judgement: judgement('ng') }),
       valuation('uq', 9, { obtainable: false }),
+      valuation('evo', 9), // 목표 주자의 진화 스킬은 얻을 수 있다고 판정된다(D124)
     ]);
     const idx2 = buildSkillIndex(
       file([
         ...['a', 'b', 'c', 'd', 'inn', 'ban', 'ng', 'uq'].map((id) => skillItem(id)),
         skillItem('e', { factorEligible: false }),
+        skillItem('evo', { factorEligible: false, rarity: 6 }),
+        skillItem('par', { factorEligible: false, inherited: true }),
       ]),
     );
     const r = designFactorDeck(
@@ -530,7 +636,7 @@ describe('designFactorDeck', () => {
           supportLB: (id) => (owned.has(id) ? 2 : undefined),
         },
         trainee: { characterId: 'zz', innate: ['inn'] },
-        required: new Set(['a', 'd', 'inn', 'ban', 'ng', 'uq', 'e', 'x']),
+        required: new Set(['a', 'd', 'inn', 'ban', 'ng', 'uq', 'evo', 'par', 'e', 'x']),
         excluded: new Set(['x']),
       },
       p2,
@@ -543,8 +649,13 @@ describe('designFactorDeck', () => {
       ban: 'banned',
       ng: 'mismatch',
       uq: 'unique',
+      evo: 'unique',
+      par: 'parent',
       e: 'upper',
     });
+    // 계승 고유는 덱 카드로 챙길 대상이 아니라 미달로 세지 않는다
+    expect(r.coverage.targets.map((t) => t.skillId)).not.toContain('par');
+    expect(r.missingRequired).not.toContain('par');
     expect(r.requiredStatus.find((s) => s.skillId === 'a')!.cards.map((c) => c.cardId)).toEqual([
       '11',
     ]);

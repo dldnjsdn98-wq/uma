@@ -16,19 +16,48 @@ class FrameGate(fps: Double, private val threshold: Double, private val keepAliv
     private var lastLookedAt = Long.MIN_VALUE / 2
     private var lastSentAt = Long.MIN_VALUE / 2
     private var lastSig: IntArray? = null
+    private var passUntil = Long.MIN_VALUE / 2
 
-    /** 이 시각 프레임은 보지 않고 버린다 */
+    /** 마지막으로 본 프레임이 비슷해서 걸러졌는지(보낸 것보다 새 그림이 있음) */
+    var hasNewer = false
+        private set
+
+    /** 다음 프레임을 볼 수 있을 때까지 남은 시간(ms) */
+    fun waitMs(now: Long): Long = (minIntervalMs - (now - lastLookedAt)).coerceIn(0, minIntervalMs)
+
+    /** 이 시각 프레임은 아직 볼 때가 아니다 */
     fun tooSoon(now: Long): Boolean = now - lastLookedAt < minIntervalMs
 
-    /** 서명을 보고 보낼지 정한다. true면 보낸 것으로 기록한다 */
-    fun offer(now: Long, sig: IntArray): Boolean {
+    /**
+     * 서명을 보고 보낼지 정한다. true면 보낸 것으로 기록한다.
+     * sensitive: 작은 움직임(목록 한 줄)도 바뀐 것으로 본다. 테두리를 그린 동안 쓴다 — 어긋난 테두리를 늦지 않게 지우려고
+     */
+    fun offer(now: Long, sig: IntArray, sensitive: Boolean = false): Boolean {
+        val limit = if (sensitive) min(threshold, SENSITIVE) else threshold
         lastLookedAt = now
         val prev = lastSig
-        if (prev != null && distance(prev, sig) < threshold && now - lastSentAt < keepAliveMs) return false
+        if (prev != null && !passing(now) && distance(prev, sig) < limit && now - lastSentAt < keepAliveMs) {
+            hasNewer = true
+            return false
+        }
+        hasNewer = false
         lastSig = sig
         lastSentAt = now
         return true
     }
+
+    /** 지금은 보내면 안 되는 그림이다(버블을 끄는 중). 화면이 그대로 멈춰도 나중에 [keepAliveDue]가 다시 보게 남긴다 */
+    fun skip(now: Long) {
+        lastLookedAt = now
+        hasNewer = true
+    }
+
+    /** ms 동안 비슷한 프레임도 보낸다(초당 장수 제한은 그대로). 시간이 지나면 저절로 원래대로 */
+    fun passSimilar(now: Long, ms: Long) {
+        passUntil = now + ms.coerceIn(0, MAX_PASS_MS)
+    }
+
+    fun passing(now: Long): Boolean = now < passUntil
 
     /** 마지막으로 보낸 뒤 keepAliveMs가 지났는지(화면이 멈춰 새 그림이 안 올 때 같은 프레임을 다시 보낸다) */
     fun keepAliveDue(now: Long): Boolean = lastSig != null && now - lastSentAt >= keepAliveMs
@@ -39,6 +68,12 @@ class FrameGate(fps: Double, private val threshold: Double, private val keepAliv
 
     companion object {
         const val SIG = 16
+
+        /** 비슷한 줄이 이어지는 목록을 한 줄 밀면 차이가 1.0쯤이다(T15가 합성 화면에서 잼) */
+        const val SENSITIVE = 0.5
+
+        /** passSimilar 한 번에 멈출 수 있는 최대 시간 */
+        const val MAX_PASS_MS = 3000L
 
         /** ARGB 픽셀(Bitmap.getPixels) → 칸별 평균 밝기 서명 */
         fun signature(argb: IntArray, width: Int, height: Int, size: Int = SIG): IntArray {

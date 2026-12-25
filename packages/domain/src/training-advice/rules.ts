@@ -1,0 +1,154 @@
+/**
+ * 추천의 근거(TRN-13). 근거 하나 = 함수 하나이고, 필요한 값이 하나라도 없으면 null을 낸다.
+ * 무엇이 먼저인지는 `turn-choice.ts`가 정한다
+ */
+import {
+  eventHints,
+  eventStatus,
+  hintRows,
+  learnedSkills,
+  type HintRow,
+  type Mood,
+} from '../training/index.ts';
+import {
+  beforeCamp,
+  CAMP_READY_ENERGY,
+  FAIL_ENERGY,
+  inCampMonths,
+  LAST_YEAR_TURN,
+  within,
+} from './limits.ts';
+import { styleOf } from './scenario.ts';
+import {
+  STAT_KEYS,
+  type Advice,
+  type AdviceInput,
+  type AdviceRule,
+  type AdviceTurn,
+  type StatGap,
+} from './types.ts';
+
+/** 턴을 쓰는 행동을 고를 수 있는 턴. 레이스 날(남은 턴 0), 파이널즈, 시기를 모르는 턴은 뺀다 */
+export function freeTurn(i: AdviceInput): AdviceTurn | null {
+  const t = i.turn;
+  return !t || t.turn <= 0 || t.turn > LAST_YEAR_TURN || t.turnsLeft === 0 ? null : t;
+}
+/** 쉬거나 외출할 수 있는 턴 */
+const restTurn = (i: AdviceInput) => (styleOf(i.scenarioId)?.refill ? null : freeTurn(i));
+
+/** 체력이 낮아 훈련이 실패할 수 있으면 그 체력 */
+export function lowEnergy(i: AdviceInput): number | null {
+  const e = restTurn(i)?.energy;
+  return e != null && e <= FAIL_ENERGY ? e : null;
+}
+
+/** 여름 합숙 직전인데 체력에 여유가 있으면 그 체력 */
+export function campReady(i: AdviceInput): number | null {
+  const t = restTurn(i);
+  if (!t || !styleOf(i.scenarioId)?.camp || !beforeCamp(t.turn)) return null;
+  return t.energy != null && t.energy <= CAMP_READY_ENERGY ? t.energy : null;
+}
+
+/** 휴식 없이 체력을 채워 두는 턴인데 체력에 여유가 있으면 그 체력. 휴식이 없는 시나리오에만 있다 */
+export function refillEnergy(i: AdviceInput): number | null {
+  const t = freeTurn(i);
+  if (t?.energy == null || !within(styleOf(i.scenarioId)?.refill ?? [], t.turn)) return null;
+  return t.energy <= CAMP_READY_ENERGY ? t.energy : null;
+}
+
+const LOW_MOODS: readonly (Mood | null)[] = ['bad', 'worst'];
+/** 의욕이 보통보다 낮음. 7~8월에는 외출이 없을 수 있어, 합숙을 아는 시나리오에서만 휴식으로 권한다 */
+export function lowMood(i: AdviceInput): { mood: Mood; camp: boolean } | null {
+  const t = restTurn(i);
+  if (!t?.mood || !LOW_MOODS.includes(t.mood)) return null;
+  const camp = inCampMonths(t.turn);
+  return camp && !styleOf(i.scenarioId)?.camp ? null : { mood: t.mood, camp };
+}
+
+/**
+ * 공략의 목표에 모자란 스탯(많이 모자란 순). 목표 스탯은 끝날 때의 값이라 모자란 양과 순서만 낸다. 목표의 주자를 키울
+ * 때만 쓴다. 목표가 있는 스탯을 하나라도 못 읽었으면 순서를 알 수 없어 null
+ */
+export function shortfalls(
+  i: Pick<AdviceInput, 'turn' | 'targetStats' | 'runnerCardId' | 'trainee'>,
+): StatGap[] | null {
+  if (!i.turn || !i.targetStats || !i.runnerCardId || i.trainee !== i.runnerCardId) return null;
+  const gaps: StatGap[] = [];
+  for (const [k, stat] of STAT_KEYS.entries()) {
+    const target = i.targetStats[stat];
+    if (target == null) continue;
+    const value = i.turn.stats[k];
+    if (value == null) return null;
+    if (value < target) gaps.push({ stat, value, target, gap: target - value });
+  }
+  return gaps.sort((a, b) => b.gap - a.gap);
+}
+
+/** 목표에 가장 모자란 스탯과 그다음 */
+export const statGap: AdviceRule = (i) => {
+  const [first, second] = shortfalls(i) ?? [];
+  return first ? { kind: 'stat-gap', first, second: second ?? null } : null;
+};
+
+export const isKey = (i: AdviceInput, id: string) => {
+  const g = i.gradeOf(id);
+  return g === 'required' || g === 'core';
+};
+
+/** 지금 Pt로 함께 살 수 있는 핵심 스킬(필수 먼저, 싼 것 먼저). 애매하게 읽은 힌트는 뺀다 */
+function affordable(i: AdviceInput): string[] {
+  let left = i.turn?.skillPt;
+  const tiers = i.tiers;
+  // 스킬 계열을 모르면 상위 단계의 비용이 실제보다 싸게 나온다
+  if (left == null || !tiers) return [];
+  const owned = learnedSkills(i.state, i.tiers);
+  const rank = (r: HintRow) => (i.gradeOf(r.skillId) === 'required' ? 0 : 1);
+  const picked: HintRow[] = [];
+  for (;;) {
+    // 하나를 고를 때마다 비용을 다시 센다: 상위 단계의 비용에는 아직 안 산 하위 단계가 들어 있다
+    const budget = left;
+    const [next] = hintRows(i.state, i.skills, { tiers, owned: [...owned] })
+      .filter((r) => r.hintLv > 0 && !r.uncertain && r.cost != null && r.cost <= budget)
+      .filter((r) => !owned.has(r.skillId) && isKey(i, r.skillId))
+      .sort((a, b) => rank(a) - rank(b) || a.cost! - b.cost!);
+    if (!next) break;
+    picked.push(next);
+    left -= next.cost!;
+    for (const id of [next.skillId, ...tiers.lower(next.skillId)]) owned.add(id);
+  }
+  // 상위 단계까지 사면 하위 단계는 따로 적지 않는다
+  return picked
+    .filter((r) => !picked.some((x) => tiers.lower(x.skillId).includes(r.skillId)))
+    .map((r) => r.name);
+}
+
+const buy = (i: AdviceInput, ending: boolean): Advice | null => {
+  const names = affordable(i);
+  return names.length ? { kind: 'buy-skills', skillPt: i.turn!.skillPt!, names, ending } : null;
+};
+const isFinals = (i: AdviceInput) => (i.turn?.turn ?? 0) > LAST_YEAR_TURN;
+/** 파이널즈: 살 수 있는 핵심 스킬이 남아 있음 */
+export const buyBeforeEnd: AdviceRule = (i) => (isFinals(i) ? buy(i, true) : null);
+/** 그 전: 핵심 스킬을 살 Pt가 있음 */
+export const buySkills: AdviceRule = (i) => (isFinals(i) ? null : buy(i, false));
+
+/** 덱의 서포트 카드 가운데 아직 못 얻은 핵심 스킬을 가장 많이 주는 카드의 남은 이벤트 */
+export const keyEvents: AdviceRule = (i) => {
+  if (!i.events || isFinals(i)) return null;
+  const s = i.state;
+  const owned = learnedSkills(i.state, i.tiers);
+  let best: Extract<Advice, { kind: 'key-events' }> | null = null;
+  // 못 받은 힌트(TRN-14)와 같은 판정: 못 읽었어도 지나갔거나 끊긴 이벤트는 남은 것이 아니다
+  const status = eventStatus(s, i.events);
+  for (const o of i.events.owners) {
+    if (o.owner.kind !== 'support' || !s.deck.supports.includes(o.owner.id)) continue;
+    const left = o.events.filter((e) => !s.seen[e.event.id] && status(e) === 'left');
+    const names = [...new Set(left.flatMap((e) => eventHints(e.event).map((h) => h.skillId)))]
+      .filter((id) => id != null)
+      .filter((id) => !owned.has(id) && isKey(i, id))
+      .flatMap((id) => i.skills?.byId(id)?.name ?? []);
+    if (names.length > (best?.names.length ?? 0))
+      best = { kind: 'key-events', supportId: o.owner.id, names };
+  }
+  return best;
+};

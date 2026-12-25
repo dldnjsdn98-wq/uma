@@ -5,19 +5,29 @@
 import type { CourseAnalysis, Span } from '@uma/schema/goal';
 import { parseCondition, type Term } from '../conditions/index.ts';
 
+/** 한 펄롱(m). 게임은 출발부터 200m씩 0에서 센다: furlong==1 = 2펄롱째 = 200~400m */
+const FURLONG = 200;
+
 type Op = '==' | '!=' | '>=' | '<=' | '>' | '<';
 
 /** 발동 구간 지도로 바꾸는 위치 조건 키(근거 표시에서 "레이스 중 조건"으로 따로 세지 않는다) */
 export const ZONE_KEYS: ReadonlySet<string> = new Set([
   'phase',
   'phase_random',
+  'phase_firsthalf',
   'phase_firsthalf_random',
+  'phase_laterhalf',
   'phase_laterhalf_random',
+  'phase_firstquarter',
   'phase_firstquarter_random',
   'phase_corner_random',
+  'phase_straight_random',
+  'phase_first_half_straight_random',
+  'phase_latter_half_straight_random',
   'distance_rate',
   'distance_rate_after_random',
   'remain_distance',
+  'furlong',
   'is_lastspurt',
   'corner',
   'corner_random',
@@ -31,6 +41,7 @@ export const ZONE_KEYS: ReadonlySet<string> = new Set([
   'is_last_straight_onetime',
   'slope',
   'up_slope_random',
+  'up_slope_random_later_half',
   'down_slope_random',
 ]);
 
@@ -78,40 +89,41 @@ function termSpans(t: Term, c: CourseAnalysis): Span[] | null {
   if (t.kind !== 'compare') return null;
   const { key, op, value } = t;
   const L = c.distance;
-  const phase = (pred: (id: number) => boolean, part: (s: Span) => Span = (s) => s) =>
-    c.phases.filter((p) => pred(p.id)).map(part);
-  const half = (s: Span, which: 0 | 1): Span => {
-    const mid = (s.start + s.end) / 2;
-    return which === 0 ? { start: s.start, end: mid } : { start: mid, end: s.end };
-  };
+  /** 값에 맞는 레이스 구간(phase)의 from~to 비율만큼 */
+  const phase = (from = 0, to = 1): Span[] =>
+    c.phases
+      .filter((p) => cmp(p.id, op as Op, value))
+      .map(({ start, end }) => ({
+        start: start + (end - start) * from,
+        end: start + (end - start) * to,
+      }));
   const corners = (pred: (n: number) => boolean) => c.corners.filter((k) => pred(k.number));
   const straightsOrGaps = (): Span[] =>
     c.straights.length > 0 ? [...c.straights] : complement(c.corners, L);
+  /** 추정 코스는 직선·코너를 모르므로 구간까지만 좁힌다 */
+  const within = (spans: Span[], place: () => readonly Span[]) =>
+    c.estimated ? spans : intersectSpans(spans, place());
   switch (key) {
     case 'phase':
     case 'phase_random':
-      return phase((id) => cmp(id, op as Op, value));
+      return phase();
+    case 'phase_firsthalf':
     case 'phase_firsthalf_random':
-      return phase(
-        (id) => cmp(id, op as Op, value),
-        (s) => half(s, 0),
-      );
+      return phase(0, 1 / 2);
+    case 'phase_laterhalf':
     case 'phase_laterhalf_random':
-      return phase(
-        (id) => cmp(id, op as Op, value),
-        (s) => half(s, 1),
-      );
+      return phase(1 / 2, 1);
+    case 'phase_firstquarter':
     case 'phase_firstquarter_random':
-      return phase(
-        (id) => cmp(id, op as Op, value),
-        (s) => ({ start: s.start, end: s.start + (s.end - s.start) / 4 }),
-      );
+      return phase(0, 1 / 4);
     case 'phase_corner_random':
-      if (c.estimated) return phase((id) => cmp(id, op as Op, value));
-      return intersectSpans(
-        phase((id) => cmp(id, op as Op, value)),
-        c.corners,
-      );
+      return within(phase(), () => c.corners);
+    case 'phase_straight_random':
+      return within(phase(), straightsOrGaps);
+    case 'phase_first_half_straight_random':
+      return within(phase(0, 1 / 2), straightsOrGaps);
+    case 'phase_latter_half_straight_random':
+      return within(phase(1 / 2, 1), straightsOrGaps);
     case 'distance_rate':
     case 'distance_rate_after_random': {
       const at = (L * value) / 100;
@@ -126,6 +138,10 @@ function termSpans(t: Term, c: CourseAnalysis): Span[] | null {
       if (op === '>=' || op === '>') return [{ start: 0, end: Math.max(0, at) }];
       return [{ start: Math.max(0, at), end: Math.min(L, at + 10) }];
     }
+    case 'furlong':
+      return Array.from({ length: Math.ceil(L / FURLONG) }, (_, i) => i)
+        .filter((i) => cmp(i, op as Op, value))
+        .map((i) => ({ start: i * FURLONG, end: Math.min(L, (i + 1) * FURLONG) }));
     case 'is_lastspurt':
       return value === 1 ? [{ start: c.spurtStart, end: L }] : [{ start: 0, end: c.spurtStart }];
     case 'corner':
@@ -144,7 +160,9 @@ function termSpans(t: Term, c: CourseAnalysis): Span[] | null {
         : [{ start: 0, end: c.finalCorner.start }];
     case 'is_finalcorner_laterhalf':
       if (!c.finalCorner) return null;
-      return value === 1 ? [{ start: half(c.finalCorner, 1).start, end: L }] : null;
+      return value === 1
+        ? [{ start: (c.finalCorner.start + c.finalCorner.end) / 2, end: L }]
+        : null;
     case 'is_finalcorner_random':
       return c.finalCorner ? [c.finalCorner] : null;
     case 'straight_random':
@@ -163,6 +181,8 @@ function termSpans(t: Term, c: CourseAnalysis): Span[] | null {
       return value === 1 ? [...c.uphills] : value === 2 ? [...c.downhills] : null;
     case 'up_slope_random':
       return c.estimated ? null : [...c.uphills];
+    case 'up_slope_random_later_half':
+      return within([{ start: L / 2, end: L }], () => c.uphills);
     case 'down_slope_random':
       return c.estimated ? null : [...c.downhills];
     default:

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createMediaStore,
   createMemoryBackend,
@@ -58,6 +58,47 @@ async function mediaResidue(backend: StorageBackend) {
 }
 
 describe('screens actions', () => {
+  it('해석하지 못한 파일과 저장하지 못한 파일을 나눠 센다', async () => {
+    const { backend, deps } = await setup();
+    const broken = new File(['깨짐'], 'x.png', { type: 'image/png' });
+    expect(await addScreens(deps, [broken], 'file')).toMatchObject({ rejected: 1, failed: 0 });
+    vi.spyOn(backend, 'put').mockRejectedValueOnce(new DOMException('', 'QuotaExceededError'));
+    const r = await addScreens(deps, [png('a.png'), png('b.png')], 'file');
+    expect(r).toMatchObject({ rejected: 0, failed: 1 });
+    expect(r.added.map((e) => e.value.name)).toEqual(['b.png']);
+  });
+
+  it('저장 중에 지워도 지운 사진이 되살아나지 않는다', async () => {
+    const { backend, deps } = await setup();
+    const id = (await addScreens(deps, [png('a.png')], 'file')).added[0]!.id;
+    await Promise.all([updateScreen(deps, id, { name: '새 이름' }), removeScreens(deps, [id])]);
+    expect(await deps.items.list()).toHaveLength(0);
+    expect(await mediaResidue(backend)).toBe(0);
+  });
+
+  it('겹친 수정이 서로를 덮지 않고, 하나가 실패해도 다음 수정은 된다', async () => {
+    const { backend, deps } = await setup();
+    const id = (await addScreens(deps, [png('a.png')], 'file')).added[0]!.id;
+    await Promise.all([
+      updateScreen(deps, id, { name: '새 이름' }),
+      updateScreen(deps, id, { memo: '메모' }),
+      updateScreen(deps, id, (v) => ({ tags: [...v.tags, '가'] })),
+      updateScreen(deps, id, (v) => ({ tags: [...v.tags, '나'] })),
+    ]);
+    const want = { name: '새 이름', memo: '메모', tags: ['가', '나'] };
+    expect(await deps.items.get(id)).toMatchObject(want);
+
+    const put = vi.spyOn(backend, 'put');
+    await updateScreen(deps, id, () => null);
+    expect(put).not.toHaveBeenCalled();
+    put.mockRejectedValueOnce(new Error('실패'));
+    const failed = updateScreen(deps, id, { name: '안 됨' });
+    const next = updateScreen(deps, id, { memo: '다음' });
+    await expect(failed).rejects.toThrow('실패');
+    await next;
+    expect(await deps.items.get(id)).toMatchObject({ ...want, memo: '다음' });
+  });
+
   it('이미지만 보관하고 레코드를 하나씩 만든다', async () => {
     const { deps, media } = await setup();
     const r = await addScreens(
@@ -161,6 +202,27 @@ describe('screens actions', () => {
       items.map((e) => e.id),
     );
     expect((await b.media.list()).map((i) => i.id)).toEqual([keep.id]);
+  });
+
+  it('복원 중 사진 하나가 실패하면 건수를 알리고 옛 보관함은 비우지 않는다', async () => {
+    const a = await setup();
+    await addScreens(a.deps, [png('1.png'), png('2.png')], 'file');
+    const payload = await screensBackupSlice(() => a.deps).export();
+    // 두 번째 사진을 이미지가 아닌 파일로 바꾼다(media.put이 거부)
+    payload.media![1] = {
+      path: payload.media![1]!.path,
+      blob: new Blob(['x'], { type: 'text/plain' }),
+    };
+
+    const b = await setup();
+    const { added: old } = await addScreens(b.deps, [png('old.png')], 'file');
+    const slice = screensBackupSlice(() => b.deps);
+    await slice.validate!(payload);
+    await expect(slice.import(payload)).rejects.toThrow('1장');
+    // 새것을 먼저 넣고 옛것을 정리하므로, 실패해도 보관함이 비지 않는다
+    const ids = (await b.deps.items.list()).map((e) => e.id);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(await b.media.get(old[0]!.value.mediaId)).toBeUndefined(); // 백업에 없는 옛 항목은 정리됨
   });
 
   it('형식이 틀린 백업은 검증에서 거부한다', async () => {

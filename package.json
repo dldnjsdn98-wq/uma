@@ -1,6 +1,7 @@
 {
   "name": "uma-gongbang",
   "private": true,
+  "version": "0.1.0",
   "type": "module",
   "packageManager": "pnpm@10.28.0",
   "engines": {
@@ -17,7 +18,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test --trace off",
-    "typecheck": "pnpm -r --parallel --if-present run typecheck",
+    "typecheck": "tsc -p tsconfig.json && pnpm -r --parallel --if-present run typecheck",
     "lint": "pnpm lint:eslint && pnpm lint:deps && pnpm lint:styles",
     "lint:eslint": "eslint .",
     "lint:deps": "depcruise apps packages tools --config .dependency-cruiser.cjs --exclude \"(^|/)(dist|out|coverage|node_modules)/|^tools/lint-tests/fixtures/|^apps/android/android/\"",

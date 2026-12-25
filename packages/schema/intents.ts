@@ -6,7 +6,7 @@
  * 받는 쪽은 FeatureModule.intents에 처리기를 넣고, 보내는 쪽은 `@uma/runtime`의 `intents.send()`를 쓴다.
  */
 
-import type { FactorEntryInput } from './factors.ts';
+import type { FactorEntryInput, FactorRaisingInput } from './factors.ts';
 import type { GoalPace, GoalTarget } from './goal.ts';
 
 /** 서포트 돌파: 0~4, 모르면 null(계산은 풀돌 취급) */
@@ -25,11 +25,19 @@ export type IntentMap = {
    * - `{ goalId }`: 저장된 목표로 전환
    * - `{ race }`: 같은 대상의 목표가 있으면 그것으로, 없으면 새로 만들어 전환(미래 대회·공략 프리셋).
    *   `pace`·`name`을 주면 새 목표에 쓰고, `required`(스킬 id)는 그 목표의 필수에 더한다(공략 필수 스킬).
+   *   `runnerCardId`(주자 카드 id, 주자 한정 공략)를 주면 같은 주자 목표 → 주자 미정 목표(주자를 채움) 순으로 찾고,
+   *   다른 주자 목표만 있으면 새로 만든다(T08, 계약 변경: 추가).
    */
   'goal.setActive': {
     payload:
       | { goalId: string }
-      | { race: GoalTarget; pace?: GoalPace; name?: string; required?: string[] };
+      | {
+          race: GoalTarget;
+          pace?: GoalPace;
+          name?: string;
+          required?: string[];
+          runnerCardId?: string;
+        };
     result: void;
   };
   /**
@@ -64,6 +72,43 @@ export type IntentMap = {
   'factors.addIndividual': {
     payload: { images?: MediaId[]; factors?: FactorEntryInput[]; source: string; name?: string };
     result: { individualId: string };
+  };
+  /**
+   * 읽은 재획득 회차 넘기기(FAC-11). 받는 쪽: factors — T12, 보내는 쪽: 화면 인식(T04)
+   * - `rerollId`가 없으면 새 묶음을 만든다. 같은 육성의 다음 회차는 돌려받은 id를 함께 보낸다. 없는 묶음이면 IntentError.
+   * - `round`: 0 = 처음, n = 재획득 n. 회차를 확실히 모르면 보내지 말고 사용자에게 먼저 묻는다.
+   * - `complete`: 목록을 끝까지 읽었는지. false면 '덜 읽음'으로 표시하고 순서를 매기지 않는다.
+   *   이름이 비었거나 형식이 틀려 버린 줄이 있으면 true로 보내도 덜 읽음으로 둔다.
+   * - 같은 회차를 다시 보내면 합친다. 사용자가 확인했거나 직접 넣은 줄은 그대로 두고, 이번에 안 읽힌 줄도 남긴다
+   *   (나눠 보내도 된다). 끝까지 읽은 회차를 다시 끝까지 읽었을 때만 인식한 줄을 새 것으로 바꾼다.
+   *   한 번 끝까지 읽은 회차는 덜 읽음으로 돌아가지 않는다.
+   * - `source: 'capture'`면 `position.row`는 목록에서 몇 번째 줄인지(0부터)다. 앞서 읽은 줄과 번호가 같으면 이름이 달라도
+   *   새로 읽은 것으로 바꾼다(D157). 번호를 확실히 모르면 `position`을 보내지 않는다.
+   * - 인자는 확인 전으로 들어가고 이름은 사전 후보로만 보정한다. 개체는 만들지 않고 화면도 옮기지 않는다.
+   */
+  'factors.addRerollRound': {
+    payload: {
+      rerollId?: string;
+      round: number;
+      factors: FactorEntryInput[];
+      complete: boolean;
+      source: string;
+      /** 새 묶음의 이름(있던 묶음에는 쓰지 않는다) */
+      name?: string;
+    };
+    result: { rerollId: string };
+  };
+  /**
+   * 개체에 키운 정보 연결(FAC-12). 받는 쪽: factors — T12, 보내는 쪽: training(T15)
+   * - 있던 키운 정보는 바꾸되, 모르는 칸(null, 빈 힌트)은 앞의 값을 남긴다(D170). 육성마가 서로 다르면 남기지 않는다(D173). 있는지는 `@uma/feature-factors/selectors`의
+   *   `factorRaisings.byId(id)`로 먼저 보고 묻고, 무엇이 남는지는 `factorRaisings.preview(id, raising)`으로 본다.
+   * - `parents`는 카드 id가 아니라 인자 개체 id다. 저장된 개체가 아니면 그 칸은 비운다.
+   * - 모르는 칸은 null, 힌트를 모르면 빈 배열.
+   * - 없는 개체, 자기 자신이 부모인 경우, 형식이 틀린 값은 IntentError. 개체는 바꾸지 않고 화면도 옮기지 않는다.
+   */
+  'factors.linkRaising': {
+    payload: { individualId: string; raising: FactorRaisingInput };
+    result: void;
   };
   /** 영수증 합치기로 넘기기. 받는 쪽: receipts — T11 */
   'receipts.openWithImages': {
@@ -103,6 +148,12 @@ export type IntentMap = {
    * - 자동 저장하지 않는다. 육성 도우미 화면으로 가서 대화상자만 연다. 저장할 이벤트가 없으면 아무 일도 하지 않는다.
    */
   'training.saveUnknownEvent': { payload: Record<string, never>; result: void };
+  /**
+   * 육성 도우미 실시간 인식 일시 정지·다시 시작(UI 점검 #10 버블 [다시 시작]). 받는 쪽: training — T15.
+   * 보내는 쪽: 데스크톱 오버레이 창(training 안 채널), 안드로이드 버블(T19: PanelOutbound → 이 intent).
+   * 인식 중이 아니면 아무 일도 하지 않는다(imports.setPaused와 같은 모양)
+   */
+  'training.setPaused': { payload: { paused: boolean }; result: void };
   /** 새로 육성할 개체의 인자작 덱 설계. 받는 쪽: deck — T07 */
   /**
    * - mainDeck(선택, GDE-03): 본육성 덱 제안 6칸(5 = 대여, 빈 칸 null). 덱의 본육성 덱이 비어 있을 때만 적용한다.
@@ -110,6 +161,29 @@ export type IntentMap = {
    */
   'deck.designFor': {
     payload: { cardId: string; targetSkills?: string[]; mainDeck?: (string | null)[] };
+    result: void;
+  };
+  /**
+   * 챙길 스킬로 카드 찾기(DECK-14)에 스킬을 더하고 덱 화면의 그 칸을 펼친다. 받는 쪽: deck — T07, 보내는 쪽: runners(T20, RUN-03)
+   * - 이미 담은 스킬, 직접 고정한 카드, 인자작 대상, 본육성 덱은 바꾸지 않는다.
+   * - 담을 수 있는 수를 넘으면 앞에서부터 담고, 못 담은 수는 덱 화면이 알린다.
+   * - 데이터를 못 읽거나 저장하지 못하면 아무것도 바꾸지 않고 오류를 낸다.
+   * 결과 `added`는 새로 담은 수(이미 담은 것은 빼고 셈), `unknown`은 스킬 데이터에 없거나
+   * 흰 인자로도 서포트 카드로도 얻을 수 없는 id(담지 않음)
+   */
+  'deck.wantSkills': {
+    payload: { skillIds: string[] };
+    result: { added: number; unknown: string[] };
+  };
+  /**
+   * 한 목표의 인자작 덱에서 스킬 하나를 빼거나 다시 넣는다(FAC-12 2단계). 받는 쪽: deck — T07, 보내는 쪽: factors(T12)
+   * - 그 목표의 인자작 덱 추천에서만 빠진다. 목표(등급·필수)와 개체 점수, 본육성 덱은 바뀌지 않는다.
+   * - 화면을 옮기지 않는다. 이미 그 상태면 아무 일도 하지 않는다.
+   * - 없는 목표거나 스킬 id 형식이 틀리면 IntentError. 저장하지 못하면 오류를 낸다.
+   * 지금 목표에서 뺀 목록은 `@uma/feature-deck/selectors`의 `factorExcluded`로 읽는다
+   */
+  'deck.setFactorExcluded': {
+    payload: { goalId: string; skillId: string; excluded: boolean };
     result: void;
   };
 

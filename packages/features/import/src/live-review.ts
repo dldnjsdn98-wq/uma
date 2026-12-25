@@ -58,7 +58,7 @@ export interface LiveReview {
   individualChange: boolean;
 }
 
-export const DEFAULT_THRESHOLD = 0.5;
+const DEFAULT_THRESHOLD = 0.5;
 
 export const emptyLive = (threshold = DEFAULT_THRESHOLD): LiveReview => ({
   own: new Map(),
@@ -203,9 +203,11 @@ const COLOR_TO_FACTOR: Partial<
   green: 'unique',
 };
 
+export const colorCategoryOf = (c: FactorColor) => COLOR_TO_FACTOR[c];
+
 /** `factors.addIndividual` 입력으로 바꾼다(일치도 0~1 → 0~100) */
 export function toFactorEntryInput(f: FactorEntryOut): FactorEntryInput {
-  const color = f.colorCategory ? COLOR_TO_FACTOR[f.colorCategory] : undefined;
+  const color = f.colorCategory ? colorCategoryOf(f.colorCategory) : undefined;
   return {
     name: f.name,
     stars: f.stars,
@@ -299,9 +301,9 @@ export function summaryOf(s: LiveReview): LiveSummary {
   };
 }
 
-/** 반영한 행은 목록에서 뺀다(같은 화면을 계속 인식하면 다시 들어온다) */
 /**
- * 반영한 행만 지운다(반영 중에 새로 들어오거나 바뀐 행, 이름이 없어 보내지 않은 행은 남긴다).
+ * 반영한 행만 목록에서 뺀다(같은 화면을 계속 인식하면 다시 들어온다).
+ * 반영 중에 새로 들어오거나 바뀐 행, 이름이 없어 보내지 않은 행은 남긴다.
  * keys는 반영할 때 payloadOf가 돌려준 것.
  */
 export function clearApplied(s: LiveReview, keys: readonly string[]): LiveReview {

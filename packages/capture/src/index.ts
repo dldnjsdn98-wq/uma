@@ -9,6 +9,7 @@ export type {
   FrameSource,
   FrameSourceKind,
   CaptureSourceInfo,
+  FactorRerollRow,
   RecognitionEvent,
   RecognitionTarget,
   RgbaPixels,
@@ -26,7 +27,8 @@ export * from './registry.ts';
 export * from './pipeline.ts';
 export * from './android.ts';
 export * from './diag.ts';
-export { ownershipRecognizer, matchScore, alternativesOf } from './recognizers/ownership.ts';
+export { ownershipRecognizer } from './recognizers/ownership.ts';
+export { matchScore, alternativesOf } from './recognizers/candidates.ts';
 export {
   factorRecognizer,
   createNameDictionary,
@@ -36,6 +38,7 @@ export {
   fixTrailingSymbol,
   type NameDictionary,
 } from './recognizers/factor.ts';
+export { factorRerollRecognizer } from './recognizers/factor-reroll.ts';
 export { addRange, subtractRanges, type Range } from './recognizers/ranges.ts';
 export {
   createSupportNameIndex,
@@ -46,24 +49,35 @@ export {
   type SupportNameIndex,
 } from './recognizers/support-name.ts';
 export {
+  menuExitRecognizer,
+  MENU_LEFT_FRAMES,
+  type MenuExitOptions,
+} from './recognizers/training-menu-exit.ts';
+export {
   trainingHudRecognizer,
+  trainingMenuRecognizer,
   trainingEventRecognizer,
   trainingHintRecognizer,
   trainingSkillsRecognizer,
+  trainingLearnedRecognizer,
   trainingStartRecognizer,
+  trainingCover,
+  type TrainingCover,
 } from './recognizers/training.ts';
 export type { TrainingRecognitionEvent, CandidateAlternative } from '@uma/schema/capture';
 
 import { ownershipRecognizer } from './recognizers/ownership.ts';
 import { factorRecognizer } from './recognizers/factor.ts';
+import { factorRerollRecognizer } from './recognizers/factor-reroll.ts';
 import type { RecognizerRegistry } from './registry.ts';
 
-/** 기본 인식기 3종(말 보유·서포트+돌파·인자)을 등록한다. 돌려준 함수로 모두 해제 */
+/** 기본 인식기 4종(말 보유·서포트+돌파·인자·재획득 회차)을 등록한다. 돌려준 함수로 모두 해제 */
 export function registerDefaultRecognizers(registry: RecognizerRegistry): () => void {
   const offs = [
     registry.register('ownership:cards', () => ownershipRecognizer('cards')),
     registry.register('ownership:supports', () => ownershipRecognizer('supports')),
     registry.register('factor', factorRecognizer),
+    registry.register('factor-reroll', factorRerollRecognizer),
   ];
   return () => offs.forEach((off) => off());
 }
@@ -72,7 +86,9 @@ import {
   trainingEventRecognizer,
   trainingHintRecognizer,
   trainingHudRecognizer,
+  trainingMenuRecognizer,
   trainingSkillsRecognizer,
+  trainingLearnedRecognizer,
   trainingStartRecognizer,
 } from './recognizers/training.ts';
 
@@ -83,9 +99,11 @@ import {
 export function registerTrainingRecognizers(registry: RecognizerRegistry): () => void {
   const offs = [
     registry.register('training:hud', trainingHudRecognizer),
+    registry.register('training:menu', trainingMenuRecognizer),
     registry.register('training:event', trainingEventRecognizer),
     registry.register('training:hint', trainingHintRecognizer),
     registry.register('training:skills', trainingSkillsRecognizer),
+    registry.register('training:learned', trainingLearnedRecognizer),
     registry.register('training:start', trainingStartRecognizer),
     registry.register('factor', factorRecognizer),
   ];

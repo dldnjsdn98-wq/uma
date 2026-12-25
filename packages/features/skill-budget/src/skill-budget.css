@@ -56,3 +56,6 @@
   margin: 0;
   padding-left: var(--uma-space-4);
 }
+.spb-stack--tight {
+  gap: var(--uma-space-2);
+}

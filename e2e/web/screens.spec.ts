@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { chooseFiles } from '../helpers.ts';
 
 /** 브라우저 canvas로 만든 PNG(개인 스크린샷 대신 쓰는 합성 이미지) */
 async function makePngs(page: Page, n: number) {
@@ -46,9 +47,11 @@ const countRecords = (page: Page, stores: string[]) =>
 const MEDIA = ['_media.info', '_media.blob', '_media.thumb'];
 
 async function addViaPicker(page: Page, files: Awaited<ReturnType<typeof makePngs>>) {
-  const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: '추가', exact: true }).first().click();
-  await (await chooser).setFiles(files);
+  await chooseFiles(
+    page,
+    () => page.getByRole('button', { name: '추가', exact: true }).first().click(),
+    files,
+  );
 }
 
 test.describe('스크린샷 보관함', () => {

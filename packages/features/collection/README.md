@@ -2,11 +2,13 @@
 
 메뉴 "보유"(`#/collection/cards`, `#/collection/supports`). 육성 우마무스메 의상별·캐릭터별 보유 체크, SSR 서포트 보유·돌파(0~4, 미입력), 검색(공백 무시·초성·일본어·영어·id·별칭), 필터(유형·등급·보유·돌파), 통계(보유·풀돌·미입력).
 
-| 밝게                         | 어둡게                      |
-| ---------------------------- | --------------------------- |
-| ![](docs/cards-light.png)    | ![](docs/cards-dark.png)    |
-| ![](docs/supports-light.png) | ![](docs/supports-dark.png) |
-| ![](docs/backup-light.png)   | ![](docs/backup-dark.png)   |
+| 밝게                              | 어둡게                           |
+| --------------------------------- | -------------------------------- |
+| ![](docs/cards-light.png)         | ![](docs/cards-dark.png)         |
+| ![](docs/supports-1440-light.png) | ![](docs/supports-1440-dark.png) |
+| ![](docs/backup-1440-light.png)   | ![](docs/backup-1440-dark.png)   |
+
+폰(390): ![](docs/supports-390-light.png) ![](docs/supports-390-dark.png) ![](docs/backup-390-light.png) ![](docs/backup-390-dark.png)
 
 ## 다른 기능이 쓰는 것
 
@@ -14,8 +16,8 @@
 import { ownership } from '@uma/feature-collection/selectors'; // 읽기 전용(DOM-07)
 
 ownership.hasCard('100101'); // 육성 카드 보유
-ownership.hasSupport('30001'); // R·SR은 항상 true, SSR은 체크한 것만
-ownership.supportLB('30001'); // 미보유 undefined, 미입력 null, R·SR은 4(풀돌 가정)
+ownership.hasSupport('30001'); // 한국에 나온 R·SR은 true(안 나온 것은 false), SSR은 체크한 것만
+ownership.supportLB('30001'); // 미보유 undefined, 미입력 null, 나온 R·SR은 4(풀돌 가정)
 ownership.level('30001'); // 계산용 레벨 상한(SSR 미입력은 0돌 레벨). 데이터를 불러오기 전에는 undefined
 ownership.all(); // { cards: Set, ssr: Map<id, LimitBreak> } — SSR만 들어 있다
 ownership.ready.value; // 저장된 보유 목록과 카탈로그를 모두 불러왔는지
@@ -25,7 +27,7 @@ import { cardAliases } from '@uma/feature-collection/selectors';
 const keywords = [c.nameJa, c.id, ...cardAliases(c.id)]; // '수스즈' → 100202
 ```
 
-시그널을 읽으므로 `computed`나 컴포넌트 안에서 부르면 보유가 바뀔 때 다시 계산된다.
+시그널을 읽으므로 `computed`나 컴포넌트 안에서 부르면 보유가 바뀔 때 다시 계산된다. 나온 R·SR인지는 오늘 날짜(KST)와 한국 일정 보정을 따르므로, 둘이 바뀔 때도 다시 계산된다.
 
 보유를 바꾸려면 intent를 보낸다(사진·화면 인식):
 
@@ -43,6 +45,7 @@ await intents.send('collection.applyOwnership', {
 | ----------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `store.ts`                                            | store `collection` v1: `{ ownedCards, ownedSupports: { id, limitBreak }[] }`(SSR만)     |
 | `ownership.ts`                                        | 순수 규칙: 레벨, 보유 수정, applyOwnership 병합, 필터, 통계(테스트 `ownership.test.ts`) |
+| `assumed.ts`                                          | 체크하지 않아도 보유로 치는 R·SR인지(출시 판정)                                         |
 | `search.ts`                                           | 검색 대상·별칭(테스트 `search.test.ts`)                                                 |
 | `actions.ts`                                          | 쓰기(한 줄로 세워 겹쳐 쓰기 방지), intent 처리기                                        |
 | `data.ts`                                             | 카탈로그·돌파 레벨표 지연 로딩                                                          |

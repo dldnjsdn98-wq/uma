@@ -116,3 +116,44 @@
   max-height: 50vh;
   overflow: auto;
 }
+/* 트리 배율(#05): 바깥 상자는 배율 적용 뒤 크기, 안쪽은 원래 크기로 그리고 줄인다 */
+.pln-zoom {
+  position: relative;
+}
+.pln-zoom__inner {
+  width: max-content;
+  transform-origin: 0 0;
+}
+/* 추천 안의 근거 한 줄은 다음 줄 전체 폭 */
+.pln-reason {
+  flex-basis: 100%;
+}
+/* 폰 세로 목록(PLN-06): 계통마다 한 묶음, 윗세대는 들여 쓴다. 칸은 줄 전체 폭을 쓰고 글을 자르지 않는다 */
+.pln-lineage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-6);
+}
+.pln-lineage__slot {
+  padding-left: calc(var(--pln-indent) * var(--uma-space-4));
+}
+.pln-lineage .pln-node {
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+}
+.pln-lineage .pln-node__head > .pln-clip {
+  flex: 1;
+}
+.pln-lineage .pln-node__body {
+  align-items: flex-start;
+}
+.pln-lineage .pln-node__meta {
+  flex: 1;
+  flex-flow: row wrap;
+  align-items: center;
+}
+.pln-lineage .pln-node__meta > .pln-clip {
+  flex-basis: 100%;
+  white-space: normal;
+}

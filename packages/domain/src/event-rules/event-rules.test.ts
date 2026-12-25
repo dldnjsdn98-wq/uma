@@ -74,6 +74,17 @@ describe('event-rules', () => {
     expect(banPolicyForbidsDebuff(null)).toBe(false);
   });
 
+  it('디버프 금지 플래그가 있으면 이름보다 플래그를 따른다', () => {
+    expect(banPolicyForbidsDebuff({ ...policy, name: '없음', forbidsDebuff: true })).toBe(true);
+    expect(banPolicyForbidsDebuff({ ...policy, forbidsDebuff: false })).toBe(false);
+    expect(banPolicyForbidsDebuff({ ...policy, forbidsDebuff: undefined })).toBe(true); // 이름으로
+    const flagged = eventRules({
+      banned: [],
+      banPolicy: { ...policy, name: '기타 규칙', forbidsDebuff: true },
+    });
+    expect(isBanned(skill('도망 금지령', { rarity: 2, harm: 'debuff' }), flagged)).toBe(true);
+  });
+
   it('해로운 효과 분류', () => {
     expect(classifyHarm(detail(eff(9, -100, 18)))).toBe('debuff'); // 견제
     expect(classifyHarm(detail(eff(13, 50000, 21)))).toBe('debuff'); // 심리전(흥분 유발)
@@ -82,6 +93,11 @@ describe('event-rules', () => {
     expect(classifyHarm(detail(eff(27, 4500), eff(9, -200)))).toBeNull(); // 대가 있는 가속
     expect(classifyHarm(detail(eff(27, 2500, 22)))).toBeNull(); // 아군 버프
     expect(classifyHarm(detail(eff(1, 400000)))).toBeNull();
+    // 출발 지연 배율(1/10000배): 1배보다 크면 불리하다
+    expect(classifyHarm(detail(eff(10, 15000)))).toBe('penalty'); // 게이트 난동
+    expect(classifyHarm(detail(eff(10, 9000)))).toBeNull(); // 집중력
+    expect(classifyHarm(detail(eff(10, 10000)))).toBeNull();
+    expect(classifyHarm(detail(eff(10, 15000), eff(31, 2000)))).toBeNull(); // 대가 있는 가속
     expect(classifyHarm({ groups: [] })).toBeNull();
   });
 });

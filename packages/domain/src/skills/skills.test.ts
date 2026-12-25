@@ -7,6 +7,7 @@ import {
   describeEffect,
   describeSkillGroups,
   families,
+  isEventOnly,
   guideNames,
   skillKind,
   sortSkills,
@@ -99,6 +100,25 @@ describe('skills index', () => {
     expect(idx.upper('200014')).toEqual([]);
   });
 
+  it('이벤트 전용 스킬(효과가 모두 이벤트 보너스)', () => {
+    const ev = (types: number[]) => ({
+      groups: [
+        {
+          baseTime: 0,
+          cooldown: null,
+          precondition: '',
+          condition: '',
+          effects: types.map((type) => ({ type, value: 10000, target: null })),
+        },
+      ],
+    });
+    expect(isEventOnly(ev([501]))).toBe(true);
+    expect(isEventOnly(ev([502, 503]))).toBe(true);
+    expect(isEventOnly(ev([27, 501]))).toBe(false);
+    expect(isEventOnly({ groups: [] })).toBe(false);
+    expect(idx.byId('200011')!.eventOnly).toBe(false);
+  });
+
   it('서포트 → 스킬, 해로운 효과', () => {
     expect(idx.bySupport('30001')).toEqual({ hint: ['200011'], event: ['200012'] });
     expect(idx.bySupport('없음').hint).toEqual([]);
@@ -131,7 +151,13 @@ describe('describe', () => {
       '항상',
     ]);
     expect(describeCondition('')).toEqual(['조건 없음']);
-    expect(describeCondition('mystery_key==1')).toEqual(['mystery_key = 1']);
+    expect(describeCondition('mystery_key==1&phase>=2')).toEqual(['그 밖의 조건, 구간 ≥ 종반']);
+    // 원본 단위를 읽기 쉬운 값으로: 0.1m → m, 0부터 세는 펄롱 → 번째
+    expect(describeCondition('distance_diff_top_float<=25&furlong==3')).toEqual([
+      '선두와 거리(m) ≤ 2.5, 펄롱 구간(약 200m) = 4번째',
+    ]);
+    // 숫자가 든 키도 항으로 읽는다(원문 그대로가 아니라 '키 = 값')
+    expect(describeCondition('order_rate_out70_continue==1')).toEqual(['상위 70% 밖 유지 = 1']);
   });
   it('분기 묶음', () => {
     const [g] = describeSkillGroups(detailsFile.items[0]!, 2200);
@@ -190,6 +216,27 @@ describe('rank', () => {
       '바',
     ]);
   });
+  it('목표 가치가 있으면 표시 플래그 다음에 가치 큰 순, 이벤트 전용은 적합이어도 뒤로', () => {
+    const list = [
+      r('가', 'ok', { value: 0.1 }),
+      r('나', 'ok', { value: 2 }),
+      r('다', 'dynamic', { value: 1 }),
+      r('라', 'ok'),
+      r('마', 'ok', { eventOnly: true }),
+      r('바', 'ok', { value: 0, bookmarked: true }),
+      r('사', 'ng', { value: 9 }),
+    ];
+    expect(sortSkills(list, 'recommended').map((x) => x.id)).toEqual([
+      '바',
+      '나',
+      '다',
+      '가',
+      '라',
+      '마',
+      '사',
+    ]);
+  });
+
   it('이름·등급·Pt 정렬', () => {
     const list = [r('나', 'ok', { rarity: 1, cost: null }), r('가', 'ok', { rarity: 2, cost: 50 })];
     expect(sortSkills(list, 'name').map((x) => x.id)).toEqual(['가', '나']);
