@@ -47,10 +47,12 @@ vi.mock('@uma/data', async (orig) => {
         skill('104', '페이스 업', 110, { passive: true }),
         skill('105', '포지션 센스', 120),
         skill('106', '비 오는 날', 90),
+        // 자료에 비용이 없는 계승 스킬(D189)
+        { ...skill('107', '새 계승 스킬', 0, { inherited: true }), cost: null },
       ],
     },
     skillDetails: {
-      items: ['101', '102', '103', '104', '105', '106'].map((id) => ({
+      items: ['101', '102', '103', '104', '105', '106', '107'].map((id) => ({
         id,
         nameJa: null,
         description: `설명 ${id}`,
@@ -379,6 +381,20 @@ describe('스킬 구입 화면', () => {
       expect(toasts.success).toHaveBeenCalledWith(m.candidates.added('금색 스킬')),
     );
     expect(stored('금색 스킬')).toMatchObject({ hintLv: 0, reviewed: true, required: true });
+  });
+
+  it('자료에 비용이 없는 계승 스킬도 고를 수 있고, 비용을 넣으면 계산한다(D253)', async () => {
+    await setState({ rows: [] });
+    await ready();
+    const box = screen.getByRole('combobox', { name: m.candidates.addLabel });
+    fireEvent.focusIn(box);
+    fireEvent.input(box, { target: { value: '새 계승' } });
+    fireEvent.click(await screen.findByRole('option', { name: '새 계승 스킬' }));
+    await waitFor(() => expect(stored('새 계승 스킬')).toMatchObject({ cost: null }));
+    expect(await screen.findByText(m.held(['새 계승 스킬']))).toBeTruthy();
+    const d = openRow('새 계승 스킬');
+    fireEvent.input(within(d).getByRole('spinbutton'), { target: { value: '180' } });
+    await waitFor(() => expect(screen.queryByText(m.held(['새 계승 스킬']))).toBeNull());
   });
 
   it('초기화: 확인을 받고 후보와 Pt를 비운다', async () => {

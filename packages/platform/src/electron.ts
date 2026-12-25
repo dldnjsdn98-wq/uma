@@ -3,6 +3,7 @@ import type { BridgeWatchedFile, DesktopBridge } from './bridge.ts';
 import { capabilitySet, type Platform, type PlatformCapture } from './types.ts';
 import { DISPLAY_MEDIA_CONSTRAINTS, isCaptureCancel, streamFrameSource } from './stream-source.ts';
 import { createOverlayPublisher, type ChannelFactory } from './overlay-channel.ts';
+import { watchOverlayState } from './overlay-state.ts';
 import type { PlatformOverlay } from './types.ts';
 
 /** main이 읽어 보낸 바이트 → File */
@@ -19,10 +20,7 @@ function electronOverlay(
     open: (page, opts = {}) => overlay.open(page, !!opts.clickThrough),
     close: () => overlay.close(),
     setClickThrough: (on) => overlay.setClickThrough(on),
-    onState: (cb) => {
-      void overlay.state().then(cb, () => undefined);
-      return overlay.onState(cb);
-    },
+    onState: (cb) => watchOverlayState(overlay.onState, overlay.state, cb),
     publish(page, data) {
       publisher ??= createOverlayPublisher(channel);
       publisher.publish(page, data);

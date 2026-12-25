@@ -12,9 +12,11 @@ import {
   chooseRound,
   editRow,
   factorsOf,
+  freeRounds,
   isComplete,
   joinGroup,
   pickPage,
+  roundOf,
   rowsOfPage,
   toSend,
   type RerollEvent,
@@ -87,7 +89,7 @@ describe('재획득 회차 보내기', () => {
     onReroll(event(4));
     onReroll(event(3, { rows: [row(0), row(2)] }));
     onReroll(event(0));
-    expect(toSend(group()).map((p) => p.round)).toEqual([4, 0]);
+    expect(toSend(reroll.value, group()).map((p) => p.round)).toEqual([4, 0]);
     expect(await sendReroll()).toEqual({ ok: true, text: m.reroll.sent(2) });
     expect(sent.map((p) => [p.rerollId, p.round, p.complete])).toEqual([
       [undefined, 4, true],
@@ -101,9 +103,9 @@ describe('재획득 회차 보내기', () => {
       position: { image: 0, column: 0, row: 0 },
     });
     // 보낸 것은 다시 보내지 않는다. 더 읽으면 다시 보낼 수 있다
-    expect(toSend(group())).toEqual([]);
+    expect(toSend(reroll.value, group())).toEqual([]);
     onReroll(event(4, { rows: [row(0), row(1), row(2), row(3)], total: 4 }));
-    expect(toSend(group()).map((p) => p.round)).toEqual([4]);
+    expect(toSend(reroll.value, group()).map((p) => p.round)).toEqual([4]);
     // 덜 읽은 회차도 직접 고르면 덜 읽음으로 보낸다
     reroll.value = pickPage(reroll.value, group().id, 'reroll:s1:p1', true);
     await sendReroll();
@@ -116,9 +118,9 @@ describe('재획득 회차 보내기', () => {
   it('회차를 모르면 고를 때까지 보내지 않는다', () => {
     onReroll(event(4));
     onReroll(event(null, { page: { index: 1, count: 5 } }));
-    expect(toSend(group()).map((p) => p.round)).toEqual([4]);
+    expect(toSend(reroll.value, group()).map((p) => p.round)).toEqual([4]);
     reroll.value = chooseRound(reroll.value, group().id, 'reroll:s1:p1', 3);
-    expect(toSend(group())).toHaveLength(2);
+    expect(toSend(reroll.value, group())).toHaveLength(2);
   });
 
   it('다른 묶음으로 보이면 물어본 뒤에 보낸다: 새 묶음은 새 id, 이어서는 앞 묶음의 id', async () => {
@@ -126,7 +128,7 @@ describe('재획득 회차 보내기', () => {
     await sendReroll();
     onReroll(event(4, { set: 2 }));
     expect(group(1).join).toBe('ask');
-    expect(toSend(group(1))).toEqual([]);
+    expect(toSend(reroll.value, group(1))).toEqual([]);
     reroll.value = joinGroup(reroll.value, group(1).id, 'same');
     await sendReroll();
     expect(sent.at(-1)!.rerollId).toBe('rr1');
@@ -139,6 +141,47 @@ describe('재획득 회차 보내기', () => {
     await sendReroll();
     expect(sent.at(-1)!.rerollId).toBeUndefined();
     expect(group(2).rerollId).toBe('rr2');
+  });
+
+  it('회차를 직접 고른 뒤 다른 쪽이 그 회차로 읽히면 고른 것을 풀어 섞지 않는다(D272)', async () => {
+    onReroll(event(null, { page: { index: 0, count: 2 } }));
+    const g = group().id;
+    reroll.value = chooseRound(reroll.value, g, 'reroll:s1:p0', 0);
+    expect(toSend(reroll.value, group())).toHaveLength(1);
+    onReroll(event(0, { page: { index: 1, count: 2 } }));
+    expect(group().pages.map((p) => roundOf(p))).toEqual([null, 0]);
+    await sendReroll();
+    expect(sent.map((p) => p.round)).toEqual([0]);
+  });
+
+  it('앞 묶음에 이어도 앞에서 쓴 회차와 겹치지 않는다. 같은 자리의 쪽은 같은 회차일 수 있다(D272)', () => {
+    onReroll(event(4));
+    onReroll(event(null, { set: 2, page: { index: 1, count: 5 } }));
+    onReroll(event(null, { set: 2, page: { index: 0, count: 5 } }));
+    const g = group(1).id;
+    reroll.value = chooseRound(reroll.value, g, 'reroll:s2:p1', 4);
+    reroll.value = joinGroup(reroll.value, g, 'same');
+    const [same, other] = group(1).pages;
+    expect(other!.chosen).toBeNull();
+    expect(freeRounds(reroll.value, group(1), other!)).not.toContain(4);
+    expect(freeRounds(reroll.value, group(1), same!)).toContain(4);
+  });
+
+  it('앞 묶음을 정하기 전에는 이어서로 고른 뒤 묶음도 보내지 않아 한 묶음으로 모인다(D274)', async () => {
+    onReroll(event(4));
+    await sendReroll();
+    onReroll(event(3, { set: 2 }));
+    onReroll(event(2, { set: 3 }));
+    reroll.value = joinGroup(reroll.value, group(2).id, 'same');
+    expect(toSend(reroll.value, group(2))).toEqual([]);
+    await sendReroll();
+    expect(made).toBe(1);
+    reroll.value = joinGroup(reroll.value, group(1).id, 'same');
+    await sendReroll();
+    expect(sent.slice(1).map((p) => [p.rerollId, p.round])).toEqual([
+      ['rr1', 3],
+      ['rr1', 2],
+    ]);
   });
 
   it('비교 화면에서 묶음을 지웠으면 알리고, 다시 보내면 새로 만든다', async () => {
@@ -266,7 +309,7 @@ describe('재획득 회차 화면', () => {
     onReroll(event(4, { rows: [row(0, { thumb })], total: 1 }));
     await sendReroll();
     expect(group().pages[0]!.rows[0]).not.toHaveProperty('thumb');
-    expect(toSend(group())).toEqual([]);
+    expect(toSend(reroll.value, group())).toEqual([]);
   });
 
   it('다른 묶음이면 묻고, 답하기 전에는 보낼 수 없다', async () => {
