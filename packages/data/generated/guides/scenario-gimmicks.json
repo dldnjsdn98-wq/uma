@@ -402,6 +402,22 @@
       "checkedAt": "2026-12-14"
     },
     {
+      "id": "classic-camp-ticket",
+      "scenarioId": "mujinto",
+      "name": "클래식 합숙 전 섬 특훈권",
+      "timing": {
+        "kind": "turns",
+        "from": 35,
+        "to": 36
+      },
+      "choices": [
+        "가진 특훈권 모두 쓰기"
+      ],
+      "reason": "시니어 합숙 전까지는 한 장만 가질 수 있다",
+      "source": "https://www.youtube.com/watch?v=N7NIjn1gxjs",
+      "checkedAt": "2026-12-25"
+    },
+    {
       "id": "plan-1",
       "scenarioId": "mujinto",
       "name": "건설 계획 1",
@@ -482,6 +498,22 @@
       ],
       "reason": "숫자는 시설 레벨. 건설 계획은 모두 다섯 번 세운다",
       "source": "https://www.youtube.com/watch?v=DE7SQj11Wkk",
+      "checkedAt": "2026-12-25"
+    },
+    {
+      "id": "senior-camp-ticket",
+      "scenarioId": "mujinto",
+      "name": "시니어 합숙 전 섬 특훈권",
+      "timing": {
+        "kind": "turns",
+        "from": 59,
+        "to": 60
+      },
+      "choices": [
+        "특훈권 1장 남기기"
+      ],
+      "reason": "합숙 뒤에 받는 2장과 합쳐 3장을 쓴다",
+      "source": "https://www.youtube.com/watch?v=BxZTbWN2iM0",
       "checkedAt": "2026-12-25"
     },
     {
