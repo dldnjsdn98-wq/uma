@@ -291,12 +291,12 @@ describe('폰 화면 프로필(추정치)', () => {
       expect(kindsOf(id)).toEqual(expect.arrayContaining(TRAINING));
       expect(new Set(kindsOf(id)).size).toBe(kindsOf(id).length);
     }
-    // 육성 HUD 영역 이름은 PC와 같다(인식기가 같은 이름으로 읽는다)
+    // 육성 HUD 영역 이름은 PC와 같다(인식기가 같은 이름으로 읽는다). 목표 칸은 추정 프로필에 두지 않는다: 없으면 모름이다
     const regions = (id: string) =>
       Object.keys(
         all.find((p) => p.id === id)!.screens.find((s) => s.kind === 'training-hud')!.regions!,
       );
-    expect(regions('phone-20x9')).toEqual(regions('portrait-9x16'));
+    expect(regions('phone-20x9')).toEqual(regions('portrait-9x16').filter((n) => n !== 'goal'));
   });
 
   it('mergeProfiles: 같은 id는 없는 화면 종류만 더하고 기존 화면을 덮어쓰지 않는다', () => {

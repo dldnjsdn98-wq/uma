@@ -23,6 +23,7 @@ import type { TrainingCover } from '@uma/capture';
 import type { GoalProfile } from '@uma/schema/goal';
 import type { ScenarioPlan, TrainingComparison } from '@uma/domain/training-advice';
 import type { AdviceView } from './advice/view.ts';
+import type { ChoiceAdviceView } from './choice-advice-view.ts';
 import type { DeckSlotView } from './deck-view.ts';
 import { m } from './messages.ts';
 import type { MissingHintView } from './missing-view.ts';
@@ -69,6 +70,8 @@ export interface OverlaySnapshot {
       important: boolean;
       /** 덱에서 정한 선택지(TRN-11). 있으면 맨 앞에 온다 */
       planned?: PlannedView;
+      /** 추천 선택지(TRN-15)의 이유. 추천이 아니면 생략 */
+      advice?: string;
     }[];
   } | null;
   /** 최근에 오른 힌트(최대 6) */
@@ -125,6 +128,7 @@ interface SnapshotInput {
   compare?: TrainingComparison | null;
   scenario?: ScenarioPlan | null;
   missing?: readonly MissingHintView[];
+  choice?: ChoiceAdviceView | null;
 }
 
 export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
@@ -190,6 +194,7 @@ function shownEvent(
             effects: describeChoice(sum),
             important: choiceHints(sum).some((h) => isImportant(gradeOf(i.profile, h.skillId))),
             ...(planned?.choiceIndex === c.index ? { planned: plannedView(planned) } : {}),
+            ...(i.choice?.choiceIndex === c.index ? { advice: i.choice.reason } : {}),
           };
         }),
       },

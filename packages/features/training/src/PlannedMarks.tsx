@@ -1,4 +1,4 @@
-/** 덱에서 정한 선택지 표시(TRN-11). 앱의 이벤트 선택지, 데스크톱 오버레이, 안드로이드 버블이 함께 쓴다 */
+/** 덱에서 정한 선택지(TRN-11)와 추천 선택지(TRN-15) 표시. 앱의 이벤트 선택지, 데스크톱 오버레이, 안드로이드 버블이 함께 쓴다 */
 import { Badge } from '@uma/ui';
 import { m } from './messages.ts';
 import type { MissedView, PlannedView } from './planned-view.ts';
@@ -12,6 +12,16 @@ export function PlannedMark({ planned }: { planned: PlannedView }) {
       </Badge>
       <span class="uma-strong">{planned.skills.join(', ') || m.planned.chain}</span>
       {planned.branched && <span class="uma-muted">{m.planned.branched}</span>}
+    </span>
+  );
+}
+
+/** 추천 선택지(TRN-15)와 이유. 덱에서 정한 선택지가 있는 이벤트에는 나오지 않는다 */
+export function ChoiceMark({ reason }: { reason: string }) {
+  return (
+    <span class="training-planned">
+      <Badge tone="accent">{m.choice.mark}</Badge>
+      <span>{reason}</span>
     </span>
   );
 }

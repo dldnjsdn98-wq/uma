@@ -33,7 +33,9 @@ export function trainingCover(
   const hit = (r: Box | undefined, max: number) =>
     !!r && coveredBy(panels, normRect(r as [number, number, number, number], area), max);
   const title = (r: Regions) => (hit(r?.['title'], COVER_LINE) ? 'event' : null);
-  const cells = (r: Regions) => Object.values(r ?? {}).some((x) => hit(x, COVER_CELL));
+  // 목표 칸은 없어도 되는 값이라 가려졌다고 알리지 않는다
+  const cells = (r: Regions) =>
+    Object.entries(r ?? {}).some(([name, x]) => name !== 'goal' && hit(x, COVER_CELL));
   if (kind === 'training-hud') return cells(info.layout?.regions) ? 'hud' : null;
   if (kind === 'training-event') return title(info.layout?.regions);
   if (kind !== 'other') return null;

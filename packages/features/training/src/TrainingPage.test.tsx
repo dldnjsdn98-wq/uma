@@ -134,7 +134,7 @@ vi.mock('@uma/feature-guides/selectors', async () => {
 });
 vi.mock('@uma/feature-deck/selectors', async () => {
   const { signal } = await import('@preact/signals');
-  return { deckSelection: signal(null) };
+  return { deckSelection: signal(null), factorExcluded: signal(null) };
 });
 vi.mock('@uma/feature-planner/selectors', async () => {
   const { signal } = await import('@preact/signals');
@@ -383,6 +383,46 @@ describe('육성 도우미 화면', () => {
     const both = '힌트 모르는 스킬 Lv2 · 힌트 외장 탱크 Lv2 (달성 보상)';
     expect(chip(both).querySelector('svg')).toBeTruthy();
     expect(chip('스피드 +10').querySelector('svg')).toBeNull();
+  });
+
+  it('이벤트 선택지 추천(TRN-15): 앱과 오버레이가 같은 이유를 보이고, [추천 보기]를 끄면 없다', async () => {
+    const { setAdviceOn } = await import('./advice/advice-state.ts');
+    const { choiceNow } = await import('./overlay-state.ts');
+    const { deckEvents } = await import('./data.ts');
+    const { OverlayView } = await import('./Overlay.tsx');
+    const { overlaySnapshot } = await import('./overlay-model.ts');
+    // 아직 못 받은 핵심 스킬로
+    S.setHint('200762', 0);
+    S.append({ kind: 'event', title: '다른 이벤트', choices: ['가', '나'] }, 'e9');
+    show();
+    tab(m.tabs.now);
+    const reason = m.choice.hint("핵심 '외장 탱크'");
+    expect(screen.getByText(reason).closest('.training-choice')!.textContent).toContain('천천히');
+    expect(screen.getAllByText(m.choice.mark)).toHaveLength(1);
+    // 나머지 선택지도 그대로 보인다
+    expect(screen.getByText('선택지 2')).toBeTruthy();
+    cleanup();
+    const snap = () =>
+      overlaySnapshot({
+        state: S.state.value,
+        live: 'on',
+        eventOnScreen: true,
+        events: deckEvents.value!.index,
+        skills: null,
+        profile: null,
+        names: null,
+        attribution: null,
+        choice: choiceNow.value,
+      });
+    render(<OverlayView snap={snap()} clickThrough={false} />);
+    expect(screen.getByText(reason).closest('.training-choice')!.textContent).toContain('천천히');
+    cleanup();
+    await setAdviceOn(false);
+    expect(snap().event!.choices.some((c) => c.advice)).toBe(false);
+    show();
+    tab(m.tabs.now);
+    expect(screen.queryByText(m.choice.mark)).toBeNull();
+    await setAdviceOn(true);
   });
 
   it('이벤트 선택지: 결과·확률 표시. 못 찾은 이벤트는 저장·고르기', () => {

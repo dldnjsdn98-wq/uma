@@ -1,5 +1,8 @@
 /** 이 기능이 쓰는 데이터(T01 로더 + 공략 로더). 한 번 불러와 캐시한다. */
 import { signal } from '@preact/signals';
+import { buildSkillIndex } from '@uma/domain/skills';
+import { guideProfile, type GuideItem } from '@uma/domain/guides';
+import type { GoalProfile } from '@uma/schema/goal';
 import { createDataClient, fetchFromBaseUrl, type CatalogView, type DataClient } from '@uma/data';
 import { DATA_BASE } from '@uma/runtime';
 import type { Competition, GuideFile, ScenarioGimmick, TrainingScenario } from '@uma/schema/data';
@@ -35,6 +38,35 @@ export const loadGuidesData = cached(async (): Promise<GuidesData> => {
   ]);
   return { guides, competitions: comps.items, catalog };
 });
+
+/** 스킬 판정과 발동 구간 계산에 쓰는 데이터. 공략 상세를 열 때 처음 읽는다 */
+const loadSkills = cached(async () => {
+  const [index, details] = await Promise.all([
+    data().load('skillIndex'),
+    data().load('skillDetails'),
+  ]);
+  return {
+    skills: buildSkillIndex(index, details).all,
+    details: new Map(details.items.map((d) => [d.id, d])),
+  };
+});
+
+/** 공략 칸의 대회 코스·각질·주자로 계산한 목표 프로필(GDE-05). 코스를 모르면 null */
+export async function loadGuideProfile(
+  item: GuideItem,
+  { competitions, catalog }: Pick<GuidesData, 'competitions' | 'catalog'>,
+): Promise<GoalProfile | null> {
+  const key = competitions.find((c) => c.id === item.guide.eventId)?.courseKey;
+  if (!key) return null;
+  const [skills, { course }] = await Promise.all([loadSkills(), data().course(key)]);
+  const card = item.runner && catalog.card(item.runner.cardId);
+  return guideProfile(item, {
+    ...skills,
+    competitions,
+    course,
+    runnerSkillIds: card ? [...card.skills.unique, ...card.skills.evolution] : [],
+  });
+}
 
 /** 실패 뒤 다시 읽기까지 기다리는 시간(ms): 2초부터 두 배씩, 최대 1분 */
 export function retryDelay(failures: number): number {
