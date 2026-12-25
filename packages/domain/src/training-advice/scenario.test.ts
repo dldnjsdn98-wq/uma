@@ -427,11 +427,40 @@ describe('무인도의 섬 특훈', () => {
     // 평가회가 빠듯해 휴식을 빼도, 위험한 훈련을 대신 내지 않는다
     const tight = isle({ gain: 50, left: 400, goal: 'plan', evalTurns: 3 });
     expect(at({ ...tight, failRate: 40 }, 1, low)).toBe('special:friendship / rest:energy');
+    const none = { ...tight, islandSpecial: undefined };
+    const pair = [
+      press('speed', 1, { ...none, failRate: 2 }),
+      press('power', 3, { ...none, failRate: 40 }),
+    ];
+    expect(plan(input('mujinto', low, pair, { races: [] }))).toBe('speed / -');
+    // 쉬라고 할 때는 계획을 채우는 훈련도 함께 보인다
+    expect(at({ ...chance, failRate: 38 }, 1, low)).toBe('rest:energy / speed');
+    const spare = isle({ ...DONE, evalTurns: 1 }, { friends: 4 });
+    expect(at({ ...spare, failRate: 40 }, 1, low)).toBe('rest:energy / special:spare');
+  });
+  it('체력을 몰라도 실패율이 높은 훈련은 섬 특훈보다 먼저 두지 않는다', () => {
+    const none = { energy: null };
+    const chance = isle({ left: 0, goal: 'plan', evalTurns: 1 });
+    expect(at({ ...chance, failRate: 38 }, 1, none)).toBe('special:expiring / speed');
+    const two = [press('power', 4, { ...isle(), failRate: 15 }), press('speed', 1, isle())];
+    expect(plan(input('mujinto', none, two, { races: [] }))).toMatch(/^special:friendship /);
+  });
+  it('안 눌러 본 우정 훈련이 있어도 특훈권을 곧 잃는다는 것을 먼저 알린다', () => {
+    const lit = { ...isle(DONE), friendshipButtons: [true, false, false, false, true] };
+    expect(at(lit, 1, { turn: 36, mood: 'bad' })).toBe('outing:low / special:camp');
+    expect(at(lit, 1, { turn: 36 })).toBe('special:camp / press:wit');
   });
   it('훈련의 우정이 몇 명인지 덜 읽었으면 섬 특훈을 앞세우지 않는다', () => {
     const read = press('speed', 3, isle());
     const hidden = { ...read, partners: [], friendshipButtons: [true, false, false, false, false] };
     expect(plan(input('mujinto', {}, [hidden], { races: [] }))).toBe('speed / special:spare');
+    // 단추의 테두리도 가려 우정 훈련인지조차 모르는 때
+    const covered = {
+      ...isle(),
+      partners: [{ ...read.partners![0]!, friendship: undefined }],
+      friendshipButtons: [null, false, false, false, false],
+    };
+    expect(at(covered)).not.toContain('special:friendship');
   });
   it('없거나 잠겼거나 모르거나, 시나리오나 우정을 껐으면 말하지 않는다', () => {
     for (const state of ['none', 'locked'] as const)
