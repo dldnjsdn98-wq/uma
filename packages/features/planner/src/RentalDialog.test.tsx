@@ -8,7 +8,7 @@ import { plannerState } from './actions.ts';
 import type { PlannerCtx } from './context.ts';
 import planner from './index.ts';
 import { RentalDialog } from './RentalDialog.tsx';
-import type { SavedRental } from './store.ts';
+import { plannerStore, type SavedRental } from './store.ts';
 
 const platform = { kind: 'web', has: () => false } as unknown as Parameters<
   typeof initRuntime
@@ -18,8 +18,8 @@ let stop = () => {};
 let broken = false;
 /** 있으면 저장소 쓰기가 이것을 기다린다 */
 let slow: Promise<void> | null = null;
+const backend = createMemoryBackend();
 beforeAll(async () => {
-  const backend = createMemoryBackend();
   const put = backend.put.bind(backend);
   backend.put = (...args) =>
     broken ? Promise.reject(new Error('disk')) : Promise.resolve(slow).then(() => put(...args));
@@ -207,6 +207,20 @@ describe('대여 이력 저장 실패(D279)', () => {
     await settle(() => fireEvent.input(name(), { target: { value: '' } }));
     await save();
     expect(name().value).toBe('대여 이력 1');
+  });
+
+  it('화면이 모르는 사이 다른 탭이 50개를 채웠어도 이유를 알리고 입력을 남긴다(D329)', async () => {
+    const many = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ ...structuredClone(saved), id: `r${i}` }));
+    await start(many(49));
+    const storage = createStorage(backend);
+    await storage.register([plannerStore]);
+    const otherTab = storage.single(plannerStore);
+    await otherTab.update((s) => ({ ...s, rentals: many(50) }));
+    await save();
+    kept();
+    expect(messages()).toEqual(['대여 이력은 50개까지예요. 안 쓰는 이력을 지우세요']);
+    expect((await otherTab.get()).rentals.map((r) => r.id)).toEqual(many(50).map((r) => r.id));
   });
 
   it('지우지 못하면 고른 이력을 그대로 둔다', async () => {
