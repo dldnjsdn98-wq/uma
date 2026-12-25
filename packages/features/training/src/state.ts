@@ -574,8 +574,13 @@ export const setPlannedChoices = (choices: readonly PlannedChoice[] | null) => {
 export const setRaceEntries = (entries: readonly RaceEntry[]) =>
   append({ kind: 'race-entries', entries: cleanEntries(entries) });
 /** 육성 목적(null = 정하지 않음: 덱으로 짐작한다) */
-export const setPurpose = (purpose: TrainingPurpose | null) =>
-  append({ kind: 'set-purpose', purpose });
+export const setPurpose = (purpose: TrainingPurpose | null, fromDeck = false) =>
+  append({ kind: 'set-purpose', purpose, ...(fromDeck && { fromDeck }) });
+/** 사용자가 직접 고른 목적이 있는지(덱을 불러오며 함께 정한 것은 아니다) */
+export const purposeDecided = (): boolean => {
+  const last = activeLog.value.findLast((e) => e.kind === 'set-purpose');
+  return !!last?.purpose && !last.fromDeck;
+};
 /** 스킬 획득 직접 체크·해제(null = 직접 값 지움) */
 export const setAcquired = (skillId: string, acquired: boolean | null) =>
   append({ kind: 'set-acquired', skillId, acquired });

@@ -119,8 +119,8 @@ export type TrainingEntryBody =
   | { kind: 'plan-choices'; choices: readonly PlannedChoice[] }
   /** 사용자가 정한 출주표(고칠 때마다 통째로 바뀐다) */
   | { kind: 'race-entries'; entries: readonly RaceEntry[] }
-  /** 사용자가 정한 육성 목적(null = 정하지 않음으로 되돌림) */
-  | { kind: 'set-purpose'; purpose: TrainingPurpose | null }
+  /** 육성 목적(null = 정하지 않음으로 되돌림). fromDeck = 덱을 불러오며 함께 정함: 다른 덱을 불러오면 바뀐다 */
+  | { kind: 'set-purpose'; purpose: TrainingPurpose | null; fromDeck?: boolean }
   /** 그 턴의 값 고치기(빈 칸은 그대로) */
   | {
       kind: 'set-turn';
