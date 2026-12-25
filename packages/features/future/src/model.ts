@@ -158,7 +158,9 @@ export function planBanners(
     const date = e?.start ?? resolved.date;
     if (!date) return [];
     // 시작일을 고쳤으면 보정을 따르지 않는다. 종료일도 데이터 값 그대로다(예전 기록은 시작일만 있다)
-    const end = e?.end !== undefined ? e.end : e?.start ? b.endKr : shiftedEnd(b, resolved.date);
+    let end = e?.end !== undefined ? e.end : e?.start ? b.endKr : shiftedEnd(b, resolved.date);
+    // 종료일만 고쳤는데 보정된 시작일이 더 늦으면 시작일로 맞춘다. 저장값은 그대로 둔다(D324)
+    if (e?.end && !e.start && e.end < date) end = date;
     return [
       {
         id: b.id,
@@ -533,10 +535,7 @@ export function bannerOdds(
       ownedLimitBreak: ownedLB,
       pulls,
       copies,
-      one:
-        ownedLB !== null && copies === 0
-          ? 1
-          : successProbability(model.distribution(rule, 1), pulls),
+      one: copies === 0 ? 1 : successProbability(model.distribution(rule, 1), pulls),
       target: copies === 0 ? 1 : successProbability(model.distribution(rule, copies), pulls),
     });
   };

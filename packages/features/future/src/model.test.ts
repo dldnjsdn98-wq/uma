@@ -624,7 +624,7 @@ describe('계획대로 뽑을 때 확률', () => {
     expect(odds(0, { ownedLimitBreak: 1 })).toMatchObject({ copies: 3, one: 0, target: 0 });
     // 더 필요 없으면 100%, 없는 카드는 돌파석이 남아도 한 장을 뽑아야 한다
     expect(odds(0, { ownedLimitBreak: 4 })).toMatchObject({ copies: 0, one: 1, target: 1 });
-    expect(odds(0, { useStones: 5 }, 100).one).toBe(0);
+    expect(odds(0, { useStones: 5 }, 100)).toMatchObject({ copies: 1, one: 0, target: 0 });
   });
 
   it('돌파석은 시작 시점에 가진 조각만큼만 쓴다(D303)', () => {
@@ -680,8 +680,14 @@ describe('한국 서버 일정 보정(DOM-08)', () => {
   it('사용자가 고친 시작·종료일은 그대로 둔다(D301)', () => {
     const own = { start: '2028-01-05', end: '2028-01-09' };
     expect(get(40, edit(own))).toMatchObject(own);
-    expect(get(40, edit({ end: '2028-01-09' })).end).toBe('2028-01-09');
+    expect(get(40, edit({ end: '2028-03-01' })).end).toBe('2028-03-01');
     expect(get(40, edit({ end: null })).end).toBeNull();
+    // 종료일만 고쳤는데 보정된 시작일이 그보다 늦으면 시작일로 맞춘다(D324). 여전히 예상이다
+    expect(get(40, edit({ end: target.endKr }))).toMatchObject({
+      start: addDays(start, 40),
+      end: addDays(start, 40),
+      estimated: true,
+    });
     // 시작일만 고친 예전 기록: 보정이 어느 쪽이든 데이터의 종료일 그대로
     for (const days of [40, -40])
       expect(get(days, edit({ start }))).toMatchObject({ start, end: target.endKr });
