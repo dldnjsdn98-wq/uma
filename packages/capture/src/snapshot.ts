@@ -27,19 +27,19 @@ export interface FrameKeeper {
 }
 
 interface KeeperDeps {
-  /** 우리 앱이 화면 앞에 있어 프레임에 앱이 찍혔을 수 있는지 */
-  appInFront: () => boolean;
+  /** 우리 앱이 화면 앞에 있는지. 프레임에 앱이 찍힐 일이 없으면 null */
+  appInFront: (() => boolean) | null;
   now: () => number;
   copy: (frame: Frame) => Promise<ImageBitmap>;
   encode: (image: ImageBitmap) => Promise<Blob>;
 }
 
 /**
- * 안드로이드의 전체 화면 공유는 단추를 누르러 앱을 열면 우리 앱을 찍는다. 화면 공유의 종류는 알 수 없어, 앱에 초점이 있는지로
- * 본다. 다른 플랫폼은 고른 창이나 화면을 그대로 준다
+ * 안드로이드의 전체 화면 공유는 단추를 누르러 앱을 열면 우리 앱을 찍는다. 공유의 종류는 알 수 없어 앱에 초점이 있는지로 본다
+ * (캡처 중에는 `visibilityState`가 늘 visible이다). 다른 플랫폼은 고른 창이나 화면을 그대로 준다
  */
-const appInFrontOf = (source: FrameSource) => () =>
-  source.kind === 'android' && document.hasFocus();
+const appInFrontOf = (source: FrameSource) =>
+  source.kind === 'android' ? () => document.hasFocus() : null;
 
 const copyFrame = async ({ pixels }: Frame): Promise<ImageBitmap> =>
   createImageBitmap(
@@ -71,8 +71,11 @@ export function createFrameKeeper(
   };
   type Held = { image: ImageBitmap; at: number };
   let last: Held | null = null;
-  /** 우리 앱일 수도 있어, 게임 화면으로 알아볼 때까지 미룬 프레임 */
-  let unsure: Held | null = null;
+  /**
+   * 우리 앱일 수도 있어 미룬 프레임. 게임 화면으로 알아보면 바로 남긴다. 못 알아본 화면(other)은 다음 프레임까지 앱이 앞에
+   * 나오지 않았을 때만 남긴다: 앱이 열리는 순간의 화면은 초점보다 먼저 올 수 있다
+   */
+  let unsure: (Held & { other: boolean }) | null = null;
   let closed = false;
   const drop = () => {
     unsure?.image.close();
@@ -82,23 +85,27 @@ export function createFrameKeeper(
     last?.image.close();
     last = held;
   };
+  const keepUnsure = () => {
+    if (unsure) keep(unsure);
+    unsure = null;
+  };
   return {
     async hold(frame) {
       if (closed) return;
-      drop();
       const at = now();
-      const ours = appInFront();
+      if (unsure?.other && !appInFront?.()) keepUnsure();
+      drop();
       const image = await copy(frame).catch(() => null);
       if (!image) return;
       if (closed) image.close();
-      else if (ours) unsure = { image, at };
+      else if (appInFront) unsure = { image, at, other: false };
       else keep({ image, at });
     },
     settle(kind) {
-      if (unsure && kind !== 'other') {
-        keep(unsure);
-        unsure = null;
-      } else drop();
+      if (!unsure) return;
+      if (kind !== 'other') keepUnsure();
+      else if (appInFront?.()) drop();
+      else unsure.other = true;
     },
     async save(put) {
       if (!last) return { status: 'none' };

@@ -3,14 +3,14 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Frame, FrameSource } from '@uma/schema/capture';
 import { createFrameKeeper, SNAPSHOT_MAX_AGE_MS } from './snapshot.ts';
 
-function setup() {
+function setup(android = false) {
   let time = 0;
   let front = false;
   const closed: number[] = [];
   const encode = vi.fn(async (image: ImageBitmap) => new Blob([String(image.width)]));
   const keeper = createFrameKeeper({ kind: 'display' } as FrameSource, {
     now: () => time,
-    appInFront: () => front,
+    appInFront: android ? () => front : null,
     copy: async (f) =>
       ({ width: f.index, height: 1, close: () => closed.push(f.index) }) as unknown as ImageBitmap,
     encode,
@@ -66,20 +66,37 @@ describe('지금 화면 저장', () => {
     expect(await s.keeper.save(s.put)).toEqual({ status: 'failed' });
   });
 
-  it('우리 앱이 앞에 있으면, 게임으로 알아본 프레임만 앞의 것과 바꾼다', async () => {
-    const s = setup();
-    await s.hold(1);
-    s.keeper.settle('training-hud');
-    s.inFront(true);
-    await s.hold(2);
-    s.keeper.settle('other');
-    // 분석이 실패해 화면 종류를 모르는 프레임
-    await s.hold(3);
-    await s.hold(4);
-    await s.keeper.save(s.put);
-    s.keeper.settle('training-event');
-    await s.keeper.save(s.put);
-    expect(await s.saved()).toEqual(['1', '4']);
-    expect(s.closed).toEqual([2, 3, 1]);
+  describe('안드로이드: 우리 앱이 찍힌 화면은 남기지 않는다', () => {
+    it('앱이 앞에 있으면, 게임으로 알아본 프레임만 앞의 것과 바꾼다', async () => {
+      const s = setup(true);
+      await s.hold(1);
+      s.keeper.settle('training-hud');
+      s.inFront(true);
+      await s.hold(2);
+      s.keeper.settle('other');
+      // 분석이 실패해 화면 종류를 모르는 프레임
+      await s.hold(3);
+      await s.hold(4);
+      await s.keeper.save(s.put);
+      s.keeper.settle('training-event');
+      await s.keeper.save(s.put);
+      expect(await s.saved()).toEqual(['1', '4']);
+      expect(s.closed).toEqual([2, 3, 1]);
+    });
+
+    it('못 알아본 게임 화면은 다음 프레임이 와야 남긴다: 앱이 열리는 순간의 화면은 초점보다 먼저 온다', async () => {
+      const s = setup(true);
+      await s.hold(1);
+      s.keeper.settle('other');
+      await s.hold(2); // 앱이 열리는 중이지만 아직 초점이 없다
+      s.keeper.settle('other');
+      s.inFront(true);
+      await s.keeper.save(s.put);
+      await s.hold(3);
+      s.keeper.settle('other');
+      await s.keeper.save(s.put);
+      expect(await s.saved()).toEqual(['1', '1']);
+      expect(s.closed).toEqual([2, 3]);
+    });
   });
 });
