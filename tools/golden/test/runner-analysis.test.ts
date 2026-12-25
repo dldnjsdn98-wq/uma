@@ -217,7 +217,7 @@ describe('스태미나(완료 기준 4)', () => {
     const runner = runnerOf({ skillIds: [before.skillId] });
     const { stamina } = analyzeRunner(runner, ctx);
     const c = ctx.course!;
-    // features/stamina의 toStaminaInput과 화면 기본값을 그대로 적은 것
+    // 온존 계산 화면의 입력과 기본값을 따로 적은 것(변환 함수를 쓰지 않는다)
     const expected = simulateStamina({
       course: {
         distance: c.length,

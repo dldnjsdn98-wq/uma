@@ -215,7 +215,6 @@ export interface StatProfile {
 /** '왜 이 등급인가' 근거. 문구는 UI가 code로 만든다 */
 export type GradeReason =
   | { code: 'required-user' }
-  | { code: 'required-guide' }
   | { code: 'guide' }
   | { code: 'excluded' }
   | { code: 'banned' }
