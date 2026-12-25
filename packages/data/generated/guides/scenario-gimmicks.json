@@ -402,22 +402,6 @@
       "checkedAt": "2026-12-14"
     },
     {
-      "id": "classic-camp-ticket",
-      "scenarioId": "mujinto",
-      "name": "클래식 합숙 전 섬 특훈권",
-      "timing": {
-        "kind": "turns",
-        "from": 35,
-        "to": 36
-      },
-      "choices": [
-        "남은 특훈권 모두 쓰기"
-      ],
-      "reason": "합숙 전에 쓰지 않으면 사라진다",
-      "source": "https://www.youtube.com/watch?v=N7NIjn1gxjs",
-      "checkedAt": "2026-12-25"
-    },
-    {
       "id": "plan-1",
       "scenarioId": "mujinto",
       "name": "건설 계획 1",
@@ -501,22 +485,6 @@
       "checkedAt": "2026-12-25"
     },
     {
-      "id": "senior-camp-ticket",
-      "scenarioId": "mujinto",
-      "name": "시니어 합숙 전 섬 특훈권",
-      "timing": {
-        "kind": "turns",
-        "from": 59,
-        "to": 60
-      },
-      "choices": [
-        "특훈권 1장 남기기"
-      ],
-      "reason": "남겨 두면 합숙 뒤에 3장을 쓸 수 있다",
-      "source": "https://www.youtube.com/watch?v=BxZTbWN2iM0",
-      "checkedAt": "2026-12-25"
-    },
-    {
       "id": "senior-link-skill",
       "scenarioId": "mujinto",
       "name": "시니어 전반 링크 스킬 이벤트",
@@ -532,23 +500,6 @@
       "reason": "「トレセンのススメ」(한국명 미확인). 링크 캐릭터면 상위 스킬",
       "source": "https://gametora.com/umamusume/design-your-island",
       "checkedAt": "2026-12-14"
-    },
-    {
-      "id": "ticket-use",
-      "scenarioId": "mujinto",
-      "name": "섬 특훈권 쓰는 때",
-      "timing": {
-        "kind": "turns",
-        "from": 3,
-        "to": 72
-      },
-      "choices": [
-        "바다의 집 전: 아끼지 않고 인연 쌓기",
-        "바다의 집 뒤: 우정 훈련 3명 이상일 때"
-      ],
-      "reason": "한 장만 가질 수 있다. 다음 특훈권을 받기 전에 쓴다",
-      "source": "https://www.youtube.com/watch?v=N7NIjn1gxjs",
-      "checkedAt": "2026-12-25"
     },
     {
       "id": "unique-lv-apr",
