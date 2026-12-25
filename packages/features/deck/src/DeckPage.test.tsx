@@ -3,6 +3,7 @@
 import { signal, type Signal } from '@preact/signals';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import type * as DeckDomain from '@uma/domain/deck';
 import { bestDeck, type DeckSearch } from '@uma/domain/deck';
 import type { TrainingEvent } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
@@ -56,7 +57,7 @@ vi.mock('@uma/workers', () => ({
 /** 화면에서 찾을 때만 살펴볼 양을 넘긴 것으로 한다 */
 const giveUp = vi.hoisted(() => ({ value: false }));
 vi.mock('@uma/domain/deck', async (original) => {
-  const real = await original<typeof import('@uma/domain/deck')>();
+  const real = await original<typeof DeckDomain>();
   return {
     ...real,
     designFactorDeck: (...args: Parameters<typeof real.designFactorDeck>) => {
@@ -267,7 +268,8 @@ describe('덱 화면 상태', () => {
         own[s.id] ? { ...s, hintSkills: [], eventSkills: own[s.id]! } : s,
       );
       const support = (id: string) => supports.find((s) => s.id === id);
-      load.mockResolvedValue({ ...data, catalog: { ...catalog, supports, support } });
+      const skillOptions = new Map([['30001', [['1'], ['4']]]]);
+      load.mockResolvedValue({ ...data, skillOptions, catalog: { ...catalog, supports, support } });
       ssr.value = new Map([
         ['30001', 4],
         ['30002', 4],
@@ -276,15 +278,18 @@ describe('덱 화면 상태', () => {
     const remembered = () => rememberShown.mock.lastCall![2] as Design;
     const coverage = () => screen.getAllByText(/^\d+\/\d+$/)[0]!.textContent;
 
-    /** 겹치는 카드 → 덱 → 덱 카드의 선택지까지 차례로 읽힐 때까지 */
-    const openAll = async () => {
+    /** 덱을 찾고, 덱 카드의 선택지가 `n`개 정해질 때까지 */
+    const openWith = async (n: number) => {
       await open();
-      for (let n = 0; n < 3; n++) await step(() => {});
+      await vi.waitFor(async () => {
+        await step(() => {});
+        expect(remembered().choices).toHaveLength(n);
+      });
     };
 
-    it('겹칠 수 있는 카드만 먼저 읽고, 덱에 든 카드의 선택지는 그 뒤에 읽는다', async () => {
-      await openAll();
-      expect(loadEvents.mock.calls.map(([ids]) => ids)).toEqual([['30001'], ['30002']]);
+    it('함께 얻는 스킬만 세고, 고를 선택지는 덱에 든 카드의 이벤트만 읽어 정한다', async () => {
+      await openWith(2);
+      expect(loadEvents.mock.calls.map(([ids]) => ids)).toEqual([['30001', '30002']]);
       // 스킬 1과 4는 함께 얻지 못한다: 1·2·3
       expect(coverage()).toBe('3/4');
       expect(screen.getAllByRole('button', { name: '선택지 1' })).toHaveLength(1);
@@ -305,28 +310,23 @@ describe('덱 화면 상태', () => {
         locked: ['30001', null, null, null, null, null],
         eventChoices: [saved],
       };
-      await openAll();
+      await openWith(2);
       expect(remembered().choices[0]).toEqual(saved);
       expect(remembered().slots[0]!.cardId).toBe('30001');
-      expect(remembered().choices).toHaveLength(2);
     });
 
-    it('설정을 바꿔 다시 읽는 동안 앞의 덱을 그대로 둔다', async () => {
-      await openAll();
-      loadEvents.mockReturnValue(new Promise(() => {}));
-      await step(() => void (state.value = { ...DEFAULT_DECK_STATE, required: ['4'] }));
-      expect(screen.queryByRole('status')).toBeNull();
-      expect(coverage()).toBe('3/4');
-    });
-
-    it('못 읽으면 알리고, 다시 시도하면 선택지를 반영한다', async () => {
+    it('이벤트를 못 읽어도 덱은 그대로고, 다시 시도하면 선택지가 붙는다', async () => {
       loadEvents.mockRejectedValueOnce(new Error('끊김'));
-      await open();
-      expect(coverage()).toBe('4/4');
+      await openWith(0);
+      expect(coverage()).toBe('3/4');
+      expect(remembered().choices).toEqual([]);
       expect(screen.getByRole('alert').textContent).toContain('이벤트 선택지를 불러오지 못했어요');
       await click('다시 시도');
       expect(screen.queryByRole('alert')).toBeNull();
-      expect(coverage()).toBe('3/4');
+      await vi.waitFor(async () => {
+        await step(() => {});
+        expect(remembered().choices).toHaveLength(2);
+      });
     });
   });
 

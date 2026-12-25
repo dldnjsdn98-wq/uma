@@ -8,7 +8,6 @@
  */
 import type { SupportType } from '@uma/schema/data';
 import type { StatWeights } from '@uma/schema/goal';
-import type { CardOption } from './event-options.ts';
 import {
   BALANCED_WEIGHTS,
   type DeckCandidate,
@@ -35,8 +34,6 @@ interface Gain extends Hit {
 }
 export interface PoolRow {
   card: DeckCandidate;
-  /** 이 카드를 쓰는 방법. 방법마다 줄을 따로 만든다. 자료가 없으면 null */
-  option: CardOption | null;
   hits: readonly Hit[];
   /** 체감을 적용하는 순서(가치 큰 순). 체감이 없으면 hits 그대로 */
   ranked: readonly Hit[];
@@ -145,27 +142,22 @@ export function planSearch(
   const required = uncovered.filter((s) => s.must).map((s) => s.id);
   const excludedCharacters = new Set(opts.excludedCharacters ?? []);
 
-  const rowOf = (card: DeckCandidate, option: CardOption | null, hits: readonly Hit[]) => ({
-    card,
-    option,
-    hits,
-    ranked: opts.diminishing
-      ? [...hits].sort((a, b) => b.value - a.value || a.skill.id.localeCompare(b.skill.id))
-      : hits,
-  });
+  /** 카드를 쓰는 방법(함께 얻는 스킬 묶음)마다 한 줄 */
   const rowsOf = (card: DeckCandidate): PoolRow[] =>
     (card.options?.length ? card.options : [null]).map((option) => {
-      const usable = option && new Set(option.skills);
-      return rowOf(
+      const hits = card.skills.flatMap(({ id, route }): Hit[] => {
+        const skill = !option || option.includes(id) ? skillMap.get(id) : undefined;
+        return skill
+          ? [{ skill, route, value: Math.max(0, skill.value) * routeFactor[route] }]
+          : [];
+      });
+      return {
         card,
-        option,
-        card.skills.flatMap(({ id, route }): Hit[] => {
-          const skill = !usable || usable.has(id) ? skillMap.get(id) : undefined;
-          return skill
-            ? [{ skill, route, value: Math.max(0, skill.value) * routeFactor[route] }]
-            : [];
-        }),
-      );
+        hits,
+        ranked: opts.diminishing
+          ? [...hits].sort((a, b) => b.value - a.value || a.skill.id.localeCompare(b.skill.id))
+          : hits,
+      };
     });
   const pool = candidates
     .filter((c) => c.characterId === null || !excludedCharacters.has(c.characterId))
@@ -371,7 +363,6 @@ function toRow(c: PickedChoice): DeckRow {
       value: g.gain,
       must: g.skill.must,
     })),
-    option: c.row.option,
     overlap: hits
       .filter((h) => !c.gains.some((g) => g.skill.id === h.skill.id))
       .map((h) => h.skill.id),

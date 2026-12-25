@@ -2,7 +2,6 @@
 import {
   DECK_CORE,
   designFactorDeck,
-  eventCardsFor,
   factorEligible,
   priorityTargets,
   type DesignInput,
@@ -15,11 +14,11 @@ import type {
   GuidesManifest,
   SupportPerformanceFile,
   SupportsFile,
-  TrainingEventsFile,
+  SupportSkillOptionsFile,
 } from '@uma/schema/data';
 import type { GoalPace } from '@uma/schema/goal';
 import { index, profileFor } from './goals.ts';
-import { readJson, tryRead } from './load.ts';
+import { readJson } from './load.ts';
 
 const supports = readJson<SupportsFile>('packages/data/generated/supports.json').items;
 const performance = readJson<SupportPerformanceFile>(
@@ -29,13 +28,11 @@ export const scenarios = readJson<{ cases: { ownedSsr: string[] }[] }>(
   'fixtures/golden/balanced-deck.json',
 ).cases.map((c) => c.ownedSsr);
 
-/** 카드 이벤트. 자료가 없는 카드는 null */
-const eventCache = new Map<string, TrainingEventsFile | null>();
-function eventsOf(id: string) {
-  if (!eventCache.has(id))
-    eventCache.set(id, tryRead(`packages/data/generated/events/support/${id}.json`));
-  return eventCache.get(id)?.items;
-}
+const skillOptions = new Map(
+  readJson<SupportSkillOptionsFile>('packages/data/generated/support-skill-options.json').items.map(
+    (o) => [o.id, o.options],
+  ),
+);
 
 /** 덱 화면과 같이 이벤트 선택지를 반영해 설계한다 */
 export function design(
@@ -49,15 +46,10 @@ export function design(
     index,
     basis: 'mine',
     ownership: ownershipOf(owned),
+    skillOptions,
     ...rest,
   };
-  const events = new Map(
-    eventCardsFor(input, profile).flatMap((id) => {
-      const list = eventsOf(id);
-      return list ? [[id, list] as const] : [];
-    }),
-  );
-  return designFactorDeck({ ...input, events }, profile);
+  return designFactorDeck(input, profile);
 }
 
 const GOALS: [string, GoalPace][] = [
@@ -66,7 +58,10 @@ const GOALS: [string, GoalPace][] = [
   ['cm39', '3'],
   ['cm39', '4'],
   ['loh12', '2'],
+  ['cm40', '1'],
+  ['cm40', '2'],
   ['cm40', '3'],
+  ['cm40', '4'],
   ['cm41', '1'],
   ['cm42', '2'],
   ['cm43', '4'],
@@ -195,16 +190,22 @@ const COMING: [string, GoalPace][] = [
   ['loh12', '2'],
 ];
 
+/** 공략이 적은 스킬 하나의 점수(나머지 핵심은 1) */
+export const GUIDE = 1000;
+
 /**
- * 핵심을 가장 많이 새로 주는 카드부터 고르는 단순한 탐색을, 첫 카드를 모두 바꿔 가며 돌린 최고(핵심 수).
+ * 핵심을 가장 많이 새로 주는 카드부터 고르는 단순한 탐색을, 첫 카드를 모두 바꿔 가며 돌린 최고 점수.
  * 추천 덱과 따로 만든 비교 기준이다
  */
 function greedyCore({ candidates, skills }: ReturnType<typeof design>): number {
-  const core = new Set(skills.filter((s) => s.core).map((s) => s.id));
+  // 공략이 적은 스킬 하나는 나머지 핵심을 모두 더한 것보다 앞선다
+  const core = new Map(skills.filter((s) => s.core).map((s) => [s.id, s.guide ? GUIDE : 1]));
+  const worth = (ids: Iterable<string>) => [...ids].reduce((n, id) => n + (core.get(id) ?? 0), 0);
   const plays = candidates.flatMap((card) =>
-    (card.options?.length ? card.options.map((o) => o.skills) : [card.skills.map((s) => s.id)]).map(
-      (ids) => ({ card, ids: ids.filter((id) => core.has(id)) }),
-    ),
+    (card.options?.length ? card.options : [card.skills.map((s) => s.id)]).map((ids) => ({
+      card,
+      ids: ids.filter((id) => core.has(id)),
+    })),
   );
   const fill = (first: (typeof plays)[number]) => {
     const got = new Set(first.ids);
@@ -214,14 +215,14 @@ function greedyCore({ candidates, skills }: ReturnType<typeof design>): number {
       for (const play of plays) {
         if (!play.card.owned && deck.some((p) => !p.card.owned)) continue;
         if (deck.some((p) => p.card.characterId === play.card.characterId)) continue;
-        const n = play.ids.filter((id) => !got.has(id)).length;
+        const n = worth(play.ids.filter((id) => !got.has(id)));
         if (n > (best?.n ?? 0)) best = { play, n };
       }
       if (!best) break;
       deck.push(best.play);
       for (const id of best.play.ids) got.add(id);
     }
-    return got.size;
+    return worth(got);
   };
   return Math.max(...plays.filter((p) => p.ids.length).map(fill));
 }
@@ -230,12 +231,13 @@ export interface CoverRow {
   goal: string;
   /** 보유 세트 번호(마지막은 출시된 SSR 전부) */
   owned: number;
+  /** 공략이 적은 스킬 수 × GUIDE + 나머지 핵심 수 */
   found: number;
   greedy: number;
   proven: boolean;
 }
 
-/** 목표 9개 × 보유 17세트(골든 16세트 + `today`까지 나온 SSR 전부)에서 추천 덱이 챙기는 핵심 수 */
+/** 목표 9개 × 보유 17세트(골든 16세트 + `today`까지 나온 SSR 전부)에서 추천 덱이 챙기는 핵심 */
 export function measureCover(today: string): CoverRow[] {
   const released = supports
     .filter((s) => s.rarity === 3 && (s.dates.krDate ?? s.dates.krEstimated ?? '9999') <= today)
@@ -249,7 +251,9 @@ export function measureCover(today: string): CoverRow[] {
       return {
         goal: `${id}/${pace}`,
         owned: k,
-        found: d.skills.filter((s) => s.core && d.covered.has(s.id)).length,
+        found: d.skills
+          .filter((s) => s.core && d.covered.has(s.id))
+          .reduce((n, s) => n + (s.guide ? GUIDE : 1), 0),
         greedy: greedyCore(d),
         proven: d.proven,
       };

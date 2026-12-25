@@ -102,6 +102,8 @@ export const UPPER_SHARE = 0.5;
 export interface GoalDeckSkill extends DeckSkill {
   /** 덱 핵심 대상(확보 리포트 대상) */
   core: boolean;
+  /** 공략 우선순위에 있는 핵심 대상 */
+  guide: boolean;
 }
 
 export interface GoalValueOptions extends GoalOverrides {
@@ -112,13 +114,13 @@ export interface GoalValueOptions extends GoalOverrides {
   /** 덱 핵심 대상 기준(기본 DECK_CORE) */
   core?: { ratio: number; top: number };
   /**
-   * 공략의 스킬 우선순위(흰 인자 대상 id, 앞이 높음). 주면 이 목록이 덱 핵심 대상이 되고
-   * 목표 점수 기준(ratio·top)은 쓰지 않는다. 비었거나 없으면 목표 점수 기준
+   * 공략의 스킬 우선순위(흰 인자 대상 id, 앞이 높음). 주면 이 목록이 먼저 덱 핵심 대상이 되고(top개까지),
+   * 모자란 만큼 목표 점수 순(ratio 이상)으로 채운다. 비었거나 없으면 목표 점수 기준만 쓴다
    */
   priority?: readonly string[];
 }
 
-/** 공략 우선순위 핵심 가치: 1위 = 최고 × boost, 꼴찌 = 그 절반(순위에 따라 고르게 줄임) */
+/** 공략 우선순위 핵심 가치: 1위 = 최고 × boost, 꼴찌 = 그 절반(순위에 따라 고르게 줄임). 채운 핵심은 꼴찌를 넘지 않는다 */
 export const PRIORITY_TAIL = 0.5;
 
 /**
@@ -155,15 +157,12 @@ export function goalSkillValues(
     return [{ v, must, base: Math.max(v.score, inherited) }];
   });
   const top = Math.max(0, ...rows.map((r) => r.base));
-  const core = new Set<string>(
-    rank.size
-      ? rank.keys()
-      : rows
-          .filter((r) => r.base > 0 && r.base >= top * ratio)
-          .sort((a, b) => b.base - a.base || a.v.skillId.localeCompare(b.v.skillId))
-          .slice(0, topN)
-          .map((r) => r.v.skillId),
-  );
+  const byScore = rows
+    .filter((r) => !rank.has(r.v.skillId) && r.base > 0 && r.base >= top * ratio)
+    .sort((a, b) => b.base - a.base || a.v.skillId.localeCompare(b.v.skillId))
+    .slice(0, topN - rank.size)
+    .map((r) => r.v.skillId);
+  const core = new Set<string>([...rank.keys(), ...byScore]);
   // 북마크는 사용자가 고른 것이라 핵심 대상에 넣는다(값이 있는 흰 인자 대상만)
   for (const r of rows) if (o.bookmarked?.has(r.v.skillId)) core.add(r.v.skillId);
   const unit = top > 0 ? top : 1;
@@ -174,7 +173,10 @@ export function goalSkillValues(
     const r = rank.get(v.skillId);
     if (r !== undefined)
       value = unit * DECK_CORE.boost * (1 - (PRIORITY_TAIL * r) / Math.max(1, rank.size - 1));
-    else if (core.has(v.skillId)) value = Math.sqrt(value * top) * DECK_CORE.boost;
+    else if (core.has(v.skillId)) {
+      value = Math.sqrt(value * top) * DECK_CORE.boost;
+      if (rank.size && !o.bookmarked?.has(v.skillId)) value *= PRIORITY_TAIL;
+    }
     if (o.duplicate?.has(v.skillId) && !must) value *= GOAL_DUPLICATE;
     return value > 0 || must
       ? [
@@ -183,6 +185,7 @@ export function goalSkillValues(
             value,
             must,
             core: must || core.has(v.skillId),
+            guide: r !== undefined,
             noDecay: must || core.has(v.skillId),
             category: v.category,
           },

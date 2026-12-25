@@ -2,14 +2,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   bestDeck,
-  type CardOption,
+  rowSkills,
   type DeckCandidate,
   type DeckSearchOptions,
   type DeckSkill,
 } from './index.ts';
 
 const FULL = { hint: 100, pt: 100, training: 100 };
-const option = (skills: string[]): CardOption => ({ skills, picks: [], unconfirmed: [] });
 function cand(
   id: string,
   options: string[][],
@@ -23,7 +22,7 @@ function cand(
     owned: true,
     step: 4,
     skills: [...new Set(options.flat())].map((s) => ({ id: s, route: 'event' })),
-    options: options.map(option),
+    options,
     perf: FULL,
     rentalPerf: FULL,
     ...over,
@@ -32,7 +31,7 @@ function cand(
 const core = (id: string, value = 1, must = false): DeckSkill => ({ id, value, must, core: true });
 const ids = (r: ReturnType<typeof bestDeck>) => r.slots.map((s) => s?.cardId ?? '');
 
-/** 필수 수, 핵심 수, 핵심 가치 합, 두 장 이상이 주는 핵심 수 */
+/** 필수 수, 공략 수, 핵심 수, 핵심 가치 합, 두 장 이상이 주는 핵심 수 */
 function scoreOf(
   decks: readonly (readonly string[])[],
   skills: readonly DeckSkill[],
@@ -43,6 +42,7 @@ function scoreOf(
   const got = skills.filter((s) => count.has(s.id) && !body.includes(s.id));
   return [
     got.filter((s) => s.must).length,
+    got.filter((s) => s.guide).length,
     got.length,
     got.reduce((n, s) => n + s.value, 0),
     got.filter((s) => count.get(s.id)! > 1).length,
@@ -60,7 +60,7 @@ function bruteForce(
   o: DeckSearchOptions,
 ) {
   const fixed = new Set(o.fixed?.map((f) => f.cardId));
-  let best = [-1, 0, 0, 0];
+  let best = [-1, 0, 0, 0, 0];
   const visit = (at: number, picked: { card: DeckCandidate; skills: readonly string[] }[]) => {
     if (at === cards.length) {
       if ([...fixed].some((id) => !picked.some((p) => p.card.id === id))) return;
@@ -78,7 +78,7 @@ function bruteForce(
     if (o.excludedCharacters?.includes(card.characterId!)) return;
     if (picked.some((p) => p.card.characterId === card.characterId)) return;
     if (!card.owned && picked.some((p) => !p.card.owned)) return;
-    for (const x of card.options!) visit(at + 1, [...picked, { card, skills: x.skills }]);
+    for (const x of card.options!) visit(at + 1, [...picked, { card, skills: x }]);
   };
   visit(0, []);
   return best;
@@ -102,7 +102,10 @@ describe('bestDeck', () => {
           perf: { hint: rand() * 100, pt: 0, training: 0 },
         }),
       );
-      const skills = names.map((id) => core(id, 1 + Math.floor(rand() * 9), rand() < 0.2));
+      const skills = names.map((id) => ({
+        ...core(id, 1 + Math.floor(rand() * 9), rand() < 0.2),
+        guide: rand() < 0.3,
+      }));
       // 고정 카드는 서로 부딪치지 않게 보유 카드 하나만
       const lock = cards.find((c) => c.owned && c.characterId !== 'c7');
       const o: DeckSearchOptions = {
@@ -112,7 +115,7 @@ describe('bestDeck', () => {
         fixed: rand() < 0.4 && lock ? [{ cardId: lock.id, slot: 0 }] : [],
       };
       const r = bestDeck(cards, skills, o);
-      const got = r.slots.flatMap((row) => (row?.option ? [row.option.skills] : []));
+      const got = r.slots.flatMap((row) => (row ? [rowSkills(row)] : []));
       expect(scoreOf(got, skills, [...o.covered!]), `#${n}`).toEqual(bruteForce(cards, skills, o));
       expect(r.proven).toBe(true);
       // 세는 스킬은 고른 선택지로 얻는 것뿐이다
@@ -129,16 +132,18 @@ describe('bestDeck', () => {
     expect(ids(r)).toEqual(['2']);
     const alone = bestDeck([cards[0]!], [core('a', 1), core('b', 9)], { slots: 1 });
     expect([...alone.covered]).toEqual(['b']);
-    expect(alone.slots[0]!.option!.skills).toEqual(['b']);
+    expect(rowSkills(alone.slots[0]!)).toEqual(['b']);
   });
 
-  it('필수 → 핵심 수 → 가치 → 두 장 이상 → 성능 순으로 견준다', () => {
+  it('필수 → 공략 → 핵심 수 → 가치 → 두 장 이상 → 성능 순으로 견준다', () => {
     const one = (cards: DeckCandidate[], skills: DeckSkill[], slots = 1) =>
       ids(bestDeck(cards, skills, { slots })).filter(Boolean);
     const all = [core('m', 1, true), core('a', 5), core('b', 5), core('c', 9)];
     expect(one([cand('1', [['a', 'b', 'c']]), cand('2', [['m']])], all)).toEqual(['2']);
     expect(one([cand('1', [['c']]), cand('2', [['a', 'b']])], all)).toEqual(['2']);
     expect(one([cand('1', [['a']]), cand('2', [['c']])], all)).toEqual(['2']);
+    const listed = { ...core('g', 1), guide: true };
+    expect(one([cand('1', [['a', 'b']]), cand('2', [['g']])], [...all, listed])).toEqual(['2']);
     const weak = { perf: { hint: 0, pt: 0, training: 0 } };
     expect(
       one([cand('1', [['a']]), cand('2', [[]]), cand('3', [['a']], weak)], all, 2).sort(),

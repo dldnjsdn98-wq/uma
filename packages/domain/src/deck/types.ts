@@ -2,7 +2,6 @@
 import type { SupportType } from '@uma/schema/data';
 import type { SkillCategory, StatWeights } from '@uma/schema/goal';
 import type { LimitBreakStep, PerfGroup } from '../support-perf/index.ts';
-import type { CardOption } from './event-options.ts';
 
 export type Route = 'hint' | 'event';
 export type PerfScores = Readonly<Record<PerfGroup, number | null>>;
@@ -19,10 +18,10 @@ export interface DeckCandidate {
   /** 이 카드가 주는 스킬(힌트·이벤트) */
   skills: readonly { id: string; route: Route }[];
   /**
-   * 함께 얻을 수 있는 스킬 묶음들(이벤트 선택지 충돌, `cardOptions`). 덱은 그중 하나로 쓴다.
+   * 함께 얻을 수 있는 스킬 묶음들(이벤트 선택지가 갈리는 카드). 덱은 그중 하나로 쓴다.
    * 없으면 `skills`를 모두 함께 얻는다고 본다
    */
-  options?: readonly CardOption[];
+  options?: readonly (readonly string[])[];
   /** 보유 카드로 쓸 때 상대 성능(내 돌파). 미보유면 null */
   perf: PerfScores | null;
   /** 대여(풀돌)로 쓸 때 상대 성능 */
@@ -40,6 +39,8 @@ export interface DeckSkill {
   noDecay?: boolean;
   /** 목표 핵심 대상(필수 다음 우선). `bestDeck`만 본다 */
   core?: boolean;
+  /** 핵심 대상 중 공략이 적은 스킬. 나머지 핵심보다 먼저 챙긴다 */
+  guide?: boolean;
 }
 
 export interface DeckWeights {
@@ -108,8 +109,6 @@ export interface DeckRow {
   gains: readonly SkillGain[];
   /** 이미 다른 카드·본체로 얻는 스킬 */
   overlap: readonly string[];
-  /** 이 카드를 쓰는 방법(고를 이벤트 선택지). 후보에 `options`가 없으면 null */
-  option: CardOption | null;
   parts: Readonly<Record<'skill' | PerfGroup, number | null>>;
   total: number;
   sameType: number;

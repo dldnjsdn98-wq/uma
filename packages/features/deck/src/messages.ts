@@ -64,10 +64,11 @@ export const m = {
     deck: '덱 점수',
     deckHelp: '덱 6장이 주는 목표 스킬 가치와 성능의 합이에요. 같은 목표에서 덱끼리 비교할 때 써요',
     coverageHelp: '목표의 필수·핵심 스킬 중 이 덱과 인자작 대상 본체로 얻는 비율',
-    guideHelp: (name: string, source: 'guide' | 'lists') =>
-      `‘${name}’의 ${source === 'guide' ? '스킬 우선순위' : '필수·추천 순서'}를 덱 대상으로 써요. 금색 스킬은 하위 흰 스킬로 바꿔요`,
+    guideHelp: (name: string, source: 'guide' | 'lists', filled: boolean) =>
+      `‘${name}’의 ${source === 'guide' ? '스킬 우선순위' : '필수·추천 순서'}를 먼저 챙겨요. 금색 스킬은 하위 흰 스킬로 바꿔요${filled ? '. 나머지는 목표 점수가 높은 스킬이에요' : ''}`,
   },
-  guideBasis: '공략 기준',
+  guideCount: (covered: number, all: number) => `공략 ${covered}/${all}`,
+  guideSkill: '공략',
   guideFallback: '공략',
   slot: {
     rental: '대여',

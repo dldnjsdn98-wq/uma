@@ -117,6 +117,7 @@ function MissingLine({ t, ...line }: LineProps & { t: TargetSkill }) {
       <span class="uma-strong">{skillName(line.data, t.skillId)}</span>
       {/* 대상은 모두 핵심이라 필수만 표시한다 */}
       {t.must && <Badge tone="accent">{m.grades.required}</Badge>}
+      {t.guide && <Badge icon="map">{m.guideSkill}</Badge>}
       <Badge {...missingLook(t.status)}>{m.status[t.status]}</Badge>
       <CardLinks {...line} cards={t.cards} />
     </li>

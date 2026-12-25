@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { DeckSearch, DeckSearchResult } from '@uma/domain/deck';
 import { ownership } from '@uma/feature-collection/selectors';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
@@ -8,14 +8,7 @@ import { todayKst } from '@uma/runtime';
 import { createWorkerClient } from '@uma/workers';
 import { deckState } from './actions.ts';
 import type { DeckData } from './data.ts';
-import {
-  computeDesign,
-  deckChoices,
-  eventCards,
-  pickCards,
-  type Design,
-  type DesignContext,
-} from './model.ts';
+import { computeDesign, deckChoices, pickCards, type Design, type DesignContext } from './model.ts';
 import { useSupportEvents } from './useSupportEvents.ts';
 
 /** 지금 목표·보유·설정. 아직 없는 입력이 있으면 null */
@@ -88,44 +81,35 @@ function useFullSearch(first: Design | null, exact: boolean): DeckSearchResult |
 }
 
 export interface ShownDesign {
-  /** 설계에 쓴 입력(읽은 이벤트 포함) */
   ctx: DesignContext;
   design: Design;
-  /** 이벤트 선택지를 못 읽어 선택지가 겹치는지 모르고 설계했으면, 다시 읽기 */
+  /** 덱 카드의 이벤트 선택지를 못 읽었으면, 다시 읽기 */
   retryEvents: (() => void) | null;
 }
 
-/**
- * 지금 목표·보유·설정으로 설계한 덱. 이벤트 선택지를 먼저 읽어 함께 얻을 수 있는 스킬만 센다.
- * 설정을 바꿔 이벤트를 더 읽는 동안은 앞의 덱을 그대로 준다(열어 둔 상세가 닫히지 않게)
- */
+/** 지금 목표·보유·설정으로 설계한 덱. 고를 이벤트 선택지는 덱에 든 카드의 이벤트를 읽은 뒤에 붙는다 */
 export function useDesign(data: DeckData | undefined): ShownDesign | null {
-  const base = useContext(data);
-  const near = useSupportEvents(useMemo(() => (base ? eventCards(base) : []), [base]));
-  const ctx = useMemo(
-    () => (base && (near.events || near.error) ? { ...base, events: near.events?.byCard } : null),
-    [base, near.events, near.error],
-  );
+  const ctx = useContext(data);
   const first = useMemo(() => (ctx ? computeDesign(ctx) : null), [ctx]);
   const found = useFullSearch(first, ctx?.state.weighting === 'goal');
   const design = useMemo(
     () => (ctx && found ? computeDesign(ctx, found) : first),
     [ctx, first, found],
   );
-  // 겹칠 것이 없는 카드는 덱에 든 뒤에 고를 선택지를 읽는다
-  const far = useSupportEvents(
+  const { events, error, retry } = useSupportEvents(
     useMemo(() => (ctx && design ? pickCards(ctx, design) : []), [ctx, design]),
   );
-  const shown = useMemo(() => {
-    if (!ctx || !design) return null;
-    const events = new Map([...(ctx.events ?? []), ...(far.events?.byCard ?? [])]);
-    return {
-      ctx,
-      design: { ...design, choices: deckChoices(ctx, design, events) },
-      retryEvents: near.error ? near.retry : null,
-    };
-  }, [ctx, design, far.events, near.error]);
-  const last = useRef<ShownDesign | null>(null);
-  if (shown || !base) last.current = shown;
-  return last.current;
+  return useMemo(
+    () =>
+      ctx && design
+        ? {
+            ctx,
+            design: events
+              ? { ...design, choices: deckChoices(ctx, design, events.byCard) }
+              : design,
+            retryEvents: error ? retry : null,
+          }
+        : null,
+    [ctx, design, events, error],
+  );
 }

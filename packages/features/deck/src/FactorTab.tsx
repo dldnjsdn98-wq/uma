@@ -1,4 +1,5 @@
 import type { RefObject } from 'preact';
+import type { TargetSkill } from '@uma/domain/deck';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
 import { listedCards } from '@uma/feature-collection/selectors';
@@ -110,6 +111,9 @@ function Summary({ data, design }: { data: DesignContext['data']; design: Design
   // 못 찾아도 내부 키는 보이지 않는다
   const guideName = data.guides.find((g) => g.key === guide?.guideKey)?.title ?? m.guideFallback;
   const requiredTotal = design.required.length;
+  const { targets } = design.coverage;
+  const listed = targets.filter((t) => t.guide);
+  const isCovered = (t: TargetSkill) => t.status === 'deck' || t.status === 'body';
   return (
     <StatRow>
       <Stat
@@ -120,12 +124,16 @@ function Summary({ data, design }: { data: DesignContext['data']; design: Design
             {m.coverageValue(design.coverage.covered, design.coverage.targets.length)}
             {guide && (
               <Badge tone="accent" icon="map">
-                {m.guideBasis}
+                {m.guideCount(listed.filter(isCovered).length, listed.length)}
               </Badge>
             )}
           </span>
         }
-        help={guide ? m.stat.guideHelp(guideName, guide.prioritySource) : m.stat.coverageHelp}
+        help={
+          guide
+            ? m.stat.guideHelp(guideName, guide.prioritySource, listed.length < targets.length)
+            : m.stat.coverageHelp
+        }
         accent
       />
       {requiredTotal > 0 && (
@@ -170,6 +178,7 @@ export function FactorTab({
         <CasesPanel ctx={ctx} design={design} />
       </Collapsible>
       <Summary data={data} design={design} />
+      <DeckCards ctx={ctx} design={design} selected={selected} onPick={setSelected} />
       {retryEvents && (
         <div class="deck-row" role="alert">
           {cm.failed}
@@ -178,7 +187,6 @@ export function FactorTab({
           </Button>
         </div>
       )}
-      <DeckCards ctx={ctx} design={design} selected={selected} onPick={setSelected} />
       <RequiredSkills ctx={ctx} design={design} onPick={setSelected} />
       <ExcludedSkills ctx={ctx} />
       <Collapsible title={m.tree.title}>

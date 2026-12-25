@@ -20,6 +20,7 @@ import { bestDeck } from './best-deck.ts';
 import { cardOptions, type EventCard, type EventPick } from './event-options.ts';
 import type {
   DeckCandidate,
+  DeckRow,
   DeckSearchOptions,
   DeckSearchResult,
   DeckSkill,
@@ -134,10 +135,10 @@ export interface DesignInput extends CandidateInput {
    * 있으면 덱 핵심 대상을 이 목록으로 정한다. 흰 인자 대상이 아닌 스킬(금색)은 그 하위 흰 스킬로 바꾼다
    */
   guidePriority?: readonly string[];
-  /** 카드 id → 이벤트. 있는 카드는 함께 얻을 수 있는 선택지로만 스킬을 센다(`eventCardsFor`) */
-  events?: ReadonlyMap<string, readonly TrainingEvent[]>;
-  /** 카드 id → 이미 고르기로 정한 선택지(이벤트 id → 선택지) */
-  decided?: ReadonlyMap<string, ReadonlyMap<string, number>>;
+  /** 이벤트 선택지가 갈리는 카드 → 함께 얻는 스킬 묶음들(supportSkillOptions). 없는 카드는 모두 함께 얻는다 */
+  skillOptions?: ReadonlyMap<string, readonly (readonly string[])[]>;
+  /** 카드 id → 이미 고르기로 정한 선택지가 주는 스킬 */
+  chosenSkills?: ReadonlyMap<string, readonly string[]>;
 }
 
 /**
@@ -233,6 +234,8 @@ export interface TargetSkill {
   skillId: string;
   grade: SkillGrade;
   must: boolean;
+  /** 공략이 적은 스킬 */
+  guide: boolean;
   status: TargetStatus;
   /** 얻는 카드(덱 안) 또는 후보 카드(덱 밖) */
   cards: readonly { cardId: string; route: Route }[];
@@ -391,23 +394,29 @@ function deckSkills(input: DesignInput, profile: GoalProfile) {
   return { eligible, must, targets, skills };
 }
 
-/** 이벤트로만 주는, 덱이 챙길 스킬 */
-const eventOnlyOf = (card: EventCard, wanted: ReadonlySet<string>) =>
-  card.eventSkills.filter((id) => wanted.has(id) && !card.hintSkills.includes(id));
-
 /**
- * 추천 덱을 찾기 전에 이벤트 선택지를 읽어야 하는 카드: 이벤트로만 주는 대상 스킬이 둘 이상이라
- * 선택지가 겹칠 수 있는 카드, 그리고 고를 선택지를 이미 정한 카드. 하나뿐이면 언제나 얻을 수 있다
+ * 이 카드로 함께 얻을 수 있는 원하는 스킬 묶음들(다른 묶음에 포함되는 것은 뺀다).
+ * `groups`는 이벤트로만 주는 스킬의 묶음(supportSkillOptions)이고, 힌트로 주는 스킬은 언제나 함께 얻는다.
+ * `chosen`(이미 정한 선택지가 주는 스킬)을 모두 주는 묶음이 있으면 그 안에서만 고른다
  */
-export function eventCardsFor(input: DesignInput, profile: GoalProfile): string[] {
-  const { skills, targets } = deckSkills(input, profile);
-  const wanted = new Set([...skills, ...targets].map((s) => s.id));
-  return candidatePool(input)
-    .filter((s) => {
-      const n = eventOnlyOf(s, wanted).length;
-      return n > 1 || (n === 1 && !!input.decided?.has(s.id));
-    })
-    .map((s) => s.id);
+function skillGroups(
+  card: EventCard,
+  groups: readonly (readonly string[])[],
+  wanted: ReadonlySet<string>,
+  chosen: readonly string[] = [],
+): string[][] {
+  const kept = groups.filter((g) => chosen.every((id) => g.includes(id)));
+  const hints = card.hintSkills.filter((id) => wanted.has(id));
+  const sets = (kept.length ? kept : groups).map((g) => [
+    ...hints,
+    ...g.filter((id) => wanted.has(id)),
+  ]);
+  return sets.filter(
+    (a, i) =>
+      !sets.some(
+        (b, j) => i !== j && a.every((id) => b.includes(id)) && (b.length > a.length || j < i),
+      ),
+  );
 }
 
 /** 덱을 찾는 데 필요한 것만 모은 값. 그대로 Worker에 넘길 수 있다 */
@@ -430,10 +439,12 @@ export function designFactorDeck(
   const wanted = new Set([...skills, ...targets].map((s) => s.id));
   const cards = new Map(candidatePool(input).map((s) => [s.id, s]));
   const candidates = buildCandidates(input).map((c): DeckCandidate => {
-    const events = input.events?.get(c.id);
-    return events
-      ? { ...c, options: cardOptions(cards.get(c.id)!, events, wanted, input.decided?.get(c.id)) }
-      : c;
+    const groups = input.skillOptions?.get(c.id);
+    if (!groups) return c;
+    const chosen = input.chosenSkills
+      ?.get(c.id)
+      ?.filter((id) => !cards.get(c.id)!.hintSkills.includes(id));
+    return { ...c, options: skillGroups(cards.get(c.id)!, groups, wanted, chosen) };
   });
   const fixedWeights = input.weighting === 'fixed';
   const options: DeckSearchOptions = {
@@ -466,6 +477,12 @@ export function designFactorDeck(
   };
 }
 
+/** 덱 카드로 세는 스킬(새로 얻는 것과 다른 카드·본체와 겹치는 것) */
+export const rowSkills = (row: Pick<DeckRow, 'gains' | 'overlap'>) => [
+  ...row.gains.map((g) => g.skillId),
+  ...row.overlap,
+];
+
 /**
  * 추천 덱의 카드마다 고를 이벤트 선택지(순서대로). 덱이 세는 스킬을 모두 주는 방법을 고른다.
  * 이벤트 자료가 없는 카드는 없다
@@ -473,18 +490,21 @@ export function designFactorDeck(
 export function deckPicks(
   slots: DeckSearchResult['slots'],
   supports: readonly (EventCard & { id: string })[],
-  events: DesignInput['events'],
-  decided?: DesignInput['decided'],
+  events: ReadonlyMap<string, readonly TrainingEvent[]>,
+  chosenSkills?: DesignInput['chosenSkills'],
 ): Map<string, readonly EventPick[]> {
   const cards = new Map(supports.map((s) => [s.id, s]));
   return new Map(
     slots.flatMap((row) => {
-      const list = row && events?.get(row.cardId);
+      const list = row && events.get(row.cardId);
       if (!list) return [];
-      const ids = new Set([...row.gains.map((g) => g.skillId), ...row.overlap]);
-      const option = cardOptions(cards.get(row.cardId)!, list, ids, decided?.get(row.cardId)).find(
-        (o) => o.skills.length === ids.size,
+      const counted = rowSkills(row);
+      const options = cardOptions(
+        cards.get(row.cardId)!,
+        list,
+        new Set([...counted, ...(chosenSkills?.get(row.cardId) ?? [])]),
       );
+      const option = options.find((o) => counted.every((id) => o.skills.includes(id)));
       return option ? [[row.cardId, option.picks] as const] : [];
     }),
   );
@@ -535,6 +555,7 @@ export function coverageReport(
       skillId: t.id,
       grade: t.must ? 'required' : 'core',
       must: t.must,
+      guide: t.guide,
       status,
       cards: shown.map((p) => ({ cardId: p.card.id, route: p.route })),
     });

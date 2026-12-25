@@ -1,9 +1,9 @@
 /**
  * 목표 기반 추천 덱: 핵심 스킬을 가장 많이 챙기는 6장을 찾는다.
  *
- * 견주는 순서: 필수 확보 수 → 핵심 확보 수 → 챙긴 핵심의 가치 합 → 두 장 이상이 주는 핵심의 수 → 가중 합계(성능).
- * 앞의 넷은 완전 탐색(cover.ts)이라 더 나은 덱이 없다(`proven`). 가중 합계는 카드를 놓는 순서에 따라 값이 달라져
- * 상한을 세울 수 없으므로, 앞의 넷을 지키면서 카드를 한 장씩 바꿔 더 오르지 않을 때까지 올린다.
+ * 견주는 순서: 필수 수 → 공략이 적은 스킬 수 → 핵심 수 → 챙긴 핵심의 가치 합 → 두 장 이상이 주는 핵심의 수
+ * → 가중 합계(성능). 앞의 다섯은 완전 탐색(cover.ts)이라 더 나은 덱이 없다(`proven`). 가중 합계는 카드를 놓는 순서에 따라 값이 달라져
+ * 상한을 세울 수 없으므로, 앞의 다섯을 지키면서 카드를 한 장씩 바꿔 더 오르지 않을 때까지 올린다.
  */
 import { bestCover, type Play } from './cover.ts';
 import {
@@ -36,18 +36,21 @@ interface Scale {
 function scaleOf(plan: SearchPlan): Scale {
   const required = new Set(plan.required);
   const core = new Map(plan.core.map((s) => [s.id, s.value]));
+  const guide = new Set(plan.core.filter((s) => s.guide).map((s) => s.id));
   const ids = [...new Set([...required, ...core.keys()])];
   const top = Math.max(1e-9, ...core.values());
-  // 뒤 순서부터: 두 장 이상(하나에 1) < 가치 < 핵심 수 < 필수 수
+  // 뒤 순서부터: 두 장 이상(하나에 1) < 가치 < 핵심 수 < 공략 수 < 필수 수
   const perValue = ids.length + 1;
   const values = ids.map((id) => Math.round((Math.max(0, core.get(id) ?? 0) / top) * VALUE_STEPS));
   const perCore = perValue * (values.reduce((a, b) => a + b, 0) + 1);
-  const perRequired = perCore * (ids.length + 1);
+  const perGuide = perCore * (ids.length + 1);
+  const perRequired = perGuide * (guide.size + 1);
   return {
     at: new Map(ids.map((id, i) => [id, i])),
     first: ids.map(
       (id, i) =>
         (required.has(id) ? perRequired : 0) +
+        (guide.has(id) ? perGuide : 0) +
         (core.has(id) ? perCore : 0) +
         values[i]! * perValue +
         1,

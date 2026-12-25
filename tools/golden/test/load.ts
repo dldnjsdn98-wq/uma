@@ -26,7 +26,7 @@ export const factorFiles = () => ({
   catalog: readJson<FactorCatalogFile>('packages/data/generated/factor-catalog.json'),
 });
 
-export const tryRead = <T>(rel: string): T | null => {
+const tryRead = <T>(rel: string): T | null => {
   try {
     return readJson<T>(rel);
   } catch {

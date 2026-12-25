@@ -473,7 +473,7 @@ describe('goalSkillValues', () => {
     expect(v.find((s) => s.id === 'x')).toMatchObject({ core: false, value: 5 });
   });
 
-  it('공략 우선순위가 있으면 그 목록이 핵심 대상이고 순위대로 가치가 줄어든다', () => {
+  it('공략 우선순위가 먼저 핵심 대상이 되고, 모자란 만큼 목표 점수 순으로 채운다', () => {
     const p2 = profile([
       valuation('a', 10),
       valuation('b', 1),
@@ -485,9 +485,21 @@ describe('goalSkillValues', () => {
     // 공략이 고른 c는 정적 판정이 부적합이어도 대상
     expect(by.c).toMatchObject({ core: true, value: 10 * DECK_CORE.boost });
     expect(by.b).toMatchObject({ core: true, value: 10 * DECK_CORE.boost * (1 - PRIORITY_TAIL) });
-    // 목표 점수가 높아도 공략에 없으면 핵심이 아니다
-    expect(by.a!.core).toBe(false);
-    expect(by.d!.core).toBe(false);
+    expect([by.c!.guide, by.b!.guide]).toEqual([true, true]);
+    // 채운 핵심은 공략의 마지막 순위보다 가치가 높지 않다
+    expect(by.a).toMatchObject({ core: true, guide: false, value: by.b!.value });
+    expect(by.d!.core).toBe(true);
+    expect(by.d!.value).toBeLessThan(by.b!.value);
+    // 북마크는 사용자가 고른 것이라 줄이지 않는다
+    const marked = goalSkillValues(p2, () => true, { priority: ['c'], bookmarked: new Set(['a']) });
+    expect(marked.find((s) => s.id === 'a')!.value).toBe(10 * DECK_CORE.boost);
+    // 정한 수까지만 채우고, 공략이 다 채우면 공략만 쓴다
+    const cores = (top: number) =>
+      goalSkillValues(p2, () => true, { priority: ['c', 'b'], core: { ratio: 0.2, top } })
+        .filter((s) => s.core)
+        .map((s) => s.id);
+    expect(cores(3)).toEqual(['a', 'b', 'c']);
+    expect(cores(2)).toEqual(['b', 'c']);
   });
 
   it('공략 우선순위의 금색 스킬은 하위 흰 스킬로 바꾼다', () => {

@@ -12,7 +12,6 @@ import {
   acquisition,
   deckPicks,
   designFactorDeck,
-  eventCardsFor,
   extraCandidates,
   factorBenefit,
   factorEligible,
@@ -25,6 +24,7 @@ import {
   type FactorBenefit,
   type FactorDeckResult,
   routeDelta,
+  rowSkills,
   type OwnershipLookup,
   type RouteDelta,
   type RequiredState,
@@ -51,8 +51,6 @@ export interface DesignContext {
   /** 스킬 도감의 필수·북마크 */
   skillRequired: ReadonlySet<string>;
   skillBookmarks: ReadonlySet<string>;
-  /** 카드 id → 이벤트(`eventCards`). 없는 카드는 이벤트 스킬을 모두 얻는다고 본다 */
-  events?: SupportEvents['byCard'];
 }
 
 export interface Design extends FactorDeckResult {
@@ -62,7 +60,7 @@ export interface Design extends FactorDeckResult {
   /** 가계도 계획의 목표 스킬(있으면) */
   targetSkills: readonly string[];
   extra: readonly ExtraCandidate[];
-  /** 덱 카드에서 고를 이벤트 선택지(`deckChoices`) */
+  /** 덱 카드에서 고를 이벤트 선택지. 이벤트를 읽기 전에는 고정한 카드에서 정해 둔 것뿐이다(`deckChoices`) */
   choices: readonly DeckEventChoice[];
   /** 필수(도감 + 덮어쓰기 + 계획). 인자작에서 뺀 스킬은 없다 */
   mustSkills: ReadonlySet<string>;
@@ -88,11 +86,10 @@ function mainRoutes(ctx: Pick<DesignContext, 'data' | 'profile' | 'state'>) {
   return acquisition(supports, runner);
 }
 
-/** 저장한 이벤트 선택지 중 사용자가 정한 것: 카드 → 이벤트 → 선택지 */
-const decidedChoices = ({ eventChoices }: DeckState) => {
-  const out = new Map<string, Map<string, number>>();
-  for (const c of eventChoices)
-    if (!c.auto) out.set(c.cardId, (out.get(c.cardId) ?? new Map()).set(c.eventId, c.choiceIndex));
+/** 고정한 카드에서 정해 둔 선택지가 주는 스킬: 카드 → 스킬 */
+const chosenSkills = ({ eventChoices }: DeckState) => {
+  const out = new Map<string, string[]>();
+  for (const c of eventChoices) out.set(c.cardId, [...(out.get(c.cardId) ?? []), ...c.skillIds]);
   return out;
 };
 
@@ -162,24 +159,20 @@ function designInput(ctx: DesignContext) {
       ),
       budget: SCREEN_BUDGET,
     },
-    events: ctx.events,
-    decided: decidedChoices(state),
+    skillOptions: data.skillOptions,
+    chosenSkills: chosenSkills(state),
   };
   return { input, guide, trainee, targetSkills, required, bookmarked, excluded };
 }
 
-/** 추천 덱을 찾기 전에 이벤트 선택지를 읽어야 하는 카드 */
-export const eventCards = (ctx: DesignContext) =>
-  eventCardsFor(designInput(ctx).input, ctx.profile);
-
-/** 덱에 든 카드 중 고를 선택지를 아직 읽지 않은 카드 */
-export const pickCards = ({ data, events }: DesignContext, { slots }: Pick<Design, 'slots'>) =>
+/** 덱에 든 카드 중 고를 이벤트 선택지가 있는 카드 */
+export const pickCards = (
+  { data }: Pick<DesignContext, 'data'>,
+  { slots }: Pick<Design, 'slots'>,
+) =>
   slots.flatMap((row) => {
-    if (!row || events?.has(row.cardId)) return [];
-    const byEvent = [...row.gains.filter((g) => g.route === 'event').map((g) => g.skillId)];
-    const card = data.catalog.support(row.cardId)!;
-    byEvent.push(...row.overlap.filter((id) => !card.hintSkills.includes(id)));
-    return byEvent.length ? [row.cardId] : [];
+    const card = row && data.catalog.support(row.cardId);
+    return card && rowSkills(row).some((id) => !card.hintSkills.includes(id)) ? [card.id] : [];
   });
 
 /** `found`는 Worker가 끝까지 찾은 덱(`search.ts`) */
@@ -194,7 +187,7 @@ export function computeDesign(ctx: DesignContext, found?: DeckSearchResult): Des
     mustSkills: new Set([...required, ...targetSkills].filter((x) => !excluded.has(x))),
     bookmarkSkills: bookmarked,
     excludedSkills: excluded,
-    choices: deckChoices(ctx, result, ctx.events ?? new Map()),
+    choices: ctx.state.eventChoices,
     extra: extraCandidates(result, result.candidates, result.skills, {
       traineeCharacterId: trainee?.characterId ?? null,
     }),
@@ -230,7 +223,7 @@ export function deckChoices(
   events: SupportEvents['byCard'],
 ): DeckEventChoice[] {
   const saved = state.eventChoices;
-  const picks = deckPicks(slots, data.catalog.supports, events, decidedChoices(state));
+  const picks = deckPicks(slots, data.catalog.supports, events, chosenSkills(state));
   const known = new Set(saved.map((c) => `${c.cardId}/${c.eventId}`));
   return [
     ...saved,
@@ -304,8 +297,7 @@ export function compareRows(
   const targets = new Map(design.targets.map((t) => [t.id, t]));
   /** 덱에서 고를 선택지로는 받지 못하는 목표 스킬 */
   const missed = (cardId: string, id: string) => {
-    const row = rows.get(cardId)!;
-    return targets.has(id) && !row.overlap.includes(id) && !row.gains.some((g) => g.skillId === id);
+    return targets.has(id) && !rowSkills(rows.get(cardId)!).includes(id);
   };
   const factor = acquisition(
     [...rows.keys()].flatMap((cardId) => {

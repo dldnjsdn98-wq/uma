@@ -204,13 +204,11 @@ function trimChain(
 /**
  * 카드 한 장으로 함께 챙길 수 있는 스킬 묶음들. 원하는 스킬이 없으면 빈 목록.
  * `events`가 없으면(자료 없음) 이벤트 스킬을 모두 "선택지 미확인"으로 둔다.
- * `decided`(이벤트 id → 선택지)에 있는 이벤트는 그 선택지만 본다(자료에 없는 선택지면 무시).
  */
 export function cardOptions(
   card: EventCard,
   events: readonly TrainingEvent[] | null | undefined,
   wanted: ReadonlySet<string>,
-  decided?: ReadonlyMap<string, number>,
 ): CardOption[] {
   const hints = new Set(card.hintSkills.filter((id) => wanted.has(id)));
   // 힌트로도 주는 스킬은 선택지에 매이지 않는다
@@ -235,15 +233,9 @@ export function cardOptions(
   const deciding = [...new Set([...premises.values()].flat().map((p) => p.step))];
   const steps = new Set(chain.map(({ step }) => step));
 
-  const branchesFor = (event: TrainingEvent, step: number | null, chained: boolean) => {
-    const all = branchesOf(event, step, chained, eventOnly);
-    const picked = all.filter((b) => b.pick.choiceIndex === decided?.get(event.id));
-    return picked.length ? picked : all;
-  };
-
   let paths = [START];
   for (const { event, step } of chain) {
-    const branches = branchesFor(event, step, true);
+    const branches = branchesOf(event, step, true, eventOnly);
     const next = (p: Path) => {
       const open = p.alive ? branches.filter((b) => isOpen(p, b, steps)) : [];
       return open.length ? open.map((b) => take(p, b)) : [p];
@@ -255,7 +247,7 @@ export function cardOptions(
     paths.map((p) => ({ ...p, picks: trimChain(p.picks, breakable, premises), alive: true })),
   );
   for (const { event, step } of list.filter((e) => e.order === null)) {
-    const branches = branchesFor(event, step, false).filter((b) => b.pick.skills.length);
+    const branches = branchesOf(event, step, false, eventOnly).filter((b) => b.pick.skills.length);
     if (branches.length) paths = maximal(paths.flatMap((p) => branches.map((b) => take(p, b))));
   }
 
