@@ -168,7 +168,8 @@ function DeckForm({ initial, onClose, onSave }: Omit<DeckDialogProps, 'open'>) {
     const o = sources.find((x) => x.value === value);
     if (!o) return;
     setDeck((d) => applySource(d, o.source, deckSelection.value, plannerTrainings.value));
-    setLinks(planParentLinks(o.source, plannerTrainings.value));
+    // 덱은 부모를 바꾸지 않는다: 가계도에서 불러온 연결을 그대로 둔다(D247)
+    if (o.source.kind === 'plan') setLinks(planParentLinks(o.source, plannerTrainings.value));
     setChoices((cur) => sourceChoices(o.source, deckSelection.value) ?? cur);
     setSlot(null);
   };

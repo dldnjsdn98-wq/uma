@@ -23,28 +23,41 @@ export interface NewRunWatch<T extends { body: Hud }> {
   frame(onHud: boolean, now: number): T[] | null;
   /** 새 육성인지 기다리는 중(마지막 HUD를 적지 않음) */
   waiting(): boolean;
-  /** 사용자가 되돌림: 새 육성으로 보이는 HUD가 이어지는 동안은 다시 넘어가지 않는다 */
-  dismiss(): void;
+  /** 사용자가 이 기록으로 되돌림: 새 육성으로 보이는 HUD가 이어지는 동안은 다시 넘어가지 않는다 */
+  dismiss(session: string): void;
 }
 
 const turnOf = ({ body }: { body: Hud }) => hudTurn(body) ?? 0;
 
 export function newRunWatch<T extends { body: Hud }>(
   evidence: (hud: Hud) => 'yes' | 'unsure' | 'no',
+  /** 지금 기록. 기다리던 것과 되돌린 표시는 그 기록에만 해당한다(2-B3) */
+  session: () => string | null,
 ): NewRunWatch<T> {
   let held: { x: T; at: number } | null = null;
-  let dismissed = false;
+  /** 되돌린 기록 */
+  let undone: string | null = null;
   /** 값을 확인하지 못해 적지 않은 HUD가 마지막이다 */
   let unsure = false;
+  /** 위의 것을 정한 기록 */
+  let seenIn = session();
+  const follow = () => {
+    if (seenIn === session()) return;
+    seenIn = session();
+    held = null;
+    unsure = false;
+  };
   return {
     hud(x, now) {
+      follow();
+      const dismissed = undone !== null && undone === seenIn;
       const seen = evidence(x.body);
       unsure = seen === 'unsure' && !dismissed;
       // 되돌린 뒤에는 같은 key의 확인된 HUD가 덮으므로 적어도 된다(상태 계산도 확인 전에는 쓰지 않는다)
       if (seen === 'unsure') return dismissed ? 'append' : 'hold';
       if (seen === 'no') {
         held = null;
-        dismissed = false;
+        undone = null;
         return 'append';
       }
       if (dismissed) return 'append';
@@ -58,17 +71,21 @@ export function newRunWatch<T extends { body: Hud }>(
       return 'hold';
     },
     frame(onHud, now) {
+      follow();
       if (!held || !onHud || now - held.at < NEW_RUN_STILL_MS) return null;
       const { x } = held;
       held = null;
       // 그 사이 다른 세션을 열었거나 턴을 고쳤을 수 있다
       return evidence(x.body) === 'yes' ? [x] : null;
     },
-    waiting: () => held !== null || unsure,
-    dismiss() {
+    waiting() {
+      follow();
+      return held !== null || unsure;
+    },
+    dismiss(to) {
       held = null;
       unsure = false;
-      dismissed = true;
+      undone = to;
     },
   };
 }

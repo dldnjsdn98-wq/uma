@@ -1208,6 +1208,75 @@ describe('시작 화면을 본 뒤에는 한 턴만 되돌아가도 새 육성(D
     S.stopLive();
   });
 
+  it('첫 턴들을 못 읽고 지나온 새 육성도, 값을 확인할 때까지 앞 기록에 적지 않는다(2-B2)', async () => {
+    const t = await begin(['h0', 11, ONE, 120], ['h1', 10, TWO, 126]);
+    const kept = rows();
+    const LOW = [98, 121, 130, 72, 104];
+    t.start();
+    // 앞 육성의 값이 확인을 기다리는 동안 나온다
+    t.read(['h5', 8, TWO, 126, [0, 1, 2, 3, 4]]);
+    expect(rows()).toEqual(kept);
+    t.read(['h5', 8, LOW, 110]);
+    t.stay(3000);
+    await moved(t.first);
+    expect(rows()).toEqual([[4, ...LOW, 110]]);
+    expect(S.state.value.deck.trainee).toBe('107702');
+    S.stopLive();
+  });
+
+  it('시작을 취소하고 이어 하는데 일부 칸이 덮였으면 읽은 칸이 줄지 않았으므로 그대로 적는다(2-B2)', async () => {
+    const t = await begin(['h0', 11, ONE, 120], ['h1', 10, TWO, 126]);
+    t.start();
+    t.read(['h2', 9, [136, 141, 150, 95, 118], 130, [0, 1, 2]]);
+    expect(rows().at(-1)).toEqual([3, 136, 141, 150, 95, 118, 130]);
+    S.stopLive();
+  });
+
+  it('[되돌리기]의 표시는 그 기록에만 남는다: 다른 기록을 열면 다시 새 육성을 알아본다(2-B3)', async () => {
+    await S.startSession({ trainee: '100201' });
+    const other = S.activeId.value!;
+    S.append(
+      {
+        kind: 'hud',
+        dateText: '주니어급 데뷔 이전',
+        turnsLeft: 2,
+        stats: [300, 300, 300, 300, 300],
+        skillPt: 400,
+        moodText: null,
+        energy: 80,
+      },
+      'c0:hud:h0',
+    );
+    await S.persistNow();
+    const t = await begin(['h0', 11, ONE, 120], ['h1', 10, TWO, 126]);
+    t.start();
+    t.read(['h5', 11, OTHER, 120]);
+    t.stay(3000);
+    await moved(t.first);
+    await S.undoRollover();
+    await S.openSession(other);
+    const kept = rows();
+    t.read(['h6', 10, [110, 121, 165, 95, 104], 126]);
+    expect(rows()).toEqual(kept);
+    t.stay(5000);
+    await moved(other);
+    expect(rows()).toEqual([[2, 110, 121, 165, 95, 104, 126]]);
+    S.stopLive();
+  });
+
+  it('새 육성인지 기다리며 들고 있던 훈련은 다른 기록을 열면 버린다(2-B3)', async () => {
+    const other = await begin(['h0', 11, ONE, 120]);
+    S.stopLive();
+    const t = await begin(['h0', 11, ONE, 120], ['h1', 5, [208, 141, 191, 83, 113], 239]);
+    t.read(['h5', 11, OTHER, 120]);
+    t.press('speed');
+    await S.openSession(other.first);
+    t.read(['h6', 11, ONE, 125]);
+    t.stay(500);
+    expect(S.state.value.menus).toEqual({});
+    S.stopLive();
+  });
+
   it('[되돌리기] 뒤에는 이어지는 HUD로 다시 넘어가지 않는다', async () => {
     const t = await begin(['h0', 11, ONE, 120], ['h1', 10, TWO, 126]);
     t.start();

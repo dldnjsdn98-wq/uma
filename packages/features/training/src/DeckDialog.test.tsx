@@ -203,6 +203,17 @@ describe('육성 시작: 덱·가계도에서 불러오기', () => {
     );
   });
 
+  it('가계도 뒤에 덱을 불러와도 부모의 개체 연결이 남는다(D247)', () => {
+    const onSave = vi.fn();
+    render(<DeckDialog open initial={null} onClose={() => {}} onSave={onSave} />);
+    const select = screen.getByLabelText('불러오기');
+    fireEvent.change(select, { target: { value: 'plan:0' } });
+    fireEvent.change(select, { target: { value: 'main' } });
+    fireEvent.click(screen.getByRole('button', { name: m.deck.save }));
+    expect(onSave.mock.calls[0]![0].parents).toEqual(['100301', '100401']);
+    expect(onSave.mock.calls[0]![1]).toEqual([null, 'ind-9']);
+  });
+
   it('열자마자 고른 시나리오가 지워지지 않는다(D155)', async () => {
     const root = document.body.appendChild(document.createElement('div'));
     const onSave = vi.fn();
