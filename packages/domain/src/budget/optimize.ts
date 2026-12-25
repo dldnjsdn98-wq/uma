@@ -4,7 +4,7 @@
  * 같은 계열에서 하나만 고르는 배낭(multiple-choice knapsack) DP다(탐욕법 아님).
  * - 균형을 끄면 상태 = 사용 Pt 하나이고 현행 optimizePurchases와 같은 결과를 낸다(골든 대조).
  * - 공략 우선순위를 주면 균형 다음 기준으로, 앞 순위 스킬을 뒤 순위 전부보다 먼저 산다(사전식).
- * - 균형을 켜면 상태에 회복량(0.5% 단위)·종반 가속 개수를 목표치까지 더해,
+ * - 균형을 켜면 상태에 회복량·종반 가속 개수를 목표치까지 더해,
  *   목표를 채우는 조합 중 가치가 가장 큰 것을 고른다. 채울 수 없으면 가치 최대 조합과 경고를 낸다.
  */
 import { MAX_POINTS } from './cost.ts';
@@ -68,15 +68,10 @@ type Fail = { ok: false; error: OptimizeError };
 
 export type OptimizeResult<T extends OptimizeItem> = OptimizeSuccess<T> | Fail;
 
-interface State<T> {
-  /** 공략 우선순위 점수(높은 순위일수록 큰 2의 거듭제곱 합) */
-  prio: number;
-  value: number;
-  items: T[];
-}
-
-/** 회복량 단위: 0.5% */
-const healUnits = (pct: number) => Math.floor(pct * 2 + 1e-9);
+/** 회복량을 0.1% 단위 정수로(프로필의 회복량이 소수 첫째 자리까지다) */
+const tenths = (pct: number) => Math.round(pct * 10);
+/** 회복 목표를 넘는 가장 작은 0.1% 단위 값(5.3 → 53). evaluateBalance와 같은 판정이 된다 */
+const targetTenths = (pct: number) => Math.ceil(pct * 10 - 1e-9);
 
 /** 공략 우선순위로 볼 최대 개수(2의 거듭제곱 합이 double 정수 범위 안에 들도록) */
 export const MAX_PRIORITY = 50;
@@ -124,7 +119,7 @@ function groupByFamily<T extends OptimizeItem>(rows: readonly T[]): Map<string, 
 
 /** 더 채워야 할 균형 양. 습득분으로 이미 채웠거나 목표가 없으면 0 */
 interface BalanceNeed {
-  /** 회복량(0.5% 단위) */
+  /** 회복량(0.1% 단위) */
   rec: number;
   /** 종반 가속 개수 */
   acc: number;
@@ -133,79 +128,129 @@ interface BalanceNeed {
 function balanceNeed(balance: BalanceTargets | null): BalanceNeed {
   const { recovery, acceleration } = balance ?? {};
   return {
-    rec: recovery ? Math.max(0, healUnits(recovery.minPct) - healUnits(recovery.ownedPct)) : 0,
+    rec: recovery ? Math.max(0, targetTenths(recovery.minPct) - tenths(recovery.ownedPct)) : 0,
     acc: acceleration ? Math.max(0, acceleration.minCount - acceleration.ownedCount) : 0,
   };
 }
 
+const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+
+/** 계열 하나의 선택지(row = null: 이 계열에서는 사지 않음) */
+interface Choice<T> {
+  row: T | null;
+  cost: number;
+  rec: number;
+  acc: number;
+  value: number;
+  prio: number;
+}
+
+/** 이보다 상태가 많을 수 있으면 배열 대신 Map으로 찾는다(메모리) */
+const MAX_TABLE = 2 ** 25;
+
 /**
- * DP 상태 키: ((cost × R) + rec) × A + acc. 채울 균형이 없으면 R = A = 1이라 키 = cost.
- * rec·acc는 필요한 양까지만 센다.
+ * 배낭 DP. 상태는 (쓴 Pt, 채운 회복, 채운 가속)이고 회복·가속은 필요한 양까지만 센다.
+ * 상태마다 공략 우선순위 → 가치가 가장 큰 조합 하나를 남기고, 같으면 먼저 나온 것을 지킨다.
+ * 조합은 목록으로 복사하지 않고 어느 상태에서 왔는지만 적어 두었다가 마지막에 되짚는다(D254).
+ * 균형을 채우는 조합이 있으면 그중에서, 없으면 전체에서 가장 좋은 것을 고른다.
  */
-interface KeySpace {
-  need: BalanceNeed;
-  R: number;
-  A: number;
-}
-
-function splitKey(key: number, { R, A }: KeySpace): { cost: number; rec: number; acc: number } {
-  const acc = key % A;
-  const rest = (key - acc) / A;
-  const rec = rest % R;
-  return { cost: (rest - rec) / R, rec, acc };
-}
-
-/** 계열 하나를 더 본 다음 상태들(options의 null = 이 계열에서는 사지 않음) */
-function addGroup<T extends OptimizeItem>(
-  dp: ReadonlyMap<number, State<T>>,
-  options: readonly (T | null)[],
-  points: number,
-  space: KeySpace,
-  weights: ReadonlyMap<string, number>,
-): Map<number, State<T>> {
-  const { need, R, A } = space;
-  const next = new Map<number, State<T>>();
-  for (const [key, entry] of dp) {
-    const s = splitKey(key, space);
-    for (const row of options) {
-      const c = s.cost + (row?.cost ?? 0);
-      if (c > points) continue;
-      const rec = Math.min(need.rec, s.rec + (row ? healUnits(row.recoveryPct ?? 0) : 0));
-      const acc = Math.min(need.acc, s.acc + (row?.lateAccel ? 1 : 0));
-      const k = (c * R + rec) * A + acc;
-      const value = entry.value + (row?.value ?? 0);
-      const prio = entry.prio + (row ? (weights.get(row.id) ?? 0) : 0);
-      const prev = next.get(k);
-      if (!prev || prev.prio < prio || (prev.prio === prio && prev.value < value))
-        next.set(k, { prio, value, items: row ? [...entry.items, row] : entry.items });
-    }
-  }
-  return next;
-}
-
-/** 배낭 DP. 균형을 채우는 조합이 있으면 그중에서, 없으면 전체에서 가장 좋은 조합을 고른다 */
 function search<T extends OptimizeItem>(
   groups: ReadonlyMap<string, readonly T[]>,
   points: number,
   need: BalanceNeed,
   weights: ReadonlyMap<string, number>,
-): { ok: true; cost: number; best: State<T> } | Fail {
-  const space: KeySpace = { need, R: need.rec + 1, A: need.acc + 1 };
-  let dp = new Map<number, State<T>>([[0, { prio: 0, value: 0, items: [] }]]);
+): { ok: true; cost: number; value: number; items: T[] } | Fail {
+  // 회복량을 후보들의 공약수로 묶어 상태 수를 줄인다(보통 0.5% 단위)
+  const rows = [...groups.values()].flat();
+  const step = rows.reduce((g, r) => gcd(g, tenths(r.recoveryPct ?? 0)), 0) || 1;
+  const needRec = Math.ceil(need.rec / step);
+  const steps: Choice<T>[][] = [];
+  const none: Choice<T> = { row: null, cost: 0, rec: 0, acc: 0, value: 0, prio: 0 };
   for (const [group, list] of groups) {
     const must = list.filter((r) => r.required);
     if (must.length > 1) return { ok: false, error: { code: 'required-same-family', group } };
-    dp = addGroup(dp, must.length ? must : [null, ...list], points, space, weights);
+    const choices = (must.length ? must : list).map((row) => ({
+      row,
+      cost: row.cost ?? 0,
+      rec: tenths(row.recoveryPct ?? 0) / step,
+      acc: row.lateAccel ? 1 : 0,
+      value: row.value ?? 0,
+      prio: weights.get(row.id) ?? 0,
+    }));
+    steps.push(must.length ? choices : [none, ...choices]);
   }
-  if (!dp.size) return { ok: false, error: { code: 'infeasible' } };
 
-  const all = [...dp].map(([key, st]) => ({ ...splitKey(key, space), st }));
-  const feasible = all.filter((x) => x.rec >= need.rec && x.acc >= need.acc);
-  const pool = feasible.length ? feasible : all;
-  const best = [...pool].sort(
-    (a, b) => b.st.prio - a.st.prio || b.st.value - a.st.value || a.cost - b.cost,
-  )[0]!;
-  return { ok: true, cost: best.cost, best: best.st };
+  const R = needRec + 1;
+  const A = need.acc + 1;
+  // 후보를 다 사도 못 쓰는 Pt는 볼 필요가 없다
+  const most = steps.reduce((n, s) => n + Math.max(...s.map((c) => c.cost)), 0);
+  const size = (Math.min(points, most) + 1) * R * A;
+  const table = size <= MAX_TABLE ? new Int32Array(size).fill(-1) : null;
+  const map = new Map<number, number>();
+
+  let count = 1;
+  let keys = new Int32Array([0]);
+  let prios = new Float64Array([0]);
+  let values = new Float64Array([0]);
+  /** 단계마다: 상태 → 앞 단계의 상태 × 선택지 수 + 선택지 */
+  const origins: Int32Array[] = [];
+  for (const choices of steps) {
+    const room = Math.min(size, count * choices.length);
+    const nextKeys = new Int32Array(room);
+    const nextPrios = new Float64Array(room);
+    const nextValues = new Float64Array(room);
+    const origin = new Int32Array(room);
+    let n = 0;
+    for (let i = 0; i < count; i++) {
+      const key = keys[i]!;
+      const acc = key % A;
+      const rest = (key - acc) / A;
+      const rec = rest % R;
+      const cost = (rest - rec) / R;
+      for (let o = 0; o < choices.length; o++) {
+        const x = choices[o]!;
+        const c = cost + x.cost;
+        if (c > points) continue;
+        const k = (c * R + Math.min(needRec, rec + x.rec)) * A + Math.min(need.acc, acc + x.acc);
+        const prio = prios[i]! + x.prio;
+        const value = values[i]! + x.value;
+        let at = table ? table[k]! : (map.get(k) ?? -1);
+        if (at < 0) {
+          at = n++;
+          if (table) table[k] = at;
+          else map.set(k, at);
+          nextKeys[at] = k;
+        } else if (!(nextPrios[at]! < prio || (nextPrios[at]! === prio && nextValues[at]! < value)))
+          continue;
+        nextPrios[at] = prio;
+        nextValues[at] = value;
+        origin[at] = i * choices.length + o;
+      }
+    }
+    if (table) for (let i = 0; i < n; i++) table[nextKeys[i]!] = -1;
+    else map.clear();
+    origins.push(origin.slice(0, n));
+    [count, keys, prios, values] = [n, nextKeys, nextPrios, nextValues];
+  }
+  if (!count) return { ok: false, error: { code: 'infeasible' } };
+
+  const costOf = (i: number) => Math.floor(keys[i]! / (R * A));
+  const met = (i: number) => keys[i]! % (R * A) === R * A - 1;
+  /** a가 b보다 나은지: 공략 우선순위 → 가치 → 적게 쓴 것 */
+  const better = (a: number, b: number) =>
+    prios[a]! - prios[b]! || values[a]! - values[b]! || costOf(b) - costOf(a);
+  let best = 0;
+  for (let i = 1; i < count; i++) if (met(i) !== met(best) ? met(i) : better(i, best) > 0) best = i;
+
+  const items: T[] = [];
+  let at = best;
+  for (let s = steps.length - 1; s >= 0; s--) {
+    const from = origins[s]![at]!;
+    const { row } = steps[s]![from % steps[s]!.length]!;
+    if (row) items.push(row);
+    at = Math.floor(from / steps[s]!.length);
+  }
+  return { ok: true, cost: costOf(best), value: values[best]!, items: items.reverse() };
 }
 
 /** 고른 조합의 회복량(%)·종반 가속 합(습득분 포함) */
@@ -233,7 +278,7 @@ function balanceStatus(balance: BalanceTargets | null, totals: BalanceTotals): B
       kind: 'recovery',
       required: balance.recovery.minPct,
       actual: Math.round(totals.recovery * 10) / 10,
-      met: healUnits(totals.recovery) >= healUnits(balance.recovery.minPct),
+      met: tenths(totals.recovery) >= targetTenths(balance.recovery.minPct),
     });
   if (balance?.acceleration)
     status.push({
@@ -259,7 +304,7 @@ function pickReasons(
     if (
       need.rec > 0 &&
       pct > 0 &&
-      healUnits(totals.recovery - pct) < healUnits(balance!.recovery!.minPct)
+      tenths(totals.recovery - pct) < targetTenths(balance!.recovery!.minPct)
     )
       return 'recovery';
     if (need.acc > 0 && r.lateAccel && totals.acceleration - 1 < balance!.acceleration!.minCount)
@@ -285,7 +330,7 @@ export function optimizeBudget<T extends OptimizeItem>(
   const found = search(groupByFamily(rows), points, need, weights);
   if (!found.ok) return found;
 
-  const { items, value } = found.best;
+  const { items, value } = found;
   const totals = balanceTotals(items, balance);
   const status = balanceStatus(balance, totals);
   return {

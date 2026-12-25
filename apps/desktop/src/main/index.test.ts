@@ -59,6 +59,9 @@ vi.mock('electron', () => ({
   get protocol() {
     return fake.electron['protocol'];
   },
+  get screen() {
+    return fake.electron['screen'];
+  },
   get session() {
     return fake.electron['session'];
   },
@@ -89,6 +92,8 @@ vi.mock('electron-updater', () => ({
   },
 }));
 
+/** 모니터 하나(작업 표시줄 40px) */
+const DISPLAY = { id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1040 } };
 const DEV_URL = 'http://localhost:5174/';
 
 class FakeContents extends EventEmitter {
@@ -300,6 +305,10 @@ async function boot(
         order.push(`protocol ${scheme}`);
         h.protocolHandler = fn;
       },
+    },
+    screen: {
+      getPrimaryDisplay: () => DISPLAY,
+      getAllDisplays: () => [DISPLAY],
     },
     session: {
       defaultSession: {
@@ -559,6 +568,17 @@ describe('오버레이 창', () => {
     expect(await h.call(IPC.overlayState)).toEqual(state[1]);
     w.emit('moved');
     expect(h.config()['overlayBounds']).toEqual(w.getBounds());
+  });
+
+  it('저장된 위치가 지금 화면 밖이면 화면 안으로 옮겨 띄운다(D289)', async () => {
+    const h = await boot({
+      config: {
+        updateChannel: 'stable',
+        overlayBounds: { x: 2100, y: 120, width: 340, height: 560 },
+      },
+    });
+    await h.call(IPC.overlayOpen, 'training', false);
+    expect(windows[1]!.options).toMatchObject({ x: 1580, y: 120, width: 340, height: 560 });
   });
 
   it('위치가 없으면 기본 크기로, 설치본은 app:// 주소로 띄운다', async () => {
@@ -825,8 +845,15 @@ describe('폴더 IPC', () => {
     const full = join(root, 'full');
     mkdirSync(full);
     writeFileSync(join(full, 'x'), '');
+    const halfMoved = join(root, 'half');
+    mkdirSync(halfMoved);
+    writeFileSync(join(halfMoved, '.uma-gongbang-moving'), '');
     for (const [dir, message] of [
       [join(h.base, 'in'), '지금 데이터 폴더의 안이나 바깥 폴더는 고를 수 없어요.'],
+      [
+        halfMoved,
+        '데이터를 옮기다 멈춘 폴더예요. 안의 파일을 지우고 다시 고르거나 다른 폴더를 골라 주세요.',
+      ],
       [full, '비어 있는 폴더를 골라 주세요.'],
       ['rel', '폴더 경로가 올바르지 않아요.'],
     ] as const) {

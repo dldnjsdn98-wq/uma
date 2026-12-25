@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { CONFIG_FILE, type DesktopConfig } from './config.ts';
 
@@ -10,15 +10,26 @@ import { CONFIG_FILE, type DesktopConfig } from './config.ts';
 /** 앱 데이터 폴더 표식. 이 파일이 있는 폴더는 비어 있지 않아도 데이터 폴더로 고를 수 있다. */
 export const DATA_MARKER = '.uma-gongbang-data';
 
-/** 옮길 때 빼는 것: 실행 중 잠금 파일, 설정 파일(늘 기본 폴더에 있다) */
-const SKIP = new Set(['SingletonLock', 'SingletonSocket', 'SingletonCookie', CONFIG_FILE]);
+/** 옮기는 중 표식. 복사가 끝까지 되면 지운다. 남아 있으면 반만 복사된 폴더다(실패했거나 도중에 꺼짐). */
+const MOVING_MARKER = '.uma-gongbang-moving';
+
+/** 옮길 때 빼는 것: 실행 중 잠금 파일, 설정 파일(늘 기본 폴더에 있다), 표식(복사가 끝난 뒤에 남긴다) */
+const SKIP = new Set([
+  'SingletonLock',
+  'SingletonSocket',
+  'SingletonCookie',
+  CONFIG_FILE,
+  DATA_MARKER,
+  MOVING_MARKER,
+]);
 
 const inside = (parent: string, child: string) => {
   const r = relative(resolve(parent), resolve(child));
   return r === '' || (!r.startsWith('..') && !isAbsolute(r));
 };
 
-export type DataTargetCheck = 'ok' | 'same' | 'nested' | 'not-empty' | 'not-absolute';
+export type DataTargetCheck =
+  'ok' | 'same' | 'nested' | 'incomplete' | 'not-empty' | 'not-absolute';
 
 /** 새 데이터 폴더로 쓸 수 있는지. 비었거나 없는 폴더, 또는 예전에 쓰던 데이터 폴더만 된다. */
 export function checkDataTarget(target: string, current: string): DataTargetCheck {
@@ -26,6 +37,7 @@ export function checkDataTarget(target: string, current: string): DataTargetChec
   if (resolve(target) === resolve(current)) return 'same';
   if (inside(current, target) || inside(target, current)) return 'nested';
   if (!existsSync(target)) return 'ok';
+  if (existsSync(join(target, MOVING_MARKER))) return 'incomplete';
   if (existsSync(join(target, DATA_MARKER))) return 'ok';
   return readdirSync(target).length === 0 ? 'ok' : 'not-empty';
 }
@@ -61,6 +73,7 @@ export function resolveDataDir(baseDir: string, cfg: DesktopConfig): ResolvedDat
     const reuse = existsSync(join(pending, DATA_MARKER));
     if (!reuse) {
       mkdirSync(pending, { recursive: true });
+      writeFileSync(join(pending, MOVING_MARKER), '');
       if (existsSync(current)) {
         cpSync(current, pending, {
           recursive: true,
@@ -69,6 +82,7 @@ export function resolveDataDir(baseDir: string, cfg: DesktopConfig): ResolvedDat
       }
     }
     writeFileSync(join(pending, DATA_MARKER), '');
+    if (!reuse) rmSync(join(pending, MOVING_MARKER));
     if (resolve(pending) === resolve(baseDir)) delete next.dataDir;
     else next.dataDir = pending;
     return {
