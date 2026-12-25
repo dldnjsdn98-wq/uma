@@ -662,7 +662,7 @@ export async function undoRollover(): Promise<void> {
   const moved = movedOut;
   rolledFrom.value = null;
   if (!prev) return;
-  newRun?.dismiss();
+  newRun?.dismiss(prev);
   await openSession(prev);
   if (activeId.value === prev && moved?.from === prev) {
     activeLog.value = compactLog([...activeLog.value, ...moved.entries]);
@@ -711,20 +711,28 @@ export async function startLive(source: FrameSource): Promise<void> {
       },
     }),
   );
-  const watch = newRunWatch<HudEntry>((hud) => newRunEvidence(state.value, hud, startSeen()));
+  const watch = newRunWatch<HudEntry>(
+    (hud) => newRunEvidence(state.value, hud, startSeen()),
+    () => activeId.value,
+  );
   newRun = watch;
-  /** 새 육성인지 기다리기 시작한 기록. 그동안 지금 화면은 이 기록의 턴이 아닐 수 있다 */
-  let heldIn: string | null = null;
   /**
    * 그동안 읽은 훈련 메뉴와 그때 화면의 턴. 인식기는 같은 값을 다시 보내지 않으므로 버리지 않고 들고 있다가, 어느 기록의
    * 턴인지 정해지면 넣는다(D146)
    */
   let menus: { menu: MenuRead; turn: number | null }[] = [];
+  /** 그것을 받은 기록. 사용자가 다른 기록을 열면 버린다: 턴이 우연히 같으면 거기에 섞인다(2-B3) */
+  let menusIn = activeId.value;
+  const followSession = () => {
+    if (rollover || menusIn === activeId.value) return;
+    menusIn = activeId.value;
+    menus = [];
+  };
   let hudAt: number | null = null;
   /** 아직 기록에 적지 않은 훈련(D240) */
   const unwritten = menuTurnQueue<{ menu: MenuRead; session: string | null }>();
   /** 어느 육성인지 아직 모른다 */
-  const undecided = () => !!rollover || (watch.waiting() && heldIn === activeId.value);
+  const undecided = () => !!rollover || watch.waiting();
   const writeMenus = (list: { menu: MenuRead; session: string | null }[]) => {
     for (const { menu, session } of list) {
       if (session !== activeId.value) continue;
@@ -753,6 +761,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       if (kept) {
         rolledFrom.value = prev;
         settleMenus();
+        menusIn = activeId.value;
       } else menus = [];
       return kept;
     });
@@ -768,6 +777,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     sampler: { fps: 2, skipSimilar: source.kind !== 'android' },
     onEvent(e) {
       if (live.value?.source !== source) return;
+      followSession();
       if (e.type === 'screen') {
         batch(() => {
           screenKind.value = e.kind;
@@ -835,7 +845,6 @@ export async function startLive(source: FrameSource): Promise<void> {
         }
         const to = watch.hud(x, Date.now());
         if (to === 'hold') {
-          heldIn = activeId.value;
           clearTrainingMenu();
           if (diagOn.value) debugLog('UmaCapture session new-run?');
         }
@@ -865,6 +874,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     onFrame(info, stats) {
       frames.value = stats.processed;
       keepWatching(source);
+      followSession();
       if (live.value?.source === source && !paused.value && !rollover) {
         const x = watch.frame(info.kind === 'training-hud', Date.now());
         if (x) rollOver(x);
