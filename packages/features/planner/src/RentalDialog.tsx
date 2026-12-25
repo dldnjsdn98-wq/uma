@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { APTITUDE_KEYS, type AptitudeKey, type RedFactor } from '@uma/domain/grades';
 import { asFailure, normalizeRental, type RentalRecord } from '@uma/domain/lineage';
 import {
@@ -16,7 +16,7 @@ import { store } from './actions.ts';
 import { cardOption } from './card-options.tsx';
 import type { PlannerCtx } from './context.ts';
 import { apt, m } from './messages.ts';
-import type { SavedRental } from './store.ts';
+import { RENTAL_MAX, type SavedRental } from './store.ts';
 
 const empty = (): RentalRecord => ({
   position: 2,
@@ -67,7 +67,16 @@ export function RentalDialog({
   const [rec, setRec] = useState<RentalRecord>(empty);
   // 스킬 칸은 친 글자 그대로 두고 저장할 때 나눈다(치는 중에 나누면 끝의 쉼표가 지워진다)
   const [skillTexts, setSkillTexts] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  /** 폼을 불러온 횟수. 저장을 기다리는 동안 다른 이력을 고르거나 창을 다시 열었는지 안다 */
+  const loads = useRef(0);
+  /** 방금 저장해 id만 붙은 이력. 폼에 이미 내용이 있어 다시 불러오지 않는다 */
+  const adopted = useRef('');
   useEffect(() => {
+    const isAdopted = !!id && adopted.current === id;
+    adopted.current = '';
+    if (isAdopted) return;
+    loads.current++;
     const cur = ctx.state.rentals.find((r) => r.id === id);
     const record = cur ? structuredClone(cur.record) : empty();
     setRec(record);
@@ -75,11 +84,15 @@ export function RentalDialog({
     setName(cur?.name ?? '');
   }, [id, open]);
   const options = useMemo<PickerOption[]>(() => ctx.cards.map(cardOption), [ctx.cards]);
-  const save = () => {
+  const save = async () => {
     try {
       normalizeRental(rec, ctx.card);
     } catch (e) {
       toast.error(m.failure(asFailure(e)));
+      return;
+    }
+    if (!id && ctx.state.rentals.length >= RENTAL_MAX) {
+      toast.error(m.rental.full(RENTAL_MAX));
       return;
     }
     const skills = rec.skills.map((_, k) => parseSkills(skillTexts[k] ?? ''));
@@ -93,17 +106,30 @@ export function RentalDialog({
         skills,
       },
     };
-    void store((s) => ({ rentals: [...s.rentals.filter((r) => r.id !== entry.id), entry] }));
-    setId(entry.id);
-    setSkillTexts(joinSkills(skills)); // 저장된 값(빈 항목 제외, 20개까지)을 보인다
+    // 저장된 뒤에만 그 이력으로 넘어간다(실패했는데 넘어가면 없는 이력을 불러와 입력이 지워진다)
+    const form = loads.current;
+    setSaving(true);
+    const saved = await store((s) => ({
+      rentals: [...s.rentals.filter((r) => r.id !== entry.id), entry],
+    }));
+    setSaving(false);
+    if (!saved) return;
     toast.success(m.rental.saved);
+    if (loads.current !== form) return;
+    if (!id) adopted.current = entry.id;
+    setId(entry.id);
+    // 저장된 값(붙은 이름, 빈 항목을 빼고 20개까지인 스킬)을 보인다. 그사이 고친 칸은 그대로 둔다
+    const stored = joinSkills(skills);
+    setName((n) => (n === name ? entry.name : n));
+    setSkillTexts((texts) => texts.map((t, k) => (t === skillTexts[k] ? stored[k]! : t)));
   };
-  const remove = () => {
-    void store((s) => ({
+  const remove = async () => {
+    const form = loads.current;
+    const removed = await store((s) => ({
       rentals: s.rentals.filter((r) => r.id !== id),
       settings: s.settings.rentalId === id ? { ...s.settings, rentalId: null } : s.settings,
     }));
-    setId('');
+    if (removed && loads.current === form) setId('');
   };
 
   return (
@@ -115,11 +141,11 @@ export function RentalDialog({
       footer={
         <div class="pln-row">
           {id && (
-            <Button variant="ghost" icon="trash" onClick={remove}>
+            <Button variant="ghost" icon="trash" onClick={() => void remove()}>
               {m.actions.remove}
             </Button>
           )}
-          <Button variant="primary" onClick={save}>
+          <Button variant="primary" disabled={saving} onClick={() => void save()}>
             {m.actions.save}
           </Button>
         </div>

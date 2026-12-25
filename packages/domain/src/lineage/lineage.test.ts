@@ -344,3 +344,51 @@ describe('윗세대 구성', () => {
     expect('error' in r && r.error.code).toBe('runner-start');
   });
 });
+
+describe('한쪽 부모가 실제 개체인 가계도 평가(D276)', () => {
+  const { cards } = makeWorld(18);
+  // 부모 1은 보유, 그 조부모 둘은 미보유. 부모 2는 육성을 마친 실제 개체(그 아래는 빈칸)
+  const missing = new Set([cards[3]!.id, cards[4]!.id]);
+  const individual = {
+    id: 'ind',
+    name: '내 개체',
+    cardId: cards[2]!.id,
+    factors: [],
+    own: null,
+    skills: {},
+  };
+  const ctx = {
+    card: (id: string) => cards.find((c) => c.id === id),
+    isOwned: (id: string) => !missing.has(id),
+    race,
+    individuals: () => individual,
+  };
+  const draft = fillDraft([], 'middle').map((n) =>
+    n.index <= 4
+      ? {
+          ...n,
+          cardId: cards[n.index]!.id,
+          ...(n.index === 2 ? { individualId: 'ind' } : {}),
+        }
+      : n,
+  );
+  const codesAt = (ev: ReturnType<typeof evaluateTree>, i: number) =>
+    (ev.warnings.get(i) ?? []).map((w) => w.code);
+
+  it('반대쪽 부모를 통째로 빌리는 것으로 본다(자동 설계와 같은 규칙)', () => {
+    const ev = evaluateTree(draft, ctx);
+    expect(codesAt(ev, 1)).not.toContain('two-rentals');
+    expect(ev.rentalStages.map((r) => r.position)).toEqual([1]);
+    expect(ev.nodes.get(3)!.acquisition).toBe('rental');
+  });
+  it('한 칸 추천이 보유한 부모 후보를 막지 않는다', () => {
+    const { affinity } = makeWorld(18);
+    const rows = recommendSlot(draft, 1, [cards[9]!], { ...ctx, affinity });
+    expect(rows[0]!.reasons).toEqual([]);
+    expect(rows[0]!.valid).toBe(true);
+  });
+  it('실제 개체가 없고 반대쪽에도 보유 조부모가 없으면 전처럼 막는다', () => {
+    const plain = draft.map((n) => ({ ...n, individualId: undefined }));
+    expect(codesAt(evaluateTree(plain, ctx), 1)).toContain('two-rentals');
+  });
+});
