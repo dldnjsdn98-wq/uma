@@ -439,6 +439,22 @@ export interface HudAgree {
   skillPt: number;
 }
 
+/**
+ * 육성 HUD 위쪽의 `목표` 칸(TRN-13 4단계). 읽은 그대로다. 어느 레이스인지, 무엇이 모자란지는 domain이 해석한다.
+ * 훈련 메뉴에서도 같은 자리에 보인다
+ */
+export interface HudGoal {
+  /** 윗줄 원문(예: "팬을 5000명 모은다", "킨코상에서 3착 이내"). 못 읽었으면 null */
+  text: string | null;
+  /**
+   * 아랫줄. 'done' = "목표 달성!", 'entry' = "출전 조건 달성!", 'short' = "달성 조건 앞으로 n명", 'none' = 아랫줄이 없음.
+   * 무언가 적혀 있는데 모르면 null이다('none'이 아니다)
+   */
+  status: 'done' | 'entry' | 'short' | 'none' | null;
+  /** 'short'일 때 모자란 팬 수. 못 읽었거나 다른 상태면 null */
+  fansLeft: number | null;
+}
+
 export type TrainingRecognitionEvent =
   | {
       type: 'training-hud';
@@ -460,6 +476,8 @@ export type TrainingRecognitionEvent =
        * 세지 않는다. 크게 바뀐 값을 받아들일지 상태 계산이 이것으로 확인한다(D108). 없으면 알 수 없음
        */
       agree?: HudAgree;
+      /** 위쪽의 `목표` 칸. 가려졌거나 둘 다 못 읽었으면 칸이 없다(= 모름) */
+      goal?: HudGoal;
     }
   | {
       type: 'training-event';
