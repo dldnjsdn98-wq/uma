@@ -133,7 +133,7 @@ vi.mock('@uma/feature-guides/selectors', async () => {
 });
 vi.mock('@uma/feature-deck/selectors', async () => {
   const { signal } = await import('@preact/signals');
-  return { deckSelection: signal(null) };
+  return { deckSelection: signal(null), factorExcluded: signal(null) };
 });
 vi.mock('@uma/feature-planner/selectors', async () => {
   const { signal } = await import('@preact/signals');

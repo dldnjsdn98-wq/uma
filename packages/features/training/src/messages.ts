@@ -156,10 +156,17 @@ export const m = {
     grade: { required: '필수', core: '핵심' },
     hint: (skills: string) => `못 받은 ${skills} 힌트를 주는 선택지예요`,
     hintBranched: (skills: string) => `${skills} 힌트를 줄 수 있어요. 결과가 갈려요`,
-    hintButEnds: (skills: string, sure: boolean) =>
-      `${skills} 힌트를 주지만 연속 이벤트가 ${sure ? '끊겨요' : '끊길 수 있어요'}`,
-    hintButStatus: (skills: string, status: string) =>
-      `${skills} 힌트를 주지만 '${status}' 위험이 있어요`,
+    /** maybe = 힌트를 못 받을 수도 있음 */
+    hintBut: (skills: string, maybe: boolean, harm: string) =>
+      `${skills} 힌트를 ${maybe ? '줄 수 있지만' : '주지만'} ${harm}`,
+    hintMaybeEnds: (skills: string) => `${skills} 힌트도, 연속 이벤트도 결과에 달렸어요`,
+    hintRisks: (skills: string, name: string) => `${skills} 힌트, 끊김과 '${name}' 위험이 있어요`,
+    guideBut: (harm: string) => `시나리오 공략이 권하지만 ${harm}`,
+    harm: {
+      ends: (sure: boolean) => (sure ? '연속 이벤트가 끊겨요' : '연속 이벤트가 끊길 수 있어요'),
+      status: (name: string) => `'${name}' 위험이 있어요`,
+      both: (name: string) => `이벤트가 끊기고 '${name}' 위험도 있어요`,
+    },
     chain: (skills: string) => `연속 이벤트가 이어져 ${skills} 힌트가 남아요`,
     chainBranched: (skills: string) => `${skills} 힌트가 남아 있어 덜 끊기는 쪽이에요`,
     energy: (now: number, gain: number) => `체력이 ${now}%예요. 체력을 ${gain} 회복하는 선택지예요`,

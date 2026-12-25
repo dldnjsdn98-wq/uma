@@ -31,6 +31,14 @@ const object = (s: StatName) => {
 const skillsText = (grade: 'required' | 'core', count: number) => (name: string) =>
   `${m.choice.grade[grade]} '${name}'${count > 1 ? ` 외 ${count - 1}개` : ''}`;
 
+/** 해로운 효과. 없으면 null */
+function harmText({ chainEnds, statuses: [status] }: ChoiceAdvice['harm']): string | null {
+  const t = m.choice.harm;
+  if (chainEnds && status) return t.both(status);
+  if (chainEnds) return t.ends(chainEnds === 'sure');
+  return status ? t.status(status) : null;
+}
+
 export function choiceAdviceView({
   choiceIndex,
   reason: r,
@@ -38,21 +46,23 @@ export function choiceAdviceView({
   harm,
 }: ChoiceAdvice): ChoiceAdviceView {
   const t = m.choice;
+  const bad = harmText(harm);
   const text = (): string => {
     switch (r.kind) {
       case 'guide':
-        return fit(r.name, t.guide);
+        return bad ? t.guideBut(bad) : fit(r.name, t.guide);
       case 'hint': {
         const skills = skillsText(r.grade, r.names.length);
         return fit(r.names[0]!, (name) => {
-          // 해로운 효과는 결과가 갈린다는 것보다 먼저 알린다
-          if (harm.chainEnds) return t.hintButEnds(skills(name), harm.chainEnds === 'sure');
-          if (harm.statuses[0]) return t.hintButStatus(skills(name), harm.statuses[0]);
+          const [status] = harm.statuses;
+          if (harm.chainEnds && status) return t.hintRisks(skills(name), status);
+          if (branched && harm.chainEnds === 'maybe') return t.hintMaybeEnds(skills(name));
+          if (bad) return t.hintBut(skills(name), branched, bad);
           return branched ? t.hintBranched(skills(name)) : t.hint(skills(name));
         });
       }
       case 'chain': {
-        const skills = skillsText('core', r.names.length);
+        const skills = skillsText(r.grade, r.names.length);
         return fit(r.names[0]!, (name) =>
           branched ? t.chainBranched(skills(name)) : t.chain(skills(name)),
         );

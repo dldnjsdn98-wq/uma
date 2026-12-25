@@ -38,8 +38,14 @@ describe('선택지 추천의 이유', () => {
     expect(say(core('발판'), { harm: { chainEnds: null, statuses: ['살찜 주의'] } })).toBe(
       "핵심 '발판' 힌트를 주지만 '살찜 주의' 위험이 있어요",
     );
-    expect(say({ kind: 'chain', names: ['발판'] })).toBe(
-      "연속 이벤트가 이어져 핵심 '발판' 힌트가 남아요",
+    expect(say(core('발판'), { branched: true, harm: { chainEnds: 'sure', statuses: [] } })).toBe(
+      "핵심 '발판' 힌트를 줄 수 있지만 연속 이벤트가 끊겨요",
+    );
+    expect(
+      say({ kind: 'guide', name: '공략' }, { harm: { chainEnds: 'sure', statuses: [] } }),
+    ).toBe('시나리오 공략이 권하지만 연속 이벤트가 끊겨요');
+    expect(say({ kind: 'chain', grade: 'required', names: ['발판'] })).toBe(
+      "연속 이벤트가 이어져 필수 '발판' 힌트가 남아요",
     );
     expect(say({ kind: 'energy', energy: 42, gain: 10 })).toBe(
       '체력이 42%예요. 체력을 10 회복하는 선택지예요',
@@ -61,12 +67,14 @@ describe('선택지 추천의 이유', () => {
       { branched: true },
       { harm: { chainEnds: 'maybe', statuses: [] } },
       { harm: { chainEnds: null, statuses: [status] } },
+      { branched: true, harm: { chainEnds: 'maybe', statuses: [] } },
+      { branched: true, harm: { chainEnds: 'maybe', statuses: [status] } },
     ];
     for (const name of names)
       for (const over of cases)
         for (const reason of [
           core(name, '다른 스킬', '또 다른 스킬'),
-          { kind: 'chain', names: [name, '다른 스킬'] },
+          { kind: 'chain', grade: 'core', names: [name, '다른 스킬'] },
           { kind: 'guide', name },
         ] satisfies ChoiceReason[]) {
           const text = say(reason, over);

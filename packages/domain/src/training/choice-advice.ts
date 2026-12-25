@@ -21,8 +21,8 @@ export type ChoiceReason =
   | { kind: 'guide'; name: string }
   /** 아직 못 받은 스킬의 힌트. 필수가 하나라도 있으면 grade는 required이고 names의 앞이 필수다 */
   | { kind: 'hint'; grade: 'required' | 'core'; names: string[] }
-  /** 연속 이벤트가 이어져 뒤 단계의 핵심 스킬이 남는다 */
-  | { kind: 'chain'; names: string[] }
+  /** 연속 이벤트가 이어져 뒤 단계의 필수·핵심 스킬이 남는다. grade는 names의 앞의 것 */
+  | { kind: 'chain'; grade: 'required' | 'core'; names: string[] }
   | { kind: 'energy'; energy: number; gain: number }
   | { kind: 'mood'; mood: Mood }
   /** 목표에 모자란 스탯을 채우는 양(많이 채우는 순) */
@@ -33,7 +33,7 @@ export interface ChoiceAdvice {
   reason: ChoiceReason;
   /** 결과가 갈리거나 조건이 붙어 이유의 것을 못 받을 수 있음 */
   branched: boolean;
-  /** 이 선택지의 해로운 효과. 권하면서 숨기지 않는다 */
+  /** 이 선택지의 해로운 효과. 권하면서 숨기지 않는다. statuses에는 불리한 스킬도 들어 있다 */
   harm: { chainEnds: 'sure' | 'maybe' | null; statuses: string[] };
 }
 
@@ -42,6 +42,8 @@ export interface ChoiceAdviceInput {
   events: EventIndex | null;
   tiers: BudgetSkills | null;
   gradeOf: (skillId: string) => SkillGrade | null;
+  /** 받지 않을 스킬(인자작 덱의 [빼기], 같은 계열까지) */
+  excluded?: ReadonlySet<string>;
   /** 지금 시점의 시나리오 기믹(앞의 선택이 우선) */
   gimmicks?: readonly { name: string; choices: readonly string[] }[];
   /** 지금 체력(0~100)과 의욕. 이벤트가 뜬 지금의 값을 모르면 null */
@@ -58,8 +60,12 @@ const LOW_MOODS: readonly (Mood | null)[] = ['bad', 'worst'];
 const CLEAR_ENERGY = 5;
 /** 스탯은 이만큼 더 채워야 하고, 다른 선택지보다 체력을 이만큼 이상 덜 받으면(더 쓰면) 권하지 않는다 */
 const CLEAR_STAT = 10;
+/** 결과가 운으로 갈리는 이름. 그 밖의 이름(컨디션별, 편성별, 앞 선택지별)은 정해져 있지만 앱이 모르는 조건이다 */
+const CHANCE = /^또는$|성공|실패/;
 /** 공략의 글자와 선택지 문구가 같다고 볼 비슷함 */
 const SAME_LABEL = 0.8;
+/** 곧바로 배우는 불리한 스킬(이벤트 자료의 이름). ×로 끝나는 것도 불리하다 */
+const BAD_SKILLS: ReadonlySet<string> = new Set(['소심한 성격', '공회전']);
 /** 걸리면 손해인 상태(이벤트 자료의 이름) */
 export const BAD_STATUSES: ReadonlySet<string> = new Set([
   '살찜 주의',
@@ -74,8 +80,8 @@ interface Option {
   label: string | null;
   /** 이 가운데 하나를 받는다 */
   results: Rewards[];
-  /** 조건이 맞아야 더해 받는다 */
-  extras: Rewards;
+  /** 어느 결과를 받을지가 앱이 모르는 조건에 달렸음 */
+  unknown: boolean;
   harm: ChoiceAdvice['harm'];
 }
 interface Step {
@@ -89,7 +95,8 @@ export function choiceAdvice(i: ChoiceAdviceInput): ChoiceAdvice | null {
   const cur = state.current;
   if (!events || !cur?.eventId || !cur.sure || state.ended) return null;
   // 결과를 읽었거나 지나간 이벤트는 이미 고른 것이다
-  if (cur.results?.length || isOver(state, cur.eventId)) return null;
+  if (cur.results?.length || state.reads[cur.eventId]?.got.length) return null;
+  if (isOver(state, cur.eventId)) return null;
   const ev = events.byId(cur.eventId);
   if (!ev || variesByCard(events, ev)) return null;
   // 덱에서 정한 선택지는 지금 자료와 맞지 않더라도 사용자가 정한 것이다
@@ -110,8 +117,9 @@ export function choiceAdvice(i: ChoiceAdviceInput): ChoiceAdvice | null {
     if (left.length > 1 || !pick) continue;
     const reason = step.reason(pick);
     // 힌트가 아니라 체력이나 스탯이 이유이면, 해로운 효과를 무릅쓸 만큼 분명히 낫지는 않다
-    const minor = reason.kind !== 'hint' && reason.kind !== 'chain';
-    if (minor && (pick.harm.chainEnds || pick.harm.statuses.length)) return null;
+    const { chainEnds, statuses } = pick.harm;
+    if (reason.kind !== 'hint' && statuses.length) return null;
+    if (reason.kind !== 'hint' && reason.kind !== 'chain' && chainEnds) return null;
     return {
       choiceIndex: pick.index,
       reason,
@@ -122,23 +130,30 @@ export function choiceAdvice(i: ChoiceAdviceInput): ChoiceAdvice | null {
   return null;
 }
 
-/** 고를 수 있는 선택지. 자료에 결과가 없는 선택지가 있으면 견줄 수 없으므로 빈 목록 */
+/** 고를 수 있는 선택지. 결과가 없거나 해석하지 못한 문구가 있는 선택지가 있으면 견줄 수 없으므로 빈 목록 */
 function optionsOf(ev: IndexedEvent): Option[] {
   const { choices } = ev.event;
-  if (choices.some((c) => c.kind !== 'choice' || !c.outcomes.some((o) => o.rewards.length)))
-    return [];
+  const known = choices.every(
+    (c) =>
+      c.kind === 'choice' &&
+      c.outcomes.some((o) => o.rewards.length) &&
+      c.outcomes.every((o) => !o.raw.length),
+  );
+  if (!known) return [];
   return choices.map((c) => {
     const { results, extras } = choiceResults(c);
     const all = [...results, ...extras].flatMap((o) => o.rewards);
     const ends = results.filter(endsChain).length;
-    const statuses = all.flatMap((r) =>
-      r.type === 'status' && r.gain && BAD_STATUSES.has(r.nameKo) ? [r.nameKo] : [],
-    );
+    const statuses = all.flatMap((r) => {
+      if (r.type === 'status') return r.gain && BAD_STATUSES.has(r.nameKo) ? [r.nameKo] : [];
+      if (r.type !== 'skill') return [];
+      return r.nameKo.endsWith('×') || BAD_SKILLS.has(r.nameKo) ? [r.nameKo] : [];
+    });
     return {
       index: c.index,
       label: c.label,
       results: results.map((o) => o.rewards),
-      extras: extras.flatMap((o) => o.rewards),
+      unknown: results.some((o) => o.when !== null && !CHANCE.test(o.when)),
       harm: {
         chainEnds:
           ends > 0 && ends === results.length
@@ -163,9 +178,10 @@ function guideChoice(i: ChoiceAdviceInput, ev: IndexedEvent, options: Option[]) 
   for (const g of i.gimmicks ?? [])
     for (const text of g.choices) {
       const key = textKey(text);
-      const same = options.filter((_, k) =>
-        labels[k]!.some((l) => l && similarity(textKey(l), key) >= SAME_LABEL),
-      );
+      // 이름이 긴 문장에 들어 있기만 한 것은 다른 이벤트의 문구일 수 있다
+      const isSame = (l: string) =>
+        Math.abs(l.length - key.length) <= 2 && similarity(l, key) >= SAME_LABEL;
+      const same = options.filter((_, k) => labels[k]!.some((l) => l && isSame(textKey(l))));
       const [pick] = same;
       if (pick && same.length === 1)
         return {
@@ -188,6 +204,7 @@ function wanted(i: ChoiceAdviceInput) {
       const grade = i.gradeOf(r.skillId);
       if (grade !== 'required' && grade !== 'core') continue;
       if (learned.has(r.skillId) || (i.state.hints[r.skillId]?.hintLv ?? 0) > 0) continue;
+      if (i.excluded?.has(r.skillId)) continue;
       out.set(r.skillId, { name: r.nameKo, required: grade === 'required' });
     }
     return out;
@@ -197,6 +214,11 @@ function wanted(i: ChoiceAdviceInput) {
 const namesOf = (skills: ReadonlyMap<string, { name: string; required: boolean }>) =>
   [...skills.values()].sort((a, b) => Number(b.required) - Number(a.required)).map((s) => s.name);
 
+const hasRequired = (skills: ReadonlyMap<string, { required: boolean }>) =>
+  [...skills.values()].some((s) => s.required);
+const gradeName = (skills: ReadonlyMap<string, { required: boolean }>) =>
+  hasRequired(skills) ? 'required' : 'core';
+
 type Rule = (i: ChoiceAdviceInput, ev: IndexedEvent, left: Option[]) => Step | null;
 
 /** 필수 힌트가 많은 쪽 → 핵심 힌트가 많은 쪽 → 결과가 갈리지 않는 쪽 */
@@ -204,15 +226,19 @@ const hintStep: Rule = (i, ev, left) => {
   const want = wanted(i);
   const later = laterSkills(i, ev);
   const rows = left.map((o) => {
-    // 연속 이벤트를 끊어야 받는 힌트가 뒤 단계에도 남아 있으면 지금 받을 까닭이 없다
+    // 연속 이벤트를 끊어야 받는 힌트가 뒤 단계에도 남아 있거나, 끊으면 필수를 잃으면서 핵심만 받는 것은 이득이 아니다
     const pick = (rewards: Rewards) => {
       const got = want(rewards);
-      if (o.harm.chainEnds) for (const id of later.keys()) got.delete(id);
-      return got;
+      if (!o.harm.chainEnds) return got;
+      for (const id of later.keys()) got.delete(id);
+      return hasRequired(later) && !hasRequired(got) ? want([]) : got;
     };
     // 갈리는 결과는 함께 받지 못한다: 가장 많이 받는 결과로 센다
-    const each = o.results.map((r) => pick([...r, ...o.extras]));
+    const each = o.results.map(pick);
     const best = each.reduce((a, b) => (compare(count(b), count(a)) > 0 ? b : a));
+    // 조건에 달렸는데 그 조건을 모르면 어느 쪽에서나 받는 것만 센다
+    if (o.unknown)
+      for (const id of [...best.keys()]) if (!each.every((x) => x.has(id))) best.delete(id);
     const sure = o.results.every((r) => {
       // 확률로 받는 것은 못 받을 수 있다
       const got = pick(r.filter((x) => !('random' in x)));
@@ -227,8 +253,7 @@ const hintStep: Rule = (i, ev, left) => {
     best: rows.filter((r) => compare(r.key, top.key) === 0).map((r) => r.o),
     reason: (o) => {
       const { best } = row(o);
-      const required = [...best.values()].some((s) => s.required);
-      return { kind: 'hint', grade: required ? 'required' : 'core', names: namesOf(best) };
+      return { kind: 'hint', grade: gradeName(best), names: namesOf(best) };
     },
     branched: (o) => !row(o).sure,
   };
@@ -264,7 +289,7 @@ const chainStep: Rule = (i, ev, left) => {
   const least = Math.min(...left.map(risk));
   return {
     best: left.filter((o) => risk(o) === least),
-    reason: () => ({ kind: 'chain', names: namesOf(skills) }),
+    reason: () => ({ kind: 'chain', grade: gradeName(skills), names: namesOf(skills) }),
     branched: () => least > 0,
   };
 };
@@ -278,6 +303,9 @@ const low = (r: { value: number; max?: number | undefined; random?: true | undef
 const sureGain = (o: Option, of: (r: EventReward) => number) =>
   Math.min(...o.results.map((rewards) => rewards.reduce((n, r) => n + of(r), 0)));
 const energyGain = (o: Option) => sureGain(o, (r) => (r.type === 'energy' ? low(r) : 0));
+const moodGain = (o: Option) => sureGain(o, (r) => (r.type === 'mood' ? low(r) : 0));
+/** 다른 선택지보다 의욕을 잃는지 */
+const losesMood = (pick: Option, left: Option[]) => left.some((o) => moodGain(o) > moodGain(pick));
 const near = (left: Option[], gain: (o: Option) => number, gap: number) => {
   const top = Math.max(...left.map(gain));
   return top >= gap ? left.filter((o) => gain(o) > top - gap) : null;
@@ -287,17 +315,18 @@ const near = (left: Option[], gain: (o: Option) => number, gap: number) => {
 const energyStep: Rule = ({ energy }, _, left) => {
   if (energy === null || energy > LOW_ENERGY) return null;
   const best = near(left, energyGain, CLEAR_ENERGY);
+  if (best?.length === 1 && losesMood(best[0]!, left)) return null;
   return best && { best, reason: (o) => ({ kind: 'energy', energy, gain: energyGain(o) }) };
 };
 
 /** 의욕이 낮으면 올려 주는 쪽 */
 const moodStep: Rule = ({ mood }, _, left) => {
   if (!mood || !LOW_MOODS.includes(mood)) return null;
-  const best = near(left, (o) => sureGain(o, (r) => (r.type === 'mood' ? low(r) : 0)), 1);
+  const best = near(left, moodGain, 1);
   return best && { best, reason: () => ({ kind: 'mood', mood }) };
 };
 
-/** 목표에 모자란 스탯을 더 채우는 쪽. 다른 선택지가 체력을 많이 아껴 주면 분명히 낫다고 하지 않는다 */
+/** 목표에 모자란 스탯을 더 채우는 쪽. 다른 선택지가 체력을 많이 아끼거나 의욕을 지키면 분명히 낫다고 하지 않는다 */
 const statStep: Rule = ({ gaps }, _, left) => {
   if (!gaps?.length) return null;
   const fills = (o: Option) =>
@@ -314,8 +343,8 @@ const statStep: Rule = ({ gaps }, _, left) => {
   const best = near(left, total, CLEAR_STAT);
   if (!best) return null;
   const [pick] = best;
-  if (best.length === 1 && left.some((o) => energyGain(o) - energyGain(pick!) >= CLEAR_STAT))
-    return null;
+  const costly = (o: Option) => energyGain(o) - energyGain(pick!) >= CLEAR_STAT;
+  if (best.length === 1 && (left.some(costly) || losesMood(pick!, left))) return null;
   return {
     best,
     reason: (o) => ({ kind: 'stat', fills: fills(o).filter((f) => f.gain > 0) }),

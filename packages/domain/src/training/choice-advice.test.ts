@@ -99,17 +99,33 @@ describe('선택지 추천(TRN-15): 못 받은 힌트', () => {
     });
   });
 
-  it('조건이 맞아야 받거나 확률로 받는 힌트는 갈린다고 적는다', () => {
+  it('확률로 받는 힌트는 갈린다고 적고, 앱이 모르는 조건에 달린 힌트는 세지 않는다', () => {
     const extra: Outcome[] = [
       [null, nothing],
       ['정열 존 상태일 때', hint('k1')],
     ];
     const chance: Outcome[] = [[null, hint('k1', { random: true })]];
-    for (const c of [extra, chance])
-      expect(advise([event([c, [[null, nothing]]])])).toMatchObject({
-        choiceIndex: 0,
-        branched: true,
-      });
+    expect(advise([event([chance, [[null, nothing]]])])).toMatchObject({
+      choiceIndex: 0,
+      branched: true,
+    });
+    expect(advise([event([extra, [[null, nothing]]])])).toBeNull();
+    const byDeck: Outcome[] = [
+      ['스마트 팔콘 편성 시', hint('r1'), hint('k1')],
+      ['스마트 팔콘 미편성 시', hint('k1')],
+    ];
+    expect(advise([event([byDeck, [[null, nothing]]])])).toMatchObject({
+      reason: { names: ['스킬k1'] },
+      branched: false,
+    });
+    expect(
+      picked([
+        event([
+          byDeck.slice(0, 1).concat([['스마트 팔콘 미편성 시', nothing]]),
+          [[null, hint('k2')]],
+        ]),
+      ]),
+    ).toEqual([1, 'hint']);
   });
 
   it('갈리는 결과의 힌트는 함께 세지 않는다', () => {
@@ -127,11 +143,15 @@ describe('선택지 추천(TRN-15): 못 받은 힌트', () => {
     expect(picked(e, {}, [{ kind: 'set-hint', skillId: 'k1', hintLv: 1 }])).toBeNull();
     expect(picked(e, {}, [{ kind: 'set-acquired', skillId: 'k1', acquired: true }])).toBeNull();
     expect(picked(e, { gradeOf: () => null })).toBeNull();
+    expect(picked(e, { excluded: new Set(['k1']) })).toBeNull();
   });
 
   it('해로운 효과가 있어도 힌트가 이유이면 권하고, 무엇이 해로운지 함께 준다', () => {
     const e = [event([[[null, hint('k1'), bad]], [[null, nothing]]])];
     expect(advise(e)).toMatchObject({ choiceIndex: 0, harm: { statuses: ['살찜 주의'] } });
+    const weak = { type: 'skill', skillId: null, nameKo: '코너 회복×' } as EventReward;
+    const s = [event([[[null, hint('k1'), weak]], [[null, nothing]]])];
+    expect(advise(s)!.harm.statuses).toEqual(['코너 회복×']);
   });
 
   it('똑같이 앞서면 그것들만 다음 이유로 견준다', () => {
@@ -150,7 +170,7 @@ describe('선택지 추천(TRN-15): 연속 이벤트', () => {
     const now = chain([[null, energy(20), END]], [[null, nothing]]);
     expect(advise([now, later('k1')])).toMatchObject({
       choiceIndex: 1,
-      reason: { kind: 'chain', names: ['스킬k1'] },
+      reason: { kind: 'chain', grade: 'core', names: ['스킬k1'] },
       branched: false,
     });
     expect(advise([now, later('x1')])).toBeNull();
@@ -166,6 +186,13 @@ describe('선택지 추천(TRN-15): 연속 이벤트', () => {
       reason: { kind: 'hint' },
       harm: { chainEnds: 'sure' },
     });
+    // 핵심을 받으려고 뒤 단계의 필수를 버리지 않는다
+    expect(advise([now, later('r1')])).toMatchObject({
+      choiceIndex: 1,
+      reason: { kind: 'chain', grade: 'required' },
+    });
+    const risky = chain([[null, END]], [[null, bad]]);
+    expect(advise([risky, later('k1')])).toBeNull();
   });
 });
 
@@ -216,6 +243,10 @@ describe('선택지 추천(TRN-15): 체력, 의욕, 모자란 스탯', () => {
   it('체력을 10 이상 덜 받는 선택지는 스탯만으로 권하지 않는다', () => {
     const cost = [event([[[null, stat('speed', 20), energy(-10)]], [[null, nothing]]])];
     expect(picked(cost, { gaps: [{ stat: 'speed', gap: 300 }] })).toBeNull();
+    const mood = [
+      event([[[null, stat('speed', 20), { type: 'mood', value: -1 }]], [[null, nothing]]]),
+    ];
+    expect(picked(mood, { gaps: [{ stat: 'speed', gap: 300 }] })).toBeNull();
     // 힌트가 먼저다
     const mixed = [event([[[null, stat('speed', 20)]], [[null, hint('k1')]]])];
     expect(picked(mixed, { gaps: [{ stat: 'speed', gap: 300 }] })).toEqual([1, 'hint']);
@@ -253,6 +284,13 @@ describe('선택지 추천(TRN-15): 권하지 않는 때', () => {
       reason: { kind: 'guide', name: 'With 이벤트' },
     });
     expect(picked(named, guide('휴식'))).toEqual([0, 'hint']);
+    const other = [
+      {
+        ...named[0]!,
+        choices: named[0]!.choices.map((c) => ({ ...c, label: `${c.label}를 믿어보자` })),
+      },
+    ];
+    expect(picked(other, guide('엘 콘도르 파사'))).toEqual([0, 'hint']);
   });
 
   it('이미 골라 결과를 읽었거나, 제목이 확실하지 않거나, 결과를 모르는 선택지가 있으면 내지 않는다', () => {
@@ -272,6 +310,21 @@ describe('선택지 추천(TRN-15): 권하지 않는 때', () => {
     expect(run('첫 번재 이야가의 시작')).toBeNull();
     const result = { kind: 'hint', text: '아무 스킬의 힌트 Lv이 1 올랐다', key: 'c:hint:e1:1' };
     expect(run('첫 번째 이야기의 시작', result)).toBeNull();
+    // 같은 화면을 새 기록으로 다시 읽어도 이미 고른 것이다
+    const hud = {
+      kind: 'hud',
+      dateText: '클래식급 4월 후반',
+      turnsLeft: null,
+      stats: [300, 300, 300, 300, 300],
+      skillPt: 1,
+    };
+    const again = { kind: 'event', title: '첫 번째 이야기의 시작', choices: [], key: 'c:event:e2' };
+    expect(
+      run('첫 번째 이야기의 시작', hud, { ...again, key: 'c:event:e3' }, result, again),
+    ).toBeNull();
+    const raw = event([[[null, hint('k1')]], [[null, nothing]]]);
+    raw.choices[0]!.outcomes[0]!.raw = ['『공회전』 스킬 획득'];
+    expect(advise([raw])).toBeNull();
     expect(advise([event([[[null, hint('k1')]], [[null]]])])).toBeNull();
     expect(advise([event([[[null, hint('k1')]]])])).toBeNull();
   });

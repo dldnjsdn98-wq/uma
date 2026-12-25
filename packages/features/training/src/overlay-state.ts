@@ -15,7 +15,7 @@ import { choiceAdviceView, type ChoiceAdviceView } from './choice-advice-view.ts
 import { catalog, deckEvents, names, scenarios, skills, tiers } from './data.ts';
 import { cover, eventHeld } from './frame-watch.ts';
 import { deckSlotViews, type DeckSlotView } from './deck-view.ts';
-import { missingRaw } from './missing-state.ts';
+import { excludedKin, missingRaw } from './missing-state.ts';
 import { missingHintViews, type MissingHintView } from './missing-view.ts';
 import { gimmickCards, gimmickScreenOf, gradeOf, type GimmickCard } from './model.ts';
 import { listenOverlayActions } from './overlay-actions.ts';
@@ -71,6 +71,7 @@ export const choiceNow = computed<ChoiceAdviceView | null>(() => {
     events: deckEvents.value?.index ?? null,
     tiers: tiers.value,
     gradeOf: (id) => gradeOf(profile, id),
+    excluded: excludedKin.value,
     gimmicks: gimmickNow.value,
     energy: null,
     mood: null,
