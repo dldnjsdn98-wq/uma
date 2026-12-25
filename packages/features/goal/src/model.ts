@@ -97,6 +97,7 @@ export interface NewGoal {
   pace: GoalPace;
   required?: readonly string[];
   runnerCardId?: string | null;
+  guideKey?: string;
   valuator?: Goal['valuator'];
 }
 
@@ -110,6 +111,7 @@ export function createGoal(input: NewGoal, now: string): Goal {
     adjustments: { required: [...new Set(input.required ?? [])], excluded: [], weights: {} },
     balance: null,
     valuator: input.valuator ?? 'auto',
+    ...(input.guideKey ? { guideKey: input.guideKey } : {}),
     createdAt: now,
     updatedAt: now,
   };
@@ -160,6 +162,7 @@ export function applySetActive(
     name?: string;
     required?: readonly string[];
     runnerCardId?: string;
+    guideKey?: string;
   },
   defaults: { name: string; pace: GoalPace },
   now: string,
@@ -169,14 +172,16 @@ export function applySetActive(
   if (hit) {
     const add = (input.required ?? []).filter((id) => !hit.adjustments.required.includes(id));
     const fillRunner = input.runnerCardId != null && hit.runnerCardId == null;
+    const newGuide = input.guideKey != null && input.guideKey !== hit.guideKey;
     const next =
-      add.length || fillRunner
+      add.length || fillRunner || newGuide
         ? updateGoal(
             state,
             hit.id,
             (g) => ({
               ...g,
               runnerCardId: fillRunner ? input.runnerCardId! : g.runnerCardId,
+              ...(newGuide ? { guideKey: input.guideKey } : {}),
               adjustments: {
                 ...g.adjustments,
                 required: [...g.adjustments.required, ...add],
@@ -197,6 +202,7 @@ export function applySetActive(
         pace,
         required: input.required,
         runnerCardId: input.runnerCardId ?? null,
+        guideKey: input.guideKey,
       },
       now,
     ),

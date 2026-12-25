@@ -37,6 +37,8 @@ export type IntentMap = {
           name?: string;
           required?: string[];
           runnerCardId?: string;
+          /** 목표에 쓸 공략(GuideFile.key). 있던 목표로 전환해도 이 공략으로 바꾼다 */
+          guideKey?: string;
         };
     result: void;
   };
