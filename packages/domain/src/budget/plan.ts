@@ -20,6 +20,15 @@ export const ownedSkillIds = (rows: readonly BudgetRow[]): string[] =>
   rows.filter((r) => r.owned && r.reviewed && r.skillId).map((r) => r.skillId!);
 
 /**
+ * 같은 계열의 상·하위를 함께 습득했으면 상위만 남긴다. 게임에서 상위가 하위를 대신하므로
+ * 하위의 회복량·가속까지 세면 균형이 채워진 것처럼 보인다(D250)
+ */
+export function topTiers(ids: readonly string[], skills: Pick<BudgetSkills, 'lower'>): string[] {
+  const replaced = new Set(ids.flatMap((id) => skills.lower(id)));
+  return ids.filter((id) => !replaced.has(id));
+}
+
+/**
  * 프로필의 균형 규칙 중 구입으로 채울 수 있는 것(회복량·종반 가속)과 습득 스킬로 이미 채운 양.
  * 온존 판정 구간 뒤에 발동하는 회복('after')은 회복량에 셈하지 않는다.
  * 체감(diminishing)은 제약이 아니라 점수 규칙이고, 적성은 구입으로 바꿀 수 없어 빠진다.
@@ -97,7 +106,7 @@ export function planBudget(
   const candidates = held.length
     ? prepared.map((c) => (isHeld(c) ? { ...c, required: false, unvaluedRequired: false } : c))
     : prepared;
-  const owned = ownedSkillIds(rows);
+  const owned = topTiers(ownedSkillIds(rows), skills);
   const targets = balance && profile ? balanceTargets(profile, owned) : null;
   const result = optimizeBudget(candidates, points, targets, priority);
   const report =
