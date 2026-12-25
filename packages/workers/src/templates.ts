@@ -113,13 +113,13 @@ export function createTemplateLoader(o: TemplateLoaderOptions) {
 
   return {
     load(kind: TemplateKind): Promise<LoadedTemplates> {
-      let p = memory.get(kind);
-      if (!p) {
-        p = loadOnce(kind);
-        // 실패는 기억하지 않는다
-        p.catch(() => memory.delete(kind));
-        memory.set(kind, p);
-      }
+      const kept = memory.get(kind);
+      // 메모리에 있던 것은 이번에 받은 것이 아니다(D315)
+      if (kept) return kept.then((t) => ({ ...t, downloaded: false }));
+      const p = loadOnce(kind);
+      // 실패는 기억하지 않는다
+      p.catch(() => memory.delete(kind));
+      memory.set(kind, p);
       return p;
     },
   };
