@@ -1,0 +1,305 @@
+{
+ "note": "육성 HUD의 목표 칸(T21 4단계). 캡처를 눈으로 보고 적었다. status: done 목표 달성!, entry 출전 조건 달성!, short 달성 조건 앞으로 n명, none 아랫줄 없음",
+ "goals": {
+  "tablet/tablet_hud_left02.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_hud_left04.jpg": {
+   "text": "팬을 3000명 모은다",
+   "status": "short",
+   "fansLeft": 1998
+  },
+  "tablet/tablet_hud_left05.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_hud_left06.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_hud_left09.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_hud_left10.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_hud_left12_bubble.jpg": {
+   "text": "팬을 3000명 모은다",
+   "status": "short",
+   "fansLeft": 2017
+  },
+  "tablet/tablet_hud_race.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_island_training_15.jpg": {
+   "text": "팬을 5000명 모은다",
+   "status": "short",
+   "fansLeft": 3752
+  },
+  "tablet/tablet_island_training_21.jpg": {
+   "text": "팬을 5000명 모은다",
+   "status": "short",
+   "fansLeft": 3752
+  },
+  "tablet/tablet_menu130_01.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu130_05.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu130_08.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu130_09.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu130_10.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu130_11.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu130_14.jpg": {
+   "text": "팬을 5000명 모은다",
+   "status": "short",
+   "fansLeft": 3752
+  },
+  "tablet/tablet_menu130_16.jpg": {
+   "text": "팬을 5000명 모은다",
+   "status": "short",
+   "fansLeft": 3752
+  },
+  "tablet/tablet_menu130_18.jpg": {
+   "text": "팬을 5000명 모은다",
+   "status": "short",
+   "fansLeft": 3752
+  },
+  "tablet/tablet_menu130_19.jpg": {
+   "text": "팬을 5000명 모은다",
+   "status": "short",
+   "fansLeft": 3752
+  },
+  "tablet/tablet_menu130_22.jpg": {
+   "text": "팬을 5000명 모은다",
+   "status": "short",
+   "fansLeft": 3752
+  },
+  "tablet/tablet_menu130_23.jpg": {
+   "text": "팬을 5000명 모은다",
+   "status": "short",
+   "fansLeft": 3752
+  },
+  "tablet/tablet_menu130_24.jpg": {
+   "text": "팬을 5000명 모은다",
+   "status": "short",
+   "fansLeft": 3752
+  },
+  "tablet/tablet_menu130_25.jpg": {
+   "text": "팬을 5000명 모은다",
+   "status": "done",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu130_26.jpg": {
+   "text": "팬을 5000명 모은다",
+   "status": "done",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu130_27.jpg": {
+   "text": "팬을 5000명 모은다",
+   "status": "done",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu132_25_power_a.jpg": {
+   "text": "팬을 5000명 모은다",
+   "status": "done",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu132_25_power_b.jpg": {
+   "text": "팬을 5000명 모은다",
+   "status": "done",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu132_28_guts.jpg": {
+   "text": "벚꽃상에서 1착",
+   "status": "entry",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu132_28_power.jpg": {
+   "text": "벚꽃상에서 1착",
+   "status": "entry",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu132_29_power.jpg": {
+   "text": "벚꽃상에서 1착",
+   "status": "entry",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu132_30_power.jpg": {
+   "text": "벚꽃상에서 1착",
+   "status": "entry",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu132_33_speed.jpg": {
+   "text": "오크스에서 1착",
+   "status": "entry",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu132_35_guts.jpg": {
+   "text": "추화상에서 1착",
+   "status": "entry",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu132_35_power.jpg": {
+   "text": "추화상에서 1착",
+   "status": "entry",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu132_35_speed.jpg": {
+   "text": "추화상에서 1착",
+   "status": "entry",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu132_37_camp.jpg": {
+   "text": "추화상에서 1착",
+   "status": "entry",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu132_37_camp_panel.jpg": {
+   "text": "추화상에서 1착",
+   "status": "entry",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu132_46_wit.jpg": {
+   "text": "킨코상에서 3착 이내",
+   "status": "entry",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu132_48_wit.jpg": {
+   "text": "킨코상에서 3착 이내",
+   "status": "entry",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu132_50_power.jpg": {
+   "text": "킨코상에서 3착 이내",
+   "status": "entry",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu132_50_speed.jpg": {
+   "text": "킨코상에서 3착 이내",
+   "status": "entry",
+   "fansLeft": null
+  },
+  "tablet/tablet_menu132_51_guts.jpg": {
+   "text": "킨코상에서 3착 이내",
+   "status": "entry",
+   "fansLeft": null
+  },
+  "tablet/tablet_train_a_guts.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_train_a_power.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_train_a_speed.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_train_a_stamina.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_train_a_wit.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_train_b_guts.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_train_b_power.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_train_b_speed.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_train_b_stamina.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_train_b_wit.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_train_c_stamina.png": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_train_d_stamina.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_train_e_stamina.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "tablet/tablet_training_menu.jpg": {
+   "text": "팬을 3000명 모은다",
+   "status": "short",
+   "fansLeft": 1998
+  },
+  "fold/fold_training_21.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "fold/fold_training_22.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  },
+  "fold/unfold_training_16.jpg": {
+   "text": "주니어급 데뷔전에 출전",
+   "status": "none",
+   "fansLeft": null
+  }
+ }
+}
