@@ -51,6 +51,34 @@ export function parseBounds(v: unknown): Bounds | undefined {
   };
 }
 
+/** 잡아서 옮길 수 있는 머리 줄 높이와, 화면에 걸쳐 있어야 하는 최소 폭 */
+const GRIP = { height: 32, width: 80 } as const;
+
+/**
+ * 저장된 위치가 지금 화면들에서 보이는지 본다. 머리 줄을 잡을 수 없으면(보조 모니터를 뗀 경우 등) 주 화면 안으로
+ * 옮긴다. 이 창은 작업 표시줄에 없어 화면 밖에 뜨면 되돌릴 방법이 없다.
+ * areas: 화면마다 작업 영역. 첫 번째가 주 화면.
+ */
+export function fitBounds(b: Bounds, areas: readonly Bounds[]): Bounds {
+  const main = areas[0];
+  const reachable = areas.some(
+    (a) =>
+      Math.min(b.x + b.width, a.x + a.width) - Math.max(b.x, a.x) >= GRIP.width &&
+      b.y >= a.y - GRIP.height / 2 &&
+      b.y + GRIP.height <= a.y + a.height,
+  );
+  if (!main || reachable) return b;
+  const width = Math.min(b.width, main.width);
+  const height = Math.min(b.height, main.height);
+  const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
+  return {
+    x: clamp(b.x, main.x, main.x + main.width - width),
+    y: clamp(b.y, main.y, main.y + main.height - height),
+    width,
+    height,
+  };
+}
+
 export function createOverlayService(d: OverlayServiceDeps) {
   let win: OverlayWindowLike | null = null;
   let clickThrough = false;
