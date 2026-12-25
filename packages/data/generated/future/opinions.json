@@ -82,7 +82,7 @@
         "id": "inc-champions-meeting-2025-09-27-1764db"
       },
       "videoId": "k19",
-      "at": null,
+      "at": 132,
       "subject": null,
       "text": null,
       "runners": [
@@ -102,7 +102,7 @@
         },
         {
           "name": "러브즈 온리 유",
-          "cardId": null,
+          "cardId": "113201",
           "styles": [
             "3"
           ]
@@ -117,7 +117,7 @@
         "id": "inc-champions-meeting-2025-10-28-d3ef47"
       },
       "videoId": "k19",
-      "at": null,
+      "at": 258,
       "subject": null,
       "text": null,
       "runners": [
@@ -153,7 +153,7 @@
         "id": "inc-champions-meeting-2025-12-26-39d4d9"
       },
       "videoId": "k19",
-      "at": null,
+      "at": 262,
       "subject": null,
       "text": null,
       "runners": [
@@ -189,7 +189,7 @@
         "id": "inc-champions-meeting-2026-01-27-9c5550"
       },
       "videoId": "k19",
-      "at": null,
+      "at": 378,
       "subject": null,
       "text": null,
       "runners": [
@@ -202,7 +202,7 @@
         },
         {
           "name": "젠틸돈나",
-          "cardId": null,
+          "cardId": "111601",
           "styles": [
             "2"
           ]
@@ -224,7 +224,7 @@
         "id": "inc-champions-meeting-2026-03-27-1764db"
       },
       "videoId": "k19",
-      "at": null,
+      "at": 532,
       "subject": null,
       "text": null,
       "runners": [
@@ -237,7 +237,7 @@
         },
         {
           "name": "러브즈 온리 유 드레스",
-          "cardId": null,
+          "cardId": "113202",
           "styles": [
             "2"
           ]
@@ -259,7 +259,7 @@
         "id": "inc-champions-meeting-2026-04-28-210411"
       },
       "videoId": "k19",
-      "at": null,
+      "at": 664,
       "subject": null,
       "text": null,
       "runners": [
@@ -294,7 +294,7 @@
         "id": "inc-champions-meeting-2026-06-29-1764db"
       },
       "videoId": "k19",
-      "at": null,
+      "at": 772,
       "subject": null,
       "text": null,
       "runners": [
@@ -329,7 +329,7 @@
         "id": "inc-champions-meeting-2026-07-30-9c5550"
       },
       "videoId": "k19",
-      "at": null,
+      "at": 922,
       "subject": null,
       "text": null,
       "runners": [
@@ -364,7 +364,7 @@
         "id": "jp-3452"
       },
       "videoId": "k19",
-      "at": null,
+      "at": 1142,
       "subject": null,
       "text": null,
       "runners": [
@@ -399,7 +399,7 @@
         "id": "jp-3463"
       },
       "videoId": "k19",
-      "at": null,
+      "at": 1250,
       "subject": null,
       "text": null,
       "runners": [
@@ -434,7 +434,7 @@
         "id": "jp-3495"
       },
       "videoId": "k19",
-      "at": null,
+      "at": 1416,
       "subject": null,
       "text": null,
       "runners": [
@@ -447,7 +447,7 @@
         },
         {
           "name": "심볼리 루돌프 핼러윈",
-          "cardId": null,
+          "cardId": "101703",
           "styles": [
             "2",
             "3"
@@ -894,25 +894,38 @@
     },
     {
       "target": {
-        "kind": "event",
-        "id": "kr-anniv-4-5-3"
+        "kind": "banner",
+        "id": "b-40c7c1"
       },
       "videoId": "k18",
-      "at": null,
-      "subject": "캐릭터 선택권",
-      "text": "1순위 그란 알레그리아. 그다음은 순서 없이 크로노 제네시스, 베르시나, 스마트 팔콘 마칭",
+      "at": 61,
+      "subject": "4.5주년 캐릭터 선택권",
+      "text": "1순위 그란 알레그리아",
       "runners": [],
       "basis": null,
       "until": "2027-01-29"
     },
     {
       "target": {
-        "kind": "event",
-        "id": "kr-anniv-4-5-3"
+        "kind": "banner",
+        "id": "b-40c7c1"
+      },
+      "videoId": "k18",
+      "at": 80,
+      "subject": "4.5주년 캐릭터 선택권",
+      "text": "다음은 크로노 제네시스, 베르시나, 스마트 팔콘 마칭(순위 없음)",
+      "runners": [],
+      "basis": null,
+      "until": "2027-01-29"
+    },
+    {
+      "target": {
+        "kind": "banner",
+        "id": "b-40c7c1"
       },
       "videoId": "k17",
       "at": 375,
-      "subject": "서포트 풀돌 선택",
+      "subject": "4.5주년 서포트 풀돌",
       "text": "1순위 데어링 택트 지능, 2순위 라인 크라프트 스피드",
       "runners": [],
       "basis": null,
@@ -920,12 +933,12 @@
     },
     {
       "target": {
-        "kind": "event",
-        "id": "kr-anniv-4-5-3"
+        "kind": "banner",
+        "id": "b-40c7c1"
       },
       "videoId": "k17",
       "at": 2,
-      "subject": "스텝업",
+      "subject": "4.5주년 스텝업",
       "text": "1월 29일 11시 59분까지",
       "runners": [],
       "basis": null,

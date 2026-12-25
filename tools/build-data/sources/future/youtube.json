@@ -102,7 +102,7 @@
       "distance": 3600,
       "ground": "turf",
       "video": "k19",
-      "at": null,
+      "at": "15:22",
       "note": "k19에만 있다"
     },
     {
@@ -119,7 +119,7 @@
     {
       "race": "cm40",
       "video": "k19",
-      "at": null,
+      "at": "2:12",
       "subject": null,
       "text": null,
       "runners": [
@@ -139,7 +139,7 @@
         },
         {
           "name": "러브즈 온리 유",
-          "cardId": null,
+          "cardId": "113201",
           "styles": [
             "3"
           ]
@@ -149,7 +149,7 @@
     {
       "race": "cm41",
       "video": "k19",
-      "at": null,
+      "at": "4:18",
       "subject": null,
       "text": null,
       "runners": [
@@ -180,7 +180,7 @@
     {
       "race": "cm42",
       "video": "k19",
-      "at": null,
+      "at": "4:22",
       "subject": null,
       "text": null,
       "runners": [
@@ -211,7 +211,7 @@
     {
       "race": "cm43",
       "video": "k19",
-      "at": null,
+      "at": "6:18",
       "subject": null,
       "text": null,
       "runners": [
@@ -224,7 +224,7 @@
         },
         {
           "name": "젠틸돈나",
-          "cardId": null,
+          "cardId": "111601",
           "styles": [
             "2"
           ]
@@ -241,7 +241,7 @@
     {
       "race": "cm44",
       "video": "k19",
-      "at": null,
+      "at": "8:52",
       "subject": null,
       "text": null,
       "runners": [
@@ -254,7 +254,7 @@
         },
         {
           "name": "러브즈 온리 유 드레스",
-          "cardId": null,
+          "cardId": "113202",
           "styles": [
             "2"
           ]
@@ -271,7 +271,7 @@
     {
       "race": "cm45",
       "video": "k19",
-      "at": null,
+      "at": "11:04",
       "subject": null,
       "text": null,
       "runners": [
@@ -301,7 +301,7 @@
     {
       "race": "cm46",
       "video": "k19",
-      "at": null,
+      "at": "12:52",
       "subject": null,
       "text": null,
       "runners": [
@@ -331,7 +331,7 @@
     {
       "race": "cm47",
       "video": "k19",
-      "at": null,
+      "at": "15:22",
       "subject": null,
       "text": null,
       "runners": [
@@ -361,7 +361,7 @@
     {
       "race": "cm48",
       "video": "k19",
-      "at": null,
+      "at": "19:02",
       "subject": null,
       "text": null,
       "runners": [
@@ -391,7 +391,7 @@
     {
       "race": "cm49",
       "video": "k19",
-      "at": null,
+      "at": "20:50",
       "subject": null,
       "text": null,
       "runners": [
@@ -421,7 +421,7 @@
     {
       "race": "cm50",
       "video": "k19",
-      "at": null,
+      "at": "23:36",
       "subject": null,
       "text": null,
       "runners": [
@@ -434,7 +434,7 @@
         },
         {
           "name": "심볼리 루돌프 핼러윈",
-          "cardId": null,
+          "cardId": "101703",
           "styles": [
             "2",
             "3"
@@ -719,28 +719,37 @@
       "runners": []
     },
     {
-      "event": "kr-anniv-4-5-3",
+      "banner": "b-40c7c1",
       "video": "k18",
-      "at": null,
-      "subject": "캐릭터 선택권",
-      "text": "1순위 그란 알레그리아. 그다음은 순서 없이 크로노 제네시스, 베르시나, 스마트 팔콘 마칭",
+      "at": "1:01",
+      "subject": "4.5주년 캐릭터 선택권",
+      "text": "1순위 그란 알레그리아",
       "runners": [],
       "until": "2027-01-29"
     },
     {
-      "event": "kr-anniv-4-5-3",
+      "banner": "b-40c7c1",
+      "video": "k18",
+      "at": "1:20",
+      "subject": "4.5주년 캐릭터 선택권",
+      "text": "다음은 크로노 제네시스, 베르시나, 스마트 팔콘 마칭(순위 없음)",
+      "runners": [],
+      "until": "2027-01-29"
+    },
+    {
+      "banner": "b-40c7c1",
       "video": "k17",
       "at": "6:15",
-      "subject": "서포트 풀돌 선택",
+      "subject": "4.5주년 서포트 풀돌",
       "text": "1순위 데어링 택트 지능, 2순위 라인 크라프트 스피드",
       "runners": [],
       "until": "2027-01-29"
     },
     {
-      "event": "kr-anniv-4-5-3",
+      "banner": "b-40c7c1",
       "video": "k17",
       "at": "0:02",
-      "subject": "스텝업",
+      "subject": "4.5주년 스텝업",
       "text": "1월 29일 11시 59분까지",
       "runners": [],
       "until": "2027-01-29"
