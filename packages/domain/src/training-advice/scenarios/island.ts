@@ -3,14 +3,10 @@
  * 근거를 확인하지 못해 말하지 않는다. 값의 근거는 게임 화면이다(docs/reviews/2026-12-24-APK130-실기기-점검.md)
  */
 import type { StatName } from '../../training/index.ts';
-import { ONE_TICKET_LAST_TURN, SPECIAL_FRIENDS } from '../limits.ts';
-import type { Advice, AdviceInput, ScenarioStyle, TrainingMenuRead, TurnChoice } from '../types.ts';
+import type { Advice, AdviceInput, ScenarioStyle, TrainingMenuRead } from '../types.ts';
 
-/**
- * 게임위드 499493 https://gamewith.jp/uma-musume/article/show/499493 (일본 서버, 2026-12-25 확인) "友情0~1人の通常トレーニングでは
- * あまりステが伸びないため、その場合はレース出走でスキルPtを稼いだり、お出かけを"
- */
-export const island: ScenarioStyle = { lonelyBelow: 2, fans: true };
+/** 팬 수 기준은 GameTora https://gametora.com/umamusume/design-your-island (2026-12-25 확인) */
+export const island: ScenarioStyle = { fans: true };
 
 export interface IslandGain {
   stat: StatName;
@@ -70,32 +66,3 @@ export const islandDeadline = (i: AdviceInput): Extract<Advice, { kind: 'island-
   const pace = need > plan.evalTurns ? 'short' : toPlan != null ? 'exact' : 'ticket';
   return { kind: 'island-plan', evalTurns: plan.evalTurns, fills, pace };
 };
-
-/**
- * 섬 특훈을 쓸 때. 근거는 위의 게임위드 499493: 모든 스탯이 오르고, 우정 훈련이 2~3명 이상일 때를 노리되, 다음 특훈권까지 아끼면
- * 버려진다. 첫 특훈은 바로 써도 된다지만 첫 특훈인지 화면으로 알 수 없어 넣지 않는다
- * @param pressed 눌러 본 훈련의 가장 많은 우정 서포트. 섬 특훈보다 많으면 그 훈련이 먼저다(spare). 우정을 껐으면
- *   null이고, 우정을 이유로 권하지 않는다
- */
-export function islandSpecial(
-  i: AdviceInput,
-  pressed: number | null,
-): Extract<TurnChoice, { kind: 'special' }> | null {
-  const turn = i.turn?.turn ?? 0;
-  if (turn <= 0) return null;
-  // 단추는 어느 훈련을 눌러도 같다. 나중에 읽은 것이 맞고, 못 읽은 칸만 앞에서 채운다
-  const seen = (i.menus ?? []).flatMap((r) => r.islandSpecial ?? []);
-  if (seen.at(-1)?.state !== 'ready') return null;
-  const friends = seen.findLast((x) => x.friends != null)?.friends ?? null;
-  const hint = seen.findLast((x) => x.hint != null)?.hint === true;
-  const plan = islandPlan(i.menus ?? []);
-  const next = plan && !plan.done ? (turnsTo('ticket', plan) ?? turnsTo('plan', plan)) : null;
-  // 평가회가 먼저 오면 이 계획에서는 특훈권에 닿지 못한다
-  const left = Math.min(2, plan?.evalTurns ?? 2);
-  const soon = turn <= ONE_TICKET_LAST_TURN && next != null && next <= left;
-  const base = { kind: 'special' as const, friends, hint, soon };
-  const enough = pressed != null && friends != null && friends >= SPECIAL_FRIENDS;
-  if (enough && (soon || friends >= pressed)) return { ...base, why: 'friendship' };
-  if (enough) return { ...base, why: 'spare' };
-  return soon ? { ...base, why: 'expiring' } : null;
-}

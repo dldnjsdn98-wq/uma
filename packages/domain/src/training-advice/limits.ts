@@ -61,24 +61,22 @@ const BEFORE_CAMP: readonly Turns[] = [
 export const inCampMonths = (turn: number) => within(CAMP, turn);
 export const beforeCamp = (turn: number) => within(BEFORE_CAMP, turn);
 
-/**
- * 무인도: 우정 훈련이 이만큼 모이면 섬 특훈을 쓴다. 게임위드 499493(일본 서버) "基本的には友情トレが2~3人以上発動しているタイミングを
- * 狙おう"
- */
-export const SPECIAL_FRIENDS = 2;
-/**
- * 특훈권을 한 장만 가질 수 있는 마지막 턴(시니어 6월 후반의 마지막 평가회). 같은 글 "島トレ券は終盤の最終評価会後を除いて1枚まで
- * しか所持できない"
- */
-export const ONE_TICKET_LAST_TURN = 60;
-
 /** 3년(72턴)이 끝나면 파이널즈다. 턴 번호의 뜻(`parseTrainingDate`)이지 고른 기준이 아니다 */
 export const LAST_YEAR_TURN = 72;
 
 /**
  * 레이스를 권하는 근거: [일정] "육성 목표 외의 레이스를 최소 3~4회 이상 출주해 스킬 Pt와 팬 수를 확보해".
- * 등급별 보상, 연속 출전의 불이익, 출전 조건은 읽은 글에 없어 쓰지 않는다
+ *
+ * [연속] 인벤 285710 https://uma.inven.co.kr/dataninfo/guide/?bidx=285710 (클라이맥스, 2026-12-25 확인) "기본적으로는 3대회 출주 -
+ * 휴식의 사이클을 지키는 것이 좋습니다", "매년 12월 후반의 마지막 대회는 출주하더라도 아무런 페널티 이벤트(컨디션이나, 스탯 등)가
+ * 발생하지 않기 때문에", "피부 트러블까지 걸리면서 3연속 4연속". 몇 번째부터인지는 적혀 있지 않다. 앞 턴이 레이스였는지는 기록으로
+ * 확실히 알 수 없어(`inferAction`은 데뷔전만 안다) 추천의 조건으로 쓰지 않고 ⓘ에만 적는다
+ *
+ * 등급별 보상과 출전 조건은 읽은 글에 없어 쓰지 않는다
  */
+/** 연속 출전의 불이익이 없는 턴: 해마다 12월 후반 */
+export const streakSafe = (turn: number) => turn % 24 === 0;
+
 /** 맞는 적성은 A 이상(카드의 기본값). 출처의 기준이 아니라 우리가 고른 선이고 ⓘ에 적는다 */
 export const RACE_APTITUDE = 7;
 

@@ -1,6 +1,6 @@
 /**
  * 레이스(TRN-13 4단계): 이번 턴에 육성마의 적성에 맞는 레이스가 열리는지와 그 이유.
- * 출전 조건과 연속 출전의 불이익은 근거를 찾지 못해 보지 않는다(`limits.ts`)
+ * 출전 조건은 근거를 찾지 못했고, 연속 출전은 기록으로 알 수 없어 조건으로 쓰지 않는다(`limits.ts`)
  */
 import type { Race } from '@uma/schema/data';
 import { distanceType } from '../race/index.ts';
@@ -12,6 +12,7 @@ import {
   LAST_YEAR_TURN,
   LOW_TURF,
   RACE_APTITUDE,
+  streakSafe,
   within,
 } from './limits.ts';
 import { freeTurn } from './rules.ts';
@@ -51,6 +52,7 @@ export function raceNow(
     fansLeft: null,
     milestone: null,
     cost: styleOf(i.scenarioId)?.raceCost ?? null,
+    streakRisk: !streakSafe(t!.turn),
     terrain: first.terrain,
     distance: distanceType(first.distance),
     names: races.map((r) => r.nameKo),

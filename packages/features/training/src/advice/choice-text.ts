@@ -27,7 +27,6 @@ type Training = Extract<TurnChoice, { kind: 'training' }>;
 function trainingReason(c: Training, support: (id: string) => string | undefined): string {
   const t = m.advice.training;
   const { facts: f, versus } = c;
-  if (c.instead) return t.instead;
   // 이때 못한 점은 실패율이 아니다
   if (versus?.better === 'fail' && versus.worse !== 'fail')
     return `${t.lowerFail(f.failRate ?? 0)} ${t.worse[versus.worse]}`;
@@ -84,7 +83,7 @@ function raceReason(c: RaceChoice): string {
   if (c.why === 'first') return t.first;
   if (c.milestone) return t.milestone(t.until[c.milestone.turn]!, c.milestone.fans);
   const fit = t.fit(t.terrain[c.terrain], t.distance[c.distance]);
-  if (c.why === 'weak' || c.why === 'lonely' || c.why === 'quiet') return `${t[c.why]}. ${fit}`;
+  if (c.why === 'weak') return `${t[c.why]}. ${fit}`;
   return `${t.fans(c.fansLeft)}. ${c.last ? t.last : fit}`;
 }
 
@@ -117,16 +116,11 @@ export function choiceText(c: TurnChoice, support: (id: string) => string | unde
         reason: raceReason(c),
         help: [
           t.race.help(c.names.length > 3 ? t.more(names, c.names.length - 3) : names, c.cost),
+          ...(c.streakRisk ? [t.race.streak] : []),
           ...(c.milestone ? [t.race.milestoneHelp] : []),
         ].join('. '),
       };
     }
-    case 'special':
-      return {
-        title: t.special.title,
-        reason: c.why === 'expiring' ? t.special.expiring : t.special[c.why](c.friends!),
-        help: [t.special.help, ...(c.hint ? [t.special.hint] : [])].join('. '),
-      };
     case 'press':
       return {
         title: t.press.title(c.stats.map(statName).join(', ')),

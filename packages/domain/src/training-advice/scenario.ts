@@ -7,13 +7,7 @@ import { climax } from './scenarios/climax.ts';
 import { daihoshoku } from './scenarios/daihoshoku.ts';
 import { grandLive } from './scenarios/grand-live.ts';
 import { grandMasters } from './scenarios/grand-masters.ts';
-import {
-  island,
-  islandDeadline,
-  islandPlan,
-  islandSpecial,
-  type IslandPlan,
-} from './scenarios/island.ts';
+import { island, islandDeadline, islandPlan, type IslandPlan } from './scenarios/island.ts';
 import { larc } from './scenarios/larc.ts';
 import { legends } from './scenarios/legends.ts';
 import { mecha } from './scenarios/mecha.ts';
@@ -45,10 +39,6 @@ export type ScenarioPlan = IslandPlan;
 
 export const scenarioPlan = (menus: readonly TrainingMenuRead[]): ScenarioPlan | null =>
   islandPlan(menus);
-
-/** 시나리오에만 있는 행동. friends = 눌러 본 훈련의 가장 많은 우정 서포트 */
-export const scenarioSpecial = (i: AdviceInput, friends: number | null) =>
-  islandSpecial(i, friends);
 
 /** 시나리오 마감까지 여유가 없음 */
 export const scenarioDeadline = (i: AdviceInput) => islandDeadline(i);

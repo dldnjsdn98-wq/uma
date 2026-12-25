@@ -72,7 +72,6 @@ const ICONS: Record<TurnChoice['kind'], IconName> = {
   outing: 'map',
   race: 'trophy',
   press: 'search',
-  special: 'star',
   training: 'target',
 };
 
