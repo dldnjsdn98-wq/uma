@@ -85,6 +85,8 @@ interface Option {
   label: string | null;
   /** 이 가운데 하나를 받는다 */
   results: Rewards[];
+  /** 그 결과에서 연속 이벤트가 끊기는지 */
+  ends: boolean[];
   /** 어느 결과를 받을지가 앱이 모르는 조건에 달렸음 */
   unknown: boolean;
   harm: ChoiceAdvice['harm'];
@@ -158,6 +160,7 @@ function optionsOf(ev: IndexedEvent): Option[] {
       index: c.index,
       label: c.label,
       results: results.map((o) => o.rewards),
+      ends: results.map(endsChain),
       unknown: results.some((o) => o.when !== null && !CHANCE.test(o.when)),
       harm: {
         chainEnds:
@@ -243,8 +246,15 @@ const hintStep: Rule = (i, ev, left) => {
   const later = laterSkills(i, ev);
   // 인자작은 되도록 많이 받는 것이 목적이다. 끊는 선택지가 있으면, 끊지 않는 쪽에 뒤 단계에서 받을 것을 더한다
   const further = i.factorRun && left.some((o) => o.harm.chainEnds) ? reach(i, ev) : null;
-  const total = (o: Option, best: Wanted) =>
-    count(o.harm.chainEnds || !further ? best : further(best));
+  const total = (o: Option, best: Wanted, each: readonly Wanted[]) => {
+    if (!further) return count(best);
+    return each
+      .map((x, k) => {
+        const got = o.unknown ? best : x;
+        return count(o.ends[k] ? got : further(got));
+      })
+      .reduce((a, b) => (compare(b, a) > 0 ? b : a));
+  };
   // 모두 같으면 지금 받는 쪽이다. 끊지 않아도 뒤에서 받는 것은 끊을 이유가 아니다
   const own = (o: Option, best: Wanted) =>
     count(o.harm.chainEnds ? new Map([...best].filter(([id]) => !later.has(id))) : best);
@@ -268,7 +278,7 @@ const hintStep: Rule = (i, ev, left) => {
       const got = pick(r.filter((x) => !('random' in x)));
       return [...best.keys()].every((id) => got.has(id));
     });
-    return { o, best, sure, key: [...total(o, best), ...own(o, best), Number(sure)] };
+    return { o, best, sure, key: [...total(o, best, each), ...own(o, best), Number(sure)] };
   });
   const top = rows.reduce((a, b) => (compare(b.key, a.key) > 0 ? b : a));
   if (!top.best.size) return null;

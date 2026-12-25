@@ -295,7 +295,7 @@ describe('인자작의 이유', () => {
     ],
     [
       training({ friendship: true }, { versus: { better: 'friendship', by: 2, worse: 'hint' } }),
-      '우정 서포트가 2명 더 있지만 힌트 표시가 없어요',
+      '우정 서포트가 2명 더 있지만 못 받은 힌트가 없어요',
     ],
     [
       { kind: 'press', why: 'hint', stats: ['wit'], names: ['스킬 가', '스킬 나'] },

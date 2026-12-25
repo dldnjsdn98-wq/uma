@@ -152,7 +152,7 @@ export const advice = {
       friendship: '우정 훈련 서포트가 적어요',
       bond: '쌓을 우정이 적어요',
       hint: '핵심 힌트가 없어요',
-      anyHint: '힌트 표시가 없어요',
+      anyHint: '못 받은 힌트가 없어요',
       fill: '모자란 스탯은 덜 채워요',
       skillPt: '스킬 Pt가 적어요',
     },

@@ -384,6 +384,16 @@ describe('선택지 추천(TRN-15): 인자작', () => {
         step(4, d!),
       ]),
     ).toMatchObject({ choiceIndex: 0 });
+    // 끊길 수도 있는 선택지는 이어질 때 뒤에서 받을 것까지 센다
+    const maybe: Outcome[] = [
+      ['성공 시', hint('a')],
+      ['실패 시', END],
+    ];
+    const sure: Outcome[] = [[null, hint('a'), hint('d'), END]];
+    expect(run([first(step(1, maybe, sure)), step(2, b!), step(3, c!)])).toMatchObject({
+      choiceIndex: 0,
+      branched: true,
+    });
     // 조건이 붙은 필수 힌트가 뒤에 남아도 끊지 않는다
     const extra: Outcome[] = [
       [null, nothing],
