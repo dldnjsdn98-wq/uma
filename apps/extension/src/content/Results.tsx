@@ -2,6 +2,8 @@ import { Button, Chip, Collapsible, EmptyState, ImageCard, Table, type Column } 
 import {
   INVEN_KIND_COLOR,
   INVEN_KIND_LABEL,
+  colorRows,
+  type FilterSettings,
   type FriendSummary,
   type Portrait,
   type SummaryRow,
@@ -53,10 +55,16 @@ const detailColumns: Column<SummaryRow>[] = [
   },
 ];
 
-function ResultRow({ s, onReveal }: { s: FriendSummary; onReveal: () => void }) {
+function ResultRow({
+  s,
+  settings,
+  onReveal,
+}: {
+  s: FriendSummary;
+  settings: FilterSettings;
+  onReveal: () => void;
+}) {
   const r = s.record;
-  const blue = s.rows.find((x) => x.kind === 'st' && (x.stars ?? 0) > 0);
-  const red = s.rows.find((x) => x.kind === 'ap' && (x.stars ?? 0) > 0);
   const name = r.main.name ?? msg.unknownName;
   return (
     <li class="ext-result">
@@ -74,8 +82,9 @@ function ResultRow({ s, onReveal }: { s: FriendSummary; onReveal: () => void }) 
         <Chip factor="white">{msg.white(s.whiteTypes)}</Chip>
         <Chip>{msg.skills(s.skillTypes)}</Chip>
         <Chip>{msg.whiteStars(s.whiteStars)}</Chip>
-        {blue && <Chip factor="blue">{`${blue.name} ★${blue.stars}`}</Chip>}
-        {red && <Chip factor="red">{`${red.name} ★${red.stars}`}</Chip>}
+        {colorRows(s, settings).map((x) => (
+          <Chip key={x.key} factor={INVEN_KIND_COLOR[x.kind]}>{`${x.name} ★${x.stars}`}</Chip>
+        ))}
         <span class="ext-date">{r.date ?? msg.unknownDate}</span>
       </div>
       <Collapsible title={msg.details}>
@@ -93,12 +102,14 @@ function ResultRow({ s, onReveal }: { s: FriendSummary; onReveal: () => void }) 
 /** 조건에 맞는 친구 목록. limit건까지만 그린다. */
 export function Results({
   found,
+  settings,
   total,
   limit,
   onMore,
   onReveal,
 }: {
   found: readonly FoundFriend[];
+  settings: FilterSettings;
   /** 페이지에서 읽은 전체 수 */
   total: number;
   limit: number;
@@ -114,7 +125,12 @@ export function Results({
       ) : (
         <ul class="ext-results">
           {found.slice(0, limit).map(({ s, node }) => (
-            <ResultRow key={s.record.id} s={s} onReveal={() => onReveal(node)} />
+            <ResultRow
+              key={s.record.id}
+              s={s}
+              settings={settings}
+              onReveal={() => onReveal(node)}
+            />
           ))}
         </ul>
       )}

@@ -186,8 +186,9 @@ export async function addFiles(
           },
         ]);
         if (added.length) return 'added';
+        // 넣은 사진은 늘 새 id라 중복일 수 없다: 그사이 정원이 찼거나 작업이 지워졌다
         await releaseQuiet(deps, mediaId, workId);
-        return 'duplicate';
+        return (await deps.works.get(workId)) ? 'full' : 'rejected';
       } catch (e) {
         log.warn('사진을 추가하지 못했습니다', (e as Error).message);
         if (mediaId) await releaseQuiet(deps, mediaId, workId);
@@ -389,7 +390,8 @@ export function reconcileReceipts(deps: ReceiptsDeps): Promise<number> {
   return serial(deps, () => reconcileLocked(deps));
 }
 
-async function reconcileLocked(deps: ReceiptsDeps): Promise<number> {
+/** 잠금 안에서만 부른다 */
+export async function reconcileLocked(deps: ReceiptsDeps): Promise<number> {
   const works = await deps.works.list();
   const owned = new Map(works.map((w) => [ownerOf(w.id), new Set(mediaOfWork(w.value))]));
   let fixed = 0;
