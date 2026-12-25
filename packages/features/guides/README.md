@@ -83,6 +83,7 @@ guideTargetsFor(guides, goal, { profile }); // 같은 계산의 순수 함수(go
   "title": "주자별 공략",
   "publishedAt": null, // 원문 게시 시각(ISO 8601) 또는 null
   "checkedAt": "2026-12-10", // 내용을 확인한 날(KST)
+  "sourceServer": "jp", // 선택: 참고한 글의 기준 서버 "jp" | "kr". 모르면 뺀다(화면에 적지 않음)
   "links": [{ "label": "선행 공략", "url": "https://…" }], // 화면 아래 "참고 자료"
   "scenario": null, // 또는 { "id", "name", "status", "source" } — source가 있으면 "{name} 도움말" 링크
   "groups": [
@@ -155,6 +156,13 @@ guideTargetsFor(guides, goal, { profile }); // 같은 계산의 순수 함수(go
 - 스킬 id는 `packages/data/generated/skills/index.json`이나 앱의 스킬 도감에서 찾는다. 이름만 알면 `"id": null`로 둔다(표시만 되고 우선순위 id 목록에서는 빠짐).
 - schemaVersion 2 파일은 그대로 읽힌다(목표 값이 비어 있는 v3로 바뀜). 새 파일은 3으로 쓴다.
 
+### 스킬 이유와 근거 (GDE-05)
+
+- 공략 파일에 이유를 적지 않는다. 앱이 공략 순위와 목표 프로필 계산(분류, 발동 구간, 회복 시점, 주자의 고유·진화에 필요한지)으로 40자까지 만든다(`@uma/domain/guides`의 `skillReason`). 근거가 없으면 비운다.
+- 계산은 지금 목표가 아니라 **보고 있는 공략**의 대회 코스·각질·주자로 한다(`guideProfile`). 못 읽으면 공략 순위만 말한다.
+- 근거 줄의 글 수는 `links`, 그룹 `source`, 주자 `conditionSource`, 편성 `source`의 서로 다른 주소 수다.
+- 앱의 판정과 어긋나는 스킬(대회 금지, 대회 조건과 안 맞음, 이 코스에 발동 구간 없음)은 배지로 알리기만 한다.
+
 ## 시나리오 기믹 공략 (GDE-04)
 
 시나리오 고유 기믹(무인도의 시설, 대풍식제의 요리, 메카의 튜닝 등)의 추천 선택을 데이터로 둔다. 문단 설명은 쓰지 않는다.
@@ -199,7 +207,7 @@ guideTargetsFor(guides, goal, { profile }); // 같은 계산의 순수 함수(go
       "timing": { "kind": "turns", "from": 13, "to": 13 }, // 육성 턴 번호 범위(포함)
       // 또는 화면으로 나오는 기믹: { "kind": "screen", "screen": "mujinto-facility" }
       "choices": ["트레이닝 시설", "휴식 시설"], // 추천 선택 1~3개(앞이 우선)
-      "reason": "초반 스피드 훈련 효율이 가장 높다", // 이유 한 줄(80자 이내, ⓘ 툴팁)
+      "reason": "초반 스피드 훈련 효율이 가장 높다", // 이유 한 줄(40자 이내, ⓘ 툴팁)
       "source": "https://…", // 요약한 원문 링크
       "checkedAt": "2026-12-12", // 확인한 날(KST)
     },
@@ -222,6 +230,7 @@ guideTargetsFor(guides, goal, { profile }); // 같은 계산의 순수 함수(go
 | `selectors.ts`       | 공개: `activeGuideTargets`, `guideTargetsFor`                                                          |
 | `data.ts`            | `client.guides()`·대회·카탈로그 로딩                                                                   |
 | `GuidesPage.tsx`     | 목록 화면                                                                                              |
+| `SkillList.tsx`      | 스킬 목록(이유 한 줄, 어긋남 배지, 앞 5개만 펼침)                                                      |
 | `GuideDrawer.tsx`    | 상세 패널                                                                                              |
 | `ScenarioTab.tsx`    | 시나리오 기믹 화면(GDE-04)                                                                             |
 | `GimmickEditor.tsx`  | 기믹 편집 패널                                                                                         |
