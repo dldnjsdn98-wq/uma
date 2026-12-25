@@ -1,15 +1,13 @@
 /** 완성 주자의 온존 판정(GOAL-06과 같은 계산). 입력이 모자라면 계산하지 않고 무엇이 없는지 알린다 */
-import type { Course } from '@uma/schema/data';
 import type { RecoveryTiming, StatKeyName } from '@uma/schema/goal';
 import { GRADE_LABELS } from '../grades/index.ts';
 import {
   simulateStamina,
+  staminaInputOf,
   targetAptitudeKeys,
-  toPace,
   valuationOf,
   type AptitudeGrade,
   type GroundCondition,
-  type StaminaInput,
 } from '../goal/index.ts';
 import type { RunnerContext, RunnerInput, RunnerStamina, StaminaGap } from './types.ts';
 
@@ -25,14 +23,6 @@ const STATS: readonly StatKeyName[] = ['speed', 'stamina', 'power', 'guts', 'wit
 const isCondition = (n: number | null): n is GroundCondition => n != null && n >= 1 && n <= 4;
 const letter = (grade: number | undefined) =>
   (grade ? GRADE_LABELS[grade] || null : null) as AptitudeGrade | null;
-
-const courseInput = (c: Course): StaminaInput['course'] => ({
-  distance: c.length,
-  ground: c.terrain,
-  statThresholds: c.statThresholds,
-  // 코스 데이터의 경사는 만분율, 계산 입력은 %
-  slopes: c.slopes.map((s) => ({ start: s.start, end: s.end, grade: s.slope / 10000 })),
-});
 
 type Heals = Record<RecoveryTiming, string[]>;
 
@@ -70,16 +60,17 @@ export function runnerStamina(
       const rate = String(valuationOf(profile, id)!.recoveryPct);
       recoveries[rate] = (recoveries[rate] ?? 0) + 1;
     }
-    return simulateStamina({
-      ...STAMINA_ASSUMPTIONS,
-      course: courseInput(course!),
-      condition: isCondition(profile.race.condition) ? profile.race.condition : 1,
-      pace: toPace(profile.goal.pace),
-      stats: stats as Record<StatKeyName, number>,
-      aptitude: { distance: distance!, style: style! },
-      recoveries,
-      mode: profile.recovery.conserveMode ?? 'normal',
-    });
+    return simulateStamina(
+      staminaInputOf(course!, {
+        ...STAMINA_ASSUMPTIONS,
+        condition: isCondition(profile.race.condition) ? profile.race.condition : 1,
+        pace: profile.goal.pace,
+        stats: stats as Record<StatKeyName, number>,
+        aptitude: { distance: distance!, style: style! },
+        recoveries,
+        mode: profile.recovery.conserveMode ?? 'normal',
+      }),
+    );
   };
   return {
     kind: 'result',
