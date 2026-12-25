@@ -102,6 +102,14 @@ describe('기믹이 권하는 행동', () => {
     // 개선문의 합숙 전 외출(35~36턴)은 T21이 가진 체력 채우기와 같은 행동이다
     expect(plan([OUTING], { turn: 36 })).toBe('*outing:refill / speed');
   });
+  it('곧 잃는 섬 특훈권은 기믹보다 먼저다. 우정이 이유인 섬 특훈은 기믹 뒤에 선다', () => {
+    const read = press('speed', 1, {
+      islandSpecial: { state: 'ready', friends: 3, hint: false },
+    });
+    const at = (turn: number) => plan([REST], { turn }, [read], { scenarioId: 'mujinto' });
+    expect(at(36)).toBe('special:camp / *rest:gimmick');
+    expect(at(30)).toBe('*rest:gimmick / special:friendship');
+  });
   it('체력이 넉넉하면 휴식·외출은 대안이다. 추천할 것이 없으면 대안만 내지 않는다', () => {
     expect(plan([OUTING], { energy: 90 })).toBe('speed / *outing:gimmick');
     expect(plan([OUTING], { energy: 90 }, [])).toBe('- / -');

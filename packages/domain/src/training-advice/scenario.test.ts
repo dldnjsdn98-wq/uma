@@ -366,7 +366,7 @@ describe('무인도의 섬 특훈', () => {
     const near = { left: 90 };
     for (const friends of [0, 1, null])
       expect(at(isle(near, { friends }))).toBe('special:expiring / speed');
-    expect(at(isle(near), 4)).toBe('special:friendship / speed');
+    expect(at(isle(near), 4)).toBe('special:expiring / speed');
     expect(at(isle({ ...near, goal: 'plan' }, { friends: 1 }))).toBe('special:expiring / speed');
     // 멀거나, 평가회가 먼저 오거나, 얼마나 남았는지 모르거나, 이미 채웠으면 말하지 않는다
     for (const x of [
@@ -398,8 +398,8 @@ describe('무인도의 섬 특훈', () => {
   });
   it('평가회 전에 계획을 채울 마지막 기회인 훈련은 섬 특훈보다 먼저다', () => {
     const chance = isle({ left: 0, goal: 'plan', evalTurns: 1 });
-    expect(at(chance)).toBe('speed / special:friendship');
-    expect(at(chance, 1, { energy: 40 })).toBe('speed / special:friendship');
+    expect(at(chance)).toBe('speed / special:expiring');
+    expect(at(chance, 1, { energy: 40 })).toBe('speed / special:expiring');
     expect(at(chance, 1, { mood: 'bad' })).toBe('outing:low / speed');
   });
   it('실패도 체력 소모도 없어, 체력이 50 이하여도 휴식보다 먼저다. 의욕이 낮으면 외출이 먼저다', () => {
@@ -407,6 +407,31 @@ describe('무인도의 섬 특훈', () => {
     expect(low(isle())).toBe('special:friendship / rest:energy');
     expect(low(isle({}, { friends: 1 }))).toBe('rest:energy / speed');
     expect(at(isle(), 1, { mood: 'bad' })).toBe('outing:low / special:friendship');
+  });
+  it('체력과 의욕이 모두 낮아도 외출이 먼저다', () => {
+    const both = (read: Read) => at({ ...read, failRate: 12 }, 1, { energy: 40, mood: 'bad' });
+    expect(both(isle())).toBe('outing:low / special:friendship');
+    expect(both(isle({}, { friends: 1 }))).toBe('rest:energy / outing:low');
+    const chance = isle({ left: 0, goal: 'plan', evalTurns: 1 }, { state: 'none' });
+    expect(at(chance, 1, { energy: 40, mood: 'bad' })).toBe('outing:low / speed');
+  });
+  it('체력이 낮으면 실패율이 높은 훈련은 우정이 많거나 계획을 채워도 앞에 두지 않는다', () => {
+    const low = { energy: 40 };
+    expect(at({ ...isle(), failRate: 40 }, 4, low)).toBe('special:friendship / rest:energy');
+    const chance = isle({ left: 0, goal: 'plan', evalTurns: 1 }, { state: 'none' });
+    const two = [
+      press('speed', 0, { ...chance, failRate: 38 }),
+      press('wit', 1, isle({ gain: 10, left: 80, goal: 'plan', evalTurns: 1 }, { state: 'none' })),
+    ];
+    expect(plan(input('mujinto', low, two, { races: [] }))).toMatch(/^wit /);
+    // 평가회가 빠듯해 휴식을 빼도, 위험한 훈련을 대신 내지 않는다
+    const tight = isle({ gain: 50, left: 400, goal: 'plan', evalTurns: 3 });
+    expect(at({ ...tight, failRate: 40 }, 1, low)).toBe('special:friendship / rest:energy');
+  });
+  it('훈련의 우정이 몇 명인지 덜 읽었으면 섬 특훈을 앞세우지 않는다', () => {
+    const read = press('speed', 3, isle());
+    const hidden = { ...read, partners: [], friendshipButtons: [true, false, false, false, false] };
+    expect(plan(input('mujinto', {}, [hidden], { races: [] }))).toBe('speed / special:spare');
   });
   it('없거나 잠겼거나 모르거나, 시나리오나 우정을 껐으면 말하지 않는다', () => {
     for (const state of ['none', 'locked'] as const)

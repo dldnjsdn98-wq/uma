@@ -103,11 +103,11 @@ export function islandSpecial(
   const lastBeforeCamp =
     turn === TICKET_LOST_AFTER || (turn === TICKET_LOST_AFTER - 1 && turnsLeft === 1);
   const enough = pressed != null && friends != null && friends >= SPECIAL_FRIENDS;
-  const use = soon || lastBeforeCamp;
   // 평가회 직전에 계획을 이미 채웠으면 다음 계획에 쓴다
   const wait = !!plan?.done && evalTurns === 1 && (friends ?? 0) < SPECIAL_FRIENDS_BEFORE_EVAL;
-  if (enough && (use || (friends >= pressed && !wait))) return { ...base, why: 'friendship' };
+  // 곧 잃는 것이 우정 수보다 급한 이유다
   if (lastBeforeCamp) return { ...base, why: 'camp' };
   if (soon) return { ...base, why: 'expiring' };
-  return enough ? { ...base, why: 'spare' } : null;
+  if (!enough) return null;
+  return { ...base, why: friends >= pressed && !wait ? 'friendship' : 'spare' };
 }
