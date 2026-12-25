@@ -17,8 +17,6 @@ export function storeBackupSlice(
   const prepare = (payload: BackupPayload): PreparedRestore[] => {
     if (payload.version > 1) throw new Error(`"${opts.title}" 백업 형식이 더 새 버전입니다`);
     // 아는 store가 하나도 없으면 망가진 파일로 본다(그대로 두면 모두 비우고 성공으로 끝난다).
-    // 일부만 없는 것은 그 store가 생기기 전의 백업이라 비운다
-    // 아는 store가 하나도 없으면 망가진 파일로 본다(그대로 두면 모두 비우고 성공으로 끝난다).
     // 일부만 없으면 그 store가 생기기 전의 백업이라 비운다
     const data = Object.entries(
       typeof payload.data === 'object' && payload.data !== null ? payload.data : {},
