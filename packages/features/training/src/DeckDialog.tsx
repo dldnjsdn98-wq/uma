@@ -33,6 +33,20 @@ const clone = (d: TrainingDeck): TrainingDeck => ({
   parents: [...d.parents],
 });
 
+/** 창에서 바꾼 칸만 지금 덱에 옮긴다: 열어 둔 사이 화면에서 읽은 칸을 빈 칸으로 지우지 않는다(D239) */
+function changedOnto(now: TrainingDeck, opened: TrainingDeck, deck: TrainingDeck): TrainingDeck {
+  type Id = string | null;
+  const pick = (cur: Id, was: Id, next: Id) => (next === was ? cur : next);
+  const each = (cur: readonly Id[], was: readonly Id[], next: readonly Id[]) =>
+    next.map((v, i) => pick(cur[i] ?? null, was[i] ?? null, v));
+  return {
+    scenario: pick(now.scenario, opened.scenario, deck.scenario),
+    trainee: pick(now.trainee, opened.trainee, deck.trainee),
+    supports: each(now.supports, opened.supports, deck.supports),
+    parents: each(now.parents, opened.parents, deck.parents),
+  };
+}
+
 /** 칸에 넣을 카드 선택지(R 서포트 제외) */
 function usePickerOptions(view: CatalogView | null) {
   return useMemo(() => {
@@ -141,7 +155,8 @@ interface DeckDialogProps {
 
 /** 열 때마다 새로 만든다. 연 뒤에 effect로 비우면 그 사이에 고른 칸이 지워진다(D155) */
 function DeckForm({ initial, onClose, onSave }: Omit<DeckDialogProps, 'open'>) {
-  const [deck, setDeck] = useState<TrainingDeck>(() => clone(initial ?? EMPTY_DECK));
+  const [opened] = useState<TrainingDeck>(() => clone(initial ?? EMPTY_DECK));
+  const [deck, setDeck] = useState(opened);
   const [links, setLinks] = useState<ParentLinks>([null, null]);
   const [choices, setChoices] = useState<readonly PlannedChoice[] | null>(null);
   const [slot, setSlot] = useState<DeckSlotRef | null>(null);
@@ -189,7 +204,12 @@ function DeckForm({ initial, onClose, onSave }: Omit<DeckDialogProps, 'open'>) {
       title={initial ? m.deck.edit : m.deck.title}
       size="lg"
       footer={
-        <Button variant="primary" onClick={() => onSave(deck, links, choices)}>
+        <Button
+          variant="primary"
+          onClick={() =>
+            onSave(initial ? changedOnto(initial, opened, deck) : deck, links, choices)
+          }
+        >
           {initial ? m.deck.apply : m.deck.save}
         </Button>
       }
