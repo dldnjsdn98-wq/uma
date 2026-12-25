@@ -168,6 +168,35 @@ describe('기믹 편집(GDE-04)', () => {
     expect(actions.saveUserGimmick).toHaveBeenCalledTimes(2);
   });
 
+  it('그 턴에 할 행동: 추천과 대안을 고르고, 기본과 같으면 저장하지 않는다', async () => {
+    const turnActions: ScenarioGimmick['actions'] = [{ kind: 'outing' }, { kind: 'rest' }];
+    const saved = (i: number) => actions.saveEdit.mock.calls[i]![1] as GimmickEdit;
+    open({ kind: 'default', gimmick: { ...gimmick, actions: turnActions }, edit: null });
+    const value = (label: string) => (screen.getByLabelText(label) as HTMLSelectElement).value;
+    expect([value('그 턴에 할 행동'), value('안 되면')]).toEqual(['outing', 'rest']);
+    click('저장');
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(saved(0).actions).toBeUndefined();
+    pick('그 턴에 할 행동', 'training:speed');
+    await waitFor(() => expect(value('그 턴에 할 행동')).toBe('training:speed'));
+    pick('안 되면', '');
+    await waitFor(() => expect(value('안 되면')).toBe(''));
+    click('저장');
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(2));
+    expect(saved(1).actions).toEqual([{ kind: 'training', stat: 'speed' }]);
+    pick('그 턴에 할 행동', '');
+    await waitFor(() => expect(screen.queryByLabelText('안 되면')).toBeNull());
+    click('저장');
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(3));
+    expect(saved(2).actions).toEqual([]);
+  });
+
+  it('화면 기믹에는 행동 칸이 없다', () => {
+    const timing = { kind: 'screen', screen: 'facility' } as const;
+    open({ kind: 'default', gimmick: { ...gimmick, timing }, edit: null });
+    expect(screen.queryByLabelText('그 턴에 할 행동')).toBeNull();
+  });
+
   it('선택은 6개까지만 추가한다', () => {
     open({ kind: 'default', gimmick, edit: null });
     for (let i = 0; i < 4; i++) click('선택 추가');
