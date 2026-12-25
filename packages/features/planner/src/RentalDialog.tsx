@@ -16,7 +16,7 @@ import { store } from './actions.ts';
 import { cardOption } from './card-options.tsx';
 import type { PlannerCtx } from './context.ts';
 import { apt, m } from './messages.ts';
-import type { SavedRental } from './store.ts';
+import { RENTAL_MAX, type SavedRental } from './store.ts';
 
 const empty = (): RentalRecord => ({
   position: 2,
@@ -67,6 +67,7 @@ export function RentalDialog({
   const [rec, setRec] = useState<RentalRecord>(empty);
   // 스킬 칸은 친 글자 그대로 두고 저장할 때 나눈다(치는 중에 나누면 끝의 쉼표가 지워진다)
   const [skillTexts, setSkillTexts] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
   useEffect(() => {
     const cur = ctx.state.rentals.find((r) => r.id === id);
     const record = cur ? structuredClone(cur.record) : empty();
@@ -75,11 +76,15 @@ export function RentalDialog({
     setName(cur?.name ?? '');
   }, [id, open]);
   const options = useMemo<PickerOption[]>(() => ctx.cards.map(cardOption), [ctx.cards]);
-  const save = () => {
+  const save = async () => {
     try {
       normalizeRental(rec, ctx.card);
     } catch (e) {
       toast.error(m.failure(asFailure(e)));
+      return;
+    }
+    if (!id && ctx.state.rentals.length >= RENTAL_MAX) {
+      toast.error(m.rental.full(RENTAL_MAX));
       return;
     }
     const skills = rec.skills.map((_, k) => parseSkills(skillTexts[k] ?? ''));
@@ -93,17 +98,23 @@ export function RentalDialog({
         skills,
       },
     };
-    void store((s) => ({ rentals: [...s.rentals.filter((r) => r.id !== entry.id), entry] }));
+    // 저장된 뒤에만 그 이력으로 넘어간다(실패했는데 넘어가면 없는 이력을 불러와 입력이 지워진다)
+    setSaving(true);
+    const saved = await store((s) => ({
+      rentals: [...s.rentals.filter((r) => r.id !== entry.id), entry],
+    }));
+    setSaving(false);
+    if (!saved) return;
     setId(entry.id);
     setSkillTexts(joinSkills(skills)); // 저장된 값(빈 항목 제외, 20개까지)을 보인다
     toast.success(m.rental.saved);
   };
-  const remove = () => {
-    void store((s) => ({
+  const remove = async () => {
+    const removed = await store((s) => ({
       rentals: s.rentals.filter((r) => r.id !== id),
       settings: s.settings.rentalId === id ? { ...s.settings, rentalId: null } : s.settings,
     }));
-    setId('');
+    if (removed) setId('');
   };
 
   return (
@@ -115,11 +126,11 @@ export function RentalDialog({
       footer={
         <div class="pln-row">
           {id && (
-            <Button variant="ghost" icon="trash" onClick={remove}>
+            <Button variant="ghost" icon="trash" onClick={() => void remove()}>
               {m.actions.remove}
             </Button>
           )}
-          <Button variant="primary" onClick={save}>
+          <Button variant="primary" disabled={saving} onClick={() => void save()}>
             {m.actions.save}
           </Button>
         </div>

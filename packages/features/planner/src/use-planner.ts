@@ -7,7 +7,7 @@ import { todayKst } from '@uma/runtime';
 import type { GoalProfile } from '@uma/schema/goal';
 import { listedCards, ownership } from '@uma/feature-collection/selectors';
 import { factorIndividuals } from '@uma/feature-factors/selectors';
-import { includeUnreleased } from '@uma/feature-shell/selectors';
+import { includeUnreleased, krCalibration } from '@uma/feature-shell/selectors';
 import type { PlannerRequest } from '@uma/workers/planner';
 import { plannerState } from './actions.ts';
 import type { PlannerCtx } from './context.ts';
@@ -44,9 +44,11 @@ export function usePlannerCtx(
   const fcat = useFactorCatalog(state.settings.useIndividuals && list.length > 0);
   const shown = preview.value;
 
+  // listedCards가 안에서 읽는 일정 보정과 보유도 조건에 넣는다(늦게 읽히면 목록이 바뀐다)
+  const calibration = krCalibration.value;
   const cards = useMemo(
     () => (data ? listedCards(data.catalog, { includeUpcoming, today }) : []),
-    [data, includeUpcoming, today],
+    [data, includeUpcoming, today, calibration, owned.cards],
   );
   const individuals = useMemo(
     () => list.flatMap((i) => toIndividualSource(i, fcat) ?? []),

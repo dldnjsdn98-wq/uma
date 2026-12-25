@@ -16,7 +16,7 @@ export function SlotsDialog({
   onClose: () => void;
 }) {
   const [name, setName] = useState('');
-  const save = () => {
+  const save = async () => {
     const slot = {
       id: `slot-${Date.now().toString(36)}`,
       name: name.trim() || `${m.slots.title} ${ctx.state.slots.length + 1}`,
@@ -24,7 +24,7 @@ export function SlotsDialog({
       draft: [...ctx.state.draft],
       settings: { ...ctx.state.settings },
     };
-    void store((s) => ({ slots: [slot, ...s.slots].slice(0, 50) }));
+    if (!(await store((s) => ({ slots: [slot, ...s.slots].slice(0, 50) })))) return;
     setName('');
     toast.success(m.slots.saved);
   };
@@ -35,7 +35,7 @@ export function SlotsDialog({
           <Field label={m.slots.name}>
             {(id) => <Input id={id} value={name} maxLength={80} onChange={setName} />}
           </Field>
-          <Button variant="primary" onClick={save}>
+          <Button variant="primary" onClick={() => void save()}>
             {m.actions.save}
           </Button>
         </div>

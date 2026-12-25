@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { initRuntime, startFeatures } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
+import { toast } from '@uma/ui';
 import { plannerState } from './actions.ts';
 import type { PlannerCtx } from './context.ts';
 import planner from './index.ts';
@@ -13,13 +14,22 @@ const platform = { kind: 'web', has: () => false } as unknown as Parameters<
   typeof initRuntime
 >[0]['platform'];
 let stop = () => {};
+/** 켜 두면 저장소 쓰기가 실패한다 */
+let broken = false;
 beforeAll(async () => {
-  initRuntime({ storage: createStorage(createMemoryBackend()), platform });
+  const backend = createMemoryBackend();
+  const put = backend.put.bind(backend);
+  backend.put = (...args) => (broken ? Promise.reject(new Error('disk')) : put(...args));
+  initRuntime({ storage: createStorage(backend), platform });
   ({ stop } = await startFeatures([planner]));
   await plannerState.reload();
 });
 afterAll(() => stop());
-afterEach(cleanup);
+afterEach(() => {
+  broken = false;
+  cleanup();
+  toast.clear();
+});
 
 const card = { id: '100101', characterId: '1001', nameJa: '', display: { label: '스페셜 위크' } };
 const saved: SavedRental = {
@@ -100,5 +110,63 @@ describe('대여 이력의 확인한 스킬', () => {
     expect(skills().value).toBe('가속, 회복');
     await choose('');
     expect(skills().value).toBe('');
+  });
+});
+
+describe('대여 이력 저장 실패(D279)', () => {
+  const name = () => screen.getByLabelText<HTMLInputElement>('이름');
+  const fill = async () => {
+    await settle(() => fireEvent.input(name(), { target: { value: '새 이력' } }));
+    await settle(() => fireEvent.input(skills(1), { target: { value: '가속' } }));
+    await settle(() =>
+      fireEvent.click(screen.getByLabelText('7개체 이력 확인함', { selector: 'input' })),
+    );
+    // 본체를 고른다
+    const picker = screen.getByRole('combobox', { name: '대여 본체' });
+    await settle(() => fireEvent.focus(picker));
+    await settle(() => fireEvent.input(picker, { target: { value: '스페셜' } }));
+    await settle(() => fireEvent.click(screen.getByText('스페셜 위크')));
+  };
+  const messages = () => toast.visible.value.map((t) => t.message);
+  const kept = () => {
+    expect(name().value).toBe('새 이력');
+    expect(skills(1).value).toBe('가속');
+    expect(messages()).not.toContain('대여 이력 저장됨');
+  };
+  const start = async (rentals: SavedRental[]) => {
+    await plannerState.set({ ...plannerState.value.value, rentals });
+    render(<Page />);
+    await fill();
+  };
+
+  it('저장소에 쓰지 못하면 입력을 남기고 성공이라고 하지 않는다', async () => {
+    await start([]);
+    broken = true;
+    await save();
+    kept();
+    expect(messages()).toEqual(['저장하지 못했어요']);
+    // 다시 누르면 같은 입력이 저장된다
+    broken = false;
+    await save();
+    expect(messages()).toContain('대여 이력 저장됨');
+    expect(plannerState.value.value.rentals.map((r) => r.name)).toEqual(['새 이력']);
+    expect(name().value).toBe('새 이력');
+  });
+
+  it('50개가 차 있으면 이유를 알리고 입력을 남긴다', async () => {
+    await start(Array.from({ length: 50 }, (_, i) => ({ ...structuredClone(saved), id: `r${i}` })));
+    await save();
+    kept();
+    expect(messages()).toEqual(['대여 이력은 50개까지예요. 안 쓰는 이력을 지우세요']);
+    expect(plannerState.value.value.rentals).toHaveLength(50);
+  });
+
+  it('지우지 못하면 고른 이력을 그대로 둔다', async () => {
+    await open();
+    await choose('r1');
+    broken = true;
+    await settle(() => fireEvent.click(screen.getByRole('button', { name: '삭제' })));
+    expect(name().value).toBe('저장한 이력');
+    expect(plannerState.value.value.rentals).toHaveLength(1);
   });
 });

@@ -18,8 +18,15 @@ const snapshot = (s: PlannerState): Snapshot => ({
   settings: s.settings,
 });
 
-function write(fn: (s: PlannerState) => PlannerState) {
-  return plannerState.update(fn).catch(() => void toast.error(m.saveFailed));
+/** 저장한다. 실패하면 알리고 이전 값으로 돌아간다(persisted). 저장됐는지를 돌려준다 */
+function write(fn: (s: PlannerState) => PlannerState): Promise<boolean> {
+  return plannerState.update(fn).then(
+    () => true,
+    () => {
+      toast.error(m.saveFailed);
+      return false;
+    },
+  );
 }
 
 /** 이력에 남기는 편집 */
@@ -45,7 +52,7 @@ export const hasOriginal = () => original !== null;
 /** 처음 입력으로 복귀(되돌리기로 다시 올 수 있다) */
 export function resetToOriginal() {
   const o = original;
-  if (!o) return Promise.resolve();
+  if (!o) return Promise.resolve(false);
   return commit(() => ({ draft: [...o.draft], base: o.base, settings: { ...o.settings } }));
 }
 
