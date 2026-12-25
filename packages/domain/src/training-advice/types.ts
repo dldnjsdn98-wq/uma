@@ -167,8 +167,12 @@ export interface RaceChoice {
   fansLeft: number | null;
   /** fans: 다음 기준 */
   milestone: FanMilestone | null;
-  /** 이기면 쓰는 체력. 확인하지 못한 시나리오면 null */
-  cost: number | null;
+  /** 이기면 쓰는 체력 */
+  cost: number;
+  /** 가장 높은 등급에서 이기면 이벤트로 받는 스킬 Pt. 모르면 null */
+  winPt: number | null;
+  /** 세 번 이상 이어 나가면 불이익이 있을 수 있는 턴. 지금 몇 번째인지는 모른다 */
+  streakRisk: boolean;
   terrain: Race['terrain'];
   distance: DistanceType;
   /** 이번 턴의 맞는 레이스(등급 순) */
@@ -198,8 +202,8 @@ export interface ScenarioStyle {
   quietRace?: true;
   /** 고유 스킬이 총 팬 수로 오름 */
   fans?: true;
-  /** 이기면 쓰는 체력 */
-  raceCost?: number;
+  /** 이기면 쓰는 체력과 받는 스킬 Pt가 보통(`RACE_COST`·`WIN_SKILL_PT`)과 다름. Pt를 모르면 null */
+  raceWin?: { cost: number; pt: null };
   /** 체력이 낮을 때 실패율 0%인 지능이 휴식의 대안 */
   witInstead?: true;
 }

@@ -224,20 +224,38 @@ describe('레이스', () => {
     );
     expect(races).toEqual([36, 41, 65, 66]);
   });
-  it('URA의 약한 턴에는 G1만, 이긴 뒤의 체력은 확인한 시나리오만', () => {
+  it('URA의 약한 턴에는 G1만. 이기면 쓰는 체력은 15, 클라이맥스는 20', () => {
     expect(plan(input('ura', {}, NOTHING, { races: [G3] }))).toBe('speed / -');
     const cost = (id: string) => {
       const goal = { text: null, status: 'short' as const, fansLeft: 100 };
       const { pick } = trainingAdvice(input(id, { goal }, []));
       return pick?.kind === 'race' ? pick.cost : undefined;
     };
-    expect(['ura', 'aoharu', 'climax', 'mecha', 'onsen'].map(cost)).toEqual([
-      15,
-      15,
-      20,
-      null,
+    expect(['ura', 'climax', 'mecha', 'onsen'].map(cost)).toEqual([15, 20, 15, 15]);
+  });
+  it('가장 높은 등급에서 이기면 받는 스킬 Pt. 근거가 없으면 모른다', () => {
+    const pt = (grade: Race['grade'], id = 'ura') => {
+      const goal = { text: null, status: 'short' as const, fansLeft: 100 };
+      const { pick } = trainingAdvice(input(id, { goal }, [], { races: [every('9', grade)] }));
+      return pick?.kind === 'race' ? pick.winPt : undefined;
+    };
+    expect((['G1', 'G2', 'G3', 'OP', 'Pre-OP'] as const).map((g) => pt(g))).toEqual([
+      45,
+      35,
+      35,
+      30,
       null,
     ]);
+    // 클라이맥스는 덜 받는다는 것만 안다
+    expect(pt('G1', 'climax')).toBeNull();
+  });
+  it('해마다 12월 후반에는 이어 나가도 불이익이 없다', () => {
+    const goal = { text: null, status: 'short' as const, fansLeft: 100 };
+    const risky = (turn: number) => {
+      const { pick } = trainingAdvice(input('climax', { turn, goal }, []));
+      return pick?.kind === 'race' ? pick.streakRisk : undefined;
+    };
+    expect([23, 24, 47, 48, 71, 72].map(risky)).toEqual([true, false, true, false, true, false]);
   });
   it('팬 수 기준: 클래식 7월부터 다음 기준을 말하고, 더트 특화는 낮다. 합숙 기간에는 말하지 않는다', () => {
     const at = (turn: number, x: Partial<AdviceInput> = {}) =>

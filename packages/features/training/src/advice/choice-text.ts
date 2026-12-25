@@ -116,7 +116,9 @@ export function choiceText(c: TurnChoice, support: (id: string) => string | unde
         title: t.race.title,
         reason: raceReason(c),
         help: [
-          t.race.help(c.names.length > 3 ? t.more(names, c.names.length - 3) : names, c.cost),
+          t.race.help(c.names.length > 3 ? t.more(names, c.names.length - 3) : names),
+          t.race.win(c.cost, c.winPt),
+          ...(c.streakRisk ? [t.race.streak] : []),
           ...(c.milestone ? [t.race.milestoneHelp] : []),
         ].join('. '),
       };

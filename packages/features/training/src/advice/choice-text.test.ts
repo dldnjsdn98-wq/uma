@@ -39,7 +39,9 @@ const race = (x: Partial<RaceChoice> = {}): RaceChoice => ({
   last: false,
   fansLeft: null,
   milestone: null,
-  cost: null,
+  cost: 15,
+  winPt: null,
+  streakRisk: false,
   terrain: 'turf',
   distance: 'middle',
   names: ['a'],
@@ -251,9 +253,10 @@ describe('시나리오의 ⓘ', () => {
     expect(helpOf(null)[0]).toContain('공통 순서');
     expect(helpOf()[0]).not.toContain('시나리오');
   });
-  it('레이스의 체력은 아는 시나리오에서만 적는다', () => {
-    const [pick, alt] = helpOf();
-    expect(pick).toContain('체력을 기본 20 써요');
-    expect(alt).toContain('체력 소모는 아직 몰라요');
+  it('레이스의 ⓘ: 체력과 스킬 Pt, 이어 나갈 때의 불이익은 있을 수 있는 턴에만', () => {
+    const help = (x: Partial<RaceChoice>) => text(race(x)).help;
+    expect(help({ winPt: 45, streakRisk: true })).toMatch(/체력을 15쯤 쓰고.*Pt 45.*세 번째/);
+    expect(help({ cost: 20 })).toContain('이겨도 체력을 20쯤 써요');
+    expect(help({ cost: 20 })).not.toMatch(/Pt|세 번째/);
   });
 });

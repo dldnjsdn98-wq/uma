@@ -71,10 +71,13 @@ export const advice = {
     >,
     milestone: (until: string, fans: number) => `${until}까지 팬 ${man(fans)}이 필요해요`,
     milestoneHelp: '고유 스킬 레벨이 오르는 팬 수예요. 이미 채웠는지는 화면에서 읽지 못해요',
-    help: (names: string, cost: number | null) =>
-      `이번 턴의 맞는 레이스: ${names}. 카드의 기본 적성이 A 이상인 것이고, 출전 조건은 보지 않았어요. ${
-        cost == null ? '체력 소모는 아직 몰라요' : `이겨도 체력을 기본 ${cost} 써요`
-      }`,
+    help: (names: string) => `기본 적성이 A 이상인 레이스: ${names}. 필요한 팬 수는 보지 않았어요`,
+    win: (cost: number, pt: number | null) =>
+      pt == null
+        ? `이겨도 체력을 ${cost}쯤 써요`
+        : `이기면 체력을 ${cost}쯤 쓰고 이벤트로 스킬 Pt ${pt}를 받아요(일본 서버 기준)`,
+    streak:
+      '목표 밖 레이스를 세 번째 이어 나가면 의욕이 떨어지거나 피부 트러블이 생길 수 있어요. 몇 번째인지는 세지 못해요',
   },
   special: {
     title: '섬 특훈',
@@ -166,7 +169,8 @@ export const advice = {
       ura: '목표 밖 레이스도 3~4회는 나가 스킬 Pt와 팬을 모아요',
       aoharu:
         '목표 밖 레이스는 팬 수를 채울 1~3회면 충분해요. 특훈과 혼 폭발은 화면에서 읽지 못해요',
-      climax: '칭호에 드는 레이스가 가장 먼저예요. 어느 레이스인지는 알려 주지 못해요',
+      climax:
+        '칭호에 드는 레이스가 가장 먼저예요. 어느 레이스인지는 알려 주지 못해요. 보통 세 번 나가고 한 번은 쉬거나 훈련해요',
       'grand-live': '우정 훈련이 먼저예요. 레이스는 목표와 팬 수에 필요한 만큼만 나가요',
       'grand-masters':
         '우정 훈련과 목표 레이스는 조각을 2개 줘요. X2가 뜬 휴식·외출·레이스도 살펴보세요. X2는 화면에서 읽지 못해요',
