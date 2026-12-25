@@ -1,6 +1,6 @@
 /**
  * 목표 주자의 고유·진화가 요구하는 스킬(D122). 실제 데이터(packages/data/generated)로 확인한다.
- * 스틸 인 러브는 '충동'을 쓴 뒤에만 고유와 진화가 발동하는데, 충동 자체의 점수는 0이다.
+ * 스틸 인 러브는 '충동'을 쓴 뒤에만 고유와 진화가 발동하는데, 충동 자체의 점수는 낮다.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createDataClient } from '@uma/data';
@@ -69,7 +69,7 @@ beforeAll(async () => {
   still = await profileOf(STILL);
   // 점수가 높은 일반 스킬 8개 + 충동
   const top = still.skills
-    .filter((v) => v.suitable && v.score > 0)
+    .filter((v) => v.suitable && v.score > 0 && v.skillId !== URGE)
     .map((v) => index.byId(v.skillId)!)
     .filter((s) => s.cost != null && s.rarity === 1 && !s.inherited)
     .slice(0, 8);
@@ -89,7 +89,7 @@ describe('1월 챔미 선입 스틸 인 러브', () => {
       expect(pick.why).toBe('required');
       expect(pick.trigger?.kinds).toEqual(['unique', 'evolution']);
     }
-    // 이 처리가 없으면 점수가 0이라 사지 않는다
+    // 이 처리가 없으면 점수가 낮아 사지 않는다
     const before = planBudget(state.rows, 500, { skills: index, profile: still });
     expect(ids(before)).not.toContain(URGE);
   });

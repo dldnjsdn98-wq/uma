@@ -22,7 +22,7 @@ import {
   type Candidate,
   type CandidateStore,
 } from './candidates.ts';
-import { addRange, subtractRanges, type Range } from './ranges.ts';
+import { addRange, intersect, subtractRanges, type Range } from './ranges.ts';
 import { alignRowsToBottomEdge } from './row-align.ts';
 
 /** 자동 선택 기준(기본 0.5) 미만 카드를 다시 대조하는 최대 횟수 */
@@ -40,11 +40,24 @@ const UMA_LIST_MATCH: Partial<MatchParams> = {
 /** 목록 그림 서명 평균 차이가 이보다 크면 '바뀜'(카드가 다른 카드로 바뀐 정도, JPEG 잡음은 2~3) */
 const LIST_CHANGED = 12;
 
+/** 오버레이가 카드 넓이를 이보다 많이 가리면 읽지 않는다 */
+const HIDDEN_SHARE = 0.4;
+
 /** 사각형 a 중 b에 가린 넓이 비율(0~1) */
 function overlapFraction(a: Rect, b: Rect): number {
   const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
   const h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
   return w > 0 && h > 0 ? (w * h) / Math.max(1, a.width * a.height) : 0;
+}
+
+/**
+ * 오버레이가 카드를 40% 넘게 가리는 카드 중심의 화면 세로 범위(가로는 가장 많이 겹치는 자리로 본다).
+ * 카드를 그만큼 가릴 수 없는 작은 버블이면 null
+ */
+function hiddenCenters(o: Rect, tw: number, th: number): Range | null {
+  const need = (HIDDEN_SHARE * tw * th) / Math.max(1, Math.min(o.width, tw));
+  if (need > Math.min(o.height, th)) return null;
+  return [o.y + need - th / 2, o.y + o.height - need + th / 2];
 }
 
 /** 이 프레임의 목록 치수(픽셀) */
@@ -86,6 +99,8 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
   let segment = 0;
   let offset = 0;
   let covered: Range[] = [];
+  /** 오버레이에 가린 채 대조해 본 범위: 가려진 동안은 되풀이하지 않고, 치우면 다시 대조한다 */
+  let veiled: Range[] = [];
   /** 목록 끝 띠(미해방 구분 등)의 목록 내용 좌표: 이 아래 카드는 세지 않는다(구간마다) */
   let stopAt: number | null = null;
   /** 직전 목록 프레임의 목록 그림 서명(스크롤 추정 확인용) */
@@ -97,6 +112,7 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
     segment++;
     offset = 0;
     covered = [];
+    veiled = [];
     stopAt = null;
     tracker = createTracker<Candidate>(radius, `${target}:s${segment}:`);
   };
@@ -198,7 +214,18 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
     moved: { change: number; stillButChanged: boolean },
   ) {
     const { info, list, tw, th, half } = v;
-    const gaps = subtractRanges([offset + half, offset + list.height - half], covered);
+    // 불투명한 창에 통째로 가린 줄은 대조 결과가 아예 없어 아래 skipped로는 알 수 없다: 자리로 계산한다(D313)
+    const hidden = (info.occlusions ?? [])
+      .map((o) => hiddenCenters(o, tw, th))
+      .filter((r) => r !== null)
+      .map(([a, b]): Range => [a - list.y + offset, b - list.y + offset]);
+    const tried = veiled.flatMap((r) =>
+      hidden.map((h) => intersect(r, h)).filter((x) => x !== null),
+    );
+    const gaps = subtractRanges(
+      [offset + half, offset + list.height - half],
+      tried.reduce(addRange, covered),
+    );
     const gapTotal = gaps.reduce((s, [a, b]) => s + (b - a), 0);
     const willMatch = gaps.length > 0 && (gapTotal >= th * 0.3 || covered.length === 0);
     // 목록 프레임 요약(스크롤 뒤 새 카드가 대조되지 않을 때 원인을 본다: 스크롤 추정·덜 본 높이·가림)
@@ -225,7 +252,7 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
       // 앱 자신의 오버레이(버블·패널)가 카드를 많이(40% 넘게) 가리면 읽지 않고, 그 줄은 대조한 것으로 치지 않는다
       // (패널을 닫으면 다시 대조. APK 109: 덮인 채 '대조함'으로 남아 일시정지·재개 전까지 안 잡혔다).
       // 작은 버블이 조금 걸친 카드는 그대로 대조한다(그 카드가 영영 빠지지 않게)
-      if (info.occlusions?.some((o) => overlapFraction(tileRect, o) > 0.4)) {
+      if (info.occlusions?.some((o) => overlapFraction(tileRect, o) > HIDDEN_SHARE)) {
         skipped.push([content.y - half, content.y + half]);
         continue;
       }
@@ -235,7 +262,11 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
       if (ctx.debug) ctx.debug(cardLine(g, cand, inside));
     }
     let done: Range[] = [[lo + half, hi - half]];
-    for (const sk of skipped) done = done.flatMap((r) => subtractRanges(r, [sk]));
+    for (const h of hidden) {
+      const under = intersect([lo + half, hi - half], h);
+      if (under) veiled = addRange(veiled, under);
+    }
+    for (const sk of [...skipped, ...hidden]) done = done.flatMap((r) => subtractRanges(r, [sk]));
     for (const r of done) covered = addRange(covered, r);
     if (skipped.length) ctx.debug?.(`UmaCapture occl t=${target} skipped=${skipped.length}`);
   }

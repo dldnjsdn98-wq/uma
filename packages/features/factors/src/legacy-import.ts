@@ -13,7 +13,13 @@ import {
   type FactorEntry,
 } from '@uma/schema/factors';
 import { categoryFromData, isValidStars } from '@uma/domain/factors';
-import { DEFAULT_CROP, newIndividual, saveIndividual, type FactorDeps } from './actions.ts';
+import {
+  DEFAULT_CROP,
+  newIndividual,
+  saveIndividual,
+  whileHolding,
+  type FactorDeps,
+} from './actions.ts';
 import { ownerOf } from './store.ts';
 
 /** 현행 파일 상한 */
@@ -128,6 +134,16 @@ async function importIndividual(
   files: LegacyMedia | undefined,
 ) {
   const id = createId('f');
+  // 사진을 먼저 잡고 개체를 나중에 쓴다
+  await whileHolding(ownerOf(id), () => importWithId(deps, id, old, files));
+}
+
+async function importWithId(
+  deps: FactorDeps,
+  id: string,
+  old: LegacyIndividual,
+  files: LegacyMedia | undefined,
+) {
   const { images, composite } = await importMedia(deps, files, ownerOf(id));
   const crop = FactorCrop.safeParse(old.imageSettings?.crop);
   const ind = newIndividual(deps, {

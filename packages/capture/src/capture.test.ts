@@ -219,6 +219,8 @@ function fakeAnalyzer(
     /** 스크롤 추정을 이 값으로 속인다(실기기 dy=0 재현) */
     fakeDy?: number;
     occlusions?: { x: number; y: number; width: number; height: number }[];
+    /** 불투명한 창: 가린 카드는 대조 결과에 없다 */
+    opaque?: boolean;
   }[],
 ) {
   const W = 500;
@@ -264,13 +266,19 @@ function fakeAnalyzer(
       };
     },
     async match(id, rect): Promise<CandidateGroup[]> {
-      const off = script[id - 1]!.offset;
+      const { offset: off, occlusions = [], opaque } = script[id - 1]!;
+      const under = (x: number, y: number) =>
+        !!opaque &&
+        occlusions.some(
+          (o) => x + 30 > o.x && x - 30 < o.x + o.width && y + 30 > o.y && y - 30 < o.y + o.height,
+        );
       const lo = rect.y - list.y + off;
       const hi = lo + rect.height;
       matched.push({ lo, hi });
       const half = 50;
       return items
         .filter((it) => it.y - half >= lo && it.y + half <= hi)
+        .filter((it) => !under(it.x, it.y - off + list.y))
         .map((it) => {
           const y = it.y - off + list.y;
           return {
@@ -480,6 +488,37 @@ describe('ownershipRecognizer', () => {
     expect(latest(first).map((c) => c.alternatives[0]!.id)).not.toContain('c5');
     const both = await runFrames(ownershipRecognizer('supports'), fakeAnalyzer(items, script), 2);
     expect(latest(both).map((c) => c.alternatives[0]!.id)).toContain('c5');
+  });
+
+  it('불투명한 창이 줄을 통째로 가려 대조에 아무것도 나오지 않아도, 치우면 그 줄을 다시 대조한다(D313)', async () => {
+    const items = grid(16);
+    const panel = { x: 0, y: 250, width: 500, height: 130 };
+    const covered = {
+      offset: 0,
+      kind: 'support-list' as const,
+      occlusions: [panel],
+      opaque: true,
+    };
+    const script = [covered, covered, covered, { offset: 0, kind: 'support-list' as const }];
+    const port = fakeAnalyzer(items, script);
+    const r = ownershipRecognizer('supports');
+    const first = latest(await runFrames(r, port, 3)).map((c) => c.alternatives[0]!.id);
+    expect(first).toContain('c9');
+    expect(first).not.toContain('c5');
+    // 가려진 동안에는 되풀이해 대조하지 않는다
+    expect(port.matched).toHaveLength(1);
+    const all = await runFrames(ownershipRecognizer('supports'), fakeAnalyzer(items, script), 4);
+    expect(latest(all).map((c) => c.alternatives[0]!.id)).toEqual(
+      expect.arrayContaining(items.map((i) => i.id)),
+    );
+  });
+
+  it('작은 버블은 줄을 막지 않는다: 다시 대조하지 않는다', async () => {
+    const bubble = { x: 0, y: 290, width: 40, height: 40 };
+    const shot = { offset: 0, kind: 'support-list' as const, occlusions: [bubble], opaque: true };
+    const port = fakeAnalyzer(grid(16), [shot, shot, { offset: 0, kind: 'support-list' }]);
+    await runFrames(ownershipRecognizer('supports'), port, 3);
+    expect(port.matched).toHaveLength(1);
   });
 
   it('스크롤 추정이 0인데 목록 그림이 크게 바뀌면 새 구간으로 보고 보이는 카드를 다시 대조한다', async () => {
@@ -767,6 +806,109 @@ describe('서포트 상세', () => {
     };
     expect(await run(45)).toEqual({ budgets: [2000], score: 1 });
     expect(await run(20)).toEqual({ budgets: [2000, undefined], score: 1 });
+  });
+
+  /** 카드마다 그림 대조 결과와 이름 글자를 정한 상세 화면을 차례로 연다 */
+  async function openDetails(
+    shots: {
+      hits: [id: string, count: number][];
+      text?: string;
+      lb?: 0 | 1 | 2 | 3 | 4;
+      /** 그림 칸의 밝기(기본: 장마다 다르다) */
+      shade?: number;
+      occlusions?: { x: number; y: number; width: number; height: number }[];
+    }[],
+  ) {
+    const layout: ScreenLayout = {
+      ...supportLayout,
+      kind: 'support-detail',
+      probes: [],
+      art: [0.1, 0.1, 0.8, 0.5],
+      regions: { nameBlock: [0.1, 0.7, 0.8, 0.1] },
+    };
+    let now = 0;
+    const recognize = async () => {
+      const text = shots[now]!.text ?? '';
+      return {
+        text,
+        lines: text ? text.split('\n').map((t) => ({ text: t, confidence: 90 })) : [],
+      };
+    };
+    const port: FrameAnalyzerPort = {
+      ...fakeAnalyzer([], []),
+      match: async () => [
+        {
+          x: 1,
+          y: 1,
+          hits: shots[now]!.hits.map(([id, count]) => ({ id, count, ratio: 0.6, x: 1, y: 1 })),
+        },
+      ],
+      limitBreaks: async () => [{ value: shots[now]!.lb ?? null, marks: [] }],
+      crop: async () => solid(shots[now]!.shade ?? 20 + now * 60, 8, 8),
+    };
+    const r = ownershipRecognizer('supports');
+    const events: RecognitionEvent[] = [];
+    for (; now < shots.length; now++) {
+      const info = {
+        id: now + 1,
+        area: { x: 0, y: 0, width: 500, height: 1000 },
+        kind: 'support-detail',
+        layout,
+        occlusions: shots[now]!.occlusions,
+      } as unknown as FrameInfo;
+      events.push(
+        ...(await r.recognize(
+          { index: now, at: now, info, kindChanged: !now },
+          {
+            analyzer: port,
+            ocr: { recognize, dispose: async () => undefined } as unknown as OcrEngine,
+            signal: new AbortController().signal,
+            options: {
+              supportNames: [
+                { id: 'A', name: '스페셜 위크', title: '[꿈은 이루어진다]' },
+                { id: 'B', name: '스페셜 위크', title: '[밤하늘의 별똥별]' },
+              ],
+            },
+          },
+        )),
+      );
+    }
+    return latest(events);
+  }
+
+  it('글자로 정한 카드가 대표다: 그림 1위가 만점을 넘어도, 그 뒤에 그 카드를 열어도 섞이지 않는다(D308)', async () => {
+    const seen = await openDetails([
+      {
+        hits: [
+          ['A', 45],
+          ['B', 25],
+        ],
+        text: '[밤하늘의 별똥별]\n스페셜 위크',
+        lb: 3,
+      },
+      { hits: [['A', 60]], lb: 1 },
+    ]);
+    expect(seen.map((c) => [c.alternatives[0]!.id, c.limitBreak])).toEqual([
+      ['B', 3],
+      ['A', 1],
+    ]);
+  });
+
+  it('우리 창이 돌파 마름모 줄을 가렸으면 돌파를 읽지 않는다(D310)', async () => {
+    // 그림은 y 100~600, 창은 마름모 줄에 걸친다
+    const panel = { x: 0, y: 590, width: 500, height: 80 };
+    const seen = await openDetails([
+      { hits: [['A', 60]], lb: 3 },
+      { hits: [['A', 60]], lb: 0, occlusions: [panel] },
+    ]);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ limitBreak: 3, limitBreakVotes: 2 });
+    // 가린 채 처음 열었으면, 창을 치웠을 때 같은 그림이라도 돌파를 읽는다
+    const late = await openDetails([
+      { hits: [['A', 60]], lb: 0, shade: 50, occlusions: [panel] },
+      { hits: [['A', 60]], lb: 2, shade: 50 },
+    ]);
+    expect(late[0]).toMatchObject({ limitBreak: 2, limitBreakVotes: 2 });
   });
 
   /** 그림 대조는 늘 실패하고 글자 영역은 늘 같은 그림인 상세 화면. texts는 OCR이 차례로 돌려주는 글자(끝나면 마지막) */

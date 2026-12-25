@@ -132,7 +132,11 @@ export function goalSkillValues(
   o: GoalValueOptions = {},
 ): GoalDeckSkill[] {
   const scoreOf = new Map(
-    profile.skills.map((v) => [v.skillId, v.suitable && v.obtainable ? v.score : 0]),
+    profile.skills.map((v) => [
+      v.skillId,
+      // 뺀 금색은 하위 흰 스킬에 가치를 넘기지 않는다
+      v.suitable && v.obtainable && !o.excluded?.has(v.skillId) ? v.score : 0,
+    ]),
   );
   const share = o.upperShare ?? (() => UPPER_SHARE);
   const { ratio, top: topN } = o.core ?? DECK_CORE;

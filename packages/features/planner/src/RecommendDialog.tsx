@@ -15,7 +15,7 @@ import {
   Segmented,
   Select,
 } from '@uma/ui';
-import { applyPlan, setDraft } from './actions.ts';
+import { applyPlan, editDraft } from './actions.ts';
 import type { PlannerCtx } from './context.ts';
 import { m } from './messages.ts';
 import { useRebuild, type Rebuild } from './use-rebuild.ts';
@@ -59,20 +59,16 @@ export function RecommendDialog({ ctx, index, request, onClose }: Props) {
 
   const apply = () => {
     if (!picked) return;
-    if (mode === 'keep')
-      void setDraft(
-        ctx.editDraft.map((n) =>
-          n.index === i
-            ? {
-                ...n,
-                cardId: picked,
-                individualId: undefined,
-                instanceId: `individual-${i}-${Date.now().toString(36)}`,
-              }
-            : n,
-        ),
+    if (mode === 'keep') {
+      const patch = {
+        cardId: picked,
+        individualId: undefined,
+        instanceId: `individual-${i}-${Date.now().toString(36)}`,
+      };
+      void editDraft(ctx.inputs.runner?.id, (draft) =>
+        draft.map((n) => (n.index === i ? { ...n, ...patch } : n)),
       );
-    else {
+    } else {
       const plan = rebuild.results.get(picked)?.alternatives[0]?.plan;
       if (plan) void applyPlan(plan, ctx.inputs.output);
     }

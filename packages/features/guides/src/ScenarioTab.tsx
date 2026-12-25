@@ -45,14 +45,11 @@ function ScenarioView({ data, scenarioId }: { data: ScenarioData; scenarioId: st
   const includeUpcoming = includeUnreleased.value;
   const userEdits = gimmickEdits.value.value;
   const merged = useMemo(() => mergeGimmicks(data.gimmicks, userEdits), [data, userEdits]);
-  const { options: scenarios, current } = useMemo(
-    () =>
-      scenarioChoice(
-        data.scenarios.filter((s) => isListed(krDates(s.dates), { includeUpcoming, today })),
-        merged,
-        scenarioId,
-      ),
-    [data, merged, includeUpcoming, today, scenarioId],
+  // krDates가 일정 보정 시그널을 읽는다. useMemo로 감싸면 보정이 바뀌어도 옛 목록이 남는다
+  const { options: scenarios, current } = scenarioChoice(
+    data.scenarios.filter((s) => isListed(krDates(s.dates), { includeUpcoming, today })),
+    merged,
+    scenarioId,
   );
   const [editing, setEditing] = useState<EditTarget | null>(null);
   // 시나리오를 바꾸면 편집을 닫는다. 열어 두면 화면에 없는 이전 시나리오에 저장된다

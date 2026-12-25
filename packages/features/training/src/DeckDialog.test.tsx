@@ -148,6 +148,38 @@ describe('칸에 넣을 카드 고르기(D88)', () => {
   });
 });
 
+describe('덱 고치기: 비우기(D239)', () => {
+  const full = {
+    scenario: 'mujinto',
+    trainee: '100101',
+    supports: ['30001', '30002', null, null, null, null],
+    parents: ['100201', null],
+  };
+  it('[비우기]한 칸은 빈 채로 나가고, 여는 사이 화면에서 읽은 칸은 지우지 않는다', () => {
+    const onSave = vi.fn();
+    const at = (initial: typeof full) => (
+      <DeckDialog open initial={initial} onClose={() => {}} onSave={onSave} />
+    );
+    const { rerender } = render(at(full));
+    fireEvent.click(screen.getByRole('button', { name: /^서포트 1번/ }));
+    fireEvent.click(screen.getByRole('button', { name: m.deck.clear }));
+    fireEvent.change(screen.getByLabelText(m.deck.scenario), { target: { value: '' } });
+    const seen = {
+      ...full,
+      supports: ['30001', '30002', '30003', null, null, null],
+      parents: ['100201', '100301'],
+    };
+    rerender(at(seen));
+    fireEvent.click(screen.getByRole('button', { name: m.deck.apply }));
+    expect(onSave.mock.calls[0]![0]).toEqual({
+      scenario: null,
+      trainee: '100101',
+      supports: [null, '30002', '30003', null, null, null],
+      parents: ['100201', '100301'],
+    });
+  });
+});
+
 describe('육성 시작: 덱·가계도에서 불러오기', () => {
   it('출처를 고르면 칸이 채워지고 시작하면 그 덱이 나간다', () => {
     const onSave = vi.fn();
@@ -169,6 +201,17 @@ describe('육성 시작: 덱·가계도에서 불러오기', () => {
       // 본육성 덱을 불러오면 정한 선택지는 비우고, 가계도는 그대로 둔다(TRN-11)
       [],
     );
+  });
+
+  it('가계도 뒤에 덱을 불러와도 부모의 개체 연결이 남는다(D247)', () => {
+    const onSave = vi.fn();
+    render(<DeckDialog open initial={null} onClose={() => {}} onSave={onSave} />);
+    const select = screen.getByLabelText('불러오기');
+    fireEvent.change(select, { target: { value: 'plan:0' } });
+    fireEvent.change(select, { target: { value: 'main' } });
+    fireEvent.click(screen.getByRole('button', { name: m.deck.save }));
+    expect(onSave.mock.calls[0]![0].parents).toEqual(['100301', '100401']);
+    expect(onSave.mock.calls[0]![1]).toEqual([null, 'ind-9']);
   });
 
   it('열자마자 고른 시나리오가 지워지지 않는다(D155)', async () => {

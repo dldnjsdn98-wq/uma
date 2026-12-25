@@ -69,7 +69,7 @@ function RaceFields({ ctx, goalRace }: Pick<Props, 'ctx' | 'goalRace'>) {
   const s = ctx.state.settings;
   const { race } = ctx.inputs;
   const setRace = (p: Partial<LineageRace>) =>
-    void setSettings({ race: { ...(s.race ?? goalRace ?? DEFAULT_RACE), ...p } });
+    void setSettings((now) => ({ race: { ...(now.race ?? goalRace ?? DEFAULT_RACE), ...p } }));
   const runnerOptions = useMemo<PickerOption[]>(
     () => ctx.cards.map((c) => ({ ...cardOption(c), prefix: cardThumb(c) })),
     [ctx.cards],
@@ -179,10 +179,10 @@ function RequiredField({ ctx }: { ctx: PlannerCtx }) {
                 <Chip
                   factor="green"
                   onClick={() =>
-                    void setSettings({
-                      required: s.required.filter((x) => x !== id),
-                      pins: s.pins.filter((x) => x !== id),
-                    })
+                    void setSettings((now) => ({
+                      required: now.required.filter((x) => x !== id),
+                      pins: now.pins.filter((x) => x !== id),
+                    }))
                   }
                   icon="close"
                 >
@@ -193,9 +193,9 @@ function RequiredField({ ctx }: { ctx: PlannerCtx }) {
                   checked={s.pins.includes(id)}
                   disabled={!s.pins.includes(id) && s.pins.length >= PARENT_PIN_MAX}
                   onChange={(on) =>
-                    void setSettings({
-                      pins: on ? [...s.pins, id] : s.pins.filter((x) => x !== id),
-                    })
+                    void setSettings((now) => ({
+                      pins: [...now.pins.filter((x) => x !== id), ...(on ? [id] : [])],
+                    }))
                   }
                   label={m.advanced.pin}
                 />
@@ -206,7 +206,9 @@ function RequiredField({ ctx }: { ctx: PlannerCtx }) {
             <Picker
               options={skillOptions}
               value={null}
-              onChange={(v) => void setSettings({ required: [...s.required, v] })}
+              onChange={(v) =>
+                void setSettings((now) => ({ required: [...new Set([...now.required, v])] }))
+              }
               label={m.advanced.required}
               mode="popover"
             />
@@ -248,10 +250,10 @@ function WeightFields({ settings }: { settings: PlannerSettings }) {
   const setWeight = (k: keyof typeof w, v: string) => {
     const n = Number(v);
     if (Number.isFinite(n))
-      void setSettings({
+      void setSettings((now) => ({
         preset: 'custom',
-        weights: { ...w, [k]: Math.min(WEIGHT_MAX[k], Math.max(0, n)) },
-      });
+        weights: { ...weightsOf(now), [k]: Math.min(WEIGHT_MAX[k], Math.max(0, n)) },
+      }));
   };
   return (
     <div class="pln-grid">

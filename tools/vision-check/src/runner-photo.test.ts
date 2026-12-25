@@ -27,6 +27,7 @@ import {
 } from '@uma/feature-runners/recognize';
 import {
   createTesseractOcr,
+  cropRgba,
   type OcrEngine,
   type RgbaImage,
   type TesseractCreateWorker,
@@ -87,6 +88,10 @@ const noOcr = {
   recognize: () => Promise.reject(new Error('부르면 안 됨')),
 } as unknown as OcrEngine;
 
+/** 폴드 캡처(폭 1080)에서 스탯 표의 자리: 접은 화면, 펼친 화면 */
+const PHONE = { left: 36, unit: 201.6, top: 778.5 };
+const WIDE = { left: 226, unit: 125.8, top: 298.5 };
+
 describe('위쪽 스탯과 적성(실기기 캡처)', () => {
   it.each(FACTOR)('%s 원본 크기에서 모두 맞는다', async (file) => {
     const r = await readPhoto(await load(file, 1080), { ocr: noOcr, names });
@@ -108,6 +113,40 @@ describe('위쪽 스탯과 적성(실기기 캡처)', () => {
           expect(r.stats, `${file} ${width}`).toEqual(STATS);
           expect(APTITUDES, `${file} ${width}`).toMatchObject(r.aptitudes);
         }
+  }, 60_000);
+
+  it('표가 잘린 사진에서는 못 읽은 칸이 있어도 틀린 값은 없다(외부 리뷰 4-B4)', async () => {
+    const empty = {
+      recognize: () => Promise.resolve({ text: '', lines: [] }),
+    } as unknown as OcrEngine;
+    // 스탯 표의 자리(px): 왼쪽 끝 left, 칸 폭 unit, 초록 띠의 y
+    for (const [file, { left, unit, top }] of [
+      ['fold_factor_01.jpg', PHONE],
+      ['unfold_factor_01.jpg', WIDE],
+    ] as const) {
+      const full = await load(file, 1080);
+      const px = (n: number) => Math.round(n * unit);
+      const below = Math.round(top) + px(2.3);
+      const cuts: [x: number, width: number, height: number][] = [];
+      for (let d = 0; d < 2.3; d += 0.02) cuts.push([0, full.width, Math.round(top) + px(d)]);
+      for (let d = 0; d < 0.6; d += 0.02) {
+        const x = Math.round(left) + px(d);
+        cuts.push([x, full.width - x, below], [0, Math.round(left) + px(5 - d), below]);
+      }
+      for (const [x, width, height] of cuts) {
+        const img = cropRgba(full, { x, y: 0, width, height });
+        const r = await readPhoto(img, { ocr: empty, names });
+        const read = Object.fromEntries(Object.entries(r.stats).filter(([, v]) => v != null));
+        expect(STATS, `${file} ${x} ${width} ${height}`).toMatchObject(read);
+        expect(APTITUDES, `${file} ${x} ${width} ${height}`).toMatchObject(r.aptitudes);
+      }
+      // 표의 옆이 조금 잘려도 계승 탭인 것은 알아, 인자를 스킬로 읽지 않는다
+      const x = Math.round(left) + px(0.1);
+      const cut = cropRgba(full, { x, y: 0, width: full.width - x, height: full.height });
+      const r = await readPhoto(cut, { ocr: noOcr, names });
+      expect(r).toMatchObject({ tab: 'other', aptitudes: {}, skills: { exact: [] } });
+      expect(Object.values(r.stats).every((v) => v == null)).toBe(true);
+    }
   }, 60_000);
 
   it('다른 화면에서는 스탯 표를 찾지 않는다', async () => {
@@ -141,8 +180,6 @@ afterAll(async () => {
   fs.rmSync(LANG, { recursive: true, force: true });
 });
 
-const PHONE = { left: 36, unit: 201.6, top: 778.5 };
-const WIDE = { left: 226, unit: 125.8, top: 298.5 };
 const FIRST = ['가을 우마무스메○', '코너 가속○', '페이스 업', '뒷심', '중거리 코너○', '선입 직선○'];
 const LATER = [
   '장난은 끝이야!',

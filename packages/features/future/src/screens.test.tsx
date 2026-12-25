@@ -9,6 +9,7 @@ import { createMemoryBackend, createStorage } from '@uma/storage';
 import { toast } from '@uma/ui';
 import future from './index.ts';
 import FuturePage from './FuturePage.tsx';
+import { futureData } from './data.ts';
 import { futureOverridesStore, futurePlanStore, type FutureOverride } from './store.ts';
 
 // 데이터 기준일 근처로 고정한다(오늘이 지나가도 픽업·수입이 남아 있게)
@@ -89,6 +90,41 @@ describe('픽업 고치기', () => {
     await type(within(form).getByLabelText('메모'), '');
     await click(button(form, '저장'));
     await waitFor(async () => expect(await saved()).toEqual([]));
+  });
+
+  it('시작일을 고치면 보인 종료일도 함께 저장한다(D301)', async () => {
+    const form = await openFirst();
+    const end = within(form).getByLabelText<HTMLInputElement>('종료').value;
+    await type(within(form).getByLabelText('시작'), '2026-12-01');
+    await click(button(form, '저장'));
+    await waitFor(async () => expect(await saved()).toHaveLength(1));
+    expect((await saved())[0]).toMatchObject({ kind: 'editBanner', start: '2026-12-01', end });
+  });
+
+  it('시작일로 맞춰 보인 종료일은 메모만 고칠 때 저장값을 바꾸지 않는다(D324)', async () => {
+    // 저장된 종료일이 예상 시작일보다 이른 픽업(보정으로 시작일이 늦어진 것과 같은 상태)
+    const banner = futureData.value!.banners.items.find(
+      (b) => !b.dates.krDate && b.dates.krEstimated! > '2026-12-31' && b.endKr,
+    )!;
+    const record = {
+      id: `edit-banner-${banner.id}`,
+      kind: 'editBanner' as const,
+      target: banner.id,
+      end: '2026-12-25',
+    };
+    await store().put(record.id, record);
+    await open('plan');
+    const row = screen
+      .getAllByTestId('future-banner-row')
+      .find((r) => r.querySelector('strong')!.title === banner.name)!;
+    await click(row);
+    await click(button(dialog(), '고치기'));
+    const form = screen.getByTestId('future-banner-edit');
+    const field = (name: string) => within(form).getByLabelText<HTMLInputElement>(name);
+    expect(field('종료').value).toBe(banner.dates.krEstimated);
+    await type(field('메모'), '메모');
+    await click(button(form, '저장'));
+    await waitFor(async () => expect(await saved()).toEqual([{ ...record, note: '메모' }]));
   });
 
   it('종료일이 시작일보다 이르면 저장할 수 없다', async () => {

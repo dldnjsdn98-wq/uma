@@ -405,6 +405,51 @@ describe('시작', () => {
     );
   });
 
+  it('데이터 폴더를 옮기지 못했으면 창이 보인 뒤 한 번만 알린다(D322)', async () => {
+    const to = join(root, 'half');
+    mkdirSync(to);
+    writeFileSync(join(to, '.uma-gongbang-moving'), '');
+    const h = await boot({ config: { updateChannel: 'stable', pendingDataDir: to } });
+    expect(h.dialogs).toEqual([]);
+    h.main.emit('ready-to-show');
+    expect(h.dialogs).toEqual([
+      {
+        kind: 'box',
+        win: h.main,
+        opts: {
+          type: 'warning',
+          message: '데이터 폴더를 옮기지 못해 원래 폴더를 계속 써요.',
+          detail: `고른 폴더에 복사하다 만 파일이 남아 있어요: ${to}`,
+        },
+      },
+    ]);
+    // 창을 다시 열어도 또 알리지 않고, 예약도 지워져 다음 실행에도 나오지 않는다
+    h.main.close();
+    h.app.emit('activate');
+    windows[1]!.emit('ready-to-show');
+    expect(h.dialogs).toHaveLength(1);
+    expect(h.config()).toEqual({ updateChannel: 'stable' });
+  });
+
+  it('남은 파일이 없으면 그 줄은 넣지 않고, 잘 옮겼으면 알리지 않는다(D322)', async () => {
+    const full = join(root, 'full');
+    mkdirSync(full);
+    writeFileSync(join(full, 'x'), '');
+    const h = await boot({ config: { updateChannel: 'stable', pendingDataDir: full } });
+    h.main.emit('ready-to-show');
+    expect(h.dialogs.map((d) => d.opts)).toEqual([
+      { type: 'warning', message: '데이터 폴더를 옮기지 못해 원래 폴더를 계속 써요.' },
+    ]);
+
+    windows = [];
+    vi.resetModules();
+    const ok = await boot({
+      config: { updateChannel: 'stable', pendingDataDir: join(root, 'next') },
+    });
+    ok.main.emit('ready-to-show');
+    expect(ok.dialogs).toEqual([]);
+  });
+
   it('두 번째 실행은 아무것도 등록하지 않고 끝난다', async () => {
     const pending = join(root, 'next');
     const h = await boot({

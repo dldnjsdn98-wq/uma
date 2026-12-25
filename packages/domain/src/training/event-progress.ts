@@ -43,9 +43,11 @@ export function isOver(state: TrainingState, eventId: string): boolean {
   const seen = state.seen[eventId];
   if (!seen) return false;
   const cur = state.current;
-  if (cur?.eventId && cur.eventId !== eventId) return true;
-  // 지금 화면을 어느 이벤트인지 못 맞췄으면 아직 같은 이벤트일 수 있다: 시간으로만 본다
-  return Math.max(...state.turns.map((t) => t.at), 0) >= (cur?.at ?? seen.at) + EVENT_OVER_MS;
+  const same = cur?.eventId === eventId;
+  if (!same && (cur?.eventId || cur?.myEventId)) return true;
+  // 지금 화면을 어느 이벤트인지 못 맞췄으면 아직 같은 이벤트일 수 있다: 시간으로만 본다. 그 화면이 뜨기 전에 이미
+  // 지나갔을 수도 있으므로, 이 이벤트를 본 때부터 잰다(D245)
+  return Math.max(...state.turns.map((t) => t.at), 0) >= (same ? cur.at : seen.at) + EVENT_OVER_MS;
 }
 
 /** 카드마다의 연속 이벤트 진행: 본 단계보다 앞이라 지나갔는지(passed), 끊겨서 나오지 않는지(unreachable) */

@@ -3,6 +3,7 @@ import type { KeyedStoreDefinition, SingleStoreDefinition } from '@uma/schema';
 import type { KeyedStore } from '@uma/storage';
 import { createLogger } from '@uma/core';
 import { getStorage, onRuntimeReady } from './context.ts';
+import { sameValue } from './same-value.ts';
 
 const log = createLogger('runtime');
 
@@ -13,6 +14,11 @@ export interface PersistedValue<T> {
   readonly loaded: ReadonlySignal<boolean>;
   /** 값을 바꾸고 저장한다(화면은 즉시 바뀐다). 저장 실패 시 이전 값으로 되돌리고 예외 */
   set(next: T): Promise<void>;
+  /**
+   * 지금 값에서 고쳐 저장한다. 화면은 fn(화면의 값)으로 즉시 바뀐다. 저장된 값이 화면의 값과 다르면
+   * (아직 다 읽지 못했거나 다른 탭이 바꿈) 저장된 값에서 fn을 다시 불러 그 결과를 저장하고 화면도 맞춘다.
+   * 그래서 fn은 두 번 불릴 수 있다: 바깥 값을 바꾸지 말고 받은 값만 고쳐 돌려준다.
+   */
   update(fn: (current: T) => T): Promise<void>;
   /** 저장소에서 다시 읽는다 */
   reload(): Promise<void>;
@@ -51,23 +57,39 @@ export function persisted<T>(def: SingleStoreDefinition<T>): PersistedValue<T> {
     if (ctx.storage.isRegistered(def.name)) void safeReload();
   });
 
+  /** 화면을 next로 먼저 바꾸고 write로 저장한다. write는 실제로 저장한 값을 돌려준다 */
+  const save = async (next: T, write: () => Promise<T>) => {
+    const prev = value.value;
+    ++version;
+    value.value = next;
+    try {
+      const written = await write();
+      // 그사이 다른 저장이 값을 바꿨으면 그 값을 지우지 않는다(실패했을 때도 같다)
+      if (value.value === next) value.value = written;
+    } catch (e) {
+      if (value.value === next) value.value = prev;
+      // 위에서 처음 읽기를 무효로 했으므로 다시 읽는다. 아니면 기본값이 계속 보인다
+      if (!loaded.value) void safeReload();
+      throw e;
+    }
+  };
+
   const api: PersistedValue<T> = {
     value,
     loaded,
-    async set(next) {
-      const prev = value.value;
-      ++version;
-      value.value = next;
-      try {
+    set: (next) =>
+      save(next, async () => {
         await getStorage().single(def).set(next);
-      } catch (e) {
-        // 그사이 다른 set이 값을 바꿨으면 그 값을 지우지 않는다
-        if (value.value === next) value.value = prev;
-        throw e;
-      }
-    },
+        return next;
+      }),
     async update(fn) {
-      await api.set(fn(value.value));
+      const seen = value.value;
+      const next = fn(seen);
+      await save(next, () =>
+        getStorage()
+          .single(def)
+          .update((stored) => (sameValue(stored, seen) ? next : fn(stored))),
+      );
     },
     reload,
   };
